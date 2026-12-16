@@ -370,6 +370,16 @@ export function talepSil(db: Db, id: string, surum: number): Promise<{ id: strin
   return db.tek<{ id: string }>('DELETE FROM satin_alma_talep WHERE id = $1 AND surum = $2 RETURNING id', [id, surum]);
 }
 
+// 4508 D6: onaylı olmayan firmaya istek eklenince iz yazılır; yalnız izi boş satıra (ilk ekleyen ve ilk durum kalır).
+export async function teklifIstegiSecimIziYaz(db: Db, talepId: string, izler: readonly { firmaId: number; durum: string }[], kisiId: number): Promise<void> {
+  if (izler.length === 0) return;
+  await db.sorgu(
+    `UPDATE satin_alma_teklif_istegi i SET secim_durumu = x.durum, secen_kisi_id = $4, secim_zamani = now()
+       FROM unnest($2::int[], $3::text[]) AS x(firma_id, durum)
+      WHERE i.talep_id = $1 AND i.firma_id = x.firma_id AND i.secim_durumu IS NULL`,
+    [talepId, izler.map((x) => x.firmaId), izler.map((x) => x.durum), kisiId]);
+}
+
 // 4450: teklif e-postası kuyruğa alınınca firma "soruldu" olur. Talep satırı kilitlenir: talep kaydı aynı satırı sürümle kilitlediği için ikisi
 // sıralı işler. Yalnız boş gönderim yazılır, ilk tarih kalır.
 export async function teklifIstegiGonderildi(db: Db, talepId: string, firmaId: number, gun: string): Promise<void> {

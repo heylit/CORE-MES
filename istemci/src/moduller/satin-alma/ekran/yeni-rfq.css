@@ -20,6 +20,8 @@
 .sa-yrfq-matris tbody th { text-align: left; font-weight: 600; }
 .sa-yrfq-matris tbody th small { display: block; font-weight: 400; color: var(--muted); }
 .sa-yrfq-matris tbody th small.sa-yrfq-eksik { color: var(--stop); font-weight: 700; }
+.sa-yrfq-firma { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); }
+.sa-yrfq-matris tbody th small.sa-yrfq-td-uyari { color: var(--uyari-ink); max-width: 18rem; }
 .sa-yrfq-gizli, .sa-yrfq-matris td[data-baslik] .tc-isaret span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* Dar ekranda ad tam satır, kalemler altında adıyla, eylemler en altta: ad sıkışmaz, düğme ada binmez. */
 @media (max-width: 599px) {

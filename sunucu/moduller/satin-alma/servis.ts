@@ -54,7 +54,7 @@ import {
   KARTSIZ_KATEGORI, TALEP_TURU_KARTLARI, satinAlinabilirKartReddi, kartBirimiReddi, hizliBaslik, hizliKalemReddi, kartKopyasi, kartsizSiparisReddi, katalogKartiReddi, logoGuncellenecekSiparisler, logoIptalGeriAlmaReddi, logodanAlinanKayitReddi, logodanAlinanSiparisReddi, logoSiparisDegisikligiReddi, siparisliKalemReddi, siparisFaturaFirmasi, faturaEslesmeUyarilari, siparisKalemiDegisikligiReddi, siparisKapatmaReddi, siparisBekletmeReddi, talebinAlimlari, ondalikKiyas, siparisReddi, talebim, kalemSiparisTerminleri, kalemKarsiligi, talebimDuzenlenirMi, talebimKalemReddi, guncellemeReddi, guncellemeIptalleri, ikinciAlimRiski,
   fasonGidisi, fasonKalemReddi, fasonOnTalepAdaylari, hizliBagReddi, planOnTalepAdaylari, uygulananKartReddi, type KalemBagi, baskasininTalebi, kalemGeleni, surecIzni, talepOlaylari, talepSebebi, teklifOzeti,
   fasonKirilimlari, fasonSureOrnekleri, fasonSuresiTahmini, fasonTerminUyumu, talepEdenDurumu, talepEdenGovdeDurumu, talepEdenGorunumu, avansAsimi, gerceklesenKosul, planGerceklesenFarki, talepKartiReddi, tamGorurMu, fiyatGorurMu, fiyatsizGorunum, talasFiyatiGorurMu, teklifKuru, teslimDurumu, gkkKalitesi, gkkSonucu, odemePlaniHedefi, varsayilanOdemePlani,
-  askidakiTedarikciReddi, birimFiyati, kaliteSiparisReddi, karneTeslimOlayi, stokTutari, uygulananKgFiyati, yeniSiparisFirmalari,
+  askidakiTedarikciReddi, birimFiyati, kaliteSiparisReddi, teklifSecimIzi, karneTeslimOlayi, stokTutari, uygulananKgFiyati, yeniSiparisFirmalari,
   iptalOncesiTuret, iptalGeriAlmaHareketi, bilinmeyenKgSatirlari, kgEskimeHatirlatmalari, kgFiyatiEskiMi, kgFiyatiKartta, kgFiyatiYasi, kgSapanMi, kgSapmasi, kgSonAlislari, ondalikCarp, ondalikTopla, birlestirmeReddi, birlesmeProjesiReddi, birlesikTalep, emirHareketi, projeHareketi, projeReddi, siparisDagilimi, type SiparisDagilimi, type DagilimSatiri, genelGiderOrani, satirYolu, type SatirYolu, belgeGenelGiderOrani, eslemeListesiHatasi, eslemeSurumu, type EslemeDurumu, ayirmaReddi, parcaliGonderimReddi, kaynakKalemiReddi, BIRLESIK_KALEM_SINIRI, KUR_KILIDI, HATIRLATMA_ADLARI, type HatirlatmaAyarlari, type HatirlatmaTalebi, haftaIciGunleri, incelemeDurumu, hatirlatmaAnahtari, hatirlatmaFarki, hatirlatmalar,
 } from './kurallar.ts';
 import type { BirimKarsiligi, FiyatIzi, KalemKabulu, KalemOzelligi } from './kurallar.ts';
@@ -611,6 +611,7 @@ export async function talepAc(db: Db, k: Kullanici, gelen: TalepYazimi, izYaz: F
   await kisitKorumali({}, () => s.talepEkle(db, t, no, talepEden, k.id), { CAKISMA: ILETILER.talepVar });
   await acilisGonderiminiYaz(db, k, t, no);
   await s.altKayitlariYaz(db, t, siparisNoVerici(db), rfqNoVerici(db));
+  await istekSecimIziniYaz(db, k, t.id, t.teklifIstekleri, []);
   await siparisRevizyonlariniYaz(db, t.id);
   for (const h of t.hareketler) await s.hareketEkle(db, t.id, h.id, h.metin, k.id);
   return gorunen(k, fiyatIziniYaz(izYaz, null, (await talepOku(db, t.id))!));
@@ -1650,6 +1651,19 @@ const degerlendirmeDurumlari = async (db: Db, firmaIdler: readonly number[]): Pr
   degerlendirmeDurumuCozucu === null || firmaIdler.length === 0 ? new Map() : degerlendirmeDurumuCozucu(db, firmaIdler);
 const durumAdi = (d: TdDurumu | undefined): string => (d === undefined ? '' : TD_DURUM_ADLARI[d]);
 
+// 4508 D6: yeni istek firmasının değerlendirme durumu "uyarı" ise iz yazılır. Kablolama yoksa durum bilinmez; iz uydurulmaz.
+async function istekSecimIziniYaz(db: Db, k: Kullanici, talepId: string, gelen: readonly { firmaId: number }[], eskiler: readonly { firmaId: number }[]): Promise<void> {
+  if (degerlendirmeDurumuCozucu === null) return;
+  const bilinen = new Set(eskiler.map((i) => i.firmaId));
+  const yeniler = [...new Set(gelen.map((i) => i.firmaId).filter((id) => !bilinen.has(id)))];
+  if (yeniler.length === 0) return;
+  const durumlar = await degerlendirmeDurumlari(db, yeniler);
+  await s.teklifIstegiSecimIziYaz(db, talepId, yeniler.flatMap((firmaId) => {
+    const durum = teklifSecimIzi(durumlar.get(firmaId));
+    return durum === null ? [] : [{ firmaId, durum }];
+  }), k.id);
+}
+
 // 3279 a: onaylı listenin Kalite parçası kablolamayla bağlanır (kalite-merkezi onayliListe). Bağ yoksa liste "Kalite bilgisi alınamadı"
 // der; kimse onaylı sayılmaz.
 export type OnayliListeCozucusu = (db: Db) => Promise<ReadonlyMap<number, KmOnayliListeSatiri>>;
@@ -1820,6 +1834,7 @@ export async function talepKaydet(db: Db, k: Kullanici, id: string, g: TalepKayd
   const kapanacakDieler = (await s.kalemBaglariOku(db, [id])).filter((b) => iptaleGirdi || !kalanKalemler.has(b.kalemId)).map((b) => b.dieId);
   await kisitKorumali({ satin_alma_fatura_eslemesi_satir: ILETILER.eslemeliSatir }, () => s.altKayitlariYaz(db, yazilacak, siparisNoVerici(db), rfqNoVerici(db)));
   // 4508 D5: form yeniden verilince gitmemiş kalemler (ve hiç gitmemiş istek) bugünün gönderimini alır; ilk günler kalır (e-posta yoluyla aynı).
+  await istekSecimIziniYaz(db, k, id, yazilacak.teklifIstekleri, eski.teklifIstekleri);
   for (const r of yazilacak.teklifIstekleri) if (r.kalemleriGonderildi) await s.teklifIstegiGonderildi(db, id, r.firmaId, tesisGunu(Date.now()));
   await talepDieleriniKapat(db, k, kapanacakDieler);
   if (eski.durum === 'iptal' && yazilacak.durum !== 'iptal') await talepDieleriniYenile(db, k, id);

@@ -1,11 +1,16 @@
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { TD_DURUM_ADLARI, TD_SECILEBILIRLIK, type TdDurumu } from '#paylasilan/sozlesme/kalite-merkezi-tedarikci-degerlendirmesi.ts';
+import type { TdListeCevabi } from '#paylasilan/sozlesme/kalite-merkezi-td-uclari.ts';
 import { AramaliSecim, Dugme, FormBolumu, FormHucre, FormIzgara, FormPenceresi, Girdi, IsaretKutusu, Secim, useFirmaLogoSecimi } from '../../../ortak/arayuz/index.ts';
+import { api } from '../../../ortak/veri/api.ts';
 import { useForm } from '../../../ortak/veri/form.ts';
 import { pasifEki } from '../merkez/calc.ts';
 import { FIRMA_KARTLARI, S } from '../merkez/store.ts';
 import type { PurchaseRequest, Supplier } from '../merkez/tipler.ts';
 import { kartEslesmesi } from '../merkez/onayli-ekran.ts';
 import { go, rfqSuggestions, tedarikcileriEkle } from '../merkez/ui.ts';
+import { DurumRozeti, TD_LISTE_ANAHTARI } from '../tedarikciler/degerlendirme/ortak.tsx';
 import { addDays, fmtDate, todayStr } from '../merkez/util.ts';
 import './yeni-rfq.css';
 
@@ -20,6 +25,22 @@ const KALEMSIZ = 'Her tedarikçi için en az bir kalem seçin.';
 export const rfqAdaylari = (): PurchaseRequest[] =>
   Object.values(S.requests).filter((r) => r.status === 'draft' && (r.items ?? []).length > 0 && (r.rfqs ?? []).length === 0)
     .sort((a, b) => b.no.localeCompare(a.no, 'tr'));
+
+// 4508 D6 (4513 b, madde 7): liste süzülmez; onaylı (teklif "evet") firmalar kendi grubunun üstünde. Onaylı olmayan ya da değerlendirmesi
+// olmayan firma seçilir, uyarı gösterilir; iz sunucuda yazılır. Değerlendirme listesi okunamazsa durum bilinmez: sıra ve uyarı yok.
+type TdHaritasi = ReadonlyMap<string, TdDurumu | null>;
+const tdDurumu = (td: TdHaritasi | null, id: string): TdDurumu | null | undefined => (td === null ? undefined : td.get(id) ?? null);
+const onayliMi = (d: TdDurumu | null | undefined): boolean => d !== undefined && d !== null && TD_SECILEBILIRLIK[d].teklif === 'evet';
+const durumEki = (d: TdDurumu | null | undefined): string => (d === undefined ? '' : ` · ${d === null ? 'Değerlendirme yok' : TD_DURUM_ADLARI[d]}`);
+const onaylilarUstte = <T,>(liste: readonly T[], id: (x: T) => string, td: TdHaritasi | null): T[] =>
+  [...liste].sort((a, b) => Number(onayliMi(tdDurumu(td, id(b)))) - Number(onayliMi(tdDurumu(td, id(a)))));
+export const tdUyarisi = (d: TdDurumu | null | undefined): string | null => {
+  if (d === undefined || onayliMi(d)) return null;
+  const once = d === null ? 'Değerlendirmesi yok' : `Onaylı değil (${TD_DURUM_ADLARI[d]})`;
+  return d !== null && TD_SECILEBILIRLIK[d].siparis === 'hayir'
+    ? `${once}; teklif istenebilir ama bu firmaya sipariş verilemez.`
+    : `${once}; teklif istenebilir, seçim kaydedilir.`;
+};
 
 const firmaEtiketi = (s: Supplier) => `${s.name}${pasifEki(s)}${s.status === 'suspended' ? ' (askıda)' : ''}`;
 
@@ -43,11 +64,13 @@ export function YeniRfqPenceresi({ acik, kapat, talep }: { acik: boolean; kapat:
     basarili: (id) => { kapat(); if (!talep) go('request', id, 'quotes'); },
     hataIletisi: 'Tedarikçiler eklenemedi.',
   });
+  const tdSorgu = useQuery({ queryKey: TD_LISTE_ANAHTARI, queryFn: () => api.get<TdListeCevabi>('/kalite-merkezi/tedarikci-degerlendirmeleri'), enabled: acik });
+  const td: TdHaritasi | null = Array.isArray(tdSorgu.data?.firmalar) ? new Map(tdSorgu.data.firmalar.map((f) => [String(f.id), f.durum])) : null;
   const adaylar = rfqAdaylari();
   const r = form.degerler.talep ? S.requests[form.degerler.talep] : undefined;
   const istendi = new Set([...(r?.rfqs ?? []).map((x) => x.supplierId), ...(r?.quotes ?? []).map((q) => q.supplierId)]);
   const oneri = r ? rfqSuggestions(r).map((o) => o.id).filter((id) => !istendi.has(id)) : [];
-  const digerleri = Object.values(S.suppliers).filter((s) => !oneri.includes(s.id) && !istendi.has(s.id)).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+  const digerleri = onaylilarUstte(Object.values(S.suppliers).filter((s) => !oneri.includes(s.id) && !istendi.has(s.id)).sort((a, b) => a.name.localeCompare(b.name, 'tr')), (x) => x.id, td);
   const secili = new Set(form.degerler.tedarikciler);
   const kalemler = r?.items ?? [];
   const hepsi = () => kalemler.map((k) => k.id);
@@ -79,14 +102,15 @@ export function YeniRfqPenceresi({ acik, kapat, talep }: { acik: boolean; kapat:
   // 4466: kalemin kategorisini kartında beyan edenler grubun üstünde (sıralama kararlı: aynı sınıfta gelen sıra korunur).
   const kartlar = (talep ? FIRMA_KARTLARI.filter((f) => !S.suppliers[f.id] && !istendi.has(f.id)) : [])
     .map((f) => ({ ...f, neden: kartNedeni(f.kartKategorileri) }))
-    .sort((a, b) => Number(b.neden !== '') - Number(a.neden !== ''));
+    .sort((a, b) => Number(b.neden !== '') - Number(a.neden !== '') || Number(onayliMi(tdDurumu(td, b.id))) - Number(onayliMi(tdDurumu(td, a.id))));
   const adi = (id: string): string => { const t = S.suppliers[id]; return t ? firmaEtiketi(t) : FIRMA_KARTLARI.find((f) => f.id === id)?.ad ?? id; };
   // Önerilenler üstte, sonra öteki tedarikçiler, sonra firma kartları; seçilmiş olan listede yok. Arama ad ve ikinci satırda (neden) bakar.
   const secenekler = [
-    ...oneri.map((id) => S.suppliers[id]).filter((x): x is Supplier => x !== undefined).map((x) => ({ deger: x.id, baslik: firmaEtiketi(x), alt: `Önerilen${kartNedeni(x.kartKategorileri)}` })),
-    ...digerleri.map((x) => ({ deger: x.id, baslik: firmaEtiketi(x), alt: `Tedarikçi${kartNedeni(x.kartKategorileri)}` })),
+    ...onaylilarUstte(oneri, (id) => id, td).map((id) => S.suppliers[id]).filter((x): x is Supplier => x !== undefined)
+      .map((x) => ({ deger: x.id, baslik: firmaEtiketi(x), alt: `Önerilen${durumEki(tdDurumu(td, x.id))}${kartNedeni(x.kartKategorileri)}` })),
+    ...digerleri.map((x) => ({ deger: x.id, baslik: firmaEtiketi(x), alt: `Tedarikçi${durumEki(tdDurumu(td, x.id))}${kartNedeni(x.kartKategorileri)}` })),
     // Firma kartında grup adı nedenle aynı sözcüğü taşır: neden varsa yalnız neden yazılır.
-    ...kartlar.map((f) => ({ deger: f.id, baslik: f.ad, alt: f.neden ? f.neden.slice(3) : 'Firma kartı' })),
+    ...kartlar.map((f) => ({ deger: f.id, baslik: f.ad, alt: `${f.neden ? f.neden.slice(3) : 'Firma kartı'}${durumEki(tdDurumu(td, f.id))}` })),
     ...logo.secenekler.map((c) => ({ deger: `logo:${String(c.logoKayitNo)}`, baslik: c.ad, alt: `Logo · ${c.kod}` })),
   ].filter((x) => !secili.has(x.deger));
   const sec = (deger: string) => {
@@ -133,9 +157,15 @@ export function YeniRfqPenceresi({ acik, kapat, talep }: { acik: boolean; kapat:
                   </tr></thead>
                   <tbody>{form.degerler.tedarikciler.map((f) => {
                     const sec = form.degerler.kalemler[f] ?? [];
+                    const d = tdDurumu(td, f);
+                    const uyari = tdUyarisi(d);
                     return (
                       <tr key={f}>
-                        <th scope="row">{adi(f)}<small className={sec.length ? undefined : 'sa-yrfq-eksik'}>{sec.length ? `${String(sec.length)}/${String(kalemler.length)} kalem` : 'Kalem seçin'}</small></th>
+                        <th scope="row">
+                          <span className="sa-yrfq-firma">{adi(f)}{d !== undefined && <DurumRozeti durum={d} />}</span>
+                          <small className={sec.length ? undefined : 'sa-yrfq-eksik'}>{sec.length ? `${String(sec.length)}/${String(kalemler.length)} kalem` : 'Kalem seçin'}</small>
+                          {uyari && <small className="sa-yrfq-td-uyari" role="note">{uyari}</small>}
+                        </th>
                         {kalemler.map((k, i) => (
                           <td key={k.id} data-baslik={`${String(i + 1)}. ${k.name}`}>
                             <IsaretKutusu etiket={`${adi(f)}: ${k.name}`} checked={sec.includes(k.id)} onChange={(e) => { kalemIsaretle(f, k.id, e.target.checked); }} />

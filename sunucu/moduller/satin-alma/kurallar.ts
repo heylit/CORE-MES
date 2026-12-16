@@ -926,6 +926,11 @@ export const askidakiTedarikciReddi = (adlar: readonly string[]): string | null 
 // firma reddedilmez.
 export const kaliteSiparisReddi = (durum: TdDurumu | null | undefined): boolean =>
   durum !== null && durum !== undefined && TD_SECILEBILIRLIK[durum].siparis === 'hayir';
+// 4508 D6 (4513 b, madde 7): teklif isteğinde süzgeç yok; teklif seçilebilirliği "uyarı" olan firmaya istek eklenince iz yazılır (o anki
+// durum). Değerlendirmesi olmayan firma da uyarıdır ("kayit_yok"). Onaylı ve kapsam dışı firmada iz yoktur.
+export const TEKLIF_SECIM_KAYIT_YOK = 'kayit_yok';
+export const teklifSecimIzi = (durum: TdDurumu | undefined): string | null =>
+  (durum === undefined ? TEKLIF_SECIM_KAYIT_YOK : TD_SECILEBILIRLIK[durum].teklif === 'evet' ? null : durum);
 // #375: kalem kartsızsa "kart bekliyor"dur; kart bağlanmadan talep siparişe dönmez (SA2 b: kopya tutulmaz, kartsız alım
 // stokta teslim alınamaz ve Logo'ya gidemez).
 export function kartsizSiparisReddi(eski: TalepDurumu, yeni: TalepDurumu, kalemler: readonly { ad: string; katalogId: string | null }[]): string | null {
