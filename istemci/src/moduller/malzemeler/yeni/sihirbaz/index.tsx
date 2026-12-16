@@ -195,7 +195,7 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
   useCizimYukleme({ taslak: d, kartlar, cizimler, cizimlerYaz, bildir, tazeleArttir });
   const rotaDonusu = rotayaDonus(arama.get('donus'));
   const kaydet = useKaydet(s, adimlar, rotaDonusu !== null);
-  const altKaydet = useAlternatifKaydet(bildir, (k) => { yarimAltYaz(null); git.katalog(k); });
+  const altKaydet = useAlternatifKaydet(bildir, (k) => { yarimAltYaz(null); git.katalog(k, 'alternatifler'); });
   const yonlendir = useNavigate();
   const ortakKaydet = useOrtakKaydet(bildir, () => { yarimAltYaz(null); void yonlendir(ortakListesi()); }, () => {
     degistir((t) => { const a = alternatifBag(t); if (a?.ortak) t[ALTERNATIF] = { ...a, ortak: { ...a.ortak, genisSor: true } }; });

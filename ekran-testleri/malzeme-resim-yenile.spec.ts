@@ -35,7 +35,7 @@ test.describe('4365 malzeme resmi', () => {
     test.setTimeout(180_000);
     await ac('/malzemeler');
     const kart = await yarimamulKarti(page);
-    await ac(`/malzemeler/kart/${kart.kimlik}`);
+    await ac(`/malzemeler/kart/${kart.kimlik}?sekme=dosyalar`);
     const bolge = page.getByRole('region', { name: 'Resim, PDF ve 3B model' });
     await bolge.scrollIntoViewIfNeeded();
     const ad = `ORN-4365 kosebent ${randomUUID().slice(0, 6)}`;
@@ -73,7 +73,7 @@ test.describe('4365 malzeme resmi yetkisiz', () => {
   test('yayınlayamayan kişide "Resmi yenile" yok', async ({ page, ac }) => {
     await ac('/malzemeler');
     const kart = await yarimamulKarti(page);
-    await ac(`/malzemeler/kart/${kart.kimlik}`);
+    await ac(`/malzemeler/kart/${kart.kimlik}?sekme=dosyalar`);
     const bolge = page.getByRole('region', { name: 'Resim, PDF ve 3B model' });
     await expect(bolge).toBeVisible({ timeout: 20_000 });
     // Karesi olan yayındaki model görünür (yönetici testi yükledi); düğme yine yok.
