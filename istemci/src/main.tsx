@@ -7,6 +7,7 @@ import { kartSatiriKaynagiKur } from './moduller/satin-alma/merkez/kart-satirlar
 import { kartAyrintiSatirlari, MALZEME_LOGO_PARCALARI } from './moduller/malzemeler/disari.ts';
 import { FIRMA_LOGO_PARCALARI, firmaParcalariniKur } from './moduller/musteri-tedarikci/disari.ts';
 import { KALITE_FIRMA_PARCALARI } from './moduller/kalite-merkezi/disari.ts';
+import { SATIN_ALMA_FIRMA_PARCALARI } from './moduller/satin-alma/firma-sekmeleri/parcalar.ts';
 import { App } from './App.tsx';
 import { HataSiniri } from './ortak/arayuz/HataSiniri.tsx';
 import { firmaLogoParcalariniKur } from './ortak/arayuz/firma-logo-yuvasi.tsx';
@@ -20,7 +21,7 @@ malzemeLogoParcalariniKur(MALZEME_LOGO_PARCALARI);
 // 4515: firma aramalarının Logo satırları müşteri-tedarikçiden gelir (aynı kat kuralı).
 firmaLogoParcalariniKur(FIRMA_LOGO_PARCALARI);
 // 4524: tedarikçi bilgisi tek firma kartında; Kalite Merkezi (ve D1-D2'de Satın alma) sekme ve sütunu tek çağrıda kurar (ikinci çağrı ilkini ezer).
-firmaParcalariniKur(KALITE_FIRMA_PARCALARI);
+firmaParcalariniKur(KALITE_FIRMA_PARCALARI, SATIN_ALMA_FIRMA_PARCALARI);
 
 const kok = document.getElementById('kok');
 if (!kok) throw new Error('#kok bulunamadı');
