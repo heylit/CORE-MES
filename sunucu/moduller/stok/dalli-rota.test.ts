@@ -294,6 +294,52 @@ describe('stok: dallı rota (gerçek PostgreSQL)', () => {
     });
   }
 
+  // 4514 b: kardeş dal başı sınırlı yansıdıysa (stoğa 6, sayım 10) mahsup sayılan değil yansıyan üzerinden: A 6 x 0,6 = 3,6 kg taşıdı,
+  // B'nin 6 kg'lık çevirmesi 12 kg ihtiyacın elle verilen 2,4 dışındaki 9,6'sını aşmaz; mahsup yok, B 6 kg çevirir (sayılanla 3,6 olurdu).
+  test('4514 b: kardeş dalın mahsubu onun stoğa yansıyanını okur', async () => {
+    const k = await kur(null, true);
+    await malKabul(k.hm1, '12');
+    const sarf = await istek('yonetici', 'POST', '/stok/cikis', { malzemeId: k.hm1, konumId: await kabulKonumu(), miktar: '2.4', cikisNedeni: 'uretime_sarf', uretimEmriId: k.e });
+    assert.equal(sarf.durum, 200, JSON.stringify(sarf.govde));
+    await teslimEt({ malzemeId: k.hm1, miktar: '3.6', kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId: k.ist.a } });
+    await teslimEt({ malzemeId: k.hm1, miktar: '6', kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId: k.ist.b } });
+    const satir = (op: number, ist: number) => o().sahip.sorgu(
+      "INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, hurda_nedeni_id, duzeltme, is_emri_id) VALUES ($1, $2, $3, 'saglam', 10, NULL, false, $4)",
+      [k.e, kisiler.get('operator'), ist, k.ie[op]]);
+    await satir(10, k.ist.a);
+    await o().vt.tx((db) => uretimSayimiYansit(db, { uretimEmriId: k.e, isEmriId: k.ie[10]!, istasyonId: k.ist.a, kisiId: kisiler.get('operator')!, fark: '10', stokFarki: '6', stokOncesi: '0' }));
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET stoga_yansiyan = 6 WHERE id = $1', [k.ie[10]]);
+    assert.equal(await bakiye(k.hm1, k.ist.a, k.s[10]!), 3.6);
+    await satir(20, k.ist.b);
+    assert.equal((await sayim(k, 20, k.ist.b, '10')).uyari, null);
+    assert.equal(await bakiye(k.hm1, k.ist.b, k.s[20]!), 6);
+  });
+
+  // 4514 b: dal başı sınırlı yansıdıysa (sayım 10, stoğa 4) hurdanın elle sarf mahsubu yansıyan üzerinden: önceki taşınan 4 x 0,6 = 2,4,
+  // 2,4 elle + 2,4 + 1,2 hurda payı 6 kg ihtiyacı aşmaz; mahsup yok, hurda 1,2 kg'ı istasyondan düşer (sayılanla 1,2 mahsup edilir, fire yazılmazdı).
+  test('4514 b: hurdanın elle sarf mahsubu adımın stoğa yansıyanını okur', async () => {
+    const k = await kur();
+    await malKabul(k.hm1, '6');
+    const sarf = await istek('yonetici', 'POST', '/stok/cikis', { malzemeId: k.hm1, konumId: await kabulKonumu(), miktar: '2.4', cikisNedeni: 'uretime_sarf', uretimEmriId: k.e });
+    assert.equal(sarf.durum, 200, JSON.stringify(sarf.govde));
+    await teslimEt({ malzemeId: k.hm1, miktar: '3.6', kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId: k.ist.a } });
+    const operator = kisiler.get('operator')!;
+    const satir = (tur: 'saglam' | 'hurda', adet: number) => o().sahip.sorgu(
+      'INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, hurda_nedeni_id, duzeltme, is_emri_id) VALUES ($1, $2, $3, $4, $5, $6, false, $7)',
+      [k.e, operator, k.ist.a, tur, adet, tur === 'hurda' ? 1 : null, k.ie[10]]);
+    await satir('saglam', 10);
+    await o().vt.tx((db) => uretimSayimiYansit(db, { uretimEmriId: k.e, isEmriId: k.ie[10]!, istasyonId: k.ist.a, kisiId: operator, fark: '10', stokFarki: '4', stokOncesi: '0' }));
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET stoga_yansiyan = 4 WHERE id = $1', [k.ie[10]]);
+    assert.deepEqual([await bakiye(k.hm1, k.ist.a, k.s[10]!), await bakiye(k.hm1, k.ist.a, null)], [2.4, 1.2]);
+    await satir('hurda', 2);
+    await o().vt.tx((db) => hurdaSayimiYansit(db, { uretimEmriId: k.e, isEmriId: k.ie[10]!, istasyonId: k.ist.a, kisiId: operator, hurdaNedeniId: 1, fark: '2' }));
+    const fire = Number((await o().vt.tek<{ m: string }>(
+      "SELECT COALESCE(sum(miktar), 0)::text AS m FROM stok_hareketi WHERE uretim_emri_id = $1 AND malzeme_id = $2 AND tur = 'cikis' AND cikis_nedeni = 'fire'", [k.e, k.hm1]))!.m);
+    assert.equal(fire, 1.2, 'hurda payı elle verilenden mahsup edilmez');
+    assert.equal(await bakiye(k.hm1, k.ist.a, null), 0);
+    assert.equal(await eksiSatir(k), 0);
+  });
+
   // 2554: A dalı ara adımlı (OP10 HM1, sonra statüden statüye bir ya da iki ara adım), B dalı aynı HM1 ile; sonraki adım birleştirir,
   // en son adım biter. 10 adet x 0,6 kg x iki dal.
   type AraKurulum = Kurulum & { aralar: number[]; bOp: number; birlesme: number; son: number };

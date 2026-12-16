@@ -165,8 +165,8 @@ describe('Ana sayfadan talep (#375)', () => {
       { malzemeNo: 7, ad: '', birim: '', miktar: '3.5', aciklama: '', uygulananMalzemeNo: null, isEmriId: null },
       { malzemeNo: null, ad: 'Deneme serbest', birim: 'adet', miktar: '2', aciklama: '', uygulananMalzemeNo: null, isEmriId: null },
     ]);
-    expect(Object.keys(g).sort()).toEqual(['aciklama', 'id', 'ihtiyacTarihi', 'kalemler', 'tur', 'uretimEmriId']);
-    expect(g.uretimEmriId).toBeNull();
+    expect(Object.keys(g).sort()).toEqual(['aciklama', 'id', 'ihtiyacTarihi', 'kalemler', 'projeId', 'tur', 'uretimEmriId']);
+    expect([g.uretimEmriId, g.projeId]).toEqual([null, null]);
     expect(g.tur).toBe('malzeme');
   });
 

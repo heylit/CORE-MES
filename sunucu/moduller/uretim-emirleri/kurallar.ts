@@ -2049,6 +2049,29 @@ export function sayimAsimiUyarisi(giren: number | null, mevcut: number, fark: nu
   return `Bu adımda sayılan ${mevcut + fark}, önceki adımdan gelen ${giren}; ${mevcut + fark - giren} fazla${opNo === null ? '' : ` (OP ${opNo})`}. Önceki adımın sayımı eksik girilmiş olabilir.`;
 }
 
+// 4514 b: adımın stoğa yansıyanı. sayilan sağlam akışıdır (sağlam + karar bekleyen + red; stokla aynı ölçü), girmis şimdiye kadar
+// stoğa yansıyan, giren adıma girenin stoğa yansımış kısmı (öncülsüz adımda null: sınır yok). Sınırlar'da hurda giren parçayı önce
+// tüketir, sağlam kalana sınırlanır. Yansıyan yalnız sayılan onun altına inince düşer: giren ya da hedef azalınca stoktan düşülmez
+// (Risk R2); giren artınca ya da ayar Uyarır'a dönünce geri kalan girer. Durum tabanlıdır: sonuç olay sırasına bağlı değildir.
+export function stokYansimasi(g: { sinirla: boolean; sayilan: number; girmis: number; giren: number | null; hurda: number }): { girmis: number; fark: number } {
+  const hedef = g.sinirla && g.giren !== null ? Math.min(g.sayilan, Math.max(0, g.giren - g.hurda)) : g.sayilan;
+  const girmis = Math.max(0, Math.min(g.sayilan, Math.max(g.girmis, hedef)));
+  return { girmis, fark: girmis - g.girmis };
+}
+
+// 4514 b: Sınırlar'da stoğa girmeyen fark sayım cevabında görünür; Uyarır'da yalnız bugünkü aşım uyarısı vardır.
+export function stokSiniriUyarisi(sayilan: number, girmis: number, opNo: number | null): string | null {
+  if (sayilan <= girmis) return null;
+  return `${opNo === null ? '' : `OP ${opNo}: `}${sayilan - girmis} adet stoğa girmedi (adıma gelenden fazla). Önceki adımın sayımı düzeltilince girer.`;
+}
+
+// 4514 b (B3): bölünmüş emrin öncülsüz adımında sınır emrin adedidir (kalanı kolda sayılır); aşım reddedilmez, uyarır. Terminal ekranı
+// hedefi kendi tutar; bu uyarı her kanaldan (elle giriş, çevrimdışı eşleme) gelen sayıma sunucunun cevabıdır.
+export function bolunmusAdetAsimiUyarisi(adet: number, mevcut: number, fark: number, opNo: number | null): string | null {
+  if (fark <= 0 || mevcut + fark <= adet) return null;
+  return `Bu adımda sayılan ${mevcut + fark}, bölünmüş emrin adedi ${adet}; ${mevcut + fark - adet} fazla${opNo === null ? '' : ` (OP ${opNo})`}. Kalan adet kolda sayılır.`;
+}
+
 // 654 a: önceki adım, sonraki adımın saydığından az sağlamla bitirilirse reddedilmez, uyarır.
 export function eksiyleBitirmeUyarisi(kapanis: number, sonraki: { opNo: number; sayilan: number } | null): string | null {
   if (sonraki === null || sonraki.sayilan <= kapanis) return null;

@@ -22,6 +22,7 @@ describe('satin-alma fason ön talep (898 a, gerçek PostgreSQL)', () => {
   let cerezYonetici = '';
   let cerezTalep = '';
   let cerezOkur = '';
+  let cerezSatinAlma = '';
   let firmaId = 0;
   let parcaNo = 0;
   let tipId = 0;
@@ -93,6 +94,7 @@ describe('satin-alma fason ön talep (898 a, gerçek PostgreSQL)', () => {
     cerezYonetici = await giris('yonetici');
     cerezTalep = await kisiKur('talep', ['satin-alma.talep-ac']);
     cerezOkur = await kisiKur('okur', ['satin-alma.oku']);
+    cerezSatinAlma = await kisiKur('satinalma', ['satin-alma.talep-ac', 'satin-alma.oku', 'satin-alma.yaz']);
     const firma = await istek(cerezYonetici, 'POST', '/musteri-tedarikci/firmalar/ekle', { ad: 'Deneme Fason A', tur: 'tedarikci' });
     assert.equal(firma.statusCode, 200, firma.body);
     firmaId = (firma.json() as { firma: { id: number } }).firma.id;
@@ -130,6 +132,23 @@ describe('satin-alma fason ön talep (898 a, gerçek PostgreSQL)', () => {
     assert.deepEqual(l.yoksayilanlar, []);
     assert.equal((await istek(cerezOkur, 'GET', '/satin-alma-on-talepleri')).statusCode, 403);
     assert.equal((await app.inject({ method: 'GET', url: '/api/satin-alma-on-talepleri' })).statusCode, 401);
+  });
+
+  test('4507 madde 3: satın alma (satin-alma.yaz) ve yönetici ön talebi görmez, yoksaymaz, geri almaz, ön talep bağıyla talep açmaz; bağsız talebi açar', async () => {
+    assert.ok((await onTalepler()).onTalepler.some((x) => x.isEmriId === acik), 'talep açan görür');
+    for (const c of [cerezSatinAlma, cerezYonetici]) assert.deepEqual(await tumu(c), { onTalepler: [], yoksayilanlar: [] });
+    const reddi = async (r: Promise<{ statusCode: number; body: string }>) => {
+      const x = await r;
+      assert.equal(x.statusCode, 403, x.body);
+      assert.equal((JSON.parse(x.body) as { mesaj: string }).mesaj, ILETILER.onTalepSatinAlmaya);
+    };
+    await reddi(istek(cerezSatinAlma, 'POST', '/satin-alma-on-talepleri/yoksay', { kaynak: 'fason', isEmriId: acik, neden: 'Deneme' }));
+    await reddi(istek(cerezSatinAlma, 'POST', '/satin-alma-on-talepleri/geri-al', { id: 2147483647 }));
+    await reddi(istek(cerezSatinAlma, 'POST', '/satin-alma-talepleri/hizli-ac', hizmetTalebi([fasonKalemi({ isEmriId: acik })], acikEmir)));
+    await reddi(istek(cerezYonetici, 'POST', '/satin-alma-talepleri/hizli-ac', hizmetTalebi([fasonKalemi({ isEmriId: acik })], acikEmir)));
+    assert.ok((await onTalepler()).onTalepler.some((x) => x.isEmriId === acik), 'reddedilen çevirme ön talebi düşürmez');
+    const bagsiz = await istek(cerezSatinAlma, 'POST', '/satin-alma-talepleri/hizli-ac', hizmetTalebi([fasonKalemi()]));
+    assert.equal(bagsiz.statusCode, 200, bagsiz.body);
   });
 
   test('yoksayma nedenle yazılır, kişi sunucudan; geri alınır; açık olmayan adım ve boş neden reddedilir', async () => {

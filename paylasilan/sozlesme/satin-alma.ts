@@ -15,6 +15,8 @@ import { TALEP_STATULERI } from './talep-statu-sabitleri.ts';
 
 // 4416 a: görünen talep statüsü zodsuz dosyadadır (istemci değer olarak ithal eder).
 export { TALEP_STATULERI, TALEP_STATU_ADLARI, type TalepStatusu } from './talep-statu-sabitleri.ts';
+export const TALEP_INCELEME_DURUMLARI = ['talepte', 'islemde', 'isleme_alinmadi'] as const;
+export type TalepIncelemeDurumu = (typeof TALEP_INCELEME_DURUMLARI)[number];
 export const TALEP_DURUMLARI = ['taslak', 'talep_onayda', 'teklif_isteniyor', 'degerlendirme', 'onayda', 'siparis_verildi', 'teslim_alindi', 'iptal'] as const;
 export const ONCELIKLER = ['dusuk', 'normal', 'acil'] as const;
 export const TEDARIKCI_DURUMLARI = ['onayli', 'deneme', 'askida'] as const;
@@ -684,7 +686,8 @@ export const parcaliOnayaGonderCevabi = z.object({ kaynak: talepSemasi, ayrilan:
 export const projeSecenekleriCevabi = z.object({ projeler: z.array(projeSecenegiSemasi) });
 export type ProjeSecenekleriCevabi = z.output<typeof projeSecenekleriCevabi>;
 export const acikEmirlerCevabi = z.object({
-  emirler: z.array(z.object({ id: z.number().int(), emirNo: z.string(), parcaNo: z.string(), parcaAd: z.string() })),
+  // 4507 (madde 1): emrin projesi; talep formu emri seçince projeyi salt okunur gösterir. Projesiz emirde null.
+  emirler: z.array(z.object({ id: z.number().int(), emirNo: z.string(), parcaNo: z.string(), parcaAd: z.string(), proje: projeSecenegiSemasi.nullable().optional() })),
 });
 export type AcikEmirlerCevabi = z.output<typeof acikEmirlerCevabi>;
 
@@ -1098,6 +1101,8 @@ export const hizliAcGovdesi = z.object({
   ihtiyacTarihi: tarih.nullable().prefault(null),
   aciklama: metin(4000),
   uretimEmriId: z.number().int().positive().max(2147483647).nullable().prefault(null),
+  // 4507 (madde 1): emirsiz talebin projesi; emirli talepte boştur (proje emirden gelir, sunucu reddeder).
+  projeId: z.number().int().positive().max(2147483647).nullable().optional(),
   kalemler: z.array(hizliKalemSemasi).min(1, 'En az bir kalem girin.').max(50),
 });
 export const TALEP_SEBEPLERI = ['elle', 'fason', 'plan', 'siparis', 'emir'] as const;
@@ -1109,10 +1114,14 @@ export const talebimSemasi = z.object({
   durum: z.enum(TALEP_DURUMLARI),
   // 4420 E2: hesaplanan statü; talep onayı reddedildiyse ret notu (sahibinde düzeltilir).
   statu: z.enum(TALEP_STATULERI).optional(),
+  // 4507 (madde 6): taslak talepte satın almanın işleme alıp almadığı; gecikme gün sayısı yalnız İşleme alınmadı'da.
+  inceleme: z.object({ durum: z.enum(TALEP_INCELEME_DURUMLARI), gecikmeGun: z.number().int().positive().nullable(), inceleyenAdi: z.string().nullable(), zaman: z.string().nullable() }).nullable().optional(),
   talepOnayiReddi: z.string().nullable().optional(),
   ihtiyacTarihi: z.string().nullable(),
   olusturma: z.string(),
   uretimEmriNo: z.string().nullable(),
+  // 4507 (madde 1): talebin projesi; emirli talepte emrin projesi. Projesizse null; eski sunucu göndermez.
+  proje: projeSecenegiSemasi.nullable().optional(),
   // 898 a: fason ön talepten açılan talep "fason", gerisi "elle". Kalemde uygulanan parça ("kod · ad") ve fason adım ("emir no · Op n").
   kaynak: z.enum(['elle', 'fason']),
   // 4414: Talep sebebi sütunu: talebin hangi ön talepten (fason adım, plan ihtiyacı, satış siparişi) ya da üretim emrinden açıldığı; serbest talep "elle".
@@ -1353,6 +1362,7 @@ export interface SatinAlmaUclari {
   'GET /satin-alma-on-talepleri': { cevap: OnTalepleriCevabi };
   'POST /satin-alma-on-talepleri/yoksay': { govde: z.input<typeof onTalepYoksayGovdesi>; cevap: { tamam: true } };
   'POST /satin-alma-on-talepleri/geri-al': { govde: z.input<typeof onTalepGeriAlGovdesi>; cevap: { tamam: true } };
+  'POST /satin-alma-talepleri/:id/incele': { cevap: { islendi: boolean } };
   'POST /satin-alma-talepleri/:id/kaydet': { govde: z.input<typeof talepKaydetGovdesi>; cevap: Talep };
   'POST /satin-alma-talepleri/:id/talebimi-duzenle': { govde: z.input<typeof talebimiDuzenleGovdesi>; cevap: Talebim };
   'POST /satin-alma-talepleri/:id/guncelleme-ac': { govde: z.input<typeof talebimGuncellemeGovdesi>; cevap: Talebim };
@@ -1849,3 +1859,4 @@ export const onayliListeCevabi = z.object({
   projeMusterileri: z.array(z.object({ projeId: z.number().int().positive(), musteriFirmaId: firmaKimligi, musteriAd: z.string() })),
 });
 export type OnayliListeCevabi = z.output<typeof onayliListeCevabi>;
+export const inceleCevabi = z.object({ islendi: z.boolean() });

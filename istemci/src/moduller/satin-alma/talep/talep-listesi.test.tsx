@@ -64,6 +64,7 @@ function sunucuKur(): Cagri[] {
     if (yol === '/satin-alma-acik-emirler') return json(200, { emirler: [] });
     if (yol.startsWith('/satin-alma-malzeme-secenekleri?')) return json(200, { malzemeler: [] });
     if (yol === '/satin-alma-talepleri/birlestir') return json(200, talep(99));
+    if (/^\/satin-alma-talepleri\/[^/]+\/incele$/.test(yol)) return json(200, { islendi: true });
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
   return cagrilar;
@@ -140,6 +141,18 @@ describe('4414 Talepler tek sayfa: liste', () => {
     expect(cagrilar.some((c) => c.yol === '/satin-alma-on-talepleri')).toBe(false);
     expect(screen.queryByRole('button', { name: 'Yeni talep' })).toBeNull();
     expect(screen.queryByText('HM-00007 · Deneme rulman')).toBeNull();
+  });
+
+  it('4507 madde 3: satın almacı (satin-alma.yaz) ön talep istemez; Ön talep çipi, satırı ve Talebe çevir yok; Yeni talep kalır', async () => {
+    liste = [talep(1)];
+    const cagrilar = sunucuKur();
+    sar(<TaleplerimSayfasi />, SATIN_ALMA);
+    await within(await screen.findByRole('table', { name: 'Talepler' })).findByText('ST-2026-001');
+    expect(cagrilar.some((c) => c.yol === '/satin-alma-on-talepleri')).toBe(false);
+    expect(screen.getByRole('button', { name: 'Yeni talep' })).toBeTruthy();
+    expect(screen.queryByText('HM-00007 · Deneme rulman')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Ön talep/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Talebe çevir/ })).toBeNull();
   });
 
   it('T8: süzgeçte talep yoksa "Bu süzgeçle talep yok."', async () => {
@@ -296,22 +309,24 @@ describe('4414 adresler', () => {
         </BildirimSaglayici></QueryClientProvider>
       </MemoryRouter>,
     );
-    const tekTablo = async () => {
+    // 4507 (madde 3): ön talep satırı yalnız talep açanda; satın almacıda (satin-alma.yaz) tablo ön talepsiz.
+    const tekTablo = async (onTalep: boolean) => {
       const tablo = within(await screen.findByRole('table', { name: 'Talepler' }));
       await tablo.findByText('ST-2026-001');
-      await tablo.findByText('HM-00007 · Deneme rulman');
+      if (onTalep) await tablo.findByText('HM-00007 · Deneme rulman');
+      else expect(tablo.queryByText('HM-00007 · Deneme rulman')).toBeNull();
       expect(screen.queryByRole('tablist')).toBeNull();
       cleanup();
     };
     for (const islemler of [TALEP_ACAN, SATIN_ALMA]) {
-      for (const b of ['on', 'liste']) { agac(`/taleplerim?bolum=${b}`, islemler); await tekTablo(); }
+      for (const b of ['on', 'liste']) { agac(`/taleplerim?bolum=${b}`, islemler); await tekTablo(islemler === TALEP_ACAN); }
     }
     agac(hizliIsler.find((h) => h.anahtar === 'satin-alma-talep')!.yol, TALEP_ACAN);
-    await tekTablo();
+    await tekTablo(true);
     agac(hizliIsler.find((h) => h.anahtar === 'satin-alma-is-kutusu')!.yol, SATIN_ALMA);
-    await tekTablo();
+    await tekTablo(false);
     agac('/satin-alma', SATIN_ALMA);
-    await tekTablo();
+    await tekTablo(false);
   });
 
   it('T24, 4417 T6: satın alma okuyucuda bölümlü ?talep= merkezin ayrıntısını, bölümsüz ?talep= talebin sayfasını açar; talep eden ikisinde de talebin sayfasını görür', async () => {
@@ -452,7 +467,31 @@ describe('4417 iş tuşları', () => {
     expect(screen.queryByRole('button', { name: /Düzenle/ })).toBeNull();
   });
 
-  it('4469: kalem satırı açılınca kart ayrıntısı kalem tablosunun alt satırıdır; her ad değeriyle bir çifttir', async () => {
+  it('4507 madde 6: taslak talepte Durum İşleme alınmadı ve gecikme günü; satın almayı yazan açınca incele bir kez çağrılır, okuyan açınca çağrılmaz', async () => {
+    liste = [talep(1, { inceleme: { durum: 'isleme_alinmadi', gecikmeGun: 3, inceleyenAdi: null, zaman: null } }), talep(2, { inceleme: { durum: 'islemde', gecikmeGun: null, inceleyenAdi: 'Deneme Alıcı', zaman: '2026-12-15T07:42:00Z' } })];
+    const cagrilar = sunucuKur();
+    sayfa(YAZAN);
+    const tablo = await screen.findByRole('table', { name: 'Talepler' });
+    const durum = (no: string) => [...tablo.querySelectorAll('tbody tr')].find((r) => r.textContent?.includes(no))?.querySelector('td[data-sutun="durum"]')?.textContent;
+    await waitFor(() => expect(durum('ST-2026-001')).toBe('İşleme alınmadı3 gün gecikti'));
+    expect(durum('ST-2026-002')).toBe('İşlemde');
+    const incele = () => cagrilar.filter((c) => c.yol.endsWith('/incele')).map((c) => c.yol);
+    await talebiAc('ST-2026-001');
+    await waitFor(() => expect(incele()).toEqual([`/satin-alma-talepleri/${talep(1).id}/incele`]));
+    expect(screen.getByText('Henüz açılmadı')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Taleplere dön' }));
+    await talebiAc('ST-2026-002');
+    expect((await screen.findByText('İşleme alan')).nextElementSibling?.textContent).toBe('Deneme Alıcı · 15.12.2026 10:42');
+    expect(incele()).toHaveLength(1);
+    cleanup();
+    const okuyan = sunucuKur();
+    sayfa(OKUYAN);
+    await talebiAc('ST-2026-001');
+    await screen.findByRole('table', { name: 'ST-2026-001 kalemleri' });
+    expect(okuyan.some((c) => c.yol.endsWith('/incele'))).toBe(false);
+  });
+
+  it('4469, 4507: kalem satırı açılınca kart ayrıntısı kalem tablosunun alt satırında başlıklı föy kartıdır; her ad değeriyle bir çifttir', async () => {
     const malzeme = { kalite: 'ORN-K1', durum: null, islem: null, olcu: 'Ø50 mm', aciklama: null,
       ayrinti: [{ ad: 'Kalite', deger: 'ORN-K1' }, { ad: 'Ölçü', deger: 'Ø50 mm' }, { ad: 'Durum', deger: 'ORN-tavlı' }] };
     liste = [talep(1, { benim: true, duzenlenebilir: true, kalemler: [{ ad: 'Deneme mil', miktar: '3', birim: 'adet', kartBekliyor: false, uygulanan: null, fasonAdim: null, malzeme }] })];
@@ -461,12 +500,42 @@ describe('4417 iş tuşları', () => {
     await talebiAc('ST-2026-001');
     const tablo = await screen.findByRole('table', { name: 'ST-2026-001 kalemleri' });
     fireEvent.click(within(tablo).getByRole('button', { name: /^Aç: Deneme mil/ }));
-    await waitFor(() => expect(tablo.querySelector('dl[aria-label="Kart ayrıntısı"]')).toBeTruthy());
-    const dl = tablo.querySelector('dl[aria-label="Kart ayrıntısı"]')!;
+    const kart = await within(tablo).findByRole('region', { name: 'Kart ayrıntısı' });
+    expect(within(kart).getByText('Malzeme kartı')).toBeTruthy();
+    const dl = kart.querySelector('dl')!;
     expect(dl.closest('tr')?.classList.contains('tc-tablo-ayrinti')).toBe(true);
     expect(dl.closest('.sa-ts-kalemler')).toBeTruthy();
     expect([...dl.children].map((c) => [c.tagName, c.querySelector('dt')?.textContent, c.querySelector('dd')?.textContent]))
       .toEqual([['DIV', 'Kalite', 'ORN-K1'], ['DIV', 'Ölçü', 'Ø50 mm'], ['DIV', 'Durum', 'ORN-tavlı']]);
+  });  it('4507 (Test 1): başkasının talebinde sunucu kart ayrıntısını gönderdiyse (satın alma) kalem açılır ve föy kartı görünür', async () => {
+    const malzeme = { kalite: 'ORN-K1', durum: null, islem: null, olcu: null, aciklama: null, ayrinti: [{ ad: 'Kalite', deger: 'ORN-K1' }] };
+    liste = [talep(1, { benim: false, kalemler: [{ ad: 'Deneme mil', miktar: '3', birim: 'adet', kartBekliyor: false, uygulanan: null, fasonAdim: null, malzeme }] })];
+    sunucuKur();
+    sayfa(YAZAN);
+    await talebiAc('ST-2026-001');
+    const tablo = await screen.findByRole('table', { name: 'ST-2026-001 kalemleri' });
+    fireEvent.click(within(tablo).getByRole('button', { name: /^Aç: Deneme mil/ }));
+    const kart = await within(tablo).findByRole('region', { name: 'Kart ayrıntısı' });
+    expect(within(kart).getByText('ORN-K1')).toBeTruthy();
+  });
+
+  it('4507 madde 1: emirli talepte Proje satırının etiketi "(emirden)" der; emirsiz projeli talepte demez; projesizde satır yok', async () => {
+    liste = [talep(1, { uretimEmriNo: 'ORN-UE-0031', proje: { id: 5, kod: 'ORN-PRJ-5', ad: 'ORN proje' } }), talep(2, { proje: { id: 6, kod: 'ORN-PRJ-6', ad: 'ORN diğer' } }), talep(3)];
+    sunucuKur();
+    sayfa(YAZAN);
+    await talebiAc('ST-2026-001');
+    expect((await screen.findByText('Proje (emirden)')).nextElementSibling?.textContent).toBe('ORN-PRJ-5 · ORN proje');
+    cleanup();
+    sunucuKur();
+    sayfa(YAZAN);
+    await talebiAc('ST-2026-002');
+    expect((await screen.findByText('Proje')).nextElementSibling?.textContent).toBe('ORN-PRJ-6 · ORN diğer');
+    cleanup();
+    sunucuKur();
+    sayfa(YAZAN);
+    await talebiAc('ST-2026-003');
+    await screen.findByRole('table', { name: 'ST-2026-003 kalemleri' });
+    expect(screen.queryByText('Proje')).toBeNull();
   });
 });
 
@@ -498,6 +567,23 @@ describe('4433 sütunlar ve ortak ızgara', () => {
     expect(hucre(r, 'eden')).toBe('Deneme Kişi');
     expect(hucre(r, 'oncelik')).toBe('Acil');
     expect(hucre(r, 'sebep')).toBe('Satış siparişi');
+  });
+
+  it('4507 madde 1: Proje sütunu Talep sütunundan hemen sonra, yalnız projeli talep varken; projesiz satırda Girilmemiş', async () => {
+    liste = [talep(1, { proje: { id: 5, kod: 'ORN-PRJ-5', ad: 'ORN proje' } }), talep(2)];
+    sunucuKur();
+    sar(<TaleplerimSayfasi />, OKUYAN);
+    const t = await tablo();
+    await within(t).findByText('ST-2026-001');
+    expect(sutunlar(t).slice(3, 6)).toEqual(['talep', 'proje', 'kalem']);
+    expect([hucre(satir(t, 'ST-2026-001'), 'proje'), hucre(satir(t, 'ST-2026-002'), 'proje')]).toEqual(['ORN-PRJ-5', '—Girilmemiş']);
+    cleanup();
+    liste = [talep(2)];
+    sunucuKur();
+    sar(<TaleplerimSayfasi />, OKUYAN);
+    const bos = await tablo();
+    await within(bos).findByText('ST-2026-002');
+    expect(sutunlar(bos)).not.toContain('proje');
   });
 
   it('T3: ön talepte İşlem sütununda Talebe çevir ve Yoksay; Ön talep ayrıntısı sütunu yalnız ön talep varken', async () => {

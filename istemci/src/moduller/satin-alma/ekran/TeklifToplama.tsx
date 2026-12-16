@@ -1,22 +1,23 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
-import type { PurchaseRequest } from '../merkez/tipler.ts';
+import { CURRENCIES, type Currency, type PurchaseRequest, type RequestItem } from '../merkez/tipler.ts';
 import type { TeklifEki } from '#paylasilan/sozlesme/satin-alma.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { useKurumLogosu } from '../../../ortak/veri/kurum-logosu.ts';
-import { AcilirBolum, AsamaSeridi, CokSatir, Dugme, IsaretKutusu, KilitliSutunNotu, OnayPenceresi, Rozet, SayfaBasligi, Sekmeler, Simge, Tablo, YETKI_ADI, type Sutun, type TabloGrubu } from '../../../ortak/arayuz/index.ts';
+import { AcilirBolum, AsamaSeridi, CokSatir, Dugme, IsaretKutusu, KilitliSutunNotu, Menu, OnayPenceresi, Rozet, SayfaBasligi, Sekmeler, Simge, Tablo, YETKI_ADI, type Sutun, type TabloGrubu } from '../../../ortak/arayuz/index.ts';
 import { ayrintidanDon } from '../merkez/bagla.ts';
-import { approvalState, awardOrders } from '../merkez/calc.ts';
+import { approvalState, awardOrders, hedefKuru, hedefKurYokNedeni } from '../merkez/calc.ts';
 import { gerekceyiYaz, kalemiAta, kalemiDahilEt, kararaDahil, parcaliSecilir, secilemezNedeni, seciliTeklif, secimDurumu, secimFormu, secimiOnayaGonder } from '../merkez/karar-matrisi.ts';
-import { backend, FIRMA_KARTLARI, S, V } from '../merkez/store.ts';
+import { backend, FIRMA_KARTLARI, S, settings, V } from '../merkez/store.ts';
 import { ayrintiliKararHTML, cizimeAboneOl } from '../merkez/views.ts';
 import { teklifSatiri, type FirmaSatiri } from '../merkez/teklif-listesi.ts';
-import { TOPLAMA_ASAMALARI, teklifMatrisi, toplamaAsamasi } from '../merkez/teklif-matrisi.ts';
+import { TOPLAMA_ASAMALARI, teklifMatrisi, toplamaAsamasi, type MatrisHucresi } from '../merkez/teklif-matrisi.ts';
 import { OLCUT_ADI, girisSatirlari, kalemKalemSatirlari, teklifTablosuSatirlari, satirBicimi, type KalemKalemSatiri, type KalemOlcutu, type TabloSatiri } from '../merkez/teklif-tablosu.ts';
 import { teklifSartlari, type SartSatiri } from '../merkez/teklif-sartlari.ts';
 import { teklifTalepBelgesi } from '../merkez/teklif-talep-belgesi.ts';
 import { belgeEpostasiVar } from '../merkez/belge-epostasi-kopru.ts';
 import { eylemCalistir, kararaOnayVer, tedarikciyiKaldir, teklifIstendiIsaretle, toast } from '../merkez/ui.ts';
 import { fiyatKilitli, fmtDate, money, numIn, todayStr, uid } from '../merkez/util.ts';
+import { faizsizNotu, PARA_ADI } from '../merkez/teklif-matrisi.ts';
 import { DosyaHatasi, dosyaYukle } from '../../belge-merkezi/disari.ts';
 import { BelgePenceresi } from './BelgePenceresi.tsx';
 import { EpostaTaslagiPenceresi } from './EpostaTaslagiPenceresi.tsx';
@@ -69,7 +70,11 @@ export function teklifleriGir(): boolean { if (!girisAcici) { girisBekliyor = Da
 
 // 4451: "Diğer ayrıntılar" açık mı ve hangi görünüm seçili, oturum boyunca (sayfa ve talep değişse de) kalır.
 type Gorunum = 'yan' | 'kalem';
-export const tabloOturumu: { diger: boolean; gorunum: Gorunum } = { diger: false, gorunum: 'yan' };
+// 4510: karşılaştırma para birimi de oturum boyunca kalır; varsayılan TL (önceki "≈ TL" satırı).
+export const tabloOturumu: { diger: boolean; gorunum: Gorunum; hedef: Currency } = { diger: false, gorunum: 'yan', hedef: 'TRY' };
+// 4510: "En iyi" yerine neyde avantajlı olduğu yazılır; tedarikçi satırında da toplu gösterilir (maliyet, vade, termin).
+const AVANTAJ_ADI: Record<string, string> = { net: 'En düşük toplam maliyet', odeme: 'En uzun vade', termin: 'En kısa termin', bugun: 'En düşük maliyet' };
+const AVANTAJ_SIRASI = ['net', 'odeme', 'termin'] as const;
 const GORUNUMLER = [{ anahtar: 'yan', baslik: 'Tedarikçiler yan yana', simge: 'grid' }, { anahtar: 'kalem', baslik: 'Kalem kalem', simge: 'list' }] as const;
 
 export function TeklifToplama() {
@@ -103,6 +108,7 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
   const [digerAcik, digerAcikYaz] = useState(tabloOturumu.diger);
   const digerYaz = (v: boolean) => { tabloOturumu.diger = v; digerAcikYaz(v); };
   const [gorunum, gorunumYaz] = useState<Gorunum>(tabloOturumu.gorunum);
+  const [hedefSecili, hedefYaz] = useState<Currency>(tabloOturumu.hedef);
   // Proforma yüklenen tedarikçi (düğme meşgul) ve yükleme sonrası ek listesinin yeniden okunması.
   const [proformaFirma, proformaFirmaYaz] = useState<string | null>(null);
   const [ekSurumu, ekYenile] = useReducer((n: number) => n + 1, 0);
@@ -119,7 +125,9 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
   const rfqNo = r.rfqNo ?? r.no;
   const onaylandi = approvalState(r).state === 'approved';
   const asama = toplamaAsamasi(r, onaylandi);
-  const matris = teklifMatrisi(r, firmalar.map((f) => f.firmaId), !kilit);
+  // Seçili para biriminin kuru sonradan silinmişse TL'ye dönülür (kur uydurulmaz).
+  const hedef: Currency = hedefKuru(r, hedefSecili, settings()) === null ? 'TRY' : hedefSecili;
+  const matris = teklifMatrisi(r, firmalar.map((f) => f.firmaId), !kilit, hedef);
   const iptal = r.status === 'cancelled';
   const teklifi = (firmaId: string) => (r.quotes ?? []).find((x) => x.supplierId === firmaId && x.source !== 'siparis') ?? null;
   const sartlarHam = teklifSartlari(r, firmalar.map((f) => f.firmaId), !kilit, bugun);
@@ -193,6 +201,7 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
       </span>
     );
   };
+  const avantajlari = (firmaId: string): string[] => (giris.acik ? [] : AVANTAJ_SIRASI.filter((a) => sartlarHam.find((x) => x.anahtar === a)?.hucreler[firmaId]?.enIyi));
   const firmaHucresi = (f: (typeof firmalar)[number]) => {
     const istekli = f.soruldu !== null || f.cevap === 'sorulmadi';
     return (
@@ -200,6 +209,9 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
         <Rozet ton={CEVAP[f.cevap][1]}>{CEVAP[f.cevap][0]}</Rozet>
         <small>{f.soruldu ? `soruldu ${fmtDate(f.soruldu)}` : istekli ? 'form ya da e-posta gönderin' : 'elle girildi'}</small>
         {f.soruldu && f.sonGun && <small>{`son gün ${fmtDate(f.sonGun)}`}</small>}
+        {avantajlari(f.firmaId).length > 0 && (
+          <span className="sa-tt-avantaj" aria-label="Avantajları">{avantajlari(f.firmaId).map((a) => <Rozet key={a} ton="tamam" gorunum="cizgi">{AVANTAJ_ADI[a]}</Rozet>)}</span>
+        )}
         {giris.hucre({ tur: 'firma', anahtar: 'firma' }, f.firmaId)}
         {firmaDugmeleri(f)}
       </span>
@@ -212,27 +224,43 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
     const h = matrisi(kalemId)?.hucreler[firmaId];
     const k = kalemi(kalemId);
     if (!h || !k) return BOS;
-    if (olcut === 'fiyat') {
-      if (h.fiyat === null) return <span className="sa-tt-bos">Fiyat yok</span>;
-      return (
-        <span className="sa-tt-hucre" data-en-iyi={h.enIyi ? '' : undefined}>
-          <b className="sa-tt-sayi">{money(h.fiyat, h.paraBirimi ?? 'TRY')}</b>
-          {h.basamak !== null && <small>{`${numIn(h.basamak)} ${k.unit} ve üstü basamak`}</small>}
-          {h.tl !== null && <small className="sa-tt-sayi">{`≈ ${money(h.tl, 'TRY')}`}</small>}
-          {h.sonAlis !== null && <small data-uyari={h.sonAlis > 0 ? '' : undefined}>{`son alışa göre ${yuzdeMetni(h.sonAlis)}`}</small>}
-          {h.enIyi && <Rozet ton="tamam" gorunum="cizgi">En iyi</Rozet>}
-        </span>
-      );
-    }
-    if (olcut === 'tutar') return h.fiyat === null ? <span className="sa-tt-bos">–</span> : <span className="sa-tt-sayi">{money(h.fiyat * Number(k.qty), h.paraBirimi ?? 'TRY')}</span>;
+    // 4510: seçilen tedarikçinin bu kalemdeki hücreleri renklenir (karar hangi sütunda, bir bakışta).
     const secili = seciliTeklif(r, kalemId) === q.id;
+    if (olcut !== 'secim') return secili ? <span className="sa-tt-secili" data-secili="">{kalemIcerigi(h, k, olcut)}</span> : kalemIcerigi(h, k, olcut);
     if (!secimAcik) return secili ? <Rozet ton="bilgi">Seçili</Rozet> : <span className="sa-tt-bos">–</span>;
     const neden = secili ? null : secilemezNedeni(r, kalemId, q.id);
     const dugme = (
       <Dugme tur={secili ? 'birincil' : 'ikincil'} simge={secili ? 'check' : undefined} aria-pressed={secili} disabled={neden !== null}
         aria-label={`${k.name}: ${f.ad} teklifini seç`} onClick={() => { kalemiAta(r, kalemId, q.id); }}>{secili ? 'Seçili' : 'Seç'}</Dugme>
     );
-    return neden === null ? dugme : <span className="sa-tt-hucre">{dugme}<small className="sa-tt-bos">{neden}</small></span>;
+    const govde = neden === null ? dugme : <span className="sa-tt-hucre">{dugme}<small className="sa-tt-bos">{neden}</small></span>;
+    return secili ? <span className="sa-tt-secili" data-secili="">{govde}</span> : govde;
+  };
+  const kalemIcerigi = (h: MatrisHucresi, k: RequestItem, olcut: Exclude<KalemOlcutu, 'secim'>) => {
+    const q = h.teklif!;
+    if (olcut === 'fiyat') {
+      if (h.fiyat === null) return <span className="sa-tt-bos">Fiyat yok</span>;
+      return (
+        // En düşük fiyat yalnız işaretlenir (etiket bugünkü birim maliyette: kalem başına tek "en düşük").
+        <span className="sa-tt-hucre" data-en-iyi={h.enIyi ? '' : undefined}>
+          <b className="sa-tt-sayi">{money(h.fiyat, h.paraBirimi ?? 'TRY')}</b>
+          {h.basamak !== null && <small>{`${numIn(h.basamak)} ${k.unit} ve üstü basamak`}</small>}
+          {h.hedefFiyat !== null && <small className="sa-tt-sayi">{`≈ ${money(h.hedefFiyat, hedef)}`}</small>}
+          {h.sonAlis !== null && <small data-uyari={h.sonAlis > 0 ? '' : undefined}>{`son alışa göre ${yuzdeMetni(h.sonAlis)}`}</small>}
+        </span>
+      );
+    }
+    if (olcut === 'bugun') {
+      if (h.bugunBirim === null) return <span className="sa-tt-bos">–</span>;
+      return (
+        <span className="sa-tt-hucre" data-en-iyi={h.bugunEnIyi ? '' : undefined}>
+          <span className="sa-tt-sayi">{h.bugunEnIyi ? <b>{money(h.bugunBirim, hedef)}</b> : money(h.bugunBirim, hedef)}</span>
+          <small>{faizsizNotu(q, h.faizYok)}</small>
+          {h.bugunEnIyi && <Rozet ton="tamam" gorunum="cizgi">{AVANTAJ_ADI.bugun}</Rozet>}
+        </span>
+      );
+    }
+    return h.fiyat === null ? <span className="sa-tt-bos">–</span> : <span className="sa-tt-sayi">{money(h.fiyat * Number(k.qty), h.paraBirimi ?? 'TRY')}</span>;
   };
   const sartHucresi = (sart: SartSatiri, firmaId: string, ilk: boolean) => {
     const f = firmalar.find((y) => y.firmaId === firmaId)!;
@@ -245,7 +273,7 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
       <span className="sa-tt-hucre" data-en-iyi={h.enIyi ? '' : undefined}>
         <span className={sart.anahtar === 'not' ? undefined : 'sa-tt-sayi'} data-uyari={h.uyari ? '' : undefined}>{h.enIyi ? <b>{h.metin}</b> : h.metin}</span>
         {h.alt && <small>{h.alt}</small>}
-        {h.enIyi && <Rozet ton="tamam" gorunum="cizgi">En iyi</Rozet>}
+        {h.enIyi && <Rozet ton="tamam" gorunum="cizgi">{AVANTAJ_ADI[sart.anahtar] ?? 'En iyi'}</Rozet>}
       </span>
     );
   };
@@ -268,7 +296,7 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
         }
         if (x.tur === 'giris-kalem') {
           const k = kalemi(x.kalemId)!;
-          return <span className="sa-ekran-govde"><b>{k.name}</b><small>{`${String(k.qty)} ${k.unit}`}</small><span className="sa-tt-olcut-dar">Birim fiyat</span></span>;
+          return <span className="sa-ekran-govde"><b className="sa-tt-kalem-adi" title={k.name}>{k.name}</b><small>{`${String(k.qty)} ${k.unit}`}</small><span className="sa-tt-olcut-dar">Birim fiyat</span></span>;
         }
         // Dar ekranda ölçüt sütunu gizlenir; ölçüt adı bu sabit sütunda görünür, tedarikçi sütunlarına yer kalır.
         const dar = <span className="sa-tt-olcut-dar">{x.tur === 'genel' ? (x.sart.anahtar === 'teslim-tarihi' ? `${x.sart.ad} (bugün sipariş verilirse)` : x.sart.ad) : OLCUT_ADI[x.olcut]}</span>;
@@ -277,7 +305,7 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
         const k = kalemi(x.kalemId)!;
         return (
           <span className="sa-ekran-govde">
-            <b>{k.name}</b><small>{`${String(k.qty)} ${k.unit}`}</small>
+            <b className="sa-tt-kalem-adi" title={k.name}>{k.name}</b><small>{`${String(k.qty)} ${k.unit}`}</small>
             {parcali && <IsaretKutusu etiket="Onaya dahil" checked={kararaDahil(r, k.id)} onChange={(e) => { kalemiDahilEt(r, k.id, e.target.checked); }} />}
             {dar}
           </span>
@@ -313,6 +341,7 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
       hucre: (x) => { const f = firmalar.find((y) => y.firmaId === x.firmaId)!; return <span className="sa-ekran-govde"><b>{f.ad}</b>{!teklifi(x.firmaId) && <Rozet ton={CEVAP[f.cevap][1]}>{CEVAP[f.cevap][0]}</Rozet>}</span>; } },
     ...(kilit ? [] : [
       { anahtar: 'fiyat', baslik: 'Birim fiyat', kartta: true, hucre: (x: KalemKalemSatiri) => (teklifi(x.firmaId) ? kalemHucresi(x.kalemId, 'fiyat', false, x.firmaId) : BOS) },
+      { anahtar: 'bugun', baslik: OLCUT_ADI.bugun, kartta: true, hucre: (x: KalemKalemSatiri) => (teklifi(x.firmaId) ? kalemHucresi(x.kalemId, 'bugun', false, x.firmaId) : BOS) },
       { anahtar: 'toplam', baslik: 'Toplam', kartta: true, hucre: (x: KalemKalemSatiri) => (teklifi(x.firmaId) ? kalemHucresi(x.kalemId, 'tutar', false, x.firmaId) : BOS) },
     ]),
     kkSart('termin', 'Teslim süresi'), kkSart('teslim-tarihi', 'Teslim tarihi'), kkSart('odeme', 'Vade'), kkSart('teslim-sekli', 'Teslim şekli'),
@@ -325,6 +354,15 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
     ...(parcali ? { on: ([id]: readonly string[]) => <IsaretKutusu etiket="Onaya dahil" checked={kararaDahil(r, id ?? '')} onChange={(e) => { kalemiDahilEt(r, id ?? '', e.target.checked); }} /> } : {}),
   };
   const kalemKalem = gorunum === 'kalem' && !giris.acik;
+  // 4510: tablonun sağ üst köşesinde karşılaştırma para birimi; kuru Finans'ta olmayan seçilemez.
+  const paraDugmesi = kilit ? null : (
+    <Menu etiket="Karşılaştırma para birimi" simge="lira" metin={`Karşılaştır: ${PARA_ADI[hedef]}`}
+      ogeler={CURRENCIES.map((c) => {
+        const yok = hedefKuru(r, c, settings()) === null;
+        return { anahtar: c, baslik: `${PARA_ADI[c]}${c === hedef ? ' (seçili)' : ''}`, ...(c === hedef ? { simge: 'check' as const } : {}),
+          pasif: yok, ...(yok ? { pasifNedeni: hedefKurYokNedeni(r) } : {}), sec: () => { tabloOturumu.hedef = c; hedefYaz(c); } };
+      })} />
+  );
   const kaldirilan = kaldirFirma ? firmalar.find((f) => f.firmaId === kaldirFirma) : undefined;
   const secim = secimAcik ? secimDurumu(r) : null;
   // 4467 D4a: eski talep sayfasındaki Onayla/Reddet; yalnız onay bekleyen kararda ve onay yetkisinde.
@@ -352,7 +390,7 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
       {firmalar.length > 0 && !giris.acik && (r.items ?? []).length > 0 && (
         <div className="sa-tt-gorunum">
           <Sekmeler etiket="Teklif tablosu görünümü" sekmeler={GORUNUMLER} secili={gorunum} sec={(g) => { tabloOturumu.gorunum = g; gorunumYaz(g); }} />
-          {kalemKalem && tedarikciEkleDugmesi}
+          <span className="sa-tt-gorunum-sag">{paraDugmesi}{kalemKalem && tedarikciEkleDugmesi}</span>
         </div>
       )}
       {firmalar.length > 0 && !kalemKalem && (

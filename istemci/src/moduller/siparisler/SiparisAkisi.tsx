@@ -38,10 +38,12 @@ function Emirler({ k }: { k: SiparisAkisKalemi }) {
   if (k.emirler.length === 0) {
     return <span className="tc-sp-soluk">{k.karsilama !== 'uret' ? KARSILAMA_YOLU_ADLARI[k.karsilama] : k.uretilir ? 'Emir yok' : 'Üretilmez'}</span>;
   }
+  const ustler = new Set(k.emirler.filter((e) => e.ustKayit === true).map((e) => e.id));
+  // Emirler yan yana akan yazı gibi kırılmasın: her emir kendi satırında, partiler üst kaydın altında içeride.
   return (
     <span className="tc-sp-akis-emirler">
       {ustKayitSirasi(k.emirler).map((e) => (
-        <span key={e.id} className="tc-sp-akis-emir">
+        <span key={e.id} className={e.ustEmirId != null && ustler.has(e.ustEmirId) ? 'tc-sp-akis-emir tc-sp-akis-parti' : 'tc-sp-akis-emir'}>
           <span className="tc-sp-akis-no">{e.no}</span>
           {e.ustKayit === true && e.partiOzeti != null
             ? <span className="tc-sp-soluk">{ustKayitAdetMetni(e)}</span>
