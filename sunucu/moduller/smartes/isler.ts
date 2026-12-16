@@ -10,7 +10,7 @@ import { ortamIstemcisi } from './baglanti.ts';
 import { GONDERIM_TIKI_MS, IS_ARALIKLARI_MS, KALITE_AMBAR_KAYNAKLARI, gonderimZamaniMi, MAKINE_OKUMA_ARALIGI_MS, SIK_TAMAM_ARALIGI_MS, gunlukSatiri, isinAkisi, kapiSonucu } from './kurallar.ts';
 import type { KaliteAmbarKaynagi, OkumaKaynagi } from './kurallar.ts';
 import {
-  BEKLEME_NEDENLERI, aynaTuru, ilerlemeTuru, makineTuru, yeniMakineBellegi, gonderimTuru, kaliteAmbarTuru, listeTuru, okumaTuru, tanimTuru, yeniBekleyenBellegi,
+  BEKLEME_NEDENLERI, alimTuru, aynaTuru, ilerlemeTuru, makineTuru, yeniMakineBellegi, gonderimTuru, kaliteAmbarTuru, listeTuru, okumaTuru, tanimTuru, yeniBekleyenBellegi,
   yeniOkumaBellegi,
 } from './servis.ts';
 import { hesapTuru } from './servis.ts';
@@ -136,6 +136,8 @@ export const isler = [
   kapili('smartes-ilerleme-okumasi', OKUMA_TIKI_MS, (vt) => ilerlemeTuru(vt, ortam)),
   // 4531: iş emri aynası (varsayılan kapalı); aralığı ve tam okuma zamanı kendi okuma durumunda.
   kapili('smartes-is-emri-aynasi', OKUMA_TIKI_MS, (vt) => aynaTuru(vt, ortam)),
+  // 4531 D3: aynadaki bekleyen grupların CORE emri (aynı anahtar; ayna açılmadan iş yapmaz).
+  kapili('smartes-is-emri-alimi', OKUMA_TIKI_MS, (vt) => alimTuru(vt, ortam)),
   // Tanım listeleri ve SmartES hesapları: iç aralıkları (günde bir, saatte bir) korunur; "Şimdi oku" onları beklemez.
   kapili('smartes-liste-okumasi', OKUMA_TIKI_MS, (vt, z) => listeTuru(vt, ortam, { zorla: z })),
   kapili('smartes-hesap-okumasi', OKUMA_TIKI_MS, (vt, z) => hesapTuru(vt, ortam, { zorla: z })),

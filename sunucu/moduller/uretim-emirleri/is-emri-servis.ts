@@ -133,6 +133,8 @@ export interface UretimEmriGirdisi {
   teslim: string | null;
   kaynakRotaRevizyonId: number;
   isEmirleri: IsEmriGirdisi[];
+  // 4531 D3: SmartES'ten gelen emrin SmartES numarası; yalnız smartesEmriAc verir (kaynak 'smartes', emir salt okunur).
+  smartesNo?: string | null;
   oncelik?: number;
   baslangic?: string | null;
   aciklama?: string | null;
@@ -456,7 +458,7 @@ async function basligiYaz(
     malzemeNo: g.malzemeNo, kaynakRotaRevizyonId, oncelik: b.oncelik, baslangic: b.baslangic, teslim: b.teslim, aciklama: b.aciklama,
     durum: g.taslak === true ? 'taslak' : 'planli', kontrolModeli: acilisKontrolModeli, emirTuru: b.emirTuru, emirNo, projeId: b.proje?.id ?? null,
     siparisSatiriId: b.siparisSatiriId, patlatmaId: g.patlatmaId ?? null, teslimBagli: b.teslimBagli, siparisPartiId: b.siparisPartiId,
-    acilisKaynagi: ek?.acilisKaynagi ?? null, rotaBekliyor: ek?.rotaBekliyor ?? false, eskiRevizyonGerekcesi: b.eskiRevizyonGerekcesi,
+    acilisKaynagi: g.smartesNo == null ? (ek?.acilisKaynagi ?? null) : 'smartes', smartesNo: g.smartesNo ?? null, rotaBekliyor: ek?.rotaBekliyor ?? false, eskiRevizyonGerekcesi: b.eskiRevizyonGerekcesi,
     parcaRevizyonu: parca.yazi, telafiKaynakEmirId: g.telafiKaynakEmirId ?? null, besledigiEmirId: g.besledigiEmirId ?? null, besledigiDugum: g.besledigiDugum ?? null,
   }, acanId);
   return { id, parcaUyarisi: parca.uyari };

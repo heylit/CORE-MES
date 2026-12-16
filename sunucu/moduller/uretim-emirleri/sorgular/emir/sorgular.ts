@@ -109,6 +109,23 @@ export async function smartesKilitliMi(db: Db, id: number): Promise<boolean> {
   ))?.kilitli === true;
 }
 
+// 4531 D3: SmartES satırının CORE adımı (bir satır tek adıma, UNIQUE); bağ yalnız boş adıma, yalnız senkron işaretiyle (tetikleyici).
+export async function adimaSmartesBagla(db: Db, isEmriId: number, smartesId: number): Promise<boolean> {
+  return (await db.sorgu('UPDATE uretim_emirleri_is_emri SET smartes_id = $2 WHERE id = $1 AND smartes_id IS NULL RETURNING id', [isEmriId, smartesId])).length === 1;
+}
+
+export function smartesBagliAdimlar(db: Db, smartesIdleri: readonly number[]): Promise<{ smartesId: number; isEmriId: number; emirId: number }[]> {
+  return db.sorgu(
+    `SELECT smartes_id::float8 AS "smartesId", id AS "isEmriId", uretim_emri_id AS "emirId"
+       FROM uretim_emirleri_is_emri WHERE smartes_id = ANY($1::bigint[])`,
+    [smartesIdleri],
+  );
+}
+
+export async function smartesKaynakliEmirIdleri(db: Db, emirIdleri: readonly number[]): Promise<number[]> {
+  return (await db.sorgu<{ id: number }>("SELECT id FROM uretim_emri WHERE id = ANY($1::int[]) AND acilis_kaynagi = 'smartes'", [emirIdleri])).map((r) => r.id);
+}
+
 // İşaret transaction'a yereldir (set_config üçüncü argüman true).
 export async function smartesYazarIsareti(db: Db, acik: boolean): Promise<void> {
   await db.sorgu("SELECT set_config('tmiv2.smartes_yazar', $1, true)", [acik ? 'evet' : '']);
