@@ -102,6 +102,18 @@ export function emirBul(db: Db, id: number): Promise<EmirSatiri | null> {
   return db.tek<EmirSatiri>(`SELECT ${EMIR} FROM uretim_emri e WHERE e.id = $1`, [id]);
 }
 
+// 4531 D3a: SmartES kaynaklı emir ve bu transaction'da SmartES senkronu yazmıyor (tetikleyicinin işaretiyle aynı).
+export async function smartesKilitliMi(db: Db, id: number): Promise<boolean> {
+  return (await db.tek<{ kilitli: boolean }>(
+    `SELECT acilis_kaynagi = 'smartes' AND NOT uretim_emri_smartes_yazari_mi() AS kilitli FROM uretim_emri WHERE id = $1`, [id],
+  ))?.kilitli === true;
+}
+
+// İşaret transaction'a yereldir (set_config üçüncü argüman true).
+export async function smartesYazarIsareti(db: Db, acik: boolean): Promise<void> {
+  await db.sorgu("SELECT set_config('tmiv2.smartes_yazar', $1, true)", [acik ? 'evet' : '']);
+}
+
 // Geçiş yarışlarında ikinci istek kilidi bekler, sonra güncel durumu görür.
 export function emirKilitle(db: Db, id: number): Promise<EmirSatiri | null> {
   return db.tek<EmirSatiri>(`SELECT ${EMIR} FROM uretim_emri e WHERE e.id = $1 FOR UPDATE`, [id]);
