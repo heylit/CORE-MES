@@ -3332,14 +3332,16 @@ export async function siparisDegerlendirmesiYaz(db: Db, g: {
       WHERE siparis_id = $1 AND surum = $10 RETURNING surum`, [...d, g.surum]);
 }
 
-// Tedarikçinin dönemdeki değerlendirmeleri (gün tesis saatinde); ortalama saf kuralda.
+// Tedarikçinin dönemdeki değerlendirmeleri (gün tesis saatinde); ortalama saf kuralda. Sonradan iptal edilen talebin ya da Logo'da
+// iptal edilen siparişin puanı sayılmaz (Risk D2 bilgi 1); kayıt silinmez, iptalden dönünce yine sayılır.
 export function anlikPuanKayitlari(db: Db, firmaIdler: readonly number[], bas: string): Promise<{ firmaId: number; puan: number; gun: string }[]> {
   if (firmaIdler.length === 0) return Promise.resolve([]);
   return db.sorgu(
     `SELECT q.firma_id AS "firmaId", d.puan, (d.zaman AT TIME ZONE 'Europe/Istanbul')::date::text AS gun
        FROM satin_alma_siparis_degerlendirmesi d JOIN satin_alma_siparis p ON p.id = d.siparis_id
        JOIN satin_alma_teklif q ON q.talep_id = p.talep_id AND q.id = p.teklif_id
-      WHERE q.firma_id = ANY($1::int[]) AND d.zaman >= ($2::date - 1)`, [[...firmaIdler], bas]);
+       JOIN satin_alma_talep t ON t.id = p.talep_id
+      WHERE q.firma_id = ANY($1::int[]) AND d.zaman >= ($2::date - 1) AND t.durum <> 'iptal' AND p.logo_iptal_durumu IS NULL`, [[...firmaIdler], bas]);
 }
 
 // Karar kaydı değerlendirilmiş siparişi silmek isterse önceden söylenir (RESTRICT de durdurur; ileti bunu açıklar).

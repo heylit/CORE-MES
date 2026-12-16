@@ -1868,6 +1868,8 @@ export async function talepKaydet(db: Db, k: Kullanici, id: string, g: TalepKayd
   const eskiHareketler = new Set(eski.hareketler.map((h) => h.id));
   for (const h of yeni.hareketler.filter((x) => !eskiHareketler.has(x.id))) await s.hareketEkle(db, id, h.id, h.metin, k.id);
   const sonra = (await talepOku(db, id))!;
+  // 4509: iptal ve iptalden dönüş değerlendirme görevini kapatır ya da yeniden açar.
+  if (sonra.durum !== eski.durum) await degerlendirmeGorevleriniEsitle(db, sonra, bekleyenSiparisler(eski));
   if (sonra.uretimEmriId !== eski.uretimEmriId) {
     await s.hareketEkle(db, id, randomUUID(), emirHareketi(eski.uretimEmriNo, sonra.uretimEmriNo), k.id);
   }
@@ -2397,6 +2399,7 @@ export async function siparisKapat(db: Db, k: Kullanici, id: string, g: SiparisK
   const red = logodanAlinanSiparisReddi(eski, g.teklifId) ?? siparisKapatmaReddi(eski, g.teklifId);
   if (red !== null) throw gecersiz(red);
   const gelislerOnce = await gelisOncesi(db, id);
+  const bekleyenler = bekleyenSiparisler(eski);
   if (!(await s.siparisiKapatmayaIsaretle(db, id, g.teklifId))) throw gecersiz(ILETILER.kapatmaVar);
   await gelisFarkiniBildir(db, id, gelislerOnce);
   const sip = eski.karar!.siparisler.find((x) => x.teklifId === g.teklifId)!;
@@ -2404,7 +2407,9 @@ export async function siparisKapat(db: Db, k: Kullanici, id: string, g: SiparisK
   // 2472: plan aynı işlemde gerçekleşen teslim değerine iner; notlar tutar taşır, yazarı kapatan kişidir (talep eden görmez).
   await otomatikPlanlariYenile(db, k, id, 'gerçekleşen teslim değerine göre');
   await kapanisPlanNotlari(db, k, id, g.teklifId);
-  return gorunen(k, (await talepOku(db, id))!);
+  const sonra = (await talepOku(db, id))!;
+  await degerlendirmeGorevleriniEsitle(db, sonra, bekleyenler);
+  return gorunen(k, sonra);
 }
 // 4509: siparişin değerlendirmesi. Sipariş yalnız kendi kimliğiyle gelir; talep görünürlüğü talep okumasıyla aynı (talep eden kararı görmez).
 async function degerlendirilecekSiparis(db: Db, siparisId: number, kilitle: boolean) {
@@ -2434,9 +2439,31 @@ export async function siparisDegerlendir(db: Db, k: Kullanici, siparisId: number
   const yazilan = await s.siparisDegerlendirmesiYaz(db, { siparisId, ...g.olcutler, puan, notlar: g.notlar.trim(), kisiId: k.id, surum: g.surum });
   if (yazilan === null) throw eskiSurum();
   const ad = sip.no ?? sip.siparisNo;
+  await bildirimKapat(db, { tur: DEGERLENDIRME_GOREVI, kaynakKimlik: String(siparisId) });
   await s.hareketEkle(db, h.talepId, randomUUID(), eski === null ? `Sipariş ${ad} değerlendirildi: puan ${puan}` : `Sipariş ${ad} değerlendirmesi düzeltildi: puan ${eski.puan} -> ${puan}`, k.id);
   return { puan, surum: yazilan.surum };
 }
+// 4509 (madde 9): değerlendirme görevi. İşlem öncesi ve sonrası durum karşılaştırılır: yeni bekleyen sipariş görev açar (bir kez;
+// okunan görev her teslimde yeniden açılmaz), artık beklemeyen kapanır. Alıcı kararı veren satın almacı; türü almıyorsa satın-alma.yaz taşıyanlar.
+const DEGERLENDIRME_GOREVI = 'satin-alma.siparis-degerlendirme-bekliyor' as const;
+const bekleyenSiparisler = (t: Talep | null): Set<number> =>
+  new Set((t?.karar?.siparisler ?? []).filter((x) => x.degerlendirme?.bekliyor === true).map((x) => x.id!));
+async function degerlendirmeBekleyenleri(db: Db, talepId: string): Promise<Set<number>> {
+  return bekleyenSiparisler(await talepOku(db, talepId));
+}
+async function degerlendirmeGorevleriniEsitle(db: Db, talep: string | Talep, once: ReadonlySet<number>): Promise<void> {
+  const t = typeof talep === 'string' ? (await talepOku(db, talep))! : talep;
+  for (const x of t.karar?.siparisler ?? []) {
+    const id = x.id!;
+    const simdi = x.degerlendirme?.bekliyor === true;
+    if (!simdi && once.has(id)) await bildirimKapat(db, { tur: DEGERLENDIRME_GOREVI, kaynakKimlik: String(id) });
+    if (!simdi || once.has(id)) continue;
+    const olay = { tur: DEGERLENDIRME_GOREVI, baslik: `${x.no ?? x.siparisNo}: sipariş değerlendirme bekliyor`, yol: '/satin-alma/siparisler' as const, kaynakKimlik: String(id) };
+    const veren = t.karar!.kararVerenKisiId;
+    if (veren === null || (await bildirimGonder(db, { ...olay, yalnizKisiler: true, kisiler: [veren] })) === 0) await bildirimGonder(db, olay);
+  }
+}
+
 // Tedarikçi değerlendirme sayfası (4513) ve teklif ekranı için: son ANLIK_PUAN_AYI aydaki sipariş puanlarının ham ortalaması; yoksa null.
 export async function siparisAnlikPuanlari(db: Db, firmaIdler: readonly number[], bugun: string, ay: number = ANLIK_PUAN_AYI): Promise<Map<number, { puan: number; siparisSayisi: number } | null>> {
   const kayitlar = await s.anlikPuanKayitlari(db, firmaIdler, donemBasi(bugun, ay));
@@ -2983,25 +3010,30 @@ export async function teslimIsle(db: Db, k: Kullanici, g: { siparisSatirId: numb
   // Kapalı siparişte yalnız mal kabul düzeltmesi yazar: stok aynı işlemde önce eski teslimi geri alır (B-5).
   if (hedef.kapali && !(await s.buIslemdeGeriAlindiMi(db, g.siparisSatirId))) throw gecersiz(ILETILER.kapaliSipariseTeslim);
   if ((await s.malKabulNetleri(db, g.malKabulSatirId)).length > 0) throw cakisma(ILETILER.teslimTekrar);
+  const bekleyenler = await degerlendirmeBekleyenleri(db, hedef.talepId);
   await s.teslimEkle(db, g.siparisSatirId, g.malKabulSatirId, g.miktar, k.id, g.stokMiktar === undefined || ondalikKiyas(g.stokMiktar, g.miktar) === 0 ? null : g.stokMiktar);
   await karneTesliminiYenile(db, g.siparisSatirId);
   await otomatikPlanlariYenile(db, k, hedef.talepId);
   await kapaliAlacaklariYenile(db, k, hedef.talepId);
+  await degerlendirmeGorevleriniEsitle(db, hedef.talepId, bekleyenler);
 }
 
 // Mal kabul düzeltilince (stok DEP-53) eski satırın teslimi ters kayıtla geri alınır; kayıt silinmez.
 export async function teslimGeriAl(db: Db, k: Kullanici, g: { malKabulSatirId: number }): Promise<void> {
   const netler = await s.malKabulNetleri(db, g.malKabulSatirId);
   if (netler.length === 0) throw gecersiz(ILETILER.teslimGeriAlinacakYok);
-  const talepler = new Set<string>();
+  const talepler = new Map<string, Set<number>>();
   for (const n of netler) {
     const hedef = await s.teslimHedefiKilitle(db, n.siparisSatiriId);
+    if (hedef !== null && !talepler.has(hedef.talepId)) talepler.set(hedef.talepId, await degerlendirmeBekleyenleri(db, hedef.talepId));
     const ters = (x: string): string => (x.startsWith('-') ? x.slice(1) : `-${x}`);
     await s.teslimEkle(db, n.siparisSatiriId, g.malKabulSatirId, ters(n.net), k.id, ondalikKiyas(n.stokNet, n.net) === 0 ? null : ters(n.stokNet));
     await karneTesliminiYenile(db, n.siparisSatiriId);
-    if (hedef !== null) talepler.add(hedef.talepId);
   }
-  for (const t of talepler) { await otomatikPlanlariYenile(db, k, t); await kapaliAlacaklariYenile(db, k, t); }
+  for (const [t, bekleyenler] of talepler) {
+    await otomatikPlanlariYenile(db, k, t); await kapaliAlacaklariYenile(db, k, t);
+    await degerlendirmeGorevleriniEsitle(db, t, bekleyenler);
+  }
 }
 
 // Kart 1474 (1259 c): sipariş satırının teslimi tedarikçi karnesine olay olarak, aynı işlemde gider; olay satır başına tektir ve
