@@ -1,0 +1,21 @@
+.sa-sd-ust { color: var(--muted); font-size: var(--yazi-s); margin: 0 0 var(--b-3); }
+.sa-sd-liste { list-style: none; margin: 0 0 var(--b-3); padding: 0; }
+.sa-sd-satir { display: flex; align-items: center; justify-content: space-between; gap: var(--b-3); padding: var(--b-2) 0; border-bottom: 1px solid var(--edge); }
+.sa-sd-ad { display: flex; flex-direction: column; min-width: 0; }
+.sa-sd-ad small { color: var(--muted); font-size: var(--yazi-s); display: block; font-weight: 400; }
+.sa-sd-secim { display: flex; gap: var(--b-2); flex-shrink: 0; }
+.sa-sd-alt { display: flex; align-items: center; gap: var(--b-2); width: 100%; }
+.sa-sd-puan { margin-right: auto; white-space: nowrap; }
+.sa-sd-puan small { color: var(--muted); }
+.sa-sd-uyari { display: flex; align-items: center; gap: var(--b-2); font-size: var(--yazi-s); margin: var(--b-2) 0 0; }
+@media (max-width: 599px) {
+  .sa-sd-satir { flex-direction: column; align-items: stretch; }
+  .sa-sd-secim > * { flex: 1; }
+  .sa-sd-alt { flex-wrap: wrap; }
+  .sa-sd-puan { width: 100%; }
+}
+/* Ortak kart kuralı rozeti tek satırda tutar; bu en uzun durum metni %130 yazıda kartı aşmasın diye iki satıra iner. */
+.sa-sd-durum { display: contents; }
+@container (max-width: 400px) {
+  [data-kip="kart"][data-kompakt] .tc-tablo td[data-kart-rozet] .sa-sd-durum .tc-rozet { white-space: normal; }
+}
