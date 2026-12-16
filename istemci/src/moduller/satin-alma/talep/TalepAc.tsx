@@ -300,16 +300,20 @@ function AlternatifOzeti({ no, emir, kabul, isaretSayisi }: { no: number; emir: 
 }
 
 // 3695: seçilen kartın her bilgisi (kod ve föy) ayrı etiketli hücre olarak kalemin altında açılır; tabloda yatay sütun olarak yer tutmaz.
-function SecilenMalzeme({ k }: { k: KalemTaslagi }) {
+// 4546: seçilen kartın bilgisi ayrıntının başında tek çerçevede: başlıkta ad ve kod, altında etiket-değer satırları hizalı.
+function SecilenMalzeme({ tur, k }: { tur: TalepTuru; k: KalemTaslagi }) {
   const sira = (ad: string) => { const i = FOY_SIRASI.indexOf(ad); return i < 0 ? FOY_SIRASI.length : i; };
   const satirlar = [...foyu(k)].sort((a, b) => sira(a.ad) - sira(b.ad));
-  const kod = k.kart?.kod ?? null;
-  if (kod === null && satirlar.length === 0) return null;
+  // Föyü olmayan kartın adı ve kodu zaten kalem satırında yazar; çerçeve tekrar olmasın.
+  if (satirlar.length === 0) return null;
+  const baslik = tur === 'hizmet' ? 'Seçilen hizmet' : 'Seçilen malzeme';
   return (
     <section className="sa-secili-malzeme" aria-label="Seçilen malzeme">
-      <b>Seçilen malzeme</b>
+      <p className="sa-secili-malzeme-bas">
+        <span className="sa-talep-not">{baslik}</span>
+        {k.kart !== null && <><b>{k.kart.ad}</b><span className="sa-talep-no">{k.kart.kod}</span></>}
+      </p>
       <dl>
-        {kod !== null && <div><dt>Kod</dt><dd className="sa-talep-no">{kod}</dd></div>}
         {satirlar.map((x) => <div key={x.ad}><dt>{FOY_BASLIGI[x.ad] ?? x.ad}</dt><dd><FoyHucresi ad={x.ad} deger={x.deger} /></dd></div>)}
       </dl>
     </section>
@@ -403,22 +407,28 @@ function KalemAyrintisi({ tur, sira, k, emirSecenekleri, degistir, bol }: KalemO
   const secilenEmir = emirSecenekleri.find((e) => e.deger === k.emirId);
   return (
     <div className="sa-talep-ayrinti-ic">
-      <Girdi etiket="Kalem açıklaması" value={k.aciklama} maxLength={500} placeholder="Ölçü, marka, kullanım yeri" onChange={(e) => degistir({ aciklama: e.target.value })} />
+      {/* 4546: önce seçilen kart, sonra kalemin yazılan alanları yan yana (dar ekranda alt alta). */}
+      <SecilenMalzeme tur={tur} k={k} />
       {/* Kutu dar ekranda numarayı kesebilir: tam numara ve parça burada yazılır. */}
       {secilenEmir && <p className="sa-talep-not">Üretim emri: {secilenEmir.baslik}</p>}
-      <SecilenMalzeme k={k} />
       {k.kaynak && (
         <p className="sa-talep-not">{k.isEmriId !== null ? 'Bağ talebe taşınır; talep açılınca ön talep listeden düşer.' : k.satisSatiriId !== null ? 'Bağ talebe taşınır; talep açılınca kalem ön talep listesinden düşer. Kart siparişteki karttır.' : 'Talep açılınca miktarı ön talepten düşer; plan değişirse kalan yeniden hesaplanır.'}</p>
       )}
-      {tur === 'hizmet' && k.mevcut === null && (k.uygulanan !== null ? (
-        <div className="sa-talep-secili">
-          <span><span className="sa-talep-not">Uygulanacak malzeme / parça</span><br /><b>{k.uygulanan.ad}</b> <span className="sa-talep-not">{k.uygulanan.kod}</span></span>
-          <Dugme simge="edit" onClick={() => degistir({ uygulanan: null })}>Değiştir</Dugme>
-        </div>
-      ) : (
-        <KartArama tur="malzeme" etiket="Uygulanacak malzeme / parça" sec={(x) => degistir({ uygulanan: { no: x.no, kod: x.kod, ad: x.ad } })}
-          ipucu="İsteğe bağlı. Hizmet hangi parça ya da malzeme üzerinde yapılacak; satın alma teklif isterken bu bilgiyle gider." />
-      ))}
+      <div className="sa-talep-ayrinti-alanlar">
+        <Girdi etiket="Kalem açıklaması" value={k.aciklama} maxLength={500} placeholder="Ölçü, marka, kullanım yeri" onChange={(e) => degistir({ aciklama: e.target.value })} />
+        {tur === 'hizmet' && k.mevcut === null && (k.uygulanan !== null ? (
+          <div className="sa-talep-uygulanan">
+            <span className="sa-talep-not">Uygulanacak malzeme / parça</span>
+            <span className="sa-talep-secili">
+              <span className="sa-talep-secili-metin"><b>{k.uygulanan.ad}</b> <span className="sa-talep-no">{k.uygulanan.kod}</span></span>
+              <Dugme simge="edit" onClick={() => degistir({ uygulanan: null })}>Değiştir</Dugme>
+            </span>
+          </div>
+        ) : (
+          <KartArama tur="malzeme" etiket="Uygulanacak malzeme / parça" sec={(x) => degistir({ uygulanan: { no: x.no, kod: x.kod, ad: x.ad } })}
+            ipucu="İsteğe bağlı: hizmetin yapılacağı parça; teklif isterken bu bilgiyle gider." />
+        ))}
+      </div>
       {zarf !== null && <AlternatifOzeti no={zarf} emir={emir} kabul={k.kabul} isaretSayisi={k.alternatifKartlari?.length ?? (k.mevcut === null ? null : k.alternatifOnceki.length)} />}
       {zarf !== null && <KabulSinirlari no={zarf} kabul={k.kabul} degistir={(kabul, kabulHatali) => degistir({ kabul, kabulHatali })} />}
       {zarf !== null && (

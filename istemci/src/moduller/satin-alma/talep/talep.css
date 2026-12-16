@@ -214,13 +214,15 @@
 .sa-talep-liste-alt { position: sticky; bottom: 0; margin: var(--b-1) 0 0; padding: var(--b-2) var(--b-3) var(--b-1); background: var(--panel-solid); border-top: var(--cizgi-ince) solid var(--edge); color: var(--muted); font-size: var(--yazi-s); }
 .sa-talep-etiketler { display: inline-flex; flex-wrap: wrap; gap: var(--b-1); }
 .sa-talep-alternatif-ozet { margin: 0; font-size: var(--yazi-s); }
-.sa-talep-ayrinti-ic { display: grid; gap: var(--b-3); max-width: 48rem; }
+.sa-talep-ayrinti-ic { display: grid; gap: var(--b-3); max-width: 64rem; }
 /* Tabloda liste katmana taşınır: yerinden açılan listenin top:100%'ü yukarı açılışı ekran dışına itmesin, satırların üstünde kalsın. */
 /* 4540 (2): liste alanın eninden dar olmaz, Logo satırı (ad, cins, CORE'a al) sığsın diye en az 36rem; ekrandan taşmaz. */
 .sa-talep-sonuc.tc-acilir-katman {
   position: fixed; left: var(--tc-acilir-x, 0); right: auto; margin-top: 0;
   width: min(max(36rem, var(--sa-talep-capa-eni, 0px)), calc(100vw - var(--b-4)));
   z-index: calc(var(--z-katman) + 5); max-height: min(var(--tc-acilir-sigar, 28rem), 28rem);
+  /* Yön açılışta ölçülür; Logo sonuçları sonradan gelince liste aşağıda sıkışmasın diye baştan yer ayrılır (altta yer yoksa yukarı açılır). */
+  min-height: min(18rem, var(--tc-acilir-sigar, 18rem));
 }
 .sa-talep-sonuc.tc-acilir-katman[data-yon='yukari'] { top: auto; }
 
@@ -259,11 +261,20 @@
 .sa-ak-degisti-eylem { display: inline-flex; flex-wrap: wrap; gap: var(--b-1); }
 
 /* 3695: seçilen malzemenin bilgileri ayrı etiketli hücreler. */
-.sa-secili-malzeme { display: grid; gap: var(--b-2); }
-.sa-secili-malzeme dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: var(--b-2) var(--b-4); margin: 0; }
-.sa-secili-malzeme dl > div { min-width: 0; }
-.sa-secili-malzeme dt { color: var(--muted); font-size: var(--yazi-s); }
-.sa-secili-malzeme dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+/* 4546: seçilen kart tek çerçevede; etiketler solda sabit enle, değerler aynı hizada başlar. Dar ekranda etiket üstte. */
+.sa-secili-malzeme { display: grid; gap: var(--b-2); padding: var(--b-2) var(--b-3); border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-2); background: var(--panel-solid); }
+.sa-secili-malzeme-bas { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--b-1) var(--b-2); margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.sa-secili-malzeme-bas > .sa-talep-not { flex-basis: 100%; font-size: var(--yazi-s); }
+.sa-secili-malzeme dl { display: grid; grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr); gap: var(--b-1) var(--b-3); margin: 0; }
+.sa-secili-malzeme dl > div { display: contents; }
+.sa-secili-malzeme dt { color: var(--muted); font-size: var(--yazi-s); align-self: center; }
+.sa-secili-malzeme dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
+.sa-talep-ayrinti-alanlar { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: var(--b-3); align-items: start; }
+.sa-talep-uygulanan { display: grid; gap: var(--b-1); min-width: 0; }
+@media (max-width: 767px) {
+  .sa-secili-malzeme dl { grid-template-columns: minmax(0, 1fr); }
+  .sa-secili-malzeme dd { margin-bottom: var(--b-1); }
+}
 .sa-ot-bagli { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); }
 /* 4216 A: plan satırının emir kırılımı; açılan satırın altında, dar ekranda yana kayar. */
 .sa-ot-kirilim { position: sticky; left: var(--dokunma); display: grid; gap: var(--b-2); max-inline-size: calc(100cqi - var(--dokunma) - var(--b-3)); padding: var(--b-2) 0; min-width: 0; white-space: normal; }
