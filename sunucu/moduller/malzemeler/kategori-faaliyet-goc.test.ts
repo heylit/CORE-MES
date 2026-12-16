@@ -10,7 +10,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { ayarKategorileri } from './kurallar.ts';
 
 const GOC_KLASORU = fileURLToPath(new URL('../../gocler/', import.meta.url));
-const GOC = '20261216000000_malzemeler_kategori_faaliyet_alanlari.sql';
+const GOC = '20261216044155_malzemeler_kategori_faaliyet_alanlari.sql';
 const YENI = ['talasli', 'kaynakli', 'montaj', 'elektrik', 'kaucuk-plastik', 'dovme', 'kimyasal-uretim', 'boyama', 'presleme', 'dokum',
   'yapistirma', 'optik', 'raf-urunu', 'kalibrasyon', 'kesme-erozyon', 'takimlama', 'mastar'];
 

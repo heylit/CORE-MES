@@ -10,7 +10,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { yoneticiOlustur } from '../../kisiler/disari.ts';
 
 const GOC_KLASORU = fileURLToPath(new URL('../../../gocler/', import.meta.url));
-const GOC = '20261215230000_kalite_merkezi_td_gecis.sql';
+const GOC = '20261216044152_kalite_merkezi_td_gecis.sql';
 
 // 4513 D6 (KURGU madde 6a): eski Kalite tedarikçi kaydı firma durumuna bugünkü eşlemeyle kopyalanır (firmaId, yoksa kod, yoksa ad;
 // Türkçe küçük harf; en kısıtlayıcı); durum satırı olan firma ve geçersiz onay atlanır; ikinci koşu bir şey değiştirmez. Veri uydurmadır.
