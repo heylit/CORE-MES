@@ -1,8 +1,8 @@
 import type { Locator } from '@playwright/test';
 import { expect, tasmaOlc, test } from './ortak.ts';
 
-// 4098 c: Urun ve rotalar sayfasinda ust alan, rota sekmeleri ve revizyon cubugu tek yazi boyu ve tek kontrol boyu kullanir;
-// ust alan panelle ayni cercevededir, kenarlar hizalidir; dar ekranda gorunum ve eylem dugmeleri tam genisliktir.
+// 4098 c, 4521: Urun ve rotalar sayfasinin ust alani revizyon satiriyla tek satirdir (ayri ust kutu yok); kontroller tek yazi boyu ve
+// tek kontrol boyu kullanir; 1280'de goruntuleme ve duzenleme kipinde hepsi ayni satirdadir; dar ekranda satir kartin disina tasmaz.
 test.use({ hesap: 'ornek.yonetici' });
 
 const yaziBoyu = (l: Locator) => l.evaluate((e) => getComputedStyle(e).fontSize);
@@ -12,56 +12,56 @@ const kutu = async (l: Locator) => {
   return k;
 };
 
-test('urun ve rotalar ust alani tek olcek ve hizali', async ({ page, ac }) => {
+test('urun ve rotalar ust alani tek satir, tek olcek ve hizali', async ({ page, ac }) => {
   await ac('/recete-rota/schema');
   const sema = page.getByRole('region', { name: 'Ürün ve rotalar' });
   await expect(sema.locator('[data-parca="R1"]')).toBeVisible({ timeout: 30_000 });
+  await expect(sema.locator('.tc-rr1-top')).toHaveCount(0);
 
-  // 4358: urun secici aranabilir listedir; dugmesi ayni olcuyu tasir.
-  const urun = sema.getByRole('button', { name: 'Şemadaki ürün' });
-  const gorunum = sema.getByRole('group', { name: 'Görünüm' }).or(sema.locator('.tc-rr1-seg[aria-label="Görünüm"]')).first();
-  const gorunumDugme = gorunum.locator('button').first();
-  const rotaSekme = sema.locator('.tc-rr1-rotasekme').first();
-  const revSec = sema.locator('.tc-rr1-revsec').first();
-  const ust = sema.locator('.tc-rr1-top').first();
+  const genislik = page.viewportSize()?.width ?? 0;
+  const dar = genislik < 768;
+  const satir = sema.getByRole('toolbar', { name: 'Rota' });
   const revbar = sema.locator('.tc-rr1-revbar').first();
-  await expect(rotaSekme).toBeVisible();
-  await expect(revSec).toBeVisible();
+  const urun = satir.getByRole('button', { name: 'Şemadaki ürün' });
+  const revSec = satir.locator('.tc-rr1-revsec');
+  const gorunumDugme = satir.getByRole('group', { name: 'Görünüm' }).locator('button').first();
+  const duzenle = satir.getByRole('button', { name: 'Düzenle' });
+  const menu = satir.getByRole('button', { name: 'Rota işlemleri' });
 
-  // Tek yazi boyu: gorunum dugmesi ve rota sekmesi ayni boyda; genis ekranda secimler de ayni boyda. Telefonda secimler
-  // ortak alan kuralindaki 16 px'te kalir (odaklaninca sayfa buyumesin), birbirine esittir.
-  const dar = (page.viewportSize()?.width ?? 0) < 768;
-  const boy = await yaziBoyu(gorunumDugme);
-  expect(await yaziBoyu(rotaSekme)).toBe(boy);
+  // Tek yazi boyu: secimler birbirine esit; genis ekranda gorunum dugmesiyle de esit (telefonda secimler 16 px'te kalir).
   const secimBoyu = await yaziBoyu(urun);
   expect(await yaziBoyu(revSec)).toBe(secimBoyu);
-  if (!dar) expect(secimBoyu).toBe(boy);
-
-  // Tek kontrol boyu: ayni olcuyu tasiyan kontroller arasinda 2 px'ten fazla fark yok.
-  const yukseklikler = await Promise.all([urun, gorunumDugme, rotaSekme, revSec].map(async (l) => (await kutu(l)).height));
+  if (!dar) expect(secimBoyu).toBe(await yaziBoyu(gorunumDugme));
+  // Tek kontrol boyu: 2 px'ten fazla fark yok.
+  const yukseklikler = await Promise.all([urun, revSec, gorunumDugme, duzenle, menu].map(async (l) => (await kutu(l)).height));
   expect(Math.max(...yukseklikler) - Math.min(...yukseklikler)).toBeLessThanOrEqual(2);
 
-  // Ust alan kart icinde ve sol/sag kenarlari revizyon cubuguyla hizali.
-  expect(await ust.evaluate((e) => getComputedStyle(e).borderTopStyle)).toBe('solid');
-  const u = await kutu(ust);
-  const r = await kutu(revbar);
-  expect(Math.abs(u.x - r.x)).toBeLessThanOrEqual(1);
-  expect(Math.abs(u.x + u.width - (r.x + r.width))).toBeLessThanOrEqual(1);
+  // Satir kartin icinde kalir (360 ve 360 %130'da tasma yok); revizyon okunur genislikte.
+  const tasma = async () => {
+    const r = await kutu(revbar);
+    for (const l of [satir, urun, revSec, gorunumDugme, menu]) {
+      const k = await kutu(l);
+      expect(k.x + k.width).toBeLessThanOrEqual(r.x + r.width + 1);
+    }
+  };
+  await tasma();
+  expect((await kutu(revSec)).width).toBeGreaterThanOrEqual(120);
 
-  if (dar) {
-    // Dar ekranda gorunum secimi ve revizyon secimi ust alanin ic genisligini doldurur.
-    const ic = await ust.evaluate((e) => {
-      const s = getComputedStyle(e);
-      return e.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
-    });
-    expect((await kutu(gorunum)).width).toBeGreaterThanOrEqual(ic - 2);
-    expect((await kutu(revSec)).width).toBeGreaterThan((await kutu(revbar)).width * 0.8);
-  } else if ((page.viewportSize()?.width ?? 0) >= 1280) {
-    // Genis ekranda rota sekmesi ve revizyon secimi ayni satirda; 768'de rota sayisina gore alta inebilir.
-    const s = await kutu(rotaSekme);
-    const v = await kutu(revSec);
-    expect(Math.abs(s.y + s.height / 2 - (v.y + v.height / 2))).toBeLessThanOrEqual(s.height);
-  }
+  const tekSatir = async (ogeler: Locator[]) => {
+    const kutular = await Promise.all(ogeler.map(kutu));
+    const orta = kutular.map((k) => k.y + k.height / 2);
+    expect(Math.max(...orta) - Math.min(...orta)).toBeLessThanOrEqual(2);
+  };
+  if (genislik >= 1280) await tekSatir([urun, revSec, gorunumDugme, duzenle, menu]);
+
+  // Duzenleme kipinde ayni yerde tek birincil dugme (Bitir); satir yine tek ve tasmasiz.
+  await duzenle.click();
+  const cubuk = sema.getByRole('toolbar', { name: 'Rota düzenleme' });
+  const bitir = cubuk.getByRole('button', { name: 'Bitir' });
+  await expect(bitir).toBeVisible();
+  await expect(cubuk.locator('.tc-dugme-birincil')).toHaveCount(1);
+  await tasma();
+  if (genislik >= 1280) await tekSatir([urun, revSec, gorunumDugme, bitir, menu]);
 });
 
 // 4353: Recete ve Rota gorunum toparlamasi. Olculer piksel sabiti degil, ogenin kendi satir yuksekligi ve komsu denetimidir.
@@ -85,16 +85,15 @@ test('4353 urun ve rotalar hiza ve yazi', async ({ page, ac }) => {
   const miktar = await kutu(sema.getByRole('group', { name: 'Gösterilen miktar' }));
   const siparis = await kutu(sema.getByLabel('Sipariş miktarı'));
   expect(Math.abs(ortaY(miktar) - ortaY(siparis))).toBeLessThanOrEqual(miktar.height / 2);
-  // 5: genis ekranda eylem grubu ust satirin sag kenarina yaslanir.
+  // 5: genis ekranda eylem grubu rota satirinin sag kenarina yaslanir.
   if (!dar) {
-    const sira = await kutu(sema.locator('[data-parca="ust-kimlik"]'));
-    const eylem = await kutu(sema.locator('[data-parca="ust-kimlik"] > .tc-rr1-eylemgrup'));
+    const sira = await kutu(sema.locator('[data-parca="rota-satiri"]'));
+    const eylem = await kutu(sema.locator('[data-parca="rota-satiri"] > .tc-rr1-eylemgrup'));
     expect(sira.x + sira.width - (eylem.x + eylem.width)).toBeLessThanOrEqual(2);
   }
-  // 3: rota basligi adi tek satir, revizyon rozeti gorunur.
-  const ad = sema.locator('.tc-rr1-hat-bas .tc-rr1-rhd-ad');
-  expect((await kutu(ad)).height).toBeLessThanOrEqual(1.5 * await satirBoyu(ad));
-  await expect(sema.locator('.tc-rr1-hat-bas .tc-rr1-rvchip').first()).toBeVisible();
+  // 3 (4521): rota basligi satiri yoktur; urun secici adi tek satirdadir.
+  const ad = sema.getByRole('button', { name: 'Şemadaki ürün' });
+  expect((await kutu(ad)).height).toBeLessThanOrEqual(2.5 * await satirBoyu(ad));
 
   // 1 ve 2: adim paneli.
   await sema.locator('[data-parca="R1"]').getByText('Torna (CNC)').first().click();

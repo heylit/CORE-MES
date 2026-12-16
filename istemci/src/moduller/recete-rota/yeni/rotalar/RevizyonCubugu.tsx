@@ -30,6 +30,10 @@ export interface Duzenleme {
   sablonEkle: (() => void) | null; sablonSakla: (() => void) | null; panelDugmesi: ReactNode;
 }
 
+// 4521: sayfanın üst alanı revizyon satırıyla tek satırdır. bas ürün seçimi, orta görünüm ve miktar, son özet ve emir düğmesidir;
+// ekMenu sayfanın seyrek işleri, rota işleriyle tek "⋯" menüsünde durur.
+export interface UstSatir { bas: ReactNode; orta: ReactNode; son: ReactNode; ekMenu: readonly MenuOgesi[] }
+
 // Revizyon satırında sarı (birincil) eylem var mı: üstteki "Üretim emri oluştur" o zaman ikincil kalır (2155-9 a, tek birincil).
 export function revizyonAnaEylemiVar(r: RotaEkrani, urunId: string): boolean {
   const { duzen, yetki } = r;
@@ -40,8 +44,8 @@ export function revizyonAnaEylemiVar(r: RotaEkrani, urunId: string): boolean {
   return (yetki.rotaGonder && durumu === 'taslak') || (yetki.rotaOnayla && (durumu === 'onay' || durumu === 'onayli'));
 }
 
-export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null }: {
-  r: RotaEkrani; agac: readonly string[]; urunId: string; urunSec: (id: string) => void; duzenleme?: Duzenleme | null;
+export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust = null }: {
+  r: RotaEkrani; agac: readonly string[]; urunId: string; urunSec: (id: string) => void; duzenleme?: Duzenleme | null; ust?: UstSatir | null;
 }) {
   const [panel, setPanel] = useState<Panel>(null);
   const [not, setNot] = useState('');
@@ -88,7 +92,20 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null }: {
 
   const yeniTaslakAcilir = yetki.rotaTaslakAc && !O && !taslak && V !== null && (V.status === 'onayli' || V.status === 'yururlukte');
   // 3295 a: seyrek işler tek "⋯" menüsündedir; görünür düğme yalnız o anki ana iştir.
+  const duzenleniyor = duzenleme?.kipi === true;
+  const gonderir = yetki.rotaGonder && durumu === 'taslak';
+  const gonder = () => { void eylem('gonder', O, duzen.taslakNotu(urunId) ?? V?.note ?? ''); };
+  const onaylaSor = (x: Revizyon) => {
+    setOnay({ baslik: `Rev ${x.no} onaylanıp yürürlüğe alınsın mı?`, metin: 'Açık emirler yeni revizyonla planlanır; revizyon sabitlenmiş emirler etkilenmez.',
+      onayMetni: 'Onayla ve yürürlüğe al', yap: () => eylem('onayla', x) });
+  };
   const menuOgeleri: MenuOgesi[] = [
+    ...(duzenleniyor && gonderir ? [{ anahtar: 'bitir', baslik: 'Düzenlemeyi bitir (taslakta kalsın)', simge: 'check' as const, sec: () => { duzenleme?.yaz(false); } }] : []),
+    ...(gonderir ? [{ anahtar: 'notla-gonder', baslik: 'Notla onaya gönder…', simge: 'next' as const, sec: () => { ac('gonder'); } }] : []),
+    ...(onaylayabilir && V?.status === 'onay' ? [
+      { anahtar: 'yalniz-onayla', baslik: 'Yalnızca onayla (yürürlüğe alma)', simge: 'check' as const, sec: () => { void eylem('yalnizOnayla', V); } },
+      { anahtar: 'geri-gonder', baslik: 'Düzeltmeye geri gönder…', simge: 'back' as const, sec: () => { ac('onay'); } },
+    ] : []),
     { anahtar: 'gecmis', baslik: `Revizyonlar ve geçmiş (${String(revs.length)})`, simge: 'clock', sec: () => { setPanel('gecmis'); } },
     ...(rotalar.ayarAc ? [{ anahtar: 'ayar', baslik: 'Rotanın adı ve emir türleri', simge: 'edit' as const, sec: rotalar.ayarAc }] : []),
     ...(fark.length > 0 ? [{ anahtar: 'fark', baslik: `Yürürlükteki ile farkı (${String(fark.length)})`, simge: 'list' as const, sec: () => { setPanel('fark'); } }] : []),
@@ -106,21 +123,24 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null }: {
       },
     }] : []),
   ];
-  const islemMenusu = <Menu etiket="Rota işlemleri" ogeler={menuOgeleri} />;
-  const anaIs = (
-    <>
-      {yetki.rotaGonder && durumu === 'taslak' && <Dugme tur="birincil" simge="next" onClick={() => { ac('gonder'); }}>Onaya gönder…</Dugme>}
-      {onaylayabilir && durumu === 'onay' && <Dugme tur="birincil" simge="check" onClick={() => { ac('onay'); }}>Onayla…</Dugme>}
-      {onaylayabilir && V?.status === 'onayli' && (
-        <Dugme tur="birincil" onClick={() => {
-          setOnay({ baslik: `Rev ${V.no} yürürlüğe alınsın mı?`, metin: 'Plan ve Kanban bu revizyonla hesaplanır; önceki revizyon "Onaylı" olarak durur.',
-            onayMetni: 'Yürürlüğe al', yap: () => eylem('yururlugeAl', V) });
-        }}>Rev {V.no}&apos;yı yürürlüğe al</Dugme>
-      )}
-    </>
-  );
-  const duzenleniyor = duzenleme?.kipi === true;
-  const duzenlenenAd = O ? `Rev ${O.no} taslak` : taslak ? 'Yeni taslak' : 'Taslak';
+  const islemMenusu = <Menu etiket="Rota işlemleri" ogeler={[...menuOgeleri, ...(ust?.ekMenu ?? [])]} />;
+  // 4521: Bitir, Onaya gönder, Onayla ve Yürürlüğe al aynı yerde tek düğmedir; ara satır açmaz. Düzenlerken değişiklik varsa düğme
+  // "Onaya gönder"dir ve düzenlemeyi de bitirir; notla gönderme, yalnızca onaylama ve geri gönderme "⋯" menüsündedir.
+  const anaIs = duzenleniyor ? (
+    gonderir && eksikler.length === 0
+      ? <Dugme className="tc-rr1-eylem-ana" tur="birincil" simge="next" disabled={duzen.mesgul} title={`Düzenlemeyi bitirir ve taslağı onaya gönderir${fark.length > 0 ? ` (${String(fark.length)} değişiklik)` : ''}`}
+          onClick={() => { duzenleme?.yaz(false); gonder(); }}>Onaya gönder</Dugme>
+      : <Dugme className="tc-rr1-eylem-ana" tur="birincil" simge="check" title="Görüntülemeye dön; kayıtlar taslakta kalır" onClick={() => { duzenleme?.yaz(false); }}>Bitir</Dugme>
+  ) : gonderir ? (
+    <Dugme className="tc-rr1-eylem-ana" tur="birincil" simge="next" disabled={duzen.mesgul} onClick={gonder}>Onaya gönder</Dugme>
+  ) : onaylayabilir && V?.status === 'onay' ? (
+    <Dugme className="tc-rr1-eylem-ana" tur="birincil" simge="check" disabled={duzen.mesgul} onClick={() => { onaylaSor(V); }}>Onayla</Dugme>
+  ) : onaylayabilir && V?.status === 'onayli' ? (
+    <Dugme className="tc-rr1-eylem-ana" tur="birincil" simge="check" disabled={duzen.mesgul} onClick={() => {
+      setOnay({ baslik: `Rev ${V.no} yürürlüğe alınsın mı?`, metin: 'Plan ve Kanban bu revizyonla hesaplanır; önceki revizyon "Onaylı" olarak durur.',
+        onayMetni: 'Yürürlüğe al', yap: () => eylem('yururlugeAl', V) });
+    }}>Yürürlüğe al</Dugme>
+  ) : null;
   const revSecimi = revs.length === 0 ? (
     taslak ? <span className="tc-rr1-rvchip tc-rr1-rv-taslak"><b>Yeni taslak</b> kaydediliyor</span>
       : <span className="tc-rr1-rvchip tc-rr1-rotayok" data-parca="rota-yok"><Simge ad="route" boyut="k" /> Rota yok</span>
@@ -155,46 +175,36 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null }: {
 
   return (
     <div className={`tc-rr1-revbar${durumu && durumu !== 'yururlukte' ? ' tc-rr1-has-open' : ''}`}>
-      {(rotalar.satir || agac.length > 1) && (
-        <div className="tc-rr1-rv-row">
-          {agac.length > 1 && urunEtiketi}
-          {rotalar.satir}
-        </div>
-      )}
-      {duzenleniyor ? (
-        <div className="tc-rr1-duzencubugu" role="toolbar" aria-label="Rota düzenleme" data-parca="duzen-cubugu">
-          <Simge ad="edit" boyut="k" />
-          <b className="tc-rr1-dc-ad">{duzenlenenAd} düzenleniyor</b>
-          {fark.length > 0 && <span className="tc-rr1-dc-fark">{fark.length} değişiklik</span>}
-          <span className="tc-rr1-grow" />
-          {duzen.duzenlenebilir(urunId) && gosterilenAcik && (
-            <>
-              <Dugme tur="ikincil" simge="back" aria-label="Geri al" disabled={!duzen.geriAlinabilir(urunId)} title="Geri al (Ctrl+Z)"
-                onClick={() => { duzen.geriAl(urunId, 'geri'); }} />
-              <Dugme tur="ikincil" simge="rotate" aria-label="Yinele" disabled={!duzen.yinelenebilir(urunId)} title="Yinele (Ctrl+Y)"
-                onClick={() => { duzen.geriAl(urunId, 'ileri'); }} />
-            </>
-          )}
-          {duzenleme.panelDugmesi}
-          <span className="tc-rr1-eylemgrup">
-            <Dugme tur="ikincil" simge="check" title="Görüntülemeye dön; kayıtlar taslakta kalır" onClick={() => { duzenleme.yaz(false); }}>Bitir</Dugme>
-            {yetki.rotaGonder && durumu === 'taslak' && <Dugme className="tc-rr1-eylem-ana" tur="birincil" simge="next" onClick={() => { ac('gonder'); }}>Onaya gönder…</Dugme>}
-            {islemMenusu}
+      <div className="tc-rr1-rv-row tc-rr1-tek-satir" role="toolbar" aria-label={duzenleniyor ? 'Rota düzenleme' : 'Rota'} data-parca={duzenleniyor ? 'duzen-cubugu' : 'rota-satiri'}>
+        {ust?.bas}
+        {agac.length > 1 && urunEtiketi}
+        {rotalar.satir}
+        {!ust && !rotalar.satir && agac.length <= 1 && <span><b className="tc-rr1-rv-t">{m.code}</b> {m.name}</span>}
+        {revSecimi}
+        {duzenleniyor && <span className="tc-rr1-ekran-okuyucu" role="status">{O ? `Rev ${O.no} taslak` : taslak ? 'Yeni taslak' : 'Taslak'} düzenleniyor</span>}
+        {ust?.orta}
+        <span className="tc-rr1-grow" />
+        {duzenleniyor && duzen.duzenlenebilir(urunId) && gosterilenAcik && (
+          // Yinele yalnız geri alınmış değişiklik varken görünür; çoğu an satırda tek "Geri al" durur.
+          <span className="tc-rr1-geri-grup">
+            <Dugme tur="ikincil" simge="back" aria-label="Geri al" disabled={!duzen.geriAlinabilir(urunId)} title="Geri al (Ctrl+Z)"
+              onClick={() => { duzen.geriAl(urunId, 'geri'); }} />
+            {duzen.yinelenebilir(urunId) && (
+              <Dugme tur="ikincil" simge="rotate" aria-label="Yinele" title="Yinele (Ctrl+Y)" onClick={() => { duzen.geriAl(urunId, 'ileri'); }} />
+            )}
           </span>
-        </div>
-      ) : (
-        <div className="tc-rr1-rv-row">
-          {!rotalar.satir && agac.length <= 1 && <span><b className="tc-rr1-rv-t">{m.code}</b> {m.name}</span>}
-          {revSecimi}
-          <span className="tc-rr1-grow" />
-          {duzenleme?.acar && (
+        )}
+        {ust?.son}
+        {duzenleme?.panelDugmesi}
+        <span className="tc-rr1-eylemgrup">
+          {!duzenleniyor && duzenleme?.acar && (
             <Dugme tur="ikincil" simge="wrench" title="Rotayı düzenle: ilk değişiklikte taslak açılır, yürürlükteki rota değişmez"
-              onClick={() => { duzenleme.yaz(true); }}>Düzenle</Dugme>
+              aria-label="Düzenle" onClick={() => { duzenleme.yaz(true); }}><span className="tc-rr1-genis-ad">Düzenle</span></Dugme>
           )}
-          {duzenleme?.panelDugmesi}
-          <span className="tc-rr1-eylemgrup">{anaIs}{islemMenusu}</span>
-        </div>
-      )}
+          {anaIs}
+          {islemMenusu}
+        </span>
+      </div>
       {(duzen.sonDegisiklik || digerTaslaklar.length > 0 || durumNotu) && (
         <div className="tc-rr1-rv-row tc-rr1-rv-status">
           <Simge ad="clock" boyut="k" />
@@ -238,15 +248,6 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null }: {
           <input className="tc-rr1-metin tc-rr1-grow" value={not} placeholder="Bu revizyonda ne değişti?" aria-label="Revizyon notu" maxLength={300}
             onChange={(e) => { setNot(e.target.value); }} />
           <Dugme tur="birincil" disabled={duzen.mesgul} onClick={() => { void eylem('gonder', O, not); }}>Onaya gönder</Dugme>
-        </div>
-      )}
-      {panel === 'onay' && V?.status === 'onay' && onaylayabilir && (
-        <div className="tc-rr1-rv-panel tc-rr1-rv-row">
-          <Dugme tur="birincil" disabled={duzen.mesgul} onClick={() => {
-            setOnay({ baslik: `Rev ${V.no} onaylanıp yürürlüğe alınsın mı?`, metin: 'Açık emirler yeni revizyonla planlanır; revizyon sabitlenmiş emirler etkilenmez.',
-              onayMetni: 'Onayla ve yürürlüğe al', yap: () => eylem('onayla', V) });
-          }}>Onayla ve yürürlüğe al</Dugme>
-          <Dugme tur="ikincil" disabled={duzen.mesgul} onClick={() => { void eylem('yalnizOnayla', V); }}>Yalnızca onayla</Dugme>
         </div>
       )}
       {panel === 'onay' && V?.status === 'onay' && onaylayabilir && (

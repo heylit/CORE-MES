@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
-import { sayi, miktar as miktarMetni } from '../bicim.ts';
+import { sayi } from '../bicim.ts';
 import {
   adimAdi, adimBirlesen, adimCarpani, adimDali, bagimlilikYaz, dalBilgileri, dalEtiketi, dalYerlesimi, fasonMu, islemSuresiBos, kolaEkle, seritteYerlestir, sirali,
   sonrakiBagimlilik, statuNo, turKisa, yeniAdim, type Adim, type Dugum,
@@ -168,26 +168,6 @@ function HatKarti({ r, d, a, t, secili, suruk, talimat }: {
   );
 }
 
-// 3482 a: rotanın kimliği (ürün, Rev, adet) taslak kartının üstünde durur; dokununca ürün seçilir ve alttaki alan ürünü gösterir.
-export function RotaBasligi({ r, kok }: { r: RotaEkrani; kok: Dugum }) {
-  const m = r.duzen.h.malzeme.get(kok.id);
-  if (!m) return null;
-  const s = r.secim;
-  const basSecili = s?.tur === 'urun' && s.urunId === kok.id;
-  const V = r.duzen.gorulen(kok.id);
-  return (
-    <div className="tc-rr1-hat-bas">
-      <button type="button" className={`tc-rr1-rhd${basSecili ? ' tc-rr1-secili' : ''}`} onClick={() => { r.sec({ tur: 'urun', urunId: kok.id, nid: kok.nid, miktar: kok.miktar }); }}>
-        <span className={`tc-rr1-slot tc-rr1-slot-${m.type}`}>{turKisa(m.type)}</span>
-        <span className="tc-rr1-ci">
-          <b><span className="tc-rr1-rhd-ad">{m.code} rotası</span>{' '}{V && <span className={`tc-rr1-rvchip tc-rr1-rv-${V.status}`}>Rev {V.no}</span>}{r.duzen.taslakVar(kok.id) && <span className="tc-rr1-rvchip tc-rr1-rv-taslak">kaydediliyor</span>}</b>
-          <small>{m.name}</small>
-        </span>
-        <span className="tc-rr1-cq">{miktarMetni(kok.miktar, m.unit)}</span>
-      </button>
-    </div>
-  );
-}
 
 export function YatayHat({ r, kok }: { r: RotaEkrani; kok: Dugum }) {
   const { h } = r.duzen;
