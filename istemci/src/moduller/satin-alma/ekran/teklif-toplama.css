@@ -56,6 +56,10 @@
 /* 4451: tedarikçi sütunları arasında dikey çizgi (madde 3); ölçüt ve kalem sütunu ilk tedarikçiden de ayrılır. */
 .sa-teklif-toplama .tc-tablo-kap[data-kaydir] tr > :nth-child(n+3) { border-inline-start: var(--cizgi-kalin) solid var(--edge); }
 .sa-tt-firma-baslik { display: flex; gap: var(--b-2); align-items: center; justify-content: space-between; }
+/* 4532: Tedarikçi ekle ve Kayıtsız yan yana; dar sütunda alt alta, metin bölünmez. */
+.sa-tt-firma-ekle { display: inline-flex; flex-wrap: wrap; gap: var(--b-1); }
+.sa-tt-kayitsiz { white-space: nowrap; }
+.sa-tt-bos-tablo { flex-wrap: wrap; }
 /* 4465: telefonda sabit Kalem sütunu daralır; "Tedarikçi" yazısı kesilmesin, ekle düğmesi alt satıra iner. */
 @media (max-width: 767px) { .sa-tt-firma-baslik { flex-wrap: wrap; white-space: normal; } }
 .sa-tt-gorunum { display: flex; flex-wrap: wrap; gap: var(--b-2); align-items: center; justify-content: space-between; }

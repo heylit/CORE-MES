@@ -306,9 +306,9 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
   };
   // 4532: kayıtlı olmayan tedarikçinin teklifi adıyla, tabloda elle girilir (fiyat girişi açılabiliyorsa).
   const kayitsizDugmesi = tedarikciDegisir && girisAcilir && !giris.acik
-    ? <Dugme simge="edit" title="Kayıtlı olmayan tedarikçi teklifi" aria-label="Kayıtlı olmayan tedarikçi teklifi gir" onClick={() => { kayitsizSoruYaz(''); }} /> : null;
+    ? <Dugme simge="user" title="Kayıtlı olmayan tedarikçinin teklifini adıyla gir" aria-label="Kayıtsız tedarikçi teklifi gir" className="sa-tt-kayitsiz" onClick={() => { kayitsizSoruYaz(''); }}>Kayıtsız</Dugme> : null;
   const tedarikciEkleDugmesi = tedarikciDegisir && !giris.acik
-    ? <>{<Dugme simge="user-plus" title="Tedarikçi ekle" aria-label="Tedarikçi ekle" onClick={() => { ekleYaz(true); }} />}{kayitsizDugmesi}</> : null;
+    ? <span className="sa-tt-firma-ekle"><Dugme simge="user-plus" title="Tedarikçi ekle" aria-label="Tedarikçi ekle" onClick={() => { ekleYaz(true); }} />{kayitsizDugmesi}</span> : null;
   const digerDugmesi = (x: Extract<TabloSatiri, { tur: 'diger' }>) => (
     <button type="button" className="sa-tt-diger" aria-expanded={x.acik} onClick={() => { digerYaz(!x.acik); }}>
       <Simge ad={x.acik ? 'down' : 'chev-right'} />{`Diğer ayrıntılar (${String(x.sayi)})`}
@@ -401,7 +401,7 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
     <div className={baslikli ? 'sa-ekran sa-teklif-toplama' : 'sa-teklif-toplama'}>
       {baslikli && <SayfaBasligi baslik={`${rfqNo} · ${r.title}`} simge="tag" geri={{ etiket: 'Tekliflere dön', yap: ayrintidanDon }}
         alt={`${r.no} · ${String((r.items ?? []).length)} kalem${r.needDate ? ` · istenen ${fmtDate(r.needDate)}` : ''}`}
-        ek={<Rozet ton={iptal ? 'pasif' : onaylandi ? 'tamam' : 'bilgi'}>{satir?.durumAdi ?? ''}{onaylandi && r.status === 'approval' ? ', onaylandı' : ''}</Rozet>} />}
+        ek={satir ? <Rozet ton={iptal ? 'pasif' : onaylandi ? 'tamam' : 'bilgi'}>{satir.durumAdi}{onaylandi && r.status === 'approval' ? ', onaylandı' : ''}</Rozet> : undefined} />}
       {iptal ? <p className="sa-tt-not">Talep iptal edildi; teklifler salt okunur.</p> : (
         <div className="sa-tt-ust">
           {!seritsiz && <AsamaSeridi etiket="Teklif toplama aşaması" asamalar={[...TOPLAMA_ASAMALARI]} sira={asama} bilgi={bilgi} />}
@@ -415,8 +415,8 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
       )}
       {kilit && <KilitliSutunNotu ne="Fiyatlar" yetki={YETKI_ADI.satinAlmaFiyati} />}
       {firmalar.length === 0 && (
-        <p className="sa-tt-not">Henüz tedarikçi eklenmedi.{tedarikciDegisir && <Dugme tur="birincil" simge="user-plus" onClick={() => { ekleYaz(true); }}>Tedarikçi ekle</Dugme>}
-          {kayitsizDugmesi && <Dugme simge="edit" onClick={() => { kayitsizSoruYaz(''); }}>Kayıtlı olmayan tedarikçi</Dugme>}</p>
+        <p className="sa-tt-not sa-tt-bos-tablo">Henüz tedarikçi eklenmedi.{tedarikciDegisir && <Dugme tur="birincil" simge="user-plus" onClick={() => { ekleYaz(true); }}>Tedarikçi ekle</Dugme>}
+          {kayitsizDugmesi && <Dugme simge="user" onClick={() => { kayitsizSoruYaz(''); }}>Kayıtsız tedarikçi teklifi gir</Dugme>}</p>
       )}
       {firmalar.length > 0 && !giris.acik && (r.items ?? []).length > 0 && (
         <div className="sa-tt-gorunum">

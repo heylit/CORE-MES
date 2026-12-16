@@ -1102,7 +1102,7 @@ describe('TeklifToplama kayıtlı olmayan tedarikçi (4532)', () => {
   const sutunSayisi = (ad: RegExp) => basliklar().filter((x) => ad.test(x)).length;
   const kayitsiz = (id: string, ad: string, fiyat: number): Quote => ({ ...teklif(id, '', { k1: fiyat }), supplierName: ad });
   const adSor = (ad: string) => {
-    fireEvent.click(screen.getByRole('button', { name: 'Kayıtlı olmayan tedarikçi teklifi gir' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Kayıtsız tedarikçi teklifi gir' }));
     const p = screen.getByRole('dialog', { name: 'Kayıtlı olmayan tedarikçi teklifi' });
     fireEvent.change(within(p).getByRole('textbox', { name: /Tedarikçi adı/ }), { target: { value: ad } });
     return p;
@@ -1168,11 +1168,11 @@ describe('TeklifToplama kayıtlı olmayan tedarikçi (4532)', () => {
   it('onayda ve yazamayanda kayıtsız tedarikçi düğmesi yok', () => {
     kur(talep({ status: 'approval' }));
     ciz();
-    expect(screen.queryByRole('button', { name: 'Kayıtlı olmayan tedarikçi teklifi gir' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Kayıtsız tedarikçi teklifi gir' })).toBeNull();
     cleanup();
     yetki.yazar = false;
     kur(talep());
     ciz();
-    expect(screen.queryByRole('button', { name: 'Kayıtlı olmayan tedarikçi teklifi gir' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Kayıtsız tedarikçi teklifi gir' })).toBeNull();
   });
 });
