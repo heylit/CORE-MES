@@ -64,7 +64,6 @@ const durumGrubu = () => screen.getByRole('group', { name: 'Durum' });
 const secenekler = () => within(durumGrubu()).getAllByRole('button').map((b) => b.textContent?.trim() ?? '');
 const durumDugmesi = (d: string) => within(durumGrubu()).getAllByRole('button').find((b) => (b.textContent?.trim() ?? '').replace(/ \d+$/, '') === DURUM_ADI[d])!;
 const durumSec = (d: string) => fireEvent.click(durumDugmesi(d));
-const seciliDurum = () => Object.keys(DURUM_ADI).find((d) => durumDugmesi(d)?.getAttribute('aria-pressed') === 'true');
 const satir = (no: string) => screen.getAllByRole('row').find((r) => within(r).queryByText(no) !== null)!;
 const pencere = () => screen.getByRole('dialog', { name: /Sipariş değerlendirmesi/ });
 const sec = (olcut: string, deger: 'Uygun' | 'Uygun değil') =>
