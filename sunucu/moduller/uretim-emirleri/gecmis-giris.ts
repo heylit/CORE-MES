@@ -27,7 +27,7 @@ async function kilitliEmir(db: Db, id: number): Promise<UstEmirSatiri> {
   const e = await s.ustEmirBul(db, id, true);
   if (e === null || e.malzemeNo === null) throw bulunamadi(EMIR_YOK);
   if (e.ustKayit) throw cakisma(UST_KAYIT_ISLEM);
-  await smartesEmriEngeli(db, id);
+  await smartesEmriEngeli(db, id, e.acilisKaynagi === 'smartes');
   return e;
 }
 

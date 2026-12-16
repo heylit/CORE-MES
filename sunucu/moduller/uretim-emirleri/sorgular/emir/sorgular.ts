@@ -115,8 +115,10 @@ export async function smartesYazarIsareti(db: Db, acik: boolean): Promise<void> 
 }
 
 // Geçiş yarışlarında ikinci istek kilidi bekler, sonra güncel durumu görür.
-export function emirKilitle(db: Db, id: number): Promise<EmirSatiri | null> {
-  return db.tek<EmirSatiri>(`SELECT ${EMIR} FROM uretim_emri e WHERE e.id = $1 FOR UPDATE`, [id]);
+// 4531 D3a: kaynak aynı satırdan okunur (SmartES kapısı CORE emrinde ek sorgu yapmaz).
+export function emirKilitle(db: Db, id: number): Promise<(EmirSatiri & { smartesKaynakli: boolean }) | null> {
+  return db.tek<EmirSatiri & { smartesKaynakli: boolean }>(
+    `SELECT ${EMIR}, e.acilis_kaynagi IS NOT DISTINCT FROM 'smartes' AS "smartesKaynakli" FROM uretim_emri e WHERE e.id = $1 FOR UPDATE`, [id]);
 }
 
 export async function emirEkle(db: Db, g: Omit<EmirKaydi, 'projeId'> & { projeId?: number }, acanId: number): Promise<number> {

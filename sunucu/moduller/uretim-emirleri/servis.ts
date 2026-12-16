@@ -478,10 +478,11 @@ async function emirdenCevap(db: Db, id: number, yedekIstasyonId: number | null =
 // bitir) emri burada kilitler ve tek yerde reddedilir. Üretim yazmayan komut (bekletmeyi kaldırma, eski sayımın kalite kararı, adım notu)
 // `uretim` false ile gelir.
 async function kilitliEmir(db: Db, id: number, uretim = true): Promise<EmirSatiri> {
-  const satir = await sorgular.emirKilitle(db, id);
-  if (satir === null) throw bulunamadi(EMIR_YOK);
+  const kilitli = await sorgular.emirKilitle(db, id);
+  if (kilitli === null) throw bulunamadi(EMIR_YOK);
+  const { smartesKaynakli, ...satir } = kilitli;
   if (uretim && satir.ustKayit) throw cakisma(UST_KAYIT_ISLEM);
-  if (uretim) await smartesEmriEngeli(db, id);
+  if (uretim) await smartesEmriEngeli(db, id, smartesKaynakli);
   return satir;
 }
 
