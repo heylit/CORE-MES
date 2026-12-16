@@ -293,7 +293,7 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
       // 4026: kayıttan sonra formun PDF'i siparişin klasörüne eklenir; fiyatı görmeyenin fiyatsız PDF'i klasördeki sürümün üstüne yazılmaz.
       if (fiyatGorur) {
         const veri = { ...kagit(), no: cevap.no };
-        kayitKlasorunePdfYukle('siparis', cevap.id, siparisDosyaAdi(veri), () => siparisPdf(veri), ortakDosyalarVar).then(
+        kayitKlasorunePdfYukle('siparis', cevap.id, siparisDosyaAdi(veri), () => siparisPdf(veri, cevap.id), ortakDosyalarVar).then(
           (s) => { const { ton, metin } = formPdfIletisi('Sipariş formunun', 'sipariş', s); bildir(ton, metin); },
           (h: unknown) => { bildir('hata', `Sipariş formunun PDF'i Ortak Dosyalar'a eklenemedi: ${hataIletisi(h, 'bilinmeyen hata')}`); },
         );
@@ -335,7 +335,7 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
   });
   const pdfIndir = () => {
     pdfHazirlaniyorYaz(true);
-    siparisPdfIndir(kagit())
+    siparisPdfIndir(kagit(), siparis?.id ?? null)
       .catch((h: unknown) => { bildir('hata', `PDF hazırlanamadı: ${hataIletisi(h, 'bilinmeyen hata')}`); })
       .finally(() => { pdfHazirlaniyorYaz(false); });
   };
