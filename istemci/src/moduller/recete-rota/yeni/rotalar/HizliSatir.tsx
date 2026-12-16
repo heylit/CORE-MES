@@ -1,6 +1,6 @@
 import { useBildirim, Dugme, Menu, type MenuOgesi } from '../../../../ortak/arayuz/index.ts';
 import {
-  adimAdi, adimGuncelle, adimSil, disKontrolMu, fasonMu, istasyonYaz, seritKomsusu, seritteKaydir, sirali, statuNo, sureYaz,
+  operasyonKodu, adimAdi, adimGuncelle, adimSil, disKontrolMu, fasonMu, istasyonYaz, seritKomsusu, seritteKaydir, sirali, statuNo, sureYaz,
   type Adim,
 } from './kurallar.ts';
 import { SecimAlani, SureAlani, type RotaEkrani } from './ortak.tsx';
@@ -35,7 +35,7 @@ export function HizliSatir({ r, urunId, a, miktar }: { r: RotaEkrani; urunId: st
   ];
   return (
     <div className="tc-rr1-hizli" role="group" aria-label={`${adimAdi(a)} hızlı düzenleme`} data-parca="hizli-satir">
-      <b className="tc-rr1-hizli-ad" title={op?.name}>{op?.abbr ?? op?.code ?? 'Adım'} {a.opNo ?? 'yeni'}<small>{op?.name ?? 'Operasyon seç'}</small></b>
+      <b className="tc-rr1-hizli-ad" title={op?.name}>{operasyonKodu(liste, a, op) ?? 'Adım'} · {a.opNo === null ? 'yeni' : `OP ${String(a.opNo)}`}<small>{op?.name ?? 'Operasyon seç'}</small></b>
       {disarida ? (
         <span className="tc-rr1-ipucu">{fasonMu(a) ? 'Fason adım: firma ve termin panelde.' : 'Dış kontrol: bekleme panelde.'}</span>
       ) : (

@@ -77,6 +77,14 @@ export const yenidenNumarala = (adimlar: readonly Adim[]): Adim[] => adimlar.map
 // `opNo` kayıtlı numaradır; yalnız adımın hangi operasyon olduğunu sunucuya söyler.
 export const statuNo = (a: Pick<Adim, 'seq'>): number => a.seq;
 export const adimAdi = (a: Pick<Adim, 'seq'>): string => `OP ${String(a.seq)}`;
+// 3377 a: operasyon kodu tip kısaltması ile tip içindeki sıranın 10 katıdır (TRN10, FRZ10, TRN20); OP numarası ise rotadaki sıradır.
+// Sunucudaki rota `operasyonKodlari` ile aynı kural: saklanmaz, sıradan türetilir; ekran ile iş emri aynı kodu görür. Tipsiz adımda null.
+type KodluAdim = Pick<Adim, 'id' | 'seq' | 'opId'>;
+export function operasyonKodu(liste: readonly KodluAdim[], a: KodluAdim, op: Pick<Operasyon, 'abbr' | 'code'> | undefined): string | null {
+  if (op === undefined || !a.opId) return null;
+  const n = liste.filter((x) => x.opId === a.opId && (x.seq < a.seq || x.id === a.id)).length;
+  return `${op.abbr ?? op.code}${String(Math.max(1, n) * 10)}`;
+}
 // Firması seçilmemiş fason adım (2682 a) da fasondur: `fason` bayrağı, fasonId boş.
 export const fasonMu = (a: Pick<Adim, 'fasonId' | 'fason' | 'stationId' | 'machineId'>): boolean =>
   (!!a.fasonId || a.fason === true) && !a.stationId && !a.machineId;

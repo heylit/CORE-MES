@@ -4,7 +4,7 @@ import { DONUS_KONTROLLERI, DONUS_KONTROLU_ADLARI, FASON_TURLERI, FASON_TURU_ADL
 import { Dugme, IsaretKutusu, Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { miktar as miktarMetni, sayi, YOK } from '../bicim.ts';
 import {
-  adimYeriBasligi, adimYeriYaz, girisVarsayilani,
+  operasyonKodu, adimYeriBasligi, adimYeriYaz, girisVarsayilani,
   seritKomsusu, seritteKaydir, adimBirlesen, adimCarpani, adimDali, adimGuncelle, adimOnculleri, adimSil, adimSurukle, akisKarti, bagimlilikYaz, BAGIMLILIK_SIRASI, birlesebilenDallar, birlesenYaz,
   adetBirimiMi, cevrimdeParca, cevrimdeParcaYaz, CEVRIMDE_PARCA_EN_COK, makineCevrimi, makineCevrimiYaz, cevrimToplami, DAL_HARFLERI, dalBilgileri, dalCarpaniYaz, dalEtiketi, dalYaz, kollariBirlestir, serbestDal, degisimOrani, fasonaCevir, fasonMu,
   girenTekrarIletisi, girenTekrari, hazirlikBolumu, hazirlikYaz, istasyonYaz, kartBasligi, katalogaDon, katalogdanFarkli, kucuk, malzemeMaliyetiSonucu, operasyonYaz, rotaEksikleri,
@@ -346,7 +346,7 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
   const ciktiMetni = son || !kart ? `${sahip.code} (ürün)` : kartBasligi(kartlar.get(kart.itemId), kart.adim, dz.opAdi);
   return (
     <>
-      <Baslik baslik={`${op?.abbr ?? op?.code ?? 'Adım'} ${String(a.seq)}${a.opNo === null ? ' · yeni adım' : ''}`} etiket={sahipEtiketi(sahip)} kapat={kapat}
+      <Baslik baslik={`${operasyonKodu(liste, a, op) ?? 'Adım'} · OP ${String(a.seq)}${a.opNo === null ? ' · yeni adım' : ''}`} etiket={sahipEtiketi(sahip)} kapat={kapat}
         ek={(
           // 3844 a: hatta dönmeden adımlar arasında gezinme; düğme gideceği adımı yazar. Sıra değiştiren düğmeler alt çubuktadır.
           <span className="tc-rr1-gezin" role="group" aria-label="Adımlar arasında git">

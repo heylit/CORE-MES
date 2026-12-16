@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beklemeYaz, birimliSure, uygunBirim } from './kurallar.ts';
+import { beklemeYaz, birimliSure, operasyonKodu, uygunBirim } from './kurallar.ts';
 import {
   acikRevizyon, adimArkasinaTasi, adimSartnameKilidi, eklenebilirSartnameler, kapsamaUyar, adimCarpanlari, adimEkle, adimSil, adimSurukle, adimTasi, agacKur, agacUrunleri, akisKarti, bagimlilikYaz, cevrimToplami,
   degisimOrani, fasonaCevir, girdiOlur, girenTekrari, kartBirimi, islemSuresiEksik, istasyonYaz, kaydetGovdesi, kartBasligi, katalogdanFarkli, malzemeAra, malzemeMaliyeti, ortalamaGunSaati,
@@ -677,5 +677,21 @@ describe('4366 süre birimi ve bekleme', () => {
     expect(g[1]).not.toHaveProperty('beklemeDk');
     expect(g[2]).toMatchObject({ beklemeDk: null });
     expect(g[3]).toMatchObject({ beklemeDk: 1440 });
+  });
+});
+
+describe('4528 operasyon kodu tür içinde sayılır (3377 a)', () => {
+  const op = (id: string) => ({ id, seq: 0, opId: id });
+  const tipler = new Map([['t', { abbr: 'TRN', code: 'TOR' }], ['f', { abbr: null, code: 'FRZ' }]]);
+  const liste = [{ ...op('t'), id: 'a', seq: 10 }, { ...op('f'), id: 'b', seq: 20 }, { ...op('t'), id: 'c', seq: 30 }, { ...op('f'), id: 'd', seq: 40 }];
+  it('araya başka tür girse de aynı türün sırası 10’ar artar; OP numarası değişmez', () => {
+    expect(liste.map((a) => operasyonKodu(liste, a, tipler.get(a.opId)))).toEqual(['TRN10', 'FRZ10', 'TRN20', 'FRZ20']);
+  });
+  it('liste sırasız gelse de sıra numarasına göre sayar', () => {
+    const ters = [...liste].reverse();
+    expect(operasyonKodu(ters, liste[2]!, tipler.get('t'))).toBe('TRN20');
+  });
+  it('tipsiz adımda kod uydurulmaz', () => {
+    expect(operasyonKodu(liste, { id: 'e', seq: 50, opId: '' }, undefined)).toBeNull();
   });
 });

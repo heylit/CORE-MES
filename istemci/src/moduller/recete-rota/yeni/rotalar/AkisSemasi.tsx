@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Keyboar
 import { Simge } from '../../../../ortak/arayuz/index.ts';
 import { sayi, miktar as miktarMetni } from '../bicim.ts';
 import {
-  adimArkasinaTasi, adimBirlesen, adimCarpani, adimDali, adimOnculleri, adimSil, adimSurukle, kolaEkle, akisKarti, adimSuresi, bagimlilikYaz, fasonMu, kartBasligi, kartBirimi, sirali, sonrakiBagimlilik, statuNo, adimAdi,
+  operasyonKodu, adimArkasinaTasi, adimBirlesen, adimCarpani, adimDali, adimOnculleri, adimSil, adimSurukle, kolaEkle, akisKarti, adimSuresi, bagimlilikYaz, fasonMu, kartBasligi, kartBirimi, sirali, sonrakiBagimlilik, statuNo, adimAdi,
   tuketilenAdimlar, turKisa, yeniAdim, type Adim, type Dugum, type Malzeme,
 } from './kurallar.ts';
 import { dalBilgileri, dalCarpaniYaz, dalYerlesimi, fasonTuruAdi, islemSuresiBos, kolaTasi, type DalBilgisi } from './kurallar.ts';
@@ -132,7 +132,7 @@ function OpKutusu({ r, a, d, sonraki, secili, duzen, sahip, liste, i, onculler, 
       onDoubleClick={() => { r.odakla({ urunId: sahip.id, adimId: a.id }); }}
       aria-label={`${adimAdi(a)} ${op?.name ?? 'Operasyon seç'}`}
     >
-      <span className="tc-rr1-obar"><span className="tc-rr1-abbr">{op?.abbr ?? op?.code ?? '???'}</span><span className="tc-rr1-oseq" title={a.opNo === null ? 'Yeni adım; kayıtta bu numarayı alır' : undefined}>{a.seq}</span></span>
+      <span className="tc-rr1-obar"><span className="tc-rr1-abbr">{operasyonKodu(liste, a, op) ?? '???'}</span><span className="tc-rr1-oseq" title={a.opNo === null ? 'Yeni adım; kayıtta bu numarayı alır' : undefined}>OP {a.seq}</span></span>
       <b className="tc-rr1-oname">{op?.name ?? 'Operasyon seç'}</b>
       <span className="tc-rr1-ost">
         {fason ? <>{fasonTuruAdi(a, op)}: {a.fasonId ? fasonAdi(r.duzen.durum.fasonFirms, a.fasonId) : <b>firma seçilmedi</b>}</> : ist ? `${ist.code} ${ist.name}` : 'İstasyon seçilmedi'}
