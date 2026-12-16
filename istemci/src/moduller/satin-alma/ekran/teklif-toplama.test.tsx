@@ -1018,3 +1018,73 @@ describe('TeklifToplama karşılaştırma para birimi ve avantajlar (4510)', () 
     expect(satiri('Birim fiyat')[0]!.querySelector('[data-secili]')).toBeNull();
   });
 });
+
+// 4508 D5: seçimli istekte istenmeyen kalem "İstenmedi" (giriş kapalı, seçilemez); Kalemleri düzenle; gönderilmiş isteğe eklenen kalem.
+describe('TeklifToplama kalem bazlı istek (4508 D5)', () => {
+  const iki = (ek: Partial<PurchaseRequest> = {}) => talep({
+    items: [{ id: 'k1', materialId: null, name: 'ORN-K1', spec: '', qty: 2, unit: 'adet' }, { id: 'k2', materialId: null, name: 'ORN-K2', spec: '', qty: 3, unit: 'kg' }],
+    rfqs: [{ supplierId: 'f1', sentAt: '2026-12-01', dueDate: '2099-01-01', items: ['k1'] }, { supplierId: 'f2', sentAt: '2026-12-01', dueDate: '2099-01-01' }],
+    ...ek,
+  });
+  let yaz: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    vi.spyOn(backend, 'teklifEkleri').mockResolvedValue([]);
+    vi.spyOn(transport, 'canWrite').mockReturnValue(true);
+    vi.spyOn(gorunum, 'render').mockImplementation(() => undefined);
+    yaz = vi.spyOn(transport, 'write').mockImplementation(() => undefined);
+  });
+
+  it('istenmeyen kalem hücresi "İstenmedi", fiyat yok sayılmaz; firma başlığında "1/2 kalem istendi"; seçim düğmesi yok', () => {
+    kur(iki({ status: 'eval', quotes: [teklif('q1', 'f1', { k1: 10 }), teklif('q2', 'f2', { k1: 12, k2: 5 })] }));
+    ciz();
+    expect(satiri('Birim fiyat', 1)[0]!.textContent).toBe('İstenmedi');
+    expect(satiri('Birim fiyat', 1)[1]!.textContent).toContain('5,00');
+    expect(screen.getByText('1/2 kalem istendi')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'ORN-K2: ORN Bir teklifini seç' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'ORN-K1: ORN Bir teklifini seç' })).toBeTruthy();
+  });
+
+  it('teklif girişinde istenmeyen kalemin kutusu yok ("İstenmedi"); istenen kaleme fiyat yazılır', () => {
+    kur(iki());
+    ciz();
+    fireEvent.click(screen.getByRole('button', { name: 'ORN Bir teklif gir' }));
+    expect(screen.queryByRole('textbox', { name: 'ORN-K2: ORN Bir birim fiyat' })).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'ORN-K1: ORN Bir birim fiyat' })).toBeTruthy();
+    expect(screen.getAllByText('İstenmedi').length).toBeGreaterThan(0);
+  });
+
+  it('Kalemleri düzenle: teklifi gelmiş kalem kapalı ve çıkarılamaz; eklenen kalem kayda yansır; gönderilmiş istekte yeniden gönderim notu', () => {
+    const duzenle = vi.spyOn(ui, 'istekKalemleriniYaz');
+    kur(iki({ status: 'eval', quotes: [teklif('q1', 'f1', { k1: 10 })] }));
+    ciz();
+    fireEvent.click(screen.getByRole('button', { name: 'ORN Bir kalemlerini düzenle' }));
+    const p = screen.getByRole('dialog', { name: 'Kalemleri düzenle · ORN Bir' });
+    const k1 = within(p).getByRole('checkbox', { name: '1. ORN-K1' }) as HTMLInputElement;
+    expect([k1.checked, k1.disabled]).toEqual([true, true]);
+    expect(within(p).getByText('Teklifi var; çıkarılamaz')).toBeTruthy();
+    expect(within(p).getByText(/eklediğiniz kalem için formu ya da e-postayı yeniden gönderin/)).toBeTruthy();
+    fireEvent.click(within(p).getByRole('checkbox', { name: '2. ORN-K2' }));
+    fireEvent.click(within(p).getByRole('button', { name: 'Kalemleri kaydet' }));
+    expect(duzenle).toHaveBeenCalledWith('t1', 'f1', ['k1', 'k2']);
+    expect(yaz).toHaveBeenCalledTimes(1);
+    expect(S.requests.t1!.rfqs.find((x) => x.supplierId === 'f1')!.items).toEqual(['k1', 'k2']);
+  });
+
+  it('"Yeniden gönderilecek" rozeti; form yeniden verilince kayıt kalemleriGonderildi taşır, gönderim tarihi değişmez, rozet kalkar', () => {
+    kur(iki({ rfqs: [{ supplierId: 'f1', sentAt: '2026-12-01', dueDate: '2099-01-01', items: ['k1', 'k2'], yenidenGonderilecek: true }] }));
+    ciz();
+    expect(screen.getByText('Yeniden gönderilecek')).toBeTruthy();
+    ui.teklifIstendiIsaretle('t1', 'f1', 'form');
+    const x = S.requests.t1!.rfqs[0]!;
+    expect([x.sentAt, x.kalemleriGonderildi, x.yenidenGonderilecek]).toEqual(['2026-12-01', true, undefined]);
+    expect(yaz).toHaveBeenCalledTimes(1);
+  });
+
+  it('istekKalemleriniYaz: eski (bütün kalemler) istekte hepsi seçiliyse kayıt yok; boş seçim reddedilir', () => {
+    kur(iki());
+    expect(ui.istekKalemleriniYaz('t1', 'f2', ['k2', 'k1'])).toBe(true);
+    expect(ui.istekKalemleriniYaz('t1', 'f2', [])).toBe(false);
+    expect(yaz).not.toHaveBeenCalled();
+    expect(S.requests.t1!.rfqs.find((x) => x.supplierId === 'f2')!.items).toBeUndefined();
+  });
+});

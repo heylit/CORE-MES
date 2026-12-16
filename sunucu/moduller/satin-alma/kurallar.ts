@@ -211,6 +211,9 @@ export const ILETILER = {
   formKalemiYok: 'Formdaki kalemlerden biri bu talepte yok; sayfayı yenileyip yeniden deneyin.',
   istekKalemsiz: 'Teklif istenen her tedarikçi için en az bir kalem seçin.',
   istekKalemiYok: 'Teklif isteğindeki kalemlerden biri bu talepte yok; sayfayı yenileyip yeniden deneyin.',
+  istenmeyenFiyat: 'Bu tedarikçiden istenmeyen kaleme fiyat yazılamaz; önce kalemi teklif isteğine ekleyin.',
+  istenmeyenKarar: 'Karar, tedarikçiden istenmeyen kalemi ona veremez.',
+  teklifliKalemCikmaz: 'Teklifi gelmiş kalem teklif isteğinden çıkarılamaz.',
   basamakEnAz: 'Üst basamağın eşiği 1. basamaktan (en az miktar) büyük olur.',
   kartsizSiparis: (adlar: readonly string[]): string => `Kart bekleyen kalemle sipariş verilmez; önce kalemi malzeme kartına bağlayın: ${adlar.join(', ')}. Malzemeler bölümünde kartı "Kataloğa ekle" ile ekleyin, sonra "Kataloğa bağla" ile kalemi seçin.`,
   siparisliKalem: (adlar: readonly string[]): string => `Siparişi verilmiş kalemin miktarı ve birimi kaydetle değişmez, kalem silinmez: ${adlar.join(', ')}. Siparişteki "Kalemi değiştir" ile gerekçe yazarak değiştirin (onay yetkisi gerekir).`,
@@ -396,7 +399,8 @@ const satinAlmaIzi = (t: TalepYazimi): string => {
   };
   return izi({
     teklifler: t.teklifler.map((q) => ({ ...q, fiyatlar: sirali(q.fiyatlar, (f) => f.kalemId) })),
-    teklifIstekleri: sirali(t.teklifIstekleri, (r) => String(r.firmaId)),
+    // 4508: okunan "yeniden gönderilecek" sunucunundur; null ya da gelmeyen seçim "değişmedi"dir (eski istek ve eski istemci), fark sayılmaz.
+    teklifIstekleri: sirali(t.teklifIstekleri, (r) => String(r.firmaId)).map(({ yenidenGonderilecek: _y, kalemIdleri, ...r }) => ({ ...r, ...(kalemIdleri == null ? {} : { kalemIdleri }) })),
     senaryolar: t.senaryolar.map((s) => ({ id: s.id, ad: s.ad, paylar: sirali(s.paylar, (p) => p.kalemId + p.teklifId), dengeler: sirali(s.dengeler, (d) => d.kalemId) })),
     agirliklar: t.agirliklar, karar: k,
   });
@@ -523,15 +527,36 @@ const basamakIzi = (t: Pick<TalepYazimi, 'teklifler'>): string =>
 // 4508: seçimli teklif isteği en az bir kalem taşır ve yalnız talebin kalemlerini ister. Boş seçim iş kuralı (422), talepte hiç olmamış kalem
 // bozuk istektir (400). Aynı kayıtta silinen kalem seçimde kalabilir (eski istemci): satırı yazılmaz, kalem silmeyle aynı sonuç. null ya da
 // gelmeyen seçim var olan isteği korur, denetlenmez; okunduğu gibi geri gelen seçim de (teklifli isteğin kalemleri gitmişse boş kalabilir).
-export function teklifIstegiKalemReddi(
-  t: Pick<TalepYazimi, 'kalemler' | 'teklifIstekleri'>, eski: Pick<TalepYazimi, 'kalemler' | 'teklifIstekleri'> | null,
-): { ileti: string; bicim: boolean } | null {
+type IstekKalemGirdisi = Pick<TalepYazimi, 'kalemler' | 'teklifIstekleri'> & Partial<Pick<TalepYazimi, 'teklifler' | 'karar'>>;
+// 4508: seçimli istekte firmanın fiyatı ve karardaki payı yalnız istenen kalemlerdedir ("İstenmedi" yalnız gösterim değil, yazmada da
+// tutulur). Yazmada gelmeyen ya da null seçim var olan seçimi korur (eski istemci); yeni istek bütün kalemlerdir.
+export function teklifIstegiKalemReddi(t: IstekKalemGirdisi, eski: IstekKalemGirdisi | null): { ileti: string; bicim: boolean } | null {
   const kalemler = new Set([...t.kalemler, ...(eski?.kalemler ?? [])].map((x) => x.id));
-  const onceki = new Map((eski?.teklifIstekleri ?? []).map((r) => [r.firmaId, (r.kalemIdleri ?? null)?.join(',')]));
+  const oncekiSecim = new Map((eski?.teklifIstekleri ?? []).map((r) => [r.firmaId, r.kalemIdleri ?? null]));
+  const onceki = new Map([...oncekiSecim].map(([f, k]) => [f, k?.join(',')]));
   for (const r of t.teklifIstekleri) {
     if (r.kalemIdleri == null) continue;
     if (r.kalemIdleri.some((x) => !kalemler.has(x))) return { ileti: ILETILER.istekKalemiYok, bicim: true };
     if (r.kalemIdleri.length === 0 && onceki.get(r.firmaId) !== '') return { ileti: ILETILER.istekKalemsiz, bicim: false };
+  }
+  // Firmanın geçerli seçimi: gelen dizi, yoksa önceki seçim; ikisi de yoksa (eski ya da yeni istek) bütün kalemler, denetim yok.
+  const secim = new Map(t.teklifIstekleri.map((r) => [r.firmaId, r.kalemIdleri ?? oncekiSecim.get(r.firmaId) ?? null]));
+  const istenmez = (firmaId: number | null, kalemId: string): boolean => {
+    const k = firmaId === null ? null : secim.get(firmaId) ?? null;
+    return k !== null && !k.includes(kalemId);
+  };
+  for (const q of t.teklifler ?? []) {
+    for (const f of q.fiyatlar) {
+      if (!istenmez(q.firmaId, f.kalemId)) continue;
+      // Önceden istenmiş, şimdi çıkarılan kalemin fiyatı varsa çıkarma reddedilir; hiç istenmemiş kaleme fiyat biçim hatasıdır.
+      const once = q.firmaId === null ? undefined : oncekiSecim.get(q.firmaId);
+      const cikarildi = once === null || (once !== undefined && once.includes(f.kalemId));
+      return cikarildi ? { ileti: ILETILER.teklifliKalemCikmaz, bicim: false } : { ileti: ILETILER.istenmeyenFiyat, bicim: true };
+    }
+  }
+  const firmasi = new Map((t.teklifler ?? []).map((q) => [q.id, q.firmaId]));
+  if (t.karar?.mod === 'bolunmus' && t.karar.bolunme.some((b) => istenmez(firmasi.get(b.teklifId) ?? null, b.kalemId))) {
+    return { ileti: ILETILER.istenmeyenKarar, bicim: true };
   }
   return null;
 }

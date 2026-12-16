@@ -561,7 +561,7 @@ async function kalemKartlariniDenetle(db: Db, kalemler: readonly KalemOzu[], esk
   if (red !== null) throw gecersiz(red);
 }
 
-function istekKalemleriniDenetle(t: Pick<TalepYazimi, 'kalemler' | 'teklifIstekleri'>, eski: Pick<TalepYazimi, 'kalemler' | 'teklifIstekleri'> | null): void {
+function istekKalemleriniDenetle(t: Parameters<typeof teklifIstegiKalemReddi>[0], eski: Parameters<typeof teklifIstegiKalemReddi>[1]): void {
   const red = teklifIstegiKalemReddi(t, eski);
   if (red !== null) throw red.bicim ? dogrulama(red.ileti, 'teklifIstekleri') : gecersiz(red.ileti);
 }
@@ -1819,6 +1819,8 @@ export async function talepKaydet(db: Db, k: Kullanici, id: string, g: TalepKayd
   const iptaleGirdi = yazilacak.durum === 'iptal' && eski.durum !== 'iptal';
   const kapanacakDieler = (await s.kalemBaglariOku(db, [id])).filter((b) => iptaleGirdi || !kalanKalemler.has(b.kalemId)).map((b) => b.dieId);
   await kisitKorumali({ satin_alma_fatura_eslemesi_satir: ILETILER.eslemeliSatir }, () => s.altKayitlariYaz(db, yazilacak, siparisNoVerici(db), rfqNoVerici(db)));
+  // 4508 D5: form yeniden verilince gitmemiş kalemler (ve hiç gitmemiş istek) bugünün gönderimini alır; ilk günler kalır (e-posta yoluyla aynı).
+  for (const r of yazilacak.teklifIstekleri) if (r.kalemleriGonderildi) await s.teklifIstegiGonderildi(db, id, r.firmaId, tesisGunu(Date.now()));
   await talepDieleriniKapat(db, k, kapanacakDieler);
   if (eski.durum === 'iptal' && yazilacak.durum !== 'iptal') await talepDieleriniYenile(db, k, id);
   if (siparisDuzeni !== undefined) await siparisDuzeni.altKayitlardanSonra();
