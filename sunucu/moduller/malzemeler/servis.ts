@@ -35,6 +35,7 @@ import {
 } from './kurallar.ts';
 import type { BirimDonusumu, KimlikliKartOperasyonu, LogoFarkAlani, LogoGuncellemeSonucu, OrnekMalzemeAnahtari } from './kurallar.ts';
 import { katalogGenelOneki, kalkmaSonradirMi, kartOperasyonKimlikleri, OPERASYON_AYARI_ILETISI } from './kurallar.ts';
+import { smartesKoduCakismaIletisi, smartesKoduEtkinMi, smartesKoduKirp } from './kurallar.ts';
 import { demirbasTeknikYazilabilirMi, demirbasTeknikYazimi, tekrarlananOzellik } from './kurallar.ts';
 import { katalogGeriCekildiMi, katalogKartAdi, kategoriAgaciKur, olcuListesi, olcuMetni } from './kurallar.ts';
 import type { OlcuDegeri } from './kurallar.ts';
@@ -737,6 +738,7 @@ export async function katalogKartiKaydet(
     hicOnaylanmadi: kayitli ? katalogHicOnaylanmadiMi(kayitli.kayit) : true,
   });
   if (hata) throw hata.kod === 'YETKI_YOK' ? yetkiYok(hata.mesaj) : gecersiz(hata.mesaj);
+  if (kayitli && !smartesKoduEtkinMi(kayitli.onayDurumu) && smartesKoduEtkinMi(yeniDurum)) await smartesKoduEngeli(db, kimlik);
   if (gonderildi || (yeniDurum === 'aktif' && onceki !== 'aktif')) {
     const eksik = katalogOnayEksigi(kayit, malzemeAyari, tur, g.ozet.uygulanmayan_zorunlu ?? []);
     if (eksik) throw dogrulama(eksik.mesaj, eksik.alan);
@@ -937,6 +939,7 @@ export async function arsivKartiniGetir(db: Db, kimlik: string): Promise<ArsivKa
 export async function arsivdenGeriGetir(db: Db, kullanici: Kullanici, kimlik: string): Promise<{ id: string }> {
   const k = await s.arsivKarti(db, kimlik, true);
   if (!k) throw bulunamadi('Arşivde bu kart yok.');
+  await smartesKoduEngeli(db, kimlik);
   await s.arsivdenGeriGetir(db, kimlik, arsivdenDonusDurumu(k.aktifOlmus), kullanici.id);
   return { id: kimlik };
 }
@@ -1689,4 +1692,54 @@ export async function takimKartiAc(db: Db, kullanici: Kullanici, g: TakimKartiAc
 }
 async function cncKimligiYazBagla(db: Db, malzemeId: number, kimlik: string): Promise<void> {
   if (!(await s.cncKimligiYaz(db, malzemeId, kimlik)).bagli) throw gecersiz('Kart kütüphane kalemine bağlanamadı.');
+}
+
+/* ---------------- 4530: kartın SmartES stok kodu ---------------- */
+
+// Pasif ya da arşivdeki kart yeniden etkinleşirken kodu bu arada başka etkin karta verilmiş olabilir: tekil dizin de reddeder,
+// bu denetim iletide öteki kartı adlandırmak içindir.
+async function smartesKoduEngeli(db: Db, kimlik: string): Promise<void> {
+  const kart = await s.smartesKoduKarti(db, { kimlik });
+  if (kart?.smartesKodu == null) return;
+  const diger = await s.smartesKodundanKart(db, kart.smartesKodu, kart.no);
+  if (diger) throw cakisma(smartesKoduCakismaIletisi(kart.smartesKodu, diger), { stokKodu: diger.stokKodu });
+}
+
+export async function smartesKodu(db: Db, malzemeId: number): Promise<string | null> {
+  return (await s.smartesKoduKarti(db, { no: malzemeId }))?.smartesKodu ?? null;
+}
+
+export async function smartesKodundanKart(db: Db, kod: string): Promise<{ malzemeId: number; stokKodu: string; ad: string | null } | null> {
+  const k = smartesKoduKirp(kod);
+  if ('hata' in k || k.kod === null) return null;
+  const kart = await s.smartesKodundanKart(db, k.kod);
+  return kart && { malzemeId: kart.no, stokKodu: kart.stokKodu, ad: kart.ad };
+}
+
+// Kod yazılır ya da (null, boş metin) kaldırılır; değişiklik izine kartın güncelleme tetikleyicisiyle düşer. surum verilirse kayıtlı
+// sürümle aynı olmalı (ekran); otomatik eşleme null verir.
+export async function smartesKoduYaz(
+  db: Db, kisiId: number, kart: { no: number } | { kimlik: string }, kod: string | null, surum: number | null,
+): Promise<{ malzemeId: number; smartesKodu: string | null; surum: number }> {
+  const k = smartesKoduKirp(kod);
+  if ('hata' in k) throw dogrulama(k.hata, 'smartesKodu');
+  const kayitli = await s.smartesKoduKarti(db, kart, true);
+  if (!kayitli) throw bulunamadi('Malzeme kartı bulunamadı.');
+  if (surum !== null && kayitli.surum !== surum) {
+    throw cakisma('Bu kartı başka biri değiştirdi; kartı yenileyip yeniden deneyin.', { stokKodu: kayitli.stokKodu, surum: kayitli.surum });
+  }
+  if (k.kod === kayitli.smartesKodu) return { malzemeId: kayitli.no, smartesKodu: kayitli.smartesKodu, surum: kayitli.surum };
+  if (k.kod !== null && smartesKoduEtkinMi(kayitli.onayDurumu)) {
+    const diger = await s.smartesKodundanKart(db, k.kod, kayitli.no);
+    if (diger) throw cakisma(smartesKoduCakismaIletisi(k.kod, diger), { stokKodu: diger.stokKodu });
+  }
+  const r = await s.smartesKoduYaz(db, kayitli.no, k.kod, kisiId);
+  if (!r) throw bulunamadi('Malzeme kartı bulunamadı.');
+  return { malzemeId: kayitli.no, smartesKodu: k.kod, surum: r.surum };
+}
+
+export async function smartesKoduGetir(db: Db, kimlik: string): Promise<{ malzemeId: number; smartesKodu: string | null; surum: number }> {
+  const k = await s.smartesKoduKarti(db, { kimlik });
+  if (!k) throw bulunamadi('Malzeme kartı bulunamadı.');
+  return { malzemeId: k.no, smartesKodu: k.smartesKodu, surum: k.surum };
 }

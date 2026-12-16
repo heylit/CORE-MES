@@ -1,0 +1,18 @@
+.sa-fs-onay {
+  display: inline-grid;
+  gap: var(--b-1);
+  justify-items: start;
+  white-space: nowrap;
+}
+
+.sa-fs-onay > small {
+  color: var(--muted);
+  font-size: var(--yazi-xs);
+}
+
+/* 4524 D2a (Arayüz): firma kartında durum satırı sekme çizgisinden ayrılır; dar ekranda göstergeler 2x2 kalır, eylemler yukarıda görünür. */
+.sa-fs-sekme > .td-sicil > .td-alt { margin: 0; padding-block-start: var(--b-3); }
+
+@media (max-width: 359px) {
+  .sa-fs-sekme .td-gostergeler { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

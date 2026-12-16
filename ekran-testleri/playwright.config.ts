@@ -43,7 +43,9 @@ export default defineConfig({
     contextOptions: { reducedMotion: 'reduce' },
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
-    launchOptions: tarayici === undefined ? {} : { executablePath: tarayici },
+    // CI makinesinde GPU yok; Chrome 159 yazılımsal WebGL'e kendiliğinden düşmüyor ve 3B model önizlemesi (three.js) açılmıyordu.
+    // Bayrak yalnız test tarayıcısındadır.
+    launchOptions: { args: ['--enable-unsafe-swiftshader'], ...(tarayici === undefined ? {} : { executablePath: tarayici }) },
   },
   projects: [
     { name: 'oturum', testMatch: 'oturum.kurulum.ts' },

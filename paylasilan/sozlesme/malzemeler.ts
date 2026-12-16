@@ -553,3 +553,8 @@ export const arsivKartiCevabi = z.object({
 export type ArsivKartiCevabi = z.output<typeof arsivKartiCevabi>;
 // Kalıcı silme stok kodunu yeniden yazarak onaylanır; yanlış karta basılan düğme kartı silmesin.
 export const arsivKaliciSilGovdesi = z.object({ stokKodu: z.string().trim().min(1).max(64) }).strict();
+
+// 4530: kartın SmartES stok kodu (ayrı alan; kart içeriği ve değişiklik talebi akışından bağımsız, CNC kimliği gibi).
+export const smartesKoduCevabi = z.object({ malzemeId: z.number().int(), smartesKodu: z.string().nullable(), surum: surumSemasi });
+export type SmartesKoduCevabi = z.output<typeof smartesKoduCevabi>;
+export const smartesKoduYazGovdesi = z.object({ smartesKodu: z.string().max(200).nullable(), surum: surumSemasi });
