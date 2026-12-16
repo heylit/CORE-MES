@@ -42,3 +42,23 @@ export type TdFirmaDurumu = {
   anlikPuan: number | null;
   sonrakiDegerlendirme: string | null;
 };
+
+// 4513 D4: muafiyet türleri (kurum, EYDEP 70 ve üstü, müşteri yönlendirmeli).
+export const TD_MUAFIYET_TURLERI = ['kurum', 'eydep', 'musteri'] as const;
+export type TdMuafiyetTuru = (typeof TD_MUAFIYET_TURLERI)[number];
+export const TD_MUAFIYET_ADLARI: Readonly<Record<TdMuafiyetTuru, string>> = {
+  kurum: 'Kurum muafiyeti',
+  eydep: 'EYDEP (70 ve üstü)',
+  musteri: 'Müşteri yönlendirmeli',
+};
+
+// 4513 D5: liste uyarıları. Sonraki değerlendirme 30 gün içinde ya da geçmiş, onaylı değerlendirmede süresi geçmiş belge, açılıp
+// 10 iş günüdür hiç cevap girilmemiş form (tedarikçiden dönmedi), şartlı onayda açık DF süresi.
+export const TD_UYARILARI = ['degerlendirme_yakin', 'belge_bitti', 'form_donmedi', 'df_acik'] as const;
+export type TdUyari = (typeof TD_UYARILARI)[number];
+export const TD_UYARI_ADLARI: Readonly<Record<TdUyari, string>> = {
+  degerlendirme_yakin: '30 gün içinde değerlendirme',
+  belge_bitti: 'Belgesi biten',
+  form_donmedi: 'Form 10 iş günüdür dönmedi',
+  df_acik: 'DF süresi işliyor',
+};

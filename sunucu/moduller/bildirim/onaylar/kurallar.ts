@@ -12,6 +12,8 @@ export const ONAY_DISI_GOREV_TURLERI: readonly string[] = [
   // Proje hazırlık gecikmesi: iş görevi, onay değil (alıcısında görev kontrolü olsa da).
   'projeler.hazirlik-gecikti', 'projeler.hazirlik-yoneticiye', 'projeler.hazirlik-devret',
   'toplantilar.aksiyon', 'stok.teslim-yolda',
+  // 4507 (6.1): yeni talep satın almaya iş görevidir, onay değil; talep işleme alınınca kapanır.
+  'satin-alma.talep-acildi',
 ];
 
 // Alıcısı onay işlemi taşımayan, kayda bağlı kişiye giden onay türleri (4445 form kaydı onayı).

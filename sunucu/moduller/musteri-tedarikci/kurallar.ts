@@ -4,7 +4,7 @@ import {
   KARNE_SINIF_ALT_SINIRLARI, LOT_KARARLARI, LOT_KARAR_PUANI, TESLIM_TOLERANS_GUNU,
 } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import type {
-  FirmaKimligi, FirmaTuru, SiniflandirmaYazimi, KarneAgirliklari, KarneBileseni, KarneBilesenGrubu, KarneBilesenSatiri, KarneOlayKaynagi, KarneOzeti, KarneSinifi, LogoCariEslesmesi, LogoCariOnerisi, LotKarari,
+  FaaliyetTuru, FirmaKimligi, FirmaTuru, SiniflandirmaYazimi, KarneAgirliklari, KarneBileseni, KarneBilesenGrubu, KarneBilesenSatiri, KarneOlayKaynagi, KarneOzeti, KarneSinifi, LogoCariEslesmesi, LogoCariOnerisi, LotKarari,
 } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 
 // Müşteri ve tedarikçi iş kuralları (saf). Numara (MT-n) KURAL-TEST.md ile aynıdır; finanstan gelenlerin eski numarası parantezde.
@@ -458,6 +458,18 @@ export function siniflandirmaHatasi(
   }
   return { temiz: { kategoriler, sektorler: sektorKodlari } };
 }
+
+// MT-SNF-6 (4513 D7): faaliyet türü tekilleşir. Gelmezse (eski istemci) null: kayıtlı türler değişmez. Tedarikçi ve "ikisi" türündeki
+// firmada boş liste reddedilir (TL.002: aday kartında zorunlu); müşteride boş kalabilir.
+export function faaliyetTurleriHatasi(
+  turler: readonly FaaliyetTuru[] | undefined, firmaTuru: FirmaTuru,
+): { hata: AlanHatasi } | { temiz: FaaliyetTuru[] | null } {
+  if (turler === undefined) return { temiz: null };
+  const temiz = [...new Set(turler)];
+  if (temiz.length === 0 && faaliyetZorunluMu(firmaTuru)) return { hata: { alan: 'faaliyetTurleri', ileti: 'Tedarikçide en az bir faaliyet türü seçilir.' } };
+  return { temiz };
+}
+export const faaliyetZorunluMu = (firmaTuru: FirmaTuru): boolean => firmaTuru !== 'musteri';
 
 // Farkla yazım (Risk 4466 U1 notu): değişmeyen satır silinip yeniden eklenmez, defterde iz bırakmaz.
 export function siniflandirmaFarki(

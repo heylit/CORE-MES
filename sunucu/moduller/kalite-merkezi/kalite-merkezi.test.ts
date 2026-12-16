@@ -364,9 +364,11 @@ describe('Kalite Merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
     const n = await yaz(c.kal, 'ncr', 'ncr_o3', { no: 'NCR-O3', durum: 'Açık' });
     await tamam(c.yon, 'POST', '/kalite-merkezi/kayitlar/ncr/ncr_o3/onayla', { govde: { no: 'NCR-O3', durum: 'Kapalı', mrb: 'Hurda' }, surum: n.surum });
     await ret(409, 'CAKISMA', c.yon, 'POST', '/kalite-merkezi/kayitlar/ncr/ncr_o3/onayla', { govde: { no: 'NCR-O3', durum: 'Açık' }, surum: n.surum });
-    await tamam(c.yon, 'POST', '/kalite-merkezi/kayitlar/sup/sup_o3/onayla', { govde: { kod: 'TED-3', onay: 'Onaylı' }, surum: null });
+    // 4513 D6: tedarikçi onay alanı salt okunur (durum Satın alma > Değerlendirme'de); öteki alanlar aynı uçtan yazılır.
+    await ret(400, 'DOGRULAMA', c.yon, 'POST', '/kalite-merkezi/kayitlar/sup/sup_o3/onayla', { govde: { kod: 'TED-3', onay: 'Onaylı' }, surum: null });
+    await tamam(c.yon, 'POST', '/kalite-merkezi/kayitlar/sup/sup_o3/onayla', { govde: { kod: 'TED-3', kritik: 'Kritik' }, surum: null });
     const a = await akis(c.kal);
-    assert.deepEqual([govdesi(a, 'ncr', 'ncr_o3'), govdesi(a, 'sup', 'sup_o3')], [[{ no: 'NCR-O3', durum: 'Kapalı', mrb: 'Hurda' }], [{ kod: 'TED-3', onay: 'Onaylı' }]]);
+    assert.deepEqual([govdesi(a, 'ncr', 'ncr_o3'), govdesi(a, 'sup', 'sup_o3')], [[{ no: 'NCR-O3', durum: 'Kapalı', mrb: 'Hurda' }], [{ kod: 'TED-3', kritik: 'Kritik' }]]);
   });
 
   // Kullanıcı kararı 16.10.2026 ("Kilitle"): onaylı form değişmez ve silinmez; değişiklik onay geri alınarak yapılır.

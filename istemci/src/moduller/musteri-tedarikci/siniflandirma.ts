@@ -9,6 +9,10 @@ export const TUR_BASLIGI: Record<KategoriAgaciTuru, string> = { hizmet: 'Hizmet 
 export const TUR_KISA: Record<KategoriAgaciTuru, string> = { hizmet: 'Hizmet', hammadde: 'Hammadde', sarf: 'Sarf', demirbas: 'Demirbaş' };
 export const TUR_SIRASI: readonly KategoriAgaciTuru[] = ['hizmet', 'hammadde', 'sarf', 'demirbas'];
 export const anahtar = (tur: string, kod: string): string => `${tur}|${kod}`;
+// 4513 D7: faaliyet türü adları (sözleşmedeki sabit listeyle aynı anahtarlar; tür denetimi eksik ad bırakmaz).
+export type FaaliyetTuru = SiniflandirmaCevabi['faaliyetTurleri'][number];
+export const FAALIYET_ADLARI: Record<FaaliyetTuru, string> = { uretim: 'Üretim', tasarim: 'Tasarım', hizmet: 'Hizmet', hammadde: 'Ham madde' };
+export const FAALIYET_SIRASI = Object.keys(FAALIYET_ADLARI) as FaaliyetTuru[];
 // Ağaçtan kalkmış kayıtlı kod adsız gelir; kodla ve "listede yok" diye gösterilir.
 export const kategoriAdi = (k: { kod: string; ad: string | null }): string => k.ad ?? k.kod;
 

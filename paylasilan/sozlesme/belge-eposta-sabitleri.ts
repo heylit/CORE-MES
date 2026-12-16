@@ -1,13 +1,22 @@
 // Belge e-postası (4425) sabitleri; zod taşımaz, istemci değer olarak ithal eder.
 
-export const BELGE_TURLERI = ['teklif-talebi', 'siparis-emri'] as const;
+// 4516 a: satış teklifi de aynı pencereyle müşteriye gider (satış teklif formu; kırmızı çizgi CLAUDE.md).
+export const BELGE_TURLERI = ['teklif-talebi', 'siparis-emri', 'satis-teklifi'] as const;
 export type BelgeTuru = (typeof BELGE_TURLERI)[number];
-export const BELGE_TURU_ADLARI: Record<BelgeTuru, string> = { 'teklif-talebi': 'Teklif talebi', 'siparis-emri': 'Sipariş emri' };
-export const BELGE_PDF_ADLARI: Record<BelgeTuru, string> = { 'teklif-talebi': 'Teklif Talep Formu', 'siparis-emri': 'Satınalma Sipariş Emri' };
+/** Satın alma belgeleri (tedarikçiye giden); satış teklifi kendi penceresindedir. */
+export type SatinAlmaEpostaTuru = Exclude<BelgeTuru, 'satis-teklifi'>;
+export const BELGE_TURU_ADLARI: Record<BelgeTuru, string> = { 'teklif-talebi': 'Teklif talebi', 'siparis-emri': 'Sipariş emri', 'satis-teklifi': 'Satış teklifi' };
+export const BELGE_PDF_ADLARI: Record<BelgeTuru, string> = { 'teklif-talebi': 'Teklif Talep Formu', 'siparis-emri': 'Satınalma Sipariş Emri', 'satis-teklifi': 'Teklif Formu' };
 
 // Şablon yer tutucuları ekranda yazıldığı gibidir; bilinmeyen yer tutucu olduğu gibi kalır.
-export const BELGE_YER_TUTUCULARI = ['{RFQ no}', '{sipariş no}', '{tedarikçi}', '{son gün}', '{gönderen}', '{kurum}'] as const;
+export const BELGE_YER_TUTUCULARI = ['{RFQ no}', '{sipariş no}', '{tedarikçi}', '{son gün}', '{teklif no}', '{müşteri}', '{geçerlilik}', '{gönderen}', '{kurum}'] as const;
 export type BelgeYerTutucusu = (typeof BELGE_YER_TUTUCULARI)[number];
+// Ayar ekranı her şablonda yalnız o belgenin doldurduğu alanları önerir.
+export const BELGE_TURU_YER_TUTUCULARI: Record<BelgeTuru, readonly BelgeYerTutucusu[]> = {
+  'teklif-talebi': ['{RFQ no}', '{tedarikçi}', '{son gün}', '{gönderen}', '{kurum}'],
+  'siparis-emri': ['{sipariş no}', '{tedarikçi}', '{gönderen}', '{kurum}'],
+  'satis-teklifi': ['{teklif no}', '{müşteri}', '{geçerlilik}', '{gönderen}', '{kurum}'],
+};
 export type BelgeDegerleri = Partial<Record<BelgeYerTutucusu, string | null>>;
 export const belgeSablonuDoldur = (kalip: string, d: BelgeDegerleri): string =>
   kalip.replace(/\{[^{}\n]{1,30}\}/g, (yt) => ((BELGE_YER_TUTUCULARI as readonly string[]).includes(yt) ? d[yt as BelgeYerTutucusu] ?? '' : yt));

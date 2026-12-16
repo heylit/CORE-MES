@@ -1,4 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
+import { TD_DURUM_ADLARI, type TdDurumu } from '#paylasilan/sozlesme/kalite-merkezi-tedarikci-degerlendirmesi.ts';
 import { bulunamadi, cakisma, dogrulama, eskiSurum, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
@@ -659,11 +660,14 @@ export async function talepIncele(db: Db, k: Kullanici, id: string): Promise<{ i
   if ((await s.talepIncelemeleriOku(db, [id])).length === 0) throw bulunamadi(ILETILER.talepYok);
   if (!(await isleyenMi(db, k)) || !(await s.talepIncele(db, id, k.id))) return { islendi: false };
   await s.hareketEkle(db, id, randomUUID(), `İşleme alındı: ${k.ad}`, k.id);
+  await bildirimKapat(db, { tur: 'satin-alma.talep-acildi', kaynakKimlik: id });
   return { islendi: true };
 }
-// Satın almanın kendi açtığı ya da birleştirdiği talep açılışta işlemdedir.
-export async function acilistaIncele<T extends { id: string }>(db: Db, k: Kullanici, t: T): Promise<T> {
+// Satın almanın kendi açtığı ya da birleştirdiği talep açılışta işlemdedir; başkasının açtığı talep satın almaya görev olarak düşer
+// (6.1; açan kendisi almaz, e-postada yalnız talep no). Görev talep işleme alınınca ya da taslaktan çıkınca kapanır.
+export async function acilistaIncele<T extends { id: string; no: string }>(db: Db, k: Kullanici, t: T): Promise<T> {
   if (await isleyenMi(db, k)) await s.talepIncele(db, t.id, k.id);
+  else await bildirimGonder(db, { tur: 'satin-alma.talep-acildi', baslik: `${t.no}: yeni satın alma talebi`, yol: '/satin-alma/talepler', kaynakKimlik: t.id, haric: k.id });
   return t;
 }
 async function kalemGelenleri(db: Db, talepler: readonly Talep[]): Promise<Map<string, string | null>> {
@@ -1620,6 +1624,14 @@ export function kaliteDurumuCozucusuKaydet(cozucu: KaliteDurumuCozucusu | null):
 const kaliteDurumlari = async (db: Db, firmaIdler: readonly number[]): Promise<ReadonlyMap<number, KmTedarikciDurumu>> =>
   kaliteDurumuCozucu === null || firmaIdler.length === 0 ? new Map() : kaliteDurumuCozucu(db, firmaIdler);
 
+// 4513 madde 7 b: sipariş reddi tedarikçi değerlendirme durumundan (kalite-merkezi tedarikciDegerlendirmeDurumlari, kablolama).
+export type DegerlendirmeDurumuCozucusu = (db: Db, firmaIdler: readonly number[]) => Promise<ReadonlyMap<number, TdDurumu>>;
+let degerlendirmeDurumuCozucu: DegerlendirmeDurumuCozucusu | null = null;
+export function degerlendirmeDurumuCozucusuKaydet(cozucu: DegerlendirmeDurumuCozucusu | null): void { degerlendirmeDurumuCozucu = cozucu; }
+const degerlendirmeDurumlari = async (db: Db, firmaIdler: readonly number[]): Promise<ReadonlyMap<number, TdDurumu>> =>
+  degerlendirmeDurumuCozucu === null || firmaIdler.length === 0 ? new Map() : degerlendirmeDurumuCozucu(db, firmaIdler);
+const durumAdi = (d: TdDurumu | undefined): string => (d === undefined ? '' : TD_DURUM_ADLARI[d]);
+
 // 3279 a: onaylı listenin Kalite parçası kablolamayla bağlanır (kalite-merkezi onayliListe). Bağ yoksa liste "Kalite bilgisi alınamadı"
 // der; kimse onaylı sayılmaz.
 export type OnayliListeCozucusu = (db: Db) => Promise<ReadonlyMap<number, KmOnayliListeSatiri>>;
@@ -1664,11 +1676,11 @@ export async function onayliListe(db: Db): Promise<OnayliListeCevabi> {
 async function askidakiTedarikciyiDenetle(db: Db, eski: Talep, yeni: TalepYazimi): Promise<void> {
   const yeniler = yeniSiparisFirmalari(eski, yeni);
   if (yeniler.length === 0) return;
-  const durumlar = await kaliteDurumlari(db, yeniler);
+  const durumlar = await degerlendirmeDurumlari(db, yeniler);
   const reddedilen = yeniler.filter((id) => kaliteSiparisReddi(durumlar.get(id)));
   if (reddedilen.length === 0) return;
   const firmalar = await firmaOzetleri(db, reddedilen);
-  const red = askidakiTedarikciReddi(reddedilen.map((id) => `${firmalar.get(id)?.ad ?? `#${id}`} (${durumlar.get(id)})`));
+  const red = askidakiTedarikciReddi(reddedilen.map((id) => `${firmalar.get(id)?.ad ?? `#${id}`} (${durumAdi(durumlar.get(id))})`));
   if (red !== null) throw gecersiz(red);
 }
 
@@ -1772,6 +1784,7 @@ export async function talepKaydet(db: Db, k: Kullanici, id: string, g: TalepKayd
     await bildirimKapat(db, { tur: 'satin-alma.talep-onay-bekliyor', kaynakKimlik: id });
   }
   if (eski.durum === 'talep_onayda' && yazilacak.durum !== 'talep_onayda') await bildirimKapat(db, { tur: 'satin-alma.talep-onay-bekliyor', kaynakKimlik: talepOnayiKaynagi(id) });
+  if (eski.durum === 'taslak' && yazilacak.durum !== 'taslak') await bildirimKapat(db, { tur: 'satin-alma.talep-acildi', kaynakKimlik: id });
   // 221 a: onaya yeni düşen talep onaylayanlara bildirilir; onaydayken yeniden kaydetmek yeni bildirim açmaz.
   if (yazilacak.durum === 'onayda' && eski.durum !== 'onayda') {
     await bildirimGonder(db, {
@@ -2165,9 +2178,9 @@ async function siparisDuzeniHazirla(db: Db, eski: Talep, govde: NonNullable<Sipa
   const firmalar = await firmaOzetleri(db, yeniFirmaIdleri);
   // R2: "başka firma" onaylı tedarikçi kuralından geçer (pasif ya da tedarikçi olamayan firma, Kalite Merkezi'nde aday ya da askıda).
   if (yeniFirmaIdleri.some((id) => !tedarikciOlabilir(firmalar.get(id) ?? null))) throw gecersiz(ILETILER.firmaPasif);
-  const durumlar = await kaliteDurumlari(db, yeniFirmaIdleri);
+  const durumlar = await degerlendirmeDurumlari(db, yeniFirmaIdleri);
   const askida = yeniFirmaIdleri.filter((id) => kaliteSiparisReddi(durumlar.get(id)));
-  const askiRed = askida.length === 0 ? null : askidakiTedarikciReddi(askida.map((id) => `${firmalar.get(id)?.ad ?? `#${id}`} (${durumlar.get(id)})`));
+  const askiRed = askida.length === 0 ? null : askidakiTedarikciReddi(askida.map((id) => `${firmalar.get(id)?.ad ?? `#${id}`} (${durumAdi(durumlar.get(id))})`));
   if (askiRed !== null) throw gecersiz(askiRed);
   const duzen = siparisDuzeniKur(eski, govde, {
     yeniKimlik: randomUUID, bugun: await s.bugun(db), firmaAdi: (id) => firmalar.get(id)?.ad ?? null, bagliKalemler: await bagliKalemler(db, eski),
@@ -3912,7 +3925,7 @@ const tasinanTurMu = (tur: string): boolean => TASINAN_HATIRLATMALAR.has(tur.rep
 
 async function hatirlatmaTalepleri(db: Db): Promise<HatirlatmaTalebi[]> {
   return (await s.hatirlatmaTalepleriOku(db)).map((r) => ({
-    talepId: r.talepId, talepEdenId: r.talepEdenId, no: r.no, durum: r.durum, ihtiyacTarihi: r.ihtiyacTarihi, durumAni: r.durumZamani.toISOString(), durumGunu: tesisGunu(r.durumZamani),
+    talepId: r.talepId, talepEdenId: r.talepEdenId, no: r.no, durum: r.durum, ihtiyacTarihi: r.ihtiyacTarihi, durumAni: r.durumZamani.toISOString(), durumGunu: tesisGunu(r.durumZamani), incelendi: r.incelendi,
     teklifIstegiVar: r.teklifIstegiVar, kararVar: r.kararVar, kararOnayli: r.kararVar && r.sonOnay?.sonuc === 'onay',
     sonOnay: r.sonOnay === null ? null : { id: r.sonOnay.id, gun: tesisGunu(new Date(r.sonOnay.zaman)) },
     kurKilidiBitisi: r.kurKilidi === null ? null : tesisGunu(new Date(r.kurKilidi.getTime() + KUR_KILIDI.gun * 86_400_000)),
@@ -4038,6 +4051,7 @@ export async function talepleriBirlestir(db: Db, k: Kullanici, g: TalepBirlestir
   for (const kid of g.talepIdleri) await cizimleriTasi(db, kid, g.id, true);
   await s.hareketEkle(db, g.id, randomUUID(), `Talepler birleştirildi: ${kaynaklar.map((t) => t.no).join(', ')}`, k.id);
   for (const t of kaynaklar) await s.hareketEkle(db, t.id, randomUUID(), `${no} talebinde birleştirildi.`, k.id);
+  for (const t of kaynaklar) await bildirimKapat(db, { tur: 'satin-alma.talep-acildi', kaynakKimlik: t.id });
   return (await talepOku(db, g.id))!;
 }
 

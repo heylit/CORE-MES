@@ -160,6 +160,8 @@ export const emirKartKullanimiCozucusu = (cozucu: servis.EmirKartKullanimiCozucu
 export { tuketimSerisiCozucusuKaydet as tuketimSerisiCozucusu } from './analiz.ts';
 // E-13, 236 a: Kalite Merkezi'nin tedarikçi onay durumu, firma kimliğiyle (kablolama kalite-merkezi/disari tedarikciOnayDurumlari ile bağlar).
 export const kaliteDurumuCozucusu = (cozucu: servis.KaliteDurumuCozucusu): void => servis.kaliteDurumuCozucusuKaydet(cozucu);
+// 4513 madde 7 b: sipariş reddi tedarikçi değerlendirme durumundan (kablolama kalite-merkezi/disari tedarikciDegerlendirmeDurumlari).
+export const degerlendirmeDurumuCozucusu = (cozucu: servis.DegerlendirmeDurumuCozucusu): void => servis.degerlendirmeDurumuCozucusuKaydet(cozucu);
 // 3876: teslim sekmesinin Kalite sütunu için mal kabul satırının GKK kararı (kablolama kalite-merkezi/disari girisOzetleri ile bağlar).
 export const gkkKarariCozucusu = (cozucu: servis.GkkKarariCozucusu | null): void => servis.gkkKarariCozucusuKaydet(cozucu);
 // 4046: teslim sekmesinde GKK bekleyen mal kabul satırları (kablolama kalite-merkezi/disari girisDurumlari ile bağlar).

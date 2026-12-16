@@ -113,7 +113,7 @@ describe('firma sınıflandırması (4466) (gerçek PostgreSQL)', () => {
     assert.equal((await istek('rolsuz', 'GET', '/musteri-tedarikci/siniflandirma-secenekleri')).durum, 403);
     const bos = await oku('okuyan', f.id);
     assert.equal(bos.durum, 200);
-    assert.deepEqual(bos.govde, { kategoriler: [], sektorler: [], surum: f.surum });
+    assert.deepEqual(bos.govde, { kategoriler: [], sektorler: [], faaliyetTurleri: [], faaliyetZorunlu: true, surum: f.surum });
     const s = await istek<SiniflandirmaSecenekleriCevabi>('okuyan', 'GET', '/musteri-tedarikci/siniflandirma-secenekleri');
     assert.equal(s.govde.agacVar, true);
     assert.equal(s.govde.kategoriler.length, AGAC.length);
@@ -190,6 +190,31 @@ describe('firma sınıflandırması (4466) (gerçek PostgreSQL)', () => {
     assert.equal(r.durum, 200, JSON.stringify(r.govde));
     assert.deepEqual(await satirlar(a.id), { k: [{ kod: 'hizmet|yuzey', aciklama: null }], s: ['enerji'] });
     assert.deepEqual((await satirlar(b.id)).s, ['savunma']);
+  });
+
+  test('4513 D7 faaliyet türü: tekil ve sıralı yazılır; tedarikçide boş liste 400, müşteride kabul; gelmezse değişmez; göç kısıtları', async () => {
+    const f = await firmaKur();
+    const turler = async (id: number) => (await vt().sorgu<{ tur: string }>('SELECT tur FROM musteri_tedarikci_firma_faaliyet_turu WHERE firma_id = $1 ORDER BY tur', [id])).map((x) => x.tur);
+    const a = await kaydet('yazan', f.id, { kategoriler: [], sektorler: [], faaliyetTurleri: ['hammadde', 'uretim', 'uretim'], surum: f.surum });
+    assert.equal(a.durum, 200, JSON.stringify(a.govde));
+    assert.deepEqual([a.govde.faaliyetTurleri, a.govde.faaliyetZorunlu], [['uretim', 'hammadde'], true]);
+    const bos = await kaydet('yazan', f.id, { kategoriler: [], sektorler: [], faaliyetTurleri: [], surum: a.govde.surum });
+    assert.equal(bos.durum, 400);
+    assert.equal((bos.govde as unknown as { alan?: string }).alan, 'faaliyetTurleri');
+    assert.equal((await kaydet('yazan', f.id, { kategoriler: [], sektorler: [], faaliyetTurleri: ['baska' as 'uretim'], surum: a.govde.surum })).durum, 400);
+    const eski = await kaydet('yazan', f.id, { kategoriler: [], sektorler: ['savunma'], surum: a.govde.surum });
+    assert.equal(eski.durum, 200);
+    assert.deepEqual(await turler(f.id), ['hammadde', 'uretim']);
+    const d = await kaydet('yazan', f.id, { kategoriler: [], sektorler: [], faaliyetTurleri: ['tasarim', 'uretim'], surum: eski.govde.surum });
+    assert.deepEqual(d.govde.faaliyetTurleri, ['uretim', 'tasarim']);
+    const m = await istek<FirmaCevabi>('yazan', 'POST', '/musteri-tedarikci/firmalar/ekle', { ad: `Sinif Deneme ${(sayac += 1)}`, tur: 'musteri' });
+    const mb = await kaydet('yazan', m.govde.firma.id, { kategoriler: [], sektorler: [], faaliyetTurleri: [], surum: m.govde.firma.surum });
+    assert.equal(mb.durum, 200, JSON.stringify(mb.govde));
+    assert.equal(mb.govde.faaliyetZorunlu, false);
+    const ekle = 'INSERT INTO musteri_tedarikci_firma_faaliyet_turu (firma_id, tur) VALUES ($1, $2)';
+    assert.equal(await kisitAdi(ekle, [f.id, 'baska']), 'musteri_tedarikci_firma_faaliyet_turu_tur');
+    assert.equal(await kisitAdi(ekle, [f.id, 'uretim']), 'musteri_tedarikci_firma_faaliyet_turu_pkey');
+    assert.equal(await kisitAdi(ekle, [2_000_000_000, 'uretim']), 'musteri_tedarikci_firma_faaliyet_turu_firma');
   });
 
   test('T9 kaydet firma değişti olayını yaymaz (sevkiyat noktası ve klasör eşitlemesi tetiklenmez)', async () => {
