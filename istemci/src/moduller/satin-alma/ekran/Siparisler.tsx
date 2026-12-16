@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { SiparisLogoOzeti } from '#paylasilan/sozlesme/logo.ts';
-import { BilgiListesi, type BilgiSatiri, Dugme, Pencere, KilitliSutunNotu, LOGO_DURUM_ADI, LOGO_DURUM_TONU, Rozet, SayfaBasligi, Secim, Sekmeler, Simge, Tablo, YETKI_ADI, type RozetTonu, type Sekme, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
+import { BilgiListesi, type BilgiSatiri, Dugme, Pencere, KilitliSutunNotu, LOGO_DURUM_ADI, LOGO_DURUM_TONU, Rozet, SayfaBasligi, Sekmeler, Simge, Tablo, YETKI_ADI, type RozetTonu, type Sekme, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
 import type { Siralama } from '../../../ortak/veri/liste-durumu.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { LogoAynaTablosu, LogoSenkronDugmesi, logoEksikSayisi, useLogoAyna } from '../../logo/disari.ts';
@@ -13,6 +13,7 @@ import { CizimSayisi } from './KalemOzeti.tsx';
 import { siparisKalemBilgileri, type KalemBilgisi } from './SatirAyrintisi.tsx';
 import { SiparisGrubuKarti } from './SiparisGrubuKarti.tsx';
 import { dayDiff, fiyatKilitli, fmtDate, money, nfx, norm, todayStr } from '../merkez/util.ts';
+import { islemSutunu } from './islem-sutunu.tsx';
 import { useSaIzgara } from './izgara.tsx';
 import { useKurumLogosu } from '../../../ortak/veri/kurum-logosu.ts';
 import { S, backend, settings, yenile } from '../merkez/store.ts';
@@ -158,7 +159,6 @@ const logoSekmeleri = (n: number): readonly Sekme<'siparisler' | 'logo'>[] => [
 
 export function Siparisler() {
   const [bolum, bolumYaz] = useState<Bolum>('acik');
-  const [tedarikci, tedarikciYaz] = useState('');
   const [ara, araYaz] = useState('');
   const [siralama, siralamaYaz] = useState<Siralama | null>(null);
   const bugun = todayStr();
@@ -215,7 +215,6 @@ export function Siparisler() {
   const aranan = norm(ara.trim());
   const liste = hepsi
     .filter(uyar)
-    .filter((s) => !tedarikci || s.supplierId === tedarikci)
     .filter((s) => !aranan || norm([s.orderNo, s.poNo, s.tedarikci, s.talepNo, s.talepAdi, s.kalemAdlari].join(' ')).includes(aranan))
     .sort((a, b) => {
       const d = siralama ? DEGER[siralama.alan] : undefined;
@@ -224,8 +223,6 @@ export function Siparisler() {
       const f = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'tr');
       return (siralama.yon === 'azalan' ? -f : f) || varsayilanSira(a, b);
     });
-
-  const tedarikciler = [...new Map(hepsi.map((s) => [s.supplierId, s.tedarikci])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'tr'));
 
   const kilit = fiyatKilitli();
   const logo = useKurumLogosu(!kilit && belge !== null);
@@ -237,19 +234,9 @@ export function Siparisler() {
       // Onaylanmış, verilmemiş kararda numara yok: yerinde siparişi veren düğme (talebin Sipariş adımı, kurallar aynen).
       // 4419: Logo'dan alınan siparişin kaynağı numaranın altında kalır (Logo sütunu dar ekranda dışarıda kalır); rozet değil yazı,
       // yapışık sütun dar ekranda rozeti harf ortasından böler (kayan-tablo.css).
-      hucre: (s) => (s.onaylandi
-        ? (yazar ? <Dugme simge="cart" onClick={(e) => { e.stopPropagation(); siparisVerAc(s.talepId); }}>Siparişi ver</Dugme> : '–')
-        : s.logo?.logodanAlindi ? <span className="sa-ekran-govde"><span>{s.orderNo || '–'}</span><small className="sa-sp-kaynak">Logo'dan alındı</small></span>
-          : (s.orderNo || '–')),
-    },
-    {
-      // 4509: bekleyen sipariş "Değerlendir"; değerlendirilmiş sipariş düzeltilir. Bekleme dışı teslimli sipariş (Logo'dan alınan, eski) elle
-      // değerlendirilir. Numaradan hemen sonra durur: geniş durum rozeti düğmeyi 768'de kayan tablonun dışına itmesin.
-      anahtar: 'islem', baslik: 'İşlem', kirilmaz: true, kartta: true, csv: false,
-      hucre: (s) => (!yazar || !s.degerlendirme || s.siparisId === null ? null
-        : s.degerlendirme.bekliyor ? <Dugme tur="birincil" simge="edit" onClick={(e) => { e.stopPropagation(); degerlendirYaz(s); }}>Değerlendir</Dugme>
-          : s.degerlendirme.kayit ? <Dugme simge="edit" onClick={(e) => { e.stopPropagation(); degerlendirYaz(s); }}>Düzelt</Dugme>
-            : s.teslim ? <Dugme simge="edit" onClick={(e) => { e.stopPropagation(); degerlendirYaz(s); }}>Değerlendir</Dugme> : null),
+      // 4547: onaylanmış, verilmemiş kararın "Siparişi ver" düğmesi İşlem sütunundadır; numarası yoktur.
+      hucre: (s) => (s.logo?.logodanAlindi ? <span className="sa-ekran-govde"><span>{s.orderNo || null}</span><small className="sa-sp-kaynak">Logo'dan alındı</small></span>
+        : (s.orderNo || null)),
     },
     {
       anahtar: 'durum', baslik: 'Durum', kirilmaz: true, kartRozet: true,
@@ -264,14 +251,14 @@ export function Siparisler() {
     { anahtar: 'ted', baslik: 'Tedarikçi', sirala: true, kartta: true, kes: true, hucre: (s) => <b>{s.tedarikci}</b>, csv: (s) => s.tedarikci },
     { anahtar: 'talep', baslik: 'Talep', mono: true, kirilmaz: true, csv: (s) => s.talepNo, hucre: (s) => <span className="sa-sp-nowrap">{s.talepNo}<CizimSayisi sayi={s.cizimSayisi} /></span> },
     { anahtar: 'konu', baslik: 'Konu', kes: true, kartta: true, csv: (s) => s.talepAdi, hucre: (s) => s.talepAdi },
-    { anahtar: 'beklenen', baslik: 'Beklenen teslim', sirala: true, kirilmaz: true, kartta: true, csv: (s) => s.termin, hucre: (s) => (s.termin ? fmtDate(s.termin) : '–') },
+    { anahtar: 'beklenen', baslik: 'Beklenen teslim', sirala: true, kirilmaz: true, kartta: true, csv: (s) => s.termin, hucre: (s) => (s.termin ? fmtDate(s.termin) : null) },
     {
       anahtar: 'gecikme', baslik: 'Termin', kirilmaz: true, sirala: true, kartta: true, csv: gecikmeMetni,
-      hucre: (s) => (s.gecikme !== null ? <Rozet ton="hata">{`${s.gecikme} gün gecikti`}</Rozet> : !s.teslim && s.buHafta ? <Rozet ton="uyari">Bu hafta</Rozet> : '–'),
+      hucre: (s) => (s.gecikme !== null ? <Rozet ton="hata">{`${s.gecikme} gün gecikti`}</Rozet> : !s.teslim && s.buHafta ? <Rozet ton="uyari">Bu hafta</Rozet> : null),
     },
     {
       anahtar: 'gelen', baslik: 'Gelen / sipariş', hizala: 'sag', kirilmaz: true, kartta: true, csv: (s) => `${gelenMetni(s)} / ${miktarMetni(s)}`,
-      hucre: (s) => (!s.tek && !s.kalem ? '–' : s.onaylandi ? miktarMetni(s) : s.tek ? `${nfm.format(s.tek.gelen)} / ${nfm.format(s.tek.miktar)} ${s.tek.birim}` : `${String(s.gelenKalem)} / ${String(s.kalem)} kalem`),
+      hucre: (s) => (!s.tek && !s.kalem ? null : s.onaylandi ? miktarMetni(s) : s.tek ? `${nfm.format(s.tek.gelen)} / ${nfm.format(s.tek.miktar)} ${s.tek.birim}` : `${String(s.gelenKalem)} / ${String(s.kalem)} kalem`),
     },
     { anahtar: 'tutar', baslik: 'Tutar', hizala: 'sag', kirilmaz: true, sirala: true, kartta: true, hucre: (s) => money(s.tutar, 'TRY', 0), csv: (s) => s.tutar ?? '' },
     {
@@ -280,7 +267,7 @@ export function Siparisler() {
       // 4438: hücrede yalnız durum rozeti (satır uzamaz); hata nedeni, kayıt no, irsaliye ve fatura özeti rozete basınca açılan pencerede.
       hucre: (s) => {
         const l = logoDurumu(s);
-        if (!l) return '–';
+        if (!l) return null;
         const fark = (ozet(s)?.farkliKalem ?? 0) > 0 && okuma?.irsaliye === true;
         return (
           <button type="button" className="sa-sp-logo-dugme" data-uyari={l[0] === 'hata' || fark ? '' : undefined} aria-haspopup="dialog" aria-label={`Logo: ${l[1]}${fark ? ", irsaliyede fark var" : ''}. Ayrıntı`}
@@ -304,10 +291,17 @@ export function Siparisler() {
         </span>
       ),
     },
-    { anahtar: 'tarih', baslik: 'Sipariş tarihi', kirilmaz: true, csv: (s) => s.siparisTarihi ?? '', hucre: (s) => (s.siparisTarihi ? fmtDate(s.siparisTarihi) : '–') },
-    { anahtar: 'kalan', baslik: 'Kalan', hizala: 'sag', kirilmaz: true, csv: (s) => (s.onaylandi ? '' : nfm.format(kalanSayi(s))), hucre: (s) => (s.onaylandi || (!s.tek && !s.kalem) ? '–' : s.tek ? `${nfm.format(kalanSayi(s))} ${s.tek.birim}` : `${nfm.format(kalanSayi(s))} kalem`) },
-    { anahtar: 'rfq', baslik: 'RFQ no', mono: true, kirilmaz: true, csv: (s) => s.rfqNo ?? '', hucre: (s) => s.rfqNo ?? '–' },
-    { anahtar: 'grup', baslik: 'Grup', kirilmaz: true, kartta: false, hucre: (s) => (s.grup ? <Rozet ton="bilgi">{s.grup.no}</Rozet> : '–'), csv: (s) => s.grup?.no ?? '' },
+    { anahtar: 'tarih', baslik: 'Sipariş tarihi', kirilmaz: true, csv: (s) => s.siparisTarihi ?? '', hucre: (s) => (s.siparisTarihi ? fmtDate(s.siparisTarihi) : null) },
+    { anahtar: 'kalan', baslik: 'Kalan', hizala: 'sag', kirilmaz: true, csv: (s) => (s.onaylandi ? '' : nfm.format(kalanSayi(s))), hucre: (s) => (s.onaylandi || (!s.tek && !s.kalem) ? null : s.tek ? `${nfm.format(kalanSayi(s))} ${s.tek.birim}` : `${nfm.format(kalanSayi(s))} kalem`) },
+    { anahtar: 'rfq', baslik: 'RFQ no', mono: true, kirilmaz: true, csv: (s) => s.rfqNo ?? '', hucre: (s) => s.rfqNo ?? null },
+    { anahtar: 'grup', baslik: 'Grup', kirilmaz: true, kartta: false, hucre: (s) => (s.grup ? <Rozet ton="bilgi">{s.grup.no}</Rozet> : null), csv: (s) => s.grup?.no ?? '' },
+    // 4547: satırın sıradaki işi son sütunda, geniş ekranda sağda yapışık (Talepler gibi). Onaylanmış kararda Siparişi ver; teslimli siparişte
+    // 4509 değerlendirmesi (bekleyen Değerlendir, değerlendirilmiş Düzelt, bekleme dışı teslimli Değerlendir).
+    islemSutunu<SiparisSatiri>((s) => [
+      yazar && s.onaylandi && { etiket: 'Siparişi ver', simge: 'cart', yap: () => { siparisVerAc(s.talepId); } },
+      yazar && s.degerlendirme && s.siparisId !== null && (s.degerlendirme.bekliyor || !!s.degerlendirme.kayit || !!s.teslim)
+        && { etiket: s.degerlendirme.kayit && !s.degerlendirme.bekliyor ? 'Düzelt' : 'Değerlendir', simge: 'edit', yap: () => { degerlendirYaz(s); } },
+    ]),
   ];
   // 3401-1 a: fiyat görmeyen okuyucuda tutar sütunu ve açık sipariş tutarı çizilmez; üstte tek kilit notu durur.
   // Grup sütunu yalnız grup varken (4217-2); yoksa sade listede boş sütun durmaz.
@@ -317,11 +311,11 @@ export function Siparisler() {
     no: (k) => <span className="sa-sp-kalem-no">{`${String(k.sira)}. kalem`}</span>,
     durum: (k) => (k.miktar !== null && (k.gelen ?? 0) >= k.miktar ? <Rozet ton="tamam">Geldi</Rozet> : (k.gelen ?? 0) > 0 ? <Rozet ton="bilgi">Kısmi geldi</Rozet> : null),
     konu: (k) => k.ad,
-    beklenen: (k) => (k.termin ? fmtDate(k.termin) : '–'),
+    beklenen: (k) => (k.termin ? fmtDate(k.termin) : null),
     gecikme: (k) => { const g = kalemGecikmesi(k, bugun); return g !== null ? <Rozet ton="hata">{`${String(g)} gün gecikti`}</Rozet> : null; },
     gelen: (k) => `${nfx.format(k.gelen ?? 0)} / ${kalemMiktari(k, k.miktar)}`,
-    tutar: (k) => (k.fiyat !== null && k.miktar !== null ? money(k.fiyat * k.miktar, k.para) : '–'),
-    kalan: (k) => (k.miktar === null ? '–' : kalemMiktari(k, Math.max(0, k.miktar - (k.gelen ?? 0)))),
+    tutar: (k) => (k.fiyat !== null && k.miktar !== null ? money(k.fiyat * k.miktar, k.para) : null),
+    kalan: (k) => (k.miktar === null ? null : kalemMiktari(k, Math.max(0, k.miktar - (k.gelen ?? 0)))),
   };
   const sutunlar: Sutun<ListeSatiri>[] = siparisSutunlari.map((x) => ({
     ...x,
@@ -329,11 +323,10 @@ export function Siparisler() {
   }));
   // 3906 b: her genişlikte ızgara (Malzeme Kataloğu gibi); Sipariş sütunu solda yapışık kalır.
   const izgara = useSaIzgara('satin-alma-siparisler', sutunlar, {
-    simdiki: () => ({ bolum, tedarikci, ara, siralama }),
+    simdiki: () => ({ bolum, ara, siralama }),
     uygula: (d) => {
       // Logo okuması kapalıyken "Logo'da fark" seçeneği yoktur; o değeri taşıyan eski görünüm seçimi bozmasın.
       if (typeof d.bolum === 'string' && bolumler.some(([k]) => k === d.bolum)) bolumYaz(d.bolum as Bolum);
-      if (typeof d.tedarikci === 'string') tedarikciYaz(d.tedarikci);
       if (typeof d.ara === 'string') araYaz(d.ara);
       if (d.siralama === null) siralamaYaz(null);
       else if (typeof d.siralama === 'object' && typeof (d.siralama as Siralama).alan === 'string') siralamaYaz(d.siralama as Siralama);
@@ -385,15 +378,11 @@ export function Siparisler() {
           arama: { deger: ara, degistir: araYaz, etiket: 'Siparişlerde ara', yerTutucu: 'Sipariş no, tedarikçi, talep ya da kalem' },
           csv: { ad: 'siparisler', satirlar: gorunen },
           gorunum: { anahtar: 'satin-alma-siparisler', gruplar: GRUPLAR, varsayilanGrup: 'yok' },
-          sag: (
-            <>
-              <Secim etiket="Durum" value={bolum} onChange={(e) => { bolumYaz(e.target.value as Bolum); }}
-                secenekler={bolumler.map(([k, l, f]) => ({ deger: k, baslik: `${l} (${String(hepsi.filter(f).length)})` }))} />
-              <Secim etiket="Tedarikçi" value={tedarikci} onChange={(e) => { tedarikciYaz(e.target.value); }} bosSecenek="Tüm tedarikçiler"
-                secenekler={tedarikciler.map(([deger, baslik]) => ({ deger, baslik }))} />
-              {izgara.araclar}
-            </>
-          ),
+          // 4547: durum çipleri sayısıyla (Talepler gibi); tedarikçi süzgeci Tedarikçi sütununun başlık menüsünde.
+          suzgec: { etiket: 'Durum', secili: bolum, sec: (d) => { bolumYaz(d as Bolum); },
+            secenekler: bolumler.map(([k, l, f]) => ({ deger: k, baslik: `${l} ${String(hepsi.filter(f).length)}` })) },
+          ...(izgara.gorunumKaydet ? { gorunumKaydet: izgara.gorunumKaydet } : {}),
+          sag: izgara.araclar,
         }} />
       </>}
       <BelgePenceresi baslik="Satınalma Sipariş Emri" html={belge && !kilit ? siparisEmriBelgesi(belge, logo.data?.logo ?? null, yazar) : null} kapat={() => { belgeYaz(null); }}

@@ -1,0 +1,5 @@
+/* 4547: Talepler'in iş tuşu biçimi bütün Satın Alma listelerinde ortak. Seçici iki sınıflı: merkez kökünün `button { color: inherit }` kuralını geçsin. */
+.sa-islem { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: var(--b-1) var(--b-2); }
+.sa-islem .sa-islem-dugme { display: inline-flex; align-items: center; gap: var(--b-1); min-height: var(--dokunma); padding: 0 var(--b-1); border: 0; background: none; color: var(--done); font: inherit; font-size: var(--yazi-s); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.sa-islem .sa-islem-dugme:hover { text-decoration: underline; }
+@media (max-width: 767px) { .sa-islem { justify-content: flex-end; } }

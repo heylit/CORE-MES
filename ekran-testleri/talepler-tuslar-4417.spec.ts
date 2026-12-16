@@ -50,8 +50,8 @@ test.describe('satın almacı (yaz, onay yok)', () => {
     await talepler(page, ac);
     await yerinde(page, 'ORN-ST-2026-001', 'Teklif al');
     await yerinde(page, 'ORN-ST-2026-003', 'Siparişe çevir');
-    await expect(satir(page, 'ORN-ST-2026-002').locator('.sa-tl-on-dugme')).toHaveCount(0);
-    await expect(satir(page, 'ORN-ST-2026-004').locator('.sa-tl-on-dugme')).toHaveCount(0);
+    await expect(satir(page, 'ORN-ST-2026-002').locator('.sa-islem-dugme')).toHaveCount(0);
+    await expect(satir(page, 'ORN-ST-2026-004').locator('.sa-islem-dugme')).toHaveCount(0);
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     await yazi130(page);
     await yerinde(page, 'ORN-ST-2026-003', 'Siparişe çevir');
@@ -97,7 +97,7 @@ test.describe('onaycı (onay var, yaz yok)', () => {
   test('yalnız onaysız onayda Teklifi onayla; basınca Onaylar\'daki talebe gider', async ({ page, ac, ag }) => {
     await talepler(page, ac);
     await yerinde(page, 'ORN-ST-2026-002', 'Teklifi onayla');
-    for (const no of ['ORN-ST-2026-001', 'ORN-ST-2026-003', 'ORN-ST-2026-004']) await expect(satir(page, no).locator('.sa-tl-on-dugme')).toHaveCount(0);
+    for (const no of ['ORN-ST-2026-001', 'ORN-ST-2026-003', 'ORN-ST-2026-004']) await expect(satir(page, no).locator('.sa-islem-dugme')).toHaveCount(0);
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     await Promise.all([
       page.waitForURL(new RegExp(`/satin-alma/onaylar\\?talep=${TALEPLER[1]!.id}`)),

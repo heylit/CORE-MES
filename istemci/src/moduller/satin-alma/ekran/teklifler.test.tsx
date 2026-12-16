@@ -56,7 +56,13 @@ function ciz() {
   istemci.setQueryData(anahtarlar.kurumLogosu, { logo: null });
   return render(<QueryClientProvider client={istemci}><MemoryRouter><Teklifler /></MemoryRouter></QueryClientProvider>);
 }
-const durumSecimi = () => screen.getByRole('combobox', { name: 'Durum' }) as HTMLSelectElement;
+// 4547: Durum açılır liste değil, sayılı çip grubudur (Talepler gibi).
+const DURUM_ADI: Record<string, string> = { 'acik': 'Açık', 'gecen': 'Süresi geçen', 'siparis': 'Siparişe dönen', 'iptal': 'İptal', 'hepsi': 'Tümü' };
+const durumGrubu = () => screen.getByRole('group', { name: 'Durum' });
+const secenekler = () => within(durumGrubu()).getAllByRole('button').map((b) => b.textContent?.trim() ?? '');
+const durumDugmesi = (d: string) => within(durumGrubu()).getAllByRole('button').find((b) => (b.textContent?.trim() ?? '').replace(/ \d+$/, '') === DURUM_ADI[d])!;
+const durumSec = (d: string) => fireEvent.click(durumDugmesi(d));
+const seciliDurum = () => Object.keys(DURUM_ADI).find((d) => durumDugmesi(d)?.getAttribute('aria-pressed') === 'true');
 const satirlar = () => screen.getAllByRole('row').slice(1);
 // 4465: açılan talebin firmaları ana tablonun alt satırlarıdır; hücre sütun anahtarıyla bulunur.
 const altSatirlar = () => [...screen.getByRole('table', { name: 'Teklifler' }).querySelectorAll<HTMLElement>('tr[data-alt-satir]')];
@@ -66,10 +72,10 @@ const hucre = (r: HTMLElement, sutun: string) => r.querySelector<HTMLElement>(`t
 describe('Teklifler (4418)', () => {
   it('Durum seçimi sayılı; açıkta iki talep, Süresi geçen bir, İptal bir; taslak ve teklifsiz talep listede yok', () => {
     ciz();
-    expect([...durumSecimi().options].map((o) => o.text)).toEqual(['Açık (2)', 'Süresi geçen (1)', 'Siparişe dönen (0)', 'İptal (1)', 'Tümü (3)']);
+    expect(secenekler()).toEqual(['Açık 2', 'Süresi geçen 1', 'Siparişe dönen 0', 'İptal 1', 'Tümü 3']);
     expect(screen.getByText('ST-ORN-A')).toBeTruthy();
     expect(screen.queryByText('ST-ORN-D')).toBeNull();
-    fireEvent.change(durumSecimi(), { target: { value: 'gecen' } });
+    durumSec('gecen');
     expect(satirlar().map((r) => within(r).queryByText(/ST-ORN-/)?.textContent)).toEqual(['ST-ORN-A']);
   });
 
@@ -151,11 +157,11 @@ describe('Teklifler (4418)', () => {
 
   it('Test bakışı 4: talebe gidip dönünce (liste yeniden kurulur) seçili Durum ve arama korunur', () => {
     const { unmount } = ciz();
-    fireEvent.change(durumSecimi(), { target: { value: 'hepsi' } });
+    durumSec('hepsi');
     fireEvent.change(screen.getByRole('searchbox', { name: 'Tekliflerde ara' }), { target: { value: 'ST-ORN-C' } });
     unmount();
     ciz();
-    expect(durumSecimi().value).toBe('hepsi');
+    expect(seciliDurum()).toBe('hepsi');
     expect((screen.getByRole('searchbox', { name: 'Tekliflerde ara' }) as HTMLInputElement).value).toBe('ST-ORN-C');
     expect(satirlar()).toHaveLength(1);
   });
@@ -224,7 +230,7 @@ describe('Teklifler seçilen / siparişte (4465 b)', () => {
 
   it('siparişe dönen talepte hücre ve CSV seçilen ile siparişte değerini birlikte yazar', () => {
     ciz();
-    fireEvent.change(durumSecimi(), { target: { value: 'siparis' } });
+    durumSec('siparis');
     const e = satirlar().find((r) => within(r).queryByText('ST-ORN-E'))!;
     expect(hucre(e, 'secilen')).toBe('1/2siparişte 1/2');
     csvIndir.mockClear();

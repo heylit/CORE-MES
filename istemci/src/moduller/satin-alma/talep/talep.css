@@ -339,9 +339,8 @@
 .sa-ts-bilgi { display: grid; gap: var(--b-2) var(--b-6); grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); max-inline-size: 64rem; }
 
 /* 4414: ön talep satırının eylemleri Talep hücresinde, bağlantı gibi; dokunma yüksekliği korunur. */
-.sa-tl-on-eylem { display: flex; flex-wrap: wrap; gap: var(--b-1) var(--b-3); margin-top: var(--b-1); }
-:is(.sa-tl-on-dugme, .sa-tl-genel-form) { display: inline-flex; align-items: center; gap: var(--b-1); min-height: var(--dokunma); padding: 0 var(--b-1); border: 0; background: none; color: var(--done); font: inherit; font-size: var(--yazi-s); font-weight: 600; cursor: pointer; }
-:is(.sa-tl-on-dugme, .sa-tl-genel-form):hover { text-decoration: underline; }
+.sa-tl-genel-form { display: inline-flex; align-items: center; gap: var(--b-1); min-height: var(--dokunma); padding: 0 var(--b-1); border: 0; background: none; color: var(--done); font: inherit; font-size: var(--yazi-s); font-weight: 600; cursor: pointer; }
+.sa-tl-genel-form:hover { text-decoration: underline; }
 .sa-tl-sebep { display: inline-flex; align-items: center; gap: var(--b-1); white-space: nowrap; }
 .sa-ot-kirilim-ac > summary { cursor: pointer; color: var(--muted); font-size: var(--yazi-s); min-height: var(--dokunma); display: flex; align-items: center; }
 /* 4414: telefonda seçim kipinde (tablo kayar) Talep hücresi seçim ve Talep no'nun hemen yanında, kesilmeden sarılır; hangi satırın seçildiği
@@ -352,9 +351,7 @@
   .sa-taleplerim [data-kaydir] td[data-sutun="talep"] :is(.tc-tablo-kes, .sa-talep-baslik > *) { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 }
 /* 4417: telefonda kayıt kartının değerleri sağ hizalıdır; satırın iş tuşu da sağda durur. */
-@media (max-width: 767px) { .sa-tl-on-eylem { justify-content: flex-end; } }
 /* 4433: Talepler'de her bilgi kendi sütununda tek satırdır; işlem tuşu kendi sütununda, ön talep ayrıntısı tek satırda yan yana. */
-.sa-taleplerim .sa-tl-on-eylem { flex-wrap: nowrap; margin-top: 0; }
 /* Uyarı simgesi başlıkla aynı satırda; uzun başlık sütun sınırında "…" ile biter (ortak .tc-tablo-kes içinde). */
 .sa-tl-tek { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sa-tl-tek > .sa-talep-uyari { display: inline-flex; vertical-align: middle; margin-inline-end: var(--b-1); }

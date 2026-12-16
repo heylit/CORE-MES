@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { anahtarlar } from '../../../ortak/veri/anahtarlar.ts';
@@ -63,7 +63,7 @@ describe('Siparişler e-posta zarfı (4441)', () => {
   it('onaylanmış ama verilmemiş siparişte PDF var, zarf yok', () => {
     S.requests = { t1: { ...talep, status: 'approval', award: { ...talep.award!, approvals: [{ decision: 'approved' }] } } as unknown as PurchaseRequest };
     ciz(['satin-alma.oku', 'satin-alma.yaz']);
-    fireEvent.change(screen.getByRole('combobox', { name: 'Durum' }), { target: { value: 'onaylandi' } });
+    fireEvent.click(within(screen.getByRole('group', { name: 'Durum' })).getByRole('button', { name: /^Onaylandı \d/ }));
     expect(screen.getAllByRole('button', { name: /sipariş emri PDF$/ }).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: /e-postayla gönder$/ })).toBeNull();
   });

@@ -277,7 +277,7 @@ describe('4247 a: gruptaki siparişin Logo hücresi grubun durumunu ve grup fiş
     kapat();
     expect(hucre('ORN-SP-31').querySelector('.tc-rozet')?.textContent).toBe('Durdu');
     expect(hucre('ORN-SP-31').textContent).not.toContain('ORN cari yok');
-    expect(hucre('ORN-SP-41').textContent).toBe('–');
+    expect(hucre('ORN-SP-41').textContent).toBe('—Girilmemiş');
     expect(pencere('ORN-SP-5').querySelector('.sa-sp-logo-ozet')?.textContent).toBe('İrsaliye 1/1 kalemFatura ORN-F-5');
     kapat();
     vi.unstubAllGlobals();
