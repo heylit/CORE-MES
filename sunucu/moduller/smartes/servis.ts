@@ -632,7 +632,8 @@ export async function numaraOnizlemesi(db: Db, istemci: SmartesIstemcisi | null,
   const satirlar = await smartesIsEmirleri(istemci, simdi);
   if (typeof satirlar === 'string') return bos(satirlar);
   const servis = await servisParametreleri(istemci, NUMARA_METODU, simdi);
-  const ornek = numaraParametreleri(servis, { id: '1', no: 'ORN', takipNo: null, stok: null, istasyon: null, operasyon: null, erpId: null }, 'ORN', '1');
+  // Ad kümesi denetimi: örnek değerler boş olabilir, hazır olmayı yalnız adlar belirler.
+  const ornek = numaraParametreleri(servis, { no: 'ORN' }, { isEmriId: 1, hedefNo: 'ORN', takipNo: null, stok: null, istasyon: null, operasyon: null });
   return {
     hazir: ornek.tur === 'tamam', ileti: ornek.tur === 'fark' ? ornek.ileti : null,
     adimlar: eskiler.map((x) => {
@@ -674,7 +675,7 @@ async function numaraDuzeltmeleri(vt: Veritabani, o: TurOrtami, istemci: Smartes
     const istenen = numaraKuyrugu.get(e.isEmriId);
     if (m.durum === 'cevrilecek' && m.satir.no !== istenen) { bitir(`SmartES kaydı önizlemeden sonra değişti (${istenen ?? ''} yerine ${m.satir.no}); yeniden önizleyin`); continue; }
     if (m.durum === 'cevrilecek') {
-      const np = numaraParametreleri(servis, m.satir, e.hedefNo, String(e.isEmriId));
+      const np = numaraParametreleri(servis, m.satir, e);
       if (np.tur === 'fark') { bitir(np.ileti); continue; }
       const r = await istemci.skaler(NUMARA_METODU, np.p, { yinele: false });
       if (r.tur !== 'basarili' || !skalerBasariliMi(r.deger)) { bitir(r.tur === 'basarili' ? `SmartES reddetti: ${r.deger.hata ?? ''}` : hataMetni(r)); continue; }
