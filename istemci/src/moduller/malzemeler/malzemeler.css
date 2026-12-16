@@ -60,3 +60,5 @@ a.tc-lg-kod { color: var(--bp); text-decoration: underline; }
 .tc-mk-logo-secici .tc-mk-logo-kod { font-family: var(--font-mono); white-space: nowrap; }
 .tc-mk-logo-secici .tc-mk-logo-eylem { flex: 0 1 auto; margin-inline-start: auto; text-align: end; }
 .tc-mk-logo-secici .tc-mk-logo-bag { color: inherit; text-decoration: underline; }
+/* 4540 (1): Logo kaleminde CORE'a al ve Eşleştir yan yana. */
+.tc-mk-kalem-eylem { display: inline-flex; flex-wrap: wrap; gap: var(--b-1); }

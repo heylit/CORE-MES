@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { LogoAlinamayanDurumu, LogoOtomatikAlmaCevabi, LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
-import { Bant, Rozet, Simge, type RozetTonu } from '../../ortak/arayuz/index.ts';
+import { Bant, MalzemeLogoKalemEylemleri, Rozet, Simge, type RozetTonu } from '../../ortak/arayuz/index.ts';
 import { tarihMetni } from '../../ortak/arayuz/LogoBelgeAramasi.tsx';
 import { api } from '../../ortak/veri/api.ts';
 import './otomatik-alma.css';
@@ -66,16 +66,39 @@ export function AynaTutar({ a }: { a: LogoAynaSatiri }) {
   return <span className="tc-ayna-govde"><span>{aynaParaMetni(a.net, a.paraBirimi)}</span><small>toplama girmez</small></span>;
 }
 
+// 4540 (1): listede kalemler tek satırda: ilk iki kalem (kod, ad, miktar) ve kalanların sayısı; tamamı satıra basınca yan pencerede.
+const kalemMetni = (k: LogoAynaSatiri['satirlar'][number]): string =>
+  [k.kod ?? '—', k.ad, k.miktar === null ? null : `${k.miktar}${k.birim === null ? '' : ` ${k.birim}`}`].filter(Boolean).join(' · ');
+export function kalemOzeti(a: { satirlar: LogoAynaSatiri['satirlar'] }): string | null {
+  if (a.satirlar.length === 0) return null;
+  const ilk = a.satirlar.slice(0, 2).map(kalemMetni).join('; ');
+  return a.satirlar.length > 2 ? `${ilk} (+${String(a.satirlar.length - 2)})` : ilk;
+}
+export function AynaKalemleri({ a, okunuyor }: { a: LogoAynaSatiri & { icerikVar?: boolean | undefined }; okunuyor: boolean }) {
+  if (a.satirlar.length === 0) return a.icerikVar === false ? <span className="tc-ayna-not">{okunuyor ? 'Logo\'dan okunuyor…' : 'Kalemler okunmadı'}</span> : null;
+  const eksik = a.satirlar.filter((k) => k.eksik !== null).length;
+  return (
+    <span className="tc-ayna-govde">
+      <span>{kalemOzeti(a)}</span>
+      <small>{`${String(a.satirlar.length)} kalem${eksik > 0 ? `, ${String(eksik)} eksik` : ''}`}</small>
+    </span>
+  );
+}
+
 const BASLIK: Readonly<Record<LogoAlinamayanDurumu, string>> = {
   salt: 'Logo\'dan geldi, CORE\'da eşleşmesi eksik',
   bekliyor: 'Bekliyor: çift sayılmasın diye alınmadı',
   hata: 'Logo\'dan okunamadı',
 };
 
+// Sunucunun "kart yok" kalem eksiği (logo talep alma kuralı TALEP_KALEM_EKSIGI); yalnız bu kalemde CORE'a al ve Eşleştir çıkar.
+const KART_YOK = 'CORE\'da yok';
+
 export const GECMIS_FIS_ILETISI = 'Bu fiş kendiliğinden alınmaz; listeden "CORE\'a al" ile alın.';
 
 // Satıra basınca açılan yan pencerenin içi: neden, Logo'daki kalemler ve eksiği açan sayfalar.
-export function AynaAyrintisi({ tur, a }: { tur: LogoOtomatikAlmaTuru; a: LogoAynaSatiri & { gecmis?: boolean } }) {
+// kalemDegisti: kalemde CORE'a al ya da Eşleştir bitince satırın eksikleri yeniden hesaplatılır (4540).
+export function AynaAyrintisi({ tur, a, kalemDegisti }: { tur: LogoOtomatikAlmaTuru; a: LogoAynaSatiri & { gecmis?: boolean }; kalemDegisti?: () => void }) {
   const t = AYNA_TURU[tur];
   const sonra = a.durum === 'bekliyor'
     ? 'Logo gönderimi sayfasında CORE kaydına bağlanınca kalkar.'
@@ -106,7 +129,15 @@ export function AynaAyrintisi({ tur, a }: { tur: LogoOtomatikAlmaTuru; a: LogoAy
                 <td data-baslik="Logo kodu">{s.kod ?? '—'}</td><td data-baslik="Ad">{s.ad ?? '—'}</td>
                 <td className="tc-ayna-sag" data-baslik="Miktar">{s.miktar === null ? '—' : `${s.miktar}${s.birim === null ? '' : ` ${s.birim}`}`}</td>
                 <td className="tc-ayna-sag" data-baslik="Birim fiyat">{aynaParaMetni(s.birimFiyat, a.paraBirimi)}</td>
-                <td data-baslik="CORE kartı">{s.eksik === null ? <Rozet ton="tamam">Var</Rozet> : <Rozet ton="hata">{s.eksik}</Rozet>}</td>
+                <td data-baslik="CORE kartı">
+                  {s.eksik === null ? <Rozet ton="tamam">Var</Rozet> : (
+                    <span className="tc-ayna-kalem-eksik">
+                      <Rozet ton="hata">{s.eksik}</Rozet>
+                      {/* 4540 (1): kartı olmayan kalem burada CORE'a alınır ya da var olan karta eşlenir. */}
+                      {s.eksik === KART_YOK && s.kod !== null && <MalzemeLogoKalemEylemleri kod={s.kod} {...(kalemDegisti ? { bitti: kalemDegisti } : {})} />}
+                    </span>
+                  )}
+                </td>
               </tr>
             ))}</tbody>
           </table>

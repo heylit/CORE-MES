@@ -1,0 +1,116 @@
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
+import type { LogoAynaListesiCevabi, LogoOtomatikAlmaCevabi } from '#paylasilan/sozlesme/logo.ts';
+import type { LogoSeciciAramaCevabi } from '#paylasilan/sozlesme/malzemeler.ts';
+import { BildirimSaglayici, malzemeLogoParcalariniKur } from '../../../ortak/arayuz/index.ts';
+import { MALZEME_LOGO_PARCALARI } from '../../malzemeler/disari.ts';
+import { TaleplerimSayfasi } from './TaleplerimSayfasi.tsx';
+
+// 4540 (1, karar a): "Logo'da eksik" talepleri tam tablo (talep tarihi, talep eden, kalemler); kalemleri okunmamış geçmiş fiş görünen sayfada
+// bir kez Logo'dan okunur; kartı CORE'da olmayan kalemde "CORE'a al" ve "Eşleştir" çıkar. Sunucu cevapları sahte (ORN-).
+const json = (govde: unknown, durum = 200) => new Response(JSON.stringify(govde), { status: durum });
+type Satir = LogoAynaListesiCevabi['satirlar'][number];
+const GECMIS: Satir = {
+  logoKayitNo: 993, logoNo: 'ORN-LT-993', tarih: '2026-10-05', cariKodu: null, firmaAdi: null, durum: 'salt', nedenler: ['ORN geçmiş'],
+  sonDeneme: '2026-12-12T09:00:00Z', net: null, paraBirimi: null, satirlar: [], gecmis: true, icerikVar: false, talepEden: 'ORN.KULLANICI', projeKodu: null,
+};
+const EKSIK = (eksik: string | null): Satir => ({
+  logoKayitNo: 502, logoNo: 'ORN-LT-502', tarih: '2026-12-01', cariKodu: null, firmaAdi: null, durum: 'salt', nedenler: ['Malzeme ORN-YOK-1 CORE\'da yok.'],
+  sonDeneme: '2026-12-12T09:00:00Z', net: null, paraBirimi: null, gecmis: false, icerikVar: true, talepEden: null, projeKodu: 'ORN-PRJ',
+  satirlar: [
+    { kod: 'ORN-YOK-1', ad: 'ORN rulman', miktar: '3', birim: 'adet', birimFiyat: null, tutar: null, eksik },
+    { kod: 'ORN-VAR-1', ad: 'ORN mil', miktar: '1', birim: 'adet', birimFiyat: null, tutar: null, eksik: null },
+  ],
+});
+const SERIT: LogoOtomatikAlmaCevabi = {
+  durum: 'calisiyor', sonTur: '2026-12-12T09:00:00.000+03:00', acanKisi: 'ORN Kişi', durduNedeni: null, bugunAlinan: 0, alinamayanSayisi: 2,
+  alinamayanlar: [], sonAlinanlar: [],
+};
+const LOGO: LogoSeciciAramaCevabi = {
+  durum: 'tamam', ileti: null,
+  kartlar: [{ logoKayitNo: 61, kod: 'ORN-YOK-1', ad: 'ORN rulman', birimSeti: 'ADET', kartTuru: '10', kartTuruAdi: 'Hammadde', aktif: true, durum: 'yeni', koduUyar: false, tmi: null }],
+};
+
+function ciz(islemler: readonly string[]) {
+  const istenen: { yol: string; yontem: string; govde: unknown }[] = [];
+  let eslendi = false;
+  vi.stubGlobal('fetch', vi.fn(async (adres: string, s?: RequestInit) => {
+    const yontem = s?.method ?? 'GET';
+    istenen.push({ yol: adres, yontem, govde: typeof s?.body === 'string' ? JSON.parse(s.body) as unknown : null });
+    const yol = adres.replace('/api', '');
+    if (yol.startsWith('/satin-alma-taleplerim?')) return json({ talepler: [], toplam: 0 });
+    if (yol.startsWith('/logo/ayna/liste?tur=satin-alma-talebi')) return json({ satirlar: [GECMIS, EKSIK(eslendi ? null : 'CORE\'da yok')], toplam: 2, sayfa: 1, sayfaBoyu: 25 });
+    if (yol === '/logo/ayna?tur=satin-alma-talebi') return json(SERIT);
+    if (yol === '/logo/ayna/satin-alma-talebi/icerik-oku') return json({ okunan: 1, okunamayan: 0 });
+    if (yol === '/satin-alma-on-talepleri') return json({ onTalepler: [], yoksayilanlar: [] });
+    if (yol.startsWith('/malzeme-secici-logo?')) return json(LOGO);
+    if (yol === '/logo-gecisi/malzeme-ekle') return json({ eklenen: 1 });
+    if (yol.startsWith('/malzemeler/secim-ara')) return json({ sonuclar: [{ id: 7, kod: 'ORN-HM-0007', ad: 'ORN rulman eski', aktif: true, ust: null }], dahaVar: false });
+    if (yol === '/malzeme-logo-kartlari/61/eslestir') { eslendi = true; return json({ id: 'k7', stok_kodu: 'ORN-HM-0007', logo_kodu: 'ORN-YOK-1', surum: 2 }); }
+    return json({ acik: false });
+  }));
+  const q = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  q.setQueryData(['oturum'], { id: 5, ad: 'ORN Kişi', islemler });
+  render(<MemoryRouter initialEntries={['/satin-alma/talepler']}><QueryClientProvider client={q}><BildirimSaglayici><TaleplerimSayfasi /></BildirimSaglayici></QueryClientProvider></MemoryRouter>);
+  return istenen;
+}
+const icerikOkumalari = (l: readonly { yol: string; govde: unknown }[]) => l.filter((i) => i.yol === '/api/logo/ayna/satin-alma-talebi/icerik-oku');
+beforeAll(() => { malzemeLogoParcalariniKur(MALZEME_LOGO_PARCALARI); });
+afterAll(() => { malzemeLogoParcalariniKur(null); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+async function tabloyuAc() {
+  fireEvent.click(await screen.findByRole('tab', { name: "Logo'da eksik (2)" }, { timeout: 5000 }));
+  return screen.findByRole('table', { name: /CORE'a alınamayan talepler/ });
+}
+
+describe('4540 (1) Logo\'da eksik talepler tam tablo', () => {
+  it('sütunlar talep tarihi, talep eden, proje ve kalemler; okunmamış geçmiş fiş bir kez Logo\'dan okunur', async () => {
+    const istenen = ciz(['satin-alma.oku']);
+    const tablo = await tabloyuAc();
+    const basliklar = within(tablo).getAllByRole('columnheader').map((b) => b.textContent);
+    expect(basliklar).toEqual(expect.arrayContaining(['Talep tarihi', 'Talep eden', 'Proje', 'Kalemler']));
+    expect(await within(tablo).findByText('ORN.KULLANICI')).toBeTruthy();
+    expect(within(tablo).getByText(/ORN-YOK-1 · ORN rulman · 3 adet/)).toBeTruthy();
+    expect(within(tablo).getByText('2 kalem, 1 eksik')).toBeTruthy();
+    await waitFor(() => expect(icerikOkumalari(istenen)).toHaveLength(1));
+    expect(icerikOkumalari(istenen)[0]?.govde).toEqual({ logoKayitNolari: [993] });
+    // Liste tazelense de aynı fiş yeniden istenmez.
+    await new Promise((r) => { setTimeout(r, 50); });
+    expect(icerikOkumalari(istenen)).toHaveLength(1);
+  });
+
+  it('kart yazamayan kalemde eylem görmez', async () => {
+    ciz(['satin-alma.oku']);
+    const tablo = await tabloyuAc();
+    fireEvent.click(await within(tablo).findByText('ORN-LT-502'));
+    const yan = await screen.findByRole('dialog', { name: 'Logo · ORN-LT-502' });
+    expect(within(yan).getByText('CORE\'da yok')).toBeTruthy();
+    expect(within(yan).queryByRole('button', { name: /eşleştir/ })).toBeNull();
+  });
+
+  it('kalemde Eşleştir: Logo kartı bulunur, CORE kartı seçilir, uyarıyla eşlenir; kalem eksiği düşer', async () => {
+    const istenen = ciz(['satin-alma.oku', 'malzemeler.yaz']);
+    const tablo = await tabloyuAc();
+    fireEvent.click(await within(tablo).findByText('ORN-LT-502'));
+    const yan = await screen.findByRole('dialog', { name: 'Logo · ORN-LT-502' });
+    expect(await within(yan).findByRole('button', { name: "ORN-YOK-1 CORE'a al" }, { timeout: 3000 })).toBeTruthy();
+    fireEvent.click(within(yan).getByRole('button', { name: 'ORN-YOK-1 eşleştir' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Logo kartını eşleştir' });
+    expect(within(pencere).getByText('Hammadde')).toBeTruthy();
+    expect(within(pencere).getByText('Bu eşleşme geri alınmaz')).toBeTruthy();
+    expect(istenen.some((i) => i.yol === '/api/logo-gecisi/malzeme-ekle' && i.yontem === 'POST')).toBe(true);
+    const dugme = within(pencere).getByRole('button', { name: 'Eşleştir' });
+    expect((dugme as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'CORE kartı' }));
+    fireEvent.click(await screen.findByRole('option', { name: /ORN-HM-0007/ }));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Eşleştir' }));
+    await waitFor(() => expect(istenen.find((i) => i.yol === '/api/malzeme-logo-kartlari/61/eslestir')?.govde).toEqual({ stokKodu: 'ORN-HM-0007' }));
+    expect(await screen.findByText('ORN-YOK-1 artık ORN-HM-0007 kartı sayılır.')).toBeTruthy();
+    // Bitince satırın kalem eksikleri yeniden hesaplatılır; yan pencere listenin taze satırını gösterir.
+    await waitFor(() => expect(icerikOkumalari(istenen).some((i) => JSON.stringify(i.govde) === '{"logoKayitNolari":[502]}')).toBe(true));
+    await waitFor(() => expect(within(yan).queryByText('CORE\'da yok')).toBeNull());
+  });
+});

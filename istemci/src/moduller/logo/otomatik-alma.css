@@ -49,3 +49,6 @@
 /* 4540 (4): alma onayındaki kalem listesi; uzun listede pencere içinde kayar. */
 .tc-ayna-alma-kalemleri { margin: var(--b-2) 0; padding-inline-start: var(--b-4); max-block-size: 12rem; overflow-y: auto; }
 .tc-ayna-alma-kalemleri li { overflow-wrap: anywhere; }
+/* 4540 (1): kalem eksiği yanında CORE'a al ve Eşleştir; dar hücrede alt satıra iner. */
+.tc-ayna-kalem-eksik { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); }
+.tc-ayna-not { color: var(--muted); font-size: var(--yazi-s); }
