@@ -8,7 +8,7 @@ import {
 } from './kurallar.ts';
 import { birimFiyati, ondalikCarp, stokTutari, uygulananKgFiyati } from './kurallar.ts';
 import { bilinmeyenKgSatirlari, kgEskimeHatirlatmalari, kgFiyatiEskiMi, kgFiyatiKartta, kgFiyatiYasi, kgSapanMi, kgSapmasi, kgSonAlislari, ondalikBol, sonAlisKgFiyati } from './kurallar.ts';
-import { kalemTerminEmriTuret } from './kurallar.ts';
+import { incelemeDurumu, kalemTerminEmriTuret, onTalepBagiVar, onTalepGorur } from './kurallar.ts';
 import { ihtiyacKaymaBildirimleri, ihtiyacKaymaMetni } from './kurallar.ts';
 import { firmaKartiSec } from './kurallar.ts';
 import { agirlikliGecikme, fasonKalani, sonDonusGecikmesi } from './kurallar.ts';
@@ -843,8 +843,17 @@ const H_AYAR: HatirlatmaAyarlari = {
   'siparis-bekliyor': 1, 'teslim-yaklasiyor': 3, 'teslim-gecikti': 0, 'teslim-gecikti-yonetici': 3,
 };
 const hTalep = (x: Partial<HatirlatmaTalebi>): HatirlatmaTalebi => ({
-  talepId: 't1', talepEdenId: null, no: 'ST-1', durum: 'taslak', ihtiyacTarihi: null, durumAni: '2026-11-02T08:00:00.000Z', durumGunu: '2026-11-02',
+  talepId: 't1', talepEdenId: null, no: 'ST-1', durum: 'taslak', ihtiyacTarihi: null, durumAni: '2026-11-02T08:00:00.000Z', durumGunu: '2026-11-02', incelendi: true,
   teklifIstegiVar: false, kararVar: false, kararOnayli: false, sonOnay: null, kurKilidiBitisi: null, istekler: [], teklifler: [], siparisler: [], ...x,
+});
+test('4507 (6.1): işleme alınmamış taslak talep "N iş günüdür işleme alınmadı"; işleme alınmış ve teklifsiz talep bugünkü metin; tek kayıt', () => {
+  const ayar = { 'taslak-bekliyor': 2 } as HatirlatmaAyarlari;
+  const gunler = new Set(['2026-11-03', '2026-11-04', '2026-11-05']);
+  const bas = (t: HatirlatmaTalebi, bugun: string) => hatirlatmalar([t], ayar, bugun, gunler).filter((x) => x.tur === 'satin-alma.hatirlatma-taslak-bekliyor').map((x) => [x.baslik, x.kaynakKimlik]);
+  assert.deepEqual(bas(hTalep({ incelendi: false }), '2026-11-03'), []);
+  assert.deepEqual(bas(hTalep({ incelendi: false }), '2026-11-05'), [['ST-1: 3 iş günüdür işleme alınmadı', 't1:2026-11-02T08:00:00.000Z']]);
+  assert.deepEqual(bas(hTalep({ incelendi: true }), '2026-11-05'), [['ST-1: taslakta bekliyor, teklif istenmedi', 't1:2026-11-02T08:00:00.000Z']]);
+  assert.deepEqual(bas(hTalep({ incelendi: false, teklifIstegiVar: true }), '2026-11-05').length, 1, 'işleme alınmamışsa teklif isteği olsa da tek hatırlatma');
 });
 // 2026-11-09 Pazartesi.
 const H_BUGUN = '2026-11-09';
@@ -1138,4 +1147,28 @@ test('4466 (Test bakışı N19): firma kartı sınırı aşılınca kartında be
   const secilen = firmaKartiSec([f(1, 'ORN A'), f(2, 'ORN B'), f(3, 'ORN Z', ['hizmet|isil']), f(4, 'ORN C'), f(5, 'ORN Y', ['sarf|takim'])], 3);
   assert.deepEqual(secilen.map((x) => x.id), [1, 5, 3]);
   assert.deepEqual(firmaKartiSec([f(2, 'ORN B'), f(1, 'ORN A')], 5).map((x) => x.id), [1, 2]);
+});
+
+test('4507 madde 3: ön talebi talep açan görür, satin-alma.yaz taşıyan görmez; bağ fason iş emri ya da satış satırıdır', () => {
+  assert.equal(onTalepGorur(['satin-alma.talep-ac']), true);
+  assert.equal(onTalepGorur(['satin-alma.talep-ac', 'satin-alma.oku']), true);
+  assert.equal(onTalepGorur(['satin-alma.talep-ac', 'satin-alma.yaz']), false);
+  assert.equal(onTalepGorur(['satin-alma.oku']), false);
+  assert.equal(onTalepBagiVar([{}, { isEmriId: null, satisSiparisSatiriId: null }]), false);
+  assert.equal(onTalepBagiVar([{}, { isEmriId: 7 }]), true);
+  assert.equal(onTalepBagiVar([{ satisSiparisSatiriId: 9 }]), true);
+});
+
+test('4507 madde 6: taslak talep Talepte; süre (iş günü) dolunca İşleme alınmadı, gecikme 1\'den her iş günü artar; hafta sonu ve tatil sayılmaz', () => {
+  // 2026-12-11 cuma taslağa girdi; 12-13 hafta sonu, 12-15 tatil sayılır.
+  const gunler = haftaIciGunleri('2026-12-11', '2026-12-31', new Set(['2026-12-15']));
+  const t = { durum: 'taslak', incelendi: false, durumGunu: '2026-12-11' };
+  assert.deepEqual(incelemeDurumu(t, '2026-12-11', 2, gunler), { durum: 'talepte', gecikmeGun: null });
+  assert.deepEqual(incelemeDurumu(t, '2026-12-14', 2, gunler), { durum: 'talepte', gecikmeGun: null });
+  assert.deepEqual(incelemeDurumu(t, '2026-12-16', 2, gunler), { durum: 'isleme_alinmadi', gecikmeGun: 1 });
+  assert.deepEqual(incelemeDurumu(t, '2026-12-17', 2, gunler), { durum: 'isleme_alinmadi', gecikmeGun: 2 });
+  assert.deepEqual(incelemeDurumu(t, '2026-12-17', 5, gunler), { durum: 'talepte', gecikmeGun: null });
+  assert.deepEqual(incelemeDurumu(t, '2026-12-17', null, gunler), { durum: 'talepte', gecikmeGun: null }, 'ayar kapalıysa gecikme yok');
+  assert.deepEqual(incelemeDurumu({ ...t, incelendi: true }, '2026-12-17', 2, gunler), { durum: 'islemde', gecikmeGun: null });
+  assert.equal(incelemeDurumu({ ...t, durum: 'teklif_isteniyor' }, '2026-12-17', 2, gunler), null);
 });

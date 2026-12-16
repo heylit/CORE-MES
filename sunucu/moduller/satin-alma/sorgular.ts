@@ -829,6 +829,18 @@ export async function karsilamaLogoHatasiYaz(db: Db, siparisSatirId: number, hat
     WHERE id = $1 AND logo_karsilama_durumu IS DISTINCT FROM 'gonderildi'`, [siparisSatirId, hata]);
 }
 
+// 4507 (madde 6): talebin işleme alınması. Yalnız ilk yazılan kalır (iki satın almacı aynı anda açsa da); sürüm ve güncelleme değişmez.
+export interface TalepIncelemeSatiri { talepId: string; durumZamani: Date; incelemeZamani: Date | null; inceleyenKisiId: number | null }
+export function talepIncelemeleriOku(db: Db, talepIdleri: readonly string[]): Promise<TalepIncelemeSatiri[]> {
+  return db.sorgu<TalepIncelemeSatiri>(
+    `SELECT id AS "talepId", durum_zamani AS "durumZamani", inceleme_zamani AS "incelemeZamani", inceleyen_kisi_id AS "inceleyenKisiId"
+       FROM satin_alma_talep WHERE id = ANY($1::uuid[])`, [talepIdleri]);
+}
+export async function talepIncele(db: Db, talepId: string, kisiId: number): Promise<boolean> {
+  return (await db.sorgu('UPDATE satin_alma_talep SET inceleme_zamani = now(), inceleyen_kisi_id = $2 WHERE id = $1 AND inceleme_zamani IS NULL RETURNING id',
+    [talepId, kisiId])).length === 1;
+}
+
 export async function hareketEkle(db: Db, talepId: string, id: string, metin: string, kisiId: number | null): Promise<void> {
   await db.sorgu('INSERT INTO satin_alma_hareket (id, talep_id, kisi_id, metin) VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO NOTHING',
     [id, talepId, kisiId, metin]);
@@ -2242,6 +2254,7 @@ export interface HatirlatmaTalebiOkuma {
   durum: TalepDurumu;
   ihtiyacTarihi: string | null;
   durumZamani: Date;
+  incelendi: boolean;
   teklifIstegiVar: boolean;
   kararVar: boolean;
   kurKilidi: Date | null;
@@ -2253,7 +2266,7 @@ export interface HatirlatmaTalebiOkuma {
 export function hatirlatmaTalepleriOku(db: Db): Promise<HatirlatmaTalebiOkuma[]> {
   return db.sorgu<HatirlatmaTalebiOkuma>(
     `SELECT t.id AS "talepId", t.no, t.durum, to_char(t.ihtiyac_tarihi, 'YYYY-MM-DD') AS "ihtiyacTarihi", t.durum_zamani AS "durumZamani",
-        t.talep_eden_kisi_id AS "talepEdenId",
+        t.inceleme_zamani IS NOT NULL AS "incelendi", t.talep_eden_kisi_id AS "talepEdenId",
         EXISTS (SELECT 1 FROM satin_alma_teklif_istegi r WHERE r.talep_id = t.id AND r.gonderim IS NOT NULL) AS "teklifIstegiVar",
         (k.talep_id IS NOT NULL) AS "kararVar", k.kur_kilidi AS "kurKilidi",
         (SELECT json_build_object('id', o.id, 'sonuc', o.sonuc, 'zaman', o.zaman) FROM satin_alma_onay o WHERE o.talep_id = t.id ORDER BY o.zaman DESC, o.id DESC LIMIT 1) AS "sonOnay",

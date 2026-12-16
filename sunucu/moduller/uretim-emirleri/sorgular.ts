@@ -28,7 +28,7 @@ export {
   fasonlaBitir, emirDurumlariGetir, siparisSatiriEmirleriGetir, satirlarinEmirTakvimleriGetir, satirlarinAcikAdetleri, emirNolariGetir, type EtkilenenEmirSatiri, malzemelerinAcikEmirleriGetir, type KonfigurasyonEmriSatiri, malzemeninSonEmirleriGetir,
 } from './sorgular/ust-emir/sorgular.ts';
 // 4477: ayrı satırda; uzun ithal listesi her trende çakışmasın.
-export { gkkKabulAdediYaz } from './sorgular/is-emri/sorgular.ts';
+export { gkkKabulAdediYaz, stogaYansiyanlariGetir, stogaYansiyanYaz, adimSonSaglamSayimi, adimSonSayimIstasyonu, bolunmusMu } from './sorgular/is-emri/sorgular.ts';
 // 4298: ayrı satırda; uzun ithal listesi her trende çakışmasın.
 export { kontrolModeliGetir } from './sorgular/ust-emir/sorgular.ts';
 export { satirlarinGelirAdetleri, satirlarinGelirEmirleri } from './sorgular/ust-emir/sorgular.ts';

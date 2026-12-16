@@ -6,7 +6,7 @@ import type { KmTedarikciDurumu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { FasonIsEmri } from '../uretim-emirleri/disari.ts';
 import type { AlimSatiri, AlimTasimasi } from './alim-olayi.ts';
 import type { AlternatifZarfi, ZarfSonucu } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
-import type { TalepSebebi, TalepSureci, AlternatifSonucu, HizliKalem, KalemAlternatifKarti, KabulSiniri, TeklifAlternatifi, KartAyrintisi, Kalite, Karar, Onay, Talebim, Talep as TalepCikisi, TalepKaydi as Talep, TalepDurumu, TalepStatusu, TalepTuru, TalepYazimi, TedarikTermini, TerminDurumu, TerminTakipSatiri, TeslimDurumu } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { TalepIncelemeDurumu, TalepSebebi, TalepSureci, AlternatifSonucu, HizliKalem, KalemAlternatifKarti, KabulSiniri, TeklifAlternatifi, KartAyrintisi, Kalite, Karar, Onay, Talebim, Talep as TalepCikisi, TalepKaydi as Talep, TalepDurumu, TalepStatusu, TalepTuru, TalepYazimi, TedarikTermini, TerminDurumu, TerminTakipSatiri, TeslimDurumu } from '#paylasilan/sozlesme/satin-alma.ts';
 import { MALZEMELER_SAYFALARI } from '#paylasilan/sayfalar/malzemeler.ts';
 import { gerceklesenPay, gerceklesenSiparisDegeri } from './hesap-kurallar.ts';
 
@@ -123,6 +123,7 @@ export const ILETILER = {
   yetkiYok: 'Bu değişiklik için yetkiniz yok.',
   gecisYok: 'Talep bu durumdan istenen duruma geçemez.',
   talebimSahibiDegil: 'Yalnız kendi açtığınız ya da adınıza açılan talebi düzenleyebilirsiniz.',
+  onTalepSatinAlmaya: 'Ön talepler talep açanlara gelir; satın alma ön talebi görmez ve talebe çevirmez.',
   cizimGoremez: 'Bu talebin çizimini göremezsiniz.',
   cizimEklenemez: 'Çizim yalnız taslaktaki kendi talebinize eklenir; sonrasında satın alma ekler.',
   cizimYok: 'Dosya bu talebe bağlı değil.',
@@ -1593,6 +1594,9 @@ export function herkesGorunumu(b: Talebim): Talebim {
     kaynak: b.kaynak, ...(b.sebep === undefined ? {} : { sebep: b.sebep }),
     birlesme: b.birlesme == null ? null : { talepId: b.birlesme.talepId, no: b.birlesme.no, durum: b.birlesme.durum },
     talepEdenAdi: b.talepEdenAdi ?? null, benim: false, ...(b.oncelik === undefined ? {} : { oncelik: b.oncelik }),
+    // 4507 (madde 1): talebin projesi listede herkese görünür (kod ve ad; bedel ve müşteri yok).
+    ...(b.proje === undefined ? {} : { proje: b.proje }),
+    ...(b.inceleme === undefined ? {} : { inceleme: b.inceleme }),
     teklifOzeti: b.teklifOzeti == null ? null : { soruldu: b.teklifOzeti.soruldu, fiyatVeren: b.teklifOzeti.fiyatVeren },
     rfqNo: b.rfqNo ?? null, ...(b.kararOnayli === undefined ? {} : { kararOnayli: b.kararOnayli }), siparisler: (b.siparisler ?? []).map((x) => ({ no: x.no, teslimDurumu: x.teslimDurumu })),
     kalemler: b.kalemler.map((k) => ({
@@ -1601,6 +1605,22 @@ export function herkesGorunumu(b: Talebim): Talebim {
       ...(k.siparisPayAdedi === undefined ? {} : { siparisPayAdedi: k.siparisPayAdedi }),
     })),
   };
+}
+
+// 4507 (madde 2): başkasının talebi izin listesinden kurulur (herkesGorunumu); satın almayı okuyan (tamGorurMu) kalemin kart ayrıntısını
+// da görür, teklif ve sipariş için kartı bilmesi gerekir. Talep açan başkasının kartını görmez.
+export function baskasininTalebi(b: Talebim, islemler: readonly string[]): Talebim {
+  const h = herkesGorunumu(b);
+  if (!tamGorurMu(islemler)) return h;
+  return { ...h, kalemler: h.kalemler.map((k, i) => { const m = b.kalemler[i]?.malzeme; return m ? { ...k, malzeme: m } : k; }) };
+}
+// 4507 (madde 3): ön talep (fason, plan, satış ihtiyacı) talep açanındır; satın alma işi yürüten (satin-alma.yaz) görmez, yoksaymaz, talebe çevirmez.
+export function onTalepGorur(islemler: readonly string[]): boolean {
+  return islemler.includes('satin-alma.talep-ac') && !islemler.includes('satin-alma.yaz');
+}
+// Ön talepten gelen bağ: fason iş emri ya da satış sipariş satırı (formda yalnız ön talepten dolar).
+export function onTalepBagiVar(kalemler: readonly { isEmriId?: number | null; satisSiparisSatiriId?: number | null }[]): boolean {
+  return kalemler.some((x) => (x.isEmriId ?? null) !== null || (x.satisSiparisSatiriId ?? null) !== null);
 }
 
 // 4414 (6): talep sürecinde hangi alan kime açılır. Liste ve süreç aynı kuraldan okur.
@@ -2300,6 +2320,8 @@ export interface HatirlatmaTalebi {
   // Durumun başladığı an (ISO) ve tesis günü.
   durumAni: string;
   durumGunu: string;
+  // 4507: satın almada işleme alındı mı (inceleme_zamani dolu).
+  incelendi: boolean;
   // Gönderimi dolu (sorulmuş) en az bir teklif isteği; istekler de yalnız sorulmuş olanlardır (4450).
   teklifIstegiVar: boolean;
   kararVar: boolean;
@@ -2325,6 +2347,16 @@ const gunSayisi = (tarih: string): number => Date.UTC(Number(tarih.slice(0, 4)),
 // b - a, takvim günü.
 export const gunFarki = (a: string, b: string): number => gunSayisi(b) - gunSayisi(a);
 // Başlangıç gününden sonra bugüne kadar (bugün dahil) geçen iş günleri.
+// 4507 (madde 6): taslak talepte işleme alınma durumu. Süre (iş günü) taslağa girişten sayılır; süre dolunca İşleme alınmadı ve
+// gecikme 1'den başlar, her iş günü artar. Taslak olmayan talepte yoktur (bugünkü statü geçerlidir).
+export function incelemeDurumu(t: { durum: string; incelendi: boolean; durumGunu: string }, bugun: string, sure: number | null, isGunleri: ReadonlySet<string>):
+  { durum: TalepIncelemeDurumu; gecikmeGun: number | null } | null {
+  if (t.durum !== 'taslak') return null;
+  if (t.incelendi) return { durum: 'islemde', gecikmeGun: null };
+  const gecen = isGunuFarki(t.durumGunu, bugun, isGunleri);
+  return sure !== null && gecen >= sure ? { durum: 'isleme_alinmadi', gecikmeGun: gecen - sure + 1 } : { durum: 'talepte', gecikmeGun: null };
+}
+
 export function isGunuFarki(baslangic: string, bugun: string, isGunleri: ReadonlySet<string>): number {
   let n = 0;
   for (const g of isGunleri) if (g > baslangic && g <= bugun) n += 1;
@@ -2347,7 +2379,10 @@ export function hatirlatmalar(
       const kalan = gunFarki(bugun, t.ihtiyacTarihi);
       if (kalan <= n) ekle('ihtiyac-yaklasiyor', t, t.ihtiyacTarihi, kalan < 0 ? `ihtiyaç tarihi ${-kalan} gün geçti, sipariş yok` : `ihtiyaç tarihine ${kalan} gün kaldı, sipariş yok`);
     }
-    if (t.durum === 'taslak' && !t.teklifIstegiVar && bekledi(t, ayar['taslak-bekliyor'])) ekle('taslak-bekliyor', t, t.durumAni, 'taslakta bekliyor, teklif istenmedi');
+    // 4507 (6.1): işleme alınmamış taslak talep "N iş günüdür işleme alınmadı"; işleme alınmış ama teklif istenmemiş talep bugünkü metin. Tek kayıt, çift uyarı yok.
+    if (t.durum === 'taslak' && !t.incelendi && bekledi(t, ayar['taslak-bekliyor'])) {
+      ekle('taslak-bekliyor', t, t.durumAni, `${isGunuFarki(t.durumGunu, bugun, isGunleri)} iş günüdür işleme alınmadı`);
+    } else if (t.durum === 'taslak' && !t.teklifIstegiVar && bekledi(t, ayar['taslak-bekliyor'])) ekle('taslak-bekliyor', t, t.durumAni, 'taslakta bekliyor, teklif istenmedi');
     // 4450 (Risk U2): tedarikçi eklenince talep teklif aşamasına geçer; hiçbirine form ya da e-posta gitmediyse sessiz kalmasın.
     if (t.durum === 'teklif_isteniyor' && !t.teklifIstegiVar && t.teklifler.length === 0 && bekledi(t, ayar['taslak-bekliyor'])) {
       ekle('taslak-bekliyor', t, t.durumAni, 'tedarikçi eklendi, teklif istenmedi');
@@ -2482,6 +2517,12 @@ export function parcaliGonderimReddi(t: Pick<Talep, 'id' | 'durum' | 'kalemler' 
 export function kaynakKalemiReddi(eski: Pick<Talep, 'kaynaklar'>, yeniKalemler: readonly { id: string }[]): string | null {
   const kalan = new Set(yeniKalemler.map((k) => k.id));
   return (eski.kaynaklar ?? []).some((x) => x.kalemIdleri.some((id) => !kalan.has(id))) ? ILETILER.kaynakKalemiSilinmez : null;
+}
+
+// 4507 (madde 1): talebin projesi kendi seçtiği proje, yoksa emrinin projesi; ikisi de yoksa null.
+export function talepProjesi<P>(t: { projeId?: number | null; uretimEmriId: number | null }, projeler: ReadonlyMap<number, P>, emirProjeleri: ReadonlyMap<number, number>): P | null {
+  const id = t.projeId ?? (t.uretimEmriId === null ? undefined : emirProjeleri.get(t.uretimEmriId));
+  return id === undefined ? null : projeler.get(id) ?? null;
 }
 
 // 2611 a: proje yalnız emre bağlı olmayan talepte seçilir; yeni seçilen proje aktiftir (değişmeyen eski proje durumu değişse de kalır).
