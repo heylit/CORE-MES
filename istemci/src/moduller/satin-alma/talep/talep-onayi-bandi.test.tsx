@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { TalepOnayiBandi, statuMetni, useTalepOnayiPenceresi } from './TalepOnayiBandi.tsx';
 import { TalepListesi } from './TalepListesi.tsx';
+import { TalepSayfasi } from './TalepSayfasi.tsx';
 
 // 4416 a: talep edenin ekranında talep onayı. Kişiler ve kalemler uydurmadır.
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
@@ -91,5 +92,31 @@ describe('4542 Talebi onayla penceresi', () => {
     fireEvent.change(screen.getByLabelText(/Not/), { target: { value: 'Miktar yanlış' } });
     fireEvent.click(screen.getByRole('button', { name: 'Reddet' }));
     await waitFor(() => expect(gonderilen).toEqual([{ sonuc: 'ret', notlar: 'Miktar yanlış', surum: 4 }]));
+  });
+});
+
+// 4542 a (Test bakışı): tuş sayfaya gitmez, pencereyi açar; adres değişmez. Onaycının oturumu önceden yazılır.
+function Adres() { return <output data-testid="adres">{useLocation().pathname + useLocation().search}</output>; }
+const onayciIle = (cocuk: React.ReactNode) => {
+  const q = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  q.setQueryData(['oturum'], { id: 9, ad: 'Deneme Onaycı', islemler: ['sayfa.satin-alma', 'satin-alma.oku', 'satin-alma.onayla'] });
+  return render(<MemoryRouter initialEntries={['/satin-alma/talepler']}><QueryClientProvider client={q}><BildirimSaglayici>{cocuk}<Adres /></BildirimSaglayici></QueryClientProvider></MemoryRouter>);
+};
+
+describe('4542 Talebi onayla tuşu', () => {
+  it('Talepler tablosunda tuş pencereyi açar, adres değişmez', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(404, {})));
+    onayciIle(<TalepListesi talepler={[talep({ benim: false })]} onTalepler={[]} yukleniyor={false} sec={() => undefined} cevir={null} yoksay={null} birlestir={null} />);
+    fireEvent.click((await screen.findAllByRole('button', { name: /Talebi onayla/ }))[0]!);
+    expect((await screen.findByRole('dialog')).textContent).toContain('Deneme kalem');
+    expect(screen.getByTestId('adres').textContent).toBe('/satin-alma/talepler');
+  });
+
+  it('talep sayfasında birincil tuş pencereyi açar, adres değişmez', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(404, {})));
+    onayciIle(<TalepSayfasi t={talep({ benim: false })} geri={() => undefined} duzenle={() => undefined} />);
+    fireEvent.click((await screen.findAllByRole('button', { name: /Talebi onayla/ }))[0]!);
+    expect((await screen.findByRole('dialog')).textContent).toContain('Deneme kalem');
+    expect(screen.getByTestId('adres').textContent).toBe('/satin-alma/talepler');
   });
 });
