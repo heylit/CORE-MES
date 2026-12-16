@@ -17,14 +17,14 @@ import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { smartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import { ESLESMEMIS_ILETISI, KALITE_AMBAR_KAYNAKLARI, ONAY_ILETILERI, yasakMetotMu } from './kurallar.ts';
 import type { IsEmriDurumuKaydi } from './kurallar.ts';
-import { gonderimiTetikle, gonderimTetigiDinleyicisi, gonderimTetiginiSifirla, gonderimTiki, isler } from './isler.ts';
+import { gonderimTetigiDinleyicisi, gonderimTetiginiSifirla, gonderimTiki, isler } from './isler.ts';
 import { tanimKaynagi } from './tanim-kaynagi.ts';
 import { smartesKoduYaz } from '../malzemeler/disari.ts';
 import { uretimEmirleriBaglari } from '../../kablolama/uretim-emirleri.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
 import { sahteSmartesAc, SERVIS_IS_EMRI_ADLARI, SERVIS_NUMARA_ADLARI, tabloCevapMetni } from './sahte-smartes.ts';
 import type { SahteCevap, SahteSmartes } from './sahte-smartes.ts';
-import { adetOnayinaAl, aynaTuru, emirDurumlari, numaraOnizlemesi, rotaSureCozucusuKaydet, ESLENMEMIS_DURUS, gonderimTuru, hareketleriAl, hareketleriYaz, hurdaOnayinaAl, kaliteAmbarTuru, okumaTuru, sayimGecerliligi, tanimTuru, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
+import { adetOnayinaAl, aynaTuru, hesapTuru, hesaplar, emirDurumlari, numaraOnizlemesi, rotaSureCozucusuKaydet, ESLENMEMIS_DURUS, gonderimTuru, hareketleriAl, hareketleriYaz, hurdaOnayinaAl, kaliteAmbarTuru, okumaTuru, sayimGecerliligi, tanimTuru, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
 import type { TurOrtami } from './servis.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -897,7 +897,7 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     const saat = () => new Date(simdi);
     const tik = () => gonderimTiki(vt(), saat, turOrtami());
     const gidenSayisi = () => sahte.cagrilar.filter((c) => c.metot === 'WorkOrdersCreateUpdate').length;
-    gonderimTetiginiSifirla();
+    gonderimTetiginiSifirla(saat);
     await tik();
     assert.equal(gidenSayisi(), 2, 'ilk tik turu çalıştırır');
     await ortam!.sahip.sorgu("UPDATE uretim_emri SET teslim = teslim + 1 WHERE id = $1", [uretimEmriId]);
@@ -906,7 +906,6 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     await tik();
     assert.equal(sahte.cagrilar.length, 0, 'olay yokken tik istek atmaz');
     await gonderimTetigiDinleyicisi();
-    gonderimiTetikle(saat);
     simdi += 2_000;
     await tik();
     assert.equal(sahte.cagrilar.length, 0, 'olaydan hemen sonra beklenir (commit payı)');
@@ -929,10 +928,44 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     await temizle(uretimEmriId);
   });
 
-  test('4531 D1: adımı değiştiren üretim emri olayları gönderim tetiğine bağlı', () => {
-    const adlar = uretimEmirleriBaglari().map((b) => b.ad).filter((a) => a.endsWith('-> SmartES gönderim tetiği'));
-    assert.deepEqual(adlar.map((a) => a.split(' -> ')[0]), ['iş emirleri değişti', 'emir açıldı', 'emir iptal', 'emir bitti', 'adım bitti']);
-    assert.ok(uretimEmirleriBaglari().filter((b) => adlar.includes(b.ad)).every((b) => !b.eksik));
+  test('4531 D1: adımı değiştiren üretim emri olayları gönderim tetiğine bağlı; emir açılınca ve iptal edilince tur 5 sn sonra çalışır', async () => {
+    const baglar = uretimEmirleriBaglari().filter((b) => b.ad.endsWith('-> SmartES gönderim tetiği'));
+    assert.deepEqual(baglar.map((b) => b.ad.split(' -> ')[0]), ['iş emirleri değişti', 'emir açıldı', 'emir iptal', 'emir bitti', 'adım bitti']);
+    assert.ok(baglar.every((b) => !b.eksik));
+    // Bağlar kurulur (test uygulaması kablolamayı kurmaz); dinleyici yalnız işaret koyar.
+    for (const b of baglar) b.kur();
+    const saat = () => new Date(simdi);
+    const tik = () => gonderimTiki(vt(), saat, turOrtami());
+    gonderimTetiginiSifirla(saat);
+    await tik();
+    sahte.cagrilar.length = 0;
+    const { uretimEmriId } = await emirKur(true);
+    simdi += 6_000;
+    await tik();
+    assert.equal(sahte.cagrilar.filter((c) => c.metot === 'WorkOrdersCreateUpdate').length, 2, 'emir açıldı olayı turu çalıştırır');
+    sahte.cagrilar.length = 0;
+    simdi += 15_000;
+    await tik();
+    assert.equal(sahte.cagrilar.length, 0);
+    await iptalEt(uretimEmriId);
+    simdi += 6_000;
+    await tik();
+    assert.ok(sahte.cagrilar.some((c) => c.metot === 'WorkOrdersCreateUpdate'), 'emir iptal olayı turu çalıştırır (pasif kapanış)');
+    gonderimTetiginiSifirla();
+    await ortam!.sahip.sorgu('DELETE FROM smartes_giden WHERE is_emri_id IN (SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1)', [uretimEmriId]);
+  });
+
+  test('4531 D1: SmartES hesaplarında tanımlı çevrim süresi kartın SmartES koduyla eşlenir', async () => {
+    const { uretimEmriId, kart, tipKodu } = await emirKur(true);
+    await vt().tx((db) => smartesKoduYaz(db, yoneticiId, { no: kart }, 'ORN-HSP-1', null));
+    sahte.isleyiciler.set('OEEReport', () => tablo([]));
+    sahte.isleyiciler.set('PartsCycleTimesList', () => tablo([
+      { STOCK_INFORMATION: 'ORN-HSP-1', OPERATION_INFORMATION: `${tipKodu}10`, MACHINE_INFORMATION: 'ORN-M1', ESTIMATED_START_TIME: '00:01:00', TOTAL_PART_COUNT: '5', DAYS_AGO: '1' },
+    ]));
+    assert.equal((await hesapTuru(vt(), turOrtami(), { zorla: true })).tur, 'islendi');
+    const c = await vt().tx(async (db) => hesaplar(db, (await kullaniciYukle(db, yoneticiId))!, new Date(simdi)));
+    assert.deepEqual(c.cevrim.filter((x) => x.stokNo === 'ORN-HSP-1').map((x) => [x.operasyonKodu, x.tanimliSaniye]), [[`${tipKodu}10`, 90]]);
+    await temizle(uretimEmriId);
   });
 
   test('4282: partilere dağıtılan emrin üst kaydı gidecek listeden çıkar (gönderilmiş adımı pasif kapanır), partilerin adımları gider', async () => {

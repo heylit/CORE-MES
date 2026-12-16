@@ -99,14 +99,17 @@ const kapili = (ad: string, aralikMs: number, tur: (vt: Veritabani, zorla: boole
 // yeniden açılışta ilk tik turu çalıştırır. Tur sürerken gelen işaret silinmez, bir sonraki tikte tur yeniden döner.
 let gonderimTetigi: number | null = null;
 let sonGonderim: number | null = null;
-export function gonderimiTetikle(saat: () => Date = () => new Date()): void {
-  gonderimTetigi = saat().getTime();
+let tetikSaati: () => Date = () => new Date();
+export function gonderimiTetikle(): void {
+  gonderimTetigi = tetikSaati().getTime();
 }
 // Üretim emri olaylarının dinleyicisi (kablolama): olayın içeriği gerekmez, yalnız işaret; istek atmaz, transaction'a dokunmaz.
 export const gonderimTetigiDinleyicisi = async (): Promise<void> => { gonderimiTetikle(); };
-export function gonderimTetiginiSifirla(): void {
+// Testler işareti ve saati sıfırlar (tik ile aynı saat).
+export function gonderimTetiginiSifirla(saat: () => Date = () => new Date()): void {
   gonderimTetigi = null;
   sonGonderim = null;
+  tetikSaati = saat;
 }
 export async function gonderimTiki(vt: Veritabani, saat: () => Date = () => new Date(), o: TurOrtami = ortam): Promise<IsBekliyor | undefined> {
   const simdi = saat().getTime();
