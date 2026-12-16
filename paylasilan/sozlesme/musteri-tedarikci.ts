@@ -183,6 +183,10 @@ export const SEKTOR_KODU_DESENI = /^[a-z][a-z0-9-]{1,29}$/;
 export const kategoriTuru = z.enum(KATEGORI_AGACI_TURLERI);
 const kategoriKodu = z.string().trim().min(1, 'Kategori kodu boş olamaz.').max(40, 'En çok 40 karakter.');
 const sektorKodu = z.string().regex(SEKTOR_KODU_DESENI, 'Sektör kodu geçersiz.');
+// 4513 D7 (TL.002): faaliyet türü sistemin sabit listesidir; çoklu. Tedarikçide en az bir (kural MT-SNF-6).
+export const FAALIYET_TURLERI = ['uretim', 'tasarim', 'hizmet', 'hammadde'] as const;
+export const faaliyetTuru = z.enum(FAALIYET_TURLERI);
+export type FaaliyetTuru = z.output<typeof faaliyetTuru>;
 // Kayıt sınırı kuralın işidir; burada yalnız aşırı büyük gövdeyi kesen geniş tavan vardır.
 export const siniflandirmaKaydetGovdesi = z.object({
   kategoriler: z.array(z.object({
@@ -191,6 +195,8 @@ export const siniflandirmaKaydetGovdesi = z.object({
     aciklama: z.string().max(1000).nullish().transform((m) => (m === undefined || m === null ? null : m)),
   })).max(500),
   sektorler: z.array(sektorKodu).max(100),
+  // Gelmezse kayıtlı faaliyet türleri değişmez (alandan önce yazılmış istemci).
+  faaliyetTurleri: z.array(faaliyetTuru).max(20).optional(),
   ...beklenenSurum,
 });
 export type SiniflandirmaKaydetGovdesi = z.input<typeof siniflandirmaKaydetGovdesi>;
@@ -203,6 +209,9 @@ export type Sektor = z.output<typeof sektorSemasi>;
 export const siniflandirmaCevabi = z.object({
   kategoriler: z.array(firmaKategorisiSemasi),
   sektorler: z.array(sektorSemasi),
+  faaliyetTurleri: z.array(faaliyetTuru),
+  // Tedarikçi ve "ikisi" türündeki firmada en az bir faaliyet türü zorunludur; ekran bunu işaretler.
+  faaliyetZorunlu: z.boolean(),
   surum: surumSemasi,
 });
 export type SiniflandirmaCevabi = z.output<typeof siniflandirmaCevabi>;
