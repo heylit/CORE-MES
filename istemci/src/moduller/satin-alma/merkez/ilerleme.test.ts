@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { YAZAN_OTURUM, bas, dugmesi, ekranliBagla, talebiAc, talepYuklendi, testOturumuYaz } from './test-ekrani.ts';
+import { YAZAN_OTURUM, bas, dugmesi, ekranliBagla, talebiAc, talepYuklendi, tedarikciSec, tedarikciSecenekleri, testOturumuYaz } from './test-ekrani.ts';
 import { adimSirasi, ilerlemeNoktalari } from './views.ts';
 import type { PurchaseRequest, RequestStatus } from './tipler.ts';
 
@@ -83,11 +83,11 @@ describe('talebin yedi adımı (kart #939, 3467 Teklif al)', () => {
     expect(kok.querySelectorAll('[role="tablist"][aria-label="Teklif bölümleri"]')).toHaveLength(0);
     // 3467 (4442 ile): tedarikçi seçimi ve kayıt Tedarikçi ekle penceresinde; e-posta taslağı firmanın E-posta düğmesinde.
     const pencere = () => document.querySelector<HTMLElement>('[role="dialog"]');
-    const kutucuk = () => [...(pencere()?.querySelectorAll<HTMLLabelElement>('label') ?? [])].find((l) => l.textContent === TED.ad)?.querySelector('input') ?? null;
-    await vi.waitFor(() => expect(kutucuk()).not.toBeNull());
-    expect(kutucuk()!.checked).toBe(false);
-    bas(kutucuk()!);
-    expect(kutucuk()!.checked).toBe(true);
+    // 4508 D3: tedarikçi aranarak eklenir ve bütün kalemleri işaretli gelir.
+    await vi.waitFor(() => expect(dugmesi(pencere() ?? document.createElement('div'), 'Tedarikçi ara')).not.toBeNull());
+    tedarikciSec(pencere()!, TED.ad);
+    const kutular = [...pencere()!.querySelectorAll('label')].filter((l) => l.textContent?.startsWith(`${TED.ad}: `)).map((l) => l.querySelector('input')?.checked);
+    expect(kutular.length > 0 && kutular.every(Boolean)).toBe(true);
     bas(dugmesi(pencere()!, 'Tedarikçileri ekle')!);
     await vi.waitFor(() => expect(yazilan.length).toBeGreaterThan(0));
     expect(JSON.stringify(yazilan.map((y) => y.govde))).toContain('"firmaId":41');
@@ -104,8 +104,8 @@ describe('talebin yedi adımı (kart #939, 3467 Teklif al)', () => {
     // Eklenmiş tedarikçi yeniden seçilemez (Arayüz 3467-1): eklemede listede yok.
     await vi.waitFor(() => expect(pencere()).toBeNull());
     bas(dugmesi(kok, 'Tedarikçi ekle')!);
-    await vi.waitFor(() => expect(pencere()?.textContent).toContain('Listedeki bütün tedarikçiler eklendi.'));
-    expect(kutucuk()).toBeNull();
+    await vi.waitFor(() => expect(pencere()?.textContent).toContain('Listedeki bütün tedarikçiler eklendi;'));
+    expect(tedarikciSecenekleri(pencere()!)).toEqual([]);
 
     kapat();
   });

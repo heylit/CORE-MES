@@ -47,6 +47,13 @@ describe('Profilim e-posta hesabı kartı (4425)', () => {
     expect(screen.getByText((_, e) => e?.tagName === 'DD' && e.textContent === 'ornek.satinalma@ornek.local')).toBeTruthy();
   });
 
+  it('satışta yazan kişi de kartı görür (satış teklifi; 4519 a)', async () => {
+    sunucuKur({ 'GET /oturum': oturum(['siparisler.yaz']), 'GET /bildirimler/posta-hesabim': () => json(200, HESAP) });
+    ac();
+    expect(await screen.findByRole('heading', { name: 'E-posta hesabı' })).toBeTruthy();
+    expect(screen.getByText('Teklif, sipariş ve satış teklifi belgeleri sizin adresinizden gider')).toBeTruthy();
+  });
+
   it('belge göndermeyen kişide kart görünmez ve hesap okunmaz', async () => {
     const istekler = sunucuKur({ 'GET /oturum': oturum([]), 'GET /bildirimler/posta-hesabim': () => json(200, HESAP) });
     ac();

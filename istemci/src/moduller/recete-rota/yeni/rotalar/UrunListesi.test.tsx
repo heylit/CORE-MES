@@ -12,7 +12,7 @@ const bolumAc = async () => {
 };
 // 2558 b/4: ürün listesi ⋯ menüsündedir.
 const menuSec = (bolge: HTMLElement, ad: string) => {
-  fireEvent.click(within(bolge).getByRole('button', { name: 'Diğer rota işlemleri' }));
+  fireEvent.click(within(bolge).getByRole('button', { name: /^(Diğer r|R)ota işlemleri$/ }));
   // 4358: menüde tek ad "Rota listesi"; eski "Ürün listesi" adı kalmaz.
   expect(screen.queryByRole('menuitem', { name: 'Ürün listesi' })).toBeNull();
   fireEvent.click(screen.getByRole('menuitem', { name: ad }));

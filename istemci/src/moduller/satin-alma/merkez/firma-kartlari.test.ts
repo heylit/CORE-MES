@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { YAZAN_OTURUM, bas, dugmesi, ekranliBagla, talebiAc, talepYuklendi, sekme, testOturumuYaz } from './test-ekrani.ts';
+import { YAZAN_OTURUM, bas, dugmesi, ekranliBagla, talebiAc, talepYuklendi, sekme, tedarikciSecenekleri, testOturumuYaz } from './test-ekrani.ts';
 import { S, V } from './store.ts';
 import { quoteModal } from './ui.ts';
 
@@ -47,16 +47,14 @@ const grubu = (secici: HTMLSelectElement | null) => {
 const BEKLENEN = { etiket: 'Firma kartlarından', secenekler: [['41', 'Örnek Kartlı Firma'], ['42', 'Örnek Kartlı İkinci']], kayitsiz: true };
 
 describe('teklif ekranında firma kartlarından tedarikçi seçimi', () => {
-  it('Tedarikçi ekle penceresinde, kayıtlı tedarikçi yokken firma kartları ayrı grupta gelir; kayıtsız (adla) seçenek yok (4442 varsayım 3)', async () => {
+  it('Tedarikçi ekle penceresinde, kayıtlı tedarikçi yokken firma kartları "Firma kartı" satırıyla gelir; kayıtsız (adla) seçenek yok (4442 varsayım 3, 4508 D3)', async () => {
     const { kok, kapat } = await ac('degerlendirme');
     await vi.waitFor(() => expect(dugmesi(kok, 'Tedarikçi ekle')).not.toBeNull());
     bas(dugmesi(kok, 'Tedarikçi ekle')!);
     const pencere = () => document.querySelector<HTMLElement>('[role="dialog"]');
-    await vi.waitFor(() => expect(pencere()?.textContent).toContain('Firma kartlarından'));
-    const grup = [...pencere()!.querySelectorAll('h4')].find((h) => h.textContent === 'Firma kartlarından')!;
-    const kutular = [...grup.nextElementSibling!.querySelectorAll('label')].map((l) => l.textContent);
-    expect({ etiket: grup.textContent, secenekler: kutular, kayitsiz: /adla|kayıtsız/i.test(pencere()!.textContent ?? '') })
-      .toEqual({ etiket: BEKLENEN.etiket, secenekler: BEKLENEN.secenekler.map((x) => x[1]), kayitsiz: false });
+    await vi.waitFor(() => expect(dugmesi(pencere() ?? document.createElement('div'), 'Tedarikçi ara')).not.toBeNull());
+    expect(tedarikciSecenekleri(pencere()!)).toEqual(BEKLENEN.secenekler.map((x) => [x[1], 'Firma kartı']));
+    expect(/adla|kayıtsız/i.test(document.body.textContent ?? '')).toBe(false);
     kapat();
   });
 

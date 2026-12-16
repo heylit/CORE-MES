@@ -74,6 +74,16 @@ varsayılan kapalılık aynen. Otomatik bildirim ve onay e-postalarının alıc�
 
 Bedeli: yanlış ya da firma dışı bir adrese belge gidebilir; sınır yetki (`satin-alma.yaz`), onay penceresindeki uyarı ve defterdir.
 
+## Ek 4: satış teklifi e-postası (4516 a, 4519 a; 16.12.2026)
+
+Ek 2 ve ek 3 satış teklifine de uygulanır: teklif formu penceresindeki "E-posta" ile satış teklifi, gönderen kişinin kendi hesabıyla
+pencerede yazılan tek Kime adresine (varsayılan müşteri kartındaki adres) gider. Ek, ekranda görünen formun PDF'idir; istemci çizer ve
+yükler, sunucu yükleyenin kendisi olduğunu denetler. Şablon Sistem Ayarları > Belge e-postası > Satış teklifi'ndedir. Hesap satın almada
+ya da satışta (`satin-alma.yaz`, `siparisler.yaz`) yazan kişiye açılır, yalnız kendi hesabıdır (4519 a); gönderim `siparisler.yaz` ve
+fiyat görme (`siparisler.fiyat-oku`) ister, arşivdeki teklif gönderilmez. CC kuralı, ekler, defter ve varsayılan kapalılık aynen.
+
+Bedeli: teklif ve fiyatları firma dışına, yalnız pencerede yazılan müşteri adresine çıkar; sınır yetki, onay penceresi ve defterdir.
+
 ## Kırmızı çizgi metni
 
 Posta istisnası CLAUDE.md kırmızı çizgiler bölümündedir (3397); dış servis eki aynı satıra yazılıdır.

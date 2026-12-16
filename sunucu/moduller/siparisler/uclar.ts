@@ -5,7 +5,7 @@ import {
   adetDenemesiCevabi, adetDenemesiSorgusu, atolyeTaslaklariCevabi, denemeTaslagiGovdesi, idParametresi, kapatGovdesi, planTaslaklariCevabi, terminDenemesiCevabi, terminDenemesiSorgusu, terminOnayGovdesi, iskontoOnayGovdesi, malzemeSecenekSorgusu, malzemeSecenekleriCevabi, birimSecenekleriCevabi, iptalGovdesi, siparisArsivGovdesi, kartBaglaGovdesi, onayGeriAlGovdesi, onayGovdesi, siparisAyrintiSemasi, siparisDonusumCevabi, siparisDonusumGovdesi, teklifSiparisUygulaGovdesi,
   siparisEkleGovdesi, siparisGuncelleGovdesi, siparisListesiCevabi, siparisRevizyonGovdesi, siparisRevizyonlariCevabi, siparisListesiSorgusu, siparisOzetiCevabi, teklifAyrintiCevabi, terminDagilimiCevabi, teklifEkleGovdesi,
   teklifGuncelleGovdesi, teklifKabulGovdesi, teklifListesiCevabi, teklifListesiSorgusu, teklifNotGovdesi, teklifSatirParametresi,
-  teklifSurumuGovdesi, teklifArsivGovdesi, teklifSilGovdesi, teklifSilmeCevabi, teklifFormuCevabi, teklifFormuKurumKaydetGovdesi, teklifFormuMetniGovdesi, teklifFormuSorgusu, teklifFormuVerisiCevabi, teklifFormuSablonKaydetGovdesi,
+  teklifSurumuGovdesi, teklifArsivGovdesi, teklifSilGovdesi, teklifSilmeCevabi, teklifFormuCevabi, teklifFormuKurumKaydetGovdesi, teklifFormuMetniGovdesi, siparisFormuMetniCevabi, teklifFormuSorgusu, teklifFormuVerisiCevabi, teklifFormuSablonKaydetGovdesi,
   teklifFormuSablonKopyalaGovdesi, teklifFormuVarsayilanGovdesi,
   topluSiparisDenetleCevabi, topluSiparisDenetleGovdesi, topluSiparisYukleCevabi, topluSiparisYukleGovdesi,
   siparisBirimleriCevabi, siparisBirimiEkleGovdesi, siparisBirimiGuncelleGovdesi,
@@ -26,7 +26,7 @@ import * as toplu from './toplu-yukleme.ts';
 import * as deneme from './teklif-deneme.ts';
 import * as form from './teklif-formu.ts';
 import * as teklifEpostasi from './teklif-epostasi.ts';
-import { teklifEpostasiGovdesi, teklifEpostasiHazirligiCevabi, teklifEpostasiSorgusu, teklifEpostasiTaslagiCevabi } from '#paylasilan/sozlesme/siparisler-teklif-epostasi.ts';
+import { teklifEpostasiGecmisiCevabi, teklifEpostasiGovdesi, teklifEpostasiHazirligiCevabi, teklifEpostasiSorgusu, teklifEpostasiTaslagiCevabi } from '#paylasilan/sozlesme/siparisler-teklif-epostasi.ts';
 import * as teklif from './teklif-servis.ts';
 import * as rfq from './rfq-servis.ts';
 import * as belgeler from './rfq-belgeleri.ts';
@@ -768,6 +768,32 @@ export const uclar = [
     cevap: teklifFormuCevabi,
     isle: ({ db, kullanici, govde }) => form.kurumKaydet(db, kullanici, govde.kurum, govde.surum),
   }),
+  // 4516 a (M2): sipariş formu şablonları; teklif formuyla aynı antet, ayrı şablon listesi. Şablon komutları yukarıdaki uçlardır.
+  uc({
+    yontem: 'GET',
+    yol: '/siparisler/siparis-formu',
+    yetki: { biri: ['siparisler.fiyat-oku', 'ayarlar.yaz'] },
+    cevap: teklifFormuCevabi,
+    isle: ({ db }) => form.teklifFormu(db, 'siparis'),
+  }),
+  // Siparişe özel form metni; fiyat taşımaz, siparişi gören okur, yazan kaydeder (iptalde 422). metin null: şablona döner.
+  uc({
+    yontem: 'GET',
+    yol: '/siparisler/:id/form-metni',
+    yetki: 'siparisler.oku',
+    parametre: idParametresi,
+    cevap: siparisFormuMetniCevabi,
+    isle: ({ db, parametre }) => form.siparisFormMetni(db, parametre.id),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/siparisler/:id/form-metni-kaydet',
+    yetki: 'siparisler.yaz',
+    parametre: idParametresi,
+    govde: teklifFormuMetniGovdesi,
+    cevap: siparisFormuMetniCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => form.siparisFormMetniKaydet(db, kullanici, parametre.id, govde),
+  }),
   // 3328: teklife özel form metni; teklifi yazan kaydeder (fiyat değişmez; kabul, red ve siparişte 422). metin null: şablona döner.
   uc({
     yontem: 'POST',
@@ -807,5 +833,23 @@ export const uclar = [
     govde: teklifEpostasiGovdesi,
     cevap: teklifEpostasiTaslagiCevabi,
     isle: ({ db, kullanici, parametre, govde }) => teklifEpostasi.teklifEpostasiTaslagi(db, kullanici, parametre.id, govde),
+  }),
+  // 4516 a (D2): gönderen satışta yazan kişidir ve fiyatı görür (formu o çizdi); kendi e-posta hesabıyla kuyruğa girer.
+  uc({
+    yontem: 'POST',
+    yol: '/siparisler/teklifler/:id/eposta/gonder',
+    yetki: 'siparisler.yaz',
+    parametre: idParametresi,
+    govde: teklifEpostasiGovdesi,
+    cevap: teklifEpostasiGecmisiCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => teklifEpostasi.teklifEpostasiGonder(db, kullanici, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/siparisler/teklifler/:id/eposta/gecmis',
+    yetki: 'siparisler.fiyat-oku',
+    parametre: idParametresi,
+    cevap: teklifEpostasiGecmisiCevabi,
+    isle: ({ db, parametre }) => teklifEpostasi.teklifEpostasiGecmisi(db, parametre.id),
   }),
 ];

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { YAZAN_OTURUM, bas, dugmesi, ekranliBagla, talebiAc, talepYuklendi, testOturumuYaz } from './test-ekrani.ts';
+import { YAZAN_OTURUM, bas, dugmesi, ekranliBagla, talebiAc, talepYuklendi, tedarikciSec, tedarikciSecenekleri, testOturumuYaz } from './test-ekrani.ts';
 import { acilisOku, merkezAc } from './bagla.ts';
 import { jobs } from './roles.ts';
 import { nextStep } from './views.ts';
@@ -92,7 +92,6 @@ describe('3467 Teklif al ekranı (4442 teklif tablosunda)', () => {
     bas(ana);
     const pencere = () => document.querySelector<HTMLElement>('[role="dialog"]');
     await vi.waitFor(() => expect(pencere()?.textContent).toContain('Tedarikçi ekle'));
-    const kutu = (ad: string) => [...pencere()!.querySelectorAll('label')].find((l) => l.textContent === ad)?.querySelector('input') ?? null;
 
     // 3706: son cevap tarihi gün sayısıyla da seçilir; varsayılan bugün + 3, düğmeler +2 ve +3.
     const bugunden = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return `${String(d.getFullYear())}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -104,8 +103,8 @@ describe('3467 Teklif al ekranı (4442 teklif tablosunda)', () => {
     expect(dugmesi(pencere()!, '+2 gün')!.getAttribute('aria-pressed')).toBe('true');
     expect(dugmesi(pencere()!, '+3 gün')!.getAttribute('aria-pressed')).toBe('false');
     expect(pencere()!.textContent).toMatch(/2 gün · \d\d\.\d\d\.\d{4}/);
-    bas(kutu('ORN- Postasız Tedarikçi')!);
-    bas(kutu('ORN- Postalı Tedarikçi')!);
+    tedarikciSec(pencere()!, 'ORN- Postasız Tedarikçi');
+    tedarikciSec(pencere()!, 'ORN- Postalı Tedarikçi');
     bas(dugmesi(pencere()!, 'Tedarikçileri ekle')!);
     await vi.waitFor(() => expect(pencere()).toBeNull());
 
@@ -142,8 +141,9 @@ describe('3467 Teklif al ekranı (4442 teklif tablosunda)', () => {
     await vi.waitFor(() => expect(kok.querySelector('.sa-teklif-toplama')?.textContent).toContain(T2.no));
     await vi.waitFor(() => expect(kok.querySelector('table[aria-label="Teklif tablosu"]')?.textContent).toContain('Bekleniyor'));
     bas(dugmesi(kok, 'Tedarikçi ekle')!);
-    await vi.waitFor(() => expect(pencere()?.textContent).toContain('ORN- Postasız Tedarikçi'));
-    expect(kutu('ORN- Postalı Tedarikçi')).toBeNull();
+    await vi.waitFor(() => expect(dugmesi(pencere() ?? document.createElement('div'), 'Tedarikçi ara')).not.toBeNull());
+    expect(tedarikciSecenekleri(pencere()!).map((x) => x[0])).toContain('ORN- Postasız Tedarikçi');
+    expect(tedarikciSecenekleri(pencere()!).map((x) => x[0])).not.toContain('ORN- Postalı Tedarikçi');
     expect(tarih().value).toBe(bugunden(3));
 
     // Kapalı (iptal) talepte tedarikçi ekleme yok, tablo salt okunur.

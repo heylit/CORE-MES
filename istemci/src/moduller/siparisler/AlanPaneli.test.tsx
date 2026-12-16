@@ -94,7 +94,7 @@ describe('3794 kâğıt', () => {
   });
 });
 
-const AYAR = { kurum: KURUM, kurumSurum: 1, sablonlar: [{ id: 1, ad: 'Standart', dil: 'tr', varsayilan: true, icerik: ICERIK, surum: 1 }] } satisfies TeklifFormuCevabi;
+const AYAR = { kurum: KURUM, kurumSurum: 1, sablonlar: [{ id: 1, ad: 'Standart', dil: 'tr', tur: 'teklif', varsayilan: true, icerik: ICERIK, surum: 1 }] } satisfies TeklifFormuCevabi;
 const FORM_VERISI = {
   musteri: { ad: 'ORN Müşteri', adres: 'ORN Mah.', vergiDairesi: 'ORN VD', vergiNo: '1' },
   araToplam: '20.00', iskontoTutari: '0.00', kdvHaric: '20.00', kdvOrani: '20', kdvTutari: '4.00', genelToplam: '24.00', metin: null,

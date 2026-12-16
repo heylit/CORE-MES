@@ -6,21 +6,24 @@ import {
 import {
   belgeSablonlari, belgeSablonuEkiEkle, belgeSablonuEkiSil, belgeSablonuYaz, hesapDenemesi, hesapKaydet, hesapSilKomutu, postaHesabim, postaHesaplari,
 } from './servis.ts';
+import { HESAP_ISLEMLERI } from './kurallar.ts';
 
-// Belge e-postası (4425): kişinin kendi hesabı satın almada yazan kişiye (belgeyi gönderen odur, md 8; yeni 'oturum' ucu açılmaz),
+const HESAP = { biri: HESAP_ISLEMLERI };
+
+// Belge e-postası (4425): kişinin kendi hesabı satın almada ya da satışta (4519 a) yazan kişiye (belgeyi gönderen odur, md 8; yeni 'oturum' ucu açılmaz),
 // kayıt her zaman oturum kişisinindir; hesap listesi ve belge şablonları e-posta kanalını yöneten işlemle. Parola gövdesi denetim
 // kaydına gizli girer; hiçbir cevapta parola yoktur.
 export const belgeEpostaUclari = [
-  uc({ yontem: 'GET', yol: '/bildirimler/posta-hesabim', yetki: 'satin-alma.yaz', cevap: postaHesabimCevabi, isle: ({ db, kullanici }) => postaHesabim(db, kullanici) }),
+  uc({ yontem: 'GET', yol: '/bildirimler/posta-hesabim', yetki: HESAP, cevap: postaHesabimCevabi, isle: ({ db, kullanici }) => postaHesabim(db, kullanici) }),
   uc({
-    yontem: 'POST', yol: '/bildirimler/posta-hesabim/kaydet', yetki: 'satin-alma.yaz', govde: postaParolasiGovdesi, cevap: postaHesabimCevabi,
+    yontem: 'POST', yol: '/bildirimler/posta-hesabim/kaydet', yetki: HESAP, govde: postaParolasiGovdesi, cevap: postaHesabimCevabi,
     isle: async ({ db, kullanici, govde }) => { await hesapKaydet(db, kullanici, kullanici.id, govde.parola); return postaHesabim(db, kullanici); },
   }),
   uc({
-    yontem: 'POST', yol: '/bildirimler/posta-hesabim/sil', yetki: 'satin-alma.yaz', cevap: postaHesabimCevabi,
+    yontem: 'POST', yol: '/bildirimler/posta-hesabim/sil', yetki: HESAP, cevap: postaHesabimCevabi,
     isle: async ({ db, kullanici }) => { await hesapSilKomutu(db, kullanici.id); return postaHesabim(db, kullanici); },
   }),
-  uc({ yontem: 'POST', yol: '/bildirimler/posta-hesabim/dene', yetki: 'satin-alma.yaz', cevap: postaDenemeCevabi, isle: ({ db, kullanici }) => hesapDenemesi(db, kullanici) }),
+  uc({ yontem: 'POST', yol: '/bildirimler/posta-hesabim/dene', yetki: HESAP, cevap: postaDenemeCevabi, isle: ({ db, kullanici }) => hesapDenemesi(db, kullanici) }),
   uc({ yontem: 'GET', yol: '/bildirimler/eposta/hesaplar', yetki: 'bildirim.eposta-yonet', cevap: postaHesaplariCevabi, isle: ({ db }) => postaHesaplari(db) }),
   // Yönetici kişi adına parola girer ya da hesabı siler; parolayı göremez, o hesapla gönderemez (gönderim hep oturum kişisinin hesabıyla).
   uc({

@@ -447,11 +447,16 @@ describe('teklif formu kuralları', () => {
       { araToplam: '152075.00', kdvHaric: '144471.25', kdvTutari: '28894.25', kdvOrani: '20', iskontoTutari: '7603.75', genelToplam: '173365.50' });
     assert.equal(formToplamlari('0.10', '0.10', '0.02', '20').iskontoTutari, '0.00');
   });
-  test('bozuk saklanan içerik boş alanlarla çizilir; kopya varsayılan taşımaz', () => {
+  test('bozuk saklanan içerik boş alanlarla çizilir; kopya varsayılan taşımaz, kaynağın türünde kalır', () => {
     assert.deepEqual(kurumIcerigi('bozuk'), { unvan: '', adres: '', telefon: '', eposta: '', vergi: '' });
     assert.equal(sablonIcerigi({ baslik: 5 }).baslik, 'TEKLİF FORMU');
-    const k = sablonKopyasi({ dil: 'en', icerik: { baslik: 'QUOTATION', giris: '', sartlar: ['a'], imza1: '', imza2: '', alt: '' } }, 'Kopya');
-    assert.deepEqual(k, { ad: 'Kopya', dil: 'en', icerik: { baslik: 'QUOTATION', giris: '', sartlar: ['a'], imza1: '', imza2: '', alt: '' } });
+    const k = sablonKopyasi({ dil: 'en', tur: 'siparis', icerik: { baslik: 'QUOTATION', giris: '', sartlar: ['a'], imza1: '', imza2: '', alt: '' } }, 'Kopya');
+    assert.deepEqual(k, { ad: 'Kopya', dil: 'en', tur: 'siparis', icerik: { baslik: 'QUOTATION', giris: '', sartlar: ['a'], imza1: '', imza2: '', alt: '' } });
+  });
+  test('4516 M2: iptal edilen siparişin form metni değişmez; taslak, onaylı ve kapanan siparişte değişir', async () => {
+    const { siparisFormMetniReddi, SIPARIS_FORM_METNI_KAPALI } = await import('./kurallar.ts');
+    assert.equal(siparisFormMetniReddi('iptal'), SIPARIS_FORM_METNI_KAPALI);
+    for (const d of ['taslak', 'onayli', 'kapandi'] as const) assert.equal(siparisFormMetniReddi(d), null);
   });
 });
 

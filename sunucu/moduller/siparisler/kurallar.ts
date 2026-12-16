@@ -1,7 +1,7 @@
 // Saf iş kuralları; veritabanı ve saat yok. Kural numaraları KURAL-TEST.md'de testlerine bağlıdır.
 import type { FirmaTuru } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import { ISKONTO_ONAY_ESIGI, TERMIN_ARALIKLARI, teklifFormuIcerikSemasi, teklifFormuKurumSemasi, teklifFormuMetniSemasi, terminYerlesimi, type TerminAraligi, type TerminYerlesimi } from '#paylasilan/sozlesme/siparisler.ts';
-import type { KarsilamaYolu, TeklifFormuDili, TeklifFormuIcerigi, TeklifFormuKurumu, TeklifFormuMetni } from '#paylasilan/sozlesme/siparisler.ts';
+import type { FormTuru, KarsilamaYolu, TeklifFormuDili, TeklifFormuIcerigi, TeklifFormuKurumu, TeklifFormuMetni } from '#paylasilan/sozlesme/siparisler.ts';
 import { BITEN_EMIR_DURUMLARI, type EmirDurumu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { DEGERLENDIRME_BASLIKLARI } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type { BaslikDurumu, DegerlendirmeBasligi, NoGoNedeni, RfqBelgeDurumu, RfqDurumu } from '#paylasilan/sozlesme/siparisler-rfq.ts';
@@ -927,8 +927,17 @@ export function sablonIcerigi(ham: unknown): TeklifFormuIcerigi {
   return s.success ? s.data : BOS_ICERIK;
 }
 // Kopyanın içeriği kaynağınkidir; kopya varsayılan olmaz.
-export function sablonKopyasi(kaynak: { dil: TeklifFormuDili; icerik: unknown }, ad: string): { ad: string; dil: TeklifFormuDili; icerik: TeklifFormuIcerigi } {
-  return { ad, dil: kaynak.dil, icerik: sablonIcerigi(kaynak.icerik) };
+// Kopya kaynağın türünde kalır: sipariş şablonunun kopyası sipariş formunda seçilir.
+export function sablonKopyasi(
+  kaynak: { dil: TeklifFormuDili; tur: FormTuru; icerik: unknown }, ad: string,
+): { ad: string; dil: TeklifFormuDili; tur: FormTuru; icerik: TeklifFormuIcerigi } {
+  return { ad, dil: kaynak.dil, tur: kaynak.tur, icerik: sablonIcerigi(kaynak.icerik) };
+}
+
+// 4516 a (M2): iptal edilen siparişin formu salt okunur basılır; kapanan sipariş için müşteriye yeniden form verilebilir.
+export const SIPARIS_FORM_METNI_KAPALI = 'İptal edilmiş siparişin form metni değişmez.';
+export function siparisFormMetniReddi(durum: SiparisDurumu): string | null {
+  return durum === 'iptal' ? SIPARIS_FORM_METNI_KAPALI : null;
 }
 
 // Firma kartının adresi forma tek metin olarak basılır: sokak, sonra posta kodu ve ilçe / il. Boş parça atlanır; hiçbiri yoksa null.

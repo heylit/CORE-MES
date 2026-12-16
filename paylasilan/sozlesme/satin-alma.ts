@@ -54,7 +54,15 @@ export const kalemSemasi = z.object({
 });
 
 // Gönderim boşsa firma tabloya eklenmiş ama henüz sorulmamıştır (form indirilmedi, e-posta gitmedi).
-export const teklifIstegiSemasi = z.object({ firmaId: firmaKimligi, gonderim: tarih.nullable(), sonTarih: tarih.nullable() });
+// 4508: kalemIdleri firmadan istenen kalemlerdir; null eski istektir (talebin bütün kalemleri). Yazmada yoksa ya da null ise var olan
+// istek seçimini korur, yeni istek bütün kalemleri kapsar; seçimli istek "hepsi"ne yazmayla dönmez. Boş dizi kuralla reddedilir.
+export const teklifIstegiSemasi = z.object({
+  firmaId: firmaKimligi, gonderim: tarih.nullable(), sonTarih: tarih.nullable(), kalemIdleri: z.array(uuid).max(200).nullable().optional(),
+  // 4508 D5 (okuma): gönderilmiş seçimli isteğe sonradan kalem eklendi; form ya da e-posta yeniden gitmeli.
+  yenidenGonderilecek: z.boolean().optional(),
+  // 4508 D5 (yazma): form bu kayıtla yeniden verildi; gitmemiş kalemler bugünün gönderimini alır, ilk günler kalır. Saklanmaz.
+  kalemleriGonderildi: z.literal(true).optional(),
+});
 
 // 3437 a (dilim 3a): teklif satırında istenenin yerine teklif edilen nitelikler; boş alan istenenle aynıdır. Ölçü anahtarı kartın
 // ölçüsüdür (d, a, b, l ...). Sonucu sunucu kalemin kabul sınırıyla hesaplar ve yazar; gelen sonuç yok sayılır.

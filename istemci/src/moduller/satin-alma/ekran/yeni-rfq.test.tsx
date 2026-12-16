@@ -3,7 +3,8 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { anahtarlar } from '../../../ortak/veri/anahtarlar.ts';
-import '../../../ortak/arayuz/index.ts';
+import { api } from '../../../ortak/veri/api.ts';
+import { firmaLogoParcalariniKur, type FirmaLogoAlmaOzellikleri, type LogoCariSecenegi } from '../../../ortak/arayuz/index.ts';
 import type { Material, PurchaseRequest, Supplier } from '../merkez/tipler.ts';
 import { ONAYLI } from '../merkez/onayli.ts';
 import { ORNEK_LISTE } from '../tedarikciler/ornek.ts';
@@ -48,6 +49,14 @@ function ciz() {
   return render(<QueryClientProvider client={istemci}><MemoryRouter><Teklifler /></MemoryRouter></QueryClientProvider>);
 }
 const gonder = (p: HTMLElement) => { fireEvent.click(within(p).getByRole('button', { name: 'Tedarikçileri ekle' })); };
+// 4508 D3: tedarikçi adıyla aranıp eklenir; liste body altında açılır. Seçenek: [ad, ikinci satır].
+const ac = (p: HTMLElement) => { fireEvent.click(within(p).getByRole('button', { name: 'Tedarikçi ara' })); return within(screen.getByRole('listbox', { name: 'Tedarikçi ara' })); };
+const secenekleri = (p: HTMLElement) => {
+  const l = ac(p).getAllByRole('option').map((o) => [o.querySelector('span')?.textContent ?? '', o.querySelector('small')?.textContent ?? '']);
+  fireEvent.keyDown(screen.getByRole('combobox', { name: 'Tedarikçi ara ara' }), { key: 'Escape' });
+  return l;
+};
+const tedarikciSec = (p: HTMLElement, ad: string) => { fireEvent.click(ac(p).getByRole('option', { name: new RegExp(`^${ad}`) })); };
 
 describe('Yeni RFQ (4418 D8)', () => {
   it('yalnız teklif istenmemiş, kalemli taslak talep seçilir; boş gönderimde talep ve tedarikçi hatası, kayıt yok', async () => {
@@ -71,9 +80,8 @@ describe('Yeni RFQ (4418 D8)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Yeni RFQ' }));
     const p = await screen.findByRole('dialog', { name: 'Yeni RFQ' });
     fireEvent.change(within(p).getByRole('combobox', { name: /Talep/ }), { target: { value: 'a' } });
-    const kutular = within(p).getAllByRole('checkbox');
-    expect(kutular.map((k) => k.parentElement?.textContent)).toEqual(['ORN Bir', 'ORN İki']);
-    fireEvent.click(within(p).getByRole('checkbox', { name: 'ORN İki' }));
+    expect(secenekleri(p)).toEqual([['ORN Bir', 'Tedarikçi'], ['ORN İki', 'Tedarikçi']]);
+    tedarikciSec(p, 'ORN İki');
     const son = within(p).getByLabelText(/Son cevap tarihi/);
     fireEvent.change(son, { target: { value: addDays(todayStr(), -1) } });
     gonder(p);
@@ -82,7 +90,7 @@ describe('Yeni RFQ (4418 D8)', () => {
     fireEvent.change(son, { target: { value: addDays(todayStr(), 5) } });
     gonder(p);
     await vi.waitFor(() => { expect(kaydet).toHaveBeenCalledTimes(1); });
-    expect(kaydet).toHaveBeenCalledWith(S.requests['a'], ['f2'], addDays(todayStr(), 5));
+    expect(kaydet).toHaveBeenCalledWith(S.requests['a'], ['f2'], addDays(todayStr(), 5), { f2: ['k1'] });
     await vi.waitFor(() => { expect(git).toHaveBeenCalledWith('request', 'a', 'quotes'); });
   });
 
@@ -125,12 +133,11 @@ describe('Tedarikçi ekle (4442)', () => {
     render(<QueryClientProvider client={istemci}><MemoryRouter><YeniRfqPenceresi acik kapat={kapat} talep={S.requests['b']} /></MemoryRouter></QueryClientProvider>);
     const p = await screen.findByRole('dialog', { name: 'Tedarikçi ekle · RFQ-ORN-B' });
     expect(within(p).queryByRole('combobox', { name: /Talep/ })).toBeNull();
-    expect(within(p).getAllByRole('checkbox').map((k) => k.parentElement?.textContent)).toEqual(['ORN Üç', 'ORN İki']);
-    expect(within(p).getByText('Önerilen')).toBeTruthy();
+    expect(secenekleri(p)).toEqual([['ORN Üç', 'Önerilen'], ['ORN İki', 'Tedarikçi']]);
     expect((within(p).getByLabelText(/Son cevap tarihi/) as HTMLInputElement).value).toBe(addDays(todayStr(), 3));
-    fireEvent.click(within(p).getByRole('checkbox', { name: 'ORN Üç' }));
+    tedarikciSec(p, 'ORN Üç');
     gonder(p);
-    await vi.waitFor(() => { expect(kaydet).toHaveBeenCalledWith(S.requests['b'], ['f3'], addDays(todayStr(), 3)); });
+    await vi.waitFor(() => { expect(kaydet).toHaveBeenCalledWith(S.requests['b'], ['f3'], addDays(todayStr(), 3), { f3: ['k1'] }); });
     await vi.waitFor(() => { expect(kapat).toHaveBeenCalled(); });
     expect(git).not.toHaveBeenCalled();
   });
@@ -151,15 +158,220 @@ describe('Firma kartı kategorisi (4466)', () => {
       istemci.setQueryData(anahtarlar.oturum, null);
       render(<QueryClientProvider client={istemci}><MemoryRouter><YeniRfqPenceresi acik kapat={vi.fn()} talep={S.requests['b']} /></MemoryRouter></QueryClientProvider>);
       const p = await screen.findByRole('dialog', { name: 'Tedarikçi ekle · RFQ-ORN-B' });
-      expect(within(p).getAllByRole('checkbox').map((k) => k.parentElement?.textContent))
-        .toEqual(['ORN İki · Firma kartı: Isıl işlem', 'ORN Zirve · Firma kartı: Isıl işlem', 'ORN Akdeniz']);
-      expect(within(p).getByText('Önerilen')).toBeTruthy();
-      fireEvent.click(within(p).getByRole('checkbox', { name: 'ORN Zirve · Firma kartı: Isıl işlem' }));
+      expect(secenekleri(p)).toEqual([['ORN İki', 'Önerilen · Firma kartı: Isıl işlem'], ['ORN Zirve', 'Firma kartı: Isıl işlem'], ['ORN Akdeniz', 'Firma kartı']]);
+      tedarikciSec(p, 'ORN Zirve');
       gonder(p);
-      await vi.waitFor(() => { expect(kaydet).toHaveBeenCalledWith(S.requests['b'], ['21'], addDays(todayStr(), 3)); });
+      await vi.waitFor(() => { expect(kaydet).toHaveBeenCalledWith(S.requests['b'], ['21'], addDays(todayStr(), 3), { 21: ['k1'] }); });
     } finally {
       ONAYLI.veri = null;
       FIRMA_KARTLARI.splice(0, FIRMA_KARTLARI.length);
     }
+  });
+});
+
+// 4508 D3: tedarikçi adıyla aranıp eklenir; her tedarikçiye istenecek kalemler tabloda işaretlenir (varsayılan bütün kalemler).
+describe('Kalem bazlı tedarikçi seçimi (4508)', () => {
+  const ikiKalem = () => {
+    S.requests['b'] = talep({ id: 'b', no: 'ST-ORN-B', rfqNo: 'RFQ-ORN-B', status: 'rfq', rfqs: [],
+      items: [{ id: 'k1', materialId: null, name: 'ORN-K1', spec: '', qty: 1, unit: 'adet' }, { id: 'k2', materialId: null, name: 'ORN-K2', spec: '', qty: 2, unit: 'adet' }] as PurchaseRequest['items'] });
+    const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    istemci.setQueryData(anahtarlar.oturum, null);
+    render(<QueryClientProvider client={istemci}><MemoryRouter><YeniRfqPenceresi acik kapat={vi.fn()} talep={S.requests['b']} /></MemoryRouter></QueryClientProvider>);
+    return screen.findByRole('dialog', { name: 'Tedarikçi ekle · RFQ-ORN-B' });
+  };
+
+  it('arama adla süzer; eklenen tedarikçi listeden düşer ve tabloda bütün kalemleri işaretli gelir', async () => {
+    const p = await ikiKalem();
+    expect(within(p).getByText('Henüz tedarikçi seçilmedi.')).toBeTruthy();
+    const liste = ac(p);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Tedarikçi ara ara' }), { target: { value: 'iki' } });
+    expect(liste.getAllByRole('option').map((o) => o.querySelector('span')?.textContent)).toEqual(['ORN İki']);
+    fireEvent.click(liste.getByRole('option', { name: /^ORN İki/ }));
+    const satir = within(within(p).getByRole('table', { name: 'Tedarikçi ve kalemler' })).getByRole('row', { name: /ORN İki/ });
+    expect((within(satir).getByRole('checkbox', { name: 'ORN İki: ORN-K1' }) as HTMLInputElement).checked).toBe(true);
+    expect((within(satir).getByRole('checkbox', { name: 'ORN İki: ORN-K2' }) as HTMLInputElement).checked).toBe(true);
+    expect(within(satir).getByText('2/2 kalem')).toBeTruthy();
+    expect((within(satir).getByRole('button', { name: 'Tüm kalemler' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(secenekleri(p).map((x) => x[0])).toEqual(['ORN Bir']);
+  });
+
+  it('kaldırılan kalem kayda yansır; Tüm kalemler geri işaretler; kaldır satırı siler', async () => {
+    const kaydet = vi.spyOn(ui, 'tedarikcileriEkle').mockImplementation(() => undefined);
+    const p = await ikiKalem();
+    tedarikciSec(p, 'ORN Bir');
+    tedarikciSec(p, 'ORN İki');
+    fireEvent.click(within(p).getByRole('checkbox', { name: 'ORN Bir: ORN-K1' }));
+    expect(within(p).getByText('1/2 kalem')).toBeTruthy();
+    fireEvent.click(within(p).getByRole('checkbox', { name: 'ORN İki: ORN-K2' }));
+    fireEvent.click(within(within(p).getByRole('row', { name: /ORN İki/ })).getByRole('button', { name: 'Tüm kalemler' }));
+    expect((within(p).getByRole('checkbox', { name: 'ORN İki: ORN-K2' }) as HTMLInputElement).checked).toBe(true);
+    gonder(p);
+    await vi.waitFor(() => { expect(kaydet).toHaveBeenCalledWith(S.requests['b'], ['f1', 'f2'], addDays(todayStr(), 3), { f1: ['k2'], f2: ['k1', 'k2'] }); });
+    kaydet.mockClear();
+    fireEvent.click(within(p).getByRole('button', { name: 'ORN İki kaldır' }));
+    expect(within(p).queryByRole('row', { name: /ORN İki/ })).toBeNull();
+  });
+
+  it('kalemi kalmayan tedarikçi kaydı durdurur; satırda "Kalem seçin" görünür', async () => {
+    const kaydet = vi.spyOn(ui, 'tedarikcileriEkle').mockImplementation(() => undefined);
+    const p = await ikiKalem();
+    tedarikciSec(p, 'ORN Bir');
+    fireEvent.click(within(p).getByRole('checkbox', { name: 'ORN Bir: ORN-K1' }));
+    fireEvent.click(within(p).getByRole('checkbox', { name: 'ORN Bir: ORN-K2' }));
+    expect(within(p).getByText('Kalem seçin')).toBeTruthy();
+    gonder(p);
+    await vi.waitFor(() => { expect(within(p).getByText('Her tedarikçi için en az bir kalem seçin.')).toBeTruthy(); });
+    expect(kaydet).not.toHaveBeenCalled();
+  });
+
+  it('tedarikcileriEkle: yeni istek talep sırasıyla seçimi taşır; seçimli istekte birleşir; eski (bütün kalemler) istek öyle kalır', () => {
+    S.requests['a'] = { ...S.requests['a']!, items: [...S.requests['a']!.items, { id: 'k2', materialId: null, name: 'ORN-K2', spec: '', qty: 1, unit: 'adet' }] as PurchaseRequest['items'],
+      status: 'rfq', rfqs: [{ supplierId: 'f1', sentAt: null, dueDate: '2026-11-05', items: ['k2'] }, { supplierId: 'f2', sentAt: null, dueDate: '2026-11-05' }] };
+    S.suppliers['f3'] = { id: 'f3', name: 'ORN Üç', categories: [] } as unknown as Supplier;
+    const gun = addDays(todayStr(), 4);
+    ui.tedarikcileriEkle(S.requests['a'], ['f1', 'f2', 'f3'], gun, { f1: ['k1'], f2: ['k1'], f3: ['k2', 'k1'] });
+    expect(S.requests['a']!.rfqs).toEqual([
+      { supplierId: 'f1', sentAt: null, dueDate: gun, items: ['k1', 'k2'] },
+      { supplierId: 'f2', sentAt: null, dueDate: gun },
+      { supplierId: 'f3', sentAt: null, dueDate: gun, items: ['k1', 'k2'] },
+    ]);
+  });
+});
+
+// 4508 D4: CORE'da olmayan firma Logo'da da aranır; seçilince Logo'dan alma penceresi açılır, kayıtla firma tabloya gelir.
+// Parçalar müşteri-tedarikçinin; burada yerine sahte parça kurulur (arama metnine göre cari, pencere iki düğme).
+describe("Logo'da arama (4508 D4)", () => {
+  const LOGO: LogoCariSecenegi = { logoKayitNo: 5, kod: '320.ORN.05', ad: 'ORN Logo Firma', kaynak: null };
+  const durum = { ileti: null as string | null, araniyor: false };
+  const aranan: string[] = [];
+  function AlmaPenceresi({ secenek, kapat, alindi }: FirmaLogoAlmaOzellikleri) {
+    return (
+      <div role="dialog" aria-label={`Logo'dan al ${secenek.kod}`}>
+        <button type="button" onClick={() => { alindi({ id: 77, kod: secenek.kod, ad: secenek.ad }); }}>Logo kaydet</button>
+        <button type="button" onClick={kapat}>Logo vazgeç</button>
+      </div>
+    );
+  }
+  beforeEach(() => {
+    durum.ileti = null; durum.araniyor = false; aranan.length = 0;
+    firmaLogoParcalariniKur({
+      useArama: (metin) => { aranan.push(metin); return { secenekler: metin.trim().length >= 3 ? [LOGO] : [], ileti: durum.ileti, araniyor: durum.araniyor }; },
+      AlmaPenceresi,
+    });
+  });
+  afterEach(() => { firmaLogoParcalariniKur(null); FIRMA_KARTLARI.splice(0, FIRMA_KARTLARI.length); });
+  const pencereAc = async () => {
+    S.requests['b'] = talep({ id: 'b', no: 'ST-ORN-B', rfqNo: 'RFQ-ORN-B', status: 'rfq', rfqs: [] });
+    const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    istemci.setQueryData(anahtarlar.oturum, null);
+    render(<QueryClientProvider client={istemci}><MemoryRouter><YeniRfqPenceresi acik kapat={vi.fn()} talep={S.requests['b']} /></MemoryRouter></QueryClientProvider>);
+    return screen.findByRole('dialog', { name: 'Tedarikçi ekle · RFQ-ORN-B' });
+  };
+  const yaz = (metin: string) => { fireEvent.change(screen.getByRole('combobox', { name: 'Tedarikçi ara ara' }), { target: { value: metin } }); };
+
+  it('yazınca Logo carisi "Logo · kod" satırıyla gelir; seçilince alma penceresi açılır, kayıtla firma bütün kalemleriyle tabloya gelir ve kaydedilir', async () => {
+    const kaydet = vi.spyOn(ui, 'tedarikcileriEkle').mockImplementation(() => undefined);
+    const p = await pencereAc();
+    const liste = ac(p);
+    expect(liste.queryByRole('option', { name: /ORN Logo Firma/ })).toBeNull();
+    yaz('ORN');
+    expect(aranan.at(-1)).toBe('ORN');
+    const satir = liste.getByRole('option', { name: /ORN Logo Firma/ });
+    expect(satir.querySelector('small')?.textContent).toBe('Logo · 320.ORN.05');
+    fireEvent.click(satir);
+    fireEvent.click(await screen.findByRole('button', { name: 'Logo kaydet' }));
+    expect(screen.queryByRole('dialog', { name: "Logo'dan al 320.ORN.05" })).toBeNull();
+    expect((within(p).getByRole('checkbox', { name: 'ORN Logo Firma: ORN-K1' }) as HTMLInputElement).checked).toBe(true);
+    expect(FIRMA_KARTLARI).toEqual([{ id: '77', ad: 'ORN Logo Firma' }]);
+    gonder(p);
+    await vi.waitFor(() => { expect(kaydet).toHaveBeenCalledWith(S.requests['b'], ['77'], addDays(todayStr(), 3), { 77: ['k1'] }); });
+  });
+
+  it('tedarikçi ve firma kartı yokken de seçici durur: "Tedarikçi bulunamadı", yazınca Logo carisi gelir', async () => {
+    S.suppliers = {};
+    const p = await pencereAc();
+    expect(within(p).getByText("Tedarikçi bulunamadı; adını yazıp Logo'da arayın.")).toBeTruthy();
+    ac(p);
+    yaz('ORN');
+    expect(screen.getAllByRole('option').map((o) => o.querySelector('span')?.textContent)).toEqual(['ORN Logo Firma']);
+  });
+
+  it('alma penceresinden vazgeçmek tabloyu değiştirmez; kapanan arama metni boşa döner', async () => {
+    const p = await pencereAc();
+    ac(p);
+    yaz('ORN');
+    fireEvent.click(screen.getByRole('option', { name: /ORN Logo Firma/ }));
+    expect(aranan.at(-1)).toBe('');
+    fireEvent.click(await screen.findByRole('button', { name: 'Logo vazgeç' }));
+    expect(within(p).getByText('Henüz tedarikçi seçilmedi.')).toBeTruthy();
+    expect(FIRMA_KARTLARI).toEqual([]);
+  });
+
+  it('Logo iletisi ve aranıyor durumu listenin altında; CORE seçimi çalışmayı sürdürür', async () => {
+    durum.ileti = 'Logo bağlantısı kapalı.';
+    const p = await pencereAc();
+    const liste = ac(p);
+    expect(screen.queryByText('Logo bağlantısı kapalı.')).toBeNull();
+    yaz('ORN B');
+    expect(screen.getByRole('status').textContent).toBe('Logo bağlantısı kapalı.');
+    fireEvent.click(liste.getByRole('option', { name: /^ORN Bir/ }));
+    expect(within(p).getByRole('row', { name: /ORN Bir/ })).toBeTruthy();
+    durum.araniyor = true;
+    ac(p);
+    yaz('ORN');
+    expect(screen.getByRole('status').textContent).toBe("Logo'da aranıyor…");
+  });
+});
+
+// 4508 D6 (4513 b, madde 7): liste süzülmez; onaylılar grubun üstünde, durum ikinci satırda; onaylı olmayan seçilince uyarı, kayıt engellenmez.
+describe('Tedarikçi değerlendirme durumu (4508 D6)', () => {
+  const ciz6 = async (td: { id: number; durum: string | null }[] | null) => {
+    S.requests['b'] = talep({ id: 'b', no: 'ST-ORN-B', rfqNo: 'RFQ-ORN-B', status: 'rfq', rfqs: [] });
+    S.suppliers = Object.fromEntries([['11', 'ORN A Aday'], ['12', 'ORN B Yok'], ['13', 'ORN C Onayli'], ['14', 'ORN D Aski']]
+      .map(([id, name]) => [id, { id, name, categories: [] } as unknown as Supplier]));
+    vi.spyOn(api, 'get').mockImplementation((yol: string) => (yol === '/kalite-merkezi/tedarikci-degerlendirmeleri' && td !== null
+      ? Promise.resolve({ firmalar: td.map((x) => ({ ...x, kod: null, ad: '' })) }) : Promise.reject(new Error('yok'))) as never);
+    const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    istemci.setQueryData(anahtarlar.oturum, null);
+    render(<QueryClientProvider client={istemci}><MemoryRouter><YeniRfqPenceresi acik kapat={vi.fn()} talep={S.requests['b']} /></MemoryRouter></QueryClientProvider>);
+    return screen.findByRole('dialog', { name: 'Tedarikçi ekle · RFQ-ORN-B' });
+  };
+  const bizim = (p: HTMLElement) => secenekleri(p).filter(([ad]) => /^ORN [ABCD] /.test(ad ?? ''));
+  const TD = [{ id: 11, durum: 'aday' }, { id: 13, durum: 'onayli' }, { id: 14, durum: 'askida' }];
+
+  it('6c: onaylı üstte, ötekiler ad sırasıyla; değerlendirmesi olmayan "Değerlendirme yok"; hiçbiri gizlenmez', async () => {
+    const p = await ciz6(TD);
+    await vi.waitFor(() => { expect(bizim(p)[0]![1]).toContain('Onaylı'); });
+    expect(bizim(p)).toEqual([
+      ['ORN C Onayli', 'Tedarikçi · Onaylı'], ['ORN A Aday', 'Tedarikçi · Aday'], ['ORN B Yok', 'Tedarikçi · Değerlendirme yok'], ['ORN D Aski', 'Tedarikçi · Askıda'],
+    ]);
+  });
+
+  it('6b: onaylı olmayan ve siparişe kapalı firma seçilir, rozet ve uyarı görünür; kayıt dördünü de ekler', async () => {
+    const kaydet = vi.spyOn(ui, 'tedarikcileriEkle').mockImplementation(() => undefined);
+    const p = await ciz6(TD);
+    await vi.waitFor(() => { expect(bizim(p)[0]![1]).toContain('Onaylı'); });
+    for (const ad of ['ORN A Aday', 'ORN B Yok', 'ORN C Onayli', 'ORN D Aski']) tedarikciSec(p, ad);
+    const satir = (ad: string) => within(p).getByRole('rowheader', { name: new RegExp(`^${ad}`) });
+    expect(within(satir('ORN A Aday')).getByRole('note').textContent).toBe('Onaylı değil (Aday); teklif istenebilir, seçim kaydedilir.');
+    expect(within(satir('ORN B Yok')).getByText('Değerlendirme yok')).toBeTruthy();
+    expect(within(satir('ORN B Yok')).getByRole('note').textContent).toBe('Değerlendirmesi yok; teklif istenebilir, seçim kaydedilir.');
+    expect(within(satir('ORN D Aski')).getByText('Askıda')).toBeTruthy();
+    expect(within(satir('ORN D Aski')).getByRole('note').textContent).toBe('Onaylı değil (Askıda); teklif istenebilir ama bu firmaya sipariş verilemez.');
+    expect(within(satir('ORN C Onayli')).getByText('Onaylı')).toBeTruthy();
+    expect(within(satir('ORN C Onayli')).queryByRole('note')).toBeNull();
+    gonder(p);
+    await vi.waitFor(() => { expect(kaydet).toHaveBeenCalledOnce(); });
+    expect(kaydet.mock.calls[0]![1]).toEqual(['11', '12', '13', '14']);
+  });
+
+  it('değerlendirme listesi okunamazsa durum bilinmez: ad sırası, rozet ve uyarı yok', async () => {
+    const p = await ciz6(null);
+    expect(bizim(p).map(([ad, alt]) => [ad, alt])).toEqual([
+      ['ORN A Aday', 'Tedarikçi'], ['ORN B Yok', 'Tedarikçi'], ['ORN C Onayli', 'Tedarikçi'], ['ORN D Aski', 'Tedarikçi'],
+    ]);
+    tedarikciSec(p, 'ORN B Yok');
+    expect(within(p).queryByText('Değerlendirme yok')).toBeNull();
+    expect(within(p).queryByRole('note')).toBeNull();
   });
 });

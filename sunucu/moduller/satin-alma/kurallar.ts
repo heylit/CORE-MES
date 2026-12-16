@@ -209,6 +209,11 @@ export const ILETILER = {
   kilitliBasamak: 'Onaydaki ya da siparişi verilmiş talepte kademeli fiyat değişmez.',
   formKalemiKilitli: 'Onaydaki, siparişi verilmiş ya da iptal edilmiş talepte teklif formunun kalem bilgisi değişmez.',
   formKalemiYok: 'Formdaki kalemlerden biri bu talepte yok; sayfayı yenileyip yeniden deneyin.',
+  istekKalemsiz: 'Teklif istenen her tedarikçi için en az bir kalem seçin.',
+  istekKalemiYok: 'Teklif isteğindeki kalemlerden biri bu talepte yok; sayfayı yenileyip yeniden deneyin.',
+  istenmeyenFiyat: 'Bu tedarikçiden istenmeyen kaleme fiyat yazılamaz; önce kalemi teklif isteğine ekleyin.',
+  istenmeyenKarar: 'Karar, tedarikçiden istenmeyen kalemi ona veremez.',
+  teklifliKalemCikmaz: 'Teklifi gelmiş kalem teklif isteğinden çıkarılamaz.',
   basamakEnAz: 'Üst basamağın eşiği 1. basamaktan (en az miktar) büyük olur.',
   kartsizSiparis: (adlar: readonly string[]): string => `Kart bekleyen kalemle sipariş verilmez; önce kalemi malzeme kartına bağlayın: ${adlar.join(', ')}. Malzemeler bölümünde kartı "Kataloğa ekle" ile ekleyin, sonra "Kataloğa bağla" ile kalemi seçin.`,
   siparisliKalem: (adlar: readonly string[]): string => `Siparişi verilmiş kalemin miktarı ve birimi kaydetle değişmez, kalem silinmez: ${adlar.join(', ')}. Siparişteki "Kalemi değiştir" ile gerekçe yazarak değiştirin (onay yetkisi gerekir).`,
@@ -394,7 +399,8 @@ const satinAlmaIzi = (t: TalepYazimi): string => {
   };
   return izi({
     teklifler: t.teklifler.map((q) => ({ ...q, fiyatlar: sirali(q.fiyatlar, (f) => f.kalemId) })),
-    teklifIstekleri: sirali(t.teklifIstekleri, (r) => String(r.firmaId)),
+    // 4508: okunan "yeniden gönderilecek" sunucunundur; null ya da gelmeyen seçim "değişmedi"dir (eski istek ve eski istemci), fark sayılmaz.
+    teklifIstekleri: sirali(t.teklifIstekleri, (r) => String(r.firmaId)).map(({ yenidenGonderilecek: _y, kalemIdleri, ...r }) => ({ ...r, ...(kalemIdleri == null ? {} : { kalemIdleri }) })),
     senaryolar: t.senaryolar.map((s) => ({ id: s.id, ad: s.ad, paylar: sirali(s.paylar, (p) => p.kalemId + p.teklifId), dengeler: sirali(s.dengeler, (d) => d.kalemId) })),
     agirliklar: t.agirliklar, karar: k,
   });
@@ -518,6 +524,43 @@ const basamakIzi = (t: Pick<TalepYazimi, 'teklifler'>): string =>
   JSON.stringify(t.teklifler.flatMap((q) => q.fiyatlar.flatMap((f) => (f.basamaklar ?? []).map((b) => `${q.id}/${f.kalemId}/${Number(b.esik)}/${Number(b.birimFiyat)}`))).sort());
 // 2974-1 a: ilk basamak satırın kendisidir ve eşiği en az miktardır; üst basamak onun altında ya da eşitinde olursa hiç seçilmez
 // ama toplamı değiştirir. Ekranla aynı kural sunucuda da: korunan (gönderilmeyen) en az miktar dahil.
+// 4508: seçimli teklif isteği en az bir kalem taşır ve yalnız talebin kalemlerini ister. Boş seçim iş kuralı (422), talepte hiç olmamış kalem
+// bozuk istektir (400). Aynı kayıtta silinen kalem seçimde kalabilir (eski istemci): satırı yazılmaz, kalem silmeyle aynı sonuç. null ya da
+// gelmeyen seçim var olan isteği korur, denetlenmez; okunduğu gibi geri gelen seçim de (teklifli isteğin kalemleri gitmişse boş kalabilir).
+type IstekKalemGirdisi = Pick<TalepYazimi, 'kalemler' | 'teklifIstekleri'> & Partial<Pick<TalepYazimi, 'teklifler' | 'karar'>>;
+// 4508: seçimli istekte firmanın fiyatı ve karardaki payı yalnız istenen kalemlerdedir ("İstenmedi" yalnız gösterim değil, yazmada da
+// tutulur). Yazmada gelmeyen ya da null seçim var olan seçimi korur (eski istemci); yeni istek bütün kalemlerdir.
+export function teklifIstegiKalemReddi(t: IstekKalemGirdisi, eski: IstekKalemGirdisi | null): { ileti: string; bicim: boolean } | null {
+  const kalemler = new Set([...t.kalemler, ...(eski?.kalemler ?? [])].map((x) => x.id));
+  const oncekiSecim = new Map((eski?.teklifIstekleri ?? []).map((r) => [r.firmaId, r.kalemIdleri ?? null]));
+  const onceki = new Map([...oncekiSecim].map(([f, k]) => [f, k?.join(',')]));
+  for (const r of t.teklifIstekleri) {
+    if (r.kalemIdleri == null) continue;
+    if (r.kalemIdleri.some((x) => !kalemler.has(x))) return { ileti: ILETILER.istekKalemiYok, bicim: true };
+    if (r.kalemIdleri.length === 0 && onceki.get(r.firmaId) !== '') return { ileti: ILETILER.istekKalemsiz, bicim: false };
+  }
+  // Firmanın geçerli seçimi: gelen dizi, yoksa önceki seçim; ikisi de yoksa (eski ya da yeni istek) bütün kalemler, denetim yok.
+  const secim = new Map(t.teklifIstekleri.map((r) => [r.firmaId, r.kalemIdleri ?? oncekiSecim.get(r.firmaId) ?? null]));
+  const istenmez = (firmaId: number | null, kalemId: string): boolean => {
+    const k = firmaId === null ? null : secim.get(firmaId) ?? null;
+    return k !== null && !k.includes(kalemId);
+  };
+  for (const q of t.teklifler ?? []) {
+    for (const f of q.fiyatlar) {
+      if (!istenmez(q.firmaId, f.kalemId)) continue;
+      // Önceden istenmiş, şimdi çıkarılan kalemin fiyatı varsa çıkarma reddedilir; hiç istenmemiş kaleme fiyat biçim hatasıdır.
+      const once = q.firmaId === null ? undefined : oncekiSecim.get(q.firmaId);
+      const cikarildi = once === null || (once !== undefined && once.includes(f.kalemId));
+      return cikarildi ? { ileti: ILETILER.teklifliKalemCikmaz, bicim: false } : { ileti: ILETILER.istenmeyenFiyat, bicim: true };
+    }
+  }
+  const firmasi = new Map((t.teklifler ?? []).map((q) => [q.id, q.firmaId]));
+  if (t.karar?.mod === 'bolunmus' && t.karar.bolunme.some((b) => istenmez(firmasi.get(b.teklifId) ?? null, b.kalemId))) {
+    return { ileti: ILETILER.istenmeyenKarar, bicim: true };
+  }
+  return null;
+}
+
 export function basamakEsigiReddi(t: Pick<TalepYazimi, 'teklifler'>): string | null {
   const ihlal = t.teklifler.some((q) => q.fiyatlar.some((f) =>
     f.enAzMiktar != null && (f.basamaklar ?? []).some((b) => ondalikKiyas(b.esik, f.enAzMiktar!) <= 0)));
@@ -535,7 +578,10 @@ export function degisiklikTuru(eski: TalepYazimi, yeni: TalepYazimi): Degisiklik
   const eskiOnaylar = new Set(eski.onaylar.map((o) => o.id));
   const onay = yeni.onaylar.some((o) => !eskiOnaylar.has(o.id));
   const govde = govdeIzi(eski, onay) !== govdeIzi(yeni, onay);
-  return { onay, govde, satinAlma: satinAlmaIzi(eski) !== satinAlmaIzi(yeni) };
+  // 4508 (Risk D5): gelmeyen ya da null seçim var olan seçimi korur (yazma yolu); izde de eskisiyle doldurulur, eski istemcinin kaydı satın alma işi sayılmaz.
+  const eskiSecim = new Map(eski.teklifIstekleri.map((r) => [r.firmaId, r.kalemIdleri]));
+  const doldurulmus = { ...yeni, teklifIstekleri: yeni.teklifIstekleri.map((r) => (r.kalemIdleri == null ? { ...r, kalemIdleri: eskiSecim.get(r.firmaId) ?? null } : r)) };
+  return { onay, govde, satinAlma: satinAlmaIzi(eski) !== satinAlmaIzi(doldurulmus) };
 }
 
 // Gereken işlemleri kullanıcının işlemleriyle karşılaştırır. Kendi taslağını düzenleyen talep eden `talep-ac` ile yetinir (SAT-82: yalnız taslak).
@@ -883,6 +929,11 @@ export const askidakiTedarikciReddi = (adlar: readonly string[]): string | null 
 // firma reddedilmez.
 export const kaliteSiparisReddi = (durum: TdDurumu | null | undefined): boolean =>
   durum !== null && durum !== undefined && TD_SECILEBILIRLIK[durum].siparis === 'hayir';
+// 4508 D6 (4513 b, madde 7): teklif isteğinde süzgeç yok; teklif seçilebilirliği "uyarı" olan firmaya istek eklenince iz yazılır (o anki
+// durum). Değerlendirmesi olmayan firma da uyarıdır ("kayit_yok"). Onaylı ve kapsam dışı firmada iz yoktur.
+export const TEKLIF_SECIM_KAYIT_YOK = 'kayit_yok';
+export const teklifSecimIzi = (durum: TdDurumu | undefined): string | null =>
+  (durum === undefined ? TEKLIF_SECIM_KAYIT_YOK : TD_SECILEBILIRLIK[durum].teklif === 'evet' ? null : durum);
 // #375: kalem kartsızsa "kart bekliyor"dur; kart bağlanmadan talep siparişe dönmez (SA2 b: kopya tutulmaz, kartsız alım
 // stokta teslim alınamaz ve Logo'ya gidemez).
 export function kartsizSiparisReddi(eski: TalepDurumu, yeni: TalepDurumu, kalemler: readonly { ad: string; katalogId: string | null }[]): string | null {

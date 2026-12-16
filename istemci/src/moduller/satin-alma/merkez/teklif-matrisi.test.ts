@@ -4,7 +4,7 @@ import type { PurchaseRequest, Quote } from './tipler.ts';
 import { S, bump } from './store.ts';
 import { DEFAULT_SETTINGS } from './constants.ts';
 import { faizsizNotu, teklifMatrisi, toplamaAsamasi } from './teklif-matrisi.ts';
-import { hedefKuru } from './calc.ts';
+import { evaluate, hedefKuru } from './calc.ts';
 
 // 4418 D4: teklif toplama sayfasının kalem x tedarikçi tablosu ve aşaması.
 const teklif = (id: string, firma: string, fiyatlar: Record<string, number>, ek: Partial<Quote> = {}): Quote => ({
@@ -140,5 +140,26 @@ describe('teklifMatrisi kur kaynağı ve etiket (4510 Risk 1, 3, 4)', () => {
     expect(h.f1!.bugunEnIyi || h.f2!.bugunEnIyi).toBe(false);
     expect(faizsizNotu(teklif('q', 'f', {}, { payDays: null as unknown as number }), false)).toBe('vade girilmedi, peşin sayıldı');
     expect(faizsizNotu(teklif('q', 'f', {}, { payDays: 0 }), false)).toBe('peşin; iskonto dahil');
+  });
+});
+
+// 4508 D5: firmadan istenmeyen kalem hücresi "İstenmedi"; yalnız gösterimdir: tek tedarikçi uygunluğu bütün kalemlere göre kalır (Risk 3).
+describe('İstenmedi (4508 D5)', () => {
+  it('seçimli istekte istenmeyen kalem istenmedi; eski (bütün kalemler) istek ve isteği olmayan firma istenmedi değil', () => {
+    const r = talep({ rfqs: [{ supplierId: 'f1', sentAt: null, dueDate: '', items: ['k1'] }, { supplierId: 'f2', sentAt: null, dueDate: '', items: null }] });
+    const m = teklifMatrisi(r, ['f1', 'f2', 'f3'], true);
+    expect(m.map((s) => [s.hucreler['f1']!.istenmedi, s.hucreler['f2']!.istenmedi, s.hucreler['f3']!.istenmedi])).toEqual([[false, false, false], [true, false, false]]);
+  });
+
+  it('A yalnız K1 istendi ve ucuz: A tek başına en iyi olmaz (bütün kalemleri veren önce); K1 kalem bazlı bölmede A\'dan', () => {
+    const r = talep({
+      rfqs: [{ supplierId: 'fa', sentAt: null, dueDate: '', items: ['k1'] }, { supplierId: 'fb', sentAt: null, dueDate: '', items: null }],
+      quotes: [teklif('qa', 'fa', { k1: 1 }), teklif('qb', 'fb', { k1: 100, k2: 100 })],
+    });
+    S.settings = { ...DEFAULT_SETTINGS }; bump();
+    const ev = evaluate(r);
+    expect(ev.ranking[0]!.q.id).toBe('qb');
+    expect(ev.ranking.find((x) => x.q.id === 'qa')!.c.covered).toBe(1);
+    expect(ev.split?.plan.assign).toEqual({ k1: 'qa', k2: 'qb' });
   });
 });
