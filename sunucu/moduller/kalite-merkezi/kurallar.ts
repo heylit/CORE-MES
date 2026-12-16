@@ -27,6 +27,13 @@ export const UYGUNSUZLUK_KOLEKSIYONU: KaliteMerkeziKoleksiyonu = 'ncr';
 export const UYGUNSUZLUK_KAPALI = 'Kapalı';
 export const TEDARIKCI_KOLEKSIYONU: KaliteMerkeziKoleksiyonu = 'sup';
 export const TEDARIKCI_ASKIDA = 'Askıda';
+// 4513 D6 (KURGU 6c): eski "Onay durumu" alanı salt okunurdur; geçiş göçü onu değerlendirme durumuna kopyaladı. Gövdede alan varsa ve
+// önceki değerden farklıysa (boş ve eksik aynı sayılır) değişiklik reddedilir; alanı hiç göndermeyen yazma serbesttir.
+export function tedarikciOnayiDegisiyor(onceki: Record<string, unknown> | null, govde: Record<string, unknown>): boolean {
+  if (!('onay' in govde)) return false;
+  const yalin = (v: unknown): unknown => (v === undefined || v === null || v === '' ? null : v);
+  return yalin(govde.onay) !== yalin(onceki?.onay);
+}
 
 export const ILETILER = {
   ilkParcaAdimi: 'İlk parça kararının adımı bu üretim emrine ait değil.',
@@ -41,6 +48,7 @@ export const ILETILER = {
   tedarikciFirmasi: 'Tedarikçi kaydının firması Müşteri-Tedarikçi\'de aktif bir tedarikçi firma olmalı.',
   onayUcu: 'Onay ve kapanış alanları kayıt yazmayla değişmez; onay yetkisiyle kaydedilir.',
   onayDegeri: 'Onay ya da durum değeri geçersiz.',
+  tedarikciOnayiTasindi: 'Tedarikçi onay durumu artık Satın alma > Tedarikçiler > Değerlendirme\'de değişir.',
   onayliForm: 'Onaylanmış form değiştirilemez ve silinemez; önce onayı geri alın.',
   onayliDegil: 'Form onaylı değil; geri alınacak onay yok.',
   formYok: 'Form bulunamadı.',

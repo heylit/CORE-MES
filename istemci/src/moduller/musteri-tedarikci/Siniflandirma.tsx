@@ -6,7 +6,7 @@ const SINIFLANDIRMA_NOT_SINIRI = 200;
 import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Pencere, Rozet, useBildirim } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { TUR_BASLIGI, anahtar, kategoriAdi, turGruplari, useFirmaSiniflandirmasi, useSiniflandirmaSecenekleri } from './siniflandirma.ts';
+import { FAALIYET_ADLARI, FAALIYET_SIRASI, TUR_BASLIGI, anahtar, kategoriAdi, turGruplari, useFirmaSiniflandirmasi, useSiniflandirmaSecenekleri } from './siniflandirma.ts';
 import { surumCakismasiMi, useKorumaliEkleme, yazmaIletisi } from './yazma.ts';
 
 type KategoriTuru = SiniflandirmaCevabi['kategoriler'][number]['tur'];
@@ -40,6 +40,8 @@ function useKaydet(firmaId: number, kapat: () => void) {
 export function SiniflandirmaPenceresi({ firmaId, mevcut, kapat }: { firmaId: number; mevcut: SiniflandirmaCevabi; kapat: () => void }) {
   const secenekler = useSiniflandirmaSecenekleri();
   const [sektorler, sektorYaz] = useState<string[]>(mevcut.sektorler.map((s) => s.kod));
+  const [faaliyet, faaliyetYaz] = useState(mevcut.faaliyetTurleri);
+  const faaliyetEksik = mevcut.faaliyetZorunlu && faaliyet.length === 0;
   const [notlar, notYaz] = useState<Record<string, string>>(
     Object.fromEntries(mevcut.kategoriler.map((k) => [anahtar(k.tur, k.kod), k.aciklama ?? ''])),
   );
@@ -59,7 +61,7 @@ export function SiniflandirmaPenceresi({ firmaId, mevcut, kapat }: { firmaId: nu
       const [tur, kod] = a.split('|') as [KategoriTuru, string];
       return { tur, kod, aciklama: aciklama.trim() === '' ? null : aciklama.trim() };
     });
-    kaydet.mutate({ kategoriler, sektorler, surum: mevcut.surum });
+    kaydet.mutate({ kategoriler, sektorler, faaliyetTurleri: FAALIYET_SIRASI.filter((t) => faaliyet.includes(t)), surum: mevcut.surum });
   };
   const notAlani = (a: string, ad: string) => secili(a) && (
     <Girdi etiket={`${ad} notu`} placeholder="Örn. standart, en büyük parça, malzeme" maxLength={SINIFLANDIRMA_NOT_SINIRI}
@@ -74,7 +76,7 @@ export function SiniflandirmaPenceresi({ firmaId, mevcut, kapat }: { firmaId: nu
       alt={(
         <>
           <Dugme onClick={kapat}>Vazgeç</Dugme>
-          <Dugme tur="birincil" simge="check" disabled={veri?.agacVar !== true} yukleniyor={kaydet.isPending} onClick={gonder}>Kaydet</Dugme>
+          <Dugme tur="birincil" simge="check" disabled={veri?.agacVar !== true || faaliyetEksik} yukleniyor={kaydet.isPending} onClick={gonder}>Kaydet</Dugme>
         </>
       )}
     >
@@ -83,6 +85,16 @@ export function SiniflandirmaPenceresi({ firmaId, mevcut, kapat }: { firmaId: nu
       {veri && !veri.agacVar && <DurumKutusu durum="hata" mesaj="Kategori listesi okunamadı; sınıflandırma şimdi kaydedilemez." />}
       {veri?.agacVar === true && (
         <div className="tc-mt-snf-form">
+          <fieldset className="tc-mt-snf-grup">
+            <legend>Faaliyet türü{mevcut.faaliyetZorunlu && ' *'}</legend>
+            <p className="tc-mt-snf-ipucu">{mevcut.faaliyetZorunlu ? 'Tedarikçide en az bir tür seçilir; tedarikçi değerlendirmesi buna göre yapılır.' : 'Firmanın yaptığı iş türü.'}</p>
+            <div className="tc-mt-snf-kutular">
+              {FAALIYET_SIRASI.map((t) => (
+                <IsaretKutusu key={t} etiket={FAALIYET_ADLARI[t]} checked={faaliyet.includes(t)}
+                  onChange={(o) => { const acik = o.target.checked; faaliyetYaz((l) => (acik ? [...l, t] : l.filter((x) => x !== t))); }} />
+              ))}
+            </div>
+          </fieldset>
           <fieldset className="tc-mt-snf-grup">
             <legend>Sektör</legend>
             <p className="tc-mt-snf-ipucu">Firmanın çalıştığı ya da hizmet verdiği sektörler.</p>
@@ -148,6 +160,14 @@ export function SiniflandirmaBolumu({ firmaId, yazabilir }: { firmaId: number; y
       {s.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(s.error, 'Sınıflandırma alınamadı')} yenile={() => { void s.refetch(); }} />}
       {d && (
         <div className="tc-mt-snf-ozet">
+          <div className="tc-mt-snf-satir">
+            <span className="tc-mt-snf-etiket">Faaliyet türü</span>
+            <span className="tc-mt-rozetler">
+              {d.faaliyetTurleri.length === 0
+                ? <span className="tc-mt-yok">{d.faaliyetZorunlu ? 'yok, tedarikçide zorunlu' : 'yok'}</span>
+                : d.faaliyetTurleri.map((t) => <Rozet key={t} gorunum="cizgi">{FAALIYET_ADLARI[t]}</Rozet>)}
+            </span>
+          </div>
           <div className="tc-mt-snf-satir">
             <span className="tc-mt-snf-etiket">Sektör</span>
             <span className="tc-mt-rozetler">

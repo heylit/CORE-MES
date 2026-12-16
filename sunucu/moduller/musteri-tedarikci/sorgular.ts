@@ -5,7 +5,7 @@ import { zamanMetni } from '#cekirdek/zaman.ts';
 import { icindeDeseni } from '#paylasilan/kayit-aramasi.ts';
 import type { KategoriAgaciTuru } from '#paylasilan/sozlesme/kategori-agaci-sabitleri.ts';
 import type {
-  Adres, AdresKimligi, EllePuanTuru, Firma, FirmaKimligi, FirmaSatiri, FirmaTuru, KarneAgirliklari, KarneBilesenSatiri, KarneOlayKaynagi,
+  Adres, AdresKimligi, EllePuanTuru, FaaliyetTuru, Firma, FirmaKimligi, FirmaSatiri, FirmaTuru, KarneAgirliklari, KarneBilesenSatiri, KarneOlayKaynagi,
   KarneSinifi, LotKarari, MusteriSinifi,
 } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 
@@ -240,6 +240,18 @@ export async function kategoriYaz(
 export async function sektorYaz(db: Db, firmaId: number, sil: readonly string[], ekle: readonly string[]): Promise<void> {
   if (sil.length > 0) await db.sorgu('DELETE FROM musteri_tedarikci_firma_sektoru WHERE firma_id = $1 AND sektor_kodu = ANY($2::text[])', [firmaId, sil]);
   for (const kod of ekle) await db.sorgu('INSERT INTO musteri_tedarikci_firma_sektoru (firma_id, sektor_kodu) VALUES ($1, $2)', [firmaId, kod]);
+}
+// 4513 D7: faaliyet türleri sabit sırayla (Üretim, Tasarım, Hizmet, Ham madde).
+export function firmaFaaliyetTurleri(db: Db, firmaId: number): Promise<{ tur: FaaliyetTuru }[]> {
+  return db.sorgu(
+    `SELECT tur FROM musteri_tedarikci_firma_faaliyet_turu WHERE firma_id = $1
+      ORDER BY array_position(ARRAY['uretim','tasarim','hizmet','hammadde'], tur)`,
+    [firmaId],
+  );
+}
+export async function faaliyetTuruYaz(db: Db, firmaId: number, sil: readonly string[], ekle: readonly string[]): Promise<void> {
+  if (sil.length > 0) await db.sorgu('DELETE FROM musteri_tedarikci_firma_faaliyet_turu WHERE firma_id = $1 AND tur = ANY($2::text[])', [firmaId, sil]);
+  for (const tur of ekle) await db.sorgu('INSERT INTO musteri_tedarikci_firma_faaliyet_turu (firma_id, tur) VALUES ($1, $2)', [firmaId, tur]);
 }
 
 // ---- Adresler ----

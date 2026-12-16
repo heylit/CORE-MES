@@ -20,24 +20,7 @@ export function kategoriReddi(agac: readonly KmKategoriDugumu[], tur: KmKategori
   return d.aktif ? null : KATEGORI_ILETILERI.kategoriPasif;
 }
 
-type TedarikciKaydi = { firmaId: number | null; kod: string | null; ad: string; onay: string | null; degisti: string };
 type FirmaAdi = { id: number; kod: string | null; ad: string };
-
-// KMK-2 (2466-2 a): firmanın firma geneli durumu Askıda ise askının tarihi. Firma bağı ve en kısıtlayıcı durum 236 a kuralıyla
-// (kurallar.ts tedarikciOnayDurumlari) bulunur; tarih firmayı askıya bağlayan kayıtların en son değiştiği andır.
-export function askidakiFirmalar(kayitlar: readonly TedarikciKaydi[], firmalar: readonly FirmaAdi[]): Map<number, string> {
-  const durumlar = tedarikciOnayDurumlari(kayitlar, firmalar);
-  const sonuc = new Map<number, string>();
-  for (const k of kayitlar) {
-    if (k.onay !== TEDARIKCI_ASKIDA) continue;
-    for (const id of tedarikciOnayDurumlari([k], firmalar).keys()) {
-      if (durumlar.get(id) !== TEDARIKCI_ASKIDA) continue;
-      const o = sonuc.get(id);
-      if (o === undefined || Date.parse(k.degisti) > Date.parse(o)) sonuc.set(id, k.degisti);
-    }
-  }
-  return sonuc;
-}
 
 // KMK-3 (2466-2 a): satın almanın okuduğu karar. Askıdaki firmanın her kararı onaysız, kaynağı 'firma_askida', tarihi askının
 // tarihidir; askı yoksa karar olduğu gibi. Kararı olmayan kategori listede yoktur (okuyan "Kalite kararı yok" yazar).

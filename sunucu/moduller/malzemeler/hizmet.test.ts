@@ -96,7 +96,7 @@ describe('Hizmet kartı (kart #163, MH1-MH5, gerçek PostgreSQL)', () => {
     assert.equal(await vt().tek(`SELECT 1 FROM malzeme_katalog_karti WHERE kimlik IN ('hz-yonsuz', 'hz-yanlis', 'hz-onek', 'hz-birim')`), null);
   });
 
-  test('hizmet birimleri (adet, saat, gün, sefer, ay, kg, m², km) ve sekiz hizmet grubu listede; malzeme ayarı kaydı grupları kapatmaz', async () => {
+  test('hizmet birimleri (adet, saat, gün, sefer, ay, kg, m², km) ve sekiz ilk hizmet grubu listede (4513 D8 ile 25); malzeme ayarı kaydı grupları kapatmaz', async () => {
     const b = Object.fromEntries((await tamam<OlcuBirimleriCevabi>('GET', '/malzeme-birimleri')).birimler.map((x) => [x.kod, x.aktif]));
     for (const kod of ['adet', 'saat', 'gün', 'sefer', 'ay', 'kg', 'm²', 'km']) assert.equal(b[kod], true, kod);
     await tamam('POST', '/malzeme-katalogu-ayarlari/malzeme/kaydet', { deger: { listeler: { 'birim|hizmet': { ekle: ['proje'], gizle: ['km'] } } } });
@@ -105,7 +105,10 @@ describe('Hizmet kartı (kart #163, MH1-MH5, gerçek PostgreSQL)', () => {
     await kartAc({ kod: 'HZ-DNS-00001', kat: 'danismanlik', birim: 'proje' });
     const gruplar = await vt().sorgu<{ kod: string; kisa: string; aktif: boolean }>(
       `SELECT kod, kisa_kod AS kisa, aktif FROM malzeme_kategorisi WHERE tur = 'hizmet' ORDER BY kisa_kod`);
-    assert.deepEqual(gruplar.map((g) => [g.kod, g.kisa, g.aktif]),
+    // 4513 D8: tedarikçi faaliyet alanlarından 17 grup daha eklenir (kategori-faaliyet-goc.test.ts); sekiz ilk grup aynen kalır.
+    assert.equal(gruplar.length, 25);
+    const ilkSekiz = new Set(['bakim', 'diger', 'danismanlik', 'fason', 'isil', 'muayene', 'nakliye', 'yuzey']);
+    assert.deepEqual(gruplar.filter((g) => ilkSekiz.has(g.kod)).map((g) => [g.kod, g.kisa, g.aktif]),
       [['bakim', 'BKM', true], ['diger', 'DGR', true], ['danismanlik', 'DNS', true], ['fason', 'FSN', true], ['isil', 'ISL', true], ['muayene', 'MYT', true],
         ['nakliye', 'NAK', true], ['yuzey', 'YZY', true]]);
   });
