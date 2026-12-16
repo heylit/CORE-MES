@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
   hareketDurumu, hedefDurum, isEmriDurumuOku, yeniHareketler,
-  acikSureler, ESLESMEMIS_ILETISI, eskiBicimOzetMi, gonderimAdDenetimi, mevcutSureOku, servisSirasinaDiz, SIFIR_SURELER, SURE_PARAMETRELERI,
+  acikSureler, eskiGonderimOku, numaraEslesmesi, numaraParametreleri, ESLESMEMIS_ILETISI, eskiBicimOzetMi, gonderimAdDenetimi, mevcutSureOku, servisSirasinaDiz, SIFIR_SURELER, SURE_PARAMETRELERI,
   alarmTekrarTonu, birikimliSayac, cizelgeParcalari, nedensizDuruslar, sayimKarsilastir, terminAsimi, alarmKimligi, alarmOku, alarmSatiri,
   ambarOku, ASGARI_PENCERE_MS, ATLAMA_ESIGI, durusOku, gonderimOzeti, isEmriParametreleri, kapanisParametreleri, kaliteOku, listedekiKodlar, okumaPenceresi,
   ORTUSME_MS, pencereAtlanmaliMi, redOku, smartesAkisDurumu, smartesMakineleri, sonucBilinmiyorMu, tanimEylemi, tanimKoduUygunMu, bugunDilimleri,
@@ -163,6 +163,38 @@ describe('İş emri gönderimi (belge md. 39)', () => {
       { isEmriNo: 'UE-1-10', sureler: { hazirlik: 300, uretim: 66, yenileme: 0 } });
     assert.deepEqual(mevcutSureOku({ WORKORDER_NO: 'UE-1-10' }), { isEmriNo: 'UE-1-10', sureler: null });
     assert.equal(mevcutSureOku({ WORKORDER_NO: ' ' }), null);
+  });
+});
+
+describe('4529 D2: numara düzeltmesi kuralları', () => {
+  const e = { isEmriId: 7, hedefNo: 'UE-1-10', takipNo: 'UE-1', stok: 'TMI-MM-00020', istasyon: 'TI1', operasyon: 'TRN10' };
+  const satir = (no: string, x: Partial<Record<'id' | 'takipNo' | 'stok' | 'istasyon' | 'operasyon' | 'erpId', string | null>> = {}) => ({
+    id: '1', no, takipNo: 'UE-1', stok: 'TMI-MM-00020 - 124021', istasyon: 'TI1 - Torna', operasyon: 'TRN10 - Torna 1.Operasyon', erpId: null, ...x,
+  });
+  test('ERP kimliği okunamıyorsa Takip No + istasyon + stok + operasyon kodu (bilgi alanının kodu); tek kayıt çevrilir', () => {
+    assert.deepEqual(numaraEslesmesi(e, [satir('SMRT1'), satir('SMRT2', { operasyon: 'TRN20 - x' })]).satir?.no, 'SMRT1');
+    assert.equal(numaraEslesmesi(e, [satir('SMRT1'), satir('SMRT2', { id: '2' })]).durum, 'coklu');
+    assert.equal(numaraEslesmesi(e, [satir('SMRT1', { takipNo: 'UE-2' })]).durum, 'eslesmedi');
+  });
+  test('ERP kimliği okunuyorsa ERP kimliği + Takip No; hedef numara zaten varsa SmartES çevrilmiş sayılır', () => {
+    assert.equal(numaraEslesmesi(e, [satir('SMRT1', { erpId: '7' }), satir('SMRT2', { erpId: '8' })]).satir?.no, 'SMRT1');
+    assert.equal(numaraEslesmesi(e, [satir('SMRT1', { erpId: '8' })]).durum, 'eslesmedi');
+    assert.equal(numaraEslesmesi(e, [satir('UE-1-10'), satir('SMRT9')]).durum, 'smartes-cevrilmis');
+  });
+  test('eski özetten hedef numara ve alanlar okunur', () => {
+    const o = JSON.stringify([['WorkOrderNo', 'UE-1-10'], ['WorkstationCode', 'TI1'], ['OperationCode', 'TRN10'], ['StockNo', 'S'], ['TrackingNo', 'UE-1']]);
+    assert.deepEqual(eskiGonderimOku(7, o), { isEmriId: 7, hedefNo: 'UE-1-10', takipNo: 'UE-1', stok: 'S', istasyon: 'TI1', operasyon: 'TRN10' });
+    assert.equal(eskiGonderimOku(7, 'bozuk'), null);
+  });
+  test('metodun parametreleri anlamıyla doldurulur; anlaşılmayan ya da iki yeni numara adı varsa çağrı yok', () => {
+    const s = satir('SMRT1', { id: '165' });
+    const r = numaraParametreleri([{ ad: 'ID' }, { ad: 'WorkOrdersNo' }, { ad: 'ErpID' }], s, 'UE-1-10', '7');
+    assert.deepEqual(r.tur === 'tamam' ? r.p : null, [['ID', '165'], ['WorkOrdersNo', 'UE-1-10'], ['ErpID', '7']]);
+    const eskiYeni = numaraParametreleri([{ ad: 'OldWorkOrdersNo' }, { ad: 'NewWorkOrdersNo' }], s, 'UE-1-10', '7');
+    assert.deepEqual(eskiYeni.tur === 'tamam' ? eskiYeni.p : null, [['OldWorkOrdersNo', 'SMRT1'], ['NewWorkOrdersNo', 'UE-1-10']]);
+    assert.equal(numaraParametreleri([{ ad: 'WorkOrdersNo' }, { ad: 'Serbest' }], s, 'UE-1-10', '7').tur, 'fark');
+    assert.equal(numaraParametreleri([{ ad: 'WorkOrdersNo' }, { ad: 'NewNo' }], s, 'UE-1-10', '7').tur, 'fark');
+    assert.equal(numaraParametreleri(null, s, 'UE-1-10', '7').tur, 'fark');
   });
 });
 

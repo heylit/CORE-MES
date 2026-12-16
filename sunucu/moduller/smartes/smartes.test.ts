@@ -21,7 +21,7 @@ import { isler } from './isler.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
 import { sahteSmartesAc, SERVIS_IS_EMRI_ADLARI, tabloCevapMetni } from './sahte-smartes.ts';
 import type { SahteCevap, SahteSmartes } from './sahte-smartes.ts';
-import { adetOnayinaAl, emirDurumlari, rotaSureCozucusuKaydet, ESLENMEMIS_DURUS, gonderimTuru, hareketleriAl, hareketleriYaz, hurdaOnayinaAl, kaliteAmbarTuru, okumaTuru, sayimGecerliligi, tanimTuru, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
+import { adetOnayinaAl, emirDurumlari, numaraOnizlemesi, rotaSureCozucusuKaydet, ESLENMEMIS_DURUS, gonderimTuru, hareketleriAl, hareketleriYaz, hurdaOnayinaAl, kaliteAmbarTuru, okumaTuru, sayimGecerliligi, tanimTuru, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
 import type { TurOrtami } from './servis.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -702,6 +702,100 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     sahte.cagrilar.length = 0;
     assert.deepEqual(await gonderimTuru(vt(), turOrtami()), { tur: 'islendi', gonderilen: 1, kapanan: 0, hatali: 0 });
     assert.deepEqual(sure(giden().at(-1)!), ['2400', '77', '30']);
+    await temizle(uretimEmriId);
+  });
+
+  test('4529 D2: 16.12 SMRT kaydı önizlenir, istenince CORE numarasına çevrilir, süre 0 yazılır, özet yeni biçime geçer; tek olmayan çevrilmez; yetki', async () => {
+    const { uretimEmriId, ilk } = await emirKur(true);
+    // 16.12'yi kur: iki adım normal gider, sonra özetleri eski adlara, SmartES kayıtları SMRT numarasına çevrilir.
+    assert.equal((await gonderimTuru(vt(), turOrtami())).tur, 'islendi');
+    const satirlar = await vt().sorgu<{ is_emri_id: number; ozet: string }>('SELECT is_emri_id, ozet FROM smartes_giden WHERE is_emri_id IN (SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1) ORDER BY is_emri_id', [uretimEmriId]);
+    assert.equal(satirlar.length, 2);
+    const eskiAd = (o: string) => o.replace('"WorkOrdersNo"', '"WorkOrderNo"').replace('"WorkOrdersDate"', '"WorkOrderDate"').replace('"Multiplier"', '"Multipler"')
+      .replace('["EstimatedPreparationTime",0]', '["EstimatedPreparationTime",13]').replace('["EstimatedRunTime",0]', '["EstimatedRunTime",30]');
+    const smrt = new Map<number, string>();
+    for (const [i, r] of satirlar.entries()) {
+      const o = JSON.parse(r.ozet) as [string, unknown][];
+      // Kapalı ayarda özet süre taşımaz; 16.12 özeti taşıyordu.
+      const tam = JSON.stringify([...o.slice(0, 8), ['EstimatedPreparationTime', 0], ['EstimatedRunTime', 0], ['EstimatedResetTime', 0], ...o.slice(8)]);
+      await vt().sorgu('UPDATE smartes_giden SET ozet = $2 WHERE is_emri_id = $1', [r.is_emri_id, eskiAd(tam)]);
+      const no = String(o[0]?.[1]);
+      const kayit = sahte.isEmirleri.get(no)!;
+      sahte.isEmirleri.delete(no);
+      const yeni = `SMRT0000000016${i + 5}`;
+      sahte.isEmirleri.set(yeni, { ...kayit, ID: String(165 + i), WorkOrdersNo: yeni, EstimatedRunTime: '1800' });
+      smrt.set(r.is_emri_id, yeni);
+    }
+    const ikinci = satirlar[1]!.is_emri_id;
+    // İkinci adımın eşi iki tane: çevrilmez.
+    const ikiz = sahte.isEmirleri.get(smrt.get(ikinci)!)!;
+    sahte.isEmirleri.set('SMRT00000000199', { ...ikiz, ID: '199', WorkOrdersNo: 'SMRT00000000199' });
+
+    // Uç yetki ister; testte servis adresi (ortam değişkeni) yok: uç "bağlantı kapalı" der, önizleme servisle turun istemcisiyle okunur.
+    assert.equal((await istek('GET', '/smartes/numara-duzeltme', undefined, okuyucu)).statusCode, 403);
+    const uctan = await istek('GET', '/smartes/numara-duzeltme');
+    assert.equal(uctan.statusCode, 200, uctan.body);
+    assert.deepEqual([(uctan.json() as { hazir: boolean }).hazir, (uctan.json() as { adimlar: unknown[] }).adimlar.length], [false, 2]);
+    const onizle = () => numaraOnizlemesi(vt(), turOrtami().istemci);
+    const onizleme = await onizle();
+    assert.equal(onizleme.hazir, true, JSON.stringify(onizleme));
+    const bul = (id: number) => onizleme.adimlar.find((a) => a.isEmriId === id)!;
+    assert.deepEqual([bul(ilk).durum, bul(ilk).smartesNo], ['cevrilecek', smrt.get(ilk)]);
+    assert.match(bul(ilk).hedefNo, /-10$/);
+    assert.equal(bul(ikinci).durum, 'coklu');
+    assert.equal(sahte.cagrilar.some((c) => c.metot === 'WorkOrdersNumberErpIDUpdate'), false, 'önizleme yazmaz');
+
+    const cevir = (adimlar: unknown, c = yonetici) => app.inject({ method: 'POST', url: '/api/smartes/numara-duzeltme/cevir', headers: { cookie: c, 'istek-kimligi': randomUUID() }, payload: { adimlar } });
+    assert.equal((await cevir([{ isEmriId: ilk, smartesNo: smrt.get(ilk) }], okuyucu)).statusCode, 403);
+    const c1 = await cevir([{ isEmriId: ilk, smartesNo: smrt.get(ilk) }, { isEmriId: ikinci, smartesNo: smrt.get(ikinci) }]);
+    assert.equal(c1.statusCode, 200, c1.body);
+    assert.deepEqual(c1.json(), { sirada: 2, atlanan: 0 });
+    sahte.cagrilar.length = 0;
+    const r = await gonderimTuru(vt(), turOrtami());
+    assert.equal(r.tur === 'islendi' ? r.cevrilen : null, 1);
+    const numara = sahte.cagrilar.filter((c) => c.metot === 'WorkOrdersNumberErpIDUpdate').map((c) => c.parametreler);
+    assert.deepEqual(numara, [{ ID: '165', WorkOrdersNo: bul(ilk).hedefNo, ErpID: String(ilk) }]);
+    const sure = sahte.cagrilar.find((c) => c.metot === 'WorkOrdersCreateUpdate' && c.parametreler['WorkOrdersNo'] === bul(ilk).hedefNo)!.parametreler;
+    assert.deepEqual([sure['EstimatedPreparationTime'], sure['EstimatedRunTime'], sure['EstimatedResetTime'], sure['Multiplier']], ['0', '0', '0', '1']);
+    assert.equal('QuantityUpdate' in sure, false);
+    const ozet = async (id: number) => (await vt().tek<{ ozet: string }>('SELECT ozet FROM smartes_giden WHERE is_emri_id = $1', [id]))!.ozet;
+    assert.equal((await ozet(ilk)).includes('"WorkOrdersNo"'), true, 'özet yeni biçimde');
+    assert.equal((await ozet(ikinci)).includes('"WorkOrderNo"'), true, 'tek olmayan çevrilmedi');
+    const sonra = await onizle();
+    assert.deepEqual(sonra.adimlar.map((a) => a.isEmriId), [ikinci]);
+    assert.match(sonra.adimlar[0]?.sonDeneme ?? '', /2 iş emri var/);
+    assert.equal(sonra.adimlar[0]?.sirada, false);
+    // Sonraki tur çevrilen adımı yeni özetle değerlendirir: değişiklik yoksa göndermez; SmartES'te ikinci iş emri açılmaz.
+    sahte.cagrilar.length = 0;
+    await gonderimTuru(vt(), turOrtami());
+    assert.equal(sahte.cagrilar.some((c) => c.metot === 'WorkOrdersCreateUpdate' && c.parametreler['ErpID'] === String(ilk)), false);
+    // Önizlemeden sonra SmartES kaydı değişmişse çevrilmez.
+    sahte.isEmirleri.delete('SMRT00000000199');
+    assert.equal((await cevir([{ isEmriId: ikinci, smartesNo: 'SMRT00000000999' }])).statusCode, 200);
+    sahte.cagrilar.length = 0;
+    await gonderimTuru(vt(), turOrtami());
+    assert.equal(sahte.cagrilar.some((c) => c.metot === 'WorkOrdersNumberErpIDUpdate'), false);
+    assert.match((await onizle()).adimlar[0]?.sonDeneme ?? '', /önizlemeden sonra değişti/);
+    // Bekleyen adım yokken istek 409.
+    assert.equal((await cevir([{ isEmriId: ilk, smartesNo: 'X' }])).statusCode, 409);
+    await temizle(uretimEmriId);
+  });
+
+  test('4529 D2: SmartES çevirdi ama CORE yazılamadan kaldıysa yeniden çalıştırma SmartES\'e ikinci çevirme göndermez, yalnız CORE\'u yazar', async () => {
+    const { uretimEmriId, ilk } = await emirKur();
+    assert.equal((await gonderimTuru(vt(), turOrtami())).tur, 'islendi');
+    const o = (await vt().tek<{ ozet: string }>('SELECT ozet FROM smartes_giden WHERE is_emri_id = $1', [ilk]))!.ozet;
+    await vt().sorgu('UPDATE smartes_giden SET ozet = $2 WHERE is_emri_id = $1', [ilk, o.replace('"WorkOrdersNo"', '"WorkOrderNo"')]);
+    const hedef = String((JSON.parse(o) as [string, unknown][])[0]?.[1]);
+    const on = await numaraOnizlemesi(vt(), turOrtami().istemci);
+    assert.deepEqual(on.adimlar.map((a) => [a.isEmriId, a.durum, a.smartesNo]), [[ilk, 'smartes-cevrilmis', hedef]]);
+    const c = await app.inject({ method: 'POST', url: '/api/smartes/numara-duzeltme/cevir', headers: { cookie: yonetici, 'istek-kimligi': randomUUID() }, payload: { adimlar: [{ isEmriId: ilk, smartesNo: hedef }] } });
+    assert.equal(c.statusCode, 200, c.body);
+    sahte.cagrilar.length = 0;
+    const r = await gonderimTuru(vt(), turOrtami());
+    assert.equal(r.tur === 'islendi' ? r.cevrilen : null, 1);
+    assert.equal(sahte.cagrilar.some((x) => x.metot === 'WorkOrdersNumberErpIDUpdate'), false);
+    assert.equal((await vt().tek<{ ozet: string }>('SELECT ozet FROM smartes_giden WHERE is_emri_id = $1', [ilk]))!.ozet.includes('"WorkOrdersNo"'), true);
     await temizle(uretimEmriId);
   });
 

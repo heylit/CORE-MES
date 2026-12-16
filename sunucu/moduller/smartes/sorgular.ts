@@ -193,6 +193,12 @@ export function kapanacaklar(db: Db, listedekiler: readonly number[], simdi: Dat
   );
 }
 
+// 4529 D2: özetinde `imi` geçen (16.12 numarasız gönderilmiş) kapanmamış satırlar.
+export function eskiBicimGidenler(db: Db, imi: string): Promise<GidenSatiri[]> {
+  return db.sorgu<GidenSatiri>(
+    `SELECT ${GIDEN_ALANLARI} FROM smartes_giden WHERE durum <> 'kapandi' AND strpos(coalesce(ozet, ''), $1) > 0 ORDER BY is_emri_id`, [imi]);
+}
+
 export interface GidenDenemesi {
   isEmriId: number;
   smartesIsEmriNo: string;

@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { cocuk, SOAP_ZARF_AD_ALANI, xmlAyristir, xmlKacir } from './soap.ts';
 import type { TabloSatiri } from './soap.ts';
-import { IS_EMRI_METODU, kodParametreleri } from './kurallar.ts';
+import { IS_EMRI_METODU, kodParametreleri, NUMARA_METODU } from './kurallar.ts';
 
 // Sahte SmartES (SOAP/ASMX): YALNIZ test içindir (kart #778). Üretim kodu bunu ithal etmez; sunucu adresi yalnız
 // TMIV2_SMARTES_ADRESI'nden alır. Yalnız 127.0.0.1'de dinler. Cevap biçimi brief 3.3'teki iki türü taklit eder
@@ -95,6 +95,9 @@ export const SERVIS_IS_EMRI_ADLARI: readonly string[] = [
   'StockDescription', 'ErpID', 'DeliveryDatetime', 'Priority2', 'TrackingNo', 'RouteCode',
 ];
 
+// 4529 D2: numara çevirme metodunun adları belgede doğrulanmadı (md. 73); sahte servis SmartES kimliği, yeni numara ve ERP kimliği alır.
+export const SERVIS_NUMARA_ADLARI: readonly string[] = ['ID', 'WorkOrdersNo', 'ErpID'];
+
 export function faultMetni(ileti: string): string {
   return zarf(`<soap:Fault><faultcode>soap:Server</faultcode><faultstring>${xmlKacir(ileti)}</faultstring><detail/></soap:Fault>`);
 }
@@ -103,9 +106,9 @@ export async function sahteSmartesAc(): Promise<SahteSmartes> {
   const bekleyenler = new Set<ServerResponse>();
   const sahte: SahteSmartes = {
     adres: '', cagrilar: [], isleyiciler: new Map(), kapat: async () => {}, getIstekleri: 0, cagriOncesi: null, isEmirleri: new Map(),
-    wsdlParametreleri: { ...Object.fromEntries(kodParametreleri()), [IS_EMRI_METODU]: SERVIS_IS_EMRI_ADLARI },
+    wsdlParametreleri: { ...Object.fromEntries(kodParametreleri()), [IS_EMRI_METODU]: SERVIS_IS_EMRI_ADLARI, [NUMARA_METODU]: SERVIS_NUMARA_ADLARI },
     wsdlMetotlari: [
-      'ActiveMachinesList', 'AlarmsList', 'DownTimeStatusListWithoutWorkOrder', 'OperationList', 'SetErpOkRed', 'WorkOrdersCreateUpdate',
+      'ActiveMachinesList', 'AlarmsList', 'DownTimeStatusListWithoutWorkOrder', 'OperationList', 'SetErpOkRed', 'WorkOrdersCreateUpdate', NUMARA_METODU,
       'WorkOrdersStatusList',
       // İsteğe bağlı akışların metotları (kalite/ambar okuması, tanım gönderimi).
       'QualityControlStatusList', 'StockCreateUpdate', 'StocksList', 'WarehouseStatusList', 'WorkStationCreateUpdate', 'WorkStationList',
@@ -146,9 +149,19 @@ export async function sahteSmartesAc(): Promise<SahteSmartes> {
       const sonuc = isleyici?.(parametreler, cagri)
         ?? (metot === 'WorkordersList'
           ? { tur: 'tablo' as const, satirlar: [...sahte.isEmirleri.entries()].map(([no, p]) => ({
-            WORKORDER_NO: no, ESTIMATED_PREPARATION_TIME: p['EstimatedPreparationTime'] ?? '', ESTIMATED_RUN_TIME: p['EstimatedRunTime'] ?? '',
+            ID: p['ID'] ?? '', WORKORDER_NO: no, TRACKING_NO: p['TrackingNo'] ?? '', STOCK_INFORMATION: p['StockNo'] ?? '',
+            WORKSTATION_INFORMATION: p['WorkstationCode'] ?? '', OPERATION_INFORMATION: p['OperationCode'] ?? '',
+            ESTIMATED_PREPARATION_TIME: p['EstimatedPreparationTime'] ?? '', ESTIMATED_RUN_TIME: p['EstimatedRunTime'] ?? '',
             ESTIMATED_RESET_TIME: p['EstimatedResetTime'] ?? '' })) }
           : { tur: 'skaler' as const, etkilenen: 1 });
+      // Numara çevirme: SmartES kimliğiyle bulunan iş emri yeni numarayı alır (sahte servisin kaydı numarayla anahtarlıdır).
+      if (metot === NUMARA_METODU && sonuc.tur === 'skaler' && !sonuc.hata) {
+        const eski = [...sahte.isEmirleri].find(([, p]) => p['ID'] === parametreler['ID']);
+        if (eski && parametreler['WorkOrdersNo']) {
+          sahte.isEmirleri.delete(eski[0]);
+          sahte.isEmirleri.set(parametreler['WorkOrdersNo'], { ...eski[1], WorkOrdersNo: parametreler['WorkOrdersNo'] });
+        }
+      }
       if (metot === 'WorkOrdersCreateUpdate' && sonuc.tur === 'skaler' && !sonuc.hata && parametreler['WorkOrdersNo']) {
         sahte.isEmirleri.set(parametreler['WorkOrdersNo'], { ...parametreler });
       }
