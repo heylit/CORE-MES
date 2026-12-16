@@ -241,7 +241,7 @@ describe('4515 D3a: geçmiş Logo satış siparişi ve "CORE\'a al" (gerçek Pos
     assert.equal((await al(999, alanId)).hata?.kod, 'BULUNAMADI');
     await assert.rejects(ortam.vt.tx((db) => coreaAl(db, null, 'satis-siparisi', 405, { kisiId: alanId, onay: null, simdi: SIMDI })),
       (h: unknown) => h instanceof UygulamaHatasi && h.message === CORE_A_AL_ILETILERI.kopruYok);
-    await assert.rejects(ortam.vt.tx((db) => coreaAl(db, istemci(), 'satin-alma-talebi', 405, { kisiId: alanId, onay: null, simdi: SIMDI })),
+    await assert.rejects(ortam.vt.tx((db) => coreaAl(db, istemci(), 'satin-alma-siparisi', 405, { kisiId: alanId, onay: null, simdi: SIMDI })),
       (h: unknown) => h instanceof UygulamaHatasi && h.message === CORE_A_AL_ILETILERI.turYok);
   });
 

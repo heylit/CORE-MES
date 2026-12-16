@@ -10,7 +10,7 @@ import {
   siparisVeGrupFirmalari,
 } from '../../satin-alma/disari.ts';
 import { belgeIceriginiAyikla } from '../belge-icerigi.ts';
-import { degisenOku } from '../degisen-sozlesmesi.ts';
+import { BOS_DEGISEN_SAYFASI, degisenOku } from '../degisen-sozlesmesi.ts';
 import type { KopruIstemcisi } from '../kopru.ts';
 import { siparisIcerigiAyikla, type LogoSiparisIcerigi } from '../kurallar.ts';
 import { devirOlabilir, donemdekiBaglar, kartlar } from '../logodan-alma.ts';
@@ -20,8 +20,8 @@ import {
 } from '../logodan-satin-alma-kurallari.ts';
 import { satinAlmaBasliklariniAyikla } from '../satin-alma-siparisi.ts';
 import { DEVIR_BAGI_ILETILERI, devirBagla } from './devir-bagi.ts';
-import { LogoOkumaHatasi, OTOMATIK_ALMA_DENETIM_YOLU, OTOMATIK_ALMA_KAYNAGI, satisSiparisiBekler } from './kurallar.ts';
-import type { AynaDegerlendirmesi, AynaIcerigi, OtomatikAlmaTurKaydi, YeniOkunan } from './servis.ts';
+import { LogoOkumaHatasi, OTOMATIK_ALMA_DENETIM_YOLU, OTOMATIK_ALMA_KAYNAGI, degisenImleci, logoDegismesi, satisSiparisiBekler } from './kurallar.ts';
+import type { AynaDegerlendirmesi, AynaIcerigi, DegisenOkunan, OtomatikAlmaTurKaydi, YeniOkunan } from './servis.ts';
 import type { AynaKaydi, LogoBasligi } from './sorgular.ts';
 import * as s from './sorgular.ts';
 
@@ -51,10 +51,23 @@ async function listeOku(kopru: KopruIstemcisi, a: { since: number; from: string 
         cariAdi: null, net: b.net === null ? null : String(b.net), paraBirimi: null, logoDurumu: b.durum, degisme: null, ek: { iptal: b.iptal },
       });
     }
-    if (r.veri.sonraki === null) break;
+    if (r.veri.sonraki === null) return { yer: { firma, donem }, basliklar: sonuc.sort((x, y) => x.logoKayitNo - y.logoKayitNo), eksiksiz: true };
     since = r.veri.sonraki;
   }
-  return { yer: { firma, donem }, basliklar: sonuc.sort((x, y) => x.logoKayitNo - y.logoKayitNo) };
+  return { yer: { firma, donem }, basliklar: sonuc.sort((x, y) => x.logoKayitNo - y.logoKayitNo), eksiksiz: false };
+}
+
+// 4515 madde 4: değişenler ucu (tek sayfa); zarf firma ve dönemi taşır. Ucu olmayan eski yardımcıda boş sayfa.
+async function degisenleriOku(kopru: KopruIstemcisi, a: { after: string; since: number; from: string }): Promise<DegisenOkunan> {
+  const r = await degisenOku(kopru, 'satin-alma-siparisi', a.after, a.since, a.from, BOS_DEGISEN_SAYFASI);
+  if (r.tur !== 'basarili') throw new LogoOkumaHatasi(r.ileti);
+  const basliklar = r.veri.kayitlar.map((b): LogoBasligi => ({
+    firma: r.veri.firma, donem: r.veri.donem, logoKayitNo: b.logoKayitNo, logoNo: b.no, tarih: b.tarih, cariKodu: b.cariKodu,
+    cariAdi: null, net: b.net, paraBirimi: null, logoDurumu: b.durum, degisme: logoDegismesi(b.degisme), ek: { iptal: b.iptal },
+  }));
+  const son = r.veri.kayitlar.at(-1);
+  const degisme = degisenImleci(son?.degisme ?? null);
+  return { basliklar, imlec: son === undefined || degisme === null ? null : { degisme, ref: son.logoKayitNo }, devam: r.veri.sonraki !== null };
 }
 
 async function icerikOku(kopru: KopruIstemcisi, b: LogoBasligi): Promise<AynaIcerigi> {
@@ -179,4 +192,5 @@ export const SATIN_ALMA_SIPARISI_TURU: OtomatikAlmaTurKaydi = {
   },
   degerlendir,
   ac,
+  degisenleriOku,
 };
