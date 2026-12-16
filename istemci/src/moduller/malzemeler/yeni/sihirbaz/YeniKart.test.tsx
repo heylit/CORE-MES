@@ -51,7 +51,7 @@ describe('M1 yeni kart sihirbazı', () => {
     ac();
     expect(await screen.findByRole('heading', { name: 'Tür ve aile' })).toBeTruthy();
     expect(screen.getByRole('navigation', { name: 'Adımlar' })).toBeTruthy();
-    expect(screen.getByRole('searchbox', { name: 'Katalogda ara' })).toBeTruthy();
+    expect(screen.getByRole('searchbox', { name: "Katalogda ve Logo'da ara" })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'İleri' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /kaydet/i })).toBeNull();
     expect((screen.getByRole('button', { name: /Geri/ }) as HTMLButtonElement).disabled).toBe(true);
@@ -708,7 +708,7 @@ describe('Özete geç ve ölçülü hızlı arama (4281)', () => {
   const adimaGec = (ad: RegExp) => { fireEvent.click(adimlar().getByRole('button', { name: ad })); };
   const dugme = (bas: string) => screen.getAllByRole('button').find((x) => x.textContent?.trim().startsWith(bas))!;
   const hizliYaz = async (metin: string) => {
-    const ara = await screen.findByRole('searchbox', { name: 'Katalogda ara' });
+    const ara = await screen.findByRole('searchbox', { name: "Katalogda ve Logo'da ara" });
     fireEvent.change(ara, { target: { value: metin } });
     return ara;
   };

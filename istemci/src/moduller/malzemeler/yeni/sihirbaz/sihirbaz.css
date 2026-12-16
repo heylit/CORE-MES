@@ -164,7 +164,12 @@
   border-radius: var(--yari-2); cursor: pointer;
 }
 .tc-my-kart:hover { border-color: var(--ink); border-left-color: var(--my-renk, var(--ink)); }
-.tc-my-kart-aciklama { color: var(--muted); font-size: var(--yazi-s); }
+/* 4520 a: ilk adımda tür ve aile kartları tek satır (simge + ad); açıklama ipucunda. */
+.tc-my-kart-kisa { grid-template-columns: auto minmax(0, 1fr); align-items: center; padding: var(--b-2) var(--b-3); min-block-size: var(--dokunma); }
+.tc-my-turler:has(.tc-my-kart-kisa), .tc-my-kartlar:has(.tc-my-kart-kisa) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr)); gap: var(--b-2); }
+/* İlk adımda arama sonucu iki grup: Katalogda, Logo'da. */
+.tc-my-hz-grup { display: grid; gap: var(--b-2); min-width: 0; }
+.tc-my-hz-grup-bas { margin: 0; font-size: var(--yazi-s); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .tc-my-kart-ikon { color: var(--my-renk, var(--ink)); }
 .tc-my-kart-ad { font-weight: 600; }
 

@@ -11,6 +11,7 @@ import { LOGO_GECIS_ANAHTARI, logoTurMetni, TekAlmaPenceresi, type Satir } from 
 import { LOGO_GELEN_ANAHTARI } from '../../LogodanGelenler.tsx';
 import { MALZEMELER_YENI } from '../veri.ts';
 import { LOGO_OTOMATIK_BEKLEME_MS } from '../../logo-secim.ts';
+import './katalog.css';
 
 // 4463 (kart B): katalogda yazılan metin Logo'da da kendiliğinden aranır (yazma bitince); düğme yeniden aramak içindir. Yardımcı tek lisanslı,
 // cevap 60 sn'ye kadar: sunucu önbellek, kuyruk ve kişi sınırı tutar, aşımda "meşgul" döner. Bulunan kartlar
@@ -33,7 +34,7 @@ const kodsuz = (ileti: string): string => ileti.replace(/\s*\(([A-Z][A-Z0-9_]{2,
 const KOD_CAKISMASI_ACIKLAMASI = "Bu kod CORE'da başka bir Logo kaydına bağlı kartta";
 
 export function useKatalogLogoAramasi({ metin, yazabilir, kartAc }: { metin: string; yazabilir: boolean; kartAc: (kimlik: string) => void }): {
-  dugme: ReactNode; serit: ReactNode;
+  dugme: ReactNode; serit: ReactNode; neden: string | null;
 } {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
@@ -121,7 +122,7 @@ export function useKatalogLogoAramasi({ metin, yazabilir, kartAc }: { metin: str
     onError: (e) => { baglananYaz(null); bildir('hata', hataIletisi(e, 'Bağlanamadı')); },
   });
 
-  if (!yazabilir) return { dugme: null, serit: null };
+  if (!yazabilir) return { dugme: null, serit: null, neden: null };
   const neden = durum.data && !durum.data.acik ? durum.data.neden ?? 'Logo\'da arama kapalı.'
     : aranan.length < LOGO_MALZEME_ARAMA_EN_AZ ? `En az ${LOGO_MALZEME_ARAMA_EN_AZ} karakter yazın.` : null;
 
@@ -251,5 +252,7 @@ export function useKatalogLogoAramasi({ metin, yazabilir, kartAc }: { metin: str
       </OnayPenceresi>
     </>
   );
-  return { dugme, serit };
+  // 4520 a: yeni malzeme ilk adımı Logo kapalıyken nedeni yazar (karakter sınırı değil, kapalılık).
+  const kapali = durum.data && !durum.data.acik ? durum.data.neden ?? 'Logo\'da arama kapalı.' : null;
+  return { dugme, serit, neden: kapali };
 }
