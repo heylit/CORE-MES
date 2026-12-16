@@ -193,3 +193,15 @@ export function olasiEslesmeReddi(olasi: string | null, onay: string | null): st
   if (olasi === null) return null;
   return onay !== null && coreNumarasi(onay) === coreNumarasi(olasi) ? null : olasi;
 }
+
+// 4515 madde 4: değişenler imleci. Yardımcı değişme zamanını dilimli verir ve dilimsiz "after"ı UTC sayar (EkDegisenler.cs AssumeUniversal);
+// imleç sütunu dilimsiz biçim ister: imleç UTC tutulur, istekte "Z" eklenir. İlk turda imleç turun biraz gerisine kurulur (iki sunucunun
+// saat farkı); o turda Logo bütün başlıklar zaten okunduğu için değişenler okunmaz.
+export const DEGISEN_ILK_GERI_MS = 10 * 60_000;
+export function degisenImleci(m: string | null): string | null {
+  if (m === null) return null;
+  const t = Date.parse(m);
+  return Number.isNaN(t) ? null : new Date(t).toISOString().slice(0, 23);
+}
+export const degisenAfter = (imlec: string): string => `${imlec}Z`;
+export const LOGODA_YOK_ILETISI = 'Logo\'da artık yok (silinmiş).';

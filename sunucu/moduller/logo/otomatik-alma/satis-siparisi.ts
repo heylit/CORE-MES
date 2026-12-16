@@ -4,6 +4,7 @@ import type { LogoAynaKalemi } from '#paylasilan/sozlesme/logo.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
 import { kullaniciYukle } from '../../kisiler/disari.ts';
 import { acikSiparisEslesmesi, logoSiraFirmalari, siparisNoVarMi } from '../../siparisler/disari.ts';
+import { BOS_DEGISEN_SAYFASI, degisenOku } from '../degisen-sozlesmesi.ts';
 import type { KopruIstemcisi } from '../kopru.ts';
 import { baglamlar, corelar, logodanSiparisAcOkunmus } from '../logodan-alma.ts';
 import { logodanAlmaDegerlendir } from '../logodan-alma-kurallari.ts';
@@ -11,8 +12,8 @@ import { kalanMiktar } from '../logodan-talep-alma-kurallari.ts';
 import {
   satisSiparisiIceriginiAyikla, satisSiparisiIcerikYolu, satisSiparisiListesiYolu, satisSiparisiSayfasiniAyikla, type SatisSiparisiIcerigi,
 } from '../satis-siparisi-sozlesmesi.ts';
-import { LOGO_SATIS_SEVK_EDILEBILIR, LogoOkumaHatasi, OTOMATIK_ALMA_DENETIM_YOLU, OTOMATIK_ALMA_KAYNAGI, coreNumarasi, logoDegismesi, SATIS_SIPARISI_ILETILERI, kalemEksigi, satisSiparisiBekler } from './kurallar.ts';
-import type { AynaDegerlendirmesi, AynaIcerigi, OtomatikAlmaTurKaydi, YeniOkunan } from './servis.ts';
+import { LOGO_SATIS_SEVK_EDILEBILIR, LogoOkumaHatasi, OTOMATIK_ALMA_DENETIM_YOLU, OTOMATIK_ALMA_KAYNAGI, coreNumarasi, degisenImleci, logoDegismesi, SATIS_SIPARISI_ILETILERI, kalemEksigi, satisSiparisiBekler } from './kurallar.ts';
+import type { AynaDegerlendirmesi, AynaIcerigi, DegisenOkunan, OtomatikAlmaTurKaydi, YeniOkunan } from './servis.ts';
 import type { AynaKaydi, LogoBasligi } from './sorgular.ts';
 import * as s from './sorgular.ts';
 
@@ -34,10 +35,23 @@ async function listeOku(kopru: KopruIstemcisi, a: { since: number; from: string 
         net: b.net, paraBirimi: null, logoDurumu: b.durum, degisme: logoDegismesi(b.degisme), ek: { belgeNo: b.belgeNo, iptal: b.iptal },
       });
     }
-    if (r.veri.sonraki === null) break;
+    if (r.veri.sonraki === null) return { yer, basliklar: sonuc.sort((x, y) => x.logoKayitNo - y.logoKayitNo), eksiksiz: true };
     since = r.veri.sonraki;
   }
-  return { yer, basliklar: sonuc.sort((x, y) => x.logoKayitNo - y.logoKayitNo) };
+  return { yer, basliklar: sonuc.sort((x, y) => x.logoKayitNo - y.logoKayitNo), eksiksiz: false };
+}
+
+// 4515 madde 4: değişenler ucu (tek sayfa). Belge no (docode) bu başlıkta yoktur: aynadaki ek korunur, içerik yeniden okunurken gelir.
+async function degisenleriOku(kopru: KopruIstemcisi, a: { after: string; since: number; from: string }): Promise<DegisenOkunan> {
+  const r = await degisenOku(kopru, 'satis-siparisi', a.after, a.since, a.from, BOS_DEGISEN_SAYFASI);
+  if (r.tur !== 'basarili') throw new LogoOkumaHatasi(r.ileti);
+  const basliklar = r.veri.kayitlar.map((b): LogoBasligi => ({
+    firma: r.veri.firma, donem: r.veri.donem, logoKayitNo: b.logoKayitNo, logoNo: b.no, tarih: b.tarih, cariKodu: b.cariKodu, cariAdi: null,
+    net: b.net, paraBirimi: null, logoDurumu: b.durum, degisme: logoDegismesi(b.degisme), ek: { iptal: b.iptal },
+  }));
+  const son = r.veri.kayitlar.at(-1);
+  const degisme = degisenImleci(son?.degisme ?? null);
+  return { basliklar, imlec: son === undefined || degisme === null ? null : { degisme, ref: son.logoKayitNo }, devam: r.veri.sonraki !== null };
 }
 
 async function icerikOku(kopru: KopruIstemcisi, b: LogoBasligi): Promise<AynaIcerigi> {
@@ -116,4 +130,5 @@ export const SATIS_SIPARISI_TURU: OtomatikAlmaTurKaydi = {
   ac,
   gecmisAlinir: true,
   olasiEslesme,
+  degisenleriOku,
 };

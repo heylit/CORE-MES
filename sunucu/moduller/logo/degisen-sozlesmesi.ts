@@ -74,7 +74,9 @@ export function degisenImleci(s: DegisenSayfasi): { sonra: string; since: number
   return son === undefined || son.degisme === null ? null : { sonra: son.degisme, since: son.logoKayitNo };
 }
 
-export const degisenOku = (kopru: KopruIstemcisi, tur: DegisenTuru, sonra: string, since: number, from: string): Promise<OkumaSonucu<DegisenSayfasi>> =>
-  kopru.ekOku(degisenYolu(tur, sonra, since, from), degisenSayfasiniAyikla);
+// bos verilirse ucun 404'ü (ucu olmayan eski yardımcı) bu boş sayfa sayılır: otomatik alma değişen okumadan turunu sürdürür (4515).
+export const degisenOku = (kopru: KopruIstemcisi, tur: DegisenTuru, sonra: string, since: number, from: string, bos?: DegisenSayfasi): Promise<OkumaSonucu<DegisenSayfasi>> =>
+  kopru.ekOku(degisenYolu(tur, sonra, since, from), degisenSayfasiniAyikla, bos);
+export const BOS_DEGISEN_SAYFASI: DegisenSayfasi = Object.freeze({ kayitlar: [], sonraki: null, firma: 1, donem: 1 }) as DegisenSayfasi;
 export const satisTeklifListesiOku = (kopru: KopruIstemcisi, since: number, from: string): Promise<OkumaSonucu<DegisenSayfasi>> =>
   kopru.ekOku(satisTeklifListesiYolu(since, from), satisTeklifSayfasiniAyikla);

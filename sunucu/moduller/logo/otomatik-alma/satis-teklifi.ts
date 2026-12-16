@@ -8,16 +8,16 @@ import { kullaniciYukle } from '../../kisiler/disari.ts';
 import { logoCarisiOlanFirmalar } from '../../musteri-tedarikci/disari.ts';
 import { acikTeklifEslesmesi, logoTeklifSiraFirmalari, logodanTeklifAc, teklifNoVarMi } from '../../siparisler/disari.ts';
 import { belgeIceriginiAyikla } from '../belge-icerigi.ts';
-import { satisTeklifListesiOku } from '../degisen-sozlesmesi.ts';
+import { BOS_DEGISEN_SAYFASI, degisenOku, satisTeklifListesiOku, type DegisenBasligi } from '../degisen-sozlesmesi.ts';
 import type { KopruIstemcisi } from '../kopru.ts';
 import { kartlar, teklifCorelari } from '../logodan-alma.ts';
 import { LOGODAN_ALMA_ILETILERI } from '../logodan-alma-kurallari.ts';
 import { LOGO_DOVIZ_TURLERI } from '../kurallar.ts';
 import * as ls from '../sorgular.ts';
 import {
-  LogoOkumaHatasi, OTOMATIK_ALMA_DENETIM_YOLU, OTOMATIK_ALMA_KAYNAGI, SATIS_TEKLIFI_ILETILERI, coreNumarasi, logoDegismesi, logoTeklifiDegerlendir,
+  LogoOkumaHatasi, OTOMATIK_ALMA_DENETIM_YOLU, OTOMATIK_ALMA_KAYNAGI, SATIS_TEKLIFI_ILETILERI, coreNumarasi, degisenImleci, logoDegismesi, logoTeklifiDegerlendir,
 } from './kurallar.ts';
-import type { AynaDegerlendirmesi, AynaIcerigi, OtomatikAlmaTurKaydi, YeniOkunan } from './servis.ts';
+import type { AynaDegerlendirmesi, AynaIcerigi, DegisenOkunan, OtomatikAlmaTurKaydi, YeniOkunan } from './servis.ts';
 import type { AynaKaydi, LogoBasligi } from './sorgular.ts';
 import * as s from './sorgular.ts';
 
@@ -29,6 +29,12 @@ const AYNA_DONEMI = 1;
 const GIDEN_TURU = 'siparisler-teklifi';
 const PARA = Object.fromEntries(Object.entries(LOGO_DOVIZ_TURLERI).map(([k, v]) => [v, k])) as Record<number, string>;
 
+const baslikCevir = (firma: number, b: DegisenBasligi): LogoBasligi => ({
+  firma, donem: AYNA_DONEMI, logoKayitNo: b.logoKayitNo, logoNo: b.no, tarih: b.tarih, cariKodu: b.cariKodu, cariAdi: b.cariAdi,
+  net: b.net, paraBirimi: b.dovizTuru === null || b.dovizTuru === 0 ? 'TRY' : PARA[b.dovizTuru] ?? null, logoDurumu: b.durum,
+  degisme: logoDegismesi(b.degisme), ek: { iptal: b.iptal },
+});
+
 async function listeOku(kopru: KopruIstemcisi, a: { since: number; from: string }): Promise<YeniOkunan> {
   const sonuc: LogoBasligi[] = [];
   let yer: YeniOkunan['yer'] = null;
@@ -37,17 +43,23 @@ async function listeOku(kopru: KopruIstemcisi, a: { since: number; from: string 
     const r = await satisTeklifListesiOku(kopru, since, a.from);
     if (r.tur !== 'basarili') throw new LogoOkumaHatasi(r.ileti);
     yer ??= { firma: r.veri.firma, donem: AYNA_DONEMI };
-    for (const b of r.veri.kayitlar) {
-      sonuc.push({
-        firma: r.veri.firma, donem: AYNA_DONEMI, logoKayitNo: b.logoKayitNo, logoNo: b.no, tarih: b.tarih, cariKodu: b.cariKodu, cariAdi: b.cariAdi,
-        net: b.net, paraBirimi: b.dovizTuru === null || b.dovizTuru === 0 ? 'TRY' : PARA[b.dovizTuru] ?? null, logoDurumu: b.durum,
-        degisme: logoDegismesi(b.degisme), ek: { iptal: b.iptal },
-      });
-    }
-    if (r.veri.sonraki === null) break;
+    for (const b of r.veri.kayitlar) sonuc.push(baslikCevir(r.veri.firma, b));
+    if (r.veri.sonraki === null) return { yer, basliklar: sonuc.sort((x, y) => x.logoKayitNo - y.logoKayitNo), eksiksiz: true };
     since = r.veri.sonraki;
   }
-  return { yer, basliklar: sonuc.sort((x, y) => x.logoKayitNo - y.logoKayitNo) };
+  return { yer, basliklar: sonuc.sort((x, y) => x.logoKayitNo - y.logoKayitNo), eksiksiz: false };
+}
+
+// 4515 madde 4: değişenler ucu (tek sayfa); teklif firma tablosudur, dönem sabit.
+async function degisenleriOku(kopru: KopruIstemcisi, a: { after: string; since: number; from: string }): Promise<DegisenOkunan> {
+  const r = await degisenOku(kopru, 'satis-teklifi', a.after, a.since, a.from, BOS_DEGISEN_SAYFASI);
+  if (r.tur !== 'basarili') throw new LogoOkumaHatasi(r.ileti);
+  const son = r.veri.kayitlar.at(-1);
+  const degisme = degisenImleci(son?.degisme ?? null);
+  return {
+    basliklar: r.veri.kayitlar.map((b) => baslikCevir(r.veri.firma, b)),
+    imlec: son === undefined || degisme === null ? null : { degisme, ref: son.logoKayitNo }, devam: r.veri.sonraki !== null,
+  };
 }
 
 async function icerikOku(kopru: KopruIstemcisi, b: LogoBasligi): Promise<AynaIcerigi> {
@@ -149,4 +161,5 @@ export const SATIS_TEKLIFI_TURU: OtomatikAlmaTurKaydi = {
   ac,
   gecmisAlinir: true,
   olasiEslesme,
+  degisenleriOku,
 };

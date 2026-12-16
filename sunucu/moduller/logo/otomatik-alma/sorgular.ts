@@ -234,3 +234,41 @@ export async function otomatikAlinanlar(db: Db, tur: LogoOtomatikAlmaTuru, coreI
   return new Set((await db.sorgu<{ id: number }>(
     "SELECT core_id AS id FROM logo_ayna WHERE tur = $1 AND durum = 'alindi' AND core_id = ANY($2::int[])", [tur, coreIdler])).map((r) => r.id));
 }
+
+// 4515 madde 4: değişenler imleci (UTC, dilimsiz) ve son kayıt no. Dönem değişince donemYaz sıfırlar.
+export function degisenImleciOku(db: Db, tur: LogoOtomatikAlmaTuru): Promise<{ degisme: string | null; ref: number } | null> {
+  return db.tek<{ degisme: string | null; ref: number }>('SELECT degisme, degisme_ref::float8 AS ref FROM logo_ayna_imlec WHERE tur = $1', [tur]);
+}
+export async function degisenImleciYaz(db: Db, tur: LogoOtomatikAlmaTuru, degisme: string, ref: number): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO logo_ayna_imlec (tur, degisme, degisme_ref) VALUES ($1, $2, $3)
+     ON CONFLICT (tur) DO UPDATE SET degisme = EXCLUDED.degisme, degisme_ref = EXCLUDED.degisme_ref`, [tur, degisme, ref]);
+}
+
+// Değişen Logo fişinin aynadaki satırı; alınmış ve bağlı satıra dokunulmaz (alınmış fiş yeniden alınmaz).
+export function degisenAynaSatiri(db: Db, tur: LogoOtomatikAlmaTuru, b: Pick<LogoBasligi, 'firma' | 'donem' | 'logoKayitNo'>): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `SELECT id FROM logo_ayna WHERE tur = $1 AND firma = $2 AND donem = $3 AND logo_kayit_no = $4 AND durum NOT IN ('alindi', 'bagli')`,
+    [tur, b.firma, b.donem, b.logoKayitNo]);
+}
+
+// Başlık Logo'daki son haliyle; ek (türe özgü başlık alanları) birleşir, içerik ve durum değişmez.
+export async function baslikGuncelle(db: Db, id: number, b: LogoBasligi): Promise<void> {
+  await db.sorgu(
+    `UPDATE logo_ayna SET logo_no = $2, tarih = $3, cari_kodu = $4, cari_adi = COALESCE($5, cari_adi), net = $6, para_birimi = COALESCE($7, para_birimi),
+                          logo_durumu = $8, logo_degisme = $9, ek = ek || $10::jsonb
+      WHERE id = $1 AND durum NOT IN ('alindi', 'bagli')`,
+    [id, b.logoNo, b.tarih, b.cariKodu, b.cariAdi, b.net, b.paraBirimi, b.logoDurumu, b.degisme, JSON.stringify(b.ek ?? {})]);
+}
+
+// Tam okumada Logo listesinde olmayan (Logo'da silinmiş) alınmamış satırlar aynadan kalkar; alınmış ve bağlı satıra dokunulmaz.
+// Yalnız okunan tarih aralığı (from sonrası) ve aynı firma ve dönem.
+export async function logodaOlmayanlariSil(
+  db: Db, tur: LogoOtomatikAlmaTuru, yer: { firma: number; donem: number }, from: string, refler: readonly number[],
+): Promise<number> {
+  const r = await db.sorgu<{ id: number }>(
+    `DELETE FROM logo_ayna WHERE tur = $1 AND firma = $2 AND donem = $3 AND tarih >= $4::date AND durum NOT IN ('alindi', 'bagli')
+        AND logo_kayit_no <> ALL($5::bigint[]) RETURNING id`,
+    [tur, yer.firma, yer.donem, from, refler]);
+  return r.length;
+}

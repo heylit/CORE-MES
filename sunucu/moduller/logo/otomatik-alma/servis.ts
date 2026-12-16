@@ -12,7 +12,7 @@ import type { KopruIstemcisi } from '../kopru.ts';
 import type { TxAcan } from '../servis.ts';
 import { BEKLEME_NEDENLERI } from '../servis.ts';
 import {
-  CORE_A_AL_ILETILERI, LogoOkumaHatasi, OKUMA_ILK_TARIHI, OTOMATIK_ALMA_AYARI, elleTurReddi, gecmisFisMi, okumaBaslangici, olasiEslesmeReddi, otomatikAlmaDurumu,
+  CORE_A_AL_ILETILERI, DEGISEN_ILK_GERI_MS, LogoOkumaHatasi, OKUMA_ILK_TARIHI, degisenAfter, degisenImleci, OTOMATIK_ALMA_AYARI, elleTurReddi, gecmisFisMi, okumaBaslangici, olasiEslesmeReddi, otomatikAlmaDurumu,
   turSirasiGeldi, yenidenDenenirMi,
 } from './kurallar.ts';
 import { SATIN_ALMA_SIPARISI_TURU } from './satin-alma-siparisi.ts';
@@ -26,7 +26,10 @@ export type { AynaKaydi, LogoBasligi } from './sorgular.ts';
 export { LogoOkumaHatasi } from './kurallar.ts';
 
 // Türün değerlendirmesi: alınır ya da (eşleşme bekliyor) "salt" / (çift sayım şüphesi) "bekliyor" ve nedenleri.
-export interface YeniOkunan { yer: { firma: number; donem: number } | null; basliklar: LogoBasligi[] }
+// eksiksiz: liste son sayfasına kadar okundu (sayfa sınırına takılmadı); tam okumada Logo'da silinen fişi ayırmak için.
+export interface YeniOkunan { yer: { firma: number; donem: number } | null; basliklar: LogoBasligi[]; eksiksiz?: boolean }
+// Değişenler sayfası: başlıklar türün biçiminde; imleç son satırın (değişme UTC, kayıt no) çifti, sayfa doluysa devam edilir.
+export interface DegisenOkunan { basliklar: LogoBasligi[]; imlec: { degisme: string; ref: number } | null; devam: boolean }
 export interface AynaIcerigi { satirlar: LogoAynaKalemi[]; ek?: Record<string, unknown>; logoDurumu?: number | null }
 // 4431 D2: "bagli" değerlendirme bağı yazmıştır (devir); ayna satırı CORE kaydına bağlı olur.
 export type AynaDegerlendirmesi = { alinir: true } | { alinir: false; durum: 'salt' | 'bekliyor'; nedenler: string[] }
@@ -55,8 +58,11 @@ export interface OtomatikAlmaTurKaydi {
   gecmisAlinir?: boolean;
   // R1: geçmiş fişte aynı firmanın açık CORE kaydında aynı kart ve miktar varsa o kaydın numarası (olası eşleşme); içerik okunmuş olmalı.
   olasiEslesme?: (db: Db, k: AynaKaydi) => Promise<string | null>;
+  // 4515 madde 4: Logo'da sonradan değişen fişlerin başlıkları (değişenler ucu). Yoksa değişen fiş yalnız 30 dk'lık yeniden değerlendirmeyle görülür.
+  degisenleriOku?: (kopru: KopruIstemcisi, a: { after: string; since: number; from: string }) => Promise<DegisenOkunan>;
 }
 // Bağlı türler (D2 satış siparişi; 4419 satın alma ve D4 teklif ekler). Testler kendi kaydını koyabilsin diye dizi değişebilir.
+const DEGISEN_SAYFA_SINIRI = 50;
 export const TUR_KAYITLARI: OtomatikAlmaTurKaydi[] = [SATIS_SIPARISI_TURU, SATIS_TEKLIFI_TURU, SATIN_ALMA_SIPARISI_TURU, SATIN_ALMA_TALEBI_TURU];
 
 const neden = (e: unknown): string => (e instanceof LogoOkumaHatasi ? e.ileti : hataOzeti(e));
@@ -115,6 +121,12 @@ export async function turuCalistir(vt: TxAcan, kopru: KopruIstemcisi, k: Otomati
       if (since > 0) okunan = await k.yeniOku(kopru, { since: 0, from });
     }
     basliklar = okunan.basliklar;
+    // Tam okumada liste eksiksizse Logo'da silinmiş fişin alınmamış satırı aynadan kalkar (4515; alınmış kayda dokunulmaz).
+    if (tam && okunan.eksiksiz === true && okunan.yer !== null) {
+      const refler = basliklar.map((b) => b.logoKayitNo);
+      const yer2 = okunan.yer;
+      await vt.tx((db) => s.logodaOlmayanlariSil(db, k.tur, yer2, from, refler));
+    }
   } catch (e) {
     await vt.tx((db) => s.imlecYaz(db, k.tur, { simdi, hata: `Logo okunamadı: ${neden(e)}` }));
     return;
@@ -153,8 +165,16 @@ export async function turuCalistir(vt: TxAcan, kopru: KopruIstemcisi, k: Otomati
     const id = await vt.tx((db) => s.aynaEkle(db, k.tur, b, icerik, 'salt', [], simdi));
     if (id !== null) await degerlendirVeAc(vt, k, id, kisiId, simdi);
   }
+  // 4515 madde 4: Logo'da sonradan değişen fiş. Okunamazsa tür "durdu"ya düşer, imleçler ilerlemez.
+  const yenidenDegerlendirilen = new Set<number>();
+  try {
+    await degisenleriIsle(vt, kopru, k, { kisiId, ilkGun, from, simdi }, yenidenDegerlendirilen);
+  } catch (e) {
+    await vt.tx((db) => s.imlecYaz(db, k.tur, { simdi, hata: `Logo değişenleri okunamadı: ${neden(e)}` }));
+    return;
+  }
   for (const a of await vt.tx((db) => s.alinmamislar(db, k.tur))) {
-    if (gecmisFisMi(a.tarih, ilkGun) || !yenidenDenenirMi(a, simdi)) continue;
+    if (yenidenDegerlendirilen.has(a.id) || gecmisFisMi(a.tarih, ilkGun) || !yenidenDenenirMi(a, simdi)) continue;
     if (a.durum === 'hata' || k.yenidenOkunur?.(a) === true) {
       try {
         const icerik = await k.icerikOku(kopru, a);
@@ -167,6 +187,49 @@ export async function turuCalistir(vt: TxAcan, kopru: KopruIstemcisi, k: Otomati
     await degerlendirVeAc(vt, k, a.id, kisiId, simdi);
   }
   await vt.tx((db) => s.imlecYaz(db, k.tur, { simdi, sonRef, firma, donem, tam }));
+}
+
+// Değişen fişin aynadaki (alınmamış) satırı başlığıyla güncellenir; geçmiş fişin içeriği yine okunmaz, ötekinin içeriği yeniden okunur ve
+// değerlendirilir (eksik Logo'da giderildiyse alınır). Aynada olmayan fiş yeni fiş yolundan gelir. Sayfa sayfa; imleç her sayfadan sonra yazılır.
+async function degisenleriIsle(
+  vt: TxAcan, kopru: KopruIstemcisi, k: OtomatikAlmaTurKaydi, a: { kisiId: number; ilkGun: string; from: string; simdi: Date }, islenen: Set<number>,
+): Promise<void> {
+  if (k.degisenleriOku === undefined) return;
+  const imlec = await vt.tx((db) => s.degisenImleciOku(db, k.tur));
+  if (imlec?.degisme == null) {
+    const ilk = degisenImleci(new Date(a.simdi.getTime() - DEGISEN_ILK_GERI_MS).toISOString());
+    if (ilk !== null) await vt.tx((db) => s.degisenImleciYaz(db, k.tur, ilk, 0));
+    return;
+  }
+  let yer = { after: degisenAfter(imlec.degisme), since: imlec.ref };
+  for (let i = 0; i < DEGISEN_SAYFA_SINIRI; i += 1) {
+    const sayfa = await k.degisenleriOku(kopru, { ...yer, from: a.from });
+    for (const b of sayfa.basliklar) {
+      const gecmis = gecmisFisMi(b.tarih, a.ilkGun);
+      if (gecmis && k.gecmisAlinir !== true) continue;
+      const id = await vt.tx(async (db) => {
+        const satir = await s.degisenAynaSatiri(db, k.tur, b);
+        if (satir !== null) await s.baslikGuncelle(db, satir.id, b);
+        return satir?.id ?? null;
+      });
+      if (id === null || gecmis) continue;
+      islenen.add(id);
+      try {
+        const icerik = await k.icerikOku(kopru, b);
+        await vt.tx((db) => s.icerikYaz(db, id, icerik));
+      } catch (e) {
+        await vt.tx((db) => s.durumYaz(db, id, 'hata', [`Logo içeriği okunamadı: ${neden(e)}`], a.simdi));
+        continue;
+      }
+      await degerlendirVeAc(vt, k, id, a.kisiId, a.simdi);
+    }
+    const son = sayfa.imlec;
+    if (son !== null) {
+      await vt.tx((db) => s.degisenImleciYaz(db, k.tur, son.degisme, son.ref));
+      yer = { after: degisenAfter(son.degisme), since: son.ref };
+    }
+    if (!sayfa.devam || son === null) return;
+  }
 }
 
 // 4515 (soru 1 a): "CORE'a al". Geçmiş fiş (anahtardan önceki tarihli) kişi adına alınır: içerik şimdi okunur, türün değerlendirmesi ve
