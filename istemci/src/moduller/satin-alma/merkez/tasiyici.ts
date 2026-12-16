@@ -98,6 +98,7 @@ export function talepEkrana(t: Talep): PurchaseRequest {
       deliveredDate: teslimTarihi(tekSiparis), excess: fazlasi(tekSiparis), ...(tekSiparis.kalite ? { quality: KALITE_T[tekSiparis.kalite] } : {}), gkkBekleyen: tekSiparis.gkkBekleyen ?? 0,
       logo: tekSiparis.logo,
       ...(tekSiparis.id === undefined ? {} : { siparisId: tekSiparis.id }), ...(tekSiparis.grup ? { grup: tekSiparis.grup } : {}),
+      ...(tekSiparis.degerlendirme ? { degerlendirme: tekSiparis.degerlendirme } : {}),
     } : {}),
     lines: k.siparisler.flatMap((x) => x.satirlar.map((r) => ({
       id: r.id, itemId: r.kalemId, quoteId: x.teklifId, qty: Number(r.miktar), unit: r.birim, received: r.teslimAlinan === null ? null : Number(r.teslimAlinan),
@@ -109,7 +110,7 @@ export function talepEkrana(t: Talep): PurchaseRequest {
       orders: Object.fromEntries(k.siparisler.map((s): [string, AwardOrder] => [s.teklifId, {
         orderNo: s.no ?? '', poNo: s.siparisNo, orderDate: s.siparisTarihi ?? '', expectedDate: s.beklenenTeslim ?? '', vadeBaslangici: s.vadeBaslangici, deliveredDate: teslimTarihi(s),
         quality: s.kalite ? KALITE_T[s.kalite] : '', gkkBekleyen: s.gkkBekleyen ?? 0, excess: fazlasi(s), logo: s.logo,
-        ...(s.id === undefined ? {} : { siparisId: s.id }), ...(s.grup ? { grup: s.grup } : {}),
+        ...(s.id === undefined ? {} : { siparisId: s.id }), ...(s.grup ? { grup: s.grup } : {}), ...(s.degerlendirme ? { degerlendirme: s.degerlendirme } : {}),
         teslimYeri: s.teslimYeri ?? '', tedarikciNotu: s.tedarikciNotu ?? '', icNot: s.icNot ?? '',
       }])),
     } : {}),
@@ -707,6 +708,16 @@ const backend: Backend = {
     } catch (h) {
       await hata(h);
       return null;
+    }
+  },
+  async siparisDegerlendir(siparisId, govde) {
+    try {
+      await uc.post('/satin-alma-siparisleri/:id/degerlendir', { parametre: { id: siparisId }, govde, ...sure });
+      try { await yukle(); } catch { scheduleRender(); }
+      return true;
+    } catch (h) {
+      await hata(h);
+      return false;
     }
   },
   async siparisGrubuAyir(grupId) {

@@ -23,15 +23,18 @@ import { BelgePenceresi } from './BelgePenceresi.tsx';
 import { bosBantAyarlari, type HazirBelge } from '../merkez/belge-pdf.ts';
 import { YeniSiparisPenceresi } from './YeniSiparisPenceresi.tsx';
 import { siparisVerAc } from '../merkez/siparis-penceresi.ts';
+import { SiparisDegerlendirPenceresi } from './SiparisDegerlendirPenceresi.tsx';
 import './siparis-grubu.css';
 
 // Siparişler (2430): tedarikçiye verilen her sipariş bir satır; satıra basınca siparişin kendi sayfası açılır (4453), geri tuşu buraya döner.
 // Veri merkezin açılış verisidir (ayrı uç yok); tanımlar iş kutusuyla aynı (2425).
-type Bolum = 'onaylandi' | 'acik' | 'geciken' | 'logo-fark' | 'hafta' | 'tamam' | 'hepsi';
+type Bolum = 'onaylandi' | 'degerlendirme' | 'acik' | 'geciken' | 'logo-fark' | 'hafta' | 'tamam' | 'hepsi';
 // Sade liste: durum sekme değil, araç satırında seçim; sayısı seçenekte yazar (Geciken sayısı da orada).
 const BOLUMLER: readonly [Bolum, string, (s: SiparisSatiri) => boolean][] = [
   // 4418 D6: onaylanmış, siparişi verilmemiş karar; Açık, Geciken, Bu hafta ve Tamamlanan'a girmez.
   ['onaylandi', 'Onaylandı', (s) => s.onaylandi],
+  // 4509: teslimi tamamlanmış, değerlendirilmemiş sipariş (ayrı şerit yok, Durum seçimi; Onaylandı ilk kalır, 4418 Test 3-3).
+  ['degerlendirme', 'Değerlendirme bekliyor', (s) => s.degerlendirme?.bekliyor === true],
   ['acik', 'Açık', (s) => !s.teslim && !s.onaylandi],
   ['geciken', 'Geciken', (s) => s.gecikme !== null],
   ['hafta', 'Bu hafta gelecek', (s) => s.buHafta],
@@ -110,6 +113,8 @@ function LogoAyrintisi({ s, o, okuma }: { s: SiparisSatiri; o: SiparisLogoOzeti 
   return <BilgiListesi satirlar={satirlar} />;
 }
 const kismi = (s: SiparisSatiri) => !s.teslim && s.teslimVar;
+// 4509: değerlendirilmiş siparişin puanı (Geldi yanında).
+const puanMetni = (s: SiparisSatiri) => (s.degerlendirme?.kayit ? `Puan ${String(s.degerlendirme.kayit.puan)}` : '');
 // Telefon kartının şeridi Durum rozetinin tonuyla aynı (kart 3676).
 const siparisSeridi = (s: SiparisSatiri): RozetTonu | null => (s.onaylandi ? 'bilgi' : s.teslim ? 'tamam' : s.gecikme !== null ? 'hata' : kismi(s) ? 'bilgi' : s.buHafta ? 'uyari' : 'pasif');
 // Termin hücresi yalnız gecikmeyi söyler; durum kendi sütunundadır. Onaylandı satırının termini yoktur (calc: termin boş, bu hafta değil).
@@ -169,6 +174,7 @@ export function Siparisler() {
   const [yeniSiparis, yeniSiparisYaz] = useState(false);
   const [belge, belgeYaz] = useState<SiparisSatiri | null>(null);
   const [logoAyrinti, logoAyrintiYaz] = useState<SiparisSatiri | null>(null);
+  const [degerlendir, degerlendirYaz] = useState<SiparisSatiri | null>(null);
   // 4425 E6: verilmiş siparişin emri sistemden e-postayla gider; onaylanmış ama verilmemiş kararın sipariş no'su yoktur.
   const epostaAcik = useBelgeEpostasiAcik();
   const [eposta, epostaYaz] = useState<BelgeEpostasiIstegi | null>(null);
@@ -219,8 +225,22 @@ export function Siparisler() {
           : (s.orderNo || '–')),
     },
     {
-      anahtar: 'durum', baslik: 'Durum', kirilmaz: true, kartRozet: true, csv: (s) => (s.onaylandi ? 'Onaylandı' : s.teslim ? 'Geldi' : kismi(s) ? 'Kısmi geldi' : 'Bekleniyor'),
-      hucre: (s) => (s.onaylandi ? <Rozet ton="bilgi">Onaylandı</Rozet> : s.teslim ? <Rozet ton="tamam">Geldi</Rozet> : kismi(s) ? <Rozet ton="bilgi">Kısmi geldi</Rozet> : <Rozet ton="pasif" gorunum="cizgi">Bekleniyor</Rozet>),
+      anahtar: 'durum', baslik: 'Durum', kirilmaz: true, kartRozet: true,
+      csv: (s) => [s.degerlendirme?.bekliyor ? 'Değerlendirme bekliyor' : s.onaylandi ? 'Onaylandı' : s.teslim ? 'Geldi' : kismi(s) ? 'Kısmi geldi' : 'Bekleniyor', puanMetni(s)].filter(Boolean).join(' · '),
+      hucre: (s) => (s.degerlendirme?.bekliyor ? <span className="sa-sd-durum"><Rozet ton="uyari">Değerlendirme bekliyor</Rozet></span> : (
+        <span className="sa-sp-nowrap">
+          {s.onaylandi ? <Rozet ton="bilgi">Onaylandı</Rozet> : s.teslim ? <Rozet ton="tamam">Geldi</Rozet> : kismi(s) ? <Rozet ton="bilgi">Kısmi geldi</Rozet> : <Rozet ton="pasif" gorunum="cizgi">Bekleniyor</Rozet>}
+          {s.degerlendirme?.kayit ? <>{' '}<Rozet ton="bilgi" gorunum="cizgi">{puanMetni(s)}</Rozet></> : null}
+        </span>
+      )),
+    },
+    {
+      // 4509: bekleyen sipariş "Değerlendir"; değerlendirilmiş sipariş düzeltilir. Bekleme dışı teslimli sipariş (Logo'dan alınan, eski) elle değerlendirilir.
+      anahtar: 'islem', baslik: 'İşlem', kirilmaz: true, kartta: true, csv: false,
+      hucre: (s) => (!yazar || !s.degerlendirme || s.siparisId === null ? null
+        : s.degerlendirme.bekliyor ? <Dugme tur="birincil" simge="edit" onClick={(e) => { e.stopPropagation(); degerlendirYaz(s); }}>Değerlendir</Dugme>
+          : s.degerlendirme.kayit ? <Dugme simge="edit" onClick={(e) => { e.stopPropagation(); degerlendirYaz(s); }}>Düzelt</Dugme>
+            : s.teslim ? <Dugme simge="edit" onClick={(e) => { e.stopPropagation(); degerlendirYaz(s); }}>Değerlendir</Dugme> : null),
     },
     { anahtar: 'ted', baslik: 'Tedarikçi', sirala: true, kartta: true, kes: true, hucre: (s) => <b>{s.tedarikci}</b>, csv: (s) => s.tedarikci },
     { anahtar: 'talep', baslik: 'Talep', mono: true, kirilmaz: true, csv: (s) => s.talepNo, hucre: (s) => <span className="sa-sp-nowrap">{s.talepNo}<CizimSayisi sayi={s.cizimSayisi} /></span> },
@@ -323,6 +343,10 @@ export function Siparisler() {
     <div className="sa-ekran sa-ekran-siparisler">
       <SayfaBasligi baslik="Siparişler" simge="cart" alt="Tedarikçiye verilen her sipariş bir satır. Satıra basınca siparişin sayfası açılır." ek={<><LogoSenkronDugmesi tur="satin-alma-siparisi" /><LogoBelgeAramasi tur="satin-alma-siparisi" /></>}
         {...(yazar ? { birincil: { etiket: 'Yeni sipariş', simge: 'plus', yap: () => { yeniSiparisYaz(true); } } } : {})} />
+      {degerlendir && degerlendir.siparisId !== null && degerlendir.degerlendirme && (
+        <SiparisDegerlendirPenceresi siparisId={degerlendir.siparisId} siparisNo={siparisEtiketi(degerlendir)} tedarikci={degerlendir.tedarikci}
+          degerlendirme={degerlendir.degerlendirme} kapat={() => { degerlendirYaz(null); }} />
+      )}
       {yazar && <YeniSiparisPenceresi acik={yeniSiparis} kapat={() => { yeniSiparisYaz(false); }} onaylananlar={hepsi.filter((s) => s.onaylandi)} />}
       {kilit && <KilitliSutunNotu ne="Fiyat sütunları" yetki={YETKI_ADI.satinAlmaFiyati} />}
       <Tablo key={tabloSurumu} {...(toplu ? { toplu } : {})} kip="kayit" serit={siparisSeridi} satirTuru={(s) => (s.kalemi ? 'kalem' : undefined)}
