@@ -252,6 +252,7 @@ export function viewSettings(draft?: Settings | null): string {
       <div class="row" data-sa-y="5"><button class="btn sm" data-act="add-dep">Birim ekle</button></div></div></section>
   </div>
   <section class="panel"><div class="panel-h"><h2>Malzeme kategorileri</h2><span class="sub">her satıra bir kategori</span></div><div class="panel-b"><textarea id="set-cats" data-sa-y="17">${esc((s.categories || []).join("\n"))}</textarea></div></section>
+  ${s.talepCategories === undefined ? "" : `<section class="panel"><div class="panel-h"><h2>Talep kategorileri</h2><span class="sub">her satıra bir kategori; talep açarken önerilir, serbest ad da yazılabilir</span></div><div class="panel-b"><textarea id="set-talep-cats" data-sa-y="17" aria-label="Talep kategorileri">${esc(s.talepCategories.join("\n"))}</textarea></div></section>`}
   <section class="panel"><div class="panel-h"><h2>Veriler</h2></div><div class="panel-b stack" data-sa-y="18">
     <p class="small muted">Veriler CORE sunucusunda tutulur; yedeği CORE alır. ${Object.keys(S.requests).length} talep, ${Object.keys(S.materials).length} malzeme, ${Object.keys(S.suppliers).length} tedarikçi kayıtlı.</p>
   </div></section>

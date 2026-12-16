@@ -436,6 +436,8 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
   const [kalemler, kalemlerYaz] = useState<KalemTaslagi[]>(() => [bosKalem()]);
   const [tarih, tarihYaz] = useState('');
   const [aciklama, aciklamaYaz] = useState('');
+  // 4543 a: talebin kategorisi; listeden seçilir ya da serbest yazılır, boş bırakılabilir.
+  const [kategori, kategoriYaz] = useState('');
   const [emirId, emirIdYaz] = useState('');
   // 4507: emre bağlı talebin projesi emirden gelir (sunucu da öyle yazar); seçim yalnız hiçbir kalemi emre bağlı olmayan talepte gönderilir.
   const [projeId, projeIdYaz] = useState('');
@@ -445,7 +447,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
   const [cizimler, cizimlerYaz] = useState<SecilenCizim[]>([]);
   // Komutun kimliği başarıya ya da formun değişmesine kadar korunur: ağ kopup elle yeniden gönderilen talep ikinci kez açılmaz (KD-010).
   const [kimlik, kimlikYaz] = useState(yeniIstekKimligi);
-  useEffect(() => { kimlikYaz(yeniIstekKimligi()); }, [tur, kalemler, tarih, aciklama, emirId, projeId]);
+  useEffect(() => { kimlikYaz(yeniIstekKimligi()); }, [tur, kalemler, tarih, aciklama, kategori, emirId, projeId]);
   // Ön talepten gelince form dolar: fasonda hizmet ve emir tekse o emir, planda malzeme; en erken gereken gün.
   useEffect(() => {
     if (taslak === null || taslak.length === 0) return;
@@ -463,10 +465,11 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
     kalemlerYaz(duzenlenen.kalemler.map((x) => { const m = mevcutKalem(x); return m.termin === '' ? { ...m, termin: duzenlenen.ihtiyacTarihi?.slice(0, 10) ?? '' } : m; }));
     tarihYaz(duzenlenen.ihtiyacTarihi?.slice(0, 10) ?? '');
     aciklamaYaz(duzenlenen.aciklama ?? '');
+    kategoriYaz(duzenlenen.kategori ?? '');
     emirIdYaz('');
     hataYaz(null);
   }, [duzenlenen]);
-  const temizle = () => { kalemlerYaz([bosKalem()]); tarihYaz(''); aciklamaYaz(''); emirIdYaz(''); projeIdYaz(''); hataYaz(null); cizimlerYaz([]); denendiYaz(false); };
+  const temizle = () => { kalemlerYaz([bosKalem()]); tarihYaz(''); aciklamaYaz(''); kategoriYaz(''); emirIdYaz(''); projeIdYaz(''); hataYaz(null); cizimlerYaz([]); denendiYaz(false); };
   // 3442-2: talep açılınca seçilen çizimler bağlanır; bağlanamayan çizim talebi geri almaz, kişiye söylenir.
   const cizimleriBagla = async (talepId: string, no: string) => {
     const l = cizimler;
@@ -491,6 +494,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
   });
   const bagli = kalemler.some((k) => k.isEmriId !== null || k.satisSatiriId !== null);
   const emirler = useQuery({ queryKey: anahtarlar.acikEmirler, queryFn: () => cagri.get('/satin-alma-acik-emirler', SURE) });
+  const kategoriler = useQuery({ queryKey: ['satin-alma', 'kategori-secenekleri'], queryFn: () => cagri.get('/satin-alma-talepleri/kategori-secenekleri', SURE) });
   const projeler = useQuery({ queryKey: ['satin-alma', 'proje-secenekleri'], queryFn: () => cagri.get('/satin-alma-talepleri/proje-secenekleri', SURE), enabled: duzenlenen === null });
   // Taslak bir üretim emrinden geldiyse (3364) emir seçili gelir; eksiklerin hepsi istenmişse boş forma da bağ taşınır. Görünen gönderilendir:
   // emir açık emirler listesinde yoksa (planlı ya da başlamış değil) seçim boş kalır.
@@ -594,7 +598,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
     }
     if (duzenlenen !== null) {
       duzenleme.mutate({ id: duzenlenen.id, govde: {
-        surum: duzenlenen.surum!, ihtiyacTarihi: tarih === '' ? null : tarih, aciklama: aciklama.trim(),
+        surum: duzenlenen.surum!, ihtiyacTarihi: tarih === '' ? null : tarih, aciklama: aciklama.trim(), kategori: kategori.trim(),
         kalemler: kalemler.map((k) => ({
           id: k.mevcut?.id ?? null, malzemeNo: k.kart?.no ?? null, ad: k.kart || k.mevcut ? '' : k.ad.trim(), birim: k.kart || k.mevcut ? '' : k.birim.trim(),
           miktar: miktarOku(k.miktar)!, aciklama: k.aciklama.trim(), ...kabulAlani(tur, k), ...alternatifAlani(tur, k), ihtiyacTarihi: k.termin === '' ? null : k.termin,
@@ -604,7 +608,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
     }
     gonder.mutate({
       id: kimlik, tur, ihtiyacTarihi: tarih === '' ? null : tarih, aciklama: aciklama.trim(), uretimEmriId: emirId === '' ? null : Number(emirId),
-      projeId: projeEmri === '' && projeId !== '' ? Number(projeId) : null,
+      projeId: projeEmri === '' && projeId !== '' ? Number(projeId) : null, kategori: kategori.trim(),
       kalemler: kalemler.map((k) => ({
         malzemeNo: k.kart?.no ?? null, ad: k.kart ? '' : k.ad.trim(), birim: k.kart ? '' : k.birim.trim(), miktar: miktarOku(k.miktar)!, aciklama: k.aciklama.trim(),
         uygulananMalzemeNo: tur === 'hizmet' ? (k.uygulanan?.no ?? null) : null, isEmriId: tur === 'hizmet' ? k.isEmriId : null, ...kabulAlani(tur, k), ...alternatifAlani(tur, k),
@@ -651,6 +655,11 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
             )}
             <FormHucre genislik={duzenlenen === null ? 'kisa' : 'yarim'}>
               <Girdi etiket="İstenen tarih" type="date" value={tarih} onChange={(e) => varsayilanTermin(e.target.value)} title="Kalemlere dolar; kalemde değiştirilebilir." />
+            </FormHucre>
+            <FormHucre genislik="kisa">
+              <Girdi etiket="Kategori" list="sa-talep-kategorileri" value={kategori} maxLength={60} onChange={(e) => kategoriYaz(e.target.value)}
+                placeholder="Seçin ya da yazın" ipucu="Listede yoksa yeni ad yazılabilir." />
+              <datalist id="sa-talep-kategorileri">{(kategoriler.data?.kategoriler ?? []).map((k) => <option key={k} value={k} />)}</datalist>
             </FormHucre>
             {duzenlenen === null && (
               <FormHucre genislik="kisa">

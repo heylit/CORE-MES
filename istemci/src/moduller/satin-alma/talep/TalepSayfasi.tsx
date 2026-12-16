@@ -189,6 +189,7 @@ export function TalepSayfasi({ t, geri, duzenle }: { t: Talebim; geri: () => voi
         ...(t.uretimEmriNo ? [['Üretim emri', <span key="e" className="mono">{t.uretimEmriNo}</span>] as const] : []),
         // 4507: emirli talepte proje emirden gelir; etiket kaynağını söyler (değer tek satırda kalsın).
         ...(t.proje ? [[t.uretimEmriNo ? 'Proje (emirden)' : 'Proje', <span key="p" title={t.proje.ad}>{t.proje.kod} · {t.proje.ad}</span>] as const] : []),
+        ['Kategori', t.kategori ?? null],
         ...(t.inceleme ? [['İşleme alan', t.inceleme.inceleyenAdi
           ? `${t.inceleme.inceleyenAdi} · ${tarihSaatMetni(t.inceleme.zaman)}` : <span key="i" className="sa-talep-not">Henüz açılmadı</span>] as const] : []),
       ]} />

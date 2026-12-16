@@ -52,6 +52,7 @@ function sunucuKur(ag = { kopuk: false }): Cagri[] {
     cagrilar.push({ yol, govde: istek?.body ? JSON.parse(String(istek.body)) : null, kimlik: (istek?.headers as Record<string, string> | undefined)?.['istek-kimligi'] });
     if (yol.startsWith('/satin-alma-malzeme-secenekleri?')) return json(200, yol.includes('tur=hizmet') ? HIZMETLER : kartListesi);
     if (yol === '/satin-alma-acik-emirler') return json(200, EMIRLER);
+    if (yol === '/satin-alma-talepleri/kategori-secenekleri') return json(200, { kategoriler: ['Malzeme', 'Hizmet', 'Takımhane'] });
     if (yol === '/satin-alma-on-talepleri') return json(200, onListe);
     if (yol === '/satin-alma-on-talepleri/yoksay') return json(200, { tamam: true });
     if (yol === '/satin-alma-on-talepleri/geri-al') return json(200, { tamam: true });
@@ -165,9 +166,25 @@ describe('Ana sayfadan talep (#375)', () => {
       { malzemeNo: 7, ad: '', birim: '', miktar: '3.5', aciklama: '', uygulananMalzemeNo: null, isEmriId: null },
       { malzemeNo: null, ad: 'Deneme serbest', birim: 'adet', miktar: '2', aciklama: '', uygulananMalzemeNo: null, isEmriId: null },
     ]);
-    expect(Object.keys(g).sort()).toEqual(['aciklama', 'id', 'ihtiyacTarihi', 'kalemler', 'projeId', 'tur', 'uretimEmriId']);
-    expect([g.uretimEmriId, g.projeId]).toEqual([null, null]);
+    expect(Object.keys(g).sort()).toEqual(['aciklama', 'id', 'ihtiyacTarihi', 'kalemler', 'kategori', 'projeId', 'tur', 'uretimEmriId']);
+    expect([g.uretimEmriId, g.projeId, g.kategori]).toEqual([null, null, '']);
     expect(g.tur).toBe('malzeme');
+  });
+
+  it('4543: kategori ayardaki listeden önerilir, serbest ad da yazılır; kırpılmış gider', async () => {
+    const cagrilar = sunucuKur();
+    sar(<TalepAc />);
+    const alan = screen.getByLabelText('Kategori') as HTMLInputElement;
+    const liste = document.getElementById(alan.getAttribute('list')!)!;
+    await waitFor(() => expect([...liste.querySelectorAll('option')].map((o) => o.getAttribute('value'))).toEqual(['Malzeme', 'Hizmet', 'Takımhane']));
+    fireEvent.change(alan, { target: { value: '  ORN Kalıphane ' } });
+    adiylaYaz();
+    fireEvent.change(screen.getByLabelText(/Kalem adı/), { target: { value: 'Deneme serbest' } });
+    fireEvent.change(screen.getByLabelText(/Birim/), { target: { value: 'adet' } });
+    fireEvent.change(screen.getByLabelText(/^Miktar/), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    await screen.findByText(/ST-2026-042 açıldı/);
+    expect((cagrilar.find((c) => c.yol === '/satin-alma-talepleri/hizli-ac')!.govde as Record<string, unknown>).kategori).toBe('ORN Kalıphane');
   });
 
   it('isteğe bağlı üretim emri: açık emirler listelenir, seçilen emir gövdeye girer; seçilmezse null gider', async () => {
@@ -269,7 +286,7 @@ describe('Ana sayfadan talep (#375)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Değişiklikleri kaydet' }));
     await waitFor(() => expect(cagrilar.some((c) => c.yol === `/satin-alma-talepleri/${duzenlenen.id}/talebimi-duzenle`)).toBe(true));
     expect(cagrilar.find((c) => c.yol.endsWith('/talebimi-duzenle'))!.govde).toEqual({
-      surum: 3, ihtiyacTarihi: '2026-12-01', aciklama: 'Eski not',
+      surum: 3, ihtiyacTarihi: '2026-12-01', aciklama: 'Eski not', kategori: '',
       kalemler: [{ id: '00000000-0000-4000-8000-0000000000a1', malzemeNo: null, ad: '', birim: '', miktar: '5', aciklama: '', ihtiyacTarihi: '2026-12-01' }],
     });
   });
@@ -301,7 +318,7 @@ describe('Ana sayfadan talep (#375)', () => {
     const govde = cagrilar.find((c) => c.yol.endsWith('/guncelleme-ac'))!.govde as Record<string, unknown>;
     expect(typeof govde.id).toBe('string');
     expect({ ...govde, id: undefined }).toEqual({
-      id: undefined, surum: 5, ihtiyacTarihi: '2026-12-01', aciklama: 'Eski not',
+      id: undefined, surum: 5, ihtiyacTarihi: '2026-12-01', aciklama: 'Eski not', kategori: '',
       kalemler: [{ id: '00000000-0000-4000-8000-0000000000a1', malzemeNo: null, ad: '', birim: '', miktar: '6', aciklama: '', ihtiyacTarihi: '2026-12-01' }],
     });
   });
