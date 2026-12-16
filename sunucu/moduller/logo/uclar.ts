@@ -59,6 +59,8 @@ const ROZET_YETKISI = {
   'satis-siparisi': ['siparisler.oku'],
   teklif: ['siparisler.oku'],
   'satin-alma-siparisi': ['satin-alma.oku', 'satin-alma.yaz', 'satin-alma.onayla'],
+  // 4540 (6): talep rozeti satın almayı görenlerde (yalnız talep açan kişi rozet sormaz; ucun yetkisi değişmez).
+  talep: ['satin-alma.oku', 'satin-alma.yaz', 'satin-alma.onayla'],
 } as const;
 const ROZET_OKUMA = {
   biri: ['sayfa.malzemeler', 'sayfa.projeler', 'projeler.oku', 'siparisler.oku', 'satin-alma.oku', 'satin-alma.yaz', 'satin-alma.onayla'],

@@ -1685,7 +1685,8 @@ export function herkesGorunumu(b: Talebim): Talebim {
 export function baskasininTalebi(b: Talebim, islemler: readonly string[]): Talebim {
   const h = herkesGorunumu(b);
   if (!tamGorurMu(islemler)) return h;
-  return { ...h, kalemler: h.kalemler.map((k, i) => { const m = b.kalemler[i]?.malzeme; return m ? { ...k, malzeme: m } : k; }) };
+  // 4540 (6): sayı kimliği Logo rozeti içindir; rozeti yalnız satın almayı gören sorar.
+  return { ...h, ...(b.sayi === undefined ? {} : { sayi: b.sayi }), kalemler: h.kalemler.map((k, i) => { const m = b.kalemler[i]?.malzeme; return m ? { ...k, malzeme: m } : k; }) };
 }
 // 4541 a: ön talebi (fason, plan, satış ihtiyacı) ayrı yetkisi olan görür, yoksayar ve talebe çevirir; rolden bağımsızdır.
 export function onTalepGorur(islemler: readonly string[]): boolean {

@@ -8,6 +8,7 @@ import { LOGO_BAGLANABILIR_TURLER, LOGO_MALZEME_ARAMA_EN_AZ, LOGO_MALZEME_ARAMA_
 import type { FisGonderimSekli, LogoFisBilgisi, MalzemeFisiTuru } from '#paylasilan/sozlesme/stok.ts';
 import { modulAyariDegistir, sistemAyariOku } from '../ayarlar/disari.ts';
 import { firmaOzeti, firmaOzetleri, tumFirmalar } from '../musteri-tedarikci/disari.ts';
+import { talepLogoKayitNolari } from '../satin-alma/disari.ts';
 import { logoBirimSetiKullaniliyorMu, logoKartDurumlari, logoKayitNolari, logoyaGidecekMalzemeler, malzemeLogoSonucu } from '../malzemeler/disari.ts';
 import type { LogoyaGidecekMalzeme, MalzemeLogoSonucu } from '../malzemeler/disari.ts';
 import { sonBaglantiHatasi, yazmaAcikZamani, yazmaUyarisi } from './yardimci-baglanti.ts';
@@ -2095,7 +2096,7 @@ export async function kontrol(kopru: KopruIstemcisi | null, saat: () => Date = (
 // her verilen sürüm ayrı sıradır (Logo'da ayrı teklif). Rozet izi olan en yeni sıranındır: yeni sürüm sıradayken eski sürümün Logo kaydı
 // belgeyi "Logo'da" göstermez.
 const SATIS_SIRA_TURU: Partial<Record<LogoRozetTuru, 'teklif' | 'siparis'>> = { teklif: 'teklif', 'satis-siparisi': 'siparis' };
-const OTOMATIK_ALMA_ROZET_TURU: Partial<Record<LogoRozetTuru, LogoOtomatikAlmaTuru>> = { 'satis-siparisi': 'satis-siparisi', teklif: 'satis-teklifi' };
+const OTOMATIK_ALMA_ROZET_TURU: Partial<Record<LogoRozetTuru, LogoOtomatikAlmaTuru>> = { 'satis-siparisi': 'satis-siparisi', teklif: 'satis-teklifi', talep: 'satin-alma-talebi' };
 export const LOGODAN_OTOMATIK_ALINDI = 'Logo\'dan alındı (otomatik)';
 export async function belgeRozetleri(db: Db, tur: LogoRozetTuru, idler: readonly number[], simdi: Date): Promise<LogoRozetCevabi> {
   const tekil = [...new Set(idler)];
@@ -2113,7 +2114,8 @@ export async function belgeRozetleri(db: Db, tur: LogoRozetTuru, idler: readonly
   const nolar = [...new Set([...kayitlar.values()].flat())];
   const giden = new Map<number, GidenSatiri>();
   for (const b of belgeler) for (const g of await s.gidenSatirlari(db, b, nolar)) if (!giden.has(g.belgeNo) || g.logoKayitNo !== null) giden.set(g.belgeNo, g);
-  const bagli = tur === 'malzeme' ? await logoKayitNolari(db, tekil) : new Map<number, string>();
+  // Malzemede kartın, talepte talebin kendi Logo kayıt numarası (Logo'dan alınan ya da elle bağlanan talebin giden satırı yoktur).
+  const bagli = tur === 'malzeme' ? await logoKayitNolari(db, tekil) : tur === 'talep' ? await talepLogoKayitNolari(db, tekil) : new Map<number, string>();
   const elle = new Set<number>();
   for (const b of belgeler) for (const e of await s.elleBagliNolar(db, b, nolar)) elle.add(e.belgeNo);
   const durumlar: LogoRozetCevabi['durumlar'] = [];

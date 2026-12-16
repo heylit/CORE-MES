@@ -603,7 +603,7 @@ describe('4433 sütunlar ve ortak ızgara', () => {
     sar(<TaleplerimSayfasi />, OKUYAN);
     const t = await tablo();
     await within(t).findByText('ST-2026-001');
-    expect(sutunlar(t)).toEqual(['no', 'tarih', 'durum', 'talep', 'kalem', 'ihtiyac', 'eden', 'oncelik', 'sebep', 'kategori', 'rfq', 'teklif', 'siparis', 'islem']);
+    expect(sutunlar(t)).toEqual(['no', 'tarih', 'durum', 'talep', 'kalem', 'ihtiyac', 'eden', 'oncelik', 'sebep', 'kategori', 'rfq', 'teklif', 'siparis', 'logo', 'islem']);
     const r = satir(t, 'ST-2026-001');
     expect(hucre(r, 'talep')).toBe('Deneme talep 1');
     expect(hucre(r, 'kalem')).toBe('2 kalem · 2 açık');
@@ -612,6 +612,27 @@ describe('4433 sütunlar ve ortak ızgara', () => {
     expect(hucre(r, 'eden')).toBe('Deneme Kişi');
     expect(hucre(r, 'oncelik')).toBe('Acil');
     expect(hucre(r, 'sebep')).toBe('Satış siparişi');
+  });
+
+  it('4540 (6): Logo sütunu talebin Logo durumunu rozetle gösterir (tek istek, sayı kimliğiyle); talep açan sütunu görmez, rozet sormaz', async () => {
+    liste = [talep(1, { sayi: 41 }), talep(2, { sayi: 42 }), talep(3)];
+    const cagrilar = sunucuKur();
+    const asil = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => (adres.startsWith('/api/logo/belge-durumlari?')
+      ? (cagrilar.push({ yol: adres.replace('/api', ''), govde: null }), json(200, { durumlar: [{ id: 41, durum: 'logoda', kayitNo: '9101', neden: "Logo'dan alındı (otomatik)", elle: false }] }))
+      : asil(adres, istek))));
+    sar(<TaleplerimSayfasi />, OKUYAN);
+    const t = await tablo();
+    await waitFor(() => expect(hucre(satir(t, 'ST-2026-001'), 'logo')).toBe("Logo'da"));
+    expect(hucre(satir(t, 'ST-2026-002'), 'logo')).toBe('—');
+    expect(cagrilar.filter((c) => c.yol.startsWith('/logo/belge-durumlari?')).map((c) => c.yol)).toEqual(['/logo/belge-durumlari?tur=talep&id=41,42']);
+    cleanup();
+    const ikinci = sunucuKur();
+    sar(<TaleplerimSayfasi />, TALEP_ACAN);
+    const t2 = await tablo();
+    await within(t2).findByText('ST-2026-001');
+    expect(sutunlar(t2)).not.toContain('logo');
+    expect(ikinci.some((c) => c.yol.startsWith('/logo/'))).toBe(false);
   });
 
   it('4507 madde 1: Proje sütunu Talep sütunundan hemen sonra, yalnız projeli talep varken; projesiz satırda Girilmemiş', async () => {

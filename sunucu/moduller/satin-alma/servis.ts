@@ -681,10 +681,11 @@ export async function taleplerim(db: Db, k: Kullanici, sinir: number, kapsam: 'b
   const gelenler = await kalemGelenleri(db, butun);
   const projeler = await talepProjeleri(db, talepler);
   const incelemeler = await talepIncelemeleri(db, talepler);
+  const sayilar = await s.talepSayilari(db, talepler.map((t) => t.id));
   return {
     talepler: talepler.map((t, i) => {
       const b = { ...talebim(gorunenler[i]!, baglar, karsiliklar, ozellikler, kabuller, sartli, siparisTerminleri, gelenler), ...talepEkAlanlari(t, gorunenler[i]!, k, birlesenler, baglar), proje: projeler.get(t.id) ?? null,
-        inceleme: incelemeler.get(t.id) ?? null };
+        inceleme: incelemeler.get(t.id) ?? null, ...(sayilar.has(t.id) ? { sayi: sayilar.get(t.id)! } : {}) };
       return b.benim ? b : baskasininTalebi(b, k.islemler);
     }),
     toplam: satirlar.length,
@@ -3657,6 +3658,10 @@ export interface LogoyaGidecekTalep {
   // 3315: talebin projesi; Logo'ya proje koduyla gider.
   projeId: number | null;
   satirlar: { satirId: number; stokKodu: string | null; miktar: string; birim: string }[];
+}
+// 4540 (6): Logo rozeti için talebin Logo kayıt numarası (sayı kimliğiyle).
+export function talepLogoKayitNolari(db: Db, sayilar: readonly number[]): Promise<Map<number, string>> {
+  return s.talepLogoKayitNolari(db, sayilar);
 }
 export async function logoyaGidecekTalepler(db: Db, sinir: number): Promise<LogoyaGidecekTalep[]> {
   const talepler = await s.logoyaGidecekTaleplerOku(db, sinir);

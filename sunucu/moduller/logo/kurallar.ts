@@ -2144,6 +2144,7 @@ export const ROZET_BELGELERI: Readonly<Record<LogoRozetTuru, readonly string[]>>
   'satis-siparisi': ['siparisler-siparisi'],
   teklif: ['siparisler-teklifi'],
   'satin-alma-siparisi': ['siparis'],
+  talep: ['talep'],
 });
 // Logo'da olan önce gelir (gönderilmiş ya da Logo'da bulunup bağlanmış); sonra süreç belleğindeki bekleme (kart ya da proje), sonra giden kutusu.
 // Gidecek izi olmayan belge için rozet yoktur (null): Logo'ya gitmeyen tür ya da ayarı kapalı.
