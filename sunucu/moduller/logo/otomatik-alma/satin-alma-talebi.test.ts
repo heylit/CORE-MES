@@ -24,7 +24,7 @@ const ACILMA = new Date('2026-11-01T06:00:00.000Z');
 const sonra = (dk: number): Date => new Date(SIMDI.getTime() + dk * 60_000);
 
 interface Satir { ref: number; kod: string | null; miktar?: number; birim?: string; karsilanan?: number }
-interface Fis { ref: number; no: string; satirlar: Satir[]; tarih?: string; iptal?: boolean }
+interface Fis { ref: number; no: string; satirlar: Satir[]; tarih?: string; iptal?: boolean; acan?: string }
 
 describe('4419 S3: Logo satın alma talebi otomatik alma, sahte köprüyle (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani;
@@ -54,7 +54,7 @@ describe('4419 S3: Logo satın alma talebi otomatik alma, sahte köprüyle (ger�
     const tarih = f.tarih ?? '2026-11-28';
     liste.push({ logicalRef: f.ref, number: f.no, date: tarih, status: 1, projectCode: null, lineCount: f.satirlar.length, totalAmount: 10 });
     belge.belgeler.push({
-      type: 'talep', logicalRef: f.ref, number: f.no, date: tarih, cancelled: f.iptal === true, projectCode: null,
+      type: 'talep', logicalRef: f.ref, number: f.no, date: tarih, cancelled: f.iptal === true, projectCode: null, ...(f.acan === undefined ? {} : { createdBy: f.acan }),
       lines: f.satirlar.map((x) => ({
         logicalRef: x.ref, code: x.kod, name: x.kod === null ? 'ORN kodsuz' : `ORN ${x.kod}`, amount: x.miktar ?? 10, unitCode: x.birim ?? 'ADET', meetAmount: x.karsilanan ?? 0,
       })),
@@ -336,7 +336,7 @@ describe('4419 S3: Logo satın alma talebi otomatik alma, sahte köprüyle (ger�
   });
 
   test('TA-11 (4540) geçmiş talebin kalemleri istekle Logo\'dan okunur: kalemler ve CORE eksiği aynaya yazılır, fiş alınmaz; liste proje ve içerik durumunu verir; Logo\'ya yazılmaz', async () => {
-    fisEkle({ ref: 993, no: 'ORN-LT-K', satirlar: [{ ref: 9931, kod: kartKodu, miktar: 2 }, { ref: 9932, kod: 'ORN-YOK-9' }], tarih: '2026-10-06' });
+    fisEkle({ ref: 993, no: 'ORN-LT-K', satirlar: [{ ref: 9931, kod: kartKodu, miktar: 2 }, { ref: 9932, kod: 'ORN-YOK-9' }], tarih: '2026-10-06', acan: 'ORN.KULLANICI' });
     const once = yazmalar().length;
     await tur(acanId, sonra(60 * 40));
     const bos = await ayna(993);
@@ -350,7 +350,7 @@ describe('4419 S3: Logo satın alma talebi otomatik alma, sahte köprüyle (ger�
     assert.equal(a?.durum, 'salt', 'fiş alınmaz');
     assert.deepEqual(a?.satirlar.map((k) => k.eksik), [null, SATIN_ALMA_TALEBI_ILETILERI.kalemEksigi('kart-yok')]);
     const l = await satiri();
-    assert.deepEqual([l?.icerikVar, l?.satirlar.length, l?.projeKodu], [true, 2, null]);
+    assert.deepEqual([l?.icerikVar, l?.satirlar.length, l?.projeKodu, l?.talepEden], [true, 2, null, 'ORN.KULLANICI']);
     const logoOkumasi = () => kopru.istekler.filter((i) => i.yol.includes('/talep/993')).length;
     const okuma = logoOkumasi();
     // Eksik kart CORE'da açılınca ikinci istek Logo'ya gitmeden kalem eksiğini düşürür.

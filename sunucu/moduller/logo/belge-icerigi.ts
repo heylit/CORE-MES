@@ -42,6 +42,8 @@ export function belgeIceriginiAyikla(g: unknown, tur: LogoBelgeIcerikTuru, fiyat
   return {
     tur, logoKayitNo: ref, no: metin(g['number']), belgeNo: metin(g['docNumber']), tarih: tarih(g['date']), iptal: g['cancelled'] === true,
     cariKodu: metin(g['arpCode']), cariAdi: metin(g['arpName']), odemePlani: metin(g['paymentPlanCode']), projeKodu: metin(g['projectCode']),
+    // 4540 (1): yalnız talepte; fişi açan Logo kullanıcısı (yardımcıda sistem veritabanı ayarı yoksa gelmez).
+    ...(tur === 'talep' ? { olusturan: metin(g['createdBy']) } : {}),
     dovizTuru: tam(g['currencyType']), kur: f(g['rate']), brut: f(g['grossTotal']), iskonto: f(g['totalDiscounts']), kdv: f(g['totalVat']), net: f(g['netTotal']),
     satirlar,
   };
