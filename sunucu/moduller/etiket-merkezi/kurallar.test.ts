@@ -871,6 +871,28 @@ describe('EM-41 (3124 a): malzeme etiketi', () => {
     const d = malzemeEtiketiDegerleri(girdi({ gkk: gkk({ karar: 'sartli_kabul', not: 'yalnız kaba işlemede' }), kaliteDurumu: 'sartli' }), basim);
     assert.deepEqual([d.adet, d.statu, d.durumAlt, d.olcuKalite], ['120 kg', 'ŞARTLI KABUL', 'Şart: yalnız kaba işlemede', 'Ø50×3000 mm · 42CrMo4 · Islah (+QT)']);
   });
+
+  test('4592 D6: kabul alanındaki kullanılabilir lot SONRAKİ\'de rafa gider (önerilen gözle); rafa kalkmış lot konum kodu; kalite önce', () => {
+    const sonraki = (x: Partial<MalzemeEtiketiGirdisi>) => malzemeEtiketiDegerleri(girdi(x), basim).sonraki;
+    const kabulde = { konumKod: 'KABUL', konumTur: 'kabul' };
+    assert.equal(sonraki({ ...kabulde, gkk: gkk({ karar: 'kabul' }), kaliteDurumu: 'serbest', rafOnerisi: 'ORN-A-01-02' }), 'RAFA → ORN-A-01-02');
+    assert.equal(sonraki({ ...kabulde, gkk: gkk({ karar: 'kabul' }), kaliteDurumu: 'serbest', rafOnerisi: null }), 'RAFA YERLEŞTİR');
+    assert.equal(sonraki({ ...kabulde, gkk: gkk({ karar: 'sartli_kabul' }), kaliteDurumu: 'sartli', rafOnerisi: 'ORN-A-01-02' }), 'RAFA → ORN-A-01-02');
+    assert.equal(sonraki({ ...kabulde, gkkyeGirdi: false, kaliteDurumu: 'serbest', rafOnerisi: 'ORN-A-01-02' }), 'RAFA → ORN-A-01-02', 'GKK\'sız kart');
+    // Rafa kalkmış lot: bugünkü gibi konumu; kabulde ama kalite bekleyen ya da red: kalite önce (Risk U1).
+    assert.equal(sonraki({ konumKod: 'ORN-A-01-02', konumTur: 'raf_gozu', gkk: gkk({ karar: 'kabul' }), kaliteDurumu: 'serbest', rafOnerisi: null }), 'DEPO · ORN-A-01-02');
+    assert.equal(sonraki({ ...kabulde, gkk: null, gkkyeGirdi: true, kaliteDurumu: 'karar_bekliyor', rafOnerisi: null }), 'GKK');
+    assert.equal(sonraki({ ...kabulde, gkk: gkk({ karar: 'red' }), kaliteDurumu: 'red', rafOnerisi: null }), 'İADE');
+    // Ortak etiket yerleşiminde (4595) SONRAKİ köşede tek satır: raf gözü kodu (raf-bölme-kat) tam boyda, uzun kod küçülür ama kesilmez.
+    const lot = HAZIR_SABLONLAR.filter((x) => x.tur === 'lot')[0]!;
+    const yer = (rafOnerisi: string | null) => {
+      const d = malzemeEtiketiDegerleri(girdi({ ...kabulde, gkk: gkk({ karar: 'kabul' }), kaliteDurumu: 'serbest', rafOnerisi }), basim);
+      const o = yerlesim(lot, d, false).find((x) => x.tur === 'metin' && x.satirlar.join(' ') === d.sonraki);
+      return o?.tur === 'metin' ? o : undefined;
+    };
+    for (const goz of ['AB-12-03', null]) assert.ok((yer(goz)?.yaziMm ?? 0) >= 2.5, String(goz));
+    assert.ok(yer('ORN-AB-12-03-UZUN'), 'uzun göz kodu kesilmez');
+  });
 });
 
 describe('4404 malzeme etiketi (teslim)', () => {

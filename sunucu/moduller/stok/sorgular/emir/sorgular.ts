@@ -6,7 +6,7 @@ import { DEFTER_FARKI_SECIMI, KULLANILABILIR_SQL, MALZEME_KAYNAGI } from '../ort
 
 // ---- İş kutusu ve dışa açık okumalar -----------------------------------------------------------------------------------------
 export const isKutusuSayilari = (db: Db): Promise<{ kabuldeBekleyen: number; eksiBakiye: number; kritik: number; logoFarki: number; logoHatasi: number } | null> => db.tek(
-  `SELECT (SELECT count(DISTINCT b.malzeme_id)::int FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE k.tur = 'kabul' AND b.miktar > 0) AS "kabuldeBekleyen",
+  `SELECT (SELECT count(DISTINCT b.malzeme_id)::int FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE k.tur = 'kabul' AND b.kalite_durumu IN ('serbest', 'sartli') AND b.miktar > 0) AS "kabuldeBekleyen",
      (SELECT count(*)::int FROM stok_bakiye WHERE miktar < 0) AS "eksiBakiye",
      (SELECT count(*)::int FROM stok_malzeme_ayari a WHERE a.kritik_seviye IS NOT NULL
         AND COALESCE((SELECT sum(miktar) FROM stok_bakiye b WHERE b.malzeme_id = a.malzeme_id AND b.statu_id IS NULL AND b.${KULLANILABILIR_SQL}), 0) <= a.kritik_seviye) AS kritik,

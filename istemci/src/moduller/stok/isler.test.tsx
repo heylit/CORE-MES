@@ -135,6 +135,44 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     expect(Array.from(tablo().querySelectorAll('tbody time'), (e) => e.textContent)).toEqual(['2 sa']);
     expect(within(tablo()).getByRole('button', { name: 'Aç' })).toBeTruthy();
   });
+  it('4592: lotun "Rafa yerleştir" satırı pencereyi açar; göz önerisi seçili, kalite yazılı; Yerleştir bakiye satırıyla komutu yollar', async () => {
+    const RAFA = isSatiri({ anahtar: 'rafa:21', tur: 'mal_kabul', no: 'ORN-LOT-1', ozet: 'Rafa yerleştir', malzeme: 'ORN Çubuk', miktar: '8', birim: 'kg', nereden: 'KABUL', nereye: 'ORN-A-01',
+      durum: 'Şartlı', ton: 'uyari', eylemler: [{ anahtar: 'rafa-yerlestir', kayitId: 21 }] });
+    const bilgi = { bakiyeId: 21, malzemeId: 3, malzemeAd: 'ORN Çubuk', birim: 'kg', lotNo: 'ORN-LOT-1', konumId: 1, konumKod: 'KABUL', kaliteDurumu: 'sartli', miktar: '8', oneri: { konumId: 12, kod: 'ORN-A-01' }, engel: null };
+    const konumlar = { satirlar: [
+      { id: 12, kod: 'ORN-A-01', ad: null, tur: 'raf_gozu' }, { id: 13, kod: 'ORN-KABUL2', ad: null, tur: 'kabul' }, { id: 14, kod: 'ORN-FASON', ad: null, tur: 'fason' },
+    ], toplam: 3 };
+    const istekler = sunucuKur(DEPOCU, {
+      'GET /stok/isler': () => json(200, islerCevabi([RAFA])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU),
+      'GET /stok/rafa-yerlestir/21': () => json(200, bilgi), 'GET /stok/konumlar?sayfaBoyu=200': () => json(200, konumlar),
+      'POST /stok/rafa-yerlestir': () => json(200, { hareketIdler: [77], onayliEksi: false }),
+    });
+    ac('/stok');
+    await screen.findByText('ORN-LOT-1');
+    fireEvent.click(within(tablo()).getByRole('button', { name: 'Rafa yerleştir' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Rafa yerleştir: ORN Çubuk' });
+    expect(await within(pencere).findByText('Şartlı; rafta da şartlı kalır')).toBeTruthy();
+    const goz = within(pencere).getByLabelText('Hedef göz') as HTMLSelectElement;
+    await waitFor(() => expect(goz.value).toBe('12'));
+    // Kalıcı depo yeri olmayan hedef (kabul, fason) seçenekte yok.
+    expect(Array.from(goz.options, (o) => o.textContent)).toEqual(['Seçin', 'ORN-A-01']);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Yerleştir' }));
+    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toEqual({ bakiyeId: 21, hedefKonumId: 12, miktar: '8' }));
+  });
+  it('4592: karar bekleyen lotta pencere nedeni yazar, Yerleştir kapalı', async () => {
+    const RAFA = isSatiri({ anahtar: 'rafa:22', tur: 'mal_kabul', no: 'ORN-LOT-2', ozet: 'Rafa yerleştir', eylemler: [{ anahtar: 'rafa-yerlestir', kayitId: 22 }] });
+    sunucuKur(DEPOCU, {
+      'GET /stok/isler': () => json(200, islerCevabi([RAFA])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU), 'GET /stok/konumlar?sayfaBoyu=200': () => json(200, { satirlar: [], toplam: 0 }),
+      'GET /stok/rafa-yerlestir/22': () => json(200, { bakiyeId: 22, malzemeId: 3, malzemeAd: 'ORN Çubuk', birim: null, lotNo: 'ORN-LOT-2', konumId: 1, konumKod: 'KABUL',
+        kaliteDurumu: 'karar_bekliyor', miktar: '2', oneri: null, engel: 'Lot kalite kararı bekliyor (GKK ya da karar); karardan sonra rafa yerleşir.' }),
+    });
+    ac('/stok?pencere=rafa&bakiye=22');
+    const pencere = await screen.findByRole('dialog', { name: 'Rafa yerleştir: ORN Çubuk' });
+    expect((await within(pencere).findByRole('alert')).textContent).toMatch(/kalite kararı bekliyor/);
+    expect(within(pencere).getByText('Karar bekliyor')).toBeTruthy();
+    expect(within(pencere).queryByText('Serbest')).toBeNull();
+    expect((within(pencere).getByRole('button', { name: 'Yerleştir' }) as HTMLButtonElement).disabled).toBe(true);
+  });
   it('yazma komutları stok anahtarlarını tazeler: iş listesi o anahtarın altındadır', () => {
     expect(anahtarlar.liste('isler', {}).slice(0, 1)).toEqual([...anahtarlar.hepsi]);
   });
@@ -147,6 +185,8 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     expect(EYLEM['teslim-et'].hedef(s('istek:5'), 5)).toEqual({ pencere: 'teslim', ek: { istek: '5' } });
     expect(EYLEM['teslim-et'].hedef(s('istek:5'), null)).toBeNull();
     expect(EYLEM.say.hedef(s('sayim:2'), 2)).toEqual({ yol: '/stok/okut?kip=say' });
+    expect(EYLEM['rafa-yerlestir'].hedef(s('rafa:21'), 21)).toEqual({ pencere: 'rafa', ek: { bakiye: '21' } });
+    expect(EYLEM['rafa-yerlestir'].hedef(s('rafa:21'), null)).toBeNull();
     expect([
       inceleHedefi(s('toplama:3'), 3), inceleHedefi(s('teslim:9'), 9), inceleHedefi(s('sayim-farki:1'), 1), inceleHedefi(s('defter:1'), 1),
       inceleHedefi(s('pano:eksi'), null), inceleHedefi(s('pano:logo-farki'), null), inceleHedefi(s('pano:logo-hatasi'), null), inceleHedefi(s('pano:fasonda-eksik'), null),

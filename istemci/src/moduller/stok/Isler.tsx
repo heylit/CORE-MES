@@ -18,15 +18,16 @@ import { SeriListeler } from './SeriListeler.tsx';
 import { KomutKarti } from './KomutKarti.tsx';
 import { paneliAc, type PanelIstegi } from './panel-olayi.ts';
 import { MalKabul } from './MalKabul.tsx';
+import { RafaYerlestirPenceresi } from './RafaYerlestir.tsx';
 import { Sepet } from './Sepet.tsx';
 import './stok.css';
 
 // Depo işleri tek tabloda (4470): her satır bir bekleyen iştir; eylem düğmesi var olan pencereyi ya da kaydı açar.
 // Pencere verilen eylemde iş bu sayfada yan pencerede yürür (seçim adreste durur); yoksa kaydın kendi sayfası ya da Okut paneli açılır.
-type IsPenceresi = 'mal-kabul' | 'transfer' | 'sevk' | 'teslim' | 'komut-karti' | 'sayim' | 'seri-listeler' | 'istekler' | 'deger';
-const PENCERELER: readonly IsPenceresi[] = ['mal-kabul', 'transfer', 'sevk', 'teslim', 'komut-karti', 'sayim', 'seri-listeler', 'istekler', 'deger'];
+type IsPenceresi = 'mal-kabul' | 'transfer' | 'rafa' | 'sevk' | 'teslim' | 'komut-karti' | 'sayim' | 'seri-listeler' | 'istekler' | 'deger';
+const PENCERELER: readonly IsPenceresi[] = ['mal-kabul', 'transfer', 'rafa', 'sevk', 'teslim', 'komut-karti', 'sayim', 'seri-listeler', 'istekler', 'deger'];
 // Pencerenin adres parametreleri; pencere kapanınca hepsi silinir.
-const PENCERE_PARAMETRELERI = ['pencere', 'kabulSatiri', 'sevkKalemi', 'istek', 'sekme', 'logoDurumu', 'malzeme'];
+const PENCERE_PARAMETRELERI = ['pencere', 'kabulSatiri', 'sevkKalemi', 'istek', 'bakiye', 'sekme', 'logoDurumu', 'malzeme'];
 export type IsHedefi = { pencere: IsPenceresi; ek?: Record<string, string> } | { yol: string } | { panel: PanelIstegi };
 interface EylemTanimi { etiket: string; simge: SimgeAdi; birincil?: boolean; hedef: (s: IsSatiri, id: number | null) => IsHedefi | null }
 // "Aç" satırın kaynağına göre: kaydın sayfası ya da bugünkü listesi (anahtar öneki sunucudaki kaynağın adıdır).
@@ -51,6 +52,8 @@ export const EYLEM: Record<IsEylemiAnahtari, EylemTanimi> = {
   } },
   'sevk-et': { etiket: 'Sevk et', simge: 'route', birincil: true, hedef: () => ({ pencere: 'sevk' }) },
   'transfer-et': { etiket: 'Taşı', simge: 'pallet', birincil: true, hedef: () => ({ pencere: 'transfer' }) },
+  // 4592: kabul alanındaki lotun bakiye satırı; pencere lotu, kaliteyi ve göz önerisini sunucudan okur.
+  'rafa-yerlestir': { etiket: 'Rafa yerleştir', simge: 'pallet', birincil: true, hedef: (_s, id) => (id === null ? null : { pencere: 'rafa', ek: { bakiye: String(id) } }) },
   'teslim-et': { etiket: 'Teslim et', simge: 'box', birincil: true, hedef: (_s, id) => (id === null ? null : { pencere: 'teslim', ek: { istek: String(id) } }) },
   say: { etiket: 'Say', simge: 'check', birincil: true, hedef: () => ({ yol: '/stok/okut?kip=say' }) },
   incele: { etiket: 'Aç', simge: 'eye', hedef: inceleHedefi },
@@ -70,10 +73,11 @@ const TUR: Record<IsTuru, { ad: string; simge: SimgeAdi }> = {
 // Çip sırası TUR'un sırasıdır; sözleşmedeki liste değer olarak ithal edilmez (istemciye zod girmesin).
 const IS_TURLERI = Object.keys(TUR) as IsTuru[];
 
-const PENCERE_BASLIGI: Record<Exclude<IsPenceresi, 'teslim'>, string> = { 'mal-kabul': 'Mal kabul', transfer: 'Transfer', sevk: 'Depo sevk', 'komut-karti': 'Komut kartı',
+const PENCERE_BASLIGI: Record<Exclude<IsPenceresi, 'teslim' | 'rafa'>, string> = { 'mal-kabul': 'Mal kabul', transfer: 'Transfer', sevk: 'Depo sevk', 'komut-karti': 'Komut kartı',
   sayim: 'Sayım ve düzeltme', 'seri-listeler': 'Seri listeler', istekler: 'Malzeme istekleri', deger: 'Stok değeri' };
-function IsPenceresiAc({ pencere, kabulSatiri, istek, kapat }: { pencere: IsPenceresi; kabulSatiri: number | null; istek: number | null; kapat: () => void }) {
+function IsPenceresiAc({ pencere, kabulSatiri, istek, bakiye, kapat }: { pencere: IsPenceresi; kabulSatiri: number | null; istek: number | null; bakiye: number | null; kapat: () => void }) {
   if (pencere === 'teslim') return istek === null ? null : <IstekTeslimPenceresi id={istek} kapat={kapat} />;
+  if (pencere === 'rafa') return bakiye === null ? null : <RafaYerlestirPenceresi bakiyeId={bakiye} kapat={kapat} />;
   return (
     <Pencere acik kapat={kapat} baslik={PENCERE_BASLIGI[pencere]} tur="yan" genis>
       {pencere === 'mal-kabul' ? <MalKabul gomulu {...(kabulSatiri === null ? {} : { siparisSatirId: kabulSatiri })} />
@@ -163,7 +167,7 @@ export function Isler() {
           : l.isPending ? <DurumKutusu durum="yukleniyor" />
           : <Bekleyenler c={l.data} tur={tur} git={hedefeGit} />}
       </>}
-      {pencere && <IsPenceresiAc pencere={pencere} kabulSatiri={sayi('kabulSatiri')} istek={sayi('istek')} kapat={pencereyiKapat} />}
+      {pencere && <IsPenceresiAc pencere={pencere} kabulSatiri={sayi('kabulSatiri')} istek={sayi('istek')} bakiye={sayi('bakiye')} kapat={pencereyiKapat} />}
     </section>
   );
 }

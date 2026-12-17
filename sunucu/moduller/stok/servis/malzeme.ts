@@ -240,14 +240,22 @@ export async function lotEtiketleri(db: Db, a: { partiId: number } | { malKabulI
 // 3124 a: Etiket Merkezi malzeme etiketi; satır başına malzeme adı, kodu, türü ve birimi eklenir. Olmayan kayıt boş liste verir.
 export interface MalzemeEtiketi extends sorgular.MalzemeEtiketiHam {
   malzemeAd: string | null; malzemeKod: string | null; malzemeTuru: KatalogMalzemeOzeti['tur'] | null; birim: string | null;
+  // 4592: kabul alanındaki kullanılabilir lotun göz önerisi (DEP-34); öteki satırda ya da öneri yoksa null.
+  rafOnerisi: string | null;
 }
 export async function malzemeEtiketleri(db: Db, a: sorgular.MalzemeEtiketiKaynagi): Promise<MalzemeEtiketi[]> {
   if ('bakiyeIdler' in a && a.bakiyeIdler.length === 0) return [];
   const h = await sorgular.malzemeEtiketleri(db, a);
   const ozet = await malzemeOzetleri(db, [...new Set(h.map((x) => x.malzemeId))]);
+  const oneriler = new Map<number, string | null>();
+  for (const x of h) {
+    if (x.konumTur !== 'kabul' || (x.kaliteDurumu !== 'serbest' && x.kaliteDurumu !== 'sartli') || oneriler.has(x.malzemeId)) continue;
+    oneriler.set(x.malzemeId, (await gozOnerisi(db, x.malzemeId)).oneri?.kod ?? null);
+  }
   return h.map((x) => {
     const o = ozet.get(x.malzemeId);
-    return { ...x, malzemeAd: o?.ad ?? null, malzemeKod: o?.kod ?? null, malzemeTuru: o?.tur ?? null, birim: o?.birim ?? null };
+    const rafOnerisi = x.konumTur === 'kabul' ? oneriler.get(x.malzemeId) ?? null : null;
+    return { ...x, malzemeAd: o?.ad ?? null, malzemeKod: o?.kod ?? null, malzemeTuru: o?.tur ?? null, birim: o?.birim ?? null, rafOnerisi };
   });
 }
 // Etiket Merkezi kalite durum etiketi (kart 1525): olmayan, lotsuz ya da boş satır listeye girmez; sıra istenen sıradır.

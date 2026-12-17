@@ -11,6 +11,7 @@ import { acikSiparisSatirlari } from './giris.ts';
 import { depoSevkListesi } from './dis-akis.ts';
 import { sayimFarklari } from './hareket.ts';
 import { isKutusu, sayimBekleyenler } from './pano.ts';
+import { rafaIsleri } from './rafa.ts';
 import { defterFarklari } from './refakat.ts';
 import { malzemeIstekleriListesi, teslimKutusu } from './teslim.ts';
 import { toplamaListesi } from './toplama.ts';
@@ -22,6 +23,7 @@ type Okuyucu = (db: Db, k: Kullanici) => Promise<IsSatiri[]>;
 export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
   siparis: async (db) => (await acikSiparisSatirlari(db)).satirlar.map((a) => siparisIsi({ ...a, isEmriId: a.isEmriId ?? null, emirNo: a.emirNo ?? null }, tesisGunu(Date.now()))),
   sevk: async (db) => (await depoSevkListesi(db)).satirlar.map(sevkIsi),
+  rafa: (db) => rafaIsleri(db),
   istek: async (db, k) => {
     const l: IsSatiri[] = [];
     for (const durum of ['acik', 'stok_yok'] as const) {

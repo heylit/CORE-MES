@@ -10,6 +10,9 @@ import { GecmisDugmesi } from '../denetim/disari.ts';
 import { EtiketMerkeziDugmesi } from './Etiketler.tsx';
 import { HareketTablosu } from './Hareketler.tsx';
 import { RafaYerlestirPenceresi } from './RafaYerlestir.tsx';
+
+// 4592: kabul alanında yalnız kullanılabilir (serbest, şartlı) lot rafa yerleşir; karar bekleyen ve red kalite akışındadır.
+const RAFA_KALITELERI: readonly string[] = ['serbest', 'sartli'];
 import { hataMetni, korumaliPost, SayfaBasi, useIslem, useStokKomutu } from './ortak.tsx';
 import './stok.css';
 
@@ -80,7 +83,7 @@ export function KonumAyrinti() {
   const [sayilan, setSayilan] = useState<Record<number, string>>({});
   const [sayiyor, setSayiyor] = useState(false);
   const { bildir } = useBildirim();
-  const [yerlestir, setYerlestir] = useState<BakiyeSatiri | null>(null);
+  const [yerlestir, setYerlestir] = useState<number | null>(null);
   const tasiyabilir = useIslem('stok.transfer');
   const tanimlar = useIslem('stok.konum-yaz');
   const [turAc, setTurAc] = useState(false);
@@ -105,7 +108,7 @@ export function KonumAyrinti() {
     { anahtar: 'bekleme', baslik: 'Bu konumda', kirilmaz: true, hucre: (b) => <span title={zamanMetni(b.konumaGelis ?? null)}>{beklemeMetni(b.konumaGelis)}</span> },
     { anahtar: 'giris', baslik: 'Depoya ilk giriş', kirilmaz: true, hucre: (b) => zamanMetni(b.ilkGiris) },
     ...(sayiyor ? [] : [{ anahtar: 'miktar', baslik: 'Sistemde', hizala: 'sag' as const, hucre: (b: BakiyeSatiri) => <strong>{miktarMetni(b.miktar)}</strong> }]),
-    ...(tasiyabilir && konum.tur === 'kabul' ? [{ anahtar: 'yerlestir', baslik: '', sabit: 'sag' as const, hucre: (b: BakiyeSatiri) => (b.miktar.startsWith('-') ? <span /> : <Dugme onClick={() => setYerlestir(b)}>Rafa yerleştir</Dugme>) }] : []),
+    ...(tasiyabilir && konum.tur === 'kabul' ? [{ anahtar: 'yerlestir', baslik: '', sabit: 'sag' as const, hucre: (b: BakiyeSatiri) => (b.miktar.startsWith('-') || !RAFA_KALITELERI.includes(b.kaliteDurumu ?? 'serbest') ? <span /> : <Dugme onClick={() => setYerlestir(b.id)}>Rafa yerleştir</Dugme>) }] : []),
     ...(sayabilir && sayiyor ? [{ anahtar: 'sayilan', baslik: 'Sayılan', hucre: (b: BakiyeSatiri) => (
       <Girdi etiket={`Sayılan ${b.malzemeAd ?? b.malzemeId}`} inputMode="decimal" value={sayilan[b.id] ?? ''} onChange={(e) => setSayilan((s) => ({ ...s, [b.id]: e.target.value }))} />
     ) }] : []),
@@ -134,7 +137,7 @@ export function KonumAyrinti() {
       </div>
       {turAc && elleTurMu(konum) && <TurPenceresi konum={konum} kapat={() => setTurAc(false)} />}
       {pasifAc && <PasifePencere konum={konum} kapat={() => setPasifAc(false)} />}
-      {yerlestir && <RafaYerlestirPenceresi b={yerlestir} kapat={() => setYerlestir(null)} />}
+      {yerlestir !== null && <RafaYerlestirPenceresi bakiyeId={yerlestir} kapat={() => setYerlestir(null)} />}
     </section>
   );
 }

@@ -1,0 +1,184 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { after, before, describe, test } from 'node:test';
+import type { FastifyInstance } from 'fastify';
+import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
+import type { TestVeritabani } from '#cekirdek/test-vt.ts';
+import { uygulamaKur } from '#cekirdek/uygulama.ts';
+import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
+import type { Kullanici } from '#paylasilan/kullanici.ts';
+import { islerCevabi, rafaYerlestirCevabi, type HareketCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { denetimYaz } from '../denetim/disari.ts';
+import { tekrarDeposu } from '../istek-kimligi/disari.ts';
+import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
+import { kimlikCozucu } from '../oturum/disari.ts';
+import { RAFA_HEDEF_GECERSIZ, RAFA_KABULDE_DEGIL, RAFA_KALITE_BEKLIYOR } from './kurallar.ts';
+import * as servis from './servis.ts';
+
+// 4592 D6 (kart a, madde 5): kabul alanındaki kullanılabilir lot Depo işleri'nde lot başına "Rafa yerleştir" satırıdır; komut kalite durumunu
+// korur, bakiyeyi aşmaz ve eksiye düşmez (eşzamanlı iki depocu dahil, Risk 1-2). Veriler uydurmadır (ORN-).
+const PAROLA = 'dogru-parola-1';
+interface Cevap<T = unknown> { durum: number; govde: T & { kod?: string; mesaj?: string } }
+
+describe('stok rafa yerleştir (gerçek PostgreSQL)', { timeout: 120_000 }, () => {
+  let ortam: TestVeritabani | undefined;
+  let app: FastifyInstance;
+  const cerezler = new Map<string, string>();
+  let yoneticiId = 0;
+  let depocu: Kullanici;
+  const o = (): TestVeritabani => { if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ayarları).'); return ortam; };
+  async function istek<T = unknown>(kim: string, yontem: 'GET' | 'POST', yol: string, govde?: object): Promise<Cevap<T>> {
+    const baslik = { cookie: cerezler.get(kim) ?? '', ...(yontem === 'POST' ? { [ISTEK_KIMLIGI_BASLIGI]: randomUUID() } : {}) };
+    const c = await app.inject({ method: yontem, url: `/api${yol}`, headers: baslik, ...(govde === undefined ? {} : { payload: govde }) });
+    return { durum: c.statusCode, govde: (c.body ? c.json() : {}) as Cevap<T>['govde'] };
+  }
+  const konumId = async (kod: string): Promise<number> => (await o().vt.tek<{ id: number }>('SELECT id FROM stok_konum WHERE kod = $1', [kod]))!.id;
+  const bakiyeler = async (malzemeId: number): Promise<string[][]> => (await o().vt.sorgu<{ k: string; q: string; m: string }>(
+    `SELECT k.kod AS k, b.kalite_durumu AS q, b.miktar::text AS m FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE b.malzeme_id = $1 ORDER BY k.kod, b.kalite_durumu`,
+    [malzemeId])).map((r) => [r.k, r.q, r.m]);
+  const bakiyeId = async (malzemeId: number, kod: string, kalite: string): Promise<number> => (await o().vt.tek<{ id: number }>(
+    'SELECT b.id::int AS id FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE b.malzeme_id = $1 AND k.kod = $2 AND b.kalite_durumu = $3', [malzemeId, kod, kalite]))!.id;
+  async function giris(ad: string, rol: string | null): Promise<void> {
+    if (rol !== null) {
+      const r = (await o().vt.tek<{ id: number }>('SELECT id FROM rol WHERE kod = $1', [rol]))!.id;
+      const yon = (await o().vt.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'yonetici'"))!.id;
+      await o().vt.tx(async (db) => {
+        const k = await yoneticiOlustur(db, { ad: `Deneme ${ad}`, kullaniciAdi: ad, parola: PAROLA });
+        await rolAta(db, yoneticiId, k, r);
+        await rolAl(db, yoneticiId, k, yon);
+      });
+    }
+    const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: ad, parola: PAROLA } });
+    assert.equal(g.statusCode, 200);
+    cerezler.set(ad, String(g.headers['set-cookie']).split(';')[0] ?? '');
+  }
+
+  let kart = 0;
+  let zemin = 0;
+  let ikinciKabul = 0;
+  before(async () => {
+    ortam = await testVeritabaniKur('stok_rafa_yerlestir');
+    // GKK'sız kart: "diğer" giriş kabul alanına serbest girer; kalite durumları testte kaliteDegistir ile açılır.
+    await ortam.sahip.sorgu('ALTER TABLE malzeme_katalog_karti ALTER COLUMN gkk_gerekli SET DEFAULT false');
+    app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
+    yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
+    await giris('yonetici', null);
+    await giris('depo', 'depo');
+    await giris('operator', 'operator');
+    depocu = ((await app.inject({ method: 'GET', url: '/api/oturum', headers: { cookie: cerezler.get('depo')! } })).json() as { kullanici: Kullanici }).kullanici;
+    await ortam.sahip.sorgu('INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ($1, 0) ON CONFLICT (onek) DO NOTHING', ['ORN-RY-']);
+    kart = (await ortam.sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ('orn-ry-1', 'hammadde', 'ORN-RY-', 1, 'aktif', $1, $2, $2) RETURNING no`, [JSON.stringify({ id: 'orn-ry-1', com: { ad: 'ORN Çubuk', birim: 'kg' } }), yoneticiId]))!.no;
+    zemin = (await ortam.vt.tx((db) => servis.konumAc(db, { tur: 'depo_zemini', kod: 'ORN-ZEMIN' }))).konum.id;
+    ikinciKabul = (await ortam.vt.tx((db) => servis.konumAc(db, { tur: 'kabul', kod: 'ORN-KABUL2' }))).konum.id;
+    const mk = await istek('yonetici', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: kart, miktar: '10' }] });
+    assert.equal(mk.durum, 200, JSON.stringify(mk.govde));
+    // Kısmi kabul: 3 şartlı, 2 karar bekliyor, 5 serbest (aynı lot, aynı kabul alanı).
+    const kabul = await konumId('KABUL');
+    const partiId = (await o().vt.tek<{ p: number }>('SELECT parti_id AS p FROM stok_bakiye WHERE malzeme_id = $1', [kart]))!.p;
+    for (const [hedef, miktar] of [['sartli', 3000n], ['karar_bekliyor', 2000n]] as const) {
+      await o().vt.tx((db) => servis.kaliteDegistir(db, yoneticiId, {
+        malzemeId: kart, konumId: kabul, partiId, statuId: null, kaynak: 'serbest', hedef, miktar, uretimEmriId: null, aciklama: 'ORN kalite',
+      }));
+    }
+    assert.deepEqual(await bakiyeler(kart), [['KABUL', 'karar_bekliyor', '2.000'], ['KABUL', 'sartli', '3.000'], ['KABUL', 'serbest', '5.000']]);
+  });
+  after(async () => { await app?.close(); await ortam?.kaldir(); });
+
+  test('T-D6-3: Depo işleri lot başına satır verir; karar bekleyen satır olmaz, kabul alanı özet satırı yok, iş kutusu sayısı uyar', async () => {
+    const c = await istek('depo', 'GET', '/stok/isler');
+    assert.equal(c.durum, 200);
+    const g = islerCevabi.parse(c.govde);
+    const rafa = g.satirlar.filter((s) => s.anahtar.startsWith('rafa:'));
+    assert.deepEqual(rafa.map((s) => [s.tur, s.ozet, s.malzeme, s.miktar, s.birim, s.nereden, s.durum]).sort(), [
+      ['mal_kabul', 'Rafa yerleştir', 'ORN Çubuk', '3', 'kg', 'KABUL', 'Şartlı'],
+      ['mal_kabul', 'Rafa yerleştir', 'ORN Çubuk', '5', 'kg', 'KABUL', 'Rafa yerleşecek'],
+    ]);
+    assert.ok(rafa.every((s) => s.eylemler.length === 1 && s.eylemler[0]!.anahtar === 'rafa-yerlestir'));
+    assert.ok(!g.satirlar.some((s) => s.anahtar === 'pano:kabulde'));
+    // İş kutusu "rafa yerleşecek" sayısı yalnız kullanılabilir kabul bakiyesini sayar (malzeme başına).
+    assert.equal((await o().vt.tx((db) => servis.isKutusu(db, depocu.islemler, depocu.id))).kabuldeBekleyen, 1);
+    // Okuma yetkisi olmayan eylemi görmez: operatörün Depo işleri okuması yok.
+    assert.equal((await istek('operator', 'GET', '/stok/isler')).durum, 403);
+  });
+
+  test('T-D6-4: pencere bilgisi: serbest lot önerisiyle, karar bekleyen engelle; yetkisiz 403', async () => {
+    const serbest = await istek('depo', 'GET', `/stok/rafa-yerlestir/${await bakiyeId(kart, 'KABUL', 'serbest')}`);
+    assert.equal(serbest.durum, 200, JSON.stringify(serbest.govde));
+    const b = rafaYerlestirCevabi.parse(serbest.govde);
+    assert.deepEqual([b.konumKod, b.kaliteDurumu, b.miktar, b.engel, b.malzemeAd, b.birim], ['KABUL', 'serbest', '5', null, 'ORN Çubuk', 'kg']);
+    const karar = rafaYerlestirCevabi.parse((await istek('depo', 'GET', `/stok/rafa-yerlestir/${await bakiyeId(kart, 'KABUL', 'karar_bekliyor')}`)).govde);
+    assert.deepEqual([karar.engel, karar.oneri], [RAFA_KALITE_BEKLIYOR, null]);
+    assert.equal((await istek('operator', 'GET', `/stok/rafa-yerlestir/${b.bakiyeId}`)).durum, 403);
+  });
+
+  test('T-D6-5: komut reddeder: karar bekleyen lot, kabul olmayan hedef, bakiyeyi aşan miktar; hiçbir şey yazılmaz', async () => {
+    const once = await bakiyeler(kart);
+    const karar = await istek('depo', 'POST', '/stok/rafa-yerlestir', { bakiyeId: await bakiyeId(kart, 'KABUL', 'karar_bekliyor'), hedefKonumId: zemin, miktar: '1' });
+    assert.notEqual(karar.durum, 200);
+    assert.equal(karar.govde.mesaj, RAFA_KALITE_BEKLIYOR);
+    const serbestId = await bakiyeId(kart, 'KABUL', 'serbest');
+    const kabulHedef = await istek('depo', 'POST', '/stok/rafa-yerlestir', { bakiyeId: serbestId, hedefKonumId: ikinciKabul, miktar: '1' });
+    assert.equal(kabulHedef.durum, 400);
+    assert.equal(kabulHedef.govde.mesaj, RAFA_HEDEF_GECERSIZ);
+    const fazla = await istek('depo', 'POST', '/stok/rafa-yerlestir', { bakiyeId: serbestId, hedefKonumId: zemin, miktar: '5.001' });
+    assert.notEqual(fazla.durum, 200);
+    assert.equal(fazla.govde.mesaj, 'Kabul alanında bu lottan 5 var; fazlası yerleştirilmez.');
+    // Eksi onayı alanı yoktur; gövdede verilse de eksiye düşürmez (şema fazlasını atar ya da reddeder).
+    const eksi = await istek('depo', 'POST', '/stok/rafa-yerlestir', { bakiyeId: serbestId, hedefKonumId: zemin, miktar: '6', eksiOnay: true });
+    assert.notEqual(eksi.durum, 200);
+    assert.equal((await istek('operator', 'POST', '/stok/rafa-yerlestir', { bakiyeId: serbestId, hedefKonumId: zemin, miktar: '1' })).durum, 403);
+    assert.deepEqual(await bakiyeler(kart), once);
+  });
+
+  test('T-D6-6: şartlı lot rafta da şartlı; hareket kaynak ve hedef kaliteyi taşır', async () => {
+    const c = await istek<HareketCevabi>('depo', 'POST', '/stok/rafa-yerlestir', { bakiyeId: await bakiyeId(kart, 'KABUL', 'sartli'), hedefKonumId: zemin, miktar: '3' });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.equal(c.govde.onayliEksi, false);
+    const h = await o().vt.tek<{ t: string; k: string; h: string }>('SELECT tur AS t, kaynak_kalite_durumu AS k, hedef_kalite_durumu AS h FROM stok_hareketi WHERE id = $1', [c.govde.hareketIdler[0]]);
+    assert.deepEqual(h, { t: 'transfer', k: 'sartli', h: 'sartli' });
+    assert.deepEqual(await bakiyeler(kart), [['KABUL', 'karar_bekliyor', '2.000'], ['KABUL', 'serbest', '5.000'], ['ORN-ZEMIN', 'sartli', '3.000']]);
+  });
+
+  test('T-D6-7 (Risk 1-2): iki depocu aynı satırı aynı anda yerleştirir; biri geçer, kabul eksiye düşmez, satır listeden düşer', async () => {
+    const id = await bakiyeId(kart, 'KABUL', 'serbest');
+    const [a, b] = await Promise.all([1, 2].map(() => istek('depo', 'POST', '/stok/rafa-yerlestir', { bakiyeId: id, hedefKonumId: zemin, miktar: '5' })));
+    assert.deepEqual([a!.durum, b!.durum].filter((d) => d === 200).length, 1, JSON.stringify([a!.govde, b!.govde]));
+    const red = [a!, b!].find((x) => x.durum !== 200)!;
+    assert.equal(red.govde.mesaj, RAFA_KABULDE_DEGIL);
+    assert.deepEqual(await bakiyeler(kart), [['KABUL', 'karar_bekliyor', '2.000'], ['ORN-ZEMIN', 'sartli', '3.000'], ['ORN-ZEMIN', 'serbest', '5.000']]);
+    const g = islerCevabi.parse((await istek('depo', 'GET', '/stok/isler')).govde);
+    assert.ok(!g.satirlar.some((s) => s.anahtar.startsWith('rafa:')), 'yerleşen lot listede');
+    assert.equal((await o().vt.tx((db) => servis.isKutusu(db, depocu.islemler, depocu.id))).kabuldeBekleyen, 0);
+  });
+
+  test('T-D6-8 (Test tur 1, Denetim #35): yoldaki teslime ayrılan pay rafa taşınmaz; pencere ve satır kullanılabilir miktarı yazar', async () => {
+    const kart2 = (await o().sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ('orn-ry-2', 'hammadde', 'ORN-RY-', 2, 'aktif', $1, $2, $2) RETURNING no`, [JSON.stringify({ id: 'orn-ry-2', com: { ad: 'ORN Levha', birim: 'adet' } }), yoneticiId]))!.no;
+    const mk = await istek('yonetici', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: kart2, miktar: '5' }] });
+    assert.equal(mk.durum, 200, JSON.stringify(mk.govde));
+    const kabul = await konumId('KABUL');
+    const partiId = (await o().vt.tek<{ p: number }>('SELECT parti_id AS p FROM stok_bakiye WHERE malzeme_id = $1', [kart2]))!.p;
+    // 5'in 2'si kabul alanından yola çıkmış teslimde (aynı lot, serbest).
+    await o().sahip.sorgu(
+      `INSERT INTO stok_teslim (no, kaynak_kimligi, malzeme_id, miktar, parti_id, kaynak_konum_id, hedef_konum_id, gonderen_kisi_id)
+       VALUES ('ORN-TS-RY-1', 'orn-ry-teslim-1', $1, 2, $2, $3, $4, $5)`, [kart2, partiId, kabul, zemin, yoneticiId]);
+    const id = await bakiyeId(kart2, 'KABUL', 'serbest');
+    const b = rafaYerlestirCevabi.parse((await istek('depo', 'GET', `/stok/rafa-yerlestir/${id}`)).govde);
+    assert.deepEqual([b.miktar, b.engel], ['3', null]);
+    const satir = islerCevabi.parse((await istek('depo', 'GET', '/stok/isler')).govde).satirlar.find((x) => x.anahtar === `rafa:${String(id)}`);
+    assert.equal(satir?.miktar, '3');
+    const fazla = await istek('depo', 'POST', '/stok/rafa-yerlestir', { bakiyeId: id, hedefKonumId: zemin, miktar: '5' });
+    assert.notEqual(fazla.durum, 200);
+    assert.equal(fazla.govde.mesaj, 'Kabul alanında bu lottan 3 var; fazlası yerleştirilmez.');
+    assert.deepEqual(await bakiyeler(kart2), [['KABUL', 'serbest', '5.000']], 'reddedilen komut yazmaz');
+    const c = await istek('depo', 'POST', '/stok/rafa-yerlestir', { bakiyeId: id, hedefKonumId: zemin, miktar: '3' });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.deepEqual(await bakiyeler(kart2), [['KABUL', 'serbest', '2.000'], ['ORN-ZEMIN', 'serbest', '3.000']]);
+    // Kalan 2 tümüyle yolda: lot artık rafa yerleştir satırı değildir.
+    const sonra = islerCevabi.parse((await istek('depo', 'GET', '/stok/isler')).govde);
+    assert.ok(!sonra.satirlar.some((x) => x.anahtar === `rafa:${String(id)}`));
+  });
+});
