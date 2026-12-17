@@ -365,18 +365,22 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
   ];
   // Kalem kalem (4451 madde 5): aynı veri, kalem başına tedarikçiler alt alta; seçim iki görünümde aynı karardır.
   const sarti = (anahtar: string) => sartlarHam.find((x) => x.anahtar === anahtar);
-  const kkSart = (anahtar: string, baslik: string): Sutun<KalemKalemSatiri> => ({
-    anahtar, baslik, hucre: (x) => { const s = sarti(anahtar); return s ? sartHucresi(s, x.firmaId, false) : BOS; },
+  const kkIkili = (anahtar: string, baslik: string, sartlar: readonly [string, string]): Sutun<KalemKalemSatiri> => ({
+    anahtar, baslik, hucre: (x) => {
+      const h = sartlar.flatMap((a) => { const sv = sarti(a); return sv ? [<span key={a}>{sartHucresi(sv, x.firmaId, false)}</span>] : []; });
+      return h.length ? <span className="sa-tt-kk-ikili">{h}</span> : BOS;
+    },
   });
   const kkSutunlar: Sutun<KalemKalemSatiri>[] = [
-    { anahtar: 'tedarikci', baslik: 'Tedarikçi', kartta: true,
+    { anahtar: 'tedarikci', baslik: 'Tedarikçi', kartta: true, sabit: 'sol',
       hucre: (x) => { const f = firmalar.find((y) => y.firmaId === x.firmaId)!; return <span className="sa-ekran-govde"><b>{f.ad}</b>{!teklifi(x.firmaId) && <Rozet ton={CEVAP[f.cevap][1]}>{CEVAP[f.cevap][0]}</Rozet>}</span>; } },
     ...(kilit ? [] : [
       { anahtar: 'fiyat', baslik: 'Birim fiyat', kartta: true, hucre: (x: KalemKalemSatiri) => (teklifi(x.firmaId) ? kalemHucresi(x.kalemId, 'fiyat', false, x.firmaId) : BOS) },
       { anahtar: 'bugun', baslik: OLCUT_ADI.bugun, kartta: true, hucre: (x: KalemKalemSatiri) => (teklifi(x.firmaId) ? kalemHucresi(x.kalemId, 'bugun', false, x.firmaId) : BOS) },
       { anahtar: 'toplam', baslik: 'Toplam', kartta: true, hucre: (x: KalemKalemSatiri) => (teklifi(x.firmaId) ? kalemHucresi(x.kalemId, 'tutar', false, x.firmaId) : BOS) },
     ]),
-    kkSart('termin', 'Teslim süresi'), kkSart('teslim-tarihi', 'Teslim tarihi'), kkSart('odeme', 'Vade'), kkSart('teslim-sekli', 'Teslim şekli'),
+    // 4544 D2 (kullanıcı 17.12 05:07Z madde 3): tablo 1280'de kaymasın, tedarikçi adı satırdan kaybolmasın; iki şart bir sütunda alt alta.
+    kkIkili('teslim', 'Teslim', ['termin', 'teslim-tarihi']), kkIkili('kosul', 'Vade ve teslim şekli', ['odeme', 'teslim-sekli']),
     { anahtar: 'secim', baslik: 'Seçim', kartta: true, hucre: (x) => (teklifi(x.firmaId) ? kalemHucresi(x.kalemId, 'secim', false, x.firmaId) : BOS) },
   ];
   const kkGrup: TabloGrubu<KalemKalemSatiri> = {
@@ -432,8 +436,10 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
         </div>
       )}
       {firmalar.length > 0 && kalemKalem && (
-        <Tablo kip="kayit" etiket="Kalem kalem karşılaştırma" sutunlar={kkSutunlar} satirlar={kalemKalemSatirlari(r, firmalar.map((f) => f.firmaId))} satirAnahtari={(x) => x.anahtar}
-          grup={kkGrup} bosMesaj="Kalem yok." />
+        <div className="sa-tt-kk">
+          <Tablo kip="kayit" etiket="Kalem kalem karşılaştırma" sutunlar={kkSutunlar} satirlar={kalemKalemSatirlari(r, firmalar.map((f) => f.firmaId))} satirAnahtari={(x) => x.anahtar}
+            grup={kkGrup} bosMesaj="Kalem yok." />
+        </div>
       )}
       {giris.cubuk}
       {secim && (
