@@ -6,7 +6,6 @@ import type {
 } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, DurumKutusu, Girdi, Pencere, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
-import { useDogrudanBasim } from '../etiket-merkezi/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { EmirOkutSecici, EmirSecici } from './EmirSecici.tsx';
 import { birimliMiktar, zamanMetni } from './gorunum.ts';
@@ -222,47 +221,35 @@ export function RefakatKartPenceresi({ id: ilkId, kapat, kapaliEmir }: { id: num
   );
 }
 
-// Emre ayır (Soru 116 b): lot okutulmuştur ya Okut sonucunda (`lotKodu`) ya da sepete eklenirken (`sepetSatirId`); emir seçilir.
-// Aynı emir ve lotun kartı varsa o açılır; yoksa yeni kart. 3337 (3337-2 a): sepet satırı karta dönüşür ve sepette kalır; kart bu
-// cihazın varsayılan yazıcısına basılır (yoksa Etiket Merkezi'nde bekler), pencere kapanır, satır kartla teslim edilir.
-// 4348 A3: Okut'tan lotla açılan kart da yeniyse basılır. Uç emirde lotun açık kartı varsa onu döndürür; yeni mi, önce okunan açık kartlarla
-// ayırt edilir. Liste okunamazsa kart açılır ama basılmaz, Etiket Merkezi'nde bekler.
-export function RefakatAcPenceresi({ kaynak, ad, kapat }: { kaynak: { lotKodu: string } | { sepetSatirId: number }; ad: string; kapat: () => void }) {
+// Emre ayır (Soru 116 b): Okut sonucunda okutulan lot (`lotKodu`) için emir seçilir. Aynı emir ve lotun kartı varsa o açılır; yoksa
+// yeni kart. Açılan kartın penceresi gösterilir (Bas oradadır; 4404 D5). 4595 a: depo ve sepet teslimi kaydı kendiliğinden açtığı için
+// sepet satırından dönüştürme yolu yoktur.
+export function RefakatAcPenceresi({ kaynak, ad, kapat }: { kaynak: { lotKodu: string }; ad: string; kapat: () => void }) {
   const [emir, setEmir] = useState('');
   const [adet, setAdet] = useState('');
   const [kart, setKart] = useState<number | null>(null);
   const [adetAcik, setAdetAcik] = useState(false);
   const adetGecerli = adet === '' || /^[1-9]\d{0,5}$/.test(adet);
-  const sepetten = 'sepetSatirId' in kaynak;
-  // 4404 D5: lottan açılan kart kendiliğinden basılmaz, kart penceresi açılır (Bas oradadır). Sepetten "Dönüştür ve bas" kişinin kendi
-  // basma eylemidir: kart bu cihazın varsayılan yazıcısına gider (yoksa Etiket Merkezi'nde bekler).
-  const basim = useDogrudanBasim('refakat-partisi');
   const ac = useStokKomutu(async (g: RefakatPartisiAcGovdesi) => {
     const c = await korumaliPost<RefakatPartisiCevabi>('/stok/refakat-partileri/ac', g);
-    if (!sepetten) { setKart(c.refakat.id); return c; }
-    if (basim.yazici !== null) basim.bas([c.refakat.id]);
-    kapat();
+    setKart(c.refakat.id);
     return c;
-  }, sepetten ? (basim.yazici !== null ? 'Refakat kartı açıldı, yazıcıya gönderildi.' : "Refakat kartı açıldı; bu cihazda varsayılan yazıcı yok, kartı Etiket Merkezi'nden basın.") : 'Refakat kartı hazır.');
+  }, 'Refakat kartı hazır.');
   // 4348 A1: reçete dışı lot uyarısında ana düğme "Yine de aç" olur ve onayla yinelenir (onay izde kalır); emir değişince uyarı silinir.
   const receteDisi = ac.komut.isError && receteDisiMi(ac.komut.error);
   if (kart !== null) return <RefakatKartPenceresi id={kart} kapat={kapat} />;
   return (
-    <Pencere acik kapat={kapat} baslik={sepetten ? 'Refakat kartına dönüştür' : 'Refakat kartına geç'} tur="yan"
-      alt={<Dugme tur="birincil" simge={receteDisi ? 'alert' : sepetten ? 'printer' : 'tag'} disabled={emir === '' || (adetAcik && !adetGecerli)} yukleniyor={ac.komut.isPending}
-        onClick={() => ac.komut.mutate({ uretimEmriId: Number(emir), ...kaynak, ...(receteDisi ? { receteDisiOnay: true as const } : {}), ...(!adetAcik || adet === '' ? {} : { adet: Number(adet) }) })}>{receteDisi ? 'Yine de aç' : sepetten ? 'Dönüştür ve bas' : 'Kartı aç'}</Dugme>}>
+    <Pencere acik kapat={kapat} baslik="Refakat kartına geç" tur="yan"
+      alt={<Dugme tur="birincil" simge={receteDisi ? 'alert' : 'tag'} disabled={emir === '' || (adetAcik && !adetGecerli)} yukleniyor={ac.komut.isPending}
+        onClick={() => ac.komut.mutate({ uretimEmriId: Number(emir), ...kaynak, ...(receteDisi ? { receteDisiOnay: true as const } : {}), ...(!adetAcik || adet === '' ? {} : { adet: Number(adet) }) })}>{receteDisi ? 'Yine de aç' : 'Kartı aç'}</Dugme>}>
       <div className="tc-stok-form">
-        <p className="tc-stok-not">{ad}. {sepetten
-          ? 'Lot bu emrin refakat kartına dönüşür; satır sepette kalır ve kartla teslim edilir. Lot etiketi depoda kalır.'
-          : 'Lot bu emre bağlanır; bundan sonra malzeme refakat kartıyla teslim edilir.'}</p>
+        <p className="tc-stok-not">{ad}. Lot bu emre bağlanır; bundan sonra malzeme refakat kartıyla teslim edilir.</p>
         <EmirOkutSecici deger={emir} degistir={(v) => { setEmir(v); ac.komut.reset(); }} />
         {/* 3337-3 a: kart adedi açılışta bir kez yazılır, sonra değişmez; varsayılan otomatiktir, sunucu lot miktarından ve emrin kalanından önerir. */}
         {adetAcik
           ? <Girdi etiket="Karttaki parça adedi" inputMode="numeric" value={adet} onChange={(o) => setAdet(o.target.value.trim())}
             ipucu="Kart bu kadar parça taşır, sonra değişmez. Boş bırakırsanız otomatik yazılır." {...(adetGecerli ? {} : { hata: 'Pozitif tam sayı yazın.' })} />
-          : <p className="tc-stok-not"><strong>Karta yazılacak: otomatik.</strong> {sepetten
-            ? 'Satırdaki miktar reçetede parça başına düşen malzemeye bölünür; emrin kartsız kalanını geçmez.'
-            : 'Emrin kartsız kalan parça adedi yazılır.'}</p>}
+          : <p className="tc-stok-not"><strong>Karta yazılacak: otomatik.</strong> Emrin kartsız kalan parça adedi yazılır.</p>}
         <div className="tc-stok-dugmeler">
           <Dugme tur="ikincil" simge={adetAcik ? 'x' : 'edit'} aria-expanded={adetAcik}
             onClick={() => { if (adetAcik) setAdet(''); setAdetAcik(!adetAcik); }}>{adetAcik ? 'Otomatiğe dön' : 'Adedi elle değiştir'}</Dugme>
