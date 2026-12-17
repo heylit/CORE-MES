@@ -717,7 +717,7 @@ describe('4433 sütunlar ve ortak ızgara', () => {
     expect(nolar(t)).toEqual(['ST-2026-002', 'ST-2026-003', 'ST-2026-001']);
   });
 
-  it('4473: Talep no yanında Talep tarihi; liste açılışta talep tarihine göre yeniden eskiye, ön talep en üstte', async () => {
+  it('4473/4571: Talep no yanında Talep tarihi; liste açılışta talep tarihine göre yeniden eskiye, son açılan en üstte, ön talep altta', async () => {
     // Sunucu sırasından bağımsız: listeye eski talep önce gelse de yeni açılan üstte görünür. 21:30Z tesiste ertesi gündür (UTC+3).
     liste = [
       talep(1, { olusturma: '2026-12-01T08:00:00Z' }),
@@ -730,7 +730,7 @@ describe('4433 sütunlar ve ortak ızgara', () => {
     await within(t).findByText('ST-2026-003');
     await waitFor(() => satir(t, 'HM-00007 · Deneme rulman'));
     expect(sutunlar(t).slice(0, 2)).toEqual(['no', 'tarih']);
-    expect(nolar(t)).toEqual(['—', 'ST-2026-002', 'ST-2026-003', 'ST-2026-001']);
+    expect(nolar(t)).toEqual(['ST-2026-002', 'ST-2026-003', 'ST-2026-001', '—']);
     expect(hucre(satir(t, 'ST-2026-002'), 'tarih')).toBe('14.12.2026');
     expect(hucre(satir(t, 'ST-2026-001'), 'tarih')).toBe('01.12.2026');
     expect(t.querySelector('th[data-sutun="tarih"]')?.getAttribute('aria-sort')).toBe('descending');

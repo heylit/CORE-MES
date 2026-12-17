@@ -629,6 +629,22 @@ export const adimAdaylariGovdesi = z.object({
     .refine((l) => new Set(l.map((a) => `${a.tur}:${String(a.id)}`)).size === l.length, 'Aynı kaynak iki kez seçilmiş.'),
   surum: surumSemasi,
 }).strict();
+// 4549 D4: başlamamış iş emrinin içeriği (rotalı emirde de; rota değişmez, yalnız emrin kopyası). Verilmeyen alan değişmez.
+export const isEmriDuzenleGovdesi = z.object({
+  opNo: KIMLIK,
+  ad: metin(80, 'Adım adı zorunlu.').optional(),
+  operasyonTipiId: KIMLIK.optional(),
+  ayarSuresiDk: ondalikMetinSemasi.nullable().optional(),
+  birimSureDk: ondalikMetinSemasi.nullable().optional(),
+  surum: surumSemasi,
+}).strict().refine((g) => g.ad !== undefined || g.operasyonTipiId !== undefined || g.ayarSuresiDk !== undefined || g.birimSureDk !== undefined, 'Değişecek alan yok.');
+// 4549 D4: üretim emrinin başlangıç, teslim ve açıklaması. Verilmeyen alan değişmez; null alanı boşaltır.
+export const emirDuzenleGovdesi = z.object({
+  baslangic: tarihSemasi.nullable().optional(),
+  teslim: tarihSemasi.nullable().optional(),
+  aciklama: z.string().trim().max(500, 'Açıklama en çok 500 karakter olur.').nullable().optional(),
+  surum: surumSemasi,
+}).strict().refine((g) => g.baslangic !== undefined || g.teslim !== undefined || g.aciklama !== undefined, 'Değişecek alan yok.');
 // Açılmış emirde başlamamış adım içeriye ya da fasona alınır; rota değişmez. Fasonda firma zorunlu; termin günü isteğe bağlıdır (boşsa plan
 // geçmiş teslimattan ya da varsayılan günden alır). İçeride ikisi de verilmez.
 export const URETIM_YERLERI = ['ic', 'fason'] as const;
@@ -1357,6 +1373,8 @@ export type PlanaAlGovdesi = z.input<typeof planaAlGovdesi>;
 export type OncelikGovdesi = z.input<typeof oncelikGovdesi>;
 export type AdimKaynagiGovdesi = z.input<typeof adimKaynagiGovdesi>;
 export type AdimAdaylariGovdesi = z.input<typeof adimAdaylariGovdesi>;
+export type IsEmriDuzenleGovdesi = z.input<typeof isEmriDuzenleGovdesi>;
+export type EmirDuzenleGovdesi = z.input<typeof emirDuzenleGovdesi>;
 // Hatalı parça (1033 a, 1034, 1036 a): operatör nedeni ve adedi verir, sonucu seçmez. Parça kola geçer (bölünemeyen emirde emrin kendi
 // adımlarına, 4 a); kolun ilk adımı kalite kararı, ikincisi kalite kararıyla planlamanın dolduracağı rework adımıdır.
 // Neden terminalin bildiği hurda nedeni kodudur; iş emri verilmezse emrin terminaldeki çalışan adımıdır.

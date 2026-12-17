@@ -59,7 +59,10 @@ describe('KYS (yazabilen)', () => {
     const bas = vi.spyOn(window, 'print');
     await ac();
     sekme('Görev tanımları');
-    fireEvent.click(await screen.findByRole('button', { name: 'Yazdır' }));
+    const dugme = await screen.findByRole('button', { name: 'Yazdır' });
+    // Doküman üretici testinin yazdir() zamanlayıcısı (60 ms) bu teste sarkabilir; yalnız tıklamanın çağrısı sayılır.
+    bas.mockClear();
+    fireEvent.click(dugme);
     expect(bas).toHaveBeenCalledTimes(1);
     expect(document.querySelector('.tc-dhy-yazdirma-alani')).toBeNull();
   });
