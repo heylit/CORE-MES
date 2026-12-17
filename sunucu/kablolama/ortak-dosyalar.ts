@@ -1,5 +1,6 @@
 import { sistemAyariOku } from '../moduller/ayarlar/disari.ts';
 import { cizimdekiYerler, kaydaBagliBelgeler, kayitAramaKaynaklari as cizimAramasi } from '../moduller/belge-merkezi/disari.ts';
+import { gkkOrtakDosyayaYaz } from '../moduller/kalite-merkezi/disari.ts';
 import { kayitAramaKaynaklari as malzemeAramasi } from '../moduller/malzemeler/disari.ts';
 import { firmaAra, firmaOzetleri, kayitAramaKaynaklari as firmaAramasi, tumFirmalar } from '../moduller/musteri-tedarikci/disari.ts';
 import * as ortakDosyalar from '../moduller/ortak-dosyalar/disari.ts';
@@ -250,6 +251,9 @@ export function ortakDosyalarBaglari(): Bag[] {
     bag('çizim kopyaları -> ortak dosyalar aynı dosya uyarısı', ortakDosyalar.ayniDosyaKaynagiKaydet, cizimdekiYerler),
     bag('mevcut kayıtlar -> ortak dosyalar toplu komut', ortakDosyalar.kayitKaynagiKaydet, mevcutKayitlar),
     bag('firma ve proje -> ortak dosyalar müşteri/proje seçimi', (f: () => ortakDosyalar.MusteriProjeKaynagi) => { ortakDosyalar.musteriProjeKaynagiKaydet(f()); }, ortakDosyalarMusteriProjeKaynagi),
+    bag('kalite GKK formu -> ortak dosyalar yeniden dene', ortakDosyalar.gkkUreticiKaydet, async (...a: Parameters<typeof gkkOrtakDosyayaYaz>) => {
+      await gkkOrtakDosyayaYaz(...a);
+    }),
     bag('ayar -> ortak dosyalar kalıcı silme dört göz', ortakDosyalar.silmeDortGozOkuyucuKaydet, (db: Db) => sistemAyariOku(db, 'ortak-dosyalar.silme-dort-goz')),
     bag('üretim emri dosyaları -> ortak dosyalar hazır liste', (f: () => ortakDosyalar.HazirSaglayici) => { ortakDosyalar.hazirSaglayiciKaydet('uretim-emri', f()); }, () => uretimEmriSaglayicisi()),
     bag('üretim kaydı dosyaları -> ortak dosyalar hazır liste', (f: () => ortakDosyalar.HazirSaglayici) => { ortakDosyalar.hazirSaglayiciKaydet('uretim-kaydi', f()); }, () => uretimEmriSaglayicisi(URETIM_EMRI_KAYNAKLARI, 'uretim-kaydi')),

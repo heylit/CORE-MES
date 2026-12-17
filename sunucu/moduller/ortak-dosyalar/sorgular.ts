@@ -320,7 +320,7 @@ export function acilamayanOku(db: Db, tur: string, id: AcilamayanKimligi): Promi
   return db.tek(`SELECT zincir, kisi_id AS "kisiId" FROM ortak_dosyalar_acilamayan WHERE ${KIMLIK_ESIT} FOR UPDATE`, [tur, ...kimlikSutunlari(id)]);
 }
 
-export function acilamayanlar(db: Db): Promise<{ tur: 'firma' | 'siparis' | 'proje' | 'rfq' | 'satin-alma-talebi'; id: AcilamayanKimligi; neden: string; zincir: unknown; zaman: string }[]> {
+export function acilamayanlar(db: Db): Promise<{ tur: 'firma' | 'siparis' | 'proje' | 'rfq' | 'satin-alma-talebi' | 'kalite-gkk'; id: AcilamayanKimligi; neden: string; zincir: unknown; zaman: string }[]> {
   return db.sorgu(
     `SELECT kaynak_tur AS tur, COALESCE(to_jsonb(kaynak_id), to_jsonb(kaynak_anahtar)) AS id, neden, zincir, ${zamanMetni('zaman')} AS zaman
      FROM ortak_dosyalar_acilamayan ORDER BY zaman DESC LIMIT 200`,
