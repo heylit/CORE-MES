@@ -34,9 +34,9 @@ export function TekrarSayimlari({ oturumId, onaylar, acik }: { oturumId: number;
         hucre: (t: AcilisTekrari) => <div>{birimli(t.ilk, t.birim)} · {t.ikinci === null ? <Rozet ton="uyari">Sayılmadı</Rozet> : birimli(t.ikinci, t.birim)}<div className="tc-stok-alt">{t.ilkSayanAd ?? ''}{t.sayanAd ? ` · ${t.sayanAd}` : ''}</div></div> },
     ] : []),
     {
-      anahtar: 'islem', baslik: 'İşlem', sabit: 'sag', csv: false, kartta: true,
+      anahtar: 'islem', baslik: 'İşlem', sabit: 'sag', csv: false, kirilmaz: true, kartta: true,
       hucre: (t) => (
-        <span className="tc-stok-dugmeler">
+        <span className="tc-stok-eylem tc-stok-tekrar-islem">
           {t.durum === 'karar' && onaylar ? <Dugme tur="birincil" simge="check" onClick={() => setKarar(t)}>Karar ver</Dugme>
             : acik ? <Dugme simge="pallet" onClick={() => setSayilan(t)}>Say</Dugme> : null}
           {onaylar && <Menu etiket={`${t.lotNo ?? 'Palet'}: tekrar sayım`} ipucu="Diğer işlemler" ogeler={[{ anahtar: 'kapat', baslik: 'Tekrar sayımı kapat', simge: 'x', sec: () => kapat.mutate(t.id) }]} />}
