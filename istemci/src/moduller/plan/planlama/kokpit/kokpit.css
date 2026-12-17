@@ -261,6 +261,9 @@
 /* Gün başlığı basılabilir: saatli eksende de dokunma yüksekliğinde (4132 d); saatler altında kalır. */
 .tc-pyq-eksen[data-saatli] { min-height: calc(var(--dokunma-yogun) + var(--b-5)); }
 .tc-pyq-eksen[data-saatli] .tc-pyq-gun { bottom: auto; height: var(--dokunma-yogun); }
+/* 4567: Ay ve Yıl'da da tarih üst sırada, Şimdi etiketi alt sırada; dar eksende ikisi üst üste binmez. */
+.tc-pyq-eksen:not([data-saatli]) { min-height: calc(var(--dokunma-yogun) + var(--b-5)); }
+.tc-pyq-eksen:not([data-saatli]) .tc-pyq-gun { bottom: auto; height: var(--dokunma-yogun); }
 .tc-pyq-saat { position: absolute; bottom: 0; left: var(--x); transform: translateX(-50%); color: var(--muted); font-family: var(--font-mono); font-size: var(--yazi-xs); pointer-events: none; }
 .tc-pyq-saat[data-ortulu] { visibility: hidden; }
 .tc-pyq-kapali {

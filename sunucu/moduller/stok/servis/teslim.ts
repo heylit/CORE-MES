@@ -1079,7 +1079,11 @@ export async function istasyonSepetleri(db: Db, k: Kullanici, istasyonId: number
   const bekleyen = (await gelecekSepet(db, k, istasyonId, bellek)).satirlar.filter((x) => x.uretimEmriId === uretimEmriId);
   const yolda = (await sorgular.yoldakiGelenler(db, [istasyonId], false)).filter((t) => t.uretimEmriId === uretimEmriId);
   const sepet = await sepetiOku(db, ist, bellek);
-  return { istasyon: sepet.istasyon, gelen: { bekleyen, yolda: await teslimleriAdlandir(db, yolda) }, cikan: sepet.satirlar.filter((x) => x.uretimEmriId === uretimEmriId) };
+  const konumId = await sorgular.istasyonKonumu(db, ist.id);
+  const teslimler = konumId === null ? [] : await sorgular.konumdanEmirTeslimleri(db, konumId, uretimEmriId);
+  const kartlar = await malzemeOzetleri(db, teslimler.map((x) => x.malzemeId));
+  const edilen = teslimler.map((x) => ({ malzemeId: x.malzemeId, kod: kartlar.get(x.malzemeId)?.kod ?? null, miktar: x.miktar }));
+  return { istasyon: sepet.istasyon, gelen: { bekleyen, yolda: await teslimleriAdlandir(db, yolda) }, cikan: sepet.satirlar.filter((x) => x.uretimEmriId === uretimEmriId), edilen };
 }
 // Teslim al ile çekme: çeken hem gönderen hem alan olur; teslim açılır ve aynı anda kapanır (kayıt ve hareket teslim etle aynıdır).
 export async function sepettenCek(db: Db, k: Kullanici, g: SepettenCekGovdesi): Promise<TeslimCevabi> {

@@ -10,6 +10,7 @@ import { denetimYaz } from '../../denetim/disari.ts';
 import { tekrarDeposu } from '../../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
+import { AYNA_ACIKLAMA_EN_COK } from './kurallar.ts';
 
 // 4515 D2: listenin "Logo'da eksik" sekmesi. Satırlar sayfalı uçtan; yeni tarih önce; fiyat yalnız fiyat görene; alınan ve bağlı satır gelmez;
 // geçmiş: fiş tarihi senkron anahtarının açıldığı tesis gününden önce. Veri uydurmadır (ORN-).
@@ -153,5 +154,19 @@ describe('Logo ayna listesi (4515 D2, gerçek PostgreSQL)', () => {
       [JSON.stringify([kalem(kod), kalem('ORN-YOK-6')])]);
     const s6 = (await liste('al-satis', 'tur=satis-siparisi&sayfa=1&sayfaBoyu=25')).govde.satirlar.find((x) => x.logoKayitNo === 6100)!;
     assert.deepEqual(s6.satirlar.map((k) => k.ad), ['ORN CORE adi', null]);
+  });
+
+  test('AL-7 (4552 Risk notu) uzun Logo satır açıklaması listede sınırda kesilir; kısa açıklama ve açıklamasız kalem olduğu gibi', async () => {
+    const uzun = 'ç'.repeat(AYNA_ACIKLAMA_EN_COK + 40);
+    const kalem = (aciklama?: string) => ({ kod: 'ORN-AC', ad: 'ORN', miktar: '1', birim: 'adet', birimFiyat: null, tutar: null, eksik: null, ...(aciklama === undefined ? {} : { aciklama }) });
+    await ortam!.sahip.sorgu(
+      `INSERT INTO logo_ayna (tur, firma, donem, logo_kayit_no, logo_no, tarih, cari_kodu, cari_adi, durum, nedenler, satirlar, ilk_gorulme, son_deneme)
+       VALUES ('satin-alma-siparisi', 1, 1, 6200, 'ORN-6200', '2026-12-01', NULL, NULL, 'salt', '{}', $1::jsonb, now(), now())`,
+      [JSON.stringify([kalem(uzun), kalem('ORN kisa not'), kalem()])]);
+    const s7 = (await liste('al-satinalma', 'tur=satin-alma-siparisi&sayfa=1&sayfaBoyu=25')).govde.satirlar.find((x) => x.logoKayitNo === 6200)!;
+    const a = s7.satirlar.map((k) => k.aciklama);
+    assert.equal([...(a[0] ?? '')].length, AYNA_ACIKLAMA_EN_COK);
+    assert.ok(a[0]?.endsWith('…'));
+    assert.deepEqual(a.slice(1), ['ORN kisa not', undefined]);
   });
 });

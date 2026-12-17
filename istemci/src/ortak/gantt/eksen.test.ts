@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ayIsaretleri, gunIsaretleri, haftaIsaretleri, saatAdimi, saatIsaretleri, uzakGorunum } from './eksen.ts';
+import { GUN_YAZISI, ayIsaretleri, gunIsaretleri, haftaIsaretleri, saatAdimi, saatIsaretleri, uzakGorunum } from './eksen.ts';
 import { SAAT_ENI, YAKIN_EN_AZ } from './olcek.ts';
 
 describe('Gantt ekseni', () => {
@@ -19,6 +19,12 @@ describe('Gantt ekseni', () => {
   it('gün başlığı yakında her gün, uzakta haftada bir yedi günlük enle', () => {
     expect(gunIsaretleri(3, false, 10)).toEqual([{ gun: 0, sol: 0, en: 240 }, { gun: 1, sol: 240, en: 240 }, { gun: 2, sol: 480, en: 240 }]);
     expect(gunIsaretleri(15, true, 1).map((g) => [g.gun, g.en])).toEqual([[0, 168], [7, 168], [14, 168]]);
+  });
+  it('uzakta hafta yazıya dar gelirse başlık seyrekleşir, yazılar üst üste binmez (4567)', () => {
+    const l = gunIsaretleri(365, true, SAAT_ENI.Y);
+    expect(l.map((g) => g.gun).slice(0, 3)).toEqual([0, 14, 28]);
+    for (const g of l) expect(g.en).toBeGreaterThanOrEqual(GUN_YAZISI);
+    expect(gunIsaretleri(60, true, SAAT_ENI.A).map((g) => g.gun).slice(0, 2)).toEqual([0, 7]);
   });
   it('saat işaretleri günün içinde, uzakta hiç', () => {
     expect(saatIsaretleri(1, false, 10).map((s) => s.saat)).toEqual([4, 8, 12, 16, 20]);
