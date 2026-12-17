@@ -4415,6 +4415,15 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     const emirsizIstek = await teslimEt(await iste({ uretimEmriId: null }));
     assert.equal(emirsizIstek.durum, 200, JSON.stringify(emirsizIstek.govde));
     assert.deepEqual([emirsizIstek.govde.acilanKartlar, await kartSayisi(hm)], [undefined, 1], 'emirsiz istek kart açmaz');
+
+    // Kapalı emre alma, kart kapısından önce emir denetiminde reddedilir: kayıt açılmaz, teslim yazılmaz.
+    await istasyonaKoy(hm2, a.id, '4');
+    const yeniLot = (await o().vt.tek<{ id: number }>('SELECT id FROM stok_parti WHERE malzeme_id = $1 ORDER BY id DESC LIMIT 1', [hm2]))!.id;
+    const oncekiTeslim = await teslimSayisi(hm2);
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'bitti', baslama = now(), bitis = now(), saglam_adet = 0 WHERE id = $1", [e]);
+    const kapaliAl = await al(hm2, { partiId: yeniLot, uretimEmriId: e });
+    assert.deepEqual([kapaliAl.durum, kapaliAl.govde.alan], [400, 'uretimEmriId'], JSON.stringify(kapaliAl.govde));
+    assert.deepEqual([await kartSayisi(hm2), await teslimSayisi(hm2)], [1, oncekiTeslim], 'kapalı emirde kayıt açılmaz, teslim yazılmaz');
   });
   test('633 b, 2931 a: emre bağlı lotsuz teslim pencere sormaz; lot bekleyen istisna kartı açılır, ikinci kez aynı kart', async () => {
     const [ym, hm] = [await kart('yarimamul'), await kart('hammadde', 'kg')];
