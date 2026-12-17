@@ -32,10 +32,13 @@ const TEMEL_GORUNUMLER: Readonly<Record<string, RolGorunumu>> = {
     // Adım Durumu'nun işlemi vardiya sorumlusunda yok; satır bu görünümü alan üretim müdüründe çizilir.
     sayfalar: ['/uretim-terminali', '/arkon', '/vardiya', '/adim-durumu', '/istasyonlar', '/cnc-kurulum', KISISEL],
     kartlar: [
-      'arkon-ozetim', 'uretim-emirleri-kuyrugum', 'vardiya-secilmeyen', 'vardiya-bugun', 'vardiya-planli-durus',
+      'vardiya-secilmeyen', 'vardiya-bugun', 'vardiya-planli-durus',
       'istasyonlar-duran-makine', 'istasyonlar-calisan-makine', 'istasyonlar-personel', 'oee-tesis',
     ],
-    kaynaklar: ['uretim-emirleri-kuyrugum-is', 'istasyonlar-duran-is', 'vardiya-vardiyasiz-is', 'istasyonlar-makine-olcu', 'arkon-gunum-olcu'],
+    kaynaklar: [
+      'uretim-emirleri-kuyrugum-is', 'istasyonlar-duran-is', 'vardiya-vardiyasiz-is', 'istasyonlar-makine-olcu', 'uretim-emirleri-uretim-olcu',
+      'oee-olcu', 'uretim-emirleri-durus-olcu', 'uretim-emirleri-uretim-grafik', 'istasyonlar-makine-grafik', 'uretim-emirleri-durus-grafik',
+    ],
   },
   planlama_proje: {
     sayfalar: ['/plan', '/recete-rota', '/uretim-emirleri', '/adim-durumu', '/arkon', '/siparisler', '/malzemeler', '/akis', KISISEL],
@@ -110,11 +113,16 @@ const TEMEL_GORUNUMLER: Readonly<Record<string, RolGorunumu>> = {
     sayfalar: ['/nizamiye', '/idari-isler', KISISEL],
     kartlar: ['nizamiye-beklenen', 'nizamiye-iceride', 'nizamiye-bos-kart'],
   },
-  // Müdür (kart 1773, 1772 ikisi birden): yönlendirme, bir bakışta, işler ve açık grafik bölgesi; ayrıntı Yönetim panosunda.
-  // Kart süzgeci yok: kaynağı henüz olmayan modülün iş ve uyarı kartları eski bölümleriyle kalır, şirket özeti altta kapalı (1593 c).
+  // Müdür (kart 1773, 1772; düzen 4594 a): halkalar, Bugün dikkat, canlı atölye ve grafikler; ayrıntı Yönetim panosunda.
+  // Kart süzgeci var (4594 a, 1390 a ve 1773'ü değiştirir): kişisel kartlar ana sayfaya gelmez; şirket özeti altta kapalı (1593 c).
   mudur: {
     sayfalar: ['/uretim-emirleri', '/adim-durumu', '/plan', '/recete-rota', '/siparisler', '/satin-alma', '/stok', '/kalite-merkezi', '/finans', '/akis'],
-    kartlar: [],
+    kartlar: [
+      'kalite-merkezi-yonetim-uygunsuzluk', 'finans-yonetim-nakit', 'finans-yonetim-alacak', 'finans-yonetim-borc', 'finans-yonetim-kar',
+      'finans-yonetim-aylik', 'ik-yonetim-izinli', 'uretim-emirleri-yonetim-gunluk', 'uretim-emirleri-yonetim-durus', 'satin-alma-yonetim-ozet',
+      'satin-alma-yonetim-akis', 'rota-yonetim-acik-emir', 'rota-yonetim-geciken-emir', 'rota-yonetim-uretim-akisi', 'plan-yonetim-doluluk',
+      'stok-yonetim-deger', 'stok-yonetim-kritik', 'stok-yonetim-hareket', 'stok-yonetim-aylik-deger', 'istasyonlar-makine-durumu', 'sevkiyat-geciken',
+    ],
     kaynaklar: [
       'istasyonlar-duran-is', 'siparisler-onay-is', 'siparisler-termin-is', 'uretim-emirleri-planlanacak-is', 'sevkiyat-is', 'malzemeler-onay-is', 'kalibrasyon-is',
       'uretim-emirleri-uretim-olcu', 'oee-olcu', 'istasyonlar-makine-olcu', 'siparisler-aylik-olcu',
@@ -137,9 +145,6 @@ export const ROL_GORUNUMLERI: Readonly<Record<string, RolGorunumu>> = {
     return gorunum ? [[rol, gorunum]] : [];
   })),
 };
-
-// Kart süzgeci olmayan roller (bütün kartlar, işlem süzgeciyle).
-const TUM_KARTLI_ROLLER: ReadonlySet<string> = new Set(['mudur', 'genel_mudur', 'genel_mudur_yardimcisi']);
 
 // Kur ve faiz şeridi (1394 a) yalnız bu rollerde. Yönetici rolü her zaman görür.
 export const SERIT_ROLLERI: Readonly<Record<string, readonly string[]>> = {
@@ -165,12 +170,10 @@ export function etkinGorunum(roller: readonly string[] | undefined): EtkinGorunu
   const gorunumler = roller.map((r) => ROL_GORUNUMLERI[r]);
   if (gorunumler.some((g) => g === undefined)) return TAM_GORUNUM;
   const sayfaSirasi = [...new Set((gorunumler as RolGorunumu[]).flatMap((g) => g.sayfalar))];
-  const tumKart = roller.some((r) => TUM_KARTLI_ROLLER.has(r));
   return {
     sayfalar: new Set(sayfaSirasi),
     sayfaSirasi,
-    kartlar: tumKart ? null : new Set((gorunumler as RolGorunumu[]).flatMap((g) => g.kartlar)),
-    // Kart süzgeci olmayan rol (müdür) de kaynağını listeden alır: yeni düzene dalgasıyla geçer.
+    kartlar: new Set((gorunumler as RolGorunumu[]).flatMap((g) => g.kartlar)),
     kaynaklar: new Set((gorunumler as RolGorunumu[]).flatMap((g) => g.kaynaklar ?? [])),
   };
 }
