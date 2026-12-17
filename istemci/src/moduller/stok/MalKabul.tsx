@@ -2,10 +2,10 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import type {
-  AcikSiparisSatiri, AcikSiparisSatirlariCevabi, AmbalajTuru, DepoSevkSatiri, EmirTamamlamaCevabi, FasonIsleriCevabi, GozOnerisiCevabi, KonumAyrintiCevabi, KonumlarCevabi, MalKabulCevabi, MalKabulGovdesi, MalKabullerCevabi, MalKabulOzeti, MalzemeAyrintiCevabi,
+  AcikSiparisSatiri, AcikSiparisSatirlariCevabi, AmbalajTuru, DepoSevkSatiri, EmirTamamlamaCevabi, FasonIsleriCevabi, GozOnerisiCevabi, KonumAyrintiCevabi, KonumlarCevabi, MalKabulCevabi, MalKabulGovdesi, MalKabullerCevabi, MalKabulOzeti, MalzemeAyrintiCevabi, MalzemeTuru,
 } from '#paylasilan/sozlesme/stok.ts';
 import {
-  Dugme, DurumKutusu, FormBolumu, FormHucre, FormIzgara, Girdi, IsaretKutusu, Kart, OnayPenceresi, Rozet, SabitEylem, Secim, Sekmeler, Simge, Tablo, useTelefon, ZorunluNotu, type Sutun,
+  AcilirBolum, Dugme, DurumKutusu, FormBolumu, FormHucre, FormIzgara, Girdi, IsaretKutusu, Kart, OnayPenceresi, Rozet, SabitEylem, Secim, Sekmeler, Simge, Tablo, useTelefon, ZorunluNotu, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { rotaKontrollu } from '#paylasilan/fason-kontrol.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
@@ -88,12 +88,12 @@ function AmbalajSecimi({ s, degistir }: { s: Satir; degistir: (d: Partial<Satir>
   const tur = s.ambalajTur;
   return (
     <div className="tc-stok-tam">
-      <span className="tc-stok-etiket-baslik">Ambalaj tipi</span>
+      <span className="tc-stok-etiket-baslik">Ambalaj</span>
       <div className="tc-stok-ambalajlar" role="group" aria-label="Ambalaj tipi">
-        <button type="button" className="tc-stok-ambalaj" aria-pressed={tur === ''} onClick={() => degistir({ ambalajTur: '', ambalajOlcu: '' })}><AmbalajIkonu tur="yok" /><strong>Ambalajsız</strong><span>Dökme ya da tek parça</span></button>
+        <button type="button" className="tc-stok-ambalaj" aria-pressed={tur === ''} title="Dökme ya da tek parça" onClick={() => degistir({ ambalajTur: '', ambalajOlcu: '' })}><AmbalajIkonu tur="yok" /><strong>Ambalajsız</strong></button>
         {AMBALAJ_TURLERI.map((t) => (
-          <button key={t} type="button" className="tc-stok-ambalaj" aria-pressed={tur === t} onClick={() => degistir({ ambalajTur: t, ambalajOlcu: AMBALAJ_KATALOGU[t].varsayilan })}>
-            <AmbalajIkonu tur={t} /><strong>{AMBALAJ_KATALOGU[t].ad}</strong><span>{AMBALAJ_KATALOGU[t].aciklama}</span>
+          <button key={t} type="button" className="tc-stok-ambalaj" aria-pressed={tur === t} title={AMBALAJ_KATALOGU[t].aciklama} onClick={() => degistir({ ambalajTur: t, ambalajOlcu: AMBALAJ_KATALOGU[t].varsayilan })}>
+            <AmbalajIkonu tur={t} /><strong>{AMBALAJ_KATALOGU[t].ad}</strong>
           </button>
         ))}
       </div>
@@ -282,7 +282,7 @@ function SertifikaDosyasi({ s, degistir }: { s: Satir; degistir: (d: Partial<Sat
       setOran(null);
     }
   };
-  const ipucu = oran !== null ? `Yükleniyor: %${Math.round(oran * 100)}` : s.sertifikaAdi ? `${s.sertifikaAdi} yüklendi; mal kabulde partiye bağlanır.` : 'PDF ya da görsel; en çok 200 MB. Çizim merkezinde sertifika olarak durur.';
+  const ipucu = oran !== null ? `Yükleniyor: %${Math.round(oran * 100)}` : s.sertifikaAdi ? `${s.sertifikaAdi} yüklendi; mal kabulde partiye bağlanır.` : null;
   // 4094: tarayıcının kendi dosya kutusu ("Choose File") yerine irsaliye belgesindeki gibi Türkçe düğme; etiket üstte, durum altta.
   const kimlik = useId();
   const dosya = useRef<HTMLInputElement>(null);
@@ -290,13 +290,13 @@ function SertifikaDosyasi({ s, degistir }: { s: Satir; degistir: (d: Partial<Sat
     <div className={`tc-alan${hata ? ' tc-alan-hatali' : ''}`}>
       <span className="tc-alan-etiket" id={`${kimlik}-e`}>Sertifika dosyası</span>
       <span className="tc-stok-mk-dosya">
-        <Dugme tur="ikincil" simge="upload" disabled={oran !== null} aria-describedby={`${kimlik}-e`} onClick={() => dosya.current?.click()}>
+        <Dugme tur="ikincil" simge="upload" disabled={oran !== null} aria-describedby={`${kimlik}-e`} title="PDF ya da görsel; en çok 200 MB. Çizim merkezinde sertifika olarak durur." onClick={() => dosya.current?.click()}>
           {s.sertifikaAdi ? 'Değiştir' : 'Dosya seç'}
         </Dugme>
       </span>
       <input ref={dosya} hidden type="file" accept={SERTIFIKA_KABUL} aria-label="Sertifika dosyası" aria-describedby={`${kimlik}-a`} disabled={oran !== null}
         onChange={(e) => { void sec(e.target.files?.[0] ?? null); e.target.value = ''; }} />
-      <p id={`${kimlik}-a`} className="tc-alan-alt" role={hata ? 'alert' : undefined}>{hata ?? ipucu}</p>
+      {(hata ?? ipucu) && <p id={`${kimlik}-a`} className="tc-alan-alt" role={hata ? 'alert' : undefined}>{hata ?? ipucu}</p>}
     </div>
   );
 }
@@ -368,8 +368,30 @@ export function EslesmeDurumu({ s, degistir, donen }: { s: Satir; degistir: (d: 
 export const gkkGiderMi = (belgeTuru: string | undefined, kartGkk: boolean | undefined, s: Pick<Satir, 'hizmetKarti' | 'fasonIsEmriId'>): boolean =>
   kartGkk === true && (belgeTuru === 'satin_alma' || belgeTuru === 'diger') && s.hizmetKarti === '' && s.fasonIsEmriId === '';
 
-function SatirGirdisi({ s, no, konumlar, degistir, sil, belgeTuru }: { s: Satir; no: number; konumlar: { deger: string; baslik: string }[]; degistir: (d: Partial<Satir>) => void; sil?: () => void; belgeTuru?: string }) {
+// 4579 ön izleme: B seçeneğinde ambalaj, parti ve sertifika kalemde açılır bölümdedir; dolu alan varsa açık gelir.
+// Parti alanları kalemde tek sırada (geniş kapta beşi yan yana).
+function PartiAlanlari({ s, tur, degistir }: { s: Satir; tur: MalzemeTuru | null; degistir: (d: Partial<Satir>) => void }) {
+  if (!partiAlinirMi(tur)) return null;
+  return (
+    <div className="tc-stok-tam tc-stok-mk-parti">
+      <Girdi etiket="Tedarikçi parti no" value={s.tedarikciPartiNo} onChange={(e) => degistir({ tedarikciPartiNo: e.target.value })} {...(lotluMu(tur) ? { ipucu: 'Boşsa lot otomatik verilir.', title: LOT_IPUCU } : {})} />
+      <Girdi etiket="Döküm no" value={s.dokumNo} onChange={(e) => degistir({ dokumNo: e.target.value })} />
+      <Girdi etiket="Sertifika no" value={s.sertifikaNo} onChange={(e) => degistir({ sertifikaNo: e.target.value })} />
+      <Girdi etiket="Son kullanma tarihi" type="date" value={s.sonKullanma} onChange={(e) => degistir({ sonKullanma: e.target.value })} ipucu="SKT takipli kartta zorunlu." />
+      <SertifikaDosyasi s={s} degistir={degistir} />
+    </div>
+  );
+}
+
+const ayrintiDolu = (s: Satir): boolean => s.ambalajTur !== '' || [s.tedarikciPartiNo, s.dokumNo, s.sertifikaNo, s.sonKullanma, s.sertifikaAdi].some((x) => x !== '');
+
+function SatirGirdisi({ s, no, konumlar, degistir, sil, belgeTuru, hataVar = false }: { s: Satir; no: number; konumlar: { deger: string; baslik: string }[]; degistir: (d: Partial<Satir>) => void; sil?: () => void; belgeTuru?: string; hataVar?: boolean }) {
   const o = useMalzemeOzeti(s.kart);
+  // 4579 b: ambalaj, parti ve sertifika açılır bölümdedir; doluysa ya da kabul reddedildiyse (ör. SKT takipli kartta tarih yok) açık gelir.
+  // Bir kez açılan kapanmaz: prop yeniden false olunca tarayıcının açık bölümü React'ça kapatılmasın.
+  const [ayrintiAcik, setAyrintiAcik] = useState(false);
+  const ayrintiGerekli = hataVar || ayrintiDolu(s);
+  useEffect(() => { if (ayrintiGerekli) setAyrintiAcik(true); }, [ayrintiGerekli]);
   const id = o.data?.ozet.id ?? 0;
   const tur = o.data?.ozet.tur ?? null;
   const ayar = useQuery({ queryKey: anahtarlar.ayrinti('malzeme', id), queryFn: () => api.get<MalzemeAyrintiCevabi>(`/stok/malzemeler/${id}`), enabled: id > 0 });
@@ -387,11 +409,15 @@ function SatirGirdisi({ s, no, konumlar, degistir, sil, belgeTuru }: { s: Satir;
   return (
     <fieldset className="tc-stok-satir">
       <legend>{`Kalem ${String(no)}`}</legend>
-      {id > 0 && <MalzemeResmi id={id} ad={o.data?.ozet.ad ?? o.data?.ozet.kod ?? ''} />}
-      {s.siparisSatirId && (
-        <p className="tc-stok-tam tc-stok-bilgi">Sipariş satırı: <strong>{s.siparisEtiketi}</strong>{s.siparisRevizyonu && <> · <strong>Rev {s.siparisRevizyonu}</strong></>}{' '}
-          <Dugme tur="ikincil" onClick={() => degistir({ siparisSatirId: '', siparisEtiketi: '', siparisDonusumu: null, siparisMiktari: '', ...SIPARIS_REVIZYONSUZ, hizmetKarti: '', islenen: null, farkliOnay: '', ...(s.hizmetKarti ? { kart: '' } : {}) })}>Bağı kaldır</Dugme></p>
-      )}
+      {/* 4579: kalemin başı tek satır: resim, sipariş satırı (bağı kaldırılabilir) ve kalemi kaldırma. */}
+      <div className="tc-stok-tam tc-stok-mk-kalem-bas">
+        {id > 0 && <MalzemeResmi id={id} ad={o.data?.ozet.ad ?? o.data?.ozet.kod ?? ''} />}
+        {s.siparisSatirId ? (
+          <span className="tc-stok-mk-siparis"><Simge ad="file" boyut="k" /><span title={s.siparisEtiketi}>Sipariş satırı: <strong>{s.siparisEtiketi.split(' · ')[0]}</strong>{s.siparisRevizyonu && <> · <strong>Rev {s.siparisRevizyonu}</strong></>}</span>
+            <Dugme simge="x" aria-label="Bağı kaldır" title="Sipariş bağını kaldır" onClick={() => degistir({ siparisSatirId: '', siparisEtiketi: '', siparisDonusumu: null, siparisMiktari: '', ...SIPARIS_REVIZYONSUZ, hizmetKarti: '', islenen: null, farkliOnay: '', ...(s.hizmetKarti ? { kart: '' } : {}) })} /></span>
+        ) : <span />}
+        {sil && <Dugme simge="trash" aria-label={`Kalem ${String(no)}: kaldır`} title="Kalemi kaldır" onClick={sil} />}
+      </div>
       {s.siparisSatirId && s.revizyonUyusmuyor && <RevizyonUyarisi siparis={s.siparisRevizyonu} yururlukte={s.yururlukRevizyonu} />}
       {s.siparisSatirId && <IslenenBlogu s={s} />}
       <EslesmeDurumu s={s} degistir={degistir} donen={o.data?.ozet ? [o.data.ozet.kod, o.data.ozet.ad].filter(Boolean).join(' · ') : null} />
@@ -409,38 +435,35 @@ function SatirGirdisi({ s, no, konumlar, degistir, sil, belgeTuru }: { s: Satir;
       {s.donusYolu === 'adet-hasar' ? <HasarAdedi s={s} degistir={degistir} /> : <KarantinaKonumu s={s} degistir={degistir} />}
       {s.dogrudanSevkFirmasi ? <DogrudanSevk s={s} degistir={degistir} /> : null}
       </> : <>
-      <MalzemeSecici etiket={s.hizmetKarti ? 'Dönen malzeme' : 'Malzeme'} deger={s.kart} degistir={(kart) => degistir({ kart })} />
-      <AmbalajSecimi s={s} degistir={degistir} />
-      <div className="tc-stok-tam tc-stok-iki">
-        <Girdi etiket={`Sayılan miktar (toplam${o.data?.ozet.birim ? `, ${o.data.ozet.birim}` : ''})`} inputMode="decimal" value={toplamHesapla(s)} required
-          onChange={(e) => degistir({ miktar: e.target.value, elleMiktar: true, ...(s.siparisDonusumu && ikinciBirim(s.siparisDonusumu) !== null ? { siparisMiktari: '' } : {}) })} />
-        {s.siparisSatirId && s.siparisDonusumu && <IkinciBirimGirdisi d={s.siparisDonusumu} stokMiktar={toplamHesapla(s)} degistir={(miktar, siparisMiktari) => degistir({ miktar, elleMiktar: true, siparisMiktari })} />}
-        {s.siparisSatirId && s.siparisDonusumu && <SiparisMiktariGirdisi d={s.siparisDonusumu} deger={s.siparisMiktari ?? ''} degistir={(siparisMiktari) => degistir({ siparisMiktari })} />}
+      <div className="tc-stok-tam tc-stok-mk-ana">
+        <MalzemeSecici etiket={s.hizmetKarti ? 'Dönen malzeme' : 'Malzeme'} deger={s.kart} degistir={(kart) => degistir({ kart })} />
+        <Girdi etiket={`Sayılan miktar${o.data?.ozet.birim ? ` (${o.data.ozet.birim})` : ''}`} inputMode="decimal" value={toplamHesapla(s)} required
+          onChange={(e) => degistir({ miktar: e.target.value, elleMiktar: true, ...(s.siparisDonusumu && ikinciBirim(s.siparisDonusumu) !== null ? { siparisMiktari: '' } : {}) })}
+          {...(s.ambalajTur !== '' ? { ipucu: 'Ambalajdan hesaplanır; değiştirilebilir.' } : {})} />
+        <div className="tc-stok-mk-konum">
+          <Secim etiket="Konum" value={s.konumId} onChange={(e) => degistir({ konumId: e.target.value })} secenekler={konumlar} bosSecenek="Mal kabul alanı (KABUL)" />
+          {oneri.data && (oneri.data.oneri ? (
+            <span className="tc-stok-mk-oneri">Öneri: <strong className="tc-stok-mono">{oneri.data.oneri.kod}</strong>
+              {s.konumId !== String(oneri.data.oneri.konumId) && <button type="button" className="tc-stok-bag" onClick={() => degistir({ konumId: String(oneri.data!.oneri!.konumId) })}>Uygula</button>}</span>
+          ) : <span className="tc-stok-mk-oneri">Göz önerisi için veri yetersiz.</span>)}
+        </div>
       </div>
-      {s.siparisSatirId && s.siparisDonusumu && <BirimKarsiligi d={s.siparisDonusumu} girilen={toplamHesapla(s)} />}
-      <Secim etiket="Konum" value={s.konumId} onChange={(e) => degistir({ konumId: e.target.value })} secenekler={konumlar} bosSecenek="Mal kabul alanı (KABUL)" />
-      {oneri.data && (
-        <p className="tc-stok-tam tc-stok-bilgi">
-          {oneri.data.oneri ? <>Önerilen göz: <strong className="tc-stok-mono">{oneri.data.oneri.kod}</strong>{' '}
-            {s.konumId !== String(oneri.data.oneri.konumId) && <Dugme tur="ikincil" onClick={() => degistir({ konumId: String(oneri.data!.oneri!.konumId) })}>Uygula</Dugme>}</>
-            : 'Göz önerisi için veri yetersiz: malzemenin bulunduğu ya da boş raf gözü yok.'}
-        </p>
+      {s.siparisSatirId && s.siparisDonusumu && (ikinciBirim(s.siparisDonusumu) !== null || birimFarkli(s.siparisDonusumu)) && (
+        <div className="tc-stok-tam tc-stok-iki">
+          <IkinciBirimGirdisi d={s.siparisDonusumu} stokMiktar={toplamHesapla(s)} degistir={(miktar, siparisMiktari) => degistir({ miktar, elleMiktar: true, siparisMiktari })} />
+          <SiparisMiktariGirdisi d={s.siparisDonusumu} deger={s.siparisMiktari ?? ''} degistir={(siparisMiktari) => degistir({ siparisMiktari })} />
+        </div>
       )}
+      {s.siparisSatirId && s.siparisDonusumu && <BirimKarsiligi d={s.siparisDonusumu} girilen={toplamHesapla(s)} />}
+      <AcilirBolum className="tc-stok-tam tc-stok-mk-ayrinti" baslik={partiAlinirMi(tur) ? 'Ambalaj, parti ve sertifika' : 'Ambalaj'} simge="layers" ilkAcik={ayrintiAcik || ayrintiGerekli}>
+        <AmbalajSecimi s={s} degistir={degistir} />
+        <PartiAlanlari s={s} tur={tur} degistir={degistir} />
+      </AcilirBolum>
       <SigmaBilgisi s={s} />
       {gkkGiderMi(belgeTuru, o.data?.ozet.gkk, s) && (
         <p className="tc-stok-tam tc-stok-bilgi" data-gkk-gider=""><Simge ad="clipboard-check" /> <strong>GKK'ya gider:</strong> karantinaya karar bekliyor girer; kararı Kalite Merkezi verir.</p>
       )}
-      {partiAlinirMi(tur) && (
-        <>
-          <Girdi etiket="Tedarikçi parti no" value={s.tedarikciPartiNo} onChange={(e) => degistir({ tedarikciPartiNo: e.target.value })} {...(lotluMu(tur) ? { ipucu: LOT_IPUCU } : {})} />
-          <Girdi etiket="Döküm no" value={s.dokumNo} onChange={(e) => degistir({ dokumNo: e.target.value })} />
-          <Girdi etiket="Sertifika no" value={s.sertifikaNo} onChange={(e) => degistir({ sertifikaNo: e.target.value })} />
-          <Girdi etiket="Son kullanma tarihi" type="date" value={s.sonKullanma} onChange={(e) => degistir({ sonKullanma: e.target.value })} ipucu="SKT takipli kartta zorunlu; lot başına tek tarih." />
-          <SertifikaDosyasi s={s} degistir={degistir} />
-        </>
-      )}
       </>}
-      {sil && <div className="tc-stok-sag"><Dugme tur="ikincil" simge="trash" onClick={sil}>{`Kalem ${String(no)}: kaldır`}</Dugme></div>}
     </fieldset>
   );
 }
@@ -499,16 +522,16 @@ function AyniIrsaliye({ irsaliye }: { irsaliye: string }) {
   );
 }
 
-export function SatirListesi({ satirlar, setSatirlar, belgeTuru }: { satirlar: Satir[]; setSatirlar: (f: (s: Satir[]) => Satir[]) => void; belgeTuru?: string }) {
+export function SatirListesi({ satirlar, setSatirlar, belgeTuru, hataVar = false }: { satirlar: Satir[]; setSatirlar: (f: (s: Satir[]) => Satir[]) => void; belgeTuru?: string; hataVar?: boolean }) {
   const konumlar = useKonumSecenekleri(MAL_KABUL_DISI_KONUMLAR);
   return (
     <>
       {satirlar.map((s, i) => (
-        <SatirGirdisi key={s.anahtar} s={s} no={i + 1} konumlar={konumlar} {...(belgeTuru === undefined ? {} : { belgeTuru })}
+        <SatirGirdisi key={s.anahtar} s={s} no={i + 1} konumlar={konumlar} hataVar={hataVar} {...(belgeTuru === undefined ? {} : { belgeTuru })}
           degistir={(d) => setSatirlar((l) => l.map((x) => (x.anahtar === s.anahtar ? { ...x, ...d } : x)))}
           {...(satirlar.length > 1 ? { sil: () => setSatirlar((l) => l.filter((x) => x.anahtar !== s.anahtar)) } : {})} />
       ))}
-      <Dugme tur="ikincil" simge="plus" onClick={() => setSatirlar((l) => [...l, bosSatir()])}>Kalem ekle</Dugme>
+      <div><Dugme tur="ikincil" simge="plus" onClick={() => setSatirlar((l) => [...l, bosSatir()])}>Kalem ekle</Dugme></div>
     </>
   );
 }
@@ -726,7 +749,8 @@ export function MalKabul({ gomulu = false, siparisSatirId }: { gomulu?: boolean;
           }} />
           <form className="tc-stok-form tc-stok-mk-form" onSubmit={(e) => { e.preventDefault(); if (satirlar.some(farkliOnaysiz)) return; const g = govdeOlustur(); kilitli(() => komut.mutateAsync(g)); }}>
             {/* 4094: ortak form düzeni (4088): bölümler, zorunlu notu kart başlığında, "Kalem N"; ana eylem telefonda sabit kalır. */}
-            <FormBolumu no={1} baslik="Belge" aciklama="Tür ve irsaliye; irsaliye belgesi isteğe bağlı.">
+            {/* 4579: numarasız, açıklamasız sade bölümler; irsaliye belgesi düğmeleri irsaliye satırında. */}
+            <FormBolumu baslik="İrsaliye">
             <FormIzgara>
               <FormHucre genislik="orta"><Secim etiket="Tür" value={tur} onChange={(e) => setTur(e.target.value as typeof tur)} secenekler={ELLE_MAL_KABUL_TURLERI.map((t) => ({ deger: t, baslik: MAL_KABUL_TURU[t] }))} /></FormHucre>
               <FormHucre genislik="orta"><Girdi etiket="İrsaliye no" value={irsaliye} onChange={(e) => setIrsaliye(e.target.value)} onBlur={() => setArananIrsaliye(irsaliye)} /></FormHucre>
@@ -734,7 +758,7 @@ export function MalKabul({ gomulu = false, siparisSatirId }: { gomulu?: boolean;
                 ipucu={irsaliyeTarihi > bugunGirdisi() ? 'Tarih bugünden sonra; kontrol edin.' : undefined} /></FormHucre>
             </FormIzgara>
             <AyniIrsaliye irsaliye={arananIrsaliye} />
-            <IrsaliyeSecici sayfalar={irsaliyeSayfalari} kilitli={komut.isPending}
+            <IrsaliyeSecici sade sayfalar={irsaliyeSayfalari} kilitli={komut.isPending}
               degistir={(l) => { setIrsaliyeSayfalari(l); setEklenenBekleyenler((e) => e.filter((id) => l.some((s) => s.bekleyenId === id))); }}
               sakla={kisiId === null ? undefined : async () => {
                 await sayfalardanSakla(kisiId, irsaliyeSayfalari.map((s) => s.dosya), irsaliye);
@@ -745,14 +769,10 @@ export function MalKabul({ gomulu = false, siparisSatirId }: { gomulu?: boolean;
             <OkunanBilgilerKutusu bilgiler={okuma.bilgiler} irsaliyeNo={irsaliye} kilitli={komut.isPending}
               kullan={(no) => { setIrsaliye(no); setArananIrsaliye(no); }} irsaliyeTarihi={irsaliyeTarihi} tarihKullan={setIrsaliyeTarihi} siparisAra={tur === 'satin_alma' ? setSiparisAramasi : undefined} />
             </FormBolumu>
-            {tur === 'satin_alma' && (
-              <FormBolumu no={2} baslik="Sipariş" aciklama="Seçilen sipariş satırı malzemeyi, kalan miktarı ve sipariş bağını kaleme doldurur.">
-                {siparisKapali ? (
-                  <p className="tc-stok-bilgi" role="status">
-                    <span>{satirlar.find((s) => s.siparisSatirId === String(siparisSatirId))?.siparisEtiketi ?? 'Sipariş satırı'} seçildi; kalem aşağıda dolu.</span>
-                    <Dugme tur="ikincil" simge="plus" onClick={() => setSiparisKapali(false)}>Başka sipariş satırı ekle</Dugme>
-                  </p>
-                ) : (
+            {/* 4579: işler satırından gelen kabulde sipariş kalemde yazar; açık sipariş tablosu "Sipariş satırı ekle" ile açılır. */}
+            {tur === 'satin_alma' && !siparisKapali && (
+              <FormBolumu baslik="Sipariş satırı seç">
+                {(
                 <AcikSiparisler ara={siparisAramasi} araYaz={setSiparisAramasi} sec={(x) => setSatirlar((l) => {
                   const bos = l.findIndex((s) => s.kart === '' && !s.siparisSatirId);
                   return bos >= 0 ? l.map((s, i) => (i === bos ? siparistenSatir(s, x) : s)) : [...l, siparistenSatir(bosSatir(), x)];
@@ -760,8 +780,11 @@ export function MalKabul({ gomulu = false, siparisSatirId }: { gomulu?: boolean;
                 )}
               </FormBolumu>
             )}
-            <FormBolumu no={tur === 'satin_alma' ? 3 : 2} baslik="Kalemler"
-              araclar={telefon && akisKalemleri.length > 0 ? <Dugme simge="list" onClick={() => { komut.reset(); akisYaz(true); }}>Kalem kalem say ve kabul et</Dugme> : undefined}>
+            <FormBolumu baslik="Kalemler"
+              araclar={<>
+                {tur === 'satin_alma' && siparisKapali && <Dugme tur="ikincil" simge="plus" onClick={() => setSiparisKapali(false)}>Sipariş satırı ekle</Dugme>}
+                {telefon && akisKalemleri.length > 0 && <Dugme simge="list" onClick={() => { komut.reset(); akisYaz(true); }}>Kalem kalem say ve kabul et</Dugme>}
+              </>}>
             {Number.isInteger(sevkKalemi) && sevkKalemi > 0 && <SevkKalemi kalemId={sevkKalemi} doldur={(s, alim) => { setTur(alim ? 'satin_alma' : 'diger'); setSatirlar((m) => [...m.filter((x) => !bosMu(x)), s]); }} />}
             {Number.isInteger(fasonIsEmri) && fasonIsEmri > 0 && Number.isInteger(fasonSiparis) && fasonSiparis > 0 && (
               <FasonSiparisi siparisSatirId={fasonSiparis} konumId={Number.isInteger(fasonKonum) && fasonKonum > 0 ? fasonKonum : null} isEmriId={fasonIsEmri}
@@ -769,7 +792,7 @@ export function MalKabul({ gomulu = false, siparisSatirId }: { gomulu?: boolean;
             )}
             {Number.isInteger(emirId) && emirId > 0 && <EmirEksikleri emirId={emirId} doldur={(l) => setSatirlar((m) => [...m.filter((x) => !bosMu(x)), ...l])} />}
             {siparisSatirId !== undefined && <SiparisSatiriDoldur id={siparisSatirId} doldur={(x) => { setTur('satin_alma'); setSatirlar((m) => [...m.filter((y) => !bosMu(y)), siparistenSatir(bosSatir(), x)]); }} />}
-            <SatirListesi satirlar={satirlar} setSatirlar={setSatirlar} belgeTuru={tur} />
+            <SatirListesi satirlar={satirlar} setSatirlar={setSatirlar} belgeTuru={tur} hataVar={komut.isError} />
             {/* Soru 104 a: sunucu siparişsiz satın alma satırını reddeder; uyarı göndermeden önce söyler. */}
             {tur === 'satin_alma' && satirlar.some((s) => !bosMu(s) && !s.siparisSatirId) && (
               <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">Satın alma kabulünde her satır bir sipariş satırına bağlanır. Siparişi olmayan malı "Diğer" türüyle ve açıklamayla alın.</p>

@@ -57,6 +57,9 @@ import type { Parametreler, TabloSatiri, WsdlParametresi } from './soap.ts';
 import * as s from './sorgular.ts';
 import { tanimKaynagi } from './tanim-kaynagi.ts';
 import type { TanimKaynagi } from './tanim-kaynagi.ts';
+// 4549 D5
+import { makineKoduAlani } from './kurallar.ts';
+import { isEmriAdayMakineleri } from '../uretim-emirleri/disari.ts';
 
 // İş "bekliyor" dönerken sağlık ayrıntısında görünen nedenler: sabit metin, değer taşımaz.
 export const BEKLEME_NEDENLERI = {
@@ -426,6 +429,8 @@ async function gidecekIsEmirleri(db: Db, bugun: string, sureAcik = false): Promi
   const numaralar = turIciNumaralar(await emirAdimlari(db, isler.map((i) => i.uretimEmriId)));
   // 4531 D3: SmartES'ten gelen emrin adımı SmartES'e geri gitmez (iş SmartES'te zaten var).
   const smartesten = await smartesKaynakliEmirler(db, [...new Set(isler.map((i) => i.uretimEmriId))]);
+  // 4549 D5: aday makineler de gider (iş emri o makinelerde de görünür); ana makine başta.
+  const adaylar = await isEmriAdayMakineleri(db, isler.map((i) => i.id));
   const sonuc: GidecekAday[] = [];
   for (const i of isler) {
     if (i.durum !== 'planli' && i.durum !== 'basladi') continue;
@@ -438,7 +443,7 @@ async function gidecekIsEmirleri(db: Db, bugun: string, sureAcik = false): Promi
     sonuc.push({
       isEmriId: i.id, emirNo: i.emirNo, opNo: i.opNo, ad: i.ad, durum: i.durum, adet: i.adimAdedi ?? i.adet, oncelik: i.oncelik,
       teslim: i.teslim, baslangic: i.baslangic ?? bugun, ayarSuresiDk: i.ayarSuresiDk, birimSureDk: i.birimSureDk, istasyonKodu: kod,
-      makineKodu: i.kaynak?.tur === 'makine' ? (makineKodlari.get(i.kaynak.id) ?? null) : null, stokNo: stokKodlari.get(i.malzemeNo) ?? malzeme.kod, stokAdi: malzeme.ad,
+      makineKodu: makineKoduAlani(i.kaynak?.tur === 'makine' ? (makineKodlari.get(i.kaynak.id) ?? null) : null, (adaylar.get(i.id) ?? []).map((m) => makineKodlari.get(m))), stokNo: stokKodlari.get(i.malzemeNo) ?? malzeme.kod, stokAdi: malzeme.ad,
       // Alan yoksa (planın kendi denediği emir) ya da tip silinmişse adım tipsizdir.
       operasyonTipi: tipKodu(i.operasyonTipiId, tipler, tipOnekleri), numara: numaralar.get(i.id) ?? i.opNo,
       degisimSuresiDk: (i.kaynakRotaRevizyonId == null ? undefined : rotaSureleri.get(i.kaynakRotaRevizyonId))?.get(i.opNo)?.degisimSuresiDk ?? null,

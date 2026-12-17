@@ -1108,3 +1108,20 @@ button.tc-stok-bekleyen { cursor: pointer; }
   .tc-stok-terminal-ust > .tc-stok-konum-satiri strong { font-size: var(--yazi-m); white-space: normal; overflow-wrap: anywhere; }
   .tc-stok-terminal-gezinme { gap: 0; padding-inline: var(--b-1); }
 }
+
+/* 4579: mal kabul formu sade düzen. Kalemin başı tek satır; malzeme, sayılan miktar ve konum yan yana; parti alanları tek sıra;
+   ambalaj seçimi ince çipler (açıklama ipucunda). Kap dar ise sıralar alt alta iner. */
+.tc-stok-mk-form .tc-stok-satir { grid-template-columns: minmax(0, 1fr); gap: var(--b-3); }
+.tc-stok-mk-kalem-bas { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--b-2); min-width: 0; }
+.tc-stok-mk-kalem-bas > :first-child:empty { flex: 1; }
+.tc-stok-mk-siparis { display: flex; align-items: center; gap: var(--b-2); flex: 1 1 12rem; min-width: 0; padding: var(--b-1) var(--b-2); border-radius: var(--yari-1); background: var(--panel2); font-size: var(--yazi-s); }
+.tc-stok-mk-siparis > span { min-width: 0; overflow-wrap: anywhere; flex: 1 1 6rem; }
+.tc-stok-mk-ana { display: grid; gap: var(--b-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); align-items: start; }
+.tc-stok-mk-konum { display: grid; gap: var(--b-1); min-width: 0; }
+.tc-stok-mk-oneri { display: flex; flex-wrap: wrap; gap: var(--b-2); align-items: baseline; color: var(--muted); font-size: var(--yazi-xs); }
+.tc-stok-mk-parti { display: grid; gap: var(--b-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); align-items: start; }
+.tc-stok-mk-form .tc-stok-ambalajlar { display: flex; flex-wrap: wrap; gap: var(--b-2); margin-block-end: var(--b-2); }
+.tc-stok-mk-form .tc-stok-ambalaj { display: inline-flex; align-items: center; gap: var(--b-2); padding: var(--b-1) var(--b-3); border-radius: var(--yari-3); }
+.tc-stok-mk-form .tc-stok-ambalaj .tc-pk { inline-size: 26px; block-size: 20px; margin: 0; }
+.tc-stok-mk-form .tc-stok-ambalaj strong { font-size: var(--yazi-s); font-weight: 600; }
+.tc-stok-irsaliye-sade .tc-stok-irsaliye-baslik { font-size: var(--yazi-s); color: var(--muted); font-weight: 500; }

@@ -314,6 +314,14 @@ export function koddanTekKayit(eslemeler: readonly { tmiId: number; smartesKod: 
   return uyan.length === 1 ? (uyan[0]?.tmiId ?? null) : null;
 }
 
+// 4549 D5: iş emrinin bütün makineleri tek MachineCode alanında gider (WorkOrdersCreateUpdate, Varchar(Max), "makine kodu bilgileri"):
+// ana makine başta, adaylar sırayla, virgülle. Ayıracı servis belgesi bu alan için yazmaz; belgenin öteki çoklu makine alanları
+// (MachineIDs, MachineCodes) virgül kullanır (VARSAYIM, canlıda doğrulanacak). Eşlemesi olmayan makine atlanır; hiçbiri yoksa boş.
+export function makineKoduAlani(birincil: string | null, adaylar: readonly (string | null | undefined)[]): string | null {
+  const kodlar = [...new Set([birincil, ...adaylar].flatMap((k) => (k == null || k.trim() === '' ? [] : [k.trim()])))];
+  return kodlar.length === 0 ? null : kodlar.join(',');
+}
+
 // SmartES iş emri no: üretim emri no ve adım no (her adım ayrı iş emridir, brief tuzak 12).
 export const smartesIsEmriNo = (emirNo: string, opNo: number): string => `${emirNo}-${opNo}`;
 // SmartES operasyon kodu = önek + numara (TRN20); numara tür içi sıradır (`turIciNumaralar`, 4528 b). Önek tipin SmartES eşlemesi, yoksa
