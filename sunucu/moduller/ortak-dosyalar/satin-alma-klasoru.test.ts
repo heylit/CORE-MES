@@ -14,7 +14,8 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { FIYAT_GOREN_ISLEMLER } from '../satin-alma/disari.ts';
 import { satinAlmaTalebiArsivle, satinAlmaTalebineDosyaEkle } from './disari.ts';
-import { KAYIT_ILETILERI, SATIN_ALMA_DUZEYLERI, SATIN_ALMA_FIYAT_ISLEMLERI, sistemDosyaAdi } from './kurallar.ts';
+import { baskaKokAdiDolu } from './sorgular.ts';
+import { KAYIT_ILETILERI, SATIN_ALMA_DUZEYLERI, adAnahtari, SATIN_ALMA_FIYAT_ISLEMLERI, sistemDosyaAdi } from './kurallar.ts';
 
 // 4517 a (ADR 0030 eki): satın alma belgeleri "Satın alma" sistem klasöründe. Sentetik veri: ORN- adlar uydurmadır. Satın almanın ucu
 // yerine işlev doğrudan çağrılır (yetki o uçtadır).
@@ -149,6 +150,15 @@ describe('satın alma klasörü (4517; gerçek PostgreSQL, gerçek giriş)', () 
     const t = await talepKlasoru(T4.id);
     assert.equal((await vt().tek<{ n: number }>("SELECT count(*)::int AS n FROM ortak_dosyalar_klasor WHERE kaynak_anahtar = $1", [T4.id]))?.n, 1);
     assert.equal((await vt().tek<{ n: number }>('SELECT count(*)::int AS n FROM ortak_dosyalar_dosya WHERE klasor_id = $1', [t?.id ?? 0]))?.n, 2);
+  });
+
+  // SA-2b yarışı (CI'da bir kez): kökü ilk okumada görmeyen ikinci istek, öteki işlem kökü yazınca ad denetiminde kökün kendisine takılıp
+  // "ad dolu" ile reddediliyordu. Ad denetimi sistem kökünü saymaz; yarış tekil dizine düşer ve yeniden okunur.
+  test('SA-2c ad denetimi sistem kökünün kendisini saymaz, kişi klasörünü sayar', async () => {
+    const anahtar = adAnahtari('Satın alma');
+    assert.ok(await kok());
+    assert.equal(await vt().tx((db) => baskaKokAdiDolu(db, anahtar, 'satin-alma-kok')), null);
+    assert.ok(await vt().tx((db) => baskaKokAdiDolu(db, anahtar, 'baska-tur')));
   });
 
   test('SA-2 ilk belgede kök ve talep klasörü açılır; kök satırı yalnız satın alma rollerine; ikinci belge aynı klasöre', async () => {

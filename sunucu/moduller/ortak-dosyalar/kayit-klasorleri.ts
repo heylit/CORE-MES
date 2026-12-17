@@ -400,7 +400,7 @@ interface SatinAlmaZinciri { tur: typeof SATIN_ALMA_TALEBI_KAYNAGI; talep: Satin
 async function satinAlmaKoku(db: Db, kisiId: number): Promise<number> {
   const var_ = await s.kaynakKlasoru(db, SATIN_ALMA_KOK_KAYNAGI, null);
   if (var_ !== null) return var_.id;
-  if ((await s.kokAdiDolu(db, adAnahtari(SATIN_ALMA_ADI))) !== null) throw cakisma(KAYIT_ILETILERI.satinAlmaKokAdiDolu);
+  if ((await s.baskaKokAdiDolu(db, adAnahtari(SATIN_ALMA_ADI), SATIN_ALMA_KOK_KAYNAGI)) !== null) throw cakisma(KAYIT_ILETILERI.satinAlmaKokAdiDolu);
   // Kökün kilitlenecek üstü yok: eşzamanlı ikinci açılış tekil dizine takılır, yeniden okunur.
   const sonuc = await kayitNoktasi(db, async () => {
     const id = await s.klasorEkle(db, {
