@@ -14,11 +14,11 @@ describe('teklif isteme formu (3442-4)', () => {
   it('4441 a madde 4: Tedarikçi kutusunda cari kodu ve e-posta (Yetkili satırı yok); Teklifi isteyen hazırlayan kişi, Satın Alma ve e-postası; kişi yoksa kurum', () => {
     const ted = { ...T, cariKodu: 'ORN-CARI-<1>', email: 'teklif@orn.example' } as Supplier;
     const d = document.createElement('div');
-    d.innerHTML = istekFormuHTML(R, ted, '', ICERIK, KURUM, '', '2026-11-19', null, undefined, { ad: 'ORN <Satınalmacı>', eposta: 'sa@orn.example' });
+    d.innerHTML = istekFormuHTML(R, ted, '', ICERIK, KURUM, '', '2026-11-19', null, { ad: 'ORN <Satınalmacı>', eposta: 'sa@orn.example' });
     expect(kutuMetni(d, 'Tedarikçi')).toBe('ORN- Tedarikçi ACari kodu: ORN-CARI-<1>E-posta: teklif@orn.example');
     expect(kutu(d, 'Teklifi isteyen').querySelector('.ekf-b')?.textContent).toBe('ORN <Satınalmacı>');
     expect(kutuMetni(d, 'Teklifi isteyen')).toBe('ORN <Satınalmacı>Satın AlmaE-posta: sa@orn.example');
-    d.innerHTML = istekFormuHTML(R, T, '', ICERIK, KURUM, '', '2026-11-19', null, undefined, { ad: 'ORN Kişi', eposta: '' });
+    d.innerHTML = istekFormuHTML(R, T, '', ICERIK, KURUM, '', '2026-11-19', null, { ad: 'ORN Kişi', eposta: '' });
     expect(kutuMetni(d, 'Tedarikçi')).toBe('ORN- Tedarikçi A');
     expect(kutuMetni(d, 'Teklifi isteyen')).toBe('ORN KişiSatın Alma');
     d.innerHTML = istekFormuHTML(R, T, '', ICERIK, KURUM, '', '2026-11-19');
@@ -99,34 +99,37 @@ describe('teklif isteme formu (3442-4)', () => {
   });
 });
 
-describe('3593: teklif isteme formunda malzeme özellikleri ve kabul edilen alternatifler (KURGU 3.5, S9)', () => {
+describe('4550: teklif formunda kart bilgileri satır satır, kart kodu, alternatif yok', () => {
   const ITEM = {
-    id: 'k1', name: 'ORN- çubuk Ø40', spec: '', qty: 12, unit: 'boy',
-    malzeme: { kalite: 'EN AW-6082', durum: 'T6', islem: null, olcu: 'Ø40 × 3000', aciklama: null, ayrinti: [{ ad: 'Standart', deger: 'EN 754-2' }] },
-    alternatifler: [
-      { setId: 1, ad: 'ORN AK-1', tur: 'tam' as const, ozet: '6082 ya da 6061 · Ø 40–45 (−0/+5) · boy birebir 3000' },
-      { setId: 2, ad: 'ORN AK-2', tur: 'sartli' as const, ozet: '7075 · Ø 40–50' },
-    ],
+    id: 'k1', name: 'ORN- çubuk Ø40', spec: 'ORN Ø40x3000', qty: 12, unit: 'boy',
+    malzeme: {
+      kalite: 'EN AW-6082', durum: 'T6', islem: null, olcu: 'Ø40 × 3000', aciklama: 'ORN- çubuk Ø40, ORN açıklama iki',
+      ayrinti: [{ ad: 'Açıklama', deger: 'ORN- çubuk Ø40, ORN açıklama iki' }, { ad: 'Standart', deger: 'EN 754-2' }],
+      aciklamalar: ['ORN- çubuk Ø40', 'ORN açıklama iki', 'ORN açıklama üç'], kod: 'ORN-HM-0040',
+    },
+    alternatifler: [{ setId: 1, ad: 'ORN AK-1', tur: 'tam' as const, ozet: '6082 ya da 6061' }],
   };
-  const kagit = (a?: { yaz: boolean; sartli: boolean }, items: unknown[] = [ITEM]) => {
+  const kagit = (items: unknown[] = [ITEM]) => {
     const d = document.createElement('div');
-    d.innerHTML = istekFormuHTML({ ...R, items } as unknown as PurchaseRequest, T, '', ICERIK, KURUM, '', '2026-11-23', null, a);
+    d.innerHTML = istekFormuHTML({ ...R, items } as unknown as PurchaseRequest, T, '', ICERIK, KURUM, '', '2026-11-23');
     return d;
   };
-  it('varsayılan: özellikler ve yalnız şartlı olmayan kartlar yazılır, dipnot var; fiyat, firma ve kişi yok', () => {
+  const ekler = (d: HTMLElement) => [...d.querySelectorAll('.ekf-kalem tbody tr:first-child .ekf-ek')].map((x) => x.textContent);
+  it('Açıklama 2 ve 3 ayrı satır (kalem adıyla aynı Açıklama 1 yazılmaz), özellik satırı açıklamasız; kod yerinde kart kodu, kalem tanımı altta', () => {
     const d = kagit();
-    const dd = [...d.querySelectorAll('.doc-kalem-oz dd')].map((x) => x.textContent);
-    expect(dd[0]).toBe('EN AW-6082 · T6 · Ø40 × 3000 · Standart: EN 754-2');
-    expect([...d.querySelectorAll('.doc-ak')].map((x) => x.textContent)).toEqual(['ORN AK-1 · tam · 6082 ya da 6061 · Ø 40–45 (−0/+5) · boy birebir 3000']);
-    expect(d.querySelector('.doc-ak-dipnot')?.textContent).toContain('sınır dışı teklif kabul edilmez');
+    expect(d.querySelector('.ekf-kalem tbody tr:first-child .ekf-kod')?.textContent).toBe('ORN-HM-0040');
+    expect(ekler(d)).toEqual(['ORN Ø40x3000', 'Açıklama 2: ORN açıklama iki', 'Açıklama 3: ORN açıklama üç', 'Malzeme özellikleri: EN AW-6082 · T6 · Ø40 × 3000 · Standart: EN 754-2']);
   });
-  it('şartlılar açılınca şartlı kart da yazılır; alternatifler kapalıysa "Yazılmıyor", dipnot yok; kartsız kalemde blok yok', () => {
-    expect(kagit({ yaz: true, sartli: true }).querySelectorAll('.doc-ak')).toHaveLength(2);
-    const kapali = kagit({ yaz: false, sartli: true });
-    expect([kapali.querySelectorAll('.doc-ak').length, kapali.querySelector('.doc-ak-dipnot'), [...kapali.querySelectorAll('.doc-kalem-oz dd')].at(-1)?.textContent]).toEqual([0, null, 'Yazılmıyor.']);
-    const yok = kagit(undefined, [{ ...ITEM, alternatifler: [] }]);
-    expect([...yok.querySelectorAll('.doc-kalem-oz dd')].at(-1)?.textContent).toBe('Yok; yalnız bu malzeme.');
-    expect(kagit(undefined, [{ id: 'k2', name: 'ORN- vida', spec: '', qty: 3, unit: 'adet' }]).querySelector('.doc-kalem-oz')).toBeNull();
+  it('alternatif kartı, alternatif notu ve dipnotu yazılmaz; kartsız kalemde kod kalem tanımı, ek satır yok', () => {
+    const d = kagit();
+    expect(d.textContent).not.toMatch(/lternatif|ORN AK-1|sınır dışı/);
+    const yok = kagit([{ id: 'k2', name: 'ORN- vida', spec: 'ORN M8', qty: 3, unit: 'adet' }]);
+    expect(yok.querySelector('.ekf-kalem tbody tr:first-child .ekf-kod')?.textContent).toBe('ORN M8');
+    expect(ekler(yok)).toEqual([]);
+  });
+  it('tek kalemde iki boş satır (tedarikçi ek kalem yazar)', () => {
+    expect(kagit().querySelectorAll('.ekf-kalem tbody tr.ekf-bos')).toHaveLength(1);
+    expect(kagit([{ id: 'k2', name: 'ORN- vida', spec: '', qty: 3, unit: 'adet' }]).querySelectorAll('.ekf-kalem tbody tr')).toHaveLength(2);
   });
 });
 
@@ -179,12 +182,12 @@ describe('4418 D5: Teklif Talep Formu (eski form düzeni)', () => {
     expect(satirlar[0]?.querySelector('td:nth-child(2)')?.textContent).toContain('ORN <uçlar> pahlı');
     expect(satirlar[1]?.querySelector('td:nth-child(2)')?.textContent).toBe('ORN- b');
   });
-  // Referans 1 (PDF'le aynı): kalem tablosu en az 5 satır; eksik satırlar boş, 9 hücreli ve son dördü doldurulacak hücre.
-  it('kalem tablosu en az 5 satır: boş doldurma satırları', () => {
+  // 4550 (PDF'le aynı): kalem tablosu en az 2 satır (tek kalemli form tek sayfa); eksik satır boş, 9 hücreli ve son dördü doldurulacak hücre.
+  it('kalem tablosu en az 2 satır: boş doldurma satırı', () => {
     const d = document.createElement('div'); d.innerHTML = istekFormuHTML(R, T, '', ICERIK, KURUM, '', '2026-11-19');
     const bos = [...d.querySelectorAll('.ekf-kalem tbody tr.ekf-bos')];
-    expect(d.querySelectorAll('.ekf-kalem tbody tr')).toHaveLength(5);
-    expect(bos).toHaveLength(4);
+    expect(d.querySelectorAll('.ekf-kalem tbody tr')).toHaveLength(2);
+    expect(bos).toHaveLength(1);
     expect(bos.every((x) => x.querySelectorAll('td').length === 9 && x.querySelectorAll('td.ekf-doldur').length === 4 && x.textContent?.trim() === '')).toBe(true);
     const alti = { ...R, items: Array.from({ length: 6 }, (_, i) => ({ ...R.items![0]!, id: `k${String(i)}` })) } as PurchaseRequest;
     d.innerHTML = istekFormuHTML(alti, T, '', ICERIK, KURUM, '', '2026-11-19');

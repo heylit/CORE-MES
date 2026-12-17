@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import { inflateSync } from 'node:zlib';
 import { PDFArray, PDFDocument, PDFName, type PDFRawStream } from 'pdf-lib';
 import { formYaziTipleri, sunucuYaziTipleri } from './pdf/yazi-tipleri-oku.ts';
-import { ILK_ISTEK_FORMU_SABLONU, istekFormunuReferansaUyarla, siparisEmriKagidi, teklifTalebiKagidi, type SiparisEmriAyari, type SiparisEmriGirdisi } from './satin-alma-belgeleri.ts';
+import { ILK_ISTEK_FORMU_SABLONU, TEKLIF_FORMU_ENAZ_SATIR, istekFormunuReferansaUyarla, siparisEmriKagidi, teklifTalebiKagidi, type SiparisEmriAyari, type SiparisEmriGirdisi } from './satin-alma-belgeleri.ts';
 import { satinAlmaFormGorunumu, satinAlmaFormPdf, type CizimKaydi, type GorunumOgesi } from './satin-alma-form-pdf.ts';
 import type { TeklifTalebiGirdisi } from './satin-alma-belgeleri.ts';
 
@@ -248,11 +248,19 @@ describe('satın alma formu PDF çizimi (4441)', () => {
     assert.deepEqual(mc.filter((x) => x.ust >= 297 - 15 - 8.5 && !AYAR.uyari.includes(x.metin.trim()) && x.metin !== 'ORN GİZLİLİK').map((x) => x.metin), []);
   });
 
-  test('alternatif yazılan teklif formunda dipnot tablonun altındaki ilk blok; yoksa basılmaz', async () => {
-    for (const alternatifDipnotu of [true, false]) {
+  test('4550: tek kalem, Açıklama 1-3 ve özellik satırlarıyla firmalı ve genel form tek sayfa; alternatif dipnotu yok; iki boş satır', async () => {
+    const kalem = { ad: 'ORN Malzeme 1', kod: 'ORN-HM-0001', ek: ['ORN Ø190x88', 'Açıklama 2: ORN ikinci açıklama satırı uzun bir metin ile', 'Açıklama 3: ORN üçüncü açıklama',
+      'Malzeme özellikleri: ORN kalite · ORN durum · Ø190 × 88 mm · Form: ORN yuvarlak çubuk · Standart: ORN STD'], miktar: 6, birim: 'adet' };
+    // Kullanıcının referans formu (ilk şablon referansa uyarlanmış): beş genel şart, altı istenen bilgi.
+    const r = istekFormunuReferansaUyarla({ ...ILK_ISTEK_FORMU_SABLONU, istenenler: [...ILK_ISTEK_FORMU_SABLONU.istenenler], imza2: '', alt: '' });
+    const g = teklif({ baslik: r.baslik, giris: r.giris, kapanis: r.kapanis, istenenler: r.istenenler, imzalar: [r.imza1, r.imza2], kalemler: [kalem] });
+    for (const genel of [false, true]) {
       const kayit: CizimKaydi[] = [];
-      await satinAlmaFormPdf(teklifTalebiKagidi(teklif({ alternatifDipnotu }), TEKLIF_AYARI, null), await formYaziTipleri(), kayit);
-      assert.equal(metinler(kayit).some((x) => x.metin.startsWith('Ø: çap')), alternatifDipnotu);
+      const pdf = await satinAlmaFormPdf(teklifTalebiKagidi({ ...g, ...(genel ? { genel } : {}) }, r.teklifTalebi!, null), await formYaziTipleri(), kayit);
+      assert.equal((await PDFDocument.load(pdf)).getPageCount(), 1, genel ? 'genel' : 'firmali');
+      assert.equal(metinler(kayit).some((x) => x.metin.startsWith('Ø: çap') || x.metin.includes('lternatif')), false);
     }
+    assert.equal(teklifTalebiKagidi(teklif(), TEKLIF_AYARI, null).satirlar.length, TEKLIF_FORMU_ENAZ_SATIR);
+    assert.equal(TEKLIF_FORMU_ENAZ_SATIR, 2);
   });
 });

@@ -28,7 +28,7 @@ import { rehberSirasi } from "./onayli.ts";
 import { ODEME_SEKLI, siparisTakibi, takibiUnut, takipGuncelle } from "./takip.ts";
 import { printDoc, siparisMetniGovdesi } from "./docs.ts";
 import { onayFormuBantEksik, onayFormuHTML } from "./onay-formu.ts";
-import { VARSAYILAN_ALTERNATIF_YAZIMI, antetBosMu, istekFormuHTML, kagidiOlcekle, type AlternatifYazimi } from "./istek-formu.ts";
+import { antetBosMu, istekFormuHTML, kagidiOlcekle } from "./istek-formu.ts";
 import { onaylayabilir, setRole, type Role } from "./roles.ts";
 import { firmaSec, payEkle, paySil, siparisGovdesi, siparisOzeti, taslagiBirak, taslagiOku, taslak } from "./siparis-satirlari.ts";
 import {
@@ -490,7 +490,7 @@ const SIMGE_EPOSTA = kutuSimgesi("mail");
 const SIMGE_FORM = kutuSimgesi("file");
 // teklif isteme formu. Seçilen tedarikçiler ve son tarih teklif iste penceresinden gelir; geri dönünce korunur.
 // Metin şablondan dolar, burada değiştirilir ve basılır; değişiklik saklanmaz (şablon Sistem Ayarları > Formlar'da).
-interface IstekFormuTaslagi { secilen: string[]; sonTarih: string; tedarikci: string; icerik: TeklifIstekFormuIcerigi; alternatif?: AlternatifYazimi }
+interface IstekFormuTaslagi { secilen: string[]; sonTarih: string; tedarikci: string; icerik: TeklifIstekFormuIcerigi }
 let ISTEK_FORMU: IstekFormuTaslagi | null = null;
 // Kurum logosu Sistem Ayarları > Genel'dedir (herkes okur); form ilk açılışta bir kez okur. Okunamazsa logosuz basılır.
 let KURUM_LOGOSU: string | null | undefined;
@@ -500,17 +500,7 @@ async function kurumLogosu(): Promise<string | null> {
   return KURUM_LOGOSU;
 }
 function istekKagidi(r: PurchaseRequest, t: IstekFormuTaslagi): string {
-  return istekFormuHTML(r, S.suppliers[t.tedarikci], t.sonTarih, t.icerik, S.istekFormu!.kurum, settings().company, todayStr(), KURUM_LOGOSU ?? null, t.alternatif ?? VARSAYILAN_ALTERNATIF_YAZIMI);
-}
-/** 3593 (KURGU 3.5, Y7): "Alternatifleri yaz" açık, "Şartlı alternatifleri de yaz" kapalı başlar; ilki kapalıyken ikincisi pasif ve nedenli. */
-function alternatifAnahtarlari(r: PurchaseRequest, a: AlternatifYazimi): string {
-  if (!(r.items || []).some(it => it.alternatifler?.length)) return "";
-  const pasif = !a.yaz;
-  return `<fieldset class="sa-istek-ak"><legend>Alternatifler</legend>
-    <label class="chk"><input type="checkbox" data-if="alt-yaz" ${a.yaz ? "checked" : ""}> Alternatifleri yaz</label>
-    <label class="chk${pasif ? " pasif" : ""}"><input type="checkbox" data-if="alt-sartli" ${a.sartli && !pasif ? "checked" : ""} ${pasif ? 'aria-disabled="true" aria-describedby="ifo-sartli-neden"' : ""}> Şartlı alternatifleri de yaz</label>
-    <small class="muted" id="ifo-sartli-neden">${pasif ? "Önce \"Alternatifleri yaz\"ı açın." : "Şartlı kart talep edenin onayını gerektirir."}</small>
-  </fieldset>`;
+  return istekFormuHTML(r, S.suppliers[t.tedarikci], t.sonTarih, t.icerik, S.istekFormu!.kurum, settings().company, todayStr(), KURUM_LOGOSU ?? null);
 }
 function istekFormuPenceresi(r: PurchaseRequest, t: IstekFormuTaslagi): void {
   const alan = (ad: "baslik" | "giris" | "kapanis", etiket: string, satir = 0) => satir
@@ -523,7 +513,6 @@ function istekFormuPenceresi(r: PurchaseRequest, t: IstekFormuTaslagi): void {
       ${alan("baslik", "Başlık")}${alan("giris", "Giriş", 3)}
       <label class="f"><span>İstenen bilgiler <small>— her satır bir madde</small></span><textarea data-if="istenenler" rows="6">${esc(t.icerik.istenenler.join("\n"))}</textarea></label>
       ${alan("kapanis", "Kapanış", 3)}
-      <div id="ifo-ak">${alternatifAnahtarlari(r, t.alternatif ?? VARSAYILAN_ALTERNATIF_YAZIMI)}</div>
       <p class="small muted">Kalemler talepten gelir. Buradaki değişiklik yalnız bu baskı içindir; kalıcı metin Sistem Ayarları &gt; Formlar &gt; Teklif isteme formu'ndadır.</p>
     </div>
     <div>${antetBosMu(S.istekFormu!.kurum) ? '<p class="sa-istek-uyari" role="note">Antet boş: firma adı ve adresi Sistem Ayarları &gt; Formlar &gt; Teklif formu\'nda girilir; boşken basılmaz.</p>' : ""}${KURUM_LOGOSU ? "" : '<p class="sa-istek-uyari" role="note">Kurum logosu yüklü değil: Sistem Ayarları &gt; Genel\'den yükleyin; yüklenince formun sol üstüne basılır.</p>'}<div class="doc-wrap" id="ifo-kagit" aria-label="Formun ön izlemesi">${istekKagidi(r, t)}</div></div>
@@ -536,14 +525,6 @@ function istekFormuOku(): void {
   const v = (ad: string) => $(`[data-if="${ad}"]`)?.value ?? "";
   t.tedarikci = v("tedarikci");
   t.icerik = { ...t.icerik, baslik: v("baslik"), giris: v("giris"), kapanis: v("kapanis"), istenenler: v("istenenler").split("\n").map(x => x.trim()).filter(Boolean) };
-  const yaz = $<HTMLInputElement>('[data-if="alt-yaz"]'), sartli = $<HTMLInputElement>('[data-if="alt-sartli"]');
-  if (yaz && sartli) {
-    const onceki = t.alternatif ?? VARSAYILAN_ALTERNATIF_YAZIMI;
-    // Pasif anahtar (aria-disabled) tıklanınca da değişmez.
-    t.alternatif = { yaz: yaz.checked, sartli: yaz.checked && onceki.yaz ? sartli.checked : false };
-    if (onceki.yaz !== t.alternatif.yaz) { $("#ifo-ak").innerHTML = alternatifAnahtarlari(r, t.alternatif); $<HTMLInputElement>('[data-if="alt-yaz"]')?.focus(); }
-    else if (!t.alternatif.yaz) sartli.checked = false;
-  }
   $("#ifo-kagit").innerHTML = istekKagidi(r, t);
   kagidiOlcekle($("#ifo-kagit"));
 }
