@@ -290,6 +290,26 @@ describe('3637 kabul edilmiş teklife yeni sürüm (gerçek PostgreSQL, gerçek 
     assert.deepEqual([t.durum, t.kabulSurumu], ['onay-bekliyor', null]);
   });
 
+  test('4576 a: son sürümün iskontosu onaylandıysa geri alınan teklif verilmiş duruma döner', async () => {
+    const mudur = await girisYap('mudur');
+    let t = await teklifAc();
+    t = await komut(t, 'surum-ver', { fiyatlar: fiyatlar(t, '10', '20'), kdvOrani: '20' });
+    t = await komut(t, 'kabul', { surumNo: 1 });
+    t = await komut(t, 'surum-ver', { fiyatlar: fiyatlar(t, '10', '20'), kdvOrani: '20', iskontoOrani: '15' });
+    t = await komut(t, 'iskonto-onayla', {}, 200, mudur.cerez);
+    t = await komut(t, 'kabul-geri-al', { not: 'Yeni fiyat konuşuluyor' });
+    assert.deepEqual([t.durum, t.kabulSurumu], ['verildi', null]);
+  });
+
+  test('4576 a: eski sürümle kabul geri alma 409 döner; teklif kabulde kalır', async () => {
+    let t = await teklifAc();
+    t = await komut(t, 'surum-ver', { fiyatlar: fiyatlar(t, '10', '20'), kdvOrani: '20' });
+    t = await komut(t, 'kabul', { surumNo: 1 });
+    await komut({ id: t.id, surum: t.surum - 1 }, 'kabul-geri-al', { not: 'Eski ekran' }, 409);
+    const son = (await oku(yonetici, `/siparisler/teklifler/${t.id}`)).json<TeklifAyrintiCevabi>();
+    assert.deepEqual([son.durum, son.kabulSurumu, son.surum], ['kabul', 1, t.surum]);
+  });
+
   test('4576 a: siparişe dönmüş teklifte kabul ancak bağlı sipariş iptal edilince geri alınır; sipariş kaydı kalır, teklif yeniden siparişe döner', async () => {
     let t = await teklifAc();
     t = await komut(t, 'surum-ver', { fiyatlar: fiyatlar(t, '10', '20'), kdvOrani: '20' });
