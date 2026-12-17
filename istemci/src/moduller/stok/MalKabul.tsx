@@ -25,6 +25,9 @@ import { useOturum } from '../../ortak/veri/oturum.ts';
 import { KabulAkisi, type AkisKalemi } from './KabulAkisi.tsx';
 import { BirimKarsiligi, IkinciBirimGirdisi, KalanHucresi, SiparisMiktariGirdisi, ikinciBirim, birimFarkli, onerilenMiktar, type SiparisDonusumu } from './birim-donusumu.tsx';
 import { MalKabulYapilanlar } from './MalKabulYapilanlar.tsx';
+import { SiparisBagiBekleyenler, useSiparisBagiBekleyenSayisi } from './SiparisBagiBekleyenler.tsx';
+
+type MalKabulSekmesi = 'kabul' | 'yapilanlar' | 'bekleyen';
 import { useMalKabulTaslagi } from './MalKabulTaslagi.tsx';
 import { MalzemeSecici, useMalzemeOzeti } from './MalzemeSecici.tsx';
 import { hataMetni, korumaliPost, SayfaBasi, useIslem, useStokKomutu } from './ortak.tsx';
@@ -656,8 +659,11 @@ export function MalKabul({ gomulu = false, siparisSatirId }: { gomulu?: boolean;
   const kabulNedeni = satirlar.some(aktarimdaMi) ? AKTARIM_KABULDE_YOK : satirlar.some(fasonKutusuz) ? FASON_KUTUSUZ : onayBekleyenMetni(satirlar);
   const [adres, setAdres] = useSearchParams();
   // 2890: iki sekme; seçim adreste durur. Teslim alamayan kişi formu görmez, doğrudan yapılanları görür.
-  const sekme: 'kabul' | 'yapilanlar' = yazabilir && adres.get('sekme') !== 'yapilanlar' ? 'kabul' : 'yapilanlar';
-  const sekmeSec = (s: 'kabul' | 'yapilanlar') => setAdres((o) => { const y = new URLSearchParams(o); if (s === 'kabul') y.delete('sekme'); else y.set('sekme', s); return y; }, { replace: true });
+  // 4560 D3: üçüncü sekme yalnız sipariş bağı bekleyen fason dönüşü varken (ya da sekme açıkken) görünür; sayı etikette.
+  const bekleyenSayisi = useSiparisBagiBekleyenSayisi(yazabilir && siparisSatirId === undefined);
+  const sekme: MalKabulSekmesi = yazabilir && adres.get('sekme') === 'bekleyen' && siparisSatirId === undefined ? 'bekleyen'
+    : yazabilir && adres.get('sekme') !== 'yapilanlar' ? 'kabul' : 'yapilanlar';
+  const sekmeSec = (s: MalKabulSekmesi) => setAdres((o) => { const y = new URLSearchParams(o); if (s === 'kabul') y.delete('sekme'); else y.set('sekme', s); return y; }, { replace: true });
   const emirId = Number(adres.get('emir'));
   const sevkKalemi = Number(adres.get('sevkKalemi'));
   const fasonIsEmri = Number(adres.get('fasonIsEmri'));
@@ -715,7 +721,9 @@ export function MalKabul({ gomulu = false, siparisSatirId }: { gomulu?: boolean;
     <section className="tc-stok">
       {!gomulu && <SayfaBasi baslik="Mal kabul" aciklama="Depo malı sayarak teslim alır; hammaddede parti o anda girilir. Fasondan dönen malzeme hizmet siparişiyle alınır. Logo irsaliyesiyle eşleme ayrıca yapılır." />}
       {yazabilir && <Sekmeler etiket="Mal kabul görünümü" secili={sekme} sec={sekmeSec}
-        sekmeler={[{ anahtar: 'kabul', baslik: 'Mal kabul', simge: 'truck' }, { anahtar: 'yapilanlar', baslik: 'Mal kabulü yapılanlar', simge: 'list' }]} />}
+        sekmeler={[{ anahtar: 'kabul', baslik: 'Mal kabul', simge: 'truck' }, { anahtar: 'yapilanlar', baslik: 'Mal kabulü yapılanlar', simge: 'list' },
+          ...(bekleyenSayisi > 0 || sekme === 'bekleyen' ? [{ anahtar: 'bekleyen' as const, baslik: `Sipariş bağı bekliyor (${String(bekleyenSayisi)})`, simge: 'clipboard-check' as const }] : [])]} />}
+      {sekme === 'bekleyen' && <SiparisBagiBekleyenler />}
       {sekme === 'kabul' && (
         <Kart baslik="Yeni mal kabul" sag={<ZorunluNotu />}>
           {taslak.kutu}

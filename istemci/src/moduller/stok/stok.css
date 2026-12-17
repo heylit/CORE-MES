@@ -1108,3 +1108,8 @@ button.tc-stok-bekleyen { cursor: pointer; }
   .tc-stok-terminal-ust > .tc-stok-konum-satiri strong { font-size: var(--yazi-m); white-space: normal; overflow-wrap: anywhere; }
   .tc-stok-terminal-gezinme { gap: 0; padding-inline: var(--b-1); }
 }
+
+/* 4560 D3: sipariş bağı bekleyen fason dönüşü; emir ve OP üstte, firma ve tarih altta soluk. */
+.tc-stok-yigin { display: flex; flex-direction: column; gap: var(--b-1); min-width: 0; }
+.tc-stok-yigin > small { color: var(--muted); font-size: var(--yazi-s); }
+.tc-stok-yigin > .mono { white-space: nowrap; }
