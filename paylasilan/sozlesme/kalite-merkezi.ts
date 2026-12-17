@@ -431,6 +431,8 @@ export const kmGirisAyrintisi = z.object({
 });
 export type KmGirisAyrintisi = z.output<typeof kmGirisAyrintisi>;
 export const kmGirisCevabi = z.object({ kayit: kmGirisKaydi, ayrinti: kmGirisAyrintisi });
+// 4588: GKK formu PDF'i; bos=1 GKK verilmiş satırda da boş formu basar.
+export const kmGirisPdfSorgusu = z.object({ bos: z.enum(['1']).optional() }).strict();
 export type KmGirisBekleyenCevabi = z.output<typeof kmGirisBekleyenCevabi>;
 export type KmGirisGkkGovdesi = z.input<typeof kmGirisGkkGovdesi>;
 export type KmGirisKararGovdesi = z.input<typeof kmGirisKararGovdesi>;

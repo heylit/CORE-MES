@@ -148,6 +148,25 @@ describe('4590 GKK talep ve kart föyü (gerçek PostgreSQL)', () => {
     assert.ok((a.kart ?? []).length > 0);
   });
 
+  test('4588 GKK formu PDF: bekleyende boş form, dosya adında yalnız no; GET hiçbir şey yazmaz; yetkisiz 403', async () => {
+    const ham = await kart('hammadde', true);
+    const k = await kabulEt(ham, '2');
+    // İndirme denetimi çekirdeğindir (her indirme bir satır); GKK'nın kendi kaydı ve Ortak Dosyalar değişmez.
+    const say = async () => (await o().sahip.tek<{ n: string }>('SELECT (SELECT count(*) FROM ortak_dosyalar_dosya) + (SELECT count(*) FROM kalite_merkezi_giris_karari) AS n'))!.n;
+    const once = await say();
+    for (const yol of [`/kalite-merkezi/giris/${String(k.malKabulSatirId)}/pdf`, `/kalite-merkezi/giris/${String(k.malKabulSatirId)}/pdf?bos=1`]) {
+      const r = await istek('kaliteci', 'GET', yol);
+      assert.equal(r.statusCode, 200, r.body);
+      assert.equal(r.headers['content-type'], 'application/pdf');
+      assert.equal(r.rawPayload.subarray(0, 4).toString(), '%PDF');
+      assert.match(String(r.headers['content-disposition']), /GKK-bos-MK-/);
+      assert.doesNotMatch(String(r.headers['content-disposition']), /Deneme/);
+    }
+    assert.equal(await say(), once, 'PDF okuması GKK ya da dosya yazmaz');
+    assert.equal((await istek('operator', 'GET', `/kalite-merkezi/giris/${String(k.malKabulSatirId)}/pdf`)).statusCode, 403);
+    assert.equal((await istek('kaliteci', 'GET', `/kalite-merkezi/giris/${String(k.malKabulSatirId)}/pdf?bos=2`)).statusCode, 400);
+  });
+
   test('yetkisiz GKK formunu açamaz (talep bilgisi kalite onayıyla korunur)', async () => {
     const r = await istek('operator', 'GET', '/kalite-merkezi/giris/bekleyenler');
     assert.equal(r.statusCode, 403, r.body);
