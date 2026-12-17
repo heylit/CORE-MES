@@ -169,6 +169,8 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     ac('/stok?pencere=rafa&bakiye=22');
     const pencere = await screen.findByRole('dialog', { name: 'Rafa yerleştir: ORN Çubuk' });
     expect((await within(pencere).findByRole('alert')).textContent).toMatch(/kalite kararı bekliyor/);
+    expect(within(pencere).getByText('Karar bekliyor')).toBeTruthy();
+    expect(within(pencere).queryByText('Serbest')).toBeNull();
     expect((within(pencere).getByRole('button', { name: 'Yerleştir' }) as HTMLButtonElement).disabled).toBe(true);
   });
   it('yazma komutları stok anahtarlarını tazeler: iş listesi o anahtarın altındadır', () => {

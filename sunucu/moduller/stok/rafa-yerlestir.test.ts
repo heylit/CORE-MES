@@ -152,4 +152,33 @@ describe('stok rafa yerleştir (gerçek PostgreSQL)', { timeout: 120_000 }, () =
     assert.ok(!g.satirlar.some((s) => s.anahtar.startsWith('rafa:')), 'yerleşen lot listede');
     assert.equal((await o().vt.tx((db) => servis.isKutusu(db, depocu.islemler, depocu.id))).kabuldeBekleyen, 0);
   });
+
+  test('T-D6-8 (Test tur 1, Denetim #35): yoldaki teslime ayrılan pay rafa taşınmaz; pencere ve satır kullanılabilir miktarı yazar', async () => {
+    const kart2 = (await o().sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ('orn-ry-2', 'hammadde', 'ORN-RY-', 2, 'aktif', $1, $2, $2) RETURNING no`, [JSON.stringify({ id: 'orn-ry-2', com: { ad: 'ORN Levha', birim: 'adet' } }), yoneticiId]))!.no;
+    const mk = await istek('yonetici', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: kart2, miktar: '5' }] });
+    assert.equal(mk.durum, 200, JSON.stringify(mk.govde));
+    const kabul = await konumId('KABUL');
+    const partiId = (await o().vt.tek<{ p: number }>('SELECT parti_id AS p FROM stok_bakiye WHERE malzeme_id = $1', [kart2]))!.p;
+    // 5'in 2'si kabul alanından yola çıkmış teslimde (aynı lot, serbest).
+    await o().sahip.sorgu(
+      `INSERT INTO stok_teslim (no, kaynak_kimligi, malzeme_id, miktar, parti_id, kaynak_konum_id, hedef_konum_id, gonderen_kisi_id)
+       VALUES ('ORN-TS-RY-1', 'orn-ry-teslim-1', $1, 2, $2, $3, $4, $5)`, [kart2, partiId, kabul, zemin, yoneticiId]);
+    const id = await bakiyeId(kart2, 'KABUL', 'serbest');
+    const b = rafaYerlestirCevabi.parse((await istek('depo', 'GET', `/stok/rafa-yerlestir/${id}`)).govde);
+    assert.deepEqual([b.miktar, b.engel], ['3', null]);
+    const satir = islerCevabi.parse((await istek('depo', 'GET', '/stok/isler')).govde).satirlar.find((x) => x.anahtar === `rafa:${String(id)}`);
+    assert.equal(satir?.miktar, '3');
+    const fazla = await istek('depo', 'POST', '/stok/rafa-yerlestir', { bakiyeId: id, hedefKonumId: zemin, miktar: '5' });
+    assert.notEqual(fazla.durum, 200);
+    assert.equal(fazla.govde.mesaj, 'Kabul alanında bu lottan 3 var; fazlası yerleştirilmez.');
+    assert.deepEqual(await bakiyeler(kart2), [['KABUL', 'serbest', '5.000']], 'reddedilen komut yazmaz');
+    const c = await istek('depo', 'POST', '/stok/rafa-yerlestir', { bakiyeId: id, hedefKonumId: zemin, miktar: '3' });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.deepEqual(await bakiyeler(kart2), [['KABUL', 'serbest', '2.000'], ['ORN-ZEMIN', 'serbest', '3.000']]);
+    // Kalan 2 tümüyle yolda: lot artık rafa yerleştir satırı değildir.
+    const sonra = islerCevabi.parse((await istek('depo', 'GET', '/stok/isler')).govde);
+    assert.ok(!sonra.satirlar.some((x) => x.anahtar === `rafa:${String(id)}`));
+  });
 });
