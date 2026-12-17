@@ -15,9 +15,9 @@ describe('Üretim akışı fason satırı (4560)', () => {
     expect(fasonSatiriHatalari(d('2,5', '', '-1'), F)).toEqual({ giden: 'Tam sayı girin', hurda: 'Tam sayı girin' });
     expect(fasonSatiriHatalari(d('', '', ''), F)).toEqual({ giden: 'Giden ya da dönen girin' });
   });
-  it('gidiş gönderilebilecek kalanı, dönüş firmada kalan + bu satırda gideni aşamaz (toplam korunur)', () => {
+  it('gönderilebilir aşımı hata değil (sunucu onay ister); dönüş firmada kalan + bu satırda gideni aşamaz (toplam korunur)', () => {
     expect(fasonSatiriHatalari(d('30', '38', ''), F)).toEqual({});
-    expect(fasonSatiriHatalari(d('31', '', ''), F)).toEqual({ giden: 'En çok 30 gönderilebilir' });
+    expect(fasonSatiriHatalari(d('31', '', ''), F)).toEqual({});
     expect(fasonSatiriHatalari(d('', '7', '2'), F)).toEqual({ saglam: 'Dönen en çok 8 (firmada 8)' });
     expect(fasonSatiriHatalari(d('5', '12', '2'), F)).toEqual({ saglam: 'Dönen en çok 13 (firmada 8 + giden 5)' });
   });

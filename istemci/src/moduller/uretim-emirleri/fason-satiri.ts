@@ -8,7 +8,7 @@ const sayi = (m: string): number | null => (m.trim() === '' ? 0 : /^\d{1,9}$/.te
 
 // Firmada kalan: gönderilen - dönen sağlam (dönen hurda sayacı seçeneklerde yok; sunucu dönüşü firmada kalana indirir).
 export const firmada = (f: FasonSayaci): number => Math.max(f.gonderilen - f.donen, 0);
-// Gönderilebilecek kalan: önceki adımın verdiği - gönderilen.
+// Gönderilebilecek kalan: önceki adımın verdiği - gönderilen; fazlası önceki adımda sayılmamış parçadır.
 export const gidisKalani = (f: FasonSayaci): number => Math.max(f.gonderilebilir - f.gonderilen, 0);
 
 export function fasonAdetleri(d: Readonly<Record<Alan, string>>): FasonAdetleri | null {
@@ -16,14 +16,14 @@ export function fasonAdetleri(d: Readonly<Record<Alan, string>>): FasonAdetleri 
   return giden === null || saglam === null || hurda === null ? null : { giden, saglam, hurda };
 }
 
-// Toplam korunur: dönen (sağlam + hurda), daha önce giden ile bu satırda gidenin toplamından dönmüş olanı aşamaz.
+// Toplam korunur: dönen (sağlam + hurda), daha önce giden ile bu satırda gidenin toplamından dönmüş olanı aşamaz. Gönderilebilir adedi
+// aşan Giden burada hata değildir (4560 D2): sunucu Uyarıyla geç'te onay ister ("Onaylayıp yaz"), Durdur'da reddeder.
 export function fasonSatiriHatalari(d: Readonly<Record<Alan, string>>, f: FasonSayaci): Partial<Record<Alan, string>> {
   const h: Partial<Record<Alan, string>> = {};
   for (const a of ['giden', 'saglam', 'hurda'] as const) if (sayi(d[a]) === null) h[a] = 'Tam sayı girin';
   const n = fasonAdetleri(d);
   if (n === null) return h;
   if (n.giden + n.saglam + n.hurda === 0) return { giden: 'Giden ya da dönen girin' };
-  if (n.giden > gidisKalani(f)) h.giden = `En çok ${String(gidisKalani(f))} gönderilebilir`;
   const donebilir = firmada(f) + n.giden;
   if (n.saglam + n.hurda > donebilir) h.saglam = `Dönen en çok ${String(donebilir)} (firmada ${String(firmada(f))}${n.giden > 0 ? ` + giden ${String(n.giden)}` : ''})`;
   return h;

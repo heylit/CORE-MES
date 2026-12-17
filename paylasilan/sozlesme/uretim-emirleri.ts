@@ -805,7 +805,11 @@ export const siradakiFasonCevabi = z.object({
     gonderilebilir: z.number().int(),
   }).nullable(),
 });
-export const fasonGidisGovdesi = z.object({ adet: fasonAdedi('Gönderilen adet').positive('Gönderilen adet sıfırdan büyük olmalı.') }).strict();
+// 4560: engelOnayi taşıyan gidiş (Üretim akışı fason satırı) gönderilebilir adedi Uyarıyla geç'te aşabilir: false'ta 409 `elleEngelleri`,
+// true'da yazılır. Alanı taşımayan istek (Fasona gönder penceresi) bugünkü gibi aşımda durur.
+export const fasonGidisGovdesi = z.object({
+  adet: fasonAdedi('Gönderilen adet').positive('Gönderilen adet sıfırdan büyük olmalı.'), engelOnayi: z.boolean().optional(),
+}).strict();
 // 4410: fazla yazılmış fason gidişinin ters kaydı. dogruAdet kayıtlı (net) adetten küçüktür (0 = gidişin tamamı); fark ters satırdır.
 // hedefKonumId fazla parçanın döneceği stok konumu; verilmezse önceki adımın istasyonu. eksiOnay firmada parça yoksa stok eksi onayıdır.
 export const fasonGidisDuzeltParametresi = isEmriParametresi.extend({ hareketId: yolKimligi });
@@ -1952,7 +1956,7 @@ export const TERMINAL_KURALI_AYARLARI = [
   'uretim-emirleri.elle-engel-ilk-parca', 'uretim-emirleri.elle-engel-makine-dolu', 'uretim-emirleri.elle-engel-istasyon-dolu',
   'uretim-emirleri.elle-engel-yetkinlik', 'uretim-emirleri.elle-engel-kapsam', 'uretim-emirleri.elle-engel-smartes-makinesi',
   'uretim-emirleri.elle-engel-hazirlik', 'uretim-emirleri.elle-engel-cizim', 'uretim-emirleri.elle-engel-malzeme-yok',
-  'uretim-emirleri.elle-engel-atama-disi', 'uretim-emirleri.elle-engel-makine-ayrimi',
+  'uretim-emirleri.elle-engel-atama-disi', 'uretim-emirleri.elle-engel-makine-ayrimi', 'uretim-emirleri.elle-engel-fason-gidis-asimi',
   // 4471: gönderirken eksik bilgi satırları aynı tek kartta, aynı yazma kuralıyla (yalnız yönetici).
   'uretim-emirleri.gonderme-adim', 'uretim-emirleri.gonderme-bilgi', 'uretim-emirleri.gonderme-resim', 'uretim-emirleri.gonderme-plan',
   'uretim-emirleri.gonderme-liste', 'uretim-emirleri.gonderme-seri',

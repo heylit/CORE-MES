@@ -60,6 +60,8 @@ export interface FasonHareketiOlayi {
   dogrudanSevk?: { kaynakKonumId: number };
   // 4298 (D4 e): 'rota' emirde önceki adım dış kontrolse yarı parçanın statüsü bu OP'ninkidir (kontrolün fasonu; kontrol parçayı çevirmez).
   statuOpNo?: number;
+  // 4560: onaylı gidişte önceki adımda sayılmamış adet; stok istasyonda bulamadığı parçayı en çok bu kadar onaylı eksiden gönderir.
+  asimEksi?: number;
 }
 
 // 4410: fazla yazılmış gidiş ters satırla düzeltildi. Aynı işlemde: stok fazla parçayı firmadan hedefe geri taşır (gidişin lotuyla),
