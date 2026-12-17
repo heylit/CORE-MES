@@ -101,7 +101,7 @@ function sutunlar(simdi: number, kararAc: (s: OnayGecmisiSatiri, sonuc: SatirSon
       hucre: (s) => s.k.kalem?.name ?? s.baslik },
     { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, csv: (s) => (s.k.kalem ? miktar(s.k.kalem) : null), hucre: (s) => (s.k.kalem ? miktar(s.k.kalem) : null) },
     // 4465: uzun firma unvanı tabloyu yana uzatmasın; tek satırda kısalır, tam adı ipucunda.
-    { anahtar: 'firma', baslik: 'Seçilen firma', kes: true, kartta: true, csv: (s) => s.k.tedarikci, hucre: (s) => s.k.tedarikci },
+    { anahtar: 'firma', baslik: 'Seçilen firma', kes: true, kartta: true, kartTamSatir: true, csv: (s) => s.k.tedarikci, hucre: (s) => s.k.tedarikci },
     // Başlık kısa: 1280'de Durum ilk ekranda kalsın; KDV hariç olduğu ipucunda ve onayın içinde yazılı.
     { anahtar: 'tutar', baslik: 'Tutar', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, sirala: true, csv: (s) => (s.k.tutar === null ? null : String(Math.round(s.k.tutar))), hucre: (s) => (s.k.tutar === null ? null : <span title="KDV hariç">{tl(s.k.tutar)}</span>) },
     // 4585: Durum Karşılaştırma'dan önce; 1280'de sağa yapışık İşlem sütununun altında kalmasın. İkinci rozet (4577) alt satıra iner.
@@ -111,7 +111,7 @@ function sutunlar(simdi: number, kararAc: (s: OnayGecmisiSatiri, sonuc: SatirSon
     { anahtar: 'birim-fiyat', baslik: 'Birim fiyat', hizala: 'sag', mono: true, kirilmaz: true, kartta: false, csv: (s) => (s.k.birimTL === null ? null : s.k.birimTL.toFixed(2)),
       hucre: (s) => (s.k.birimTL === null ? null : `${tl2(s.k.birimTL) ?? ''} / ${s.k.kalem?.unit || 'birim'}`) },
     { anahtar: 'ozellik', baslik: 'Özellik', kes: true, bossaGizle: true, kartta: false, csv: (s) => s.k.kalem?.spec || null, hucre: (s) => s.k.kalem?.spec || null },
-    { anahtar: 'talep-eden', baslik: 'Talep eden', kes: true, kartta: true, csv: (s) => talebi(s)?.requester || null, hucre: (s) => talebi(s)?.requester || null },
+    { anahtar: 'talep-eden', baslik: 'Talep eden', kes: true, kartta: true, kartTamSatir: true, csv: (s) => talebi(s)?.requester || null, hucre: (s) => talebi(s)?.requester || null },
     { anahtar: 'rfq', baslik: 'RFQ no', mono: true, kirilmaz: true, kartta: true, csv: (s) => talebi(s)?.rfqNo ?? null, hucre: (s) => talebi(s)?.rfqNo ?? null },
     { anahtar: 'tur', baslik: 'Tür', kirilmaz: true, kartta: true, csv: (s) => TUR_ADI[s.tur], hucre: (s) => TUR_ADI[s.tur] },
     { anahtar: 'karar-veren', baslik: 'Karar veren', kes: true, suzgecMetni: (s) => kararKisisi(s), csv: (s) => kararKisisi(s), hucre: (s) => kararKisisi(s) },

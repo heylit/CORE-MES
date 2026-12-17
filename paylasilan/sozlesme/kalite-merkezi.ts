@@ -259,8 +259,43 @@ export const kmGirisKaydi = z.object({
   kararKisiAd: z.string().nullable(),
   kararZaman: zamanSemasi.nullable(),
   not: z.string().nullable(),
+  // 4589: listede satın alma bağı ve kartın özü; siparişsiz girişte talep alanları boş. Eski sunucu göndermez.
+  talepNo: z.string().nullable().optional(),
+  talepEden: z.string().nullable().optional(),
+  projeEmir: z.string().nullable().optional(),
+  kartTuru: z.string().nullable().optional(),
+  istenenSertifikalar: z.array(z.string()).optional(),
+  sablonKodu: z.string().nullable().optional(),
 });
 export type KmGirisKaydi = z.output<typeof kmGirisKaydi>;
+// 4590: GKK formundaki talep ve sipariş bilgisi (satın alma modülünden, fiyatsız). Kabul sınırı talep kaleminin daraltmasıdır.
+export const kmGkkTalepBilgisi = z.object({
+  talepId: z.string(),
+  talepNo: z.string(),
+  baslik: z.string().nullable(),
+  talepEden: z.string().nullable(),
+  birim: z.string().nullable(),
+  oncelik: z.string().nullable(),
+  ihtiyacTarihi: tarihSemasi.nullable(),
+  projeEmir: z.string().nullable(),
+  talepNotu: z.string().nullable(),
+  kalemAd: z.string(),
+  kalemOzellik: z.string().nullable(),
+  kalemKategori: z.string().nullable(),
+  kalemAciklama: z.string().nullable(),
+  talepMiktari: ondalikMetinSemasi.nullable(),
+  talepBirimi: z.string().nullable(),
+  kabulSiniri: z.string().nullable(),
+  siparisNo: z.string().nullable(),
+  siparisTarihi: tarihSemasi.nullable(),
+  beklenenTeslim: tarihSemasi.nullable(),
+  siparisMiktari: ondalikMetinSemasi.nullable(),
+  parcaRevizyonu: z.string().nullable(),
+  siparisNotu: z.string().nullable(),
+});
+export type KmGkkTalepBilgisi = z.output<typeof kmGkkTalepBilgisi>;
+// 4590: malzeme kartının dolu bütün alanları (ad, değer) sırasıyla; sipariş anındaki kopya varsa ondandır.
+export const kmGkkKartAlani = z.object({ ad: z.string(), deger: z.string() });
 // 3809: fason dönüşünün GKK'sı, fason adımı (emir ve OP) başına; aynı adımın birden çok dönüşü tek satırda birikir, son mal kabul no
 // gösterilir. Miktarlar dönen kartın stok birimindedir; karar adetle verilir. gkkAdimi yoksa (3809 öncesi emir) karar yalnız stoğu değiştirir.
 export const KM_FASON_GKK_SONUCLARI = ['serbest', 'sartli', 'red'] as const;
@@ -389,9 +424,15 @@ export const kmGirisAyrintisi = z.object({
   tedarikciPartiNo: z.string().nullable(),
   sertifikaNo: z.string().nullable(),
   kontrol: kmGkkKontrolu.nullable(),
+  // 4590: talep, kartın tam föyü ve kart siparişten sonra değişti mi. Eski sunucu göndermez.
+  talep: kmGkkTalepBilgisi.nullable().optional(),
+  kart: z.array(kmGkkKartAlani).optional(),
+  kartSiparistenSonraDegisti: z.boolean().optional(),
 });
 export type KmGirisAyrintisi = z.output<typeof kmGirisAyrintisi>;
 export const kmGirisCevabi = z.object({ kayit: kmGirisKaydi, ayrinti: kmGirisAyrintisi });
+// 4588: GKK formu PDF'i; bos=1 GKK verilmiş satırda da boş formu basar.
+export const kmGirisPdfSorgusu = z.object({ bos: z.enum(['1']).optional() }).strict();
 export type KmGirisBekleyenCevabi = z.output<typeof kmGirisBekleyenCevabi>;
 export type KmGirisGkkGovdesi = z.input<typeof kmGirisGkkGovdesi>;
 export type KmGirisKararGovdesi = z.input<typeof kmGirisKararGovdesi>;

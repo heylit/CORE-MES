@@ -2983,3 +2983,17 @@ export function tedarikciliBelgeAdi(dosyaAdi: string, tedarikci: string): string
   const govde = nokta > 0 ? dosyaAdi.slice(0, nokta) : dosyaAdi;
   return `${govde} - ${tedarikci.trim()}${nokta > 0 ? dosyaAdi.slice(nokta) : ''}`;
 }
+
+// 4590: talep kaleminin kabul sınırı GKK'da okunacak tek satırdır; varsayılan sınır (daraltma yok) null. Saf.
+export function kabulSiniriMetni(k: KabulSiniri | null): string | null {
+  const y = kabulYazimi(k);
+  if (y === null) return null;
+  if (y.yalnizAyni) return 'Yalnız aynı kart (muadil yok)';
+  const parca = [
+    y.kaliteler === null ? null : `kalite ${y.kaliteler.join(', ')}`,
+    y.durumlar === null ? null : `durum ${y.durumlar.join(', ')}`,
+    y.payMm === null ? null : `ölçü payı en çok +${y.payMm.toLocaleString('tr-TR')} mm`,
+    y.sartliKabul ? 'şartlı muadil kabul' : null,
+  ].filter((x): x is string => x !== null);
+  return parca.length === 0 ? null : parca.join(' · ');
+}

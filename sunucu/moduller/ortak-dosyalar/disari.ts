@@ -28,3 +28,7 @@ export { kayitBagiKaynaklariKaydet } from './belge-turleri.ts';
 // "Satın alma" klasörüne yazdırır; yetki satın almanın ucundadır. Hata satın alma kaydını durdurmaz (ara nokta, açılamayan satırı).
 export { satinAlmaDosyasiGuncelMi, satinAlmaKaydiYazilamadi, satinAlmaTalebiArsivle, satinAlmaTalebineDosyaEkle } from './kayit-klasorleri.ts';
 export type { SatinAlmaDosyasi, SatinAlmaTalebi } from './kayit-klasorleri.ts';
+// 4589 b (ADR 0030 eki): kalite, GKK formu PDF'ini "Giriş kontrolü (GKK) > yyyy-aa" klasörüne yazdırır; yetki kalitenin ucundadır.
+// Yeniden dene PDF'i kaliteden yeniden ürettirir (üretici kablolama.ts'te bağlanır).
+export { gkkDosyaEkle, gkkKaydiYazilamadi, gkkUreticiKaydet } from './kayit-klasorleri.ts';
+export type { GkkBelgesi, GkkUretici } from './kayit-klasorleri.ts';

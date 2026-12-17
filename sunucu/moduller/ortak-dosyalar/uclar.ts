@@ -1,7 +1,7 @@
 import { ikiliCevap, uc } from '#cekirdek/uc.ts';
 import { ayniDosyaCevabi, ayniDosyaSorgusu } from '#paylasilan/sozlesme/dosya.ts';
 import {
-  ayarlarCevabi, hazirDosyalarCevabi, hazirKayitParametresi, hazirKayitlarCevabi, hazirListeParametresi, kayitParametresi, kaynakKlasoruCevabi, satinAlmaTalebiParametresi, mevcutAcCevabi, mevcutAcGovdesi, mevcutCevabi, sablonGovdesi, topluGeriAlCevabi,
+  ayarlarCevabi, hazirDosyalarCevabi, hazirKayitParametresi, hazirKayitlarCevabi, hazirListeParametresi, kayitParametresi, kaynakKlasoruCevabi, gkkAcilamayanParametresi, satinAlmaTalebiParametresi, mevcutAcCevabi, mevcutAcGovdesi, mevcutCevabi, sablonGovdesi, topluGeriAlCevabi,
   topluIsParametresi,
 } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 import {
@@ -23,7 +23,7 @@ import {
 } from './servis.ts';
 import { hazirKayit, hazirKayitlar } from './hazir-listeler.ts';
 import { ayniDosyaYerleri } from './ayni-dosya.ts';
-import { ayarlar, fiyatliFormlarKlasoruBul, kaynakKlasoruBul, kokAc, mevcutAc, mevcutSayim, sablonKaydet, satinAlmaYenidenDene, topluArsiv, yenidenDene } from './kayit-klasorleri.ts';
+import { ayarlar, fiyatliFormlarKlasoruBul, kaynakKlasoruBul, kokAc, mevcutAc, mevcutSayim, sablonKaydet, gkkYenidenDene, satinAlmaYenidenDene, topluArsiv, yenidenDene } from './kayit-klasorleri.ts';
 
 // İşlem sayfayı açar; klasör düzeyi (ADR 0030) her uçta servis içinde, oturumdaki kişinin rollerinden çözülür. Yetki sekmesi ayrı
 // işlemdir ve yalnız yönetici rolündedir. Yollar klasör kimliğini taşır: denetim kaydı klasöre göre okunabilsin (UYUM-BORCU).
@@ -179,6 +179,12 @@ export const uclar = [
     yontem: 'POST', yol: '/ortak-dosyalar/ayarlar/acilamayan/satin-alma-talebi/:talepId/yeniden-dene', yetki: YETKI_VER,
     parametre: satinAlmaTalebiParametresi, cevap: ayarlarCevabi,
     isle: ({ db, kullanici, parametre, denetimEki }) => satinAlmaYenidenDene(db, kullanici, parametre.talepId, denetimEki),
+  }),
+  // 4589: yazılamamış GKK formu; PDF GKK kaydından yeniden üretilir.
+  uc({
+    yontem: 'POST', yol: '/ortak-dosyalar/ayarlar/acilamayan/kalite-gkk/:girisId/yeniden-dene', yetki: YETKI_VER,
+    parametre: gkkAcilamayanParametresi, cevap: ayarlarCevabi,
+    isle: ({ db, kullanici, parametre, denetimEki }) => gkkYenidenDene(db, kullanici, parametre.girisId, denetimEki),
   }),
   uc({
     yontem: 'GET', yol: '/ortak-dosyalar/ayarlar/mevcut', yetki: YETKI_VER, cevap: mevcutCevabi,

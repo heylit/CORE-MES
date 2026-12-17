@@ -57,3 +57,9 @@
 .tc-km1-rev-uyari { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); color: var(--uyari-ink); font-size: var(--yazi-s); }
 /* 4382: karar penceresinde alanlar birbirine yapışmasın. */
 .tc-km1-alanlar { display: grid; gap: var(--b-4); }
+/* 4591: tablo hücresinde konu ve altındaki uyarı (resim revizyonu, sertifika yok). */
+.tc-km1-konu { display: grid; gap: var(--b-1); justify-items: start; min-width: 0; }
+.tc-km1-grup { display: grid; gap: var(--b-2); min-width: 0; }
+.tc-km1-grup-baslik { margin: 0; font-size: var(--yazi-m); font-weight: 600; }
+.tc-km1-grup-baslik span { color: var(--muted); font-weight: 500; }
+.tc-km1-bos { margin: 0; color: var(--muted); }

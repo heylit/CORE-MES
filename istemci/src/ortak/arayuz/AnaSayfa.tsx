@@ -1,5 +1,4 @@
 import { useCallback, useId, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import type { GidisatOlcusu, IsKalemi } from '#paylasilan/sozlesme/pano.ts';
 import {
   bolumlereAyir, gorunenKaynaklar, gorunenKartlar, islerSirala,
@@ -7,12 +6,10 @@ import {
 } from '../rota/ana-sayfa.ts';
 import { Dugme } from './Dugme.tsx';
 import { DurumKutusu } from './DurumKutusu.tsx';
-import { GidisatKarti } from './GidisatKarti.tsx';
-import { GostergeSeridi } from './grafik/GostergeSeridi.tsx';
-import { IsListesi } from './IsListesi.tsx';
+import { birimli } from './olcu-bicimi.ts';
 import { Kart } from './Kart.tsx';
 import { Simge } from './Simge.tsx';
-import { YonlendirmeSeridi } from './YonlendirmeSeridi.tsx';
+import { KomutaMerkezi, type OlcuSatiri, type PanoVerisi } from './KomutaMerkezi.tsx';
 import { PanoKaynakBaglami, PanoKartiBaglami, type KaynakVerisi } from './pano-baglami.ts';
 import './ana-sayfa.css';
 import './rol-panosu.css';
@@ -39,6 +36,16 @@ function Karsilama({ ad }: { ad: string }) {
       <p className="tc-pano-tarih">{tarih}</p>
     </div>
   );
+}
+
+// Günün özeti tek cümledir: kaç iş bekliyor, kaçı gecikmiş ve kıyası olan ilk ölçü. Veri gelmeden yazılmaz.
+function gununOzeti(isler: readonly IsSatiri[], olcular: readonly GidisatOlcusu[], yukleniyor: boolean): string | null {
+  if (yukleniyor) return null;
+  const gecikmis = isler.filter((s) => s.kalem.aciliyet === 'gecikmis').length;
+  const is = isler.length === 0 ? 'Bekleyen işiniz yok' : `${isler.length} iş sizi bekliyor${gecikmis > 0 ? `, ${gecikmis} tanesi gecikmiş` : ''}`;
+  const olcu = olcular.find((o) => o.deger !== null && o.kiyas !== null && o.kiyas.deger !== null && !/\d/.test(o.kiyas.etiket));
+  if (olcu === undefined || olcu.deger === null) return `${is}.`;
+  return `${is}. ${olcu.ad}: ${birimli(olcu.deger, olcu.birim)} (${olcu.kiyas?.etiket ?? ''} ${birimli(olcu.kiyas?.deger ?? 0, olcu.birim)}).`;
 }
 
 // Kartın içeriği ve verisi modülündür; kabuk yalnız yeri, sırayı ve görünürlüğü verir.
@@ -142,10 +149,9 @@ function KaynakYeri({ kaynak, bildir }: { kaynak: AnaSayfaKaynagi; bildir: (anah
   );
 }
 
-// Rol panosu (kart 1585): yönlendirme, İşlerim, Gidişat. Eski iş, uyarı, özet ve eğilim bölümleri çizilmez (1594 a);
+// Rol panosu (kart 1585), düzeni Komuta merkezi (4594 a). Eski iş, uyarı, özet ve eğilim bölümleri çizilmez (1594 a);
 // şirket özeti altta kapalı kalır (1593 c), bölümsüz kartlar (talep formu, sistem durumu) en altta yerinde durur.
 // Kademeli geçiş: kaynağı henüz olmayan modülün iş ve uyarı kartları eski bölümleriyle kalır; yerini alan kaynak gelince düşer.
-// Grafik kaynağı görünen kişide (kart 1773, 1772) gidişat "Bir bakışta" kutularına döner, altta açık grafik bölgesi çizilir.
 function RolPanosu({ kaynaklar, kartlar, ad }: { kaynaklar: readonly AnaSayfaKaynagi[]; kartlar: readonly AnaSayfaKarti[]; ad?: string }) {
   const [veriler, verilerYaz] = useState<ReadonlyMap<string, KaynakVerisi>>(() => new Map());
   // Kaynak her çizimde yeni dizi verebilir: içerik aynıysa durum değişmez, döngü kurulmaz.
@@ -161,7 +167,7 @@ function RolPanosu({ kaynaklar, kartlar, ad }: { kaynaklar: readonly AnaSayfaKay
   const ozet = useMemo(() => {
     const isler: IsSatiri[] = [];
     const olcular: GidisatOlcusu[] = [];
-    const yolunda: string[] = [];
+    const olcuSatirlari: OlcuSatiri[] = [];
     const alinamayanIs: string[] = [];
     const alinamayanOlcu: string[] = [];
     let yukleniyor = false;
@@ -172,47 +178,33 @@ function RolPanosu({ kaynaklar, kartlar, ad }: { kaynaklar: readonly AnaSayfaKay
         if (veri === undefined) { yukleniyor = true; continue; }
         if (veri === null) { alinamayanIs.push(kaynak.baslik); continue; }
         const kalemler = veri as readonly IsKalemi[];
-        if (kalemler.length === 0 && kaynak.yolunda !== undefined) yolunda.push(kaynak.yolunda);
         for (const kalem of kalemler) isler.push({ kalem, kaynak });
       } else if (veri === null) {
         alinamayanOlcu.push(kaynak.baslik);
       } else if (veri !== undefined) {
         olcular.push(...(veri as readonly GidisatOlcusu[]));
+        for (const olcu of veri as readonly GidisatOlcusu[]) olcuSatirlari.push({ olcu, kaynak });
       }
     }
-    return { isler: islerSirala(isler), olcular, yolunda, alinamayanIs, alinamayanOlcu, yukleniyor };
+    return { isler: islerSirala(isler), olcular, olcuSatirlari, alinamayanIs, alinamayanOlcu, yukleniyor };
   }, [kaynaklar, veriler]);
-  const [ilk, ...kalan] = ozet.isler;
   const grafikVar = grafikler.length > 0;
-  const gidisatVar = !grafikVar && kaynaklar.some((k) => k.tur === 'gidisat');
   const kaynakliModuller = new Set(kaynaklar.map((k) => k.modul));
   const eskiIsler = kartlar.filter((k) => (k.bolum === 'is' || k.bolum === 'uyari') && !kaynakliModuller.has(k.modul));
   const sirketOzeti = kartlar.filter((k) => k.bolum === 'yonetim');
   const bolumsuz = kartlar.filter((k) => k.bolum === undefined);
-  const ozetGrafikler = grafikler.filter((k) => k.anaSayfada === true);
+  // Ana sayfa en çok altı grafik çizer (1772 c); işaretli olanlar önce, kalanı Yönetim panosunda.
+  const ozetGrafikler = [...grafikler.filter((k) => k.anaSayfada === true), ...grafikler.filter((k) => k.anaSayfada !== true)].slice(0, 6);
   const sifirYok = useCallback(() => {}, []);
+  const veri: PanoVerisi = {
+    ad, gunOzeti: gununOzeti(ozet.isler, ozet.olcular, ozet.yukleniyor), isler: ozet.isler, olcular: ozet.olcuSatirlari,
+    grafikler: ozetGrafikler, alinamayanIs: ozet.alinamayanIs, alinamayanOlcu: ozet.alinamayanOlcu, yukleniyor: ozet.yukleniyor, yonetimLinki: grafikVar,
+  };
   return (
     <div className="tc-pano tc-rol-panosu">
-      {(ad !== undefined || grafikVar) && (
-        <div className="tc-pano-ust">
-          {ad !== undefined && <Karsilama ad={ad} />}
-          {grafikVar && <Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal" to="/pano"><Simge ad="chart" boyut="k" />Yönetim panosu</Link>}
-        </div>
-      )}
       <div hidden>{veriKaynaklari.map((k) => <KaynakYeri key={k.anahtar} kaynak={k} bildir={bildir} />)}</div>
-      {ilk !== undefined && <YonlendirmeSeridi satir={ilk} />}
-      {grafikVar && <GostergeSeridi olcular={ozet.olcular} />}
-      <div className={gidisatVar ? 'tc-rol-panosu-izgara' : undefined}>
-        <IsListesi satirlar={kalan} yolunda={ozet.yolunda} alinamayan={ozet.alinamayanIs} yukleniyor={ozet.yukleniyor && ilk === undefined} />
-        {gidisatVar && <GidisatKarti olcular={ozet.olcular} alinamayan={ozet.alinamayanOlcu} />}
-      </div>
+      <KomutaMerkezi veri={veri} tumGrafikler={grafikler} />
       {bolumlereAyir(eskiIsler).map((g) => <Bolum key={g.bolum?.anahtar ?? 'genel'} grup={g} sifirlar={sifirlar} bildir={sifirBildir} />)}
-      {ozetGrafikler.length > 0 && (
-        <section className="tc-pano-bolum" aria-label="Gidişat grafikleri">
-          <h2 className="tc-pano-baslik tc-gp-bolge-baslik"><Simge ad="chart" boyut="k" />Gidişat</h2>
-          <div className="tc-gp-izgarasi">{ozetGrafikler.map((g) => <g.kaynak key={g.anahtar} />)}</div>
-        </section>
-      )}
       {sirketOzeti.length > 0 && (
         <details className="tc-pano-katlanir">
           <summary className="tc-pano-baslik">Şirket özeti</summary>

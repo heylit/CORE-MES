@@ -9,7 +9,7 @@ import type {
 } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 import { kullaniciYukle, rollerVeBayraklari } from '../kisiler/disari.ts';
 import {
-  FIRMASIZ_PROJELER_ADI, FIYATLI_FORMLAR_ADI, FORM_BOLUMU_KAYNAGI, FORM_SABLONLARI_ADI, FORM_SABLONLARI_DUZEYLERI, FORM_SABLONLARI_KAYNAGI, formBolumuKlasorAdi, FIYATLI_FORMLAR_DUZEYLERI, FIYATLI_FORMLAR_KAYNAGI, KAYIT_ILETILERI, duzeySirasi, KOK_ADI, KOK_DUZEYLERI, RFQ_ANLASMA_ADI, RFQ_ANLASMA_DUZEYLERI, SATIN_ALMA_ADI, SATIN_ALMA_DUZEYLERI, SATIN_ALMA_KOK_KAYNAGI, SATIN_ALMA_TALEBI_KAYNAGI, SATIS_RFQ_ADI, SIPARISSIZ_PROJELER_ADI, adAnahtari, firmaKlasorAdi, projeKlasorAdi,
+  FIRMASIZ_PROJELER_ADI, FIYATLI_FORMLAR_ADI, FORM_BOLUMU_KAYNAGI, FORM_SABLONLARI_ADI, FORM_SABLONLARI_DUZEYLERI, FORM_SABLONLARI_KAYNAGI, formBolumuKlasorAdi, FIYATLI_FORMLAR_DUZEYLERI, FIYATLI_FORMLAR_KAYNAGI, GKK_ACILAMAYAN, GKK_AY_KAYNAGI, GKK_DUZEYLERI, GKK_KOK_ADI, GKK_KOK_KAYNAGI, gkkAyAnahtari, gkkAyKlasorAdi, KAYIT_ILETILERI, duzeySirasi, KOK_ADI, KOK_DUZEYLERI, RFQ_ANLASMA_ADI, RFQ_ANLASMA_DUZEYLERI, SATIN_ALMA_ADI, SATIN_ALMA_DUZEYLERI, SATIN_ALMA_KOK_KAYNAGI, SATIN_ALMA_TALEBI_KAYNAGI, SATIS_RFQ_ADI, SIPARISSIZ_PROJELER_ADI, adAnahtari, firmaKlasorAdi, projeKlasorAdi,
   rfqKlasorAdi, sablonDenetle, satinAlmaTalebiKlasorAdi, sistemDosyaAdi, siparisKlasorAdi, zincirKaynagi,
 } from './kurallar.ts';
 import type { FirmaBilgisi, KayitZinciri, SiparisBilgisi } from './kurallar.ts';
@@ -195,6 +195,8 @@ const zincirEtiketi = (z: unknown): string => {
   if (x?.tur === 'rfq' && x.rfq !== undefined) return `RFQ ${x.rfq.no}`;
   const y = z as Partial<SatinAlmaZinciri> | null;
   if (y?.tur === SATIN_ALMA_TALEBI_KAYNAGI && y.talep !== undefined) return `Satın alma ${y.talep.no}`;
+  const g = z as Partial<GkkZinciri> | null;
+  if (g?.tur === GKK_ACILAMAYAN && g.gkk !== undefined) return `GKK ${g.gkk.gkkNo}`;
   return 'Kayıt';
 };
 
@@ -214,8 +216,16 @@ export async function ayarlar(db: Db): Promise<AyarlarCevabi> {
 // birleştirmez. Rol düzeyleri 2067-5 a'dandır; yerel olarak bulunmayan rol atlanır.
 export async function kokAc(db: Db, kullanici: Kullanici): Promise<AyarlarCevabi> {
   if ((await s.kaynakKlasoru(db, 'kok', null)) !== null) throw cakisma(KAYIT_ILETILERI.kokVar);
-  if ((await s.kokAdiDolu(db, adAnahtari(KOK_ADI))) !== null) throw cakisma(KAYIT_ILETILERI.kokAdiDolu);
-  const id = await s.klasorEkle(db, { ustId: null, ad: KOK_ADI, adAnahtari: adAnahtari(KOK_ADI), ozelYetki: true, kisiId: kullanici.id, kaynakTur: 'kok' });
+  // Sistem kökünün kendisi ad çakışması sayılmaz: eşzamanlı ikinci açılış tekil dizine takılır ve "kök açık" ile döner.
+  if ((await s.baskaKokAdiDolu(db, adAnahtari(KOK_ADI), 'kok')) !== null) throw cakisma(KAYIT_ILETILERI.kokAdiDolu);
+  const ekleme = await kayitNoktasi(db, () => s.klasorEkle(db, {
+    ustId: null, ad: KOK_ADI, adAnahtari: adAnahtari(KOK_ADI), ozelYetki: true, kisiId: kullanici.id, kaynakTur: 'kok',
+  }));
+  if (!ekleme.tamam) {
+    if ((await s.kaynakKlasoru(db, 'kok', null)) !== null) throw cakisma(KAYIT_ILETILERI.kokVar);
+    throw ekleme.hata;
+  }
+  const id = ekleme.deger;
   const roller = await rollerVeBayraklari(db);
   const satirlar = roller.flatMap((r) => {
     const d = KOK_DUZEYLERI[r.kod];
@@ -254,6 +264,16 @@ export async function satinAlmaYenidenDene(
   // İçerik onu satın almada yükleyen ya da üreten kişinindir (dosya modülü bağlayanın yükleyen olmasını ister): yazma onun adınadır.
   const sahibi = (await kullaniciYukle(db, satir.kisiId)) ?? kullanici;
   await satinAlmaDosyalariniYaz(db, sahibi, z.talep, z.dosyalar, denetimEki);
+  return ayarlar(db);
+}
+
+// 4589: GKK formu yazılamadıysa PDF GKK kaydından yeniden üretilir; üretici kalite modülündedir, kablolama.ts'te bağlanır.
+export async function gkkYenidenDene(
+  db: Db, kullanici: Kullanici, girisId: number, denetimEki: (satirlar: readonly DenetimSecimi[]) => void,
+): Promise<AyarlarCevabi> {
+  const satir = await s.acilamayanOku(db, GKK_ACILAMAYAN, girisId);
+  if (satir === null || gkkUretici === null) throw bulunamadi(KAYIT_ILETILERI.kaynakYok);
+  await gkkUretici(db, kullanici, girisId, denetimEki);
   return ayarlar(db);
 }
 
@@ -400,7 +420,7 @@ interface SatinAlmaZinciri { tur: typeof SATIN_ALMA_TALEBI_KAYNAGI; talep: Satin
 async function satinAlmaKoku(db: Db, kisiId: number): Promise<number> {
   const var_ = await s.kaynakKlasoru(db, SATIN_ALMA_KOK_KAYNAGI, null);
   if (var_ !== null) return var_.id;
-  if ((await s.kokAdiDolu(db, adAnahtari(SATIN_ALMA_ADI))) !== null) throw cakisma(KAYIT_ILETILERI.satinAlmaKokAdiDolu);
+  if ((await s.baskaKokAdiDolu(db, adAnahtari(SATIN_ALMA_ADI), SATIN_ALMA_KOK_KAYNAGI)) !== null) throw cakisma(KAYIT_ILETILERI.satinAlmaKokAdiDolu);
   // Kökün kilitlenecek üstü yok: eşzamanlı ikinci açılış tekil dizine takılır, yeniden okunur.
   const sonuc = await kayitNoktasi(db, async () => {
     const id = await s.klasorEkle(db, {
@@ -492,4 +512,67 @@ export async function satinAlmaDosyasiGuncelMi(db: Db, talepId: string, ad: stri
 export async function satinAlmaTalebiArsivle(db: Db, kisiId: number, talepId: string, arsiv: boolean): Promise<void> {
   const k = await s.anahtarliKaynakKlasoru(db, SATIN_ALMA_TALEBI_KAYNAGI, talepId);
   if (k !== null && k.arsiv !== arsiv) await s.klasorArsivYaz(db, [k.id], arsiv, kisiId);
+}
+
+// GKK formları (4589 b, ADR 0030 eki) --------------------------------------------------------------------------------------------
+// Kalite modülü GKK kaydedilince (ve hatalının kararı verilince) dolu formu "Giriş kontrolü (GKK) > yyyy-aa" klasörüne yazdırır; yetki
+// kalitenin ucunda denetlenmiştir (sistem yazması). Ay GKK'nın ilk kayıt tarihidir (tesis saati): karar ertesi aya düşse de ikinci
+// sürüm aynı klasördedir. Yazma ara noktayla koşar; hata GKK'yı durdurmaz, mal kabul satırı kimliğiyle açılamayan listesine düşer.
+
+export interface GkkBelgesi { girisId: number; gkkNo: string; yil: number; ay: number }
+interface GkkZinciri { tur: typeof GKK_ACILAMAYAN; gkk: GkkBelgesi }
+export type GkkUretici = (db: Db, kullanici: Kullanici, girisId: number, denetimEki: (satirlar: readonly DenetimSecimi[]) => void) => Promise<void>;
+let gkkUretici: GkkUretici | null = null;
+export function gkkUreticiKaydet(u: GkkUretici | null): void { gkkUretici = u; }
+
+async function gkkKoku(db: Db, kisiId: number): Promise<number> {
+  const var_ = await s.kaynakKlasoru(db, GKK_KOK_KAYNAGI, null);
+  if (var_ !== null) return var_.id;
+  if ((await s.kokAdiDolu(db, adAnahtari(GKK_KOK_ADI))) !== null) throw cakisma(KAYIT_ILETILERI.gkkKokAdiDolu);
+  const sonuc = await kayitNoktasi(db, async () => {
+    const id = await s.klasorEkle(db, { ustId: null, ad: GKK_KOK_ADI, adAnahtari: adAnahtari(GKK_KOK_ADI), ozelYetki: true, kisiId, kaynakTur: GKK_KOK_KAYNAGI });
+    const roller = await rollerVeBayraklari(db);
+    await s.yetkiSatirlariniYaz(db, id, roller.flatMap((r) => {
+      const d = GKK_DUZEYLERI[r.kod];
+      return d === undefined || r.yonetici ? [] : [{ rolId: r.id, duzey: d }];
+    }));
+    return id;
+  });
+  if (sonuc.tamam) return sonuc.deger;
+  const yeniden = await s.kaynakKlasoru(db, GKK_KOK_KAYNAGI, null);
+  if (yeniden !== null) return yeniden.id;
+  throw sonuc.hata;
+}
+
+async function gkkAyKlasoru(db: Db, kisiId: number, yil: number, ay: number): Promise<number> {
+  const anahtar = gkkAyAnahtari(yil, ay);
+  const var_ = await s.kaynakKlasoru(db, GKK_AY_KAYNAGI, anahtar);
+  if (var_ !== null) return var_.id;
+  const kokId = await gkkKoku(db, kisiId);
+  return (await klasorGarantile(db, kisiId, null, { kaynakTur: GKK_AY_KAYNAGI, kaynakId: anahtar, ustId: kokId, ad: gkkAyKlasorAdi(yil, ay) })).id;
+}
+
+// Aynı adlı dosyanın son sürümü aynı içerikse yeni sürüm açılmaz (aynı GKK yeniden denendi).
+export async function gkkDosyaEkle(
+  db: Db, kullanici: Kullanici, g: GkkBelgesi, dosya: { ad: string; ozet: string }, denetimEki: (satirlar: readonly DenetimSecimi[]) => void,
+): Promise<KlasorSonucu> {
+  const sonuc = await kayitNoktasi(db, async () => {
+    const klasorId = await gkkAyKlasoru(db, kullanici.id, g.yil, g.ay);
+    const ad = sistemDosyaAdi(dosya.ad, 'GKK');
+    await s.klasorKilitle(db, klasorId);
+    const var_ = await s.etkinDosyaKilitle(db, klasorId, adAnahtari(ad));
+    if (var_ === null || (await s.sonSurumOzeti(db, var_.id))?.ozet !== dosya.ozet) await sistemYukle(db, kullanici, klasorId, { ad, ozet: dosya.ozet }, denetimEki);
+    return klasorId;
+  });
+  if (sonuc.tamam) {
+    await s.acilamayanSil(db, GKK_ACILAMAYAN, g.girisId);
+    return { tamam: true, klasorId: sonuc.deger };
+  }
+  await gkkKaydiYazilamadi(db, kullanici.id, g, sonuc.hata.message);
+  return { tamam: false, neden: sonuc.hata.message };
+}
+
+export async function gkkKaydiYazilamadi(db: Db, kisiId: number, g: GkkBelgesi, neden: string): Promise<void> {
+  const zincir: GkkZinciri = { tur: GKK_ACILAMAYAN, gkk: g };
+  await s.acilamayanYaz(db, { tur: GKK_ACILAMAYAN, id: g.girisId, neden, zincir, kisiId });
 }

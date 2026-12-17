@@ -378,6 +378,8 @@ export const malzemeOzetiCevabi = z.object({
     birim: z.string().nullable(),
     // 4477: kart giriş kalite kontrolü istiyor (satın alma ve "diğer" girişte karantinaya karar bekliyor girer).
     gkk: z.boolean().optional(),
+    // 4579: kart son kullanma takipli; mal kabulde lotun tarihi zorunlu (sunucu sktGirisEngeli), form parti bölümünü açık getirir.
+    sktTakipli: z.boolean().optional(),
   }),
 });
 export type MalzemeOzetiCevabi = z.output<typeof malzemeOzetiCevabi>;

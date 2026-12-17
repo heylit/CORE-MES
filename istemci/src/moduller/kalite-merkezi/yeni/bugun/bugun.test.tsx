@@ -119,7 +119,7 @@ describe('Bugün ekranı', () => {
   it('bekleyen iş yokken boş durumu ve kişinin adını gösterir', async () => {
     ac(MUAYENECI);
     expect(await screen.findByRole('heading', { level: 2, name: 'Merhaba Deneme' })).toBeTruthy();
-    expect(screen.getByText('Bekleyen iş yok')).toBeTruthy();
+    expect(screen.getByText(/^Bekleyen iş yok/)).toBeTruthy();
   });
 
   it('görev düğmesi ilgili görünümü açar', async () => {
@@ -177,7 +177,8 @@ describe('İlk parça kararı', () => {
   it('onaylayabilen görür ve onaylar', async () => {
     const s = ac(MUHENDIS, {}, BEKLEYEN);
     const bolum = await screen.findByRole('region', { name: 'İlk parça kararı' });
-    expect(within(bolum).getByText('UE-0007 | Op 20 | DNM-01')).toBeTruthy();
+    expect(within(bolum).getByText('UE-0007 · Op 20')).toBeTruthy();
+    expect(within(bolum).getByText('DNM-01 Deneme mili')).toBeTruthy();
     fireEvent.click(within(bolum).getByRole('button', { name: 'Onayla' }));
     await waitFor(() => { expect(s.yazmalar).toContainEqual({ yol: '/kalite-merkezi/ilk-parca/7/karar', govde: { karar: 'onay', isEmriId: 70 } }); });
     expect(await screen.findByText('İlk parça onaylandı: 1 adet')).toBeTruthy();
@@ -210,7 +211,7 @@ describe('Hatalı parça kararı', () => {
   it('4019: makinesi bilinmeyen (eski) kayıtta listede makine "—", pencerede "bilinmiyor"', async () => {
     ac(MUHENDIS, {}, { emirler: [] }, { kayitlar: [{ ...HATALI, makine: null }] });
     const bolum = await screen.findByRole('region', { name: 'Hatalı parça kararı' });
-    expect(within(bolum).getByText(/^Makine: — \|/)).toBeTruthy();
+    expect(within(bolum).getByText(/Makine —/)).toBeTruthy();
     fireEvent.click(within(bolum).getByRole('button', { name: 'Karar ver' }));
     expect(within(await screen.findByRole('dialog')).getByText(/makine bilinmiyor: 2 adet/)).toBeTruthy();
   });
@@ -218,11 +219,12 @@ describe('Hatalı parça kararı', () => {
   it('onaylayabilen kararı pencereden verir; NCR sıradaki numarayla ve tekrar korumalı gider', async () => {
     const s = ac(MUHENDIS, { ncr: [{ no: `NCR-${String(new Date().getFullYear())}-0004` }] }, { emirler: [] }, { kayitlar: [HATALI] });
     const bolum = await screen.findByRole('region', { name: 'Hatalı parça kararı' });
-    expect(within(bolum).getByText('UE-0007 | Op 20 | DNM-01')).toBeTruthy();
+    expect(within(bolum).getByText('UE-0007 · Op 20')).toBeTruthy();
+    expect(within(bolum).getByText('DNM-01')).toBeTruthy();
     fireEvent.click(within(bolum).getByRole('button', { name: 'Karar ver' }));
     const pencere = screen.getByRole('dialog', { name: 'Hatalı parça kararı' });
     // 4019: parçanın çıktığı makine listede ve pencerede.
-    expect(within(bolum).getByText(/^Makine: CNC-04 Torna \|/)).toBeTruthy();
+    expect(within(bolum).getByText(/Makine CNC-04 Torna/)).toBeTruthy();
     expect(within(pencere).getByText(/makine CNC-04 Torna:/)).toBeTruthy();
     fireEvent.change(within(pencere).getByLabelText(/^Karar/), { target: { value: 'hurda' } });
     fireEvent.change(within(pencere).getByLabelText(/^Ciddiyet/), { target: { value: 'Majör' } });

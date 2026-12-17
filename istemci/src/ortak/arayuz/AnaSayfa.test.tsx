@@ -5,7 +5,7 @@ import { SayiKarti } from './SayiKarti.tsx';
 import type { GidisatOlcusu, IsKalemi } from '#paylasilan/sozlesme/pano.ts';
 import type { AnaSayfaKaynagi, AnaSayfaKarti } from '../rota/ana-sayfa.ts';
 import { AnaSayfa } from './AnaSayfa.tsx';
-import { kiyasYonu } from './GidisatKarti.tsx';
+import { kiyasYonu } from './olcu-bicimi.ts';
 import { useKaynakBildir, type KaynakVerisi } from './pano-baglami.ts';
 
 afterEach(cleanup);
@@ -104,75 +104,127 @@ const olcu = (ek: Partial<GidisatOlcusu> = {}): GidisatOlcusu =>
 const bildiren = (veri: () => KaynakVerisi) => function Kaynak() { useKaynakBildir(veri()); return null; };
 const isKaynagi = (anahtar: string, baslik: string, veri: () => KaynakVerisi, ek: Partial<AnaSayfaKaynagi> = {}): AnaSayfaKaynagi =>
   ({ anahtar, tur: 'is', baslik, simge: 'list', sira: 100, kaynak: bildiren(veri), ...ek });
-const satirBasliklari = () => screen.queryAllByRole('listitem').map((l) => l.querySelector('.tc-is-baslik')?.textContent).filter(Boolean);
+const dikkatBasliklari = () => within(screen.getByRole('region', { name: 'Bugün dikkat' })).queryAllByRole('listitem')
+  .map((l) => l.querySelector('.tc-km-dikkat-baslik')?.textContent);
+const olcuKaynagi = (veri: () => KaynakVerisi, ek: Partial<AnaSayfaKaynagi> = {}): AnaSayfaKaynagi =>
+  ({ anahtar: 'uretim-olcu', tur: 'gidisat', baslik: 'Üretim', simge: 'gauge', sira: 1, modul: 'uretim', kaynak: bildiren(veri), ...ek });
+const grafik = (anahtar: string, metin: string, ek: Partial<AnaSayfaKaynagi> = {}): AnaSayfaKaynagi =>
+  ({ anahtar, tur: 'grafik', baslik: metin, simge: 'chart', sira: 100, bolum: 'uretim', kaynak: ekran(metin), ...ek });
 
-describe('AnaSayfa rol panosu (kart 1585)', () => {
+describe('AnaSayfa rol panosu, Komuta merkezi (kart 1585, 4594 a)', () => {
   it('kaynak yoksa ya da islemi yoksa eski kart panosu kalir', () => {
     const k = isKaynagi('plan-is', 'Plan', () => [kalem('a', 'bugun')], { islem: 'plan.yaz' });
     render(<MemoryRouter><AnaSayfa kartlar={KARTLAR} kaynaklar={[k]} islemler={[]} /></MemoryRouter>);
-    expect(screen.queryByRole('region', { name: 'Yönlendirme' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Bugün dikkat' })).toBeNull();
     expect(bolgeler()).toEqual(['Sistem kartı']);
   });
 
-  it('en acil isi yonlendirmeye cikarir, kalanlari moduller arasi aciliyet sirasiyla listeler; satir kaydi acar', () => {
+  it('isleri moduller arasi aciliyet sirasiyla tek akista verir; her satir kaydi acar; gunun ozeti sayar', () => {
     const kaynaklar = [
       isKaynagi('plan-is', 'Plan', () => [kalem('p1', 'hafta'), kalem('p2', 'bugun')]),
-      isKaynagi('kalite-is', 'Kalite', () => [kalem('k1', 'bekliyor', { neden: 'Tezgah onay bekliyor' }), kalem('k2', 'gecikmis')]),
+      isKaynagi('kalite-is', 'Kalite', () => [kalem('k1', 'bekliyor'), kalem('k2', 'gecikmis')]),
     ];
-    render(<MemoryRouter><AnaSayfa kartlar={[]} kaynaklar={kaynaklar} islemler={[]} /></MemoryRouter>);
-    const serit = screen.getByRole('region', { name: 'Yönlendirme' });
-    expect(within(serit).getByText('İş k2')).toBeTruthy();
-    expect(within(serit).getByText(/Hemen bak/)).toBeTruthy();
-    expect(within(serit).getByRole('link', { name: /Aç/ }).getAttribute('href')).toBe('/kayit/k2');
-    expect(satirBasliklari()).toEqual(['İş k1', 'İş p2', 'İş p1']);
-    const liste = screen.getByRole('region', { name: /İşlerim/ });
-    expect(within(liste).getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual(['/kayit/k1', '/kayit/p2', '/kayit/p1']);
+    render(<MemoryRouter><AnaSayfa kartlar={[]} kaynaklar={kaynaklar} islemler={[]} ad="Deneme Kişi" /></MemoryRouter>);
+    expect(dikkatBasliklari()).toEqual(['İş k2', 'İş k1', 'İş p2', 'İş p1']);
+    const akis = screen.getByRole('region', { name: 'Bugün dikkat' });
+    expect(within(akis).getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual(['/kayit/k2', '/kayit/k1', '/kayit/p2', '/kayit/p1']);
+    expect(within(akis).getAllByRole('listitem')[0]?.getAttribute('data-aciliyet')).toBe('gecikmis');
+    expect(screen.getByText('4 iş sizi bekliyor, 1 tanesi gecikmiş.')).toBeTruthy();
+    expect(screen.getByText(/, Deneme Kişi$/)).toBeTruthy();
   });
 
-  it('tur suzgeci yalniz secilen turu gosterir; tek turde suzgec cizilmez', () => {
-    const kaynaklar = [
-      isKaynagi('plan-is', 'Plan', () => [kalem('p0', 'gecikmis'), kalem('p1', 'bugun')]),
-      isKaynagi('stok-is', 'Malzeme', () => [kalem('s1', 'hafta')]),
-    ];
-    render(<MemoryRouter><AnaSayfa kartlar={[]} kaynaklar={kaynaklar} islemler={[]} /></MemoryRouter>);
-    fireEvent.click(screen.getByRole('button', { name: /^Malzeme/ }));
-    expect(satirBasliklari()).toEqual(['İş s1']);
-    fireEvent.click(screen.getByRole('button', { name: /^Tümü/ }));
-    expect(satirBasliklari()).toEqual(['İş p1', 'İş s1']);
+  it('alti isten fazlasi dugmeyle acilir ve kapanir', () => {
+    const k = isKaynagi('plan-is', 'Plan', () => ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((x) => kalem(x, 'bugun')));
+    render(<MemoryRouter><AnaSayfa kartlar={[]} kaynaklar={[k]} islemler={[]} /></MemoryRouter>);
+    expect(dikkatBasliklari()).toHaveLength(6);
+    fireEvent.click(screen.getByRole('button', { name: /2 iş daha/ }));
+    expect(dikkatBasliklari()).toHaveLength(8);
+    fireEvent.click(screen.getByRole('button', { name: /Daha az göster/ }));
+    expect(dikkatBasliklari()).toHaveLength(6);
+  });
+
+  it('is yoksa yolunda der; alinamayan kaynak is yok sayilmaz, adiyla yazilir; yuklenirken is yok demez', () => {
+    render(<MemoryRouter><AnaSayfa kartlar={[]} kaynaklar={[isKaynagi('rota-is', 'Rota', () => [])]} islemler={[]} /></MemoryRouter>);
+    expect(screen.getByText('Her şey yolunda; bekleyen iş yok.')).toBeTruthy();
     cleanup();
 
-    render(<MemoryRouter><AnaSayfa kartlar={[]} kaynaklar={[kaynaklar[0]!]} islemler={[]} /></MemoryRouter>);
-    expect(screen.queryByRole('group', { name: 'İş türü' })).toBeNull();
+    render(<MemoryRouter><AnaSayfa kartlar={[]} kaynaklar={[isKaynagi('rota-is', 'Rota', () => []), isKaynagi('stok-is', 'Malzeme', () => null)]} islemler={[]} /></MemoryRouter>);
+    expect(screen.getByText(/Alınamadı: Malzeme/)).toBeTruthy();
+    cleanup();
+
+    render(<MemoryRouter><AnaSayfa kartlar={[]} kaynaklar={[isKaynagi('plan-is', 'Plan', () => undefined)]} islemler={[]} /></MemoryRouter>);
+    expect(screen.queryByText('Her şey yolunda; bekleyen iş yok.')).toBeNull();
+    expect(screen.getByText('Yükleniyor…')).toBeTruthy();
   });
 
-  it('bos kaynak yolunda satirina duser; alinamayan kaynak is yok sayilmaz, adiyla yazilir', () => {
+  it('halka degeri, plani ve kiyasi yazar; veri yoksa sifir yazmaz ve bos kalir; alinamayan olcu adiyla yazilir', () => {
     const kaynaklar = [
-      isKaynagi('rota-is', 'Rota', () => [], { yolunda: 'Rota onayı bekleyen yok' }),
-      isKaynagi('stok-is', 'Malzeme', () => null),
+      olcuKaynagi(() => [
+        olcu({ plan: 60, kiyas: { etiket: 'dün', deger: 40, iyiYon: 'artis' } }),
+        olcu({ anahtar: 'hurda', ad: 'Hurda', deger: null }),
+      ]),
+      olcuKaynagi(() => null, { anahtar: 'oee-olcu', baslik: 'OEE' }),
+    ];
+    const { container } = render(<MemoryRouter><AnaSayfa kartlar={[]} kaynaklar={kaynaklar} islemler={[]} /></MemoryRouter>);
+    const dolu = screen.getByRole('button', { name: 'Bugün ürettiğim: 46 adet, plan 60 adet, dün 40 adet' });
+    expect(within(dolu).getByText('46')).toBeTruthy();
+    expect(within(dolu).getByText('adet')).toBeTruthy();
+    expect(within(dolu).getByText('/ 60')).toBeTruthy();
+    expect(within(dolu).getByText('dün 40 adet')).toBeTruthy();
+    expect(dolu.closest('li')?.getAttribute('data-yon')).toBe('iyi');
+    const bos = screen.getByRole('button', { name: 'Hurda: veri yok' });
+    expect(within(bos).getByText('—')).toBeTruthy();
+    expect(bos.querySelector('.tc-km-halka-dolgu')).toBeNull();
+    expect(container.textContent).not.toMatch(/(^|\D)0 adet/);
+    expect(screen.getByRole('alert').textContent).toContain('Alınamadı: OEE');
+  });
+
+  it('gecmisi olmayan plansiz olcunun halkasi dolmaz; yuzde olcusu degeriyle dolar', () => {
+    render(<MemoryRouter><AnaSayfa kartlar={[]} kaynaklar={[olcuKaynagi(() => [
+      olcu({ anahtar: 'makine', ad: 'Çalışan makine', deger: 4, birim: 'makine' }),
+      olcu({ anahtar: 'oee', ad: 'OEE', deger: 50, birim: '%' }),
+    ])]} islemler={[]} /></MemoryRouter>);
+    expect(screen.getByRole('button', { name: /^Çalışan makine/ }).querySelector('.tc-km-halka-dolgu')).toBeNull();
+    const yuzde = screen.getByRole('button', { name: /^OEE/ }).querySelector('.tc-km-halka-dolgu');
+    const cevre = Number(yuzde?.getAttribute('stroke-dasharray'));
+    expect(Number(yuzde?.getAttribute('stroke-dashoffset'))).toBeCloseTo(cevre / 2);
+  });
+
+  it('halkaya basinca ayni adli grafik acilir, ikinci basista kapanir', () => {
+    const kaynaklar = [
+      olcuKaynagi(() => [olcu()]),
+      grafik('uretim-grafik', 'Üretim grafiği', { modul: 'uretim' }),
+      grafik('uretim-hurda-grafik', 'Hurda grafiği', { modul: 'uretim' }),
     ];
     render(<MemoryRouter><AnaSayfa kartlar={[]} kaynaklar={kaynaklar} islemler={[]} /></MemoryRouter>);
-    expect(within(screen.getByRole('list', { name: 'Sorunsuz alanlar' })).getByText('Rota onayı bekleyen yok')).toBeTruthy();
-    expect(screen.getByRole('alert').textContent).toContain('Alınamadı: Malzeme');
-    expect(screen.getByText('Bekleyen işiniz yok.')).toBeTruthy();
+    const halka = screen.getByRole('button', { name: /^Bugün ürettiğim/ });
+    fireEvent.click(halka);
+    expect(halka.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('heading', { name: 'Bugün ürettiğim: ayrıntı' }).parentElement?.textContent).toContain('Üretim grafiği');
+    fireEvent.click(halka);
+    expect(screen.queryByRole('heading', { name: 'Bugün ürettiğim: ayrıntı' })).toBeNull();
   });
 
-  it('yukleniyorken is yok demez', () => {
-    render(<MemoryRouter><AnaSayfa kartlar={[]} kaynaklar={[isKaynagi('plan-is', 'Plan', () => undefined)]} islemler={[]} /></MemoryRouter>);
-    expect(screen.queryByText('Bekleyen işiniz yok.')).toBeNull();
-    expect(screen.getByRole('status').textContent).toBe('…');
+  it('makine grafigi canli atolyeye gider; isaretli grafikler once, en cok dort grafik; Yonetim panosu baglantisi', () => {
+    const kaynaklar = [
+      grafik('a-grafik', 'A grafiği'), grafik('b-grafik', 'B grafiği'), grafik('c-grafik', 'C grafiği'),
+      grafik('d-grafik', 'D grafiği', { anaSayfada: true }), grafik('istasyonlar-makine-grafik', 'Makine haritası'),
+      isKaynagi('plan-is', 'Plan', () => []),
+    ];
+    render(<MemoryRouter><AnaSayfa kartlar={[]} kaynaklar={kaynaklar} islemler={[]} /></MemoryRouter>);
+    expect(within(screen.getByRole('region', { name: 'Canlı atölye' })).getByText('Makine haritası')).toBeTruthy();
+    expect(bolgeler().filter((b) => b?.endsWith('grafiği'))).toEqual(['D grafiği', 'A grafiği', 'B grafiği']);
+    expect(screen.getByRole('link', { name: /Yönetim panosu/ }).getAttribute('href')).toBe('/pano');
   });
 
-  it('gidisat olcusunu kiyas ve planla cizer; veri yoksa sifir yazmaz', () => {
-    const g: AnaSayfaKaynagi = { anahtar: 'uretim-olcu', tur: 'gidisat', baslik: 'Üretim', simge: 'gauge', sira: 1, kaynak: bildiren(() => [
-      olcu({ plan: 60, kiyas: { etiket: 'dün', deger: 40, iyiYon: 'artis' } }),
-      olcu({ anahtar: 'hurda', ad: 'Hurda', deger: null }),
-    ]) };
-    render(<MemoryRouter><AnaSayfa kartlar={[]} kaynaklar={[g]} islemler={[]} /></MemoryRouter>);
-    const gidisat = screen.getByRole('region', { name: 'Gidişat' });
-    expect(within(gidisat).getByText('46 adet')).toBeTruthy();
-    expect(within(gidisat).getByText('dün 40 adet').getAttribute('data-yon')).toBe('iyi');
-    expect(within(gidisat).getByRole('img').getAttribute('aria-label')).toContain('Plan 60 adet');
-    expect(within(gidisat).getByText('Veri yok')).toBeTruthy();
+  it('tema dugmesi sahneyi aydinlik ve karanlik arasinda cevirir', () => {
+    const { container } = render(<MemoryRouter><AnaSayfa kartlar={[]} kaynaklar={[isKaynagi('plan-is', 'Plan', () => [])]} islemler={[]} /></MemoryRouter>);
+    const sahne = container.querySelector('.tc-km');
+    expect(sahne?.getAttribute('data-theme')).toBe('dark');
+    fireEvent.click(screen.getByRole('button', { name: /Aydınlık/ }));
+    expect(sahne?.getAttribute('data-theme')).toBe('light');
+    fireEvent.click(screen.getByRole('button', { name: /Karanlık/ }));
+    expect(sahne?.getAttribute('data-theme')).toBe('dark');
   });
 
   it('eski is, uyari ve ozet bolumleri cizilmez (1594 a); sirket ozeti altta kapali, bolumsuz kart yerinde', () => {
@@ -190,28 +242,6 @@ describe('AnaSayfa rol panosu (kart 1585)', () => {
     expect(ozet?.open).toBe(false);
     expect(ozet?.textContent).toContain('Yönetim kartı');
     expect(screen.getByRole('region', { name: 'Sistem kartı' })).toBeTruthy();
-  });
-});
-
-describe('AnaSayfa grafikli pano (kart 1773)', () => {
-  const grafik = (anahtar: string, metin: string, ek: Partial<AnaSayfaKaynagi> = {}): AnaSayfaKaynagi =>
-    ({ anahtar, tur: 'grafik', baslik: metin, simge: 'chart', sira: 100, bolum: 'uretim', kaynak: ekran(metin), ...ek });
-
-  it('grafik kaynagi gorunende gidisat bir bakista kutularina doner; ana sayfa grafikleri acik bolgede, digerleri yalniz panoda', () => {
-    const kaynaklar = [
-      grafik('uretim-grafik', 'Üretim grafiği', { anaSayfada: true }),
-      grafik('bilesen-grafik', 'Bileşen grafiği'),
-      { anahtar: 'uretim-olcu', tur: 'gidisat', baslik: 'Üretim', simge: 'gauge', sira: 1, kaynak: bildiren(() => [olcu({ kiyas: { etiket: 'dün', deger: 40, iyiYon: 'artis' } })]) } satisfies AnaSayfaKaynagi,
-    ];
-    render(<MemoryRouter><AnaSayfa kartlar={[]} kaynaklar={kaynaklar} islemler={[]} /></MemoryRouter>);
-    const bakis = screen.getByRole('list', { name: 'Bir bakışta' });
-    expect(within(bakis).getByText('46 adet')).toBeTruthy();
-    expect(within(bakis).getByText('dün 40 adet').getAttribute('data-yon')).toBe('iyi');
-    expect(screen.queryByRole('region', { name: 'Gidişat' })).toBeNull();
-    const bolge = screen.getByRole('region', { name: 'Gidişat grafikleri' });
-    expect(within(bolge).getByText('Üretim grafiği')).toBeTruthy();
-    expect(screen.queryByText('Bileşen grafiği')).toBeNull();
-    expect(screen.getByRole('link', { name: /Yönetim panosu/ }).getAttribute('href')).toBe('/pano');
   });
 
   it('kademeli gecis: kaynagi olmayan modulun is karti eski bolumuyle kalir, kaynagi olaninki duser', () => {

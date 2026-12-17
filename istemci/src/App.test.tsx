@@ -255,9 +255,9 @@ describe('App modul rotalari', () => {
     expect(anaSayfaKartlari.length).toBeGreaterThan(0);
     expect(anaSayfaKaynaklari.length).toBeGreaterThan(0);
 
-    // Operatörün günü (Arkon kaynağı) her kurulumda vardır; kişiseldir, operatör rolünü rol panosuna geçirir (kart 1585).
+    // Operatörün günü (Arkon kaynağı) her kurulumda vardır; operatör rolü rol panosunda Komuta merkezi düzenini görür (kart 1585, 4594).
     await ac({ ...OPERATOR, roller: ['operator'], islemler: [...OPERATOR.islemler, 'sayfa.uretim-terminali'] }, '/');
-    expect(screen.getByRole('region', { name: /İşlerim/ })).toBeTruthy();
+    expect(await screen.findByRole('region', { name: 'Bugün dikkat' })).toBeTruthy();
     expect(screen.queryByText('Sayfa bulunamadı')).toBeNull();
   });
 

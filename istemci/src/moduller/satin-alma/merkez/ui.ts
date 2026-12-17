@@ -1048,7 +1048,7 @@ export const AYRINTI: { donus: Page; geri: (() => void) | null } = { donus: "req
 const DONUS_ETIKETI: Partial<Record<Page, string>> = { dash: "İş kutusuna dön", requests: "Taleplere dön", rfqs: "Tekliflere dön", orders: "Siparişlere dön" };
 export function geriDugmesiHTML(no: string, etiket?: string): string {
   const l = etiket ?? DONUS_ETIKETI[AYRINTI.donus] ?? "Taleplere dön";
-  return `<div class="sa-geri-serit"><button class="btn sa-geri" data-act="ayrinti-geri"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span>${esc(l)}</span></button><span class="sa-geri-no num">${esc(no)}</span></div>`;
+  return `<div class="sa-geri-serit"><button class="btn sa-geri" data-act="ayrinti-geri"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span>${esc(l)}</span></button>${no ? `<span class="sa-geri-no num">${esc(no)}</span>` : ""}</div>`;
 }
 // Ortak parçalarla çizilen düğme ve menüler (2412-2) merkezin işlemlerini adıyla çağırır; veri, düğmenin data- alanlarıdır.
 /** Kararı onaylar ya da reddeder (ret gerekçesiz yazılmaz). Teklif toplama sayfası (4467 D4a) ve eski onay paneli aynı yolu kullanır. false: yazılmadı. */

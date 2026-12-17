@@ -455,7 +455,7 @@ describe('Mal kabul', () => {
   });
 
   it('4579: ambalaj, parti ve sertifika açılır bölümde; boş kalemde kapalı, kabul reddedilince açılır ve sonra kendiliğinden kapanmaz', async () => {
-    const ozet = { ozet: { id: 901, tur: 'hammadde', kod: 'HM-001', ad: 'Deneme sac', onayDurumu: 'aktif', kullanilabilir: true, birim: 'kg' } } satisfies MalzemeOzetiCevabi;
+    const ozet = { ozet: { id: 901, tur: 'hammadde', kod: 'HM-001', ad: 'Deneme sac', onayDurumu: 'aktif', kullanilabilir: true, birim: 'kg', sktTakipli: false } } satisfies MalzemeOzetiCevabi;
     const ayrinti = { ...AYRINTI, ayar: { kritikSeviye: null, varsayilanAmbalaj: null, varsayilanKonum: null, ambalajlar: [], surum: null } };
     let yanit: 'red' | 'bekle' = 'red';
     const istekler = sunucuKur(DEPOCU, {
@@ -470,7 +470,9 @@ describe('Mal kabul', () => {
     });
     ac('/stok/mal-kabul');
     fireEvent.change(await screen.findByLabelText('Malzeme'), { target: { value: '901' } });
+    expect(await screen.findByText(/Deneme sac · Hammadde · HM-001 · kg/)).toBeTruthy();
     const bolum = (await screen.findByText('Ambalaj, parti ve sertifika')).closest('details')!;
+    // Takipsiz kartta bölüm kapalı kalır.
     expect(bolum.open).toBe(false);
     expect(within(bolum).getByLabelText('Son kullanma tarihi')).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/Sayılan miktar/), { target: { value: '3' } });
@@ -481,6 +483,23 @@ describe('Mal kabul', () => {
     await waitFor(() => expect(istekler.filter((x) => x.yontem === 'POST' && x.yol === '/stok/mal-kabul')).toHaveLength(2));
     expect((within(bolum).getByLabelText('Son kullanma tarihi') as HTMLInputElement).value).toBe('');
     expect(bolum.open).toBe(true);
+  });
+  it('4579: SKT takipli kart seçilince ambalaj, parti ve sertifika bölümü açık gelir (tarih zorunlu)', async () => {
+    const ozet = { ozet: { id: 902, tur: 'sarf', kod: 'SR-002', ad: 'Deneme yağ', onayDurumu: 'aktif', kullanilabilir: true, birim: 'lt', sktTakipli: true } } satisfies MalzemeOzetiCevabi;
+    const ayrinti = { ...AYRINTI, ayar: { kritikSeviye: null, varsayilanAmbalaj: null, varsayilanKonum: null, ambalajlar: [], surum: null } };
+    sunucuKur(DEPOCU, {
+      'GET /stok/konumlar': () => json(200, bosListe satisfies KonumlarCevabi),
+      'GET /stok/mal-kabuller': () => json(200, bosListe satisfies MalKabullerCevabi),
+      'GET /stok/malzemeler/902/ozet': () => json(200, ozet),
+      'GET /stok/malzemeler/902': () => json(200, ayrinti),
+      'GET /stok/malzemeler/902/goz-onerisi': () => json(200, { oneri: null }),
+    });
+    ac('/stok/mal-kabul');
+    const bolum = (await screen.findByText('Ambalaj, parti ve sertifika')).closest('details')!;
+    expect(bolum.open).toBe(false);
+    fireEvent.change(screen.getByLabelText('Malzeme'), { target: { value: '902' } });
+    await waitFor(() => expect(bolum.open).toBe(true));
+    expect((within(bolum).getByLabelText('Son kullanma tarihi') as HTMLInputElement).value).toBe('');
   });
   it('4579: kartın varsayılan ambalajı gelen kalemde ambalaj, parti ve sertifika bölümü açık gelir', async () => {
     const ozet = { ozet: { id: 901, tur: 'hammadde', kod: 'HM-001', ad: 'Deneme sac', onayDurumu: 'aktif', kullanilabilir: true, birim: 'kg' } } satisfies MalzemeOzetiCevabi;

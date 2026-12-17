@@ -390,10 +390,10 @@ const ayrintiDolu = (s: Satir): boolean => s.ambalajTur !== '' || [s.tedarikciPa
 
 function SatirGirdisi({ s, no, konumlar, degistir, sil, belgeTuru, hataVar = false }: { s: Satir; no: number; konumlar: { deger: string; baslik: string }[]; degistir: (d: Partial<Satir>) => void; sil?: () => void; belgeTuru?: string; hataVar?: boolean }) {
   const o = useMalzemeOzeti(s.kart);
-  // 4579 b: ambalaj, parti ve sertifika açılır bölümdedir; doluysa ya da kabul reddedildiyse (ör. SKT takipli kartta tarih yok) açık gelir.
+  // 4579 b: ambalaj, parti ve sertifika açılır bölümdedir; doluysa, kart SKT takipliyse (tarih zorunlu) ya da kabul reddedildiyse açık gelir.
   // Bir kez açılan kapanmaz: prop yeniden false olunca tarayıcının açık bölümü React'ça kapatılmasın.
   const [ayrintiAcik, setAyrintiAcik] = useState(false);
-  const ayrintiGerekli = hataVar || ayrintiDolu(s);
+  const ayrintiGerekli = hataVar || ayrintiDolu(s) || o.data?.ozet.sktTakipli === true;
   useEffect(() => { if (ayrintiGerekli) setAyrintiAcik(true); }, [ayrintiGerekli]);
   const id = o.data?.ozet.id ?? 0;
   const tur = o.data?.ozet.tur ?? null;

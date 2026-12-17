@@ -256,6 +256,13 @@ export function kokAdiDolu(db: Db, adAnahtari: string): Promise<{ id: number } |
   return db.tek('SELECT id FROM ortak_dosyalar_klasor WHERE ust_id IS NULL AND ad_anahtari = $1', [adAnahtari]);
 }
 
+// Sistem kökünün kendisi sayılmaz: eşzamanlı açılışta ilk okumadan sonra işlenen kök "ad dolu" diye reddedilmesin (4517 SA-2b).
+export function baskaKokAdiDolu(db: Db, adAnahtari: string, kaynakTur: string): Promise<{ id: number } | null> {
+  return db.tek(
+    'SELECT id FROM ortak_dosyalar_klasor WHERE ust_id IS NULL AND ad_anahtari = $1 AND kaynak_tur IS DISTINCT FROM $2', [adAnahtari, kaynakTur],
+  );
+}
+
 export function sistemAdiYaz(db: Db, id: number, ad: string, adAnahtari: string): Promise<unknown> {
   return db.sorgu(
     'UPDATE ortak_dosyalar_klasor SET ad = $2, ad_anahtari = $3, surum = surum + 1 WHERE id = $1 AND (ad <> $2 OR ad_anahtari <> $3)',
@@ -313,7 +320,7 @@ export function acilamayanOku(db: Db, tur: string, id: AcilamayanKimligi): Promi
   return db.tek(`SELECT zincir, kisi_id AS "kisiId" FROM ortak_dosyalar_acilamayan WHERE ${KIMLIK_ESIT} FOR UPDATE`, [tur, ...kimlikSutunlari(id)]);
 }
 
-export function acilamayanlar(db: Db): Promise<{ tur: 'firma' | 'siparis' | 'proje' | 'rfq' | 'satin-alma-talebi'; id: AcilamayanKimligi; neden: string; zincir: unknown; zaman: string }[]> {
+export function acilamayanlar(db: Db): Promise<{ tur: 'firma' | 'siparis' | 'proje' | 'rfq' | 'satin-alma-talebi' | 'kalite-gkk'; id: AcilamayanKimligi; neden: string; zincir: unknown; zaman: string }[]> {
   return db.sorgu(
     `SELECT kaynak_tur AS tur, COALESCE(to_jsonb(kaynak_id), to_jsonb(kaynak_anahtar)) AS id, neden, zincir, ${zamanMetni('zaman')} AS zaman
      FROM ortak_dosyalar_acilamayan ORDER BY zaman DESC LIMIT 200`,

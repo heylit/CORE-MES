@@ -32,13 +32,13 @@ export const arsivSorgusu = z.object({ onayBekleyen: bayrak });
 
 // Kayda bağlı (sistem) klasörün kaynağı (kart 3288, ADR 0030 eki): adı kayıttan gelir, kişi adını değiştiremez.
 export const KAYNAK_TURLERI = ['kok', 'firmasiz-projeler', 'firma', 'siparissiz-projeler', 'siparis', 'proje', 'satis-rfq', 'rfq', 'rfq-anlasma', 'fiyatli-formlar',
-  'form-sablonlari', 'form-bolumu', 'satin-alma-kok', 'satin-alma-talebi'] as const;
+  'form-sablonlari', 'form-bolumu', 'satin-alma-kok', 'satin-alma-talebi', 'kalite-gkk-kok', 'kalite-gkk-ay'] as const;
 export type KaynakTuru = (typeof KAYNAK_TURLERI)[number];
 // Klasörü açılan kayıt türleri; kayıt ekranındaki "Klasör" bağlantısı bunlarla sorulur.
 export const KAYIT_TURLERI = ['firma', 'siparis', 'proje', 'rfq'] as const;
 export type KayitTuru = (typeof KAYIT_TURLERI)[number];
-// 4517: "Açılamayan klasörler"de satın alma talebi de durur; kimliği uuid'dir.
-export const ACILAMAYAN_TURLERI = [...KAYIT_TURLERI, 'satin-alma-talebi'] as const;
+// 4517: "Açılamayan klasörler"de satın alma talebi de durur; kimliği uuid'dir. 4589: yazılamayan GKK formu, kimliği mal kabul satırıdır.
+export const ACILAMAYAN_TURLERI = [...KAYIT_TURLERI, 'satin-alma-talebi', 'kalite-gkk'] as const;
 
 export const klasorSemasi = z.object({
   id: z.number().int(),
@@ -166,6 +166,7 @@ export const ayarlarCevabi = z.object({
 });
 export const kayitParametresi = z.object({ tur: z.enum(KAYIT_TURLERI), id });
 export const satinAlmaTalebiParametresi = z.object({ talepId: z.uuid() });
+export const gkkAcilamayanParametresi = z.object({ girisId: id });
 export const topluIsParametresi = z.object({ topluIs: z.uuid() });
 export const kayitSayilari = z.object({ firma: z.number().int().nonnegative(), siparis: z.number().int().nonnegative(), proje: z.number().int().nonnegative() });
 export const mevcutCevabi = z.object({ bagli: z.boolean(), kokVar: z.boolean(), klasorsuz: kayitSayilari });

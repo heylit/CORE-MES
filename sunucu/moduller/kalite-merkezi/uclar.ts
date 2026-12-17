@@ -4,11 +4,13 @@ import {
   kmBelgeParametresi, kmDegisiklikCevabi, kmDegisiklikSorgusu, kmDosyaBaglaGovdesi, kmDosyaCevabi, kmDosyaParametresi,
   kmEmirKaynaklariCevabi, kmEslesmeSayimiCevabi, kmParcaKaynaklariCevabi, kmParcaKaynaklariSorgusu,
   kmHataliBekleyenCevabi, kmHataliKararCevabi, kmHataliKararGovdesi, kmHataliParametresi,
-  kmGirisBekleyenCevabi, kmFasonParametresi, kmFasonGkkKararGovdesi, kmFasonGkkKararCevabi, kmFasonGkkOzetiCevabi, kmKaynaktaMuayeneOnayGovdesi, kmKaynaktaMuayeneOnayCevabi, kmGirisKayitlariCevabi, kmGirisKayitlariSorgusu, kmGirisCevabi, kmGirisGkkGovdesi, kmGirisKararGovdesi, kmGirisParametresi,
+  kmGirisBekleyenCevabi, kmFasonParametresi, kmFasonGkkKararGovdesi, kmFasonGkkKararCevabi, kmFasonGkkOzetiCevabi, kmKaynaktaMuayeneOnayGovdesi, kmKaynaktaMuayeneOnayCevabi, kmGirisKayitlariCevabi, kmGirisKayitlariSorgusu, kmGirisCevabi, kmGirisGkkGovdesi, kmGirisKararGovdesi, kmGirisParametresi, kmGirisPdfSorgusu,
   kmGeriYukleCevabi, kmGeriYukleGovdesi, kmGecmisCevabi, kmIlkParcaBekleyenCevabi, kmIlkParcaCevabi, kmIlkParcaGovdesi, kmIlkParcaParametresi, kmKarantinaKonumlariCevabi, kmKarantinaPartileriCevabi, kmKimlikCevabi, kmOlcuAletleriCevabi, kmOnayGeriAlGovdesi, kmOnaylaCevabi, kmOnaylaGovdesi, kmOzetCevabi, kmSilGovdesi, kmSurumCevabi, kmTamamCevabi, kmTedarikciFirmalariCevabi, kmYazGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import * as servis from './servis.ts';
 import * as fasonGiris from './fason-giris.ts';
+import { gkkFormuDosyasi } from './gkk-formu-pdf.ts';
+import { gkkOrtakDosyayaYazmayiDene } from './gkk-ortak-dosya.ts';
 import {
   kmBalonlarGovdesi, kmGruplarGovdesi, kmKarakteristiklerGovdesi, kmKontrolTablosuGovdesi, kmMerkezBelgeleriCevabi, kmMerkezBelgeSorgusu, kmIlkParcaKaynagiCevabi, kmNumuneCevabi, kmNumunePlaniGecmisiCevabi, kmNumuneIsteGovdesi, kmNumuneKarariGovdesi, kmNumunePlaniCevabi, kmNumunePlaniGovdesi, kmNumunelerCevabi,
   kmOlcumGovdesi, kmOlcumlerCevabi, kmResimCevabi, kmResimEkleGovdesi, kmStudyoEmirParametresi, kmStudyoNumuneParametresi, kmStudyoOzetleriCevabi, kmStudyoParcaCevabi, kmPfmeaCevabi, kmKontrolPlaniYayinlaGovdesi, kmStudyoEsitlemeCevabi, kmPlanKopyalaGovdesi,
@@ -440,6 +442,16 @@ export const uclar: Uc[] = [
     cevap: kmGirisCevabi,
     isle: ({ db, parametre }) => servis.girisKaydiOku(db, parametre.malKabulSatirId),
   }),
+  // 4588: GKK formu PDF'i (ortak form bandı); formu açanla aynı yetki. GET yazmaz.
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/giris/:malKabulSatirId/pdf',
+    yetki: 'kalite-merkezi.onayla',
+    parametre: kmGirisParametresi,
+    sorgu: kmGirisPdfSorgusu,
+    cevap: ikiliCevap,
+    isle: ({ db, parametre, sorgu }) => gkkFormuDosyasi(db, parametre.malKabulSatirId, sorgu.bos === '1'),
+  }),
   uc({
     yontem: 'POST',
     yol: '/kalite-merkezi/giris/:malKabulSatirId/gkk',
@@ -448,7 +460,12 @@ export const uclar: Uc[] = [
     parametre: kmGirisParametresi,
     govde: kmGirisGkkGovdesi,
     cevap: kmGirisCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => servis.girisGkk(db, kullanici, parametre.malKabulSatirId, govde),
+    // 4589 b: dolu GKK formu Ortak Dosyalar'a; yazılamazsa GKK sürer, açılamayan listesine düşer.
+    isle: async ({ db, kullanici, parametre, govde, denetimEki }) => {
+      const cevap = await servis.girisGkk(db, kullanici, parametre.malKabulSatirId, govde);
+      await gkkOrtakDosyayaYazmayiDene(db, kullanici, parametre.malKabulSatirId, denetimEki);
+      return cevap;
+    },
   }),
   uc({
     yontem: 'POST',
@@ -458,7 +475,12 @@ export const uclar: Uc[] = [
     parametre: kmGirisParametresi,
     govde: kmGirisKararGovdesi,
     cevap: kmGirisCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => servis.girisKarari(db, kullanici, parametre.malKabulSatirId, govde),
+    // 4589 b: dolu GKK formu Ortak Dosyalar'a; yazılamazsa GKK sürer, açılamayan listesine düşer.
+    isle: async ({ db, kullanici, parametre, govde, denetimEki }) => {
+      const cevap = await servis.girisKarari(db, kullanici, parametre.malKabulSatirId, govde);
+      await gkkOrtakDosyayaYazmayiDene(db, kullanici, parametre.malKabulSatirId, denetimEki);
+      return cevap;
+    },
   }),
   uc({
     yontem: 'GET',

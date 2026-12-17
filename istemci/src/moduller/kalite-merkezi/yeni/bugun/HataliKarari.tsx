@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import type { KmHataliBekleyenCevabi, KmHataliKararCevabi, KmHataliKararGovdesi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
-import { CokSatir, Dugme, OnayPenceresi, Secim, Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, OnayPenceresi, Secim, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
@@ -33,7 +33,11 @@ const saat = (zaman: string): string => new Date(zaman).toLocaleString('tr-TR', 
 // 1034, 1038 a: terminalde "Hatalı" ile ayrılan parça kalite kararını bekler. Karar aynı işlemde NCR açar (numarası NCR formundaki gibi
 // sıradaki numara); rework planlamaya düşer, hurda ve red kolu kapatır, kabul ve şartlı kabul parçayı ana partiye katar (1211; şartlı
 // kabulde şart notu zorunludur, stok şartlı olur). Liste yalnız onaylayabilen kişide istenir ve görünür.
-export function HataliKarari({ ncrler }: { ncrler: readonly { no?: unknown }[] }) {
+export type HataliKayit = Kayit;
+export const hataliMakine = makineMetni;
+export const hataliSaat = saat;
+// 4591: satırlar Bugün'ün ortak tablosundadır; kanca satırları, satır düğmesini ve karar penceresini verir.
+export function useHataliKarari(ncrler: readonly { no?: unknown }[], etkin: boolean) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const git = useNavigate();
@@ -48,7 +52,7 @@ export function HataliKarari({ ncrler }: { ncrler: readonly { no?: unknown }[] }
   const liste = useQuery({
     queryKey: HATALI_ANAHTARI,
     queryFn: () => api.get<KmHataliBekleyenCevabi>('/kalite-merkezi/hatali/bekleyenler'),
-    refetchInterval: YOKLAMA_MS,
+    refetchInterval: YOKLAMA_MS, enabled: etkin,
   });
   const gonder = useMutation({
     // Karar bir kezdir ve tekrar korumalıdır: cevabı kaybolan gönderim aynı kimlik ve aynı NCR kimliğiyle yinelenir.
@@ -68,7 +72,6 @@ export function HataliKarari({ ncrler }: { ncrler: readonly { no?: unknown }[] }
   });
 
   const kayitlar = liste.data?.kayitlar ?? [];
-  if (kayitlar.length === 0) return null;
   const ac = (k: Kayit) => { kararYaz(''); ciddiyetYaz(''); notYaz(''); eksikGosterYaz(false); seciliYaz(k); };
   const onayla = () => {
     if (secili === null) return;
@@ -79,26 +82,12 @@ export function HataliKarari({ ncrler }: { ncrler: readonly { no?: unknown }[] }
     });
   };
 
-  return (
-    <section className="tc-km1-grup" aria-label="Hatalı parça kararı">
-      <h3 className="tc-km1-grup-baslik">
-        <Simge ad="alert" /> Hatalı parça kararı <span className="tc-km1-soluk">{kayitlar.length}</span>
-      </h3>
-      <ul className="tc-km1-liste">
-        {kayitlar.map((k) => (
-          <li key={k.id} className="tc-km1-gorev" data-oncelik="1">
-            <div className="tc-km1-gorev-metin">
-              <b>{k.uretimEmri.emirNo} | Op {k.isEmri.opNo} | {k.uretimEmri.parcaNo}</b>
-              <small>
-                Makine: {makineMetni(k)} | {k.hurdaNedeni.ad} | {k.adet} adet | {k.kisi.ad ?? `#${String(k.kisi.id)}`}, {saat(k.zaman)}{k.aciklama ? ` | ${k.aciklama}` : ''}
-              </small>
-            </div>
-            <span className="tc-km1-gorev-eylem">
-              <Dugme tur="birincil" disabled={gonder.isPending} onClick={() => { ac(k); }}>Karar ver</Dugme>
-            </span>
-          </li>
-        ))}
-      </ul>
+  const islem = (k: Kayit) => (
+    <span className="tc-km1-gorev-eylem">
+      <Dugme tur="ikincil" disabled={gonder.isPending} onClick={() => { ac(k); }}>Karar ver</Dugme>
+    </span>
+  );
+  const pencere = (
       <OnayPenceresi
         acik={secili !== null} baslik="Hatalı parça kararı" onayMetni="Kararı yaz" tehlikeli={karar === 'hurda' || karar === 'red'} yukleniyor={gonder.isPending}
         onayla={onayla} vazgec={() => { seciliYaz(null); }}
@@ -125,6 +114,6 @@ export function HataliKarari({ ncrler }: { ncrler: readonly { no?: unknown }[] }
           </>
         )}
       </OnayPenceresi>
-    </section>
   );
+  return { kayitlar, islem, pencere };
 }
