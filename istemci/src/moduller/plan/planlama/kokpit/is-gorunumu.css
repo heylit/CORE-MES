@@ -112,6 +112,9 @@
 .tc-pyq-km-tasan { position: absolute; inset-block-end: var(--pay-ince); z-index: 2; padding: 0 var(--b-1); border-radius: var(--yari-1); background: var(--panel-solid); color: var(--muted); font-size: var(--yazi-xs); }
 .tc-pyq-km-tasan[data-yon="once"] { inset-inline-start: var(--pay-ince); }
 .tc-pyq-km-tasan[data-yon="sonra"] { inset-inline-end: var(--pay-ince); }
+/* 4567: yazının sığmadığı dar çubuk yazısızdır (ad ve süre ipucunda); kırpılmış harfler yan çubuğun yazısıyla karışmasın. */
+.tc-pyq-km-cubuk { container-type: inline-size; }
+@container (max-width: 44px) { .tc-pyq-km-cubuk > b, .tc-pyq-km-cubuk > small { display: none; } }
 /* Dar şeritte yalnız gün başı yazılır, ara saat çizgileri yazısız kalır. */
 @container (max-width: 560px) { .tc-pyq-km-gun:not([data-gun]) > small { display: none; } }
 /* Telefonda (kayıt kartı) zaman şeridi kart eninden geniş çizilir ve yana kayar; çubuk en az dokunma payı kadar. */
