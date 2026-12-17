@@ -336,6 +336,34 @@ describe('SmartES iş emri alımı (4531 D3, gerçek PostgreSQL)', () => {
     await tamam(c.yazan, 'POST', '/smartes/eksik-emirler/ORN-W4E2/al', { elle: [], projeId: null });
     const proje = async (no: string) => (await o().sahip.tek<{ p: number | null }>('SELECT proje_id AS p FROM uretim_emri WHERE smartes_no = $1', [no]))?.p;
     assert.deepEqual([await proje('ORN-W4E1'), await proje('ORN-W4E2')], [p, null]);
+    // Test d3 1: SmartES projesi aktif CORE projesiyle eşleşse de "Projesiz" (null) seçimi geçerlidir; emir projesiz açılır.
+    for (const op of ['TRX10', 'ORNFB10', 'TRX20']) await aynaya({ takip: 'ORN-W4E3', stok: 'ORN-SK-1', op, proje: 'orn.p9' });
+    const v = await tamam<{ gruplar: { grup: string; coreProje: { id: number } | null }[] }>(c.yazan, 'GET', '/smartes/eksik-emirler?sayfaBoyu=100');
+    assert.equal(v.gruplar.find((x) => x.grup === 'ORN-W4E3')?.coreProje?.id, p, 'eşleşme var');
+    await tamam(c.yazan, 'POST', '/smartes/eksik-emirler/ORN-W4E3/al', { elle: [], projeId: null });
+    assert.equal(await proje('ORN-W4E3'), null);
+  });
+
+  test('4584 md4 (Test d3): proje seçenekleri üretim emri açma yetkisi ister (403); yetkili yalnız aktif projeleri görür', async () => {
+    const id = await o().vt.tx((db) => yoneticiOlustur(db, { ad: 'ORN proje izleyici', kullaniciAdi: 'proje-izleyici', parola: PAROLA }));
+    await o().sahip.sorgu("INSERT INTO rol (kod, ad) VALUES ('proje_izleyici', 'proje_izleyici')");
+    await o().sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) SELECT id, 'sayfa.smartes' FROM rol WHERE kod = 'proje_izleyici'");
+    await o().sahip.sorgu("UPDATE kisi_rolu SET rol_id = (SELECT id FROM rol WHERE kod = 'proje_izleyici') WHERE kisi_id = $1", [id]);
+    const izleyici = await giris('proje-izleyici');
+    // Yalnız emir açma yetkili (SmartES eşleme yazma yetkisi yok) kişi listeyi alır.
+    const acanId = await o().vt.tx((db) => yoneticiOlustur(db, { ad: 'ORN proje acan', kullaniciAdi: 'proje-acan', parola: PAROLA }));
+    await o().sahip.sorgu("INSERT INTO rol (kod, ad) VALUES ('proje_acan', 'proje_acan')");
+    await o().sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) SELECT id, i FROM rol, unnest(ARRAY['sayfa.smartes', 'uretim-emirleri.emir-ac']) AS i WHERE kod = 'proje_acan'");
+    await o().sahip.sorgu("UPDATE kisi_rolu SET rol_id = (SELECT id FROM rol WHERE kod = 'proje_acan') WHERE kisi_id = $1", [acanId]);
+    const acan = await giris('proje-acan');
+    const yol = '/smartes/eksik-emirler/proje-secenekleri';
+    assert.equal((await istek(izleyici, 'GET', yol)).statusCode, 403);
+    const v = await tamam<{ projeler: { id: number; kod: string }[] }>(acan, 'GET', yol);
+    const durumlar = await o().sahip.sorgu<{ id: number; durum: string }>('SELECT id, durum FROM projeler_proje');
+    const aktifler = new Set(durumlar.filter((d) => d.durum === 'aktif').map((d) => d.id));
+    assert.ok(v.projeler.length > 0);
+    assert.ok(v.projeler.every((x) => aktifler.has(x.id)), 'yalnız aktif');
+    assert.ok(durumlar.some((d) => d.durum !== 'aktif' && !v.projeler.some((x) => x.id === d.id)), 'aktif olmayan proje listede yok');
   });
 
   test('4583: sekme SmartES bilgilerini grup değeri olarak verir (tekil istasyon/makine, en çok üretilen ve ilerleme, en erken tarih, en geç güncelleme; pasif satır sayılmaz)', async () => {

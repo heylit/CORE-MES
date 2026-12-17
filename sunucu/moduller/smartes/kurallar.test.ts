@@ -774,6 +774,10 @@ describe('4531 D2: iş emri aynası kuralları', () => {
   test('satır kimlik ve numarasız okunmaz; adetler eksi olamaz, bayraklar yoksa false', () => {
     // 4584 md4: proje PROJECT_ID ile listeden; liste yoksa (okunamadı) bilinmiyor, projesiz satır her zaman bilinir.
     const projeler = projeListesiOku([{ ID: '7', CODE: ' ORN.P1 ', NAME: 'ORN' }, { ID: 'x', CODE: 'ORN.P2' }])!;
+    // Test d3 2: 50 karakterden uzun kod (göç CHECK 1-50) listeye girmez; ayna yazımı düşmez.
+    const uzun = projeListesiOku([{ ID: '8', CODE: 'O'.repeat(51) }, { ID: '9', CODE: 'O'.repeat(50) }])!;
+    assert.equal(uzun.has(8), false);
+    assert.equal(uzun.get(9), 'O'.repeat(50));
     assert.deepEqual([...projeler], [[7, 'ORN.P1']]);
     assert.equal(projeListesiOku([{ NO: '1' }]), null);
     const pr = (h: Record<string, string>, l: ReadonlyMap<number, string> | null) => { const x = aynaSatiriOku({ ID: '1', WORKORDER_NO: 'ORN-W1', ...h }, new Map(), l); return [x?.proje, x?.projeBilinmiyor]; };
