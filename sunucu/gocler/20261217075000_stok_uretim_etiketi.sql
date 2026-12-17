@@ -28,8 +28,8 @@ CREATE TRIGGER stok_uretim_etiketi_bosaltma_yok BEFORE TRUNCATE ON stok_uretim_e
   FOR EACH STATEMENT EXECUTE FUNCTION yalniz_ekleme();
 
 CREATE TABLE stok_uretim_etiketi_teslim (
-  etiket_id int NOT NULL CONSTRAINT stok_uretim_etiketi_teslim_etiket_var REFERENCES stok_uretim_etiketi ON DELETE RESTRICT,
-  teslim_id int NOT NULL CONSTRAINT stok_uretim_etiketi_teslim_teslim_var REFERENCES stok_teslim ON DELETE RESTRICT,
+  etiket_id int NOT NULL CONSTRAINT stok_uretim_etiketi_teslim_etiket_var REFERENCES stok_uretim_etiketi,
+  teslim_id int NOT NULL CONSTRAINT stok_uretim_etiketi_teslim_teslim_var REFERENCES stok_teslim,
   miktar numeric(14,3) NOT NULL CONSTRAINT stok_uretim_etiketi_teslim_miktar_pozitif CHECK (miktar > 0),
   PRIMARY KEY (etiket_id, teslim_id)
 );
