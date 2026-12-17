@@ -700,6 +700,28 @@ export function kaynakDegisimIhlali(isEmri: { durum: IsEmriDurumu; kaynakTuru: I
   return isEmri.durum === 'bekliyor' ? null : KAYNAK_BEKLEYENDE;
 }
 
+// 4549 D4: başlamamış iş emrinin adı, türü ve süreleri düzenlenir; çalışan iş emrinde yalnız kaynak değişir (D2-D3 uçları). Tür değişimi
+// türden türeyen anlamı kaydırır (kontrol adımı, fason kontrol eşleşmesi, SmartES OperationCode): kontrol, fason, rework ve tamir adımında
+// tür değişmez; kontrol türüne (GKK, KYM) geçiş de yoktur (Risk D4 R1).
+export const DUZENLE_BEKLEYENDE = 'Başlamış iş emrinde yalnız makine değişir.';
+export const TUR_DEGISMEZ = 'Bu adımın türü değişmez.';
+export const EMIR_TESLIM_BAGLI = 'Teslim sipariş terminine bağlı; buradan değişmez.';
+export const BASLANGIC_TESLIMDEN_SONRA = 'Başlangıç teslimden sonra olamaz.';
+export function isEmriDuzenlemeIhlali(i: {
+  durum: IsEmriDurumu; tur: IsEmriTuru; kontrolDisi: boolean; ekAciklama: string | null; operasyonTipiId: number; fasonFirmaId: number | null; fasonFirmasiz: boolean;
+}, yeniTipId: number | undefined, kontrolTipleri: readonly number[]): string | null {
+  if (i.durum !== 'bekliyor') return DUZENLE_BEKLEYENDE;
+  if (yeniTipId === undefined || yeniTipId === i.operasyonTipiId) return null;
+  if (i.tur === 'rework' || i.tur === 'tamir' || kontrolAdimiMi(i) || fasonMu(i) || kontrolTipleri.includes(yeniTipId)) return TUR_DEGISMEZ;
+  return null;
+}
+export function emirDuzenlemeIhlali(e: { teslimBagli: boolean; teslim: string | null; baslangic: string | null }, g: { teslim?: string | null; baslangic?: string | null }): string | null {
+  if (g.teslim !== undefined && g.teslim !== e.teslim && e.teslimBagli) return EMIR_TESLIM_BAGLI;
+  const baslangic = g.baslangic === undefined ? e.baslangic : g.baslangic;
+  const teslim = g.teslim === undefined ? e.teslim : g.teslim;
+  return baslangic !== null && teslim !== null && baslangic > teslim ? BASLANGIC_TESLIMDEN_SONRA : null;
+}
+
 // UE-URY: açılmış emirde adımın üretim yeri (içeride ya da fason) yalnız adım başlamadan ve fasona parça gitmeden değişir; rota değişmez.
 export type UretimYeri = 'ic' | 'fason';
 // 4298: dış kontrol adımı kaynaksızdır (kısıt); yeri rotada seçilir, emirde değişirse kısıt satırı reddederdi.

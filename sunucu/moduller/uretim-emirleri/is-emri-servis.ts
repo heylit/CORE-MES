@@ -25,7 +25,7 @@ import { EMIR_TURU_ADLARI, PARTI_ROTASI_GECERSIZ } from '#paylasilan/sozlesme/em
 import { kisiAdlari, kisiSecenekleri } from '../kisiler/disari.ts';
 import { dosyaTutamagi, denetimSatiri } from '../dosya/disari.ts';
 import type { DenetimSecimi } from '#cekirdek/uc.ts';
-import type { MuayeneBelgeBaglaGovdesi, MuayeneBelgeleriCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { MuayeneBelgeBaglaGovdesi, MuayeneBelgeleriCevabi, IsEmriDuzenleGovdesi, EmirDuzenleGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denemeIsaretliKimlikler, numaraAl, sistemAyariOku } from '../ayarlar/disari.ts';
 import { kayitlarinKucukResimleri } from '../belge-merkezi/disari.ts';
 import { acilisParcaRevizyonu, parcaRevizyonuDurumu } from './parca-revizyonu.ts';
@@ -35,7 +35,7 @@ import { emrinHazirlikGorevleriniAc, isEmriHazirligiEkle } from './hazirlik-gore
 import { kalemTakviminiKilitle, siparisAyrintisi, siparisinSatirOzetleri, siparisKilitliAyrinti, siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import {
   adimSonKurulumAni, EMIR_YOK, IKAME_BASKA, IKAME_BILESEN_YOK, IKAME_CAKISMA, IS_EMRI_YOK, KAYNAK_YOK, acikEmirIhlali, arsivdeFasonDonusuAcik, adimliOzetSay, adimliIptalIhlali, hataliDurduMu, kaynakSuresi, fasonDonusIhlali, fasonGidisIhlali, fasonTamamIhlali,
-  gorunenDurum, guvenliUygula, isEmriFarki, rotayiEmreCevir, oneDusenYeniAdimlar, yeniAdimOndeIletisi, isEmirleriIhlali, kaynakDegisimIhlali, adayListesiIhlali, ADAY_BIRINCIL, kisininIstasyonu, siparisSatiriIhlali, oncelikDegisimIhlali, turDegisimIhlali, TUR_PROJESIZ, partiTuruIhlali, farkliRotaliBolmeIhlali, farkliRotaYururlukteDegilIletisi, farkliRotaRezerveliIletisi, kalemTeslimi, fazlaAcilisUyarisi, partiIhlali, teslimBaglaIhlali, malzemeIhtiyaci, planaAlIhlali, siradakiFasonAdimi, siradakiIsEmri, teslimIhlali,
+  gorunenDurum, guvenliUygula, isEmriFarki, rotayiEmreCevir, oneDusenYeniAdimlar, yeniAdimOndeIletisi, isEmirleriIhlali, kaynakDegisimIhlali, adayListesiIhlali, ADAY_BIRINCIL, isEmriDuzenlemeIhlali, emirDuzenlemeIhlali, DUZENLE_BEKLEYENDE, EMIR_TESLIM_BAGLI, kisininIstasyonu, siparisSatiriIhlali, oncelikDegisimIhlali, turDegisimIhlali, TUR_PROJESIZ, partiTuruIhlali, farkliRotaliBolmeIhlali, farkliRotaYururlukteDegilIletisi, farkliRotaRezerveliIletisi, kalemTeslimi, fazlaAcilisUyarisi, partiIhlali, teslimBaglaIhlali, malzemeIhtiyaci, planaAlIhlali, siradakiFasonAdimi, siradakiIsEmri, teslimIhlali,
   BIRLESME_ADIMI_YOK, BIRLESME_PLANI_KOLDA, BOLME_ADET, BOLME_ADIM_YOK, BOLME_BASLAMIS, DAGITIM_ACIK_KOL, PARTI_BOL_KAPALI, UST_KAYIT_ISLEM, dagitimIhlali, ustKaydinGorunenDurumu, ustKaydinOzeti, dagitimSonrasiAna, BOLME_BIRLESME_ADIMI, BOLME_URETILMIS, EK_ADIM_OP, birlesmeBeklemeIhlali, birlesmePlaniIhlali, birlesmePlaniKaldirIhlali, birlestirmeIhlali, bolmeIhlali, ekAdimIhlali,
   ekAdimKaldirIhlali, kartAdimi, kartDagilimi, type KartDagilimi, kartSiniri, kolBaslamaIhlali, kolEmirNo, refakatIhlali, refakatQrMetni,
   BILESEN_GECERSIZ, IS_EMRI_BAGLI_KAYIT, IS_EMRI_MALIYETI_DONDURULMUS, IS_EMRI_SIPARISE_BAGLI, IS_EMRI_STOK_HAREKETLI, ROTASIZ_EMIR_KAPALI, PROJE_GECERSIZ, PROJE_ZORUNLU, adaySatirlar, bilesenOlabilirMi, kendiligindenSatir, projeZorunluMu, rotasizAdimDegisimIhlali, rotasizAdimEkleIhlali, URETIM_YERI_BASLAMIS, uretimYeriIhlali, fasonBeklemesi, motorFasonBeklemesi, beklemeKalaniSaat, beklemeBitisi, muayeneBeklemesi, disKontrolGecenGun, adimAdetleri,
@@ -1186,6 +1186,48 @@ export async function adimAdaylari(db: Db, kullanici: Kullanici, id: number, opN
     }
   }
   await s.emirSurumuArttir(db, id);
+  await isEmirleriDegistiBildir(db, { uretimEmriId: id, kisiId });
+}
+
+// 4549 D4: başlamamış iş emrinin adı, türü ve süreleri (rotalı emirde de; rota satırı değişmez). Çalışan iş emrinde yalnız kaynak değişir.
+export async function isEmriDuzenle(db: Db, kullanici: Kullanici, id: number, g: IsEmriDuzenleGovdesi): Promise<void> {
+  const kisiId = islemDenetle(kullanici, ['uretim-emirleri.adim-yaz']);
+  const e = await kilitliUstEmir(db, id);
+  surumDenetle(e, g.surum);
+  const acik = acikEmirIhlali(e.durum, e.arsiv);
+  if (acik !== null) throw cakisma(acik);
+  const i = (await s.isEmirleriGetir(db, [id])).find((x) => x.opNo === g.opNo);
+  if (i === undefined) throw bulunamadi(IS_EMRI_YOK);
+  const tipler = await operasyonTipleri(db, { pasiflerDahil: true });
+  // Yeni tür aktif olmalı; adımın bugünkü (pasifleşmiş olabilir) türünü yeniden yazmak serbesttir (Risk D4a notu 1).
+  if (g.operasyonTipiId !== undefined && g.operasyonTipiId !== i.operasyonTipiId && !tipler.some((t) => t.id === g.operasyonTipiId && t.aktif)) throw dogrulama(KAYNAK_YOK, 'operasyonTipiId');
+  const kontrolTipleri = tipler.filter((t) => t.grup === 'KAL' && (t.kod === GKK_TIPI || t.kod === KAYNAKTA_MUAYENE_TIPI)).map((t) => t.id);
+  const ihlal = isEmriDuzenlemeIhlali(i, g.operasyonTipiId, kontrolTipleri);
+  if (ihlal !== null) throw cakisma(ihlal);
+  const yazildi = await s.bekleyenIsEmriIceriginiYaz(db, i.id, {
+    ad: g.ad ?? i.ad, operasyonTipiId: g.operasyonTipiId ?? i.operasyonTipiId,
+    ayarSuresiDk: g.ayarSuresiDk !== undefined ? g.ayarSuresiDk : i.ayarSuresiDk, birimSureDk: g.birimSureDk !== undefined ? g.birimSureDk : i.birimSureDk,
+  });
+  if (yazildi === null) throw cakisma(DUZENLE_BEKLEYENDE);
+  await s.emirSurumuArttir(db, id);
+  await isEmirleriDegistiBildir(db, { uretimEmriId: id, kisiId });
+}
+
+// 4549 D4: üretim emrinin başlangıç, teslim ve açıklaması. Siparişe bağlı teslim buradan değişmez (bağ termin önerisi yolundadır).
+export async function emirDuzenle(db: Db, kullanici: Kullanici, id: number, g: EmirDuzenleGovdesi): Promise<void> {
+  const kisiId = islemDenetle(kullanici, ['uretim-emirleri.duzenle']);
+  const e = await kilitliUstEmir(db, id);
+  surumDenetle(e, g.surum);
+  const acik = acikEmirIhlali(e.durum, e.arsiv);
+  if (acik !== null) throw cakisma(acik);
+  const ihlal = emirDuzenlemeIhlali(e, g);
+  if (ihlal === EMIR_TESLIM_BAGLI) throw cakisma(ihlal);
+  if (ihlal !== null) throw dogrulama(ihlal, 'baslangic');
+  const yazildi = await s.emirAlanlariYaz(db, id, g.surum, {
+    baslangic: g.baslangic === undefined ? e.baslangic : g.baslangic, teslim: g.teslim === undefined ? e.teslim : g.teslim,
+    aciklama: g.aciklama === undefined ? e.aciklama : g.aciklama || null,
+  });
+  if (yazildi === null) throw eskiSurum();
   await isEmirleriDegistiBildir(db, { uretimEmriId: id, kisiId });
 }
 
