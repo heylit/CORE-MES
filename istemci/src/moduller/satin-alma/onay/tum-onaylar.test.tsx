@@ -100,7 +100,7 @@ describe('4421, 4436: Onaylar tablosu', () => {
 
   it('bekleyen önce, kararlar yeniden eskiye; aralık dışı (60 gün önce) karar varsayılan aralıkta yok; vekaletli karar eki', () => {
     expect(nolar()).toEqual(['T-c', 'T-b', 'T-a']);
-    expect(tablo().getByText('vekaleten Deneme Müdür adına')).toBeTruthy();
+    expect(tablo().getByText(/vekaleten Deneme Müdür adına/)).toBeTruthy();
   });
 
   it('süzgeçler: Yalnız vekaleten yalnız vekaletli kararı bırakır; durum seçimi yalnız o durumu', () => {
@@ -164,18 +164,21 @@ describe('4421, 4436: Onaylar tablosu', () => {
     render(<MemoryRouter><TumOnaylar /></MemoryRouter>);
   };
 
-  it('4454 T1: her kalem bir satır; talep no, RFQ no ve talep eden her satırda; Onayla ve Reddet yalnız onayın ilk satırında', () => {
+  // 4539: her bilgi kendi sütununda; kalem hücresinde miktar, tutar hücresinde birim fiyat yazılmaz.
+  it('4454 T1, 4539: her kalem bir satır; talep no, RFQ no ve talep eden her satırda kendi sütununda; Onayla ve Reddet yalnız onayın ilk satırında', () => {
     ikiKalemli(false);
     const [k1, k2] = [satir('k:e:k1'), satir('k:e:k2')];
     for (const tr of [k1, k2]) {
       expect(hucre(tr, 'no')).toContain('T-e');
-      expect(hucre(tr, 'no')).toContain('RFQ-ORN-1');
-      expect(hucre(tr, 'no')).toContain('Deneme İsteyen');
+      expect(hucre(tr, 'no')).not.toContain('RFQ-ORN-1');
+      expect(hucre(tr, 'rfq')).toBe('RFQ-ORN-1');
       expect(hucre(tr, 'talep-eden')).toBe('Deneme İsteyen');
       expect(hucre(tr, 'firma')).toBe('Deneme Tedarikçi');
     }
-    expect([hucre(k1, 'kalem'), hucre(k2, 'kalem')]).toEqual(['Deneme kalem10 adet', 'Deneme ikinci kalem4 kg']);
-    expect([hucre(k1, 'tutar'), hucre(k2, 'tutar')]).toEqual(['100 TL10,00 TL / adet', '20 TL5,00 TL / kg']);
+    expect([hucre(k1, 'kalem'), hucre(k2, 'kalem')]).toEqual(['Deneme kalem', 'Deneme ikinci kalem']);
+    expect([hucre(k1, 'miktar'), hucre(k2, 'miktar')]).toEqual(['10 adet', '4 kg']);
+    expect([hucre(k1, 'tutar'), hucre(k2, 'tutar')]).toEqual(['100 TL', '20 TL']);
+    expect([hucre(k1, 'birim-fiyat'), hucre(k2, 'birim-fiyat')]).toEqual(['10,00 TL / adet', '5,00 TL / kg']);
     expect(within(k1!).getByRole('button', { name: 'Onayla: T-e' })).toBeTruthy();
     expect(within(k2!).queryByRole('button')).toBeNull();
     expect(tablo().getAllByRole('button', { name: 'Onayla: T-e' })).toHaveLength(1);
@@ -184,17 +187,18 @@ describe('4421, 4436: Onaylar tablosu', () => {
 
   it('4454 T1: karşılaştırma sütunu en ucuzu, daha ucuz teklifi ve tek teklifi yazar', () => {
     ikiKalemli(false);
-    expect(hucre(satir('k:e:k1'), 'kars')).toBe('En ucuzsonraki teklif +%20');
-    expect(hucre(satir('k:e:k2'), 'kars')).toBe('Daha ucuzu varDeneme İkinci Tedarikçi %67 ucuz');
+    expect(hucre(satir('k:e:k1'), 'kars')).toBe('En ucuzsonraki +%20');
+    expect(hucre(satir('k:e:k2'), 'kars')).toBe('Ucuzu var%67 pahalı');
+    expect(satir('k:e:k2')!.querySelector('td[data-sutun="kars"] .sa-onay-kars')?.getAttribute('title')).toBe('Daha ucuzu var: Deneme İkinci Tedarikçi %67 ucuz');
     expect(hucre(satir('k:c:k1'), 'kars')).toBe('Tek teklif');
   });
 
   it('4454 T2: bölünmüş kararda her kalem kendi tedarikçisini ve tutarını yazar', () => {
     ikiKalemli(true);
     const [k1, k2] = [satir('k:e:k1'), satir('k:e:k2')];
-    expect([hucre(k1, 'firma'), hucre(k1, 'tutar')]).toEqual(['Deneme Tedarikçi', '100 TL10,00 TL / adet']);
-    expect([hucre(k2, 'firma'), hucre(k2, 'tutar')]).toEqual(['Deneme İkinci Tedarikçi', '12 TL3,00 TL / kg']);
-    expect(hucre(k2, 'kars')).toBe('En ucuzsonraki teklif +%67');
+    expect([hucre(k1, 'firma'), hucre(k1, 'tutar')]).toEqual(['Deneme Tedarikçi', '100 TL']);
+    expect([hucre(k2, 'firma'), hucre(k2, 'tutar')]).toEqual(['Deneme İkinci Tedarikçi', '12 TL']);
+    expect(hucre(k2, 'kars')).toBe('En ucuzsonraki +%67');
   });
 
   it('4465: firma unvanı tek satırda kısalır, tam adı ipucunda; tablo yana uzamaz', () => {
@@ -216,7 +220,7 @@ describe('4421, 4436: Onaylar tablosu', () => {
     const tr = satir('t:2:k1');
     expect([hucre(tr, 'firma'), hucre(tr, 'tutar'), hucre(tr, 'kars')]).toEqual(['—Girilmemiş', '—Girilmemiş', '—Girilmemiş']);
     expect(hucre(tr, 'miktar')).toBe('10 adet');
-    expect([hucre(satir('o:o1:k1'), 'firma'), hucre(satir('o:o1:k1'), 'tutar')]).toEqual(['Deneme Tedarikçi', '100 TL10,00 TL / adet']);
+    expect([hucre(satir('o:o1:k1'), 'firma'), hucre(satir('o:o1:k1'), 'tutar')]).toEqual(['Deneme Tedarikçi', '100 TL']);
   });
 
   it('4454 T4: süzme onayın ilk kalemini gizlerse Onayla ve kalın çizgi görünen ilk satıra geçer', () => {
@@ -253,8 +257,8 @@ describe('4421, 4436: Onaylar tablosu', () => {
     S.suppliers = { ...S.suppliers, f3: { id: 'f3', name: 'Deneme Üçüncü Tedarikçi' } as Supplier };
     bump();
     render(<MemoryRouter><TumOnaylar /></MemoryRouter>);
-    expect(hucre(satir('k:e:k1'), 'kars')).toBe('En ucuzsonraki teklif +%20');
-    expect(hucre(satir('k:e:k2'), 'kars')).toBe('Daha ucuzu varDeneme İkinci Tedarikçi %67 ucuz');
+    expect(hucre(satir('k:e:k1'), 'kars')).toBe('En ucuzsonraki +%20');
+    expect(hucre(satir('k:e:k2'), 'kars')).toBe('Ucuzu var%67 pahalı');
   });
 
   it('4454: kalemsiz onay tablodan düşmez, tek satırdır ve Onayla taşır', () => {
@@ -276,7 +280,7 @@ describe('4421, 4436: Onaylar tablosu', () => {
       items: [...f.items, { id: 'k2', materialId: null, name: 'Deneme ikinci kalem', spec: '', qty: 4, unit: 'kg' }] };
     bump();
     render(<MemoryRouter><TumOnaylar /></MemoryRouter>);
-    fireEvent.click(screen.getByRole('button', { name: 'Tutar (KDV hariç) sütunu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tutar sütunu' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Artan sırala' }));
     // e: 100 + 20 = 120 TL, f: 50 + 60 = 110 TL; kalem tutarıyla sıralansa satırlar karışırdı (20, 50, 60, 100).
     const sira = screen.getAllByRole('row').map((r) => r.getAttribute('data-satir')).filter((a) => /^k:[ef]:/.test(a ?? ''));
@@ -294,6 +298,15 @@ describe('4421, 4436: Onaylar tablosu', () => {
     const k = { kalem: null, tedarikci: 'A', birimTL: 10, tutar: 100, diger: { ad: 'B', tutar: 100 } };
     expect(karsMetni(k)).toBe('En ucuz; sonraki teklif +%0');
     expect(karsMetni({ ...k, diger: { ad: 'B', tutar: 99 } })).toBe('Daha ucuzu var: B %1 ucuz');
+  });
+
+  it('4547: İşlem son sütun; bekleyende Onayla ve kırmızı Reddet, karar verilmişte boş; ilk sütun Talep', () => {
+    const basliklar = screen.getAllByRole('columnheader').map((h) => h.getAttribute('data-sutun') ?? h.textContent);
+    expect(within(satir('k:c:k1')!.querySelector('td[data-sutun="islem"]') as HTMLElement).getAllByRole('button').map((d) => d.getAttribute('aria-label'))).toEqual(['Onayla: T-c', 'Reddet: T-c']);
+    expect(satir('k:c:k1')!.querySelector('td[data-sutun="islem"] [data-ton="ret"]')?.textContent).toBe('Reddet');
+    expect(hucre(satir('o:o2:k1'), 'islem')).toBe('');
+    expect(basliklar.at(-1)).toMatch(/islem|İşlem/);
+    expect(satir('k:c:k1')!.querySelector('td')?.getAttribute('data-sutun')).toBe('no');
   });
 
   it('4436: onay işlemi olmayana düğme çizilmez', () => {

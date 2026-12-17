@@ -14,22 +14,57 @@ const ISTEK = isSatiri({ anahtar: 'istek:5', tur: 'istek', no: 'MI-000005', ozet
 const tablo = () => screen.getByRole('table', { name: 'Bekleyen depo işleri' });
 
 describe('Depo işleri tablosu (4470 D3, T9)', () => {
-  it('tür çipi satırları süzer; çip yalnız işi olan türde çıkar', async () => {
-    sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([KABUL, ISTEK])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
+  it('4548: bilgi panosu tablonun üstünde; kart tür süzgecidir, yeniden basınca kalkar; ilk dört tür her zaman, öteki yalnız işi varken', async () => {
+    const UYARI = isSatiri({ anahtar: 'pano:eksi', tur: 'uyari', no: '2', ozet: '2 malzeme eksi bakiyede', ton: 'hata' });
+    sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([KABUL, ISTEK, UYARI])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
     ac('/stok');
     await screen.findByText('ORN sac kabul');
-    const cipler = screen.getByRole('group', { name: 'İş türü' });
-    expect(within(cipler).getAllByRole('button').map((b) => b.textContent)).toEqual(['Tümü (2)', 'Mal kabul (1)', 'Malzeme isteği (1)']);
-    fireEvent.click(within(cipler).getByRole('button', { name: /Malzeme isteği/ }));
+    const pano = screen.getByRole('group', { name: 'Depo işleri özeti' });
+    expect(pano.compareDocumentPosition(tablo()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const kartlar = within(pano).getAllByRole('button');
+    expect(kartlar.map((b) => b.querySelector('.tc-sayi-baslik')?.textContent)).toEqual(['Malzeme isteği', 'Mal kabul', 'Sevk', 'Transfer', 'Uyarı']);
+    expect(kartlar.map((b) => b.querySelector('.tc-sayi-deger')?.textContent)).toEqual(['1', '1', '0', '0', '1']);
+    // Eski tür çipleri ve iş kutusunun panoları bu sayfada yok.
+    expect(screen.queryByRole('group', { name: 'İş türü' })).toBeNull();
+    fireEvent.click(kartlar[0]!);
     await waitFor(() => expect(within(tablo()).queryByText('ORN sac kabul')).toBeNull());
     expect(within(tablo()).getByText('ORN mil isteği')).toBeTruthy();
+    expect(kartlar[0]!.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(kartlar[0]!);
+    expect(await within(tablo()).findByText('ORN sac kabul')).toBeTruthy();
+  });
+  it('4548: her bilgi kendi sütununda; boş sütun çizilmez, miktar birimle tek hücrede', async () => {
+    const DOLU = { ...KABUL, malzeme: 'ORN sac', miktar: '12.5', birim: 'kg', nereden: 'ORN-SA-7', nereye: 'Kabul alanı', zaman: '2026-12-14T08:00:00Z' };
+    sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([DOLU])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
+    ac('/stok');
+    await screen.findByText('ORN sac kabul');
+    expect(within(tablo()).getAllByRole('columnheader').map((h) => h.textContent?.trim())).toEqual(
+      ['No', 'İş', 'Durum', 'Konu', 'Malzeme', 'Miktar', 'Nereden', 'Nereye', 'Bekleme', 'Açıklama', 'İşlem']);
+    const satir = within(tablo()).getAllByRole('row')[1]!;
+    expect(within(satir).getAllByRole('cell').map((h) => h.textContent)).toEqual(
+      ['SA-000007', 'Mal kabul', 'Bekliyor', 'ORN sac kabul', 'ORN sac', '12,5 kg', 'ORN-SA-7', 'Kabul alanı', expect.any(String), 'Açıklama', 'Kabul et']);
+    cleanup();
+    sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([KABUL])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
+    ac('/stok');
+    await screen.findByText('ORN sac kabul');
+    expect(within(tablo()).getAllByRole('columnheader').map((h) => h.textContent?.trim())).toEqual(['No', 'İş', 'Durum', 'Konu', 'Açıklama', 'İşlem']);
+  });
+  it('4548: işlem sütununda yazılı düğme satırın birincil eylemidir, önce gelse de öteki eylem yalnız simge ve adıyla durur', async () => {
+    const TERS = isSatiri({ anahtar: 'toplama:6', tur: 'transfer', no: 'TL-000006', ozet: 'ORN ters sıra', eylemler: [{ anahtar: 'incele', kayitId: 6 }, { anahtar: 'transfer-et', kayitId: 6 }] });
+    sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([TERS])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
+    ac('/stok');
+    await screen.findByText('ORN ters sıra');
+    const dugmeler = Array.from(tablo().querySelectorAll('tbody button'));
+    expect(dugmeler.map((b) => b.textContent)).toEqual(['', 'Taşı']);
+    expect(dugmeler[0]!.getAttribute('aria-label')).toBe('Aç');
+    expect(dugmeler[1]!.className).toContain('birincil');
   });
   it('eylem düğmesi metinlidir; satırda sunucunun verdiği eylemler durur, hedefi olmayan eylem düğme çizmez', async () => {
     sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([KABUL, ISTEK])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
     ac('/stok');
     await screen.findByText('ORN sac kabul');
     const t = tablo();
-    expect(within(t).getAllByRole('button').map((b) => b.textContent)).toEqual(['Kabul et', 'Teslim et']);
+    expect(Array.from(t.querySelectorAll('tbody button'), (b) => b.textContent)).toEqual(['Kabul et', 'Teslim et']);
   });
   it('Kabul et mal kabul penceresini bu sayfada açar; kapatınca pencere gider ve liste tazelenir (409 sonrası bayat kalmaz)', async () => {
     const istekler = sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([KABUL])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
@@ -82,6 +117,9 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     ac('/stok');
     expect((await screen.findByRole('alert')).textContent).toContain('Okunamadı: Sevk');
     expect(screen.getByText('Bekleyen depo işi yok.')).toBeTruthy();
+    // Okunamayan türün panodaki sayısı sıfır uydurulmaz.
+    const sevk = within(screen.getByRole('group', { name: 'Depo işleri özeti' })).getByText('Sevk').closest('button')!;
+    expect(within(sevk).getByText('Veri yok')).toBeTruthy();
   });
   it('özet satırında sayı belge no gibi yazılmaz, zamansız satırda "bekliyor" yok', async () => {
     const ozet = isSatiri({ anahtar: 'pano:kritik', tur: 'uyari', no: '4', ozet: '4 malzeme kritik seviyede', zaman: null, eylemler: [{ anahtar: 'incele', kayitId: null }] });
@@ -93,7 +131,8 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     await screen.findByText('4 malzeme kritik seviyede');
     expect(within(tablo()).queryByText('4', { exact: true })).toBeNull();
     expect(within(tablo()).getByText('MI-000005')).toBeTruthy();
-    expect(within(tablo()).getAllByText(/bekliyor$/).map((e) => e.textContent)).toEqual(['2 sa bekliyor']);
+    // Bekleme kendi sütunundadır; zamansız (özet) satırın hücresi boştur.
+    expect(Array.from(tablo().querySelectorAll('tbody time'), (e) => e.textContent)).toEqual(['2 sa']);
     expect(within(tablo()).getByRole('button', { name: 'Aç' })).toBeTruthy();
   });
   it('yazma komutları stok anahtarlarını tazeler: iş listesi o anahtarın altındadır', () => {

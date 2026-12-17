@@ -91,28 +91,20 @@ test('Telefon: Stok tablosunda malzeme adı iki satıra kadar görünür, ikiden
 
 test.describe('yönetici', () => {
   test.use({ hesap: 'ornek.yonetici' });
-  // 3090 a: telefonda Stok değeri kutusu satırın tamamını alır; yöntem seçimi kesilmez.
-  test('Telefon: Stok değeri kutusu tam satır, yöntem seçimi kesilmez', async ({ page, ag, ac }) => {
+  // 3090 a, 4548: Stok değeri Depo işleri'nin "Stok değeri" penceresindedir; telefonda yöntem seçimi kesilmez, sayfa yana kaymaz.
+  test('Telefon: Stok değeri penceresinde yöntem seçimi kesilmez', async ({ page, ag, ac }) => {
     test.skip((page.viewportSize()?.width ?? 0) >= 768, 'yalnız telefon genişliği');
-    await ac('/stok');
-    const kutu = page.locator('.tc-stok-kpi-deger');
+    await ac('/stok?pencere=deger');
+    const kutu = page.getByRole('dialog', { name: 'Stok değeri' }).locator('.tc-stok-deger');
     await expect(kutu).toBeVisible();
-    const o = await kutu.evaluate((e) => {
-      const ust = e.parentElement!.getBoundingClientRect(); const k = e.getBoundingClientRect();
-      const secim = e.querySelector('select')!;
-      return { bosluk: Math.abs(ust.width - k.width), secim: secim.getBoundingClientRect().width, kutu: k.width };
-    });
-    expect(o.bosluk, 'kutu satırın tamamını almıyor').toBeLessThanOrEqual(2);
+    const o = await kutu.evaluate((e) => ({ secim: e.querySelector('select')!.getBoundingClientRect().width, kutu: e.getBoundingClientRect().width }));
     expect(o.secim, 'yöntem seçimi dar kalıyor').toBeGreaterThan(o.kutu / 2);
-    // Tam satır kutunun boşluğuna Raf doluluğu çıkar: ızgara boş hücre bırakmaz, Malzeme çeşidiyle aynı sıradadır.
-    const ust = (ad: string) => page.locator('.tc-stok-kpi').filter({ hasText: ad }).first().evaluate((e) => Math.round(e.getBoundingClientRect().top));
-    expect(await ust('Raf doluluğu'), 'Raf doluluğu Malzeme çeşidinin yanına çıkmıyor').toBe(await ust('Malzeme çeşidi'));
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     expect(ag.hatalar).toEqual([]);
   });
 
-  // 3090 a: değer yoksa "Veri yok" her genişlikte sayı boyunda yazılmaz; yandaki kutunun sayısından küçüktür.
-  test('Stok değeri yoksa "Veri yok" yandaki kutunun sayısından küçük yazılır', async ({ page, ag, ac }) => {
+  // 3090 a: değer yoksa "Veri yok" her genişlikte sayı boyunda yazılmaz; değerin sayı boyundan küçüktür.
+  test('Stok değeri yoksa "Veri yok" sayı boyundan küçük yazılır', async ({ page, ag, ac }) => {
     // Stok değeri okuması sabit cevaptır: gerçek sunucuya gidilmez (route.fetch yavaş sunucuda zaman aşımına düşüyordu, 3836); fiyatlı kart yoksa değer null, sözleşmeye karşı doğrulanır.
     await page.route('**/api/stok/deger**', (r) => r.fulfill({
       json: stokDegeriCevabi.parse({
@@ -120,12 +112,15 @@ test.describe('yönetici', () => {
         ayri: { kalite: null, hurda: null, fason: null, yolda: null, diger: null, toplam: null },
       }),
     }));
-    await ac('/stok');
-    const bos = page.locator('.tc-stok-kpi-deger strong[data-bos]');
+    await ac('/stok?pencere=deger');
+    const bos = page.locator('.tc-stok-deger strong[data-bos]');
     await expect(bos).toHaveText('Veri yok');
-    const boy = (l: ReturnType<typeof page.locator>) => l.evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
-    const yan = page.locator('.tc-stok-kpi').filter({ hasText: 'Malzeme çeşidi' }).locator('strong').first();
-    expect(await boy(bos), '"Veri yok" sayı boyunda').toBeLessThan(await boy(yan));
+    // Karşılaştırma: aynı kutuda değer varken kullanılan sayı boyu (--yazi-3xl).
+    const o = await bos.evaluate((e) => {
+      const sayi = document.createElement('strong'); e.parentElement!.append(sayi);
+      const r = { bos: parseFloat(getComputedStyle(e).fontSize), sayi: parseFloat(getComputedStyle(sayi).fontSize) }; sayi.remove(); return r;
+    });
+    expect(o.bos, '"Veri yok" sayı boyunda').toBeLessThan(o.sayi);
     expect(ag.hatalar).toEqual([]);
   });
 });

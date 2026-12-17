@@ -27,7 +27,8 @@ import { kisiAdlari, kisiSecenekleri, kullaniciYukle } from '../kisiler/disari.t
 import type { IstemciHatasi, IstemciSonucu, SmartesIstemcisi } from './istemci.ts';
 import {
   adimRozeti, emirRozeti, alarmOku, alarmParametreleri, alarmSatiri, ambarOku, MAKINE_LISTESI_METODU, smartesMakineleri, BELIRSIZ_ILETISI, durusOku,
-  eksikIstegeBagliMetotlar, eksikMetotlar, geriCekilmeMs, PARAMETRE_ADIMI_ADI, parametreAdimi, KALITE_AMBAR_METOTLARI, KALITE_AMBAR_AYARI, kaliteAmbarParametreleri, kaliteOku,
+  eksikIstegeBagliMetotlar, eksikMetotlar, CEVAP_ALAN_ADIMI_ADI, KAPANIS_ADIMI_ADI, CEVAP_DENETIMLERI, cevapAlanlari, cevapAlanAdimi, type CevapOkumasi,
+  kapanisDenetimi, ozettekiAdet, belgeKapanisNotu, KALITE_AMBAR_KAYNAKLARI, geriCekilmeMs, PARAMETRE_ADIMI_ADI, parametreAdimi, KALITE_AMBAR_METOTLARI, KALITE_AMBAR_AYARI, kaliteAmbarParametreleri, kaliteOku,
   KONTROL_PENCERESI_MS, SMARTES_AKISLARI, smartesAkisDurumu, GONDERIM_TUR_SINIRI, gonderimEylemi, gonderimOzeti, IS_EMRI_METODU, isEmriDurumuOku,
   isEmriParametreleri, kapanisParametreleri, kesinRetMi, kirp, listedekiKodlar, OKUMA_METOTLARI, okumaParametreleri, okumaPenceresi, OPERASYON_LISTE_METODU, pencereAtlanmaliMi,
   korunanKod, operasyonKoduKur, operasyonListesiKodlari, operasyonOnekleri, redOku, skalerBasariliMi, smartesIsEmriNo, smartesOperasyonKodu, sonucBilinmiyorMu, turIciNumaralar, TANIM_AYARI, TANIM_LISTE_METOTLARI,
@@ -1907,9 +1908,14 @@ const isteBagliNotu = (wsdldekiler: readonly string[]): string => {
   return eksik.length === 0 ? '' : ` İsteğe bağlı akışların metotları yok: ${eksik.join(', ')}.`;
 };
 
-export async function kontrol(istemci: SmartesIstemcisi | null, saat: () => Date = () => new Date()): Promise<SmartesKontrolCevabi> {
+// 4578: üç adımdan sonra iki salt okunur adım: cevap sütun adları ve kapanış/adet. Okunan satır kaydedilmez; veritabanı yalnız okunur.
+const KAPANIS_DENETIM_SINIRI = 100;
+
+export async function kontrol(db: Db, istemci: SmartesIstemcisi | null, saat: () => Date = () => new Date()): Promise<SmartesKontrolCevabi> {
   const simdi = saat();
-  const adlar = ['Servis tanımı (WSDL) ve metot adları', PARAMETRE_ADIMI_ADI, 'Salt okunur liste (WorkOrdersStatusList, son bir saat)'];
+  const adlar = [
+    'Servis tanımı (WSDL) ve metot adları', PARAMETRE_ADIMI_ADI, 'Salt okunur liste (WorkOrdersStatusList, son bir saat)', CEVAP_ALAN_ADIMI_ADI, KAPANIS_ADIMI_ADI,
+  ];
   if (istemci === null) {
     return {
       zaman: simdi.toISOString(), ulasildi: false,
@@ -1917,11 +1923,16 @@ export async function kontrol(istemci: SmartesIstemcisi | null, saat: () => Date
     };
   }
   const adimlar: SmartesKontrolCevabi['adimlar'] = [];
+  const atla = (bas: number, ileti: string): void => {
+    for (const ad of adlar.slice(bas)) adimlar.push({ ad, sonuc: 'atlandi', sureMs: null, ileti });
+  };
   let bas = Date.now();
   const w = await istemci.wsdl();
   let ulasildi = w.tur === 'basarili';
   if (w.tur === 'basarili') {
     const { metotlar, parametreler } = w.deger;
+    // Taze tanım okuma çağrılarının ad uydurmasına da verilir: denetim okumaları WSDL'i yeniden istemez.
+    wsdlOnbellegi.set(istemci, { zaman: simdi.getTime(), parametreler });
     const eksik = eksikMetotlar(metotlar);
     adimlar.push({
       ad: adlar[0] ?? '', sonuc: eksik.length === 0 ? 'tamam' : 'hata', sureMs: Date.now() - bas,
@@ -1936,16 +1947,52 @@ export async function kontrol(istemci: SmartesIstemcisi | null, saat: () => Date
   }
   // Servise hiç ulaşılamadıysa liste denenmez: 1/3/9 sn yeniden denemeyle boşuna beklenmesin.
   if (w.tur === 'ag' || w.tur === 'zaman-asimi') {
-    adimlar.push({ ad: adlar[2] ?? '', sonuc: 'atlandi', sureMs: null, ileti: 'Servise ulaşılamadı; istek atılmadı.' });
+    atla(2, 'Servise ulaşılamadı; istek atılmadı.');
     return { zaman: simdi.toISOString(), ulasildi: false, adimlar };
   }
+  const pencere = { bas: new Date(simdi.getTime() - KONTROL_PENCERESI_MS), son: simdi };
   bas = Date.now();
-  const l = await istemci.liste(OKUMA_METOTLARI['is-emri-durumu'], okumaParametreleri('is-emri-durumu', { bas: new Date(simdi.getTime() - KONTROL_PENCERESI_MS), son: simdi }));
+  const l = await istemci.liste(OKUMA_METOTLARI['is-emri-durumu'], okumaParametreleri('is-emri-durumu', pencere));
   if (l.tur === 'basarili') ulasildi = true;
   adimlar.push({
     ad: adlar[2] ?? '', sonuc: l.tur === 'basarili' ? 'tamam' : 'hata', sureMs: Date.now() - bas,
     ileti: l.tur === 'basarili' ? `${l.deger.length} satır okundu (kaydedilmedi).` : hataMetni(l),
   });
+  if (w.tur !== 'basarili') {
+    atla(3, 'Servis tanımı okunamadı; hangi metotların okunacağı bilinmiyor.');
+    return { zaman: simdi.toISOString(), ulasildi, adimlar };
+  }
+  const metotlar = w.deger.metotlar;
+
+  bas = Date.now();
+  const cevapParametreleri = (metot: string): Parametreler => {
+    if (metot === OKUMA_METOTLARI.durus) return okumaParametreleri('durus', pencere);
+    if (metot === ILERLEME_METODU) return ilerlemeParametreleri(simdi);
+    const k = KALITE_AMBAR_KAYNAKLARI.find((x) => KALITE_AMBAR_METOTLARI[x] === metot);
+    return k === undefined ? [] : kaliteAmbarParametreleri(k, pencere);
+  };
+  let isEmirleri: IstemciSonucu<TabloSatiri[]> | null = null;
+  const okumalar: CevapOkumasi[] = [];
+  for (const d of CEVAP_DENETIMLERI) {
+    if (!metotlar.includes(d.metot)) { okumalar.push({ metot: d.metot, gerekli: d.gerekli, wsdldeYok: true }); continue; }
+    const r = d.metot === OKUMA_METOTLARI['is-emri-durumu'] ? l : await okumaCagrisi(istemci, d.metot, cevapParametreleri(d.metot), simdi);
+    if (d.metot === ILERLEME_METODU) isEmirleri = r;
+    okumalar.push(r.tur === 'basarili' ? cevapAlanlari(r.deger, d) : { metot: d.metot, gerekli: d.gerekli, hata: hataMetni(r) });
+  }
+  adimlar.push({ ad: adlar[3] ?? '', sureMs: Date.now() - bas, ...cevapAlanAdimi(okumalar) });
+
+  bas = Date.now();
+  const not = belgeKapanisNotu(metotlar);
+  const notlu = (ileti: string): string => (not === null ? ileti : `${ileti}\n${not}`);
+  // İsteğe bağlı metot yoksa kontrol "sorun var" demez (öteki isteğe bağlı metotlar gibi); yalnız bildirilir.
+  if (isEmirleri === null) adimlar.push({ ad: adlar[4] ?? '', sonuc: 'tamam', sureMs: null, ileti: notlu(`Serviste ${ILERLEME_METODU} yok; denetlenemedi.`) });
+  else if (isEmirleri.tur !== 'basarili') adimlar.push({ ad: adlar[4] ?? '', sonuc: 'atlandi', sureMs: null, ileti: notlu(`${ILERLEME_METODU} okunamadı: ${hataMetni(isEmirleri)}`) });
+  else {
+    const satirlar = isEmirleri.deger;
+    const giden = await s.sonGidenler(db, new Date(simdi.getTime() - ILERLEME_PENCERESI_GUN * 86_400_000), KAPANIS_DENETIM_SINIRI);
+    const k = kapanisDenetimi(giden.map((g) => ({ no: g.no, kapandi: g.durum === 'kapandi', adet: ozettekiAdet(g.ozet) })), satirlar);
+    adimlar.push({ ad: adlar[4] ?? '', sonuc: k.sonuc, sureMs: Date.now() - bas, ileti: notlu(k.ileti) });
+  }
   return { zaman: simdi.toISOString(), ulasildi, adimlar };
 }
 
