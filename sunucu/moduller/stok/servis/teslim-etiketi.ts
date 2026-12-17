@@ -4,7 +4,7 @@ import type { TeslimDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { adimliEmirAyrintisi } from '../../uretim-emirleri/disari.ts';
-import { KULLANILABILIR_KONUM_TURLERI, teslimEtiketAdimlari } from '../kurallar.ts';
+import { binde, bindenMetin, KULLANILABILIR_KONUM_TURLERI, teslimEtiketAdimlari } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { emirNoHaritasi } from './ortak.ts';
 import { statuler } from './uretim.ts';
@@ -30,6 +30,12 @@ export async function teslimEtiketleri(db: Db, idler: readonly number[]): Promis
   const kisiler = await kisiAdlari(db, [...new Set(satirlar.map((t) => t.gonderenKisiId))]);
   const nolar = await emirNoHaritasi(db, satirlar.map((t) => t.uretimEmriId));
   const statuAdlari = new Map((await statuler(db)).statuler.map((s) => [s.id, s.ad]));
+  // 4570: teslimsiz üretim etiketiyle zaten etiketli pay bu etikete girmez; etiket yalnız etiketsiz kısmın adedini taşır.
+  const baglar = await sorgular.teslimEtiketBaglari(db, satirlar.map((t) => t.id));
+  const etiketsiz = (t: sorgular.TeslimHam): string => {
+    const bagli = baglar.filter((b) => b.teslimId === t.id).reduce((s, b) => s + binde(b.miktar), 0n);
+    return bagli === 0n ? t.miktar : bindenMetin(binde(t.miktar) - bagli);
+  };
   const sonuc: TeslimEtiketi[] = [];
   for (const t of satirlar) {
     const k = uclar.get(t.kaynakKonumId);
@@ -38,7 +44,7 @@ export async function teslimEtiketleri(db: Db, idler: readonly number[]): Promis
     const op = teslimEtiketAdimlari(adimlar, k?.istasyonId ?? null, h?.istasyonId ?? null, t.isEmriId);
     const m = malzemeler.get(t.malzemeId);
     sonuc.push({
-      id: t.id, no: t.no, durum: t.durum, malzemeKod: m?.kod ?? null, malzemeAd: m?.ad ?? null, miktar: t.miktar, birim: m?.birim ?? null,
+      id: t.id, no: t.no, durum: t.durum, malzemeKod: m?.kod ?? null, malzemeAd: m?.ad ?? null, miktar: etiketsiz(t), birim: m?.birim ?? null,
       statuAd: t.statuId === null ? null : statuAdlari.get(t.statuId) ?? null,
       kaynak: { ad: k?.ad ?? k?.kod ?? '', opNo: op.kaynak, depo: depoMu(k) }, hedef: { ad: h?.ad ?? h?.kod ?? '', opNo: op.hedef, depo: depoMu(h), sevk: h?.tur === 'sevkiyat' },
       uretimEmriId: t.uretimEmriId, emirNo: t.uretimEmriId === null ? null : nolar.get(t.uretimEmriId) ?? null,

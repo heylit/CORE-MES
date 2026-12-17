@@ -1499,6 +1499,8 @@ export const teslim = z.object({
   // Yolda süresi (Soru 133, ayar `stok.yolda-suresi-dk`): bu andan sonra teslim "süre doldu" diye iptal olur; ayar boşsa null.
   sureSonu: zamanSemasi.nullable().optional(),
   itiraz: z.object({ neden: z.string(), kisiAd: z.string().nullable(), zaman: zamanSemasi, iadeTeslimId: z.number().int().nullable() }).nullable().optional(),
+  // 4570: teslimin, teslimsiz basılmış üretim etiketli payı (etiket no ve bu teslime düşen adet). Bu pay yeniden etiketlenmez.
+  uretimEtiketleri: z.array(z.object({ no: z.string(), miktar: ondalikMetinSemasi })).optional(),
 });
 export type Teslim = z.output<typeof teslim>;
 // 1229 a: parti seçilmeden gönderilen miktar aynı statüdeki partilere en eskiden bölünürse ilk kayıt `teslim`, kalanlar `ekTeslimler`'dedir.
