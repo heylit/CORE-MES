@@ -1,17 +1,21 @@
 import { useState } from 'react';
 import { CokSatir, Dugme, Girdi, Pencere } from '../../../../ortak/arayuz/index.ts';
-import type { RefakatKarti } from '../../../../../../arkon/web/src/data/refakat-karti.ts';
-import { terminalOkutmasi } from './el-okuyucu.ts';
+import { istasyondakiKartlar, kartDoldu, type RefakatKarti } from '../../../../../../arkon/web/src/data/refakat-karti.ts';
+import { terminalOkutmasi, URETIM_ETIKETI_KAYITSIZ, uretimEtiketiKarti } from './el-okuyucu.ts';
 import { YetkiliCagir } from './YetkiliCagir.tsx';
 
-// 3337-2 a: iş adımı refakat kartı okutularak ya da kart numarası girilerek başlar. 4404 D5: bu istasyona gelmiş malzeme etiketi (TS) de
-// okutulabilir; `teslimden` etiketi sunucuda bu emrin kartına çevirir (etiket alınmış, bu istasyonun ve bu ya da yakın emrin olmalı). Kart yoksa yalnız yetkili kişi
+// 3337-2 a: iş adımı refakat kaydıyla başlar. 4595 a: istasyonda teslim alınmış tek malzeme varsa pencere açılmaz (Operator); yoksa
+// malzeme etiketi (TS), üretim etiketi ya da eski refakat kartı okutulur. 4404 D5: `teslimden` etiketi sunucuda bu emrin kartına çevirir (etiket alınmış, bu istasyonun ve bu ya da yakın emrin olmalı). Kart yoksa yalnız yetkili kişi
 // (`uretim-emirleri.kartsiz-baslat`) gerekçeyle başlatır. Son söz sunucunundur: kartın bu emrin açık kartı olduğunu orada denetler.
 export const KARTSIZ_BASLATMA_ISLEMI = 'uretim-emirleri.kartsiz-baslat';
 export const GEREKCE_AZAMI = 500;
-export const ETIKET_BAGLANTISIZ = 'Bağlantı yok; malzeme etiketi çözülemiyor, refakat kartını okutun.';
-export const ETIKET_BU_ISTE_YOK = 'Malzeme etiketi bu işte kullanılamıyor; refakat kartını okutun.';
-type Kart = Pick<RefakatKarti, 'id' | 'etiket'>;
+export const ETIKET_BAGLANTISIZ = 'Bağlantı yok; malzeme etiketi çözülemiyor, refakat kartı varsa onu okutun.';
+export const ETIKET_BU_ISTE_YOK = 'Malzeme etiketi bu işte kullanılamıyor; refakat kartı varsa onu okutun.';
+type Kart = Pick<RefakatKarti, 'id' | 'etiket'> & Partial<Pick<RefakatKarti, 'uretimEmriId' | 'lotNo' | 'istasyondaSatirVar'>>;
+
+// 4595 a: emrin, malzemesi bu istasyonda teslim alınmış (bakiyesi burada) ve sınırı dolmamış kayıtları; okutmasız başlatma bunlarla olur.
+export const buradakiKartlar = (kartlar: readonly RefakatKarti[], emirId: number | null): RefakatKarti[] =>
+  istasyondakiKartlar(kartlar, emirId).filter((k) => !kartDoldu(k));
 
 // Okutulan karekod (RP:<id>), ekrandaki etiket (UE-000120-P1) ya da çıplak kart numarası; çözülemezse null.
 export function kartGirdisiCoz(ham: string, kartlar: readonly Kart[]): number | null {
@@ -28,8 +32,9 @@ export function kartGirdisiCoz(ham: string, kartlar: readonly Kart[]): number | 
 
 // 3337 Arayüz bakışı: bu işin kartları yalnız bilgi olarak görünür; dokunarak başlatmak kartın elde olmasını aramazdı.
 // 3771 a: yetkisi olmayan operatör yetkiliyi çağırır (cagri: işin CORE emri ve adımı); izin gelince `izinle` işi izinle başlatır.
-export function KartlaBaslat({ is, kartlar, yetkili, kartla, kartsiz, kamera, kapat, cagri = null, izinle, teslimden }: {
-  is: string; kartlar: readonly Kart[]; yetkili: boolean;
+// 4595 a: birden çok malzeme burada teslim alınmışsa hangisiyle başlanacağı dokunarak seçilir (malzeme elde, okutma gerekmez).
+export function KartlaBaslat({ is, kartlar, buradakiler = [], yetkili, kartla, kartsiz, kamera, kapat, cagri = null, izinle, teslimden }: {
+  is: string; kartlar: readonly Kart[]; buradakiler?: readonly Kart[]; yetkili: boolean;
   kartla: (kartId: number) => void; kartsiz: (gerekce: string) => void; kamera: () => void; kapat: () => void;
   cagri?: { emirId: number; isEmriId: number | null } | null; izinle?: (izinId: number) => void;
   // Hata iletisini sunucudan taşıyan Error ile reddeder; verilmezse (CORE dışı iş, stok yetkisi yok) etiket kullanılamaz.
@@ -41,6 +46,12 @@ export function KartlaBaslat({ is, kartlar, yetkili, kartla, kartsiz, kamera, ka
   const [cozuluyor, cozuluyorYaz] = useState(false);
   const gonder = () => {
     const okutma = terminalOkutmasi(girdi.trim());
+    if (okutma.tur === 'uretim') {
+      const k = uretimEtiketiKarti(okutma, kartlar);
+      if (k === null) { hataYaz(URETIM_ETIKETI_KAYITSIZ); return; }
+      kartla(k.id);
+      return;
+    }
     if (okutma.tur === 'teslim') {
       if (teslimden === undefined) { hataYaz(ETIKET_BU_ISTE_YOK); return; }
       if (typeof navigator !== 'undefined' && navigator.onLine === false) { hataYaz(ETIKET_BAGLANTISIZ); return; }
@@ -52,31 +63,40 @@ export function KartlaBaslat({ is, kartlar, yetkili, kartla, kartsiz, kamera, ka
       return;
     }
     const id = kartGirdisiCoz(girdi, kartlar);
-    if (id === null) { hataYaz('Kart okunamadı; karekodu okutun ya da kart numarasını yazın.'); return; }
+    if (id === null) { hataYaz('Etiket okunamadı; karekodu okutun ya da numarasını yazın.'); return; }
     kartla(id);
   };
   return (
-    <Pencere acik kapat={kapat} baslik="Refakat kartını okut" alt={<Dugme tur="ikincil" onClick={kapat}>Vazgeç</Dugme>}>
-      <p role="alert"><strong>Kart okutulmadan iş başlamaz.</strong></p>
-      <p>{is}: kartı ya da buraya gelen malzeme etiketini okutun ya da numarasını yazın.</p>
+    <Pencere acik kapat={kapat} baslik={buradakiler.length > 1 ? 'Malzeme seç ya da etiketini okut' : 'Malzeme etiketini okut'} alt={<Dugme tur="ikincil" onClick={kapat}>Vazgeç</Dugme>}>
+      {buradakiler.length > 1 ? (
+        <div role="group" aria-label="Burada teslim alınan malzemeler" className="tc-ay1-kayit-secimi">
+          <p>{is}: bu istasyonda teslim alınmış malzemelerden birini seçin.</p>
+          {buradakiler.map((k) => <Dugme key={k.id} simge="play" onClick={() => kartla(k.id)}><span><span className="tc-ay1-kesilmez">{k.etiket}</span> ile başlat</span></Dugme>)}
+        </div>
+      ) : (
+        <>
+          <p role="alert"><strong>Bu işin malzemesi burada teslim alınmamış.</strong></p>
+          <p>{is}: gelen malzeme etiketini okutun ya da numarasını yazın.</p>
+        </>
+      )}
       <form onSubmit={(e) => { e.preventDefault(); gonder(); }}>
-        <Girdi etiket="Kart" autoFocus autoComplete="off" placeholder="RP 120 ya da TS-000124" value={girdi} hata={hata ?? undefined}
+        <Girdi etiket="Malzeme etiketi" autoFocus={buradakiler.length <= 1} autoComplete="off" placeholder="TS-000124 ya da RP 120" value={girdi} hata={hata ?? undefined}
           onChange={(e) => { girdiYaz(e.target.value); hataYaz(null); }} />
-        <Dugme type="submit" simge="play" disabled={girdi.trim() === '' || cozuluyor}>Kartla başlat</Dugme>
+        <Dugme type="submit" simge="play" disabled={girdi.trim() === '' || cozuluyor}>Etiketle başlat</Dugme>
         <Dugme type="button" tur="ikincil" simge="camera" onClick={kamera}>Kamerayla okut</Dugme>
       </form>
-      {kartlar.length > 0 ? (
-        <p className="tc-ay1-soluk">Bu işin kartları: {kartlar.map((k) => k.etiket).join(', ')}. Kart elde olmalı; listeden seçilmez.</p>
+      {kartlar.length > 0 && buradakiler.length <= 1 ? (
+        <p className="tc-ay1-soluk">Bu işin refakat kayıtları: {kartlar.map((k, i) => <span key={k.id}>{i > 0 ? ', ' : ''}<span className="tc-ay1-kesilmez">{k.etiket}</span></span>)}.</p>
       ) : null}
       {yetkili ? (
         <form onSubmit={(e) => { e.preventDefault(); if (gerekce.trim() !== '') kartsiz(gerekce.trim()); }}>
           <CokSatir etiket="Kartsız başlatma gerekçesi" maxLength={GEREKCE_AZAMI} value={gerekce} onChange={(e) => gerekceYaz(e.target.value)}
-            ipucu="Gerekçe kayda geçer, kart listesinde Gerekçeli görünür." />
+            ipucu="Gerekçe kayda geçer, refakat listesinde Gerekçeli görünür." />
           <Dugme type="submit" tur="ikincil" simge="alert" disabled={gerekce.trim() === ''}>Kartsız başlat</Dugme>
         </form>
       ) : cagri !== null && izinle !== undefined
         ? <YetkiliCagir emirId={cagri.emirId} isEmriId={cagri.isEmriId} izinle={izinle} />
-        : <p className="tc-ay1-soluk">Kart yoksa yetkili kişi gerekçeyle başlatır.</p>}
+        : <p className="tc-ay1-soluk">Malzeme etiketi yoksa yetkili kişi gerekçeyle başlatır.</p>}
     </Pencere>
   );
 }

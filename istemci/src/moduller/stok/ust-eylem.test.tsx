@@ -604,16 +604,16 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     expect(await screen.findByRole('textbox', { name: /Kod/ })).toBeTruthy();
   });
 
-  it('sepet: sonraki istasyona gönderimin açtığı refakat kartı gönderene söylenir (2944)', async () => {
+  it('sepet: gönderimin reçete dışı lotla açtığı refakat kaydı gönderene uyarıyla söylenir (4595 a)', async () => {
     const istekler = ciz({
       'GET /stok/teslim-kutusu/sepet': () => json(200, SEPET),
-      'POST /stok/teslimler/gonder': () => json(200, { teslim: GELEN, acilanKartlar: [{ id: 82, etiket: 'UE-70-P2' }] }),
+      'POST /stok/teslimler/gonder': () => json(200, { teslim: GELEN, acilanKartlar: [{ id: 82, etiket: 'UE-70-P2', uyari: 'Lot emrin reçetesinde yok.' }] }),
     }, KUTU_ISTASYONLU);
     fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
     fireEvent.click(await screen.findByRole('button', { name: /^Elimdekiler/ }));
     const liste = await screen.findByRole('list', { name: 'Freze 2 sepeti' });
     fireEvent.click(within(liste).getByRole('button', { name: 'Etiket bas ve teslim et' }));
-    expect(await screen.findByText('Refakat kartı UE-70-P2 açıldı ve bu teslimle gidiyor; kâğıdı Depo ya da Vardiya Sorumlusu basar.')).toBeTruthy();
+    expect(await screen.findByText('Lot emrin reçetesinde yok. Refakat kaydı UE-70-P2 bu teslimle açıldı ve gidiyor.')).toBeTruthy();
     expect(istekler.some((i) => i.yol.includes('refakat-partileri'))).toBe(false);
   });
 
@@ -885,8 +885,9 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     expect(within(satir).getByRole('button', { name: /T1 istasyonundan al · emirsiz/ })).toBeTruthy();
     fireEvent.click(within(satir).getByRole('button', { name: /T1 istasyonundan al · bu emrin/ }));
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ istasyonId: 2, uretimEmriId: 70, opNo: 20, malzemeId: 902, kaynakKonumId: 12, buEmrin: true }));
-    // 2944: almayla açılan kart cevapta gelir ve söylenir; operatör kartları okuyamaz, okuma da yapılmaz.
-    expect(await screen.findByText('Refakat kartı UE-70-P1 açıldı ve bu teslimle geliyor; kâğıdı Depo ya da Vardiya Sorumlusu basar.')).toBeTruthy();
+    // 4595 a: almayla açılan uyarısız kart söylenmez (kayıt arka plandadır); kart okuması yapılmaz.
+    await waitFor(() => expect(istekler.filter((i) => i.yontem === 'POST')).toHaveLength(1));
+    expect(screen.queryByText(/Refakat kayd/)).toBeNull();
     expect(istekler.some((i) => i.yol.includes('refakat-partileri'))).toBe(false);
     fireEvent.click(within(satir).getByRole('button', { name: /Depodan iste/ }));
     await waitFor(() => expect(istekler.filter((i) => i.yontem === 'POST')[1]?.govde).toMatchObject({ malzemeId: 902, kaynakKonumId: 11 }));

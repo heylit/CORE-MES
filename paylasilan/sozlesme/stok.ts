@@ -1095,9 +1095,14 @@ export const sepetTeslimEtGovdesi = z.object({
 });
 export type SepetTeslimEtGovdesi = z.input<typeof sepetTeslimEtGovdesi>;
 export type SepetTeslimEtKomutu = z.output<typeof sepetTeslimEtGovdesi>;
+// 2931 a, 2944, 4595 a: teslimle açılan refakat kayıtları (yalnız kimlik ve etiket); kâğıt isteğe bağlıdır. Yoksa alan gelmez.
+// 4348 A1: `uyari` kart reçete dışı lotla açıldıysa (Uyarır ayarında) gönderene söylenen metindir.
+export const acilanKart = z.object({ id: z.number().int(), etiket: z.string(), uyari: z.string().optional() }).strict();
+export type AcilanKart = z.output<typeof acilanKart>;
 export const sepetTeslimEtCevabi = z.object({
   teslimler: z.array(z.object({ satirId: z.number().int(), teslimNo: z.string() })),
   kalanlar: z.array(z.object({ satirId: z.number().int(), neden: z.string() })),
+  acilanKartlar: z.array(acilanKart).optional(),
 });
 export type SepetTeslimEtCevabi = z.output<typeof sepetTeslimEtCevabi>;
 export type TeslimKomutu = z.output<typeof teslimGovdesi>;
@@ -1194,9 +1199,6 @@ export const refakatPartisiAcGovdesi = z.object({
   // 4348 A1: lot emrin reçetesinde yoksa (Uyarır ayarında) ilk istek 409 `receteDisi` döner; kullanıcı "Yine de aç" deyince bu alanla yinelenir.
   receteDisiOnay: z.literal(true).optional(),
 }).refine((g) => [g.lotKodu, g.sepetSatirId, g.partiId].filter((x) => x !== undefined).length === 1, { message: 'Lotu okutun ya da sepetteki lot satırını seçin.', path: ['lotKodu'] });
-// 3337: kartsız emre gönderimin hata ayrıntısı (DOGRULAMA, alan refakatPartisiId).
-export const kartsizTeslimAyrintisi = z.object({ kartsiz: z.object({ uretimEmriId: z.number().int(), partiId: z.number().int(), malzemeId: z.number().int() }) });
-export type KartsizTeslimAyrintisi = z.output<typeof kartsizTeslimAyrintisi>;
 // 4494 D1: emri verilmeyen (ya da payı aşan) teslimde seçilecek emirler; seçenekler yalnız satırda payı olan emirlerdir.
 export const teslimEmirSecimiAyrintisi = z.object({ emirSecimi: z.object({
   secenekler: z.array(z.object({ uretimEmriId: z.number().int(), emirNo: z.string().nullable(), pay: ondalikMetinSemasi })), emirsizKalan: ondalikMetinSemasi,
@@ -1382,10 +1384,6 @@ export type MalzemeIstekleriListesi = z.output<typeof malzemeIstekleriSorgusu>;
 export const malzemeIstekleriCevabi = listeCevapSemasi(malzemeIstegi);
 export type MalzemeIstekleriCevabi = z.output<typeof malzemeIstekleriCevabi>;
 // Depo isteği teslim ederken emre giden malzemenin kartı açıldıysa `acilanKartlar` taşır.
-// 2931 a, 2944: bu istekle açılan refakat kartları (yalnız kimlik ve etiket); kâğıt Etiket Merkezi'nden basılır. Yoksa alan gelmez.
-// 4348 A1: `uyari` kart reçete dışı lotla açıldıysa (Uyarır ayarında) gönderene söylenen metindir.
-export const acilanKart = z.object({ id: z.number().int(), etiket: z.string(), uyari: z.string().optional() }).strict();
-export type AcilanKart = z.output<typeof acilanKart>;
 export const malzemeIstegiCevabi = z.object({ istek: malzemeIstegi, acilanKartlar: z.array(acilanKart).optional() });
 export type MalzemeIstegiCevabi = z.output<typeof malzemeIstegiCevabi>;
 // Teslimde depo karşıladığı miktarı yazar; istenenden çok olabilir (tam boy çubuk gibi).

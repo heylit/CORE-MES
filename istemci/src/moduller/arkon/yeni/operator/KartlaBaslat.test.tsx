@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { baslatmaKartAlani } from '../../../../../../arkon/web/src/data/refakat-karti.ts';
-import { ETIKET_BU_ISTE_YOK, KartlaBaslat, kartGirdisiCoz } from './KartlaBaslat.tsx';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { baslatmaKartAlani, type RefakatKarti } from '../../../../../../arkon/web/src/data/refakat-karti.ts';
+import { buradakiKartlar, ETIKET_BU_ISTE_YOK, KartlaBaslat, kartGirdisiCoz } from './KartlaBaslat.tsx';
 
 const kartlar = [{ id: 120, etiket: 'UE-000120-P1' }];
 afterEach(cleanup);
@@ -29,11 +29,11 @@ describe('3337-2 a: iş refakat kartıyla başlar', () => {
     const ac = (yetkili: boolean) => render(<KartlaBaslat is="ORN-UE-1" kartlar={kartlar} yetkili={yetkili} kartla={(k) => giden.push(k)} kartsiz={(g) => giden.push(g)} kamera={() => {}} kapat={() => {}} />);
     ac(false);
     expect(screen.queryByRole('button', { name: /Kartsız başlat/ })).toBeNull();
-    fireEvent.change(screen.getByLabelText(/^Kart/), { target: { value: 'RP:120' } });
-    fireEvent.click(screen.getByRole('button', { name: /Kartla başlat/ }));
+    fireEvent.change(screen.getByLabelText(/^Malzeme etiketi$/), { target: { value: 'RP:120' } });
+    fireEvent.click(screen.getByRole('button', { name: /Etiketle başlat/ }));
     expect(screen.queryByRole('button', { name: /UE-000120-P1/ })).toBeNull();
-    expect(screen.getByText(/Bu işin kartları: UE-000120-P1/)).toBeTruthy();
-    expect(screen.getByText('Kart okutulmadan iş başlamaz.')).toBeTruthy();
+    expect(screen.getByText((_, el) => el?.tagName === 'P' && /Bu işin refakat kayıtları: UE-000120-P1/.test(el.textContent ?? ''))).toBeTruthy();
+    expect(screen.getByText('Bu işin malzemesi burada teslim alınmamış.')).toBeTruthy();
     cleanup();
     ac(true);
     const kartsiz = screen.getByRole('button', { name: /Kartsız başlat/ });
@@ -44,14 +44,30 @@ describe('3337-2 a: iş refakat kartıyla başlar', () => {
   });
 });
 
+describe('4595 a: burada teslim alınmış malzeme', () => {
+  const kart = (id: number, ek: Partial<RefakatKarti> = {}): RefakatKarti => ({ id, uretimEmriId: 7, etiket: `UE-7-P${id}`, lotNo: 'ORN-L', malzemeKod: null, malzemeAd: null,
+    birim: null, verilen: '10', istasyondaSatirVar: true, sayilan: null, sinir: null, ...ek });
+  it('yalnız bu emrin, burada bakiyesi olan ve sınırı dolmamış kayıtları sayılır', () => {
+    const l = [kart(1), kart(2, { istasyondaSatirVar: false }), kart(3, { uretimEmriId: 8 }), kart(4, { sayilan: 10, sinir: 10 }), kart(5, { sayilan: 3, sinir: 10 })];
+    expect(buradakiKartlar(l, 7).map((k) => k.id)).toEqual([1, 5]);
+    expect(buradakiKartlar(l, null)).toEqual([]);
+  });
+  it('birden çok malzeme burada ise dokunarak seçilir, okutma gerekmez', () => {
+    const giden: number[] = [];
+    render(<KartlaBaslat is="ORN-UE-1" kartlar={[kart(1), kart(5)]} buradakiler={[kart(1), kart(5)]} yetkili={false} kartla={(k) => giden.push(k)} kartsiz={() => {}} kamera={() => {}} kapat={() => {}} />);
+    fireEvent.click(within(screen.getByRole('group', { name: 'Burada teslim alınan malzemeler' })).getByRole('button', { name: /UE-7-P5 ile başlat/ }));
+    expect(giden).toEqual([5]);
+  });
+});
+
 describe('4404 D5: iş malzeme etiketiyle de başlar', () => {
   const ac = (teslimden?: (kod: string) => Promise<number>) => {
     const giden: number[] = [];
     render(<KartlaBaslat is="ORN-UE-1" kartlar={kartlar} yetkili={false} kartla={(k) => giden.push(k)} kartsiz={() => {}} kamera={() => {}} kapat={() => {}}
       {...(teslimden ? { teslimden } : {})} />);
     const okut = (kod: string) => {
-      fireEvent.change(screen.getByLabelText(/^Kart/), { target: { value: kod } });
-      fireEvent.click(screen.getByRole('button', { name: /Kartla başlat/ }));
+      fireEvent.change(screen.getByLabelText(/^Malzeme etiketi$/), { target: { value: kod } });
+      fireEvent.click(screen.getByRole('button', { name: /Etiketle başlat/ }));
     };
     return { giden, okut };
   };

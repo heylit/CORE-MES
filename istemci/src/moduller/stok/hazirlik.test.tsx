@@ -257,7 +257,7 @@ describe('Hazırlık: malzeme istekleri', () => {
   });
 });
 
-// 2931 a, 2944 (kullanıcı yazılı yanıtı): kart sunucuda açılır; kâğıt kendiliğinden basılmaz, bildirim Etiket Merkezi'ne götürür.
+// 2931 a, 4595 a: kart sunucuda açılır ve söylenmez; kâğıt isteğe bağlıdır. Reçete dışı uyarısı kart-bildirimi.test.tsx'te.
 describe('Hazırlık: emre giden teslimde refakat kartı bildirimi', () => {
   const EMRIN: MalzemeIstegi = { ...ISTEK, uretimEmriId: 77 };
   const KART: RefakatPartisi = {
@@ -287,60 +287,14 @@ describe('Hazırlık: emre giden teslimde refakat kartı bildirimi', () => {
     await waitFor(() => expect((within(pencere).getByRole('combobox', { name: /Parti ve statü/ }) as HTMLSelectElement).value).toBe('8:-'));
     fireEvent.click(within(pencere).getByRole('button', { name: 'Teslim et' }));
   };
-  const ILETI = "Refakat kartı UE-000077-P1 bu teslimle gidiyor; kâğıdı Etiket Merkezi'nden basın.";
 
-  it('teslimden sonra kart söylenir, kâğıt kendiliğinden basılmaz; düğme Etiket Merkezi\'ni açar', async () => {
+  it('4595 a: teslimden sonra uyarısız refakat kaydı söylenmez; kart okunmaz, Etiket Merkezi açılmaz', async () => {
     const istekler = kur(MERKEZLI, EMRIN);
     ac('/stok/hazirlik');
     await teslimEt();
-    expect(await screen.findByText(ILETI)).toBeTruthy();
-    expect(istekler.some((i) => i.yol.startsWith('/etiket-merkezi/'))).toBe(false);
-    // 4404: teslimin malzeme etiketi de kendi bildirimini verir; refakat kartının düğmesi kendi bildiriminde.
-    fireEvent.click(within(screen.getByText(ILETI).parentElement!).getByRole('button', { name: 'Etiketlere git' }));
-    await waitFor(() => expect(screen.queryByText('MI-000031')).toBeNull());
-  });
-
-  it('4475 D3: elle teslimde istegin istasyonundaki adim kendiliginden gider ve pencerede yazar', async () => {
-    const istekler = kur(MERKEZLI, EMRIN);
-    ac('/stok/hazirlik');
-    await teslimEt();
-    await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/teslimler/gonder')?.govde).toMatchObject({ istekId: 31, hedef: { istasyonId: 4 }, isEmriId: 7702 }));
-  });
-
-  it('Etiket Merkezi\'ni açamayan depocuya düğme gösterilmez, kâğıdı yetkilinin bastığı söylenir (yasak)', async () => {
-    kur(DEPOCU, EMRIN);
-    ac('/stok/hazirlik');
-    await teslimEt();
-    expect(await screen.findByText('Refakat kartı UE-000077-P1 bu teslimle gidiyor; kâğıdı Depo ya da Vardiya Sorumlusu basar.')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Etiketlere git' })).toBeNull();
-  });
-
-  it('iptal ve birleşmiş kart seçilmez; emrin bu lottaki açık kartı söylenir', async () => {
-    kur(MERKEZLI, EMRIN, () => json(200, { partiler: [
-      { ...KART, id: 52, etiket: 'UE-000077-P2', durum: 'iptal' }, { ...KART, id: 53, etiket: 'UE-000077-P3', birlestigi: { id: 51, etiket: 'UE-000077-P1' } }, KART,
-    ] }));
-    ac('/stok/hazirlik');
-    await teslimEt();
-    expect(await screen.findByText(ILETI)).toBeTruthy();
-  });
-
-  it('kişiye teslimde de kart söylenir', async () => {
-    const istekler = kur(MERKEZLI, { ...KISIYE, uretimEmriId: 77 });
-    ac('/stok/hazirlik');
-    fireEvent.click(within((await screen.findByText('MI-000032')).closest('tr')!).getByRole('button', { name: 'Teslim et' }));
-    const pencere = await elleAc();
-    await konumSec(pencere, 'Hangi konumdan', 'KAB', 'KABUL');
-    fireEvent.change(await within(pencere).findByRole('combobox', { name: /Parti ve statü/ }), { target: { value: '8:-' } });
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Teslim edildi' }));
-    expect(await screen.findByText(ILETI)).toBeTruthy();
-    expect(istekler.some((i) => i.yol === '/stok/malzeme-istekleri/32/teslim-et')).toBe(true);
-  });
-
-  it('kart okunamazsa depocuya söylenir (reddedilen)', async () => {
-    kur(MERKEZLI, EMRIN, () => json(500, { kod: 'SUNUCU', mesaj: 'Hata.' }));
-    ac('/stok/hazirlik');
-    await teslimEt();
-    expect(await screen.findByText("Refakat kartı okunamadı; kâğıdı Etiket Merkezi'nin bekleyenlerinden basın.")).toBeTruthy();
+    await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/teslimler/gonder')).toBe(true));
+    expect(screen.queryByText(/Refakat kayd|Refakat kartı/)).toBeNull();
+    expect(istekler.some((i) => i.yol.includes('refakat-partileri') || i.yol.startsWith('/etiket-merkezi/'))).toBe(false);
   });
 
   // 4404: depo teslimi (DEPO -> OP) malzeme etiketidir; bu cihazın varsayılan yazıcısına bir kez basılır.
@@ -362,13 +316,11 @@ describe('Hazırlık: emre giden teslimde refakat kartı bildirimi', () => {
     await waitFor(() => expect(istekler.filter((i) => i.yol === '/etiket-merkezi/sablonlar/teslim-100x50/bas').map((i) => i.govde)).toMatchObject([{ kayit: { tur: 'teslim', idler: [900] } }]));
   });
 
-  it('emirsiz istekte kart aranmaz', async () => {
-    const istekler = kur(MERKEZLI, ISTEK);
+  it('4475 D3: elle teslimde istegin istasyonundaki adim kendiliginden gider ve pencerede yazar', async () => {
+    const istekler = kur(MERKEZLI, EMRIN);
     ac('/stok/hazirlik');
     await teslimEt();
-    await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/teslimler/gonder')).toBe(true));
-    await new Promise((r) => setTimeout(r, 200));
-    expect(istekler.some((i) => i.yol.includes('refakat-partileri'))).toBe(false);
+    await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/teslimler/gonder')?.govde).toMatchObject({ istekId: 31, hedef: { istasyonId: 4 }, isEmriId: 7702 }));
   });
 });
 

@@ -1,181 +1,43 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
-import type { Kullanici } from '#paylasilan/kullanici.ts';
-import type { AcilanKart, RefakatPartisi } from '#paylasilan/sozlesme/stok.ts';
+import type { AcilanKart } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
-import { useOturum } from '../../ortak/veri/oturum.ts';
-import { cihazYazicisiKaydet } from '../etiket-merkezi/disari.ts';
-import { useAcilanKartBildirimi, useKartBildirimi, type KartTeslimi } from './kart-bildirimi.tsx';
-import { DEPOCU, OKUYUCU, json, sunucuKur } from './test-ortak.tsx';
+import { useAcilanKartBildirimi, useKartBildirimi } from './kart-bildirimi.tsx';
 
-// 2931 a: kart sunucuda açılır; bildirim kartı söyler, düğme Etiket Merkezi'ni o kart seçili açar. 4404 D5 (4348 A3'ü değiştirir):
-// açılan kart varsayılan yazıcı ve basma izni olsa da kendiliğinden basılmaz.
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
+// 4595 a: refakat kaydı teslimle sessizce açılır; yalnız reçete dışı lotla açılan kart (4348 A1) uyarı olarak söylenir.
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-const MERKEZLI: Kullanici = { ...DEPOCU, islemler: [...DEPOCU.islemler, 'sayfa.etiket-merkezi'] };
-const BASAN: Kullanici = { ...MERKEZLI, islemler: [...MERKEZLI.islemler, 'etiket-merkezi.bas'] };
-const BAS = 'POST /etiket-merkezi/sablonlar/refakat-100x150/bas';
-const varsayilanYazici = () => cihazYazicisiKaydet('refakat', { yaziciId: 3, yaziciAd: 'Depo yazıcısı', sablonAnahtar: 'refakat-100x150', sablonAd: 'Refakat kartı 100x150' });
-const KART: RefakatPartisi = {
-  id: 51, qr: 'RP:51', etiket: 'UE-000077-P1', uretimEmriId: 77, emirNo: 'UE-000077', sira: 1, malzemeId: 901, malzemeKod: 'HM-1', malzemeAd: 'Deneme sac', birim: 'adet',
-  partiId: 8, lotNo: 'LT-8', tedarikciPartiNo: null, dokumNo: null, sertifikaNo: null, lotaBaglanmaZamani: null, verilen: '3', adet: null, durum: 'acik', surum: 1,
-  kayitZamani: '2026-11-11T08:00:00Z', ust: null, birlestigi: null, birlesmeZamani: null,
-};
-const BASKA_LOT: RefakatPartisi = { ...KART, id: 50, etiket: 'UE-000077-P2', sira: 2, partiId: 9 };
-const ISTISNA: RefakatPartisi = { ...KART, id: 60, etiket: 'UE-000077-P3', sira: 3, partiId: null, lotNo: null };
-
-function Adres() { return <p data-testid="adres">{useLocation().pathname + useLocation().search}</p>; }
-
-function DepoTeslimi({ t }: { t: KartTeslimi }) {
-  const soyle = useKartBildirimi();
-  // Oturum gelmeden basılırsa sayfa izni henüz bilinmez; düğme oturumla çıkar.
-  if (!useOturum().data) return null;
-  return <button type="button" onClick={() => { void soyle(t); }}>Teslim</button>;
-}
-function Gonderim({ kartlar = [{ id: 51, etiket: 'UE-000077-P1' }] }: { kartlar?: AcilanKart[] }) {
+function Gonderim({ kartlar }: { kartlar: AcilanKart[] }) {
   const soyle = useAcilanKartBildirimi('gidiyor');
-  if (!useOturum().data) return null;
   return <button type="button" onClick={() => soyle(kartlar)}>Gönder</button>;
 }
-
-function ciz(ogesi: ReactNode, yonlendiricili = true) {
-  const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  const ic = <BildirimSaglayici>{ogesi}</BildirimSaglayici>;
-  render(
-    <QueryClientProvider client={istemci}>
-      {yonlendiricili ? (
-        <MemoryRouter initialEntries={['/stok/hazirlik']}>
-          <Routes><Route path="*" element={<><Adres />{ic}</>} /></Routes>
-        </MemoryRouter>
-      ) : ic}
-    </QueryClientProvider>,
-  );
+function DepoTeslimi({ kartlar }: { kartlar: AcilanKart[] }) {
+  const soyle = useKartBildirimi();
+  return <button type="button" onClick={() => { void soyle({ uretimEmriId: 77, partiId: 8, malzemeId: 901, acilanKartlar: kartlar }); }}>Teslim</button>;
+}
+function ciz(ogesi: React.ReactNode) {
+  const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={istemci}><BildirimSaglayici>{ogesi}</BildirimSaglayici></QueryClientProvider>);
 }
 
-describe('refakat kartı bildirimi', () => {
-  it('depo teslimi lotun açık kartını söyler; düğme kart kimliğiyle (lot kimliği değil) Etiket Merkezi\'ni açar', async () => {
-    sunucuKur(MERKEZLI, { 'GET /stok/uretim-emirleri/77/refakat-partileri': () => json(200, { partiler: [BASKA_LOT, KART, ISTISNA] }) });
-    ciz(<DepoTeslimi t={{ uretimEmriId: 77, partiId: 8, malzemeId: 901 }} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Teslim' }));
-    expect(await screen.findByText("Refakat kartı UE-000077-P1 bu teslimle gidiyor; kâğıdı Etiket Merkezi'nden basın.")).toBeTruthy();
-    expect(screen.queryByText(/UE-000077-P2|UE-000077-P3/)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Etiketlere git' }));
-    await waitFor(() => expect(screen.getByTestId('adres').textContent).toBe('/etiket-merkezi?tur=refakat-partisi&id=51'));
+describe('refakat kaydı bildirimi (4595 a)', () => {
+  it('uyarısız açılan kart söylenmez; sunucu sorulmaz', () => {
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    ciz(<Gonderim kartlar={[{ id: 51, etiket: 'UE-000077-P1' }]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Gönder' }));
+    expect(screen.queryByText(/Refakat/)).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
   });
-
-  it('lotsuz teslimde aynı malzemenin istisna kartı söylenir', async () => {
-    sunucuKur(MERKEZLI, { 'GET /stok/uretim-emirleri/77/refakat-partileri': () => json(200, { partiler: [KART, ISTISNA] }) });
-    ciz(<DepoTeslimi t={{ uretimEmriId: 77, partiId: null, malzemeId: 901 }} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Teslim' }));
-    expect(await screen.findByText(/Refakat kartı UE-000077-P3 bu teslimle gidiyor/)).toBeTruthy();
-    expect(screen.queryByText(/UE-000077-P1/)).toBeNull();
+  it('reçete dışı lotla açılan kart uyarıyla söylenir; birden çok kart tek iletide', async () => {
+    ciz(<Gonderim kartlar={[{ id: 51, etiket: 'UE-000077-P1', uyari: 'Lot emrin reçetesinde yok.' }, { id: 52, etiket: 'UE-000077-P2' }]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Gönder' }));
+    expect(await screen.findByText('Lot emrin reçetesinde yok. Refakat kaydı UE-000077-P1 bu teslimle açıldı ve gidiyor.')).toBeTruthy();
   });
-
-  it('Etiket Merkezi\'ni göremeyene basan rol adıyla söylenir, düğme yoktur (yasak)', async () => {
-    sunucuKur(OKUYUCU, { 'GET /stok/uretim-emirleri/77/refakat-partileri': () => json(200, { partiler: [KART] }) });
-    ciz(<DepoTeslimi t={{ uretimEmriId: 77, partiId: 8, malzemeId: 901 }} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Teslim' }));
-    expect(await screen.findByText('Refakat kartı UE-000077-P1 bu teslimle gidiyor; kâğıdı Depo ya da Vardiya Sorumlusu basar.')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Etiketlere git' })).toBeNull();
-  });
-
-  it('istasyon gönderimi cevaptaki açılan kartı söyler; kart okuması yapılmaz', async () => {
-    const istekler = sunucuKur(MERKEZLI, {});
-    ciz(<Gonderim />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Gönder' }));
-    expect(await screen.findByText("Refakat kartı UE-000077-P1 açıldı ve bu teslimle gidiyor; kâğıdı Etiket Merkezi'nden basın.")).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Etiketlere git' }));
-    await waitFor(() => expect(screen.getByTestId('adres').textContent).toBe('/etiket-merkezi?tur=refakat-partisi&id=51'));
-    expect(istekler.some((i) => i.yol.includes('refakat-partileri'))).toBe(false);
-  });
-
-  it('çok parçalı gönderimde açılan kartlar tek iletide söylenir; düğme hepsini seçili açar', async () => {
-    sunucuKur(MERKEZLI, {});
-    ciz(<Gonderim kartlar={[{ id: 51, etiket: 'UE-000077-P1' }, { id: 52, etiket: 'UE-000077-P2' }]} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Gönder' }));
-    expect(await screen.findByText("Refakat kartları UE-000077-P1, UE-000077-P2 açıldı ve bu teslimle gidiyor; kâğıdı Etiket Merkezi'nden basın.")).toBeTruthy();
-    expect(screen.getAllByText(/UE-000077-P1/)).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Etiketlere git' }));
-    await waitFor(() => expect(screen.getByTestId('adres').textContent).toBe('/etiket-merkezi?tur=refakat-partisi&id=51,52'));
-  });
-
-  it('kart açılmadıysa ileti çıkmaz', async () => {
-    sunucuKur(MERKEZLI, {});
-    ciz(<Gonderim kartlar={[]} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Gönder' }));
-    await new Promise((r) => setTimeout(r, 100));
-    expect(screen.queryByText(/Refakat kart/)).toBeNull();
-  });
-
-  it('yönlendiricisiz çizimde ileti çıkar, düğme çıkmaz', async () => {
-    sunucuKur(MERKEZLI, {});
-    ciz(<Gonderim />, false);
-    fireEvent.click(await screen.findByRole('button', { name: 'Gönder' }));
-    expect(await screen.findByText(/UE-000077-P1 açıldı ve bu teslimle gidiyor/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Etiketlere git' })).toBeNull();
-  });
-});
-
-describe('Açılan kart kendiliğinden basılmaz (4404 D5)', () => {
-  const basimlar = (istekler: { yontem: string; yol: string; govde: unknown }[]) => istekler.filter((i) => `${i.yontem} ${i.yol}` === BAS);
-
-  it('varsayılan yazıcı ve basma izni olsa da gönderimle açılan kart basılmaz; ileti Etiket Merkezi\'ni söyler', async () => {
-    varsayilanYazici();
-    const istekler = sunucuKur(BASAN, { [BAS]: () => json(200, { baskiId: 1, sonuc: 'gonderildi', ileti: null }) });
-    ciz(<Gonderim />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Gönder' }));
-    const ileti = await screen.findByText("Refakat kartı UE-000077-P1 açıldı ve bu teslimle gidiyor; kâğıdı Etiket Merkezi'nden basın.");
-    expect(ileti.closest('.tc-bildirim')?.className).toContain('tc-bildirim-bilgi');
-    expect(screen.getByRole('button', { name: 'Etiketlere git' })).toBeTruthy();
-    await new Promise((r) => setTimeout(r, 100));
-    expect(basimlar(istekler)).toHaveLength(0);
-  });
-
-  it('depo teslimi: bu teslimle açılan kart da önceden açılmış kart da basılmaz', async () => {
-    varsayilanYazici();
-    const istekler = sunucuKur(BASAN, {
-      'GET /stok/uretim-emirleri/77/refakat-partileri': () => json(200, { partiler: [BASKA_LOT, KART] }),
-      [BAS]: () => json(200, { baskiId: 1, sonuc: 'gonderildi', ileti: null }),
-    });
-    ciz(<><DepoTeslimi t={{ uretimEmriId: 77, partiId: 8, malzemeId: 901, acilanKartlar: [{ id: 51, etiket: 'UE-000077-P1' }] }} /></>);
-    fireEvent.click(await screen.findByRole('button', { name: 'Teslim' }));
-    expect(await screen.findByText("Refakat kartı UE-000077-P1 açıldı ve bu teslimle gidiyor; kâğıdı Etiket Merkezi'nden basın.")).toBeTruthy();
-    cleanup();
-    const ikinci = sunucuKur(BASAN, { 'GET /stok/uretim-emirleri/77/refakat-partileri': () => json(200, { partiler: [BASKA_LOT] }), [BAS]: () => json(200, {}) });
-    ciz(<DepoTeslimi t={{ uretimEmriId: 77, partiId: 9, malzemeId: 901 }} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Teslim' }));
-    expect(await screen.findByText("Refakat kartı UE-000077-P2 bu teslimle gidiyor; kâğıdı Etiket Merkezi'nden basın.")).toBeTruthy();
-    await new Promise((r) => setTimeout(r, 100));
-    expect([...basimlar(istekler), ...basimlar(ikinci)]).toHaveLength(0);
-  });
-
-  it('iptal ya da birleşmiş kart açılan listede olsa da söylenmez', async () => {
-    sunucuKur(BASAN, { 'GET /stok/uretim-emirleri/77/refakat-partileri': () => json(200, { partiler: [{ ...KART, durum: 'iptal' }] }) });
-    ciz(<DepoTeslimi t={{ uretimEmriId: 77, partiId: 8, malzemeId: 901, acilanKartlar: [{ id: 51, etiket: 'UE-000077-P1' }] }} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Teslim' }));
-    await new Promise((r) => setTimeout(r, 150));
-    expect(screen.queryByText(/Refakat kartı/)).toBeNull();
-  });
-});
-
-// 4348 A1: kart reçete dışı lotla açıldıysa (Uyarır) uyarı iletinin başında söylenir.
-describe('Reçete dışı lotla açılan kart (4348 A1)', () => {
-  const UYARI = 'Deneme sac emir UE-000077 reçetesinde yok. Yanlış lot olabilir.';
-  it('gönderimle açılan kartın uyarısı iletinin başında söylenir', async () => {
-    sunucuKur(BASAN, {});
-    ciz(<Gonderim kartlar={[{ id: 51, etiket: 'UE-000077-P1', uyari: UYARI }]} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Gönder' }));
-    const ileti = await screen.findByText(`${UYARI} Refakat kartı UE-000077-P1 açıldı ve bu teslimle gidiyor; kâğıdı Etiket Merkezi'nden basın.`);
-    // 4348 A5: uyarı turuncu tonda (pencereyle aynı); uyarısız ileti bilgi tonunda kalır.
-    expect(ileti.closest('.tc-bildirim')?.className).toContain('tc-bildirim-uyari');
-  });
-  it('depo teslimi: açılan listedeki uyarı kart okumasından gelen karta taşınır; yazıcı yoksa bugünkü iletinin başında', async () => {
-    sunucuKur(MERKEZLI, { 'GET /stok/uretim-emirleri/77/refakat-partileri': () => json(200, { partiler: [KART] }) });
-    ciz(<DepoTeslimi t={{ uretimEmriId: 77, partiId: 8, malzemeId: 901, acilanKartlar: [{ id: 51, etiket: 'UE-000077-P1', uyari: UYARI }] }} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Teslim' }));
-    expect(await screen.findByText(new RegExp(`^${UYARI.replace(/\./g, '\\.')} Refakat kartı UE-000077-P1 açıldı ve bu teslimle gidiyor;`))).toBeTruthy();
+  it('Hazırlık teslimi de yalnız uyarıyı söyler', async () => {
+    ciz(<DepoTeslimi kartlar={[{ id: 51, etiket: 'UE-000077-P1', uyari: 'Lot emrin reçetesinde yok.' }]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Teslim' }));
+    expect(await screen.findByText(/Lot emrin reçetesinde yok\. Refakat kaydı UE-000077-P1/)).toBeTruthy();
   });
 });

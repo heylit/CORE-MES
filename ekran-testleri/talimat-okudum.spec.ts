@@ -55,6 +55,6 @@ test.describe('3968 talimat okudum onayı', () => {
     await onay.click();
     await expect.poll(() => onaylar).toEqual([{ isEmriId: 99020 }]);
     await expect(pencere).toHaveCount(0);
-    await expect(page.getByRole('dialog', { name: 'Refakat kartını okut' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Malzeme etiketini okut' })).toBeVisible();
   });
 });

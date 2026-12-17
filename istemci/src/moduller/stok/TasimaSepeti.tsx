@@ -9,6 +9,7 @@ import { KONUM_ETIKETI, miktarGirdisi, miktarMetni } from './gorunum.ts';
 import { birakmaHedefi, ELDEN_NOTU, kisiHedefiMi, sepetTasinir, type OkutHedefi } from './okut-akisi.ts';
 import { okutarakSec } from './birakma-secimi.ts';
 import { hataMetni, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
+import { useAcilanKartBildirimi } from './kart-bildirimi.tsx';
 import type { IslemSonucu } from './OkutDuzeni.tsx';
 import './stok.css';
 
@@ -64,7 +65,6 @@ export function SepetBolmesi({ satirlar: gelen, acik, degistir, birakmaYeri }: {
               <li key={s.id} {...(s.id === yeniId ? { 'data-yeni': '' } : {})}>
                 <span><strong>{satirAdi(s)}</strong> <span className="tc-stok-mono">{kaynakMetni(s)}</span>
                   {s.hedef && <Rozet ton="bilgi" gorunum="cizgi">→ {s.hedef.ad ?? s.hedef.kod}</Rozet>}
-                  {s.partiId !== null && !s.refakat && <Rozet ton="uyari">Kartsız</Rozet>}
                   {s.id === yeniId && <Rozet ton="tamam">Az önce eklendi</Rozet>}</span>
                 <strong>{miktarMetni(s.miktar)}</strong>
                 <Dugme simge="x" aria-label={`${satirAdi(s)} sepetten çıkar`} yukleniyor={cikar.komut.isPending && cikar.komut.variables?.id === s.id}
@@ -101,6 +101,8 @@ export function Birakma({ hedef, satirlar, bitti, vazgec, okutma = null, gonder 
   const depocu = useIslem('stok.transfer');
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
+  // 4595 a: emre giden kartsız lotun refakat kaydı bırakırken sunucuda açılır; yalnız uyarı varsa söylenir.
+  const kartiSoyle = useAcilanKartBildirimi('gidiyor');
   const [secim, setSecim] = useState<Record<number, Secim>>(() => Object.fromEntries(satirlar.map((s) => [s.id, { secili: true, miktar: tamMiktar(s) }])));
   const [kimlik, setKimlik] = useState(yeniIstekKimligi);
   const [reddedilen, setReddedilen] = useState<string[]>([]);
@@ -110,6 +112,7 @@ export function Birakma({ hedef, satirlar, bitti, vazgec, okutma = null, gonder 
     mutationFn: async () => {
       const teslim: SepetTeslimEtGovdesi['satirlar'] = [];
       const kayitlar: string[] = [], hatalar: string[] = [], teslimNolari: string[] = [];
+      let acilanKartlar: SepetTeslimEtCevabi['acilanKartlar'];
       for (const s of secilen) {
         const m = miktarGirdisi(secim[s.id]!.miktar);
         const tamami = m === miktarGirdisi(tamMiktar(s));
@@ -135,13 +138,15 @@ export function Birakma({ hedef, satirlar, bitti, vazgec, okutma = null, gonder 
           kayitlar.push(`${s ? satirAdi(s) : 'Kalem'} · ${t.teslimNo}`);
           teslimNolari.push(t.teslimNo);
         }
+        acilanKartlar = c.acilanKartlar;
         for (const k of c.kalanlar) hatalar.push(`${satirAdi(satirlar.find((s) => s.id === k.satirId) ?? satirlar[0]!)}: ${k.neden}`);
       }
-      return { kayitlar, hatalar, teslimNolari };
+      return { kayitlar, hatalar, teslimNolari, acilanKartlar };
     },
     // 3085: sonuç kartı kalıcıdır; hiçbiri yazılamadıysa form açık kalır ve "Yapılmadı" nedeniyle burada görünür.
-    onSuccess: ({ kayitlar, hatalar, teslimNolari }) => {
+    onSuccess: ({ kayitlar, hatalar, teslimNolari, acilanKartlar }) => {
       setKimlik(yeniIstekKimligi());
+      kartiSoyle(acilanKartlar);
       setReddedilen(hatalar);
       if (kayitlar.length === 0) { bildir('hata', 'Bırakılamadı.'); return; }
       const kisiye = kisiHedefiMi(hedef);

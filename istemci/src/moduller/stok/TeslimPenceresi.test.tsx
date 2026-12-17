@@ -134,45 +134,18 @@ describe('teslim penceresi (3187 a, 3191 a)', () => {
     expect(screen.getByRole('button', { name: /Refakat kartını bas · 2 kart/ })).toBeTruthy();
   });
 
-  it('3916: kartsiz lot reddinde kart donusturulur ve gonderim o lotun kartiyla yinelenir; ikinci kartsiz lot sirayla sorulur', async () => {
-    const kartsiz = (partiId: number) => json(400, { kod: 'DOGRULAMA', mesaj: 'Lot etiketiyle emre teslim edilmez.', alan: 'refakatPartisiId', ayrinti: { kartsiz: { uretimEmriId: 7, partiId, malzemeId: 12 } } });
-    let deneme = 0;
-    let kart = 60;
+  it('4595 a: emre bagli istekte kart sorulmaz; lotlarla gonderim ve sepete at tek denemede, kartsiz gider', async () => {
     const { istekler } = kur({
-      'POST /stok/malzeme-istekleri/31/lotlarla-gonder': () => { deneme += 1; return deneme === 1 ? kartsiz(501) : deneme === 2 ? kartsiz(502) : json(200, { teslim: { id: 1, no: 'TS-ORN-1' }, ekTeslimler: [{ id: 2, no: 'TS-ORN-2' }] }); },
-      'POST /stok/refakat-partileri/ac': () => { kart += 1; return json(200, { refakat: { id: kart, etiket: `ORN-UE-7-P${String(kart)}` } }); },
-    });
-    const oneri = await screen.findByRole('list', { name: 'Teslim önerisi' });
-    for (const b of within(oneri).getAllByRole('button', { name: /ORN-A0/ })) fireEvent.click(b);
-    fireEvent.click(teslimDugmesi());
-    expect(await screen.findByText('Lot ORN-L-0001')).toBeTruthy();
-    fireEvent.click(await screen.findByRole('button', { name: 'Refakat kartına dönüştür' }));
-    await waitFor(() => expect(istekler.filter((i) => i.yol === '/stok/refakat-partileri/ac')).toHaveLength(1));
-    expect(await screen.findByText('Lot ORN-L-0002 · 2. kartsız lot')).toBeTruthy();
-    fireEvent.click(await screen.findByRole('button', { name: 'Refakat kartına dönüştür' }));
-    expect(await screen.findByText('MI-ORN-0031 yola çıktı')).toBeTruthy();
-    expect(istekler.filter((i) => i.yol === '/stok/refakat-partileri/ac').map((i) => i.govde)).toEqual([{ uretimEmriId: 7, partiId: 501 }, { uretimEmriId: 7, partiId: 502 }]);
-    const son = istekler.filter((i) => i.yol === '/stok/malzeme-istekleri/31/lotlarla-gonder').at(-1)!.govde as { parcalar: { partiId: number; refakatPartisiId?: number }[] };
-    expect(son.parcalar.map((x) => [x.partiId, x.refakatPartisiId])).toEqual([[501, 61], [502, 62]]);
-    expect(screen.queryByRole('alert')).toBeNull();
-  });
-
-  it('3924: emre bagli istekte sepete at kartsiz lotta karti donusturur; eklenmis lot yeniden eklenmez, kartli lot kartla eklenir', async () => {
-    const kartsiz = json(400, { kod: 'DOGRULAMA', mesaj: 'Lot etiketiyle emre teslim edilmez.', alan: 'refakatPartisiId', ayrinti: { kartsiz: { uretimEmriId: 7, partiId: 502, malzemeId: 12 } } });
-    let deneme = 0;
-    const { istekler } = kur({
-      'POST /stok/sepet/satir-ekle': () => { deneme += 1; return deneme === 2 ? kartsiz : json(200, { satirlar: [] }); },
-      'POST /stok/refakat-partileri/ac': () => json(200, { refakat: { id: 61, etiket: 'ORN-UE-7-P61' } }),
-    });
+      'POST /stok/malzeme-istekleri/31/lotlarla-gonder': () => json(200, { teslim: { id: 1, no: 'TS-ORN-1' }, ekTeslimler: [{ id: 2, no: 'TS-ORN-2' }] }),
+      'POST /stok/sepet/satir-ekle': () => json(200, { satirlar: [] }),
+    }, DEPOCU, { ...ISTEK, uretimEmriId: 7 });
     await waitFor(() => expect(within(screen.getByRole('list', { name: 'Teslim önerisi' })).getAllByRole('listitem')).toHaveLength(2));
     await efektleriBekle();
     fireEvent.click(screen.getByRole('button', { name: 'Sepete at' }));
-    expect(await screen.findByText('Lot ORN-L-0002')).toBeTruthy();
-    fireEvent.click(await screen.findByRole('button', { name: 'Refakat kartına dönüştür' }));
     expect(await screen.findByText('Sepetinize eklendi')).toBeTruthy();
-    expect(istekler.filter((i) => i.yol === '/stok/sepet/satir-ekle').map((i) => (i.govde as { partiId: number; refakatPartisiId?: number }))
-      .map((g) => [g.partiId, g.refakatPartisiId])).toEqual([[501, undefined], [502, undefined], [502, 61]]);
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(istekler.filter((i) => i.yol === '/stok/sepet/satir-ekle').map((i) => (i.govde as { refakatPartisiId?: number }).refakatPartisiId)).toEqual([undefined, undefined]);
+    expect(screen.queryByRole('button', { name: 'Refakat kartına dönüştür' })).toBeNull();
+    expect(istekler.some((i) => i.yol === '/stok/refakat-partileri/ac')).toBe(false);
   });
 
   it('4475 D3: emirli istekte istasyondaki tek adim kendiliginden gider (secici yok); iki adimda liste acilir, bitmemis ilk secili', async () => {

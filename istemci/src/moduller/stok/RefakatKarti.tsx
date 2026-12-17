@@ -226,7 +226,7 @@ export function RefakatKartPenceresi({ id: ilkId, kapat, kapaliEmir }: { id: num
 // Aynı emir ve lotun kartı varsa o açılır; yoksa yeni kart. 3337 (3337-2 a): sepet satırı karta dönüşür ve sepette kalır; kart bu
 // cihazın varsayılan yazıcısına basılır (yoksa Etiket Merkezi'nde bekler), pencere kapanır, satır kartla teslim edilir.
 // 4348 A3: Okut'tan lotla açılan kart da yeniyse basılır. Uç emirde lotun açık kartı varsa onu döndürür; yeni mi, önce okunan açık kartlarla
-// ayırt edilir (TopluKart gibi). Liste okunamazsa kart açılır ama basılmaz, Etiket Merkezi'nde bekler.
+// ayırt edilir. Liste okunamazsa kart açılır ama basılmaz, Etiket Merkezi'nde bekler.
 export function RefakatAcPenceresi({ kaynak, ad, kapat }: { kaynak: { lotKodu: string } | { sepetSatirId: number }; ad: string; kapat: () => void }) {
   const [emir, setEmir] = useState('');
   const [adet, setAdet] = useState('');
