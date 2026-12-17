@@ -38,7 +38,7 @@ export interface UstEmirSatiri {
   teslimBagli: boolean;
   siparisPartiId: number | null;
   // 3272: sipariş onayıyla kendiliğinden açıldı mı; yürürlükte rotası olmadığı için adımsız mı bekliyor.
-  acilisKaynagi: 'siparis_onayi' | null;
+  acilisKaynagi: 'siparis_onayi' | 'smartes' | null;
   rotaBekliyor: boolean;
   // 3755: emre sabitlenen parça (çizim) revizyonu; seçilmemiş emirde üçü de null.
   parcaRevizyonKodu: string | null;
@@ -149,7 +149,8 @@ export interface UstEmirYazisi {
   patlatmaId?: number | null;
   teslimBagli?: boolean;
   siparisPartiId?: number | null;
-  acilisKaynagi?: 'siparis_onayi' | null;
+  acilisKaynagi?: 'siparis_onayi' | 'smartes' | null;
+  smartesNo?: string | null;
   rotaBekliyor?: boolean;
   eskiRevizyonGerekcesi?: string | null;
   // 4322 a: telafi emrinin kaynağı (kök emir); yalnız telafi türünde dolu (CHECK uretim_emri_telafi_kaynakli).
@@ -164,13 +165,13 @@ export async function ustEmirEkle(db: Db, e: UstEmirYazisi, acanId: number): Pro
     `INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id, malzeme_no, kaynak_rota_revizyonu_id, oncelik, baslangic, teslim,
        aciklama, durum, ust_emir_id, bolunme_sira, birlesme_op_no, emir_turu, emir_no, proje_id, siparis_satiri_id, patlatma_id,
        teslim_bagli, siparis_parti_id, acilis_kaynagi, rota_bekliyor, eski_revizyon_gerekcesi, parca_revizyon_kodu, parca_cizim_belge_id, parca_cizim_revizyon_id,
-       telafi_kaynak_emir_id, besledigi_emir_id, besledigi_dugum, kontrol_modeli)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::date, $10::date, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32) RETURNING id`,
+       telafi_kaynak_emir_id, besledigi_emir_id, besledigi_dugum, kontrol_modeli, smartes_no)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::date, $10::date, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33) RETURNING id`,
     [e.parcaNo, e.parcaAd, e.adet, e.istasyonId, acanId, e.malzemeNo, e.kaynakRotaRevizyonId, e.oncelik, e.baslangic, e.teslim, e.aciklama, e.durum,
       e.ustEmirId ?? null, e.bolunmeSira ?? null, e.birlesmeOpNo ?? null, e.emirTuru, e.emirNo ?? null, e.projeId ?? null,
       e.siparisSatiriId ?? null, e.patlatmaId ?? null, e.teslimBagli ?? false, e.siparisPartiId ?? null, e.acilisKaynagi ?? null, e.rotaBekliyor ?? false,
       e.eskiRevizyonGerekcesi ?? null, e.parcaRevizyonu?.kod ?? null, e.parcaRevizyonu?.belgeId ?? null, e.parcaRevizyonu?.revizyonId ?? null,
-      e.telafiKaynakEmirId ?? null, e.besledigiEmirId ?? null, e.besledigiDugum ?? null, e.kontrolModeli],
+      e.telafiKaynakEmirId ?? null, e.besledigiEmirId ?? null, e.besledigiDugum ?? null, e.kontrolModeli, e.smartesNo ?? null],
   );
   if (satir === null) throw new Error('Üretim emri eklenemedi.');
   return satir.id;

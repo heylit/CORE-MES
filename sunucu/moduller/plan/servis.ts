@@ -32,7 +32,7 @@ import { fasonSiparisTarihleri, fasonSuresiTahminleri } from '../satin-alma/disa
 import { siparisKilitliAyrinti, siparisSatiriOzetleri, taslakSiparisAc } from '../siparisler/disari.ts';
 import { dusukStokSayisi } from '../stok/disari.ts';
 import {
-  adimOnculleri, baslatmaYetkinlikIhlali, bekleyenEmirler, dagitilmamisTakvimler, emirDugumleri, emirlerinIsEmriIdleri, emirOnceligiYaz, isEmriKaynagiYaz, isEmriVarliklari, makineYetkinlikIhlali,
+  adimOnculleri, baslatmaYetkinlikIhlali, bekleyenEmirler, dagitilmamisTakvimler, emirDugumleri, emirlerinIsEmriIdleri, emirOnceligiYaz, isEmriKaynagiYaz, smartesKaynakliEmirler, isEmriVarliklari, makineYetkinlikIhlali,
   planlanacakIsEmirleri, rotadanAdimAdetleri,
 } from '../uretim-emirleri/disari.ts';
 import { basladigiGunTakvimleri, calismaTakvimleri, gunYaz, isMerkeziKisiPaylari, kisiVardiyalari, takvimAnahtari, takvimGunleri, vardiyaTanimlari } from '../vardiya/disari.ts';
@@ -3501,9 +3501,14 @@ export async function canliyaAl(db: Db, k: Kullanici, id: number, g: { surum: nu
     throw cakisma(`Canlıya geçecek planda ${kaynakMetni(b, ust[0].kaynak)} üzerinde ${isMetni(b, ust[0].isEmriId)} ile ${isMetni(b, ust[1].isEmriId)} üst üste biniyor; taslağı düzeltmeden canlıya alınmaz.`);
   }
   await s.canliyaYaz(db, id, idler, k.id);
+  // 4531 D3: SmartES'ten gelen emir salt okunurdur (kaynağı ve önceliği SmartES'te); plan yerini tutar, emre yazmaz.
+  const oncelikler = defter.filter((x) => x.tur === 'oncelik').map((d) => d.veri as unknown as { emirId: number; oncelik: number });
+  const smartesten = await smartesKaynakliEmirler(db, [
+    ...new Set([...taslak.flatMap((y) => { const is = b.isler.get(y.isEmriId); return is ? [is.uretimEmriId] : []; }), ...oncelikler.map((v) => v.emirId)]),
+  ]);
   for (const y of taslak) {
     const is = b.isler.get(y.isEmriId);
-    if (is && is.durum === 'planli' && (!is.kaynak || !ayniKaynak(is.kaynak, y.kaynak))) await isEmriKaynagiYaz(db, k, y.isEmriId, y.kaynak);
+    if (is && !smartesten.has(is.uretimEmriId) && is.durum === 'planli' && (!is.kaynak || !ayniKaynak(is.kaynak, y.kaynak))) await isEmriKaynagiYaz(db, k, y.isEmriId, y.kaynak);
   }
   // Takvimde zaten olan gün (resmî tatil ya da kapalı) üstüne yazılmaz: gün sonra kaldırılınca tatil de kaybolurdu.
   const varolan = new Set((kapanan.length > 0 ? await takvimGunleri(db) : []).map((g) => g.tarih));
@@ -3511,10 +3516,7 @@ export async function canliyaAl(db: Db, k: Kullanici, id: number, g: { surum: nu
     const tarih = String((d.veri as { tarih: string }).tarih);
     if (!varolan.has(tarih)) await gunYaz(db, k, { tarih, tur: 'kapali', ad: 'Plan stüdyosu' });
   }
-  for (const d of defter.filter((x) => x.tur === 'oncelik')) {
-    const v = d.veri as unknown as { emirId: number; oncelik: number };
-    await emirOnceligiYaz(db, k, v.emirId, v.oncelik);
-  }
+  for (const v of oncelikler) if (!smartesten.has(v.emirId)) await emirOnceligiYaz(db, k, v.emirId, v.oncelik);
   for (const d of defter.filter((x) => x.tur === 'makine_ariza')) {
     const v = d.veri as unknown as { makineId: number };
     await makineDurumuYaz(db, k, v.makineId, { durum: 'ariza', aciklama: `Plan stüdyosu: ${x.ad}`.slice(0, 200) });

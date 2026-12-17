@@ -14,15 +14,15 @@ import { SMARTES_GIDEN_EMIR_SAYFA_BOYU } from '#paylasilan/sozlesme/smartes.ts';
 import type { IkinciMenuSayaclari } from '#paylasilan/sayfa-tanimi.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { sistemAyariOku } from '../ayarlar/disari.ts';
+import { ayarSonlari, sistemAyariOku } from '../ayarlar/disari.ts';
 import { durusNedenleriEkle, durusNedenleriniListele, hataNedenleriEkle, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import { KAYNAK_SUREN_IS, ikisiGecisiMi, uretimKaynagiKilitle, isMerkezleri, istasyonlar, kaynakSecimiIhlali, makineler, operasyonTipleri, uretimKaynagiDegistir, uretimKaynakSecimleri, uretimKaynaklari } from '../istasyonlar/disari.ts';
-import { malzemeOzetleri, smartesKodlari, smartesKoduBosaYaz } from '../malzemeler/disari.ts';
+import { malzemeOzetleri, smartesKodlari, smartesKodundanKart, smartesKoduBosaYaz } from '../malzemeler/disari.ts';
 import {
   emirAdimlari, gunlukAralikAdetleri, isEmriOzeti, isEmriOzetleri, isEmriZamanlari, makinelerdekiIsler, planlanacakIsEmirleri, rotasizIsEmirleri, durusNedeniniDuzelt, smartesHareketi, smartesHataliKaydi, smartesSayimi,
-  emrinSonAni, ADIM_ACIK_DEGIL, KAPANIS_KILITLI, MAKINE_ADIMDA_ACIK_DEGIL,
+  emrinSonAni, ADIM_ACIK_DEGIL, KAPANIS_KILITLI, MAKINE_ADIMDA_ACIK_DEGIL, smartesAdimlari, smartesKaynakliEmirler,
 } from '../uretim-emirleri/disari.ts';
-import { kisiAdlari, kisiSecenekleri } from '../kisiler/disari.ts';
+import { kisiAdlari, kisiSecenekleri, kullaniciYukle } from '../kisiler/disari.ts';
 import type { IstemciHatasi, IstemciSonucu, SmartesIstemcisi } from './istemci.ts';
 import {
   adimRozeti, emirRozeti, alarmOku, alarmParametreleri, alarmSatiri, ambarOku, MAKINE_LISTESI_METODU, smartesMakineleri, BELIRSIZ_ILETISI, durusOku,
@@ -42,7 +42,8 @@ import {
   type HamMakineOrnegi,
   acikSureler, SURE_PARAMETRELERI, eskiGonderimOku, NUMARA_METODU, numaraEslesmesi, numaraParametreleri, smartesIsEmriSatiriOku, ESKI_BICIM_IMI, eskiBicimOzetMi, kodParametreleri, SURE_AYARI, gonderimAdDenetimi, mevcutSureOku, ozetteSureVarMi, servisSirasinaDiz, SIFIR_SURELER,
 } from './kurallar.ts';
-import type { AynaSatiri } from './kurallar.ts';
+import type { AlimOrtami, AlimSatiri, AynaSatiri } from './kurallar.ts';
+import { alimKarari, onektenTip } from './kurallar.ts';
 import { ILERLEME_PENCERESI_GUN, AYNA_AYARI, AYNA_BOS_SAYFA_SINIRI, AYNA_TUR_SAYFA_SINIRI, aynaDurumu, aynaParametreleri, aynaSatiriOku, aynaSiradakiIs } from './kurallar.ts';
 import type { AktarimSatiri, EskiGonderim, NumaraDurumu, SmartesIsEmriSatiri, SmartesSureleri } from './kurallar.ts';
 import type {
@@ -421,9 +422,12 @@ async function gidecekIsEmirleri(db: Db, bugun: string, sureAcik = false): Promi
   const okunan = cozucu === null || revizyonlar.length === 0 ? [] : await cozucu(db, revizyonlar.map((revizyonId) => ({ revizyonId, makineId: null })));
   const rotaSureleri = new Map(okunan.map((m, k) => [revizyonlar[k], m]));
   const numaralar = turIciNumaralar(await emirAdimlari(db, isler.map((i) => i.uretimEmriId)));
+  // 4531 D3: SmartES'ten gelen emrin adımı SmartES'e geri gitmez (iş SmartES'te zaten var).
+  const smartesten = await smartesKaynakliEmirler(db, [...new Set(isler.map((i) => i.uretimEmriId))]);
   const sonuc: GidecekAday[] = [];
   for (const i of isler) {
     if (i.durum !== 'planli' && i.durum !== 'basladi') continue;
+    if (smartesten.has(i.uretimEmriId)) continue;
     // İş emrinin istasyonu planlanacak listede yok; özetten okunur (BASKA-MODUL-ISTEKLERI madde 2).
     const ozet = await isEmriOzeti(db, i.id);
     const kod = istasyonKodu(ozet?.istasyonId ?? null);
@@ -2565,4 +2569,84 @@ export async function aynaTuru(vt: Pick<Veritabani, 'tx'>, o: Pick<TurOrtami, 'i
     if (is.tur === 'pencere') break;
   }
   return { tur: 'islendi', okunan, kapanan, hata: null };
+}
+
+/* ---------------- 4531 D3: aynadan CORE emri ---------------- */
+
+// Rota ve emir açma aynı kattadır (ADR 0006): kablolama bağlar. Bağ yoksa alım turu emir açmaz.
+export type RotaAdimCozucusu = (db: Db, malzemeIdleri: readonly number[]) => Promise<ReadonlyMap<number, readonly { opNo: number; operasyonTipiId: number; sira: number }[]>>;
+export type SmartesEmriAcici = (db: Db, kullanici: Kullanici, g: {
+  malzemeId: number; adet: number; teslim: string | null; smartesNo: string; adimlar: readonly { opNo: number; smartesId: number }[];
+}) => Promise<{ uretimEmriId: number }>;
+let rotaAdimCozucusu: RotaAdimCozucusu | null = null;
+let smartesEmriAcici: SmartesEmriAcici | null = null;
+export const rotaAdimCozucusuKaydet = (c: RotaAdimCozucusu | null): void => { rotaAdimCozucusu = c; };
+export const smartesEmriAciciKaydet = (c: SmartesEmriAcici | null): void => { smartesEmriAcici = c; };
+
+// İlk alımda çok grup birikir; tur tek transaction'dır, kilit süresi kısa kalsın (Risk D3 notu 5): kalan sonraki turda.
+export const ALIM_GRUP_SINIRI = 20;
+export type AlimSonucu = Engel | { tur: 'erken' } | { tur: 'islendi'; acilan: number; bekleyen: number };
+
+// Ayna açıldıktan (ilk tam okuma bittikten) sonra bekleyen grupların emri açılır. Emri açan kişi ayna ayarını son değiştiren kişidir
+// (açma yetkisi onun yetkisidir; yoksa grup "kisi" eksiğiyle bekler). Her grup kendi kayıt noktasında: biri reddedilirse öteki açılır.
+export async function alimTuru(vt: Pick<Veritabani, 'tx'>, o: Pick<TurOrtami, 'istemci'>): Promise<AlimSonucu> {
+  return vt.tx(async (db) => {
+    const e = await engel(db, o.istemci, AYNA_AYARI);
+    if (e !== null) return e;
+    if ((await s.aynaOkumaDurumu(db)).acilisAni === null) return { tur: 'erken' };
+    const satirlar = await s.alimSatirlari(db, ALIM_GRUP_SINIRI);
+    if (satirlar.length === 0) return { tur: 'islendi', acilan: 0, bekleyen: 0 };
+    // Bağ uretim-emirleri adımındadır; aynada alındı yazılamadan kalmış satır da alınmış sayılır.
+    const bagli = await smartesAdimlari(db, satirlar.map((x) => x.smartesId));
+    const gercek = satirlar.map((x) => (bagli.has(x.smartesId) && x.durum !== 'core' ? { ...x, durum: 'alindi' as const } : x));
+    const kartlar = new Map<string, Awaited<ReturnType<typeof smartesKodundanKart>>>();
+    for (const stok of new Set(gercek.flatMap((x) => (x.stok === null || x.stok.trim() === '' ? [] : [x.stok])))) kartlar.set(stok, await smartesKodundanKart(db, stok));
+    const malzemeIdleri = [...new Set([...kartlar.values()].flatMap((k) => (k === null ? [] : [k.malzemeId])))];
+    const rotalar = rotaAdimCozucusu === null || malzemeIdleri.length === 0 ? new Map() : await rotaAdimCozucusu(db, malzemeIdleri);
+    const tipKodlari = (await operasyonTipleri(db, { pasiflerDahil: true })).map((t) => t.id);
+    const tipAdlari = new Map((await operasyonTipleri(db, { pasiflerDahil: true })).map((t) => [t.id, t.kod]));
+    const onekler = await eslemeHaritasi(db, 'operasyon-tipi');
+    const tipler = tipKodlari.map((id) => ({ id, kod: tipAdlari.get(id)!, smartesOnek: onekler.get(id) ?? null }));
+    const coreAcik = await coreAcikEmirKartlari(db, new Set(malzemeIdleri));
+    const kisiId = (await ayarSonlari(db, [AYNA_AYARI]))[0]?.guncelleyenKisiId ?? null;
+    const kullanici = kisiId === null ? null : await kullaniciYukle(db, kisiId);
+    const ortam: AlimOrtami = {
+      kart: (stok) => kartlar.get(stok) ?? null, tip: (onek) => onektenTip(onek, tipler), rota: (id) => rotalar.get(id) ?? null,
+      coreAcikEmri: (id) => coreAcik.has(id), kisiVar: kullanici !== null && smartesEmriAcici !== null,
+    };
+    const gruplar = new Map<string, AlimSatiri[]>();
+    for (const x of gercek) gruplar.set(x.grup, [...(gruplar.get(x.grup) ?? []), x]);
+    let acilan = 0;
+    let bekleyen = 0;
+    for (const grup of gruplar.values()) {
+      const karar = alimKarari(grup, ortam);
+      if (karar.tur === 'kapali') continue;
+      if (karar.tur === 'bekle') {
+        bekleyen += 1;
+        await s.alimEksikleriYaz(db, karar.eksikler);
+        continue;
+      }
+      const acici = smartesEmriAcici;
+      if (acici === null || kullanici === null) continue;
+      const { tur: _tur, ...g } = karar;
+      const r = await kayitNoktasi(db, () => acici(db, kullanici, g));
+      if (r.tamam) {
+        acilan += 1;
+        await s.alindiYaz(db, g.adimlar.map((a) => a.smartesId));
+      } else {
+        bekleyen += 1;
+        await s.alimEksikleriYaz(db, new Map(g.adimlar.map((a) => [a.smartesId, [kirp(`acilamadi: ${r.hata.message}`)]])));
+      }
+    }
+    return { tur: 'islendi', acilan, bekleyen };
+  });
+}
+
+// Kartın CORE'da SmartES'e gitmemiş açık emri (planlı ya da başlamış adımı, giden kaydı yok): SmartES grubu aynı işin ikinci emri olabilir.
+async function coreAcikEmirKartlari(db: Db, malzemeIdleri: ReadonlySet<number>): Promise<Set<number>> {
+  if (malzemeIdleri.size === 0) return new Set();
+  const adimlar = (await planlanacakIsEmirleri(db)).filter((i) => malzemeIdleri.has(i.malzemeNo) && (i.durum === 'planli' || i.durum === 'basladi'));
+  const smartesten = await smartesKaynakliEmirler(db, [...new Set(adimlar.map((i) => i.uretimEmriId))]);
+  const gidenler = new Set((await s.gidenSatirlari(db, adimlar.map((i) => i.id))).map((g) => g.isEmriId));
+  return new Set(adimlar.filter((i) => !smartesten.has(i.uretimEmriId) && !gidenler.has(i.id)).map((i) => i.malzemeNo));
 }

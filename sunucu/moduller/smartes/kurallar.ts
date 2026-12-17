@@ -1828,7 +1828,7 @@ export const YONETIM_AKISLARI: readonly YonetimAkisi[] = [
   },
   { anahtar: 'makine', ad: 'Makineler canlı', ne: 'Anlık makine durumu', yon: 'okuma', acikAyari: 'smartes.makine-okumasi', siklikAyari: 'smartes.makine-sikligi', isler: ['smartes-makine-okumasi'] },
   { anahtar: 'ilerleme', ad: 'İş emri ilerlemesi', ne: 'Tamamlanma ve tahmini bitiş', yon: 'okuma', acikAyari: 'smartes.makine-okumasi', siklikAyari: 'smartes.ilerleme-sikligi', isler: ['smartes-ilerleme-okumasi'] },
-  { anahtar: 'is-emri-aynasi', ad: 'İş emri aynası', ne: 'SmartES\'teki bütün iş emirleri', yon: 'okuma', acikAyari: 'smartes.is-emri-senkronu', isler: ['smartes-is-emri-aynasi'] },
+  { anahtar: 'is-emri-aynasi', ad: 'İş emri aynası', ne: 'SmartES\'teki bütün iş emirleri', yon: 'okuma', acikAyari: 'smartes.is-emri-senkronu', isler: ['smartes-is-emri-aynasi', 'smartes-is-emri-alimi'] },
   { anahtar: 'hesap', ad: 'SmartES hesapları', ne: 'OEE, çevrim süresi', yon: 'okuma', acikAyari: null, siklikAyari: 'smartes.hesap-sikligi', isler: ['smartes-hesap-okumasi'] },
   { anahtar: 'liste', ad: 'Tanım listeleri', ne: 'Makine, operatör, neden listeleri', yon: 'okuma', acikAyari: null, siklikAyari: 'smartes.liste-sikligi', isler: ['smartes-liste-okumasi'] },
   { anahtar: 'is-emri-gonderimi', ad: 'İş emri gönderimi', ne: 'SmartES karşılığı olan istasyonların iş emirleri', yon: 'yazma', acikAyari: null, isler: ['smartes-is-emri-gonderimi'] },
@@ -2090,4 +2090,119 @@ export function aynaSiradakiIs(d: AynaOkumaDurumu, simdi: Date): AynaIsi {
   if (d.sonTam === null || simdi.getTime() - d.sonTam.getTime() >= AYNA_TAM_ARALIGI_MS) return { tur: 'tam', bas: new Date(simdi.getTime() - pencere), son: simdi };
   if (d.sonPencere === null || simdi.getTime() - d.sonPencere.getTime() >= AYNA_ARALIGI_MS) return { tur: 'pencere' };
   return { tur: 'erken' };
+}
+
+/* ---------------- 4531 D3: aynadan CORE emri (eşleştirme) ---------------- */
+
+// Eşleşmeyen satırın nedenleri (ayna eksikler sütunu; ekran D3b'de metne çevirir).
+export const ALIM_EKSIKLERI = [
+  'stok-yok', 'kart-yok', 'kart-farkli', 'kart-ad', 'operasyon-kodu', 'operasyon-tipi', 'rota-yok', 'rota-adimi', 'adet',
+  'core-acik-emir', 'core-grubu', 'emir-acik', 'kisi', 'acilamadi',
+] as const;
+export type AlimEksigi = (typeof ALIM_EKSIKLERI)[number];
+
+export interface AlimSatiri {
+  smartesId: number; no: string; takipNo: string | null; stok: string | null; operasyon: string | null;
+  adet: number | null; termin: Date | null; pasif: boolean; bitti: boolean; silindi: boolean; durum: AynaDurumu; ham: TabloSatiri;
+}
+
+// Grup SmartES takip numarasıdır (eski programda bir parçanın operasyonları); takip numarası yoksa iş emri numarası.
+export const alimGrubu = (s: Pick<AlimSatiri, 'takipNo' | 'no'>): string => (s.takipNo?.trim() || s.no.trim());
+
+// SmartES operasyon kodu önek ve numaradır (TRN20); ilk sözcük okunur. Numarasız ya da öneksiz kod çözülmez.
+export function operasyonKoduCoz(kod: string | null): { onek: string; no: number } | null {
+  const ilk = kod?.trim().split(/\s+/)[0] ?? '';
+  const m = /^(.*\D)(\d{1,6})$/.exec(ilk);
+  return m?.[1] && m[2] ? { onek: m[1].toUpperCase(), no: Number(m[2]) } : null;
+}
+
+// Gönderim kuralının tersi (smartesOperasyonKodu): önek tipin SmartES eşlemesidir, eşlemesi olmayan tipte CORE tip kodu. Tek tip çıkmazsa null.
+export function onektenTip(onek: string, tipler: readonly { id: number; kod: string; smartesOnek: string | null }[]): number | null {
+  const esli = tipler.filter((t) => t.smartesOnek !== null && t.smartesOnek.toUpperCase() === onek);
+  if (esli.length > 0) return esli.length === 1 ? esli[0]!.id : null;
+  const kodlu = tipler.filter((t) => t.smartesOnek === null && t.kod.toUpperCase() === onek);
+  return kodlu.length === 1 ? kodlu[0]!.id : null;
+}
+
+const adBicimi = (s: string): string => s.toLocaleUpperCase('tr-TR').replace(/\s+/g, ' ').trim();
+
+export interface AlimOrtami {
+  // SmartES stok kodunun kartı (etkin kart); stokKodu CORE kodu. Kod kartın kendi CORE koduysa tanım gönderiminin otomatik yazdığı olabilir.
+  kart: (stok: string) => { malzemeId: number; stokKodu: string; ad: string | null } | null;
+  tip: (onek: string) => number | null;
+  rota: (malzemeId: number) => readonly { opNo: number; operasyonTipiId: number; sira: number }[] | null;
+  coreAcikEmri: (malzemeId: number) => boolean;
+  kisiVar: boolean;
+}
+export type AlimKarari =
+  | { tur: 'ac'; malzemeId: number; adet: number; teslim: string | null; smartesNo: string; adimlar: { smartesId: number; opNo: number }[] }
+  | { tur: 'bekle'; eksikler: Map<number, AlimEksigi[]> }
+  | { tur: 'kapali' };
+
+// Bir grubun kararı. Silinmiş ve pasif satır grupta sayılmaz; açık (bitmemiş) satırı kalmayan grup emir açmaz (4531 karar e: kapanmış eski
+// iş yalnız aynada). Grubun bir satırı CORE'un gönderdiği ya da zaten alınmışsa yeni emir açılmaz. Kart ve rota adımı her satırda tek olmalı:
+// satır kartın yürürlükteki rotasında aynı tipin n'inci adımına bağlanır (SmartES numarası sırasıyla). Otomatik yazılmış olabilecek kodda
+// (kod = kartın CORE kodu) SmartES stok adı kartın adından farklıysa eşleşme kendiliğinden kurulmaz (Risk D1 notu 2).
+export function alimKarari(grup: readonly AlimSatiri[], o: AlimOrtami): AlimKarari {
+  const canli = grup.filter((s) => !s.silindi && !s.pasif);
+  const bekleyen = canli.filter((s) => s.durum === 'bekliyor');
+  if (bekleyen.length === 0) return { tur: 'kapali' };
+  const hepsine = (e: AlimEksigi): AlimKarari => ({ tur: 'bekle', eksikler: new Map(bekleyen.map((s) => [s.smartesId, [e]])) });
+  if (canli.some((s) => s.durum === 'core')) return hepsine('core-grubu');
+  if (canli.some((s) => s.durum === 'alindi')) return hepsine('emir-acik');
+  const satirlar = canli.filter((s) => s.durum === 'bekliyor' || s.durum === 'kapandi');
+  if (!satirlar.some((s) => !s.bitti)) return { tur: 'kapali' };
+  const eksikler = new Map<number, AlimEksigi[]>(satirlar.map((s) => [s.smartesId, []]));
+  const ekle = (s: AlimSatiri, e: AlimEksigi): void => { eksikler.get(s.smartesId)!.push(e); };
+  const kartlar = new Map<number, number>();
+  const tipler = new Map<number, { tip: number; no: number }>();
+  for (const s of satirlar) {
+    const kart = s.stok === null || s.stok.trim() === '' ? undefined : o.kart(s.stok);
+    if (kart === undefined) ekle(s, 'stok-yok');
+    else if (kart === null) ekle(s, 'kart-yok');
+    else {
+      const smartesAdi = metin(s.ham, ['STOCK_NAME', 'STOCK_DESCRIPTION']);
+      const otomatik = adBicimi(s.stok!) === adBicimi(kart.stokKodu);
+      if (otomatik && smartesAdi !== null && kart.ad !== null && adBicimi(smartesAdi) !== adBicimi(kart.ad)) ekle(s, 'kart-ad');
+      else kartlar.set(s.smartesId, kart.malzemeId);
+    }
+    const kod = operasyonKoduCoz(s.operasyon);
+    if (kod === null) { ekle(s, 'operasyon-kodu'); continue; }
+    const tip = o.tip(kod.onek);
+    if (tip === null) ekle(s, 'operasyon-tipi');
+    else tipler.set(s.smartesId, { tip, no: kod.no });
+  }
+  const farkli = new Set(kartlar.values());
+  if (farkli.size > 1) for (const s of satirlar) ekle(s, 'kart-farkli');
+  const malzemeId = farkli.size === 1 ? [...farkli][0]! : null;
+  const adimlar: { smartesId: number; opNo: number }[] = [];
+  if (malzemeId !== null) {
+    const rota = o.rota(malzemeId);
+    if (rota === null) for (const s of satirlar) ekle(s, 'rota-yok');
+    else {
+      // Aynı tipin satırları SmartES numarasıyla sıralanır; n'inci satır rotadaki o tipin n'inci adımına.
+      const sirali = [...satirlar].filter((s) => tipler.has(s.smartesId)).sort((a, b) => tipler.get(a.smartesId)!.no - tipler.get(b.smartesId)!.no || a.smartesId - b.smartesId);
+      const sayac = new Map<number, number>();
+      for (const s of sirali) {
+        const { tip } = tipler.get(s.smartesId)!;
+        const n = sayac.get(tip) ?? 0;
+        sayac.set(tip, n + 1);
+        const adim = rota.filter((a) => a.operasyonTipiId === tip).sort((a, b) => a.sira - b.sira)[n];
+        if (adim === undefined) ekle(s, 'rota-adimi');
+        else adimlar.push({ smartesId: s.smartesId, opNo: adim.opNo });
+      }
+    }
+    if (o.coreAcikEmri(malzemeId)) for (const s of satirlar) ekle(s, 'core-acik-emir');
+  }
+  const adet = Math.max(0, ...satirlar.map((s) => Math.floor(s.adet ?? 0)));
+  if (adet <= 0) for (const s of satirlar) ekle(s, 'adet');
+  if (!o.kisiVar) for (const s of satirlar) ekle(s, 'kisi');
+  if ([...eksikler.values()].some((e) => e.length > 0) || malzemeId === null) {
+    return { tur: 'bekle', eksikler: new Map([...eksikler].map(([k, v]) => [k, [...new Set(v)]])) };
+  }
+  const terminler = satirlar.flatMap((s) => (s.termin === null ? [] : [s.termin.getTime()]));
+  return {
+    tur: 'ac', malzemeId, adet, teslim: terminler.length === 0 ? null : tesisGunu(Math.min(...terminler)),
+    smartesNo: alimGrubu(satirlar[0]!).slice(0, 64).trim(), adimlar,
+  };
 }
