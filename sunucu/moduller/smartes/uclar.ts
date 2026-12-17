@@ -3,7 +3,7 @@ import { uc } from '#cekirdek/uc.ts';
 import { ikinciMenuSayacSemasi } from '#paylasilan/ikinci-menu.ts';
 import {
   alarmlarCevabi, canliMakineAyrintisiCevabi, canliMakineParametresi, canliMakinelerCevabi, durumCevabi, duruslarCevabi, eslemeAtaGovdesi, eslemeCevabi,
-  eslemeKaldirGovdesi, eslemelerCevabi, gidenEmirleriCevabi, eslemeSorgusu, gidenCevabi, smartesEmirDurumlariCevabi, smartesEmirDurumlariSorgusu, smartesGidenIzlemeCevabi, smartesYenidenGonderCevabi, smartesYenidenGonderGovdesi, smartesNumaraOnizlemesiCevabi, smartesNumaraCevirGovdesi, smartesNumaraCevirCevabi, isEmriDurumlariCevabi, makineBulgulariCevabi, sayfaSorgusu, smartesHazirlikCevabi,
+  eslemeKaldirGovdesi, eslemelerCevabi, eksikEmirAlCevabi, eksikEmirAlGovdesi, eksikGrubuKartaBaglaCevabi, eksikGrubuKartaBaglaGovdesi, eksikEmirAlParametresi, eksikEmirlerCevabi, eksikEmirlerSorgusu, gidenEmirleriCevabi, eslemeSorgusu, gidenCevabi, smartesEmirDurumlariCevabi, smartesEmirDurumlariSorgusu, smartesGidenIzlemeCevabi, smartesYenidenGonderCevabi, smartesYenidenGonderGovdesi, smartesNumaraOnizlemesiCevabi, smartesNumaraCevirGovdesi, smartesNumaraCevirCevabi, isEmriDurumlariCevabi, makineBulgulariCevabi, sayfaSorgusu, smartesHazirlikCevabi,
   smartesKontrolCevabi, gelenAdEsleGovdesi, gelenAdKaldirGovdesi, gelenAdlarCevabi, gelenAdOnerileriOnaylaGovdesi, gelenAdSorgusu, listeOkuCevabi, gelenAdAktarimCevabi, gelenAdAktarGovdesi, gelenAdAktarSonucu,
   onerileriOnaylaCevabi, onerileriOnaylaGovdesi, ambarHareketleriCevabi, fireHareketleriCevabi, gelenlerCevabi, hamKayitCevabi, hamKayitParametresi,
   kaliteOlcumleriCevabi, hesaplarCevabi, adetKarariCevabi, adetOnaylaGovdesi, adetOnaylariCevabi, adetOnaySorgusu, adetReddetGovdesi,
@@ -346,6 +346,41 @@ export const uclar = [
     sorgu: smartesEmirDurumlariSorgusu,
     cevap: smartesEmirDurumlariCevabi,
     isle: ({ db, sorgu }) => servis.emirDurumlari(db, sorgu.emir, ortamIstemcisi),
+  }),
+  // 4556: Üretim Emirleri "SmartES'te eksik" sekmesi; emirleri okuyan görür, yalnız CORE'daki aynayı okur (SmartES'e istek yok).
+  uc({
+    yontem: 'GET',
+    yol: '/smartes/eksik-emirler',
+    yetki: { biri: ADIMLI_OKUMA_ISLEMLERI },
+    sorgu: eksikEmirlerSorgusu,
+    cevap: eksikEmirlerCevabi,
+    isle: ({ db, sorgu, kullanici }) => servis.eksikEmirler(db, sorgu, kullanici),
+  }),
+  // "Karta bağla": grubun SmartES stok kodu seçilen karta yazılır; kartın SmartES kodunu yazmakla aynı yetki.
+  uc({
+    yontem: 'POST',
+    yol: '/smartes/eksik-emirler/:grup/karta-bagla',
+    yetki: 'malzemeler.yaz',
+    tekrarKorumali: true,
+    parametre: eksikEmirAlParametresi,
+    govde: eksikGrubuKartaBaglaGovdesi,
+    cevap: eksikGrubuKartaBaglaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => servis.eksikGrubuKartaBagla(db, kullanici.id, parametre.grup, govde.malzemeId),
+  }),
+  // "CORE'a al": grubu turla aynı kuralla hemen dener; emri açan düğmeye basandır. Elle bağ denetim kaydına yazılır.
+  uc({
+    yontem: 'POST',
+    yol: '/smartes/eksik-emirler/:grup/al',
+    yetki: 'uretim-emirleri.emir-ac',
+    tekrarKorumali: true,
+    parametre: eksikEmirAlParametresi,
+    govde: eksikEmirAlGovdesi,
+    cevap: eksikEmirAlCevabi,
+    isle: async ({ db, kullanici, parametre, govde, denetimEki }) => {
+      const { denetim, ...r } = await servis.eksikEmriAl(db, kullanici, parametre.grup, govde.elle);
+      if (r.tur === 'acildi') denetimEki([{ olay: 'SmartES grubu CORE\'a alındı', grup: parametre.grup, emirNo: r.emir.no, elleBag: denetim.map((e) => `${String(e.smartesId)}->OP ${String(e.opNo)}`).join(', ') || null, uyarilar: r.uyarilar.join(' | ') || null }]);
+      return r;
+    },
   }),
   // 3658: iş emri gönderimi, üretim emri başına gruplu ve operasyon operasyon; yalnız CORE'daki izi okur.
   uc({

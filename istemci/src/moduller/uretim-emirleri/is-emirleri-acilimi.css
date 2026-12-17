@@ -1,0 +1,7 @@
+/* 4549: açılan emirlerin iş emri tabloları aynı sütun genişliğindedir (iki emir alt alta hizalı); dar ekranda tablo yana kayar. */
+.tc-ie-acilim .tc-tablo-kap[data-kaydir] .tc-tablo { table-layout: fixed; inline-size: 100%; min-inline-size: calc(var(--b-6) * 28); }
+.tc-ie-acilim .tc-tablo-kap[data-kaydir] .tc-tablo th:nth-child(1) { inline-size: calc(var(--b-6) * 7); }
+.tc-ie-acilim .tc-tablo-kap[data-kaydir] .tc-tablo th:nth-child(2) { inline-size: calc(var(--b-6) * 2); }
+.tc-ie-acilim .tc-tablo-kap[data-kaydir] .tc-tablo th:nth-child(5) { inline-size: calc(var(--b-6) * 5); }
+.tc-ie-acilim .tc-tablo-kap[data-kaydir] .tc-tablo th:nth-child(6) { inline-size: calc(var(--b-6) * 4); }
+.tc-ie-acilim .tc-tablo-kap[data-kaydir] .tc-tablo td:nth-child(1) { font-size: var(--yazi-xs); }

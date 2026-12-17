@@ -635,6 +635,8 @@ const malzemeOzelligiAlanlari = {
     com: z.object({ ad: z.string().nullable(), kod: z.string().nullable(), birim: z.string().nullable(), sertifika: z.array(z.string()) }),
   }).optional(),
   ic: z.array(z.object({ ad: z.string(), deger: z.string() })).optional(),
+  // 4550: kartın dolu Açıklama 1-3 alanları ve stok kodu (teklif formu); eski kopyada yok.
+  aciklamalar: z.array(z.string()).optional(), kod: z.string().nullable().optional(),
 };
 // 3590 (S9): talebin ayrıldığı talep ve ondan ayrılanlar; tutar taşımaz.
 export const ayrilmaSemasi = z.object({

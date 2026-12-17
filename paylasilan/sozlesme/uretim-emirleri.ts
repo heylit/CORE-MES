@@ -621,6 +621,14 @@ export type AdetGovdesi = z.input<typeof adetGovdesi>;
 export type AdetOnizlemeCevabi = z.output<typeof adetOnizlemeCevabi>;
 // Bekleyen iş emrine kaynak atanır ya da kaldırılır (null: atanmamış, ilk sistemdeki "Tezgahsız").
 export const adimKaynagiGovdesi = z.object({ opNo: KIMLIK, kaynak: atanabilirKaynak.nullable(), surum: surumSemasi }).strict();
+// 4549: iş emrinin aday kaynakları bütün liste olarak yazılır (boş liste: aday yok); birincil kaynak adim-kaynagi ile.
+export const AZAMI_ADAY = 10;
+export const adimAdaylariGovdesi = z.object({
+  opNo: KIMLIK,
+  adaylar: z.array(atanabilirKaynak).max(AZAMI_ADAY)
+    .refine((l) => new Set(l.map((a) => `${a.tur}:${String(a.id)}`)).size === l.length, 'Aynı kaynak iki kez seçilmiş.'),
+  surum: surumSemasi,
+}).strict();
 // Açılmış emirde başlamamış adım içeriye ya da fasona alınır; rota değişmez. Fasonda firma zorunlu; termin günü isteğe bağlıdır (boşsa plan
 // geçmiş teslimattan ya da varsayılan günden alır). İçeride ikisi de verilmez.
 export const URETIM_YERLERI = ['ic', 'fason'] as const;
@@ -1348,6 +1356,7 @@ export type BirlesmePlaniGovdesi = z.input<typeof birlesmePlaniGovdesi>;
 export type PlanaAlGovdesi = z.input<typeof planaAlGovdesi>;
 export type OncelikGovdesi = z.input<typeof oncelikGovdesi>;
 export type AdimKaynagiGovdesi = z.input<typeof adimKaynagiGovdesi>;
+export type AdimAdaylariGovdesi = z.input<typeof adimAdaylariGovdesi>;
 // Hatalı parça (1033 a, 1034, 1036 a): operatör nedeni ve adedi verir, sonucu seçmez. Parça kola geçer (bölünemeyen emirde emrin kendi
 // adımlarına, 4 a); kolun ilk adımı kalite kararı, ikincisi kalite kararıyla planlamanın dolduracağı rework adımıdır.
 // Neden terminalin bildiği hurda nedeni kodudur; iş emri verilmezse emrin terminaldeki çalışan adımıdır.

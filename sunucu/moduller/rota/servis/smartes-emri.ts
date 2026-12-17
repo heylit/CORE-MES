@@ -8,14 +8,17 @@ import { isEmirlerineSabitle, isEmriGirdileri, revizyonuAl, urunOzetiAl } from '
 import { revizyonGetir } from './okuma.ts';
 
 // 4531 D3: SmartES eşleştirmesinin gördüğü rota: kartın yürürlükteki (Seri) rotasının adımları, sırasıyla. Rotası olmayan kart haritada yok.
-export interface SmartesRotaAdimi { opNo: number; operasyonTipiId: number; sira: number }
+// 4556: sayimsiz = fason ya da dış kontrol adımı (sayım almaz; SmartES satırı elle bağlanamaz).
+export interface SmartesRotaAdimi { opNo: number; operasyonTipiId: number; sira: number; ad: string; sayimsiz: boolean }
 export async function smartesRotaAdimlari(db: Db, malzemeIdleri: readonly number[]): Promise<Map<number, SmartesRotaAdimi[]>> {
   const sonuc = new Map<number, SmartesRotaAdimi[]>();
   for (const malzemeId of new Set(malzemeIdleri)) {
     const id = await s.yururluktekiRevizyonId(db, malzemeId);
     const r = id === null ? null : await revizyonGetir(db, id);
     if (r === null) continue;
-    sonuc.set(malzemeId, [...r.adimlar].sort((a, b) => a.sira - b.sira).map((a) => ({ opNo: a.opNo, operasyonTipiId: a.operasyonTipiId, sira: a.sira })));
+    sonuc.set(malzemeId, [...r.adimlar].sort((a, b) => a.sira - b.sira).map((a) => ({
+      opNo: a.opNo, operasyonTipiId: a.operasyonTipiId, sira: a.sira, ad: a.ad, sayimsiz: a.fason !== null || a.kontrolDisi !== null,
+    })));
   }
   return sonuc;
 }

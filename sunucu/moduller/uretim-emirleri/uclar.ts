@@ -4,7 +4,7 @@ import {
   ADIMLI_OKUMA_ISLEMLERI, adimCevabi, bekletGovdesi, adimNotuGovdesi, talimatAtlamaGovdesi, talimatAtlamaCevabi, adimParametresi, adimTamamlaGovdesi, emirAyrintiCevabi, emirCevabi,
   emirParametresi, izlemeListeCevabi, bitenEmirlerCevabi, bitenEmirlerSorgusu, adimliBitenlerCevabi, adimliBitenlerSorgusu,
   emirlerSorgusu, emirTopluGuncelleCevabi, emirTopluGuncelleGovdesi,
-  adimKaynagiGovdesi, uretimYeriGovdesi, fasonFirmalariCevabi, adimliEmirCevabi, adimliIptalGovdesi, iptalOnizlemeCevabi, adimliListeCevabi, adimliListeSorgusu, adimliOzetCevabi, fasonGidisGovdesi, fasonGidisDuzeltCevabi, fasonGidisDuzeltGovdesi, fasonGidisDuzeltParametresi, siradakiFasonCevabi,
+  adimKaynagiGovdesi, adimAdaylariGovdesi, uretimYeriGovdesi, fasonFirmalariCevabi, adimliEmirCevabi, adimliIptalGovdesi, iptalOnizlemeCevabi, adimliListeCevabi, adimliListeSorgusu, adimliOzetCevabi, fasonGidisGovdesi, fasonGidisDuzeltCevabi, fasonGidisDuzeltGovdesi, fasonGidisDuzeltParametresi, siradakiFasonCevabi,
   asimlarCevabi, emirTuruGovdesi, teslimBaglaGovdesi, terminOnerisiCevabi, terminOnerileriSorgusu, terminOnerileriCevabi, terminKarariGovdesi, fasonHareketiCevabi, isEmriParametresi, oncelikGovdesi, adetGovdesi, adetOnizlemeSorgusu, adetOnizlemeCevabi, ozetCevabi, partiBirlestirGovdesi, partiBolCevabi, partiBolGovdesi, partilereDagitCevabi, partilereDagitGovdesi, takvimPartileriCevabi, planaAlGovdesi,
   birlesmePlaniGovdesi, ekAdimGovdesi, ekAdimKaldirGovdesi, hazirlikCevabi, hazirlikMaddeleriCevabi, hazirlikMaddeParametresi, hazirlikMaddesiDegistirGovdesi, hazirlikMaddesiEkleGovdesi, hazirlikProjesiCevabi, hazirlikProjesiGovdesi, hazirlikProjesiSecenekleri, hazirlikMatrisiSorgusu, hazirlikMatrisiCevabi, talimatOkunduCevabi, talimatOkunduGovdesi, terminalSartnameleriCevabi, hazirlikDagitGovdesi, hazirlikDagitCevabi, hazirlikMuafiyetiGovdesi, hazirlikGerekmezCevabi, hazirlikGerekmezGovdesi, hazirlikGerekmezKaldirGovdesi, hazirlikOzetiCevabi, hazirlikOzetiSorgusu, refakatKartiCevabi, katilimCevabi, rotasizAdimDuzenleGovdesi, rotasizAdimEkleGovdesi, rotasizAdimSilGovdesi, rotasizEmirCevabi, rotasizEmirGovdesi, acilisSecenekleriCevabi, acilisSecenekleriSorgusu, makineDevralGovdesi, makineEkleGovdesi, adimPaylariCevabi, durusDagilimiCevabi, sonOlaylarCevabi, sonOlaylarSorgusu, gunlukUretimCevabi, panelSorgusu, sureOzetiCevabi,
   hataliCevabi, hataliGovdesi, hataliListeCevabi, hataliListeSorgusu, reworkAdimiGovdesi,
@@ -919,6 +919,20 @@ const adimliUclar = [
     cevap: adimliEmirCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => {
       await isEmri.adimKaynagi(db, kullanici, parametre.id, govde.opNo, govde.kaynak, govde.surum);
+      return { emir: await isEmri.adimliAyrinti(db, parametre.id) };
+    },
+  }),
+  // 4549: bir operasyonda birden çok makine ya da kişi; liste bütün olarak yazılır (birincil adım kaynağıdır).
+  uc({
+    yontem: 'POST',
+    yol: '/adimli-emirler/:id/adim-adaylari',
+    yetki: 'uretim-emirleri.duzenle',
+    tekrarKorumali: true,
+    parametre: emirParametresi,
+    govde: adimAdaylariGovdesi,
+    cevap: adimliEmirCevabi,
+    isle: async ({ db, kullanici, parametre, govde }) => {
+      await isEmri.adimAdaylari(db, kullanici, parametre.id, govde.opNo, govde.adaylar, govde.surum);
       return { emir: await isEmri.adimliAyrinti(db, parametre.id) };
     },
   }),

@@ -7,20 +7,24 @@ import { Dugme, DurumKutusu, Kart, Rozet, Sekmeler, Tablo, useIzgaraListesi, Yen
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tarihMetni } from '../../ortak/veri/zaman-metni.ts';
 import { KucukResimKutusu, useKucukResimler } from '../belge-merkezi/disari.ts';
+import { SmartesEksikTablosu, smartesEksikSayisi, useSmartesEksik } from '../smartes/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { ADIMLI_OKUMA_ISLEMLERI, durumGosterimi, parcaRevMetni, rotaMetni, saglamSayisi, seritTonu, zamanMetni } from './gorunum.ts';
 import { SmartesEmirHucresi, useSmartesRozetleri } from './SmartesRozeti.tsx';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { beklemeNedeniKisa, beklemeSuresi } from './Bekletme.tsx';
 import { UretimAkisi } from './UretimAkisi.tsx';
+import { IsEmirleriAcilimi } from './IsEmirleriAcilimi.tsx';
 import './uretim-emirleri.css';
 
-type Gorunum = 'acik' | 'bitenler' | 'akis';
+type Gorunum = 'acik' | 'bitenler' | 'akis' | 'smartes';
 // 4218 dilim 1: "Üretim akışı" bütün emirlerin girişleri ve reddedilen komutlarıdır (UretimAkisi.tsx).
 const GORUNUMLER = [
   { anahtar: 'acik', baslik: 'Açık emirler', simge: 'list' }, { anahtar: 'bitenler', baslik: 'Bitenler', simge: 'check' },
   { anahtar: 'akis', baslik: 'Üretim akışı', simge: 'route' },
 ] as const;
+// 4556: SmartES'ten gelip CORE'a alınamayan iş emirleri (Logo'da eksik düzeni); iş emri senkronu kapalıysa ya da okuma yetkisi yoksa sekme yok.
+const smartesSekmesi = (sayi: number) => ({ anahtar: 'smartes', baslik: 'SmartES’te eksik', simge: 'alert', sayi }) as const;
 
 // Emrin şu an nerede olduğu (3039): çalışan adım, yoksa sıradaki açık adım; istasyon ve duruş nedeni yanında. Adım bilgisi yoksa çizgi.
 // Beklemedeki emirde (3050 a) önce bekletmenin nedeni ve bekleten kişi yazılır.
@@ -149,7 +153,12 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
     adresYaz((a) => { const y = new URLSearchParams(a); for (const k of ['yeni', 'urun', 'tur', 'adet', 'rota']) y.delete(k); return y; }, { replace: true });
   }, [adres, acabilir]);
   const adresGorunumu = adres.get('gorunum');
-  const gorunum: Gorunum = adresGorunumu === 'bitenler' || adresGorunumu === 'akis' ? adresGorunumu : 'acik';
+  const islemler = (useOturum().data?.islemler ?? []) as readonly string[];
+  const adimliOkur = ADIMLI_OKUMA_ISLEMLERI.some((i) => islemler.includes(i));
+  const smartesEksik = smartesEksikSayisi(useSmartesEksik(1, adimliOkur).data);
+  const gorunum: Gorunum = adresGorunumu === 'bitenler' || adresGorunumu === 'akis' ? adresGorunumu
+    : adresGorunumu === 'smartes' && smartesEksik !== null ? 'smartes' : 'acik';
+  const sekmeler = smartesEksik === null ? GORUNUMLER : [...GORUNUMLER, smartesSekmesi(smartesEksik)];
   const [durum, setDurum] = useState<EmirDurumu | ''>('');
   const [cip, setCip] = useState<AcikCip>('');
   const [sayfa, setSayfa] = useState(1);
@@ -204,8 +213,7 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
   const sorgu = gorunum === 'acik' ? liste : bitenler;
   const gorunen = gorunum === 'acik' ? emirler : bitenler.data?.satirlar ?? [];
   const resimler = useKucukResimler('malzemeler', gorunen.flatMap((e) => (e.malzemeNo == null ? [] : [e.malzemeNo])));
-  const islemler = (useOturum().data?.islemler ?? []) as readonly string[];
-  const smartesGorur = gorunum === 'acik' && ADIMLI_OKUMA_ISLEMLERI.some((i) => islemler.includes(i));
+  const smartesGorur = gorunum === 'acik' && adimliOkur;
   const smartes = useSmartesRozetleri(smartesGorur ? emirler.map((e) => e.id) : [], smartesGorur);
   const acikSutunlari = sutunlar(resimler, smartesGorur ? smartes : null, true);
   const izgara = useIzgaraListesi({
@@ -258,15 +266,17 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
         </div>
       )}
     >
-      <Sekmeler etiket="Liste" sekmeler={GORUNUMLER} secili={gorunum} sec={gorunumSec} />
+      <Sekmeler etiket="Liste" sekmeler={sekmeler} secili={gorunum} sec={gorunumSec} />
       {gorunum === 'akis' && <UretimAkisi ara={araHam} />}
-      {gorunum !== 'akis' && <Yenile sorgu={sorgu} ad="Üretim emirleri" />}
-      {gorunum !== 'akis' && sorgu.isPending && <DurumKutusu durum="yukleniyor" />}
-      {gorunum !== 'akis' && sorgu.isError && !sorgu.data && <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Emirler alınamadı.')} yenile={() => { void sorgu.refetch(); }} />}
+      {gorunum === 'smartes' && <SmartesEksikTablosu />}
+      {gorunum !== 'akis' && gorunum !== 'smartes' && <Yenile sorgu={sorgu} ad="Üretim emirleri" />}
+      {(gorunum === 'acik' || gorunum === 'bitenler') && sorgu.isPending && <DurumKutusu durum="yukleniyor" />}
+      {(gorunum === 'acik' || gorunum === 'bitenler') && sorgu.isError && !sorgu.data && <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Emirler alınamadı.')} yenile={() => { void sorgu.refetch(); }} />}
       {gorunum === 'acik' && liste.data && (
         <>
           <Tablo etiket="Üretim emirleri" kip="kayit" serit={seritTonu} sutunlar={acikSutunlari} satirlar={izgara.satirlar} satirAnahtari={(e) => e.id}
             satirSec={(e) => { void yonlendir(`/uretim-emirleri/${e.id}`); }}
+            ayrinti={(e) => <IsEmirleriAcilimi emirId={e.id} emirNo={e.emirNo} />}
             bosMesaj={izgara.suzuluyor ? 'Sütun süzgeciyle eşleşen emir yok' : 'Açık emir yok'}
             bosEylem={izgara.suzuluyor ? <Dugme simge="x" onClick={izgara.suzgeciTemizle}>Süzgeci temizle</Dugme> : undefined}
             siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} izgara={izgara.izgara}

@@ -35,7 +35,7 @@ import { emrinHazirlikGorevleriniAc, isEmriHazirligiEkle } from './hazirlik-gore
 import { kalemTakviminiKilitle, siparisAyrintisi, siparisinSatirOzetleri, siparisKilitliAyrinti, siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import {
   adimSonKurulumAni, EMIR_YOK, IKAME_BASKA, IKAME_BILESEN_YOK, IKAME_CAKISMA, IS_EMRI_YOK, KAYNAK_YOK, acikEmirIhlali, arsivdeFasonDonusuAcik, adimliOzetSay, adimliIptalIhlali, hataliDurduMu, kaynakSuresi, fasonDonusIhlali, fasonGidisIhlali, fasonTamamIhlali,
-  gorunenDurum, guvenliUygula, isEmriFarki, rotayiEmreCevir, oneDusenYeniAdimlar, yeniAdimOndeIletisi, isEmirleriIhlali, kaynakDegisimIhlali, kisininIstasyonu, siparisSatiriIhlali, oncelikDegisimIhlali, turDegisimIhlali, TUR_PROJESIZ, partiTuruIhlali, farkliRotaliBolmeIhlali, farkliRotaYururlukteDegilIletisi, farkliRotaRezerveliIletisi, kalemTeslimi, fazlaAcilisUyarisi, partiIhlali, teslimBaglaIhlali, malzemeIhtiyaci, planaAlIhlali, siradakiFasonAdimi, siradakiIsEmri, teslimIhlali,
+  gorunenDurum, guvenliUygula, isEmriFarki, rotayiEmreCevir, oneDusenYeniAdimlar, yeniAdimOndeIletisi, isEmirleriIhlali, kaynakDegisimIhlali, adayListesiIhlali, ADAY_BIRINCIL, kisininIstasyonu, siparisSatiriIhlali, oncelikDegisimIhlali, turDegisimIhlali, TUR_PROJESIZ, partiTuruIhlali, farkliRotaliBolmeIhlali, farkliRotaYururlukteDegilIletisi, farkliRotaRezerveliIletisi, kalemTeslimi, fazlaAcilisUyarisi, partiIhlali, teslimBaglaIhlali, malzemeIhtiyaci, planaAlIhlali, siradakiFasonAdimi, siradakiIsEmri, teslimIhlali,
   BIRLESME_ADIMI_YOK, BIRLESME_PLANI_KOLDA, BOLME_ADET, BOLME_ADIM_YOK, BOLME_BASLAMIS, DAGITIM_ACIK_KOL, PARTI_BOL_KAPALI, UST_KAYIT_ISLEM, dagitimIhlali, ustKaydinGorunenDurumu, ustKaydinOzeti, dagitimSonrasiAna, BOLME_BIRLESME_ADIMI, BOLME_URETILMIS, EK_ADIM_OP, birlesmeBeklemeIhlali, birlesmePlaniIhlali, birlesmePlaniKaldirIhlali, birlestirmeIhlali, bolmeIhlali, ekAdimIhlali,
   ekAdimKaldirIhlali, kartAdimi, kartDagilimi, type KartDagilimi, kartSiniri, kolBaslamaIhlali, kolEmirNo, refakatIhlali, refakatQrMetni,
   BILESEN_GECERSIZ, IS_EMRI_BAGLI_KAYIT, IS_EMRI_MALIYETI_DONDURULMUS, IS_EMRI_SIPARISE_BAGLI, IS_EMRI_STOK_HAREKETLI, ROTASIZ_EMIR_KAPALI, PROJE_GECERSIZ, PROJE_ZORUNLU, adaySatirlar, bilesenOlabilirMi, kendiligindenSatir, projeZorunluMu, rotasizAdimDegisimIhlali, rotasizAdimEkleIhlali, URETIM_YERI_BASLAMIS, uretimYeriIhlali, fasonBeklemesi, motorFasonBeklemesi, beklemeKalaniSaat, beklemeBitisi, muayeneBeklemesi, disKontrolGecenGun, adimAdetleri,
@@ -1152,6 +1152,31 @@ export async function adimKaynagi(db: Db, kullanici: Kullanici, id: number, opNo
   const isEmri = (await s.isEmirleriGetir(db, [id])).find((i) => i.opNo === opNo);
   if (isEmri === undefined) throw bulunamadi(IS_EMRI_YOK);
   await kaynagiYaz(db, e, isEmri, kaynak);
+}
+
+// 4549: aday kaynaklar bütün liste olarak yazılır; kalan adayın süresi korunur, yeni aday süresiz (iş emrinin süresini alır) girer.
+// Terminal ve SmartES gönderimi iş emri değişti olayıyla yenilenir.
+export async function adimAdaylari(db: Db, kullanici: Kullanici, id: number, opNo: number, adaylar: readonly AtanabilirKaynak[], surum: number): Promise<void> {
+  const kisiId = islemDenetle(kullanici, ['uretim-emirleri.duzenle']);
+  const e = await kilitliUstEmir(db, id);
+  surumDenetle(e, surum);
+  const acik = acikEmirIhlali(e.durum, e.arsiv);
+  if (acik !== null) throw cakisma(acik);
+  const isEmri = (await s.isEmirleriGetir(db, [id])).find((i) => i.opNo === opNo);
+  if (isEmri === undefined) throw bulunamadi(IS_EMRI_YOK);
+  const ihlal = adayListesiIhlali({ durum: isEmri.durum, kaynakTuru: kaynakTuru(isEmri), birincil: isEmri, adaylar });
+  if (ihlal !== null) throw ihlal === ADAY_BIRINCIL ? dogrulama(ihlal, 'adaylar') : cakisma(ihlal);
+  for (const a of adaylar) await kaynakCoz(db, a);
+  const anahtar = (k: { makineId: number | null; kisiId: number | null }) => (k.makineId !== null ? `makine:${String(k.makineId)}` : `kisi:${String(k.kisiId)}`);
+  const yeni = new Map(adaylar.map((a) => [`${a.tur}:${String(a.id)}`, a]));
+  const mevcut = await s.adaylariGetir(db, [isEmri.id]);
+  for (const m of mevcut) if (!yeni.has(anahtar(m))) await s.adaySil(db, isEmri.id, m);
+  const kalan = new Set(mevcut.map(anahtar));
+  for (const [k, a] of yeni) {
+    if (!kalan.has(k)) await s.adayEkle(db, isEmri.id, { makineId: a.tur === 'makine' ? a.id : null, kisiId: a.tur === 'kisi' ? a.id : null, ayarSuresiDk: null, birimSureDk: null });
+  }
+  await s.emirSurumuArttir(db, id);
+  await isEmirleriDegistiBildir(db, { uretimEmriId: id, kisiId });
 }
 
 // UE5, P3: planın yerleşimi iş emrine makine ya da kişi yazar. Planı canlıya alan da yazar (kullanıcı kararı, kart #262).

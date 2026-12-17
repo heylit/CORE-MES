@@ -6,6 +6,7 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { SmartesOzeti } from './SmartesOzeti.tsx';
+import { smartesEksikSayisi, useSmartesEksik } from './EksikEmirler.tsx';
 import { BAGLANTI, KAYNAK_ADI, YOK, sayiMetni, zamanMetni } from './gosterim.ts';
 import './smartes.css';
 
@@ -58,6 +59,8 @@ export function BaglantiDurumu() {
   const durum = useQuery({ queryKey: anahtarlar.durum, queryFn: () => api.get<DurumCevabi>('/smartes/durum') });
   const d = durum.data;
   const baglanti = d ? BAGLANTI[d.baglanti] : null;
+  // 4556: iş emri aynası açıkken CORE'a alınamayan grupların sayısı; bağlantı Üretim Emirleri'nin "SmartES'te eksik" sekmesine gider.
+  const eksik = smartesEksikSayisi(useSmartesEksik(1).data);
 
   return (
     <div className="tc-sg-sayfa">
@@ -82,6 +85,12 @@ export function BaglantiDurumu() {
               <dt>Gönderilen iş emri</dt><dd>{sayiMetni(d.sayilar.gidenGonderilen)}</dd>
               <dt>Gönderilemeyen iş emri</dt>
               <dd>{d.sayilar.gidenHatali > 0 ? <Rozet ton="hata">{sayiMetni(d.sayilar.gidenHatali)}</Rozet> : sayiMetni(d.sayilar.gidenHatali)}</dd>
+              {eksik !== null && (
+                <>
+                  <dt>CORE’a alınamayan SmartES emri</dt>
+                  <dd>{eksik > 0 ? <Link to="/uretim-emirleri?gorunum=smartes" aria-label={`${sayiMetni(eksik)} emir, SmartES’te eksik sekmesini aç`}>{sayiMetni(eksik)}</Link> : sayiMetni(eksik)}</dd>
+                </>
+              )}
             </dl>
             <h3 className="tc-smartes-baslik">Okumalar</h3>
             {d.okumalar.length === 0

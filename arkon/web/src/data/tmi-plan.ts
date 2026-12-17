@@ -86,6 +86,20 @@ export function planOnce(a: PlanliPaket | null | undefined, b: PlanliPaket | nul
   return x ? -1 : y ? 1 : 0;
 }
 
+// 4558: plan dışı (Hazırlık kuyruğunda ve canlı planda olmayan) işin yedek sırası: Planlama'nın `seq`'i, sonra CORE işi emrine ve emir içinde
+// operasyon numarasına göre, öteki paket listedeki yerine (`yer`) göre. Terminal yeni paketi listenin başına eklediği için giriş sırası, toplu
+// gönderimde aynı emrin adımlarını ters dizerdi (son operasyon üstte).
+export type YedekSira = readonly [number, number, number, number];
+export function yedekSira(p: { seq?: number | null; tmi?: { emirId?: unknown; opNo?: unknown } | null } | null | undefined, yer: number): YedekSira {
+  const seq = p && p.seq != null ? p.seq : 1e9;
+  const t = p ? p.tmi : null;
+  return t && typeof t.emirId === 'number' && typeof t.opNo === 'number' ? [seq, 0, t.emirId, t.opNo] : [seq, 1, yer, 0];
+}
+export function yedekSirayaGore(a: YedekSira, b: YedekSira): number {
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i]! - b[i]!;
+  return 0;
+}
+
 // İstasyonun operatöre düşen paketleri, sırasıyla (operatör kuyruğu ve Pano istasyon kutusu aynı süzgeçle).
 export const istasyonPaketleri = <T extends PlanliPaket & { machine?: string }>(pk: readonly T[], istasyon: string): T[] =>
   pk.filter((p) => p.machine === istasyon && operatoreAcik(p)).sort(planOnce);

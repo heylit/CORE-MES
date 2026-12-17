@@ -1252,13 +1252,17 @@ async function kalemOzellikleri(db: Db, talepler: readonly { kalemler: readonly 
   const kalemler = talepler.flatMap((t) => t.kalemler).filter((x) => x.katalogId !== null);
   if (kalemler.length === 0) return new Map();
   const nolar = new Map((await s.katalogMalzemeNolari(db, [...new Set(kalemler.map((x) => x.katalogId!))])).map((r) => [r.id, r.no]));
-  const kartlar = await malzemeSatinAlmaAyrintilari(db, [...nolar.values()].flatMap((n) => (n === null ? [] : [n])));
+  const kartNolari = [...nolar.values()].flatMap((n) => (n === null ? [] : [n]));
+  const kartlar = await malzemeSatinAlmaAyrintilari(db, kartNolari);
+  // 4550: teklif formu kalemin kodu yerinde kartın stok kodunu basar.
+  const kodlar = await malzemeOzetleri(db, kartNolari);
   return new Map(kalemler.flatMap((x) => {
     const no = nolar.get(x.katalogId!);
     const a = no == null ? undefined : kartlar.get(no);
     if (a === undefined) return [];
     const { kayitsiz: _, ...o } = kopyaOzelligi(a);
-    return [[x.id, o] as const];
+    const aciklamalar = a.aciklamalar.filter((y) => y.trim() !== '');
+    return [[x.id, { ...o, ...(aciklamalar.length ? { aciklamalar } : {}), kod: kodlar.get(no!)?.kod ?? null }] as const];
   }));
 }
 
