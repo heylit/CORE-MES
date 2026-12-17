@@ -108,6 +108,16 @@ describe('Kartla malzeme akışı (3162 a)', () => {
     expect(within(await blok()).queryByRole('button', { name: /Sonraki istasyona/ })).toBeNull();
   });
 
+  it('4565: sonraki adım aynı istasyondaysa düğme yok, cümle adımı ve teslim gerekmediğini söyler', async () => {
+    sunucuKur(OPERATOR, { ...AKIS,
+      'GET /stok/teslim-kutusu': () => json(200, kutu(3)),
+      'GET /stok/teslim-kutusu/istasyon-sepetleri': () => json(200, sepetler({ cikan: [cikan({ sonraki: null, sonrakiYok: 'ayni-istasyon', sonrakiAdim: { opNo: 20, ad: 'Torna' } })] })),
+    });
+    ciz(cevap());
+    await waitFor(async () => expect(await cumle()).toMatch(/Malzeme sende: 10 adet\. Sonraki: OP 20 Torna, aynı istasyonda\. Teslim gerekmez; OP 20 bu istasyonda başlatın\./));
+    expect(within(await blok()).queryByRole('button')).toBeNull();
+  });
+
   it('gönderilmemiş parça önceki istasyonda bekliyorsa sıra sende der, Teslim al blokta', async () => {
     sunucuKur(OPERATOR, { ...AKIS,
       'GET /stok/teslim-kutusu': () => json(200, kutu(4)),
