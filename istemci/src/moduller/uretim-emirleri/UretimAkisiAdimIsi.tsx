@@ -13,7 +13,7 @@ import { tasinamayanUyarisi } from './fason-uyari.ts';
 
 type ElleAdimi = ElleHareketSecenekleri['emirler'][number]['adimlar'][number];
 
-// 4394 D3: fason ve dış kontrol adımı Üretim akışında sayılmaz; taslak satır adımın işini gösterir. Gidiş ve tamamlama Dış
+// 4394 D3: fason ve dış kontrol adımı Üretim akışında sayılmaz; taslak satır adımın işini gösterir. 4560: fason satırı Giden/Sağlam/Hurda yazar. Gidiş ve tamamlama Dış
 // operasyonlardakiyle aynı komutlardır (`uretim-emirleri.fason`, istek kimliğiyle); kalite kararı Kalite Merkezi'nde kalır.
 export function adimSayilmaz(a: ElleAdimi | undefined): boolean {
   return a?.tur === 'fason' || a?.tur === 'dis-kontrol';
@@ -70,7 +70,8 @@ export function UretimAkisiAdimIsi({ emirId, emirNo, a }: { emirId: number; emir
   const sayi = /^\d+$/.test(adet.trim()) ? Number(adet.trim()) : null;
   return (
     <span className="tc-ua-ipucu tc-ua-ipucu-is">
-      <span>Fason: burada sayılmaz. Gönderilebilir {f.gonderilebilir} · gönderilen {f.gonderilen} · dönen {f.donen}</span>
+      {/* 4560: satırda Giden ve dönen (Sağlam, Hurda) yazılır; önceki toplamlar burada (aynı sayaçlar her ekranda). */}
+      <span>Fason · önceki giden {f.gonderilen} · dönen {f.donen} · firmada {firmada} · gönderilebilir {kalan}</span>
       <span className="tc-ua-ipucu-dugmeler">
         <Dugme simge="truck" disabled={!fasonYetkili || kalan === 0} onClick={() => { setAdet(String(kalan)); setHata(null); setGonderAcik(true); }}>Fasona gönder ({kalan})</Dugme>
         <Dugme simge="box" disabled={!donusYetkili || firmada === 0} onClick={() => { setDonusAcik(true); }}>Fason dönüşü ({firmada})</Dugme>

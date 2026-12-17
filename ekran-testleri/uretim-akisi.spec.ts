@@ -1395,11 +1395,11 @@ test('Üretim akışı: fason ve dış kontrol adımı satırda işini gösterir
   const kutu = page.locator('.tc-tablo select:focus');
   expect((await kutu.locator('option').allInnerTexts()).map((x) => x.trim())).toEqual(['—', 'OP 40 ORN Kaplama · fason', 'OP 50 ORN Giriş kontrol · dış kontrol']);
   await hucreYaz(page, 'OP 40 ORN Kaplama · fason', 'Enter');
-  await expect(tablo.getByText('Fason: burada sayılmaz. Gönderilebilir 40 · gönderilen 10 · dönen 10')).toBeVisible();
-  // Adet, kişi ve saat yazılmaz; eksik sayılmaz, Kaydet bu satırı göndermez.
-  await expect(tablo.getByRole('button', { name: /^Yeni üretim Sağlam:/ })).toHaveCount(0);
-  await expect(page.getByText('1 taslak', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Kaydet (0)' })).toBeDisabled();
+  await expect(tablo.getByText('Fason · önceki giden 10 · dönen 10 · firmada 0 · gönderilebilir 30')).toBeVisible();
+  // 4560: fason satırında Giden, Sağlam ve Hurda yazılır; kişi ve saat yazılmaz.
+  await expect(tablo.getByRole('button', { name: /^Yeni üretim Giden:/ })).toHaveCount(1);
+  await expect(tablo.getByRole('button', { name: /^Yeni üretim Üreten:/ })).toHaveCount(0);
+  await expect(page.getByText('1 taslak · 1 eksik', { exact: true })).toBeVisible();
   // İpucu ve düğmeler hücrede sarar, kırpılmaz; ekranda görünür (Arayüz bakışı).
   const ipucuKirpilmaz = async (metin: string) => {
     const i = tablo.locator('.tc-ua-ipucu').filter({ hasText: metin });
@@ -1408,7 +1408,7 @@ test('Üretim akışı: fason ve dış kontrol adımı satırda işini gösterir
       return Math.max(e.scrollWidth - e.clientWidth, e.getBoundingClientRect().right - kap.getBoundingClientRect().right);
     }), `${metin} kırpılmaz`).toBeLessThanOrEqual(0);
   };
-  await ipucuKirpilmaz('Fason: burada sayılmaz.');
+  await ipucuKirpilmaz('Fason · önceki giden');
   await tablo.getByRole('button', { name: 'Fason tamamla' }).scrollIntoViewIfNeeded();
   await expect(tablo.getByRole('button', { name: 'Fasona gönder (30)' })).toBeInViewport();
   await page.screenshot({ path: test.info().outputPath('uretim-akisi-fason.png') });
@@ -1416,7 +1416,7 @@ test('Üretim akışı: fason ve dış kontrol adımı satırda işini gösterir
   const ilkOlcu = page.viewportSize()!;
   if (ilkOlcu.width === 360) {
     await page.setViewportSize({ width: 277, height: ilkOlcu.height });
-    await ipucuKirpilmaz('Fason: burada sayılmaz.');
+    await ipucuKirpilmaz('Fason · önceki giden');
     for (const ad of ['Fasona gönder (30)', 'Fason tamamla']) {
       const d = tablo.getByRole('button', { name: ad });
       expect(await d.evaluate((e) => e.scrollWidth - e.clientWidth), `${ad} taşmaz`).toBeLessThanOrEqual(0);
@@ -1468,12 +1468,12 @@ test('Üretim akışı: Fasona gönder kalan 0 iken, Fason tamamla dönen gönde
   await page.getByRole('button', { name: 'Üretim ekle' }).click();
   await hucreYaz(page, 'ORN-UE-7 · ORN Flanş · 40 adet', 'Tab');
   await hucreYaz(page, 'OP 41 ORN Kaplama A · fason', 'Enter');
-  await expect(tablo.getByText('Gönderilebilir 40 · gönderilen 40 · dönen 30')).toBeVisible();
+  await expect(tablo.getByText('Fason · önceki giden 40 · dönen 30 · firmada 10 · gönderilebilir 0')).toBeVisible();
   await expect(tablo.getByRole('button', { name: 'Fasona gönder (0)' })).toBeDisabled();
   await expect(tablo.getByRole('button', { name: 'Fason tamamla' })).toBeDisabled();
   await tablo.getByRole('button', { name: /^Yeni üretim Adım:/ }).press('Enter');
   await hucreYaz(page, 'OP 42 ORN Kaplama B · fason', 'Enter');
-  await expect(tablo.getByText('Gönderilebilir 40 · gönderilen 40 · dönen 40')).toBeVisible();
+  await expect(tablo.getByText('Fason · önceki giden 40 · dönen 40 · firmada 0 · gönderilebilir 0')).toBeVisible();
   await expect(tablo.getByRole('button', { name: 'Fasona gönder (0)' })).toBeDisabled();
   await expect(tablo.getByRole('button', { name: 'Fason tamamla' })).toBeEnabled();
   await expect(tablo.getByText('yetkiniz yok')).toHaveCount(0);
@@ -1678,4 +1678,62 @@ test('Üretim akışı 4500: stok satırında Düzelt menüsü ve pencere taşma
   const kutu = await tasi.boundingBox();
   expect((kutu?.x ?? 0) + (kutu?.width ?? 0), 'onay düğmesi ekranda').toBeLessThanOrEqual(page.viewportSize()!.width);
   await sayfaTasmaz(page);
+});
+
+// 4560 (karar tur 1, kullanıcı yazısı 17.12): fason satırında gidiş ve dönüş tek satırda, tek Kaydet; bugünkü iki komut (fasona gönder,
+// Mal kabul fason dönüşü). Dönüş reddedilirse gidiş yazılmış kalır, satır bunu söyler; ikinci Kaydet gidişi yeniden göndermez.
+test('Üretim akışı 4560: fason satırında Giden, Sağlam, Hurda tek Kaydet; dönüş reddinde gidiş tekrar gitmez', async ({ page, ac }) => {
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
+  await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: SECENEKLER_D4 }));
+  await page.route('**/api/stok/acik-siparis-satirlari', (r) => r.fulfill({ json: { satirlar: [hizmetSatiri(71, 32), hizmetSatiri(72, 99)] } }));
+  await page.route('**/api/stok/fason-isleri?*', (r) => r.fulfill({ json: fasonIsiCevabi(2) }));
+  const komutlar: [string, unknown, string | undefined][] = [];
+  await page.route('**/api/adimli-emirler/7/is-emirleri/32/fason-gidis', (r) => {
+    komutlar.push(['gidis', r.request().postDataJSON(), r.request().headers()['istek-kimligi']]);
+    return r.fulfill({ json: { emir: null, hareketId: 1, tasinamayan: 0 } });
+  });
+  let ret = true;
+  await page.route('**/api/stok/mal-kabul', (r) => {
+    komutlar.push(['donus', r.request().postDataJSON(), r.request().headers()['istek-kimligi']]);
+    return ret ? r.fulfill({ status: 409, json: { kod: 'CAKISMA', mesaj: 'ORN dönüş reddedildi' } }) : r.fulfill({ json: { hareketler: [] } });
+  });
+  await ac('/uretim-emirleri?gorunum=akis');
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+  await page.getByRole('button', { name: 'Üretim ekle' }).click();
+  await hucreYaz(page, 'ORN-UE-7 · ORN Flanş · 40 adet', 'Tab');
+  await hucreYaz(page, 'OP 40 ORN Kaplama · fason', 'Tab');
+  await expect(tablo.getByText('Fason · önceki giden 10 · dönen 2 · firmada 8 · gönderilebilir 30')).toBeVisible();
+  await hucreYaz(page, '20', 'Tab');
+  await hucreYaz(page, '25', 'Tab');
+  await hucreYaz(page, '', 'Escape');
+  await page.getByRole('button', { name: 'Kaydet (1)' }).click();
+  await expect(tablo.getByText('Gidiş yazıldı, dönüş yazılmadı: ORN dönüş reddedildi')).toBeVisible();
+  ret = false;
+  await page.getByRole('button', { name: 'Kaydet (1)' }).click();
+  await expect(page.getByText('0 taslak', { exact: true }).or(page.getByRole('button', { name: 'Üretim ekle' }))).toBeVisible();
+  const donus = { tur: 'satin_alma', satirlar: [{ malzemeId: 77, miktar: '25', parti: null, siparisSatirId: 71, fasonIsi: { isEmriId: 32 }, ambalaj: null }] };
+  expect(komutlar.map(([t, g]) => [t, g])).toEqual([['gidis', { adet: 20 }], ['donus', donus], ['donus', donus]]);
+  // Dönüşün tekrarı aynı istek kimliğiyle (tekrar korumalı); gidişin kimliği ayrı.
+  expect(komutlar[1]![2]).toBe(komutlar[2]![2]);
+  expect(komutlar[0]![2]).not.toBe(komutlar[1]![2]);
+  await sayfaTasmaz(page);
+});
+
+test('Üretim akışı 4560: dönen firmada kalan + gideni aşamaz; gidiş gönderilebilecek kalanı aşamaz', async ({ page, ac }) => {
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
+  await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: SECENEKLER_D4 }));
+  await page.route('**/api/stok/acik-siparis-satirlari', (r) => r.fulfill({ json: { satirlar: [hizmetSatiri(71, 32)] } }));
+  await ac('/uretim-emirleri?gorunum=akis');
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+  await page.getByRole('button', { name: 'Üretim ekle' }).click();
+  await hucreYaz(page, 'ORN-UE-7 · ORN Flanş · 40 adet', 'Tab');
+  await hucreYaz(page, 'OP 40 ORN Kaplama · fason', 'Tab');
+  await hucreYaz(page, '31', 'Tab');
+  await hucreYaz(page, '9', 'Enter');
+  await expect(tablo.getByText('En çok 30 gönderilebilir')).toBeVisible();
+  await tablo.getByRole('button', { name: /^Yeni üretim Giden:/ }).press('Enter');
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.press('Delete');
+  await page.keyboard.press('Enter');
+  await expect(tablo.getByText('Dönen en çok 8 (firmada 8)')).toBeVisible();
 });
