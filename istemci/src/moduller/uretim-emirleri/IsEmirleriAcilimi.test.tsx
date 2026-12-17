@@ -178,6 +178,31 @@ describe('4549 D3-D4 iş emri düzenleme penceresi', () => {
     expect(istekler.filter((i) => i.yontem === 'POST')).toEqual([]);
   });
 
+  it('ad kırpılarak, ayar süresi kendi alanıyla gider', async () => {
+    const { istekler, pencere } = await pencereAc(YAZAR, bekleyen, { 'POST /adimli-emirler/1/is-emri-duzenle': () => json(200, bekleyen) });
+    fireEvent.change(within(pencere).getByLabelText('Ad'), { target: { value: '  Kaba frezeleme  ' } });
+    fireEvent.change(within(pencere).getByLabelText('Ayar süresi (dk)'), { target: { value: '12' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    expect(istekler.filter((i) => i.yontem === 'POST').map((i) => i.govde)).toEqual([{ opNo: 20, ad: 'Kaba frezeleme', ayarSuresiDk: '12', surum: 4 }]);
+  });
+
+  it('ilk yazı geçip sonraki reddedilince emir yeniden okunur, ileti pencerede kalır', async () => {
+    const yeni = { emir: { ...bekleyen.emir, surum: 5 } };
+    const { istekler, pencere } = await pencereAc(YAZAR, bekleyen, {
+      'POST /adimli-emirler/1/is-emri-duzenle': () => json(200, yeni),
+      'POST /adimli-emirler/1/adim-adaylari': () => json(409, { kod: 'CAKISMA', mesaj: 'Emir değişti.' }),
+    });
+    const okuma = () => istekler.filter((i) => i.yontem === 'GET' && i.yol === '/adimli-emirler/1').length;
+    const once = okuma();
+    fireEvent.change(within(pencere).getByLabelText('Birim süre (dk)'), { target: { value: '3' } });
+    fireEvent.click(within(pencere).getByLabelText('DNM-T2 · Deneme Tezgah 2'));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    expect((await within(pencere).findByRole('alert')).textContent).toContain('Emir değişti.');
+    await waitFor(() => { expect(okuma()).toBe(once + 1); });
+    expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
   it('çalışan iş emrinde iş alanları kapalıdır ve is-emri-duzenle gitmez', async () => {
     const { istekler, pencere } = await pencereAc(YAZAR, ayrinti, { 'POST /adimli-emirler/1/adim-adaylari': () => json(200, ayrinti) }, 'EM-1-10');
     for (const e of ['Ad', 'Operasyon türü', 'Ayar süresi (dk)', 'Birim süre (dk)']) expect((within(pencere).getByLabelText(e) as HTMLInputElement).disabled).toBe(true);
