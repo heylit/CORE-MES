@@ -21,7 +21,9 @@
 .sa-kok [hidden]{ display:none !important; }
 .sa-kok, .sa-kok{ margin:0; }
 .sa-kok{ background:var(--sa-bg); color:var(--sa-ink); font-family:var(--sa-sans); font-size:var(--yazi-m); line-height:1.5; -webkit-font-smoothing:antialiased; }
-.sa-kok button, .sa-kok input, .sa-kok select, .sa-kok textarea{ font:inherit; color:inherit; }
+.sa-kok button, .sa-kok input, .sa-kok select, .sa-kok textarea{ font:inherit; }
+/* Ortak düğme (.tc-dugme) yazı rengini kendi türünden alır; devralırsa dolu mavi düğmede koyu yazı okunmaz. :where özgüllüğü artırmaz. */
+.sa-kok button:not(:where(.tc-dugme)), .sa-kok input, .sa-kok select, .sa-kok textarea{ color:inherit; }
 .sa-kok img, .sa-kok svg{ max-width:100%; }
 .sa-kok .num{ font-variant-numeric:tabular-nums; }
 .sa-kok h1, .sa-kok h2, .sa-kok h3, .sa-kok h4{ font-family:var(--sa-cond); font-weight:600; line-height:1.15; margin:0; }
