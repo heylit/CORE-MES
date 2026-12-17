@@ -17,4 +17,13 @@ export const ETIKET_MERKEZI_AYARLARI = {
     baslik: 'USB etiket yazıcısına tarayıcıdan baskı',
     aciklama: 'Açıkken dosya türündeki yazıcı için "USB yazıcıya bas" düğmesi görünür: sunucu komutu üretip deftere yazar, tarayıcı komutu o bilgisayara USB ile bağlı yazıcıya aktarır. Yalnız HTTPS ve Chrome/Edge ile, yalnız yazıcıyı tarayıcıda eşleştirmiş bilgisayarda çalışır. Kapalıyken komut dosyası indirilir.',
   },
+  // 4595 a: sahada malzeme etiketi dolaşır; refakat kaydı depo teslimiyle sessiz açılır. Kâğıt isteğe bağlıdır: emrin ayrıntısından basılır,
+  // bu ayar açıksa ilk depo teslimiyle açılan kart Basılacaklar'a da düşer. Varsayılan kapalı.
+  'etiket-merkezi.ilk-teslimde-refakat-karti': {
+    modul: 'etiket-merkezi',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'İlk depo tesliminde refakat kartı bas',
+    aciklama: 'Açıkken depo bir lotu emre ilk teslim ettiğinde açılan refakat kartı Basılacaklar\'a düşer ve oradan basılır. Kapalıyken kart kâğıdı istenince emrin ayrıntısındaki Refakat kartları bölümünden basılır; sahada malzeme etiketi yeter.',
+  },
 } as const satisfies Record<string, AyarTanimi>;
