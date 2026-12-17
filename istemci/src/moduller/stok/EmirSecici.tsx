@@ -5,6 +5,7 @@ import type { EmirlerCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { KodOkuyucu, Secim } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { OkutSecici } from './OkutSecici.tsx';
 
 type Emir = EmirlerCevabi['emirler'][number];
 // Sözleşmedeki ACIK_EMIR_DURUMLARI ile aynı; istemci sözleşmeyi yalnız tip olarak ithal eder.
@@ -29,7 +30,8 @@ type OkutmaDurumu = { tur: 'secildi'; emirNo: string; deger: string } | { tur: '
 // Emir etiketi ortak okuyucuyla okutulur (kamera, el okuyucu, ABD klavye ayracı düzeltmesi, tablet odağı): kimlik biçimi (UE:4512) doğrudan,
 // numara biçimi (UE-004512) açık emir listesinden eşlenir. Okutulamazsa liste yedek kalır. Sonuç yalnız emir hâlâ o iken gösterilir:
 // listeden başka emir seçilince ya da temizlenince okutma ipucu eskimez.
-export function EmirOkutSecici({ deger, degistir, etiketAd = 'Emir etiketini okutun' }: { deger: string; degistir: (v: string) => void; etiketAd?: string }) {
+// `okut`: Okut panelinde liste terminal seçicisidir (4593): emir no başlık, parça ikinci satır, adet sağda; aranır.
+export function EmirOkutSecici({ deger, degistir, etiketAd = 'Emir etiketini okutun', okut = false }: { deger: string; degistir: (v: string) => void; etiketAd?: string; okut?: boolean }) {
   const [durum, setDurum] = useState<OkutmaDurumu | null>(null);
   const e = useQuery({ queryKey: [...anahtarlar.hepsi, 'acik-emirler'], queryFn: () => api.get<EmirlerCevabi>('/uretim-emirleri') });
   const coz = (kod: string) => {
@@ -48,7 +50,11 @@ export function EmirOkutSecici({ deger, degistir, etiketAd = 'Emir etiketini oku
       <KodOkuyucu sik dokunmatikteOdakYok okundu={coz}
         ipucu={gecerli?.tur === 'secildi' ? `Emir seçildi: ${gecerli.emirNo}` : 'Emrin etiketindeki kodu okutun; okutamazsanız aşağıdan seçin.'} />
       {gecerli?.tur === 'hata' && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="status">{gecerli.ileti}</p>}
-      <EmirSecici deger={deger} degistir={degistir} zorunlu />
+      {okut
+        ? <OkutSecici etiket="Üretim emri" bos="Emir seçin" deger={deger} sec={degistir}
+          secenekler={(e.data?.emirler ?? []).filter((x) => ACIK.includes(x.durum)).map((x) => ({ deger: String(x.id), baslik: x.emirNo, alt: `${x.parcaNo} ${x.parcaAd}`, sag: `${x.adet} adet` }))}
+          ipucu={e.isError ? 'Emirler alınamadı.' : e.isPending ? 'Emirler yükleniyor…' : null} />
+        : <EmirSecici deger={deger} degistir={degistir} zorunlu />}
     </>
   );
 }

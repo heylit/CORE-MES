@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
@@ -49,4 +49,44 @@ export function ac(adres: string) {
       </BildirimSaglayici>
     </QueryClientProvider>,
   );
+}
+
+// OkutSecici (4593) testte tarayıcı seçimi gibi değerle sürülür: düğme "<etiket>: <seçili>" adını, satırlar data-deger'i taşır.
+type Kap = Pick<typeof screen, 'queryAllByRole'>;
+const ad = (etiket: string) => new RegExp(`^${etiket}:`);
+// "Nereye: QR okut" gibi düğmeler de aynı adla başlar; yalnız seçim düğmesi sayılır.
+export const secimYok = (etiket: string, kap: Kap = screen) => {
+  const bulunan = kap.queryAllByRole('button', { name: ad(etiket) }).filter((b) => b.classList.contains('tc-stok-tsec-dugme'));
+  if (bulunan.length > 1) throw new Error(`Birden çok "${etiket}" seçimi`);
+  return bulunan[0] ?? null;
+};
+export const secimDugmesi = (etiket: string, kap: Kap = screen) => {
+  const d = secimYok(etiket, kap);
+  if (!d) throw new Error(`"${etiket}" seçimi yok`);
+  return d;
+};
+export const secimDugmesiBekle = (etiket: string, kap: Kap = screen) => waitFor(() => secimDugmesi(etiket, kap));
+export const secimDegeri = (etiket: string, kap: Kap = screen) => secimDugmesi(etiket, kap).getAttribute('data-deger') ?? '';
+// Liste bir kez açılır ve açık kalır: waitFor içinde aç-kapa her turda DOM'u değiştirip bekleyişi sonsuz döngüye sokar.
+function listesi(dugme: HTMLElement) {
+  if (dugme.getAttribute('aria-expanded') !== 'true') fireEvent.click(dugme);
+  const liste = document.getElementById(dugme.getAttribute('aria-controls') ?? '');
+  if (!liste) throw new Error('Seçim listesi açılmadı');
+  return liste;
+}
+const satirlari = (etiket: string, kap: Kap) =>
+  within(listesi(secimDugmesi(etiket, kap))).queryAllByRole('button').filter((b) => b.hasAttribute('data-deger'));
+export const secimSecenekleri = (etiket: string, kap: Kap = screen) => satirlari(etiket, kap).map((b) => b.getAttribute('data-deger') ?? '');
+// Satır metni: grup başlığı, başlık, alt satır ve sağdaki değer " · " ile birleşir.
+export const secimMetinleri = (etiket: string, kap: Kap = screen) => satirlari(etiket, kap).map((b) =>
+  [b.closest('section')?.querySelector('h4')?.textContent, ...[...b.querySelectorAll('strong, small, b')].map((e) => e.textContent)].filter(Boolean).join(' · '));
+export async function sec(etiket: string, deger: string, kap: Kap = screen) {
+  const dugme = await secimDugmesiBekle(etiket, kap);
+  const liste = listesi(dugme);
+  const satir = await waitFor(() => {
+    const bulunan = liste.querySelector(`[data-deger="${deger}"]`);
+    if (!bulunan) throw new Error(`${etiket}: ${deger} yok`);
+    return bulunan as HTMLElement;
+  });
+  fireEvent.click(satir);
 }

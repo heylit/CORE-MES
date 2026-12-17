@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { OkutarakAlCevabi, OkutarakAlGovdesi, TeslimCevabi, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, DurumKutusu, Girdi, KodOkuyucu, Pencere, Secim, useOkutmaGecmisi, type KomutIsleyici } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, KodOkuyucu, Pencere, useOkutmaGecmisi, type KomutIsleyici } from '../../ortak/arayuz/index.ts';
+import { OkutSecici } from './OkutSecici.tsx';
 import { api } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { miktarGirdisi, miktarMetni } from './gorunum.ts';
@@ -93,13 +94,13 @@ export function OkutarakAl({ kutu, baslangic, gomulu = false, komut: ustKomut }:
         : o && (
           <form className="tc-stok-form" onSubmit={(e) => { e.preventDefault(); gonder(); }}>
             <p className="tc-stok-not"><strong>{o.malzeme.ad ?? o.malzeme.kod}</strong> · {o.yer.ad} ({o.yer.kod})</p>
-            <Secim etiket="Satır" value={satir} onChange={(e) => setSatir(e.target.value)}
-              secenekler={o.satirlar.map((x, n) => ({ deger: String(n), baslik: `${x.partiEtiketi ?? 'Partisiz'} · ${statuAdi(x.statuId)} · ${miktarMetni(x.miktar)}` }))} />
+            <OkutSecici etiket="Satır" bos="Satır seçin" deger={satir} sec={setSatir}
+              secenekler={o.satirlar.map((x, n) => ({ deger: String(n), baslik: x.partiEtiketi ?? 'Partisiz', alt: statuAdi(x.statuId), sag: miktarMetni(x.miktar) }))} />
             <div className="tc-stok-iki">
               <Girdi etiket={`Alınan miktar${o.malzeme.birim ? ` (${o.malzeme.birim})` : ''}`} inputMode="decimal" value={miktar} onChange={(e) => setMiktar(e.target.value)} required
                 ipucu={secili ? `Orada serbest ${miktarMetni(secili.miktar)}` : undefined} />
-              <Secim etiket="Götürdüğün istasyon" bosSecenek="İstasyon seçin" value={hedef} onChange={(e) => setIstasyon(e.target.value)} required
-                secenekler={hedefler.map((i) => ({ deger: String(i.id), baslik: `${i.ad} (${i.kod})` }))} />
+              <OkutSecici etiket="Götürdüğün istasyon" bos="İstasyon seçin" deger={hedef} sec={setIstasyon}
+                secenekler={hedefler.map((i) => ({ deger: String(i.id), baslik: i.ad, alt: i.kod }))} />
             </div>
             <div className="tc-stok-sag">
               <Dugme tur="birincil" simge="download" type="submit" yukleniyor={al.komut.isPending} disabled={!secili || hedef === '' || miktar.trim() === ''}>Okutarak al</Dugme>
