@@ -773,6 +773,12 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     assert.equal(uctan.statusCode, 200, uctan.body);
     assert.deepEqual([(uctan.json() as { hazir: boolean }).hazir, (uctan.json() as { adimlar: unknown[] }).adimlar.length], [false, 2]);
     const onizle = () => numaraOnizlemesi(vt(), turOrtami().istemci);
+    // 4584 (Test M1): stok listesi okunamazsa iş emirleri okunamamış sayılır; boş SmartES listesi gibi "eşleşmedi" denmez.
+    sahte.isleyiciler.set('StocksList', () => ({ tur: 'fault', ileti: 'ORN liste hatası' }));
+    const hatali = await onizle();
+    assert.deepEqual([hatali.hazir, hatali.adimlar.every((a) => a.smartesNo === null)], [false, true]);
+    assert.match(hatali.ileti ?? '', /SmartES iş emirleri okunamadı: StocksList/);
+    sahte.isleyiciler.delete('StocksList');
     const onizleme = await onizle();
     assert.equal(onizleme.hazir, true, JSON.stringify(onizleme));
     const bul = (id: number) => onizleme.adimlar.find((a) => a.isEmriId === id)!;
@@ -2000,7 +2006,7 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     const bas = simdi;
     await vt().sorgu(`INSERT INTO smartes_giden (is_emri_id, smartes_is_emri_no, ozet, durum, son_deneme) VALUES (990001, 'ORN-CORE-1', '[]', 'gonderildi', now())`);
     let satirlar: Record<string, string>[] = [
-      { ID: '1', WORKORDER_NO: 'ORN-CORE-1', STOCK_INFORMATION: 'ORN-MM-1 - ORN', OPERATION_INFORMATION: 'TRN10', TOTAL_QUANTITY: '10', PRODUCED_QUANTITY: '2', ISDONE: 'false', ISPASSIVE: 'false', WORKORDER_DATE: tarihi(bas - 10 * gun) },
+      { ID: '1', WORKORDER_NO: 'ORN-CORE-1', STOCK_ID: '21', STOCK_INFORMATION: 'ORN-MM-1 - ORN', OPERATION_INFORMATION: 'TRN10', TOTAL_QUANTITY: '10', PRODUCED_QUANTITY: '2', ISDONE: 'false', ISPASSIVE: 'false', WORKORDER_DATE: tarihi(bas - 10 * gun) },
       { ID: '2', WORKORDER_NO: 'ORN-ESKI-1', TRACKING_NO: 'ORN-T1', STOCK_INFORMATION: '209285 ', OPERATION_INFORMATION: 'FRZ10', TOTAL_QUANTITY: '20', PRODUCED_QUANTITY: '5', ISDONE: 'false', ISPASSIVE: 'false', WORKORDER_DATE: tarihi(bas - 20 * gun) },
       { ID: '3', WORKORDER_NO: 'ORN-ESKI-1', TRACKING_NO: 'ORN-T1', STOCK_INFORMATION: '209285 ', OPERATION_INFORMATION: 'TRN10', TOTAL_QUANTITY: '20', PRODUCED_QUANTITY: '20', ISDONE: 'true', ISPASSIVE: 'false', WORKORDER_DATE: tarihi(bas - 200 * gun) },
       { ID: '4', WORKORDER_NO: 'ORN-ESKI-2', STOCK_INFORMATION: '171632', OPERATION_INFORMATION: 'TRN10', TOTAL_QUANTITY: '5', PRODUCED_QUANTITY: '0', ISDONE: 'false', ISPASSIVE: 'true', WORKORDER_DATE: tarihi(bas - 400 * gun) },
@@ -2019,6 +2025,9 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
       const kisa = s - b <= 31 * gun;
       return tablo([...satirlar.filter((x) => { const t = Date.parse(x['WORKORDER_DATE'] ?? ''); return t >= b && t <= s; }), ...(kisa && kayan ? [kayan] : [])]);
     });
+    // 4584: stok kodu STOCK_ID ile stok listesinden; liste turda bir kez okunur.
+    sahte.isleyiciler.set('StocksList', () => tablo([{ ID: '21', STOCK_NO: 'ORN-MM-1', STOCK_DESCRIPTION: 'ORN' }]));
+    const stokOkumasi = () => sahte.cagrilar.filter((x) => x.metot === 'StocksList').length;
     const satir = (id: number) => vt().tek<{ durum: string; is_emri_id: number | null; taban: string; uretilen: string; silindi: boolean; stok: string }>(
       'SELECT durum, is_emri_id, taban_uretilen::text AS taban, uretilen::text AS uretilen, silindi, stok FROM smartes_is_emri WHERE smartes_id = $1', [id]);
     const okuma = () => vt().tek<{ acilis: Date | null; imlec: Date | null; hata: string | null }>('SELECT acilis_ani AS acilis, tam_imlec AS imlec, son_hata AS hata FROM smartes_is_emri_okuma');
@@ -2026,12 +2035,15 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
       assert.deepEqual(await aynaTuru(vt(), turOrtami()), { tur: 'akis-kapali' });
       assert.equal(pencereler.length, 0);
       await ayar(true);
+      const stok0 = stokOkumasi();
       const r = await aynaTuru(vt(), turOrtami());
       assert.deepEqual(r, { tur: 'islendi', okunan: 11, kapanan: 0, hata: null });
+      assert.equal(stokOkumasi() - stok0, 1, 'stok listesi turda bir kez');
       // 90 günlük pencereler: 4 dolu ya da arada boş, sonra art arda 8 boş; bitişte son 30 gün bir kez daha.
       assert.equal(pencereler.length, 5 + 8 + 1);
       assert.equal((await vt().tek<{ n: number }>('SELECT length(operasyon) AS n FROM smartes_is_emri WHERE smartes_id = 6'))?.n, 200);
-      assert.deepEqual(await satir(1), { durum: 'core', is_emri_id: 990001, taban: '2', uretilen: '2', silindi: false, stok: 'ORN-MM-1 - ORN' });
+      assert.deepEqual(await satir(1), { durum: 'core', is_emri_id: 990001, taban: '2', uretilen: '2', silindi: false, stok: 'ORN-MM-1' });
+      assert.equal((await satir(2))?.stok, null, 'STOCK_ID yoksa bilgi metni kod sayılmaz');
       assert.equal((await satir(2))?.durum, 'bekliyor');
       assert.equal((await satir(2))?.taban, '5');
       assert.deepEqual(await satir(7).then((x) => [x?.durum, x?.is_emri_id]), ['core', 990001]);
@@ -2077,8 +2089,24 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
       const h = await aynaTuru(vt(), turOrtami());
       assert.equal(h.tur === 'islendi' && h.hata !== null && h.okunan, 0);
       assert.match((await okuma())?.hata ?? '', /ID ve WORKORDER_NO/);
+      // Stok listesi okunamazsa ayna yazılmaz (kodsuz yazım bütün aynayı stok-yok'a düşürürdü).
+      simdi = bas + 27 * 60 * 60_000;
+      sahte.isleyiciler.set('StocksList', () => ({ tur: 'fault', ileti: 'ORN liste hatası' }));
+      const sh = await aynaTuru(vt(), turOrtami());
+      assert.equal(sh.tur === 'islendi' && sh.okunan, 0);
+      assert.match((await okuma())?.hata ?? '', /StocksList/);
+      assert.equal((await satir(1))?.stok, 'ORN-MM-1');
+      // 4584 (Test M2): liste ID ve STOCK_NO taşımıyorsa (alan adı farklı) tur durur, ayna yazılmaz.
+      simdi = bas + 28 * 60 * 60_000;
+      sahte.isleyiciler.set('WorkordersList', () => tablo([{ ID: '1', WORKORDER_NO: 'ORN-ESKI-1', STOCK_ID: '21', ISDONE: 'false', ISPASSIVE: 'false' }]));
+      sahte.isleyiciler.set('StocksList', () => tablo([{ KIMLIK: '21', KOD: 'ORN-MM-9' }]));
+      const ah = await aynaTuru(vt(), turOrtami());
+      assert.equal(ah.tur === 'islendi' && ah.okunan, 0);
+      assert.match((await okuma())?.hata ?? '', /StocksList cevabında ID ve STOCK_NO bulunamadı/);
+      assert.equal((await satir(1))?.stok, 'ORN-MM-1');
     } finally {
       sahte.isleyiciler.delete('WorkordersList');
+      sahte.isleyiciler.delete('StocksList');
       await ayar(false);
       simdi = bas;
     }

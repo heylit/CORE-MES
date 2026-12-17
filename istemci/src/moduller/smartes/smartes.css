@@ -6,6 +6,8 @@
   display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
   gap: var(--b-3) var(--b-5); margin: 0;
 }
+/* 4584: ayrıntı penceresinde alanlar dar ekranda alt alta (277'de iki sütun değerleri harf harf bölüyordu). */
+.tc-se-ayrinti .tc-smartes-liste { grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); }
 .tc-smartes-liste dt { color: var(--muted); }
 .tc-smartes-liste dd { margin: 0; overflow-wrap: anywhere; }
 .tc-smartes-form { display: flex; flex-direction: column; gap: var(--b-4); }

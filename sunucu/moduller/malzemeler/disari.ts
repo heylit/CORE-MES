@@ -152,6 +152,6 @@ export { altKartaBagla, revizyonBilgileri, type RevizyonBilgisi } from './alt-ka
 export { logoCanliAramaKaydet as logoCanliAramaCozucusu } from './servis.ts';
 // 4530: kartın SmartES stok kodu. smartesKodundanKart yalnız etkin (taslak, onayda, aktif) kartı bulur, yoksa null; smartesKoduYaz
 // başka etkin kartta olan kodda çakışma (409, iletide öteki kart) verir, iz kartın değişiklik defterinde. Yetki denetlemez.
-export { smartesKodlari, smartesKodu, smartesKodundanKart, smartesKoduYaz } from './servis.ts';
+export { smartesIcinKart, smartesKodlari, smartesKodu, smartesKodundanKart, smartesKoduYaz } from './servis.ts';
 // 4531: SmartES tanım gönderimi kodu boş karta stok kodunu yazar; dolu kodu ezmez, çakışan kodu yazmaz (sonuç döner, ret yok).
 export { smartesKoduBosaYaz } from './servis.ts';
