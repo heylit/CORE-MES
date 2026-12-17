@@ -715,8 +715,11 @@
 .tc-stok-statu small { color: var(--muted); font-size: var(--yazi-xs); }
 
 /* 4548: Depo işleri "Stok değeri" penceresi; değer yoksa "Veri yok" sayı boyunda yazılmaz. */
-.tc-stok-deger { display: grid; gap: var(--b-2); justify-items: start; }
-.tc-stok-deger strong { font-size: var(--yazi-3xl); line-height: 1; }
+.tc-stok-deger { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-2); min-width: 0; }
+.tc-stok-deger strong { font-size: var(--yazi-3xl); line-height: 1; overflow-wrap: anywhere; }
+.tc-stok-deger select { max-inline-size: 100%; justify-self: start; }
+/* Dar telefonda tutar tek satırda kalsın: kesilen ya da bölünen tutar yanlış okunur. */
+@media (max-width: 479px) { .tc-stok-deger strong:not([data-bos]) { font-size: var(--yazi-2xl); } }
 .tc-stok-deger strong[data-bos] { font-size: var(--yazi-xl); color: var(--muted); }
 .tc-stok-deger span, .tc-stok-deger small { color: var(--muted); font-size: var(--yazi-s); }
 
