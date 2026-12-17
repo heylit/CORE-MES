@@ -38,6 +38,13 @@ test.describe('4436 Onaylar tek tablo', () => {
     await expect(onayla).toBeInViewport();
     await expect(reddet).toBeInViewport();
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    // 4585: 1280'de Durum rozeti sağa yapışık İşlem sütununun altında kalmaz (tablo kaydırılmadan tam görünür).
+    if ((page.viewportSize()?.width ?? 0) >= 1280) {
+      await page.locator('.sa-onay-bolum .tc-tablo-kap').evaluate((k) => { k.scrollLeft = 0; });
+      const satir = page.locator('tr[data-satir]').filter({ hasText: 'ORN-ST-2026-4436' }).first();
+      const [d, i] = await Promise.all([satir.locator('td[data-sutun="durum"] .tc-rozet').first().boundingBox(), satir.locator('td[data-sutun="islem"]').boundingBox()]);
+      expect((d?.x ?? 0) + (d?.width ?? 0)).toBeLessThanOrEqual(i?.x ?? 0);
+    }
 
     await onayla.click();
     const onayPenceresi = page.getByRole('dialog', { name: 'Talep onayı: onayla' });
