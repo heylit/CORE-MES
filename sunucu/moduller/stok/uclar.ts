@@ -3,6 +3,7 @@ import { yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import { FASON_DONUS_YETKI_DISI, yalnizFasonDonusuMu } from './kurallar.ts';
 import { islerCevabi, rafKodGecisiListesiCevabi, rafKodlamaDurumuCevabi, uretimEtiketiCevabi, uretimEtiketiGovdesi } from '#paylasilan/sozlesme/stok.ts';
+import { acilisAcGovdesi, acilisSatirCevabi, acilisSatirGovdesi, acilisSatirSorgusu, acilisSayimiCevabi, acilisSayimlariCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { baslangicDenetleCevabi, baslangicDenetleGovdesi, baslangicGeriAlmaDurumu, baslangicYukleCevabi, baslangicYukleGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import {
   acikSiparisSatirlariCevabi, siparisBagiBekleyenlerCevabi, siparisBagiGovdesi, siparisBagiCevabi, fasonAktarimCevabi, fasonAktarimGovdesi, fasonIsleriCevabi, fasonIsleriSorgusu, cikisGovdesi, cikisOnerisiCevabi, emirTamamlaGovdesi, emirTamamlamaCevabi, cikisOnerisiSorgusu, depolarCevabi, geriAlGovdesi, akisBaskaYereGovdesi, topluGeriAlGovdesi, hareketCevabi, hareketlerCevabi, hareketlerSorgusu, isKutusuCevabi,
@@ -176,6 +177,16 @@ export const uclar = [
     isle: ({ db, parametre }) => s.baslangicGeriAlmaDurumu(db, parametre.id) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/baslangic-stogu/:id/geri-al', yetki: 'stok.geri-al', parametre: kimlikParametresi, cevap: malKabulCevabi,
     isle: ({ db, kullanici, parametre }) => s.baslangicGeriAl(db, kullanici, parametre.id) }),
+  // 4596 b: depo açılış sayımı. Sayan stok.sayim ile oturum açar, palet satırı yazar ve iptal eder; cevapta Logo miktarı yoktur (M9).
+  uc({ yontem: 'GET', yol: '/stok/acilis-sayimlari', yetki: 'stok.sayim', cevap: acilisSayimlariCevabi, isle: ({ db }) => s.acilisSayimlari(db) }),
+  uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/acilis-sayimlari', yetki: 'stok.sayim', govde: acilisAcGovdesi, cevap: acilisSayimiCevabi,
+    isle: ({ db, kullanici, govde }) => s.acilisSayimiAc(db, kullanici, govde.depoId) }),
+  uc({ yontem: 'GET', yol: '/stok/acilis-sayimlari/:id', yetki: 'stok.sayim', parametre: kimlikParametresi, sorgu: acilisSatirSorgusu, cevap: acilisSayimiCevabi,
+    isle: ({ db, parametre, sorgu }) => s.acilisSayimiOku(db, parametre.id, sorgu) }),
+  uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/acilis-sayimlari/:id/satirlar', yetki: 'stok.sayim', parametre: kimlikParametresi,
+    govde: acilisSatirGovdesi, cevap: acilisSatirCevabi, isle: ({ db, kullanici, parametre, govde }) => s.acilisSatiriYaz(db, kullanici, parametre.id, govde) }),
+  uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/acilis-sayimi-satirlari/:id/iptal', yetki: 'stok.sayim', parametre: kimlikParametresi,
+    cevap: acilisSatirCevabi, isle: ({ db, kullanici, parametre }) => s.acilisSatiriIptal(db, kullanici, parametre.id) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/uretim-girisi', yetki: 'stok.giris', govde: uretimGirisiGovdesi, cevap: hareketCevabi, isle: ({ db, kullanici, govde }) => s.uretimGirisi(db, kullanici.id, govde) }),
 
   // Emir tamamlama: bitmiş emrin kalan sarfı ve çıktısı tek komutla (EK "Stok ve tamamlama"). Komut çıkış yetkisini ayrıca ister.

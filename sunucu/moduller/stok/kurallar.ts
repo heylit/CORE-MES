@@ -2036,6 +2036,22 @@ export function baslangicSatirDenetimi(b: BaslangicSatirBaglami): { hatalar: Bas
 export function baslangicAciklamasi(no: string, tedarikci: string | null, not: string | null): string {
   return [`Başlangıç stoğu ${no}`, tedarikci ? `Tedarikçi: ${tedarikci}` : null, not].filter((x): x is string => !!x).join(' · ').slice(0, 200);
 }
+// ---- Açılış sayımı (4596 b) --------------------------------------------------------------------------------------------------
+export const ACILIS_OTURUM_KAPALI = 'Bu açılış sayımı bitti; yeni satır yazılmaz.';
+export const ACILIS_IPTAL_OTURUM_KAPALI = 'Bu açılış sayımı bitti; satır iptal edilmez. Düzeltme sayımla yapılır.';
+export const ACILIS_BELGESI_GERI_ALINMAZ = 'Bu belge açılış sayımının belgesidir; bütün olarak geri alınmaz. Yanlış satırı açılış sayımında iptal edin.';
+// Satır oturumun deposundaki göze yazılır (öteki deponun sayımına karışmaz).
+export function acilisKonumEngeli(a: { konumDeposu: number; oturumDeposu: number; depoKod: string }): string | null {
+  return a.konumDeposu === a.oturumDeposu ? null : `Bu göz ${a.depoKod} deposunda değil; açılış sayımı yalnız kendi deposuna yazar.`;
+}
+// Hareketin açıklaması: belge no, palet sırası, tedarikçi lotu (200 karakter sınırı).
+export function acilisAciklamasi(no: string, paletNo: number, tedarikciPartiNo: string | null): string {
+  return [`Açılış sayımı ${no}`, `Palet ${paletNo}`, tedarikciPartiNo ? `Tedarikçi lotu: ${tedarikciPartiNo}` : null].filter((x): x is string => !!x).join(' · ').slice(0, 200);
+}
+// Excel başlangıç yüklemesi açılış sayımı süren depoya yazmaz (Risk R-4): aynı stok iki yoldan girmesin.
+export function acilisYuklemeEngeli(depoKodlari: readonly string[]): string | null {
+  return depoKodlari.length === 0 ? null : `${depoKodlari.join(', ')} deposunda açılış sayımı sürüyor; Excel ile başlangıç stoğu yüklenmez. Sayımı bitirin ya da başka depoya yükleyin.`;
+}
 // Kısmi geri alma yok (KURGU V7): satırlardan biri sonradan hareket gördüyse bütün belge durur.
 export function baslangicGeriAlmaEngeli(hareketGorenler: readonly string[]): string | null {
   if (hareketGorenler.length === 0) return null;

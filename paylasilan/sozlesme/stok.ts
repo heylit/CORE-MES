@@ -2192,6 +2192,50 @@ export const baslangicGeriAlmaDurumu = z.object({
   hareketGorenler: z.array(z.object({ etiket: z.string(), tur: z.enum(HAREKET_TURLERI), cikisNedeni: z.enum(CIKIS_NEDENLERI).nullable(), zaman: zamanSemasi })),
 });
 export type BaslangicGeriAlmaDurumu = z.output<typeof baslangicGeriAlmaDurumu>;
+// ---- Açılış sayımı (4596 b) ------------------------------------------------------------------------------------------------
+// Depo başına tek açık oturum; sayan palet başına satır yazar, satır lot no'sunu o an alır ve etiketi basılır. Aktif kartın satırı stoğa
+// girer; taslak kartınki kart onayını bekler. Sayanın cevabında Logo miktarı yoktur (kör sayım, M9).
+export const ACILIS_SAYIM_DURUMLARI = ['acik', 'bitti'] as const;
+export const ACILIS_SATIR_DURUMLARI = ['bekliyor', 'yazildi', 'iptal'] as const;
+export type AcilisSatirDurumu = (typeof ACILIS_SATIR_DURUMLARI)[number];
+export const acilisAcGovdesi = z.object({ depoId: kimlik }).strict();
+export type AcilisAcGovdesi = z.input<typeof acilisAcGovdesi>;
+export const acilisSatirGovdesi = z.object({
+  // İstemcinin "Kaydet ve bas" basışına verdiği kimlik: yinelenen istek aynı satırı ve lot no'yu döndürür.
+  kaynakKimligi: z.string().trim().min(3).max(100),
+  konumId: kimlik, malzemeId: kimlik, miktar: miktarSemasi,
+  tedarikciPartiNo: bosOlabilir(40), dokumNo: bosOlabilir(40), sertifikaNo: bosOlabilir(40),
+  sonKullanma: tarihSemasi.nullable().optional(),
+}).strict();
+export type AcilisSatirGovdesi = z.input<typeof acilisSatirGovdesi>;
+export type AcilisSatirKomutu = z.output<typeof acilisSatirGovdesi>;
+export const acilisSatirSorgusu = z.object({ konumId: kimlik.optional(), malzemeId: kimlik.optional() });
+export const acilisSatiri = z.object({
+  id: z.number().int(), konumId: z.number().int(), konumKod: z.string(),
+  malzemeId: z.number().int(), malzemeKod: z.string().nullable(), malzemeAd: z.string().nullable(), birim: z.string().nullable(),
+  lotNo: z.string().nullable(), paletNo: z.number().int(), miktar: ondalikMetinSemasi,
+  tedarikciPartiNo: z.string().nullable(), dokumNo: z.string().nullable(), sertifikaNo: z.string().nullable(), sonKullanma: tarihSemasi.nullable(),
+  durum: z.enum(ACILIS_SATIR_DURUMLARI), beklemeNedeni: z.string().nullable(), kisiAd: z.string().nullable(), zaman: zamanSemasi,
+});
+export type AcilisSatiri = z.output<typeof acilisSatiri>;
+export const acilisOturumu = z.object({
+  id: z.number().int(), depoId: z.number().int(), depoKod: z.string(), depoAd: z.string(), durum: z.enum(ACILIS_SAYIM_DURUMLARI),
+  belgeId: z.number().int().nullable(), belgeNo: z.string().nullable(),
+  acilis: zamanSemasi, acanAd: z.string().nullable(), bitis: zamanSemasi.nullable(), bitirenAd: z.string().nullable(),
+  // Açılışta depoda bakiyesi olan anahtar sayısı (bitirde sıfırlanacak eski stok bundan çıkar).
+  goruntuSatiri: z.number().int(),
+  sayilar: z.object({ satir: z.number().int(), yazildi: z.number().int(), bekliyor: z.number().int(), iptal: z.number().int(), malzeme: z.number().int(), konum: z.number().int() }),
+});
+export type AcilisOturumu = z.output<typeof acilisOturumu>;
+export const acilisSayimlariCevabi = z.object({ oturumlar: z.array(acilisOturumu) });
+export type AcilisSayimlariCevabi = z.output<typeof acilisSayimlariCevabi>;
+// Satırlar yeni önce, en çok ACILIS_SATIR_SINIRI; ekran gözün ya da malzemenin satırlarını süzer.
+export const ACILIS_SATIR_SINIRI = 500;
+export const acilisSayimiCevabi = z.object({ oturum: acilisOturumu, satirlar: z.array(acilisSatiri) });
+export type AcilisSayimiCevabi = z.output<typeof acilisSayimiCevabi>;
+export const acilisSatirCevabi = z.object({ oturum: acilisOturumu, satir: acilisSatiri });
+export type AcilisSatirCevabi = z.output<typeof acilisSatirCevabi>;
+
 // 3202 B: Fabrika Haritası raf sahnesi gözdeki malzemeleri gerçek biçimiyle çizer. Göz başına malzeme toplamı (bakiyeler malzemeye
 // göre toplanır, miktar numeric metin); ambalaj malzemenin ilk ambalajlı bakiyesindendir, yoksa null. Stoksuz göz cevapta yoktur.
 export const gozOzetleriCevabi = z.object({
