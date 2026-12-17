@@ -10,14 +10,13 @@ import { kmGirisBekleyenCevabi, kmGirisCevabi } from '#paylasilan/sozlesme/kalit
 import type { KmGirisKaydi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { AyarlarCevabi, DosyalarCevabi, KlasorlerCevabi, YetkiCevabi } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 import { malKabulCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
-import { gkkUreticiKaydet } from '../ortak-dosyalar/disari.ts';
-import { GKK_DUZEYLERI, KAYIT_ILETILERI } from '../ortak-dosyalar/kurallar.ts';
+import { gkkOrtakDosyayaYaz } from '../kalite-merkezi/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { gkkOrtakDosyayaYaz } from './disari.ts';
+import { gkkUreticiKaydet } from './disari.ts';
+import { GKK_DUZEYLERI, KAYIT_ILETILERI } from './kurallar.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -90,12 +89,14 @@ describe('4589 GKK formu Ortak Dosyalar klasörü (gerçek PostgreSQL)', () => {
   const dosyalar = (klasorId: number) => o().sahip.sorgu<{ ad: string; surum: number }>(
     `SELECT d.ad, (SELECT count(*)::int FROM ortak_dosyalar_surum s WHERE s.dosya_id = d.id) AS surum FROM ortak_dosyalar_dosya d WHERE d.klasor_id = $1 ORDER BY d.ad`,
     [klasorId]);
-  const buAy = (): number => { const [y, a] = tesisGunu(Date.now()).split('-').map(Number); return (y ?? 0) * 100 + (a ?? 0); };
+  // Klasör ayı GKK kaydının kendi zamanından (tesis saati) okunur: test saate bağlı değildir.
+  const gkkAyi = async (girisId: number): Promise<number> => Number((await o().sahip.tek<{ a: string }>(
+    "SELECT to_char(zaman AT TIME ZONE 'Europe/Istanbul', 'YYYYMM') AS a FROM kalite_merkezi_giris_karari WHERE mal_kabul_satiri_id = $1 AND asama = 'gkk'", [girisId]))?.a);
 
   before(async () => {
     ortam = await testVeritabaniKur('km_gkk_klasoru');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
-    gkkUreticiKaydet(gkkOrtakDosyayaYaz);
+    gkkUreticiKaydet(async (...a: Parameters<typeof gkkOrtakDosyayaYaz>) => { await gkkOrtakDosyayaYaz(...a); });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     await giris('yonetici');
     await kisi('kaliteci', 'kalite');
@@ -133,7 +134,7 @@ describe('4589 GKK formu Ortak Dosyalar klasörü (gerçek PostgreSQL)', () => {
     const dene = await istek('yonetici', 'POST', yol);
     assert.equal(dene.statusCode, 200, dene.body);
     assert.ok(!dene.json<AyarlarCevabi>().acilamayan.some((x) => x.tur === 'kalite-gkk'));
-    const ay = await ayKlasoru(buAy());
+    const ay = await ayKlasoru(await gkkAyi(k.malKabulSatirId));
     assert.deepEqual(await dosyalar(ay?.id ?? 0), [{ ad: `${no}.pdf`, surum: 1 }]);
   });
 
@@ -142,7 +143,7 @@ describe('4589 GKK formu Ortak Dosyalar klasörü (gerçek PostgreSQL)', () => {
     const no = await gkk(k.malKabulSatirId, '3', '2');
     const kk = await kok();
     assert.deepEqual([kk?.ad, kk?.ozel_yetki], ['Giriş kontrolü (GKK)', true]);
-    const anahtar = buAy();
+    const anahtar = await gkkAyi(k.malKabulSatirId);
     const ay = await ayKlasoru(anahtar);
     assert.deepEqual([ay?.ad, ay?.ust_id], [`${String(Math.floor(anahtar / 100))}-${String(anahtar % 100).padStart(2, '0')}`, kk?.id]);
     assert.ok((await dosyalar(ay?.id ?? 0)).some((d) => d.ad === `${no}.pdf` && d.surum === 1));
@@ -172,7 +173,7 @@ describe('4589 GKK formu Ortak Dosyalar klasörü (gerçek PostgreSQL)', () => {
   });
 
   test('görünürlük: kalite yönetir, planlama görür; operatör klasörü görmez, doğrudan adres 404', async () => {
-    const ay = await ayKlasoru(buAy());
+    const ay = await o().sahip.tek<{ id: number }>("SELECT id FROM ortak_dosyalar_klasor WHERE kaynak_tur = 'kalite-gkk-ay' ORDER BY kaynak_id LIMIT 1");
     const yol = `/ortak-dosyalar/klasorler/${String(ay?.id ?? 0)}/dosyalar`;
     for (const [kisiAdi, duzey] of [['kaliteci', 'yonetir'], ['planlama', 'gorur'], ['yonetici', 'yonetir']] as const) {
       const c = await istek(kisiAdi, 'GET', yol);
