@@ -57,6 +57,22 @@ describe('4570 teslimsiz üretim etiketi', () => {
     });
   }
 
+  it('ardışık iki Etiket bas ayrı istek kimliğiyle gider (ikincisi ilk etiketi geri almaz)', async () => {
+    let n = 0;
+    const istekler = sunucuKur(OPERATOR, { ...ortak, 'POST /stok/uretim-etiketleri': () => { n += 1; return json(200, ETIKET(10 + n, '10.000', String(10 * n), String(399 - 10 * n))); } });
+    ac(SATIR, false);
+    const adet = await screen.findByLabelText('Etiketlenecek adet');
+    for (let i = 0; i < 2; i += 1) {
+      fireEvent.change(adet, { target: { value: '10' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Etiket bas' }));
+      await waitFor(() => expect(istekler.filter((x) => x.yol === '/stok/uretim-etiketleri')).toHaveLength(i + 1));
+      await waitFor(() => expect((screen.getByRole('button', { name: 'Etiket bas' }) as HTMLButtonElement).disabled).toBe(false));
+    }
+    const [ilk, ikinci] = istekler.filter((x) => x.yol === '/stok/uretim-etiketleri').map((x) => (x.govde as { kaynakKimligi: string }).kaynakKimligi);
+    expect(ilk).toBeTruthy();
+    expect(ikinci).not.toBe(ilk);
+  });
+
   it('varsayılan adet değişmezse miktar gönderilmez (sunucu etiketsiz kalanın hepsini basar); fason satırı da etiketlenir', async () => {
     const istekler = sunucuKur(OPERATOR, { ...ortak, 'POST /stok/uretim-etiketleri': () => json(200, ETIKET(2, '30.000', '30', '0')) });
     ac({ ...SATIR, miktar: '30.000', sonrakiYok: 'fason', sonrakiAdim: { opNo: 30, ad: 'ORN-Isıl işlem' } }, true);
