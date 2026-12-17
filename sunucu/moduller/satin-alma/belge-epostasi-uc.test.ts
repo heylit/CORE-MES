@@ -455,6 +455,11 @@ describe('belge e-postası penceresi uçları 4425 E6 (gerçek PostgreSQL)', () 
   test('4517 Risk 2: kayıt tarafında hata gönderimi durdurmaz; gönderim kalır, açılamayan satırı yazılır', async () => {
     const { t } = await onayli(Buffer.from('%PDF-1.7\nORN cizim r2\n%%EOF'));
     const h = tamam<BelgeEpostasiHazirligiCevabi>(await hazirlik(c.sa, t, 'teklif-talebi', firmaA));
+    // Talepte daha önce yazılamamış (bekleyen) bir dosya var: belge yazımı düşünce zincir onu taşımaya devam eder (Test 2).
+    const bekleyenOzet = await yukle(c.sa, Buffer.from('%PDF-1.7\nORN bekleyen proforma\n%%EOF'));
+    await ortam!.sahip.sorgu(
+      `INSERT INTO ortak_dosyalar_acilamayan (kaynak_tur, kaynak_anahtar, neden, zincir, kisi_id) VALUES ('satin-alma-talebi', $1, 'ORN önceki ret', $2::jsonb, $3)`,
+      [t.id, JSON.stringify({ tur: 'satin-alma-talebi', talep: { id: t.id, no: t.no }, dosyalar: [{ ad: 'Proforma - ORN bekleyen.pdf', ozet: bekleyenOzet }] }), kisi.satinalma]);
     await ortam!.sahip.sorgu(`CREATE FUNCTION ornek_bag_reddi() RETURNS trigger LANGUAGE plpgsql AS $$
       BEGIN IF NEW.kayit LIKE 'ortak-belge:%' THEN RAISE EXCEPTION 'ORN zorlanan hata'; END IF; RETURN NEW; END $$`);
     await ortam!.sahip.sorgu('CREATE TRIGGER ornek_bag_reddi BEFORE INSERT ON dosya_bagi FOR EACH ROW EXECUTE FUNCTION ornek_bag_reddi()');
@@ -473,12 +478,18 @@ describe('belge e-postası penceresi uçları 4425 E6 (gerçek PostgreSQL)', () 
       "SELECT neden, zincir->'talep'->>'no' AS no FROM ortak_dosyalar_acilamayan WHERE kaynak_tur = 'satin-alma-talebi' AND kaynak_anahtar = $1", [t.id]);
     assert.ok(satir?.neden.includes('ORN zorlanan hata'), satir?.neden);
     assert.equal(satir?.no, t.no);
+    const zincir = await ortam!.sahip.tek<{ ozetler: string[] }>(
+      "SELECT ARRAY(SELECT d->>'ozet' FROM jsonb_array_elements(zincir->'dosyalar') d) AS ozetler FROM ortak_dosyalar_acilamayan WHERE kaynak_anahtar = $1", [t.id]);
+    assert.deepEqual(zincir?.ozetler, [bekleyenOzet]);
     const dosyalar = await ortam!.sahip.tek<{ n: number }>(
       `SELECT count(*)::int AS n FROM ortak_dosyalar_dosya d JOIN ortak_dosyalar_klasor k ON k.id = d.klasor_id WHERE k.kaynak_anahtar = $1`, [t.id]);
     assert.equal(dosyalar?.n, 0);
     // Yönetici yeniden dener (klasör açılır, satır kalkar); kişi belgeyi yeniden gönderince ya da indirince belge yazılır.
     tamam(await istek(c.yonetici, 'POST', `/ortak-dosyalar/ayarlar/acilamayan/satin-alma-talebi/${t.id}/yeniden-dene`, {}));
     assert.equal(await ortam!.sahip.tek('SELECT 1 FROM ortak_dosyalar_acilamayan WHERE kaynak_anahtar = $1', [t.id]), null);
+    const yazilan = await ortam!.sahip.sorgu<{ ad: string }>(
+      `SELECT d.ad FROM ortak_dosyalar_dosya d JOIN ortak_dosyalar_klasor k ON k.id = d.klasor_id WHERE k.kaynak_anahtar = $1`, [t.id]);
+    assert.deepEqual(yazilan.map((x) => x.ad), ['Proforma - ORN bekleyen.pdf']);
   });
 
   // 4517 Risk 1: klasöre yazılamayan belgenin içeriği bağlı kalır; sahipsiz temizliği silmez, yeniden dene belgeyi yazar.
