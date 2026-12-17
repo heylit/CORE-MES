@@ -32,7 +32,7 @@ describe('3337-2 a: iş refakat kartıyla başlar', () => {
     fireEvent.change(screen.getByLabelText(/^Malzeme etiketi$/), { target: { value: 'RP:120' } });
     fireEvent.click(screen.getByRole('button', { name: /Etiketle başlat/ }));
     expect(screen.queryByRole('button', { name: /UE-000120-P1/ })).toBeNull();
-    expect(screen.getByText(/Bu işin refakat kayıtları: UE-000120-P1/)).toBeTruthy();
+    expect(screen.getByText((_, el) => el?.tagName === 'P' && /Bu işin refakat kayıtları: UE-000120-P1/.test(el.textContent ?? ''))).toBeTruthy();
     expect(screen.getByText('Bu işin malzemesi burada teslim alınmamış.')).toBeTruthy();
     cleanup();
     ac(true);
