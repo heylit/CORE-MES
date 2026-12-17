@@ -12,7 +12,9 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
-import { ACILIS_BELGESI_GERI_ALINMAZ, ACILIS_KART_ONAYI_BEKLIYOR, ACILIS_OTURUM_KAPALI, acilisAciklamasi, acilisKonumEngeli, acilisYuklemeEngeli } from './kurallar.ts';
+import type { Kullanici } from '#paylasilan/kullanici.ts';
+import { acilisBekleyenleriYaz } from './servis.ts';
+import { ACILIS_BELGESI_GERI_ALINMAZ, ACILIS_IPTAL_OTURUM_KAPALI, ACILIS_KART_ONAYI_BEKLIYOR, ACILIS_LOT_TURU_DEGISTI, ACILIS_OTURUM_KAPALI, acilisAciklamasi, acilisKonumEngeli, acilisYuklemeEngeli } from './kurallar.ts';
 
 // 4596 b: depo açılış sayımı. Oturum depo başına tektir ve açılırken deponun bakiye görüntüsünü alır; palet satırı kendi lot no'sunu alır
 // ve aktif kartta stoğa girer; aynı kaynak kimliği ikinci satır açmaz; iptal ters hareketle geri alır, tüketilmiş lotta durur. Excel
@@ -270,6 +272,11 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
     const kapali = await yaz(s.oturum.id, { konumId: g.id, malzemeId: k.no });
     assert.equal(kapali.durum, 409);
     assert.match(JSON.stringify(kapali.govde), new RegExp(ACILIS_OTURUM_KAPALI.slice(0, 30)));
+    const once = await gozBakiyesi(k.no, g.id);
+    const kapaliIptal = await istek('depo', 'POST', `/stok/acilis-sayimi-satirlari/${a.satir.id}/iptal`);
+    assert.equal(kapaliIptal.durum, 409);
+    assert.match(JSON.stringify(kapaliIptal.govde), new RegExp(ACILIS_IPTAL_OTURUM_KAPALI.slice(0, 30)));
+    assert.deepEqual(await gozBakiyesi(k.no, g.id), once);
     // Oturum bitince depo yeni açılış alabilir.
     assert.notEqual((await ac(d.id)).oturum.id, s.oturum.id);
   });
@@ -281,10 +288,13 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
     const kimlik = `orn-as-api-${n}`;
     let surum: number | null = null;
     const kaydet = async (durum: string, b = birim) => {
-      const c = await istek<{ surum: number }>('yonetici', 'POST', `/malzeme-katalogu-kartlari/${kimlik}/kaydet`, {
+      const govde = {
         kayit: { id: kimlik, tur: 'hammadde', fam: 'metal', grade: 'S235', form: 'cubuk', dims: { d: 20, l: 2000 + n }, com: { kod: `HM-ACS-${String(n).padStart(5, '0')}`, ad: `ORN açılış kart ${n}`, birim: b }, onay: { durum } },
         ozet: { benzersiz_anahtar: `hammadde|acilis|${kimlik}`, mukerrer_gerekcesi: null }, surum,
-      });
+      };
+      // Yük altında 503 MESGUL döner (işlem geri alınır); istemci gibi aynı gövdeyle yeniden denenir.
+      let c = await istek<{ surum: number }>('yonetici', 'POST', `/malzeme-katalogu-kartlari/${kimlik}/kaydet`, govde);
+      for (let i = 0; c.durum === 503 && i < 4; i++) c = await istek<{ surum: number }>('yonetici', 'POST', `/malzeme-katalogu-kartlari/${kimlik}/kaydet`, govde);
       assert.equal(c.durum, 200, JSON.stringify(c.govde));
       surum = c.govde.surum;
     };
@@ -347,8 +357,13 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
     const k = await apiKart();
     const s = await ac(d.id);
     const ilk = await yazOk(s.oturum.id, { konumId: g.id, malzemeId: k.no, miktar: '1' });
-    const yazimlar = [yaz(s.oturum.id, { konumId: g.id, malzemeId: k.no, miktar: '2' })];
-    const iptal = istek('depo', 'POST', `/stok/acilis-sayimi-satirlari/${ilk.satir.id}/iptal`);
+    // Yük altında havuz ya da kilit beklemesi 503 MESGUL döner; istemci aynı gövdeyle (aynı kaynak kimliği) yeniden dener.
+    const yeniden = async (f: () => Promise<{ durum: number; govde: unknown }>) => {
+      for (let i = 0; ; i++) { const c = await f(); if (c.durum !== 503 || i === 4) return c; }
+    };
+    const govde = { kaynakKimligi: randomUUID(), konumId: g.id, malzemeId: k.no, miktar: '2' };
+    const yazimlar = [yeniden(() => yaz(s.oturum.id, govde))];
+    const iptal = yeniden(() => istek('depo', 'POST', `/stok/acilis-sayimi-satirlari/${ilk.satir.id}/iptal`));
     const [onay, iptalC, ...cevaplar] = await Promise.all([k.kaydet('aktif').then(() => 200), iptal, ...yazimlar]);
     assert.equal(onay, 200);
     assert.equal(iptalC.durum, 200, JSON.stringify(iptalC.govde));
@@ -356,6 +371,24 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
     const sonra = acilisSayimiCevabi.parse((await istek('depo', 'GET', `/stok/acilis-sayimlari/${s.oturum.id}`)).govde);
     assert.deepEqual(sonra.oturum.sayilar, { satir: 2, yazildi: 1, bekliyor: 0, iptal: 1, malzeme: 1, konum: 1 });
     assert.equal((await gozBakiyesi(k.no, g.id)).reduce((t, x) => t + x.miktar, 0), 2);
+  });
+
+  test('D2: lotsuz bekleyen demirbaş paleti kart lotlu türe dönüp onaylanınca bekler, stoğa girmez', async () => {
+    const d = await depo();
+    const g = await d.goz();
+    const k = await kart({ tur: 'demirbas', birim: 'adet', durum: 'taslak' });
+    const s = await ac(d.id);
+    const p = await yazOk(s.oturum.id, { konumId: g.id, malzemeId: k.no, miktar: '2' });
+    assert.equal(p.satir.durum, 'bekliyor');
+    assert.equal(p.satir.lotNo, null);
+    await o().sahip.sorgu("UPDATE malzeme_katalog_karti SET tur = 'hammadde', onay_durumu = 'aktif' WHERE no = $1", [k.no]);
+    const kim: Kullanici = { id: yonetici, ad: 'Deneme yonetici', islemler: [] };
+    await o().vt.tx((db) => acilisBekleyenleriYaz(db, kim, k.no));
+    const sonra = acilisSayimiCevabi.parse((await istek('depo', 'GET', `/stok/acilis-sayimlari/${s.oturum.id}`)).govde);
+    const x = sonra.satirlar.find((y) => y.id === p.satir.id)!;
+    assert.equal(x.durum, 'bekliyor');
+    assert.equal(x.beklemeNedeni, ACILIS_LOT_TURU_DEGISTI);
+    assert.deepEqual(await gozBakiyesi(k.no, g.id), []);
   });
 
   test('göç kısıtları: depo başına tek açık oturum, bitiş bütün yazılır', async () => {
