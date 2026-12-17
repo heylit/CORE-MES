@@ -58,9 +58,12 @@ export function KalemTanimi({ etiket, tanim, tanimYaz, sec, kartAdi, hata }: Oze
   const satirlar = aranir ? (liste.data?.satirlar ?? []).slice(0, EN_COK_SONUC) : [];
   const not = !aranir ? undefined
     : liste.isError ? 'Kartlar alınamadı; yazdığınız tanımla devam edebilirsiniz.'
-      : liste.isPending ? 'Aranıyor'
-        : karta ? 'Seçmezseniz kart kalır, tanım yazdığınız gibi gider.'
-          : 'Seçmezseniz yazdığınız tanımla kartsız kalem olur; siparişe dönüşmeden kart seçilir.';
+      : liste.isPending ? 'Aranıyor' : undefined;
+  // 4555: "seçmezseniz" açıklaması açılır listenin değil kutunun altındadır; altta açılan Logo bölümünün başlığını örtmez. Alanın kendi
+  // ipucu geniş kalem tablosunda gizlenir (kalem-tablosu.css), bu yüzden kutunun dışında ayrı satırdır.
+  const ipucu = !aranir || not !== undefined ? undefined
+    : karta ? 'Seçmezseniz kart kalır, tanım yazdığınız gibi gider.'
+      : 'Seçmezseniz yazdığınız tanımla kartsız kalem olur; siparişe dönüşmeden kart seçilir.';
 
   return (
     <div className="tc-sp-yigin">
@@ -80,6 +83,7 @@ export function KalemTanimi({ etiket, tanim, tanimYaz, sec, kartAdi, hata }: Oze
       {...(not === undefined ? {} : { not })}
       {...(hata === undefined ? {} : { hata })}
     />
+    {ipucu !== undefined && <p className="tc-sp-ipucu">{ipucu}</p>}
     {aranir && logo.bolum(ara)}
     {logo.pencere}
     </div>

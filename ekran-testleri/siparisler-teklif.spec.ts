@@ -60,16 +60,11 @@ test('Yeni teklif (3301, 3829, 4423, 4457): Teklifler sayfasında tek form; fiya
   // listeden seçilince tanım isteğe bağlıdır ve kartın adı yazılır.
   await expect(page.getByText(/Kartsız kalem: siparişe dönüşmeden malzeme seçilir/)).toBeVisible();
   const tanimKutusu = page.getByRole('combobox', { name: /^Kalem 1 tanım/ });
+  // 4555: "seçmezseniz" açıklaması açılır listede değil kutunun altındadır (altta açılan Logo bölümünü örtmez).
   await tanimKutusu.fill('ab');
-  const liste = page.getByRole('listbox', { name: /^Kalem 1 tanım/ });
-  await expect(liste).toBeVisible();
-  const kutu = await liste.boundingBox();
-  const genislik = page.viewportSize()?.width ?? 0;
-  expect(kutu !== null && kutu.x >= 0 && kutu.x + kutu.width <= genislik, 'arama listesi ekran içinde').toBe(true);
-  expect((await tasmaOlc(page)).belge, 'arama listesi açıkken yatay taşma').toBeLessThanOrEqual(0);
-  await tanimKutusu.press('Escape');
-  await expect(liste).toBeHidden();
+  await expect(page.getByText(/Seçmezseniz yazdığınız tanımla kartsız kalem olur/)).toBeVisible();
   await expect(tanimKutusu).toHaveValue('ab');
+  const liste = page.getByRole('listbox', { name: /^Kalem 1 tanım/ });
   // Ayrı seçim penceresi yoktur: kart tanım kutusuna yazılıp listeden seçilir.
   await expect(page.getByRole('button', { name: /^(Listeden seç|Malzemeyi değiştir)$/ })).toHaveCount(0);
   let ilk = liste.getByRole('option').first();
@@ -80,6 +75,17 @@ test('Yeni teklif (3301, 3829, 4423, 4457): Teklifler sayfasında tek form; fiya
     if (await ilk.waitFor({ timeout: 3_000 }).then(() => true, () => false)) { bulundu = true; break; }
   }
   test.skip(!bulundu, 'örnek veride satılan kart yok');
+  const kutu = await liste.boundingBox();
+  const genislik = page.viewportSize()?.width ?? 0;
+  expect(kutu !== null && kutu.x >= 0 && kutu.x + kutu.width <= genislik, 'arama listesi ekran içinde').toBe(true);
+  expect((await tasmaOlc(page)).belge, 'arama listesi açıkken yatay taşma').toBeLessThanOrEqual(0);
+  const yazilan = await tanimKutusu.inputValue();
+  await tanimKutusu.press('Escape');
+  await expect(liste).toBeHidden();
+  await expect(tanimKutusu).toHaveValue(yazilan);
+  await tanimKutusu.fill(yazilan.slice(0, 1));
+  await tanimKutusu.fill(yazilan);
+  await ilk.waitFor({ timeout: 3_000 });
   await ilk.click();
   await expect(liste).toBeHidden();
   await expect(page.getByLabel(/^Kalem 1 tanım \(isteğe bağlı\)/)).not.toHaveValue('');
