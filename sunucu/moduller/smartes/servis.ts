@@ -20,7 +20,7 @@ import { KAYNAK_SUREN_IS, ikisiGecisiMi, uretimKaynagiKilitle, isMerkezleri, ist
 import { malzemeOzetleri, smartesKodlari, smartesKodundanKart, smartesKoduBosaYaz } from '../malzemeler/disari.ts';
 import {
   emirAdimlari, gunlukAralikAdetleri, isEmriOzeti, isEmriOzetleri, isEmriZamanlari, makinelerdekiIsler, planlanacakIsEmirleri, rotasizIsEmirleri, durusNedeniniDuzelt, smartesHareketi, smartesHataliKaydi, smartesSayimi,
-  emrinSonAni, ADIM_ACIK_DEGIL, KAPANIS_KILITLI, MAKINE_ADIMDA_ACIK_DEGIL, smartesAdimlari, smartesKaynakliEmirler,
+  emrinSonAni, ADIM_ACIK_DEGIL, KAPANIS_KILITLI, MAKINE_ADIMDA_ACIK_DEGIL, smartesAdimlari, smartesKaynakliEmirler, smartesTabaniYaz,
 } from '../uretim-emirleri/disari.ts';
 import { kisiAdlari, kisiSecenekleri, kullaniciYukle } from '../kisiler/disari.ts';
 import type { IstemciHatasi, IstemciSonucu, SmartesIstemcisi } from './istemci.ts';
@@ -2606,10 +2606,16 @@ export async function alimTuru(vt: Pick<Veritabani, 'tx'>, o: Pick<TurOrtami, 'i
   return vt.tx(async (db) => {
     const e = await engel(db, o.istemci, AYNA_AYARI);
     if (e !== null) return e;
-    if ((await s.aynaOkumaDurumu(db)).acilisAni === null) return { tur: 'erken' };
+    const acilis = (await s.aynaOkumaDurumu(db)).acilisAni;
+    if (acilis === null) return { tur: 'erken' };
+    const acilisMetni = acilis.toISOString();
     await alinanBaglariniDenetle(db);
+    const kisiId = (await ayarSonlari(db, [AYNA_AYARI]))[0]?.guncelleyenKisiId ?? null;
     const satirlar = await s.alimSatirlari(db, ALIM_GRUP_SINIRI);
-    if (satirlar.length === 0) return { tur: 'islendi', acilan: 0, bekleyen: 0 };
+    if (satirlar.length === 0) {
+      if (kisiId !== null) await tabanlariYaz(db, kisiId, acilisMetni);
+      return { tur: 'islendi', acilan: 0, bekleyen: 0 };
+    }
     // Bağ uretim-emirleri adımındadır; aynada alındı yazılamadan kalmış satır da alınmış sayılır.
     const bagli = await smartesAdimlari(db, satirlar.map((x) => x.smartesId));
     const gercek = satirlar.map((x) => (bagli.has(x.smartesId) && x.durum !== 'core' ? { ...x, durum: 'alindi' as const } : x));
@@ -2622,7 +2628,6 @@ export async function alimTuru(vt: Pick<Veritabani, 'tx'>, o: Pick<TurOrtami, 'i
     const onekler = await eslemeHaritasi(db, 'operasyon-tipi');
     const tipler = tipKodlari.map((id) => ({ id, kod: tipAdlari.get(id)!, smartesOnek: onekler.get(id) ?? null }));
     const coreAcik = await coreAcikEmirKartlari(db, new Set(malzemeIdleri));
-    const kisiId = (await ayarSonlari(db, [AYNA_AYARI]))[0]?.guncelleyenKisiId ?? null;
     const kullanici = kisiId === null ? null : await kullaniciYukle(db, kisiId);
     const ortam: AlimOrtami = {
       kart: (stok) => kartlar.get(stok) ?? null, tip: (onek) => onektenTip(onek, tipler), rota: (id) => rotalar.get(id) ?? null,
@@ -2643,18 +2648,64 @@ export async function alimTuru(vt: Pick<Veritabani, 'tx'>, o: Pick<TurOrtami, 'i
       const acici = smartesEmriAcici;
       if (acici === null || kullanici === null) continue;
       const { tur: _tur, ...g } = karar;
-      const r = await kayitNoktasi(db, () => acici(db, kullanici, g));
+      // 4531 D3c2: taban açılışla aynı kayıt noktasında: emir tabansız açık kalmaz.
+      const r = await kayitNoktasi(db, async () => {
+        const { uretimEmriId } = await acici(db, kullanici, g);
+        return emrinTabaniniYaz(db, kullanici.id, uretimEmriId, await s.tabanSatirlari(db, g.adimlar.map((a) => a.smartesId)), acilisMetni);
+      });
       if (r.tamam) {
         acilan += 1;
         const baglar = await smartesAdimlari(db, g.adimlar.map((a) => a.smartesId));
         await s.alindiYaz(db, new Map([...baglar].map(([smartesId, b]) => [smartesId, b.isEmriId])));
+        await s.alimEksikleriYaz(db, r.deger);
       } else {
         bekleyen += 1;
         await s.alimEksikleriYaz(db, new Map(g.adimlar.map((a) => [a.smartesId, [kirp(`acilamadi: ${r.hata.message}`)]])));
       }
     }
+    if (kullanici !== null) await tabanlariYaz(db, kullanici.id, acilisMetni);
     return { tur: 'islendi', acilan, bekleyen };
   });
+}
+
+// 4531 D3c2: emrin açılış öncesi ilerlemesi (taban) emre bir kez yazılır (uretim-emirleri smartesTabaniYaz). Açılıştan önce SmartES'te
+// bitmiş satır (bitti, açılıştan sonra üretim yok) adımı kapatır. Taban sayımı, devir ve iz (taban_yazilan) aynı işlemdedir: ikinci
+// kez yazılmaz. Döner: devri kurulamayan satırların eksiği (alındı yazıldıktan sonra yazılır; alındı eksikleri boşaltır).
+async function emrinTabaniniYaz(
+  db: Db, kisiId: number, emirId: number, satirlar: Awaited<ReturnType<typeof s.tabanSatirlari>>, acilis: string,
+): Promise<Map<number, string[]>> {
+  const baglar = await smartesAdimlari(db, satirlar.map((x) => x.smartesId));
+  const liste = satirlar.flatMap((x) => {
+    const b = baglar.get(x.smartesId);
+    return b === undefined || b.emirId !== emirId ? [] : [{ ...x, adimId: b.isEmriId }];
+  });
+  const yazilacak = liste.filter((x) => !x.yazildi);
+  if (yazilacak.length === 0) return new Map();
+  const { devirsiz } = await smartesTabaniYaz(db, kisiId, emirId, liste.map((x) => ({
+    isEmriId: x.adimId, taban: x.taban, yaz: !x.yazildi, bitmis: x.bitti && (x.uretilen ?? 0) <= x.taban,
+    baslama: x.isEmriTarihi !== null && Date.parse(x.isEmriTarihi) < Date.parse(acilis) ? x.isEmriTarihi : acilis, bitis: acilis,
+  })));
+  await s.tabanYazildi(db, yazilacak.map((x) => x.smartesId));
+  const yok = new Set(devirsiz);
+  return new Map(yazilacak.filter((x) => yok.has(x.adimId)).map((x) => [x.smartesId, ['devir-yok']]));
+}
+
+// D3c2'den önce açılmış (tabanı yazılmamış) emirler: her emir kendi kayıt noktasında; yazılamayan emir "taban" eksiğiyle görünür ve
+// sonraki turda yeniden denenir.
+async function tabanlariYaz(db: Db, kisiId: number, acilis: string): Promise<void> {
+  const satirlar = await s.tabanSatirlari(db);
+  if (satirlar.length === 0) return;
+  const baglar = await smartesAdimlari(db, satirlar.map((x) => x.smartesId));
+  const emirler = new Map<number, typeof satirlar>();
+  for (const x of satirlar) {
+    const b = baglar.get(x.smartesId);
+    if (b !== undefined) emirler.set(b.emirId, [...(emirler.get(b.emirId) ?? []), x]);
+  }
+  for (const [emirId, liste] of emirler) {
+    const r = await kayitNoktasi(db, () => emrinTabaniniYaz(db, kisiId, emirId, liste, acilis));
+    if (r.tamam) await s.alimEksikleriYaz(db, r.deger);
+    else await s.alimEksikleriYaz(db, new Map(liste.filter((x) => !x.yazildi).map((x) => [x.smartesId, [kirp(`taban: ${r.hata.message}`)]])));
+  }
 }
 
 // 4531 D3c: alınmış satırın aynadaki adım bağı uretim-emirleri'ndeki bağla aynı tutulur. Bağı yazılmamış satır onarılır; adımı silinmiş

@@ -250,6 +250,8 @@ export interface HareketYeni {
   kaynakKaliteDurumu: KaliteDurumu | null; hedefKaliteDurumu: KaliteDurumu | null; isEmriId: number | null;
   // 4298: firmadan firmaya doğrudan giden parçanın TMI girişi ve sonraki firmaya çıkışı.
   dogrudanSevk?: boolean;
+  // 4531 D3c2: SmartES açılış devri malzeme fişine (Logo) bağlanmaz: Logo'da karşılığı olmayan maliyetsiz giriştir.
+  malzemeFissiz?: boolean;
 }
 // Her hareket tek yerden yazılır: aynı işlemde hareket fişine (1385 a; fişsiz hareketi veritabanı reddeder) ve Logo'ya giden türdeyse
 // malzeme fişine (kart #492) bağlanır.
