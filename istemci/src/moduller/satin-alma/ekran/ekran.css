@@ -186,6 +186,21 @@
 .sa-tl-firma { display: inline-flex; align-items: center; gap: var(--b-2); min-width: 0; max-width: 100%; font-family: var(--font-ana); }
 .sa-tl-firma-ad { max-width: 24ch; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sa-tl-soluk { color: var(--muted); }
+/* 4544: kalem adı ve miktarı iki hizalı sütun; uzun ad kesilir, tam ad ipucunda. Talep adı en çok iki satır. */
+.sa-tl-kalemler { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--b-2); inline-size: calc(var(--acilir-enaz) * .94); }
+.sa-tl-kalem { display: contents; }
+.sa-tl-kalem-ad { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sa-tl-kalem-miktar { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); }
+.sa-ekran-teklifler [data-kip="kart"] .sa-tl-kalemler { inline-size: auto; }
+.sa-tl-kalemler > small, .sa-tl-fiyat { grid-column: 1 / -1; }
+.sa-tl-gecti { color: var(--sa-warn); }
+/* 4544: orta ekranda da satırın işi sağda görünür kalır (ortak kural 1024 altında akıtır; bu listede birincil eylem odur). */
+@media (max-width: 1023px) {
+  .sa-ekran-teklifler .tc-tablo-kap[data-kaydir] .tc-tablo td.tc-tablo-sabit-sag { position: sticky; }
+  .sa-ekran-teklifler .tc-tablo-kap[data-kaydir] .tc-tablo thead th.tc-tablo-sabit-sag { right: 0; z-index: 3; }
+}
+.sa-ekran-teklifler td[data-sutun="tedarikci"] .sa-tl-firma-ad { max-width: 12ch; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.sa-tl-talep-adi { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; max-inline-size: 13ch; }
 .sa-ekran-teklifler [data-kip="kart"] tr[data-alt-satir] > td:empty { display: none; }
 /* 4465: telefonda (kart) firma adı kesilmez, sarar; dokunmatikte ipucu yok. */
 .sa-ekran-teklifler [data-kip="kart"] .sa-tl-firma-ad { max-width: none; white-space: normal; overflow-wrap: anywhere; }
