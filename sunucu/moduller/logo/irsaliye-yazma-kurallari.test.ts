@@ -6,7 +6,7 @@ import type { LogoBelgeBulgusuHam } from './kurallar.ts';
 
 // Kart 3665: mal kabulden Logo satın alma irsaliyesi; saf kurallar, ORN- uydurma veri.
 const satir = (o: Partial<KabulSatiri> = {}): KabulSatiri => ({
-  sira: 1, stokKodu: 'ORN-MLZ-001', miktar: '40', birim: 'adet', siparisSatiriLogoRef: 9001, ambarNo: 0, fiyat: '12.5', kdvOrani: '20', lotlu: false, ...o,
+  sira: 1, stokKodu: 'ORN-MLZ-001', miktar: '40', birim: 'adet', siparisSatiriLogoRef: 9001, ambarNo: 0, fiyat: '12.5', kdvOrani: '20', lotlu: false, siparisBagiBekliyor: false, ...o,
 });
 const belge = (o: Partial<KabulBelgesi> = {}): KabulBelgesi => ({
   no: 'MK-ORN-0087', tur: 'satin_alma', irsaliyeNo: 'ORN-IRS-20417', irsaliyeTarihi: '2026-11-24', tarih: '2026-11-24',
@@ -32,6 +32,14 @@ describe('irsaliye ön kontrol', () => {
     assert.equal(k.gidecek.length, 1);
     assert.equal(k.kismi, true);
     assert.equal(k.gonderilebilir, true);
+  });
+
+  test('sipariş bağı bekleyen fason satırı belgeyi bütünüyle tutar; kısmi gönderim yok (4560 D3)', () => {
+    const k = irsaliyeOnKontrol(belge({ satirlar: [satir(), satir({ sira: 2, siparisSatiriLogoRef: null, siparisBagiBekliyor: true })] }));
+    assert.ok(k.engeller.includes('siparis-bagi-bekliyor'));
+    assert.equal(k.gonderilebilir, false);
+    assert.ok('hata' in irsaliyeGovdesi(belge({ satirlar: [satir({ siparisBagiBekliyor: true })] })));
+    assert.equal(irsaliyeOnKontrol(belge({ satirlar: [satir(), satir({ sira: 2 })] })).gonderilebilir, true);
   });
 
   test('hiç bağlı satır yoksa gönderim bekler', () => {
