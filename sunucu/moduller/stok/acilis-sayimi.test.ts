@@ -706,6 +706,11 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
     await iste(a.satir.id);
     const [t3] = await tekrarlar('yonetici');
     await say(t3!.id, '11');
+    // Karar ve kapatma onaylayanındır: sayan (stok.sayim) 403 alır; bakiye ve görev değişmez.
+    assert.equal((await istek('depo', 'POST', `/stok/acilis-tekrarlari/${t3!.id}/karar`, { secim: 'ikinci' })).durum, 403, 'sayan karar veremez');
+    assert.equal((await istek('depo', 'POST', `/stok/acilis-tekrarlari/${t3!.id}/kapat`)).durum, 403, 'sayan görevi kapatamaz');
+    assert.deepEqual(await gozBakiyesi(k.no, g.id), [{ lot: a.satir.lotNo, miktar: 12 }]);
+    assert.equal((await tekrarlar('yonetici'))[0]?.durum, 'karar');
     assert.equal(acilisTekrarCevabi.parse((await karar(t3!.id, 'ikinci')).govde).farkHareketi, true);
     assert.deepEqual(await gozBakiyesi(k.no, g.id), [{ lot: a.satir.lotNo, miktar: 11 }]);
     const hareketler = await o().sahip.sorgu<{ tur: string; miktar: string }>(
