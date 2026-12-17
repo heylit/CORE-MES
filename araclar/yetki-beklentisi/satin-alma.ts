@@ -17,20 +17,20 @@ export const SATIN_ALMA: RolParcasi = {
   insan_kaynaklari: ['satin-alma.talep-ac', 'sayfa.taleplerim'],
   kalite: ['satin-alma.talep-ac', 'sayfa.taleplerim', 'sayfa.tedarikci-degerlendirme'],
   mudur: [
-    'satin-alma.oku', 'satin-alma.fiyat-oku', 'satin-alma.onayla', 'satin-alma.oneri-gonder', 'satin-alma.talep-ac', 'sayfa.satin-alma',
-    'sayfa.taleplerim',
+    'satin-alma.oku', 'satin-alma.fiyat-oku', 'satin-alma.onayla', 'satin-alma.oneri-gonder', 'satin-alma.talep-ac', 'satin-alma.on-talep',
+    'sayfa.satin-alma', 'sayfa.taleplerim',
   ],
   muhasebe_finans: ['satin-alma.fatura-bagla', 'satin-alma.oku', 'satin-alma.fiyat-oku', 'sayfa.satin-alma'],
-  planlama_muduru: ['satin-alma.oku', 'satin-alma.talep-ac', 'sayfa.satin-alma', 'sayfa.taleplerim'],
-  planlama_proje: ['satin-alma.oku', 'satin-alma.talep-ac', 'sayfa.satin-alma', 'sayfa.taleplerim'],
+  planlama_muduru: ['satin-alma.oku', 'satin-alma.talep-ac', 'satin-alma.on-talep', 'sayfa.satin-alma', 'sayfa.taleplerim'],
+  planlama_proje: ['satin-alma.oku', 'satin-alma.talep-ac', 'satin-alma.on-talep', 'sayfa.satin-alma', 'sayfa.taleplerim'],
   proses_muhendisi: ['satin-alma.talep-ac', 'sayfa.taleplerim'],
   satin_alma: [
     'satin-alma.ayar', 'satin-alma.fatura-bagla', 'satin-alma.oku', 'satin-alma.fiyat-oku', 'satin-alma.talep-ac', 'satin-alma.yaz',
-    'sayfa.satin-alma', 'sayfa.taleplerim',
+    'satin-alma.on-talep', 'sayfa.satin-alma', 'sayfa.taleplerim',
   ],
   satin_alma_muduru: [
     'satin-alma.ayar', 'satin-alma.fatura-bagla', 'satin-alma.oku', 'satin-alma.fiyat-oku', 'satin-alma.onayla', 'satin-alma.oneri-gonder',
-    'satin-alma.talep-ac', 'satin-alma.yaz', 'sayfa.satin-alma', 'sayfa.taleplerim',
+    'satin-alma.talep-ac', 'satin-alma.yaz', 'satin-alma.on-talep', 'sayfa.satin-alma', 'sayfa.taleplerim',
   ],
   uretim_muduru: ['satin-alma.talep-ac', 'sayfa.taleplerim'],
 };

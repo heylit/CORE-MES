@@ -92,7 +92,7 @@ describe('satin-alma fason talebi ve dış işlem emri (2428, gerçek PostgreSQL
     // 4542 a: talep onayı varsayılan açıktır; bu dosya talebin doğrudan satın almaya düştüğü akışı sınar.
     await ortam.sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('satin-alma.talep-onayi', 'false', $1)", [yoneticiId]);
     cerezYonetici = await giris('yonetici');
-    ({ cerez: cerezTalep, id: talepKisiId } = await kisiKur('talep', ['satin-alma.talep-ac']));
+    ({ cerez: cerezTalep, id: talepKisiId } = await kisiKur('talep', ['satin-alma.talep-ac', 'satin-alma.on-talep']));
     cerezOkur = (await kisiKur('okur', ['satin-alma.oku'])).cerez;
     const firma = await istek(cerezYonetici, 'POST', '/musteri-tedarikci/firmalar/ekle', { ad: 'Deneme Fason A', tur: 'tedarikci' });
     assert.equal(firma.statusCode, 200, firma.body);

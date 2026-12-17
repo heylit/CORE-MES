@@ -36,8 +36,8 @@ export function TaleplerimSayfasi() {
   });
   const islemler = useOturum().data?.islemler ?? [];
   const talepAcar = islemler.includes('satin-alma.talep-ac');
-  // 4507 (madde 3): ön talep talep açanındır; satın alma işi yürüten (satin-alma.yaz) görmez ve çevirmez (sunucu da aynı kuralla boş döner).
-  const onTalepGorur = talepAcar && !islemler.includes('satin-alma.yaz');
+  // 4541 a: ön talebi yalnız ön talep yetkisi olan görür ve çevirir (sunucu da aynı kuralla boş döner); çevirmek talep açmaktır.
+  const onTalepGorur = talepAcar && islemler.includes('satin-alma.on-talep');
   const onTalepler = useQuery({ queryKey: anahtarlar.onTalepler, queryFn: () => cagri.get('/satin-alma-on-talepleri', SURE), enabled: onTalepGorur });
   const yoksay = useOnTalepYoksay();
   const istemci = useQueryClient();

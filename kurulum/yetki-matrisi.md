@@ -681,18 +681,18 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 
 | Rol | Ad | Sayfalar | İşlemler |
 |---|---|---|---|
-| `mudur` | Müdür | `sayfa.satin-alma` `sayfa.taleplerim` | `satin-alma.oku` `satin-alma.fiyat-oku` `satin-alma.talep-ac` `satin-alma.onayla` `satin-alma.oneri-gonder` |
+| `mudur` | Müdür | `sayfa.satin-alma` `sayfa.taleplerim` | `satin-alma.oku` `satin-alma.fiyat-oku` `satin-alma.talep-ac` `satin-alma.onayla` `satin-alma.oneri-gonder` `satin-alma.on-talep` |
 | `genel_mudur` | Genel Müdür | `sayfa.satin-alma` `sayfa.taleplerim` | `satin-alma.oku` `satin-alma.fiyat-oku` `satin-alma.onayla` `satin-alma.oneri-gonder` `satin-alma.talep-ac` |
 | `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.satin-alma` `sayfa.taleplerim` | `satin-alma.oku` `satin-alma.fiyat-oku` `satin-alma.onayla` `satin-alma.oneri-gonder` `satin-alma.talep-ac` |
-| `planlama_muduru` | Planlama Müdürü | `sayfa.satin-alma` `sayfa.taleplerim` | `satin-alma.oku` `satin-alma.talep-ac` |
-| `satin_alma_muduru` | Satın Alma Müdürü | `sayfa.satin-alma` `sayfa.taleplerim` | `satin-alma.ayar` `satin-alma.fatura-bagla` `satin-alma.oku` `satin-alma.fiyat-oku` `satin-alma.onayla` `satin-alma.oneri-gonder` `satin-alma.talep-ac` `satin-alma.yaz` |
+| `planlama_muduru` | Planlama Müdürü | `sayfa.satin-alma` `sayfa.taleplerim` | `satin-alma.oku` `satin-alma.talep-ac` `satin-alma.on-talep` |
+| `satin_alma_muduru` | Satın Alma Müdürü | `sayfa.satin-alma` `sayfa.taleplerim` | `satin-alma.ayar` `satin-alma.fatura-bagla` `satin-alma.oku` `satin-alma.fiyat-oku` `satin-alma.onayla` `satin-alma.oneri-gonder` `satin-alma.talep-ac` `satin-alma.yaz` `satin-alma.on-talep` |
 | `uretim_muduru` | Üretim Müdürü | `sayfa.taleplerim` | `satin-alma.talep-ac` |
-| `planlama_proje` | Planlama ve Proje | `sayfa.satin-alma` `sayfa.taleplerim` | `satin-alma.oku` `satin-alma.talep-ac` |
+| `planlama_proje` | Planlama ve Proje | `sayfa.satin-alma` `sayfa.taleplerim` | `satin-alma.oku` `satin-alma.talep-ac` `satin-alma.on-talep` |
 | `kalite` | Kalite | `sayfa.taleplerim` `sayfa.tedarikci-degerlendirme` | `satin-alma.talep-ac` |
 | `cam` | CAM | `sayfa.taleplerim` | `satin-alma.talep-ac` |
 | `proses_muhendisi` | Proses Mühendisi | `sayfa.taleplerim` | `satin-alma.talep-ac` |
 | `bakim` | Bakım | `sayfa.taleplerim` | `satin-alma.talep-ac` |
-| `satin_alma` | Satın Alma | `sayfa.satin-alma` `sayfa.taleplerim` | `satin-alma.oku` `satin-alma.fiyat-oku` `satin-alma.talep-ac` `satin-alma.yaz` `satin-alma.ayar` `satin-alma.fatura-bagla` |
+| `satin_alma` | Satın Alma | `sayfa.satin-alma` `sayfa.taleplerim` | `satin-alma.oku` `satin-alma.fiyat-oku` `satin-alma.talep-ac` `satin-alma.yaz` `satin-alma.ayar` `satin-alma.fatura-bagla` `satin-alma.on-talep` |
 | `depo` | Depo | `sayfa.taleplerim` | `satin-alma.talep-ac` |
 | `insan_kaynaklari` | İnsan Kaynakları | `sayfa.taleplerim` | `satin-alma.talep-ac` |
 | `idari_isler` | İdari İşler | `sayfa.taleplerim` | `satin-alma.talep-ac` |

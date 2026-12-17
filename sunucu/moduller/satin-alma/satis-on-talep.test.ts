@@ -27,6 +27,7 @@ describe('satış siparişi ön talebi (3429-3 F3, gerçek PostgreSQL)', () => {
   let cerez = '';
   // 4507 (madde 3): ön talebi talep açan görür ve çevirir; yönetici (satin-alma.yaz taşır) görmez.
   let cerezTalep = '';
+  let cerezKalite = '';
   let yoneticiId = 0;
   let firmaId = 0;
   let sayac = 0;
@@ -89,7 +90,14 @@ describe('satış siparişi ön talebi (3429-3 F3, gerçek PostgreSQL)', () => {
       const rol = async (kod: string) => (await db.tek<{ id: number }>('SELECT id FROM rol WHERE kod = $1', [kod]))!.id;
       await rolAta(db, yoneticiId, kisi, await rol('planlama_proje'));
       await rolAl(db, yoneticiId, kisi, await rol('yonetici'));
+      // 4541 a: Kalite talep açar, ön talep yetkisi yoktur.
+      const kalite = await yoneticiOlustur(db, { ad: 'Deneme kalite', kullaniciAdi: 'kalitetalep', parola: PAROLA });
+      await rolAta(db, yoneticiId, kalite, await rol('kalite'));
+      await rolAl(db, yoneticiId, kalite, await rol('yonetici'));
     });
+    const gk = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'kalitetalep', parola: PAROLA } });
+    assert.equal(gk.statusCode, 200, gk.body);
+    cerezKalite = String(gk.headers['set-cookie']).split(';')[0] ?? '';
     const gt = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'talep', parola: PAROLA } });
     assert.equal(gt.statusCode, 200, gt.body);
     cerezTalep = String(gt.headers['set-cookie']).split(';')[0] ?? '';
@@ -111,8 +119,8 @@ describe('satış siparişi ön talebi (3429-3 F3, gerçek PostgreSQL)', () => {
     assert.deepEqual([(await talepAc([{ malzemeNo: baska, miktar: '4', satisSiparisSatiriId: s.satirlar[0]! }])).govde.mesaj], [ILETILER.satisKartFarkli]);
     assert.equal((await talepAc([{ malzemeNo: m, miktar: '4', satisSiparisSatiriId: s.satirlar[1]! }])).govde.mesaj, ILETILER.satisOnTalepYok, '"Stoktan" kalem ön talep değil');
     assert.equal((await talepAc([{ malzemeNo: m, miktar: '4', satisSiparisSatiriId: s.satirlar[0]! }], 'hizmet')).durum, 400);
-    const satinAlma = await talepAc([{ malzemeNo: m, miktar: '4', satisSiparisSatiriId: s.satirlar[0]! }], 'malzeme', cerez);
-    assert.deepEqual([satinAlma.durum, satinAlma.govde.mesaj], [403, ILETILER.onTalepSatinAlmaya], '4507 madde 3: satın alma (yaz) satış ön talebini talebe çevirmez');
+    const yetkisiz = await talepAc([{ malzemeNo: m, miktar: '4', satisSiparisSatiriId: s.satirlar[0]! }], 'malzeme', cerezKalite);
+    assert.deepEqual([yetkisiz.durum, yetkisiz.govde.mesaj], [403, ILETILER.onTalepSatinAlmaya], '4541 a: ön talep yetkisi olmayan satış ön talebini talebe çevirmez');
     const t = await talepAc([{ malzemeNo: m, miktar: '4', satisSiparisSatiriId: s.satirlar[0]! }]);
     assert.equal(t.durum, 200, JSON.stringify(t.govde));
     const bag = await o().sahip.sorgu<{ satir: number | null }>('SELECT satis_siparis_satiri_id AS satir FROM satin_alma_talep_kalemi WHERE talep_id = $1', [t.govde.id]);

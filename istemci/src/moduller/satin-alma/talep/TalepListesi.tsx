@@ -206,6 +206,9 @@ export function TalepListesi({ talepler, onTalepler, yukleniyor, sec, cevir, yok
       hucre: talepte((t) => (t.oncelik && t.oncelik !== 'normal' ? <Rozet ton={ONCELIK[t.oncelik].ton} gorunum="cizgi">{ONCELIK[t.oncelik].metin}</Rozet> : t.oncelik ? ONCELIK[t.oncelik].metin : null), () => null) },
     { anahtar: 'sebep', baslik: 'Talep sebebi', sirala: true, kirilmaz: true, kartta: true, csv: (x) => SEBEP_ADI[sebebi(x)],
       hucre: (x) => <span className="sa-tl-sebep"><Simge ad={SEBEP_SIMGESI[sebebi(x)]} boyut="k" />{SEBEP_ADI[sebebi(x)]}</span> },
+    // 4543 a: talebin kategorisi (ayardaki liste ya da serbest ad); kategorisiz talepte boş. Sütun süzgeci değere göre süzer.
+    { anahtar: 'kategori', baslik: 'Kategori', sirala: true, kirilmaz: true, kartta: true, csv: talepte((t) => t.kategori ?? null, () => null),
+      hucre: talepte((t) => t.kategori ?? null, () => null) },
     { anahtar: 'rfq', baslik: 'RFQ no', sirala: true, mono: true, kirilmaz: true, kartta: true, csv: talepte((t) => t.rfqNo ?? null, () => null), hucre: talepte((t) => <RfqHucresi t={t} baglanti={satinAlma} />, () => null) },
     { anahtar: 'teklif', baslik: 'Teklif', sirala: true, kirilmaz: true, kartta: true, csv: talepte(teklifMetni, () => null), hucre: talepte(teklifMetni, () => null) },
     // Belge ucu satin-alma.yaz ister; yetkisi olmayana sütun çizilmez.
