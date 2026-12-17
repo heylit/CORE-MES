@@ -67,8 +67,8 @@ function Sablon({ ayar }: { ayar: AyarlarCevabi }) {
 function Acilamayanlar({ ayar }: { ayar: AyarlarCevabi }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
-  const dene = useTekGonderim<{ tur: string; id: number }, AyarlarCevabi>({
-    mutationFn: (k) => api.post<AyarlarCevabi>(`/ortak-dosyalar/ayarlar/acilamayan/${k.tur}/${k.id}/yeniden-dene`, {}),
+  const dene = useTekGonderim<{ tur: string; id: number | string }, AyarlarCevabi>({
+    mutationFn: (k) => api.post<AyarlarCevabi>(`/ortak-dosyalar/ayarlar/acilamayan/${k.tur}/${encodeURIComponent(String(k.id))}/yeniden-dene`, {}),
     onSuccess: async (a, k) => {
       await istemci.invalidateQueries({ queryKey: anahtarlar.kok });
       const kaldi = a.acilamayan.some((x) => x.tur === k.tur && x.id === k.id);

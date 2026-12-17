@@ -353,7 +353,7 @@ export function Siparisler() {
 
   return (
     <div className="sa-ekran sa-ekran-siparisler">
-      <SayfaBasligi baslik="Siparişler" simge="cart" alt="Tedarikçiye verilen her sipariş bir satır. Satıra basınca siparişin sayfası açılır." {...(okur ? { ek: <LogoSenkronDugmesi tur="satin-alma-siparisi" turIster={yazar} tazeleniyor={tazeleniyor} yenilendi={listeyiTazele} tabloda={() => logoSekmeYaz(true)} /> } : {})}
+      <SayfaBasligi baslik="Siparişler" simge="cart" alt="Tedarikçiye verilen her sipariş bir satır." {...(okur ? { ek: <LogoSenkronDugmesi tur="satin-alma-siparisi" turIster={yazar} tazeleniyor={tazeleniyor} yenilendi={listeyiTazele} tabloda={() => logoSekmeYaz(true)} /> } : {})}
         {...(yazar ? { birincil: { etiket: 'Yeni sipariş', simge: 'plus', yap: () => { yeniSiparisYaz(true); } } } : {})} />
       {degerlendir && degerlendir.siparisId !== null && degerlendir.degerlendirme && (
         <SiparisDegerlendirPenceresi siparisId={degerlendir.siparisId} siparisNo={siparisEtiketi(degerlendir)} tedarikci={degerlendir.tedarikci}
@@ -375,7 +375,7 @@ export function Siparisler() {
         siralama={siralama} siralamaDegistir={siralamaYaz}
         bosMesaj={hepsi.length === 0 ? 'Henüz verilmiş sipariş yok.' : 'Bu süzgece uyan sipariş yok.'}
         arac={{
-          arama: { deger: ara, degistir: araYaz, etiket: 'Siparişlerde ara', yerTutucu: 'Sipariş no, tedarikçi, talep ya da kalem' },
+          arama: { deger: ara, degistir: araYaz, etiket: 'Siparişlerde ara', yerTutucu: 'No, tedarikçi, talep, kalem' },
           csv: { ad: 'siparisler', satirlar: gorunen },
           gorunum: { anahtar: 'satin-alma-siparisler', gruplar: GRUPLAR, varsayilanGrup: 'yok' },
           // 4547: durum çipleri sayısıyla (Talepler gibi); tedarikçi süzgeci Tedarikçi sütununun başlık menüsünde.

@@ -674,6 +674,28 @@ export const fasonAktarimGovdesi = z.object({
 }).strict();
 export type FasonAktarimGovdesi = z.input<typeof fasonAktarimGovdesi>;
 export const fasonAktarimCevabi = z.object({ aktarimId: z.number().int() });
+// 4560 D3 (tur 2 a): hizmet siparişi olmadan yazılmış fason dönüşleri ("Sipariş bağı bekliyor") ve sonradan bağlama.
+export const siparisBagiBekleyenlerCevabi = z.object({
+  satirlar: z.array(z.object({
+    satirId: z.number().int(), malKabulId: z.number().int(), malKabulNo: z.string(), zaman: zamanSemasi,
+    isEmriId: z.number().int(), emirNo: z.string(), opNo: z.number().int(), firmaId: z.number().int().nullable(), firmaAdi: z.string().nullable(),
+    malzeme: z.object({ malzemeId: z.number().int(), kod: z.string().nullable(), ad: z.string().nullable(), birim: z.string().nullable() }),
+    miktar: z.string(),
+    // Bağlanabilecek açık hizmet sipariş satırları: işin firmasının, ya işe bağlı ya işsiz (3990); 3712 farklı kartta onay ister.
+    adaylar: z.array(z.object({
+      siparisSatirId: z.number().int(), siparisNo: z.string(), kalemAdi: z.string(), kalanMiktar: z.string(), birim: z.string(),
+      isineBagli: z.boolean(), farkliKart: z.boolean(),
+    })),
+  })),
+});
+export type SiparisBagiBekleyenlerCevabi = z.infer<typeof siparisBagiBekleyenlerCevabi>;
+export const siparisBagiGovdesi = z.object({
+  siparisSatirId: kimlik,
+  // 3712: dönen kart siparişin işlediği parçadan farklıysa kabuldeki gibi onay gerekir.
+  farkliKartOnayi: z.boolean().optional(),
+}).strict();
+export type SiparisBagiGovdesi = z.input<typeof siparisBagiGovdesi>;
+export const siparisBagiCevabi = z.object({ satirId: z.number().int(), siparisSatirId: z.number().int() });
 export const malKabulGovdesi = z.object({
   tur: z.enum(MAL_KABUL_TURLERI),
   irsaliyeNo: bosOlabilir(30),
@@ -1499,6 +1521,8 @@ export const teslim = z.object({
   // Yolda süresi (Soru 133, ayar `stok.yolda-suresi-dk`): bu andan sonra teslim "süre doldu" diye iptal olur; ayar boşsa null.
   sureSonu: zamanSemasi.nullable().optional(),
   itiraz: z.object({ neden: z.string(), kisiAd: z.string().nullable(), zaman: zamanSemasi, iadeTeslimId: z.number().int().nullable() }).nullable().optional(),
+  // 4570: teslimin, teslimsiz basılmış üretim etiketli payı (etiket no ve bu teslime düşen adet). Bu pay yeniden etiketlenmez.
+  uretimEtiketleri: z.array(z.object({ no: z.string(), miktar: ondalikMetinSemasi })).optional(),
 });
 export type Teslim = z.output<typeof teslim>;
 // 1229 a: parti seçilmeden gönderilen miktar aynı statüdeki partilere en eskiden bölünürse ilk kayıt `teslim`, kalanlar `ekTeslimler`'dedir.
@@ -1689,11 +1713,28 @@ export const istasyonSepetiCevabi = z.object({
     sonrakiYok: z.enum(SONRAKI_YOK_NEDENLERI).nullable(),
     // 4565: sonrakiYok fason ya da ayni-istasyon iken rotada hemen sonraki adım; ileti onu OP no ve adıyla yazar.
     sonrakiAdim: z.object({ opNo: z.number().int(), ad: z.string().nullable() }).nullable().optional(),
+    // 4570: teslimsiz üretim etiketi. etiketlenen, satırın açık etiketli payıdır (etiketler eksi yolda ya da teslim edilmiş teslime bağlanan);
+    // sonEtiketId yeniden basılacak son etiket. Etiketi olmayan satırda ikisi de gelmez.
+    etiketlenen: ondalikMetinSemasi.optional(),
+    sonEtiketId: z.number().int().optional(),
     // 4481 D2: satırın emri partiden değil emrin rezervinden (emirsiz partinin payı); gönderim emirle yazılır.
     rezervPayi: z.boolean().optional(),
   })),
 });
 export type IstasyonSepetiCevabi = z.output<typeof istasyonSepetiCevabi>;
+// 4570: sonraki adımı aynı istasyonda ya da fason olan üretim satırının etiketi teslim yazmadan basılır. Satır anahtarı sepet satırınınkidir;
+// miktar verilmezse etiketsiz kalanın tamamı. yeniden: son etiketi döner, yeni adet yazmaz.
+export const uretimEtiketiGovdesi = z.object({
+  istasyonId: kimlik, malzemeId: kimlik, partiId: buyukKimlik.nullable(), statuId: kimlik.nullable(), uretimEmriId: kimlik,
+  miktar: miktarSemasi.optional(), yeniden: z.literal(true).optional(), kaynakKimligi: z.string().trim().min(3).max(100),
+});
+export type UretimEtiketiGovdesi = z.input<typeof uretimEtiketiGovdesi>;
+export const uretimEtiketiCevabi = z.object({
+  etiket: z.object({ id: z.number().int(), no: z.string(), miktar: ondalikMetinSemasi }),
+  // Basımdan sonra satırın açık etiketli payı ve etiketsiz kalanı.
+  etiketlenen: ondalikMetinSemasi, etiketsiz: ondalikMetinSemasi,
+});
+export type UretimEtiketiCevabi = z.output<typeof uretimEtiketiCevabi>;
 export type IstasyonSepetiSatiri = IstasyonSepetiCevabi['satirlar'][number];
 // Teslim edilmeyen parçayı kullanacak istasyon çeker (kart #1289): öteki istasyonların sepetinde sonraki adımı bu istasyon olan satırlar.
 export const gelecekSepetCevabi = z.object({
@@ -1707,6 +1748,8 @@ export const istasyonSepetleriCevabi = z.object({
   istasyon: istasyonSepetiCevabi.shape.istasyon,
   gelen: z.object({ bekleyen: gelecekSepetCevabi.shape.satirlar, yolda: z.array(teslim) }),
   cikan: istasyonSepetiCevabi.shape.satirlar,
+  // 4564: emrin bu istasyondan teslim edilen miktarı malzeme başına (yoldaki ve alınan; red ve iptal sayılmaz). Terminal adet birimlileri toplar.
+  edilen: z.array(z.object({ malzemeId: z.number().int(), kod: z.string().nullable(), miktar: ondalikMetinSemasi })),
 });
 export type IstasyonSepetleriCevabi = z.output<typeof istasyonSepetleriCevabi>;
 export const sepettenCekGovdesi = z.object({

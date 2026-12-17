@@ -42,6 +42,7 @@ async function kur(page: Page): Promise<void> {
     uretimEmriId: 9902, emirNo: 'UE-ORN', opNo: 60, adimAd: 'Delik delme', calisiyor: false, kalanAdet: 10,
     malzemeler: [{ malzemeId: 1, kod: 'ORN-CUBUK-40', ad: null, birim: 'm', birAdet: '0.400', gereken: '4.000', istasyonda: '3.600', eksik: false, yerler: [], istek: null, tasinan: false }],
   }] } }));
+  await page.route('**/api/stok/teslim-kutusu/istasyon-sepetleri*', (r) => r.fulfill({ json: { gelen: { bekleyen: [], yolda: [] }, cikan: [], edilen: [] } }));
   await page.route('**/api/uretim-emirleri/9902', (r) => r.fulfill({ json: { adimlar: TALIMATLAR } }));
   await page.route('**/api/arkon/is-emirleri/*/sahne', (r) => r.fulfill({ json: { sahne: null } }));
   await page.route('**/api/uretim-emirleri/9902/is-emirleri/*/sartnameler', (r) => r.fulfill({ json: { isEmriId: 0, sartnameler: [] } }));
@@ -51,7 +52,9 @@ async function kur(page: Page): Promise<void> {
 
 // 3883 A3: geniş düzende bilgi paneli. Satırda yalnız bu adım ortada; komşular fareyle üstüne gelince açılır; ok satırı kaydırır.
 // Sıradaki işlerde ekrandaki iş ortada; sayfa yatay taşmaz; sayacın iki yanındaki göstergeler üst üste binmez.
-// 3986 a: Elde hapı geniş sayaçta kadranın solunda, dar sayaçta altındadır; ikisinde de kadrana binmez.
+// 3986 a, 4564: Giren tüpü sayacın altındadır; kadrana binmez.
+// 4564: Elde artık Giren tüpündedir; malzeme 9 adetlik, kalan 10 adet.
+const GIREN = /^Teslim al: giren, elde 9 \(1 eksik\)/;
 const ayri = (a: { x: number; y: number; width: number; height: number }, b: typeof a) => a.x + a.width <= b.x + 1 || a.y >= b.y + b.height - 1;
 
 async function genisPanel(page: Page, proje: string): Promise<void> {
@@ -79,9 +82,9 @@ async function genisPanel(page: Page, proje: string): Promise<void> {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   const sira = page.getByRole('region', { name: 'Sıradaki işler' });
   await expect(sira.getByRole('button', { name: /· ekranda$/ })).toBeVisible();
-  const [malzeme, kadran] = await Promise.all([page.getByRole('meter', { name: 'Elde %90' }).boundingBox(), page.locator('.tc-sp').first().boundingBox()]);
-  expect(malzeme && kadran ? ayri(malzeme, kadran) : false, 'Elde kutusu sayı paneline biniyor').toBe(true);
-  await expect(page.getByRole('meter', { name: /^Üretilen %/ })).toBeVisible();
+  const [malzeme, kadran] = await Promise.all([page.getByRole('button', { name: GIREN }).boundingBox(), page.locator('.tc-sp').first().boundingBox()]);
+  expect(malzeme && kadran ? ayri(malzeme, kadran) : false, 'Giren tüpü sayı paneline biniyor').toBe(true);
+  await expect(page.getByRole('button', { name: /^Teslim et: çıkan/ })).toBeVisible();
   const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
   if (klasor) await page.screenshot({ path: `${klasor}/rota-${proje}.png` });
 }
@@ -108,11 +111,10 @@ test.describe('rota şeridi elle kayar', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     await expect(page.getByRole('region', { name: 'Sıradaki işler' })).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'İş ve makine çarkı' })).toHaveCount(0);
-    const [malzeme, kadran] = await Promise.all([page.getByRole('meter', { name: 'Elde %90' }).boundingBox(), page.locator('.tc-sp').first().boundingBox()]);
-    expect(malzeme && kadran ? ayri(malzeme, kadran) : false, 'Elde kutusu sayı paneline biniyor').toBe(true);
-    // Sayacın çevresinde Elde (malzeme, 9 / 10 adetlik) ve üretilen göstergesi.
-    await expect(page.getByRole('meter', { name: 'Elde %90' })).toBeVisible();
-    await expect(page.getByRole('meter', { name: /^Üretilen %/ })).toBeVisible();
+    const [malzeme, kadran] = await Promise.all([page.getByRole('button', { name: GIREN }).boundingBox(), page.locator('.tc-sp').first().boundingBox()]);
+    expect(malzeme && kadran ? ayri(malzeme, kadran) : false, 'Giren tüpü sayı paneline biniyor').toBe(true);
+    // 4564: sayacın altında iki tüp; Giren'de Elde malzemenin yettiği adet (9, kalan 10 adete 1 eksik).
+    await expect(page.getByRole('button', { name: /^Teslim et: çıkan/ })).toBeVisible();
     const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
     if (klasor) await page.screenshot({ path: `${klasor}/rota-${bilgi.project.name}.png` });
     expect(ag.hatalar).toEqual([]);

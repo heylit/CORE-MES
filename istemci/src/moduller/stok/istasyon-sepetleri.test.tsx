@@ -26,6 +26,7 @@ const CEVAP: IstasyonSepetleriCevabi = {
   istasyon: { id: 2, kod: 'F2', ad: 'Freze 2' },
   gelen: { bekleyen: [{ ...SATIR, miktar: '1.000', kaynak: { id: 1, kod: 'T1', ad: 'Torna 1' }, sonraki: { istasyonId: 2, kod: 'F2', ad: 'Freze 2', opNo: 20 } }], yolda: [YOLDA] },
   cikan: [SATIR],
+  edilen: [],
 };
 
 function ac() {
@@ -178,17 +179,20 @@ describe('sepet adetleri (3742-2)', () => {
     ...CEVAP,
     gelen: { bekleyen: [...CEVAP.gelen.bekleyen, { ...CUBUK, kaynak: { id: 1, kod: 'T1', ad: 'Torna 1' } }], yolda: [YOLDA, { ...YOLDA, id: 42, malzemeId: 902, miktar: '1.200' }] },
     cikan: [SATIR, CUBUK],
+    // 4564: teslim edilen adet aynı birim kuralıyla; yalnız teslim edilen (sepette ya da yolda satırı olmayan) parçanın kodu kendi satırından.
+    edilen: [{ malzemeId: 901, kod: 'YM-1', miktar: '6.000' }, { malzemeId: 902, kod: 'ORN-CUBUK', miktar: '1.500' }, { malzemeId: 903, kod: 'YM-1-ESKI', miktar: '9.000' }],
   };
 
   it('birimi adet olan girdi sayılır, metre satırı sayılmaz', () => {
-    expect(sepetAdetleri(KARISIK, is([girdi(901, 'adet'), girdi(902, 'm')]), 30, null)).toEqual({ gelenAdet: 4, cikanAdet: 2 });
+    expect(sepetAdetleri(KARISIK, is([girdi(901, 'adet'), girdi(902, 'm')]), 30, null)).toEqual({ gelenAdet: 4, cikanAdet: 2, edilenAdet: 6 });
   });
   it('girdi olmayan satır yalnız emrin ürünüyse sayılır; yoldaki teslimin kodu sepet satırından bilinir', () => {
-    expect(sepetAdetleri(KARISIK, [], 30, 'YM-1')).toEqual({ gelenAdet: 4, cikanAdet: 2 });
-    expect(sepetAdetleri(KARISIK, [], 30, 'BASKA')).toEqual({ gelenAdet: 0, cikanAdet: 0 });
+    expect(sepetAdetleri(KARISIK, [], 30, 'YM-1')).toEqual({ gelenAdet: 4, cikanAdet: 2, edilenAdet: 6 });
+    expect(sepetAdetleri(KARISIK, [], 30, 'BASKA')).toEqual({ gelenAdet: 0, cikanAdet: 0, edilenAdet: 0 });
+    expect(sepetAdetleri(KARISIK, [], 30, 'YM-1-ESKI').edilenAdet, 'yalnız teslim edilen parçanın kodu teslim satırından').toBe(9);
   });
   it('birimi bilinmeyen girdi ve başka emrin girdisi toplamaya girmez', () => {
-    expect(sepetAdetleri(KARISIK, is([girdi(901, null)]), 30, 'YM-1')).toEqual({ gelenAdet: 0, cikanAdet: 0 });
-    expect(sepetAdetleri(KARISIK, is([girdi(901, 'kg')]).map((x) => ({ ...x, uretimEmriId: 31 })), 30, 'YM-1')).toEqual({ gelenAdet: 4, cikanAdet: 2 });
+    expect(sepetAdetleri(KARISIK, is([girdi(901, null)]), 30, 'YM-1')).toEqual({ gelenAdet: 0, cikanAdet: 0, edilenAdet: 0 });
+    expect(sepetAdetleri(KARISIK, is([girdi(901, 'kg')]).map((x) => ({ ...x, uretimEmriId: 31 })), 30, 'YM-1')).toEqual({ gelenAdet: 4, cikanAdet: 2, edilenAdet: 6 });
   });
 });

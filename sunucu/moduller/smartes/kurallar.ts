@@ -237,6 +237,7 @@ export function alarmOku(s: TabloSatiri): AlarmKaydi | null {
 // Alarm okuması önce makineleri alır (ActiveMachinesList, md. 1: ID, KOD); her makine için AlarmsList çağrılır ve satıra makine alanları eklenir.
 export const MAKINE_LISTESI_METODU = 'ActiveMachinesList';
 export const ALARM_MAKINE_ALANLARI = { id: 'MACHINE_ID', kod: 'MACHINE_CODE' } as const;
+export const AKTIF_MAKINE_ALANLARI = { id: ['ID'], kod: ['KOD'] } as const;
 
 export interface AktifMakine {
   id: number;
@@ -247,8 +248,8 @@ export interface AktifMakine {
 export function smartesMakineleri(satirlar: readonly TabloSatiri[]): AktifMakine[] {
   const sonuc: AktifMakine[] = [];
   for (const s of satirlar) {
-    const id = kimlik(s, ['ID']);
-    if (id !== null) sonuc.push({ id, kod: metin(s, ['KOD']) });
+    const id = kimlik(s, AKTIF_MAKINE_ALANLARI.id);
+    if (id !== null) sonuc.push({ id, kod: metin(s, AKTIF_MAKINE_ALANLARI.kod) });
   }
   return sonuc;
 }
@@ -311,6 +312,14 @@ export const OPERASYON_LISTE_METODU = 'OperationList';
 export function koddanTekKayit(eslemeler: readonly { tmiId: number; smartesKod: string }[], kod: string): number | null {
   const uyan = eslemeler.filter((e) => e.smartesKod === kod);
   return uyan.length === 1 ? (uyan[0]?.tmiId ?? null) : null;
+}
+
+// 4549 D5: iş emrinin bütün makineleri tek MachineCode alanında gider (WorkOrdersCreateUpdate, Varchar(Max), "makine kodu bilgileri"):
+// ana makine başta, adaylar sırayla, virgülle. Ayıracı servis belgesi bu alan için yazmaz; belgenin öteki çoklu makine alanları
+// (MachineIDs, MachineCodes) virgül kullanır (VARSAYIM, canlıda doğrulanacak). Eşlemesi olmayan makine atlanır; hiçbiri yoksa boş.
+export function makineKoduAlani(birincil: string | null, adaylar: readonly (string | null | undefined)[]): string | null {
+  const kodlar = [...new Set([birincil, ...adaylar].flatMap((k) => (k == null || k.trim() === '' ? [] : [k.trim()])))];
+  return kodlar.length === 0 ? null : kodlar.join(',');
 }
 
 // SmartES iş emri no: üretim emri no ve adım no (her adım ayrı iş emridir, brief tuzak 12).
@@ -618,17 +627,47 @@ export function kapanisParametreleri(ozet: string, kapanis: 'bitti' | 'pasif' | 
 // numarasıdır (<emir>-<op>): hedef budur. SmartES kaydı WorkOrdersNumberErpIDUpdate (belge md. 73) ile CORE numarasına çevrilir.
 export const NUMARA_METODU = 'WorkOrdersNumberErpIDUpdate';
 
+// 4584: WorkordersList satırında stok kodu alanı yoktur; STOCK_INFORMATION "kod - açıklama"dır ve kodun kendisi " - " içerebilir,
+// bölünemez. Kod STOCK_ID ile StocksList'ten (belge md. 57: ID, STOCK_NO, STOCK_DESCRIPTION) çözülür. Satır kendi STOCK_NO'sunu
+// taşıyorsa o kullanılır. Çözülemeyen stok null'dır (alımda stok-yok); bilgi metni kod yerine yazılmaz.
+export const STOK_LISTESI_METODU = 'StocksList';
+export type SmartesStoklari = ReadonlyMap<number, string>;
+// Boş StockNo süzgeçsizdir (WorkordersList'in boş süzgeçleri gibi).
+export const STOK_LISTESI_PARAMETRELERI: Parametreler = [['StockNo', '']];
+
+export function stokListesiOku(satirlar: readonly TabloSatiri[]): Map<number, string> | null {
+  const m = new Map<number, string>();
+  for (const s of satirlar) {
+    const id = sayi(s, ['ID', 'STOCK_ID']);
+    const no = metin(s, ['STOCK_NO'])?.trim();
+    if (id !== null && id > 0 && no !== undefined && no !== '') m.set(id, no);
+  }
+  return satirlar.length > 0 && m.size === 0 ? null : m;
+}
+
+export function satirStokKodu(s: TabloSatiri, stoklar: SmartesStoklari): string | null {
+  const kendi = metin(s, ['STOCK_NO'])?.trim();
+  if (kendi !== undefined && kendi !== '') return kendi;
+  const id = sayi(s, ['STOCK_ID']);
+  return id === null ? null : (stoklar.get(id) ?? null);
+}
+
 export interface SmartesIsEmriSatiri { id: string | null; no: string; takipNo: string | null; stok: string | null; istasyon: string | null; operasyon: string | null; erpId: string | null }
 
 // WorkordersList satırı (belge md. 59). ERP kimliği alanı belgede yok (BİLMİYORUM): adaylar aranır; hiçbir satırda yoksa eşleşme Takip No,
 // istasyon, stok ve operasyon kodundandır.
-export function smartesIsEmriSatiriOku(s: TabloSatiri): SmartesIsEmriSatiri | null {
-  const no = metin(s, ['WORKORDER_NO', 'WORKORDERS_NO'])?.trim();
+export const IS_EMRI_SATIRI_ALANLARI = {
+  id: ['ID', 'WORKORDER_ID'], no: ['WORKORDER_NO', 'WORKORDERS_NO'], takipNo: ['TRACKING_NO'], stok: ['STOCK_NO'],
+  istasyon: ['WORKSTATION_INFORMATION', 'WORKSTATION_CODE'], operasyon: ['OPERATION_INFORMATION', 'OPERATION_CODE'], erpId: ['ERP_ID', 'ERPID', 'ERP_ID_NO'],
+} as const;
+
+export function smartesIsEmriSatiriOku(s: TabloSatiri, stoklar: SmartesStoklari): SmartesIsEmriSatiri | null {
+  const a = IS_EMRI_SATIRI_ALANLARI;
+  const no = metin(s, a.no)?.trim();
   if (no === undefined || no === '') return null;
   return {
-    id: metin(s, ['ID', 'WORKORDER_ID']), no, takipNo: metin(s, ['TRACKING_NO']), stok: metin(s, ['STOCK_INFORMATION', 'STOCK_NO']),
-    istasyon: metin(s, ['WORKSTATION_INFORMATION', 'WORKSTATION_CODE']), operasyon: metin(s, ['OPERATION_INFORMATION', 'OPERATION_CODE']),
-    erpId: metin(s, ['ERP_ID', 'ERPID', 'ERP_ID_NO']),
+    id: metin(s, a.id), no, takipNo: metin(s, a.takipNo), stok: satirStokKodu(s, stoklar), istasyon: metin(s, a.istasyon), operasyon: metin(s, a.operasyon),
+    erpId: metin(s, a.erpId),
   };
 }
 
@@ -662,7 +701,7 @@ export function numaraEslesmesi(e: EskiGonderim, satirlar: readonly SmartesIsEmr
   const takipUyar = (x: SmartesIsEmriSatiri): boolean => (x.takipNo ?? '').trim() === (e.takipNo ?? '').trim();
   const adaylar = erpOkunur
     ? satirlar.filter((x) => x.erpId?.trim() === String(e.isEmriId) && takipUyar(x))
-    : satirlar.filter((x) => takipUyar(x) && bilgiKodu(x.istasyon) === (e.istasyon ?? '').trim() && bilgiKodu(x.stok) === (e.stok ?? '').trim()
+    : satirlar.filter((x) => takipUyar(x) && bilgiKodu(x.istasyon) === (e.istasyon ?? '').trim() && (x.stok ?? '').trim() === (e.stok ?? '').trim()
       && bilgiKodu(x.operasyon) === (e.operasyon ?? '').trim());
   if (adaylar.length === 1) return { durum: 'cevrilecek', satir: adaylar[0] ?? null, neden: null };
   const olcut = erpOkunur ? 'ERP kimliği ve Takip No' : 'Takip No, istasyon, stok ve operasyon kodu';
@@ -1118,11 +1157,15 @@ export function ilerlemeParametreleri(simdi: Date): Parametreler {
 
 export interface IlerlemeKaydi { isEmriNo: string; tamamlananYuzde: number | null; tahminiBitis: Date | null }
 
+export const ILERLEME_ALANLARI = {
+  isEmriNo: ['WORKORDER_NO'], tamamlananYuzde: ['COMPLETED_PERCENTAGE_BY_PIECE'], tahminiBitis: ['ESTIMATED_END_DATETIME'],
+} as const;
+
 export function ilerlemeOku(s: TabloSatiri): IlerlemeKaydi | null {
-  const isEmriNo = metin(s, ['WORKORDER_NO']);
+  const isEmriNo = metin(s, ILERLEME_ALANLARI.isEmriNo);
   if (isEmriNo === null || isEmriNo.trim() === '') return null;
-  const y = ondalik(s, ['COMPLETED_PERCENTAGE_BY_PIECE']);
-  return { isEmriNo, tamamlananYuzde: y !== null && y >= 0 && y <= 1000 ? y : null, tahminiBitis: tarih(s, ['ESTIMATED_END_DATETIME']) };
+  const y = ondalik(s, ILERLEME_ALANLARI.tamamlananYuzde);
+  return { isEmriNo, tamamlananYuzde: y !== null && y >= 0 && y <= 1000 ? y : null, tahminiBitis: tarih(s, ILERLEME_ALANLARI.tahminiBitis) };
 }
 
 /* ---------------- Makine bulguları (kart 3192): saf hesaplar; eşikler tek yerde ---------------- */
@@ -1710,6 +1753,7 @@ export function kodParametreleri(): Map<string, string[]> {
     ekle(TANIM_METOTLARI[tur], tanimParametreleri({ tur, tmiId: 1, kod: 'ORN', ad: 'ORN' }));
     ekle(TANIM_LISTE_METOTLARI[tur], []);
   }
+  ekle(STOK_LISTESI_METODU, STOK_LISTESI_PARAMETRELERI);
   ekle(MAKINE_BILGI_METODU, makineBilgiParametreleri(1));
   ekle(ILERLEME_METODU, ilerlemeParametreleri(ORNEK_PENCERE.son));
   for (const tur of LISTE_TURLERI) ekle(LISTE_METOTLARI[tur], listeParametreleri(tur));
@@ -1818,6 +1862,171 @@ export function parametreAdimi(wsdl: WsdlParametreleri): { sonuc: 'tamam' | 'hat
     ileti: [ozet, ...gerekli.map((f) => f.metin), ...istegeBagli.map((f) => `İsteğe bağlı · ${f.metin}`), ...bilgiler.map((f) => `Bilgi · ${f.metin}`)].join('\n'),
   };
 }
+
+/* ---------------- 4578: Hazırlık cevap alan adları, kapanış ve adet denetimi (salt okuma) ---------------- */
+
+export const CEVAP_ALAN_ADIMI_ADI = 'Cevap alan adları';
+export const KAPANIS_ADIMI_ADI = 'Kapanış ve adet (WorkordersList)';
+
+// Belgedeki bitti/pasif ve adet sütunları (md. 40, 59); WorkordersList cevabında doğrulanmadı: kontrol adımı varlığını gösterir.
+export const KAPANIS_ALANLARI = {
+  bitti: ['IS_DONE', 'ISDONE'], pasif: ['IS_PASSIVE', 'ISPASSIVE'], adet: ['QUANTITY', 'WORKORDER_QUANTITY', 'PLANNED_QUANTITY'],
+} as const;
+
+// Belgede kapanış ve adet için ayrı metotlar var (md. 48, 49); gönderim bugün WorkOrdersCreateUpdate yeniden gönderimidir.
+export const BELGE_KAPANIS_METOTLARI = ['WorkOrdersDonePassiveUpdate', 'WorkOrdersQuantityUpdate'] as const;
+
+export interface CevapDenetimi {
+  metot: string;
+  gerekli: boolean;
+  // Kodun okuduğu alan başına aday sütun adları; boş liste denetlenmez (alan o cevapta gelmez).
+  alanlar: Readonly<Record<string, readonly string[]>>;
+  // Her satırda dolu beklenen alanlar: hiçbir satırda yoksa ad yanlıştır (boş sütunu ASMX yazmaz; anahtar sütun boş gelmez).
+  anahtar: readonly string[];
+}
+
+export const CEVAP_DENETIMLERI: readonly CevapDenetimi[] = [
+  { metot: OKUMA_METOTLARI['is-emri-durumu'], gerekli: true, alanlar: ALANLAR.isEmriDurumu, anahtar: ['id', 'isEmriNo', 'baslangic'] },
+  { metot: MAKINE_LISTESI_METODU, gerekli: true, alanlar: AKTIF_MAKINE_ALANLARI, anahtar: ['id'] },
+  { metot: OKUMA_METOTLARI.durus, gerekli: true, alanlar: ALANLAR.durus, anahtar: ['id', 'baslangic'] },
+  {
+    metot: ILERLEME_METODU, gerekli: false,
+    alanlar: { ...IS_EMRI_SATIRI_ALANLARI, ...ILERLEME_ALANLARI, ...MEVCUT_SURE_ALANLARI, ...KAPANIS_ALANLARI }, anahtar: ['no'],
+  },
+  ...KALITE_AMBAR_KAYNAKLARI.map((k) => ({ metot: KALITE_AMBAR_METOTLARI[k], gerekli: false, alanlar: KALITE_AMBAR_ALANLARI[k], anahtar: ['id'] })),
+];
+
+export interface CevapAlanSonucu {
+  metot: string;
+  gerekli: boolean;
+  satir: number;
+  // Aday adlar "A | B" biçiminde.
+  eksikAnahtar: string[];
+  eksik: string[];
+  // Cevapta olup hiçbir adayda geçmeyen sütunlar (sıralı, en çok OKUNMAYAN_SINIRI).
+  okunmayan: string[];
+}
+
+const OKUNMAYAN_SINIRI = 20;
+
+// Sütun varlığı bütün satırların birleşiminden: boş değerli sütunu ASMX yazmaz, tek satır yanıltır.
+export function cevapAlanlari(satirlar: readonly TabloSatiri[], d: CevapDenetimi): CevapAlanSonucu {
+  const var_ = new Set(satirlar.flatMap((x) => Object.keys(x)));
+  const eksikAnahtar: string[] = [];
+  const eksik: string[] = [];
+  for (const [alan, adaylar] of Object.entries(d.alanlar)) {
+    if (adaylar.length === 0 || adaylar.some((a) => var_.has(a))) continue;
+    (d.anahtar.includes(alan) ? eksikAnahtar : eksik).push(adaylar.join(' | '));
+  }
+  const bilinen = new Set(Object.values(d.alanlar).flat());
+  const okunmayan = [...var_].filter((a) => !bilinen.has(a)).sort().slice(0, OKUNMAYAN_SINIRI);
+  return { metot: d.metot, gerekli: d.gerekli, satir: satirlar.length, eksikAnahtar, eksik, okunmayan };
+}
+
+export type CevapOkumasi = CevapAlanSonucu | { metot: string; gerekli: boolean; hata: string } | { metot: string; gerekli: boolean; wsdldeYok: true };
+
+export function cevapAlanAdimi(okumalar: readonly CevapOkumasi[]): { sonuc: 'tamam' | 'hata' | 'atlandi'; ileti: string } {
+  if (okumalar.length === 0) return { sonuc: 'atlandi', ileti: 'Okunacak metot yok.' };
+  const satirlar: string[] = [];
+  let hata = 0;
+  let denetlenen = 0;
+  for (const o of okumalar) {
+    const on = o.gerekli ? '' : 'İsteğe bağlı · ';
+    if ('wsdldeYok' in o) continue;
+    if ('hata' in o) {
+      if (o.gerekli) hata++;
+      satirlar.push(`${on}${o.metot}: okunamadı (${o.hata})`);
+      continue;
+    }
+    if (o.satir === 0) { satirlar.push(`${on}${o.metot}: satır yok, denetlenemedi`); continue; }
+    denetlenen++;
+    if (o.eksikAnahtar.length > 0) {
+      if (o.gerekli) hata++;
+      satirlar.push(`${on}${o.metot}: anahtar sütun cevapta yok (${o.satir} satır): ${o.eksikAnahtar.join(', ')}`);
+    }
+    if (o.eksik.length > 0) satirlar.push(`Bilgi · ${o.metot}: ${o.satir} satırın hiçbirinde yok: ${o.eksik.join(', ')}`);
+    if ((o.eksikAnahtar.length > 0 || o.eksik.length > 0) && o.okunmayan.length > 0) {
+      satirlar.push(`Bilgi · ${o.metot}: cevapta olup okunmayan sütunlar: ${o.okunmayan.join(', ')}`);
+    }
+  }
+  const sorunsuz = okumalar.every((o) => !('hata' in o) && ('wsdldeYok' in o || o.satir === 0 || (o.eksikAnahtar.length === 0 && o.eksik.length === 0)));
+  const ozet = hata > 0
+    ? `${hata} gerekli okumada sütun adı ya da okuma sorunu var.`
+    : sorunsuz
+      ? `${denetlenen} metodun cevabında kodun okuduğu sütunların hepsi var.`
+      : `Gerekli okumaların anahtar sütunları var; ${denetlenen} metot denetlendi.`;
+  return { sonuc: hata > 0 ? 'hata' : 'tamam', ileti: [ozet, ...satirlar].join('\n') };
+}
+
+// Son gönderilen özetteki adet (Quantity); özet okunamazsa null.
+export function ozettekiAdet(ozet: string | null): number | null {
+  if (ozet === null) return null;
+  let dizi: unknown;
+  try { dizi = JSON.parse(ozet); } catch { return null; }
+  if (!Array.isArray(dizi)) return null;
+  const o: unknown = dizi.find((x) => Array.isArray(x) && x[0] === 'Quantity');
+  return Array.isArray(o) && typeof o[1] === 'number' ? o[1] : null;
+}
+
+export interface KapanisDenetimGirdisi { no: string; kapandi: boolean; adet: number | null }
+
+const ORNEK_NO_SINIRI = 5;
+
+// CORE'un kapattığı iş emri SmartES'te bitti ya da pasif görünmeli; açık iş emrinde son gönderilen adet SmartES adedine eşit olmalı.
+// Sütun yoksa doğrulanamaz (hata değil); listede bulunmayan iş emri sayılır.
+export function kapanisDenetimi(core: readonly KapanisDenetimGirdisi[], smartes: readonly TabloSatiri[]): { sonuc: 'tamam' | 'hata'; ileti: string } {
+  const satir = new Map<string, TabloSatiri>();
+  for (const x of smartes) {
+    const no = metin(x, IS_EMRI_SATIRI_ALANLARI.no)?.trim();
+    if (no !== undefined && no !== '' && !satir.has(no)) satir.set(no, x);
+  }
+  const sutunlar = new Set(smartes.flatMap((x) => Object.keys(x)));
+  const varMi = (adaylar: readonly string[]): boolean => adaylar.some((a) => sutunlar.has(a));
+  const satirlar: string[] = [];
+  let hata = false;
+
+  const kapananlar = core.filter((c) => c.kapandi);
+  if (kapananlar.length === 0) satirlar.push('Kapanış: CORE son 30 günde SmartES iş emri kapatmadı; denetlenemedi.');
+  else if (!varMi(KAPANIS_ALANLARI.bitti) && !varMi(KAPANIS_ALANLARI.pasif)) {
+    satirlar.push(`Kapanış: cevapta bitti/pasif sütunu yok (${[...KAPANIS_ALANLARI.bitti, ...KAPANIS_ALANLARI.pasif].join(' | ')}); doğrulanamadı.`);
+  } else {
+    const acik: string[] = [];
+    let bulunmayan = 0;
+    for (const c of kapananlar) {
+      const x = satir.get(c.no);
+      if (x === undefined) { bulunmayan++; continue; }
+      if (bayrak(x, KAPANIS_ALANLARI.bitti) !== true && bayrak(x, KAPANIS_ALANLARI.pasif) !== true) acik.push(c.no);
+    }
+    if (acik.length > 0) hata = true;
+    satirlar.push(`Kapanış: CORE'un kapattığı ${kapananlar.length} iş emrinden ${kapananlar.length - bulunmayan - acik.length} SmartES'te kapalı, `
+      + `${acik.length} açık görünüyor, ${bulunmayan} listede yok.`);
+    if (acik.length > 0) satirlar.push(`Açık görünen: ${acik.slice(0, ORNEK_NO_SINIRI).join(', ')}${acik.length > ORNEK_NO_SINIRI ? ' …' : ''}`);
+  }
+
+  const acikOlanlar = core.filter((c) => !c.kapandi && c.adet !== null);
+  if (acikOlanlar.length === 0) satirlar.push('Adet: gönderilmiş açık iş emri yok; denetlenemedi.');
+  else if (!varMi(KAPANIS_ALANLARI.adet)) satirlar.push(`Adet: cevapta adet sütunu yok (${KAPANIS_ALANLARI.adet.join(' | ')}); doğrulanamadı.`);
+  else {
+    const farkli: string[] = [];
+    let bulunmayan = 0;
+    for (const c of acikOlanlar) {
+      const x = satir.get(c.no);
+      if (x === undefined) { bulunmayan++; continue; }
+      const n = ondalik(x, KAPANIS_ALANLARI.adet);
+      if (n !== c.adet) farkli.push(`${c.no} (CORE ${c.adet}, SmartES ${n ?? 'boş'})`);
+    }
+    if (farkli.length > 0) hata = true;
+    satirlar.push(`Adet: ${acikOlanlar.length} açık iş emrinden ${acikOlanlar.length - bulunmayan - farkli.length} aynı, ${farkli.length} farklı, ${bulunmayan} listede yok.`);
+    if (farkli.length > 0) satirlar.push(`Farklı: ${farkli.slice(0, ORNEK_NO_SINIRI).join(', ')}${farkli.length > ORNEK_NO_SINIRI ? ' …' : ''}`);
+  }
+  return { sonuc: hata ? 'hata' : 'tamam', ileti: satirlar.join('\n') };
+}
+
+export const belgeKapanisNotu = (wsdldekiler: readonly string[]): string | null => {
+  const var_ = BELGE_KAPANIS_METOTLARI.filter((m) => wsdldekiler.includes(m));
+  return var_.length === 0 ? null
+    : `Bilgi · Serviste ayrı metot var (${var_.join(', ')}); kapanış ve adet bugün WorkOrdersCreateUpdate yeniden gönderimiyle gider.`;
+};
 
 /* ---------------- 3445: yönetim sayfası (akış kataloğu, günlük satırı) ---------------- */
 
@@ -2069,13 +2278,13 @@ export function aynaParametreleri(bas: Date, son: Date): Parametreler {
 }
 
 // Kimliksiz ya da numarasız satır yazılmaz (anahtar SmartES ID; eski programda numara operasyonlar arasında tekrarlar).
-export function aynaSatiriOku(s: TabloSatiri): AynaSatiri | null {
+export function aynaSatiriOku(s: TabloSatiri, stoklar: SmartesStoklari): AynaSatiri | null {
   const smartesId = sayi(s, ['ID', 'WORKORDER_ID']);
   const no = metin(s, ['WORKORDER_NO', 'WORKORDERS_NO'])?.trim();
   if (smartesId === null || smartesId <= 0 || no === undefined || no === '') return null;
   const miktar = (adlar: readonly string[]): number | null => { const n = ondalik(s, adlar); return n !== null && n >= 0 ? n : null; };
   return {
-    smartesId, no, takipNo: metin(s, ['TRACKING_NO']), stok: metin(s, ['STOCK_INFORMATION', 'STOCK_NO']), operasyon: metin(s, ['OPERATION_INFORMATION', 'OPERATION_CODE']),
+    smartesId, no, takipNo: metin(s, ['TRACKING_NO']), stok: satirStokKodu(s, stoklar), operasyon: metin(s, ['OPERATION_INFORMATION', 'OPERATION_CODE']),
     istasyon: metin(s, ['WORKSTATION_INFORMATION', 'WORKSTATION_CODE']), makine: metin(s, ['MACHINE_INFORMATION', 'MACHINE_CODE']),
     adet: miktar(['TOTAL_QUANTITY', 'QUANTITY']), uretilen: miktar(['PRODUCED_QUANTITY']),
     isEmriTarihi: tarih(s, ['WORKORDER_DATE', 'WORKORDERS_DATE']), termin: tarih(s, ['DELIVERY_DATETIME', 'DELIVERY_DATE']),
@@ -2112,7 +2321,7 @@ export function aynaSiradakiIs(d: AynaOkumaDurumu, simdi: Date): AynaIsi {
 // Eşleşmeyen satırın nedenleri (ayna eksikler sütunu; ekran D3b'de metne çevirir).
 export const ALIM_EKSIKLERI = [
   'stok-yok', 'kart-yok', 'kart-farkli', 'kart-ad', 'operasyon-kodu', 'operasyon-tipi', 'rota-yok', 'rota-adimi', 'adet',
-  'core-acik-emir', 'core-grubu', 'emir-acik', 'kisi', 'acilamadi', 'bag-koptu', 'devir-yok', 'taban',
+  'core-acik-emir', 'core-grubu', 'emir-acik', 'kisi', 'acilamadi', 'bag-koptu', 'devir-yok', 'taban', 'parca-is-emri',
 ] as const;
 export type AlimEksigi = (typeof ALIM_EKSIKLERI)[number];
 
@@ -2121,8 +2330,9 @@ export interface AlimSatiri {
   adet: number | null; termin: Date | null; pasif: boolean; bitti: boolean; silindi: boolean; durum: AynaDurumu; ham: TabloSatiri;
 }
 
-// Grup SmartES takip numarasıdır (eski programda bir parçanın operasyonları); takip numarası yoksa iş emri numarası.
-export const alimGrubu = (s: Pick<AlimSatiri, 'takipNo' | 'no'>): string => (s.takipNo?.trim() || s.no.trim());
+// 4584 (kullanıcı kararı a, 17.12): grup SmartES iş emri numarasıdır. Takip numarası serbest metindir (sipariş, proje, ad karışık);
+// bir takip numarası aynı parçanın ayrı partilerini ve başka stokları taşır, tek rotaya bağlanamaz. Takip numarası yalnız bilgidir.
+export const alimGrubu = (s: Pick<AlimSatiri, 'no'>): string => s.no.trim();
 
 // SmartES operasyon kodu önek ve numaradır (TRN20); ilk sözcük okunur. Numarasız ya da öneksiz kod çözülmez.
 export function operasyonKoduCoz(kod: string | null): { onek: string; no: number } | null {
@@ -2150,6 +2360,8 @@ export interface AlimOrtami {
   kisiVar: boolean;
   // 4556: "CORE'a al" penceresinde kişinin seçtiği rota adımı (SmartES satırı -> opNo); yalnız o istekte, kalıcı değil.
   elle?: ReadonlyMap<number, number>;
+  // 4584: "CORE'a al" penceresinde elle seçilen kart (genel stoklu grup); yalnız o istekte, kartın SmartES koduna yazılmaz.
+  elleKart?: { malzemeId: number; stokKodu: string; ad: string | null };
 }
 export type AlimKarari =
   | { tur: 'ac'; malzemeId: number; adet: number; teslim: string | null; smartesNo: string; adimlar: { smartesId: number; opNo: number }[] }
@@ -2175,11 +2387,12 @@ export function alimKarari(grup: readonly AlimSatiri[], o: AlimOrtami): AlimKara
   const kartlar = new Map<number, number>();
   const tipler = new Map<number, { tip: number; no: number }>();
   for (const s of satirlar) {
-    const kart = s.stok === null || s.stok.trim() === '' ? undefined : o.kart(s.stok);
-    if (kart === undefined) ekle(s, 'stok-yok');
+    const kart = (s.stok === null || s.stok.trim() === '' ? undefined : o.kart(s.stok));
+    if (o.elleKart !== undefined) kartlar.set(s.smartesId, o.elleKart.malzemeId);
+    else if (kart === undefined) ekle(s, 'stok-yok');
     else if (kart === null) ekle(s, 'kart-yok');
     else {
-      const smartesAdi = metin(s.ham, ['STOCK_NAME', 'STOCK_DESCRIPTION']);
+      const smartesAdi = aynaStokAdi(s.ham, s.stok);
       const otomatik = adBicimi(s.stok!) === adBicimi(kart.stokKodu);
       if (otomatik && smartesAdi !== null && kart.ad !== null && adBicimi(smartesAdi) !== adBicimi(kart.ad)) ekle(s, 'kart-ad');
       else kartlar.set(s.smartesId, kart.malzemeId);
@@ -2221,6 +2434,12 @@ export function alimKarari(grup: readonly AlimSatiri[], o: AlimOrtami): AlimKara
         const adim = rota.filter((a) => a.operasyonTipiId === tip && !ayrilan.has(a.opNo) && a.sayimsiz !== true).sort((a, b) => a.sira - b.sira)[n];
         if (adim === undefined) ekle(s, 'rota-adimi');
         else adimlar.push({ smartesId: s.smartesId, opNo: adim.opNo });
+      }
+      // 4584: rotanın yalnız bir kısmını taşıyan iş emri (yalnız TRN20 gibi) kendiliğinden bağlanırsa tipin ilk adımına düşer (TRN10):
+      // yanlış adıma sayım yazılır. Sayılan her rota adımı bir satıra düşmüyorsa beklenir; kişi CORE'a al penceresinde elle bağlar.
+      const kapsanan = new Set(adimlar.map((a) => a.opNo));
+      if ((o.elle === undefined || o.elle.size === 0) && rota.some((a) => a.sayimsiz !== true && !kapsanan.has(a.opNo))) {
+        for (const s of satirlar) ekle(s, 'parca-is-emri');
       }
     }
     if (o.coreAcikEmri(malzemeId)) for (const s of satirlar) ekle(s, 'core-acik-emir');
@@ -2273,5 +2492,13 @@ export function elleBagDenetimi(
   return { uyarilar };
 }
 
-// 4556: SmartES satırındaki stok adı (sekmede kodun yanında).
-export const aynaStokAdi = (ham: TabloSatiri): string | null => metin(ham, ['STOCK_NAME', 'STOCK_DESCRIPTION']);
+// 4584: iş emri satırında stok açıklaması ayrı alan değildir; STOCK_INFORMATION "kod - açıklama"dır. Kod stok listesinden çözüldüğü
+// için önek kesin bilinir; kod " - " içerse de açıklama doğru ayrılır. Açıklaması boş stokta alan yalnız koddur (null).
+export function aynaStokAdi(ham: TabloSatiri, stok: string | null): string | null {
+  const ayri = metin(ham, ['STOCK_DESCRIPTION', 'STOCK_NAME']);
+  if (ayri !== null) return ayri;
+  const bilgi = metin(ham, ['STOCK_INFORMATION'])?.trim();
+  const kod = stok?.trim();
+  if (bilgi === undefined || kod === undefined || kod === '' || !bilgi.startsWith(`${kod} - `)) return null;
+  return bilgi.slice(kod.length + 3).trim() || null;
+}

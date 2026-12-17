@@ -1,16 +1,16 @@
 import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import type { IsEylemiAnahtari, IslerCevabi, IsSatiri, IsTuru, MalzemeIstegiCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, DurumKutusu, FiltreCipleri, Kart, Menu, Pencere, Rozet, Sekmeler, Simge, Tablo, type Sekme, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import type { HaritaOzetiCevabi, IsEylemiAnahtari, IsKutusuCevabi, IslerCevabi, IsSatiri, IsTuru, MalzemeIstegiCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { Dugme, DurumKutusu, FiltreCipleri, Menu, OzetSeridi, Pencere, Rozet, SayiKarti, Sekmeler, Simge, Tablo, useIzgaraListesi, type SayiTonu, type Sekme, type Sutun } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { Hareketler } from './Hareketler.tsx';
 import { MalzemeFisleri } from './MalzemeFisleri.tsx';
 import { RefakatKartlari } from './RefakatKartlari.tsx';
-import { IsKutusu } from './IsKutusu.tsx';
-import { SayfaBasi, hataMetni, useIslem } from './ortak.tsx';
+import { StokDegeriKarti } from './IsKutusu.tsx';
+import { SayfaBasi, hataMetni, useEsleyebilir, useIslem } from './ortak.tsx';
 import { DepoSevk } from './DepoSevk.tsx';
 import { IstekTeslimi, MalzemeIstekleri } from './Hazirlik.tsx';
 import { SayimDuzeltme } from './SayimDuzeltme.tsx';
@@ -23,8 +23,8 @@ import './stok.css';
 
 // Depo işleri tek tabloda (4470): her satır bir bekleyen iştir; eylem düğmesi var olan pencereyi ya da kaydı açar.
 // Pencere verilen eylemde iş bu sayfada yan pencerede yürür (seçim adreste durur); yoksa kaydın kendi sayfası ya da Okut paneli açılır.
-type IsPenceresi = 'mal-kabul' | 'transfer' | 'sevk' | 'teslim' | 'komut-karti' | 'sayim' | 'seri-listeler' | 'istekler';
-const PENCERELER: readonly IsPenceresi[] = ['mal-kabul', 'transfer', 'sevk', 'teslim', 'komut-karti', 'sayim', 'seri-listeler', 'istekler'];
+type IsPenceresi = 'mal-kabul' | 'transfer' | 'sevk' | 'teslim' | 'komut-karti' | 'sayim' | 'seri-listeler' | 'istekler' | 'deger';
+const PENCERELER: readonly IsPenceresi[] = ['mal-kabul', 'transfer', 'sevk', 'teslim', 'komut-karti', 'sayim', 'seri-listeler', 'istekler', 'deger'];
 // Pencerenin adres parametreleri; pencere kapanınca hepsi silinir.
 const PENCERE_PARAMETRELERI = ['pencere', 'kabulSatiri', 'sevkKalemi', 'istek', 'sekme', 'logoDurumu', 'malzeme'];
 export type IsHedefi = { pencere: IsPenceresi; ek?: Record<string, string> } | { yol: string } | { panel: PanelIstegi };
@@ -71,14 +71,14 @@ const TUR: Record<IsTuru, { ad: string; simge: SimgeAdi }> = {
 const IS_TURLERI = Object.keys(TUR) as IsTuru[];
 
 const PENCERE_BASLIGI: Record<Exclude<IsPenceresi, 'teslim'>, string> = { 'mal-kabul': 'Mal kabul', transfer: 'Transfer', sevk: 'Depo sevk', 'komut-karti': 'Komut kartı',
-  sayim: 'Sayım ve düzeltme', 'seri-listeler': 'Seri listeler', istekler: 'Malzeme istekleri' };
+  sayim: 'Sayım ve düzeltme', 'seri-listeler': 'Seri listeler', istekler: 'Malzeme istekleri', deger: 'Stok değeri' };
 function IsPenceresiAc({ pencere, kabulSatiri, istek, kapat }: { pencere: IsPenceresi; kabulSatiri: number | null; istek: number | null; kapat: () => void }) {
   if (pencere === 'teslim') return istek === null ? null : <IstekTeslimPenceresi id={istek} kapat={kapat} />;
   return (
     <Pencere acik kapat={kapat} baslik={PENCERE_BASLIGI[pencere]} tur="yan" genis>
       {pencere === 'mal-kabul' ? <MalKabul gomulu {...(kabulSatiri === null ? {} : { siparisSatirId: kabulSatiri })} />
         : pencere === 'transfer' ? <Sepet gomulu /> : pencere === 'komut-karti' ? <KomutKarti /> : pencere === 'sayim' ? <SayimDuzeltme />
-        : pencere === 'seri-listeler' ? <SeriListeler /> : pencere === 'istekler' ? <MalzemeIstekleri /> : <DepoSevk gomulu />}
+        : pencere === 'seri-listeler' ? <SeriListeler /> : pencere === 'istekler' ? <MalzemeIstekleri /> : pencere === 'deger' ? <StokDegeriKarti /> : <DepoSevk gomulu />}
     </Pencere>
   );
 }
@@ -109,8 +109,10 @@ export function Isler() {
   const [p, setP] = useSearchParams();
   const yonlendir = useNavigate();
   const bolum: Bolum = p.get('bolum') === 'yapilanlar' ? 'yapilanlar' : 'bekleyen';
-  const tur = (IS_TURLERI as readonly string[]).includes(p.get('tur') ?? '') ? (p.get('tur') as IsTuru) : '';
-  const yaz = (d: Record<string, string>) => { const y = new URLSearchParams(p); for (const [k, v] of Object.entries(d)) { if (v) y.set(k, v); else y.delete(k); } setP(y, { replace: true }); };
+  // Eski `?sayim=1` adresi (ana sayfa, mini pano) sayım işlerini süzer; sayım bekleyen konumlar tablodaki sayım satırlarıdır.
+  const turAdi = p.get('sayim') === '1' ? 'sayim' : p.get('tur') ?? '';
+  const tur = (IS_TURLERI as readonly string[]).includes(turAdi) ? (turAdi as IsTuru) : '';
+  const yaz = (d: Record<string, string>) => { const y = new URLSearchParams(p); y.delete('sayim'); for (const [k, v] of Object.entries(d)) { if (v) y.set(k, v); else y.delete(k); } setP(y, { replace: true }); };
   const malKabul = useIslem('stok.giris');
   const sayabilir = useIslem('stok.sayim');
   const sayimOnaylar = useIslem('stok.sayim-onayla');
@@ -150,54 +152,110 @@ export function Isler() {
             { anahtar: 'fisler', baslik: 'Malzeme fişleri', simge: 'file', sec: () => { void yonlendir(yapilanAdresi('belgeler')); } },
             { anahtar: 'akis', baslik: 'Malzeme akışı', simge: 'route', sec: () => { void yonlendir(yapilanAdresi('akis')); } },
             { anahtar: 'seri-listeler', baslik: 'Seri listeler', simge: 'list', sec: () => hedefeGit({ pencere: 'seri-listeler' }) },
+            { anahtar: 'deger', baslik: 'Stok değeri', simge: 'chart', sec: () => hedefeGit({ pencere: 'deger' }) },
           ]} />
         </>} />
       <Sekmeler etiket="Depo işleri bölümleri" sekmeler={sekmeler} secili={bolum} sec={(b) => setP(b === 'bekleyen' ? {} : { bolum: b }, { replace: true })} />
       {bolum === 'yapilanlar' ? <Yapilanlar /> : <>
+        <BilgiPanosu c={l.data} hata={l.isError} tur={tur} turSec={(t) => yaz({ tur: t })} />
         {l.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} />
           : l.isPending ? <DurumKutusu durum="yukleniyor" />
-          : <Bekleyenler c={l.data} tur={tur} turSec={(t) => yaz({ tur: t })} git={hedefeGit} />}
-        <IsKutusu gomulu />
+          : <Bekleyenler c={l.data} tur={tur} git={hedefeGit} />}
       </>}
       {pencere && <IsPenceresiAc pencere={pencere} kabulSatiri={sayi('kabulSatiri')} istek={sayi('istek')} kapat={pencereyiKapat} />}
     </section>
   );
 }
 
-function Bekleyenler({ c, tur, turSec, git }: { c: IslerCevabi; tur: IsTuru | ''; turSec: (t: IsTuru | '') => void; git: (h: IsHedefi) => void }) {
-  const satirlar = useMemo(() => (tur ? c.satirlar.filter((s) => s.tur === tur) : c.satirlar), [c, tur]);
-  const cipler = [{ deger: '' as const, baslik: `Tümü (${c.satirlar.length})` },
-    ...IS_TURLERI.filter((t) => c.sayilar[t] > 0).map((t) => ({ deger: t, baslik: `${TUR[t].ad} (${c.sayilar[t]})`, simge: TUR[t].simge }))];
-  const eylemDugmeleri = (s: IsSatiri) => (
-    <span className="tc-stok-eylem">
-      {s.eylemler.map((e) => {
-        const t = EYLEM[e.anahtar];
-        const h = t.hedef(s, e.kayitId);
-        return h === null ? null : <Dugme key={e.anahtar} tur={t.birincil ? 'birincil' : undefined} simge={t.simge} onClick={() => git(h)}>{t.etiket}</Dugme>;
-      })}
-    </span>
+// 4548 (kullanıcı 16.12): sayfanın başında yalnız depo işlerinin sayısı. Kart tablonun iş türü süzgecidir (yeniden basınca kalkar);
+// ilk dört tür her zaman, ötekiler yalnız işi varken görünür. Okunamayan türün sayısı "Veri yok" olur, sıfır uydurulmaz.
+const PANO: readonly { tur: IsTuru; baslik: string; alt: string; hep?: boolean; ton?: SayiTonu }[] = [
+  { tur: 'istek', baslik: 'Malzeme isteği', alt: 'Teslim bekliyor', hep: true },
+  { tur: 'mal_kabul', baslik: 'Mal kabul', alt: 'Gelecek ve rafa yerleşecek', hep: true },
+  { tur: 'sevk', baslik: 'Sevk', alt: 'Çıkış ya da kabul bekliyor', hep: true },
+  { tur: 'transfer', baslik: 'Transfer', alt: 'Toplama ve taşıma', hep: true },
+  { tur: 'teslim', baslik: 'Teslim', alt: 'Depoya geliyor' },
+  { tur: 'sayim', baslik: 'Sayım', alt: 'Sayım ya da fark onayı', ton: 'uyari' },
+  { tur: 'fason', baslik: 'Fason', alt: 'Fasonda bekleyen', ton: 'uyari' },
+  { tur: 'uyari', baslik: 'Uyarı', alt: 'Eksi, kritik, Logo', ton: 'hata' },
+];
+function BilgiPanosu({ c, hata, tur, turSec }: { c: IslerCevabi | undefined; hata: boolean; tur: IsTuru | ''; turSec: (t: IsTuru | '') => void }) {
+  const kartlar = PANO.filter((k) => k.hep || (c?.sayilar[k.tur] ?? 0) > 0 || tur === k.tur);
+  return (
+    <OzetSeridi etiket="Depo işleri özeti">
+      {kartlar.map((k) => (
+        <SayiKarti key={k.tur} baslik={k.baslik} simge={TUR[k.tur].simge} altMetin={k.alt} ton={k.ton ?? 'bilgi'} hata={hata}
+          sayi={c === undefined ? undefined : c.okunamayanlar.includes(k.tur) ? null : c.sayilar[k.tur]}
+          secili={tur === k.tur} sec={() => turSec(tur === k.tur ? '' : k.tur)} />
+      ))}
+    </OzetSeridi>
   );
+}
+
+const miktarMetni = (s: IsSatiri): string | null => (s.miktar === null ? null : `${s.miktar.replace('.', ',')}${s.birim ? ` ${s.birim}` : ''}`);
+// Bekleme süresi uzun olan büyük sayıdır; zamanı olmayan (özet, sipariş) sonda kalır.
+const SIRA_DEGERI = {
+  bekleme: (s: IsSatiri) => (s.zaman === null ? null : -Date.parse(s.zaman)),
+  miktar: (s: IsSatiri) => (s.miktar === null ? null : Number(s.miktar)),
+};
+
+function Bekleyenler({ c, tur, git }: { c: IslerCevabi; tur: IsTuru | ''; git: (h: IsHedefi) => void }) {
+  const satirlar = useMemo(() => (tur ? c.satirlar.filter((s) => s.tur === tur) : c.satirlar), [c, tur]);
+  // Fason gönderiminde eksik giden parça tablodaki bir işe bağlı değildir; yalnız varken tek satır uyarı (eski "Diğer bekleyenler").
+  const kutu = useQuery({ queryKey: anahtarlar.isKutusu, queryFn: () => api.get<IsKutusuCevabi>('/stok/is-kutusu') });
+  const fasonEksik = kutu.data?.fasonEksikGonderimi ?? 0;
+  // Okuma sayfası yazmaz: eşlenmemiş harita yeri yalnız tanım yetkilisine söylenir, eşleme Konumlar'daki düğmeyle koşar (#686).
+  const tanimlar = useEsleyebilir();
+  const harita = useQuery({ queryKey: [...anahtarlar.hepsi, 'harita-ozeti'], queryFn: () => api.get<HaritaOzetiCevabi>('/stok/harita-ozeti'), enabled: tanimlar });
+  const eslenmemis = tanimlar ? harita.data?.eslenmemis ?? 0 : 0;
+  // İşlem sütununda tek yazılı düğme: satırın ilk birincil eylemi (yoksa ilki); öbürleri yalnız simge, adı ipucunda.
+  const eylemDugmeleri = (s: IsSatiri) => {
+    const l = s.eylemler.flatMap((e) => { const t = EYLEM[e.anahtar]; const h = t.hedef(s, e.kayitId); return h === null ? [] : [{ e, t, h }]; });
+    const ana = l.find((x) => x.t.birincil) ?? l[0];
+    return (
+      <span className="tc-stok-eylem">
+        {l.map((x) => (x === ana
+          ? <Dugme key={x.e.anahtar} tur={x.t.birincil ? 'birincil' : undefined} simge={x.t.simge} onClick={() => git(x.h)}>{x.t.etiket}</Dugme>
+          : <Dugme key={x.e.anahtar} simge={x.t.simge} aria-label={x.t.etiket} title={x.t.etiket} onClick={() => git(x.h)} />))}
+      </span>
+    );
+  };
   const sutunlar: Sutun<IsSatiri>[] = [
-    // Açıklama 1280'de tam okunsun diye belge no, durum ve bekleme iş hücresinde; miktar ve nereden -> nereye konu hücresinde.
-    { anahtar: 'tur', baslik: 'İş', sabit: 'sol', kirilmaz: true, csv: (s) => (ozetSatiri(s) ? TUR[s.tur].ad : `${TUR[s.tur].ad} ${s.no}`),
-      hucre: (s) => <span className="tc-stok-is-ozet"><span className="tc-stok-is-tur"><Simge ad={TUR[s.tur].simge} boyut="k" />{TUR[s.tur].ad}</span>{!ozetSatiri(s) && <span className="tc-stok-alt tc-stok-mono">{s.no}</span>}<span><Rozet ton={s.ton}>{s.durum}</Rozet></span>{s.zaman !== null && <span className="tc-stok-alt">{bekleme(s.zaman)} bekliyor</span>}</span> },
-    { anahtar: 'ozet', baslik: 'Malzeme / konu', kartTamSatir: true, hucre: (s) => (
-      <span className="tc-stok-is-ozet"><strong>{s.ozet}</strong>{(s.malzeme || s.miktar !== null) && <span className="tc-stok-alt">{[s.malzeme, s.miktar === null ? null : `${s.miktar} ${s.birim ?? ''}`].filter(Boolean).join(' · ')}</span>}
-        {(s.nereden || s.nereye) && <span className="tc-stok-alt">{s.nereden ?? '—'} → {s.nereye ?? '—'}</span>}</span>
-    ), csv: (s) => s.ozet },
-    { anahtar: 'aciklama', baslik: 'Açıklama', kartTamSatir: true, hucre: (s) => <span className="tc-stok-is-aciklama">{s.aciklama}</span>, csv: (s) => s.aciklama },
-    { anahtar: 'eylem', baslik: '', sabit: 'sag', csv: false, hucre: eylemDugmeleri },
+    // Özet satırının (pano:) "no"su kayıt sayısıdır, belge no gibi gösterilmez.
+    { anahtar: 'no', baslik: 'No', mono: true, kirilmaz: true, sabit: 'sol', sirala: true, csv: (s) => (ozetSatiri(s) ? null : s.no),
+      hucre: (s) => (ozetSatiri(s) ? <span className="tc-stok-alt">—</span> : s.no) },
+    { anahtar: 'tur', baslik: 'İş', kirilmaz: true, sirala: true, kartta: true, csv: (s) => TUR[s.tur].ad,
+      hucre: (s) => <span className="tc-stok-is-tur"><Simge ad={TUR[s.tur].simge} boyut="k" />{TUR[s.tur].ad}</span> },
+    { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, sirala: true, kartRozet: true, csv: (s) => s.durum, hucre: (s) => <Rozet ton={s.ton}>{s.durum}</Rozet> },
+    { anahtar: 'ozet', baslik: 'Konu', kes: true, sirala: true, kartta: true, csv: (s) => s.ozet, hucre: (s) => <strong>{s.ozet}</strong> },
+    { anahtar: 'malzeme', baslik: 'Malzeme', kes: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => s.malzeme, hucre: (s) => s.malzeme },
+    { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, sirala: true, kartta: true, bossaGizle: true, csv: miktarMetni, hucre: miktarMetni },
+    { anahtar: 'nereden', baslik: 'Nereden', kes: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => s.nereden, hucre: (s) => s.nereden },
+    { anahtar: 'nereye', baslik: 'Nereye', kes: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => s.nereye, hucre: (s) => s.nereye },
+    { anahtar: 'bekleme', baslik: 'Bekleme', kirilmaz: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => (s.zaman === null ? null : bekleme(s.zaman)),
+      hucre: (s) => (s.zaman === null ? null : <time dateTime={s.zaman}>{bekleme(s.zaman)}</time>) },
+    { anahtar: 'aciklama', baslik: 'Açıklama', kes: true, kartta: true, csv: (s) => s.aciklama, hucre: (s) => s.aciklama },
+    { anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag', csv: false, hucre: eylemDugmeleri },
   ];
+  const izgara = useIzgaraListesi<IsSatiri>({ anahtar: 'stok-depo-isleri', sutunlar, satirlar, degerListesi: true, siraDegeri: SIRA_DEGERI,
+    arama: { yerTutucu: 'No, malzeme, konum, açıklama' } });
   const okunamadi = c.okunamayanlar.length > 0 && (
     <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">Okunamadı: {c.okunamayanlar.map((t) => TUR[t].ad).join(', ')}. Diğer işler aşağıda.</p>
   );
-  if (c.satirlar.length === 0) return <Kart>{okunamadi}<DurumKutusu durum="bos" mesaj="Bekleyen depo işi yok." /></Kart>;
   return (
-    <Kart>
+    <>
       {okunamadi}
-      <Tablo etiket="Bekleyen depo işleri" kip="kayit" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(s) => s.anahtar}
-        arac={{ sag: <FiltreCipleri etiket="İş türü" secenekler={cipler} secili={tur} sec={turSec} /> }} />
-    </Kart>
+      {fasonEksik > 0 && (
+        <p className="tc-stok-bilgi tc-stok-bilgi-uyari">{fasonEksik} fason gönderiminde parça eksik gitti; istasyonda yeterli parça yoktu. <Link to={yapilanAdresi('hareketler')}>Hareketler</Link></p>
+      )}
+      {eslenmemis > 0 && (
+        <p className="tc-stok-bilgi">{eslenmemis} harita yeri stok konumu değil; Konumlar'da "Haritadan eşle" ile eşlenir. <Link to="/stok/konumlar">Konumlar</Link></p>
+      )}
+      <Tablo etiket="Bekleyen depo işleri" kip="kayit" sutunlar={sutunlar} satirlar={izgara.satirlar} satirAnahtari={(s) => s.anahtar} izgara={izgara.izgara}
+        siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir}
+        bosMesaj={izgara.suzuluyor ? 'Aramaya ya da süzgece uyan iş yok.' : tur ? 'Bu türde bekleyen iş yok.' : 'Bekleyen depo işi yok.'}
+        arac={{ ...(izgara.arama ? { arama: izgara.arama } : {}), csv: { ad: 'depo-isleri' }, gorunum: izgara.gorunum }} />
+    </>
   );
 }
 

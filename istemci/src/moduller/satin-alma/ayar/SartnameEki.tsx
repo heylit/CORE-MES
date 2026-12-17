@@ -15,7 +15,7 @@ const ANAHTAR = ['satin-alma', 'siparis-emri-sartnamesi'] as const;
 const YOL = '/satin-alma-siparis-emri-sartnamesi';
 const iletisi = (h: unknown) => (h instanceof DosyaHatasi ? h.message : h instanceof ApiHatasi && h.sunucuIletisi ? h.sunucuIletisi : 'Şartname yüklenemedi; yeniden deneyin.');
 
-export function SartnameEki() {
+export function SartnameEki({ metinli = false }: { metinli?: boolean }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const ek = useQuery({ queryKey: ANAHTAR, queryFn: () => cagri.get(YOL, SURE) });
@@ -42,9 +42,11 @@ export function SartnameEki() {
   const dosya = ek.data?.dosya ?? null;
   const mesgul = yukle.isPending || kaldir.isPending;
   return (
-    <Kart baslik="Şartname eki" simge="file">
+    <Kart baslik="Şartname PDF'i" simge="file">
       <div className="sa-ifa-alanlar">
-        <p className="sa-ifa-not">Yüklenen PDF, Sipariş Emri PDF'inin arkasına olduğu gibi eklenir (Yazdır / PDF ve e-posta eki). Şartnamenin kendi bandı,
+        {metinli && <p className="sa-ifa-not" role="note">Şartname metni yazılı olduğu için Sipariş Emri'nin arkasına şartname formu basılır; buradaki PDF
+          kullanılmaz. Metni silerseniz yüklü PDF yeniden eklenir.</p>}
+        <p className="sa-ifa-not">Şartname metni boşken yüklenen PDF, Sipariş Emri PDF'inin arkasına olduğu gibi eklenir (Yazdır / PDF ve e-posta eki). Şartnamenin kendi bandı,
           doküman no'su ve sayfa numarası dosyanın içindedir. Tek dosya tutulur; yenisi eskisinin yerine geçer. En çok {String(SARTNAME_EKI_AZAMI_SAYFA)} sayfa.</p>
         {ek.isPending && <DurumKutusu durum="yukleniyor" />}
         {ek.isError && <DurumKutusu durum="hata" mesaj="Şartname bilgisi alınamadı." yenile={() => { void ek.refetch(); }} />}
@@ -56,7 +58,7 @@ export function SartnameEki() {
               <Dugme simge="trash" disabled={mesgul} yukleniyor={kaldir.isPending} onClick={() => { kaldir.mutate(dosya.ozet); }}>Kaldır</Dugme>
             </div>
           )
-          : <p className="sa-ifa-not" role="note">Şartname yüklü değil; Sipariş Emri tek başına basılır.</p>)}
+          : <p className="sa-ifa-not" role="note">{metinli ? 'PDF yüklü değil.' : 'Şartname yüklü değil; Sipariş Emri tek başına basılır.'}</p>)}
         <Girdi etiket={dosya ? 'Yeni şartname PDF\'i seç' : 'Şartname PDF\'i seç'} type="file" accept="application/pdf,.pdf" disabled={mesgul}
           ipucu={oran === null ? undefined : `Yükleniyor: %${String(Math.round(oran * 100))}`}
           onChange={(e) => { const d = e.target.files?.[0]; e.target.value = ''; if (d) yukle.mutate(d); }} />

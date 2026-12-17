@@ -18,14 +18,14 @@ export function eylemAdresi(t: Pick<Talebim, 'id'>, tur: 'teklif' | 'onay' | 'si
 
 // Teklif ve sipariş adımı yazma (satin-alma.yaz), onay adımları onay işlemi (satin-alma.onayla) ister; işi olmayan tuş görmez.
 // 4542 a: sıra Talebi onayla > Teklif al > Teklifi onayla > Siparişe çevir. Talep onayındaki talep (4416) teklife geçemez; onaycı
-// "Talebi onayla" ile pencerede karar verir. Reddedilen talep sahibindedir; talebi açan ya da talep eden kendi talebinde tuş görmez
-// (dört göz sunucuda da denetlenir).
+// "Talebi onayla" ile pencerede karar verir. Reddedilen talep sahibindedir. 4577: dört göz açıkken talebi açan ya da talep eden kendi
+// talebinde tuş görmez (sunucu da reddeder); kapalıyken görür, onayı dört gözsüz yazılır.
 // Onayda ve karar onaysızken hem yazan hem onaylayan "Teklifi onayla" görür; yalnız yazan görmez (onay başkasında).
-export function talepEylemi(t: Pick<Talebim, 'id' | 'durum' | 'kararOnayli' | 'talepOnayiReddi' | 'benim'>, islemler: readonly string[]): TalepEylemi | null {
+export function talepEylemi(t: Pick<Talebim, 'id' | 'durum' | 'kararOnayli' | 'talepOnayiReddi' | 'benim' | 'kendiOnaylayamaz'>, islemler: readonly string[]): TalepEylemi | null {
   const yaz = islemler.includes('satin-alma.yaz');
   if (t.durum === 'talep_onayda') {
     const bekliyor = t.talepOnayiReddi === null || t.talepOnayiReddi === undefined;
-    return bekliyor && t.benim !== true && islemler.includes('satin-alma.onayla')
+    return bekliyor && (t.kendiOnaylayamaz ?? t.benim) !== true && islemler.includes('satin-alma.onayla')
       ? { etiket: 'Talebi onayla', simge: 'check', adres: eylemAdresi(t, 'onay'), pencere: 'talep-onayi' } : null;
   }
   if ((TEKLIF_ADIMI as readonly string[]).includes(t.durum)) return yaz ? { etiket: 'Teklif al', simge: 'tag', adres: eylemAdresi(t, 'teklif') } : null;

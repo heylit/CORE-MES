@@ -454,7 +454,7 @@ export function siparisSayfasiVerisi(r: PurchaseRequest, qid: string): SiparisSa
   ];
   const gecmis = degisiklikGecmisiHTML(r, qid);
   const bolumler: SiparisBolumu[] = [
-    { anahtar: "kalemler", baslik: "Kalemler", sayi: kalemler.length, icerik: siparisKalemleriHTML(r, { tedarikciSutunu: false, baslik: false, teklifId: qid }) || '<p class="small muted">Kalem yok.</p>' },
+    { anahtar: "kalemler", baslik: "Kalemler", sayi: kalemler.length, icerik: siparisKalemleriHTML(r, { tedarikciSutunu: false, baslik: false, teklifId: qid, ilerleme: true }) || '<p class="small muted">Kalem yok.</p>' },
     { anahtar: "malkabul", baslik: "Mal kabul ve irsaliye", sayi: hazir ? mk.length : null, icerik: takip.malKabulHTML },
     { anahtar: "kalite", baslik: "Kalite", sayi: o.gkkBekleyen > 0 ? o.gkkBekleyen : null, icerik: kalite },
     { anahtar: "fatura", baslik: "Fatura ve ödeme", sayi: hazir ? takip.faturalar.length : null, icerik: `${takip.faturaHTML}<div class="row"><button class="btn" data-act="order-invoices" data-qid="${esc(qid)}">Fatura bağla</button></div>${takip.odemeHTML}` },
@@ -465,7 +465,8 @@ export function siparisSayfasiVerisi(r: PurchaseRequest, qid: string): SiparisSa
   const sira = !teslimBitti ? 1 : o.gkkBekleyen > 0 ? 2 : hazir && !takip.faturalar.length ? 3 : hazir ? 4 : 3;
   const bilgi = [
     s.siparisTarihi ? fmtDate(s.siparisTarihi) : null,
-    kalemler.length ? `${gelen}/${kalemler.length} kalem geldi` : null,
+    // Gelen kalem sayısı başlığın Teslim kartındadır (4545); şerit yalnız sırayı gösterir.
+    null,
     o.gkkBekleyen > 0 ? `GKK bekliyor, ${o.gkkBekleyen} parti` : o.quality ? QUALITY[o.quality] : null,
     hazir && takip.faturalar.length ? `${takip.faturalar.length} fatura` : null,
   ];

@@ -156,6 +156,8 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     // 4542 a: talep onayı varsayılan açıktır; bu dosya talebin doğrudan satın almaya düştüğü akışı sınar.
     await ortam.sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('satin-alma.talep-onayi', 'false', $1)", [yoneticiId]);
+    // 4577: dört göz varsayılanı kapalı; bu dosya kuralın açık hâlini sınar.
+    await ortam.sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('satin-alma.dort-goz', 'true', $1)", [yoneticiId]);
     kisi.yonetici = yoneticiId;
     c.yonetici = await giris('yonetici');
     c.sa = await rolluKisi('satinalma', 'satin_alma');
@@ -4172,6 +4174,12 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     const ilk = tamam<TeklifEkleriCevabi>(await istek(c.sa, 'POST', `${yol(a.id)}/ek-bagla`, { ozet, dosyaAdi: 'ORN-teklif.pdf' }, kimlik));
     assert.deepEqual(ilk.ekler.map((x) => [x.ozet, x.ad, x.boyut]), [[ozet, 'ORN-teklif.pdf', icerik.length]]);
     assert.deepEqual(tamam<TeklifEkleriCevabi>(await istek(c.sa, 'POST', `${yol(a.id)}/ek-bagla`, { ozet, dosyaAdi: 'ORN-teklif.pdf' }, kimlik)), ilk);
+    // 4517 a: proforma talebin Ortak Dosyalar "Satın alma" klasörüne de yazılır (tedarikçi adıyla, tek sürüm).
+    const ortakDosyalar = () => vt().tx((db) => db.sorgu<{ ad: string; klasor: string; surum: number }>(
+      `SELECT d.ad, k.ad AS klasor, (SELECT count(*)::int FROM ortak_dosyalar_surum s WHERE s.dosya_id = d.id) AS surum
+       FROM ortak_dosyalar_dosya d JOIN ortak_dosyalar_klasor k ON k.id = d.klasor_id
+       WHERE k.kaynak_tur = 'satin-alma-talebi' AND k.kaynak_anahtar = $1 AND NOT d.arsiv ORDER BY d.ad`, [t.id]));
+    assert.deepEqual(await ortakDosyalar(), [{ ad: `Proforma - ${a.tedarikciAdi} - ORN-teklif.pdf`, klasor: t.no, surum: 1 }]);
 
     // Okuyan açar; dosya indirme olarak gelir. Aynı özet başka teklifin ucundan verilmez.
     const dosya = await istek(c.mudur, 'GET', `${yol(a.id)}/ekler/${ozet}/dosya`);
@@ -4208,6 +4216,16 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     const kaldir = () => istek(c.sa, 'POST', `${yol(a.id)}/ekler/${ozet}/kaldir`);
     assert.deepEqual(tamam<TeklifEkleriCevabi>(await kaldir()).ekler, []);
     assert.equal((await kaldir()).statusCode, 404);
+    // 4517: talepten kaldırılan ek Ortak Dosyalar'da kalır (iz).
+    assert.ok((await ortakDosyalar()).some((x) => x.ad === `Proforma - ${a.tedarikciAdi} - ORN-teklif.pdf`));
+    // 4517: talep iptal edilince klasör arşive kalkar, iptal geri alınınca döner.
+    const klasorArsivde = async () => (await vt().tx((db) => db.tek<{ arsiv: boolean }>(
+      "SELECT arsiv FROM ortak_dosyalar_klasor WHERE kaynak_tur = 'satin-alma-talebi' AND kaynak_anahtar = $1", [t.id])))?.arsiv;
+    const simdiki = (await vt().tx((db) => servis.talepOku(db, t.id)))!;
+    const iptal = tamam<Talep>(await kaydet(c.sa, { ...govde(simdiki), durum: 'iptal', iptalNedeni: 'ORN vazgeçildi' }));
+    assert.equal(await klasorArsivde(), true);
+    tamam(await iptalGeriAl(c.sa, iptal));
+    assert.equal(await klasorArsivde(), false);
   });
 
   test('3442-2: talebin PDF çizimi; talep eden kendi taslağına ekler, sonra yalnız görür; satın alma her adımda ekler; başkası göremez', async () => {
@@ -5215,7 +5233,7 @@ describe('satin-alma SA3 a: ayarlar hiç kaydedilmemiş kurulum (gerçek Postgre
     assert.deepEqual([Number(usd?.aylikFaizYuzdesi), Number(usd?.mevduatAylikFaizYuzdesi)], [1.5, 0.5]);
     assert.equal((await istek('POST', '/finans/faizler/ekle', { paraBirimi: 'TRY', gecerlilikBaslangic: '2026-01-01', aylikYuzde: 4 })).statusCode, 200);
     assert.equal((await ayarlar()).kurlar.find((x) => x.paraBirimi === 'TRY')?.aylikFaizYuzdesi, null);
-    // 2422: dört göz ayarı ekrana salt okunur gelir (varsayılan açık).
-    assert.equal((await ayarlar()).dortGoz, true);
+    // 2422: dört göz ayarı ekrana salt okunur gelir; 4577: ayar kaydı olmayan kurulumda varsayılan kapalı.
+    assert.equal((await ayarlar()).dortGoz, false);
   });
 });

@@ -7,7 +7,7 @@ import { useKurumLogosu } from '../../../ortak/veri/kurum-logosu.ts';
 import { siparisEmriAyari, siparisEmriHTML, type SiparisEmriAyari, type SiparisEmriGirdisi } from '../merkez/siparis-emri.ts';
 import { SURE, cagri } from '../talep/ortak.ts';
 import { BelgeKagidi } from '../ekran/BelgePenceresi.tsx';
-import { SartnameEki } from './SartnameEki.tsx';
+import { SartnameFormuAyari } from './SartnameFormuAyari.tsx';
 import { OnayFormuAyari } from './OnayFormuAyari.tsx';
 import '../merkez/styles.css';
 import './istek-formu-ayari.css';
@@ -58,6 +58,7 @@ export function SiparisEmriAyari() {
   const yaz = (ad: keyof Taslak) => (e: { target: { value: string } }) => { taslakYaz({ ...t, [ad]: e.target.value }); };
   const ornek = { ...ORNEK, veren: { ...ORNEK.veren, kurum: c.kurum.unvan || ORNEK.veren.kurum }, teslimYeri: t.teslimYeri };
   return (
+    <>
     <div className="sa-ifa">
       <div className="sa-ifa-sol">
       <Kart baslik="Sipariş emri" simge="edit">
@@ -86,7 +87,6 @@ export function SiparisEmriAyari() {
           </div>
         </div>
       </Kart>
-      <SartnameEki />
       <OnayFormuAyari />
       </div>
       <div className="sa-ifa-sag">
@@ -94,5 +94,7 @@ export function SiparisEmriAyari() {
         <BelgeKagidi html={siparisEmriHTML(ornek, ayarOf(t), logo.data?.logo ?? null)} etiket="Sipariş emrinin ön izlemesi" />
       </div>
     </div>
+    <SartnameFormuAyari />
+    </>
   );
 }

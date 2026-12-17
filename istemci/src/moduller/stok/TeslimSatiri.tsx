@@ -16,10 +16,11 @@ export function teslimRozeti(t: Teslim, simdi = Date.now()): { etiket: string; t
 }
 
 // sade (4489): Okut > Elimdekiler kartı; öteki listeler (Bana gelen, terminal, okutma sonucu) bugünkü satırı kullanır.
-export function TeslimSatiri({ t, children, sade = false }: { t: Teslim; children?: ReactNode; sade?: boolean }) {
+// gelen (4562): Okut > Bana gelen terminal kartı; sade kartla aynı kalıp, durum satırı nereden geldiğini yazar.
+export function TeslimSatiri({ t, children, sade = false, gelen = false }: { t: Teslim; children?: ReactNode; sade?: boolean; gelen?: boolean }) {
   const statuAdi = useStatuAdi();
   const d = teslimRozeti(t);
-  if (!sade) {
+  if (!sade && !gelen) {
     return (
       <li className="tc-stok-is tc-stok-teslim-satir">
         <div>
@@ -57,7 +58,7 @@ export function TeslimSatiri({ t, children, sade = false }: { t: Teslim; childre
   const durum = (
     <span className="tc-stok-kart-durum">
       <Rozet ton={d.ton}>{d.etiket}</Rozet>
-      <span>→ {t.hedef.ad ?? t.hedef.kod}</span>
+      <span>{gelen ? `← ${t.kaynak.ad ?? t.kaynak.kod}` : `→ ${t.hedef.ad ?? t.hedef.kod}`}</span>
     </span>
   );
   return (

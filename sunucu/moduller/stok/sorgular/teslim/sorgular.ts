@@ -252,11 +252,21 @@ export const siparisIrsaliyeleri = (db: Db, siparisSatirIdler: readonly number[]
      FROM stok_mal_kabul_satiri s JOIN stok_mal_kabul m ON m.id = s.mal_kabul_id
     WHERE s.siparis_satir_id = ANY($1::int[]) AND NOT EXISTS (SELECT 1 FROM stok_mal_kabul d WHERE d.duzeltilen_id = m.id)
     ORDER BY zaman, "malKabulId"`, [siparisSatirIdler]);
+// 4564: emrin bu konumdan teslim edilen miktarı malzeme başına (yoldaki gönderilen, alınan alınan kadar; red ve iptal sayılmaz).
+// Bağ teslimin emridir: emirsiz partiden rezervle giden parça da sayılır (4481 D2).
+export const konumdanEmirTeslimleri = (db: Db, konumId: number, uretimEmriId: number): Promise<{ malzemeId: number; miktar: string }[]> =>
+  db.sorgu(
+    `SELECT t.malzeme_id AS "malzemeId", sum(CASE WHEN t.durum = 'teslim' THEN t.alinan ELSE t.miktar END)::text AS miktar
+       FROM stok_teslim t
+      WHERE t.kaynak_konum_id = $1 AND t.uretim_emri_id = $2 AND t.durum IN ('yolda', 'teslim')
+      GROUP BY t.malzeme_id ORDER BY t.malzeme_id`, [konumId, uretimEmriId]);
 // 4404: malzeme etiketi bekleyen teslimler: istasyona giden, yoldaki ve aralık içinde gönderilen (alınan teslimin etiketi beklemez).
+// 4570: tamamı teslimsiz üretim etiketiyle etiketli teslim beklemez (etiketi zaten basılı).
 export interface EtiketTeslimiHam { id: number; no: string; malzemeId: number; miktar: string; uretimEmriId: number | null; gonderim: string }
 export const etiketTeslimleri = (db: Db, baslangic: string): Promise<EtiketTeslimiHam[]> =>
   db.sorgu(
     `SELECT t.id, t.no, t.malzeme_id AS "malzemeId", t.miktar::text AS miktar, t.uretim_emri_id AS "uretimEmriId", ${zamanMetni('t.gonderim')} AS gonderim
        FROM stok_teslim t JOIN stok_konum h ON h.id = t.hedef_konum_id
       WHERE t.durum = 'yolda' AND h.tur = 'istasyon' AND t.gonderim >= $1::timestamptz
+        AND t.miktar > COALESCE((SELECT sum(b.miktar) FROM stok_uretim_etiketi_teslim b WHERE b.teslim_id = t.id), 0)
       ORDER BY t.gonderim, t.id`, [baslangic]);

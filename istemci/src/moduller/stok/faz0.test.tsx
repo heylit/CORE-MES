@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
-import type { Hareket, IsKutusuCevabi, MalzemeStokSatiri, PanelCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { Hareket, MalzemeStokSatiri, PanelCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { tesisGunBasi } from '#paylasilan/tesis-zamani.ts';
 import { DEPOCU, MUDUR, ac, json, sunucuKur, type Istek } from './test-ortak.tsx';
 
@@ -11,7 +11,6 @@ const HAREKET: Hareket = {
   fisId: null, fisNo: null, kisiAd: 'Deneme Depocu', aciklama: null, kaynakStatuId: null, hedefStatuId: null,
 } as Hareket;
 const sayfa = <T,>(satirlar: T[], s = 1, toplam: number | null = satirlar.length, boy = 50) => ({ satirlar, toplam, sayfa: s, sayfaBoyu: boy });
-const BOS_KUTU = { sayimBekleyen: 2 } as unknown as IsKutusuCevabi;
 
 let indirilen: Blob[] = [];
 function indirmeyiYakala() {
@@ -23,21 +22,6 @@ const metin = (b: Blob) => new Promise<string>((coz) => { const o = new FileRead
 const sorgu = (i: Istek) => new URLSearchParams(i.yol.split('?')[1] ?? '');
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
-
-describe('İş kutusu', () => {
-  it('eski "elle yapılır" notu yok; ?sayim=1 sayım bekleyen konumları gösterir ve oraya kaydırır', async () => {
-    const kaydir = vi.fn();
-    Element.prototype.scrollIntoView = kaydir;
-    sunucuKur(DEPOCU, {
-      'GET /stok/is-kutusu': () => json(200, { ...BOS_KUTU, kabuldeBekleyen: 0, eksiBakiye: 0, kritik: 0, logoFarki: 0, fasondaEksik: 0, fasonEksikGonderimi: 0, logoHatasi: 0 }),
-      'GET /stok/sayim-bekleyenler': () => json(200, { gun: 90, gozler: [{ konumId: 3, kod: 'A-03', sonSayim: null }] }),
-    });
-    ac('/stok?sayim=1');
-    expect(await screen.findByText('Sayım bekleyen konumlar (90 gün)')).toBeTruthy();
-    await vi.waitFor(() => expect(kaydir).toHaveBeenCalled());
-    expect(screen.queryByText(/şimdilik elle yapılır/)).toBeNull();
-  });
-});
 
 describe('Hareketler', () => {
   it('geri alma nedeni sorulur, boş nedenle istek gitmez, neden gövdeye yazılır', async () => {

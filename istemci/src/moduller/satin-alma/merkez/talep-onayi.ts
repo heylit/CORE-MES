@@ -15,9 +15,10 @@ export function talepOnayiHali(r: Pick<PurchaseRequest, 'status' | 'talepOnaylar
   return sonTalepOnayi(r)?.tur === 'ret' ? 'reddedildi' : 'bekliyor';
 }
 
-// Açan kendi talebini onaylayamaz (sunucu talep edeni ve talep eden geçmişini de reddeder); düğme yalnız açana gizlenir.
-export function talepiOnaylayabilir(r: Pick<PurchaseRequest, 'status' | 'talepOnaylari' | 'acanKisiId'>, benId: string | null | undefined): boolean {
-  return talepOnayiHali(r) === 'bekliyor' && benId !== null && benId !== undefined && Number(benId) !== r.acanKisiId;
+// 4577: dört göz açıkken açan kendi talebini onaylayamaz (sunucu talep edeni ve talep eden geçmişini de reddeder); düğme yalnız açana
+// gizlenir. Kapalıyken açan da onaylar; onayı dört gözsüz yazılır.
+export function talepiOnaylayabilir(r: Pick<PurchaseRequest, 'status' | 'talepOnaylari' | 'acanKisiId'>, benId: string | null | undefined, dortGoz = true): boolean {
+  return talepOnayiHali(r) === 'bekliyor' && benId !== null && benId !== undefined && (!dortGoz || Number(benId) !== r.acanKisiId);
 }
 
 const TUR_ADI: Record<TalepOnayi['tur'], string> = { gonder: 'Onaya gönderildi', onay: 'Onaylandı', ret: 'Reddedildi' };
@@ -25,13 +26,13 @@ const TUR_ADI: Record<TalepOnayi['tur'], string> = { gonder: 'Onaya gönderildi'
 function gecmisHTML(r: PurchaseRequest): string {
   const kayitlar = r.talepOnaylari ?? [];
   if (!kayitlar.length) return '';
-  return `<ul class="sa-oy-gecmis">${kayitlar.map((x) => `<li><span><b>${TUR_ADI[x.tur]}</b>, ${esc(kararVeren({ name: x.kisiAdi ?? '', vekaleten: x.vekaletenAdi }))}, ${fmtTs(Date.parse(x.zaman))}${x.notlar ? `: ${esc(x.notlar)}` : ''}</span></li>`).join('')}</ul>`;
+  return `<ul class="sa-oy-gecmis">${kayitlar.map((x) => `<li><span><b>${TUR_ADI[x.tur]}</b>, ${esc(kararVeren({ name: x.kisiAdi ?? '', vekaleten: x.vekaletenAdi }))}, ${fmtTs(Date.parse(x.zaman))}${x.dortGozsuz ? ' <span class="flag warn">dört gözsüz</span>' : ''}${x.notlar ? `: ${esc(x.notlar)}` : ''}</span></li>`).join('')}</ul>`;
 }
 
 /** Onaylayanın talep onayı ekranının gövdesi: kalemler ve yanda onay kutusu (Onayla, Reddet; ret notu zorunlu). */
-export function talepOnayiGovdesi(r: PurchaseRequest, benId: string | null | undefined): string {
+export function talepOnayiGovdesi(r: PurchaseRequest, benId: string | null | undefined, dortGoz = true): string {
   const hal = talepOnayiHali(r);
-  const yetkili = talepiOnaylayabilir(r, benId);
+  const yetkili = talepiOnaylayabilir(r, benId, dortGoz);
   const kalemler = (r.items ?? []).map((it) => `<tr><td>${esc(it.name)}${it.spec ? `<span class="sub">${esc(it.spec)}</span>` : ''}</td><td class="r num">${it.qty === null || it.qty === undefined ? '–' : esc(String(it.qty))} ${esc(it.unit ?? '')}</td></tr>`).join('');
   const kutu = hal === 'reddedildi'
     ? '<p class="small muted">Reddedildi; talep sahibinde düzeltiliyor. Yeniden gönderilince burada yeniden bekler.</p>'

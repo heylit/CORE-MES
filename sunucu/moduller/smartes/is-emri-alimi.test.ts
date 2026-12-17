@@ -17,7 +17,7 @@ import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
 import { sahteSmartesAc } from './sahte-smartes.ts';
 import type { SahteSmartes } from './sahte-smartes.ts';
-import { alimTuru, gonderimTuru, rotaAdimCozucusuKaydet, smartesEmriAciciKaydet, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
+import { alimTuru, eksikGrubuKarari, gonderimTuru, rotaAdimCozucusuKaydet, smartesEmriAciciKaydet, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
 import type { TurOrtami } from './servis.ts';
 import { aynaYaz, tekGidenIsEmri } from './sorgular.ts';
 
@@ -78,12 +78,13 @@ describe('SmartES iş emri alımı (4531 D3, gerçek PostgreSQL)', () => {
     return id;
   }
   let smartesId = 0;
+  // 4584: grup SmartES iş emri numarasıdır; testte g.takip grup anahtarıdır (iş emri no), takip no yalnız bilgi.
   const aynaya = async (g: { takip: string; stok: string; op: string; bitti?: boolean; adet?: number; ham?: Record<string, string> }): Promise<number> => {
     smartesId += 1;
     await o().sahip.sorgu(
       `INSERT INTO smartes_is_emri (smartes_id, smartes_no, takip_no, stok, operasyon, adet, termin, pasif, bitti, ham, durum, ilk_okuma, son_okuma)
        VALUES ($1, $2, $3, $4, $5, $6, '2026-12-20T10:00:00Z', false, $7, $8, $9, now(), now())`,
-      [smartesId, `ORN-W${smartesId}`, g.takip, g.stok, g.op, g.adet ?? 12, g.bitti ?? false, JSON.stringify(g.ham ?? {}), g.bitti ? 'kapandi' : 'bekliyor']);
+      [smartesId, g.takip, g.takip, g.stok, g.op, g.adet ?? 12, g.bitti ?? false, JSON.stringify(g.ham ?? {}), g.bitti ? 'kapandi' : 'bekliyor']);
     return smartesId;
   };
   // Önceki denemelerin bekleyen grupları da her turda yeniden okunur; yalnız açılan sayılır.
@@ -147,14 +148,14 @@ describe('SmartES iş emri alımı (4531 D3, gerçek PostgreSQL)', () => {
     for (const id of [a10, b10, a20]) assert.deepEqual(await satir(id), { durum: 'alindi', eksikler: [] });
     // Alımdan önce okunmuş ayna sayfası (durumu bekliyor) yazılsa da alındı korunur: aynı satıra ikinci emir açılmaz.
     await o().vt.tx((db) => aynaYaz(db, [{
-      smartesId: b10, no: `ORN-W${b10}`, takipNo: 'ORN-T1', stok: 'ORN-SK-1', operasyon: 'ORNFB10', istasyon: null, makine: null, adet: 12, uretilen: 0,
+      smartesId: b10, no: 'ORN-T1', takipNo: 'ORN-T1', stok: 'ORN-SK-1', operasyon: 'ORNFB10', istasyon: null, makine: null, adet: 12, uretilen: 0,
       isEmriTarihi: null, termin: null, pasif: false, bitti: false, guncelleme: null, erpId: null, ham: {}, durum: 'bekliyor', isEmriId: null,
     }], new Date())); // saat-serbest: okuma anı iddiaya girmez
     assert.equal((await satir(b10))?.durum, 'alindi');
     // 4531 D3c: bağ da korunur; alım turu beklenmeden makine kaydı adımı bulur.
     const b10Adimi = (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE smartes_id = $1', [b10]))!.id;
     assert.equal((await o().sahip.tek<{ a: number | null }>('SELECT adim_id AS a FROM smartes_is_emri WHERE smartes_id = $1', [b10]))?.a, b10Adimi);
-    assert.equal(await o().vt.tx((db) => tekGidenIsEmri(db, `ORN-W${b10}`, 'ORNFB10')), b10Adimi);
+    assert.equal(await o().vt.tx((db) => tekGidenIsEmri(db, 'ORN-T1', 'ORNFB10')), b10Adimi);
     assert.deepEqual(await alimTuru(o().vt, ortami()), { tur: 'islendi', acilan: 0, bekleyen: 0 });
     assert.equal((await o().sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM uretim_emri WHERE smartes_no = 'ORN-T1'"))?.n, 1);
     // Adıma bağlı satır aynada "bekliyor" kalmış olsa da (alındı yazılamadan kalmış) alınmış sayılır: ikinci emir denenmez.
@@ -186,8 +187,9 @@ describe('SmartES iş emri alımı (4531 D3, gerçek PostgreSQL)', () => {
     const sonuc = await alimTuru(o().vt, ortami());
     assert.equal(sonuc.tur === 'islendi' && sonuc.acilan, 0);
     assert.deepEqual((await satir(yok))?.eksikler, ['kart-yok']);
-    assert.deepEqual((await satir(tipsiz))?.eksikler, ['operasyon-tipi']);
-    assert.deepEqual(await Promise.all(fazla.map(async (id) => (await satir(id))?.eksikler)), [[], [], ['rota-adimi']]);
+    assert.deepEqual((await satir(tipsiz))?.eksikler, ['operasyon-tipi', 'parca-is-emri']);
+    // Freze adımı (20) satırsız: iş emri rotanın bir kısmıdır (4584).
+    assert.deepEqual(await Promise.all(fazla.map(async (id) => (await satir(id))?.eksikler)), [['parca-is-emri'], ['parca-is-emri'], ['rota-adimi', 'parca-is-emri']]);
     assert.deepEqual(await satir(bitmis), { durum: 'kapandi', eksikler: [] });
     assert.ok((await satir(adsiz))?.eksikler.includes('kart-ad'));
   });
@@ -205,14 +207,130 @@ describe('SmartES iş emri alımı (4531 D3, gerçek PostgreSQL)', () => {
     assert.equal(grup('ORN-T5'), undefined, 'kapanmış eski iş sekmede yok');
     assert.deepEqual(grup('ORN-T2')?.eksikler, ['kart-yok']);
     assert.deepEqual((await satir(Number(t2)))?.eksikler, [], 'okuma aynaya yazmaz');
-    assert.deepEqual(grup('ORN-T3')?.eksikler, ['operasyon-tipi']);
+    assert.deepEqual(grup('ORN-T3')?.eksikler, ['operasyon-tipi', 'parca-is-emri']);
     const t4 = grup('ORN-T4')!;
-    assert.deepEqual(t4.satirlar.map((x) => [x.operasyon, x.opNo !== null, x.eksikler]), [['TRX10', true, []], ['TRX20', true, []], ['TRX30', false, ['rota-adimi']]]);
+    assert.deepEqual(t4.satirlar.map((x) => [x.operasyon, x.opNo !== null, x.eksikler]),
+      [['TRX10', true, ['parca-is-emri']], ['TRX20', true, ['parca-is-emri']], ['TRX30', false, ['rota-adimi', 'parca-is-emri']]]);
     assert.equal(t4.rota?.length, 3);
     assert.equal(v.toplam, v.gruplar.length);
     await ayar('smartes.is-emri-senkronu', false);
     assert.equal((await tamam<EksikCevap>(c.yazan, 'GET', '/smartes/eksik-emirler')).durum, 'kapali');
     await ayar('smartes.is-emri-senkronu', true);
+  });
+
+  test('4584: grup iş emri numarasıdır; aynı takip numaralı iki iş emri iki ayrı grup, takip no yalnız bilgi', async () => {
+    const a = await aynaya({ takip: 'ORN-W84A', stok: 'ORN-SK-YOK', op: 'TRX10' });
+    const b = await aynaya({ takip: 'ORN-W84B', stok: 'ORN-SK-YOK', op: 'TRX10' });
+    await o().sahip.sorgu("UPDATE smartes_is_emri SET takip_no = 'ORN-TK-84' WHERE smartes_id = ANY($1)", [[a, b]]);
+    try {
+      const v = await tamam<{ gruplar: { grup: string; takipNo: string | null; satirlar: unknown[] }[] }>(c.yazan, 'GET', '/smartes/eksik-emirler?sayfaBoyu=100');
+      const g = v.gruplar.filter((x) => x.takipNo === 'ORN-TK-84').map((x) => [x.grup, x.satirlar.length]).sort();
+      assert.deepEqual(g, [['ORN-W84A', 1], ['ORN-W84B', 1]]);
+    } finally {
+      await o().sahip.sorgu('DELETE FROM smartes_is_emri WHERE smartes_id = ANY($1)', [[a, b]]);
+    }
+  });
+
+  test('4584: genel stoklu grup CORE\'a al penceresinde elle seçilen kartla açılır; kartın SmartES kodu yazılmaz; kullanımda olmayan kart 422', async () => {
+    const kartK = await kartAc(null, 'ORN aparat parcasi');
+    await yururlugeAl(kartK, [tip.a]);
+    await aynaya({ takip: 'ORN-W84K', stok: 'ORN-9 - APARAT', op: 'TRX10' });
+    assert.ok((await tamam<{ tur: string }>(c.yazan, 'POST', '/smartes/eksik-emirler/ORN-W84K/al', { elle: [] })).tur === 'bekle', 'kartsız bekler');
+    const pasif = await kartAc(null, 'ORN pasif');
+    await o().sahip.sorgu("UPDATE malzeme_katalog_karti SET onay_durumu = 'pasif' WHERE no = $1", [pasif]);
+    const ret = await istek(c.yazan, 'POST', '/smartes/eksik-emirler/ORN-W84K/al', { elle: [], malzemeId: pasif });
+    assert.equal(ret.statusCode, 422, ret.body);
+    const r = await tamam<{ tur: string }>(c.yazan, 'POST', '/smartes/eksik-emirler/ORN-W84K/al', { elle: [], malzemeId: kartK });
+    assert.equal(r.tur, 'acildi');
+    assert.equal(await emirSayisi('ORN-W84K'), 1);
+    const kart = await o().sahip.tek<{ kod: string | null; malzeme: number }>(
+      "SELECT k.smartes_kodu AS kod, e.malzeme_no AS malzeme FROM malzeme_katalog_karti k, uretim_emri e WHERE k.no = $1 AND e.smartes_no = 'ORN-W84K'", [kartK]);
+    assert.deepEqual(kart, { kod: null, malzeme: kartK });
+  });
+
+  test('4584: Yok say gerekçe ister; yok sayılan grup turda ve CORE\'a al\'da alınmaz, ayrı sayılır; geri alınca tur açar; defter değişmez', async () => {
+    for (const op of ['TRX10', 'ORNFB10', 'TRX20']) await aynaya({ takip: 'ORN-W84Y', stok: 'ORN-SK-1', op });
+    const yol = '/smartes/eksik-emirler/ORN-W84Y';
+    assert.equal((await istek(c.yazan, 'POST', `${yol}/yok-say`, { gerekce: '  ' })).statusCode, 400);
+    await tamam(c.yazan, 'POST', `${yol}/yok-say`, { gerekce: 'ORN deneme parcasi' });
+    assert.equal((await istek(c.yazan, 'POST', `${yol}/yok-say`, { gerekce: 'ORN ikinci' })).statusCode, 409, 'ayni karar iki kez yazilmaz');
+    await alimTuru(o().vt, ortami());
+    assert.equal(await emirSayisi('ORN-W84Y'), 0, 'tur yok sayilan grubu almaz');
+    assert.equal((await istek(c.yazan, 'POST', `${yol}/al`, { elle: [] })).statusCode, 409);
+    const v = await tamam<{ toplam: number; yokSayilan: number; gruplar: { grup: string; yokSayildi: { gerekce: string; kisi: string | null } | null }[] }>(
+      c.yazan, 'GET', '/smartes/eksik-emirler?sayfaBoyu=100');
+    const y = v.gruplar.find((g) => g.grup === 'ORN-W84Y')?.yokSayildi;
+    assert.deepEqual([y?.gerekce, y?.kisi], ['ORN deneme parcasi', 'ORN yönetici']);
+    assert.equal(v.yokSayilan, 1);
+    assert.equal(v.toplam, v.gruplar.filter((g) => g.yokSayildi === null).length);
+    await assert.rejects(o().sahip.sorgu("UPDATE smartes_eksik_karari SET gerekce = 'x'"));
+    await tamam(c.yazan, 'POST', `${yol}/geri-al`, {});
+    assert.equal((await istek(c.yazan, 'POST', `${yol}/geri-al`, {})).statusCode, 409);
+    assert.equal(await acilanSayisi(), 1);
+    assert.equal(await emirSayisi('ORN-W84Y'), 1);
+    assert.equal((await istek(c.yazan, 'POST', `${yol}/yok-say`, { gerekce: 'ORN geç kalan' })).statusCode, 409, 'CORE\'daki grup yok sayılamaz');
+  });
+
+  test('4584 (Test d2): üretim emri açma yetkisi olmayan Yok say, Geri al ve elle kartla CORE\'a al yapamaz (403); defter ve emir değişmez', async () => {
+    const id = await o().vt.tx((db) => yoneticiOlustur(db, { ad: 'ORN izleyici', kullaniciAdi: 'al-izleyici', parola: PAROLA }));
+    await o().sahip.sorgu("INSERT INTO rol (kod, ad) VALUES ('al_izleyici', 'al_izleyici')");
+    await o().sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) SELECT id, 'sayfa.smartes' FROM rol WHERE kod = 'al_izleyici'");
+    await o().sahip.sorgu("UPDATE kisi_rolu SET rol_id = (SELECT id FROM rol WHERE kod = 'al_izleyici') WHERE kisi_id = $1", [id]);
+    const izleyici = await giris('al-izleyici');
+    for (const op of ['TRX10', 'ORNFB10', 'TRX20']) await aynaya({ takip: 'ORN-W84Q', stok: 'ORN-SK-1', op });
+    const defter = async () => (await o().sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM smartes_eksik_karari WHERE grup = 'ORN-W84Q'"))!.n;
+    const yol = '/smartes/eksik-emirler/ORN-W84Q';
+    assert.equal((await istek(izleyici, 'POST', `${yol}/yok-say`, { gerekce: 'ORN yetkisiz' })).statusCode, 403);
+    assert.equal(await defter(), 0);
+    await tamam(c.yazan, 'POST', `${yol}/yok-say`, { gerekce: 'ORN yetkili' });
+    assert.equal((await istek(izleyici, 'POST', `${yol}/geri-al`, {})).statusCode, 403);
+    assert.equal(await defter(), 1);
+    await tamam(c.yazan, 'POST', `${yol}/geri-al`, {});
+    assert.equal((await istek(izleyici, 'POST', `${yol}/al`, { elle: [], malzemeId: kart })).statusCode, 403);
+    assert.equal(await emirSayisi('ORN-W84Q'), 0);
+  });
+
+  test('4584 (Risk): Yok say kilidi tutulurken CORE\'a al bekler, sonra yok sayılmış grubu açmaz', async () => {
+    for (const op of ['TRX10', 'ORNFB10', 'TRX20']) await aynaya({ takip: 'ORN-W84Z', stok: 'ORN-SK-1', op });
+    let al: Promise<{ statusCode: number }> | null = null;
+    let bitti = false;
+    await o().vt.tx(async (db) => {
+      await eksikGrubuKarari(db, yoneticiId, 'ORN-W84Z', 'yok-say', 'ORN kilit denemesi');
+      al = istek(c.yazan, 'POST', '/smartes/eksik-emirler/ORN-W84Z/al', { elle: [] }).then((r) => { bitti = true; return r; });
+      await new Promise((r) => setTimeout(r, 400));
+      assert.equal(bitti, false, 'kilit tutulurken al bekler');
+    });
+    assert.equal((await al!).statusCode, 409);
+    assert.equal(await emirSayisi('ORN-W84Z'), 0);
+  });
+
+  test('4583: sekme SmartES bilgilerini grup değeri olarak verir (tekil istasyon/makine, en çok üretilen ve ilerleme, en erken tarih, en geç güncelleme; pasif satır sayılmaz)', async () => {
+    const ham = (no: string, yuzde: string, bitis: string) => ({ WORKORDER_NO: no, COMPLETED_PERCENTAGE_BY_PIECE: yuzde, ESTIMATED_END_DATETIME: bitis });
+    const s1 = await aynaya({ takip: 'ORN-T9', stok: 'ORN-SK-YOK', op: 'TRX10', ham: ham('ORN-9A', '40', '2026-12-20T10:00:00') });
+    const s2 = await aynaya({ takip: 'ORN-T9', stok: 'ORN-SK-YOK', op: 'TRX20', ham: ham('ORN-9B', '70', '2026-12-22T10:00:00') });
+    const s3 = await aynaya({ takip: 'ORN-T9', stok: 'ORN-SK-YOK', op: 'TRX30' });
+    const pasif = await aynaya({ takip: 'ORN-T9', stok: 'ORN-SK-YOK', op: 'TRX40', ham: ham('ORN-9D', '99', '2027-01-30T10:00:00') });
+    const yaz = (id: number, d: { ist: string | null; mak: string | null; ur: number; tarih: string; ilk: string; gun: string | null }) => o().sahip.sorgu(
+      `UPDATE smartes_is_emri SET istasyon = $2, makine = $3, uretilen = $4, is_emri_tarihi = $5, ilk_okuma = $6, smartes_guncelleme = $7 WHERE smartes_id = $1`,
+      [id, d.ist, d.mak, d.ur, d.tarih, d.ilk, d.gun]);
+    await yaz(s1, { ist: 'ORN-IST1', mak: 'ORN-CNC1', ur: 4, tarih: '2026-12-11T06:00:00Z', ilk: '2026-12-12T06:00:00Z', gun: '2026-12-15T09:00:00Z' });
+    await yaz(s2, { ist: 'ORN-IST1', mak: '  ', ur: 7, tarih: '2026-12-10T06:00:00Z', ilk: '2026-12-13T06:00:00Z', gun: '2026-12-16T09:00:00Z' });
+    await yaz(s3, { ist: 'ORN-IST2', mak: 'ORN-CNC2', ur: 0, tarih: '2026-12-12T06:00:00Z', ilk: '2026-12-11T06:00:00Z', gun: null });
+    await yaz(pasif, { ist: 'ORN-IST9', mak: 'ORN-CNC9', ur: 50, tarih: '2026-12-01T06:00:00Z', ilk: '2026-12-01T06:00:00Z', gun: '2026-12-30T09:00:00Z' });
+    await o().sahip.sorgu('UPDATE smartes_is_emri SET pasif = true WHERE smartes_id = $1', [pasif]);
+    try {
+      const v = await tamam<{ gruplar: Record<string, unknown>[] }>(c.yazan, 'GET', '/smartes/eksik-emirler?sayfaBoyu=100');
+      const g = v.gruplar.find((x) => x['grup'] === 'ORN-T9')!;
+      assert.deepEqual([g['istasyonlar'], g['makineler']], [['ORN-IST1', 'ORN-IST2'], ['ORN-CNC1', 'ORN-CNC2']], 'tekil, boş metin yok, pasif satırınki yok');
+      assert.deepEqual([g['uretilen'], g['ilerleme']], [7, 70], 'en çok; pasif satırın 50 ve %99 sayılmaz');
+      assert.deepEqual([g['isEmriTarihi'], g['ilkGorulme']], ['2026-12-10T06:00:00.000Z', '2026-12-11T06:00:00.000Z'], 'en erken');
+      assert.equal(g['sonGuncelleme'], '2026-12-16T09:00:00.000Z', 'en geç; boş güncelleme atlanır');
+      assert.equal(new Date(String(g['tahminiBitis'])).getTime(), new Date('2026-12-22T07:00:00Z').getTime(), 'en geç tahmini bitiş (tesis saati)');
+      const bos = v.gruplar.find((x) => x['grup'] === 'ORN-T2')!;
+      assert.deepEqual([bos['uretilen'], bos['ilerleme'], bos['tahminiBitis'], bos['sonGuncelleme']], [null, null, null, null], 'okunmayan bilgi null, sıfır uydurulmaz');
+    } finally {
+      await o().sahip.sorgu('DELETE FROM smartes_is_emri WHERE smartes_id = ANY($1::bigint[])', [[s1, s2, s3, pasif]]);
+    }
   });
 
   test('4556: CORE\'a al eksikli grupta emir açmaz ve eksiği döner; alınmış grupta 409; elle bağ kuralları 422, geçerli elle bağla emir açar, açan basan kişi', async () => {
@@ -268,7 +386,7 @@ describe('SmartES iş emri alımı (4531 D3, gerçek PostgreSQL)', () => {
   });
 
   test('4556: tur ile CORE\'a al aynı grubu aynı anda açmaz (grup kilidi): tek emir', async () => {
-    await aynaya({ takip: 'ORN-T49', stok: 'ORN-SK-1', op: 'TRX10' });
+    for (const op of ['TRX10', 'ORNFB10', 'TRX20']) await aynaya({ takip: 'ORN-T49', stok: 'ORN-SK-1', op });
     const [r] = await Promise.all([
       istek(c.yazan, 'POST', '/smartes/eksik-emirler/ORN-T49/al', { elle: [] }),
       alimTuru(o().vt, ortami()),
@@ -286,10 +404,12 @@ describe('SmartES iş emri alımı (4531 D3, gerçek PostgreSQL)', () => {
     assert.ok(!sahte.cagrilar.some((x) => x.metot === 'WorkOrdersCreateUpdate'));
   });
 
-  test('emir yalnız SmartES satırı olan rota adımlarını taşır: üç adımlı rotada iki satırlı grup iki adımlı emir olur', async () => {
-    await aynaya({ takip: 'ORN-T8', stok: 'ORN-SK-1', op: 'TRX10' });
-    await aynaya({ takip: 'ORN-T8', stok: 'ORN-SK-1', op: 'ORNFB10' });
-    assert.equal(await acilanSayisi(), 1);
+  test('4584: rotanın bir kısmını taşıyan iş emri turda açılmaz (parca-is-emri); elle bağla yalnız SmartES satırı olan adımlarla açılır', async () => {
+    const a = await aynaya({ takip: 'ORN-T8', stok: 'ORN-SK-1', op: 'TRX10' });
+    const b = await aynaya({ takip: 'ORN-T8', stok: 'ORN-SK-1', op: 'ORNFB10' });
+    assert.equal(await acilanSayisi(), 0);
+    assert.deepEqual((await satir(a))?.eksikler, ['parca-is-emri']);
+    await tamam(c.yazan, 'POST', '/smartes/eksik-emirler/ORN-T8/al', { elle: [{ smartesId: a, opNo: 10 }, { smartesId: b, opNo: 20 }] });
     const adimlar = await o().sahip.sorgu<{ tip: number }>(
       "SELECT i.operasyon_tipi_id AS tip FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id WHERE e.smartes_no = 'ORN-T8' ORDER BY i.sira");
     assert.deepEqual(adimlar.map((x) => x.tip), [tip.a, tip.b]);
@@ -319,6 +439,7 @@ describe('SmartES iş emri alımı (4531 D3, gerçek PostgreSQL)', () => {
 
   test('4531 D3c: alınan satır adımın kimliğini aynada taşır (eksikse onarılır); adımı silinmiş satır bağ-koptu eksiğiyle kalır, yeni emir açmaz', async () => {
     const a = await aynaya({ takip: 'ORN-T10', stok: 'ORN-SK-1', op: 'TRX10' });
+    for (const op of ['ORNFB10', 'TRX20']) await aynaya({ takip: 'ORN-T10', stok: 'ORN-SK-1', op });
     assert.equal(await acilanSayisi(), 1);
     const adim = async () => (await o().sahip.tek<{ adim: number | null; eksikler: string[]; durum: string }>(
       'SELECT adim_id AS adim, eksikler, durum FROM smartes_is_emri WHERE smartes_id = $1', [a]))!;

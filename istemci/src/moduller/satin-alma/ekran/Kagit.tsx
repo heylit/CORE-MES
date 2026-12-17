@@ -48,8 +48,9 @@ type Durum = { tur: 'bekliyor' } | { tur: 'hazir'; gorunum: FormGorunumu } | { t
  * Kâğıdı yerleştirir ve çizer. Çizilemezse (kâğıt alınamadı, yazı tipi inmedi) yedek, basılmayan bir notla gösterilir: ekrandaki HTML
  * kâğıt. Yerleşim çizicisi (pdf-lib, yazı tipi) ilk kâğıtta yüklenir. kagit null iken bekler.
  */
-export function Kagit({ kagit, logo, etiket, yedek, hata: disHata = null }: {
-  kagit: Omit<FormKagidi, 'logo'> | null; logo: string | null; etiket: string; yedek: ReactNode; hata?: unknown;
+// ek (4581): arkasına eklenen belge (Sipariş Emri'nin şartnamesi); kendi sayfa numarasıyla, aynı sayfa dizisinde çizilir (PDF'teki gibi).
+export function Kagit({ kagit, ek = null, logo, etiket, yedek, hata: disHata = null }: {
+  kagit: Omit<FormKagidi, 'logo'> | null; ek?: Omit<FormKagidi, 'logo'> | null; logo: string | null; etiket: string; yedek: ReactNode; hata?: unknown;
 }) {
   const [durum, durumYaz] = useState<Durum>({ tur: 'bekliyor' });
   useEffect(() => {
@@ -57,11 +58,14 @@ export function Kagit({ kagit, logo, etiket, yedek, hata: disHata = null }: {
     let canli = true;
     durumYaz({ tur: 'bekliyor' });
     import('./kagit-cizimi.ts')
-      .then((m) => m.kagitGorunumu(kagit, logo))
+      .then(async (m) => {
+        const g = await m.kagitGorunumu(kagit, logo);
+        return ek === null ? g : { sayfalar: [...g.sayfalar, ...(await m.kagitGorunumu(ek, logo)).sayfalar] };
+      })
       .then((gorunum) => { if (canli) durumYaz({ tur: 'hazir', gorunum }); })
       .catch((h: unknown) => { if (canli) durumYaz({ tur: 'hata', hata: h }); });
     return () => { canli = false; };
-  }, [kagit, logo]);
+  }, [kagit, ek, logo]);
   if (disHata !== null || (kagit !== null && durum.tur === 'hata')) {
     return (
       <>

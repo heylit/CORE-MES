@@ -1759,6 +1759,12 @@ export async function smartesKodundanKart(db: Db, kod: string): Promise<{ malzem
   return kart && { malzemeId: kart.no, stokKodu: kart.stokKodu, ad: kart.ad };
 }
 
+// 4584: SmartES'ten alınan emirde elle seçilen kart (genel stoklu aparat grupları); yalnız etkin kart, yoksa null. Kodu okunmaz, yazılmaz.
+export async function smartesIcinKart(db: Db, malzemeId: number): Promise<{ malzemeId: number; stokKodu: string; ad: string | null } | null> {
+  const k = await s.smartesKoduKarti(db, { no: malzemeId });
+  return k === null || !['taslak', 'onayda', 'aktif'].includes(k.onayDurumu) ? null : { malzemeId: k.no, stokKodu: k.stokKodu, ad: k.ad };
+}
+
 // 4531: SmartES'e stok tanımı olarak giden kartın kodu yazılır; yalnız kodu boş karta. Elle girilmiş kod ezilmez, başka etkin kartta olan
 // kod yazılmaz (ret yerine sonuç döner: tanım turu düşmez).
 export async function smartesKoduBosaYaz(db: Db, malzemeId: number, kod: string): Promise<'yazildi' | 'dolu' | 'cakisma' | 'gecersiz'> {

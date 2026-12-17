@@ -24,3 +24,7 @@ export { kisininGorebildigiDosya, kisininKayitKlasoruDosyalari, kisininKlasorDos
 export type { KayitKlasoruDosyasi, SecilebilirDosya, SecilebilirKlasor, SecilenOrtakDosya } from './secici.ts';
 // 4179 a: dosya alanının kayıt bağı genel aramanın modül kaynaklarıyla doğrulanır; kaynaklar kablolama.ts'te bağlanır.
 export { kayitBagiKaynaklariKaydet } from './belge-turleri.ts';
+// 4517 a (ADR 0030 eki): satın alma, ürettiği Teklif Talep Formu ve Sipariş Emri PDF'ini ve teklife eklenen proformayı talebin
+// "Satın alma" klasörüne yazdırır; yetki satın almanın ucundadır. Hata satın alma kaydını durdurmaz (ara nokta, açılamayan satırı).
+export { satinAlmaDosyasiGuncelMi, satinAlmaKaydiYazilamadi, satinAlmaTalebiArsivle, satinAlmaTalebineDosyaEkle } from './kayit-klasorleri.ts';
+export type { SatinAlmaDosyasi, SatinAlmaTalebi } from './kayit-klasorleri.ts';

@@ -4,8 +4,10 @@
  * firmayı verir. Sunucunun üretemediği hâlde (sipariş henüz verilmemiş, yazma yetkisi yok) pencere ekrandaki kâğıdı tarayıcıyla basar.
  */
 import { satinAlmaBelgeDosyaAdi } from "#paylasilan/satin-alma-belgeleri.ts";
-import type { SATIN_ALMA_BELGE_TURLERI } from "#paylasilan/sozlesme/satin-alma-belgesi.ts";
+import type { SATIN_ALMA_BELGE_TURLERI, TeklifFormuTaslagi } from "#paylasilan/sozlesme/satin-alma-belgesi.ts";
+import { api } from "../../../ortak/veri/api.ts";
 import { ikiliOku } from "../../../ortak/veri/dosya-aktarimi.ts";
+import { yeniIstekKimligi } from "../../../ortak/veri/istek-kimligi.ts";
 
 export type SatinAlmaBelgeTuru = (typeof SATIN_ALMA_BELGE_TURLERI)[number];
 
@@ -17,6 +19,8 @@ export interface HazirBelge {
   formTalepId?: string;
   /** 4441 madde 5: üst bantta boş kalan ayarlar (ad olarak; "Logo" dahil). Pencere basılmayan bir notla söyler, değer uydurulmaz. */
   bosAyarlar?: string[];
+  /** 4551: formun yan paneli kilitli (talep onayda, siparişte ya da iptal); verilmezse talep merkezdeki durumdan. */
+  kilitli?: boolean;
 }
 
 const BANT_ALANLARI = [["dokNo", "Dok. No"], ["revTarihi", "Revizyon Tarihi"], ["revNo", "Revizyon No"], ["gizlilik", "Gizlilik Derecesi"]] as const;
@@ -33,10 +37,13 @@ export interface BelgePdfKaynagi {
   no: string;
   /** Sipariş Emri'nde arkasına Formlar'daki şartname eklensin mi (sipariş başına seçim); verilmezse sunucu ekler (yüklüyse). */
   sartname?: boolean;
+  /** 4551: Teklif Talep Formu'nun yandaki panelde yazılan metinleri; kâğıt ve PDF bunlarla basılır. */
+  taslak?: TeklifFormuTaslagi;
 }
 
 const sorgu = (k: BelgePdfKaynagi, ek: string[] = []): string => {
-  const p = [...(k.firmaId === null ? [] : [`firmaId=${String(k.firmaId)}`]), ...ek];
+  const taslak = k.taslak && Object.keys(k.taslak).length > 0 ? [`taslak=${encodeURIComponent(JSON.stringify(k.taslak))}`] : [];
+  const p = [...(k.firmaId === null ? [] : [`firmaId=${String(k.firmaId)}`]), ...ek, ...taslak];
   return p.length ? `?${p.join("&")}` : "";
 };
 export const belgePdfYolu = (k: BelgePdfKaynagi): string =>
@@ -46,6 +53,18 @@ export const belgeKagidiYolu = (k: BelgePdfKaynagi): string =>
   `/satin-alma-talepleri/${encodeURIComponent(k.talepId)}/belgeler/${k.tur}/kagit${sorgu(k)}`;
 /** Sunucunun verdiği adla aynı kural (4441 madde 9). */
 export const belgePdfDosyaAdi = (k: BelgePdfKaynagi): string => satinAlmaBelgeDosyaAdi(k.tur, k.no, k.firmaId === null);
+
+/** 4517 a: indirilen PDF talebin Ortak Dosyalar "Satın alma" klasörüne de yazılır. Okuma ucu yazamadığı için ayrı komuttur; indirmeyi
+ *  bekletmez ve hatası indirmeyi bozmaz (sunucu yazamadığını "Açılamayan klasörler"e düşer). */
+export const belgeOrtakDosyaYolu = (k: BelgePdfKaynagi): string =>
+  `/satin-alma-talepleri/${encodeURIComponent(k.talepId)}/belgeler/${k.tur}/ortak-dosyaya-kaydet`;
+export function belgeyiOrtakDosyayaKaydet(k: BelgePdfKaynagi): void {
+  const govde = {
+    firmaId: k.firmaId, ...(k.sartname === undefined ? {} : { sartname: k.sartname }),
+    ...(k.taslak && Object.keys(k.taslak).length > 0 ? { taslak: k.taslak } : {}),
+  };
+  void api.post(belgeOrtakDosyaYolu(k), govde, { istekKimligi: yeniIstekKimligi() }).catch(() => undefined);
+}
 
 export async function belgePdfAl(k: BelgePdfKaynagi): Promise<{ veri: Uint8Array; dosyaAdi: string }> {
   return { veri: await ikiliOku(belgePdfYolu(k)), dosyaAdi: belgePdfDosyaAdi(k) };

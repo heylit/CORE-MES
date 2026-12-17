@@ -26,7 +26,7 @@ const SATIR: IstasyonSepetiSatiri = {
   malzemeId: 901, kod: 'YM-1', ad: 'Deneme mil', partiId: 4, partiEtiketi: 'EM-30', statuId: 7, miktar: '40.000', yolda: '0.000', uretimEmriId: 30,
   getiren: null, gelis: null, koken: 'uretim', sonraki: { istasyonId: 3, kod: 'TS3', ad: 'Taşlama 3', opNo: 30 }, sonrakiYok: null,
 };
-const SEPET: IstasyonSepetleriCevabi = { istasyon: { id: 2, kod: 'F2', ad: 'Freze 2' }, gelen: { bekleyen: [], yolda: [] }, cikan: [SATIR] };
+const SEPET: IstasyonSepetleriCevabi = { istasyon: { id: 2, kod: 'F2', ad: 'Freze 2' }, gelen: { bekleyen: [], yolda: [] }, cikan: [SATIR], edilen: [] };
 const KUTU: TeslimKutusuCevabi = {
   gelenler: [], gonderdiklerim: [], isteklerim: [], istasyonlar: [{ id: 2, kod: 'F2', ad: 'Freze 2' }],
   hedefIstasyonlar: [{ id: 2, kod: 'F2', ad: 'Freze 2' }, { id: 3, kod: 'TS3', ad: 'Taşlama 3' }, { id: 5, kod: 'KAL', ad: 'Kalite alanı' }],
@@ -62,6 +62,20 @@ describe('4404 Etiket bas ve teslim et', () => {
     await waitFor(() => expect(basimlar(istekler)).toHaveLength(1));
     expect(basimlar(istekler)[0]!.govde).toMatchObject({ yaziciId: 3, adet: 1, kayit: { tur: 'teslim', idler: [124] } });
     expect(istekler.find((i) => i.yol === '/stok/teslimler/gonder')?.govde).toMatchObject({ miktar: '40.000', hedef: { istasyonId: 3 }, kaynak: { istasyonId: 2 }, uretimEmriId: 30 });
+  });
+
+  it('4570: tamamı teslimsiz üretim etiketiyle etiketli teslim basılmaz, ileti var olan etiketi söyler; kısmen etiketli basılır', async () => {
+    yazicisiVar();
+    const istekler = ac(BASAN, () => json(200, { teslim: { ...TESLIM, uretimEtiketleri: [{ no: 'ET-000001', miktar: '30.000' }, { no: 'ET-000002', miktar: '10.000' }] } }));
+    fireEvent.click(await dugme());
+    expect(await screen.findByText('Teslim açıldı · TS-000124; etiketi basılı (ET-000001, ET-000002), yeni etiket gerekmez.')).toBeTruthy();
+    expect(basimlar(istekler)).toHaveLength(0);
+    cleanup();
+    basilanTeslimleriSifirla();
+    const kismi = ac(BASAN, () => json(200, { teslim: { ...TESLIM, uretimEtiketleri: [{ no: 'ET-000001', miktar: '30.000' }] } }));
+    fireEvent.click(await dugme());
+    expect(await screen.findByText('Etiket basıldı · TS-000124')).toBeTruthy();
+    await waitFor(() => expect(basimlar(kismi)).toHaveLength(1));
   });
 
   it('aynı teslim yeniden dönerse (yineleme) ikinci baskı gitmez', async () => {

@@ -97,6 +97,8 @@ describe('satin-alma sipariş değişikliği 3574-2a (gerçek PostgreSQL)', () =
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     // 4542 a: talep onayı varsayılan açıktır; bu dosya talebin doğrudan satın almaya düştüğü akışı sınar.
     await ortam.sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('satin-alma.talep-onayi', 'false', $1)", [yoneticiId]);
+    // 4577: dört göz varsayılanı kapalı; bu dosya kuralın açık hâlini sınar.
+    await ortam.sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('satin-alma.dort-goz', 'true', $1)", [yoneticiId]);
     c.yonetici = await giris('yonetici');
     c.sa = await rolluKisi('satinalma', 'satin_alma');
     c.mudur = await rolluKisi('mudur', 'mudur');

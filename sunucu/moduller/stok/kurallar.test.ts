@@ -4,7 +4,7 @@ import { baslatmaEksikUyarisi, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, KARTSIZ_BASLATMA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
-  sonrakiIstasyon, statuAramasi, statuKodlari, stoksuzStatuler,
+  sonrakiIstasyon, etiketsizKalan, uretimEtiketiAdedi, etiketPayiDagit, statuAramasi, statuKodlari, stoksuzStatuler,
   baslatmaEksikleri, buradakiIstasyon, eksikGirdiEngeli, geriCevirmeKaliteleri, istekGecisEngeli, enKotuKalite, girdiSec, sayimArtisPlani, sayimAzalisPlani, istekAcilisDurumu, istekKapsamindanMuafMi, istekliTeslimEngeli, teslimAlimMiktariEngeli, teslimFazlasi, teslimAlmaEngeli, teslimKapanisEngeli, yoldaSureSonu, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN,
   binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, geriAlmaEngeli, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
   logoEslesmeDurumu, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
@@ -276,6 +276,7 @@ describe('stok kuralları (saf)', () => {
     const alan = (x: ReturnType<typeof malKabulSatirTuru>) => ('hata' in x ? x.alan : null);
     assert.equal(alan(malKabulSatirTuru({ ...b, siparisVar: true, siparisMalzemeTuru: 'hizmet' })), 'fason');
     assert.equal(alan(malKabulSatirTuru({ ...b, fasonVar: true })), 'fason');
+    assert.deepEqual(malKabulSatirTuru({ ...b, fasonVar: true, fasonIsiVar: true }), { tur: 'fason' });
     assert.equal(alan(malKabulSatirTuru({ ...b, siparisVar: true, siparisMalzemeTuru: 'yarimamul', fasonVar: true })), 'fason');
     assert.equal(alan(malKabulSatirTuru({ ...b, malzemeTuru: 'hizmet' })), 'siparisSatirId');
     assert.equal(alan(malKabulSatirTuru({ ...b, malzemeTuru: 'hizmet', siparisVar: true, siparisMalzemeTuru: 'hizmet', fasonVar: true })), 'malzemeId');
@@ -536,22 +537,44 @@ describe('kart #1353 sonraki istasyon', () => {
     { sira: 3, opNo: 30, istasyonId: 2, statuId: 130 }, { sira: 4, opNo: 40, istasyonId: null, statuId: 140 }, { sira: 5, opNo: 50, istasyonId: 3, statuId: null },
   ];
   test('4565: rotada hemen sonraki adım aynı istasyondaysa teslim istemez; sonuç o adımı söyler', () => {
-    assert.deepEqual(sonrakiIstasyon(adimlar, 1, 110), { yok: 'ayni-istasyon', adim: { opNo: 20, ad: null } });
-    assert.deepEqual(sonrakiIstasyon([...adimlar].reverse(), 1, 110), { yok: 'ayni-istasyon', adim: { opNo: 20, ad: null } }, 'sıra numarasıyla sıralanır');
+    assert.deepEqual(sonrakiIstasyon(adimlar, 1, 110), { yok: 'ayni-istasyon', adim: { opNo: 20, ad: null }, cikisOpNo: 10 });
+    assert.deepEqual(sonrakiIstasyon([...adimlar].reverse(), 1, 110), { yok: 'ayni-istasyon', adim: { opNo: 20, ad: null }, cikisOpNo: 10 }, 'sıra numarasıyla sıralanır');
     assert.deepEqual(sonrakiIstasyon(adimlar, 1, 120), { istasyonId: 2, opNo: 30 });
     const a = (sira: number, istasyonId: number | null, ad: string) => ({ sira, opNo: sira * 10, istasyonId, statuId: 100 + sira, ad });
-    assert.deepEqual(sonrakiIstasyon([a(1, 1, 'Torna'), a(2, 1, 'Torna'), a(3, null, 'Isıl işlem')], 1, 101), { yok: 'ayni-istasyon', adim: { opNo: 20, ad: 'Torna' } }, 'canlı hata: OP20 aynı istasyonda, fason değil');
-    assert.deepEqual(sonrakiIstasyon([a(1, 1, 'Torna'), a(2, 1, 'Torna'), a(3, null, 'Isıl işlem')], 1, 102), { yok: 'fason', adim: { opNo: 30, ad: 'Isıl işlem' } });
-    assert.deepEqual(sonrakiIstasyon([a(1, 1, 'Torna'), a(2, null, 'Kaplama')], 1, 101), { yok: 'fason', adim: { opNo: 20, ad: 'Kaplama' } });
+    assert.deepEqual(sonrakiIstasyon([a(1, 1, 'Torna'), a(2, 1, 'Torna'), a(3, null, 'Isıl işlem')], 1, 101), { yok: 'ayni-istasyon', adim: { opNo: 20, ad: 'Torna' }, cikisOpNo: 10 }, 'canlı hata: OP20 aynı istasyonda, fason değil');
+    assert.deepEqual(sonrakiIstasyon([a(1, 1, 'Torna'), a(2, 1, 'Torna'), a(3, null, 'Isıl işlem')], 1, 102), { yok: 'fason', adim: { opNo: 30, ad: 'Isıl işlem' }, cikisOpNo: 20 });
+    assert.deepEqual(sonrakiIstasyon([a(1, 1, 'Torna'), a(2, null, 'Kaplama')], 1, 101), { yok: 'fason', adim: { opNo: 20, ad: 'Kaplama' }, cikisOpNo: 10 });
     assert.deepEqual(sonrakiIstasyon([a(1, 1, 'Torna'), a(2, 2, 'Freze')], 1, 101), { istasyonId: 2, opNo: 20 });
     assert.deepEqual(sonrakiIstasyon([a(1, 1, 'Torna'), a(2, 2, 'Freze'), a(3, 1, 'Torna')], 1, null), { yok: 'son-adim' }, 'statüsüz parça istasyondaki son adımdadır');
   });
   test('fason, son adım ve rota dışı ayrı nedenle döner', () => {
-    assert.deepEqual(sonrakiIstasyon(adimlar, 2, 130), { yok: 'fason', adim: { opNo: 40, ad: null } });
+    assert.deepEqual(sonrakiIstasyon(adimlar, 2, 130), { yok: 'fason', adim: { opNo: 40, ad: null }, cikisOpNo: 30 });
     assert.deepEqual(sonrakiIstasyon(adimlar, 3, null), { yok: 'son-adim' });
     assert.deepEqual(sonrakiIstasyon(adimlar, 9, null), { yok: 'rota-disi' });
     assert.deepEqual(sonrakiIstasyon(adimlar, 1, 999), { yok: 'rota-disi' }, 'bu istasyonun adımına ait olmayan statü');
     assert.deepEqual(sonrakiIstasyon(adimlar, 1, null), { istasyonId: 2, opNo: 30 }, 'statüsüz parça istasyondaki son adımdan çıkar');
+  });
+});
+
+describe('4570 teslimsiz üretim etiketi', () => {
+  test('T1 etiketsiz kalan sepetteki eksi açık etiketli pay; pay sepeti aşarsa sıfır', () => {
+    assert.equal(etiketsizKalan('399.000', '150'), 249000n);
+    assert.equal(etiketsizKalan('399', '399'), 0n);
+    assert.equal(etiketsizKalan('100', '150'), 0n, 'etiketi fazla: kalan eksiye inmez');
+  });
+  test('adet: verilmezse kalanın tamamı; kalanı aşan, sıfır ya da kalan yoksa ileti', () => {
+    assert.deepEqual(uretimEtiketiAdedi('399', '150', undefined), { miktar: 249000n });
+    assert.deepEqual(uretimEtiketiAdedi('399', '150', '100'), { miktar: 100000n });
+    assert.deepEqual(uretimEtiketiAdedi('399', '150', '249'), { miktar: 249000n });
+    assert.deepEqual(uretimEtiketiAdedi('399', '150', '250'), { hata: 'Bu satırın etiketsiz kalanı 249.' });
+    assert.deepEqual(uretimEtiketiAdedi('399', '399', undefined), { hata: 'Bu satırın etiketsiz kalanı 0.' });
+  });
+  test('T2 teslim açık etiketli paydan önce düşer; eski etiket önce, kalan etiketsiz', () => {
+    assert.deepEqual(etiketPayiDagit(100000n, [{ etiketId: 1, acik: 150000n }]), { baglar: [{ etiketId: 1, miktar: 100000n }], etiketsiz: 0n });
+    assert.deepEqual(etiketPayiDagit(200000n, [{ etiketId: 1, acik: 150000n }]), { baglar: [{ etiketId: 1, miktar: 150000n }], etiketsiz: 50000n });
+    assert.deepEqual(etiketPayiDagit(120000n, [{ etiketId: 7, acik: 100000n }, { etiketId: 3, acik: 50000n }, { etiketId: 5, acik: 0n }]),
+      { baglar: [{ etiketId: 3, miktar: 50000n }, { etiketId: 7, miktar: 70000n }], etiketsiz: 0n }, 'kimlik sırası: eski önce; payı biten atlanır');
+    assert.deepEqual(etiketPayiDagit(30000n, []), { baglar: [], etiketsiz: 30000n });
   });
 });
 
@@ -788,6 +811,10 @@ describe('DEP-55 geri düşme kodları', () => {
   test('soru 104 a: satın alma kabulü sipariş satırı ister; sipariş satırı yalnız satın almada', () => {
     assert.match(siparisBagiEngeli('satin_alma', null) ?? '', /"diğer" türüyle/);
     assert.equal(siparisBagiEngeli('satin_alma', 5), null);
+    // 4560 D3: fason işinden dönüş siparişsiz yazılır (bağ bekler); fasonsuz satın alma yine sipariş ister.
+    assert.equal(siparisBagiEngeli('satin_alma', null, true), null);
+    assert.match(siparisBagiEngeli('diger', null, true) ?? '', /yalnız satın alma/);
+    assert.match(siparisBagiEngeli('satin_alma', null, false) ?? '', /"diğer" türüyle/);
     assert.equal(siparisBagiEngeli('diger', null), null);
     assert.equal(siparisBagiEngeli('iade', null), null);
     assert.match(siparisBagiEngeli('diger', 5) ?? '', /yalnız satın alma/);

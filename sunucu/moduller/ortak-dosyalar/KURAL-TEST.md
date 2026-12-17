@@ -64,3 +64,12 @@ Test adları başlığın başıdır.
 | FS-6 Sistem yüklemesi düzeye takılmaz; içerik çağıranın olmalı | `FS-6` | başkasının özeti reddedilir, klasör de açılmaz |
 | FS-7 Bölüm adı değişince klasör adı izler; çakışma bölüm kaydını durdurmaz | `FS-7` | çakışmada `{ tamam: false }` |
 | FS-9 Seçicide form ağacı dar değil (her rol görür) | `form-sablonlari.test.ts` `FS-9` | kural kaldırılınca dar=true |
+| SA-1 Göç: anahtar yalnız talep klasöründe, kök tektir; açılamayan tablosu anahtar ya da kimlik taşır | `satin-alma-klasoru.test.ts` `SA-1` | kısıt kaldırılınca ikinci kök girer |
+| SA-0 Üst düzeyde aynı adlı kişi klasörü varken kök açılmaz, satın alma işlemi sürer | `SA-0` | 409 iletisi yerine klasör açılır |
+| SA-2 Kök ve talep klasörü ilk yazmada açılır; eşzamanlı yazma tek klasör | `SA-2`, `SA-2b` | ikinci talep klasörü |
+| SA-3 Aynı içerik yeni sürüm açmaz, farklı içerik açar | `SA-3` | sürüm 2 |
+| SA-4/5 Kitle fiyat hakkından; satır hak vermez; rolü düşen göremez | `SA-4`, `SA-5` | depo 404 yerine 200 |
+| SA-6 Yazma reddi işlemi durdurmaz; açılamayan satırı ve yeniden dene | `SA-6` | işlem 409, depo 403 yerine 200 |
+| SA-7 İptal arşivler, geri alma çıkarır | `SA-7`, `satin-alma.test.ts` 3404 | arşiv bayrağı değişmez |
+| SA-8 Dosya adı temizlenir, uzantı korunur, 120 karakter | `SA-8` | uzantı kesilir |
+| SA-9 Fiyat işlemleri satın alma modülüyle eşit | `SA-9` | liste ayrışır |

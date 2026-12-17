@@ -4,6 +4,9 @@ import { Dugme, Rozet, Simge, Tablo, useIzgaraListesi, useTelefon, type RozetTon
 import type { EmirYonu } from '../ayarlar/alanlar.ts';
 import type { PlanlamaCalismasi } from '../tipler.ts';
 import { EtkiBolumu, useEtki } from './etki.tsx';
+import { isSatirlari } from './is-gorunumu.ts';
+import { PlanSirasiBakis } from './PlanSirasiBakis.tsx';
+import { SIRA_BAKISLARI, SIRA_KIPLERI, TERCIH_ANAHTARI, islerEmreGore, tercihCoz, type SiraBakisi, type SiraKipi, type SiraTercihi } from './plan-sirasi-bakis.ts';
 import { EMIR_SAYFASI, uretimEmriKimligi, useHazirlik } from './hazirlik.ts';
 import { SUREN_TASIMA, sureYaz, type EmirDurumu, type KokpitEmri, type KokpitModeli } from './kurallar.ts';
 import { KAYNAK_ADI, adimSatirlari, kaynakBaslangici, type AdimSatiri } from './plan-sirasi-adim.ts';
@@ -26,7 +29,7 @@ const SIRA_ANAHTARI = 'coremes.kokpit-plan-sirasi';
 // değişir. Sıra kesindir (termin ve öncelik kuralının önüne geçer); taslağa yazılır, etkisi Uygula'dan önce yazar, Geri al ile döner.
 export interface PlanSirasiOzellikleri {
   c: PlanlamaCalismasi;
-  m: Pick<KokpitModeli, 'isler' | 'tezgahlar' | 'acik' | 'simdi'>;
+  m: Pick<KokpitModeli, 'isler' | 'tezgahlar' | 'acik' | 'simdi'> & Partial<Pick<KokpitModeli, 'bas' | 'bugun'>>;
   kartlar: readonly SiraKarti[];
   // 4361: emrin sütun bilgileri (tür, ana emir, malzeme, sipariş adedi, proje); yoksa yalnız plandaki ürün adı.
   bilgiler?: ReadonlyMap<string, EmirBilgisi>;
@@ -50,6 +53,9 @@ export interface PlanSirasiOzellikleri {
   bolAc?: ((isId: string, parca: number) => void) | null;
   // 4288: Planda böl paneli açıkken adımı ve seçilen parça sayısı; seçici paneldeki sayıyı "taslak" diye gösterir.
   bolAcik?: { isId: string; parca: number } | null;
+  // 4568: tam sayfa (Kokpit Gantt'ı gizler, liste sayfayla kayar); verilmezse düğme yok.
+  tam?: boolean;
+  tamSec?: ((tam: boolean) => void) | null;
 }
 
 const TON: Record<EmirDurumu, RozetTonu> = { gec: 'hata', risk: 'uyari', plansiz: 'uyari', iyi: 'tamam' };
@@ -59,9 +65,11 @@ const durumYazisi = (s: Pick<SiraSatiri, 'durum' | 'gecikme'>): string => (s.dur
 const turAdi = (t: string | null): string => (t === null ? '' : (EMIR_TURU_ADLARI as Record<string, string>)[t] ?? t);
 
 type Tutulan = { anahtar: string; kart: string; emir: string | null };
+const BAKIS_SIMGE: Readonly<Record<SiraBakisi, 'list' | 'box' | 'cpu'>> = { emir: 'list', siparis: 'box', istasyon: 'cpu' };
+const KIP_SIMGE: Readonly<Record<SiraKipi, 'grid' | 'kanban'>> = { tablo: 'grid', kanban: 'kanban' };
 type Birak = { anahtar: string; once: boolean };
 
-export function PlanSirasi({ c, m, kartlar, bilgiler, suzgecli, zaman, taslak, yazabilir, mesgul, secim, secimYaz, yerlestir, bastanKur, bildir, tasi = null, bolAc = null, bolAcik = null }: PlanSirasiOzellikleri) {
+export function PlanSirasi({ c, m, kartlar, bilgiler, suzgecli, zaman, taslak, yazabilir, mesgul, secim, secimYaz, yerlestir, bastanKur, bildir, tasi = null, bolAc = null, bolAcik = null, tam = false, tamSec = null }: PlanSirasiOzellikleri) {
   const elle = useMemo(() => elleSira(c), [c]);
   const telefon = useTelefon();
   const sk = useMemo(() => siraliKartlar(kartlar, m.isler, elle), [kartlar, m.isler, elle]);
@@ -83,7 +91,20 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, suzgecli, zaman, taslak, y
   // Tablo süzgeci ya da sıralaması açıkken de sıra değişmez; aşağıda ızgaradan sonra eklenir (hücreler çizimde okur).
   let siraNedeni = c.plan === null ? 'Henüz plan yok; önce planı kurun.' : suzgecli ? 'Sırayı değiştirmek için süzgeci ve aramayı kaldırın.' : null;
   let tasinabilir = !siraKapali && !suzgecli;
-  const acik = acik0 || secim.size > 0 || etkide;
+  const acik = acik0 || secim.size > 0 || etkide || tam;
+  // 4568: bakış (Emirler, Siparişler, İstasyonlar) ve kip (Tablo, Kanban); bu tarayıcıda hatırlanır.
+  const [tercih, setTercih] = useState<SiraTercihi>(() => { try { return tercihCoz(localStorage.getItem(TERCIH_ANAHTARI)); } catch { return tercihCoz(null); } });
+  const tercihSec = (y: Partial<SiraTercihi>): void => { const t = { ...tercih, ...y }; setTercih(t); try { localStorage.setItem(TERCIH_ANAHTARI, JSON.stringify(t)); } catch { /* yalnız bu oturumda */ } };
+  const emirTablosu = tercih.bakis === 'emir' && tercih.kip === 'tablo';
+  const isler = useMemo(() => (emirTablosu ? [] : isSatirlari({ ...m, bas: m.bas ?? 0 }, kartlar)), [emirTablosu, m, kartlar]);
+  const islerEmre = useMemo(() => islerEmreGore(isler), [isler]);
+  // Tam sayfa Esc ile kapanır (açık menü ya da sıra no yazımı önce kapanır).
+  useEffect(() => {
+    if (!tam || !tamSec) return undefined;
+    const tus = (ev: globalThis.KeyboardEvent): void => { if (ev.key === 'Escape' && !ev.defaultPrevented && menu === null && siraNo === null) tamSec(false); };
+    window.addEventListener('keydown', tus);
+    return () => { window.removeEventListener('keydown', tus); };
+  }, [tam, tamSec, menu, siraNo]);
 
   const uygulaSira = (x: SiraIstegi | null, yazi: string): void => {
     if (x === null || !tasinabilir) return;
@@ -349,14 +370,33 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, suzgecli, zaman, taslak, y
 
   if (satirlar.length === 0) return null;
   return (
-    <section className="tc-pyq-ps" aria-label="Plan sırası">
+    <section className="tc-pyq-ps" aria-label="Plan sırası" data-ps-tam={tam ? '' : undefined} data-ps-bakis={tercih.bakis} data-ps-kip={tercih.kip}>
       <header className="tc-pyq-ps-ust">
         <h3>
           <button type="button" className="tc-pyq-ps-ac" aria-expanded={acik} aria-controls={acik ? 'tc-pyq-ps-icerik' : undefined} disabled={acik && !acik0} onClick={() => { acSec(!acik0); }}>
             <Simge ad="chev-right" boyut="k" /><Simge ad="list" boyut="k" />Plan sırası<small>{`${String(emirSayisi)} emir${elle.length > 0 ? ` · ${String(elle.length)} elle` : ''}`}</small>
           </button>
         </h3>
-        {acik && <small>{siraNedeni ?? (yazabilir ? 'Tutamakla sürükleyin ya da ↑ ↓. Elle sıra termin ve öncelikten önce gelir; taslağa girer, Geri al ile döner.' : 'Planı yalnız yazabilen kişi değiştirir.')}</small>}
+        {acik && (
+          <span className="tc-pyq-ps-denetim">
+            <span className="tc-pyq-seg tc-pyq-ps-bakis" role="group" aria-label="Plan sırası bakışı">
+              {SIRA_BAKISLARI.map(([k, ad]) => (
+                <button type="button" key={k} data-ps-bakis={k} aria-pressed={tercih.bakis === k} title={k === 'emir' ? 'Üretim emirleri' : undefined} onClick={() => { tercihSec({ bakis: k }); }}><Simge ad={BAKIS_SIMGE[k]} boyut="k" /><span>{ad}</span></button>
+              ))}
+            </span>
+            <span className="tc-pyq-seg tc-pyq-ps-kip" role="group" aria-label="Plan sırası kipi">
+              {SIRA_KIPLERI.map(([k, ad]) => (
+                <button type="button" key={k} data-ps-kip={k} aria-pressed={tercih.kip === k} onClick={() => { tercihSec({ kip: k }); }}><Simge ad={KIP_SIMGE[k]} boyut="k" /><span>{ad}</span></button>
+              ))}
+            </span>
+            {tamSec && (
+              <button type="button" className="tc-pyq-kucuk tc-pyq-ps-tam" data-ps-tam="" aria-pressed={tam} title={tam ? 'Plan sırasını küçült (Esc)' : 'Plan sırasını tam sayfada aç'} onClick={() => { tamSec(!tam); }}>
+                <Simge ad={tam ? 'fit' : 'expand'} boyut="k" /><span>{tam ? 'Küçült' : 'Tam sayfa'}</span>
+              </button>
+            )}
+          </span>
+        )}
+        {acik && <small>{tercih.bakis === 'istasyon' ? 'İstasyon kuyrukları plan başlangıcına göre; makine Emirler tablosunda ya da Gantt\'ta değişir.' : tercih.kip === 'kanban' ? `Aşama sahadan gelir; sıra Tablo'da değişir.${tercih.bakis === 'emir' && yazabilir ? ' Karta basınca emir seçilir.' : ''}` : siraNedeni ?? (yazabilir ? (tercih.bakis === 'siparis' ? 'Siparişi ↑ ↓ ile taşıyın. Elle sıra termin ve öncelikten önce gelir; taslağa girer, Geri al ile döner.' : 'Tutamakla sürükleyin ya da ↑ ↓. Elle sıra termin ve öncelikten önce gelir; taslağa girer, Geri al ile döner.') : 'Planı yalnız yazabilen kişi değiştirir.')}</small>}
         {acik && yazabilir && elle.length > 0 && (
           <button type="button" className="tc-pyq-kucuk" disabled={!tasinabilir} onClick={() => { uygulaSira(elleSirayiKaldir(sk, m.isler), 'Elle sıra kalkar; emirler kuralla dizilir.'); }}>Elle sırayı kaldır</button>
         )}
@@ -407,13 +447,18 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, suzgecli, zaman, taslak, y
         </div>
       )}
       {birakIpucu !== null && <p className="tc-pyq-ps-ipucu" role="status">{birakIpucu}</p>}
-      <div className="tc-pyq-ps-liste" ref={liste} onDragOver={(ev) => { const x = satirOf(ev); if (x) ustunde(ev, x); }} onDrop={(ev) => { const x = satirOf(ev); if (x) birakildi(ev, x); }}>
+      {!emirTablosu && (
+        <PlanSirasiBakis bakis={tercih.bakis} kip={tercih.kip} m={m} sk={sk} satirlar={satirlar} isler={isler} islerEmre={islerEmre} zaman={zaman}
+          secim={secim} secKapa={yazabilir ? secKapa : null} planliSiparis={P.length}
+          siparisTasi={tasinabilir ? kartaTasi : null} />
+      )}
+      {emirTablosu && <div className="tc-pyq-ps-liste" ref={liste} onDragOver={(ev) => { const x = satirOf(ev); if (x) ustunde(ev, x); }} onDrop={(ev) => { const x = satirOf(ev); if (x) birakildi(ev, x); }}>
         <Tablo etiket="Plan sırası" kip="kayit" sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(s) => s.anahtar}
           siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} izgara={izgara.izgara}
           arac={{ gorunum: izgara.gorunum, csv: { ad: 'kokpit-plan-sirasi', satirlar: gorunen } }}
           bosMesaj="Sütun süzgeciyle eşleşen emir yok" bosEylem={izgara.suzuluyor ? <Dugme simge="x" onClick={izgara.suzgeciTemizle}>Süzgeci temizle</Dugme> : undefined}
           ayrinti={(s) => (emirOf(s) === null ? null : <AdimTablosu e={emirOf(s)!} m={m} zaman={zaman} yazabilir={yazabilir} kilitli={taslak === null || mesgul} tasi={tasi ? kaynakTasi : null} bolAc={bolAc} bolAcik={bolAcik} />)} />
-      </div>
+      </div>}
       </div>)}
     </section>
   );

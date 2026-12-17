@@ -685,6 +685,18 @@ export async function sonSurumIskontosu(db: Db, teklifId: number): Promise<{ isk
   );
 }
 
+// 4576 a: kabulü geri alır; kabul sürümü ve sipariş bağı boşalır (durum kısıtları), gerekçe teklif notuna yazılır.
+export function teklifKabulGeriAlYaz(
+  db: Db, id: number, g: { hedef: TeklifDurumu; surum: number; kisiId: number; not: string },
+): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `UPDATE siparisler_teklif
+        SET durum = $2, not_metni = $3, kabul_surumu = NULL, siparis_id = NULL, guncelleyen_id = $4, guncelleme = now(), surum = surum + 1
+      WHERE id = $1 AND surum = $5 RETURNING id`,
+    [id, g.hedef, g.not, g.kisiId, g.surum],
+  );
+}
+
 export function teklifDurumYaz(
   db: Db, id: number,
   g: { hedef: TeklifDurumu; surum: number; kisiId: number; not: string | null; kabulSurumu: number | null; siparisId: number | null },

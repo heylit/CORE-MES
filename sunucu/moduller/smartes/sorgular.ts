@@ -193,6 +193,15 @@ export function kapanacaklar(db: Db, listedekiler: readonly number[], simdi: Dat
   );
 }
 
+// 4578: Hazırlık kapanış/adet denetimi için son gönderilen ya da kapatılan iş emirleri (salt okuma).
+export function sonGidenler(db: Db, bas: Date, sinir: number): Promise<{ no: string; durum: 'gonderildi' | 'kapandi'; ozet: string | null }[]> {
+  return db.sorgu(
+    `SELECT smartes_is_emri_no AS no, durum, ozet FROM smartes_giden
+     WHERE durum IN ('gonderildi', 'kapandi') AND son_deneme >= $1 ORDER BY son_deneme DESC, is_emri_id LIMIT $2`,
+    [bas, sinir],
+  );
+}
+
 // 4529 D2: özetinde `imi` geçen (16.12 numarasız gönderilmiş) kapanmamış satırlar.
 export function eskiBicimGidenler(db: Db, imi: string): Promise<GidenSatiri[]> {
   return db.sorgu<GidenSatiri>(
@@ -1610,19 +1619,39 @@ export async function aynaSilinenleriKapat(db: Db, tamBaslangic: Date, alt: Date
 /* ---------------- 4531 D3: aynadan CORE emri ---------------- */
 
 // Bekleyen satırı olan grupların bütün satırları (silinmiş dahil; karar kuralı ayıklar). Grup takip numarası, yoksa iş emri numarası.
-const alimGrubu = (t: string): string => `coalesce(nullif(btrim(${t}takip_no), ''), btrim(${t}smartes_no))`;
+// 4584: grup iş emri numarasıdır (kurallar alimGrubu ile aynı ifade).
+const alimGrubu = (t: string): string => `btrim(${t}smartes_no)`;
 // 4556: grup bir kez: tek grubun satırları ($2) ya da bekleyen ilk N grup ($1).
-export async function alimSatirlari(db: Db, grupSiniri: number, tekGrup: string | null = null): Promise<(AlimSatiri & { grup: string })[]> {
+// 4584: son kararı "yok-say" olan grup; tur bunları almaz (tek grup istendiğinde servis ayrıca bakar).
+const YOK_SAYILAN = `(SELECT DISTINCT ON (grup) grup, tur FROM smartes_eksik_karari ORDER BY grup, id DESC)`;
+export async function alimSatirlari(
+  db: Db, grupSiniri: number, tekGrup: string | null = null, yokSayilanlarDahil = false,
+): Promise<(AlimSatiri & { grup: string })[]> {
   const r = await db.sorgu<Omit<AlimSatiri, 'smartesId' | 'adet'> & { smartesId: string; adet: string | null; grup: string }>(
-    `WITH g AS (SELECT DISTINCT ${alimGrubu('')} AS grup FROM smartes_is_emri
-                 WHERE ($2::text IS NULL AND durum = 'bekliyor' AND NOT silindi) OR ${alimGrubu('')} = $2 ORDER BY 1 LIMIT $1)
+    `WITH y AS (SELECT grup FROM ${YOK_SAYILAN} k WHERE k.tur = 'yok-say'),
+          g AS (SELECT DISTINCT ${alimGrubu('')} AS grup FROM smartes_is_emri
+                 WHERE ($2::text IS NULL AND durum = 'bekliyor' AND NOT silindi AND ($3 OR ${alimGrubu('')} NOT IN (SELECT grup FROM y)))
+                    OR ${alimGrubu('')} = $2 ORDER BY 1 LIMIT $1)
      SELECT e.smartes_id::text AS "smartesId", e.smartes_no AS no, e.takip_no AS "takipNo", e.stok, e.operasyon, e.adet::text AS adet, e.termin,
             e.pasif, e.bitti, e.silindi, e.durum, e.ham, ${alimGrubu('e.')} AS grup
        FROM smartes_is_emri e JOIN g ON g.grup = ${alimGrubu('e.')}
       ORDER BY grup, e.smartes_id`,
-    [grupSiniri, tekGrup],
+    [grupSiniri, tekGrup, yokSayilanlarDahil],
   );
   return r.map((x) => ({ ...x, smartesId: Number(x.smartesId), adet: x.adet === null ? null : Number(x.adet) }));
+}
+
+export interface EksikKarari { grup: string; tur: 'yok-say' | 'geri-al'; gerekce: string | null; kisiId: number; zaman: Date }
+export async function sonEksikKararlari(db: Db, gruplar: readonly string[]): Promise<Map<string, EksikKarari>> {
+  if (gruplar.length === 0) return new Map();
+  const r = await db.sorgu<EksikKarari>(
+    `SELECT DISTINCT ON (grup) grup, tur, gerekce, kisi_id AS "kisiId", zaman FROM smartes_eksik_karari WHERE grup = ANY($1::text[]) ORDER BY grup, id DESC`,
+    [[...new Set(gruplar)]],
+  );
+  return new Map(r.map((x) => [x.grup, x]));
+}
+export async function eksikKarariYaz(db: Db, k: Omit<EksikKarari, 'zaman'>): Promise<void> {
+  await db.sorgu('INSERT INTO smartes_eksik_karari (grup, tur, gerekce, kisi_id) VALUES ($1, $2, $3, $4)', [k.grup, k.tur, k.gerekce, k.kisiId]);
 }
 
 export async function alimEksikleriYaz(db: Db, eksikler: ReadonlyMap<number, readonly string[]>): Promise<void> {
@@ -1680,9 +1709,16 @@ export async function eksikGrupSay(db: Db): Promise<number> {
        HAVING bool_or(durum = 'bekliyor' AND NOT silindi AND NOT pasif AND NOT bitti) AND NOT bool_or(durum IN ('alindi', 'core'))) g`))?.n ?? 0;
 }
 // Sekmenin satırları için ek alanlar (alım satırında yok): istasyon, makine, üretilen, aynadaki eksikler.
-export async function eksikSatirAyrintilari(db: Db, smartesIdleri: readonly number[]): Promise<Map<number, { istasyon: string | null; makine: string | null; uretilen: number | null; eksikler: string[] }>> {
+export interface EksikSatirAyrintisi {
+  istasyon: string | null; makine: string | null; adet: number | null; uretilen: number | null; eksikler: string[];
+  isEmriTarihi: Date | null; smartesGuncelleme: Date | null; ilkOkuma: Date;
+}
+export async function eksikSatirAyrintilari(db: Db, smartesIdleri: readonly number[]): Promise<Map<number, EksikSatirAyrintisi>> {
   if (smartesIdleri.length === 0) return new Map();
-  const r = await db.sorgu<{ id: string; istasyon: string | null; makine: string | null; uretilen: string | null; eksikler: string[] }>(
-    'SELECT smartes_id::text AS id, istasyon, makine, uretilen::text AS uretilen, eksikler FROM smartes_is_emri WHERE smartes_id = ANY($1::bigint[])', [smartesIdleri]);
-  return new Map(r.map((x) => [Number(x.id), { istasyon: x.istasyon, makine: x.makine, uretilen: x.uretilen === null ? null : Number(x.uretilen), eksikler: x.eksikler }]));
+  const r = await db.sorgu<{ id: string; adet: string | null; uretilen: string | null } & Omit<EksikSatirAyrintisi, 'adet' | 'uretilen'>>(
+    `SELECT smartes_id::text AS id, istasyon, makine, adet::text AS adet, uretilen::text AS uretilen, eksikler, is_emri_tarihi AS "isEmriTarihi",
+            smartes_guncelleme AS "smartesGuncelleme", ilk_okuma AS "ilkOkuma"
+       FROM smartes_is_emri WHERE smartes_id = ANY($1::bigint[])`, [smartesIdleri]);
+  const sayi = (d: string | null) => (d === null ? null : Number(d));
+  return new Map(r.map(({ id, adet, uretilen, ...x }) => [Number(id), { ...x, adet: sayi(adet), uretilen: sayi(uretilen) }]));
 }

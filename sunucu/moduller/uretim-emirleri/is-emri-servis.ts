@@ -34,7 +34,7 @@ import { projeGetir, projeSecenekleri } from '../projeler/disari.ts';
 import { emrinHazirlikGorevleriniAc, isEmriHazirligiEkle } from './hazirlik-gorevi.ts';
 import { kalemTakviminiKilitle, siparisAyrintisi, siparisinSatirOzetleri, siparisKilitliAyrinti, siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import {
-  adimSonKurulumAni, EMIR_YOK, IKAME_BASKA, IKAME_BILESEN_YOK, IKAME_CAKISMA, IS_EMRI_YOK, KAYNAK_YOK, acikEmirIhlali, arsivdeFasonDonusuAcik, adimliOzetSay, adimliIptalIhlali, hataliDurduMu, kaynakSuresi, fasonDonusIhlali, fasonGidisIhlali, fasonTamamIhlali,
+  adimSonKurulumAni, EMIR_YOK, IKAME_BASKA, IKAME_BILESEN_YOK, IKAME_CAKISMA, IS_EMRI_YOK, KAYNAK_YOK, acikEmirIhlali, arsivdeFasonDonusuAcik, adimliOzetSay, adimliIptalIhlali, hataliDurduMu, kaynakSuresi, fasonDonusIhlali, fasonGidisAsimi, fasonGidisAsimMetni, fasonGidisIhlali, fasonTamamIhlali, FASON_GIDIS_ASIMI,
   gorunenDurum, guvenliUygula, isEmriFarki, rotayiEmreCevir, oneDusenYeniAdimlar, yeniAdimOndeIletisi, isEmirleriIhlali, kaynakDegisimIhlali, adayListesiIhlali, ADAY_BIRINCIL, isEmriDuzenlemeIhlali, emirDuzenlemeIhlali, DUZENLE_BEKLEYENDE, EMIR_TESLIM_BAGLI, kisininIstasyonu, siparisSatiriIhlali, oncelikDegisimIhlali, turDegisimIhlali, TUR_PROJESIZ, partiTuruIhlali, farkliRotaliBolmeIhlali, farkliRotaYururlukteDegilIletisi, farkliRotaRezerveliIletisi, kalemTeslimi, fazlaAcilisUyarisi, partiIhlali, teslimBaglaIhlali, malzemeIhtiyaci, planaAlIhlali, siradakiFasonAdimi, siradakiIsEmri, teslimIhlali,
   BIRLESME_ADIMI_YOK, BIRLESME_PLANI_KOLDA, BOLME_ADET, BOLME_ADIM_YOK, BOLME_BASLAMIS, DAGITIM_ACIK_KOL, PARTI_BOL_KAPALI, UST_KAYIT_ISLEM, dagitimIhlali, ustKaydinGorunenDurumu, ustKaydinOzeti, dagitimSonrasiAna, BOLME_BIRLESME_ADIMI, BOLME_URETILMIS, EK_ADIM_OP, birlesmeBeklemeIhlali, birlesmePlaniIhlali, birlesmePlaniKaldirIhlali, birlestirmeIhlali, bolmeIhlali, ekAdimIhlali,
   ekAdimKaldirIhlali, kartAdimi, kartDagilimi, type KartDagilimi, kartSiniri, kolBaslamaIhlali, kolEmirNo, refakatIhlali, refakatQrMetni,
@@ -52,7 +52,8 @@ import { smartesEmriEngeli } from './smartes-kaynagi.ts';
 import { TAKVIM_DAGITIMI_TUTMADI, TAKVIM_SATIRI_BAGLI, TAKVIM_SATIRI_YABANCI, dagitilmamisTakvim, rotaBekliyorIhlali, takvimBagiIhlali, takvimVarsayilani } from './siparis-acilisi-kurallar.ts';
 import { dilimUstEmirleri } from './sorgular/ust-emir/sorgular.ts';
 import { etkinGirisler as gecmisGirisleri } from './sorgular/gecmis-giris/sorgular.ts';
-import { kuralEtkisiyleGec } from './kural-gecisi.ts';
+import { elleEngelKipleri, kuralEtkisiyleGec } from './kural-gecisi.ts';
+import { elleEngelOnayiMetni } from './elle-hareket-kurallar.ts';
 import { smartesSahibiAdimlar } from './smartes-sahibi.ts';
 import type { AdimDugumu, AdimUretimBilgisi } from './disari.ts';
 import type { AltPartiSatiri, FasonHareketiSatiri, IsEmriSatiri, IsEmriYazisi, UstEmirSatiri } from './sorgular.ts';
@@ -682,6 +683,7 @@ function ozet(
     parti: { ustEmirId: e.ustEmirId, bolunmeSira: e.bolunmeSira, altEmirIdleri, birlestigiEmirId: e.birlestigiEmirId, birlesmeOpNo: e.birlesmeOpNo },
     kaynakRotaRevizyonId: e.kaynakRotaRevizyonId, parcaRevizyonu: parcaRevizyonuOf(e), emirTuru: e.emirTuru, projeId: e.projeId, siparisSatiriId: e.siparisSatiriId,
     teslimBagli: e.teslimBagli, siparisPartiId: e.siparisPartiId, siparisTakvimId: e.siparisTakvimId, rotaBekliyor: e.rotaBekliyor,
+    smartesKaynakli: e.acilisKaynagi === 'smartes',
     ustKayit: e.ustKayit, partiOzeti: e.ustKayit ? partiOzeti : null, adimSayisi: kendi.length, tamamAdim: kendi.filter((i) => i.durum === 'tamam').length,
     siradaki: sira === null ? null : {
       id: sira.id, opNo: sira.opNo, ad: sira.ad, durum: sira.durum, kaynak: kaynakAdi(ad, sira), istasyon: istasyonAdi(ad, sira.istasyonId),
@@ -1463,9 +1465,13 @@ export async function siradakiFason(db: Db, emirId: number): Promise<SiradakiFas
   };
 }
 
-export async function fasonGidis(db: Db, kullanici: Kullanici, emirId: number, isEmriId: number, adet: number): Promise<{ hareketId: number; tasinamayan: number | null }> {
+// 4560 (karar 17.12 madde 3): engelOnayi taşıyan elle gidiş (Üretim akışı fason satırı) gönderilebilir adedi Uyarıyla geç'te aşabilir.
+// Alanı taşımayan gidiş (Fasona gönder penceresi), sevkiyat ve doğrudan sevk bu yolu almaz; aşımda bugünkü gibi durur.
+export async function fasonGidis(
+  db: Db, kullanici: Kullanici, emirId: number, isEmriId: number, adet: number, engelOnayi?: boolean,
+): Promise<{ hareketId: number; tasinamayan: number | null }> {
   const kisiId = islemDenetle(kullanici, ['uretim-emirleri.fason']);
-  return fasonGidisiKaydet(db, kisiId, emirId, isEmriId, adet, null);
+  return fasonGidisiKaydet(db, kisiId, emirId, isEmriId, adet, null, undefined, engelOnayi === undefined ? undefined : { engelOnayi });
 }
 
 // Sevkiyat Tüm işler (960): depo çıkışı fason gidişini bu yoldan yazar; yetki çağıranın ucunda, kurallar elle gidişle aynı.
@@ -1494,10 +1500,16 @@ export const fasonGidisiDogrudan = (db: Db, kisiId: number, g: { uretimEmriId: n
 
 async function fasonGidisiKaydet(
   db: Db, kisiId: number, emirId: number, isEmriId: number, adet: number, sevkKalemiId: number | null, dogrudanSevk?: FasonHareketiOlayi['dogrudanSevk'],
+  elle?: { engelOnayi: boolean },
 ): Promise<{ hareketId: number; tasinamayan: number | null }> {
   const { e, isEmri, hepsi, durum, oncekiIsEmriId } = await fasonBaglami(db, emirId, isEmriId);
   const ihlal = fasonGidisIhlali(durum, adet);
-  if (ihlal !== null) throw cakisma(ihlal);
+  // 4560: yalnız gönderilebilir aşımı elle engeldir; ayar Durdur'sa ya da yol elle değilse bugünkü ret sürer. Onaysız istek tek 409 ile
+  // engeli döner (elle girişle aynı biçim), hiçbir şey yazılmaz.
+  const asim = ihlal === FASON_GIDIS_ASIMI && elle !== undefined && (await elleEngelKipleri(db)).get('fason-gidis-asimi') === 'uyar' ? fasonGidisAsimi(durum, adet) : 0;
+  const asimMetni = asim > 0 ? fasonGidisAsimMetni(durum, adet) : '';
+  if (asim > 0 && elle?.engelOnayi !== true) throw cakisma(elleEngelOnayiMetni(1), { elleEngelleri: [{ kod: 'fason-gidis-asimi', metin: asimMetni }] });
+  if (ihlal !== null && asim === 0) throw cakisma(ihlal);
   // 1208: GKK'sız açılmış emir ilk gidişte otomatik GKK'sını alır (adım bitmemiş, arkası başlamamış).
   await otomatikGkkKoy(db, kisiId, emirId);
   if (isEmri.durum === 'bekliyor') await kolAdimiBaslarMi(db, e, isEmri);
@@ -1511,8 +1523,14 @@ async function fasonGidisiKaydet(
   const statuFasonu = rotaKontrollu(e.kontrolModeli) ? disKontrolunFasonu(hepsi, isEmri) : undefined;
   const olay: FasonHareketiOlayi = {
     hareketId, oncekiIsEmriId, kisiId, sevkKalemiId, ...(dogrudanSevk === undefined ? {} : { dogrudanSevk }), ...(statuFasonu === undefined ? {} : { statuOpNo: statuFasonu.opNo }),
+    ...(asim > 0 ? { asimEksi: asim } : {}),
   };
   await fasonHareketiBildir(db, olay);
+  if (asim > 0) {
+    await s.kuralGecisiEkle(db, {
+      uretimEmriId: emirId, isEmriId, kisiId, kural: 'fason-gidis-asimi', kip: 'elle', eylem: 'sayim', gerekce: null, ayrinti: asimMetni.slice(0, 1000), makineIdleri: [],
+    });
+  }
   return { hareketId, tasinamayan: olay.tasinamayan ?? null };
 }
 

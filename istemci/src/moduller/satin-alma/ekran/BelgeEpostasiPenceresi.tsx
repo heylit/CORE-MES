@@ -9,7 +9,7 @@ import type { BelgeEpostasiGecmisiCevabi, BelgeEpostasiGonderGovdesi, BelgeEpost
 import { CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, OnayPenceresi, Pencere, Rozet, Simge, useBildirim } from '../../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../../ortak/veri/api.ts';
 import { DosyaHatasi, dosyaYukle, kaydet } from '../../../ortak/veri/dosya-aktarimi.ts';
-import { belgePdfAl, type BelgePdfKaynagi } from '../merkez/belge-pdf.ts';
+import { belgePdfAl, belgeyiOrtakDosyayaKaydet, type BelgePdfKaynagi } from '../merkez/belge-pdf.ts';
 import { teklifIstendiIsaretle } from '../merkez/ui.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi, yenidenDenenebilirMi } from '../../../ortak/veri/istek-kimligi.ts';
@@ -230,7 +230,7 @@ function Form({ istek, h, onceki, kapat }: { istek: BelgeEpostasiIstegi; h: Belg
     try {
       const d = await belgePdfAl(pdf);
       if (sekme) sekme.location.href = URL.createObjectURL(new Blob([new Uint8Array(d.veri)], { type: 'application/pdf' }));
-      else kaydet(d.veri, h.belge?.ad ?? d.dosyaAdi, 'application/pdf');
+      else { kaydet(d.veri, h.belge?.ad ?? d.dosyaAdi, 'application/pdf'); belgeyiOrtakDosyayaKaydet(pdf); }
     } catch (e) {
       sekme?.close();
       bildir('hata', hataIletisi(e, 'PDF alınamadı.'));

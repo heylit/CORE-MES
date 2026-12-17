@@ -15,9 +15,8 @@ import { islemSutunu, type SatirIslemi } from '../ekran/islem-sutunu.tsx';
 import { statuMetni, useTalepOnayiPenceresi, type OnayTuru } from './TalepOnayiBandi.tsx';
 import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import { tarihMetni } from '../../../ortak/veri/zaman-metni.ts';
-import { ApiHatasi } from '../../../ortak/veri/api.ts';
-import { kaydet } from '../../../ortak/veri/dosya-aktarimi.ts';
-import { belgePdfAl } from '../merkez/belge-pdf.ts';
+import type { HazirBelge } from '../merkez/belge-pdf.ts';
+import { BelgePenceresi } from '../ekran/BelgePenceresi.tsx';
 
 export const SATIN_ALMA_OKUR = ['satin-alma.oku', 'satin-alma.yaz', 'satin-alma.onayla'] as const;
 const ONCELIK: Record<NonNullable<Talebim['oncelik']>, { metin: string; ton: RozetTonu }> = {
@@ -97,24 +96,21 @@ const sebebi = (x: TalepSatiri): Sebep => (x.tur === 'talep' ? talepSebebi(x.t) 
 // 4532 (kullanıcı 16.12): firmasız boş Teklif Talep Formu; kayıtlı olmayan tedarikçiye elden ya da kendi postasıyla verilir. Talebin bütün
 // kalemlerini taşır, Tedarikçi kutusu elle doldurulur. Formu sunucu üretir (firmalı formla aynı düzen); iptal ve kalemsiz talepte yok.
 export const genelFormVar = (t: Talebim): boolean => t.durum !== 'iptal' && t.kalemler.length > 0;
+// 4551 madde 2: genel (firmasız) form da firmalı formla aynı pencerede açılır; yanda düzenleme paneli, Yazdır / PDF panelde yazılanı basar.
 function GenelFormHucresi({ t }: { t: Talebim }) {
-  const { bildir } = useBildirim();
-  const [bekliyor, bekliyorYaz] = useState(false);
+  const [acik, acikYaz] = useState(false);
   if (!genelFormVar(t)) return null;
-  const indir = async () => {
-    bekliyorYaz(true);
-    try {
-      const d = await belgePdfAl({ tur: 'teklif-talebi', talepId: t.id, firmaId: null, no: t.rfqNo ?? t.no });
-      kaydet(d.veri, d.dosyaAdi, 'application/pdf');
-    } catch (h) {
-      bildir('hata', h instanceof ApiHatasi && h.sunucuIletisi ? h.sunucuIletisi : 'Genel teklif formu alınamadı; yeniden deneyin.');
-    } finally {
-      bekliyorYaz(false);
-    }
-  };
+  const belge: HazirBelge = { html: '', pdf: { tur: 'teklif-talebi', talepId: t.id, firmaId: null, no: t.rfqNo ?? t.no }, formTalepId: t.id,
+    kilitli: ['onayda', 'siparis_verildi', 'teslim_alindi', 'iptal'].includes(t.durum) };
   return (
-    <button type="button" className="sa-tl-genel-form" disabled={bekliyor} title="Genel satın alma teklif talep formu (PDF)"
-      onClick={(e) => { e.stopPropagation(); void indir(); }}><Simge ad="download" boyut="k" /> PDF</button>
+    <>
+      <button type="button" className="sa-tl-genel-form" title="Genel satın alma teklif talep formu: düzenle ve PDF al"
+        onClick={(e) => { e.stopPropagation(); acikYaz(true); }}><Simge ad="file" boyut="k" /> Form</button>
+      {/* Pencere tabloya taşınır (portal); tıklama satırı açmasın. */}
+      <span className="sa-tl-pencere-kabi" onClick={(e) => { e.stopPropagation(); }}>
+        <BelgePenceresi baslik={`Genel Teklif Talep Formu · ${t.rfqNo ?? t.no}`} html={acik ? belge : null} kapat={() => { acikYaz(false); }} />
+      </span>
+    </>
   );
 }
 

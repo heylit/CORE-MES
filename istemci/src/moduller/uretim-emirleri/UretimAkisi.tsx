@@ -2,6 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { ElleDuzeltmeBilgisi, ElleHareketSecenekleri } from '#paylasilan/sozlesme/elle-hareket.ts';
+import type { AcikSiparisSatirlariCevabi, FasonIsleriCevabi, MalKabulGovdesi } from '#paylasilan/sozlesme/stok.ts';
+import type { FasonHareketiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { UretimAkisiCevabi, UretimAkisiCsvCevabi, UretimAkisiSatiri } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import {
   SORUNLU_SONUCLAR, URETIM_AKISI_ASAMA_ADLARI, URETIM_AKISI_ASAMALARI, URETIM_AKISI_KAYNAK_ADLARI, URETIM_AKISI_KAYNAKLARI, URETIM_AKISI_SAHIP_ADLARI,
@@ -14,9 +16,9 @@ import {
 } from '../../ortak/arayuz/index.ts';
 import { sayiYaz } from '../../ortak/arayuz/durum.ts';
 import { useCihazTercihi } from '../../ortak/veri/cihaz-tercihi.ts';
-import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { ApiHatasi, AgHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
-import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
+import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
 import { bugun } from './adim-tablosu.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -24,8 +26,10 @@ import { akisZamanMetni, zamanMetni } from './gorunum.ts';
 import { emreGoreSirala, grupToplami, grupYolu } from './uretim-akisi-grup.ts';
 import { yerMetni } from './uretim-akisi-yer.ts';
 import { UretimAkisiYerHucresi, type YerYetkisi } from './UretimAkisiYerHucresi.tsx';
-import { UretimAkisiAdimIsi, adimSayilmaz } from './UretimAkisiAdimIsi.tsx';
+import { UretimAkisiAdimIsi, adimSayilmaz, fasonYetkileri } from './UretimAkisiAdimIsi.tsx';
+import { tasinamayanUyarisi } from './fason-uyari.ts';
 import { UretimAkisiKayitDuzelt } from './UretimAkisiKayitDuzelt.tsx';
+import { fasonAdetleri, fasonSatiriHatalari } from './fason-satiri.ts';
 import { StokDuzeltMenusu } from './UretimAkisiStokDuzelt.tsx';
 import {
   BOS_TASLAK, adimBasligi, duzeltmeAdayi, emirSecenekBasligi, duzeltmeGovdesi, duzeltmeHatalari, elleEngelleri, elleKomutGonder, hatadanSonraKimlik, taslakGovdesi, taslakHatalari,
@@ -49,7 +53,13 @@ const IZGARA = 'uretim-akisi';
 interface Duzeltme { sayimId: number; emirId: number; tur: 'saglam' | 'hurda'; etkin: number; asil: UretimAkisiSatiri }
 // kimlik: tekrar korumalı komutun istek kimliği; taslak değişince yenilenir (kart 4269).
 // engeller: 4275 Uyarıyla geç'li engeller (onay bekleyen giriş).
-interface Taslak { anahtar: string; d: GirisTaslagi; sunucu: string | null; kimlik: string; duzelt?: Duzeltme; engeller?: readonly ElleEngelSatiri[] | null }
+// fason: 4560 fason satırının iki komutu (gidiş, dönüş) ayrı istek kimliğiyle; gidiş yazıldıysa ikinci Kaydet onu yeniden yazmaz.
+// hizmet: işin birden çok açık hizmet sipariş satırı varsa seçilen.
+interface FasonDurumu { gidisKimligi: string; donusKimligi: string; gidisYazildi: boolean; hizmet: string }
+interface Taslak {
+  anahtar: string; d: GirisTaslagi; sunucu: string | null; kimlik: string; duzelt?: Duzeltme; engeller?: readonly ElleEngelSatiri[] | null; fason?: FasonDurumu;
+}
+const yeniFasonDurumu = (): FasonDurumu => ({ gidisKimligi: yeniIstekKimligi(), donusKimligi: yeniIstekKimligi(), gidisYazildi: false, hizmet: '' });
 const TASLAK_ONEKI = 'taslak-';
 
 // Adlar paylaşılan sabitlerdedir: sunucunun sütun süzgeci aynı metinde arar (4276-3).
@@ -224,6 +234,15 @@ export function UretimAkisi({ ara }: { ara: string }) {
   const adimSecenekleri = (emirId: string) => (emirBul(emirId)?.adimlar ?? []).map((a) => ({ deger: String(a.id), baslik: `${adimBasligi(a)}${turEki(a)}` }));
   const adimBul = (emirId: string, adimId: string) => emirBul(emirId)?.adimlar.find((a) => String(a.id) === adimId);
   const sayilmaz = (t: Taslak | undefined): boolean => t !== undefined && t.duzelt === undefined && adimSayilmaz(adimBul(t.d.emir, t.d.adim));
+  // 4560: fason satırı sayılmaz ama yazılır (gidiş ve dönüş); dış kontrol satırı yazılmaz.
+  const fasonSatiri = (t: Taslak | undefined): boolean => t !== undefined && t.duzelt === undefined && adimBul(t.d.emir, t.d.adim)?.tur === 'fason';
+  const fasonVar = taslaklar.some(fasonSatiri);
+  // Fason dönüşünün hizmet sipariş satırları (Mal kabul'deki liste); yalnız fason taslağı varken okunur.
+  const hizmetSorgusu = useQuery({
+    queryKey: [...anahtarlar.hepsi, 'fason-donus', 'satirlar'] as const,
+    queryFn: () => api.get<AcikSiparisSatirlariCevabi>('/stok/acik-siparis-satirlari'), enabled: fasonVar,
+  });
+  const hizmetSatirlari = (isEmriId: number | undefined) => (hizmetSorgusu.data?.satirlar ?? []).filter((x) => x.isEmriId === isEmriId);
   // Seçim başlıktan geri eşlenir: aynı adlı makineler ayrılsın diye başlık tekil koddur (4278).
   const makineBasligi = (m: { kod: string; ad: string }) => (m.ad === m.kod ? m.kod : `${m.kod} ${m.ad}`);
   const makineSecenekleri = (emirId: string, adimId: string) => (adimBul(emirId, adimId)?.makineler ?? []).map((m) => ({ deger: String(m.id), baslik: makineBasligi(m) }));
@@ -238,6 +257,8 @@ export function UretimAkisi({ ara }: { ara: string }) {
     { anahtar: 'emir', baslik: 'Emir', tur: 'secim', secenekler: (sec?.emirler ?? []).map((e) => ({ deger: String(e.id), baslik: emirSecenekBasligi(e) })) },
     // Bütün emirlerin adımları: yazılan başlık başka emrin aynı adlı adımına eşlenirse `yaz` satırın emrine çevirir.
     { anahtar: 'adim', baslik: 'Adım', tur: 'secim', acilir: true, secenekler: (sec?.emirler ?? []).flatMap((e) => adimSecenekleri(String(e.id))) },
+    // 4560: yalnız fason satırında yazılır (fasona giden); sütun fason taslağı varken görünür.
+    { anahtar: 'giden', baslik: 'Giden', tur: 'sayi' },
     // 4394: adetler emir ve adımdan hemen sonra (Tab sırası da): 1280'de yazılacak hücreler kaydırmadan görünür.
     { anahtar: 'saglam', baslik: 'Sağlam', tur: 'sayi' },
     { anahtar: 'hurda', baslik: 'Hurda', tur: 'sayi' },
@@ -265,6 +286,11 @@ export function UretimAkisi({ ara }: { ara: string }) {
   const taslakSatirlari = taslaklar.map(taslakSatiri);
   const simdi = new Date();
   const hatalar = (t: Taslak): Partial<Record<GirisAlani, string>> => {
+    if (fasonSatiri(t)) {
+      const a = adimBul(t.d.emir, t.d.adim)!;
+      const h: Partial<Record<GirisAlani, string>> = fasonSatiriHatalari(t.d, a.fason ?? { gonderilebilir: 0, gonderilen: 0, donen: 0 });
+      return h;
+    }
     if (sayilmaz(t)) return {};
     if (t.duzelt === undefined) return taslakHatalari(t.d, simdi);
     const h = duzeltmeHatalari(t.d[t.duzelt.tur], t.d.aciklama, t.duzelt.etkin);
@@ -276,7 +302,13 @@ export function UretimAkisi({ ara }: { ara: string }) {
     // Düzeltme taslağında yalnız satırın türündeki adet ve neden yazılır; yeni girişte düzeltme nedeni yoktur.
     kapali: (r, a) => {
       // Fason ve dış kontrol satırında yalnız emir ve adım değişir; adet, kişi ve saat yazılmaz.
+      // 4560: fason satırında Giden, Sağlam (dönen) ve Hurda (hasarlı dönen) da yazılır.
+      if (fasonSatiri(taslakBul(r.id))) {
+        const y = fasonYetkileri(yetki);
+        return !(a === 'emir' || a === 'adim' || (a === 'giden' && y.gidis) || ((a === 'saglam' || a === 'hurda') && y.donus));
+      }
       if (sayilmaz(taslakBul(r.id))) return a !== 'emir' && a !== 'adim';
+      if (a === 'giden') return true;
       const z = taslakBul(r.id)?.duzelt;
       return z === undefined ? a === 'aciklama' : a !== z.tur && a !== 'aciklama';
     },
@@ -342,20 +374,86 @@ export function UretimAkisi({ ara }: { ara: string }) {
     }
   };
   const vazgec = () => { duzen.kapat(); setTaslaklar([]); };
-  const hataSayisi = taslaklar.reduce((n, t) => n + Object.keys(hatalar(t)).length, 0);
-  const kaydedilecek = taslaklar.filter((t) => !sayilmaz(t)).length;
+  // 4560: dönüş yazılacak ve işin birden çok açık hizmet satırı varken seçim zorunlu; ileti seçim kutusunda.
+  const hizmetEksik = (t: Taslak): boolean => {
+    if (!fasonSatiri(t)) return false;
+    const n = fasonAdetleri(t.d);
+    const uygun = hizmetSatirlari(adimBul(t.d.emir, t.d.adim)?.id);
+    return n !== null && n.saglam + n.hurda > 0 && uygun.length > 1 && !uygun.some((x) => String(x.id) === t.fason?.hizmet);
+  };
+  const hataSayisi = taslaklar.reduce((n, t) => n + Object.keys(hatalar(t)).length + (hizmetEksik(t) ? 1 : 0), 0);
+  const kaydedilecek = taslaklar.filter((t) => !sayilmaz(t) || fasonSatiri(t)).length;
   // Taslaklar sırayla gönderilir; reddedilen taslak sunucunun iletisiyle kalır, yazılanlar listeden çıkar. onayli: engel listesi
   // onaylanan taslak (4275), yalnız o engelOnayi ile gider.
+  // 4560: fason satırı iki komutla yazılır, ikisi de bugünkü uçlar: önce gidiş (Fasona gönder), sonra dönüş (Mal kabul fason dönüşü,
+  // hizmet sipariş satırıyla; satır yoksa siparişsiz, D3). Biri reddedilirse öteki yazılmış kalır; satır hangisinin yazıldığını söyler, tekrar Kaydet yalnız kalanı yazar.
+  // 4560 D2: gidiş engelOnayi taşır; gönderilebilir aşımında sunucu Uyarıyla geç'te 409 elleEngelleri döner, satır "Onaylayıp yaz" gösterir.
+  // Kesin retten sonra gidişin istek kimliği yenilenir: onaylı istek yeni kimlikle gider.
+  const fasonYaz = async (t: Taslak, onay: boolean): Promise<void> => {
+    const e = emirBul(t.d.emir)!;
+    const a = adimBul(t.d.emir, t.d.adim)!;
+    const n = fasonAdetleri(t.d)!;
+    let f = t.fason ?? yeniFasonDurumu();
+    const yaz = (x: FasonDurumu) => { f = x; setTaslaklar((l) => l.map((y) => (y.anahtar === t.anahtar ? { ...y, fason: x } : y))); };
+    const yol = `/adimli-emirler/${String(e.id)}/is-emirleri/${String(a.id)}`;
+    if (n.giden > 0 && !f.gidisYazildi) {
+      const c = await tekrarKorumaliGonder((d) => api.post<FasonHareketiCevabi>(`${yol}/fason-gidis`, { adet: n.giden, engelOnayi: onay }, d), { istekKimligi: f.gidisKimligi })
+        .catch((h: unknown) => { yaz({ ...f, gidisKimligi: hatadanSonraKimlik(h, f.gidisKimligi) }); throw h; });
+      yaz({ ...f, gidisYazildi: true });
+      if ((c.tasinamayan ?? 0) > 0) bildirim.bildir('hata', tasinamayanUyarisi(e.no, c.tasinamayan!));
+    }
+    if (n.saglam + n.hurda === 0) return;
+    try {
+      const uygun = hizmetSatirlari(a.id);
+      // 4560 D3 (tur 2 a): açık hizmet satırı yoksa dönüş siparişsiz yazılır; bağ Mal kabul'de "Sipariş bağı bekleyen" listesinden kurulur.
+      const hizmet = uygun.length === 1 ? uygun[0] : uygun.find((x) => String(x.id) === f.hizmet);
+      if (hizmet === undefined && uygun.length > 0) throw new Error('Hizmet sipariş satırını seçin.');
+      const is = (await api.get<FasonIsleriCevabi>(`/stok/fason-isleri?isEmriId=${String(a.id)}`)).isler.find((x) => x.isEmriId === a.id);
+      if (is === undefined) throw new Error('Fason işi firmada görünmüyor; dönüş yazılamadı.');
+      const govde: MalKabulGovdesi = {
+        tur: 'satin_alma',
+        satirlar: [{
+          malzemeId: is.donenKart.malzemeId, miktar: String(n.saglam), parti: null, ...(hizmet === undefined ? {} : { siparisSatirId: hizmet.id }),
+          fasonIsi: { isEmriId: a.id, ...(n.hurda > 0 ? { hasarAdet: n.hurda } : {}) }, ambalaj: null,
+        }],
+      };
+      await tekrarKorumaliGonder((d) => api.post('/stok/mal-kabul', govde, d), { istekKimligi: f.donusKimligi });
+      // Sunucu dönüşü firmada kalana indirir; yazılan, işin dönen sayacındaki artıştır (iş listeden düştüyse firmada kalanın hepsi).
+      const sonra = (await api.get<FasonIsleriCevabi>(`/stok/fason-isleri?isEmriId=${String(a.id)}`).catch(() => null))?.isler.find((x) => x.isEmriId === a.id);
+      const kalan = Math.max(0, is.gonderilen - is.donen - is.hurda);
+      const yazilan = sonra === undefined ? kalan : sonra.donen - is.donen;
+      if (yazilan < n.saglam) bildirim.bildir('bilgi', `${e.no}: ${String(n.saglam)} dönen istendi, ${String(yazilan)} yazıldı: firmada kalan buydu.`);
+      if (hizmet === undefined) bildirim.bildir('bilgi', `${e.no}: dönüş yazıldı; hizmet sipariş bağı bekliyor (Mal kabul).`);
+    } catch (h) {
+      if (!f.gidisYazildi || n.giden === 0) throw h;
+      throw new Error(`Gidiş yazıldı, dönüş yazılmadı: ${hataIletisi(h, 'dönüş yazılamadı.')}`);
+    }
+  };
   const kaydet = async (onayli?: string) => {
     if (hataSayisi > 0) { bildirim.bildir('hata', `${String(hataSayisi)} hücre eksik; işaretli hücreleri doldurun.`); return; }
     duzen.kapat();
     setKaydediliyor(true);
     let yazilan = 0;
     let duzeltilen = 0;
+    let fasonlar = 0;
     try {
       for (const t of taslaklar) {
         const z = t.duzelt;
-        // 4394 D3: fason ve dış kontrol satırı kaydedilmez (komut 409 verirdi); işi satırdaki düğmeyle ya da bağlantıyla yapılır.
+        if (fasonSatiri(t)) {
+          try {
+            await fasonYaz(t, t.anahtar === onayli);
+            fasonlar += 1;
+            setTaslaklar((l) => l.filter((x) => x.anahtar !== t.anahtar));
+          } catch (h) {
+            const ileti = h instanceof ApiHatasi || h instanceof AgHatasi || !(h instanceof Error) ? hataIletisi(h, 'Fason satırı yazılamadı.') : h.message;
+            const engeller = elleEngelleri(h);
+            setTaslaklar((l) => l.map((x) => (x.anahtar === t.anahtar ? { ...x, sunucu: ileti, engeller } : x)));
+            bildirim.bildir(engeller === null ? 'hata' : 'bilgi', ileti);
+            break;
+          }
+          continue;
+        }
+        // 4394 D3: dış kontrol satırı kaydedilmez (komut 409 verirdi); kararı Kalite Merkezi'nde girilir.
         if (sayilmaz(t)) continue;
         const g = z === undefined ? taslakGovdesi(t.d, new Date()) : null;
         const dg = z === undefined ? null : duzeltmeGovdesi(z.sayimId, t.d[z.tur], t.d.aciklama, z.etkin);
@@ -377,8 +475,10 @@ export function UretimAkisi({ ara }: { ara: string }) {
       }
     } finally {
       setKaydediliyor(false);
-      if (yazilan + duzeltilen > 0) {
-        const parcalar = [yazilan > 0 ? `${String(yazilan)} üretim girişi` : null, duzeltilen > 0 ? `${String(duzeltilen)} düzeltme` : null];
+      if (yazilan + duzeltilen + fasonlar > 0) {
+        const parcalar = [
+          yazilan > 0 ? `${String(yazilan)} üretim girişi` : null, duzeltilen > 0 ? `${String(duzeltilen)} düzeltme` : null, fasonlar > 0 ? `${String(fasonlar)} fason satırı` : null,
+        ];
         bildirim.bildir('tamam', `${parcalar.filter((x) => x !== null).join(' ve ')} yazıldı.`);
         await istemci.invalidateQueries({ queryKey: anahtarlar.hepsi });
       }
@@ -561,7 +661,14 @@ export function UretimAkisi({ ara }: { ara: string }) {
           : d.anahtar === 'ureten' ? { ...d, secenekler: uretenSecenekleri(t.d.emir, t.d.adim) } : d;
       const e = d.anahtar === 'adim' && t.duzelt === undefined ? emirBul(t.d.emir) : undefined;
       const is = e === undefined ? null : <UretimAkisiAdimIsi emirId={e.id} emirNo={e.no} a={adimBul(t.d.emir, t.d.adim)} />;
-      return <span className="tc-ua-hucre" data-sutun={d.anahtar} onClick={durdur} onKeyDown={durdur}>{duzen.hucre(r, satirSutunu, { hata: hatalar(t)[d.anahtar as GirisAlani] })}{is}</span>;
+      // 4560: işin birden çok açık hizmet sipariş satırı varsa dönüşün satırı burada seçilir; tekse kendiliğinden, yoksa dönüş bağ bekler (D3).
+      const uygun = d.anahtar === 'adim' && fasonSatiri(t) ? hizmetSatirlari(adimBul(t.d.emir, t.d.adim)?.id) : [];
+      const hizmetSecimi = uygun.length < 2 ? null : (
+        <Secim etiket="Dönüşün hizmet sipariş satırı" value={t.fason?.hizmet ?? ''} bosSecenek="Seçin" hata={hizmetEksik(t) ? 'Hizmet sipariş satırını seçin' : undefined}
+          secenekler={uygun.map((x) => ({ deger: String(x.id), baslik: `${x.siparisNo} · ${x.tedarikciAdi} · kalan ${x.kalanMiktar} ${x.birim}` }))}
+          onChange={(o) => { const v = o.target.value; setTaslaklar((l) => l.map((y) => (y.anahtar === t.anahtar ? { ...y, fason: { ...(y.fason ?? yeniFasonDurumu()), hizmet: v } } : y))); }} />
+      );
+      return <span className="tc-ua-hucre" data-sutun={d.anahtar} onClick={durdur} onKeyDown={durdur}>{duzen.hucre(r, satirSutunu, { hata: hatalar(t)[d.anahtar as GirisAlani] })}{is}{hizmetSecimi}</span>;
     } };
   });
   // 4394 (kart "b": adetler tablo sütunu): taslak varken Adım'dan sonra Kalan (yazılacak Sağlam'ın sınırı), Hurda'dan sonra Sipariş adedi ve
@@ -594,8 +701,18 @@ export function UretimAkisi({ ara }: { ara: string }) {
       return <span title={`Giren ${String(k.giren)} · girilen ${String(k.girilen)}`}>{k.kalan}</span>;
     },
   };
+  // 4560: fason taslağı varken Kalan'dan sonra Giden (yalnız fason satırında yazılır).
+  const gidenDuzen = duzenSutunlari.find((d) => d.anahtar === 'giden')!;
+  const gidenSutunu: Sutun<UretimAkisiSatiri> = {
+    anahtar: 'giden', baslik: 'Giden', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, suzgecsiz: true,
+    hucre: (r) => {
+      const t = taslakBul(r.id);
+      if (!fasonSatiri(t)) return null;
+      return <span className="tc-ua-hucre" data-sutun="giden" onClick={durdur} onKeyDown={durdur}>{duzen.hucre(r, gidenDuzen, { hata: hatalar(t!).giden })}</span>;
+    },
+  };
   const adetliSutunlar: readonly Sutun<UretimAkisiSatiri>[] = !taslakVar ? sutunlar : sutunlar.flatMap((x) =>
-    (x.anahtar === 'adim' ? [x, kalanSutunu] : x.anahtar === 'hurda' ? [x, siparisSutunu, emirAdediSutunu] : [x]));
+    (x.anahtar === 'adim' ? (fasonVar ? [x, kalanSutunu, gidenSutunu] : [x, kalanSutunu]) : x.anahtar === 'hurda' ? [x, siparisSutunu, emirAdediSutunu] : [x]));
   const girisDugmeleri = !girebilir ? null : !taslakVar
     ? <Dugme tur="birincil" simge="plus" onClick={() => { ekle(); }}>Üretim ekle</Dugme>
     : (

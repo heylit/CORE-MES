@@ -191,6 +191,7 @@ export const KAYIT_ILETILERI = {
   sablonAdiTekrar: 'Şablonda aynı ad iki kez olamaz.',
   topluIsYok: 'Bu toplu işle açılmış klasör yok.',
   beklenenFarkli: 'Klasörsüz kayıt sayısı siz onaylarken değişti; sayıyı yenileyip yeniden onaylayın.',
+  satinAlmaKokAdiDolu: 'Üst düzeyde "Satın alma" adlı başka bir klasör var; adını değiştirmeden sistem klasörü açılmaz.',
   formKokAdiDolu: 'Üst düzeyde "Form şablonları" adlı başka bir klasör var; adını değiştirmeden sistem klasörü açılmaz.',
   formKlasoruYok: 'Bu form bölümünün Ortak Dosyalar klasörü yok.',
 } as const;
@@ -253,6 +254,32 @@ export function formAgacindaMi(id: number, klasorler: ReadonlyMap<number, Klasor
   return false;
 }
 
+// 4517 a (15.12; ADR 0030 eki): satın alma belgeleri (Teklif Talep Formu, Sipariş Emri, proforma) kökteki "Satın alma" klasörünün
+// talep alt klasörlerine sistemce yazılır. Kök özel düzeylidir; altı miras alır. Kitle kişinin o anki satın alma fiyat hakkıdır
+// (Sipariş Emri ve proforma fiyat taşır): hakkı olmayan göremez, hakkı sonradan alınan da hemen göremez; yönetici yönetir. Satır
+// listesi açılışta bir kez yazılır; Yetkiler sekmesi düzeyi değiştirir, kitleyi fiyat hakkının dışına genişletemez.
+export const SATIN_ALMA_ADI = 'Satın alma';
+export const SATIN_ALMA_KOK_KAYNAGI = 'satin-alma-kok';
+export const SATIN_ALMA_TALEBI_KAYNAGI = 'satin-alma-talebi';
+export const SATIN_ALMA_DUZEYLERI: Readonly<Record<string, VerilenDuzey>> = { satin_alma: 'yonetir', satin_alma_muduru: 'yonetir' };
+// Satın alma modülünün fiyat gören işlemleri (satin-alma FIYAT_GOREN_ISLEMLER ile aynı; satin-alma-klasoru.test.ts SA-9 denetler).
+export const SATIN_ALMA_FIYAT_ISLEMLERI = ['satin-alma.fiyat-oku', 'satin-alma.yaz', 'satin-alma.onayla'] as const;
+
+// Klasör ya da üstlerinden biri verilen sistem kaynağıysa o ağaçtadır (kişinin altında açtığı klasör de). Döngü ağaç dışı sayılır.
+export function kaynakAgacindaMi(id: number, klasorler: ReadonlyMap<number, KlasorDugumu & { kaynakTur: string | null }>, kaynakTur: string): boolean {
+  const gorulen = new Set<number>();
+  let k = klasorler.get(id);
+  while (k !== undefined && !gorulen.has(k.id)) {
+    if (k.kaynakTur === kaynakTur) return true;
+    gorulen.add(k.id);
+    k = k.ustId === null ? undefined : klasorler.get(k.ustId);
+  }
+  return false;
+}
+
+// KK-1 ile aynı ad kuralı: talep no zaten yol ayırıcısı taşımaz; boşsa yedek ad.
+export const satinAlmaTalebiKlasorAdi = (t: { id: string; no: string }): string => sistemAdi(t.no, `Talep ${t.id.slice(0, 8)}`);
+
 // Kullanıcı kararı 2067-5 a: "Müşteriler" kökünün rol düzeyleri; alt klasörler miras alır (ADR 0030, 4). Listede olmayan rol `yok`tur,
 // yönetici her klasörde `yonetir`dir. Kök açılırken bir kez yazılır; sonra Yetkiler sekmesinden değişir.
 export const KOK_DUZEYLERI: Readonly<Record<string, VerilenDuzey>> = {
@@ -286,6 +313,17 @@ export function sistemAdi(ham: string, yedek: string): string {
   const temiz = ham.normalize('NFC').replace(/[\\/\u0000-\u001f\u007f]/g, '-').replace(/\s+/g, ' ').trim();
   const ad = (temiz === '' || /^\.+$/.test(temiz) ? yedek : temiz);
   return [...ad].slice(0, AZAMI_AD).join('').trim();
+}
+
+// 4517: sistemin yazdığı dosyanın adı; sistemAdi gibi temizlenir, 120 karakteri aşarsa uzantı korunarak gövde kısalır (uzantı içerik
+// türüyle eşleşmek zorundadır).
+export function sistemDosyaAdi(ham: string, yedek: string): string {
+  const ad = sistemAdi(ham, yedek);
+  const tam = ham.normalize('NFC').replace(/[\\/\u0000-\u001f\u007f]/g, '-').replace(/\s+/g, ' ').trim();
+  if ([...tam].length <= AZAMI_AD) return ad;
+  const nokta = tam.lastIndexOf('.');
+  const uzanti = nokta > 0 && tam.length - nokta <= 10 ? tam.slice(nokta) : '';
+  return `${[...tam.slice(0, tam.length - uzanti.length)].slice(0, AZAMI_AD - [...uzanti].length).join('').trim()}${uzanti}`;
 }
 
 // KK-2: firma klasörü "<kod> <ad>"; kodsuz firmada "M-<no>". Kod tekil olduğundan kardeş adı çakışmaz (Kurgu 2).

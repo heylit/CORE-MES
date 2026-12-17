@@ -337,9 +337,25 @@ export function talepOnayindaKayitReddi(hal: TalepOnayiHali | null, yeni: Pick<T
   if (yeni.teklifler.length > 0 || yeni.teklifIstekleri.length > 0 || yeni.karar !== null) return ILETILER.talepOnayinda;
   return hal === 'ret' ? null : ILETILER.talepOnayiDuzenleme;
 }
-// 2398 a: talep onayında açan, talep eden ve talep eden geçmişi dört göz ayarından bağımsız onaylayamaz; ret serbesttir.
-export const talepOnayiDortGozReddi = (kisiId: number, talepEdenler: readonly number[], sonuc: 'onay' | 'ret'): string | null =>
-  (sonuc === 'onay' && talepEdenler.includes(kisiId) ? ILETILER.talepOnayiDortGoz : null);
+// 4577 (kullanıcı 17.12, karar b): talep onayı da `satin-alma.dort-goz` ayarına bağlıdır. Açıkken açan, talep eden ve talep eden geçmişi
+// onaylayamaz; kapalıyken onaylar ve onay "dört gözsüz" işaretlenir. İşaret yalnız onaylayan talep edenlerdense yazılır (başkasının onayı
+// ayar kapalıyken de olağandır). Ret ayardan bağımsız serbesttir.
+export function talepOnayiDortGozu(kisiId: number, talepEdenler: readonly number[], acik: boolean, sonuc: 'onay' | 'ret'): { ret: string } | { dortGozsuz: boolean } {
+  const kendi = sonuc === 'onay' && talepEdenler.includes(kisiId);
+  if (!kendi) return { dortGozsuz: false };
+  return acik ? { ret: ILETILER.talepOnayiDortGoz } : { dortGozsuz: true };
+}
+// 4577: vekaletli talep onayı. Ayar açıkken vekil de veren de talep edenlerdense reddedilir (bugünkü kural); kapalıyken ikisi de onaylar,
+// biri talep edenlerdense onay dört gözsüzdür.
+export function talepOnayiVekaletDortGozu(
+  vekilId: number, verenId: number, talepEdenler: readonly number[], acik: boolean, sonuc: 'onay' | 'ret',
+): { ret: string } | { dortGozsuz: boolean } {
+  const vekil = talepOnayiDortGozu(vekilId, talepEdenler, acik, sonuc);
+  if ('ret' in vekil) return { ret: ILETILER.dortGozTalepEden };
+  const veren = talepOnayiDortGozu(verenId, talepEdenler, acik, sonuc);
+  if ('ret' in veren) return { ret: ILETILER.dortGozTalepEden };
+  return { dortGozsuz: vekil.dortGozsuz || veren.dortGozsuz };
+}
 
 // SAT-07: durum geçişleri. Aynı durumda kalmak her zaman serbest. Yalnız akışın ürettiği geçişler vardır (2413 a; SAT-68 daraltıldı):
 // teklif isteği ve teklif girişi, karar ve onaya gönderme, ret ve kararı kaldırma, sipariş, iptal. İptalden dönüş yalnız gerekçeli
@@ -1671,6 +1687,8 @@ export function kalanMiktar(miktar: string, gelen: string | null): string {
 export function herkesGorunumu(b: Talebim): Talebim {
   return {
     id: b.id, no: b.no, baslik: b.baslik, durum: b.durum, ihtiyacTarihi: b.ihtiyacTarihi, olusturma: b.olusturma, uretimEmriNo: b.uretimEmriNo,
+    // 4582: statü yalnız sipariş ve teslim miktarından türer (fiyat yok); başkasının satırında da merkezle aynı statü görünür.
+    ...(b.statu === undefined ? {} : { statu: b.statu }),
     kaynak: b.kaynak, ...(b.sebep === undefined ? {} : { sebep: b.sebep }),
     birlesme: b.birlesme == null ? null : { talepId: b.birlesme.talepId, no: b.birlesme.no, durum: b.birlesme.durum },
     talepEdenAdi: b.talepEdenAdi ?? null, benim: false, ...(b.oncelik === undefined ? {} : { oncelik: b.oncelik }),
@@ -1788,6 +1806,15 @@ export function talepStatusu(t: StatuTalebi): TalepStatusu {
   if (hal.every((h) => h.geldi)) return 'karsilandi';
   if (hal.some((h) => h.teslimVar)) return 'kismi_geldi';
   return hal.every((h) => h.siparisli) ? 'sipariste' : 'kismi_sipariste';
+}
+
+// 4582: statü görünümden önceki tam talepten hesaplanır (talep eden görünümü kararı boşaltır; sipariş satırları kararda). Statü yalnız
+// sipariş ve teslim miktarıdır, fiyat taşımaz. Birleştirilmiş kaynak talepte sipariş birleşik taleptedir: birleşik talebin durumu ve
+// siparişleri kaynağın kendi kalemleriyle sayılır.
+export function tamTalepStatusu(t: StatuTalebi & Pick<Talep, 'id'>, birlesen?: StatuTalebi & Pick<Talep, 'kaynaklar'>): TalepStatusu {
+  if (birlesen === undefined || t.durum === 'iptal') return talepStatusu(t);
+  const kendi = new Set(birlesen.kaynaklar?.find((x) => x.talepId === t.id)?.kalemIdleri ?? []);
+  return talepStatusu({ durum: birlesen.durum, kalemler: birlesen.kalemler.filter((k) => kendi.has(k.id)), karar: birlesen.karar });
 }
 
 // 3442-2: talebin çizimi. Satın almayı okuyan, yazan ya da onaylayan görür; talep eden (açan ya da adına açılan) kendi talebini görür.
@@ -2945,4 +2972,14 @@ export function firmaKartiSec<F extends { id: number; ad: string; kartKategorile
     .sort((a, b) => Number(b.kartKategorileri.length > 0) - Number(a.kartKategorileri.length > 0) || adSirasi(a, b))
     .slice(0, sinir)
     .sort(adSirasi);
+}
+
+// 4517 a: satın alma belgelerinin Ortak Dosyalar'daki adları. Aynı talepte her tedarikçinin belgesi ayrı dosyadır (teklif formunun
+// numarası talebin RFQ numarasıdır, tedarikçiler arasında ortaktır); aynı tedarikçinin yeniden üretilen belgesi yeni sürüm olur.
+export const proformaDosyaAdi = (tedarikci: string, dosyaAdi: string): string => `Proforma - ${tedarikci.trim()} - ${dosyaAdi.trim()}`;
+export function tedarikciliBelgeAdi(dosyaAdi: string, tedarikci: string): string {
+  if (tedarikci.trim() === '') return dosyaAdi;
+  const nokta = dosyaAdi.lastIndexOf('.');
+  const govde = nokta > 0 ? dosyaAdi.slice(0, nokta) : dosyaAdi;
+  return `${govde} - ${tedarikci.trim()}${nokta > 0 ? dosyaAdi.slice(nokta) : ''}`;
 }

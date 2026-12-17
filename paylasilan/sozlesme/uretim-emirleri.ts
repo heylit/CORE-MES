@@ -805,7 +805,11 @@ export const siradakiFasonCevabi = z.object({
     gonderilebilir: z.number().int(),
   }).nullable(),
 });
-export const fasonGidisGovdesi = z.object({ adet: fasonAdedi('Gönderilen adet').positive('Gönderilen adet sıfırdan büyük olmalı.') }).strict();
+// 4560: engelOnayi taşıyan gidiş (Üretim akışı fason satırı) gönderilebilir adedi Uyarıyla geç'te aşabilir: false'ta 409 `elleEngelleri`,
+// true'da yazılır. Alanı taşımayan istek (Fasona gönder penceresi) bugünkü gibi aşımda durur.
+export const fasonGidisGovdesi = z.object({
+  adet: fasonAdedi('Gönderilen adet').positive('Gönderilen adet sıfırdan büyük olmalı.'), engelOnayi: z.boolean().optional(),
+}).strict();
 // 4410: fazla yazılmış fason gidişinin ters kaydı. dogruAdet kayıtlı (net) adetten küçüktür (0 = gidişin tamamı); fark ters satırdır.
 // hedefKonumId fazla parçanın döneceği stok konumu; verilmezse önceki adımın istasyonu. eksiOnay firmada parça yoksa stok eksi onayıdır.
 export const fasonGidisDuzeltParametresi = isEmriParametresi.extend({ hareketId: yolKimligi });
@@ -873,6 +877,8 @@ export const adimliEmirOzeti = z.object({
   projeId: KIMLIK.nullable().optional(),
   // İsteğe bağlı: sunucu her zaman yazar; sipariş satırına bağlı olmayan emirde null.
   siparisSatiriId: KIMLIK.nullable().optional(),
+  // 4549 D4: SmartES'ten açılmış emir; içeriği yalnız senkron değiştirir, ekran düzenlemeyi göstermez. İsteğe bağlı: sunucu her zaman yazar.
+  smartesKaynakli: z.boolean().optional(),
   // 3244 b: teslim satırın terminine bağlı mı (bağlı ve başlamamış emirde termin kayınca teslim de kayar); emrin açıldığı parti.
   // İsteğe bağlı: sunucu her zaman yazar.
   teslimBagli: z.boolean().optional(),
@@ -1950,7 +1956,7 @@ export const TERMINAL_KURALI_AYARLARI = [
   'uretim-emirleri.elle-engel-ilk-parca', 'uretim-emirleri.elle-engel-makine-dolu', 'uretim-emirleri.elle-engel-istasyon-dolu',
   'uretim-emirleri.elle-engel-yetkinlik', 'uretim-emirleri.elle-engel-kapsam', 'uretim-emirleri.elle-engel-smartes-makinesi',
   'uretim-emirleri.elle-engel-hazirlik', 'uretim-emirleri.elle-engel-cizim', 'uretim-emirleri.elle-engel-malzeme-yok',
-  'uretim-emirleri.elle-engel-atama-disi', 'uretim-emirleri.elle-engel-makine-ayrimi',
+  'uretim-emirleri.elle-engel-atama-disi', 'uretim-emirleri.elle-engel-makine-ayrimi', 'uretim-emirleri.elle-engel-fason-gidis-asimi',
   // 4471: gönderirken eksik bilgi satırları aynı tek kartta, aynı yazma kuralıyla (yalnız yönetici).
   'uretim-emirleri.gonderme-adim', 'uretim-emirleri.gonderme-bilgi', 'uretim-emirleri.gonderme-resim', 'uretim-emirleri.gonderme-plan',
   'uretim-emirleri.gonderme-liste', 'uretim-emirleri.gonderme-seri',

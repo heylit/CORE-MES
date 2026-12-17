@@ -34,6 +34,11 @@ export async function sartnameIcerigi(db: Db): Promise<Buffer | null> {
   return d ? icerik(db, d.ozet) : null;
 }
 
+// 4517: bağlı şartnamenin içerik özeti (belgenin içerik anahtarına girer); yoksa null.
+export async function sartnameOzeti(db: Db): Promise<string | null> {
+  return (await tutamak.bagliDosyalar(db, SARTNAME_KAYDI))[0]?.ozet ?? null;
+}
+
 export async function sartnameEki(db: Db): Promise<SartnameEkiCevabi> {
   const d = (await tutamak.bagliDosyalar(db, SARTNAME_KAYDI))[0];
   if (!d) return { dosya: null };
