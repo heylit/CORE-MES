@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { AlimOrtami, AlimSatiri } from './kurallar.ts';
 import {
+  makineKoduAlani,
   gonderimZamaniMi, IS_ARALIKLARI_MS,
   alimGrubu, alimKarari, elleBagDenetimi, onektenTip, operasyonKoduCoz,
   aynaDurumu, aynaSatiriOku, aynaSiradakiIs, AYNA_SAYFA_GUN,
@@ -872,5 +873,14 @@ describe('4531 D3: aynadan CORE emri eşleştirmesi', () => {
     // Fason adımı elle seçilse kural da bağlamaz.
     const fason = alimKarari(grup, ortam({ rota: () => rota, elle: new Map([[3, 40]]) }));
     assert.deepEqual(fason.tur === 'bekle' ? fason.eksikler.get(3) : fason.tur, ['rota-adimi']);
+  });
+});
+
+describe('4549 D5 makineKoduAlani', () => {
+  test('ana makine başta, adaylar sırayla virgülle; boş, eşlemesiz ve tekrar eden atlanır', () => {
+    assert.equal(makineKoduAlani('CNC1', ['CNC2', undefined, null, ' ', 'CNC1', ' CNC3 ']), 'CNC1,CNC2,CNC3');
+    assert.equal(makineKoduAlani(null, ['CNC2']), 'CNC2');
+    assert.equal(makineKoduAlani('CNC1', []), 'CNC1');
+    assert.equal(makineKoduAlani(null, [undefined]), null);
   });
 });

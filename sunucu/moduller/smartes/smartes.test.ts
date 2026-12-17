@@ -564,6 +564,32 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     await temizle(uretimEmriId);
   });
 
+  test('4549 D5: aday makineler MachineCode alanında ana makineden sonra virgülle gider; eşlemesiz aday atlanır, aday eklenince yeniden gider', async () => {
+    const { uretimEmriId, ilk, istasyonlar } = await emirKur();
+    const sahip = ortam!.sahip;
+    const makine = async () => (await sahip.tek<{ id: number }>('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id',
+      [`SMK${(sayac += 1)}`, 'Tezgah', istasyonlar[0]]))!.id;
+    const [a1, a2, a3] = [await makine(), await makine(), await makine()];
+    for (const [m, kod] of [[a1, `CNCA${sayac}`], [a3, `CNCC${sayac}`]] as const) {
+      assert.equal((await istek('POST', '/smartes/eslemeler/ata', { tur: 'makine', tmiId: m, smartesKod: kod, surum: null })).statusCode, 200);
+    }
+    const aday = (m: number) => sahip.sorgu('INSERT INTO uretim_emirleri_is_emri_adayi (is_emri_id, makine_id) VALUES ($1, $2)', [ilk, m]);
+    try {
+      await aday(a1);
+      await aday(a2);
+      sahte.cagrilar.length = 0;
+      assert.equal((await gonderimTuru(vt(), turOrtami())).tur, 'islendi');
+      const ilkKod = sahte.cagrilar.find((c) => c.metot === 'WorkOrdersCreateUpdate' && c.parametreler['ErpID'] === String(ilk))!.parametreler['MachineCode'];
+      assert.match(ilkKod ?? '', new RegExp(`^CNC\\d+,CNCA${sayac}$`), 'ana makine başta, eşlemesiz aday yok');
+      await aday(a3);
+      sahte.cagrilar.length = 0;
+      assert.deepEqual(await gonderimTuru(vt(), turOrtami()), { tur: 'islendi', gonderilen: 1, kapanan: 0, hatali: 0 });
+      assert.equal(sahte.cagrilar.find((c) => c.metot === 'WorkOrdersCreateUpdate')!.parametreler['MachineCode'], `${ilkKod},CNCC${sayac}`);
+    } finally {
+      await temizle(uretimEmriId);
+    }
+  });
+
   test('SME-14, SME-15: eşlemeli istasyondaki iş emri SmartES\'e gider, değişmeyen yeniden gitmez, iptal edilen pasif olur', async () => {
     const { uretimEmriId, ilk, ikinci, tipKodu } = await emirKur();
     const r = await gonderimTuru(vt(), turOrtami());
