@@ -32,21 +32,21 @@ function kur() {
 const bolumler = (form: HTMLElement) => [...form.querySelectorAll('section.tc-fbolum')].map((b) => b.querySelector('h3')!.textContent);
 
 describe('4094 mal kabul formu ortak düzende', () => {
-  it('bölümler numaralı; Sipariş yalnız satın alma teslimindedir, öbür türde Kalemler 2 olur; zorunlu notu kart başlığında', async () => {
+  it('4579: bölümler sade (numarasız); Sipariş yalnız satın alma teslimindedir, öbür türde Kalemler 2 olur; zorunlu notu kart başlığında', async () => {
     kur();
     ac('/stok/mal-kabul');
     const tur = await screen.findByLabelText('Tür');
     const form = tur.closest('form')!;
-    expect(bolumler(form)).toEqual(['1Belge', '2Sipariş', '3Kalemler']);
-    const belge = within(form).getByRole('region', { name: 'Belge' });
+    expect(bolumler(form)).toEqual(['İrsaliye', 'Sipariş satırı seç', 'Kalemler']);
+    const belge = within(form).getByRole('region', { name: 'İrsaliye' });
     expect(within(belge).getByLabelText('İrsaliye no')).toBeTruthy();
     expect(within(belge).getByLabelText('İrsaliye tarihi')).toBeTruthy();
-    expect(within(form).getByRole('region', { name: 'Sipariş' }).querySelector('input')).toBeTruthy();
+    expect(within(form).getByRole('region', { name: 'Sipariş satırı seç' }).querySelector('input')).toBeTruthy();
     const kart = form.closest('.tc-kart')!;
     expect(kart.querySelector('.tc-fzorunlu-not')).toBeTruthy();
     expect(form.querySelector('.tc-fzorunlu-not')).toBeNull();
     fireEvent.change(tur, { target: { value: 'diger' } });
-    expect(bolumler(form)).toEqual(['1Belge', '2Kalemler']);
+    expect(bolumler(form)).toEqual(['İrsaliye', 'Kalemler']);
   });
 
   it('kalemler "Kalem N" başlıklı; Kalem ekle ikinciyi açar, kaldırma düğmesi kalemi adıyla anar', async () => {

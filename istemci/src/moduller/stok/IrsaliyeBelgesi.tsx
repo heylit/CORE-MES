@@ -123,8 +123,10 @@ export function OkunanBilgilerKutusu({ bilgiler, irsaliyeNo, kullan, siparisAra,
 }
 
 // Fotoğraf çek ve Dosya seç aynı düzeyde ikincildir; formun birincil düğmesi çağıranındır (Arayüz notu, 3063).
-export function IrsaliyeSecici({ sayfalar, degistir, kilitli = false, sakla }: {
+export function IrsaliyeSecici({ sayfalar, degistir, kilitli = false, sakla, sade = false }: {
   sayfalar: IrsaliyeSayfasi[]; degistir: (s: IrsaliyeSayfasi[]) => void; kilitli?: boolean;
+  // 4579: mal kabul formunda "isteğe bağlı" notu yazılmaz; açıklama düğmelerin ipucundadır.
+  sade?: boolean;
   // Verilirse sayfalar mal kabulsüz bu cihazda saklanabilir (3063 dilim 2).
   sakla?: () => Promise<void>;
 }) {
@@ -151,10 +153,10 @@ export function IrsaliyeSecici({ sayfalar, degistir, kilitli = false, sakla }: {
     degistir(sayfalar.filter((x) => x.anahtar !== a));
   };
   return (
-    <div className="tc-stok-irsaliye" role="group" aria-label="İrsaliye belgesi">
+    <div className={sade ? 'tc-stok-irsaliye tc-stok-irsaliye-sade' : 'tc-stok-irsaliye'} role="group" aria-label="İrsaliye belgesi">
       <div className="tc-stok-irsaliye-ust">
         <span className="tc-stok-irsaliye-baslik">İrsaliye belgesi</span>
-        <Dugme tur="ikincil" simge="camera" disabled={kilitli} onClick={() => kamera.current?.click()}>Fotoğraf çek</Dugme>
+        <Dugme tur="ikincil" simge="camera" disabled={kilitli} title="İsteğe bağlı. Sayfalar tek PDF olur ve mal kabulde saklanır." onClick={() => kamera.current?.click()}>Fotoğraf çek</Dugme>
         <Dugme tur="ikincil" simge="upload" disabled={kilitli} onClick={() => dosya.current?.click()}>Dosya seç</Dugme>
       </div>
       <input ref={kamera} hidden type="file" accept="image/*" capture="environment" aria-label="Fotoğraf çek" onChange={(e) => { ekle(e.target.files); e.target.value = ''; }} />
@@ -170,7 +172,7 @@ export function IrsaliyeSecici({ sayfalar, degistir, kilitli = false, sakla }: {
             </li>
           ))}
         </ol>
-      ) : <p className="tc-stok-not">İsteğe bağlı. Sayfalar tek PDF olur ve mal kabulde saklanır.</p>}
+      ) : sade ? null : <p className="tc-stok-not">İsteğe bağlı. Sayfalar tek PDF olur ve mal kabulde saklanır.</p>}
       {sayfalar.some((s) => resimMi(s.dosya) && durumlar.get(s.anahtar) === 'okunamadi') && <p className="tc-stok-not">Fotoğraf okunamadı; irsaliye görüntü olarak eklenir.</p>}
       {sayfalar.some((s) => pdfMi(s.dosya) && durumlar.get(s.anahtar) === 'okunamadi') && <p className="tc-stok-not">PDF okunamadı; dosya olduğu gibi eklenir.</p>}
       {sakla && sayfalar.length > 0 && (

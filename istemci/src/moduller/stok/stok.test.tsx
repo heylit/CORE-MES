@@ -438,7 +438,7 @@ describe('Mal kabul', () => {
     ac('/stok/mal-kabul');
     fireEvent.change(await screen.findByLabelText('Malzeme'), { target: { value: '901' } });
     expect(await screen.findByText(/Deneme sac · Hammadde · HM-001 · kg/)).toBeTruthy();
-    expect(await screen.findByLabelText(/Sayılan miktar \(toplam, kg\)/)).toBeTruthy();
+    expect(await screen.findByLabelText(/Sayılan miktar \(kg\)/)).toBeTruthy();
     expect(await screen.findByText('A-02-01')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Plastik kasa/ }));
     fireEvent.change(screen.getByLabelText('Ambalaj sayısı'), { target: { value: '5' } });
@@ -452,6 +452,52 @@ describe('Mal kabul', () => {
     const g = istekler.find((i) => i.yontem === 'POST' && i.yol === '/stok/mal-kabul')!.govde as { irsaliyeTarihi: string | null; satirlar: { malzemeId: number; miktar: string; parti: { dokumNo: string } | null }[] };
     expect(g.irsaliyeTarihi).toBe('2026-11-10');
     expect(g.satirlar[0]).toMatchObject({ malzemeId: 901, miktar: '12.5', konumId: 3, parti: { dokumNo: 'D-7' }, ambalaj: { tur: 'kasa', olcu: 'hop', adet: 5 } });
+  });
+
+  it('4579: ambalaj, parti ve sertifika açılır bölümde; boş kalemde kapalı, kabul reddedilince açılır ve sonra kendiliğinden kapanmaz', async () => {
+    const ozet = { ozet: { id: 901, tur: 'hammadde', kod: 'HM-001', ad: 'Deneme sac', onayDurumu: 'aktif', kullanilabilir: true, birim: 'kg' } } satisfies MalzemeOzetiCevabi;
+    const ayrinti = { ...AYRINTI, ayar: { kritikSeviye: null, varsayilanAmbalaj: null, varsayilanKonum: null, ambalajlar: [], surum: null } };
+    let yanit: 'red' | 'bekle' = 'red';
+    const istekler = sunucuKur(DEPOCU, {
+      'GET /stok/konumlar': () => json(200, bosListe satisfies KonumlarCevabi),
+      'GET /stok/mal-kabuller': () => json(200, bosListe satisfies MalKabullerCevabi),
+      'GET /stok/malzemeler/901/ozet': () => json(200, ozet),
+      'GET /stok/malzemeler/901': () => json(200, ayrinti),
+      'GET /stok/malzemeler/901/goz-onerisi': () => json(200, { oneri: null }),
+      // İkinci gönderim yanıtsız bekler: hata kalkar, parti alanları boştur; bölüm yine açık kalmalı.
+      'POST /stok/mal-kabul': () => (yanit === 'red' ? json(400, { kod: 'DOGRULAMA', mesaj: 'Bu kart son kullanma takipli; lotun son kullanma tarihini girin.' })
+        : new Promise<Response>(() => undefined)),
+    });
+    ac('/stok/mal-kabul');
+    fireEvent.change(await screen.findByLabelText('Malzeme'), { target: { value: '901' } });
+    const bolum = (await screen.findByText('Ambalaj, parti ve sertifika')).closest('details')!;
+    expect(bolum.open).toBe(false);
+    expect(within(bolum).getByLabelText('Son kullanma tarihi')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Sayılan miktar/), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
+    await waitFor(() => expect(bolum.open).toBe(true));
+    yanit = 'bekle';
+    fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
+    await waitFor(() => expect(istekler.filter((x) => x.yontem === 'POST' && x.yol === '/stok/mal-kabul')).toHaveLength(2));
+    expect((within(bolum).getByLabelText('Son kullanma tarihi') as HTMLInputElement).value).toBe('');
+    expect(bolum.open).toBe(true);
+  });
+  it('4579: kartın varsayılan ambalajı gelen kalemde ambalaj, parti ve sertifika bölümü açık gelir', async () => {
+    const ozet = { ozet: { id: 901, tur: 'hammadde', kod: 'HM-001', ad: 'Deneme sac', onayDurumu: 'aktif', kullanilabilir: true, birim: 'kg' } } satisfies MalzemeOzetiCevabi;
+    const ayrinti = { ...AYRINTI, ayar: { kritikSeviye: null, varsayilanAmbalaj: { tur: 'kasa' as const, olcu: 'hop' }, varsayilanKonum: null, ambalajlar: [], surum: null } };
+    sunucuKur(DEPOCU, {
+      'GET /stok/konumlar': () => json(200, bosListe satisfies KonumlarCevabi),
+      'GET /stok/mal-kabuller': () => json(200, bosListe satisfies MalKabullerCevabi),
+      'GET /stok/malzemeler/901/ozet': () => json(200, ozet),
+      'GET /stok/malzemeler/901': () => json(200, ayrinti),
+      'GET /stok/malzemeler/901/goz-onerisi': () => json(200, { oneri: null }),
+    });
+    ac('/stok/mal-kabul');
+    const bolum = (await screen.findByText('Ambalaj, parti ve sertifika')).closest('details')!;
+    expect(bolum.open).toBe(false);
+    fireEvent.change(screen.getByLabelText('Malzeme'), { target: { value: '901' } });
+    await waitFor(() => expect(bolum.open).toBe(true));
+    expect(within(bolum).getByRole('button', { name: /Plastik kasa/ }).getAttribute('aria-pressed')).toBe('true');
   });
 
   // 4477: kartı GKK isteyen stok satırı satın almada ve "diğer"de karantinaya girer; satır bunu kaydetmeden önce söyler. İadede ve GKK'sız kartta yok.
@@ -520,7 +566,7 @@ describe('Mal kabul', () => {
     ac('/stok/mal-kabul');
     fireEvent.change(await screen.findByLabelText('Malzeme'), { target: { value: '901' } });
     expect(await screen.findByText(/Deneme sac · Hammadde · HM-001 · kg/)).toBeTruthy();
-    expect(await screen.findByLabelText(/Sayılan miktar \(toplam, kg\)/)).toBeTruthy();
+    expect(await screen.findByLabelText(/Sayılan miktar \(kg\)/)).toBeTruthy();
     expect(await screen.findByText('A-02-01')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Plastik kasa/ }));
     fireEvent.change(screen.getByLabelText('Ambalaj sayısı'), { target: { value: '5' } });
@@ -605,7 +651,7 @@ describe('Mal kabul', () => {
     ac('/stok/mal-kabul');
     expect(await screen.findByText('20 adet')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Seç' }));
-    expect(await screen.findByText('SA-A · Deneme Tedarik · Eldiven')).toBeTruthy();
+    expect(await screen.findByTitle('SA-A · Deneme Tedarik · Eldiven')).toBeTruthy();
     await waitFor(() => expect((screen.getByLabelText('Malzeme') as HTMLInputElement).value).toBe('Deneme eldiven · SR-002'));
     expect(screen.getByText('12 adet')).toBeTruthy();
     expect((screen.getByLabelText(/Sayılan miktar/) as HTMLInputElement).value).toBe('12');
@@ -615,7 +661,7 @@ describe('Mal kabul', () => {
     expect((istekler.find((i) => i.yontem === 'POST')!.govde as { satirlar: unknown[] }).satirlar[0]).toMatchObject({ malzemeId: 902, miktar: '22', siparisSatirId: 41 });
     fireEvent.click(screen.getByRole('button', { name: 'Seç' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Bağı kaldır' }));
-    await waitFor(() => expect(screen.queryByText('SA-A · Deneme Tedarik · Eldiven')).toBeNull());
+    await waitFor(() => expect(screen.queryByTitle('SA-A · Deneme Tedarik · Eldiven')).toBeNull());
   });
   it('emirden açılınca eksik malzemeler satıra dolar (hizmet ve eksiği olmayan dolmaz); kabul olağan mal kabul gövdesiyle gider', async () => {
     const ozet = (id: number, ad: string) => ({ ozet: { id, tur: 'sarf', kod: `SR-${id}`, ad, onayDurumu: 'aktif', kullanilabilir: true, birim: 'adet' } } satisfies MalzemeOzetiCevabi);
@@ -760,7 +806,7 @@ describe('Mal kabul', () => {
       'POST /stok/mal-kabul': () => json(200, belge),
     });
     ac('/stok/mal-kabul?fasonIsEmri=5&siparisSatiri=51&konum=77');
-    expect(await screen.findByText('SA-F · Deneme Kaplama · Kaplama')).toBeTruthy();
+    expect(await screen.findByTitle('SA-F · Deneme Kaplama · Kaplama')).toBeTruthy();
     expect(await screen.findByText(/K-904 · Deneme mil kaplamalı/)).toBeTruthy();
     expect((screen.getByLabelText('Fason kutusu') as HTMLSelectElement).value).toBe('77');
     expect((screen.getByLabelText('Fason işi') as HTMLSelectElement).value).toBe('5');
@@ -788,7 +834,7 @@ describe('Mal kabul', () => {
       'POST /stok/mal-kabul': () => json(200, belge),
     });
     ac('/stok/mal-kabul?fasonIsEmri=5&siparisSatiri=51&konum=77');
-    expect(await screen.findByText('SA-F · Deneme Kaplama · Kaplama')).toBeTruthy();
+    expect(await screen.findByTitle('SA-F · Deneme Kaplama · Kaplama')).toBeTruthy();
     expect(await screen.findByText(/K-904 · Deneme mil kaplamalı/)).toBeTruthy();
     expect((screen.getByLabelText('Fason kutusu') as HTMLSelectElement).value).toBe('77');
     expect((screen.getByLabelText('Fason işi') as HTMLSelectElement).value).toBe('5');
@@ -823,7 +869,7 @@ describe('Mal kabul', () => {
       'POST /stok/mal-kabul': () => json(200, belge),
     });
     ac('/stok/mal-kabul?fasonIsEmri=5&siparisSatiri=51&konum=77');
-    expect(await screen.findByText('SA-F · Deneme Kaplama · Kaplama')).toBeTruthy();
+    expect(await screen.findByTitle('SA-F · Deneme Kaplama · Kaplama')).toBeTruthy();
     expect(await screen.findByText(/K-904 · Deneme mil kaplamalı/)).toBeTruthy();
     expect((screen.getByLabelText('Fason kutusu') as HTMLSelectElement).value).toBe('77');
     expect((screen.getByLabelText('Fason işi') as HTMLSelectElement).value).toBe('5');
@@ -878,7 +924,7 @@ describe('Mal kabul', () => {
       'POST /stok/fason-aktarimi': () => json(200, { aktarimId: 1 }),
     });
     ac('/stok/mal-kabul?fasonIsEmri=5&siparisSatiri=51&konum=77');
-    expect(await screen.findByText('SA-F · Deneme Kaplama · Kaplama')).toBeTruthy();
+    expect(await screen.findByTitle('SA-F · Deneme Kaplama · Kaplama')).toBeTruthy();
     expect(await screen.findByText(/K-904 · Deneme mil kaplamalı/)).toBeTruthy();
     expect((screen.getByLabelText('Fason kutusu') as HTMLSelectElement).value).toBe('77');
     expect((screen.getByLabelText('Fason işi') as HTMLSelectElement).value).toBe('5');
