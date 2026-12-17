@@ -3,7 +3,7 @@ import { yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import { FASON_DONUS_YETKI_DISI, yalnizFasonDonusuMu } from './kurallar.ts';
 import { islerCevabi, rafKodGecisiListesiCevabi, rafKodlamaDurumuCevabi, uretimEtiketiCevabi, uretimEtiketiGovdesi } from '#paylasilan/sozlesme/stok.ts';
-import { acilisAcGovdesi, acilisKartlariCevabi, acilisLogoFarkiCevabi, acilisKartSorgusu, acilisSatirCevabi, acilisSatirGovdesi, acilisSatirSorgusu, acilisSayimiCevabi, acilisSayimlariCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { acilisAcGovdesi, acilisBitirCevabi, acilisBitirOzetiCevabi, acilisKartlariCevabi, acilisLogoFarkiCevabi, acilisKartSorgusu, acilisSatirCevabi, acilisSatirGovdesi, acilisSatirSorgusu, acilisSayimiCevabi, acilisSayimlariCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { baslangicDenetleCevabi, baslangicDenetleGovdesi, baslangicGeriAlmaDurumu, baslangicYukleCevabi, baslangicYukleGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import {
   acikSiparisSatirlariCevabi, siparisBagiBekleyenlerCevabi, siparisBagiGovdesi, siparisBagiCevabi, fasonAktarimCevabi, fasonAktarimGovdesi, fasonIsleriCevabi, fasonIsleriSorgusu, cikisGovdesi, cikisOnerisiCevabi, emirTamamlaGovdesi, emirTamamlamaCevabi, cikisOnerisiSorgusu, depolarCevabi, geriAlGovdesi, akisBaskaYereGovdesi, topluGeriAlGovdesi, hareketCevabi, hareketlerCevabi, hareketlerSorgusu, isKutusuCevabi,
@@ -181,6 +181,11 @@ export const uclar = [
   uc({ yontem: 'GET', yol: '/stok/acilis-sayimlari', yetki: 'stok.sayim', cevap: acilisSayimlariCevabi, isle: ({ db }) => s.acilisSayimlari(db) }),
   uc({ yontem: 'GET', yol: '/stok/acilis-sayimlari/:id/logo-farki', yetki: 'stok.sayim-onayla', parametre: kimlikParametresi, cevap: acilisLogoFarkiCevabi,
     isle: ({ db, parametre }) => s.acilisLogoFarkiOku(db, parametre.id) }),
+  // 4596 D5: bitir yalnız sayım onaylayanın (sayan bitiremez); özet aynı planı gösterir.
+  uc({ yontem: 'GET', yol: '/stok/acilis-sayimlari/:id/bitir-ozeti', yetki: 'stok.sayim-onayla', parametre: kimlikParametresi, cevap: acilisBitirOzetiCevabi,
+    isle: ({ db, parametre }) => s.acilisBitirOzeti(db, parametre.id) }),
+  uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/acilis-sayimlari/:id/bitir', yetki: 'stok.sayim-onayla', parametre: kimlikParametresi,
+    cevap: acilisBitirCevabi, isle: ({ db, kullanici, parametre }) => s.acilisSayimiBitir(db, kullanici, parametre.id) }),
   uc({ yontem: 'GET', yol: '/stok/acilis-kartlari', yetki: 'stok.sayim', sorgu: acilisKartSorgusu, cevap: acilisKartlariCevabi, isle: ({ db, sorgu }) => s.acilisKartlari(db, sorgu.q) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/acilis-sayimlari', yetki: 'stok.sayim', govde: acilisAcGovdesi, cevap: acilisSayimiCevabi,
     isle: ({ db, kullanici, govde }) => s.acilisSayimiAc(db, kullanici, govde.depoId) }),

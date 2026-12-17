@@ -2520,3 +2520,22 @@ export function acilisLogoFarki(
   const sira: Record<AcilisFarkDurumu, number> = { sayilmadi: 0, fark: 1, 'logoda-yok': 2, esit: 3 };
   return satirlar.sort((a, b) => sira[a.durum] - sira[b.durum] || a.kod.localeCompare(b.kod, 'tr'));
 }
+
+// 4596 D5 (Risk R-1): bitirde açılış görüntüsündeki eski bakiye anahtar başına min(şimdiki, açılıştaki) kadar sıfırlanır; açılıştan sonra giren
+// (ve sayılan paletler, kendi yeni lotlarıyla) korunur. Eksi ya da sıfır olan anahtar dokunulmaz. Akıştaki gözde, emre ayrılmış (statülü), kalitede bekleyen
+// ya da serbest stoğu emre ayrılmış/ayırma isteği olan kartın satırı sıfırlanmaz: ayrılan ve karar bekleyen stok kaybolurdu (Uyarıyla geç).
+// Akıştaki gözdeki stok (makinede, fasonda, yolda, kişide, sevkte) depo sayımında sayılmaz; sıfırlanırsa üretimdeki malzeme kaybolurdu.
+export const ACILIS_SAYIM_DISI_KONUMLAR: readonly KonumTuru[] = ['istasyon', 'uretim_cikisi', 'fason', 'yolda', 'kisi', 'sevkiyat', 'hurda'];
+export type AcilisSifirEngeli = 'akista' | 'statude' | 'kalite' | 'ayrilmis';
+export interface AcilisGoruntuAnahtari {
+  malzemeId: number; konumId: number; konumTuru: KonumTuru; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu; acilis: string; simdiki: string;
+}
+export function acilisSifirlamasi(a: AcilisGoruntuAnahtari, kartAyrilmis: boolean): { sifirlanacak: string; engel: AcilisSifirEngeli | null } {
+  const acilis = binde(a.acilis);
+  const simdiki = binde(a.simdiki);
+  const miktar = acilis > 0n && simdiki > 0n ? (acilis < simdiki ? acilis : simdiki) : 0n;
+  if (miktar === 0n) return { sifirlanacak: '0', engel: null };
+  const engel = ACILIS_SAYIM_DISI_KONUMLAR.includes(a.konumTuru) ? 'akista'
+    : a.statuId !== null ? 'statude' : a.kaliteDurumu !== 'serbest' ? 'kalite' : kartAyrilmis ? 'ayrilmis' : null;
+  return { sifirlanacak: bindenMetin(miktar), engel };
+}

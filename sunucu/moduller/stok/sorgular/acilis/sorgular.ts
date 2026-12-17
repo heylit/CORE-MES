@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
-import type { AcilisSatirDurumu } from '#paylasilan/sozlesme/stok.ts';
+import type { AcilisSatirDurumu, KonumTuru } from '#paylasilan/sozlesme/stok.ts';
 
 // 4596: depo açılış sayımı. Oturum depo başına tektir (kısmi tekil dizin); satır yazımı oturum satırı kilitlenerek sıraya girer: palet
 // sırası ve belge satır sırası yarışsız verilir.
@@ -125,3 +125,24 @@ export function acilisSayilanToplamlari(db: Db, sayimId: number): Promise<{ malz
     [sayimId],
   );
 }
+
+// 4596 D5: açılış görüntüsünün anahtarları ve aynı anahtarın bugünkü bakiyesi (yoksa 0). Sıra kilit sırasıdır (malzeme, konum, parti).
+export interface AcilisBitirAnahtariHam {
+  malzemeId: number; konumId: number; konumKod: string; konumTuru: KonumTuru; partiId: number | null; lotNo: string | null; statuId: number | null;
+  kaliteDurumu: 'serbest' | 'karar_bekliyor' | 'sartli' | 'red'; acilis: string; simdiki: string;
+}
+export const acilisBitirAnahtarlari = (db: Db, sayimId: number): Promise<AcilisBitirAnahtariHam[]> => db.sorgu(
+  `SELECT g.malzeme_id AS "malzemeId", g.konum_id AS "konumId", k.kod AS "konumKod", k.tur AS "konumTuru", g.parti_id AS "partiId", p.lot_no AS "lotNo",
+          g.statu_id AS "statuId", g.kalite_durumu AS "kaliteDurumu", g.miktar::text AS acilis, COALESCE(b.miktar, 0)::text AS simdiki
+     FROM stok_acilis_goruntusu g JOIN stok_konum k ON k.id = g.konum_id LEFT JOIN stok_parti p ON p.id = g.parti_id
+     LEFT JOIN stok_bakiye b ON b.malzeme_id = g.malzeme_id AND b.konum_id = g.konum_id AND b.parti_id IS NOT DISTINCT FROM g.parti_id
+          AND b.statu_id IS NOT DISTINCT FROM g.statu_id AND b.kalite_durumu = g.kalite_durumu
+    WHERE g.sayim_id = $1
+    ORDER BY g.malzeme_id, g.konum_id, g.parti_id NULLS FIRST, g.statu_id NULLS FIRST, g.kalite_durumu`, [sayimId]);
+export const acilisSayimiBitir = async (db: Db, a: { id: number; kisiId: number }): Promise<boolean> =>
+  (await db.tek(`UPDATE stok_acilis_sayimi SET durum = 'bitti', bitis = now(), bitiren_id = $2, surum = surum + 1 WHERE id = $1 AND durum = 'acik' RETURNING id`,
+    [a.id, a.kisiId])) !== null;
+// 4596 D5: verilen kartlardan serbest stoğu emre ayrılmış (statüsüz rezerve) ya da açık "stoktan karşıla" isteği olanlar (tek sorgu).
+export const acilisAyrilmisKartlar = async (db: Db, malzemeIdler: readonly number[]): Promise<number[]> => (malzemeIdler.length === 0 ? [] : (await db.sorgu<{ id: number }>(
+  `SELECT malzeme_id AS id FROM stok_rezerve WHERE malzeme_id = ANY($1::int[]) AND statu_id IS NULL
+   UNION SELECT malzeme_id FROM stok_ayirma_istegi WHERE malzeme_id = ANY($1::int[]) AND durum IN ('bekliyor', 'ayrildi')`, [malzemeIdler])).map((r) => r.id));
