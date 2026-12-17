@@ -258,7 +258,8 @@ export async function teklifFormuKaydet(db: Db, k: Kullanici, talepId: string, g
   // Denetim eki küçük tutulur (512 bayt): eski metnin başı, şart sayısı ve sürüm.
   const bas = (m: string | null | undefined) => (m == null ? null : m.slice(0, 60));
   denetimEki([{ eskiSurum: eski?.surum ?? null, eskiGiris: bas(eski?.giris), eskiKapanis: bas(eski?.kapanis), eskiAlt: bas(eski?.alt),
-    eskiSartSayisi: eski?.genelSartlar?.length ?? null, eskiGenelSonTarih: eski?.genelSonTarih ?? null }]);
+    eskiSartSayisi: eski?.genelSartlar?.length ?? null, eskiGenelSonTarih: eski?.genelSonTarih ?? null,
+    eskiIstekSonTarih: g.firmaId === null ? null : t.teklifIstekleri.find((x) => x.firmaId === g.firmaId)?.sonTarih ?? null }]);
   const r = await talepFormuYaz(db, talepId, g.formSurum, yeni, k.id);
   if (r === null) throw eskiSurum();
   if (g.firmaId !== null && g.sonTarih !== undefined) {

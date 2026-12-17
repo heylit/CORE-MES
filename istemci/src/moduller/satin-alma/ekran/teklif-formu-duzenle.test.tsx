@@ -147,6 +147,14 @@ describe('Teklif Talep Formu: yan düzenleme paneli (4551 a)', () => {
     expect(durum().getAttribute('data-durum')).toBe('kilitli');
   });
 
+  it('kâğıdı okuma yetkisi yoksa (403, yalnız onaylayan) panel gösterilmez, kâğıt yedekle açılır', async () => {
+    S.requests[TALEP] = talep('rfq');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ kod: 'YETKISIZ', mesaj: 'ORN' }), { status: 403 })));
+    ac();
+    await waitFor(() => { expect(screen.queryByRole('region', { name: 'Formu düzenle' })).toBeNull(); });
+    expect(screen.getByText('ORN kâğıt')).toBeTruthy();
+  });
+
   it('formTalepId yoksa (talepsiz belge) panel yok, yalnız kâğıt', () => {
     render(<MemoryRouter><BildirimSaglayici><BelgePenceresi baslik="Teklif Talep Formu" kapat={() => undefined}
       html={{ ...BELGE, formTalepId: undefined } as unknown as typeof BELGE} /></BildirimSaglayici></MemoryRouter>);

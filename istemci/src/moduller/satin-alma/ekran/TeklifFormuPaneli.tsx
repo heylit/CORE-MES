@@ -3,7 +3,6 @@ import type { TeklifFormuKaydetYazimi, TeklifFormuMetinleri, TeklifFormuTaslagi 
 import { CokSatir, Dugme, Girdi } from '../../../ortak/arayuz/index.ts';
 import { api, ApiHatasi } from '../../../ortak/veri/api.ts';
 import { S, yenile } from '../merkez/store.ts';
-import { toast } from '../merkez/ui.ts';
 import { SURE } from '../talep/ortak.ts';
 import { TeklifFormuDuzenle, teklifKalemleriVar, type KalemKaydi } from './TeklifFormuDuzenle.tsx';
 
@@ -60,7 +59,6 @@ export function TeklifFormuPaneli({ form, taslak, degistir, talepId, formTalepId
       }
       sonKayitYaz('tamam');
       kaydedildi();
-      toast('Form bu talep için kaydedildi; e-postayla giden PDF de bununla basılır.');
     } catch (h) {
       sonKayitYaz('hata');
       hataYaz(h instanceof ApiHatasi && h.sunucuIletisi ? h.sunucuIletisi : h instanceof Error ? h.message : 'Kaydedilemedi.');

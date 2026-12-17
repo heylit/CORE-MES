@@ -117,7 +117,11 @@
 .sa-belge-panel-durum[data-durum="hata"]{ color:var(--stop); }
 /* 4551 (Arayüz tur 1): dar ekranda kâğıt okunur genişlikte kalır, kendi kutusunda yana kayar; geniş ekranda kutunun genişliğine sığar. */
 /* Sütun düzeninde yatay kaydırmalı kap küçülüp kâğıdı gizlemesin: dar ekranda iki parça da kendi yüksekliğindedir. */
-@media (max-width: 1023px){ .sa-belge-paralel > .sa-belge-panel, .sa-belge-paralel > .sa-belge-kagit-kabi{ flex:none; } }
+@media (max-width: 1023px){
+  .sa-belge-paralel > .sa-belge-panel, .sa-belge-paralel > .sa-belge-kagit-kabi{ flex:none; }
+  /* Dar ekranda panel uzun: Kaydet kaydırırken görünür kalır. */
+  .sa-belge-panel > .sa-belge-duzenle-eylem{ position:sticky; bottom:0; z-index:1; background:var(--bg); padding-block:var(--b-2); }
+}
 .sa-belge-kagit-kabi{ min-width:0; overflow-x:auto; }
 .sa-belge-kagit-kabi > .sa-belge-kutu.sa-kok{ margin:0; height:auto; overflow:visible; }
 @media (max-width: 767px){

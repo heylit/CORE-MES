@@ -187,6 +187,9 @@ describe('teklif talep formu kaydı 4551 a (gerçek PostgreSQL)', () => {
     assert.equal(yeni.teklifIstekleri.find((x) => x.firmaId === firmaA)?.sonTarih, '2026-11-25');
     assert.ok(yeni.surum > t.surum);
     assert.equal((await kayit(t))?.genel_son_tarih, null);
+    // Risk notu 1: istekteki eski tarih ize girer.
+    const iz = await vt().tx((db) => db.tek<{ ek: string }>("SELECT govde::text AS ek FROM denetim_kaydi WHERE yol LIKE '%/teklif-formu' ORDER BY id DESC LIMIT 1"));
+    assert.ok(iz?.ek.includes('"eskiIstekSonTarih": "2026-11-10"') || iz?.ek.includes('"eskiIstekSonTarih":"2026-11-10"'), iz?.ek);
     // Teklif istenmeyen firma 404.
     assert.equal((await formKaydet(c.sa, t, { firmaId: firmaB, formSurum: 1 })).statusCode, 404);
   });
