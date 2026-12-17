@@ -11,7 +11,8 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { ACILIS_BELGESI_GERI_ALINMAZ, ACILIS_OTURUM_KAPALI, acilisAciklamasi, acilisKonumEngeli, acilisYuklemeEngeli } from './kurallar.ts';
+import { kablola } from '../../kablolama.ts';
+import { ACILIS_BELGESI_GERI_ALINMAZ, ACILIS_KART_ONAYI_BEKLIYOR, ACILIS_OTURUM_KAPALI, acilisAciklamasi, acilisKonumEngeli, acilisYuklemeEngeli } from './kurallar.ts';
 
 // 4596 b: depo açılış sayımı. Oturum depo başına tektir ve açılırken deponun bakiye görüntüsünü alır; palet satırı kendi lot no'sunu alır
 // ve aktif kartta stoğa girer; aynı kaynak kimliği ikinci satır açmaz; iptal ters hareketle geri alır, tüketilmiş lotta durur. Excel
@@ -74,6 +75,7 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
       WHERE b.malzeme_id = $1 AND b.konum_id = $2 AND b.miktar <> 0 ORDER BY p.lot_no`, [malzemeId, konumId])).map((x) => ({ ...x, miktar: Number(x.miktar) }));
 
   before(async () => {
+    kablola();
     ortam = await testVeritabaniKur('stok_acilis');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yonetici = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
@@ -83,6 +85,11 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
       await ortam.vt.sorgu('DELETE FROM rol_islemi WHERE rol_id = $1', [r]);
       for (const i of islemler) await ortam.vt.sorgu('INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, $2) ON CONFLICT DO NOTHING', [r, i]);
     }
+    {
+      const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'yonetici', parola: PAROLA } });
+      cerezler.set('yonetici', String(g.headers['set-cookie']).split(';')[0] ?? '');
+    }
+    assert.equal((await istek('yonetici', 'POST', '/malzeme-katalogu-ayarlari/genel/kaydet', { deger: { onayAkisi: false } })).durum, 200);
     for (const rol of ['depo', 'mudur', 'operator']) {
       const r = (await ortam.vt.tek<{ id: number }>('SELECT id FROM rol WHERE kod = $1', [rol]))!.id;
       await ortam.vt.tx(async (db) => {
@@ -194,9 +201,12 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
     const demirbas = await kart({ tur: 'demirbas', birim: 'adet' });
     const aktif = await kart();
     const baska = await (await depo()).goz();
-    const t = await yaz(s.oturum.id, { konumId: g.id, malzemeId: taslak.no });
+    const pasif = await kart({ durum: 'pasif' });
+    const t = await yaz(s.oturum.id, { konumId: g.id, malzemeId: pasif.no });
     assert.equal(t.durum, 400);
     assert.match(JSON.stringify(t.govde), /taslak ya da pasif/);
+    // Taslak kartın satırı bekler (D2); denetim yine kosar (SKT, birim).
+    assert.equal((await yazOk(s.oturum.id, { konumId: g.id, malzemeId: taslak.no })).satir.durum, 'bekliyor');
     assert.equal((await yaz(s.oturum.id, { konumId: g.id, malzemeId: hizmet.no, miktar: '1' })).durum, 400);
     const b = await yaz(s.oturum.id, { konumId: baska.id, malzemeId: aktif.no });
     assert.equal(b.durum, 400);
@@ -209,7 +219,7 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
     assert.equal(dem.satir.lotNo, null);
     assert.deepEqual(await gozBakiyesi(demirbas.no, g.id), [{ lot: null, miktar: 2 }]);
     // Reddedilen satırlar iz bırakmaz.
-    assert.equal(dem.oturum.sayilar.satir, 2);
+    assert.equal(dem.oturum.sayilar.satir, 3);
   });
 
   test('iptal: stoğa giren satır ters hareketle çıkar; tüketilmiş lotta iptal durur', async () => {
@@ -262,6 +272,73 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
     assert.match(JSON.stringify(kapali.govde), new RegExp(ACILIS_OTURUM_KAPALI.slice(0, 30)));
     // Oturum bitince depo yeni açılış alabilir.
     assert.notEqual((await ac(d.id)).oturum.id, s.oturum.id);
+  });
+
+  // Kart Malzemeler'deki kaydetme yoluyla açılır ve onaylanır (kart onayı dinleyicisi kablolamadadır).
+  async function apiKart(birim = 'kg'): Promise<{ no: number; kimlik: string; kaydet: (durum: string, birim?: string) => Promise<void> }> {
+    sira += 1;
+    const n = sira;
+    const kimlik = `orn-as-api-${n}`;
+    let surum: number | null = null;
+    const kaydet = async (durum: string, b = birim) => {
+      const c = await istek<{ surum: number }>('yonetici', 'POST', `/malzeme-katalogu-kartlari/${kimlik}/kaydet`, {
+        kayit: { id: kimlik, tur: 'hammadde', fam: 'metal', grade: 'S235', form: 'cubuk', dims: { d: 20, l: 2000 + n }, com: { kod: `HM-ACS-${String(n).padStart(5, '0')}`, ad: `ORN açılış kart ${n}`, birim: b }, onay: { durum } },
+        ozet: { benzersiz_anahtar: `hammadde|acilis|${kimlik}`, mukerrer_gerekcesi: null }, surum,
+      });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      surum = c.govde.surum;
+    };
+    await kaydet('taslak');
+    const no = (await o().sahip.tek<{ no: number }>('SELECT no FROM malzeme_katalog_karti WHERE kimlik = $1', [kimlik]))!.no;
+    return { no, kimlik, kaydet };
+  }
+
+  test('D2: taslak kartın paleti lot no alır ama bekler; kart onaylanınca aynı lotla stoğa girer, iptal edilen girmez', async () => {
+    const d = await depo();
+    const g = await d.goz();
+    const k = await apiKart();
+    const s = await ac(d.id);
+    const a = await yazOk(s.oturum.id, { konumId: g.id, malzemeId: k.no, miktar: '4', tedarikciPartiNo: 'ORN-T9' });
+    const b = await yazOk(s.oturum.id, { konumId: g.id, malzemeId: k.no, miktar: '6', tedarikciPartiNo: 'ORN-T9' });
+    const c = await yazOk(s.oturum.id, { konumId: g.id, malzemeId: k.no, miktar: '1' });
+    assert.equal(a.satir.durum, 'bekliyor');
+    assert.equal(a.satir.beklemeNedeni, ACILIS_KART_ONAYI_BEKLIYOR);
+    assert.ok(a.satir.lotNo);
+    assert.deepEqual([a.satir.paletNo, b.satir.paletNo], [1, 2]);
+    assert.deepEqual(await gozBakiyesi(k.no, g.id), []);
+    assert.equal(c.oturum.belgeNo, null, 'bekleyen satır belge açmaz');
+    assert.equal((await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_parti WHERE lot_no = $1', [a.satir.lotNo]))!.n, 0);
+    assert.equal((await istek('depo', 'POST', `/stok/acilis-sayimi-satirlari/${c.satir.id}/iptal`)).durum, 200);
+    await k.kaydet('aktif');
+    const sonra = acilisSayimiCevabi.parse((await istek('depo', 'GET', `/stok/acilis-sayimlari/${s.oturum.id}`)).govde);
+    const satir = (id: number) => sonra.satirlar.find((x) => x.id === id)!;
+    assert.equal(satir(a.satir.id).durum, 'yazildi');
+    assert.equal(satir(a.satir.id).lotNo, a.satir.lotNo, 'lot no ve etiket değişmez');
+    assert.equal(satir(a.satir.id).beklemeNedeni, null);
+    assert.equal(satir(b.satir.id).durum, 'yazildi');
+    assert.equal(satir(c.satir.id).durum, 'iptal');
+    assert.deepEqual(await gozBakiyesi(k.no, g.id), [{ lot: a.satir.lotNo, miktar: 4 }, { lot: b.satir.lotNo, miktar: 6 }].sort((x, y) => (x.lot! < y.lot! ? -1 : 1)));
+    assert.ok(sonra.oturum.belgeNo);
+    assert.deepEqual(sonra.oturum.sayilar, { satir: 3, yazildi: 2, bekliyor: 0, iptal: 1, malzeme: 1, konum: 1 });
+    // Onaydan sonra yazılan palet doğrudan stoğa girer.
+    assert.equal((await yazOk(s.oturum.id, { konumId: g.id, malzemeId: k.no, miktar: '2' })).satir.durum, 'yazildi');
+  });
+
+  test('D2: onayda tutmayan satır nedeniyle bekler, kart onayı düşmez (Risk R-3)', async () => {
+    const d = await depo();
+    const g = await d.goz();
+    const k = await apiKart('kg');
+    const s = await ac(d.id);
+    const kesirli = await yazOk(s.oturum.id, { konumId: g.id, malzemeId: k.no, miktar: '1.5' });
+    const tam = await yazOk(s.oturum.id, { konumId: g.id, malzemeId: k.no, miktar: '3' });
+    await k.kaydet('aktif', 'adet');
+    assert.equal((await o().sahip.tek<{ d: string }>('SELECT onay_durumu AS d FROM malzeme_katalog_karti WHERE no = $1', [k.no]))!.d, 'aktif');
+    const sonra = acilisSayimiCevabi.parse((await istek('depo', 'GET', `/stok/acilis-sayimlari/${s.oturum.id}`)).govde);
+    const ks = sonra.satirlar.find((x) => x.id === kesirli.satir.id)!;
+    assert.equal(ks.durum, 'bekliyor');
+    assert.match(ks.beklemeNedeni ?? '', /tam sayı/);
+    assert.equal(sonra.satirlar.find((x) => x.id === tam.satir.id)!.durum, 'yazildi');
+    assert.deepEqual(await gozBakiyesi(k.no, g.id), [{ lot: tam.satir.lotNo, miktar: 3 }]);
   });
 
   test('göç kısıtları: depo başına tek açık oturum, bitiş bütün yazılır', async () => {

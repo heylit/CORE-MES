@@ -91,3 +91,19 @@ export const acilisSatiriYaz = async (db: Db, s: AcilisSatiriYeni): Promise<numb
 export const acilisSatiriIptal = async (db: Db, a: { id: number; kisiId: number; iptalHareketId: number | null }): Promise<boolean> =>
   (await db.tek(`UPDATE stok_acilis_satiri SET durum = 'iptal', iptal_eden_id = $2, iptal_zamani = now(), iptal_hareket_id = $3, surum = surum + 1
                   WHERE id = $1 AND durum <> 'iptal' RETURNING id`, [a.id, a.kisiId, a.iptalHareketId])) !== null;
+
+// 4596 D2: satırın kart durumunu okuması ile kart onayının bekleyenleri yazması aynı kartta sıraya girer: onaydan hemen önce okunan
+// "taslak" satırı onayın taramasından kaçmaz (satır yazımı kilidi bekler, sonra kartı onaylı okur).
+export async function acilisKartKilidi(db: Db, malzemeId: number): Promise<void> {
+  await islemKilidiAl(db, 'stok.acilis-kart', malzemeId);
+}
+export const kartinBekleyenAcilisSatirlari = (db: Db, malzemeId: number): Promise<AcilisSatiriHam[]> =>
+  db.sorgu(`${SATIR} WHERE a.malzeme_id = $1 AND a.durum = 'bekliyor' ORDER BY a.id FOR UPDATE OF a`, [malzemeId]);
+// Koşullu (Risk R-3): yalnız hâlâ bekleyen satır yazılır; dönen yoksa başka istek önce yazdı ya da iptal etti.
+export const acilisSatiriYazildi = async (db: Db, a: { id: number; partiId: number | null; hareketId: number }): Promise<boolean> =>
+  (await db.tek(`UPDATE stok_acilis_satiri SET durum = 'yazildi', parti_id = $2, hareket_id = $3, bekleme_nedeni = NULL, surum = surum + 1
+                  WHERE id = $1 AND durum = 'bekliyor' RETURNING id`, [a.id, a.partiId, a.hareketId])) !== null;
+export const acilisSatiriNedeni = async (db: Db, id: number, neden: string): Promise<void> => {
+  await db.sorgu(`UPDATE stok_acilis_satiri SET bekleme_nedeni = $2, surum = surum + 1 WHERE id = $1 AND durum = 'bekliyor' AND bekleme_nedeni IS DISTINCT FROM $2`,
+    [id, neden.slice(0, 300)]);
+};

@@ -2039,6 +2039,9 @@ export function baslangicAciklamasi(no: string, tedarikci: string | null, not: s
 // ---- Açılış sayımı (4596 b) --------------------------------------------------------------------------------------------------
 export const ACILIS_OTURUM_KAPALI = 'Bu açılış sayımı bitti; yeni satır yazılmaz.';
 export const ACILIS_IPTAL_OTURUM_KAPALI = 'Bu açılış sayımı bitti; satır iptal edilmez. Düzeltme sayımla yapılır.';
+export const ACILIS_KART_ONAYI_BEKLIYOR = 'Kart onayı bekliyor; kart onaylanınca stoğa girer.';
+// Lot no satır yazılırken türe göre ayrıldı (demirbaş lotsuz); kart onayda türü değiştiyse satır yazılmaz, iptal edilip yeniden sayılır.
+export const ACILIS_LOT_TURU_DEGISTI = 'Kartın türü sayımdan sonra değişti (demirbaş ya da değil); satırı iptal edip yeniden sayın.';
 export const ACILIS_BELGESI_GERI_ALINMAZ = 'Bu belge açılış sayımının belgesidir; bütün olarak geri alınmaz. Yanlış satırı açılış sayımında iptal edin.';
 // Satır oturumun deposundaki göze yazılır (öteki deponun sayımına karışmaz).
 export function acilisKonumEngeli(a: { konumDeposu: number; oturumDeposu: number; depoKod: string }): string | null {
