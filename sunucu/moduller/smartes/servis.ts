@@ -2061,9 +2061,17 @@ async function karisikIstasyon(db: Db, istasyonId: number): Promise<boolean> {
   return secim.makineler.some((m) => m.kaynak !== null && m.kaynak !== ist);
 }
 
-async function aktarimGecerliligi(db: Db, istasyonId: number, makineKodu: string | null, zaman: Date): Promise<Date | null> {
-  const acilis = await s.aktarimAcilisiYaz(db, await sistemAyariOku(db, SAYIM_AKTARIMI_AYARI), zaman);
-  if (acilis === null) return null;
+// 4531 D3c: SmartES'ten alınan emirde ayrıca senkronun açılış anından (ilk tam okuma) önce başlamış kayıt girmez: o üretim emrin
+// tabanıdır (SmartES'teki eski üretilen adet), CORE'a ikinci kez yazılmaz. Açılış yoksa SmartES emri de yoktur.
+async function aktarimGecerliligi(db: Db, istasyonId: number, makineKodu: string | null, zaman: Date, uretimEmriId: number | null = null): Promise<Date | null> {
+  const aktarim = await s.aktarimAcilisiYaz(db, await sistemAyariOku(db, SAYIM_AKTARIMI_AYARI), zaman);
+  if (aktarim === null) return null;
+  let acilis = aktarim;
+  if (uretimEmriId !== null && (await smartesKaynakliEmirler(db, [uretimEmriId])).has(uretimEmriId)) {
+    const senkron = (await s.aynaOkumaDurumu(db)).acilisAni;
+    if (senkron === null) return null;
+    if (senkron.getTime() > acilis.getTime()) acilis = senkron;
+  }
   const makineId = makineKodu === null ? null : koddanTekKayit(await s.eslemeler(db, 'makine'), makineKodu);
   // Makine kodu eşlenmemişse satırın hangi makinede olduğu bilinmez: makineleri farklı kaynaktan üreten istasyonda istasyonun kaynağına
   // düşmek terminalle çift sayım açar; satır aktarılmaz, makine eşlenince sonraki okumada girer.
@@ -2076,12 +2084,15 @@ async function aktarimGecerliligi(db: Db, istasyonId: number, makineKodu: string
 
 // Satırın istasyonu CORE iş emrinden bulunur (giden kutusundaki tek karşılık); iş emri bulunamıyorsa SmartES iş istasyonu kodunun
 // tek eşlemesinden. İstasyon bulunamıyorsa ya da etkin kaynak terminalse null: satır onaya girmez.
-export async function sayimGecerliligi(db: Db, k: Pick<IsEmriDurumuKaydi, 'isEmriNo' | 'istasyonKodu' | 'makineKodu'>, zaman: Date): Promise<Date | null> {
-  const isEmriId = await s.tekGidenIsEmri(db, k.isEmriNo);
+export async function sayimGecerliligi(
+  db: Db, k: Pick<IsEmriDurumuKaydi, 'isEmriNo' | 'istasyonKodu' | 'makineKodu'> & { operasyonKodu?: string | null }, zaman: Date,
+): Promise<Date | null> {
+  const isEmriId = await s.tekGidenIsEmri(db, k.isEmriNo, k.operasyonKodu ?? null);
+  const ie = isEmriId === null ? null : await isEmriOzeti(db, isEmriId);
   const istasyonId = isEmriId !== null
-    ? ((await isEmriOzeti(db, isEmriId))?.istasyonId ?? null)
+    ? (ie?.istasyonId ?? null)
     : (k.istasyonKodu === null ? null : koddanTekKayit(await s.eslemeler(db, 'istasyon'), k.istasyonKodu));
-  return istasyonId === null ? null : aktarimGecerliligi(db, istasyonId, k.makineKodu, zaman);
+  return istasyonId === null ? null : aktarimGecerliligi(db, istasyonId, k.makineKodu, zaman, ie?.uretimEmriId ?? null);
 }
 
 export const sayimKipi = async (db: Db): Promise<SayimYazimiKipi> => sayimYazimiKipi(await sistemAyariOku(db, SAYIM_YAZIMI_AYARI));
@@ -2144,7 +2155,7 @@ export async function sayimlariYaz(db: Db, zaman: Date, secenek: { yeniden?: boo
         }
         const ie = satir.isEmriId === null ? null : await isEmriOzeti(db, satir.isEmriId);
         if (ie === null) throw cakisma(ONAY_ILETILERI.isEmriYok);
-        const gecerlilik = ie.istasyonId === null ? null : await aktarimGecerliligi(db, ie.istasyonId, satir.makineKodu, zaman);
+        const gecerlilik = ie.istasyonId === null ? null : await aktarimGecerliligi(db, ie.istasyonId, satir.makineKodu, zaman, ie.uretimEmriId);
         if (gecerlilik === null || !onayaGirerMi(satir.baslangic, gecerlilik)) throw cakisma(ONAY_ILETILERI.kaynakDegisti);
         const makineId = satir.makineKodu === null ? null : koddanTekKayit(makineler, satir.makineKodu);
         const makine = makineId === null ? {} : { makineId };
@@ -2246,7 +2257,7 @@ export async function adetOnayla(
       const ie = satir.isEmriId === null ? null : await isEmriOzeti(db, satir.isEmriId);
       if (ie === null) throw cakisma(ONAY_ILETILERI.isEmriYok);
       // Satır beklerken makine terminale alınmış (ya da aktarım kapatılmış) olabilir: o üretimi terminal sayar, onay ikinci kez yazardı.
-      const gecerlilik = ie.istasyonId === null ? null : await aktarimGecerliligi(db, ie.istasyonId, satir.makineKodu, simdi);
+      const gecerlilik = ie.istasyonId === null ? null : await aktarimGecerliligi(db, ie.istasyonId, satir.makineKodu, simdi, ie.uretimEmriId);
       if (gecerlilik === null || !onayaGirerMi(satir.baslangic, gecerlilik)) throw cakisma(ONAY_ILETILERI.kaynakDegisti);
       const makineId = satir.makineKodu === null ? undefined : makineler.get(satir.makineKodu);
       const makine = makineId === undefined ? {} : { makineId };
@@ -2324,12 +2335,14 @@ interface HareketKapsami { isEmriId: number; uretimEmriId: number; makineId: num
 // Satır yalnız şu koşullarda aktarılır: iş emri CORE'un gönderdiği (giden kutusunda tek karşılık; eski programın emri atlanır), anahtar açık,
 // satırın makinesinin (eşlenmemişse istasyonun) etkin kaynağı SmartES ve satır o kaynağa geçişten ve anahtarın açılışından sonra başlamış.
 // Makine terminale alınınca sonraki okumalar hareket üretmez; önce yazılmış hareketler yeniden işlenmez (iz).
-async function hareketKapsami(db: Db, k: Pick<IsEmriDurumuKaydi, 'isEmriNo' | 'makineKodu' | 'baslangic'>, zaman: Date): Promise<HareketKapsami | null> {
-  const isEmriId = await s.tekGidenIsEmri(db, k.isEmriNo);
+async function hareketKapsami(
+  db: Db, k: Pick<IsEmriDurumuKaydi, 'isEmriNo' | 'makineKodu' | 'baslangic'> & { operasyonKodu?: string | null }, zaman: Date,
+): Promise<HareketKapsami | null> {
+  const isEmriId = await s.tekGidenIsEmri(db, k.isEmriNo, k.operasyonKodu ?? null);
   if (isEmriId === null) return null;
   const ie = await isEmriOzeti(db, isEmriId);
   if (ie === null || ie.istasyonId === null) return null;
-  const gecerlilik = await aktarimGecerliligi(db, ie.istasyonId, k.makineKodu, zaman);
+  const gecerlilik = await aktarimGecerliligi(db, ie.istasyonId, k.makineKodu, zaman, ie.uretimEmriId);
   if (gecerlilik === null || !onayaGirerMi(k.baslangic, gecerlilik)) return null;
   const makineId = k.makineKodu === null ? null : koddanTekKayit(await s.eslemeler(db, 'makine'), k.makineKodu);
   return { isEmriId, uretimEmriId: ie.uretimEmriId, makineId };
@@ -2381,7 +2394,7 @@ export async function hareketleriYaz(db: Db, zaman: Date, secenek: { smartesId?:
       const r = await kayitNoktasi(db, async () => {
         const kilit = await s.hareketKilitle(db, h.smartesId, h.sira);
         if (kilit === null || kilit.durum === 'yazildi') return;
-        const kapsam = await hareketKapsami(db, { isEmriNo: h.isEmriNo, makineKodu: h.makineKodu, baslangic: h.baslangic }, zaman);
+        const kapsam = await hareketKapsami(db, { isEmriNo: h.isEmriNo, operasyonKodu: h.operasyonKodu, makineKodu: h.makineKodu, baslangic: h.baslangic }, zaman);
         if (kapsam === null) throw cakisma(HAREKET_ILETILERI.kapsamDisi);
         const an = h.an.toISOString();
         const makineIdleri = kapsam.makineId === null ? undefined : [kapsam.makineId];
@@ -2594,6 +2607,7 @@ export async function alimTuru(vt: Pick<Veritabani, 'tx'>, o: Pick<TurOrtami, 'i
     const e = await engel(db, o.istemci, AYNA_AYARI);
     if (e !== null) return e;
     if ((await s.aynaOkumaDurumu(db)).acilisAni === null) return { tur: 'erken' };
+    await alinanBaglariniDenetle(db);
     const satirlar = await s.alimSatirlari(db, ALIM_GRUP_SINIRI);
     if (satirlar.length === 0) return { tur: 'islendi', acilan: 0, bekleyen: 0 };
     // Bağ uretim-emirleri adımındadır; aynada alındı yazılamadan kalmış satır da alınmış sayılır.
@@ -2632,7 +2646,8 @@ export async function alimTuru(vt: Pick<Veritabani, 'tx'>, o: Pick<TurOrtami, 'i
       const r = await kayitNoktasi(db, () => acici(db, kullanici, g));
       if (r.tamam) {
         acilan += 1;
-        await s.alindiYaz(db, g.adimlar.map((a) => a.smartesId));
+        const baglar = await smartesAdimlari(db, g.adimlar.map((a) => a.smartesId));
+        await s.alindiYaz(db, new Map([...baglar].map(([smartesId, b]) => [smartesId, b.isEmriId])));
       } else {
         bekleyen += 1;
         await s.alimEksikleriYaz(db, new Map(g.adimlar.map((a) => [a.smartesId, [kirp(`acilamadi: ${r.hata.message}`)]])));
@@ -2640,6 +2655,28 @@ export async function alimTuru(vt: Pick<Veritabani, 'tx'>, o: Pick<TurOrtami, 'i
     }
     return { tur: 'islendi', acilan, bekleyen };
   });
+}
+
+// 4531 D3c: alınmış satırın aynadaki adım bağı uretim-emirleri'ndeki bağla aynı tutulur. Bağı yazılmamış satır onarılır; adımı silinmiş
+// (deneme temizliği) satır "bag-koptu" eksiğiyle görünür ve yeniden emir açmaz (makine kaydı adımsız kalır, yazılmaz). Bağ geri gelirse
+// eksik kalkar.
+async function alinanBaglariniDenetle(db: Db): Promise<void> {
+  const alinan = await s.alinanSatirlar(db);
+  if (alinan.length === 0) return;
+  const baglar = await smartesAdimlari(db, alinan.map((x) => x.smartesId));
+  const onarilan = new Map<number, number>();
+  const eksikler = new Map<number, string[]>();
+  for (const x of alinan) {
+    const bag = baglar.get(x.smartesId);
+    const koptu = x.eksikler.includes('bag-koptu');
+    if (bag === undefined) {
+      if (!koptu) eksikler.set(x.smartesId, ['bag-koptu']);
+    } else if (bag.isEmriId !== x.adimId || koptu) {
+      onarilan.set(x.smartesId, bag.isEmriId);
+    }
+  }
+  await s.alindiYaz(db, onarilan);
+  await s.alimEksikleriYaz(db, eksikler);
 }
 
 // Kartın CORE'da SmartES'e gitmemiş açık emri (planlı ya da başlamış adımı, giden kaydı yok): SmartES grubu aynı işin ikinci emri olabilir.

@@ -1102,8 +1102,16 @@ export async function onaySatiriEkle(
 
 // SmartES iş emri no'su giden kutusunda tekil değildir: yalnız tek CORE iş emrine çıkan no eşleşmiş sayılır, birden çoğu eşleşmemiş
 // gibi görünür ve onaylanamaz (yanlış emre sayım ve stok yazılmasın).
-const TEK_GIDEN = `LEFT JOIN LATERAL (SELECT CASE WHEN count(*) = 1 THEN min(x.is_emri_id) END AS is_emri_id
-                    FROM smartes_giden x WHERE x.smartes_is_emri_no = d.is_emri_no) g ON true`;
+// 4531 D3c: SmartES'ten alınan satırın no'su aynadaki bağıyla SmartES emrinin adımına çıkar (yalnız alınmış satır; CORE'un gönderdiği
+// satır giden kutusundan çözülür). Aynı no birden çok alınmış satırdaysa operasyon koduyla daraltılır. İki yoldan da adım çıkarsa
+// eşleşme belirsizdir: yazılmaz.
+const adimKaynaklari = (no: string, operasyon: string) => `SELECT x.is_emri_id AS id FROM smartes_giden x WHERE x.smartes_is_emri_no = ${no}
+                    UNION ALL
+                    SELECT a.adim_id FROM smartes_is_emri a WHERE a.adim_id IS NOT NULL AND a.smartes_no = ${no}
+                       AND (a.operasyon IS NOT DISTINCT FROM ${operasyon}
+                            OR (SELECT count(*) FROM smartes_is_emri a2 WHERE a2.adim_id IS NOT NULL AND a2.smartes_no = ${no}) = 1)`;
+const TEK_GIDEN = `LEFT JOIN LATERAL (SELECT CASE WHEN count(*) = 1 THEN min(k.id) END AS is_emri_id
+                    FROM (${adimKaynaklari('d.is_emri_no', 'd.operasyon_kodu')}) k) g ON true`;
 
 // Anahtarın açık görüldüğü ilk an saklanır, kapalı görülünce silinir; açıkken dönen değer o andır.
 export async function aktarimAcilisiYaz(db: Db, acik: boolean, zaman: Date): Promise<Date | null> {
@@ -1113,10 +1121,10 @@ export async function aktarimAcilisiYaz(db: Db, acik: boolean, zaman: Date): Pro
 }
 
 // Okunan satırın CORE iş emri: no tek iş emrine çıkıyorsa o, değilse null (onay listesindeki eşleşmeyle aynı kural).
-export async function tekGidenIsEmri(db: Db, isEmriNo: string | null): Promise<number | null> {
+export async function tekGidenIsEmri(db: Db, isEmriNo: string | null, operasyonKodu: string | null = null): Promise<number | null> {
   if (isEmriNo === null) return null;
   const r = await db.tek<{ id: number | null }>(
-    'SELECT CASE WHEN count(*) = 1 THEN min(is_emri_id) END AS id FROM smartes_giden WHERE smartes_is_emri_no = $1', [isEmriNo]);
+    `SELECT CASE WHEN count(*) = 1 THEN min(k.id) END AS id FROM (${adimKaynaklari('$1', '$2::text')}) k`, [isEmriNo, operasyonKodu]);
   return r?.id ?? null;
 }
 
@@ -1141,7 +1149,7 @@ export interface KilitliOnaySatiri {
 const ONAY_KAYNAGI = `LEFT JOIN smartes_is_emri_durumu d0 ON d0.smartes_id = o.smartes_id
      LEFT JOIN smartes_red r ON r.smartes_id = o.red_id
      CROSS JOIN LATERAL (SELECT coalesce(d0.is_emri_no, r.is_emri_no) AS is_emri_no, coalesce(d0.makine_kodu, r.makine_kodu) AS makine_kodu,
-       coalesce(d0.istasyon_kodu, r.istasyon_kodu) AS istasyon_kodu, d0.saglam, d0.makine_saglam, coalesce(d0.baslangic, r.zaman) AS baslangic,
+       coalesce(d0.istasyon_kodu, r.istasyon_kodu) AS istasyon_kodu, d0.operasyon_kodu, d0.saglam, d0.makine_saglam, coalesce(d0.baslangic, r.zaman) AS baslangic,
        coalesce(r.neden, r.neden_kodu) AS fire_adi) d`;
 
 // Onay ve red aynı satırı iki kez işlemesin diye satır kilitlenir. SmartES iş emri no'su giden kutusundaki karşılığıyla CORE iş emrine bağlanır.
@@ -1415,6 +1423,7 @@ export interface BekleyenHareket {
   aktiviteAdi: string | null;
   smartesKullanici: string | null;
   isEmriNo: string | null;
+  operasyonKodu: string | null;
   makineKodu: string | null;
   baslangic: Date | null;
 }
@@ -1423,7 +1432,7 @@ export interface BekleyenHareket {
 export function siradakiHareketler(db: Db, smartesId?: number): Promise<BekleyenHareket[]> {
   return db.sorgu<BekleyenHareket>(
     `SELECT DISTINCT ON (h.smartes_id) h.smartes_id AS "smartesId", h.sira, h.durum, h.tur, h.an, h.aktivite_adi AS "aktiviteAdi",
-            h.smartes_kullanici AS "smartesKullanici", d.is_emri_no AS "isEmriNo", d.makine_kodu AS "makineKodu", d.baslangic
+            h.smartes_kullanici AS "smartesKullanici", d.is_emri_no AS "isEmriNo", d.operasyon_kodu AS "operasyonKodu", d.makine_kodu AS "makineKodu", d.baslangic
        FROM smartes_hareket h JOIN smartes_is_emri_durumu d USING (smartes_id)
       WHERE h.durum IN ('bekliyor', 'kisi-bekliyor', 'hata') AND ($1::bigint IS NULL OR h.smartes_id = $1)
       ORDER BY h.smartes_id, h.sira`,
@@ -1584,6 +1593,7 @@ export async function aynaYaz(db: Db, satirlar: readonly (AynaSatiri & { durum: 
        erp_id = EXCLUDED.erp_id, ham = EXCLUDED.ham,
        -- 4531 D3: alım turu arada satırı almışsa (okuma alındıdan önce okunduysa) alındı korunur; CORE'un gönderdiği satır her zaman core.
        durum = CASE WHEN smartes_is_emri.durum = 'alindi' AND EXCLUDED.durum <> 'core' THEN 'alindi' ELSE EXCLUDED.durum END, is_emri_id = EXCLUDED.is_emri_id, son_okuma = EXCLUDED.son_okuma,
+       adim_id = CASE WHEN smartes_is_emri.durum = 'alindi' AND EXCLUDED.durum <> 'core' THEN smartes_is_emri.adim_id END,
        taban_uretilen = CASE WHEN (SELECT acilis_ani FROM smartes_is_emri_okuma WHERE tek) IS NULL THEN EXCLUDED.taban_uretilen ELSE smartes_is_emri.taban_uretilen END`,
     [JSON.stringify(gelen), zaman],
   );
@@ -1622,8 +1632,21 @@ export async function alimEksikleriYaz(db: Db, eksikler: ReadonlyMap<number, rea
   );
 }
 
-// Alınan satırlar: CORE emrinin adımına bağlı olanlar (bağ uretim-emirleri adımında, SmartES satırı başına tek).
-export async function alindiYaz(db: Db, smartesIdleri: readonly number[]): Promise<void> {
+// Alınan satırlar: CORE emrinin adımına bağlı olanlar (bağ uretim-emirleri adımında, SmartES satırı başına tek). 4531 D3c: adımın
+// kimliği aynada da tutulur (makine kayıtları SmartES iş emri no'sundan bu bağla adıma yazılır); alınmış ama bağı yazılmamış satır onarılır.
+export async function alindiYaz(db: Db, adimlar: ReadonlyMap<number, number>): Promise<void> {
+  if (adimlar.size === 0) return;
   await db.sorgu(
-    "UPDATE smartes_is_emri SET durum = 'alindi', eksikler = '{}' WHERE smartes_id = ANY($1::bigint[]) AND durum IN ('bekliyor', 'kapandi')", [smartesIdleri]);
+    `UPDATE smartes_is_emri e SET durum = 'alindi', eksikler = '{}', adim_id = x.adim_id
+       FROM jsonb_to_recordset($1::jsonb) AS x(smartes_id bigint, adim_id int)
+      WHERE e.smartes_id = x.smartes_id AND (e.durum IN ('bekliyor', 'kapandi') OR (e.durum = 'alindi' AND (e.adim_id IS DISTINCT FROM x.adim_id OR e.eksikler <> '{}')))`,
+    [JSON.stringify([...adimlar].map(([smartesId, adimId]) => ({ smartes_id: smartesId, adim_id: adimId })))],
+  );
+}
+
+// 4531 D3c: alınmış satırların bağlı adımları; adımı silinmiş (deneme temizliği) satır bağ-koptu eksiğiyle görünür.
+export async function alinanSatirlar(db: Db): Promise<{ smartesId: number; adimId: number | null; eksikler: string[] }[]> {
+  const r = await db.sorgu<{ smartesId: string; adimId: number | null; eksikler: string[] }>(
+    `SELECT smartes_id::text AS "smartesId", adim_id AS "adimId", eksikler FROM smartes_is_emri WHERE durum = 'alindi' ORDER BY smartes_id`);
+  return r.map((x) => ({ ...x, smartesId: Number(x.smartesId) }));
 }
