@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type {
-  AcilisKarti, AcilisKartlariCevabi, AcilisLogoFarkiCevabi, AcilisOturumu, AcilisSatirCevabi, AcilisSatirGovdesi, AcilisSatiri, AcilisSayimiCevabi, AcilisSayimlariCevabi,
+  AcilisBitirCevabi, AcilisBitirOzetiCevabi, AcilisBitirSatiri, AcilisKarti, AcilisKartlariCevabi, AcilisLogoFarkiCevabi, AcilisOturumu, AcilisSatirCevabi, AcilisSatirGovdesi, AcilisSatiri, AcilisSayimiCevabi, AcilisSayimlariCevabi,
   DepolarCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
 import {
@@ -39,7 +39,8 @@ export function AcilisSayimi() {
   const bolum: 'sayim' | 'fark' = p.get('bolum') === 'fark' ? 'fark' : 'sayim';
   return (
     <section className="tc-stok tc-stok-isler">
-      <SayfaBasi baslik="Açılış sayımı" alt={oturum ? <OturumBasligi o={oturum} /> : 'Depo sıfırdan sayılır; her palete etiket basılır.'} />
+      <SayfaBasi baslik="Açılış sayımı" alt={oturum ? <OturumBasligi o={oturum} /> : 'Depo sıfırdan sayılır; her palete etiket basılır.'}
+        sag={oturum && farkGorur ? <SayimiBitir oturum={oturum} /> : undefined} />
       {o.isError && <p role="alert">{hataMetni(o.error)}</p>}
       {o.data && !oturum && <Baslat acik={acik} depoId={depoId} sec={(id) => setP({ depo: String(id) }, { replace: true })} />}
       {oturum && farkGorur && (
@@ -271,6 +272,62 @@ function LogoFarki({ oturumId }: { oturumId: number }) {
       )}
       <Tablo etiket="Logo farkı" kip="kayit" sutunlar={FARK_SUTUNLARI} satirlar={c?.satirlar ?? []} satirAnahtari={(f) => `${f.durum}-${f.kod}`}
         yukleniyor={q.isPending} bosMesaj="Sayılan ya da Logo'da stoğu olan malzeme yok." />
+    </>
+  );
+}
+
+// D5: bitir yalnız sayım onaylayanın. Özet sunucunun bitirde uygulayacağı planı gösterir: açılış görüntüsündeki eski stok anahtar başına
+// min(şimdiki, açılıştaki) kadar sıfırlanır; engelli satır kalır. Kart onayı bekleyen paletler bitirden sonra da onayla stoğa girer.
+const ENGEL_METNI: Record<NonNullable<AcilisBitirSatiri['engel']>, string> = {
+  statude: 'Emre ayrılmış', kalite: 'Kalite kararı bekliyor', ayrilmis: 'Kartın stoğu ayrılmış',
+};
+const BITIR_SUTUNLARI: Sutun<AcilisBitirSatiri>[] = [
+  { anahtar: 'malzeme', baslik: 'Malzeme', hucre: (b) => <div>{b.malzemeAd ?? b.malzemeKod}<div className="tc-stok-alt">{b.birim ? `${b.malzemeKod ?? ''} · ${b.birim}` : b.malzemeKod}</div></div>, kartta: true, kartTamSatir: true },
+  { anahtar: 'durum', baslik: 'Durum', hucre: (b) => (b.engel === null ? <Rozet ton="uyari">Sıfırlanır</Rozet> : <Rozet ton="pasif">{ENGEL_METNI[b.engel]}</Rozet>) },
+  { anahtar: 'yer', baslik: 'Göz · lot', hucre: (b) => <div>{b.konumKod}<div className="tc-stok-alt">{b.lotNo ?? 'Lotsuz'}</div></div>, kartta: true },
+  { anahtar: 'acilis', baslik: 'Açılışta', hucre: (b) => miktarMetni(b.acilis), hizala: 'sag', kirilmaz: true, kartta: true },
+  { anahtar: 'sifir', baslik: 'Sıfırlanacak', hucre: (b) => miktarMetni(b.sifirlanacak), hizala: 'sag', kirilmaz: true, mono: true, kartta: true },
+];
+function SayimiBitir({ oturum }: { oturum: AcilisOturumu }) {
+  const [acik, setAcik] = useState(false);
+  const istemci = useQueryClient();
+  const { bildir } = useBildirim();
+  const q = useQuery({
+    queryKey: [...oturumAnahtari(oturum.id), 'bitir-ozeti'], enabled: acik,
+    queryFn: () => api.get<AcilisBitirOzetiCevabi>(`/stok/acilis-sayimlari/${oturum.id}/bitir-ozeti`),
+  });
+  const bitir = useMutation({
+    mutationFn: () => korumaliPost<AcilisBitirCevabi>(`/stok/acilis-sayimlari/${oturum.id}/bitir`, {}),
+    onSuccess: (c) => {
+      setAcik(false);
+      void istemci.invalidateQueries({ queryKey: OTURUMLAR });
+      bildir('tamam', `${c.oturum.depoAd} açılış sayımı bitti; ${String(c.sifirlanan)} eski stok satırı sıfırlandı${c.atlanan > 0 ? `, ${String(c.atlanan)} satır engelli kaldı` : ''}.`);
+    },
+    onError: (h) => bildir('hata', hataMetni(h)),
+  });
+  const o = q.data;
+  const bekleyen = oturum.sayilar.bekliyor;
+  return (
+    <>
+      <Dugme simge="check" onClick={() => setAcik(true)}>Sayımı bitir</Dugme>
+      <OnayPenceresi acik={acik} baslik="Açılış sayımını bitir" onayMetni="Bitir ve eski stoğu sıfırla" tehlikeli yukleniyor={bitir.isPending}
+        onayla={() => bitir.mutate()} vazgec={() => setAcik(false)}>
+        {q.isError && <p role="alert">{hataMetni(q.error)}</p>}
+        <p>Açılışta depoda olup sayılmayan eski stok "sayım eksiği" ile sıfırlanır. Açılıştan sonra giren stok ve sayılan paletler korunur. Bu işlem geri alınmaz.</p>
+        {o && (
+          <>
+            <OzetSeridi etiket="Bitir özeti">
+              <SayiKarti baslik="Sıfırlanacak satır" simge="alert" sayi={o.sifirlanacakSatir} ton="uyari" />
+              <SayiKarti baslik="Engelli, kalır" simge="lock" sayi={o.engelliSatir} />
+              <SayiKarti baslik="Kart onayı bekleyen palet" simge="clock" sayi={bekleyen} ton={bekleyen > 0 ? 'uyari' : 'bilgi'} />
+            </OzetSeridi>
+            {bekleyen > 0 && <p className="tc-stok-alt">{bekleyen} palet kart onayı bekliyor; sayım bitince de kart onaylanınca stoğa girer.</p>}
+            {o.kesildi && <p className="tc-stok-alt">Liste ilk {o.satirlar.length} satırı gösterir; bitir hepsini uygular.</p>}
+            <Tablo etiket="Sıfırlanacak eski stok" kip="kayit" sutunlar={BITIR_SUTUNLARI} satirlar={o.satirlar}
+              satirAnahtari={(b) => `${b.malzemeId}-${b.konumKod}-${b.lotNo ?? ''}-${b.engel ?? ''}`} bosMesaj="Sıfırlanacak eski stok yok." />
+          </>
+        )}
+      </OnayPenceresi>
     </>
   );
 }

@@ -123,4 +123,33 @@ describe('açılış sayımı ekranı (4596 B)', () => {
     ac('/stok/acilis-sayimi?bolum=fark');
     expect(await screen.findByText('Depo Logo ambarıyla eşli değil')).toBeTruthy();
   });
+
+  it('D5: Sayımı bitir yalnız onaylayana; özet sıfırlanacak ve engelli satırları, bekleyen paleti gösterir; onayla bitir gider', async () => {
+    kur(() => json(500, {}));
+    ac('/stok/acilis-sayimi');
+    await screen.findByText('LT-000002');
+    expect(screen.queryByRole('button', { name: 'Sayımı bitir' })).toBeNull();
+    cleanup();
+    const istekler = sunucuKur(ONAYLAYAN, {
+      'GET /stok/acilis-sayimlari': () => json(200, { oturumlar: [OTURUM] }),
+      'GET /stok/acilis-sayimlari/3': () => json(200, { oturum: OTURUM, satirlar: SATIRLAR }),
+      'GET /stok/acilis-sayimlari/3/bitir-ozeti': () => json(200, {
+        oturum: OTURUM, sifirlanacakSatir: 1, engelliSatir: 1, kesildi: false, satirlar: [
+          { malzemeId: 7, malzemeKod: 'ORN-0001', malzemeAd: 'ORN mil', birim: 'kg', konumKod: 'ORN-A01', lotNo: 'LT-ESKI-1', acilis: '7', simdiki: '12', sifirlanacak: '7', engel: null },
+          { malzemeId: 8, malzemeKod: 'ORN-0102', malzemeAd: 'ORN levha', birim: 'adet', konumKod: 'ORN-A02', lotNo: null, acilis: '5', simdiki: '5', sifirlanacak: '5', engel: 'kalite' },
+        ],
+      }),
+      'POST /stok/acilis-sayimlari/3/bitir': () => json(200, { oturum: { ...OTURUM, durum: 'bitti' }, sifirlanan: 1, atlanan: 1 }),
+    });
+    ac('/stok/acilis-sayimi');
+    fireEvent.click(await screen.findByRole('button', { name: 'Sayımı bitir' }));
+    const pencere = await screen.findByRole('dialog');
+    expect(await within(pencere).findByText('LT-ESKI-1')).toBeTruthy();
+    expect(within(pencere).getByText('Kalite kararı bekliyor')).toBeTruthy();
+    expect(within(pencere).getByText(/1 palet kart onayı bekliyor/)).toBeTruthy();
+    expect(istekler.some((i) => i.yol === '/stok/acilis-sayimlari/3/bitir')).toBe(false);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Bitir ve eski stoğu sıfırla' }));
+    expect(await screen.findByText(/açılış sayımı bitti; 1 eski stok satırı sıfırlandı, 1 satır engelli kaldı/)).toBeTruthy();
+    expect(istekler.filter((i) => i.yol === '/stok/acilis-sayimlari/3/bitir')).toHaveLength(1);
+  });
 });
