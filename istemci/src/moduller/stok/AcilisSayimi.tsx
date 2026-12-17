@@ -12,6 +12,7 @@ import { api } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useDogrudanBasim } from '../etiket-merkezi/disari.ts';
 import { AcilisTaslakKartlari } from './AcilisTaslakKartlari.tsx';
+import { TekrarSayimlari } from './AcilisTekrar.tsx';
 import { anahtarlar } from './anahtarlar.ts';
 import { AramaSecici } from './AramaSecici.tsx';
 import { miktarMetni, zamanMetni } from './gorunum.ts';
@@ -109,6 +110,7 @@ function Sayim({ oturumId }: { oturumId: number }) {
   const { bildir } = useBildirim();
   const basim = useDogrudanBasim('acilis-satiri');
   const git = useNavigate();
+  const onaylar = useIslem('stok.sayim-onayla');
   // Yazıcısı olmayan cihazda kayıt sonrası basım atlanır (palet Basılacaklar'a düşmez); satırdaki Bas Etiket Merkezi'ni bu paletle açar.
   const bas = (s: AcilisSatiri, elle: boolean) => {
     if (basim.yazici) basim.bas([s.id]);
@@ -132,6 +134,11 @@ function Sayim({ oturumId }: { oturumId: number }) {
     onSuccess: () => { void yenile(); setIptalEdilecek(null); },
     onError: (h) => bildir('hata', hataMetni(h)),
   });
+  const tekrarIste = useMutation({
+    mutationFn: (sa: AcilisSatiri) => korumaliPost(`/stok/acilis-sayimi-satirlari/${sa.id}/tekrar-say`, {}),
+    onSuccess: (_c, sa) => { void yenile(); bildir('tamam', `${sa.lotNo ?? 'Palet'} tekrar sayılacak; ilk sayan dışında biri kör sayar.`); },
+    onError: (h) => bildir('hata', hataMetni(h)),
+  });
   const o = q.data?.oturum;
   const gonder = () => {
     if (form.konum === null || form.kart === null) return;
@@ -147,14 +154,18 @@ function Sayim({ oturumId }: { oturumId: number }) {
     { anahtar: 'malzeme', baslik: 'Malzeme', hucre: (s) => <div>{s.malzemeAd ?? s.malzemeKod}<div className="tc-stok-alt">{s.malzemeKod ?? `#${s.malzemeId}`}</div></div>, csv: (s) => `${s.malzemeAd ?? ''} · ${s.malzemeKod ?? ''}`, kartta: true, kartTamSatir: true },
     { anahtar: 'tedarikci', baslik: 'Tedarikçi lotu', hucre: (s) => (s.tedarikciPartiNo === null ? `Palet ${s.paletNo}` : `${s.tedarikciPartiNo} · Palet ${s.paletNo}`), kartta: true },
     { anahtar: 'goz', baslik: 'Raf gözü', hucre: (s) => s.konumKod, mono: true, kirilmaz: true, kartta: true },
-    { anahtar: 'miktar', baslik: 'Miktar', hucre: (s) => `${miktarMetni(s.miktar)} ${s.birim ?? ''}`.trim(), hizala: 'sag', kirilmaz: true, kartta: true },
+    // M8: tekrar sayımı bekleyen paletin miktarı sayım onaylamayana dönmez (kör ikinci sayım).
+    { anahtar: 'miktar', baslik: 'Miktar', hucre: (s) => (s.miktar === null ? <Rozet ton="bilgi">Tekrar sayımda</Rozet> : `${miktarMetni(s.miktar)} ${s.birim ?? ''}`.trim()), hizala: 'sag', kirilmaz: true, kartta: true },
     { anahtar: 'durum', baslik: 'Durum', hucre: (s) => <SatirDurumu s={s} />, kartTamSatir: true },
     {
       anahtar: 'islem', baslik: 'İşlem', sabit: 'sag', csv: false,
       hucre: (s) => (s.durum === 'iptal' || o?.durum !== 'acik' ? <span /> : (
         <span className="tc-stok-dugmeler">
           <Dugme simge="printer" disabled={basim.basiyor} onClick={() => bas(s, true)}>Bas</Dugme>
-          <Menu etiket={`${s.lotNo ?? 'Palet'}: diğer işlemler`} ipucu="Diğer işlemler" ogeler={[{ anahtar: 'iptal', baslik: 'Paleti iptal et', simge: 'x', sec: () => setIptalEdilecek(s) }]} />
+          <Menu etiket={`${s.lotNo ?? 'Palet'}: diğer işlemler`} ipucu="Diğer işlemler" ogeler={[
+            ...(onaylar && s.tekrar === null ? [{ anahtar: 'tekrar', baslik: 'Tekrar saydır', simge: 'rotate' as const, sec: () => tekrarIste.mutate(s) }] : []),
+            { anahtar: 'iptal', baslik: 'Paleti iptal et', simge: 'x', sec: () => setIptalEdilecek(s) },
+          ]} />
         </span>
       )),
     },
@@ -198,6 +209,7 @@ function Sayim({ oturumId }: { oturumId: number }) {
           </FormEylemleri>
         </Kart>
       )}
+      <TekrarSayimlari oturumId={oturumId} onaylar={onaylar} acik={o?.durum === 'acik'} />
       <Tablo etiket="Sayılan paletler" kip="kayit" sutunlar={sutunlar} satirlar={q.data?.satirlar ?? []} satirAnahtari={(s) => String(s.id)}
         yukleniyor={q.isPending} bosMesaj="Henüz palet sayılmadı. Raf gözünü ve malzemeyi seçip miktarı girin." />
       <OnayPenceresi acik={iptalEdilecek !== null} baslik="Paleti iptal et" onayMetni="İptal et" tehlikeli yukleniyor={iptal.isPending}
@@ -209,6 +221,9 @@ function Sayim({ oturumId }: { oturumId: number }) {
 }
 
 function SatirDurumu({ s }: { s: AcilisSatiri }) {
+  if (s.tekrar !== null) {
+    return <div>{s.durum === 'yazildi' ? <Rozet ton="tamam">Stokta</Rozet> : <Rozet ton="uyari">Kart onayı bekliyor</Rozet>}<div className="tc-stok-alt">{s.tekrar === 'karar' ? 'Tekrar sayıldı, karar bekliyor' : 'Tekrar sayılacak'}</div></div>;
+  }
   if (s.durum === 'yazildi') return <Rozet ton="tamam">Stokta</Rozet>;
   if (s.durum === 'iptal') return <Rozet ton="pasif">İptal</Rozet>;
   // Olağan neden (kart onayı) rozetin kendisidir; başka neden (onaylı kartla tutmayan satır) rozetin altında ayrı satırda yazılır.
@@ -340,6 +355,7 @@ function SayimiBitir({ oturum }: { oturum: AcilisOturumu }) {
               <SayiKarti baslik="Kart onayı bekleyen palet" simge="clock" sayi={bekleyen} ton={bekleyen > 0 ? 'uyari' : 'bilgi'} />
             </OzetSeridi>
             {bekleyen > 0 && <p className="tc-stok-alt">{bekleyen} palet kart onayı bekliyor; sayım bitince de kart onaylanınca stoğa girer.</p>}
+            {oturum.sayilar.tekrar > 0 && <p className="tc-stok-alt">{oturum.sayilar.tekrar} palette tekrar sayım açık; bitince sayım yazılmaz, karar sonra da verilir.</p>}
             {o.engelliSatir > 0 && <p className="tc-stok-alt">Kalanlar sıfırlanmaz: akışta (istasyonda, fasonda, yolda, kişide, sevkte), emirde, kalite kararında ya da başka işe ayrılmış stok.</p>}
             {o.kesildi && <p className="tc-stok-alt">Liste ilk {o.satirlar.length} satırı gösterir; bitir hepsini uygular.</p>}
             <Tablo etiket="Sıfırlanacak eski stok" kip="kayit" sutunlar={BITIR_SUTUNLARI} satirlar={o.satirlar}
