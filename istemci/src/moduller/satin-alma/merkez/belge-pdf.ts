@@ -4,7 +4,7 @@
  * firmayı verir. Sunucunun üretemediği hâlde (sipariş henüz verilmemiş, yazma yetkisi yok) pencere ekrandaki kâğıdı tarayıcıyla basar.
  */
 import { satinAlmaBelgeDosyaAdi } from "#paylasilan/satin-alma-belgeleri.ts";
-import type { SATIN_ALMA_BELGE_TURLERI } from "#paylasilan/sozlesme/satin-alma-belgesi.ts";
+import type { SATIN_ALMA_BELGE_TURLERI, TeklifFormuTaslagi } from "#paylasilan/sozlesme/satin-alma-belgesi.ts";
 import { ikiliOku } from "../../../ortak/veri/dosya-aktarimi.ts";
 
 export type SatinAlmaBelgeTuru = (typeof SATIN_ALMA_BELGE_TURLERI)[number];
@@ -33,10 +33,13 @@ export interface BelgePdfKaynagi {
   no: string;
   /** Sipariş Emri'nde arkasına Formlar'daki şartname eklensin mi (sipariş başına seçim); verilmezse sunucu ekler (yüklüyse). */
   sartname?: boolean;
+  /** 4551: Teklif Talep Formu'nun yandaki panelde yazılan metinleri; kâğıt ve PDF bunlarla basılır. */
+  taslak?: TeklifFormuTaslagi;
 }
 
 const sorgu = (k: BelgePdfKaynagi, ek: string[] = []): string => {
-  const p = [...(k.firmaId === null ? [] : [`firmaId=${String(k.firmaId)}`]), ...ek];
+  const taslak = k.taslak && Object.keys(k.taslak).length > 0 ? [`taslak=${encodeURIComponent(JSON.stringify(k.taslak))}`] : [];
+  const p = [...(k.firmaId === null ? [] : [`firmaId=${String(k.firmaId)}`]), ...ek, ...taslak];
   return p.length ? `?${p.join("&")}` : "";
 };
 export const belgePdfYolu = (k: BelgePdfKaynagi): string =>

@@ -100,3 +100,13 @@
   .sa-belge-detay-ozet{ grid-template-columns:minmax(0, 1fr); }
   .sa-belge-duzenle-eylem > *{ flex:1 1 100%; }
 }
+/* 4551: Teklif Talep Formu'nun yan paneli ve kâğıdı tek kaydırma kabında (paralel kayar); geniş ekranda panel solda, dar ekranda üstte. */
+.sa-belge-panel{ display:flex; flex-direction:column; gap:var(--b-3); padding:var(--b-4) var(--b-5); min-width:0; }
+.sa-belge-panel-bolum{ display:grid; gap:var(--b-2); padding-block-start:var(--b-3); border-block-start:1px solid var(--edge); }
+.sa-belge-panel-bolum > h4{ margin:0; font-size:var(--yazi-s); color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+.sa-belge-panel-kalemler{ display:grid; gap:var(--b-2); }
+@media (min-width: 1024px){
+  .sa-belge-govde > .sa-belge-icerik.sa-belge-paralel{ overflow:auto; align-items:flex-start; }
+  .sa-belge-paralel > .sa-belge-panel{ flex:0 0 360px; }
+  .sa-belge-paralel > .sa-belge-kutu.sa-kok{ overflow:visible; }
+}
