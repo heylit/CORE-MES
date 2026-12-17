@@ -1,7 +1,8 @@
 import { acilisCevabi, type Talep, type TalepOnayi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { expect, tasmaOlc, test } from './ortak.ts';
 
-// 4436 a: Onaylar tek tablo; bekleyen satırda Onayla ve Reddet ilk ekranda (360, 768, 1280), ikisi küçük pencere açar.
+// 4436 a: Onaylar tek tablo; bekleyen satırda Onayla ve Reddet, ikisi küçük pencere açar. 4547, 4539: düğmeler son (İşlem) sütunda;
+// 1280'de ilk ekranda, 768-1023'te sütun satırla akar (ortak kural, Talepler gibi), telefonda kartın altında: kaydırınca görünür.
 // Talep ağ katmanında uydurmadır (page.route, ORN- veri); karar gönderilmez (Vazgeç, notsuz ret), veritabanına yazılmaz.
 test.use({ hesap: 'ornek.mudur' });
 const ID = '00000000-0000-4000-8000-000000443601';
@@ -32,6 +33,8 @@ test.describe('4436 Onaylar tek tablo', () => {
     const onayla = page.getByRole('button', { name: 'Onayla: ORN-ST-2026-4436', exact: true });
     const reddet = page.getByRole('button', { name: 'Reddet: ORN-ST-2026-4436', exact: true });
     await expect(onayla).toBeVisible({ timeout: 20_000 });
+    if ((page.viewportSize()?.width ?? 0) >= 1024) await expect(onayla).toBeInViewport();
+    await onayla.scrollIntoViewIfNeeded();
     await expect(onayla).toBeInViewport();
     await expect(reddet).toBeInViewport();
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);

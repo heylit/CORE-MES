@@ -10,13 +10,8 @@
 .sa-onay-no { font-family: var(--font-mono); font-size: var(--yazi-s); color: var(--muted); }
 .sa-onay-suzgec .tc-alan { min-inline-size: 0; }
 @media (max-width: 599px) { .sa-onay-suzgec { display: grid; grid-template-columns: 1fr 1fr; } .sa-onay-isaret { grid-column: 1 / -1; } }
-.sa-onay-islem { display: inline-flex; gap: var(--b-2); flex-wrap: nowrap; }
-.sa-onay-bolum .tc-tablo-kap:not([data-kip="kart"]) .sa-onay-islem .tc-dugme { min-inline-size: var(--dokunma); padding-inline: var(--b-2); }
 .sa-onay-pencere { display: flex; flex-direction: column; gap: var(--b-3); }
 .sa-onay-pencere-ozet { margin: 0; }
-/* Merkez kökü düğme yazısını devralır (.sa-kok button); satırdaki ortak düğmeler kendi yazı rengini korur. */
-.sa-onay-islem .tc-dugme-birincil { color: var(--on-hazard); }
-.sa-onay-islem .tc-dugme-tehlike { color: var(--on-sig); }
 /* 4454: aynı onayın kalem satırları ardışık; yeni onay kalın çizgiyle başlar. */
 .sa-onay-bolum tbody tr[data-tur~="sa-onay-ilk"] > td { border-block-start: var(--cizgi-kalin) solid var(--edge2); }
 /* Kalem adı yalnız telefon kartının başlığında; tabloda kendi sütunu var. */
@@ -27,15 +22,10 @@
 .sa-onay-fark { color: var(--muted); font-size: var(--yazi-s); font-variant-numeric: tabular-nums; }
 /* 4539: aynı onayın sonraki kalem satırlarında talep no yinelenmez (süzme, CSV ve kart için hücrede durur). */
 .sa-onay-bolum .tc-tablo-kap:not([data-kip="kart"]) tbody tr:not([data-tur~="sa-onay-ilk"]) .sa-onay-no { visibility: hidden; }
-/* Tabloda İşlem düğmeleri yalnız simge (adı ipucunda ve ekran okuyucuda): 1280'de sık bakılan sütunlar yana kaymadan sığar,
-   768'de düğmeler ilk ekranda kalır. Telefon kartında adlı. */
-.sa-onay-bolum .tc-tablo-kap:not([data-kip="kart"]) .sa-onay-dugme-ad { display: none; }
 /* 4465: uzun firma unvanı tabloyu uzatmasın. */
 .sa-onay-bolum td[data-sutun="firma"] .tc-tablo-kes { max-inline-size: 14ch; }
 .sa-onay-bolum td[data-sutun="kalem"] .tc-tablo-kes { max-inline-size: 22ch; }
-/* Kartta durum başlığın yanında rozet olarak zaten yazılır. */
-[data-kip="kart"] .sa-onay-karar-rozet { display: none; }
-/* 768'de Karar düğmeleri ilk ekranda: kalem ve firma biraz daha kısa kesilir. */
+/* 768'de kalem ve firma biraz daha kısa kesilir. */
 @media (max-width: 1023px) {
   .sa-onay-bolum td[data-sutun="kalem"] .tc-tablo-kes { max-inline-size: 18ch; }
   .sa-onay-bolum td[data-sutun="firma"] .tc-tablo-kes { max-inline-size: 12ch; }

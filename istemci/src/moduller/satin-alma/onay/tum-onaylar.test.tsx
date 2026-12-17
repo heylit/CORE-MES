@@ -300,10 +300,13 @@ describe('4421, 4436: Onaylar tablosu', () => {
     expect(karsMetni({ ...k, diger: { ad: 'B', tutar: 99 } })).toBe('Daha ucuzu var: B %1 ucuz');
   });
 
-  it('4539: Karar sütununda verilmiş onayın ilk satırında sonuç rozeti, bekleyende düğmeler', () => {
-    expect(hucre(satir('o:o2:k1'), 'islem')).toBe('Reddedildi');
-    expect(hucre(satir('o:o1:k1'), 'islem')).toBe('Onaylandı');
-    expect(within(satir('k:c:k1')!).getByRole('button', { name: 'Onayla: T-c' }).getAttribute('title')).toBe('Onayla');
+  it('4547: İşlem son sütun; bekleyende Onayla ve kırmızı Reddet, karar verilmişte boş; ilk sütun Talep', () => {
+    const basliklar = screen.getAllByRole('columnheader').map((h) => h.getAttribute('data-sutun') ?? h.textContent);
+    expect(within(satir('k:c:k1')!.querySelector('td[data-sutun="islem"]') as HTMLElement).getAllByRole('button').map((d) => d.getAttribute('aria-label'))).toEqual(['Onayla: T-c', 'Reddet: T-c']);
+    expect(satir('k:c:k1')!.querySelector('td[data-sutun="islem"] [data-ton="ret"]')?.textContent).toBe('Reddet');
+    expect(hucre(satir('o:o2:k1'), 'islem')).toBe('');
+    expect(basliklar.at(-1)).toMatch(/islem|İşlem/);
+    expect(satir('k:c:k1')!.querySelector('td')?.getAttribute('data-sutun')).toBe('no');
   });
 
   it('4436: onay işlemi olmayana düğme çizilmez', () => {
