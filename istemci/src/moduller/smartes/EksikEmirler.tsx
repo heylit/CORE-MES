@@ -60,8 +60,10 @@ function useCoreaAl(bitti: () => void) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   return useMutation({
-    mutationFn: (g: { grup: string; elle: { smartesId: number; opNo: number }[]; malzemeId?: number | null }) => api.post<EksikEmirAlCevabi>(
-      `/smartes/eksik-emirler/${encodeURIComponent(g.grup)}/al`, { elle: g.elle, malzemeId: g.malzemeId ?? null }, { istekKimligi: yeniIstekKimligi() }),
+    // 4584 md4: projeId verilmezse SmartES projesi kodla eşlenir; null projesiz açar.
+    mutationFn: (g: { grup: string; elle: { smartesId: number; opNo: number }[]; malzemeId?: number | null; projeId?: number | null }) => api.post<EksikEmirAlCevabi>(
+      `/smartes/eksik-emirler/${encodeURIComponent(g.grup)}/al`,
+      { elle: g.elle, malzemeId: g.malzemeId ?? null, ...(g.projeId === undefined ? {} : { projeId: g.projeId }) }, { istekKimligi: yeniIstekKimligi() }),
     onSuccess: (r) => {
       if (r.tur === 'acildi') {
         bildir('tamam', `CORE emri açıldı: ${r.emir.no}.${r.uyarilar.length > 0 ? ` ${r.uyarilar.join(' ')}` : ''}`);
@@ -121,6 +123,14 @@ function GrupAyrintisi({ g, yetkiler, kapat }: { g: Grup; yetkiler: { kart: bool
   // 4584: genel stoklu (aparat) grupta kart yalnız bu alım için seçilir; kartın SmartES koduna yazılmaz.
   const [alimKarti, alimKartiYaz] = useState<SeciliKayit | null>(null);
   const [gerekce, gerekceYaz] = useState('');
+  // 4584 md4: '' SmartES projesiyle eşleşen (otomatik), 'yok' projesiz, sayı elle seçilen aktif proje.
+  const [proje, projeYaz] = useState('');
+  const projeler = useQuery({
+    queryKey: ['smartes', 'eksik-emirler', 'proje-secenekleri'],
+    queryFn: () => api.get<{ projeler: { id: number; kod: string; ad: string }[] }>('/smartes/eksik-emirler/proje-secenekleri'),
+    enabled: yetkiler.al && g.yokSayildi === null,
+  });
+  const projeId = proje === '' ? undefined : proje === 'yok' ? null : Number(proje);
   const al = useCoreaAl(kapat);
   const karar = useEksikKarari(kapat);
   const bagla = useMutation({
@@ -168,6 +178,8 @@ function GrupAyrintisi({ g, yetkiler, kapat }: { g: Grup; yetkiler: { kart: bool
         <div><dt>Stok adı</dt><dd>{g.stokAdi ?? YOK}</dd></div>
         {g.takipNo === null ? null : <div><dt>Takip no</dt><dd>{g.takipNo}</dd></div>}
         <div><dt>CORE kartı</dt><dd>{g.kart === null ? 'Bağlı değil' : `${g.kart.kod}${g.kart.ad === null ? '' : ` - ${g.kart.ad}`}`}</dd></div>
+        <div><dt>SmartES projesi</dt><dd>{g.smartesProje ?? YOK}</dd></div>
+        <div><dt>CORE projesi</dt><dd>{g.coreProje === null ? (g.projeBilgisi ?? YOK) : `${g.coreProje.kod} - ${g.coreProje.ad}`}</dd></div>
         <div><dt>Adet · termin</dt><dd>{`${sayiMetni(g.adet)} · ${g.termin === null ? YOK : zamanMetni(g.termin)}`}</dd></div>
       </dl>
       {kartEksik && (yetkiler.kart ? (
@@ -192,7 +204,19 @@ function GrupAyrintisi({ g, yetkiler, kapat }: { g: Grup; yetkiler: { kart: bool
       )}
       {yetkiler.al && g.yokSayildi === null && (
         <div className="tc-se-bagla">
-          <Dugme tur="birincil" simge="download" yukleniyor={al.isPending} onClick={() => { al.mutate({ grup: g.grup, elle: elleListe, malzemeId: alimKarti?.id ?? null }); }}>
+          <Secim
+            etiket="Emrin projesi" value={proje} onChange={(o) => { projeYaz(o.target.value); }}
+            secenekler={[
+              { deger: '', baslik: g.coreProje === null ? 'SmartES projesi eşleşmedi: projesiz' : `SmartES projesiyle: ${g.coreProje.kod}` },
+              { deger: 'yok', baslik: 'Projesiz' },
+              ...(projeler.data?.projeler ?? []).map((p) => ({ deger: String(p.id), baslik: `${p.kod} - ${p.ad}` })),
+            ]}
+          />
+        </div>
+      )}
+      {yetkiler.al && g.yokSayildi === null && (
+        <div className="tc-se-bagla">
+          <Dugme tur="birincil" simge="download" yukleniyor={al.isPending} onClick={() => { al.mutate({ grup: g.grup, elle: elleListe, malzemeId: alimKarti?.id ?? null, projeId }); }}>
             {elleListe.length > 0 ? 'Elle bağla ve CORE’a al' : alimKarti !== null ? 'Seçilen kartla CORE’a al' : 'CORE’a al'}
           </Dugme>
           <span className="tc-sm-not">Eksik varsa emir açılmaz; nedeni burada güncellenir.</span>
@@ -254,6 +278,11 @@ export function SmartesEksikTablosu() {
     { anahtar: 'stok', baslik: 'Stok kodu', mono: true, kirilmaz: true, kartta: true, hucre: (g) => g.stok },
     { anahtar: 'stokAdi', baslik: 'Stok adı', kes: true, bossaGizle: true, kartta: true, hucre: (g) => g.stokAdi },
     { anahtar: 'kart', baslik: 'CORE kartı', kes: true, hucre: (g) => (g.kart === null ? null : g.kart.kod) },
+    { anahtar: 'smartesProje', baslik: 'SmartES projesi', mono: true, kirilmaz: true, bossaGizle: true, hucre: (g) => g.smartesProje },
+    {
+      anahtar: 'coreProje', baslik: 'CORE projesi', kes: true, bossaGizle: true, csv: (g) => g.coreProje?.kod ?? g.projeBilgisi ?? '',
+      hucre: (g) => (g.coreProje !== null ? g.coreProje.kod : g.projeBilgisi === null ? null : <span className="tc-sm-not" title={g.projeBilgisi}>Eşleşmedi</span>),
+    },
     { anahtar: 'op', baslik: 'Operasyonlar', kes: true, hucre: (g) => g.satirlar.map((s) => s.operasyon ?? '?').join(', ') },
     { anahtar: 'istasyon', baslik: 'İstasyon', kes: true, bossaGizle: true, hucre: (g) => liste(g.istasyonlar) },
     { anahtar: 'makine', baslik: 'Makine', kes: true, bossaGizle: true, hucre: (g) => liste(g.makineler) },

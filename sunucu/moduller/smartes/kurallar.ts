@@ -652,6 +652,44 @@ export function satirStokKodu(s: TabloSatiri, stoklar: SmartesStoklari): string 
   return id === null ? null : (stoklar.get(id) ?? null);
 }
 
+// 4584 md4: satırın projesi PROJECT_ID ile ProjectList'ten (belge md. 79: ID, CODE) çözülür; PROJECT_INFORMATION metni kod sayılmaz.
+// Liste yalnız projeli satır görülünce okunur. Okunamazsa proje "bilinmiyor"dur: aynadaki önceki değer korunur, ayna durmaz.
+export const PROJE_LISTESI_METODU = 'ProjectList';
+export type SmartesProjeleri = ReadonlyMap<number, string>;
+// Boş Code süzgeçsizdir; IsPassive gönderilmez (pasif proje de kodla çözülsün; WorkStationList gibi).
+export const PROJE_LISTESI_PARAMETRELERI: Parametreler = [['Code', '']];
+
+export function projeListesiOku(satirlar: readonly TabloSatiri[]): Map<number, string> | null {
+  const m = new Map<number, string>();
+  for (const s of satirlar) {
+    const id = sayi(s, ['ID', 'PROJECT_ID']);
+    const kod = metin(s, ['CODE', 'PROJECT_CODE'])?.trim();
+    if (id !== null && id > 0 && kod !== undefined && kod !== '' && kod.length <= 50) m.set(id, kod);
+  }
+  return satirlar.length > 0 && m.size === 0 ? null : m;
+}
+
+export const satirProjeIdsi = (s: TabloSatiri): number | null => {
+  const id = sayi(s, ['PROJECT_ID']);
+  return id !== null && id > 0 ? id : null;
+};
+
+// projeler null: liste okunamadı. Projesiz satır her zaman bilinir (proje null).
+export function satirProjeKodu(s: TabloSatiri, projeler: SmartesProjeleri | null): { proje: string | null; projeBilinmiyor: boolean } {
+  const id = satirProjeIdsi(s);
+  if (id === null) return { proje: null, projeBilinmiyor: false };
+  if (projeler === null) return { proje: null, projeBilinmiyor: true };
+  return { proje: projeler.get(id) ?? null, projeBilinmiyor: false };
+}
+
+// Grubun SmartES projesi: satırlardaki tek proje kodu; farklı kodlar varsa null (projesiz açılır, bilgi döner).
+export function grupProjeKodu(satirlar: readonly { proje: string | null; silindi?: boolean }[]): { kod: string | null; farkli: boolean } {
+  const kodlar = new Set(satirlar.flatMap((x) => (x.silindi === true || x.proje === null || x.proje.trim() === '' ? [] : [x.proje.trim().toLocaleUpperCase('tr')])));
+  if (kodlar.size > 1) return { kod: null, farkli: true };
+  const ilk = satirlar.find((x) => x.silindi !== true && x.proje !== null && x.proje.trim() !== '');
+  return { kod: ilk?.proje?.trim() ?? null, farkli: false };
+}
+
 export interface SmartesIsEmriSatiri { id: string | null; no: string; takipNo: string | null; stok: string | null; istasyon: string | null; operasyon: string | null; erpId: string | null }
 
 // WorkordersList satırı (belge md. 59). ERP kimliği alanı belgede yok (BİLMİYORUM): adaylar aranır; hiçbir satırda yoksa eşleşme Takip No,
@@ -1754,6 +1792,7 @@ export function kodParametreleri(): Map<string, string[]> {
     ekle(TANIM_LISTE_METOTLARI[tur], []);
   }
   ekle(STOK_LISTESI_METODU, STOK_LISTESI_PARAMETRELERI);
+  ekle(PROJE_LISTESI_METODU, PROJE_LISTESI_PARAMETRELERI);
   ekle(MAKINE_BILGI_METODU, makineBilgiParametreleri(1));
   ekle(ILERLEME_METODU, ilerlemeParametreleri(ORNEK_PENCERE.son));
   for (const tur of LISTE_TURLERI) ekle(LISTE_METOTLARI[tur], listeParametreleri(tur));
@@ -2267,7 +2306,7 @@ export type AynaDurumu = 'core' | 'bekliyor' | 'alindi' | 'kapandi';
 export interface AynaSatiri {
   smartesId: number; no: string; takipNo: string | null; stok: string | null; operasyon: string | null; istasyon: string | null; makine: string | null;
   adet: number | null; uretilen: number | null; isEmriTarihi: Date | null; termin: Date | null; pasif: boolean; bitti: boolean; guncelleme: Date | null;
-  erpId: string | null; ham: TabloSatiri;
+  erpId: string | null; ham: TabloSatiri; proje: string | null; projeBilinmiyor: boolean;
 }
 
 export function aynaParametreleri(bas: Date, son: Date): Parametreler {
@@ -2278,7 +2317,7 @@ export function aynaParametreleri(bas: Date, son: Date): Parametreler {
 }
 
 // Kimliksiz ya da numarasız satır yazılmaz (anahtar SmartES ID; eski programda numara operasyonlar arasında tekrarlar).
-export function aynaSatiriOku(s: TabloSatiri, stoklar: SmartesStoklari): AynaSatiri | null {
+export function aynaSatiriOku(s: TabloSatiri, stoklar: SmartesStoklari, projeler: SmartesProjeleri | null = new Map()): AynaSatiri | null {
   const smartesId = sayi(s, ['ID', 'WORKORDER_ID']);
   const no = metin(s, ['WORKORDER_NO', 'WORKORDERS_NO'])?.trim();
   if (smartesId === null || smartesId <= 0 || no === undefined || no === '') return null;
@@ -2290,6 +2329,7 @@ export function aynaSatiriOku(s: TabloSatiri, stoklar: SmartesStoklari): AynaSat
     isEmriTarihi: tarih(s, ['WORKORDER_DATE', 'WORKORDERS_DATE']), termin: tarih(s, ['DELIVERY_DATETIME', 'DELIVERY_DATE']),
     pasif: bayrak(s, ['ISPASSIVE', 'IS_PASSIVE']) ?? false, bitti: bayrak(s, ['ISDONE', 'IS_DONE']) ?? false,
     guncelleme: tarih(s, ['UPDATE_DATETIME', 'UPDATE_DATE']), erpId: metin(s, ['ERP_ID', 'ERPID', 'ERP_ID_NO']), ham: s,
+    ...satirProjeKodu(s, projeler),
   };
 }
 
@@ -2328,6 +2368,8 @@ export type AlimEksigi = (typeof ALIM_EKSIKLERI)[number];
 export interface AlimSatiri {
   smartesId: number; no: string; takipNo: string | null; stok: string | null; operasyon: string | null;
   adet: number | null; termin: Date | null; pasif: boolean; bitti: boolean; silindi: boolean; durum: AynaDurumu; ham: TabloSatiri;
+  // 4584 md4: SmartES proje kodu (aynada çözülmüş); emir açılırken CORE projesiyle eşlenir.
+  proje?: string | null;
 }
 
 // 4584 (kullanıcı kararı a, 17.12): grup SmartES iş emri numarasıdır. Takip numarası serbest metindir (sipariş, proje, ad karışık);
@@ -2362,6 +2404,8 @@ export interface AlimOrtami {
   elle?: ReadonlyMap<number, number>;
   // 4584: "CORE'a al" penceresinde elle seçilen kart (genel stoklu grup); yalnız o istekte, kartın SmartES koduna yazılmaz.
   elleKart?: { malzemeId: number; stokKodu: string; ad: string | null };
+  // 4584 md4: CORE'a al penceresinde seçilen proje (null: projesiz); verilmezse SmartES projesi eşlenir. Karar kuralı kullanmaz.
+  elleProjeId?: number | null;
 }
 export type AlimKarari =
   | { tur: 'ac'; malzemeId: number; adet: number; teslim: string | null; smartesNo: string; adimlar: { smartesId: number; opNo: number }[] }
