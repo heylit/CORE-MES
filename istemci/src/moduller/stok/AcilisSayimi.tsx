@@ -231,15 +231,16 @@ function KartSecici({ deger, degistir }: { deger: Form; degistir: (arama: string
 
 type FarkSatiri = AcilisLogoFarkiCevabi['satirlar'][number];
 const FARK_ROZETI: Record<FarkSatiri['durum'], ReactNode> = {
-  esit: <Rozet ton="tamam">Eşit</Rozet>, fark: <Rozet ton="uyari">Fark var</Rozet>, sayilmadi: <Rozet ton="hata">Logo'da var, sayılmadı</Rozet>, 'logoda-yok': <Rozet ton="pasif">Logo'da yok</Rozet>,
+  esit: <Rozet ton="tamam">Eşit</Rozet>, fark: <Rozet ton="uyari">Fark var</Rozet>, sayilmadi: <Rozet ton="hata">Sayılmadı</Rozet>, 'logoda-yok': <Rozet ton="pasif">Logo'da yok</Rozet>,
 };
 const farkMetni = (f: string | null) => (f === null ? null : f.startsWith('-') || f === '0' ? miktarMetni(f) : `+${miktarMetni(f)}`);
 const FARK_SUTUNLARI: Sutun<FarkSatiri>[] = [
-  { anahtar: 'kod', baslik: 'Malzeme', hucre: (f) => <div>{f.ad ?? f.kod}<div className="tc-stok-alt">{f.kod}</div></div>, csv: (f) => `${f.ad ?? ''} · ${f.kod}`, kartta: true, kartTamSatir: true },
-  { anahtar: 'logo', baslik: 'Logo', hucre: (f) => (f.logo === null ? null : `${miktarMetni(f.logo)} ${f.birim ?? ''}`.trim()), hizala: 'sag', kirilmaz: true, kartta: true },
-  { anahtar: 'sayilan', baslik: 'Sayılan', hucre: (f) => (f.sayilan === null ? null : `${miktarMetni(f.sayilan)} ${f.birim ?? ''}`.trim()), hizala: 'sag', kirilmaz: true, kartta: true },
-  { anahtar: 'fark', baslik: 'Fark', hucre: (f) => farkMetni(f.fark), hizala: 'sag', kirilmaz: true, mono: true, kartta: true },
+  { anahtar: 'kod', baslik: 'Malzeme', hucre: (f) => <div>{f.ad ?? f.kod}<div className="tc-stok-alt">{f.birim ? `${f.kod} · ${f.birim}` : f.kod}</div></div>, csv: (f) => `${f.ad ?? ''} · ${f.kod}`, kartta: true, kartTamSatir: true },
+  // Durum malzemenin hemen yanında, birim kodun yanında: 768'de dar tabloda sütunlar sağa itilip kesilmez (Arayüz D4 tur 1).
   { anahtar: 'durum', baslik: 'Durum', hucre: (f) => FARK_ROZETI[f.durum] },
+  { anahtar: 'logo', baslik: 'Logo', hucre: (f) => (f.logo === null ? null : miktarMetni(f.logo)), hizala: 'sag', kirilmaz: true, kartta: true },
+  { anahtar: 'sayilan', baslik: 'Sayılan', hucre: (f) => (f.sayilan === null ? null : miktarMetni(f.sayilan)), hizala: 'sag', kirilmaz: true, kartta: true },
+  { anahtar: 'fark', baslik: 'Fark', hucre: (f) => farkMetni(f.fark), hizala: 'sag', kirilmaz: true, mono: true, kartta: true },
 ];
 
 // D4: sayılan (stokta + kart onayı bekleyen) ile eşli Logo ambarının okunan stoğu; Logo'ya hiçbir şey yazılmaz.

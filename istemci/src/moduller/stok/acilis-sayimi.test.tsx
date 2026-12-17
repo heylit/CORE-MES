@@ -110,7 +110,8 @@ describe('açılış sayımı ekranı (4596 B)', () => {
     expect(screen.getByText(/\+20/)).toBeTruthy();
     expect(screen.getByText(/Logo stok okuması kapalı/)).toBeTruthy();
     expect(screen.getByText(/Logo'ya hiçbir şey yazılmaz/)).toBeTruthy();
-    expect(screen.getAllByText("Logo'da var, sayılmadı").length).toBeGreaterThan(1);
+    expect(screen.getByText("Logo'da var, sayılmadı")).toBeTruthy();
+    expect(screen.getAllByText('Sayılmadı').length).toBeGreaterThan(0);
     expect(istekler.some((i) => i.yol === '/stok/acilis-sayimlari/3/logo-farki')).toBe(true);
   });
 
