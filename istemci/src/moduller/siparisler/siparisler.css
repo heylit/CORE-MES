@@ -239,6 +239,8 @@
   .tc-sp-ic .tc-sbaslik-metin { white-space: normal; overflow-wrap: anywhere; }
   .tc-sp-ic > .tc-sbaslik > .tc-sbaslik-eylem { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
 }
+/* 4576 a: yetkisi olmayana onayı geri alma düğmesi pasif görünür; basınca nedeni bildirilir. */
+.tc-sp-geri-al[aria-disabled='true'] { opacity: 0.5; cursor: not-allowed; }
 /* Telefonda ana iş düğmesi yazılı, eylem satırının altında tam genişlikte. */
 @media (max-width: 767px) {
   .tc-sp-ic > .tc-sbaslik > .tc-sbaslik-eylem { flex-basis: 100%; }

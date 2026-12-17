@@ -26,13 +26,20 @@ import './siparisler.css';
 import './teklif-ic.css';
 
 type Satir = TeklifAyrintiCevabi['satirlar'][number];
-type Dialog = 'kabul' | 'iskonto' | 'termin' | 'revizyon' | 'red' | 'siparis' | 'sil' | 'arsiv' | 'uygula';
+type Dialog = 'kabul' | 'kabul-geri' | 'iskonto' | 'termin' | 'revizyon' | 'red' | 'siparis' | 'sil' | 'arsiv' | 'uygula';
 
 // 3419 a: fiyatı verilmiş, siparişe dönmemiş teklif arşivlenir; fiyatı verilmemiş teklif silinir.
 const ARSIVLENIR: readonly TeklifDurumu[] = ['onay-bekliyor', 'verildi', 'revizyon', 'red'];
 const ARSIV_SECENEKLERI = (Object.entries(TEKLIF_ARSIV_NEDENI) as [TeklifArsivNedeni, string][]).map(([deger, baslik]) => ({ deger, baslik }));
 
-const NOT_BASLIGI = { revizyon: 'Revizyon iste', red: 'Teklifi reddet' } as const;
+// 4576 a: gerekçeli üç geçiş aynı pencereyi kullanır (uç, başarı iletisi, düğme ve alan adı).
+const NOTLU = {
+  revizyon: { baslik: 'Revizyon iste', yol: 'revizyon-iste', basari: 'Revizyon istendi.', dugme: 'Revizyon iste', etiket: 'Revizyon notu', tur: 'birincil' },
+  red: { baslik: 'Teklifi reddet', yol: 'reddet', basari: 'Teklif reddedildi.', dugme: 'Reddet', etiket: 'Red gerekçesi', tur: 'tehlike' },
+  'kabul-geri': { baslik: 'Müşteri kabulünü geri al', yol: 'kabul-geri-al', basari: 'Kabul geri alındı; teklif verilmiş duruma döndü.', dugme: 'Kabulü geri al', etiket: 'Geri alma gerekçesi', tur: 'tehlike' },
+} as const;
+type NotluDialog = keyof typeof NOTLU;
+const notluMu = (d: Dialog | null): d is NotluDialog => d !== null && d in NOTLU;
 
 // 4457: teklif içi bölümleri sipariş içi gibi sekmeli.
 type Bolum = 'kalemler' | 'surumler' | 'planlar';
@@ -206,6 +213,7 @@ export function TeklifAyrinti() {
     ...(yazabilir && !arsivde && t.durum === 'verildi' ? [{ anahtar: 'revizyon', baslik: 'Revizyon iste', simge: 'rotate' as const, sec: () => dialogYaz('revizyon') }] : []),
     ...(arsivlenir ? [{ anahtar: 'arsiv', baslik: 'Arşivle', simge: 'box' as const, sec: () => dialogYaz('arsiv') }] : []),
     ...(silinir ? [{ anahtar: 'sil', baslik: 'Teklifi sil', simge: 'trash' as const, ton: 'tehlike' as const, sec: () => dialogYaz('sil') }] : []),
+    ...(yazabilir && !arsivde && kabulSonrasi ? [{ anahtar: 'kabul-geri', baslik: 'Kabulü geri al', simge: 'rotate' as const, sec: () => dialogYaz('kabul-geri') }] : []),
     ...(yazabilir && surumVerilir && !kabulSonrasi ? [{ anahtar: 'red', baslik: 'Reddet', simge: 'x' as const, ton: 'tehlike' as const, sec: () => dialogYaz('red') }] : []),
   ];
   const ana = isler.find((x) => x.ana === true) ?? null;
@@ -215,15 +223,12 @@ export function TeklifAyrinti() {
   const kalan = gecerlilik === null ? null : kalanGun(gecerlilik);
   const kilitli = <KilitliDeger yetki={YETKI_ADI.siparisFiyati} />;
 
+  const notlu = NOTLU[notluMu(dialog) ? dialog : 'revizyon'];
   const notOnayla = () => {
-    if (dialog !== 'revizyon' && dialog !== 'red') return;
+    if (!notluMu(dialog)) return;
     if (not.trim() === '') { hataYaz('Not zorunlu.'); return; }
     hataYaz(null);
-    komut.mutate({
-      yol: dialog === 'red' ? 'reddet' : 'revizyon-iste',
-      govde: { surum: t.surum, not: not.trim() },
-      basari: dialog === 'red' ? 'Teklif reddedildi.' : 'Revizyon istendi.',
-    });
+    komut.mutate({ yol: NOTLU[dialog].yol, govde: { surum: t.surum, not: not.trim() }, basari: NOTLU[dialog].basari });
   };
   const siparisOnayla = () => {
     const d = donusum;
@@ -523,18 +528,25 @@ export function TeklifAyrinti() {
       </Pencere>
 
       <Pencere
-        acik={dialog === 'revizyon' || dialog === 'red'}
+        acik={notluMu(dialog)}
         kapat={kapat}
-        baslik={dialog === 'red' ? NOT_BASLIGI.red : NOT_BASLIGI.revizyon}
+        baslik={notlu.baslik}
         alt={(
           <>
             <Dugme onClick={kapat} disabled={komut.isPending}>Vazgeç</Dugme>
-            <Dugme tur={dialog === 'red' ? 'tehlike' : 'birincil'} onClick={notOnayla} yukleniyor={komut.isPending}>{dialog === 'red' ? 'Reddet' : 'Revizyon iste'}</Dugme>
+            <Dugme tur={notlu.tur} onClick={notOnayla} yukleniyor={komut.isPending}>{notlu.dugme}</Dugme>
           </>
         )}
       >
         <div className="tc-sp-yigin">
-          <CokSatir etiket={dialog === 'red' ? 'Red gerekçesi' : 'Revizyon notu'} required value={not} onChange={(o) => notYaz(o.target.value)} maxLength={500} />
+          {dialog === 'kabul-geri' && (
+            <p className="tc-sp-ipucu">
+              {t.durum === 'siparis'
+                ? <>Teklif siparişe dönüşmüş. Kabul ancak bağlı sipariş iptal edildiyse geri alınır; açık sipariş kabul edilen fiyatla sürer. {t.siparisId !== null && <Link to={`/siparisler/${t.siparisId}`}>Siparişe git</Link>}</>
+                : `Kabul edilen sürüm ${t.kabulSurumu ?? ''} kabulsüz olur; teklif verilmiş duruma döner, sonra yeniden kabul ya da red kaydedilir.`}
+            </p>
+          )}
+          <CokSatir etiket={notlu.etiket} required value={not} onChange={(o) => notYaz(o.target.value)} maxLength={500} />
           {hata !== null && <p className="tc-sp-hata" role="alert">{hata}</p>}
         </div>
       </Pencere>

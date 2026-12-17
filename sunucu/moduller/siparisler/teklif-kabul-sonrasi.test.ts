@@ -11,7 +11,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
-import { KABUL_ONAYSIZ_ESKI_SURUM } from './kurallar.ts';
+import { KABUL_GERI_SIPARIS_ACIK, KABUL_ONAYSIZ_ESKI_SURUM } from './kurallar.ts';
 import { kaydir } from './test-tarihi.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -259,5 +259,57 @@ describe('3637 kabul edilmiş teklife yeni sürüm (gerçek PostgreSQL, gerçek 
     assert.equal(elle.statusCode, 200, elle.body);
     const son = (await oku(yonetici, `/siparisler/teklifler/${t.id}`)).json<TeklifAyrintiCevabi>();
     assert.equal(son.siparisteSurumNo, null);
+  });
+  test('4576 a: kabul gerekçeyle geri alınır; teklif verilmiş duruma döner, yeniden kabul ya da red edilir; yetki kabulle aynı', async () => {
+    let t = await teklifAc();
+    t = await komut(t, 'surum-ver', { fiyatlar: fiyatlar(t, '10', '20'), kdvOrani: '20' });
+    await komut(t, 'kabul-geri-al', { not: 'Deneme' }, 422);
+    t = await komut(t, 'kabul', { surumNo: 1 });
+    await komut(t, 'kabul-geri-al', { not: ' ' }, 400);
+    // Okuyan geri alamaz; kabulü kaydeden satış geri alır.
+    const sevkiyat = await girisYap('sevkiyat');
+    await komut(t, 'kabul-geri-al', { not: 'Deneme' }, 403, sevkiyat.cerez);
+    const satis = await girisYap('satis');
+    t = await komut(t, 'kabul-geri-al', { not: 'Müşteri kabulü yanlış kaydedildi' }, 200, satis.cerez);
+    assert.deepEqual([t.durum, t.kabulSurumu, t.siparisId, t.not], ['verildi', null, null, 'Müşteri kabulü yanlış kaydedildi']);
+    await komut(t, 'kabul-geri-al', { not: 'Deneme' }, 422);
+    t = await komut(t, 'kabul', { surumNo: 1 });
+    assert.deepEqual([t.durum, t.kabulSurumu], ['kabul', 1]);
+    t = await komut(t, 'kabul-geri-al', { not: 'Müşteri vazgeçti' });
+    t = await komut(t, 'reddet', { not: 'Müşteri vazgeçti' });
+    assert.equal(t.durum, 'red');
+  });
+
+  test('4576 a: kabulden sonra verilen sürümün iskontosu onay bekliyorsa geri alınan teklif onay bekler', async () => {
+    let t = await teklifAc();
+    t = await komut(t, 'surum-ver', { fiyatlar: fiyatlar(t, '10', '20'), kdvOrani: '20' });
+    t = await komut(t, 'kabul', { surumNo: 1 });
+    t = await komut(t, 'surum-ver', { fiyatlar: fiyatlar(t, '10', '20'), kdvOrani: '20', iskontoOrani: '15' });
+    assert.equal(t.durum, 'kabul');
+    t = await komut(t, 'kabul-geri-al', { not: 'Yeni fiyat konuşuluyor' });
+    assert.deepEqual([t.durum, t.kabulSurumu], ['onay-bekliyor', null]);
+  });
+
+  test('4576 a: siparişe dönmüş teklifte kabul ancak bağlı sipariş iptal edilince geri alınır; sipariş kaydı kalır, teklif yeniden siparişe döner', async () => {
+    let t = await teklifAc();
+    t = await komut(t, 'surum-ver', { fiyatlar: fiyatlar(t, '10', '20'), kdvOrani: '20' });
+    t = await komut(t, 'kabul', { surumNo: 1 });
+    const c = await gonder(yonetici, `/siparisler/teklifler/${t.id}/siparise-donustur`, { surum: t.surum, ...donusum });
+    assert.equal(c.statusCode, 200, c.body);
+    t = c.json<SiparisDonusumCevabi>().teklif;
+    const siparisId = c.json<SiparisDonusumCevabi>().siparisId;
+    const acik = await gonder(yonetici, `/siparisler/teklifler/${t.id}/kabul-geri-al`, { surum: t.surum, not: 'Deneme' });
+    assert.equal(acik.statusCode, 422, acik.body);
+    assert.match(acik.body, new RegExp(KABUL_GERI_SIPARIS_ACIK));
+    const s = (await oku(yonetici, `/siparisler/${siparisId}`)).json<SiparisAyrintisi>();
+    const iptal = await gonder(yonetici, `/siparisler/${siparisId}/iptal`, { surum: s.surum, neden: 'Yanlış teklif' });
+    assert.equal(iptal.statusCode, 200, iptal.body);
+    t = await komut(t, 'kabul-geri-al', { not: 'Sipariş iptal edildi' });
+    assert.deepEqual([t.durum, t.kabulSurumu, t.siparisId], ['verildi', null, null]);
+    assert.equal((await oku(yonetici, `/siparisler/${siparisId}`)).json<SiparisAyrintisi>().durum, 'iptal');
+    t = await komut(t, 'kabul', { surumNo: 1 });
+    const yeni = await gonder(yonetici, `/siparisler/teklifler/${t.id}/siparise-donustur`, { surum: t.surum, ...donusum });
+    assert.equal(yeni.statusCode, 200, yeni.body);
+    assert.notEqual(yeni.json<SiparisDonusumCevabi>().siparisId, siparisId);
   });
 });
