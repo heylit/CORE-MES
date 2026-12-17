@@ -5,7 +5,7 @@ import { FASON_DONUS_YETKI_DISI, yalnizFasonDonusuMu } from './kurallar.ts';
 import { islerCevabi, rafKodGecisiListesiCevabi, rafKodlamaDurumuCevabi, uretimEtiketiCevabi, uretimEtiketiGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import { baslangicDenetleCevabi, baslangicDenetleGovdesi, baslangicGeriAlmaDurumu, baslangicYukleCevabi, baslangicYukleGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import {
-  acikSiparisSatirlariCevabi, fasonAktarimCevabi, fasonAktarimGovdesi, fasonIsleriCevabi, fasonIsleriSorgusu, cikisGovdesi, cikisOnerisiCevabi, emirTamamlaGovdesi, emirTamamlamaCevabi, cikisOnerisiSorgusu, depolarCevabi, geriAlGovdesi, akisBaskaYereGovdesi, topluGeriAlGovdesi, hareketCevabi, hareketlerCevabi, hareketlerSorgusu, isKutusuCevabi,
+  acikSiparisSatirlariCevabi, siparisBagiBekleyenlerCevabi, siparisBagiGovdesi, siparisBagiCevabi, fasonAktarimCevabi, fasonAktarimGovdesi, fasonIsleriCevabi, fasonIsleriSorgusu, cikisGovdesi, cikisOnerisiCevabi, emirTamamlaGovdesi, emirTamamlamaCevabi, cikisOnerisiSorgusu, depolarCevabi, geriAlGovdesi, akisBaskaYereGovdesi, topluGeriAlGovdesi, hareketCevabi, hareketlerCevabi, hareketlerSorgusu, isKutusuCevabi,
   depoRaflariGovdesi, gozOnerisiCevabi, haritaEslemeCevabi, haritaOzetiCevabi, topluBolumDeposuCevabi, zeminCevabi, bolumDeposuGovdesi, gozStoklariSorgusu, gozStoklariCevabi, gozOzetleriCevabi, kimlikParametresi, konumAcGovdesi, panelCevabi, aylikStokDegeriCevabi, aylikStokDegeriSorgusu, stokDegeriCevabi, stokDegeriSorgusu, konumAyrintiCevabi, konumCevabi, konumDuzenleCevabi, konumDuzenleGovdesi, konumlarCevabi, konumlarSorgusu, konumMalzemeleriCevabi, konumMalzemeleriSorgusu, malzemeMiktarlariCevabi, malzemeMiktarlariSorgusu, malKabulAyrintiCevabi,
   malKabulCevabi, malKabulDuzeltGovdesi, malKabulGovdesi, malKabullerCevabi, malKabullerSorgusu, malzemeAyarGovdesi, malzemeAyrintiCevabi, malzemeKartBilgileriCevabi, partiBelgeParametresi, siparisIrsaliyeleriCevabi, siparisIrsaliyeleriSorgusu, sonPartilerCevabi, sonPartilerSorgusu,
   malzemelerCevabi, malzemelerSorgusu, malzemeOzetiCevabi, sayfaSorgusu, partiIziCevabi, partilerCevabi, partilerSorgusu, rafAcGovdesi,
@@ -130,6 +130,10 @@ export const uclar = [
   uc({ yontem: 'GET', yol: '/stok/fason-isleri', yetki: FASON_DONUS_YAZMA, sorgu: fasonIsleriSorgusu, cevap: fasonIsleriCevabi, isle: ({ db, sorgu }) => s.fasonIsleri(db, sorgu) }),
   // 3708: kaynağında muayene (sonraki adım fason) ve kontrolsüz geçişte fason adımı aktarımla kapanır; yetki fason dönüşünü yazanla aynıdır.
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/fason-aktarimi', yetki: 'stok.giris', govde: fasonAktarimGovdesi, cevap: fasonAktarimCevabi, isle: ({ db, kullanici, govde }) => s.fasonAktar(db, kullanici.id, govde) }),
+  // 4560 D3 (tur 2 a): siparişsiz fason dönüşleri; dönüşü yazan (dar yetki dahil) bekleyeni görür, bağı yalnız mal kabul yetkisi kurar.
+  uc({ yontem: 'GET', yol: '/stok/fason-siparis-bekleyenler', yetki: FASON_DONUS_YAZMA, cevap: siparisBagiBekleyenlerCevabi, isle: ({ db }) => s.siparisBagiBekleyenleri(db) }),
+  uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/mal-kabul-satirlari/:id/siparis-bagla', yetki: 'stok.giris', parametre: kimlikParametresi, govde: siparisBagiGovdesi, cevap: siparisBagiCevabi,
+    isle: ({ db, kullanici, parametre, govde, denetimEki }) => s.siparisBagla(db, kullanici, parametre.id, govde, denetimEki) }),
   uc({ yontem: 'GET', yol: '/stok/acik-siparis-satirlari', yetki: ACIK_SIPARIS_OKUMA, cevap: acikSiparisSatirlariCevabi, isle: ({ db }) => s.acikSiparisSatirlari(db) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/mal-kabul', yetki: FASON_DONUS_YAZMA, govde: malKabulGovdesi, cevap: malKabulCevabi, isle: async ({ db, kullanici, govde, denetimEki }) => {
     if (!islemVarMi(kullanici, 'stok.giris') && !yalnizFasonDonusuMu(govde)) throw yetkiYok(FASON_DONUS_YETKI_DISI);

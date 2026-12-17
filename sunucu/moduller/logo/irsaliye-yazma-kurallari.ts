@@ -34,6 +34,9 @@ export interface KabulSatiri {
   kdvOrani: string | null;
   // Satırın partisi var (kullanıcı kararı 25.11: ilk dilimde lotlu kalem Logo'ya gitmez).
   lotlu: boolean;
+  // 4560 D3: fason dönüşü hizmet siparişi olmadan yazıldı, bağ Mal kabul'de sonradan gelir. Logo'ya giden irsaliyeye
+  // sonradan satır eklenemediği için böyle satırı olan belge bağ gelene kadar bütünüyle bekler (kısmi gönderim yok).
+  siparisBagiBekliyor: boolean;
   aciklama?: string | null;
 }
 export interface KabulBelgesi {
@@ -61,8 +64,9 @@ export const ATLAMA_ILETILERI: Readonly<Record<AtlamaNedeni, string>> = Object.f
   'miktar-gecersiz': 'Miktar sıfırdan büyük bir sayı olmalı.',
   lotlu: 'Partili (lotlu) satır; ilk dilimde Logo\'ya gitmez.',
 });
-export type EngelNedeni = 'ambar-farkli' | 'tur' | 'irsaliye-no' | 'irsaliye-tarihi' | 'cari-kodu' | 'fis-no' | 'tarih' | 'gidecek-satir-yok';
+export type EngelNedeni = 'siparis-bagi-bekliyor' | 'ambar-farkli' | 'tur' | 'irsaliye-no' | 'irsaliye-tarihi' | 'cari-kodu' | 'fis-no' | 'tarih' | 'gidecek-satir-yok';
 export const ENGEL_ILETILERI: Readonly<Record<EngelNedeni, string>> = Object.freeze({
+  'siparis-bagi-bekliyor': 'Fason dönüşü satırının hizmet sipariş bağı bekliyor; bağ Mal kabul\'de kurulunca belge gider.',
   'ambar-farkli': 'Satırlar farklı Logo ambarlarına giriyor; satırda ambar etiketi doğrulanana kadar tek ambarlı belge gider.',
   tur: 'Yalnız satın alma mal kabulü Logo\'ya irsaliye olarak gider.',
   'irsaliye-no': 'Tedarikçi irsaliye no\'su girilmemiş.',
@@ -111,6 +115,7 @@ export function irsaliyeOnKontrol(b: KabulBelgesi): OnKontrolSonucu {
   if (bos(b.cariKodu)) engeller.push('cari-kodu');
   if (b.no.trim() === '' || b.no.trim().length > FIS_NO_EN_COK) engeller.push('fis-no');
   if (!takvimdeVar(b.tarih)) engeller.push('tarih');
+  if (b.satirlar.some((s) => s.siparisBagiBekliyor)) engeller.push('siparis-bagi-bekliyor');
   const gidecek: KabulSatiri[] = [];
   const atlanan: AtlananSatir[] = [];
   for (const s of b.satirlar) {

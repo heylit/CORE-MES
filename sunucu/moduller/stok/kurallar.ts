@@ -448,9 +448,10 @@ export const gkkIsteyenGirisTuru = (tur: string): boolean => GKK_ISTEYEN_GIRIS_T
 // Sipariş bağı (SH1 a): yalnız satın alma kabulünün satırı siparişe bağlanır; teslim bilgisini satın alma bu bağla tutar.
 // Kalanı aşan miktar reddedilmez: depo saydığını yazar, fazlası siparişte "fazla teslim" görünür (kullanıcı kararı).
 // Soru 104 a: satın alma kabulü her satırda sipariş satırıyla yazılır, yoksa mal stoğa girer ama siparişte teslim görünmez.
-export function siparisBagiEngeli(tur: string, siparisSatirId: number | null): string | null {
+// 4560 D3 (tur 2 a): fason işinden dönüş sipariş satırı olmadan da yazılır; satır "Sipariş bağı bekliyor" kalır, bağ Mal kabul'de sonradan kurulur.
+export function siparisBagiEngeli(tur: string, siparisSatirId: number | null, fasonIsi = false): string | null {
   if (siparisSatirId !== null && tur !== 'satin_alma') return 'Sipariş satırı yalnız satın alma kabulünde seçilir.';
-  if (siparisSatirId === null && tur === 'satin_alma') return 'Satın alma kabulü sipariş satırıyla yapılır; siparişi olmayan malı "diğer" türüyle ve açıklamayla alın.';
+  if (siparisSatirId === null && tur === 'satin_alma' && !fasonIsi) return 'Satın alma kabulü sipariş satırıyla yapılır; siparişi olmayan malı "diğer" türüyle ve açıklamayla alın.';
   return null;
 }
 // Mal kabul satırının türü (K-080 c, DEP-58): sipariş satırı hizmet kartınınsa satır fasondan dönüştür (kartı dönen malzeme,
@@ -459,6 +460,8 @@ export function siparisBagiEngeli(tur: string, siparisSatirId: number | null): s
 export type MalKabulSatirTuru = 'stok' | 'fason' | 'hizmet';
 export interface MalKabulSatirBilgisi {
   malzemeTuru: string; siparisMalzemeTuru: string | null; siparisVar: boolean; fasonVar: boolean; konumVar: boolean; partiVar: boolean;
+  // Satır bir fason işinden dönüş (fasonIsi); siparişsiz olabilir (4560 D3).
+  fasonIsiVar?: boolean;
 }
 export function malKabulSatirTuru(b: MalKabulSatirBilgisi): { tur: MalKabulSatirTuru } | { hata: string; alan: 'malzemeId' | 'siparisSatirId' | 'fason' } {
   if (!stoklanirMi(b.malzemeTuru)) {
@@ -470,6 +473,7 @@ export function malKabulSatirTuru(b: MalKabulSatirBilgisi): { tur: MalKabulSatir
   if (b.siparisMalzemeTuru !== null && !stoklanirMi(b.siparisMalzemeTuru)) {
     return b.fasonVar ? { tur: 'fason' } : { hata: 'Hizmet siparişinde malzeme döndüyse giden malzemeyi ve fason konumunu seçin; dönmediyse satırın kartı hizmet kartıdır.', alan: 'fason' };
   }
+  if (b.fasonIsiVar === true && !b.siparisVar) return { tur: 'fason' };
   if (b.fasonVar) return { hata: 'Fason dönüşü yalnız hizmet sipariş satırıyla yazılır.', alan: 'fason' };
   return { tur: 'stok' };
 }
@@ -1451,11 +1455,15 @@ export const DOGRUDAN_SEVK_GERI_ALMA = 'Bu hareket firmadan firmaya doğrudan se
 export const DOGRUDAN_SEVK_EKSIK = 'Girişin hepsi sonraki firmaya çıkarılamadı; doğrudan sevk yazılmadı.';
 export const FASON_DONUS_PARCA_GITMEDI = 'Bu işin gönderimi stoktan parça taşımadan yazılmış (gönderirken istasyonda parça yoktu); firmanın Yolda konumunda bu işin parçası yok. Dönüşten önce parça, fasona giden adımın statüsüyle firmanın Yolda konumunda olmalı: stoğa alıp oraya taşıyın; statüsü farklıysa statü değiştirme yetkisi olan kişi Stok Merkezi > malzeme sayfasında bakiye satırındaki "Statü değiştir" ile değiştirir.';
 export const FASON_DONUS_HEPSI_DONDU = 'Bu işin firmaya giden parçalarının hepsi döndü; firmada dönecek parça kalmadı.';
-// 4394 yetki kartı a: `stok.fason-donus` (stok girişi olmayan planlama ve üretim müdürü) yalnız fason işine bağlı, hizmet sipariş satırlı
-// dönüş yazar; başka mal kabul türü, fasonsuz satır ve taslak silme bu yetkiyle girmez.
-export const FASON_DONUS_YETKI_DISI = 'Fason dönüşü yetkisiyle yalnız fason işine bağlı ve hizmet sipariş satırlı dönüş yazılır.';
-export const yalnizFasonDonusuMu = (g: { tur: string; taslakSil?: boolean; satirlar: readonly { fasonIsi?: unknown; siparisSatirId?: number }[] }): boolean =>
-  g.tur === 'satin_alma' && g.taslakSil !== true && g.satirlar.length > 0 && g.satirlar.every((x) => x.fasonIsi !== undefined && x.siparisSatirId !== undefined);
+// 4394 yetki kartı a: `stok.fason-donus` (stok girişi olmayan planlama ve üretim müdürü) yalnız fason işine bağlı dönüş yazar; başka mal kabul
+// türü, fasonsuz satır ve taslak silme bu yetkiyle girmez. 4560 D3 (tur 2 a): sipariş satırı yoksa da yazar (bağ bekler); bağı kurmak stok.giris ister.
+export const FASON_DONUS_YETKI_DISI = 'Fason dönüşü yetkisiyle yalnız fason işine bağlı dönüş yazılır.';
+export const yalnizFasonDonusuMu = (g: { tur: string; taslakSil?: boolean; satirlar: readonly { fasonIsi?: unknown }[] }): boolean =>
+  g.tur === 'satin_alma' && g.taslakSil !== true && g.satirlar.length > 0 && g.satirlar.every((x) => x.fasonIsi !== undefined);
+// 4560 D3: sonradan bağlamada bağlanacak satır yok, düzeltilmiş ya da zaten bağlı.
+export const SIPARIS_BAGI_BEKLEMIYOR = 'Bu mal kabul satırı sipariş bağı beklemiyor (zaten bağlı ya da belgesi düzeltilmiş).';
+export const SIPARIS_BAGI_HIZMET_DEGIL = 'Fason dönüşü yalnız hizmet sipariş satırına bağlanır.';
+export const SIPARIS_BAGI_FIRMA_FARKLI = 'Sipariş satırı fason işinin firmasına ait değil.';
 export const FASON_DONUS_KARANTINA = 'Fason dönüşü karantina konumuna girer; GKK kararından sonra çıkar.';
 export const FASON_ISI_SIPARISTEN_FARKLI = 'Bu hizmet sipariş satırı başka bir fason işine bağlı; dönüş kendi işiyle yazılır.';
 export const KARANTINA_KONUMU_YOK = 'Karantina konumu yok; fason dönüşü için Depo haritasına karantina alanı ekleyin.';

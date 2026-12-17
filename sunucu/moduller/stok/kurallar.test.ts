@@ -276,6 +276,7 @@ describe('stok kuralları (saf)', () => {
     const alan = (x: ReturnType<typeof malKabulSatirTuru>) => ('hata' in x ? x.alan : null);
     assert.equal(alan(malKabulSatirTuru({ ...b, siparisVar: true, siparisMalzemeTuru: 'hizmet' })), 'fason');
     assert.equal(alan(malKabulSatirTuru({ ...b, fasonVar: true })), 'fason');
+    assert.deepEqual(malKabulSatirTuru({ ...b, fasonVar: true, fasonIsiVar: true }), { tur: 'fason' });
     assert.equal(alan(malKabulSatirTuru({ ...b, siparisVar: true, siparisMalzemeTuru: 'yarimamul', fasonVar: true })), 'fason');
     assert.equal(alan(malKabulSatirTuru({ ...b, malzemeTuru: 'hizmet' })), 'siparisSatirId');
     assert.equal(alan(malKabulSatirTuru({ ...b, malzemeTuru: 'hizmet', siparisVar: true, siparisMalzemeTuru: 'hizmet', fasonVar: true })), 'malzemeId');
@@ -810,6 +811,9 @@ describe('DEP-55 geri düşme kodları', () => {
   test('soru 104 a: satın alma kabulü sipariş satırı ister; sipariş satırı yalnız satın almada', () => {
     assert.match(siparisBagiEngeli('satin_alma', null) ?? '', /"diğer" türüyle/);
     assert.equal(siparisBagiEngeli('satin_alma', 5), null);
+    // 4560 D3: fason işinden dönüş siparişsiz yazılır (bağ bekler); fasonsuz satın alma yine sipariş ister.
+    assert.equal(siparisBagiEngeli('satin_alma', null, true), null);
+    assert.match(siparisBagiEngeli('satin_alma', null, false) ?? '', /"diğer" türüyle/);
     assert.equal(siparisBagiEngeli('diger', null), null);
     assert.equal(siparisBagiEngeli('iade', null), null);
     assert.match(siparisBagiEngeli('diger', 5) ?? '', /yalnız satın alma/);

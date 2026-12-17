@@ -674,6 +674,23 @@ export const fasonAktarimGovdesi = z.object({
 }).strict();
 export type FasonAktarimGovdesi = z.input<typeof fasonAktarimGovdesi>;
 export const fasonAktarimCevabi = z.object({ aktarimId: z.number().int() });
+// 4560 D3 (tur 2 a): hizmet siparişi olmadan yazılmış fason dönüşleri ("Sipariş bağı bekliyor") ve sonradan bağlama.
+export const siparisBagiBekleyenlerCevabi = z.object({
+  satirlar: z.array(z.object({
+    satirId: z.number().int(), malKabulId: z.number().int(), malKabulNo: z.string(), zaman: zamanSemasi,
+    isEmriId: z.number().int(), emirNo: z.string(), opNo: z.number().int(), firmaId: z.number().int().nullable(), firmaAdi: z.string().nullable(),
+    malzeme: z.object({ malzemeId: z.number().int(), kod: z.string().nullable(), ad: z.string().nullable(), birim: z.string().nullable() }),
+    miktar: z.string(),
+  })),
+});
+export type SiparisBagiBekleyenlerCevabi = z.infer<typeof siparisBagiBekleyenlerCevabi>;
+export const siparisBagiGovdesi = z.object({
+  siparisSatirId: kimlik,
+  // 3712: dönen kart siparişin işlediği parçadan farklıysa kabuldeki gibi onay gerekir.
+  farkliKartOnayi: z.boolean().optional(),
+}).strict();
+export type SiparisBagiGovdesi = z.input<typeof siparisBagiGovdesi>;
+export const siparisBagiCevabi = z.object({ satirId: z.number().int(), siparisSatirId: z.number().int() });
 export const malKabulGovdesi = z.object({
   tur: z.enum(MAL_KABUL_TURLERI),
   irsaliyeNo: bosOlabilir(30),
