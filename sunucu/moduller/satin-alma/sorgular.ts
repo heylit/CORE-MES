@@ -3472,3 +3472,34 @@ export async function teklifIstegiSonTarihiYaz(db: Db, talepId: string, firmaId:
   await db.sorgu('UPDATE satin_alma_talep SET surum = surum + 1, guncelleme = now() WHERE id = $1', [talepId]);
   return true;
 }
+
+// 4590: GKK formunun talep ve sipariş bilgisi, sipariş satırı başına (fiyatsız). Proje ve emir kimliktir; adı okuyan modül sahibinden alır.
+// Kart sürümü siparişteki kart kopyasının sürümüdür (kopyasız satırda null).
+export interface GkkTalepSatiri {
+  siparisSatirId: number; talepId: string; talepNo: string; baslik: string | null; talepEdenKisiId: number | null; birim: string | null; oncelik: string | null;
+  ihtiyacTarihi: string | null; talepNotu: string | null; projeId: number | null; uretimEmriId: number | null;
+  kalemAd: string; kalemOzellik: string | null; kalemKategori: string | null; kalemAciklama: string | null; talepMiktari: string; talepBirimi: string;
+  yalnizAyni: boolean; sartliKabul: boolean; kaliteler: string[] | null; durumlar: string[] | null; payMm: number | null;
+  siparisNo: string; siparisTarihi: string | null; beklenenTeslim: string | null; siparisMiktari: string; parcaRevizyonu: string | null; siparisNotu: string | null;
+  kartSurumu: number | null; kartKopyasi: Record<string, unknown> | null;
+}
+export function gkkTalepSatirlari(db: Db, siparisSatirIdleri: readonly number[]): Promise<GkkTalepSatiri[]> {
+  return db.sorgu<GkkTalepSatiri>(
+    `SELECT s.id AS "siparisSatirId", t.id AS "talepId", t.no AS "talepNo", t.baslik, t.talep_eden_kisi_id AS "talepEdenKisiId", t.birim, t.oncelik,
+            coalesce(k.ihtiyac_tarihi, t.ihtiyac_tarihi)::text AS "ihtiyacTarihi", t.notlar AS "talepNotu", t.proje_id AS "projeId", ${KALEM_EMRI} AS "uretimEmriId",
+            k.ad AS "kalemAd", k.ozellik AS "kalemOzellik", k.kategori AS "kalemKategori", k.form_aciklama AS "kalemAciklama", k.miktar::text AS "talepMiktari", k.birim AS "talepBirimi",
+            coalesce(k.yalniz_ayni, false) AS "yalnizAyni", coalesce(k.sartli_kabul, false) AS "sartliKabul", k.kabul_kaliteleri AS kaliteler, k.kabul_durumlari AS durumlar,
+            k.kabul_pay_mm::float8 AS "payMm",
+            coalesce(p.no, p.siparis_no) AS "siparisNo", p.siparis_tarihi::text AS "siparisTarihi", ${SIPARIS_SATIRI_TERMINI}::text AS "beklenenTeslim",
+            s.miktar::text AS "siparisMiktari", s.parca_revizyonu AS "parcaRevizyonu", coalesce(s.notlar, p.tedarikci_notu) AS "siparisNotu",
+            kk.kart_surumu AS "kartSurumu", kk.ayrinti AS "kartKopyasi"
+       FROM satin_alma_siparis_satiri s
+       JOIN satin_alma_siparis p ON p.talep_id = s.talep_id AND p.teklif_id = s.teklif_id
+       JOIN satin_alma_talep t ON t.id = s.talep_id
+       JOIN satin_alma_talep_kalemi k ON k.talep_id = s.talep_id AND k.id = s.kalem_id
+       LEFT JOIN satin_alma_talep kt ON kt.id = k.kaynak_talep_id
+       LEFT JOIN satin_alma_siparis_kart_kopyasi kk ON kk.siparis_satiri_id = s.id
+      WHERE s.id = ANY($1::int[])`,
+    [siparisSatirIdleri],
+  );
+}

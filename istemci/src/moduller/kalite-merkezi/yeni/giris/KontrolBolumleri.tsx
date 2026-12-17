@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import type { KmGirisAyrintisi, KmGkkKontrolu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import type { KmGirisAyrintisi, KmGkkKontrolu, KmGkkTalepBilgisi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { DslAlani } from '#paylasilan/form-dsl.ts';
 import { CokSatir, Dugme, Girdi, IsaretKutusu, Kart, Rozet, Secim } from '../../../../ortak/arayuz/index.ts';
-import { YOK } from '../bicim.ts';
+import { YOK, trd } from '../bicim.ts';
+import { miktarMetni } from './ortak.ts';
 
 export type MaddeSonucu = KmGkkKontrolu['islemler'][number]['sonuc'];
 export interface Seri { no: string; hatali: boolean }
@@ -53,6 +54,70 @@ export function MalzemeKarti({ a, parca }: { a: KmGirisAyrintisi; parca: boolean
         {parca && <Bilgi ad="Resim no" deger={a.resimNo} mono />}
         {parca && <Bilgi ad="Revizyon" deger={a.revizyon} mono />}
       </dl>
+    </Kart>
+  );
+}
+
+const ONCELIK_ADI: Record<string, string> = { dusuk: 'Düşük', normal: 'Normal', acil: 'Acil' };
+const tarih = (t: string | null): string | null => (t === null ? null : trd(t));
+const miktar = (m: string | null, b: string | null): string | null => (m === null ? null : `${miktarMetni(m)} ${b ?? ''}`.trim());
+
+// 4590: talep ve siparişin GKK'da bakılan bilgisi (fiyatsız). Talepteki açıklama ve kabul sınırı malın neye göre kabul edileceğini söyler;
+// siparişsiz girişte talep yoktur.
+export function TalepKarti({ t, siparissiz }: { t: KmGkkTalepBilgisi | null | undefined; siparissiz: boolean }) {
+  if (t === undefined) return null;
+  return (
+    <Kart baslik="Talep ve sipariş" simge="file" baslikEki={t ? <b className="tc-km-gkk-mono">{t.talepNo}</b> : undefined}>
+      {t === null
+        ? <p className="tc-km-gkk-soluk">{siparissiz ? 'Siparişsiz giriş: talep ve sipariş bağı yok.' : 'Siparişe bağlı talep bulunamadı.'}</p>
+        : (
+          <>
+            <h4 className="tc-km-gkk-alt-baslik">Talep</h4>
+            <dl className="tc-km-gkk-bilgi">
+              <Bilgi ad="Talep" deger={t.baslik} />
+              <Bilgi ad="Talep eden" deger={t.talepEden} />
+              <Bilgi ad="Birim" deger={t.birim} />
+              <Bilgi ad="Öncelik" deger={t.oncelik === null ? null : ONCELIK_ADI[t.oncelik] ?? t.oncelik} />
+              <Bilgi ad="İhtiyaç tarihi" deger={tarih(t.ihtiyacTarihi)} />
+              <Bilgi ad="Proje / emir" deger={t.projeEmir} mono />
+              <Bilgi ad="Talep notu" deger={t.talepNotu} />
+            </dl>
+            <h4 className="tc-km-gkk-alt-baslik">Kalem</h4>
+            <dl className="tc-km-gkk-bilgi">
+              <Bilgi ad="Kalem" deger={t.kalemAd} />
+              <Bilgi ad="Özellik" deger={t.kalemOzellik} />
+              <Bilgi ad="Kategori" deger={t.kalemKategori} />
+              <Bilgi ad="Talep miktarı" deger={miktar(t.talepMiktari, t.talepBirimi)} />
+              <Bilgi ad="Kalem açıklaması" deger={t.kalemAciklama} />
+              <Bilgi ad="Kabul sınırı" deger={t.kabulSiniri ?? 'Kartın sınırı (daraltma yok)'} />
+            </dl>
+            <h4 className="tc-km-gkk-alt-baslik">Sipariş</h4>
+            <dl className="tc-km-gkk-bilgi">
+              <Bilgi ad="Sipariş no" deger={t.siparisNo} mono />
+              <Bilgi ad="Sipariş tarihi" deger={tarih(t.siparisTarihi)} />
+              <Bilgi ad="Beklenen teslim" deger={tarih(t.beklenenTeslim)} />
+              <Bilgi ad="Sipariş miktarı" deger={miktar(t.siparisMiktari, t.talepBirimi)} />
+              <Bilgi ad="Parça revizyonu" deger={t.parcaRevizyonu} mono />
+              <Bilgi ad="Sipariş notu" deger={t.siparisNotu} />
+            </dl>
+          </>
+        )}
+    </Kart>
+  );
+}
+
+// 4590: kartın dolu bütün alanları, satın almadaki kart ayrıntısı düzeninde (ad solda, değer sağda). Sipariş anındaki kopya
+// gösterilir; kart sonra değiştiyse uyarı. Eski sunucu föy göndermezse kısa Malzeme kartı kalır.
+export function KartFoyu({ a, parca }: { a: KmGirisAyrintisi; parca: boolean }) {
+  if (a.kart === undefined) return <MalzemeKarti a={a} parca={parca} />;
+  return (
+    <Kart baslik="Malzeme kartı" simge="layers" baslikEki={a.kartTuru ? <Rozet ton="bilgi">{a.kartTuru}</Rozet> : undefined}>
+      {a.kartSiparistenSonraDegisti && (
+        <p className="tc-km-gkk-satir"><Rozet ton="uyari">Kart siparişten sonra değişti</Rozet> Aşağıdaki değerler siparişteki kopyadandır; bugünkü kart farklıdır.</p>
+      )}
+      {a.kart.length === 0
+        ? <p className="tc-km-gkk-soluk">Kartta dolu alan yok.</p>
+        : <dl className="tc-km-gkk-foy">{a.kart.map((x) => <div key={x.ad}><dt>{x.ad}</dt><dd>{x.deger}</dd></div>)}</dl>}
     </Kart>
   );
 }

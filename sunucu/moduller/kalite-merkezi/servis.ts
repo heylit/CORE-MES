@@ -9,7 +9,7 @@ import type { Durum as AletDurumu } from '#paylasilan/sozlesme/kalibrasyon.ts';
 import type { KaliteKarari, KapanisMaddeBilgisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { KM_GECMIS_SINIRI, KM_GIRIS_KAYIT_SINIRI, kmGkkKontrolu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { KayitAramaKaynagi } from '#paylasilan/kayit-aramasi.ts';
-import type { KmGirisAyrintisi, KmGirisBekleyenCevabi, KmGirisCevabi, KmGirisKayitlariCevabi, KmGirisGkkIstegi, KmGirisKaydi, KmGirisKararIstegi, KmHataliBekleyenCevabi, KmHataliKararCevabi, KmHataliKararGovdesi, KmTedarikciDurumu, KmTedarikciFirmalariCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import type { KmGkkTalepBilgisi, KmGirisAyrintisi, KmGirisBekleyenCevabi, KmGirisCevabi, KmGirisKayitlariCevabi, KmGirisGkkIstegi, KmGirisKaydi, KmGirisKararIstegi, KmHataliBekleyenCevabi, KmHataliKararCevabi, KmHataliKararGovdesi, KmTedarikciDurumu, KmTedarikciFirmalariCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { KmEmirKaynagi, KmGirisKarari, KmEmirKaynaklariCevabi, KmEslesmeSayimiCevabi, KmParcaKaynaklariCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { siparisListesiSorgusu } from '#paylasilan/sozlesme/siparisler.ts';
@@ -23,7 +23,8 @@ import { malzemeAra, malzemeMaliyetBilgileri, malzemeNoKoddan, malzemeOlculeri, 
 import { firmaOzeti, karneOlayiYaz, tumFirmalar } from '../musteri-tedarikci/disari.ts';
 import * as tdKaliteBilgisi from './td-kalite-bilgisi/servis.ts';
 import { fasonGkkBekleyenleri, fasonGkkYapilanlar, kaynaktaMuayeneBekleyenleri } from './fason-giris.ts';
-import { siparisSatirlari } from '../satin-alma/disari.ts';
+import { gkkTalepBilgileri, siparisSatirlari, type GkkTalepBilgisi } from '../satin-alma/disari.ts';
+import { projeKodAdlari } from '../projeler/disari.ts';
 import { siparisAyrintisi, siparisinSatirOzetleri, siparisListesi, siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import { girisKontroluSatirlari, girisKontroluUygula, hareketPartileri, karantinadanBirak, karantinaDisiKonumlar, partiGirisZamanlari, partiKaliteDurumuYap, partiKimlikleri, partileriBul, partilerinMalzemeleri, partilerinRedBakiyeleri, partilerinRedGirisleri } from '../stok/disari.ts';
 import {
@@ -38,7 +39,7 @@ import { TEDARIKCI_FIRMA_ALANI, musteriFirmalari, tedarikciFirmaKimligi, tedarik
 import { hataliNcrGovdesi, numuneNcrGovdesi, numuneNcrKimligi, sonOlcumler, type GirisDurumu } from './kurallar.ts';
 import { aqlKurallari, gosterilenRevizyonlar, numuneKarari } from './studyo.ts';
 import type { KmNumune, KmNumuneKarari } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { GIRIS_KARNE_ANAHTARI, girisDurumu, girisGkkEngeli, girisKarneKarari, girisNcrGovdesi, gkkKontrolEngeli, gkkNoBicimi } from './kurallar.ts';
+import { GIRIS_KARNE_ANAHTARI, girisDurumu, girisGkkEngeli, girisKarneKarari, girisNcrGovdesi, gkkKartFoyu, gkkKontrolEngeli, gkkNoBicimi } from './kurallar.ts';
 import { GKK_NO_TURU, gkkSablonDenetle, gkkSablonlari, gkkTuruKarttan as gkkTuru } from '#paylasilan/gkk-sablonlari.ts';
 import { DOF_KOLEKSIYONU, acikDofTerminleri, dofDurumu, dofGovdesi, dofIstegiReddi, dofKimligi, kararBekleyenUygunsuzluklar } from './kurallar.ts';
 import type { DofAcIstegi, DofDurumu, DofKaynagi } from './kurallar.ts';
@@ -561,7 +562,19 @@ async function girisAyrintisi(db: Db, k: KmGirisKaydi): Promise<KmGirisAyrintisi
   const [yil, ay] = tesisGunu(Date.now()).split('-').map(Number);
   const bicim = gkkNoBicimi(await sistemAyariOku(db, 'kalite-merkezi.gkk-no'), { yil: yil ?? 0, ay: ay ?? 0, tur: GKK_NO_TURU[k.gkkTuru] });
   const kayitli = kmGkkKontrolu.safeParse(kararlar.find((x) => x.asama === 'gkk')?.kontrol ?? null);
+  const [s] = await girisKontroluSatirlari(db, [k.malKabulSatirId]);
+  const ham = s?.siparisSatirId == null ? undefined : (await gkkTalepBilgileri(db, [s.siparisSatirId])).get(s.siparisSatirId);
+  const talep = ham === undefined ? null : (await gkkTalepleri(db, [ham])).get(ham.siparisSatirId) ?? null;
+  // 4590: siparişin kart kopyası varsa tedarikçinin taahhüt ettiği değerler ondandır (1105 a); yoksa kartın bugünkü hâli.
+  const f = ham?.kartKopyasi ?? sa;
+  const kart = gkkKartFoyu({
+    kod: oz?.kod ?? null, ad: oz?.ad ?? null, tur: KART_TURU_ADI[oz?.tur ?? ''] ?? oz?.tur ?? null, cinsi: oz?.kategoriAdi ?? maliyet.get(no)?.aile ?? null, birim: oz?.birim ?? null,
+    kalite: f?.kaliteAdi ?? null, form: f?.formAdi ?? null, olcu: f?.olcu ?? null, olculer: olculer.get(no) ?? [], durum: f?.durum ?? null, yuzey: f?.yuzey ?? null,
+    islem: f?.islem ?? null, standartlar: f?.standartlar ?? [], tolerans: f?.tolerans ?? null, sertifikalar: f?.sertifikalar ?? [], mensei: f?.mensei ?? null,
+    gtip: f?.gtip ?? null, ureticiUrunKodu: f?.ureticiUrunKodu ?? null, resimNo: r?.resimNo ?? null, revizyon: r?.revizyon ?? null, aciklamalar: f?.aciklamalar ?? [], not: f?.not ?? null,
+  });
   return {
+    talep, kart, kartSiparistenSonraDegisti: ham?.kartSurumu != null && sa !== undefined && sa.surum !== ham.kartSurumu,
     kartTuru: KART_TURU_ADI[oz?.tur ?? ''] ?? oz?.tur ?? null, kartTuruKodu: oz?.tur ?? null, gkkNoBicimi: bicim, cinsi: oz?.kategoriAdi ?? maliyet.get(no)?.aile ?? null,
     kalite: sa?.kaliteAdi ?? null, form: sa?.formAdi ?? null, durum: sa?.durum ?? null, yuzey: sa?.yuzey ?? null,
     standartlar: sa?.standartlar ?? [], tolerans: sa?.tolerans ?? null, istenenSertifikalar: sa?.sertifikalar ?? [], mensei: sa?.mensei ?? null,
@@ -572,6 +585,25 @@ async function girisAyrintisi(db: Db, k: KmGirisKaydi): Promise<KmGirisAyrintisi
 }
 const KART_TURU_ADI: Record<string, string> = { hammadde: 'Hammadde', yarimamul: 'Yarı mamul', mamul: 'Mamul', sarf: 'Sarf', demirbas: 'Demirbaş', hizmet: 'Hizmet' };
 
+// 4590: satın almanın talep satırı GKK'nın göreceği metne çevrilir (kişi, proje ve emir sahibinden). Fiyat ve tedarikçi tercihi gelmez.
+async function gkkTalepleri(db: Db, satirlar: readonly GkkTalepBilgisi[]): Promise<Map<number, KmGkkTalepBilgisi>> {
+  if (satirlar.length === 0) return new Map();
+  const kisiler = await kisiAdlari(db, satirlar.flatMap((t) => (t.talepEdenKisiId === null ? [] : [t.talepEdenKisiId])));
+  const projeler = await projeKodAdlari(db, satirlar.flatMap((t) => (t.projeId === null ? [] : [t.projeId])));
+  const emirler = await emirNolari(db, satirlar.flatMap((t) => (t.uretimEmriId === null ? [] : [t.uretimEmriId])));
+  return new Map(satirlar.map((t) => {
+    const proje = t.projeId === null ? null : projeler.get(t.projeId)?.kod ?? null;
+    const emir = t.uretimEmriId === null ? null : emirler.get(t.uretimEmriId) ?? null;
+    return [t.siparisSatirId, {
+      talepId: t.talepId, talepNo: t.talepNo, baslik: t.baslik, talepEden: t.talepEdenKisiId === null ? null : kisiler.get(t.talepEdenKisiId) ?? null,
+      birim: t.birim, oncelik: t.oncelik, ihtiyacTarihi: t.ihtiyacTarihi, projeEmir: [proje, emir].filter((x) => x !== null).join(' · ') || null, talepNotu: t.talepNotu,
+      kalemAd: t.kalemAd, kalemOzellik: t.kalemOzellik, kalemKategori: t.kalemKategori, kalemAciklama: t.kalemAciklama, talepMiktari: t.talepMiktari, talepBirimi: t.talepBirimi,
+      kabulSiniri: t.kabulSiniri, siparisNo: t.siparisNo, siparisTarihi: t.siparisTarihi, beklenenTeslim: t.beklenenTeslim, siparisMiktari: t.siparisMiktari,
+      parcaRevizyonu: t.parcaRevizyonu, siparisNotu: t.siparisNotu,
+    }];
+  }));
+}
+
 async function girisKayitlari(db: Db, idler: readonly number[]): Promise<KmGirisKaydi[]> {
   if (idler.length === 0) return [];
   const satirlar = await girisKontroluSatirlari(db, idler);
@@ -579,11 +611,15 @@ async function girisKayitlari(db: Db, idler: readonly number[]): Promise<KmGiris
   const malzemeler = await malzemeOzetleri(db, satirlar.map((s) => s.malzemeId));
   const siparisler = new Map((await siparisSatirlari(db, satirlar.flatMap((s) => (s.siparisSatirId === null ? [] : [s.siparisSatirId])))).map((r) => [r.id, r]));
   const kisiler = await kisiAdlari(db, kararlar.map((k) => k.kisiId));
+  const siparisIdleri = satirlar.flatMap((s) => (s.siparisSatirId === null ? [] : [s.siparisSatirId]));
+  const talepler = await gkkTalepleri(db, [...(await gkkTalepBilgileri(db, siparisIdleri)).values()]);
+  const kartlar = await malzemeSatinAlmaAyrintilari(db, satirlar.map((s) => s.malzemeId));
   return satirlar.map((s) => {
     const gkk = kararlar.find((k) => k.malKabulSatirId === s.malKabulSatirId && k.asama === 'gkk') ?? null;
     const karar = kararlar.find((k) => k.malKabulSatirId === s.malKabulSatirId && k.asama === 'karar') ?? null;
     const m = malzemeler.get(s.malzemeId);
     const sp = s.siparisSatirId === null ? undefined : siparisler.get(s.siparisSatirId);
+    const t = s.siparisSatirId === null ? undefined : talepler.get(s.siparisSatirId);
     return {
       malKabulSatirId: s.malKabulSatirId, gkkNo: gkk?.gkkNo ?? null, gkkTuru: gkkTuru(m?.tur ?? null), malKabulNo: s.malKabulNo, zaman: s.zaman, malzemeId: s.malzemeId, malzemeKod: m?.kod ?? null, malzemeAd: m?.ad ?? null,
       birim: m?.birim ?? null, partiId: s.partiId, partiEtiketi: s.partiEtiketi, sertifikaVar: s.sertifikaVar, tedarikciAdi: sp?.tedarikciAdi ?? null,
@@ -593,6 +629,9 @@ async function girisKayitlari(db: Db, idler: readonly number[]): Promise<KmGiris
       karar: karar?.karar ?? null, ncrNo: karar?.ncrNo ?? null,
       kararKisiAd: karar === null ? null : (kisiler.get(karar.kisiId) ?? null), kararZaman: karar?.zaman ?? null,
       not: karar?.aciklama ?? gkk?.aciklama ?? null,
+      talepNo: t?.talepNo ?? null, talepEden: t?.talepEden ?? null, projeEmir: t?.projeEmir ?? null,
+      kartTuru: KART_TURU_ADI[m?.tur ?? ''] ?? m?.tur ?? null, istenenSertifikalar: kartlar.get(s.malzemeId)?.sertifikalar ?? [],
+      sablonKodu: kmGkkKontrolu.safeParse(gkk?.kontrol ?? null).data?.sablon.kod ?? null,
     };
   });
 }

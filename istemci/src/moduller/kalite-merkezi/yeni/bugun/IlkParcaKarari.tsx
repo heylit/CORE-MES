@@ -16,15 +16,17 @@ const YOKLAMA_MS = 15_000;
 const satirAnahtari = (e: Emir): string => `${String(e.uretimEmriId)}:${String(e.isEmriId ?? '')}`;
 
 // 325 a: ilk parça kararı bekleyen açık emirler, 744 a ile adım başına (satırda OP; karar o adıma gider, iş emirsiz eski emirde OP yok).
-// Karar onay işlemi ister; liste yalnız onaylayabilen kişide istenir ve görünür.
-export function IlkParcaKarari() {
+// Karar onay işlemi ister; liste yalnız onaylayabilen kişide istenir. 4591: satırlar Bugün'ün ortak tablosundadır; kanca satırları,
+// kararı ve ret onay penceresini verir.
+export type IlkParcaEmri = Emir;
+export function useIlkParcaKarari(etkin: boolean) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const [reddedilecek, reddedilecekYaz] = useState<Emir | null>(null);
   const liste = useQuery({
     queryKey: ILK_PARCA_ANAHTARI,
     queryFn: () => api.get<KmIlkParcaBekleyenCevabi>('/kalite-merkezi/ilk-parca/bekleyenler'),
-    refetchInterval: YOKLAMA_MS,
+    refetchInterval: YOKLAMA_MS, enabled: etkin,
   });
   const karar = useMutation({
     // Karar tekrar korumalıdır: cevabı kaybolan gönderim aynı kimlikle yinelenir, deftere ikinci karar yazılmaz.
@@ -41,47 +43,30 @@ export function IlkParcaKarari() {
     },
     onError: (h) => { reddedilecekYaz(null); bildir('hata', hataIletisi(h, 'Karar verilemedi.')); },
   });
-
-  const emirler = liste.data?.emirler ?? [];
-  // Liste gelmeden ya da boşken bölüm çizilmez (uygulamadaki gibi); okuma hatası Bugün'ü örtmez.
-  if (emirler.length === 0) return null;
   const bekleyen = karar.isPending ? satirAnahtari(karar.variables.emir) : null;
-
-  return (
-    <section className="tc-km1-grup" aria-label="İlk parça kararı">
-      <h3 className="tc-km1-grup-baslik">
-        <Simge ad="check" /> İlk parça kararı <span className="tc-km1-soluk">{emirler.length}</span>
-      </h3>
-      <ul className="tc-km1-liste">
-        {emirler.map((e) => (
-          <li key={satirAnahtari(e)} className="tc-km1-gorev" data-oncelik="1">
-            <div className="tc-km1-gorev-metin">
-              <b>{e.emirNo}{e.opNo === null ? '' : ` | Op ${String(e.opNo)}`} | {e.parcaNo}{e.parcaRevizyonu === undefined ? '' : ` | ${parcaRevMetni(e.parcaRevizyonu)}`}</b>
-              <small>{e.parcaAd} | emir {e.adet} adet | karar bekleyen {e.kararBekleyenAdet} adet</small>
-              {e.resimUyarisi && (
-                <span className="tc-km1-rev-uyari" role="status">
-                  <Simge ad="alert" boyut="k" />{e.resimUyarisi}
-                  {e.parcaCizimBelgeId != null && <Link to={`/cizimler/belge/${String(e.parcaCizimBelgeId)}`}>{parcaRevMetni(e.parcaRevizyonu)}&apos;ı aç</Link>}
-                </span>
-              )}
-            </div>
-            <span className="tc-km1-gorev-eylem">
-              <Dugme tur="birincil" disabled={bekleyen !== null} yukleniyor={bekleyen === satirAnahtari(e) && karar.variables?.secim === 'onay'}
-                onClick={() => { karar.mutate({ emir: e, secim: 'onay' }); }}>Onayla</Dugme>
-              <Dugme disabled={bekleyen !== null} onClick={() => { reddedilecekYaz(e); }}>Reddet</Dugme>
-            </span>
-          </li>
-        ))}
-      </ul>
-      <OnayPenceresi
-        acik={reddedilecek !== null} baslik="İlk parça reddi" onayMetni="Reddet" tehlikeli yukleniyor={karar.isPending}
-        onayla={() => { if (reddedilecek) karar.mutate({ emir: reddedilecek, secim: 'ret' }); }}
-        vazgec={() => { reddedilecekYaz(null); }}
-      >
-        {reddedilecek && (
-          <p>{reddedilecek.emirNo} emrinin{reddedilecek.opNo === null ? '' : ` Op ${String(reddedilecek.opNo)} adımında`} karar bekleyen {reddedilecek.kararBekleyenAdet} adedi reddedilir ve red olarak ayrılır. Bu işlem geri alınamaz.</p>
-        )}
-      </OnayPenceresi>
-    </section>
+  const islem = (e: Emir) => (
+    <span className="tc-km1-gorev-eylem">
+      <Dugme tur="birincil" disabled={bekleyen !== null} yukleniyor={bekleyen === satirAnahtari(e) && karar.variables?.secim === 'onay'}
+        onClick={() => { karar.mutate({ emir: e, secim: 'onay' }); }}>Onayla</Dugme>
+      <Dugme disabled={bekleyen !== null} onClick={() => { reddedilecekYaz(e); }}>Reddet</Dugme>
+    </span>
   );
+  const resimUyarisi = (e: Emir) => (e.resimUyarisi ? (
+    <span className="tc-km1-rev-uyari" role="status">
+      <Simge ad="alert" boyut="k" />{e.resimUyarisi}
+      {e.parcaCizimBelgeId != null && <Link to={`/cizimler/belge/${String(e.parcaCizimBelgeId)}`}>{parcaRevMetni(e.parcaRevizyonu)}&apos;ı aç</Link>}
+    </span>
+  ) : null);
+  const pencere = (
+    <OnayPenceresi
+      acik={reddedilecek !== null} baslik="İlk parça reddi" onayMetni="Reddet" tehlikeli yukleniyor={karar.isPending}
+      onayla={() => { if (reddedilecek) karar.mutate({ emir: reddedilecek, secim: 'ret' }); }}
+      vazgec={() => { reddedilecekYaz(null); }}
+    >
+      {reddedilecek && (
+        <p>{reddedilecek.emirNo} emrinin{reddedilecek.opNo === null ? '' : ` Op ${String(reddedilecek.opNo)} adımında`} karar bekleyen {reddedilecek.kararBekleyenAdet} adedi reddedilir ve red olarak ayrılır. Bu işlem geri alınamaz.</p>
+      )}
+    </OnayPenceresi>
+  );
+  return { emirler: liste.data?.emirler ?? [], islem, resimUyarisi, pencere, anahtar: satirAnahtari };
 }
