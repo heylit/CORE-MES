@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SARTNAME_METNI_EN_COK } from './belge-eposta-sabitleri.ts';
 import { siparisDegerlendirmesiSemasi, type SiparisDegerlendirmesi, type SiparisDegerlendirYazimi } from './satin-alma-siparis-degerlendirmesi.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
@@ -890,6 +891,16 @@ export const teklifIstekFormuIcerigi = z.object({
     sartname: istekFormMetni(300, 'Şartname atfı'),
     genelSartlar: z.array(z.string().trim().min(1, 'Şart boş olamaz.').max(300, 'Şart en çok 300 karakter olabilir.')).max(10, 'En çok 10 şart yazılır.'),
   }).optional(),
+  // 4581: Genel Satınalma Şartnamesi formu; metin doluysa Sipariş Emri'nin arkasına bu formla basılır (yüklü şartname PDF'i yerine).
+  // Gizlilik ve alt bilgi uyarısı Sipariş Emri'ninkidir. Her satır bir paragraf; numarayla başlayan satır madde başlığıdır.
+  sartnameFormu: z.object({
+    baslik: istekFormMetni(80, 'Şartname başlığı'),
+    dokNo: istekFormMetni(40, 'Doküman no'),
+    revTarihi: istekFormMetni(20, 'Revizyon tarihi'),
+    revNo: istekFormMetni(10, 'Revizyon no'),
+    bolum: istekFormMetni(60, 'Bölüm'),
+    metin: istekFormMetni(SARTNAME_METNI_EN_COK, 'Şartname metni'),
+  }).optional(),
   // 4454 D3: Satınalma Onay Formu'nun kendi doküman no ve revizyonu; gizlilik ve alt bilgi uyarısı Sipariş Emri'ninkidir.
   onayFormu: z.object({
     dokNo: istekFormMetni(40, 'Doküman no'),
@@ -974,9 +985,13 @@ export const teklifEkiSemasi = z.object({ ozet: dosyaOzeti, ad: z.string(), boyu
 export const teklifEkleriCevabi = z.object({ ekler: z.array(teklifEkiSemasi) });
 // 4441 (kullanıcı 16:09Z, referans 2b): Sipariş Emri PDF'inin arkasına eklenen şartname. Tek PDF; Sistem Ayarları > Formlar'dan yüklenir,
 // bağ satın almanın "siparis-emri:sartname" kaydındadır (göç yok). Yoksa Sipariş Emri tek başına basılır.
-export { SARTNAME_EKI_AZAMI_BAYT, SARTNAME_EKI_AZAMI_SAYFA } from './belge-eposta-sabitleri.ts';
+export { SARTNAME_EKI_AZAMI_BAYT, SARTNAME_EKI_AZAMI_SAYFA, SARTNAME_METNI_EN_COK } from './belge-eposta-sabitleri.ts';
 export const sartnameEkiParametresi = z.object({ ozet: dosyaOzeti });
-export const sartnameEkiCevabi = z.object({ dosya: teklifEkiSemasi.extend({ sayfa: z.number().int().positive() }).nullable() });
+// form (4581): Formlar'da şartname metni yazılmışsa üretilen şartname PDF'inin özeti; varken yüklü dosya yerine o basılır.
+export const sartnameEkiCevabi = z.object({
+  dosya: teklifEkiSemasi.extend({ sayfa: z.number().int().positive() }).nullable(),
+  form: z.object({ ad: z.string(), sayfa: z.number().int().positive(), boyut: z.number().int().nonnegative() }).nullable().optional(),
+});
 export type SartnameEkiCevabi = z.output<typeof sartnameEkiCevabi>;
 export type TeklifEki = z.output<typeof teklifEkiSemasi>;
 export type TeklifEkiYazimi = z.output<typeof teklifEkiGovdesi>;
