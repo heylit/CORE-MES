@@ -1,0 +1,75 @@
+import { useState } from 'react';
+import type { IstasyonSepetiSatiri, UretimEtiketiCevabi, UretimEtiketiGovdesi } from '#paylasilan/sozlesme/stok.ts';
+import { Dugme, Girdi, useBildirim } from '../../ortak/arayuz/index.ts';
+import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
+import { useDogrudanBasim } from '../etiket-merkezi/disari.ts';
+import { miktarGirdisi, miktarMetni } from './gorunum.ts';
+import { korumaliPost, useStokKomutu } from './ortak.tsx';
+
+// 4570: sonraki adımı aynı istasyonda ya da fason olan üretim satırı teslim edilmez ama etiketlenir. Etiket teslim açmaz, sepet aynı kalır;
+// adet satırın etiketsiz kalanıyla sınırlıdır (varsayılan tamamı). Kalan sıfırsa "Yeniden bas" son etiketi aynı kayıtla yeniden basar.
+// Baskı bu cihazın teslim etiketi yazıcısıyla Etiket Merkezi'nden geçer (yetki ve defter orada); yazıcı yoksa ya da baskı düşerse kayıt
+// yine yazılmıştır, ileti satırdan yeniden basmayı söyler.
+export const ETIKET_BASILAMADI = 'Etiket basılamadı; sepetteki satırdan yeniden basın.';
+
+export const teslimsizEtiketlenir = (x: IstasyonSepetiSatiri): boolean =>
+  x.koken === 'uretim' && (x.sonrakiYok === 'ayni-istasyon' || x.sonrakiYok === 'fason') && Number(x.miktar) > 0;
+
+const binde = (m: string): number => Math.round(Number(m) * 1000);
+const metin = (b: number): string => (b / 1000).toFixed(3);
+const adetGirdisi = (miktar: string): string => miktarMetni(miktar).replace(/\./g, '');
+
+export function etiketDurumu(x: Pick<IstasyonSepetiSatiri, 'miktar' | 'etiketlenen'>): { etiketli: number; toplam: number; etiketsiz: string; fazla: string | null } {
+  const etiketli = binde(x.etiketlenen ?? '0');
+  const toplam = binde(x.miktar);
+  return { etiketli, toplam, etiketsiz: metin(Math.max(0, toplam - etiketli)), fazla: etiketli > toplam ? metin(etiketli - toplam) : null };
+}
+
+export function UretimEtiketiEylemi({ istasyonId, x, kilitli = false }: { istasyonId: number; x: IstasyonSepetiSatiri; kilitli?: boolean }) {
+  const { bildir } = useBildirim();
+  const basim = useDogrudanBasim('uretim-etiketi', { sessiz: true });
+  const durum = etiketDurumu(x);
+  const [kimlik, setKimlik] = useState(yeniIstekKimligi);
+  const [adet, setAdet] = useState(() => adetGirdisi(durum.etiketsiz));
+  const etiketsizVar = binde(durum.etiketsiz) > 0;
+  const girilen = adet.trim() === '' ? null : miktarGirdisi(adet);
+  const sinirDisi = girilen !== null && (!(Number(girilen) > 0) || binde(girilen) > binde(durum.etiketsiz));
+  const bas = (c: UretimEtiketiCevabi) => {
+    if (basim.yazici === null) {
+      bildir('uyari', `Etiket kaydedildi · ${c.etiket.no}; ${basim.eksik === 'yetki' ? 'basma izni yok' : 'bu cihazda yazıcı seçili değil'}. ${ETIKET_BASILAMADI}`);
+      return;
+    }
+    basim.bas([c.etiket.id], (gitti) => bildir(gitti ? 'tamam' : 'hata', gitti ? `Etiket basıldı · ${c.etiket.no}` : `${c.etiket.no}: ${ETIKET_BASILAMADI}`));
+  };
+  const komut = useStokKomutu(async (g: UretimEtiketiGovdesi) => {
+    const c = await korumaliPost<UretimEtiketiCevabi>('/stok/uretim-etiketleri', g);
+    bas(c);
+    return c;
+  }, null, () => setKimlik(yeniIstekKimligi()));
+  const anahtar = { istasyonId, malzemeId: x.malzemeId, partiId: x.partiId, statuId: x.statuId, uretimEmriId: x.uretimEmriId! };
+  if (x.uretimEmriId === null) return null;
+  const etiketTikla = () => komut.komut.mutate({
+    ...anahtar, kaynakKimligi: kimlik, ...(girilen !== null && binde(girilen) !== binde(durum.etiketsiz) ? { miktar: girilen } : {}),
+  });
+  const yenidenTikla = () => komut.komut.mutate({ ...anahtar, kaynakKimligi: kimlik, yeniden: true });
+  return (
+    <div className="tc-stok-dugmeler tc-stok-eylem-sar">
+      {durum.etiketli > 0 && (
+        <span className="tc-stok-not" role="status">
+          Etiketli {miktarMetni(metin(Math.min(durum.etiketli, durum.toplam)))} / {miktarMetni(x.miktar)}{durum.fazla ? ` · etiketi fazla ${miktarMetni(durum.fazla)}` : ''}
+        </span>
+      )}
+      {etiketsizVar && (
+        <>
+          <Girdi etiket="Etiketlenecek adet" inputMode="decimal" value={adet} onChange={(o) => setAdet(o.target.value)}
+            {...(sinirDisi ? { hata: `En çok ${miktarMetni(durum.etiketsiz)}.` } : {})} />
+          <Dugme tur="birincil" simge="tag" disabled={kilitli || adet.trim() === '' || sinirDisi} yukleniyor={komut.komut.isPending} onClick={etiketTikla}>Etiket bas</Dugme>
+        </>
+      )}
+      {!etiketsizVar && x.sonEtiketId !== undefined && (
+        <Dugme tur="ikincil" simge="tag" disabled={kilitli} yukleniyor={komut.komut.isPending} onClick={yenidenTikla}>Yeniden bas</Dugme>
+      )}
+      {komut.onayPenceresi}
+    </div>
+  );
+}
