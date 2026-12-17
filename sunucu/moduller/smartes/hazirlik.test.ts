@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
+import type { Db } from '#cekirdek/db.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
@@ -10,13 +11,34 @@ import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
 import type { SmartesIstemcisi } from './istemci.ts';
-import { eksikMetotlar, GEREKLI_METOTLAR, ISTEGE_BAGLI_METOTLAR, kodParametreleri, parametreAdimi, parametreFarklari, smartesAkisDurumu } from './kurallar.ts';
+import {
+  CEVAP_DENETIMLERI, cevapAlanAdimi, cevapAlanlari, eksikMetotlar, GEREKLI_METOTLAR, ISTEGE_BAGLI_METOTLAR, kapanisDenetimi, kodParametreleri, ozettekiAdet,
+  parametreAdimi, parametreFarklari, smartesAkisDurumu, yasakMetotMu,
+} from './kurallar.ts';
+import type { CevapDenetimi } from './kurallar.ts';
+import type { TabloSatiri } from './soap.ts';
 import { sahteSmartesAc, SERVIS_OKUMA_ADLARI, wsdlMetni } from './sahte-smartes.ts';
 import type { SahteSmartes } from './sahte-smartes.ts';
 import { hazirlik, kontrol } from './servis.ts';
 import { wsdlMetotlari, wsdlOku } from './soap.ts';
 
 const PAROLA = 'dogru-parola-1';
+// Veritabanına dokunmayan kontrol yolları için: sorgu boş döner.
+const bosDb: Db = { sorgu: async () => [], tek: async () => null };
+// Denetimin beklediği her alanın ilk aday adıyla dolu örnek satır (ORN- değerler).
+const ornekSatir = (d: CevapDenetimi, ek: TabloSatiri = {}): TabloSatiri =>
+  ({ ...Object.fromEntries(Object.values(d.alanlar).flatMap((a) => (a[0] === undefined ? [] : [[a[0], '1']]))), ...ek });
+const denetim = (metot: string): CevapDenetimi => {
+  const d = CEVAP_DENETIMLERI.find((x) => x.metot === metot);
+  if (d === undefined) throw new Error(metot);
+  return d;
+};
+// Bütün okuma metotları sütunları tam satırla cevap verir; durum listesi iki satır.
+const okumaCevaplari = (s: SahteSmartes): void => {
+  for (const d of CEVAP_DENETIMLERI) {
+    s.isleyiciler.set(d.metot, () => ({ tur: 'tablo', satirlar: d.metot === 'WorkOrdersStatusList' ? [ornekSatir(d), ornekSatir(d)] : [ornekSatir(d)] }));
+  }
+};
 const anindaBekle = async (): Promise<void> => {};
 const kur = (s: SahteSmartes): SmartesIstemcisi =>
   smartesIstemcisiKur({ adres: s.adres, adAlani: 'http://tempuri.org/' }, { bekle: anindaBekle, istekSuresiMs: 3000, listeSuresiMs: 3000 });
@@ -127,18 +149,21 @@ describe('3368 parametre adları WSDL ile karşılaştırılır', () => {
 });
 
 describe('SME-H2 canlı kontrol yalnız okur', () => {
-  test('kabul: WSDL tamam ve son bir saatin listesi okunur; yalnız WSDL ve liste metodu çağrılır', async () => {
+  test('kabul: WSDL tamam ve son bir saatin listesi okunur; yalnız WSDL ve okuma metotları çağrılır', async () => {
     const s = await sahteSmartesAc();
     try {
-      s.isleyiciler.set('WorkOrdersStatusList', () => ({ tur: 'tablo', satirlar: [{ WorkorderStatusID: '1' }, { WorkorderStatusID: '2' }] }));
-      const r = await kontrol(kur(s), () => new Date('2026-10-15T10:00:00Z'));
+      okumaCevaplari(s);
+      const r = await kontrol(bosDb, kur(s), () => new Date('2026-10-15T10:00:00Z'));
       assert.equal(r.ulasildi, true);
-      assert.deepEqual(r.adimlar.map((a) => a.sonuc), ['tamam', 'tamam', 'tamam']);
+      assert.deepEqual(r.adimlar.map((a) => a.sonuc), ['tamam', 'tamam', 'tamam', 'tamam', 'tamam']);
+      assert.match(r.adimlar[3]?.ileti ?? '', /^6 metodun cevabında kodun okuduğu sütunların hepsi var\./);
+      assert.equal(r.adimlar[4]?.ileti, 'Serviste WorkordersList yok; denetlenemedi.', 'isteğe bağlı metot yoksa kontrol sorun demez');
       assert.deepEqual(r.adimlar.map((a) => a.ad)[1], 'Parametre adları (WSDL)');
       assert.match(r.adimlar[1]?.ileti ?? '', /metodun parametre adları servisle aynı/);
       assert.match(r.adimlar[2]?.ileti ?? '', /2 satır okundu/);
       assert.equal(s.getIstekleri, 1);
-      assert.deepEqual(s.cagrilar.map((c) => c.metot), ['WorkOrdersStatusList'], 'yazma metodu (SetErpOkRed, CreateUpdate) çağrılmaz');
+      assert.equal(s.cagrilar.filter((c) => c.metot === 'WorkOrdersStatusList').length, 1, 'durum listesi bir kez okunur, cevap alan denetimi aynı satırları kullanır');
+      for (const c of s.cagrilar) assert.ok(/List(WithoutWorkOrder)?$/.test(c.metot) && !yasakMetotMu(c.metot), `yalnız okuma metodu: ${c.metot}`);
       const p = s.cagrilar[0]?.parametreler ?? {};
       assert.equal(p['StartDatetime'], '2026-10-15T12:00:00');
       assert.equal(p['EndDatetime'], '2026-10-15T13:00:00', 'tarih Z\'siz, yerel saatle');
@@ -152,7 +177,7 @@ describe('SME-H2 canlı kontrol yalnız okur', () => {
     try {
       s.wsdlMetotlari = ['WorkOrdersStatusList'];
       s.isleyiciler.set('WorkOrdersStatusList', () => ({ tur: 'tablo', satirlar: [] }));
-      const r = await kontrol(kur(s));
+      const r = await kontrol(bosDb, kur(s));
       assert.equal(r.adimlar[0]?.sonuc, 'hata');
       assert.match(r.adimlar[0]?.ileti ?? '', /ActiveMachinesList/);
       assert.doesNotMatch(r.adimlar[0]?.ileti ?? '', /SetErpOkRed/, 'TMI işaret metodunu istemez (346 a)');
@@ -167,7 +192,7 @@ describe('SME-H2 canlı kontrol yalnız okur', () => {
     try {
       s.wsdlMetotlari = [...GEREKLI_METOTLAR];
       s.isleyiciler.set('WorkOrdersStatusList', () => ({ tur: 'tablo', satirlar: [] }));
-      const r = await kontrol(kur(s));
+      const r = await kontrol(bosDb, kur(s));
       assert.equal(r.adimlar[0]?.sonuc, 'tamam');
       assert.match(r.adimlar[0]?.ileti ?? '', /İsteğe bağlı akışların metotları yok: .*WsWorkordersRejectStatusList.*WorkStationCreateUpdate/);
       assert.deepEqual(GEREKLI_METOTLAR.filter((m) => ISTEGE_BAGLI_METOTLAR.includes(m)), [], 'yeni metotlar gerekli listesine girmedi');
@@ -180,9 +205,9 @@ describe('SME-H2 canlı kontrol yalnız okur', () => {
     const s = await sahteSmartesAc();
     const adres = s.adres;
     await s.kapat();
-    const r = await kontrol(smartesIstemcisiKur({ adres, adAlani: 'http://tempuri.org/' }, { bekle: anindaBekle, istekSuresiMs: 2000 }));
+    const r = await kontrol(bosDb, smartesIstemcisiKur({ adres, adAlani: 'http://tempuri.org/' }, { bekle: anindaBekle, istekSuresiMs: 2000 }));
     assert.equal(r.ulasildi, false);
-    assert.deepEqual(r.adimlar.map((a) => a.sonuc), ['hata', 'atlandi', 'atlandi']);
+    assert.deepEqual(r.adimlar.map((a) => a.sonuc), ['hata', 'atlandi', 'atlandi', 'atlandi', 'atlandi']);
     assert.ok(!JSON.stringify(r).includes(adres));
   });
 
@@ -190,7 +215,7 @@ describe('SME-H2 canlı kontrol yalnız okur', () => {
     const s = await sahteSmartesAc();
     try {
       s.isleyiciler.set('WorkOrdersStatusList', () => ({ tur: 'fault', ileti: 'Tarih biçimi hatalı' }));
-      const r = await kontrol(kur(s));
+      const r = await kontrol(bosDb, kur(s));
       assert.equal(r.adimlar[2]?.sonuc, 'hata');
       assert.match(r.adimlar[2]?.ileti ?? '', /Tarih biçimi hatalı/);
     } finally {
@@ -203,12 +228,26 @@ describe('SME-H2 canlı kontrol yalnız okur', () => {
     try {
       s.wsdlParametreleri = { ...s.wsdlParametreleri, WorkOrdersStatusList: ['StartDatetime', 'EndDatetime', 'WorkOrderStatusFilter'] };
       s.isleyiciler.set('WorkOrdersStatusList', () => ({ tur: 'tablo', satirlar: [] }));
-      const r = await kontrol(kur(s));
-      assert.deepEqual(r.adimlar.map((a) => a.sonuc), ['tamam', 'hata', 'tamam']);
+      const r = await kontrol(bosDb, kur(s));
+      assert.deepEqual(r.adimlar.map((a) => a.sonuc).slice(0, 3), ['tamam', 'hata', 'tamam']);
       assert.match(r.adimlar[1]?.ileti ?? '', /\nWorkOrdersStatusList: kodda IncludeActives → serviste yok/);
       assert.match(r.adimlar[1]?.ileti ?? '', /\nBilgi · WorkOrdersStatusList: kodda WorkorderStatusFilter, serviste WorkOrderStatusFilter; çalışırken çevriliyor/);
       assert.equal(r.adimlar[1]?.sureMs, null);
       assert.equal(s.getIstekleri, 1, 'parametreler aynı WSDL cevabından okunur');
+      assert.equal(s.cagrilar[0]?.metot, 'WorkOrdersStatusList');
+    } finally {
+      await s.kapat();
+    }
+  });
+
+  test('(ret) 4578: WSDL okunamazsa beş adım döner; durum listesi yine denenir, son iki adım atlanır', async () => {
+    const s = await sahteSmartesAc();
+    try {
+      s.wsdlMetotlari = null;
+      s.isleyiciler.set('WorkOrdersStatusList', () => ({ tur: 'tablo', satirlar: [] }));
+      const r = await kontrol(bosDb, kur(s));
+      assert.deepEqual(r.adimlar.map((a) => a.sonuc), ['hata', 'atlandi', 'tamam', 'atlandi', 'atlandi']);
+      assert.match(r.adimlar[3]?.ileti ?? '', /Servis tanımı okunamadı/);
       assert.deepEqual(s.cagrilar.map((c) => c.metot), ['WorkOrdersStatusList']);
     } finally {
       await s.kapat();
@@ -216,8 +255,121 @@ describe('SME-H2 canlı kontrol yalnız okur', () => {
   });
 
   test('adres tanımlı değilse istek atılmaz', async () => {
-    const r = await kontrol(null);
+    const r = await kontrol(bosDb, null);
     assert.ok(r.adimlar.every((a) => a.sonuc === 'atlandi'));
+  });
+});
+
+describe('4578 cevap alan adları denetimi', () => {
+  const durum = denetim('WorkOrdersStatusList');
+
+  test('kabul: sütun varlığı satırların birleşiminden; ikinci satırdaki sütun bulunmuş sayılır', () => {
+    const tam = ornekSatir(durum);
+    const { WORKORDER_NO: _no, ...noYok } = tam;
+    const r = cevapAlanlari([noYok, { WORKORDER_NO: 'ORN-1' }], durum);
+    assert.deepEqual([r.satir, r.eksikAnahtar, r.eksik, r.okunmayan], [2, [], [], []]);
+  });
+
+  test('(ret) anahtar sütun hiçbir satırda yoksa eksik anahtar; öteki eksik bilgi; cevapta olup okunmayan sütunlar yazılır', () => {
+    const { WORKORDER_NO: _no, USER_CODE: _u, ...satir } = ornekSatir(durum);
+    const r = cevapAlanlari([{ ...satir, WORK_ORDER_NUMBER: 'ORN-1', OPERATOR: 'ORN' }], durum);
+    assert.deepEqual(r.eksikAnahtar, ['WORKORDER_NO | WORKORDERNO']);
+    assert.deepEqual(r.eksik, ['USER_CODE | USERNAME | USER_NAME | USER_ID | OPERATOR_CODE']);
+    assert.deepEqual(r.okunmayan, ['OPERATOR', 'WORK_ORDER_NUMBER']);
+  });
+
+  test('adım: gerekli metotta anahtar eksikse hata; isteğe bağlı metotta eksik ve okuma hatası kırmızı yapmaz; satır yoksa denetlenemedi', () => {
+    const ilerleme = denetim('WorkordersList');
+    const { ESTIMATED_RUN_TIME: _s, ...sureYok } = ornekSatir(ilerleme);
+    const tamam = cevapAlanAdimi([
+      cevapAlanlari([ornekSatir(durum)], durum),
+      cevapAlanlari([{ ...sureYok, RUN_TIME: '1' }], ilerleme),
+      cevapAlanlari([], denetim('ActiveMachinesList')),
+      { metot: 'QualityControlStatusList', gerekli: false, hata: 'SmartES hata döndü' },
+      { metot: 'WarehouseStatusList', gerekli: false, wsdldeYok: true },
+    ]);
+    assert.equal(tamam.sonuc, 'tamam');
+    assert.match(tamam.ileti, /\nBilgi · WorkordersList: 1 satırın hiçbirinde yok: ESTIMATED_RUN_TIME \| ESTIMATEDRUNTIME \| IDEAL_RUN_TIME/);
+    assert.match(tamam.ileti, /\nBilgi · WorkordersList: cevapta olup okunmayan sütunlar: RUN_TIME/);
+    assert.match(tamam.ileti, /\nActiveMachinesList: satır yok, denetlenemedi/);
+    assert.match(tamam.ileti, /\nİsteğe bağlı · QualityControlStatusList: okunamadı/);
+    assert.doesNotMatch(tamam.ileti, /WarehouseStatusList/);
+    const { START_DATETIME: _b, ...basYok } = ornekSatir(durum);
+    const hata = cevapAlanAdimi([cevapAlanlari([basYok], durum)]);
+    assert.equal(hata.sonuc, 'hata');
+    assert.match(hata.ileti, /^1 gerekli okumada .*\nWorkOrdersStatusList: anahtar sütun cevapta yok \(1 satır\): START_DATETIME/);
+    assert.equal(cevapAlanAdimi([{ metot: 'ActiveMachinesList', gerekli: true, hata: 'x' }]).sonuc, 'hata');
+  });
+
+  test('isteğe bağlı metotta anahtar sütun eksikliği kontrolü kırmızı yapmaz, satırı yazılır', () => {
+    const ilerleme = denetim('WorkordersList');
+    const { WORKORDER_NO: _no, ...satir } = ornekSatir(ilerleme);
+    const r = cevapAlanAdimi([cevapAlanlari([ornekSatir(durum)], durum), cevapAlanlari([satir], ilerleme)]);
+    assert.equal(r.sonuc, 'tamam');
+    assert.match(r.ileti, /\nİsteğe bağlı · WorkordersList: anahtar sütun cevapta yok \(1 satır\): WORKORDER_NO \| WORKORDERS_NO/);
+  });
+
+  test('okunmayan sütunlar yalnız eksik varken yazılır ve 20 ile sınırlıdır', () => {
+    const fazla = Object.fromEntries(Array.from({ length: 25 }, (_, i) => [`ORN_${String(i).padStart(2, '0')}`, '1']));
+    const tam = cevapAlanlari([ornekSatir(durum, fazla)], durum);
+    assert.equal(tam.okunmayan.length, 20);
+    assert.equal(tam.okunmayan[0], 'ORN_00');
+    assert.doesNotMatch(cevapAlanAdimi([tam]).ileti, /okunmayan/);
+  });
+
+  test('satırı okuyan işlevlerin aday adları denetimle aynı kaynaktan (ilerleme, makine listesi, iş emri satırı)', () => {
+    const ilerleme = denetim('WorkordersList');
+    for (const ad of ['WORKORDER_NO', 'COMPLETED_PERCENTAGE_BY_PIECE', 'ESTIMATED_END_DATETIME', 'TRACKING_NO', 'ESTIMATED_RUN_TIME', 'IS_DONE', 'QUANTITY']) {
+      assert.ok(Object.values(ilerleme.alanlar).some((a) => a.includes(ad)), ad);
+    }
+    assert.deepEqual(denetim('ActiveMachinesList').alanlar, { id: ['ID'], kod: ['KOD'] });
+  });
+});
+
+describe('4578 kapanış ve adet denetimi', () => {
+  const satir = (no: string, ek: TabloSatiri = {}): TabloSatiri => ({ WORKORDER_NO: no, IS_DONE: 'false', IS_PASSIVE: 'false', QUANTITY: '10', ...ek });
+
+  test('kabul: kapanan bitti ya da pasif, açık iş emrinin adedi aynı; listede olmayan sayılır', () => {
+    const r = kapanisDenetimi(
+      [{ no: 'ORN-1', kapandi: true, adet: 5 }, { no: 'ORN-2', kapandi: true, adet: 5 }, { no: 'ORN-9', kapandi: true, adet: 5 }, { no: 'ORN-3', kapandi: false, adet: 10 }],
+      [satir('ORN-1', { IS_DONE: 'true' }), satir('ORN-2', { IS_PASSIVE: '1' }), satir('ORN-3', { QUANTITY: '10.000' })],
+    );
+    assert.equal(r.sonuc, 'tamam');
+    assert.match(r.ileti, /Kapanış: CORE'un kapattığı 3 iş emrinden 2 SmartES'te kapalı, 0 açık görünüyor, 1 listede yok\./);
+    assert.match(r.ileti, /Adet: 1 açık iş emrinden 1 aynı, 0 farklı, 0 listede yok\./);
+  });
+
+  test('(ret) kapanan iş emri SmartES\'te açıksa ve adet farklıysa hata; numaralar yazılır', () => {
+    const r = kapanisDenetimi(
+      [{ no: 'ORN-1', kapandi: true, adet: 5 }, { no: 'ORN-3', kapandi: false, adet: 12 }],
+      [satir('ORN-1'), satir('ORN-3')],
+    );
+    assert.equal(r.sonuc, 'hata');
+    assert.match(r.ileti, /1 açık görünüyor[^\n]*\nAçık görünen: ORN-1/);
+    assert.match(r.ileti, /\nFarklı: ORN-3 \(CORE 12, SmartES 10\)/);
+  });
+
+  test('açık görünen numaralardan ilk beşi yazılır', () => {
+    const nolar = Array.from({ length: 7 }, (_, i) => `ORN-${i + 1}`);
+    const r = kapanisDenetimi(nolar.map((no) => ({ no, kapandi: true, adet: null })), nolar.map((no) => satir(no)));
+    assert.match(r.ileti, /\nAçık görünen: ORN-1, ORN-2, ORN-3, ORN-4, ORN-5 …/);
+  });
+
+  test('sütun yoksa ya da denetlenecek iş emri yoksa doğrulanamadı der, hata vermez', () => {
+    const r = kapanisDenetimi([{ no: 'ORN-1', kapandi: true, adet: 5 }, { no: 'ORN-3', kapandi: false, adet: 12 }], [{ WORKORDER_NO: 'ORN-1' }, { WORKORDER_NO: 'ORN-3' }]);
+    assert.equal(r.sonuc, 'tamam');
+    assert.match(r.ileti, /Kapanış: cevapta bitti\/pasif sütunu yok .*doğrulanamadı/);
+    assert.match(r.ileti, /Adet: cevapta adet sütunu yok .*doğrulanamadı/);
+    const bos = kapanisDenetimi([], [satir('ORN-1')]);
+    assert.match(bos.ileti, /CORE son 30 günde SmartES iş emri kapatmadı/);
+    assert.match(bos.ileti, /gönderilmiş açık iş emri yok/);
+  });
+
+  test('özetteki adet son gönderilen Quantity değeridir; okunamazsa null', () => {
+    assert.equal(ozettekiAdet(JSON.stringify([['WorkOrdersNo', 'ORN-1'], ['Quantity', 7]])), 7);
+    assert.equal(ozettekiAdet('bozuk'), null);
+    assert.equal(ozettekiAdet(null), null);
+    assert.equal(ozettekiAdet(JSON.stringify([['Quantity', '7']])), null);
   });
 });
 
@@ -283,6 +435,39 @@ describe('SmartES hazırlık uçları (gerçek PostgreSQL)', () => {
     const c = await oku('/smartes/hazirlik/kontrol', yonetici);
     assert.equal(c.statusCode, 200, c.body);
     assert.ok(c.json<SmartesKontrolCevabi>().adimlar.every((a) => a.sonuc === 'atlandi'));
+  });
+
+  test('4578 kontrol veritabanından son giden iş emirlerini okur, SmartES\'teki kapanış ve adetle karşılaştırır; yazmaz', async () => {
+    const s = await sahteSmartesAc();
+    try {
+      okumaCevaplari(s);
+      s.wsdlMetotlari = [...(s.wsdlMetotlari ?? []), 'WorkordersList', 'WorkOrdersDonePassiveUpdate'];
+      const simdi = new Date('2026-10-15T10:00:00Z');
+      const ozet = (adet: number) => JSON.stringify([['WorkOrdersNo', 'ORN'], ['Quantity', adet]]);
+      await vt().sorgu(
+        `INSERT INTO smartes_giden (is_emri_id, smartes_is_emri_no, ozet, durum, deneme_sayisi, son_deneme) VALUES
+          (9101, 'ORN-K1', $1, 'kapandi', 1, $3), (9102, 'ORN-A1', $2, 'gonderildi', 1, $3), (9103, 'ORN-ESKI', $2, 'kapandi', 1, '2026-01-01T00:00:00Z')`,
+        [ozet(5), ozet(10), simdi],
+      );
+      s.isleyiciler.set('WorkordersList', () => ({ tur: 'tablo', satirlar: [
+        { WORKORDER_NO: 'ORN-K1', IS_DONE: 'false', IS_PASSIVE: 'false', QUANTITY: '5' }, { WORKORDER_NO: 'ORN-A1', IS_DONE: 'false', IS_PASSIVE: 'false', QUANTITY: '8' },
+        { WORKORDER_NO: 'ORN-ESKI', IS_DONE: 'false', IS_PASSIVE: 'false', QUANTITY: '5' },
+      ] }));
+      const once = await vt().sorgu('SELECT * FROM smartes_giden ORDER BY is_emri_id');
+      const r = await vt().okumaTx((db) => kontrol(db, kur(s), () => simdi));
+      const k = r.adimlar[4];
+      assert.equal(k?.ad, 'Kapanış ve adet (WorkordersList)');
+      assert.equal(k?.sonuc, 'hata');
+      assert.match(k?.ileti ?? '', /kapattığı 1 iş emrinden 0 SmartES'te kapalı, 1 açık görünüyor/, '30 günden eski kapanış denetime girmez');
+      assert.match(k?.ileti ?? '', /\nAçık görünen: ORN-K1/);
+      assert.match(k?.ileti ?? '', /\nFarklı: ORN-A1 \(CORE 10, SmartES 8\)/);
+      assert.match(k?.ileti ?? '', /\nBilgi · Serviste ayrı metot var \(WorkOrdersDonePassiveUpdate\)/);
+      assert.equal(s.cagrilar.filter((c) => c.metot === 'WorkordersList').length, 1, 'iş emri listesi bir kez okunur');
+      assert.deepEqual(await vt().sorgu('SELECT * FROM smartes_giden ORDER BY is_emri_id'), once, 'giden kutusu değişmez');
+    } finally {
+      await s.kapat();
+      await vt().sorgu('DELETE FROM smartes_giden WHERE is_emri_id IN (9101, 9102, 9103)');
+    }
   });
 
   test('(ret) sistem ayrıntısı yetkisi olmayan iki ucu da göremez', async () => {

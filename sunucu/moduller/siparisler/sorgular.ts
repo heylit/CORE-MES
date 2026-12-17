@@ -491,6 +491,10 @@ export function teklifGetir(db: Db, id: number): Promise<TeklifBaslikSatiri | nu
   return db.tek<TeklifBaslikSatiri>(`${TEKLIF_SECIMI} WHERE t.id = $1`, [id]);
 }
 
+export async function rfqMusteriNo(db: Db, rfqId: number): Promise<string | null> {
+  return (await db.tek<{ musteri_rfq_no: string | null }>('SELECT musteri_rfq_no FROM siparisler_rfq WHERE id = $1', [rfqId]))?.musteri_rfq_no ?? null;
+}
+
 export interface KilitliTeklif {
   no: string; durum: TeklifDurumu; firma_id: number; firma_kodu: string | null; para_birimi: string; olusturan_id: number; arsivde: boolean; surum: number;
   kabul_surumu: number | null; siparis_id: number | null;
@@ -678,6 +682,18 @@ export async function sonSurumIskontosu(db: Db, teklifId: number): Promise<{ isk
     `SELECT v.iskonto_orani, o.surum_id IS NOT NULL AS onayli
        FROM siparisler_teklif_surumu v LEFT JOIN siparisler_teklif_iskonto_onayi o ON o.surum_id = v.id
       WHERE v.teklif_id = $1 ORDER BY v.surum_no DESC LIMIT 1`, [teklifId],
+  );
+}
+
+// 4576 a: kabulü geri alır; kabul sürümü ve sipariş bağı boşalır (durum kısıtları), gerekçe teklif notuna yazılır.
+export function teklifKabulGeriAlYaz(
+  db: Db, id: number, g: { hedef: TeklifDurumu; surum: number; kisiId: number; not: string },
+): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `UPDATE siparisler_teklif
+        SET durum = $2, not_metni = $3, kabul_surumu = NULL, siparis_id = NULL, guncelleyen_id = $4, guncelleme = now(), surum = surum + 1
+      WHERE id = $1 AND surum = $5 RETURNING id`,
+    [id, g.hedef, g.not, g.kisiId, g.surum],
   );
 }
 

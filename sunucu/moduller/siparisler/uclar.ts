@@ -688,6 +688,16 @@ export const uclar = [
     cevap: teklifAyrintiCevabi,
     isle: ({ db, kullanici, parametre, govde }) => teklifCevabi(kullanici)(teklif.kabulEt(db, kullanici, parametre.id, govde)),
   }),
+  // 4576 a: kabulü kaydeden yetki (siparisler.yaz) gerekçeyle geri alır; yeni rol yok.
+  uc({
+    yontem: 'POST',
+    yol: '/siparisler/teklifler/:id/kabul-geri-al',
+    yetki: 'siparisler.yaz',
+    parametre: idParametresi,
+    govde: teklifNotGovdesi,
+    cevap: teklifAyrintiCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => teklifCevabi(kullanici)(teklif.kabulGeriAl(db, kullanici, parametre.id, govde)),
+  }),
   uc({
     yontem: 'POST',
     yol: '/siparisler/teklifler/:id/satirlar/:satirId/kart-bagla',

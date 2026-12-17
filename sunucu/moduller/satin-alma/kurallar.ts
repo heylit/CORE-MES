@@ -1671,6 +1671,8 @@ export function kalanMiktar(miktar: string, gelen: string | null): string {
 export function herkesGorunumu(b: Talebim): Talebim {
   return {
     id: b.id, no: b.no, baslik: b.baslik, durum: b.durum, ihtiyacTarihi: b.ihtiyacTarihi, olusturma: b.olusturma, uretimEmriNo: b.uretimEmriNo,
+    // 4582: statü yalnız sipariş ve teslim miktarından türer (fiyat yok); başkasının satırında da merkezle aynı statü görünür.
+    ...(b.statu === undefined ? {} : { statu: b.statu }),
     kaynak: b.kaynak, ...(b.sebep === undefined ? {} : { sebep: b.sebep }),
     birlesme: b.birlesme == null ? null : { talepId: b.birlesme.talepId, no: b.birlesme.no, durum: b.birlesme.durum },
     talepEdenAdi: b.talepEdenAdi ?? null, benim: false, ...(b.oncelik === undefined ? {} : { oncelik: b.oncelik }),
@@ -1788,6 +1790,15 @@ export function talepStatusu(t: StatuTalebi): TalepStatusu {
   if (hal.every((h) => h.geldi)) return 'karsilandi';
   if (hal.some((h) => h.teslimVar)) return 'kismi_geldi';
   return hal.every((h) => h.siparisli) ? 'sipariste' : 'kismi_sipariste';
+}
+
+// 4582: statü görünümden önceki tam talepten hesaplanır (talep eden görünümü kararı boşaltır; sipariş satırları kararda). Statü yalnız
+// sipariş ve teslim miktarıdır, fiyat taşımaz. Birleştirilmiş kaynak talepte sipariş birleşik taleptedir: birleşik talebin durumu ve
+// siparişleri kaynağın kendi kalemleriyle sayılır.
+export function tamTalepStatusu(t: StatuTalebi & Pick<Talep, 'id'>, birlesen?: StatuTalebi & Pick<Talep, 'kaynaklar'>): TalepStatusu {
+  if (birlesen === undefined || t.durum === 'iptal') return talepStatusu(t);
+  const kendi = new Set(birlesen.kaynaklar?.find((x) => x.talepId === t.id)?.kalemIdleri ?? []);
+  return talepStatusu({ durum: birlesen.durum, kalemler: birlesen.kalemler.filter((k) => kendi.has(k.id)), karar: birlesen.karar });
 }
 
 // 3442-2: talebin çizimi. Satın almayı okuyan, yazan ya da onaylayan görür; talep eden (açan ya da adına açılan) kendi talebini görür.

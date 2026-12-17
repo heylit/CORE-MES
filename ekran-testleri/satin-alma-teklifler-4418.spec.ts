@@ -222,8 +222,6 @@ test.describe('4418 Teklifler ve teklif toplama: satın almacı', () => {
     await tasmaYok(page);
     await page.getByRole('button', { name: 'ORN Çelik Ticaret teklif talep formu' }).click();
     const pencere = page.getByRole('dialog', { name: 'Teklif Talep Formu' });
-    // 4441 D9: önce "Teklif detayları" ön formu; "Formu göster" kâğıda geçer.
-    await pencere.getByRole('button', { name: 'Formu göster' }).click();
     await pencere.getByRole('button', { name: 'Yazdır / PDF' }).click();
     await expect.poll(() => yazilan.length).toBe(1);
     const istekler = (JSON.parse(yazilan[0]!) as { teklifIstekleri: { firmaId: number; gonderim: string | null }[] }).teklifIstekleri;

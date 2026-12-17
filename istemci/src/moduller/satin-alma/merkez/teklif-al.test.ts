@@ -128,9 +128,7 @@ describe('3467 Teklif al ekranı (4442 teklif tablosunda)', () => {
 
     // Form: logo basılır.
     bas(dugmesi(kok, 'ORN- Postalı Tedarikçi teklif talep formu')!);
-    // 4441 D9: form önce "Teklif detayları" ön formuyla açılır; "Formu göster" kâğıda geçer.
-    await vi.waitFor(() => expect(dugmesi(pencere()!, 'Formu göster')).not.toBeNull());
-    bas(dugmesi(pencere()!, 'Formu göster')!);
+    // 4551 a: kâğıt düzenleme paneliyle birlikte hemen açılır.
     await vi.waitFor(() => expect(document.querySelector('[role="dialog"] .ekf-logo img')?.getAttribute('src')).toBe(LOGO));
     bas(dugmesi(pencere()!, 'Kapat')!);
     await vi.waitFor(() => expect(pencere()).toBeNull());

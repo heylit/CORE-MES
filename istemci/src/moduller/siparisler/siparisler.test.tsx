@@ -459,7 +459,9 @@ describe('Satış siparişi ayrıntısı', () => {
     expect(await screen.findByRole('button', { name: 'Tamamlandı olarak kapat' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Onayla' })).toBeNull();
     expect(screen.getByText('Onaylı')).toBeTruthy();
-    expect(menuOgeleri()).toEqual(['Düzenle (yeni sürüm)', 'Onayı geri al', 'Siparişi iptal et']);
+    // 4576 a: onayı geri almak menüde değil başlıkta görünür düğmedir.
+    expect(menuOgeleri()).toEqual(['Düzenle (yeni sürüm)', 'Siparişi iptal et']);
+    expect(screen.getByRole('button', { name: 'Onayı geri al' }).getAttribute('aria-disabled')).toBeNull();
   });
 
   it('sunucunun ret iletisi pencerede gösterilir', async () => {
@@ -604,12 +606,12 @@ describe('Satış siparişi ayrıntısı', () => {
     await screen.findByText('Sipariş iptal edildi');
   });
 
-  it('onayı geri alma nedensiz gitmez; nedenle gövdede gider, yalnız onaylayana görünür (SIP-19)', async () => {
+  it('onayı geri alma nedensiz gitmez; nedenle gövdede gider; yalnız onaylayan yapar, yazan pasif düğmede nedenini görür (SIP-19, 4576 a)', async () => {
     const istekler = sunucuKur(YONETICI, (yontem, yol) => (yontem === 'POST' && yol === '/siparisler/6/onay-geri-al'
       ? json(200, { ...AYRINTI_ONAYLI, durum: 'taslak', onayZamani: null, surum: 4 } satisfies SiparisAyrintisi)
       : undefined));
     ac('/siparisler/6');
-    await menudenSec('Onayı geri al');
+    fireEvent.click(await screen.findByRole('button', { name: 'Onayı geri al' }));
     const pencere = await screen.findByRole('dialog', { name: 'Onayı geri al' });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Onayı geri al' }));
     expect((await within(pencere).findByRole('alert')).textContent).toBe('Onayı geri alma nedeni zorunlu.');
@@ -624,6 +626,12 @@ describe('Satış siparişi ayrıntısı', () => {
     await screen.findByRole('heading', { name: /SS-2026-0005/ });
     await oturumCozuldu(yazanIstekleri);
     expect(menuOgeleri()).not.toContain('Onayı geri al');
+    const pasif = screen.getByRole('button', { name: 'Onayı geri al' });
+    expect(pasif.getAttribute('aria-disabled')).toBe('true');
+    expect(pasif.getAttribute('title')).toMatch(/onay yetkisi gerekir/);
+    fireEvent.click(pasif);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(yazmalar(yazanIstekleri)).toHaveLength(0);
   });
 
   it('3272-2: talebi ya da tamamlanmış hazırlığı olan emir geri alma ve iptal penceresinde uyarıyla görünür; düğme açık kalır', async () => {
@@ -633,7 +641,7 @@ describe('Satış siparişi ayrıntısı', () => {
     } satisfies SiparisAcilisiCevabi;
     sunucuKur(YONETICI, (yontem, yol) => (yontem === 'GET' && yol === '/uretim-emirleri/siparis-acilisi/5' ? json(200, uyarili) : undefined));
     ac('/siparisler/6');
-    await menudenSec('Onayı geri al');
+    fireEvent.click(await screen.findByRole('button', { name: 'Onayı geri al' }));
     let pencere = await screen.findByRole('dialog', { name: 'Onayı geri al' });
     const geriAl = await within(pencere).findByText(/malzeme talebi var, hazırlık maddesi tamamlanmış/);
     expect(geriAl.closest('[role="status"]')?.textContent).toMatch(/^Bu emirler kalemden çözülür/);
@@ -667,7 +675,7 @@ describe('Satış siparişi ayrıntısı', () => {
       cleanup();
       sunucuKur(YONETICI, (yontem, yol) => (yontem === 'GET' && yol === '/uretim-emirleri/siparis-acilisi/5' ? json(200, cevap(nedenler)) : undefined));
       ac('/siparisler/6');
-      await menudenSec('Onayı geri al');
+      fireEvent.click(await screen.findByRole('button', { name: 'Onayı geri al' }));
       const pencere = await screen.findByRole('dialog', { name: 'Onayı geri al' });
       return (await within(pencere).findByText(/Emir taslak kalır/)).textContent ?? '';
     };
@@ -2190,6 +2198,51 @@ describe('Teklifler', () => {
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
     expect(yazmalar(istekler)[0]).toMatchObject({ yol: '/siparisler/teklifler/21/reddet', govde: { surum: 4, not: 'Fiyat yüksek' } });
     await screen.findByText('Teklif reddedildi');
+  });
+
+  it('4576 a: müşteri kabulü gerekçeyle geri alınır; siparişe dönmüş teklifte pencere bağlı siparişin iptalini söyler', async () => {
+    const istekler = sunucuKur(YAZAR, (yontem, yol) => {
+      if (yontem === 'GET' && yol === '/siparisler/teklifler/21') return json(200, TEKLIF_KABUL);
+      if (yontem === 'POST' && yol === '/siparisler/teklifler/21/kabul-geri-al') return json(200, { ...TEKLIF_VERILDI, surum: 6, not: 'Yanlış kayıt' } satisfies TeklifAyrintisi);
+      return undefined;
+    });
+    ac('/siparisler/teklifler/21');
+    await menudenSec('Kabulü geri al');
+    const pencere = await screen.findByRole('dialog', { name: 'Müşteri kabulünü geri al' });
+    expect(within(pencere).getByText(/Kabul edilen sürüm 1 kabulsüz olur/)).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kabulü geri al' }));
+    expect((await within(pencere).findByRole('alert')).textContent).toBe('Not zorunlu.');
+    expect(yazmalar(istekler)).toHaveLength(0);
+    fireEvent.change(within(pencere).getByLabelText(/Geri alma gerekçesi/), { target: { value: 'Yanlış kayıt' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kabulü geri al' }));
+    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+    expect(yazmalar(istekler)[0]).toMatchObject({ yol: '/siparisler/teklifler/21/kabul-geri-al', govde: { surum: 5, not: 'Yanlış kayıt' } });
+    expect(await screen.findByRole('button', { name: 'Müşteri kabulünü kaydet' })).toBeTruthy();
+    cleanup();
+    const siparisliAc = async (siparisDurumu: 'onayli' | 'iptal') => {
+      cleanup();
+      sunucuKur(YAZAR, (yontem, yol) => {
+        if (yontem === 'GET' && yol === '/siparisler/teklifler/21') return json(200, { ...TEKLIF_KABUL, durum: 'siparis', siparisId: 5, siparisteSurumNo: 1, surum: 6 } satisfies TeklifAyrintisi);
+        if (yontem === 'GET' && yol === '/siparisler/5') return json(200, { ...AYRINTI_ONAYLI, durum: siparisDurumu } satisfies SiparisAyrintisi);
+        return undefined;
+      });
+      ac('/siparisler/teklifler/21');
+      await menudenSec('Kabulü geri al');
+      return screen.findByRole('dialog', { name: 'Müşteri kabulünü geri al' });
+    };
+    // Bağlı sipariş açıkken düğme kapalı, neden ve siparişe bağlantı pencerede; iptal edilmişse açık.
+    let siparisli = await siparisliAc('onayli');
+    expect(await within(siparisli).findByText(/açık \(onaylı\)/)).toBeTruthy();
+    expect((within(siparisli).getByRole('button', { name: 'Kabulü geri al' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(within(siparisli).getByRole('link', { name: 'Siparişe git' }).getAttribute('href')).toBe('/siparisler/5');
+    siparisli = await siparisliAc('iptal');
+    expect(await within(siparisli).findByText(/iptal edildi\. Kabul geri alınır/)).toBeTruthy();
+    expect((within(siparisli).getByRole('button', { name: 'Kabulü geri al' }) as HTMLButtonElement).disabled).toBe(false);
+    cleanup();
+    sunucuKur(OKUYUCU, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/teklifler/21' ? json(200, TEKLIF_KABUL) : undefined));
+    ac('/siparisler/teklifler/21');
+    await screen.findByText('Müşteri sürüm 1 teklifini kabul etti');
+    expect(menuOgeleri()).not.toContain('Kabulü geri al');
   });
 
   it('kabul edilen teklif siparişe dönüşür: gövde tekrar korumalı gider, açılan taslak siparişe geçilir', async () => {

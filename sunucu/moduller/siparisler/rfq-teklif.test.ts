@@ -114,6 +114,12 @@ describe('siparisler satış RFQ GO\'dan teklif hazırlama (3829 dilim 4a; gerç
     // Teklif listesinde de RFQ numarası görünür.
     const liste = await tamam<{ satirlar: { id: number; rfqNo: string | null }[] }>(oku(yonetici, `/siparisler/teklifler?ara=${encodeURIComponent(t.no)}`));
     assert.equal(liste.satirlar.find((x) => x.id === t.id)?.rfqNo, r.no);
+
+    // 4575: teklif formunda müşteri referansı RFQ'daki müşteri RFQ numarasıdır.
+    await tamam(gonder(yonetici, `/siparisler/teklifler/${t.id}/surum-ver`, { surum: t.surum, fiyatlar: t.satirlar.map((k) => ({ satirId: k.id, birimFiyat: '10' })) }));
+    const form = await tamam<{ musteriReferansi: string | null; hazirlayan: string | null }>(oku(yonetici, `/siparisler/teklifler/${t.id}/form?surumNo=1&kdvOrani=20`));
+    assert.equal(form.musteriReferansi, 'ORN-MRFQ-1');
+    assert.ok(form.hazirlayan);
   });
 
   test('SIP-RFQ-9: teklife dönmüş RFQ\'dan ikinci teklif açılmaz (422), eski sürüm 409; GO olmayan RFQ\'dan teklif açılmaz', async () => {

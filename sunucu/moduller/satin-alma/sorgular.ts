@@ -3443,3 +3443,30 @@ export async function degerlendirilmisSiparisVar(db: Db, talepId: string, kalanT
     `SELECT EXISTS (SELECT 1 FROM satin_alma_siparis p JOIN satin_alma_siparis_degerlendirmesi d ON d.siparis_id = p.id
        WHERE p.talep_id = $1 AND NOT (p.teklif_id = ANY($2::uuid[]))) AS var`, [talepId, [...kalanTeklifler]]))!.var;
 }
+
+// 4551 a: Teklif Talep Formu'nun bu talep için yazılan metinleri (NULL alan ayardaki metin).
+export interface TalepFormuSatiri { giris: string | null; kapanis: string | null; alt: string | null; genelSartlar: string[] | null; genelSonTarih: string | null; surum: number }
+export function talepFormuOku(db: Db, talepId: string): Promise<TalepFormuSatiri | null> {
+  return db.tek<TalepFormuSatiri>(
+    `SELECT giris, kapanis, alt, genel_sartlar AS "genelSartlar", to_char(genel_son_tarih, 'YYYY-MM-DD') AS "genelSonTarih", surum
+       FROM satin_alma_talep_formu WHERE talep_id = $1`, [talepId]);
+}
+// Kayıt yoksa açılır (beklenen sürüm null), varsa beklenen sürümle güncellenir; sürüm tutmazsa null döner.
+export function talepFormuYaz(db: Db, talepId: string, beklenen: number | null, f: Omit<TalepFormuSatiri, 'surum'>, kisiId: number): Promise<{ surum: number } | null> {
+  const degerler = [talepId, f.giris, f.kapanis, f.alt, f.genelSartlar, f.genelSonTarih, kisiId];
+  return beklenen === null
+    ? db.tek<{ surum: number }>(
+      `INSERT INTO satin_alma_talep_formu (talep_id, giris, kapanis, alt, genel_sartlar, genel_son_tarih, guncelleyen_kisi_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (talep_id) DO NOTHING RETURNING surum`, degerler)
+    : db.tek<{ surum: number }>(
+      `UPDATE satin_alma_talep_formu SET giris = $2, kapanis = $3, alt = $4, genel_sartlar = $5, genel_son_tarih = $6, guncelleyen_kisi_id = $7,
+         guncelleme = now(), surum = surum + 1 WHERE talep_id = $1 AND surum = $8 RETURNING surum`, [...degerler, beklenen]);
+}
+// Firmalı formun son teklif tarihi o firmanın teklif isteğindedir (tek kaynak, Risk 4551); talebin sürümü artar (kaydet ile yarışmasın).
+export async function teklifIstegiSonTarihiYaz(db: Db, talepId: string, firmaId: number, sonTarih: string | null): Promise<boolean> {
+  const r = await db.tek<{ talepId: string }>(
+    'UPDATE satin_alma_teklif_istegi SET son_tarih = $3 WHERE talep_id = $1 AND firma_id = $2 RETURNING talep_id AS "talepId"', [talepId, firmaId, sonTarih]);
+  if (r === null) return false;
+  await db.sorgu('UPDATE satin_alma_talep SET surum = surum + 1, guncelleme = now() WHERE id = $1', [talepId]);
+  return true;
+}

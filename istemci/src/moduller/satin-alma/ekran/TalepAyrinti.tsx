@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AsamaSeridi, AyrintiliRozet, BilgiListesi, DurumKutusu, Dugme, OnayPenceresi, Pencere, Rozet, SayfaBasligi, Sekmeler, Simge, type MenuOgesi, type RozetTonu, type Sekme } from '../../../ortak/arayuz/index.ts';
+import { AsamaSeridi, AyrintiliRozet, BilgiListesi, DurumKutusu, Dugme, OnayPenceresi, OzetSeridi, Pencere, Rozet, SayfaBasligi, SayiKarti, Sekmeler, Simge, type MenuOgesi, type RozetTonu, type Sekme } from '../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
 import { durumEtiketi, siparisListesi, type OrderInfo, type SiparisSatiri } from '../merkez/calc.ts';
 import { PRIO } from '../merkez/constants.ts';
@@ -178,6 +178,9 @@ function siparisIslemleri(r: PurchaseRequest, o: OrderInfo): MenuOgesi[] {
   ];
 }
 
+const kalanGun = (g: number): string => (g <= 0 ? 'Bugün' : g === 1 ? 'Yarın' : `${String(g)} gün kaldı`);
+const teslimYeri = (r: PurchaseRequest, qid: string): string | null => (r.award?.mode === 'split' ? r.award.orders?.[qid]?.teslimYeri : r.award?.teslimYeri) || null;
+
 function SiparisSayfasi({ r, s, donus, cizimAcik, cizimYaz, yazar }: { r: PurchaseRequest; s: SiparisSatiri; donus: string; cizimAcik: boolean; cizimYaz: (v: boolean) => void; yazar: boolean }) {
   const qid = s.anahtar.slice(r.id.length + 1);
   const d = siparisSayfasiVerisi(r, qid);
@@ -201,9 +204,9 @@ function SiparisSayfasi({ r, s, donus, cizimAcik, cizimYaz, yazar }: { r: Purcha
   return (
     <div className="sa-ekran sa-ekran-ayrinti sa-ekran-talep-ayrinti sa-ekran-siparis">
       <SayfaBasligi
-        baslik={`${s.orderNo || 'Sipariş'} · ${s.tedarikci}`}
+        baslik={s.orderNo || 'Sipariş'}
         geri={{ etiket: donus, yap: () => { if (AYRINTI.geri) AYRINTI.geri(); else go(AYRINTI.donus); } }}
-        alt={<span className="sa-tek-bilgi">{durum}{s.gecikme !== null && <Rozet ton="hata" gorunum="cizgi">{`${String(s.gecikme)} gün gecikti`}</Rozet>}{duzenle && bekleyenDegisiklik && <span className="sa-tek-bilgi-oge" data-sa-sd-bekleyen>Önce bekleyen değişiklik sonuçlansın.</span>}</span>}
+        alt={<span className="sa-tek-bilgi"><span className="sa-sp-tedarikci">{s.tedarikci}</span>{durum}{s.gecikme !== null && <Rozet ton="hata" gorunum="cizgi">{`${String(s.gecikme)} gün gecikti`}</Rozet>}{duzenle && bekleyenDegisiklik && <span className="sa-tek-bilgi-oge" data-sa-sd-bekleyen>Önce bekleyen değişiklik sonuçlansın.</span>}</span>}
         eylemler={eylemler}
         ek={belge && (belgePenceresiVar() || belgeEpostasiVar()) ? (
           // 4467: Sipariş Emri formu ve tedarikçiye onay e-postası (form PDF'i ekli) başlıkta görünür durur, menüde aranmaz.
@@ -214,17 +217,20 @@ function SiparisSayfasi({ r, s, donus, cizimAcik, cizimYaz, yazar }: { r: Purcha
         ) : null}
         {...(duzenle ? { birincil: duzenle } : {})}
       />
+      <OzetSeridi etiket={`${s.orderNo || 'Sipariş'} özeti`}>
+        <SayiKarti baslik="Teslim" simge="truck" metin={`${String(s.gelenKalem)}/${String(s.kalem)} kalem`} altMetin={s.teslim ? `Tamamlandı ${fmtDate(s.teslim)}` : s.teslimVar ? 'Kısmi teslim var' : 'Teslim yok'} />
+        <SayiKarti baslik="Beklenen teslim" simge="calendar" {...(s.termin ? { metin: fmtDate(s.termin) } : { sayi: null })} altMetin={s.teslim ? 'Teslim edildi' : s.gecikme !== null ? `${String(s.gecikme)} gün gecikti` : s.termin ? kalanGun(dayDiff(todayStr(), s.termin)) : 'Termin yok'} {...(s.gecikme !== null && !s.teslim ? { ton: 'hata' as const, sayi: s.gecikme } : {})} />
+        {fiyatGorur && <SayiKarti baslik="Tutar" simge="lira" {...(s.tutar === null ? { sayi: null } : { metin: money(s.tutar, 'TRY', 0) })} altMetin="KDV hariç" />}
+        <SayiKarti baslik="Ödeme" simge="clock" {...(d ? { metin: d.o.q.payDays ? `${String(d.o.q.payDays)} gün` : 'Peşin', altMetin: `${d.o.q.payDays ? 'Vade' : 'Teslimde'}, ${d.o.q.advancePct ? `%${String(d.o.q.advancePct)} avans` : 'avanssız'}` } : { sayi: null })} />
+      </OzetSeridi>
       <div className="sa-ts-bilgi">
         <BilgiListesi satirlar={[
-          ['Tedarikçi', s.tedarikci],
+          ['Talep', <button key="r" type="button" className="sa-sp-talep mono" onClick={() => { go('request', r.id, 'items'); }}>{r.no}</button>],
           ['Sipariş tarihi', s.siparisTarihi ? fmtDate(s.siparisTarihi) : null],
-          ['Beklenen teslim', s.termin ? <span key="t">{fmtDate(s.termin)}{s.buHafta && !s.teslim ? <> <Rozet ton="uyari" gorunum="cizgi">Bu hafta</Rozet></> : null}</span> : null],
           ['Dış sipariş no', s.poNo ? <span key="p" className="mono">{s.poNo}</span> : null],
         ]} />
         <BilgiListesi satirlar={[
-          ['Talep', <button key="r" type="button" className="sa-sp-talep mono" onClick={() => { go('request', r.id, 'items'); }}>{r.no}</button>],
-          ['Kalemler', `${String(s.kalem)} kalem · ${String(s.gelenKalem)} tam geldi`],
-          ...(fiyatGorur ? [['Tutar', s.tutar === null ? null : `${money(s.tutar, 'TRY', 0)} (KDV hariç)`] as const] : []),
+          ['Teslim yeri', d ? teslimYeri(r, d.o.qid) : null],
           ['Logo', logo ? <AyrintiliRozet key="l" ton={LOGO_TONU[logo.ton]} metin={logo.metin} baslik="Logo durumu" {...(logo.ton === 'bad' ? { simge: 'alert' as const } : {})} {...(logo.baslik ? { ayrinti: logo.baslik } : {})} /> : null],
         ]} />
       </div>

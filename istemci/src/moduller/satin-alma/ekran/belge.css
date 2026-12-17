@@ -100,3 +100,33 @@
   .sa-belge-detay-ozet{ grid-template-columns:minmax(0, 1fr); }
   .sa-belge-duzenle-eylem > *{ flex:1 1 100%; }
 }
+/* 4551: Teklif Talep Formu'nun yan paneli ve kâğıdı tek kaydırma kabında (paralel kayar); geniş ekranda panel solda, dar ekranda üstte. */
+.sa-belge-panel{ display:flex; flex-direction:column; gap:var(--b-3); padding:var(--b-4) var(--b-5); min-width:0; }
+.sa-belge-panel-bolum{ display:grid; gap:var(--b-2); padding-block-start:var(--b-3); border-block-start:1px solid var(--edge); }
+.sa-belge-panel-bolum > h4{ margin:0; font-size:var(--yazi-s); color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+.sa-belge-panel-kalemler{ display:grid; gap:var(--b-2); }
+@media (min-width: 1024px){
+  .sa-belge-govde > .sa-belge-icerik.sa-belge-paralel{ overflow:auto; align-items:flex-start; }
+  .sa-belge-paralel > .sa-belge-panel{ flex:0 0 360px; }
+  .sa-belge-paralel > .sa-belge-kutu.sa-kok{ overflow:visible; }
+}
+.sa-belge-panel-alanlar{ display:flex; flex-direction:column; gap:var(--b-3); margin:0; padding:0; border:0; min-width:0; }
+.sa-belge-panel-durum{ margin:0; padding:var(--b-2) var(--b-3); border-radius:var(--yari-2); background:var(--panel2); font-size:var(--yazi-s); }
+.sa-belge-panel-durum[data-durum="degisti"]{ color:var(--hold); font-weight:600; }
+.sa-belge-panel-durum[data-durum="tamam"]{ color:var(--run); }
+.sa-belge-panel-durum[data-durum="hata"]{ color:var(--stop); }
+/* 4551 (Arayüz tur 1): dar ekranda kâğıt okunur genişlikte kalır, kendi kutusunda yana kayar; geniş ekranda kutunun genişliğine sığar. */
+/* Sütun düzeninde yatay kaydırmalı kap küçülüp kâğıdı gizlemesin: dar ekranda iki parça da kendi yüksekliğindedir. */
+@media (max-width: 1023px){
+  .sa-belge-paralel > .sa-belge-panel, .sa-belge-paralel > .sa-belge-kagit-kabi{ flex:none; }
+  /* Dar ekranda panel uzun: Kaydet kaydırırken görünür kalır. */
+  .sa-belge-panel > .sa-belge-duzenle-eylem{ position:sticky; bottom:0; z-index:1; background:var(--bg); padding-block:var(--b-2); }
+}
+.sa-belge-kagit-kabi{ min-width:0; overflow-x:auto; }
+.sa-belge-kagit-kabi > .sa-belge-kutu.sa-kok{ margin:0; height:auto; overflow:visible; }
+@media (max-width: 767px){
+  .sa-belge-kagit-kabi > .sa-belge-kutu.sa-kok{ inline-size:var(--sa-kagit-dar-genislik, 640px); }
+}
+@media (min-width: 1024px){
+  .sa-belge-paralel > .sa-belge-kagit-kabi{ flex:1; overflow:visible; }
+}

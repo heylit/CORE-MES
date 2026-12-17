@@ -262,3 +262,64 @@ test('Kokpit 4361: Plan sırası sütunları, Sipariş sütunu ve satırda makin
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   expect(ag.hatalar).toEqual([]);
 });
+
+// Kart 4568: Plan sırası Üretim emirleri, Siparişler ve İstasyonlar bakışıyla, her bakışta Tablo ve Kanban kipiyle açılır;
+// Tam sayfa Gantt'ı gizler, Esc geri getirir. Seçim tarayıcıda kalır. Sayfa hiçbir adımda yatay taşmaz.
+test('Kokpit 4568: Plan sırası bakış (emir, sipariş, istasyon) ve kip (tablo, kanban); tam sayfa ve Esc; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
+  const proje = bilgi.project.name;
+  test.setTimeout(90_000);
+  await page.addInitScript(() => { try { localStorage.setItem('coremes.kokpit-plan-sirasi', 'acik'); } catch { /* yok */ } });
+  await sunucu(page);
+  await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
+  await ac('/plan/kokpit');
+  const kokpit = page.locator('.tc-pyq');
+  await expect(kokpit).toBeVisible({ timeout: 20_000 });
+  const karsilama = page.getByRole('button', { name: 'Başlayalım' });
+  if (await karsilama.isVisible()) await karsilama.click();
+  await kokpit.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Emirler' }).click();
+  const liste = kokpit.getByRole('region', { name: 'Plan sırası' });
+  await expect(liste.locator('[data-ps-satir="e:S1"]')).toContainText('ORN-SP-101');
+  const tasma = async () => { expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0); };
+
+  // Siparişler: S1 ve S2 aynı siparişin iki emri tek satırda; S4 plana alınmamış.
+  await liste.locator('[data-ps-bakis="siparis"]').click();
+  await expect(liste).toHaveAttribute('data-ps-bakis', 'siparis');
+  await liste.getByRole('button', { name: /ORN-SP-101/ }).first().click();
+  await expect(liste.getByRole('list', { name: 'ORN-SP-101 emirleri' }).getByRole('listitem')).toHaveCount(2);
+  await tasma();
+  await liste.locator('[data-ps-kip="kanban"]').click();
+  await expect(liste).toHaveAttribute('data-ps-kip', 'kanban');
+  await expect(liste.locator('.tc-pyq-psb-sutun[data-asama="plansiz"] .tc-pyq-psb-kart')).toHaveCount(1);
+  await expect(liste.locator('.tc-pyq-psb-sutun[data-asama="sirada"] .tc-pyq-psb-kart')).toHaveCount(2);
+  await tasma();
+  await page.screenshot({ path: `/tmp/tmiv2-ekran/4568-1-siparis-kanban-${proje}.png` });
+
+  // İstasyonlar: kip korunur; tezgah başına sütun, Plansız ilk sütun.
+  await liste.locator('[data-ps-bakis="istasyon"]').click();
+  await expect(liste).toHaveAttribute('data-ps-kip', 'kanban');
+  const sutunlar = liste.locator('.tc-pyq-psb-sutun');
+  await expect(sutunlar.first()).toHaveAttribute('aria-label', /^Plansız/);
+  await expect(sutunlar).toHaveCount(3);
+  await tasma();
+  await liste.locator('[data-ps-kip="tablo"]').click();
+  await expect(liste.locator('.tc-pyq-psb-tablo')).toBeVisible();
+  await tasma();
+
+  // Seçim yeniden yüklemede kalır.
+  await page.reload();
+  await expect(kokpit.getByRole('region', { name: 'Plan sırası' })).toHaveAttribute('data-ps-bakis', 'istasyon');
+
+  // Tam sayfa: Gantt bölümü gizlenir, adres sira=tam taşır; Esc döner.
+  const l2 = kokpit.getByRole('region', { name: 'Plan sırası' });
+  await l2.locator('[data-ps-tam]').click();
+  await expect(page).toHaveURL(/[?&]sira=tam/);
+  await expect(l2).toHaveAttribute('data-ps-tam', '');
+  await expect(page.locator('.tc-pyq-agac-bolum')).toHaveCount(0);
+  await tasma();
+  await page.screenshot({ path: `/tmp/tmiv2-ekran/4568-2-tam-${proje}.png` });
+  await page.keyboard.press('Escape');
+  await expect(page).not.toHaveURL(/[?&]sira=tam/);
+  await expect(page.locator('.tc-pyq-agac-bolum')).toHaveCount(1);
+  await tasma();
+  expect(ag.hatalar).toEqual([]);
+});

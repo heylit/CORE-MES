@@ -193,6 +193,15 @@ export function kapanacaklar(db: Db, listedekiler: readonly number[], simdi: Dat
   );
 }
 
+// 4578: Hazırlık kapanış/adet denetimi için son gönderilen ya da kapatılan iş emirleri (salt okuma).
+export function sonGidenler(db: Db, bas: Date, sinir: number): Promise<{ no: string; durum: 'gonderildi' | 'kapandi'; ozet: string | null }[]> {
+  return db.sorgu(
+    `SELECT smartes_is_emri_no AS no, durum, ozet FROM smartes_giden
+     WHERE durum IN ('gonderildi', 'kapandi') AND son_deneme >= $1 ORDER BY son_deneme DESC, is_emri_id LIMIT $2`,
+    [bas, sinir],
+  );
+}
+
 // 4529 D2: özetinde `imi` geçen (16.12 numarasız gönderilmiş) kapanmamış satırlar.
 export function eskiBicimGidenler(db: Db, imi: string): Promise<GidenSatiri[]> {
   return db.sorgu<GidenSatiri>(

@@ -29,6 +29,8 @@ export interface KalemSatiri {
   // Tanım sütununda ad (kalın), altında kod (eş aralıklı, küçük) ve ek açıklamalar; diğer sütunlar düz metin.
   hucreler: readonly (string | { ad: string; kod?: string; ek?: readonly string[] })[];
   kalin?: readonly number[];
+  // Düz metin hücresinin altına küçük, soluk ikinci satır (ör. birim fiyatın altında "isk. %5"); sütunun hizasıyla.
+  altlar?: readonly (string | null)[];
 }
 export interface ToplamSatiri { etiket: string; degerler: readonly string[]; vurgu?: boolean }
 export interface FormKagidi {
@@ -396,7 +398,7 @@ function kalemSatiri(k: Kalem, f: FormKagidi, s: KalemSatiri, ust: number): numb
   const y = k.y;
   const yuks = s.hucreler.map((h, i) => {
     const g = xs[i + 1]! - xs[i]! - 3.2;
-    if (typeof h === 'string') return sar(h, s.kalin?.includes(i) ? y.kalin : y.normal, 9.6, g).length * pt2mm(9.6) * SATIR;
+    if (typeof h === 'string') return sar(h, s.kalin?.includes(i) ? y.kalin : y.normal, 9.6, g).length * pt2mm(9.6) * SATIR + (s.altlar?.[i] ? pt2mm(7) * SATIR : 0);
     return sar(h.ad, y.kalin, 8.8, g).length * pt2mm(8.8) * SATIR + (h.kod ? pt2mm(7.2) * SATIR : 0)
       + (h.ek ?? []).reduce((t, e) => t + sar(e, y.normal, 8, g).length * pt2mm(8) * SATIR + 0.7, 0);
   });
@@ -408,6 +410,8 @@ function kalemSatiri(k: Kalem, f: FormKagidi, s: KalemSatiri, ust: number): numb
     if (typeof hc === 'string') {
       const yz = s.kalin?.includes(i) ? y.kalin : y.normal;
       for (const m of sar(hc, yz, 9.6, g)) { hizali(k, m, x1, x2, u, 9.6, f.sutunlar[i]?.hiza, yz); u += pt2mm(9.6) * SATIR; }
+      const alt = s.altlar?.[i];
+      if (alt) hizali(k, alt, x1, x2, u, 7, f.sutunlar[i]?.hiza, y.normal, SOLUK);
       return;
     }
     for (const m of sar(hc.ad, y.kalin, 8.8, g)) { k.metin(m, x1 + 1.6, u, 8.8, { yazi: y.kalin }); u += pt2mm(8.8) * SATIR; }

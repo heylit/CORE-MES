@@ -1,12 +1,12 @@
-// 4440 a (düzen A, tek kart): onaylayanın karar için baktığı şey (ne, kimden, kaça, daha ucuzu var mı) tek kartta; teklif kartları,
-// dağılım matrisi, onay geçmişi ve hareketler kapalı "Ayrıntılar"da durur, silinmez.
+// 4539: onaylayanın karar için baktığı şey (ne, kimden, kaça, daha ucuzu var mı) tek bakışta: üstte ön tablo ve karar, altında tam
+// genişlikte kalem x tedarikçi karşılaştırması. Kapalı "Ayrıntılar" (teklif kartları, dağılım, hareketler) yoktur; seçilen teklif
+// her kalem satırında işaretlidir, önceki kararlar ön tabloda yazılır.
 import type { PurchaseRequest, RequestItem } from "./tipler.ts";
 import type { EvalRow, Evaluation } from "./calc.ts";
 import { payText, supName } from "./calc.ts";
 import { esc, fmtDate, fmtTs, money, numIn, parseNum } from "./util.ts";
-import { faizUyarisi, tabItems, tabLog } from "./views.ts";
-import { simge, teklifKartlariHTML } from "./onay-karsilastirma.ts";
-import { onayDagilimiHTML } from "./karar-matrisi.ts";
+import { faizUyarisi } from "./views.ts";
+import { simge } from "./onay-karsilastirma.ts";
 import { kararVeren } from "./onaylayan.ts";
 import { nameOf } from "./store.ts";
 
@@ -15,7 +15,6 @@ export interface OnayIciGirdisi {
   ev: Evaluation;
   toplamTL: number;
   netTL: number;
-  secilen: ReadonlySet<string>;
   bekliyor: boolean;
   gerekenOnay: string;
   onaylayanlar: string | null;
@@ -64,14 +63,19 @@ export function onayIciHTML(g: OnayIciGirdisi): string {
     return `<tr data-kalem="${esc(it.id)}"><th scope="row" class="sa-oi-kalem">${esc(kalemAdi(it))}<div class="xs muted sa-oi-tel">${numIn(it.qty ?? 0)} ${esc(it.unit ?? "")}</div></th><td class="num r sa-oi-miktar">${numIn(it.qty ?? 0)} ${esc(it.unit ?? "")}</td>${hucreler}</tr>`;
   }).join("");
   const kararTutari = (x: EvalRow) => (r.items ?? []).reduce((t, it) => t + (kalemTeklifi(r, ev, it)?.q.id === x.q.id ? kalemTutariTL(x, it) ?? 0 : 0), 0);
+  // 3799: dövizli teklifte kur ve onaya gönderimde sabitlendiyse "sabit"; tutarlar bu kurla TL'dir.
+  const dovizVar = sutunlar.some((x) => x.q.currency !== "TRY");
+  const kurHucresi = (x: EvalRow) => (x.q.currency === "TRY" ? "–"
+    : `${esc(x.q.currency)} ${x.c.rate.toLocaleString("tr-TR", { maximumFractionDigits: 4 })}${r.award?.kurKilidi && typeof r.award.fx?.[x.q.currency] === "number" ? ' <span class="flag info">sabit</span>' : ""}`);
   const alt = (ad: string, f: (x: EvalRow) => string, sinif = "") => `<tr class="${sinif}"><th scope="row" class="sa-oi-kalem">${ad}</th><td class="sa-oi-miktar"></td>${sutunlar.map((x) => `<td class="r">${f(x)}</td>`).join("")}</tr>`;
-  const karsTablo = `${sutunlar.length > 1 ? `<p class="xs muted sa-oi-tel">${sutunlar.length} firma yan yana; tablo yana kayar.</p>` : ""}<div class="tw sa-oi-kars-kap"><table class="sa-oi-kars"><thead><tr><th scope="col" class="sa-oi-kalem">Kalem</th><th scope="col" class="r sa-oi-miktar">Miktar</th>${sutunlar.map((x) => `<th scope="col" class="r sa-oi-firma">${esc(supName(x.q))}${kararSutunu(x) ? `<div class="xs sa-oi-iyi">${simge("check")} kararda ${(r.items ?? []).filter((it) => kalemTeklifi(r, ev, it)?.q.id === x.q.id).length} kalem</div>` : ev.elig.includes(x) ? "" : '<div class="xs muted">değerlendirme dışı</div>'}</th>`).join("")}</tr></thead>
+  const karsTablo = `${sutunlar.length > 1 ? `<p class="xs muted sa-oi-tel">${sutunlar.length} firma yan yana; tablo yana kayar.</p>` : ""}<div class="tw sa-oi-kars-kap"><table class="sa-oi-kars"><thead><tr><th scope="col" class="sa-oi-kalem">Kalem</th><th scope="col" class="r sa-oi-miktar">Miktar</th>${sutunlar.map((x) => `<th scope="col" class="r sa-oi-firma"><span class="sa-oi-firma-ad" title="${esc(supName(x.q))}">${esc(supName(x.q))}</span>${kararSutunu(x) ? `<div class="xs sa-oi-iyi">${simge("check")} kararda ${(r.items ?? []).filter((it) => kalemTeklifi(r, ev, it)?.q.id === x.q.id).length} kalem</div>` : ev.elig.includes(x) ? "" : '<div class="xs muted">değerlendirme dışı</div>'}</th>`).join("")}</tr></thead>
     <tbody>${kars}</tbody>
-    <tfoot>${alt("Teklif toplamı", (x) => (ev.elig.includes(x) ? tl(x.c.totalTRY) : "–"))}${alt("Termin", (x) => `${parseNum(x.q.leadDays) ?? "–"} gün`)}${alt("Ödeme", (x) => esc(payText(x.q)))}${alt("Puan", (x) => (ev.elig.includes(x) ? numIn(Math.round(x.score)) : "–"))}${alt("Bu karar", (x) => (kararSutunu(x) ? `<b>${tl(kararTutari(x))}</b>` : ""), "sa-oi-bu-karar")}</tfoot></table></div>
+    <tfoot>${alt("Teklif toplamı", (x) => (ev.elig.includes(x) ? `${tl(x.c.totalTRY)}${x.c.covered < (r.items ?? []).length ? '<div class="xs muted">eksik kalemli</div>' : ""}` : "–"))}${dovizVar ? alt("Kur", kurHucresi) : ""}${alt("Termin", (x) => `${parseNum(x.q.leadDays) ?? "–"} gün`)}${alt("Ödeme", (x) => esc(payText(x.q)))}${alt("Puan", (x) => (ev.elig.includes(x) ? numIn(Math.round(x.score)) : "–"))}${alt("Bu karar", (x) => (kararSutunu(x) ? `<b>${tl(kararTutari(x))}</b>` : ""), "sa-oi-bu-karar")}</tfoot></table></div>
     <p class="xs muted">Hücrede birim fiyat ve altında kalem tutarı; KDV hariç TL. Teklif toplamı tedarikçinin bütün kalemleri aldığındaki tutardır (nakliye, masraf dahil); bu kararın tutarı "Bu karar" satırındadır.</p>`;
   const karar = g.bekliyor ? `<div class="sa-oi-karar">
       <label class="f sa-oi-not"><span>Not <small>ret için zorunlu</small></span><input type="text" id="ap-note" placeholder="Örn. vade kısa" data-onay-eylemi="reddet"></label>
       <div class="row sa-oy-dugmeler" data-sa-y="14"><button class="btn good" id="ap-onayla" data-act="approve" data-onay-eylemi="onayla">${simge("check")} Onayla</button><button class="btn bad" data-act="reject">Reddet</button><button class="btn" data-act="oneri-penceresi">${simge("route")} Öneriyle geri gönder</button></div>
+      ${(r.award?.approvals ?? []).length ? `<div class="sa-oi-gecmis">${gecmisHTML(r)}</div>` : ""}
     </div>` : `<div class="sa-oi-karar sa-oi-gecmis">${gecmisHTML(r)}</div>`;
   const disarida = ev.all.filter((x) => !ev.elig.includes(x));
   const altCubuk = g.bekliyor ? `<div class="sa-oy-alt" role="group" aria-label="Onay"><button class="btn good" data-act="approve">${simge("check")} Onayla</button><button class="btn bad" data-act="ret-penceresi">Reddet</button><button class="btn" data-act="oneri-penceresi" aria-label="Öneriyle geri gönder">${simge("route")}</button></div>` : "";
@@ -93,13 +97,8 @@ export function onayIciHTML(g: OnayIciGirdisi): string {
   const onPanel = `<section class="panel sa-oi sa-oi-on-panel"><div class="panel-b stack">
     <div class="sa-oi-on"><table class="sa-oi-bilgi"><caption class="sr-only">Talep</caption><tbody>${sol}</tbody></table><table class="sa-oi-bilgi"><caption class="sr-only">Sipariş</caption><tbody>${sag}</tbody></table>${karar}</div>
   </div></section>`;
-  const karsPanel = `<section class="panel sa-oi"><div class="panel-h"><h2>Karşılaştırma</h2><span class="cnt">${sutunlar.length} teklif</span></div><div class="panel-b stack">${karsTablo}</div></section>`;
-  return `<div class="sa-oi-yan">${onPanel}${karsPanel}</div>
-  <details class="adv sa-oi-ayrinti"><summary>Ayrıntılar: teklifler, ödeme, teslimat, geçmiş</summary><div class="stack">
-    ${r.award?.mode === "split" ? onayDagilimiHTML(r) : ""}
-    ${teklifKartlariHTML(r, ev, g.secilen, g.netTL)}
-    ${disarida.length ? `<p class="small muted">Değerlendirme dışı: ${disarida.map((x) => esc(supName(x.q)) + (x.q.compliant === false ? " (teknik uygun değil)" : " (fiyat girilmemiş)")).join(", ")}</p>` : ""}
-    ${faizUyarisi(ev.elig.filter((x) => x.c.faizYok).map((x) => x.q.currency))}
-    ${g.bekliyor ? `<h3>Onay geçmişi</h3>${gecmisHTML(r)}` : ""}${tabItems(r, true)}${tabLog(r)}
-  </div></details>${altCubuk}`;
+  const karsPanel = `<section class="panel sa-oi sa-oi-kars-panel"><div class="panel-h"><h2>Karşılaştırma</h2><span class="cnt">${sutunlar.length} teklif</span></div><div class="panel-b stack">${karsTablo}
+    ${disarida.length ? `<p class="xs muted">Değerlendirme dışı: ${disarida.map((x) => esc(supName(x.q)) + (x.q.compliant === false ? " (teknik uygun değil)" : " (fiyat girilmemiş)")).join(", ")}</p>` : ""}
+    ${faizUyarisi(ev.elig.filter((x) => x.c.faizYok).map((x) => x.q.currency))}</div></section>`;
+  return `<div class="sa-oi-yan">${onPanel}${karsPanel}</div>${altCubuk}`;
 }

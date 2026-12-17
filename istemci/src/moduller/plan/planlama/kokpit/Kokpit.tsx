@@ -203,6 +203,11 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   const duzenSec = useCallback((k: boolean): void => {
     sorguYaz((q) => { const y = new URLSearchParams(q); if (k) y.set('duzen', 'klasik'); else y.delete('duzen'); return y; });
   }, [sorguYaz]);
+  // 4568: Plan sırası tam sayfa (Gantt gizlenir, liste sayfayla kayar); adreste `?sira=tam`, geri tuşu ve yer imi çalışır.
+  const siraTam = sorgu.get('sira') === 'tam';
+  const siraTamSec = useCallback((t: boolean): void => {
+    sorguYaz((q) => { const y = new URLSearchParams(q); if (t) y.set('sira', 'tam'); else y.delete('sira'); return y; });
+  }, [sorguYaz]);
   const [butunTezgahlar, setButunTezgahlar] = useState(false);
   // 3493 b: liste düzeninin görünümü. Emirler: emir satırlı Gantt ağacı (açılır kapanır); Tezgâhlar: tezgâh tahtası; Siparişler: sipariş tablosu.
   const [ldGorunum, setLdGorunum] = useState<LdGorunum>('emir');
@@ -1244,8 +1249,9 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
               tasi={yazabilir && !tur && !salt ? tasiDene : null}
               bolAc={elleBolAc ? (isId, n) => { elleBolAc(isId); setBolParca(n); } : null}
               bolAcik={bolAdimi !== null && bolParca !== null ? { isId: bolAdimi, parca: bolParca } : null}
+              tam={siraTam} tamSec={siraTamSec}
             />
-            <section className="tc-pyq-bolum tc-pyq-bolum-plan tc-pyq-agac-bolum" aria-label="Emirler">
+            {!siraTam && <section className="tc-pyq-bolum tc-pyq-bolum-plan tc-pyq-agac-bolum" aria-label="Emirler">
               {sonucCubugu}
               <TabloAraci tablo={tablo} />
               {yolIzi}
@@ -1258,7 +1264,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
                 {...(gelenYanan ? { secimiKaldir: () => { setGelenYanan(null); } } : {})}
               />
               <Liste adimSayim={adimSayim} m={m} cx={cx} goz="S" emirler={emirSirali} sira={tablo.sira} secEmir={secEmir} secIs={secIs} zaman={zaman} sec={sec} sorunBildir={null} emirNotu={emirNotu} yanan={tur ? null : gelenYanan?.k ?? null} {...gelenListe} />
-            </section>
+            </section>}
             </>
           ) : karmaModu !== null ? (
             <KarmaGorunum key={`${ldGorunum}-${karmaModu}`} tur={ldGorunum} serit={karmaModu === 'zaman' ? 'zaman' : 'kart'} m={m} kartlar={listeKartlari} bilgiler={emirBilgisi} zaman={zaman} secIs={secIs} sec={sec} tasi={yazabilir && !tur && !salt ? tasiDene : null} />

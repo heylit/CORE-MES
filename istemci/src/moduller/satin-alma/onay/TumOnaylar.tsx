@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CokSatir, Dugme, FiltreCipleri, IsaretKutusu, OnayPenceresi, Rozet, Tablo, useIzgaraListesi, type SiraDegeri, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { CokSatir, FiltreCipleri, IsaretKutusu, OnayPenceresi, Rozet, Tablo, useIzgaraListesi, type SiraDegeri, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { approvalState, awardTotals, awardedQuoteFor, requiredApprover, supName } from '../merkez/calc.ts';
 import { kararVeren } from '../merkez/onaylayan.ts';
 import { S, nameOf } from '../merkez/store.ts';
@@ -8,6 +8,7 @@ import type { RequestItem } from '../merkez/tipler.ts';
 import { addDays, todayStr } from '../merkez/util.ts';
 import { gecmisSuz, onayGecmisi, type OnayDurumu, type OnayGecmisiSatiri, type OnayTuru } from './gecmis.ts';
 import { satirKarari, satirKarariVerilir, type SatirSonucu } from './satir-karari.ts';
+import { islemSutunu } from '../ekran/islem-sutunu.tsx';
 import './onay.css';
 
 const TUR_ADI: Record<OnayTuru, string> = { talep: 'Talep onayı', karar: 'Karar onayı', siparis: 'Sipariş onayı', degisiklik: 'Sipariş değişikliği' };
@@ -70,62 +71,56 @@ export function karsMetni(k: KalemBilgisi): string | null {
   if (k.diger === null) return 'Tek teklif';
   return k.tutar <= k.diger.tutar ? `En ucuz; sonraki teklif +${yuzde(k.diger.tutar, k.tutar)}` : `Daha ucuzu var: ${k.diger.ad} ${yuzde(k.tutar, k.diger.tutar)} ucuz`;
 }
+// 4539: tek satırda rozet ve fark; daha ucuz firmanın adı ipucunda ve CSV'de.
 function karsHucresi(k: KalemBilgisi) {
   if (k.tutar === null) return null;
   if (k.diger === null) return <Rozet ton="bilgi">Tek teklif</Rozet>;
   const ucuzu = k.tutar > k.diger.tutar;
   return (
-    <span className="sa-onay-kars">
-      <Rozet ton={ucuzu ? 'uyari' : 'tamam'}>{ucuzu ? 'Daha ucuzu var' : 'En ucuz'}</Rozet>
-      <span className="sa-onay-birim">{ucuzu ? `${k.diger.ad} ${yuzde(k.tutar, k.diger.tutar)} ucuz` : `sonraki teklif +${yuzde(k.diger.tutar, k.tutar)}`}</span>
+    <span className="sa-onay-kars" title={karsMetni(k) ?? undefined}>
+      <Rozet ton={ucuzu ? 'uyari' : 'tamam'}>{ucuzu ? 'Ucuzu var' : 'En ucuz'}</Rozet>
+      <span className="sa-onay-fark">{ucuzu ? `${yuzde(k.tutar, k.diger.tutar)} pahalı` : `sonraki +${yuzde(k.diger.tutar, k.tutar)}`}</span>
     </span>
   );
 }
 
+// 4539: her bilgi kendi sütununda, hücre tek satır (kalemin altında miktar yazılmaz). Sık bakılanlar önde: talep, kalem, miktar,
+// firma, tutar, karşılaştırma, durum; ötekiler sağda, İşlem sonda (4547).
 function sutunlar(simdi: number, kararAc: (s: OnayGecmisiSatiri, sonuc: SatirSonucu) => void, ilkMi: (s: Satir) => boolean): Sutun<Satir>[] {
   return [
-    // Telefon kartının başlığı bu hücredir: hangi kalemin satırı olduğu başlıkta görünür. Tabloda RFQ no ve talep eden aynı
-    // hücrede durur: İşlem sütunu (seçilen firmanın yanında) 768'de de ilk ekranda kalsın.
-    { anahtar: 'no', baslik: 'Talep', sirala: true, sabit: 'sol', kirilmaz: true, csv: (s) => s.talepNo, suzgecMetni: (s) => `${s.talepNo} ${talebi(s)?.rfqNo ?? ''} ${s.baslik}`,
+    // Telefon kartının başlığı bu hücredir: hangi kalemin satırı olduğu başlıkta görünür.
+    { anahtar: 'no', baslik: 'Talep', sirala: true, mono: true, kirilmaz: true, sabit: 'sol', csv: (s) => s.talepNo, suzgecMetni: (s) => `${s.talepNo} ${talebi(s)?.rfqNo ?? ''} ${s.baslik}`,
       hucre: (s) => (
         <span className="sa-onay-no-kap">
           <span className="sa-onay-no">{s.talepNo}</span>
-          {talebi(s)?.rfqNo ? <span className="sa-onay-no sa-onay-tablo-ek">{talebi(s)?.rfqNo}</span> : null}
-          {talebi(s)?.requester ? <span className="sa-onay-tablo-ek">{talebi(s)?.requester}</span> : null}
           <span className="sa-onay-kart-kalem">{s.k.kalem?.name ?? s.baslik}</span>
         </span>
       ) },
     { anahtar: 'kalem', baslik: 'Kalem', kes: true, kartta: false, csv: (s) => s.k.kalem?.name ?? s.baslik, suzgecMetni: (s) => s.k.kalem?.name ?? s.baslik,
-      hucre: (s) => (s.k.kalem
-        ? <span className="sa-onay-kisi">{s.k.kalem.name}<span className="sa-onay-vekaleten">{[miktar(s.k.kalem), s.k.kalem.spec].filter(Boolean).join(' · ')}</span></span>
-        : s.baslik) },
+      hucre: (s) => s.k.kalem?.name ?? s.baslik },
+    { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, csv: (s) => (s.k.kalem ? miktar(s.k.kalem) : null), hucre: (s) => (s.k.kalem ? miktar(s.k.kalem) : null) },
     // 4465: uzun firma unvanı tabloyu yana uzatmasın; tek satırda kısalır, tam adı ipucunda.
     { anahtar: 'firma', baslik: 'Seçilen firma', kes: true, kartta: true, csv: (s) => s.k.tedarikci, hucre: (s) => s.k.tedarikci },
-    // Onay talebin bütünüdür: düğmeler yalnız onayın ilk kalem satırında; öteki satırlar tıklanınca onayın içi açılır.
-    { anahtar: 'islem', baslik: 'İşlem', csv: false, suzgecsiz: true, kartta: true, kartTamSatir: true,
-      hucre: (s) => (ilkMi(s) && satirKarariVerilir(s) ? (
-        <span className="sa-onay-islem" onClick={(o) => { o.stopPropagation(); }}>
-          <Dugme tur="birincil" simge="check" onClick={() => { kararAc(s, 'onay'); }} aria-label={`Onayla: ${s.talepNo}`}>Onayla</Dugme>
-          <Dugme tur="tehlike" onClick={() => { kararAc(s, 'ret'); }} aria-label={`Reddet: ${s.talepNo}`}>Reddet</Dugme>
-        </span>
-      ) : <span />) },
-    { anahtar: 'kars', baslik: 'Karşılaştırma', kartta: true, csv: (s) => karsMetni(s.k), hucre: (s) => karsHucresi(s.k) },
-    { anahtar: 'tutar', baslik: 'Tutar (KDV hariç)', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, sirala: true, csv: (s) => (s.k.tutar === null ? null : String(Math.round(s.k.tutar))), hucre: (s) => (s.k.tutar === null ? null : (
-        <span className="sa-onay-tutar">{tl(s.k.tutar)}{s.k.birimTL !== null && <span className="sa-onay-birim">{tl2(s.k.birimTL)} / {s.k.kalem?.unit || 'birim'}</span>}</span>
-      )) },
+    // Başlık kısa: 1280'de Durum ilk ekranda kalsın; KDV hariç olduğu ipucunda ve onayın içinde yazılı.
+    { anahtar: 'tutar', baslik: 'Tutar', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, sirala: true, csv: (s) => (s.k.tutar === null ? null : String(Math.round(s.k.tutar))), hucre: (s) => (s.k.tutar === null ? null : <span title="KDV hariç">{tl(s.k.tutar)}</span>) },
+    { anahtar: 'kars', baslik: 'Karşılaştırma', kirilmaz: true, kartta: true, csv: (s) => karsMetni(s.k), hucre: (s) => karsHucresi(s.k) },
     { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, kartRozet: true, suzgecMetni: (s) => DURUM[s.durum].ad, csv: (s) => DURUM[s.durum].ad,
       hucre: (s) => <Rozet ton={DURUM[s.durum].ton}>{DURUM[s.durum].ad}</Rozet> },
-    { anahtar: 'talep-eden', baslik: 'Talep eden', kartta: true, csv: (s) => talebi(s)?.requester || null, hucre: (s) => talebi(s)?.requester || null },
+    { anahtar: 'birim-fiyat', baslik: 'Birim fiyat', hizala: 'sag', mono: true, kirilmaz: true, kartta: false, csv: (s) => (s.k.birimTL === null ? null : s.k.birimTL.toFixed(2)),
+      hucre: (s) => (s.k.birimTL === null ? null : `${tl2(s.k.birimTL) ?? ''} / ${s.k.kalem?.unit || 'birim'}`) },
+    { anahtar: 'ozellik', baslik: 'Özellik', kes: true, bossaGizle: true, kartta: false, csv: (s) => s.k.kalem?.spec || null, hucre: (s) => s.k.kalem?.spec || null },
+    { anahtar: 'talep-eden', baslik: 'Talep eden', kes: true, kartta: true, csv: (s) => talebi(s)?.requester || null, hucre: (s) => talebi(s)?.requester || null },
     { anahtar: 'rfq', baslik: 'RFQ no', mono: true, kirilmaz: true, kartta: true, csv: (s) => talebi(s)?.rfqNo ?? null, hucre: (s) => talebi(s)?.rfqNo ?? null },
-    { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, csv: (s) => (s.k.kalem ? miktar(s.k.kalem) : null), hucre: (s) => (s.k.kalem ? miktar(s.k.kalem) : null) },
     { anahtar: 'tur', baslik: 'Tür', kirilmaz: true, kartta: true, csv: (s) => TUR_ADI[s.tur], hucre: (s) => TUR_ADI[s.tur] },
-    { anahtar: 'karar-veren', baslik: 'Karar veren', suzgecMetni: (s) => kararKisisi(s), csv: (s) => kararKisisi(s),
-      hucre: (s) => (s.kararVerenAdi === null ? null : (
-        <span className="sa-onay-kisi">{s.kararVerenAdi}{s.vekaletenAdi !== null && <span className="sa-onay-vekaleten">vekaleten {s.vekaletenAdi} adına</span>}</span>
-      )) },
+    { anahtar: 'karar-veren', baslik: 'Karar veren', kes: true, suzgecMetni: (s) => kararKisisi(s), csv: (s) => kararKisisi(s), hucre: (s) => kararKisisi(s) },
     { anahtar: 'gereken', baslik: 'Gereken onay', kes: true, bossaGizle: true, kartta: false, hucre: gerekenOnay },
     { anahtar: 'karar', baslik: 'Tarih', mono: true, kirilmaz: true, sirala: true, csv: (s) => (s.karar === null ? null : new Date(s.karar).toISOString()), hucre: (s) => kararMetni(s, simdi) },
     { anahtar: 'not', baslik: 'Not', kes: true, bossaGizle: true, hucre: (s) => s.not || null },
+    // 4547: son sütun ortak İşlem; onay talebin bütünüdür, düğmeler yalnız onayın görünen ilk kalem satırında (4557 Talepler gibi).
+    islemSutunu<Satir>((s) => (ilkMi(s) && satirKarariVerilir(s) ? [
+      { etiket: 'Onayla', simge: 'check', ad: `Onayla: ${s.talepNo}`, yap: () => { kararAc(s, 'onay'); } },
+      { etiket: 'Reddet', simge: 'x', ton: 'ret', ad: `Reddet: ${s.talepNo}`, yap: () => { kararAc(s, 'ret'); } },
+    ] : [])),
   ];
 }
 // Tutar sıralaması onayın toplamına göredir: aynı onayın kalemleri ayrılmaz.
@@ -135,7 +130,7 @@ const SIRA: Readonly<Record<string, (s: Satir) => SiraDegeri>> = {
 
 // 4421, 4436 a: bekleyen ve verilmiş bütün onaylar tek tabloda (Onaylar sekmesi). Satırlar merkezin yüklediği taleplerden türer
 // (yeni uç yok). Bekleyen satırda Onayla ve Reddet küçük pencereyle karar verir (onayın içine girmeden); satır tıklanınca tam
-// ayrıntı açılır. İşlem sütunu seçilen firmanın yanındadır, sağa yapışık değil: ortak tablo yapışık sütunu sona taşır ve 1024 altında
+// ayrıntı açılır. Karar sütunu seçilen firmanın yanındadır, sağa yapışık değil: ortak tablo yapışık sütunu sona taşır ve 1024 altında
 // satırla akıtır, 768'de ilk ekranda kalmazdı. Varsayılan dönem son 30 gündür; bekleyen her zaman görünür.
 export function TumOnaylar() {
   const git = useNavigate();
@@ -166,7 +161,7 @@ export function TumOnaylar() {
   // Düğmeler onayın görünen ilk kalem satırında: süzme ilk kalemi gizlerse sonraki satıra geçer. Küme, hücreler çizilirken doludur.
   const ilkler = new Set<string>();
   const sut = sutunlar(Date.now(), kararAc, (s) => ilkler.has(s.satir));
-  const izgara = useIzgaraListesi<Satir>({ anahtar: 'sa-onaylar', sutunlar: sut, satirlar, siraDegeri: SIRA });
+  const izgara = useIzgaraListesi<Satir>({ anahtar: 'sa-onaylar', sutunlar: sut, satirlar, siraDegeri: SIRA, degerListesi: true });
   const gorulen = new Set<string>();
   for (const s of izgara.satirlar) if (!gorulen.has(s.anahtar)) { gorulen.add(s.anahtar); ilkler.add(s.satir); }
   const sayi = (d: OnayDurumu) => araliktaki.filter((s) => s.durum === d).length;

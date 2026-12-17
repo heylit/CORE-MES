@@ -21,7 +21,7 @@ import { logoTaslakKartDurumlari, malzemeOzetleri, malzemeSatinAlmaAyrintilari, 
 import { firmaAdlari, firmaOzeti } from '../musteri-tedarikci/disari.ts';
 import {
   ARSIVDE_DEGIL, UYGULA_KALEM_UYUMSUZ, arsivdeReddi, arsivReddi, silmeReddi, silmeYetkisiReddi, BIRIM_LISTEDE_YOK, FIRMA_YOK, NUMARA_UZUN, ONAYLANACAK_ISKONTO_YOK, ONAYLANACAK_TERMIN_YOK, SURUM_YOK, TEKLIF_YOK, aramaKalibi, fiyatReddi, firmaReddi, iskontoOnayiGerekir,
-  formMetniReddi, kartBaglamaReddi, kartsizSatirReddi, malzemeReddi, miktarReddi, onayHedefi, talepDuzenlemeReddi, talepKalemi, dortGozReddi, surumHedefi, surumDurumu, kabulSonrasiPlanReddi, yenidenKabulReddi, siparisUygulaReddi, teklifGecisReddi, teklifHedefi,
+  formMetniReddi, kartBaglamaReddi, kartsizSatirReddi, malzemeReddi, miktarReddi, onayHedefi, talepDuzenlemeReddi, talepKalemi, dortGozReddi, surumHedefi, surumDurumu, kabulSonrasiPlanReddi, yenidenKabulReddi, siparisUygulaReddi, teklifGecisReddi, teklifHedefi, kabulGeriAlmaReddi, kabulGeriAlmaHedefi,
   siparisBirimiFiyati, teklifSatisFiyati,
 } from './kurallar.ts';
 import type { TeklifKomutu } from './kurallar.ts';
@@ -313,6 +313,19 @@ export async function kabulEt(db: Db, kullanici: Kullanici, id: number, g: { sur
   await surumluYaz(db, id, () => sorgular.teklifDurumYaz(db, id, {
     hedef: surumDurumu(mevcut.durum, teklifHedefi('kabul')), surum: g.surum, kisiId: kullanici.id, not: null, kabulSurumu: g.surumNo, siparisId: null,
   }));
+  return teklifAyrintisi(db, id);
+}
+
+// 4576 a: müşteri kabulü gerekçeyle geri alınır. Kabul yalnız durumu yazdığı için geri almanın yan etkisi yoktur; siparişe dönmüş
+// teklifte bağlı sipariş iptal edilmiş olmalı (iptal emirleri ve tahsilatı zaten çözer), sipariş bağı boşalır, sipariş kaydı kalır.
+export async function kabulGeriAl(db: Db, kullanici: Kullanici, id: number, g: { surum: number; not: string }): Promise<TeklifAyrintisi> {
+  const mevcut = await kilitle(db, id);
+  const bagli = mevcut.siparis_id === null ? null : (await sorgular.siparisKilitle(db, mevcut.siparis_id))?.durum ?? null;
+  const ret = kabulGeriAlmaReddi(mevcut.durum, bagli);
+  if (ret !== null) throw gecersiz(ret);
+  const son = (await sorgular.teklifSurumleri(db, id)).at(-1);
+  const hedef = kabulGeriAlmaHedefi(son !== undefined && iskontoOnayiGerekir(son.iskonto_orani) && son.onaylayan_id === null);
+  await surumluYaz(db, id, () => sorgular.teklifKabulGeriAlYaz(db, id, { hedef, surum: g.surum, kisiId: kullanici.id, not: g.not }));
   return teklifAyrintisi(db, id);
 }
 

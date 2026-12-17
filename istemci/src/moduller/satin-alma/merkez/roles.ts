@@ -293,6 +293,6 @@ export function viewApproval(r: PurchaseRequest): string {
   const oneri = !r.siparisOnerisi ? "" : r.siparisOnerisi.tur === "siparis-degistir" ? degisiklikOnerisiHTML(r, onaylayabilir(), r.siparisOnerisi.onerenId === S.me?.id)
     : siparisOnerisiHTML(r, onaylayabilir(), r.siparisOnerisi.onerenId === S.me?.id);
   return back + baslikKisa + oneri + status + yeniden + (uyarilar.length ? `<div class="flags sa-oy-uyari" role="note">${uyarilar.join("")}</div>` : "")
-    + onayIciHTML({ r, ev, toplamTL: tt.totalTRY, netTL: tt.pvTRY, secilen, bekliyor, gerekenOnay: req?.role || "Limit tanımlı değil",
+    + onayIciHTML({ r, ev, toplamTL: tt.totalTRY, netTL: tt.pvTRY, bekliyor, gerekenOnay: req?.role || "Limit tanımlı değil",
       onaylayanlar: req ? onaylayabilecekler(settings(), req) : null, onerilenSecildi: chosenIsTop, gelis });
 }

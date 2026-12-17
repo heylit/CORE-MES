@@ -430,6 +430,6 @@ export const uclar = [
     yetki: 'saglik.ayrinti-oku',
     txDisi: true,
     cevap: smartesKontrolCevabi,
-    isle: () => servis.kontrol(ortamIstemcisi),
+    isle: ({ db }) => servis.kontrol(db, ortamIstemcisi),
   }),
 ];
