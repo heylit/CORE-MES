@@ -59,7 +59,10 @@ export const belgePdfDosyaAdi = (k: BelgePdfKaynagi): string => satinAlmaBelgeDo
 export const belgeOrtakDosyaYolu = (k: BelgePdfKaynagi): string =>
   `/satin-alma-talepleri/${encodeURIComponent(k.talepId)}/belgeler/${k.tur}/ortak-dosyaya-kaydet`;
 export function belgeyiOrtakDosyayaKaydet(k: BelgePdfKaynagi): void {
-  const govde = { firmaId: k.firmaId, ...(k.sartname === undefined ? {} : { sartname: k.sartname }) };
+  const govde = {
+    firmaId: k.firmaId, ...(k.sartname === undefined ? {} : { sartname: k.sartname }),
+    ...(k.taslak && Object.keys(k.taslak).length > 0 ? { taslak: k.taslak } : {}),
+  };
   void api.post(belgeOrtakDosyaYolu(k), govde, { istekKimligi: yeniIstekKimligi() }).catch(() => undefined);
 }
 

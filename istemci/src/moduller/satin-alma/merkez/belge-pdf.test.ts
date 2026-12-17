@@ -1,11 +1,12 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { pdfDosyaAdi } from '#paylasilan/pdf/belge-pdf.ts';
 import type { PurchaseRequest, Quote, Supplier } from './tipler.ts';
 import { DEFAULT_SETTINGS } from './constants.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import { S } from './store.ts';
 import { siparisListesi } from './calc.ts';
-import { belgeKagidiYolu, belgePdfDosyaAdi, belgePdfYolu, type BelgePdfKaynagi } from './belge-pdf.ts';
+import { api } from '../../../ortak/veri/api.ts';
+import { belgeKagidiYolu, belgePdfDosyaAdi, belgePdfYolu, belgeyiOrtakDosyayaKaydet, type BelgePdfKaynagi } from './belge-pdf.ts';
 import { teklifTalepBelgesi } from './teklif-talep-belgesi.ts';
 import { siparisEmriBelgesi } from '../ekran/Siparisler.tsx';
 
@@ -101,5 +102,17 @@ describe('Yazdır / PDF sunucu belgesi (4441)', () => {
     S.requests = { t1: talep({ status: 'ordered', quotes: [teklif('q1', '5')], award: karar('SP-ORN-1') }) };
     const emir = siparisEmriBelgesi(siparisListesi().find((s) => s.talepId === 't1')!, null, true)!.html;
     expect(kutu(emir, 'Tedarikçi')).toContain('Cari kodu: ORN-CARI-5');
+  });
+});
+
+// 4517 a + 4551: yan panelin metinleriyle indirilen form Ortak Dosyalar'a aynı metinlerle yazılır; boş taslak gövdeye girmez.
+describe('belgeyiOrtakDosyayaKaydet', () => {
+  it('taslak doluysa gövdede, boşsa yok', () => {
+    const post = vi.spyOn(api, 'post').mockResolvedValue({ kaydedildi: true });
+    const k = { tur: 'teklif-talebi' as const, talepId: 'ORN-t', firmaId: 7, no: 'RFQ-ORN-1' };
+    belgeyiOrtakDosyayaKaydet({ ...k, taslak: { giris: 'ORN giriş' } });
+    belgeyiOrtakDosyayaKaydet({ ...k, taslak: {} });
+    expect(post.mock.calls.map((c) => c[1])).toEqual([{ firmaId: 7, taslak: { giris: 'ORN giriş' } }, { firmaId: 7 }]);
+    post.mockRestore();
   });
 });

@@ -206,6 +206,12 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
     const genelAd = satinAlmaBelgeDosyaAdi('teklif-talebi', t.rfqNo ?? t.no, true);
     assert.deepEqual((await satirlar()).find((x) => x.ad === genelAd), { ad: genelAd, surum: 1 });
     assert.equal((await kaydetKomutu(c.sa, 'siparis-emri', null)).statusCode, 400);
+    // 4551: yan panelin metinleriyle indirilen form aynı metinlerle yazılır; farklı metin yeni sürüm, aynı metin yeni sürüm değil.
+    const panelli = () => istek(c.sa, 'POST', `/satin-alma-talepleri/${t.id}/belgeler/teklif-talebi/ortak-dosyaya-kaydet`, { firmaId: firmaA, taslak: { giris: 'ORN panel girişi' } });
+    tamam(await panelli());
+    tamam(await panelli());
+    assert.deepEqual((await satirlar()).find((x) => x.ad === `${tf} - ORN Tedarik A.pdf`), { ad: `${tf} - ORN Tedarik A.pdf`, surum: 2 });
+    assert.equal((await istek(c.sa, 'POST', `/satin-alma-talepleri/${t.id}/belgeler/teklif-talebi/ortak-dosyaya-kaydet`, { firmaId: firmaA, taslak: { genelSartlar: Array(11).fill('x') } })).statusCode, 400);
     assert.equal((await kaydetKomutu(c.talep, 'teklif-talebi', firmaA)).statusCode, 403);
     // Sipariş verilmeden Sipariş Emri üretilemez: komut 409, klasöre bir şey yazılmaz.
     assert.equal((await kaydetKomutu(c.sa, 'siparis-emri', firmaA)).statusCode, 409);

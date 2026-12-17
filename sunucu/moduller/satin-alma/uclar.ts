@@ -216,6 +216,7 @@ export const uclar = [
     parametre: satinAlmaBelgesiParametresi, govde: belgeOrtakDosyaGovdesi, cevap: belgeOrtakDosyaCevabi,
     isle: ({ db, kullanici, parametre, govde, denetimEki }) => belgeyiOrtakDosyayaYaz(db, kullanici, {
       tur: parametre.tur, talepId: parametre.id, firmaId: govde.firmaId, surum: null, sartname: govde.sartname !== false,
+      ...(govde.taslak ? { taslak: govde.taslak } : {}),
     }, denetimEki),
   }),
   // 4441 D8: pencerenin kâğıdı PDF'in modeliyle (ekran PDF'le aynı çizilir); yetki ve fiyat kuralı PDF ucuyla aynı.
