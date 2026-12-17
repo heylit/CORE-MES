@@ -10,6 +10,7 @@ import { hataMetni, korumaliPost, useStokKomutu } from './ortak.tsx';
 import { useStatuAdi } from './statu.ts';
 import { alOkutmasi } from './yerlestir-al.ts';
 import { cevaptakiTeslimler, useTeslimEtiketi } from './teslim-etiketi.tsx';
+import { useAcilanKartBildirimi } from './kart-bildirimi.tsx';
 
 // Okutarak al (soru 96 b): malzeme başka birindeyse alan kişi malzemeyi ve aldığı istasyonun etiketini okutur; kaynak onayı yoktur.
 // Telafi: kayıt işaretlidir, kaynak taraf bildirim alır ve süre bitene kadar itiraz eder. Sunucu iki kodu yeniden çözer.
@@ -34,7 +35,9 @@ export function OkutarakAl({ kutu, baslangic, gomulu = false, komut: ustKomut }:
     retry: false,
   });
   const etiketle = useTeslimEtiketi();
+  const kartiSoyle = useAcilanKartBildirimi('geliyor');
   const al = useStokKomutu((g: OkutarakAlGovdesi) => korumaliPost<TeslimCevabi>('/stok/teslim-kutusu/okutarak-al', g).then((c) => {
+    kartiSoyle(c.acilanKartlar);
     etiketle(cevaptakiTeslimler(c), { on: 'Alındı; malzeme istasyonunuza geçti. Kaynak istasyon bildirim aldı.' });
     return c;
   }), null, () => { setKimlik(yeniIstekKimligi()); setMiktar(''); setKodlar({ kod: '', yerKodu: '' }); });
