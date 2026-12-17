@@ -148,7 +148,7 @@ describe('Belge e-postası penceresi (4425 E6)', () => {
   });
 
   // 4441 madde 8-9 (KURGU Testler 10, 11, 15-18).
-  it('Test 10: özellik kapalı: neden ve Bildirim ayarları bağlantısı, Gönder pasif; PDF indir ve E-posta programında aç çalışır, yazma yok', async () => {
+  it('Test 10: özellik kapalı: neden ve Bildirim ayarları bağlantısı, Gönder pasif; PDF indir ve E-posta programında aç çalışır, e-posta yazılmaz (4517: PDF Ortak Dosyalara yazılır)', async () => {
     const istekler = sunucuKur({ [`GET ${YOL}?firmaId=7`]: () => json(200, { ...HAZIRLIK, acik: false, engel: 'Belge e-postası kapalı.' }), [`GET ${YOL}/gecmis?firmaId=7`]: () => json(200, { gonderimler: [] }) });
     pencereAc();
     const not = await screen.findByRole('note');
@@ -158,7 +158,11 @@ describe('Belge e-postası penceresi (4425 E6)', () => {
     vi.spyOn(aktarim, 'ikiliOku').mockResolvedValue(new Uint8Array([37, 80, 68, 70]));
     fireEvent.click(screen.getByRole('button', { name: 'PDF indir' }));
     await waitFor(() => { expect(kaydet).toHaveBeenCalledWith(new Uint8Array([37, 80, 68, 70]), HAZIRLIK.belge.ad, 'application/pdf'); });
-    expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
+    // 4517 a: tek yazma indirilen PDF'in Ortak Dosyalar kaydıdır (tekrar korumalı); e-posta yazılmaz. Sunucu 404 dönse de indirme bozulmaz.
+    await waitFor(() => { expect(istekler.filter((i) => i.yontem === 'POST').map((i) => i.yol)).toEqual([`/satin-alma-talepleri/${TALEP}/belgeler/teklif-talebi/ortak-dosyaya-kaydet`]); });
+    const kayit = istekler.find((i) => i.yontem === 'POST');
+    expect(kayit?.govde).toEqual({ firmaId: 7 });
+    expect(kayit?.kimlik).not.toBeNull();
   });
 
   // mailto ek taşıyamaz: belge varken "E-posta programında aç" PDF ve seçili eklerle taslak dosyası (.eml) indirir; gönderim yazılmaz.

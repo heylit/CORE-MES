@@ -259,6 +259,13 @@ export const URETIM_EMIRLERI_AYARLARI = {
     aciklama: `Durdur: planda makine başka işe ayrılmışken giriş yazılmaz. Uyarıyla geç: giriş yazılır.`,
     degistirenEkran: ELLE_GIRISI_EKRANI,
   },
+  // 4560 (karar 17.12 madde 3): Üretim akışının fason satırında gidiş, önceki adımın sayılanını aşabilir; aşan kadar parça istasyonda eksiye düşer.
+  'uretim-emirleri.elle-engel-fason-gidis-asimi': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'uyar', secenekler: ELLE_KIPLERI,
+    baslik: 'Elle üretim girişi: önceki adımda sayılmamış parça fasona gidiyor',
+    aciklama: `Durdur: fasona en çok önceki adımın sağlam sayılanı gider. Uyarıyla geç: gidiş onayla yazılır; istasyonda olmayan parça orada eksiye düşer, firmaya tam adet gider. Önceki adım sonradan sayılınca eksi kapanır.`,
+    degistirenEkran: ELLE_GIRISI_EKRANI,
+  },
   // 4471 (kullanıcı 14.12): Üretim Hazırlık'tan gönderirken eksik bilgi. Kurulumda Uyarır; hangi türde gerektiğini Hazırlık şablonu söyler.
   // İstasyon ve rota girdisi bu satırlardan bağımsız her etkide durdurur (#1257, #1372).
   'uretim-emirleri.gonderme-adim': {

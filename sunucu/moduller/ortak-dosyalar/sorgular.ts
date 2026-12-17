@@ -35,13 +35,13 @@ export async function klasorEkle(
   db: Db,
   k: {
     ustId: number | null; ad: string; adAnahtari: string; ozelYetki: boolean; kisiId: number;
-    kaynakTur?: string | null; kaynakId?: number | null; topluIs?: string | null;
+    kaynakTur?: string | null; kaynakId?: number | null; kaynakAnahtar?: string | null; topluIs?: string | null;
   },
 ): Promise<number> {
   const satir = await db.tek<{ id: number }>(
-    `INSERT INTO ortak_dosyalar_klasor (ust_id, ad, ad_anahtari, ozel_yetki, olusturan_kisi_id, kaynak_tur, kaynak_id, toplu_is)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-    [k.ustId, k.ad, k.adAnahtari, k.ozelYetki, k.kisiId, k.kaynakTur ?? null, k.kaynakId ?? null, k.topluIs ?? null],
+    `INSERT INTO ortak_dosyalar_klasor (ust_id, ad, ad_anahtari, ozel_yetki, olusturan_kisi_id, kaynak_tur, kaynak_id, kaynak_anahtar, toplu_is)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+    [k.ustId, k.ad, k.adAnahtari, k.ozelYetki, k.kisiId, k.kaynakTur ?? null, k.kaynakId ?? null, k.kaynakAnahtar ?? null, k.topluIs ?? null],
   );
   if (satir === null) throw new Error('Klasör eklenemedi.');
   return satir.id;
@@ -133,6 +133,15 @@ export function dosyaOku(db: Db, klasorId: number, dosyaId: number): Promise<Dos
 // Aynı adlı etkin dosya; yeni sürüm eklenirken satır kilitlenir (aynı anda iki yükleme aynı sırayı almasın).
 export function etkinDosyaKilitle(db: Db, klasorId: number, adAnahtari: string): Promise<{ id: number } | null> {
   return db.tek('SELECT id FROM ortak_dosyalar_dosya WHERE klasor_id = $1 AND ad_anahtari = $2 AND NOT arsiv FOR UPDATE', [klasorId, adAnahtari]);
+}
+
+export function etkinDosya(db: Db, klasorId: number, adAnahtari: string): Promise<{ id: number } | null> {
+  return db.tek('SELECT id FROM ortak_dosyalar_dosya WHERE klasor_id = $1 AND ad_anahtari = $2 AND NOT arsiv', [klasorId, adAnahtari]);
+}
+
+// 4517: etkin dosyanın son sürümünün içerik özeti (aynı içerik ikinci kez yazılmasın).
+export function sonSurumOzeti(db: Db, dosyaId: number): Promise<{ ozet: string } | null> {
+  return db.tek('SELECT ozet FROM ortak_dosyalar_surum WHERE dosya_id = $1 ORDER BY sira DESC LIMIT 1', [dosyaId]);
 }
 
 export async function dosyaEkle(
@@ -232,9 +241,14 @@ export function surumBoyutuYaz(db: Db, surumId: number, boyut: number): Promise<
 
 export function kaynakKlasoru(db: Db, tur: string, id: number | null): Promise<{ id: number; ad: string; arsiv: boolean } | null> {
   return db.tek(
-    'SELECT id, ad, arsiv FROM ortak_dosyalar_klasor WHERE kaynak_tur = $1 AND COALESCE(kaynak_id, 0) = COALESCE($2::int, 0)',
+    'SELECT id, ad, arsiv FROM ortak_dosyalar_klasor WHERE kaynak_tur = $1 AND COALESCE(kaynak_id, 0) = COALESCE($2::int, 0) AND kaynak_anahtar IS NULL',
     [tur, id],
   );
+}
+
+// 4517: kimliği uuid olan kaydın (satın alma talebi) klasörü.
+export function anahtarliKaynakKlasoru(db: Db, tur: string, anahtar: string): Promise<{ id: number; ad: string; arsiv: boolean } | null> {
+  return db.tek('SELECT id, ad, arsiv FROM ortak_dosyalar_klasor WHERE kaynak_tur = $1 AND kaynak_anahtar = $2::uuid', [tur, anahtar]);
 }
 
 // Üst düzeyde aynı adlı kişi klasörü (kök açılırken; Risk K1).
@@ -275,27 +289,34 @@ export async function sablonYaz(db: Db, hedef: 'siparis' | 'proje', adlar: reado
   );
 }
 
+// Açılamayan satırın kimliği: kayıt kimliği (int) ya da satın alma talebinde uuid (4517); ikisi ayrı sütundadır.
+export type AcilamayanKimligi = number | string;
+const kimlikSutunlari = (id: AcilamayanKimligi): [number | null, string | null] => (typeof id === 'number' ? [id, null] : [null, id]);
+const KIMLIK_ESIT = 'kaynak_tur = $1 AND kaynak_id IS NOT DISTINCT FROM $2::int AND kaynak_anahtar IS NOT DISTINCT FROM $3::uuid';
+
 export function acilamayanYaz(
-  db: Db, a: { tur: string; id: number; neden: string; zincir: unknown; kisiId: number },
+  db: Db, a: { tur: string; id: AcilamayanKimligi; neden: string; zincir: unknown; kisiId: number },
 ): Promise<unknown> {
   return db.sorgu(
-    `INSERT INTO ortak_dosyalar_acilamayan (kaynak_tur, kaynak_id, neden, zincir, kisi_id) VALUES ($1, $2, $3, $4::jsonb, $5)
-     ON CONFLICT (kaynak_tur, kaynak_id) DO UPDATE SET neden = EXCLUDED.neden, zincir = EXCLUDED.zincir, kisi_id = EXCLUDED.kisi_id, zaman = now()`,
-    [a.tur, a.id, a.neden.slice(0, 500), JSON.stringify(a.zincir), a.kisiId],
+    `INSERT INTO ortak_dosyalar_acilamayan (kaynak_tur, kaynak_id, kaynak_anahtar, neden, zincir, kisi_id) VALUES ($1, $2, $3, $4, $5::jsonb, $6)
+     ON CONFLICT (kaynak_tur, COALESCE(kaynak_id, 0), COALESCE(kaynak_anahtar, '00000000-0000-0000-0000-000000000000'::uuid))
+     DO UPDATE SET neden = EXCLUDED.neden, zincir = EXCLUDED.zincir, kisi_id = EXCLUDED.kisi_id, zaman = now()`,
+    [a.tur, ...kimlikSutunlari(a.id), a.neden.slice(0, 500), JSON.stringify(a.zincir), a.kisiId],
   );
 }
 
-export function acilamayanSil(db: Db, tur: string, id: number): Promise<unknown> {
-  return db.sorgu('DELETE FROM ortak_dosyalar_acilamayan WHERE kaynak_tur = $1 AND kaynak_id = $2', [tur, id]);
+export function acilamayanSil(db: Db, tur: string, id: AcilamayanKimligi): Promise<unknown> {
+  return db.sorgu(`DELETE FROM ortak_dosyalar_acilamayan WHERE ${KIMLIK_ESIT}`, [tur, ...kimlikSutunlari(id)]);
 }
 
-export function acilamayanOku(db: Db, tur: string, id: number): Promise<{ zincir: unknown } | null> {
-  return db.tek('SELECT zincir FROM ortak_dosyalar_acilamayan WHERE kaynak_tur = $1 AND kaynak_id = $2 FOR UPDATE', [tur, id]);
+export function acilamayanOku(db: Db, tur: string, id: AcilamayanKimligi): Promise<{ zincir: unknown; kisiId: number } | null> {
+  return db.tek(`SELECT zincir, kisi_id AS "kisiId" FROM ortak_dosyalar_acilamayan WHERE ${KIMLIK_ESIT} FOR UPDATE`, [tur, ...kimlikSutunlari(id)]);
 }
 
-export function acilamayanlar(db: Db): Promise<{ tur: 'firma' | 'siparis' | 'proje'; id: number; neden: string; zincir: unknown; zaman: string }[]> {
+export function acilamayanlar(db: Db): Promise<{ tur: 'firma' | 'siparis' | 'proje' | 'rfq' | 'satin-alma-talebi'; id: AcilamayanKimligi; neden: string; zincir: unknown; zaman: string }[]> {
   return db.sorgu(
-    `SELECT kaynak_tur AS tur, kaynak_id AS id, neden, zincir, ${zamanMetni('zaman')} AS zaman FROM ortak_dosyalar_acilamayan ORDER BY zaman DESC LIMIT 200`,
+    `SELECT kaynak_tur AS tur, COALESCE(to_jsonb(kaynak_id), to_jsonb(kaynak_anahtar)) AS id, neden, zincir, ${zamanMetni('zaman')} AS zaman
+     FROM ortak_dosyalar_acilamayan ORDER BY zaman DESC LIMIT 200`,
   );
 }
 

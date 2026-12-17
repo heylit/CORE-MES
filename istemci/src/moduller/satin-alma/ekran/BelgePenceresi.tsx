@@ -5,7 +5,7 @@ import { Dugme, DurumKutusu, Pencere } from '../../../ortak/arayuz/index.ts';
 import { kaydet } from '../../../ortak/veri/dosya-aktarimi.ts';
 import type { SatinAlmaBelgesiKagidiCevabi, TeklifFormuTaslagi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
 import { api } from '../../../ortak/veri/api.ts';
-import { belgeKagidiYolu, belgePdfAl, type BelgePdfKaynagi, type HazirBelge } from '../merkez/belge-pdf.ts';
+import { belgeKagidiYolu, belgePdfAl, belgeyiOrtakDosyayaKaydet, type BelgePdfKaynagi, type HazirBelge } from '../merkez/belge-pdf.ts';
 import { printDoc } from '../merkez/docs.ts';
 import { kagidiOlcekle } from '../merkez/istek-formu.ts';
 import { SURE, cagri } from '../talep/ortak.ts';
@@ -82,8 +82,10 @@ export function BelgePenceresi({ baslik, html: belge, kapat, eposta, yazdirildi,
     bekliyorYaz(true);
     hataYaz(null);
     try {
-      const d = await belgePdfAl(siparisEmri && sartnameli !== undefined ? { ...pdf, sartname: sartnameli } : teklifFormu ? { ...pdf, taslak } : pdf);
+      const kaynak = siparisEmri && sartnameli !== undefined ? { ...pdf, sartname: sartnameli } : teklifFormu ? { ...pdf, taslak } : pdf;
+      const d = await belgePdfAl(kaynak);
       kaydet(d.veri, d.dosyaAdi, 'application/pdf');
+      belgeyiOrtakDosyayaKaydet(kaynak);
       yazdirildi?.();
     } catch (h) {
       hataYaz(h);

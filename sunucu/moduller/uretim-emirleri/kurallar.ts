@@ -786,6 +786,14 @@ export function fasonGidisIhlali(f: FasonDurumu, adet: number): string | null {
   return fasonOrtak(f) ?? (f.gonderilen + adet > f.gonderilebilir ? FASON_GIDIS_ASIMI : null);
 }
 
+// 4560 (karar 17.12 madde 3): Üretim akışının fason satırında gönderilebilir adedi aşan kısım (önceki adımda sayılmamış parça). Yalnız bu
+// aşım elle engeldir; fason olmayan, sırası gelmemiş ya da bitmiş iş bugünkü gibi durur.
+export function fasonGidisAsimi(f: FasonDurumu, adet: number): number {
+  return Math.max(0, Math.min(adet, f.gonderilen + adet - f.gonderilebilir));
+}
+export const fasonGidisAsimMetni = (f: FasonDurumu, adet: number): string =>
+  `Önceki adımın sağlamı ${String(f.gonderilebilir)}, daha önce giden ${String(f.gonderilen)}; ${String(fasonGidisAsimi(f, adet))} adet önceki adımda sayılmadan fasona gider, istasyonda eksiye düşer.`;
+
 const hesabiKapanan = (f: FasonDurumu): number => f.donenSaglam + f.donenHurda + (f.firmadaHatali ?? 0);
 
 // Dönen (sağlam + hurda) ve GKK'da firmada kalmış sayılan toplam gönderileni aşamaz.

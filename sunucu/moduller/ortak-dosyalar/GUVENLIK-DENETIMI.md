@@ -32,6 +32,7 @@ YETKI = `ortak-dosyalar.yetki-ver` (yalnız yönetici rolü; Risk K4 a: yeni iş
 | `POST /ortak-dosyalar/ayarlar/kok-ac` | YETKI; tekrar korumalı | bir kez; aynı adlı kökte 409; düzeyler 2067-5 a | KK-9 |
 | `POST /ortak-dosyalar/ayarlar/sablon` | YETKI | ad şeması, tekil | KK-6 |
 | `POST /ortak-dosyalar/ayarlar/acilamayan/:tur/:id/yeniden-dene` | YETKI | yalnız listedeki satır; yoksa 404 | KK-8 |
+| `POST /ortak-dosyalar/ayarlar/acilamayan/satin-alma-talebi/:talepId/yeniden-dene` | YETKI | talep kimliği uuid; yalnız listedeki satır, yoksa 404; ilk yazan kişi adına tekrar (içerik onun) | SA-6 |
 | `GET /ortak-dosyalar/ayarlar/mevcut` | YETKI | yalnız sayı | KK-11 |
 | `POST /ortak-dosyalar/ayarlar/mevcut/ac` | YETKI; tekrar korumalı | kök şart; onaylanan sayı değişmişse 409; grup 100; toplu iş kimliği | KK-11 |
 | `POST /ortak-dosyalar/ayarlar/toplu/:topluIs/arsivle`, `/arsivden-cikar` | YETKI | yalnız o toplu işin klasörleri; dosyalı klasör atlanır; yoksa 404 | KK-11 |
@@ -50,3 +51,9 @@ YETKI = `ortak-dosyalar.yetki-ver` (yalnız yönetici rolü; Risk K4 a: yeni iş
 | Ayar `ortak-dosyalar.silme-dort-goz` | `ayarlar.yaz` (genel uç; Sistem Ayarları > Onay kuralları) | denetime yazılır | OD-36 |
 
 - Silme yazıları satır kilidi altında; kilitli satırda arşiv ve sürüm yeniden denetlenir. Defter satırı ve denetim kaydı silinmez.
+
+## Satın alma klasörü (kart 4517, karar a)
+- Ağaç: kök `satin-alma-kok` (anahtarsız), altında `satin-alma-talebi` (talep uuid'i `kaynak_anahtar`'da). Yalnız satın alma modülü `disari.ts` ile yazar; kişi bu ağaçta klasör açamaz, dosya yalnız sistem yazmasıyla gelir.
+- Kitle: düzey o anki fiyat hakkından (`satin-alma.fiyat-oku`, `yaz`, `onayla`; satin-alma `FIYAT_GOREN_ISLEMLER` ile eşit, SA-9); hakkı olmayan 404, satır eklemek hak vermez, rolü düşen erişimi kaybeder (SA-4, SA-5). Yönetici yönetir.
+- Yazma hatası satın alma işlemini durdurmaz (kayıt noktası); açılamayan satırı ve yeniden dene ucu kalır (SA-6). Aynı özet yeni sürüm açmaz (SA-3). İptal edilen talebin klasörü arşivlenir, geri alınınca çıkar (SA-7).
+

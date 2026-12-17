@@ -387,7 +387,9 @@ export function UretimAkisi({ ara }: { ara: string }) {
   // onaylanan taslak (4275), yalnız o engelOnayi ile gider.
   // 4560: fason satırı iki komutla yazılır, ikisi de bugünkü uçlar: önce gidiş (Fasona gönder), sonra dönüş (Mal kabul fason dönüşü,
   // hizmet sipariş satırıyla). Biri reddedilirse öteki yazılmış kalır; satır hangisinin yazıldığını söyler, tekrar Kaydet yalnız kalanı yazar.
-  const fasonYaz = async (t: Taslak): Promise<void> => {
+  // 4560 D2: gidiş engelOnayi taşır; gönderilebilir aşımında sunucu Uyarıyla geç'te 409 elleEngelleri döner, satır "Onaylayıp yaz" gösterir.
+  // Kesin retten sonra gidişin istek kimliği yenilenir: onaylı istek yeni kimlikle gider.
+  const fasonYaz = async (t: Taslak, onay: boolean): Promise<void> => {
     const e = emirBul(t.d.emir)!;
     const a = adimBul(t.d.emir, t.d.adim)!;
     const n = fasonAdetleri(t.d)!;
@@ -395,7 +397,8 @@ export function UretimAkisi({ ara }: { ara: string }) {
     const yaz = (x: FasonDurumu) => { f = x; setTaslaklar((l) => l.map((y) => (y.anahtar === t.anahtar ? { ...y, fason: x } : y))); };
     const yol = `/adimli-emirler/${String(e.id)}/is-emirleri/${String(a.id)}`;
     if (n.giden > 0 && !f.gidisYazildi) {
-      const c = await tekrarKorumaliGonder((d) => api.post<FasonHareketiCevabi>(`${yol}/fason-gidis`, { adet: n.giden }, d), { istekKimligi: f.gidisKimligi });
+      const c = await tekrarKorumaliGonder((d) => api.post<FasonHareketiCevabi>(`${yol}/fason-gidis`, { adet: n.giden, engelOnayi: onay }, d), { istekKimligi: f.gidisKimligi })
+        .catch((h: unknown) => { yaz({ ...f, gidisKimligi: hatadanSonraKimlik(h, f.gidisKimligi) }); throw h; });
       yaz({ ...f, gidisYazildi: true });
       if ((c.tasinamayan ?? 0) > 0) bildirim.bildir('hata', tasinamayanUyarisi(e.no, c.tasinamayan!));
     }
@@ -436,13 +439,14 @@ export function UretimAkisi({ ara }: { ara: string }) {
         const z = t.duzelt;
         if (fasonSatiri(t)) {
           try {
-            await fasonYaz(t);
+            await fasonYaz(t, t.anahtar === onayli);
             fasonlar += 1;
             setTaslaklar((l) => l.filter((x) => x.anahtar !== t.anahtar));
           } catch (h) {
             const ileti = h instanceof ApiHatasi || h instanceof AgHatasi || !(h instanceof Error) ? hataIletisi(h, 'Fason satırı yazılamadı.') : h.message;
-            setTaslaklar((l) => l.map((x) => (x.anahtar === t.anahtar ? { ...x, sunucu: ileti } : x)));
-            bildirim.bildir('hata', ileti);
+            const engeller = elleEngelleri(h);
+            setTaslaklar((l) => l.map((x) => (x.anahtar === t.anahtar ? { ...x, sunucu: ileti, engeller } : x)));
+            bildirim.bildir(engeller === null ? 'hata' : 'bilgi', ileti);
             break;
           }
           continue;

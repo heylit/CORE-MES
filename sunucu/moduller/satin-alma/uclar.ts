@@ -20,6 +20,8 @@ import * as servis from './servis.ts';
 import * as istekFormu from './teklif-istek-formu.ts';
 import { satinAlmaBelgesiDosyasi, satinAlmaBelgesiKagidi, teklifFormuKaydet } from './belge-pdf.ts';
 import { sartnameDosyasi, sartnameEki, sartnameEkiBagla, sartnameEkiKaldir } from './sartname-eki.ts';
+import { belgeyiOrtakDosyayaYaz, belgeyiOrtakDosyayaYazmayiDene } from './ortak-dosya-kaydi.ts';
+import { belgeOrtakDosyaCevabi, belgeOrtakDosyaGovdesi } from '#paylasilan/sozlesme/satin-alma-ortak-dosya.ts';
 import {
   belgeEpostasiGecmisiCevabi, belgeEpostasiGonderGovdesi, belgeEpostasiHazirligiCevabi, belgeEpostasiSorgusu, belgeEpostasiTaslagiCevabi, satinAlmaBelgesiParametresi,
   satinAlmaBelgesiKagidiCevabi,
@@ -208,6 +210,15 @@ export const uclar = [
     sorgu: satinAlmaBelgesiSorgusu, cevap: ikiliCevap,
     isle: ({ db, kullanici, parametre, sorgu }) => satinAlmaBelgesiDosyasi(db, kullanici, { tur: parametre.tur, talepId: parametre.id, firmaId: sorgu.firmaId ?? null, surum: sorgu.surum ?? null, sartname: sorgu.sartname !== 'hayir', ...(sorgu.taslak ? { taslak: sorgu.taslak } : {}) }),
   }),
+  // 4517 a: indirilen PDF talebin Ortak Dosyalar klasörüne de yazılır (GET yazamaz; istemci indirme bitince çağırır). Yetki PDF ucuyla aynı.
+  uc({
+    yontem: 'POST', yol: '/satin-alma-talepleri/:id/belgeler/:tur/ortak-dosyaya-kaydet', yetki: 'satin-alma.yaz', tekrarKorumali: true,
+    parametre: satinAlmaBelgesiParametresi, govde: belgeOrtakDosyaGovdesi, cevap: belgeOrtakDosyaCevabi,
+    isle: ({ db, kullanici, parametre, govde, denetimEki }) => belgeyiOrtakDosyayaYaz(db, kullanici, {
+      tur: parametre.tur, talepId: parametre.id, firmaId: govde.firmaId, surum: null, sartname: govde.sartname !== false,
+      ...(govde.taslak ? { taslak: govde.taslak } : {}),
+    }, denetimEki),
+  }),
   // 4441 D8: pencerenin kâğıdı PDF'in modeliyle (ekran PDF'le aynı çizilir); yetki ve fiyat kuralı PDF ucuyla aynı.
   uc({
     yontem: 'GET', yol: '/satin-alma-talepleri/:id/belgeler/:tur/kagit', yetki: 'satin-alma.yaz', parametre: satinAlmaBelgesiParametresi,
@@ -234,13 +245,23 @@ export const uclar = [
   uc({
     yontem: 'POST', yol: '/satin-alma-talepleri/:id/belge-epostasi/:tur/gonder', yetki: 'satin-alma.yaz', tekrarKorumali: true,
     parametre: satinAlmaBelgesiParametresi, govde: belgeEpostasiGonderGovdesi, cevap: belgeEpostasiGecmisiCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => belgeEpostasiGonder(db, kullanici, parametre.tur, parametre.id, govde),
+    // 4517 a: gönderilen belge Ortak Dosyalar'a da yazılır; yazılamazsa gönderim sürer (açılamayan listesi).
+    isle: async ({ db, kullanici, parametre, govde, denetimEki }) => {
+      const c = await belgeEpostasiGonder(db, kullanici, parametre.tur, parametre.id, govde);
+      await belgeyiOrtakDosyayaYazmayiDene(db, kullanici, { tur: parametre.tur, talepId: parametre.id, firmaId: govde.firmaId, surum: govde.surum, sartname: govde.sartname !== false }, denetimEki);
+      return c;
+    },
   }),
-  // Gönderilemezken kişinin kendi programında açacağı ekli taslak (.eml); okuma gibidir, kayıt değiştirmez (yüklenen dosyanın geçici bağı dışında).
+  // Gönderilemezken kişinin kendi programında açacağı ekli taslak (.eml); talep kaydını değiştirmez (yüklenen dosyanın geçici bağı dışında).
+  // 4517 a: taslaktaki belge Ortak Dosyalar'a da yazılır; aynı içerik ikinci kez yazılmaz, yazılamazsa taslak yine iner.
   uc({
     yontem: 'POST', yol: '/satin-alma-talepleri/:id/belge-epostasi/:tur/taslak', yetki: 'satin-alma.yaz',
     parametre: satinAlmaBelgesiParametresi, govde: belgeEpostasiGonderGovdesi, cevap: belgeEpostasiTaslagiCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => belgeEpostasiTaslagi(db, kullanici, parametre.tur, parametre.id, govde),
+    isle: async ({ db, kullanici, parametre, govde, denetimEki }) => {
+      const c = await belgeEpostasiTaslagi(db, kullanici, parametre.tur, parametre.id, govde);
+      await belgeyiOrtakDosyayaYazmayiDene(db, kullanici, { tur: parametre.tur, talepId: parametre.id, firmaId: govde.firmaId, surum: govde.surum, sartname: govde.sartname !== false }, denetimEki);
+      return c;
+    },
   }),
   // 3574-1, S2 a: siparişi satın almayı yazan verir; onaya düşen sipariş öneri olarak bekler. Para kararıdır: gövde fiyatla denetime girer (kart #212).
   uc({
@@ -382,7 +403,7 @@ export const uclar = [
   uc({
     yontem: 'POST', yol: '/satin-alma-talepleri/:id/teklifler/:teklifId/ek-bagla', yetki: 'satin-alma.yaz', tekrarKorumali: true,
     parametre: teklifEkiParametresi, govde: teklifEkiGovdesi, cevap: teklifEkleriCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => servis.teklifEkiBagla(db, kullanici, parametre.id, parametre.teklifId, govde),
+    isle: ({ db, kullanici, parametre, govde, denetimEki }) => servis.teklifEkiBagla(db, kullanici, parametre.id, parametre.teklifId, govde, denetimEki),
   }),
   uc({
     yontem: 'POST', yol: '/satin-alma-talepleri/:id/teklifler/:teklifId/ekler/:ozet/kaldir', yetki: 'satin-alma.yaz',
