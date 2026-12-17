@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Dugme, DurumKutusu, Pencere } from '../../../ortak/arayuz/index.ts';
 import { kaydet } from '../../../ortak/veri/dosya-aktarimi.ts';
 import type { SatinAlmaBelgesiKagidiCevabi, TeklifFormuTaslagi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
-import { api, ApiHatasi } from '../../../ortak/veri/api.ts';
+import { api } from '../../../ortak/veri/api.ts';
 import { belgeKagidiYolu, belgePdfAl, type BelgePdfKaynagi, type HazirBelge } from '../merkez/belge-pdf.ts';
 import { printDoc } from '../merkez/docs.ts';
 import { kagidiOlcekle } from '../merkez/istek-formu.ts';
@@ -70,7 +70,8 @@ export function BelgePenceresi({ baslik, html: belge, kapat, eposta, yazdirildi,
   useEffect(() => { const z = setTimeout(() => { gecikmeliYaz(taslak); }, 400); return () => { clearTimeout(z); }; }, [taslak]);
   useEffect(() => { taslakYaz({}); gecikmeliYaz({}); }, [anahtar]);
   const [form, formYaz] = useState<PanelFormu | null | 'yok'>(null);
-  const formBildir = useCallback((m: PanelFormu | null) => { formYaz(m ?? 'yok'); }, []);
+  // Metin okunamazsa (yetki yok, kâğıt alınamadı) panel gösterilmez; okunmuş form sonraki bir kâğıt hatasıyla kaybolmaz (yazılanlar kalır).
+  const formBildir = useCallback((m: PanelFormu | null) => { formYaz((o) => m ?? (o === null || o === 'yok' ? 'yok' : o)); }, []);
   useEffect(() => { formYaz(null); }, [anahtar]);
   // Kalem kaydı olunca yandaki kâğıt sunucudan yeniden alınır (PDF'e basılacak hâli).
   const [kagitSurumu, kagitSurumuYaz] = useState(0);
@@ -127,7 +128,7 @@ export function BelgePenceresi({ baslik, html: belge, kapat, eposta, yazdirildi,
 
 // 4441 D8: sunucu belgesi olan pencerede kâğıt PDF'in modelinden aynı çiziciyle çizilir (ekran = PDF). Talep değişince (Düzenle'de
 // kayıt, ekrandaki kâğıt değişir) yeniden alınır. Sunucu belgesi yoksa ekrandaki HTML kâğıt.
-// null: kâğıdı okuma yetkisi yok (403; ör. yalnız onaylayan, satın almada yazamaz); panel gösterilmez, kâğıt yedekle açılır.
+// null: form metni okunamadı (403 yetki yok, ör. yalnız onaylayan; ya da kâğıt alınamadı); panel gösterilmez, kâğıt yedekle açılır.
 type MetinBildir = (m: PanelFormu | null) => void;
 function BelgeKagit({ pdf, html, etiket, surum = 0, metinler }: { pdf: BelgePdfKaynagi | null; html: string; etiket: string; surum?: number; metinler?: MetinBildir }) {
   const yedek = <BelgeKagidi html={html} etiket={etiket} />;
@@ -146,9 +147,9 @@ function SunucuKagidi({ kaynak, html, etiket, yedek, surum, metinler }: { kaynak
       .then((c) => {
         // Beklenmeyen cevapta (eski sunucu) kâğıt beklemede kalmasın: yedek kâğıda düşer.
         if (typeof c !== 'object' || c === null || !('kagit' in c)) throw new Error('Kâğıt cevabı tanınmadı.');
-        if (canli) { cevapYaz(c); if (c.metinler && c.ayarMetinleri) metinler?.({ metinler: c.metinler, ayar: c.ayarMetinleri, formSurum: c.formSurum ?? null }); }
+        if (canli) { cevapYaz(c); metinler?.(c.metinler && c.ayarMetinleri ? { metinler: c.metinler, ayar: c.ayarMetinleri, formSurum: c.formSurum ?? null } : null); }
       })
-      .catch((h: unknown) => { if (canli) { hataYaz(h); if (h instanceof ApiHatasi && h.durum === 403) metinler?.(null); } });
+      .catch((h: unknown) => { if (canli) { hataYaz(h); metinler?.(null); } });
     return () => { canli = false; };
   }, [yol, html, surum, metinler]);
   return <Kagit kagit={cevap?.kagit ?? null} logo={cevap?.logo ?? null} etiket={etiket} yedek={yedek} hata={hata} />;
