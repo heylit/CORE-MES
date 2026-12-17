@@ -122,7 +122,7 @@ export function BelgePenceresi({ baslik, html: belge, kapat, eposta, yazdirildi,
               <div className="sa-belge-kagit-kabi"><BelgeKagit pdf={pdfTaslakli} html={html} etiket={`${baslik} ön izlemesi`} surum={kagitSurumu} metinler={formBildir} /></div>
             </div>
           )
-          : <BelgeKagit pdf={pdf} html={html} etiket={`${baslik} ön izlemesi`} />)}
+          : <BelgeKagit pdf={pdf} html={html} etiket={`${baslik} ön izlemesi`} sartnameli={siparisEmri && sartnameli !== false} />)}
       </div>
     </Pencere>
   );
@@ -132,12 +132,13 @@ export function BelgePenceresi({ baslik, html: belge, kapat, eposta, yazdirildi,
 // kayıt, ekrandaki kâğıt değişir) yeniden alınır. Sunucu belgesi yoksa ekrandaki HTML kâğıt.
 // null: form metni okunamadı (403 yetki yok, ör. yalnız onaylayan; ya da kâğıt alınamadı); panel gösterilmez, kâğıt yedekle açılır.
 type MetinBildir = (m: PanelFormu | null) => void;
-function BelgeKagit({ pdf, html, etiket, surum = 0, metinler }: { pdf: BelgePdfKaynagi | null; html: string; etiket: string; surum?: number; metinler?: MetinBildir }) {
+// sartnameli (4581): Sipariş Emri'nde şartname formu seçiliyse sayfaları kâğıdın arkasında gösterilir (PDF'teki gibi).
+function BelgeKagit({ pdf, html, etiket, surum = 0, metinler, sartnameli = false }: { pdf: BelgePdfKaynagi | null; html: string; etiket: string; surum?: number; metinler?: MetinBildir; sartnameli?: boolean }) {
   const yedek = <BelgeKagidi html={html} etiket={etiket} />;
   if (pdf === null) return yedek;
-  return <SunucuKagidi kaynak={pdf} html={html} etiket={etiket} yedek={yedek} surum={surum} metinler={metinler} />;
+  return <SunucuKagidi kaynak={pdf} html={html} etiket={etiket} yedek={yedek} surum={surum} metinler={metinler} sartnameli={sartnameli} />;
 }
-function SunucuKagidi({ kaynak, html, etiket, yedek, surum, metinler }: { kaynak: BelgePdfKaynagi; html: string; etiket: string; yedek: ReactNode; surum: number; metinler?: MetinBildir | undefined }) {
+function SunucuKagidi({ kaynak, html, etiket, yedek, surum, metinler, sartnameli }: { kaynak: BelgePdfKaynagi; html: string; etiket: string; yedek: ReactNode; surum: number; metinler?: MetinBildir | undefined; sartnameli: boolean }) {
   const [cevap, cevapYaz] = useState<SatinAlmaBelgesiKagidiCevabi | null>(null);
   const [hata, hataYaz] = useState<unknown>(null);
   const yol = belgeKagidiYolu(kaynak);
@@ -154,14 +155,15 @@ function SunucuKagidi({ kaynak, html, etiket, yedek, surum, metinler }: { kaynak
       .catch((h: unknown) => { if (canli) { hataYaz(h); metinler?.(null); } });
     return () => { canli = false; };
   }, [yol, html, surum, metinler]);
-  return <Kagit kagit={cevap?.kagit ?? null} logo={cevap?.logo ?? null} etiket={etiket} yedek={yedek} hata={hata} />;
+  return <Kagit kagit={cevap?.kagit ?? null} ek={sartnameli ? cevap?.sartname ?? null : null} logo={cevap?.logo ?? null} etiket={etiket} yedek={yedek} hata={hata} />;
 }
 
 // Yüklü şartnameyi okur (yazar ve ayarcı okuyabilir); yüklüyse kutu açık gelir. Okunamazsa seçim gösterilmez, sunucu varsayılanı geçer.
 function SiparisSartnamesi({ bildir }: { bildir: (x: boolean | undefined) => void }) {
   const durum = useQuery({ queryKey: ['satin-alma', 'siparis-emri-sartnamesi'] as const, queryFn: () => cagri.get('/satin-alma-siparis-emri-sartnamesi', SURE) });
   const [secili, seciliYaz] = useState(true);
-  const sartname = durum.data?.dosya ?? null;
+  // 4581: şartname formu (metin yazılmışsa) yüklü PDF'in önüne geçer; basılan odur.
+  const sartname = durum.data?.form ?? durum.data?.dosya ?? null;
   useEffect(() => { bildir(sartname === null ? undefined : secili); }, [sartname, secili, bildir]);
   useEffect(() => () => { bildir(undefined); }, [bildir]);
   return durum.data ? <SartnameSecimi sartname={sartname} secili={secili} sec={seciliYaz} /> : null;

@@ -192,6 +192,64 @@ export function siparisEmriKagidi(g: SiparisEmriGirdisi, a: SiparisEmriAyari, lo
   };
 }
 
+// --- Genel Satınalma Şartnamesi (4581) ---------------------------------------------------------------------------------------
+
+export type SartnameFormuAyari = NonNullable<TeklifIstekFormuIcerigi['sartnameFormu']>;
+export const BOS_SARTNAME_FORMU: SartnameFormuAyari = { baslik: '', dokNo: '', revTarihi: '', revNo: '', bolum: '', kisaAd: '', metin: '' };
+// Şartname metnindeki firma adları sabit yazılmaz: {FIRMA} kurum unvanı (Sistem Ayarları), {FIRMA_KISA} şartnamenin kısa adı.
+export const SARTNAME_YER_TUTUCULARI = ['{FIRMA}', '{FIRMA_KISA}'] as const;
+export const sartnameKisaAdi = (s: Pick<SartnameFormuAyari, 'kisaAd'>, kurum: string): string => s.kisaAd?.trim() || kurum.trim().split(/\s+/u)[0] || '';
+/** Yer tutucuları doldurur; kurum unvanı girilmemişse "kurum" sözü yazılır (satır düşmez, şartname maddesi kaybolmaz). */
+export function sartnameMetniDoldur(metin: string, kurum: string, kisa: string): string {
+  const unvan = kurum.trim() || 'kurum';
+  return metin.replaceAll('{FIRMA_KISA}', kisa.trim() || unvan).replaceAll('{FIRMA}', unvan);
+}
+export const SARTNAME_VARSAYILAN_BASLIK = 'GENEL SATINALMA ŞARTNAMESİ';
+// Madde başlığı: "1- SİPARİŞ", "5-ÖDEME", "12. FESİH" gibi numarayla başlayan kısa satır.
+const MADDE_BASLIGI = /^\d{1,3}\s*[-.)]\s*\S.{0,78}$/u;
+// "**" ile başlayan satır kalın paragraftır (şartnamenin giriş cümleleri gibi).
+const KALIN = /^\*\*\s*/;
+
+/** Şartname metninden kâğıt blokları: her dolu satır bir paragraf, madde başlığı ardından gelen paragrafla aynı blokta. */
+export function sartnameBloklari(metin: string): FormBlogu[] {
+  const bloklar: FormBlogu[] = [];
+  let baslik: string | null = null;
+  for (const ham of metin.replace(/\r\n?/g, '\n').split('\n')) {
+    const satir = ham.trim();
+    if (satir === '') continue;
+    if (MADDE_BASLIGI.test(satir)) {
+      if (baslik !== null) bloklar.push({ tur: 'paragraf', parcalar: [], baslik });
+      baslik = satir;
+      continue;
+    }
+    const kalin = KALIN.test(satir);
+    const parca = { metin: satir.replace(KALIN, ''), ...(kalin ? { kalin: true } : {}) };
+    // Maddenin devam paragrafı bir öncekine yakın durur; madde başlığı ve ilk paragraf bloğu öncekinden ayrık.
+    bloklar.push({ tur: 'paragraf', parcalar: [parca], ...(baslik === null ? (bloklar.length > 0 ? { aralik: 0.6 } : {}) : { baslik }) });
+    baslik = null;
+  }
+  if (baslik !== null) bloklar.push({ tur: 'paragraf', parcalar: [], baslik });
+  return bloklar;
+}
+
+// Şartnamenin sonundaki imza alanı (referans şartnamedeki gibi): alıcı kurum adına ve satıcı / tedarikçi, yan yana; çerçeveler aynı çizgide.
+const sartnameImzasi = (kurum: string): FormBlogu => ({ tur: 'kutular', kutular: [
+  { baslik: 'Alıcı', ogeler: [{ tur: 'ad', metin: kurum.trim() === '' ? ' ' : `${kurum.trim()} adına` }, { tur: 'form', satirlar: [{ etiket: 'Yetkili adı soyadı / Unvanı' }, { etiket: 'Tarih' }] }, { tur: 'bosluk', yukseklik: 1 }, { tur: 'cerceve', yukseklik: 14, etiket: 'Kaşe / İmza' }] },
+  { baslik: 'Satıcı / Tedarikçi', ogeler: [{ tur: 'form', satirlar: [{ etiket: 'Firma unvanı' }, { etiket: 'Yetkili adı soyadı / Unvanı' }, { etiket: 'Tarih' }] }, { tur: 'bosluk', yukseklik: 1 }, { tur: 'cerceve', yukseklik: 14, etiket: 'Kaşe / İmza' }] },
+] });
+
+/** Şartnamenin kâğıdı: Sipariş Emri'nin bandı ve alt bilgisiyle, kalem tablosu yok, sonunda imza alanı; metin boşsa null (şartname formu basılmaz). */
+export function sartnameKagidi(s: SartnameFormuAyari | null | undefined, se: Pick<BelgeBandi, 'gizlilik' | 'uyari'>, logo: BelgeLogosu | null, kurum = ''): FormKagidi | null {
+  if (!s || s.metin.trim() === '') return null;
+  const baslik = s.baslik.trim() || SARTNAME_VARSAYILAN_BASLIK;
+  return {
+    belgeAdi: baslik, baslik, bant: { dokNo: s.dokNo, revTarihi: s.revTarihi, revNo: s.revNo, gizlilik: se.gizlilik, uyari: uyariDoldur(se.uyari, { FIRMA: kurum }) }, logo,
+    kunye: s.bolum.trim() === '' ? [] : [['Bölüm', s.bolum]],
+    giris: [], sutunlar: [], satirlar: [], toplamEtiketSutunu: 0, toplamlar: [],
+    alt: [...sartnameBloklari(sartnameMetniDoldur(s.metin, kurum, sartnameKisaAdi(s, kurum))), sartnameImzasi(kurum)], devamAlt: 'Devamı sonraki sayfada',
+  };
+}
+
 // 4537: kullanıcının referans Teklif Talep Formu. Kurulumdaki ilk şablon (göç 20261119181500) iki sayfalık eski düzendi; o metinler
 // değiştirilmeden duruyorsa okumada referansın karşılığı verilir (kayıt yeniden yazılmaz, kullanıcının yazdığı metin olduğu gibi kalır).
 // Gizlilik, alt bilgi uyarısı ve genel şartlar boşsa referanstaki gelir (Sipariş Emri'ndeki gibi, 4422); doküman no ve revizyon kurumun
