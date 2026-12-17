@@ -314,6 +314,8 @@ export async function malzemePartiBakiyeleri(db: Db, malzemeIdler: readonly numb
   return tekil.length === 0 ? [] : sorgular.malzemePartiBakiyeleri(db, tekil);
 }
 export const acikNcrPartiCozucusu = (cozucu: servis.AcikNcrPartiCozucusu): void => servis.acikNcrPartiCozucusuKaydet(cozucu);
+// 4592: Depo işleri "Rafa yerleştir" satırının GKK açıklaması Kalite Merkezi'nin özetinden (kablolamadaki bağ).
+export const rafaGkkOzetiCozucusu = (cozucu: servis.RafaGkkOzetiCozucusu | null): void => servis.rafaGkkOzetiCozucusuKaydet(cozucu);
 // Ters yöndeki haberlerin karşılığı: uretim-emirleri ve sevkiyat stoğu ithal edemez; bağı sunucu/kablolama.ts kurar. Olay komutla
 // aynı işlemde gelir; stoğun reddi komutu da geri alır.
 type Ilk<F> = F extends (db: Db, olay: infer O) => unknown ? O : never;

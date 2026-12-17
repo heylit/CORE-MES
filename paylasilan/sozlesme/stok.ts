@@ -880,6 +880,23 @@ export const tasimaGovdesi = z.object({
   aciklama: bosOlabilir(200),
 });
 export type TasimaGovdesi = z.input<typeof tasimaGovdesi>;
+// 4592: kabul alanındaki kullanılabilir lotun (serbest ya da şartlı) bakiye satırı rafa taşınır; kalite durumu aynı kalır, eksiye düşmez.
+export const rafaYerlestirGovdesi = z.object({
+  bakiyeId: kimlik,
+  hedefKonumId: kimlik,
+  miktar: miktarSemasi,
+  aciklama: bosOlabilir(200),
+});
+export type RafaYerlestirGovdesi = z.input<typeof rafaYerlestirGovdesi>;
+// Pencerenin bilgisi: lot, kabul alanı, kullanılabilir miktar (yoldaki teslime ayrılan düşülmüş) ve göz önerisi (DEP-34; yoksa null).
+export const rafaYerlestirCevabi = z.object({
+  bakiyeId: z.number().int(), malzemeId: z.number().int(), malzemeAd: z.string().nullable(), birim: z.string().nullable(),
+  lotNo: z.string().nullable(), konumId: z.number().int(), konumKod: z.string(), kaliteDurumu: z.enum(KALITE_DURUMLARI), miktar: ondalikMetinSemasi,
+  oneri: z.object({ konumId: z.number().int(), kod: z.string() }).nullable(),
+  // Rafa yerleştirilemiyorsa nedeni (kabul alanında değil, kalite kararı bekliyor, red); pencere düğmeyi kapatır.
+  engel: z.string().nullable(),
+});
+export type RafaYerlestirCevabi = z.output<typeof rafaYerlestirCevabi>;
 // Statü değişimi (#1108, STK-S1): aynı konumda kaynak statüden hedef statüye transfer hareketi; null serbesttir. Eksiye düşmez.
 export const statuDegistirGovdesi = z.object({
   malzemeId: kimlik,
@@ -2288,7 +2305,7 @@ export type GozOzetleriCevabi = z.output<typeof gozOzetleriCevabi>;
 // "okunamadı" olarak döner, sayısı uydurulmaz.
 export const IS_TURLERI = ['mal_kabul', 'sevk', 'transfer', 'istek', 'teslim', 'fason', 'sayim', 'uyari'] as const;
 export type IsTuru = (typeof IS_TURLERI)[number];
-export const IS_EYLEMLERI = ['kabul-et', 'sevk-et', 'transfer-et', 'teslim-et', 'say', 'incele'] as const;
+export const IS_EYLEMLERI = ['kabul-et', 'sevk-et', 'transfer-et', 'teslim-et', 'say', 'rafa-yerlestir', 'incele'] as const;
 export type IsEylemiAnahtari = (typeof IS_EYLEMLERI)[number];
 export const IS_TONLARI = ['bilgi', 'uyari', 'hata', 'tamam', 'pasif'] as const;
 export const islerCevabi = z.object({

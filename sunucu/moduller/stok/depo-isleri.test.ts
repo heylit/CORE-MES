@@ -110,11 +110,11 @@ describe('stok depo işleri satırları (gerçek PostgreSQL, örnek veri)', { ti
       aciklama: '', durum: '', ton: 'bilgi', zaman: null, eylemler: [{ anahtar: 'kabul-et', kayitId: 1 }, { anahtar: 'incele', kayitId: 1 }],
     }]])) as Record<IsKaynagi, () => Promise<IsSatiri[]>>;
     const c = await vt().tx((db) => servis.isler(db, yalniz, sahte));
-    assert.deepEqual(c.satirlar.map((s) => s.ozet).sort(), ['istek', 'pano', 'sayim', 'toplama']);
+    assert.deepEqual(c.satirlar.map((s) => s.ozet).sort(), ['istek', 'pano', 'rafa', 'sayim', 'toplama']);
     assert.ok(c.satirlar.every((s) => s.eylemler.every((e) => e.anahtar === 'incele')));
-    assert.equal(Object.values(c.sayilar).reduce((a, b) => a + b, 0), 4);
+    assert.equal(Object.values(c.sayilar).reduce((a, b) => a + b, 0), 5);
     const tam = await vt().tx((db) => servis.isler(db, depocu, sahte));
-    assert.ok(tam.satirlar.length > 4);
+    assert.ok(tam.satirlar.length > 5);
   });
 
   test('T7: iptal edilen istek sonraki okumada listeden düşer', async () => {
