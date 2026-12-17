@@ -131,6 +131,10 @@ function GrupAyrintisi({ g, yetkiler, kapat }: { g: Grup; yetkiler: { kart: bool
     enabled: yetkiler.al && g.yokSayildi === null,
   });
   const projeId = proje === '' ? undefined : proje === 'yok' ? null : Number(proje);
+  // Elle seçim pencerenin CORE projesi alanında görünür (eşleşme bilgisi yerine emrin açılacağı proje).
+  const elleProje = projeId === undefined ? undefined : projeId === null ? null : projeler.data?.projeler.find((p) => p.id === projeId);
+  const coreProjeMetni = elleProje === undefined ? (g.coreProje === null ? (g.projeBilgisi ?? YOK) : `${g.coreProje.kod} - ${g.coreProje.ad}`)
+    : elleProje === null ? 'Projesiz (elle seçildi)' : `Elle seçilen: ${elleProje.kod} - ${elleProje.ad}`;
   const al = useCoreaAl(kapat);
   const karar = useEksikKarari(kapat);
   const bagla = useMutation({
@@ -179,7 +183,7 @@ function GrupAyrintisi({ g, yetkiler, kapat }: { g: Grup; yetkiler: { kart: bool
         {g.takipNo === null ? null : <div><dt>Takip no</dt><dd>{g.takipNo}</dd></div>}
         <div><dt>CORE kartı</dt><dd>{g.kart === null ? 'Bağlı değil' : `${g.kart.kod}${g.kart.ad === null ? '' : ` - ${g.kart.ad}`}`}</dd></div>
         <div><dt>SmartES projesi</dt><dd>{g.smartesProje ?? YOK}</dd></div>
-        <div><dt>CORE projesi</dt><dd>{g.coreProje === null ? (g.projeBilgisi ?? YOK) : `${g.coreProje.kod} - ${g.coreProje.ad}`}</dd></div>
+        <div><dt>CORE projesi</dt><dd>{coreProjeMetni}</dd></div>
         <div><dt>Adet · termin</dt><dd>{`${sayiMetni(g.adet)} · ${g.termin === null ? YOK : zamanMetni(g.termin)}`}</dd></div>
       </dl>
       {kartEksik && (yetkiler.kart ? (
@@ -280,7 +284,7 @@ export function SmartesEksikTablosu() {
     { anahtar: 'kart', baslik: 'CORE kartı', kes: true, hucre: (g) => (g.kart === null ? null : g.kart.kod) },
     { anahtar: 'smartesProje', baslik: 'SmartES projesi', mono: true, kirilmaz: true, bossaGizle: true, hucre: (g) => g.smartesProje },
     {
-      anahtar: 'coreProje', baslik: 'CORE projesi', kes: true, bossaGizle: true, csv: (g) => g.coreProje?.kod ?? g.projeBilgisi ?? '',
+      anahtar: 'coreProje', baslik: 'CORE projesi', kes: true, bossaGizle: true, kartta: true, csv: (g) => g.coreProje?.kod ?? g.projeBilgisi ?? '',
       hucre: (g) => (g.coreProje !== null ? g.coreProje.kod : g.projeBilgisi === null ? null : <span className="tc-sm-not" title={g.projeBilgisi}>Eşleşmedi</span>),
     },
     { anahtar: 'op', baslik: 'Operasyonlar', kes: true, hucre: (g) => g.satirlar.map((s) => s.operasyon ?? '?').join(', ') },

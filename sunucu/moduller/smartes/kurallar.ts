@@ -683,8 +683,9 @@ export function satirProjeKodu(s: TabloSatiri, projeler: SmartesProjeleri | null
 }
 
 // Grubun SmartES projesi: satırlardaki tek proje kodu; farklı kodlar varsa null (projesiz açılır, bilgi döner).
+// Karşılaştırma CORE'un proje kodu kuralıyla (projeKoduIleBul: tr büyük harf, İ -> I): "orn.pi" ile "ORN.PI" aynı projedir.
 export function grupProjeKodu(satirlar: readonly { proje: string | null; silindi?: boolean }[]): { kod: string | null; farkli: boolean } {
-  const kodlar = new Set(satirlar.flatMap((x) => (x.silindi === true || x.proje === null || x.proje.trim() === '' ? [] : [x.proje.trim().toLocaleUpperCase('tr')])));
+  const kodlar = new Set(satirlar.flatMap((x) => (x.silindi === true || x.proje === null || x.proje.trim() === '' ? [] : [x.proje.trim().toLocaleUpperCase('tr').replaceAll('İ', 'I')])));
   if (kodlar.size > 1) return { kod: null, farkli: true };
   const ilk = satirlar.find((x) => x.silindi !== true && x.proje !== null && x.proje.trim() !== '');
   return { kod: ilk?.proje?.trim() ?? null, farkli: false };

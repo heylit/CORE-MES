@@ -784,6 +784,8 @@ describe('4531 D2: iş emri aynası kuralları', () => {
     assert.deepEqual(grupProjeKodu([{ proje: ' orn.p1' }, { proje: null }, { proje: 'ORN.P2', silindi: true }]), { kod: 'orn.p1', farkli: false });
     assert.deepEqual(grupProjeKodu([{ proje: 'ORN.P1' }, { proje: 'orn.p2' }]), { kod: null, farkli: true });
     assert.deepEqual(grupProjeKodu([{ proje: 'ORN.P1' }, { proje: 'orn.p1 ' }]), { kod: 'ORN.P1', farkli: false });
+    // Risk d3 notu 1: CORE kod kuralıyla aynı (İ -> I); orn.pi ile ORN.PI tek projedir.
+    assert.deepEqual(grupProjeKodu([{ proje: 'orn.pi' }, { proje: 'ORN.PI' }]), { kod: 'orn.pi', farkli: false });
     assert.equal(aynaSatiriOku({ WORKORDER_NO: 'ORN-1' }, new Map()), null);
     assert.equal(aynaSatiriOku({ ID: '3', WORKORDER_NO: '  ' }, new Map()), null);
     const s = aynaSatiriOku({ ID: '3', WORKORDER_NO: 'ORN-1 ', TOTAL_QUANTITY: '12,5', PRODUCED_QUANTITY: '-1', ISDONE: 'true' }, new Map());

@@ -142,6 +142,8 @@ describe("SmartES'te eksik (4556)", () => {
     const ikinci = within(pencere).getByLabelText('Emrin projesi') as HTMLSelectElement;
     await waitFor(() => { expect(ikinci.options.length).toBe(3); });
     fireEvent.change(ikinci, { target: { value: '7' } });
+    expect(within(pencere).getByText('Elle seçilen: ORN.P7 - ORN proje')).toBeTruthy();
+    expect(within(pencere).queryByText("SmartES projesi ORN.YOK CORE'da yok; projesiz açılır.")).toBeNull();
     fireEvent.click(within(pencere).getByRole('button', { name: 'CORE’a al' }));
     await waitFor(() => { expect(istekler.find((i) => i.yol === '/smartes/eksik-emirler/ORN-IE-7/al')?.govde).toEqual({ elle: [], malzemeId: null, projeId: 7 }); });
   });
