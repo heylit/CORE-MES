@@ -8,6 +8,8 @@ export { logodaKullanilanMalzemeKodlari } from './servis.ts';
 // 2116 (kararlar 2116-2 a, 2116-3 c): malzemeler "Logo'dan gelenler" listesini aynadan okur, Logo'dan alınan kartın kod eşlemesini yazar;
 // stok Logo toplamını karşılaştırma ve açılış devri için okur. Hepsini sunucu/kablolama.ts bağlar; yetki denetlemezler.
 export { logodakiMalzemeKartlari, logodakiMalzemeOzeti, logodakiStokToplamlari, malzemeEslemesiYaz, tmiStokKodlari } from './servis.ts';
+// 4596: açılış sayımı Logo farkı (tek ambar). Yetki denetlemez; çağıran stok.sayim-onayla ister.
+export { logoAmbarStokAynasi, type LogoAmbarStokAynasi } from './servis.ts';
 export type { LogoAynaOzeti } from './servis.ts';
 export type { CariOkumasi, LogoCariAynasi } from './servis.ts';
 export { logodakiCariAynasi } from './servis.ts';

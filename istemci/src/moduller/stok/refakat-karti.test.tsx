@@ -136,6 +136,8 @@ describe('Okut\'tan açılan kart kendiliğinden basılmaz (4404 D5)', () => {
     await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/refakat-partileri/ac')).toBe(true));
     await new Promise((r) => setTimeout(r, 100));
     expect(istekler.filter((i) => i.yol === BAS_YOLU)).toHaveLength(0);
+    // Açılan kartın penceresine geçilir (Bas oradadır); açma penceresi kapanır.
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Refakat kartına geç' })).toBeNull());
   });
 });
 

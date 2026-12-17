@@ -1,12 +1,12 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type {
-  AcilisKarti, AcilisKartlariCevabi, AcilisOturumu, AcilisSatirCevabi, AcilisSatirGovdesi, AcilisSatiri, AcilisSayimiCevabi, AcilisSayimlariCevabi,
+  AcilisKarti, AcilisKartlariCevabi, AcilisLogoFarkiCevabi, AcilisOturumu, AcilisSatirCevabi, AcilisSatirGovdesi, AcilisSatiri, AcilisSayimiCevabi, AcilisSayimlariCevabi,
   DepolarCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
 import {
-  Dugme, FormEylemleri, FormHucre, FormIzgara, Girdi, Kart, Menu, OnayPenceresi, OzetSeridi, Rozet, SayiKarti, Secim, Tablo, useBildirim, useMalzemeLogoSecimi, type Sutun,
+  Dugme, FormEylemleri, FormHucre, FormIzgara, Girdi, Kart, Menu, OnayPenceresi, OzetSeridi, Rozet, SayiKarti, Secim, Sekmeler, Tablo, useBildirim, useMalzemeLogoSecimi, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
@@ -15,7 +15,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import { AramaSecici } from './AramaSecici.tsx';
 import { miktarMetni, zamanMetni } from './gorunum.ts';
 import { KonumSecici, type KonumSecimi } from './KonumSecici.tsx';
-import { hataMetni, korumaliPost, SayfaBasi } from './ortak.tsx';
+import { hataMetni, korumaliPost, SayfaBasi, useIslem } from './ortak.tsx';
 import './stok.css';
 
 // 4596 B (tek ekran): depo sıfırdan sayılır. Her palet kendi lot no'sunu alır ve malzeme etiketiyle basılır; tedarikçi lotu ortak alandır,
@@ -34,12 +34,19 @@ export function AcilisSayimi() {
   const o = useQuery({ queryKey: OTURUMLAR, queryFn: () => api.get<AcilisSayimlariCevabi>('/stok/acilis-sayimlari') });
   const acik = (o.data?.oturumlar ?? []).filter((x) => x.durum === 'acik');
   const oturum = depoId === null ? (acik.length === 1 ? acik[0] : undefined) : acik.find((x) => x.depoId === depoId);
+  // M9 kör sayım: Logo farkını yalnız sayım onaylayan görür; sayan sekmeyi görmez (uç da 403 verir).
+  const farkGorur = useIslem('stok.sayim-onayla');
+  const bolum: 'sayim' | 'fark' = p.get('bolum') === 'fark' ? 'fark' : 'sayim';
   return (
     <section className="tc-stok tc-stok-isler">
       <SayfaBasi baslik="Açılış sayımı" alt={oturum ? <OturumBasligi o={oturum} /> : 'Depo sıfırdan sayılır; her palete etiket basılır.'} />
       {o.isError && <p role="alert">{hataMetni(o.error)}</p>}
       {o.data && !oturum && <Baslat acik={acik} depoId={depoId} sec={(id) => setP({ depo: String(id) }, { replace: true })} />}
-      {oturum && <Sayim oturumId={oturum.id} />}
+      {oturum && farkGorur && (
+        <Sekmeler etiket="Açılış sayımı bölümleri" secili={bolum} sec={(b) => setP((q) => { const y = new URLSearchParams(q); if (b === 'fark') y.set('bolum', 'fark'); else y.delete('bolum'); return y; }, { replace: true })}
+          sekmeler={[{ anahtar: 'sayim', baslik: 'Sayım', simge: 'pallet' }, { anahtar: 'fark', baslik: 'Logo farkı', simge: 'chart' }]} />
+      )}
+      {oturum && (bolum === 'fark' && farkGorur ? <LogoFarki oturumId={oturum.id} /> : <Sayim oturumId={oturum.id} />)}
     </section>
   );
 }
@@ -218,6 +225,52 @@ function KartSecici({ deger, degistir }: { deger: Form; degistir: (arama: string
         {metin !== null && <div className="tc-stok-secici-logo">{logo.bolum(metin)}</div>}
       </div>
       {logo.pencere}
+    </>
+  );
+}
+
+type FarkSatiri = AcilisLogoFarkiCevabi['satirlar'][number];
+const FARK_ROZETI: Record<FarkSatiri['durum'], ReactNode> = {
+  esit: <Rozet ton="tamam">Eşit</Rozet>, fark: <Rozet ton="uyari">Fark var</Rozet>, sayilmadi: <Rozet ton="hata">Sayılmadı</Rozet>, 'logoda-yok': <Rozet ton="pasif">Logo'da yok</Rozet>,
+};
+const farkMetni = (f: string | null) => (f === null ? null : f.startsWith('-') || f === '0' ? miktarMetni(f) : `+${miktarMetni(f)}`);
+const FARK_SUTUNLARI: Sutun<FarkSatiri>[] = [
+  { anahtar: 'kod', baslik: 'Malzeme', hucre: (f) => <div>{f.ad ?? f.kod}<div className="tc-stok-alt">{f.birim ? `${f.kod} · ${f.birim}` : f.kod}</div></div>, csv: (f) => `${f.ad ?? ''} · ${f.kod}`, kartta: true, kartTamSatir: true },
+  // Durum malzemenin hemen yanında, birim kodun yanında: 768'de dar tabloda sütunlar sağa itilip kesilmez (Arayüz D4 tur 1).
+  { anahtar: 'durum', baslik: 'Durum', hucre: (f) => FARK_ROZETI[f.durum] },
+  { anahtar: 'logo', baslik: 'Logo', hucre: (f) => (f.logo === null ? null : miktarMetni(f.logo)), hizala: 'sag', kirilmaz: true, kartta: true },
+  { anahtar: 'sayilan', baslik: 'Sayılan', hucre: (f) => (f.sayilan === null ? null : miktarMetni(f.sayilan)), hizala: 'sag', kirilmaz: true, kartta: true },
+  { anahtar: 'fark', baslik: 'Fark', hucre: (f) => farkMetni(f.fark), hizala: 'sag', kirilmaz: true, mono: true, kartta: true },
+];
+
+// D4: sayılan (stokta + kart onayı bekleyen) ile eşli Logo ambarının okunan stoğu; Logo'ya hiçbir şey yazılmaz.
+function LogoFarki({ oturumId }: { oturumId: number }) {
+  const q = useQuery({ queryKey: [...oturumAnahtari(oturumId), 'logo-farki'], queryFn: () => api.get<AcilisLogoFarkiCevabi>(`/stok/acilis-sayimlari/${oturumId}/logo-farki`) });
+  if (q.isError) return <p role="alert">{hataMetni(q.error)}</p>;
+  const c = q.data;
+  if (c?.durum === 'eslesme-yok') {
+    return (
+      <Kart baslik="Depo Logo ambarıyla eşli değil" simge="alert">
+        <p>Logo ile karşılaştırma için deponun Logo ambar numarası gerekir. Stok ayarlarında depoya ambar numarası yazılınca fark burada görünür; sayım sürer.</p>
+      </Kart>
+    );
+  }
+  const say = (d: FarkSatiri['durum']) => (c ? c.satirlar.filter((x) => x.durum === d).length : undefined);
+  return (
+    <>
+      <OzetSeridi etiket="Logo farkı özeti">
+        <SayiKarti baslik="Eşit" simge="check" sayi={say('esit')} />
+        <SayiKarti baslik="Fark var" simge="alert" sayi={say('fark')} ton="uyari" />
+        <SayiKarti baslik="Logo'da var, sayılmadı" simge="search" sayi={say('sayilmadi')} ton="hata" />
+        <SayiKarti baslik="Logo'da yok" simge="box" sayi={say('logoda-yok')} />
+      </OzetSeridi>
+      {c && (
+        <p className="tc-stok-alt">
+          Logo ambarı {c.ambarNo} · son okuma {c.sonOkuma ? zamanMetni(c.sonOkuma) : 'yok'}{c.okumaAcik ? '' : ' · Logo stok okuması kapalı, liste eski olabilir'}. Logo'ya hiçbir şey yazılmaz.
+        </p>
+      )}
+      <Tablo etiket="Logo farkı" kip="kayit" sutunlar={FARK_SUTUNLARI} satirlar={c?.satirlar ?? []} satirAnahtari={(f) => `${f.durum}-${f.kod}`}
+        yukleniyor={q.isPending} bosMesaj="Sayılan ya da Logo'da stoğu olan malzeme yok." />
     </>
   );
 }

@@ -116,3 +116,12 @@ export const acilisSatirlariIdlerle = (db: Db, idler: readonly number[]): Promis
   (idler.length === 0 ? Promise.resolve([]) : db.sorgu(
     `SELECT x.*, m.no AS "belgeNo" FROM (${SATIR} WHERE a.id = ANY($1::int[])) x JOIN stok_acilis_sayimi s ON s.id = x."sayimId"
        LEFT JOIN stok_mal_kabul m ON m.id = s.mal_kabul_id ORDER BY x.id`, [[...idler]]));
+
+// Logo farkı: oturumda sayılan miktar malzeme başına (stoğa yazılan ve kart onayı bekleyen; iptal hariç).
+export function acilisSayilanToplamlari(db: Db, sayimId: number): Promise<{ malzemeId: number; miktar: string }[]> {
+  return db.sorgu(
+    `SELECT malzeme_id AS "malzemeId", sum(miktar)::text AS miktar FROM stok_acilis_satiri
+      WHERE sayim_id = $1 AND durum <> 'iptal' GROUP BY malzeme_id ORDER BY malzeme_id`,
+    [sayimId],
+  );
+}

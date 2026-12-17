@@ -35,6 +35,7 @@ async function sec(etiket: string, yaz: string, secenek: string) {
   fireEvent.change(screen.getByRole('combobox', { name: new RegExp(etiket) }), { target: { value: yaz } });
   fireEvent.click(await within(await screen.findByRole('listbox', { name: new RegExp(`^${etiket}.* için bulunanlar`) })).findByRole('option', { name: new RegExp(secenek) }));
 }
+const ONAYLAYAN: typeof DEPOCU = { ...DEPOCU, islemler: [...DEPOCU.islemler, 'stok.sayim-onayla'] };
 const yazimlar = (istekler: Istek[]) => istekler.filter((i) => i.yol === '/stok/acilis-sayimlari/3/satirlar').map((i) => i.govde as { kaynakKimligi: string; miktar: string });
 
 describe('açılış sayımı ekranı (4596 B)', () => {
@@ -84,5 +85,42 @@ describe('açılış sayımı ekranı (4596 B)', () => {
     await waitFor(() => expect(yazimlar(istekler)).toHaveLength(3));
     expect(yazimlar(istekler)[2]!.kaynakKimligi).not.toBe(ilk!.kaynakKimligi);
     expect(yazimlar(istekler)[2]!.miktar).toBe('40');
+  });
+
+  it('M9 kör sayım: sayan Logo farkı sekmesini görmez, onaylayan görür; fark satırları durumuyla ve işaretiyle, Logo\'ya yazılmaz notuyla gelir', async () => {
+    kur(() => json(500, {}));
+    ac('/stok/acilis-sayimi');
+    await screen.findByText('LT-000002');
+    expect(screen.queryByRole('tab', { name: /Logo farkı/ })).toBeNull();
+    cleanup();
+    const istekler = sunucuKur(ONAYLAYAN, {
+      'GET /stok/acilis-sayimlari': () => json(200, { oturumlar: [OTURUM] }),
+      'GET /stok/acilis-sayimlari/3': () => json(200, { oturum: OTURUM, satirlar: SATIRLAR }),
+      'GET /stok/acilis-sayimlari/3/logo-farki': () => json(200, {
+        durum: 'hazir', ambarNo: 4, okumaAcik: false, sonOkuma: '2026-12-17T08:00:00Z', satirlar: [
+          { malzemeId: null, kod: 'ORN-L-9', ad: 'ORN Logo pul', birim: 'adet', logo: '30', sayilan: null, fark: '-30', durum: 'sayilmadi' },
+          { malzemeId: 7, kod: 'ORN-0001', ad: 'ORN mil', birim: 'kg', logo: '100', sayilan: '120', fark: '20', durum: 'fark' },
+          { malzemeId: 8, kod: 'ORN-0102', ad: 'ORN levha', birim: 'adet', logo: null, sayilan: '5', fark: null, durum: 'logoda-yok' },
+        ],
+      }),
+    });
+    ac('/stok/acilis-sayimi');
+    fireEvent.click(await screen.findByRole('tab', { name: /Logo farkı/ }));
+    expect(await screen.findByText('ORN Logo pul')).toBeTruthy();
+    expect(screen.getByText(/\+20/)).toBeTruthy();
+    expect(screen.getByText(/Logo stok okuması kapalı/)).toBeTruthy();
+    expect(screen.getByText(/Logo'ya hiçbir şey yazılmaz/)).toBeTruthy();
+    expect(screen.getByText("Logo'da var, sayılmadı")).toBeTruthy();
+    expect(screen.getAllByText('Sayılmadı').length).toBeGreaterThan(0);
+    expect(istekler.some((i) => i.yol === '/stok/acilis-sayimlari/3/logo-farki')).toBe(true);
+  });
+
+  it('deponun Logo ambarı yoksa fark yerine eşleme uyarısı çıkar', async () => {
+    sunucuKur(ONAYLAYAN, {
+      'GET /stok/acilis-sayimlari': () => json(200, { oturumlar: [OTURUM] }),
+      'GET /stok/acilis-sayimlari/3/logo-farki': () => json(200, { durum: 'eslesme-yok', ambarNo: null, okumaAcik: false, sonOkuma: null, satirlar: [] }),
+    });
+    ac('/stok/acilis-sayimi?bolum=fark');
+    expect(await screen.findByText('Depo Logo ambarıyla eşli değil')).toBeTruthy();
   });
 });

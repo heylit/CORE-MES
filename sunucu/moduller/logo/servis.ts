@@ -1295,6 +1295,17 @@ export function logodakiStokToplamlari(db: Db, malzemeKodlari: readonly string[]
   return s.aynadakiStoklar(db, malzemeKodlari);
 }
 
+// 4596: açılış sayımının Logo farkı için tek ambarın stok aynası. Okuma kapalıysa satırlar yine döner (eski olabilir), acik false'tur.
+export interface LogoAmbarStokAynasi {
+  acik: boolean; sonOkuma: string | null;
+  satirlar: { logoKodu: string; ad: string | null; stokKodu: string | null; miktar: string }[];
+}
+export async function logoAmbarStokAynasi(db: Db, ambarNo: number): Promise<LogoAmbarStokAynasi> {
+  const acik = (await sistemAyariOku(db, 'logo.baglanti')) === true && (await sistemAyariOku(db, 'logo.stok-okumasi')) === true;
+  const imlec = await s.okumaImleci(db, 'stok');
+  return { acik, sonOkuma: imlec?.sonTamamMetni ?? null, satirlar: await s.ambardakiStoklar(db, ambarNo) };
+}
+
 // Geçiş sayfası (3068): aynanın özeti ve okuma durumu. Okuma açık değilse ayna eski kalabilir; tur sürerken sayılar artar.
 export interface LogoAynaOzeti {
   kartlar: s.AynaOzetSatiri[];
