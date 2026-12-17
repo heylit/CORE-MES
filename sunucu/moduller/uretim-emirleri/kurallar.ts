@@ -680,6 +680,21 @@ export function kaynakSuresi(
   return { sure: { ayarSuresiDk: aday.ayarSuresiDk, birimSureDk: aday.birimSureDk }, cikanAday: { makineId: aday.makineId, kisiId: aday.kisiId }, girenAday };
 }
 
+// 4549: iş emrinin aday kaynakları (birincilin yanında işi yapabilecek öteki makine ya da kişi) bekleyen ve çalışan iş emrinde değişir;
+// birincil listede olmaz (takas birincili adaya, adayı birincile taşır).
+export const ADAY_FASON = 'Fason iş emrinin adayı olmaz; kaynak rotadan gelir.';
+export const ADAY_KAPALI = 'Bitmiş ya da iptal iş emrinin adayları değişmez.';
+export const ADAY_BIRINCIL = 'Birincil kaynak aday listesine yazılmaz.';
+export function adayListesiIhlali(x: {
+  durum: IsEmriDurumu; kaynakTuru: IsEmriKaynakTuru | null; birincil: { makineId: number | null; kisiId: number | null };
+  adaylar: readonly { tur: 'makine' | 'kisi'; id: number }[];
+}): string | null {
+  if (x.kaynakTuru === 'fason') return ADAY_FASON;
+  if (x.durum === 'tamam' || x.durum === 'iptal') return ADAY_KAPALI;
+  const birincilde = (a: { tur: 'makine' | 'kisi'; id: number }) => (a.tur === 'makine' ? x.birincil.makineId === a.id : x.birincil.kisiId === a.id);
+  return x.adaylar.some(birincilde) ? ADAY_BIRINCIL : null;
+}
+
 export function kaynakDegisimIhlali(isEmri: { durum: IsEmriDurumu; kaynakTuru: IsEmriKaynakTuru | null }): string | null {
   if (isEmri.kaynakTuru === 'fason') return FASON_KAYNAGI_SABIT;
   return isEmri.durum === 'bekliyor' ? null : KAYNAK_BEKLEYENDE;

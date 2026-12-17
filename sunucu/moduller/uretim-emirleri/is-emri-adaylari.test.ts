@@ -1,0 +1,216 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { after, before, describe, test } from 'node:test';
+import type { FastifyInstance } from 'fastify';
+import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
+import type { TestVeritabani } from '#cekirdek/test-vt.ts';
+import { uygulamaKur } from '#cekirdek/uygulama.ts';
+import type { Kullanici } from '#cekirdek/yetki.ts';
+import { AZAMI_ADAY, adimAdaylariGovdesi, type AdimliEmirAyrintisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { denetimYaz } from '../denetim/disari.ts';
+import { tekrarDeposu } from '../istek-kimligi/disari.ts';
+import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
+import { kimlikCozucu } from '../oturum/disari.ts';
+import { isEmirleriDegistiDinle, uretimEmriAc } from './disari.ts';
+import type { IsEmriGirdisi } from './disari.ts';
+import { ADAY_BIRINCIL, ADAY_FASON, ADAY_KAPALI, adayListesiIhlali } from './kurallar.ts';
+import { smartesYazariyla } from './smartes-kaynagi.ts';
+
+// 4549 D2: iş emrine birincilin yanında aday makine ya da kişi yazılır; SmartES emrinde aday yalnız senkronla. Veriler uydurmadır (ORN-).
+const PAROLA = 'dogru-parola-1';
+interface Cevap<T = unknown> { durum: number; govde: T }
+interface Hata { kod: string; mesaj: string; alan?: string }
+
+describe('4549 aday listesi kuralı (saf)', () => {
+  const temel = { durum: 'bekliyor' as const, kaynakTuru: 'makine' as const, birincil: { makineId: 1, kisiId: null }, adaylar: [{ tur: 'makine' as const, id: 2 }] };
+  test('bekleyen ve çalışan iş emrinde serbest; fason, bitmiş, iptal ve birincili içeren liste ihlal', () => {
+    assert.equal(adayListesiIhlali(temel), null);
+    assert.equal(adayListesiIhlali({ ...temel, durum: 'calisiyor' }), null);
+    assert.equal(adayListesiIhlali({ ...temel, adaylar: [] }), null);
+    assert.equal(adayListesiIhlali({ ...temel, kaynakTuru: 'fason' }), ADAY_FASON);
+    for (const d of ['tamam', 'iptal'] as const) assert.equal(adayListesiIhlali({ ...temel, durum: d }), ADAY_KAPALI, d);
+    assert.equal(adayListesiIhlali({ ...temel, adaylar: [{ tur: 'makine', id: 1 }] }), ADAY_BIRINCIL);
+    // Aynı kimlikli kişi makineyle karışmaz.
+    assert.equal(adayListesiIhlali({ ...temel, adaylar: [{ tur: 'kisi', id: 1 }] }), null);
+    assert.equal(adayListesiIhlali({ ...temel, birincil: { makineId: null, kisiId: 7 }, kaynakTuru: 'kisi', adaylar: [{ tur: 'kisi', id: 7 }] }), ADAY_BIRINCIL);
+  });
+
+  test('gövde: aynı kaynak iki kez ve sınırı aşan liste reddedilir', () => {
+    const g = (adaylar: unknown) => adimAdaylariGovdesi.safeParse({ opNo: 10, adaylar, surum: 1 }).success;
+    assert.equal(g([]), true);
+    assert.equal(g([{ tur: 'makine', id: 2 }, { tur: 'kisi', id: 2 }]), true);
+    assert.equal(g([{ tur: 'makine', id: 2 }, { tur: 'makine', id: 2 }]), false);
+    assert.equal(g(Array.from({ length: AZAMI_ADAY }, (_, i) => ({ tur: 'makine', id: i + 1 }))), true);
+    assert.equal(g(Array.from({ length: AZAMI_ADAY + 1 }, (_, i) => ({ tur: 'makine', id: i + 1 }))), false);
+    assert.equal(g([{ tur: 'fason', id: 2 }]), false);
+  });
+});
+
+describe('4549 iş emri adayları (gerçek PostgreSQL)', () => {
+  let ortam: TestVeritabani | undefined;
+  let app: FastifyInstance;
+  let yoneticiId = 0;
+  let projeId = 0;
+  const cerezler = new Map<string, string>();
+  const kullanicilar = new Map<string, Kullanici>();
+  let tipId = 0;
+  let ist = 0;
+  let urunNo = 0;
+  let rev = 0;
+  let sayac = 0;
+
+  const o = (): TestVeritabani => {
+    if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ve TMIV2_PG_TEST_DATABASE ayarlarını denetleyin).');
+    return ortam;
+  };
+  async function istek<T = unknown>(ad: string, yontem: 'GET' | 'POST', yol: string, govde?: unknown): Promise<Cevap<T>> {
+    // Komut uçları tekrar korumalıdır: her istek kendi kimliğiyle gider.
+    const c = await app.inject({
+      method: yontem, url: `/api${yol}`, headers: { cookie: cerezler.get(ad) ?? '', ...(yontem === 'POST' ? { 'istek-kimligi': randomUUID() } : {}) },
+      ...(govde === undefined ? {} : { payload: govde as object }),
+    });
+    return { durum: c.statusCode, govde: (c.body ? c.json() : undefined) as T };
+  }
+  async function kisiEkle(kullaniciAdi: string, rolKodu: string): Promise<void> {
+    const rol = await o().vt.tek<{ id: number }>('SELECT id FROM rol WHERE kod = $1', [rolKodu]);
+    const yoneticiRolu = await o().vt.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'yonetici'");
+    if (!rol || !yoneticiRolu) throw new Error('rol yok');
+    const k = await o().vt.tx(async (db) => {
+      const yeni = await yoneticiOlustur(db, { ad: `Deneme ${kullaniciAdi}`, kullaniciAdi, parola: PAROLA });
+      await rolAta(db, yoneticiId, yeni, rol.id);
+      await rolAl(db, yoneticiId, yeni, yoneticiRolu.id);
+      return kullaniciYukle(db, yeni);
+    });
+    if (k === null) throw new Error('kullanıcı yüklenemedi');
+    kullanicilar.set(kullaniciAdi, k);
+    const giris = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi, parola: PAROLA } });
+    assert.equal(giris.statusCode, 200);
+    cerezler.set(kullaniciAdi, String(giris.headers['set-cookie']).split(';')[0] ?? '');
+  }
+  const makine = async (aktif = true): Promise<number> => {
+    sayac += 1;
+    return (await o().sahip.tek<{ id: number }>('INSERT INTO makine (kod, ad, istasyon_id, aktif) VALUES ($1, $2, $3, $4) RETURNING id',
+      [`ADYMK${String(sayac)}`, `ORN tezgah ${String(sayac)}`, ist, aktif]))!.id;
+  };
+  const ac = async (birincil: number): Promise<number> => {
+    const adim: IsEmriGirdisi = {
+      sira: 1, opNo: 10, ad: 'Adım 1', operasyonTipiId: tipId, kaynak: { tur: 'makine', id: birincil }, ayarSuresiDk: '10.00', birimSureDk: '1.5000',
+      terminGun: null, bagimlilik: 'bekleyen', devirAdedi: null, talimatSurumu: null, kontrolListesi: [], bilesenler: [],
+    };
+    return (await o().vt.tx((db) => uretimEmriAc(db, kullanicilar.get('planlama_proje')!, {
+      projeId, malzemeNo: urunNo, adet: 3, teslim: null, oncelik: 3, kaynakRotaRevizyonId: rev, isEmirleri: [adim],
+    }))).uretimEmriId;
+  };
+  const surum = async (id: number) => (await o().sahip.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [id]))!.surum;
+  const yaz = async (id: number, adaylar: unknown, kisi = 'planlama_proje', s?: number) =>
+    istek<{ emir: AdimliEmirAyrintisi } & Hata>(kisi, 'POST', `/adimli-emirler/${id}/adim-adaylari`, { opNo: 10, adaylar, surum: s ?? await surum(id) });
+  const adaylar = async (id: number) => (await o().sahip.sorgu<{ makine: number | null; kisi: number | null; birim: string | null }>(
+    `SELECT a.makine_id AS makine, a.kisi_id AS kisi, a.birim_sure_dk::text AS birim FROM uretim_emirleri_is_emri_adayi a
+      JOIN uretim_emirleri_is_emri i ON i.id = a.is_emri_id WHERE i.uretim_emri_id = $1 ORDER BY a.makine_id NULLS LAST, a.kisi_id`, [id]));
+
+  before(async () => {
+    ortam = await testVeritabaniKur('uretim_is_emri_adaylari');
+    app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
+    yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
+    projeId = (await ortam.sahip.tek<{ id: number }>("INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('UE.ADY', 'Deneme proje', $1) RETURNING id", [yoneticiId]))!.id;
+    for (const [ad, rol] of [['planlama_proje', 'planlama_proje'], ['operator', 'operator']] as const) await kisiEkle(ad, rol);
+    const im = await ortam.sahip.tek<{ id: number }>("INSERT INTO is_merkezi (kod, ad) VALUES ('ADYM', 'Deneme Merkezi') RETURNING id");
+    ist = (await ortam.sahip.tek<{ id: number }>("INSERT INTO istasyon (kod, ad, is_merkezi_id) VALUES ('ADYI', 'Deneme İstasyonu', $1) RETURNING id", [im?.id]))!.id;
+    tipId = (await ortam.sahip.tek<{ id: number }>(
+      `INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup, varsayilan_ayar_dk, varsayilan_birim_dk, varsayilan_istasyon_id)
+       VALUES ('ADY-T', 'Deneme tipi', 'TAL', 7, 2, $1) RETURNING id`, [ist]))!.id;
+    await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('ADY-', 0) ON CONFLICT (onek) DO NOTHING");
+    urunNo = (await ortam.sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ('ady-1', 'mamul', 'ADY-', 1, 'aktif', $1, $2, $2) RETURNING no`,
+      [JSON.stringify({ id: 'ady-1', com: { ad: 'ORN mamul', birim: 'adet' } }), yoneticiId]))!.no;
+    rev = (await ortam.sahip.tek<{ id: number }>("INSERT INTO rota_revizyonu (malzeme_id, malzeme_turu, harf, durum, acan_kisi_id, iptal_eden_kisi_id, iptal_etme) VALUES ($1, 'mamul', 'ZZ', 'iptal', $2, $2, now()) RETURNING id", [urunNo, yoneticiId]))!.id;
+  });
+  after(async () => { await ortam?.kaldir(); });
+
+  test('liste bütün yazılır: ekleme, çıkarma, kalan adayın süresi korunur; emir sürümü artar; ayrıntıda görünür; olay bir kez', async () => {
+    const [m1, m2, m3] = [await makine(), await makine(), await makine()];
+    const id = await ac(m1);
+    const gelen: number[] = [];
+    const birak = isEmirleriDegistiDinle(async (_db, olay) => { gelen.push(olay.uretimEmriId); });
+    try {
+      const once = await surum(id);
+      const c = await yaz(id, [{ tur: 'makine', id: m2 }, { tur: 'makine', id: m3 }]);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      assert.equal(await surum(id), once + 1);
+      assert.deepEqual((await adaylar(id)).map((a) => a.makine), [m2, m3]);
+      assert.deepEqual(c.govde.emir.isEmirleri[0]?.adaylar.map((a) => a.kaynak.id).sort(), [m2, m3].sort());
+    } finally { birak(); }
+    assert.deepEqual(gelen, [id]);
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri_adayi SET birim_sure_dk = 4 WHERE makine_id = $1", [m2]);
+    assert.equal((await yaz(id, [{ tur: 'makine', id: m2 }])).durum, 200);
+    assert.deepEqual((await adaylar(id)).map((a) => [a.makine, Number(a.birim)]), [[m2, 4]], 'kalan adayın süresi korunur, çıkan silinir');
+    assert.equal((await yaz(id, [])).durum, 200);
+    assert.deepEqual(await adaylar(id), []);
+  });
+
+  test('ret: eski sürüm 409, birincil, aynı kaynak iki kez ve pasif makine 400 (doğrulama), yetkisiz 403, bilinmeyen op 404', async () => {
+    const [m1, m2] = [await makine(), await makine()];
+    const pasif = await makine(false);
+    const id = await ac(m1);
+    assert.equal((await yaz(id, [{ tur: 'makine', id: m2 }], 'planlama_proje', (await surum(id)) + 5)).durum, 409);
+    const b = await yaz(id, [{ tur: 'makine', id: m1 }]);
+    assert.equal(b.durum, 400);
+    assert.equal(b.govde.mesaj, ADAY_BIRINCIL);
+    assert.equal((await yaz(id, [{ tur: 'makine', id: m2 }, { tur: 'makine', id: m2 }])).durum, 400);
+    assert.equal((await yaz(id, [{ tur: 'makine', id: pasif }])).durum, 400);
+    assert.equal((await yaz(id, [{ tur: 'makine', id: m2 }], 'operator')).durum, 403);
+    const yok = await istek<Hata>('planlama_proje', 'POST', `/adimli-emirler/${id}/adim-adaylari`, { opNo: 99, adaylar: [], surum: await surum(id) });
+    assert.equal(yok.durum, 404);
+    assert.deepEqual(await adaylar(id), [], 'reddedilen yazma iz bırakmaz');
+  });
+
+  test('bitmiş iş emrinin ve kapalı üretim emrinin adayları değişmez (409)', async () => {
+    const [m1, m2] = [await makine(), await makine()];
+    const id = await ac(m1);
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'iptal', baslama = now(), bitis = now() WHERE uretim_emri_id = $1", [id]);
+    const c = await yaz(id, [{ tur: 'makine', id: m2 }]);
+    assert.equal(c.durum, 409, JSON.stringify(c.govde));
+    assert.equal(c.govde.mesaj, ADAY_KAPALI);
+    // Kapalı (iptal) üretim emrinde iş emri beklese de liste değişmez.
+    const kapali = await ac(m1);
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [kapali]);
+    const k = await yaz(kapali, [{ tur: 'makine', id: m2 }]);
+    assert.equal(k.durum, 409, JSON.stringify(k.govde));
+    assert.deepEqual(await adaylar(kapali), []);
+  });
+
+  test('SmartES emrinin iş emri adayı yalnız senkron işaretiyle yazılır ve silinir; CORE emri etkilenmez', async () => {
+    const [m1, m2] = [await makine(), await makine()];
+    const { adim } = await o().vt.tx((db) => smartesYazariyla(db, async () => {
+      const e = (await db.tek<{ id: number }>(
+        `INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id, acilis_kaynagi, smartes_no, malzeme_no)
+         VALUES ('ORN-P', 'ORN parça', 5, $1, $2, 'smartes', 'ORN-TMI-ADY', $3) RETURNING id`, [ist, yoneticiId, urunNo]))!.id;
+      const a = (await db.tek<{ id: number }>(
+        `INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, ad, istasyon_id, operasyon_tipi_id, smartes_id, makine_id)
+         VALUES ($1, 1, 10, 'ORN adım', $2, $3, 4549001, $4) RETURNING id`, [e, ist, tipId, m1]))!.id;
+      return { adim: a };
+    }));
+    const ekle = 'INSERT INTO uretim_emirleri_is_emri_adayi (is_emri_id, makine_id) VALUES ($1, $2)';
+    await assert.rejects(o().vt.sorgu(ekle, [adim, m2]), /SmartES/);
+    await o().vt.tx((db) => smartesYazariyla(db, () => db.sorgu(ekle, [adim, m2])));
+    await assert.rejects(o().vt.sorgu('UPDATE uretim_emirleri_is_emri_adayi SET birim_sure_dk = 1 WHERE is_emri_id = $1', [adim]), /SmartES/);
+    await assert.rejects(o().vt.sorgu('DELETE FROM uretim_emirleri_is_emri_adayi WHERE is_emri_id = $1', [adim]), /SmartES/);
+    await o().vt.tx((db) => smartesYazariyla(db, () => db.sorgu('DELETE FROM uretim_emirleri_is_emri_adayi WHERE is_emri_id = $1', [adim])));
+    // Uçtan gelen yazma tetiğe takılır ve 409 döner (servis SmartES kaynağını ayrıca denetlemez; son koruma tetiktir).
+    const emirId = (await o().sahip.tek<{ id: number }>('SELECT uretim_emri_id AS id FROM uretim_emirleri_is_emri WHERE id = $1', [adim]))!.id;
+    const uc = await yaz(emirId, [{ tur: 'makine', id: m2 }]);
+    assert.equal(uc.durum, 409, JSON.stringify(uc.govde));
+    assert.deepEqual(await adaylar(emirId), []);
+    // CORE emrinde aynı yazma işaretsiz geçer (uç yolunu yukarıdaki testler sınar).
+    const core = await ac(m1);
+    const coreAdim = (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1', [core]))!.id;
+    await o().vt.sorgu(ekle, [coreAdim, m2]);
+    await o().vt.sorgu('DELETE FROM uretim_emirleri_is_emri_adayi WHERE is_emri_id = $1', [coreAdim]);
+  });
+
+  test('yeni kilit deneme temizliğinde kapanan tetikler listesinde', async () => {
+    const r = await o().sahip.tek<{ v: boolean }>("SELECT ayarlar_temizlik_kapanir_tetik('uretim_emirleri_is_emri_adayi_smartes_kilidi') AS v");
+    assert.equal(r?.v, true);
+  });
+});
