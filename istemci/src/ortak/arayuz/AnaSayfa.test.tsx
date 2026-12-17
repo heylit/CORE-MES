@@ -179,6 +179,13 @@ describe('AnaSayfa rol panosu, Komuta merkezi (kart 1585, 4594 a)', () => {
     expect(screen.getByRole('alert').textContent).toContain('Alınamadı: OEE');
   });
 
+  it('en cok alti halka cizilir; yedinci olcu halka olmaz', () => {
+    const yedi = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((x) => olcu({ anahtar: x, ad: `Ölçü ${x}` }));
+    render(<MemoryRouter><AnaSayfa kartlar={[]} kaynaklar={[olcuKaynagi(() => yedi)]} islemler={[]} /></MemoryRouter>);
+    const bolge = screen.getByRole('region', { name: 'Göstergeler' });
+    expect(within(bolge).getAllByRole('button', { name: /^Ölçü / }).map((b) => b.getAttribute('aria-label')?.split(':')[0])).toEqual(['Ölçü a', 'Ölçü b', 'Ölçü c', 'Ölçü d', 'Ölçü e', 'Ölçü f']);
+  });
+
   it('gecmisi olmayan plansiz olcunun halkasi dolmaz; yuzde olcusu degeriyle dolar', () => {
     render(<MemoryRouter><AnaSayfa kartlar={[]} kaynaklar={[olcuKaynagi(() => [
       olcu({ anahtar: 'makine', ad: 'Çalışan makine', deger: 4, birim: 'makine' }),

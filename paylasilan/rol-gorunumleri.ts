@@ -47,6 +47,12 @@ const TEMEL_GORUNUMLER: Readonly<Record<string, RolGorunumu>> = {
       'rota-acik-revizyon', 'rota-onay-bekleyen', 'siparisler-geciken', 'siparisler-yaklasan-termin', 'stok-eksik-emir',
       'istasyonlar-duran-makine', 'istasyonlar-calisan-makine', 'arkon-hazirlik',
     ],
+    // 4594 D2: planlamacının günü; plan ve rota işleri, malzeme eksiği, doluluk ve teslim.
+    kaynaklar: [
+      'plan-is', 'uretim-emirleri-planlanacak-is', 'siparisler-termin-is', 'stok-eksik-emir-is', 'rota-onay-is', 'rota-revizyon-is', 'istasyonlar-duran-is',
+      'plan-doluluk-olcu', 'uretim-emirleri-uretim-olcu', 'istasyonlar-makine-olcu', 'siparisler-aylik-olcu',
+      'plan-doluluk-grafik', 'siparisler-termin-grafik', 'uretim-emirleri-uretim-grafik', 'istasyonlar-makine-grafik',
+    ],
   },
   kalite: {
     sayfalar: ['/kalite-merkezi', '/kalibrasyon', '/denetim-hazirlik', '/cizimler', '/recete-rota', '/uretim-emirleri', '/adim-durumu', '/malzemeler', KISISEL],
