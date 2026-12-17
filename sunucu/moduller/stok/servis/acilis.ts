@@ -269,9 +269,7 @@ export async function acilisLogoFarkiOku(db: Db, sayimId: number): Promise<Acili
 // satır sıfırlanmaz, özette nedeniyle görünür. Kart onayı bekleyen paletler oturum bitince de kart onayıyla stoğa girer (D2).
 const BITIR_OZET_SINIRI = 1000;
 async function ayrilmisKartlar(db: Db, malzemeIdler: readonly number[]): Promise<Set<number>> {
-  const ayrilmis = new Set((await sorgular.rezerveler(db, malzemeIdler)).filter((r) => r.statuId === null).map((r) => r.malzemeId));
-  for (const m of malzemeIdler) if (!ayrilmis.has(m) && (await sorgular.acikAyirmaIstekleri(db, m)).length > 0) ayrilmis.add(m);
-  return ayrilmis;
+  return new Set(await sorgular.acilisAyrilmisKartlar(db, malzemeIdler));
 }
 async function bitirPlani(db: Db, sayimId: number) {
   const anahtarlar = await sorgular.acilisBitirAnahtarlari(db, sayimId);
@@ -308,13 +306,20 @@ export async function acilisSayimiBitir(db: Db, k: Kullanici, sayimId: number): 
   await korumali(async () => {
     const o = await oturumGetir(db, sayimId, true);
     if (o.durum !== 'acik') return;
+    // Yalnız sıfırlanacak engelsiz anahtarı olan kartlar kilitlenir (Risk D5 not 2: binlerce kartlı depoda kilit tablosu dolmasın).
+    // Kilitten sonra ayırma ve bakiye yeniden okunur; kilitsiz kartın anahtarı bu turda sıfırlanmaz, atlanan sayılır.
     const anahtarlar = await sorgular.acilisBitirAnahtarlari(db, sayimId);
-    const kartlar = [...new Set(anahtarlar.map((a) => a.malzemeId))];
+    const onAyrilmis = await ayrilmisKartlar(db, [...new Set(anahtarlar.map((a) => a.malzemeId))]);
+    const kartlar = [...new Set(anahtarlar.filter((a) => {
+      const p = acilisSifirlamasi(a, onAyrilmis.has(a.malzemeId));
+      return p.engel === null && binde(p.sifirlanacak) > 0n;
+    }).map((a) => a.malzemeId))].sort((x, y) => x - y);
     for (const m of kartlar) await sorgular.rezerveKilidi(db, m);
+    const kilitli = new Set(kartlar);
     const ayrilmis = await ayrilmisKartlar(db, kartlar);
     for (const a of anahtarlar) {
       const b = await sorgular.bakiyeKilitle(db, a.malzemeId, a.konumId, a.partiId, a.statuId, a.kaliteDurumu);
-      const p = acilisSifirlamasi({ ...a, simdiki: b?.miktar ?? '0' }, ayrilmis.has(a.malzemeId));
+      const p = acilisSifirlamasi({ ...a, simdiki: b?.miktar ?? '0' }, ayrilmis.has(a.malzemeId) || !kilitli.has(a.malzemeId));
       const miktar = binde(p.sifirlanacak);
       if (miktar === 0n) continue;
       if (p.engel !== null) { atlanan += 1; continue; }

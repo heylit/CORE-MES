@@ -541,15 +541,24 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
     assert.deepEqual([sonra.satirlar.length, sonra.oturum.durum], [0, 'bitti']);
   });
 
-  test('D5: açık ayırma isteği olan kartın eski stoğu sıfırlanmaz; kart onayı bekleyen palet bitirden sonra da stoğa girer', async () => {
+  test('D5: emre ayrılmış ve açık ayırma isteği olan kartın eski stoğu sıfırlanmaz; kart onayı bekleyen palet bitirden sonra da stoğa girer', async () => {
     const d = await depo();
     const g = await d.goz();
+    const g2 = await d.goz();
     const k = await kart();
-    const y = await istek('depo', 'POST', '/stok/baslangic-stogu', {
-      dosyaOzeti: createHash('sha256').update(randomBytes(64)).digest('hex'), dosyaAdi: 'ORN-eski.xlsx', duzeltmeler: [],
-      satirlar: [{ sira: 2, malzemeKodu: k.kod, konumKodu: g.kod, miktar: '7' }],
-    });
-    assert.equal(y.durum, 200, JSON.stringify(y.govde));
+    const k2 = await kart();
+    for (const [kk, gg, sira] of [[k, g, 2], [k2, g2, 3]] as const) {
+      const y = await istek('depo', 'POST', '/stok/baslangic-stogu', {
+        dosyaOzeti: createHash('sha256').update(randomBytes(64)).digest('hex'), dosyaAdi: 'ORN-eski.xlsx', duzeltmeler: [],
+        satirlar: [{ sira, malzemeKodu: kk.kod, konumKodu: gg.kod, miktar: '7' }],
+      });
+      assert.equal(y.durum, 200, JSON.stringify(y.govde));
+    }
+    // k2'nin serbest stoğu açık üretim emrine ayrılmış (statüsüz rezerve).
+    const im = await o().sahip.tek<{ id: number }>('INSERT INTO is_merkezi (kod, ad) VALUES ($1, $2) RETURNING id', [`ORNAM${sira}`, 'ORN merkez']);
+    const ist = await o().sahip.tek<{ id: number }>('INSERT INTO istasyon (kod, ad, is_merkezi_id, aktif) VALUES ($1, $2, $3, true) RETURNING id', [`ORNAI${sira}`, 'ORN istasyon', im!.id]);
+    const emir = await o().sahip.tek<{ id: number }>('INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id) VALUES ($1, $2, 10, $3, $4) RETURNING id', [`ORN-AE-${sira}`, 'ORN', ist!.id, yonetici]);
+    await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) VALUES ($1, NULL, $2, 2)', [k2.no, emir!.id]);
     const s = await ac(d.id);
     // Açık "stoktan karşıla" isteği (satın alma talebi kalemi): ayrılan stok sıfırlanırsa kaybolurdu.
     await o().sahip.sorgu(
@@ -560,8 +569,9 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
     const bekleyen = await yazOk(s.oturum.id, { konumId: g.id, malzemeId: taslak.no, miktar: '4' });
     assert.equal(bekleyen.satir.durum, 'bekliyor');
     const b = acilisBitirCevabi.parse((await istek('yonetici', 'POST', `/stok/acilis-sayimlari/${s.oturum.id}/bitir`)).govde);
-    assert.deepEqual([b.sifirlanan, b.atlanan], [0, 1]);
+    assert.deepEqual([b.sifirlanan, b.atlanan], [0, 2]);
     assert.equal((await gozBakiyesi(k.no, g.id)).reduce((t, x) => t + x.miktar, 0), 7);
+    assert.equal((await gozBakiyesi(k2.no, g2.id)).reduce((t, x) => t + x.miktar, 0), 7);
     await taslak.kaydet('aktif');
     assert.deepEqual((await gozBakiyesi(taslak.no, g.id)).map((x) => [x.lot, x.miktar]), [[bekleyen.satir.lotNo, 4]]);
   });

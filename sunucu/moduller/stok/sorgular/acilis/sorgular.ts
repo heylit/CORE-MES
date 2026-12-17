@@ -142,3 +142,7 @@ export const acilisBitirAnahtarlari = (db: Db, sayimId: number): Promise<AcilisB
 export const acilisSayimiBitir = async (db: Db, a: { id: number; kisiId: number }): Promise<boolean> =>
   (await db.tek(`UPDATE stok_acilis_sayimi SET durum = 'bitti', bitis = now(), bitiren_id = $2, surum = surum + 1 WHERE id = $1 AND durum = 'acik' RETURNING id`,
     [a.id, a.kisiId])) !== null;
+// 4596 D5: verilen kartlardan serbest stoğu emre ayrılmış (statüsüz rezerve) ya da açık "stoktan karşıla" isteği olanlar (tek sorgu).
+export const acilisAyrilmisKartlar = async (db: Db, malzemeIdler: readonly number[]): Promise<number[]> => (malzemeIdler.length === 0 ? [] : (await db.sorgu<{ id: number }>(
+  `SELECT malzeme_id AS id FROM stok_rezerve WHERE malzeme_id = ANY($1::int[]) AND statu_id IS NULL
+   UNION SELECT malzeme_id FROM stok_ayirma_istegi WHERE malzeme_id = ANY($1::int[]) AND durum IN ('bekliyor', 'ayrildi')`, [malzemeIdler])).map((r) => r.id));
