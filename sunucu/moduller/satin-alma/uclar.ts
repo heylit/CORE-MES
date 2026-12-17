@@ -18,8 +18,8 @@ import { satinAlmaAnalizi } from './analiz.ts';
 import { CIZIM_OKUYAN_ISLEMLER, CIZIM_YAZAN_ISLEMLER, FIYAT_GOREN_ISLEMLER, KG_FIYATI_OKUR } from './kurallar.ts';
 import * as servis from './servis.ts';
 import * as istekFormu from './teklif-istek-formu.ts';
-import { satinAlmaBelgesiDosyasi, satinAlmaBelgesiKagidi, teklifFormuKaydet } from './belge-pdf.ts';
-import { sartnameDosyasi, sartnameEki, sartnameEkiBagla, sartnameEkiKaldir } from './sartname-eki.ts';
+import { satinAlmaBelgesiDosyasi, satinAlmaBelgesiKagidi, siparisSartnamesi, teklifFormuKaydet } from './belge-pdf.ts';
+import { sartnameDosyasi, sartnameEkiBagla, sartnameEkiKaldir } from './sartname-eki.ts';
 import { belgeyiOrtakDosyayaYaz, belgeyiOrtakDosyayaYazmayiDene } from './ortak-dosya-kaydi.ts';
 import { belgeOrtakDosyaCevabi, belgeOrtakDosyaGovdesi } from '#paylasilan/sozlesme/satin-alma-ortak-dosya.ts';
 import {
@@ -414,7 +414,7 @@ export const uclar = [
   // yüklü olup olmadığını (ad, sayfa) belgeyi basan yazar da okur: Yazdır / PDF penceresinde sipariş başına "Şartnameyi ekle" seçilir.
   uc({
     yontem: 'GET', yol: '/satin-alma-siparis-emri-sartnamesi', yetki: { biri: ['satin-alma.yaz', 'satin-alma.ayar'] }, cevap: sartnameEkiCevabi,
-    isle: ({ db }) => sartnameEki(db),
+    isle: ({ db }) => siparisSartnamesi(db),
   }),
   uc({
     yontem: 'GET', yol: '/satin-alma-siparis-emri-sartnamesi/:ozet/dosya', yetki: 'satin-alma.ayar', parametre: sartnameEkiParametresi, cevap: ikiliCevap,
@@ -423,11 +423,11 @@ export const uclar = [
   uc({
     yontem: 'POST', yol: '/satin-alma-siparis-emri-sartnamesi/bagla', yetki: 'satin-alma.ayar', tekrarKorumali: true,
     govde: teklifEkiGovdesi, cevap: sartnameEkiCevabi,
-    isle: ({ db, kullanici, govde }) => sartnameEkiBagla(db, kullanici, govde),
+    isle: async ({ db, kullanici, govde }) => siparisSartnamesi(db, await sartnameEkiBagla(db, kullanici, govde)),
   }),
   uc({
     yontem: 'POST', yol: '/satin-alma-siparis-emri-sartnamesi/:ozet/kaldir', yetki: 'satin-alma.ayar', parametre: sartnameEkiParametresi, cevap: sartnameEkiCevabi,
-    isle: ({ db, parametre }) => sartnameEkiKaldir(db, parametre.ozet),
+    isle: async ({ db, parametre }) => siparisSartnamesi(db, await sartnameEkiKaldir(db, parametre.ozet)),
   }),
   // 3442-2: talebin çizimi. Kapı geniştir; kimin gördüğü ve eklediği servisteki kuraldadır (talep eden yalnız kendi talebinde).
   uc({

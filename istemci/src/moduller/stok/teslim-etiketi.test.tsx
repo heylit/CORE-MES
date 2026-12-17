@@ -5,7 +5,7 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { IstasyonSepetiSatiri, IstasyonSepetleriCevabi, Teslim, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { cihazYazicisiKaydet } from '../etiket-merkezi/disari.ts';
-import { json, sunucuKur } from './test-ortak.tsx';
+import { json, sec, secimDegeri, secimDugmesiBekle, secimMetinleri, sunucuKur } from './test-ortak.tsx';
 import { CikanSepet, IstasyonSepetleri } from './disari.ts';
 import { basilanTeslimleriSifirla } from './teslim-etiketi.tsx';
 
@@ -48,7 +48,8 @@ function ac(kullanici: Kullanici, cevap: () => Response = () => json(200, { tesl
 }
 // Teslim yeri seçenekleri oturum okunduktan sonra gelir (stok.istek); basma izni de oturumdan okunur.
 const dugme = async () => {
-  await waitFor(() => expect(within(screen.getByRole('combobox', { name: 'Teslim yeri' })).getAllByRole('option')).toHaveLength(3));
+  await secimDugmesiBekle('Teslim yeri');
+  await waitFor(() => expect(secimMetinleri('Teslim yeri')).toHaveLength(3));
   return screen.getByRole('button', { name: 'Etiket bas ve teslim et' });
 };
 const basimlar = (istekler: ReturnType<typeof ac>) => istekler.filter((i) => `${i.yontem} ${i.yol}` === BAS);
@@ -135,16 +136,15 @@ describe('4404 Etiket bas ve teslim et', () => {
 
   it('teslim yeri rotadaki sonrakiyle gelir; başka yer seçilince uyarıyla geçer ve teslim oraya açılır', async () => {
     const istekler = ac(BASAN);
-    const yer = await screen.findByRole('combobox', { name: 'Teslim yeri' }) as HTMLSelectElement;
-    await waitFor(() => expect(within(yer).getAllByRole('option')).toHaveLength(3));
-    expect(within(yer).getAllByRole('option').map((o) => o.textContent)).toEqual(['OP 30 · Taşlama 3 (rotada sonraki)', 'İstasyon · Kalite alanı (KAL)', 'Depo · Depo zemini (D-ZEMIN)']);
-    expect(yer.value).toBe('i:3');
+    await secimDugmesiBekle('Teslim yeri');
+    await waitFor(() => expect(secimMetinleri('Teslim yeri')).toEqual(['Rotada sonraki · Taşlama 3 · OP 30', 'İstasyon · Kalite alanı · KAL', 'Depo · Depo zemini · D-ZEMIN']));
+    expect(secimDegeri('Teslim yeri')).toBe('i:3');
     expect(screen.queryByText(/Rota dışı yer/)).toBeNull();
-    fireEvent.change(yer, { target: { value: 'i:5' } });
+    await sec('Teslim yeri', 'i:5');
     expect(screen.getByText('Rota dışı yer: rotada sonraki OP 30 Taşlama 3. Teslim yine açılır; etikete seçtiğiniz yer basılır.')).toBeTruthy();
     fireEvent.click(await dugme());
     await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/teslimler/gonder')?.govde).toMatchObject({ hedef: { istasyonId: 5 } }));
-    fireEvent.change(yer, { target: { value: 'k:70' } });
+    await sec('Teslim yeri', 'k:70');
     expect(screen.getByText(/Rota dışı yer/)).toBeTruthy();
   });
 });

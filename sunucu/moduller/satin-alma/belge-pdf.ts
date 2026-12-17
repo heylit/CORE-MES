@@ -7,16 +7,17 @@ import type { BelgeLogosu } from '#paylasilan/pdf/belge-pdf.ts';
 import { formYaziTipleri } from '#paylasilan/pdf/yazi-tipleri-oku.ts';
 import { satinAlmaFormPdf, type FormKagidi } from '#paylasilan/satin-alma-form-pdf.ts';
 import {
-  belgeTarihi, kalemMalzemeSatirlari, satinAlmaBelgeDosyaAdi, siparisEmriKagidi, teklifTalebiKagidi, type SiparisEmriAyari, type SiparisEmriGirdisi, type TeklifTalebiAyari, type TeklifTalebiGirdisi,
+  belgeTarihi, kalemMalzemeSatirlari, sartnameKagidi, satinAlmaBelgeDosyaAdi, siparisEmriKagidi, teklifTalebiKagidi, type SiparisEmriAyari, type SiparisEmriGirdisi, type TeklifTalebiAyari, type TeklifTalebiGirdisi,
 } from '#paylasilan/satin-alma-belgeleri.ts';
 import type { SATIN_ALMA_BELGE_TURLERI, SatinAlmaBelgesiKagidiCevabi, TeklifFormuKaydetYazimi, TeklifFormuMetinleri, TeklifFormuTaslagi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
-import type { Talep, TeklifIstekFormuCevabi, TeklifIstekFormuIcerigi } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { SartnameEkiCevabi, Talep, TeklifIstekFormuCevabi, TeklifIstekFormuIcerigi } from '#paylasilan/sozlesme/satin-alma.ts';
+import { pdfArkasinaEkle, pdfSayfaSayisi } from '#paylasilan/pdf/pdf-ekle.ts';
 import { tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import { kurumLogosuOku } from '../ayarlar/disari.ts';
 import { firmaOzetleri } from '../musteri-tedarikci/disari.ts';
 import { kisiIsEpostalari } from '../bildirim/disari.ts';
 import { fiyatGorurMu } from './kurallar.ts';
-import { sartnameOzeti, sartnameyleBirlestir } from './sartname-eki.ts';
+import { sartnameEki, sartnameOzeti, sartnameyleBirlestir } from './sartname-eki.ts';
 import { talepOku } from './servis.ts';
 import { talepFormuOku, talepFormuYaz, talepKilitle, teklifIstegiSonTarihiYaz } from './sorgular.ts';
 import { formKalemiKilitliMi } from './kurallar.ts';
@@ -130,10 +131,14 @@ async function belgeModeli(db: Db, k: Kullanici, istek: SatinAlmaBelgesiIstegi):
 export async function satinAlmaBelgesi(db: Db, k: Kullanici, istek: SatinAlmaBelgesiIstegi): Promise<SatinAlmaBelgesi> {
   const { t, model, no, degerler, genel } = await belgeModeli(db, k, istek);
   const kagit = await satinAlmaFormPdf(model, await formYaziTipleri());
-  // Referans 2b: Sipariş Emri'nin arkasında kurumun şartnamesi (Formlar'dan yüklenmişse); e-posta eki ve "Yazdır / PDF" aynı dosyadır.
+  // Referans 2b: Sipariş Emri'nin arkasında kurumun şartnamesi; e-posta eki ve "Yazdır / PDF" aynı dosyadır. 4581: Formlar'da şartname
+  // metni yazılmışsa şartname aynı form düzeninde üretilir (kendi bandı ve sayfa numarası), yüklü PDF yalnız metin boşken eklenir.
   const sartnameli = istek.tur === 'siparis-emri' && istek.sartname !== false;
-  const pdf = Buffer.from(sartnameli ? await sartnameyleBirlestir(db, kagit) : kagit);
-  const icerikAnahtari = createHash('sha256').update(JSON.stringify({ model, sartname: sartnameli ? await sartnameOzeti(db) : null })).digest('hex');
+  const sartnameFormu = sartnameli ? await sartnameFormuModeli(db) : null;
+  const pdf = Buffer.from(sartnameli ? await sartnameArkasi(db, kagit, sartnameFormu) : kagit);
+  // Şartname metni ya da firma bilgisi değişince de "aynı belge" sayılmaz: anahtar basılan şartname formunu (yoksa yüklü dosyanın özetini) içerir.
+  const sartnameAnahtari = sartnameli ? (sartnameFormu ?? await sartnameOzeti(db)) : null;
+  const icerikAnahtari = createHash('sha256').update(JSON.stringify({ model, sartname: sartnameAnahtari })).digest('hex');
   return {
     tur: istek.tur, talepId: t.id, firmaId: istek.firmaId, surum: t.surum, no, dosyaAdi: satinAlmaBelgeDosyaAdi(istek.tur, no, genel), pdf,
     sha256: createHash('sha256').update(pdf).digest('hex'), icerikAnahtari, degerler,
@@ -226,12 +231,33 @@ export function siparisEmriGirdisi(t: Talep, firmaId: number, ayar: SiparisEmriA
   };
 }
 
+// 4581: Formlar'daki şartname metninden şartnamenin kâğıdı; metin boşsa null.
+async function sartnameFormuModeli(db: Db): Promise<FormKagidi | null> {
+  const f = await teklifIstekFormu(db);
+  return sartnameKagidi(f.icerik.sartnameFormu, bant(f.icerik.siparisEmri), await logo(db), f.kurum.unvan);
+}
+async function sartnameFormuPdf(db: Db): Promise<{ ad: string; pdf: Uint8Array } | null> {
+  const m = await sartnameFormuModeli(db);
+  return m ? { ad: m.baslik, pdf: await satinAlmaFormPdf(m, await formYaziTipleri()) } : null;
+}
+async function sartnameArkasi(db: Db, kagit: Uint8Array, m: FormKagidi | null): Promise<Uint8Array> {
+  return m ? pdfArkasinaEkle(kagit, await satinAlmaFormPdf(m, await formYaziTipleri())) : sartnameyleBirlestir(db, kagit);
+}
+/** Sipariş Emri'nin şartnamesi: yüklü dosya ve (metin yazılmışsa) üretilen formun özeti. Form varken basılan odur. */
+export async function siparisSartnamesi(db: Db, c?: SartnameEkiCevabi): Promise<SartnameEkiCevabi> {
+  const dosya = c ?? await sartnameEki(db);
+  const f = await sartnameFormuPdf(db);
+  return { ...dosya, form: f ? { ad: f.ad, sayfa: await pdfSayfaSayisi(f.pdf), boyut: f.pdf.length } : null };
+}
+
 // 4441 D8: pencerenin kâğıdı PDF'in modelinden çizilir (aynı yetki ve kurallar; sürüm denetimi yok, güncel hâl).
 export async function satinAlmaBelgesiKagidi(db: Db, k: Kullanici, istek: SatinAlmaBelgesiIstegi): Promise<SatinAlmaBelgesiKagidiCevabi> {
   const { model: { logo: _logo, ...kagit }, metinler, ayarMetinleri, formSurum } = await belgeModeli(db, k, istek);
+  const sm = istek.tur === 'siparis-emri' ? await sartnameFormuModeli(db) : null;
+  const sartname = sm === null ? null : (({ logo: _l, ...x }) => x)(sm);
   // PDF'e gömülemeyen logo (WebP) kâğıtta da yoktur.
   const l = (await kurumLogosuOku(db)).logo ?? '';
-  return { kagit, logo: LOGO.test(l) ? l : null, ...(metinler ? { metinler } : {}), ...(ayarMetinleri ? { ayarMetinleri } : {}), ...(formSurum !== undefined ? { formSurum } : {}) };
+  return { kagit, sartname, logo: LOGO.test(l) ? l : null, ...(metinler ? { metinler } : {}), ...(ayarMetinleri ? { ayarMetinleri } : {}), ...(formSurum !== undefined ? { formSurum } : {}) };
 }
 
 // GET ucu için ikili cevap; içerik bellekteki PDF'tir.

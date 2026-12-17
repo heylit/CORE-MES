@@ -1584,22 +1584,25 @@ export async function aynaYaz(db: Db, satirlar: readonly (AynaSatiri & { durum: 
   const gelen = satirlar.map((x) => ({
     smartes_id: x.smartesId, smartes_no: x.no, takip_no: x.takipNo, stok: x.stok, operasyon: x.operasyon, istasyon: x.istasyon, makine: x.makine,
     adet: x.adet, uretilen: x.uretilen, is_emri_tarihi: x.isEmriTarihi, termin: x.termin, pasif: x.pasif, bitti: x.bitti, smartes_guncelleme: x.guncelleme,
-    erp_id: x.erpId, ham: x.ham, durum: x.durum, is_emri_id: x.isEmriId,
+    erp_id: x.erpId, ham: x.ham, durum: x.durum, is_emri_id: x.isEmriId, proje: x.proje, proje_bilinmiyor: x.projeBilinmiyor,
   }));
   // Taban: senkron açılana (ilk tam okuma bitene) kadar satırın son görülen üretilen adedi; açılıştan sonra sabit, o zaman ilk görülen satırda 0.
   await db.sorgu(
     `INSERT INTO smartes_is_emri (smartes_id, smartes_no, takip_no, stok, operasyon, istasyon, makine, adet, uretilen, taban_uretilen, is_emri_tarihi, termin,
-                                  pasif, bitti, smartes_guncelleme, erp_id, ham, durum, is_emri_id, ilk_okuma, son_okuma)
+                                  pasif, bitti, smartes_guncelleme, erp_id, ham, durum, is_emri_id, proje, ilk_okuma, son_okuma)
      SELECT x.smartes_id, x.smartes_no, x.takip_no, x.stok, x.operasyon, x.istasyon, x.makine, x.adet, x.uretilen,
             CASE WHEN (SELECT acilis_ani FROM smartes_is_emri_okuma WHERE tek) IS NULL THEN coalesce(x.uretilen, 0) ELSE 0 END,
-            x.is_emri_tarihi, x.termin, x.pasif, x.bitti, x.smartes_guncelleme, x.erp_id, x.ham, x.durum, x.is_emri_id, $2, $2
+            x.is_emri_tarihi, x.termin, x.pasif, x.bitti, x.smartes_guncelleme, x.erp_id, x.ham, x.durum, x.is_emri_id,
+            -- 4584: ProjectList okunamadıysa satırın projesi bilinmiyor: aynadaki önceki çözüm kalır.
+            CASE WHEN x.proje_bilinmiyor THEN (SELECT o.proje FROM smartes_is_emri o WHERE o.smartes_id = x.smartes_id) ELSE x.proje END, $2, $2
        FROM jsonb_to_recordset($1::jsonb) AS x(smartes_id bigint, smartes_no text, takip_no text, stok text, operasyon text, istasyon text, makine text,
             adet numeric, uretilen numeric, is_emri_tarihi timestamptz, termin timestamptz, pasif boolean, bitti boolean, smartes_guncelleme timestamptz,
-            erp_id text, ham jsonb, durum text, is_emri_id int)
+            erp_id text, ham jsonb, durum text, is_emri_id int, proje text, proje_bilinmiyor boolean)
      ON CONFLICT (smartes_id) DO UPDATE SET smartes_no = EXCLUDED.smartes_no, takip_no = EXCLUDED.takip_no, stok = EXCLUDED.stok, operasyon = EXCLUDED.operasyon,
        istasyon = EXCLUDED.istasyon, makine = EXCLUDED.makine, adet = EXCLUDED.adet, uretilen = EXCLUDED.uretilen, is_emri_tarihi = EXCLUDED.is_emri_tarihi,
        termin = EXCLUDED.termin, pasif = EXCLUDED.pasif, bitti = EXCLUDED.bitti, silindi = false, smartes_guncelleme = EXCLUDED.smartes_guncelleme,
        erp_id = EXCLUDED.erp_id, ham = EXCLUDED.ham,
+       proje = EXCLUDED.proje,
        -- 4531 D3: alım turu arada satırı almışsa (okuma alındıdan önce okunduysa) alındı korunur; CORE'un gönderdiği satır her zaman core.
        durum = CASE WHEN smartes_is_emri.durum = 'alindi' AND EXCLUDED.durum <> 'core' THEN 'alindi' ELSE EXCLUDED.durum END, is_emri_id = EXCLUDED.is_emri_id, son_okuma = EXCLUDED.son_okuma,
        adim_id = CASE WHEN smartes_is_emri.durum = 'alindi' AND EXCLUDED.durum <> 'core' THEN smartes_is_emri.adim_id END,
@@ -1633,7 +1636,7 @@ export async function alimSatirlari(
                  WHERE ($2::text IS NULL AND durum = 'bekliyor' AND NOT silindi AND ($3 OR ${alimGrubu('')} NOT IN (SELECT grup FROM y)))
                     OR ${alimGrubu('')} = $2 ORDER BY 1 LIMIT $1)
      SELECT e.smartes_id::text AS "smartesId", e.smartes_no AS no, e.takip_no AS "takipNo", e.stok, e.operasyon, e.adet::text AS adet, e.termin,
-            e.pasif, e.bitti, e.silindi, e.durum, e.ham, ${alimGrubu('e.')} AS grup
+            e.pasif, e.bitti, e.silindi, e.durum, e.ham, e.proje, ${alimGrubu('e.')} AS grup
        FROM smartes_is_emri e JOIN g ON g.grup = ${alimGrubu('e.')}
       ORDER BY grup, e.smartes_id`,
     [grupSiniri, tekGrup, yokSayilanlarDahil],

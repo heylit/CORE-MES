@@ -12,8 +12,8 @@ import * as docs from '../merkez/docs.ts';
 // 4418 D5/D6 ortak belge penceresi: html yokken kapalı; Yazdır tarayıcının yazdırma yoluna belgenin kendisini verir.
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 // Sipariş Emri penceresi yüklü şartnameyi okur (4441 referans 2b): sorgu istemcisi ve sahte cevapla çizilir.
-const sartnameli = (ui: ReactElement, dosya: unknown = null) => {
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ dosya }), { status: 200, headers: { 'content-type': 'application/json' } })));
+const sartnameli = (ui: ReactElement, dosya: unknown = null, form: unknown = null) => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ dosya, form }), { status: 200, headers: { 'content-type': 'application/json' } })));
   const q = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(<QueryClientProvider client={q}><MemoryRouter>{ui}</MemoryRouter></QueryClientProvider>);
 };
@@ -127,6 +127,16 @@ describe('BelgePenceresi', () => {
     fireEvent.click(kutu);
     fireEvent.click(screen.getByRole('button', { name: /Yazdır \/ PDF/ }));
     await waitFor(() => { expect(oku).toHaveBeenLastCalledWith('/satin-alma-talepleri/ORN-talep-1/belgeler/siparis-emri/pdf?firmaId=7&sartname=hayir'); });
+  });
+
+  // 4581: Formlar'da şartname metni yazılmışsa basılan şartname formudur; seçim onun adını ve sayfa sayısını gösterir (yüklü PDF'in değil).
+  it('Sipariş Emri: şartname formu varken seçim formu gösterir (yüklü PDF yerine)', async () => {
+    const dosya = { ozet: 'a'.repeat(64), ad: 'ORN Genel Şartname.pdf', boyut: 2048, zaman: '2026-12-13T10:00:00.000Z', sayfa: 3, tur: 'pdf', belgeTuru: null, ekleyenId: 1 };
+    sartnameli(<BelgePenceresi baslik="ORN belge" html={{ html: KAGIT, pdf: { ...PDF, tur: 'siparis-emri', no: 'ORN-SIP-1' } }} kapat={() => undefined} />, dosya,
+      { ad: 'GENEL SATINALMA ŞARTNAMESİ', sayfa: 5, boyut: 4096 });
+    const kutu = await screen.findByRole('checkbox', { name: /Şartnameyi ekle: GENEL SATINALMA ŞARTNAMESİ \(5 sayfa/ });
+    expect((kutu as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByRole('checkbox', { name: /ORN Genel Şartname\.pdf/ })).toBeNull();
   });
 
   it('Sipariş Emri: şartname yüklü değilse kutu pasif, Formlar ayarına bağlantı var; teklif formunda seçim yok', async () => {
