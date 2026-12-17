@@ -214,8 +214,16 @@ export async function ayarlar(db: Db): Promise<AyarlarCevabi> {
 // birleştirmez. Rol düzeyleri 2067-5 a'dandır; yerel olarak bulunmayan rol atlanır.
 export async function kokAc(db: Db, kullanici: Kullanici): Promise<AyarlarCevabi> {
   if ((await s.kaynakKlasoru(db, 'kok', null)) !== null) throw cakisma(KAYIT_ILETILERI.kokVar);
-  if ((await s.kokAdiDolu(db, adAnahtari(KOK_ADI))) !== null) throw cakisma(KAYIT_ILETILERI.kokAdiDolu);
-  const id = await s.klasorEkle(db, { ustId: null, ad: KOK_ADI, adAnahtari: adAnahtari(KOK_ADI), ozelYetki: true, kisiId: kullanici.id, kaynakTur: 'kok' });
+  // Sistem kökünün kendisi ad çakışması sayılmaz: eşzamanlı ikinci açılış tekil dizine takılır ve "kök açık" ile döner.
+  if ((await s.baskaKokAdiDolu(db, adAnahtari(KOK_ADI), 'kok')) !== null) throw cakisma(KAYIT_ILETILERI.kokAdiDolu);
+  const ekleme = await kayitNoktasi(db, () => s.klasorEkle(db, {
+    ustId: null, ad: KOK_ADI, adAnahtari: adAnahtari(KOK_ADI), ozelYetki: true, kisiId: kullanici.id, kaynakTur: 'kok',
+  }));
+  if (!ekleme.tamam) {
+    if ((await s.kaynakKlasoru(db, 'kok', null)) !== null) throw cakisma(KAYIT_ILETILERI.kokVar);
+    throw ekleme.hata;
+  }
+  const id = ekleme.deger;
   const roller = await rollerVeBayraklari(db);
   const satirlar = roller.flatMap((r) => {
     const d = KOK_DUZEYLERI[r.kod];
