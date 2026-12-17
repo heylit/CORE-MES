@@ -30,10 +30,18 @@ export const uretimEtiketleriBul = (db: Db, idler: readonly number[]): Promise<U
 export const sonUretimEtiketi = (db: Db, a: UretimEtiketiAnahtari): Promise<UretimEtiketiHam | null> =>
   db.tek(`${SECIM} WHERE ${ANAHTAR} ORDER BY e.id DESC LIMIT 1`, anahtarDegerleri(a));
 
+// 4580: itiraz iadesi teslim alınınca parça etiketiyle geri gelmiştir; itiraz edilen teslimin bağlı payı iade adedi kadar yeniden açılır.
+// Teslim etiketleri eskiden yeniye tükettiği için iade yeniden eskiye geri açar; bağ satırı silinmez, sayım okumada düzelir.
+const GERI = `SELECT b.etiket_id, greatest(0, least(b.miktar, coalesce(r.alinan, r.miktar)
+      - coalesce(sum(b.miktar) OVER (PARTITION BY b.teslim_id ORDER BY b.etiket_id DESC ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0))) AS geri
+    FROM stok_uretim_etiketi_teslim b JOIN stok_teslim t ON t.id = b.teslim_id JOIN stok_teslim r ON r.id = t.iade_teslim_id
+   WHERE t.durum = 'teslim' AND r.durum = 'teslim'`;
 const ACIK = `SELECT e.id AS "etiketId", e.konum_id AS "konumId", e.malzeme_id AS "malzemeId", e.parti_id::int AS "partiId", e.statu_id AS "statuId",
     e.uretim_emri_id AS "uretimEmriId",
     (e.miktar - coalesce((SELECT sum(b.miktar) FROM stok_uretim_etiketi_teslim b JOIN stok_teslim t ON t.id = b.teslim_id
-                           WHERE b.etiket_id = e.id AND t.durum IN ('yolda', 'teslim')), 0))::text AS acik
+                           WHERE b.etiket_id = e.id AND t.durum IN ('yolda', 'teslim')), 0)
+              + coalesce((SELECT sum(g.geri) FROM (${GERI} AND b.teslim_id IN (SELECT x.teslim_id FROM stok_uretim_etiketi_teslim x WHERE x.etiket_id = e.id)) g
+                         WHERE g.etiket_id = e.id), 0))::text AS acik
   FROM stok_uretim_etiketi e`;
 // Satırın etiketleri açık paylarıyla (eski önce); payı biten etiket de döner (sıfır), dağıtım onu atlar.
 export const satirinAcikEtiketPaylari = (db: Db, a: UretimEtiketiAnahtari): Promise<AcikEtiketPayi[]> =>
