@@ -21,6 +21,8 @@ export interface OnayIciGirdisi {
   onerilenSecildi: boolean;
   /** Talebin onaya geliş günü (YYYY-MM-DD); bilinmiyorsa null. */
   gelis: string | null;
+  /** Son karar "Onaylandı" olarak sayfanın üstünde yazıyor; karar kutusu onu yinelemez. */
+  sonOnayUstte?: boolean;
 }
 
 const tl = (n: number | null, k = 0) => (n === null ? "–" : money(n, "TRY", k));
@@ -33,8 +35,8 @@ export function kalemTeklifi(r: PurchaseRequest, ev: Evaluation, it: RequestItem
   return ev.all.find((x) => x.q.id === qid) ?? null;
 }
 
-function gecmisHTML(r: PurchaseRequest): string {
-  const o = r.award?.approvals ?? [];
+function gecmisHTML(r: PurchaseRequest, sonuAtla = false): string {
+  const o = (r.award?.approvals ?? []).slice(0, sonuAtla ? -1 : undefined);
   return o.length ? `<ul class="sa-oy-gecmis">${o.map((x) => `<li>${simge(x.decision === "approved" ? "check" : "x")} <span><b>${x.decision === "approved" ? "Onaylandı" : "Reddedildi"}</b>, ${esc(kararVeren(x, nameOf(x.by)))}, ${fmtTs(x.at)}${x.note ? `: “${esc(x.note)}”` : ""}</span></li>`).join("")}</ul>`
     : '<p class="small muted">Henüz karar yok.</p>';
 }
@@ -76,13 +78,13 @@ export function onayIciHTML(g: OnayIciGirdisi): string {
       <label class="f sa-oi-not"><span>Not <small>ret için zorunlu</small></span><input type="text" id="ap-note" placeholder="Örn. vade kısa" data-onay-eylemi="reddet"></label>
       <div class="row sa-oy-dugmeler" data-sa-y="14"><button class="btn good" id="ap-onayla" data-act="approve" data-onay-eylemi="onayla">${simge("check")} Onayla</button><button class="btn bad" data-act="reject">Reddet</button><button class="btn" data-act="oneri-penceresi">${simge("route")} Öneriyle geri gönder</button></div>
       ${(r.award?.approvals ?? []).length ? `<div class="sa-oi-gecmis">${gecmisHTML(r)}</div>` : ""}
-    </div>` : `<div class="sa-oi-karar sa-oi-gecmis">${gecmisHTML(r)}</div>`;
+    </div>` : g.sonOnayUstte && (r.award?.approvals ?? []).length <= 1 ? "" : `<div class="sa-oi-karar sa-oi-gecmis">${gecmisHTML(r, g.sonOnayUstte)}</div>`;
   const disarida = ev.all.filter((x) => !ev.elig.includes(x));
-  const altCubuk = g.bekliyor ? `<div class="sa-oy-alt" role="group" aria-label="Onay"><button class="btn good" data-act="approve">${simge("check")} Onayla</button><button class="btn bad" data-act="ret-penceresi">Reddet</button><button class="btn" data-act="oneri-penceresi" aria-label="Öneriyle geri gönder">${simge("route")}</button></div>` : "";
+  const altCubuk = g.bekliyor ? `<div class="sa-oy-alt" role="group" aria-label="Onay"><button class="btn good" data-act="approve">${simge("check")} Onayla</button><button class="btn bad" data-act="ret-penceresi">Reddet</button><button class="btn" data-act="oneri-penceresi" aria-label="Öneriyle geri gönder">${simge("route")} Geri gönder</button></div>` : "";
   const firmalar = r.award?.mode === "split" ? [...new Set((r.items ?? []).map((it) => kalemTeklifi(r, ev, it)).filter((x): x is EvalRow => !!x).map((x) => supName(x.q)))] : [];
   const bilgi = (k: string, v: string) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`;
   const sol = [
-    bilgi("Talep no", `<span class="num">${esc(r.no)}</span>`), bilgi("RFQ no", r.rfqNo ? `<span class="num">${esc(r.rfqNo)}</span>` : "–"),
+    bilgi("RFQ no", r.rfqNo ? `<span class="num">${esc(r.rfqNo)}</span>` : "–"),
     bilgi("Talep eden", esc(r.requester || "–")), bilgi("Birim", esc(r.department || "–")),
     bilgi("Talep tarihi", g.gelis ? fmtDate(g.gelis) : "–"), bilgi("İstenen termin", r.needDate ? fmtDate(r.needDate) : "–"),
   ].join("");

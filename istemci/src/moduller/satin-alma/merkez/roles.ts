@@ -259,7 +259,8 @@ export function viewApprovals(): string {
 export function viewApproval(r: PurchaseRequest): string {
   const tt = r.award ? awardTotals(r) : null;
   const aps = approvalState(r);
-  const back = geriDugmesiHTML(r.no, "Onay bekleyenlere dön");
+  // Talep no hemen altındaki başlıkta yazar; dar ekranda dönüş şeridinde yinelenip sarmasın.
+  const back = geriDugmesiHTML("", "Onay bekleyenlere dön");
   // 3442-3: onaylayan kaydırınca da talebin kimliği (no, ad, geliş, ihtiyaç, kalemler) üstte kalır; yazılar soluk değil.
   const gelis = gelisGunu(r);
   const ract = `<div class="ract">${COMMITTED.includes(r.status) && r.award ? '<button class="btn" data-act="order-change">Siparişi değiştir</button>' : ""}<button class="btn" data-act="approval-form">Onay formu</button></div>`;
@@ -277,7 +278,7 @@ export function viewApproval(r: PurchaseRequest): string {
   const bu = r.department ? budgetUse(r.department, todayStr().slice(0, 4)) : null;
   const orders = awardOrders(r);
   const chosenIsTop = r.award.mode === "single" && !!top && r.award.quoteId === top.q.id;
-  const status = aps.state === "approved" ? '<div class="nextline done"><span class="nd"></span><span class="nt"><b>Onaylandı</b> <span>' + esc(aps.last ? kararVeren(aps.last) : "") + ", " + fmtTs(aps.last?.at ?? 0) + "</span></span></div>"
+  const status = aps.state === "approved" ? '<div class="nextline done"><span class="nd"></span><span class="nt"><b>Onaylandı</b> <span>' + esc(aps.last ? kararVeren(aps.last) : "") + ", " + fmtTs(aps.last?.at ?? 0) + (aps.last?.note ? `: “${esc(aps.last.note)}”` : "") + "</span></span></div>"
     : aps.state === "rejected" ? '<div class="nextline bad"><span class="nd"></span><span class="nt"><b>Reddedildi</b> <span>' + esc(aps.last?.note || "") + "</span></span></div>"
     : r.status !== "approval" ? `<div class="nextline"><span class="nd"></span><span class="nt"><b>${esc(stLabel(r.status))}</b></span></div>` : "";
   // Yeniden gönderilen kararda önceki ret notu ve retten sonra talepte yapılanlar (hareket geçmişinden) en üstte durur.
@@ -294,5 +295,5 @@ export function viewApproval(r: PurchaseRequest): string {
     : siparisOnerisiHTML(r, onaylayabilir(), r.siparisOnerisi.onerenId === S.me?.id);
   return back + baslikKisa + oneri + status + yeniden + (uyarilar.length ? `<div class="flags sa-oy-uyari" role="note">${uyarilar.join("")}</div>` : "")
     + onayIciHTML({ r, ev, toplamTL: tt.totalTRY, netTL: tt.pvTRY, bekliyor, gerekenOnay: req?.role || "Limit tanımlı değil",
-      onaylayanlar: req ? onaylayabilecekler(settings(), req) : null, onerilenSecildi: chosenIsTop, gelis });
+      onaylayanlar: req ? onaylayabilecekler(settings(), req) : null, onerilenSecildi: chosenIsTop, gelis, sonOnayUstte: aps.state === "approved" });
 }

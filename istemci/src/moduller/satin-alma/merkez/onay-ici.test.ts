@@ -53,7 +53,7 @@ describe('4454: onay içi ön tablo ve karşılaştırma', () => {
   it('T7 ön tablo talep ve sipariş bilgisini başta gösterir; Not ve üç düğme ön tabloda', () => {
     const k = kur(talep({ no: 'T-7', rfqNo: 'RFQ-7', requester: 'Deneme Talep Eden', needDate: '2026-09-20' }));
     const b = bilgi(k);
-    expect(b['Talep no']).toBe('T-7');
+    expect(b['Talep no']).toBeUndefined();
     expect(b['RFQ no']).toBe('RFQ-7');
     expect(b['Talep eden']).toBe('Deneme Talep Eden');
     expect(b['Birim']).toBe('Bakım');
@@ -71,6 +71,10 @@ describe('4454: onay içi ön tablo ve karşılaştırma', () => {
     // Ön tablo karşılaştırmadan önce gelir; telefon alt çubuğu yalnız bekleyende.
     expect(k.querySelector('.sa-oi-on-panel')!.compareDocumentPosition(k.querySelector('table.sa-oi-kars')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(k.querySelector('.sa-oy-alt [data-act="ret-penceresi"]')).not.toBeNull();
+    // Telefon alt çubuğunda üçüncü düğme de yazılıdır; talep no başlıkta bir kez, dönüş şeridinde yinelenmez.
+    expect(metin(k.querySelector('.sa-oy-alt [data-act="oneri-penceresi"]'))).toBe('Geri gönder');
+    expect(k.querySelector('.sa-geri-serit .sa-geri-no')).toBeNull();
+    expect(k.querySelector('.sa-kimlik-no')?.textContent).toBe('T-7');
   });
 
   it('T8 karşılaştırma: kalem satırda, firma sütunda; seçilen ve en ucuz ayrı işaretli; teklif toplamı "Bu karar"dan ayrı', () => {
@@ -159,11 +163,22 @@ describe('4454: onay içi ön tablo ve karşılaştırma', () => {
     expect(alt['Teklif toplamı']![sira('Deneme A')]).not.toContain('eksik');
   });
 
-  it('T10 kararlanmış onayda düğme ve Not yok; ön tablo onay geçmişini gösterir; alt çubuk yok', () => {
+  it('T10 kararlanmış onayda düğme ve Not yok; son onay yalnız üst şeritte (notuyla), karar kutusu yinelemez; alt çubuk yok', () => {
     const k = kur(talep({ status: 'ordered' }, [{ id: 'o1', at: Date.parse('2026-09-03T10:00:00'), by: '9', name: 'Deneme Müdür', decision: 'approved', note: 'uygun' }]));
     expect(k.querySelector('[data-act="approve"], [data-act="reject"], #ap-note, .sa-oy-alt')).toBeNull();
-    expect(k.querySelector('.sa-oi-on-panel .sa-oi-gecmis')?.textContent).toContain('Deneme Müdür');
-    expect(k.querySelector('.sa-oi-gecmis')?.textContent).toContain('uygun');
+    expect(k.querySelector('.nextline.done')?.textContent).toContain('Deneme Müdür');
+    expect(k.querySelector('.nextline.done')?.textContent).toContain('uygun');
+    expect(k.querySelector('.sa-oi-gecmis')).toBeNull();
+  });
+
+  it('kararlanmış onayda önceki kararlar karar kutusunda kalır, sonuncusu yalnız üstte', () => {
+    const k = kur(talep({ status: 'ordered' }, [
+      { id: 'o0', at: Date.parse('2026-09-02T10:00:00'), by: '8', name: 'Deneme Şef', decision: 'rejected', note: 'vade kısa' },
+      { id: 'o1', at: Date.parse('2026-09-03T10:00:00'), by: '9', name: 'Deneme Müdür', decision: 'approved', note: '' }]));
+    const kutu = k.querySelector('.sa-oi-on-panel .sa-oi-gecmis')?.textContent ?? '';
+    expect(kutu).toContain('Deneme Şef');
+    expect(kutu).not.toContain('Deneme Müdür');
+    expect(k.querySelector('.nextline.done')?.textContent).toContain('Deneme Müdür');
   });
 
   // Talep onaydayken son karar onaylı ise (sipariş bekliyor) beklemede değildir: talep durumu tek başına yetmez.
@@ -171,7 +186,8 @@ describe('4454: onay içi ön tablo ve karşılaştırma', () => {
     const k = kur(talep({ status: 'approval' }, [{ id: 'o1', at: Date.parse('2026-09-03T10:00:00'), by: '9', name: 'Deneme Müdür', decision: 'approved', note: '' }]));
     expect(k.querySelector('[data-act="approve"], [data-act="reject"], [data-act="ret-penceresi"], #ap-note, .sa-oy-alt')).toBeNull();
     expect(k.querySelector('.nextline.done')?.textContent).toContain('Onaylandı');
-    expect(k.querySelector('.sa-oi-gecmis')?.textContent).toContain('Deneme Müdür');
+    expect(k.querySelector('.nextline.done')?.textContent).toContain('Deneme Müdür');
+    expect(k.querySelector('.sa-oi-gecmis')).toBeNull();
   });
 
   it('T11 sipariş önerisi olan talepte öneri kutusu ön tablonun üstünde, ikisi birlikte', () => {
