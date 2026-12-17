@@ -2095,6 +2095,74 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     adimStatusuCozucusuKaydet(async () => null);
   });
 
+  test('4580 itiraz iadesi teslim alınınca etiketli pay geri açılır (yeniden eskiye, iade adedi kadar); yolda iken açılmaz', async () => {
+    const ym = await kart('yarimamul');
+    const [a, b] = [await istasyon(), await istasyon()];
+    const itirazci = `op_4580_${sira}`;
+    await istasyonluOperator(itirazci, a.isMerkeziId);
+    const tip = await o().sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ($1, 'Deneme tipi', 'TAL') RETURNING id", [`UI-${sira}`]);
+    const e = (await o().sahip.tek<{ id: number }>(
+      'INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id, malzeme_no, kaynak_rota_revizyonu_id) VALUES ($1, $2, 500, $3, $4, $5, $6) RETURNING id',
+      [`P-I${sira}`, 'Deneme', a.id, kisiler.get('yonetici'), ym, await revizyon(ym)]))!.id;
+    for (const [op, ist] of [[10, a.id], [20, a.id], [30, b.id]] as const) {
+      await o().sahip.sorgu('INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, operasyon_tipi_id, ad, istasyon_id) VALUES ($1, $2, $3, $4, $5, $6)',
+        [e, op / 10, op, tip!.id, `ORN-OP ${op}`, ist]);
+    }
+    const s10 = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO recete_rota_statu (malzeme_no, ad, kaynak_adim, renk, tur) VALUES ('M-I', 'OP 10', $1, '#2F6FDE', 'YM') RETURNING id", [`adim-${randomBytes(4).toString('hex')}`]))!.id;
+    adimStatusuCozucusuKaydet(async (_db, g) => (g.malzemeNo === ym && g.uretimEmriId === e && g.opNo === 10 ? s10 : null));
+    const hm = await kart('hammadde');
+    await malKabul(hm, '1');
+    assert.equal((await gonder('depo', { malzemeId: hm, miktar: '1', kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId: a.id } })).durum, 200);
+    const konum = (await istasyonKonumu(a.id))!;
+    const parti = (await o().sahip.tek<{ id: number }>('INSERT INTO stok_parti (malzeme_id, lot_no, acan_kisi_id, uretim_emri_id) VALUES ($1, $2, $3, $4) RETURNING id',
+      [ym, `ORN-LOT-I-${sira}`, kisiler.get('yonetici'), e]))!.id;
+    await o().sahip.sorgu('INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, miktar, ilk_giris) VALUES ($1, $2, $3, $4, 400, now())', [ym, konum, parti, s10]);
+    await o().sahip.sorgu(
+      `WITH f AS (INSERT INTO stok_hareket_fisi (tur, islem_kimligi, kisi_id) VALUES ('giris', pg_current_xact_id(), $1) RETURNING id),
+         h AS (INSERT INTO stok_hareketi (tur, malzeme_id, parti_id, parti_secimi, hedef_konum_id, hedef_statu_id, miktar, kisi_id, uretim_emri_id, giris_kaynagi)
+               VALUES ('giris', $2, $3, 'kisi', $4, $5, 400, $1, $6, 'uretim') RETURNING id)
+       INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, f.id FROM h, f`, [kisiler.get('operator'), ym, parti, konum, s10, e]);
+    const bas = async (miktar: string) => {
+      const c = await istek<UretimEtiketiCevabi & Hata>('operator', 'POST', '/stok/uretim-etiketleri',
+        { istasyonId: a.id, malzemeId: ym, partiId: parti, statuId: s10, uretimEmriId: e, miktar, kaynakKimligi: randomUUID() });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return c.govde;
+    };
+    const teslimEt = (miktar: string) => gonder('operator', { malzemeId: ym, miktar, partiId: parti, statuId: s10, uretimEmriId: e, kaynak: { istasyonId: a.id }, hedef: { istasyonId: b.id } });
+    const satir = async () => istasyonSepetiCevabi.parse((await istek('operator', 'GET', `/stok/teslim-kutusu/sepet?istasyonId=${a.id}`)).govde).satirlar.find((x) => x.partiId === parti)!;
+    const baglar = async (teslimId: number) => (await o().vt.sorgu<{ etiket_id: number; miktar: string }>('SELECT etiket_id, miktar::text AS miktar FROM stok_uretim_etiketi_teslim WHERE teslim_id = $1 ORDER BY etiket_id', [teslimId]));
+    const al = async (id: number, alinan: string, kim = 'kalite') => {
+      const t = await o().vt.tek<{ surum: number }>('SELECT surum FROM stok_teslim WHERE id = $1', [id]);
+      const c = await istek<Hata>(kim, 'POST', `/stok/teslimler/${id}/teslim-al`, { surum: t!.surum, alinan });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    };
+
+    const e1 = await bas('100');
+    const e2 = await bas('50');
+    const t = await teslimEt('120');
+    assert.equal(t.durum, 200, JSON.stringify(t.govde));
+    assert.deepEqual(await baglar(t.govde.teslim.id), [{ etiket_id: e1.etiket.id, miktar: '100.000' }, { etiket_id: e2.etiket.id, miktar: '20.000' }]);
+    await al(t.govde.teslim.id, '120');
+    // İtiraz yalnız onaysız (okutarak alınan) teslimdedir; bu teslim o duruma getirilir, itirazı kaynak istasyonun kişisi yapar.
+    await o().sahip.sorgu("UPDATE stok_teslim SET okutarak = true, itiraz_sonu = now() + interval '1 hour' WHERE id = $1", [t.govde.teslim.id]);
+    const surum = (await o().vt.tek<{ surum: number }>('SELECT surum FROM stok_teslim WHERE id = $1', [t.govde.teslim.id]))!.surum;
+    const it = await istek<TeslimCevabi & Hata>(itirazci, 'POST', `/stok/teslimler/${t.govde.teslim.id}/itiraz`, { surum, neden: 'ORN sorulmadan alındı' });
+    assert.equal(it.durum, 200, JSON.stringify(it.govde));
+    const iadeId = teslimCevabi.parse(it.govde).teslim.itiraz!.iadeTeslimId!;
+    assert.ok(iadeId, 'iade teslimi açıldı');
+    assert.equal((await satir()).etiketlenen, '30', 'iade yoldayken parça dönmedi, pay açılmaz');
+    // İade 100 alınır (20 eksik): yeniden eskiye geri açılır; e2'nin 20'si, e1'in 80'i. Bağ satırı silinmez.
+    await al(iadeId, '100', itirazci);
+    assert.equal((await baglar(t.govde.teslim.id)).length, 2, 'bağ silinmez');
+    assert.equal((await satir()).etiketlenen, '130', '30 açık + iade 100');
+    // Yeni teslim geri açılan payı eskiden yeniye kullanır: e1 80, e2 50; ikinci etiket gerekmez.
+    const t2 = await teslimEt('130');
+    assert.equal(t2.durum, 200, JSON.stringify(t2.govde));
+    assert.deepEqual(await baglar(t2.govde.teslim.id), [{ etiket_id: e1.etiket.id, miktar: '80.000' }, { etiket_id: e2.etiket.id, miktar: '50.000' }]);
+    assert.equal(await o().vt.tx(async (db) => (await teslimEtiketleri(db, [t2.govde.teslim.id]))[0]!.miktar), '0');
+    assert.equal((await satir()).etiketlenen, '0');
+  });
   test('4570 göç: etiket ve bağ yalnız eklenir; bağ varken etiket ve teslim silinmez; çıkış ve hedef adımı zorunlu', async () => {
     const m = await kart('hammadde');
     await malKabul(m, '3');
