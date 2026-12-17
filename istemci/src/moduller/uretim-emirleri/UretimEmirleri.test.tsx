@@ -419,7 +419,7 @@ describe('UretimEmirleri SmartES sütunu (3346)', () => {
 describe("UretimEmirleri SmartES'te eksik sekmesi (4556)", () => {
   const grup = (no: string): EksikEmirlerCevabi['gruplar'][number] => ({
     grup: no, yokSayildi: null, takipNo: null, stok: 'ORN-STK-1', stokAdi: 'ORN mil', kart: null, adet: 10, termin: null, eksikler: ['kart-yok'], rota: null,
-    istasyonlar: ['ORN-IST'], makineler: ['ORN-M01'], uretilen: 0, ilerleme: null, tahminiBitis: null, isEmriTarihi: null, ilkGorulme: null, sonGuncelleme: null,
+    istasyonlar: ['ORN-IST'], makineler: ['ORN-M01'], uretilen: 0, ilerleme: null, tahminiBitis: null, isEmriTarihi: null, ilkGorulme: null, sonGuncelleme: null, smartesProje: null, coreProje: null, projeBilgisi: null,
     satirlar: [{ smartesId: 1, no: `${no}-1`, operasyon: 'ORN-TRN10', istasyon: 'ORN-IST', makine: 'ORN-M01', adet: 10, uretilen: 0, bitti: false, opNo: null, eksikler: ['kart-yok'] }],
   });
   const eksik = (durum: 'acik' | 'kapali', gruplar: EksikEmirlerCevabi['gruplar']) => () => json(200, {

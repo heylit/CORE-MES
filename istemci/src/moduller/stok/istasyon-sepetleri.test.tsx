@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { IstasyonSepetiSatiri, IstasyonSepetleriCevabi, Teslim } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
-import { json, sunucuKur } from './test-ortak.tsx';
+import { json, sec, secimDugmesiBekle, secimMetinleri, secimYok, sunucuKur } from './test-ortak.tsx';
 import { CikanSepet, IstasyonSepetleri, useIstasyonSepetiSayilari } from './disari.ts';
 import { sepetAdetleri } from './IstasyonSepetleri.tsx';
 
@@ -119,10 +119,9 @@ describe('çıkan sepet tek başına (1337 a)', () => {
     const dugme = await screen.findByRole('button', { name: 'Etiket bas ve teslim et' }) as HTMLButtonElement;
     expect(screen.getByText('Rotanın son adımı: depoya ya da sevke teslim edin.')).toBeTruthy();
     expect(dugme.disabled).toBe(true);
-    const yer = screen.getByRole('combobox', { name: /Teslim yeri/ });
-    await waitFor(() => expect(within(yer).getByText('Depo · Örnek zemin 1 (ORN-ZEMIN-1)')).toBeTruthy());
-    expect(within(yer).queryByText(/Taşlama 3/)).toBeNull();
-    fireEvent.change(yer, { target: { value: 'k:55' } });
+    await secimDugmesiBekle('Teslim yeri');
+    await waitFor(() => expect(secimMetinleri('Teslim yeri')).toEqual(['Depo · Örnek zemin 1 · ORN-ZEMIN-1']));
+    await sec('Teslim yeri', 'k:55');
     fireEvent.change(screen.getByLabelText(/Teslim edilecek adet/), { target: { value: '1' } });
     expect(dugme.disabled).toBe(false);
     fireEvent.click(dugme);
@@ -139,7 +138,7 @@ describe('çıkan sepet tek başına (1337 a)', () => {
       tek();
       expect((await screen.findAllByText(/Deneme mil/)).length).toBeGreaterThan(0);
       expect(screen.queryByRole('button', { name: 'Etiket bas ve teslim et' }), neden).toBeNull();
-      expect(screen.queryByRole('combobox', { name: /Teslim yeri/ }), neden).toBeNull();
+      expect(secimYok('Teslim yeri'), neden).toBeNull();
       cleanup();
     }
   });

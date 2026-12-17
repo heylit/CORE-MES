@@ -5,7 +5,8 @@ import type {
   GelecekSepetCevabi, IstasyonSepetiCevabi, IstasyonSepetiSatiri, SepettenCekGovdesi, Teslim, TeslimAlGovdesi, TeslimCevabi, TeslimGonderGovdesi,
   TeslimKutusuCevabi, TeslimReddetGovdesi, TeslimYeri,
 } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, Girdi, Rozet, Secim, Simge, useBildirim, type Secenek } from '../../ortak/arayuz/index.ts';
+import { Dugme, Girdi, Rozet, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
+import { OkutSecici, type OkutSecenegi } from './OkutSecici.tsx';
 import { ApiHatasi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
@@ -272,22 +273,21 @@ function TeslimYeriSecimi({ istasyonId, sonraki, value, onChange }: {
 }) {
   const yetkili = useIslem('stok.istek');
   const kutu = useQuery({ queryKey: TESLIM_KUTUSU, queryFn: () => api.get<TeslimKutusuCevabi>('/stok/teslim-kutusu'), enabled: yetkili, retry: false });
-  const ad = (k: { kod: string; ad: string | null }) => (k.ad ? `${k.ad} (${k.kod})` : k.kod);
-  const depolar = (kutu.data?.depoKonumlari ?? []).map((k) => ({ deger: yerDegeri({ konumId: k.id }), baslik: `Depo · ${ad(k)}` }));
-  const aralar = (kutu.data?.araAlanlar ?? []).map((k) => ({ deger: yerDegeri({ konumId: k.id }), baslik: `Ara alan · ${ad(k)}` }));
+  const depolar: OkutSecenegi[] = (kutu.data?.depoKonumlari ?? []).map((k) => ({ deger: yerDegeri({ konumId: k.id }), grup: 'Depo', baslik: k.ad ?? k.kod, alt: k.ad ? k.kod : null }));
+  const aralar: OkutSecenegi[] = (kutu.data?.araAlanlar ?? []).map((k) => ({ deger: yerDegeri({ konumId: k.id }), grup: 'Ara alan', baslik: k.ad ?? k.kod, alt: k.ad ? k.kod : null }));
   // Son adımda rotada sonraki yer yoktur: depo önce gelir, kişi seçer.
-  if (sonraki === null) return <Secim etiket="Teslim yeri" bosSecenek="Depo seçin" secenekler={[...depolar, ...aralar]} value={value} onChange={(o) => onChange(o.target.value)} />;
+  if (sonraki === null) return <OkutSecici etiket="Teslim yeri" bos="Depo seçin" secenekler={[...depolar, ...aralar]} deger={value} sec={onChange} />;
   const rotada = yerDegeri({ istasyonId: sonraki.istasyonId });
-  const secenekler: Secenek[] = [
-    { deger: rotada, baslik: `OP ${sonraki.opNo} · ${sonraki.ad} (rotada sonraki)` },
+  const secenekler: OkutSecenegi[] = [
+    { deger: rotada, grup: 'Rotada sonraki', baslik: sonraki.ad, alt: `OP ${sonraki.opNo}` },
     ...(kutu.data?.hedefIstasyonlar ?? []).filter((i) => i.id !== istasyonId && i.id !== sonraki.istasyonId)
-      .map((i) => ({ deger: yerDegeri({ istasyonId: i.id }), baslik: `İstasyon · ${ad(i)}` })),
+      .map((i) => ({ deger: yerDegeri({ istasyonId: i.id }), grup: 'İstasyon', baslik: i.ad, alt: i.kod })),
     ...aralar,
     ...depolar,
   ];
   return (
     <>
-      <Secim etiket="Teslim yeri" secenekler={secenekler} value={value} onChange={(o) => onChange(o.target.value)} />
+      <OkutSecici etiket="Teslim yeri" bos="Yer seçin" secenekler={secenekler} deger={value} sec={onChange} />
       {value !== rotada && (
         <span className="tc-stok-not tc-stok-bilgi-uyari" role="status"><Simge ad="alert" /> Rota dışı yer: rotada sonraki OP {sonraki.opNo} {sonraki.ad}. Teslim yine açılır; etikete seçtiğiniz yer basılır.</span>
       )}

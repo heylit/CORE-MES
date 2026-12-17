@@ -1130,3 +1130,47 @@ button.tc-stok-bekleyen { cursor: pointer; }
 .tc-stok-yigin { display: flex; flex-direction: column; gap: var(--b-1); min-width: 0; }
 .tc-stok-yigin > small { color: var(--muted); font-size: var(--yazi-s); }
 .tc-stok-yigin > .mono { white-space: nowrap; }
+
+/* 4593: Okut sayfa içleri. Seçici: büyük düğme + panel içinde gruplu, iki satırlı, aranabilir liste (tarayıcı açılır listesi yerine). */
+.tc-stok-tsec { display: grid; gap: var(--b-1); min-inline-size: 0; }
+.tc-stok-tsec-dugme, .tc-stok-tsec-satir { display: flex; align-items: center; gap: var(--b-3); inline-size: 100%; min-block-size: var(--dokunma-ana); padding: var(--b-2) var(--b-3);
+  border: var(--cizgi) solid var(--edge2); border-radius: var(--yari-2); background: var(--panel-solid); color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
+.tc-stok-tsec-dugme { min-block-size: var(--dokunma-x16); border-color: var(--ink); }
+.tc-stok-tsec[data-acik] > .tc-stok-tsec-dugme { border-color: var(--hazard); box-shadow: inset 0 0 0 var(--cizgi) var(--hazard); }
+.tc-stok-tsec-dugme > span, .tc-stok-tsec-satir > span { display: grid; flex: 1; min-inline-size: 0; }
+.tc-stok-tsec-dugme strong, .tc-stok-tsec-satir strong { overflow-wrap: anywhere; font-size: var(--yazi-m); font-weight: 800; }
+.tc-stok-tsec-dugme small, .tc-stok-tsec-satir small { overflow-wrap: anywhere; font-family: var(--font-mono); font-size: var(--yazi-s); color: var(--ink); }
+.tc-stok-tsec-dugme > b, .tc-stok-tsec-satir > b { flex: none; font-size: var(--yazi-l); font-weight: 800; }
+.tc-stok-tsec-satir[aria-pressed="true"] { border-color: var(--hazard); background: color-mix(in srgb, var(--hazard) 10%, var(--panel-solid)); }
+.tc-stok-tsec-liste { display: grid; gap: var(--b-3); max-block-size: var(--ekran-boy-60); overflow-y: auto; padding: var(--b-3); border: var(--cizgi) solid var(--hazard); border-radius: var(--yari-2); background: var(--panel2); }
+.tc-stok-tsec-liste ul { display: grid; gap: var(--b-2); margin: 0; padding: 0; list-style: none; }
+.tc-stok-tsec-liste section { display: grid; gap: var(--b-2); }
+.tc-stok-tsec-grup { margin: 0; font-family: var(--font-mono); font-size: var(--yazi-s); font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--ink); }
+.tc-stok-hedef-listesi .tc-stok-hedef-dugmeler { display: grid; gap: var(--b-2); }
+
+/* Lot okutulunca: tek "Sepette" satırı, tek başlık, adım şeridi yok. */
+.tc-stok-sepette-sade { padding: var(--b-2) var(--b-3); border-radius: var(--yari-2); background: color-mix(in srgb, var(--run) 14%, var(--panel-solid)); font-weight: 800; }
+.tc-stok-sepette-sade > .tc-simge { color: var(--run); }
+.tc-stok-nereye-baslik { margin: 0; font-size: var(--yazi-l); font-weight: 800; color: var(--ink); }
+.tc-stok-teslim-panel[data-terminal] .tc-stok-akis { gap: var(--b-3); }
+
+/* B: üç büyük hedef karosu. */
+/* Malzeme akışının çok sütunlu ızgarası (.tc-stok-akis) geniş ekranda karoları dar sütuna sıkıştırıyordu: terminal akışı tek sütundur. */
+div.tc-stok-akis:has(> .tc-stok-hedef-karolari) { grid-template-columns: minmax(0, 1fr); container: tc-stok-nereye / inline-size; }
+.tc-stok-hedef-karolari { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--b-2); }
+.tc-stok-hedef-karo { display: grid; justify-items: center; align-content: center; gap: var(--b-1); min-block-size: calc(var(--dokunma-x16) * 2); padding: var(--b-2);
+  border: var(--cizgi) solid var(--hazard); border-radius: var(--yari-3); background: var(--panel-solid); color: var(--ink); font: inherit; text-align: center; cursor: pointer; }
+.tc-stok-hedef-karo strong { font-size: var(--yazi-m); font-weight: 800; }
+.tc-stok-hedef-karo span { font-size: var(--yazi-s); }
+.tc-stok-hedef-karo > .tc-simge { color: var(--hazard); }
+.tc-stok-hedef-karo:is([aria-expanded="true"], [aria-pressed="true"]) { background: var(--hazard); color: var(--on-hazard); }
+.tc-stok-hedef-karo:is([aria-expanded="true"], [aria-pressed="true"]) :is(.tc-simge, strong, span) { color: var(--on-hazard); }
+/* Dar sütunda (telefon ya da tablette iki sütunlu pencerenin sol yarısı) karolar alt alta, simge solda satır olur. */
+@container tc-stok-nereye (max-width: 479px) {
+  .tc-stok-hedef-karolari { grid-template-columns: minmax(0, 1fr); }
+  .tc-stok-hedef-karo { grid-template-columns: auto minmax(0, 1fr); justify-items: start; column-gap: var(--b-3); min-block-size: var(--dokunma-x16); text-align: start; }
+  .tc-stok-hedef-karo > .tc-simge { grid-row: span 2; }
+}
+.tc-stok-sepette-sade > span { flex: 1 1 0; }
+.tc-stok-sepette-sade > .tc-dugme { min-block-size: var(--dokunma); }
+.tc-stok-hedef-listesi > .tc-stok-bolum-bas { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: var(--b-2); }

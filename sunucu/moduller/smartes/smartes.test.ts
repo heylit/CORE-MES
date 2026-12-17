@@ -2082,6 +2082,24 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
       await aynaTuru(vt(), turOrtami());
       assert.deepEqual(await satir(5).then((x) => [x?.durum, x?.silindi, x?.taban]), ['alindi', false, '0']);
       assert.equal((await okuma())?.acilis?.getTime(), acilis.getTime());
+      // 4584 md4: projeli satır görülünce ProjectList turda bir kez okunur; kod PROJECT_ID ile, PROJECT_INFORMATION kod sayılmaz.
+      // Liste okunamazsa ayna yine yazılır, satırın önceki projesi kalır.
+      const projeOkumasi = () => sahte.cagrilar.filter((x) => x.metot === 'ProjectList').length;
+      const proje = async (id: number) => (await vt().tek<{ p: string | null }>('SELECT proje AS p FROM smartes_is_emri WHERE smartes_id = $1', [id]))?.p;
+      assert.equal(projeOkumasi(), 0, 'projesiz satırlarda liste okunmaz');
+      sahte.isleyiciler.set('ProjectList', () => tablo([{ ID: '7', CODE: 'ORN.P1', NAME: 'ORN', ISPASSIVE: 'false' }]));
+      satirlar = [...satirlar.map((x) => (x['ID'] === '5' ? { ...x, PROJECT_ID: '7', PROJECT_INFORMATION: 'ORN-BILGI - ORN' } : x)),
+        { ID: '9', WORKORDER_NO: 'ORN-ESKI-9', OPERATION_INFORMATION: 'TRN10', PROJECT_ID: '8', PROJECT_INFORMATION: 'ORN.P8 - ORN', ISDONE: 'false', ISPASSIVE: 'false', WORKORDER_DATE: tarihi(bas - gun) }];
+      simdi = bas + 25 * 60 * 60_000 + 10 * 60_000;
+      await aynaTuru(vt(), turOrtami());
+      assert.equal(projeOkumasi(), 1);
+      assert.deepEqual([await proje(5), await proje(9)], ['ORN.P1', null]);
+      sahte.isleyiciler.set('ProjectList', () => ({ tur: 'fault', ileti: 'ORN proje listesi hatası' }));
+      simdi = bas + 25 * 60 * 60_000 + 15 * 60_000;
+      const pj = await aynaTuru(vt(), turOrtami());
+      assert.equal(pj.tur === 'islendi' && pj.hata, null, 'proje listesi okunamazsa ayna durmaz');
+      assert.equal(await proje(5), 'ORN.P1', 'okunamayan listede önceki proje kalır');
+      sahte.isleyiciler.delete('ProjectList');
       await assert.rejects(vt().sorgu('UPDATE smartes_is_emri_okuma SET acilis_ani = now()'), (e: { constraint?: string }) => e.constraint === 'smartes_is_emri_okuma_acilis');
       // Beklenen alanlar yoksa yazmaz, nedeni okuma durumunda.
       simdi = bas + 26 * 60 * 60_000;

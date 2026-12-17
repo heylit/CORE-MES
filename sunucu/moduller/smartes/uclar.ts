@@ -3,7 +3,7 @@ import { uc } from '#cekirdek/uc.ts';
 import { ikinciMenuSayacSemasi } from '#paylasilan/ikinci-menu.ts';
 import {
   alarmlarCevabi, canliMakineAyrintisiCevabi, canliMakineParametresi, canliMakinelerCevabi, durumCevabi, duruslarCevabi, eslemeAtaGovdesi, eslemeCevabi,
-  eslemeKaldirGovdesi, eslemelerCevabi, eksikEmirAlCevabi, eksikEmirAlGovdesi, eksikGrubuKartaBaglaCevabi, eksikGrubuKartaBaglaGovdesi, eksikGrubuKarariCevabi, eksikGrubuYokSayGovdesi, eksikEmirAlParametresi, eksikEmirlerCevabi, eksikEmirlerSorgusu, gidenEmirleriCevabi, eslemeSorgusu, gidenCevabi, smartesEmirDurumlariCevabi, smartesEmirDurumlariSorgusu, smartesGidenIzlemeCevabi, smartesYenidenGonderCevabi, smartesYenidenGonderGovdesi, smartesNumaraOnizlemesiCevabi, smartesNumaraCevirGovdesi, smartesNumaraCevirCevabi, isEmriDurumlariCevabi, makineBulgulariCevabi, sayfaSorgusu, smartesHazirlikCevabi,
+  eslemeKaldirGovdesi, eslemelerCevabi, eksikEmirAlCevabi, eksikEmirAlGovdesi, eksikGrubuKartaBaglaCevabi, eksikGrubuKartaBaglaGovdesi, eksikGrubuKarariCevabi, eksikProjeSecenekleriCevabi, eksikGrubuYokSayGovdesi, eksikEmirAlParametresi, eksikEmirlerCevabi, eksikEmirlerSorgusu, gidenEmirleriCevabi, eslemeSorgusu, gidenCevabi, smartesEmirDurumlariCevabi, smartesEmirDurumlariSorgusu, smartesGidenIzlemeCevabi, smartesYenidenGonderCevabi, smartesYenidenGonderGovdesi, smartesNumaraOnizlemesiCevabi, smartesNumaraCevirGovdesi, smartesNumaraCevirCevabi, isEmriDurumlariCevabi, makineBulgulariCevabi, sayfaSorgusu, smartesHazirlikCevabi,
   smartesKontrolCevabi, gelenAdEsleGovdesi, gelenAdKaldirGovdesi, gelenAdlarCevabi, gelenAdOnerileriOnaylaGovdesi, gelenAdSorgusu, listeOkuCevabi, gelenAdAktarimCevabi, gelenAdAktarGovdesi, gelenAdAktarSonucu,
   onerileriOnaylaCevabi, onerileriOnaylaGovdesi, ambarHareketleriCevabi, fireHareketleriCevabi, gelenlerCevabi, hamKayitCevabi, hamKayitParametresi,
   kaliteOlcumleriCevabi, hesaplarCevabi, adetKarariCevabi, adetOnaylaGovdesi, adetOnaylariCevabi, adetOnaySorgusu, adetReddetGovdesi,
@@ -395,6 +395,13 @@ export const uclar = [
       return { tur: 'geri-al' as const };
     },
   }),
+  uc({
+    yontem: 'GET',
+    yol: '/smartes/eksik-emirler/proje-secenekleri',
+    yetki: 'uretim-emirleri.emir-ac',
+    cevap: eksikProjeSecenekleriCevabi,
+    isle: ({ db }) => servis.eksikProjeSecenekleri(db),
+  }),
   // "CORE'a al": grubu turla aynı kuralla hemen dener; emri açan düğmeye basandır. Elle bağ denetim kaydına yazılır.
   uc({
     yontem: 'POST',
@@ -405,8 +412,8 @@ export const uclar = [
     govde: eksikEmirAlGovdesi,
     cevap: eksikEmirAlCevabi,
     isle: async ({ db, kullanici, parametre, govde, denetimEki }) => {
-      const { denetim, ...r } = await servis.eksikEmriAl(db, kullanici, parametre.grup, govde.elle, govde.malzemeId);
-      if (r.tur === 'acildi') denetimEki([{ olay: 'SmartES grubu CORE\'a alındı', grup: parametre.grup, emirNo: r.emir.no, elleKart: govde.malzemeId, elleBag: denetim.map((e) => `${String(e.smartesId)}->OP ${String(e.opNo)}`).join(', ') || null, uyarilar: r.uyarilar.join(' | ') || null }]);
+      const { denetim, ...r } = await servis.eksikEmriAl(db, kullanici, parametre.grup, govde.elle, govde.malzemeId, govde.projeId);
+      if (r.tur === 'acildi') denetimEki([{ olay: 'SmartES grubu CORE\'a alındı', grup: parametre.grup, emirNo: r.emir.no, elleKart: govde.malzemeId, elleProje: govde.projeId ?? null, elleBag: denetim.map((e) => `${String(e.smartesId)}->OP ${String(e.opNo)}`).join(', ') || null, uyarilar: r.uyarilar.join(' | ') || null }]);
       return r;
     },
   }),
