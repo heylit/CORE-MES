@@ -75,6 +75,9 @@ export const acilisSayilari = async (db: Db, sayimId: number): Promise<AcilisSay
           count(DISTINCT konum_id) FILTER (WHERE durum <> 'iptal')::int AS konum,
           (SELECT count(*)::int FROM stok_acilis_tekrar t JOIN stok_acilis_satiri x ON x.id = t.satir_id WHERE x.sayim_id = $1 AND t.durum IN ('bekliyor', 'karar')) AS tekrar
      FROM stok_acilis_satiri WHERE sayim_id = $1`, [sayimId]))!;
+// M10: oturumun iptal dışı paletleri (basılmamış etiket sayımı için).
+export const acilisEtiketliSatirIdleri = async (db: Db, sayimId: number): Promise<number[]> =>
+  (await db.sorgu<{ id: number }>(`SELECT id FROM stok_acilis_satiri WHERE sayim_id = $1 AND durum <> 'iptal' ORDER BY id`, [sayimId])).map((x) => x.id);
 // Palet no oturumda (malzeme, tedarikçi lotu) başına sıradır; iptal edilen satırın numarası yeniden verilmez (etiketi basılmış olabilir).
 export const sonrakiPaletNo = async (db: Db, a: { sayimId: number; malzemeId: number; tedarikciPartiNo: string | null }): Promise<number> => (await db.tek<{ n: number }>(
   `SELECT coalesce(max(palet_no), 0)::int + 1 AS n FROM stok_acilis_satiri

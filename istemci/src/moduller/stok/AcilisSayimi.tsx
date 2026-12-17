@@ -111,18 +111,33 @@ function Sayim({ oturumId }: { oturumId: number }) {
   const basim = useDogrudanBasim('acilis-satiri');
   const git = useNavigate();
   const onaylar = useIslem('stok.sayim-onayla');
+  // M10: "Göz bitince toplu bas" ayarında kayıt basmaz; seçili gözün basılmamış paletleri "Gözü bitir" ile tek seferde basılır.
+  const toplu = q.data?.baskiKipi === 'goz';
+  const gozId = form.konum?.id ?? null;
+  const gozQ = useQuery({
+    queryKey: [...oturumAnahtari(oturumId), 'goz', gozId],
+    queryFn: () => api.get<AcilisSayimiCevabi>(`/stok/acilis-sayimlari/${oturumId}?konumId=${String(gozId)}`),
+    enabled: toplu && gozId !== null,
+  });
+  const basilmamis = toplu && gozId !== null ? (gozQ.data?.satirlar ?? []).filter((s) => s.durum !== 'iptal' && !s.basildi) : [];
   // Yazıcısı olmayan cihazda kayıt sonrası basım atlanır (palet Basılacaklar'a düşmez); satırdaki Bas Etiket Merkezi'ni bu paletle açar.
   const bas = (s: AcilisSatiri, elle: boolean) => {
-    if (basim.yazici) basim.bas([s.id]);
+    if (basim.yazici) basim.bas([s.id], (gitti) => { if (gitti) void yenile(); });
     else if (elle) void git(`/etiket-merkezi?tur=acilis-satiri&id=${s.id}`);
     else bildir('bilgi', `Bu cihazda yazıcı yok; ${s.lotNo ?? 'palet'} etiketi satırdaki Bas ile Etiket Merkezi'nden basılır.`);
   };
   const yenile = () => istemci.invalidateQueries({ queryKey: OTURUMLAR });
+  const goziBitir = () => {
+    const idler = basilmamis.map((s) => s.id);
+    if (idler.length === 0) return;
+    if (basim.yazici) basim.bas(idler, (gitti) => { if (gitti) void yenile(); });
+    else void git(`/etiket-merkezi?tur=acilis-satiri&id=${idler.join(',')}`);
+  };
   const kaydet = useMutation({
     mutationFn: (g: AcilisSatirGovdesi) => korumaliPost<AcilisSatirCevabi>(`/stok/acilis-sayimlari/${oturumId}/satirlar`, g),
     onSuccess: (c) => {
       void yenile();
-      bas(c.satir, false);
+      if (!toplu) bas(c.satir, false);
       setKaynak(yeniIstekKimligi());
       // Aynı lotun sonraki paleti için göz, malzeme ve tedarikçi lotu kalır; "Yeni malzeme" lotu da temizler.
       setForm((f) => ({ ...f, miktar: '' }));
@@ -202,11 +217,18 @@ function Sayim({ oturumId }: { oturumId: number }) {
               <Girdi etiket="Sertifika no" value={form.sertifikaNo} maxLength={40} onChange={(e) => setForm((f) => ({ ...f, sertifikaNo: e.target.value }))} />
             </FormHucre>
           </FormIzgara>
+          {toplu && <p className="tc-stok-alt">Etiketler göz bitince toplu basılır: gözdeki paletleri kaydedin, sonra "Gözü bitir".</p>}
           {form.kart?.onayBekliyor && <p className="tc-stok-alt">Kart onay bekliyor: palet sayılır ve etiket basılır, kart onaylanınca stoğa girer.</p>}
+          {/* Üç düğmeli çubuk 277'de yapışınca Miktar ve ipucunu örtüyordu (Arayüz D6c tur 1): çubuk kendi kabında durur, yapışmaz; form kısa. */}
+          <div className="tc-stok-acilis-eylem">
           <FormEylemleri>
             <Dugme simge="plus" onClick={() => { setForm((f) => ({ ...BOS, konum: f.konum })); setKaynak(yeniIstekKimligi()); }}>Yeni malzeme</Dugme>
-            <Dugme tur="birincil" simge="printer" disabled={!hazir} onClick={gonder}>Kaydet ve bas</Dugme>
+            {basilmamis.length > 0 && (
+              <Dugme simge="printer" disabled={basim.basiyor} onClick={goziBitir}>{`Gözü bitir: ${String(basilmamis.length)} etiket bas`}</Dugme>
+            )}
+            <Dugme tur="birincil" simge={toplu ? 'check' : 'printer'} disabled={!hazir} onClick={gonder}>{toplu ? 'Kaydet' : 'Kaydet ve bas'}</Dugme>
           </FormEylemleri>
+          </div>
         </Kart>
       )}
       <TekrarSayimlari oturumId={oturumId} onaylar={onaylar} acik={o?.durum === 'acik'} />
@@ -355,6 +377,7 @@ function SayimiBitir({ oturum }: { oturum: AcilisOturumu }) {
               <SayiKarti baslik="Kart onayı bekleyen palet" simge="clock" sayi={bekleyen} ton={bekleyen > 0 ? 'uyari' : 'bilgi'} />
             </OzetSeridi>
             {bekleyen > 0 && <p className="tc-stok-alt">{bekleyen} palet kart onayı bekliyor; sayım bitince de kart onaylanınca stoğa girer.</p>}
+            {o.basilmamisEtiket > 0 && <p className="tc-stok-alt">{o.basilmamisEtiket} paletin etiketi hiç basılmadı; bitirmeyi durdurmaz, satırdaki Bas ile sonra da basılır.</p>}
             {oturum.sayilar.tekrar > 0 && <p className="tc-stok-alt">{oturum.sayilar.tekrar} palette tekrar sayım açık; bitince sayılmamış palet artık sayılamaz, yalnız kapatılır. Sayılmış olanın kararı sonra da verilir.</p>}
             {o.engelliSatir > 0 && <p className="tc-stok-alt">Kalanlar sıfırlanmaz: akışta (istasyonda, fasonda, yolda, kişide, sevkte), emirde, kalite kararında ya da başka işe ayrılmış stok.</p>}
             {o.kesildi && <p className="tc-stok-alt">Liste ilk {o.satirlar.length} satırı gösterir; bitir hepsini uygular.</p>}

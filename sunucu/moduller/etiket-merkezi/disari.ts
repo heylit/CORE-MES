@@ -7,4 +7,7 @@ export function yaziciBaglantisiAcikMi(env: Readonly<Record<string, string | und
 
 // 3124 a: malzeme etiketinin GKK satırı Kalite Merkezi'nden kablolamayla bağlanır (mal kabul satırı kimliğiyle toplu; yetki denetlemez).
 export { gkkOzetiCozucusuKaydet } from './servis.ts';
+
+// 4596 M10: açılış paletinin etiketi basıldı mı; stok kablolamayla bağlar.
+export { acilisBasilmisSatirlar } from './servis.ts';
 export type { GkkOzetiCozucusu } from './servis.ts';

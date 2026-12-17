@@ -7,6 +7,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { acilisBirlestirCevabi, acilisTekrarCevabi, acilisTekrarlariCevabi, acilisBitirCevabi, acilisBitirOzetiCevabi, acilisSatirCevabi, acilisSayimiCevabi, acilisTaslakKartlariCevabi, type AcilisSatirGovdesi } from '#paylasilan/sozlesme/stok.ts';
+import { modulAyariDegistir } from '../ayarlar/disari.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -757,6 +758,33 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
     assert.equal((await istek('depo', 'POST', `/stok/acilis-sayimi-satirlari/${c.satir.id}/iptal`)).durum, 200);
     assert.deepEqual(await tekrarlar('yonetici'), []);
     assert.equal((await iste(c.satir.id)).durum, 409, 'iptal paleti tekrar sayılmaz');
+  });
+
+  test('M10: baskı kipi ayardan; basılan palet işaretlenir, Bitir özeti basılmamış etiketi sayar (iptal sayılmaz)', async () => {
+    const d = await depo();
+    const g = await d.goz();
+    const k = await kart();
+    const s = await ac(d.id);
+    const a = await yazOk(s.oturum.id, { konumId: g.id, malzemeId: k.no, miktar: '2' });
+    const b = await yazOk(s.oturum.id, { konumId: g.id, malzemeId: k.no, miktar: '3' });
+    const c = await yazOk(s.oturum.id, { konumId: g.id, malzemeId: k.no, miktar: '4' });
+    assert.equal((await istek('depo', 'POST', `/stok/acilis-sayimi-satirlari/${c.satir.id}/iptal`)).durum, 200);
+    const oku = async () => acilisSayimiCevabi.parse((await istek('depo', 'GET', `/stok/acilis-sayimlari/${s.oturum.id}`)).govde);
+    const ozet = async () => acilisBitirOzetiCevabi.parse((await istek('yonetici', 'GET', `/stok/acilis-sayimlari/${s.oturum.id}/bitir-ozeti`)).govde);
+    assert.equal((await oku()).baskiKipi, 'hemen', 'varsayılan her palette hemen bas');
+    assert.deepEqual((await oku()).satirlar.map((x) => x.basildi), [false, false, false]);
+    assert.equal((await ozet()).basilmamisEtiket, 2);
+    const y = await istek('yonetici', 'POST', '/etiket-merkezi/sablonlar/malzeme-etiketi-100x50/yazdir', { adet: 1, kayit: { tur: 'acilis-satiri', idler: [a.satir.id] } });
+    assert.equal(y.durum, 200, JSON.stringify(y.govde));
+    const sonra = await oku();
+    assert.deepEqual(sonra.satirlar.map((x) => [x.id, x.basildi]), [[c.satir.id, false], [b.satir.id, false], [a.satir.id, true]]);
+    assert.equal((await ozet()).basilmamisEtiket, 1);
+    await o().vt.tx((db) => modulAyariDegistir(db, yonetici, 'stok.acilis-sayimi-baski', 'goz', 'hemen', { modul: 'stok', yetki: 'ayarlar.yaz', yol: '/test' }));
+    try {
+      assert.equal((await oku()).baskiKipi, 'goz');
+    } finally {
+      await o().vt.tx((db) => modulAyariDegistir(db, yonetici, 'stok.acilis-sayimi-baski', 'hemen', 'goz', { modul: 'stok', yetki: 'ayarlar.yaz', yol: '/test' }));
+    }
   });
 
   test('göç kısıtları: depo başına tek açık oturum, bitiş bütün yazılır', async () => {
