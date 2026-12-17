@@ -11,3 +11,10 @@
 .tc-ie-kaynak-not { color: var(--muted); font-size: var(--yazi-s); margin: 0; }
 .tc-ie-kaynak-hata { color: var(--stop); margin: 0; }
 .tc-ie-kaynak-dugme { padding-inline: var(--b-2); }
+.tc-ie-acilim-ust { display: flex; justify-content: flex-end; padding-block-end: var(--b-2); }
+.tc-ie-duzen-bolum { display: grid; gap: var(--b-3); }
+.tc-ie-duzen-baslik { margin: 0; font-size: var(--yazi-m); }
+.tc-ie-duzen-sureler { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--b-6) * 4), 1fr)); gap: var(--b-3); }
+.tc-ie-kaynak-adaylar { border-radius: var(--yari-2); }
+.tc-ie-kaynak-adaylar legend { float: inline-start; inline-size: 100%; padding: 0; }
+.tc-ie-kaynak-adaylar legend + * { clear: both; }
