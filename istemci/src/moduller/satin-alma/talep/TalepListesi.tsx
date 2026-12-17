@@ -100,7 +100,8 @@ export const genelFormVar = (t: Talebim): boolean => t.durum !== 'iptal' && t.ka
 function GenelFormHucresi({ t }: { t: Talebim }) {
   const [acik, acikYaz] = useState(false);
   if (!genelFormVar(t)) return null;
-  const belge: HazirBelge = { html: '', pdf: { tur: 'teklif-talebi', talepId: t.id, firmaId: null, no: t.rfqNo ?? t.no }, formTalepId: t.id };
+  const belge: HazirBelge = { html: '', pdf: { tur: 'teklif-talebi', talepId: t.id, firmaId: null, no: t.rfqNo ?? t.no }, formTalepId: t.id,
+    kilitli: ['onayda', 'siparis_verildi', 'teslim_alindi', 'iptal'].includes(t.durum) };
   return (
     <>
       <button type="button" className="sa-tl-genel-form" title="Genel satın alma teklif talep formu: düzenle ve PDF al"

@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
 import { Dugme, Girdi } from '../../../ortak/arayuz/index.ts';
 import { backend, S } from '../merkez/store.ts';
@@ -23,12 +23,31 @@ export function teklifDetayiDuzenlenir(talepId: string): boolean {
   return r !== undefined && !KILITLI.has(r.status) && (r.items ?? []).length > 0;
 }
 
-// gomulu (4551): yan paneldeki "Kalemler" bölümü; başlık, özet ve ayar notu panelde durur, form kâğıda geçmez (kâğıt hep yanda).
-export function TeklifFormuDuzenle({ talepId, firmaId, formuGoster, kaydedildi, gomulu = false }: { talepId: string; firmaId: number | null; formuGoster: () => void; kaydedildi?: () => void; gomulu?: boolean }) {
+/** Kalem bölümü talep merkezde varsa (kalemli) panelde görünür; kilitliyse alanlar kapalıdır. */
+export function teklifKalemleriVar(talepId: string): boolean {
+  return (S.requests[talepId]?.items ?? []).length > 0;
+}
+export function teklifFormuKilitli(talepId: string): boolean {
+  const r = S.requests[talepId];
+  return r !== undefined && KILITLI.has(r.status);
+}
+/** 4551: yan panel tek "Kaydet" ile kalem bilgisini de kaydeder; bölüm kendi kaydını ve değişen kalem sayısını panele bildirir. */
+export interface KalemKaydi { degisen: number; kaydet: () => Promise<boolean> }
+
+// gomulu (4551): yan paneldeki "Kalemler" bölümü; başlık, özet, ayar notu ve Kaydet panelde durur, form kâğıda geçmez (kâğıt hep yanda).
+export function TeklifFormuDuzenle({ talepId, firmaId, formuGoster, kaydedildi, gomulu = false, kayitBildir }: {
+  talepId: string; firmaId: number | null; formuGoster: () => void; kaydedildi?: () => void; gomulu?: boolean; kayitBildir?: (k: KalemKaydi | null) => void;
+}) {
   useSyncExternalStore(merkezAbone, merkezSurumu);
   const r = S.requests[talepId];
   const [degisen, degisenYaz] = useState<Record<string, Satir>>({});
   const [bekliyor, bekliyorYaz] = useState(false);
+  const kayitAnahtari = JSON.stringify(degisen);
+  useEffect(() => () => { kayitBildir?.(null); }, [kayitBildir]);
+  useEffect(() => {
+    if (!r || !kayitBildir) return;
+    kayitBildir({ degisen: farkliSay(r.items ?? [], degisen), kaydet: () => kalemleriYaz(talepId, r.items ?? [], degisen).then((ok) => { if (ok) { degisenYaz({}); kaydedildi?.(); } return ok; }) });
+  }, [kayitAnahtari, r, kayitBildir, talepId, kaydedildi, degisen]);
   if (!r) return null;
   const kilitli = KILITLI.has(r.status);
   const deger = (it: RequestItem): Satir => degisen[it.id] ?? satirOf(it);
@@ -61,7 +80,7 @@ export function TeklifFormuDuzenle({ talepId, firmaId, formuGoster, kaydedildi, 
       {!kilitli && <Dugme simge="check" yukleniyor={bekliyor} disabled={bekliyor || farkli.length === 0} onClick={() => { void kaydet(); }}>{gomulu ? 'Kalemleri kaydet' : 'Kaydet'}</Dugme>}
     </div>
   );
-  if (gomulu) return <div className="sa-belge-panel-kalemler">{kalemler}{eylem}</div>;
+  if (gomulu) return <div className="sa-belge-panel-kalemler">{kalemler}</div>;
   return (
     <form id={TEKLIF_DETAY_FORMU} className="sa-belge-duzenle" aria-label="Teklif detayları" onSubmit={(e) => { e.preventDefault(); if (!bekliyor) void devam(); }}>
       <h3 className="sa-belge-duzenle-baslik">Teklif detayları</h3>
@@ -80,4 +99,17 @@ export function TeklifFormuDuzenle({ talepId, firmaId, formuGoster, kaydedildi, 
       {eylem}
     </form>
   );
+}
+
+const farkliSatirlar = (items: readonly RequestItem[], degisen: Record<string, Satir>) => items.filter((it) => {
+  const d = degisen[it.id];
+  if (!d) return false;
+  const o = satirOf(it);
+  return d.teslim !== o.teslim || d.aciklama.trim() !== o.aciklama;
+});
+const farkliSay = (items: readonly RequestItem[], degisen: Record<string, Satir>) => farkliSatirlar(items, degisen).length;
+function kalemleriYaz(talepId: string, items: readonly RequestItem[], degisen: Record<string, Satir>): Promise<boolean> {
+  const f = farkliSatirlar(items, degisen);
+  if (f.length === 0) return Promise.resolve(true);
+  return backend.formKalemleriYaz(talepId, f.map((it) => ({ kalemId: it.id, istenenTeslim: degisen[it.id]!.teslim || null, aciklama: degisen[it.id]!.aciklama.trim() })));
 }

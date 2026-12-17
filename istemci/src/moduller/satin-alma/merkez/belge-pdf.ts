@@ -17,6 +17,8 @@ export interface HazirBelge {
   formTalepId?: string;
   /** 4441 madde 5: üst bantta boş kalan ayarlar (ad olarak; "Logo" dahil). Pencere basılmayan bir notla söyler, değer uydurulmaz. */
   bosAyarlar?: string[];
+  /** 4551: formun yan paneli kilitli (talep onayda, siparişte ya da iptal); verilmezse talep merkezdeki durumdan. */
+  kilitli?: boolean;
 }
 
 const BANT_ALANLARI = [["dokNo", "Dok. No"], ["revTarihi", "Revizyon Tarihi"], ["revNo", "Revizyon No"], ["gizlilik", "Gizlilik Derecesi"]] as const;

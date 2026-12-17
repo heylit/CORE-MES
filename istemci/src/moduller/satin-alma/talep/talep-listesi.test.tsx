@@ -94,7 +94,7 @@ const bolum = (ad: RegExp) => fireEvent.click(screen.getByRole('tab', { name: ad
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); liste = []; surec = BOS_SUREC; merkez.yazar = null; merkez.bagli = null; });
 
 describe('4532 Genel teklif formu sütunu', () => {
-  it('satın almacı talep satırından firmasız formu indirir (firmaId yok, Genel- adıyla); iptal talepte yok; sunucu iletisi bildirilir', async () => {
+  it('4551 a: satın almacı talep satırından firmasız formu düzenleme paneliyle açar, PDF alır (Genel- adıyla); iptal talepte yok; sunucu iletisi bildirilir', async () => {
     liste = [talep(1, { rfqNo: 'RFQ-ORN-1' }), talep(2, { durum: 'iptal' }), talep(3)];
     const cagrilar = sunucuKur();
     sar(<TaleplerimSayfasi />, SATIN_ALMA);
@@ -103,13 +103,21 @@ describe('4532 Genel teklif formu sütunu', () => {
     await tablo.findByText('ST-2026-002');
     expect(tablo.getByRole('columnheader', { name: /Genel teklif formu/ })).toBeTruthy();
     const satir = (no: string) => within(tablo.getByText(no).closest('tr')!);
-    expect(satir('ST-2026-002').queryByRole('button', { name: /PDF/ })).toBeNull();
-    fireEvent.click(satir('ST-2026-001').getByRole('button', { name: /PDF/ }));
+    expect(satir('ST-2026-002').queryByRole('button', { name: /Form/ })).toBeNull();
+    fireEvent.click(satir('ST-2026-001').getByRole('button', { name: /Form/ }));
+    const pencere = within(await screen.findByRole('dialog', { name: 'Genel Teklif Talep Formu · RFQ-ORN-1' }));
+    // Kâğıt firmasız istenir; panel kâğıdın yanında durur. Talep açılmaz: düğme satıra basmayı durdurur.
+    await waitFor(() => expect(cagrilar.some((c) => c.yol === `/satin-alma-talepleri/${liste[0]!.id}/belgeler/teklif-talebi/kagit`)).toBe(true));
+    expect(pencere.getByRole('region', { name: 'Formu düzenle' })).toBeTruthy();
+    expect(merkez.yazar).toBeNull();
+    fireEvent.click(pencere.getByRole('button', { name: /PDF/ }));
     await waitFor(() => expect(kaydet).toHaveBeenCalledWith(expect.any(Uint8Array), 'Genel-Teklif-Talep-Formu-RFQ-ORN-1.pdf', 'application/pdf'));
     expect(cagrilar.some((c) => c.yol === `/satin-alma-talepleri/${liste[0]!.id}/belgeler/teklif-talebi/pdf`)).toBe(true);
-    // Talep açılmaz: düğme satıra basmayı durdurur.
-    expect(merkez.yazar).toBeNull();
-    fireEvent.click(satir('ST-2026-003').getByRole('button', { name: /PDF/ }));
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Genel Teklif Talep Formu · RFQ-ORN-1' })).toBeNull());
+    fireEvent.click(satir('ST-2026-003').getByRole('button', { name: /Form/ }));
+    const ucuncu = within(await screen.findByRole('dialog', { name: /ST-2026-003/ }));
+    fireEvent.click(ucuncu.getByRole('button', { name: /PDF/ }));
     expect(await screen.findByText('Talepte kalem yok; genel teklif formu kalemsiz basılmaz.')).toBeTruthy();
   });
 
@@ -120,7 +128,7 @@ describe('4532 Genel teklif formu sütunu', () => {
     const tablo = within(await screen.findByRole('table', { name: 'Talepler' }));
     await tablo.findByText('ST-2026-001');
     expect(tablo.queryByRole('columnheader', { name: /Genel teklif formu/ })).toBeNull();
-    expect(tablo.queryByRole('button', { name: /PDF/ })).toBeNull();
+    expect(tablo.queryByRole('button', { name: /Form/ })).toBeNull();
   });
 });
 

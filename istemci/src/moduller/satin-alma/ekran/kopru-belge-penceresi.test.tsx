@@ -89,8 +89,7 @@ describe('köprüyle açılan belge penceresi (4441)', () => {
     const indir = vi.spyOn(aktarim, 'kaydet').mockImplementation(() => undefined);
     vi.spyOn(docs, 'printDoc').mockImplementation(() => undefined);
     ciz(TEKLIF);
-    // 4441 D9: önce "Teklif detayları" ön formu; "Formu göster" kâğıda geçer.
-    fireEvent.click(screen.getByRole('button', { name: 'Formu göster' }));
+    // 4551: düzenleme paneli kâğıdın yanında; Yazdır / PDF hemen görünür ("Formu göster" geçişi yok).
     fireEvent.click(screen.getByRole('button', { name: /Yazdır \/ PDF/ }));
     await waitFor(() => { expect(indir).toHaveBeenCalledOnce(); });
     expect(yaz).toHaveBeenCalledOnce();

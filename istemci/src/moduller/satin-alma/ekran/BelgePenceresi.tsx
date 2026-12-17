@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Dugme, DurumKutusu, Pencere } from '../../../ortak/arayuz/index.ts';
 import { kaydet } from '../../../ortak/veri/dosya-aktarimi.ts';
-import type { SatinAlmaBelgesiKagidiCevabi, TeklifFormuMetinleri, TeklifFormuTaslagi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
+import type { SatinAlmaBelgesiKagidiCevabi, TeklifFormuTaslagi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
 import { api } from '../../../ortak/veri/api.ts';
 import { belgeKagidiYolu, belgePdfAl, type BelgePdfKaynagi, type HazirBelge } from '../merkez/belge-pdf.ts';
 import { printDoc } from '../merkez/docs.ts';
@@ -11,7 +11,8 @@ import { kagidiOlcekle } from '../merkez/istek-formu.ts';
 import { SURE, cagri } from '../talep/ortak.ts';
 import { SartnameSecimi } from './BelgeEpostasiPenceresi.tsx';
 import { Kagit } from './Kagit.tsx';
-import { TeklifFormuPaneli, type TeklifFormuKaydi } from './TeklifFormuPaneli.tsx';
+import { TeklifFormuPaneli, type PanelFormu } from './TeklifFormuPaneli.tsx';
+import { teklifFormuKilitli } from './TeklifFormuDuzenle.tsx';
 import './belge.css';
 
 // 4418 D5/D6: belge (Teklif Talep Formu, Sipariş Emri) ön izleme penceresi. html çağıranın kaçışlı belgesidir; null pencereyi kapalı
@@ -46,9 +47,6 @@ export function BelgeKagidi({ html, etiket }: { html: string; etiket: string }) 
   return <div ref={kutu} className="sa-belge-kutu sa-kok" aria-label={etiket} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
-// 4551: öneri A (talep başına kayıt) ile B (yalnız bu baskı) arasındaki seçim kartla gelir; ön izleme ikisini de gösterir.
-const TEKLIF_FORMU_KAYDI: TeklifFormuKaydi = 'talep';
-
 export function BelgePenceresi({ baslik, html: belge, kapat, eposta, yazdirildi, ust, uyari }: BelgePenceresiOzellikleri) {
   const html = typeof belge === 'string' || belge === null ? belge : belge.html;
   const pdf = typeof belge === 'string' || belge === null ? null : belge.pdf;
@@ -60,6 +58,7 @@ export function BelgePenceresi({ baslik, html: belge, kapat, eposta, yazdirildi,
   // dar ekranda panel üstte. Panelde yazılan metin kâğıda ve Yazdır / PDF'e basılır. Eski "Formu göster" geçişi yok: kâğıt hep görünür.
   const formTalepId = typeof belge === 'string' || belge === null ? null : belge.formTalepId ?? null;
   const bosAyarlar = typeof belge === 'string' || belge === null ? [] : belge.bosAyarlar ?? [];
+  const kilitli = (typeof belge === 'string' || belge === null ? undefined : belge.kilitli) ?? (formTalepId !== null && teklifFormuKilitli(formTalepId));
   const bosBant = bosAyarlar.filter((x) => x !== 'Logo');
   // 4441 referans 2b: Sipariş Emri'nde şartname sipariş başına seçilir; seçim alt parçadan gelir (undefined: sunucu varsayılanı).
   const siparisEmri = pdf?.tur === 'siparis-emri';
@@ -70,8 +69,8 @@ export function BelgePenceresi({ baslik, html: belge, kapat, eposta, yazdirildi,
   const [gecikmeli, gecikmeliYaz] = useState<TeklifFormuTaslagi>({});
   useEffect(() => { const z = setTimeout(() => { gecikmeliYaz(taslak); }, 400); return () => { clearTimeout(z); }; }, [taslak]);
   useEffect(() => { taslakYaz({}); gecikmeliYaz({}); }, [anahtar]);
-  const [metinler, metinlerYaz] = useState<TeklifFormuMetinleri | null>(null);
-  useEffect(() => { metinlerYaz(null); }, [anahtar]);
+  const [form, formYaz] = useState<PanelFormu | null>(null);
+  useEffect(() => { formYaz(null); }, [anahtar]);
   // Kalem kaydı olunca yandaki kâğıt sunucudan yeniden alınır (PDF'e basılacak hâli).
   const [kagitSurumu, kagitSurumuYaz] = useState(0);
   const pdfTaslakli = pdf && teklifFormu ? { ...pdf, taslak: gecikmeli } : pdf;
@@ -114,9 +113,9 @@ export function BelgePenceresi({ baslik, html: belge, kapat, eposta, yazdirildi,
         {html !== null && (teklifFormu
           ? (
             <div className="sa-belge-icerik sa-belge-paralel">
-              <TeklifFormuPaneli metinler={metinler} taslak={taslak} degistir={(x) => { taslakYaz((o) => ({ ...o, ...x })); }} ayaraDon={() => { taslakYaz({}); }}
-                formTalepId={formTalepId} firmaId={pdf.firmaId} kalemlerKaydedildi={() => { kagitSurumuYaz((x) => x + 1); }} kayit={TEKLIF_FORMU_KAYDI} />
-              <BelgeKagit pdf={pdfTaslakli} html={html} etiket={`${baslik} ön izlemesi`} surum={kagitSurumu} metinler={metinlerYaz} />
+              <TeklifFormuPaneli form={form} taslak={taslak} degistir={(x) => { taslakYaz((o) => ({ ...o, ...x })); }} talepId={pdf.talepId}
+                formTalepId={formTalepId} firmaId={pdf.firmaId} kaydedildi={() => { taslakYaz({}); gecikmeliYaz({}); kagitSurumuYaz((x) => x + 1); }} kilitli={kilitli} />
+              <div className="sa-belge-kagit-kabi"><BelgeKagit pdf={pdfTaslakli} html={html} etiket={`${baslik} ön izlemesi`} surum={kagitSurumu} metinler={formYaz} /></div>
             </div>
           )
           : <BelgeKagit pdf={pdf} html={html} etiket={`${baslik} ön izlemesi`} />)}
@@ -127,7 +126,7 @@ export function BelgePenceresi({ baslik, html: belge, kapat, eposta, yazdirildi,
 
 // 4441 D8: sunucu belgesi olan pencerede kâğıt PDF'in modelinden aynı çiziciyle çizilir (ekran = PDF). Talep değişince (Düzenle'de
 // kayıt, ekrandaki kâğıt değişir) yeniden alınır. Sunucu belgesi yoksa ekrandaki HTML kâğıt.
-type MetinBildir = (m: TeklifFormuMetinleri) => void;
+type MetinBildir = (m: PanelFormu) => void;
 function BelgeKagit({ pdf, html, etiket, surum = 0, metinler }: { pdf: BelgePdfKaynagi | null; html: string; etiket: string; surum?: number; metinler?: MetinBildir }) {
   const yedek = <BelgeKagidi html={html} etiket={etiket} />;
   if (pdf === null) return yedek;
@@ -145,7 +144,7 @@ function SunucuKagidi({ kaynak, html, etiket, yedek, surum, metinler }: { kaynak
       .then((c) => {
         // Beklenmeyen cevapta (eski sunucu) kâğıt beklemede kalmasın: yedek kâğıda düşer.
         if (typeof c !== 'object' || c === null || !('kagit' in c)) throw new Error('Kâğıt cevabı tanınmadı.');
-        if (canli) { cevapYaz(c); if (c.metinler) metinler?.(c.metinler); }
+        if (canli) { cevapYaz(c); if (c.metinler && c.ayarMetinleri) metinler?.({ metinler: c.metinler, ayar: c.ayarMetinleri, formSurum: c.formSurum ?? null }); }
       })
       .catch((h: unknown) => { if (canli) hataYaz(h); });
     return () => { canli = false; };
