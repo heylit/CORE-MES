@@ -21,7 +21,7 @@ import * as s from './sorgular.ts';
 const TAM: OlcumDurumu = { satinAlmaEtiketleriOlculdu: true, satisEtiketleriOlculdu: true, konsinyeOlculdu: true, durumKodlariOnaylandi: true, eIrsaliyeUreticisiBelli: true, teyitKalkti: true };
 const kabul = (o: Partial<KabulBelgesi> = {}): KabulBelgesi => ({
   no: 'MK-ORN-1', tur: 'satin_alma', irsaliyeNo: 'ORN-IRS-1', irsaliyeTarihi: '2026-11-24', tarih: '2026-11-24', cariKodu: 'ORN-CARI', projeKodu: null,
-  satirlar: [{ sira: 1, stokKodu: 'ORN-MLZ-1', miktar: '4', birim: 'adet', siparisSatiriLogoRef: 9001, ambarNo: 0, fiyat: '10', kdvOrani: '20', lotlu: false }], ...o,
+  satirlar: [{ sira: 1, stokKodu: 'ORN-MLZ-1', miktar: '4', birim: 'adet', siparisSatiriLogoRef: 9001, ambarNo: 0, fiyat: '10', kdvOrani: '20', lotlu: false, siparisBagiBekliyor: false }], ...o,
 });
 const sevk = (o: Partial<SevkBelgesi> = {}): SevkBelgesi => ({
   no: 'SV-ORN-1', tarih: '2026-11-25', tur: 'toptan', cariKodu: 'ORN-CARI',

@@ -51,12 +51,12 @@ async function malKabulSatirlariniYaz(
     if (!o) throw dogrulama('Malzeme kartı bulunamadı.', `${alan}.malzemeId`);
     if (!(await malzemeKullanilabilirMi(db, malzemeId))) throw gecersiz(`${o.ad ?? o.kod}: kart kullanılabilir değil; mal kabul yapılamaz.`);
     const siparisSatirId = s.siparisSatirId === undefined ? null : Number(s.siparisSatirId);
-    const bagEngeli = siparisBagiEngeli(tur, siparisSatirId);
+    const bagEngeli = siparisBagiEngeli(tur, siparisSatirId, s.fasonIsi !== undefined);
     if (bagEngeli) throw dogrulama(bagEngeli, `${alan}.siparisSatirId`);
     const [ss] = siparisSatirId === null ? [] : await siparisSatirlari(db, [siparisSatirId]);
     const siparisKarti = ss?.malzemeNo == null ? null : await malzemeOzeti(db, ss.malzemeNo);
     const satirTuru = malKabulSatirTuru({
-      malzemeTuru: o.tur, siparisMalzemeTuru: siparisKarti?.tur ?? null, siparisVar: siparisSatirId !== null, fasonVar: s.fason !== undefined || s.fasonIsi !== undefined,
+      malzemeTuru: o.tur, siparisMalzemeTuru: siparisKarti?.tur ?? null, siparisVar: siparisSatirId !== null, fasonVar: s.fason !== undefined || s.fasonIsi !== undefined, fasonIsiVar: s.fasonIsi !== undefined,
       konumVar: s.konumId !== undefined, partiVar: s.partiId !== undefined || !!(s.parti && (s.parti.tedarikciPartiNo || s.parti.dokumNo || s.parti.sertifikaNo)),
     });
     if ('hata' in satirTuru) throw dogrulama(`${o.ad ?? o.kod}: ${satirTuru.hata}`, `${alan}.${satirTuru.alan}`);
@@ -103,7 +103,7 @@ async function malKabulSatirlariniYaz(
         ...(dogrudan === null ? {} : { dogrudanSevk: true }),
       }));
       if (dogrudan !== null) await korumali(() => dogrudanSevkCikisi(db, kisiId, { ...dogrudan, adet: giren.adet, konumId }));
-      const satirId = await korumali(() => sorgular.malKabulSatiriYaz(db, { malKabulId, sira: i + 1, malzemeId, miktar: bindenMetin(giren.miktar), partiId: null, konumId, hareketId: giren.hareketId, siparisSatirId, fasonCikisHareketId: null }));
+      const satirId = await korumali(() => sorgular.malKabulSatiriYaz(db, { malKabulId, sira: i + 1, malzemeId, miktar: bindenMetin(giren.miktar), partiId: null, konumId, hareketId: giren.hareketId, siparisSatirId, fasonCikisHareketId: null, fasonIsEmriId: Number(s.fasonIsi!.isEmriId) }));
       idler.push(giren.hareketId);
       if (siparisSatirId !== null) await teslimIsle(db, k, { siparisSatirId, miktar: bindenMetin(giren.miktar), malKabulSatirId: satirId });
       await sevkKalemiKabulu(db, kisiId, s, alan, satirId);
