@@ -11,7 +11,7 @@ import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { sayimGovdesi, terminalKurallariCevabi, type TerminalKurallariCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { teslimLotlariCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { gelecekSepetCevabi, istasyonSepetleriCevabi, isMalzemeleriCevabi, kodCozCevabi, lotBekleyenKartlarCevabi, refakatIziCevabi, refakatLotaBaglaCevabi, refakatKartSatirlariCevabi, refakatPartileriCevabi, refakatPartisiCevabi, refakatPartisiKartiCevabi, sepetTeslimEtCevabi, uretimEtiketiCevabi, istasyonSepetiCevabi, istekMalzemeleriCevabi, malzemeIstegiCevabi, malzemeYerleriCevabi, kisiKoduCevabi, okutarakAlCevabi, okutCozCevabi, teslimCevabi, teslimKutusuCevabi, toplamaAyrintiCevabi, yerdekiStokCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { gelecekSepetCevabi, istasyonSepetleriCevabi, istasyonEtiketleriCevabi, isMalzemeleriCevabi, kodCozCevabi, lotBekleyenKartlarCevabi, refakatIziCevabi, refakatLotaBaglaCevabi, refakatKartSatirlariCevabi, refakatPartileriCevabi, refakatPartisiCevabi, refakatPartisiKartiCevabi, sepetTeslimEtCevabi, uretimEtiketiCevabi, istasyonSepetiCevabi, istekMalzemeleriCevabi, malzemeIstegiCevabi, malzemeYerleriCevabi, kisiKoduCevabi, okutarakAlCevabi, okutCozCevabi, teslimCevabi, teslimKutusuCevabi, toplamaAyrintiCevabi, yerdekiStokCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { SepetTeslimEtCevabi, IsMalzemeleriCevabi, IstasyonSepetiCevabi, KodCozCevabi, RefakatPartisiCevabi, RefakatPartisiKartiCevabi, IstekMalzemeleriCevabi, MalzemeIstegiCevabi, MalzemeYerleriCevabi, OkutarakAlCevabi, OkutCozCevabi, TeslimCevabi, TeslimKutusuCevabi, ToplamaAyrintiCevabi, UretimEtiketiCevabi, UretimHazirligiCevabi, YerdekiStokCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -2050,6 +2050,26 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.equal(await etiketAdedi(t1.govde.teslim.id), '0');
     assert.equal((await bekleyenler()).has(t1.govde.teslim.id), false, 'tamamı etiketli teslim Basılacaklar\'a düşmez');
     assert.equal((await satir()).etiketlenen, '30', 'açık pay 150 - 120');
+    // 4569: Etiketler penceresi bu emrin bu istasyondan etiketlerini yeni önce verir: payı yoldaki teslime bağlı etiket yolda, açık payı olan sepette.
+    const etiketler = async () => {
+      const c = await istek('operator', 'GET', `/stok/teslim-kutusu/istasyon-etiketleri?istasyonId=${a.id}&uretimEmriId=${e}`);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return istasyonEtiketleriCevabi.parse(c.govde).etiketler.map((x) => [x.tur, x.no, x.miktar, x.durum, x.hedef]);
+    };
+    const hedefAd = 'OP 20 · ORN-OP 20';
+    const tsHedef = teslimCevabi.parse(t1.govde).teslim.hedef.kod;
+    assert.deepEqual(await etiketler(), [
+      ['teslim', t1.govde.teslim.no, '120.000', 'yolda', tsHedef], ['uretim-etiketi', e2.etiket.no, '50.000', 'sepette', hedefAd], ['uretim-etiketi', e1.etiket.no, '100.000', 'yolda', hedefAd],
+    ], '4569: yeni önce; teslim etiketi ve üretim etiketleri');
+    assert.equal(istasyonEtiketleriCevabi.parse((await istek('operator', 'GET', `/stok/teslim-kutusu/istasyon-etiketleri?istasyonId=${b.id}&uretimEmriId=${e}`)).govde).etiketler.length, 0, '4569: hedef istasyonun listesi değil');
+    assert.equal((await istek('operator', 'GET', `/stok/teslim-kutusu/istasyon-etiketleri?istasyonId=999999&uretimEmriId=${e}`)).durum, 404);
+    // Test bakışı 4569: kapsam dışı istasyonun listesi okunmaz; aynı konumda başka emrin etiketi bu emrin listesine girmez.
+    assert.equal((await istek('operator_kisitli', 'GET', `/stok/teslim-kutusu/istasyon-etiketleri?istasyonId=${a.id}&uretimEmriId=${e}`)).durum, 403, '4569: kapsam dışı istasyon');
+    const baskaEmir = (await o().sahip.tek<{ id: number }>(
+      'INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id, malzeme_no) VALUES ($1, $2, 5, $3, $4, $5) RETURNING id', [`P-T2${sira}`, 'Deneme', a.id, kisiler.get('yonetici'), ym]))!.id;
+    await o().sahip.sorgu(`INSERT INTO stok_uretim_etiketi (no, kaynak_kimligi, konum_id, malzeme_id, parti_id, statu_id, uretim_emri_id, cikis_op_no, hedef_op_no, hedef_ad, fason, miktar, kisi_id)
+      VALUES ($1, $2, $3, $4, NULL, NULL, $5, 10, 20, NULL, false, 1, $6)`, [`ET-ORN-${sira}`, randomUUID(), konum, ym, baskaEmir, kisiler.get('operator')]);
+    assert.equal((await etiketler()).length, 3, '4569: başka emrin etiketi listede yok');
     // T16: 80 teslim, 30 etiketli: bağ 30, teslim etiketi yalnız 50 etiketsiz adedi taşır ve Basılacaklar'dadır.
     const t2 = await teslimEt('80');
     assert.deepEqual(await baglar(t2.govde.teslim.id), [{ etiket_id: e2.etiket.id, miktar: '30.000' }]);
@@ -2063,6 +2083,8 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.equal(red.durum, 200, JSON.stringify(red.govde));
     assert.equal((await baglar(t1.govde.teslim.id)).length, 2, 'bağ silinmez');
     assert.equal((await satir()).etiketlenen, '120');
+    assert.equal((await etiketler()).some((x) => x[1] === t1.govde.teslim.no), false, '4569: reddedilen teslimin etiketi listede yok');
+    assert.equal((await etiketler()).find((x) => x[1] === e1.etiket.no)?.[3], 'sepette', '4569: red payı geri açar, etiket sepette');
     const iptal = await istek<Hata>('operator', 'POST', `/stok/teslimler/${t2.govde.teslim.id}/iptal-et`, { surum: t2.govde.teslim.surum });
     assert.equal(iptal.durum, 200, JSON.stringify(iptal.govde));
     assert.equal((await satir()).etiketlenen, '150');

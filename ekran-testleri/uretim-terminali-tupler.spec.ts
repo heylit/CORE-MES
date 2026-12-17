@@ -590,3 +590,36 @@ test.describe('tezgâh şeridi (4399)', () => {
     await bekleyeniGonder(page);
   });
 });
+
+// 4569 a (B): Çıkan tüpünün altında etiket satırı (etiketli / toplam, basılacak); dokununca Etiketler penceresi: basılacak sepet kartları ve
+// basılan etiketler. Satır tüplere binmez, kesilmez; pencere yatay taşmaz. Toplam teslim edilen 3 + çıkan 4 adet; etiketli 3 + üretim etiketli 1.
+test.describe('4569 etiket satırı ve Etiketler penceresi', () => {
+  test.use({ hesap: 'ornek.operator1' });
+  test('satır tüplerin altında, pencere basılacak ve basılanı gösterir; taşma yok', async ({ page, ag, ac }) => {
+    await kur(page, true);
+    await page.route('**/api/stok/teslim-kutusu/istasyon-sepetleri*', (r) => r.fulfill({ json: {
+      gelen: { bekleyen: [], yolda: [] },
+      cikan: [{ malzemeId: 8, kod: 'ORN-PRC-1', ad: 'ORN gövde', partiId: null, partiEtiketi: null, statuId: null, miktar: '4.000', yolda: '0.000', uretimEmriId: 9903,
+        getiren: null, gelis: null, koken: 'uretim', sonraki: null, sonrakiYok: 'ayni-istasyon', sonrakiAdim: { opNo: 20, ad: 'ORN Taşlama' }, etiketlenen: '1.000', sonEtiketId: 11 }],
+      edilen: [{ malzemeId: 8, kod: 'ORN-PRC-1', miktar: '3.000' }],
+    } }));
+    await page.route('**/api/stok/teslim-kutusu/istasyon-etiketleri*', (r) => r.fulfill({ json: { etiketler: [
+      { tur: 'uretim-etiketi', id: 11, no: 'ET-000011', miktar: '1.000', zaman: '2026-12-17T09:40:00+03:00', kisiAd: 'ORN Operatör', hedef: 'OP 20 · ORN Taşlama', durum: 'sepette' },
+      { tur: 'teslim', id: 21, no: 'TS-000021', miktar: '3.000', zaman: '2026-12-17T08:10:00+03:00', kisiAd: 'ORN Operatör', hedef: 'ORN-TAS-1', durum: 'teslim' },
+    ] } }));
+    await ac('/uretim-terminali');
+    const terminal = page.getByRole('region', { name: 'Üretim Terminali' });
+    const satir = terminal.getByRole('button', { name: 'Etiketler: 4 / 7 etiketli, 3 basılacak' });
+    await expect(satir).toBeVisible({ timeout: 15_000 });
+    const [s, tupler] = [await satir.boundingBox(), await terminal.locator('.tc-sp-tup').evaluateAll((l) => l.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }))];
+    for (const t of tupler) expect(s !== null && s.y >= t.y + t.height - 1, 'etiket satırı tüpün altında değil').toBe(true);
+    expect(await satir.evaluate((e) => [...e.children].filter((c) => c.scrollWidth > c.clientWidth + 1).length), 'satır yazısı kesiliyor').toBe(0);
+    await satir.click();
+    const pencere = page.getByRole('dialog', { name: 'Etiketler' });
+    await expect(pencere.getByRole('region', { name: 'Basılacak' }).getByRole('button', { name: 'Etiket bas' })).toBeVisible();
+    await expect(pencere.getByRole('region', { name: 'Basılan' }).getByRole('listitem')).toHaveCount(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    expect(await pencere.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+    expect(ag.hatalar).toEqual([]);
+  });
+});

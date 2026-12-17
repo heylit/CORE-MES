@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { createContext, useContext, useState } from 'react';
 import type { IstasyonSepetiSatiri, UretimEtiketiCevabi, UretimEtiketiGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, Girdi, useBildirim } from '../../ortak/arayuz/index.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
@@ -11,6 +11,8 @@ import { korumaliPost, useStokKomutu } from './ortak.tsx';
 // Baskı bu cihazın teslim etiketi yazıcısıyla Etiket Merkezi'nden geçer (yetki ve defter orada); yazıcı yoksa ya da baskı düşerse kayıt
 // yine yazılmıştır, ileti satırdan yeniden basmayı söyler.
 export const ETIKET_BASILAMADI = 'Etiket basılamadı; sepetteki satırdan yeniden basın.';
+// Satır başka yerde (terminalin Etiketler penceresi) çizilince yeniden basma yolu oranın diliyle söylenir.
+export const EtiketBasilamadiMetni = createContext(ETIKET_BASILAMADI);
 
 export const teslimsizEtiketlenir = (x: IstasyonSepetiSatiri): boolean =>
   x.koken === 'uretim' && (x.sonrakiYok === 'ayni-istasyon' || x.sonrakiYok === 'fason') && Number(x.miktar) > 0;
@@ -28,6 +30,7 @@ export function etiketDurumu(x: Pick<IstasyonSepetiSatiri, 'miktar' | 'etiketlen
 export function UretimEtiketiEylemi({ istasyonId, x, kilitli = false }: { istasyonId: number; x: IstasyonSepetiSatiri; kilitli?: boolean }) {
   const { bildir } = useBildirim();
   const basim = useDogrudanBasim('uretim-etiketi', { sessiz: true });
+  const basilamadi = useContext(EtiketBasilamadiMetni);
   const durum = etiketDurumu(x);
   const [kimlik, setKimlik] = useState(yeniIstekKimligi);
   const [adet, setAdet] = useState(() => adetGirdisi(durum.etiketsiz));
@@ -36,10 +39,10 @@ export function UretimEtiketiEylemi({ istasyonId, x, kilitli = false }: { istasy
   const sinirDisi = girilen !== null && (!(Number(girilen) > 0) || binde(girilen) > binde(durum.etiketsiz));
   const bas = (c: UretimEtiketiCevabi) => {
     if (basim.yazici === null) {
-      bildir('uyari', `Etiket kaydedildi · ${c.etiket.no}; ${basim.eksik === 'yetki' ? 'basma izni yok' : 'bu cihazda yazıcı seçili değil'}. ${ETIKET_BASILAMADI}`);
+      bildir('uyari', `Etiket kaydedildi · ${c.etiket.no}; ${basim.eksik === 'yetki' ? 'basma izni yok' : 'bu cihazda yazıcı seçili değil'}. ${basilamadi}`);
       return;
     }
-    basim.bas([c.etiket.id], (gitti) => bildir(gitti ? 'tamam' : 'hata', gitti ? `Etiket basıldı · ${c.etiket.no}` : `${c.etiket.no}: ${ETIKET_BASILAMADI}`));
+    basim.bas([c.etiket.id], (gitti) => bildir(gitti ? 'tamam' : 'hata', gitti ? `Etiket basıldı · ${c.etiket.no}` : `${c.etiket.no}: ${basilamadi}`));
   };
   const komut = useStokKomutu(async (g: UretimEtiketiGovdesi) => {
     const c = await korumaliPost<UretimEtiketiCevabi>('/stok/uretim-etiketleri', g);

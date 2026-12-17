@@ -183,15 +183,18 @@ describe('sepet adetleri (3742-2)', () => {
   };
 
   it('birimi adet olan girdi sayılır, metre satırı sayılmaz', () => {
-    expect(sepetAdetleri(KARISIK, is([girdi(901, 'adet'), girdi(902, 'm')]), 30, null)).toEqual({ gelenAdet: 4, cikanAdet: 2, edilenAdet: 6 });
+    expect(sepetAdetleri(KARISIK, is([girdi(901, 'adet'), girdi(902, 'm')]), 30, null)).toEqual({ gelenAdet: 4, cikanAdet: 2, edilenAdet: 6, etiketliAdet: 0 });
   });
   it('girdi olmayan satır yalnız emrin ürünüyse sayılır; yoldaki teslimin kodu sepet satırından bilinir', () => {
-    expect(sepetAdetleri(KARISIK, [], 30, 'YM-1')).toEqual({ gelenAdet: 4, cikanAdet: 2, edilenAdet: 6 });
-    expect(sepetAdetleri(KARISIK, [], 30, 'BASKA')).toEqual({ gelenAdet: 0, cikanAdet: 0, edilenAdet: 0 });
+    // 4569: çıkan sepetin etiketli payı satırın miktarıyla sınırlı, metre satırı sayılmaz.
+    const etiketli = { ...KARISIK, cikan: KARISIK.cikan.map((x) => ({ ...x, etiketlenen: '99' })) };
+    expect(sepetAdetleri(etiketli, is([girdi(901, 'adet'), girdi(902, 'm')]), 30, null).etiketliAdet).toBe(2);
+    expect(sepetAdetleri(KARISIK, [], 30, 'YM-1')).toEqual({ gelenAdet: 4, cikanAdet: 2, edilenAdet: 6, etiketliAdet: 0 });
+    expect(sepetAdetleri(KARISIK, [], 30, 'BASKA')).toEqual({ gelenAdet: 0, cikanAdet: 0, edilenAdet: 0, etiketliAdet: 0 });
     expect(sepetAdetleri(KARISIK, [], 30, 'YM-1-ESKI').edilenAdet, 'yalnız teslim edilen parçanın kodu teslim satırından').toBe(9);
   });
   it('birimi bilinmeyen girdi ve başka emrin girdisi toplamaya girmez', () => {
-    expect(sepetAdetleri(KARISIK, is([girdi(901, null)]), 30, 'YM-1')).toEqual({ gelenAdet: 0, cikanAdet: 0, edilenAdet: 0 });
-    expect(sepetAdetleri(KARISIK, is([girdi(901, 'kg')]).map((x) => ({ ...x, uretimEmriId: 31 })), 30, 'YM-1')).toEqual({ gelenAdet: 4, cikanAdet: 2, edilenAdet: 6 });
+    expect(sepetAdetleri(KARISIK, is([girdi(901, null)]), 30, 'YM-1')).toEqual({ gelenAdet: 0, cikanAdet: 0, edilenAdet: 0, etiketliAdet: 0 });
+    expect(sepetAdetleri(KARISIK, is([girdi(901, 'kg')]).map((x) => ({ ...x, uretimEmriId: 31 })), 30, 'YM-1')).toEqual({ gelenAdet: 4, cikanAdet: 2, edilenAdet: 6, etiketliAdet: 0 });
   });
 });

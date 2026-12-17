@@ -1750,6 +1750,17 @@ export const istasyonSepetleriCevabi = z.object({
   edilen: z.array(z.object({ malzemeId: z.number().int(), kod: z.string().nullable(), miktar: ondalikMetinSemasi })),
 });
 export type IstasyonSepetleriCevabi = z.output<typeof istasyonSepetleriCevabi>;
+// 4569: terminalin Etiketler penceresi. Emrin bu istasyondan basılan etiketleri: teslimsiz üretim etiketi (4570) ve teslim etiketi; yeni önce.
+// durum: üretim etiketinin açık payı varsa sepette; payı yoldaki teslime bağlıysa yolda; ötekiler teslim. Red ve iptal edilen teslim listede yok.
+export const ISTASYON_ETIKETI_DURUMLARI = ['sepette', 'yolda', 'teslim'] as const;
+export const ISTASYON_ETIKETI_EN_COK = 200;
+export const istasyonEtiketleriCevabi = z.object({
+  etiketler: z.array(z.object({
+    tur: z.enum(['uretim-etiketi', 'teslim']), id: z.number().int(), no: z.string(), miktar: ondalikMetinSemasi, zaman: zamanSemasi,
+    kisiAd: z.string().nullable(), hedef: z.string().nullable(), durum: z.enum(ISTASYON_ETIKETI_DURUMLARI),
+  })),
+});
+export type IstasyonEtiketleriCevabi = z.output<typeof istasyonEtiketleriCevabi>;
 export const sepettenCekGovdesi = z.object({
   istasyonId: kimlik, kaynakIstasyonId: kimlik, malzemeId: kimlik, partiId: buyukKimlik.nullable(), statuId: kimlik.nullable(), miktar: miktarSemasi,
   kaynakKimligi: z.string().trim().min(3).max(120),
