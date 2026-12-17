@@ -5,7 +5,7 @@ import { expect, test } from './ortak.ts';
 import { AYARLAR, TALEPLER, TEDARIKCILER } from './satin-alma-teklifler-4418.veri.ts';
 import * as SIPARISLER from './satin-alma-siparisler-4418.veri.ts';
 
-// 4441 D9: teklif formu önce "Teklif detayları" ön formuyla açılır; testler "Formu göster" ile kâğıda geçer.
+// 4551: teklif formu düzenleme paneliyle açılır, kâğıt yanında hemen görünür (eski "Formu göster" geçişi yok).
 // 4441 madde 2: belge penceresindeki "Yazdır / PDF" e-postaya eklenen sunucu PDF'ini indirir (tarayıcının yazdırma penceresi değil).
 // Açılış cevabı sentetiktir (ORN-) ve sözleşmeye karşı doğrulanır; PDF ucu bu testte sahte bir PDF döner, yazma ucu çağrılmaz.
 const FORM = {
@@ -36,7 +36,6 @@ test.describe('4441 Yazdır / PDF sunucu belgesi', () => {
     await ac('/satin-alma/teklifler');
     await formuAc(page);
     const pencere = page.getByRole('dialog', { name: 'Teklif Talep Formu' });
-    await pencere.getByRole('button', { name: 'Formu göster' }).click();
     await expect(pencere.getByLabel('Teklif Talep Formu ön izlemesi')).toBeVisible({ timeout: 15_000 });
     const indirme = page.waitForEvent('download');
     await pencere.getByRole('button', { name: /Yazdır \/ PDF/ }).click();
@@ -57,7 +56,6 @@ test.describe('4441 Yazdır / PDF sunucu belgesi', () => {
     await ac('/satin-alma/teklifler');
     await formuAc(page);
     const pencere = page.getByRole('dialog', { name: 'Teklif Talep Formu' });
-    await pencere.getByRole('button', { name: 'Formu göster' }).click();
     const kagit = pencere.getByLabel('Teklif Talep Formu ön izlemesi');
     await expect(kagit).toBeVisible({ timeout: 15_000 });
     await pencere.getByRole('button', { name: /Yazdır \/ PDF/ }).click();
@@ -74,7 +72,6 @@ test.describe('4441 Yazdır / PDF sunucu belgesi', () => {
     await ac('/satin-alma/teklifler');
     await formuAc(page);
     const pencere = page.getByRole('dialog', { name: 'Teklif Talep Formu' });
-    await pencere.getByRole('button', { name: 'Formu göster' }).click();
     const secim = pencere.getByLabel('Tedarikçi');
     await expect(secim).toBeVisible({ timeout: 15_000 });
     const s = (await secim.boundingBox())!;
@@ -157,7 +154,6 @@ test.describe('4441 kâğıt PDF çizimiyle', () => {
     await ac('/satin-alma/teklifler');
     await formuAc(page);
     const pencere = page.getByRole('dialog', { name: 'Teklif Talep Formu' });
-    await pencere.getByRole('button', { name: 'Formu göster' }).click();
     const sayfalar = pencere.locator('svg.sa-kagit-sayfa');
     await expect(sayfalar.first()).toBeVisible({ timeout: 20_000 });
     const n = await sayfalar.count();
