@@ -4,11 +4,12 @@ import {
   kmBelgeParametresi, kmDegisiklikCevabi, kmDegisiklikSorgusu, kmDosyaBaglaGovdesi, kmDosyaCevabi, kmDosyaParametresi,
   kmEmirKaynaklariCevabi, kmEslesmeSayimiCevabi, kmParcaKaynaklariCevabi, kmParcaKaynaklariSorgusu,
   kmHataliBekleyenCevabi, kmHataliKararCevabi, kmHataliKararGovdesi, kmHataliParametresi,
-  kmGirisBekleyenCevabi, kmFasonParametresi, kmFasonGkkKararGovdesi, kmFasonGkkKararCevabi, kmFasonGkkOzetiCevabi, kmKaynaktaMuayeneOnayGovdesi, kmKaynaktaMuayeneOnayCevabi, kmGirisKayitlariCevabi, kmGirisKayitlariSorgusu, kmGirisCevabi, kmGirisGkkGovdesi, kmGirisKararGovdesi, kmGirisParametresi,
+  kmGirisBekleyenCevabi, kmFasonParametresi, kmFasonGkkKararGovdesi, kmFasonGkkKararCevabi, kmFasonGkkOzetiCevabi, kmKaynaktaMuayeneOnayGovdesi, kmKaynaktaMuayeneOnayCevabi, kmGirisKayitlariCevabi, kmGirisKayitlariSorgusu, kmGirisCevabi, kmGirisGkkGovdesi, kmGirisKararGovdesi, kmGirisParametresi, kmGirisPdfSorgusu,
   kmGeriYukleCevabi, kmGeriYukleGovdesi, kmGecmisCevabi, kmIlkParcaBekleyenCevabi, kmIlkParcaCevabi, kmIlkParcaGovdesi, kmIlkParcaParametresi, kmKarantinaKonumlariCevabi, kmKarantinaPartileriCevabi, kmKimlikCevabi, kmOlcuAletleriCevabi, kmOnayGeriAlGovdesi, kmOnaylaCevabi, kmOnaylaGovdesi, kmOzetCevabi, kmSilGovdesi, kmSurumCevabi, kmTamamCevabi, kmTedarikciFirmalariCevabi, kmYazGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import * as servis from './servis.ts';
 import * as fasonGiris from './fason-giris.ts';
+import { gkkFormuDosyasi } from './gkk-formu-pdf.ts';
 import {
   kmBalonlarGovdesi, kmGruplarGovdesi, kmKarakteristiklerGovdesi, kmKontrolTablosuGovdesi, kmMerkezBelgeleriCevabi, kmMerkezBelgeSorgusu, kmIlkParcaKaynagiCevabi, kmNumuneCevabi, kmNumunePlaniGecmisiCevabi, kmNumuneIsteGovdesi, kmNumuneKarariGovdesi, kmNumunePlaniCevabi, kmNumunePlaniGovdesi, kmNumunelerCevabi,
   kmOlcumGovdesi, kmOlcumlerCevabi, kmResimCevabi, kmResimEkleGovdesi, kmStudyoEmirParametresi, kmStudyoNumuneParametresi, kmStudyoOzetleriCevabi, kmStudyoParcaCevabi, kmPfmeaCevabi, kmKontrolPlaniYayinlaGovdesi, kmStudyoEsitlemeCevabi, kmPlanKopyalaGovdesi,
@@ -439,6 +440,16 @@ export const uclar: Uc[] = [
     parametre: kmGirisParametresi,
     cevap: kmGirisCevabi,
     isle: ({ db, parametre }) => servis.girisKaydiOku(db, parametre.malKabulSatirId),
+  }),
+  // 4588: GKK formu PDF'i (ortak form bandı); formu açanla aynı yetki. GET yazmaz.
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/giris/:malKabulSatirId/pdf',
+    yetki: 'kalite-merkezi.onayla',
+    parametre: kmGirisParametresi,
+    sorgu: kmGirisPdfSorgusu,
+    cevap: ikiliCevap,
+    isle: ({ db, parametre, sorgu }) => gkkFormuDosyasi(db, parametre.malKabulSatirId, sorgu.bos === '1'),
   }),
   uc({
     yontem: 'POST',

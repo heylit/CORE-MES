@@ -16,6 +16,27 @@ export const KALITE_MERKEZI_AYARLARI = {
     modul: 'kalite-merkezi', tur: 'numara', varsayilan: 'GKK-{YYYY}-{SAYAC:4}', alanlar: ['TUR'], baslik: 'GKK numarası',
     aciklama: 'Giriş kontrolü (GKK) kaydedilince verilen numara. {TUR} alanı hammaddede HM, yarı mamulde YM olur. Var olan numaralar değişmez. Sayaç ay ya da yıl kalıpta varsa o dönemde sıfırlanır.',
   },
+  // 4588: GKK formu PDF'inin bandı (satın alma formlarıyla aynı düzen). Boş ayar bantta boş hücredir.
+  'kalite-merkezi.gkk-formu-dok-no': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 40, bosOlabilir: true, baslik: 'GKK formu: doküman no',
+    aciklama: 'Giriş Kalite Kontrol Formu PDF\'inin bandındaki doküman numarası.',
+  },
+  'kalite-merkezi.gkk-formu-rev-no': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 10, bosOlabilir: true, baslik: 'GKK formu: revizyon no',
+    aciklama: 'Giriş Kalite Kontrol Formu PDF\'inin bandındaki revizyon numarası.',
+  },
+  'kalite-merkezi.gkk-formu-rev-tarihi': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 20, bosOlabilir: true, baslik: 'GKK formu: revizyon tarihi',
+    aciklama: 'Giriş Kalite Kontrol Formu PDF\'inin bandındaki revizyon tarihi (yazıldığı gibi basılır).',
+  },
+  'kalite-merkezi.gkk-formu-gizlilik': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 60, bosOlabilir: true, baslik: 'GKK formu: gizlilik',
+    aciklama: 'Giriş Kalite Kontrol Formu PDF\'inin altındaki gizlilik sınıfı.',
+  },
+  'kalite-merkezi.gkk-formu-uyari': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 200, bosOlabilir: true, baslik: 'GKK formu: alt uyarı',
+    aciklama: 'Giriş Kalite Kontrol Formu PDF\'inin altındaki uyarı satırı.',
+  },
   // 3848-4: MSA (GRR) değerlendirme eşikleri. Boş eşik çalışmayı değerlendirmez (durum gösterilmez); hesap yine görünür.
   // 3848-5: proses yeterliliği (Cp/Cpk) tablosu. Boş Ppk eşiği "Eşik yok" yazar; hesap yine görünür.
   'kalite-merkezi.yeterlilik-ppk-en-az': {
