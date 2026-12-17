@@ -1681,3 +1681,22 @@ export function izGovdesi(g: G, k: { ad: string; rol: IzRolu; zaman: string; yon
   if (islem === 'arşivleme' && !k.yonetici) return { ret: { ileti: 'izYetkisi', alan: 'islem' } };
   return { govde: { ...g, t: k.zaman, kim: k.ad, rol: k.rol } };
 }
+
+// 4590: GKK formundaki kart föyü; boş alan yazılmaz (uydurulmaz). Fiyat, tercih tedarikçi ve en az sipariş girmez (satın almanın işi).
+export interface GkkKartGirdisi {
+  kod: string | null; ad: string | null; tur: string | null; cinsi: string | null; birim: string | null;
+  kalite: string | null; form: string | null; olcu: string | null; olculer: readonly { ad: string; deger: string }[]; durum: string | null; yuzey: string | null;
+  islem: string | null; standartlar: readonly string[]; tolerans: string | null; sertifikalar: readonly string[]; mensei: string | null; gtip: string | null;
+  ureticiUrunKodu: string | null; resimNo: string | null; revizyon: string | null; aciklamalar: readonly string[]; not: string | null;
+}
+export function gkkKartFoyu(g: GkkKartGirdisi): { ad: string; deger: string }[] {
+  const liste = (l: readonly string[]) => (l.length === 0 ? null : l.join(', '));
+  const olcu = g.olcu ?? (g.olculer.length === 0 ? null : g.olculer.map((o) => `${o.ad} ${o.deger}`).join(' · '));
+  const alanlar: [string, string | null][] = [
+    ['Kod', g.kod], ['Ad', g.ad], ['Tür', g.tur], ['Cinsi', g.cinsi], ['Stok birimi', g.birim], ['Kalite', g.kalite], ['Form', g.form], ['Ölçü', olcu],
+    ['Durum', g.durum], ['Yüzey', g.yuzey], ['İşlem', g.islem], ['Standart', liste(g.standartlar)], ['Tolerans', g.tolerans],
+    ['İstenen sertifika', liste(g.sertifikalar)], ['Menşe', g.mensei], ['GTİP', g.gtip], ['Üretici ürün kodu', g.ureticiUrunKodu],
+    ['Resim no', g.resimNo], ['Revizyon', g.revizyon], ['Açıklama', liste(g.aciklamalar)], ['Not', g.not],
+  ];
+  return alanlar.flatMap(([ad, deger]) => (deger === null || deger.trim() === '' ? [] : [{ ad, deger: deger.trim() }]));
+}

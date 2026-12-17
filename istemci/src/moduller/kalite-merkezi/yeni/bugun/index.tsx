@@ -1,18 +1,23 @@
-import { useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { DurumKutusu, Dugme, SayfaBasligi, Simge } from '../../../../ortak/arayuz/index.ts';
+import type { KmGirisBekleyenCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import { parcaRevMetni } from '#paylasilan/sozlesme/emir-durumu.ts';
+import { Dugme, Rozet, SayfaBasligi, Simge, Tablo, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
+import { api } from '../../../../ortak/veri/api.ts';
+import { trd } from '../bicim.ts';
 import { STUDYO_YOLU, type EkranOzellikleri, type KmSayaci } from '../sekmeler.ts';
 import type { FormKaydi } from '../tipler.ts';
+import { miktarMetni } from '../giris/ortak.ts';
 import { FormOnayi } from './FormOnayi.tsx';
-import { GirisKarari } from './GirisKarari.tsx';
-import { HataliKarari } from './HataliKarari.tsx';
-import { IlkParcaKarari } from './IlkParcaKarari.tsx';
-import { bugunGorevleri, bugunOzeti, gruplara, type BugunOzeti, type Gorev, type GorevEylemi } from './gorevler.ts';
+import { GIRIS_ANAHTARI } from './GirisKarari.tsx';
+import { hataliMakine, hataliSaat, useHataliKarari } from './HataliKarari.tsx';
+import { useIlkParcaKarari } from './IlkParcaKarari.tsx';
+import { bugunGorevleri, bugunOzeti, type BugunOzeti, type Gorev, type GorevEylemi } from './gorevler.ts';
 import './bugun.css';
 
-const GRUP_SINIRI = 8;
-const ATOLYE_GRUP_SINIRI = 20;
+const YOKLAMA_MS = 15_000;
 
 // Bölüm sayacı uygulamanın "Bugün" rozetidir: acil (öncelik 0-1) iş sayısı.
 export const BugunSayaci: KmSayaci = (veri) => {
@@ -22,21 +27,111 @@ export const BugunSayaci: KmSayaci = (veri) => {
 
 const tarihMetni = (): string => new Date().toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' });
 
-// Atölye modu düğmesi ve tercihi kabuktadır; Bugün'de iş listesi uzar, özet şeridi gizlenir (uygulamadaki gibi).
+// 4591: Bugün'ün bütün işleri tek ortak tabloda. Sunucudan gelen kararlar (ilk parça, hatalı parça, GKK) ve uygulama verisinden çıkan
+// görevler aynı satır biçimine iner; her satırın kaynağı kendi ucunun yetkisiyle istenir (Risk notu). Satırın işlemi kendi penceresini açar.
+interface BugunSatiri {
+  anahtar: string;
+  oncelik: number;
+  tur: string;
+  baslik: string;
+  ayrinti: string | null;
+  uyari?: ReactNode;
+  kayit: string | null;
+  parca: string | null;
+  lot: string | null;
+  miktar: string | null;
+  kisi: string | null;
+  tarih: string | null;
+  gun: number | null;
+  gunEtiketi: string | null;
+  islem: ReactNode;
+}
+const ONCELIK: Record<number, { ad: string; ton: RozetTonu }> = {
+  0: { ad: 'Acil', ton: 'hata' }, 1: { ad: 'Bugün', ton: 'uyari' }, 2: { ad: 'Normal', ton: 'bilgi' }, 3: { ad: 'Normal', ton: 'bilgi' }, 4: { ad: 'Hazırlık', ton: 'bilgi' },
+};
+const oncelikOf = (o: number) => ONCELIK[o] ?? ONCELIK[4]!;
+const bos = (v: string | null | undefined): string | null => (v === undefined || v === null || v.trim() === '' ? null : v);
+const gunFarki = (zaman: string): number => Math.max(0, Math.floor((Date.now() - Date.parse(zaman)) / 86_400_000));
+
+const SUTUNLAR: Sutun<BugunSatiri>[] = [
+  { anahtar: 'oncelik', baslik: 'Öncelik', kirilmaz: true, sirala: true, kartRozet: true, csv: (s) => oncelikOf(s.oncelik).ad,
+    hucre: (s) => <Rozet ton={oncelikOf(s.oncelik).ton}>{oncelikOf(s.oncelik).ad}</Rozet> },
+  { anahtar: 'baslik', baslik: 'Konu', sirala: true, kartta: true, csv: (s) => s.baslik,
+    hucre: (s) => <span className="tc-km1-konu"><b>{s.baslik}</b>{s.uyari}</span> },
+  { anahtar: 'kayit', baslik: 'Kayıt no', mono: true, kirilmaz: true, sirala: true, hucre: (s) => s.kayit },
+  { anahtar: 'parca', baslik: 'Parça / malzeme', sirala: true, kartta: true, kes: true, hucre: (s) => s.parca },
+  { anahtar: 'lot', baslik: 'Lot', mono: true, kirilmaz: true, sirala: true, hucre: (s) => s.lot },
+  { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, sirala: true, kartta: true, hucre: (s) => s.miktar },
+  { anahtar: 'kisi', baslik: 'Kişi / sorumlu', sirala: true, kes: true, hucre: (s) => s.kisi },
+  { anahtar: 'tarih', baslik: 'Tarih', kirilmaz: true, sirala: true, csv: (s) => s.tarih, hucre: (s) => s.tarih },
+  { anahtar: 'gun', baslik: 'Bekleme / termin', kirilmaz: true, sirala: true, kartta: true, csv: (s) => s.gunEtiketi, hucre: (s) => s.gunEtiketi },
+  { anahtar: 'ayrinti', baslik: 'Ayrıntı', kes: true, hucre: (s) => s.ayrinti },
+];
+
+// Atölye modu düğmesi ve tercihi kabuktadır; Bugün'de özet şeridi gizlenir (uygulamadaki gibi).
 export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
   const gezin = useNavigate();
   const [onaylanan, onaylananYaz] = useState<FormKaydi | null>(null);
   const gorevler = bugunGorevleri(veri, yetki.kapat, yetki.yaz);
-  const gruplar = gruplara(gorevler);
   const ozet = bugunOzeti(veri);
-  const sinir = atolye ? ATOLYE_GRUP_SINIRI : GRUP_SINIRI;
   const ad = veri.kisi.trim().split(/\s+/)[0];
+  const ilk = useIlkParcaKarari(yetki.onayla);
+  const hatali = useHataliKarari(veri.ncr, yetki.onayla);
+  const giris = useQuery({
+    queryKey: GIRIS_ANAHTARI, queryFn: () => api.get<KmGirisBekleyenCevabi>('/kalite-merkezi/giris/bekleyenler'),
+    refetchInterval: YOKLAMA_MS, enabled: yetki.onayla,
+  });
 
   const uygula = (e: GorevEylemi) => {
     if (e.tur === 'yol') void gezin(e.yol);
     else if (e.tur === 'formOnayi') onaylananYaz(e.kayit);
     else git(e.gorunum, e.gecis);
   };
+  const gorevIslemi = (g: Gorev) => (
+    <span className="tc-km1-gorev-eylem">
+      <Dugme tur="birincil" onClick={() => { uygula(g.eylem); }}>{g.eylemMetni}</Dugme>
+    </span>
+  );
+
+  const satirlar: BugunSatiri[] = useMemo(() => [
+    ...ilk.emirler.map((e): BugunSatiri => ({
+      anahtar: `ilk:${ilk.anahtar(e)}`, oncelik: 1, tur: 'İlk parça kararı', baslik: `${e.emirNo}${e.opNo === null ? '' : ` · Op ${String(e.opNo)}`}`,
+      ayrinti: `Emir ${String(e.adet)} adet${e.parcaRevizyonu === undefined ? '' : ` · ${parcaRevMetni(e.parcaRevizyonu)}`}`, uyari: ilk.resimUyarisi(e),
+      kayit: e.emirNo, parca: `${e.parcaNo} ${e.parcaAd}`.trim(), lot: null, miktar: `${String(e.kararBekleyenAdet)} adet`, kisi: null, tarih: null, gun: null, gunEtiketi: null,
+      islem: ilk.islem(e),
+    })),
+    ...hatali.kayitlar.map((k): BugunSatiri => ({
+      anahtar: `hatali:${String(k.id)}`, oncelik: 1, tur: 'Hatalı parça kararı', baslik: `${k.uretimEmri.emirNo} · Op ${String(k.isEmri.opNo)}`,
+      ayrinti: [k.hurdaNedeni.ad, `Makine ${hataliMakine(k)}`, k.aciklama].filter(Boolean).join(' · '),
+      kayit: k.uretimEmri.emirNo, parca: k.uretimEmri.parcaNo, lot: null, miktar: `${String(k.adet)} adet`, kisi: k.kisi.ad ?? `#${String(k.kisi.id)}`,
+      tarih: hataliSaat(k.zaman), gun: gunFarki(k.zaman), gunEtiketi: null, islem: hatali.islem(k),
+    })),
+    ...(giris.data?.kayitlar ?? []).map((x): BugunSatiri => ({
+      anahtar: `gkk:${String(x.malKabulSatirId)}`, oncelik: x.durum === 'karar_bekliyor' ? 1 : 2, tur: x.durum === 'karar_bekliyor' ? 'GKK: hatalı kararı' : 'Giriş kontrolü (GKK)',
+      baslik: x.malKabulNo, uyari: x.sertifikaVar ? null : <Rozet ton="uyari">Sertifika yok</Rozet>,
+      ayrinti: [x.tedarikciAdi, x.siparisNo, x.talepNo, x.durum === 'karar_bekliyor' ? `${miktarMetni(x.hataliMiktar)} hatalı` : null].filter(Boolean).join(' · ') || null,
+      kayit: x.malKabulNo, parca: `${x.malzemeKod ?? `#${String(x.malzemeId)}`} ${x.malzemeAd ?? ''}`.trim(), lot: x.partiEtiketi, miktar: `${miktarMetni(x.miktar)} ${x.birim ?? ''}`.trim(),
+      kisi: x.talepEden ?? null, tarih: trd(x.zaman), gun: gunFarki(x.zaman), gunEtiketi: `${String(gunFarki(x.zaman))} gün bekliyor`,
+      islem: (
+        <span className="tc-km1-gorev-eylem">
+          <Dugme tur="birincil" onClick={() => { git('giris-kontrolu', { ac: String(x.malKabulSatirId) }); }}>{x.durum === 'gkk_bekliyor' ? 'GKK yap' : 'Karar ver'}</Dugme>
+        </span>
+      ),
+    })),
+    ...gorevler.map((g, i): BugunSatiri => ({
+      anahtar: `g:${g.grup}:${String(i)}`, oncelik: g.oncelik, tur: g.grup, baslik: g.baslik, ayrinti: bos(g.alt),
+      kayit: bos(g.kayit), parca: bos(g.parca), lot: bos(g.lot), miktar: bos(g.miktar), kisi: bos(g.kisi), tarih: g.tarih ? trd(g.tarih) : null,
+      gun: g.gun ?? null, gunEtiketi: g.gunEtiketi ?? null, islem: gorevIslemi(g),
+    })),
+  ].sort((a, b) => a.oncelik - b.oncelik), [ilk.emirler, hatali.kayitlar, giris.data, gorevler]);
+
+  // 4591 (karar B): iş türüne göre ayrı başlıklı tablolar; sıra öncelik, tür ilk görünüşüne göre. Sütun seti her tabloda aynıdır (hiza).
+  const gruplar = useMemo(() => {
+    const m = new Map<string, BugunSatiri[]>();
+    for (const x of satirlar) m.set(x.tur, [...(m.get(x.tur) ?? []), x]);
+    return [...m];
+  }, [satirlar]);
+  const sutunlar = useMemo(() => [...SUTUNLAR, { anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag' as const, csv: false as const, hucre: (s: BugunSatiri) => s.islem }], []);
 
   const kisayollar: { anahtar: string; baslik: string; alt: string; simge: SimgeAdi; yap: () => void }[] = [
     { anahtar: 'olcum', baslik: 'Ölçüm yap', alt: 'Resim veya model üzerinde adım adım', simge: 'ruler', yap: () => { void gezin(STUDYO_YOLU); } },
@@ -53,11 +148,8 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
     <div className="tc-km1-bugun">
       <SayfaBasligi
         baslik={ad ? `Merhaba ${ad}` : 'Bugün'} simge="bell"
-        alt={`${tarihMetni()}${gorevler.length ? `, ${String(gorevler.length)} iş bekliyor` : ', bekleyen iş yok'}`}
+        alt={`${tarihMetni()}${satirlar.length ? `, ${String(satirlar.length)} iş bekliyor` : ', bekleyen iş yok'}`}
       />
-      {yetki.onayla && <IlkParcaKarari />}
-      {yetki.onayla && <HataliKarari ncrler={veri.ncr} />}
-      {yetki.onayla && <GirisKarari ac={(id) => { git('giris-kontrolu', { ac: String(id) }); }} tumu={() => { git('giris-kontrolu'); }} />}
       {yetki.yaz && (
         <section className="tc-km1-kisayollar" aria-label="Hızlı işler">
           {kisayollar.map((k) => (
@@ -70,37 +162,18 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
         </section>
       )}
       {!atolye && <OzetSeridi ozet={ozet} git={git} />}
-      {gruplar.length > 0
-        ? gruplar.map((g) => (
-          <section key={g.grup} className="tc-km1-grup" aria-label={g.grup}>
-            <h3 className="tc-km1-grup-baslik">{g.grup} <span className="tc-km1-soluk">{g.gorevler.length}</span></h3>
-            <ul className="tc-km1-liste">
-              {g.gorevler.slice(0, sinir).map((t, i) => <GorevSatiri key={`${t.baslik}-${String(i)}`} gorev={t} uygula={uygula} />)}
-            </ul>
-            {g.gorevler.length > sinir && <p className="tc-km1-soluk tc-km1-daha">+{g.gorevler.length - sinir} daha</p>}
+      {gruplar.length === 0
+        ? <p className="tc-km1-bos">Bekleyen iş yok: karar bekleyen ürün, geciken DÖF, yarım ölçüm ya da geçersiz cihaz bulunmuyor.</p>
+        : gruplar.map(([tur, liste]) => (
+          <section key={tur} className="tc-km1-grup" aria-label={tur}>
+            <h3 className="tc-km1-grup-baslik">{tur} <span>{liste.length}</span></h3>
+            <Tablo etiket={tur} kip="kayit" sutunlar={sutunlar} satirlar={liste} satirAnahtari={(x) => x.anahtar} />
           </section>
-        ))
-        : (
-          <DurumKutusu durum="bos" mesaj="Bekleyen iş yok">
-            <p>Karar bekleyen ürün, geciken DÖF, yarım ölçüm ya da geçersiz cihaz bulunmuyor.</p>
-          </DurumKutusu>
-        )}
+        ))}
+      {ilk.pencere}
+      {hatali.pencere}
       {onaylanan && <FormOnayi kayit={onaylanan} rol={yetki.rol} kapat={() => { onaylananYaz(null); }} />}
     </div>
-  );
-}
-
-function GorevSatiri({ gorev, uygula }: { gorev: Gorev; uygula: (e: GorevEylemi) => void }) {
-  return (
-    <li className="tc-km1-gorev" data-oncelik={gorev.oncelik <= 1 ? String(gorev.oncelik) : undefined}>
-      <div className="tc-km1-gorev-metin">
-        <b>{gorev.baslik}</b>
-        <small>{gorev.alt}</small>
-      </div>
-      <span className="tc-km1-gorev-eylem">
-        <Dugme tur={gorev.oncelik <= 1 ? 'birincil' : 'ikincil'} onClick={() => { uygula(gorev.eylem); }}>{gorev.eylemMetni}</Dugme>
-      </span>
-    </li>
   );
 }
 

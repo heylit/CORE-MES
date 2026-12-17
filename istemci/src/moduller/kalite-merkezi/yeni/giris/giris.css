@@ -68,3 +68,15 @@
 .tc-km-gkk-etiket { display: grid; gap: var(--b-3); margin-top: var(--b-3); }
 .tc-km-gkk-etiket-dugme { min-height: var(--dokunma); text-decoration: none; }
 .tc-km-gkk-ikon-dugme { inline-size: var(--dokunma); padding: 0; }
+
+/* 4590: talep ve sipariş kartının alt başlıkları ve kartın tam föyü (ad solda, değer sağda; dar ekranda alt alta). */
+.tc-km-gkk-alt-baslik { margin: var(--b-3) 0 var(--b-2); font-size: var(--yazi-s); color: var(--muted); }
+.tc-km-gkk-alt-baslik:first-child { margin-top: 0; }
+.tc-km-gkk-foy { display: grid; margin: 0; }
+.tc-km-gkk-foy div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--b-3); padding-block: var(--b-2); border-bottom: var(--cizgi-ince) solid var(--edge); }
+.tc-km-gkk-foy div:last-child { border-bottom: 0; }
+.tc-km-gkk-foy dt { color: var(--muted); font-size: var(--yazi-s); }
+.tc-km-gkk-foy dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 479px) { .tc-km-gkk-foy div { grid-template-columns: minmax(0, 1fr); gap: var(--b-1); } }
+/* 4589: işlem sütunu; tek yazılı düğme, öbürleri simge. */
+.tc-km-gkk-islem { display: inline-flex; align-items: center; gap: var(--b-2); }

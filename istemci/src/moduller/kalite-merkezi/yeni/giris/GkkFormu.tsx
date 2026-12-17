@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { KmGirisCevabi, KmGirisGkkGovdesi, KmGirisKaydi, KmGirisKararGovdesi, KmGkkKontrolu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { gkkIskeleti, gkkSablonlari, varsayilanGkkSablonu, type GkkSablonu } from '#paylasilan/gkk-sablonlari.ts';
-import { CokSatir, DurumKutusu, Dugme, Girdi, GrupluSecim, IsaretKutusu, Kart, OnayPenceresi, Rozet, Secim, useBildirim } from '../../../../ortak/arayuz/index.ts';
+import { CokSatir, DurumKutusu, Dugme, Girdi, GrupluSecim, IsaretKutusu, Kart, OnayPenceresi, Rozet, Secim, Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { Kopyala } from '../../../../ortak/arayuz/Kopyala.tsx';
 import { ApiHatasi, api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
@@ -11,13 +11,14 @@ import { siradakiNo, yeniKimlik } from '../veri.ts';
 import { GIRIS_ANAHTARI } from '../bugun/GirisKarari.tsx';
 import type { Sablon } from '../tipler.ts';
 import { LotEtiketiDugmesi } from './LotEtiketiDugmesi.tsx';
-import { Bilgi, MaddeKarti, MalzemeKarti, OlcuKarti, SablonBolumu, SeriKarti, type GorunenBolum, type MaddeSonucu, type Seri } from './KontrolBolumleri.tsx';
+import { Bilgi, KartFoyu, MaddeKarti, OlcuKarti, SablonBolumu, SeriKarti, TalepKarti, type GorunenBolum, type MaddeSonucu, type Seri } from './KontrolBolumleri.tsx';
 import {
   DURUM_ADI, DURUM_TONU, GIRIS_KAYITLARI_ANAHTARI, GKK_TURU_ADI, KARAR_ADI, SONUC_ADI, girisKaydiAnahtari, gkkSonucu, miktarMetni, sonucMetni,
   type GkkSonucu,
 } from './ortak.ts';
 
 type Karar = KmGirisKararGovdesi['karar'];
+export const gkkPdfAdresi = (id: number, bos: boolean): string => `/api/kalite-merkezi/giris/${String(id)}/pdf${bos ? '?bos=1' : ''}`;
 type Ciddiyet = KmGirisKararGovdesi['ciddiyet'];
 
 // 4477: siparişsiz ("diğer") girişte malı getiren tedarikçi olmayabilir; red getirene iadedir (sunucu girisRedAdi ile aynı).
@@ -210,6 +211,10 @@ export function GkkFormu({ id, ncrler, sablonlar, muayeneAc, kapat }: Ozellikler
               : <b>Numarasız (eski kayıt)</b>}
         </div>
         <div className="tc-km-gkk-kimlik">
+          {/* 4588: ortak GKK formu; bekleyende boş (elle doldurulur), kayıttan sonra dolu. */}
+          <a className="tc-dugme tc-dugme-ikincil tc-dugme-normal tc-km-gkk-etiket-dugme" href={gkkPdfAdresi(id, acik)} target="_blank" rel="noopener">
+            <Simge ad="file" />{acik ? 'Boş form yazdır' : 'GKK formu (PDF)'}
+          </a>
           <Rozet ton="bilgi">{GKK_TURU_ADI[k.gkkTuru]}</Rozet>
           <Rozet ton={DURUM_TONU[k.durum]}>{DURUM_ADI[k.durum]}</Rozet>
         </div>
@@ -233,7 +238,8 @@ export function GkkFormu({ id, ncrler, sablonlar, muayeneAc, kapat }: Ozellikler
             {muayeneAc && <Dugme tur="ikincil" simge="ruler" onClick={() => { muayeneAc(k); }}>Ölçümlü giriş muayenesi aç</Dugme>}
           </p>
         </Kart>
-        <MalzemeKarti a={a} parca={parca} />
+        <TalepKarti t={a.talep} siparissiz={k.siparisNo === null} />
+        <KartFoyu a={a} parca={parca} />
         {bolumAcik('olcu') && <OlcuKarti olculer={a.olculer} olculen={olcuDegeri} yaz={(ad, d) => { olculenYaz((o) => ({ ...o, [ad]: d })); }} kilitli={!acik} />}
       </div>
 

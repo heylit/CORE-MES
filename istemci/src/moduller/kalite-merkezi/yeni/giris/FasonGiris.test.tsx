@@ -68,7 +68,7 @@ describe('3809 fason dönüşü GKK ve kaynağında muayene', () => {
 
   it('kaynağında muayene: eksik belgeyle onay kapalı ve nedeni düğmeye bağlı; belgeler tamamsa sağlam ve red onaylanır', async () => {
     ac(['Test raporu']);
-    fireEvent.click(await screen.findByRole('tab', { name: /Kaynağında muayene/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Kaynağında muayene/ }));
     fireEvent.click(within(await screen.findByRole('table', { name: 'Kaynağında muayene' })).getByText('ORN-UE-0008 · OP 20'));
     const onay = await screen.findByRole('button', { name: 'Muayeneyi onayla' });
     await screen.findByText(/Eksik: Test raporu/);
@@ -78,7 +78,7 @@ describe('3809 fason dönüşü GKK ve kaynağında muayene', () => {
     cleanup();
 
     const s = ac([]);
-    fireEvent.click(await screen.findByRole('tab', { name: /Kaynağında muayene/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Kaynağında muayene/ }));
     fireEvent.click(within(await screen.findByRole('table', { name: 'Kaynağında muayene' })).getByText('ORN-UE-0008 · OP 20'));
     await screen.findByText(/Zorunlu belgelerin hepsi yüklendi/);
     fireEvent.change(screen.getByLabelText('Sağlam'), { target: { value: '8' } });
@@ -89,7 +89,7 @@ describe('3809 fason dönüşü GKK ve kaynağında muayene', () => {
 
   it('Yapılan sekmesi fason kararlarını başlıklı ayrı tabloda gösterir; GKK yoksa boş mesajı fasonu anar', async () => {
     ac([]);
-    fireEvent.click(await screen.findByRole('tab', { name: /Yapılan/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Yapılan/ }));
     const tablo = await screen.findByRole('table', { name: 'Fason dönüşü kararları' });
     expect(within(tablo).getByText('ORN-UE-0007 · OP 30')).toBeTruthy();
     expect(within(tablo).getByText('Red')).toBeTruthy();

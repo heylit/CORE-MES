@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto';
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, dogrulama, gecersiz } from '#cekirdek/hata.ts';
 import { VARSAYILAN_ONAY_LIMITLERI } from './kurallar.ts';
+import { kartAyrintisiSemasi, type KartAyrintisi } from '#paylasilan/sozlesme/satin-alma.ts';
 import * as servis from './servis.ts';
 import * as sorgu from './sorgular.ts';
-import { fasonSiparisTarihiSec, onayliTalepGelisi, tedarikAsamasi } from './kurallar.ts';
+import { fasonSiparisTarihiSec, kabulSiniriMetni, onayliTalepGelisi, tedarikAsamasi } from './kurallar.ts';
 import type { FasonSiparisTarihi, TedarikAsamasi } from './kurallar.ts';
 // 1237: Ctrl K genel aramasının talep ve sipariş kaynakları; çekirdek ad kuralıyla bulur (1233).
 export { kayitAramaKaynaklari } from './arama/kaynaklar.ts';
@@ -269,3 +270,17 @@ export type { SatinAlmaBelgesi, SatinAlmaBelgesiIstegi, SatinAlmaBelgeTuru } fro
 export { siparisAnlikPuanlari } from './servis.ts';
 // 4540 (6): talep listesinin Logo rozeti.
 export { talepLogoKayitNolari } from './servis.ts';
+
+// 4590: GKK formunun talep ve sipariş bilgisi (fiyatsız, tedarikçi tercihi yok), sipariş satırı başına. Talep eden kişi, proje ve emir
+// kimliktir. Kabul sınırı metindir (daraltma yoksa null). Kart kopyası siparişteki kart ayrıntısıdır (şemadan geçmeyen eski kopya null). Yetki denetlemez: GKK ucu (kalite-merkezi.onayla) korur (Risk notu, 4588 madde 2).
+export interface GkkTalepBilgisi extends Omit<sorgu.GkkTalepSatiri, 'yalnizAyni' | 'sartliKabul' | 'kaliteler' | 'durumlar' | 'payMm' | 'kartKopyasi'> {
+  kabulSiniri: string | null; kartKopyasi: KartAyrintisi | null;
+}
+export async function gkkTalepBilgileri(db: Db, siparisSatirIdleri: readonly number[]): Promise<Map<number, GkkTalepBilgisi>> {
+  const tekil = [...new Set(siparisSatirIdleri)];
+  if (tekil.length === 0) return new Map();
+  return new Map((await sorgu.gkkTalepSatirlari(db, tekil)).map(({ yalnizAyni, sartliKabul, kaliteler, durumlar, payMm, kartKopyasi, ...r }) => [
+    r.siparisSatirId, { ...r, talepMiktari: servis.sade(r.talepMiktari), siparisMiktari: servis.sade(r.siparisMiktari), kabulSiniri: kabulSiniriMetni({ yalnizAyni, sartliKabul, kaliteler, durumlar, payMm }),
+      kartKopyasi: kartAyrintisiSemasi.safeParse(kartKopyasi).data ?? null },
+  ]));
+}
