@@ -107,11 +107,17 @@ export function paketleriBirlestir(
 // 4214 D2c (karar a, 04.12 12:13:46Z): çok makineli istasyonda makineye bağlı cihaz yalnız o makinenin işini gösterir; işin makinesi saha
 // atamasının hedefi, yoksa planın makinesi (mc). Makinesi boş iş ve makineye bağlı olmayan cihaz: iş istasyonun bütün terminallerinde kalır.
 // Başlamış iş (sırada değil) gizlenmez: bu cihazda başlatılan iş planı başka makinede olsa da ekrandan düşmez.
-export function makineninIsiMi(pkg: (Parameters<typeof sahaAtamasi>[0] & { mc?: string }) | null | undefined, makine: string | null): boolean {
+// 4549 D3: saha ataması yoksa iş, aynı istasyondaki aday makinelerinde de görünür (sunucu `tmi.adayMakineleri`); orada başlatılınca o makine
+// iş emrinin makinesi olur.
+export function makineninIsiMi(
+  pkg: (Parameters<typeof sahaAtamasi>[0] & { mc?: string; tmi?: { adayMakineleri?: unknown } }) | null | undefined, makine: string | null,
+): boolean {
   if (!makine || !pkg) return true;
   const s = sahaAtamasi(pkg);
   const isinMakinesi = s ? (s.tur === 'makine' ? s.hedef : '') : (pkg.mc ?? '');
-  return isinMakinesi === '' || isinMakinesi === makine;
+  if (isinMakinesi === '' || isinMakinesi === makine) return true;
+  const adaylar = s ? undefined : pkg.tmi?.adayMakineleri;
+  return Array.isArray(adaylar) && adaylar.includes(makine);
 }
 
 // Başka istasyona yayınlanan paket bu terminalin listesini değiştirmez; atölyedeki her tablet aynı anda bütün paketleri yeniden

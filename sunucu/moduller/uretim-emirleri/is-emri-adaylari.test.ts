@@ -11,10 +11,12 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { isEmirleriDegistiDinle, uretimEmriAc } from './disari.ts';
+import { emirBaslat, isEmirleriDegistiDinle, isEmriAdayMakineleri, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
-import { ADAY_BIRINCIL, ADAY_FASON, ADAY_KAPALI, adayListesiIhlali } from './kurallar.ts';
+import { ADAY_BIRINCIL, ADAY_FASON, ADAY_KAPALI, ADIM_BASLAMIS, adayListesiIhlali } from './kurallar.ts';
 import { smartesYazariyla } from './smartes-kaynagi.ts';
+import { adayMakinedeBaslarsaBirincilYap } from './is-emri-servis.ts';
+import { isEmirleriGetir } from './sorgular.ts';
 
 // 4549 D2: iş emrine birincilin yanında aday makine ya da kişi yazılır; SmartES emrinde aday yalnız senkronla. Veriler uydurmadır (ORN-).
 const PAROLA = 'dogru-parola-1';
@@ -87,10 +89,11 @@ describe('4549 iş emri adayları (gerçek PostgreSQL)', () => {
     assert.equal(giris.statusCode, 200);
     cerezler.set(kullaniciAdi, String(giris.headers['set-cookie']).split(';')[0] ?? '');
   }
-  const makine = async (aktif = true): Promise<number> => {
+  let ist2 = 0;
+  const makine = async (aktif = true, istasyon?: number): Promise<number> => {
     sayac += 1;
     return (await o().sahip.tek<{ id: number }>('INSERT INTO makine (kod, ad, istasyon_id, aktif) VALUES ($1, $2, $3, $4) RETURNING id',
-      [`ADYMK${String(sayac)}`, `ORN tezgah ${String(sayac)}`, ist, aktif]))!.id;
+      [`ADYMK${String(sayac)}`, `ORN tezgah ${String(sayac)}`, istasyon ?? ist, aktif]))!.id;
   };
   const ac = async (birincil: number): Promise<number> => {
     const adim: IsEmriGirdisi = {
@@ -116,6 +119,8 @@ describe('4549 iş emri adayları (gerçek PostgreSQL)', () => {
     for (const [ad, rol] of [['planlama_proje', 'planlama_proje'], ['operator', 'operator']] as const) await kisiEkle(ad, rol);
     const im = await ortam.sahip.tek<{ id: number }>("INSERT INTO is_merkezi (kod, ad) VALUES ('ADYM', 'Deneme Merkezi') RETURNING id");
     ist = (await ortam.sahip.tek<{ id: number }>("INSERT INTO istasyon (kod, ad, is_merkezi_id) VALUES ('ADYI', 'Deneme İstasyonu', $1) RETURNING id", [im?.id]))!.id;
+    ist2 = (await ortam.sahip.tek<{ id: number }>("INSERT INTO istasyon (kod, ad, is_merkezi_id) VALUES ('ADYI2', 'Deneme İstasyonu 2', $1) RETURNING id", [im?.id]))!.id;
+    await ortam.sahip.sorgu('INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id) SELECT id, $1 FROM kisi', [ist]);
     tipId = (await ortam.sahip.tek<{ id: number }>(
       `INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup, varsayilan_ayar_dk, varsayilan_birim_dk, varsayilan_istasyon_id)
        VALUES ('ADY-T', 'Deneme tipi', 'TAL', 7, 2, $1) RETURNING id`, [ist]))!.id;
@@ -207,6 +212,74 @@ describe('4549 iş emri adayları (gerçek PostgreSQL)', () => {
     const coreAdim = (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1', [core]))!.id;
     await o().vt.sorgu(ekle, [coreAdim, m2]);
     await o().vt.sorgu('DELETE FROM uretim_emirleri_is_emri_adayi WHERE is_emri_id = $1', [coreAdim]);
+  });
+
+  test('D3: aynı istasyondaki aday makinede başlatma o makineyi birincil yapar; süre takası, eski birincil aday olur, defterde iz', async () => {
+    const [m1, m2] = [await makine(), await makine()];
+    const uzak = await makine(true, ist2);
+    const id = await ac(m1);
+    assert.equal((await yaz(id, [{ tur: 'makine', id: m2 }, { tur: 'makine', id: uzak }])).durum, 200);
+    const isEmri = (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1', [id]))!.id;
+    // Yeni aday iş emrinin süresiyle girer; aday kendi süresini taşıyabilir.
+    assert.deepEqual((await adaylar(id)).map((a) => [a.makine, Number(a.birim)]), [[m2, 1.5], [uzak, 1.5]]);
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri_adayi SET birim_sure_dk = 2.5 WHERE is_emri_id = $1 AND makine_id = $2', [isEmri, m2]);
+    assert.deepEqual([...(await o().vt.tx((db) => isEmriAdayMakineleri(db, [isEmri])))], [[isEmri, [m2, uzak]]]);
+    // Uç katmanı yazan kişiyi işlem ayarına koyar (defter kişisi); doğrudan çağrıda test koyar.
+    const olaylar: number[] = [];
+    const birak = isEmirleriDegistiDinle(async (_db, olay) => { olaylar.push(olay.uretimEmriId); });
+    try {
+      await o().vt.tx(async (db) => {
+        await db.sorgu("SELECT set_config('tmiv2.kisi_id', $1, true)", [String(kullanicilar.get('operator')!.id)]);
+        return emirBaslat(db, kullanicilar.get('operator')!, id, [m2]);
+      });
+    } finally { birak(); }
+    assert.deepEqual(olaylar, [id], 'plan ve SmartES yeni birincili görsün');
+    const sonra = (await o().sahip.tek<{ makine: number; birim: string; istasyon: number; durum: string }>(
+      'SELECT makine_id AS makine, birim_sure_dk::text AS birim, istasyon_id AS istasyon, durum FROM uretim_emirleri_is_emri WHERE id = $1', [isEmri]))!;
+    assert.deepEqual([sonra.makine, Number(sonra.birim), sonra.istasyon, sonra.durum], [m2, 2.5, ist, 'calisiyor']);
+    assert.deepEqual((await adaylar(id)).map((a) => [a.makine, Number(a.birim)]), [[m1, 1.5], [uzak, 1.5]]);
+    const iz = await o().sahip.sorgu<{ alanlar: Record<string, { eski: unknown; yeni: unknown }>; kisi_id: number | null }>(
+      `SELECT alanlar, kisi_id FROM denetim_degisiklik WHERE tablo = 'uretim_emirleri_is_emri' AND anahtar = jsonb_build_object('id', $1::int)
+        AND alanlar ? 'makine_id' ORDER BY id`, [isEmri]);
+    assert.deepEqual(iz.map((r) => r.alanlar['makine_id']), [{ eski: m1, yeni: m2 }]);
+    assert.equal(iz[0]?.kisi_id, kullanicilar.get('operator')!.id);
+    // İkinci aday aynı işi başlatamaz (emir kilidi, iş emri artık çalışıyor).
+    await assert.rejects(o().vt.tx((db) => emirBaslat(db, kullanicilar.get('operator')!, id, [m1], undefined, isEmri)), (h: Error) => h.message === ADIM_BASLAMIS);
+  });
+
+  test('D3: birincil makinede ya da aday olmayan makinede başlatma birincili değiştirmez; başka istasyondaki aday birincil olmaz', async () => {
+    const [m1, m2, m3] = [await makine(), await makine(), await makine()];
+    const uzak = await makine(true, ist2);
+    const id = await ac(m1);
+    assert.equal((await yaz(id, [{ tur: 'makine', id: m2 }, { tur: 'makine', id: uzak }])).durum, 200);
+    await o().vt.tx((db) => emirBaslat(db, kullanicilar.get('operator')!, id, [m3]));
+    const birincil = async (e: number) => (await o().sahip.tek<{ m: number }>('SELECT makine_id AS m FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1', [e]))!.m;
+    assert.equal(await birincil(id), m1, 'aday olmayan makine');
+    const id2 = await ac(m1);
+    assert.equal((await yaz(id2, [{ tur: 'makine', id: m2 }])).durum, 200);
+    await o().vt.tx((db) => emirBaslat(db, kullanicilar.get('operator')!, id2, [m1]));
+    assert.equal(await birincil(id2), m1, 'birincilde');
+    assert.deepEqual((await adaylar(id2)).map((a) => a.makine), [m2]);
+    // Başka istasyondaki aday: başlatma seçimi onu reddeder; takas kuralı da ayrıca birincil yapmaz (savunma).
+    const id3 = await ac(m1);
+    assert.equal((await yaz(id3, [{ tur: 'makine', id: uzak }])).durum, 200);
+    const takas = await o().vt.tx(async (db) => {
+      const ie = (await isEmirleriGetir(db, [id3]))[0]!;
+      return adayMakinedeBaslarsaBirincilYap(db, kullanicilar.get('operator')!.id, ie, [uzak]);
+    });
+    assert.equal(takas, false);
+    assert.equal(await birincil(id3), m1, 'başka istasyondaki aday');
+    await assert.rejects(o().vt.tx((db) => emirBaslat(db, kullanicilar.get('operator')!, id3, [uzak])));
+    assert.equal(await birincil(id3), m1);
+  });
+
+  test('pasif kişi aday olmaz (400)', async () => {
+    const m1 = await makine();
+    const id = await ac(m1);
+    const pasif = await o().vt.tx((db) => yoneticiOlustur(db, { ad: 'ORN pasif', kullaniciAdi: 'ady-pasif', parola: PAROLA }));
+    await o().sahip.sorgu('UPDATE kisi SET aktif = false WHERE id = $1', [pasif]);
+    assert.equal((await yaz(id, [{ tur: 'kisi', id: pasif }])).durum, 400);
+    assert.equal((await yaz(id, [{ tur: 'kisi', id: kullanicilar.get('operator')!.id }])).durum, 200);
   });
 
   test('yeni kilit deneme temizliğinde kapanan tetikler listesinde', async () => {

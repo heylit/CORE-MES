@@ -55,6 +55,16 @@ describe('4214 D2c makinenin işi', () => {
     expect(makineninIsiMi(saha('ORN-K', 'kisi'), 'ORN-M1')).toBe(true);
     expect(makineninIsiMi(saha('ORN-K', 'kisi'), 'ORN-M2')).toBe(true);
   });
+
+  it('4549 D3: aday makinede de görünür; aday olmayan makinede görünmez; saha ataması adayı ezer', () => {
+    const aday = { mc: 'ORN-M1', tmi: { adayMakineleri: ['ORN-M2'] } };
+    expect(makineninIsiMi(aday, 'ORN-M2')).toBe(true);
+    expect(makineninIsiMi(aday, 'ORN-M1')).toBe(true);
+    expect(makineninIsiMi(aday, 'ORN-M3')).toBe(false);
+    const sahali = { ...aday, tmi: { ...aday.tmi, isEmriId: 1, plan: { canli: true, sira: 1, eslesiyor: true, saha: { tur: 'makine' as const, id: 1, hedef: 'ORN-M3', neden: 'ariza', aciklama: null, kisi: 'x', zaman: 'x' } } } };
+    expect(makineninIsiMi(sahali, 'ORN-M2')).toBe(false);
+    expect(makineninIsiMi(sahali, 'ORN-M3')).toBe(true);
+  });
 });
 
 describe('4214 D2c terminal listesi', () => {
