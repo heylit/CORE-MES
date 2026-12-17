@@ -17,7 +17,8 @@ export const URETIM_ETIKETI_TURU_DISI = 'Teslimsiz etiket yalnız sonraki adım�
 export const URETIM_ETIKETI_YENIDEN_YOK = 'Bu satırın basılmış etiketi yok.';
 
 export async function uretimEtiketiBas(db: Db, k: Kullanici, g: UretimEtiketiGovdesi): Promise<UretimEtiketiCevabi> {
-  const kaynakKimligi = `kisi:${k.id}:${g.kaynakKimligi}`.slice(0, 120);
+  // Şema kimliği 100 karakterle sınırlar; önek eklenince kesme gerekmez (kesilen iki kimlik aynı kayda düşerdi).
+  const kaynakKimligi = `kisi:${k.id}:${g.kaynakKimligi}`;
   const ist = await istasyonGetir(db, Number(g.istasyonId));
   if (!ist) throw dogrulama('İstasyon bulunamadı.', 'istasyonId');
   kapsamDisiysaReddet(await kapsamOku(db, k.id), ist.isMerkeziId);
@@ -31,8 +32,10 @@ export async function uretimEtiketiBas(db: Db, k: Kullanici, g: UretimEtiketiGov
     }
     const anahtar = { konumId: bulunan.konumId, ...a };
     await sorgular.uretimEtiketiSatiriniKilitle(db, anahtar);
+    // Kilidi bekleyen eşzamanlı aynı istek, ilkinin yazdığı kaydı burada bulur (UNIQUE ihlaline düşmez).
+    const kilittenSonra = onceki ?? await sorgular.uretimEtiketiKaynaktan(db, kaynakKimligi);
     const acik = async (): Promise<string> => bindenMetin((await sorgular.satirinAcikEtiketPaylari(db, anahtar)).reduce((t, e) => t + binde(e.acik), 0n));
-    if (onceki) { const p = await acik(); return cevap(onceki, p, bindenMetin(etiketsizKalan(bulunan.satir.miktar, p))); }
+    if (kilittenSonra) { const p = await acik(); return cevap(kilittenSonra, p, bindenMetin(etiketsizKalan(bulunan.satir.miktar, p))); }
     if (g.yeniden === true) {
       const son = await sorgular.sonUretimEtiketi(db, anahtar);
       if (!son) throw dogrulama(URETIM_ETIKETI_YENIDEN_YOK, 'yeniden');
