@@ -256,6 +256,13 @@ export function kokAdiDolu(db: Db, adAnahtari: string): Promise<{ id: number } |
   return db.tek('SELECT id FROM ortak_dosyalar_klasor WHERE ust_id IS NULL AND ad_anahtari = $1', [adAnahtari]);
 }
 
+// Sistem kökünün kendisi sayılmaz: eşzamanlı açılışta ilk okumadan sonra işlenen kök "ad dolu" diye reddedilmesin (4517 SA-2b).
+export function baskaKokAdiDolu(db: Db, adAnahtari: string, kaynakTur: string): Promise<{ id: number } | null> {
+  return db.tek(
+    'SELECT id FROM ortak_dosyalar_klasor WHERE ust_id IS NULL AND ad_anahtari = $1 AND kaynak_tur IS DISTINCT FROM $2', [adAnahtari, kaynakTur],
+  );
+}
+
 export function sistemAdiYaz(db: Db, id: number, ad: string, adAnahtari: string): Promise<unknown> {
   return db.sorgu(
     'UPDATE ortak_dosyalar_klasor SET ad = $2, ad_anahtari = $3, surum = surum + 1 WHERE id = $1 AND (ad <> $2 OR ad_anahtari <> $3)',
