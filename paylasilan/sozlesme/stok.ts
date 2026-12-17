@@ -1702,7 +1702,7 @@ export type IstasyonSepetiCevabi = z.output<typeof istasyonSepetiCevabi>;
 // miktar verilmezse etiketsiz kalanın tamamı. yeniden: son etiketi döner, yeni adet yazmaz.
 export const uretimEtiketiGovdesi = z.object({
   istasyonId: kimlik, malzemeId: kimlik, partiId: buyukKimlik.nullable(), statuId: kimlik.nullable(), uretimEmriId: kimlik,
-  miktar: miktarSemasi.optional(), yeniden: z.literal(true).optional(), kaynakKimligi: z.string().trim().min(3).max(120),
+  miktar: miktarSemasi.optional(), yeniden: z.literal(true).optional(), kaynakKimligi: z.string().trim().min(3).max(100),
 });
 export type UretimEtiketiGovdesi = z.input<typeof uretimEtiketiGovdesi>;
 export const uretimEtiketiCevabi = z.object({
