@@ -89,6 +89,17 @@ describe('Teklif formu kâğıdı ve PDF (4457)', () => {
     expect(f.toplamlar.map((t) => t.etiket)).toEqual(['Ara toplam', 'KDV (%20)', 'Genel toplam']);
   });
 
+  it('4575: teslimat kutusu: satırda teslim varken "kalem bazında", yokken tire; müşteri referansı RFQ numarası, yoksa tire', () => {
+    const bilgi = (f: FormKagidi) => {
+      const kutu = f.giris.flatMap((b) => (b.tur === 'kutular' ? b.kutular : [])).find((k) => k.baslik === 'Teslimat ve referans');
+      return kutu?.ogeler.flatMap((o) => (o.tur === 'bilgi' ? o.satirlar.map(([e, d]) => `${e}: ${d}`) : [])) ?? [];
+    };
+    expect(bilgi(kagit({ veri: { ...VERI, musteriReferansi: 'ORN-MRFQ-1' } })))
+      .toEqual(['Teslim tarihi: Kalem bazında, tabloda belirtilmiştir', 'Müşteri referansı: ORN-MRFQ-1']);
+    expect(bilgi(kagit({ veri: { ...VERI, teslimGun: null, terminTarihi: null, musteriReferansi: null } })))
+      .toEqual(['Teslim tarihi: —', 'Müşteri referansı: —']);
+  });
+
   it('teslim sütunu yokken toplam tutar sütununda para birimiyle tek hücre; varken para birimi yandaki sütunda', () => {
     const f = kagit({ veri: { ...VERI, teslimGun: null, terminTarihi: null } });
     expect(f.sutunlar.at(-1)?.baslik).toBe('Tutar');
