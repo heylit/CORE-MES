@@ -549,7 +549,7 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     expect(within(girdi!).getByText('Sonraki: Torna 1 · burada işlenince gönderilir')).toBeTruthy();
     expect(within(girdi!).queryByRole('button', { name: 'Etiket bas ve teslim et' })).toBeNull();
     expect(within(fasonlu!).getByText('Sonraki: Torna 1')).toBeTruthy();
-    expect(katliMi(within(fasonlu!).getByText('Sonraki adım fason: Teslim et ile gönderin.'))).toBe(true);
+    expect(katliMi(within(fasonlu!).getByText('Sonraki adım fason: fasona gönderim üretim emrinde adımın Fasona gönder düğmesiyle yapılır.'))).toBe(true);
   });
 
   it('4489 ve 4475 D7: son adım kartında neden yazılı, depo seçimi baştan açık, Değiştir yok; seçilen depoya gider', async () => {

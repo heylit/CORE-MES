@@ -2,7 +2,9 @@
 .tc-dhb { display: flex; flex-direction: column; gap: var(--b-4); min-width: 0; }
 .tc-dhb p, .tc-dhb h2, .tc-dhb h3 { margin: 0; }
 .tc-dhb small { font-size: var(--yazi-xs); }
-.tc-dhb button { font: inherit; color: inherit; }
+.tc-dhb button { font: inherit; }
+/* Ortak düğme yazı rengini kendi türünden alır (dolu düğmede koyu yazı okunmaz). */
+.tc-dhb button:not(:where(.tc-dugme)) { color: inherit; }
 .tc-dhb .tc-simge { display: inline-block; vertical-align: middle; }
 .tc-dhb-selam { display: flex; flex-direction: column; gap: var(--b-1); }
 .tc-dhb-selam h2 { font-size: var(--yazi-xl); }

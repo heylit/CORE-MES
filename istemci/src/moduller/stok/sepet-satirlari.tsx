@@ -133,11 +133,17 @@ export function OncekiSepetSatiri({ istasyonId, x, sade = false }: { istasyonId:
   );
 }
 
-export const SONRAKI_YOK: Record<NonNullable<IstasyonSepetiSatiri['sonrakiYok']>, string | null> = {
-  'son-adim': 'Rotanın son adımı: depoya ya da sevke teslim edin.',
-  fason: 'Sonraki adım fason: Teslim et ile gönderin.',
-  'rota-disi': null,
-};
+// 4565: aynı istasyondaki sonraki adım ve fason adım bu satırdan gönderilmez (düğme yoktur); ileti gerçek sonraki adımı OP no ve adıyla
+// söyler, var olmayan bir düğmeyi göstermez. Fasona gönderim üretim emrinde adımın "Fasona gönder" düğmesiyledir.
+export function sonrakiYokIletisi(x: Pick<IstasyonSepetiSatiri, 'sonrakiYok' | 'sonrakiAdim'>): string | null {
+  const adim = x.sonrakiAdim ? `OP ${x.sonrakiAdim.opNo}${x.sonrakiAdim.ad ? ` ${x.sonrakiAdim.ad}` : ''}` : null;
+  switch (x.sonrakiYok) {
+    case 'son-adim': return 'Rotanın son adımı: depoya ya da sevke teslim edin.';
+    case 'ayni-istasyon': return `Sonraki: ${adim ?? 'sonraki adım'}, aynı istasyonda. Teslim gerekmez; ${x.sonrakiAdim ? `OP ${x.sonrakiAdim.opNo}` : 'sonraki adımı'} bu istasyonda başlatın.`;
+    case 'fason': return `Sonraki adım fason${adim ? ` (${adim})` : ''}: fasona gönderim üretim emrinde adımın Fasona gönder düğmesiyle yapılır.`;
+    case 'rota-disi': case null: return null;
+  }
+}
 
 // emirli: gönderim satırın emriyle yazılır (iki sepet, 745); gelen sepet yoldaki teslimi emirden bulur. Panel sepeti emirsiz gönderir;
 // rezerv payı satırı (4481 D2) emirsiz partiden emre ayrılan paydır, her yerde emriyle gider (yoksa başka emrin rezervine takılır).
@@ -163,7 +169,7 @@ export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false, sa
   }, null, () => setKimlik(yeniKimlik()));
   // 4475 D7: son adımdan çıkan parça da etiketle gider; yer depodur (ya da ara alan), etiket SONRAKİ DEPO yazar.
   const sonAdim = x.sonraki === null && x.sonrakiYok === 'son-adim';
-  const not = x.sonrakiYok ? SONRAKI_YOK[x.sonrakiYok] : null;
+  const not = sonrakiYokIletisi(x);
   const serbestVar = Number(x.miktar) > 0;
   const hedef = yerCoz(yer);
   const [degistir, setDegistir] = useState(false);

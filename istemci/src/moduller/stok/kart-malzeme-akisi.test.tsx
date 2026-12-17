@@ -90,13 +90,13 @@ describe('Kartla malzeme akışı (3162 a)', () => {
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ kaynak: { istasyonId: 3 }, hedef: { konumId: 902 } }));
   });
 
-  it('sonraki adım fasonsa düğme yok, Teslim et yolu söylenir; başka yerden gelen girdi gönderilmez (2920 a)', async () => {
+  it('sonraki adım fasonsa düğme yok, fason adımı ve gönderim yeri söylenir (4565); başka yerden gelen girdi gönderilmez (2920 a)', async () => {
     sunucuKur(OPERATOR, { ...AKIS,
       'GET /stok/teslim-kutusu': () => json(200, kutu(3)),
-      'GET /stok/teslim-kutusu/istasyon-sepetleri': () => json(200, sepetler({ cikan: [cikan({ sonraki: null, sonrakiYok: 'fason' })] })),
+      'GET /stok/teslim-kutusu/istasyon-sepetleri': () => json(200, sepetler({ cikan: [cikan({ sonraki: null, sonrakiYok: 'fason', sonrakiAdim: { opNo: 30, ad: 'Kaplama' } })] })),
     });
     ciz(cevap());
-    await waitFor(async () => expect(await cumle()).toMatch(/Sonraki adım fason: Teslim et ile gönderin/));
+    await waitFor(async () => expect(await cumle()).toMatch(/Sonraki adım fason \(OP 30 Kaplama\): fasona gönderim üretim emrinde/));
     expect(within(await blok()).queryByRole('button')).toBeNull();
     cleanup();
     sunucuKur(OPERATOR, { ...AKIS,
@@ -106,6 +106,16 @@ describe('Kartla malzeme akışı (3162 a)', () => {
     ciz(cevap());
     await waitFor(async () => expect(await cumle()).toMatch(/^ ?Malzeme sende: 10 adet\./));
     expect(within(await blok()).queryByRole('button', { name: /Sonraki istasyona/ })).toBeNull();
+  });
+
+  it('4565: sonraki adım aynı istasyondaysa düğme yok, cümle adımı ve teslim gerekmediğini söyler', async () => {
+    sunucuKur(OPERATOR, { ...AKIS,
+      'GET /stok/teslim-kutusu': () => json(200, kutu(3)),
+      'GET /stok/teslim-kutusu/istasyon-sepetleri': () => json(200, sepetler({ cikan: [cikan({ sonraki: null, sonrakiYok: 'ayni-istasyon', sonrakiAdim: { opNo: 20, ad: 'Torna' } })] })),
+    });
+    ciz(cevap());
+    await waitFor(async () => expect(await cumle()).toMatch(/Malzeme sende: 10 adet\. Sonraki: OP 20 Torna, aynı istasyonda\. Teslim gerekmez; OP 20 bu istasyonda başlatın\./));
+    expect(within(await blok()).queryByRole('button')).toBeNull();
   });
 
   it('gönderilmemiş parça önceki istasyonda bekliyorsa sıra sende der, Teslim al blokta', async () => {

@@ -4,7 +4,9 @@
 .tc-dhp h2, .tc-dhp h3 { margin: 0; }
 .tc-dhp h3 { font-size: var(--yazi-m); }
 .tc-dhp small { font-size: var(--yazi-xs); }
-.tc-dhp button { font: inherit; color: inherit; }
+.tc-dhp button { font: inherit; }
+/* Ortak düğme yazı rengini kendi türünden alır (dolu düğmede koyu yazı okunmaz). */
+.tc-dhp button:not(:where(.tc-dugme)) { color: inherit; }
 /* Simge metin akışında satır başına düşmesin (ortak simge blok öğedir). */
 .tc-dhp .tc-simge { display: inline-block; vertical-align: middle; }
 .tc-dhp input, .tc-dhp select, .tc-dhp textarea {
