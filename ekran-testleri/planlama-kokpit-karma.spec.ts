@@ -103,6 +103,32 @@ test('Kokpit 4395: Tezgâhlar Tablo · Gantt zaman şeridi; çubuklar, aralık d
   expect(ag.hatalar).toEqual([]);
 });
 
+// 4567: Tablo · Gantt'ta 44 px'ten dar çubukta yazı (b, small) gizlenir, kırpık harf yan çubuğa karışmaz; ad ve süre aria adında ve ipucunda kalır.
+// Telefonda çubuk en az 44 px çizildiği için ölçü 768 ve 1280'de.
+test('Kokpit 4567: Tablo · Gantt dar çubukta yazı gizli, ad ve ipucu kalır', async ({ page, ac, ag }, bilgi) => {
+  test.skip(bilgi.project.name === 'g360', 'telefonda çubuk en az 44 px');
+  await sunucu(page);
+  await karmaAc(page, ac);
+  await page.locator('[data-ld-mod="zaman"]').first().click();
+  const bolum = page.getByRole('region', { name: 'Tezgâhlar: tablo ve Gantt' });
+  await expect(bolum).toBeVisible();
+  await bolum.getByRole('group', { name: 'Zaman aralığı' }).getByRole('button', { name: 'Hafta' }).click();
+  const cubuklar = bolum.locator('.tc-pyq-km-cubuk');
+  await expect(cubuklar.first()).toBeVisible();
+  const olc = () => cubuklar.evaluateAll((l) => l.map((e) => ({
+    en: e.getBoundingClientRect().width, ad: e.getAttribute('aria-label') ?? '', ipucu: e.getAttribute('title') ?? '',
+    yazi: [...e.querySelectorAll(':scope > b, :scope > small')].some((y) => getComputedStyle(y).display !== 'none' && y.getBoundingClientRect().width > 0),
+  })));
+  await expect.poll(async () => (await olc()).some((c) => c.en < 44), 'Hafta ölçeğinde dar çubuk').toBe(true);
+  for (const c of await olc()) {
+    expect(c.ad).not.toBe('');
+    expect(c.ipucu).toContain(c.ad.split(' · ')[0]!);
+    if (c.en < 44) expect(c.yazi, `${c.ad}: dar çubukta yazı görünmez`).toBe(false);
+    else if (c.en >= 60) expect(c.yazi, `${c.ad}: geniş çubukta yazı görünür`).toBe(true);
+  }
+  expect(ag.hatalar).toEqual([]);
+});
+
 // Siparişler: her emir bir satır; Tablo · Kanban'da adımlar kart, Tablo · Gantt'ta çubuk. Tablette ve Tablo · Gantt'ta Durum ve Adet ilk
 // hücrede. Taşma yok.
 test('Kokpit 4395: Siparişler Tablo · Kanban ve Tablo · Gantt emir satırlarıyla açılır; taşma yok', async ({ page, ac, ag }, bilgi) => {
