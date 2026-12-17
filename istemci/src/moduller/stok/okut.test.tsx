@@ -346,6 +346,23 @@ describe('Malzeme penceresinin okuyucusu (372 a)', () => {
     await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/sepet/gonder')?.govde).toMatchObject({ satirlar: [{ satirId: 1, hedef: { konumId: 34 } }] }));
   });
 
+  it('4593: Kişiye ver seçili kalır (kişi kodu beklenir); başka karo ya da yeni okutma seçimi bırakır', async () => {
+    ciz(OPERATOR);
+    const pencere = await pencereAc();
+    await okut(pencere, 'MLZ:901');
+    await sepeteEklendi(pencere, /Deneme sac/, '2 kg');
+    const nereye = within(pencere).getByRole('group', { name: 'Nereye' });
+    const kisi = within(nereye).getByRole('button', { name: /Kişiye ver/ });
+    fireEvent.click(kisi);
+    expect(kisi.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(within(nereye).getByRole('button', { name: /İstasyona ver/ }));
+    expect(kisi.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(kisi);
+    await okut(pencere, 'T1');
+    await within(pencere).findByText('Kod tanınmadı: T1');
+    expect(within(within(pencere).getByRole('group', { name: 'Nereye' })).getByRole('button', { name: /Kişiye ver/ }).getAttribute('aria-pressed')).toBe('false');
+  });
+
   it('4593: alt çubukla gezince okutmanın bağlamı taşınmaz (İste boş açılır); Sepetim yalnız Okut görünümünde durur', async () => {
     ciz(OPERATOR);
     const pencere = await pencereAc();
@@ -518,7 +535,7 @@ describe('Okutma ışığı (4345)', () => {
     expect(isik(pencere)).toBeNull();
     await okut(pencere, 'MLZ:901');
     await waitFor(() => expect(isik(pencere)?.dataset['ton']).toBe('tamam'));
-    expect(isik(pencere)?.textContent).toMatch(/^Sepete eklendi: .*Deneme sac/);
+    expect(isik(pencere)?.textContent).toBe('Sepete eklendi');
     expect(isik(pencere)?.getAttribute('role')).toBe('status');
   });
 

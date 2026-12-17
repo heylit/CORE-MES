@@ -64,6 +64,8 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
   // Sepetteki kalem yeniden okutuldu: iş yapılmadı, kartta sarı satır (Kurgu 9).
   const [zatenSepette, setZatenSepette] = useState<{ ad: string; miktar: string } | null>(null);
   const [listeAcik, setListeAcik] = useState<HedefTuru | null>(null);
+  // Kişiye ver seçildi: karo seçili görünür ki operatör okuyucunun kişi kodunu beklediğini bilsin; sonraki okutma ya da başka karo bırakır.
+  const [kisiyeVer, setKisiyeVer] = useState(false);
   // İlk okutmadan sonra kamera tek satıra iner ki sonuç ilk ekranda görünsün (ortak okuyucunun `sik` hâli).
   const [okuttu, setOkuttu] = useState(false);
   // 4345: okuttuktan sonra kamera ince şerittir; dokununca yeniden büyür, sonraki okutmada şeride döner.
@@ -89,7 +91,7 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
     },
     onSuccess: () => { setSepeteAlinan(null); void sorgu.invalidateQueries({ queryKey: anahtarlar.hepsi }); },
   });
-  useEffect(() => { if (sifir > 0) { setDurum(OKUT_BASI); setSonuc(null); setIslemSonucuHam(null); setSepeteAlinan(null); setZatenSepette(null); setListeAcik(null); setRaf(null); setBirakHedefi(null); setBirakOkutma(null); setSonCevap(null); } }, [sifir]);
+  useEffect(() => { if (sifir > 0) { setDurum(OKUT_BASI); setSonuc(null); setIslemSonucuHam(null); setSepeteAlinan(null); setZatenSepette(null); setListeAcik(null); setKisiyeVer(false); setRaf(null); setBirakHedefi(null); setBirakOkutma(null); setSonCevap(null); } }, [sifir]);
   const sorgu = useQueryClient();
   const gecmis = useOkutmaGecmisi();
   const coz = useMutation({
@@ -114,6 +116,7 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
       const d = durum.adim === 'kaynak-sec' ? OKUT_BASI : durum;
       if (d !== durum) setDurum(d);
       setZatenSepette(null);
+      setKisiyeVer(false);
       if (sepetli && d.adim === 'ne') {
         const x = sepetliOkutuldu(d, c, sepetSatirlari.length > 0);
         if (x.tur === 'birak') { gecmis.bildir(kod, 'tamam', ad); setRaf(null); birakAc(x.hedef); return; }
@@ -144,7 +147,8 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
             setZatenSepette({ ad: k.malzemeAd, miktar: var_.miktar });
             return;
           }
-          gecmis.bildir(kod, 'tamam', `Sepete eklendi: ${ad}`); at(k); return;
+          // 4593 (Arayüz): terminalde ad kartın başlığında zaten yazar; ışık tek satır kalır ki kartın üstünü kapatmasın.
+          gecmis.bildir(kod, 'tamam', terminal ? 'Sepete eklendi' : `Sepete eklendi: ${ad}`); at(k); return;
         }
       } else if (d.adim === 'ne') okundu?.(kod, c);
       const p = panelOkutuldu(d, c);
@@ -176,7 +180,8 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
   useEffect(() => { if (!birakHedefi && durum.adim !== 'onay') kodAlaninaOdak(); }, [islemSonucu, sepeteAlinan, sonCevap, birakHedefi, durum.adim]);
   // 3339: dar ekranda sepet altta sabit çubuktur; sepete alınınca kartın ana eylemi çubuğun altında kalmasın (kaydırma payı CSS'te).
   const sonucSonu = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (sepeteAlinan || zatenSepette) sonucSonu.current?.scrollIntoView?.({ block: 'nearest' }); }, [sepeteAlinan, zatenSepette]);
+  // Sepetim çubuğu sepet okununca belirir ve kartın altını örter: kalem sayısı değişince de kartın sonu görünür alana alınır.
+  useEffect(() => { if (sepeteAlinan || zatenSepette) sonucSonu.current?.scrollIntoView?.({ block: 'nearest' }); }, [sepeteAlinan, zatenSepette, sepetSatirlari.length]);
   // Aynı kod 2 sn içinde ikinci kez gelirse yok sayılır (kameradaki kural el okuyucuya da; ARASTIRMA K-E); sunucuda sepet tavanı ayrıca korur.
   const sonKod = useRef<{ kod: string; an: number } | null>(null);
   const okut = (kod: string) => {
@@ -192,7 +197,7 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
   // Ana eylem (Kurgu 3): sepette kalem varken tek iş "nereye"dir; okutarak ya da listeden.
   // Arayüz K2: sepete hemen alınamayan da tek ana işle sürer. Lot birden çok gözdeyse önce "Hangi gözden?" (Ne adımı);
   // statülü parça sepete girmez, "Teslim et" onu doğrudan Onay'a götürür.
-  const listeDegistir = (t: HedefTuru) => setListeAcik((a) => (a === t ? null : t));
+  const listeDegistir = (t: HedefTuru) => { setKisiyeVer(false); setListeAcik((a) => (a === t ? null : t)); };
   // 4593 (Arayüz B): "Teslim et" yalnız istasyon gibi okunuyordu; raf da aynı okutmayla bırakılır. Terminalde üç hedef karosu: karo
   // listeyi o türe daraltır, Kişiye ver okuyucuya döner (kişinin kodu okutulur).
   const nereyeDugmeleri = !terminal ? (
@@ -208,7 +213,7 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
       <button type="button" className="tc-stok-hedef-karo" aria-expanded={listeAcik === 'istasyon'} onClick={() => listeDegistir('istasyon')}>
         <Simge ad="cpu" boyut="b" /><strong>İstasyona ver</strong><span>Okut ya da seç</span>
       </button>
-      <button type="button" className="tc-stok-hedef-karo" onClick={() => { setListeAcik(null); okuyucuyaDon(); }}>
+      <button type="button" className="tc-stok-hedef-karo" aria-pressed={kisiyeVer} onClick={() => { setListeAcik(null); setKisiyeVer(true); okuyucuyaDon(); }}>
         <Simge ad="user" boyut="b" /><strong>Kişiye ver</strong><span>Kişinin kodunu okut</span>
       </button>
     </div>
