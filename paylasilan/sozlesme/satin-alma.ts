@@ -1049,6 +1049,8 @@ export const malzemeSecenekleriCevabi = z.object({
     ayrinti: z.array(z.object({ ad: z.string(), deger: z.string() })).optional(),
     // 4533 a: Logo'dan alınmış, onay bekleyen kart; kaleme girer, talep onayı kartın onayını bekler.
     onayBekliyor: z.boolean().optional(),
+    // 4540 (5): malzeme cinsi (CORE kart türü).
+    tur: z.string().optional(),
   })),
 });
 
@@ -1161,6 +1163,8 @@ export const talebimSemasi = z.object({
   guncellemeGrubu: guncellemeGrubuSemasi.optional(),
   // 4414: Talepler herkesin talebini gösterir; talep eden, öncelik, teklif sayıları ve sipariş numarası herkese, fiyat ve firma hiç gelmez.
   // `benim`: oturumdaki kişi talebi açan ya da adına açılan kişidir (düzenleme, alternatif izni ve çizim yalnız onda).
+  // 4540 (6): talebin sayı kimliği; Logo rozeti (/logo-rozetleri?tur=talep) bununla sorulur.
+  sayi: z.number().int().positive().optional(),
   talepEdenAdi: z.string().nullable().optional(),
   // 4543 a: talebin kategorisi; kategorisiz talepte null, eski sunucu göndermez.
   kategori: z.string().nullable().optional(),

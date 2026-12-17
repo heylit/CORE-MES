@@ -7,6 +7,8 @@ namespace LogoYardimcisi
     public sealed partial class SahteLogo : IBelgeIcerigiOkuma
     {
         public List<BelgeIcerigi> Icerikler = new List<BelgeIcerigi>();
+        // 4540 (1): talep fişini açan Logo kullanıcısı (fiş kaydı -> ad).
+        public Dictionary<int, string> TalepAcanlar = new Dictionary<int, string>();
 
         public BelgeIcerigi BelgeIcerigiOku(string tur, int kayit)
         {
@@ -21,6 +23,7 @@ namespace LogoYardimcisi
             b.Durum = f.Durum;
             string p;
             b.ProjeKod = TalepProjeleri.TryGetValue(f.Ref, out p) ? p : null;
+            b.Olusturan = TalepAcanlar.TryGetValue(f.Ref, out p) ? p : null;
             foreach (var s in f.Satirlar.OrderBy(x => x.Ref))
             {
                 var x = new BelgeIcerikSatiri();

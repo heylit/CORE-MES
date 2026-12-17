@@ -76,4 +76,6 @@ export const LogoSecimBolumu = lazy(() => import('./LogoSecimBolumu.tsx').then((
 export const LogoAlmaPenceresi = lazy(() => import('./LogoSecimBolumu.tsx').then((m) => ({ default: m.LogoAlmaPenceresi })));
 export type { AlinacakLogoKarti } from './LogoMalzemeGecisi.tsx';
 // main.tsx bunu ortak seçici yuvasına kurar (malzemeLogoParcalariniKur); testler de aynı nesneyi kurar.
-export const MALZEME_LOGO_PARCALARI = { Bolum: LogoSecimBolumu, AlmaPenceresi: LogoAlmaPenceresi };
+// 4540: Logo'dan gelen belgenin CORE'da kartı olmayan kalemi için CORE'a al ve Eşleştir.
+export const LogoKalemEylemleri = lazy(() => import('./LogoKalemEylemleri.tsx').then((m) => ({ default: m.LogoKalemEylemleri })));
+export const MALZEME_LOGO_PARCALARI = { Bolum: LogoSecimBolumu, AlmaPenceresi: LogoAlmaPenceresi, KalemEylemleri: LogoKalemEylemleri };

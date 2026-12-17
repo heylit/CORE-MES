@@ -39,6 +39,8 @@ export const logoBelgeIcerigi = z.object({
   cariKodu: z.string().nullable(),
   cariAdi: z.string().nullable(),
   odemePlani: z.string().nullable(),
+  // 4540 (1): yalnız talepte, fişi açan Logo kullanıcısının adı; eski yardımcıda ya da ayarsızda yok/null.
+  olusturan: z.string().nullable().optional(),
   projeKodu: z.string().nullable(),
   dovizTuru: z.number().int().nullable(),
   kur: tutar.nullable(),

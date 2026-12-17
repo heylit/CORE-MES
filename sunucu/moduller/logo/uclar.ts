@@ -21,12 +21,12 @@ import { logodanTalepAlCevabi, logodanTalepAlGovdesi, logodanTalepAlmaCevabi, lo
 import { logodanSiparisAlCevabi, logodanSiparisAlGovdesi, logodanSiparisAlmaCevabi, logodanSiparisAlmaSorgusu } from '#paylasilan/sozlesme/logo.ts';
 import { logodanProjeAlGovdesi, logodanProjeAlmaCevabi, logodanProjeAlmaSorgusu, logodanProjeBaglaGovdesi, logodanProjeCevabi } from '#paylasilan/sozlesme/logo.ts';
 import { logoAynaListesiCevabi, logoAynaListesiSorgusu, logoOtomatikAlmaCevabi, logoOtomatikAlmaSorgusu, type LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
-import { logoAynaAlCevabi, logoAynaAlGovdesi, logoAynaAlParametresi } from '#paylasilan/sozlesme/logo.ts';
-import { aynaListesi, coreaAl, elleTurIste, otomatikAlmaCevabi } from './otomatik-alma/servis.ts';
+import { logoAynaAlCevabi, logoAynaAlGovdesi, logoAynaAlParametresi, logoAynaIcerikCevabi, logoAynaIcerikGovdesi } from '#paylasilan/sozlesme/logo.ts';
+import { aynaListesi, coreaAl, elleTurIste, gecmisIcerikleriOku, otomatikAlmaCevabi } from './otomatik-alma/servis.ts';
 import { logoBagKaldirGovdesi, logoBelgeBagCevabi, logoBelgeBaglaGovdesi, type LogoBaglanabilirTur } from '#paylasilan/sozlesme/logo.ts';
 import { projeLogoDurumu } from './proje.ts';
 import { birimSetiCevabi, birimSetiEkleGovdesi, birimSetiParametresi, birimSetleriCevabi, logoGecisKomutuCevabi, logoHazirlikCevabi, logoKontrolCevabi } from '#paylasilan/sozlesme/logo.ts';
-import { logoBelgeAramaCevabi, logoBelgeAramaSorgusu, type LogoBelgeAramaTuru, logoMalzemeAramaCevabi, logoMalzemeAramaDurumuCevabi, logoMalzemeAramaSorgusu, logoMalzemeEkleCevabi, logoMalzemeEkleGovdesi } from '#paylasilan/sozlesme/logo.ts';
+import { logoBelgeAramaCevabi, logoBelgeAramaSorgusu, type LogoBelgeAramaTuru, logoHizmetAramaCevabi, logoMalzemeAramaCevabi, logoMalzemeAramaDurumuCevabi, logoMalzemeAramaSorgusu, logoMalzemeEkleCevabi, logoMalzemeEkleGovdesi } from '#paylasilan/sozlesme/logo.ts';
 import { logoSonAlisCevabi, logoSonAlisSorgusu } from '#paylasilan/sozlesme/logo.ts';
 import { sonAlisOnerileri } from './son-alis.ts';
 import { logoKartAlislariCevabi, logoKartBolumuCevabi, logoKartHareketleriCevabi, logoKartHareketSorgusu, logoKartParametresi } from '#paylasilan/sozlesme/logo.ts';
@@ -40,7 +40,8 @@ import { baglantiTesti, gunlukListesi, simdiOku, yonetimOzeti } from './yonetim.
 import { disDuzeltmeAcik, ortamKoprusu, ortamOzeti } from './baglanti.ts';
 import { disDuzeltmeleri, disSiparisDuzelt } from './dis-siparis.ts';
 import { FIYAT_GOREN_ISLEMLER as SATIN_ALMA_FIYAT_GOREN_ISLEMLER } from '../satin-alma/disari.ts';
-import { logodaBelgeAra, logodaBelgeKontrol, logodaKontrolluGonder, logodaMalzemeAra, logodanTekKayitOku, logodanDisSiparisOku, logodanKartAlislari, logodanKartHareketleri } from './isler.ts';
+import { logoKartDurumlari } from '../malzemeler/disari.ts';
+import { logodaBelgeAra, logodaBelgeKontrol, logodaHizmetAra, logodaKontrolluGonder, logodaMalzemeAra, logodanTekKayitOku, logodanDisSiparisOku, logodanKartAlislari, logodanKartHareketleri } from './isler.ts';
 import {
   BEKLEME_NEDENLERI, belgeRozetleri, cariCrmDurumlari, cariKodCrmDurumlari, cariHazirligi, crmDenetimi, birimSetiEkle, birimSetiKaldir, birimSetleriniGetir, duranlariYenidenGonder, gecisiBitir, gidenIzleme, hazirlik, kontrol, LOGO_ARAMA_KAPALI,
   logoAramaSonucunuEkle, logoBelgeAramasiAcik, logoMalzemeAramasiAcik,
@@ -59,6 +60,8 @@ const ROZET_YETKISI = {
   'satis-siparisi': ['siparisler.oku'],
   teklif: ['siparisler.oku'],
   'satin-alma-siparisi': ['satin-alma.oku', 'satin-alma.yaz', 'satin-alma.onayla'],
+  // 4540 (6): talep rozeti satın almayı görenlerde (yalnız talep açan kişi rozet sormaz; ucun yetkisi değişmez).
+  talep: ['satin-alma.oku', 'satin-alma.yaz', 'satin-alma.onayla'],
 } as const;
 const ROZET_OKUMA = {
   biri: ['sayfa.malzemeler', 'sayfa.projeler', 'projeler.oku', 'siparisler.oku', 'satin-alma.oku', 'satin-alma.yaz', 'satin-alma.onayla'],
@@ -393,6 +396,19 @@ export const uclar = [
       return coreaAl(db, ortamKoprusu, parametre.tur, parametre.logoKayitNo, { kisiId: kullanici.id, onay: govde.onay, simdi: new Date() });
     },
   }),
+  // 4540 (1): görünen sayfadaki geçmiş fişlerin kalemlerini Logo'dan okut; yalnız aynaya yazar, fiş alınmaz. Listeyi görebilen ister.
+  uc({
+    yontem: 'POST',
+    yol: '/logo/ayna/:tur/icerik-oku',
+    yetki: { biri: ['siparisler.oku', 'siparisler.yaz', 'satin-alma.oku', 'satin-alma.yaz', 'satin-alma.onayla'] },
+    parametre: logoOtomatikAlmaSorgusu,
+    govde: logoAynaIcerikGovdesi,
+    cevap: logoAynaIcerikCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => {
+      if (kullanici === null || !OTOMATIK_ALMA_YETKISI[parametre.tur].some((i) => islemVarMi(kullanici, i))) throw yetkiYok();
+      return gecmisIcerikleriOku(db, ortamKoprusu, parametre.tur, govde.logoKayitNolari);
+    },
+  }),
   // 4174 (madde 2 a): Logo'dan satış siparişi alma sipariş açma ve fiyat görme ister; onaylama yetkisi olan alırsa sipariş onaylı, olmayan
   // alırsa taslak açılır (onay yetkisi kartı b). Önizleme yalnız okur; alma tek kayıttır, kendi transaction'ında (toplu alma istemcide sırayla).
   uc({
@@ -590,6 +606,25 @@ export const uclar = [
       return r.tur === 'tamam'
         ? { durum: 'tamam' as const, ileti: r.veri.length === 0 ? 'Logo\'da bu metinle kullanımda kart yok.' : null, kartlar: r.veri.map((k) => ({ logoKayitNo: k.logoKayitNo, kod: k.kod, ad: k.ad })) }
         : { durum: r.tur, ileti: r.ileti, kartlar: [] };
+    },
+  }),
+  // 4540 (3): talepte hizmet kalemi aranırken Logo'daki alınan hizmet kartları; talep açan arar. Yalnız okur, CORE'a yazmaz; aynı stok kodlu
+  // CORE hizmet kartı varsa "coreda" (kullanıcı onu CORE listesinden seçer). Köprüyü beklediği için transaction dışındadır.
+  uc({
+    yontem: 'GET',
+    yol: '/logo/hizmet-ara',
+    yetki: { biri: ['satin-alma.talep-ac', 'satin-alma.yaz', 'malzemeler.yaz'] },
+    txDisi: true,
+    sorgu: logoMalzemeAramaSorgusu,
+    cevap: logoHizmetAramaCevabi,
+    isle: async ({ db, sorgu }) => {
+      const r = await logodaHizmetAra({ tx: (f) => f(db) }, sorgu.q);
+      if (r.tur !== 'tamam') return { durum: r.tur, ileti: r.ileti, kartlar: [] };
+      const core = await logoKartDurumlari(db, r.veri.map((k) => k.kod));
+      return {
+        durum: 'tamam' as const, ileti: r.veri.length === 0 ? 'Logo\'da bu metinle kullanımda hizmet kartı yok.' : null,
+        kartlar: r.veri.map((k) => ({ logoKayitNo: k.logoKayitNo, kod: k.kod, ad: k.ad, coreda: core.get(k.kod)?.hizmet === true })),
+      };
     },
   }),
   // 3319: katalogdaki düğmenin durumu; yalnız ayar okunur, köprüye istek yok.

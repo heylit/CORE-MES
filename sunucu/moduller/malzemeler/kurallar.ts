@@ -1403,6 +1403,22 @@ export function logoGelenDurumu<T extends LogoyaBagliTmiKarti>(
   return { durum: ayni.logoKayitNo !== null ? 'kod-cakismasi' : 'bagsiz', tmi: ayni };
 }
 
+// 4540 a: "Eşleştir" Logo kartını var olan başka kodlu CORE kartına kalıcı bağlar (eşleme değişmez, silinmez). Yalnız Logo'da hiçbir
+// CORE kartına bağlı olmayan Logo kartı ve Logo kaydı olmayan aktif ya da taslak CORE kartı; aynı kodlu kart varsa "Bağla" kullanılır.
+export function logoEslestirmeReddi(a: {
+  logo: { durum: LogoGelenDurumu; aktif: boolean; bagliKod: string | null };
+  core: { stokKodu: string; onayDurumu: KatalogKartDurumu; logoKayitNo: string | null; eslemesiVar: boolean } | null;
+}): string | null {
+  if (!a.logo.aktif) return 'Logo\'da pasif kart eşleştirilmez.';
+  if (a.logo.durum === 'bagli') return `Bu Logo kartı zaten ${a.logo.bagliKod ?? 'bir CORE'} kartına bağlı.`;
+  if (a.logo.durum === 'bagsiz') return `CORE'da aynı kodlu ${a.logo.bagliKod ?? ''} kartı var; onu Logo geçişinde "Bağla" ile bağlayın.`;
+  if (a.logo.durum === 'kod-cakismasi') return 'Aynı kodlu CORE kartı başka bir Logo kaydına bağlı; kod çakışması önce çözülmeli.';
+  if (a.core === null) return 'CORE kartı bulunamadı.';
+  if (a.core.onayDurumu !== 'aktif' && a.core.onayDurumu !== 'taslak') return `${a.core.stokKodu} ${a.core.onayDurumu === 'iptal' ? 'silinmiş' : a.core.onayDurumu === 'pasif' ? 'pasif' : 'onayda'}; yalnız aktif ya da taslak kart eşleştirilir.`;
+  if (a.core.logoKayitNo !== null || a.core.eslemesiVar) return `${a.core.stokKodu} zaten Logo'da bir karta bağlı; başka Logo kartıyla eşleştirilmez.`;
+  return null;
+}
+
 // 2088-1: Açıklama 1 Logo adıdır (boşsa TMI adı gider), Açıklama 2 ve 3 NAME3 ve NAME4. Fark bu üç alanda aranır; boşluklar kırpılır.
 export type LogoFarkAlani = 'aciklama_1' | 'aciklama_2' | 'aciklama_3';
 export interface LogoFarki { alan: LogoFarkAlani; logo: string | null; tmi: string | null }

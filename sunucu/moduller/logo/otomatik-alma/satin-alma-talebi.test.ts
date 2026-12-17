@@ -14,7 +14,7 @@ import { sahteKopruAc } from '../sahte-kopru.ts';
 import type { SahteKopru } from '../sahte-kopru.ts';
 import { CORE_A_AL_ILETILERI } from './kurallar.ts';
 import { SATIN_ALMA_TALEBI_TURU } from './satin-alma-talebi.ts';
-import { coreaAl, turuCalistir } from './servis.ts';
+import { aynaListesi, coreaAl, gecmisIcerikleriOku, turuCalistir } from './servis.ts';
 
 // 4419 S3 (SENKRON): Logo satın alma talep fişinin otomatik alınması. Köprü 127.0.0.1'deki sahte yardımcıdır; Logo'ya yazma isteği çıkmaz.
 // Saat sabittir (turlar SIMDI'den ileri verilir). Veri uydurmadır (ORN-).
@@ -24,7 +24,7 @@ const ACILMA = new Date('2026-11-01T06:00:00.000Z');
 const sonra = (dk: number): Date => new Date(SIMDI.getTime() + dk * 60_000);
 
 interface Satir { ref: number; kod: string | null; miktar?: number; birim?: string; karsilanan?: number }
-interface Fis { ref: number; no: string; satirlar: Satir[]; tarih?: string; iptal?: boolean }
+interface Fis { ref: number; no: string; satirlar: Satir[]; tarih?: string; iptal?: boolean; acan?: string }
 
 describe('4419 S3: Logo satın alma talebi otomatik alma, sahte köprüyle (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani;
@@ -54,7 +54,7 @@ describe('4419 S3: Logo satın alma talebi otomatik alma, sahte köprüyle (ger�
     const tarih = f.tarih ?? '2026-11-28';
     liste.push({ logicalRef: f.ref, number: f.no, date: tarih, status: 1, projectCode: null, lineCount: f.satirlar.length, totalAmount: 10 });
     belge.belgeler.push({
-      type: 'talep', logicalRef: f.ref, number: f.no, date: tarih, cancelled: f.iptal === true, projectCode: null,
+      type: 'talep', logicalRef: f.ref, number: f.no, date: tarih, cancelled: f.iptal === true, projectCode: null, ...(f.acan === undefined ? {} : { createdBy: f.acan }),
       lines: f.satirlar.map((x) => ({
         logicalRef: x.ref, code: x.kod, name: x.kod === null ? 'ORN kodsuz' : `ORN ${x.kod}`, amount: x.miktar ?? 10, unitCode: x.birim ?? 'ADET', meetAmount: x.karsilanan ?? 0,
       })),
@@ -333,5 +333,41 @@ describe('4419 S3: Logo satın alma talebi otomatik alma, sahte köprüyle (ger�
     await tur(acanId, sonra(60 * 43 + 3 * 24 * 60));
     assert.equal(await ayna(992), null);
     assert.equal((await ayna(990))?.durum, 'alindi');
+  });
+
+  test('TA-11 (4540) geçmiş talebin kalemleri istekle Logo\'dan okunur: kalemler ve CORE eksiği aynaya yazılır, fiş alınmaz; liste proje ve içerik durumunu verir; Logo\'ya yazılmaz', async () => {
+    fisEkle({ ref: 993, no: 'ORN-LT-K', satirlar: [{ ref: 9931, kod: kartKodu, miktar: 2 }, { ref: 9932, kod: 'ORN-YOK-9' }], tarih: '2026-10-06', acan: 'ORN.KULLANICI' });
+    const once = yazmalar().length;
+    await tur(acanId, sonra(60 * 40));
+    const bos = await ayna(993);
+    assert.deepEqual([bos?.durum, bos?.satirlar], ['salt', []]);
+    const satiri = async () => (await ortam.vt.tx((db) => aynaListesi(db, 'satin-alma-talebi', { fiyatGorur: false, sayfa: 1, sayfaBoyu: 100 }))).satirlar
+      .find((x) => x.logoKayitNo === 993);
+    assert.equal((await satiri())?.icerikVar, false);
+    const r = await ortam.vt.tx((db) => gecmisIcerikleriOku(db, istemci(), 'satin-alma-talebi', [993, 993, 501, 999999]));
+    assert.deepEqual(r, { okunan: 1, okunamayan: 0 }, 'alınmış (501) ve aynada olmayan fiş atlanır, aynı numara bir kez');
+    const a = await ayna(993);
+    assert.equal(a?.durum, 'salt', 'fiş alınmaz');
+    assert.deepEqual(a?.satirlar.map((k) => k.eksik), [null, SATIN_ALMA_TALEBI_ILETILERI.kalemEksigi('kart-yok')]);
+    const l = await satiri();
+    assert.deepEqual([l?.icerikVar, l?.satirlar.length, l?.projeKodu, l?.talepEden], [true, 2, null, 'ORN.KULLANICI']);
+    const logoOkumasi = () => kopru.istekler.filter((i) => i.yol.includes('/talep/993')).length;
+    const okuma = logoOkumasi();
+    // Eksik kart CORE'da açılınca ikinci istek Logo'ya gitmeden kalem eksiğini düşürür.
+    const yeniKart = await kart('ta-yok-9', 9);
+    await ortam.sahip.sorgu('INSERT INTO logo_malzeme_eslemesi (stok_kodu, logo_kodu, logo_kayit_no) VALUES ($1, $2, 99329)', [yeniKart, 'ORN-YOK-9']);
+    assert.deepEqual(await ortam.vt.tx((db) => gecmisIcerikleriOku(db, istemci(), 'satin-alma-talebi', [993])), { okunan: 0, okunamayan: 0 }, 'ikinci istek Logo\'ya gitmez');
+    assert.equal(logoOkumasi(), okuma);
+    assert.deepEqual((await ayna(993))?.satirlar.map((k) => k.eksik), [null, null], 'eşlenen kalemin eksiği düşer');
+    assert.equal(await talepSayisi(993), 0);
+    assert.equal(yazmalar().length, once);
+    // Test 4540-4: fiş "CORE'a al" ile alınınca kalemleri boş olsa da istek Logo'ya gitmez, kalemler değişmez.
+    const alinan = await ortam.vt.tx((db) => coreaAl(db, istemci(), 'satin-alma-talebi', 993, { kisiId: acanId, onay: null, simdi: sonra(60 * 45) }));
+    assert.equal((await ayna(993))?.core_no, alinan.coreNo);
+    await ortam.sahip.sorgu("UPDATE logo_ayna SET satirlar = '[]'::jsonb WHERE tur = 'satin-alma-talebi' AND logo_kayit_no = 993 AND core_no IS NOT NULL");
+    const alinmisOkuma = logoOkumasi();
+    assert.deepEqual(await ortam.vt.tx((db) => gecmisIcerikleriOku(db, istemci(), 'satin-alma-talebi', [993])), { okunan: 0, okunamayan: 0 });
+    assert.equal(logoOkumasi(), alinmisOkuma, 'alınmış fiş için Logo\'ya gidilmez');
+    assert.deepEqual((await ayna(993))?.satirlar, [], 'alınmış fişin kalemleri değişmez');
   });
 });

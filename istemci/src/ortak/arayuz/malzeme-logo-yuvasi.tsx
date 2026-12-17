@@ -14,6 +14,8 @@ export interface LogoKartOzeti {
 export interface MalzemeLogoParcalari {
   Bolum: ComponentType<{ metin: string; alIste: (k: LogoKartOzeti) => void; kartIsteYolu?: string }>;
   AlmaPenceresi: ComponentType<{ satir: LogoKartOzeti; kapat: () => void; alindiSonra?: () => void }>;
+  // 4540: Logo'dan gelen belgede CORE'da kartı olmayan kalemin eylemleri (CORE'a al, Eşleştir); yazamayan kişide çizilmez.
+  KalemEylemleri?: ComponentType<{ kod: string; bitti?: () => void }>;
 }
 
 let parcalar: MalzemeLogoParcalari | null = null;
@@ -39,4 +41,11 @@ export function useMalzemeLogoSecimi(o: { kartIsteYolu?: string; alindiSonra?: (
       </Suspense>
     ),
   };
+}
+
+// 4540: Logo kalem satırındaki eylemler; parçalar kurulmamışsa (testte, başka giriş noktasında) hiçbir şey çizilmez.
+export function MalzemeLogoKalemEylemleri(o: { kod: string; bitti?: () => void }): ReactNode {
+  const E = parcalar?.KalemEylemleri;
+  if (E === undefined) return null;
+  return <Suspense fallback={null}><E {...o} /></Suspense>;
 }

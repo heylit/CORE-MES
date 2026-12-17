@@ -121,6 +121,10 @@ describe('3442-2 talebin çizimi', () => {
     const serit = await screen.findByRole('region', { name: 'Seçilen malzeme' });
     expect(within(serit).getByText('Kalite').nextElementSibling?.textContent).toBe('ORN-K1');
     expect(within(serit).getByText('Ölçü').nextElementSibling?.textContent).toBe('Ø50×3000 mm');
+    // 4546: başlık türü söyler, kod başlıkta bir kez yazar (ayrı "Kod" satırı yok); föy ayrıntının başındadır.
+    expect(serit.querySelector('.sa-secili-malzeme-bas')?.textContent).toMatch(/^Seçilen malzeme.*HM-00007$/);
+    expect(within(serit).queryByText('Kod')).toBeNull();
+    expect(serit.parentElement?.firstElementChild).toBe(serit);
     expect([...document.querySelectorAll('.tc-kt-baslik > .tc-kt-hucre')].map((x) => x.textContent)).not.toContain('Kalite');
   });
 });

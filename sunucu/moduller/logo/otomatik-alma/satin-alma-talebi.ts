@@ -80,6 +80,12 @@ async function degerlendirme(db: Db, a: AynaKaydi, icerik: LogoBelgeIcerigi) {
   return { ...logodanTalepDegerlendir(icerik, b!), devir: b!.devir ?? null, kartlar: b!.kartlar };
 }
 
+// 4540 (1): kalemlerin CORE eksiği; yalnız okur (devir bağı ve açma değerlendirmededir).
+async function kalemEksikleri(db: Db, a: AynaKaydi): Promise<LogoAynaKalemi[]> {
+  const d = await degerlendirme(db, a, icerigi(a));
+  return a.satirlar.map((k, i) => ({ ...k, eksik: SATIN_ALMA_TALEBI_ILETILERI.kalemEksigi(d.kayit.satirlar[i]?.durum) }));
+}
+
 // Değerlendirme: 4268 kuralının eksikleri; Logo'da iptal edilmiş fiş alınmaz. Kalem eksikleri ayna kalemlerine yazılır.
 async function degerlendir(db: Db, a: AynaKaydi): Promise<AynaDegerlendirmesi> {
   const icerik = icerigi(a);
@@ -136,4 +142,5 @@ export const SATIN_ALMA_TALEBI_TURU: OtomatikAlmaTurKaydi = {
   // 4515: geçmiş talep "CORE'a al" ile taslak talep olur (hareket yok); çift sayım koruması devir bağıdır (bagli/bekliyor).
   gecmisAlinir: true,
   degisenleriOku,
+  kalemEksikleri,
 };

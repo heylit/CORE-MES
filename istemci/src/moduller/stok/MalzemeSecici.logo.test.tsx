@@ -37,7 +37,7 @@ describe('4463 Stok malzeme seçicisi Logo bölümü', () => {
     fireEvent.change(screen.getByRole('combobox', { name: /^Malzeme/ }), { target: { value: 'rulman' } });
     const logo = await screen.findByRole('region', { name: "Logo'da" }, { timeout: 3000 });
     fireEvent.click(await within(logo).findByRole('button', { name: "ORN-LG-1040 CORE'a al" }, { timeout: 3000 }));
-    expect(await screen.findByText("Logo'dan al: ORN-LG-1040")).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: "Logo'dan al" })).toBeTruthy();
   });
 
   it('malzeme yazamayan görür ama alamaz', async () => {

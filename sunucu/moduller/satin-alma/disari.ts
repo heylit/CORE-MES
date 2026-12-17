@@ -267,3 +267,5 @@ export { satinAlmaBelgesi, BELGE_ILETILERI as SATIN_ALMA_BELGE_ILETILERI } from 
 export type { SatinAlmaBelgesi, SatinAlmaBelgesiIstegi, SatinAlmaBelgeTuru } from './belge-pdf.ts';
 // 4509: tedarikçinin son 12 aydaki sipariş değerlendirmelerinin ham ortalaması (4513 tedarikçi değerlendirmesi okur); değerlendirme yoksa null.
 export { siparisAnlikPuanlari } from './servis.ts';
+// 4540 (6): talep listesinin Logo rozeti.
+export { talepLogoKayitNolari } from './servis.ts';

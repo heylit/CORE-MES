@@ -679,7 +679,7 @@ function erpSonucuIndir(c: ErpKoduDoldurCevabi): void {
 
 // Tek kart alma (2116-4 a, 2116-3 c): bugünkü "Al" penceresi aynen.
 // 4463: seçicideki Logo satırı da açar; pencere yalnız bu alanları okur.
-export type AlinacakLogoKarti = Pick<Satir, 'logoKayitNo' | 'kod' | 'ad' | 'kartTuru' | 'birimSeti' | 'koduUyar'>;
+export type AlinacakLogoKarti = Pick<Satir, 'logoKayitNo' | 'kod' | 'ad' | 'kartTuru' | 'birimSeti' | 'koduUyar'> & { kartTuruAdi?: string | null | undefined };
 export function TekAlmaPenceresi({ satir, turAdlari, karsiliklar, kapat, alindi }: {
   satir: AlinacakLogoKarti; turAdlari: Readonly<Record<string, string>>; karsiliklar: readonly LogoKarsiligi[]; kapat: () => void; alindi: () => Promise<void>;
 }) {
@@ -709,7 +709,7 @@ export function TekAlmaPenceresi({ satir, turAdlari, karsiliklar, kapat, alindi 
     <Pencere
       acik
       kapat={kapat}
-      baslik={`Logo'dan al: ${satir.kod}`}
+      baslik="Logo'dan al"
       alt={(
         <>
           <Dugme onClick={kapat}>Vazgeç</Dugme>
@@ -717,8 +717,15 @@ export function TekAlmaPenceresi({ satir, turAdlari, karsiliklar, kapat, alindi 
         </>
       )}
     >
-      <form id="logo-gecis-al" onSubmit={gonder}>
-        <p className="tc-lg-not">{satir.ad ?? satir.kod}</p>
+      <form id="logo-gecis-al" className="tc-lg-form" onSubmit={gonder}>
+        {/* 4540 (4): ne açılacağı önce görünür; kişi onaylamadan kart açılmaz. */}
+        <dl className="tc-lg-kunye">
+          <div><dt>Logo kodu</dt><dd>{satir.kod}</dd></div>
+          <div><dt>Ad</dt><dd>{satir.ad ?? '—'}</dd></div>
+          <div><dt>Malzeme cinsi</dt><dd>{satir.kartTuruAdi ?? (satir.kartTuru === null ? '—' : `Logo türü ${satir.kartTuru}`)}</dd></div>
+          <div><dt>Birim seti</dt><dd>{satir.birimSeti ?? '—'}</dd></div>
+        </dl>
+        <p className="tc-lg-not">CORE'da <strong>taslak</strong> kart açılır; Katalog'da tamamlanıp onaylanınca kesinleşir. Logo'daki karta yazılmaz.</p>
         <Secim etiket="CORE türü" required secenekler={Object.entries(turAdlari).map(([deger, baslik]) => ({ deger, baslik }))} bosSecenek="Seçiniz" value={tur} onChange={(o) => turYaz(o.target.value)} />
         {birimler.isError
           ? <DurumKutusu durum="hata" yenile={() => { void birimler.refetch(); }} />

@@ -191,7 +191,7 @@ describe('Katalogda Logo araması (3319 a)', () => {
     yoklama.mockClear();
     // "CORE'a al" Logo geçişindeki alma penceresini açar.
     fireEvent.click(within(satir('ORN-LG-1040')).getByRole('button', { name: "ORN-LG-1040 CORE'a al" }));
-    expect(await screen.findByText("Logo'dan al: ORN-LG-1040")).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: "Logo'dan al" })).toBeTruthy();
     await screen.findByRole('option', { name: /adet/ });
     fireEvent.change(screen.getByLabelText(/^Birim/), { target: { value: 'adet' } });
     fireEvent.click(screen.getByRole('button', { name: 'Taslak aç' }));

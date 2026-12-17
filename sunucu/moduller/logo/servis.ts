@@ -8,6 +8,7 @@ import { LOGO_BAGLANABILIR_TURLER, LOGO_MALZEME_ARAMA_EN_AZ, LOGO_MALZEME_ARAMA_
 import type { FisGonderimSekli, LogoFisBilgisi, MalzemeFisiTuru } from '#paylasilan/sozlesme/stok.ts';
 import { modulAyariDegistir, sistemAyariOku } from '../ayarlar/disari.ts';
 import { firmaOzeti, firmaOzetleri, tumFirmalar } from '../musteri-tedarikci/disari.ts';
+import { talepLogoKayitNolari } from '../satin-alma/disari.ts';
 import { logoBirimSetiKullaniliyorMu, logoKartDurumlari, logoKayitNolari, logoyaGidecekMalzemeler, malzemeLogoSonucu } from '../malzemeler/disari.ts';
 import type { LogoyaGidecekMalzeme, MalzemeLogoSonucu } from '../malzemeler/disari.ts';
 import { sonBaglantiHatasi, yazmaAcikZamani, yazmaUyarisi } from './yardimci-baglanti.ts';
@@ -24,7 +25,7 @@ import {
   FATURA_TUR_SINIRI, FATURA_YENIDEN_OKUMA_MS, FIS_GONDERIM_AYARI, gonderimSekli, LOGO_FIS_TURLERI, logoFisDurumu, STOK_FISI_LOGO_TURU, stokFisindenLogoFisi, kontrolAdiminiYorumla, listeOkunmaliMi, malzemeFisiGovdesi, malzemeFisiOzeti, eskiEmirFisiNo, FIS_NO_EN_COK, logoFisNumarasi, OKUMA_HATA_BEKLEME_MS, LOGO_AKISLARI, LOGO_KONTROL_ADIMLARI, logoAkisDurumu, satisSiparisiGovdesi, satisTeklifiGovdesi, teklifsizSatisSiparisiGovdesi, TEKLIFSIZ_SIPARIS_KAPALI, TEKLIF_GONDERILMEYECEK_NEDENI,
   belgeStokKodlari, CARI_ARAMA_EN_AZ, CARI_ARAMA_EN_COK, logoKodlarinaCevir, sayfaliOkumaSirasi,
 } from './kurallar.ts';
-import type { GidenIzlemeDurumu, OkumaBasarisizligi, LogoCari, LogoKullanimSatiri, LogoMalzemeKarti, LogoStokSatiri, Sayfa } from './kurallar.ts';
+import type { GidenIzlemeDurumu, OkumaBasarisizligi, LogoCari, LogoKullanimSatiri, LogoMalzemeKarti, LogoHizmetKarti, LogoStokSatiri, Sayfa } from './kurallar.ts';
 import { LOGO_MESGUL_ILETISI, MALZEME_ARAMA_KUYRUK, aramaAnahtari, atilacakAnahtarlar, kisiGidisleri, kisiSiniriDolu, onbellekTaze } from './kurallar.ts';
 import type { FisDurumSorusu, GonderilecekKarsilama, GonderilecekMalzemeFisi, StokFisi, StokFisSatiri, GonderilecekSatisSiparisi, GonderilecekSatisTeklifi, GonderilecekSiparis, GonderilecekTalep, GuncellenecekSiparisSatiri, HizmetYonu, KopruSonucu } from './kurallar.ts';
 import * as s from './sorgular.ts';
@@ -1664,6 +1665,24 @@ export async function logoMalzemeAra(
   if (r.tur !== 'basarili') return { tur: 'hata', ileti: r.ileti };
   return bellegeYaz(r.veri.slice(0, LOGO_MALZEME_ARAMA_SONUCU));
 }
+// 4540 (3): talepte hizmet kalemi için Logo'daki alınan hizmet kartları. Malzeme aramasıyla aynı ayar ve köprü sırası; önbellek ve
+// arama belleği yoktur (sonuç yalnız gösterilir, CORE'a yazılmaz). Eski yardımcıda uç yoktur: 'eski'.
+export const LOGO_HIZMET_ARAMASI_ESKI = 'Logo yardımcısı hizmet kartı aramasını bilmiyor; yardımcı güncellenince Logo\'daki hizmetler de aranır.';
+export async function logoHizmetAra(
+  vt: TxAcan, kopru: KopruIstemcisi | null, metin: string, sira: <T>(is: () => Promise<T>) => Promise<T> = (is) => is(),
+): Promise<{ tur: 'tamam'; veri: LogoHizmetKarti[] } | { tur: 'kapali' | 'ortam-degiskeni-yok' | 'hata' | 'eski'; ileti: string }> {
+  const q = metin.trim();
+  if (q.length < LOGO_MALZEME_ARAMA_EN_AZ || q.length > LOGO_MALZEME_ARAMA_EN_COK) {
+    throw gecersiz(`Arama metni ${LOGO_MALZEME_ARAMA_EN_AZ}-${LOGO_MALZEME_ARAMA_EN_COK} karakter olmalı.`);
+  }
+  if (!(await vt.tx(logoMalzemeAramasiAcik))) return { tur: 'kapali', ileti: LOGO_ARAMA_KAPALI };
+  if (kopru === null) return { tur: 'ortam-degiskeni-yok', ileti: BEKLEME_NEDENLERI['ortam-degiskeni-yok'] };
+  const r = await sira(() => kopru.hizmetAra(q));
+  if (r.tur !== 'basarili') return { tur: 'hata', ileti: r.ileti };
+  if (r.veri === null) return { tur: 'eski', ileti: LOGO_HIZMET_ARAMASI_ESKI };
+  return { tur: 'tamam', veri: r.veri.slice(0, LOGO_MALZEME_ARAMA_SONUCU) };
+}
+
 export async function logoAramaSonucunuEkle(db: Db, kisiId: number, refler: readonly number[], zaman: Date): Promise<number> {
   const b = aramaBellegi.get(kisiId);
   if (!b || zaman.getTime() - b.zaman > ARAMA_BELLEGI_MS) return 0;
@@ -2095,7 +2114,7 @@ export async function kontrol(kopru: KopruIstemcisi | null, saat: () => Date = (
 // her verilen sürüm ayrı sıradır (Logo'da ayrı teklif). Rozet izi olan en yeni sıranındır: yeni sürüm sıradayken eski sürümün Logo kaydı
 // belgeyi "Logo'da" göstermez.
 const SATIS_SIRA_TURU: Partial<Record<LogoRozetTuru, 'teklif' | 'siparis'>> = { teklif: 'teklif', 'satis-siparisi': 'siparis' };
-const OTOMATIK_ALMA_ROZET_TURU: Partial<Record<LogoRozetTuru, LogoOtomatikAlmaTuru>> = { 'satis-siparisi': 'satis-siparisi', teklif: 'satis-teklifi' };
+const OTOMATIK_ALMA_ROZET_TURU: Partial<Record<LogoRozetTuru, LogoOtomatikAlmaTuru>> = { 'satis-siparisi': 'satis-siparisi', teklif: 'satis-teklifi', talep: 'satin-alma-talebi' };
 export const LOGODAN_OTOMATIK_ALINDI = 'Logo\'dan alındı (otomatik)';
 export async function belgeRozetleri(db: Db, tur: LogoRozetTuru, idler: readonly number[], simdi: Date): Promise<LogoRozetCevabi> {
   const tekil = [...new Set(idler)];
@@ -2113,7 +2132,8 @@ export async function belgeRozetleri(db: Db, tur: LogoRozetTuru, idler: readonly
   const nolar = [...new Set([...kayitlar.values()].flat())];
   const giden = new Map<number, GidenSatiri>();
   for (const b of belgeler) for (const g of await s.gidenSatirlari(db, b, nolar)) if (!giden.has(g.belgeNo) || g.logoKayitNo !== null) giden.set(g.belgeNo, g);
-  const bagli = tur === 'malzeme' ? await logoKayitNolari(db, tekil) : new Map<number, string>();
+  // Malzemede kartın, talepte talebin kendi Logo kayıt numarası (Logo'dan alınan ya da elle bağlanan talebin giden satırı yoktur).
+  const bagli = tur === 'malzeme' ? await logoKayitNolari(db, tekil) : tur === 'talep' ? await talepLogoKayitNolari(db, tekil) : new Map<number, string>();
   const elle = new Set<number>();
   for (const b of belgeler) for (const e of await s.elleBagliNolar(db, b, nolar)) elle.add(e.belgeNo);
   const durumlar: LogoRozetCevabi['durumlar'] = [];

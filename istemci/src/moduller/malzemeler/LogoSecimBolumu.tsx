@@ -116,7 +116,7 @@ export function LogoSecimBolumu({ metin, alIste, kartIsteYolu }: { metin: string
             <li key={k.logoKayitNo} className="tc-mk-logo-satir">
               <span className="tc-mk-logo-kimlik">
                 <strong>{k.ad ?? k.kod}</strong>
-                <small><span className="tc-mk-logo-kod">{k.kod}</span>{k.birimSeti ? ` · ${k.birimSeti}` : ''}</small>
+                <small><span className="tc-mk-logo-kod">{k.kod}</span>{[k.kartTuruAdi, k.birimSeti].filter(Boolean).map((x) => ` · ${x ?? ''}`).join('')}</small>
               </span>
               <span className="tc-mk-logo-eylem">{eylem(k)}</span>
             </li>

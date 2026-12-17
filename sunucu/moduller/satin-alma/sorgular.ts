@@ -56,6 +56,20 @@ export function talepSatirlariOku(db: Db, kisiId: number | null, id: string | nu
   );
 }
 
+// 4540 (6): talep kimliğinden sayı kimliği (Logo rozeti ve giden kutusu belgeyi sayıyla tutar).
+export async function talepSayilari(db: Db, idler: readonly string[]): Promise<Map<string, number>> {
+  if (idler.length === 0) return new Map();
+  return new Map((await db.sorgu<{ id: string; sayi: number }>('SELECT id, sayi_id AS sayi FROM satin_alma_talep WHERE id = ANY($1::uuid[])', [idler]))
+    .map((r) => [r.id, r.sayi]));
+}
+// 4540 (6): Logo'ya bağlı taleplerin Logo kayıt numarası (gönderilen, elle bağlanan ya da Logo'dan alınan).
+export async function talepLogoKayitNolari(db: Db, sayilar: readonly number[]): Promise<Map<number, string>> {
+  if (sayilar.length === 0) return new Map();
+  return new Map((await db.sorgu<{ sayi: number; kayitNo: string }>(
+    'SELECT sayi_id AS sayi, logo_kayit_no AS "kayitNo" FROM satin_alma_talep WHERE sayi_id = ANY($1::int[]) AND logo_kayit_no IS NOT NULL', [sayilar]))
+    .map((r) => [r.sayi, r.kayitNo]));
+}
+
 export function talepSatirlariIdlerle(db: Db, idler: readonly string[]): Promise<TalepSatiri[]> {
   if (idler.length === 0) return Promise.resolve([]);
   return db.sorgu<TalepSatiri>(`SELECT ${TALEP} FROM satin_alma_talep WHERE id = ANY($1::uuid[]) ORDER BY array_position($1::uuid[], id)`, [idler]);

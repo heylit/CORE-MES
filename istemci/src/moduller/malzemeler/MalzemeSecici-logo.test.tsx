@@ -32,6 +32,6 @@ describe('4463 ortak MalzemeSecici Logo bölümü', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Parça ara' }), { target: { value: 'parça' } });
     const logo = await screen.findByRole('region', { name: "Logo'da" }, { timeout: 3000 });
     fireEvent.click(await within(logo).findByRole('button', { name: "ORN-LG-1040 CORE'a al" }, { timeout: 3000 }));
-    expect(await screen.findByText("Logo'dan al: ORN-LG-1040")).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: "Logo'dan al" })).toBeTruthy();
   });
 });

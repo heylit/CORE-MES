@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { LogoAlinamayanDurumu, LogoOtomatikAlmaCevabi, LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
-import { Bant, Rozet, Simge, type RozetTonu } from '../../ortak/arayuz/index.ts';
+import { Bant, MalzemeLogoKalemEylemleri, Rozet, Simge, type RozetTonu } from '../../ortak/arayuz/index.ts';
 import { tarihMetni } from '../../ortak/arayuz/LogoBelgeAramasi.tsx';
 import { api } from '../../ortak/veri/api.ts';
 import './otomatik-alma.css';
@@ -19,13 +19,11 @@ export const AYNA_DURUMU: Readonly<Record<LogoAlinamayanDurumu, { ton: RozetTonu
 // baglanti: "son alınanlar"ın CORE kaydına giden adres; verilmezse yol + CORE kimliği. firma null: belgede cari yok (talep), firma ve tutar gösterilmez.
 export const AYNA_TURU: Readonly<Record<LogoOtomatikAlmaTuru, {
   cogul: string; firma: string | null; yol: string; belge: string; baglanti?: (a: { coreId: number; coreNo: string }) => string;
-  // Sunucu geçmiş fişi okumuyorsa (satın alma siparişi) "CORE'a al" yoktur; liste notu onu anmaz.
-  gecmisYok?: true;
 }>> = {
   'satis-siparisi': { cogul: 'sipariş', firma: 'Müşteri', yol: '/siparisler/', belge: 'satış siparişi' },
   'satis-teklifi': { cogul: 'teklif', firma: 'Müşteri', yol: '/siparisler/teklifler/', belge: 'teklif' },
   // Satın alma siparişinin ayrıntısı talebindedir; liste ?siparis= ile o siparişin talebini açar.
-  'satin-alma-siparisi': { cogul: 'sipariş', firma: 'Tedarikçi', yol: '/satin-alma/siparisler?siparis=', belge: 'satın alma siparişi', gecmisYok: true },
+  'satin-alma-siparisi': { cogul: 'sipariş', firma: 'Tedarikçi', yol: '/satin-alma/siparisler?siparis=', belge: 'satın alma siparişi' },
   // Talep istemcide yalnız uzun kimlik ve numarasıyla bilinir; liste ?talepNo= ile o talebi açar.
   'satin-alma-talebi': {
     cogul: 'talep', firma: null, yol: '/satin-alma/talepler', belge: 'talep',
@@ -66,16 +64,41 @@ export function AynaTutar({ a }: { a: LogoAynaSatiri }) {
   return <span className="tc-ayna-govde"><span>{aynaParaMetni(a.net, a.paraBirimi)}</span><small>toplama girmez</small></span>;
 }
 
+// 4540 (1): listede kalemler tek satırda: ilk iki kalem (kod, ad, miktar) ve kalanların sayısı; tamamı satıra basınca yan pencerede.
+const kalemMetni = (k: LogoAynaSatiri['satirlar'][number]): string =>
+  [k.kod ?? '—', k.ad, k.miktar === null ? null : `${k.miktar}${k.birim === null ? '' : ` ${k.birim}`}`].filter(Boolean).join(' · ');
+export function kalemOzeti(a: { satirlar: LogoAynaSatiri['satirlar'] }): string | null {
+  if (a.satirlar.length === 0) return null;
+  const ilk = a.satirlar.slice(0, 2).map(kalemMetni).join('; ');
+  return a.satirlar.length > 2 ? `${ilk} (+${String(a.satirlar.length - 2)})` : ilk;
+}
+export function AynaKalemleri({ a, okunuyor }: { a: LogoAynaSatiri & { icerikVar?: boolean | undefined }; okunuyor: boolean }) {
+  if (a.satirlar.length === 0) return a.icerikVar === false ? <span className="tc-ayna-not">{okunuyor ? 'Logo\'dan okunuyor…' : 'Kalemler okunmadı'}</span> : null;
+  const eksik = a.satirlar.filter((k) => k.eksik !== null).length;
+  // Tabloda ilk kalem ve sayı görünür (Neden sütununa yer kalsın); hepsi yan pencerede ve CSV'de.
+  const ilk = a.satirlar[0];
+  return (
+    <span className="tc-ayna-govde">
+      <span>{ilk === undefined ? null : kalemMetni(ilk)}</span>
+      <small>{`${String(a.satirlar.length)} kalem${eksik > 0 ? `, ${String(eksik)} eksik` : ''}`}</small>
+    </span>
+  );
+}
+
 const BASLIK: Readonly<Record<LogoAlinamayanDurumu, string>> = {
   salt: 'Logo\'dan geldi, CORE\'da eşleşmesi eksik',
   bekliyor: 'Bekliyor: çift sayılmasın diye alınmadı',
   hata: 'Logo\'dan okunamadı',
 };
 
+// Sunucunun "kart yok" kalem eksiği (logo talep alma kuralı TALEP_KALEM_EKSIGI); yalnız bu kalemde CORE'a al ve Eşleştir çıkar.
+const KART_YOK = 'CORE\'da yok';
+
 export const GECMIS_FIS_ILETISI = 'Bu fiş kendiliğinden alınmaz; listeden "CORE\'a al" ile alın.';
 
 // Satıra basınca açılan yan pencerenin içi: neden, Logo'daki kalemler ve eksiği açan sayfalar.
-export function AynaAyrintisi({ tur, a }: { tur: LogoOtomatikAlmaTuru; a: LogoAynaSatiri & { gecmis?: boolean } }) {
+// kalemDegisti: kalemde CORE'a al ya da Eşleştir bitince satırın eksikleri yeniden hesaplatılır (4540).
+export function AynaAyrintisi({ tur, a, kalemDegisti }: { tur: LogoOtomatikAlmaTuru; a: LogoAynaSatiri & { gecmis?: boolean; talepEden?: string | null | undefined; projeKodu?: string | null | undefined }; kalemDegisti?: () => void }) {
   const t = AYNA_TURU[tur];
   const sonra = a.durum === 'bekliyor'
     ? 'Logo gönderimi sayfasında CORE kaydına bağlanınca kalkar.'
@@ -96,6 +119,8 @@ export function AynaAyrintisi({ tur, a }: { tur: LogoOtomatikAlmaTuru; a: LogoAy
         <div><dt>Tarih</dt><dd>{tarihMetni(a.tarih)}</dd></div>
         {t.firma !== null && <div><dt>{t.firma}</dt><dd>{a.firmaAdi ?? a.cariKodu ?? '—'}</dd></div>}
         {t.firma !== null && <div><dt>Net</dt><dd>{aynaParaMetni(a.net, a.paraBirimi)}</dd></div>}
+        {t.firma === null && <div><dt>Talep eden</dt><dd>{a.talepEden ?? '—'}</dd></div>}
+        {t.firma === null && a.projeKodu != null && <div><dt>Proje</dt><dd>{a.projeKodu}</dd></div>}
       </dl>
       {a.satirlar.length > 0 && (
         <div className="tc-ayna-kaydir">
@@ -106,7 +131,15 @@ export function AynaAyrintisi({ tur, a }: { tur: LogoOtomatikAlmaTuru; a: LogoAy
                 <td data-baslik="Logo kodu">{s.kod ?? '—'}</td><td data-baslik="Ad">{s.ad ?? '—'}</td>
                 <td className="tc-ayna-sag" data-baslik="Miktar">{s.miktar === null ? '—' : `${s.miktar}${s.birim === null ? '' : ` ${s.birim}`}`}</td>
                 <td className="tc-ayna-sag" data-baslik="Birim fiyat">{aynaParaMetni(s.birimFiyat, a.paraBirimi)}</td>
-                <td data-baslik="CORE kartı">{s.eksik === null ? <Rozet ton="tamam">Var</Rozet> : <Rozet ton="hata">{s.eksik}</Rozet>}</td>
+                <td data-baslik="CORE kartı">
+                  {s.eksik === null ? <Rozet ton="tamam">Var</Rozet> : (
+                    <span className="tc-ayna-kalem-eksik">
+                      <Rozet ton="hata">{s.eksik}</Rozet>
+                      {/* 4540 (1): kartı olmayan kalem burada CORE'a alınır ya da var olan karta eşlenir. */}
+                      {s.eksik === KART_YOK && s.kod !== null && <MalzemeLogoKalemEylemleri kod={s.kod} {...(kalemDegisti ? { bitti: kalemDegisti } : {})} />}
+                    </span>
+                  )}
+                </td>
               </tr>
             ))}</tbody>
           </table>
