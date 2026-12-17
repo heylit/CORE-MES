@@ -1035,7 +1035,21 @@ export async function eksikEmirler(db: Db, q: { sayfa: number; sayfaBoyu?: numbe
         return sirali([...kural, ...aynada]);
       };
       const adetler = satirlar.map((x) => x.adet ?? 0);
+      // 4583: tabloya SmartES'ten okunan bilgiler; grup değeri satırlardan (en erken, en geç, en çok), yoksa null.
+      const gorunen = satirlar.filter((x) => !x.silindi && !x.pasif);
+      const ay = gorunen.flatMap((x) => { const a = ayrinti.get(x.smartesId); return a === undefined ? [] : [a]; });
+      const ilerlemeler = gorunen.flatMap((x) => { const i = ilerlemeOku(x.ham); return i === null ? [] : [i]; });
+      const tekil = (d: (string | null)[]) => [...new Set(d.flatMap((x) => (x === null || x.trim() === '' ? [] : [x])))];
+      const enAz = (d: (Date | null)[]) => d.filter((t): t is Date => t !== null).sort((x, y) => x.getTime() - y.getTime())[0]?.toISOString() ?? null;
+      const enCok = (d: (Date | null)[]) => d.filter((t): t is Date => t !== null).sort((x, y) => y.getTime() - x.getTime())[0]?.toISOString() ?? null;
+      const enBuyuk = (d: (number | null)[]) => { const n = d.filter((x): x is number => x !== null); return n.length === 0 ? null : Math.max(...n); };
+      const bilgi = {
+        istasyonlar: tekil(ay.map((a) => a.istasyon)), makineler: tekil(ay.map((a) => a.makine)), uretilen: enBuyuk(ay.map((a) => a.uretilen)),
+        ilerleme: enBuyuk(ilerlemeler.map((i) => i.tamamlananYuzde)), tahminiBitis: enCok(ilerlemeler.map((i) => i.tahminiBitis)),
+        isEmriTarihi: enAz(ay.map((a) => a.isEmriTarihi)), ilkGorulme: enAz(ay.map((a) => a.ilkOkuma)), sonGuncelleme: enCok(ay.map((a) => a.smartesGuncelleme)),
+      };
       return {
+        ...bilgi,
         grup, stok: ilk?.stok ?? null, stokAdi: ilk === undefined ? null : aynaStokAdi(ilk.ham),
         kart: kart === null || kart === undefined ? null : { id: kart.malzemeId, kod: kart.stokKodu, ad: kart.ad },
         adet: adetler.length === 0 ? null : Math.max(...adetler),
@@ -1045,7 +1059,7 @@ export async function eksikEmirler(db: Db, q: { sayfa: number; sayfaBoyu?: numbe
         satirlar: satirlar.filter((x) => !x.silindi && !x.pasif).map((x) => {
           const a = ayrinti.get(x.smartesId);
           return {
-            smartesId: x.smartesId, no: x.no, operasyon: x.operasyon, istasyon: a?.istasyon ?? null, makine: a?.makine ?? null, uretilen: a?.uretilen ?? null,
+            smartesId: x.smartesId, no: x.no, operasyon: x.operasyon, istasyon: a?.istasyon ?? null, makine: a?.makine ?? null, adet: a?.adet ?? null, uretilen: a?.uretilen ?? null,
             bitti: x.bitti, opNo: baglar.get(x.smartesId) ?? null, eksikler: satirEksigi(x.smartesId),
           };
         }),

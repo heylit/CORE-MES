@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { EksikEmirAlCevabi, EksikEmirlerCevabi } from '#paylasilan/sozlesme/smartes.ts';
-import { DurumKutusu, Dugme, MalzemeSecici, Pencere, Rozet, Secim, Tablo, useBildirim, type SeciliKayit, type Sutun } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, Dugme, MalzemeSecici, Pencere, Rozet, Secim, Tablo, useBildirim, useIzgaraListesi, type SeciliKayit, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -12,7 +12,7 @@ import './smartes.css';
 type Grup = EksikEmirlerCevabi['gruplar'][number];
 type Satir = Grup['satirlar'][number];
 // Sunucunun varsayılan sayfa boyu; istemci zod taşıyan sözleşmeden değer almaz.
-const SAYFA_BOYU = 25;
+const SAYFA_BOYU = 100;
 const anahtar = (sayfa: number) => ['smartes', 'eksik-emirler', sayfa] as const;
 
 // Eksik kodu sunucunun alım kuralındandır (ALIM_EKSIKLERI); metin, yapılacak iş ve gidilecek yer burada. ":" sonrası sunucunun iletisi.
@@ -170,41 +170,102 @@ function GrupAyrintisi({ g, yetkiler, kapat }: { g: Grup; yetkiler: { kart: bool
 
 // 4556: Üretim Emirleri'nin "SmartES'te eksik" sekmesi (Logo'da eksik düzeni). SmartES'te açılıp CORE'a alınamayan iş emri grupları,
 // neyin eksik olduğu ve ne yapılacağıyla. Eksik giderilince sonraki turda kendiliğinden alınır; "CORE'a al" hemen dener.
+// 4583: Üretim Emirleri'nin öteki listeleri gibi ortak tablo düzeni (durum çipleri, sayaç, arama, sütun seçici ve süzgeci, CSV); sütunlar
+// SmartES'ten okunan bilgilerden. Liste sunucuda en çok bir sayfa (100 grup) gelir; arama ve süzgeç o sayfadadır.
+const IZGARA = 'smartes-eksik-emirler';
+type Cip = { deger: string; baslik: string; uyar: (g: Grup) => boolean };
+const ilkEksik = (g: Grup): string => g.eksikler[0]?.split(':')[0] ?? '';
+const CIPLER: readonly Cip[] = [
+  { deger: '', baslik: 'Hepsi', uyar: () => true },
+  { deger: 'sirada', baslik: 'Sırada', uyar: (g) => g.eksikler.length === 0 },
+  { deger: 'kart', baslik: 'Kart', uyar: (g) => ['stok-yok', 'kart-yok', 'kart-ad', 'kart-farkli'].includes(ilkEksik(g)) },
+  { deger: 'rota', baslik: 'Rota ve operasyon', uyar: (g) => ['operasyon-kodu', 'operasyon-tipi', 'rota-yok', 'rota-adimi'].includes(ilkEksik(g)) },
+  { deger: 'core', baslik: 'CORE emri', uyar: (g) => ['core-acik-emir', 'core-grubu', 'emir-acik', 'bag-koptu'].includes(ilkEksik(g)) },
+  { deger: 'diger', baslik: 'Diğer', uyar: (g) => g.eksikler.length > 0 && !['kart', 'rota', 'core'].some((d) => CIPLER.find((c) => c.deger === d)!.uyar(g)) },
+];
+const ISO = (iso: string | null): number | null => (iso === null ? null : new Date(iso).getTime());
+const yuzde = (n: number | null): string => (n === null ? YOK : `%${n.toLocaleString('tr-TR', { maximumFractionDigits: 0 })}`);
+const liste = (d: readonly string[]): string | null => (d.length === 0 ? null : d.join(', '));
+const SIRA_DEGERLERI = {
+  adet: (g: Grup) => g.adet, uretilen: (g: Grup) => g.uretilen, ilerleme: (g: Grup) => g.ilerleme, termin: (g: Grup) => ISO(g.termin),
+  tarih: (g: Grup) => ISO(g.isEmriTarihi), bitis: (g: Grup) => ISO(g.tahminiBitis), ilk: (g: Grup) => ISO(g.ilkGorulme), guncel: (g: Grup) => ISO(g.sonGuncelleme),
+};
+
 export function SmartesEksikTablosu() {
-  const [sayfa, sayfaYaz] = useState(1);
   const [secili, seciliYaz] = useState<string | null>(null);
-  const liste = useSmartesEksik(sayfa);
+  const [cip, cipYaz] = useState('');
+  const [sayfa, sayfaYaz] = useState(1);
+  const sorgu = useSmartesEksik(sayfa);
   const islemler = (useOturum().data?.islemler ?? []) as readonly string[];
   const yetkiler = { kart: islemler.includes('malzemeler.yaz'), al: islemler.includes('uretim-emirleri.emir-ac') };
   const al = useCoreaAl(() => {});
-  const veri = liste.data;
+  const veri = sorgu.data;
+  const tum = veri?.gruplar ?? [];
+  const secilenCip = CIPLER.find((c) => c.deger === cip) ?? CIPLER[0]!;
   const sutunlar: Sutun<Grup>[] = [
-    { anahtar: 'no', baslik: 'SmartES emri', sabit: 'sol', kirilmaz: true, mono: true, hucre: (g) => <span className="tc-gd-yigin"><span>{g.satirlar[0]?.no ?? g.grup}</span><span className="tc-sm-not">{`takip ${g.grup}`}</span></span> },
-    { anahtar: 'stok', baslik: 'Stok', kes: true, hucre: (g) => `${g.stok ?? YOK}${g.stokAdi === null ? '' : ` - ${g.stokAdi}`}` },
+    { anahtar: 'no', baslik: 'SmartES emri', sabit: 'sol', kirilmaz: true, mono: true, csv: (g) => g.satirlar[0]?.no ?? g.grup, hucre: (g) => <span className="tc-gd-yigin"><span>{g.satirlar[0]?.no ?? g.grup}</span><span className="tc-sm-not">{`takip ${g.grup}`}</span></span> },
+    { anahtar: 'stok', baslik: 'Stok', kes: true, kartta: true, hucre: (g) => `${g.stok ?? YOK}${g.stokAdi === null ? '' : ` - ${g.stokAdi}`}` },
+    { anahtar: 'kart', baslik: 'CORE kartı', kes: true, hucre: (g) => (g.kart === null ? null : g.kart.kod) },
     { anahtar: 'op', baslik: 'Operasyonlar', kes: true, hucre: (g) => g.satirlar.map((s) => s.operasyon ?? '?').join(', ') },
-    { anahtar: 'adet', baslik: 'Adet', hizala: 'sag', kirilmaz: true, hucre: (g) => sayiMetni(g.adet) },
-    { anahtar: 'termin', baslik: 'Termin', kirilmaz: true, bossaGizle: true, hucre: (g) => (g.termin === null ? null : zamanMetni(g.termin)) },
-    { anahtar: 'eksik', baslik: 'Ne eksik', kes: true, csv: (g) => g.eksikler.map((e) => eksikBilgisi(e).metin).join('; '), hucre: (g) => <NeEksik g={g} /> },
+    { anahtar: 'istasyon', baslik: 'İstasyon', kes: true, bossaGizle: true, hucre: (g) => liste(g.istasyonlar) },
+    { anahtar: 'makine', baslik: 'Makine', kes: true, bossaGizle: true, hucre: (g) => liste(g.makineler) },
+    { anahtar: 'adet', baslik: 'Adet', hizala: 'sag', kirilmaz: true, kartta: true, hucre: (g) => sayiMetni(g.adet) },
+    { anahtar: 'uretilen', baslik: 'Üretilen', hizala: 'sag', kirilmaz: true, bossaGizle: true, hucre: (g) => (g.uretilen === null ? null : sayiMetni(g.uretilen)) },
+    { anahtar: 'ilerleme', baslik: 'İlerleme', hizala: 'sag', kirilmaz: true, bossaGizle: true, kartta: true, hucre: (g) => (g.ilerleme === null ? null : yuzde(g.ilerleme)) },
+    { anahtar: 'tarih', baslik: 'İş emri tarihi', kirilmaz: true, bossaGizle: true, hucre: (g) => (g.isEmriTarihi === null ? null : zamanMetni(g.isEmriTarihi)) },
+    { anahtar: 'termin', baslik: 'Termin', kirilmaz: true, bossaGizle: true, kartta: true, hucre: (g) => (g.termin === null ? null : zamanMetni(g.termin)) },
+    { anahtar: 'bitis', baslik: 'Tahmini bitiş', kirilmaz: true, bossaGizle: true, hucre: (g) => (g.tahminiBitis === null ? null : zamanMetni(g.tahminiBitis)) },
+    { anahtar: 'ilk', baslik: 'İlk görülme', kirilmaz: true, bossaGizle: true, hucre: (g) => (g.ilkGorulme === null ? null : zamanMetni(g.ilkGorulme)) },
+    { anahtar: 'guncel', baslik: 'SmartES güncelleme', kirilmaz: true, bossaGizle: true, hucre: (g) => (g.sonGuncelleme === null ? null : zamanMetni(g.sonGuncelleme)) },
+    { anahtar: 'eksik', baslik: 'Ne eksik', kartta: true, kartTamSatir: true, csv: (g) => g.eksikler.map((e) => eksikBilgisi(e).metin).join('; '), hucre: (g) => <NeEksik g={g} /> },
     { anahtar: 'yap', baslik: 'Ne yapılmalı', csv: false, hucre: (g) => <NeYapilmali g={g} ac={() => { seciliYaz(g.grup); }} yetkiler={yetkiler} /> },
     ...(yetkiler.al ? [{
-      anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag' as const, csv: false as const,
+      // Kartta düğme etiketin yanına sığmaz (277'de etiket bölünüyordu): tam satıra iner.
+      anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag' as const, csv: false as const, kartTamSatir: true,
       hucre: (g: Grup) => (
         <Dugme simge="download" yukleniyor={al.isPending && al.variables.grup === g.grup} disabled={al.isPending}
           onClick={(o) => { o.stopPropagation(); al.mutate({ grup: g.grup, elle: [] }); }}>CORE’a al</Dugme>
       ),
     }] : []),
   ];
-  const g = secili === null ? null : (veri?.gruplar.find((x) => x.grup === secili) ?? null);
+  const gruplar = tum.filter(secilenCip.uyar);
+  const izgara = useIzgaraListesi({
+    anahtar: IZGARA, sutunlar, satirlar: gruplar, siraDegeri: SIRA_DEGERLERI, degerListesi: true,
+    arama: { etiket: 'SmartES emirlerinde ara', yerTutucu: 'Emir, takip, stok, operasyon, makine' },
+  });
+  const cipler = (
+    <div className="tc-tablo-cipler" role="group" aria-label="Eksiğe göre süz">
+      {CIPLER.map((c) => {
+        const n = tum.filter(c.uyar).length;
+        return (c.deger === '' || n > 0 || cip === c.deger) && (
+          <Dugme key={c.deger} aria-pressed={cip === c.deger} onClick={() => { cipYaz(c.deger); }}>{`${c.baslik} ${String(n)}`}</Dugme>
+        );
+      })}
+    </div>
+  );
+  const g = secili === null ? null : (tum.find((x) => x.grup === secili) ?? null);
   return (
     <>
-      <p className="tc-ayna-not">SmartES’ten gelen ama CORE’a alınamayan iş emirleri. Eksik giderilince sonraki turda kendiliğinden alınır; “CORE’a al” hemen dener.</p>
-      {liste.isError
-        ? <DurumKutusu durum="hata" mesaj={hataIletisi(liste.error, 'SmartES satırları alınamadı')} yenile={() => { void liste.refetch(); }} />
+      <p className="tc-ayna-not tc-se-not">SmartES’ten gelen ama CORE’a alınamayan iş emirleri. Eksik giderilince sonraki turda kendiliğinden alınır; “CORE’a al” hemen dener.</p>
+      {sorgu.isError
+        ? <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'SmartES satırları alınamadı')} yenile={() => { void sorgu.refetch(); }} />
         : (
           <Tablo
-            etiket="SmartES’ten gelen, CORE’a alınamayan iş emirleri" kip="uyarlanir" sutunlar={sutunlar} satirlar={veri?.gruplar ?? []}
-            satirAnahtari={(x) => x.grup} satirSec={(x) => { seciliYaz(x.grup); }} mesgul={liste.isPending}
-            bosMesaj={liste.isPending ? 'Yükleniyor' : 'SmartES’te eksik iş emri yok.'}
+            etiket="SmartES’ten gelen, CORE’a alınamayan iş emirleri" kip="kayit" sutunlar={sutunlar} satirlar={izgara.satirlar}
+            satirAnahtari={(x) => x.grup} mesgul={sorgu.isPending}
+            satirSec={(x) => { seciliYaz(x.grup); }}
+            bosMesaj={sorgu.isPending ? 'Yükleniyor' : izgara.suzuluyor || cip !== '' ? 'Süzgeçle eşleşen SmartES emri yok' : 'SmartES’te eksik iş emri yok.'}
+            bosEylem={izgara.suzuluyor ? <Dugme simge="x" onClick={izgara.suzgeciTemizle}>Süzgeci temizle</Dugme> : undefined}
+            siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} izgara={izgara.izgara}
+            arac={{
+              sol: (
+                <>
+                  {cipler}
+                  <span className="tc-emir-sayac" role="status">{izgara.satirlar.length === tum.length ? `${String(tum.length)} SmartES emri` : `${String(izgara.satirlar.length)} / ${String(tum.length)} SmartES emri`}</span>
+                </>
+              ),
+              gorunum: izgara.gorunum, csv: { ad: 'smartes-eksik-emirler', satirlar: izgara.satirlar }, arama: izgara.arama,
+            }}
             {...(veri !== undefined && veri.toplam > veri.sayfaBoyu ? { sayfalama: { sayfa: veri.sayfa, sayfaBoyu: veri.sayfaBoyu, toplam: veri.toplam, degistir: sayfaYaz } } : {})}
           />
         )}

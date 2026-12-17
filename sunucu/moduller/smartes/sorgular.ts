@@ -1689,9 +1689,16 @@ export async function eksikGrupSay(db: Db): Promise<number> {
        HAVING bool_or(durum = 'bekliyor' AND NOT silindi AND NOT pasif AND NOT bitti) AND NOT bool_or(durum IN ('alindi', 'core'))) g`))?.n ?? 0;
 }
 // Sekmenin satırları için ek alanlar (alım satırında yok): istasyon, makine, üretilen, aynadaki eksikler.
-export async function eksikSatirAyrintilari(db: Db, smartesIdleri: readonly number[]): Promise<Map<number, { istasyon: string | null; makine: string | null; uretilen: number | null; eksikler: string[] }>> {
+export interface EksikSatirAyrintisi {
+  istasyon: string | null; makine: string | null; adet: number | null; uretilen: number | null; eksikler: string[];
+  isEmriTarihi: Date | null; smartesGuncelleme: Date | null; ilkOkuma: Date;
+}
+export async function eksikSatirAyrintilari(db: Db, smartesIdleri: readonly number[]): Promise<Map<number, EksikSatirAyrintisi>> {
   if (smartesIdleri.length === 0) return new Map();
-  const r = await db.sorgu<{ id: string; istasyon: string | null; makine: string | null; uretilen: string | null; eksikler: string[] }>(
-    'SELECT smartes_id::text AS id, istasyon, makine, uretilen::text AS uretilen, eksikler FROM smartes_is_emri WHERE smartes_id = ANY($1::bigint[])', [smartesIdleri]);
-  return new Map(r.map((x) => [Number(x.id), { istasyon: x.istasyon, makine: x.makine, uretilen: x.uretilen === null ? null : Number(x.uretilen), eksikler: x.eksikler }]));
+  const r = await db.sorgu<{ id: string; adet: string | null; uretilen: string | null } & Omit<EksikSatirAyrintisi, 'adet' | 'uretilen'>>(
+    `SELECT smartes_id::text AS id, istasyon, makine, adet::text AS adet, uretilen::text AS uretilen, eksikler, is_emri_tarihi AS "isEmriTarihi",
+            smartes_guncelleme AS "smartesGuncelleme", ilk_okuma AS "ilkOkuma"
+       FROM smartes_is_emri WHERE smartes_id = ANY($1::bigint[])`, [smartesIdleri]);
+  const sayi = (d: string | null) => (d === null ? null : Number(d));
+  return new Map(r.map(({ id, adet, uretilen, ...x }) => [Number(id), { ...x, adet: sayi(adet), uretilen: sayi(uretilen) }]));
 }

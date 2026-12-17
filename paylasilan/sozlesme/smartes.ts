@@ -701,6 +701,15 @@ export const eksikEmirlerCevabi = z.object({
     adet: z.number().nullable(),
     termin: z.string().nullable(),
     eksikler: z.array(z.string()),
+    // 4583: SmartES'ten okunan bilgiler (satırlardan: tekil, en erken/en geç, en çok); okunmadıysa boş liste ya da null.
+    istasyonlar: z.array(z.string()),
+    makineler: z.array(z.string()),
+    uretilen: z.number().nullable(),
+    ilerleme: z.number().nullable(),
+    tahminiBitis: z.string().nullable(),
+    isEmriTarihi: z.string().nullable(),
+    ilkGorulme: z.string().nullable(),
+    sonGuncelleme: z.string().nullable(),
     rota: z.array(eksikRotaAdimi).nullable(),
     satirlar: z.array(z.object({
       smartesId: z.number().int(),
@@ -708,6 +717,7 @@ export const eksikEmirlerCevabi = z.object({
       operasyon: z.string().nullable(),
       istasyon: z.string().nullable(),
       makine: z.string().nullable(),
+      adet: z.number().nullable(),
       uretilen: z.number().nullable(),
       bitti: z.boolean(),
       // Kuralla bağlanabildiği rota adımı; bağlanamadıysa null.

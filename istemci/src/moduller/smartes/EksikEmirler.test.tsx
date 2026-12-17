@@ -12,29 +12,39 @@ import { SmartesEksikTablosu } from './EksikEmirler.tsx';
 const ACAN: Kullanici = { id: 1, ad: 'Deneme Planlamaci', islemler: ['sayfa.uretim-emirleri', 'uretim-emirleri.emir-ac'] };
 const OKUYUCU: Kullanici = { id: 2, ad: 'Deneme Okuyucu', islemler: ['sayfa.uretim-emirleri'] };
 type Grup = EksikEmirlerCevabi['gruplar'][number];
+const BILGISIZ = {
+  istasyonlar: [], makineler: [], uretilen: null, ilerleme: null, tahminiBitis: null, isEmriTarihi: null, ilkGorulme: null, sonGuncelleme: null,
+} satisfies Partial<Grup>;
 const satir = (smartesId: number, operasyon: string, opNo: number | null, eksikler: string[]): Grup['satirlar'][number] => ({
-  smartesId, no: `ORN-IE-${String(smartesId)}`, operasyon, istasyon: 'ORN-IST', makine: 'ORN-M01', uretilen: 0, bitti: false, opNo, eksikler,
+  smartesId, no: `ORN-IE-${String(smartesId)}`, operasyon, istasyon: 'ORN-IST', makine: 'ORN-M01', adet: 10, uretilen: 0, bitti: false, opNo, eksikler,
 });
 const KARTSIZ: Grup = {
+  ...BILGISIZ, istasyonlar: ['ORN-IST'], makineler: ['ORN-M01', 'ORN-M02'], uretilen: 6, ilerleme: 41.7, tahminiBitis: '2026-12-19T12:00:00Z',
+  isEmriTarihi: '2026-12-14T06:00:00Z', ilkGorulme: '2026-12-14T07:00:00Z', sonGuncelleme: '2026-12-17T08:00:00Z',
   grup: 'ORN-T1', stok: 'ORN-STK-1', stokAdi: 'ORN mil', kart: null, adet: 10, termin: null, eksikler: ['kart-yok'], rota: null,
   satirlar: [satir(1, 'ORN-TRN10', null, ['kart-yok'])],
 };
 const ADIMSIZ: Grup = {
-  grup: 'ORN-T2', stok: 'ORN-STK-2', stokAdi: 'ORN flans', kart: { id: 5, kod: 'ORN-K-2', ad: 'ORN flans' }, adet: 4, termin: null, eksikler: ['rota-adimi'],
+  ...BILGISIZ, grup: 'ORN-T2', stok: 'ORN-STK-2', stokAdi: 'ORN flans', kart: { id: 5, kod: 'ORN-K-2', ad: 'ORN flans' }, adet: 4, termin: null, eksikler: ['rota-adimi'],
   rota: [{ opNo: 10, ad: 'Tornalama', sira: 1, sayimsiz: false }, { opNo: 20, ad: 'Fason kaplama', sira: 2, sayimsiz: true }, { opNo: 30, ad: 'Frezeleme', sira: 3, sayimsiz: false }],
   satirlar: [satir(2, 'ORN-TRN10', 10, []), satir(3, 'ORN-XYZ', null, ['rota-adimi'])],
 };
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 interface Istek { yol: string; yontem: string; govde: unknown; kimlik: string | undefined }
 
-function ciz(kullanici: Kullanici, al: EksikEmirAlCevabi = { tur: 'bekle', eksikler: ['kart-yok'] }) {
+const SIRADA: Grup = {
+  ...BILGISIZ, grup: 'ORN-T3', stok: 'ORN-STK-3', stokAdi: null, kart: { id: 6, kod: 'ORN-K-3', ad: null }, adet: 2, termin: null, eksikler: [], rota: null,
+  satirlar: [satir(4, 'ORN-FRZ10', 10, [])],
+};
+
+function ciz(kullanici: Kullanici, al: EksikEmirAlCevabi = { tur: 'bekle', eksikler: ['kart-yok'] }, gruplar: Grup[] = [KARTSIZ, ADIMSIZ]) {
   const istekler: Istek[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
     const yol = adres.replace('/api', '');
     const yontem = secenek?.method ?? 'GET';
     istekler.push({ yol, yontem, govde: secenek?.body ? JSON.parse(String(secenek.body)) : undefined, kimlik: (secenek?.headers as Record<string, string> | undefined)?.['istek-kimligi'] });
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
-    if (yol.startsWith('/smartes/eksik-emirler?')) return json(200, { durum: 'acik', toplam: 2, sayfa: 1, sayfaBoyu: 25, gruplar: [KARTSIZ, ADIMSIZ] } satisfies EksikEmirlerCevabi);
+    if (yol.startsWith('/smartes/eksik-emirler?')) return json(200, { durum: 'acik', toplam: gruplar.length, sayfa: 1, sayfaBoyu: 100, gruplar } satisfies EksikEmirlerCevabi);
     if (yontem === 'POST' && yol.endsWith('/al')) return json(200, al);
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
@@ -80,4 +90,43 @@ describe("SmartES'te eksik (4556)", () => {
     expect(istekler.find((i) => i.yontem === 'POST')!.govde).toEqual({ elle: [{ smartesId: 3, opNo: 30 }] });
     expect(await screen.findByText(/CORE emri açıldı: ORN-UE-9/)).toBeTruthy();
   });
+
+  // 4583: ortak tablo düzeni ve SmartES'ten okunan sütunlar.
+  it('SmartES bilgileri sütunlarda: istasyon, makine, ilerleme, tarihler, CORE kartı', async () => {
+    const istekler = ciz(OKUYUCU);
+    await screen.findByText('ORN-IE-1');
+    expect(istekler.find((i) => i.yol.startsWith('/smartes/eksik-emirler?'))!.yol).toContain('sayfaBoyu=100');
+    const basliklar = screen.getAllByRole('columnheader').map((h) => h.textContent ?? '');
+    for (const b of ['CORE kartı', 'İstasyon', 'Makine', 'Üretilen', 'İlerleme', 'İş emri tarihi', 'Tahmini bitiş', 'İlk görülme', 'SmartES güncelleme']) {
+      expect(basliklar.some((x) => x.includes(b)), b).toBe(true);
+    }
+    const r = satiri('ORN-IE-1');
+    expect(within(r).getByText('ORN-M01, ORN-M02')).toBeTruthy();
+    expect(within(r).getByText('%42')).toBeTruthy();
+    expect(within(satiri('ORN-IE-2')).getByText('ORN-K-2')).toBeTruthy();
+  });
+
+  it('eksik çipleri sayıyla; seçilen çip yalnız o eksikteki grupları bırakır, sayaç süzüleni yazar', async () => {
+    ciz(OKUYUCU, undefined, [KARTSIZ, ADIMSIZ, SIRADA]);
+    await screen.findByText('ORN-IE-1');
+    const cipler = screen.getByRole('group', { name: 'Eksiğe göre süz' });
+    expect(within(cipler).getAllByRole('button').map((b) => b.textContent)).toEqual(['Hepsi 3', 'Sırada 1', 'Kart 1', 'Rota ve operasyon 1']);
+    fireEvent.click(within(cipler).getByRole('button', { name: 'Kart 1' }));
+    expect(screen.queryByText('ORN-IE-2')).toBeNull();
+    expect(screen.queryByText('ORN-IE-4')).toBeNull();
+    expect(screen.getByText('ORN-IE-1')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('1 / 3 SmartES emri');
+    fireEvent.click(within(cipler).getByRole('button', { name: 'Sırada 1' }));
+    expect(screen.getByText('ORN-IE-4')).toBeTruthy();
+    expect(screen.queryByText('ORN-IE-1')).toBeNull();
+  });
+
+  it('arama bütün sütunlarda arar (makine)', async () => {
+    ciz(OKUYUCU, undefined, [KARTSIZ, ADIMSIZ, SIRADA]);
+    await screen.findByText('ORN-IE-1');
+    fireEvent.change(screen.getByRole('searchbox', { name: 'SmartES emirlerinde ara' }), { target: { value: 'orn-m02' } });
+    await waitFor(() => { expect(screen.queryByText('ORN-IE-2')).toBeNull(); });
+    expect(screen.getByText('ORN-IE-1')).toBeTruthy();
+  });
 });
+
