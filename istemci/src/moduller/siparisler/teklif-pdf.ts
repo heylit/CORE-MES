@@ -115,9 +115,9 @@ export function teklifKagidi({ dil, icerik, kurum, veri, logo }: TeklifPdfGirdis
   const etiketSutunu = tutarYeri >= 0 ? tutarYeri : adlar.length - 1;
   const deger = (d: string) => (paraAyri ? [d, para] : [`${d} ${para}`]);
   const toplamlar: ToplamSatiri[] = t === null ? [] : ([
-    // Referans form: ara toplam iskontolu tutarların toplamıdır (KDV hariç); KDV oranı tablodaki KDV % sütunundadır.
+    // Referans form: ara toplam iskontolu tutarların toplamıdır (KDV hariç). 4575 b: künyede sürüm ve KDV satırında oran kalır.
     ['toplamAra', formSayisi(t.kdvHaric, dil), e('toplamAra')],
-    ['toplamKdv', formSayisi(t.kdvTutari, dil), e('toplamKdv')],
+    ['toplamKdv', formSayisi(t.kdvTutari, dil), `${e('toplamKdv')} (%${kdv ?? ''})`],
     ['toplamGenel', formSayisi(t.genelToplam, dil), e('toplamGenel')],
   ] as [TeklifFormuAlanAnahtari, string | null, string][]).flatMap(([k, d, etiket]) =>
     (d === null || !b(k) ? [] : [{ etiket, degerler: deger(d), ...(k === 'toplamGenel' ? { vurgu: true } : {}) }]));
@@ -139,16 +139,19 @@ export function teklifKagidi({ dil, icerik, kurum, veri, logo }: TeklifPdfGirdis
   const kurumSatirlari = [kurum.adres, [kurum.telefon && `${z.tel} ${kurum.telefon}`, kurum.eposta].filter(Boolean).join(' · '), kurum.vergi].filter((x) => x !== '');
   const satir = (metin: string): KutuOgesi => ({ tur: 'satir', metin });
   const kutular = (l: Kutu[]): FormBlogu[] => (l.length > 0 ? [{ tur: 'kutular', kutular: l }] : []);
+  const konu = icerik.alanlar?.teklifKonu?.deger?.trim() ?? '';
   const odeme = bilgi([['kosulOdeme', veri.odemeKosulu], ['teklifPara', para]]);
   // Teslim tarihi tabloda kalem başına yazılıyorsa kutu oraya gösterir; tablo sütunu yoksa teslim süresi yazılır. Geçerlilik künyededir.
   const teslimat: KutuOgesi[] = [{ tur: 'bilgi', satirlar: [
     ...(b('kosulTeslim') || b('kosulTermin') ? [[e('kosulTeslim'), acikTeslim ? z.kalemBazinda : (teslimGun ?? '—')] as const] : []),
     [z.musteriReferansi, veri.musteriReferansi?.trim() || '—'] as const,
+    // Konu referans formda yok; yalnız bu forma ayrıca yazılmışsa basılır (tür gibi).
+    ...(konu === '' || !b('teklifKonu') ? [] : [[e('teklifKonu'), konu] as const]),
   ] }];
   // Tür varsayılanı başlığı tekrarlar (referans formda yok); yalnız bu forma ayrıca yazılmışsa basılır.
   const tur = icerik.alanlar?.teklifTur?.deger?.trim() ?? '';
   const kunye = ([
-    ['teklifNo', veri.no],
+    ['teklifNo', b('teklifSurum') ? `${veri.no} · ${e('teklifSurum')} ${String(veri.surumNo)}` : veri.no],
     ...(tur === '' ? [] : [['teklifTur', tur]]),
     ['teklifTarih', formTarihi(veri.tarih, dil)],
     ['teklifGecerlilik', formTarihi(veri.gecerlilik, dil)],
