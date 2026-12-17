@@ -271,6 +271,25 @@ describe('SmartES iş emri alımı (4531 D3, gerçek PostgreSQL)', () => {
     assert.equal((await istek(c.yazan, 'POST', `${yol}/yok-say`, { gerekce: 'ORN geç kalan' })).statusCode, 409, 'CORE\'daki grup yok sayılamaz');
   });
 
+  test('4584 (Test d2): üretim emri açma yetkisi olmayan Yok say, Geri al ve elle kartla CORE\'a al yapamaz (403); defter ve emir değişmez', async () => {
+    const id = await o().vt.tx((db) => yoneticiOlustur(db, { ad: 'ORN izleyici', kullaniciAdi: 'al-izleyici', parola: PAROLA }));
+    await o().sahip.sorgu("INSERT INTO rol (kod, ad) VALUES ('al_izleyici', 'al_izleyici')");
+    await o().sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) SELECT id, 'sayfa.smartes' FROM rol WHERE kod = 'al_izleyici'");
+    await o().sahip.sorgu("UPDATE kisi_rolu SET rol_id = (SELECT id FROM rol WHERE kod = 'al_izleyici') WHERE kisi_id = $1", [id]);
+    const izleyici = await giris('al-izleyici');
+    for (const op of ['TRX10', 'ORNFB10', 'TRX20']) await aynaya({ takip: 'ORN-W84Q', stok: 'ORN-SK-1', op });
+    const defter = async () => (await o().sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM smartes_eksik_karari WHERE grup = 'ORN-W84Q'"))!.n;
+    const yol = '/smartes/eksik-emirler/ORN-W84Q';
+    assert.equal((await istek(izleyici, 'POST', `${yol}/yok-say`, { gerekce: 'ORN yetkisiz' })).statusCode, 403);
+    assert.equal(await defter(), 0);
+    await tamam(c.yazan, 'POST', `${yol}/yok-say`, { gerekce: 'ORN yetkili' });
+    assert.equal((await istek(izleyici, 'POST', `${yol}/geri-al`, {})).statusCode, 403);
+    assert.equal(await defter(), 1);
+    await tamam(c.yazan, 'POST', `${yol}/geri-al`, {});
+    assert.equal((await istek(izleyici, 'POST', `${yol}/al`, { elle: [], malzemeId: kart })).statusCode, 403);
+    assert.equal(await emirSayisi('ORN-W84Q'), 0);
+  });
+
   test('4584 (Risk): Yok say kilidi tutulurken CORE\'a al bekler, sonra yok sayılmış grubu açmaz', async () => {
     for (const op of ['TRX10', 'ORNFB10', 'TRX20']) await aynaya({ takip: 'ORN-W84Z', stok: 'ORN-SK-1', op });
     let al: Promise<{ statusCode: number }> | null = null;
