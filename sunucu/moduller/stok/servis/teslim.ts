@@ -1018,7 +1018,7 @@ async function sepetiOku(db: Db, ist: { id: number; kod: string; ad: string }, b
     for (const i of e.adimlar) if (i.istasyon) adlar.set(i.istasyon.id, i.istasyon);
     const rota: SepetAdimi[] = [];
     for (const i of e.adimlar) {
-      rota.push({ sira: i.sira, opNo: i.opNo, istasyonId: i.istasyon?.id ?? null, statuId: adimStatusu === null ? null : await adimStatusu(db, { malzemeNo, opNo: i.opNo, uretimEmriId: emirId }) });
+      rota.push({ sira: i.sira, opNo: i.opNo, ad: i.ad, istasyonId: i.istasyon?.id ?? null, statuId: adimStatusu === null ? null : await adimStatusu(db, { malzemeNo, opNo: i.opNo, uretimEmriId: emirId }) });
     }
     adimlar.set(emirId, rota);
   }
@@ -1035,6 +1035,7 @@ async function sepetiOku(db: Db, ist: { id: number; kod: string; ad: string }, b
         miktar: x.miktar, yolda: x.yolda, uretimEmriId: x.uretimEmriId, emirNo: emirNoDe(nolar, x.uretimEmriId), getiren: g === undefined ? null : kisiler.get(g.kisiId) ?? null, gelis: g?.zaman ?? null, koken: g?.koken ?? null,
         sonraki: 'yok' in s ? null : { istasyonId: s.istasyonId, kod: ad?.kod ?? null, ad: ad?.ad ?? `#${s.istasyonId}`, opNo: s.opNo },
         sonrakiYok: 'yok' in s ? s.yok : null,
+        sonrakiAdim: 'adim' in s ? s.adim : null,
         ...(x.rezervPayi ? { rezervPayi: true } : {}),
       };
     }),

@@ -142,6 +142,23 @@ describe('çıkan sepet tek başına (1337 a)', () => {
       cleanup();
     }
   });
+  it('4565: sonraki adım aynı istasyondaysa düğme yok, ileti OP no ve adı yazar; fason iletisi Teslim et demez', async () => {
+    const durumlar = [
+      { neden: 'ayni-istasyon' as const, adim: { opNo: 20, ad: 'Torna' }, ileti: 'Sonraki: OP 20 Torna, aynı istasyonda. Teslim gerekmez; OP 20 bu istasyonda başlatın.' },
+      { neden: 'fason' as const, adim: { opNo: 30, ad: 'Isıl işlem' }, ileti: 'Sonraki adım fason (OP 30 Isıl işlem): fasona gönderim üretim emrinde adımın Fasona gönder düğmesiyle yapılır.' },
+    ];
+    for (const d of durumlar) {
+      sunucuKur(OPERATOR, {
+        'GET /stok/teslim-kutusu/istasyon-sepetleri': () => json(200, { ...CEVAP, cikan: [{ ...SATIR, sonraki: null, sonrakiYok: d.neden, sonrakiAdim: d.adim }] }),
+        'GET /stok/statuler': () => json(200, { statuler: [] }),
+      });
+      tek();
+      expect(await screen.findByText(d.ileti)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Etiket bas ve teslim et' }), d.neden).toBeNull();
+      expect(screen.queryByText(/Teslim et ile/), d.neden).toBeNull();
+      cleanup();
+    }
+  });
   it('çıkan boşsa gönderim düğmesi yok (reddedilen)', async () => {
     sunucuKur(OPERATOR, { 'GET /stok/teslim-kutusu/istasyon-sepetleri': () => json(200, { ...CEVAP, cikan: [] }), 'GET /stok/statuler': () => json(200, { statuler: [] }) });
     tek();

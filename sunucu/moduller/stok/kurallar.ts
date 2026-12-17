@@ -1015,18 +1015,22 @@ export function istekKarsilamalari(istekler: readonly { id: number; malzemeId: n
 
 // ---- İstasyon sepeti: sonraki istasyon (kart #1353) ---------------------------------------------------------------------------
 // Parçanın bulunduğu adım, rotada bu istasyondaki adımlardan statüsü parçanınkiyle eşleşendir; statüsüz parça son işlenmiş hâldir
-// (istasyondaki son adım). Sonraki istasyon, ondan sonraki ilk farklı istasyondur; aynı istasyondaki ardışık adım teslim istemez.
-export interface SepetAdimi { sira: number; opNo: number; istasyonId: number | null; statuId: number | null }
-export type SonrakiIstasyon = { istasyonId: number; opNo: number } | { yok: 'son-adim' | 'fason' | 'rota-disi' };
+// (istasyondaki son adım). Aynı istasyondaki ardışık adım teslim istemez: rotada hemen sonraki adım bu istasyondaysa parça sepette kalır
+// ve sonuç o adımı adıyla söyler (4565); fason sonucu da adımı taşır ki ileti gerçek sonraki adımı yazsın.
+export interface SepetAdimi { sira: number; opNo: number; istasyonId: number | null; statuId: number | null; ad?: string | null }
+export interface SonrakiAdim { opNo: number; ad: string | null }
+export type SonrakiIstasyon = { istasyonId: number; opNo: number } | { yok: 'son-adim' | 'rota-disi' } | { yok: 'fason' | 'ayni-istasyon'; adim: SonrakiAdim };
 export function sonrakiIstasyon(adimlar: readonly SepetAdimi[], buradakiIstasyonId: number, parcaStatuId: number | null): SonrakiIstasyon {
   const sirali = [...adimlar].sort((a, b) => a.sira - b.sira || a.opNo - b.opNo);
   const burada = sirali.flatMap((a, i) => (a.istasyonId === buradakiIstasyonId ? [i] : []));
   if (burada.length === 0) return { yok: 'rota-disi' };
   const eslesen = parcaStatuId === null ? burada.at(-1)! : burada.find((i) => sirali[i]!.statuId === parcaStatuId);
   if (eslesen === undefined) return { yok: 'rota-disi' };
-  const sonraki = sirali.slice(eslesen + 1).find((a) => a.istasyonId !== buradakiIstasyonId);
+  const sonraki = sirali[eslesen + 1];
   if (sonraki === undefined) return { yok: 'son-adim' };
-  return sonraki.istasyonId === null ? { yok: 'fason' } : { istasyonId: sonraki.istasyonId, opNo: sonraki.opNo };
+  const adim = { opNo: sonraki.opNo, ad: sonraki.ad ?? null };
+  if (sonraki.istasyonId === buradakiIstasyonId) return { yok: 'ayni-istasyon', adim };
+  return sonraki.istasyonId === null ? { yok: 'fason', adim } : { istasyonId: sonraki.istasyonId, opNo: sonraki.opNo };
 }
 
 // 4481 D2: partisinin emri olmayan statülü stok (satın alma partisi aynı partide statü değiştirerek ilerler) emre yalnız rezervle bağlıdır.
