@@ -241,6 +241,7 @@ describe('SmartES kalite, hurda, ambar okuması ve tanım gönderimi (gerçek Po
     const istasyonlar = (liste: TanimKaydi[]): TanimKaynagi => ({
       istasyonlar: async () => liste.filter((k) => k.tur === 'istasyon'),
       stoklar: async (_db, sayfa) => ({ kayitlar: sayfa === 1 ? liste.filter((k) => k.tur === 'stok') : [], sonSayfa: true }),
+      projeler: async () => liste.filter((k) => k.tur === 'proje'),
     });
     const ist = (tmiId: number, kod: string, ad = `Ad ${kod}`): TanimKaydi => ({ tur: 'istasyon', tmiId, kod, ad });
     const stok = (tmiId: number, kod: string, ad = `Ad ${kod}`): TanimKaydi => ({ tur: 'stok', tmiId, kod, ad });

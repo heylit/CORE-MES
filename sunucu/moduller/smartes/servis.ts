@@ -18,11 +18,11 @@ import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { ayarSonlari, sistemAyariOku } from '../ayarlar/disari.ts';
 import { durusNedenleriEkle, durusNedenleriniListele, hataNedenleriEkle, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import { KAYNAK_SUREN_IS, ikisiGecisiMi, uretimKaynagiKilitle, isMerkezleri, istasyonlar, kaynakSecimiIhlali, makineler, operasyonTipleri, uretimKaynagiDegistir, uretimKaynakSecimleri, uretimKaynaklari } from '../istasyonlar/disari.ts';
-import { projeGetir, projeKoduIleBul, projeSecenekleri } from '../projeler/disari.ts';
+import { projeGetir, projeKodAdlari, projeKoduIleBul, projeSecenekleri } from '../projeler/disari.ts';
 import { malzemeOzetleri, smartesIcinKart, smartesKodlari, smartesKodu, smartesKodundanKart, smartesKoduBosaYaz, smartesKoduYaz } from '../malzemeler/disari.ts';
 import {
   emirAdimlari, emirNolari, gunlukAralikAdetleri, isEmriOzeti, isEmriOzetleri, isEmriZamanlari, makinelerdekiIsler, planlanacakIsEmirleri, rotasizIsEmirleri, durusNedeniniDuzelt, smartesHareketi, smartesHataliKaydi, smartesSayimi,
-  emrinSonAni, ADIM_ACIK_DEGIL, KAPANIS_KILITLI, MAKINE_ADIMDA_ACIK_DEGIL, smartesAdimlari, smartesKaynakliEmirler, smartesTabaniYaz,
+  emirlerinProjeleri, emrinSonAni, ADIM_ACIK_DEGIL, KAPANIS_KILITLI, MAKINE_ADIMDA_ACIK_DEGIL, smartesAdimlari, smartesKaynakliEmirler, smartesTabaniYaz,
 } from '../uretim-emirleri/disari.ts';
 import { kisiAdlari, kisiSecenekleri, kullaniciYukle } from '../kisiler/disari.ts';
 import type { IstemciHatasi, IstemciSonucu, SmartesIstemcisi } from './istemci.ts';
@@ -32,7 +32,7 @@ import {
   kapanisDenetimi, ozettekiAdet, belgeKapanisNotu, KALITE_AMBAR_KAYNAKLARI, geriCekilmeMs, PARAMETRE_ADIMI_ADI, parametreAdimi, KALITE_AMBAR_METOTLARI, KALITE_AMBAR_AYARI, kaliteAmbarParametreleri, kaliteOku,
   KONTROL_PENCERESI_MS, SMARTES_AKISLARI, smartesAkisDurumu, GONDERIM_TUR_SINIRI, gonderimEylemi, gonderimOzeti, IS_EMRI_METODU, isEmriDurumuOku,
   isEmriParametreleri, kapanisParametreleri, kesinRetMi, kirp, listedekiKodlar, OKUMA_METOTLARI, okumaParametreleri, okumaPenceresi, OPERASYON_LISTE_METODU, pencereAtlanmaliMi,
-  korunanKod, operasyonKoduKur, operasyonListesiKodlari, operasyonOnekleri, redOku, skalerBasariliMi, smartesIsEmriNo, smartesOperasyonKodu, sonucBilinmiyorMu, turIciNumaralar, TANIM_AYARI, TANIM_LISTE_METOTLARI,
+  korunanKod, operasyonKoduKur, operasyonListesiKodlari, operasyonOnekleri, redOku, skalerBasariliMi, smartesIsEmriNo, smartesOperasyonKodu, sonucBilinmiyorMu, turIciNumaralar, TANIM_TUR_AYARLARI, TANIM_LISTE_METOTLARI, TANIM_LISTE_PARAMETRELERI, PROJE_AYARI, isEmriMetodu, IS_EMRI_PROJE_METODU, type AdDenetimi,
   TANIM_METOTLARI, TANIM_NIYET_SINIRI, TANIM_TUR_SINIRI, TANIM_TURLERI, tanimEylemi, tanimKoduUygunMu, tanimParametreleri, yasakMetotMu, alarmTekrarTonu,
   birikimliSayac, cizelgeParcalari, nedensizDuruslar, sayimKarsilastir, terminAsimi, bugunDilimleri, ILERLEME_ARALIGI_MS, ILERLEME_METODU, ilerlemeOku,
   ilerlemeParametreleri, MAKINE_AYARI, MAKINE_BILGI_METODU, MAKINE_LISTESI_YENILEME_MS, MAKINE_OKUMA_ARALIGI_MS, MAKINE_TUR_TAVANI_MS,
@@ -408,9 +408,10 @@ let rotaSureCozucusu: RotaSureCozucusu | null = null;
 export const rotaSureCozucusuKaydet = (c: RotaSureCozucusu | null): void => { rotaSureCozucusu = c; };
 
 // degisimSuresiDk yalnız süre gönderimi açıkken okunur (emrin rota revizyonundaki adımdan); kapalıyken null.
-type GidecekAday = Omit<GidecekIsEmri, 'operasyonKodu'> & { operasyonTipi: OperasyonTipiKodu | null; numara: number; degisimSuresiDk: number | null };
+// projeId yalnız proje gönderimi açıkken ve emrin projesi varken dolu (projeKodu ile birlikte).
+type GidecekAday = Omit<GidecekIsEmri, 'operasyonKodu'> & { operasyonTipi: OperasyonTipiKodu | null; numara: number; degisimSuresiDk: number | null; projeId: number | null };
 
-async function gidecekIsEmirleri(db: Db, bugun: string, sureAcik = false): Promise<GidecekAday[]> {
+async function gidecekIsEmirleri(db: Db, bugun: string, sureAcik = false, projeAcik = false): Promise<GidecekAday[]> {
   const tipler = new Map((await operasyonTipleri(db, { pasiflerDahil: true })).map((x) => [x.id, x.kod]));
   const tipOnekleri = await eslemeHaritasi(db, 'operasyon-tipi');
   const istasyonKodu = await istasyonKoduCozucu(db);
@@ -432,6 +433,10 @@ async function gidecekIsEmirleri(db: Db, bugun: string, sureAcik = false): Promi
   const smartesten = await smartesKaynakliEmirler(db, [...new Set(isler.map((i) => i.uretimEmriId))]);
   // 4549 D5: aday makineler de gider (iş emri o makinelerde de görünür); ana makine başta.
   const adaylar = await isEmriAdayMakineleri(db, isler.map((i) => i.id));
+
+  // 4584: proje gönderimi açıkken emrin projesi (kodu CORE'daki gibi gider).
+  const emirProjeleri = projeAcik ? await emirlerinProjeleri(db, isler.map((i) => i.uretimEmriId)) : new Map<number, number>();
+  const projeKodlari = await projeKodAdlari(db, [...new Set(emirProjeleri.values())]);
   const sonuc: GidecekAday[] = [];
   for (const i of isler) {
     if (i.durum !== 'planli' && i.durum !== 'basladi') continue;
@@ -448,9 +453,23 @@ async function gidecekIsEmirleri(db: Db, bugun: string, sureAcik = false): Promi
       // Alan yoksa (planın kendi denediği emir) ya da tip silinmişse adım tipsizdir.
       operasyonTipi: tipKodu(i.operasyonTipiId, tipler, tipOnekleri), numara: numaralar.get(i.id) ?? i.opNo,
       degisimSuresiDk: (i.kaynakRotaRevizyonId == null ? undefined : rotaSureleri.get(i.kaynakRotaRevizyonId))?.get(i.opNo)?.degisimSuresiDk ?? null,
+      ...projeAlani(emirProjeleri.get(i.uretimEmriId), projeKodlari),
     });
   }
   return sonuc;
+}
+
+function projeAlani(projeId: number | undefined, kodlar: ReadonlyMap<number, { kod: string }>): { projeId: number | null; projeKodu?: string } {
+  const kod = projeId === undefined ? undefined : kodlar.get(projeId)?.kod;
+  return projeId === undefined || kod === undefined ? { projeId: null } : { projeId, projeKodu: kod };
+}
+
+// 4584: proje tanımı açılmadan projeli iş emri gitmez (SmartES bilmediği proje koduyla ne yapar, BİLMİYORUM); neden adımda görünür.
+function projeBeklemesi(iz: { durum: string } | undefined, kod: string): string | null {
+  if (iz?.durum === 'gonderildi' || iz?.durum === 'zaten-var') return null;
+  if (iz?.durum === 'belirsiz') return `SmartES'te ${kod} projesinin açılışı belirsiz; SmartES'te kontrol edin (Hazırlık kontrolü > Proje kodu ve proje tanımı)`;
+  if (iz?.durum === 'hata') return `SmartES ${kod} projesini açmadı; proje tanımı yeniden denenecek`;
+  return `SmartES'te ${kod} projesinin açılması bekleniyor`;
 }
 
 // Bir tur: değişmiş ya da hiç gönderilmemiş iş emirleri gönderilir, listeden çıkanlar kapatılır. Turda en çok GONDERIM_TUR_SINIRI
@@ -461,16 +480,27 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
     if (e !== null) return e;
     const bugun = smartesTarihi(o.saat()).slice(0, 10);
     const sureAcik = (await sistemAyariOku(db, SURE_AYARI)) === true;
-    const liste = await gidecekIsEmirleri(db, bugun, sureAcik);
+    const projeAcik = (await sistemAyariOku(db, PROJE_AYARI)) === true;
+    const liste = await gidecekIsEmirleri(db, bugun, sureAcik, projeAcik);
     const gidenler = new Map((await s.gidenSatirlari(db, liste.map((i) => i.isEmriId))).map((g) => [g.isEmriId, g]));
-    return { tur: 'hazir' as const, bugun, sureAcik, liste, gidenler };
+    const projeIzleri = new Map(projeAcik ? (await s.tanimIzleri(db, 'proje')).map((i) => [i.tmiId, i]) : []);
+    return { tur: 'hazir' as const, bugun, sureAcik, liste, gidenler, projeIzleri };
   });
   if (bas.tur !== 'hazir') return bas;
   const istemci = o.istemci;
   if (istemci === null) return { tur: 'ortam-degiskeni-yok' };
-  const { bugun, sureAcik, liste, gidenler } = bas;
-  // 4529: kodun adlarından biri serviste yoksa tur iş emri göndermez; neden günlüğe "atlandı" olarak düşer.
-  const denetim = gonderimAdDenetimi(kodParametreleri().get(IS_EMRI_METODU) ?? [], await servisParametreleri(istemci, IS_EMRI_METODU, o.saat()));
+  const { bugun, sureAcik, liste, gidenler, projeIzleri } = bas;
+  // 4529: kodun adlarından biri serviste yoksa tur iş emri göndermez; neden günlüğe "atlandı" olarak düşer. Proje metodu (4584) tur başına
+  // gerekince bir kez denetlenir; farkı yalnız projeli iş emrini bekletir.
+  const denetimler = new Map<string, AdDenetimi>();
+  const denetle = async (metot: string): Promise<AdDenetimi> => {
+    const onceki = denetimler.get(metot);
+    if (onceki !== undefined) return onceki;
+    const d = gonderimAdDenetimi(kodParametreleri().get(metot) ?? [], await servisParametreleri(istemci, metot, o.saat()), metot);
+    denetimler.set(metot, d);
+    return d;
+  };
+  const denetim = await denetle(IS_EMRI_METODU);
   if (denetim.tur === 'fark') return { tur: 'atlandi', ileti: denetim.ileti };
   const sira = denetim.sira;
   // 4529 D2: istenen numara düzeltmeleri gönderimden önce (aynı iş, aynı tur).
@@ -495,9 +525,12 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
     return m ?? `SmartES'te ${no} iş emrinin süre alanları okunamadı; süresi korunamadığı için gönderilmedi`;
   };
 
+  // Çağıran metodun ad denetimini geçmiş olmalıdır (sıra o metodun servis sırası).
   const gonder = async (isEmriId: number, no: string, p: Parametreler, basari: { tur: 'gonderildi'; ozet: string } | { tur: 'kapandi' }, ardisik: number): Promise<boolean> => {
     kalan--;
-    const r = await istemci.skaler(IS_EMRI_METODU, servisSirasinaDiz(p, sira), { yinele: true });
+    const metot = isEmriMetodu(p);
+    const d = denetimler.get(metot);
+    const r = await istemci.skaler(metot, servisSirasinaDiz(p, d?.tur === 'tamam' ? d.sira : sira), { yinele: true });
     const zaman = o.saat();
     if (r.tur === 'basarili' && skalerBasariliMi(r.deger)) {
       await sonucYaz(vt, o, 'gonderim', { yaz: (db) => s.gidenDenemesiYaz(db, { isEmriId, smartesIsEmriNo: no, zaman, sonuc: basari }) });
@@ -537,7 +570,7 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
       await sonucYaz(vt, o, 'gonderim', { yaz: (db) => s.gidenDenemesiYaz(db, { isEmriId: a.isEmriId, smartesIsEmriNo: no, zaman, sonuc }) });
       hatali++;
     };
-    const { operasyonTipi, numara, degisimSuresiDk, ...cekirdek } = a;
+    const { operasyonTipi, numara, degisimSuresiDk, projeId, ...cekirdek } = a;
     // Açıkken süreler CORE'dan; kapalıyken özete girmez, yeni iş emrinde 0, var olanda gönderimden hemen önce SmartES'ten okunur.
     const sureler = sureAcik ? acikSureler(a.ayarSuresiDk, a.birimSureDk, degisimSuresiDk) : SIFIR_SURELER;
     // 4528 b: gönderilmiş iş emri gönderdiği kodla kalır; liste yeniden aranmaz (SmartES o kodu kabul etmişti).
@@ -575,6 +608,18 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
       }
     }
     if (gonderimEylemi(g, ozet, o.saat()) !== 'gonder') continue;
+    if (projeId !== null && i.projeKodu != null) {
+      const beklet = projeBeklemesi(projeIzleri.get(projeId), i.projeKodu);
+      if (beklet !== null) {
+        await bekle(beklet, ozet);
+        continue;
+      }
+      const pd = await denetle(IS_EMRI_PROJE_METODU);
+      if (pd.tur === 'fark') {
+        await bekle(pd.ileti, ozet);
+        continue;
+      }
+    }
     // SmartES'te kabul edilmiş iş emri (önceki özet var): süre kapalıyken SmartES'teki süre aynen geri gider.
     if (!sureAcik && g?.ozet != null) {
       const m = await mevcutSureler(no);
@@ -608,6 +653,8 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
       }
       const p = kapanisParametreleri(ozet, kapanis, sureler);
       if (p === null) continue;
+      // Proje koduyla gitmiş iş emri aynı metotla kapanır; metodun adları tutmazsa bu tur kapatılmaz.
+      if ((await denetle(isEmriMetodu(p))).tur === 'fark') continue;
       if (!(await gonder(g.isEmriId, g.smartesIsEmriNo, p, { tur: 'kapandi' }, g.ardisikHata))) break;
     }
   }
@@ -883,6 +930,10 @@ async function tanimAdaylari(db: Db, tur: TanimTuru, o: TurOrtami, kaynak: Tanim
     const eylem = tanimEylemi(izler.get(k.tmiId) ?? null, niyetler.has(tanimAnahtari(k)), simdi);
     if (eylem !== 'atla') adaylar.push({ kayit: k, eylem });
   };
+  if (tur === 'proje') {
+    for (const k of await kaynak.projeler(db)) degerlendir(k);
+    return adaylar;
+  }
   if (tur === 'istasyon') {
     // Kendi eşlemesi ya da iş merkezinin eşlemesi olan istasyon SmartES'te ayrı istasyon olarak açılmaz.
     const istasyonKodu = await istasyonKoduCozucu(db);
@@ -908,8 +959,16 @@ async function stokKoduYaz(db: Db, k: TanimKaydi): Promise<void> {
 // Niyeti başka süreçten kalmış ya da sonucu bilinmeyen kayıt 'belirsiz' olur ve kendiliğinden yinelenmez. Liste okunamazsa hiçbir şey gitmez.
 // Hiçbir silme, işaretleme ya da güncelleme metodu çağrılmaz; yalnız SmartES'te kodu olmayan kayda tanım gider.
 export async function tanimTuru(vt: Veritabani, o: TurOrtami): Promise<TanimSonucuTur> {
-  const e = await turBasi(vt, o, 'tanim', (db) => engel(db, o.istemci, TANIM_AYARI));
-  if (e !== null) return e;
+  // Tur başına anahtar: istasyon ve stok TANIM_AYARI, proje PROJE_AYARI (4584). İkisi de kapalıysa tur akış kapalı döner.
+  const e = await turBasi(vt, o, 'tanim', async (db): Promise<Engel | Set<TanimTuru>> => {
+    const temel = await engel(db, o.istemci);
+    if (temel !== null) return temel;
+    const acik = new Set<TanimTuru>();
+    for (const tur of TANIM_TURLERI) if (await sistemAyariOku(db, TANIM_TUR_AYARLARI[tur])) acik.add(tur);
+    return acik.size === 0 ? { tur: 'akis-kapali' } : acik;
+  });
+  if (!(e instanceof Set)) return e;
+  const acikTurler = e;
   const istemci = o.istemci;
   if (istemci === null) return { tur: 'ortam-degiskeni-yok' };
   const kaynak = o.tanimKaynagi ?? tanimKaynagi;
@@ -922,6 +981,7 @@ export async function tanimTuru(vt: Veritabani, o: TurOrtami): Promise<TanimSonu
 
   for (const tur of TANIM_TURLERI) {
     if (durdur) break;
+    if (!acikTurler.has(tur)) continue;
     const metot = TANIM_METOTLARI[tur];
     if (yasakMetotMu(metot) || yasakMetotMu(TANIM_LISTE_METOTLARI[tur])) throw new Error('Bu akış işaretleme ya da silme metodu çağıramaz.');
     // Niyet ve belirsiz yazıları istek atmaz; süreç belleği ve sayaçlar commit'ten sonra güncellenir.
@@ -936,7 +996,12 @@ export async function tanimTuru(vt: Veritabani, o: TurOrtami): Promise<TanimSonu
           cikan.push(tanimAnahtari(a.kayit));
         } else if (a.eylem === 'niyet-yaz') {
           if (eklenen.length >= niyetKalan) continue;
-          if (await s.tanimNiyetiYaz(db, a.kayit, o.saat())) eklenen.push(tanimAnahtari(a.kayit));
+          if (await s.tanimNiyetiYaz(db, a.kayit, o.saat())) {
+            eklenen.push(tanimAnahtari(a.kayit));
+            // Proje: iş emri projesini bekler; niyet bu transaction'la kalıcı olur ve bu süreçte tazedir, istek aynı turda gider (çift
+            // gönderim kalkanı aynı: süreç düşerse niyet sonraki süreçte belirsiz olur).
+            if (tur === 'proje') gonderilecekler.push(a.kayit);
+          }
         } else {
           gonderilecekler.push(a.kayit);
         }
@@ -952,7 +1017,7 @@ export async function tanimTuru(vt: Veritabani, o: TurOrtami): Promise<TanimSonu
     if (gonderilecekler.length === 0) continue;
 
     // SmartES'te kodu olan kaydın adı ezilmesin: gönderimden önce liste (yalnız okuma) bir kez okunur.
-    const liste = await istemci.liste(TANIM_LISTE_METOTLARI[tur], []);
+    const liste = await istemci.liste(TANIM_LISTE_METOTLARI[tur], TANIM_LISTE_PARAMETRELERI[tur]);
     const kodlar = liste.tur === 'basarili' ? listedekiKodlar(tur, liste.deger) : null;
     if (liste.tur !== 'basarili' || kodlar === null) {
       turHatasi = liste.tur !== 'basarili'
@@ -1959,7 +2024,7 @@ export async function hazirlik(db: Db, istemci: SmartesIstemcisi | null, ortam: 
   const iz = (anahtar: string): { sonDeneme: string | null; sonHata: string | null } => {
     const okuma = okumalar.get(anahtar);
     if (okuma !== undefined) return { sonDeneme: okuma.sonDeneme, sonHata: okuma.sonSonuc === 'hata' ? okuma.sonHata : null };
-    const ilgili = izler.filter((i) => (anahtar === 'kalite-ambar' ? i.akis !== 'tanim' : anahtar === 'tanimlar' && i.akis === 'tanim'));
+    const ilgili = izler.filter((i) => (anahtar === 'kalite-ambar' ? i.akis !== 'tanim' : (anahtar === 'tanimlar' || anahtar === 'proje') && i.akis === 'tanim'));
     return {
       sonDeneme: ilgili.map((i) => i.sonDeneme).sort().at(-1) ?? null,
       sonHata: ilgili.find((i) => i.sonSonuc === 'hata')?.sonHata ?? null,

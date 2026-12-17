@@ -64,3 +64,12 @@ adet, fire ve duruş üretim emrine ve stoğa işlenebilir; adet ve fire için o
 - **Bir kez ve izli.** Her işlenen kayıt SmartES satır kimliğini ve kaynağını ("SmartES") taşır; aynı satır ikinci kez işlenmez. SmartES'te
   sonradan değişen adet yeni bir onay satırı olarak gelir.
 - **MES'e dokunulmaz.** Karar 6 aynen sürer: onay ve red SmartES'te hiçbir şeyi değiştirmez.
+
+## Ek: proje kodu ve proje açma (17.12.2026, kart 4584 a)
+
+Kullanıcının yazılı onayıyla karar 6'daki yazılanlar listesine proje eklenir. "SmartES: proje gönderimi" anahtarı (`smartes.proje-gonderimi`,
+varsayılan kapalı) açıkken projesi olan üretim emrinin iş emri CORE proje koduyla gider (`WorkOrdersCreateUpdate1`, `ProjectCode`; belge md. 39
+not 2); projesiz emir eski metotla, eski alanlarla gider. Kod SmartES'te yoksa (`ProjectList`, büyük/küçük harf duyarsız) proje önce
+`ProjectCreateUpdate` ile açılır (kod, adın ilk 50 karakteri, aktif); proje açılana kadar o emrin iş emri bekler. Açma tanım gönderiminin
+niyet kalkanıyla gider: sonucu bilinmeyen açma yinelenmez. Var olan SmartES projesi güncellenmez, pasife alınmaz, silinmez. Geri alma:
+anahtar kapatılır, açılmış proje SmartES'te elle pasife alınır.
