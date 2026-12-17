@@ -142,6 +142,7 @@ export const ILETILER = {
   talepOnayiOlanSilinmez: 'Onaya gönderilmiş talep silinmez; gerekirse iptal edin.',
   talepOnayinda: 'Talep onay bekliyor; onaylanmadan teklif istenemez, karar verilemez.',
   talepOnayiSirasi: 'Bu talepte bekleyen bir talep onayı yok.',
+  kararOnayiSirasi: 'Bu talepte onay bekleyen bir fiyat kararı yok.',
   talepOnayiDuzenleme: 'Onaya gönderilen talep onay ya da ret gelene kadar değiştirilemez.',
   talepOnayiDortGoz: 'Talebi açan ya da talep eden onu onaylayamaz.',
   onayaGonderSahip: 'Talebi yalnız açan ya da talep eden yeniden onaya gönderir.',
@@ -651,6 +652,8 @@ export const VEKALET_UCLARI: { kabul: readonly string[]; ret: readonly string[] 
     'GET /satin-alma-talepleri/:id/teklifler/:teklifId/ekler', 'GET /satin-alma-talepleri/:id/teklifler/:teklifId/ekler/:ozet/dosya',
     'GET /satin-alma-talepleri/:id/cizimler', 'GET /satin-alma-talepleri/:id/cizimler/:ozet/dosya',
     'POST /satin-alma-talepleri/:id/siparis-onerisi-karari', 'POST /satin-alma-talepleri/:id/talep-onayi',
+    // 4557: fiyat kararının onayı/reti; kaydet yolunun onay kuralları (vekaletle karar, dört göz, kademe) aynen işler.
+    'POST /satin-alma-talepleri/:id/karar-onayi',
     // Logo alış belgeleri ve içerikleri (okuma; Risk k1 bilgi satırı: vekil aralıkta fiyatlı görür).
     'GET /logo/belge-durumlari', 'GET /logo/belge-ara', 'GET /logo/belge-arama-durumu', 'GET /logo/belge-icerigi-durumu', 'GET /logo/belge-icerigi/:tur/:ref',
     // Logo aynası (4423) ve sayfalı satırları (4515): Logo'daki siparişlerin salt okunur listesi; aynı okuma.

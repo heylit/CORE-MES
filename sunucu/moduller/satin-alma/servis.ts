@@ -13,7 +13,7 @@ import type {
   IptaliGeriAlCevabi, IptaliGeriAlYazimi, Kalite, SiparisGrubu, SiparisGrubuAyirYazimi, SiparisGrubuBirlestirYazimi, ProjeSecenekleriCevabi, TalepKategorileriCevabi, TalepAyirYazimi, ParcaliOnayaGonderYazimi, ParcaliOnayaGonderCevabi, TalepBirlestirYazimi, AcikEmirlerCevabi, Onay, OnTalepleriCevabi, OnTalepYoksayYazimi, TedarikTermini, TedarikTerminiKaydetYazimi, ErtelemeNotuYazimi, TedarikTerminleriCevabi, TerminTakipSatiri, GuncelKgFiyatiSatiri, KgFiyatiGecmisiCevabi, KgFiyatiIptalYazimi, KgFiyatiSatiri, KgFiyatlariCevabi, KgStokDegeri, StokAyriGrubu, StokYokIstekleriCevabi, TaleplerimCevabi, Talebim, TalepSureci, TalepYazimi, Tedarikci, TedarikciKaydetYazimi, TeklifEki, TeklifEkiYazimi, TeklifEkleriCevabi,
 } from '#paylasilan/sozlesme/satin-alma.ts';
 import {
-  STOK_AYRI_GRUPLARI, TALEP_CIZIMI_AZAMI_BAYT, TEKLIF_EKI_AZAMI_BAYT, siparisVerGovdesi, type CizimSeciciCevabi, type SeciciDosyalariCevabi, type SeciciKlasorlerCevabi, type TalepCizimi,
+  STOK_AYRI_GRUPLARI, TALEP_CIZIMI_AZAMI_BAYT, TEKLIF_EKI_AZAMI_BAYT, siparisVerGovdesi, talepKaydetGovdesi, type CizimSeciciCevabi, type SeciciDosyalariCevabi, type SeciciKlasorlerCevabi, type TalepCizimi,
   type TalepCizimiSecimi, type TalepCizimleriCevabi,
 } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { KdvSecenekleriCevabi, SiparisDegistirYazimi, SiparisOnerisi, SiparisOnerisiGeriAlYazimi, SiparisOnerisiKararYazimi, SiparisVerYazimi, TalepOnayiKararYazimi, KalemFormBilgileriYazimi } from '#paylasilan/sozlesme/satin-alma.ts';
@@ -2377,6 +2377,23 @@ export async function talepOnayiKarari(db: Db, k: Kullanici, id: string, g: Tale
   return gorunen(k, (await talepOku(db, id))!);
 }
 
+// 4557: fiyat kararının onayı ya da reti Talepler tablosundan tek komutla. Talep sunucuda okunur, onay kaydı ve hareket eklenir ve bugünkü
+// kaydet yolundan geçer (kilit, dört göz, vekalet, limit, sipariş reddi orada); ikinci bir kural kopyası yoktur. Ret kararı değerlendirmeye döndürür.
+export async function kararOnayiVer(db: Db, k: Kullanici, id: string, g: TalepOnayiKararYazimi, izYaz: FiyatIziYazici): Promise<TalepCikisi> {
+  const notlar = g.notlar.trim();
+  if (g.sonuc === 'ret' && notlar === '') throw dogrulama(ILETILER.retNotu, 'notlar');
+  const t = await talepOku(db, id);
+  if (t === null) throw bulunamadi(ILETILER.talepYok);
+  if (t.durum !== 'onayda' || t.karar === null || kararOnayliMi(t.onaylar)) throw gecersiz(ILETILER.kararOnayiSirasi);
+  const ret = g.sonuc === 'ret';
+  const govde = talepKaydetGovdesi.parse({
+    ...t, surum: g.surum, durum: ret ? 'degerlendirme' : t.durum,
+    onaylar: [...t.onaylar, { id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, sonuc: g.sonuc, dortGozsuz: false, notlar }],
+    hareketler: [...t.hareketler, { id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: (ret ? `Reddedildi: ${notlar}` : `Onaylandı${notlar ? `: ${notlar}` : ''}`).slice(0, 1000) }],
+  });
+  return talepKaydet(db, k, id, govde, izYaz);
+}
+
 // 4416 a: reddedilen talebi açan ya da talep eden düzeltip yeniden gönderir; gönderim yeni kayıttır, ret izi kalır.
 export async function talebiOnayaGonder(db: Db, k: Kullanici, id: string, surum: number): Promise<TalepCikisi> {
   await surumluGuncelle({ guncelle: () => s.talepSurumuArttir(db, id, surum), varMi: () => s.talepVarMi(db, id), bulunamadiIletisi: ILETILER.talepYok });
@@ -2790,6 +2807,14 @@ export async function butceKullanimiOku(db: Db, yil: number): Promise<ButceKulla
   return { yil, birimler: butceKullanimi(await yilinButceSatirlari(db, yil, ayar, null), yil, ayar.birimler) };
 }
 
+// 4557: kararın seçtiği teklif(ler)in tedarikçi adı; kayıtsız (elle) tedarikçi teklifteki adıyla.
+async function kararFirmalari(db: Db, t: NonNullable<Awaited<ReturnType<typeof talepOku>>>): Promise<string[]> {
+  const k = t.karar; if (k === null) return [];
+  const idler = [...new Set(k.mod === 'bolunmus' ? k.bolunme.map((b) => b.teklifId) : k.teklifId === null ? [] : [k.teklifId])];
+  const teklifler = idler.flatMap((id) => { const q = t.teklifler.find((x) => x.id === id); return q ? [q] : []; });
+  const adlar = await firmaAdlari(db, teklifler.flatMap((q) => (q.firmaId === null ? [] : [q.firmaId])));
+  return teklifler.map((q) => (q.firmaId === null ? (q.tedarikciAdi || 'Kayıtsız tedarikçi') : adlar.get(q.firmaId) ?? 'Tedarikçi'));
+}
 export async function degerlendirme(db: Db, talepId: string): Promise<DegerlendirmeCevabi> {
   const t = await talepOku(db, talepId);
   if (t === null) throw bulunamadi(ILETILER.talepYok);
@@ -2825,7 +2850,10 @@ export async function degerlendirme(db: Db, talepId: string): Promise<Degerlendi
     bolme: d.bolme === null ? null : {
       atama: d.bolme.plan.atama, bugunkuDeger: para(d.bolme.plan.toplam)!, tekTedarikci: para(d.bolme.tekToplam), kazanc: para(d.bolme.kazanc), onerilir: d.bolme.onerilir,
     },
-    karar: tutar === null ? null : { tlToplam: para(tutar.tlToplam)!, bugunkuDeger: para(tutar.bugunkuDeger)!, basamak: gerekenBasamak(tutar.tlToplam, ayar.onayLimitleri) },
+    karar: tutar === null ? null : {
+      tlToplam: para(tutar.tlToplam)!, bugunkuDeger: para(tutar.bugunkuDeger)!, basamak: gerekenBasamak(tutar.tlToplam, ayar.onayLimitleri),
+      firmalar: await kararFirmalari(db, t),
+    },
     butce: await talepButcesi(db, t, ayar),
   };
 }
