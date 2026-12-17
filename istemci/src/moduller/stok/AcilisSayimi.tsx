@@ -296,10 +296,12 @@ const BITIR_SUTUNLARI: Sutun<AcilisBitirSatiri>[] = [
 ];
 function SayimiBitir({ oturum }: { oturum: AcilisOturumu }) {
   const [acik, setAcik] = useState(false);
+  // Her açılış yeni özet ister: bitir planı stok değiştikçe değişir, önbellekteki eski özet gösterilmez.
+  const [acilis, setAcilis] = useState(0);
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const q = useQuery({
-    queryKey: [...oturumAnahtari(oturum.id), 'bitir-ozeti'], enabled: acik,
+    queryKey: [...oturumAnahtari(oturum.id), 'bitir-ozeti', acilis], enabled: acik, gcTime: 0,
     queryFn: () => api.get<AcilisBitirOzetiCevabi>(`/stok/acilis-sayimlari/${oturum.id}/bitir-ozeti`),
   });
   const bitir = useMutation({
@@ -315,7 +317,7 @@ function SayimiBitir({ oturum }: { oturum: AcilisOturumu }) {
   const bekleyen = oturum.sayilar.bekliyor;
   return (
     <>
-      <Dugme simge="check" onClick={() => setAcik(true)}>Sayımı bitir</Dugme>
+      <Dugme simge="check" onClick={() => { setAcilis((n) => n + 1); setAcik(true); }}>Sayımı bitir</Dugme>
       <OnayPenceresi acik={acik} baslik="Açılış sayımını bitir" onayMetni="Bitir ve eski stoğu sıfırla" tehlikeli yukleniyor={bitir.isPending}
         onayla={() => bitir.mutate()} vazgec={() => setAcik(false)}>
         {q.isError && <p role="alert">{hataMetni(q.error)}</p>}
