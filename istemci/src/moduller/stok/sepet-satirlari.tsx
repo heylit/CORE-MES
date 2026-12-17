@@ -16,6 +16,7 @@ import { cevaptakiTeslimler, useTeslimEtiketi } from './teslim-etiketi.tsx';
 import { useAcilanKartBildirimi } from './kart-bildirimi.tsx';
 import { useStatuAdi } from './statu.ts';
 import { TeslimSatiri } from './TeslimSatiri.tsx';
+import { teslimsizEtiketlenir, UretimEtiketiEylemi } from './uretim-etiketi.tsx';
 
 // Malzeme · Teslim panelinin ve terminalin iki sepetinin (745) ortak satırları: gelen teslim, önceki istasyonda bekleyen, istasyonda duran.
 const yeniKimlik = yeniIstekKimligi;
@@ -167,6 +168,7 @@ export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false, sa
             </div>
           )}
           {not && <span className="tc-stok-not">{not}</span>}
+          {teslimsizEtiketlenir(x) && <UretimEtiketiEylemi istasyonId={istasyonId} x={x} kilitli={kilitli} />}
         </div>
         {gonder.onayPenceresi}
       </li>
@@ -216,6 +218,7 @@ export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false, sa
       {ust}
       {durum}
       {eylem}
+      {teslimsizEtiketlenir(x) && <div className="tc-stok-kart-eylem"><UretimEtiketiEylemi istasyonId={istasyonId} x={x} kilitli={kilitli} /></div>}
       <details className="tc-stok-kart-ayrinti"><summary>Ayrıntı</summary>{ayrinti}</details>
       {gonder.onayPenceresi}
     </li>
