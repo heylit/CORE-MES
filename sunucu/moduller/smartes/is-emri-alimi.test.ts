@@ -215,6 +215,35 @@ describe('SmartES iş emri alımı (4531 D3, gerçek PostgreSQL)', () => {
     await ayar('smartes.is-emri-senkronu', true);
   });
 
+  test('4583: sekme SmartES bilgilerini grup değeri olarak verir (tekil istasyon/makine, en çok üretilen ve ilerleme, en erken tarih, en geç güncelleme; pasif satır sayılmaz)', async () => {
+    const ham = (no: string, yuzde: string, bitis: string) => ({ WORKORDER_NO: no, COMPLETED_PERCENTAGE_BY_PIECE: yuzde, ESTIMATED_END_DATETIME: bitis });
+    const s1 = await aynaya({ takip: 'ORN-T9', stok: 'ORN-SK-YOK', op: 'TRX10', ham: ham('ORN-9A', '40', '2026-12-20T10:00:00') });
+    const s2 = await aynaya({ takip: 'ORN-T9', stok: 'ORN-SK-YOK', op: 'TRX20', ham: ham('ORN-9B', '70', '2026-12-22T10:00:00') });
+    const s3 = await aynaya({ takip: 'ORN-T9', stok: 'ORN-SK-YOK', op: 'TRX30' });
+    const pasif = await aynaya({ takip: 'ORN-T9', stok: 'ORN-SK-YOK', op: 'TRX40', ham: ham('ORN-9D', '99', '2027-01-30T10:00:00') });
+    const yaz = (id: number, d: { ist: string | null; mak: string | null; ur: number; tarih: string; ilk: string; gun: string | null }) => o().sahip.sorgu(
+      `UPDATE smartes_is_emri SET istasyon = $2, makine = $3, uretilen = $4, is_emri_tarihi = $5, ilk_okuma = $6, smartes_guncelleme = $7 WHERE smartes_id = $1`,
+      [id, d.ist, d.mak, d.ur, d.tarih, d.ilk, d.gun]);
+    await yaz(s1, { ist: 'ORN-IST1', mak: 'ORN-CNC1', ur: 4, tarih: '2026-12-11T06:00:00Z', ilk: '2026-12-12T06:00:00Z', gun: '2026-12-15T09:00:00Z' });
+    await yaz(s2, { ist: 'ORN-IST1', mak: '  ', ur: 7, tarih: '2026-12-10T06:00:00Z', ilk: '2026-12-13T06:00:00Z', gun: '2026-12-16T09:00:00Z' });
+    await yaz(s3, { ist: 'ORN-IST2', mak: 'ORN-CNC2', ur: 0, tarih: '2026-12-12T06:00:00Z', ilk: '2026-12-11T06:00:00Z', gun: null });
+    await yaz(pasif, { ist: 'ORN-IST9', mak: 'ORN-CNC9', ur: 50, tarih: '2026-12-01T06:00:00Z', ilk: '2026-12-01T06:00:00Z', gun: '2026-12-30T09:00:00Z' });
+    await o().sahip.sorgu('UPDATE smartes_is_emri SET pasif = true WHERE smartes_id = $1', [pasif]);
+    try {
+      const v = await tamam<{ gruplar: Record<string, unknown>[] }>(c.yazan, 'GET', '/smartes/eksik-emirler?sayfaBoyu=100');
+      const g = v.gruplar.find((x) => x['grup'] === 'ORN-T9')!;
+      assert.deepEqual([g['istasyonlar'], g['makineler']], [['ORN-IST1', 'ORN-IST2'], ['ORN-CNC1', 'ORN-CNC2']], 'tekil, boş metin yok, pasif satırınki yok');
+      assert.deepEqual([g['uretilen'], g['ilerleme']], [7, 70], 'en çok; pasif satırın 50 ve %99 sayılmaz');
+      assert.deepEqual([g['isEmriTarihi'], g['ilkGorulme']], ['2026-12-10T06:00:00.000Z', '2026-12-11T06:00:00.000Z'], 'en erken');
+      assert.equal(g['sonGuncelleme'], '2026-12-16T09:00:00.000Z', 'en geç; boş güncelleme atlanır');
+      assert.equal(new Date(String(g['tahminiBitis'])).getTime(), new Date('2026-12-22T07:00:00Z').getTime(), 'en geç tahmini bitiş (tesis saati)');
+      const bos = v.gruplar.find((x) => x['grup'] === 'ORN-T2')!;
+      assert.deepEqual([bos['uretilen'], bos['ilerleme'], bos['tahminiBitis'], bos['sonGuncelleme']], [null, null, null, null], 'okunmayan bilgi null, sıfır uydurulmaz');
+    } finally {
+      await o().sahip.sorgu('DELETE FROM smartes_is_emri WHERE smartes_id = ANY($1::bigint[])', [[s1, s2, s3, pasif]]);
+    }
+  });
+
   test('4556: CORE\'a al eksikli grupta emir açmaz ve eksiği döner; alınmış grupta 409; elle bağ kuralları 422, geçerli elle bağla emir açar, açan basan kişi', async () => {
     const al = (grup: string, elle: { smartesId: number; opNo: number }[] = []) => istek(c.yazan, 'POST', `/smartes/eksik-emirler/${encodeURIComponent(grup)}/al`, { elle });
     const b2 = await al('ORN-T2');

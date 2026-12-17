@@ -253,3 +253,4 @@
 .tc-se-ayrinti { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
 .tc-se-bagla { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); min-width: 0; }
 .tc-se-kirilir { overflow-wrap: anywhere; min-width: 0; }
+.tc-se-not { margin-block: var(--b-2); }

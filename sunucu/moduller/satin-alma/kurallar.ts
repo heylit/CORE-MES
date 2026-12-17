@@ -337,9 +337,25 @@ export function talepOnayindaKayitReddi(hal: TalepOnayiHali | null, yeni: Pick<T
   if (yeni.teklifler.length > 0 || yeni.teklifIstekleri.length > 0 || yeni.karar !== null) return ILETILER.talepOnayinda;
   return hal === 'ret' ? null : ILETILER.talepOnayiDuzenleme;
 }
-// 2398 a: talep onayında açan, talep eden ve talep eden geçmişi dört göz ayarından bağımsız onaylayamaz; ret serbesttir.
-export const talepOnayiDortGozReddi = (kisiId: number, talepEdenler: readonly number[], sonuc: 'onay' | 'ret'): string | null =>
-  (sonuc === 'onay' && talepEdenler.includes(kisiId) ? ILETILER.talepOnayiDortGoz : null);
+// 4577 (kullanıcı 17.12, karar b): talep onayı da `satin-alma.dort-goz` ayarına bağlıdır. Açıkken açan, talep eden ve talep eden geçmişi
+// onaylayamaz; kapalıyken onaylar ve onay "dört gözsüz" işaretlenir. İşaret yalnız onaylayan talep edenlerdense yazılır (başkasının onayı
+// ayar kapalıyken de olağandır). Ret ayardan bağımsız serbesttir.
+export function talepOnayiDortGozu(kisiId: number, talepEdenler: readonly number[], acik: boolean, sonuc: 'onay' | 'ret'): { ret: string } | { dortGozsuz: boolean } {
+  const kendi = sonuc === 'onay' && talepEdenler.includes(kisiId);
+  if (!kendi) return { dortGozsuz: false };
+  return acik ? { ret: ILETILER.talepOnayiDortGoz } : { dortGozsuz: true };
+}
+// 4577: vekaletli talep onayı. Ayar açıkken vekil de veren de talep edenlerdense reddedilir (bugünkü kural); kapalıyken ikisi de onaylar,
+// biri talep edenlerdense onay dört gözsüzdür.
+export function talepOnayiVekaletDortGozu(
+  vekilId: number, verenId: number, talepEdenler: readonly number[], acik: boolean, sonuc: 'onay' | 'ret',
+): { ret: string } | { dortGozsuz: boolean } {
+  const vekil = talepOnayiDortGozu(vekilId, talepEdenler, acik, sonuc);
+  if ('ret' in vekil) return { ret: ILETILER.dortGozTalepEden };
+  const veren = talepOnayiDortGozu(verenId, talepEdenler, acik, sonuc);
+  if ('ret' in veren) return { ret: ILETILER.dortGozTalepEden };
+  return { dortGozsuz: vekil.dortGozsuz || veren.dortGozsuz };
+}
 
 // SAT-07: durum geçişleri. Aynı durumda kalmak her zaman serbest. Yalnız akışın ürettiği geçişler vardır (2413 a; SAT-68 daraltıldı):
 // teklif isteği ve teklif girişi, karar ve onaya gönderme, ret ve kararı kaldırma, sipariş, iptal. İptalden dönüş yalnız gerekçeli

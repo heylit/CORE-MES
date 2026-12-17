@@ -14,6 +14,8 @@ export interface OnayGecmisiSatiri {
   /** Onaya düşüş anı (ms); bilinmiyorsa null. */
   gonderim: number | null;
   durum: OnayDurumu; kararVerenAdi: string | null; vekaletenAdi: string | null;
+  /** Dört göz kapalıyken talep edenin kendi talep onayı (4577). */
+  dortGozsuz?: boolean;
   /** Karar anı (ms); bekleyende null. */
   karar: number | null;
   not: string;
@@ -51,6 +53,7 @@ export function onayGecmisi(talepler: readonly PurchaseRequest[], o: GecmisOrtam
       satirlar.push({
         ...ortak, anahtar: `t:${String(x.id)}`, tur: 'talep', tutar: null, gonderenAdi: gonderen?.ad ?? null, gonderim: gonderen?.an ?? null,
         durum: x.tur === 'onay' ? 'onaylandi' : 'reddedildi', kararVerenAdi: x.kisiAdi, vekaletenAdi: x.vekaletenAdi, karar: Date.parse(x.zaman), not: x.notlar,
+        dortGozsuz: x.dortGozsuz === true,
       });
     }
     const son = r.talepOnaylari?.at(-1);

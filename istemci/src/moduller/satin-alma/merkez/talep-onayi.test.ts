@@ -46,6 +46,18 @@ describe('4420 talep onayı: hâl ve yetki', () => {
     expect(talepiOnaylayabilir(talep('a', { talepOnaylari: [kayit(1, 'gonder', 3), kayit(2, 'ret', 7, 'x')] }), '7')).toBe(false);
     expect(talepiOnaylayabilir(talep('a'), null)).toBe(false);
   });
+
+  it('4577: dört göz kapalıyken açan da onaylar; reddedilmiş talep yine onaylanamaz', () => {
+    expect(talepiOnaylayabilir(talep('a'), '3', false)).toBe(true);
+    expect(talepiOnaylayabilir(talep('a', { talepOnaylari: [kayit(1, 'gonder', 3), kayit(2, 'ret', 7, 'x')] }), '3', false)).toBe(false);
+  });
+
+  it('4577: dört gözsüz onay geçmişte rozetle görünür, olağan onayda rozet yok', () => {
+    const r = talep('a', { talepOnaylari: [kayit(1, 'gonder', 3), { ...kayit(2, 'onay', 3), dortGozsuz: true }] });
+    expect(ciz(viewApproval(r)).querySelector('.sa-oy-gecmis')?.textContent).toContain('dört gözsüz');
+    const o = talep('b', { talepOnaylari: [kayit(1, 'gonder', 3), kayit(2, 'onay', 7)] });
+    expect(ciz(viewApproval(o)).querySelector('.sa-oy-gecmis')?.textContent).not.toContain('dört gözsüz');
+  });
 });
 
 describe('4420 talep onayı: Onaylar ekranı', () => {
@@ -73,6 +85,17 @@ describe('4420 talep onayı: Onaylar ekranı', () => {
     const rk = ciz(viewApproval(ret));
     expect(rk.querySelector('[data-act="talep-onayla"]')).toBeNull();
     expect(rk.textContent).toContain('talep sahibinde düzeltiliyor');
+  });
+
+  it('4577: onay ekranı ayarı izler: dört göz kapalıyken açan kendi talebinde Onayla görür, açıkken görmez', () => {
+    const r = talep('a');
+    kur([r], '3');
+    S.settings = { ...DEFAULT_SETTINGS, approvalLimits: [{ max: null, role: 'Genel müdür' }], dortGoz: false };
+    bump();
+    expect(ciz(viewApproval(r)).querySelector('[data-act="talep-onayla"]')).not.toBeNull();
+    S.settings = { ...DEFAULT_SETTINGS, approvalLimits: [{ max: null, role: 'Genel müdür' }], dortGoz: true };
+    bump();
+    expect(ciz(viewApproval(r)).querySelector('[data-act="talep-onayla"]')).toBeNull();
   });
 
   it('Reddet notsuz gönderilmez; notla ve Onayla uca sonuçla gider; onay işlemi yoksa hiç gitmez', () => {

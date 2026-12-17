@@ -355,6 +355,8 @@ export const TALEP_ONAYI_TURLERI = ['gonder', 'onay', 'ret'] as const;
 export const talepOnayiSemasi = z.object({
   id: z.number().int(), tur: z.enum(TALEP_ONAYI_TURLERI), zaman: z.string(), kisiId: kisiKimligi, kisiAdi: z.string().nullable(), notlar: z.string(),
   vekaletenAdi: z.string().nullable(),
+  // 4577: dört göz kapalıyken talebi açan ya da talep eden kendi talebini onayladı. Eski sunucu göndermez.
+  dortGozsuz: z.boolean().optional(),
 });
 export type TalepOnayi = z.output<typeof talepOnayiSemasi>;
 export const talepOnayiKararGovdesi = z.object({ sonuc: z.enum(['onay', 'ret']), notlar: metin(1000), ...beklenenSurum });
@@ -1171,6 +1173,8 @@ export const talebimSemasi = z.object({
   // 4543 a: talebin kategorisi; kategorisiz talepte null, eski sunucu göndermez.
   kategori: z.string().nullable().optional(),
   benim: z.boolean().optional(),
+  // 4577: dört göz açık ve kişi talebi açan ya da talep eden: talep onayı tuşu gösterilmez. Eski sunucu göndermez (benim'e düşülür).
+  kendiOnaylayamaz: z.boolean().optional(),
   oncelik: z.enum(ONCELIKLER).optional(),
   // Teklif istenmemişse null. Sayılar firma adı taşımaz.
   teklifOzeti: z.object({ soruldu: z.number().int(), fiyatVeren: z.number().int() }).nullable().optional(),
