@@ -3504,6 +3504,22 @@ export function bekletmeAlaniniEkle(govde: Record<string, unknown>, neden: strin
   return { ...govde, tmi: { ...tmi, bekletme: neden } };
 }
 
+// 4549 D3: iş emrinin birincille aynı istasyondaki aday makineleri `tmi.adayMakineleri`dir; makineye bağlı terminal işi bu makinelerde de
+// gösterir (makineninIsiMi). Aday yoksa alan yazılmaz.
+// Pakete giren aday makine kodları: yalnız işin istasyonundaki, birincil olmayan, aktif (haritada bulunan) makineler; başka istasyondaki aday
+// plan seçeneğidir, terminalde görünmez (Risk 4549 tur 3 a).
+export function ayniIstasyonAdayKodlari(
+  adayIdleri: readonly number[], makineler: ReadonlyMap<number, { istasyonId: number | null; kod: string }>, istasyonId: number | null, birincilKodu: string | null,
+): string[] {
+  if (istasyonId === null) return [];
+  return adayIdleri.flatMap((id) => { const m = makineler.get(id); return m !== undefined && m.istasyonId === istasyonId && m.kod !== birincilKodu ? [m.kod] : []; });
+}
+export function adayMakineleriAlaniniEkle(govde: Record<string, unknown>, kodlar: readonly string[]): Record<string, unknown> {
+  if (kodlar.length === 0) return govde;
+  const tmi = kayitMi(govde['tmi']) ? govde['tmi'] : {};
+  return { ...govde, tmi: { ...tmi, adayMakineleri: [...kodlar] } };
+}
+
 // 3173: sayımı SmartES'ten gelen istasyondaki işin paketi `tmi.sayimKaynagi: 'smartes'` taşır; terminal sayım tuşlarını kapatır ve nedenini
 // yazar. Sunucu o istasyonda terminal sayımını ayrıca reddeder. Terminalden sayılan istasyonda alan yazılmaz.
 export function sayimKaynagiAlaniniEkle(govde: Record<string, unknown>, smartes: boolean, smartesMakineleri: readonly string[] = []): Record<string, unknown> {

@@ -11,7 +11,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
 import type { SmartesIstemcisi } from './istemci.ts';
 import { eksikMetotlar, GEREKLI_METOTLAR, ISTEGE_BAGLI_METOTLAR, kodParametreleri, parametreAdimi, parametreFarklari, smartesAkisDurumu } from './kurallar.ts';
-import { sahteSmartesAc, wsdlMetni } from './sahte-smartes.ts';
+import { sahteSmartesAc, SERVIS_OKUMA_ADLARI, wsdlMetni } from './sahte-smartes.ts';
 import type { SahteSmartes } from './sahte-smartes.ts';
 import { hazirlik, kontrol } from './servis.ts';
 import { wsdlMetotlari, wsdlOku } from './soap.ts';
@@ -77,34 +77,45 @@ describe('3368 parametre adları WSDL ile karşılaştırılır', () => {
     assert.equal(r.ileti, `${kodParametreleri().size} metodun parametre adları servisle aynı.`);
   });
 
-  test('(ret) harfi farklı ad, serviste olmayan ad ve gönderilmeyen zorunlu ad ayrı satırda yazılır; adım hata olur', () => {
+  test('(ret) serviste olmayan ad ve gönderilmeyen zorunlu ad fark; yalnız harfi farklı ad çalışırken çevrildiği için bilgi satırıdır (4566)', () => {
     const p = kod();
     p['WorkOrdersStatusList'] = (p['WorkOrdersStatusList'] ?? []).map((a) => (a === 'WorkorderStatusFilter' ? 'WorkOrderStatusFilter!' : a));
     p['WorkOrdersCreateUpdate'] = [...(p['WorkOrdersCreateUpdate'] ?? []).filter((a) => a !== 'Multiplier'), 'Multipler!', 'Serbest'];
     const r = parametreAdimi(sema(p));
     assert.equal(r.sonuc, 'hata');
     assert.deepEqual(r.ileti.split('\n'), [
-      '2 metotta 3 fark var.',
-      'WorkOrdersStatusList: kodda WorkorderStatusFilter → serviste WorkOrderStatusFilter',
+      '1 metotta 2 fark var.',
       'WorkOrdersCreateUpdate: kodda Multiplier → serviste yok',
       'WorkOrdersCreateUpdate: servis Multipler bekliyor → kod göndermiyor',
-    ], 'zorunlu olmayan fazla ad (Serbest) fark değildir; harfi farklı zorunlu ad ayrıca "bekliyor" diye yinelenmez');
+      'Bilgi · WorkOrdersStatusList: kodda WorkorderStatusFilter, serviste WorkOrderStatusFilter; çalışırken çevriliyor',
+    ], 'zorunlu olmayan fazla ad (Serbest) fark değildir; çevrilen zorunlu ad "bekliyor" diye yinelenmez');
   });
 
-  test('isteğe bağlı akışın farkı adımı hata yapmaz, önekle ayrı satırda bildirilir; gerekli farkla birlikteyse özet ikisini de sayar', () => {
+  test('isteğe bağlı akışın farkı adımı hata yapmaz, önekle ayrı satırda; gönderilmeyen alanı yalnız sayıyla özette; gerekli farkla özet ikisini de sayar', () => {
     const p = kod();
-    p['AllMachineInformationList'] = ['MachineId'];
+    p['AllMachineInformationList'] = ['ORNMakine!'];
     const yalniz = parametreAdimi(sema(p));
     assert.equal(yalniz.sonuc, 'tamam');
     assert.deepEqual(yalniz.ileti.split('\n'), [
-      'Gerekli metotların parametre adları servisle aynı; isteğe bağlı akışlarda 1 fark.',
-      'İsteğe bağlı · AllMachineInformationList: kodda MachineID → serviste MachineId',
+      'Gerekli metotların parametre adları servisle aynı; isteğe bağlı akışlarda 1 fark; AllMachineInformationList: 1 isteğe bağlı alan gönderilmiyor.',
+      'İsteğe bağlı · AllMachineInformationList: kodda MachineID → serviste yok',
     ]);
-    p['AlarmsList'] = ['MachineID', 'StartDateTime', 'EndDatetime'];
+    p['AlarmsList'] = [...(SERVIS_OKUMA_ADLARI['AlarmsList'] ?? []), 'ORNSube!'];
     const ikisi = parametreAdimi(sema(p));
     assert.equal(ikisi.sonuc, 'hata');
-    assert.equal(ikisi.ileti.split('\n')[0], '1 metotta 1 fark var; isteğe bağlı akışlarda 1 fark.');
-    assert.equal(ikisi.ileti.split('\n').at(-1)?.startsWith('İsteğe bağlı · '), true, 'gerekli farklar önce');
+    assert.equal(ikisi.ileti.split('\n')[0], '1 metotta 1 fark var; isteğe bağlı akışlarda 1 fark; AllMachineInformationList: 1 isteğe bağlı alan gönderilmiyor.');
+    assert.equal(ikisi.ileti.split('\n')[1], 'AlarmsList: servis ORNSube bekliyor → kod göndermiyor', 'gerekli farklar önce');
+  });
+
+  test('4566 kabul: canlı WSDL örneğiyle (duruş, alarm, OEE, çevrim adları; StockCreateUpdate 8 fazla alan) adım tamam, fark satırı yok', () => {
+    const p: Record<string, readonly string[]> = { ...kod(), ...SERVIS_OKUMA_ADLARI };
+    p['StockCreateUpdate'] = [...(p['StockCreateUpdate'] ?? []),
+      ...['ID', 'IsPassive', 'MirrorPressure', 'SpotPressure', 'FootType', 'FootStopType', 'EstimatedSettingsTime', 'MinQuantity'].map((a) => `${a}!`)];
+    const r = parametreAdimi(sema(p));
+    assert.equal(r.sonuc, 'tamam');
+    assert.deepEqual(r.ileti.split('\n'), [`${kodParametreleri().size} metodun parametre adları servisle aynı; StockCreateUpdate: 8 isteğe bağlı alan gönderilmiyor.`]);
+    const k = parametreFarklari(sema(p));
+    assert.deepEqual([k.farklar, k.bilgiler], [[], []]);
   });
 
   test('yalnız WSDL\'de şeması bulunan metot karşılaştırılır; hiç şema yoksa adım atlanır', () => {
@@ -187,14 +198,15 @@ describe('SME-H2 canlı kontrol yalnız okur', () => {
     }
   });
 
-  test('(ret) 3368: WSDL\'de harfi farklı parametre varsa ikinci adım hata olur; ek istek gitmez, liste yine denenir', async () => {
+  test('(ret) 3368: WSDL\'de karşılığı olmayan parametre varsa ikinci adım hata olur, harfi farklı ad bilgi satırıdır (4566); ek istek gitmez, liste yine denenir', async () => {
     const s = await sahteSmartesAc();
     try {
       s.wsdlParametreleri = { ...s.wsdlParametreleri, WorkOrdersStatusList: ['StartDatetime', 'EndDatetime', 'WorkOrderStatusFilter'] };
       s.isleyiciler.set('WorkOrdersStatusList', () => ({ tur: 'tablo', satirlar: [] }));
       const r = await kontrol(kur(s));
       assert.deepEqual(r.adimlar.map((a) => a.sonuc), ['tamam', 'hata', 'tamam']);
-      assert.match(r.adimlar[1]?.ileti ?? '', /\nWorkOrdersStatusList: kodda WorkorderStatusFilter → serviste WorkOrderStatusFilter/);
+      assert.match(r.adimlar[1]?.ileti ?? '', /\nWorkOrdersStatusList: kodda IncludeActives → serviste yok/);
+      assert.match(r.adimlar[1]?.ileti ?? '', /\nBilgi · WorkOrdersStatusList: kodda WorkorderStatusFilter, serviste WorkOrderStatusFilter; çalışırken çevriliyor/);
       assert.equal(r.adimlar[1]?.sureMs, null);
       assert.equal(s.getIstekleri, 1, 'parametreler aynı WSDL cevabından okunur');
       assert.deepEqual(s.cagrilar.map((c) => c.metot), ['WorkOrdersStatusList']);

@@ -12,6 +12,8 @@ const EN_AZ = 3;
 export const YETKI_ILETISI = 'Logo\'dan firma almak için müşteri ve tedarikçi kartı yazma yetkisi gerekir.';
 export const LOGO_KAPALI_ILETISI = 'Logo\'da arama kapalı; yöneticiye bildirin.';
 const LOGO_HATA_ILETISI = 'Logo\'da aranamadı.';
+// 4552: satır eylemleri ayrı yüklenir (firma formu gibi); yalnız Logo'da eksik listesi açılınca gelir.
+const CariEylemleri = lazy(() => import('./LogoCariEylemleri.tsx').then((m) => ({ default: m.LogoCariEylemleri })));
 const FirmaFormu = lazy(() => import('./FirmaFormu.tsx').then((m) => ({ default: m.FirmaFormu })));
 
 function useArama(metin: string): { secenekler: readonly LogoCariSecenegi[]; ileti: string | null; araniyor: boolean } {
@@ -46,7 +48,7 @@ export function oneriTuru(logo: LogoCariSatiri['oneri']['tur'], tur: FirmaAramaT
   return logo === tur || logo === 'ikisi' ? logo : 'ikisi';
 }
 
-function AlmaPenceresi({ secenek, tur, kapat, alindi }: FirmaLogoAlmaOzellikleri) {
+export function AlmaPenceresi({ secenek, tur, kapat, alindi }: FirmaLogoAlmaOzellikleri) {
   const c = secenek.kaynak as LogoCariSatiri;
   return (
     <Suspense fallback={null}>
@@ -56,4 +58,4 @@ function AlmaPenceresi({ secenek, tur, kapat, alindi }: FirmaLogoAlmaOzellikleri
   );
 }
 
-export const FIRMA_LOGO_PARCALARI: FirmaLogoParcalari = { useArama, AlmaPenceresi };
+export const FIRMA_LOGO_PARCALARI: FirmaLogoParcalari = { useArama, AlmaPenceresi, CariEylemleri };

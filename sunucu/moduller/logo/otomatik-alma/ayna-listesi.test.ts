@@ -121,4 +121,37 @@ describe('Logo ayna listesi (4515 D2, gerçek PostgreSQL)', () => {
     const satirlar = await tumu();
     assert.deepEqual(satirlar.filter((s) => s.gecmis).map((s) => s.logoKayitNo).sort(), Array.from({ length: 14 }, (_x, i) => 1001 + i));
   });
+
+  test('AL-5 (4552) firma: Logo adı içerikten gelir; CORE karşılığı şimdiki bağdan okunur, bağlanınca firma eksiği listeden düşer', async () => {
+    await ortam!.sahip.sorgu(
+      `INSERT INTO logo_ayna (tur, firma, donem, logo_kayit_no, logo_no, tarih, cari_kodu, cari_adi, durum, nedenler, satirlar, ek, ilk_gorulme, son_deneme)
+       VALUES ('satin-alma-siparisi', 1, 1, 5100, 'ORN-5100', '2026-11-20', 'ORN-C-5', NULL, 'salt', $1, '[]'::jsonb, '{"icerik":{"cariAdi":"ORN Logo Adi"}}'::jsonb, now(), now())`,
+      [["Tedarikçi CORE'da yok (Logo cari ORN-C-5). CORE'a alın ya da CORE'daki firmayla eşleştirin.", 'ORN diger eksik']]);
+    await girisliKisi('al-sa-2', ['satin-alma.oku']);
+    const oku = async () => (await liste('al-sa-2', 'tur=satin-alma-siparisi&sayfa=1&sayfaBoyu=25')).govde.satirlar.find((x) => x.logoKayitNo === 5100)!;
+    const once = await oku();
+    assert.equal(once.firmaAdi, 'ORN Logo Adi');
+    assert.equal(once.coreFirma, null);
+    assert.equal(once.nedenler.length, 2);
+    const firma = (await ortam!.sahip.tek<{ id: number }>(
+      "INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, logo_cari_kodu) VALUES ('ORN Bagli Tedarik', 'tedarikci', $1, 'orn-c-5') RETURNING id", [yoneticiId]))!.id;
+    const sonra = await oku();
+    assert.deepEqual(sonra.coreFirma, { id: firma, ad: 'ORN Bagli Tedarik' });
+    assert.deepEqual(sonra.nedenler, ['ORN diger eksik']);
+  });
+
+  test('AL-6 (4553) satış siparişi içeriği kalem adı taşımaz: adsız kalemde CORE kartının adı, kartı olmayanda boş', async () => {
+    await ortam!.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('AL-', 0) ON CONFLICT DO NOTHING");
+    await ortam!.sahip.sorgu(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ('al-6', 'hammadde', 'AL-', 1, 'aktif', $1, $2, $2)`, [JSON.stringify({ id: 'al-6', com: { ad: 'ORN CORE adi', birim: 'adet' } }), yoneticiId]);
+    const kod = (await ortam!.sahip.tek<{ stok_kodu: string }>("SELECT stok_kodu FROM malzeme_katalog_karti WHERE kimlik = 'al-6'"))!.stok_kodu;
+    const kalem = (k: string) => ({ kod: k, ad: null, miktar: '1', birim: 'adet', birimFiyat: null, tutar: null, eksik: null });
+    await ortam!.sahip.sorgu(
+      `INSERT INTO logo_ayna (tur, firma, donem, logo_kayit_no, logo_no, tarih, cari_kodu, cari_adi, durum, nedenler, satirlar, ilk_gorulme, son_deneme)
+       VALUES ('satis-siparisi', 1, 1, 6100, 'ORN-6100', '2026-12-01', 'ORN-C-1', 'ORN Firma A', 'salt', '{}', $1::jsonb, now(), now())`,
+      [JSON.stringify([kalem(kod), kalem('ORN-YOK-6')])]);
+    const s6 = (await liste('al-satis', 'tur=satis-siparisi&sayfa=1&sayfaBoyu=25')).govde.satirlar.find((x) => x.logoKayitNo === 6100)!;
+    assert.deepEqual(s6.satirlar.map((k) => k.ad), ['ORN CORE adi', null]);
+  });
 });

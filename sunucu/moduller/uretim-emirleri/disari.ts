@@ -597,6 +597,13 @@ export const planlanacakIsEmirleri = isEmri.planlanacakIsEmirleri;
 // Önceki çözücüyü döner (test geri yükler).
 export const operasyonKoduCozucusu = isEmri.operasyonKoduCozucusuKaydet;
 export type { OperasyonKoduCozucusu } from './is-emri-servis.ts';
+// 4549 D3: iş emirlerinin aday makineleri tek okuma (terminal paketi aday makinede de görünür). Boş dizide sorgu atılmaz.
+export async function isEmriAdayMakineleri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, number[]>> {
+  const sonuc = new Map<number, number[]>();
+  if (isEmriIdleri.length === 0) return sonuc;
+  for (const a of await isEmri.adaylariOku(db, isEmriIdleri)) if (a.makineId !== null) sonuc.set(a.isEmriId, [...(sonuc.get(a.isEmriId) ?? []), a.makineId]);
+  return sonuc;
+}
 // Arkon Hazırlık (kart #1257): rotasız emrin açık adımları, plan satırı biçiminde; plana girmez.
 export const rotasizIsEmirleri = isEmri.rotasizIsEmirleri;
 // Arkon iş emri paketi (kart #199 adım 1, istek 11): iş emrine kopyalanmış kontrol listesi.

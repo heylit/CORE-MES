@@ -34,7 +34,7 @@ const ACILMA = new Date('2026-11-01T06:00:00.000Z');
 const sonra = (dk: number): Date => new Date(SIMDI.getTime() + dk * 60_000);
 const CARI = 'ORN-T-SA';
 
-interface Fis { ref: number; no: string; kod: string; ek?: Record<string, unknown>; satirEk?: Record<string, unknown>; termin?: string | null; icerikYok?: boolean }
+interface Fis { ref: number; no: string; kod: string; ek?: Record<string, unknown>; satirEk?: Record<string, unknown>; termin?: string | null; icerikYok?: boolean; aciklama?: string }
 
 describe('4419 S1: Logo satın alma siparişi otomatik alma, sahte köprüyle (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani;
@@ -52,7 +52,7 @@ describe('4419 S1: Logo satın alma siparişi otomatik alma, sahte köprüyle (g
   const istemci = () => kopruIstemcisiKur({ adres: kopru.adres, anahtar: kopru.anahtar }, { sureMs: 5000 });
   const tur = (kisiId: number, simdi: Date) => turuCalistir(ortam.vt, istemci(), SATIN_ALMA_SIPARISI_TURU, kisiId, ACILMA, simdi);
   const yazmalar = (): string[] => kopru.istekler.filter((i) => i.yontem !== 'GET').map((i) => i.yol);
-  const ayna = (ref: number) => ortam.sahip.tek<{ durum: string; nedenler: string[]; core_id: number | null; core_no: string | null; satirlar: { eksik: string | null }[] }>(
+  const ayna = (ref: number) => ortam.sahip.tek<{ durum: string; nedenler: string[]; core_id: number | null; core_no: string | null; satirlar: { eksik: string | null; aciklama?: string | null }[] }>(
     "SELECT durum, nedenler, core_id, core_no, satirlar FROM logo_ayna WHERE tur = 'satin-alma-siparisi' AND logo_kayit_no = $1", [ref]);
   const siparis = (id: number) => ortam.sahip.tek<{
     talep_id: string; no: string; siparis_no: string; logodan_alindi: boolean; logo_kayit_no: string; logo_gonderim_durumu: string; beklenen_teslim: string;
@@ -81,7 +81,7 @@ describe('4419 S1: Logo satın alma siparişi otomatik alma, sahte köprüyle (g
     kopru.disSiparisler.set(f.no, {
       logicalRef: f.ref, number: f.no, date: '2026-11-28', arpCode: CARI, currencyType: 0, rate: 0, status: durum, cancelled: false,
       lines: [{ logicalRef: f.ref * 10 + 1, type: 0, code: f.kod, name: 'ORN mil', quantity: 10, unitCode: 'adet', price: 100, currencyPrice: null, vatRate: 20,
-        dueDate: f.termin === undefined ? '2026-12-20' : f.termin, description: null, closed: false }],
+        dueDate: f.termin === undefined ? '2026-12-20' : f.termin, description: f.aciklama ?? null, closed: false }],
     } as never);
   }
 
@@ -131,7 +131,7 @@ describe('4419 S1: Logo satın alma siparişi otomatik alma, sahte köprüyle (g
     fisEkle({ ref: 401, no: 'ORN-SA-1', kod: kartKodu });
     fisEkle({ ref: 402, no: 'ORN-SA-2', kod: kartKodu, ek: { status: 1 } });
     fisEkle({ ref: 403, no: 'ORN-SA-3', kod: kartKodu, ek: { arpCode: 'ORN-T-YOK' } });
-    fisEkle({ ref: 404, no: 'ORN-SA-4', kod: 'ORN-YOK-9' });
+    fisEkle({ ref: 404, no: 'ORN-SA-4', kod: 'ORN-YOK-9', aciklama: 'ORN satir notu' });
     fisEkle({ ref: 405, no: 'ORN-SA-5', kod: kartKodu, termin: null });
     fisEkle({ ref: 406, no: 'ORN-SA-6', kod: kartKodu, icerikYok: true });
     fisEkle({ ref: 399, no: 'ORN-SA-0', kod: kartKodu, ek: { date: '2026-10-30' } });
@@ -166,6 +166,9 @@ describe('4419 S1: Logo satın alma siparişi otomatik alma, sahte köprüyle (g
     assert.deepEqual([a3?.durum, a3?.nedenler[0]], ['salt', LOGODAN_SATIN_ALMA_ILETILERI.firmaYok('ORN-T-YOK')]);
     const a4 = await ayna(404);
     assert.deepEqual([a4?.durum, a4?.nedenler, a4?.satirlar.map((k) => k.eksik)], ['salt', [LOGODAN_SATIN_ALMA_ILETILERI.kartYok('ORN-YOK-9')], ['CORE\'da yok']]);
+    // 4552: Logo satır açıklaması sipariş içeriğinden aynaya yazılır; içerik okunamayan fişte açıklama yok.
+    assert.deepEqual(a4?.satirlar.map((k) => k.aciklama), ['ORN satir notu']);
+    assert.deepEqual((await ayna(406))?.satirlar.map((k) => k.aciklama ?? null), [null]);
     assert.deepEqual((await ayna(405))?.nedenler, [SATIN_ALMA_SIPARISI_ILETILERI.terminYok(kartKodu)]);
     assert.deepEqual((await ayna(406))?.nedenler, [SATIN_ALMA_SIPARISI_ILETILERI.terminOkunamadi]);
     for (const ref of [402, 403, 404, 405, 406]) assert.equal(await siparisSayisi(ref), 0, `${ref} siparişi açılmaz`);

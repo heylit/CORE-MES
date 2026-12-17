@@ -40,7 +40,7 @@
 .tc-ayna-no { display: grid; gap: var(--b-1); justify-items: start; }
 .tc-ayna-eksik { white-space: normal; overflow-wrap: anywhere; max-inline-size: 22rem; }
 /* 4540: tam tabloda Neden sütunu birkaç kelimede kırılmasın. */
-@media (min-width: 768px) { .tc-ayna-eksik { display: inline-block; min-inline-size: 14rem; } }
+@media (min-width: 768px) { .tc-ayna-eksik { display: inline-block; min-inline-size: 9rem; max-inline-size: 13rem; } }
 @media (max-width: 479px) {
   .tc-ayna-satirlar thead { display: none; }
   .tc-ayna-satirlar, .tc-ayna-satirlar tbody, .tc-ayna-satirlar tr, .tc-ayna-satirlar td { display: block; inline-size: 100%; }
@@ -57,3 +57,7 @@
 .tc-ayna-kalem-eksik { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); }
 .tc-ayna-not { color: var(--muted); font-size: var(--yazi-s); }
 .tc-ayna-alma-kunye { margin-block: var(--b-3); }
+/* 4552: firma hücresinde ad, Logo cari kodu ve (CORE'da yoksa) rozet ve eylemler alt alta; kalem tablosunda rozet ve iki düğme
+   dar sütunda alt satıra iner (1280'de tablo yana kaymasın). */
+.tc-ayna-firma { justify-items: start; max-inline-size: 12rem; }
+.tc-ayna-satirlar .tc-ayna-kalem-eksik { max-inline-size: 17rem; }

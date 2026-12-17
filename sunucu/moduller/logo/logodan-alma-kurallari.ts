@@ -155,7 +155,7 @@ const birimEsit = (a: string | null, b: string | null): boolean =>
 const sifirdanBuyuk = (m: string | null): boolean => m !== null && Number(m) > 0;
 
 export const LOGODAN_ALMA_ILETILERI = {
-  firmaYok: (cari: string) => `Firma CORE'da yok (Logo cari ${cari}). Önce Müşteri-Tedarikçi'den Logo'dan alın.`,
+  firmaYok: (cari: string) => `Firma CORE'da yok (Logo cari ${cari}). CORE'a alın ya da CORE'daki firmayla eşleştirin.`,
   cariYok: 'Siparişte Logo cari kodu yok.',
   firmaPasif: (ad: string) => `Firma ${ad} CORE'da pasif.`,
   kartYok: (kod: string) => `Malzeme ${kod} CORE'da yok. Önce Logo geçişinden alın.`,

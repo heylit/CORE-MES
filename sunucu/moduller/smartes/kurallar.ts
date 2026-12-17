@@ -253,8 +253,9 @@ export function smartesMakineleri(satirlar: readonly TabloSatiri[]): AktifMakine
   return sonuc;
 }
 
+// 4566: adlar canlı WSDL'den (belgede StartDatetime yazılıydı; canlı servis StartDateTime bekler).
 export const alarmParametreleri = (makineId: number, p: { bas: Date; son: Date }): Parametreler => [
-  ['MachineID', makineId], ['StartDatetime', p.bas], ['EndDatetime', p.son],
+  ['MachineID', makineId], ['StartDateTime', p.bas], ['EndDateTime', p.son],
 ];
 
 export const alarmSatiri = (s: TabloSatiri, m: AktifMakine): TabloSatiri => ({
@@ -271,11 +272,10 @@ export const OKUMA_METOTLARI: Readonly<Record<OkumaKaynagi, string>> = {
 };
 
 // Filtre "All": işaret durumuna güvenilmez, tekillik TMI'dedir (brief tuzak 14: yanlış yazılan filtre sessizce All olur).
-// Duruş metodunun parametre adları belgede büyük harfli ve alt çizgilidir (md. 91); süren duruş da gelir, bitişi sonraki okumada güncellenir.
+// Duruş metodunun adları canlı WSDL'den (4566; belgedeki büyük harfli adlar ve istasyon/makine süzgeci serviste yok). Süren duruş da
+// gelir, bitişi sonraki okumada güncellenir.
 export function okumaParametreleri(kaynak: Exclude<OkumaKaynagi, 'alarm'>, p: { bas: Date; son: Date }): Parametreler {
-  if (kaynak === 'durus') {
-    return [['START_DATETIME', p.bas], ['END_DATETIME', p.son], ['WORKSTATION_CODE', ''], ['MACHINE_CODE', ''], ['INCLUDE_ACTIVES', true]];
-  }
+  if (kaynak === 'durus') return [['StartDatetime', p.bas], ['EndDatetime', p.son], ['IncludeActives', true]];
   return [
     ['StartDatetime', p.bas], ['EndDatetime', p.son], ['IncludeActives', true], ['WorkorderNo', ''], ['TrackingNo', ''], ['ErpID', ''],
     ['WorkstationCode', ''], ['OperationCode', ''], ['MachineCode', ''], ['StockNo', ''], ['WorkorderStatusFilter', 'All'],
@@ -1492,7 +1492,8 @@ export function hamAlanlari(ham: Record<string, unknown>): { ad: string; deger: 
 }
 
 /* ---------------- SmartES'in kendi hesapları (SME-33): OEE raporu ve parça çevrim süresi ---------------- */
-// OEEReport (md. 61) ve PartsCycleTimesList (md. 50): parametre ve alan adları servis belgesinden; canlı WSDL'de doğrulanmadı. İkisi de yalnız okur.
+// OEEReport (md. 61) ve PartsCycleTimesList (md. 50): parametre adları canlı WSDL'den (4566: StartDate, EndDate); cevap alan adları
+// belgeden, canlıda doğrulanmadı. İkisi de yalnız okur.
 
 export const HESAP_TURLERI = ['oee', 'cevrim'] as const;
 export type HesapTuru = (typeof HESAP_TURLERI)[number];
@@ -1508,8 +1509,8 @@ export function hesapParametreleri(tur: HesapTuru, simdi: Date): Parametreler {
   const gun = tur === 'oee' ? OEE_PENCERESI_GUN : CEVRIM_PENCERESI_GUN;
   const bas = new Date(simdi.getTime() - gun * 86_400_000);
   return tur === 'oee'
-    ? [['StartDatetime', bas], ['EndDatetime', simdi], ['MachineIDs', '']]
-    : [['StockNo', ''], ['OperationCode', ''], ['MachineCode', ''], ['StartDatetime', bas], ['EndDatetime', simdi], ['WorkStationCode', '']];
+    ? [['StartDate', bas], ['EndDate', simdi], ['MachineIDs', '']]
+    : [['StockNo', ''], ['OperationCode', ''], ['MachineCode', ''], ['StartDate', bas], ['EndDate', simdi], ['WorkStationCode', '']];
 }
 
 export const hesapOkunmaliMi = (iz: { sonDeneme: Date } | null, simdi: Date): boolean =>
@@ -1724,31 +1725,39 @@ export interface ParametreFarki {
 
 type WsdlParametreleri = ReadonlyMap<string, readonly { ad: string; zorunlu: boolean }[]>;
 
-// Yalnız WSDL'de parametre şeması bulunan metotlar karşılaştırılır. Üç fark türü: harfi farklı ad, serviste hiç olmayan ad, servisin
-// beklediği (zorunlu) ama kodun göndermediği ad.
-export function parametreFarklari(wsdl: WsdlParametreleri): { karsilastirilan: number; farklar: ParametreFarki[] } {
+export interface ParametreKarsilastirmasi {
+  karsilastirilan: number;
+  farklar: ParametreFarki[];
+  // Çalışırken parametreAdlariniUydur ile servisin adına çevrilen ad: fark değil, bilgi.
+  bilgiler: ParametreFarki[];
+  // İsteğe bağlı akışta kodun göndermediği servis alanları: satır yazılmaz, metot başına sayı.
+  gonderilmeyen: Map<string, number>;
+}
+
+// 4566: çalışırken gidecek adlar karşılaştırılır (okumaCagrisi'ndaki uydurmadan sonra kalan). Fark: serviste karşılığı olmayan ad, gerekli
+// metotta gönderilmeyen zorunlu ad. Harf ya da alt çizgi farkıyla çevrilen ad bilgidir. İsteğe bağlı akışta gönderilmeyen servis alanı
+// fark sayılmaz (ASMX değer tipleri minOccurs 1 görünür; gönderilmeyen alan servisin varsayılanını alır), yalnız sayısı yazılır.
+export function parametreFarklari(wsdl: WsdlParametreleri): ParametreKarsilastirmasi {
   const farklar: ParametreFarki[] = [];
+  const bilgiler: ParametreFarki[] = [];
+  const gonderilmeyen = new Map<string, number>();
   let karsilastirilan = 0;
   for (const [metot, kodAdlari] of kodParametreleri()) {
     const servis = wsdl.get(metot);
     if (servis === undefined) continue;
     karsilastirilan++;
     const istegeBagli = !GEREKLI_METOTLAR.includes(metot);
-    const servisAdlari = servis.map((x) => x.ad);
-    const harfiFarkli = new Set<string>();
-    for (const ad of kodAdlari) {
-      if (servisAdlari.includes(ad)) continue;
-      const benzer = servisAdlari.find((x) => x.toLowerCase() === ad.toLowerCase());
-      if (benzer !== undefined) harfiFarkli.add(benzer);
-      farklar.push({ metot, istegeBagli, metin: `${metot}: kodda ${ad} → serviste ${benzer ?? 'yok'}` });
-    }
-    for (const x of servis) {
-      if (x.zorunlu && !kodAdlari.includes(x.ad) && !harfiFarkli.has(x.ad)) {
-        farklar.push({ metot, istegeBagli, metin: `${metot}: servis ${x.ad} bekliyor → kod göndermiyor` });
-      }
+    const u = parametreAdlariniUydur(kodAdlari.map((ad) => [ad, null] as const), servis);
+    for (const [ad, hedef] of u.cevrilen) bilgiler.push({ metot, istegeBagli, metin: `${metot}: kodda ${ad}, serviste ${hedef}; çalışırken çevriliyor` });
+    for (const ad of u.eslesmeyen) farklar.push({ metot, istegeBagli, metin: `${metot}: kodda ${ad} → serviste yok` });
+    if (istegeBagli) {
+      const gonderilmeyenSayisi = servis.filter((x) => !u.parametreler.some(([ad]) => ad === x.ad)).length;
+      if (gonderilmeyenSayisi > 0) gonderilmeyen.set(metot, gonderilmeyenSayisi);
+    } else {
+      for (const ad of u.eksik) farklar.push({ metot, istegeBagli, metin: `${metot}: servis ${ad} bekliyor → kod göndermiyor` });
     }
   }
-  return { karsilastirilan, farklar };
+  return { karsilastirilan, farklar, bilgiler, gonderilmeyen };
 }
 
 // ASMX parametreyi adıyla bağlar: gönderilen ad serviste yoksa tarih parametresi sessizce DateTime.MinValue (0001-01-01) kalır ve SQL tarafı
@@ -1787,20 +1796,26 @@ export function parametreAdlariniUydur(parametreler: Parametreler, servis: reado
 
 export const PARAMETRE_ADIMI_ADI = 'Parametre adları (WSDL)';
 
-// İlk satır özet, sonra fark başına bir satır (gerekli metotlar önce). İsteğe bağlı akışların farkı adımı kırmızı yapmaz.
+// İlk satır özet, sonra fark başına bir satır (gerekli metotlar önce), sonra çevrilen adlar bilgi olarak. İsteğe bağlı akışların farkı
+// adımı kırmızı yapmaz; gönderilmeyen isteğe bağlı alanlar yalnız sayıyla özette.
 export function parametreAdimi(wsdl: WsdlParametreleri): { sonuc: 'tamam' | 'hata' | 'atlandi'; ileti: string } {
-  const { karsilastirilan, farklar } = parametreFarklari(wsdl);
+  const { karsilastirilan, farklar, bilgiler, gonderilmeyen } = parametreFarklari(wsdl);
   if (karsilastirilan === 0) return { sonuc: 'atlandi', ileti: 'Servis tanımında parametre şeması bulunamadı; adlar karşılaştırılamadı.' };
-  if (farklar.length === 0) return { sonuc: 'tamam', ileti: `${karsilastirilan} metodun parametre adları servisle aynı.` };
   const gerekli = farklar.filter((f) => !f.istegeBagli);
   const istegeBagli = farklar.filter((f) => f.istegeBagli);
-  const ek = istegeBagli.length === 0 ? '' : `isteğe bağlı akışlarda ${istegeBagli.length} fark`;
-  const ozet = gerekli.length === 0
-    ? `Gerekli metotların parametre adları servisle aynı; ${ek}.`
-    : `${new Set(gerekli.map((f) => f.metot)).size} metotta ${gerekli.length} fark var${ek === '' ? '' : `; ${ek}`}.`;
+  const ekler = [
+    ...(istegeBagli.length === 0 ? [] : [`isteğe bağlı akışlarda ${istegeBagli.length} fark`]),
+    ...[...gonderilmeyen].map(([metot, n]) => `${metot}: ${n} isteğe bağlı alan gönderilmiyor`),
+  ];
+  const ek = ekler.length === 0 ? '' : `; ${ekler.join('; ')}`;
+  const ozet = farklar.length === 0
+    ? `${karsilastirilan} metodun parametre adları servisle aynı${ek}.`
+    : gerekli.length === 0
+      ? `Gerekli metotların parametre adları servisle aynı${ek}.`
+      : `${new Set(gerekli.map((f) => f.metot)).size} metotta ${gerekli.length} fark var${ek}.`;
   return {
     sonuc: gerekli.length === 0 ? 'tamam' : 'hata',
-    ileti: [ozet, ...gerekli.map((f) => f.metin), ...istegeBagli.map((f) => `İsteğe bağlı · ${f.metin}`)].join('\n'),
+    ileti: [ozet, ...gerekli.map((f) => f.metin), ...istegeBagli.map((f) => `İsteğe bağlı · ${f.metin}`), ...bilgiler.map((f) => `Bilgi · ${f.metin}`)].join('\n'),
   };
 }
 
