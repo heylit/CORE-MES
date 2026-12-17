@@ -29,7 +29,7 @@ import { KOMUT_ISLEMI as URETIM_ISLEMI, acikIstasyon, adimliEmirAyrintisi, emirA
 import {
   binde, bindenMetin, cikisOnerisi, partiEtiketi, stoklanirMi, partiSec, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, buradakiIstasyon, istekAcilisDurumu, istekKapsamindanMuafMi, istekListeEngeli, serbestMiktarEngeli,
   istekKalani, istenenFazlaNotu, yoldaSureSonu, sonrakiIstasyon, type SepetAdimi, type SonrakiIstasyon, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN, katalogEtiketiStokKodu, geriDusmeKodlari,
-  istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu, refakatEtiketi, refakatTeslimEngeli, refakatAnaEylemi, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, AYRILMIS_KONUM_TURLERI, kartGerekir, KARTSIZ_TESLIM,
+  istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu, refakatEtiketi, refakatTeslimEngeli, refakatAnaEylemi, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, AYRILMIS_KONUM_TURLERI,
 } from '../kurallar.ts';
 import type { IstekGecisi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -117,14 +117,8 @@ export async function sepeteEkle(db: Db, kisiId: number, g: SepetEkleKomutu): Pr
     if (istek.malzemeId !== g.malzemeId) throw dogrulama('Sepete eklenen malzeme istenenle aynı değil.', 'istekId');
     if (istek.istasyonId === null) throw dogrulama('İstasyonsuz istek kişiye teslim edilir; sepete bağlanmaz.', 'istekId');
     if (g.hedef && !('istasyonId' in g.hedef && g.hedef.istasyonId === istek.istasyonId)) throw dogrulama('İsteğin sepet satırı isteğin istasyonuna gider.', 'hedef');
-    // Emre giden lotlu hammadde gönderimde kart ister (3337); sepette değil bırakırken reddedilmesin diye kart burada sorulur.
-    if (istek.uretimEmriId !== null) {
-      if (refakatPartisiId !== null && kartEmriId !== istek.uretimEmriId) throw dogrulama('Malzeme isteği refakat kartının emrine ait değil.', 'refakatPartisiId');
-      const kartsiz = refakatPartisiId === null && kartGerekir({
-        uretimEmriId: istek.uretimEmriId, partiId, statuId: null, malzemeTuru: (await malzemeOzeti(db, g.malzemeId))?.tur ?? null, kalite: 'serbest', emirDurumu: null, lot: null,
-      }).zorunlu;
-      if (kartsiz) throw dogrulama(KARTSIZ_TESLIM, 'refakatPartisiId', { kartsiz: { uretimEmriId: istek.uretimEmriId, partiId, malzemeId: g.malzemeId } });
-    }
+    // Emre giden lotlu hammaddenin kartı gönderimde kendiliğinden açılır (3337, 4595 a); okutulan kart başka emrinse reddedilir.
+    if (istek.uretimEmriId !== null && refakatPartisiId !== null && kartEmriId !== istek.uretimEmriId) throw dogrulama('Malzeme isteği refakat kartının emrine ait değil.', 'refakatPartisiId');
     istekId = istek.id;
     hedefKonumId = await istasyonKonumuBul(db, istek.istasyonId, 'hedef');
   }

@@ -681,19 +681,22 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
     else if (c?.tur === 'secim') throw dogrulama(TESLIM_EMIR_SECIMI, 'uretimEmriId', { emirSecimi: { secenekler: c.secenekler, emirsizKalan: c.emirsizKalan } });
   }
   const akis = g.akis === undefined ? null : await akisTeslimiDenetle(db, { isEmriId: Number(g.akis.isEmriId), gerekce: g.akis.gerekce ?? null }, { uretimEmriId, malzemeId, statuId, hedef, istenenHedef });
-  // 3337: emre giden lotlu hammadde kartsız gitmez; kart sepette "Refakat kartına dönüştür" ile açılır ve okutulur. Emirsiz istasyon
-  // stoğu serbest kalır; iş o stokla da kart okutmadan başlamaz (başlatma denetimi).
-  const kartsiz = refakat === null && kartGerekir({
-    uretimEmriId, partiId, statuId, malzemeTuru: (await malzemeOzeti(db, malzemeId))?.tur ?? null, kalite, emirDurumu: null, lot: null,
-  }).zorunlu;
-  // Ayrıntı istemcinin "Refakat kartına dönüştür" penceresini doldurur: kart bu emir ve lotla açılır, gönderim kartla yinelenir.
-  if (kartsiz) throw dogrulama(KARTSIZ_TESLIM, 'refakatPartisiId', { kartsiz: { uretimEmriId, partiId, malzemeId } });
+  // 3337 (4595 a): emre giden lotlu hammadde kartsız gitmez; kart kişiye sorulmaz, teslimle aynı işlemde açılır (emreKartiSagla).
+  // Kart açılamıyorsa (emir kapalı, lot bir emrin çıktısı, takım) teslim yazılmaz.
+  const kartKarari = refakat === null ? kartGerekir({
+    uretimEmriId, partiId, statuId, malzemeTuru: (await malzemeOzeti(db, malzemeId))?.tur ?? null, kalite,
+    emirDurumu: uretimEmriId === null ? null : (await uretimEmriOzeti(db, uretimEmriId))?.durum ?? null,
+    lot: partiId === null ? null : await sorgular.partiBul(db, partiId),
+  }) : null;
+  if (kartKarari?.zorunlu === true && (kartAcilmaz || kartKarari.tur === null)) throw dogrulama(KARTSIZ_TESLIM, 'uretimEmriId');
   let acilan = null as AcilanKart | null;
   const id = await korumali(async () => {
     await serbestDenetle(db, malzemeId, kaynak, partiId, statuId, bindenMetin(binde(g.miktar)), 'gönderilemez', kalite);
     // Karar bekleyen ve red parça rezerveye girmez (135); yalnız kullanılabilir stok başkasının ayrılmışını yiyebilir.
     if (uretimEmriId !== null && kalite === 'serbest') await rezerveyiAsmasin(db, malzemeId, statuId, uretimEmriId, binde(g.miktar));
     if (!refakat && !kartAcilmaz) acilan = await emreKartiSagla(db, k.id, { uretimEmriId, partiId, malzemeId });
+    // Risk 4595 not 1: null "kart zaten açık" da olabilir; zorunlu kart gerçekten yoksa teslim geri döner.
+    if (kartKarari?.zorunlu === true && acilan === null && await sorgular.acikRefakatPartisi(db, uretimEmriId!, partiId!) === null) throw dogrulama(KARTSIZ_TESLIM, 'uretimEmriId');
     return teslimYaz(db, {
       no: await belgeNo(db, 'stok.teslim-no', 'stok_teslim'), kaynakKimligi, malzemeId, miktar: g.miktar, partiId, statuId, kaliteDurumu: kalite, kaynakKonumId: kaynak, hedefKonumId: hedef,
       uretimEmriId, istekId, aciklama: birak ? (aciklama === null ? birakmaNotu(alici !== null) : `${birakmaNotu(alici !== null)} · ${aciklama}`).slice(0, 200) : aciklama,
