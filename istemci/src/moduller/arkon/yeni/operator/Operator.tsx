@@ -70,7 +70,7 @@ import { OlcuListesi } from './OlcuListesi.tsx';
 import { Analiz } from './Analiz.tsx';
 import { useAlcakEkran, useDarEkran, useMerkezUyarilari, useVardiyaKaydi } from './kancalar.ts';
 import { vardiyaOzetiAcicisiKaydet } from './vardiya-ozeti-istegi.ts';
-import { KART_DEGIL_ILETISI, KART_YOK_ILETISI, terminalOkutmasi, useElOkuyucu } from './el-okuyucu.ts';
+import { KART_DEGIL_ILETISI, KART_YOK_ILETISI, terminalOkutmasi, URETIM_ETIKETI_KAYITSIZ, uretimEtiketiKarti, useElOkuyucu } from './el-okuyucu.ts';
 import { kartNumarasiGibi } from '../../../../ortak/veri/kart-degistir.ts';
 import {
   DURUM_ILETISI, DURUM_SIMGESI, EYLEM_DURUMU, URETIM_EYLEMLERI, baslangicUyarilari, bosIs, durusOnerileri, eksikTakimTabanlari, hazirlikMetni,
@@ -751,6 +751,12 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     if (t.tur !== 'kart' && kartNumarasiGibi(kod)) return false;
     awayYaz(false);
     if (t.tur === 'etiket') { etiketOkutuldu(t.kod); return true; }
+    if (t.tur === 'uretim') {
+      const k = uretimEtiketiKarti(t, kartlar);
+      if (k === null) { bip('nok'); say(URETIM_ETIKETI_KAYITSIZ, 'alert', 'stop'); return true; }
+      kartKarariRef.current(k, k.uretimEmriId, null, []);
+      return true;
+    }
     if (t.tur !== 'kart') { bip('nok'); say(KART_DEGIL_ILETISI, 'alert', 'hold'); return true; }
     const yerel = kartlar.find((x) => x.id === t.kartId);
     const yerelde = () => {
@@ -2064,6 +2070,11 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
           kamera={() => scanYaz({ baslik: 'Malzeme etiketini okut', ipucu: 'Malzeme etiketinin ya da refakat kartının karekodunu çerçeveye tutun', okundu: (k) => {
             const t = terminalOkutmasi(k);
             if (t.tur === 'kart') { kartlaBaslat({ kart: t.kartId }); return; }
+            if (t.tur === 'uretim') {
+              const k = uretimEtiketiKarti(t, kartlar.filter((x) => x.uretimEmriId === tmiEmirId(o.pkg)));
+              if (k !== null) { kartlaBaslat({ kart: k.id }); return; }
+              bip('nok'); say(URETIM_ETIKETI_KAYITSIZ, 'alert', 'hold'); return;
+            }
             if (t.tur === 'teslim' && etiketCozucu !== null) {
               etiketCozucu(t.kod).then((kart) => kartlaBaslat({ kart }), (h: unknown) => { bip('nok'); say(h instanceof Error ? h.message : String(h), 'alert', 'hold'); });
               return;
