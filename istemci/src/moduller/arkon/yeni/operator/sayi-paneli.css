@@ -108,6 +108,12 @@ button.tc-sp-tup { cursor: pointer; }
   .tc-sp-tup { gap: var(--pay-ince); padding-block: var(--pay-ince); }
 }
 
+/* 4569: en alçak sayaçta (tezgâh şeridi ve %130 yazı, sayaç 220 px) etiket satırı gizlenir; dokunma boyundaki satır tüpleri ve
+   tuşları sayaç kutusundan iterdi (ekran testi ölçer). Sayaç yükselince satır geri gelir. */
+@container sp-sayac (max-height: 220px) {
+  .tc-sp-tupler > .tc-et-satir { display: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .tc-sp-cevrim > i { animation: none; }
 }

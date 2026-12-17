@@ -13,10 +13,10 @@ import type {
   KaliteDurumu, FisAyrintiCevabi, FislerListesi, FisOzeti, MalzemeFisiAyrintiCevabi, KodCozCevabi, SepetCevabi, SepetEkleKomutu, SepetTeslimCevabi, SepetTeslimEtCevabi, SepetTeslimEtKomutu,
   StoktanDusKomutu, TeslimKomutu, MalzemeIstegi, MalzemeIstegiAcGirdisi, MalzemeIstegiCevabi, MalzemeIstegiDurumu, MalzemeIstekleriListesi, IstekAcGovdesi, IstekMalzemeleriCevabi, Teslim,
   TeslimCevabi, TeslimKutusuCevabi, SonIslemlerimCevabi, TeslimYeri, YerdekiStokCevabi, OkutCozCevabi, IstekKabulGovdesi, IstekReddetGovdesi, MalzemeYerleriCevabi, OkutarakAlCevabi, OkutarakAlGovdesi, ItirazGovdesi,
-  OkutYeri, KisiKoduCevabi, IstasyonSepetiCevabi, IstasyonSepetiSatiri, GelecekSepetCevabi, IstasyonSepetleriCevabi, SepettenCekGovdesi, AcilanKart,
+  OkutYeri, KisiKoduCevabi, IstasyonSepetiCevabi, IstasyonSepetiSatiri, GelecekSepetCevabi, IstasyonSepetleriCevabi, IstasyonEtiketleriCevabi, SepettenCekGovdesi, AcilanKart,
   AkisBaskaYereGovdesi,
 } from '#paylasilan/sozlesme/stok.ts';
-import { TESLIM_ZINCIRI_SINIRI, malzemeIstegiAcGirdisi, type TeslimZinciriCevabi, type BaslatmaKartiCevabi, type IstekTeslimGovdesi, type KartlaAlGovdesi, type RefakatKartSatiri, type RefakatPartisiCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { ISTASYON_ETIKETI_EN_COK, TESLIM_ZINCIRI_SINIRI, malzemeIstegiAcGirdisi, type TeslimZinciriCevabi, type BaslatmaKartiCevabi, type IstekTeslimGovdesi, type KartlaAlGovdesi, type RefakatKartSatiri, type RefakatPartisiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { kodTuru, type KodTuru } from '#paylasilan/kod-sozlugu.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { sistemAyariOku } from '../../ayarlar/disari.ts';
@@ -1103,6 +1103,30 @@ export async function istasyonSepetleri(db: Db, k: Kullanici, istasyonId: number
   const kartlar = await malzemeOzetleri(db, teslimler.map((x) => x.malzemeId));
   const edilen = teslimler.map((x) => ({ malzemeId: x.malzemeId, kod: kartlar.get(x.malzemeId)?.kod ?? null, miktar: x.miktar }));
   return { istasyon: sepet.istasyon, gelen: { bekleyen, yolda: await teslimleriAdlandir(db, yolda) }, cikan: sepet.satirlar.filter((x) => x.uretimEmriId === uretimEmriId), edilen };
+}
+// 4569: terminalin Etiketler penceresi; kapsam istasyon sepetleriyle aynıdır. Üretim etiketi ile teslim etiketi tek listede, yeni önce.
+export async function istasyonEtiketleri(db: Db, k: Kullanici, istasyonId: number, uretimEmriId: number): Promise<IstasyonEtiketleriCevabi> {
+  const ist = await istasyonGetir(db, istasyonId);
+  if (!ist) throw bulunamadi('İstasyon bulunamadı.');
+  kapsamDisiysaReddet(await kapsamOku(db, k.id), ist.isMerkeziId);
+  const konumId = await sorgular.istasyonKonumu(db, ist.id);
+  if (konumId === null) return { etiketler: [] };
+  const ue = await sorgular.konumEmirUretimEtiketleri(db, konumId, uretimEmriId, ISTASYON_ETIKETI_EN_COK);
+  const ts = await teslimleriAdlandir(db, await sorgular.konumdanEmirTeslimListesi(db, konumId, uretimEmriId, ISTASYON_ETIKETI_EN_COK));
+  const kisiler = await kisiAdlari(db, [...new Set(ue.map((e) => e.kisiId))]);
+  const etiketler: IstasyonEtiketleriCevabi['etiketler'] = [
+    ...ue.map((e) => ({
+      tur: 'uretim-etiketi' as const, id: e.id, no: e.no, miktar: e.miktar, zaman: e.zaman, kisiAd: kisiler.get(e.kisiId) ?? null,
+      hedef: `${e.fason ? 'FASON ' : ''}OP ${String(e.hedefOpNo)}${e.hedefAd === null ? '' : ` · ${e.hedefAd}`}`,
+      durum: binde(e.acik) > 0n ? 'sepette' as const : e.yolda ? 'yolda' as const : 'teslim' as const,
+    })),
+    ...ts.map((t) => ({
+      tur: 'teslim' as const, id: t.id, no: t.no, miktar: t.durum === 'teslim' && t.alinan !== null ? t.alinan : t.miktar, zaman: t.gonderim, kisiAd: t.gonderenAd,
+      hedef: t.hedef.kod === '' ? t.hedef.ad : t.hedef.kod, durum: t.durum === 'yolda' ? 'yolda' as const : 'teslim' as const,
+    })),
+  ];
+  etiketler.sort((x, y) => (x.zaman === y.zaman ? y.id - x.id : x.zaman < y.zaman ? 1 : -1));
+  return { etiketler: etiketler.slice(0, ISTASYON_ETIKETI_EN_COK) };
 }
 // Teslim al ile çekme: çeken hem gönderen hem alan olur; teslim açılır ve aynı anda kapanır (kayıt ve hareket teslim etle aynıdır).
 export async function sepettenCek(db: Db, k: Kullanici, g: SepettenCekGovdesi): Promise<TeslimCevabi> {

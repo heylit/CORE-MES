@@ -11,7 +11,7 @@ import './stok.css';
 // üretilen; sonraki istasyona gönderilir). Düğmeler Malzeme · Teslim panelinin satırlarıdır; bir komut bütün stok okumalarını yeniler.
 export const istasyonSepetleriAnahtari = (istasyonId: number, uretimEmriId: number) => [...TESLIM_KUTUSU, 'istasyon-sepetleri', istasyonId, uretimEmriId] as const;
 
-const useIstasyonSepetleri = (istasyonId: number | null, uretimEmriId: number | null) => useQuery({
+export const useIstasyonSepetleri = (istasyonId: number | null, uretimEmriId: number | null) => useQuery({
   queryKey: istasyonSepetleriAnahtari(istasyonId ?? 0, uretimEmriId ?? 0),
   queryFn: () => api.get<IstasyonSepetleriCevabi>(`/stok/teslim-kutusu/istasyon-sepetleri?istasyonId=${istasyonId}&uretimEmriId=${uretimEmriId}`),
   enabled: istasyonId !== null && uretimEmriId !== null,
@@ -22,7 +22,7 @@ const useIstasyonSepetleri = (istasyonId: number | null, uretimEmriId: number | 
 // Terminal tüpleri adet gösterir; sepette kg ya da metre satırı da olabilir, onlar adete katılmaz. Birim işin girdilerinden bilinir
 // (is-malzemeleri, kartın birimi). Girdi olmayan satır emrin ürünüyse (kodu ürün kodu) üretilen parçadır, adet sayılır. Birimi
 // adet olmayan ya da bilinmeyen satır toplama girmez; bütün satırlar sepet penceresinde birimiyle görünür.
-export function sepetAdetleri(d: IstasyonSepetleriCevabi, isler: IsMalzemeleriCevabi['isler'], uretimEmriId: number, urunKodu: string | null): { gelenAdet: number; cikanAdet: number; edilenAdet: number } {
+export function sepetAdetleri(d: IstasyonSepetleriCevabi, isler: IsMalzemeleriCevabi['isler'], uretimEmriId: number, urunKodu: string | null): { gelenAdet: number; cikanAdet: number; edilenAdet: number; etiketliAdet: number } {
   const birimler = new Map(isler.filter((x) => x.uretimEmriId === uretimEmriId).flatMap((x) => x.malzemeler).map((m) => [m.malzemeId, m.birim] as const));
   const kodlar = new Map([...d.gelen.bekleyen, ...d.cikan, ...d.edilen].map((x) => [x.malzemeId, x.kod] as const));
   const adetMi = (malzemeId: number): boolean => {
@@ -31,18 +31,20 @@ export function sepetAdetleri(d: IstasyonSepetleriCevabi, isler: IsMalzemeleriCe
     return urunKodu !== null && kod !== null && kod === urunKodu;
   };
   const topla = (l: readonly { malzemeId: number; miktar: string }[]) => l.reduce((t, x) => (adetMi(x.malzemeId) ? t + Number(x.miktar) : t), 0);
-  return { gelenAdet: topla(d.gelen.bekleyen) + topla(d.gelen.yolda), cikanAdet: topla(d.cikan), edilenAdet: topla(d.edilen) };
+  // 4569: çıkan sepetin etiketli payı (4570 üretim etiketi); satırın miktarını aşan pay sayılmaz.
+  const etiketli = d.cikan.map((x) => ({ malzemeId: x.malzemeId, miktar: String(Math.min(Number(x.miktar), Number(x.etiketlenen ?? '0'))) }));
+  return { gelenAdet: topla(d.gelen.bekleyen) + topla(d.gelen.yolda), cikanAdet: topla(d.cikan), edilenAdet: topla(d.edilen), etiketliAdet: topla(etiketli) };
 }
 
 // Terminal çipi için iki sepetin satır sayısı ve tüpler için adetleri (aynı okumalar, aynı önbellek); okunamadıysa null.
 // edilenAdet (4564): emrin bu istasyondan teslim edilmiş adedi (yoldaki dahil).
-export function useIstasyonSepetiSayilari(istasyonId: number | null, uretimEmriId: number | null, urunKodu: string | null = null): { gelen: number; cikan: number; gelenAdet: number | null; cikanAdet: number | null; edilenAdet: number | null } | null {
+export function useIstasyonSepetiSayilari(istasyonId: number | null, uretimEmriId: number | null, urunKodu: string | null = null): { gelen: number; cikan: number; gelenAdet: number | null; cikanAdet: number | null; edilenAdet: number | null; etiketliAdet: number | null } | null {
   const s = useIstasyonSepetleri(istasyonId, uretimEmriId);
   const girdiler = useIsMalzemeleri(istasyonId, uretimEmriId);
   if (!s.data || uretimEmriId === null) return null;
   const d = s.data;
   const adet = girdiler.data ? sepetAdetleri(d, girdiler.data.isler, uretimEmriId, urunKodu) : null;
-  return { gelen: d.gelen.bekleyen.length + d.gelen.yolda.length, cikan: d.cikan.length, gelenAdet: adet?.gelenAdet ?? null, cikanAdet: adet?.cikanAdet ?? null, edilenAdet: adet?.edilenAdet ?? null };
+  return { gelen: d.gelen.bekleyen.length + d.gelen.yolda.length, cikan: d.cikan.length, gelenAdet: adet?.gelenAdet ?? null, cikanAdet: adet?.cikanAdet ?? null, edilenAdet: adet?.edilenAdet ?? null, etiketliAdet: adet?.etiketliAdet ?? null };
 }
 
 export function IstasyonSepetleri({ istasyonId, uretimEmriId }: { istasyonId: number; uretimEmriId: number }) {

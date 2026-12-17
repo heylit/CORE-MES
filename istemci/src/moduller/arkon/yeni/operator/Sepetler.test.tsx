@@ -11,6 +11,7 @@ vi.mock('../../baglanti.ts', async (asil) => ({
   useIstasyonSepetiSayilari: () => durum.sayi,
   IstasyonSepetleri: ({ istasyonId, uretimEmriId }: { istasyonId: number; uretimEmriId: number }) => <p>sepetler {istasyonId} {uretimEmriId}</p>,
   CikanSepet: ({ istasyonId, uretimEmriId }: { istasyonId: number; uretimEmriId: number }) => <p>cikan {istasyonId} {uretimEmriId}</p>,
+  EtiketSatiri: ({ istasyonId, uretimEmriId }: { istasyonId: number; uretimEmriId: number }) => <p>etiket {istasyonId} {uretimEmriId}</p>,
 }));
 const { BitenSepet, SayacTupleri, Sepetler } = await import('./Sepetler.tsx');
 
@@ -51,6 +52,7 @@ describe('4564 a: sayacın iki tüpü (Giren, Çıkan)', () => {
     const giren = screen.getByRole('button', { name: 'Teslim al: giren, elde 80 (200 eksik), gelecek 150' });
     expect(screen.getByRole('button', { name: 'Teslim et: çıkan, edildi 80, bekliyor 40' })).toBeTruthy();
     expect(screen.getByTitle('Kalan işe 200 adet eksik').textContent).toContain('80');
+    expect(screen.getByText('etiket 7 42'), '4569: tüplerin altında etiket satırı').toBeTruthy();
     fireEvent.click(giren);
     expect(screen.getByText('sepetler 7 42')).toBeTruthy();
   });
