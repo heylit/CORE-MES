@@ -41,6 +41,14 @@ export const SMARTES_AYARLARI = {
     baslik: 'SmartES tanım gönderimi',
     aciklama: 'Açıkken (ve SmartES bağlantısı da açıkken) SmartES\'te henüz tanımı olmayan aktif istasyonlar ve stok kartları SmartES\'e tanım olarak gönderilir; SmartES\'te kodu zaten olan kayıt gönderilmez. Kod eşlemesi gönderimle kendiliğinden yazılmaz; iş emri gönderimi için Kod eşlemeleri ekranından eşleyin.',
   },
+  // 4584 (kullanıcı kararı 17.12): proje kodu iş emriyle gider; SmartES'te olmayan proje açılır. Geri alma SmartES'te projeyi pasife almaktır.
+  'smartes.proje-gonderimi': {
+    modul: 'smartes',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'SmartES: proje gönderimi',
+    aciklama: 'Açıkken projesi olan üretim emrinin iş emirleri SmartES\'e proje koduyla gider. Proje SmartES\'te yoksa önce proje açılır (kod ve adın ilk 50 karakteri); açılana kadar o emrin iş emirleri bekler. Açılınca projeli açık iş emirleri bir kez yeniden gönderilir; projesiz emirler değişmez.',
+  },
   'smartes.makine-okumasi': {
     modul: 'smartes',
     tur: 'boolean',

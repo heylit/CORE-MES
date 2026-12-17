@@ -16,6 +16,7 @@ import {
   listeParametreleri, nedenOnerisi, cevrimOku, cevrimSaniyesi, gelenKalemleri, hamAlanlari, HESAP_METOTLARI, HESAP_TURLERI, hesapOkunmaliMi,
   hesapParametreleri, oeeOku, oeeYuzdeleri, tanimliAnahtari, tanimliSaniyeler, adetOnayFarklari, onayaGirerMi, FAULT_SINIRI, gonderimEylemi, kesinRetMi,
   adimRozeti, emirRozeti, rozetNedeni, ROZET_NEDENI_AZAMI,
+  isEmriMetodu, IS_EMRI_METODU, IS_EMRI_PROJE_METODU, kodParametreleri, tanimParametreleri, TANIM_LISTE_METOTLARI, TANIM_LISTE_PARAMETRELERI, TANIM_TUR_AYARLARI,
   smartesOperasyonKodu, korunanKod, turIciNumaralar, operasyonKoduKur, operasyonListesiKodlari, operasyonOnekleri, parametreAdlariniUydur, aktarimPlani,
 } from './kurallar.ts';
 import type { GidecekIsEmri } from './kurallar.ts';
@@ -109,6 +110,36 @@ describe('İş emri gönderimi (belge md. 39)', () => {
     assert.equal(p.find(([a]) => a === 'WorkOrdersNo')?.[1], 'UE-1-10');
     assert.deepEqual(ad(p).slice(-2), ['TrackingNo', 'RouteCode']);
     assert.equal((p.find(([a]) => a === 'StockDescription')?.[1] as string).length, 150);
+  });
+
+  test('4584 md4: proje kodu yalnız doluyken ProjectCode olarak sona eklenir ve çağrı WorkOrdersCreateUpdate1\'e döner; kapanış özetten aynı metodu seçer', () => {
+    const projesiz = isEmriParametreleri(i, 'yok', '2026-10-15');
+    assert.equal(ad(projesiz).includes('ProjectCode'), false);
+    assert.equal(isEmriMetodu(projesiz), IS_EMRI_METODU);
+    assert.deepEqual(isEmriParametreleri({ ...i, projeKodu: null }, 'yok', '2026-10-15'), projesiz);
+    const projeli = isEmriParametreleri({ ...i, projeKodu: 'ORN.P1' }, 'yok', '2026-10-15');
+    assert.deepEqual(projeli.at(-1), ['ProjectCode', 'ORN.P1']);
+    assert.deepEqual(projeli.slice(0, -1), projesiz);
+    assert.equal(isEmriMetodu(projeli), IS_EMRI_PROJE_METODU);
+    assert.notEqual(gonderimOzeti(projeli), gonderimOzeti(projesiz));
+    const kapanis = kapanisParametreleri(gonderimOzeti(projeli), 'pasif', SIFIR_SURELER)!;
+    assert.equal(isEmriMetodu(kapanis), IS_EMRI_PROJE_METODU);
+    assert.deepEqual(kapanis.find(([a]) => a === 'ProjectCode'), ['ProjectCode', 'ORN.P1']);
+    assert.equal(isEmriMetodu(kapanisParametreleri(gonderimOzeti(projesiz), 'pasif', SIFIR_SURELER)!), IS_EMRI_METODU);
+  });
+
+  test('4584 md4: proje tanımı ProjectCreateUpdate (ID 0, ad 50 karakter, aktif), liste ProjectList; anahtarı ayrı; kod parametreleri iki metodu da taşır', () => {
+    assert.deepEqual(tanimParametreleri({ tur: 'proje', tmiId: 3, kod: 'ORN.P1', ad: 'A'.repeat(80) }), [['ID', 0], ['Code', 'ORN.P1'], ['Name', 'A'.repeat(50)], ['IsPassive', false]]);
+    assert.equal(TANIM_LISTE_METOTLARI.proje, 'ProjectList');
+    assert.deepEqual(TANIM_LISTE_PARAMETRELERI.proje, [['Code', '']]);
+    assert.deepEqual([TANIM_TUR_AYARLARI.istasyon, TANIM_TUR_AYARLARI.stok, TANIM_TUR_AYARLARI.proje], ['smartes.tanim-gonderimi', 'smartes.tanim-gonderimi', 'smartes.proje-gonderimi']);
+    assert.deepEqual([...listedekiKodlar('proje', [{ ID: '1', CODE: 'ORN.p1' }, { ID: '2', PROJECT_CODE: 'ORN.P2' }])!], ['orn.p1', 'orn.p2']);
+    assert.equal(listedekiKodlar('proje', [{ ID: '1', KOD: 'ORN.P1' }]), null);
+    const kod = kodParametreleri();
+    assert.equal(kod.get(IS_EMRI_METODU)?.includes('ProjectCode'), false);
+    assert.deepEqual(kod.get(IS_EMRI_PROJE_METODU), [...(kod.get(IS_EMRI_METODU) ?? []), 'ProjectCode']);
+    assert.deepEqual(kod.get('ProjectCreateUpdate'), ['ID', 'Code', 'Name', 'IsPassive']);
+    assert.ok(ISTEGE_BAGLI_METOTLAR.includes(IS_EMRI_PROJE_METODU));
   });
 
   test('4529: süre gönderimi kapalıyken süreler özete girmez (rotada süre değişmesi gönderim tetiklemez), açıkken girer', () => {

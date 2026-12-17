@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { cocuk, SOAP_ZARF_AD_ALANI, xmlAyristir, xmlKacir } from './soap.ts';
 import type { TabloSatiri } from './soap.ts';
-import { IS_EMRI_METODU, kodParametreleri, NUMARA_METODU } from './kurallar.ts';
+import { IS_EMRI_METODU, IS_EMRI_PROJE_METODU, kodParametreleri, NUMARA_METODU } from './kurallar.ts';
 
 // Sahte SmartES (SOAP/ASMX): YALNIZ test içindir (kart #778). Üretim kodu bunu ithal etmez; sunucu adresi yalnız
 // TMIV2_SMARTES_ADRESI'nden alır. Yalnız 127.0.0.1'de dinler. Cevap biçimi brief 3.3'teki iki türü taklit eder
@@ -101,6 +101,9 @@ export const SERVIS_IS_EMRI_ADLARI: readonly string[] = [
   'StockDescription', 'ErpID', 'DeliveryDatetime', 'Priority2', 'TrackingNo', 'RouteCode',
 ];
 
+// 4584: WorkOrdersCreateUpdate1 = temel adlar + ExtraDescription, ProjectCode (belge md. 39 not 2; canlı WSDL'de doğrulanmadı, VARSAYIM).
+export const SERVIS_IS_EMRI_PROJE_ADLARI: readonly string[] = [...SERVIS_IS_EMRI_ADLARI, 'ExtraDescription', 'ProjectCode'];
+
 // 4529 D2: numara çevirme metodunun adları belgede doğrulanmadı (md. 73); sahte servis SmartES kimliği, yeni numara ve ERP kimliği alır.
 // Canlı WSDL sırası (4536).
 export const SERVIS_NUMARA_ADLARI: readonly string[] = ['WorkOrderNo', 'WorkstationCode', 'StockNo', 'OperationCode', 'NewWorkOrderNo', 'ErpID'];
@@ -122,10 +125,10 @@ export async function sahteSmartesAc(): Promise<SahteSmartes> {
   const sahte: SahteSmartes = {
     adres: '', cagrilar: [], isleyiciler: new Map(), kapat: async () => {}, getIstekleri: 0, cagriOncesi: null, isEmirleri: new Map(), stoklar: new Map(), projeler: new Map(),
     wsdlParametreleri: {
-      ...Object.fromEntries(kodParametreleri()), ...SERVIS_OKUMA_ADLARI, [IS_EMRI_METODU]: SERVIS_IS_EMRI_ADLARI, [NUMARA_METODU]: SERVIS_NUMARA_ADLARI,
+      ...Object.fromEntries(kodParametreleri()), ...SERVIS_OKUMA_ADLARI, [IS_EMRI_METODU]: SERVIS_IS_EMRI_ADLARI, [IS_EMRI_PROJE_METODU]: SERVIS_IS_EMRI_PROJE_ADLARI, [NUMARA_METODU]: SERVIS_NUMARA_ADLARI,
     },
     wsdlMetotlari: [
-      'ActiveMachinesList', 'AlarmsList', 'DownTimeStatusListWithoutWorkOrder', 'OperationList', 'SetErpOkRed', 'WorkOrdersCreateUpdate', NUMARA_METODU,
+      'ActiveMachinesList', 'AlarmsList', 'DownTimeStatusListWithoutWorkOrder', 'OperationList', 'SetErpOkRed', 'WorkOrdersCreateUpdate', 'WorkOrdersCreateUpdate1', NUMARA_METODU,
       'WorkOrdersStatusList',
       // İsteğe bağlı akışlar: hesaplar (4566, canlı adlarla şema).
       'OEEReport', 'PartsCycleTimesList',
@@ -165,7 +168,7 @@ export async function sahteSmartesAc(): Promise<SahteSmartes> {
       sahte.cagrilar.push(cagri);
       if (sahte.cagriOncesi !== null) await sahte.cagriOncesi(cagri);
       const stokNo = parametreler['StockNo'];
-      if ((metot === 'WorkOrdersCreateUpdate' || metot === 'StockCreateUpdate') && stokNo && !sahte.stoklar.has(stokNo)) {
+      if ((metot === 'WorkOrdersCreateUpdate' || metot === 'WorkOrdersCreateUpdate1' || metot === 'StockCreateUpdate') && stokNo && !sahte.stoklar.has(stokNo)) {
         sahte.stoklar.set(stokNo, { id: sahte.stoklar.size + 1, aciklama: parametreler['StockDescription'] ?? '' });
       }
       const stokBilgisi = (no: string): Record<string, string> => {
@@ -202,7 +205,7 @@ export async function sahteSmartesAc(): Promise<SahteSmartes> {
           sahte.isEmirleri.set(yeniNo, { ...eski, WorkOrdersNo: yeniNo, ErpID: parametreler['ErpID'] ?? '' });
         }
       }
-      if (metot === 'WorkOrdersCreateUpdate' && sonuc.tur === 'skaler' && !sonuc.hata && parametreler['WorkOrdersNo']) {
+      if ((metot === 'WorkOrdersCreateUpdate' || metot === 'WorkOrdersCreateUpdate1') && sonuc.tur === 'skaler' && !sonuc.hata && parametreler['WorkOrdersNo']) {
         sahte.isEmirleri.set(parametreler['WorkOrdersNo'], { ...parametreler });
       }
       const yaz = (durum: number, govde: string): void => {
