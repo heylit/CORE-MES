@@ -1,0 +1,79 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import type { AcilisOturumu, AcilisSatiri } from '#paylasilan/sozlesme/stok.ts';
+import { DEPOCU, ac, json, sunucuKur, type Istek } from './test-ortak.tsx';
+
+// 4596 B: açılış sayımı tek ekranı. Kaynak kimliği yalnız başarıda yenilenir (Risk R-2 istemci yarısı): hata sonrası yineleme aynı
+// paleti döndürür, ikinci palet açılmaz. Veriler uydurmadır (ORN-).
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
+
+const OTURUM: AcilisOturumu = {
+  id: 3, depoId: 1, depoKod: 'ORN-D', depoAd: 'ORN Ana depo', durum: 'acik', belgeId: null, belgeNo: null, acilis: '2026-12-17T09:00:00Z', acanAd: 'Deneme Depocu',
+  bitis: null, bitirenAd: null, goruntuSatiri: 0, sayilar: { satir: 3, yazildi: 1, bekliyor: 1, iptal: 1, malzeme: 2, konum: 1 },
+};
+const satir = (ek: Partial<AcilisSatiri>): AcilisSatiri => ({
+  id: 1, konumId: 5, konumKod: 'ORN-A01', malzemeId: 7, malzemeKod: 'ORN-0001', malzemeAd: 'ORN mil', birim: 'kg', lotNo: 'LT-000001', paletNo: 1, miktar: '120.000',
+  tedarikciPartiNo: 'ORN-L-1', dokumNo: null, sertifikaNo: null, sonKullanma: null, durum: 'yazildi', beklemeNedeni: null, kisiAd: 'Deneme Depocu', zaman: '2026-12-17T09:12:00Z', ...ek,
+});
+const SATIRLAR = [
+  satir({}),
+  satir({ id: 2, lotNo: 'LT-000002', malzemeId: 8, malzemeKod: 'ORN-0102', malzemeAd: 'ORN levha', birim: 'adet', durum: 'bekliyor', beklemeNedeni: 'Kart onayı bekliyor; kart onaylanınca stoğa girer.' }),
+  satir({ id: 3, lotNo: 'LT-000003', paletNo: 2, durum: 'iptal' }),
+  satir({ id: 4, lotNo: 'LT-000004', paletNo: 3, durum: 'bekliyor', beklemeNedeni: 'ORN adet birimi tam sayı olmalı.' }),
+];
+
+function kur(yaz: (govde: unknown) => Response) {
+  return sunucuKur(DEPOCU, {
+    'GET /stok/acilis-sayimlari': () => json(200, { oturumlar: [OTURUM] }),
+    'GET /stok/acilis-sayimlari/3': () => json(200, { oturum: OTURUM, satirlar: SATIRLAR }),
+    'GET /stok/ara': () => json(200, { sonuclar: [{ tur: 'konum', konumId: 5, kod: 'ORN-A01', ad: null, satirSayisi: 0 }] }),
+    'GET /stok/acilis-kartlari': () => json(200, { kartlar: [{ id: 7, kod: 'ORN-0001', ad: 'ORN mil', birim: 'kg', tur: 'hammadde', onayBekliyor: false }] }),
+    'POST /stok/acilis-sayimlari/3/satirlar': yaz,
+  });
+}
+async function sec(etiket: string, yaz: string, secenek: string) {
+  fireEvent.change(screen.getByRole('combobox', { name: new RegExp(etiket) }), { target: { value: yaz } });
+  fireEvent.click(await within(await screen.findByRole('listbox', { name: new RegExp(`^${etiket}.* için bulunanlar`) })).findByRole('option', { name: new RegExp(secenek) }));
+}
+const yazimlar = (istekler: Istek[]) => istekler.filter((i) => i.yol === '/stok/acilis-sayimlari/3/satirlar').map((i) => i.govde as { kaynakKimligi: string; miktar: string });
+
+describe('açılış sayımı ekranı (4596 B)', () => {
+  it('paletler durumuyla görünür: stokta, onay bekliyor ve nedeni, iptal; iptal satırında işlem yok', async () => {
+    kur(() => json(500, {}));
+    ac('/stok/acilis-sayimi');
+    expect(await screen.findByText('LT-000002')).toBeTruthy();
+    expect(screen.getAllByText('Stokta').length).toBeGreaterThan(0);
+    expect(screen.getByText('Kart onayı bekliyor')).toBeTruthy();
+    expect(screen.getByText('Bekliyor')).toBeTruthy();
+    expect(screen.getByText('ORN adet birimi tam sayı olmalı.')).toBeTruthy();
+    expect(screen.getByText('İptal')).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: 'Bas' })).toHaveLength(3);
+  });
+
+  it('hatadan sonra yineleme aynı kaynak kimliğiyle gider; başarıda yeni kimlik gelir, göz ve malzeme kalır, miktar boşalır, etiket istenir', async () => {
+    let n = 0;
+    const istekler = kur((g) => (n++ === 0 ? json(400, { kod: 'DOGRULAMA', mesaj: 'Deneme hatası.' }) : json(200, { oturum: OTURUM, satir: satir({ id: 9, lotNo: 'LT-000009', ...(g as object) }) })));
+    ac('/stok/acilis-sayimi');
+    await screen.findByText('LT-000002');
+    await sec('Raf gözü', 'A01', 'ORN-A01');
+    await sec('Malzeme \\(CORE', 'mil', 'ORN mil');
+    const miktar = screen.getByRole('textbox', { name: /Miktar/ });
+    fireEvent.change(miktar, { target: { value: '85' } });
+    const kaydet = screen.getByRole('button', { name: 'Kaydet ve bas' });
+    fireEvent.click(kaydet);
+    expect(await screen.findByText('Deneme hatası.')).toBeTruthy();
+    fireEvent.click(kaydet);
+    await waitFor(() => expect(yazimlar(istekler)).toHaveLength(2));
+    const [ilk, ikinci] = yazimlar(istekler);
+    expect(ikinci!.kaynakKimligi).toBe(ilk!.kaynakKimligi);
+    expect(await screen.findByText(/Bu cihazda yazıcı yok; LT-000009 etiketi/)).toBeTruthy();
+    await waitFor(() => expect((screen.getByRole('textbox', { name: /Miktar/ }) as HTMLInputElement).value).toBe(''));
+    expect((screen.getByRole('combobox', { name: /Raf gözü/ }) as HTMLInputElement).value).toBe('ORN-A01');
+    expect((screen.getByRole('combobox', { name: /Malzeme \(CORE/ }) as HTMLInputElement).value).toBe('ORN mil · ORN-0001');
+    fireEvent.change(screen.getByRole('textbox', { name: /Miktar/ }), { target: { value: '40' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet ve bas' }));
+    await waitFor(() => expect(yazimlar(istekler)).toHaveLength(3));
+    expect(yazimlar(istekler)[2]!.kaynakKimligi).not.toBe(ilk!.kaynakKimligi);
+    expect(yazimlar(istekler)[2]!.miktar).toBe('40');
+  });
+});

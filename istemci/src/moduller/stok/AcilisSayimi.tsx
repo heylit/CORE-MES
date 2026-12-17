@@ -91,17 +91,17 @@ function Sayim({ oturumId }: { oturumId: number }) {
   const basim = useDogrudanBasim('acilis-satiri');
   const bas = (s: AcilisSatiri) => {
     if (basim.yazici) basim.bas([s.id]);
-    else bildir('bilgi', `${s.lotNo ?? 'Palet'} kaydedildi. Bu cihazda yazıcı yok; etiket Etiket Merkezi'nde Basılacaklar'da bekler.`);
+    else bildir('bilgi', `Bu cihazda yazıcı yok; ${s.lotNo ?? 'palet'} etiketi Etiket Merkezi'nde Basılacaklar'da bekler.`);
   };
   const yenile = () => istemci.invalidateQueries({ queryKey: OTURUMLAR });
   const kaydet = useMutation({
     mutationFn: (g: AcilisSatirGovdesi) => korumaliPost<AcilisSatirCevabi>(`/stok/acilis-sayimlari/${oturumId}/satirlar`, g),
-    onSuccess: (c, g) => {
+    onSuccess: (c) => {
       void yenile();
       bas(c.satir);
       setKaynak(yeniIstekKimligi());
       // Aynı lotun sonraki paleti için göz, malzeme ve tedarikçi lotu kalır; "Yeni malzeme" lotu da temizler.
-      setForm((f) => (g.tedarikciPartiNo === f.tedarikciPartiNo ? { ...f, miktar: '' } : f));
+      setForm((f) => ({ ...f, miktar: '' }));
     },
     onError: (h) => bildir('hata', hataMetni(h)),
   });
@@ -120,16 +120,16 @@ function Sayim({ oturumId }: { oturumId: number }) {
   };
   const hazir = form.konum !== null && form.kart !== null && /^\d+([.,]\d+)?$/.test(form.miktar.trim()) && !kaydet.isPending;
   const sutunlar: Sutun<AcilisSatiri>[] = [
-    { anahtar: 'lot', baslik: 'Etiket (lot)', hucre: (s) => s.lotNo, mono: true, kirilmaz: true },
-    { anahtar: 'malzeme', baslik: 'Malzeme', hucre: (s) => `${s.malzemeAd ?? ''} · ${s.malzemeKod ?? `#${s.malzemeId}`}` },
+    // Saat lotun altındadır: ayrı sütun 1280'de sağa sabit İşlem sütununun altında kalıyordu.
+    { anahtar: 'lot', baslik: 'Etiket (lot)', hucre: (s) => <div>{s.lotNo ?? '—'}<div className="tc-stok-alt">{SAAT.format(new Date(s.zaman))}</div></div>, csv: (s) => s.lotNo ?? '', mono: true, kirilmaz: true },
+    { anahtar: 'malzeme', baslik: 'Malzeme', hucre: (s) => <div>{s.malzemeAd ?? s.malzemeKod}<div className="tc-stok-alt">{s.malzemeKod ?? `#${s.malzemeId}`}</div></div>, csv: (s) => `${s.malzemeAd ?? ''} · ${s.malzemeKod ?? ''}`, kartta: true, kartTamSatir: true },
     { anahtar: 'tedarikci', baslik: 'Tedarikçi lotu', hucre: (s) => (s.tedarikciPartiNo === null ? `Palet ${s.paletNo}` : `${s.tedarikciPartiNo} · Palet ${s.paletNo}`), kartta: true },
     { anahtar: 'goz', baslik: 'Raf gözü', hucre: (s) => s.konumKod, mono: true, kirilmaz: true, kartta: true },
     { anahtar: 'miktar', baslik: 'Miktar', hucre: (s) => `${miktarMetni(s.miktar)} ${s.birim ?? ''}`.trim(), hizala: 'sag', kirilmaz: true, kartta: true },
     { anahtar: 'durum', baslik: 'Durum', hucre: (s) => <SatirDurumu s={s} />, kartTamSatir: true },
-    { anahtar: 'saat', baslik: 'Saat', hucre: (s) => SAAT.format(new Date(s.zaman)), kirilmaz: true, kartta: true },
     {
       anahtar: 'islem', baslik: 'İşlem', sabit: 'sag', csv: false,
-      hucre: (s) => (s.durum === 'iptal' || o?.durum !== 'acik' ? null : (
+      hucre: (s) => (s.durum === 'iptal' || o?.durum !== 'acik' ? <span /> : (
         <span className="tc-stok-dugmeler">
           <Dugme simge="printer" disabled={basim.basiyor} onClick={() => bas(s)}>Bas</Dugme>
           <Menu etiket={`${s.lotNo ?? 'Palet'}: diğer işlemler`} ipucu="Diğer işlemler" ogeler={[{ anahtar: 'iptal', baslik: 'Paleti iptal et', simge: 'x', sec: () => setIptalEdilecek(s) }]} />
@@ -189,7 +189,9 @@ function Sayim({ oturumId }: { oturumId: number }) {
 function SatirDurumu({ s }: { s: AcilisSatiri }) {
   if (s.durum === 'yazildi') return <Rozet ton="tamam">Stokta</Rozet>;
   if (s.durum === 'iptal') return <Rozet ton="pasif">İptal</Rozet>;
-  return <span><Rozet ton="uyari">Onay bekliyor</Rozet>{s.beklemeNedeni && <span className="tc-stok-alt"> {s.beklemeNedeni}</span>}</span>;
+  // Olağan neden (kart onayı) rozetin kendisidir; başka neden (onaylı kartla tutmayan satır) rozetin altında ayrı satırda yazılır.
+  const neden = s.beklemeNedeni !== null && !s.beklemeNedeni.startsWith('Kart onayı bekliyor') ? s.beklemeNedeni : null;
+  return <div><Rozet ton="uyari">{neden === null ? 'Kart onayı bekliyor' : 'Bekliyor'}</Rozet>{neden && <div className="tc-stok-alt">{neden}</div>}</div>;
 }
 
 // Kart araması onay bekleyen kartları da getirir; CORE'da yoksa Logo'dan alınır (taslak açılır) ve aynı aramada seçilir.
