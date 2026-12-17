@@ -55,14 +55,15 @@ export function UretimEtiketiEylemi({ istasyonId, x, kilitli = false }: { istasy
   return (
     <div className="tc-stok-dugmeler tc-stok-eylem-sar">
       {durum.etiketli > 0 && (
-        <span className="tc-stok-not" role="status">
+        <span className="tc-stok-etiketli" role="status">
           Etiketli {miktarMetni(metin(Math.min(durum.etiketli, durum.toplam)))} / {miktarMetni(x.miktar)}{durum.fazla ? ` · etiketi fazla ${miktarMetni(durum.fazla)}` : ''}
         </span>
       )}
       {etiketsizVar && (
         <>
-          <Girdi etiket="Etiketlenecek adet" inputMode="decimal" value={adet} onChange={(o) => setAdet(o.target.value)}
-            {...(sinirDisi ? { hata: `En çok ${miktarMetni(durum.etiketsiz)}.` } : {})} />
+          <Girdi etiket="Etiketlenecek adet" inputMode="decimal"
+            {...(x.sonrakiYok === 'fason' ? { ipucu: 'Fasona gidecek parçanın etiketi; teslim açılmaz.' } : {})} value={adet} onChange={(o) => setAdet(o.target.value)}
+            {...(sinirDisi ? { hata: Number(girilen) > 0 ? `En çok ${miktarMetni(durum.etiketsiz)}.` : `Sıfırdan büyük olmalı; en çok ${miktarMetni(durum.etiketsiz)}.` } : {})} />
           <Dugme tur="birincil" simge="tag" disabled={kilitli || adet.trim() === '' || sinirDisi} yukleniyor={komut.komut.isPending} onClick={etiketTikla}>Etiket bas</Dugme>
         </>
       )}
