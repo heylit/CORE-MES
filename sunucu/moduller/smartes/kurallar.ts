@@ -2360,6 +2360,8 @@ export interface AlimOrtami {
   kisiVar: boolean;
   // 4556: "CORE'a al" penceresinde kişinin seçtiği rota adımı (SmartES satırı -> opNo); yalnız o istekte, kalıcı değil.
   elle?: ReadonlyMap<number, number>;
+  // 4584: "CORE'a al" penceresinde elle seçilen kart (genel stoklu grup); yalnız o istekte, kartın SmartES koduna yazılmaz.
+  elleKart?: { malzemeId: number; stokKodu: string; ad: string | null };
 }
 export type AlimKarari =
   | { tur: 'ac'; malzemeId: number; adet: number; teslim: string | null; smartesNo: string; adimlar: { smartesId: number; opNo: number }[] }
@@ -2385,8 +2387,9 @@ export function alimKarari(grup: readonly AlimSatiri[], o: AlimOrtami): AlimKara
   const kartlar = new Map<number, number>();
   const tipler = new Map<number, { tip: number; no: number }>();
   for (const s of satirlar) {
-    const kart = s.stok === null || s.stok.trim() === '' ? undefined : o.kart(s.stok);
-    if (kart === undefined) ekle(s, 'stok-yok');
+    const kart = o.elleKart ?? (s.stok === null || s.stok.trim() === '' ? undefined : o.kart(s.stok));
+    if (o.elleKart !== undefined) kartlar.set(s.smartesId, o.elleKart.malzemeId);
+    else if (kart === undefined) ekle(s, 'stok-yok');
     else if (kart === null) ekle(s, 'kart-yok');
     else {
       const smartesAdi = aynaStokAdi(s.ham, s.stok);

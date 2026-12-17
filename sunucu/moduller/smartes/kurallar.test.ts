@@ -913,6 +913,14 @@ describe('4531 D3: aynadan CORE emri eşleştirmesi', () => {
     assert.deepEqual(fason.tur === 'bekle' ? fason.eksikler.get(3) : fason.tur, ['rota-adimi']);
   });
 
+  test('4584: elle seçilen kart stoksuz ya da kartsız satırı o karta bağlar; kart adı ve farklı stok denetlenmez', () => {
+    const elleKart = { malzemeId: 9, stokKodu: 'ORN-9', ad: 'ORN aparat' };
+    const tek = ortam({ rota: () => [{ opNo: 10, operasyonTipiId: 1, sira: 1 }], elleKart });
+    const k = alimKarari([satir(1, 'TRX10', { stok: null }), satir(2, 'TRX10', { stok: 'ORN-YOK' })].slice(0, 1), tek);
+    assert.deepEqual(k.tur === 'ac' ? [k.malzemeId, k.adimlar] : k, [9, [{ smartesId: 1, opNo: 10 }]]);
+    assert.equal(alimKarari([satir(1, 'TRX10', { stok: 'ORN-YOK' })], tek).tur, 'ac');
+  });
+
   test('4584: rotanın bir kısmını taşıyan iş emri kendiliğinden açılmaz (parca-is-emri); elle bağla açılır; fason adımı sayılmaz', () => {
     const rota = [{ opNo: 10, operasyonTipiId: 1, sira: 1 }, { opNo: 20, operasyonTipiId: 1, sira: 2 }, { opNo: 30, operasyonTipiId: 2, sira: 3 },
       { opNo: 40, operasyonTipiId: 2, sira: 4, sayimsiz: true }];

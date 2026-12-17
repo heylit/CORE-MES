@@ -689,12 +689,16 @@ const eksikRotaAdimi = z.object({ opNo: z.number().int(), ad: z.string(), sira: 
 export const eksikEmirlerCevabi = z.object({
   // Senkron (smartes.is-emri-senkronu) kapalıysa sekme yoktur.
   durum: z.enum(['acik', 'kapali']),
+  // Bekleyen grup sayısı (yok sayılanlar hariç); yokSayilan ayrıca. Liste ikisini birlikte taşır, yok sayılanlar sonda.
   toplam: z.number().int(),
+  yokSayilan: z.number().int().default(0),
   sayfa: z.number().int(),
   sayfaBoyu: z.number().int(),
   gruplar: z.array(z.object({
     // 4584: grup SmartES iş emri numarasıdır; takip numarası yalnız bilgi. Stok kodu stok listesinden (STOCK_ID), adı ayrı.
     grup: z.string(),
+    // 4584: son kararı "Yok say" olan grup; turda alınmaz, ayrı süzgeçte. Değilse null.
+    yokSayildi: z.object({ gerekce: z.string(), kisi: z.string().nullable(), zaman: z.string() }).nullable(),
     takipNo: z.string().nullable(),
     stok: z.string().nullable(),
     stokAdi: z.string().nullable(),
@@ -732,11 +736,15 @@ export type EksikEmirlerCevabi = z.output<typeof eksikEmirlerCevabi>;
 export const eksikEmirAlParametresi = z.object({ grup: z.string().trim().min(1).max(200) });
 export const eksikEmirAlGovdesi = z.object({
   elle: z.array(z.object({ smartesId: z.number().int().positive(), opNo: z.number().int().positive() })).max(100).default([]),
+  // 4584: genel stoklu (aparat) grupta elle seçilen kart; yalnız bu alım için, kartın SmartES koduna yazılmaz.
+  malzemeId: z.number().int().positive().nullable().default(null),
 });
 export const eksikEmirAlCevabi = z.discriminatedUnion('tur', [
   z.object({ tur: z.literal('acildi'), emir: z.object({ id: z.number().int(), no: z.string() }), uyarilar: z.array(z.string()) }),
   z.object({ tur: z.literal('bekle'), eksikler: z.array(z.string()) }),
 ]);
 export type EksikEmirAlCevabi = z.output<typeof eksikEmirAlCevabi>;
+export const eksikGrubuYokSayGovdesi = z.object({ gerekce: z.string().trim().min(1).max(500) });
+export const eksikGrubuKarariCevabi = z.object({ tur: z.enum(['yok-say', 'geri-al']) });
 export const eksikGrubuKartaBaglaGovdesi = z.object({ malzemeId: z.number().int().positive() });
 export const eksikGrubuKartaBaglaCevabi = z.object({ smartesKodu: z.string() });

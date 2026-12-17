@@ -13,7 +13,7 @@ const ACAN: Kullanici = { id: 1, ad: 'Deneme Planlamaci', islemler: ['sayfa.uret
 const OKUYUCU: Kullanici = { id: 2, ad: 'Deneme Okuyucu', islemler: ['sayfa.uretim-emirleri'] };
 type Grup = EksikEmirlerCevabi['gruplar'][number];
 const BILGISIZ = {
-  takipNo: null, istasyonlar: [], makineler: [], uretilen: null, ilerleme: null, tahminiBitis: null, isEmriTarihi: null, ilkGorulme: null, sonGuncelleme: null,
+  yokSayildi: null, takipNo: null, istasyonlar: [], makineler: [], uretilen: null, ilerleme: null, tahminiBitis: null, isEmriTarihi: null, ilkGorulme: null, sonGuncelleme: null,
 } satisfies Partial<Grup>;
 const satir = (smartesId: number, operasyon: string, opNo: number | null, eksikler: string[]): Grup['satirlar'][number] => ({
   smartesId, no: `ORN-IE-${String(smartesId)}`, operasyon, istasyon: 'ORN-IST', makine: 'ORN-M01', adet: 10, uretilen: 0, bitti: false, opNo, eksikler,
@@ -44,8 +44,9 @@ function ciz(kullanici: Kullanici, al: EksikEmirAlCevabi = { tur: 'bekle', eksik
     const yontem = secenek?.method ?? 'GET';
     istekler.push({ yol, yontem, govde: secenek?.body ? JSON.parse(String(secenek.body)) : undefined, kimlik: (secenek?.headers as Record<string, string> | undefined)?.['istek-kimligi'] });
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
-    if (yol.startsWith('/smartes/eksik-emirler?')) return json(200, { durum: 'acik', toplam: gruplar.length, sayfa: 1, sayfaBoyu: 100, gruplar } satisfies EksikEmirlerCevabi);
+    if (yol.startsWith('/smartes/eksik-emirler?')) return json(200, { durum: 'acik', toplam: gruplar.filter((g) => g.yokSayildi === null).length, yokSayilan: gruplar.filter((g) => g.yokSayildi !== null).length, sayfa: 1, sayfaBoyu: 100, gruplar } satisfies EksikEmirlerCevabi);
     if (yontem === 'POST' && yol.endsWith('/al')) return json(200, al);
+    if (yontem === 'POST' && /\/(yok-say|geri-al)$/.test(yol)) return json(200, { tur: yol.endsWith('/yok-say') ? 'yok-say' : 'geri-al' });
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -72,7 +73,7 @@ describe("SmartES'te eksik (4556)", () => {
     await waitFor(() => { expect(istekler.some((i) => i.yontem === 'POST')).toBe(true); });
     const post = istekler.find((i) => i.yontem === 'POST')!;
     expect(post.yol).toBe('/smartes/eksik-emirler/ORN-IE-1/al');
-    expect(post.govde).toEqual({ elle: [] });
+    expect(post.govde).toEqual({ elle: [], malzemeId: null });
     expect(post.kimlik).toBeTruthy();
     expect(await screen.findByText(/Açılmadı: Kart bağlı değil/)).toBeTruthy();
   });
@@ -87,7 +88,7 @@ describe("SmartES'te eksik (4556)", () => {
     fireEvent.change(secim, { target: { value: '30' } });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Elle bağla ve CORE’a al' }));
     await waitFor(() => { expect(istekler.some((i) => i.yontem === 'POST')).toBe(true); });
-    expect(istekler.find((i) => i.yontem === 'POST')!.govde).toEqual({ elle: [{ smartesId: 3, opNo: 30 }] });
+    expect(istekler.find((i) => i.yontem === 'POST')!.govde).toEqual({ elle: [{ smartesId: 3, opNo: 30 }], malzemeId: null });
     expect(await screen.findByText(/CORE emri açıldı: ORN-UE-9/)).toBeTruthy();
   });
 
@@ -107,6 +108,41 @@ describe("SmartES'te eksik (4556)", () => {
   });
 
   // 4584: grup SmartES iş emri numarasıdır; takip no yalnız bilgi sütunu; stok kodu ve adı ayrı sütun.
+  it('4584: kartı eksik grupta pencere yalnız bu alım için kart seçtirir, yeni malzeme bağlantısı var; kartlı grupta yok', async () => {
+    ciz(ACAN);
+    await screen.findByText('ORN-IE-1');
+    fireEvent.click(satiri('ORN-IE-1'));
+    const pencere = await screen.findByRole('dialog', { name: /ORN-IE-1/ });
+    expect(within(pencere).getByRole('button', { name: 'Yalnız bu alım için kart' })).toBeTruthy();
+    expect(within(pencere).getByRole('link', { name: 'Yeni malzeme aç' })).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: /Kapat/ }));
+    fireEvent.click(satiri('ORN-IE-2'));
+    const ikinci = await screen.findByRole('dialog', { name: /ORN-IE-2/ });
+    expect(within(ikinci).queryByRole('button', { name: 'Yalnız bu alım için kart' })).toBeNull();
+  });
+
+  it('4584: Yok say gerekçe ister ve gövdeye girer; yok sayılan grup yalnız kendi süzgecinde, Geri al gönderir', async () => {
+    const YOK_SAYILAN: Grup = { ...SIRADA, grup: 'ORN-IE-5', yokSayildi: { gerekce: 'ORN aparat', kisi: 'ORN kişi', zaman: '2026-12-17T09:00:00Z' }, satirlar: [satir(5, 'ORN-TRN10', 10, [])] };
+    const istekler = ciz(ACAN, undefined, [KARTSIZ, YOK_SAYILAN]);
+    await screen.findByText('ORN-IE-1');
+    expect(screen.queryByText('ORN-IE-5')).toBeNull();
+    const cipler = screen.getByRole('group', { name: 'Eksiğe göre süz' });
+    fireEvent.click(within(cipler).getByRole('button', { name: 'Yok sayılan 1' }));
+    expect(within(satiri('ORN-IE-5')).getByText('Yok sayıldı: ORN aparat')).toBeTruthy();
+    fireEvent.click(within(satiri('ORN-IE-5')).getByRole('button', { name: 'Geri al' }));
+    const pencere = await screen.findByRole('dialog', { name: /ORN-IE-5/ });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Geri al' }));
+    await waitFor(() => { expect(istekler.some((i) => i.yol === '/smartes/eksik-emirler/ORN-IE-5/geri-al')).toBe(true); });
+    fireEvent.click(within(cipler).getByRole('button', { name: /Hepsi/ }));
+    fireEvent.click(satiri('ORN-IE-1'));
+    const ikinci = await screen.findByRole('dialog', { name: /ORN-IE-1/ });
+    const dugme = within(ikinci).getByRole('button', { name: 'Yok say' });
+    expect((dugme as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(within(ikinci).getByRole('textbox', { name: /Yok sayma gerekçesi/ }), { target: { value: ' ORN genel stok ' } });
+    fireEvent.click(dugme);
+    await waitFor(() => { expect(istekler.find((i) => i.yol === '/smartes/eksik-emirler/ORN-IE-1/yok-say')?.govde).toEqual({ gerekce: 'ORN genel stok' }); });
+  });
+
   it('stok kodu ve stok adı ayrı sütunda, takip no ayrı bilgi sütununda', async () => {
     ciz(OKUYUCU);
     await screen.findByText('ORN-IE-1');

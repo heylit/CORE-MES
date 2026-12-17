@@ -18,7 +18,7 @@ import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { ayarSonlari, sistemAyariOku } from '../ayarlar/disari.ts';
 import { durusNedenleriEkle, durusNedenleriniListele, hataNedenleriEkle, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import { KAYNAK_SUREN_IS, ikisiGecisiMi, uretimKaynagiKilitle, isMerkezleri, istasyonlar, kaynakSecimiIhlali, makineler, operasyonTipleri, uretimKaynagiDegistir, uretimKaynakSecimleri, uretimKaynaklari } from '../istasyonlar/disari.ts';
-import { malzemeOzetleri, smartesKodlari, smartesKodu, smartesKodundanKart, smartesKoduBosaYaz, smartesKoduYaz } from '../malzemeler/disari.ts';
+import { malzemeOzetleri, smartesIcinKart, smartesKodlari, smartesKodu, smartesKodundanKart, smartesKoduBosaYaz, smartesKoduYaz } from '../malzemeler/disari.ts';
 import {
   emirAdimlari, emirNolari, gunlukAralikAdetleri, isEmriOzeti, isEmriOzetleri, isEmriZamanlari, makinelerdekiIsler, planlanacakIsEmirleri, rotasizIsEmirleri, durusNedeniniDuzelt, smartesHareketi, smartesHataliKaydi, smartesSayimi,
   emrinSonAni, ADIM_ACIK_DEGIL, KAPANIS_KILITLI, MAKINE_ADIMDA_ACIK_DEGIL, smartesAdimlari, smartesKaynakliEmirler, smartesTabaniYaz,
@@ -1021,18 +1021,24 @@ const EKSIK_GRUP_SINIRI = 5000;
 export async function eksikEmirler(db: Db, q: { sayfa: number; sayfaBoyu?: number | undefined }, kullanici: Kullanici): Promise<EksikEmirlerCevabi> {
   const boy = Math.min(q.sayfaBoyu ?? SMARTES_GIDEN_EMIR_SAYFA_BOYU, 100);
   const sayfa = Math.max(1, q.sayfa);
-  if (!(await sistemAyariOku(db, AYNA_AYARI))) return { durum: 'kapali', toplam: 0, sayfa, sayfaBoyu: boy, gruplar: [] };
-  const { gruplar, ortam, kartlar } = await alimHazirla(db, await s.alimSatirlari(db, EKSIK_GRUP_SINIRI), kullanici);
-  const kararlar = [...gruplar].flatMap(([grup, satirlar]) => {
+  if (!(await sistemAyariOku(db, AYNA_AYARI))) return { durum: 'kapali', toplam: 0, yokSayilan: 0, sayfa, sayfaBoyu: boy, gruplar: [] };
+  const { gruplar, ortam, kartlar } = await alimHazirla(db, await s.alimSatirlari(db, EKSIK_GRUP_SINIRI, null, true), kullanici);
+  const son = await s.sonEksikKararlari(db, [...gruplar.keys()]);
+  const yokSay = (grup: string) => (son.get(grup)?.tur === 'yok-say' ? son.get(grup)! : null);
+  const hepsi = [...gruplar].flatMap(([grup, satirlar]) => {
     if (satirlar.some((x) => x.durum === 'alindi' || x.durum === 'core')) return [];
     const karar = alimKarari(satirlar, ortam);
     return karar.tur === 'kapali' ? [] : [{ grup, satirlar, karar }];
   });
+  // 4584: yok sayılan gruplar sayıya girmez, listenin sonunda ayrı süzgeçle görünür.
+  const kararlar = [...hepsi.filter((x) => yokSay(x.grup) === null), ...hepsi.filter((x) => yokSay(x.grup) !== null)];
+  const yokSayilan = kararlar.filter((x) => yokSay(x.grup) !== null).length;
   const secilen = kararlar.slice((sayfa - 1) * boy, sayfa * boy);
+  const kisiler = await kisiAdlari(db, secilen.flatMap((x) => { const y = yokSay(x.grup); return y === null ? [] : [y.kisiId]; }));
   const ayrinti = await s.eksikSatirAyrintilari(db, secilen.flatMap((g) => g.satirlar.map((x) => x.smartesId)));
   const sirali = (e: readonly string[]) => [...new Set(e)].sort((x, y) => eksikSirasi(x) - eksikSirasi(y));
   return {
-    durum: 'acik', toplam: kararlar.length, sayfa, sayfaBoyu: boy,
+    durum: 'acik', toplam: kararlar.length - yokSayilan, yokSayilan, sayfa, sayfaBoyu: boy,
     gruplar: secilen.map(({ grup, satirlar, karar }) => {
       const ilk = satirlar.find((x) => x.stok !== null && x.stok.trim() !== '');
       const kart = ilk === undefined ? null : (kartlar.get(ilk.stok!) ?? null);
@@ -1060,6 +1066,7 @@ export async function eksikEmirler(db: Db, q: { sayfa: number; sayfaBoyu?: numbe
       };
       return {
         ...bilgi,
+        yokSayildi: ((y) => (y === null ? null : { gerekce: y.gerekce ?? '', kisi: kisiler.get(y.kisiId) ?? null, zaman: y.zaman.toISOString() }))(yokSay(grup)),
         grup, takipNo: satirlar.find((x) => x.takipNo !== null && x.takipNo.trim() !== '')?.takipNo?.trim() ?? null, stok: ilk?.stok ?? null, stokAdi: ilk === undefined ? null : aynaStokAdi(ilk.ham, ilk.stok),
         kart: kart === null || kart === undefined ? null : { id: kart.malzemeId, kod: kart.stokKodu, ad: kart.ad },
         adet: adetler.length === 0 ? null : Math.max(...adetler),
@@ -1099,12 +1106,13 @@ export async function eksikGrubuKartaBagla(db: Db, kisiId: number, grup: string,
 // 4556: "CORE'a al": tek grup turla aynı yoldan (grubuAl: kilit, karar, açma ve taban aynı kayıt noktasında); emri açan düğmeye basandır.
 // Elle bağ yalnız bu istekte geçerlidir; doğrulaması (Risk tur 1) hiçbir şey yazmadan 422 verir, tip farkı uyarıyla geçer.
 export async function eksikEmriAl(
-  db: Db, kullanici: Kullanici, grup: string, elle: readonly { smartesId: number; opNo: number }[],
+  db: Db, kullanici: Kullanici, grup: string, elle: readonly { smartesId: number; opNo: number }[], malzemeId: number | null = null,
 ): Promise<EksikEmirAlCevabi & { denetim: { smartesId: number; opNo: number }[] }> {
   if (!(await sistemAyariOku(db, AYNA_AYARI))) throw cakisma('SmartES iş emri senkronu kapalı.');
   const acilis = (await s.aynaOkumaDurumu(db)).acilisAni;
   if (acilis === null) throw cakisma('SmartES aynasının ilk tam okuması bitmedi; emir henüz alınamaz.');
   await alimGrubuKilitle(db, grup);
+  if ((await s.sonEksikKararlari(db, [grup])).get(grup)?.tur === 'yok-say') throw cakisma('Grup yok sayıldı; önce "Geri al".');
   const satirlar = await s.alimSatirlari(db, 1, grup);
   if (satirlar.length === 0) throw bulunamadi('SmartES grubu bulunamadı.');
   const { gruplar, ortam } = await alimHazirla(db, satirlar, kullanici);
@@ -1114,6 +1122,17 @@ export async function eksikEmriAl(
     const bag = (await smartesAdimlari(db, [alinmis.smartesId])).get(alinmis.smartesId);
     const no = bag === undefined ? null : (await isEmriOzeti(db, bag.isEmriId))?.emirNo ?? null;
     throw cakisma(`Zaten alındı${no === null ? '' : `: ${no}`}.`);
+  }
+  // 4584: elle seçilen kart yalnız bu alımda geçer; rotası ve açık CORE emri o kart için okunur, kartın SmartES kodu değişmez.
+  if (malzemeId !== null) {
+    const elleKart = await smartesIcinKart(db, malzemeId);
+    if (elleKart === null) throw gecersiz('Seçilen kart kullanımda değil (taslak, onayda ya da aktif olmalı).');
+    const rota = rotaAdimCozucusu === null ? undefined : (await rotaAdimCozucusu(db, [malzemeId])).get(malzemeId);
+    const acik = (await coreAcikEmirKartlari(db, new Set([malzemeId]))).has(malzemeId);
+    const { rota: eskiRota, coreAcikEmri: eskiAcik } = ortam;
+    Object.assign(ortam, {
+      elleKart, rota: (id: number) => (id === malzemeId ? (rota ?? null) : eskiRota(id)), coreAcikEmri: (id: number) => (id === malzemeId ? acik : eskiAcik(id)),
+    });
   }
   let uyarilar: string[] = [];
   if (elle.length > 0) {
@@ -1131,6 +1150,18 @@ export async function eksikEmriAl(
   if (r.tur === 'acilamadi') throw gecersiz(`Emir açılamadı: ${r.ileti}`);
   if (r.tur === 'bekle') return { tur: 'bekle', eksikler: [...new Set([...r.eksikler.values()].flat())].sort((x, y) => eksikSirasi(x) - eksikSirasi(y)), denetim: [] };
   return { tur: 'acildi', emir: { id: r.uretimEmriId, no: (await emirNolari(db, [r.uretimEmriId])).get(r.uretimEmriId) ?? String(r.uretimEmriId) }, uyarilar, denetim: [...elle] };
+}
+
+// 4584: "Yok say" ve geri alma; CORE'a al ve turla aynı grup kilidi altında, son karar kilit içinde okunur (Risk tur 1).
+export async function eksikGrubuKarari(db: Db, kisiId: number, grup: string, tur: 'yok-say' | 'geri-al', gerekce: string | null): Promise<void> {
+  if (!(await sistemAyariOku(db, AYNA_AYARI))) throw cakisma('SmartES iş emri senkronu kapalı.');
+  await alimGrubuKilitle(db, grup);
+  const satirlar = await s.alimSatirlari(db, 1, grup);
+  if (satirlar.length === 0) throw bulunamadi('SmartES grubu bulunamadı.');
+  const son = (await s.sonEksikKararlari(db, [grup])).get(grup)?.tur ?? 'geri-al';
+  if (son === tur) throw cakisma(tur === 'yok-say' ? 'Grup zaten yok sayıldı.' : 'Grup yok sayılmamış.');
+  if (tur === 'yok-say' && satirlar.some((x) => x.durum === 'alindi' || x.durum === 'core')) throw cakisma('Grup CORE\'da; yok sayılamaz.');
+  await s.eksikKarariYaz(db, { grup, tur, gerekce: tur === 'yok-say' ? gerekce : null, kisiId });
 }
 
 export async function menuSayaclari(db: Db): Promise<IkinciMenuSayaclari> {
@@ -2823,6 +2854,8 @@ type GrupAlimi = { tur: 'acildi'; uretimEmriId: number } | { tur: 'bekle'; eksik
 // 4556 (Risk): tur ve "CORE'a al" aynı grubu aynı anda açmasın diye grup kilidi alınır, satırlar ve bağ kilit altında yeniden okunur.
 async function grubuAl(db: Db, anahtar: string, ortam: AlimOrtami, kullanici: Kullanici | null, acilisMetni: string): Promise<GrupAlimi> {
   await alimGrubuKilitle(db, anahtar);
+  // 4584 (Risk): "Yok say" aynı kilitle yazılır; tur grubu kilit altında yeniden okurken kararı da yeniden okur.
+  if ((await s.sonEksikKararlari(db, [anahtar])).get(anahtar)?.tur === 'yok-say') return { tur: 'kapali' };
   const grup = await baglariIsle(db, await s.alimSatirlari(db, 1, anahtar));
   const karar = alimKarari(grup, ortam);
   if (karar.tur === 'kapali') return { tur: 'kapali' };

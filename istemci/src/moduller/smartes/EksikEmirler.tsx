@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { EksikEmirAlCevabi, EksikEmirlerCevabi } from '#paylasilan/sozlesme/smartes.ts';
-import { DurumKutusu, Dugme, MalzemeSecici, Pencere, Rozet, Secim, Tablo, useBildirim, useIzgaraListesi, type SeciliKayit, type Sutun } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, Dugme, Girdi, MalzemeSecici, Pencere, Rozet, Secim, Tablo, useBildirim, useIzgaraListesi, type SeciliKayit, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -60,8 +60,8 @@ function useCoreaAl(bitti: () => void) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   return useMutation({
-    mutationFn: (g: { grup: string; elle: { smartesId: number; opNo: number }[] }) => api.post<EksikEmirAlCevabi>(
-      `/smartes/eksik-emirler/${encodeURIComponent(g.grup)}/al`, { elle: g.elle }, { istekKimligi: yeniIstekKimligi() }),
+    mutationFn: (g: { grup: string; elle: { smartesId: number; opNo: number }[]; malzemeId?: number | null }) => api.post<EksikEmirAlCevabi>(
+      `/smartes/eksik-emirler/${encodeURIComponent(g.grup)}/al`, { elle: g.elle, malzemeId: g.malzemeId ?? null }, { istekKimligi: yeniIstekKimligi() }),
     onSuccess: (r) => {
       if (r.tur === 'acildi') {
         bildir('tamam', `CORE emri açıldı: ${r.emir.no}.${r.uyarilar.length > 0 ? ` ${r.uyarilar.join(' ')}` : ''}`);
@@ -75,7 +75,21 @@ function useCoreaAl(bitti: () => void) {
   });
 }
 
+// 4584: "Yok say" (gerekçe zorunlu) ve geri alma; CORE'a al ile aynı yetki.
+function useEksikKarari(bitti: () => void) {
+  const istemci = useQueryClient();
+  const { bildir } = useBildirim();
+  return useMutation({
+    mutationFn: (k: { grup: string; tur: 'yok-say' | 'geri-al'; gerekce?: string }) => api.post<{ tur: string }>(
+      `/smartes/eksik-emirler/${encodeURIComponent(k.grup)}/${k.tur}`, k.tur === 'yok-say' ? { gerekce: k.gerekce ?? '' } : {}, { istekKimligi: yeniIstekKimligi() }),
+    onSuccess: (_r, k) => { bildir('tamam', k.tur === 'yok-say' ? `${k.grup} yok sayıldı.` : `${k.grup} yeniden alınacak.`); bitti(); },
+    onError: (h) => { bildir('hata', hataIletisi(h, 'Kaydedilemedi')); },
+    onSettled: () => istemci.invalidateQueries({ queryKey: ['smartes', 'eksik-emirler'] }),
+  });
+}
+
 function NeEksik({ g }: { g: Grup }) {
+  if (g.yokSayildi !== null) return <Rozet ton="bilgi">{`Yok sayıldı: ${g.yokSayildi.gerekce}`}</Rozet>;
   const ilk = g.eksikler[0];
   if (ilk === undefined) return <Rozet ton="bilgi">Sırada</Rozet>;
   const hepsi = g.eksikler.map((e) => eksikBilgisi(e).metin).join('\n');
@@ -88,6 +102,7 @@ function NeEksik({ g }: { g: Grup }) {
 }
 
 function NeYapilmali({ g, ac, yetkiler }: { g: Grup; ac: () => void; yetkiler: { kart: boolean; al: boolean } }) {
+  if (g.yokSayildi !== null) return yetkiler.al ? <Dugme simge="route" onClick={(o) => { o.stopPropagation(); ac(); }}>Geri al</Dugme> : null;
   const ilk = g.eksikler[0];
   if (ilk === undefined) return null;
   const y = eksikBilgisi(ilk).yap;
@@ -103,7 +118,11 @@ function GrupAyrintisi({ g, yetkiler, kapat }: { g: Grup; yetkiler: { kart: bool
   const { bildir } = useBildirim();
   const [kart, kartYaz] = useState<SeciliKayit | null>(null);
   const [elle, elleYaz] = useState<Record<number, number>>({});
+  // 4584: genel stoklu (aparat) grupta kart yalnız bu alım için seçilir; kartın SmartES koduna yazılmaz.
+  const [alimKarti, alimKartiYaz] = useState<SeciliKayit | null>(null);
+  const [gerekce, gerekceYaz] = useState('');
   const al = useCoreaAl(kapat);
+  const karar = useEksikKarari(kapat);
   const bagla = useMutation({
     mutationFn: (malzemeId: number) => api.post<{ smartesKodu: string }>(`/smartes/eksik-emirler/${encodeURIComponent(g.grup)}/karta-bagla`, { malzemeId }, { istekKimligi: yeniIstekKimligi() }),
     onSuccess: (r) => { bildir('tamam', `${r.smartesKodu} karta bağlandı.`); kartYaz(null); },
@@ -111,6 +130,7 @@ function GrupAyrintisi({ g, yetkiler, kapat }: { g: Grup; yetkiler: { kart: bool
     onSettled: () => istemci.invalidateQueries({ queryKey: ['smartes', 'eksik-emirler'] }),
   });
   const kartEksik = g.eksikler.some((e) => e === 'kart-yok' || e === 'kart-ad');
+  const kartSecilir = g.eksikler.some((e) => ['stok-yok', 'kart-yok', 'kart-ad', 'kart-farkli'].includes(e));
   const rota = (g.rota ?? []).filter((a) => !a.sayimsiz);
   const opAdi = (opNo: number | null) => {
     if (opNo === null) return null;
@@ -157,12 +177,32 @@ function GrupAyrintisi({ g, yetkiler, kapat }: { g: Grup; yetkiler: { kart: bool
           <Link className="tc-sg-baglanti" to="/malzemeler/yeni">Yeni kart aç</Link>
         </div>
       ) : <p className="tc-sm-not">Kartı bağlamak malzeme kartı yazma yetkisi ister.</p>)}
-      {yetkiler.al && (
+      {g.yokSayildi !== null && (
         <div className="tc-se-bagla">
-          <Dugme tur="birincil" simge="download" yukleniyor={al.isPending} onClick={() => { al.mutate({ grup: g.grup, elle: elleListe }); }}>
-            {elleListe.length > 0 ? 'Elle bağla ve CORE’a al' : 'CORE’a al'}
+          <span>{`Yok sayıldı: ${g.yokSayildi.gerekce} (${g.yokSayildi.kisi ?? YOK}, ${zamanMetni(g.yokSayildi.zaman)})`}</span>
+          {yetkiler.al && <Dugme simge="route" yukleniyor={karar.isPending} onClick={() => { karar.mutate({ grup: g.grup, tur: 'geri-al' }); }}>Geri al</Dugme>}
+        </div>
+      )}
+      {yetkiler.al && g.yokSayildi === null && kartSecilir && (
+        <div className="tc-se-bagla">
+          <MalzemeSecici etiket="Yalnız bu alım için kart" deger={alimKarti} sec={(k) => { alimKartiYaz(k === null ? null : { id: k.id, kod: k.kod, ad: k.ad }); }} />
+          <span className="tc-sm-not">Genel stoklu (aparat) emir için; kartın SmartES kodu değişmez.</span>
+          <Link className="tc-sg-baglanti" to="/malzemeler/yeni">Yeni malzeme aç</Link>
+        </div>
+      )}
+      {yetkiler.al && g.yokSayildi === null && (
+        <div className="tc-se-bagla">
+          <Dugme tur="birincil" simge="download" yukleniyor={al.isPending} onClick={() => { al.mutate({ grup: g.grup, elle: elleListe, malzemeId: alimKarti?.id ?? null }); }}>
+            {elleListe.length > 0 ? 'Elle bağla ve CORE’a al' : alimKarti !== null ? 'Seçilen kartla CORE’a al' : 'CORE’a al'}
           </Dugme>
           <span className="tc-sm-not">Eksik varsa emir açılmaz; nedeni burada güncellenir.</span>
+        </div>
+      )}
+      {yetkiler.al && g.yokSayildi === null && (
+        <div className="tc-se-bagla">
+          <Girdi etiket="Yok sayma gerekçesi" value={gerekce} maxLength={500} onChange={(o) => { gerekceYaz(o.target.value); }} />
+          <Dugme simge="x" disabled={gerekce.trim() === ''} yukleniyor={karar.isPending} onClick={() => { karar.mutate({ grup: g.grup, tur: 'yok-say', gerekce: gerekce.trim() }); }}>Yok say</Dugme>
+          <span className="tc-sm-not">Yok sayılan emir turda alınmaz; “Yok sayılan” süzgecinde durur, geri alınabilir.</span>
         </div>
       )}
       <Tablo etiket={`${g.grup} operasyonları ve rota adımları`} kip="uyarlanir" sutunlar={sutunlar} satirlar={g.satirlar} satirAnahtari={(s) => s.smartesId} bosMesaj="Satır yok." />
@@ -178,13 +218,16 @@ function GrupAyrintisi({ g, yetkiler, kapat }: { g: Grup; yetkiler: { kart: bool
 const IZGARA = 'smartes-eksik-emirler';
 type Cip = { deger: string; baslik: string; uyar: (g: Grup) => boolean };
 const ilkEksik = (g: Grup): string => g.eksikler[0]?.split(':')[0] ?? '';
+// 4584: yok sayılan grup yalnız kendi süzgecinde (Hepsi'ye ve eksik süzgeçlerine girmez).
+const bekleyen = (f: (g: Grup) => boolean) => (g: Grup) => g.yokSayildi === null && f(g);
 const CIPLER: readonly Cip[] = [
-  { deger: '', baslik: 'Hepsi', uyar: () => true },
-  { deger: 'sirada', baslik: 'Sırada', uyar: (g) => g.eksikler.length === 0 },
-  { deger: 'kart', baslik: 'Kart', uyar: (g) => ['stok-yok', 'kart-yok', 'kart-ad', 'kart-farkli'].includes(ilkEksik(g)) },
-  { deger: 'rota', baslik: 'Rota ve operasyon', uyar: (g) => ['operasyon-kodu', 'operasyon-tipi', 'rota-yok', 'rota-adimi', 'parca-is-emri'].includes(ilkEksik(g)) },
-  { deger: 'core', baslik: 'CORE emri', uyar: (g) => ['core-acik-emir', 'core-grubu', 'emir-acik', 'bag-koptu'].includes(ilkEksik(g)) },
-  { deger: 'diger', baslik: 'Diğer', uyar: (g) => g.eksikler.length > 0 && !['kart', 'rota', 'core'].some((d) => CIPLER.find((c) => c.deger === d)!.uyar(g)) },
+  { deger: '', baslik: 'Hepsi', uyar: bekleyen(() => true) },
+  { deger: 'sirada', baslik: 'Sırada', uyar: bekleyen((g) => g.eksikler.length === 0) },
+  { deger: 'kart', baslik: 'Kart', uyar: bekleyen((g) => ['stok-yok', 'kart-yok', 'kart-ad', 'kart-farkli'].includes(ilkEksik(g))) },
+  { deger: 'rota', baslik: 'Rota ve operasyon', uyar: bekleyen((g) => ['operasyon-kodu', 'operasyon-tipi', 'rota-yok', 'rota-adimi', 'parca-is-emri'].includes(ilkEksik(g))) },
+  { deger: 'core', baslik: 'CORE emri', uyar: bekleyen((g) => ['core-acik-emir', 'core-grubu', 'emir-acik', 'bag-koptu'].includes(ilkEksik(g))) },
+  { deger: 'diger', baslik: 'Diğer', uyar: bekleyen((g) => g.eksikler.length > 0 && !['kart', 'rota', 'core'].some((d) => CIPLER.find((c) => c.deger === d)!.uyar(g))) },
+  { deger: 'yok-say', baslik: 'Yok sayılan', uyar: (g) => g.yokSayildi !== null },
 ];
 const ISO = (iso: string | null): number | null => (iso === null ? null : new Date(iso).getTime());
 const yuzde = (n: number | null): string => (n === null ? YOK : `%${n.toLocaleString('tr-TR', { maximumFractionDigits: 0 })}`);
@@ -227,13 +270,15 @@ export function SmartesEksikTablosu() {
     ...(yetkiler.al ? [{
       // Kartta düğme etiketin yanına sığmaz (277'de etiket bölünüyordu): tam satıra iner.
       anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag' as const, csv: false as const, kartTamSatir: true,
-      hucre: (g: Grup) => (
+      hucre: (g: Grup) => (g.yokSayildi !== null ? null : (
         <Dugme simge="download" yukleniyor={al.isPending && al.variables.grup === g.grup} disabled={al.isPending}
           onClick={(o) => { o.stopPropagation(); al.mutate({ grup: g.grup, elle: [] }); }}>CORE’a al</Dugme>
-      ),
+      )),
     }] : []),
   ];
   const gruplar = tum.filter(secilenCip.uyar);
+  // Sayaç seçili süzgecin evrenine göre: yok sayılanlar yalnız kendi süzgecinde sayılır.
+  const taban = tum.filter((x) => (cip === 'yok-say') === (x.yokSayildi !== null)).length;
   const izgara = useIzgaraListesi({
     anahtar: IZGARA, sutunlar, satirlar: gruplar, siraDegeri: SIRA_DEGERLERI, degerListesi: true,
     arama: { etiket: 'SmartES emirlerinde ara', yerTutucu: 'Emir, takip, stok, operasyon, makine' },
@@ -266,12 +311,12 @@ export function SmartesEksikTablosu() {
               sol: (
                 <>
                   {cipler}
-                  <span className="tc-emir-sayac" role="status">{izgara.satirlar.length === tum.length ? `${String(tum.length)} SmartES emri` : `${String(izgara.satirlar.length)} / ${String(tum.length)} SmartES emri`}</span>
+                  <span className="tc-emir-sayac" role="status">{izgara.satirlar.length === taban ? `${String(taban)} SmartES emri` : `${String(izgara.satirlar.length)} / ${String(taban)} SmartES emri`}</span>
                 </>
               ),
               gorunum: izgara.gorunum, csv: { ad: 'smartes-eksik-emirler', satirlar: izgara.satirlar }, arama: izgara.arama,
             }}
-            {...(veri !== undefined && veri.toplam > veri.sayfaBoyu ? { sayfalama: { sayfa: veri.sayfa, sayfaBoyu: veri.sayfaBoyu, toplam: veri.toplam, degistir: sayfaYaz } } : {})}
+            {...(veri !== undefined && veri.toplam + veri.yokSayilan > veri.sayfaBoyu ? { sayfalama: { sayfa: veri.sayfa, sayfaBoyu: veri.sayfaBoyu, toplam: veri.toplam + veri.yokSayilan, degistir: sayfaYaz } } : {})}
           />
         )}
       <Pencere acik={g !== null} kapat={() => { seciliYaz(null); }} baslik={g === null ? 'SmartES' : `SmartES · ${g.grup}`} tur="yan" genis>

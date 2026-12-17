@@ -17,7 +17,7 @@ import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
 import { sahteSmartesAc } from './sahte-smartes.ts';
 import type { SahteSmartes } from './sahte-smartes.ts';
-import { alimTuru, gonderimTuru, rotaAdimCozucusuKaydet, smartesEmriAciciKaydet, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
+import { alimTuru, eksikGrubuKarari, gonderimTuru, rotaAdimCozucusuKaydet, smartesEmriAciciKaydet, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
 import type { TurOrtami } from './servis.ts';
 import { aynaYaz, tekGidenIsEmri } from './sorgular.ts';
 
@@ -229,6 +229,59 @@ describe('SmartES iş emri alımı (4531 D3, gerçek PostgreSQL)', () => {
     } finally {
       await o().sahip.sorgu('DELETE FROM smartes_is_emri WHERE smartes_id = ANY($1)', [[a, b]]);
     }
+  });
+
+  test('4584: genel stoklu grup CORE\'a al penceresinde elle seçilen kartla açılır; kartın SmartES kodu yazılmaz; kullanımda olmayan kart 422', async () => {
+    const kartK = await kartAc(null, 'ORN aparat parcasi');
+    await yururlugeAl(kartK, [tip.a]);
+    await aynaya({ takip: 'ORN-W84K', stok: 'ORN-9 - APARAT', op: 'TRX10' });
+    assert.ok((await tamam<{ tur: string }>(c.yazan, 'POST', '/smartes/eksik-emirler/ORN-W84K/al', { elle: [] })).tur === 'bekle', 'kartsız bekler');
+    const pasif = await kartAc(null, 'ORN pasif');
+    await o().sahip.sorgu("UPDATE malzeme_katalog_karti SET onay_durumu = 'pasif' WHERE no = $1", [pasif]);
+    const ret = await istek(c.yazan, 'POST', '/smartes/eksik-emirler/ORN-W84K/al', { elle: [], malzemeId: pasif });
+    assert.equal(ret.statusCode, 422, ret.body);
+    const r = await tamam<{ tur: string }>(c.yazan, 'POST', '/smartes/eksik-emirler/ORN-W84K/al', { elle: [], malzemeId: kartK });
+    assert.equal(r.tur, 'acildi');
+    assert.equal(await emirSayisi('ORN-W84K'), 1);
+    const kart = await o().sahip.tek<{ kod: string | null; malzeme: number }>(
+      "SELECT k.smartes_kodu AS kod, e.malzeme_no AS malzeme FROM malzeme_katalog_karti k, uretim_emri e WHERE k.no = $1 AND e.smartes_no = 'ORN-W84K'", [kartK]);
+    assert.deepEqual(kart, { kod: null, malzeme: kartK });
+  });
+
+  test('4584: Yok say gerekçe ister; yok sayılan grup turda ve CORE\'a al\'da alınmaz, ayrı sayılır; geri alınca tur açar; defter değişmez', async () => {
+    for (const op of ['TRX10', 'ORNFB10', 'TRX20']) await aynaya({ takip: 'ORN-W84Y', stok: 'ORN-SK-1', op });
+    const yol = '/smartes/eksik-emirler/ORN-W84Y';
+    assert.equal((await istek(c.yazan, 'POST', `${yol}/yok-say`, { gerekce: '  ' })).statusCode, 400);
+    await tamam(c.yazan, 'POST', `${yol}/yok-say`, { gerekce: 'ORN deneme parcasi' });
+    assert.equal((await istek(c.yazan, 'POST', `${yol}/yok-say`, { gerekce: 'ORN ikinci' })).statusCode, 409, 'ayni karar iki kez yazilmaz');
+    await alimTuru(o().vt, ortami());
+    assert.equal(await emirSayisi('ORN-W84Y'), 0, 'tur yok sayilan grubu almaz');
+    assert.equal((await istek(c.yazan, 'POST', `${yol}/al`, { elle: [] })).statusCode, 409);
+    const v = await tamam<{ toplam: number; yokSayilan: number; gruplar: { grup: string; yokSayildi: { gerekce: string; kisi: string | null } | null }[] }>(
+      c.yazan, 'GET', '/smartes/eksik-emirler?sayfaBoyu=100');
+    const y = v.gruplar.find((g) => g.grup === 'ORN-W84Y')?.yokSayildi;
+    assert.deepEqual([y?.gerekce, y?.kisi], ['ORN deneme parcasi', 'ORN yönetici']);
+    assert.equal(v.yokSayilan, 1);
+    assert.equal(v.toplam, v.gruplar.filter((g) => g.yokSayildi === null).length);
+    await assert.rejects(o().sahip.sorgu("UPDATE smartes_eksik_karari SET gerekce = 'x'"));
+    await tamam(c.yazan, 'POST', `${yol}/geri-al`, {});
+    assert.equal((await istek(c.yazan, 'POST', `${yol}/geri-al`, {})).statusCode, 409);
+    assert.equal(await acilanSayisi(), 1);
+    assert.equal(await emirSayisi('ORN-W84Y'), 1);
+  });
+
+  test('4584 (Risk): Yok say kilidi tutulurken CORE\'a al bekler, sonra yok sayılmış grubu açmaz', async () => {
+    for (const op of ['TRX10', 'ORNFB10', 'TRX20']) await aynaya({ takip: 'ORN-W84Z', stok: 'ORN-SK-1', op });
+    let al: Promise<{ statusCode: number }> | null = null;
+    let bitti = false;
+    await o().vt.tx(async (db) => {
+      await eksikGrubuKarari(db, yoneticiId, 'ORN-W84Z', 'yok-say', 'ORN kilit denemesi');
+      al = istek(c.yazan, 'POST', '/smartes/eksik-emirler/ORN-W84Z/al', { elle: [] }).then((r) => { bitti = true; return r; });
+      await new Promise((r) => setTimeout(r, 400));
+      assert.equal(bitti, false, 'kilit tutulurken al bekler');
+    });
+    assert.equal((await al!).statusCode, 409);
+    assert.equal(await emirSayisi('ORN-W84Z'), 0);
   });
 
   test('4583: sekme SmartES bilgilerini grup değeri olarak verir (tekil istasyon/makine, en çok üretilen ve ilerleme, en erken tarih, en geç güncelleme; pasif satır sayılmaz)', async () => {
