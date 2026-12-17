@@ -427,12 +427,19 @@ function kalemSatiri(k: Kalem, f: FormKagidi, s: KalemSatiri, ust: number): numb
   k.cizgi(SAYFA.yan, ust + h, SAYFA.yan + GOVDE_G, ust + h, 0.15, TABLO_CIZGI);
   return ust + h;
 }
+// Uzun tutar (para birimi aynı hücredeyse) kendi sütunundan sola taşar; etiketler en uzun tutarın solunda, aynı hizada biter (4586).
+function etiketSagi(k: Kalem, f: FormKagidi): number {
+  const xs = sutunX(f);
+  const n = f.toplamEtiketSutunu;
+  const sol = f.toplamlar.map((t) => (t.degerler[0] === undefined ? xs[n]! : xs[n + 1]! - 1.6 - gen(k.y.kalin, t.degerler[0], 9.6) - 1.4));
+  return Math.min(xs[n]!, ...sol);
+}
 function toplamSatiri(k: Kalem, f: FormKagidi, t: ToplamSatiri, ust: number, son: boolean): number {
   const xs = sutunX(f);
   const h = 7;
   const renk = t.vurgu ? MAVI : rgb(0x44 / 255, 0x44 / 255, 0x44 / 255);
   const n = f.toplamEtiketSutunu;
-  hizali(k, t.etiket, xs[0]!, xs[n]!, ust + 1.2, 9.6, 'sag', k.y.kalin, renk);
+  hizali(k, t.etiket, xs[0]!, etiketSagi(k, f), ust + 1.2, 9.6, 'sag', k.y.kalin, renk);
   t.degerler.forEach((d, j) => {
     const i = n + j;
     if (f.sutunlar[i]?.dolacak) { k.kutu(xs[i]!, ust + 0.25, xs[i + 1]! - xs[i]!, h - 0.25, { zemin: DOLACAK_HUCRE }); k.cizgi(xs[i]!, ust, xs[i]!, ust + h, 0.15, TABLO_CIZGI); }

@@ -4,7 +4,7 @@ import { inflateSync } from 'node:zlib';
 import { PDFArray, PDFDocument, PDFName, type PDFRawStream } from 'pdf-lib';
 import { formYaziTipleri, sunucuYaziTipleri } from './pdf/yazi-tipleri-oku.ts';
 import { ILK_ISTEK_FORMU_SABLONU, TEKLIF_FORMU_ENAZ_SATIR, istekFormunuReferansaUyarla, siparisEmriKagidi, teklifTalebiKagidi, type SiparisEmriAyari, type SiparisEmriGirdisi } from './satin-alma-belgeleri.ts';
-import { satinAlmaFormGorunumu, satinAlmaFormPdf, type CizimKaydi, type GorunumOgesi } from './satin-alma-form-pdf.ts';
+import { satinAlmaFormGorunumu, satinAlmaFormPdf, type CizimKaydi, type FormKagidi, type GorunumOgesi } from './satin-alma-form-pdf.ts';
 import type { TeklifTalebiGirdisi } from './satin-alma-belgeleri.ts';
 
 // 4441: referans form düzenindeki kâğıt. Çizim kaydı sayfa, konum (mm) ve kırmızı/kalın bilgisini verir; PDF'in kendisi pdf-lib ile okunur.
@@ -141,6 +141,26 @@ describe('satın alma formu PDF çizimi (4441)', () => {
     const cerceveler = kayit.flatMap((x) => (x.tur === 'cerceve' ? [x] : []));
     const not = cerceveler.find((x) => x.h === 17), kase = cerceveler.find((x) => x.h === 9), adSoyad = m.find((x) => x.metin === 'Ad Soyad / Unvan');
     assert.ok(not && kase && adSoyad && not.ust < kase.ust - 5 && Math.abs(not.ust - adSoyad.ust) < 3, JSON.stringify({ not, kase, adSoyad }));
+  });
+
+  test('4586: para birimiyle uzun tutar etiketin üstüne binmez; etiketler en uzun tutarın solunda aynı hizada biter', async () => {
+    const f: FormKagidi = {
+      belgeAdi: 'ORN', baslik: 'ORN', bant: { dokNo: '', revTarihi: '', revNo: '', gizlilik: '', uyari: '' }, logo: null, kunye: [], giris: [],
+      sutunlar: [{ baslik: 'No', genislik: 60 }, { baslik: 'Birim fiyat', genislik: 25, hiza: 'sag' }, { baslik: 'Tutar', genislik: 15, hiza: 'sag' }],
+      satirlar: [{ hucreler: ['1', '20.000,00', '120.000,00'] }],
+      toplamEtiketSutunu: 2,
+      toplamlar: [{ etiket: 'Toplam (KDV hariç)', degerler: ['122.400.000,00 USD'] }, { etiket: 'KDV (%0)', degerler: ['0,00 USD'] }, { etiket: 'Genel toplam', degerler: ['122.400.000,00 USD'], vurgu: true }],
+      alt: [], devamAlt: '',
+    };
+    const metinler = (await satinAlmaFormGorunumu(f, await formYaziTipleri())).sayfalar.flat().flatMap((o) => (o.tur === 'metin' ? [o] : []));
+    const saglar = f.toplamlar.map((t) => {
+      const etiket = metinler.find((m) => m.metin === t.etiket);
+      const deger = metinler.find((m) => m.metin === t.degerler[0] && m.taban === etiket?.taban);
+      assert.ok(etiket && deger, t.etiket);
+      assert.ok(etiket.x + etiket.genislik < deger.x, `${t.etiket} tutara biniyor`);
+      return (etiket.x + etiket.genislik).toFixed(2);
+    });
+    assert.equal(new Set(saglar).size, 1, 'etiketler aynı hizada bitmeli');
   });
 
   test('yazı tipi: Carlito Türkçe harfleri taşır; okunamazsa Liberation Sans ile belge yine üretilir', async () => {
