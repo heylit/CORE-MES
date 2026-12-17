@@ -26,6 +26,10 @@ describe('Gantt ekseni', () => {
     for (const g of l) expect(g.en).toBeGreaterThanOrEqual(GUN_YAZISI);
     expect(gunIsaretleri(60, true, SAAT_ENI.A).map((g) => g.gun).slice(0, 2)).toEqual([0, 7]);
   });
+  it('yakın görünümde başlık her gün kalır, dar ekranda da seyrekleşmez (4567)', () => {
+    expect(gunIsaretleri(14, false, 0.5).map((g) => g.gun)).toEqual([...Array(14).keys()]);
+    expect(gunIsaretleri(7, false, 1).map((g) => g.gun)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+  });
   it('saat işaretleri günün içinde, uzakta hiç', () => {
     expect(saatIsaretleri(1, false, 10).map((s) => s.saat)).toEqual([4, 8, 12, 16, 20]);
     expect(saatIsaretleri(1, false, 4).map((s) => s.saat)).toEqual([8, 16]);
