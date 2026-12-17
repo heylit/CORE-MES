@@ -3,7 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { useLocation } from 'react-router-dom';
 import type { KucukResimlerCevabi } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import type { BitenEmirlerCevabi, Emir, EmirAyrintiCevabi, EmirlerCevabi, ParcaRevizyonlariCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import type { SmartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
+import type { EksikEmirlerCevabi, SmartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import { EmirAyrintisi } from './EmirAyrintisi.tsx';
 import { UretimEmirleri } from './UretimEmirleri.tsx';
 import { OKUYUCU, YAZAR, ac, json, sunucuKur } from './test-ortak.tsx';
@@ -398,7 +398,7 @@ describe('UretimEmirleri SmartES sütunu (3346)', () => {
     expect(hucre('EM-2').textContent).toBe('Yeniden denenecekOP 20 Freze · SmartES yanıt vermedi');
     expect(hucre('EM-4').textContent).toBe('—');
     expect(within(hucre('EM-4') as HTMLElement).getByLabelText(/eşlemesi yok/)).toBeTruthy();
-    expect(istekler.filter((i) => i.yol.startsWith('/smartes/')).map((i) => i.yol)).toEqual(['/smartes/emir-durumlari?emir=1,2,4']);
+    expect(istekler.filter((i) => i.yol.startsWith('/smartes/emir-durumlari')).map((i) => i.yol)).toEqual(['/smartes/emir-durumlari?emir=1,2,4']);
   });
   it('okunamazsa "Okunamadı"; Bitenler görünümünde sütun yok', async () => {
     sunucuKur(OKUYUCU, {
@@ -412,5 +412,32 @@ describe('UretimEmirleri SmartES sütunu (3346)', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Bitenler' }));
     await screen.findByText('Biten emir yok');
     expect(screen.queryByRole('columnheader', { name: 'SmartES' })).toBeNull();
+  });
+});
+
+// 4556: "SmartES'te eksik (n)" sekmesi; iş emri senkronu kapalıysa sekme yok, adresle de açılmaz.
+describe("UretimEmirleri SmartES'te eksik sekmesi (4556)", () => {
+  const grup = (no: string): EksikEmirlerCevabi['gruplar'][number] => ({
+    grup: no, stok: 'ORN-STK-1', stokAdi: 'ORN mil', kart: null, adet: 10, termin: null, eksikler: ['kart-yok'], rota: null,
+    satirlar: [{ smartesId: 1, no: `${no}-1`, operasyon: 'ORN-TRN10', istasyon: 'ORN-IST', makine: 'ORN-M01', uretilen: 0, bitti: false, opNo: null, eksikler: ['kart-yok'] }],
+  });
+  const eksik = (durum: 'acik' | 'kapali', gruplar: EksikEmirlerCevabi['gruplar']) => () => json(200, {
+    durum, toplam: gruplar.length, sayfa: 1, sayfaBoyu: 25, gruplar,
+  } satisfies EksikEmirlerCevabi);
+  it('senkron açıkken sekme sayıyla görünür ve grupları listeler', async () => {
+    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, liste([PLANLI])), 'GET /smartes/eksik-emirler': eksik('acik', [grup('ORN-T1'), grup('ORN-T2')]) });
+    ac(ekran, '/uretim-emirleri');
+    const sekme = await screen.findByRole('tab', { name: /SmartES’te eksik \(2\)/ });
+    fireEvent.click(sekme);
+    expect(await screen.findByText('ORN-T1-1')).toBeTruthy();
+    expect(screen.getAllByText('Kart bağlı değil').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'CORE’a al' })).toBeNull();
+  });
+  it('senkron kapalıyken sekme yok; adresteki görünüm açık emirlere düşer', async () => {
+    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, liste([PLANLI])), 'GET /smartes/eksik-emirler': eksik('kapali', []) });
+    ac(ekran, '/uretim-emirleri?gorunum=smartes');
+    await screen.findByText('EM-1');
+    await waitFor(() => { expect(screen.getAllByRole('tab')).toHaveLength(3); });
+    expect(screen.queryByRole('tab', { name: /SmartES/ })).toBeNull();
   });
 });
