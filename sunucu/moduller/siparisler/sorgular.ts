@@ -491,6 +491,10 @@ export function teklifGetir(db: Db, id: number): Promise<TeklifBaslikSatiri | nu
   return db.tek<TeklifBaslikSatiri>(`${TEKLIF_SECIMI} WHERE t.id = $1`, [id]);
 }
 
+export async function rfqMusteriNo(db: Db, rfqId: number): Promise<string | null> {
+  return (await db.tek<{ musteri_rfq_no: string | null }>('SELECT musteri_rfq_no FROM siparisler_rfq WHERE id = $1', [rfqId]))?.musteri_rfq_no ?? null;
+}
+
 export interface KilitliTeklif {
   no: string; durum: TeklifDurumu; firma_id: number; firma_kodu: string | null; para_birimi: string; olusturan_id: number; arsivde: boolean; surum: number;
   kabul_surumu: number | null; siparis_id: number | null;

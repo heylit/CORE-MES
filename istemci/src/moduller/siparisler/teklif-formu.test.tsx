@@ -45,7 +45,7 @@ const AYAR = {
 } satisfies TeklifFormuCevabi;
 const FORM_VERISI = {
   musteri: { ad: 'Deneme Musteri A', adres: 'Deneme Mah.\nDeneme İl', vergiDairesi: 'Deneme VD', vergiNo: '2' },
-  araToplam: '400.00', iskontoTutari: '40.00', kdvHaric: '360.00', kdvOrani: '20', kdvTutari: '72.00', genelToplam: '432.00', metin: null,
+  araToplam: '400.00', iskontoTutari: '40.00', kdvHaric: '360.00', kdvOrani: '20', kdvTutari: '72.00', genelToplam: '432.00', metin: null, hazirlayan: 'Deneme Hazirlayan', musteriReferansi: null,
 } satisfies TeklifFormuVerisiCevabi;
 const SURUM = {
   surumNo: 1, iskontoOrani: '10.00', teslimGun: 14, terminTarihi: null, odemeKosulu: '30 gün', gecerlilik: '2026-11-01', aciklama: null, olusturma: '2026-10-02T09:00:00+03:00',
@@ -137,16 +137,17 @@ describe('Teklif formu kâğıdı', () => {
     return ad?.tur === 'ad' ? ad.metin : undefined;
   };
 
-  it('boş giriş ve şart basılmaz, onay alanları imza adı boşken de basılır; iskontosuz teklifte ara toplam ve iskonto satırı yoktur', () => {
+  it('boş giriş ve şart basılmaz, onay alanları imza adı boşken de basılır; iskontosuz teklifte iskonto yazısı yoktur', () => {
     const k = kagit({ ...ICERIK, giris: '', sartlar: [], imza1: '', imza2: '' });
     const metin = kagitMetinleri(k);
     expect(k.giris.some((b) => b.tur === 'paragraf')).toBe(false);
     expect(metin).not.toContain('Teklif şartları');
-    expect(k.toplamlar.map((t) => t.etiket)).not.toContain('Ara toplam');
-    expect(k.sutunlar.map((s) => s.baslik)).not.toContain('İskontolu');
+    expect(k.toplamlar.map((t) => t.etiket)).toEqual(['Ara toplam', 'KDV (%20)', 'Genel toplam']);
+    expect(k.satirlar[0]?.altlar).toBeUndefined();
     expect(k.toplamlar.at(-1)).toMatchObject({ vurgu: true, degerler: ['12,00', 'TRY'] });
     // 4422: EkoTiger düzeninde üç imza kutusu imza adı boşken de basılır (onaylayan iskonto onayı yoksa tire); boş vergi dairesi basılmaz.
-    expect(basliklar(k.alt)).toEqual(['Hazırlayan', 'Onaylayan', 'Müşteri onayı']);
+    // 4575: açıklama kutusu boşken de basılır (referans form).
+    expect(basliklar(k.alt)).toEqual(['Açıklama', 'Hazırlayan', 'Onaylayan', 'Müşteri onayı']);
     expect(imzaAdi(k, 'Onaylayan')).toBe('—');
     expect(metin.some((m) => m.includes('Vergi dairesi'))).toBe(false);
     // Ödeme koşulu yoksa satır basılmaz; para birimi kalır.
@@ -155,7 +156,7 @@ describe('Teklif formu kâğıdı', () => {
 
   it('doküman kutusu bantta yalnız doluyken; firma bilgisi "Teklifi veren" kutusunda; kod yalnız kodlu kalemde, birim ayrı sütunda büyük harfle', () => {
     const bos = kagit(ICERIK);
-    expect(bos.bant).toMatchObject({ dokNo: '', revTarihi: '', revNo: '' });
+    expect(bos.bant).toMatchObject({ dokNo: '—', revTarihi: '', revNo: '' });
     expect(kagitMetinleri(bos)).toContain('Deneme adres');
     expect(bos.sutunlar.map((s) => s.baslik)).toContain('Açıklama');
     expect(bos.sutunlar.map((s) => s.baslik)).toContain('Birim');
@@ -163,18 +164,21 @@ describe('Teklif formu kâğıdı', () => {
     const kodlu = { ...veri, satirlar: [{ ...veri.satirlar[0]!, kod: 'ORN-001', birim: 'adet' }] };
     const k = kagit({ ...ICERIK, belge }, kodlu);
     expect(k.bant).toMatchObject({ dokNo: 'ORN-F-01', revTarihi: '', revNo: '0' });
-    expect(k.sutunlar.map((s) => s.baslik)).toContain('Açıklama / Kod');
+    expect(k.sutunlar.map((s) => s.baslik)).toContain('Malzeme / hizmet tanımı ve kodu');
     expect(k.satirlar[0]?.hucreler).toContainEqual({ ad: 'Deneme kalem', kod: 'ORN-001' });
     expect(k.satirlar[0]?.hucreler).toContain('ADET');
   });
 
-  it('4457: firma bilgisi boşsa "Teklifi veren" kutusu ve alt satırdaki "oluşturan" cümlesi basılmaz; başlık gibi yazılmış hazırlayan adı firmaya düşer', () => {
+  it('4575: "Teklifi veren" kutusu firma bilgisi boşken de basılır (ünvan yerine tire); alt uyarı ünvansız "kurum" der; hazırlayan kişi adıdır', () => {
     const bos = teklifKagidi({ dil: 'tr', icerik: ICERIK, kurum: { unvan: '', adres: '', telefon: '', eposta: '', vergi: '' }, logo: null, veri });
-    expect(kagitMetinleri(bos)).not.toContain('Teklifi veren');
-    expect(bos.bant.uyari).toBe('TK-1 · Sürüm 2 · KONTROLSÜZ KOPYA');
-    const k = kagit(ICERIK);
-    expect(k.bant.uyari.startsWith('Bu doküman Deneme Kurum A.Ş. tarafından oluşturulmuştur. TK-1')).toBe(true);
-    expect(imzaAdi(k, 'Hazırlayan')).toBe('Deneme Kurum A.Ş.');
+    const m = kagitMetinleri(bos);
+    expect(m).toContain('Teklifi veren');
+    expect(m).toContain('—');
+    expect(bos.bant.uyari.startsWith('Bu doküman, kurum tarafından oluşturulmuştur. Bu dokümanın tamamı veya bir kısmı kurumun izni')).toBe(true);
+    const k = kagit(ICERIK, { ...veri, hazirlayan: 'Deneme Kisi H' });
+    expect(k.bant.uyari.startsWith('Bu doküman, Deneme Kurum A.Ş. tarafından oluşturulmuştur.')).toBe(true);
+    expect(imzaAdi(k, 'Hazırlayan')).toBe('Deneme Kisi H');
+    expect(imzaAdi(kagit(ICERIK), 'Hazırlayan')).toBe('—');
   });
 
   it('3400-3: yerlilik sütunu yalnız oranı olan kalem varken basılır; oransız kalemde hücre boştur', () => {
@@ -191,9 +195,9 @@ describe('Teklif formu kâğıdı', () => {
     const metin = kagitMetinleri(k);
     expect(k.toplamlar.at(-1)).toMatchObject({ etiket: 'Grand total', degerler: ['12.00', 'TRY'] });
     expect(metin).toContain('Dear Deneme Kisi, TK-1');
-    // 3356: imza başlıkları şablon diliyle; eski şablonun başlık gibi yazılmış imza adı ('Müşteri onayı') tekrar basılmaz, müşteri firması basılır.
+    // 3356: imza başlıkları şablon diliyle; eski şablonun başlık gibi yazılmış imza adı ('Müşteri onayı') tekrar basılmaz. 4575: müşteri onayında ad boştur.
     expect(basliklar(k.alt).slice(-3)).toEqual(['Prepared by', 'Approved by', 'Customer approval']);
-    expect(imzaAdi(k, 'Customer approval')).toBe('Deneme Musteri');
+    expect(imzaAdi(k, 'Customer approval')).toBe(' ');
     expect(metin).not.toContain('Müşteri onayı');
     expect(k.bant.gizlilik).toBe('UNCLASSIFIED');
     expect(metin).toContain('Tax office: Deneme VD');
@@ -214,18 +218,18 @@ describe('4422 EkoTiger düzeni', () => {
   it('bölüm sırası; KDV ve teslim satırda; onaylayan iskonto onayını veren; gizlilik ve kontrolsüz kopya basılır', () => {
     const k = kagit(ICERIK, { ...veri, onaylayan: 'ORN Kisi A' });
     expect(k.giris.flatMap((b) => (b.tur === 'kutular' ? b.kutular.map((x) => x.baslik) : []))).toEqual(['Müşteri', 'Teklifi veren', 'Ödeme ve fiyat', 'Teslimat ve referans']);
-    expect(k.sutunlar.map((s) => s.baslik)).toEqual(['No', 'Açıklama / Kod', 'Miktar', 'Birim', 'Birim fiyat', 'KDV %', 'Tutar', 'Teslim']);
+    expect(k.sutunlar.map((s) => s.baslik)).toEqual(['No', 'Malzeme / hizmet tanımı ve kodu', 'Miktar', 'Birim', 'Birim fiyat', 'KDV %', 'Tutar', 'Teslim tarihi']);
     expect(k.satirlar[0]?.hucreler).toEqual(['1', { ad: 'ORN kalem', kod: 'ORN-K-1' }, '3', 'ADET', '10,00', '20', '30,00', '30 gün']);
     expect(k.toplamlar.at(-1)?.degerler).toEqual(['36,00', 'EUR']);
     expect(kagitMetinleri(k)).toContain('ORN Kisi A');
     expect(k.bant.gizlilik).toBe('TASNİF DIŞI');
-    expect(k.bant.uyari).toMatch(/TK-9 · Sürüm 1 · KONTROLSÜZ KOPYA$/);
+    expect(k.bant.uyari).toContain('KONTROLSÜZ KOPYA');
   });
 
   it('termin varsa satırda termin; gizlenen teslim alanları sütunu kaldırır; KDV oranı yoksa (toplam yok) sütun yok', () => {
     expect(kagit(ICERIK, { ...veri, terminTarihi: '2027-01-15' }).satirlar[0]?.hucreler.at(-1)).toBe('15.01.2027');
     const k = kagit({ ...ICERIK, alanlar: { kosulTeslim: { durum: 'gizli' }, kosulTermin: { durum: 'gizli' } } }, { ...veri, toplam: null });
-    expect(k.sutunlar.map((s) => s.baslik)).not.toContain('Teslim');
+    expect(k.sutunlar.map((s) => s.baslik)).not.toContain('Teslim tarihi');
     expect(k.sutunlar.map((s) => s.baslik)).not.toContain('KDV %');
     expect(k.toplamlar).toEqual([]);
   });
@@ -233,11 +237,11 @@ describe('4422 EkoTiger düzeni', () => {
   it('gizlilik derecesi ve alt uyarı şablondan gelir; boş ya da boşluksa dilin varsayılanı (Test bakışı madde 9)', () => {
     let k = kagit({ ...ICERIK, gizlilik: 'ORN HİZMETE ÖZEL', uyari: 'ORN BASILI KOPYA' });
     expect(k.bant.gizlilik).toBe('ORN HİZMETE ÖZEL');
-    expect(k.bant.uyari).toMatch(/ORN BASILI KOPYA$/);
+    expect(k.bant.uyari).toBe('ORN BASILI KOPYA');
     expect(k.bant.uyari).not.toContain('KONTROLSÜZ KOPYA');
     k = kagit({ ...ICERIK, gizlilik: '  ', uyari: '' }, veri, 'en');
     expect(k.bant.gizlilik).toBe('UNCLASSIFIED');
-    expect(k.bant.uyari.endsWith(FORM_SOZLERI.en.kontrolsuzKopya)).toBe(true);
+    expect(k.bant.uyari).toContain(FORM_SOZLERI.en.kontrolsuzKopya);
   });
 });
 

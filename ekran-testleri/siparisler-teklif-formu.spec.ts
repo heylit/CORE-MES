@@ -71,7 +71,7 @@ test('Teklif formu: satış hesabı şablonla formu açar, toplamlar ve kâğıt
   const d = await indirme;
   expect(d.suggestedFilename()).toBe(`${t.no}-S1.pdf`);
   const metin = await pdfMetni(readFileSync(await d.path()));
-  for (const m of ['ORN Vergi Dairesi', '480,00', 'HAZIRLAYAN', 'ONAYLAYAN', 'MÜŞTERİ ONAYI', 'KDV %', 'KONTROLSÜZ KOPYA', 'TASNİF DIŞI']) expect(metin, m).toContain(m);
+  for (const m of ['ORN Vergi Dairesi', '480,00', 'TEKLİFİ VEREN', 'Müşteri referansı', 'HAZIRLAYAN', 'ONAYLAYAN', 'MÜŞTERİ ONAYI', 'KDV %', 'KONTROLSÜZ KOPYA', 'TASNİF DIŞI']) expect(metin, m).toContain(m);
 
   // Teklifi yazan metni pencerede düzenler; 1100 pikselden dar ekranda Düzenle ve Ön izleme sekmedir. Kaydetmeden yazma yoktur.
   const once = await sayfa1.getAttribute('src');

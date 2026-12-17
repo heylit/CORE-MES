@@ -87,9 +87,10 @@ export const FORM_ALAN_TANIMLARI: readonly AlanTanimi[] = [
   a('sutunKod', 'Kalem sütunları', 'kod', 'serbest'), a('sutunAciklama', 'Kalem sütunları', 'aciklama', 'serbest'), a('sutunMiktar', 'Kalem sütunları', 'miktar'),
   a('sutunBirim', 'Kalem sütunları', 'birim', 'serbest'), a('sutunYerlilik', 'Kalem sütunları', 'yerlilik'), a('sutunBirimFiyat', 'Kalem sütunları', 'birimFiyat'),
   a('sutunIskontolu', 'Kalem sütunları', 'iskontolu'), a('sutunTutar', 'Kalem sütunları', 'tutar'),
-  a('toplamAra', 'Toplamlar', 'ara'), a('toplamIskonto', 'Toplamlar', 'iskonto'), a('toplamKdvHaric', 'Toplamlar', 'kdvHaric'), a('toplamKdv', 'Toplamlar', 'kdv'),
+  // 4575: referans formda iskonto ve KDV hariç toplam satırı, teslimat kutusunda geçerlilik yok; bu anahtarlar eski formlarda kalır, basılmaz.
+  a('toplamAra', 'Toplamlar', 'ara'), a('toplamKdv', 'Toplamlar', 'kdv'),
   a('toplamGenel', 'Toplamlar', 'genel'),
-  a('kosulTeslim', 'Teslim ve ödeme', 'teslimTarihi'), a('kosulTermin', 'Teslim ve ödeme', 'termin'), a('kosulOdeme', 'Teslim ve ödeme', 'odemePlani'), a('kosulGecerlilik', 'Teslim ve ödeme', 'gecerlilik'),
+  a('kosulTeslim', 'Teslim ve ödeme', 'teslimTarihi'), a('kosulTermin', 'Teslim ve ödeme', 'termin'), a('kosulOdeme', 'Teslim ve ödeme', 'odemePlani'),
   a('imzaFirma', 'İmzalar', 'hazirlayan', 'serbest'), a('imzaMusteri', 'İmzalar', 'musteriOnayiKisa', 'serbest'),
 ];
 export const FORM_ALAN_BOLUMLERI: readonly AlanBolumu[] = ['Müşteri', 'Teklif', 'Kalem sütunları', 'Toplamlar', 'Teslim ve ödeme', 'İmzalar'];
