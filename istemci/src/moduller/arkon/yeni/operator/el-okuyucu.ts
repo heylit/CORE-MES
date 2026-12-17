@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { kodTuru, okutmaDuzelt } from '#paylasilan/kod-sozlugu.ts';
+import { KOD_ONEKI, kodTuru, okutmaDuzelt } from '#paylasilan/kod-sozlugu.ts';
+import { cm1Coz } from '#paylasilan/etiket-kodu.ts';
 
 // 1337 a: el okuyucu klavye gibi yazar ve Enter ile bitirir. Terminal kod alanı odakta olmasa da onu dinler; dokunmatik ekranda
 // odaksız kalan alana yazılan okutma kaybolmasın. Okuyucuyu insan yazısından ayıran hızdır: tuşlar arası kısa, kod en az üç karakter.
@@ -24,15 +25,34 @@ export function tusEkle(d: OkuyucuDurumu, tus: string, zaman: number): { durum: 
 // karşılaştırılır; alma ve teslim yine üst çubuktaki Okut panelindedir.
 // Önek ve biçim paylasilan/kod-sozlugu.ts ile aynıdır (test eşliği sabitler); okutma buraya `okutmaDuzelt`ten geçmiş gelir.
 // 4404 D5: malzeme etiketi (TS) yalnız iş başlatma penceresinde karta çevrilir (sunucu çözer); başka yerde kart değildir.
-export type TerminalOkutmasi = { tur: 'kart'; kartId: number } | { tur: 'teslim'; kod: string } | { tur: 'etiket'; kod: string } | { tur: 'baska'; kod: string };
+// 4595 a: üretim etiketi (4570; özet kodun kimliği malzeme, UE alanı emir) işi açar: emrin bu istasyondaki refakat kaydına çevrilir.
+export type TerminalOkutmasi = { tur: 'kart'; kartId: number } | { tur: 'teslim'; kod: string } | { tur: 'uretim'; emirId: number; lotNo: string | null; kod: string }
+  | { tur: 'etiket'; kod: string } | { tur: 'baska'; kod: string };
 export function terminalOkutmasi(ham: string): TerminalOkutmasi {
+  const ozet = cm1Coz(ham);
+  const ue = ozet?.kimlik.anahtar === KOD_ONEKI.malzeme ? ozet.alanlar.find((a) => a.anahtar === 'UE')?.deger : undefined;
+  if (ozet && ue !== undefined && /^\d{1,9}$/.test(ue)) {
+    return { tur: 'uretim', emirId: Number(ue), lotNo: ozet.alanlar.find((a) => a.anahtar === 'LOT')?.deger ?? null, kod: ham.trim() };
+  }
   // Basılı kart özet kod (CM1/RP:12/...) taşır; çıplak RP:12 ve elle yazılan da aynı sözlükten geçer.
   const t = kodTuru(ham);
   if (t.tur === 'refakat-partisi') return { tur: 'kart', kartId: Number(t.deger) };
   if (t.tur === 'teslim') return { tur: 'teslim', kod: ham.trim() };
   return t.tur === 'lot' || t.tur === 'malzeme' ? { tur: 'etiket', kod: ham.trim() } : { tur: 'baska', kod: ham.trim() };
 }
-export const KART_DEGIL_ILETISI = 'Refakat kartı değil; malzeme ve lot üst çubuktaki Okut panelinde okutulur';
+// Üretim etiketinin kaydı: emrin, lotu etiketteki lot olan kaydı; lotsuz etikette emrin tek kaydı. Burada malzemesi olan öne geçer.
+// Birden çok aday kalırsa (lotsuz etiket, çok kayıt) null: hangisi olduğu etiketten bilinmez.
+export function uretimEtiketiKarti<K extends { uretimEmriId?: number; lotNo?: string | null; istasyondaSatirVar?: boolean }>(
+  t: { emirId: number; lotNo: string | null }, kartlar: readonly K[],
+): K | null {
+  const emrin = kartlar.filter((k) => k.uretimEmriId === t.emirId);
+  const adaylar = t.lotNo === null ? emrin : emrin.filter((k) => (k.lotNo ?? '').toUpperCase() === t.lotNo);
+  if (adaylar.length <= 1) return adaylar[0] ?? null;
+  const burada = adaylar.filter((k) => k.istasyondaSatirVar === true);
+  return burada.length === 1 ? burada[0]! : null;
+}
+export const URETIM_ETIKETI_KAYITSIZ = 'Bu üretim etiketinin emrinin bu istasyonda açık işi ya da refakat kaydı yok';
+export const KART_DEGIL_ILETISI = 'Malzeme etiketi ya da refakat kartı değil; malzeme ve lot üst çubuktaki Okut panelinde okutulur';
 export const KART_YOK_ILETISI = 'Bu kart bu istasyondaki işlerin kartı değil';
 
 const yaziAlani = (h: EventTarget | null): boolean =>

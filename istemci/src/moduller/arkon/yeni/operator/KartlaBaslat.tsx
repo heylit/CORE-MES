@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { CokSatir, Dugme, Girdi, Pencere } from '../../../../ortak/arayuz/index.ts';
 import { istasyondakiKartlar, kartDoldu, type RefakatKarti } from '../../../../../../arkon/web/src/data/refakat-karti.ts';
-import { terminalOkutmasi } from './el-okuyucu.ts';
+import { terminalOkutmasi, URETIM_ETIKETI_KAYITSIZ, uretimEtiketiKarti } from './el-okuyucu.ts';
 import { YetkiliCagir } from './YetkiliCagir.tsx';
 
 // 3337-2 a: iş adımı refakat kaydıyla başlar. 4595 a: istasyonda teslim alınmış tek malzeme varsa pencere açılmaz (Operator); yoksa
@@ -11,7 +11,7 @@ export const KARTSIZ_BASLATMA_ISLEMI = 'uretim-emirleri.kartsiz-baslat';
 export const GEREKCE_AZAMI = 500;
 export const ETIKET_BAGLANTISIZ = 'Bağlantı yok; malzeme etiketi çözülemiyor, refakat kartı varsa onu okutun.';
 export const ETIKET_BU_ISTE_YOK = 'Malzeme etiketi bu işte kullanılamıyor; refakat kartı varsa onu okutun.';
-type Kart = Pick<RefakatKarti, 'id' | 'etiket'>;
+type Kart = Pick<RefakatKarti, 'id' | 'etiket'> & Partial<Pick<RefakatKarti, 'uretimEmriId' | 'lotNo' | 'istasyondaSatirVar'>>;
 
 // 4595 a: emrin, malzemesi bu istasyonda teslim alınmış (bakiyesi burada) ve sınırı dolmamış kayıtları; okutmasız başlatma bunlarla olur.
 export const buradakiKartlar = (kartlar: readonly RefakatKarti[], emirId: number | null): RefakatKarti[] =>
@@ -46,6 +46,12 @@ export function KartlaBaslat({ is, kartlar, buradakiler = [], yetkili, kartla, k
   const [cozuluyor, cozuluyorYaz] = useState(false);
   const gonder = () => {
     const okutma = terminalOkutmasi(girdi.trim());
+    if (okutma.tur === 'uretim') {
+      const k = uretimEtiketiKarti(okutma, kartlar);
+      if (k === null) { hataYaz(URETIM_ETIKETI_KAYITSIZ); return; }
+      kartla(k.id);
+      return;
+    }
     if (okutma.tur === 'teslim') {
       if (teslimden === undefined) { hataYaz(ETIKET_BU_ISTE_YOK); return; }
       if (typeof navigator !== 'undefined' && navigator.onLine === false) { hataYaz(ETIKET_BAGLANTISIZ); return; }

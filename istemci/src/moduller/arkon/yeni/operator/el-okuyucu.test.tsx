@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/react';
-import { EN_KISA_KOD, OKUYUCU_BASI, TUS_ARALIGI_MS, terminalOkutmasi, tusEkle, useElOkuyucu, type OkuyucuDurumu } from './el-okuyucu.ts';
+import { EN_KISA_KOD, OKUYUCU_BASI, TUS_ARALIGI_MS, terminalOkutmasi, tusEkle, uretimEtiketiKarti, useElOkuyucu, type OkuyucuDurumu } from './el-okuyucu.ts';
 
 afterEach(cleanup);
 
@@ -62,6 +62,24 @@ function Deneme({ etkin, okundu }: { etkin: boolean; okundu: (k: string) => bool
   return <><input aria-label="alan" /><button type="button">dugme</button></>;
 }
 const okut = (hedef: Element, metin: string) => { for (const c of [...metin, 'Enter']) fireEvent.keyDown(hedef, { key: c }); };
+
+describe('4595 a: üretim etiketi işi açar', () => {
+  it('malzeme kimlikli, UE alanlı özet kod üretim etiketidir; UE alanı olmayan malzeme kodu girdi etiketi kalır', () => {
+    expect(terminalOkutmasi('CM1/MLZ:901/UE:8/ADT:40/OP:20/LOT:ORN-LT-1/BT:261217')).toEqual({ tur: 'uretim', emirId: 8, lotNo: 'ORN-LT-1', kod: 'CM1/MLZ:901/UE:8/ADT:40/OP:20/LOT:ORN-LT-1/BT:261217' });
+    expect(terminalOkutmasi('CM1/MLZ:901/UE:8/ADT:40')).toMatchObject({ tur: 'uretim', emirId: 8, lotNo: null });
+    expect(terminalOkutmasi('CM1/MLZ:901/SK:ORN-1').tur).toBe('etiket');
+    expect(terminalOkutmasi('CM1/MLZ:901/UE:abc').tur).toBe('etiket');
+  });
+  it('etiket emrin lotu eşleşen kaydına çevrilir; belirsizse null', () => {
+    const k = (id: number, uretimEmriId: number, lotNo: string | null, istasyondaSatirVar = false) => ({ id, uretimEmriId, lotNo, istasyondaSatirVar });
+    const l = [k(1, 8, 'ORN-LT-1'), k(2, 8, 'orn-lt-2'), k(3, 9, 'ORN-LT-1')];
+    expect(uretimEtiketiKarti({ emirId: 8, lotNo: 'ORN-LT-2' }, l)?.id).toBe(2);
+    expect(uretimEtiketiKarti({ emirId: 8, lotNo: 'ORN-LT-9' }, l)).toBeNull();
+    expect(uretimEtiketiKarti({ emirId: 9, lotNo: null }, l)?.id).toBe(3);
+    expect(uretimEtiketiKarti({ emirId: 8, lotNo: null }, l)).toBeNull();
+    expect(uretimEtiketiKarti({ emirId: 8, lotNo: null }, [k(1, 8, 'A'), k(2, 8, 'B', true)])?.id).toBe(2);
+  });
+});
 
 describe('useElOkuyucu', () => {
   it('fabrika ayarındaki okuyucunun Türkçe Q klavyede yazdığı "RPŞ37" terminale "RP:37" olarak gelir', () => {

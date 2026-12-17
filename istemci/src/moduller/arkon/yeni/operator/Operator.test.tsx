@@ -1085,6 +1085,17 @@ describe('A1 Üretim Terminali el okuyucu (1337 a)', () => {
     expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(false);
   }, 40000);
 
+  it('4595 a: okutulan üretim etiketi işi emrin lotu eşleşen kaydıyla açar', async () => {
+    kur();
+    arkonAc('/uretim-terminali');
+    const d = await ekran();
+    expect(await within(d).findByRole('heading', { name: /UE-DENEME-8/ })).toBeTruthy();
+    await waitFor(() => { expect(kartOkundu).toBe(true); }, { timeout: 10000 });
+    await new Promise((r) => setTimeout(r, 300));
+    okut('CM1/MLZ:901/UE:8/ADT:10/LOT:LT-1');
+    expect(await screen.findByText(/İş emri açıldı: UE-DENEME-8 · UE-DENEME-8-P4/, {}, { timeout: 10000 })).toBeTruthy();
+  }, 40000);
+
   it('4595 a: malzemesi bu istasyonda teslim alınmış işte Başlat etiket sormaz, o kayıtla başlar', async () => {
     const istekler = kur(true);
     arkonAc('/uretim-terminali');
@@ -1144,7 +1155,7 @@ describe('A1 Üretim Terminali el okuyucu (1337 a)', () => {
     await waitFor(() => { expect(kartOkundu).toBe(true); }, { timeout: 10000 });
     await new Promise((r) => setTimeout(r, 300));
     okut('LOT:LT-1');
-    expect(await screen.findByText(/Refakat kartı değil/, {}, { timeout: 10000 })).toBeTruthy();
+    expect(await screen.findByText(/Malzeme etiketi ya da refakat kartı değil/, {}, { timeout: 10000 })).toBeTruthy();
     okut('RP:99');
     expect(await screen.findByText(/Bu kart bu istasyondaki işlerin kartı değil/, {}, { timeout: 10000 })).toBeTruthy();
     expect(screen.queryByText(/İş emri açıldı/)).toBeNull();
@@ -1186,7 +1197,7 @@ describe('A1 Üretim Terminali el okuyucu (1337 a)', () => {
     await waitFor(() => { expect(kartOkundu).toBe(true); }, { timeout: 10000 });
     // Personel kartı biçimindeki kod el okuyucuda yok sayılır (kişi değiştirme yoluna bırakılır); pencerede söylenir.
     await pencereyeOkut('1234567890');
-    expect(await screen.findByText(/Refakat kartı değil/, {}, { timeout: 10000 })).toBeTruthy();
+    expect(await screen.findByText(/Malzeme etiketi ya da refakat kartı değil/, {}, { timeout: 10000 })).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: 'Malzeme etiketini okut' })).toBeNull();
     expect(screen.queryByText(/İş emri açıldı/)).toBeNull();
   }, 40000);
