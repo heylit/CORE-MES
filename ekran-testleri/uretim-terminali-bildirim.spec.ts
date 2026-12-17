@@ -32,7 +32,7 @@ async function kur(page: Page): Promise<void> {
   await page.route('**/api/arkon/is-emirleri/*/sahne', (r) => r.fulfill({ json: { sahne: null } }));
   await page.route('**/api/uretim-emirleri/9904/is-emirleri/*/sartnameler', (r) => r.fulfill({ json: { isEmriId: 0, sartnameler: [] } }));
   await page.route('**/api/stok/teslim-kutusu/is-malzemeleri*', (r) => r.fulfill({ json: { isler: [] } }));
-  await page.route('**/api/stok/teslim-kutusu/istasyon-sepetleri*', (r) => r.fulfill({ json: { gelen: { bekleyen: [], yolda: [] }, cikan: [] } }));
+  await page.route('**/api/stok/teslim-kutusu/istasyon-sepetleri*', (r) => r.fulfill({ json: { gelen: { bekleyen: [], yolda: [] }, cikan: [], edilen: [] } }));
 }
 
 const bildirimler = (page: Page) => page.locator('.tc-ay1-bp-bildirimler .tc-ay1-bp-bildirim').evaluateAll((l) => l.map((e) => e.getAttribute('aria-label') ?? ''));

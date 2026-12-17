@@ -28,6 +28,8 @@ export const logoBelgeIcerikSatiri = z.object({
   kdvOrani: tutar.nullable(),
   karsilanan: tutar.nullable(),
   siparisNo: z.string().nullable(),
+  // 4552: yalnız talep satırında, satırın açıklaması; eski yardımcıda yok.
+  aciklama: z.string().nullable().optional(),
 });
 export const logoBelgeIcerigi = z.object({
   tur: z.enum(LOGO_BELGE_ICERIK_TURLERI),

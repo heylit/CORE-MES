@@ -122,12 +122,11 @@ import { lotEslesmesi } from './lot-eslesmesi.ts';
 import { okutulanKoduCoz, useIsGirdileri, useTerminalKartOkutmasi } from '../../../stok/disari.ts';
 import { KartSecimi } from './KartSecimi.tsx';
 import { KARTSIZ_BASLATMA_ISLEMI, KartlaBaslat } from './KartlaBaslat.tsx';
-import { BitenSepet, SepetTupu, Sepetler } from './Sepetler.tsx';
+import { BitenSepet, SayacTupleri, Sepetler } from './Sepetler.tsx';
 import { UzakMod } from './UzakMod.tsx';
 import { baytiVar, hazirPdfGoruntusu, useCozulmus, useHazirVeri } from '../veri/dosyalar.ts';
 import { TezgahSeridi, ikiliOku } from '../../baglanti.ts';
 import { SayiPaneli } from './SayiPaneli.tsx';
-import { MalzemeGostergesi, UretimGostergesi } from './YanGostergeler.tsx';
 import { useEkranGorunur } from '../../../../ortak/rota/kalici.tsx';
 import type { Cagri, DurumParcasi, Gorev, GorevEylemi, Is, KontrolTakvimi, Meas, Pkg, Result, SampleRequest, Ton } from './tipler.ts';
 import './operator.css';
@@ -1751,17 +1750,10 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const sayac = (
     <>
     <div className="tc-ay1-sayac">
-      {/* 4052 a: sayı paneli; altında dört kutu (Elde, Gelecek, Üretilen, Teslim edilecek), boş işte ve önizlemede çizilmez. */}
+      {/* 4052 a, 4564 a: sayı paneli; altında iki tüp (Giren, Çıkan), boş işte ve önizlemede çizilmez. */}
       <div className="tc-sp-alan">
         <SayiPaneli is={o} etiket={kabulAdimi ? 'Kabul' : OT.cnt} birim={kabulAdimi ? 'adet' : OT.unit} cevrim={cevrim} {...(hataliSayisi === undefined ? {} : { hatali: hataliSayisi })} duzelt={eylemVar('sayim-duzelt') ? () => { if (iyiSayimOk('prod.fix')) ovYaz('num'); } : null} />
-        {o.empty || pv ? null : (
-          <div className="tc-sp-kutular">
-            <MalzemeGostergesi istasyon={MACHINE} emirId={tmiEmirId(o.pkg)} />
-            <SepetTupu istasyon={MACHINE} emirId={tmiEmirId(o.pkg)} urunKodu={o.pkg?.partNo || null} yon="gelen" hedef={Math.max(0, o.target - o.good)} />
-            <UretimGostergesi is={o} />
-            <SepetTupu istasyon={MACHINE} emirId={tmiEmirId(o.pkg)} urunKodu={o.pkg?.partNo || null} yon="cikan" hedef={o.target} />
-          </div>
-        )}
+        {o.empty || pv ? null : <SayacTupleri istasyon={MACHINE} emirId={tmiEmirId(o.pkg)} urunKodu={o.pkg?.partNo || null} hedef={o.target} />}
       </div>
       {/* 693: telefonda İyi +1 ve Hurda +1 alttaki eylem çubuğunda; sayacın altında yalnız düzeltme (−1) tuşları kalır. */}
       <SayimTuslari tuslar={dar && uretir ? tuslar.filter((t) => t.simge === 'minus' || t.simge === 'layers') : tuslar} />

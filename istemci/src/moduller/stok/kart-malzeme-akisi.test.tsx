@@ -36,7 +36,7 @@ const cikan = (x: Partial<IstasyonSepetiSatiri>): IstasyonSepetiSatiri => ({
   malzemeId: 901, kod: 'HM-1', ad: 'Deneme mil', partiId: 40, partiEtiketi: 'LT-000040', statuId: null, miktar: '10', yolda: '0', uretimEmriId: 1,
   getiren: null, gelis: null, koken: 'uretim', sonraki: { istasyonId: 4, kod: 'F2', ad: 'Freze 2', opNo: 30 }, sonrakiYok: null, ...x,
 });
-const sepetler = (x: Partial<IstasyonSepetleriCevabi>): IstasyonSepetleriCevabi => ({ istasyon: T1, gelen: { bekleyen: [], yolda: [] }, cikan: [], ...x });
+const sepetler = (x: Partial<IstasyonSepetleriCevabi>): IstasyonSepetleriCevabi => ({ istasyon: T1, gelen: { bekleyen: [], yolda: [] }, cikan: [], edilen: [], ...x });
 const GELEN: Teslim = {
   id: 501, no: 'TS-000501', malzemeId: 901, malzemeAd: 'Deneme mil', miktar: '10', partiId: 40, statuId: null, kaliteDurumu: 'serbest',
   kaynak: { konumId: 31, kod: 'IST-T1', ad: 'Torna 1', istasyonId: 3 }, hedef: { konumId: 41, kod: 'IST-F2', ad: 'Freze 2', istasyonId: 4 },

@@ -1,7 +1,7 @@
 import { expect, test } from './ortak.ts';
 import type { Page, Route } from '@playwright/test';
 
-// 4404: Üretim Terminali Teslim edilecek tüpünden "Etiket bas ve teslim et": teslim rotadaki sonraki yere açılır ve malzeme etiketi bu
+// 4404: Üretim Terminali Çıkan tüpünden "Etiket bas ve teslim et": teslim rotadaki sonraki yere açılır ve malzeme etiketi bu
 // cihazın yazıcısına bir kez basılır. Paket, sepet, teslim ve baskı cevapları tarayıcıda uydurulur (ORN-). 360, 768 ve 1280'de taşma yok.
 test.use({ hesap: 'ornek.operator1' });
 const paket = { id: 'orn-4404', no: 'IE-ORN-4404', opType: 'cnc', st: {}, partNo: 'ORN-FL-01', part: 'Ornek flans', rev: 'A', op: 'Op 10',
@@ -28,7 +28,7 @@ const yaziciSec = async (s: Page) => {
   await s.evaluate(() => localStorage.setItem('coremes.etiket-merkezi.cihaz-yazicisi', JSON.stringify({ teslim: { yaziciId: 1, yaziciAd: 'ORN-YAZICI-1', sablonAnahtar: 'teslim-100x50', sablonAd: 'Malzeme etiketi · teslim 100x50' } })));
 };
 
-test('4404: Teslim edilecek tüpünden Etiket bas ve teslim et teslimi açar ve malzeme etiketini bir kez basar', async ({ page, ag, ac }) => {
+test('4404: Çıkan tüpünden Etiket bas ve teslim et teslimi açar ve malzeme etiketini bir kez basar', async ({ page, ag, ac }) => {
   const gonderilen: unknown[] = [];
   const basilan: unknown[] = [];
   const yanit = (json: unknown) => (r: Route) => r.fulfill({ json });
@@ -42,7 +42,7 @@ test('4404: Teslim edilecek tüpünden Etiket bas ve teslim et teslimi açar ve 
   await page.route('**/api/arkon/is-emirleri/*/sahne', yanit({ sahne: null }));
   await page.route('**/api/uretim-emirleri/9904/is-emirleri/*/sartnameler', yanit({ isEmriId: 0, sartnameler: [] }));
   await page.route('**/api/stok/teslim-kutusu/is-malzemeleri*', yanit({ isler: [] }));
-  await page.route('**/api/stok/teslim-kutusu/istasyon-sepetleri*', yanit({ istasyon: { id: 1, kod: 'ORN-TORNA-1', ad: 'Örnek Torna 1' }, gelen: { bekleyen: [], yolda: [gelenTeslim] }, cikan: [cikanSatir] }));
+  await page.route('**/api/stok/teslim-kutusu/istasyon-sepetleri*', yanit({ istasyon: { id: 1, kod: 'ORN-TORNA-1', ad: 'Örnek Torna 1' }, gelen: { bekleyen: [], yolda: [gelenTeslim] }, cikan: [cikanSatir], edilen: [] }));
   await page.route('**/api/stok/teslimler/gonder', (r) => { gonderilen.push(r.request().postDataJSON()); return r.fulfill({ json: { teslim: yeniTeslim } }); });
   await page.route('**/api/stok/teslim-kutusu', yanit(kutu));
   // Operatöre etiket-merkezi.bas ayrı dilimle (D3y, rol izni göçü) verilir; bu dilim ondan bağımsız birleşebilsin diye izin oturum

@@ -23,6 +23,23 @@ namespace LogoYardimcisi
             var x = (Dictionary<string, object>)Dizi(c, "lines")[0];
             Esit(Malzeme, x["code"], "satır kodu");
             Esit(0m, Convert.ToDecimal(x["meetAmount"]), "karşılanan");
+            Esit(null, x["description"], "açıklamasız satır");
+        }
+
+        // 4552: talep satırının açıklaması "description" ile döner; sorgu açıklamalı ve açıklamasız (LINEEXP yoksa) iki biçimde salt SELECT'tir.
+        static void T_4552_talep_satiri_aciklamasi_doner()
+        {
+            var s = Logo();
+            var r = Ref(Talep(s, "TLP-ORN-21", 1));
+            s.Fisler.First(f => f.Ref == r).Satirlar[0].Aciklama = "ORN satir notu";
+            var c = C(s, "GET", "/api/Document/talep/" + r, null);
+            Esit(200, c.Durum, "okundu");
+            var x = (Dictionary<string, object>)Dizi(c, "lines")[0];
+            Esit("ORN satir notu", x["description"], "satır açıklaması");
+            var q = new Sorgular(7, 3);
+            Icerir(q.BelgeTalepSatirlari, "L.LINEEXP FROM LG_007_03_DEMANDLINE L");
+            Icerir(q.BelgeTalepSatirlariAciklamasiz, "NULL FROM LG_007_03_DEMANDLINE L");
+            Dogru(!q.BelgeTalepSatirlariAciklamasiz.Contains("LINEEXP"), "açıklamasız sorgu LINEEXP okumaz");
         }
 
         // 4540 (1): sistem veritabanı yazılırsa talep başlığı fişi açan kullanıcının adını o veritabanından okur; yazılmazsa başka veritabanına dokunmaz.
@@ -114,8 +131,10 @@ namespace LogoYardimcisi
         static void T_4464_satir_sorgulari_okuyucunun_bekledigi_sutun_sayisinda()
         {
             var q = new Sorgular(7, 3);
-            foreach (var sql in new[] { q.BelgeSiparisSatirlari, q.BelgeTeklifSatirlari, q.BelgeIrsaliyeSatirlari, q.BelgeFaturaSatirlari, q.BelgeTalepSatirlari })
+            foreach (var sql in new[] { q.BelgeSiparisSatirlari, q.BelgeTeklifSatirlari, q.BelgeIrsaliyeSatirlari, q.BelgeFaturaSatirlari })
                 Esit(15, SecimSutunu(sql), "belge içeriği satırı 15 sütun (s[0]..s[14]): " + sql);
+            foreach (var sql in new[] { q.BelgeTalepSatirlari, q.BelgeTalepSatirlariAciklamasiz })
+                Esit(16, SecimSutunu(sql), "talep satırı 16 sütun (s[15] açıklama, 4552): " + sql);
             Esit(16, SecimSutunu(new Sorgular(1, 1).SatisSiparisiSatirlari()), "satış siparişi satırı 16 sütun (s[0]..s[15])");
         }
 

@@ -1726,6 +1726,8 @@ export const istasyonSepetleriCevabi = z.object({
   istasyon: istasyonSepetiCevabi.shape.istasyon,
   gelen: z.object({ bekleyen: gelecekSepetCevabi.shape.satirlar, yolda: z.array(teslim) }),
   cikan: istasyonSepetiCevabi.shape.satirlar,
+  // 4564: emrin bu istasyondan teslim edilen miktarı malzeme başına (yoldaki ve alınan; red ve iptal sayılmaz). Terminal adet birimlileri toplar.
+  edilen: z.array(z.object({ malzemeId: z.number().int(), kod: z.string().nullable(), miktar: ondalikMetinSemasi })),
 });
 export type IstasyonSepetleriCevabi = z.output<typeof istasyonSepetleriCevabi>;
 export const sepettenCekGovdesi = z.object({
