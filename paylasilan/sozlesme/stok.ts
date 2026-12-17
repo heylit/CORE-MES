@@ -2235,6 +2235,15 @@ export const acilisSayimiCevabi = z.object({ oturum: acilisOturumu, satirlar: z.
 export type AcilisSayimiCevabi = z.output<typeof acilisSayimiCevabi>;
 export const acilisSatirCevabi = z.object({ oturum: acilisOturumu, satir: acilisSatiri });
 export type AcilisSatirCevabi = z.output<typeof acilisSatirCevabi>;
+// 4596: sayımda kart araması onay bekleyen (taslak, onayda) kartları da getirir: Logo'dan alınan kartın ikinci paleti de sayılır.
+export const acilisKartSorgusu = z.object({ q: z.string().trim().min(2).max(100) });
+export const acilisKarti = z.object({
+  id: z.number().int(), kod: z.string(), ad: z.string().nullable(), birim: z.string().nullable(), tur: z.enum(MALZEME_TURLERI),
+  onayBekliyor: z.boolean(),
+});
+export type AcilisKarti = z.output<typeof acilisKarti>;
+export const acilisKartlariCevabi = z.object({ kartlar: z.array(acilisKarti) });
+export type AcilisKartlariCevabi = z.output<typeof acilisKartlariCevabi>;
 
 // 3202 B: Fabrika Haritası raf sahnesi gözdeki malzemeleri gerçek biçimiyle çizer. Göz başına malzeme toplamı (bakiyeler malzemeye
 // göre toplanır, miktar numeric metin); ambalaj malzemenin ilk ambalajlı bakiyesindendir, yoksa null. Stoksuz göz cevapta yoktur.

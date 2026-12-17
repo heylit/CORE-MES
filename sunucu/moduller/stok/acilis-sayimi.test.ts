@@ -391,6 +391,23 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
     assert.deepEqual(await gozBakiyesi(k.no, g.id), []);
   });
 
+  test('D3: kart araması aktif ve onay bekleyen kartı getirir, pasif ve iptal kartı getirmez', async () => {
+    const aktif = await kart();
+    const taslak = await kart({ durum: 'taslak' });
+    const onayda = await kart({ durum: 'onayda' });
+    const pasif = await kart({ durum: 'pasif' });
+    const bul = async (k: { no: number; kod: string }) => {
+      const c = await istek<{ kartlar: { id: number; onayBekliyor: boolean }[] }>('depo', 'GET', `/stok/acilis-kartlari?q=${encodeURIComponent(k.kod)}`);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return c.govde.kartlar.find((x) => x.id === k.no);
+    };
+    assert.equal((await bul(aktif))?.onayBekliyor, false);
+    assert.equal((await bul(taslak))?.onayBekliyor, true);
+    assert.equal((await bul(onayda))?.onayBekliyor, true);
+    assert.equal(await bul(pasif), undefined);
+    assert.equal((await istek('depo', 'GET', '/stok/acilis-kartlari?q=x')).durum, 400);
+  });
+
   test('D3: palet etiketi malzeme etiketiyle basılır; köşede SAYIM ve palet, bekleyen palette KART ONAYI, iptal basılmaz', async () => {
     const d = await depo();
     const g = await d.goz();

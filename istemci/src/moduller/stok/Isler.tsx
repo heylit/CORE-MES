@@ -146,6 +146,7 @@ export function Isler() {
             { anahtar: 'seri', baslik: 'Seri liste okut', simge: 'list', sec: () => { void yonlendir('/stok/okut?kip=seri'); } },
             { anahtar: 'komut', baslik: 'Komut kartını bas', simge: 'printer', sec: () => hedefeGit({ pencere: 'komut-karti' }) },
             { anahtar: 'istekler', baslik: 'Malzeme istekleri ve toplama', simge: 'list', sec: () => hedefeGit({ pencere: 'istekler' }) },
+            ...(sayabilir ? [{ anahtar: 'acilis', baslik: 'Açılış sayımı (depoyu sıfırdan say)', simge: 'pallet' as const, sec: () => { void yonlendir('/stok/acilis-sayimi'); } }] : []),
             ...(sayimGorur ? [{ anahtar: 'sayimlar', baslik: 'Sayım düzeltme ve onaylar', simge: 'check' as const, sec: () => hedefeGit({ pencere: 'sayim' }) }] : []),
             ...(defterGorur ? [{ anahtar: 'defter', baslik: 'Defter farkları', simge: 'alert' as const, sec: () => { void yonlendir('/stok/malzemeler?gorunum=defter'); } }] : []),
             { anahtar: 'hareketler', baslik: 'Bütün hareketler', simge: 'sort', sec: () => { void yonlendir(yapilanAdresi('hareketler')); } },

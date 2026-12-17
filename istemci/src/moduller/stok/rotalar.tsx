@@ -1,5 +1,6 @@
 import { Navigate, useLocation, useParams } from 'react-router-dom';
 import type { ModulRotasi } from '../../ortak/rota/kesif.ts';
+import { AcilisSayimi } from './AcilisSayimi.tsx';
 import { DepoKonumlar } from './DepoKonumlar.tsx';
 import { Isler } from './Isler.tsx';
 import { Fis } from './Fis.tsx';
@@ -46,6 +47,7 @@ const altinaYonlen = (onek: string) => function AltinaYonlen() {
 export const rotalar: ModulRotasi[] = [
   { yol: '/stok', ekran: Isler },
   { yol: '/stok/okut', ekran: OkutYonlendir },
+  { yol: '/stok/acilis-sayimi', ekran: AcilisSayimi },
   { yol: '/stok/sepet', ekran: yonlen('/stok?pencere=transfer') },
   { yol: '/stok/fisler/:id', ekran: Fis },
   { yol: '/stok/hazirlik', ekran: yonlen('/stok?pencere=istekler') },

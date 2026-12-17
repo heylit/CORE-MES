@@ -3,14 +3,15 @@ import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import {
   ACILIS_SATIR_SINIRI, type AcilisOturumu, type AcilisSatirCevabi, type AcilisSatiri, type AcilisSatirKomutu, type AcilisSayimiCevabi, type AcilisSayimlariCevabi,
-  type MalzemeTuru,
+  type AcilisKartlariCevabi, type MalzemeTuru,
 } from '#paylasilan/sozlesme/stok.ts';
 import { numaraAl } from '../../ayarlar/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
-import { malzemeOzellikleri, malzemeOzetleri, sktTakipliKartlar } from '../../malzemeler/disari.ts';
+import { malzemeAra, malzemeOzellikleri, malzemeOzetleri, sktTakipliKartlar } from '../../malzemeler/disari.ts';
 import { acilisAciklamasi, ACILIS_IPTAL_OTURUM_KAPALI, ACILIS_KART_ONAYI_BEKLIYOR, ACILIS_LOT_TURU_DEGISTI, ACILIS_OTURUM_KAPALI, acilisKonumEngeli, baslangicSatirDenetimi, binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { tersCevir } from './hareket.ts';
+import { STOKLANIR_TURLER } from './malzeme.ts';
 import { bakiyeDegistir, belgeNo, hareket, korumali, partiyiNoylaAc } from './ortak.ts';
 import { bekleyenlereDagit } from './uretim.ts';
 
@@ -230,4 +231,12 @@ export async function acilisEtiketleri(db: Db, idler: readonly number[]): Promis
       ozellik: oz ? { kalite: oz.kalite ?? null, durum: oz.durum ?? null, islem: oz.islem ?? null, olcu: oz.olcu ?? null } : null,
     };
   });
+}
+
+// Sayımda kart araması: stoklanan türlerde aktif ve onay bekleyen (taslak, onayda) kartlar; pasif ve iptal kart sayılmaz (satır denetimi de reddeder).
+const ACILIS_KART_ARAMA_SINIRI = 12;
+export async function acilisKartlari(db: Db, q: string): Promise<AcilisKartlariCevabi> {
+  const r = await malzemeAra(db, { metin: q, turler: STOKLANIR_TURLER, yalnizAktif: false, sayfa: 1, sayfaBoyu: ACILIS_KART_ARAMA_SINIRI * 2 });
+  const kartlar = r.satirlar.filter((m) => m.onayDurumu === 'aktif' || m.onayDurumu === 'taslak' || m.onayDurumu === 'onayda').slice(0, ACILIS_KART_ARAMA_SINIRI);
+  return { kartlar: kartlar.map((m) => ({ id: m.id, kod: m.kod, ad: m.ad, birim: m.birim, tur: m.tur, onayBekliyor: m.onayDurumu !== 'aktif' })) };
 }
