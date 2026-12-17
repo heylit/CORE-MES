@@ -45,6 +45,8 @@ describe('4570 teslimsiz üretim etiketi', () => {
       expect(screen.queryByRole('button', { name: 'Etiket bas ve teslim et' })).toBeNull();
       fireEvent.change(adet, { target: { value: '400' } });
       expect(screen.getByText('En çok 399.')).toBeTruthy();
+      fireEvent.change(adet, { target: { value: '0' } });
+      expect(screen.getByText('Sıfırdan büyük olmalı; en çok 399.')).toBeTruthy();
       expect((screen.getByRole('button', { name: 'Etiket bas' }) as HTMLButtonElement).disabled).toBe(true);
       fireEvent.change(adet, { target: { value: '150' } });
       fireEvent.click(screen.getByRole('button', { name: 'Etiket bas' }));
