@@ -7,7 +7,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   argumanlariDogrula, damgaIhlaliMesaji, degisenleriTopla, depoyuDenetle, donguIhlali, donguleriBul, eskiDamgaliGocler, gocDamgasi,
-  ihlalleriBul, ihlalSatiri, katIhlalleri, KATMANLAR, modulKenarlari, modulSec, modulunDonguleri,
+  ihlalleriBul, ihlalSatiri, istekKimligiIhlalleri, katIhlalleri, KATMANLAR, korumaliUclariBul, modulKenarlari, modulSec, modulunDonguleri,
   tabandakiGocleriTopla, tabanSec, tarafSec, yolDenetimiBasligi, yolIhlaliMesaji, yolIhlalleri,
 } from './sinir-denetimi.ts';
 import type { Katmanlar, KaynakDosya } from './sinir-denetimi.ts';
@@ -1031,4 +1031,80 @@ test('katman tablosu: her modül tarafında bir kez geçer; gerçek depoda kat i
   }
   const { ihlaller } = await depoyuDenetle(fileURLToPath(new URL('../', import.meta.url)));
   assert.deepEqual(ihlaller.filter((i) => i.kural === 'g').map(ihlalSatiri), []);
+});
+
+// Kural n (4554): tekrar korumalı uca istemciden kimliksiz yazma. Uç listesi uclar.ts metninden okunur.
+const KORUMALI_UCLAR = `export const uclar = [
+  uc({
+    yontem: 'POST',
+    yol: '/logo-gecisi/malzeme-ekle',
+    yetki: 'malzemeler.yaz',
+    tekrarKorumali: true,
+    govde: g, cevap: c, isle: () => ({ eklenen: 1 }),
+  }),
+  uc({ yontem: 'POST', yol: '/hazirlik-maddeleri/:kod/degistir', yetki: 'x', tekrarKorumali: true, isle: () => null }),
+  uc({ yontem: 'POST', yol: \`\${KOK}/talepler/ac\`, yetki: 'x', tekrarKorumali: true, isle: () => null }),
+  ...(['uygula', 'yoksay'] as const).map((karar) => uc({ yontem: 'POST', yol: \`/emirler/:id/oneri/\${karar}\`, yetki: 'x', tekrarKorumali: true })),
+  uc({ yontem: 'PUT', yol: '/stok/:id/sayim', yetki: 'x', tekrarKorumali: true, isle: () => null }),
+  uc({ yontem: 'POST', yol: '/stok/:id/not', yetki: 'x', isle: () => null }),
+];
+const KOK = '/degisiklik';
+`;
+const korumali = () => korumaliUclariBul([{ dosya: 'sunucu/moduller/ornek/uclar.ts', icerik: KORUMALI_UCLAR }]);
+const nKurali = (icerik: string, dosya = 'istemci/src/moduller/ornek/Sayfa.tsx') =>
+  istekKimligiIhlalleri(dosya, icerik, korumali()).map((i) => [i.satir, i.mesaj]);
+
+test('kural n: korumalı uçlar uclar.ts\'ten okunur; sabitli ve döngülü yol çözülür, korumasız uç ve başka dosya alınmaz', () => {
+  assert.deepEqual(korumali().map((u) => `${u.yontem} ${u.yol}`), [
+    'POST /logo-gecisi/malzeme-ekle', 'POST /hazirlik-maddeleri/:kod/degistir', 'POST /degisiklik/talepler/ac',
+    'POST /emirler/:id/oneri/:karar', 'PUT /stok/:id/sayim',
+  ]);
+  assert.deepEqual(korumaliUclariBul([{ dosya: 'sunucu/moduller/ornek/servis.ts', icerik: KORUMALI_UCLAR }]), []);
+});
+
+test('kural n: korumalı uca kimliksiz api.post/put ihlal; mesaj yöntem ve tanımdaki yolu söyler', () => {
+  assert.deepEqual(nKurali("await api.post<C>('/logo-gecisi/malzeme-ekle', { kartlar: [k.logoKayitNo] });"), [
+    [1, 'korumalı uç istek kimliği ister: POST /logo-gecisi/malzeme-ekle (useKorumaliKomut ya da tekrarKorumaliGonder)'],
+  ]);
+  assert.deepEqual(nKurali("const a = 1;\nreturn api.post<HazirlikMaddeleriCevabi>(`/hazirlik-maddeleri/${KOD}/degistir`, govde);").map(([s]) => s), [2]);
+  assert.deepEqual(nKurali('api.put(`/stok/${String(id)}/sayim`, { adet })').length, 1);
+  assert.deepEqual(nKurali("api.post('/degisiklik/talepler/ac', g, undefined)").length, 1);
+  assert.deepEqual(nKurali("api.post('/emirler/7/oneri/uygula', g, { arkaPlan: true })").length, 1);
+  assert.equal(ihlalSatiri(istekKimligiIhlalleri('istemci/src/a.ts', "api.post('/degisiklik/talepler/ac', g)", korumali())[0]!),
+    'istemci/src/a.ts:1 [kural n] korumalı uç istek kimliği ister: POST /degisiklik/talepler/ac (useKorumaliKomut ya da tekrarKorumaliGonder)');
+});
+
+test('kural n: deneme ya da istekKimligi ile giden, korumasız uca, ucCagrisi ile ve testte yapılan çağrı ihlal değil', () => {
+  for (const cagri of [
+    "api.post<C>('/logo-gecisi/malzeme-ekle', { kartlar }, deneme)",
+    "api.post('/logo-gecisi/malzeme-ekle', { kartlar }, { istekKimligi })",
+    "api.post('/logo-gecisi/malzeme-ekle', { kartlar }, { ...deneme, sinyal })",
+    "api.post('/stok/4/not', { metin })",
+    "api.get('/logo-gecisi/malzeme-ekle')",
+    "korumali<C>('/logo-gecisi/malzeme-ekle', { kartlar })",
+    "ucCagrisi(malzemeEkleUcu).post({ govde })",
+    'api.post(`${YOL}/talepler/ac`, g)',
+    'api.post(`/hazirlik-maddeleri/${kod}/${eylem}`, g)',
+    'api.post(yol, g)',
+  ]) assert.deepEqual(nKurali(cagri), [], cagri);
+  const kimliksiz = "api.post('/logo-gecisi/malzeme-ekle', { kartlar });";
+  assert.deepEqual(nKurali(kimliksiz, 'istemci/src/moduller/ornek/Sayfa.test.tsx'), []);
+  assert.deepEqual(nKurali(kimliksiz, 'sunucu/moduller/ornek/servis.ts'), []);
+  assert.deepEqual(istekKimligiIhlalleri('istemci/src/a.ts', kimliksiz, []), []);
+});
+
+test('kural n: argümanlar parantez dengesiyle sayılır; iç içe gövde, dizge, yorum ve çok satır sayımı bozmaz', () => {
+  const kimlikli = [
+    "api.post('/emirler/3/oneri/yoksay', { adimlar: adimlar.map((a) => ({ no: a.no, ad: f(a, ')') })) }, deneme)",
+    "api.post<{ a: () => void }>('/emirler/3/oneri/yoksay', [x, (y)], deneme)",
+    "api.post(\n  '/emirler/3/oneri/yoksay', // gövde (eski\n  { a: `x ${f(')')}` },\n  /* ) */ deneme,\n)",
+  ];
+  for (const cagri of kimlikli) assert.deepEqual(nKurali(cagri), [], cagri);
+  assert.deepEqual(nKurali("api.post('/emirler/3/oneri/yoksay', { adimlar: adimlar.map((a) => ({ no: a.no })) })").length, 1);
+  assert.deepEqual(nKurali("api.post(\n  '/emirler/3/oneri/yoksay',\n  { a: f(1, 2) },\n)").length, 1);
+});
+
+test('kural n: depoda ihlal yok (bilinen üç çağrı düzeltildi, borç listesi yok)', async () => {
+  const { ihlaller } = await depoyuDenetle(fileURLToPath(new URL('../', import.meta.url)));
+  assert.deepEqual(ihlaller.filter((i) => i.kural === 'n').map(ihlalSatiri), []);
 });
