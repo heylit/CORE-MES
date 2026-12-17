@@ -97,25 +97,26 @@ test.describe('depocu', () => {
       // Okutma ışığı (D2): 1,5 sn yeşil, kaydırılsa da pencerenin üstünde görünür.
       const isik = panel.locator('.tc-stok-okut-isik');
       await expect(isik).toHaveAttribute('data-ton', 'tamam');
-      await expect(isik).toContainText('Sepete eklendi: ');
+      await expect(isik).toHaveText('Sepete eklendi');
       await ilkEkranda(page, 'okutma ışığı', await isik.boundingBox());
-      await expect(panel.getByText('Sepete eklendi', { exact: true })).toBeVisible();
+      await expect(panel.getByText(/^Sepette · /)).toBeVisible();
       await expect(kutusu).toHaveAttribute('data-okuttu', '');
       const kamera = panel.locator('.tc-kod-okuyucu-kamera[data-acik]');
       await expect(kamera).toBeVisible();
       const serit = await kamera.boundingBox();
       expect(serit === null ? Infinity : serit.height, 'kamera şerit').toBeLessThanOrEqual((page.viewportSize()?.height ?? 0) / 3);
-      const teslim = panel.getByRole('button', { name: 'Teslim et: yeri ya da kişiyi okut' });
+      // 4593: sepet doluyken üç hedef karosu (Rafa koy, İstasyona ver, Kişiye ver); ilki ilk ekranda olmalı.
+      const teslim = panel.getByRole('group', { name: 'Nereye' }).getByRole('button', { name: /Rafa koy/ });
       await expect(teslim).toBeVisible();
       // Kart sonu kendiliğinden görünür alana kaydırılır (3339); kaydırma bitene kadar beklenir.
-      await expect(async () => { await ilkEkranda(page, 'Teslim et', await teslim.boundingBox()); }).toPass({ timeout: 5_000 });
-      await ilkEkranda(page, '"Sepete eklendi" satırı', await panel.locator('.tc-stok-sepette').first().boundingBox());
+      await expect(async () => { await ilkEkranda(page, 'Rafa koy', await teslim.boundingBox()); }).toPass({ timeout: 5_000 });
+      await ilkEkranda(page, '"Sepette" satırı', await panel.locator('.tc-stok-sepette').first().boundingBox());
       if (genislik < 768) {
         await expect(panel.locator('.tc-kod-okuyucu-serit'), 'telefonda boş "Son okutmalar" gizli').toBeHidden();
         const ana = await dokunmaAna(page);
         expect(ana).toBeGreaterThanOrEqual(56);
         for (const [ad, l] of [
-          ['Teslim et', teslim],
+          ['Rafa koy', teslim],
           ['Kod alanı', panel.getByRole('textbox', { name: /Kod/ }).first()],
           ['Kamerayı kapat', panel.getByRole('button', { name: 'Kamerayı kapat' })],
           ['Mod düğmesi', panel.getByRole('button', { name: /^Mod: / })],
@@ -157,7 +158,7 @@ test.describe('depocu', () => {
     const panel = await panelAc(page, ac);
     await expect(panel.getByText(/Kamera açılamadı/)).toBeVisible();
     await okut(page, 'LOT:ORN-4345');
-    await expect(panel.getByText('Sepete eklendi', { exact: true })).toBeVisible();
+    await expect(panel.getByText(/^Sepette · /)).toBeVisible();
     await expect(panel.locator('.tc-kod-okuyucu-kamera')).toBeHidden();
     await expect(panel.getByRole('button', { name: 'Kamerayı büyüt' })).toBeHidden();
   });

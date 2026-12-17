@@ -5,7 +5,7 @@ import {
   makineKoduAlani,
   gonderimZamaniMi, IS_ARALIKLARI_MS,
   alimGrubu, alimKarari, elleBagDenetimi, onektenTip, operasyonKoduCoz,
-  aynaDurumu, aynaSatiriOku, aynaSiradakiIs, AYNA_SAYFA_GUN, aynaStokAdi, smartesIsEmriSatiriOku, stokListesiOku,
+  aynaDurumu, aynaSatiriOku, grupProjeKodu, projeListesiOku, aynaSiradakiIs, AYNA_SAYFA_GUN, aynaStokAdi, smartesIsEmriSatiriOku, stokListesiOku,
   hareketDurumu, hedefDurum, isEmriDurumuOku, yeniHareketler,
   acikSureler, eskiGonderimOku, numaraEslesmesi, numaraParametreleri, ESLESMEMIS_ILETISI, eskiBicimOzetMi, gonderimAdDenetimi, mevcutSureOku, servisSirasinaDiz, SIFIR_SURELER, SURE_PARAMETRELERI,
   alarmTekrarTonu, birikimliSayac, cizelgeParcalari, nedensizDuruslar, sayimKarsilastir, terminAsimi, alarmKimligi, alarmOku, alarmSatiri,
@@ -772,6 +772,24 @@ describe('4584: SmartES stok kodu STOCK_ID ile', () => {
 
 describe('4531 D2: iş emri aynası kuralları', () => {
   test('satır kimlik ve numarasız okunmaz; adetler eksi olamaz, bayraklar yoksa false', () => {
+    // 4584 md4: proje PROJECT_ID ile listeden; liste yoksa (okunamadı) bilinmiyor, projesiz satır her zaman bilinir.
+    const projeler = projeListesiOku([{ ID: '7', CODE: ' ORN.P1 ', NAME: 'ORN' }, { ID: 'x', CODE: 'ORN.P2' }])!;
+    // Test d3 2: 50 karakterden uzun kod (göç CHECK 1-50) listeye girmez; ayna yazımı düşmez.
+    const uzun = projeListesiOku([{ ID: '8', CODE: 'O'.repeat(51) }, { ID: '9', CODE: 'O'.repeat(50) }])!;
+    assert.equal(uzun.has(8), false);
+    assert.equal(uzun.get(9), 'O'.repeat(50));
+    assert.deepEqual([...projeler], [[7, 'ORN.P1']]);
+    assert.equal(projeListesiOku([{ NO: '1' }]), null);
+    const pr = (h: Record<string, string>, l: ReadonlyMap<number, string> | null) => { const x = aynaSatiriOku({ ID: '1', WORKORDER_NO: 'ORN-W1', ...h }, new Map(), l); return [x?.proje, x?.projeBilinmiyor]; };
+    assert.deepEqual(pr({ PROJECT_ID: '7', PROJECT_INFORMATION: 'ORN.X - ORN' }, projeler), ['ORN.P1', false]);
+    assert.deepEqual(pr({ PROJECT_ID: '8' }, projeler), [null, false]);
+    assert.deepEqual(pr({ PROJECT_ID: '7' }, null), [null, true]);
+    assert.deepEqual(pr({ PROJECT_ID: '0', PROJECT_INFORMATION: 'ORN.X' }, null), [null, false]);
+    assert.deepEqual(grupProjeKodu([{ proje: ' orn.p1' }, { proje: null }, { proje: 'ORN.P2', silindi: true }]), { kod: 'orn.p1', farkli: false });
+    assert.deepEqual(grupProjeKodu([{ proje: 'ORN.P1' }, { proje: 'orn.p2' }]), { kod: null, farkli: true });
+    assert.deepEqual(grupProjeKodu([{ proje: 'ORN.P1' }, { proje: 'orn.p1 ' }]), { kod: 'ORN.P1', farkli: false });
+    // Risk d3 notu 1: CORE kod kuralıyla aynı (İ -> I); orn.pi ile ORN.PI tek projedir.
+    assert.deepEqual(grupProjeKodu([{ proje: 'orn.pi' }, { proje: 'ORN.PI' }]), { kod: 'orn.pi', farkli: false });
     assert.equal(aynaSatiriOku({ WORKORDER_NO: 'ORN-1' }, new Map()), null);
     assert.equal(aynaSatiriOku({ ID: '3', WORKORDER_NO: '  ' }, new Map()), null);
     const s = aynaSatiriOku({ ID: '3', WORKORDER_NO: 'ORN-1 ', TOTAL_QUANTITY: '12,5', PRODUCED_QUANTITY: '-1', ISDONE: 'true' }, new Map());

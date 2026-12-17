@@ -13,7 +13,7 @@ const ACAN: Kullanici = { id: 1, ad: 'Deneme Planlamaci', islemler: ['sayfa.uret
 const OKUYUCU: Kullanici = { id: 2, ad: 'Deneme Okuyucu', islemler: ['sayfa.uretim-emirleri'] };
 type Grup = EksikEmirlerCevabi['gruplar'][number];
 const BILGISIZ = {
-  yokSayildi: null, takipNo: null, istasyonlar: [], makineler: [], uretilen: null, ilerleme: null, tahminiBitis: null, isEmriTarihi: null, ilkGorulme: null, sonGuncelleme: null,
+  yokSayildi: null, takipNo: null, istasyonlar: [], makineler: [], uretilen: null, ilerleme: null, tahminiBitis: null, isEmriTarihi: null, ilkGorulme: null, sonGuncelleme: null, smartesProje: null, coreProje: null, projeBilgisi: null,
 } satisfies Partial<Grup>;
 const satir = (smartesId: number, operasyon: string, opNo: number | null, eksikler: string[]): Grup['satirlar'][number] => ({
   smartesId, no: `ORN-IE-${String(smartesId)}`, operasyon, istasyon: 'ORN-IST', makine: 'ORN-M01', adet: 10, uretilen: 0, bitti: false, opNo, eksikler,
@@ -45,6 +45,7 @@ function ciz(kullanici: Kullanici, al: EksikEmirAlCevabi = { tur: 'bekle', eksik
     istekler.push({ yol, yontem, govde: secenek?.body ? JSON.parse(String(secenek.body)) : undefined, kimlik: (secenek?.headers as Record<string, string> | undefined)?.['istek-kimligi'] });
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
     if (yol.startsWith('/smartes/eksik-emirler?')) return json(200, { durum: 'acik', toplam: gruplar.filter((g) => g.yokSayildi === null).length, yokSayilan: gruplar.filter((g) => g.yokSayildi !== null).length, sayfa: 1, sayfaBoyu: 100, gruplar } satisfies EksikEmirlerCevabi);
+    if (yol === '/smartes/eksik-emirler/proje-secenekleri') return json(200, { projeler: [{ id: 7, kod: 'ORN.P7', ad: 'ORN proje' }] });
     if (yontem === 'POST' && yol.endsWith('/al')) return json(200, al);
     if (yontem === 'POST' && /\/(yok-say|geri-al)$/.test(yol)) return json(200, { tur: yol.endsWith('/yok-say') ? 'yok-say' : 'geri-al' });
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
@@ -119,6 +120,32 @@ describe("SmartES'te eksik (4556)", () => {
     fireEvent.click(satiri('ORN-IE-2'));
     const ikinci = await screen.findByRole('dialog', { name: /ORN-IE-2/ });
     expect(within(ikinci).queryByRole('button', { name: 'Yalnız bu alım için kart' })).toBeNull();
+  });
+
+  it('4584 md4: SmartES ve CORE projesi sütunda; pencerede proje varsayılan eşleşen, elle seçilen ya da projesiz gövdeye girer', async () => {
+    const PROJELI: Grup = { ...SIRADA, grup: 'ORN-IE-6', smartesProje: 'ORN.P1', coreProje: { id: 1, kod: 'ORN.P1', ad: 'ORN bir' }, satirlar: [satir(6, 'ORN-TRN10', 10, [])] };
+    const ESLESMEYEN: Grup = { ...SIRADA, grup: 'ORN-IE-7', smartesProje: 'ORN.YOK', projeBilgisi: "SmartES projesi ORN.YOK CORE'da yok; projesiz açılır.", satirlar: [satir(7, 'ORN-TRN10', 10, [])] };
+    const istekler = ciz(ACAN, { tur: 'acildi', emir: { id: 1, no: 'ORN-E1' }, uyarilar: [] }, [PROJELI, ESLESMEYEN]);
+    await screen.findByText('ORN-IE-6');
+    expect(within(satiri('ORN-IE-6')).getAllByText('ORN.P1').length).toBe(2);
+    expect(within(satiri('ORN-IE-7')).getByText('Eşleşmedi')).toBeTruthy();
+    fireEvent.click(satiri('ORN-IE-6'));
+    let pencere = await screen.findByRole('dialog', { name: /ORN-IE-6/ });
+    const secim = within(pencere).getByLabelText('Emrin projesi') as HTMLSelectElement;
+    expect(secim.options[0]?.text).toBe('SmartES projesiyle: ORN.P1');
+    fireEvent.click(within(pencere).getByRole('button', { name: 'CORE’a al' }));
+    await waitFor(() => { expect(istekler.some((i) => i.yol === '/smartes/eksik-emirler/ORN-IE-6/al')).toBe(true); });
+    expect(istekler.find((i) => i.yol === '/smartes/eksik-emirler/ORN-IE-6/al')?.govde).toEqual({ elle: [], malzemeId: null });
+    fireEvent.click(satiri('ORN-IE-7'));
+    pencere = await screen.findByRole('dialog', { name: /ORN-IE-7/ });
+    expect(within(pencere).getByText("SmartES projesi ORN.YOK CORE'da yok; projesiz açılır.")).toBeTruthy();
+    const ikinci = within(pencere).getByLabelText('Emrin projesi') as HTMLSelectElement;
+    await waitFor(() => { expect(ikinci.options.length).toBe(3); });
+    fireEvent.change(ikinci, { target: { value: '7' } });
+    expect(within(pencere).getByText('Elle seçilen: ORN.P7 - ORN proje')).toBeTruthy();
+    expect(within(pencere).queryByText("SmartES projesi ORN.YOK CORE'da yok; projesiz açılır.")).toBeNull();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'CORE’a al' }));
+    await waitFor(() => { expect(istekler.find((i) => i.yol === '/smartes/eksik-emirler/ORN-IE-7/al')?.govde).toEqual({ elle: [], malzemeId: null, projeId: 7 }); });
   });
 
   it('4584: Yok say gerekçe ister ve gövdeye girer; yok sayılan grup yalnız kendi süzgecinde, Geri al gönderir', async () => {

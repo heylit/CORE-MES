@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { HareketCevabi, OkutCozCevabi, OkutYeri, SepetCevabi, SonIslem, TeslimCevabi, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { DurumKutusu, Dugme, EtiketBilgisi, Girdi, KodOkuyucu, Rozet, Simge, useOkutmaGecmisi, type KomutIsleyici, type OkutmaKaydi } from '../../ortak/arayuz/index.ts';
-import { AdimSeridi, HedefListesi, SonucKarti, titret, type AkisAdimi, type IslemSonucu } from './OkutDuzeni.tsx';
+import { AdimSeridi, HedefListesi, SonucKarti, titret, type AkisAdimi, type HedefTuru, type IslemSonucu } from './OkutDuzeni.tsx';
 import { cm1Coz } from '#paylasilan/etiket-kodu.ts';
 import { AgHatasi, api } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
@@ -63,7 +63,9 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
   const [sepeteAlinan, setSepeteAlinan] = useState<OkutKaynagi | null>(null);
   // Sepetteki kalem yeniden okutuldu: iş yapılmadı, kartta sarı satır (Kurgu 9).
   const [zatenSepette, setZatenSepette] = useState<{ ad: string; miktar: string } | null>(null);
-  const [listeAcik, setListeAcik] = useState(false);
+  const [listeAcik, setListeAcik] = useState<HedefTuru | null>(null);
+  // Kişiye ver seçildi: karo seçili görünür ki operatör okuyucunun kişi kodunu beklediğini bilsin; sonraki okutma ya da başka karo bırakır.
+  const [kisiyeVer, setKisiyeVer] = useState(false);
   // İlk okutmadan sonra kamera tek satıra iner ki sonuç ilk ekranda görünsün (ortak okuyucunun `sik` hâli).
   const [okuttu, setOkuttu] = useState(false);
   // 4345: okuttuktan sonra kamera ince şerittir; dokununca yeniden büyür, sonraki okutmada şeride döner.
@@ -89,7 +91,7 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
     },
     onSuccess: () => { setSepeteAlinan(null); void sorgu.invalidateQueries({ queryKey: anahtarlar.hepsi }); },
   });
-  useEffect(() => { if (sifir > 0) { setDurum(OKUT_BASI); setSonuc(null); setIslemSonucuHam(null); setSepeteAlinan(null); setZatenSepette(null); setListeAcik(false); setRaf(null); setBirakHedefi(null); setBirakOkutma(null); setSonCevap(null); } }, [sifir]);
+  useEffect(() => { if (sifir > 0) { setDurum(OKUT_BASI); setSonuc(null); setIslemSonucuHam(null); setSepeteAlinan(null); setZatenSepette(null); setListeAcik(null); setKisiyeVer(false); setRaf(null); setBirakHedefi(null); setBirakOkutma(null); setSonCevap(null); } }, [sifir]);
   const sorgu = useQueryClient();
   const gecmis = useOkutmaGecmisi();
   const coz = useMutation({
@@ -98,7 +100,7 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
     onSuccess: (c, kod) => {
       setSonuc(null);
       setIslemSonucuHam(null);
-      setListeAcik(false);
+      setListeAcik(null);
       setOkuttu(true);
       setBuyuk(false);
       titret(c.tur === 'bilinmiyor' ? 'hata' : 'okundu');
@@ -114,6 +116,7 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
       const d = durum.adim === 'kaynak-sec' ? OKUT_BASI : durum;
       if (d !== durum) setDurum(d);
       setZatenSepette(null);
+      setKisiyeVer(false);
       if (sepetli && d.adim === 'ne') {
         const x = sepetliOkutuldu(d, c, sepetSatirlari.length > 0);
         if (x.tur === 'birak') { gecmis.bildir(kod, 'tamam', ad); setRaf(null); birakAc(x.hedef); return; }
@@ -144,7 +147,8 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
             setZatenSepette({ ad: k.malzemeAd, miktar: var_.miktar });
             return;
           }
-          gecmis.bildir(kod, 'tamam', `Sepete eklendi: ${ad}`); at(k); return;
+          // 4593 (Arayüz): terminalde ad kartın başlığında zaten yazar; ışık tek satır kalır ki kartın üstünü kapatmasın.
+          gecmis.bildir(kod, 'tamam', terminal ? 'Sepete eklendi' : `Sepete eklendi: ${ad}`); at(k); return;
         }
       } else if (d.adim === 'ne') okundu?.(kod, c);
       const p = panelOkutuldu(d, c);
@@ -176,7 +180,8 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
   useEffect(() => { if (!birakHedefi && durum.adim !== 'onay') kodAlaninaOdak(); }, [islemSonucu, sepeteAlinan, sonCevap, birakHedefi, durum.adim]);
   // 3339: dar ekranda sepet altta sabit çubuktur; sepete alınınca kartın ana eylemi çubuğun altında kalmasın (kaydırma payı CSS'te).
   const sonucSonu = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (sepeteAlinan || zatenSepette) sonucSonu.current?.scrollIntoView?.({ block: 'nearest' }); }, [sepeteAlinan, zatenSepette]);
+  // Sepetim çubuğu sepet okununca belirir ve kartın altını örter: kalem sayısı değişince de kartın sonu görünür alana alınır.
+  useEffect(() => { if (sepeteAlinan || zatenSepette) sonucSonu.current?.scrollIntoView?.({ block: 'nearest' }); }, [sepeteAlinan, zatenSepette, sepetSatirlari.length]);
   // Aynı kod 2 sn içinde ikinci kez gelirse yok sayılır (kameradaki kural el okuyucuya da; ARASTIRMA K-E); sunucuda sepet tavanı ayrıca korur.
   const sonKod = useRef<{ kod: string; an: number } | null>(null);
   const okut = (kod: string) => {
@@ -188,29 +193,54 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
   const sepetDolu = sepetSatirlari.length > 0 || sepeteAlinan !== null;
   const adim: AkisAdimi = birakHedefi || durum.adim === 'onay' ? 'onay' : islemSonucu ? 'sonuc'
     : durum.adim === 'nereye' || (durum.adim === 'ne' && sepetDolu) ? 'nereye' : 'ne';
-  const birakmaAc = (h: OkutHedefi) => { setListeAcik(false); setSepeteAlinan(null); birakAc(h); };
+  const birakmaAc = (h: OkutHedefi) => { setListeAcik(null); setSepeteAlinan(null); birakAc(h); };
   // Ana eylem (Kurgu 3): sepette kalem varken tek iş "nereye"dir; okutarak ya da listeden.
   // Arayüz K2: sepete hemen alınamayan da tek ana işle sürer. Lot birden çok gözdeyse önce "Hangi gözden?" (Ne adımı);
   // statülü parça sepete girmez, "Teslim et" onu doğrudan Onay'a götürür.
+  const listeDegistir = (t: HedefTuru) => { setKisiyeVer(false); setListeAcik((a) => (a === t ? null : t)); };
+  // 4593 (Arayüz B): "Teslim et" yalnız istasyon gibi okunuyordu; raf da aynı okutmayla bırakılır. Terminalde üç hedef karosu: karo
+  // listeyi o türe daraltır, Kişiye ver okuyucuya döner (kişinin kodu okutulur).
+  const nereyeDugmeleri = !terminal ? (
+    <div className="tc-stok-ana-eylem">
+      <Dugme tur="birincil" simge="scan" onClick={okuyucuyaDon}>Teslim et: yeri ya da kişiyi okut</Dugme>
+      {kutu && <Dugme simge="list" aria-expanded={listeAcik === 'hepsi'} onClick={() => listeDegistir('hepsi')}>Listeden seç</Dugme>}
+    </div>
+  ) : (
+    <div className="tc-stok-hedef-karolari" role="group" aria-label="Nereye">
+      <button type="button" className="tc-stok-hedef-karo" aria-expanded={listeAcik === 'raf'} onClick={() => listeDegistir('raf')}>
+        <Simge ad="box" boyut="b" /><strong>Rafa koy</strong><span>Gözü okut ya da seç</span>
+      </button>
+      <button type="button" className="tc-stok-hedef-karo" aria-expanded={listeAcik === 'istasyon'} onClick={() => listeDegistir('istasyon')}>
+        <Simge ad="cpu" boyut="b" /><strong>İstasyona ver</strong><span>Okut ya da seç</span>
+      </button>
+      <button type="button" className="tc-stok-hedef-karo" aria-pressed={kisiyeVer} onClick={() => { setListeAcik(null); setKisiyeVer(true); okuyucuyaDon(); }}>
+        <Simge ad="user" boyut="b" /><strong>Kişiye ver</strong><span>Kişinin kodunu okut</span>
+      </button>
+    </div>
+  );
   const akis = !sepetli || birakHedefi || islemSonucu ? null : durum.adim === 'kaynak-sec' ? (
     <div className="tc-stok-akis" aria-label="Şimdi ne yapabilirsin">
-      <AdimSeridi adim="ne" />
+      {!terminal && <AdimSeridi adim="ne" />}
       <p className="tc-stok-teslim-baslik">Hangi gözden alınacak?</p>
       <KaynakSecimi secenekler={durum.secenekler} sepetli sec={(kaynak) => (sepeteAtilir(kaynak) ? at(kaynak) : setDurum({ adim: 'nereye', kaynak, ileti: null }))} />
     </div>
   ) : durum.adim === 'nereye' ? (
     <div className="tc-stok-akis" aria-label="Şimdi ne yapabilirsin">
-      <AdimSeridi adim="nereye" />
-      <div className="tc-stok-ana-eylem">
-        <Dugme tur="birincil" simge="scan" onClick={okuyucuyaDon}>Teslim et: yeri ya da kişiyi okut</Dugme>
-        {kutu && <Dugme simge="list" aria-expanded={listeAcik} onClick={() => setListeAcik((a) => !a)}>Listeden seç</Dugme>}
-      </div>
-      {listeAcik && kutu && <HedefListesi kutu={kutu} sec={(h) => { setListeAcik(false); setDurum({ adim: 'onay', kaynak: durum.kaynak, hedef: h }); }} kapat={() => setListeAcik(false)} />}
+      {terminal ? <h3 className="tc-stok-nereye-baslik">Nereye koyacaksın?</h3> : <AdimSeridi adim="nereye" />}
+      {nereyeDugmeleri}
+      {listeAcik && kutu && <HedefListesi kutu={kutu} tur={listeAcik} sec={(h) => { setListeAcik(null); setDurum({ adim: 'onay', kaynak: durum.kaynak, hedef: h }); }} kapat={() => setListeAcik(null)} />}
     </div>
   ) : !sepetDolu ? null : (
     <div className="tc-stok-akis" aria-label="Şimdi ne yapabilirsin">
-      <AdimSeridi adim={adim} />
-      {sepeteAlinan && (
+      {!terminal && <AdimSeridi adim={adim} />}
+      {terminal && sepeteAlinan && (
+        <p className="tc-stok-sepette tc-stok-sepette-sade" role="status">
+          <Simge ad="check" />
+          <span>Sepette · {miktarMetni(sepeteAlinan.miktar)}{sepeteAlinan.birim ? ` ${sepeteAlinan.birim}` : ''}</span>
+          <Dugme tur="ikincil" simge="back" yukleniyor={geriAl.isPending} onClick={() => geriAl.mutate(sepeteAlinan)}>Geri al</Dugme>
+        </p>
+      )}
+      {!terminal && sepeteAlinan && (
         <p className="tc-stok-sepette">
           <Rozet ton="tamam">Sepete eklendi</Rozet>
           <span>{sepeteAlinan.malzemeAd} · {miktarMetni(sepeteAlinan.miktar)}{sepeteAlinan.birim ? ` ${sepeteAlinan.birim}` : ''}</span>
@@ -223,12 +253,11 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
           <span>{zatenSepette.ad} · {miktarMetni(zatenSepette.miktar)}; yeniden eklenmedi</span>
         </p>
       )}
-      {!sepeteAlinan && !zatenSepette && <p className="tc-stok-not">Sepette {sepetSatirlari.length} kalem bırakılmayı bekliyor.</p>}
-      <div className="tc-stok-ana-eylem">
-        <Dugme tur="birincil" simge="scan" onClick={okuyucuyaDon}>Teslim et: yeri ya da kişiyi okut</Dugme>
-        {kutu && <Dugme simge="list" aria-expanded={listeAcik} onClick={() => setListeAcik((a) => !a)}>Listeden seç</Dugme>}
-      </div>
-      {listeAcik && kutu && <HedefListesi kutu={kutu} sec={birakmaAc} kapat={() => setListeAcik(false)} />}
+      {terminal
+        ? <h3 className="tc-stok-nereye-baslik">{sepetSatirlari.length > 1 ? `Sepetteki ${sepetSatirlari.length} kalemi nereye koyacaksın?` : 'Nereye koyacaksın?'}</h3>
+        : !sepeteAlinan && !zatenSepette && <p className="tc-stok-not">Sepette {sepetSatirlari.length} kalem bırakılmayı bekliyor.</p>}
+      {nereyeDugmeleri}
+      {listeAcik && kutu && <HedefListesi kutu={kutu} tur={listeAcik} sec={birakmaAc} kapat={() => setListeAcik(null)} />}
     </div>
   );
   const birakma = (h: OkutHedefi) => (
@@ -279,7 +308,7 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
       </div>
       {birakHedefi ? (birakmaYeri ? createPortal(birakma(birakHedefi), birakmaYeri) : birakma(birakHedefi)) : durum.adim === 'ne' || (akis !== null && (durum.adim === 'kaynak-sec' || durum.adim === 'nereye')) ? (durum.adim === 'ne' ? children : null) : (
         <div className="tc-stok-form tc-stok-okut-paneli">
-          {!tekKart && <AdimSeridi adim={adim} />}
+          {!tekKart && !terminal && <AdimSeridi adim={adim} />}
           {durum.adim === 'kaynak-sec' && <KaynakSecimi secenekler={durum.secenekler} sepetli={sepetli}
             sec={(kaynak) => (sepetli && sepeteAtilir(kaynak) ? at(kaynak) : setDurum({ adim: 'nereye', kaynak, ileti: null }))} />}
           {(durum.adim === 'nereye' || durum.adim === 'onay') && <KaynakOzeti kaynak={durum.kaynak} />}

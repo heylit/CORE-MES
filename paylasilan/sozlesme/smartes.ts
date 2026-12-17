@@ -702,6 +702,10 @@ export const eksikEmirlerCevabi = z.object({
     takipNo: z.string().nullable(),
     stok: z.string().nullable(),
     stokAdi: z.string().nullable(),
+    // 4584 md4: grubun SmartES proje kodu, kodla eşleşen aktif CORE projesi ve eşleşmeme bilgisi (eksik değildir, alımı durdurmaz).
+    smartesProje: z.string().nullable(),
+    coreProje: z.object({ id: z.number().int(), kod: z.string(), ad: z.string() }).nullable(),
+    projeBilgisi: z.string().nullable(),
     // SmartES koduyla bulunan kart; yoksa null.
     kart: z.object({ id: z.number().int(), kod: z.string(), ad: z.string().nullable() }).nullable(),
     adet: z.number().nullable(),
@@ -733,11 +737,15 @@ export const eksikEmirlerCevabi = z.object({
   })),
 });
 export type EksikEmirlerCevabi = z.output<typeof eksikEmirlerCevabi>;
+// 4584 md4: CORE'a al penceresinin proje seçenekleri (yalnız aktif projeler; emir yalnız aktif projeyle açılır).
+export const eksikProjeSecenekleriCevabi = z.object({ projeler: z.array(z.object({ id: z.number().int(), kod: z.string(), ad: z.string() })) });
 export const eksikEmirAlParametresi = z.object({ grup: z.string().trim().min(1).max(200) });
 export const eksikEmirAlGovdesi = z.object({
   elle: z.array(z.object({ smartesId: z.number().int().positive(), opNo: z.number().int().positive() })).max(100).default([]),
   // 4584: genel stoklu (aparat) grupta elle seçilen kart; yalnız bu alım için, kartın SmartES koduna yazılmaz.
   malzemeId: z.number().int().positive().nullable().default(null),
+  // 4584 md4: elle seçilen CORE projesi (null: projesiz); verilmezse SmartES projesi kodla eşlenir.
+  projeId: z.number().int().positive().nullable().optional(),
 });
 export const eksikEmirAlCevabi = z.discriminatedUnion('tur', [
   z.object({ tur: z.literal('acildi'), emir: z.object({ id: z.number().int(), no: z.string() }), uyarilar: z.array(z.string()) }),

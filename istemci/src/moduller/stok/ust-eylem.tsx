@@ -3,7 +3,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/rea
 import type {
   GelecekSepetCevabi, IsMalzemeleriCevabi, IsMalzemesiIsteGovdesi, IstasyonSepetiCevabi, IstasyonSepetiSatiri, IstekAcGovdesi, IstekMalzemeleriCevabi, KisiKoduCevabi, MalzemeYerleriCevabi, OkutCozCevabi, Teslim, TeslimCevabi, TeslimGonderGovdesi, TeslimKutusuCevabi, TeslimYeri, YerdekiStokCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
-import { AcilirBolum, DurumKutusu, Dugme, Girdi, KodOkuyucu, OnayPenceresi, Pencere, Rozet, Secim, Simge, useBildirim, type KomutIsleyici, type Secenek } from '../../ortak/arayuz/index.ts';
+import { AcilirBolum, DurumKutusu, Dugme, Girdi, KodOkuyucu, OnayPenceresi, Pencere, Rozet, Simge, useBildirim, type KomutIsleyici, type Secenek } from '../../ortak/arayuz/index.ts';
 import type { UstEylem } from '../../ortak/rota/ust-eylemler.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
@@ -29,6 +29,7 @@ import { bekleyenPanelIstegi, MALZEME_PANELI_AC, paneliAc, type PanelIstegi, typ
 import { PanelMalKabul } from './PanelMalKabul.tsx';
 import { PanelSevk } from './PanelSevk.tsx';
 import { SepetBolmesi, SepetIkonu, useTasimaSepeti } from './TasimaSepeti.tsx';
+import { OkutSecici, type OkutSecenegi } from './OkutSecici.tsx';
 import { KonumSatiri, SesDugmesi, SonYaptiklarim, useSonIslemlerim } from './OkutDuzeni.tsx';
 import { DepoSepeti } from './Sepet.tsx';
 import { GelenTeslim, OncekiSepetSatiri, RotayaGoreGonder, SepetSatiri } from './sepet-satirlari.tsx';
@@ -170,6 +171,13 @@ function TeslimPaneli({ odak, istek, kapat }: { odak: MalzemeTeslimOdagi | null;
     setOkunan((o) => (cevap.tur === 'bilinmiyor' ? null : { kod, cevap, sira: (o?.sira ?? 0) + 1 }));
   };
   const git = (g: Gorunum) => { setGorunum(g); setKisiHedefi(null); };
+  // 4593: okutmanın bağlamı (sevk, mal kabul, iste araması) yalnız sonuç kartından açılan ekrana gider; alt çubukla gezince ekran temiz açılır.
+  const [baglamli, setBaglamli] = useState(false);
+  const gezin = (g: Gorunum) => { setBaglamli(false); git(g); };
+  const baglam = baglamli ? okunan : null;
+  // 4593: görünüm değişince pencere başa döner; önceki ekranın kaydırması yeni ekranı ortasından açıyordu (Gelen'de başlık görünmüyordu).
+  const panelKoku = useRef<HTMLDivElement>(null);
+  useEffect(() => { panelKoku.current?.closest('.tc-pencere-govde')?.scrollTo?.(0, 0); }, [gorunum]);
   const modSec = (m: OkutModu) => { setModSecimi(m); moduKaydet(m); setOkunan(null); setSifir((n) => n + 1); git('ana'); };
   const panelKomutu: KomutIsleyici = (k) => {
     if (k.ad !== 'MOD') return null;
@@ -179,15 +187,15 @@ function TeslimPaneli({ odak, istek, kapat }: { odak: MalzemeTeslimOdagi | null;
     modSec(t.mod);
     return { ton: 'tamam', metin: `Mod: ${t.ad}` };
   };
-  const sonucSecildi = (e: SonucEylemi) => { setSifir((n) => n + 1); git(SONUC_GORUNUMU[e]); };
+  const sonucSecildi = (e: SonucEylemi) => { setSifir((n) => n + 1); setBaglamli(true); git(SONUC_GORUNUMU[e]); };
   const sonuc = okunan ? (ust: ReactNode, sepette: boolean) => <OkutmaSonucu key={okunan.sira} okunan={okunan} sec={sonucSecildi} kapat={() => setOkunan(null)} ust={ust} sepette={sepette} /> : null;
   const icerik = kutu.isPending ? <DurumKutusu durum="yukleniyor" />
     : kutu.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(kutu.error)} yenile={() => { void kutu.refetch(); }} />
     : gorunum === 'ana' ? null
-    : gorunum === 'al' ? <TeslimAl kutu={kutu.data} odak={odak} okunan={okunan} istasyonId={istasyonId ?? 0} sepeteGec={() => git('et')} />
-    : gorunum === 'et' ? <TeslimEt key={`${kisiHedefi?.sira ?? 0}-${istasyonId ?? 0}`} kutu={kutu.data} baslangic={kisiHedefi?.hedef ?? null} okunan={okunan} buradaki={istasyonId} depoSepeti={istek?.depoSepeti ?? false} teslim={istek?.teslim ?? null} />
+    : gorunum === 'al' ? <TeslimAl kutu={kutu.data} odak={odak} okunan={baglam} istasyonId={istasyonId ?? 0} sepeteGec={() => git('et')} />
+    : gorunum === 'et' ? <TeslimEt key={`${kisiHedefi?.sira ?? 0}-${istasyonId ?? 0}`} kutu={kutu.data} baslangic={kisiHedefi?.hedef ?? null} okunan={baglam} buradaki={istasyonId} depoSepeti={istek?.depoSepeti ?? false} teslim={istek?.teslim ?? null} />
     : gorunum === 'istenen' ? <IstasyonIstekleri istenenler={kutu.data.bendenIstenenler ?? []} alinanlar={(kutu.data.okutarakAlinanlar ?? []).filter((t) => !hedefTarafi(kutu.data, t))} />
-    : <MalzemeIste key={okunan?.sira ?? 0} kutu={kutu.data} okunan={okunan} istasyonId={istasyonId} />;
+    : <MalzemeIste key={baglam?.sira ?? 0} kutu={kutu.data} okunan={baglam} istasyonId={istasyonId} />;
   const yer = kutu.data ? <KonumSatiri kutu={kutu.data} istasyonId={istasyonId} sec={istasyonSec} depocu={depocu} /> : null;
   const sepetBolmesi = <SepetBolmesi satirlar={tasimaSepeti.data?.satirlar} acik={cekmece} degistir={setCekmece} birakmaYeri={setBirakmaYeri} />;
   // 3339 a: okuyucu ve sepet ayrı bölmeler. Genişte sol sütun okuyucu, sağ sütun gelen teslim ve hep açık sepet, altta kutucuklar ve
@@ -195,7 +203,7 @@ function TeslimPaneli({ odak, istek, kapat }: { odak: MalzemeTeslimOdagi | null;
   const gelenler = kutu.data?.gelenler ?? [];
   return (
     <Pencere acik kapat={kapat} baslik={gorunum === 'ana' ? 'Okut' : gorunum === 'et' ? elimdekilerBasligi(kutu.data, istasyonId) : GORUNUM_BASLIGI[gorunum]} tur="yan" genis>
-      <div className="tc-stok-form tc-stok-teslim-panel" data-terminal="">
+      <div ref={panelKoku} className="tc-stok-form tc-stok-teslim-panel" data-terminal="">
         <div className="tc-stok-terminal-ust">
           {gorunum === 'ana' || mod !== 'al' ? yer : null}
           {gorunum === 'ana' && <ModSeridi modlar={modlar} mod={mod} sec={modSec} />}
@@ -213,7 +221,7 @@ function TeslimPaneli({ odak, istek, kapat }: { odak: MalzemeTeslimOdagi | null;
                 <div className="tc-stok-okut-duzen" data-terminal="">
                   {gelenler.length > 0 && (
                     <div className="tc-stok-okut-yan">
-                      <GelenlerKarti gelenler={gelenler} ac={() => git('al')} />
+                      <GelenlerKarti gelenler={gelenler} ac={() => gezin('al')} />
                     </div>
                   )}
                   <div className="tc-stok-okut-ana">
@@ -231,13 +239,10 @@ function TeslimPaneli({ odak, istek, kapat }: { odak: MalzemeTeslimOdagi | null;
               )}
           </>
         ) : (
-          <>
-            {icerik}
-            {sepetBolmesi}
-          </>
+          icerik
         )}
         {/* 4562: Üretim Terminali gibi altta sabit görünüm çubuğu; her ekranda aynı yerde, tek dokunuşla geçilir. */}
-        {kutu.data && <Kutucuklar kutu={kutu.data} gorunum={gorunum} git={git} istasyonId={istasyonId} sec={istasyonSec} sepetSayi={tasimaSepeti.data?.satirlar.length ?? null} sepetAc={sepetiAc} />}
+        {kutu.data && <Kutucuklar kutu={kutu.data} gorunum={gorunum} git={gezin} istasyonId={istasyonId} sec={istasyonSec} sepetSayi={tasimaSepeti.data?.satirlar.length ?? null} sepetAc={() => { gezin('ana'); sepetiAc(); }} />}
       </div>
     </Pencere>
   );
@@ -727,15 +732,15 @@ function MalzemeTeslimEt({ kutu, baslangic, buradaki, teslim }: { kutu: TeslimKu
     setOnSecimBitti(true);
   }, [onSecimBitti, teslim, yerdeki.data, kaynak]);
   const secili = satirlar.find((s, i) => String(i) === satir);
-  const depoSecenekleri: Secenek[] = kutu.depoKonumlari.map((k) => ({ deger: yerDegeri({ konumId: k.id }), baslik: `Depo · ${k.ad ? `${k.ad} (${k.kod})` : k.kod}` }));
-  const araAlanSecenekleri: Secenek[] = kutu.araAlanlar.map((k) => ({ deger: yerDegeri({ konumId: k.id }), baslik: `Ara alan · ${k.ad ? `${k.ad} (${k.kod})` : k.kod}` }));
-  const kaynaklar: Secenek[] = [
-    ...kutu.istasyonlar.map((i) => ({ deger: yerDegeri({ istasyonId: i.id }), baslik: `İstasyon · ${i.ad} (${i.kod})` })),
+  const depoSecenekleri: OkutSecenegi[] = kutu.depoKonumlari.map((k) => ({ deger: yerDegeri({ konumId: k.id }), grup: 'Depo', baslik: k.ad ?? k.kod, alt: k.ad ? k.kod : null }));
+  const araAlanSecenekleri: OkutSecenegi[] = kutu.araAlanlar.map((k) => ({ deger: yerDegeri({ konumId: k.id }), grup: 'Ara alan', baslik: k.ad ?? k.kod, alt: k.ad ? k.kod : null }));
+  const kaynaklar: OkutSecenegi[] = [
+    ...kutu.istasyonlar.map((i) => ({ deger: yerDegeri({ istasyonId: i.id }), grup: 'İstasyon', baslik: i.ad, alt: i.kod })),
     ...araAlanSecenekleri,
     ...(depocu ? depoSecenekleri : []),
   ];
-  const hedefler: Secenek[] = [
-    ...kutu.hedefIstasyonlar.map((i) => ({ deger: yerDegeri({ istasyonId: i.id }), baslik: `İstasyon · ${i.ad} (${i.kod})` })),
+  const hedefler: OkutSecenegi[] = [
+    ...kutu.hedefIstasyonlar.map((i) => ({ deger: yerDegeri({ istasyonId: i.id }), grup: 'İstasyon', baslik: i.ad, alt: i.kod })),
     ...araAlanSecenekleri,
     ...depoSecenekleri,
   ].filter((s) => s.deger !== kaynak);
@@ -763,30 +768,31 @@ function MalzemeTeslimEt({ kutu, baslangic, buradaki, teslim }: { kutu: TeslimKu
   }
   return (
     <form className="tc-stok-form" onSubmit={gonderiliyor}>
-      <Secim etiket="Nereden" bosSecenek="Yer seçin" secenekler={kaynaklar} value={kaynak} onChange={(o) => { setKaynak(o.target.value); setSatir(''); }} required />
+      <OkutSecici etiket="Nereden" bos="Yer seçin" secenekler={kaynaklar} deger={kaynak} sec={(v) => { setKaynak(v); setSatir(''); }} />
       {kaynakYeri !== null && (
         yerdeki.isPending ? <DurumKutusu durum="yukleniyor" />
           : yerdeki.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(yerdeki.error)} />
           : satirlar.length === 0 ? <DurumKutusu durum="bos" mesaj="Bu yerde stok görünmüyor" />
           : (
-            <Secim
+            <OkutSecici
               etiket="Malzeme"
-              bosSecenek="Malzeme seçin"
+              bos="Malzeme seçin"
               secenekler={satirlar.map((s, i) => ({
                 deger: String(i),
-                baslik: `${s.ad ?? s.kod ?? `#${s.malzemeId}`} · ${miktarMetni(s.miktar)} · ${statuAdi(s.statuId)}${s.partiEtiketi ? ` · ${s.partiEtiketi}` : ''}${s.emirNo ? ` · ${s.emirNo}` : ''}`,
+                baslik: s.ad ?? s.kod ?? `#${s.malzemeId}`,
+                alt: [statuAdi(s.statuId), s.partiEtiketi, s.emirNo].filter(Boolean).join(' · ') || null,
+                sag: miktarMetni(s.miktar),
               }))}
-              value={satir}
-              onChange={(o) => {
-                setSatir(o.target.value); setMiktar('');
+              deger={satir}
+              sec={(v) => {
+                setSatir(v); setMiktar('');
                 // Emirli satırda (4494) emre teslim aynı emirle açılır; depocu başka emir seçebilir.
-                const e = satirlar[Number(o.target.value)]?.uretimEmriId;
+                const e = satirlar[Number(v)]?.uretimEmriId;
                 if (emreMi && e != null && emir === '') { setEmir(String(e)); setAdim(null); }
                 // En kolay yol: rotadaki sonraki istasyon hedefe kendiliğinden yazılır; kişi isterse değiştirir.
-                const s = satirlar[Number(o.target.value)]?.sonraki;
+                const s = satirlar[Number(v)]?.sonraki;
                 if (s) hedefSec(yerDegeri({ istasyonId: s.istasyonId }));
               }}
-              required
             />
           )
       )}
@@ -806,7 +812,7 @@ function MalzemeTeslimEt({ kutu, baslangic, buradaki, teslim }: { kutu: TeslimKu
       )}
       {emreMi && (
         <>
-          <EmirOkutSecici deger={emir} degistir={(v) => { setEmir(v); setAdim(null); }} />
+          <EmirOkutSecici okut deger={emir} degistir={(v) => { setEmir(v); setAdim(null); }} />
           {emir !== '' && <AdimSecici emirId={Number(emir)} deger={adim?.isEmriId ?? null} degistir={(a) => { setAdim(a); if (a.istasyonId !== null) hedefSec(yerDegeri({ istasyonId: a.istasyonId })); }} />}
           {adim?.durum === 'tamam' && (
             <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="status">OP {adim.opNo} bitmiş; teslim yine yapılır, adımın doğru olduğuna bakın.</p>
@@ -821,8 +827,7 @@ function MalzemeTeslimEt({ kutu, baslangic, buradaki, teslim }: { kutu: TeslimKu
       <div className="tc-stok-iki">
         <Girdi etiket="Miktar" inputMode="decimal" value={miktar} onChange={(o) => setMiktar(o.target.value)} required
           ipucu={secili ? `Burada ${miktarMetni(secili.miktar)} var; statü değişmez.` : undefined} />
-        <Secim etiket="Nereye" bosSecenek="Hedef seçin" secenekler={hedefler} value={hedef} onChange={(o) => hedefSec(o.target.value)} required
-        />
+        <OkutSecici etiket="Nereye" bos="Hedef seçin" secenekler={hedefler} deger={hedef} sec={hedefSec} />
       </div>
       {alici && hedefGecerli && <p className="tc-stok-bilgi" role="status">{ELDEN_NOTU(alici.ad)}</p>}
       {alici && hedef !== '' && !hedefGecerli && (

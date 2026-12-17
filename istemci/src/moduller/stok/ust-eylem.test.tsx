@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { GelecekSepetCevabi, IsMalzemeleriCevabi, IstasyonSepetiCevabi, IstekMalzemeleriCevabi, MalzemeIstegi, Teslim, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
-import { json, sunucuKur } from './test-ortak.tsx';
+import { json, sec, secimDegeri, secimDugmesiBekle, secimMetinleri, secimSecenekleri, secimYok, sunucuKur } from './test-ortak.tsx';
 import { MALZEME_TESLIM_AC } from './disari.ts';
 import { rotadaGidenler } from './sepet-satirlari.tsx';
 import { ustEylemler } from './ust-eylem.tsx';
@@ -117,13 +117,13 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
     fireEvent.click(await screen.findByRole('button', { name: /^Elimdekiler/ }));
     // Depo konumu yalnız stok.transfer olana kaynaktır; operatöre yalnız kendi istasyonu.
-    const nereden = await screen.findByLabelText(/Nereden/);
-    expect(within(nereden).queryByText(/Depo/)).toBeNull();
-    fireEvent.change(nereden, { target: { value: 'i:2' } });
-    fireEvent.change(await screen.findByRole('combobox', { name: /^Malzeme/ }), { target: { value: '0' } });
-    expect(within(screen.getByLabelText(/Nereye/)).queryByText(/Freze 2/)).toBeNull();
+    await secimDugmesiBekle('Nereden');
+    expect(secimMetinleri('Nereden').join('|')).not.toMatch(/Depo/);
+    await sec('Nereden', 'i:2');
+    await sec('Malzeme', '0');
+    expect(secimMetinleri('Nereye').join('|')).not.toMatch(/Freze 2/);
     fireEvent.change(screen.getByLabelText(/Miktar/), { target: { value: '2' } });
-    fireEvent.change(screen.getByLabelText(/Nereye/), { target: { value: 'k:5' } });
+    await sec('Nereye', 'k:5');
     fireEvent.click(screen.getByRole('button', { name: 'Teslim et' }));
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({
       malzemeId: 901, miktar: '2', partiId: 4, statuId: 7, kaynak: { istasyonId: 2 }, hedef: { konumId: 5 }, not: null,
@@ -139,12 +139,12 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     const istekler = ciz({ 'GET /stok/teslim-kutusu/sepet': () => json(200, yerdeki), 'POST /stok/teslimler/gonder': () => json(200, { teslim: GELEN }) });
     fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
     fireEvent.click(await screen.findByRole('button', { name: /^Elimdekiler/ }));
-    fireEvent.change(await screen.findByLabelText(/Nereden/), { target: { value: 'i:2' } });
-    const malzeme = await screen.findByRole('combobox', { name: /^Malzeme/ });
-    expect(within(malzeme).getByText(/Deneme mil · 2 · .*UE-ORN-071/)).toBeTruthy();
-    fireEvent.change(malzeme, { target: { value: '1' } });
+    await sec('Nereden', 'i:2');
+    await secimDugmesiBekle('Malzeme');
+    expect(secimMetinleri('Malzeme')[1]).toMatch(/Deneme mil.*UE-ORN-071.*2/);
+    await sec('Malzeme', '1');
     fireEvent.change(screen.getByLabelText(/Miktar/), { target: { value: '2' } });
-    fireEvent.change(screen.getByLabelText(/Nereye/), { target: { value: 'k:5' } });
+    await sec('Nereye', 'k:5');
     fireEvent.click(screen.getByRole('button', { name: 'Teslim et' }));
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ malzemeId: 901, miktar: '2', partiId: 4, uretimEmriId: 71 }));
   });
@@ -159,15 +159,15 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
       'POST /stok/teslimler/gonder': () => (sira++ % 2 === 0 ? json(400, { kod: 'DOGRULAMA', mesaj: 'Emir seçin', ayrinti: secim }) : json(200, { teslim: GELEN })),
     });
     const gonder = async () => {
-      fireEvent.change(await screen.findByRole('combobox', { name: /^Malzeme/ }), { target: { value: '0' } });
+      await sec('Malzeme', '0');
       fireEvent.change(screen.getByLabelText(/Miktar/), { target: { value: '5' } });
-      fireEvent.change(screen.getByLabelText(/Nereye/), { target: { value: 'k:5' } });
+      await sec('Nereye', 'k:5');
       fireEvent.click(screen.getByRole('button', { name: 'Teslim et' }));
       return screen.findByRole('dialog', { name: 'Hangi emir için?' });
     };
     fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
     fireEvent.click(await screen.findByRole('button', { name: /^Elimdekiler/ }));
-    fireEvent.change(await screen.findByLabelText(/Nereden/), { target: { value: 'i:2' } });
+    await sec('Nereden', 'i:2');
     let pencere = await gonder();
     const emir = within(pencere).getByRole('combobox', { name: /^Emir/ });
     expect(within(emir).getAllByRole('option').map((o) => o.textContent)).toEqual(['Emir seçin', 'UE-ORN-070 · ayrılan 3', 'UE-ORN-071 · ayrılan 2', 'Emirsiz gönder · ayrılmamış 3']);
@@ -204,20 +204,20 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
     fireEvent.click(await screen.findByRole('button', { name: /^Elimdekiler/ }));
     expect((await screen.findByRole('button', { name: 'Emre / adıma' })).getAttribute('aria-pressed')).toBe('true');
-    fireEvent.change(await screen.findByLabelText(/Nereden/), { target: { value: 'k:5' } });
-    fireEvent.change(await screen.findByRole('combobox', { name: /^Malzeme/ }), { target: { value: '0' } });
+    await sec('Nereden', 'k:5');
+    await sec('Malzeme', '0');
     fireEvent.change(screen.getByLabelText(/Miktar/), { target: { value: '2' } });
     const gonder = screen.getByRole('button', { name: 'Etiket bas ve teslim et' }) as HTMLButtonElement;
     expect(gonder.disabled).toBe(true);
-    await waitFor(() => expect(within(screen.getByRole('combobox', { name: /^Üretim emri/ })).getByText(/UE-000070/)).toBeTruthy());
-    fireEvent.change(screen.getByRole('combobox', { name: /^Üretim emri/ }), { target: { value: '70' } });
+    await waitFor(() => expect(secimSecenekleri('Üretim emri')).toContain('70'));
+    await sec('Üretim emri', '70');
     const adimlar = await screen.findByRole('group', { name: 'Hangi adıma' });
     const op20 = within(adimlar).getByText('OP 20').closest('label')!;
     expect(within(op20).getByText('Önerilen')).toBeTruthy();
     expect(within(within(adimlar).getByText('OP 10').closest('label')!).getByText('Bitti')).toBeTruthy();
     expect(gonder.disabled).toBe(true);
     fireEvent.click(within(op20).getByRole('radio'));
-    expect((screen.getByLabelText(/Nereye/) as HTMLSelectElement).value).toBe('i:2');
+    expect(secimDegeri('Nereye')).toBe('i:2');
     const ozet = screen.getByLabelText('Basılacak etiket');
     expect(ozet.textContent).toContain('SONRAKİ →OP 20 · Freze 2');
     expect(ozet.textContent).toContain('UE-000070');
@@ -241,15 +241,15 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
       'POST /stok/teslimler/gonder': () => json(200, { teslim: GELEN }),
     }, KUTU, DEPO);
     paneliAc({ sekme: 'et', teslim: { konumId: 5, malzemeId: 902, partiId: 10, statuId: null } });
-    expect((await screen.findByLabelText(/Nereden/) as HTMLSelectElement).value).toBe('k:5');
-    await waitFor(() => expect((screen.getByRole('combobox', { name: /^Malzeme/ }) as HTMLSelectElement).value).toBe('2'));
+    expect((await secimDugmesiBekle('Nereden')).getAttribute('data-deger')).toBe('k:5');
+    await waitFor(() => expect(secimDegeri('Malzeme')).toBe('2'));
     expect(istekler.some((i) => i.yol.startsWith('/stok/teslim-kutusu/yerdeki-stok') && i.yol.includes('konumId=5'))).toBe(true);
     // Panelin kaynakları arasında olmayan konum (ör. istasyon konumu) seçili gelmez, o yer okunmaz.
     cleanup();
     const disari = ciz({}, KUTU, DEPO);
     paneliAc({ sekme: 'et', teslim: { konumId: 99, malzemeId: 902, partiId: 10, statuId: null } });
-    expect((await screen.findByLabelText(/Nereden/) as HTMLSelectElement).value).toBe('');
-    expect(screen.queryByRole('combobox', { name: /^Malzeme/ })).toBeNull();
+    expect((await secimDugmesiBekle('Nereden')).getAttribute('data-deger')).toBe('');
+    expect(secimYok('Malzeme')).toBeNull();
     expect(disari.some((i) => i.yol.includes('konumId=99'))).toBe(false);
     cleanup();
     const ikinci = ciz({
@@ -265,12 +265,12 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
       'POST /stok/teslimler/gonder': () => json(200, { teslim: GELEN }),
     }, KUTU, DEPO);
     paneliAc({ sekme: 'et', teslim: { konumId: 5, malzemeId: 902, partiId: 10, statuId: null } });
-    await waitFor(() => expect((screen.getByRole('combobox', { name: /^Malzeme/ }) as HTMLSelectElement).value).toBe('3'));
+    await waitFor(() => expect(secimDegeri('Malzeme')).toBe('3'));
     fireEvent.change(screen.getByLabelText(/Miktar/), { target: { value: '4' } });
-    await waitFor(() => expect(within(screen.getByRole('combobox', { name: /^Üretim emri/ })).getByText(/UE-000070/)).toBeTruthy());
-    fireEvent.change(screen.getByRole('combobox', { name: /^Üretim emri/ }), { target: { value: '70' } });
+    await waitFor(() => expect(secimSecenekleri('Üretim emri')).toContain('70'));
+    await sec('Üretim emri', '70');
     fireEvent.click(within(await screen.findByRole('group', { name: 'Hangi adıma' })).getByRole('radio'));
-    expect((screen.getByLabelText(/Nereye/) as HTMLSelectElement).value).toBe('i:2');
+    expect(secimDegeri('Nereye')).toBe('i:2');
     fireEvent.click(screen.getByRole('button', { name: 'Etiket bas ve teslim et' }));
     await waitFor(() => expect(ikinci.find((i) => i.yontem === 'POST')?.govde).toMatchObject({
       malzemeId: 902, miktar: '4', partiId: 10, statuId: null, kaynak: { konumId: 5 }, hedef: { istasyonId: 2 }, uretimEmriId: 70, isEmriId: 702,
@@ -290,11 +290,11 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     }, KUTU, DEPO);
     fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
     fireEvent.click(await screen.findByRole('button', { name: /^Elimdekiler/ }));
-    fireEvent.change(await screen.findByLabelText(/Nereden/), { target: { value: 'k:5' } });
-    fireEvent.change(await screen.findByRole('combobox', { name: /^Malzeme/ }), { target: { value: '0' } });
+    await sec('Nereden', 'k:5');
+    await sec('Malzeme', '0');
     fireEvent.change(screen.getByLabelText(/Miktar/), { target: { value: '2' } });
-    await waitFor(() => expect(within(screen.getByRole('combobox', { name: /^Üretim emri/ })).getByText(/UE-000070/)).toBeTruthy());
-    fireEvent.change(screen.getByRole('combobox', { name: /^Üretim emri/ }), { target: { value: '70' } });
+    await waitFor(() => expect(secimSecenekleri('Üretim emri')).toContain('70'));
+    await sec('Üretim emri', '70');
     const adimlar = await screen.findByRole('group', { name: 'Hangi adıma' });
     expect(screen.queryByText(/bitmiş; teslim yine yapılır/)).toBeNull();
     fireEvent.click(within(within(adimlar).getByText('OP 10').closest('label')!).getByRole('radio'));
@@ -315,14 +315,14 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     }, KUTU, DEPO);
     fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
     fireEvent.click(await screen.findByRole('button', { name: /^Elimdekiler/ }));
-    fireEvent.change(await screen.findByLabelText(/Nereden/), { target: { value: 'k:5' } });
-    fireEvent.change(await screen.findByRole('combobox', { name: /^Malzeme/ }), { target: { value: '0' } });
+    await sec('Nereden', 'k:5');
+    await sec('Malzeme', '0');
     fireEvent.change(screen.getByLabelText(/Miktar/), { target: { value: '2' } });
-    await waitFor(() => expect(within(screen.getByRole('combobox', { name: /^Üretim emri/ })).getByText(/UE-000070/)).toBeTruthy());
-    fireEvent.change(screen.getByRole('combobox', { name: /^Üretim emri/ }), { target: { value: '70' } });
+    await waitFor(() => expect(secimSecenekleri('Üretim emri')).toContain('70'));
+    await sec('Üretim emri', '70');
     expect(await screen.findByText(/Emrin rotası yok/)).toBeTruthy();
     const gonder = screen.getByRole('button', { name: 'Etiket bas ve teslim et' }) as HTMLButtonElement;
-    fireEvent.change(screen.getByLabelText(/Nereye/), { target: { value: 'i:2' } });
+    await sec('Nereye', 'i:2');
     await waitFor(() => expect(gonder.disabled).toBe(false));
     fireEvent.click(gonder);
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ uretimEmriId: 70, isEmriId: null, hedef: { istasyonId: 2 } }));
@@ -338,10 +338,10 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     }, KUTU, DEPO);
     fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
     fireEvent.click(await screen.findByRole('button', { name: /^Elimdekiler/ }));
-    fireEvent.change(await screen.findByLabelText(/Nereden/), { target: { value: 'k:5' } });
-    await waitFor(() => expect(within(screen.getByRole('combobox', { name: /^Üretim emri/ })).getByText(/UE-000071/)).toBeTruthy());
-    fireEvent.change(await screen.findByRole('combobox', { name: /^Malzeme/ }), { target: { value: '0' } });
-    expect((screen.getByRole('combobox', { name: /^Üretim emri/ }) as HTMLSelectElement).value).toBe('71');
+    await sec('Nereden', 'k:5');
+    await waitFor(() => expect(secimSecenekleri('Üretim emri')).toContain('71'));
+    await sec('Malzeme', '0');
+    expect(secimDegeri('Üretim emri')).toBe('71');
   });
 
   it('4475 D2: "Bir yere" secilince emir ve adim sorulmaz, gonderim emirsiz gider', async () => {
@@ -354,12 +354,12 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
     fireEvent.click(await screen.findByRole('button', { name: /^Elimdekiler/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Bir yere' }));
-    expect(screen.queryByRole('combobox', { name: /^Üretim emri/ })).toBeNull();
+    expect(secimYok('Üretim emri')).toBeNull();
     expect(screen.queryByLabelText('Basılacak etiket')).toBeNull();
-    fireEvent.change(screen.getByLabelText(/Nereden/), { target: { value: 'k:5' } });
-    fireEvent.change(await screen.findByRole('combobox', { name: /^Malzeme/ }), { target: { value: '0' } });
+    await sec('Nereden', 'k:5');
+    await sec('Malzeme', '0');
     fireEvent.change(screen.getByLabelText(/Miktar/), { target: { value: '2' } });
-    fireEvent.change(screen.getByLabelText(/Nereye/), { target: { value: 'i:2' } });
+    await sec('Nereye', 'i:2');
     fireEvent.click(screen.getByRole('button', { name: 'Teslim et' }));
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toBeTruthy());
     const govde = istekler.find((i) => i.yontem === 'POST')!.govde as Record<string, unknown>;
@@ -378,11 +378,11 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     ciz({ 'GET /stok/teslim-kutusu/sepet': () => json(200, yerdeki), 'POST /stok/teslimler/gonder': () => json(200, { teslim: GELEN }) }, { ...KUTU, buradakiIstasyonId: 2, zemin });
     fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
     fireEvent.click(await screen.findByRole('button', { name: /^Elimdekiler/ }));
-    fireEvent.change(await screen.findByRole('combobox', { name: /^Malzeme/ }), { target: { value: '0' } });
+    await sec('Malzeme', '0');
     // Başka bölümdeki konuma yol çizilmez.
-    fireEvent.change(screen.getByLabelText(/Nereye/), { target: { value: 'k:5' } });
+    await sec('Nereye', 'k:5');
     expect(screen.queryByRole('img', { name: /taşıma yolu/ })).toBeNull();
-    fireEvent.change(screen.getByLabelText(/Nereye/), { target: { value: 'i:1' } });
+    await sec('Nereye', 'i:1');
     const yol = await screen.findByRole('img', { name: 'S1 A1 karesinden C3 karesine taşıma yolu' });
     expect(yol.querySelector('path')?.getAttribute('d')).toBe('M 15 15 L 15 25 L 35 25 L 35 35');
     expect(screen.getByText(/Freze 2 \(A1\) → Torna 1 \(C3\) · taşıma yolu/)).toBeTruthy();
@@ -396,7 +396,7 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     ciz({ 'GET /stok/teslim-kutusu/sepet': () => json(200, yerdeki) }, { ...KUTU, istasyonlar: [{ id: 2, kod: 'F2', ad: 'Freze 2' }, { id: 3, kod: 'T3', ad: 'Torna 3' }], buradakiIstasyonId: 3 });
     fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
     fireEvent.click(await screen.findByRole('button', { name: /^Elimdekiler/ }));
-    expect((await screen.findByLabelText(/Nereden/) as HTMLSelectElement).value).toBe('i:3');
+    expect((await secimDugmesiBekle('Nereden')).getAttribute('data-deger')).toBe('i:3');
   });
 
   const SEPET: IstasyonSepetiCevabi = {
@@ -414,12 +414,12 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     ciz({ 'GET /stok/teslim-kutusu/sepet': () => json(200, SEPET) }, KUTU_ISTASYONLU);
     fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
     fireEvent.click(await screen.findByRole('button', { name: /^Elimdekiler/ }));
-    fireEvent.change(await screen.findByRole('combobox', { name: /^Malzeme/ }), { target: { value: '0' } });
+    await sec('Malzeme', '0');
     expect(screen.getByText(/Rotada sonraki: Torna 1 \(OP 30\)/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Hedef yap' })).toBeNull();
-    fireEvent.change(screen.getByRole('combobox', { name: /^Nereye/ }), { target: { value: 'k:5' } });
+    await sec('Nereye', 'k:5');
     fireEvent.click(screen.getByRole('button', { name: 'Hedef yap' }));
-    expect((screen.getByRole('combobox', { name: /^Nereye/ }) as HTMLSelectElement).value).toBe('i:1');
+    expect(secimDegeri('Nereye')).toBe('i:1');
   });
 
   it('sepet: istasyondaki malzeme getirenle gorunur; sonraki istasyona tek dokunusla gider', async () => {
@@ -433,7 +433,7 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     expect(within(liste).getAllByRole('button', { name: 'Etiket bas ve teslim et' })).toHaveLength(1);
     // 4489: teslim yeri ve adet katlıdır; kartta rotadaki sonraki yazar, tek düğme o yere tüm adetle gider.
     expect(within(liste).getAllByText('Sonraki: Torna 1').length).toBeGreaterThan(0);
-    expect(within(liste).queryByRole('combobox', { name: 'Teslim yeri' })).toBeNull();
+    expect(secimYok('Teslim yeri', within(liste))).toBeNull();
     fireEvent.click(within(liste).getByRole('button', { name: 'Etiket bas ve teslim et' }));
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({
       malzemeId: 901, miktar: '5.000', partiId: 4, statuId: 7, kaynak: { istasyonId: 2 }, hedef: { istasyonId: 1 },
@@ -529,10 +529,8 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
   it('4489 S2: yer değiştirilip Vazgeç basılınca gönderim rotadaki sonraki yere gider', async () => {
     const { istekler, liste } = await elimdekiler({ 'POST /stok/teslimler/gonder': () => json(200, { teslim: GELEN }) });
     fireEvent.click(within(liste).getByRole('button', { name: 'Adet ya da yeri değiştir' }));
-    const yer = within(liste).getByRole('combobox', { name: 'Teslim yeri' }) as HTMLSelectElement;
-    await waitFor(() => expect(within(yer).getAllByRole('option').length).toBeGreaterThan(1));
-    fireEvent.change(yer, { target: { value: 'k:5' } });
-    expect(yer.value).toBe('k:5');
+    await sec('Teslim yeri', 'k:5', within(liste));
+    expect(secimDegeri('Teslim yeri', within(liste))).toBe('k:5');
     fireEvent.click(within(liste).getByRole('button', { name: 'Vazgeç' }));
     fireEvent.click(within(liste).getByRole('button', { name: 'Etiket bas ve teslim et' }));
     await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/teslimler/gonder')?.govde).toMatchObject({ hedef: { istasyonId: 1 }, miktar: '5.000' }));
@@ -560,9 +558,8 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     expect(within(liste).queryByRole('button', { name: 'Adet ya da yeri değiştir' })).toBeNull();
     const dugme = within(liste).getByRole('button', { name: 'Etiket bas ve teslim et' }) as HTMLButtonElement;
     expect(dugme.disabled).toBe(true);
-    const yer = within(liste).getByRole('combobox', { name: /Teslim yeri/ });
-    await waitFor(() => expect(within(yer).getByText(/ORN-ZEMIN-1/)).toBeTruthy());
-    fireEvent.change(yer, { target: { value: 'k:55' } });
+    await waitFor(() => expect(secimMetinleri('Teslim yeri', within(liste)).join('|')).toMatch(/ORN-ZEMIN-1/));
+    await sec('Teslim yeri', 'k:55', within(liste));
     fireEvent.click(dugme);
     await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/teslimler/gonder')?.govde).toMatchObject({ hedef: { konumId: 55 } }));
   });
@@ -947,13 +944,13 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     ciz({ 'GET /stok/teslim-kutusu/sepet': () => json(200, SEPET) }, { ...KUTU_ISTASYONLU, depoKonumlari: [{ id: 5, kod: 'KABUL', ad: 'Mal kabul' }, { id: 6, kod: 'D-B1', ad: null }], harita });
     fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
     fireEvent.click(await screen.findByRole('button', { name: /^Elimdekiler/ }));
-    fireEvent.change(await screen.findByRole('combobox', { name: /^Malzeme/ }), { target: { value: '0' } });
-    expect((screen.getByLabelText(/Nereye/) as HTMLSelectElement).value).toBe('i:1');
+    await sec('Malzeme', '0');
+    expect(secimDegeri('Nereye')).toBe('i:1');
     expect(screen.getByText('Rotada sonraki: Torna 1 (OP 30)')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Haritadan seç' }));
     expect((screen.getByRole('button', { name: /Kare A1, konum değil/ }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Kare B1' }));
-    expect((screen.getByLabelText(/Nereye/) as HTMLSelectElement).value).toBe('k:6');
+    expect(secimDegeri('Nereye')).toBe('k:6');
   });
 
   it('teslim et: nereye QR okutularak secilir; listede olmayan yer secilmez', async () => {
@@ -967,7 +964,7 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     const pencere = await screen.findByRole('dialog', { name: 'Nereye: QR okut' });
     fireEvent.change(within(pencere).getByLabelText(/Kod/), { target: { value: 'LOC-IST-1' } });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Bul' }));
-    await waitFor(() => expect((screen.getByLabelText(/Nereye/) as HTMLSelectElement).value).toBe('i:1'));
+    await waitFor(() => expect(secimDegeri('Nereye')).toBe('i:1'));
     expect(screen.queryByRole('dialog', { name: 'Nereye: QR okut' })).toBeNull();
     expect(istekler.some((i) => i.yontem === 'GET' && i.yol === '/stok/teslim-kutusu/kod-coz?kod=LOC-IST-1')).toBe(true);
   });
@@ -984,7 +981,7 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     fireEvent.change(within(pencere).getByLabelText(/Kod/), { target: { value: 'LOC-R-9' } });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Bul' }));
     expect(await within(pencere).findByText('R-9 buradan teslim edilebilecek yerlerde yok; listeden bir hedef seçin.')).toBeTruthy();
-    expect((screen.getByRole('combobox', { name: /^Nereye/ }) as HTMLSelectElement).value).toBe('');
+    expect(secimDegeri('Nereye')).toBe('');
   });
 
   it('teslim al: istasyondaki kisinin imzali kodu QR olarak gorunur; kisiye gelen teslim aliciyla yazilir', async () => {
@@ -1103,17 +1100,17 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     }, KUTU_ISTASYONLU);
     fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
     fireEvent.click(await screen.findByRole('button', { name: /^Elimdekiler/ }));
-    fireEvent.change(await screen.findByRole('combobox', { name: /^Malzeme/ }), { target: { value: '1' } });
+    await sec('Malzeme', '1');
     fireEvent.change(screen.getByLabelText(/Miktar/), { target: { value: '2' } });
     fireEvent.click(screen.getByRole('button', { name: 'Nereye: QR okut' }));
     const pencere = await screen.findByRole('dialog', { name: 'Nereye: QR okut' });
     fireEvent.change(within(pencere).getByLabelText(/Kod/), { target: { value: KISI_KODU } });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Bul' }));
-    await waitFor(() => expect((screen.getByRole('combobox', { name: /^Nereye/ }) as HTMLSelectElement).value).toBe('i:1'));
+    await waitFor(() => expect(secimDegeri('Nereye')).toBe('i:1'));
     expect(screen.getByText('Alıcı: Deneme Alıcı. Teslim edince hemen kapanır; alıcı vardiya sonuna kadar itiraz edebilir.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Teslim et' }));
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ hedef: { istasyonId: 1 }, aliciKodu: KISI_KODU }));
-    fireEvent.change(screen.getByRole('combobox', { name: /^Nereye/ }), { target: { value: 'k:5' } });
+    await sec('Nereye', 'k:5');
     expect(screen.queryByText(/Alıcı: Deneme Alıcı/)).toBeNull();
   });
 
