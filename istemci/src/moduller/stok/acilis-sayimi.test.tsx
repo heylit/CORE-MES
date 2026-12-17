@@ -153,4 +153,41 @@ describe('açılış sayımı ekranı (4596 B)', () => {
     expect(await screen.findByText(/açılış sayımı bitti; 1 eski stok satırı sıfırlandı, 1 satır engelli kaldı/)).toBeTruthy();
     expect(istekler.filter((i) => i.yol === '/stok/acilis-sayimlari/3/bitir')).toHaveLength(1);
   });
+  it('M7: onay bekleyen kartlar yalnız kart onaylayana; birleştirmede yalnız aktif başka kart seçilir, seçilmeden gitmez', async () => {
+    kur(() => json(500, {}));
+    ac('/stok/acilis-sayimi');
+    await screen.findByText('LT-000002');
+    expect(screen.queryByRole('tab', { name: /Onay bekleyen kartlar/ })).toBeNull();
+    cleanup();
+    const KART_ONAYLAYAN: typeof DEPOCU = { ...DEPOCU, islemler: [...DEPOCU.islemler, 'malzemeler.onayla'] };
+    const istekler = sunucuKur(KART_ONAYLAYAN, {
+      'GET /stok/acilis-sayimlari': () => json(200, { oturumlar: [OTURUM] }),
+      'GET /stok/acilis-taslak-kartlari': () => json(200, { kesildi: false, kartlar: [
+        { malzemeId: 8, kimlik: 'orn-k-8', kod: 'ORN-0102', ad: 'ORN levha', birim: 'adet', tur: 'hammadde', onayDurumu: 'taslak', palet: 2, miktar: '12', logoda: false },
+        { malzemeId: 9, kimlik: 'orn-k-9', kod: 'ORN-L-9', ad: 'ORN Logo pul', birim: 'adet', tur: 'sarf', onayDurumu: 'onayda', palet: 1, miktar: '30', logoda: true },
+      ] }),
+      'GET /stok/acilis-kartlari': () => json(200, { kartlar: [
+        { id: 7, kod: 'ORN-0001', ad: 'ORN mil', birim: 'adet', tur: 'hammadde', onayBekliyor: false },
+        { id: 10, kod: 'ORN-0110', ad: 'ORN mil taslak', birim: 'adet', tur: 'hammadde', onayBekliyor: true },
+      ] }),
+      'POST /stok/acilis-taslak-kartlari/8/birlestir': () => json(200, { tasinan: 2, yazilan: 2, bekleyen: 0, hedefKod: 'ORN-0001' }),
+    });
+    ac('/stok/acilis-sayimi');
+    fireEvent.click(await screen.findByRole('tab', { name: /Onay bekleyen kartlar/ }));
+    expect(await screen.findByText('ORN levha')).toBeTruthy();
+    expect(screen.getAllByRole('link', { name: 'Kartı onayla' })).toHaveLength(2);
+    // Logo'dan gelen kart birleştirilmez (Logo kaydı pasife alınmak zorunda kalırdı).
+    expect(screen.getAllByRole('button', { name: 'Birleştir' })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Birleştir' }));
+    const pencere = await screen.findByRole('dialog');
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Birleştir' }));
+    expect(within(pencere).getByText('Birleştirilecek kartı seçin.')).toBeTruthy();
+    fireEvent.change(within(pencere).getByRole('combobox', { name: /Var olan kart/ }), { target: { value: 'ORN mil' } });
+    const liste = await within(pencere).findByRole('listbox', { name: /Var olan kart.* için bulunanlar/ });
+    expect(within(liste).queryByRole('option', { name: /ORN mil taslak/ })).toBeNull();
+    fireEvent.click(within(liste).getByRole('option', { name: /ORN-0001/ }));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Birleştir' }));
+    expect(await screen.findByText(/2 palet ORN-0001 kartına geçti \(2 stoğa girdi\)/)).toBeTruthy();
+    expect(istekler.filter((i) => i.yol === '/stok/acilis-taslak-kartlari/8/birlestir').map((i) => i.govde)).toEqual([{ hedefMalzemeId: 7 }]);
+  });
 });

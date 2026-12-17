@@ -11,6 +11,7 @@ import {
 import { api } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useDogrudanBasim } from '../etiket-merkezi/disari.ts';
+import { AcilisTaslakKartlari } from './AcilisTaslakKartlari.tsx';
 import { anahtarlar } from './anahtarlar.ts';
 import { AramaSecici } from './AramaSecici.tsx';
 import { miktarMetni, zamanMetni } from './gorunum.ts';
@@ -36,18 +37,27 @@ export function AcilisSayimi() {
   const oturum = depoId === null ? (acik.length === 1 ? acik[0] : undefined) : acik.find((x) => x.depoId === depoId);
   // M9 kör sayım: Logo farkını yalnız sayım onaylayan görür; sayan sekmeyi görmez (uç da 403 verir).
   const farkGorur = useIslem('stok.sayim-onayla');
-  const bolum: 'sayim' | 'fark' = p.get('bolum') === 'fark' ? 'fark' : 'sayim';
+  // M7: sayımdan gelen onay bekleyen kartlar kart onaylayanındır; liste oturumdan bağımsızdır (bitmiş sayımın paletleri de bekler).
+  const kartGorur = useIslem('malzemeler.onayla');
+  const istenen = p.get('bolum');
+  const bolum: 'sayim' | 'fark' | 'kartlar' = istenen === 'kartlar' && kartGorur ? 'kartlar' : istenen === 'fark' && farkGorur && oturum ? 'fark' : 'sayim';
+  const sekmeler = [
+    { anahtar: 'sayim' as const, baslik: 'Sayım', simge: 'pallet' as const },
+    ...(oturum && farkGorur ? [{ anahtar: 'fark' as const, baslik: 'Logo farkı', simge: 'chart' as const }] : []),
+    ...(kartGorur ? [{ anahtar: 'kartlar' as const, baslik: 'Onay bekleyen kartlar', simge: 'clock' as const }] : []),
+  ];
   return (
     <section className="tc-stok tc-stok-isler">
       <SayfaBasi baslik="Açılış sayımı" alt={oturum ? <OturumBasligi o={oturum} /> : 'Depo sıfırdan sayılır; her palete etiket basılır.'}
         sag={oturum && farkGorur ? <SayimiBitir oturum={oturum} /> : undefined} />
       {o.isError && <p role="alert">{hataMetni(o.error)}</p>}
-      {o.data && !oturum && <Baslat acik={acik} depoId={depoId} sec={(id) => setP({ depo: String(id) }, { replace: true })} />}
-      {oturum && farkGorur && (
-        <Sekmeler etiket="Açılış sayımı bölümleri" secili={bolum} sec={(b) => setP((q) => { const y = new URLSearchParams(q); if (b === 'fark') y.set('bolum', 'fark'); else y.delete('bolum'); return y; }, { replace: true })}
-          sekmeler={[{ anahtar: 'sayim', baslik: 'Sayım', simge: 'pallet' }, { anahtar: 'fark', baslik: 'Logo farkı', simge: 'chart' }]} />
+      {sekmeler.length > 1 && (
+        <Sekmeler etiket="Açılış sayımı bölümleri" secili={bolum} sec={(b) => setP((q) => { const y = new URLSearchParams(q); if (b === 'sayim') y.delete('bolum'); else y.set('bolum', b); return y; }, { replace: true })}
+          sekmeler={sekmeler} />
       )}
-      {oturum && (bolum === 'fark' && farkGorur ? <LogoFarki oturumId={oturum.id} /> : <Sayim oturumId={oturum.id} />)}
+      {bolum === 'kartlar' ? <AcilisTaslakKartlari />
+        : o.data && !oturum ? <Baslat acik={acik} depoId={depoId} sec={(id) => setP({ depo: String(id) }, { replace: true })} />
+          : oturum && (bolum === 'fark' ? <LogoFarki oturumId={oturum.id} /> : <Sayim oturumId={oturum.id} />)}
     </section>
   );
 }
