@@ -1,5 +1,4 @@
 import { useQuery } from '@tanstack/react-query';
-import type { Islem } from '#paylasilan/islemler.ts';
 import type { AylikStokDegeriCevabi, PanelCevabi, StokDegeriCevabi, StokOzetiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { GrafikKarti } from '../../ortak/arayuz/GrafikKarti.tsx';
 import { IkiSeriKarti } from '../../ortak/arayuz/PanoGrafikleri.tsx';
@@ -7,6 +6,9 @@ import { SayiKarti } from '../../ortak/arayuz/SayiKarti.tsx';
 import type { AnaSayfaKarti } from '../../ortak/rota/ana-sayfa.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { STOK_OKUYAN } from './pano-kaynaklari.tsx';
+
+export { anaSayfaKaynaklari } from './pano-kaynaklari.tsx';
 
 // Dört kart tek özet ucunu paylaşır (aynı sorgu anahtarı, tek istek); yetkisiz sayı uçta null gelir.
 function useOzet() {
@@ -75,7 +77,7 @@ function AylikStokDegeri() {
 }
 
 // Stoğu okuyabilen herkes (stok sayfası ya da bir stok işlemi); uçtaki okuma kümesiyle aynı.
-const OKUYAN: readonly Islem[] = ['stok.giris', 'stok.cikis', 'stok.transfer', 'stok.sayim', 'stok.konum-yaz', 'stok.raf-yaz', 'stok.harita-yaz', 'stok.malzeme-ayari', 'stok.geri-al', 'stok.toplama'];
+const OKUYAN = STOK_OKUYAN;
 
 export const anaSayfaKartlari: AnaSayfaKarti[] = [
   // Şirket özeti kartlarını stoğu okuyan görür (kart #1085). Değer kartları finans rakamını görene görünür: değer uçta yalnız

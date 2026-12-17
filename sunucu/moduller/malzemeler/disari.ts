@@ -3,7 +3,9 @@ import { bulunamadi, gecersiz } from '#cekirdek/hata.ts';
 import type { KayitAramaKaynagi } from '#paylasilan/kayit-aramasi.ts';
 import type { KatalogKartDurumu } from '#paylasilan/sozlesme/malzemeler.ts';
 import { malzemeAramaKaynagi } from './arama/kaynak.ts';
-import { cncKimligiYaz, cncKimlikliKartlar, katalogMalzemeOzeti } from './sorgular.ts';
+import { cncKimligiYaz, cncKimlikliKartlar, kartlariKilitle, katalogMalzemeOzeti } from './sorgular.ts';
+import type { Kullanici } from '#cekirdek/yetki.ts';
+import { katalogKartiIptal } from './servis.ts';
 
 // malzemeAdlari: adı olmayan kart koduyla yer alır; olmayan kimlik haritada yok. malzemeOzeti: `birim` kartta yoksa null.
 export { malzemeAdlari, malzemeOzeti, malzemeKullanilabilirMi } from './servis.ts';
@@ -157,3 +159,13 @@ export { logoCanliAramaKaydet as logoCanliAramaCozucusu } from './servis.ts';
 export { smartesIcinKart, smartesKodlari, smartesKodu, smartesKodundanKart, smartesKoduYaz } from './servis.ts';
 // 4531: SmartES tanım gönderimi kodu boş karta stok kodunu yazar; dolu kodu ezmez, çakışan kodu yazmaz (sonuç döner, ret yok).
 export { smartesKoduBosaYaz } from './servis.ts';
+// 4596 M7: açılış sayımının "Mevcut kartla birleştir"i. Kartlar no sırasıyla kilitlenir (kart onayıyla aynı sıra); taslak kart katalogdaki
+// iptal yoluyla iptal edilir (kullanıldığı yer varsa aynı "kullanımda" hatasıyla durur). Yetki çağıranın ucundadır.
+export async function katalogKartlariniKilitle(db: Db, nolar: readonly number[]): Promise<void> {
+  await kartlariKilitle(db, [...new Set(nolar)].sort((a, b) => a - b));
+}
+export async function katalogKartiniIptalEt(db: Db, kullanici: Kullanici, no: number): Promise<void> {
+  const o = await katalogMalzemeOzeti(db, no);
+  if (o === null) throw bulunamadi('Malzeme kartı bulunamadı.');
+  await katalogKartiIptal(db, kullanici, o.kimlik);
+}

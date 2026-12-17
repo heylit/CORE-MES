@@ -4,7 +4,6 @@ import type { RevizyonOzetiCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { URETIM_EMRI_YAZMA_ISLEMLERI, type Islem } from '#paylasilan/islemler.ts';
 import type { ADIMLI_OKUMA_ISLEMLERI, AdimliOzetCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { GrafikKarti } from '../../ortak/arayuz/GrafikKarti.tsx';
-import type { GrafikNoktasi } from '../../ortak/arayuz/GrafikKarti.tsx';
 import { AkisKarti, CubukListesiKarti } from '../../ortak/arayuz/PanoGrafikleri.tsx';
 import { SayiKarti } from '../../ortak/arayuz/SayiKarti.tsx';
 import type { AnaSayfaKarti } from '../../ortak/rota/ana-sayfa.ts';
@@ -12,6 +11,9 @@ import { api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { EMIR_DURUMU } from '#paylasilan/sozlesme/emir-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { haftalikDoluluk } from './pano-kaynaklari.tsx';
+
+export { anaSayfaKaynaklari, haftalikDoluluk } from './pano-kaynaklari.tsx';
 
 // İki kart sunucunun saydığı revizyon özetini okur (tek istek, ürün listesi taşınmaz); anahtar liste anahtarının altındadır, liste yenilenince o da yenilenir.
 function useRevizyonOzeti() {
@@ -81,14 +83,6 @@ function PlanaGirmeyen() {
   return <SayiKarti baslik="Plana girmeyen emir" simge="alert" ton="uyari" sayi={sayi} altMetin="Yerleşemeyen iş emri var" yol="/recete-rota/plan" hata={p.isError} />;
 }
 
-// Önümüzdeki yedi günde (bugün dahil) istasyonun dolu dakikasının çalışma dakikasına oranı; çalışma zamanı olmayan istasyon yazılmaz.
-export function haftalikDoluluk(yuk: PlanCevabi['istasyonYuku'], gun = 7): GrafikNoktasi[] {
-  const topla = (l: readonly number[]) => l.slice(0, gun).reduce((t, x) => t + x, 0);
-  return yuk.flatMap((i) => {
-    const kapasite = topla(i.kapasite);
-    return kapasite > 0 ? [{ etiket: i.kod, deger: Math.round((topla(i.dolu) / kapasite) * 100) }] : [];
-  });
-}
 function IstasyonDolulugu() {
   const p = useCanliPlan();
   return (

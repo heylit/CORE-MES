@@ -2322,3 +2322,17 @@ export const islerCevabi = z.object({
 });
 export type IslerCevabi = z.output<typeof islerCevabi>;
 export type IsSatiri = IslerCevabi['satirlar'][number];
+// 4596 M7: sayımdan gelen onay bekleyen kartlar (bütün oturumların bekleyen paletleriyle). Kart ya Malzemeler'de onaylanır ya da var olan
+// aktif kartla birleştirilir: bekleyen paletler hedef karta geçer (lot no, dolayısıyla etiketin QR'ı değişmez), taslak kart iptal edilir.
+export const acilisTaslakKarti = z.object({
+  malzemeId: z.number().int(), kimlik: z.string(), kod: z.string(), ad: z.string().nullable(), birim: z.string().nullable(), tur: z.enum(MALZEME_TURLERI),
+  onayDurumu: z.enum(['taslak', 'onayda']), palet: z.number().int(), miktar: ondalikMetinSemasi, logoda: z.boolean(),
+});
+export type AcilisTaslakKarti = z.output<typeof acilisTaslakKarti>;
+export const acilisTaslakKartlariCevabi = z.object({ kartlar: z.array(acilisTaslakKarti), kesildi: z.boolean() });
+export type AcilisTaslakKartlariCevabi = z.output<typeof acilisTaslakKartlariCevabi>;
+export const acilisBirlestirGovdesi = z.object({ hedefMalzemeId: kimlik }).strict();
+export type AcilisBirlestirGovdesi = z.input<typeof acilisBirlestirGovdesi>;
+// tasinan: hedef karta geçen palet; yazilan: bunlardan stoğa giren; bekleyen: hedef kartla denetimi tutmayıp nedeniyle bekleyen.
+export const acilisBirlestirCevabi = z.object({ tasinan: z.number().int(), yazilan: z.number().int(), bekleyen: z.number().int(), hedefKod: z.string() });
+export type AcilisBirlestirCevabi = z.output<typeof acilisBirlestirCevabi>;

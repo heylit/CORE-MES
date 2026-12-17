@@ -3,7 +3,7 @@ import { yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import { FASON_DONUS_YETKI_DISI, yalnizFasonDonusuMu } from './kurallar.ts';
 import { islerCevabi, rafKodGecisiListesiCevabi, rafKodlamaDurumuCevabi, uretimEtiketiCevabi, uretimEtiketiGovdesi } from '#paylasilan/sozlesme/stok.ts';
-import { acilisAcGovdesi, acilisBitirCevabi, acilisBitirOzetiCevabi, acilisKartlariCevabi, acilisLogoFarkiCevabi, acilisKartSorgusu, acilisSatirCevabi, acilisSatirGovdesi, acilisSatirSorgusu, acilisSayimiCevabi, acilisSayimlariCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { acilisAcGovdesi, acilisBirlestirCevabi, acilisBirlestirGovdesi, acilisTaslakKartlariCevabi, acilisBitirCevabi, acilisBitirOzetiCevabi, acilisKartlariCevabi, acilisLogoFarkiCevabi, acilisKartSorgusu, acilisSatirCevabi, acilisSatirGovdesi, acilisSatirSorgusu, acilisSayimiCevabi, acilisSayimlariCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { baslangicDenetleCevabi, baslangicDenetleGovdesi, baslangicGeriAlmaDurumu, baslangicYukleCevabi, baslangicYukleGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import {
   acikSiparisSatirlariCevabi, siparisBagiBekleyenlerCevabi, siparisBagiGovdesi, siparisBagiCevabi, fasonAktarimCevabi, fasonAktarimGovdesi, fasonIsleriCevabi, fasonIsleriSorgusu, cikisGovdesi, cikisOnerisiCevabi, emirTamamlaGovdesi, emirTamamlamaCevabi, cikisOnerisiSorgusu, depolarCevabi, geriAlGovdesi, akisBaskaYereGovdesi, topluGeriAlGovdesi, hareketCevabi, hareketlerCevabi, hareketlerSorgusu, isKutusuCevabi,
@@ -186,6 +186,15 @@ export const uclar = [
     isle: ({ db, parametre }) => s.acilisBitirOzeti(db, parametre.id) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/acilis-sayimlari/:id/bitir', yetki: 'stok.sayim-onayla', parametre: kimlikParametresi,
     cevap: acilisBitirCevabi, isle: ({ db, kullanici, parametre }) => s.acilisSayimiBitir(db, kullanici, parametre.id) }),
+  // 4596 M7: sayımdan gelen onay bekleyen kartlar ve var olan kartla birleştirme; kart onayı yetkisiyle (birleştirme taslak kartı iptal eder).
+  uc({ yontem: 'GET', yol: '/stok/acilis-taslak-kartlari', yetki: 'malzemeler.onayla', cevap: acilisTaslakKartlariCevabi, isle: ({ db }) => s.acilisTaslakKartlari(db) }),
+  uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/acilis-taslak-kartlari/:id/birlestir', yetki: 'malzemeler.onayla', parametre: kimlikParametresi,
+    govde: acilisBirlestirGovdesi, cevap: acilisBirlestirCevabi,
+    isle: async ({ db, kullanici, parametre, govde, denetimEki }) => {
+      const r = await s.acilisKartiBirlestir(db, kullanici, parametre.id, govde.hedefMalzemeId);
+      denetimEki([{ taslakKart: parametre.id, hedefKart: govde.hedefMalzemeId, tasinan: r.tasinan, yazilan: r.yazilan }]);
+      return r;
+    } }),
   uc({ yontem: 'GET', yol: '/stok/acilis-kartlari', yetki: 'stok.sayim', sorgu: acilisKartSorgusu, cevap: acilisKartlariCevabi, isle: ({ db, sorgu }) => s.acilisKartlari(db, sorgu.q) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/acilis-sayimlari', yetki: 'stok.sayim', govde: acilisAcGovdesi, cevap: acilisSayimiCevabi,
     isle: ({ db, kullanici, govde }) => s.acilisSayimiAc(db, kullanici, govde.depoId) }),

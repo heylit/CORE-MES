@@ -98,7 +98,7 @@ export async function acilisKartKilidi(db: Db, malzemeId: number): Promise<void>
   await islemKilidiAl(db, 'stok.acilis-kart', malzemeId);
 }
 // Onay, bekleyen satırların oturumlarını satırlardan önce ve kimlik sırasıyla kilitler (kart -> oturum -> satır).
-export const kartinBekleyenOturumlari = async (db: Db, malzemeId: number): Promise<number[]> => (await db.sorgu<{ id: number }>(
+export const kartinBekleyenOturumlari = async (db: Db, malzemeId: number): Promise<number[]> => (await db.sorgu<{ id: number; durum: AcilisSatirDurumu }>(
   `SELECT DISTINCT sayim_id AS id FROM stok_acilis_satiri WHERE malzeme_id = $1 AND durum = 'bekliyor' ORDER BY 1`, [malzemeId])).map((x) => x.id);
 export const kartinBekleyenAcilisSatirlari = (db: Db, malzemeId: number): Promise<AcilisSatiriHam[]> =>
   db.sorgu(`${SATIR} WHERE a.malzeme_id = $1 AND a.durum = 'bekliyor' ORDER BY a.id FOR UPDATE OF a`, [malzemeId]);
@@ -146,3 +146,20 @@ export const acilisSayimiBitir = async (db: Db, a: { id: number; kisiId: number 
 export const acilisAyrilmisKartlar = async (db: Db, malzemeIdler: readonly number[]): Promise<number[]> => (malzemeIdler.length === 0 ? [] : (await db.sorgu<{ id: number }>(
   `SELECT malzeme_id AS id FROM stok_rezerve WHERE malzeme_id = ANY($1::int[]) AND statu_id IS NULL
    UNION SELECT malzeme_id FROM stok_ayirma_istegi WHERE malzeme_id = ANY($1::int[]) AND durum IN ('bekliyor', 'ayrildi')`, [malzemeIdler])).map((r) => r.id));
+
+// 4596 M7: bekleyen paleti olan kartlar (bütün oturumlar), palet sayısı ve toplamıyla; kart durumu çağıranda süzülür.
+export const acilisBekleyenKartlari = (db: Db, enCok: number): Promise<{ malzemeId: number; palet: number; miktar: string }[]> => db.sorgu(
+  `SELECT malzeme_id AS "malzemeId", count(*)::int AS palet, sum(miktar)::text AS miktar FROM stok_acilis_satiri
+    WHERE durum = 'bekliyor' GROUP BY malzeme_id ORDER BY max(id) DESC LIMIT $1`, [enCok]);
+export const kartinYazilmisAcilisSatiri = async (db: Db, malzemeId: number): Promise<number> => (await db.tek<{ n: number }>(
+  `SELECT count(*)::int AS n FROM stok_acilis_satiri WHERE malzeme_id = $1 AND durum = 'yazildi'`, [malzemeId]))!.n;
+// Taslak kartın bütün satırları hedef karta geçer (iptal satırı da: taslak kart iptal edilirken satır yabancı anahtarla tutmasın); bekleyenin
+// miktarı çarpanla hedefin birimine çevrilir, eski bekleme nedeni silinir (hedef kartla yeniden denetlenir). Lot no değişmez.
+export const acilisSatirlariniTasi = async (db: Db, a: { taslakId: number; hedefId: number; carpan: string }): Promise<number[]> => (await db.sorgu<{ id: number; durum: AcilisSatirDurumu }>(
+  `UPDATE stok_acilis_satiri SET malzeme_id = $2,
+          miktar = CASE WHEN durum = 'bekliyor' THEN round(miktar * $3::numeric, 3) ELSE miktar END,
+          bekleme_nedeni = CASE WHEN durum = 'bekliyor' THEN NULL ELSE bekleme_nedeni END, surum = surum + 1
+    WHERE malzeme_id = $1 AND durum IN ('bekliyor', 'iptal') RETURNING id, durum`, [a.taslakId, a.hedefId, a.carpan]))
+  .filter((x) => x.durum === 'bekliyor').map((x) => x.id);
+export const acilisSatirDurumlari = (db: Db, idler: readonly number[]): Promise<{ id: number; durum: AcilisSatirDurumu }[]> =>
+  (idler.length === 0 ? Promise.resolve([]) : db.sorgu('SELECT id, durum FROM stok_acilis_satiri WHERE id = ANY($1::int[])', [[...idler]]));
