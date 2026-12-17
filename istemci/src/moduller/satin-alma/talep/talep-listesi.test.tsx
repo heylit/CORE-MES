@@ -68,6 +68,12 @@ function sunucuKur(): Cagri[] {
     if (yol.startsWith('/satin-alma-malzeme-secenekleri?')) return json(200, { malzemeler: [] });
     if (yol === '/satin-alma-talepleri/birlestir') return json(200, talep(99));
     if (/^\/satin-alma-talepleri\/[^/]+\/incele$/.test(yol)) return json(200, { islendi: true });
+    // 4551: kâğıt form metinleriyle döner (panel bunlarla dolar; metinsiz cevapta panel gizlenir).
+    if (/^\/satin-alma-talepleri\/[^/]+\/belgeler\/teklif-talebi\/kagit/.test(yol)) {
+      const metin = { giris: 'ORN giriş', kapanis: 'ORN kapanış', alt: 'ORN alt', genelSartlar: [] };
+      return json(200, { kagit: { belgeAdi: 'TEKLİF TALEP FORMU', baslik: 'ORN', bant: { dokNo: '', revTarihi: '', revNo: '', gizlilik: '', uyari: '' }, kunye: [], giris: [],
+        sutunlar: [], satirlar: [], toplamEtiketSutunu: 0, toplamlar: [], alt: [], devamAlt: '' }, logo: null, metinler: { ...metin, sonTarih: '' }, ayarMetinleri: metin, formSurum: null });
+    }
     const g = /^\/satin-alma-talepleri\/([^/]+)\/belgeler\/teklif-talebi\/pdf$/.exec(yol);
     if (g) return g[1]!.endsWith('3') ? json(409, { kod: 'CAKISMA', mesaj: 'Talepte kalem yok; genel teklif formu kalemsiz basılmaz.' }) : new Response(new Uint8Array([37, 80, 68, 70]), { status: 200 });
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
@@ -108,6 +114,7 @@ describe('4532 Genel teklif formu sütunu', () => {
     const pencere = within(await screen.findByRole('dialog', { name: 'Genel Teklif Talep Formu · RFQ-ORN-1' }));
     // Kâğıt firmasız istenir; panel kâğıdın yanında durur. Talep açılmaz: düğme satıra basmayı durdurur.
     await waitFor(() => expect(cagrilar.some((c) => c.yol === `/satin-alma-talepleri/${liste[0]!.id}/belgeler/teklif-talebi/kagit`)).toBe(true));
+    await waitFor(() => expect(pencere.getByLabelText('Giriş metni')).toBeTruthy());
     expect(pencere.getByRole('region', { name: 'Formu düzenle' })).toBeTruthy();
     expect(merkez.yazar).toBeNull();
     fireEvent.click(pencere.getByRole('button', { name: /PDF/ }));
