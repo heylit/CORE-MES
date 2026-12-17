@@ -223,6 +223,21 @@ describe('4421, 4436: Onaylar tablosu', () => {
     expect([hucre(satir('o:o1:k1'), 'firma'), hucre(satir('o:o1:k1'), 'tutar')]).toEqual(['Deneme Tedarikçi', '100 TL']);
   });
 
+  it('4577: dört gözsüz talep onayı Durum hücresinde rozetle görünür, olağan onayda rozet yok', () => {
+    cleanup();
+    const gun = new Date(Date.now() - GUN).toISOString(); // saat-serbest: kayıt her zaman dünkü
+    S.requests.a = { ...S.requests.a!, talepOnaylari: [
+      { id: 1, tur: 'gonder', zaman: gun, kisiId: 4, kisiAdi: 'Deneme Talep Eden', notlar: '', vekaletenAdi: null },
+      { id: 2, tur: 'onay', zaman: gun, kisiId: 4, kisiAdi: 'Deneme Talep Eden', notlar: '', vekaletenAdi: null, dortGozsuz: true },
+      { id: 3, tur: 'gonder', zaman: gun, kisiId: 4, kisiAdi: 'Deneme Talep Eden', notlar: '', vekaletenAdi: null },
+      { id: 4, tur: 'onay', zaman: gun, kisiId: 9, kisiAdi: 'Deneme Müdür', notlar: '', vekaletenAdi: null },
+    ] };
+    bump();
+    render(<MemoryRouter><TumOnaylar /></MemoryRouter>);
+    expect(hucre(satir('t:2:k1'), 'durum')).toBe('OnaylandıDört gözsüz');
+    expect(hucre(satir('t:4:k1'), 'durum')).toBe('Onaylandı');
+  });
+
   it('4454 T4: süzme onayın ilk kalemini gizlerse Onayla ve kalın çizgi görünen ilk satıra geçer', () => {
     ikiKalemli(false);
     fireEvent.click(screen.getByRole('button', { name: 'Kalem sütunu' }));

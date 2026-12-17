@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  GECISLER, ILETILER, talepFisiGiderMi, VEKALET_UCLARI, gecisVarMi, haftaIciGunleri, hatirlatmalar, talepEdenGovdeDurumu, talepOnayiDortGozReddi, talepOnayiHali,
+  GECISLER, ILETILER, talepFisiGiderMi, VEKALET_UCLARI, gecisVarMi, haftaIciGunleri, hatirlatmalar, talepEdenGovdeDurumu, talepOnayiDortGozu, talepOnayiVekaletDortGozu, talepOnayiHali,
   talepOnayindaKayitReddi, tedarikAsamasi, type HatirlatmaAyarlari, type HatirlatmaTalebi,
 } from './kurallar.ts';
+import { SATIN_ALMA_AYARLARI } from '#paylasilan/ayarlar/satin-alma.ts';
 
 // 4420 E1 (4416 a): talep onayının saf kuralları.
 const g = (tur: 'gonder' | 'onay' | 'ret') => ({ tur });
@@ -25,11 +26,29 @@ test('onaydaki talep: içerik yalnız ret sonrası değişir; teklif, teklif ist
   assert.equal(talepOnayindaKayitReddi('ret', { ...bos, karar: {} as never }), ILETILER.talepOnayinda);
 });
 
-test('2398 a: açan, talep eden ve geçmişi onaylayamaz; ret serbest', () => {
-  assert.equal(talepOnayiDortGozReddi(5, [5, 6], 'onay'), ILETILER.talepOnayiDortGoz);
-  assert.equal(talepOnayiDortGozReddi(6, [5, 6], 'onay'), ILETILER.talepOnayiDortGoz);
-  assert.equal(talepOnayiDortGozReddi(7, [5, 6], 'onay'), null);
-  assert.equal(talepOnayiDortGozReddi(5, [5, 6], 'ret'), null);
+test('4577: dört göz açıkken açan, talep eden ve geçmişi onaylayamaz; kapalıyken onaylar ve onay dört gözsüz; ret her zaman serbest', () => {
+  assert.deepEqual(talepOnayiDortGozu(5, [5, 6], true, 'onay'), { ret: ILETILER.talepOnayiDortGoz });
+  assert.deepEqual(talepOnayiDortGozu(6, [5, 6], true, 'onay'), { ret: ILETILER.talepOnayiDortGoz });
+  assert.deepEqual(talepOnayiDortGozu(7, [5, 6], true, 'onay'), { dortGozsuz: false });
+  assert.deepEqual(talepOnayiDortGozu(5, [5, 6], true, 'ret'), { dortGozsuz: false });
+  assert.deepEqual(talepOnayiDortGozu(5, [5, 6], false, 'onay'), { dortGozsuz: true });
+  // Başkasının onayı ayar kapalıyken de olağandır: işaret yalnız talep edenlerin onayında.
+  assert.deepEqual(talepOnayiDortGozu(7, [5, 6], false, 'onay'), { dortGozsuz: false });
+  assert.deepEqual(talepOnayiDortGozu(5, [5, 6], false, 'ret'), { dortGozsuz: false });
+});
+
+test('4577: dört göz ayarının varsayılanı kapalı (ayar kaydı olmayan kurulum)', () => {
+  assert.equal(SATIN_ALMA_AYARLARI['satin-alma.dort-goz'].varsayilan, false);
+});
+
+test('4577: vekaletli talep onayı aynı ayara bağlı; vekil ya da veren talep edenlerdense açıkken ret, kapalıyken dört gözsüz', () => {
+  assert.deepEqual(talepOnayiVekaletDortGozu(5, 9, [5, 6], true, 'onay'), { ret: ILETILER.dortGozTalepEden });
+  assert.deepEqual(talepOnayiVekaletDortGozu(9, 5, [5, 6], true, 'onay'), { ret: ILETILER.dortGozTalepEden });
+  assert.deepEqual(talepOnayiVekaletDortGozu(8, 9, [5, 6], true, 'onay'), { dortGozsuz: false });
+  assert.deepEqual(talepOnayiVekaletDortGozu(5, 9, [5, 6], false, 'onay'), { dortGozsuz: true });
+  assert.deepEqual(talepOnayiVekaletDortGozu(9, 6, [5, 6], false, 'onay'), { dortGozsuz: true });
+  assert.deepEqual(talepOnayiVekaletDortGozu(8, 9, [5, 6], false, 'onay'), { dortGozsuz: false });
+  assert.deepEqual(talepOnayiVekaletDortGozu(5, 9, [5, 6], true, 'ret'), { dortGozsuz: false });
 });
 
 test('geçişler: talep_onayda yalnız iptale (onay kendi ucuyla taslağa geçirir); taslaktan talep_onayda yok; sahibi onaydaki talebin gövdesini düzeltir', () => {

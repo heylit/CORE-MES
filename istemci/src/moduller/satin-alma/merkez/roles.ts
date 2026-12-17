@@ -270,7 +270,7 @@ export function viewApproval(r: PurchaseRequest): string {
   const baslikKisa = `<div class="rhead sa-onay-kimlik"><div class="ttl"><div class="row" data-sa-y="19"><span class="sa-kimlik-no">${esc(r.no)}</span><h1>${esc(r.title)}</h1>${reqChip(r)}</div></div>
     ${ract}</div>`;
   // 4416 a: talebin kendi onayı karar onayından ayrı ekrandır (karar yok, teklif istenmemiş).
-  if (r.status === "reqApproval") return back + head + talepOnayiGovdesi(r, S.me?.id);
+  if (r.status === "reqApproval") return back + head + talepOnayiGovdesi(r, S.me?.id, settings().dortGoz !== false);
   if (!r.award || !tt) return back + head + `<div class="panel">${empty("Bu talepte henüz karar yok", "Satın alma karar verip onaya gönderdiğinde burada görünür.")}</div>`;
   const ev = tt.ev, top = ev.ranking[0];
   const req = requiredApprover(tt.totalTRY);

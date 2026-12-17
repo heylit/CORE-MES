@@ -156,6 +156,8 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     // 4542 a: talep onayı varsayılan açıktır; bu dosya talebin doğrudan satın almaya düştüğü akışı sınar.
     await ortam.sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('satin-alma.talep-onayi', 'false', $1)", [yoneticiId]);
+    // 4577: dört göz varsayılanı kapalı; bu dosya kuralın açık hâlini sınar.
+    await ortam.sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('satin-alma.dort-goz', 'true', $1)", [yoneticiId]);
     kisi.yonetici = yoneticiId;
     c.yonetici = await giris('yonetici');
     c.sa = await rolluKisi('satinalma', 'satin_alma');
@@ -5215,7 +5217,7 @@ describe('satin-alma SA3 a: ayarlar hiç kaydedilmemiş kurulum (gerçek Postgre
     assert.deepEqual([Number(usd?.aylikFaizYuzdesi), Number(usd?.mevduatAylikFaizYuzdesi)], [1.5, 0.5]);
     assert.equal((await istek('POST', '/finans/faizler/ekle', { paraBirimi: 'TRY', gecerlilikBaslangic: '2026-01-01', aylikYuzde: 4 })).statusCode, 200);
     assert.equal((await ayarlar()).kurlar.find((x) => x.paraBirimi === 'TRY')?.aylikFaizYuzdesi, null);
-    // 2422: dört göz ayarı ekrana salt okunur gelir (varsayılan açık).
-    assert.equal((await ayarlar()).dortGoz, true);
+    // 2422: dört göz ayarı ekrana salt okunur gelir; 4577: ayar kaydı olmayan kurulumda varsayılan kapalı.
+    assert.equal((await ayarlar()).dortGoz, false);
   });
 });

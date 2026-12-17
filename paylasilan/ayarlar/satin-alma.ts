@@ -26,9 +26,10 @@ export const SATIN_ALMA_AYARLARI = {
   'satin-alma.dort-goz': {
     modul: 'satin-alma',
     tur: 'boolean',
-    varsayilan: true,
+    // 4577 (kullanıcı 17.12, karar b): varsayılan kapalı; kaydedilmiş değer değişmez.
+    varsayilan: false,
     baslik: 'Satın alma kararlarında dört göz kuralı',
-    aciklama: 'Açıkken kararı veren kişi o kararı, talebi açan ya da talep eden kişi o talebi onaylayamaz. Kapalıyken verilen onay kayıtta dört gözsüz olarak işaretlenir.',
+    aciklama: 'Açıkken kararı veren kişi o kararı, talebi açan ya da talep eden kişi o talebi onaylayamaz (talep onayı dahil). Kapalıyken (varsayılan) onay yetkisi olan herkes onaylar; kendi kararını ya da talebini onaylayan kişinin onayı kayıtta dört gözsüz olarak işaretlenir.',
   },
   'satin-alma.onay-kademesi': {
     modul: 'satin-alma',
@@ -44,7 +45,7 @@ export const SATIN_ALMA_AYARLARI = {
     tur: 'boolean',
     varsayilan: true,
     baslik: 'Talep onayı',
-    aciklama: 'Açıkken yeni talep "Onay bekliyor" ile açılır; satın alma onay yetkisi olan biri onaylamadan teklif istenemez. Talebi açan ya da talep eden onu onaylayamaz. Kapatılınca bekleyen talepler yine karar bekler.',
+    aciklama: 'Açıkken yeni talep "Onay bekliyor" ile açılır; satın alma onay yetkisi olan biri onaylamadan teklif istenemez. Dört göz kuralı açıksa talebi açan ya da talep eden onu onaylayamaz. Kapatılınca bekleyen talepler yine karar bekler.',
   },
   'satin-alma.talep-no': {
     modul: 'satin-alma', tur: 'numara', varsayilan: 'ST-{YYYY}-{SAYAC:3}', alanlar: [], baslik: 'Satın alma talebi numarası',
