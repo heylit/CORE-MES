@@ -77,10 +77,18 @@ describe('4540 (1) Logo\'da eksik talepler tam tablo', () => {
     const istenen = ciz(['satin-alma.oku']);
     const tablo = await tabloyuAc();
     const basliklar = within(tablo).getAllByRole('columnheader').map((b) => b.textContent);
-    expect(basliklar).toEqual(expect.arrayContaining(['Talep tarihi', 'Talep eden', 'Proje', 'Kalemler']));
+    expect(basliklar).toEqual(expect.arrayContaining(['Logo no ve talep tarihi', 'Talep eden', 'Proje', 'Kalemler', 'Neden']));
     expect(await within(tablo).findByText('ORN.KULLANICI')).toBeTruthy();
-    expect(within(tablo).getByText(/ORN-YOK-1 · ORN rulman · 3 adet/)).toBeTruthy();
-    expect(within(tablo).getByText('2 kalem, 1 eksik')).toBeTruthy();
+    expect(within(tablo).getByText('2 kalem')).toBeTruthy();
+    expect(within(tablo).getByText('1 eksik')).toBeTruthy();
+    // 4552: kalemler fiş satırının altında açılan kalem tablosunda; kod, ad ve miktar ayrı hücrelerde.
+    expect(within(tablo).queryByText('ORN-YOK-1')).toBeNull();
+    fireEvent.click(within(tablo).getByRole('button', { name: /^Aç: ORN-LT-502/ }));
+    const kalem = within(tablo).getByText('ORN-YOK-1').closest('tr')!;
+    expect(within(kalem).getByText('ORN-YOK-1').closest('td')?.dataset['baslik']).toBe('Logo kodu');
+    expect(within(kalem).getByText('ORN rulman')).toBeTruthy();
+    expect(within(kalem).getByText('3 adet')).toBeTruthy();
+    expect(within(kalem).getByText('CORE\'da yok')).toBeTruthy();
     await waitFor(() => expect(icerikOkumalari(istenen)).toHaveLength(1));
     expect(icerikOkumalari(istenen)[0]?.govde).toEqual({ logoKayitNolari: [993] });
     // Liste tazelense de aynı fiş yeniden istenmez.
@@ -96,6 +104,19 @@ describe('4540 (1) Logo\'da eksik talepler tam tablo', () => {
     expect(within(yan).getByText('CORE\'da yok')).toBeTruthy();
     expect(within(yan).getByText('ORN-PRJ')).toBeTruthy();
     expect(within(yan).queryByRole('button', { name: /eşleştir/ })).toBeNull();
+  });
+
+  it('4552: kalem satırında CORE\'a al ve Eşleştir tabloda; yan pencere açılmadan eşlenir', async () => {
+    const istenen = ciz(['satin-alma.oku', 'malzemeler.yaz']);
+    const tablo = await tabloyuAc();
+    fireEvent.click(await within(tablo).findByRole('button', { name: /^Aç: ORN-LT-502/ }));
+    const kalem = within(tablo).getByText('ORN-YOK-1').closest('tr')!;
+    expect(await within(kalem).findByRole('button', { name: "ORN-YOK-1 CORE'a al" }, { timeout: 3000 })).toBeTruthy();
+    expect(within(tablo).getByText('ORN-VAR-1').closest('tr')!.querySelector('button')).toBeNull();
+    fireEvent.click(within(kalem).getByRole('button', { name: 'ORN-YOK-1 eşleştir' }));
+    expect(await screen.findByRole('dialog', { name: 'Logo kartını eşleştir' })).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Logo · ORN-LT-502' })).toBeNull();
+    expect(istenen.some((i) => i.yol === '/api/logo-gecisi/malzeme-ekle')).toBe(true);
   });
 
   it('kalemde Eşleştir: Logo kartı bulunur, CORE kartı seçilir, uyarıyla eşlenir; kalem eksiği düşer', async () => {

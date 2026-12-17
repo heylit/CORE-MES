@@ -111,6 +111,7 @@ export const OTOMATIK_ALMA_KAYNAGI = 'Logo otomatik alma';
 // tanım satırı (CORE teklifi kartsız parça tutar, siparişe dönüşmeden kart bağlanır). Birim fiyat Logo satır tutarı / miktar (satır iskontosu
 // fiyata girer; VARSAYIM), KDV satırlar tek oranlıysa o oran, değilse sürüm oransız. İptal teklif ve kalemsiz teklif alınmaz.
 export const SATIS_TEKLIFI_ILETILERI = {
+  kartYokTanim: 'CORE\'da yok, tanım olur',
   iptal: 'Teklif Logo\'da iptal edilmiş; alınmaz.',
   kalemYok: 'Teklifte kalem yok.',
   miktar: (sira: number) => `${sira}. kalemde miktar sıfır ya da okunamadı.`,

@@ -89,13 +89,18 @@ async function baglam(db: Db, t: LogoBelgeIcerigi) {
     { no: t.no, iptal: t.iptal, dovizTuru: t.dovizTuru, kur: t.kur, satirlar: t.satirlar },
     { firmaVar: firma !== null && firma.aktif, firmaEksigi, kartlar: kartHaritasi, paraBirimi, paraEksigi: paraBirimi === null ? LOGODAN_ALMA_ILETILERI.para(t.dovizTuru ?? 0) : null },
   );
-  return { firmaId: firma === null ? null : firma.id as number, d };
+  return { firmaId: firma === null ? null : firma.id as number, d, kartHaritasi };
 }
 
 async function degerlendir(db: Db, a: AynaKaydi): Promise<AynaDegerlendirmesi> {
   const t = icerigi(a);
-  const { firmaId, d } = await baglam(db, t);
-  await s.icerikYaz(db, a.id, { satirlar: a.satirlar.map((k, i) => ({ ...k, eksik: d.kalemEksikleri[i] ?? null })) });
+  const { firmaId, d, kartHaritasi } = await baglam(db, t);
+  // 4552: kartsız kalem teklifi durdurmaz (tanım satırı olur); listede yine de "kart yok" görünür, satırdan CORE'a alınabilsin.
+  await s.icerikYaz(db, a.id, {
+    satirlar: a.satirlar.map((k, i) => ({
+      ...k, eksik: d.kalemEksikleri[i] ?? (k.kod !== null && kartHaritasi.get(k.kod)?.aktif !== true ? SATIS_TEKLIFI_ILETILERI.kartYokTanim : null),
+    })),
+  });
   const numaralar = [t.no, t.belgeNo].flatMap((n) => (n === null ? [] : [coreNumarasi(n)]));
   let numaraCoreda = false;
   for (const n of numaralar) if (await teklifNoVarMi(db, n)) numaraCoreda = true;
