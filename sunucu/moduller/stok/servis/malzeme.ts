@@ -98,7 +98,7 @@ export async function malzemeOzetiOku(db: Db, id: number): Promise<MalzemeOzetiC
   const o = await malzemeOzeti(db, id);
   if (!o) throw bulunamadi('Malzeme kartı bulunamadı.');
   return { ozet: { id: o.id, tur: o.tur, kod: o.kod, ad: o.ad, onayDurumu: o.onayDurumu, kullanilabilir: await malzemeKullanilabilirMi(db, id), birim: o.birim,
-    gkk: (await gkkGerekenKartlar(db, [id])).has(id) } };
+    gkk: (await gkkGerekenKartlar(db, [id])).has(id), sktTakipli: (await sktTakipliKartlar(db, [id])).has(id) } };
 }
 export async function malzemeAyrintisi(db: Db, id: number): Promise<MalzemeAyrintiCevabi> {
   const h = await sorgular.malzemeStoku(db, id);

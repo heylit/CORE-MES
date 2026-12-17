@@ -124,6 +124,14 @@ describe('stok SKT ve tür listeleri (gerçek PostgreSQL)', () => {
     assert.equal((await malKabul('depo', t, '1')).durum, 200);
   });
 
+  test('4579: malzeme özeti kartın SKT takipli olduğunu söyler (mal kabul parti bölümünü açık getirir)', async () => {
+    const k = await kart({ kat: 'kimyasal' }, true);
+    const t = await kart({ kat: 'takim', cap: 10 }, false);
+    const oz = (id: number) => istek<{ ozet: { sktTakipli?: boolean } }>('depo', 'GET', `/stok/malzemeler/${id}/ozet`);
+    const [a, b] = [await oz(k), await oz(t)];
+    assert.deepEqual([a.durum, a.govde.ozet.sktTakipli, b.durum, b.govde.ozet.sktTakipli], [200, true, 200, false]);
+  });
+
   test('geçmiş SKT: onaysız çıkış ONAY_GEREKLI; depocunun onayı 403; müdür onayıyla çıkar ve not harekette kalır', async () => {
     const k = await kart({ kat: 'kimyasal' }, true);
     assert.equal((await malKabul('depo', k, '3', '2020-01-01')).durum, 200);
