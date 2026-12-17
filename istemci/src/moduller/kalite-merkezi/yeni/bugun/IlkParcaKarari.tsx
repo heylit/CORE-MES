@@ -46,7 +46,7 @@ export function useIlkParcaKarari(etkin: boolean) {
   const bekleyen = karar.isPending ? satirAnahtari(karar.variables.emir) : null;
   const islem = (e: Emir) => (
     <span className="tc-km1-gorev-eylem">
-      <Dugme tur="birincil" disabled={bekleyen !== null} yukleniyor={bekleyen === satirAnahtari(e) && karar.variables?.secim === 'onay'}
+      <Dugme tur="ikincil" disabled={bekleyen !== null} yukleniyor={bekleyen === satirAnahtari(e) && karar.variables?.secim === 'onay'}
         onClick={() => { karar.mutate({ emir: e, secim: 'onay' }); }}>Onayla</Dugme>
       <Dugme disabled={bekleyen !== null} onClick={() => { reddedilecekYaz(e); }}>Reddet</Dugme>
     </span>
