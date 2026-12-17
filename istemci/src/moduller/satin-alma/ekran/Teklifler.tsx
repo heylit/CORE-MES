@@ -99,7 +99,7 @@ export function Teklifler() {
       hucre: (s) => <span className="sa-ekran-govde"><span>{`${String(s.firmalar.length)} firma`}</span><small className="sa-tl-soluk">{`${String(s.cevaplayan)}/${String(s.sorulan)} teklif verdi`}</small></span>,
     },
     // 4544 madde 1: teklif talep formu kendi sütununda; ana satırda form firmaya özeldir, firma satırında açılır.
-    ...(pdfAc ? [{ anahtar: 'pdf', baslik: 'PDF', suzgecsiz: true, kirilmaz: true, csv: false as const, hucre: () => null }] : []),
+    ...(pdfAc ? [{ anahtar: 'pdf', baslik: 'PDF', suzgecsiz: true, kirilmaz: true, kartta: true, csv: false as const, hucre: () => null }] : []),
     {
       // 4544: durum ile son gün tek sütunda (1280'de tablo kaymadan sığar); sipariş adımındaki seçim ve sipariş oranı da burada.
       anahtar: 'durum', baslik: 'Durum ve son gün', sirala: true, kartRozet: true, csv: (s) => [s.durumAdi, s.sonGun && `son gün ${s.sonGun}`, secimMetni(s)].filter(Boolean).join(', '),
