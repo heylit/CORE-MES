@@ -17,6 +17,19 @@ export const teklifFormuTaslagi = z.object({
 });
 export type TeklifFormuTaslagi = z.output<typeof teklifFormuTaslagi>;
 export type TeklifFormuMetinleri = Required<TeklifFormuTaslagi>;
+// 4551 a: panelin kaydı. null alan ayardaki metne döner (talepte boş kalır). sonTarih firmalı formda o firmanın teklif isteğine,
+// genel formda talebin genel form tarihine yazılır. formSurum: talepteki form kaydının sürümü (kayıt yoksa null).
+export const teklifFormuKaydetGovdesi = z.object({
+  firmaId: z.number().int().positive().max(2147483647).nullable(),
+  formSurum: z.number().int().positive().max(2147483647).nullable(),
+  sonTarih: z.union([z.iso.date(), z.null()]).optional(),
+  giris: z.string().max(1000, 'Giriş metni en çok 1000 karakter olabilir.').nullable(),
+  kapanis: z.string().max(1000, 'Kapanış metni en çok 1000 karakter olabilir.').nullable(),
+  alt: z.string().max(200, 'Alt not en çok 200 karakter olabilir.').nullable(),
+  genelSartlar: z.array(z.string().trim().min(1).max(300, 'Şart en çok 300 karakter olabilir.')).max(10, 'En çok 10 şart yazılır.').nullable(),
+});
+export type TeklifFormuKaydetYazimi = z.output<typeof teklifFormuKaydetGovdesi>;
+export const teklifFormuKaydiCevabi = z.object({ formSurum: z.number().int() });
 
 export const satinAlmaBelgesiSorgusu = z.object({
   // 4532: verilmezse firmasız genel Teklif Talep Formu (Sipariş Emri firmasız istenirse sunucu reddeder).
@@ -72,6 +85,9 @@ export const satinAlmaBelgesiKagidiCevabi = z.object({
   logo: z.string().nullable(),
   // 4551: Teklif Talep Formu'nda kâğıda basılan metinler (panel bunlarla dolar); Sipariş Emri'nde yok.
   metinler: z.object({ sonTarih: z.string(), giris: z.string(), kapanis: z.string(), alt: z.string(), genelSartlar: z.array(z.string()) }).optional(),
+  // 4551 a: ayardaki metinler (panel "Ayardaki metne dön" ve kayıtta ayarla aynı alanı boş bırakmak için) ve talepteki kaydın sürümü.
+  ayarMetinleri: z.object({ giris: z.string(), kapanis: z.string(), alt: z.string(), genelSartlar: z.array(z.string()) }).optional(),
+  formSurum: z.number().int().nullable().optional(),
 });
 export type SatinAlmaBelgesiKagidiCevabi = z.output<typeof satinAlmaBelgesiKagidiCevabi>;
 

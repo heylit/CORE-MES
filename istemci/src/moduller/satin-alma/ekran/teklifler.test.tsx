@@ -185,8 +185,7 @@ describe('Teklifler (4418)', () => {
     fireEvent.click(within(ikiSatiri).getByRole('button', { name: 'ORN İki teklif talep formu PDF' }));
     expect(ac).not.toHaveBeenCalled();
     const pencere = await screen.findByRole('dialog', { name: 'Teklif Talep Formu' });
-    // 4441 D9: önce "Teklif detayları" ön formu; "Formu göster" kâğıda geçer.
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Formu göster' }));
+    // 4551 a: kâğıt düzenleme paneliyle birlikte hemen açılır.
     await vi.waitFor(() => { expect(pencere.querySelector('.doc-istek')).not.toBeNull(); });
     expect(pencere.querySelector('.doc-istek')!.textContent).toContain('ORN İki');
     expect(pencere.querySelector('.doc-istek')!.textContent).not.toContain('ORN Bir');
@@ -289,8 +288,7 @@ describe('Teklifler sorulmamış tedarikçi (4450)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Aç: RFQ-ORN-1/ }));
     fireEvent.click(within(firmaSatiri('ORN Bir')).getByRole('button', { name: 'ORN Bir teklif talep formu PDF' }));
     const pencere = await screen.findByRole('dialog', { name: 'Teklif Talep Formu' });
-    // 4441 D9: önce "Teklif detayları" ön formu; "Formu göster" kâğıda geçer.
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Formu göster' }));
+    // 4551 a: kâğıt düzenleme paneliyle birlikte hemen açılır.
     fireEvent.click(within(pencere).getByRole('button', { name: 'Yazdır / PDF' }));
     expect(bas).toHaveBeenCalledTimes(1);
     expect(yaz).toHaveBeenCalledTimes(1);
