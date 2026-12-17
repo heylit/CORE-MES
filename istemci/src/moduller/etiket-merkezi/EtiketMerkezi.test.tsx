@@ -1047,11 +1047,11 @@ describe('Etiket Merkezi yeni düzen (3025)', () => {
     const hatali = screen.getByRole('link', { name: /^Hatalı baskı/ });
     expect(hatali.getAttribute('href')).toBe('/etiket-merkezi/baskilar?sonuc=hata');
     expect(hatali.textContent).toContain('1');
-    // Lot varsayılanı mal kabul ve tek lot işlerini tek dokunuşa çevirir.
+    // Lot varsayılanı mal kabul, tek lot ve açılış sayımı paleti işlerini tek dokunuşa çevirir (4596: palet lot şablonuyla basılır).
     const tek = screen.getByRole('link', { name: /^Tek dokunuşla basan iş/ });
-    expect(tek.textContent).toContain('2');
+    expect(tek.textContent).toContain('3');
     expect(tek.textContent).toContain('bu cihazda · Zebra depo');
-    expect(screen.getAllByLabelText('Tek dokunuş açık')).toHaveLength(2);
+    expect(screen.getAllByLabelText('Tek dokunuş açık')).toHaveLength(3);
     expect(screen.getByRole('link', { name: /^Lot etiketleri/ }).getAttribute('href')).toBe('/etiket-merkezi/bas?tur=lot');
     expect(screen.getByRole('link', { name: 'MK-000012 bas' }).getAttribute('href')).toBe('/etiket-merkezi/bas?tur=mal-kabul&id=12');
   });
@@ -1111,8 +1111,8 @@ describe('Etiket Merkezi yeni düzen (3025)', () => {
     fireEvent.change(secim, { target: { value: 'ag:1' } });
     expect(cihazYazicilari().lot).toEqual(ZEBRA_LOT);
     expect(screen.getByText('Kaydedildi')).toBeTruthy();
-    // Lot şablonunu kullanan iki iş (mal kabul, tek lot) birlikte tek dokunuşa geçer.
-    expect(await screen.findAllByText('Tek dokunuş · Zebra depo')).toHaveLength(2);
+    // Lot şablonunu kullanan üç iş (mal kabul, tek lot, açılış sayımı paleti) birlikte tek dokunuşa geçer.
+    expect(await screen.findAllByText('Tek dokunuş · Zebra depo')).toHaveLength(3);
     fireEvent.click(screen.getByRole('button', { name: 'Yazıcı atamasını kaldır' }));
     expect(cihazYazicilari().lot).toBeUndefined();
   });

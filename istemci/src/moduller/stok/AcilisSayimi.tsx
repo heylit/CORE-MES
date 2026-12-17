@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import type {
   AcilisKarti, AcilisKartlariCevabi, AcilisOturumu, AcilisSatirCevabi, AcilisSatirGovdesi, AcilisSatiri, AcilisSayimiCevabi, AcilisSayimlariCevabi,
   DepolarCevabi,
@@ -89,16 +89,19 @@ function Sayim({ oturumId }: { oturumId: number }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const basim = useDogrudanBasim('acilis-satiri');
-  const bas = (s: AcilisSatiri) => {
+  const git = useNavigate();
+  // Yazıcısı olmayan cihazda kayıt sonrası basım atlanır (palet Basılacaklar'a düşmez); satırdaki Bas Etiket Merkezi'ni bu paletle açar.
+  const bas = (s: AcilisSatiri, elle: boolean) => {
     if (basim.yazici) basim.bas([s.id]);
-    else bildir('bilgi', `Bu cihazda yazıcı yok; ${s.lotNo ?? 'palet'} etiketi Etiket Merkezi'nde Basılacaklar'da bekler.`);
+    else if (elle) void git(`/etiket-merkezi?tur=acilis-satiri&id=${s.id}`);
+    else bildir('bilgi', `Bu cihazda yazıcı yok; ${s.lotNo ?? 'palet'} etiketi satırdaki Bas ile Etiket Merkezi'nden basılır.`);
   };
   const yenile = () => istemci.invalidateQueries({ queryKey: OTURUMLAR });
   const kaydet = useMutation({
     mutationFn: (g: AcilisSatirGovdesi) => korumaliPost<AcilisSatirCevabi>(`/stok/acilis-sayimlari/${oturumId}/satirlar`, g),
     onSuccess: (c) => {
       void yenile();
-      bas(c.satir);
+      bas(c.satir, false);
       setKaynak(yeniIstekKimligi());
       // Aynı lotun sonraki paleti için göz, malzeme ve tedarikçi lotu kalır; "Yeni malzeme" lotu da temizler.
       setForm((f) => ({ ...f, miktar: '' }));
@@ -131,7 +134,7 @@ function Sayim({ oturumId }: { oturumId: number }) {
       anahtar: 'islem', baslik: 'İşlem', sabit: 'sag', csv: false,
       hucre: (s) => (s.durum === 'iptal' || o?.durum !== 'acik' ? <span /> : (
         <span className="tc-stok-dugmeler">
-          <Dugme simge="printer" disabled={basim.basiyor} onClick={() => bas(s)}>Bas</Dugme>
+          <Dugme simge="printer" disabled={basim.basiyor} onClick={() => bas(s, true)}>Bas</Dugme>
           <Menu etiket={`${s.lotNo ?? 'Palet'}: diğer işlemler`} ipucu="Diğer işlemler" ogeler={[{ anahtar: 'iptal', baslik: 'Paleti iptal et', simge: 'x', sec: () => setIptalEdilecek(s) }]} />
         </span>
       )),

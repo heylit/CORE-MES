@@ -50,6 +50,15 @@ describe('açılış sayımı ekranı (4596 B)', () => {
     expect(screen.getAllByRole('button', { name: 'Bas' })).toHaveLength(3);
   });
 
+  it('yazıcısı olmayan cihazda satırdaki Bas Etiket Merkezi\'ni o paletle açar (palet Basılacaklar\'a düşmez)', async () => {
+    kur(() => json(500, {}));
+    ac('/stok/acilis-sayimi');
+    await screen.findByText('LT-000002');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Bas' })[0]!);
+    // Test yönlendiricisi yalnız stok sayfalarını taşır: Etiket Merkezi adresine geçince sayım ekranı kalkar.
+    await waitFor(() => expect(screen.queryByText('LT-000002')).toBeNull());
+  });
+
   it('hatadan sonra yineleme aynı kaynak kimliğiyle gider; başarıda yeni kimlik gelir, göz ve malzeme kalır, miktar boşalır, etiket istenir', async () => {
     let n = 0;
     const istekler = kur((g) => (n++ === 0 ? json(400, { kod: 'DOGRULAMA', mesaj: 'Deneme hatası.' }) : json(200, { oturum: OTURUM, satir: satir({ id: 9, lotNo: 'LT-000009', ...(g as object) }) })));
@@ -66,7 +75,7 @@ describe('açılış sayımı ekranı (4596 B)', () => {
     await waitFor(() => expect(yazimlar(istekler)).toHaveLength(2));
     const [ilk, ikinci] = yazimlar(istekler);
     expect(ikinci!.kaynakKimligi).toBe(ilk!.kaynakKimligi);
-    expect(await screen.findByText(/Bu cihazda yazıcı yok; LT-000009 etiketi/)).toBeTruthy();
+    expect(await screen.findByText(/Bu cihazda yazıcı yok; LT-000009 etiketi satırdaki Bas ile/)).toBeTruthy();
     await waitFor(() => expect((screen.getByRole('textbox', { name: /Miktar/ }) as HTMLInputElement).value).toBe(''));
     expect((screen.getByRole('combobox', { name: /Raf gözü/ }) as HTMLInputElement).value).toBe('ORN-A01');
     expect((screen.getByRole('combobox', { name: /Malzeme \(CORE/ }) as HTMLInputElement).value).toBe('ORN mil · ORN-0001');
