@@ -10,6 +10,7 @@ import {
 import * as servis from './servis.ts';
 import * as fasonGiris from './fason-giris.ts';
 import { gkkFormuDosyasi } from './gkk-formu-pdf.ts';
+import { gkkOrtakDosyayaYazmayiDene } from './gkk-ortak-dosya.ts';
 import {
   kmBalonlarGovdesi, kmGruplarGovdesi, kmKarakteristiklerGovdesi, kmKontrolTablosuGovdesi, kmMerkezBelgeleriCevabi, kmMerkezBelgeSorgusu, kmIlkParcaKaynagiCevabi, kmNumuneCevabi, kmNumunePlaniGecmisiCevabi, kmNumuneIsteGovdesi, kmNumuneKarariGovdesi, kmNumunePlaniCevabi, kmNumunePlaniGovdesi, kmNumunelerCevabi,
   kmOlcumGovdesi, kmOlcumlerCevabi, kmResimCevabi, kmResimEkleGovdesi, kmStudyoEmirParametresi, kmStudyoNumuneParametresi, kmStudyoOzetleriCevabi, kmStudyoParcaCevabi, kmPfmeaCevabi, kmKontrolPlaniYayinlaGovdesi, kmStudyoEsitlemeCevabi, kmPlanKopyalaGovdesi,
@@ -459,7 +460,12 @@ export const uclar: Uc[] = [
     parametre: kmGirisParametresi,
     govde: kmGirisGkkGovdesi,
     cevap: kmGirisCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => servis.girisGkk(db, kullanici, parametre.malKabulSatirId, govde),
+    // 4589 b: dolu GKK formu Ortak Dosyalar'a; yazılamazsa GKK sürer, açılamayan listesine düşer.
+    isle: async ({ db, kullanici, parametre, govde, denetimEki }) => {
+      const cevap = await servis.girisGkk(db, kullanici, parametre.malKabulSatirId, govde);
+      await gkkOrtakDosyayaYazmayiDene(db, kullanici, parametre.malKabulSatirId, denetimEki);
+      return cevap;
+    },
   }),
   uc({
     yontem: 'POST',
@@ -469,7 +475,12 @@ export const uclar: Uc[] = [
     parametre: kmGirisParametresi,
     govde: kmGirisKararGovdesi,
     cevap: kmGirisCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => servis.girisKarari(db, kullanici, parametre.malKabulSatirId, govde),
+    // 4589 b: dolu GKK formu Ortak Dosyalar'a; yazılamazsa GKK sürer, açılamayan listesine düşer.
+    isle: async ({ db, kullanici, parametre, govde, denetimEki }) => {
+      const cevap = await servis.girisKarari(db, kullanici, parametre.malKabulSatirId, govde);
+      await gkkOrtakDosyayaYazmayiDene(db, kullanici, parametre.malKabulSatirId, denetimEki);
+      return cevap;
+    },
   }),
   uc({
     yontem: 'GET',

@@ -191,6 +191,7 @@ export const KAYIT_ILETILERI = {
   sablonAdiTekrar: 'Şablonda aynı ad iki kez olamaz.',
   topluIsYok: 'Bu toplu işle açılmış klasör yok.',
   beklenenFarkli: 'Klasörsüz kayıt sayısı siz onaylarken değişti; sayıyı yenileyip yeniden onaylayın.',
+  gkkKokAdiDolu: 'Üst düzeyde "Giriş kontrolü (GKK)" adlı başka bir klasör var; adını değiştirmeden sistem klasörü açılmaz.',
   satinAlmaKokAdiDolu: 'Üst düzeyde "Satın alma" adlı başka bir klasör var; adını değiştirmeden sistem klasörü açılmaz.',
   formKokAdiDolu: 'Üst düzeyde "Form şablonları" adlı başka bir klasör var; adını değiştirmeden sistem klasörü açılmaz.',
   formKlasoruYok: 'Bu form bölümünün Ortak Dosyalar klasörü yok.',
@@ -264,6 +265,19 @@ export const SATIN_ALMA_TALEBI_KAYNAGI = 'satin-alma-talebi';
 export const SATIN_ALMA_DUZEYLERI: Readonly<Record<string, VerilenDuzey>> = { satin_alma: 'yonetir', satin_alma_muduru: 'yonetir' };
 // Satın alma modülünün fiyat gören işlemleri (satin-alma FIYAT_GOREN_ISLEMLER ile aynı; satin-alma-klasoru.test.ts SA-9 denetler).
 export const SATIN_ALMA_FIYAT_ISLEMLERI = ['satin-alma.fiyat-oku', 'satin-alma.yaz', 'satin-alma.onayla'] as const;
+
+// 4589 b (17.12): GKK formu PDF'i kökteki "Giriş kontrolü (GKK)" klasörünün ay alt klasörüne (yyyy-aa) sistemce yazılır. Kök özel
+// düzeylidir, altı miras alır; satır listesi açılışta bir kez yazılır, sonra Yetkiler sekmesinden değişir. Formda fiyat yoktur.
+export const GKK_KOK_ADI = 'Giriş kontrolü (GKK)';
+export const GKK_KOK_KAYNAGI = 'kalite-gkk-kok';
+export const GKK_AY_KAYNAGI = 'kalite-gkk-ay';
+export const GKK_ACILAMAYAN = 'kalite-gkk';
+export const GKK_DUZEYLERI: Readonly<Record<string, VerilenDuzey>> = {
+  kalite: 'yonetir', satin_alma: 'gorur', satin_alma_muduru: 'gorur', depo: 'gorur', planlama_proje: 'gorur', uretim_muduru: 'gorur', mudur: 'gorur',
+  genel_mudur: 'gorur',
+};
+export const gkkAyAnahtari = (yil: number, ay: number): number => yil * 100 + ay;
+export const gkkAyKlasorAdi = (yil: number, ay: number): string => `${String(yil)}-${String(ay).padStart(2, '0')}`;
 
 // Klasör ya da üstlerinden biri verilen sistem kaynağıysa o ağaçtadır (kişinin altında açtığı klasör de). Döngü ağaç dışı sayılır.
 export function kaynakAgacindaMi(id: number, klasorler: ReadonlyMap<number, KlasorDugumu & { kaynakTur: string | null }>, kaynakTur: string): boolean {

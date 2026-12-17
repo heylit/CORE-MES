@@ -85,3 +85,5 @@ export { parcaMsaOzeti as msaOzeti } from './msa/sorgular.ts';
 export type { KontrolPlaniKapisi, KontrolPlaniKapisiGirdisi, KontrolPlaniSurumu } from './studyo.ts';
 // 4184-3: Çizim Merkezi kök revizyonunun üstünde kontrol planı balonları (salt okunur katman); kablolamada kaydolur.
 export { cizimdekiBalonKatmanlari } from './cizim-katmani.ts';
+// 4589 b: Ortak Dosyalar'ın "Yeniden dene"si GKK formunu buradan yeniden ürettirir (kablolama.ts'te bağlanır).
+export { gkkOrtakDosyayaYaz } from './gkk-ortak-dosya.ts';
