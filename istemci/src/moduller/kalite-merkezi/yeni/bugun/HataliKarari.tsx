@@ -84,7 +84,7 @@ export function useHataliKarari(ncrler: readonly { no?: unknown }[], etkin: bool
 
   const islem = (k: Kayit) => (
     <span className="tc-km1-gorev-eylem">
-      <Dugme tur="birincil" disabled={gonder.isPending} onClick={() => { ac(k); }}>Karar ver</Dugme>
+      <Dugme tur="ikincil" disabled={gonder.isPending} onClick={() => { ac(k); }}>Karar ver</Dugme>
     </span>
   );
   const pencere = (

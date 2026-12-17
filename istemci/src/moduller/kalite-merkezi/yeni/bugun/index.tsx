@@ -89,7 +89,7 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
   };
   const gorevIslemi = (g: Gorev) => (
     <span className="tc-km1-gorev-eylem">
-      <Dugme tur="birincil" onClick={() => { uygula(g.eylem); }}>{g.eylemMetni}</Dugme>
+      <Dugme tur="ikincil" onClick={() => { uygula(g.eylem); }}>{g.eylemMetni}</Dugme>
     </span>
   );
 
@@ -114,7 +114,7 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
       kisi: x.talepEden ?? null, tarih: trd(x.zaman), gun: gunFarki(x.zaman), gunEtiketi: `${String(gunFarki(x.zaman))} gün bekliyor`,
       islem: (
         <span className="tc-km1-gorev-eylem">
-          <Dugme tur="birincil" onClick={() => { git('giris-kontrolu', { ac: String(x.malKabulSatirId) }); }}>{x.durum === 'gkk_bekliyor' ? 'GKK yap' : 'Karar ver'}</Dugme>
+          <Dugme tur="ikincil" onClick={() => { git('giris-kontrolu', { ac: String(x.malKabulSatirId) }); }}>{x.durum === 'gkk_bekliyor' ? 'GKK yap' : 'Karar ver'}</Dugme>
         </span>
       ),
     })),
