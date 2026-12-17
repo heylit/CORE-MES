@@ -223,7 +223,9 @@ export const partiKaynagi = (db: Db, id: number): Promise<{ uretimEmriId: number
   db.tek('SELECT uretim_emri_id AS "uretimEmriId", refakat_partisi_id AS "refakatPartisiId", malzeme_id AS "malzemeId" FROM stok_parti WHERE id = $1', [id]);
 export const refakatUretimiVar = async (db: Db, refakatPartisiId: number): Promise<boolean> =>
   (await db.tek<{ var: boolean }>('SELECT EXISTS (SELECT 1 FROM stok_parti WHERE refakat_partisi_id = $1) AS var', [refakatPartisiId]))?.var ?? false;
-export const lotNoVarMi = async (db: Db, no: string): Promise<boolean> => (await db.tek('SELECT 1 FROM stok_parti WHERE lot_no = $1', [no])) !== null;
+// Açılış sayımının bekleyen satırı lot no'yu kart onayından önce ayırır (4596): numara ikisinde de boş olmalı.
+export const lotNoVarMi = async (db: Db, no: string): Promise<boolean> =>
+  (await db.tek('SELECT 1 FROM stok_parti WHERE lot_no = $1 UNION ALL SELECT 1 FROM stok_acilis_satiri WHERE lot_no = $1 LIMIT 1', [no])) !== null;
 export interface PartiSuzgeci { malzemeId?: number | undefined; metin?: string | undefined }
 const partiSuzgeci = (s: PartiSuzgeci) => ({
   sql: `FROM stok_parti p WHERE ($1::int IS NULL OR p.malzeme_id = $1) AND ($2::text IS NULL OR ${S('p.lot_no')} LIKE $2 OR ${S('p.tedarikci_parti_no')} LIKE $2

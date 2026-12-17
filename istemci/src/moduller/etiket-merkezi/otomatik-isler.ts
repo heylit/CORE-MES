@@ -56,6 +56,11 @@ export const OTOMATIK_ISLER: readonly OtomatikIs[] = [
     anahtar: 'uretim-etiketi', olay: 'Sepetteki satırda Etiket bas (teslimsiz)', tur: 'uretim-etiketi', kopya: 'Etiket başına 1', basilacaklar: false, tekDokunus: 'evet',
     ekranlar: [{ ad: 'Üretim Terminali · Çıkan sepet', yol: '/arkon' }, { ad: 'Okut · Elimdekiler sepeti', yol: '/stok' }],
   },
+  // 4596: açılış sayımında her palet kaydedilince cihazın yazıcısına basılır; yazıcı yoksa satırdaki Bas Etiket Merkezi'ni açar.
+  {
+    anahtar: 'acilis-satiri', olay: 'Açılış sayımında palet kaydedilince', tur: 'acilis-satiri', kopya: 'Palet başına 1', basilacaklar: false, tekDokunus: 'evet',
+    ekranlar: [{ ad: 'Stok · Açılış sayımı', yol: '/stok/acilis-sayimi' }],
+  },
   {
     anahtar: 'kalite-durum', olay: 'Kalite kararı verilince', tur: 'kalite-durum', kopya: '1', basilacaklar: true, tekDokunus: 'basilacaklarda',
     ekranlar: [{ ad: 'Kalite Merkezi · Form belgesi', yol: '/kalite-merkezi' }],

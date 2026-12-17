@@ -104,3 +104,9 @@ export {
   type UretimEtiketiAnahtari, type UretimEtiketiHam, type AcikEtiketPayi, type UretimEtiketiYeni, uretimEtiketiSatiriniKilitle, uretimEtiketiKaynaktan,
   uretimEtiketleriBul, sonUretimEtiketi, satirinAcikEtiketPaylari, konumunAcikEtiketPaylari, konumEmirUretimEtiketleri, type KonumEmirEtiketi, uretimEtiketiYaz, uretimEtiketiTeslimeBagla, teslimEtiketBaglari,
 } from './sorgular/uretim-etiketi/sorgular.ts';
+export {
+  type AcilisSayimiHam, acilisDepoKilidi, acikAcilisSayimi, acilisSayimiBul, acilisSayimlari, acilisSayimiAc, acilisGoruntusuAl, acilisGoruntuSayisi,
+  acilisBelgesiBagla, acilisBelgesiMi, acikAcilisDepolari, belgeninSonrakiSirasi, type AcilisSatiriHam, acilisSatiriKaynaktan, acilisSatiriBul,
+  type AcilisSatirSuzgeci, acilisSatirlari, type AcilisSayilariHam, acilisSayilari, sonrakiPaletNo, type AcilisSatiriYeni, acilisSatiriYaz, acilisSatiriIptal,
+  acilisKartKilidi, kartinBekleyenOturumlari, kartinBekleyenAcilisSatirlari, acilisSatirlariIdlerle, acilisSatiriYazildi, acilisSatiriNedeni,
+} from './sorgular/acilis/sorgular.ts';

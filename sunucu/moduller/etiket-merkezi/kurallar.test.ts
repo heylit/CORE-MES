@@ -947,6 +947,10 @@ describe('4570 teslimsiz üretim etiketi', () => {
     assert.deepEqual(cm1Coz(d['qr']!)!.alanlar.map((a) => `${a.anahtar}:${a.deger}`).slice(0, 5), ['MLZ:77', 'UE:4512', 'ADT:150', 'OP:20', 'LOT:ORN-LT-1']);
   });
   test('teslim şablonuyla basılır, deftere kendi türüyle yazılır (teslim kimliğiyle karışmaz); geçmişten yeniden basılır', () => {
+    assert.equal(kayitSablonTuru('acilis-satiri'), 'lot', '4596');
+    assert.equal(defterTuru('acilis-satiri'), 'acilis-satiri');
+    assert.equal(defterKayitTuru('acilis-satiri'), 'acilis-satiri');
+    assert.equal(darBasmaEngeli(false, 'acilis-satiri'), null, '4596: sayan kendi paletinin etiketini basar');
     assert.equal(kayitSablonTuru('uretim-etiketi'), 'teslim');
     assert.equal(defterTuru('uretim-etiketi'), 'uretim-etiketi');
     assert.equal(defterTuru('teslim'), 'teslim');

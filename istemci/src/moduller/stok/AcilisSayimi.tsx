@@ -1,0 +1,223 @@
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import type {
+  AcilisKarti, AcilisKartlariCevabi, AcilisOturumu, AcilisSatirCevabi, AcilisSatirGovdesi, AcilisSatiri, AcilisSayimiCevabi, AcilisSayimlariCevabi,
+  DepolarCevabi,
+} from '#paylasilan/sozlesme/stok.ts';
+import {
+  Dugme, FormEylemleri, FormHucre, FormIzgara, Girdi, Kart, Menu, OnayPenceresi, OzetSeridi, Rozet, SayiKarti, Secim, Tablo, useBildirim, useMalzemeLogoSecimi, type Sutun,
+} from '../../ortak/arayuz/index.ts';
+import { api } from '../../ortak/veri/api.ts';
+import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
+import { useDogrudanBasim } from '../etiket-merkezi/disari.ts';
+import { anahtarlar } from './anahtarlar.ts';
+import { AramaSecici } from './AramaSecici.tsx';
+import { miktarMetni, zamanMetni } from './gorunum.ts';
+import { KonumSecici, type KonumSecimi } from './KonumSecici.tsx';
+import { hataMetni, korumaliPost, SayfaBasi } from './ortak.tsx';
+import './stok.css';
+
+// 4596 B (tek ekran): depo sıfırdan sayılır. Her palet kendi lot no'sunu alır ve malzeme etiketiyle basılır; tedarikçi lotu ortak alandır,
+// aynı lotun paletleri sırayla numaralanır. Onay bekleyen (Logo'dan alınmış taslak) kartın paleti sayılır ve basılır, kart onaylanınca stoğa girer.
+const OTURUMLAR = [...anahtarlar.hepsi, 'acilis-sayimlari'] as const;
+const oturumAnahtari = (id: number) => [...OTURUMLAR, id] as const;
+
+interface Form { konum: KonumSecimi | null; arama: string; kart: AcilisKarti | null; tedarikciPartiNo: string; dokumNo: string; sertifikaNo: string; miktar: string }
+// Sayım gün içinde sürer; satırda yalnız saat, gün oturum başlığındadır.
+const SAAT = new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit' });
+const BOS: Form = { konum: null, arama: '', kart: null, tedarikciPartiNo: '', dokumNo: '', sertifikaNo: '', miktar: '' };
+
+export function AcilisSayimi() {
+  const [p, setP] = useSearchParams();
+  const depoId = Number(p.get('depo')) || null;
+  const o = useQuery({ queryKey: OTURUMLAR, queryFn: () => api.get<AcilisSayimlariCevabi>('/stok/acilis-sayimlari') });
+  const acik = (o.data?.oturumlar ?? []).filter((x) => x.durum === 'acik');
+  const oturum = depoId === null ? (acik.length === 1 ? acik[0] : undefined) : acik.find((x) => x.depoId === depoId);
+  return (
+    <section className="tc-stok tc-stok-isler">
+      <SayfaBasi baslik="Açılış sayımı" alt={oturum ? <OturumBasligi o={oturum} /> : 'Depo sıfırdan sayılır; her palete etiket basılır.'} />
+      {o.isError && <p role="alert">{hataMetni(o.error)}</p>}
+      {o.data && !oturum && <Baslat acik={acik} depoId={depoId} sec={(id) => setP({ depo: String(id) }, { replace: true })} />}
+      {oturum && <Sayim oturumId={oturum.id} />}
+    </section>
+  );
+}
+
+function OturumBasligi({ o }: { o: AcilisOturumu }) {
+  return <span>{o.depoAd} · başladı {zamanMetni(o.acilis)} · <Rozet ton={o.durum === 'acik' ? 'uyari' : 'tamam'}>{o.durum === 'acik' ? 'Sürüyor' : 'Bitti'}</Rozet></span>;
+}
+
+function Baslat({ acik, depoId, sec }: { acik: AcilisOturumu[]; depoId: number | null; sec: (id: number) => void }) {
+  const d = useQuery({ queryKey: anahtarlar.depolar, queryFn: () => api.get<DepolarCevabi>('/stok/depolar') });
+  const [secili, setSecili] = useState(depoId === null ? '' : String(depoId));
+  const istemci = useQueryClient();
+  const { bildir } = useBildirim();
+  const m = useMutation({
+    mutationFn: (id: number) => korumaliPost<AcilisSayimiCevabi>('/stok/acilis-sayimlari', { depoId: id }),
+    onSuccess: (c) => { void istemci.invalidateQueries({ queryKey: OTURUMLAR }); sec(c.oturum.depoId); },
+    onError: (h) => bildir('hata', hataMetni(h)),
+  });
+  return (
+    <>
+      {acik.length > 1 && (
+        <Kart baslik="Süren sayımlar" simge="list">
+          <div className="tc-stok-dugmeler">{acik.map((x) => <Dugme key={x.id} simge="check" onClick={() => sec(x.depoId)}>{x.depoAd}</Dugme>)}</div>
+        </Kart>
+      )}
+      <Kart baslik="Sayımı başlat" simge="pallet">
+        <p className="tc-stok-alt">Başlarken depodaki stok kaydedilir; sayım bitince sayılmayan eski stok sıfırlanır. Sayım sürerken mal kabul ve transfer sürer.</p>
+        <FormIzgara>
+          <FormHucre genislik="orta">
+            <Secim etiket="Depo" value={secili} onChange={(e) => setSecili(e.target.value)} bosSecenek="Depo seçin"
+              secenekler={(d.data?.depolar ?? []).map((x) => ({ deger: String(x.id), baslik: `${x.ad} · ${x.kod}` }))} />
+          </FormHucre>
+        </FormIzgara>
+        {/* Tek alanlı kısa kartta yapışkan eylem çubuğu 277'de Depo seçimini örtüyordu (Arayüz tur 3); düğme kart akışında durur. */}
+        <div className="tc-stok-dugmeler">
+          <Dugme tur="birincil" simge="check" disabled={secili === '' || m.isPending} onClick={() => m.mutate(Number(secili))}>Sayımı başlat</Dugme>
+        </div>
+      </Kart>
+    </>
+  );
+}
+
+function Sayim({ oturumId }: { oturumId: number }) {
+  const q = useQuery({ queryKey: oturumAnahtari(oturumId), queryFn: () => api.get<AcilisSayimiCevabi>(`/stok/acilis-sayimlari/${oturumId}`) });
+  const [form, setForm] = useState<Form>(BOS);
+  const [kaynak, setKaynak] = useState(yeniIstekKimligi);
+  const [iptalEdilecek, setIptalEdilecek] = useState<AcilisSatiri | null>(null);
+  const istemci = useQueryClient();
+  const { bildir } = useBildirim();
+  const basim = useDogrudanBasim('acilis-satiri');
+  const git = useNavigate();
+  // Yazıcısı olmayan cihazda kayıt sonrası basım atlanır (palet Basılacaklar'a düşmez); satırdaki Bas Etiket Merkezi'ni bu paletle açar.
+  const bas = (s: AcilisSatiri, elle: boolean) => {
+    if (basim.yazici) basim.bas([s.id]);
+    else if (elle) void git(`/etiket-merkezi?tur=acilis-satiri&id=${s.id}`);
+    else bildir('bilgi', `Bu cihazda yazıcı yok; ${s.lotNo ?? 'palet'} etiketi satırdaki Bas ile Etiket Merkezi'nden basılır.`);
+  };
+  const yenile = () => istemci.invalidateQueries({ queryKey: OTURUMLAR });
+  const kaydet = useMutation({
+    mutationFn: (g: AcilisSatirGovdesi) => korumaliPost<AcilisSatirCevabi>(`/stok/acilis-sayimlari/${oturumId}/satirlar`, g),
+    onSuccess: (c) => {
+      void yenile();
+      bas(c.satir, false);
+      setKaynak(yeniIstekKimligi());
+      // Aynı lotun sonraki paleti için göz, malzeme ve tedarikçi lotu kalır; "Yeni malzeme" lotu da temizler.
+      setForm((f) => ({ ...f, miktar: '' }));
+    },
+    onError: (h) => bildir('hata', hataMetni(h)),
+  });
+  const iptal = useMutation({
+    mutationFn: (id: number) => korumaliPost<AcilisSatirCevabi>(`/stok/acilis-sayimi-satirlari/${id}/iptal`, {}),
+    onSuccess: () => { void yenile(); setIptalEdilecek(null); },
+    onError: (h) => bildir('hata', hataMetni(h)),
+  });
+  const o = q.data?.oturum;
+  const gonder = () => {
+    if (form.konum === null || form.kart === null) return;
+    kaydet.mutate({
+      kaynakKimligi: kaynak, konumId: form.konum.id, malzemeId: form.kart.id, miktar: form.miktar.replace(',', '.'),
+      tedarikciPartiNo: form.tedarikciPartiNo.trim() || null, dokumNo: form.dokumNo.trim() || null, sertifikaNo: form.sertifikaNo.trim() || null,
+    });
+  };
+  const hazir = form.konum !== null && form.kart !== null && /^\d+([.,]\d+)?$/.test(form.miktar.trim()) && !kaydet.isPending;
+  const sutunlar: Sutun<AcilisSatiri>[] = [
+    // Saat lotun altındadır: ayrı sütun 1280'de sağa sabit İşlem sütununun altında kalıyordu.
+    { anahtar: 'lot', baslik: 'Etiket (lot)', hucre: (s) => <div>{s.lotNo ?? '—'}<div className="tc-stok-alt">{SAAT.format(new Date(s.zaman))}</div></div>, csv: (s) => s.lotNo ?? '', mono: true, kirilmaz: true },
+    { anahtar: 'malzeme', baslik: 'Malzeme', hucre: (s) => <div>{s.malzemeAd ?? s.malzemeKod}<div className="tc-stok-alt">{s.malzemeKod ?? `#${s.malzemeId}`}</div></div>, csv: (s) => `${s.malzemeAd ?? ''} · ${s.malzemeKod ?? ''}`, kartta: true, kartTamSatir: true },
+    { anahtar: 'tedarikci', baslik: 'Tedarikçi lotu', hucre: (s) => (s.tedarikciPartiNo === null ? `Palet ${s.paletNo}` : `${s.tedarikciPartiNo} · Palet ${s.paletNo}`), kartta: true },
+    { anahtar: 'goz', baslik: 'Raf gözü', hucre: (s) => s.konumKod, mono: true, kirilmaz: true, kartta: true },
+    { anahtar: 'miktar', baslik: 'Miktar', hucre: (s) => `${miktarMetni(s.miktar)} ${s.birim ?? ''}`.trim(), hizala: 'sag', kirilmaz: true, kartta: true },
+    { anahtar: 'durum', baslik: 'Durum', hucre: (s) => <SatirDurumu s={s} />, kartTamSatir: true },
+    {
+      anahtar: 'islem', baslik: 'İşlem', sabit: 'sag', csv: false,
+      hucre: (s) => (s.durum === 'iptal' || o?.durum !== 'acik' ? <span /> : (
+        <span className="tc-stok-dugmeler">
+          <Dugme simge="printer" disabled={basim.basiyor} onClick={() => bas(s, true)}>Bas</Dugme>
+          <Menu etiket={`${s.lotNo ?? 'Palet'}: diğer işlemler`} ipucu="Diğer işlemler" ogeler={[{ anahtar: 'iptal', baslik: 'Paleti iptal et', simge: 'x', sec: () => setIptalEdilecek(s) }]} />
+        </span>
+      )),
+    },
+  ];
+  if (q.isError) return <p role="alert">{hataMetni(q.error)}</p>;
+  return (
+    <>
+      <OzetSeridi etiket="Sayım özeti">
+        <SayiKarti baslik="Sayılan palet" simge="pallet" sayi={o ? o.sayilar.yazildi + o.sayilar.bekliyor : undefined} />
+        <SayiKarti baslik="Kart onayı bekleyen" simge="clock" sayi={o?.sayilar.bekliyor} ton="uyari" />
+        <SayiKarti baslik="Sayılan malzeme" simge="list" sayi={o?.sayilar.malzeme} />
+        <SayiKarti baslik="Sayılan göz" simge="grid" sayi={o?.sayilar.konum} />
+      </OzetSeridi>
+      {o?.durum === 'acik' && (
+        <Kart baslik="Okut ya da ara" simge="scan">
+          <FormIzgara>
+            <FormHucre genislik="orta">
+              <KonumSecici etiket="Raf gözü" deger={form.konum} degistir={(k) => setForm((f) => ({ ...f, konum: k }))} zorunlu />
+            </FormHucre>
+            <FormHucre genislik="orta">
+              <KartSecici deger={form} degistir={(arama, kart) => setForm((f) => ({ ...f, arama, kart, ...(kart?.id !== f.kart?.id ? { tedarikciPartiNo: '', dokumNo: '', sertifikaNo: '' } : {}) }))} />
+            </FormHucre>
+            <FormHucre genislik="kisa">
+              <Girdi etiket="Tedarikçi lotu" value={form.tedarikciPartiNo} maxLength={40} onChange={(e) => setForm((f) => ({ ...f, tedarikciPartiNo: e.target.value }))} />
+            </FormHucre>
+            <FormHucre genislik="kisa">
+              <Girdi etiket={`Miktar${form.kart?.birim ? ` (${form.kart.birim})` : ''}`} inputMode="decimal" required value={form.miktar}
+                onChange={(e) => setForm((f) => ({ ...f, miktar: e.target.value }))} onKeyDown={(e) => { if (e.key === 'Enter' && hazir) gonder(); }} />
+            </FormHucre>
+            <FormHucre genislik="kisa">
+              <Girdi etiket="Döküm no" value={form.dokumNo} maxLength={40} onChange={(e) => setForm((f) => ({ ...f, dokumNo: e.target.value }))} />
+            </FormHucre>
+            <FormHucre genislik="kisa">
+              <Girdi etiket="Sertifika no" value={form.sertifikaNo} maxLength={40} onChange={(e) => setForm((f) => ({ ...f, sertifikaNo: e.target.value }))} />
+            </FormHucre>
+          </FormIzgara>
+          {form.kart?.onayBekliyor && <p className="tc-stok-alt">Kart onay bekliyor: palet sayılır ve etiket basılır, kart onaylanınca stoğa girer.</p>}
+          <FormEylemleri>
+            <Dugme simge="plus" onClick={() => { setForm((f) => ({ ...BOS, konum: f.konum })); setKaynak(yeniIstekKimligi()); }}>Yeni malzeme</Dugme>
+            <Dugme tur="birincil" simge="printer" disabled={!hazir} onClick={gonder}>Kaydet ve bas</Dugme>
+          </FormEylemleri>
+        </Kart>
+      )}
+      <Tablo etiket="Sayılan paletler" kip="kayit" sutunlar={sutunlar} satirlar={q.data?.satirlar ?? []} satirAnahtari={(s) => String(s.id)}
+        yukleniyor={q.isPending} bosMesaj="Henüz palet sayılmadı. Raf gözünü ve malzemeyi seçip miktarı girin." />
+      <OnayPenceresi acik={iptalEdilecek !== null} baslik="Paleti iptal et" onayMetni="İptal et" tehlikeli yukleniyor={iptal.isPending}
+        onayla={() => { if (iptalEdilecek) iptal.mutate(iptalEdilecek.id); }} vazgec={() => setIptalEdilecek(null)}>
+        <p>{iptalEdilecek?.lotNo} etiketli palet sayımdan çıkar{iptalEdilecek?.durum === 'yazildi' ? ' ve stoktan düşer' : ''}. Basılan etiketi paletten sökün.</p>
+      </OnayPenceresi>
+    </>
+  );
+}
+
+function SatirDurumu({ s }: { s: AcilisSatiri }) {
+  if (s.durum === 'yazildi') return <Rozet ton="tamam">Stokta</Rozet>;
+  if (s.durum === 'iptal') return <Rozet ton="pasif">İptal</Rozet>;
+  // Olağan neden (kart onayı) rozetin kendisidir; başka neden (onaylı kartla tutmayan satır) rozetin altında ayrı satırda yazılır.
+  const neden = s.beklemeNedeni !== null && !s.beklemeNedeni.startsWith('Kart onayı bekliyor') ? s.beklemeNedeni : null;
+  return <div><Rozet ton="uyari">{neden === null ? 'Kart onayı bekliyor' : 'Bekliyor'}</Rozet>{neden && <div className="tc-stok-alt">{neden}</div>}</div>;
+}
+
+// Kart araması onay bekleyen kartları da getirir; CORE'da yoksa Logo'dan alınır (taslak açılır) ve aynı aramada seçilir.
+function KartSecici({ deger, degistir }: { deger: Form; degistir: (arama: string, kart: AcilisKarti | null) => void }) {
+  const metin = deger.kart === null && deger.arama.trim().length >= 2 ? deger.arama.trim() : null;
+  const istemci = useQueryClient();
+  const a = useQuery({ queryKey: [...anahtarlar.hepsi, 'acilis-kartlari', metin], queryFn: () => api.get<AcilisKartlariCevabi>(`/stok/acilis-kartlari?q=${encodeURIComponent(metin!)}`), enabled: metin !== null });
+  const kartlar = a.data?.kartlar ?? [];
+  const logo = useMalzemeLogoSecimi({ alindiSonra: (k) => { void istemci.invalidateQueries({ queryKey: [...anahtarlar.hepsi, 'acilis-kartlari'] }); degistir(k.kod, null); } });
+  const ipucu = deger.kart ? `${deger.kart.birim ?? ''}${deger.kart.onayBekliyor ? ' · kart onay bekliyor' : ''}`.replace(/^ · /, '')
+    : metin === null ? 'Adını ya da stok kodunu yazın; okutabilirsiniz.' : a.isPending ? 'Aranıyor…' : kartlar.length === 0 ? 'CORE\'da yok; Logo\'dan alabilirsiniz.' : 'Listeden kartı seçin.';
+  return (
+    <>
+      <div className="tc-stok-secici-sarma">
+        <AramaSecici etiket="Malzeme (CORE + Logo)" deger={deger.arama} zorunlu ipucu={ipucu} yerTutucu="Ad ya da stok kodu"
+          degistir={(v) => degistir(v, null)}
+          secildi={(x) => { const k = kartlar.find((y) => String(y.id) === x.deger); if (k) degistir(`${k.ad ?? k.kod} · ${k.kod}`, k); }}
+          secili={deger.kart ? `${deger.kart.ad ?? deger.kart.kod} · ${deger.kart.kod}` : null}
+          secenekler={kartlar.map((k) => ({ deger: String(k.id), baslik: k.ad ?? k.kod, alt: k.kod, ...(k.onayBekliyor ? { sag: 'Onay bekliyor' } : {}) }))} />
+        {metin !== null && <div className="tc-stok-secici-logo">{logo.bolum(metin)}</div>}
+      </div>
+      {logo.pencere}
+    </>
+  );
+}

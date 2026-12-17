@@ -555,3 +555,6 @@ export async function istasyondaParcaOlanAdimlar(db: Db, adimlar: readonly akis.
 export { teslimEtiketleri, type TeslimEtiketi, uretimEtiketleri, type UretimEtiketi } from './servis/teslim-etiketi.ts';
 // 4404: etiketi Basılacaklar'da bekleyebilecek teslimler: istasyona giden, yoldaki, `baslangic`tan sonra gönderilen. Yetki denetlemez.
 export const etiketTeslimleri = (db: Db, baslangic: string): Promise<sorgular.EtiketTeslimiHam[]> => sorgular.etiketTeslimleri(db, baslangic);
+// 4596 D2: malzeme kartı onaylanınca açılış sayımının o karttaki bekleyen palet satırları stoğa girer (kart onayıyla aynı işlem; bağ
+// kablolamada). Tutmayan satır nedeniyle bekler, onayı düşürmez. Yetki denetlemez (onay yetkisi malzemelerde).
+export { acilisBekleyenleriYaz, acilisEtiketleri, type AcilisEtiketi } from './servis/acilis.ts';

@@ -1,0 +1,242 @@
+import { type Db, kayitNoktasi } from '#cekirdek/db.ts';
+import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
+import type { Kullanici } from '#cekirdek/yetki.ts';
+import {
+  ACILIS_SATIR_SINIRI, type AcilisOturumu, type AcilisSatirCevabi, type AcilisSatiri, type AcilisSatirKomutu, type AcilisSayimiCevabi, type AcilisSayimlariCevabi,
+  type AcilisKartlariCevabi, type MalzemeTuru,
+} from '#paylasilan/sozlesme/stok.ts';
+import { numaraAl } from '../../ayarlar/disari.ts';
+import { kisiAdlari } from '../../kisiler/disari.ts';
+import { malzemeAra, malzemeOzellikleri, malzemeOzetleri, sktTakipliKartlar } from '../../malzemeler/disari.ts';
+import { acilisAciklamasi, ACILIS_IPTAL_OTURUM_KAPALI, ACILIS_KART_ONAYI_BEKLIYOR, ACILIS_LOT_TURU_DEGISTI, ACILIS_OTURUM_KAPALI, acilisKonumEngeli, baslangicSatirDenetimi, binde, bindenMetin } from '../kurallar.ts';
+import * as sorgular from '../sorgular.ts';
+import { tersCevir } from './hareket.ts';
+import { STOKLANIR_TURLER } from './malzeme.ts';
+import { bakiyeDegistir, belgeNo, hareket, korumali, partiyiNoylaAc } from './ortak.ts';
+import { bekleyenlereDagit } from './uretim.ts';
+
+// 4596 b: depo açılış sayımı. Oturum açılırken deponun bakiye görüntüsü alınır (bitirde eski stok bu kadar sıfırlanır, Risk R-1).
+// Sayan palet başına satır yazar: satır o an kendi lot no'sunu alır (etiket ve QR kimliği palettir); aktif kartın satırı oturumun başlangıç
+// belgesine giriş olarak yazılır. Taslak kartın satırı kart onayını bekler (D2). Sayanın cevabında Logo miktarı yoktur (M9).
+const SAYIM_LISTESI_SINIRI = 50;
+const MAL_KABUL_SIRA_SINIRI = 32767;
+
+async function oturumCevabi(db: Db, s: sorgular.AcilisSayimiHam): Promise<AcilisOturumu> {
+  const kisiler = await kisiAdlari(db, [...new Set([s.acanId, ...(s.bitirenId === null ? [] : [s.bitirenId])])]);
+  return {
+    id: s.id, depoId: s.depoId, depoKod: s.depoKod, depoAd: s.depoAd, durum: s.durum, belgeId: s.malKabulId, belgeNo: s.belgeNo,
+    acilis: s.acilis, acanAd: kisiler.get(s.acanId) ?? null, bitis: s.bitis, bitirenAd: s.bitirenId === null ? null : kisiler.get(s.bitirenId) ?? null,
+    goruntuSatiri: await sorgular.acilisGoruntuSayisi(db, s.id), sayilar: await sorgular.acilisSayilari(db, s.id),
+  };
+}
+async function satirlariCevir(db: Db, l: readonly sorgular.AcilisSatiriHam[]): Promise<AcilisSatiri[]> {
+  const ozet = await malzemeOzetleri(db, [...new Set(l.map((x) => x.malzemeId))]);
+  const kisiler = await kisiAdlari(db, [...new Set(l.map((x) => x.kisiId))]);
+  return l.map((x) => {
+    const o = ozet.get(x.malzemeId);
+    return {
+      id: x.id, konumId: x.konumId, konumKod: x.konumKod, malzemeId: x.malzemeId, malzemeKod: o?.kod ?? null, malzemeAd: o?.ad ?? null, birim: o?.birim ?? null,
+      lotNo: x.lotNo, paletNo: x.paletNo, miktar: x.miktar, tedarikciPartiNo: x.tedarikciPartiNo, dokumNo: x.dokumNo, sertifikaNo: x.sertifikaNo,
+      sonKullanma: x.sonKullanma, durum: x.durum, beklemeNedeni: x.beklemeNedeni, kisiAd: kisiler.get(x.kisiId) ?? null, zaman: x.zaman,
+    };
+  });
+}
+async function oturumGetir(db: Db, id: number, kilit = false): Promise<sorgular.AcilisSayimiHam> {
+  const s = await sorgular.acilisSayimiBul(db, id, kilit);
+  if (!s) throw bulunamadi('Açılış sayımı bulunamadı.');
+  return s;
+}
+
+export async function acilisSayimlari(db: Db): Promise<AcilisSayimlariCevabi> {
+  const l = await sorgular.acilisSayimlari(db, SAYIM_LISTESI_SINIRI);
+  const oturumlar: AcilisOturumu[] = [];
+  for (const s of l) oturumlar.push(await oturumCevabi(db, s));
+  return { oturumlar };
+}
+
+// Depoda açık oturum varsa o döner (iki kişi aynı anda açarsa tek oturum).
+export async function acilisSayimiAc(db: Db, k: Kullanici, depoId: number): Promise<AcilisSayimiCevabi> {
+  if (!(await sorgular.depoVarMi(db, depoId))) throw dogrulama('Depo bulunamadı ya da pasif.', 'depoId');
+  await sorgular.acilisDepoKilidi(db, depoId);
+  const varOlan = await sorgular.acikAcilisSayimi(db, depoId);
+  if (varOlan) return acilisSayimiOku(db, varOlan.id, {});
+  const id = await sorgular.acilisSayimiAc(db, { depoId, kisiId: k.id });
+  await sorgular.acilisGoruntusuAl(db, id, depoId);
+  return acilisSayimiOku(db, id, {});
+}
+
+export async function acilisSayimiOku(db: Db, id: number, s: { konumId?: number | undefined; malzemeId?: number | undefined }): Promise<AcilisSayimiCevabi> {
+  const o = await oturumGetir(db, id);
+  const satirlar = await sorgular.acilisSatirlari(db, id, { konumId: s.konumId ?? null, malzemeId: s.malzemeId ?? null, enCok: ACILIS_SATIR_SINIRI });
+  return { oturum: await oturumCevabi(db, o), satirlar: await satirlariCevir(db, satirlar) };
+}
+
+async function satirCevabi(db: Db, sayimId: number, satirId: number): Promise<AcilisSatirCevabi> {
+  const x = (await sorgular.acilisSatiriBul(db, satirId))!;
+  return { oturum: await oturumCevabi(db, await oturumGetir(db, sayimId)), satir: (await satirlariCevir(db, [x]))[0]! };
+}
+
+// Satır denetimi Excel başlangıç stoğunun kuralıdır (kart stoklanır, konum serbest giriş alır, birim, SKT). Taslak ya da onaydaki kart
+// denetimde onaylıymış gibi sınanır: satır kart onayını bekler (D2); pasif ya da iptal kart satır almaz.
+const BEKLEYEN_KART_DURUMLARI: readonly string[] = ['taslak', 'onayda'];
+interface SatirDenetimGirdisi {
+  malzemeId: number; konum: { kod: string; tur: sorgular.KonumSatiri['tur']; aktif: boolean }; miktar: string; partiBilgisiVar: boolean; sonKullanma: string | null;
+}
+async function satirDenetle(db: Db, g: SatirDenetimGirdisi): Promise<{ hata: { ileti: string; alan: string } | null; kartBekliyor: boolean; demirbas: boolean }> {
+  const ozet = (await malzemeOzetleri(db, [g.malzemeId])).get(g.malzemeId);
+  const tur = (ozet?.tur as MalzemeTuru | undefined) ?? null;
+  const kartBekliyor = ozet !== undefined && BEKLEYEN_KART_DURUMLARI.includes(ozet.onayDurumu);
+  const r = baslangicSatirDenetimi({
+    malzemeKodu: null, malzeme: ozet ? { kod: ozet.kod, ad: ozet.ad, birim: ozet.birim, tur: tur!, aktif: ozet.onayDurumu === 'aktif' || kartBekliyor } : null,
+    konumKodu: g.konum.kod, konum: { tur: g.konum.tur, aktif: g.konum.aktif }, miktar: g.miktar, lotNo: null, lot: null, malzemeId: ozet ? g.malzemeId : null,
+    dosyadaBaskaKart: null, partiBilgisiVar: g.partiBilgisiVar, sonKullanma: g.sonKullanma, sktTakipli: (await sktTakipliKartlar(db, [g.malzemeId])).has(g.malzemeId),
+    gozdeki: null, oncekiSatir: null,
+  });
+  const h = r.hatalar[0];
+  return {
+    hata: h ? { ileti: h.ileti, alan: h.alan === 'malzeme' ? 'malzemeId' : h.alan === 'konum' ? 'konumId' : h.alan } : null,
+    kartBekliyor, demirbas: tur === 'demirbas',
+  };
+}
+
+// Stoğa yazım (aktif kart ya da kart onayı): oturum satırı kilitlidir. Belge ilk yazımda açılır; parti satırın ayrılmış lot no'suyla açılır.
+async function stogaYaz(db: Db, kisiId: number, o: sorgular.AcilisSayimiHam, s: {
+  konumId: number; malzemeId: number; lotNo: string | null; paletNo: number; miktar: string; tedarikciPartiNo: string | null; dokumNo: string | null;
+  sertifikaNo: string | null; sonKullanma: string | null;
+}): Promise<{ partiId: number | null; hareketId: number }> {
+  let belgeId = o.malKabulId;
+  let no = o.belgeNo;
+  if (belgeId === null || no === null) {
+    no = await belgeNo(db, 'stok.mal-kabul-no', 'stok_mal_kabul');
+    belgeId = await sorgular.malKabulAc(db, { no, tur: 'baslangic', irsaliyeNo: null, duzeltilenId: null, kisiId: o.acanId });
+    await sorgular.acilisBelgesiBagla(db, o.id, belgeId);
+  }
+  const sira = await sorgular.belgeninSonrakiSirasi(db, belgeId);
+  if (sira > MAL_KABUL_SIRA_SINIRI) throw cakisma('Açılış belgesi satır sınırına ulaştı; oturumu bitirip yeni oturum açın.');
+  let parti: number | null = null;
+  if (s.lotNo !== null) {
+    parti = await partiyiNoylaAc(db, { malzemeId: s.malzemeId, tedarikciPartiNo: s.tedarikciPartiNo, dokumNo: s.dokumNo, sertifikaNo: s.sertifikaNo, kisiId }, s.lotNo);
+    if (s.sonKullanma !== null) await sorgular.partiSonKullanmaYaz(db, { partiId: parti, sonKullanma: s.sonKullanma, kisiId });
+  }
+  const hareketId = await sorgular.hareketYaz(db, hareket({
+    tur: 'giris', malzemeId: s.malzemeId, miktar: s.miktar, kisiId, partiId: parti, partiSecimi: parti === null ? null : 'giris', hedefKonumId: s.konumId,
+    girisKaynagi: 'mal_kabul', aciklama: acilisAciklamasi(no, s.paletNo, s.tedarikciPartiNo),
+  }));
+  await bakiyeDegistir(db, { malzemeId: s.malzemeId, konumId: s.konumId, partiId: parti, kaliteDurumu: 'serbest', fark: binde(s.miktar) });
+  await sorgular.malKabulSatiriYaz(db, { malKabulId: belgeId, sira, malzemeId: s.malzemeId, miktar: s.miktar, partiId: parti, konumId: s.konumId, hareketId, siparisSatirId: null, fasonCikisHareketId: null });
+  return { partiId: parti, hareketId };
+}
+
+// "Kaydet ve bas": oturum satırı kilitlenir (palet ve belge sırası yarışsız); aynı kaynak kimliği ikinci satır açmaz (Risk R-2). Lot no
+// sunucuda verilir; kart onay bekliyorsa da ayrılır (etiket basılır), satır stoğa kart onayında girer.
+export async function acilisSatiriYaz(db: Db, k: Kullanici, sayimId: number, g: AcilisSatirKomutu): Promise<AcilisSatirCevabi> {
+  const kaynakKimligi = `kisi:${k.id}:${g.kaynakKimligi}`;
+  const malzemeId = Number(g.malzemeId);
+  // Kilit sırası her yolda kart -> oturum -> satır (Risk D1-D2 madde 1): kart onayıyla eşzamanlı yazım kilitlenmeye düşmez.
+  await sorgular.acilisKartKilidi(db, malzemeId);
+  const o = await oturumGetir(db, sayimId, true);
+  const onceki = await sorgular.acilisSatiriKaynaktan(db, kaynakKimligi);
+  if (onceki) {
+    if (onceki.sayimId !== sayimId) throw cakisma('Bu kayıt başka bir açılış sayımına yazıldı.');
+    return satirCevabi(db, sayimId, onceki.id);
+  }
+  if (o.durum !== 'acik') throw cakisma(ACILIS_OTURUM_KAPALI);
+  const konum = await sorgular.konumBul(db, Number(g.konumId));
+  if (!konum) throw dogrulama('Konum bulunamadı.', 'konumId');
+  const konumEngeli = acilisKonumEngeli({ konumDeposu: konum.depoId, oturumDeposu: o.depoId, depoKod: o.depoKod });
+  if (konumEngeli) throw dogrulama(konumEngeli, 'konumId');
+  const sonKullanma = g.sonKullanma ?? null;
+  const tedarikciPartiNo = g.tedarikciPartiNo ?? null, dokumNo = g.dokumNo ?? null, sertifikaNo = g.sertifikaNo ?? null;
+  const d = await satirDenetle(db, { malzemeId, konum, miktar: g.miktar, partiBilgisiVar: tedarikciPartiNo !== null || dokumNo !== null || sertifikaNo !== null, sonKullanma });
+  if (d.hata) throw dogrulama(d.hata.ileti, d.hata.alan);
+  const miktar = bindenMetin(binde(g.miktar));
+
+  return korumali(async () => {
+    const paletNo = await sorgular.sonrakiPaletNo(db, { sayimId, malzemeId, tedarikciPartiNo });
+    const lotNo = d.demirbas ? null : await numaraAl(db, 'stok.lot-no', { varMi: (n) => sorgular.lotNoVarMi(db, n) });
+    const satir = { konumId: konum.id, malzemeId, lotNo, paletNo, miktar, tedarikciPartiNo, dokumNo, sertifikaNo, sonKullanma: d.demirbas ? null : sonKullanma };
+    const yazim = d.kartBekliyor ? null : await stogaYaz(db, k.id, o, satir);
+    const id = await sorgular.acilisSatiriYaz(db, {
+      sayimId, kaynakKimligi, ...satir, durum: yazim === null ? 'bekliyor' : 'yazildi', beklemeNedeni: yazim === null ? ACILIS_KART_ONAYI_BEKLIYOR : null,
+      partiId: yazim?.partiId ?? null, hareketId: yazim?.hareketId ?? null, kisiId: k.id,
+    });
+    if (yazim !== null) await bekleyenlereDagit(db, k.id, [malzemeId]);
+    return satirCevabi(db, sayimId, id);
+  });
+}
+
+// 4596 D2 (Risk R-3): kart onaylanınca (onayla aynı işlem) bekleyen satırlar oturum oturum stoğa girer. Her satır onaylı kartla yeniden
+// denetlenir; tutmayan satır nedeniyle bekler, kart onayı düşmez. Satır başına ara nokta: birinin kısıt reddi ötekileri geri almaz.
+// Bitirilmiş oturumun satırı da yazılır (bitir yalnız açılış görüntüsünü sıfırlar, sonradan yazılanı değil).
+export async function acilisBekleyenleriYaz(db: Db, k: Kullanici, malzemeId: number): Promise<void> {
+  await sorgular.acilisKartKilidi(db, malzemeId);
+  const oturumIdleri = await sorgular.kartinBekleyenOturumlari(db, malzemeId);
+  if (oturumIdleri.length === 0) return;
+  for (const id of oturumIdleri) await oturumGetir(db, id, true);
+  const satirlar = await sorgular.kartinBekleyenAcilisSatirlari(db, malzemeId);
+  let yazildi = false;
+  for (const x of satirlar) {
+    const konum = await sorgular.konumBul(db, x.konumId);
+    const d = konum === null ? { hata: { ileti: 'Konum bulunamadı.', alan: 'konumId' }, kartBekliyor: false, demirbas: false }
+      : await satirDenetle(db, { malzemeId, konum, miktar: x.miktar, partiBilgisiVar: x.tedarikciPartiNo !== null || x.dokumNo !== null || x.sertifikaNo !== null, sonKullanma: x.sonKullanma });
+    const neden = d.hata?.ileti ?? (d.kartBekliyor ? ACILIS_KART_ONAYI_BEKLIYOR : d.demirbas !== (x.lotNo === null) ? ACILIS_LOT_TURU_DEGISTI : null);
+    if (neden !== null) { await sorgular.acilisSatiriNedeni(db, x.id, neden); continue; }
+    // Oturum her satırda yeniden okunur: geri alınan ara noktanın açtığı belge sonraki satıra taşınmaz.
+    const r = await kayitNoktasi(db, () => korumali(async () => {
+      const y = await stogaYaz(db, k.id, await oturumGetir(db, x.sayimId, true), x);
+      if (!(await sorgular.acilisSatiriYazildi(db, { id: x.id, partiId: y.partiId, hareketId: y.hareketId }))) throw cakisma('Satır bu sırada değişti.');
+    }));
+    if (r.tamam) yazildi = true;
+    else await sorgular.acilisSatiriNedeni(db, x.id, r.hata.message);
+  }
+  if (yazildi) await bekleyenlereDagit(db, k.id, [malzemeId]);
+}
+
+// Yanlış satır iptal edilir: stoğa girdiyse ters hareketle (lot sonradan tüketildiyse eksiye düşmez, iptal durur). Lot no yeniden verilmez;
+// basılmış etiket okutulunca "iptal edildi" der. Yalnız açık oturumda.
+export async function acilisSatiriIptal(db: Db, k: Kullanici, satirId: number): Promise<AcilisSatirCevabi> {
+  const x0 = await sorgular.acilisSatiriBul(db, satirId);
+  if (!x0) throw bulunamadi('Açılış sayımı satırı bulunamadı.');
+  await sorgular.acilisKartKilidi(db, x0.malzemeId);
+  const o = await oturumGetir(db, x0.sayimId, true);
+  const x = (await sorgular.acilisSatiriBul(db, satirId, true))!;
+  if (x.durum === 'iptal') return satirCevabi(db, o.id, x.id);
+  if (o.durum !== 'acik') throw cakisma(ACILIS_IPTAL_OTURUM_KAPALI);
+  const iptalHareketId = x.durum === 'yazildi' && x.hareketId !== null
+    ? await tersCevir(db, k.id, x.hareketId, false, `Açılış sayımı satırı iptal: ${x.lotNo ?? x.konumKod}`, true)
+    : null;
+  if (!(await sorgular.acilisSatiriIptal(db, { id: x.id, kisiId: k.id, iptalHareketId }))) throw cakisma('Satır bu sırada değişti; yeniden deneyin.');
+  return satirCevabi(db, o.id, x.id);
+}
+
+// 4596 D3: açılış sayımı etiketi (Etiket Merkezi "acilis-satiri"); iptal ve lotsuz (demirbaş) satır dönmez, basılmaz. Yetki denetlemez.
+export interface AcilisEtiketi {
+  id: number; lotNo: string; paletNo: number; bekliyor: boolean; belgeNo: string | null; konumKod: string; miktar: string; zaman: string;
+  malzemeId: number; malzemeAd: string | null; malzemeKod: string | null; malzemeTuru: MalzemeTuru | null; birim: string | null;
+  tedarikciPartiNo: string | null; dokumNo: string | null; sertifikaNo: string | null;
+  ozellik: { kalite: string | null; durum: string | null; islem: string | null; olcu: string | null } | null;
+}
+export async function acilisEtiketleri(db: Db, idler: readonly number[]): Promise<AcilisEtiketi[]> {
+  const l = (await sorgular.acilisSatirlariIdlerle(db, idler)).filter((x) => x.durum !== 'iptal' && x.lotNo !== null);
+  const kartlar = [...new Set(l.map((x) => x.malzemeId))];
+  const ozet = await malzemeOzetleri(db, kartlar);
+  const ozellik = await malzemeOzellikleri(db, kartlar);
+  return l.map((x) => {
+    const o = ozet.get(x.malzemeId);
+    const oz = ozellik.get(x.malzemeId);
+    return {
+      id: x.id, lotNo: x.lotNo!, paletNo: x.paletNo, bekliyor: x.durum === 'bekliyor', belgeNo: x.belgeNo, konumKod: x.konumKod, miktar: x.miktar, zaman: x.zaman,
+      malzemeId: x.malzemeId, malzemeAd: o?.ad ?? null, malzemeKod: o?.kod ?? null, malzemeTuru: (o?.tur as MalzemeTuru | undefined) ?? null, birim: o?.birim ?? null,
+      tedarikciPartiNo: x.tedarikciPartiNo, dokumNo: x.dokumNo, sertifikaNo: x.sertifikaNo,
+      ozellik: oz ? { kalite: oz.kalite ?? null, durum: oz.durum ?? null, islem: oz.islem ?? null, olcu: oz.olcu ?? null } : null,
+    };
+  });
+}
+
+// Sayımda kart araması: stoklanan türlerde aktif ve onay bekleyen (taslak, onayda) kartlar; pasif ve iptal kart sayılmaz (satır denetimi de reddeder).
+const ACILIS_KART_ARAMA_SINIRI = 12;
+export async function acilisKartlari(db: Db, q: string): Promise<AcilisKartlariCevabi> {
+  const r = await malzemeAra(db, { metin: q, turler: STOKLANIR_TURLER, yalnizAktif: false, sayfa: 1, sayfaBoyu: ACILIS_KART_ARAMA_SINIRI * 2 });
+  const kartlar = r.satirlar.filter((m) => m.onayDurumu === 'aktif' || m.onayDurumu === 'taslak' || m.onayDurumu === 'onayda').slice(0, ACILIS_KART_ARAMA_SINIRI);
+  return { kartlar: kartlar.map((m) => ({ id: m.id, kod: m.kod, ad: m.ad, birim: m.birim, tur: m.tur, onayBekliyor: m.onayDurumu !== 'aktif' })) };
+}

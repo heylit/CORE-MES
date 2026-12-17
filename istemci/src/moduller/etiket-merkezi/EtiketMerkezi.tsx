@@ -34,12 +34,12 @@ const yerlesimAdi = (y: keyof typeof YERLESIM_ADLARI, tur: string) => (tur === '
 
 export const KAYIT_SIMGESI: Record<KayitTuru, PiktogramAdi> = {
   konum: 'konum', raf: 'raf', lot: 'lot', istasyon: 'tezgah', 'refakat-partisi': 'refakat', malzeme: 'malzeme', 'mal-kabul': 'lot',
-  'kalite-durum': 'kalite', 'hatali-parca': 'hatali', 'sevk-koli': 'koli', teslim: 'refakat', 'uretim-etiketi': 'refakat',
+  'kalite-durum': 'kalite', 'hatali-parca': 'hatali', 'sevk-koli': 'koli', teslim: 'refakat', 'uretim-etiketi': 'refakat', 'acilis-satiri': 'lot',
 };
 // Kaydı seçen sahip ekran (adresle Etiket bas'a gelir). Kullanıcı ekranı ana menüdeki adıyla tanır.
 export const KAYIT_KAYNAKLARI: Record<KayitTuru, string> = {
   konum: '/stok', raf: '/atolye', lot: '/stok', istasyon: '/istasyonlar', 'refakat-partisi': '/uretim-emirleri', malzeme: '/malzemeler',
-  'mal-kabul': '/stok', 'kalite-durum': '/kalite-merkezi', 'hatali-parca': '/uretim-emirleri', 'sevk-koli': '/sevkiyat', teslim: '/stok', 'uretim-etiketi': '/stok',
+  'mal-kabul': '/stok', 'kalite-durum': '/kalite-merkezi', 'hatali-parca': '/uretim-emirleri', 'sevk-koli': '/sevkiyat', teslim: '/stok', 'uretim-etiketi': '/stok', 'acilis-satiri': '/stok',
 };
 export function sayfaBaglantisi(yol: string) {
   const s = TUM_SAYFALAR.find((x) => x.yol === yol);

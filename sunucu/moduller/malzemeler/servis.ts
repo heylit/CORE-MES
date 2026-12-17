@@ -789,6 +789,8 @@ export async function katalogKartiKaydet(
   }
   // 3572 a (K5): hammadde kartı değişince setlerin uyan sayısı tazelenir.
   if (tur === 'hammadde' || kayitli?.tur === 'hammadde') await setSayilariniTazele(db);
+  // 4596 D2: kart onaylanınca onu bekleyen işler (açılış sayımının bekleyen palet satırları) aynı işlemde yazılır.
+  if (onaylandi && kayitli) await kartOnayiDinleyicisi(db, kullanici, kayitli.no);
   await kartOnayiBildir(db, {
     kimlik, stokKodu: r.stokKodu, ad: katalogKartAdi(kayit), gonderildi, onceki, yeni: yeniDurum,
     geriCekildi: katalogGeriCekildiMi(kayit), gonderenKisiId: kayitli?.gonderenKisiId ?? null, kisiId: kullanici.id,
@@ -848,6 +850,10 @@ export function logoAcilisCozucusuKaydet(c: LogoAcilisCozucusu): void { logoAcil
 export type KartKullanimiOkuyucusu = (db: Db, kartNo: number) => Promise<MalzemeKartiKullanimOkumasi>;
 export type KartKullanimiOkuyuculari = () => Readonly<Record<string, KartKullanimiOkuyucusu>>;
 let kartKullanimOkuyuculari: KartKullanimiOkuyuculari = () => ({});
+// Kart onayını dinleyen (ters yön, ADR 0006): bağ kablolamadadır. Dinleyici kendi satır sorununu kaydeder, onayı düşürmez.
+export type KartOnayiDinleyicisi = (db: Db, kullanici: Kullanici, malzemeId: number) => Promise<void>;
+let kartOnayiDinleyicisi: KartOnayiDinleyicisi = async () => {};
+export function kartOnayiDinleyicisiKaydet(d: KartOnayiDinleyicisi): void { kartOnayiDinleyicisi = d; }
 export function kartKullanimiCozucusuKaydet(okuyucular: KartKullanimiOkuyuculari): void { kartKullanimOkuyuculari = okuyucular; }
 
 async function kayitNoktasindaOku<T>(db: Db, oku: () => Promise<T>): Promise<T | null> {

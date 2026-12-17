@@ -8,7 +8,7 @@ import type { z } from 'zod';
 import type { baslangicDenetleGovdesi, baslangicYukleGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeNoKoddan, malzemeOzellikleri, malzemeOzetleri, sktTakipliKartlar } from '../../malzemeler/disari.ts';
-import { baslangicAciklamasi, baslangicGeriAlmaEngeli, baslangicSatirDenetimi, binde, bindenMetin } from '../kurallar.ts';
+import { ACILIS_BELGESI_GERI_ALINMAZ, acilisYuklemeEngeli, baslangicAciklamasi, baslangicGeriAlmaEngeli, baslangicSatirDenetimi, binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { tersCevir } from './hareket.ts';
 import { bakiyeDegistir, belgeNo, hareket, korumali, partiBulVeyaAc, partiyiNoylaAc } from './ortak.ts';
@@ -127,6 +127,8 @@ export async function baslangicYukle(db: Db, k: Kullanici, g: YukleKomutu): Prom
   const tekrar = await sorgular.tekrarBelgesi(db, g.dosyaOzeti);
   if (tekrar) throw cakisma(`Bu dosya ${tekrar.no} olarak yüklendi.`);
   const satirlar = await coz(db, g.satirlar);
+  const acilisEngeli = acilisYuklemeEngeli((await sorgular.acikAcilisDepolari(db, [...new Set(satirlar.flatMap((s) => (s.konumId === null ? [] : [s.konumId])))])).map((d) => d.depoKod));
+  if (acilisEngeli) throw cakisma(acilisEngeli);
   if (satirlar.some((s) => s.denetim.hatalar.length > 0)) return { belge: null, denetim: { satirlar: satirlar.map((s) => s.denetim), tekrar: null } };
 
   const no = await belgeNo(db, 'stok.mal-kabul-no', 'stok_mal_kabul');
@@ -183,6 +185,7 @@ export async function baslangicGeriAlmaDurumu(db: Db, id: number): Promise<Basla
 export async function baslangicGeriAl(db: Db, k: Kullanici, id: number): Promise<MalKabulCevabi> {
   const b = await baslangicBelgesi(db, id, true);
   if (b.duzeltenId !== null) throw cakisma('Bu belge zaten geri alındı.');
+  if (await sorgular.acilisBelgesiMi(db, id)) throw cakisma(ACILIS_BELGESI_GERI_ALINMAZ);
   await sorgular.baslangicEksenleriniKilitle(db, id);
   const engel = baslangicGeriAlmaEngeli(hareketGorenAdlari(await sorgular.hareketGorenSatirlar(db, id)));
   if (engel) throw cakisma(engel);

@@ -591,7 +591,17 @@ export async function emreKartiSagla(db: Db, kisiId: number, t: { uretimEmriId: 
   if (recete !== null) await receteDisiIzi(db, kisiId, { yol: 'teslim', uretimEmriId: t.uretimEmriId, malzemeId, partiId: kartLotu ?? t.partiId, refakatPartisiId: kart.id, metin: recete.metin });
   return { id: kart.id, etiket: refakatEtiketi(emir?.emirNo ?? null, kart.uretimEmriId, kart.sira), ...(recete === null ? {} : { uyari: recete.metin }) };
 }
-// Kartı açmayan alma yolları (okutarak al, istasyon isteğini kabul): kart gerekiyor ve emir + lot için açık kart yoksa ileti döner; kart açılmaz (depo işi).
+// 4595 a: istasyonlar arası alma yolları (okutarak al, istasyon isteğini kabul) da kaydı sessiz açar. Kart gerekmezse (emirsiz, hammadde
+// dışı, kapalı emir, emir çıktısı lot) ya da açıksa null. Eşzamanlı ikinci almada açılış null döner: açık kart yeniden okunur; yine yoksa
+// alma kartsız yazılmasın diye KARTSIZ_ALMA atılır (D1 teslim yoluyla aynı koruma). Kapalı emre almayı daha önce emir denetimi reddeder.
+// İşlem (korumali) içinde çağrılır.
+export async function almadaKartiSagla(db: Db, kisiId: number, t: { uretimEmriId: number | null; partiId: number | null; statuId: number | null; malzemeId: number }, alan: string): Promise<AcilanKart | null> {
+  if (await kartsizAlmaEngeli(db, t) === null) return null;
+  const acilan = await emreKartiSagla(db, kisiId, t);
+  if (acilan === null && await sorgular.acikRefakatPartisi(db, t.uretimEmriId!, t.partiId!) === null) throw dogrulama(KARTSIZ_ALMA, alan);
+  return acilan;
+}
+// Kart gerekiyor ve emir + lot için açık kart yoksa ileti döner; kendisi kart açmaz (açan almadaKartiSagla).
 export async function kartsizAlmaEngeli(db: Db, t: { uretimEmriId: number | null; partiId: number | null; statuId: number | null; malzemeId: number }): Promise<string | null> {
   if (t.uretimEmriId === null || t.partiId === null) return null;
   const emir = await uretimEmriOzeti(db, t.uretimEmriId);

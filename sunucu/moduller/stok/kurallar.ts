@@ -1727,7 +1727,7 @@ export function baslatmaEksikUyarisi(adlar: readonly string[], istekAcilmayanVar
 }
 
 export const KARTSIZ_TESLIM = 'Bu lot bu emre bağlanamıyor (emir kapalı ya da lot bir üretim emrinin çıktısı); teslim yapılmadı.';
-export const KARTSIZ_ALMA = 'Bu lotun bu emre refakat kartı yok; depo kartı açsın.';
+export const KARTSIZ_ALMA = 'Bu lot için refakat kaydı açılamadı; alınmadı. Yeniden deneyin.';
 // Emre giden malzeme kartla gider (615-2 a, 633 b, 3337): tek kural, iki soru.
 // tur: kart açılacaksa hangisi (lotlu teslimde lot kartı, lotsuzda emrin lot bekleyen istisna kartı); emir yok ya da kapalıysa, ya da lot
 // bir üretim emrinin çıktısıysa null. Emir durumu ve lot verilmezse tur null olur.
@@ -2035,6 +2035,25 @@ export function baslangicSatirDenetimi(b: BaslangicSatirBaglami): { hatalar: Bas
 // Hareketin açıklaması: belge no, tedarikçi ve not (200 karakter sınırı).
 export function baslangicAciklamasi(no: string, tedarikci: string | null, not: string | null): string {
   return [`Başlangıç stoğu ${no}`, tedarikci ? `Tedarikçi: ${tedarikci}` : null, not].filter((x): x is string => !!x).join(' · ').slice(0, 200);
+}
+// ---- Açılış sayımı (4596 b) --------------------------------------------------------------------------------------------------
+export const ACILIS_OTURUM_KAPALI = 'Bu açılış sayımı bitti; yeni satır yazılmaz.';
+export const ACILIS_IPTAL_OTURUM_KAPALI = 'Bu açılış sayımı bitti; satır iptal edilmez. Düzeltme sayımla yapılır.';
+export const ACILIS_KART_ONAYI_BEKLIYOR = 'Kart onayı bekliyor; kart onaylanınca stoğa girer.';
+// Lot no satır yazılırken türe göre ayrıldı (demirbaş lotsuz); kart onayda türü değiştiyse satır yazılmaz, iptal edilip yeniden sayılır.
+export const ACILIS_LOT_TURU_DEGISTI = 'Kartın türü sayımdan sonra değişti (demirbaş ya da değil); satırı iptal edip yeniden sayın.';
+export const ACILIS_BELGESI_GERI_ALINMAZ = 'Bu belge açılış sayımının belgesidir; bütün olarak geri alınmaz. Yanlış satırı açılış sayımında iptal edin.';
+// Satır oturumun deposundaki göze yazılır (öteki deponun sayımına karışmaz).
+export function acilisKonumEngeli(a: { konumDeposu: number; oturumDeposu: number; depoKod: string }): string | null {
+  return a.konumDeposu === a.oturumDeposu ? null : `Bu göz ${a.depoKod} deposunda değil; açılış sayımı yalnız kendi deposuna yazar.`;
+}
+// Hareketin açıklaması: belge no, palet sırası, tedarikçi lotu (200 karakter sınırı).
+export function acilisAciklamasi(no: string, paletNo: number, tedarikciPartiNo: string | null): string {
+  return [`Açılış sayımı ${no}`, `Palet ${paletNo}`, tedarikciPartiNo ? `Tedarikçi lotu: ${tedarikciPartiNo}` : null].filter((x): x is string => !!x).join(' · ').slice(0, 200);
+}
+// Excel başlangıç yüklemesi açılış sayımı süren depoya yazmaz (Risk R-4): aynı stok iki yoldan girmesin.
+export function acilisYuklemeEngeli(depoKodlari: readonly string[]): string | null {
+  return depoKodlari.length === 0 ? null : `${depoKodlari.join(', ')} deposunda açılış sayımı sürüyor; Excel ile başlangıç stoğu yüklenmez. Sayımı bitirin ya da başka depoya yükleyin.`;
 }
 // Kısmi geri alma yok (KURGU V7): satırlardan biri sonradan hareket gördüyse bütün belge durur.
 export function baslangicGeriAlmaEngeli(hareketGorenler: readonly string[]): string | null {

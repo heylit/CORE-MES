@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import type { IstasyonSepetiCevabi, IstekKabulGovdesi, IstekReddetGovdesi, ItirazGovdesi, MalzemeIstegi, Teslim } from '#paylasilan/sozlesme/stok.ts';
+import type { IstasyonSepetiCevabi, IstekKabulGovdesi, IstekReddetGovdesi, ItirazGovdesi, MalzemeIstegi, MalzemeIstegiCevabi, Teslim } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, Girdi, Rozet, Secim } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
@@ -8,6 +8,7 @@ import { miktarGirdisi, miktarMetni, zamanMetni } from './gorunum.ts';
 import { useStokKomutu } from './ortak.tsx';
 import { useStatuAdi } from './statu.ts';
 import { TeslimSatiri } from './TeslimSatiri.tsx';
+import { useAcilanKartBildirimi } from './kart-bildirimi.tsx';
 
 // Teslim et'in başı (soru 96): istasyonumdan istenenler kabul edilip teslim gönderilir ya da nedeniyle reddedilir; okutarak alınanlara
 // süre bitene kadar itiraz edilir. İtiraz geri almaz: malzeme alanın istasyonunda serbestse iade teslimi açılır.
@@ -47,7 +48,8 @@ function IstenenSatir({ i }: { i: MalzemeIstegi }) {
   });
   const satirlar = (sepet.data?.satirlar ?? []).filter((x) => x.malzemeId === i.malzemeId && Number(x.miktar) > 0);
   const secili = satirlar[Number(satir)];
-  const kabul = useStokKomutu((g: IstekKabulGovdesi) => api.post(`/stok/malzeme-istekleri/${i.id}/kabul-et`, g), `${i.no} kabul edildi; teslim gönderildi.`, () => setKimlik(yeniIstekKimligi()));
+  const kartiSoyle = useAcilanKartBildirimi('gidiyor');
+  const kabul = useStokKomutu((g: IstekKabulGovdesi) => api.post<MalzemeIstegiCevabi>(`/stok/malzeme-istekleri/${i.id}/kabul-et`, g).then((c) => { kartiSoyle(c.acilanKartlar); return c; }), `${i.no} kabul edildi; teslim gönderildi.`, () => setKimlik(yeniIstekKimligi()));
   const red = useStokKomutu((g: IstekReddetGovdesi) => api.post(`/stok/malzeme-istekleri/${i.id}/reddet`, g), `${i.no} reddedildi.`);
   return (
     <li className="tc-stok-is tc-stok-teslim-satir">
