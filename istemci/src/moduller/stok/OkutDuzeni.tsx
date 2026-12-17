@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { SonIslem, SonIslemlerimCevabi, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { DurumKutusu, Dugme, Rozet, Secim, Simge, type RozetTonu } from '../../ortak/arayuz/index.ts';
+import { AcilirBolum, DurumKutusu, Dugme, Rozet, Secim, Simge, useOkutmaGecmisi, type RozetTonu } from '../../ortak/arayuz/index.ts';
 import { okutmaSesiAcik } from '../../ortak/arayuz/okutma-geribildirimi.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { TESLIM_KUTUSU } from './is-malzeme-durumu.ts';
@@ -104,13 +104,31 @@ function GeriCek({ k }: { k: SonIslem }) {
   );
 }
 
-export function SonYaptiklarim({ sorgu }: { sorgu: ReturnType<typeof useSonIslemlerim> }) {
+// katli (4562): Okut'un terminal düzeninde liste kapalı başlıktır; sayı başlıkta durur, kayıtlar dokununca açılır.
+export function SonYaptiklarim({ sorgu, katli = false }: { sorgu: ReturnType<typeof useSonIslemlerim>; katli?: boolean }) {
+  if (katli) {
+    return (
+      <section className="tc-stok-son-islemler" aria-label="Son yaptıklarım">
+        <AcilirBolum baslik="Son yaptıklarım" simge="clock" {...(sorgu.data ? { sayi: sorgu.data.islemler.length } : {})}>
+          <SonListe sorgu={sorgu} />
+        </AcilirBolum>
+      </section>
+    );
+  }
   return (
     <section className="tc-stok-son-islemler" aria-label="Son yaptıklarım">
       <div className="tc-stok-bolum-bas">
         <h3 className="tc-stok-teslim-baslik"><Simge ad="clock" /> Son yaptıklarım</h3>
         <span className="tc-stok-not">bugün</span>
       </div>
+      <SonListe sorgu={sorgu} />
+    </section>
+  );
+}
+
+function SonListe({ sorgu }: { sorgu: ReturnType<typeof useSonIslemlerim> }) {
+  return (
+    <>
       {sorgu.isPending ? <DurumKutusu durum="yukleniyor" />
         : sorgu.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(sorgu.error)} yenile={() => { void sorgu.refetch(); }} />
         : sorgu.data.islemler.length === 0 ? <p className="tc-stok-not">Bugün bu panelden yaptığın teslim ya da taşıma yok.</p>
@@ -138,7 +156,7 @@ export function SonYaptiklarim({ sorgu }: { sorgu: ReturnType<typeof useSonIslem
             })}
           </ul>
         )}
-    </section>
+    </>
   );
 }
 
@@ -188,4 +206,10 @@ export function HedefListesi({ kutu, sec, kapat }: { kutu: TeslimKutusuCevabi; s
         <Dugme key={`i${x.id}`} simge="cpu" onClick={() => sec({ konumId: 0, kod: x.kod, ad: x.ad, tur: 'istasyon', istasyonId: x.id })}>{x.ad}</Dugme>)))}
     </section>
   );
+}
+
+// 4562: okutma sesi terminal üst satırında tek simge; ses ayarı cihazda tutulur (ortak okuyucu şeridiyle aynı ayar).
+export function SesDugmesi() {
+  const g = useOkutmaGecmisi();
+  return <Dugme className="tc-stok-ses" simge="bell" aria-pressed={g.sesAcik} aria-label={g.sesAcik ? 'Ses açık' : 'Ses kapalı'} title={g.sesAcik ? 'Ses açık' : 'Ses kapalı'} onClick={g.sesDegistir} />;
 }

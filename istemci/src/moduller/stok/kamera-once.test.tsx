@@ -8,7 +8,7 @@ import { MALZEME_TESLIM_AC } from './disari.ts';
 import { json, sunucuKur } from './test-ortak.tsx';
 import { ustEylemler } from './ust-eylem.tsx';
 
-// Kamera önce (809): panel kamerayla açılır, altında iki büyük kutucuk; kutucuk kendi ekranını açar, "Kameraya dön" geri getirir.
+// Kamera önce (809): panel kamerayla açılır, altında iki büyük kutucuk; kutucuk kendi ekranını açar, alttaki gezinmede Okut geri getirir (4562).
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const OPERATOR: Kullanici = { id: 9, ad: 'Deneme Operatör', islemler: ['stok.istek'] };
@@ -58,6 +58,22 @@ describe('Malzeme · Teslim kamera önce (809)', () => {
     expect(within(panel).queryByRole('button', { name: /^Benden istenenler/ })).toBeNull();
   });
 
+  it('4562: terminal düzeni; konum, mod ve ses üst satırda, okuyucu tek satır ve ipucu yazısız, Sepet karosu var, Son yaptıklarım kapalı', async () => {
+    ciz({ 'GET /stok/teslim-kutusu/sepet/gelecek': () => json(200, { satirlar: [] }) });
+    fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
+    const panel = await screen.findByRole('dialog', { name: 'Okut' });
+    await within(panel).findByRole('button', { name: 'Bana gelen, 1' });
+    const ust = panel.querySelector('.tc-stok-terminal-ust');
+    expect(ust?.querySelector('.tc-stok-konum-satiri')).not.toBeNull();
+    expect(within(ust as HTMLElement).getByRole('button', { name: /^Mod: / })).toBeTruthy();
+    expect(within(ust as HTMLElement).getByRole('button', { name: /^Ses (açık|kapalı)$/ })).toBeTruthy();
+    expect(panel.querySelector('.tc-kod-okuyucu-sik')).not.toBeNull();
+    expect(within(panel).queryByText(/kameraya tut ya da el okuyucuyla okut/)).toBeNull();
+    expect(await within(panel).findByRole('button', { name: /^Sepet/ })).toBeTruthy();
+    const son = within(panel).getByRole('region', { name: 'Son yaptıklarım' });
+    expect(son.querySelector('details')?.open).toBe(false);
+  });
+
   it('sayı okunamazsa kutucuk sayısız kalır (sıfır yazılmaz)', async () => {
     ciz({ 'GET /stok/teslim-kutusu/sepet/gelecek': () => json(500, { kod: 'HATA', mesaj: 'Olmadı.' }) });
     fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
@@ -65,14 +81,14 @@ describe('Malzeme · Teslim kamera önce (809)', () => {
     expect(screen.getByRole('button', { name: 'Bana gelen' })).toBeTruthy();
   });
 
-  it('kutucuk kendi ekranını açar, Kameraya dön kutucuklara getirir', async () => {
+  it('kutucuk kendi ekranını açar, gezinmedeki Okut kameraya getirir', async () => {
     ciz({ 'GET /stok/teslim-kutusu/sepet/gelecek': () => json(200, { satirlar: [] }) });
     fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Bana gelen, 1' }));
     const ekran = await screen.findByRole('dialog', { name: 'Bana gelen' });
     expect(within(await within(ekran).findByRole('list', { name: 'Bana gelenler' })).getByText(/Deneme mil/)).toBeTruthy();
     expect(within(ekran).queryByRole('textbox', { name: /Kod/ })).toBeNull();
-    fireEvent.click(within(ekran).getByRole('button', { name: 'Kameraya dön' }));
+    fireEvent.click(within(within(ekran).getByRole('navigation', { name: 'Okut görünümleri' })).getByRole('button', { name: 'Okut' }));
     expect(await screen.findByRole('dialog', { name: 'Okut' })).toBeTruthy();
     expect(screen.getByRole('textbox', { name: /Kod/ })).toBeTruthy();
   });
