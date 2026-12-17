@@ -121,7 +121,7 @@ import { EmrinAdimlari, RotaSeridi, adimCizgisiKimligi, useEmrinAdimlari } from 
 import { lotEslesmesi } from './lot-eslesmesi.ts';
 import { okutulanKoduCoz, useIsGirdileri, useTerminalKartOkutmasi } from '../../../stok/disari.ts';
 import { KartSecimi } from './KartSecimi.tsx';
-import { KARTSIZ_BASLATMA_ISLEMI, KartlaBaslat } from './KartlaBaslat.tsx';
+import { buradakiKartlar, KARTSIZ_BASLATMA_ISLEMI, KartlaBaslat } from './KartlaBaslat.tsx';
 import { BitenSepet, SayacTupleri, Sepetler } from './Sepetler.tsx';
 import { UzakMod } from './UzakMod.tsx';
 import { baytiVar, hazirPdfGoruntusu, useCozulmus, useHazirVeri } from '../veri/dosyalar.ts';
@@ -773,7 +773,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   useElOkuyucu(!pv && scan === null && (ov === null || ov === 'done'), kartOkutuldu);
   // 3155: el okuyucusu olmayan istasyonda kart kamerayla okutulur; okutma el okuyucuyla aynı yoldan geçer (2928 a).
   // El okuyucuda yok sayılan kod (personel kartı gibi) burada sessiz kalmaz: operatör düğmeye basıp bir şey okutmuştur.
-  const kartiKameraylaOkut = () => scanYaz({ baslik: 'Refakat kartını okut', ipucu: 'Kartın karekodunu çerçeveye tutun', okundu: (k) => { if (!kartOkutuldu(k)) { bip('nok'); say(KART_DEGIL_ILETISI, 'alert', 'hold'); } } });
+  const kartiKameraylaOkut = () => scanYaz({ baslik: 'Malzeme etiketini okut', ipucu: 'Etiketin karekodunu çerçeveye tutun', okundu: (k) => { if (!kartOkutuldu(k)) { bip('nok'); say(KART_DEGIL_ILETISI, 'alert', 'hold'); } } });
   // 3718 a: Numune penceresi açıkken okutulan refakat kartı numuneyi gönderir (el okuyucu ya da kamera); kart bu işin emrine ait olmalı.
   const numuneKartiOkutuldu = (kod: string): boolean => {
     const t = terminalOkutmasi(kod);
@@ -1351,9 +1351,12 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     // Üretim Terminali gibi: TMI emrinde başlatmadan önce girdiler istasyonda mı sorulur; eksikse istek açılır ve iş uyarıyla başlar
     // (karar 110 b). Sorulamazsa (ağ yok) başlatma gider, son sözü TMI'nin başlat denetimi söyler.
     const tmiEmir = tmiEmirId(o.pkg);
-    // 3337-2 a: CORE emrinin işi refakat kartıyla başlar; kartsız işte önce kart sorulur (kartsız başlatma yalnız yetkilide).
+    // 3337-2 a: CORE emrinin işi refakat kaydıyla başlar. 4595 a: bu istasyonda teslim alınmış tek malzeme varsa okutma istenmez, iş onun
+    // kaydıyla başlar; yoksa ya da birden çoksa malzeme etiketi sorulur (kartsız başlatma yalnız yetkilide).
     if (a === 'start' && !hazir && !pv && tmiEmir !== null && o.kart == null && !o.kartsizGerekce && o.kartsizIzinId == null && kartGecti.current !== siraAnahtari(o)) {
       kartBekleyen.current = { t, warned: true };
+      const burada = buradakiKartlar(kartlar, tmiEmir);
+      if (burada.length === 1) { kartlaBaslatRef.current({ kart: burada[0]!.id }); return; }
       ovYaz('kartbaslat');
       return;
     }
@@ -1397,6 +1400,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     islerYaz((l) => l.map((x, j) => (j === aiRef.current ? { ...x, ...('kart' in alan ? { kart: alan.kart, kartsizGerekce: null, kartsizIzinId: null } : 'kartsizIzinId' in alan ? { kartsizIzinId: alan.kartsizIzinId, kartsizGerekce: null } : { kartsizGerekce: alan.kartsizGerekce, kartsizIzinId: null }) } : x)));
     actRef.current('start', bekleyen?.t, bekleyen?.warned ?? true);
   };
+  const kartlaBaslatRef = useRef(kartlaBaslat);
+  kartlaBaslatRef.current = kartlaBaslat;
   const sendSample = async (gonderim: NumuneGonderimi) => {
     if (!o.pkg) { say('Bu iş için kontrol planı yok', 'alert', 'hold'); return; }
     let items = D.due.filter((b) => D.who[b.id] !== 'op');
@@ -2053,9 +2058,10 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         onayla={(v) => { if (v > o.good && !sayimOk('prod.fix', iyiArtiNedeni(v - o.good))) return; ovYaz(null); undoable(`Sayaç güncellendi · ${sayi(v)}`, 'check', 'run', () => patch({ good: v })); }} />
       {ov === 'kartbaslat' ? (
         <KartlaBaslat is={o.no} kartlar={kartlar.filter((k) => k.uretimEmriId === tmiEmirId(o.pkg))} yetkili={kartBaslatYetkili}
+          buradakiler={buradakiKartlar(kartlar, tmiEmirId(o.pkg))}
           kartla={(kart) => kartlaBaslat({ kart })} kartsiz={(kartsizGerekce) => kartlaBaslat({ kartsizGerekce })}
           cagri={kartCagrisi(o.pkg)} izinle={(kartsizIzinId) => kartlaBaslat({ kartsizIzinId })} {...(etiketCozucu === null ? {} : { teslimden: etiketCozucu })}
-          kamera={() => scanYaz({ baslik: 'Refakat kartını okut', ipucu: 'Kartın ya da malzeme etiketinin karekodunu çerçeveye tutun', okundu: (k) => {
+          kamera={() => scanYaz({ baslik: 'Malzeme etiketini okut', ipucu: 'Malzeme etiketinin ya da refakat kartının karekodunu çerçeveye tutun', okundu: (k) => {
             const t = terminalOkutmasi(k);
             if (t.tur === 'kart') { kartlaBaslat({ kart: t.kartId }); return; }
             if (t.tur === 'teslim' && etiketCozucu !== null) {
