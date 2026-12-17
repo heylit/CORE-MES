@@ -10,6 +10,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirSayim, smartesEmriAc, smartesHareketi, smartesHataliKaydi, smartesTabaniYaz, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { teslimEtiketleri } from '../stok/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
 import { sahteSmartesAc } from './sahte-smartes.ts';
@@ -108,6 +109,8 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
   };
   const sayimlar = (emirId: number) => vt().sorgu<{ adet: number; kaynak: string | null; kisi_id: number; is_emri_id: number | null }>(
     "SELECT adet, kaynak, kisi_id, is_emri_id FROM uretim_sayimi WHERE emir_id = $1 AND tur IN ('saglam', 'karar_bekliyor') ORDER BY id", [emirId]);
+  const kaliteleri = async (emirId: number) => (await vt().sorgu<{ tur: string; adet: number }>(
+    "SELECT tur, sum(adet)::int AS adet FROM uretim_sayimi WHERE emir_id = $1 AND tur IN ('saglam', 'karar_bekliyor') GROUP BY tur HAVING sum(adet) <> 0 ORDER BY tur", [emirId])).map((x) => [x.tur, x.adet]);
   const stok = async (kart: number) => Number((await sahip().tek<{ m: string }>('SELECT coalesce(sum(miktar), 0)::text AS m FROM stok_bakiye WHERE malzeme_id = $1', [kart]))!.m);
 
   before(async () => {
@@ -275,5 +278,33 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
     const k2 = await kur(['ORNOP10', 'ORNOP20']);
     const r2 = await vt().tx((db) => smartesTabaniYaz(db, yoneticiId, k2.emirId, [taban(k2.adimlar[1]!, 3)]));
     assert.deepEqual(r2.devirsiz, [k2.adimlar[1]]);
+  });
+
+  // 4531: SmartES'ten gelen üretim istasyona stoğa girer; teslim ve etiket bugünkü gibi "Teslim et" ile (SmartES kilidi yalnız üretim
+  // kaydı tablolarındadır, stok teslimi kilit dışındadır).
+  test('SmartES emrinin istasyondaki parçası "Teslim et" ile gönderilir; ilk parça kararı CORE kalitesinden geçer; teslim etiketi emir no, adım ve miktarı taşır', async () => {
+    const k = await kur(['ORNOP10']);
+    await baslat(k);
+    await oku([satir(k, 9601, 6)]);
+    assert.equal(await stok(k.kart), 6);
+    // İlk sayım ilk parça kararını bekler; kararı CORE kalitesi verir (SmartES'ten gelmez), kilitli emirde de geçer.
+    assert.deepEqual(await kaliteleri(k.emirId), [['karar_bekliyor', 6]]);
+    const karar = await istek('POST', `/kalite-merkezi/ilk-parca/${k.emirId}/karar`, { karar: 'onay', isEmriId: k.adimlar[0] });
+    assert.equal(karar.statusCode, 200, karar.body);
+    assert.deepEqual(await kaliteleri(k.emirId), [['saglam', 6]]);
+    await oku([satir(k, 9602, 2)]);
+    assert.deepEqual(await kaliteleri(k.emirId), [['saglam', 8]], 'kararın ardından gelen SmartES sayımı doğrudan sağlamdır');
+    const kabul = (await sahip().tek<{ id: number; depo: number }>("SELECT id, depo_id AS depo FROM stok_konum WHERE kod = 'KABUL'"))!;
+    const hedef = (await sahip().tek<{ id: number }>(
+      "INSERT INTO stok_konum (depo_id, kod, tur, ad) VALUES ($1, $2, 'depo_zemini', $2) RETURNING id", [kabul.depo, `ORN-SZ-${k.emirId}`]))!.id;
+    const r = await istek('POST', '/stok/teslimler/gonder', {
+      malzemeId: k.kart, miktar: '8', statuId: null, not: null, kaynakKimligi: randomUUID(), kaynak: { istasyonId: k.istasyonId }, hedef: { konumId: hedef },
+      uretimEmriId: k.emirId,
+    });
+    assert.equal(r.statusCode, 200, r.body);
+    const teslimId = (r.json() as { teslim: { id: number } }).teslim.id;
+    const emirNo = (await sahip().tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [k.emirId]))!.no;
+    const [e] = await vt().tx((db) => teslimEtiketleri(db, [teslimId]));
+    assert.deepEqual([e?.emirNo, e?.uretimEmriId, Number(e?.miktar), e?.kaynak.opNo], [emirNo, k.emirId, 8, 10]);
   });
 });

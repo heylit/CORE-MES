@@ -44,7 +44,7 @@ import type { KuralGecisiEylemi } from './sorgular.ts';
 import { adimBittiBildir, emirBittiBildir, hazirlikTamamlandiBildir } from './emir-olaylari.ts';
 import { ustKaydiKapat } from './ust-kayit.ts';
 import * as sorgular from './sorgular.ts';
-import { smartesEmriEngeli, smartesSenkronKapsami } from './smartes-kaynagi.ts';
+import { smartesEmriEngeli, smartesSenkronKapsami, smartesYazariyla } from './smartes-kaynagi.ts';
 import { surenBeklemeler } from './bekleme-kademe.ts';
 import { siraDisiBaslatmaEkle, siraDisiBaslatmalarGetir } from './sorgular/sira-disi/sorgular.ts';
 import type { AdimDurumSatiri, AdimSatiri, EmirSatiri, IsEmriSatiri, KararGrubu, KayitSatiri } from './sorgular.ts';
@@ -1376,7 +1376,13 @@ export async function emirSayim(
 export async function kararliSayimiSonuclandir(
   db: Db, kisiId: number, id: number, karar: KaliteKarari, isEmriId: number | null = null,
 ): Promise<{ emir: Emir; adet: number }> {
-  await kilitliEmir(db, id, false);
+  const kilitli = await sorgular.emirKilitle(db, id);
+  if (kilitli === null) throw bulunamadi(EMIR_YOK);
+  // 4531: ilk parça kararı yeni parça saymaz, sayılmış parçayı sağlam ya da ret diye sınıflar; SmartES'ten gelen emirde de kalite
+  // kararını CORE verir (senkron SmartES'ten ilk parça kararı okumaz), kapı yalnız bu iş için açılır.
+  return kilitli.smartesKaynakli ? smartesYazariyla(db, () => kararliSonuclandir(db, kisiId, id, karar, isEmriId)) : kararliSonuclandir(db, kisiId, id, karar, isEmriId);
+}
+async function kararliSonuclandir(db: Db, kisiId: number, id: number, karar: KaliteKarari, isEmriId: number | null): Promise<{ emir: Emir; adet: number }> {
   // 1080 a: iki onayla tamamlanan emrin sayımı değişmez; önce müdür geri açar.
   if ((await sorgular.kapanisBul(db, id))?.durum === 'tamam') throw cakisma(KAPANIS_KILITLI);
   const an = await sorgular.anAl(db);
