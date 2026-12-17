@@ -14,8 +14,8 @@ import { talepOku } from './servis.ts';
 // eşdeğer sayılır. Klasöre yazılamazsa ara noktaya dönülür (açılamayan listesi), çağıranın işi sürer.
 const belgeDeposu = modulDeposuTutamagi('satin-alma');
 const BELGE_SINIRI = { turler: ['pdf'] as const, azamiBayt: TEKLIF_EKI_AZAMI_BAYT };
-const esdegerKaydi = (talepId: string, tur: string, firmaId: number, anahtar: string): string =>
-  `ortak-belge:${talepId}:${tur}:${String(firmaId)}:${anahtar.slice(0, 32)}`;
+const esdegerKaydi = (talepId: string, tur: string, firmaId: number | null, anahtar: string): string =>
+  `ortak-belge:${talepId}:${tur}:${firmaId === null ? 'genel' : String(firmaId)}:${anahtar.slice(0, 32)}`;
 
 export async function belgeyiOrtakDosyayaYaz(
   db: Db, k: Kullanici, istek: SatinAlmaBelgesiIstegi, denetimEki: (satirlar: readonly DenetimSecimi[]) => void,

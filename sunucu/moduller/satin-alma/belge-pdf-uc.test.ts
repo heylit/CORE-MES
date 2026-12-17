@@ -190,7 +190,7 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
       `SELECT d.ad, (SELECT count(*)::int FROM ortak_dosyalar_surum s WHERE s.dosya_id = d.id) AS surum
        FROM ortak_dosyalar_dosya d JOIN ortak_dosyalar_klasor k ON k.id = d.klasor_id
        WHERE k.kaynak_tur = 'satin-alma-talebi' AND k.kaynak_anahtar = $1 ORDER BY d.ad`, [t.id]));
-    const kaydetKomutu = (cerez: string, tur: string, firmaId: number) =>
+    const kaydetKomutu = (cerez: string, tur: string, firmaId: number | null) =>
       istek(cerez, 'POST', `/satin-alma-talepleri/${t.id}/belgeler/${tur}/ortak-dosyaya-kaydet`, { firmaId });
     await pdfAc(await istek(c.sa, 'GET', pdfAdresi(t, 'teklif-talebi', firmaA)));
     tamam(await istek(c.sa, 'GET', pdfAdresi(t, 'teklif-talebi', firmaA).replace('/pdf?', '/kagit?')));
@@ -200,6 +200,12 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
     tamam(await kaydetKomutu(c.sa, 'teklif-talebi', firmaB));
     const tf = satinAlmaBelgeDosyaAdi('teklif-talebi', t.rfqNo ?? t.no).replace(/\.pdf$/, '');
     assert.deepEqual(await satirlar(), [{ ad: `${tf} - ORN Tedarik A.pdf`, surum: 1 }, { ad: `${tf} - ORN Tedarik B.pdf`, surum: 1 }]);
+    // 4532 genel form (firmasız) de yazılır: tedarikçi adı eklenmez, ikinci kayıt yeni sürüm açmaz; firmasız Sipariş Emri 400.
+    tamam(await kaydetKomutu(c.sa, 'teklif-talebi', null));
+    tamam(await kaydetKomutu(c.sa, 'teklif-talebi', null));
+    const genelAd = satinAlmaBelgeDosyaAdi('teklif-talebi', t.rfqNo ?? t.no, true);
+    assert.deepEqual((await satirlar()).find((x) => x.ad === genelAd), { ad: genelAd, surum: 1 });
+    assert.equal((await kaydetKomutu(c.sa, 'siparis-emri', null)).statusCode, 400);
     assert.equal((await kaydetKomutu(c.talep, 'teklif-talebi', firmaA)).statusCode, 403);
     // Sipariş verilmeden Sipariş Emri üretilemez: komut 409, klasöre bir şey yazılmaz.
     assert.equal((await kaydetKomutu(c.sa, 'siparis-emri', firmaA)).statusCode, 409);

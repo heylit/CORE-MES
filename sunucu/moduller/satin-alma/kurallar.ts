@@ -2962,6 +2962,7 @@ export function firmaKartiSec<F extends { id: number; ad: string; kartKategorile
 // numarası talebin RFQ numarasıdır, tedarikçiler arasında ortaktır); aynı tedarikçinin yeniden üretilen belgesi yeni sürüm olur.
 export const proformaDosyaAdi = (tedarikci: string, dosyaAdi: string): string => `Proforma - ${tedarikci.trim()} - ${dosyaAdi.trim()}`;
 export function tedarikciliBelgeAdi(dosyaAdi: string, tedarikci: string): string {
+  if (tedarikci.trim() === '') return dosyaAdi;
   const nokta = dosyaAdi.lastIndexOf('.');
   const govde = nokta > 0 ? dosyaAdi.slice(0, nokta) : dosyaAdi;
   return `${govde} - ${tedarikci.trim()}${nokta > 0 ? dosyaAdi.slice(nokta) : ''}`;
