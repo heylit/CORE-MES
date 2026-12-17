@@ -2063,6 +2063,13 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     ], '4569: yeni önce; teslim etiketi ve üretim etiketleri');
     assert.equal(istasyonEtiketleriCevabi.parse((await istek('operator', 'GET', `/stok/teslim-kutusu/istasyon-etiketleri?istasyonId=${b.id}&uretimEmriId=${e}`)).govde).etiketler.length, 0, '4569: hedef istasyonun listesi değil');
     assert.equal((await istek('operator', 'GET', `/stok/teslim-kutusu/istasyon-etiketleri?istasyonId=999999&uretimEmriId=${e}`)).durum, 404);
+    // Test bakışı 4569: kapsam dışı istasyonun listesi okunmaz; aynı konumda başka emrin etiketi bu emrin listesine girmez.
+    assert.equal((await istek('operator_kisitli', 'GET', `/stok/teslim-kutusu/istasyon-etiketleri?istasyonId=${a.id}&uretimEmriId=${e}`)).durum, 403, '4569: kapsam dışı istasyon');
+    const baskaEmir = (await o().sahip.tek<{ id: number }>(
+      'INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id, malzeme_no) VALUES ($1, $2, 5, $3, $4, $5) RETURNING id', [`P-T2${sira}`, 'Deneme', a.id, kisiler.get('yonetici'), ym]))!.id;
+    await o().sahip.sorgu(`INSERT INTO stok_uretim_etiketi (no, kaynak_kimligi, konum_id, malzeme_id, parti_id, statu_id, uretim_emri_id, cikis_op_no, hedef_op_no, hedef_ad, fason, miktar, kisi_id)
+      VALUES ($1, $2, $3, $4, NULL, NULL, $5, 10, 20, NULL, false, 1, $6)`, [`ET-ORN-${sira}`, randomUUID(), konum, ym, baskaEmir, kisiler.get('operator')]);
+    assert.equal((await etiketler()).length, 3, '4569: başka emrin etiketi listede yok');
     // T16: 80 teslim, 30 etiketli: bağ 30, teslim etiketi yalnız 50 etiketsiz adedi taşır ve Basılacaklar'dadır.
     const t2 = await teslimEt('80');
     assert.deepEqual(await baglar(t2.govde.teslim.id), [{ etiket_id: e2.etiket.id, miktar: '30.000' }]);
