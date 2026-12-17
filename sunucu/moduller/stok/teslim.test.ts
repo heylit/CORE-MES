@@ -1891,6 +1891,11 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.ok(typeof sonra !== 'number');
     assert.deepEqual(sonra.gelen.yolda.map((t) => [t.id, t.miktar, t.statuId]), [[g.govde.teslim.id, '3.000', s10]], 'gönderilen yolda gelende');
     assert.deepEqual(sonra.gelen.bekleyen.map((x) => x.miktar), ['1.000'], 'yoldaki ayrılmıştır, bekleyende kalan görünür');
+    assert.deepEqual(ade.edilen, [], '4564: gönderimden önce teslim edilen yok');
+    const aSonra = await sepetler(a.id);
+    assert.ok(typeof aSonra !== 'number');
+    assert.deepEqual(aSonra.edilen.map((x) => [x.malzemeId, x.miktar]), [[ym, '3.000']], '4564: yoldaki teslim kaynağın edileninde');
+    assert.deepEqual(sonra.edilen, [], '4564: hedefin edileni değil');
 
     const baska = (await o().sahip.tek<{ id: number }>(
       'INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id, malzeme_no) VALUES ($1, $2, 1, $3, $4, $5) RETURNING id',
@@ -1959,6 +1964,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.equal((await o().vt.tek<{ m: string }>('SELECT sum(miktar)::text AS m FROM stok_rezerve WHERE uretim_emri_id = $1 AND statu_id = $2', [e1, s10]))!.m, '5.000', 'rezerv değişmez, konumsuzdur');
     assert.deepEqual((await sepetler(b.id, e1)).cikan.map((x) => [x.miktar, x.uretimEmriId]), [['5.000', e1]], 'hedefte emrin satırı (girdi olarak bekler)');
     assert.deepEqual((await sepetler(a.id, e1)).cikan, [], 'kaynakta kalmaz');
+    assert.deepEqual((await sepetler(a.id, e1)).edilen.map((x) => [x.malzemeId, x.miktar]), [[hm, '5.000']], '4564: emirsiz partiden emirle giden parça kaynağın edileninde (alınan kadar)');
 
     // İki emir aynı satıra 3 + 2; satır 4 iken ilk emir 3, ikinci 1. Rezerv iki konumda iki kez gösterilmez (Risk U1).
     const [e2, e3] = [await emirAc(), await emirAc()];

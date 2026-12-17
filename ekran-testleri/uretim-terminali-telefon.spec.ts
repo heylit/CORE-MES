@@ -37,6 +37,7 @@ const SEPET = {
   istasyon: { id: 9901, kod: 'ORN-TORNA-1', ad: 'ORN Torna 1' },
   gelen: { bekleyen: [{ kaynak: { id: 9900, kod: 'ORN-TESTERE-1', ad: 'ORN Testere 1' }, malzemeId: 7702, kod: 'ORN-MM-00001', ad: 'ORN FLANŞ GÖVDE 1', miktar: '12', partiId: null, statuId: null }], yolda: [] },
   cikan: [{ malzemeId: 7702, kod: 'ORN-MM-00001', ad: 'ORN FLANŞ GÖVDE 1', miktar: '8', partiId: null, statuId: null }],
+  edilen: [{ malzemeId: 7702, kod: 'ORN-MM-00001', miktar: '4' }],
 };
 async function emirliAc(page: Page, git: (yol: string) => Promise<void>, buyuk = false): Promise<void> {
   const t = String(Date.now());
@@ -442,18 +443,12 @@ test.describe('tam ekran iş (sürüm 3)', () => {
     expect(bosSimdi, 'boş Şimdi yer tutmaz').toBe(0);
   });
 
-  // G (Arayüz sürüm 3): emir bağı olmayan işte Elde, Gelecek ve Teslim ed. verisizdir; yer tutmaz, Üretilen sayaç genişliğinde.
-  test('emir bağı olmayan işte verisiz tüpler yer tutmaz, Üretilen tam genişlik', async ({ page, ac: git }, bilgi) => {
+  // G, 4564 a: emir bağı olmayan işte sepet ve girdi okunmaz; tüp çizilmez, yer tutmaz.
+  test('emir bağı olmayan işte tüp yok', async ({ page, ac: git }, bilgi) => {
     test.skip(bilgi.project.name !== 'g360', 'telefon');
     await ac(page, git);
-    const bos = page.locator('.tc-ay1-sayac .tc-sp-kutular > [data-bos]');
-    await expect.poll(() => bos.count(), { timeout: 10_000 }).toBeGreaterThanOrEqual(2);
-    for (const t of await bos.all()) expect((await t.boundingBox())?.width ?? 0).toBe(0);
-    const dolu = page.locator('.tc-ay1-sayac .tc-sp-kutular > .tc-ay1-gosterge:not([data-bos])');
-    await expect(dolu).toHaveCount(1);
-    const u = (await dolu.boundingBox())!, sayac = (await page.locator('.tc-ay1-uretim .tc-ay1-sayac').boundingBox())!;
-    expect(Math.abs(u.x - sayac.x), 'sol kenar').toBeLessThan(2);
-    expect(Math.abs(u.width - sayac.width), 'genişlik').toBeLessThan(2);
+    await expect(page.locator('.tc-sp').first()).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('.tc-ay1-sayac .tc-sp-tupler')).toHaveCount(0);
   });
 
   // V4: sayaç sayısı ölçülü (başlık yazısı x1,4); hedef ve alt yazı sayıdan küçük.
@@ -482,41 +477,33 @@ test.describe('tam ekran iş (sürüm 3)', () => {
     if (!buyuk) await ilkEkranda(page, page.getByRole('button', { name: /Toplu giriş/ }).first());
   });
 
-  test('tüpler sayacın altında: telefonda tek sıra, %130 yazıda iki sıra; verisi olmayan tüp yer tutmaz', async ({ page, ac: git }, bilgi) => {
+  test('iki tüp sayacın altında yan yana (normal ve %130 yazı)', async ({ page, ac: git }, bilgi) => {
     test.skip(bilgi.project.name !== 'g360', 'telefon');
     for (const buyuk of [false, true]) {
       if (buyuk) await page.unrouteAll({ behavior: 'ignoreErrors' });
       await emirliAc(page, git, buyuk);
-      const tupler = page.locator('.tc-ay1-sayac .tc-sp-kutular > .tc-ay1-gosterge:not([data-bos])');
-      await expect(tupler.first()).toBeVisible({ timeout: 15_000 });
-      await expect.poll(() => tupler.count(), { timeout: 10_000 }).toBeGreaterThanOrEqual(3);
-      const ustler = new Set<number>();
-      for (const t of await tupler.all()) ustler.add(Math.round((await t.boundingBox())!.y));
-      expect(ustler.size, buyuk ? '%130' : 'normal').toBe(buyuk ? 2 : 1);
-      for (const t of await page.locator('.tc-ay1-sayac .tc-sp-kutular > [data-bos]').all()) expect(await t.isVisible()).toBe(false);
+      const tupler = page.locator('.tc-ay1-sayac .tc-sp-tup');
+      await expect(tupler).toHaveCount(2, { timeout: 15_000 });
+      const [g, c] = [(await tupler.nth(0).boundingBox())!, (await tupler.nth(1).boundingBox())!];
+      expect(Math.abs(g.y - c.y), buyuk ? '%130' : 'normal').toBeLessThan(2);
       if (!buyuk) await ilkEkranda(page, tupler.last());
     }
   });
 
-  // V5: tüp adları kesilmez (normal ve %130); G: verisi olmayan tüp yer tutmaz, ilk tüp sayaçla aynı sol kenarda.
+  // V5, 4564 a: tüp adı ve lejant yazıları kesilmez (normal ve %130); ilk tüp sayaçla aynı sol kenarda.
   test('tüp adları kesilmez; ilk tüp sayaçla aynı sol kenarda', async ({ page, ac: git }, bilgi) => {
     test.skip(bilgi.project.name !== 'g360', 'telefon');
     for (const buyuk of [false, true]) {
       if (buyuk) await page.unrouteAll({ behavior: 'ignoreErrors' });
       await emirliAc(page, git, buyuk);
-      const tupler = page.locator('.tc-ay1-sayac .tc-sp-kutular > .tc-ay1-gosterge:not([data-bos])');
-      await expect.poll(() => tupler.count(), { timeout: 15_000 }).toBeGreaterThanOrEqual(3);
-      const kesik = await tupler.evaluateAll((l) => l.flatMap((t) => [...t.querySelectorAll<HTMLElement>('.tc-ay1-gosterge-ad, :scope > b')])
+      const tupler = page.locator('.tc-ay1-sayac .tc-sp-tup');
+      await expect(tupler).toHaveCount(2, { timeout: 15_000 });
+      const kesik = await tupler.evaluateAll((l) => l.flatMap((t) => [...t.querySelectorAll<HTMLElement>('.tc-sp-tup-ad, .tc-sp-tup-lejant > span')])
         .filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
-      expect(await tupler.evaluateAll((l) => l.flatMap((t) => [...t.querySelectorAll('.tc-ay1-gosterge-ad')]).length)).toBeGreaterThanOrEqual(3);
       expect(kesik, buyuk ? '%130' : 'normal').toEqual([]);
       const ilk = (await tupler.first().boundingBox())!;
       const sayac = (await page.locator('.tc-ay1-uretim .tc-ay1-sayac').boundingBox())!;
       expect(Math.abs(ilk.x - sayac.x), 'sol kenar').toBeLessThan(sayac.width / 4);
-      // Tüpte kısa ad yazar (Teslim ed.); uzun ad yalnız geniş ekranda.
-      await expect(tupler.locator('.tc-ay1-gosterge-ad .tc-ay1-tup-uzun').first()).toBeHidden();
-      for (const u of await tupler.locator('.tc-ay1-gosterge-ad .tc-ay1-tup-uzun').all()) await expect(u).toBeHidden();
-      await expect(tupler.locator('.tc-ay1-gosterge-ad .tc-ay1-tup-kisa').filter({ hasText: 'Teslim ed.' })).toBeVisible();
     }
   });
 
@@ -565,8 +552,8 @@ test.describe('tam ekran iş (sürüm 3)', () => {
   test('emir bağlı işte sayaç, tüpler ve Toplu giriş ilk ekranda', async ({ page, ac: git }, bilgi) => {
     test.skip(bilgi.project.name !== 'g360', 'telefon');
     await emirliAc(page, git);
-    const tupler = page.locator('.tc-ay1-sayac .tc-sp-kutular > .tc-ay1-gosterge:not([data-bos])');
-    await expect.poll(() => tupler.count(), { timeout: 15_000 }).toBeGreaterThanOrEqual(3);
+    const tupler = page.locator('.tc-ay1-sayac .tc-sp-tup');
+    await expect(tupler).toHaveCount(2, { timeout: 15_000 });
     await ilkEkranda(page, page.locator('.tc-sp-sayi').first());
     await ilkEkranda(page, tupler.last());
     await ilkEkranda(page, page.getByRole('button', { name: /Toplu giriş/ }).first());
@@ -699,18 +686,17 @@ test.describe('tek tuş (M14)', () => {
     expect(renk.b).not.toBe(renk.kirmizi);
   });
 
-  // Arayüz b2: 360'ta "Teslim ed." tüpün iç kenarına değmez (iç pay).
-  test('tüp adı tüpün iç kenarına değmez', async ({ page, ac: git }, bilgi) => {
+  // Arayüz b2: 360'ta tüp yazıları tüpün iç kenarına değmez (iç pay).
+  test('tüp yazısı tüpün iç kenarına değmez', async ({ page, ac: git }, bilgi) => {
     test.skip(bilgi.project.name !== 'g360', 'telefon');
     await emirliAc(page, git);
-    const tupler = page.locator('.tc-ay1-sayac .tc-sp-kutular > .tc-ay1-gosterge:not([data-bos])');
-    await expect.poll(() => tupler.count(), { timeout: 15_000 }).toBe(4);
-    const pay = await tupler.evaluateAll((l) => l.map((t) => {
-      const ad = t.querySelector('.tc-ay1-tup-kisa, .tc-ay1-gosterge-ad')!;
+    const tupler = page.locator('.tc-ay1-sayac .tc-sp-tup');
+    await expect(tupler).toHaveCount(2, { timeout: 15_000 });
+    const pay = await tupler.evaluateAll((l) => l.flatMap((t) => [...t.querySelectorAll('.tc-sp-tup-ad, .tc-sp-tup-lejant > span')].map((ad) => {
       const r = document.createRange(); r.selectNodeContents(ad);
       const yazi = r.getBoundingClientRect(), kutu = t.getBoundingClientRect(), kenar = parseFloat(getComputedStyle(t).borderRightWidth);
       return Math.round((kutu.right - kenar - yazi.right) * 10) / 10;
-    }));
+    })));
     for (const p of pay) expect(p, JSON.stringify(pay)).toBeGreaterThanOrEqual(4);
   });
 });

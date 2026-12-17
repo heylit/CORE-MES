@@ -26,7 +26,7 @@ const SATIR: IstasyonSepetiSatiri = {
   malzemeId: 901, kod: 'YM-1', ad: 'Deneme mil', partiId: 4, partiEtiketi: 'EM-30', statuId: 7, miktar: '40.000', yolda: '0.000', uretimEmriId: 30,
   getiren: null, gelis: null, koken: 'uretim', sonraki: { istasyonId: 3, kod: 'TS3', ad: 'Taşlama 3', opNo: 30 }, sonrakiYok: null,
 };
-const SEPET: IstasyonSepetleriCevabi = { istasyon: { id: 2, kod: 'F2', ad: 'Freze 2' }, gelen: { bekleyen: [], yolda: [] }, cikan: [SATIR] };
+const SEPET: IstasyonSepetleriCevabi = { istasyon: { id: 2, kod: 'F2', ad: 'Freze 2' }, gelen: { bekleyen: [], yolda: [] }, cikan: [SATIR], edilen: [] };
 const KUTU: TeslimKutusuCevabi = {
   gelenler: [], gonderdiklerim: [], isteklerim: [], istasyonlar: [{ id: 2, kod: 'F2', ad: 'Freze 2' }],
   hedefIstasyonlar: [{ id: 2, kod: 'F2', ad: 'Freze 2' }, { id: 3, kod: 'TS3', ad: 'Taşlama 3' }, { id: 5, kod: 'KAL', ad: 'Kalite alanı' }],

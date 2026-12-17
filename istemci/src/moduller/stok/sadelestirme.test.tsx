@@ -63,6 +63,7 @@ describe('kart okutunca rotadaki adım (752 b)', () => {
       istasyon: { id: 2, kod: 'F2', ad: 'Freze 2' },
       gelen: { bekleyen: [{ ...SATIR, kaynak: { id: 1, kod: 'T1', ad: 'Torna 1' }, sonraki: { istasyonId: 2, kod: 'F2', ad: 'Freze 2', opNo: 20 } }], yolda: [] },
       cikan: [SATIR, { ...SATIR, partiId: 99, malzemeId: 902, ad: 'Başka parça' }],
+      edilen: [],
     };
     const istekler = sunucuKur(OPERATOR, {
       'GET /stok/teslim-kutusu': () => json(200, KUTU),
