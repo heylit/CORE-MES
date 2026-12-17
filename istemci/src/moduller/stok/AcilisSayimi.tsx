@@ -282,11 +282,17 @@ const ENGEL_METNI: Record<NonNullable<AcilisBitirSatiri['engel']>, string> = {
   akista: 'Akışta (sayım dışı)', statude: 'Emre ayrılmış', kalite: 'Kalite kararı bekliyor', ayrilmis: 'Kartın stoğu ayrılmış',
 };
 const BITIR_SUTUNLARI: Sutun<AcilisBitirSatiri>[] = [
-  { anahtar: 'malzeme', baslik: 'Malzeme', hucre: (b) => <div>{b.malzemeAd ?? b.malzemeKod}<div className="tc-stok-alt">{b.birim ? `${b.malzemeKod ?? ''} · ${b.birim}` : b.malzemeKod}</div></div>, kartta: true, kartTamSatir: true },
-  { anahtar: 'durum', baslik: 'Durum', hucre: (b) => (b.engel === null ? <Rozet ton="uyari">Sıfırlanır</Rozet> : <Rozet ton="pasif">{ENGEL_METNI[b.engel]}</Rozet>) },
+  { anahtar: 'malzeme', baslik: 'Malzeme', hucre: (b) => <div>{b.malzemeAd ?? b.malzemeKod}<div className="tc-stok-alt">{b.malzemeKod}</div></div>, kartta: true, kartTamSatir: true },
   { anahtar: 'yer', baslik: 'Göz · lot', hucre: (b) => <div>{b.konumKod}<div className="tc-stok-alt">{b.lotNo ?? 'Lotsuz'}</div></div>, kartta: true },
-  { anahtar: 'acilis', baslik: 'Açılışta', hucre: (b) => miktarMetni(b.acilis), hizala: 'sag', kirilmaz: true, kartta: true },
-  { anahtar: 'sifir', baslik: 'Sıfırlanacak', hucre: (b) => miktarMetni(b.sifirlanacak), hizala: 'sag', kirilmaz: true, mono: true, kartta: true },
+  // Pencere dar: üç sütun. Engelli satırda miktarın altında neden ve "kalır" yazar (sıfırlanmaz).
+  {
+    anahtar: 'sifir', baslik: 'Sıfırlanacak', hizala: 'sag', kartta: true,
+    hucre: (b) => {
+      const m = `${miktarMetni(b.sifirlanacak)} ${b.birim ?? ''}`.trim();
+      return b.engel === null ? m : <div><s>{m}</s><div className="tc-stok-alt">{ENGEL_METNI[b.engel]} · kalır</div></div>;
+    },
+    csv: (b) => (b.engel === null ? b.sifirlanacak : `${b.sifirlanacak} (${ENGEL_METNI[b.engel]}, kalır)`),
+  },
 ];
 function SayimiBitir({ oturum }: { oturum: AcilisOturumu }) {
   const [acik, setAcik] = useState(false);
@@ -323,7 +329,7 @@ function SayimiBitir({ oturum }: { oturum: AcilisOturumu }) {
             </OzetSeridi>
             {bekleyen > 0 && <p className="tc-stok-alt">{bekleyen} palet kart onayı bekliyor; sayım bitince de kart onaylanınca stoğa girer.</p>}
             {o.kesildi && <p className="tc-stok-alt">Liste ilk {o.satirlar.length} satırı gösterir; bitir hepsini uygular.</p>}
-            <Tablo etiket="Sıfırlanacak eski stok" kip="kayit" sutunlar={BITIR_SUTUNLARI} satirlar={o.satirlar}
+            <Tablo etiket="Sıfırlanacak eski stok" sutunlar={BITIR_SUTUNLARI} satirlar={o.satirlar}
               satirAnahtari={(b) => `${b.malzemeId}-${b.konumKod}-${b.lotNo ?? ''}-${b.engel ?? ''}`} bosMesaj="Sıfırlanacak eski stok yok." />
           </>
         )}
