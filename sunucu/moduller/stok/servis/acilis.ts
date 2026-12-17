@@ -3,12 +3,12 @@ import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import {
   ACILIS_SATIR_SINIRI, type AcilisOturumu, type AcilisSatirCevabi, type AcilisSatiri, type AcilisSatirKomutu, type AcilisSayimiCevabi, type AcilisSayimlariCevabi,
-  type AcilisKartlariCevabi, type AcilisLogoFarkiCevabi, type MalzemeTuru,
+  type AcilisBitirCevabi, type AcilisBitirOzetiCevabi, type AcilisBitirSatiri, type AcilisKartlariCevabi, type AcilisLogoFarkiCevabi, type MalzemeTuru,
 } from '#paylasilan/sozlesme/stok.ts';
 import { numaraAl } from '../../ayarlar/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeAra, malzemeOzellikleri, malzemeOzetleri, sktTakipliKartlar } from '../../malzemeler/disari.ts';
-import { acilisAciklamasi, acilisLogoFarki, ACILIS_IPTAL_OTURUM_KAPALI, ACILIS_KART_ONAYI_BEKLIYOR, ACILIS_LOT_TURU_DEGISTI, ACILIS_OTURUM_KAPALI, acilisKonumEngeli, baslangicSatirDenetimi, binde, bindenMetin } from '../kurallar.ts';
+import { acilisAciklamasi, acilisLogoFarki, ACILIS_IPTAL_OTURUM_KAPALI, ACILIS_KART_ONAYI_BEKLIYOR, ACILIS_LOT_TURU_DEGISTI, ACILIS_OTURUM_KAPALI, acilisKonumEngeli, acilisSifirlamasi, baslangicSatirDenetimi, binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { tersCevir } from './hareket.ts';
 import { STOKLANIR_TURLER } from './malzeme.ts';
@@ -262,4 +262,70 @@ export async function acilisLogoFarkiOku(db: Db, sayimId: number): Promise<Acili
   if (ambarNo === null) return { durum: 'eslesme-yok', ambarNo: null, okumaAcik: false, sonOkuma: null, satirlar: [] };
   const ayna = await logoAynasi(db, ambarNo);
   return { durum: 'hazir', ambarNo, okumaAcik: ayna.acik, sonOkuma: ayna.sonOkuma, satirlar: acilisLogoFarki(sayilanlar, ayna.satirlar) };
+}
+
+// ---- 4596 D5 Bitir (Risk R-1) ----------------------------------------------------------------------------------------------------
+// Özet ve bitir aynı planı kullanır: açılış görüntüsünün her anahtarı için min(şimdiki, açılıştaki) "sayım eksiği" ile sıfırlanır; engelli
+// satır sıfırlanmaz, özette nedeniyle görünür. Kart onayı bekleyen paletler oturum bitince de kart onayıyla stoğa girer (D2).
+const BITIR_OZET_SINIRI = 1000;
+async function ayrilmisKartlar(db: Db, malzemeIdler: readonly number[]): Promise<Set<number>> {
+  const ayrilmis = new Set((await sorgular.rezerveler(db, malzemeIdler)).filter((r) => r.statuId === null).map((r) => r.malzemeId));
+  for (const m of malzemeIdler) if (!ayrilmis.has(m) && (await sorgular.acikAyirmaIstekleri(db, m)).length > 0) ayrilmis.add(m);
+  return ayrilmis;
+}
+async function bitirPlani(db: Db, sayimId: number) {
+  const anahtarlar = await sorgular.acilisBitirAnahtarlari(db, sayimId);
+  const kartlar = [...new Set(anahtarlar.map((a) => a.malzemeId))];
+  const ayrilmis = await ayrilmisKartlar(db, kartlar);
+  return anahtarlar
+    .map((a) => ({ ...a, ...acilisSifirlamasi(a, ayrilmis.has(a.malzemeId)) }))
+    .filter((a) => binde(a.sifirlanacak) > 0n);
+}
+
+export async function acilisBitirOzeti(db: Db, sayimId: number): Promise<AcilisBitirOzetiCevabi> {
+  const o = await oturumGetir(db, sayimId);
+  const plan = o.durum === 'acik' ? await bitirPlani(db, sayimId) : [];
+  const gosterilen = plan.slice(0, BITIR_OZET_SINIRI);
+  const kartlar = await malzemeOzetleri(db, [...new Set(gosterilen.map((a) => a.malzemeId))]);
+  const satirlar: AcilisBitirSatiri[] = gosterilen.map((a) => {
+    const m = kartlar.get(a.malzemeId);
+    return {
+      malzemeId: a.malzemeId, malzemeKod: m?.kod ?? null, malzemeAd: m?.ad ?? null, birim: m?.birim ?? null, konumKod: a.konumKod, lotNo: a.lotNo,
+      acilis: a.acilis, simdiki: a.simdiki, sifirlanacak: a.sifirlanacak, engel: a.engel,
+    };
+  });
+  return {
+    oturum: await oturumCevabi(db, o), satirlar, sifirlanacakSatir: plan.filter((a) => a.engel === null).length, engelliSatir: plan.filter((a) => a.engel !== null).length,
+    kesildi: plan.length > BITIR_OZET_SINIRI,
+  };
+}
+
+// Kilit sırası oturum -> kartın rezerve kilidi -> bakiye (satır yazımı kart -> oturum -> satır; bitir kart kilidi almaz, oturumda sıraya girer).
+// İkinci "Bitir" (yineleme ya da iki kişi) bitmiş oturumu bulur, yeniden sıfırlamaz.
+export async function acilisSayimiBitir(db: Db, k: Kullanici, sayimId: number): Promise<AcilisBitirCevabi> {
+  let sifirlanan = 0;
+  let atlanan = 0;
+  await korumali(async () => {
+    const o = await oturumGetir(db, sayimId, true);
+    if (o.durum !== 'acik') return;
+    const anahtarlar = await sorgular.acilisBitirAnahtarlari(db, sayimId);
+    const kartlar = [...new Set(anahtarlar.map((a) => a.malzemeId))];
+    for (const m of kartlar) await sorgular.rezerveKilidi(db, m);
+    const ayrilmis = await ayrilmisKartlar(db, kartlar);
+    for (const a of anahtarlar) {
+      const b = await sorgular.bakiyeKilitle(db, a.malzemeId, a.konumId, a.partiId, a.statuId, a.kaliteDurumu);
+      const p = acilisSifirlamasi({ ...a, simdiki: b?.miktar ?? '0' }, ayrilmis.has(a.malzemeId));
+      const miktar = binde(p.sifirlanacak);
+      if (miktar === 0n) continue;
+      if (p.engel !== null) { atlanan += 1; continue; }
+      await sorgular.hareketYaz(db, hareket({
+        tur: 'sayim_eksik', kaynakKonumId: a.konumId, malzemeId: a.malzemeId, miktar: p.sifirlanacak, kisiId: k.id, partiId: a.partiId,
+        partiSecimi: a.partiId === null ? null : 'kisi', aciklama: `Açılış sayımı ${o.depoKod}: sayılmayan eski stok`,
+      }));
+      await bakiyeDegistir(db, { malzemeId: a.malzemeId, konumId: a.konumId, partiId: a.partiId, fark: -miktar });
+      sifirlanan += 1;
+    }
+    if (!(await sorgular.acilisSayimiBitir(db, { id: o.id, kisiId: k.id }))) throw cakisma('Açılış sayımı bu sırada değişti; yeniden deneyin.');
+  });
+  return { oturum: await oturumCevabi(db, await oturumGetir(db, sayimId)), sifirlanan, atlanan };
 }

@@ -125,3 +125,20 @@ export function acilisSayilanToplamlari(db: Db, sayimId: number): Promise<{ malz
     [sayimId],
   );
 }
+
+// 4596 D5: açılış görüntüsünün anahtarları ve aynı anahtarın bugünkü bakiyesi (yoksa 0). Sıra kilit sırasıdır (malzeme, konum, parti).
+export interface AcilisBitirAnahtariHam {
+  malzemeId: number; konumId: number; konumKod: string; partiId: number | null; lotNo: string | null; statuId: number | null;
+  kaliteDurumu: 'serbest' | 'karar_bekliyor' | 'sartli' | 'red'; acilis: string; simdiki: string;
+}
+export const acilisBitirAnahtarlari = (db: Db, sayimId: number): Promise<AcilisBitirAnahtariHam[]> => db.sorgu(
+  `SELECT g.malzeme_id AS "malzemeId", g.konum_id AS "konumId", k.kod AS "konumKod", g.parti_id AS "partiId", p.lot_no AS "lotNo",
+          g.statu_id AS "statuId", g.kalite_durumu AS "kaliteDurumu", g.miktar::text AS acilis, COALESCE(b.miktar, 0)::text AS simdiki
+     FROM stok_acilis_goruntusu g JOIN stok_konum k ON k.id = g.konum_id LEFT JOIN stok_parti p ON p.id = g.parti_id
+     LEFT JOIN stok_bakiye b ON b.malzeme_id = g.malzeme_id AND b.konum_id = g.konum_id AND b.parti_id IS NOT DISTINCT FROM g.parti_id
+          AND b.statu_id IS NOT DISTINCT FROM g.statu_id AND b.kalite_durumu = g.kalite_durumu
+    WHERE g.sayim_id = $1
+    ORDER BY g.malzeme_id, g.konum_id, g.parti_id NULLS FIRST, g.statu_id NULLS FIRST, g.kalite_durumu`, [sayimId]);
+export const acilisSayimiBitir = async (db: Db, a: { id: number; kisiId: number }): Promise<boolean> =>
+  (await db.tek(`UPDATE stok_acilis_sayimi SET durum = 'bitti', bitis = now(), bitiren_id = $2, surum = surum + 1 WHERE id = $1 AND durum = 'acik' RETURNING id`,
+    [a.id, a.kisiId])) !== null;

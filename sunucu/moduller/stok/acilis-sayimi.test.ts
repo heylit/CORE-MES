@@ -6,7 +6,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import { acilisSatirCevabi, acilisSayimiCevabi, type AcilisSatirGovdesi } from '#paylasilan/sozlesme/stok.ts';
+import { acilisBitirCevabi, acilisBitirOzetiCevabi, acilisSatirCevabi, acilisSayimiCevabi, type AcilisSatirGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -14,7 +14,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { acilisBekleyenleriYaz } from './servis.ts';
-import { acilisLogoFarki, ACILIS_BELGESI_GERI_ALINMAZ, ACILIS_IPTAL_OTURUM_KAPALI, ACILIS_KART_ONAYI_BEKLIYOR, ACILIS_LOT_TURU_DEGISTI, ACILIS_OTURUM_KAPALI, acilisAciklamasi, acilisKonumEngeli, acilisYuklemeEngeli } from './kurallar.ts';
+import { acilisLogoFarki, acilisSifirlamasi, ACILIS_BELGESI_GERI_ALINMAZ, ACILIS_IPTAL_OTURUM_KAPALI, ACILIS_KART_ONAYI_BEKLIYOR, ACILIS_LOT_TURU_DEGISTI, ACILIS_OTURUM_KAPALI, acilisAciklamasi, acilisKonumEngeli, acilisYuklemeEngeli } from './kurallar.ts';
 
 // 4596 b: depo açılış sayımı. Oturum depo başına tektir ve açılırken deponun bakiye görüntüsünü alır; palet satırı kendi lot no'sunu alır
 // ve aktif kartta stoğa girer; aynı kaynak kimliği ikinci satır açmaz; iptal ters hareketle geri alır, tüketilmiş lotta durur. Excel
@@ -478,6 +478,90 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
       [lgX, 'sayilmadi', '3', null, null], [b.kod, 'fark', '7', '5', '-2'], [a.kod, 'esit', '10', '10', '0'],
     ]);
     assert.equal(f.govde.satirlar[0]!.ad, 'ORN Logo kartı');
+  });
+
+  test('D5 kural: min(şimdiki, açılıştaki) sıfırlanır; eksi ve sıfır dokunulmaz; statülü, kalitede ve ayrılmış kartta engel', () => {
+    const a = { malzemeId: 1, konumId: 1, partiId: null, statuId: null, kaliteDurumu: 'serbest' as const };
+    assert.deepEqual(acilisSifirlamasi({ ...a, acilis: '7', simdiki: '12' }, false), { sifirlanacak: '7', engel: null });
+    assert.deepEqual(acilisSifirlamasi({ ...a, acilis: '7', simdiki: '3.5' }, false), { sifirlanacak: '3.5', engel: null });
+    assert.deepEqual(acilisSifirlamasi({ ...a, acilis: '7', simdiki: '0' }, false), { sifirlanacak: '0', engel: null });
+    assert.deepEqual(acilisSifirlamasi({ ...a, acilis: '-2', simdiki: '5' }, false), { sifirlanacak: '0', engel: null });
+    assert.equal(acilisSifirlamasi({ ...a, statuId: 4, acilis: '7', simdiki: '7' }, false).engel, 'statude');
+    assert.equal(acilisSifirlamasi({ ...a, kaliteDurumu: 'red', acilis: '7', simdiki: '7' }, false).engel, 'kalite');
+    assert.equal(acilisSifirlamasi({ ...a, acilis: '7', simdiki: '7' }, true).engel, 'ayrilmis');
+  });
+
+  test('D5: bitir eski stoğu görüntü kadar sıfırlar, sonradan gireni ve sayılan paleti korur; kalitedeki satır atlanır; ikinci bitir sıfırlamaz', async () => {
+    const d = await depo();
+    const [g1, g2, g3, g4] = [await d.goz(), await d.goz(), await d.goz(), await d.goz()];
+    const k = await kart();
+    for (const [g, sira] of [[g1, 2], [g2, 3], [g3, 4], [g4, 5]] as const) {
+      const y = await istek('depo', 'POST', '/stok/baslangic-stogu', {
+        dosyaOzeti: createHash('sha256').update(randomBytes(64)).digest('hex'), dosyaAdi: 'ORN-eski.xlsx', duzeltmeler: [],
+        satirlar: [{ sira, malzemeKodu: k.kod, konumKodu: g.kod, miktar: '7' }],
+      });
+      assert.equal(y.durum, 200, JSON.stringify(y.govde));
+    }
+    // g4'teki eski stok kalite kararı bekliyor (sıfırlanmaz, özette nedeniyle durur).
+    await o().sahip.sorgu("UPDATE stok_bakiye SET kalite_durumu = 'karar_bekliyor' WHERE malzeme_id = $1 AND konum_id = $2", [k.no, g4.id]);
+    const s = await ac(d.id);
+    assert.equal(s.oturum.goruntuSatiri, 4);
+    // Açılıştan sonra: g2'ye aynı anahtara 5 girdi (korunur), g3'ten 4 çıktı (kalan 3 sıfırlanır); g1'e sayılan palet yazıldı (yeni lot, korunur).
+    await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = miktar + 5 WHERE malzeme_id = $1 AND konum_id = $2', [k.no, g2.id]);
+    await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = miktar - 4 WHERE malzeme_id = $1 AND konum_id = $2', [k.no, g3.id]);
+    const palet = await yazOk(s.oturum.id, { konumId: g1.id, malzemeId: k.no, miktar: '10' });
+    assert.equal((await istek('depo', 'GET', `/stok/acilis-sayimlari/${s.oturum.id}/bitir-ozeti`)).durum, 403);
+    assert.equal((await istek('depo', 'POST', `/stok/acilis-sayimlari/${s.oturum.id}/bitir`)).durum, 403);
+    const oz = await istek('yonetici', 'GET', `/stok/acilis-sayimlari/${s.oturum.id}/bitir-ozeti`);
+    assert.equal(oz.durum, 200, JSON.stringify(oz.govde));
+    const ozet = acilisBitirOzetiCevabi.parse(oz.govde);
+    assert.equal(ozet.sifirlanacakSatir, 3);
+    assert.equal(ozet.engelliSatir, 1);
+    assert.deepEqual(ozet.satirlar.map((x) => [x.konumKod, x.sifirlanacak, x.engel]).sort(),
+      [[g1.kod, '7', null], [g2.kod, '7', null], [g3.kod, '3', null], [g4.kod, '7', 'kalite']].sort());
+    const b = await istek('yonetici', 'POST', `/stok/acilis-sayimlari/${s.oturum.id}/bitir`);
+    assert.equal(b.durum, 200, JSON.stringify(b.govde));
+    const bitti = acilisBitirCevabi.parse(b.govde);
+    assert.equal(bitti.oturum.durum, 'bitti');
+    assert.deepEqual([bitti.sifirlanan, bitti.atlanan], [3, 1]);
+    const toplam = async (g: { id: number }) => Number((await o().sahip.tek<{ m: string }>(
+      'SELECT COALESCE(sum(miktar), 0)::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2', [k.no, g.id]))!.m);
+    assert.deepEqual([await toplam(g1), await toplam(g2), await toplam(g3), await toplam(g4)], [10, 5, 0, 7]);
+    assert.deepEqual((await gozBakiyesi(k.no, g1.id)).map((x) => x.lot), [palet.satir.lotNo]);
+    const eksik = await o().sahip.tek<{ n: number }>(
+      "SELECT count(*)::int AS n FROM stok_hareketi WHERE malzeme_id = $1 AND tur = 'sayim_eksik' AND aciklama LIKE 'Açılış sayımı %: sayılmayan eski stok'", [k.no]);
+    assert.equal(eksik!.n, 3);
+    const ikinci = await istek('yonetici', 'POST', `/stok/acilis-sayimlari/${s.oturum.id}/bitir`);
+    assert.equal(ikinci.durum, 200);
+    assert.deepEqual([acilisBitirCevabi.parse(ikinci.govde).sifirlanan, await toplam(g2)], [0, 5]);
+    // Biten oturumda özet boş döner.
+    const sonra = acilisBitirOzetiCevabi.parse((await istek('yonetici', 'GET', `/stok/acilis-sayimlari/${s.oturum.id}/bitir-ozeti`)).govde);
+    assert.deepEqual([sonra.satirlar.length, sonra.oturum.durum], [0, 'bitti']);
+  });
+
+  test('D5: açık ayırma isteği olan kartın eski stoğu sıfırlanmaz; kart onayı bekleyen palet bitirden sonra da stoğa girer', async () => {
+    const d = await depo();
+    const g = await d.goz();
+    const k = await kart();
+    const y = await istek('depo', 'POST', '/stok/baslangic-stogu', {
+      dosyaOzeti: createHash('sha256').update(randomBytes(64)).digest('hex'), dosyaAdi: 'ORN-eski.xlsx', duzeltmeler: [],
+      satirlar: [{ sira: 2, malzemeKodu: k.kod, konumKodu: g.kod, miktar: '7' }],
+    });
+    assert.equal(y.durum, 200, JSON.stringify(y.govde));
+    const s = await ac(d.id);
+    // Açık "stoktan karşıla" isteği (satın alma talebi kalemi): ayrılan stok sıfırlanırsa kaybolurdu.
+    await o().sahip.sorgu(
+      `INSERT INTO stok_ayirma_istegi (talep_id, kalem_id, talep_no, kalem_ad, malzeme_id, miktar, birim, kaynaklar, isteyen_kisi_id)
+       VALUES (gen_random_uuid(), gen_random_uuid(), 'ORN-TLP-1', 'ORN kalem', $1, 2, 'kg', '[{"malzemeNo": 1}]', $2)`, [k.no, yonetici]);
+    const taslak = await apiKart();
+    await taslak.kaydet('taslak');
+    const bekleyen = await yazOk(s.oturum.id, { konumId: g.id, malzemeId: taslak.no, miktar: '4' });
+    assert.equal(bekleyen.satir.durum, 'bekliyor');
+    const b = acilisBitirCevabi.parse((await istek('yonetici', 'POST', `/stok/acilis-sayimlari/${s.oturum.id}/bitir`)).govde);
+    assert.deepEqual([b.sifirlanan, b.atlanan], [0, 1]);
+    assert.equal((await gozBakiyesi(k.no, g.id)).reduce((t, x) => t + x.miktar, 0), 7);
+    await taslak.kaydet('aktif');
+    assert.deepEqual((await gozBakiyesi(taslak.no, g.id)).map((x) => [x.lot, x.miktar]), [[bekleyen.satir.lotNo, 4]]);
   });
 
   test('göç kısıtları: depo başına tek açık oturum, bitiş bütün yazılır', async () => {

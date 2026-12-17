@@ -2254,6 +2254,22 @@ export const acilisLogoFarkiCevabi = z.object({
   })),
 });
 export type AcilisLogoFarkiCevabi = z.output<typeof acilisLogoFarkiCevabi>;
+// 4596 D5 Bitir (yalnız stok.sayim-onayla). Açılış görüntüsündeki eski bakiye anahtar başına min(şimdiki, açılıştaki) kadar "sayım eksiği"
+// ile sıfırlanır (Risk R-1); açılıştan sonra giren korunur. Emre ayrılmış, kalitede bekleyen ya da ayırması olan kartın satırı sıfırlanmaz,
+// özette nedeniyle durur (Uyarıyla geç). Kart onayı bekleyen paletler bitirden sonra da onayla stoğa girer.
+export const ACILIS_SIFIR_ENGELLERI = ['statude', 'kalite', 'ayrilmis'] as const;
+export const acilisBitirSatiri = z.object({
+  malzemeId: z.number().int(), malzemeKod: z.string().nullable(), malzemeAd: z.string().nullable(), birim: z.string().nullable(),
+  konumKod: z.string(), lotNo: z.string().nullable(), acilis: ondalikMetinSemasi, simdiki: ondalikMetinSemasi, sifirlanacak: ondalikMetinSemasi,
+  engel: z.enum(ACILIS_SIFIR_ENGELLERI).nullable(),
+});
+export type AcilisBitirSatiri = z.output<typeof acilisBitirSatiri>;
+export const acilisBitirOzetiCevabi = z.object({
+  oturum: acilisOturumu, satirlar: z.array(acilisBitirSatiri), sifirlanacakSatir: z.number().int(), engelliSatir: z.number().int(), kesildi: z.boolean(),
+});
+export type AcilisBitirOzetiCevabi = z.output<typeof acilisBitirOzetiCevabi>;
+export const acilisBitirCevabi = z.object({ oturum: acilisOturumu, sifirlanan: z.number().int(), atlanan: z.number().int() });
+export type AcilisBitirCevabi = z.output<typeof acilisBitirCevabi>;
 
 // 3202 B: Fabrika Haritası raf sahnesi gözdeki malzemeleri gerçek biçimiyle çizer. Göz başına malzeme toplamı (bakiyeler malzemeye
 // göre toplanır, miktar numeric metin); ambalaj malzemenin ilk ambalajlı bakiyesindendir, yoksa null. Stoksuz göz cevapta yoktur.
