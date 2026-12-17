@@ -877,6 +877,10 @@ export async function teslimiKapat(db: Db, kisiId: number, t: TeslimHam, miktar:
     const q = t.kaliteDurumu;
     await siraliKilitle(db, { malzemeId: t.malzemeId, konumId: t.kaynakKonumId, partiId: t.partiId, statuId: t.statuId, kaliteDurumu: q },
       { malzemeId: t.malzemeId, konumId: t.hedefKonumId, partiId: t.partiId, statuId: t.statuId, kaliteDurumu: q });
+    // 4580: itiraz iadesi alınınca hedef satırın etiketli payı geri açılır; eşzamanlı etiket basımı payı eksik okumasın diye satır kilitlenir.
+    if (t.uretimEmriId !== null && t.kaynakKimligi.startsWith('itiraz:')) {
+      await sorgular.uretimEtiketiSatiriniKilitle(db, { konumId: t.hedefKonumId, malzemeId: t.malzemeId, partiId: t.partiId, statuId: t.statuId, uretimEmriId: t.uretimEmriId });
+    }
     const b = await sorgular.bakiyeKilitle(db, t.malzemeId, t.kaynakKonumId, t.partiId, t.statuId, q);
     // Kaynak bakiye satırı kilitli: aynı yerden eşzamanlı fazla alım ya da yeni gönderim serbest payı birlikte okuyamaz.
     const fazlaVar = fazla !== undefined && binde(miktar) > binde(t.miktar);
