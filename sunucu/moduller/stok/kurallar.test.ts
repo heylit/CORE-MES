@@ -813,6 +813,7 @@ describe('DEP-55 geri düşme kodları', () => {
     assert.equal(siparisBagiEngeli('satin_alma', 5), null);
     // 4560 D3: fason işinden dönüş siparişsiz yazılır (bağ bekler); fasonsuz satın alma yine sipariş ister.
     assert.equal(siparisBagiEngeli('satin_alma', null, true), null);
+    assert.match(siparisBagiEngeli('diger', null, true) ?? '', /yalnız satın alma/);
     assert.match(siparisBagiEngeli('satin_alma', null, false) ?? '', /"diğer" türüyle/);
     assert.equal(siparisBagiEngeli('diger', null), null);
     assert.equal(siparisBagiEngeli('iade', null), null);

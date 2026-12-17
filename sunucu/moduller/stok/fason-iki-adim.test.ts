@@ -470,6 +470,8 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
     // Fasonsuz satın alma satırı yine sipariş ister.
     const fasonsuz = await istek<{ mesaj?: string }>('depo', 'POST', '/stok/mal-kabul', { tur: 'satin_alma', satirlar: [{ malzemeId: urunNo, miktar: '1', konumId: krn }] });
     assert.equal(fasonsuz.durum, 400, JSON.stringify(fasonsuz.govde));
+    // Fason dönüşü yalnız satın alma kabulünde: "diğer" türde reddedilir (bekleyen listeye düşüp bağlanamayan satır olmaz).
+    assert.equal((await istek('depo', 'POST', '/stok/mal-kabul', { ...siparissiz(1), tur: 'diger' })).durum, 400);
     const d1 = await istek('depo', 'POST', '/stok/mal-kabul', siparissiz(4));
     assert.equal(d1.durum, 200, JSON.stringify(d1.govde));
     // Dar yetki (stok.fason-donus) de siparişsiz dönüş yazar.
@@ -509,6 +511,9 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
     assert.deepEqual([baskaIs.durum, baskaIs.govde.mesaj], [400, FASON_ISI_SIPARISTEN_FARKLI]);
     assert.equal((await o().sahip.tek<{ s: number | null }>('SELECT siparis_satir_id AS s FROM stok_mal_kabul_satiri WHERE id = $1', [s1.id]))!.s, null, 'ret bağ yazmaz');
 
+    // Adaylar: işin firmasının açık hizmet satırı; başka firmanınki ve başka işe bağlı olan gelmez.
+    const adaylar = (await istek<SiparisBagiBekleyenlerCevabi>('depo', 'GET', '/stok/fason-siparis-bekleyenler')).govde.satirlar.find((x) => x.satirId === s1.id)?.adaylar ?? [];
+    assert.deepEqual(adaylar.map((x) => [x.siparisSatirId, x.isineBagli, x.farkliKart]), [[sip.siparisSatirId, false, false]]);
     // Eşzamanlı iki bağlama: biri bağlar, öteki 409; teslim bir kez.
     const iki = await Promise.all([bagla('depo', s1.id, { siparisSatirId: sip.siparisSatirId }), bagla('depo', s1.id, { siparisSatirId: sip.siparisSatirId })]);
     assert.deepEqual(iki.map((r) => r.durum).sort(), [200, 409], JSON.stringify(iki.map((r) => r.govde)));

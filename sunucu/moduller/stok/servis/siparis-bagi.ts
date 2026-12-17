@@ -20,6 +20,10 @@ export async function siparisBagiBekleyenleri(db: Db): Promise<SiparisBagiBekley
   const firmaIdler = [...new Set([...isler.values()].flatMap((i) => (i.kaynak?.tur === 'fason' ? [i.kaynak.id] : [])))];
   const firmalar = firmaIdler.length === 0 ? new Map<number, string>() : await firmaAdlari(db, firmaIdler);
   const kartlar = await malzemeOzetleri(db, l.map((x) => x.malzemeId));
+  // Adaylar açık sipariş satırlarından; bekleyen yoksa sipariş okunmaz.
+  const acik = l.length === 0 ? [] : (await siparisSatirlari(db)).filter((x) => x.firmaId !== null && firmaIdler.includes(x.firmaId));
+  const hizmetKartlari = await malzemeOzetleri(db, acik.flatMap((x) => (x.malzemeNo === null ? [] : [x.malzemeNo])));
+  const hizmetler = acik.filter((x) => x.malzemeNo !== null && !stoklanirMi(hizmetKartlari.get(x.malzemeNo)?.tur ?? 'hammadde'));
   return {
     satirlar: l.map((x) => {
       const is = isler.get(x.isEmriId);
@@ -29,6 +33,10 @@ export async function siparisBagiBekleyenleri(db: Db): Promise<SiparisBagiBekley
         satirId: x.satirId, malKabulId: x.malKabulId, malKabulNo: x.malKabulNo, zaman: x.zaman, isEmriId: x.isEmriId, emirNo: is?.emirNo ?? '', opNo: is?.opNo ?? 0,
         firmaId, firmaAdi: firmaId === null ? null : (firmalar.get(firmaId) ?? null),
         malzeme: { malzemeId: x.malzemeId, kod: k?.kod ?? null, ad: k?.ad ?? null, birim: k?.birim ?? null }, miktar: bindenMetin(binde(x.miktar)),
+        adaylar: hizmetler.filter((h) => h.firmaId === firmaId && (h.isEmriId == null || h.isEmriId === x.isEmriId)).map((h) => ({
+          siparisSatirId: h.id, siparisNo: h.siparisNo, kalemAdi: h.kalemAdi, kalanMiktar: h.kalanMiktar, birim: h.birim, isineBagli: h.isEmriId === x.isEmriId,
+          farkliKart: farkliKartOnayiGerekir({ siparisinParcasi: h.uygulananMalzemeNo, donenKart: x.malzemeId, onay: false, oncedenKabulEdildi: false }),
+        })),
       };
     }),
   };

@@ -103,6 +103,7 @@ export const siparisSatirKabulleri = (db: Db, satirIdler: readonly number[]): Pr
 // 4560 D3 (tur 2 a): hizmet siparişi olmadan yazılan fason dönüşü "Sipariş bağı bekliyor". Düzeltilmiş belgenin satırı beklemez (yerine
 // düzeltme belgesi geldi); liste ve bağlama aynı koşulu kullanır, yoksa aynı dönüş iki kez bağlanıp teslim ve maliyet iki kez yazılır.
 const BAG_BEKLIYOR = `s.fason_is_emri_id IS NOT NULL AND s.siparis_satir_id IS NULL
+  AND EXISTS (SELECT 1 FROM stok_mal_kabul b WHERE b.id = s.mal_kabul_id AND b.tur = 'satin_alma')
   AND NOT EXISTS (SELECT 1 FROM stok_mal_kabul d WHERE d.duzeltilen_id = s.mal_kabul_id)`;
 export interface SiparisBagiBekleyenHam {
   satirId: number; malKabulId: number; malKabulNo: string; zaman: string; malzemeId: number; miktar: string; isEmriId: number; konumId: number | null;
