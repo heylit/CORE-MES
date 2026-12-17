@@ -391,6 +391,33 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
     assert.deepEqual(await gozBakiyesi(k.no, g.id), []);
   });
 
+  test('D3: palet etiketi malzeme etiketiyle basılır; köşede SAYIM ve palet, bekleyen palette KART ONAYI, iptal basılmaz', async () => {
+    const d = await depo();
+    const g = await d.goz();
+    const aktif = await kart();
+    const taslak = await kart({ durum: 'taslak' });
+    const s = await ac(d.id);
+    const a = await yazOk(s.oturum.id, { konumId: g.id, malzemeId: aktif.no, tedarikciPartiNo: 'ORN-T5' });
+    const b = await yazOk(s.oturum.id, { konumId: g.id, malzemeId: taslak.no });
+    const c = await yazOk(s.oturum.id, { konumId: g.id, malzemeId: aktif.no, tedarikciPartiNo: 'ORN-T5' });
+    assert.equal((await istek('depo', 'POST', `/stok/acilis-sayimi-satirlari/${c.satir.id}/iptal`)).durum, 200);
+    type Cikti = { kayitlar: { id: number; baslik: string }[]; eksikler: number[]; onizleme: unknown[]; komut: string };
+    const cikti = (idler: number[]) => istek<Cikti>('yonetici', 'GET',
+      `/etiket-merkezi/sablonlar/malzeme-etiketi-100x50/kayit-cikti?dil=zpl&dpi=203&tur=acilis-satiri&id=${idler.join(',')}`);
+    const r = await cikti([a.satir.id, b.satir.id, c.satir.id]);
+    assert.equal(r.durum, 200, JSON.stringify(r.govde));
+    assert.deepEqual(r.govde.kayitlar.map((x) => x.baslik), [`${a.satir.lotNo} P1`, `${b.satir.lotNo} P1`]);
+    assert.deepEqual(r.govde.eksikler, [c.satir.id]);
+    const ilk = JSON.stringify(r.govde.onizleme);
+    assert.match(ilk, /SAYIM/);
+    assert.match(ilk, /"AÇILIŞ SAYIMI ·","PALET 1"/);
+    assert.match(ilk, new RegExp(a.satir.lotNo!));
+    assert.doesNotMatch(ilk, /KART ONAYI/);
+    const bekleyen = await cikti([b.satir.id]);
+    assert.equal(bekleyen.durum, 200, JSON.stringify(bekleyen.govde));
+    assert.match(JSON.stringify(bekleyen.govde.onizleme), /KART ONAYI/);
+  });
+
   test('göç kısıtları: depo başına tek açık oturum, bitiş bütün yazılır', async () => {
     const d = await depo();
     await ac(d.id);

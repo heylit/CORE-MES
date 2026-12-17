@@ -110,3 +110,9 @@ export const acilisSatiriNedeni = async (db: Db, id: number, neden: string): Pro
   await db.sorgu(`UPDATE stok_acilis_satiri SET bekleme_nedeni = $2, surum = surum + 1 WHERE id = $1 AND durum = 'bekliyor' AND bekleme_nedeni IS DISTINCT FROM $2`,
     [id, neden.slice(0, 300)]);
 };
+
+// 4596 D3: etiket için satırlar ve oturumun belge no'su; olmayan kimlik dönmez.
+export const acilisSatirlariIdlerle = (db: Db, idler: readonly number[]): Promise<(AcilisSatiriHam & { belgeNo: string | null })[]> =>
+  (idler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `SELECT x.*, m.no AS "belgeNo" FROM (${SATIR} WHERE a.id = ANY($1::int[])) x JOIN stok_acilis_sayimi s ON s.id = x."sayimId"
+       LEFT JOIN stok_mal_kabul m ON m.id = s.mal_kabul_id ORDER BY x.id`, [[...idler]]));

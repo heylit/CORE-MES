@@ -7,7 +7,7 @@ import {
 } from '#paylasilan/sozlesme/stok.ts';
 import { numaraAl } from '../../ayarlar/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
-import { malzemeOzetleri, sktTakipliKartlar } from '../../malzemeler/disari.ts';
+import { malzemeOzellikleri, malzemeOzetleri, sktTakipliKartlar } from '../../malzemeler/disari.ts';
 import { acilisAciklamasi, ACILIS_IPTAL_OTURUM_KAPALI, ACILIS_KART_ONAYI_BEKLIYOR, ACILIS_LOT_TURU_DEGISTI, ACILIS_OTURUM_KAPALI, acilisKonumEngeli, baslangicSatirDenetimi, binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { tersCevir } from './hareket.ts';
@@ -206,4 +206,28 @@ export async function acilisSatiriIptal(db: Db, k: Kullanici, satirId: number): 
     : null;
   if (!(await sorgular.acilisSatiriIptal(db, { id: x.id, kisiId: k.id, iptalHareketId }))) throw cakisma('Satır bu sırada değişti; yeniden deneyin.');
   return satirCevabi(db, o.id, x.id);
+}
+
+// 4596 D3: açılış sayımı etiketi (Etiket Merkezi "acilis-satiri"); iptal ve lotsuz (demirbaş) satır dönmez, basılmaz. Yetki denetlemez.
+export interface AcilisEtiketi {
+  id: number; lotNo: string; paletNo: number; bekliyor: boolean; belgeNo: string | null; konumKod: string; miktar: string; zaman: string;
+  malzemeId: number; malzemeAd: string | null; malzemeKod: string | null; malzemeTuru: MalzemeTuru | null; birim: string | null;
+  tedarikciPartiNo: string | null; dokumNo: string | null; sertifikaNo: string | null;
+  ozellik: { kalite: string | null; durum: string | null; islem: string | null; olcu: string | null } | null;
+}
+export async function acilisEtiketleri(db: Db, idler: readonly number[]): Promise<AcilisEtiketi[]> {
+  const l = (await sorgular.acilisSatirlariIdlerle(db, idler)).filter((x) => x.durum !== 'iptal' && x.lotNo !== null);
+  const kartlar = [...new Set(l.map((x) => x.malzemeId))];
+  const ozet = await malzemeOzetleri(db, kartlar);
+  const ozellik = await malzemeOzellikleri(db, kartlar);
+  return l.map((x) => {
+    const o = ozet.get(x.malzemeId);
+    const oz = ozellik.get(x.malzemeId);
+    return {
+      id: x.id, lotNo: x.lotNo!, paletNo: x.paletNo, bekliyor: x.durum === 'bekliyor', belgeNo: x.belgeNo, konumKod: x.konumKod, miktar: x.miktar, zaman: x.zaman,
+      malzemeId: x.malzemeId, malzemeAd: o?.ad ?? null, malzemeKod: o?.kod ?? null, malzemeTuru: (o?.tur as MalzemeTuru | undefined) ?? null, birim: o?.birim ?? null,
+      tedarikciPartiNo: x.tedarikciPartiNo, dokumNo: x.dokumNo, sertifikaNo: x.sertifikaNo,
+      ozellik: oz ? { kalite: oz.kalite ?? null, durum: oz.durum ?? null, islem: oz.islem ?? null, olcu: oz.olcu ?? null } : null,
+    };
+  });
 }

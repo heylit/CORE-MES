@@ -557,4 +557,4 @@ export { teslimEtiketleri, type TeslimEtiketi, uretimEtiketleri, type UretimEtik
 export const etiketTeslimleri = (db: Db, baslangic: string): Promise<sorgular.EtiketTeslimiHam[]> => sorgular.etiketTeslimleri(db, baslangic);
 // 4596 D2: malzeme kartı onaylanınca açılış sayımının o karttaki bekleyen palet satırları stoğa girer (kart onayıyla aynı işlem; bağ
 // kablolamada). Tutmayan satır nedeniyle bekler, onayı düşürmez. Yetki denetlemez (onay yetkisi malzemelerde).
-export { acilisBekleyenleriYaz } from './servis/acilis.ts';
+export { acilisBekleyenleriYaz, acilisEtiketleri, type AcilisEtiketi } from './servis/acilis.ts';

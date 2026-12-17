@@ -415,16 +415,18 @@ export function kayitUyumHatasi(sablonTuru: string, kayitTuru: KayitTuru | null)
 export function kayitSablonTuru(kayitTuru: KayitTuru): SablonTuru {
   if (kayitTuru === 'mal-kabul') return 'lot';
   if (kayitTuru === 'uretim-etiketi') return 'teslim';
+  if (kayitTuru === 'acilis-satiri') return 'lot';
   return kayitTuru === 'refakat-partisi' ? 'refakat' : kayitTuru;
 }
 
 // 3598 (D4): defter türü şablon türünden ayrıdır. Refakat kartı yeni basımlarda parti kimliğiyle 'refakat-partisi' yazılır (bir partinin
 // basımı aynı emrin ötekilerini düşürmesin); eski satırlar emir kimliğiyle 'refakat' kalır.
 // 4570: üretim etiketi teslim şablonuyla basılır ama kimliği teslim değildir; deftere kendi türüyle yazılır.
-export const defterTuru = (kayitTuru: KayitTuru): string => (kayitTuru === 'refakat-partisi' || kayitTuru === 'uretim-etiketi' ? kayitTuru : kayitSablonTuru(kayitTuru));
+// 4596: açılış sayımı satırı lot şablonuyla basılır; kimliği satırdır (bekleyen satırın partisi yoktur), deftere kendi türüyle yazılır.
+export const defterTuru = (kayitTuru: KayitTuru): string => (kayitTuru === 'refakat-partisi' || kayitTuru === 'uretim-etiketi' || kayitTuru === 'acilis-satiri' ? kayitTuru : kayitSablonTuru(kayitTuru));
 
 // Defterdeki tür, baskı geçmişinden yeniden basmanın kayıt türüdür; eski emir düzeyli refakat satırında kimlik parti değil emirdir (null).
-const DEFTER_KAYIT_TURLERI: ReadonlySet<string> = new Set(['konum', 'raf', 'lot', 'istasyon', 'refakat-partisi', 'malzeme', 'kalite-durum', 'hatali-parca', 'sevk-koli', 'teslim', 'uretim-etiketi']);
+const DEFTER_KAYIT_TURLERI: ReadonlySet<string> = new Set(['konum', 'raf', 'lot', 'istasyon', 'refakat-partisi', 'malzeme', 'kalite-durum', 'hatali-parca', 'sevk-koli', 'teslim', 'uretim-etiketi', 'acilis-satiri']);
 export const defterKayitTuru = (defter: string | null): KayitTuru | null => (defter !== null && DEFTER_KAYIT_TURLERI.has(defter) ? defter as KayitTuru : null);
 
 // "Çıkmadı" yalnız başarılı sayılan, kayıtlı ve Basılacaklar penceresindeki baskıda ve henüz işaretlenmemişse anlamlıdır (3598).
@@ -736,6 +738,18 @@ export function lotRotasi(e: Pick<MalzemeEtiketiGirdisi, 'gkk' | 'gkkyeGirdi' | 
   return { ...nereden, sonraki };
 }
 
+// 4596 (kart b, madde 4): açılış sayımı paleti ortak malzeme etiketidir; köşede SAYIM, ÇIKTIĞI "AÇILIŞ SAYIMI · PALET n", SONRAKİ yazılan
+// satırda göz, kart onayı bekleyen satırda "KART ONAYI". QR lot no'dur (bekleyen satırın lotu kart onayında aynı numarayla açılır).
+// Bekleyen satırda kalite bandı basılmaz (stokta değil).
+export function acilisSatiriDegerleri(e: Omit<MalzemeEtiketiGirdisi, 'kaliteDurumu' | 'malKabulSatirId' | 'tedarikci' | 'gkkyeGirdi' | 'gkk'> & { paletNo: number; bekliyor: boolean }, basim: Date): AlanDegerleri {
+  const d = malzemeEtiketiDegerleri({ ...e, kaliteDurumu: e.bekliyor ? null : 'serbest', malKabulSatirId: null, tedarikci: null, gkkyeGirdi: null, gkk: null }, basim);
+  return {
+    ...d, turEtiketi: 'SAYIM', yapildigi: `AÇILIŞ SAYIMI · PALET ${e.paletNo}`,
+    sonraki: e.bekliyor ? 'KART ONAYI' : birlestir(['DEPO', e.konumKod]),
+    statu: e.bekliyor ? 'KART ONAYI BEKLİYOR' : d['statu'] ?? null,
+  };
+}
+
 // EM-23 (1287 a): sevk koli etiketi Sevkiyat'ın giden kalemini basar; her koli ayrı etikettir (n/N). Koli içi adet elle girilir;
 // girilmezse kalemin adedi basılır. QR kalemin emridir (`UE:`; 1287 a: QR yeter, yeni önek yok); emirsiz kalemde QR basılmaz.
 // İrsaliye no uydurulmaz: belge no işin belge numarasıdır, yoksa boş kalır.
@@ -900,10 +914,10 @@ export function teslimBekleyenleri(
 }
 
 // 4404 tur 3 a (Risk k6): Etiket Merkezi okuması olmayan kişi (operatör) yalnız malzeme etiketini (teslim kaydı) basar, indirir, yazdırır ve
-// atlar; 4570 üretim etiketi de sunucuda yazılmış kayıttır, aynı sınırdadır. Başka kayıt türü ve kayıtsız deneme etiketi değerleri okutmamak için reddedilir. Okuması olanın davranışı değişmez.
+// atlar; 4570 üretim etiketi ve 4596 açılış sayımı satırı da sunucuda yazılmış kayıttır, aynı sınırdadır (sayan kendi paletini basar). Başka kayıt türü ve kayıtsız deneme etiketi değerleri okutmamak için reddedilir. Okuması olanın davranışı değişmez.
 export const DAR_BASMA_ILETISI = 'Yalnız malzeme etiketini basabilirsiniz; bu etiket için Etiket Merkezi izni gerekir.';
 export function darBasmaEngeli(okur: boolean, kayitTuru: KayitTuru | null): string | null {
-  return okur || kayitTuru === 'teslim' || kayitTuru === 'uretim-etiketi' ? null : DAR_BASMA_ILETISI;
+  return okur || kayitTuru === 'teslim' || kayitTuru === 'uretim-etiketi' || kayitTuru === 'acilis-satiri' ? null : DAR_BASMA_ILETISI;
 }
 // "Çıkmadı" işareti okuması olmayan kişide yalnız kendi baskısındadır.
 export function darCikmadiEngeli(okur: boolean, baskiKisiId: number, kisiId: number): string | null {
