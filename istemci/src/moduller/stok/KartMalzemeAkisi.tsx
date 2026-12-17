@@ -10,7 +10,7 @@ import { korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
 import { istasyonSepetleriAnahtari } from './IstasyonSepetleri.tsx';
 import { useStatuAdi } from './statu.ts';
 import { useEmirAdimlari } from '../uretim-emirleri/disari.ts';
-import { SONRAKI_YOK } from './sepet-satirlari.tsx';
+import { sonrakiYokIletisi } from './sepet-satirlari.tsx';
 import { cevaptakiTeslimler, useTeslimEtiketi } from './teslim-etiketi.tsx';
 import { TeslimZinciri } from './TeslimZinciri.tsx';
 
@@ -74,8 +74,8 @@ export function KartMalzemeAkisi({ r, satirlar, gelenVar, gelenEylemi, bekleyenE
         <Dugme tur="birincil" simge="upload" disabled={depoId === 0} yukleniyor={gonder.komut.isPending} onClick={() => gonder.komut.mutate(govde({ konumId: depoId }))}>Depoya teslim et</Dugme>
       </>
     );
-  } else if (benim?.sonrakiYok === 'fason') {
-    cumle = `Malzeme sende: ${adet(benim.miktar, r.birim)}. ${SONRAKI_YOK.fason ?? ''}`;
+  } else if (benim?.sonrakiYok === 'fason' || benim?.sonrakiYok === 'ayni-istasyon') {
+    cumle = `Malzeme sende: ${adet(benim.miktar, r.birim)}. ${sonrakiYokIletisi(benim) ?? ''}`;
   } else if (giden) {
     cumle = `Gönderildi: ${adet(giden.yolda, r.birim)} yolda${giden.sonraki ? `, ${giden.sonraki.ad} istasyonuna` : ''}. Alan taraf onaylayınca stok taşınır.`;
   } else if (girdi) {
