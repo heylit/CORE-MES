@@ -47,9 +47,11 @@ const hedefAdi = (h: OkutHedefi): string => (kisiHedefiMi(h) ? h.alici.ad ?? h.i
 // 3085: `sonuc` okutulan kartını çizer; `ust` (adım şeridi, sepet durumu, ana eylem) kartın başlığının altına girer, `sepette` kartın
 // "Depo sepetine ekle"yi gizlemesi içindir. `kutu` Listeden seç'in yerleridir; `kayitlar` sonuç kartının Yolda -> Alındı dönüşünü okur.
 // `birakmaYeri` (3339 a): verilirse bırakma formu okuyucunun altında değil orada (sepet bölmesi) açılır; davranış aynıdır.
-export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, kamerali = false, sepetli = false, komut, kutu, kayitlar, birakmaYeri = null, children }: {
+// `terminal` (4562): okuyucu tek satırdır (kamera, kod, bul, fotoğraf), kamera açılışta kendiliğinden başlar; ilk adımda ipucu yazısı ve
+// son okutmalar şeridi yoktur (sonuç ışığı ve Son yaptıklarım söyler).
+export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, kamerali = false, sepetli = false, terminal = false, komut, kutu, kayitlar, birakmaYeri = null, children }: {
   teslimEteGec: (h: OkutulanHedef) => void; okundu?: (kod: string, c: OkutCozCevabi) => void; sifir?: number;
-  sonuc?: ((ust: ReactNode, sepette: boolean) => ReactNode) | null; kamerali?: boolean; sepetli?: boolean;
+  sonuc?: ((ust: ReactNode, sepette: boolean) => ReactNode) | null; kamerali?: boolean; sepetli?: boolean; terminal?: boolean;
   komut?: KomutIsleyici; kutu?: TeslimKutusuCevabi; kayitlar?: readonly SonIslem[]; birakmaYeri?: HTMLElement | null; children: ReactNode;
 }) {
   const [durum, setDurum] = useState<OkutDurumu>(OKUT_BASI);
@@ -245,12 +247,20 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
       <div className="tc-stok-okut-ust">
         {sonuc && <p className="tc-stok-bilgi" role="status">{sonuc}</p>}
         {sepetli && sonCevap && sonCevap.tur !== 'raf' && <BaskaSepetler c={sonCevap} />}
-        {durum.adim !== 'onay' && <div ref={okuyucuKutusu} className="tc-stok-okuyucu-kutusu" {...(okuttu ? { 'data-okuttu': '' } : {})} {...(buyuk ? { 'data-buyuk': '' } : {})}>
+        {durum.adim !== 'onay' && <div ref={okuyucuKutusu} className={terminal ? 'tc-stok-okuyucu-kutusu tc-stok-terminal-okuyucu' : 'tc-stok-okuyucu-kutusu'} {...(okuttu ? { 'data-okuttu': '' } : {})} {...(buyuk ? { 'data-buyuk': '' } : {})}>
           {okuttu && <Dugme className="tc-stok-kamera-buyut" simge={buyuk ? 'up' : 'expand'} aria-label={buyuk ? 'Kamerayı küçült' : 'Kamerayı büyüt'} title={buyuk ? 'Kamerayı küçült' : 'Kamerayı büyüt'} onClick={() => setBuyuk((b) => !b)} />}
-          {(kamerali && !okuttu
+          {terminal
+          ? <KodOkuyucu sik {...(kamerali && !okuttu ? { kendiliginden: true, dokunmatikteOdakYok: true } : {})} okundu={okut} bekliyor={coz.isPending} {...(birakHedefi || durum.adim !== 'ne' ? { ipucu } : {})} geribildirim={gecmis} {...(komut || birakHedefi ? { komut: birakmaKomutu } : {})} />
+          : (kamerali && !okuttu
           ? <KodOkuyucu kendiliginden dokunmatikteOdakYok okundu={okut} bekliyor={coz.isPending} {...(okuttu && !birakHedefi ? {} : { ipucu })} geribildirim={gecmis} {...(komut || birakHedefi ? { komut: birakmaKomutu } : {})} />
           : <KodOkuyucu sik okundu={okut} bekliyor={coz.isPending} {...(okuttu && !birakHedefi ? {} : { ipucu })} geribildirim={gecmis} {...(komut || birakHedefi ? { komut: birakmaKomutu } : {})} />)}
         </div>}
+        {terminal && durum.adim === 'ne' && !sonCevap && !islemSonucu && !sepetDolu && !birakHedefi && !coz.isPending && (
+          <div className="tc-stok-okut-bekle" role="status">
+            <Simge ad="scan" boyut="b" />
+            <div><strong>Kodu okut</strong><span>Malzeme · Raf · Kişi</span></div>
+          </div>
+        )}
         {coz.isError && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{hataMetni(coz.error)}</p>}
         {etiketOzeti && coz.isError && coz.error instanceof AgHatasi && <EtiketBilgisi ozet={etiketOzeti} durum="cevrimdisi" />}
         {'ileti' in durum && durum.ileti && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{durum.ileti}</p>}

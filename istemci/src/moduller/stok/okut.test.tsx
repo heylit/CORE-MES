@@ -241,7 +241,7 @@ describe('Malzeme penceresinin okuyucusu (372 a)', () => {
     expect((within(pencere).getByLabelText(/Nereye/) as HTMLSelectElement).value).toBe('i:2');
     // 4489 U2: depocu olmayan kişide de okutulan kişiyle gelinince "Başka yere teslim et" açık gelir.
     expect(within(pencere).getByLabelText(/Nereye/).closest('details')?.open).toBe(true);
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Kameraya dön' }));
+    fireEvent.click(within(within(pencere).getByRole('navigation', { name: 'Okut görünümleri' })).getByRole('button', { name: 'Okut' }));
     await okut(pencere, 'KSI-8');
     expect(await within(pencere).findByText(/Uzak Alıcı buradan teslim edilebilecek bir istasyonda değil/)).toBeTruthy();
     expect(within(pencere).queryByText(/Teslim edince hemen kapanır/)).toBeNull();
