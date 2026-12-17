@@ -107,7 +107,7 @@ export {
 export {
   type AcilisSayimiHam, acilisDepoKilidi, acikAcilisSayimi, acilisSayimiBul, acilisSayimlari, acilisSayimiAc, acilisGoruntusuAl, acilisGoruntuSayisi,
   acilisBelgesiBagla, acilisBelgesiMi, acikAcilisDepolari, belgeninSonrakiSirasi, type AcilisSatiriHam, acilisSatiriKaynaktan, acilisSatiriBul,
-  type AcilisSatirSuzgeci, acilisSatirlari, type AcilisSayilariHam, acilisSayilari, sonrakiPaletNo, type AcilisSatiriYeni, acilisSatiriYaz, acilisSatiriIptal,
+  type AcilisSatirSuzgeci, acilisSatirlari, type AcilisSayilariHam, acilisSayilari, acilisEtiketliSatirIdleri, sonrakiPaletNo, type AcilisSatiriYeni, acilisSatiriYaz, acilisSatiriIptal,
   acilisKartKilidi, kartinBekleyenOturumlari, kartinBekleyenAcilisSatirlari, acilisSatirlariIdlerle, acilisSatiriYazildi, acilisSatiriNedeni, acilisSayilanToplamlari,
   type AcilisBitirAnahtariHam, acilisBitirAnahtarlari, acilisSayimiBitir, acilisAyrilmisKartlar, acilisBekleyenKartlari, kartinYazilmisAcilisSatiri,
   acilisSatirlariniTasi, acilisSatirDurumlari, type AcilisTekrarHam, acilisTekrarlari, acilisTekrarBul, acilisTekrarAc, acilisTekrarSayildi,

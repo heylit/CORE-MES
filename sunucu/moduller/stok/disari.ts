@@ -562,3 +562,5 @@ export const etiketTeslimleri = (db: Db, baslangic: string): Promise<sorgular.Et
 export { acilisBekleyenleriYaz, acilisEtiketleri, type AcilisEtiketi } from './servis/acilis.ts';
 // 4596 D4: açılış sayımı Logo farkı için ambar aynası (logo modülü kablolamada bağlar).
 export { acilisLogoAynaCozucusuKaydet as acilisLogoAynaCozucusu } from './servis/acilis.ts';
+// 4596 M10: açılış paletinin etiketi basıldı mı (Etiket Merkezi defteri), kablolamayla.
+export { acilisBasimCozucusuKaydet as acilisBasimCozucusu, type AcilisBasimCozucusu } from './servis/acilis.ts';

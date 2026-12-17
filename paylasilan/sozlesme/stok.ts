@@ -2235,6 +2235,8 @@ export const acilisSatiri = z.object({
   tedarikciPartiNo: z.string().nullable(), dokumNo: z.string().nullable(), sertifikaNo: z.string().nullable(), sonKullanma: tarihSemasi.nullable(),
   durum: z.enum(ACILIS_SATIR_DURUMLARI), beklemeNedeni: z.string().nullable(), kisiAd: z.string().nullable(), zaman: zamanSemasi,
   tekrar: z.enum(['bekliyor', 'karar']).nullable(),
+  // M10: etiketi en az bir kez basıldı mı (Etiket Merkezi defteri; "Çıkmadı" işaretli basım sayılmaz).
+  basildi: z.boolean(),
 });
 export type AcilisSatiri = z.output<typeof acilisSatiri>;
 export const acilisOturumu = z.object({
@@ -2251,7 +2253,8 @@ export const acilisSayimlariCevabi = z.object({ oturumlar: z.array(acilisOturumu
 export type AcilisSayimlariCevabi = z.output<typeof acilisSayimlariCevabi>;
 // Satırlar yeni önce, en çok ACILIS_SATIR_SINIRI; ekran gözün ya da malzemenin satırlarını süzer.
 export const ACILIS_SATIR_SINIRI = 500;
-export const acilisSayimiCevabi = z.object({ oturum: acilisOturumu, satirlar: z.array(acilisSatiri) });
+// M10 baskiKipi: sistem ayarı stok.acilis-sayimi-baski (hemen: kayıtta bas; goz: göz bitince toplu bas).
+export const acilisSayimiCevabi = z.object({ oturum: acilisOturumu, satirlar: z.array(acilisSatiri), baskiKipi: z.enum(['hemen', 'goz']) });
 export type AcilisSayimiCevabi = z.output<typeof acilisSayimiCevabi>;
 export const acilisSatirCevabi = z.object({ oturum: acilisOturumu, satir: acilisSatiri });
 export type AcilisSatirCevabi = z.output<typeof acilisSatirCevabi>;
@@ -2286,6 +2289,8 @@ export const acilisBitirSatiri = z.object({
 export type AcilisBitirSatiri = z.output<typeof acilisBitirSatiri>;
 export const acilisBitirOzetiCevabi = z.object({
   oturum: acilisOturumu, satirlar: z.array(acilisBitirSatiri), sifirlanacakSatir: z.number().int(), engelliSatir: z.number().int(), kesildi: z.boolean(),
+  // M10: iptal dışı paletlerden etiketi hiç basılmamış olanlar (bitirmeyi durdurmaz).
+  basilmamisEtiket: z.number().int(),
 });
 export type AcilisBitirOzetiCevabi = z.output<typeof acilisBitirOzetiCevabi>;
 export const acilisBitirCevabi = z.object({ oturum: acilisOturumu, sifirlanan: z.number().int(), atlanan: z.number().int() });

@@ -30,6 +30,12 @@ export const STOK_AYARLARI = {
     baslik: 'Refakat kartı: reçetede olmayan malzemenin lotu',
     aciklama: 'Uyarır: kart açılırken uyarı çıkar, Okut\'ta "Yine de aç" ister; teslimde kart açılır, uyarı söylenir; her geçiş denetim kaydına yazılır. Durdurur: kart açılmaz, teslim reddedilir. Sayımda açılan kart hiç durmaz, yalnız iz yazılır. Reçetesiz emirde denetim yoktur.',
   },
+  // 4596 M10: açılış sayımında etiket ne zaman basılır. Varsayılan her paletin kaydında; "göz bitince" gözün paletleri tek seferde.
+  'stok.acilis-sayimi-baski': {
+    modul: 'stok', tur: 'secim', varsayilan: 'hemen', secenekler: [{ deger: 'hemen', etiket: 'Her palette hemen bas' }, { deger: 'goz', etiket: 'Göz bitince toplu bas' }],
+    baslik: 'Açılış sayımı: etiket basımı',
+    aciklama: 'Her palette hemen bas: palet kaydedilince etiketi basılır. Göz bitince toplu bas: kayıt yalnız kaydeder; sayan "Gözü bitir" ile o gözün basılmamış etiketlerini tek seferde basar. Basılmamış etiket sayısı Bitir penceresinde görünür.',
+  },
   'stok.yolda-suresi-dk': {
     modul: 'stok', tur: 'sayi', varsayilan: null, enAz: 1, enCok: 10080, ondalik: 0, baslik: 'Yolda süresi (dakika)',
     aciklama: 'Gönderilip bu süre içinde alınmayan teslim "süre doldu" notuyla iptal olur, stok kaynakta kalır, istek yeniden açılır. Boşsa teslim kendiliğinden düşmez.',

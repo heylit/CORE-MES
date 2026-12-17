@@ -583,3 +583,7 @@ export async function atla(db: Db, kullanici: Kullanici, g: AtlaGovdesi): Promis
   return { atlanan: await atlamaEkle(db, g.tur, [...new Set(g.idler)], kullanici.id) };
 }
 
+// 4596 M10: açılış sayımı paletlerinden etiketi en az bir kez basılmış olanlar (stok kablolamayla okur; "Çıkmadı" işaretli basım sayılmaz).
+export async function acilisBasilmisSatirlar(db: Db, satirIdler: readonly number[]): Promise<ReadonlySet<number>> {
+  return new Set((await sonBasimlar(db, 'acilis-satiri', satirIdler)).keys());
+}

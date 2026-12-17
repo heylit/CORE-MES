@@ -5,7 +5,7 @@ import {
   ACILIS_SATIR_SINIRI, type AcilisOturumu, type AcilisSatirCevabi, type AcilisSatiri, type AcilisSatirKomutu, type AcilisSayimiCevabi, type AcilisSayimlariCevabi,
   type AcilisBitirCevabi, type AcilisBitirOzetiCevabi, type AcilisBitirSatiri, type AcilisKartlariCevabi, type AcilisLogoFarkiCevabi, type MalzemeTuru,
 } from '#paylasilan/sozlesme/stok.ts';
-import { numaraAl } from '../../ayarlar/disari.ts';
+import { numaraAl, sistemAyariOku } from '../../ayarlar/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeAra, malzemeOzellikleri, malzemeOzetleri, sktTakipliKartlar } from '../../malzemeler/disari.ts';
 import { acilisAciklamasi, acilisLogoFarki, ACILIS_IPTAL_OTURUM_KAPALI, ACILIS_KART_ONAYI_BEKLIYOR, ACILIS_LOT_TURU_DEGISTI, ACILIS_OTURUM_KAPALI, acilisKonumEngeli, acilisSifirlamasi, baslangicSatirDenetimi, binde, bindenMetin } from '../kurallar.ts';
@@ -32,6 +32,7 @@ async function oturumCevabi(db: Db, s: sorgular.AcilisSayimiHam): Promise<Acilis
 // M8 kör tekrar sayım: gizle verilirse tekrar sayımı bekleyen paletin miktarı dönmez (sayım onaylamayan, ikinci sayan olabilir).
 async function satirlariCevir(db: Db, l: readonly sorgular.AcilisSatiriHam[], gizle = false): Promise<AcilisSatiri[]> {
   const ozet = await malzemeOzetleri(db, [...new Set(l.map((x) => x.malzemeId))]);
+  const basilan = await basilmisSatirlar(db, l.map((x) => x.id));
   const kisiler = await kisiAdlari(db, [...new Set(l.map((x) => x.kisiId))]);
   return l.map((x) => {
     const o = ozet.get(x.malzemeId);
@@ -39,10 +40,17 @@ async function satirlariCevir(db: Db, l: readonly sorgular.AcilisSatiriHam[], gi
       id: x.id, konumId: x.konumId, konumKod: x.konumKod, malzemeId: x.malzemeId, malzemeKod: o?.kod ?? null, malzemeAd: o?.ad ?? null, birim: o?.birim ?? null,
       lotNo: x.lotNo, paletNo: x.paletNo, miktar: gizle && x.tekrarDurumu === 'bekliyor' ? null : x.miktar, tedarikciPartiNo: x.tedarikciPartiNo, dokumNo: x.dokumNo,
       sertifikaNo: x.sertifikaNo, sonKullanma: x.sonKullanma, durum: x.durum, beklemeNedeni: x.beklemeNedeni, kisiAd: kisiler.get(x.kisiId) ?? null, zaman: x.zaman,
-      tekrar: x.tekrarDurumu,
+      tekrar: x.tekrarDurumu, basildi: basilan.has(x.id),
     };
   });
 }
+// M10: palet etiketinin basılıp basılmadığı Etiket Merkezi defterindedir; kablolama bağlar (etiket-merkezi stoğu ithal eder, tersi döngü olur).
+// Bağlanmamışsa hiçbiri basılmamış sayılır.
+export type AcilisBasimCozucusu = (db: Db, satirIdler: readonly number[]) => Promise<ReadonlySet<number>>;
+let basilmisSatirlar: AcilisBasimCozucusu = async () => new Set();
+export function acilisBasimCozucusuKaydet(c: AcilisBasimCozucusu): void { basilmisSatirlar = c; }
+const baskiKipi = async (db: Db): Promise<'hemen' | 'goz'> => ((await sistemAyariOku(db, 'stok.acilis-sayimi-baski')) === 'goz' ? 'goz' : 'hemen');
+
 async function oturumGetir(db: Db, id: number, kilit = false): Promise<sorgular.AcilisSayimiHam> {
   const s = await sorgular.acilisSayimiBul(db, id, kilit);
   if (!s) throw bulunamadi('Açılış sayımı bulunamadı.');
@@ -70,7 +78,7 @@ export async function acilisSayimiAc(db: Db, k: Kullanici, depoId: number): Prom
 export async function acilisSayimiOku(db: Db, id: number, s: { konumId?: number | undefined; malzemeId?: number | undefined }, k?: Kullanici): Promise<AcilisSayimiCevabi> {
   const o = await oturumGetir(db, id);
   const satirlar = await sorgular.acilisSatirlari(db, id, { konumId: s.konumId ?? null, malzemeId: s.malzemeId ?? null, enCok: ACILIS_SATIR_SINIRI });
-  return { oturum: await oturumCevabi(db, o), satirlar: await satirlariCevir(db, satirlar, k !== undefined && !islemVarMi(k, 'stok.sayim-onayla')) };
+  return { oturum: await oturumCevabi(db, o), satirlar: await satirlariCevir(db, satirlar, k !== undefined && !islemVarMi(k, 'stok.sayim-onayla')), baskiKipi: await baskiKipi(db) };
 }
 
 async function satirCevabi(db: Db, sayimId: number, satirId: number): Promise<AcilisSatirCevabi> {
@@ -284,6 +292,12 @@ async function bitirPlani(db: Db, sayimId: number) {
     .filter((a) => binde(a.sifirlanacak) > 0n);
 }
 
+async function basilmamisEtiket(db: Db, sayimId: number): Promise<number> {
+  const idler = await sorgular.acilisEtiketliSatirIdleri(db, sayimId);
+  const basilan = await basilmisSatirlar(db, idler);
+  return idler.filter((id) => !basilan.has(id)).length;
+}
+
 export async function acilisBitirOzeti(db: Db, sayimId: number): Promise<AcilisBitirOzetiCevabi> {
   const o = await oturumGetir(db, sayimId);
   const plan = o.durum === 'acik' ? await bitirPlani(db, sayimId) : [];
@@ -298,7 +312,7 @@ export async function acilisBitirOzeti(db: Db, sayimId: number): Promise<AcilisB
   });
   return {
     oturum: await oturumCevabi(db, o), satirlar, sifirlanacakSatir: plan.filter((a) => a.engel === null).length, engelliSatir: plan.filter((a) => a.engel !== null).length,
-    kesildi: plan.length > BITIR_OZET_SINIRI,
+    kesildi: plan.length > BITIR_OZET_SINIRI, basilmamisEtiket: await basilmamisEtiket(db, sayimId),
   };
 }
 
