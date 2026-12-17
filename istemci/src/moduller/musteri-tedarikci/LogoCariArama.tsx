@@ -10,7 +10,7 @@ import { cevabiYaz } from './yazma.ts';
 
 // Logo'dan cari arama (2118). Eşleşen firma varsa yeni kart açılmaz, bağlanır (2118-2 a); bağlama Logo kodunu, kaydını ve firma kodunu (3473) yazar.
 // Yeni firma formunda "Forma al" Logo'daki bilgileri forma koyar; firma ayrıntısında yalnız o firmaya bağlanır.
-const ESLESME_NEDENI: Record<NonNullable<LogoCariSatiri['eslesme']>['neden'], string> = {
+export const ESLESME_NEDENI: Record<NonNullable<LogoCariSatiri['eslesme']>['neden'], string> = {
   'kayit-no': 'Logo kaydıyla bağlı',
   'cari-kodu': 'Aynı Logo cari kodu',
   kod: 'Aynı firma kodu',
