@@ -202,5 +202,7 @@
 .sa-ekran-teklifler td[data-sutun="tedarikci"] .sa-tl-firma-ad { max-width: 12ch; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .sa-tl-talep-adi { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; max-inline-size: 13ch; }
 .sa-ekran-teklifler [data-kip="kart"] tr[data-alt-satir] > td:empty { display: none; }
+/* 4544: kartta PDF yalnız firma kartında; talep kartında boş satır kalmaz. */
+.sa-ekran-teklifler [data-kip="kart"] tr:not([data-alt-satir]) > td[data-sutun="pdf"] { display: none; }
 /* 4465: telefonda (kart) firma adı kesilmez, sarar; dokunmatikte ipucu yok. */
 .sa-ekran-teklifler [data-kip="kart"] .sa-tl-firma-ad { max-width: none; white-space: normal; overflow-wrap: anywhere; }
