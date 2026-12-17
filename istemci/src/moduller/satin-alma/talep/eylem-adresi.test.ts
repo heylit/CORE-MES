@@ -47,7 +47,7 @@ describe('4417 T2: tuş matrisi (durum x karar onayı x işlem)', () => {
 });
 
 describe('4542 a: Talebi onayla', () => {
-  const bekleyen = (ek: Partial<Pick<Talebim, 'talepOnayiReddi' | 'benim'>> = {}) => ({ id: ID, durum: 'talep_onayda' as const, talepOnayiReddi: null, ...ek });
+  const bekleyen = (ek: Partial<Pick<Talebim, 'talepOnayiReddi' | 'benim' | 'kendiOnaylayamaz'>> = {}) => ({ id: ID, durum: 'talep_onayda' as const, talepOnayiReddi: null, ...ek });
 
   it('onay yetkisi olana pencere açan tuş; adresi Onaylar\'daki karşılığı', () => {
     expect(talepEylemi(bekleyen(), ONAY)).toEqual({ etiket: 'Talebi onayla', simge: 'check', adres: `/satin-alma/onaylar?talep=${ID}`, pencere: 'talep-onayi' });
@@ -58,6 +58,12 @@ describe('4542 a: Talebi onayla', () => {
     expect(talepEylemi(bekleyen({ benim: true }), IKISI)).toBeNull();
     expect(talepEylemi(bekleyen({ talepOnayiReddi: 'Miktar yanlış' }), ONAY)).toBeNull();
     expect([YAZ, OKU, TALEP_AC].map((i) => talepEylemi(bekleyen(), i))).toEqual([null, null, null]);
+  });
+
+  it('4577: dört göz kapalıyken (kendiOnaylayamaz false) açan da tuşu görür; açıkken görmez; eski sunucuda benim geçerli', () => {
+    expect(talepEylemi(bekleyen({ benim: true, kendiOnaylayamaz: false }), ONAY)?.etiket).toBe('Talebi onayla');
+    expect(talepEylemi(bekleyen({ benim: true, kendiOnaylayamaz: true }), ONAY)).toBeNull();
+    expect(talepEylemi(bekleyen({ benim: true }), ONAY)).toBeNull();
   });
 
   it('sıra: Talebi onayla > Teklif al > Teklifi onayla > Siparişe çevir', () => {

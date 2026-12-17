@@ -23,6 +23,7 @@ const tl = (t: number | null) => (t === null ? null : `${t.toLocaleString('tr-TR
 const zaman = (ms: number) => new Date(ms).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const gunFarki = (a: number, b: number) => Math.max(0, Math.round((b - a) / 86_400_000));
 
+const durumMetni = (s: Pick<OnayGecmisiSatiri, 'durum' | 'dortGozsuz'>): string => `${DURUM[s.durum].ad}${s.dortGozsuz === true ? ' (dört gözsüz)' : ''}`;
 const kararKisisi = (s: Pick<OnayGecmisiSatiri, 'kararVerenAdi' | 'vekaletenAdi'>): string | null =>
   (s.kararVerenAdi === null ? null : kararVeren({ name: s.kararVerenAdi, vekaleten: s.vekaletenAdi }));
 
@@ -104,8 +105,8 @@ function sutunlar(simdi: number, kararAc: (s: OnayGecmisiSatiri, sonuc: SatirSon
     // Başlık kısa: 1280'de Durum ilk ekranda kalsın; KDV hariç olduğu ipucunda ve onayın içinde yazılı.
     { anahtar: 'tutar', baslik: 'Tutar', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, sirala: true, csv: (s) => (s.k.tutar === null ? null : String(Math.round(s.k.tutar))), hucre: (s) => (s.k.tutar === null ? null : <span title="KDV hariç">{tl(s.k.tutar)}</span>) },
     { anahtar: 'kars', baslik: 'Karşılaştırma', kirilmaz: true, kartta: true, csv: (s) => karsMetni(s.k), hucre: (s) => karsHucresi(s.k) },
-    { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, kartRozet: true, suzgecMetni: (s) => DURUM[s.durum].ad, csv: (s) => DURUM[s.durum].ad,
-      hucre: (s) => <Rozet ton={DURUM[s.durum].ton}>{DURUM[s.durum].ad}</Rozet> },
+    { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, kartRozet: true, suzgecMetni: (s) => DURUM[s.durum].ad, csv: (s) => durumMetni(s),
+      hucre: (s) => <>{<Rozet ton={DURUM[s.durum].ton}>{DURUM[s.durum].ad}</Rozet>}{s.dortGozsuz === true && <Rozet ton="uyari">Dört gözsüz</Rozet>}</> },
     { anahtar: 'birim-fiyat', baslik: 'Birim fiyat', hizala: 'sag', mono: true, kirilmaz: true, kartta: false, csv: (s) => (s.k.birimTL === null ? null : s.k.birimTL.toFixed(2)),
       hucre: (s) => (s.k.birimTL === null ? null : `${tl2(s.k.birimTL) ?? ''} / ${s.k.kalem?.unit || 'birim'}`) },
     { anahtar: 'ozellik', baslik: 'Özellik', kes: true, bossaGizle: true, kartta: false, csv: (s) => s.k.kalem?.spec || null, hucre: (s) => s.k.kalem?.spec || null },

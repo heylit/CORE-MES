@@ -79,6 +79,8 @@ describe('satin-alma talep onayı 4420 E1 (gerçek PostgreSQL)', () => {
     ortam = await testVeritabaniKur('satin_alma_talep_onayi');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
+    // 4577: dört göz varsayılanı kapalı; dosyanın çoğu kuralın açık hâlini sınar, kapalı hâl kendi testinde açıkça kapatılır.
+    await ortam.sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('satin-alma.dort-goz', 'true', $1)", [yoneticiId]);
     c.yonetici = await giris('yonetici');
     await rolluKisi('satinalma', 'satin_alma');
     await rolluKisi('mudur', 'mudur');
@@ -189,6 +191,64 @@ describe('satin-alma talep onayı 4420 E1 (gerçek PostgreSQL)', () => {
     const talepEden = await ac('talep', 'mudur');
     hata(await karar('vekil', talepEden, 'onay'), 403);
     assert.equal((await kayitlar(talepEden.id)).length, 1);
+  });
+
+  const dortGoz = async (deger: boolean) => tamam(await istek(c.yonetici!, 'POST', '/ayarlar/satin-alma.dort-goz/degistir', { deger }));
+  const isaretler = (talepId: string) =>
+    vt().sorgu<{ tur: string; dort_gozsuz: boolean }>('SELECT tur, dort_gozsuz FROM satin_alma_talep_onayi WHERE talep_id = $1 ORDER BY id', [talepId]);
+
+  test('4577: dört göz kapalıyken açan ve talep eden kendi talebini onaylar (dört gözsüz); başkasının onayı işaretsiz; açılınca bugünkü ret', async () => {
+    await ayar(true);
+    await dortGoz(false);
+    try {
+      const t = await ac('mudur', 'mudur2');
+      const o = tamam<Talep>(await karar('mudur', t, 'onay'));
+      assert.equal(o.durum, 'taslak');
+      assert.deepEqual(o.talepOnaylari?.map((x) => [x.tur, x.dortGozsuz]), [['gonder', false], ['onay', true]]);
+      const t2 = await ac('mudur', 'mudur2');
+      tamam<Talep>(await karar('mudur2', t2, 'onay'));
+      assert.deepEqual((await isaretler(t2.id)).map((x) => x.dort_gozsuz), [false, true]);
+      const t3 = await ac('talep');
+      tamam<Talep>(await karar('mudur3', t3, 'onay'));
+      assert.deepEqual((await isaretler(t3.id)).map((x) => x.dort_gozsuz), [false, false]);
+      // Ret ayardan bağımsız serbesttir ve işaretsizdir.
+      const t4 = await ac('mudur');
+      tamam<Talep>(await karar('mudur', t4, 'ret', 'ORN geri'));
+      assert.deepEqual((await isaretler(t4.id)).map((x) => [x.tur, x.dort_gozsuz]), [['gonder', false], ['ret', false]]);
+      await dortGoz(true);
+      const t5 = await ac('mudur');
+      hata(await karar('mudur', t5, 'onay'), 403, ILETILER.talepOnayiDortGoz);
+      const o5 = tamam<Talep>(await karar('mudur3', t5, 'onay'));
+      assert.equal(o5.talepOnaylari?.at(-1)?.dortGozsuz, false);
+    } finally {
+      await dortGoz(true);
+    }
+  });
+
+  test('4577: vekaletli talep onayı da ayara bağlı: kapalıyken veren ya da vekil talep edenlerdense onaylar (dört gözsüz); açıkken ret', async () => {
+    await ayar(true);
+    await dortGoz(false);
+    try {
+      const verenin = await ac('mudur');
+      const o = tamam<Talep>(await karar('vekil', verenin, 'onay'));
+      assert.equal(o.talepOnaylari?.at(-1)?.vekaletenAdi, 'Deneme mudur');
+      assert.equal(o.talepOnaylari?.at(-1)?.dortGozsuz, true);
+      const kendi = await ac('vekil');
+      assert.equal(tamam<Talep>(await karar('vekil', kendi, 'onay')).talepOnaylari?.at(-1)?.dortGozsuz, true);
+      const baska = await ac('talep');
+      assert.equal(tamam<Talep>(await karar('vekil', baska, 'onay')).talepOnaylari?.at(-1)?.dortGozsuz, false);
+      await dortGoz(true);
+      hata(await karar('vekil', await ac('mudur'), 'onay'), 403);
+    } finally {
+      await dortGoz(true);
+    }
+  });
+
+  test('4577: göç: var olan kayıtlar dört gözsüz değil; işaret yalnız onay kaydında', async () => {
+    const t = await (async () => { await ayar(true); return ac('talep'); })();
+    assert.deepEqual((await isaretler(t.id)).map((x) => x.dort_gozsuz), [false]);
+    await assert.rejects(vt().sorgu("INSERT INTO satin_alma_talep_onayi (talep_id, tur, kisi_id, dort_gozsuz) VALUES ($1, 'gonder', $2, true)", [t.id, kisi.talep]),
+      /satin_alma_talep_onayi_dort_gozsuz_onayda/);
   });
 
   test('ayar kapatılınca bekleyen talep kendiliğinden geçmez, karar yine verilir; yeni talep bugünkü gibi', async () => {
