@@ -1544,6 +1544,8 @@ export interface KalemBagi { uygulanan: string | null; uygulananRevizyon?: strin
 export interface KalemOzelligi {
   kalite: string | null; durum: string | null; islem: string | null; olcu: string | null; aciklama: string | null;
   ayrinti: { ad: string; deger: string }[];
+  // 4550: teklif formu kartın açıklamalarını ayrı satırda, stok kodunu kod yerinde basar.
+  aciklamalar?: string[]; kod?: string | null;
   kart?: { tur: string; g: Record<string, unknown>; com: { ad: string | null; kod: string | null; birim: string | null; sertifika: string[] } };
   ic?: { ad: string; deger: string }[];
 }

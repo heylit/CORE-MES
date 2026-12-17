@@ -21,7 +21,7 @@ export function teklifTalepBelgesi(r: PurchaseRequest, firmaId: string, logo: st
   // 4508: kâğıt sunucu PDF'iyle aynı kalemleri taşır: seçimli istekte yalnız o firmadan istenenler.
   const istenen = istek?.items ? new Set(istek.items) : null;
   const kalemli = istenen ? { ...r, items: (r.items ?? []).filter((it) => istenen.has(it.id)) } : r;
-  const html = istekFormuHTML(kalemli, S.suppliers[firmaId], istek?.dueDate ?? "", f.icerik, f.kurum, settings().company, todayStr(), logo, undefined, isteyen);
+  const html = istekFormuHTML(kalemli, S.suppliers[firmaId], istek?.dueDate ?? "", f.icerik, f.kurum, settings().company, todayStr(), logo, isteyen);
   const id = Number(firmaId);
   return { html, pdf: istek && Number.isInteger(id) && id > 0 ? { tur: "teklif-talebi", talepId: r.id, firmaId: id, no: r.rfqNo || r.no } : null, formTalepId: r.id, bosAyarlar: bosBantAyarlari(teklifTalebiAyari(f.icerik), logo) };
 }

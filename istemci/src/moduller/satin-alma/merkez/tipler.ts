@@ -152,6 +152,8 @@ export interface MalzemeOzelligi {
   /** 3706-2: hizmet, sarf ve demirbaş kartının türe özel kaydı (satırları `kart-satirlari.ts` kurar) ve satın almanın iç alanları (tedarikçiye gitmez). */
   kart?: { tur: string; g: Record<string, unknown>; com: { ad: string | null; kod: string | null; birim: string | null; sertifika: string[] } };
   ic?: { ad: string; deger: string }[];
+  /** 4550: kartın dolu Açıklama 1-3 alanları ve stok kodu (teklif formu). */
+  aciklamalar?: string[]; kod?: string | null;
 }
 
 // sentAt boşsa tedarikçi tabloya eklenmiş ama henüz sorulmamıştır (form indirilince ya da e-posta gidince dolar, 4450).
