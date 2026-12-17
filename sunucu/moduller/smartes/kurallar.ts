@@ -2387,7 +2387,7 @@ export function alimKarari(grup: readonly AlimSatiri[], o: AlimOrtami): AlimKara
   const kartlar = new Map<number, number>();
   const tipler = new Map<number, { tip: number; no: number }>();
   for (const s of satirlar) {
-    const kart = o.elleKart ?? (s.stok === null || s.stok.trim() === '' ? undefined : o.kart(s.stok));
+    const kart = (s.stok === null || s.stok.trim() === '' ? undefined : o.kart(s.stok));
     if (o.elleKart !== undefined) kartlar.set(s.smartesId, o.elleKart.malzemeId);
     else if (kart === undefined) ekle(s, 'stok-yok');
     else if (kart === null) ekle(s, 'kart-yok');

@@ -268,6 +268,7 @@ describe('SmartES iş emri alımı (4531 D3, gerçek PostgreSQL)', () => {
     assert.equal((await istek(c.yazan, 'POST', `${yol}/geri-al`, {})).statusCode, 409);
     assert.equal(await acilanSayisi(), 1);
     assert.equal(await emirSayisi('ORN-W84Y'), 1);
+    assert.equal((await istek(c.yazan, 'POST', `${yol}/yok-say`, { gerekce: 'ORN geç kalan' })).statusCode, 409, 'CORE\'daki grup yok sayılamaz');
   });
 
   test('4584 (Risk): Yok say kilidi tutulurken CORE\'a al bekler, sonra yok sayılmış grubu açmaz', async () => {
