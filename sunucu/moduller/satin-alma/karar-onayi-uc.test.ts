@@ -11,6 +11,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
+import { ILETILER } from './kurallar.ts';
 
 const PAROLA = 'dogru-parola-1';
 type Cevap = Awaited<ReturnType<FastifyInstance['inject']>>;
@@ -23,7 +24,8 @@ describe('satın alma karar onayı ucu (gerçek PostgreSQL)', () => {
   let app: FastifyInstance;
   let yoneticiId = 0;
   let firmaA = 0;
-  const c: Record<'yonetici' | 'sa' | 'mudur', string> = { yonetici: '', sa: '', mudur: '' };
+  let firmaB = 0;
+  const c: Record<'yonetici' | 'sa' | 'mudur' | 'vekil', string> = { yonetici: '', sa: '', mudur: '', vekil: '' };
   const kisi: Record<string, number> = {};
   const vt = () => ortam!.vt;
   const giris = async (k: string) => {
@@ -37,7 +39,7 @@ describe('satın alma karar onayı ucu (gerçek PostgreSQL)', () => {
   async function rolluKisi(kullaniciAdi: string, rolKodu: string): Promise<string> {
     const rol = (await vt().tx((db) => db.tek<{ id: number }>('SELECT id FROM rol WHERE kod = $1', [rolKodu])))!;
     kisi[kullaniciAdi] = await vt().tx(async (db) => {
-      const id = await yoneticiOlustur(db, { ad: `Deneme ${kullaniciAdi}`, kullaniciAdi, parola: PAROLA });
+      const id = await yoneticiOlustur(db, { ad: `ORN ${kullaniciAdi}`, kullaniciAdi, parola: PAROLA });
       const k = await rolAta(db, yoneticiId, id, rol.id);
       for (const r of k.roller) if (r.id !== rol.id) await rolAl(db, yoneticiId, id, r.id);
       return id;
@@ -46,16 +48,16 @@ describe('satın alma karar onayı ucu (gerçek PostgreSQL)', () => {
   }
   const kalem = (adi: string) => ({ id: randomUUID(), katalogId: null, ad: adi, ozellik: '', miktar: '10', birim: 'adet', kategori: '' });
   const yeniTalep = (): TalepGovdesi => ({
-    id: randomUUID(), baslik: 'Deneme talep', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-10-30', notlar: '',
-    durum: 'taslak', iptalNedeni: '', agirliklar: null, kalemler: [kalem('Deneme rulman')], teklifIstekleri: [],
+    id: randomUUID(), baslik: 'ORN talep', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-10-30', notlar: '',
+    durum: 'taslak', iptalNedeni: '', agirliklar: null, kalemler: [kalem('ORN-RULMAN-6204')], teklifIstekleri: [],
     teklifler: [], karar: null, onaylar: [], hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }],
     senaryolar: [],
   });
-  const teklif = (kalemler: { id: string }[]) => ({
-    id: randomUUID(), firmaId: firmaA, tedarikciAdi: 'Deneme Tedarik A', teklifTarihi: '2026-10-05', gecerlilik: null,
+  const teklif = (kalemler: { id: string }[], firmaId: number | null = firmaA, tedarikciAdi = 'ORN Tedarik A', fiyat = '12') => ({
+    id: randomUUID(), firmaId, tedarikciAdi, teklifTarihi: '2026-10-05', gecerlilik: null,
     paraBirimi: 'TRY' as const, kur: null, iskontoYuzdesi: '0', nakliye: '0', digerMasraf: '0', teslimSekli: '', nakliyeDahil: true, terminGun: 7,
     vadeGun: 30, avansYuzdesi: '0', garantiAy: null, teknikUygun: true, notlar: '', ilkToplam: null, revizyon: 0,
-    fiyatlar: kalemler.map((k) => ({ kalemId: k.id, birimFiyat: '12' })),
+    fiyatlar: kalemler.map((k) => ({ kalemId: k.id, birimFiyat: fiyat })),
   });
   const govde = (t: Talep) => {
     const { no: _n, talepEdenAdi: _a, acanKisiId: _k, olusturma: _o, guncelleme: _g, ...g } = t as unknown as Record<string, unknown>;
@@ -64,40 +66,62 @@ describe('satın alma karar onayı ucu (gerçek PostgreSQL)', () => {
   const kaydet = (cerez: string, t: Record<string, unknown> & { id: string }) => istek(cerez, 'POST', `/satin-alma-talepleri/${t.id}/kaydet`, t);
   const karar = (cerez: string, t: Talep, sonuc: 'onay' | 'ret', notlar = '', surum = t.surum) =>
     istek(cerez, 'POST', `/satin-alma-talepleri/${t.id}/karar-onayi`, { sonuc, notlar, surum });
-  // Onaya gönderilmiş, kararı verilmiş talep.
-  async function onaydaTalep(): Promise<Talep> {
-    const t = tamam<Talep>(await istek(c.sa, 'POST', '/satin-alma-talepleri/ac', yeniTalep()));
+  // Onaya gönderilmiş, kararı verilmiş talep. `acan` talebi açar; `ek` teklifleri ve kararı değiştirir (bölünmüş, kayıtsız tedarikçi).
+  type Teklif = ReturnType<typeof teklif>;
+  type KararEki = { teklifler: Teklif[]; karar: Record<string, unknown> };
+  async function degerlendirmede(acan = c.sa, ek?: (k: Talep['kalemler']) => KararEki): Promise<{ deg: Talep; e: KararEki }> {
+    const g = yeniTalep();
+    const t = tamam<Talep>(await istek(acan, 'POST', '/satin-alma-talepleri/ac', { ...g, kalemler: [...g.kalemler, kalem('ORN-PUL-8')] }));
     const a = teklif(t.kalemler);
-    const deg = tamam<Talep>(await kaydet(c.sa, { ...govde(t), durum: 'degerlendirme', teklifler: [a] }));
-    return tamam<Talep>(await kaydet(c.sa, {
-      ...govde(deg), durum: 'onayda', teklifler: [a],
-      karar: { mod: 'tek', teklifId: a.id, bolunme: [], gerekce: 'Deneme gerekçe', kararVerenKisiId: kisi.satinalma!, kararTarihi: '2026-10-07', ogrenilenler: '', sabitKurlar: [], siparisler: [] },
-    }));
+    const e = ek?.(t.kalemler) ?? { teklifler: [a], karar: { mod: 'tek', teklifId: a.id, bolunme: [] } };
+    const deg = tamam<Talep>(await kaydet(c.sa, { ...govde(t), durum: 'degerlendirme', teklifler: e.teklifler }));
+    return { deg, e };
   }
+  const kararGovdesi = (e: KararEki) => ({
+    gerekce: 'ORN gerekçe', kararVerenKisiId: kisi.satinalma!, kararTarihi: '2026-10-07', ogrenilenler: '', sabitKurlar: [], siparisler: [], ...e.karar,
+  });
+  async function onaydaTalep(acan = c.sa, ek?: (k: Talep['kalemler']) => KararEki): Promise<Talep> {
+    const { deg, e } = await degerlendirmede(acan, ek);
+    return tamam<Talep>(await kaydet(c.sa, { ...govde(deg), durum: 'onayda', teklifler: e.teklifler, karar: kararGovdesi(e) }));
+  }
+  const vekaletVer = (veren: string, vekil: string) => vt().sorgu(
+    `INSERT INTO kisi_vekaleti (veren_kisi_id, vekil_kisi_id, islem, baslangic, bitis, tanimlayan_kisi_id)
+     VALUES ($1, $2, 'satin-alma.onayla', '2020-01-01', '2099-12-31', $1)`, [kisi[veren], kisi[vekil]]);
+  const onaySayisi = async (talepId: string) => Number((await vt().tek<{ n: string }>('SELECT count(*) AS n FROM satin_alma_onay WHERE talep_id = $1', [talepId]))!.n);
   const acilisTalebi = async (id: string) => tamam<AcilisCevabi>(await istek(c.mudur, 'GET', '/satin-alma-acilis')).talepler.find((x) => x.id === id)!;
 
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('satin_alma_karar_onayi');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
-    yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
+    yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'ORN Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     await ortam.sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('satin-alma.talep-onayi', 'false', $1)", [yoneticiId]);
     c.yonetici = await giris('yonetici');
     c.sa = await rolluKisi('satinalma', 'satin_alma');
     c.mudur = await rolluKisi('mudur', 'mudur');
-    firmaA = tamam<{ firma: { id: number } }>(await istek(c.yonetici, 'POST', '/musteri-tedarikci/firmalar/ekle', { ad: 'Deneme Tedarik A', tur: 'tedarikci' })).firma.id;
-    tamam(await istek(c.yonetici, 'POST', '/satin-alma-tedarikcileri/kaydet', { firmaId: firmaA, puan: 4, notlar: '', kategoriler: [], degerlendirmeler: [], surum: null }));
+    c.vekil = await rolluKisi('vekil', 'planlama_proje');
+    await vekaletVer('mudur', 'vekil');
+    const firmaAc = async (ad: string): Promise<number> => {
+      const id = tamam<{ firma: { id: number } }>(await istek(c.yonetici, 'POST', '/musteri-tedarikci/firmalar/ekle', { ad, tur: 'tedarikci' })).firma.id;
+      tamam(await istek(c.yonetici, 'POST', '/satin-alma-tedarikcileri/kaydet', { firmaId: id, puan: 4, notlar: '', kategoriler: [], degerlendirmeler: [], surum: null }));
+      return id;
+    };
+    firmaA = await firmaAc('ORN Tedarik A');
+    firmaB = await firmaAc('ORN Tedarik B');
   });
   after(async () => { await ortam?.kaldir(); });
 
   test('onaylayan onaylar: karar onaylı, onay kaydı ve hareket yazılır; değerlendirme kararın tedarikçisini adıyla verir', async () => {
     const t = await onaydaTalep();
     const d = tamam<DegerlendirmeCevabi>(await istek(c.mudur, 'GET', `/satin-alma-talepleri/${t.id}/degerlendirme`));
-    assert.deepEqual(d.karar?.firmalar, ['Deneme Tedarik A']);
-    const sonra = tamam<Talep>(await karar(c.mudur, t, 'onay', 'Deneme uygun'));
+    assert.deepEqual(d.karar?.firmalar, ['ORN Tedarik A']);
+    const sonra = tamam<Talep>(await karar(c.mudur, t, 'onay', 'ORN uygun'));
     assert.equal(sonra.durum, 'onayda');
-    assert.deepEqual(sonra.onaylar.map((o) => [o.sonuc, o.kisiId, o.notlar]), [['onay', kisi.mudur, 'Deneme uygun']]);
-    assert.equal(sonra.hareketler.at(-1)?.metin, 'Onaylandı: Deneme uygun');
+    // Risk 4557 a: komut yalnız onay, hareket ve sürümü yazar; kalemler, teklifler ve karar olduğu gibi kalır.
+    assert.deepEqual([sonra.kalemler, sonra.teklifler, sonra.karar, sonra.teklifIstekleri], [t.kalemler, t.teklifler, t.karar, t.teklifIstekleri]);
+    assert.equal(sonra.surum, t.surum + 1);
+    assert.deepEqual(sonra.onaylar.map((o) => [o.sonuc, o.kisiId, o.notlar]), [['onay', kisi.mudur, 'ORN uygun']]);
+    assert.equal(sonra.hareketler.at(-1)?.metin, 'Onaylandı: ORN uygun');
     assert.equal((await acilisTalebi(t.id)).onaylar.length, 1);
     // Onaylanmış kararda ikinci karar sıra dışıdır.
     const ikinci = await karar(c.mudur, sonra, 'onay');
@@ -109,9 +133,10 @@ describe('satın alma karar onayı ucu (gerçek PostgreSQL)', () => {
     const t = await onaydaTalep();
     const notsuz = await karar(c.mudur, t, 'ret', '  ');
     assert.equal((notsuz.json() as { kod: string }).kod, 'DOGRULAMA', notsuz.body);
-    const sonra = tamam<Talep>(await karar(c.mudur, t, 'ret', 'Deneme fiyat yüksek'));
+    const sonra = tamam<Talep>(await karar(c.mudur, t, 'ret', 'ORN fiyat yüksek'));
     assert.equal(sonra.durum, 'degerlendirme');
-    assert.deepEqual(sonra.onaylar.map((o) => [o.sonuc, o.notlar]), [['ret', 'Deneme fiyat yüksek']]);
+    assert.deepEqual(sonra.onaylar.map((o) => [o.sonuc, o.notlar]), [['ret', 'ORN fiyat yüksek']]);
+    assert.equal(sonra.hareketler.at(-1)?.metin, 'Reddedildi: ORN fiyat yüksek');
   });
 
   test('onay işlemi olmayan yazamaz; eski sürüm reddedilir; onayda olmayan talepte sıra dışı', async () => {
@@ -122,5 +147,47 @@ describe('satın alma karar onayı ucu (gerçek PostgreSQL)', () => {
     const taslak = tamam<Talep>(await istek(c.sa, 'POST', '/satin-alma-talepleri/ac', yeniTalep()));
     assert.equal((await karar(c.mudur, taslak, 'onay')).statusCode, 422);
     assert.equal((await acilisTalebi(t.id)).onaylar.length, 0);
+  });
+
+  test('kararı olan ama onayda olmayan ve onayda olup kararı olmayan talepte sıra dışı; onay yazılmaz', async () => {
+    const { deg, e } = await degerlendirmede();
+    const kararli = tamam<Talep>(await kaydet(c.sa, { ...govde(deg), teklifler: e.teklifler, karar: kararGovdesi(e) }));
+    assert.equal(kararli.durum, 'degerlendirme');
+    assert.notEqual(kararli.karar, null);
+    const r = await karar(c.mudur, kararli, 'onay');
+    assert.equal(r.statusCode, 422, r.body);
+    assert.match(r.body, new RegExp(ILETILER.kararOnayiSirasi));
+    assert.equal(await onaySayisi(kararli.id), 0);
+    // Kararı olmadan onaya gönderilmiş talepte de onaylanacak fiyat yoktur.
+    const { deg: d2, e: e2 } = await degerlendirmede();
+    const kararsiz = tamam<Talep>(await kaydet(c.sa, { ...govde(d2), durum: 'onayda', teklifler: e2.teklifler, karar: null }));
+    assert.deepEqual([kararsiz.durum, kararsiz.karar], ['onayda', null]);
+    const r2 = await karar(c.mudur, kararsiz, 'onay');
+    assert.equal(r2.statusCode, 422, r2.body);
+    assert.equal(await onaySayisi(kararsiz.id), 0);
+  });
+
+  test('bölünmüş kararda değerlendirme kararın bütün tedarikçilerini, kayıtsız tedarikçiyi yazılı adıyla verir', async () => {
+    const t = await onaydaTalep(c.sa, (k) => {
+      const a = teklif(k, firmaA, 'ORN Tedarik A');
+      const b = teklif(k, firmaB, 'ORN Tedarik B', '11');
+      const x = teklif(k, null, 'ORN Kayıtsız Tedarik', '13');
+      return { teklifler: [a, b, x], karar: { mod: 'bolunmus', teklifId: null, bolunme: [{ kalemId: k[0]!.id, teklifId: b.id }, { kalemId: k[1]!.id, teklifId: x.id }] } };
+    });
+    const d = tamam<DegerlendirmeCevabi>(await istek(c.mudur, 'GET', `/satin-alma-talepleri/${t.id}/degerlendirme`));
+    assert.deepEqual([...(d.karar?.firmalar ?? [])].sort(), ['ORN Kayıtsız Tedarik', 'ORN Tedarik B']);
+  });
+
+  test('dört göz: talebi açan onaylayan bu uçtan onaylayamaz, vekili de; vekil başka talepte verenin adına onaylar', async () => {
+    const kendi = await onaydaTalep(c.mudur);
+    const r = await karar(c.mudur, kendi, 'onay');
+    assert.equal(r.statusCode, 403, r.body);
+    assert.match(r.body, new RegExp(ILETILER.dortGozTalepEden));
+    const v = await karar(c.vekil, kendi, 'onay');
+    assert.equal(v.statusCode, 403, v.body);
+    assert.equal(await onaySayisi(kendi.id), 0);
+    const t = await onaydaTalep();
+    const sonra = tamam<Talep>(await karar(c.vekil, t, 'onay'));
+    assert.deepEqual([sonra.onaylar.at(-1)?.kisiId, sonra.onaylar.at(-1)?.vekaletenAdi], [kisi.vekil, 'ORN mudur']);
   });
 });
