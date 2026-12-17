@@ -1,13 +1,15 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { SonIslem, SonIslemlerimCevabi, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { AcilirBolum, DurumKutusu, Dugme, Rozet, Secim, Simge, useOkutmaGecmisi, type RozetTonu } from '../../ortak/arayuz/index.ts';
+import type { KonumlarCevabi, SonIslem, SonIslemlerimCevabi, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { AcilirBolum, DurumKutusu, Dugme, Girdi, Rozet, Simge, useOkutmaGecmisi, type RozetTonu } from '../../ortak/arayuz/index.ts';
+import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { okutmaSesiAcik } from '../../ortak/arayuz/okutma-geribildirimi.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { TESLIM_KUTUSU } from './is-malzeme-durumu.ts';
 import { miktarMetni, zamanMetni } from './gorunum.ts';
 import { hataMetni, useStokKomutu } from './ortak.tsx';
 import type { OkutHedefi } from './okut-akisi.ts';
+import { OkutSecici } from './OkutSecici.tsx';
 
 // 3085: okutmadan sonrası her an üç soruya cevap verir: ne okuttum, şimdi ne yapabilirim, az önce ne yaptım ve sonucu ne.
 
@@ -177,34 +179,67 @@ export function KonumSatiri({ kutu, istasyonId, sec, depocu }: { kutu: TeslimKut
       </p>
     );
   }
-  const secenekler = [{ deger: '', baslik: depocu ? 'Depo' : 'Konumu seçin' }, ...kutu.istasyonlar.map((x) => ({ deger: String(x.id), baslik: `${x.ad} (${x.kod})` }))];
+  const secenekler = [...(depocu ? [{ deger: '0', baslik: 'Depo', grup: 'Depo' }] : []), ...kutu.istasyonlar.map((x) => ({ deger: String(x.id), baslik: x.ad, alt: x.kod, grup: 'İstasyon' }))];
   return (
     <div className="tc-stok-konum-satiri">
-      <Simge ad="pin" />
-      <Secim etiket="Konum" secenekler={secenekler} value={String(istasyonId ?? '')}
-        onChange={(o) => { const n = Number(o.target.value); sec(n > 0 ? n : null); setAcik(false); }} />
+      <OkutSecici etiket="Konum" bos="Konumu seçin" secenekler={secenekler} deger={String(istasyonId ?? (depocu && metin !== null ? 0 : ''))}
+        sec={(v) => { const n = Number(v); sec(n > 0 ? n : null); setAcik(false); }} />
     </div>
   );
 }
 
-// Listeden seç (kullanıcı 06:31Z): okutmadan bırakılacak yer; seçilen yer okutulmuş gibi bırakmayı açar.
-export function HedefListesi({ kutu, sec, kapat }: { kutu: TeslimKutusuCevabi; sec: (h: OkutHedefi) => void; kapat: () => void }) {
+// Listeden seç (kullanıcı 06:31Z): okutmadan bırakılacak yer; seçilen yer okutulmuş gibi bırakmayı açar. 4593: raf gözleri de
+// aranır (Konumlar'ın okuma ucu); `tur` listeyi tek hedef türüne daraltır (Rafa koy, İstasyona ver).
+export type HedefTuru = 'hepsi' | 'raf' | 'istasyon';
+export function HedefListesi({ kutu, sec, kapat, tur = 'hepsi' }: { kutu: TeslimKutusuCevabi; sec: (h: OkutHedefi) => void; kapat: () => void; tur?: HedefTuru }) {
   const grup = (baslik: string, ogeler: ReactNode[]) => (ogeler.length === 0 ? null : (
-    <div className="tc-stok-hedef-grup"><span className="tc-stok-not">{baslik}</span><div className="tc-stok-hedef-dugmeler">{ogeler}</div></div>
+    <div className="tc-stok-hedef-grup"><h4 className="tc-stok-tsec-grup">{baslik}</h4><div className="tc-stok-hedef-dugmeler">{ogeler}</div></div>
   ));
+  const satir = (anahtar: string, simge: SimgeAdi, ad: string, alt: string | null, h: OkutHedefi) => (
+    <button key={anahtar} type="button" className="tc-stok-tsec-satir" onClick={() => sec(h)}>
+      <Simge ad={simge} /><span><strong>{ad}</strong>{alt && <small>{alt}</small>}</span>
+    </button>
+  );
   return (
     <section className="tc-stok-hedef-listesi" aria-label="Bırakılacak yeri seç">
       <div className="tc-stok-bolum-bas">
-        <h3 className="tc-stok-teslim-baslik">Nereye bırakılacak?</h3>
+        <h3 className="tc-stok-teslim-baslik">{tur === 'raf' ? 'Hangi rafa?' : tur === 'istasyon' ? 'Hangi istasyona?' : 'Nereye bırakılacak?'}</h3>
         <Dugme simge="x" aria-label="Listeyi kapat" onClick={kapat} />
       </div>
-      {grup('Depo', kutu.depoKonumlari.map((k) => (
-        <Dugme key={`k${k.id}`} simge="box" onClick={() => sec({ konumId: k.id, kod: k.kod, ad: k.ad, tur: 'raf_gozu', istasyonId: null })}>{k.ad ?? k.kod}</Dugme>)))}
-      {grup('Ara alan', kutu.araAlanlar.map((k) => (
-        <Dugme key={`a${k.id}`} simge="pin" onClick={() => sec({ konumId: k.id, kod: k.kod, ad: k.ad, tur: 'ara_alan', istasyonId: null })}>{k.ad ?? k.kod}</Dugme>)))}
-      {grup('İstasyon', kutu.hedefIstasyonlar.map((x) => (
-        <Dugme key={`i${x.id}`} simge="cpu" onClick={() => sec({ konumId: 0, kod: x.kod, ad: x.ad, tur: 'istasyon', istasyonId: x.id })}>{x.ad}</Dugme>)))}
+      {tur !== 'istasyon' && <RafAra sec={sec} />}
+      {tur !== 'istasyon' && grup('Depo', kutu.depoKonumlari.map((k) => satir(`k${k.id}`, 'box', k.ad ?? k.kod, k.ad ? k.kod : null, { konumId: k.id, kod: k.kod, ad: k.ad, tur: 'raf_gozu', istasyonId: null })))}
+      {tur === 'hepsi' && grup('Ara alan', kutu.araAlanlar.map((k) => satir(`a${k.id}`, 'pin', k.ad ?? k.kod, k.ad ? k.kod : null, { konumId: k.id, kod: k.kod, ad: k.ad, tur: 'ara_alan', istasyonId: null })))}
+      {tur !== 'raf' && grup('İstasyon', kutu.hedefIstasyonlar.map((x) => satir(`i${x.id}`, 'cpu', x.ad, x.kod, { konumId: 0, kod: x.kod, ad: x.ad, tur: 'istasyon', istasyonId: x.id })))}
     </section>
+  );
+}
+
+// Raf gözü: yazdıkça aranır (kod ya da ad); seçilen göz okutulmuş gibi bırakılır.
+function RafAra({ sec }: { sec: (h: OkutHedefi) => void }) {
+  const [ara, setAra] = useState('');
+  const m = ara.trim();
+  const l = useQuery({
+    queryKey: ['stok', 'okut-raf-ara', m],
+    queryFn: () => api.get<KonumlarCevabi>(`/stok/konumlar?tur=raf_gozu&sayfaBoyu=20&metin=${encodeURIComponent(m)}`),
+    enabled: m.length > 0,
+  });
+  return (
+    <div className="tc-stok-hedef-grup">
+      <h4 className="tc-stok-tsec-grup">Raf gözü</h4>
+      <Girdi etiket="Raf gözü ara" type="search" value={ara} onChange={(o) => setAra(o.target.value)} placeholder="Göz kodu yaz ya da gözün etiketini okut" />
+      {m.length > 0 && (l.isPending ? <DurumKutusu durum="yukleniyor" />
+        : l.isError ? <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{hataMetni(l.error)}</p>
+        : l.data.satirlar.length === 0 ? <p className="tc-stok-not">Eşleşen göz yok.</p>
+        : (
+          <div className="tc-stok-hedef-dugmeler">
+            {l.data.satirlar.map((k) => (
+              <button key={k.id} type="button" className="tc-stok-tsec-satir" onClick={() => sec({ konumId: k.id, kod: k.kod, ad: k.ad, tur: 'raf_gozu', istasyonId: null })}>
+                <Simge ad="box" /><span><strong>{k.kod}</strong>{k.ad && <small>{k.ad}</small>}</span>
+              </button>
+            ))}
+          </div>
+        ))}
+    </div>
   );
 }
 
