@@ -225,6 +225,22 @@ describe('satin-alma talep onayı 4420 E1 (gerçek PostgreSQL)', () => {
     }
   });
 
+  test('4577: Talepler listesi ipucu: kendiOnaylayamaz açan ve talep edende ayar açıkken true, kapalıyken false; başkasında hep false', async () => {
+    await ayar(true);
+    const t = await ac('mudur', 'mudur2');
+    // Alan yalnız kişinin kendi satırında gelir; yoksa ipucu yok sayılır.
+    const satir = async (kim: string) => ({ kendiOnaylayamaz:
+      tamam<{ talepler: Talebim[] }>(await istek(c[kim]!, 'GET', '/satin-alma-taleplerim?sinir=500&kapsam=hepsi')).talepler.find((x) => x.id === t.id)!.kendiOnaylayamaz === true });
+    try {
+      await dortGoz(true);
+      assert.deepEqual([(await satir('mudur')).kendiOnaylayamaz, (await satir('mudur2')).kendiOnaylayamaz, (await satir('mudur3')).kendiOnaylayamaz], [true, true, false]);
+      await dortGoz(false);
+      assert.deepEqual([(await satir('mudur')).kendiOnaylayamaz, (await satir('mudur2')).kendiOnaylayamaz, (await satir('mudur3')).kendiOnaylayamaz], [false, false, false]);
+    } finally {
+      await dortGoz(true);
+    }
+  });
+
   test('4577: vekaletli talep onayı da ayara bağlı: kapalıyken veren ya da vekil talep edenlerdense onaylar (dört gözsüz); açıkken ret', async () => {
     await ayar(true);
     await dortGoz(false);

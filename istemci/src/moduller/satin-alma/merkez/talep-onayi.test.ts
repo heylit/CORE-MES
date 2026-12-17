@@ -87,6 +87,17 @@ describe('4420 talep onayı: Onaylar ekranı', () => {
     expect(rk.textContent).toContain('talep sahibinde düzeltiliyor');
   });
 
+  it('4577: onay ekranı ayarı izler: dört göz kapalıyken açan kendi talebinde Onayla görür, açıkken görmez', () => {
+    const r = talep('a');
+    kur([r], '3');
+    S.settings = { ...DEFAULT_SETTINGS, approvalLimits: [{ max: null, role: 'Genel müdür' }], dortGoz: false };
+    bump();
+    expect(ciz(viewApproval(r)).querySelector('[data-act="talep-onayla"]')).not.toBeNull();
+    S.settings = { ...DEFAULT_SETTINGS, approvalLimits: [{ max: null, role: 'Genel müdür' }], dortGoz: true };
+    bump();
+    expect(ciz(viewApproval(r)).querySelector('[data-act="talep-onayla"]')).toBeNull();
+  });
+
   it('Reddet notsuz gönderilmez; notla ve Onayla uca sonuçla gider; onay işlemi yoksa hiç gitmez', () => {
     const r = talep('a');
     kur([r]);
