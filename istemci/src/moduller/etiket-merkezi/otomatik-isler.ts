@@ -33,7 +33,7 @@ export const OTOMATIK_ISLER: readonly OtomatikIs[] = [
     ekranlar: [{ ad: 'Stok · Konumlar', yol: '/stok/konumlar' }, { ad: 'Raf matrisi, zemin ızgarası', yol: '/stok' }],
   },
   {
-    anahtar: 'malzeme', olay: 'Malzeme kartı', tur: 'malzeme', kopya: '1', basilacaklar: false, tekDokunus: 'evet',
+    anahtar: 'malzeme', olay: 'Malzeme kodu etiketi (raf, kutu)', tur: 'malzeme', kopya: '1', basilacaklar: false, tekDokunus: 'evet',
     ekranlar: [{ ad: 'Stok · Malzemeler', yol: '/stok/malzemeler' }, { ad: 'Hızlı işlem', yol: '/stok' }],
   },
   // 4404 D5, 4595 a: sahada malzeme etiketi dolaşır; refakat kaydı teslimle açılır, kâğıdı basılmaz, Basılacaklar'da bekler. Kâğıt
