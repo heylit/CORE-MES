@@ -191,4 +191,49 @@ describe('açılış sayımı ekranı (4596 B)', () => {
     expect(await screen.findByText(/2 palet ORN-0001 kartına geçti \(2 stoğa girdi\)/)).toBeTruthy();
     expect(istekler.filter((i) => i.yol === '/stok/acilis-taslak-kartlari/8/birlestir').map((i) => i.govde)).toEqual([{ hedefMalzemeId: 7 }]);
   });
+  it('M8: sayan tekrar sayılacak paleti kayıtlı miktarı görmeden sayar; onaylayan iki sayıyı görüp seçer ve paleti tekrar saydırır', async () => {
+    const TEKRAR = { id: 31, satirId: 1, lotNo: 'LT-000001', paletNo: 1, konumKod: 'ORN-A01', malzemeId: 7, malzemeKod: 'ORN-0001', malzemeAd: 'ORN mil', birim: 'kg' };
+    const sayanIstekleri = sunucuKur(DEPOCU, {
+      'GET /stok/acilis-sayimlari': () => json(200, { oturumlar: [OTURUM] }),
+      'GET /stok/acilis-sayimlari/3': () => json(200, { oturum: OTURUM, satirlar: [satir({ miktar: null, tekrar: 'bekliyor' })] }),
+      'GET /stok/acilis-sayimlari/3/tekrarlar': () => json(200, { tekrarlar: [{ ...TEKRAR, durum: 'bekliyor', ilk: null, ikinci: null, ilkSayanAd: null, sayanAd: null }] }),
+      'POST /stok/acilis-tekrarlari/31/say': () => json(200, { tekrarlar: [], esit: false, farkHareketi: null }),
+    });
+    ac('/stok/acilis-sayimi');
+    expect(await screen.findByText('Tekrar sayılacak paletler')).toBeTruthy();
+    expect(screen.getByText('Tekrar sayımda')).toBeTruthy();
+    expect(screen.queryByText(/120/)).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Tekrar saydır' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Say' }));
+    const p1 = await screen.findByRole('dialog');
+    fireEvent.change(within(p1).getByRole('textbox', { name: /Sayılan miktar/ }), { target: { value: '12,5' } });
+    fireEvent.click(within(p1).getByRole('button', { name: 'Kaydet' }));
+    expect(await screen.findByText(/sayınız kaydedildi; onaylayan karar verecek/)).toBeTruthy();
+    expect(sayanIstekleri.filter((i) => i.yol === '/stok/acilis-tekrarlari/31/say').map((i) => i.govde)).toEqual([{ miktar: '12.5' }]);
+    cleanup();
+    const istekler = sunucuKur(ONAYLAYAN, {
+      'GET /stok/acilis-sayimlari': () => json(200, { oturumlar: [OTURUM] }),
+      'GET /stok/acilis-sayimlari/3': () => json(200, { oturum: OTURUM, satirlar: [satir({ tekrar: 'karar' }), satir({ id: 5, lotNo: 'LT-000005', paletNo: 4 })] }),
+      'GET /stok/acilis-sayimlari/3/tekrarlar': () => json(200, { tekrarlar: [{ ...TEKRAR, durum: 'karar', ilk: '120', ikinci: '12.5', ilkSayanAd: 'Deneme Depocu', sayanAd: 'Deneme Müdür' }] }),
+      'POST /stok/acilis-tekrarlari/31/karar': () => json(200, { tekrarlar: [], esit: null, farkHareketi: true }),
+      'POST /stok/acilis-sayimi-satirlari/5/tekrar-say': () => json(200, { tekrarlar: [], esit: null, farkHareketi: null }),
+    });
+    ac('/stok/acilis-sayimi');
+    expect(await screen.findByText('Tekrar sayım')).toBeTruthy();
+    expect(screen.getByText(/120 kg · 12,5 kg/)).toBeTruthy();
+    expect(screen.getByText('Tekrar sayıldı, karar bekliyor')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Karar ver' }));
+    const p2 = await screen.findByRole('dialog');
+    fireEvent.click(within(p2).getByRole('button', { name: 'Kaydet' }));
+    expect(within(p2).getByText('Doğru sayıyı seçin.')).toBeTruthy();
+    fireEvent.change(within(p2).getByRole('combobox', { name: /Doğru sayı/ }), { target: { value: 'ikinci' } });
+    fireEvent.click(within(p2).getByRole('button', { name: 'Kaydet' }));
+    expect(await screen.findByText(/LT-000001: miktar 12,5 kg oldu; fark stoğa yazıldı/)).toBeTruthy();
+    expect(istekler.filter((i) => i.yol === '/stok/acilis-tekrarlari/31/karar').map((i) => i.govde)).toEqual([{ secim: 'ikinci' }]);
+    // Tekrar sayımı açık palette menüde "Tekrar saydır" yok; öteki palette var.
+    fireEvent.click(screen.getByRole('button', { name: 'LT-000005: diğer işlemler' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Tekrar saydır' }));
+    expect(await screen.findByText(/LT-000005 tekrar sayılacak/)).toBeTruthy();
+    expect(istekler.some((i) => i.yol === '/stok/acilis-sayimi-satirlari/5/tekrar-say')).toBe(true);
+  });
 });
