@@ -22,7 +22,7 @@ import { SABIT_HURDA_KODLARI, hurdaNedenleriniListele } from '../durus-nedenleri
 import { firmaAra, firmaOzetleri, karneOlayiYaz } from '../musteri-tedarikci/disari.ts';
 import { aktifIstasyonlar, istasyonAdlari, istasyonKisiAtamalari, istasyonlar, makineGetir, operasyonTipleri } from '../istasyonlar/disari.ts';
 import { EMIR_TURU_ADLARI, PARTI_ROTASI_GECERSIZ } from '#paylasilan/sozlesme/emir-turleri.ts';
-import { kisiAdlari } from '../kisiler/disari.ts';
+import { kisiAdlari, kisiSecenekleri } from '../kisiler/disari.ts';
 import { dosyaTutamagi, denetimSatiri } from '../dosya/disari.ts';
 import type { DenetimSecimi } from '#cekirdek/uc.ts';
 import type { MuayeneBelgeBaglaGovdesi, MuayeneBelgeleriCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -1154,7 +1154,7 @@ export async function adimKaynagi(db: Db, kullanici: Kullanici, id: number, opNo
   await kaynagiYaz(db, e, isEmri, kaynak);
 }
 
-// 4549: aday kaynaklar bütün liste olarak yazılır; kalan adayın süresi korunur, yeni aday süresiz (iş emrinin süresini alır) girer.
+// 4549: aday kaynaklar bütün liste olarak yazılır; kalan adayın süresi korunur, yeni aday iş emrinin bugünkü süresiyle girer.
 // Terminal ve SmartES gönderimi iş emri değişti olayıyla yenilenir.
 export async function adimAdaylari(db: Db, kullanici: Kullanici, id: number, opNo: number, adaylar: readonly AtanabilirKaynak[], surum: number): Promise<void> {
   const kisiId = islemDenetle(kullanici, ['uretim-emirleri.duzenle']);
@@ -1167,16 +1167,48 @@ export async function adimAdaylari(db: Db, kullanici: Kullanici, id: number, opN
   const ihlal = adayListesiIhlali({ durum: isEmri.durum, kaynakTuru: kaynakTuru(isEmri), birincil: isEmri, adaylar });
   if (ihlal !== null) throw ihlal === ADAY_BIRINCIL ? dogrulama(ihlal, 'adaylar') : cakisma(ihlal);
   for (const a of adaylar) await kaynakCoz(db, a);
+  // Pasif kişi aday olmaz (makinede kaynakCoz aktifliği zaten denetler).
+  if (adaylar.some((a) => a.tur === 'kisi')) {
+    const etkin = new Set((await kisiSecenekleri(db)).map((k) => k.id));
+    if (adaylar.some((a) => a.tur === 'kisi' && !etkin.has(a.id))) throw dogrulama(KAYNAK_YOK, 'adaylar');
+  }
   const anahtar = (k: { makineId: number | null; kisiId: number | null }) => (k.makineId !== null ? `makine:${String(k.makineId)}` : `kisi:${String(k.kisiId)}`);
   const yeni = new Map(adaylar.map((a) => [`${a.tur}:${String(a.id)}`, a]));
   const mevcut = await s.adaylariGetir(db, [isEmri.id]);
   for (const m of mevcut) if (!yeni.has(anahtar(m))) await s.adaySil(db, isEmri.id, m);
   const kalan = new Set(mevcut.map(anahtar));
   for (const [k, a] of yeni) {
-    if (!kalan.has(k)) await s.adayEkle(db, isEmri.id, { makineId: a.tur === 'makine' ? a.id : null, kisiId: a.tur === 'kisi' ? a.id : null, ayarSuresiDk: null, birimSureDk: null });
+    // Yeni adayın süresi iş emrininkidir: aday birincil olunca (takas) iş emrinin süresi boşalmaz.
+    if (!kalan.has(k)) {
+      await s.adayEkle(db, isEmri.id, {
+        makineId: a.tur === 'makine' ? a.id : null, kisiId: a.tur === 'kisi' ? a.id : null, ayarSuresiDk: isEmri.ayarSuresiDk, birimSureDk: isEmri.birimSureDk,
+      });
+    }
   }
   await s.emirSurumuArttir(db, id);
   await isEmirleriDegistiBildir(db, { uretimEmriId: id, kisiId });
+}
+
+export const adaylariOku = (db: Db, isEmriIdleri: readonly number[]): Promise<s.AdaySatiri[]> => s.adaylariGetir(db, isEmriIdleri);
+
+// 4549 D3: bekleyen iş emri birincil makinesinde değil de aynı istasyondaki bir aday makinede başlatılırsa o makine birincil olur (süre takası
+// kaynagiYaz'daki gibi, eski birincil adaya geçer). Başlatma emir kilidi altındadır; ikinci aday ADIM_BASLAMIS alır. Değişim iş emri değişiklik
+// defterine (eski ve yeni makine, süre) tetikle yazılır. Başka istasyondaki aday plan seçeneğidir: burada birincil olmaz.
+export async function adayMakinedeBaslarsaBirincilYap(db: Db, kisiId: number, isEmri: IsEmriSatiri, makineler: readonly number[]): Promise<boolean> {
+  const yeni = makineler[0];
+  if (yeni === undefined || isEmri.durum !== 'bekliyor' || isEmri.makineId === null || fasonMu(isEmri) || makineler.includes(isEmri.makineId)) return false;
+  const adaylar = await s.adaylariGetir(db, [isEmri.id]);
+  if (!adaylar.some((a) => a.makineId === yeni)) return false;
+  const m = await makineGetir(db, yeni);
+  if (m === null || m.istasyonId === null || m.istasyonId !== isEmri.istasyonId) return false;
+  const k = { makineId: yeni, kisiId: null, istasyonId: isEmri.istasyonId };
+  const takas = kaynakSuresi(isEmri, k, adaylar);
+  if (takas === null || (await s.isEmriKaynagiYaz(db, isEmri.id, k, null, takas.sure)) === null) return false;
+  await s.adaySil(db, isEmri.id, takas.cikanAday);
+  if (takas.girenAday !== null) await s.adayEkle(db, isEmri.id, takas.girenAday);
+  // Plan yerleşimi ve SmartES gönderimi yeni birincili görsün (Risk D3 c).
+  await isEmirleriDegistiBildir(db, { uretimEmriId: isEmri.uretimEmriId, kisiId });
+  return true;
 }
 
 // UE5, P3: planın yerleşimi iş emrine makine ya da kişi yazar. Planı canlıya alan da yazar (kullanıcı kararı, kart #262).

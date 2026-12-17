@@ -1417,6 +1417,7 @@ export interface SatinAlmaUclari {
   'POST /satin-alma-talepleri/:id/parcali-onaya-gonder': { govde: z.input<typeof parcaliOnayaGonderGovdesi>; cevap: ParcaliOnayaGonderCevabi };
   'POST /satin-alma-talepleri/:id/siparis-onerisi-karari': { govde: z.input<typeof siparisOnerisiKararGovdesi>; cevap: Talep };
   'POST /satin-alma-talepleri/:id/talep-onayi': { govde: z.input<typeof talepOnayiKararGovdesi>; cevap: Talep };
+  'POST /satin-alma-talepleri/:id/karar-onayi': { govde: z.input<typeof talepOnayiKararGovdesi>; cevap: Talep };
   'POST /satin-alma-talepleri/:id/form-kalemleri': { govde: z.input<typeof kalemFormBilgileriGovdesi>; cevap: Talep };
   'POST /satin-alma-talepleri/:id/onaya-gonder': { govde: z.input<typeof onayaGonderGovdesi>; cevap: Talep };
   'POST /satin-alma-talepleri/:id/siparis-degistir': { govde: z.input<typeof siparisDegistirGovdesi>; cevap: Talep };
@@ -1518,7 +1519,8 @@ export const degerlendirmeCevabi = z.object({
     onerilir: z.boolean(),
   }).nullable(),
   // Verilmiş kararın tutarı ve onay limitindeki basamağı (1095 b: bilgi); karar yoksa ya da tutar hesaplanamıyorsa boş.
-  karar: z.object({ tlToplam: ondalikMetinSemasi, bugunkuDeger: ondalikMetinSemasi, basamak: z.string().nullable() }).nullable(),
+  // 4557: kararın seçtiği tedarikçilerin adı (bölünmüş kararda birden çok); Talepler tablosundaki fiyat onayı penceresi gösterir. Eski sunucu göndermez.
+  karar: z.object({ tlToplam: ondalikMetinSemasi, bugunkuDeger: ondalikMetinSemasi, basamak: z.string().nullable(), firmalar: z.array(z.string()).optional() }).nullable(),
 });
 export type DegerlendirmeCevabi = z.output<typeof degerlendirmeCevabi>;
 

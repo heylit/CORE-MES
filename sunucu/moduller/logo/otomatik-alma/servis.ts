@@ -9,6 +9,11 @@ import {
 import { ayarSonlari, sistemAyariOku } from '../../ayarlar/disari.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
+import { logoCarisiOlanFirmalar } from '../../musteri-tedarikci/disari.ts';
+import { kartlar } from '../logodan-alma.ts';
+
+// Firma eksiği iletisi (satış ve satın alma kuralları, eski kayıtlardaki metin dahil) bu parçayı taşır.
+const firmaYokMu = (n: string, cari: string): boolean => n.includes(`CORE'da yok (Logo cari ${cari})`);
 import type { KopruIstemcisi } from '../kopru.ts';
 import type { TxAcan } from '../servis.ts';
 import { BEKLEME_NEDENLERI } from '../servis.ts';
@@ -403,8 +408,19 @@ export async function aynaListesi(
   const acan = (await anahtarlar(db)).get(tur);
   const ilkGun = acan?.acik !== true || acan.zaman == null ? null : tesisGunu(new Date(acan.zaman));
   const { satirlar, toplam } = await s.alinamayanSayfasi(db, tur, { limit: a.sayfaBoyu, atla: (a.sayfa - 1) * a.sayfaBoyu });
+  // 4552: carinin CORE'daki firması o anki bağdan okunur; satır firmayı alınca ya da eşleyince bir sonraki turu beklemeden düzelir.
+  const firmalar = await logoCarisiOlanFirmalar(db, satirlar.flatMap((x) => (x.cariKodu === null ? [] : [x.cariKodu])));
+  // Satış siparişi içeriği kalem adı taşımaz: adsız kalemde CORE kartının adı gösterilir (kart yoksa boş kalır).
+  const adsiz = satirlar.flatMap((x) => x.satirlar.flatMap((k) => (k.ad === null && k.kod !== null ? [k.kod] : [])));
+  const kartAdlari = adsiz.length === 0 ? new Map<string, { ad: string | null }>() : await kartlar(db, adsiz);
   return {
-    satirlar: satirlar.map((x) => ({ ...fiyatSuz(x, a.fiyatGorur), gecmis: ilkGun !== null && x.tarih < ilkGun })),
+    satirlar: satirlar.map((x) => {
+      const f = x.cariKodu === null ? undefined : firmalar.get(x.cariKodu.trim().toUpperCase());
+      const y = { ...x, satirlar: x.satirlar.map((k) => (k.ad === null && k.kod !== null ? { ...k, ad: kartAdlari.get(k.kod)?.ad ?? null } : k)) };
+      // Firma alınınca "CORE'da yok" nedeni sonraki turu beklemeden düşer (kayıt o turda değerlendirilir).
+      const z = f === undefined || x.cariKodu === null ? y : { ...y, nedenler: y.nedenler.filter((n) => !firmaYokMu(n, x.cariKodu ?? '')) };
+      return { ...fiyatSuz(z, a.fiyatGorur), gecmis: ilkGun !== null && x.tarih < ilkGun, coreFirma: f === undefined ? null : { id: f.id, ad: f.ad } };
+    }),
     toplam, sayfa: a.sayfa, sayfaBoyu: a.sayfaBoyu,
   };
 }

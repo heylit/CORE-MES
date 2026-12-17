@@ -1,4 +1,4 @@
-import { useState, type ComponentType, type ReactNode } from 'react';
+import { Suspense, useState, type ComponentType, type ReactNode } from 'react';
 
 // 4515 D4 (4508 ile ortak): firma aramalarının "Logo'da" satırları ve Logo'dan alma penceresi müşteri-tedarikçi modülündedir. Aramayı kullanan
 // modüllerin bir kısmı onu ithal edemez (kat kuralı, ADR 0006: siparisler aynı kattadır); parçalar açılışta buraya kurulur (main.tsx).
@@ -17,7 +17,10 @@ export interface FirmaLogoParcalari {
   // Yalnız CORE'da olmayan ve alınabilen cariler; Logo bağlı değilse ya da kişi firma yazamıyorsa liste boş, ileti dolu.
   useArama: (metin: string) => { secenekler: readonly LogoCariSecenegi[]; ileti: string | null; araniyor: boolean };
   AlmaPenceresi: ComponentType<FirmaLogoAlmaOzellikleri>;
+  // 4552: Logo'dan gelen belgede CORE'da olmayan cari için "CORE'a al" ve "Eşleştir"; yazamayan kişide çizilmez.
+  CariEylemleri?: ComponentType<FirmaLogoCariEylemOzellikleri>;
 }
+export interface FirmaLogoCariEylemOzellikleri { kod: string; tur: FirmaAramaTuru; bitti?: (f: AlinanFirma) => void }
 
 const BOS = { secenekler: [] as const, ileti: null, araniyor: false };
 const bosArama = () => BOS;
@@ -45,4 +48,11 @@ export function useFirmaLogoSecimi(metin: string, o: { tur: FirmaAramaTuru; alin
       <Pencere secenek={alinan} tur={o.tur} kapat={() => { alinanYaz(null); }} alindi={(f) => { alinanYaz(null); o.alindiSonra(f); }} />
     ),
   };
+}
+
+// 4552: Logo cari kodu taşıyan satırdaki eylemler; parçalar kurulmamışsa (testte, başka giriş noktasında) hiçbir şey çizilmez.
+export function FirmaLogoCariEylemleri(o: FirmaLogoCariEylemOzellikleri): ReactNode {
+  const E = parcalar?.CariEylemleri;
+  if (E === undefined) return null;
+  return <Suspense fallback={null}><E {...o} /></Suspense>;
 }

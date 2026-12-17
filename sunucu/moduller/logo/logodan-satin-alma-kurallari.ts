@@ -65,7 +65,7 @@ export interface SatinAlmaSonucu {
 
 export const LOGODAN_SATIN_ALMA_ILETILERI = {
   cariYok: 'Siparişte Logo cari kodu yok.',
-  firmaYok: (cari: string) => `Tedarikçi CORE'da yok (Logo cari ${cari}). Müşteri-Tedarikçi'den Logo'dan alın.`,
+  firmaYok: (cari: string) => `Tedarikçi CORE'da yok (Logo cari ${cari}). CORE'a alın ya da CORE'daki firmayla eşleştirin.`,
   firmaPasif: (ad: string) => `Tedarikçi ${ad} CORE'da pasif.`,
   noYok: 'Siparişin Logo fiş numarası yok.',
   para: (tur: number) => `Logo döviz türü ${tur} CORE'da karşılıksız (yalnız TL, USD, EUR).`,

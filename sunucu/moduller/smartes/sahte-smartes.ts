@@ -99,6 +99,14 @@ export const SERVIS_IS_EMRI_ADLARI: readonly string[] = [
 // Canlı WSDL sırası (4536).
 export const SERVIS_NUMARA_ADLARI: readonly string[] = ['WorkOrderNo', 'WorkstationCode', 'StockNo', 'OperationCode', 'NewWorkOrderNo', 'ErpID'];
 
+// 4566: canlı WSDL'deki okuma adları (17.12 hazırlık çıktısı). Kodun listesinden kurulmaz: ad yanlışı testte de görünsün.
+export const SERVIS_OKUMA_ADLARI: Readonly<Record<string, readonly string[]>> = {
+  DownTimeStatusListWithoutWorkOrder: ['StartDatetime', 'EndDatetime', 'IncludeActives'],
+  AlarmsList: ['MachineID', 'StartDateTime', 'EndDateTime'],
+  OEEReport: ['StartDate', 'EndDate', 'MachineIDs'],
+  PartsCycleTimesList: ['StockNo', 'OperationCode', 'MachineCode', 'StartDate', 'EndDate', 'WorkStationCode'],
+};
+
 export function faultMetni(ileti: string): string {
   return zarf(`<soap:Fault><faultcode>soap:Server</faultcode><faultstring>${xmlKacir(ileti)}</faultstring><detail/></soap:Fault>`);
 }
@@ -107,10 +115,14 @@ export async function sahteSmartesAc(): Promise<SahteSmartes> {
   const bekleyenler = new Set<ServerResponse>();
   const sahte: SahteSmartes = {
     adres: '', cagrilar: [], isleyiciler: new Map(), kapat: async () => {}, getIstekleri: 0, cagriOncesi: null, isEmirleri: new Map(),
-    wsdlParametreleri: { ...Object.fromEntries(kodParametreleri()), [IS_EMRI_METODU]: SERVIS_IS_EMRI_ADLARI, [NUMARA_METODU]: SERVIS_NUMARA_ADLARI },
+    wsdlParametreleri: {
+      ...Object.fromEntries(kodParametreleri()), ...SERVIS_OKUMA_ADLARI, [IS_EMRI_METODU]: SERVIS_IS_EMRI_ADLARI, [NUMARA_METODU]: SERVIS_NUMARA_ADLARI,
+    },
     wsdlMetotlari: [
       'ActiveMachinesList', 'AlarmsList', 'DownTimeStatusListWithoutWorkOrder', 'OperationList', 'SetErpOkRed', 'WorkOrdersCreateUpdate', NUMARA_METODU,
       'WorkOrdersStatusList',
+      // İsteğe bağlı akışlar: hesaplar (4566, canlı adlarla şema).
+      'OEEReport', 'PartsCycleTimesList',
       // İsteğe bağlı akışların metotları (kalite/ambar okuması, tanım gönderimi).
       'QualityControlStatusList', 'StockCreateUpdate', 'StocksList', 'WarehouseStatusList', 'WorkStationCreateUpdate', 'WorkStationList',
       'WsWorkordersRejectStatusList',

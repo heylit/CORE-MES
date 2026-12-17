@@ -525,8 +525,8 @@ describe('SmartES’ten gelen bilgiler ve SmartES hesapları (SME-32, SME-33)', 
 
   test('hesap okuması: belgedeki parametreler, yalnız okuma metodu, saatte bir', () => {
     const simdi = new Date('2026-11-13T08:00:00Z');
-    assert.deepEqual(hesapParametreleri('oee', simdi), [['StartDatetime', new Date('2026-11-06T08:00:00Z')], ['EndDatetime', simdi], ['MachineIDs', '']]);
-    assert.deepEqual(hesapParametreleri('cevrim', simdi).map((p) => p[0]), ['StockNo', 'OperationCode', 'MachineCode', 'StartDatetime', 'EndDatetime', 'WorkStationCode']);
+    assert.deepEqual(hesapParametreleri('oee', simdi), [['StartDate', new Date('2026-11-06T08:00:00Z')], ['EndDate', simdi], ['MachineIDs', '']]);
+    assert.deepEqual(hesapParametreleri('cevrim', simdi).map((p) => p[0]), ['StockNo', 'OperationCode', 'MachineCode', 'StartDate', 'EndDate', 'WorkStationCode']);
     for (const t of HESAP_TURLERI) assert.equal(yasakMetotMu(HESAP_METOTLARI[t]), false, t);
     assert.equal(hesapOkunmaliMi(null, simdi), true);
     assert.equal(hesapOkunmaliMi({ sonDeneme: new Date(simdi.getTime() - 59 * DK) }, simdi), false);

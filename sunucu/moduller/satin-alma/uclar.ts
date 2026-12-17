@@ -258,6 +258,12 @@ export const uclar = [
     govde: talepOnayiKararGovdesi, cevap: talepSemasi,
     isle: ({ db, kullanici, parametre, govde }) => servis.talepOnayiKarari(db, kullanici, parametre.id, govde),
   }),
+  // 4557: fiyat kararının onayı ya da reti (Talepler tablosundaki pencere); kurallar kaydet yolundakiyle aynıdır (servis).
+  uc({
+    yontem: 'POST', yol: '/satin-alma-talepleri/:id/karar-onayi', yetki: 'satin-alma.onayla', parametre: talepParametresi,
+    govde: talepOnayiKararGovdesi, cevap: talepSemasi,
+    isle: ({ db, kullanici, parametre, govde, denetimEki }) => servis.kararOnayiVer(db, kullanici, parametre.id, govde, denetimEki),
+  }),
   // 4416 a: reddedilen talep sahibince yeniden onaya gönderilir (yalnız açan ya da talep eden; servisde).
   uc({
     yontem: 'POST', yol: '/satin-alma-talepleri/:id/onaya-gonder', yetki: 'satin-alma.talep-ac', parametre: talepParametresi,

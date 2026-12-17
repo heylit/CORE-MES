@@ -15,6 +15,11 @@ export const BOS_TASLAK: GirisTaslagi = { emir: '', adim: '', makine: '', ureten
 
 export const adimBasligi = (a: { opNo: number; ad: string }): string => `OP ${String(a.opNo)} ${a.ad}`;
 
+// 4561: emir seçicide aynı emrin partileri (/1, /2) yalnız no ile ayrılmıyordu; parça ve adet başlıkta görünür. Sipariş ayrı sütundadır.
+// Arama aynı metinde yapılır (tarayıcının öneri listesi), emir no başta kalır.
+export const emirSecenekBasligi = (e: { no: string; parca: string | null; adet: number }): string =>
+  [e.no, e.parca, `${String(e.adet)} adet`].filter((x) => x !== null && x !== '').join(' · ');
+
 // "08:30" bugün; "05.12 08:30" bu yıl; "05.12.2026 08:30" tam. Saat tarayıcının saat dilimindedir. Okunamazsa null.
 export function zamanCoz(metin: string, simdi: Date): string | null {
   const m = /^\s*(?:(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?\s+)?(\d{1,2})[:.](\d{2})\s*$/.exec(metin);
