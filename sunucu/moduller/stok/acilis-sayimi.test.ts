@@ -723,8 +723,18 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
     await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = 1 WHERE malzeme_id = $1 AND konum_id = $2', [k.no, g.id]);
     const r5 = await karar(t5!.id, 'ikinci');
     assert.equal(r5.durum, 400);
-    assert.match(JSON.stringify(r5.govde), /eksiye iner/);
-    assert.equal((await istek('yonetici', 'POST', `/stok/acilis-tekrarlari/${t5!.id}/kapat`)).durum, 200);
+    assert.match(JSON.stringify(r5.govde), /Lot taşınmış ya da kullanılmış/);
+    // Artı yönde de durur: gözdeki lot kayıtlı paletin altındayken fazla eski göze yazılmaz (Risk D6b not 1).
+    const r5b = await karar(t5!.id, 'ilk');
+    assert.equal(r5b.durum, 200, 'ilk seçimi hareket yazmaz, stok koşulundan bağımsız');
+    await iste(a.satir.id);
+    const [t6] = await tekrarlar('yonetici');
+    await say(t6!.id, '20');
+    const r6 = await karar(t6!.id, 'ikinci');
+    assert.equal(r6.durum, 400);
+    assert.match(JSON.stringify(r6.govde), /Lot taşınmış ya da kullanılmış/);
+    assert.deepEqual(await gozBakiyesi(k.no, g.id), [{ lot: a.satir.lotNo, miktar: 1 }]);
+    assert.equal((await istek('yonetici', 'POST', `/stok/acilis-tekrarlari/${t6!.id}/kapat`)).durum, 200);
     assert.deepEqual(await tekrarlar('yonetici'), []);
     // Kart onayı bekleyen palet: karar yalnız satırın miktarını değiştirir; kart onaylanınca seçilen miktar stoğa girer.
     const taslak = await apiKart();
