@@ -35,12 +35,14 @@ const ACILIS = acilisCevabi.parse({
 });
 
 test.describe('4454 onay ici on tablo ve karsilastirma', () => {
-  test('Onayla ve Reddet ilk ekranda; ön tabloda talep no ve seçilen firma; karşılaştırmada iki firma, yana kaymaz; Ayrıntılar yok; notsuz ret gitmez; taşma yok', async ({ page, ag, ac }) => {
+  test('Onayla ve Reddet ilk ekranda; talep no başlıkta bir kez, ön tabloda seçilen firma; karşılaştırmada iki firma, yana kaymaz; Ayrıntılar yok; notsuz ret gitmez; taşma yok', async ({ page, ag, ac }) => {
     await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: ACILIS }));
     await ac(`/satin-alma/onaylar?talep=${ID}`);
     const on = page.locator('.sa-oi-on-panel');
     await expect(on).toBeVisible({ timeout: 20_000 });
-    await expect(on.locator('table.sa-oi-bilgi').first()).toContainText('ORN-ST-2026-4440');
+    await expect(page.locator('.sa-kimlik-no')).toHaveText('ORN-ST-2026-4440');
+    await expect(page.locator('.sa-geri-no')).toHaveCount(0);
+    await expect(on.locator('table.sa-oi-bilgi').first()).not.toContainText('ORN-ST-2026-4440');
     await expect(on.locator('table.sa-oi-bilgi').nth(1)).toContainText('ORN Tedarik A');
     const kars = page.locator('table.sa-oi-kars');
     await expect(kars.locator('thead th.sa-oi-firma')).toHaveCount(2);

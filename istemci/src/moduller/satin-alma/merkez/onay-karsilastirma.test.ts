@@ -100,7 +100,7 @@ describe('Onaylar ayrıntısı: tedarikçi kartları (3466-1)', () => {
     const sonra = ciz();
     expect(sonra.querySelector('.sa-oy-alt')).toBeNull();
     expect(sonra.querySelector('#ap-note')).toBeNull();
-    expect(sonra.querySelector('.sa-oy-gecmis')!.textContent).toContain('Onaylandı');
+    expect(sonra.querySelector('.nextline.done')!.textContent).toContain('Onaylandı');
   });
 });
 

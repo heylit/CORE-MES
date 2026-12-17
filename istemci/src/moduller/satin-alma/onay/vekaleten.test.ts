@@ -45,12 +45,12 @@ describe('4421: vekaleten eki', () => {
     expect(son?.querySelector('.job .sub')?.textContent).toContain(`${EK}: uygun`);
   });
 
-  it('onay kutusundaki geçmiş ve Onaylandı satırı vekaletli kararda eki, vekaletsizde yalnız adı yazar', () => {
+  it('Onaylandı satırı ve karar kutusundaki önceki kararlar vekaletli kararda eki, vekaletsizde yalnız adı yazar', () => {
     const k = ciz(viewApproval(talep([onay({ vekaleten: 'Deneme Müdür' })])));
-    expect(k.querySelector('.sa-oy-gecmis')?.textContent).toContain(EK);
     expect(k.querySelector('.nextline.done')?.textContent).toContain(EK);
+    const onceki = ciz(viewApproval(talep([onay({ vekaleten: 'Deneme Müdür', decision: 'rejected', note: 'vade' }), onay({ vekaleten: null })])));
+    expect(onceki.querySelector('.sa-oy-gecmis')?.textContent).toContain(EK);
     const d = ciz(viewApproval(talep([onay({ vekaleten: null })])));
-    expect(d.querySelector('.sa-oy-gecmis')?.textContent).not.toContain('vekaleten');
     expect(d.querySelector('.nextline.done')?.textContent).toContain('Deneme Vekil');
     expect(d.querySelector('.nextline.done')?.textContent).not.toContain('vekaleten');
   });
