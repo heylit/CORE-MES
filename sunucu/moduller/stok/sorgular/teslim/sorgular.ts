@@ -260,6 +260,9 @@ export const konumdanEmirTeslimleri = (db: Db, konumId: number, uretimEmriId: nu
        FROM stok_teslim t
       WHERE t.kaynak_konum_id = $1 AND t.uretim_emri_id = $2 AND t.durum IN ('yolda', 'teslim')
       GROUP BY t.malzeme_id ORDER BY t.malzeme_id`, [konumId, uretimEmriId]);
+// 4569: emrin bu konumdan yoldaki ve alınan teslimleri (teslim etiketleri), yeni önce, en çok `sinir`.
+export const konumdanEmirTeslimListesi = (db: Db, konumId: number, uretimEmriId: number, sinir: number): Promise<TeslimHam[]> =>
+  db.sorgu(`${TESLIM_SECIMI} WHERE t.kaynak_konum_id = $1 AND t.uretim_emri_id = $2 AND t.durum IN ('yolda', 'teslim') ORDER BY t.id DESC LIMIT $3`, [konumId, uretimEmriId, sinir]);
 // 4404: malzeme etiketi bekleyen teslimler: istasyona giden, yoldaki ve aralık içinde gönderilen (alınan teslimin etiketi beklemez).
 // 4570: tamamı teslimsiz üretim etiketiyle etiketli teslim beklemez (etiketi zaten basılı).
 export interface EtiketTeslimiHam { id: number; no: string; malzemeId: number; miktar: string; uretimEmriId: number | null; gonderim: string }

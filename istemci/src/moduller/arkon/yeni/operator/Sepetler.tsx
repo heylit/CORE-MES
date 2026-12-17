@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pencere, Simge } from '../../../../ortak/arayuz/index.ts';
 import { sayi as sayiYaz } from '../cekirdek/bicim.ts';
-import { CikanSepet, IstasyonSepetleri, useIsMalzemeDurumu, useIstasyonSepetiSayilari } from '../../baglanti.ts';
+import { CikanSepet, EtiketSatiri, IstasyonSepetleri, useIsMalzemeDurumu, useIstasyonSepetiSayilari } from '../../baglanti.ts';
 
 // Terminalin iki sepeti (745, karar 758 a; 317 b'nin yerine): gelen önceki istasyonun ürettiğidir (teslim al, çekme), çıkan burada
 // üretilendir (sonraki istasyona, itme). Çip iki sayıyı söyler, dokununca sepetler açılır.
@@ -90,6 +90,8 @@ export function SayacTupleri({ istasyon, emirId, urunKodu, hedef }: { istasyon: 
         { c: 'edilen', ad: 'Edildi', n: s?.edilenAdet ?? null },
         { c: 'bekleyen', ad: 'Bekliyor', n: s?.cikanAdet ?? null },
       ]} />
+      {/* 4569 a: Çıkan tüpünün altında etiket satırı; Etiketler penceresini açar. */}
+      {istasyonId !== null ? <EtiketSatiri istasyonId={istasyonId} uretimEmriId={emirId} urunKodu={urunKodu} /> : null}
       {acik && istasyonId !== null && emirId !== null ? (
         <Pencere acik kapat={() => setAcik(false)} baslik="Sepetler" tur="yan">
           <IstasyonSepetleri istasyonId={istasyonId} uretimEmriId={emirId} />
