@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import type { PlanTaslaklariCevabi, SiparisDonusumCevabi, TeklifArsivNedeni, TeklifAyrintiCevabi, TeklifDurumu, TeklifSilmeCevabi } from '#paylasilan/sozlesme/siparisler.ts';
+import type { PlanTaslaklariCevabi, SiparisAyrintisi, SiparisDonusumCevabi, TeklifArsivNedeni, TeklifAyrintiCevabi, TeklifDurumu, TeklifSilmeCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import {
   BilgiListesi, GitBaglantisi, LogoBagi, CokSatir, Dugme, DurumKutusu, Girdi, Kart, KilitliDeger, KilitliSutunNotu, OnayPenceresi, Pencere, Rozet, SayfaBasligi as TamBaslik, Secim,
   Sekmeler, Tablo, YETKI_ADI, panelKimligi, sekmeKimligi, useBildirim, type MenuOgesi, type Sekme, type Sutun, LogoRozeti, useLogoRozetleri,
@@ -10,7 +10,7 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { TeklifBelgeleri } from './RfqBelgeleri.tsx';
-import { ISKONTO_ONAY_ESIGI, PLAN_TASLAGI_GORUNUMU, TEKLIF_ARSIV_NEDENI, TEKLIF_DURUMU, belirsizSayi, bosYap, bugun, kalanGun, kdvDegeri, kdvKutuMetni, kdvSecimleri, miktarMetni, paraMetni, sayiGirdisi, tarihMetni, zamanMetni, BELIRSIZ_SAYI } from './gorunum.ts';
+import { ISKONTO_ONAY_ESIGI, PLAN_TASLAGI_GORUNUMU, SIPARIS_DURUMU, TEKLIF_ARSIV_NEDENI, TEKLIF_DURUMU, belirsizSayi, bosYap, bugun, kalanGun, kdvDegeri, kdvKutuMetni, kdvSecimleri, miktarMetni, paraMetni, sayiGirdisi, tarihMetni, zamanMetni, BELIRSIZ_SAYI } from './gorunum.ts';
 import { MalzemeSecici } from './MalzemeSecici.tsx';
 import { LogoCariHazirligi } from './LogoCariHazirligi.tsx';
 
@@ -77,6 +77,13 @@ export function TeklifAyrinti() {
     enabled: Number.isInteger(id) && id > 0,
   });
   useOnayOdagi(teklif.data !== undefined && !taslaklar.isPending);
+  // 4576 a: siparişe dönmüş teklifte kabul ancak bağlı sipariş iptalken geri alınır; pencere siparişin durumunu okuyup düğmeyi ona göre açar.
+  const bagliSiparisId = dialog === 'kabul-geri' && teklif.data?.durum === 'siparis' ? teklif.data.siparisId : null;
+  const bagliSiparis = useQuery({
+    queryKey: anahtarlar.siparis(bagliSiparisId ?? 0),
+    queryFn: () => api.get<SiparisAyrintisi>(`/siparisler/${String(bagliSiparisId)}`),
+    enabled: bagliSiparisId !== null,
+  });
 
   const yenile = (cevap: TeklifAyrintiCevabi) => {
     istemci.setQueryData(anahtarlar.teklif(id), cevap);
@@ -224,6 +231,9 @@ export function TeklifAyrinti() {
   const kilitli = <KilitliDeger yetki={YETKI_ADI.siparisFiyati} />;
 
   const notlu = NOTLU[notluMu(dialog) ? dialog : 'revizyon'];
+  const bagli = bagliSiparis.data;
+  const siparisAcik = bagli !== undefined && bagli.durum !== 'iptal';
+  const geriAlinamaz = dialog === 'kabul-geri' && t.durum === 'siparis' && (bagli === undefined || siparisAcik);
   const notOnayla = () => {
     if (!notluMu(dialog)) return;
     if (not.trim() === '') { hataYaz('Not zorunlu.'); return; }
@@ -534,17 +544,23 @@ export function TeklifAyrinti() {
         alt={(
           <>
             <Dugme onClick={kapat} disabled={komut.isPending}>Vazgeç</Dugme>
-            <Dugme tur={notlu.tur} onClick={notOnayla} yukleniyor={komut.isPending}>{notlu.dugme}</Dugme>
+            <Dugme tur={notlu.tur} onClick={notOnayla} yukleniyor={komut.isPending} disabled={geriAlinamaz}>{notlu.dugme}</Dugme>
           </>
         )}
       >
         <div className="tc-sp-yigin">
-          {dialog === 'kabul-geri' && (
-            <p className="tc-sp-ipucu">
-              {t.durum === 'siparis'
-                ? <>Teklif siparişe dönüşmüş. Kabul ancak bağlı sipariş iptal edildiyse geri alınır; açık sipariş kabul edilen fiyatla sürer. {t.siparisId !== null && <Link to={`/siparisler/${t.siparisId}`}>Siparişe git</Link>}</>
-                : `Kabul edilen sürüm ${t.kabulSurumu ?? ''} kabulsüz olur; teklif verilmiş duruma döner, sonra yeniden kabul ya da red kaydedilir.`}
-            </p>
+          {dialog === 'kabul-geri' && t.durum !== 'siparis' && (
+            <p className="tc-sp-ipucu">{`Kabul edilen sürüm ${t.kabulSurumu ?? ''} kabulsüz olur; teklif verilmiş duruma döner, sonra yeniden kabul ya da red kaydedilir.`}</p>
+          )}
+          {dialog === 'kabul-geri' && t.durum === 'siparis' && (
+            <div className={siparisAcik ? 'tc-sp-uyari-kutu' : 'tc-sp-ipucu'} role="status">
+              <p>
+                {bagli === undefined ? 'Bağlı siparişin durumu okunuyor…'
+                  : siparisAcik ? <><strong>{`Bağlı sipariş ${bagli.no} açık (${SIPARIS_DURUMU[bagli.durum].etiket.toLocaleLowerCase('tr')}).`}</strong> Önce siparişi iptal edin; açık sipariş kabul edilen fiyatla sürer, kabul geri alınmaz.</>
+                    : <>{`Bağlı sipariş ${bagli.no} iptal edildi. Kabul geri alınır, teklif siparişten ayrılır; iptal edilen sipariş kaydı kalır.`}</>}
+              </p>
+              {t.siparisId !== null && <Link className="tc-sp-baglanti" to={`/siparisler/${t.siparisId}`}>Siparişe git</Link>}
+            </div>
           )}
           <CokSatir etiket={notlu.etiket} required value={not} onChange={(o) => notYaz(o.target.value)} maxLength={500} />
           {hata !== null && <p className="tc-sp-hata" role="alert">{hata}</p>}

@@ -2219,13 +2219,25 @@ describe('Teklifler', () => {
     expect(yazmalar(istekler)[0]).toMatchObject({ yol: '/siparisler/teklifler/21/kabul-geri-al', govde: { surum: 5, not: 'Yanlış kayıt' } });
     expect(await screen.findByRole('button', { name: 'Müşteri kabulünü kaydet' })).toBeTruthy();
     cleanup();
-    sunucuKur(YAZAR, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/teklifler/21'
-      ? json(200, { ...TEKLIF_KABUL, durum: 'siparis', siparisId: 5, siparisteSurumNo: 1, surum: 6 } satisfies TeklifAyrintisi) : undefined));
-    ac('/siparisler/teklifler/21');
-    await menudenSec('Kabulü geri al');
-    const siparisli = await screen.findByRole('dialog', { name: 'Müşteri kabulünü geri al' });
-    expect(within(siparisli).getByText(/bağlı sipariş iptal edildiyse geri alınır/)).toBeTruthy();
+    const siparisliAc = async (siparisDurumu: 'onayli' | 'iptal') => {
+      cleanup();
+      sunucuKur(YAZAR, (yontem, yol) => {
+        if (yontem === 'GET' && yol === '/siparisler/teklifler/21') return json(200, { ...TEKLIF_KABUL, durum: 'siparis', siparisId: 5, siparisteSurumNo: 1, surum: 6 } satisfies TeklifAyrintisi);
+        if (yontem === 'GET' && yol === '/siparisler/5') return json(200, { ...AYRINTI_ONAYLI, durum: siparisDurumu } satisfies SiparisAyrintisi);
+        return undefined;
+      });
+      ac('/siparisler/teklifler/21');
+      await menudenSec('Kabulü geri al');
+      return screen.findByRole('dialog', { name: 'Müşteri kabulünü geri al' });
+    };
+    // Bağlı sipariş açıkken düğme kapalı, neden ve siparişe bağlantı pencerede; iptal edilmişse açık.
+    let siparisli = await siparisliAc('onayli');
+    expect(await within(siparisli).findByText(/açık \(onaylı\)/)).toBeTruthy();
+    expect((within(siparisli).getByRole('button', { name: 'Kabulü geri al' }) as HTMLButtonElement).disabled).toBe(true);
     expect(within(siparisli).getByRole('link', { name: 'Siparişe git' }).getAttribute('href')).toBe('/siparisler/5');
+    siparisli = await siparisliAc('iptal');
+    expect(await within(siparisli).findByText(/iptal edildi\. Kabul geri alınır/)).toBeTruthy();
+    expect((within(siparisli).getByRole('button', { name: 'Kabulü geri al' }) as HTMLButtonElement).disabled).toBe(false);
     cleanup();
     sunucuKur(OKUYUCU, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/teklifler/21' ? json(200, TEKLIF_KABUL) : undefined));
     ac('/siparisler/teklifler/21');

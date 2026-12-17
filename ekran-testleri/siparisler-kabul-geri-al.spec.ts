@@ -63,7 +63,7 @@ test('Müşteri kabulü gerekçeyle geri alınır; teklif yeniden kabul beklenir
   expect(ag.hatalar).toEqual([]);
 });
 
-test('Satış kullanıcısı onaylı siparişte Onayı geri al düğmesini pasif görür; basınca nedeni bildirilir', async ({ page, ag, ac }) => {
+test('Satış kullanıcısı onaylı siparişte Onayı geri al düğmesini pasif görür, bağlı sipariş açıkken teklifte kabulü geri alamaz', async ({ page, ag, ac }) => {
   const { teklif, malzemeNo } = await kabulEdilmisTeklif(page);
   const gun = new Date().toISOString().slice(0, 10); // saat-serbest: sipariş tarihi ve termin bugün, ölçülen değil
   const d = await post<{ siparisId: number }>(page, `/siparisler/teklifler/${String(teklif.id)}/siparise-donustur`, {
@@ -79,5 +79,14 @@ test('Satış kullanıcısı onaylı siparişte Onayı geri al düğmesini pasif
   await expect(page.getByText('Onayı geri almak için sipariş onay yetkisi gerekir (müdür, genel müdür).')).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+  // Siparişe dönmüş teklifte bağlı sipariş açıkken kabul geri alınmaz: düğme kapalı, neden ve siparişe bağlantı pencerede.
+  await ac(`/siparisler/teklifler/${String(teklif.id)}`);
+  await page.getByRole('button', { name: /: diğer işlemler$/ }).click();
+  await page.getByRole('menu').getByRole('menuitem', { name: 'Kabulü geri al' }).click();
+  const pencere = page.getByRole('dialog', { name: 'Müşteri kabulünü geri al' });
+  await expect(pencere.getByText(/açık \(onaylı\)/)).toBeVisible();
+  await expect(pencere.getByRole('button', { name: 'Kabulü geri al' })).toBeDisabled();
+  await expect(pencere.getByRole('link', { name: 'Siparişe git' })).toHaveAttribute('href', `/siparisler/${String(d.siparisId)}`);
+  expect((await tasmaOlc(page)).belge, 'pencere açıkken yatay taşma').toBeLessThanOrEqual(0);
   expect(ag.hatalar).toEqual([]);
 });

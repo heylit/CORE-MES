@@ -239,6 +239,10 @@
   .tc-sp-ic .tc-sbaslik-metin { white-space: normal; overflow-wrap: anywhere; }
   .tc-sp-ic > .tc-sbaslik > .tc-sbaslik-eylem { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
 }
+/* 4576 a: siparişe dönmüş teklifte açık bağlı sipariş kabulün geri alınmasını durdurur; neden ve siparişe bağlantı pencerede. */
+.tc-sp-uyari-kutu { padding: var(--b-3) var(--b-4); border: 1px solid var(--edge); border-left: var(--b-1) solid var(--uyari); border-radius: var(--yari-2); background: var(--panel2); }
+.tc-sp-uyari-kutu > p, .tc-sp-ipucu > p { margin: 0; }
+.tc-sp-baglanti { display: inline-flex; align-items: center; min-height: var(--dokunma); color: var(--done); text-decoration: underline; font-weight: 600; }
 /* 4576 a: yetkisi olmayana onayı geri alma düğmesi pasif görünür; basınca nedeni bildirilir. */
 .tc-sp-geri-al[aria-disabled='true'] { opacity: 0.5; cursor: not-allowed; }
 /* Telefonda ana iş düğmesi yazılı, eylem satırının altında tam genişlikte. */
