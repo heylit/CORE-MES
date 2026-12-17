@@ -22,7 +22,7 @@ import { tanimKaynagi } from './tanim-kaynagi.ts';
 import { smartesKoduYaz } from '../malzemeler/disari.ts';
 import { uretimEmirleriBaglari } from '../../kablolama/uretim-emirleri.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
-import { sahteSmartesAc, SERVIS_IS_EMRI_ADLARI, SERVIS_NUMARA_ADLARI, tabloCevapMetni } from './sahte-smartes.ts';
+import { sahteSmartesAc, SERVIS_IS_EMRI_ADLARI, SERVIS_NUMARA_ADLARI, SERVIS_OKUMA_ADLARI, tabloCevapMetni } from './sahte-smartes.ts';
 import type { SahteCevap, SahteSmartes } from './sahte-smartes.ts';
 import { adetOnayinaAl, aynaTuru, hesapTuru, hesaplar, emirDurumlari, numaraOnizlemesi, rotaSureCozucusuKaydet, ESLENMEMIS_DURUS, gonderimTuru, hareketleriAl, hareketleriYaz, hurdaOnayinaAl, kaliteAmbarTuru, okumaTuru, sayimGecerliligi, tanimTuru, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
 import type { TurOrtami } from './servis.ts';
@@ -169,9 +169,9 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
       { ID: '501', MACHINE_CODE: 'M1', DOWNTIME_NAME: 'Malzeme bekleme', START_DATETIME: '2026-10-12T09:00:00' },
     ]));
     await okumaTuru(vt(), 'durus', turOrtami());
-    // Belgedeki parametre adları (md. 91): büyük harf ve alt çizgi; süren duruş da istenir.
-    assert.deepEqual(Object.keys(sahte.cagrilar[0]?.parametreler ?? {}), ['START_DATETIME', 'END_DATETIME', 'WORKSTATION_CODE', 'MACHINE_CODE', 'INCLUDE_ACTIVES']);
-    assert.equal(sahte.cagrilar[0]?.parametreler['INCLUDE_ACTIVES'], 'true');
+    // 4566: canlı WSDL'in adları (belgedeki büyük harfli adlar ve istasyon/makine süzgeci serviste yok); süren duruş da istenir.
+    assert.deepEqual(Object.keys(sahte.cagrilar[0]?.parametreler ?? {}), [...(SERVIS_OKUMA_ADLARI['DownTimeStatusListWithoutWorkOrder'] ?? [])]);
+    assert.equal(sahte.cagrilar[0]?.parametreler['IncludeActives'], 'true');
     assert.deepEqual(await vt().tek('SELECT makine_kodu, neden_kodu, is_emri_no FROM smartes_durus WHERE smartes_id = 501'),
       { makine_kodu: 'M1', neden_kodu: 'Malzeme bekleme', is_emri_no: null });
     const once = await okumaSatiri('durus');
@@ -200,7 +200,7 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     assert.deepEqual(await okumaTuru(vt(), 'alarm', turOrtami()), { tur: 'okundu', okunan: 3, kimliksiz: 1 });
     assert.deepEqual(sahte.cagrilar.map((c) => c.metot), ['ActiveMachinesList', 'AlarmsList', 'AlarmsList']);
     assert.deepEqual(alarmCagrilari().map((c) => [c.parametreler['MachineID'], Object.keys(c.parametreler)]),
-      [['3', ['MachineID', 'StartDatetime', 'EndDatetime']], ['4', ['MachineID', 'StartDatetime', 'EndDatetime']]]);
+      [['3', [...(SERVIS_OKUMA_ADLARI['AlarmsList'] ?? [])]], ['4', [...(SERVIS_OKUMA_ADLARI['AlarmsList'] ?? [])]]]);
     // Aynı alarm iki makinede: iki kayıt; başlangıcı olmayan satır kimliksizdir.
     assert.equal(await alarmSayisi(), once + 2);
     const a = await vt().tek<{ alarm_kodu: string; aciklama: string; bitis: Date | null; ham: Record<string, string> }>(
@@ -230,20 +230,20 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     makineler();
     sahte.wsdlParametreleri = {
       ...sahte.wsdlParametreleri,
-      DownTimeStatusListWithoutWorkOrder: ['StartDateTime', 'EndDateTime', 'WorkstationCode', 'MachineCode', 'IncludeActives'],
-      AlarmsList: ['MachineID', 'StartDateTime', 'EndDateTime'],
+      DownTimeStatusListWithoutWorkOrder: ['START_DATETIME', 'EndDateTime', 'INCLUDE_ACTIVES'],
+      AlarmsList: ['MachineID', 'StartDatetime', 'EndDatetime'],
     };
-    sahte.isleyiciler.set('DownTimeStatusListWithoutWorkOrder', tarihTasmasi(['StartDateTime', 'EndDateTime'],
+    sahte.isleyiciler.set('DownTimeStatusListWithoutWorkOrder', tarihTasmasi(['START_DATETIME', 'EndDateTime'],
       [{ ID: '601', MACHINE_CODE: 'M1', DOWNTIME_NAME: 'Bakım', START_DATETIME: '2026-10-12T09:00:00' }]));
-    sahte.isleyiciler.set('AlarmsList', tarihTasmasi(['StartDateTime', 'EndDateTime'], [{ ALARMNO: '9', START_DATETIME: '2026-10-12T09:00:00' }]));
+    sahte.isleyiciler.set('AlarmsList', tarihTasmasi(['StartDatetime', 'EndDatetime'], [{ ALARMNO: '9', START_DATETIME: '2026-10-12T09:00:00' }]));
     await vt().sorgu("DELETE FROM smartes_okuma WHERE kaynak IN ('durus', 'alarm')");
 
     assert.deepEqual(await okumaTuru(vt(), 'durus', turOrtami()), { tur: 'okundu', okunan: 1, kimliksiz: 0 });
     const durus = sahte.cagrilar.find((c) => c.metot === 'DownTimeStatusListWithoutWorkOrder');
-    assert.deepEqual(Object.keys(durus?.parametreler ?? {}), ['StartDateTime', 'EndDateTime', 'WorkstationCode', 'MachineCode', 'IncludeActives']);
-    assert.match(durus?.parametreler['StartDateTime'] ?? '', /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/);
+    assert.deepEqual(Object.keys(durus?.parametreler ?? {}), ['START_DATETIME', 'EndDateTime', 'INCLUDE_ACTIVES']);
+    assert.match(durus?.parametreler['START_DATETIME'] ?? '', /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/);
     assert.equal((await okumaTuru(vt(), 'alarm', turOrtami())).tur, 'okundu');
-    assert.ok(alarmCagrilari().every((c) => (c.parametreler['StartDateTime'] ?? '') !== '' && (c.parametreler['EndDateTime'] ?? '') !== ''));
+    assert.ok(alarmCagrilari().every((c) => (c.parametreler['StartDatetime'] ?? '') !== '' && (c.parametreler['EndDatetime'] ?? '') !== ''));
 
     // Servis adı hiç eşleşmiyorsa ad uydurulmaz: taşma hatası iletisinde gönderilen ve servisin beklediği adlar yazılır.
     sahte.wsdlParametreleri = { ...sahte.wsdlParametreleri, DownTimeStatusListWithoutWorkOrder: ['BaslangicZamani!', 'BitisZamani!'] };
@@ -253,20 +253,21 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     assert.equal(r.tur, 'hata');
     const ileti = r.tur === 'hata' ? r.ileti : '';
     assert.match(ileti, /SqlDateTime overflow/);
-    assert.match(ileti, /gönderilen: START_DATETIME, END_DATETIME/);
+    assert.match(ileti, /gönderilen: StartDatetime, EndDatetime, IncludeActives/);
+    assert.match(ileti, /serviste karşılığı yok: StartDatetime, EndDatetime, IncludeActives/);
     assert.match(ileti, /serviste olup gönderilmeyen: BaslangicZamani, BitisZamani/);
   });
 
-  test('SME-11/12 (D): belgedeki adlar serviste aynen varsa istek değişmez; tarihler geçerli aralıkta', async () => {
+  test('SME-11/12 (D): canlı WSDL adları serviste aynen varsa istek değişmez; tarihler geçerli aralıkta (4566)', async () => {
     makineler();
-    sahte.isleyiciler.set('DownTimeStatusListWithoutWorkOrder', tarihTasmasi(['START_DATETIME', 'END_DATETIME'], []));
-    sahte.isleyiciler.set('AlarmsList', tarihTasmasi(['StartDatetime', 'EndDatetime'], []));
+    sahte.isleyiciler.set('DownTimeStatusListWithoutWorkOrder', tarihTasmasi(['StartDatetime', 'EndDatetime'], []));
+    sahte.isleyiciler.set('AlarmsList', tarihTasmasi(['StartDateTime', 'EndDateTime'], []));
     await vt().sorgu("DELETE FROM smartes_okuma WHERE kaynak IN ('durus', 'alarm')");
     assert.equal((await okumaTuru(vt(), 'durus', turOrtami())).tur, 'okundu');
     assert.equal((await okumaTuru(vt(), 'alarm', turOrtami())).tur, 'okundu');
     for (const c of sahte.cagrilar.filter((x) => x.metot === 'DownTimeStatusListWithoutWorkOrder' || x.metot === 'AlarmsList')) {
-      const bas = Date.parse(`${c.parametreler['START_DATETIME'] ?? c.parametreler['StartDatetime'] ?? ''}Z`);
-      const son = Date.parse(`${c.parametreler['END_DATETIME'] ?? c.parametreler['EndDatetime'] ?? ''}Z`);
+      const bas = Date.parse(`${c.parametreler['StartDatetime'] ?? c.parametreler['StartDateTime'] ?? ''}Z`);
+      const son = Date.parse(`${c.parametreler['EndDatetime'] ?? c.parametreler['EndDateTime'] ?? ''}Z`);
       assert.ok(bas > Date.parse('1753-01-01Z') && son >= bas, `${c.metot} tarihleri geçerli`);
     }
   });
@@ -290,7 +291,7 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
 
   // Pencere uzunluğu (dk): SmartES saatiyle yazılmış iki ofsetsiz zamanın farkı.
   const pencereDk = (c: { parametreler: Record<string, string> }): number =>
-    (Date.parse(`${c.parametreler['EndDatetime']}Z`) - Date.parse(`${c.parametreler['StartDatetime']}Z`)) / 60_000;
+    (Date.parse(`${c.parametreler['EndDatetime'] ?? c.parametreler['EndDateTime']}Z`) - Date.parse(`${c.parametreler['StartDatetime'] ?? c.parametreler['StartDateTime']}Z`)) / 60_000;
 
   test('SME-19: kalıcı okuma hatasında pencere yarıya iner (en az 5 dk); SmartES hatası pencereyi hiç atlatmaz (KD-044)', async () => {
     sahte.isleyiciler.set('ActiveMachinesList', () => tablo([{ ID: '3', KOD: 'M1' }]));

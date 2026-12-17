@@ -1765,7 +1765,7 @@ export async function hesapTuru(vt: Pick<Veritabani, 'tx'>, o: Pick<TurOrtami, '
   for (const t of bas.okunacak) {
     const metot = HESAP_METOTLARI[t];
     if (yasakMetotMu(metot)) throw new Error('Bu akış işaretleme ya da silme metodu çağıramaz.');
-    const r = await istemci.liste(metot, hesapParametreleri(t, o.saat()));
+    const r = await okumaCagrisi(istemci, metot, hesapParametreleri(t, o.saat()), o.saat());
     const zaman = o.saat();
     if (r.tur !== 'basarili') {
       await vt.tx((db) => s.hesapHatali(db, t, zaman, hataMetni(r)));
