@@ -81,10 +81,10 @@ const onKalem = (o: OnTalep) => [`${miktarYaz(o.miktar)} ${o.birim}`,
 ].filter(Boolean).join(' · ');
 const ONCELIK_SIRASI: Record<NonNullable<Talebim['oncelik']>, number> = { acil: 0, normal: 1, dusuk: 2 };
 // Sıralama değeri gösterilen metinden farklı olanlar: ihtiyaç tarihi ISO, öncelik önem sırası, kalem sayısı sayı.
-// Ön talep henüz açılmamış en yeni iştir: talep tarihine göre yeniden eskiye sırada (açılış düzeni) en üstte kalır.
-const ON_TALEP_SIRASI = '9999-12-31T23:59:59Z';
+// 4571 (kullanıcı 17.12 08:00Z): son açılan talep en üstte. Ön talep henüz açılmamıştır, talep tarihi yoktur: iki yönde de açılmış
+// taleplerin altında kalır (boş değer sonda).
 const SIRA_DEGERI = {
-  tarih: (x: TalepSatiri) => (x.tur === 'talep' ? x.t.olusturma : ON_TALEP_SIRASI),
+  tarih: (x: TalepSatiri) => (x.tur === 'talep' ? x.t.olusturma : null),
   ihtiyac: (x: TalepSatiri) => (x.tur === 'talep' ? x.t.ihtiyacTarihi : x.o.gerekenTarih) ?? null,
   oncelik: (x: TalepSatiri) => (x.tur === 'talep' && x.t.oncelik ? ONCELIK_SIRASI[x.t.oncelik] : null),
   kalem: (x: TalepSatiri) => (x.tur === 'talep' ? x.t.kalemler.length : null),
