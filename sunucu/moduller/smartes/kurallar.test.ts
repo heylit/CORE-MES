@@ -180,6 +180,11 @@ describe('4529 D2: numara düzeltmesi kuralları', () => {
     assert.deepEqual(numaraEslesmesi(e, [satir('SMRT1'), satir('SMRT2', { operasyon: 'TRN20 - x' })]).satir?.no, 'SMRT1');
     assert.equal(numaraEslesmesi(e, [satir('SMRT1'), satir('SMRT2', { id: '2' })]).durum, 'coklu');
     assert.equal(numaraEslesmesi(e, [satir('SMRT1', { takipNo: 'UE-2' })]).durum, 'eslesmedi');
+    // 4584 (Test M3): stok kodu çözülmüş koddur; farklı kod da, " - açıklama" ekli eski bilgi metni de eşleşmez.
+    const o = { ...e, stok: 'ORN-STK-1' };
+    assert.equal(numaraEslesmesi(o, [satir('SMRT1', { stok: 'ORN-STK-2' })]).durum, 'eslesmedi');
+    assert.equal(numaraEslesmesi(o, [satir('SMRT1', { stok: 'ORN-STK-1 - ORN parca' })]).durum, 'eslesmedi');
+    assert.equal(numaraEslesmesi(o, [satir('SMRT1', { stok: ' ORN-STK-1 ' })]).satir?.no, 'SMRT1');
   });
   test('ERP kimliği okunuyorsa ERP kimliği + Takip No; hedef numara zaten varsa SmartES çevrilmiş sayılır', () => {
     assert.equal(numaraEslesmesi(e, [satir('SMRT1', { erpId: '7' }), satir('SMRT2', { erpId: '8' })]).satir?.no, 'SMRT1');
@@ -738,6 +743,11 @@ describe('4528 b SmartES operasyon kodu tür içinde sayılır, gönderilmiş ko
 
 describe('4584: SmartES stok kodu STOCK_ID ile', () => {
   const stoklar = stokListesiOku([{ ID: '12', STOCK_NO: 'ORN-123', STOCK_DESCRIPTION: 'ORN parca' }, { ID: '13', STOCK_NO: 'ORN-9 - APARAT', STOCK_DESCRIPTION: 'ORN genel' }])!;
+  test('4584 (Test M4): satır kendi STOCK_NO alanını taşıyorsa STOCK_ID listesinden önce o kullanılır', () => {
+    assert.equal(aynaSatiriOku({ ID: '5', WORKORDER_NO: 'ORN-W5', STOCK_NO: ' ORN-KENDI ', STOCK_ID: '12' }, stoklar)?.stok, 'ORN-KENDI');
+    assert.equal(aynaSatiriOku({ ID: '6', WORKORDER_NO: 'ORN-W6', STOCK_NO: '  ', STOCK_ID: '12' }, stoklar)?.stok, 'ORN-123');
+  });
+
   test('kod stok listesinden; "kod - açıklama" metni kod sayılmaz; çözülemeyen null', () => {
     const s = aynaSatiriOku({ ID: '1', WORKORDER_NO: 'ORN-W1', STOCK_ID: '12', STOCK_INFORMATION: 'ORN-123 - ORN parca' }, stoklar);
     assert.equal(s?.stok, 'ORN-123');

@@ -773,6 +773,12 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     assert.equal(uctan.statusCode, 200, uctan.body);
     assert.deepEqual([(uctan.json() as { hazir: boolean }).hazir, (uctan.json() as { adimlar: unknown[] }).adimlar.length], [false, 2]);
     const onizle = () => numaraOnizlemesi(vt(), turOrtami().istemci);
+    // 4584 (Test M1): stok listesi okunamazsa iş emirleri okunamamış sayılır; boş SmartES listesi gibi "eşleşmedi" denmez.
+    sahte.isleyiciler.set('StocksList', () => ({ tur: 'fault', ileti: 'ORN liste hatası' }));
+    const hatali = await onizle();
+    assert.deepEqual([hatali.hazir, hatali.adimlar.every((a) => a.smartesNo === null)], [false, true]);
+    assert.match(hatali.ileti ?? '', /SmartES iş emirleri okunamadı: StocksList/);
+    sahte.isleyiciler.delete('StocksList');
     const onizleme = await onizle();
     assert.equal(onizleme.hazir, true, JSON.stringify(onizleme));
     const bul = (id: number) => onizleme.adimlar.find((a) => a.isEmriId === id)!;
@@ -2089,6 +2095,14 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
       const sh = await aynaTuru(vt(), turOrtami());
       assert.equal(sh.tur === 'islendi' && sh.okunan, 0);
       assert.match((await okuma())?.hata ?? '', /StocksList/);
+      assert.equal((await satir(1))?.stok, 'ORN-MM-1');
+      // 4584 (Test M2): liste ID ve STOCK_NO taşımıyorsa (alan adı farklı) tur durur, ayna yazılmaz.
+      simdi = bas + 28 * 60 * 60_000;
+      sahte.isleyiciler.set('WorkordersList', () => tablo([{ ID: '1', WORKORDER_NO: 'ORN-ESKI-1', STOCK_ID: '21', ISDONE: 'false', ISPASSIVE: 'false' }]));
+      sahte.isleyiciler.set('StocksList', () => tablo([{ KIMLIK: '21', KOD: 'ORN-MM-9' }]));
+      const ah = await aynaTuru(vt(), turOrtami());
+      assert.equal(ah.tur === 'islendi' && ah.okunan, 0);
+      assert.match((await okuma())?.hata ?? '', /StocksList cevabında ID ve STOCK_NO bulunamadı/);
       assert.equal((await satir(1))?.stok, 'ORN-MM-1');
     } finally {
       sahte.isleyiciler.delete('WorkordersList');
