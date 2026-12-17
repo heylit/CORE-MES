@@ -4,7 +4,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { FasonOnTalep, OnTalep, PlanOnTalep, Talebim, TALEP_SEBEPLERI } from '#paylasilan/sozlesme/satin-alma.ts';
-import { FiltreCipleri, Rozet, Simge, Tablo, useBildirim, useIzgaraListesi, type FiltreCipi, type RozetTonu, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { FiltreCipleri, LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, Simge, Tablo, useBildirim, useIzgaraListesi, useLogoRozetleri, type FiltreCipi, type RozetTonu, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { useYetkiVarMi } from '../fiyat-yetkisi.ts';
 import { kalemNerede } from './nerede.ts';
 import { OnTalepAyrintisi, Yoksayilanlar, onTalepAnahtari, onTalepTuru } from './OnTalepler.tsx';
@@ -174,6 +174,9 @@ export function TalepListesi({ talepler, onTalepler, yukleniyor, sec, cevir, yok
     yoksay && o.kaynak !== 'siparis' ? { etiket: 'Yoksay', simge: 'x', yalnizSimge: true, yap: () => { yoksay(o); } } : null,
   ] : []);
   const talepte = <T,>(f: (t: Talebim) => T, on: (o: OnTalep) => T) => (x: TalepSatiri) => (x.tur === 'talep' ? f(x.t) : on(x.o));
+  // 4540 (6): Logo durumu (giden kutusu ya da Logo'dan alınan talep); rozet satın almayı görene, görünen satırlar için tek istek.
+  const logo = useLogoRozetleri('talep', satirlar.flatMap((x) => (x.tur === 'talep' && x.t.sayi !== undefined ? [x.t.sayi] : [])), satinAlma);
+  const logoBilgisi = (t: Talebim) => (t.sayi === undefined ? null : logo.durum(t.sayi));
   const sutunlar: Sutun<TalepSatiri>[] = [
     // Ön talebin numarası yoktur; CSV ve seçim kutusunun adı ön talebin başlığını taşır ("Seç: UE-000031 Op 30 ...").
     { anahtar: 'no', baslik: 'Talep no', sirala: true, mono: true, kirilmaz: true, sabit: 'sol', hucre: talepte<ReactNode>((t) => t.no, () => <span className="sa-talep-not">—</span>), csv: talepte((t) => t.no, onBaslik) },
@@ -206,6 +209,9 @@ export function TalepListesi({ talepler, onTalepler, yukleniyor, sec, cevir, yok
       hucre: talepte((t) => (t.oncelik && t.oncelik !== 'normal' ? <Rozet ton={ONCELIK[t.oncelik].ton} gorunum="cizgi">{ONCELIK[t.oncelik].metin}</Rozet> : t.oncelik ? ONCELIK[t.oncelik].metin : null), () => null) },
     { anahtar: 'sebep', baslik: 'Talep sebebi', sirala: true, kirilmaz: true, kartta: true, csv: (x) => SEBEP_ADI[sebebi(x)],
       hucre: (x) => <span className="sa-tl-sebep"><Simge ad={SEBEP_SIMGESI[sebebi(x)]} boyut="k" />{SEBEP_ADI[sebebi(x)]}</span> },
+    // 4543 a: talebin kategorisi (ayardaki liste ya da serbest ad); kategorisiz talepte boş. Sütun süzgeci değere göre süzer.
+    { anahtar: 'kategori', baslik: 'Kategori', sirala: true, kirilmaz: true, kartta: true, csv: talepte((t) => t.kategori ?? null, () => null),
+      hucre: talepte((t) => t.kategori ?? null, () => null) },
     { anahtar: 'rfq', baslik: 'RFQ no', sirala: true, mono: true, kirilmaz: true, kartta: true, csv: talepte((t) => t.rfqNo ?? null, () => null), hucre: talepte((t) => <RfqHucresi t={t} baglanti={satinAlma} />, () => null) },
     { anahtar: 'teklif', baslik: 'Teklif', sirala: true, kirilmaz: true, kartta: true, csv: talepte(teklifMetni, () => null), hucre: talepte(teklifMetni, () => null) },
     // Belge ucu satin-alma.yaz ister; yetkisi olmayana sütun çizilmez.
@@ -213,6 +219,9 @@ export function TalepListesi({ talepler, onTalepler, yukleniyor, sec, cevir, yok
       hucre: talepte<ReactNode>((t) => <GenelFormHucresi t={t} />, () => null) }] : []),
     { anahtar: 'siparis', baslik: 'Sipariş no', sirala: true, kirilmaz: true, kartta: true, csv: talepte((t) => (t.siparisler ?? []).map((s) => s.no).filter(Boolean).join(' ') || null, () => null),
       hucre: talepte((t) => <SiparisHucresi t={t} baglanti={satinAlma} />, () => null) },
+    ...(satinAlma ? [{ anahtar: 'logo', baslik: 'Logo', kirilmaz: true, kartta: true, suzgecsiz: true,
+      csv: talepte((t) => { const b = logoBilgisi(t); return b === null ? null : LOGO_DURUM_ADI[b.durum]; }, () => null),
+      hucre: talepte<ReactNode>((t) => <LogoRozetHucresi bilgi={logoBilgisi(t)} hata={logo.hata} />, () => null) }] : []),
     islemSutunu<TalepSatiri>((x) => (x.tur === 'talep' ? [talepIslemi(x.t, islemler, (a) => { void git(a); }, onay.ac)] : onIslemleri(x.o))),
   ];
   // 4433 (kullanıcı 06:17 "ortak tablo yapısında olsun"): ortak veri ızgarası; başlık menüsünde sıralama, süzgeç ve değer listesi,

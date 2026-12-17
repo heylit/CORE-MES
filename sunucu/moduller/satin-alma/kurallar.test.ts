@@ -1149,10 +1149,10 @@ test('4466 (Test bakışı N19): firma kartı sınırı aşılınca kartında be
   assert.deepEqual(firmaKartiSec([f(2, 'ORN B'), f(1, 'ORN A')], 5).map((x) => x.id), [1, 2]);
 });
 
-test('4507 madde 3: ön talebi talep açan görür, satin-alma.yaz taşıyan görmez; bağ fason iş emri ya da satış satırıdır', () => {
-  assert.equal(onTalepGorur(['satin-alma.talep-ac']), true);
-  assert.equal(onTalepGorur(['satin-alma.talep-ac', 'satin-alma.oku']), true);
-  assert.equal(onTalepGorur(['satin-alma.talep-ac', 'satin-alma.yaz']), false);
+test('4541 a: ön talebi yalnız satin-alma.on-talep taşıyan görür (satın alma dahil); bağ fason iş emri ya da satış satırıdır', () => {
+  assert.equal(onTalepGorur(['satin-alma.talep-ac']), false);
+  assert.equal(onTalepGorur(['satin-alma.talep-ac', 'satin-alma.on-talep']), true);
+  assert.equal(onTalepGorur(['satin-alma.talep-ac', 'satin-alma.yaz', 'satin-alma.on-talep']), true);
   assert.equal(onTalepGorur(['satin-alma.oku']), false);
   assert.equal(onTalepBagiVar([{}, { isEmriId: null, satisSiparisSatiriId: null }]), false);
   assert.equal(onTalepBagiVar([{}, { isEmriId: 7 }]), true);

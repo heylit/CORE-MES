@@ -27,3 +27,7 @@ sql_baglanti=Server=<sunucu>;Database=<veritabani>;User Id=<salt-okunur-kullanic
 
 # Istege bagli: satin alma siparisi icerigi okumasi (kart 2987; fiyat tasir). Varsayilan kapali; acmak icin acik yazin.
 # siparis_icerigi=kapali
+
+# Istege bagli (4540): Logo sistem veritabaninin adi (kullanici listesi orada). Yazilirsa Logo'dan gelen talepte "talep eden" olarak fisi acan
+# Logo kullanicisinin adi okunur; SQL kullanicisinin o veritabaninda da okuma yetkisi olmali. Yalniz harf, rakam ve alt cizgi.
+# sistem_veritabani=<sistem-veritabani-adi>

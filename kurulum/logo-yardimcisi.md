@@ -44,6 +44,7 @@ o Windows kullanıcısınca okunabilir olmalı; içinde Logo parolası ve SQL ba
 | `deneme_satici`, `deneme_alici` | İsteğe bağlı, yalnız `--deneme` için test cari kodları. |
 | `deneme_hedef_ambar` | İsteğe bağlı, yalnız `--deneme` için ambar fişinin hedef ambar no'su (kaynak `ambar_no`); yoksa ambar fişi denenmez. |
 | `siparis_icerigi` | İsteğe bağlı, `acik` ya da `kapali` (varsayılan `kapali`). Açıkken satın alma siparişi içeriği okunur (`GET /api/PurchaseOrder/{no}/content`, kart 2987); fiyat taşıdığı için ayrıca açılır. Kapalıyken uç 404 döner ve Logo'ya sorulmaz. |
+| `sistem_veritabani` | İsteğe bağlı (4540). Logo sistem veritabanının adı (kullanıcı listesi `L_CAPIUSER` oradadır). Yazılırsa Logo'dan gelen talepte "talep eden" fişi açan Logo kullanıcısının adıdır; SQL kullanıcısının o veritabanında da okuma yetkisi olmalı. Yazılmazsa talep eden boş kalır ve başka veritabanına sorgu gitmez. Yalnız harf, rakam ve alt çizgi. |
 
 ## Çalıştırma
 

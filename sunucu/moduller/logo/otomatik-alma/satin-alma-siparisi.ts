@@ -120,6 +120,13 @@ async function baglam(db: Db, icerik: SatinAlmaIcerigi) {
   };
 }
 
+// 4540 (1): geçmiş siparişin içeriği okununca kalemlerin CORE eksiği (yalnız okur; açmaz, bağlamaz).
+async function kalemEksikleri(db: Db, a: AynaKaydi): Promise<LogoAynaKalemi[]> {
+  const { icerik } = icerigi(a);
+  const d = logodanSatinAlmaDegerlendir(icerik, await baglam(db, icerik));
+  return a.satirlar.map((k, i) => ({ ...k, eksik: SATIN_ALMA_SIPARISI_ILETILERI.kalemEksigi(d.satirlar[i]?.durum) }));
+}
+
 // Değerlendirme: D1 kuralının eksikleri + satır termini; Logo'da sevk edilebilir değilse bekler (öneri). Kalem eksikleri ayna kalemlerine
 // yazılır (ayrıntıda "CORE kartı" sütunu).
 async function degerlendir(db: Db, a: AynaKaydi): Promise<AynaDegerlendirmesi> {
@@ -192,5 +199,9 @@ export const SATIN_ALMA_SIPARISI_TURU: OtomatikAlmaTurKaydi = {
   },
   degerlendir,
   ac,
+  // 4540 (sipariş eki): senkrondan önceki sipariş de aynaya başlıkla girer, "CORE'a al" ile taslak açılır. Yalnız Logo'da kalan (sevk
+  // edilmemiş) miktar alınır, tamamı sevkli sipariş alınmaz; çift sayım koruması devir bağı ve numara denetimidir (bagli/bekliyor).
+  gecmisAlinir: true,
   degisenleriOku,
+  kalemEksikleri,
 };

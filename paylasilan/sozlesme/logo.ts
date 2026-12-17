@@ -312,6 +312,14 @@ export const logoMalzemeAramaCevabi = z.object({
   kartlar: z.array(z.object({ logoKayitNo: z.number().int(), kod: z.string(), ad: z.string().nullable() })).max(LOGO_MALZEME_ARAMA_SONUCU),
 });
 export type LogoMalzemeAramaCevabi = z.output<typeof logoMalzemeAramaCevabi>;
+// 4540 (3): talepte hizmet kalemi aranırken Logo'daki alınan hizmet kartları; yalnız okur. coreda: aynı stok kodlu CORE hizmet kartı var.
+// 'eski': yardımcıda arama ucu yok (güncellenmeli).
+export const logoHizmetAramaCevabi = z.object({
+  durum: z.enum(['tamam', 'kapali', 'ortam-degiskeni-yok', 'hata', 'eski']),
+  ileti: z.string().nullable(),
+  kartlar: z.array(z.object({ logoKayitNo: z.number().int(), kod: z.string(), ad: z.string().nullable(), coreda: z.boolean() })).max(LOGO_MALZEME_ARAMA_SONUCU),
+});
+export type LogoHizmetAramaCevabi = z.output<typeof logoHizmetAramaCevabi>;
 // 3319: katalogdaki "Logo'da da ara" düğmesi açık mı; kapalıysa neden düğmenin yanında yazar. Logo'ya istek gitmez.
 export const logoMalzemeAramaDurumuCevabi = z.object({ acik: z.boolean(), neden: z.string().nullable() });
 export type LogoMalzemeAramaDurumuCevabi = z.output<typeof logoMalzemeAramaDurumuCevabi>;
@@ -391,7 +399,7 @@ export type LogoProjeDurumuCevabi = z.output<typeof logoProjeDurumuCevabi>;
 
 // 3344: belgenin Logo'ya gidiş rozeti (liste ve ayrıntı). Logo'ya istek atılmaz; giden kutusu ve bekleme izinden okunur.
 // Logo'ya hiç gitmeyecek belge listede yoktur (rozet çizilmez).
-export const LOGO_ROZET_TURLERI = ['malzeme', 'proje', 'satis-siparisi', 'teklif', 'satin-alma-siparisi'] as const;
+export const LOGO_ROZET_TURLERI = ['malzeme', 'proje', 'satis-siparisi', 'teklif', 'satin-alma-siparisi', 'talep'] as const;
 // 4153: "gonderilmeyecek": satış teklifi gönderimi kapalıyken işaretlenen teklif; anahtar açılınca da gitmez.
 export const LOGO_ROZET_DURUMLARI = ['logoda', 'sirada', 'yeniden-denenecek', 'kart-bekliyor', 'proje-bekliyor', 'durdu', 'gonderilmeyecek'] as const;
 export const LOGO_ROZET_SINIRI = 200;
@@ -963,7 +971,11 @@ export const logoAynaListesiSorgusu = z.object({
   sayfaBoyu: z.coerce.number<number>().int().min(1).max(100).prefault(LOGO_AYNA_SAYFA_BOYU),
 });
 export const logoAynaListesiCevabi = z.object({
-  satirlar: z.array(logoOtomatikAlmaCevabi.shape.alinamayanlar.element.extend({ gecmis: z.boolean() })),
+  satirlar: z.array(logoOtomatikAlmaCevabi.shape.alinamayanlar.element.extend({
+    gecmis: z.boolean(),
+    // 4540 (1): Logo belgesinin proje kodu ve talebi açan (Logo kullanıcısı); içerik okunmamış geçmiş fişte icerikVar false, kalemler boş.
+    projeKodu: z.string().nullable().optional(), talepEden: z.string().nullable().optional(), icerikVar: z.boolean().optional(),
+  })),
   toplam: z.number().int().nonnegative(),
   sayfa: z.number().int().positive(),
   sayfaBoyu: z.number().int().positive(),
@@ -973,4 +985,8 @@ export type LogoAynaListesiCevabi = z.output<typeof logoAynaListesiCevabi>;
 export const logoAynaAlParametresi = z.object({ tur: z.enum(LOGO_OTOMATIK_ALMA_TURLERI), logoKayitNo: z.coerce.number<number>().int().positive() });
 export const logoAynaAlGovdesi = z.object({ onay: z.string().trim().min(1).max(64).nullable().prefault(null) });
 export const logoAynaAlCevabi = z.object({ coreId: z.number().int().positive(), coreNo: z.string() });
+// 4540 (1): listenin gösterdiği sayfadaki içeriksiz geçmiş fişlerin kalemleri Logo'dan okunur (en çok bir sayfa).
+export const logoAynaIcerikGovdesi = z.object({ logoKayitNolari: z.array(z.number().int().positive()).min(1).max(LOGO_AYNA_SAYFA_BOYU) });
+export const logoAynaIcerikCevabi = z.object({ okunan: z.number().int().nonnegative(), okunamayan: z.number().int().nonnegative() });
+export type LogoAynaIcerikCevabi = z.output<typeof logoAynaIcerikCevabi>;
 export type LogoAynaAlCevabi = z.output<typeof logoAynaAlCevabi>;

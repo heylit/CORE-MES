@@ -356,4 +356,51 @@ describe('Logo\'dan gelen kartlar: liste, alma, bağlama, Logo\'dakini alma (211
     assert.equal(c.statusCode, 409, c.body);
     assert.match(c.body, /Kart zaten Logo kaydı 9998'ya bağlı/);
   });
+
+  test('LMA-14 (4540 a) Eşleştir: Logo kartı başka kodlu taslak CORE kartına bağlanır, eşleme ve ERP kodu yazılır; ikinci eşleştirme, Logo kaydı olan kart, aynı kodlu kart, pasif Logo kartı ve okuyucu reddedilir', async () => {
+    baglaCozuculeri();
+    const t = await taslakAc('HM-ESL-00001');
+    ayna.push(kart(4540, 'ORN.ESL.1'));
+    assert.equal((await istek('POST', '/malzeme-logo-kartlari/4540/eslestir', { stokKodu: t.kod }, okuyucuCerezi)).statusCode, 403);
+    assert.equal((await istek('POST', '/malzeme-logo-kartlari/4540/eslestir', { stokKodu: 'HM-YOK-99999' })).statusCode, 404);
+    const c = await istek('POST', '/malzeme-logo-kartlari/4540/eslestir', { stokKodu: t.kod });
+    assert.equal(c.statusCode, 200, c.body);
+    assert.deepEqual((c.json() as { stok_kodu: string; logo_kodu: string }).logo_kodu, 'ORN.ESL.1');
+    const s = await kartSatiri(t.kimlik);
+    assert.deepEqual([s?.kod, s?.logo, s?.gonderim], [t.kod, '4540', 'gonderildi'], 'kod değişmez; Logo\'da sayılır, yeniden gönderilmez');
+    assert.deepEqual(yazilanEslemeler.at(-1), { stokKodu: t.kod, logoKodu: 'ORN.ESL.1', logoKayitNo: 4540 });
+    // Test 4540-2: boş ERP kodu Logo koduyla dolar (Logo'dan gelen belge bu karta çevrilir).
+    const erp = await vt().tek<{ erp: string | null }>("SELECT kayit->'com'->>'eskiKod' AS erp FROM malzeme_katalog_karti WHERE kimlik = $1", [t.kimlik]);
+    assert.equal(erp?.erp, 'ORN.ESL.1');
+    assert.equal((await liste('?ara=ORN.ESL.1')).kartlar[0]?.durum, 'bagli');
+    const ikinci = await istek('POST', '/malzeme-logo-kartlari/4540/eslestir', { stokKodu: t.kod });
+    assert.equal(ikinci.statusCode, 409);
+    assert.match(ikinci.body, /zaten .* kartına bağlı/);
+    ayna.push(kart(4541, 'ORN.ESL.2'));
+    const baskasi = await istek('POST', '/malzeme-logo-kartlari/4541/eslestir', { stokKodu: t.kod });
+    assert.equal(baskasi.statusCode, 409);
+    assert.match(baskasi.body, /zaten Logo'da bir karta bağlı/);
+    const ayniKod = await taslakAc('HM-ESL-00002');
+    ayna.push(kart(4542, ayniKod.kod));
+    const ak = await istek('POST', '/malzeme-logo-kartlari/4542/eslestir', { stokKodu: t.kod });
+    assert.equal(ak.statusCode, 409);
+    assert.match(ak.body, /aynı kodlu .* kartı var/);
+    ayna.push(kart(4543, 'ORN.ESL.3', { aktif: false }));
+    const diger = await taslakAc('HM-ESL-00003');
+    const pasif = await istek('POST', '/malzeme-logo-kartlari/4543/eslestir', { stokKodu: diger.kod });
+    assert.equal(pasif.statusCode, 409);
+    assert.equal((await kartSatiri(diger.kimlik))?.logo, null);
+    // Test 4540-1: CORE kartı pasif, silinmiş ya da onaydaysa eşleştirilmez; Logo kaydı ve eşleme yazılmaz.
+    ayna.push(kart(4544, 'ORN.ESL.4'));
+    const esleme = yazilanEslemeler.length;
+    for (const durum of ['pasif', 'iptal', 'onayda'] as const) {
+      const k = await taslakAc(`HM-ESL-0001${String(['pasif', 'iptal', 'onayda'].indexOf(durum))}`);
+      await vt().sorgu('UPDATE malzeme_katalog_karti SET onay_durumu = $2 WHERE kimlik = $1', [k.kimlik, durum]);
+      const r = await istek('POST', '/malzeme-logo-kartlari/4544/eslestir', { stokKodu: k.kod });
+      assert.equal(r.statusCode, 409, `${durum}: ${r.body}`);
+      assert.match(r.body, /yalnız aktif ya da taslak kart eşleştirilir/);
+      assert.equal((await kartSatiri(k.kimlik))?.logo, null, `${durum} kartına Logo kaydı yazılmaz`);
+    }
+    assert.equal(yazilanEslemeler.length, esleme, 'eşleme yazılmaz');
+  });
 });

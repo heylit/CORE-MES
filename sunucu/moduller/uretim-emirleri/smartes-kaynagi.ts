@@ -8,7 +8,40 @@ export const SMARTES_EMRI_ILETISI = "Bu emir SmartES'ten gelir; üretim kaydı v
 // kullanıcıya nedeniyle 409 döner. Kaynak çağıranın zaten okuduğu emir satırından gelir: CORE emrinde sorgu yok (kayıt başına sorgu
 // sayısı değişmez); yalnız SmartES emrinde senkron işareti okunur.
 export async function smartesEmriEngeli(db: Db, emirId: number, smartesKaynakli: boolean): Promise<void> {
-  if (smartesKaynakli && (await smartesKilitliMi(db, emirId))) throw cakisma(SMARTES_EMRI_ILETISI);
+  if (!smartesKaynakli) return;
+  // 4531 D3c: SmartES makine kaydı (sayım, hareket) SmartES emrine senkronun kendisidir: kapı geçer, işaret kapsam boyunca açılır.
+  const kapsam = senkronKapsamlari.get(db);
+  if (kapsam !== undefined) {
+    if (!kapsam.acik) {
+      await smartesYazarIsareti(db, true);
+      kapsam.acik = true;
+    }
+    return;
+  }
+  if (await smartesKilitliMi(db, emirId)) throw cakisma(SMARTES_EMRI_ILETISI);
+}
+
+// 4531 D3c: SmartES'in "hatalı parça" (rework) kaydı SmartES emrine yazılmaz: CORE'da hatalı kayıt emre kol ve tekrar adımı ekler, SmartES
+// emrinin adımları ise SmartES'tedir. Kayıt nedeniyle "yazılamadı"da görünür; hurda ve sayım düzeltmesi yazılır.
+export const SMARTES_HATALI_ILETISI = "SmartES'ten gelen emirde hatalı parça (rework) CORE'a yazılmaz; SmartES'te izlenir.";
+export async function hataliKaydiEngeli(db: Db, emirId: number, smartesKaynakli: boolean): Promise<void> {
+  if (!smartesKaynakli) return;
+  if (senkronKapsamlari.has(db)) throw cakisma(SMARTES_HATALI_ILETISI);
+  await smartesEmriEngeli(db, emirId, true);
+}
+
+// SmartES kaynağıyla yazılan kayıt kapsamı (uretim-emirleri smartesKaynagiyla). İşaret yalnız kapsamda bir SmartES emrine dokunulunca
+// açılır (CORE emrinde ek sorgu yok) ve kapsam bitince kapanır.
+const senkronKapsamlari = new WeakMap<Db, { acik: boolean }>();
+export async function smartesSenkronKapsami<T>(db: Db, is: () => Promise<T>): Promise<T> {
+  const kapsam = { acik: false };
+  senkronKapsamlari.set(db, kapsam);
+  try {
+    return await is();
+  } finally {
+    senkronKapsamlari.delete(db);
+    if (kapsam.acik) await smartesYazarIsareti(db, false).catch(() => undefined);
+  }
 }
 
 // 4531 D3a: SmartES kaynaklı emri yalnız SmartES senkronu yazar. İşaret transaction'a yereldir ve iş bitince (hata olsa da) kapanır:

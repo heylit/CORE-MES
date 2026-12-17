@@ -10,6 +10,8 @@ namespace LogoYardimcisi
     public sealed class BelgeIcerigi
     {
         public string Tur, No, BelgeNo, CariKod, CariAd, OdemePlani, ProjeKod;
+        // 4540 (1): yalnız talepte; fişi açan Logo kullanıcısının adı (sistem_veritabani yazılı değilse null).
+        public string Olusturan;
         public int Ref, Trcode, Durum, DovizTuru;
         public DateTime? Tarih;
         public bool Iptal;
@@ -71,6 +73,7 @@ namespace LogoYardimcisi
             o["arpName"] = b.CariAd;
             o["paymentPlanCode"] = b.OdemePlani;
             o["projectCode"] = b.ProjeKod;
+            if (b.Tur == "talep") o["createdBy"] = b.Olusturan;
             o["currencyType"] = b.DovizTuru;
             o["rate"] = b.Kur;
             o["grossTotal"] = b.Brut;
@@ -105,8 +108,12 @@ namespace LogoYardimcisi
 
     public sealed partial class Sorgular
     {
+        // 4540 (1): Logo sistem veritabanı (Ayar.SistemVeritabani); null ise talep başlığı kullanıcı adını okumaz. Alan değil özellik: Hepsi() yalnız sorgu alanlarını sayar.
+        public string SistemVeritabani { get; set; }
+
         public static readonly string[] BelgeIcerigiDogrulanmadi =
         {
+            "<sistem>.dbo.L_CAPIUSER (NR, NAME) ve LG_<f>_<d>_DEMANDFICHE.CAPIBLOCK_CREATEDBY: talebi açan kullanıcı (4540; gerçek Logo'da ölçülmedi)",
             "LG_<f>_<d>_STFICHE ve INVOICE: GROSSTOTAL, TOTALDISCOUNTS, TOTALVAT, TRRATE, PAYDEFREF, PROJECTREF (EkoTigerAPI'de var, bu yardımcıda ölçülmedi; 4172-6)",
             "LG_<f>_<d>_STLINE.TOTAL, VAT; LG_<f>_PAYPLANS.CODE (4172-6)",
             "LG_<f>_<d>_ORFICHE ve LG_<f>_PURCHOFFER: DOCODE, PAYDEFREF, PROJECTREF, GROSSTOTAL, TOTALDISCOUNTS, TOTALVAT; ORFLINE.TOTAL, VAT, SHIPPEDAMOUNT; PURCHOFFERLN.TOTAL, VAT (4172-6 madde 2)",
@@ -134,8 +141,11 @@ namespace LogoYardimcisi
         {
             get
             {
-                return "SELECT H.LOGICALREF, H.FICHENO, H.DOCODE, H.DATE_, NULL, H.STATUS, 0, NULL, NULL, NULL, PR.CODE, NULL, NULL, NULL, NULL, NULL, NULL FROM "
-                    + DonemTablosu("DEMANDFICHE") + " H LEFT JOIN " + FirmaTablosu("PROJECT") + " PR ON PR.LOGICALREF = H.PROJECTREF WHERE H.LOGICALREF = @ref";
+                // 4540 (1): 18. sütun fişi açan kullanıcının adı; sistem veritabanı ayarda yoksa NULL (sorgu başka veritabanına dokunmaz).
+                var kullanici = SistemVeritabani == null ? "NULL" : "U.NAME";
+                var kullaniciBirlesimi = SistemVeritabani == null ? "" : " LEFT JOIN [" + SistemVeritabani + "].dbo.L_CAPIUSER U ON U.NR = H.CAPIBLOCK_CREATEDBY";
+                return "SELECT H.LOGICALREF, H.FICHENO, H.DOCODE, H.DATE_, NULL, H.STATUS, 0, NULL, NULL, NULL, PR.CODE, NULL, NULL, NULL, NULL, NULL, NULL, " + kullanici + " FROM "
+                    + DonemTablosu("DEMANDFICHE") + " H LEFT JOIN " + FirmaTablosu("PROJECT") + " PR ON PR.LOGICALREF = H.PROJECTREF" + kullaniciBirlesimi + " WHERE H.LOGICALREF = @ref";
             }
         }
         public string BelgeTalepSatirlari
@@ -235,6 +245,7 @@ namespace LogoYardimcisi
             b.Iskonto = OndalikYa(h[14]);
             b.Kdv = OndalikYa(h[15]);
             b.Net = OndalikYa(h[16]);
+            if (h.Length > 17) b.Olusturan = Metin(h[17]);
             foreach (var s in Sorgula(satir, P("@ref", kayit)))
             {
                 var x = new BelgeIcerikSatiri();

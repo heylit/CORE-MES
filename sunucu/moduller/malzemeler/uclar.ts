@@ -6,7 +6,7 @@ import {
   demirbasMakineSecenekleriCevabi, demirbasTeknikCevabi, demirbasTeknikKaydetGovdesi,
   firmaSecenekleriCevabi, firmaSecenekleriSorgusu, logoDurumuCevabi, logoGelenCevabi, logoGelenParametresi, logoGelenSorgusu, logodanAlCevabi, logodanAlGovdesi,
   arsivKaliciSilGovdesi, arsivKartiCevabi, arsivKartlariCevabi, katalogKartiIptalCevabi,
-  logoKartSurumCevabi, logoKartSurumGovdesi, logoYeniKodCevabi, malzemeSecimCevabi, malzemeSecimSorgusu, logoSeciciAramaCevabi, logoSeciciAramaSorgusu, logoKarsiligiKaydetGovdesi, malzemelerOzetiCevabi, olcuAletiSecenekleriCevabi, olcuBirimleriCevabi,
+  logoEslestirCevabi, logoEslestirGovdesi, logoKartSurumCevabi, logoKartSurumGovdesi, logoYeniKodCevabi, malzemeSecimCevabi, malzemeSecimSorgusu, logoSeciciAramaCevabi, logoSeciciAramaSorgusu, logoKarsiligiKaydetGovdesi, malzemelerOzetiCevabi, olcuAletiSecenekleriCevabi, olcuBirimleriCevabi,
 } from '#paylasilan/sozlesme/malzemeler.ts';
 import { smartesKoduCevabi, smartesKoduYazGovdesi } from '#paylasilan/sozlesme/malzemeler.ts';
 import {
@@ -172,6 +172,10 @@ export const uclar = [
   uc({
     yontem: 'POST', yol: '/malzeme-logo-kartlari/:ref/bagla', yetki: 'malzemeler.yaz', parametre: logoGelenParametresi, govde: logoKartSurumGovdesi, cevap: logoKartSurumCevabi,
     isle: ({ db, kullanici, parametre, govde }) => servis.logoKartiBagla(db, kullanici, parametre.ref, govde.surum),
+  }),
+  uc({
+    yontem: 'POST', yol: '/malzeme-logo-kartlari/:ref/eslestir', yetki: 'malzemeler.yaz', parametre: logoGelenParametresi, govde: logoEslestirGovdesi, cevap: logoEslestirCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => servis.logoKartiEslestir(db, kullanici, parametre.ref, govde.stokKodu),
   }),
   uc({
     yontem: 'POST', yol: '/malzeme-logo-kartlari/:ref/farki-al', yetki: 'malzemeler.yaz', parametre: logoGelenParametresi, govde: logoKartSurumGovdesi, cevap: logoKartSurumCevabi,

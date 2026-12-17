@@ -1,0 +1,257 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { after, before, describe, test } from 'node:test';
+import type { FastifyInstance } from 'fastify';
+import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
+import type { TestVeritabani } from '#cekirdek/test-vt.ts';
+import { uygulamaKur } from '#cekirdek/uygulama.ts';
+import { denetimYaz } from '../denetim/disari.ts';
+import { tekrarDeposu } from '../istek-kimligi/disari.ts';
+import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
+import { kimlikCozucu } from '../oturum/disari.ts';
+import { emirSayim, smartesEmriAc, smartesHareketi, smartesHataliKaydi, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { VARSAYILAN_AD_ALANI } from './ayar.ts';
+import { smartesIstemcisiKur } from './istemci.ts';
+import { sahteSmartesAc } from './sahte-smartes.ts';
+import type { SahteCevap, SahteSmartes } from './sahte-smartes.ts';
+import { hareketleriYaz, okumaTuru, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
+import type { TurOrtami } from './servis.ts';
+
+// 4531 D3c: SmartES'ten alınan emrin adımına SmartES makine kayıtları (sayım, hareket) bugünkü SmartES yolundan yazılır; adım aynadaki
+// bağdan (alınan satırın SmartES iş emri no'su) bulunur. Senkron açılışından önce başlamış kayıt emrin tabanıdır, yazılmaz. Veriler uydurmadır (ORN-).
+const PAROLA = 'dogru-parola-1';
+const tablo = (satirlar: Record<string, string>[]): SahteCevap => ({ tur: 'tablo', satirlar });
+// SmartES zamanları tesis saatidir (UTC+3): açılış 03:00 tesis saatine denk gelir.
+const ACILIS = '2026-11-02T00:00:00Z';
+
+describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte SmartES)', () => {
+  let ortam: TestVeritabani | undefined;
+  let app: FastifyInstance;
+  let sahte: SahteSmartes;
+  let yonetici = '';
+  let yoneticiId = 0;
+  let operatorId = 0;
+  let sayac = 0;
+  let smartesId = 4_531_300;
+  let simdi = Date.parse('2026-11-02T08:00:00Z');
+
+  const vt = (): TestVeritabani['vt'] => {
+    if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ve TMIV2_PG_TEST_DATABASE ayarlarını denetleyin).');
+    return ortam.vt;
+  };
+  const sahip = () => ortam!.sahip;
+  const istek = (yontem: 'GET' | 'POST', yol: string, govde?: unknown) =>
+    app.inject({ method: yontem, url: `/api${yol}`, headers: { cookie: yonetici, ...(yontem === 'POST' ? { 'istek-kimligi': randomUUID() } : {}) }, ...(govde === undefined ? {} : { payload: govde as object }) });
+  const turOrtami = (): TurOrtami => ({
+    istemci: smartesIstemcisiKur({ adres: sahte.adres, adAlani: VARSAYILAN_AD_ALANI }, { bekle: async () => {}, istekSuresiMs: 5000, listeSuresiMs: 5000 }),
+    saat: () => new Date(simdi), okumalar: yeniOkumaBellegi(), bekleyenler: yeniBekleyenBellegi(),
+  });
+  const ayar = async (anahtar: string, deger: unknown) => assert.equal((await istek('POST', `/ayarlar/${anahtar}/degistir`, { deger })).statusCode, 200);
+  const ata = async (tur: string, tmiId: number, smartesKod: string) =>
+    assert.equal((await istek('POST', '/smartes/eslemeler/ata', { tur, tmiId, smartesKod, surum: null })).statusCode, 200);
+
+  // SmartES emri: istasyon ve makine SmartES kaynaklı; emrin adımları alınmış ayna satırlarına bağlı (alım turunun yazdığı gibi).
+  interface Kurulum { emirId: number; adimlar: number[]; nolar: string[]; makineKodu: string; makineKodlari: string[]; kart: number; istasyonId: number }
+  async function kur(operasyonlar: string[], g: { ortakNo?: boolean } = {}): Promise<Kurulum> {
+    sayac += 1;
+    const merkez = (await istek('POST', '/is-merkezleri', { kod: `SC${sayac}`, ad: 'ORN merkez' })).json() as { id: number };
+    const ist = (await istek('POST', '/istasyonlar', { kod: `SCI${sayac}`, ad: 'ORN istasyon', isMerkeziId: merkez.id, tip: 'talasli' })).json() as { id: number };
+    await ata('istasyon', ist.id, `SCTI${sayac}`);
+    // Adım başına ayrı tezgah: iki adım aynı anda çalışabilsin.
+    const makineler: number[] = [];
+    const makineKodlari: string[] = [];
+    for (const i of operasyonlar.keys()) {
+      makineler.push((await sahip().tek<{ id: number }>('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`SCM${sayac}-${i}`, 'ORN tezgah', ist.id]))!.id);
+      makineKodlari.push(`SCCNC${sayac}-${i}`);
+      await ata('makine', makineler[i]!, makineKodlari[i]!);
+    }
+    const makineKodu = makineKodlari[0]!;
+    const tip = (await sahip().tek<{ id: number }>('INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ($1, $2, $3) RETURNING id',
+      [`SCT${String.fromCharCode(64 + sayac)}`, 'ORN freze', 'TAL']))!.id;
+    await sahip().sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('SMC-', 0) ON CONFLICT (onek) DO NOTHING");
+    const kart = (await sahip().tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ($1, 'mamul', 'SMC-', $2, 'aktif', $3, $4, $4) RETURNING no`,
+      [`smc-${sayac}`, sayac, JSON.stringify({ id: `smc-${sayac}`, com: { ad: 'ORN flanş' } }), yoneticiId]))!.no;
+    await sahip().sorgu("INSERT INTO rota_revizyonu (malzeme_id, malzeme_turu, harf, acan_kisi_id) VALUES ($1, 'mamul', 'A', $2)", [kart, yoneticiId]);
+    const revizyon = (await sahip().tek<{ id: number }>("SELECT id FROM rota_revizyonu WHERE malzeme_id = $1 AND harf = 'A'", [kart]))!.id;
+    const kimlikler = operasyonlar.map(() => (smartesId += 1));
+    const { uretimEmriId, isEmriIdleri } = await vt().tx(async (db) => smartesEmriAc(db, (await kullaniciYukle(db, yoneticiId))!, {
+      malzemeNo: kart, adet: 50, teslim: '2026-12-20', kaynakRotaRevizyonId: revizyon, smartesNo: `ORN-T${sayac}`, emirTuru: 'stok',
+      isEmirleri: operasyonlar.map((_, i) => ({
+        sira: i + 1, opNo: (i + 1) * 10, ad: `ORN adım ${i + 1}`, operasyonTipiId: tip, kaynak: { tur: 'makine' as const, id: makineler[i]! }, ayarSuresiDk: '5',
+        birimSureDk: '1', terminGun: null, bagimlilik: 'bekleyen' as const, devirAdedi: null, talimatSurumu: null, kontrolListesi: [],
+      })),
+    }, kimlikler));
+    const nolar = operasyonlar.map((_, i) => (g.ortakNo === true ? `ORN-SW${sayac}` : `ORN-SW${sayac}-${i}`));
+    for (const [i, op] of operasyonlar.entries()) {
+      await sahip().sorgu(
+        `INSERT INTO smartes_is_emri (smartes_id, smartes_no, takip_no, stok, operasyon, adet, uretilen, taban_uretilen, pasif, bitti, ham, durum, adim_id, ilk_okuma, son_okuma)
+         VALUES ($1, $2, $3, 'ORN-SK', $4, 50, 99, 7, false, false, '{}', 'alindi', $5, now(), now())`,
+        [kimlikler[i], nolar[i], `ORN-T${sayac}`, op, isEmriIdleri[i]]);
+    }
+    await sahip().sorgu("UPDATE istasyon SET sayim_kaynagi = 'smartes', sayim_kaynagi_gecerlilik = '2026-01-01' WHERE id = $1", [ist.id]);
+    return { emirId: uretimEmriId, adimlar: isEmriIdleri, nolar, makineKodu, makineKodlari, kart, istasyonId: ist.id };
+  }
+  const baslat = (k: Kurulum, i = 0) => vt().tx(async (db) =>
+    smartesHareketi(db, operatorId, k.emirId, k.adimlar[i]!, { tur: 'baslat', an: new Date(simdi - 3_600_000).toISOString() }, 1));
+  const gun = (saat: number) => new Date(simdi + saat * 3_600_000).toISOString().slice(0, 19);
+  const satir = (k: Kurulum, id: number, ok: number, ek: Record<string, string> = {}) =>
+    ({ WORKORDER_STATUS_ID: String(id), WORKORDER_NO: k.nolar[0]!, MACHINE_CODE: k.makineKodu, OK: String(ok), START_DATETIME: gun(-0.5), USER_CODE: 'ORN-OP1', ...ek });
+  const oku = async (satirlar: Record<string, string>[]) => {
+    sahte.isleyiciler.set('WorkOrdersStatusList', () => tablo(satirlar));
+    simdi += 5 * 60_000;
+    assert.equal((await okumaTuru(vt(), 'is-emri-durumu', turOrtami())).tur, 'okundu');
+  };
+  const sayimlar = (emirId: number) => vt().sorgu<{ adet: number; kaynak: string | null; kisi_id: number; is_emri_id: number | null }>(
+    "SELECT adet, kaynak, kisi_id, is_emri_id FROM uretim_sayimi WHERE emir_id = $1 AND tur IN ('saglam', 'karar_bekliyor') ORDER BY id", [emirId]);
+  const stok = async (kart: number) => Number((await sahip().tek<{ m: string }>('SELECT coalesce(sum(miktar), 0)::text AS m FROM stok_bakiye WHERE malzeme_id = $1', [kart]))!.m);
+
+  before(async () => {
+    ortam = await testVeritabaniKur('smartes_emri_sayimi');
+    app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
+    yoneticiId = await vt().tx((db) => yoneticiOlustur(db, { ad: 'ORN yönetici', kullaniciAdi: 'sc-yonetici', parola: PAROLA }));
+    operatorId = await vt().tx((db) => yoneticiOlustur(db, { ad: 'ORN operatör', kullaniciAdi: 'sc-operator', parola: PAROLA }));
+    const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'sc-yonetici', parola: PAROLA } });
+    yonetici = String(g.headers['set-cookie']).split(';')[0] ?? '';
+    sahte = await sahteSmartesAc();
+    await ayar('smartes.baglanti', true);
+    await ayar('smartes.sayim-aktarimi', true);
+    await vt().sorgu("UPDATE smartes_sayim_aktarimi SET acilis = '2026-01-01'");
+    await ata('kullanici', operatorId, 'ORN-OP1');
+    await sahip().sorgu('INSERT INTO smartes_is_emri_okuma (tek, acilis_ani) VALUES (true, $1) ON CONFLICT (tek) DO UPDATE SET acilis_ani = $1', [ACILIS]);
+  });
+  after(async () => { await sahte?.kapat(); await app?.close(); await ortam?.kaldir(); });
+
+  test('makine kaydı aynadaki bağla SmartES emrinin adımına yazılır (doğrudan kip), stoğa girer; aynı okuma ikinci kez yazmaz; ayna üretilen adedi kaynak değildir', async () => {
+    const k = await kur(['ORNOP10']);
+    assert.deepEqual(await sayimlar(k.emirId), [], 'ayna üretilen (99) ve taban (7) sayım yazmaz');
+    await baslat(k);
+    await oku([satir(k, 9501, 10)]);
+    assert.deepEqual((await sayimlar(k.emirId)).map((x) => [x.adet, x.kaynak, x.kisi_id, x.is_emri_id]), [[10, 'smartes', operatorId, k.adimlar[0]]]);
+    assert.equal(await stok(k.kart), 10);
+    await oku([satir(k, 9501, 10)]);
+    await oku([satir(k, 9501, 12)]);
+    assert.deepEqual((await sayimlar(k.emirId)).map((x) => x.adet), [10, 2]);
+  });
+
+  test('onay kipinde kayıt onaya düşer, SmartES emri ve adımıyla görünür; onaylanınca adıma yazılır', async () => {
+    const k = await kur(['ORNOP10']);
+    await baslat(k);
+    await ayar('smartes.sayim-yazimi', 'onayla');
+    await oku([satir(k, 9511, 4)]);
+    assert.deepEqual(await sayimlar(k.emirId), []);
+    const liste = (await istek('GET', '/smartes/adet-onaylari?gorunum=bekliyor')).json() as { satirlar: { id: number; smartesId: number; emirId: number | null }[] };
+    const bekleyen = liste.satirlar.find((x) => x.smartesId === 9511)!;
+    assert.equal(bekleyen.emirId, k.emirId);
+    assert.deepEqual((await istek('POST', '/smartes/adet-onaylari/onayla', { idler: [bekleyen.id] })).json(), { islenen: 1, hatalar: [] });
+    assert.deepEqual((await sayimlar(k.emirId)).map((x) => [x.adet, x.is_emri_id]), [[4, k.adimlar[0]]]);
+    await ayar('smartes.sayim-yazimi', 'dogrudan');
+  });
+
+  test('senkron açılışından önce başlamış kayıt yazılmaz (taban); açılış anında başlayan yazılır', async () => {
+    const k = await kur(['ORNOP10']);
+    await baslat(k);
+    const [once, tam] = ['2026-11-02T02:59:00', '2026-11-02T03:00:00'];
+    await oku([satir(k, 9521, 6, { START_DATETIME: once }), satir(k, 9522, 3, { START_DATETIME: tam })]);
+    assert.deepEqual((await sayimlar(k.emirId)).map((x) => x.adet), [3]);
+  });
+
+  test('istasyon SmartES sayımına geçmemişse SmartES emrinde de kayıt yazılmaz (açılış istasyon kuralının yerine geçmez)', async () => {
+    const k = await kur(['ORNOP10']);
+    await baslat(k);
+    await sahip().sorgu("UPDATE istasyon SET sayim_kaynagi = 'terminal' WHERE id = $1", [k.istasyonId]);
+    await oku([satir(k, 9581, 5)]);
+    assert.deepEqual(await sayimlar(k.emirId), []);
+  });
+
+  test('aynı no hem giden kutusunda hem aynada alınmışsa eşleşme belirsizdir: yazılmaz', async () => {
+    const k = await kur(['ORNOP10']);
+    await baslat(k);
+    // CORE'un gönderdiği başka emrin adımı aynı numarayla gitmiş.
+    const diger = await kur(['ORNOP10']);
+    await sahip().sorgu("INSERT INTO smartes_giden (is_emri_id, smartes_is_emri_no, durum, son_deneme) VALUES ($1, $2, 'gonderildi', now())", [diger.adimlar[0], k.nolar[0]]);
+    await oku([satir(k, 9531, 5)]);
+    assert.deepEqual(await vt().sorgu('SELECT id FROM smartes_adet_onayi WHERE smartes_id = 9531'), [], 'belirsiz kayıt kuyruğa da girmez');
+    assert.deepEqual(await sayimlar(k.emirId), []);
+    assert.deepEqual(await sayimlar(diger.emirId), []);
+  });
+
+  test('CORE\'un gönderdiği emrin kaydı aynada "core" satırı varken de giden kutusundan yazılır', async () => {
+    const yon = (await kullaniciYukle(vt(), yoneticiId))!;
+    const k = await kur(['ORNOP10']);
+    const proje = (await sahip().tek<{ id: number }>("INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('SMC.1', 'ORN proje', $1) RETURNING id", [yoneticiId]))!.id;
+    const tip = (await sahip().tek<{ id: number }>("SELECT operasyon_tipi_id AS id FROM uretim_emirleri_is_emri WHERE id = $1", [k.adimlar[0]]))!.id;
+    const rev = (await sahip().tek<{ id: number }>('SELECT kaynak_rota_revizyonu_id AS id FROM uretim_emri WHERE id = $1', [k.emirId]))!.id;
+    const makine = (await sahip().tek<{ id: number }>('SELECT makine_id AS id FROM uretim_emirleri_is_emri WHERE id = $1', [k.adimlar[0]]))!.id;
+    const core = await vt().tx((db) => uretimEmriAc(db, yon, {
+      projeId: proje, malzemeNo: k.kart, adet: 5, teslim: '2026-12-20', kaynakRotaRevizyonId: rev, isEmirleri: [{
+        sira: 1, opNo: 10, ad: 'ORN adım', operasyonTipiId: tip, kaynak: { tur: 'makine' as const, id: makine }, ayarSuresiDk: '5', birimSureDk: '1',
+        terminGun: null, bagimlilik: 'bekleyen' as const, devirAdedi: null, talimatSurumu: null, kontrolListesi: [],
+      }],
+    }));
+    const no = 'ORN-CORE-1';
+    await sahip().sorgu("INSERT INTO smartes_giden (is_emri_id, smartes_is_emri_no, durum, son_deneme) VALUES ($1, $2, 'gonderildi', now())", [core.isEmriIdleri[0], no]);
+    await sahip().sorgu(
+      `INSERT INTO smartes_is_emri (smartes_id, smartes_no, takip_no, stok, operasyon, adet, pasif, bitti, ham, durum, is_emri_id, ilk_okuma, son_okuma)
+       VALUES (4531399, $1, 'ORN-CT', 'ORN-SK', 'ORNOP10', 5, false, false, '{}', 'core', $2, now(), now())`, [no, core.isEmriIdleri[0]]);
+    await vt().tx(async (db) => smartesHareketi(db, operatorId, core.uretimEmriId, core.isEmriIdleri[0]!, { tur: 'baslat', an: new Date(simdi - 3_600_000).toISOString() }, 1));
+    await oku([{ ...satir(k, 9541, 2), WORKORDER_NO: no }]);
+    assert.deepEqual((await sayimlar(core.uretimEmriId)).map((x) => [x.adet, x.is_emri_id]), [[2, core.isEmriIdleri[0]]]);
+  });
+
+  test('aynı no iki alınmış satırda: operasyon koduyla daralır; kod yoksa ya da tutmuyorsa yazılmaz', async () => {
+    const k = await kur(['ORNOP10', 'ORNOP20'], { ortakNo: true });
+    await baslat(k, 1);
+    await oku([satir(k, 9551, 3, { OPERATION_CODE: 'ORNOP20', MACHINE_CODE: k.makineKodlari[1]! }), satir(k, 9552, 4, { MACHINE_CODE: k.makineKodlari[1]! }), satir(k, 9553, 5, { OPERATION_CODE: 'ORNOP99', MACHINE_CODE: k.makineKodlari[1]! })]);
+    assert.deepEqual((await sayimlar(k.emirId)).map((x) => [x.adet, x.is_emri_id]), [[3, k.adimlar[1]]]);
+  });
+
+  test('iki operasyonlu grup: her satırın kaydı kendi adımına yazılır', async () => {
+    const k = await kur(['ORNOP10', 'ORNOP20']);
+    await baslat(k, 0);
+    await baslat(k, 1);
+    await oku([satir(k, 9561, 3), { ...satir(k, 9562, 2), WORKORDER_NO: k.nolar[1]!, MACHINE_CODE: k.makineKodlari[1]! }]);
+    assert.deepEqual((await sayimlar(k.emirId)).map((x) => [x.adet, x.is_emri_id]).sort(), [[2, k.adimlar[1]], [3, k.adimlar[0]]].sort());
+  });
+
+  test('SmartES hareketi (başlat, bitir) aynadaki bağla SmartES emrinin adımına yazılır', async () => {
+    const k = await kur(['ORNOP10']);
+    const durum = async () => (await sahip().tek<{ d: string }>('SELECT durum AS d FROM uretim_emirleri_is_emri WHERE id = $1', [k.adimlar[0]]))!.d;
+    await vt().sorgu(
+      `INSERT INTO smartes_is_emri_durumu (smartes_id, is_emri_no, makine_kodu, saglam, red, baslangic, ham, ilk_okuma, son_okuma)
+       VALUES (9571, $1, $2, 0, 0, $3, '{}', $3, $3)`, [k.nolar[0], k.makineKodu, new Date(simdi - 1_800_000)]);
+    await vt().sorgu(`INSERT INTO smartes_hareket (smartes_id, sira, tur, an, durum, olusma, smartes_kullanici) VALUES (9571, 1, 'baslat', $1, 'bekliyor', $1, 'ORN-OP1')`,
+      [new Date(simdi - 1_700_000)]);
+    await vt().tx((db) => hareketleriYaz(db, new Date(simdi)));
+    assert.equal((await vt().tek<{ durum: string; hata: string | null }>('SELECT durum, hata FROM smartes_hareket WHERE smartes_id = 9571 AND sira = 1'))?.durum, 'yazildi');
+    assert.equal(await durum(), 'calisiyor');
+    await vt().sorgu(`INSERT INTO smartes_hareket (smartes_id, sira, tur, an, durum, olusma, smartes_kullanici) VALUES (9571, 2, 'bitir', $1, 'bekliyor', $1, 'ORN-OP1')`,
+      [new Date(simdi - 600_000)]);
+    await vt().tx((db) => hareketleriYaz(db, new Date(simdi)));
+    assert.equal((await vt().tek<{ durum: string }>('SELECT durum FROM smartes_hareket WHERE smartes_id = 9571 AND sira = 2'))?.durum, 'yazildi');
+    assert.equal(await durum(), 'tamam');
+  });
+
+  test('terminal sayımı SmartES emrinde yine 409; SmartES yazımından sonra aynı işlemde işaret kapalıdır', async () => {
+    const k = await kur(['ORNOP10']);
+    await baslat(k);
+    const yon = (await kullaniciYukle(vt(), yoneticiId))!;
+    await assert.rejects(vt().tx((db) => emirSayim(db, yon, k.emirId, { tur: 'saglam', adet: 1 }, { isEmriId: k.adimlar[0]! })), /SmartES'ten gelir/);
+    await assert.rejects(vt().tx(async (db) => {
+      await smartesHareketi(db, operatorId, k.emirId, k.adimlar[0]!, { tur: 'duraklat', an: new Date(simdi - 60_000).toISOString() }, 2);
+      assert.equal((await db.tek<{ i: string }>("SELECT current_setting('tmiv2.smartes_yazar', true) AS i"))?.i, '');
+      await emirSayim(db, yon, k.emirId, { tur: 'saglam', adet: 1 }, { isEmriId: k.adimlar[0]! });
+    }), /SmartES'ten gelir/);
+  });
+
+  test("SmartES'in hatalı parça (rework) kaydı SmartES emrine yazılmaz, nedeni iletide; terminalden de 409", async () => {
+    const k = await kur(['ORNOP10']);
+    await baslat(k);
+    const govde = { isEmriId: k.adimlar[0]!, hurdaNedeniKodu: 'ORN-YOK', adet: 1, aciklama: null };
+    await assert.rejects(vt().tx((db) => smartesHataliKaydi(db, operatorId, k.emirId, govde, 1)), /rework\) CORE'a yazılmaz/);
+    const r = await istek('POST', `/uretim-emirleri/${k.emirId}/hatali`, govde);
+    assert.equal(r.statusCode, 409, r.body);
+    assert.match(r.body, /SmartES'ten gelir/);
+  });
+});

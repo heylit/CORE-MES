@@ -1,4 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
+import { hataliKaydiEngeli } from './smartes-kaynagi.ts';
 import { bulunamadi, cakisma, dogrulama, yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
@@ -60,6 +61,7 @@ export async function hataliKaydet(db: Db, kisiId: number, emirId: number, g: Ha
   await ustuOnceKilitle(db, emirId);
   const e = await s.ustEmirBul(db, emirId, true);
   if (e === null) throw bulunamadi(EMIR_YOK);
+  await hataliKaydiEngeli(db, emirId, e.acilisKaynagi === 'smartes');
   if (e.malzemeNo === null) throw cakisma(HATALI_ADIMSIZ);
   // 4282 Risk p2: üst kayıtta hatalı parça (hurda) yazılmaz; partide yazılır.
   if (e.ustKayit) throw cakisma(UST_KAYIT_ISLEM);

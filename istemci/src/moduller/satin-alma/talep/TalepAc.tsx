@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { HizliAcGovdesi, KabulSiniri, KalemAlternatifKarti, MalzemeSecenekleriCevabi, OnTalep, Talebim, TalebimGuncellemeYazimi, TalebimiDuzenleYazimi, TalepTuru } from '#paylasilan/sozlesme/satin-alma.ts';
@@ -11,6 +11,7 @@ import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../../ortak/veri/iste
 import { CizimSecici, TalepCizimleri, cizimBagla, type SecilenCizim } from './Cizimler.tsx';
 import { AlternatifKartlari, useVarsayilanIsaretler } from './AlternatifKartlari.tsx';
 import { KabulSinirlari, useKabulZarfi } from './KabulSinirlari.tsx';
+import { LogoHizmetBolumu } from './LogoHizmetBolumu.tsx';
 import { KART_SAYFASI, SURE, adettenKg, anahtarlar, cagri, kartKarsiligi, karsilikYaz, parcaKg } from './ortak.ts';
 import { TeslimiBol, TeslimleriTopla, type BolunenSatir } from './TeslimAraclari.tsx';
 import { bolunmusKalemler, teslimGrubu, toplamaPlani, type Birlesme, type TopluDuzen } from './teslim.ts';
@@ -109,6 +110,11 @@ const kopyaKarti = (k: KalemTaslagi): KartSecenegi | null => k.kart ?? (k.malzem
 // #1192: açılır, aranabilir liste. Odaklanınca türün ilk kartları açılır; yazdıkça kod, ad ya da kart no'suyla daralır.
 // 3462 a: `tabloda` verilirse kalem tablosunun hücresinde etiketsiz girdi olur (etiket ekran okuyucuya); liste tablonun kaydırmasında
 // kesilmesin diye gövdeye taşınır (useAcilirKonum).
+// 4540 (5): seçenekte malzeme cinsi (CORE kart türü); malzemeler modülünün tür adlarıyla aynı.
+const CINS_ADI: Readonly<Record<string, string>> = {
+  hammadde: 'Hammadde', yarimamul: 'Yarı mamul', mamul: 'Mamul', sarf: 'Sarf', demirbas: 'Demirbaş', hizmet: 'Hizmet', ticari_mal: 'Ticari mal',
+};
+
 function KartArama({ tur, sec, serbesteGec, etiket, ipucu, tabloda }: {
   tur: TalepTuru; sec: (k: KartSecenegi) => void; serbesteGec?: (ad?: string) => void; etiket?: string; ipucu?: string; tabloda?: string;
 }) {
@@ -133,9 +139,30 @@ function KartArama({ tur, sec, serbesteGec, etiket, ipucu, tabloda }: {
       }).catch(yedek);
     },
   });
+  // 4540 (3): Logo hizmet kartı CORE'da aynı kodla varsa o kart seçilir; bulunamazsa kalem Logo adıyla kart bekler.
+  const coredakiniSec = (kod: string, yedekAd: string) => {
+    const yedek = () => serbesteGec?.(yedekAd);
+    void istemci.fetchQuery({
+      queryKey: anahtarlar.kartlar(tur, kod), staleTime: 0,
+      queryFn: () => cagri.get('/satin-alma-malzeme-secenekleri', { sorgu: { ara: kod, tur }, ...SURE }),
+    }).then((c) => {
+      const m = c.malzemeler.find((x) => x.kod === kod);
+      if (m === undefined) yedek(); else sec(m);
+    }).catch(yedek);
+  };
   const kap = useRef<HTMLDivElement>(null);
   const liste = `${useId()}-liste`;
-  const { capa, katman } = useAcilirKonum<HTMLDivElement, HTMLDivElement>(acik && tabloda !== undefined);
+  // 4540 (2): liste her kipte gövdeye taşınır; form panelinin altında kesilmez, sığmazsa yukarı açılır, kendi içinde kayar.
+  const { capa, katman } = useAcilirKonum<HTMLDivElement, HTMLDivElement>(acik);
+  useLayoutEffect(() => {
+    const c = capa.current;
+    const k = katman.current;
+    if (!acik || !c || !k) return undefined;
+    const enYaz = () => { k.style.setProperty('--sa-talep-capa-eni', `${String(c.offsetWidth)}px`); };
+    enYaz();
+    window.addEventListener('resize', enYaz);
+    return () => { window.removeEventListener('resize', enYaz); };
+  }, [acik, capa, katman]);
   useEffect(() => {
     const z = setTimeout(() => araYaz(metin.trim()), 250);
     return () => clearTimeout(z);
@@ -162,14 +189,16 @@ function KartArama({ tur, sec, serbesteGec, etiket, ipucu, tabloda }: {
   };
   const ad = etiket ?? TUR_ADI[tur];
   const girdiOzellikleri = {
-    type: 'search', placeholder: tabloda !== undefined ? 'Kod, ad ya da kart no' : `${ad} kodu, adı ya da kart no; listeden seçin`, value: metin, autoComplete: 'off',
+    type: 'search', placeholder: 'Kod, ad ya da kart no', value: metin, autoComplete: 'off',
     role: 'combobox', 'aria-expanded': acik, 'aria-controls': liste, 'aria-autocomplete': 'list' as const,
     'aria-activedescendant': acik && kartlar.length > 0 ? `${liste}-${sira}` : undefined,
     onChange: (e: { target: { value: string } }) => { metinYaz(e.target.value); etkinYaz(0); acikYaz(true); },
-    onFocus: () => acikYaz(true), onClick: () => acikYaz(true), onKeyDown: tusla,
+    // 4540 (2): dar ekranda alan yukarı alınır; liste altta yer bulur, sonuç gelince sıkışmaz.
+    onFocus: (o: { currentTarget: HTMLElement }) => { if (typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 767px)').matches) o.currentTarget.scrollIntoView({ block: 'start' }); acikYaz(true); },
+    onClick: () => acikYaz(true), onKeyDown: tusla,
   };
   const listeKutusu = (
-    <div id={liste} ref={tabloda !== undefined ? katman : undefined} className={`sa-talep-sonuc${tabloda !== undefined ? ' tc-acilir-katman' : ''}`} role="listbox"
+    <div id={liste} ref={katman} className="sa-talep-sonuc tc-acilir-katman" role="listbox"
       aria-label={`Bulunan ${ad.toLocaleLowerCase('tr')} kartları`} hidden={!acik}>
       {acik && (sonuc.isPending ? <p className="sa-talep-not">Aranıyor</p>
         : sonuc.isError ? <p className="sa-talep-not">Kartlar okunamadı.</p>
@@ -180,14 +209,16 @@ function KartArama({ tur, sec, serbesteGec, etiket, ipucu, tabloda }: {
                 onMouseDown={(o) => o.preventDefault()} onMouseEnter={() => etkinYaz(i)} onClick={() => sec(k)}>
                 <span className="sa-talep-no">{k.kod}</span>
                 <span className="sa-talep-secenek-ad">{k.ad}</span>
-                <span className="sa-talep-not">{[k.kategori, k.birim].filter(Boolean).join(' · ')}</span>
+                <span className="sa-talep-not">{[k.tur === undefined ? null : CINS_ADI[k.tur] ?? k.tur, k.kategori, k.birim].filter(Boolean).join(' · ')}</span>
                 {k.onayBekliyor === true && <span className="sa-talep-secenek-rozet"><Rozet ton="uyari" gorunum="cizgi">Kart onay bekliyor</Rozet></span>}
               </div>
             )))}
       {/* 4463: CORE'da yoksa ya da azsa Logo'da da bakılır (kart B); malzeme yazabilen Logo kartını CORE'a alır, kart taslak açılır. */}
-      {acik && ara.length >= 3 && (
-        logo.bolum(ara)
-      )}
+      {acik && ara.length >= 3 && (tur === 'hizmet' ? (
+        <LogoHizmetBolumu metin={ara} kartIsteYolu={KART_SAYFASI.yol}
+          coredakiniSec={(h) => { kapat(); coredakiniSec(h.kod, h.ad ?? h.kod); }}
+          adiylaYaz={(a) => { kapat(); serbesteGec?.(a); }} />
+      ) : logo.bolum(ara))}
       {acik && tabloda !== undefined && serbesteGec && (
         <p className="sa-talep-liste-alt" onMouseDown={(o) => o.preventDefault()}>
           Listede yok mu? <button type="button" className="sa-talep-bag" onClick={() => { kapat(); serbesteGec(); }}>Adıyla yazın</button> (kalem kart bekler)
@@ -209,10 +240,10 @@ function KartArama({ tur, sec, serbesteGec, etiket, ipucu, tabloda }: {
   }
   return (
     <div className="sa-talep-ara" ref={kap} onBlur={(o) => { if (!kap.current?.contains(o.relatedTarget as Node | null)) kapat(); }}>
-      <div className="sa-talep-acilir">
+      <div className="sa-talep-acilir" ref={capa}>
         <Girdi etiket={ad} {...girdiOzellikleri} />
-        {listeKutusu}
       </div>
+      {acik && createPortal(listeKutusu, document.body)}
       {logo.pencere}
       {serbesteGec ? (
         <p className="sa-talep-not">
@@ -285,16 +316,20 @@ function AlternatifOzeti({ no, emir, kabul, isaretSayisi }: { no: number; emir: 
 }
 
 // 3695: seçilen kartın her bilgisi (kod ve föy) ayrı etiketli hücre olarak kalemin altında açılır; tabloda yatay sütun olarak yer tutmaz.
-function SecilenMalzeme({ k }: { k: KalemTaslagi }) {
+// 4546: seçilen kartın bilgisi ayrıntının başında tek çerçevede: başlıkta ad ve kod, altında etiket-değer satırları hizalı.
+function SecilenMalzeme({ tur, k }: { tur: TalepTuru; k: KalemTaslagi }) {
   const sira = (ad: string) => { const i = FOY_SIRASI.indexOf(ad); return i < 0 ? FOY_SIRASI.length : i; };
   const satirlar = [...foyu(k)].sort((a, b) => sira(a.ad) - sira(b.ad));
-  const kod = k.kart?.kod ?? null;
-  if (kod === null && satirlar.length === 0) return null;
+  // Föyü olmayan kartın adı ve kodu zaten kalem satırında yazar; çerçeve tekrar olmasın.
+  if (satirlar.length === 0) return null;
+  const baslik = tur === 'hizmet' ? 'Seçilen hizmet' : 'Seçilen malzeme';
   return (
     <section className="sa-secili-malzeme" aria-label="Seçilen malzeme">
-      <b>Seçilen malzeme</b>
+      <p className="sa-secili-malzeme-bas">
+        <span className="sa-talep-not">{baslik}</span>
+        {k.kart !== null && <><b>{k.kart.ad}</b><span className="sa-talep-no">{k.kart.kod}</span></>}
+      </p>
       <dl>
-        {kod !== null && <div><dt>Kod</dt><dd className="sa-talep-no">{kod}</dd></div>}
         {satirlar.map((x) => <div key={x.ad}><dt>{FOY_BASLIGI[x.ad] ?? x.ad}</dt><dd><FoyHucresi ad={x.ad} deger={x.deger} /></dd></div>)}
       </dl>
     </section>
@@ -388,22 +423,28 @@ function KalemAyrintisi({ tur, sira, k, emirSecenekleri, degistir, bol }: KalemO
   const secilenEmir = emirSecenekleri.find((e) => e.deger === k.emirId);
   return (
     <div className="sa-talep-ayrinti-ic">
-      <Girdi etiket="Kalem açıklaması" value={k.aciklama} maxLength={500} placeholder="Ölçü, marka, kullanım yeri" onChange={(e) => degistir({ aciklama: e.target.value })} />
+      {/* 4546: önce seçilen kart, sonra kalemin yazılan alanları yan yana (dar ekranda alt alta). */}
+      <SecilenMalzeme tur={tur} k={k} />
       {/* Kutu dar ekranda numarayı kesebilir: tam numara ve parça burada yazılır. */}
       {secilenEmir && <p className="sa-talep-not">Üretim emri: {secilenEmir.baslik}</p>}
-      <SecilenMalzeme k={k} />
       {k.kaynak && (
         <p className="sa-talep-not">{k.isEmriId !== null ? 'Bağ talebe taşınır; talep açılınca ön talep listeden düşer.' : k.satisSatiriId !== null ? 'Bağ talebe taşınır; talep açılınca kalem ön talep listesinden düşer. Kart siparişteki karttır.' : 'Talep açılınca miktarı ön talepten düşer; plan değişirse kalan yeniden hesaplanır.'}</p>
       )}
-      {tur === 'hizmet' && k.mevcut === null && (k.uygulanan !== null ? (
-        <div className="sa-talep-secili">
-          <span><span className="sa-talep-not">Uygulanacak malzeme / parça</span><br /><b>{k.uygulanan.ad}</b> <span className="sa-talep-not">{k.uygulanan.kod}</span></span>
-          <Dugme simge="edit" onClick={() => degistir({ uygulanan: null })}>Değiştir</Dugme>
-        </div>
-      ) : (
-        <KartArama tur="malzeme" etiket="Uygulanacak malzeme / parça" sec={(x) => degistir({ uygulanan: { no: x.no, kod: x.kod, ad: x.ad } })}
-          ipucu="İsteğe bağlı. Hizmet hangi parça ya da malzeme üzerinde yapılacak; satın alma teklif isterken bu bilgiyle gider." />
-      ))}
+      <div className="sa-talep-ayrinti-alanlar">
+        <Girdi etiket="Kalem açıklaması" value={k.aciklama} maxLength={500} placeholder="Ölçü, marka, kullanım yeri" onChange={(e) => degistir({ aciklama: e.target.value })} />
+        {tur === 'hizmet' && k.mevcut === null && (k.uygulanan !== null ? (
+          <div className="sa-talep-uygulanan">
+            <span className="sa-talep-not">Uygulanacak malzeme / parça</span>
+            <span className="sa-talep-secili">
+              <span className="sa-talep-secili-metin"><b>{k.uygulanan.ad}</b> <span className="sa-talep-no">{k.uygulanan.kod}</span></span>
+              <Dugme simge="edit" onClick={() => degistir({ uygulanan: null })}>Değiştir</Dugme>
+            </span>
+          </div>
+        ) : (
+          <KartArama tur="malzeme" etiket="Uygulanacak malzeme / parça" sec={(x) => degistir({ uygulanan: { no: x.no, kod: x.kod, ad: x.ad } })}
+            ipucu="İsteğe bağlı: hizmetin yapılacağı parça; teklif isterken bu bilgiyle gider." />
+        ))}
+      </div>
       {zarf !== null && <AlternatifOzeti no={zarf} emir={emir} kabul={k.kabul} isaretSayisi={k.alternatifKartlari?.length ?? (k.mevcut === null ? null : k.alternatifOnceki.length)} />}
       {zarf !== null && <KabulSinirlari no={zarf} kabul={k.kabul} degistir={(kabul, kabulHatali) => degistir({ kabul, kabulHatali })} />}
       {zarf !== null && (
@@ -436,6 +477,8 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
   const [kalemler, kalemlerYaz] = useState<KalemTaslagi[]>(() => [bosKalem()]);
   const [tarih, tarihYaz] = useState('');
   const [aciklama, aciklamaYaz] = useState('');
+  // 4543 a: talebin kategorisi; listeden seçilir ya da serbest yazılır, boş bırakılabilir.
+  const [kategori, kategoriYaz] = useState('');
   const [emirId, emirIdYaz] = useState('');
   // 4507: emre bağlı talebin projesi emirden gelir (sunucu da öyle yazar); seçim yalnız hiçbir kalemi emre bağlı olmayan talepte gönderilir.
   const [projeId, projeIdYaz] = useState('');
@@ -445,7 +488,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
   const [cizimler, cizimlerYaz] = useState<SecilenCizim[]>([]);
   // Komutun kimliği başarıya ya da formun değişmesine kadar korunur: ağ kopup elle yeniden gönderilen talep ikinci kez açılmaz (KD-010).
   const [kimlik, kimlikYaz] = useState(yeniIstekKimligi);
-  useEffect(() => { kimlikYaz(yeniIstekKimligi()); }, [tur, kalemler, tarih, aciklama, emirId, projeId]);
+  useEffect(() => { kimlikYaz(yeniIstekKimligi()); }, [tur, kalemler, tarih, aciklama, kategori, emirId, projeId]);
   // Ön talepten gelince form dolar: fasonda hizmet ve emir tekse o emir, planda malzeme; en erken gereken gün.
   useEffect(() => {
     if (taslak === null || taslak.length === 0) return;
@@ -463,10 +506,11 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
     kalemlerYaz(duzenlenen.kalemler.map((x) => { const m = mevcutKalem(x); return m.termin === '' ? { ...m, termin: duzenlenen.ihtiyacTarihi?.slice(0, 10) ?? '' } : m; }));
     tarihYaz(duzenlenen.ihtiyacTarihi?.slice(0, 10) ?? '');
     aciklamaYaz(duzenlenen.aciklama ?? '');
+    kategoriYaz(duzenlenen.kategori ?? '');
     emirIdYaz('');
     hataYaz(null);
   }, [duzenlenen]);
-  const temizle = () => { kalemlerYaz([bosKalem()]); tarihYaz(''); aciklamaYaz(''); emirIdYaz(''); projeIdYaz(''); hataYaz(null); cizimlerYaz([]); denendiYaz(false); };
+  const temizle = () => { kalemlerYaz([bosKalem()]); tarihYaz(''); aciklamaYaz(''); kategoriYaz(''); emirIdYaz(''); projeIdYaz(''); hataYaz(null); cizimlerYaz([]); denendiYaz(false); };
   // 3442-2: talep açılınca seçilen çizimler bağlanır; bağlanamayan çizim talebi geri almaz, kişiye söylenir.
   const cizimleriBagla = async (talepId: string, no: string) => {
     const l = cizimler;
@@ -491,6 +535,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
   });
   const bagli = kalemler.some((k) => k.isEmriId !== null || k.satisSatiriId !== null);
   const emirler = useQuery({ queryKey: anahtarlar.acikEmirler, queryFn: () => cagri.get('/satin-alma-acik-emirler', SURE) });
+  const kategoriler = useQuery({ queryKey: ['satin-alma', 'kategori-secenekleri'], queryFn: () => cagri.get('/satin-alma-talepleri/kategori-secenekleri', SURE) });
   const projeler = useQuery({ queryKey: ['satin-alma', 'proje-secenekleri'], queryFn: () => cagri.get('/satin-alma-talepleri/proje-secenekleri', SURE), enabled: duzenlenen === null });
   // Taslak bir üretim emrinden geldiyse (3364) emir seçili gelir; eksiklerin hepsi istenmişse boş forma da bağ taşınır. Görünen gönderilendir:
   // emir açık emirler listesinde yoksa (planlı ya da başlamış değil) seçim boş kalır.
@@ -594,7 +639,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
     }
     if (duzenlenen !== null) {
       duzenleme.mutate({ id: duzenlenen.id, govde: {
-        surum: duzenlenen.surum!, ihtiyacTarihi: tarih === '' ? null : tarih, aciklama: aciklama.trim(),
+        surum: duzenlenen.surum!, ihtiyacTarihi: tarih === '' ? null : tarih, aciklama: aciklama.trim(), kategori: kategori.trim(),
         kalemler: kalemler.map((k) => ({
           id: k.mevcut?.id ?? null, malzemeNo: k.kart?.no ?? null, ad: k.kart || k.mevcut ? '' : k.ad.trim(), birim: k.kart || k.mevcut ? '' : k.birim.trim(),
           miktar: miktarOku(k.miktar)!, aciklama: k.aciklama.trim(), ...kabulAlani(tur, k), ...alternatifAlani(tur, k), ihtiyacTarihi: k.termin === '' ? null : k.termin,
@@ -604,7 +649,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
     }
     gonder.mutate({
       id: kimlik, tur, ihtiyacTarihi: tarih === '' ? null : tarih, aciklama: aciklama.trim(), uretimEmriId: emirId === '' ? null : Number(emirId),
-      projeId: projeEmri === '' && projeId !== '' ? Number(projeId) : null,
+      projeId: projeEmri === '' && projeId !== '' ? Number(projeId) : null, kategori: kategori.trim(),
       kalemler: kalemler.map((k) => ({
         malzemeNo: k.kart?.no ?? null, ad: k.kart ? '' : k.ad.trim(), birim: k.kart ? '' : k.birim.trim(), miktar: miktarOku(k.miktar)!, aciklama: k.aciklama.trim(),
         uygulananMalzemeNo: tur === 'hizmet' ? (k.uygulanan?.no ?? null) : null, isEmriId: tur === 'hizmet' ? k.isEmriId : null, ...kabulAlani(tur, k), ...alternatifAlani(tur, k),
@@ -652,6 +697,11 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
             <FormHucre genislik={duzenlenen === null ? 'kisa' : 'yarim'}>
               <Girdi etiket="İstenen tarih" type="date" value={tarih} onChange={(e) => varsayilanTermin(e.target.value)} title="Kalemlere dolar; kalemde değiştirilebilir." />
             </FormHucre>
+            <FormHucre genislik={duzenlenen === null ? 'kisa' : 'yarim'}>
+              <Girdi etiket="Kategori" list="sa-talep-kategorileri" value={kategori} maxLength={60} onChange={(e) => kategoriYaz(e.target.value)}
+                placeholder="Seçin ya da yazın" ipucu="Listede yoksa yeni ad yazılabilir." />
+              <datalist id="sa-talep-kategorileri">{(kategoriler.data?.kategoriler ?? []).map((k) => <option key={k} value={k} />)}</datalist>
+            </FormHucre>
             {duzenlenen === null && (
               <FormHucre genislik="kisa">
                 <Secim etiket="Üretim emri" value={emirId} onChange={(e) => varsayilanEmir(e.target.value)}
@@ -660,8 +710,9 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
                   {...(emirler.isError ? { ipucu: 'Açık emirler okunamadı; emre bağlamadan gönderebilirsiniz.' } : {})} />
               </FormHucre>
             )}
+            {/* 4543 Arayüz: dört kısa alan bir satır, Proje tek başına tam satır; iki sütunda da boş hücre kalmaz. */}
             {duzenlenen === null && (
-              <FormHucre genislik="kisa">
+              <FormHucre genislik="tam">
                 {projeEmri !== ''
                   ? <Girdi etiket="Proje" readOnly value={emirProjesi ? `${emirProjesi.kod} · ${emirProjesi.ad}` : 'Emrin projesi yok'} ipucu="Üretim emrinden gelir; emir değişince değişir." />
                   : <Secim etiket="Proje" value={projeId} onChange={(e) => projeIdYaz(e.target.value)}
@@ -669,7 +720,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
                       ipucu="Yalnız aktif projeler." />}
               </FormHucre>
             )}
-            <FormHucre genislik={duzenlenen === null ? 'tam' : 'yarim'}>
+            <FormHucre genislik="tam">
               <CokSatir etiket="Açıklama" value={aciklama} onChange={(e) => aciklamaYaz(e.target.value)} maxLength={4000} rows={1} placeholder="Nerede, ne için kullanılacak" />
             </FormHucre>
           </FormIzgara>

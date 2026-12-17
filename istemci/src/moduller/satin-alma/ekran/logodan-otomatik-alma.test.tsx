@@ -39,7 +39,12 @@ const serit: LogoOtomatikAlmaCevabi = {
   sonAlinanlar: [{ logoNo: 'ORN-SA-1', coreId: 12, coreNo: 'ORN-SP-2', zaman: '2026-12-12T09:00:00.000+03:00' }],
 } as LogoOtomatikAlmaCevabi;
 
-const liste: LogoAynaListesiCevabi = { satirlar: serit.alinamayanlar.map((a) => ({ ...a, gecmis: false })), toplam: 1, sayfa: 1, sayfaBoyu: 25 };
+// 4540: senkrondan önceki sipariş (geçmiş) "CORE'a al" ile alınır; içeriği okunmuş, kalemleri tabloda.
+const GECMIS = {
+  ...serit.alinamayanlar[0]!, logoKayitNo: 380, logoNo: 'ORN-SA-G', tarih: '2026-10-20', nedenler: ['Senkron açılmadan önceki tarihli; "CORE\'a al" ile alınır.'],
+  satirlar: [{ kod: 'ORN-MLZ-001', ad: 'ORN mil', miktar: '6', birim: 'adet', birimFiyat: '100', tutar: '600', eksik: null }], gecmis: true, icerikVar: true,
+};
+const liste: LogoAynaListesiCevabi = { satirlar: [...serit.alinamayanlar.map((a) => ({ ...a, gecmis: false })), GECMIS], toplam: 2, sayfa: 1, sayfaBoyu: 25 };
 
 const adresler: string[] = [];
 function Adres() { adresler.push(useLocation().search); return null; }
@@ -79,8 +84,11 @@ describe('4419 S1 Siparişler: Logo senkronu düğmesi', () => {
     await waitFor(() => expect(screen.getByRole('tab', { name: "Logo'da eksik (1)" }).getAttribute('aria-selected')).toBe('true'));
     const tablo = await screen.findByRole('table', { name: /CORE'a alınamayan siparişler/ });
     expect(await within(tablo).findByText(/teslim tarihi yok/)).toBeTruthy();
-    expect(within(tablo).queryByRole('button', { name: "CORE'a al" })).toBeNull();
-    expect(screen.getByText(/CORE'a alınamayan siparişler; sayılara/).textContent).not.toContain("CORE'a al\"");
+    // Senkron sonrası fişte "CORE'a al" yoktur (kendiliğinden alınır); 4540: geçmiş sipariş "CORE'a al" ile alınır, not bunu söyler.
+    const satir = (no: string) => within(tablo).getAllByRole('row').find((r) => r.textContent.includes(no))!;
+    expect(within(satir('ORN-SA-5')).queryByRole('button', { name: "CORE'a al" })).toBeNull();
+    expect(within(satir('ORN-SA-G')).getByRole('button', { name: "CORE'a al" })).toBeTruthy();
+    expect(screen.getByText(/CORE'a alınamayan siparişler; sayılara/).textContent).toContain("CORE'a al\" ile alınır");
     expect(screen.queryByRole('table', { name: 'Siparişler' })).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Siparişler' }));
     expect(await screen.findByRole('table', { name: 'Siparişler' })).toBeTruthy();

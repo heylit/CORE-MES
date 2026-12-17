@@ -432,6 +432,12 @@ export async function sahteKopruAc(secenek: { anahtar?: string; port?: number } 
         json(cevap, 200, { firm: kopru.irsaliyeDonemi.firm, period: donem, data, next: yol === FATURA_DEGISEN_YOLU && data.length >= kopru.sayfaBoyu ? Number(data.at(-1)?.['logicalRef']) : sonraki });
         return;
       }
+      if (istek.method === 'GET' && yol === '/api/PurchaseService/search') {
+        const q = (new URL(istek.url ?? '', 'http://sahte').searchParams.get('q') ?? '').trim().toLocaleLowerCase('tr');
+        json(cevap, 200, [...kopru.hizmetKartlari].filter(([kod]) => kod.toLocaleLowerCase('tr').includes(q)).sort(([a], [b]) => a.localeCompare(b))
+          .slice(0, 20).map(([kod, ref]) => ({ logicalRef: ref, code: kod, name: `ORN ${kod}` })));
+        return;
+      }
       if (istek.method === 'GET' && yol === '/api/Material/search') {
         const q = (new URL(istek.url ?? '', 'http://sahte').searchParams.get('q') ?? '').trim();
         if (q.length < 3 || q.length > 100) { json(cevap, 400, { success: false, logicalRef: 0, error: 'q', validate: null }); return; }

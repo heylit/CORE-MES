@@ -9,7 +9,9 @@ test('talep açan: /satin-alma ve /taleplerim Talepler tek sayfasına gider; mer
   page.on('request', (r) => { if (r.url().includes('/api/satin-alma-acilis')) acilis.push(r.url()); });
   await ac('/satin-alma');
   await expect(page).toHaveURL(/\/satin-alma\/talepler(\?|$)/);
-  await expect(page.getByRole('table', { name: 'Talepler' })).toBeVisible({ timeout: 20_000 });
+  // 4541 a: kalite ön talebi görmez; örnek veride kendi talebi yoksa tablo yerine boş ileti gelir.
+  const liste = () => page.getByRole('table', { name: 'Talepler' }).or(page.getByText('Bu süzgeçle talep yok.'));
+  await expect(liste()).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole('button', { name: 'Yeni talep' })).toBeVisible();
   // İkinci menü (ya da telefonda menü) yalnız Talepler maddesini taşır.
   const ikinci = page.getByRole('navigation', { name: /Satın Alma/ });
@@ -19,7 +21,7 @@ test('talep açan: /satin-alma ve /taleplerim Talepler tek sayfasına gider; mer
   }
   await ac('/taleplerim');
   await expect(page).toHaveURL(/\/satin-alma\/talepler(\?|$)/);
-  await expect(page.getByRole('table', { name: 'Talepler' })).toBeVisible();
+  await expect(liste()).toBeVisible();
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   expect(acilis, 'talep açan merkezin açılış verisini istemez').toEqual([]);
   expect(ag.yazmalar).toEqual([]);

@@ -262,6 +262,7 @@ namespace LogoYardimcisi
         {
             baglanti = ayar.SqlBaglanti;
             q = new Sorgular(ayar.FirmaNo, ayar.DonemNo);
+            q.SistemVeritabani = ayar.SistemVeritabani;
             firma = ayar.FirmaNo;
             acikDonem = ayar.DonemNo;
         }
@@ -269,7 +270,10 @@ namespace LogoYardimcisi
         // 4154: önceki dönemin tablosu (period); açık dönem ya da 0 ayardaki sorgulardır.
         Sorgular DonemSorgulari(int donem)
         {
-            return donem <= 0 || donem == acikDonem ? q : new Sorgular(firma, donem);
+            if (donem <= 0 || donem == acikDonem) return q;
+            var d = new Sorgular(firma, donem);
+            d.SistemVeritabani = q.SistemVeritabani;
+            return d;
         }
 
         List<object[]> Sorgula(string sql, params SqlParameter[] p)

@@ -5,8 +5,8 @@ import { yardimciCevabiniIzle } from './yardimci-baglanti.ts';
 import { yardimciSurumu } from './yardimci-surumu.ts';
 import { cariHareketSayfasiniAyikla, cariHareketYolu, faturaDegisenSayfasiniAyikla, faturaDegisenYolu, faturaListesiYolu, faturaSayfasiniAyikla } from './fatura-cari-sozlesmesi.ts';
 import type { CariHareketSayfasi, FaturaSayfasi, FaturaTuru } from './fatura-cari-sozlesmesi.ts';
-import { agHatasiniYorumla, okumaHatasiIletisi, tanimsizOkumaIletisi, belgeBulgulariniAyikla, ESKI_YARDIMCI_ILETISI, kirp, PROJE_KURULUM_ILETISI, alisFiyatlariniAyikla, topluAlisSayfasiniAyikla, geriHareketSayfasiniAyikla, malzemeHareketleriniAyikla, cariKaydiniAyikla, cariListesiniAyikla, cevabiYorumla, crmKodlariniAyikla, faturalariAyikla, malzemeKartlariniAyikla, stokToplamlariniAyikla, kullanimlariAyikla, malzemeAramasiniAyikla, ISTEK_SURESI_MS, listeKayitlariniAyikla, malKabulSatirlariniAyikla, irsaliyeRefleriniAyikla, irsaliyeSayfasiniAyikla, MALZEME_FISI_UCU, malzemeKodlariniAyikla, siparisIcerigiAyikla, varMiAdi } from './kurallar.ts';
-import type { OkumaBasarisizligi, LogoAlisFiyati, LogoBelgeBulgusuHam, LogoMalzemeHareketi, FaturaKaydi, HizmetYonu, KopruSonucu, LogoCari, LogoFisTuru, LogoMalzemeKarti, LogoStokSatiri, LogoKullanimSatiri, KopruZarfi, IrsaliyeSayfasi, TopluAlisSayfasi, ListeKaydi, MalKabulSatiri, MalzemeEklemeGovdesi, LogoSiparisIcerigi, Sayfa } from './kurallar.ts';
+import { agHatasiniYorumla, okumaHatasiIletisi, tanimsizOkumaIletisi, belgeBulgulariniAyikla, ESKI_YARDIMCI_ILETISI, kirp, PROJE_KURULUM_ILETISI, alisFiyatlariniAyikla, topluAlisSayfasiniAyikla, geriHareketSayfasiniAyikla, malzemeHareketleriniAyikla, cariKaydiniAyikla, cariListesiniAyikla, cevabiYorumla, crmKodlariniAyikla, faturalariAyikla, malzemeKartlariniAyikla, stokToplamlariniAyikla, kullanimlariAyikla, malzemeAramasiniAyikla, hizmetAramasiniAyikla, ISTEK_SURESI_MS, listeKayitlariniAyikla, malKabulSatirlariniAyikla, irsaliyeRefleriniAyikla, irsaliyeSayfasiniAyikla, MALZEME_FISI_UCU, malzemeKodlariniAyikla, siparisIcerigiAyikla, varMiAdi } from './kurallar.ts';
+import type { OkumaBasarisizligi, LogoAlisFiyati, LogoBelgeBulgusuHam, LogoMalzemeHareketi, FaturaKaydi, HizmetYonu, KopruSonucu, LogoCari, LogoFisTuru, LogoMalzemeKarti, LogoHizmetKarti, LogoStokSatiri, LogoKullanimSatiri, KopruZarfi, IrsaliyeSayfasi, TopluAlisSayfasi, ListeKaydi, MalKabulSatiri, MalzemeEklemeGovdesi, LogoSiparisIcerigi, Sayfa } from './kurallar.ts';
 
 // Logo yardımcısıyla yalnız bu dosya konuşur (kart #207, ADR 0017; yardımcı araclar/logo-yardimcisi). Adres ve anahtar ayardan gelir; hata metnine girmez.
 export interface KopruIstemcisi {
@@ -78,6 +78,8 @@ export interface KopruIstemcisi {
   cariAra(metin: string): Promise<OkumaSonucu<LogoCari[]>>;
   // 3080 a: kullanımdaki malzeme kartlarında kod ya da adla arama (en çok 20).
   malzemeAra(metin: string): Promise<OkumaSonucu<LogoMalzemeKarti[]>>;
+  // 4540 (3): alınan hizmet kartı araması; eski yardımcıda uç yoktur (404 -> null).
+  hizmetAra(metin: string): Promise<OkumaSonucu<LogoHizmetKarti[] | null>>;
   cariOku(kod: string): Promise<OkumaSonucu<LogoCari | null>>;
   // 3360 a: türünde genel belge araması (başlık ve satır; son gun gün, en çok 50).
   belgeAra(tur: string, metin: string, gun: number): Promise<OkumaSonucu<LogoBelgeBulgusuHam[]>>;
@@ -285,6 +287,7 @@ export function kopruIstemcisiKur(ayar: LogoAyari, secenek: KopruSecenegi = {}):
       oku(`/api/Material/${encodeURIComponent(kod)}/movements?order=desc${once === null ? '' : `&before=${once}`}`, geriHareketSayfasiniAyikla, null),
     cariAra: (metin) => oku(`/api/Arp/search?q=${encodeURIComponent(metin)}`, cariListesiniAyikla),
     malzemeAra: (metin) => oku(`/api/Material/search?q=${encodeURIComponent(metin)}`, malzemeAramasiniAyikla),
+    hizmetAra: (metin) => oku<LogoHizmetKarti[] | null>(`/api/PurchaseService/search?q=${encodeURIComponent(metin)}`, hizmetAramasiniAyikla, null),
     belgeAra: (tur, metin, gun) =>
       oku(`/api/Document/search?type=${encodeURIComponent(tur)}&q=${encodeURIComponent(metin)}&days=${gun}`, belgeBulgulariniAyikla),
     cariOku: (kod) => oku<LogoCari | null>(`/api/Arp/card/${encodeURIComponent(kod)}`, (g) => cariKaydiniAyikla(g), null),

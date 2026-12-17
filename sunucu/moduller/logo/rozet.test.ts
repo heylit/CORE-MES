@@ -261,6 +261,32 @@ describe('Logo rozet ucu (3344, gerçek PostgreSQL)', () => {
     ]);
   });
 
+  // 4540 (6): talep rozeti giden kutusundan; giden satırı olmayan (Logo'dan alınmış ya da elle bağlanmış) talep kendi Logo kaydıyla Logo'da,
+  // otomatik alınan talepte nereden geldiği yazar.
+  test('RZ-8 talep: giden kutusu, talebin kendi Logo kaydı ve otomatik alınan talep', async () => {
+    const { sahip } = ortam!;
+    const talep = async (no: string, kayitNo: string | null) => (await sahip.tek<{ sayi: number }>(
+      `INSERT INTO satin_alma_talep (id, no, baslik, talep_eden_kisi_id, acan_kisi_id, logo_kayit_no, logo_gonderim_durumu)
+       VALUES ($1, $2, 'ORN talep', $3, $3, $4::text, CASE WHEN $4::text IS NULL THEN NULL ELSE 'gonderildi' END) RETURNING sayi_id AS sayi`,
+      [randomUUID(), no, yoneticiId, kayitNo]))!.sayi;
+    const sirada = await talep('ORN-RZ-T1', null);
+    const bagli = await talep('ORN-RZ-T2', '9101');
+    const otomatik = await talep('ORN-RZ-T3', '9102');
+    const izsiz = await talep('ORN-RZ-T4', null);
+    await vt().sorgu("INSERT INTO logo_giden (belge_turu, belge_no, niyet_zamani) VALUES ('talep', $1, now())", [sirada]);
+    await sahip.sorgu(
+      `INSERT INTO logo_ayna (tur, firma, donem, logo_kayit_no, logo_no, tarih, durum, core_id, core_no, ilk_gorulme, son_deneme, alinma)
+       VALUES ('satin-alma-talebi', 1, 1, 9102, 'ORN-LT-9102', '2026-12-01', 'alindi', $1, 'ORN-RZ-T3', now(), now(), now())`, [otomatik]);
+    const r = await oku('rz-satinalma', `tur=talep&id=${String(sirada)},${String(bagli)},${String(otomatik)},${String(izsiz)}`);
+    assert.equal(r.durum, 200, JSON.stringify(r.govde));
+    assert.deepEqual(r.govde.durumlar, [
+      { id: sirada, durum: 'sirada', kayitNo: null, neden: null, elle: false },
+      { id: bagli, durum: 'logoda', kayitNo: '9101', neden: null, elle: false },
+      { id: otomatik, durum: 'logoda', kayitNo: '9102', neden: "Logo'dan alındı (otomatik)", elle: false },
+    ]);
+    assert.equal((await oku('rz-satis', `tur=talep&id=${String(sirada)}`)).durum, 403);
+  });
+
   test('RZ-3 yetki türe göre; oturumsuz 401; sınırı aşan ve bozuk kimlik 400', async () => {
     assert.equal((await oku('rz-satinalma', 'tur=teklif&id=1')).durum, 403);
     assert.equal((await oku('rz-satis', 'tur=satin-alma-siparisi&id=1')).durum, 403);

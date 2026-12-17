@@ -10,7 +10,7 @@ import type { KmGirisKarari, KmTedarikciDurumu } from '#paylasilan/sozlesme/kali
 import type { KmOnayliListeSatiri } from '#paylasilan/sozlesme/kalite-merkezi-kategori-onayi.ts';
 import type {
   AcilisCevabi, AlternatifIzniYazimi, KabulSiniri, KabulZarfiCevabi, KalemZarflariCevabi, AyarlarKaydi as Ayarlar, Ayarlar as AyarlarCikisi, Talep as TalepCikisi, TalepKaydi as Talep, ButceKullanimiCevabi, DegerlendirmeCevabi, DisOperasyonAyrintisiCevabi, KartAyrintilariCevabi, KartAyrintisi, DisOperasyonlarCevabi, FasonSureleriCevabi, SiparisBelgeleriCevabi, SiparisBelgesi, SiparisBelgesiYazimi, AyarlarKaydetYazimi, HizliAcYazimi, TalebimiDuzenleYazimi, TalebimGuncellemeYazimi, KatalogKaydetYazimi, KatalogKaydi, MalzemeSecenekleriCevabi, SatinAlmaOzetiCevabi, SiparisCikisi, SiparisFaturalariCevabi, SiparisFaturasiYazimi, SiparisKalemiDegistirYazimi, SiparisKapatYazimi, SiparisLogoBekletYazimi, TeslimYontemiYazimi, OdemePlaniYazimi, SiparisTakibiCevabi, TalepDurumu, TalepKaydetYazimi, TalepTuru,
-  IptaliGeriAlCevabi, IptaliGeriAlYazimi, Kalite, SiparisGrubu, SiparisGrubuAyirYazimi, SiparisGrubuBirlestirYazimi, ProjeSecenekleriCevabi, TalepAyirYazimi, ParcaliOnayaGonderYazimi, ParcaliOnayaGonderCevabi, TalepBirlestirYazimi, AcikEmirlerCevabi, Onay, OnTalepleriCevabi, OnTalepYoksayYazimi, TedarikTermini, TedarikTerminiKaydetYazimi, ErtelemeNotuYazimi, TedarikTerminleriCevabi, TerminTakipSatiri, GuncelKgFiyatiSatiri, KgFiyatiGecmisiCevabi, KgFiyatiIptalYazimi, KgFiyatiSatiri, KgFiyatlariCevabi, KgStokDegeri, StokAyriGrubu, StokYokIstekleriCevabi, TaleplerimCevabi, Talebim, TalepSureci, TalepYazimi, Tedarikci, TedarikciKaydetYazimi, TeklifEki, TeklifEkiYazimi, TeklifEkleriCevabi,
+  IptaliGeriAlCevabi, IptaliGeriAlYazimi, Kalite, SiparisGrubu, SiparisGrubuAyirYazimi, SiparisGrubuBirlestirYazimi, ProjeSecenekleriCevabi, TalepKategorileriCevabi, TalepAyirYazimi, ParcaliOnayaGonderYazimi, ParcaliOnayaGonderCevabi, TalepBirlestirYazimi, AcikEmirlerCevabi, Onay, OnTalepleriCevabi, OnTalepYoksayYazimi, TedarikTermini, TedarikTerminiKaydetYazimi, ErtelemeNotuYazimi, TedarikTerminleriCevabi, TerminTakipSatiri, GuncelKgFiyatiSatiri, KgFiyatiGecmisiCevabi, KgFiyatiIptalYazimi, KgFiyatiSatiri, KgFiyatlariCevabi, KgStokDegeri, StokAyriGrubu, StokYokIstekleriCevabi, TaleplerimCevabi, Talebim, TalepSureci, TalepYazimi, Tedarikci, TedarikciKaydetYazimi, TeklifEki, TeklifEkiYazimi, TeklifEkleriCevabi,
 } from '#paylasilan/sozlesme/satin-alma.ts';
 import {
   STOK_AYRI_GRUPLARI, TALEP_CIZIMI_AZAMI_BAYT, TEKLIF_EKI_AZAMI_BAYT, siparisVerGovdesi, type CizimSeciciCevabi, type SeciciDosyalariCevabi, type SeciciKlasorlerCevabi, type TalepCizimi,
@@ -223,7 +223,7 @@ async function talepleriYalinKur(db: Db, satirlar: s.TalepSatiri[]): Promise<Tal
       acanKisiId: t.acanKisiId, oncelik: t.oncelik as Talep['oncelik'], ihtiyacTarihi: t.ihtiyacTarihi, notlar: t.notlar,
       teslimYontemi: t.teslimYontemi, uretimEmriId: t.uretimEmriId,
       uretimEmriNo: t.uretimEmriId === null ? null : emirNolariHaritasi.get(t.uretimEmriId) ?? null,
-      projeId: t.projeId, proje: t.projeId === null ? null : projeler.get(t.projeId) ?? null,
+      projeId: t.projeId, proje: t.projeId === null ? null : projeler.get(t.projeId) ?? null, kategori: t.kategori,
       // "Teslim alındı" yazılmaz; bütün siparişler stokta tam kabul edilince görünür (SAT-38).
       durum: gorunenDurum(t.durum as TalepDurumu, k === null ? [] : grup(a.siparisler, t.id).map((x) => siparisKur(x).teslimDurumu)),
       iptalNedeni: t.iptalNedeni,
@@ -303,6 +303,10 @@ async function projeyiDenetle(db: Db, t: TalepYazimi, eskiProjeId: number | null
 
 export async function talepProjeSecenekleri(db: Db): Promise<ProjeSecenekleriCevabi> {
   return { projeler: (await projeSecenekleri(db, { yalnizAktif: true })).map((p) => ({ id: p.id, kod: p.kod, ad: p.ad })) };
+}
+
+export async function talepKategoriSecenekleri(db: Db): Promise<TalepKategorileriCevabi> {
+  return { kategoriler: await s.talepKategorileriOku(db) };
 }
 
 // 4425 E5: belge PDF'i (belge-pdf.ts) talebi kayıttaki hâliyle okur; görünüm süzgeci orada uygulanır.
@@ -677,10 +681,11 @@ export async function taleplerim(db: Db, k: Kullanici, sinir: number, kapsam: 'b
   const gelenler = await kalemGelenleri(db, butun);
   const projeler = await talepProjeleri(db, talepler);
   const incelemeler = await talepIncelemeleri(db, talepler);
+  const sayilar = await s.talepSayilari(db, talepler.map((t) => t.id));
   return {
     talepler: talepler.map((t, i) => {
       const b = { ...talebim(gorunenler[i]!, baglar, karsiliklar, ozellikler, kabuller, sartli, siparisTerminleri, gelenler), ...talepEkAlanlari(t, gorunenler[i]!, k, birlesenler, baglar), proje: projeler.get(t.id) ?? null,
-        inceleme: incelemeler.get(t.id) ?? null };
+        inceleme: incelemeler.get(t.id) ?? null, ...(sayilar.has(t.id) ? { sayi: sayilar.get(t.id)! } : {}) };
       return b.benim ? b : baskasininTalebi(b, k.islemler);
     }),
     toplam: satirlar.length,
@@ -808,7 +813,10 @@ export async function talebimiDuzenle(db: Db, k: Kullanici, id: string, g: Taleb
   const baslik = talebimBasligi(eski, kalemler);
   const taban = tamGorurMu(k.islemler) ? eski : talepEdenGorunumu(eski, k.id);
   const turev = await duzenlemeTerminEmri(db, eski, g.kalemler, g.ihtiyacTarihi);
-  await talepKaydet(db, k, id, { ...taban, baslik, ihtiyacTarihi: turev.talep.ihtiyacTarihi, uretimEmriId: turev.talep.uretimEmriId, notlar: g.aciklama, kalemler, surum: g.surum }, izYaz);
+  await talepKaydet(db, k, id, {
+    ...taban, baslik, ihtiyacTarihi: turev.talep.ihtiyacTarihi, uretimEmriId: turev.talep.uretimEmriId, notlar: g.aciklama, kalemler, surum: g.surum,
+    kategori: g.kategori === undefined ? taban.kategori ?? null : g.kategori,
+  }, izYaz);
   await kalemTerminEmriYaz(db, id, kalemler.map((x) => x.id), turev.kalemler);
   await s.kalemKabulleriYaz(db, id, kabuller);
   await s.kalemAlternatifKartlariYaz(db, id, alternatifler);
@@ -893,6 +901,7 @@ export async function guncellemeAc(db: Db, k: Kullanici, id: string, g: TalebimG
     id: g.id, baslik: talebimBasligi(eski, kalemler), birim: eski.birim, talepEdenKisiId: eski.talepEdenKisiId, oncelik: eski.oncelik,
     ihtiyacTarihi: turev.talep.ihtiyacTarihi, notlar: g.aciklama, durum: 'taslak', iptalNedeni: '', agirliklar: null, kalemler, teklifIstekleri: [],
     teklifler: [], karar: null, onaylar: [], hareketler: [], senaryolar: [], uretimEmriId: turev.talep.uretimEmriId, projeId: eski.projeId ?? null,
+    kategori: g.kategori === undefined ? eski.kategori ?? null : g.kategori,
   };
   const acilan = await talepAc(db, k, t, izYaz);
   await kalemTerminEmriYaz(db, g.id, kalemler.map((x) => x.id), turev.kalemler);
@@ -1599,7 +1608,7 @@ export async function hizliAc(db: Db, k: Kullanici, g: HizliAcYazimi, izYaz: Fiy
   const t: TalepYazimi = {
     id: g.id, baslik: hizliBaslik(kalemler.map((x) => x.ad)), birim: null, talepEdenKisiId: k.id, oncelik: 'normal', ihtiyacTarihi: turev.talep.ihtiyacTarihi,
     notlar: g.aciklama, durum: 'taslak', iptalNedeni: '', agirliklar: null, kalemler, teklifIstekleri: [], teklifler: [], karar: null,
-    onaylar: [], hareketler: [], senaryolar: [], uretimEmriId: turev.talep.uretimEmriId, projeId: g.projeId ?? null,
+    onaylar: [], hareketler: [], senaryolar: [], uretimEmriId: turev.talep.uretimEmriId, projeId: g.projeId ?? null, kategori: g.kategori ?? null,
   };
   await kabulleriDenetle(db, g.kalemler.map((x, i) => ({ sira: i, malzemeNo: x.malzemeNo, kabul: x.kabul ?? null })));
   const alternatifler = await gelenAlternatifler(db, null, g.kalemler, kalemler, false, g.uretimEmriId);
@@ -1759,7 +1768,10 @@ export async function talepKaydet(db: Db, k: Kullanici, id: string, g: TalepKayd
   if (eski === null) throw bulunamadi(ILETILER.talepYok);
   birlesmisiReddet(eski);
   const { surum, ...gelen } = g;
-  const yeni = kalemAyrintisiniKoru(eski, { ...gelen, projeId: gelen.projeId === undefined ? eski.projeId ?? null : gelen.projeId });
+  const yeni = kalemAyrintisiniKoru(eski, {
+    ...gelen, projeId: gelen.projeId === undefined ? eski.projeId ?? null : gelen.projeId,
+    kategori: gelen.kategori === undefined ? eski.kategori ?? null : gelen.kategori,
+  });
   const kaynakRed = kaynakKalemiReddi(eski, yeni.kalemler);
   if (kaynakRed !== null) throw gecersiz(kaynakRed);
   const kendiTaslagi = (eski.acanKisiId === k.id || eski.talepEdenKisiId === k.id) && talepEdenGovdeDurumu(eski.durum, yeni.durum);
@@ -2985,7 +2997,7 @@ export async function malzemeSecenekleri(db: Db, ara: string, tur: TalepTuru = '
   const agirliklar = await malzemeMaliyetBilgileri(db, bulunan.map((m) => m.id));
   const foyler = await malzemeSatinAlmaAyrintilari(db, bulunan.map((m) => m.id));
   return bulunan.map((m) => ({
-    no: m.id, kod: m.kod, ad: m.ad ?? m.kod, birim: m.birim, kategori: m.kategoriAdi, katalogId: baglar.get(m.id) ?? null,
+    no: m.id, kod: m.kod, ad: m.ad ?? m.kod, birim: m.birim, kategori: m.kategoriAdi, katalogId: baglar.get(m.id) ?? null, tur: m.tur,
     stokBirimi: agirliklar.get(m.id)?.stokBirimi ?? null, birimKg: agirliklar.get(m.id)?.birimKg ?? null,
     // Aile yalnız hammadde kartında dolu gelir (malzemeler katalogMaliyetSatirlari).
     hammadde: (agirliklar.get(m.id)?.aile ?? null) !== null,
@@ -3646,6 +3658,10 @@ export interface LogoyaGidecekTalep {
   // 3315: talebin projesi; Logo'ya proje koduyla gider.
   projeId: number | null;
   satirlar: { satirId: number; stokKodu: string | null; miktar: string; birim: string }[];
+}
+// 4540 (6): Logo rozeti için talebin Logo kayıt numarası (sayı kimliğiyle).
+export function talepLogoKayitNolari(db: Db, sayilar: readonly number[]): Promise<Map<number, string>> {
+  return s.talepLogoKayitNolari(db, sayilar);
 }
 export async function logoyaGidecekTalepler(db: Db, sinir: number): Promise<LogoyaGidecekTalep[]> {
   const talepler = await s.logoyaGidecekTaleplerOku(db, sinir);

@@ -82,6 +82,10 @@ describe('satin-alma talep işleme alınma (4507 madde 6, gerçek PostgreSQL)', 
     assert.deepEqual(gecmis.map((x) => x.metin), ['İşleme alındı: Deneme satinalma']);
     // Sürüm değişmez: satın almacının açık formu 409 almaz.
     assert.equal((await ortam!.sahip.tek<{ surum: number }>('SELECT surum FROM satin_alma_talep WHERE id = $1', [t.id]))!.surum, t.surum);
+    // 4540 (6): listede talebin sayı kimliği gelir (Logo rozeti bununla sorulur).
+    const r = await istek(c.sa, 'GET', '/satin-alma-taleplerim?kapsam=hepsi&sinir=500');
+    const sayi = (await ortam!.sahip.tek<{ sayi: number }>('SELECT sayi_id AS sayi FROM satin_alma_talep WHERE id = $1', [t.id]))!.sayi;
+    assert.equal((r.json() as TaleplerimCevabi).talepler.find((x) => x.id === t.id)?.sayi, sayi);
   });
 
   test('yalnız okuyan ve talep eden incele ucunda 403; yönetici (bayraklı rol) 200 ama işleme almaz; olmayan talep 404', async () => {

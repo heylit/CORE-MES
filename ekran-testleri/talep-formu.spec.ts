@@ -49,7 +49,9 @@ test.describe('4088 Yeni talep formu', () => {
     await expect(secenekler.first()).toBeVisible();
     const ezilen = await secenekler.evaluateAll((l) => l.filter((o) => o.scrollHeight > o.clientHeight + 1).length);
     expect(ezilen).toBe(0);
-    await page.locator('.sa-talep-giris').click();
+    // 4540 (2): liste gövdede geniş açılır ve formun üstünü örtebilir; Escape ile kapanır.
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('listbox', { name: /kartları$/ })).toBeHidden();
     await ayrinti.click();
     await expect(kalem.locator('.tc-kt-ayrinti').getByLabel('Kalem açıklaması')).toBeVisible();
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);

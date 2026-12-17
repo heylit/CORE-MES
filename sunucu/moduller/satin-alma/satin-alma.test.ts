@@ -654,7 +654,8 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     // Kart arama, katalog kaydı ve menü sayaçları fiyat, tedarikçi ve ayar taşımaz.
     const sec = tamam<MalzemeSecenekleriCevabi>(await istek(c.talep, 'GET', '/satin-alma-malzeme-secenekleri?ara=HM-SAT'));
     // SAT-78 (2871): stok birimi ve birim ağırlık kartın fiziksel bilgisidir, fiyat değildir. 3442-2: föy ayrıntısı da (iç alanlar yok, kopyaOzelligi).
-    assert.deepEqual(Object.keys(sec.malzemeler[0]!).sort(), ['ad', 'ayrinti', 'birim', 'birimKg', 'hammadde', 'katalogId', 'kategori', 'kod', 'no', 'stokBirimi']);
+    // 4540 (5): malzeme cinsi (kart türü) de fiyat değildir.
+    assert.deepEqual(Object.keys(sec.malzemeler[0]!).sort(), ['ad', 'ayrinti', 'birim', 'birimKg', 'hammadde', 'katalogId', 'kategori', 'kod', 'no', 'stokBirimi', 'tur']);
     assert.doesNotMatch(JSON.stringify(sec.malzemeler.map((m) => m.ayrinti)), SIZINTI);
     const kat = tamam<KatalogKaydi>(await istek(c.talep, 'POST', '/satin-alma-katalogu/kaydet', {
       id: randomUUID(), malzemeNo: await kartNo('HM-SAT-00002'), ozellik: '', notlar: '', takmaAdlari: [], surum: null,

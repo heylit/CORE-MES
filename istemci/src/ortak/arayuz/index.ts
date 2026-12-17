@@ -71,7 +71,7 @@ export {
   IstasyonSecici, KayitSecici, KisiSecici, MakineSecici, MalzemeSecici,
   type KayitSeciciOzellikleri, type SecimAramaCevabi, type SecimKaydi, type SeciliKayit,
 } from './KayitSecici.tsx';
-export { malzemeLogoParcalariniKur, useMalzemeLogoSecimi, type LogoKartOzeti, type MalzemeLogoParcalari } from './malzeme-logo-yuvasi.tsx';
+export { MalzemeLogoKalemEylemleri, malzemeLogoParcalariniKur, useMalzemeLogoSecimi, type LogoKartOzeti, type MalzemeLogoParcalari } from './malzeme-logo-yuvasi.tsx';
 export {
   firmaLogoParcalariniKur, useFirmaLogoSecimi, type AlinanFirma, type FirmaAramaTuru, type FirmaLogoAlmaOzellikleri, type FirmaLogoParcalari, type LogoCariSecenegi,
 } from './firma-logo-yuvasi.tsx';

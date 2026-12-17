@@ -18,7 +18,7 @@ import { sahteSmartesAc } from './sahte-smartes.ts';
 import type { SahteSmartes } from './sahte-smartes.ts';
 import { alimTuru, gonderimTuru, rotaAdimCozucusuKaydet, smartesEmriAciciKaydet, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
 import type { TurOrtami } from './servis.ts';
-import { aynaYaz } from './sorgular.ts';
+import { aynaYaz, tekGidenIsEmri } from './sorgular.ts';
 
 // 4531 D3: aynadaki SmartES iş emri grubu (takip no) kartın SmartES koduyla karta, operasyon kodunun önekiyle tipe ve aynı tipin n'inci rota
 // adımına bağlanır; tamamsa rotadan salt okunur CORE emri açılır, satırlar alınır. Veriler uydurmadır (ORN-).
@@ -150,10 +150,14 @@ describe('SmartES iş emri alımı (4531 D3, gerçek PostgreSQL)', () => {
       isEmriTarihi: null, termin: null, pasif: false, bitti: false, guncelleme: null, erpId: null, ham: {}, durum: 'bekliyor', isEmriId: null,
     }], new Date())); // saat-serbest: okuma anı iddiaya girmez
     assert.equal((await satir(b10))?.durum, 'alindi');
+    // 4531 D3c: bağ da korunur; alım turu beklenmeden makine kaydı adımı bulur.
+    const b10Adimi = (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE smartes_id = $1', [b10]))!.id;
+    assert.equal((await o().sahip.tek<{ a: number | null }>('SELECT adim_id AS a FROM smartes_is_emri WHERE smartes_id = $1', [b10]))?.a, b10Adimi);
+    assert.equal(await o().vt.tx((db) => tekGidenIsEmri(db, `ORN-W${b10}`, 'ORNFB10')), b10Adimi);
     assert.deepEqual(await alimTuru(o().vt, ortami()), { tur: 'islendi', acilan: 0, bekleyen: 0 });
     assert.equal((await o().sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM uretim_emri WHERE smartes_no = 'ORN-T1'"))?.n, 1);
     // Adıma bağlı satır aynada "bekliyor" kalmış olsa da (alındı yazılamadan kalmış) alınmış sayılır: ikinci emir denenmez.
-    await o().sahip.sorgu("UPDATE smartes_is_emri SET durum = 'bekliyor' WHERE smartes_id = ANY($1)", [[a10, b10, a20]]);
+    await o().sahip.sorgu("UPDATE smartes_is_emri SET durum = 'bekliyor', adim_id = NULL WHERE smartes_id = ANY($1)", [[a10, b10, a20]]);
     assert.deepEqual(await alimTuru(o().vt, ortami()), { tur: 'islendi', acilan: 0, bekleyen: 0 });
     assert.equal(await emirSayisi('ORN-T1'), 1);
     for (const id of [a10, b10, a20]) assert.deepEqual((await satir(id))?.eksikler, []);
@@ -225,5 +229,32 @@ describe('SmartES iş emri alımı (4531 D3, gerçek PostgreSQL)', () => {
     assert.equal(await acilanSayisi(), 0);
     assert.equal(await emirSayisi('ORN-T9'), 0);
     assert.deepEqual((await satir(t))?.eksikler, ['kart-yok']);
+  });
+
+  test('4531 D3c: alınan satır adımın kimliğini aynada taşır (eksikse onarılır); adımı silinmiş satır bağ-koptu eksiğiyle kalır, yeni emir açmaz', async () => {
+    const a = await aynaya({ takip: 'ORN-T10', stok: 'ORN-SK-1', op: 'TRX10' });
+    assert.equal(await acilanSayisi(), 1);
+    const adim = async () => (await o().sahip.tek<{ adim: number | null; eksikler: string[]; durum: string }>(
+      'SELECT adim_id AS adim, eksikler, durum FROM smartes_is_emri WHERE smartes_id = $1', [a]))!;
+    const bagli = (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE smartes_id = $1', [a]))!.id;
+    assert.equal((await adim()).adim, bagli);
+    await o().sahip.sorgu('UPDATE smartes_is_emri SET adim_id = NULL WHERE smartes_id = $1', [a]);
+    await alimTuru(o().vt, ortami());
+    assert.equal((await adim()).adim, bagli, 'bağı yazılmamış alınan satır onarılır');
+    // Deneme temizliği gibi: emir tetikler kapalıyken silinir.
+    const emir = (await o().sahip.tek<{ id: number }>("SELECT id FROM uretim_emri WHERE smartes_no = 'ORN-T10'"))!.id;
+    await o().sahip.sorgu(`DO $$ BEGIN
+      PERFORM set_config('tmiv2.smartes_yazar', 'evet', true);
+      DELETE FROM uretim_emirleri_is_emri WHERE uretim_emri_id = ${emir};
+      DELETE FROM uretim_emri WHERE id = ${emir};
+    END $$`);
+    await alimTuru(o().vt, ortami());
+    assert.deepEqual(await adim(), { adim: bagli, eksikler: ['bag-koptu'], durum: 'alindi' });
+    assert.equal(await emirSayisi('ORN-T10'), 0, 'kopan bağ yeni emir açmaz');
+    // Bağı yerinde olan satırda kalmış bağ-koptu eksiği (bağ geri geldi) kalkar.
+    const t1 = (await o().sahip.tek<{ id: string }>("SELECT smartes_id::text AS id FROM smartes_is_emri WHERE takip_no = 'ORN-T1' AND durum = 'alindi' ORDER BY smartes_id LIMIT 1"))!.id;
+    await o().sahip.sorgu("UPDATE smartes_is_emri SET eksikler = '{bag-koptu}' WHERE smartes_id = $1", [t1]);
+    await alimTuru(o().vt, ortami());
+    assert.deepEqual((await satir(Number(t1)))?.eksikler, []);
   });
 });

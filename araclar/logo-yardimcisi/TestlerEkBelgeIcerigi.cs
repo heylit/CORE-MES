@@ -12,15 +12,38 @@ namespace LogoYardimcisi
             var s = Logo();
             var r = Ref(Talep(s, "TLP-ORN-20", 1));
             s.TalepProjeleri[r] = "ORN-PRJ-07";
+            s.TalepAcanlar[r] = "ORN.KULLANICI";
             var c = C(s, "GET", "/api/Document/talep/" + r, null);
             Esit(200, c.Durum, "okundu");
             Esit("talep", Z(c)["type"], "tür");
             Esit("TLP-ORN-20", Z(c)["number"], "no");
             Esit("ORN-PRJ-07", Z(c)["projectCode"], "proje");
+            Esit("ORN.KULLANICI", Z(c)["createdBy"], "talep eden (4540)");
             Esit(null, Z(c)["netTotal"], "talepte tutar yok");
             var x = (Dictionary<string, object>)Dizi(c, "lines")[0];
             Esit(Malzeme, x["code"], "satır kodu");
             Esit(0m, Convert.ToDecimal(x["meetAmount"]), "karşılanan");
+        }
+
+        // 4540 (1): sistem veritabanı yazılırsa talep başlığı fişi açan kullanıcının adını o veritabanından okur; yazılmazsa başka veritabanına dokunmaz.
+        // Ad SQL metnine girer: yalnız harf, rakam ve alt çizgi kabul edilir.
+        static void T_4540_talep_eden_sistem_veritabani_ayariyla_okunur()
+        {
+            var temel = "port=4190\nanahtar=0123456789abcdef0123\nlogo_kullanici=x\nfirma_no=1\ndonem_no=1\nsql_baglanti=x";
+            Esit(null, Ayar.Coz(temel).SistemVeritabani, "varsayılan yok");
+            Esit("ORN_LOGODB", Ayar.Coz(temel + "\nsistem_veritabani=ORN_LOGODB").SistemVeritabani, "ad");
+            foreach (var bozuk in new[] { "ORN;DROP", "ORN]x", "ORN DB", "ORN.dbo" })
+            {
+                var reddedildi = false;
+                try { Ayar.Coz(temel + "\nsistem_veritabani=" + bozuk); }
+                catch (GecersizIstek) { reddedildi = true; }
+                Dogru(reddedildi, "bozuk sistem veritabanı adı kabul edildi: " + bozuk);
+            }
+            var q = new Sorgular(1, 1);
+            Dogru(q.BelgeTalepBasligi.IndexOf("L_CAPIUSER", StringComparison.Ordinal) < 0, "ayarsız sorgu sistem veritabanına dokunmaz");
+            q.SistemVeritabani = "ORN_LOGODB";
+            Dogru(q.BelgeTalepBasligi.IndexOf("[ORN_LOGODB].dbo.L_CAPIUSER U ON U.NR = H.CAPIBLOCK_CREATEDBY", StringComparison.Ordinal) > 0, "ayarlı sorgu kullanıcıyı okur");
+            Sorgular.YalnizOkuma(q.BelgeTalepBasligi);
         }
 
         static void T_4172_6_irsaliye_ve_fatura_tutarlariyla_doner_olmayan_404()

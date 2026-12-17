@@ -38,7 +38,8 @@ vi.mock('../merkez/bagla.ts', async (asil) => ({
 }));
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
-const TALEP_ACAN = ['satin-alma.talep-ac', 'sayfa.taleplerim'];
+// 4541 a: ön talebi görüp çeviren talep açan (planlama gibi) ayrıca satin-alma.on-talep taşır.
+const TALEP_ACAN = ['satin-alma.talep-ac', 'satin-alma.on-talep', 'sayfa.taleplerim'];
 const SATIN_ALMA = ['sayfa.satin-alma', 'sayfa.taleplerim', 'satin-alma.oku', 'satin-alma.talep-ac', 'satin-alma.yaz'];
 const talep = (n: number, ek: Partial<Talebim> = {}): Talebim => ({
   id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, no: `ST-2026-${String(n).padStart(3, '0')}`, baslik: `Deneme talep ${n}`, durum: 'taslak',
@@ -178,16 +179,25 @@ describe('4414 Talepler tek sayfa: liste', () => {
     expect(screen.queryByText('HM-00007 · Deneme rulman')).toBeNull();
   });
 
-  it('4507 madde 3: satın almacı (satin-alma.yaz) ön talep istemez; Ön talep çipi, satırı ve Talebe çevir yok; Yeni talep kalır', async () => {
+  it('4541 a: ön talep yetkisi olmayan talep açan ön talep istemez; Ön talep çipi, satırı ve Talebe çevir yok; Yeni talep kalır', async () => {
     liste = [talep(1)];
     const cagrilar = sunucuKur();
-    sar(<TaleplerimSayfasi />, SATIN_ALMA);
+    sar(<TaleplerimSayfasi />, ['satin-alma.talep-ac', 'sayfa.taleplerim']);
     await within(await screen.findByRole('table', { name: 'Talepler' })).findByText('ST-2026-001');
     expect(cagrilar.some((c) => c.yol === '/satin-alma-on-talepleri')).toBe(false);
     expect(screen.getByRole('button', { name: 'Yeni talep' })).toBeTruthy();
     expect(screen.queryByText('HM-00007 · Deneme rulman')).toBeNull();
     expect(screen.queryByRole('button', { name: /^Ön talep/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Talebe çevir/ })).toBeNull();
+  });
+
+  it('4541 a: satın almacı ön talep yetkisiyle (satin-alma.yaz + satin-alma.on-talep) ön talebi görür ve Talebe çevir tuşunu alır', async () => {
+    liste = [talep(1)];
+    const cagrilar = sunucuKur();
+    sar(<TaleplerimSayfasi />, [...SATIN_ALMA, 'satin-alma.on-talep']);
+    await within(await screen.findByRole('table', { name: 'Talepler' })).findByText('HM-00007 · Deneme rulman');
+    expect(cagrilar.some((c) => c.yol === '/satin-alma-on-talepleri')).toBe(true);
+    expect(screen.getAllByRole('button', { name: /Talebe çevir/ }).length).toBeGreaterThan(0);
   });
 
   it('T8: süzgeçte talep yoksa "Bu süzgeçle talep yok."', async () => {
@@ -344,7 +354,7 @@ describe('4414 adresler', () => {
         </BildirimSaglayici></QueryClientProvider>
       </MemoryRouter>,
     );
-    // 4507 (madde 3): ön talep satırı yalnız talep açanda; satın almacıda (satin-alma.yaz) tablo ön talepsiz.
+    // 4541 a: ön talep satırı yalnız ön talep yetkisi olanda; bu satın almacıda (satin-alma.yaz, on-talep yok) tablo ön talepsiz.
     const tekTablo = async (onTalep: boolean) => {
       const tablo = within(await screen.findByRole('table', { name: 'Talepler' }));
       await tablo.findByText('ST-2026-001');
@@ -593,7 +603,7 @@ describe('4433 sütunlar ve ortak ızgara', () => {
     sar(<TaleplerimSayfasi />, OKUYAN);
     const t = await tablo();
     await within(t).findByText('ST-2026-001');
-    expect(sutunlar(t)).toEqual(['no', 'tarih', 'durum', 'talep', 'kalem', 'ihtiyac', 'eden', 'oncelik', 'sebep', 'rfq', 'teklif', 'siparis', 'islem']);
+    expect(sutunlar(t)).toEqual(['no', 'tarih', 'durum', 'talep', 'kalem', 'ihtiyac', 'eden', 'oncelik', 'sebep', 'kategori', 'rfq', 'teklif', 'siparis', 'logo', 'islem']);
     const r = satir(t, 'ST-2026-001');
     expect(hucre(r, 'talep')).toBe('Deneme talep 1');
     expect(hucre(r, 'kalem')).toBe('2 kalem · 2 açık');
@@ -602,6 +612,27 @@ describe('4433 sütunlar ve ortak ızgara', () => {
     expect(hucre(r, 'eden')).toBe('Deneme Kişi');
     expect(hucre(r, 'oncelik')).toBe('Acil');
     expect(hucre(r, 'sebep')).toBe('Satış siparişi');
+  });
+
+  it('4540 (6): Logo sütunu talebin Logo durumunu rozetle gösterir (tek istek, sayı kimliğiyle); talep açan sütunu görmez, rozet sormaz', async () => {
+    liste = [talep(1, { sayi: 41 }), talep(2, { sayi: 42 }), talep(3)];
+    const cagrilar = sunucuKur();
+    const asil = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => (adres.startsWith('/api/logo/belge-durumlari?')
+      ? (cagrilar.push({ yol: adres.replace('/api', ''), govde: null }), json(200, { durumlar: [{ id: 41, durum: 'logoda', kayitNo: '9101', neden: "Logo'dan alındı (otomatik)", elle: false }] }))
+      : asil(adres, istek))));
+    sar(<TaleplerimSayfasi />, OKUYAN);
+    const t = await tablo();
+    await waitFor(() => expect(hucre(satir(t, 'ST-2026-001'), 'logo')).toBe("Logo'da"));
+    expect(hucre(satir(t, 'ST-2026-002'), 'logo')).toBe('—');
+    expect(cagrilar.filter((c) => c.yol.startsWith('/logo/belge-durumlari?')).map((c) => c.yol)).toEqual(['/logo/belge-durumlari?tur=talep&id=41,42']);
+    cleanup();
+    const ikinci = sunucuKur();
+    sar(<TaleplerimSayfasi />, TALEP_ACAN);
+    const t2 = await tablo();
+    await within(t2).findByText('ST-2026-001');
+    expect(sutunlar(t2)).not.toContain('logo');
+    expect(ikinci.some((c) => c.yol.startsWith('/logo/'))).toBe(false);
   });
 
   it('4507 madde 1: Proje sütunu Talep sütunundan hemen sonra, yalnız projeli talep varken; projesiz satırda Girilmemiş', async () => {

@@ -56,7 +56,7 @@ describe('4515 D5b sipariş kart araması Logo + Al', () => {
     fireEvent.change(screen.getByRole('combobox', { name: /Kart/ }), { target: { value: 'mil' } });
     const logo = await screen.findByRole('region', { name: "Logo'da" }, { timeout: 3000 });
     fireEvent.click(await within(logo).findByRole('button', { name: "ORN-LG-1040 CORE'a al" }, { timeout: 3000 }));
-    expect(await screen.findByText("Logo'dan al: ORN-LG-1040")).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: "Logo'dan al" })).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/^CORE türü/), { target: { value: 'mamul' } });
     const pencere = screen.getByRole('dialog');
     await within(pencere).findByRole('option', { name: /adet/ });

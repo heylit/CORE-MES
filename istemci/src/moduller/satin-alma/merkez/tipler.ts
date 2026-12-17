@@ -48,6 +48,8 @@ export interface Settings {
   priceAlertPct: number;
   ratesDate: DateStr;
   categories: string[];
+  // 4543 a: talep kategorileri (talep açarken önerilir); eski sunucu göndermezse yok, kayıt listeyi göndermez.
+  talepCategories?: string[];
   departments: DepartmentSetting[];
   approvalLimits: ApprovalLimit[];
   // Basamak denetimi (sistem ayarı satin-alma.onay-kademesi); burada yalnız gösterilir.

@@ -124,7 +124,7 @@ export const ILETILER = {
   yetkiYok: 'Bu değişiklik için yetkiniz yok.',
   gecisYok: 'Talep bu durumdan istenen duruma geçemez.',
   talebimSahibiDegil: 'Yalnız kendi açtığınız ya da adınıza açılan talebi düzenleyebilirsiniz.',
-  onTalepSatinAlmaya: 'Ön talepler talep açanlara gelir; satın alma ön talebi görmez ve talebe çevirmez.',
+  onTalepSatinAlmaya: 'Ön talepleri görme ve talebe çevirme yetkiniz yok.',
   cizimGoremez: 'Bu talebin çizimini göremezsiniz.',
   cizimEklenemez: 'Çizim yalnız taslaktaki kendi talebinize eklenir; sonrasında satın alma ekler.',
   cizimYok: 'Dosya bu talebe bağlı değil.',
@@ -385,7 +385,7 @@ const govdeIzi = (t: TalepYazimi, durumHaric: boolean): string => {
   // Yalnız talebin kendi alanları; sunucunun verdiği salt okunur alanlar (no, ad, sürüm, tarihler) karşılaştırılmaz.
   const g = { baslik: t.baslik, birim: t.birim, talepEdenKisiId: t.talepEdenKisiId, oncelik: t.oncelik, ihtiyacTarihi: t.ihtiyacTarihi,
     notlar: t.notlar, iptalNedeni: t.iptalNedeni, kalemler: t.kalemler, uretimEmriId: t.uretimEmriId,
-    projeId: t.projeId ?? null };
+    projeId: t.projeId ?? null, kategori: t.kategori ?? null };
   return izi({ ...g, ...(durumHaric ? {} : { durum: t.durum }) });
 };
 // Satın almanın işi: teklif, istek, karar, senaryo, ağırlık. Siparişte yalnız satın almanın alanları (teslim bilgisi stoktan okunur).
@@ -655,6 +655,8 @@ export const VEKALET_UCLARI: { kabul: readonly string[]; ret: readonly string[] 
     'GET /logo/belge-durumlari', 'GET /logo/belge-ara', 'GET /logo/belge-arama-durumu', 'GET /logo/belge-icerigi-durumu', 'GET /logo/belge-icerigi/:tur/:ref',
     // Logo aynası (4423) ve sayfalı satırları (4515): Logo'daki siparişlerin salt okunur listesi; aynı okuma.
     'GET /logo/ayna', 'GET /logo/ayna/liste',
+    // 4540: listenin gösterdiği geçmiş fişlerin kalemleri istekle okunur (fiş alınmaz, Logo'ya yazılmaz); listeyle aynı okuma.
+    'POST /logo/ayna/:tur/icerik-oku',
     // Vekalet uçları: tanım yetkisi kişiler modülünde kendi işlemiyle denetlenir (KIS-V2, zincir yok).
     'GET /kisiler/vekaletler', 'GET /kisiler/vekaletler/secenekler', 'POST /kisiler/vekaletler/ekle', 'POST /kisiler/vekaletler/:id/iptal',
   ],
@@ -1606,7 +1608,7 @@ export function talebim(
   const bag = (id: string): KalemBagi => baglar.get(id) ?? { uygulanan: null, fasonAdim: null };
   return {
     id: t.id, no: t.no, baslik: t.baslik, durum: t.durum, statu: talepStatusu(t), talepOnayiReddi: talepOnayiReddi(t.talepOnaylari ?? []),
-    ihtiyacTarihi: t.ihtiyacTarihi, olusturma: t.olusturma, uretimEmriNo: t.uretimEmriNo, birlesme: t.birlesme ?? null,
+    ihtiyacTarihi: t.ihtiyacTarihi, olusturma: t.olusturma, uretimEmriNo: t.uretimEmriNo, birlesme: t.birlesme ?? null, kategori: t.kategori ?? null,
     surum: t.surum, aciklama: t.notlar, duzenlenebilir: talebimDuzenlenirMi(t),
     guncellenebilir: guncellemeReddi(t, t.kalemler.some((k) => bag(k.id).uygulanan !== null || bag(k.id).fasonAdim !== null)) === null,
     ...(t.guncellemeGrubu === undefined ? {} : { guncellemeGrubu: t.guncellemeGrubu }),
@@ -1685,11 +1687,12 @@ export function herkesGorunumu(b: Talebim): Talebim {
 export function baskasininTalebi(b: Talebim, islemler: readonly string[]): Talebim {
   const h = herkesGorunumu(b);
   if (!tamGorurMu(islemler)) return h;
-  return { ...h, kalemler: h.kalemler.map((k, i) => { const m = b.kalemler[i]?.malzeme; return m ? { ...k, malzeme: m } : k; }) };
+  // 4540 (6): sayı kimliği Logo rozeti içindir; rozeti yalnız satın almayı gören sorar.
+  return { ...h, ...(b.sayi === undefined ? {} : { sayi: b.sayi }), kalemler: h.kalemler.map((k, i) => { const m = b.kalemler[i]?.malzeme; return m ? { ...k, malzeme: m } : k; }) };
 }
-// 4507 (madde 3): ön talep (fason, plan, satış ihtiyacı) talep açanındır; satın alma işi yürüten (satin-alma.yaz) görmez, yoksaymaz, talebe çevirmez.
+// 4541 a: ön talebi (fason, plan, satış ihtiyacı) ayrı yetkisi olan görür, yoksayar ve talebe çevirir; rolden bağımsızdır.
 export function onTalepGorur(islemler: readonly string[]): boolean {
-  return islemler.includes('satin-alma.talep-ac') && !islemler.includes('satin-alma.yaz');
+  return islemler.includes('satin-alma.on-talep');
 }
 // Ön talepten gelen bağ: fason iş emri ya da satış sipariş satırı (formda yalnız ön talepten dolar).
 export function onTalepBagiVar(kalemler: readonly { isEmriId?: number | null; satisSiparisSatiriId?: number | null }[]): boolean {
@@ -2548,7 +2551,8 @@ export const BIRLESIK_KALEM_SINIRI = 200;
 export function birlesmeProjesiReddi(kaynaklar: readonly Partial<Pick<Talep, 'proje'>>[]): string | null {
   return new Set(kaynaklar.map((t) => t.proje?.id ?? null)).size > 1 ? ILETILER.birlesmeProjesi : null;
 }
-export function birlesikTalep(id: string, kaynaklar: readonly (Pick<Talep, 'no' | 'ihtiyacTarihi' | 'oncelik' | 'uretimEmriId'> & Partial<Pick<Talep, 'proje'>>)[]): TalepYazimi {
+// 4543 a: kaynakların hepsi aynı kategorideyse birleşik talep onu alır, değilse kategorisizdir.
+export function birlesikTalep(id: string, kaynaklar: readonly (Pick<Talep, 'no' | 'ihtiyacTarihi' | 'oncelik' | 'uretimEmriId'> & Partial<Pick<Talep, 'proje' | 'kategori'>>)[]): TalepYazimi {
   const tarihler = kaynaklar.flatMap((t) => (t.ihtiyacTarihi === null ? [] : [t.ihtiyacTarihi])).sort();
   const oncelik = ONCELIKLER[Math.max(...kaynaklar.map((t) => ONCELIKLER.indexOf(t.oncelik)))]!;
   const emirler = new Set(kaynaklar.map((t) => t.uretimEmriId));
@@ -2557,6 +2561,7 @@ export function birlesikTalep(id: string, kaynaklar: readonly (Pick<Talep, 'no' 
     id, baslik: baslik.length > 160 ? `${baslik.slice(0, 159)}…` : baslik, birim: null, talepEdenKisiId: null, oncelik,
     ihtiyacTarihi: tarihler[0] ?? null, notlar: '', durum: 'taslak', iptalNedeni: '',
     uretimEmriId: emirler.size === 1 ? [...emirler][0]! : null, projeId: kaynaklar[0]?.proje?.id ?? null, agirliklar: null,
+    kategori: new Set(kaynaklar.map((t) => t.kategori ?? null)).size === 1 ? kaynaklar[0]?.kategori ?? null : null,
     kalemler: [], teklifIstekleri: [], teklifler: [], karar: null, onaylar: [], hareketler: [], senaryolar: [],
   };
 }

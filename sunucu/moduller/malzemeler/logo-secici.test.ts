@@ -56,7 +56,9 @@ describe('4463 seçicinin Logo araması: yetki ve anlık CORE durumu (gerçek Po
     const c = await istek('GET', '/malzeme-secici-logo?q=ORN-SEC', talepci);
     assert.equal(c.statusCode, 200, c.body);
     const g = c.json() as LogoSeciciAramaCevabi;
-    assert.deepEqual(Object.keys(g.kartlar[0]!).sort(), ['ad', 'aktif', 'birimSeti', 'durum', 'kartTuru', 'kod', 'koduUyar', 'logoKayitNo', 'tmi'], 'fiyat, cari, stok yok');
+    assert.deepEqual(Object.keys(g.kartlar[0]!).sort(), ['ad', 'aktif', 'birimSeti', 'durum', 'kartTuru', 'kartTuruAdi', 'kod', 'koduUyar', 'logoKayitNo', 'tmi'], 'fiyat, cari, stok yok');
+    // 4540 (5): malzeme cinsi Logo kart türünün adıyla gelir.
+    assert.equal(g.kartlar[0]?.kartTuruAdi, 'Hammadde');
     assert.equal((await istek('GET', '/malzeme-secici-logo?q=ORN-SEC', yabanci)).statusCode, 403);
     assert.equal((await istek('GET', '/malzeme-secici-logo?q=OR', talepci)).statusCode, 400, 'üç karakterden kısa');
     assert.equal((await istek('POST', '/logo-gecisi/malzeme-ekle', talepci, { kartlar: [61] })).statusCode, 403);

@@ -31,7 +31,7 @@ import { GONDERIM_NOBETI_ARALIGI_MS, gonderimNobetiIsi } from './gonderim-nobeti
 import { irsaliyeTuru } from './irsaliye.ts';
 import { sonAlisTuru } from './son-alis.ts';
 import { BEKLEME_NEDENLERI, faturaTuru, listeOkumaTuru, malKabulTuru, malzemeFisiTuru, malzemeKartiOkumaTuru, malzemeKoduTuru, malzemeTuru, stokOkumaTuru, kullanimOkumaTuru, satinAlmaTuru, satisTuru, stokMalzemeFisiKaynagi, yeniSurecBellegi } from './servis.ts';
-import { cariCrmKodlariOku, logoBelgeAra, logoCariAra, logoCariOku, logoMalzemeAra } from './servis.ts';
+import { cariCrmKodlariOku, logoBelgeAra, logoCariAra, logoCariOku, logoMalzemeAra, logoHizmetAra } from './servis.ts';
 import type { CariOkumasi, MalzemeFisiKaynagi, SatinAlmaKaynagi, SatisKaynagi, TurSonucu, TxAcan } from './servis.ts';
 import type { LogoCari } from './kurallar.ts';
 import type { DisSiparisCevabi, LogoBelgeAramaCevabi, LogoBelirsizKontrolCevabi, LogoKontrolluGonderCevabi, LogoTekKayitCevabi, LogoBelgeAramaTuru, LogoKartAlislariCevabi, LogoKartHareketleriCevabi } from '#paylasilan/sozlesme/logo.ts';
@@ -291,6 +291,8 @@ export const logodaCariAra = (vt: TxAcan, metin: string): Promise<CariOkumasi<Lo
 // 4463: önbellek ve kişi sınırı sıradan önce bakılır; yalnız Logo'ya giden istek köprünün sırasına girer.
 export const logodaMalzemeAra = (vt: TxAcan, kisiId: number, metin: string) =>
   logoMalzemeAra(vt, ortamKoprusu, kisiId, metin, Date.now, sirali);
+// 4540 (3): talepte hizmet kalemi araması; malzeme aramasıyla aynı sıradan gider. Uç transaction dışında çağırır.
+export const logodaHizmetAra = (vt: TxAcan, metin: string) => logoHizmetAra(vt, ortamKoprusu, metin, sirali);
 // 3360 a: beş listedeki "Logo'da ara"; cari aramasıyla aynı sıradan gider. Uç transaction dışında çağırır.
 export const logodaBelgeAra = (
   vt: TxAcan, tur: LogoBelgeAramaTuru, metin: string, fiyatGorunur: boolean, a: { kisiId?: number; belge?: number } = {},

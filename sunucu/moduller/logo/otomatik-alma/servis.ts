@@ -61,6 +61,8 @@ export interface OtomatikAlmaTurKaydi {
   olasiEslesme?: (db: Db, k: AynaKaydi) => Promise<string | null>;
   // 4515 madde 4: Logo'da sonradan değişen fişlerin başlıkları (değişenler ucu). Yoksa değişen fiş yalnız 30 dk'lık yeniden değerlendirmeyle görülür.
   degisenleriOku?: (kopru: KopruIstemcisi, a: { after: string; since: number; from: string }) => Promise<DegisenOkunan>;
+  // 4540 (1): içeriği yeni okunmuş geçmiş fişte kalemlerin CORE eksiği (yalnız okur; açmaz, bağlamaz). Yoksa kalemler eksiksiz yazılır.
+  kalemEksikleri?: (db: Db, k: AynaKaydi) => Promise<LogoAynaKalemi[]>;
 }
 // Bağlı türler (D2 satış siparişi; 4419 satın alma ve D4 teklif ekler). Testler kendi kaydını koyabilsin diye dizi değişebilir.
 const DEGISEN_SAYFA_SINIRI = 50;
@@ -287,6 +289,42 @@ export async function coreaAl(
   const r = await k.ac(db, kayit, a.kisiId);
   await s.alindiYaz(db, kayit.id, r, a.simdi);
   return r;
+}
+
+// 4540 (1): geçmiş fişin içeriği turda okunmaz (sistemi yormaz); liste gösterdiği sayfadaki içeriksiz geçmiş fişleri (en çok bir sayfa)
+// bu komutla okutur, kalemler ve CORE eksikleri aynaya yazılır. Fiş alınmaz, durumu değişmez. Okunamayan fiş atlanır, sayıda görünür.
+// okunan yalnız Logo'dan okunanları sayar.
+export async function gecmisIcerikleriOku(
+  db: Db, kopru: KopruIstemcisi | null, tur: LogoOtomatikAlmaTuru, logoKayitNolari: readonly number[],
+): Promise<{ okunan: number; okunamayan: number }> {
+  const k = kaydi(tur);
+  if (k === undefined || k.gecmisAlinir !== true) throw cakisma(CORE_A_AL_ILETILERI.turYok);
+  if (kopru === null) throw cakisma(CORE_A_AL_ILETILERI.kopruYok);
+  let okunan = 0;
+  let okunamayan = 0;
+  for (const no of [...new Set(logoKayitNolari)]) {
+    const satir = await s.aynaSatiriBul(db, tur, no);
+    if (satir === null || satir.coreNo !== null) continue;
+    const kayit = await s.aynaKaydi(db, satir.id);
+    if (kayit === null) continue;
+    // İçeriği okunmuş fişte Logo'ya gidilmez; kalem eksikleri CORE'dan yeniden hesaplanır (kart alındı ya da eşlendiyse düşer).
+    if (kayit.satirlar.length > 0) {
+      if (k.kalemEksikleri && kayit.ek['icerik'] !== undefined) await s.icerikYaz(db, satir.id, { satirlar: await k.kalemEksikleri(db, kayit) });
+      continue;
+    }
+    let icerik: AynaIcerigi;
+    try {
+      icerik = await k.icerikOku(kopru, satir);
+    } catch {
+      okunamayan += 1;
+      continue;
+    }
+    await s.icerikYaz(db, satir.id, icerik);
+    const yeni = await s.aynaKaydi(db, satir.id);
+    if (yeni !== null && k.kalemEksikleri) await s.icerikYaz(db, satir.id, { satirlar: await k.kalemEksikleri(db, yeni) });
+    okunan += 1;
+  }
+  return { okunan, okunamayan };
 }
 
 // Zamanlanmış iş: köprü yoksa ya da ana bağlantı kapalıysa bekler; açık her bağlı türü sırayla döner (tek köprü oturumu, isler.ts sıralar).

@@ -54,6 +54,11 @@ describe('4515 D6a Talepler: "Logo\'da eksik" sekmesi', () => {
     expect(within(tablo).getAllByRole('button', { name: "CORE'a al" })).toHaveLength(1);
     const once = listeOkumasi(istenen);
     fireEvent.click(within(tablo).getByRole('button', { name: "CORE'a al" }));
+    // 4540 (4): önce özet; onaylanınca taslak talep açılır.
+    const ozet = await screen.findByRole('dialog', { name: /^CORE'a al: Logo / });
+    expect(within(ozet).getByText(/CORE'da taslak talep açılır/)).toBeTruthy();
+    expect(istenen.some((i) => i.yontem === 'POST')).toBe(false);
+    fireEvent.click(within(ozet).getByRole('button', { name: 'Talep aç' }));
     expect(await screen.findByText('CORE talep açıldı: ORN-ST-7.')).toBeTruthy();
     expect(istenen.some((i) => i.yontem === 'POST' && i.yol === '/api/logo/ayna/satin-alma-talebi/990/al')).toBe(true);
     await waitFor(() => expect(listeOkumasi(istenen)).toBeGreaterThan(once));

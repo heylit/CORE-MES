@@ -1589,6 +1589,7 @@ export function readSettingsForm(): Settings {
   });
   s.departments = $$("#dep-rows tr").map(tr => ({ name: $("[data-dk=name]", tr).value.trim(), budget: parseNum($("[data-dk=budget]", tr).value) || 0 }));
   const cats = $("#set-cats"); if (cats) s.categories = cats.value.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+  const talepCats = $("#set-talep-cats"); if (talepCats) s.talepCategories = [...new Set(talepCats.value.split(/\r?\n/).map(x => x.trim()).filter(Boolean))];
   return s;
 }
 function renderSettingsDraft(): void {

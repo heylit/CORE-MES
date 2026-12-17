@@ -326,7 +326,10 @@ describe('satin-alma teklif isteği kalemleri 4508 (gerçek PostgreSQL)', () => 
       kayit: { id: 'sa-tik-1', tur: 'hammadde', fam: 'metal', grade: 'S235', form: 'cubuk', dims: { d: 20, l: 1000 }, com: { kod: 'HM-TIK-00001', ad: 'ORN çubuk', birim: 'adet' }, onay: { durum: 'aktif' } },
       ozet: { benzersiz_anahtar: 'hammadde|satin-alma|sa-tik-1', mukerrer_gerekcesi: null }, surum: null,
     }));
-    const MALZEME = tamam<MalzemeSecenekleriCevabi>(await istek(c.sa, 'GET', '/satin-alma-malzeme-secenekleri?ara=HM-TIK-00001')).malzemeler.find((m) => m.kod === 'HM-TIK-00001')!.no;
+    const secenek = tamam<MalzemeSecenekleriCevabi>(await istek(c.sa, 'GET', '/satin-alma-malzeme-secenekleri?ara=HM-TIK-00001')).malzemeler.find((m) => m.kod === 'HM-TIK-00001')!;
+    // 4540 (5): seçenek malzeme cinsini (CORE kart türü) taşır.
+    assert.equal(secenek.tur, 'hammadde');
+    const MALZEME = secenek.no;
     KATALOG = tamam<{ id: string }>(await istek(c.sa, 'POST', '/satin-alma-katalogu/kaydet', {
       id: randomUUID(), malzemeNo: MALZEME, ozellik: '', notlar: '', takmaAdlari: [], surum: null,
     })).id;
