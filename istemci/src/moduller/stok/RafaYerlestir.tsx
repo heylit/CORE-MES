@@ -11,6 +11,12 @@ import { hataMetni, korumaliPost, useStokKomutu } from './ortak.tsx';
 // Sunucunun rafa yerleştirmede reddettiği hedef türleri (stok kurallar.ts RAFA_HEDEF_TURLERI dışı): kalıcı depo yeri olmayanlar.
 const RAFA_DISI_KONUMLAR = ['kabul', 'uretim_cikisi', 'fason', 'istasyon', 'ara_alan', 'hurda', 'yolda', 'karantina', 'sevkiyat', 'kisi'];
 
+// Pencere engelli satırı da açar (karar bekleyen, red): rozet her kalite durumunu kendi adıyla yazar, metinle çelişmez.
+const KALITE: Record<RafaYerlestirCevabi['kaliteDurumu'], { etiket: string; ton: 'tamam' | 'uyari' | 'hata' }> = {
+  serbest: { etiket: 'Serbest', ton: 'tamam' }, sartli: { etiket: 'Şartlı; rafta da şartlı kalır', ton: 'uyari' },
+  karar_bekliyor: { etiket: 'Karar bekliyor', ton: 'uyari' }, red: { etiket: 'Red', ton: 'hata' },
+};
+
 // 4592 (kart a, madde 5): kabul alanındaki lotun bakiye satırı rafa taşınır. Göz önerisi (DEP-34) seçili gelir; kalite durumu
 // korunur (şartlı lot rafta da şartlı), miktar kabul alanındakini aşamaz. Depo işleri satırı ve konum ayrıntısı aynı pencereyi açar.
 export function RafaYerlestirPenceresi({ bakiyeId, kapat }: { bakiyeId: number; kapat: () => void }) {
@@ -35,7 +41,7 @@ export function RafaYerlestirPenceresi({ bakiyeId, kapat }: { bakiyeId: number; 
               <div><dt>Lot</dt><dd className="tc-stok-mono">{d.lotNo ?? '—'}</dd></div>
               <div><dt>Nereden</dt><dd className="tc-stok-mono">{d.konumKod}</dd></div>
               <div><dt>Kabulde</dt><dd>{miktarMetni(d.miktar)}{d.birim ? ` ${d.birim}` : ''}</dd></div>
-              <div><dt>Kalite</dt><dd>{d.kaliteDurumu === 'sartli' ? <Rozet ton="uyari">Şartlı; rafta da şartlı kalır</Rozet> : <Rozet ton="tamam">Serbest</Rozet>}</dd></div>
+              <div><dt>Kalite</dt><dd><Rozet ton={KALITE[d.kaliteDurumu].ton}>{KALITE[d.kaliteDurumu].etiket}</Rozet></dd></div>
             </dl>
             {d.engel !== null ? <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{d.engel}</p> : <>
               <p className="tc-stok-bilgi">{d.oneri ? <>Önerilen göz: <strong className="tc-stok-mono">{d.oneri.kod}</strong> (malzemenin bulunduğu göz, yoksa kolay kattaki boş göz)</> : 'Göz önerisi için veri yetersiz; gözü elle seç.'}</p>
