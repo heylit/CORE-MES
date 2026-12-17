@@ -6,6 +6,10 @@
    bindirir. Pay sıfırlanır; not ve hata kendi yüksekliğinde kalır, kâğıt kalan yeri doldurur. */
 .sa-belge-govde{ display:flex; flex-direction:column; gap:var(--b-3); height:100%; min-height:0; }
 .sa-belge-govde > .sa-belge-kutu.sa-kok{ flex:1; min-height:0; height:auto; margin:0; }
+/* 4581: alçak ekranda (277x600) üstteki notlar ve şartname seçimi yeri doldurunca kâğıt kutusu birkaç piksele iniyordu; kutu ekranın
+   en az yarısını tutar, sığmayınca gövde kayar. */
+.sa-belge-govde{ overflow:auto; }
+.sa-belge-govde > .sa-belge-kutu.sa-kok{ min-block-size:min(60vh, 100%); flex-shrink:0; flex-grow:1; }
 .sa-belge-govde > :not(.sa-belge-kutu){ flex:none; margin:var(--b-3) var(--b-5) 0; }
 /* 4441 madde 5: boş ayar notundaki bağlantılar metinden ayrılsın. */
 .sa-belge-bos-ayar a{ color:inherit; font-weight:600; text-decoration:underline; }

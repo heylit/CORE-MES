@@ -899,6 +899,8 @@ export const teklifIstekFormuIcerigi = z.object({
     revTarihi: istekFormMetni(20, 'Revizyon tarihi'),
     revNo: istekFormMetni(10, 'Revizyon no'),
     bolum: istekFormMetni(60, 'Bölüm'),
+    // {FIRMA_KISA} yer tutucusunun değeri; boşsa kurum unvanının ilk sözcüğü.
+    kisaAd: istekFormMetni(40, 'Kısa ad').optional(),
     metin: istekFormMetni(SARTNAME_METNI_EN_COK, 'Şartname metni'),
   }).optional(),
   // 4454 D3: Satınalma Onay Formu'nun kendi doküman no ve revizyonu; gizlilik ve alt bilgi uyarısı Sipariş Emri'ninkidir.

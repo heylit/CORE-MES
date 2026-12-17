@@ -429,8 +429,8 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
       return istek(c.sa, 'POST', `${FORM}/kaydet`, { icerik: { ...f.icerik, sartnameFormu }, surum: f.surum });
     };
     const maddeler = Array.from({ length: 14 }, (_, i) => `${String(i + 1)}- ORN MADDE ${String(i + 1)}\n${'ORN şartname cümlesi uzun bir paragraf olarak yazılır. '.repeat(9)}\n${'ORN ikinci paragraf. '.repeat(12)}`);
-    const metin = ['** ORN giriş cümlesi.', ...maddeler].join('\n');
-    const yazim = await formYaz({ baslik: '', dokNo: 'ORN-SRT-001', revTarihi: '01.12.2026', revNo: '01', bolum: 'ORN Bölüm', metin });
+    const metin = ['** ORN giriş cümlesi; SATICI {FIRMA_KISA}’ye bildirir, sözleşme {FIRMA} ile yapılır.', ...maddeler].join('\n');
+    const yazim = await formYaz({ baslik: '', dokNo: 'ORN-SRT-001', revTarihi: '01.12.2026', revNo: '01', bolum: 'ORN Bölüm', kisaAd: 'ORN-K', metin });
     assert.equal(yazim.statusCode, 200, yazim.body);
     const durum = tamam<SartnameEkiCevabi>(await istek(c.sa, 'GET', YOL));
     assert.equal(durum.dosya?.ozet, ozet);
@@ -447,11 +447,25 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
     assert.ok(k.sartname);
     assert.deepEqual([k.sartname.baslik, k.sartname.bant.dokNo, k.sartname.bant.revNo, k.sartname.kunye, k.sartname.sutunlar.length], ['GENEL SATINALMA ŞARTNAMESİ', 'ORN-SRT-001', '01', [['Bölüm', 'ORN Bölüm']], 0]);
     assert.equal((await satinAlmaFormGorunumu({ ...k.sartname, logo: null }, await formYaziTipleri())).sayfalar.length, n);
+    // Yer tutucular firma bilgisinden (formların ortak unvanı; boşsa "kurum") ve şartnamenin kısa adından dolar; kayıtlı metin değişmez.
+    const unvan = tamam<TeklifIstekFormuCevabi>(await istek(c.sa, 'GET', FORM)).kurum.unvan.trim() || 'kurum';
+    const ilk = k.sartname.alt[0];
+    assert.equal(ilk?.tur === 'paragraf' ? ilk.parcalar[0]?.metin : null, `ORN giriş cümlesi; SATICI ORN-K’ye bildirir, sözleşme ${unvan} ile yapılır.`);
+    assert.equal(tamam<TeklifIstekFormuCevabi>(await istek(c.sa, 'GET', FORM)).icerik.sartnameFormu?.metin, metin.trim());
     // E-posta penceresi şartname satırı üretilen formdur.
     const he = tamam<BelgeEpostasiHazirligiCevabi>(await istek(c.sa, 'GET', `/satin-alma-talepleri/${verilen.id}/belge-epostasi/siparis-emri?firmaId=${String(firmaA)}`));
     assert.deepEqual([he.sartname?.ad, he.sartname?.sayfa], ['GENEL SATINALMA ŞARTNAMESİ', n]);
     // Teklif formunun kâğıdında şartname yok.
     assert.equal(tamam<SatinAlmaBelgesiKagidiCevabi>(await istek(c.sa, 'GET', pdfAdresi(verilen, 'teklif-talebi', firmaA).replace('/pdf?', '/kagit?'))).sartname, null);
+    // Ortak Dosyalar sürümü (4517) içerik anahtarına bağlıdır: şartname metni değişince Sipariş Emri "aynı belge" sayılmaz (yeni sürüm);
+    // şartnamesiz istekte anahtar şartnameden bağımsızdır.
+    const kullanici = { id: kisi.satinalma!, ad: 'Deneme satinalma', islemler: ['satin-alma.yaz'] } as const satisfies Kullanici;
+    const anahtar = async (sartname: boolean) => (await vt().tx((db) => satinAlmaBelgesi(db, kullanici, { tur: 'siparis-emri', talepId: verilen.id, firmaId: firmaA, surum: null, sartname }))).icerikAnahtari;
+    const [ilkAnahtar, ilkSartnamesiz] = [await anahtar(true), await anahtar(false)];
+    assert.equal(await anahtar(true), ilkAnahtar);
+    assert.equal((await formYaz({ baslik: '', dokNo: 'ORN-SRT-001', revTarihi: '01.12.2026', revNo: '01', bolum: 'ORN Bölüm', kisaAd: 'ORN-K', metin: `${metin}\nORN eklenen madde.` })).statusCode, 200);
+    assert.notEqual(await anahtar(true), ilkAnahtar);
+    assert.equal(await anahtar(false), ilkSartnamesiz);
     // Sınırı aşan metin kaydedilmez (400); metin silinince yüklü PDF yeniden eklenir.
     assert.equal((await formYaz({ baslik: '', dokNo: '', revTarihi: '', revNo: '', bolum: '', metin: 'x'.repeat(SARTNAME_METNI_EN_COK + 1) })).statusCode, 400);
     assert.equal((await formYaz({ baslik: '', dokNo: '', revTarihi: '', revNo: '', bolum: '', metin: '  ' })).statusCode, 200);

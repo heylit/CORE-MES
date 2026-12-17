@@ -195,7 +195,15 @@ export function siparisEmriKagidi(g: SiparisEmriGirdisi, a: SiparisEmriAyari, lo
 // --- Genel Satınalma Şartnamesi (4581) ---------------------------------------------------------------------------------------
 
 export type SartnameFormuAyari = NonNullable<TeklifIstekFormuIcerigi['sartnameFormu']>;
-export const BOS_SARTNAME_FORMU: SartnameFormuAyari = { baslik: '', dokNo: '', revTarihi: '', revNo: '', bolum: '', metin: '' };
+export const BOS_SARTNAME_FORMU: SartnameFormuAyari = { baslik: '', dokNo: '', revTarihi: '', revNo: '', bolum: '', kisaAd: '', metin: '' };
+// Şartname metnindeki firma adları sabit yazılmaz: {FIRMA} kurum unvanı (Sistem Ayarları), {FIRMA_KISA} şartnamenin kısa adı.
+export const SARTNAME_YER_TUTUCULARI = ['{FIRMA}', '{FIRMA_KISA}'] as const;
+export const sartnameKisaAdi = (s: Pick<SartnameFormuAyari, 'kisaAd'>, kurum: string): string => s.kisaAd?.trim() || kurum.trim().split(/\s+/u)[0] || '';
+/** Yer tutucuları doldurur; kurum unvanı girilmemişse "kurum" sözü yazılır (satır düşmez, şartname maddesi kaybolmaz). */
+export function sartnameMetniDoldur(metin: string, kurum: string, kisa: string): string {
+  const unvan = kurum.trim() || 'kurum';
+  return metin.replaceAll('{FIRMA_KISA}', kisa.trim() || unvan).replaceAll('{FIRMA}', unvan);
+}
 export const SARTNAME_VARSAYILAN_BASLIK = 'GENEL SATINALMA ŞARTNAMESİ';
 // Madde başlığı: "1- SİPARİŞ", "5-ÖDEME", "12. FESİH" gibi numarayla başlayan kısa satır.
 const MADDE_BASLIGI = /^\d{1,3}\s*[-.)]\s*\S.{0,78}$/u;
@@ -235,10 +243,10 @@ export function sartnameKagidi(s: SartnameFormuAyari | null | undefined, se: Pic
   if (!s || s.metin.trim() === '') return null;
   const baslik = s.baslik.trim() || SARTNAME_VARSAYILAN_BASLIK;
   return {
-    belgeAdi: baslik, baslik, bant: { dokNo: s.dokNo, revTarihi: s.revTarihi, revNo: s.revNo, gizlilik: se.gizlilik, uyari: se.uyari }, logo,
+    belgeAdi: baslik, baslik, bant: { dokNo: s.dokNo, revTarihi: s.revTarihi, revNo: s.revNo, gizlilik: se.gizlilik, uyari: uyariDoldur(se.uyari, { FIRMA: kurum }) }, logo,
     kunye: s.bolum.trim() === '' ? [] : [['Bölüm', s.bolum]],
     giris: [], sutunlar: [], satirlar: [], toplamEtiketSutunu: 0, toplamlar: [],
-    alt: [...sartnameBloklari(s.metin), sartnameImzasi(kurum)], devamAlt: 'Devamı sonraki sayfada',
+    alt: [...sartnameBloklari(sartnameMetniDoldur(s.metin, kurum, sartnameKisaAdi(s, kurum))), sartnameImzasi(kurum)], devamAlt: 'Devamı sonraki sayfada',
   };
 }
 

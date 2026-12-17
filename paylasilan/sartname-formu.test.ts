@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { PDFDocument } from 'pdf-lib';
 import { formYaziTipleri } from './pdf/yazi-tipleri-oku.ts';
-import { BOS_SARTNAME_FORMU, SARTNAME_VARSAYILAN_BASLIK, sartnameBloklari, sartnameKagidi, type SartnameFormuAyari } from './satin-alma-belgeleri.ts';
+import { BOS_SARTNAME_FORMU, SARTNAME_VARSAYILAN_BASLIK, sartnameBloklari, sartnameKagidi, sartnameMetniDoldur, type SartnameFormuAyari } from './satin-alma-belgeleri.ts';
 import { satinAlmaFormPdf, type CizimKaydi } from './satin-alma-form-pdf.ts';
 
 // 4581: Genel Satınalma Şartnamesi, Sipariş Emri'nin form düzeninde (bant, künye, alt bilgi) metin sayfaları olarak.
@@ -53,6 +53,20 @@ describe('şartname formu (4581)', () => {
     assert.deepEqual(imza?.tur === 'kutular' ? imza.kutular[0]?.ogeler[0] : null, { tur: 'ad', metin: ' ' });
     assert.equal(sartnameKagidi(ayar('ORN metin', { baslik: 'ORN ŞARTNAME', bolum: '' }), BANT, null)?.baslik, 'ORN ŞARTNAME');
     assert.deepEqual(sartnameKagidi(ayar('ORN metin', { bolum: ' ' }), BANT, null)?.kunye, []);
+  });
+
+  test('firma adı metinde sabit değil: {FIRMA} kurum unvanı, {FIRMA_KISA} kısa ad (boşsa unvanın ilk sözcüğü); unvan yoksa "kurum"; alt bilgi uyarısı da kurumla dolar', () => {
+    const metin = '1- SİPARİŞ\nSATICI {FIRMA_KISA}’ye bildirir; sözleşme {FIRMA} ile yapılır.';
+    const paragraflar = (k: ReturnType<typeof sartnameKagidi>) => (k?.alt ?? []).flatMap((b) => (b.tur === 'paragraf' ? b.parcalar.map((x) => x.metin) : []));
+    const uyarili = { ...BANT, uyari: 'Bu doküman {FIRMA} tarafından oluşturulmuştur.' };
+    const k = sartnameKagidi(ayar(metin), uyarili, null, 'ORN Örnek Makina A.Ş.');
+    assert.deepEqual(paragraflar(k), ['SATICI ORN’ye bildirir; sözleşme ORN Örnek Makina A.Ş. ile yapılır.']);
+    assert.equal(k?.bant?.uyari, 'Bu doküman ORN Örnek Makina A.Ş. tarafından oluşturulmuştur.');
+    assert.deepEqual(paragraflar(sartnameKagidi(ayar(metin, { kisaAd: ' ORN-K ' }), BANT, null, 'ORN Örnek Makina A.Ş.')), ['SATICI ORN-K’ye bildirir; sözleşme ORN Örnek Makina A.Ş. ile yapılır.']);
+    assert.equal(sartnameMetniDoldur(metin, ' ', ''), '1- SİPARİŞ\nSATICI kurum’ye bildirir; sözleşme kurum ile yapılır.');
+    // Eski kayıt (kısa ad alanı yok) da okunur.
+    const { kisaAd: _k, ...eski } = ayar(metin);
+    assert.deepEqual(paragraflar(sartnameKagidi(eski, BANT, null, 'ORN Atölye')), ['SATICI ORN’ye bildirir; sözleşme ORN Atölye ile yapılır.']);
   });
 
   test('uzun şartname birden çok sayfa: her sayfada bant (başlık, Dok. No, "Sayfa n / N"), künye ve alt bilgi; tablo başlığı yok; madde başlığı paragrafıyla aynı sayfada', async () => {
