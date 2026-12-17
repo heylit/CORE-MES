@@ -4,7 +4,7 @@ import { AKStore } from '../data/store';
 import { anahtarliErteleyici } from '../data/ertele';
 import { durumBaslangici, durumKaydiGerekir } from '../data/durum-kaydi';
 import { IS_DEGISIMI, nedenAdi } from '../data/durus-nedeni';
-import { istasyonPaketleri, operatoreAcik, planOnce } from '../data/tmi-plan';
+import { istasyonPaketleri, operatoreAcik, planOnce, yedekSira, yedekSirayaGore } from '../data/tmi-plan';
 import { tmiEmirId } from '../data/tmi-adim';
 import { hazirlikUyarisi } from '../data/cnc-hazirlik';
 import { adimTuru } from '../data/adim-turu';
@@ -106,8 +106,8 @@ export function App({ preview }) {
     }
     // CORE'da biten emrin işi terminalde de biter (kart #1194): sayaç kapanır, iş biten işlere geçer.
     out = out.map(x => tmiBitti(x.pkg) && x.state !== 'done' ? Object.assign({}, x, { state: 'done' }) : x);
-    // Sıra: canlı plandaki CORE işleri plan sırasıyla, öteki işler Planlama'daki sırayla (pkg.seq)
-    return out.map((x, i) => [x, x.pkg && x.pkg.seq != null ? x.pkg.seq : 1e9 + i]).sort((a, b) => planOnce(a[0].pkg, b[0].pkg) || a[1] - b[1]).map(x => x[0]);
+    // Sıra: Hazırlık kuyruğu ve canlı plan, sonra Planlama'daki sıra (pkg.seq), sonra emir ve operasyon numarası (yedekSira)
+    return out.map((x, i) => [x, yedekSira(x.pkg, i)]).sort((a, b) => planOnce(a[0].pkg, b[0].pkg) || yedekSirayaGore(a[1], b[1])).map(x => x[0]);
   };
   const pkgsRef = useRef<any>({});
   const rqRef = useRef<any[]>([]);

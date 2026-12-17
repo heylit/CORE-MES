@@ -116,6 +116,8 @@ describe('3121: Taleplerim ve satın alma merkezinde kalite, durum, işlem, öl�
     const beklenen = {
       kalite: 'S235', durum: 'Tavlı', islem: 'Kumlama, Yağlama', olcu: 'Ø50×3001 mm', aciklama: null,
       ayrinti: [{ ad: 'Kalite', deger: 'S235' }, { ad: 'Ölçü', deger: 'Ø50×3001 mm' }, { ad: 'Durum', deger: 'Tavlı' }, { ad: 'İşlem', deger: 'Kumlama, Yağlama' }],
+      // 4550: teklif formunun kod yerinde basılan kart stok kodu; kartta açıklama yoksa aciklamalar hiç gelmez.
+      kod: 'HM-MOZ-00001',
     };
     assert.deepEqual(talep.kalemler.map((k) => k.malzeme), [beklenen, null]);
     const liste = (await get(c.talep, '/satin-alma-taleplerim')).json() as TaleplerimCevabi;
@@ -128,6 +130,10 @@ describe('3121: Taleplerim ve satın alma merkezinde kalite, durum, işlem, öl�
     // 3442-2: kart seçilirken de föy ayrıntısı gelir (talep formu seçilen kartın ayrıntısını açık gösterir).
     const secenek = (await get(c.talep, '/satin-alma-malzeme-secenekleri?ara=HM-MOZ-00001')).json() as { malzemeler: { no: number; ayrinti?: unknown }[] };
     assert.deepEqual(secenek.malzemeler.find((m) => m.no === kart)?.ayrinti, beklenen.ayrinti);
+    // 4550: kartın dolu Açıklama 1-3 alanları sırayla (boş olan atlanır) teklif formu için gelir.
+    await ortam!.sahip.sorgu("UPDATE malzeme_katalog_karti SET aciklama_1 = 'ORN bir', aciklama_2 = NULL, aciklama_3 = 'ORN üç' WHERE no = $1", [kart]);
+    const sonra = ((await get(c.yonetici, '/satin-alma-acilis')).json() as { talepler: { id: string; kalemOzellikleri?: { aciklamalar?: string[]; kod?: string | null }[] }[] }).talepler.find((t) => t.id === talep.id);
+    assert.deepEqual([sonra?.kalemOzellikleri?.[0]?.aciklamalar, sonra?.kalemOzellikleri?.[0]?.kod], [['ORN bir', 'ORN üç'], 'HM-MOZ-00001']);
   });
 
   test('3706-2: sarf kartının depo yeri, tedarik tipi ve sipariş noktası tedarikçiye giden kart kaydına girmez; teknik alan kalır', async () => {
@@ -149,7 +155,7 @@ describe('3121: Taleplerim ve satın alma merkezinde kalite, durum, işlem, öl�
     const kart = await kartAc(2, {});
     const acilan = await post(c.talep, '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kalemler: [{ malzemeNo: kart, miktar: '1' }] });
     assert.equal(acilan.statusCode, 200, acilan.body);
-    assert.deepEqual((acilan.json() as TaleplerimCevabi['talepler'][number]).kalemler.map((k) => k.malzeme), [{ kalite: 'S235', durum: null, islem: null, olcu: 'Ø50×3002 mm', aciklama: null, ayrinti: [{ ad: 'Kalite', deger: 'S235' }, { ad: 'Ölçü', deger: 'Ø50×3002 mm' }] }]);
+    assert.deepEqual((acilan.json() as TaleplerimCevabi['talepler'][number]).kalemler.map((k) => k.malzeme), [{ kalite: 'S235', durum: null, islem: null, olcu: 'Ø50×3002 mm', aciklama: null, ayrinti: [{ ad: 'Kalite', deger: 'S235' }, { ad: 'Ölçü', deger: 'Ø50×3002 mm' }], kod: 'HM-MOZ-00002' }]);
     assert.doesNotMatch(JSON.stringify((await get(c.talep, '/satin-alma-taleplerim')).json()), /"birimFiyat"|"teklifler"|"karar"/);
   });
   test('4507 (madde 2): başkasının talebinde kartlı kalemin ayrıntısı satın almaya gelir, başka talep açana gelmez', async () => {
