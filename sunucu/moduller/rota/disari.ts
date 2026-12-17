@@ -173,3 +173,5 @@ export { talimatOkunduYaz, talimatOkunmamisMi, talimatOkumaDurumlari, type Talim
 // rota.taslak-ac ister; önizleme yetki denetlemez, yazmaz ve açmayla aynı eşlemeyi kullanır.
 export { onRotadanTaslakAc, onRotadanTaslakOnizle, type OnRotaAktarimi, type OnRotaAktarimSonucu, type OnRotaOnizlemesi, type OnRotaOnizlemeAdimi } from './servis/on-rota.ts';
 export type { OnRotaAdimGirdisi, OnRotaBilesenGirdisi, OnRotaHatasi } from './kurallar.ts';
+// 4531 D3: SmartES eşleştirmesinin rota adımları ve SmartES grubunun salt okunur emri (yalnız SmartES satırı olan adımlarla).
+export { smartesEmriAc, smartesRotaAdimlari, type SmartesRotaAdimi } from './servis/smartes-emri.ts';

@@ -48,6 +48,7 @@ import { stokUzlastir } from './sayim-olayi.ts';
 import type { AdimOnculu, BolmeDurumu, FasonDurumu, IsEmriKaynakTuru, KolDurumu, OnculTuru, UretimYeri } from './kurallar.ts';
 import { ustKaydiKapat } from './ust-kayit.ts';
 import * as s from './sorgular.ts';
+import { smartesEmriEngeli } from './smartes-kaynagi.ts';
 import { TAKVIM_DAGITIMI_TUTMADI, TAKVIM_SATIRI_BAGLI, TAKVIM_SATIRI_YABANCI, dagitilmamisTakvim, rotaBekliyorIhlali, takvimBagiIhlali, takvimVarsayilani } from './siparis-acilisi-kurallar.ts';
 import { dilimUstEmirleri } from './sorgular/ust-emir/sorgular.ts';
 import { etkinGirisler as gecmisGirisleri } from './sorgular/gecmis-giris/sorgular.ts';
@@ -132,6 +133,8 @@ export interface UretimEmriGirdisi {
   teslim: string | null;
   kaynakRotaRevizyonId: number;
   isEmirleri: IsEmriGirdisi[];
+  // 4531 D3: SmartES'ten gelen emrin SmartES numarası; yalnız smartesEmriAc verir (kaynak 'smartes', emir salt okunur).
+  smartesNo?: string | null;
   oncelik?: number;
   baslangic?: string | null;
   aciklama?: string | null;
@@ -455,7 +458,7 @@ async function basligiYaz(
     malzemeNo: g.malzemeNo, kaynakRotaRevizyonId, oncelik: b.oncelik, baslangic: b.baslangic, teslim: b.teslim, aciklama: b.aciklama,
     durum: g.taslak === true ? 'taslak' : 'planli', kontrolModeli: acilisKontrolModeli, emirTuru: b.emirTuru, emirNo, projeId: b.proje?.id ?? null,
     siparisSatiriId: b.siparisSatiriId, patlatmaId: g.patlatmaId ?? null, teslimBagli: b.teslimBagli, siparisPartiId: b.siparisPartiId,
-    acilisKaynagi: ek?.acilisKaynagi ?? null, rotaBekliyor: ek?.rotaBekliyor ?? false, eskiRevizyonGerekcesi: b.eskiRevizyonGerekcesi,
+    acilisKaynagi: g.smartesNo == null ? (ek?.acilisKaynagi ?? null) : 'smartes', smartesNo: g.smartesNo ?? null, rotaBekliyor: ek?.rotaBekliyor ?? false, eskiRevizyonGerekcesi: b.eskiRevizyonGerekcesi,
     parcaRevizyonu: parca.yazi, telafiKaynakEmirId: g.telafiKaynakEmirId ?? null, besledigiEmirId: g.besledigiEmirId ?? null, besledigiDugum: g.besledigiDugum ?? null,
   }, acanId);
   return { id, parcaUyarisi: parca.uyari };
@@ -965,9 +968,11 @@ async function gecmisRozetleri(db: Db, emirId: number): Promise<Map<number, NonN
 
 /* ---------------- emir komutları (ekran ve plan) ---------------- */
 
+// Emri değiştiren komutların ortak kilidi: SmartES kaynaklı emir yalnız senkronla değişir (4531 D3a, 409 nedeniyle).
 async function kilitliUstEmir(db: Db, id: number): Promise<UstEmirSatiri> {
   const e = await s.ustEmirBul(db, id, true);
   if (e === null || e.malzemeNo === null) throw bulunamadi(EMIR_YOK);
+  await smartesEmriEngeli(db, id, e.acilisKaynagi === 'smartes');
   return e;
 }
 

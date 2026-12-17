@@ -574,6 +574,9 @@ export type { AdimOnculu, OnculTuru, OnculluAdim } from './kurallar.ts';
 // "Emirlere uygula" çağıranı okuduğu emrin sürümünü verir (surum): kilit altında denetlenir, arada değişen emir ESKI_SURUM ile reddedilir.
 export const uretimEmriAc = isEmri.uretimEmriAc;
 export const isEmirleriniYenile = isEmri.isEmirleriniYenile;
+// 4531 D3: SmartES grubunun salt okunur emri (rota açar, girdiyi kurar); SmartES satırının adımı; SmartES kaynaklı emirler (geri
+// gönderilmez, plan canlıya almaz).
+export { smartesAdimlari, smartesEmriAc, smartesKaynakliEmirler } from './smartes-emri.ts';
 // 4298 (Risk n2): stok, istasyonunda parçası olan adımları söyler; o adım dış kontrole çevrilmez.
 export const istasyondaParcaOkuyucusu = (o: isEmri.IstasyondaParcaOkuyucusu | null): void => { isEmri.istasyondaParcaOkuyucusuKaydet(o); };
 export const adimliEmirListesi = isEmri.adimliListe;

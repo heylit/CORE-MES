@@ -735,6 +735,38 @@ describe('veri temizleme (gerçek PostgreSQL)', () => {
     await assert.rejects(o().vt.sorgu('DELETE FROM uretim_emirleri_oncelik_degisimi WHERE uretim_emri_id = $1', [e]));
     await assert.rejects(o().vt.sorgu('ALTER TABLE uretim_emirleri_oncelik_degisimi DISABLE TRIGGER uretim_emirleri_oncelik_degisimi_degismez'));
   });
+
+  test('4531: SmartES emir kilidi temizliği kilitlemez; deneme işaretli SmartES emri adımlarıyla silinir, ayna satırı kalır, kilit sonra yerinde', async () => {
+    const tip = (await o().sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('ORN-SMT', 'ORN tipi', 'TAL') RETURNING id"))!.id;
+    // SmartES emri yalnız senkron işaretiyle açılır (tetik); işaret işlemin sonunda kendiliğinden kalkar.
+    const smartesEmri = async (no: string, smartesId: number): Promise<number> => {
+      await o().sahip.sorgu(`DO $$ DECLARE e int; BEGIN
+        PERFORM set_config('tmiv2.smartes_yazar', 'evet', true);
+        INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id, acilis_kaynagi, smartes_no)
+          VALUES ('ORN-P', 'ORN SmartES', 5, ${ist}, ${yoneticiId}, 'smartes', '${no}') RETURNING id INTO e;
+        INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, operasyon_tipi_id, ad, kisi_id, smartes_id)
+          VALUES (e, 1, 10, ${tip}, 'ORN-OP10', ${yoneticiId}, ${smartesId});
+      END $$`);
+      await o().sahip.sorgu(
+        `INSERT INTO smartes_is_emri (smartes_id, smartes_no, takip_no, stok, operasyon, adet, pasif, bitti, ham, durum, ilk_okuma, son_okuma)
+         VALUES ($1, $2, $2, 'ORN-SK', 'TRX10', 5, false, false, '{}', 'alindi', now(), now())`, [smartesId, no]);
+      return (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emri WHERE smartes_no = $1', [no]))!.id;
+    };
+    const deneme = await smartesEmri('ORN-ST1', 4_531_901);
+    const gercek = await smartesEmri('ORN-ST2', 4_531_902);
+    const secim: TemizlikKoku[] = [{ tur: 'uretim_emri', kimlik: deneme }];
+    await isaretle(secim);
+    const sonuc = await etki(secim);
+    assert.deepEqual(sonuc.kokler.map((k) => k.kilitler), [[]], JSON.stringify(sonuc.kokler));
+    const c = await temizleIstegi(yonetici, { secim, ozet: sonuc.ozet, yedekAdi: await yedekKoy(), onay: 'TEMIZLE', parola: PAROLA });
+    assert.equal(c.statusCode, 200, c.body);
+    assert.equal(await varMi('uretim_emri', 'id', deneme), false);
+    assert.equal(await varMi('uretim_emirleri_is_emri', 'uretim_emri_id', deneme), false);
+    assert.equal((await o().sahip.tek<{ durum: string }>('SELECT durum FROM smartes_is_emri WHERE smartes_id = 4531901'))?.durum, 'alindi');
+    // Temizlik dışında kilit yerinde: SmartES emri ve adımı silinemez.
+    await assert.rejects(o().sahip.sorgu('DELETE FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1', [gercek]), /SmartES/);
+    await assert.rejects(o().sahip.sorgu('DELETE FROM uretim_emri WHERE id = $1', [gercek]), /SmartES/);
+  });
 });
 
 test('denetim eki: numaralar türe göre paketlenir, satır sınırı aşılmaz, numara kırpılmaz', () => {

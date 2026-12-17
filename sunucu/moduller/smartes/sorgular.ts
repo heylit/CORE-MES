@@ -3,7 +3,7 @@ import type { Dilim } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type {
   AlarmKaydi, AmbarKaydi, DurusKaydi, EslemeTuru, HareketIzi, YeniHareket, IlerlemeKaydi, IsEmriDurumuKaydi, KaliteKaydi, ListeKaydi, ListeTuru, MakineDurumu, MakineOkumasi,
-  OkumaKaynagi, RedKaydi, TanimIzi, TanimKaydi, TanimTuru, CevrimKaydi, HesapTuru, OeeKaydi, AynaDurumu, AynaOkumaDurumu, AynaSatiri,
+  OkumaKaynagi, RedKaydi, TanimIzi, TanimKaydi, TanimTuru, CevrimKaydi, HesapTuru, OeeKaydi, AynaDurumu, AynaOkumaDurumu, AynaSatiri, AlimSatiri,
 } from './kurallar.ts';
 
 /* ---------------- eşleme ---------------- */
@@ -1581,7 +1581,9 @@ export async function aynaYaz(db: Db, satirlar: readonly (AynaSatiri & { durum: 
      ON CONFLICT (smartes_id) DO UPDATE SET smartes_no = EXCLUDED.smartes_no, takip_no = EXCLUDED.takip_no, stok = EXCLUDED.stok, operasyon = EXCLUDED.operasyon,
        istasyon = EXCLUDED.istasyon, makine = EXCLUDED.makine, adet = EXCLUDED.adet, uretilen = EXCLUDED.uretilen, is_emri_tarihi = EXCLUDED.is_emri_tarihi,
        termin = EXCLUDED.termin, pasif = EXCLUDED.pasif, bitti = EXCLUDED.bitti, silindi = false, smartes_guncelleme = EXCLUDED.smartes_guncelleme,
-       erp_id = EXCLUDED.erp_id, ham = EXCLUDED.ham, durum = EXCLUDED.durum, is_emri_id = EXCLUDED.is_emri_id, son_okuma = EXCLUDED.son_okuma,
+       erp_id = EXCLUDED.erp_id, ham = EXCLUDED.ham,
+       -- 4531 D3: alım turu arada satırı almışsa (okuma alındıdan önce okunduysa) alındı korunur; CORE'un gönderdiği satır her zaman core.
+       durum = CASE WHEN smartes_is_emri.durum = 'alindi' AND EXCLUDED.durum <> 'core' THEN 'alindi' ELSE EXCLUDED.durum END, is_emri_id = EXCLUDED.is_emri_id, son_okuma = EXCLUDED.son_okuma,
        taban_uretilen = CASE WHEN (SELECT acilis_ani FROM smartes_is_emri_okuma WHERE tek) IS NULL THEN EXCLUDED.taban_uretilen ELSE smartes_is_emri.taban_uretilen END`,
     [JSON.stringify(gelen), zaman],
   );
@@ -1593,4 +1595,35 @@ export async function aynaSilinenleriKapat(db: Db, tamBaslangic: Date, alt: Date
   const r = await db.sorgu<{ smartes_id: string }>(
     `UPDATE smartes_is_emri SET silindi = true WHERE NOT silindi AND son_okuma < $1 AND is_emri_tarihi >= $2 RETURNING smartes_id`, [tamBaslangic, alt]);
   return r.length;
+}
+
+/* ---------------- 4531 D3: aynadan CORE emri ---------------- */
+
+// Bekleyen satırı olan grupların bütün satırları (silinmiş dahil; karar kuralı ayıklar). Grup takip numarası, yoksa iş emri numarası.
+const alimGrubu = (t: string): string => `coalesce(nullif(btrim(${t}takip_no), ''), btrim(${t}smartes_no))`;
+export async function alimSatirlari(db: Db, grupSiniri: number): Promise<(AlimSatiri & { grup: string })[]> {
+  const r = await db.sorgu<Omit<AlimSatiri, 'smartesId' | 'adet'> & { smartesId: string; adet: string | null; grup: string }>(
+    `WITH g AS (SELECT DISTINCT ${alimGrubu('')} AS grup FROM smartes_is_emri WHERE durum = 'bekliyor' AND NOT silindi ORDER BY 1 LIMIT $1)
+     SELECT e.smartes_id::text AS "smartesId", e.smartes_no AS no, e.takip_no AS "takipNo", e.stok, e.operasyon, e.adet::text AS adet, e.termin,
+            e.pasif, e.bitti, e.silindi, e.durum, e.ham, ${alimGrubu('e.')} AS grup
+       FROM smartes_is_emri e JOIN g ON g.grup = ${alimGrubu('e.')}
+      ORDER BY grup, e.smartes_id`,
+    [grupSiniri],
+  );
+  return r.map((x) => ({ ...x, smartesId: Number(x.smartesId), adet: x.adet === null ? null : Number(x.adet) }));
+}
+
+export async function alimEksikleriYaz(db: Db, eksikler: ReadonlyMap<number, readonly string[]>): Promise<void> {
+  if (eksikler.size === 0) return;
+  await db.sorgu(
+    `UPDATE smartes_is_emri e SET eksikler = ARRAY(SELECT jsonb_array_elements_text(x.eksikler))
+       FROM jsonb_to_recordset($1::jsonb) AS x(smartes_id bigint, eksikler jsonb) WHERE e.smartes_id = x.smartes_id`,
+    [JSON.stringify([...eksikler].map(([smartesId, e]) => ({ smartes_id: smartesId, eksikler: e })))],
+  );
+}
+
+// Alınan satırlar: CORE emrinin adımına bağlı olanlar (bağ uretim-emirleri adımında, SmartES satırı başına tek).
+export async function alindiYaz(db: Db, smartesIdleri: readonly number[]): Promise<void> {
+  await db.sorgu(
+    "UPDATE smartes_is_emri SET durum = 'alindi', eksikler = '{}' WHERE smartes_id = ANY($1::bigint[]) AND durum IN ('bekliyor', 'kapandi')", [smartesIdleri]);
 }

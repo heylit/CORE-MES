@@ -102,9 +102,40 @@ export function emirBul(db: Db, id: number): Promise<EmirSatiri | null> {
   return db.tek<EmirSatiri>(`SELECT ${EMIR} FROM uretim_emri e WHERE e.id = $1`, [id]);
 }
 
+// 4531 D3a: SmartES kaynaklı emir ve bu transaction'da SmartES senkronu yazmıyor (tetikleyicinin işaretiyle aynı).
+export async function smartesKilitliMi(db: Db, id: number): Promise<boolean> {
+  return (await db.tek<{ kilitli: boolean }>(
+    `SELECT acilis_kaynagi = 'smartes' AND NOT uretim_emri_smartes_yazari_mi() AS kilitli FROM uretim_emri WHERE id = $1`, [id],
+  ))?.kilitli === true;
+}
+
+// 4531 D3: SmartES satırının CORE adımı (bir satır tek adıma, UNIQUE); bağ yalnız boş adıma, yalnız senkron işaretiyle (tetikleyici).
+export async function adimaSmartesBagla(db: Db, isEmriId: number, smartesId: number): Promise<boolean> {
+  return (await db.sorgu('UPDATE uretim_emirleri_is_emri SET smartes_id = $2 WHERE id = $1 AND smartes_id IS NULL RETURNING id', [isEmriId, smartesId])).length === 1;
+}
+
+export function smartesBagliAdimlar(db: Db, smartesIdleri: readonly number[]): Promise<{ smartesId: number; isEmriId: number; emirId: number }[]> {
+  return db.sorgu(
+    `SELECT smartes_id::float8 AS "smartesId", id AS "isEmriId", uretim_emri_id AS "emirId"
+       FROM uretim_emirleri_is_emri WHERE smartes_id = ANY($1::bigint[])`,
+    [smartesIdleri],
+  );
+}
+
+export async function smartesKaynakliEmirIdleri(db: Db, emirIdleri: readonly number[]): Promise<number[]> {
+  return (await db.sorgu<{ id: number }>("SELECT id FROM uretim_emri WHERE id = ANY($1::int[]) AND acilis_kaynagi = 'smartes'", [emirIdleri])).map((r) => r.id);
+}
+
+// İşaret transaction'a yereldir (set_config üçüncü argüman true).
+export async function smartesYazarIsareti(db: Db, acik: boolean): Promise<void> {
+  await db.sorgu("SELECT set_config('tmiv2.smartes_yazar', $1, true)", [acik ? 'evet' : '']);
+}
+
 // Geçiş yarışlarında ikinci istek kilidi bekler, sonra güncel durumu görür.
-export function emirKilitle(db: Db, id: number): Promise<EmirSatiri | null> {
-  return db.tek<EmirSatiri>(`SELECT ${EMIR} FROM uretim_emri e WHERE e.id = $1 FOR UPDATE`, [id]);
+// 4531 D3a: kaynak aynı satırdan okunur (SmartES kapısı CORE emrinde ek sorgu yapmaz).
+export function emirKilitle(db: Db, id: number): Promise<(EmirSatiri & { smartesKaynakli: boolean }) | null> {
+  return db.tek<EmirSatiri & { smartesKaynakli: boolean }>(
+    `SELECT ${EMIR}, e.acilis_kaynagi IS NOT DISTINCT FROM 'smartes' AS "smartesKaynakli" FROM uretim_emri e WHERE e.id = $1 FOR UPDATE`, [id]);
 }
 
 export async function emirEkle(db: Db, g: Omit<EmirKaydi, 'projeId'> & { projeId?: number }, acanId: number): Promise<number> {

@@ -1,0 +1,51 @@
+import type { Db } from '#cekirdek/db.ts';
+import { gecersiz } from '#cekirdek/hata.ts';
+import type { Kullanici } from '#cekirdek/yetki.ts';
+import { smartesEmriAc as uretimSmartesEmriAc } from '../../uretim-emirleri/disari.ts';
+import { emreKopyalanabilirMi } from '../kurallar.ts';
+import * as s from '../sorgular.ts';
+import { isEmirlerineSabitle, isEmriGirdileri, revizyonuAl, urunOzetiAl } from './ortak.ts';
+import { revizyonGetir } from './okuma.ts';
+
+// 4531 D3: SmartES eşleştirmesinin gördüğü rota: kartın yürürlükteki (Seri) rotasının adımları, sırasıyla. Rotası olmayan kart haritada yok.
+export interface SmartesRotaAdimi { opNo: number; operasyonTipiId: number; sira: number }
+export async function smartesRotaAdimlari(db: Db, malzemeIdleri: readonly number[]): Promise<Map<number, SmartesRotaAdimi[]>> {
+  const sonuc = new Map<number, SmartesRotaAdimi[]>();
+  for (const malzemeId of new Set(malzemeIdleri)) {
+    const id = await s.yururluktekiRevizyonId(db, malzemeId);
+    const r = id === null ? null : await revizyonGetir(db, id);
+    if (r === null) continue;
+    sonuc.set(malzemeId, [...r.adimlar].sort((a, b) => a.sira - b.sira).map((a) => ({ opNo: a.opNo, operasyonTipiId: a.operasyonTipiId, sira: a.sira })));
+  }
+  return sonuc;
+}
+
+// 4531 D3: SmartES grubunun emri, kartın yürürlükteki rotasından ve yalnız SmartES satırı olan adımlarla (rota emre kopyayla aynı
+// girdi: talimat, süre, bileşen). Adımlar rota sırasıyla birbirini bekler (dal ve öncül kopyalanmaz: rotanın öteki adımları emirde yok).
+// Kart kullanımda değilse ya da rota yürürlükte değilse açılmaz. Eski programın işinin CORE'da projesi ve siparişi yoktur: tür "Stoğa
+// üretim" (projesiz açılabilen tür; tür etikettir, kural değiştirmez).
+export async function smartesEmriAc(db: Db, kullanici: Kullanici, g: {
+  malzemeId: number; adet: number; teslim: string | null; smartesNo: string; adimlar: readonly { opNo: number; smartesId: number }[];
+}): Promise<{ uretimEmriId: number; isEmriIdleri: number[] }> {
+  const urun = await urunOzetiAl(db, g.malzemeId);
+  if (urun.onayDurumu !== 'aktif') throw gecersiz('Kart kullanımda değil; emir açılamaz.');
+  const id = await s.yururluktekiRevizyonId(db, g.malzemeId);
+  if (id === null) throw gecersiz('Kartın yürürlükte rotası yok.');
+  const r = revizyonuAl(await s.revizyonOku(db, id));
+  const rota = await revizyonGetir(db, id);
+  const ret = emreKopyalanabilirMi({ durum: r.durum, adimSayisi: rota?.adimlar.length ?? 0 });
+  if (ret || !rota) throw gecersiz(ret ?? 'Rota bulunamadı.');
+  const smartesi = new Map(g.adimlar.map((a) => [a.opNo, a.smartesId]));
+  if (smartesi.size !== g.adimlar.length) throw gecersiz('Aynı rota adımına iki SmartES satırı bağlanamaz.');
+  const girdiler = (await isEmriGirdileri(db, r.malzemeId, rota)).filter((x) => smartesi.has(x.opNo)).sort((a, b) => a.sira - b.sira);
+  if (girdiler.length !== smartesi.size) throw gecersiz('SmartES satırının rota adımı bulunamadı.');
+  const acilan = await uretimSmartesEmriAc(db, kullanici, {
+    malzemeNo: r.malzemeId, adet: g.adet, teslim: g.teslim, kaynakRotaRevizyonId: r.id, smartesNo: g.smartesNo, emirTuru: 'stok',
+    isEmirleri: girdiler.map((x) => ({ ...x, dal: null, onculler: null })),
+  }, girdiler.map((x) => smartesi.get(x.opNo)!));
+  await isEmirlerineSabitle(db, kullanici.id, r.id, acilan.isEmriIdleri.flatMap((ieId, i) => {
+    const x = girdiler[i];
+    return x ? [{ id: ieId, opNo: x.opNo }] : [];
+  }));
+  return acilan;
+}
