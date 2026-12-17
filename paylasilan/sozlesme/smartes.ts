@@ -693,7 +693,9 @@ export const eksikEmirlerCevabi = z.object({
   sayfa: z.number().int(),
   sayfaBoyu: z.number().int(),
   gruplar: z.array(z.object({
+    // 4584: grup SmartES iş emri numarasıdır; takip numarası yalnız bilgi. Stok kodu stok listesinden (STOCK_ID), adı ayrı.
     grup: z.string(),
+    takipNo: z.string().nullable(),
     stok: z.string().nullable(),
     stokAdi: z.string().nullable(),
     // SmartES koduyla bulunan kart; yoksa null.

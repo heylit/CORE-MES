@@ -418,7 +418,7 @@ describe('UretimEmirleri SmartES sütunu (3346)', () => {
 // 4556: "SmartES'te eksik (n)" sekmesi; iş emri senkronu kapalıysa sekme yok, adresle de açılmaz.
 describe("UretimEmirleri SmartES'te eksik sekmesi (4556)", () => {
   const grup = (no: string): EksikEmirlerCevabi['gruplar'][number] => ({
-    grup: no, stok: 'ORN-STK-1', stokAdi: 'ORN mil', kart: null, adet: 10, termin: null, eksikler: ['kart-yok'], rota: null,
+    grup: no, takipNo: null, stok: 'ORN-STK-1', stokAdi: 'ORN mil', kart: null, adet: 10, termin: null, eksikler: ['kart-yok'], rota: null,
     istasyonlar: ['ORN-IST'], makineler: ['ORN-M01'], uretilen: 0, ilerleme: null, tahminiBitis: null, isEmriTarihi: null, ilkGorulme: null, sonGuncelleme: null,
     satirlar: [{ smartesId: 1, no: `${no}-1`, operasyon: 'ORN-TRN10', istasyon: 'ORN-IST', makine: 'ORN-M01', adet: 10, uretilen: 0, bitti: false, opNo: null, eksikler: ['kart-yok'] }],
   });
@@ -430,7 +430,7 @@ describe("UretimEmirleri SmartES'te eksik sekmesi (4556)", () => {
     ac(ekran, '/uretim-emirleri');
     const sekme = await screen.findByRole('tab', { name: /SmartES’te eksik \(2\)/ });
     fireEvent.click(sekme);
-    expect(await screen.findByText('ORN-T1-1')).toBeTruthy();
+    expect(await screen.findByText('ORN-T1')).toBeTruthy();
     expect(screen.getAllByText('Kart bağlı değil').length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'CORE’a al' })).toBeNull();
   });

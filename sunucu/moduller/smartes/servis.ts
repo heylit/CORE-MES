@@ -46,7 +46,7 @@ import {
 } from './kurallar.ts';
 import type { AlimOrtami, AlimSatiri, AynaSatiri } from './kurallar.ts';
 import { ALIM_EKSIKLERI, alimKarari, aynaStokAdi, elleBagDenetimi, onektenTip } from './kurallar.ts';
-import { ILERLEME_PENCERESI_GUN, AYNA_AYARI, AYNA_BOS_SAYFA_SINIRI, AYNA_TUR_SAYFA_SINIRI, aynaDurumu, aynaParametreleri, aynaSatiriOku, aynaSiradakiIs } from './kurallar.ts';
+import { ILERLEME_PENCERESI_GUN, AYNA_AYARI, AYNA_BOS_SAYFA_SINIRI, AYNA_TUR_SAYFA_SINIRI, aynaDurumu, aynaParametreleri, aynaSatiriOku, aynaSiradakiIs, STOK_LISTESI_METODU, STOK_LISTESI_PARAMETRELERI, stokListesiOku, type SmartesStoklari } from './kurallar.ts';
 import type { AktarimSatiri, EskiGonderim, NumaraDurumu, SmartesIsEmriSatiri, SmartesSureleri } from './kurallar.ts';
 import type {
   AkisAyari, AktifMakine, EslemeTuru, GidecekIsEmri, OperasyonTipiKodu, KaliteAmbarKaynagi, KodOnerisi, ListeTuru, MakineDurumu, OkumaKaynagi, TanimKaydi, TanimTuru,
@@ -627,9 +627,19 @@ export interface NumaraOnizlemesi {
 }
 
 async function smartesIsEmirleri(istemci: SmartesIstemcisi, simdi: Date): Promise<SmartesIsEmriSatiri[] | string> {
+  const stoklar = await smartesStoklari(istemci, simdi);
+  if (typeof stoklar === 'string') return `SmartES iş emirleri okunamadı: ${stoklar}`;
   const r = await okumaCagrisi(istemci, ILERLEME_METODU, ilerlemeParametreleri(simdi), simdi);
   if (r.tur !== 'basarili') return `SmartES iş emirleri okunamadı: ${hataMetni(r)}`;
-  return r.deger.map(smartesIsEmriSatiriOku).filter((x) => x !== null);
+  return r.deger.map((x) => smartesIsEmriSatiriOku(x, stoklar)).filter((x) => x !== null);
+}
+
+// 4584: stok kodu STOCK_ID ile çözülür; liste turda bir kez okunur (yalnız okuma). Okunamazsa tur durur: kodsuz satır yazılırsa
+// bütün aynayı stok-yok'a düşürürdü.
+async function smartesStoklari(istemci: SmartesIstemcisi, simdi: Date): Promise<SmartesStoklari | string> {
+  const r = await okumaCagrisi(istemci, STOK_LISTESI_METODU, STOK_LISTESI_PARAMETRELERI, simdi);
+  if (r.tur !== 'basarili') return `${STOK_LISTESI_METODU}: ${hataMetni(r)}`;
+  return stokListesiOku(r.deger) ?? kirp(`${STOK_LISTESI_METODU} cevabında ID ve STOCK_NO bulunamadı; alan adı doğrulanana kadar ayna yazılmaz.`);
 }
 
 const eskiGonderimler = async (db: Db): Promise<EskiGonderim[]> =>
@@ -1050,7 +1060,7 @@ export async function eksikEmirler(db: Db, q: { sayfa: number; sayfaBoyu?: numbe
       };
       return {
         ...bilgi,
-        grup, stok: ilk?.stok ?? null, stokAdi: ilk === undefined ? null : aynaStokAdi(ilk.ham),
+        grup, takipNo: satirlar.find((x) => x.takipNo !== null && x.takipNo.trim() !== '')?.takipNo?.trim() ?? null, stok: ilk?.stok ?? null, stokAdi: ilk === undefined ? null : aynaStokAdi(ilk.ham, ilk.stok),
         kart: kart === null || kart === undefined ? null : { id: kart.malzemeId, kod: kart.stokKodu, ad: kart.ad },
         adet: adetler.length === 0 ? null : Math.max(...adetler),
         termin: satirlar.map((x) => x.termin).filter((t): t is Date => t !== null).sort((x, y) => x.getTime() - y.getTime())[0]?.toISOString() ?? null,
@@ -2699,15 +2709,19 @@ export async function aynaTuru(vt: Pick<Veritabani, 'tx'>, o: Pick<TurOrtami, 'i
   let d = bas.d;
   let okunan = 0;
   let kapanan = 0;
+  let stoklar: SmartesStoklari | string | null = null;
   for (let sayfa = 0; sayfa < AYNA_TUR_SAYFA_SINIRI; sayfa++) {
     const simdi = o.saat();
     const is = aynaSiradakiIs(d, simdi);
     if (is.tur === 'erken') return sayfa === 0 ? { tur: 'erken' } : { tur: 'islendi', okunan, kapanan, hata: null };
     const son30 = { bas: new Date(simdi.getTime() - ILERLEME_PENCERESI_GUN * 86_400_000), son: simdi };
     const oku = async (p: { bas: Date; son: Date }): Promise<AynaSatiri[] | string> => {
+      stoklar ??= await smartesStoklari(istemci, simdi);
+      if (typeof stoklar === 'string') return stoklar;
+      const st = stoklar;
       const r = await okumaCagrisi(istemci, ILERLEME_METODU, aynaParametreleri(p.bas, p.son), simdi);
       if (r.tur !== 'basarili') return hataMetni(r);
-      const x = r.deger.flatMap((y) => aynaSatiriOku(y) ?? []);
+      const x = r.deger.flatMap((y) => aynaSatiriOku(y, st) ?? []);
       return r.deger.length > 0 && x.length === 0 ? kirp(`${ILERLEME_METODU} cevabında ID ve WORKORDER_NO bulunamadı; alan adı doğrulanana kadar ayna yazılmaz.`) : x;
     };
     const sayfa1 = await oku(is.tur === 'tam' ? { bas: is.bas, son: is.son } : son30);

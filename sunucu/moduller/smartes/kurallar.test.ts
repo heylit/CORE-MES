@@ -5,7 +5,7 @@ import {
   makineKoduAlani,
   gonderimZamaniMi, IS_ARALIKLARI_MS,
   alimGrubu, alimKarari, elleBagDenetimi, onektenTip, operasyonKoduCoz,
-  aynaDurumu, aynaSatiriOku, aynaSiradakiIs, AYNA_SAYFA_GUN,
+  aynaDurumu, aynaSatiriOku, aynaSiradakiIs, AYNA_SAYFA_GUN, aynaStokAdi, smartesIsEmriSatiriOku, stokListesiOku,
   hareketDurumu, hedefDurum, isEmriDurumuOku, yeniHareketler,
   acikSureler, eskiGonderimOku, numaraEslesmesi, numaraParametreleri, ESLESMEMIS_ILETISI, eskiBicimOzetMi, gonderimAdDenetimi, mevcutSureOku, servisSirasinaDiz, SIFIR_SURELER, SURE_PARAMETRELERI,
   alarmTekrarTonu, birikimliSayac, cizelgeParcalari, nedensizDuruslar, sayimKarsilastir, terminAsimi, alarmKimligi, alarmOku, alarmSatiri,
@@ -174,7 +174,7 @@ describe('İş emri gönderimi (belge md. 39)', () => {
 describe('4529 D2: numara düzeltmesi kuralları', () => {
   const e = { isEmriId: 7, hedefNo: 'UE-1-10', takipNo: 'UE-1', stok: 'TMI-MM-00020', istasyon: 'TI1', operasyon: 'TRN10' };
   const satir = (no: string, x: Partial<Record<'id' | 'takipNo' | 'stok' | 'istasyon' | 'operasyon' | 'erpId', string | null>> = {}) => ({
-    id: '1', no, takipNo: 'UE-1', stok: 'TMI-MM-00020 - 124021', istasyon: 'TI1 - Torna', operasyon: 'TRN10 - Torna 1.Operasyon', erpId: null, ...x,
+    id: '1', no, takipNo: 'UE-1', stok: 'TMI-MM-00020', istasyon: 'TI1 - Torna', operasyon: 'TRN10 - Torna 1.Operasyon', erpId: null, ...x,
   });
   test('ERP kimliği okunamıyorsa Takip No + istasyon + stok + operasyon kodu (bilgi alanının kodu); tek kayıt çevrilir', () => {
     assert.deepEqual(numaraEslesmesi(e, [satir('SMRT1'), satir('SMRT2', { operasyon: 'TRN20 - x' })]).satir?.no, 'SMRT1');
@@ -736,11 +736,35 @@ describe('4528 b SmartES operasyon kodu tür içinde sayılır, gönderilmiş ko
   });
 });
 
+describe('4584: SmartES stok kodu STOCK_ID ile', () => {
+  const stoklar = stokListesiOku([{ ID: '12', STOCK_NO: 'ORN-123', STOCK_DESCRIPTION: 'ORN parca' }, { ID: '13', STOCK_NO: 'ORN-9 - APARAT', STOCK_DESCRIPTION: 'ORN genel' }])!;
+  test('kod stok listesinden; "kod - açıklama" metni kod sayılmaz; çözülemeyen null', () => {
+    const s = aynaSatiriOku({ ID: '1', WORKORDER_NO: 'ORN-W1', STOCK_ID: '12', STOCK_INFORMATION: 'ORN-123 - ORN parca' }, stoklar);
+    assert.equal(s?.stok, 'ORN-123');
+    assert.equal(aynaStokAdi(s!.ham, s!.stok), 'ORN parca');
+    assert.equal(aynaSatiriOku({ ID: '2', WORKORDER_NO: 'ORN-W2', STOCK_INFORMATION: 'ORN-123 - ORN parca' }, stoklar)?.stok, null);
+    assert.equal(aynaSatiriOku({ ID: '3', WORKORDER_NO: 'ORN-W3', STOCK_ID: '99', STOCK_INFORMATION: 'ORN-X - Y' }, stoklar)?.stok, null);
+    const i = smartesIsEmriSatiriOku({ WORKORDER_NO: 'ORN-W1', STOCK_ID: '12', STOCK_INFORMATION: 'ORN-123 - ORN parca' }, stoklar);
+    assert.equal(i?.stok, 'ORN-123');
+  });
+  test('kodun kendisi " - " içerse de bölünmez; açıklaması boş stokta ad null', () => {
+    const s = aynaSatiriOku({ ID: '4', WORKORDER_NO: 'ORN-W4', STOCK_ID: '13', STOCK_INFORMATION: 'ORN-9 - APARAT - ORN genel' }, stoklar);
+    assert.equal(s?.stok, 'ORN-9 - APARAT');
+    assert.equal(aynaStokAdi(s!.ham, s!.stok), 'ORN genel');
+    assert.equal(aynaStokAdi({ STOCK_INFORMATION: 'ORN-123' }, 'ORN-123'), null);
+    assert.equal(aynaStokAdi({ STOCK_INFORMATION: 'ORN-123 - A' }, null), null);
+  });
+  test('liste satırı var ama kimlik ya da kod alanı yoksa null (alan adı yanlış)', () => {
+    assert.equal(stokListesiOku([{ KOD: 'x' }]), null);
+    assert.equal(stokListesiOku([])?.size, 0);
+  });
+});
+
 describe('4531 D2: iş emri aynası kuralları', () => {
   test('satır kimlik ve numarasız okunmaz; adetler eksi olamaz, bayraklar yoksa false', () => {
-    assert.equal(aynaSatiriOku({ WORKORDER_NO: 'ORN-1' }), null);
-    assert.equal(aynaSatiriOku({ ID: '3', WORKORDER_NO: '  ' }), null);
-    const s = aynaSatiriOku({ ID: '3', WORKORDER_NO: 'ORN-1 ', TOTAL_QUANTITY: '12,5', PRODUCED_QUANTITY: '-1', ISDONE: 'true' });
+    assert.equal(aynaSatiriOku({ WORKORDER_NO: 'ORN-1' }, new Map()), null);
+    assert.equal(aynaSatiriOku({ ID: '3', WORKORDER_NO: '  ' }, new Map()), null);
+    const s = aynaSatiriOku({ ID: '3', WORKORDER_NO: 'ORN-1 ', TOTAL_QUANTITY: '12,5', PRODUCED_QUANTITY: '-1', ISDONE: 'true' }, new Map());
     assert.equal(s?.smartesId, 3);
     assert.equal(s?.no, 'ORN-1');
     assert.equal(s?.adet, 12.5);
@@ -785,7 +809,7 @@ test('4531: gönderim zamanı: ilk tik, olaydan sonra bekleme payı dolunca ya d
 
 describe('4531 D3: aynadan CORE emri eşleştirmesi', () => {
   const satir = (smartesId: number, operasyon: string | null, ek: Partial<AlimSatiri> = {}): AlimSatiri => ({
-    smartesId, no: `ORN-W${smartesId}`, takipNo: 'ORN-T', stok: 'ORN-SK', operasyon, adet: 10, termin: null, pasif: false, bitti: false,
+    smartesId, no: 'ORN-W', takipNo: 'ORN-T', stok: 'ORN-SK', operasyon, adet: 10, termin: null, pasif: false, bitti: false,
     silindi: false, durum: 'bekliyor', ham: {}, ...ek,
   });
   const ortam = (ek: Partial<AlimOrtami> = {}): AlimOrtami => ({
@@ -795,12 +819,14 @@ describe('4531 D3: aynadan CORE emri eşleştirmesi', () => {
     coreAcikEmri: () => false, kisiVar: true, ...ek,
   });
   const eksikleri = (k: ReturnType<typeof alimKarari>) => (k.tur === 'bekle' ? Object.fromEntries(k.eksikler) : k.tur);
+  // Tek torna adımlı rota: tek satırlı grup rotanın tamamını taşır (4584 parça iş emri kuralına düşmez).
+  const tekAdim = (ek: Partial<AlimOrtami> = {}): AlimOrtami => ortam({ rota: () => [{ opNo: 10, operasyonTipiId: 1, sira: 1 }], ...ek });
 
   test('operasyon kodu önek ve numaradır; ilk sözcük okunur, öneksiz ya da numarasız kod çözülmez', () => {
     assert.deepEqual(operasyonKoduCoz('trx20 - Tornalama'), { onek: 'TRX', no: 20 });
     assert.deepEqual(operasyonKoduCoz('OP2-10'), { onek: 'OP2-', no: 10 });
     for (const k of ['20', 'TRX', '', null, '  ']) assert.equal(operasyonKoduCoz(k), null, String(k));
-    assert.equal(alimGrubu({ takipNo: '  ', no: ' ORN-W1 ' }), 'ORN-W1');
+    assert.equal(alimGrubu({ no: ' ORN-W1 ' }), 'ORN-W1');
   });
 
   test('önekten tip: SmartES eşlemesi önce, eşlemesiz tipte tip kodu; iki tip çıkarsa null', () => {
@@ -816,7 +842,7 @@ describe('4531 D3: aynadan CORE emri eşleştirmesi', () => {
       satir(3, 'TRX20', { adet: 12, termin: new Date('2026-12-21T10:00:00Z') }), satir(1, 'TRX10', { bitti: true, durum: 'kapandi' }),
       satir(2, 'FRZ10', { termin: new Date('2026-12-20T10:00:00Z') }), satir(4, 'FRZ20', { silindi: true }), satir(5, 'TRX30', { pasif: true, durum: 'kapandi' }),
     ], ortam());
-    assert.deepEqual(k, { tur: 'ac', malzemeId: 7, adet: 12, teslim: '2026-12-20', smartesNo: 'ORN-T', adimlar: [{ smartesId: 1, opNo: 10 }, { smartesId: 2, opNo: 20 }, { smartesId: 3, opNo: 30 }] });
+    assert.deepEqual(k, { tur: 'ac', malzemeId: 7, adet: 12, teslim: '2026-12-20', smartesNo: 'ORN-W', adimlar: [{ smartesId: 1, opNo: 10 }, { smartesId: 2, opNo: 20 }, { smartesId: 3, opNo: 30 }] });
   });
 
   test('karar e: açık satırı olmayan, CORE\'un gönderdiği ya da alınmış grup yeni emir açmaz', () => {
@@ -828,22 +854,24 @@ describe('4531 D3: aynadan CORE emri eşleştirmesi', () => {
 
   test('eksikler satır başına; kart farklı, rota yok, CORE açık emri, adet ve kişi bütün gruba', () => {
     assert.deepEqual(eksikleri(alimKarari([satir(1, 'TRX10', { stok: null }), satir(2, 'ZZ10'), satir(3, 'X')], ortam())), {
-      1: ['stok-yok'], 2: ['operasyon-tipi'], 3: ['operasyon-kodu'],
+      1: ['stok-yok', 'parca-is-emri'], 2: ['operasyon-tipi', 'parca-is-emri'], 3: ['operasyon-kodu', 'parca-is-emri'],
     });
     const iki = ortam({ kart: (s) => ({ malzemeId: s === 'A' ? 7 : 8, stokKodu: s, ad: null }) });
     assert.deepEqual(eksikleri(alimKarari([satir(1, 'TRX10', { stok: 'A' }), satir(2, 'FRZ10', { stok: 'B' })], iki)), { 1: ['kart-farkli'], 2: ['kart-farkli'] });
     assert.deepEqual(eksikleri(alimKarari([satir(1, 'TRX10')], ortam({ rota: () => null }))), { 1: ['rota-yok'] });
-    assert.deepEqual(eksikleri(alimKarari([satir(1, 'TRX10')], ortam({ coreAcikEmri: () => true }))), { 1: ['core-acik-emir'] });
-    assert.deepEqual(eksikleri(alimKarari([satir(1, 'TRX10', { adet: 0 })], ortam())), { 1: ['adet'] });
-    assert.deepEqual(eksikleri(alimKarari([satir(1, 'TRX10')], ortam({ kisiVar: false }))), { 1: ['kisi'] });
+    assert.deepEqual(eksikleri(alimKarari([satir(1, 'TRX10')], tekAdim({ coreAcikEmri: () => true }))), { 1: ['core-acik-emir'] });
+    assert.deepEqual(eksikleri(alimKarari([satir(1, 'TRX10', { adet: 0 })], tekAdim())), { 1: ['adet'] });
+    assert.deepEqual(eksikleri(alimKarari([satir(1, 'TRX10')], tekAdim({ kisiVar: false }))), { 1: ['kisi'] });
   });
 
   test('Risk D1 notu 2: kod kartın kendi CORE koduysa SmartES stok adı kart adıyla karşılaştırılır; ad yoksa ya da elle kodda bakılmaz', () => {
-    const kendi = ortam({ kart: () => ({ malzemeId: 7, stokKodu: 'ORN-SK', ad: 'ORN halka' }) });
+    const kendi = tekAdim({ kart: () => ({ malzemeId: 7, stokKodu: 'ORN-SK', ad: 'ORN halka' }) });
     assert.deepEqual(eksikleri(alimKarari([satir(1, 'TRX10', { ham: { STOCK_NAME: 'ORN mil' } })], kendi)), { 1: ['kart-ad'] });
     assert.equal(alimKarari([satir(1, 'TRX10', { ham: { STOCK_NAME: ' orn  HALKA ' } })], kendi).tur, 'ac');
     assert.equal(alimKarari([satir(1, 'TRX10')], kendi).tur, 'ac');
-    assert.equal(alimKarari([satir(1, 'TRX10', { ham: { STOCK_NAME: 'ORN mil' } })], ortam()).tur, 'ac');
+    assert.equal(alimKarari([satir(1, 'TRX10', { ham: { STOCK_NAME: 'ORN mil' } })], tekAdim()).tur, 'ac');
+    // 4584: ad STOCK_INFORMATION'dan (kod önekiyle) de okunur.
+    assert.deepEqual(eksikleri(alimKarari([satir(1, 'TRX10', { ham: { STOCK_INFORMATION: 'ORN-SK - ORN mil' } })], kendi)), { 1: ['kart-ad'] });
   });
 
   test('4556: elle bağ kuralla bağlanamayan satırı seçilen adıma bağlar; fason/kontrol adımı, rotada olmayan, ikili ve ters sıralı bağ reddedilir, tip farkı uyarı', () => {
@@ -851,8 +879,8 @@ describe('4531 D3: aynadan CORE emri eşleştirmesi', () => {
       { opNo: 40, operasyonTipiId: 1, sira: 4, sayimsiz: true }];
     const grup = [satir(1, 'TRX10'), satir(2, 'TRX20'), satir(3, 'TRX30')];
     const o = ortam({ rota: () => rota });
-    // Kuralla: TRX30 üçüncü torna adımı bulamaz.
-    assert.deepEqual(eksikleri(alimKarari(grup, o)), { 1: [], 2: [], 3: ['rota-adimi'] });
+    // Kuralla: TRX30 üçüncü torna adımı bulamaz; freze adımı satırsız kaldığı için iş emri rotanın bir kısmıdır (4584).
+    assert.deepEqual(eksikleri(alimKarari(grup, o)), { 1: ['parca-is-emri'], 2: ['parca-is-emri'], 3: ['rota-adimi', 'parca-is-emri'] });
     // TRX20 freze adımına elle: TRX30 kalan tornaya düşer, emir açılır.
     const k = alimKarari(grup, ortam({ rota: () => rota, elle: new Map([[2, 20]]) }));
     assert.equal(k.tur, 'ac');
@@ -873,6 +901,18 @@ describe('4531 D3: aynadan CORE emri eşleştirmesi', () => {
     // Fason adımı elle seçilse kural da bağlamaz.
     const fason = alimKarari(grup, ortam({ rota: () => rota, elle: new Map([[3, 40]]) }));
     assert.deepEqual(fason.tur === 'bekle' ? fason.eksikler.get(3) : fason.tur, ['rota-adimi']);
+  });
+
+  test('4584: rotanın bir kısmını taşıyan iş emri kendiliğinden açılmaz (parca-is-emri); elle bağla açılır; fason adımı sayılmaz', () => {
+    const rota = [{ opNo: 10, operasyonTipiId: 1, sira: 1 }, { opNo: 20, operasyonTipiId: 1, sira: 2 }, { opNo: 30, operasyonTipiId: 2, sira: 3 },
+      { opNo: 40, operasyonTipiId: 2, sira: 4, sayimsiz: true }];
+    // Yalnız TRX20: kural onu ilk torna adımına (10) bağlardı.
+    assert.deepEqual(eksikleri(alimKarari([satir(1, 'TRX20')], ortam({ rota: () => rota }))), { 1: ['parca-is-emri'] });
+    const elle = alimKarari([satir(1, 'TRX20')], ortam({ rota: () => rota, elle: new Map([[1, 20]]) }));
+    assert.deepEqual(elle.tur === 'ac' ? elle.adimlar : elle.tur, [{ smartesId: 1, opNo: 20 }]);
+    // Tek iş emrindeki TRX10, TRX20, FRZ10 bütün sayılan adımları taşır: açılır (fason 40 beklenmez).
+    const tam = alimKarari([satir(1, 'TRX10'), satir(2, 'TRX20'), satir(3, 'FRZ10')], ortam({ rota: () => rota }));
+    assert.equal(tam.tur, 'ac');
   });
 });
 

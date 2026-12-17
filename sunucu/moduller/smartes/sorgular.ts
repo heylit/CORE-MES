@@ -1619,7 +1619,8 @@ export async function aynaSilinenleriKapat(db: Db, tamBaslangic: Date, alt: Date
 /* ---------------- 4531 D3: aynadan CORE emri ---------------- */
 
 // Bekleyen satırı olan grupların bütün satırları (silinmiş dahil; karar kuralı ayıklar). Grup takip numarası, yoksa iş emri numarası.
-const alimGrubu = (t: string): string => `coalesce(nullif(btrim(${t}takip_no), ''), btrim(${t}smartes_no))`;
+// 4584: grup iş emri numarasıdır (kurallar alimGrubu ile aynı ifade).
+const alimGrubu = (t: string): string => `btrim(${t}smartes_no)`;
 // 4556: grup bir kez: tek grubun satırları ($2) ya da bekleyen ilk N grup ($1).
 export async function alimSatirlari(db: Db, grupSiniri: number, tekGrup: string | null = null): Promise<(AlimSatiri & { grup: string })[]> {
   const r = await db.sorgu<Omit<AlimSatiri, 'smartesId' | 'adet'> & { smartesId: string; adet: string | null; grup: string }>(

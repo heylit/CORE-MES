@@ -13,7 +13,7 @@ const ACAN: Kullanici = { id: 1, ad: 'Deneme Planlamaci', islemler: ['sayfa.uret
 const OKUYUCU: Kullanici = { id: 2, ad: 'Deneme Okuyucu', islemler: ['sayfa.uretim-emirleri'] };
 type Grup = EksikEmirlerCevabi['gruplar'][number];
 const BILGISIZ = {
-  istasyonlar: [], makineler: [], uretilen: null, ilerleme: null, tahminiBitis: null, isEmriTarihi: null, ilkGorulme: null, sonGuncelleme: null,
+  takipNo: null, istasyonlar: [], makineler: [], uretilen: null, ilerleme: null, tahminiBitis: null, isEmriTarihi: null, ilkGorulme: null, sonGuncelleme: null,
 } satisfies Partial<Grup>;
 const satir = (smartesId: number, operasyon: string, opNo: number | null, eksikler: string[]): Grup['satirlar'][number] => ({
   smartesId, no: `ORN-IE-${String(smartesId)}`, operasyon, istasyon: 'ORN-IST', makine: 'ORN-M01', adet: 10, uretilen: 0, bitti: false, opNo, eksikler,
@@ -21,11 +21,11 @@ const satir = (smartesId: number, operasyon: string, opNo: number | null, eksikl
 const KARTSIZ: Grup = {
   ...BILGISIZ, istasyonlar: ['ORN-IST'], makineler: ['ORN-M01', 'ORN-M02'], uretilen: 6, ilerleme: 41.7, tahminiBitis: '2026-12-19T12:00:00Z',
   isEmriTarihi: '2026-12-14T06:00:00Z', ilkGorulme: '2026-12-14T07:00:00Z', sonGuncelleme: '2026-12-17T08:00:00Z',
-  grup: 'ORN-T1', stok: 'ORN-STK-1', stokAdi: 'ORN mil', kart: null, adet: 10, termin: null, eksikler: ['kart-yok'], rota: null,
+  grup: 'ORN-IE-1', takipNo: 'ORN-TK-1', stok: 'ORN-STK-1', stokAdi: 'ORN mil', kart: null, adet: 10, termin: null, eksikler: ['kart-yok'], rota: null,
   satirlar: [satir(1, 'ORN-TRN10', null, ['kart-yok'])],
 };
 const ADIMSIZ: Grup = {
-  ...BILGISIZ, grup: 'ORN-T2', stok: 'ORN-STK-2', stokAdi: 'ORN flans', kart: { id: 5, kod: 'ORN-K-2', ad: 'ORN flans' }, adet: 4, termin: null, eksikler: ['rota-adimi'],
+  ...BILGISIZ, grup: 'ORN-IE-2', stok: 'ORN-STK-2', stokAdi: 'ORN flans', kart: { id: 5, kod: 'ORN-K-2', ad: 'ORN flans' }, adet: 4, termin: null, eksikler: ['rota-adimi'],
   rota: [{ opNo: 10, ad: 'Tornalama', sira: 1, sayimsiz: false }, { opNo: 20, ad: 'Fason kaplama', sira: 2, sayimsiz: true }, { opNo: 30, ad: 'Frezeleme', sira: 3, sayimsiz: false }],
   satirlar: [satir(2, 'ORN-TRN10', 10, []), satir(3, 'ORN-XYZ', null, ['rota-adimi'])],
 };
@@ -33,7 +33,7 @@ const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govd
 interface Istek { yol: string; yontem: string; govde: unknown; kimlik: string | undefined }
 
 const SIRADA: Grup = {
-  ...BILGISIZ, grup: 'ORN-T3', stok: 'ORN-STK-3', stokAdi: null, kart: { id: 6, kod: 'ORN-K-3', ad: null }, adet: 2, termin: null, eksikler: [], rota: null,
+  ...BILGISIZ, grup: 'ORN-IE-4', stok: 'ORN-STK-3', stokAdi: null, kart: { id: 6, kod: 'ORN-K-3', ad: null }, adet: 2, termin: null, eksikler: [], rota: null,
   satirlar: [satir(4, 'ORN-FRZ10', 10, [])],
 };
 
@@ -71,7 +71,7 @@ describe("SmartES'te eksik (4556)", () => {
     fireEvent.click(within(satiri('ORN-IE-1')).getByRole('button', { name: 'CORE’a al' }));
     await waitFor(() => { expect(istekler.some((i) => i.yontem === 'POST')).toBe(true); });
     const post = istekler.find((i) => i.yontem === 'POST')!;
-    expect(post.yol).toBe('/smartes/eksik-emirler/ORN-T1/al');
+    expect(post.yol).toBe('/smartes/eksik-emirler/ORN-IE-1/al');
     expect(post.govde).toEqual({ elle: [] });
     expect(post.kimlik).toBeTruthy();
     expect(await screen.findByText(/Açılmadı: Kart bağlı değil/)).toBeTruthy();
@@ -81,7 +81,7 @@ describe("SmartES'te eksik (4556)", () => {
     const istekler = ciz(ACAN, { tur: 'acildi', emir: { id: 9, no: 'ORN-UE-9' }, uyarilar: [] });
     await screen.findByText('ORN-IE-2');
     fireEvent.click(within(satiri('ORN-IE-2')).getByRole('button', { name: 'Elle bağla' }));
-    const pencere = await screen.findByRole('dialog', { name: /ORN-T2/ });
+    const pencere = await screen.findByRole('dialog', { name: /ORN-IE-2/ });
     const secim = within(pencere).getByRole('combobox', { name: 'ORN-XYZ için rota adımı' });
     expect(within(secim).queryByRole('option', { name: /Fason/ })).toBeNull();
     fireEvent.change(secim, { target: { value: '30' } });
@@ -104,6 +104,19 @@ describe("SmartES'te eksik (4556)", () => {
     expect(within(r).getByText('ORN-M01, ORN-M02')).toBeTruthy();
     expect(within(r).getByText('%42')).toBeTruthy();
     expect(within(satiri('ORN-IE-2')).getByText('ORN-K-2')).toBeTruthy();
+  });
+
+  // 4584: grup SmartES iş emri numarasıdır; takip no yalnız bilgi sütunu; stok kodu ve adı ayrı sütun.
+  it('stok kodu ve stok adı ayrı sütunda, takip no ayrı bilgi sütununda', async () => {
+    ciz(OKUYUCU);
+    await screen.findByText('ORN-IE-1');
+    const basliklar = screen.getAllByRole('columnheader').map((h) => h.textContent ?? '');
+    for (const b of ['Stok kodu', 'Stok adı', 'Takip no']) expect(basliklar.some((x) => x.includes(b)), b).toBe(true);
+    const r = satiri('ORN-IE-1');
+    expect(within(r).getByText('ORN-STK-1')).toBeTruthy();
+    expect(within(r).getByText('ORN mil')).toBeTruthy();
+    expect(within(r).getByText('ORN-TK-1')).toBeTruthy();
+    expect(within(r).queryByText('ORN-STK-1 - ORN mil')).toBeNull();
   });
 
   it('eksik çipleri sayıyla; seçilen çip yalnız o eksikteki grupları bırakır, sayaç süzüleni yazar', async () => {

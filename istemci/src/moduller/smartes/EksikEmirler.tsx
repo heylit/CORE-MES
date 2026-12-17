@@ -18,7 +18,7 @@ const anahtar = (sayfa: number) => ['smartes', 'eksik-emirler', sayfa] as const;
 // Eksik kodu sunucunun alım kuralındandır (ALIM_EKSIKLERI); metin, yapılacak iş ve gidilecek yer burada. ":" sonrası sunucunun iletisi.
 type Yapilacak = { metin: string; yol?: string; eylem?: 'karta-bagla' | 'elle-bagla' };
 const EKSIK: Record<string, { metin: string; yap: Yapilacak }> = {
-  'stok-yok': { metin: 'SmartES satırında stok kodu yok', yap: { metin: 'SmartES’te stok kodunu girin' } },
+  'stok-yok': { metin: 'SmartES stok kodu çözülemedi', yap: { metin: 'SmartES’te iş emrinin stok kartına bakın' } },
   'kart-yok': { metin: 'Kart bağlı değil', yap: { metin: 'Karta bağla', eylem: 'karta-bagla' } },
   'kart-ad': { metin: 'Kart adı SmartES’teki adla tutmuyor', yap: { metin: 'Karta bağla', eylem: 'karta-bagla' } },
   'kart-farkli': { metin: 'Satırlar farklı kartlara düşüyor', yap: { metin: 'SmartES’te stok kodlarını birleştirin' } },
@@ -35,6 +35,7 @@ const EKSIK: Record<string, { metin: string; yap: Yapilacak }> = {
   'bag-koptu': { metin: 'CORE emri silinmiş', yap: { metin: 'Bilgi' } },
   'devir-yok': { metin: 'Önceki adımın açılış tabanı yok', yap: { metin: 'Bilgi' } },
   taban: { metin: 'Açılış öncesi üretim yazılamadı', yap: { metin: 'Bilgi' } },
+  'parca-is-emri': { metin: 'İş emri rotanın yalnız bir kısmını taşıyor', yap: { metin: 'Elle bağla', eylem: 'elle-bagla' } },
 };
 export function eksikBilgisi(kod: string): { metin: string; yap: Yapilacak } {
   const [ana = kod, ...ek] = kod.split(':');
@@ -143,7 +144,9 @@ function GrupAyrintisi({ g, yetkiler, kapat }: { g: Grup; yetkiler: { kart: bool
   return (
     <div className="tc-smartes tc-se-ayrinti">
       <dl className="tc-smartes-liste">
-        <div><dt>Stok</dt><dd>{`${g.stok ?? YOK}${g.stokAdi === null ? '' : ` - ${g.stokAdi}`}`}</dd></div>
+        <div><dt>Stok kodu</dt><dd>{g.stok ?? YOK}</dd></div>
+        <div><dt>Stok adı</dt><dd>{g.stokAdi ?? YOK}</dd></div>
+        {g.takipNo === null ? null : <div><dt>Takip no</dt><dd>{g.takipNo}</dd></div>}
         <div><dt>CORE kartı</dt><dd>{g.kart === null ? 'Bağlı değil' : `${g.kart.kod}${g.kart.ad === null ? '' : ` - ${g.kart.ad}`}`}</dd></div>
         <div><dt>Adet · termin</dt><dd>{`${sayiMetni(g.adet)} · ${g.termin === null ? YOK : zamanMetni(g.termin)}`}</dd></div>
       </dl>
@@ -179,7 +182,7 @@ const CIPLER: readonly Cip[] = [
   { deger: '', baslik: 'Hepsi', uyar: () => true },
   { deger: 'sirada', baslik: 'Sırada', uyar: (g) => g.eksikler.length === 0 },
   { deger: 'kart', baslik: 'Kart', uyar: (g) => ['stok-yok', 'kart-yok', 'kart-ad', 'kart-farkli'].includes(ilkEksik(g)) },
-  { deger: 'rota', baslik: 'Rota ve operasyon', uyar: (g) => ['operasyon-kodu', 'operasyon-tipi', 'rota-yok', 'rota-adimi'].includes(ilkEksik(g)) },
+  { deger: 'rota', baslik: 'Rota ve operasyon', uyar: (g) => ['operasyon-kodu', 'operasyon-tipi', 'rota-yok', 'rota-adimi', 'parca-is-emri'].includes(ilkEksik(g)) },
   { deger: 'core', baslik: 'CORE emri', uyar: (g) => ['core-acik-emir', 'core-grubu', 'emir-acik', 'bag-koptu'].includes(ilkEksik(g)) },
   { deger: 'diger', baslik: 'Diğer', uyar: (g) => g.eksikler.length > 0 && !['kart', 'rota', 'core'].some((d) => CIPLER.find((c) => c.deger === d)!.uyar(g)) },
 ];
@@ -203,8 +206,10 @@ export function SmartesEksikTablosu() {
   const tum = veri?.gruplar ?? [];
   const secilenCip = CIPLER.find((c) => c.deger === cip) ?? CIPLER[0]!;
   const sutunlar: Sutun<Grup>[] = [
-    { anahtar: 'no', baslik: 'SmartES emri', sabit: 'sol', kirilmaz: true, mono: true, csv: (g) => g.satirlar[0]?.no ?? g.grup, hucre: (g) => <span className="tc-gd-yigin"><span>{g.satirlar[0]?.no ?? g.grup}</span><span className="tc-sm-not">{`takip ${g.grup}`}</span></span> },
-    { anahtar: 'stok', baslik: 'Stok', kes: true, kartta: true, hucre: (g) => `${g.stok ?? YOK}${g.stokAdi === null ? '' : ` - ${g.stokAdi}`}` },
+    { anahtar: 'no', baslik: 'SmartES emri', sabit: 'sol', kirilmaz: true, mono: true, hucre: (g) => g.grup },
+    { anahtar: 'takip', baslik: 'Takip no', kes: true, bossaGizle: true, hucre: (g) => g.takipNo },
+    { anahtar: 'stok', baslik: 'Stok kodu', mono: true, kirilmaz: true, kartta: true, hucre: (g) => g.stok },
+    { anahtar: 'stokAdi', baslik: 'Stok adı', kes: true, bossaGizle: true, kartta: true, hucre: (g) => g.stokAdi },
     { anahtar: 'kart', baslik: 'CORE kartı', kes: true, hucre: (g) => (g.kart === null ? null : g.kart.kod) },
     { anahtar: 'op', baslik: 'Operasyonlar', kes: true, hucre: (g) => g.satirlar.map((s) => s.operasyon ?? '?').join(', ') },
     { anahtar: 'istasyon', baslik: 'İstasyon', kes: true, bossaGizle: true, hucre: (g) => liste(g.istasyonlar) },
