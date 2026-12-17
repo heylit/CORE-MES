@@ -591,8 +591,9 @@ export async function emreKartiSagla(db: Db, kisiId: number, t: { uretimEmriId: 
   if (recete !== null) await receteDisiIzi(db, kisiId, { yol: 'teslim', uretimEmriId: t.uretimEmriId, malzemeId, partiId: kartLotu ?? t.partiId, refakatPartisiId: kart.id, metin: recete.metin });
   return { id: kart.id, etiket: refakatEtiketi(emir?.emirNo ?? null, kart.uretimEmriId, kart.sira), ...(recete === null ? {} : { uyari: recete.metin }) };
 }
-// 4595 a: istasyonlar arası alma yolları (okutarak al, istasyon isteğini kabul) da kaydı sessiz açar. Kart gerekmezse ya da açıksa null;
-// gerekip açılamazsa (kapalı emir, emir çıktısı lot) KARTSIZ_ALMA atılır. Eşzamanlı ikinci almada açılış null döner: açık kart yeniden okunur.
+// 4595 a: istasyonlar arası alma yolları (okutarak al, istasyon isteğini kabul) da kaydı sessiz açar. Kart gerekmezse (emirsiz, hammadde
+// dışı, kapalı emir, emir çıktısı lot) ya da açıksa null. Eşzamanlı ikinci almada açılış null döner: açık kart yeniden okunur; yine yoksa
+// alma kartsız yazılmasın diye KARTSIZ_ALMA atılır (D1 teslim yoluyla aynı koruma). Kapalı emre almayı daha önce emir denetimi reddeder.
 // İşlem (korumali) içinde çağrılır.
 export async function almadaKartiSagla(db: Db, kisiId: number, t: { uretimEmriId: number | null; partiId: number | null; statuId: number | null; malzemeId: number }, alan: string): Promise<AcilanKart | null> {
   if (await kartsizAlmaEngeli(db, t) === null) return null;
