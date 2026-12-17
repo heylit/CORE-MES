@@ -7,8 +7,8 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
-import type { MalzemeSecenekleriCevabi, SartnameEkiCevabi, Talep, TalepGovdesi, Tedarikci } from '#paylasilan/sozlesme/satin-alma.ts';
-import { BELGE_EK_TOPLAM_EN_COK, SARTNAME_EKI_AZAMI_BAYT, SARTNAME_EKI_AZAMI_SAYFA } from '#paylasilan/sozlesme/belge-eposta-sabitleri.ts';
+import type { MalzemeSecenekleriCevabi, SartnameEkiCevabi, Talep, TalepGovdesi, Tedarikci, TeklifIstekFormuCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
+import { BELGE_EK_TOPLAM_EN_COK, SARTNAME_EKI_AZAMI_BAYT, SARTNAME_EKI_AZAMI_SAYFA, SARTNAME_METNI_EN_COK } from '#paylasilan/sozlesme/belge-eposta-sabitleri.ts';
 import type { BelgeEpostasiHazirligiCevabi, SatinAlmaBelgesiKagidiCevabi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
 import { formYaziTipleri } from '#paylasilan/pdf/yazi-tipleri-oku.ts';
 import { teklifTalebiKagidi } from '#paylasilan/satin-alma-belgeleri.ts';
@@ -200,7 +200,7 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
     const verilen = await siparisVer(t, a, [[k1, '10', '10'], [k2, '4', '5']]);
     const sayfa = async (tur: string, ek = '') => (await pdfAc(await istek(c.sa, 'GET', `${pdfAdresi(verilen, tur, firmaA)}${ek}`))).getPageCount();
     const [emir, form] = [await sayfa('siparis-emri'), await sayfa('teklif-talebi')];
-    assert.deepEqual(tamam<SartnameEkiCevabi>(await istek(c.sa, 'GET', YOL)), { dosya: null });
+    assert.deepEqual(tamam<SartnameEkiCevabi>(await istek(c.sa, 'GET', YOL)), { dosya: null, form: null });
     const o1 = await yukle(await sartname(3));
     assert.equal((await bagla(c.talep, o1)).statusCode, 403);
     assert.equal((await istek(c.talep, 'GET', YOL)).statusCode, 403);
@@ -371,6 +371,56 @@ describe('satın alma belgesi PDF ucu 4425 E5 (gerçek PostgreSQL)', () => {
     assert.deepEqual(g.kalemler.map((x) => [x.ad, x.miktar, x.net]), [['ORN-MIL-20', 10, 9], ['ORN-PUL-8', 4, 4.5]]);
     assert.equal(g.nakliye, 40);
     assert.equal((await girdi({ nakliyeDahil: true })).nakliye, null);
+  });
+
+  test('4581: Formlar\'da şartname metni yazılınca şartname aynı form düzeninde Sipariş Emri\'nin arkasına basılır (yüklü PDF yerine); seçim kapalıysa yok; kâğıt ucu ve e-posta penceresi aynı; metin silinince yüklü PDF döner', async () => {
+    const YOL = '/satin-alma-siparis-emri-sartnamesi';
+    const FORM = '/satin-alma-teklif-istek-formu';
+    const { t, k1, k2, a } = await onayli();
+    const verilen = await siparisVer(t, a, [[k1, '10', '10'], [k2, '4', '5']]);
+    const pdfAl = async (ek = '') => pdfAc(await istek(c.sa, 'GET', `${pdfAdresi(verilen, 'siparis-emri', firmaA)}${ek}`));
+    const emir = (await pdfAl()).getPageCount();
+    // Yüklü şartname PDF'i (1 sayfa; üretilen şartname en az 2): metin yokken o eklenir.
+    const bos = await PDFDocument.create(); bos.addPage();
+    const icerik = Buffer.from(await bos.save());
+    const ozet = createHash('sha256').update(icerik).digest('hex');
+    tamam(await istek(c.sa, 'POST', `/dosyalar/${ozet}/parca`, { sira: 0, toplam: 1, veri: icerik.toString('base64') }));
+    tamam(await istek(c.sa, 'POST', `${YOL}/bagla`, { ozet, dosyaAdi: 'ORN Şartname.pdf' }));
+    assert.equal((await pdfAl()).getPageCount(), emir + 1);
+    const formYaz = async (sartnameFormu: unknown) => {
+      const f = tamam<TeklifIstekFormuCevabi>(await istek(c.sa, 'GET', FORM));
+      return istek(c.sa, 'POST', `${FORM}/kaydet`, { icerik: { ...f.icerik, sartnameFormu }, surum: f.surum });
+    };
+    const maddeler = Array.from({ length: 14 }, (_, i) => `${String(i + 1)}- ORN MADDE ${String(i + 1)}\n${'ORN şartname cümlesi uzun bir paragraf olarak yazılır. '.repeat(9)}\n${'ORN ikinci paragraf. '.repeat(12)}`);
+    const metin = ['** ORN giriş cümlesi.', ...maddeler].join('\n');
+    const yazim = await formYaz({ baslik: '', dokNo: 'ORN-SRT-001', revTarihi: '01.12.2026', revNo: '01', bolum: 'ORN Bölüm', metin });
+    assert.equal(yazim.statusCode, 200, yazim.body);
+    const durum = tamam<SartnameEkiCevabi>(await istek(c.sa, 'GET', YOL));
+    assert.equal(durum.dosya?.ozet, ozet);
+    assert.equal(durum.form?.ad, 'GENEL SATINALMA ŞARTNAMESİ');
+    const n = durum.form?.sayfa ?? 0;
+    assert.ok(n >= 2, `şartname ${String(n)} sayfa`);
+    // Yazar (ayarsız) da formun varlığını okur (pencerede "Şartnameyi ekle").
+    assert.equal(tamam<SartnameEkiCevabi>(await istek(c.yazar, 'GET', YOL)).form?.sayfa, n);
+    const ekli = await pdfAl();
+    assert.equal(ekli.getPageCount(), emir + n);
+    assert.equal((await pdfAl('&sartname=hayir')).getPageCount(), emir);
+    // Kâğıt ucu: şartnamenin kâğıdı (aynı çizici) ayrı gelir; bantta kendi doküman no'su ve revizyonu, künyede bölüm, tablo yok.
+    const k = tamam<SatinAlmaBelgesiKagidiCevabi>(await istek(c.sa, 'GET', pdfAdresi(verilen, 'siparis-emri', firmaA).replace('/pdf?', '/kagit?')));
+    assert.ok(k.sartname);
+    assert.deepEqual([k.sartname.baslik, k.sartname.bant.dokNo, k.sartname.bant.revNo, k.sartname.kunye, k.sartname.sutunlar.length], ['GENEL SATINALMA ŞARTNAMESİ', 'ORN-SRT-001', '01', [['Bölüm', 'ORN Bölüm']], 0]);
+    assert.equal((await satinAlmaFormGorunumu({ ...k.sartname, logo: null }, await formYaziTipleri())).sayfalar.length, n);
+    // E-posta penceresi şartname satırı üretilen formdur.
+    const he = tamam<BelgeEpostasiHazirligiCevabi>(await istek(c.sa, 'GET', `/satin-alma-talepleri/${verilen.id}/belge-epostasi/siparis-emri?firmaId=${String(firmaA)}`));
+    assert.deepEqual([he.sartname?.ad, he.sartname?.sayfa], ['GENEL SATINALMA ŞARTNAMESİ', n]);
+    // Teklif formunun kâğıdında şartname yok.
+    assert.equal(tamam<SatinAlmaBelgesiKagidiCevabi>(await istek(c.sa, 'GET', pdfAdresi(verilen, 'teklif-talebi', firmaA).replace('/pdf?', '/kagit?'))).sartname, null);
+    // Sınırı aşan metin kaydedilmez (400); metin silinince yüklü PDF yeniden eklenir.
+    assert.equal((await formYaz({ baslik: '', dokNo: '', revTarihi: '', revNo: '', bolum: '', metin: 'x'.repeat(SARTNAME_METNI_EN_COK + 1) })).statusCode, 400);
+    assert.equal((await formYaz({ baslik: '', dokNo: '', revTarihi: '', revNo: '', bolum: '', metin: '  ' })).statusCode, 200);
+    assert.equal(tamam<SartnameEkiCevabi>(await istek(c.sa, 'GET', YOL)).form, null);
+    assert.equal((await pdfAl()).getPageCount(), emir + 1);
+    tamam(await istek(c.sa, 'POST', `${YOL}/${ozet}/kaldir`, {}));
   });
 
   test('4441 D8: kâğıt ucu PDF\'in modelini verir (ekran = PDF): yetki ve kurallar PDF ucuyla aynı, belge adı ve sayfa sayısı PDF\'le aynı, logo yoksa null', async () => {
