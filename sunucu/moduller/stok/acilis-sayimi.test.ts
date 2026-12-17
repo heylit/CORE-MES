@@ -6,7 +6,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import { acilisBitirCevabi, acilisBitirOzetiCevabi, acilisSatirCevabi, acilisSayimiCevabi, type AcilisSatirGovdesi } from '#paylasilan/sozlesme/stok.ts';
+import { acilisBirlestirCevabi, acilisBitirCevabi, acilisBitirOzetiCevabi, acilisSatirCevabi, acilisSayimiCevabi, acilisTaslakKartlariCevabi, type AcilisSatirGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -14,7 +14,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { acilisBekleyenleriYaz } from './servis.ts';
-import { acilisLogoFarki, acilisSifirlamasi, ACILIS_BELGESI_GERI_ALINMAZ, ACILIS_IPTAL_OTURUM_KAPALI, ACILIS_KART_ONAYI_BEKLIYOR, ACILIS_LOT_TURU_DEGISTI, ACILIS_OTURUM_KAPALI, acilisAciklamasi, acilisKonumEngeli, acilisYuklemeEngeli } from './kurallar.ts';
+import { acilisBirlestirmesi, acilisLogoFarki, acilisSifirlamasi, ACILIS_BELGESI_GERI_ALINMAZ, ACILIS_IPTAL_OTURUM_KAPALI, ACILIS_KART_ONAYI_BEKLIYOR, ACILIS_LOT_TURU_DEGISTI, ACILIS_OTURUM_KAPALI, acilisAciklamasi, acilisKonumEngeli, acilisYuklemeEngeli } from './kurallar.ts';
 
 // 4596 b: depo açılış sayımı. Oturum depo başına tektir ve açılırken deponun bakiye görüntüsünü alır; palet satırı kendi lot no'sunu alır
 // ve aktif kartta stoğa girer; aynı kaynak kimliği ikinci satır açmaz; iptal ters hareketle geri alır, tüketilmiş lotta durur. Excel
@@ -574,6 +574,79 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
     assert.equal((await gozBakiyesi(k2.no, g2.id)).reduce((t, x) => t + x.miktar, 0), 7);
     await taslak.kaydet('aktif');
     assert.deepEqual((await gozBakiyesi(taslak.no, g.id)).map((x) => [x.lot, x.miktar]), [[bekleyen.satir.lotNo, 4]]);
+  });
+
+  test('M7 kural: yalnız onay bekleyen, Logo\'da olmayan kart aktif başka kartla; birim farkında yalnız hedefin dönüşümüyle', () => {
+    const k = (id: number, g: Partial<{ birim: string | null; onayDurumu: string; logoda: boolean }> = {}) =>
+      ({ id, kod: `ORN-${id}`, birim: 'kg', onayDurumu: 'aktif', logoda: false, ...g });
+    const t = k(1, { onayDurumu: 'taslak' });
+    const b = (a: Partial<Parameters<typeof acilisBirlestirmesi>[0]>) => acilisBirlestirmesi({ taslak: t, hedef: k(2), yazilmisPalet: 0, donusum: null, ...a });
+    assert.deepEqual(b({}), { carpan: '1' });
+    assert.deepEqual(b({ taslak: k(1, { onayDurumu: 'onayda' }) }), { carpan: '1' });
+    assert.match((b({ taslak: k(1) }) as { engel: string }).engel, /onay beklemiyor/);
+    assert.match((b({ hedef: k(1, { onayDurumu: 'taslak' }) }) as { engel: string }).engel, /başka bir kart/);
+    assert.match((b({ hedef: k(2, { onayDurumu: 'pasif' }) }) as { engel: string }).engel, /aktif değil/);
+    assert.match((b({ taslak: k(1, { onayDurumu: 'taslak', logoda: true }) }) as { engel: string }).engel, /Logo'dan gelen/);
+    assert.match((b({ yazilmisPalet: 1 }) as { engel: string }).engel, /stoğa yazılmış/);
+    const adet = k(2, { birim: 'adet' });
+    assert.match((b({ hedef: adet }) as { engel: string }).engel, /Birimler farklı \(kg, adet\)/);
+    assert.deepEqual(b({ hedef: adet, donusum: { stokBirimi: 'adet', alisBirimi: 'kg', katsayi: '2.5' } }), { carpan: '2.5' });
+    assert.match((b({ hedef: adet, donusum: { stokBirimi: 'adet', alisBirimi: 'm', katsayi: '2.5' } }) as { engel: string }).engel, /dönüşüm yok/);
+  });
+
+  test('M7: taslak kart var olan kartla birleşir; bekleyen paletler aynı lotla hedefin stoğuna girer, taslak kart iptal olur', async () => {
+    const d = await depo();
+    const g = await d.goz();
+    const s = await ac(d.id);
+    const taslak = await apiKart();
+    const hedef = await kart();
+    const a = await yazOk(s.oturum.id, { konumId: g.id, malzemeId: taslak.no, miktar: '4' });
+    const b = await yazOk(s.oturum.id, { konumId: g.id, malzemeId: taslak.no, miktar: '6' });
+    const c = await yazOk(s.oturum.id, { konumId: g.id, malzemeId: taslak.no, miktar: '1' });
+    assert.equal((await istek('depo', 'POST', `/stok/acilis-sayimi-satirlari/${c.satir.id}/iptal`)).durum, 200);
+    assert.equal((await istek('depo', 'GET', '/stok/acilis-taslak-kartlari')).durum, 403, 'kart onayı yetkisi ister');
+    const liste = acilisTaslakKartlariCevabi.parse((await istek('yonetici', 'GET', '/stok/acilis-taslak-kartlari')).govde);
+    const satir = liste.kartlar.find((x) => x.malzemeId === taslak.no);
+    assert.deepEqual([satir?.palet, satir?.miktar, satir?.logoda], [2, '10.000', false]);
+    const birlestir = (id: number, hedefMalzemeId: number, kim = 'yonetici') => istek(kim, 'POST', `/stok/acilis-taslak-kartlari/${id}/birlestir`, { hedefMalzemeId });
+    assert.equal((await birlestir(taslak.no, hedef.no, 'depo')).durum, 403);
+    assert.equal((await birlestir(taslak.no, taslak.no)).durum, 400);
+    const r = await birlestir(taslak.no, hedef.no);
+    assert.equal(r.durum, 200, JSON.stringify(r.govde));
+    assert.deepEqual(acilisBirlestirCevabi.parse(r.govde), { tasinan: 2, yazilan: 2, bekleyen: 0, hedefKod: hedef.kod });
+    assert.deepEqual(await gozBakiyesi(hedef.no, g.id), [{ lot: a.satir.lotNo, miktar: 4 }, { lot: b.satir.lotNo, miktar: 6 }].sort((x, y) => (x.lot! < y.lot! ? -1 : 1)));
+    assert.equal((await o().sahip.tek<{ d: string }>('SELECT onay_durumu AS d FROM malzeme_katalog_karti WHERE no = $1', [taslak.no]))!.d, 'iptal');
+    const sonra = acilisSayimiCevabi.parse((await istek('depo', 'GET', `/stok/acilis-sayimlari/${s.oturum.id}`)).govde);
+    assert.deepEqual(sonra.satirlar.filter((x) => [a.satir.id, b.satir.id, c.satir.id].includes(x.id)).map((x) => [x.malzemeId, x.durum, x.lotNo]).sort(),
+      [[hedef.no, 'yazildi', a.satir.lotNo], [hedef.no, 'yazildi', b.satir.lotNo], [hedef.no, 'iptal', c.satir.lotNo]].sort());
+    assert.equal(acilisTaslakKartlariCevabi.parse((await istek('yonetici', 'GET', '/stok/acilis-taslak-kartlari')).govde).kartlar.some((x) => x.malzemeId === taslak.no), false);
+    // İkinci istek kartı artık taslak bulmaz.
+    assert.equal((await birlestir(taslak.no, hedef.no)).durum, 400);
+  });
+
+  test('M7: birim farkı hedefin dönüşümüyle çevrilir, yoksa durur; Logo\'daki taslak kart birleşmez', async () => {
+    const d = await depo();
+    const g = await d.goz();
+    const s = await ac(d.id);
+    const hedef = await kart({ birim: 'adet' });
+    const taslak = await apiKart('kg');
+    await yazOk(s.oturum.id, { konumId: g.id, malzemeId: taslak.no, miktar: '3' });
+    const birlestir = () => istek<{ ileti?: string }>('yonetici', 'POST', `/stok/acilis-taslak-kartlari/${taslak.no}/birlestir`, { hedefMalzemeId: hedef.no });
+    const r1 = await birlestir();
+    assert.equal(r1.durum, 400);
+    assert.match(JSON.stringify(r1.govde), /Birimler farklı/);
+    assert.equal((await o().sahip.tek<{ d: string }>('SELECT onay_durumu AS d FROM malzeme_katalog_karti WHERE no = $1', [taslak.no]))!.d, 'taslak');
+    await o().sahip.sorgu("UPDATE malzeme_katalog_karti SET alis_birimi = 'kg', alis_katsayisi = 2 WHERE no = $1", [hedef.no]);
+    const r2 = await birlestir();
+    assert.equal(r2.durum, 200, JSON.stringify(r2.govde));
+    assert.equal(acilisBirlestirCevabi.parse(r2.govde).yazilan, 1);
+    assert.deepEqual((await gozBakiyesi(hedef.no, g.id)).map((x) => x.miktar), [6]);
+    const logodaki = await apiKart('adet');
+    await yazOk(s.oturum.id, { konumId: g.id, malzemeId: logodaki.no, miktar: '2' });
+    await o().sahip.sorgu("UPDATE malzeme_katalog_karti SET logo_kayit_no = '990001', logo_gonderim_durumu = 'gonderildi', logo_gonderim_zamani = now() WHERE no = $1", [logodaki.no]);
+    const r3 = await istek('yonetici', 'POST', `/stok/acilis-taslak-kartlari/${logodaki.no}/birlestir`, { hedefMalzemeId: hedef.no });
+    assert.equal(r3.durum, 400);
+    assert.match(JSON.stringify(r3.govde), /Logo'dan gelen/);
   });
 
   test('göç kısıtları: depo başına tek açık oturum, bitiş bütün yazılır', async () => {

@@ -2579,3 +2579,26 @@ export function acilisSifirlamasi(a: AcilisGoruntuAnahtari, kartAyrilmis: boolea
     : a.statuId !== null ? 'statude' : a.kaliteDurumu !== 'serbest' ? 'kalite' : kartAyrilmis ? 'ayrilmis' : null;
   return { sifirlanacak: bindenMetin(miktar), engel };
 }
+
+// 4596 M7 (Risk plan tur 3): sayımdan gelen onay bekleyen kart var olan aktif kartla birleştirilir. Birim aynıysa miktar aynen geçer; farklıysa
+// hedef kartın alış birimi taslak kartın birimiyse (hedefin stok birimine) katsayıyla çevrilir. Dönüşüm yoksa birleştirme durur: miktarı
+// yanlış birimle stoğa yazmaktansa paletler iptal edilip hedef kartla yeniden sayılır. Logo'dan gelen kart birleştirilmez (Logo kaydı pasife
+// alınmak zorunda kalırdı); stoğa yazılmış paleti olan kart da (taslak kartın stoğu olmaz, olduysa kart onaydan geri dönmüştür).
+export interface AcilisBirlestirmeKarti { id: number; kod: string; birim: string | null; onayDurumu: string; logoda: boolean }
+export function acilisBirlestirmesi(a: {
+  taslak: AcilisBirlestirmeKarti | null; hedef: AcilisBirlestirmeKarti | null; yazilmisPalet: number;
+  donusum: { stokBirimi: string | null; alisBirimi: string; katsayi: string } | null;
+}): { engel: string } | { carpan: string } {
+  const { taslak, hedef } = a;
+  if (taslak === null || (taslak.onayDurumu !== 'taslak' && taslak.onayDurumu !== 'onayda')) return { engel: 'Kart artık onay beklemiyor; birleştirilmez.' };
+  if (hedef === null || hedef.id === taslak.id) return { engel: 'Birleştirilecek başka bir kart seçin.' };
+  if (hedef.onayDurumu !== 'aktif') return { engel: `${hedef.kod} aktif değil; yalnız aktif kartla birleştirilir.` };
+  if (taslak.logoda) return { engel: 'Logo\'dan gelen kart birleştirilmez; kartı Malzemeler\'de onaylayın ya da Logo eşlemesini orada düzeltin.' };
+  if (a.yazilmisPalet > 0) return { engel: 'Kartın stoğa yazılmış paleti var; birleştirilmez.' };
+  const tb = (taslak.birim ?? '').trim();
+  const hb = (hedef.birim ?? '').trim();
+  if (tb === hb) return { carpan: '1' };
+  const d = a.donusum;
+  if (d !== null && d.alisBirimi.trim() === tb && (d.stokBirimi ?? '').trim() === hb && Number(d.katsayi) > 0) return { carpan: d.katsayi };
+  return { engel: `Birimler farklı (${tb || 'birimsiz'}, ${hb || 'birimsiz'}) ve ${hedef.kod} kartında bu birimden dönüşüm yok; paletleri iptal edip ${hedef.kod} ile yeniden sayın.` };
+}

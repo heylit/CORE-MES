@@ -109,5 +109,6 @@ export {
   acilisBelgesiBagla, acilisBelgesiMi, acikAcilisDepolari, belgeninSonrakiSirasi, type AcilisSatiriHam, acilisSatiriKaynaktan, acilisSatiriBul,
   type AcilisSatirSuzgeci, acilisSatirlari, type AcilisSayilariHam, acilisSayilari, sonrakiPaletNo, type AcilisSatiriYeni, acilisSatiriYaz, acilisSatiriIptal,
   acilisKartKilidi, kartinBekleyenOturumlari, kartinBekleyenAcilisSatirlari, acilisSatirlariIdlerle, acilisSatiriYazildi, acilisSatiriNedeni, acilisSayilanToplamlari,
-  type AcilisBitirAnahtariHam, acilisBitirAnahtarlari, acilisSayimiBitir, acilisAyrilmisKartlar,
+  type AcilisBitirAnahtariHam, acilisBitirAnahtarlari, acilisSayimiBitir, acilisAyrilmisKartlar, acilisBekleyenKartlari, kartinYazilmisAcilisSatiri,
+  acilisSatirlariniTasi, acilisSatirDurumlari,
 } from './sorgular/acilis/sorgular.ts';

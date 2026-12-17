@@ -25,3 +25,4 @@ export * from './servis/isler.ts';
 export * from './servis/akis-duzelt.ts';
 export * from './servis/acilis.ts';
 export * from './servis/rafa.ts';
+export * from './servis/acilis-birlestir.ts';

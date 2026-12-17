@@ -1323,3 +1323,9 @@ export function smartesKoduYaz(db: Db, no: number, kod: string | null, kisiId: n
     [no, kod, kisiId],
   );
 }
+
+// 4596 M7: açılış sayımı birleştirmesi kartları kart onayından önce ve aynı sırayla (no) kilitler: onay kart satırını kilitleyip açılış
+// sayımını çağırır, birleştirme de önce kart satırını alır; ikisi kilitlenmeye düşmez.
+export async function kartlariKilitle(db: Db, nolar: readonly number[]): Promise<void> {
+  await db.sorgu('SELECT no FROM malzeme_katalog_karti WHERE no = ANY($1::int[]) ORDER BY no FOR UPDATE', [[...nolar]]);
+}
