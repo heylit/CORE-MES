@@ -2257,7 +2257,7 @@ export type AcilisLogoFarkiCevabi = z.output<typeof acilisLogoFarkiCevabi>;
 // 4596 D5 Bitir (yalnız stok.sayim-onayla). Açılış görüntüsündeki eski bakiye anahtar başına min(şimdiki, açılıştaki) kadar "sayım eksiği"
 // ile sıfırlanır (Risk R-1); açılıştan sonra giren korunur. Emre ayrılmış, kalitede bekleyen ya da ayırması olan kartın satırı sıfırlanmaz,
 // özette nedeniyle durur (Uyarıyla geç). Kart onayı bekleyen paletler bitirden sonra da onayla stoğa girer.
-export const ACILIS_SIFIR_ENGELLERI = ['statude', 'kalite', 'ayrilmis'] as const;
+export const ACILIS_SIFIR_ENGELLERI = ['akista', 'statude', 'kalite', 'ayrilmis'] as const;
 export const acilisBitirSatiri = z.object({
   malzemeId: z.number().int(), malzemeKod: z.string().nullable(), malzemeAd: z.string().nullable(), birim: z.string().nullable(),
   konumKod: z.string(), lotNo: z.string().nullable(), acilis: ondalikMetinSemasi, simdiki: ondalikMetinSemasi, sifirlanacak: ondalikMetinSemasi,

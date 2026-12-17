@@ -279,7 +279,7 @@ function LogoFarki({ oturumId }: { oturumId: number }) {
 // D5: bitir yalnız sayım onaylayanın. Özet sunucunun bitirde uygulayacağı planı gösterir: açılış görüntüsündeki eski stok anahtar başına
 // min(şimdiki, açılıştaki) kadar sıfırlanır; engelli satır kalır. Kart onayı bekleyen paletler bitirden sonra da onayla stoğa girer.
 const ENGEL_METNI: Record<NonNullable<AcilisBitirSatiri['engel']>, string> = {
-  statude: 'Emre ayrılmış', kalite: 'Kalite kararı bekliyor', ayrilmis: 'Kartın stoğu ayrılmış',
+  akista: 'Akışta (sayım dışı)', statude: 'Emre ayrılmış', kalite: 'Kalite kararı bekliyor', ayrilmis: 'Kartın stoğu ayrılmış',
 };
 const BITIR_SUTUNLARI: Sutun<AcilisBitirSatiri>[] = [
   { anahtar: 'malzeme', baslik: 'Malzeme', hucre: (b) => <div>{b.malzemeAd ?? b.malzemeKod}<div className="tc-stok-alt">{b.birim ? `${b.malzemeKod ?? ''} · ${b.birim}` : b.malzemeKod}</div></div>, kartta: true, kartTamSatir: true },

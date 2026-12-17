@@ -480,8 +480,8 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
     assert.equal(f.govde.satirlar[0]!.ad, 'ORN Logo kartı');
   });
 
-  test('D5 kural: min(şimdiki, açılıştaki) sıfırlanır; eksi ve sıfır dokunulmaz; statülü, kalitede ve ayrılmış kartta engel', () => {
-    const a = { malzemeId: 1, konumId: 1, partiId: null, statuId: null, kaliteDurumu: 'serbest' as const };
+  test('D5 kural: min(şimdiki, açılıştaki) sıfırlanır; eksi ve sıfır dokunulmaz; akıştaki gözde, statülü, kalitede ve ayrılmış kartta engel', () => {
+    const a = { malzemeId: 1, konumId: 1, konumTuru: 'depo_zemini' as const, partiId: null, statuId: null, kaliteDurumu: 'serbest' as const };
     assert.deepEqual(acilisSifirlamasi({ ...a, acilis: '7', simdiki: '12' }, false), { sifirlanacak: '7', engel: null });
     assert.deepEqual(acilisSifirlamasi({ ...a, acilis: '7', simdiki: '3.5' }, false), { sifirlanacak: '3.5', engel: null });
     assert.deepEqual(acilisSifirlamasi({ ...a, acilis: '7', simdiki: '0' }, false), { sifirlanacak: '0', engel: null });
@@ -489,6 +489,8 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
     assert.equal(acilisSifirlamasi({ ...a, statuId: 4, acilis: '7', simdiki: '7' }, false).engel, 'statude');
     assert.equal(acilisSifirlamasi({ ...a, kaliteDurumu: 'red', acilis: '7', simdiki: '7' }, false).engel, 'kalite');
     assert.equal(acilisSifirlamasi({ ...a, acilis: '7', simdiki: '7' }, true).engel, 'ayrilmis');
+    assert.equal(acilisSifirlamasi({ ...a, konumTuru: 'istasyon', acilis: '7', simdiki: '7' }, false).engel, 'akista');
+    assert.equal(acilisSifirlamasi({ ...a, konumTuru: 'raf_gozu', acilis: '7', simdiki: '7' }, false).engel, null);
   });
 
   test('D5: bitir eski stoğu görüntü kadar sıfırlar, sonradan gireni ve sayılan paleti korur; kalitedeki satır atlanır; ikinci bitir sıfırlamaz', async () => {
