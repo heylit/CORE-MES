@@ -192,6 +192,91 @@ describe('SmartES iş emri alımı (4531 D3, gerçek PostgreSQL)', () => {
     assert.ok((await satir(adsiz))?.eksikler.includes('kart-ad'));
   });
 
+  // 4556: Üretim Emirleri "SmartES'te eksik" sekmesi. Önceki iki testin grupları (T1 alındı, T2-T6 bekliyor/kapandı) üzerinden okunur.
+  type EksikCevap = { durum: string; toplam: number; gruplar: { grup: string; eksikler: string[]; kart: { id: number } | null;
+    rota: { opNo: number; sira: number }[] | null; satirlar: { smartesId: number; operasyon: string | null; opNo: number | null; eksikler: string[] }[] }[] };
+  test('4556: sekme yalnız bekleyen grupları kuralın bugünkü eksiğiyle gösterir (alınan ve kapanan yok), okurken aynaya yazmaz; senkron kapalıysa sekme yok', async () => {
+    const t2 = (await o().sahip.tek<{ id: string }>("SELECT smartes_id::text AS id FROM smartes_is_emri WHERE takip_no = 'ORN-T2'"))!.id;
+    await o().sahip.sorgu("UPDATE smartes_is_emri SET eksikler = '{}' WHERE takip_no = 'ORN-T2'");
+    const v = await tamam<EksikCevap>(c.yazan, 'GET', '/smartes/eksik-emirler?sayfaBoyu=100');
+    const grup = (ad: string) => v.gruplar.find((g) => g.grup === ad);
+    assert.equal(v.durum, 'acik');
+    assert.equal(grup('ORN-T1'), undefined, 'alınan grup sekmede yok');
+    assert.equal(grup('ORN-T5'), undefined, 'kapanmış eski iş sekmede yok');
+    assert.deepEqual(grup('ORN-T2')?.eksikler, ['kart-yok']);
+    assert.deepEqual((await satir(Number(t2)))?.eksikler, [], 'okuma aynaya yazmaz');
+    assert.deepEqual(grup('ORN-T3')?.eksikler, ['operasyon-tipi']);
+    const t4 = grup('ORN-T4')!;
+    assert.deepEqual(t4.satirlar.map((x) => [x.operasyon, x.opNo !== null, x.eksikler]), [['TRX10', true, []], ['TRX20', true, []], ['TRX30', false, ['rota-adimi']]]);
+    assert.equal(t4.rota?.length, 3);
+    assert.equal(v.toplam, v.gruplar.length);
+    await ayar('smartes.is-emri-senkronu', false);
+    assert.equal((await tamam<EksikCevap>(c.yazan, 'GET', '/smartes/eksik-emirler')).durum, 'kapali');
+    await ayar('smartes.is-emri-senkronu', true);
+  });
+
+  test('4556: CORE\'a al eksikli grupta emir açmaz ve eksiği döner; alınmış grupta 409; elle bağ kuralları 422, geçerli elle bağla emir açar, açan basan kişi', async () => {
+    const al = (grup: string, elle: { smartesId: number; opNo: number }[] = []) => istek(c.yazan, 'POST', `/smartes/eksik-emirler/${encodeURIComponent(grup)}/al`, { elle });
+    const b2 = await al('ORN-T2');
+    assert.equal(b2.statusCode, 200, b2.body);
+    assert.deepEqual(b2.json(), { tur: 'bekle', eksikler: ['kart-yok'] });
+    const b1 = await al('ORN-T1');
+    assert.equal(b1.statusCode, 409, b1.body);
+    assert.match(b1.body, /Zaten alındı: /);
+    const v = await tamam<EksikCevap>(c.yazan, 'GET', '/smartes/eksik-emirler?sayfaBoyu=100');
+    const t4 = v.gruplar.find((g) => g.grup === 'ORN-T4')!;
+    const [r1, r2, r3] = [...t4.rota!].sort((x, y) => x.sira - y.sira);
+    const [s10, s20, s30] = t4.satirlar;
+    const red = async (elle: { smartesId: number; opNo: number }[], ileti: RegExp) => {
+      const r = await al('ORN-T4', elle);
+      assert.equal(r.statusCode, 422, r.body);
+      assert.match(r.body, ileti);
+    };
+    await red([{ smartesId: 999_999, opNo: r1!.opNo }], /bekleyen satırı değil/);
+    await red([{ smartesId: s30!.smartesId, opNo: 9990 }], /rotasında yok/);
+    await red([{ smartesId: s20!.smartesId, opNo: r2!.opNo }, { smartesId: s30!.smartesId, opNo: r2!.opNo }], /birden çok/);
+    await red([{ smartesId: s30!.smartesId, opNo: r2!.opNo }], /rota sırasında ilerlemiyor/);
+    assert.equal(await emirSayisi('ORN-T4'), 0, 'reddedilen istek emir açmaz');
+    // TRX20 freze adımına (başka tip) elle; TRX30 kuralla kalan torna adımına: sıra 1-2-3, uyarıyla geçer.
+    const ok = await al('ORN-T4', [{ smartesId: s20!.smartesId, opNo: r2!.opNo }]);
+    assert.equal(ok.statusCode, 200, ok.body);
+    const c4 = ok.json() as { tur: string; emir: { id: number; no: string }; uyarilar: string[] };
+    assert.equal(c4.tur, 'acildi');
+    assert.equal(c4.uyarilar.length, 1);
+    const adimlar = await o().sahip.sorgu<{ op: number; smartes: string }>(
+      'SELECT op_no AS op, smartes_id::text AS smartes FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [c4.emir.id]);
+    assert.deepEqual(adimlar.map((x) => [x.op, Number(x.smartes)]), [[r1!.opNo, s10!.smartesId], [r2!.opNo, s20!.smartesId], [r3!.opNo, s30!.smartesId]]);
+    assert.equal((await o().sahip.tek<{ k: number }>('SELECT acan_id AS k FROM uretim_emri WHERE id = $1', [c4.emir.id]))?.k, yoneticiId);
+    const iz = await o().sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM denetim_kaydi WHERE govde::text LIKE '%elleBag%' AND govde::text LIKE '%ORN-T4%'");
+    assert.ok((iz?.n ?? 0) >= 1, 'elle bağ denetim kaydında');
+    assert.equal((await al('ORN-T4')).statusCode, 409, 'ikinci basış ikinci emir açmaz');
+    assert.equal(await emirSayisi('ORN-T4'), 1);
+  });
+
+  test('4556: Karta bağla grubun SmartES kodunu karta yazar ve eksik ilerler; başka kodu olan kartın üstüne yazmaz', async () => {
+    const bagla = (grup: string, malzemeId: number) => istek(c.yazan, 'POST', `/smartes/eksik-emirler/${grup}/karta-bagla`, { malzemeId });
+    const dolu = await kartAc('ORN-BASKA', 'ORN dolu kart');
+    const red = await bagla('ORN-T2', dolu);
+    assert.equal(red.statusCode, 409, red.body);
+    assert.match(red.body, /zaten ORN-BASKA/);
+    const bos = await kartAc(null, 'ORN boş kart');
+    const ok = await bagla('ORN-T2', bos);
+    assert.equal(ok.statusCode, 200, ok.body);
+    assert.equal((await o().sahip.tek<{ k: string | null }>('SELECT smartes_kodu AS k FROM malzeme_katalog_karti WHERE no = $1', [bos]))?.k, 'ORN-YOK');
+    const v = await tamam<EksikCevap>(c.yazan, 'GET', '/smartes/eksik-emirler?sayfaBoyu=100');
+    assert.deepEqual(v.gruplar.find((g) => g.grup === 'ORN-T2')?.eksikler, ['rota-yok'], 'kart bulundu, sıradaki eksik rota');
+  });
+
+  test('4556: tur ile CORE\'a al aynı grubu aynı anda açmaz (grup kilidi): tek emir', async () => {
+    await aynaya({ takip: 'ORN-T49', stok: 'ORN-SK-1', op: 'TRX10' });
+    const [r] = await Promise.all([
+      istek(c.yazan, 'POST', '/smartes/eksik-emirler/ORN-T49/al', { elle: [] }),
+      alimTuru(o().vt, ortami()),
+    ]);
+    assert.ok(r.statusCode === 200 || r.statusCode === 409, r.body);
+    assert.equal(await emirSayisi('ORN-T49'), 1);
+  });
+
   test('SmartES\'ten gelen emrin adımları SmartES\'e geri gönderilmez', async () => {
     sahte.isleyiciler.set('OperationList', () => ({ tur: 'tablo', satirlar: [{ CODE: 'TRX10', NAME: 'ORN' }, { CODE: 'ORNFB20', NAME: 'ORN' }, { CODE: 'TRX30', NAME: 'ORN' }] }));
     await gonderimTuru(o().vt, ortami());

@@ -900,6 +900,19 @@ describe('TeklifToplama tedarikçi düğmeleri ve görünümler (4451)', () => {
     expect(screen.getByRole('button', { name: 'ORN-K2: ORN İki teklifini seç' }).getAttribute('aria-pressed')).toBe('true');
   });
 
+  it('4544 D2: kalem kalem tablosu yedi sütun; teslim süresi ve tarihi, vade ve teslim şekli birer sütunda; tedarikçi solda yapışık', () => {
+    kur3(uc());
+    ciz();
+    fireEvent.click(screen.getByRole('tab', { name: 'Kalem kalem' }));
+    const kk = screen.getByRole('table', { name: 'Kalem kalem karşılaştırma' });
+    const basliklar = within(kk).getAllByRole('columnheader').map((h) => h.textContent?.trim());
+    expect(basliklar).toEqual(['Tedarikçi', 'Birim fiyat', 'Bugünkü birim maliyet', 'Toplam', 'Teslim', 'Vade ve teslim şekli', 'Seçim']);
+    expect(kk.querySelector('th[data-sutun="tedarikci"]')?.classList.contains('tc-tablo-sabit-sol')).toBe(true);
+    // İki şart aynı hücrede alt alta: hücre iki parça taşır.
+    const hucre = kk.querySelector('tbody td[data-sutun="kosul"] .sa-tt-kk-ikili');
+    expect(hucre?.children.length).toBe(2);
+  });
+
   // Test bakışı (4451 teslim, 20:05Z) eksikleri.
   it('Test bakışı 1: tek firma girişi yalnız o teklifi yazar ve denetler; öteki tedarikçinin (kaydedilemez hâldeki) teklifi aynı kalır', () => {
     // İkinci teklif bugünkü denetimden geçmez (eşiksiz basamak): giriş yalnız girilen tedarikçiyi denetlemeli.
@@ -929,7 +942,7 @@ describe('TeklifToplama tedarikçi düğmeleri ve görünümler (4451)', () => {
     ciz();
     fireEvent.click(screen.getByRole('tab', { name: 'Kalem kalem' }));
     const kk = screen.getByRole('table', { name: 'Kalem kalem karşılaştırma' });
-    expect([...kk.querySelectorAll('thead th')].map((x) => x.textContent)).toEqual(['Tedarikçi', 'Birim fiyat', 'Bugünkü birim maliyet', 'Toplam', 'Teslim süresi', 'Teslim tarihi', 'Vade', 'Teslim şekli', 'Seçim']);
+    expect([...kk.querySelectorAll('thead th')].map((x) => x.textContent)).toEqual(['Tedarikçi', 'Birim fiyat', 'Bugünkü birim maliyet', 'Toplam', 'Teslim', 'Vade ve teslim şekli', 'Seçim']);
   });
 
   it('Test bakışı 6: "Kademe ve alternatif" yalnız değişiklik yokken; değişince kaydedilmemiş fiyat kaybolmasın diye kalkar', () => {

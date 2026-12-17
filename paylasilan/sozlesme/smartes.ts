@@ -681,3 +681,50 @@ export const gecisDegistirCevabi = z.object({
 export type GecisDegistirCevabi = z.output<typeof gecisDegistirCevabi>;
 export const hareketYenidenDeneCevabi = z.object({ yazilan: z.number().int(), bekleyen: z.number().int(), hatali: z.number().int() });
 export type HareketYenidenDeneCevabi = z.output<typeof hareketYenidenDeneCevabi>;
+
+// 4556: Üretim Emirleri "SmartES'te eksik" sekmesi. Grup = Takip No (yoksa SmartES no); yalnız bekleyen gruplar (alınan, CORE'un gönderdiği
+// ve kapanmış eski işler yok). Eksik kodu alım kuralındandır (sıra: malzeme, operasyon, rota, adet, kişi); metni istemci verir.
+export const eksikEmirlerSorgusu = z.object({ ...sayfaSorguAlanlari });
+const eksikRotaAdimi = z.object({ opNo: z.number().int(), ad: z.string(), sira: z.number().int(), sayimsiz: z.boolean() });
+export const eksikEmirlerCevabi = z.object({
+  // Senkron (smartes.is-emri-senkronu) kapalıysa sekme yoktur.
+  durum: z.enum(['acik', 'kapali']),
+  toplam: z.number().int(),
+  sayfa: z.number().int(),
+  sayfaBoyu: z.number().int(),
+  gruplar: z.array(z.object({
+    grup: z.string(),
+    stok: z.string().nullable(),
+    stokAdi: z.string().nullable(),
+    // SmartES koduyla bulunan kart; yoksa null.
+    kart: z.object({ id: z.number().int(), kod: z.string(), ad: z.string().nullable() }).nullable(),
+    adet: z.number().nullable(),
+    termin: z.string().nullable(),
+    eksikler: z.array(z.string()),
+    rota: z.array(eksikRotaAdimi).nullable(),
+    satirlar: z.array(z.object({
+      smartesId: z.number().int(),
+      no: z.string(),
+      operasyon: z.string().nullable(),
+      istasyon: z.string().nullable(),
+      makine: z.string().nullable(),
+      uretilen: z.number().nullable(),
+      bitti: z.boolean(),
+      // Kuralla bağlanabildiği rota adımı; bağlanamadıysa null.
+      opNo: z.number().int().nullable(),
+      eksikler: z.array(z.string()),
+    })),
+  })),
+});
+export type EksikEmirlerCevabi = z.output<typeof eksikEmirlerCevabi>;
+export const eksikEmirAlParametresi = z.object({ grup: z.string().trim().min(1).max(200) });
+export const eksikEmirAlGovdesi = z.object({
+  elle: z.array(z.object({ smartesId: z.number().int().positive(), opNo: z.number().int().positive() })).max(100).default([]),
+});
+export const eksikEmirAlCevabi = z.discriminatedUnion('tur', [
+  z.object({ tur: z.literal('acildi'), emir: z.object({ id: z.number().int(), no: z.string() }), uyarilar: z.array(z.string()) }),
+  z.object({ tur: z.literal('bekle'), eksikler: z.array(z.string()) }),
+]);
+export type EksikEmirAlCevabi = z.output<typeof eksikEmirAlCevabi>;
+export const eksikGrubuKartaBaglaGovdesi = z.object({ malzemeId: z.number().int().positive() });
+export const eksikGrubuKartaBaglaCevabi = z.object({ smartesKodu: z.string() });

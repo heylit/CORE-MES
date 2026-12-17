@@ -2130,13 +2130,16 @@ export interface AlimOrtami {
   // SmartES stok kodunun kartı (etkin kart); stokKodu CORE kodu. Kod kartın kendi CORE koduysa tanım gönderiminin otomatik yazdığı olabilir.
   kart: (stok: string) => { malzemeId: number; stokKodu: string; ad: string | null } | null;
   tip: (onek: string) => number | null;
-  rota: (malzemeId: number) => readonly { opNo: number; operasyonTipiId: number; sira: number }[] | null;
+  rota: (malzemeId: number) => readonly { opNo: number; operasyonTipiId: number; sira: number; ad?: string; sayimsiz?: boolean }[] | null;
   coreAcikEmri: (malzemeId: number) => boolean;
   kisiVar: boolean;
+  // 4556: "CORE'a al" penceresinde kişinin seçtiği rota adımı (SmartES satırı -> opNo); yalnız o istekte, kalıcı değil.
+  elle?: ReadonlyMap<number, number>;
 }
 export type AlimKarari =
   | { tur: 'ac'; malzemeId: number; adet: number; teslim: string | null; smartesNo: string; adimlar: { smartesId: number; opNo: number }[] }
-  | { tur: 'bekle'; eksikler: Map<number, AlimEksigi[]> }
+  // 4556: bağlanabilen satırların adımı da döner (sekme bağlanan ve bağlanamayan adımları yan yana gösterir).
+  | { tur: 'bekle'; eksikler: Map<number, AlimEksigi[]>; adimlar?: { smartesId: number; opNo: number }[]; malzemeId?: number | null }
   | { tur: 'kapali' };
 
 // Bir grubun kararı. Silinmiş ve pasif satır grupta sayılmaz; açık (bitmemiş) satırı kalmayan grup emir açmaz (4531 karar e: kapanmış eski
@@ -2166,6 +2169,7 @@ export function alimKarari(grup: readonly AlimSatiri[], o: AlimOrtami): AlimKara
       if (otomatik && smartesAdi !== null && kart.ad !== null && adBicimi(smartesAdi) !== adBicimi(kart.ad)) ekle(s, 'kart-ad');
       else kartlar.set(s.smartesId, kart.malzemeId);
     }
+    if (o.elle?.has(s.smartesId) === true) continue;
     const kod = operasyonKoduCoz(s.operasyon);
     if (kod === null) { ekle(s, 'operasyon-kodu'); continue; }
     const tip = o.tip(kod.onek);
@@ -2183,11 +2187,23 @@ export function alimKarari(grup: readonly AlimSatiri[], o: AlimOrtami): AlimKara
       // Aynı tipin satırları SmartES numarasıyla sıralanır; n'inci satır rotadaki o tipin n'inci adımına.
       const sirali = [...satirlar].filter((s) => tipler.has(s.smartesId)).sort((a, b) => tipler.get(a.smartesId)!.no - tipler.get(b.smartesId)!.no || a.smartesId - b.smartesId);
       const sayac = new Map<number, number>();
+      // 4556: elle seçilen adım önce ayrılır; kendiliğinden kural kalan adımlara uygulanır. Rotada olmayan ya da iki satıra seçilen adım bağlanmaz.
+      const elleAdimlari = new Map<number, number>();
+      for (const s of satirlar) {
+        const opNo = o.elle?.get(s.smartesId);
+        if (opNo === undefined) continue;
+        const adim = rota.find((a) => a.opNo === opNo);
+        if (adim === undefined || adim.sayimsiz === true || [...elleAdimlari.values()].includes(opNo)) ekle(s, 'rota-adimi');
+        else elleAdimlari.set(s.smartesId, opNo);
+      }
+      const ayrilan = new Set(elleAdimlari.values());
+      for (const [smartesId, opNo] of elleAdimlari) adimlar.push({ smartesId, opNo });
       for (const s of sirali) {
         const { tip } = tipler.get(s.smartesId)!;
         const n = sayac.get(tip) ?? 0;
         sayac.set(tip, n + 1);
-        const adim = rota.filter((a) => a.operasyonTipiId === tip).sort((a, b) => a.sira - b.sira)[n];
+        // Fason ve dış kontrol adımı sayım almaz: SmartES satırı oraya bağlanmaz (4556, Risk tur 1 v).
+        const adim = rota.filter((a) => a.operasyonTipiId === tip && !ayrilan.has(a.opNo) && a.sayimsiz !== true).sort((a, b) => a.sira - b.sira)[n];
         if (adim === undefined) ekle(s, 'rota-adimi');
         else adimlar.push({ smartesId: s.smartesId, opNo: adim.opNo });
       }
@@ -2198,7 +2214,7 @@ export function alimKarari(grup: readonly AlimSatiri[], o: AlimOrtami): AlimKara
   if (adet <= 0) for (const s of satirlar) ekle(s, 'adet');
   if (!o.kisiVar) for (const s of satirlar) ekle(s, 'kisi');
   if ([...eksikler.values()].some((e) => e.length > 0) || malzemeId === null) {
-    return { tur: 'bekle', eksikler: new Map([...eksikler].map(([k, v]) => [k, [...new Set(v)]])) };
+    return { tur: 'bekle', eksikler: new Map([...eksikler].map(([k, v]) => [k, [...new Set(v)]])), adimlar, malzemeId };
   }
   const terminler = satirlar.flatMap((s) => (s.termin === null ? [] : [s.termin.getTime()]));
   return {
@@ -2206,3 +2222,41 @@ export function alimKarari(grup: readonly AlimSatiri[], o: AlimOrtami): AlimKara
     smartesNo: alimGrubu(satirlar[0]!).slice(0, 64).trim(), adimlar,
   };
 }
+
+// 4556 (Risk tur 1): "CORE'a al" penceresindeki elle bağın doğrulaması; hata varsa ileti (422), yoksa tip uyuşmazlığı uyarıları.
+// Bağ, makine kayıtlarının adımını (adım başına tek SmartES satırı) ve açılış tabanının öncül ilişkisini (sıra) taşır: yanlış bağ kayıt kaybı
+// ya da yanlış devir yazar, bu yüzden durdurulur. Tip farklıysa (SmartES operasyonu başka tipte) uyarıyla geçer.
+export function elleBagDenetimi(
+  grup: readonly AlimSatiri[], elle: readonly { smartesId: number; opNo: number }[],
+  rota: readonly { opNo: number; operasyonTipiId: number; sira: number; sayimsiz?: boolean }[] | null,
+  baglar: readonly { smartesId: number; opNo: number }[], tip: (onek: string) => number | null,
+): { hata: string } | { uyarilar: string[] } {
+  const bekleyen = new Map(grup.filter((s) => s.durum === 'bekliyor' && !s.silindi && !s.pasif).map((s) => [s.smartesId, s]));
+  if (elle.some((e) => !bekleyen.has(e.smartesId))) return { hata: 'Elle bağlanan satır bu grubun bekleyen satırı değil.' };
+  if (new Set(elle.map((e) => e.smartesId)).size !== elle.length) return { hata: 'Bir SmartES satırına birden çok adım seçilemez.' };
+  if (new Set(elle.map((e) => e.opNo)).size !== elle.length) return { hata: 'Bir rota adımına birden çok SmartES satırı bağlanamaz.' };
+  if (rota === null) return { hata: 'Kartın yürürlükte rotası yok.' };
+  const uyarilar: string[] = [];
+  for (const e of elle) {
+    const adim = rota.find((a) => a.opNo === e.opNo);
+    if (adim === undefined) return { hata: `OP ${e.opNo} kartın rotasında yok.` };
+    if (adim.sayimsiz === true) return { hata: `OP ${e.opNo} fason ya da dış kontrol adımı; SmartES satırı bağlanamaz.` };
+    const s = bekleyen.get(e.smartesId)!;
+    const kod = operasyonKoduCoz(s.operasyon);
+    const t = kod === null ? null : tip(kod.onek);
+    if (t !== adim.operasyonTipiId) uyarilar.push(`${s.operasyon ?? s.no} başka tipte bir adıma (OP ${e.opNo}) elle bağlandı.`);
+  }
+  if (new Set(baglar.map((b) => b.opNo)).size !== baglar.length) return { hata: 'Bir rota adımına birden çok SmartES satırı bağlanamaz.' };
+  // SmartES operasyon sırası (kod numarası, yoksa kimlik) ile rota sırası aynı yönde artmalı.
+  const sira = (smartesId: number) => {
+    const s = bekleyen.get(smartesId) ?? grup.find((x) => x.smartesId === smartesId);
+    return operasyonKoduCoz(s?.operasyon ?? null)?.no ?? smartesId;
+  };
+  const rotaSirasi = (opNo: number) => rota.find((a) => a.opNo === opNo)?.sira ?? 0;
+  const dizi = [...baglar].sort((a, b) => sira(a.smartesId) - sira(b.smartesId) || a.smartesId - b.smartesId).map((b) => rotaSirasi(b.opNo));
+  if (dizi.some((x, i) => i > 0 && x <= dizi[i - 1]!)) return { hata: 'Bağlar SmartES operasyon sırasıyla rota sırasında ilerlemiyor; ters bağ yanlış devir yazar.' };
+  return { uyarilar };
+}
+
+// 4556: SmartES satırındaki stok adı (sekmede kodun yanında).
+export const aynaStokAdi = (ham: TabloSatiri): string | null => metin(ham, ['STOCK_NAME', 'STOCK_DESCRIPTION']);

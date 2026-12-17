@@ -246,3 +246,10 @@
 /* Kaynak rozeti ve "istasyona uyar" notu dar kartta yan yana sıkışmasın: not rozetin altında kendi satırında. */
 .tc-gecis-kaynak { display: flex; flex-direction: column; align-items: flex-start; gap: var(--b-1); }
 .tc-gecis-kaynak .tc-sm-not { white-space: nowrap; }
+/* 4531 D3b: gelen iş emrinin eksikleri; her eksik kendi satırında, gidilecek yer yanında. */
+.tc-ge-eksikler { display: flex; flex-direction: column; gap: var(--b-1); margin: 0; padding: 0; list-style: none; min-width: 0; }
+.tc-ge-eksikler li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); color: var(--hold); overflow-wrap: anywhere; }
+/* 4556: "SmartES'te eksik" yan penceresi; düğme ve seçici dar ekranda alt alta iner. */
+.tc-se-ayrinti { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
+.tc-se-bagla { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); min-width: 0; }
+.tc-se-kirilir { overflow-wrap: anywhere; min-width: 0; }
