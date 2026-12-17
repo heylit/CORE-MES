@@ -457,15 +457,16 @@ describe('Mal kabul', () => {
   it('4579: ambalaj, parti ve sertifika açılır bölümde; boş kalemde kapalı, kabul reddedilince açılır ve sonra kendiliğinden kapanmaz', async () => {
     const ozet = { ozet: { id: 901, tur: 'hammadde', kod: 'HM-001', ad: 'Deneme sac', onayDurumu: 'aktif', kullanilabilir: true, birim: 'kg' } } satisfies MalzemeOzetiCevabi;
     const ayrinti = { ...AYRINTI, ayar: { kritikSeviye: null, varsayilanAmbalaj: null, varsayilanKonum: null, ambalajlar: [], surum: null } };
-    let red = true;
-    sunucuKur(DEPOCU, {
+    let yanit: 'red' | 'bekle' = 'red';
+    const istekler = sunucuKur(DEPOCU, {
       'GET /stok/konumlar': () => json(200, bosListe satisfies KonumlarCevabi),
       'GET /stok/mal-kabuller': () => json(200, bosListe satisfies MalKabullerCevabi),
       'GET /stok/malzemeler/901/ozet': () => json(200, ozet),
       'GET /stok/malzemeler/901': () => json(200, ayrinti),
       'GET /stok/malzemeler/901/goz-onerisi': () => json(200, { oneri: null }),
-      'POST /stok/mal-kabul': () => (red ? json(400, { kod: 'DOGRULAMA', mesaj: 'Bu kart son kullanma takipli; lotun son kullanma tarihini girin.' })
-        : json(200, { belge: { id: 1, no: 'MK-000001', tur: 'satin_alma', irsaliyeNo: null, zaman: '2026-10-07T09:00:00+03:00', kisiAd: 'Deneme Depocu', satirSayisi: 1, farkSayisi: 0, duzeltilenId: null, duzeltenId: null }, hareketIdler: [1] })),
+      // İkinci gönderim yanıtsız bekler: hata kalkar, parti alanları boştur; bölüm yine açık kalmalı.
+      'POST /stok/mal-kabul': () => (yanit === 'red' ? json(400, { kod: 'DOGRULAMA', mesaj: 'Bu kart son kullanma takipli; lotun son kullanma tarihini girin.' })
+        : new Promise<Response>(() => undefined)),
     });
     ac('/stok/mal-kabul');
     fireEvent.change(await screen.findByLabelText('Malzeme'), { target: { value: '901' } });
@@ -475,9 +476,28 @@ describe('Mal kabul', () => {
     fireEvent.change(screen.getByLabelText(/Sayılan miktar/), { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
     await waitFor(() => expect(bolum.open).toBe(true));
-    red = false;
-    fireEvent.change(within(bolum).getByLabelText('Son kullanma tarihi'), { target: { value: '2027-01-01' } });
+    yanit = 'bekle';
+    fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
+    await waitFor(() => expect(istekler.filter((x) => x.yontem === 'POST' && x.yol === '/stok/mal-kabul')).toHaveLength(2));
+    expect((within(bolum).getByLabelText('Son kullanma tarihi') as HTMLInputElement).value).toBe('');
     expect(bolum.open).toBe(true);
+  });
+  it('4579: kartın varsayılan ambalajı gelen kalemde ambalaj, parti ve sertifika bölümü açık gelir', async () => {
+    const ozet = { ozet: { id: 901, tur: 'hammadde', kod: 'HM-001', ad: 'Deneme sac', onayDurumu: 'aktif', kullanilabilir: true, birim: 'kg' } } satisfies MalzemeOzetiCevabi;
+    const ayrinti = { ...AYRINTI, ayar: { kritikSeviye: null, varsayilanAmbalaj: { tur: 'kasa' as const, olcu: 'hop' }, varsayilanKonum: null, ambalajlar: [], surum: null } };
+    sunucuKur(DEPOCU, {
+      'GET /stok/konumlar': () => json(200, bosListe satisfies KonumlarCevabi),
+      'GET /stok/mal-kabuller': () => json(200, bosListe satisfies MalKabullerCevabi),
+      'GET /stok/malzemeler/901/ozet': () => json(200, ozet),
+      'GET /stok/malzemeler/901': () => json(200, ayrinti),
+      'GET /stok/malzemeler/901/goz-onerisi': () => json(200, { oneri: null }),
+    });
+    ac('/stok/mal-kabul');
+    const bolum = (await screen.findByText('Ambalaj, parti ve sertifika')).closest('details')!;
+    expect(bolum.open).toBe(false);
+    fireEvent.change(screen.getByLabelText('Malzeme'), { target: { value: '901' } });
+    await waitFor(() => expect(bolum.open).toBe(true));
+    expect(within(bolum).getByRole('button', { name: /Plastik kasa/ }).getAttribute('aria-pressed')).toBe('true');
   });
 
   // 4477: kartı GKK isteyen stok satırı satın almada ve "diğer"de karantinaya girer; satır bunu kaydetmeden önce söyler. İadede ve GKK'sız kartta yok.
