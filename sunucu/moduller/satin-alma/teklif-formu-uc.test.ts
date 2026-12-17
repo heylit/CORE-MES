@@ -168,6 +168,21 @@ describe('teklif talep formu kaydı 4551 a (gerçek PostgreSQL)', () => {
     assert.equal(f.metinler?.sonTarih, '2026-11-10');
   });
 
+  test('Test 2: eski sürümle güncelleme 409 ve metin değişmez; ayara eşit metin NULL; sonTarih gönderilmeyen kayıt genel tarihi korur', async () => {
+    const { t } = await istenmis();
+    const ayar = (await kagit(t, null)).ayarMetinleri!;
+    tamam(await formKaydet(c.sa, t, { giris: 'ORN ilk', sonTarih: '2026-11-21' }));
+    assert.equal(tamam<{ formSurum: number }>(await formKaydet(c.sa, t, { formSurum: 1, giris: 'ORN ikinci' })).formSurum, 2);
+    assert.equal((await formKaydet(c.sa, t, { formSurum: 1, giris: 'ORN üçüncü' })).statusCode, 409);
+    assert.equal((await kayit(t))?.giris, 'ORN ikinci');
+    assert.equal((await kayit(t))?.surum, 2);
+    // sonTarih gönderilmedi: genel form tarihi korunur.
+    assert.equal((await kayit(t))?.genel_son_tarih, '2026-11-21');
+    tamam(await formKaydet(c.sa, t, { formSurum: 2, giris: ayar.giris }));
+    assert.equal((await kayit(t))?.giris, null);
+    assert.equal((await kayit(t))?.genel_son_tarih, '2026-11-21');
+  });
+
   test('ayardaki metne dön: alan boş (NULL) yazılır, sürüm artar, iz eski metnin başını tutar', async () => {
     const { t } = await istenmis();
     tamam(await formKaydet(c.sa, t, { giris: 'ORN dönülecek metin' }));
