@@ -67,11 +67,11 @@ export function KartlaBaslat({ is, kartlar, buradakiler = [], yetkili, kartla, k
     kartla(id);
   };
   return (
-    <Pencere acik kapat={kapat} baslik="Malzeme etiketini okut" alt={<Dugme tur="ikincil" onClick={kapat}>Vazgeç</Dugme>}>
+    <Pencere acik kapat={kapat} baslik={buradakiler.length > 1 ? 'Malzeme seç ya da etiketini okut' : 'Malzeme etiketini okut'} alt={<Dugme tur="ikincil" onClick={kapat}>Vazgeç</Dugme>}>
       {buradakiler.length > 1 ? (
-        <div role="group" aria-label="Burada teslim alınan malzemeler">
+        <div role="group" aria-label="Burada teslim alınan malzemeler" className="tc-ay1-kayit-secimi">
           <p>{is}: bu istasyonda teslim alınmış malzemelerden birini seçin.</p>
-          {buradakiler.map((k) => <Dugme key={k.id} simge="play" onClick={() => kartla(k.id)}>{k.etiket} ile başlat</Dugme>)}
+          {buradakiler.map((k) => <Dugme key={k.id} simge="play" onClick={() => kartla(k.id)}><span><span className="tc-ay1-kesilmez">{k.etiket}</span> ile başlat</span></Dugme>)}
         </div>
       ) : (
         <>
@@ -86,7 +86,7 @@ export function KartlaBaslat({ is, kartlar, buradakiler = [], yetkili, kartla, k
         <Dugme type="button" tur="ikincil" simge="camera" onClick={kamera}>Kamerayla okut</Dugme>
       </form>
       {kartlar.length > 0 && buradakiler.length <= 1 ? (
-        <p className="tc-ay1-soluk">Bu işin refakat kayıtları: {kartlar.map((k) => k.etiket).join(', ')}.</p>
+        <p className="tc-ay1-soluk">Bu işin refakat kayıtları: {kartlar.map((k, i) => <span key={k.id}>{i > 0 ? ', ' : ''}<span className="tc-ay1-kesilmez">{k.etiket}</span></span>)}.</p>
       ) : null}
       {yetkili ? (
         <form onSubmit={(e) => { e.preventDefault(); if (gerekce.trim() !== '') kartsiz(gerekce.trim()); }}>

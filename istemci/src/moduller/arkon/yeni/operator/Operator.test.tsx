@@ -1118,7 +1118,7 @@ describe('A1 Üretim Terminali el okuyucu (1337 a)', () => {
     await new Promise((r) => setTimeout(r, 300));
     fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
     const pencere = await screen.findByRole('dialog', { name: 'Malzeme etiketini okut' });
-    expect(within(pencere).getByText(/Bu işin refakat kayıtları: UE-DENEME-8-P4\./)).toBeTruthy();
+    expect(within(pencere).getByText((_, el) => el?.tagName === 'P' && /Bu işin refakat kayıtları: UE-DENEME-8-P4\./.test(el.textContent ?? ''))).toBeTruthy();
     expect(within(pencere).queryByText(/UE-DENEME-98-P6/)).toBeNull();
     fireEvent.click(within(pencere).getByRole('button', { name: 'Vazgeç' }));
     await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'Malzeme etiketini okut' })).toBeNull(); });

@@ -1992,3 +1992,7 @@ body:has(.tc-ay1-dar) .tc-bildirim-mesaj { display: -webkit-box; -webkit-box-ori
   .tc-ay1-genis .tc-ay1-sahne:has(> .tc-tezgah-seridi) .tc-ay1-simdi { padding-block: 0; }
   .tc-ay1-genis .tc-ay1-sahne:has(> .tc-tezgah-seridi) .tc-ay1-simdi .tc-ay1-gorev-metin > small { display: none; }
 }
+/* 4595 a: başlatma penceresinde burada teslim alınmış kayıtlar seçim düğmeleridir; alan etiketinden ayrık durur, kayıt adı bölünmez. */
+.tc-ay1-kayit-secimi { display: grid; gap: var(--b-3); margin-block-end: var(--b-4); }
+.tc-ay1-kayit-secimi .tc-dugme { min-block-size: var(--dokunma-ana); justify-content: flex-start; text-align: start; }
+.tc-ay1-kesilmez { white-space: nowrap; }
