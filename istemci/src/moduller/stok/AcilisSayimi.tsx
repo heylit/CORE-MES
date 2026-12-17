@@ -62,7 +62,7 @@ function Baslat({ acik, depoId, sec }: { acik: AcilisOturumu[]; depoId: number |
     <>
       {acik.length > 1 && (
         <Kart baslik="Süren sayımlar" simge="list">
-          <FormEylemleri>{acik.map((x) => <Dugme key={x.id} simge="check" onClick={() => sec(x.depoId)}>{x.depoAd}</Dugme>)}</FormEylemleri>
+          <div className="tc-stok-dugmeler">{acik.map((x) => <Dugme key={x.id} simge="check" onClick={() => sec(x.depoId)}>{x.depoAd}</Dugme>)}</div>
         </Kart>
       )}
       <Kart baslik="Sayımı başlat" simge="pallet">
@@ -73,9 +73,10 @@ function Baslat({ acik, depoId, sec }: { acik: AcilisOturumu[]; depoId: number |
               secenekler={(d.data?.depolar ?? []).map((x) => ({ deger: String(x.id), baslik: `${x.ad} · ${x.kod}` }))} />
           </FormHucre>
         </FormIzgara>
-        <FormEylemleri>
+        {/* Tek alanlı kısa kartta yapışkan eylem çubuğu 277'de Depo seçimini örtüyordu (Arayüz tur 3); düğme kart akışında durur. */}
+        <div className="tc-stok-dugmeler">
           <Dugme tur="birincil" simge="check" disabled={secili === '' || m.isPending} onClick={() => m.mutate(Number(secili))}>Sayımı başlat</Dugme>
-        </FormEylemleri>
+        </div>
       </Kart>
     </>
   );
