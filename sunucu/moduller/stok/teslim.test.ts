@@ -2153,7 +2153,24 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.ok(iadeId, 'iade teslimi açıldı');
     assert.equal((await satir()).etiketlenen, '30', 'iade yoldayken parça dönmedi, pay açılmaz');
     // İade 100 alınır (20 eksik): yeniden eskiye geri açılır; e2'nin 20'si, e1'in 80'i. Bağ satırı silinmez.
-    await al(iadeId, '100', itirazci);
+    // Satır kilidi (Risk notu): etiket basımı satırı tutarken iade alımı bekler; basım açık payı iadeden önce eksik okuyamaz.
+    let birak = (): void => undefined;
+    let tutuldu = (): void => undefined;
+    const tutuluyor = new Promise<void>((r) => { tutuldu = r; });
+    const tutan = o().vt.tx(async (db) => {
+      await sorgular.uretimEtiketiSatiriniKilitle(db, { konumId: konum, malzemeId: ym, partiId: parti, statuId: s10, uretimEmriId: e });
+      tutuldu();
+      await new Promise<void>((r) => { birak = r; });
+    });
+    await tutuluyor;
+    let bitti = false;
+    const bekleyen = al(iadeId, '100', itirazci).then(() => { bitti = true; });
+    await new Promise((r) => setTimeout(r, 400));
+    const tutulurkenBitti = bitti;
+    birak();
+    await tutan;
+    await bekleyen;
+    assert.equal(tutulurkenBitti, false, 'kilit tutulurken iade alımı bitmez');
     assert.equal((await baglar(t.govde.teslim.id)).length, 2, 'bağ silinmez');
     assert.equal((await satir()).etiketlenen, '130', '30 açık + iade 100');
     // Yeni teslim geri açılan payı eskiden yeniye kullanır: e1 80, e2 50; ikinci etiket gerekmez.
