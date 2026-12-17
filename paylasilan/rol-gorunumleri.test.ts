@@ -62,10 +62,11 @@ describe('rol görünümleri (1390 a)', () => {
       assert.equal(g.sayfalar, null);
       assert.equal(g.kartlar, null);
     }
-    // Müdürün menüsü daralır, ana sayfası (şirket özeti) süzülmez.
+    // Müdürün menüsü de ana sayfası da süzülür (4594 a): şirket özeti kalır, kişisel kartlar gelmez.
     const mudur = etkinGorunum(['mudur']);
     assert.ok(mudur.sayfalar !== null);
-    assert.equal(mudur.kartlar, null);
+    assert.ok(mudur.kartlar?.has('finans-yonetim-nakit'));
+    assert.equal(mudur.kartlar?.has('arkon-ozetim'), false);
   });
 
   test('rol panosu kaynakları (kart 1585, 1773): rol yalnız kendi listesiyle yeni düzene geçer; listesiz rol boş küme, yönetici tam', () => {
@@ -82,6 +83,16 @@ describe('rol görünümleri (1390 a)', () => {
     }
   });
 
+  test('kişisel kartlar yalnız operatörde (4594 a); müdür ve vardiya görünümünde kişisel kart ve ölçü yok', () => {
+    const kisisel = ['arkon-ozetim', 'uretim-emirleri-kuyrugum', 'vardiya-vardiyam'];
+    assert.ok(kisisel.every((k) => ROL_GORUNUMLERI.operator?.kartlar.includes(k)));
+    for (const rol of ['mudur', 'genel_mudur', 'vardiya_sorumlusu', 'uretim_muduru']) {
+      const g = etkinGorunum([rol]);
+      assert.ok(kisisel.every((k) => g.kartlar?.has(k) === false), rol);
+      assert.equal(g.kaynaklar?.has('arkon-gunum-olcu'), false, rol);
+    }
+  });
+
   test('kur ve faiz şeridi yalnız finans, satın alma, müdür ve yöneticide (1394 a)', () => {
     for (const rol of ['muhasebe_finans', 'satin_alma', 'mudur', 'yonetici']) assert.equal(seritRolGorunurMu('kur-faiz', [rol]), true);
     for (const rol of ['operator', 'kalite', 'planlama_proje', 'ozel_rol']) assert.equal(seritRolGorunurMu('kur-faiz', [rol]), false);
@@ -94,7 +105,7 @@ describe('rol görünümleri (1390 a)', () => {
       ['genel_mudur', 'mudur'], ['genel_mudur_yardimcisi', 'mudur'], ['planlama_muduru', 'planlama_proje'], ['satin_alma_muduru', 'satin_alma'],
       ['uretim_muduru', 'vardiya_sorumlusu'],
     ] as const) assert.deepEqual(ROL_GORUNUMLERI[rol], ROL_GORUNUMLERI[kaynak], rol);
-    assert.equal(etkinGorunum(['genel_mudur']).kartlar, null);
+    assert.deepEqual(etkinGorunum(['genel_mudur']).kartlar, etkinGorunum(['mudur']).kartlar);
     for (const rol of ['genel_mudur', 'genel_mudur_yardimcisi', 'satin_alma_muduru']) assert.equal(seritRolGorunurMu('kur-faiz', [rol]), true, rol);
     for (const rol of ['planlama_muduru', 'uretim_muduru']) assert.equal(seritRolGorunurMu('kur-faiz', [rol]), false, rol);
   });

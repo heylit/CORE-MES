@@ -1,5 +1,5 @@
 import type { GidisatOlcusu } from '#paylasilan/sozlesme/pano.ts';
-import { birimli, kiyasYonu } from '../GidisatKarti.tsx';
+import { birimli, kiyasYonu } from '../olcu-bicimi.ts';
 import { Simge } from '../Simge.tsx';
 import { useSayac } from './hareket.ts';
 import './grafik.css';
