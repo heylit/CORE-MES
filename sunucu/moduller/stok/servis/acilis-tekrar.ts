@@ -76,11 +76,12 @@ export async function acilisTekrarKarar(db: Db, k: Kullanici, id: number, secim:
   return korumali(async () => {
     let hareketId: number | null = null;
     if (fark !== 0n && satir.durum === 'yazildi') {
-      // Fark o lota, paletin sayıldığı göze yazılır; lot oradan taşındı ya da tüketildiyse göz eksiye inmez, karar durur.
+      // Fark o lota, paletin sayıldığı göze yazılır. Gözdeki lot kayıtlı miktarın altındaysa (taşındı ya da kullanıldı) iki yönde de
+      // karar durur: eksi yönde göz eksiye inebilir, artı yönde fazla eski göze yazılır (Risk D6b not 1).
       const b = await sorgular.bakiyeKilitle(db, satir.malzemeId, satir.konumId, satir.partiId);
       const simdi = binde(b?.miktar ?? '0');
-      if (simdi + fark < 0n) {
-        throw dogrulama(`${satir.lotNo ?? satir.konumKod}: ${satir.konumKod} gözündeki stok ${bindenMetin(simdi)}; seçilen miktarla eksiye iner. Lot taşınmış ya da kullanılmış; farkı sayımla düzeltin.`, 'secim');
+      if (simdi < binde(satir.miktar)) {
+        throw dogrulama(`${satir.lotNo ?? satir.konumKod}: ${satir.konumKod} gözündeki stok ${bindenMetin(simdi)}, kayıtlı palet ${bindenMetin(binde(satir.miktar))}. Lot taşınmış ya da kullanılmış; farkı sayımla düzeltin.`, 'secim');
       }
       const yon = fark > 0n ? { tur: 'sayim_fazla' as const, hedefKonumId: satir.konumId } : { tur: 'sayim_eksik' as const, kaynakKonumId: satir.konumId };
       hareketId = await sorgular.hareketYaz(db, hareket({

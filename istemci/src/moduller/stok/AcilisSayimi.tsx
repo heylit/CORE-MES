@@ -355,7 +355,7 @@ function SayimiBitir({ oturum }: { oturum: AcilisOturumu }) {
               <SayiKarti baslik="Kart onayı bekleyen palet" simge="clock" sayi={bekleyen} ton={bekleyen > 0 ? 'uyari' : 'bilgi'} />
             </OzetSeridi>
             {bekleyen > 0 && <p className="tc-stok-alt">{bekleyen} palet kart onayı bekliyor; sayım bitince de kart onaylanınca stoğa girer.</p>}
-            {oturum.sayilar.tekrar > 0 && <p className="tc-stok-alt">{oturum.sayilar.tekrar} palette tekrar sayım açık; bitince sayım yazılmaz, karar sonra da verilir.</p>}
+            {oturum.sayilar.tekrar > 0 && <p className="tc-stok-alt">{oturum.sayilar.tekrar} palette tekrar sayım açık; bitince sayılmamış palet artık sayılamaz, yalnız kapatılır. Sayılmış olanın kararı sonra da verilir.</p>}
             {o.engelliSatir > 0 && <p className="tc-stok-alt">Kalanlar sıfırlanmaz: akışta (istasyonda, fasonda, yolda, kişide, sevkte), emirde, kalite kararında ya da başka işe ayrılmış stok.</p>}
             {o.kesildi && <p className="tc-stok-alt">Liste ilk {o.satirlar.length} satırı gösterir; bitir hepsini uygular.</p>}
             <Tablo etiket="Sıfırlanacak eski stok" kip="kayit" sutunlar={BITIR_SUTUNLARI} satirlar={o.satirlar}
