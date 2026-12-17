@@ -51,11 +51,13 @@ export interface AcilisSatiriHam {
   id: number; sayimId: number; kaynakKimligi: string; konumId: number; konumKod: string; malzemeId: number; lotNo: string | null; paletNo: number; miktar: string;
   tedarikciPartiNo: string | null; dokumNo: string | null; sertifikaNo: string | null; sonKullanma: string | null; durum: AcilisSatirDurumu;
   beklemeNedeni: string | null; partiId: number | null; hareketId: number | null; kisiId: number; zaman: string; surum: number;
+  tekrarDurumu: 'bekliyor' | 'karar' | null;
 }
 const SATIR = `SELECT a.id, a.sayim_id AS "sayimId", a.kaynak_kimligi AS "kaynakKimligi", a.konum_id AS "konumId", k.kod AS "konumKod", a.malzeme_id AS "malzemeId",
   a.lot_no AS "lotNo", a.palet_no AS "paletNo", a.miktar::text AS miktar, a.tedarikci_parti_no AS "tedarikciPartiNo", a.dokum_no AS "dokumNo",
   a.sertifika_no AS "sertifikaNo", a.son_kullanma::text AS "sonKullanma", a.durum, a.bekleme_nedeni AS "beklemeNedeni", a.parti_id::int AS "partiId",
-  a.hareket_id::int AS "hareketId", a.kisi_id AS "kisiId", ${zamanMetni('a.zaman')} AS zaman, a.surum
+  a.hareket_id::int AS "hareketId", a.kisi_id AS "kisiId", ${zamanMetni('a.zaman')} AS zaman, a.surum,
+  (SELECT t.durum FROM stok_acilis_tekrar t WHERE t.satir_id = a.id AND t.durum IN ('bekliyor', 'karar')) AS "tekrarDurumu"
   FROM stok_acilis_satiri a JOIN stok_konum k ON k.id = a.konum_id`;
 export const acilisSatiriKaynaktan = (db: Db, kaynakKimligi: string): Promise<AcilisSatiriHam | null> =>
   db.tek(`${SATIR} WHERE a.kaynak_kimligi = $1`, [kaynakKimligi]);
@@ -66,11 +68,12 @@ export interface AcilisSatirSuzgeci { konumId: number | null; malzemeId: number 
 export const acilisSatirlari = (db: Db, sayimId: number, s: AcilisSatirSuzgeci): Promise<AcilisSatiriHam[]> => db.sorgu(
   `${SATIR} WHERE a.sayim_id = $1 AND ($2::int IS NULL OR a.konum_id = $2) AND ($3::int IS NULL OR a.malzeme_id = $3) ORDER BY a.id DESC LIMIT $4`,
   [sayimId, s.konumId, s.malzemeId, s.enCok]);
-export interface AcilisSayilariHam { satir: number; yazildi: number; bekliyor: number; iptal: number; malzeme: number; konum: number }
+export interface AcilisSayilariHam { satir: number; yazildi: number; bekliyor: number; iptal: number; malzeme: number; konum: number; tekrar: number }
 export const acilisSayilari = async (db: Db, sayimId: number): Promise<AcilisSayilariHam> => (await db.tek<AcilisSayilariHam>(
   `SELECT count(*)::int AS satir, count(*) FILTER (WHERE durum = 'yazildi')::int AS yazildi, count(*) FILTER (WHERE durum = 'bekliyor')::int AS bekliyor,
           count(*) FILTER (WHERE durum = 'iptal')::int AS iptal, count(DISTINCT malzeme_id) FILTER (WHERE durum <> 'iptal')::int AS malzeme,
-          count(DISTINCT konum_id) FILTER (WHERE durum <> 'iptal')::int AS konum
+          count(DISTINCT konum_id) FILTER (WHERE durum <> 'iptal')::int AS konum,
+          (SELECT count(*)::int FROM stok_acilis_tekrar t JOIN stok_acilis_satiri x ON x.id = t.satir_id WHERE x.sayim_id = $1 AND t.durum IN ('bekliyor', 'karar')) AS tekrar
      FROM stok_acilis_satiri WHERE sayim_id = $1`, [sayimId]))!;
 // Palet no oturumda (malzeme, tedarikçi lotu) başına sıradır; iptal edilen satırın numarası yeniden verilmez (etiketi basılmış olabilir).
 export const sonrakiPaletNo = async (db: Db, a: { sayimId: number; malzemeId: number; tedarikciPartiNo: string | null }): Promise<number> => (await db.tek<{ n: number }>(
@@ -163,3 +166,34 @@ export const acilisSatirlariniTasi = async (db: Db, a: { taslakId: number; hedef
   .filter((x) => x.durum === 'bekliyor').map((x) => x.id);
 export const acilisSatirDurumlari = (db: Db, idler: readonly number[]): Promise<{ id: number; durum: AcilisSatirDurumu }[]> =>
   (idler.length === 0 ? Promise.resolve([]) : db.sorgu('SELECT id, durum FROM stok_acilis_satiri WHERE id = ANY($1::int[])', [[...idler]]));
+
+// 4596 M8: tekrar sayım görevleri. Açık görev satır başına tektir (kısmi tekil dizin); durum geçişleri koşullu yazılır.
+export interface AcilisTekrarHam {
+  id: number; satirId: number; sayimId: number; durum: 'bekliyor' | 'karar' | 'esit' | 'secildi' | 'iptal'; isteyenId: number; sayanId: number | null;
+  ikinciMiktar: string | null; ilkSayanId: number; satirMiktar: string; satirDurumu: AcilisSatirDurumu; lotNo: string | null; paletNo: number;
+  konumKod: string; malzemeId: number; surum: number;
+}
+const TEKRAR = `SELECT t.id, t.satir_id AS "satirId", a.sayim_id AS "sayimId", t.durum, t.isteyen_id AS "isteyenId", t.sayan_id AS "sayanId",
+  t.ikinci_miktar::text AS "ikinciMiktar", a.kisi_id AS "ilkSayanId", a.miktar::text AS "satirMiktar", a.durum AS "satirDurumu", a.lot_no AS "lotNo",
+  a.palet_no AS "paletNo", k.kod AS "konumKod", a.malzeme_id AS "malzemeId", t.surum
+  FROM stok_acilis_tekrar t JOIN stok_acilis_satiri a ON a.id = t.satir_id JOIN stok_konum k ON k.id = a.konum_id`;
+export const acilisTekrarlari = (db: Db, sayimId: number): Promise<AcilisTekrarHam[]> =>
+  db.sorgu(`${TEKRAR} WHERE a.sayim_id = $1 AND t.durum IN ('bekliyor', 'karar') ORDER BY t.id`, [sayimId]);
+export const acilisTekrarBul = (db: Db, id: number, kilit = false): Promise<AcilisTekrarHam | null> =>
+  db.tek(`${TEKRAR} WHERE t.id = $1${kilit ? ' FOR UPDATE OF t' : ''}`, [id]);
+export const acilisTekrarAc = async (db: Db, a: { satirId: number; kisiId: number }): Promise<number | null> => (await db.tek<{ id: number }>(
+  `INSERT INTO stok_acilis_tekrar (satir_id, isteyen_id) VALUES ($1, $2) ON CONFLICT (satir_id) WHERE durum IN ('bekliyor', 'karar') DO NOTHING RETURNING id`,
+  [a.satirId, a.kisiId]))?.id ?? null;
+export const acilisTekrarSayildi = async (db: Db, a: { id: number; kisiId: number; miktar: string; esit: boolean }): Promise<boolean> => (await db.tek(
+  `UPDATE stok_acilis_tekrar SET sayan_id = $2, ikinci_miktar = $3, sayim_zamani = now(), durum = CASE WHEN $4 THEN 'esit' ELSE 'karar' END, surum = surum + 1
+    WHERE id = $1 AND durum = 'bekliyor' RETURNING id`, [a.id, a.kisiId, a.miktar, a.esit])) !== null;
+export const acilisTekrarSecildi = async (db: Db, a: { id: number; kisiId: number; taban: string; secilen: string; hareketId: number | null }): Promise<boolean> => (await db.tek(
+  `UPDATE stok_acilis_tekrar SET durum = 'secildi', taban_miktar = $3, secilen_miktar = $4, fark_hareket_id = $5, karar_veren_id = $2, karar_zamani = now(), surum = surum + 1
+    WHERE id = $1 AND durum = 'karar' RETURNING id`, [a.id, a.kisiId, a.taban, a.secilen, a.hareketId])) !== null;
+// İptal açık görevi kapatır; satır iptalinde satırın açık görevi de kapanır.
+export const acilisTekrarIptal = async (db: Db, a: { id?: number; satirId?: number; kisiId: number }): Promise<number> => (await db.sorgu(
+  `UPDATE stok_acilis_tekrar SET durum = 'iptal', karar_veren_id = $3, karar_zamani = now(), surum = surum + 1
+    WHERE (id = $1 OR satir_id = $2) AND durum IN ('bekliyor', 'karar') RETURNING id`, [a.id ?? null, a.satirId ?? null, a.kisiId])).length;
+export const acilisSatirMiktari = async (db: Db, a: { id: number; miktar: string }): Promise<void> => {
+  await db.sorgu('UPDATE stok_acilis_satiri SET miktar = $2, surum = surum + 1 WHERE id = $1', [a.id, a.miktar]);
+};
