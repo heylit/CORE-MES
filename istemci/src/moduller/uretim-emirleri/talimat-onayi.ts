@@ -1,7 +1,8 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import type { HazirlikMaddeleriCevabi, HazirlikMaddesiDegistirGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { useBildirim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { useKorumaliKomut } from '../../ortak/veri/korumali-komut.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { useHazirlikMaddeleri } from './hazirlik-maddeleri.ts';
 
@@ -21,11 +22,11 @@ export function useTalimatOnayAyari(): TalimatOnayAyari {
   const istemci = useQueryClient();
   const sorgu = useHazirlikMaddeleri();
   const m = sorgu.data?.maddeler.find((x) => x.kod === KOD);
-  const yaz = useMutation({
-    mutationFn: (acik: boolean) => {
+  const yaz = useKorumaliKomut({
+    gonder: (acik: boolean, deneme) => {
       if (m === undefined) throw new Error('Madde yok');
       const govde: HazirlikMaddesiDegistirGovdesi = { ad: m.ad, kisa: m.kisa, sira: m.sira, acik, surum: m.surum };
-      return api.post<HazirlikMaddeleriCevabi>(`/hazirlik-maddeleri/${KOD}/degistir`, govde);
+      return api.post<HazirlikMaddeleriCevabi>(`/hazirlik-maddeleri/${KOD}/degistir`, govde, deneme);
     },
     onSuccess: async (c, acik) => {
       istemci.setQueryData(anahtarlar.hazirlikMaddeleri, c);

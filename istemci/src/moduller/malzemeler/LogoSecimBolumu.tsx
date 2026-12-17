@@ -4,6 +4,7 @@ import type { LogoDurumuCevabi, LogoSeciciAramaCevabi } from '#paylasilan/sozles
 import type { LogoMalzemeEkleCevabi } from '#paylasilan/sozlesme/logo.ts';
 import { Dugme, Rozet } from '../../ortak/arayuz/index.ts';
 import { api, ApiHatasi, hataIletisi } from '../../ortak/veri/api.ts';
+import { tekrarKorumaliGonder } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { TUR_ADLARI as LOGO_TUR_ADLARI } from './LogoGonderimi.tsx';
 import { TekAlmaPenceresi, type AlinacakLogoKarti } from './LogoMalzemeGecisi.tsx';
@@ -61,7 +62,7 @@ export function LogoSecimBolumu({ metin, alIste, kartIsteYolu }: { metin: string
     hazirlananYaz(k.logoKayitNo);
     hazirlikHatasiYaz(null);
     try {
-      await api.post<LogoMalzemeEkleCevabi>('/logo-gecisi/malzeme-ekle', { kartlar: [k.logoKayitNo] });
+      await tekrarKorumaliGonder((deneme) => api.post<LogoMalzemeEkleCevabi>('/logo-gecisi/malzeme-ekle', { kartlar: [k.logoKayitNo] }, deneme));
       alIste(k);
     } catch (e) {
       hazirlikHatasiYaz(hataIletisi(e, "Logo kartı alınmaya hazırlanamadı"));
