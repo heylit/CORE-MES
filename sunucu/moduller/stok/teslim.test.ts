@@ -1897,6 +1897,30 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.deepEqual(aSonra.edilen.map((x) => [x.malzemeId, x.miktar]), [[ym, '3.000']], '4564: yoldaki teslim kaynağın edileninde');
     assert.deepEqual(sonra.edilen, [], '4564: hedefin edileni değil');
 
+    // Test bakışı 4564: kısmi alınan teslim alınan kadar sayılır; reddedilen ve iptal edilen teslim kaynağın edileninde yok.
+    const al = await istek<TeslimCevabi>('kalite', 'POST', `/stok/teslimler/${g.govde.teslim.id}/teslim-al`, { surum: g.govde.teslim.surum, alinan: '2' });
+    assert.equal(al.durum, 200, JSON.stringify(al.govde));
+    const edilen = async () => {
+      const c = await sepetler(a.id);
+      assert.ok(typeof c !== 'number');
+      return c;
+    };
+    assert.deepEqual((await edilen()).edilen.map((x) => [x.malzemeId, x.miktar]), [[ym, '2.000']], '4564: 3 gönderilip 2 alınan teslim 2 sayılır');
+    const birGonder = async () => {
+      const c = await edilen();
+      const t = await istek<TeslimCevabi>('operator', 'POST', '/stok/teslimler/gonder', {
+        statuId: s10, not: null, kaynakKimligi: randomUUID(), malzemeId: ym, miktar: '1', partiId: c.cikan[0]!.partiId, kaynak: { istasyonId: a.id }, hedef: { istasyonId: b.id }, uretimEmriId: e, kartOnayi: true,
+      });
+      assert.equal(t.durum, 200, JSON.stringify(t.govde));
+      return t.govde.teslim;
+    };
+    const r = await birGonder();
+    const red = await istek('kalite', 'POST', `/stok/teslimler/${r.id}/reddet`, { surum: r.surum, neden: 'ORN yanlış parça' });
+    assert.equal(red.durum, 200, JSON.stringify(red.govde));
+    const ip = await birGonder();
+    assert.equal((await istek('operator', 'POST', `/stok/teslimler/${ip.id}/iptal-et`, { surum: ip.surum })).durum, 200);
+    assert.deepEqual((await edilen()).edilen.map((x) => [x.malzemeId, x.miktar]), [[ym, '2.000']], '4564: reddedilen ve iptal edilen teslim edilende yok');
+
     const baska = (await o().sahip.tek<{ id: number }>(
       'INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id, malzeme_no) VALUES ($1, $2, 1, $3, $4, $5) RETURNING id',
       [`P-S2${sira}`, 'Deneme', a.id, kisiler.get('yonetici'), ym]))!.id;
