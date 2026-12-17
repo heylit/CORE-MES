@@ -341,6 +341,23 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
     assert.deepEqual(await gozBakiyesi(k.no, g.id), [{ lot: tam.satir.lotNo, miktar: 3 }]);
   });
 
+  test('D2: aynı kartın paletleri yazılırken kart onaylanır; kilitlenme yok, hepsi stoğa girer (Risk D1-D2 madde 1)', async () => {
+    const d = await depo();
+    const g = await d.goz();
+    const k = await apiKart();
+    const s = await ac(d.id);
+    const ilk = await yazOk(s.oturum.id, { konumId: g.id, malzemeId: k.no, miktar: '1' });
+    const yazimlar = [yaz(s.oturum.id, { konumId: g.id, malzemeId: k.no, miktar: '2' })];
+    const iptal = istek('depo', 'POST', `/stok/acilis-sayimi-satirlari/${ilk.satir.id}/iptal`);
+    const [onay, iptalC, ...cevaplar] = await Promise.all([k.kaydet('aktif').then(() => 200), iptal, ...yazimlar]);
+    assert.equal(onay, 200);
+    assert.equal(iptalC.durum, 200, JSON.stringify(iptalC.govde));
+    for (const c of cevaplar) assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const sonra = acilisSayimiCevabi.parse((await istek('depo', 'GET', `/stok/acilis-sayimlari/${s.oturum.id}`)).govde);
+    assert.deepEqual(sonra.oturum.sayilar, { satir: 2, yazildi: 1, bekliyor: 0, iptal: 1, malzeme: 1, konum: 1 });
+    assert.equal((await gozBakiyesi(k.no, g.id)).reduce((t, x) => t + x.miktar, 0), 2);
+  });
+
   test('göç kısıtları: depo başına tek açık oturum, bitiş bütün yazılır', async () => {
     const d = await depo();
     await ac(d.id);

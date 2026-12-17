@@ -97,6 +97,9 @@ export const acilisSatiriIptal = async (db: Db, a: { id: number; kisiId: number;
 export async function acilisKartKilidi(db: Db, malzemeId: number): Promise<void> {
   await islemKilidiAl(db, 'stok.acilis-kart', malzemeId);
 }
+// Onay, bekleyen satırların oturumlarını satırlardan önce ve kimlik sırasıyla kilitler (kart -> oturum -> satır).
+export const kartinBekleyenOturumlari = async (db: Db, malzemeId: number): Promise<number[]> => (await db.sorgu<{ id: number }>(
+  `SELECT DISTINCT sayim_id AS id FROM stok_acilis_satiri WHERE malzeme_id = $1 AND durum = 'bekliyor' ORDER BY 1`, [malzemeId])).map((x) => x.id);
 export const kartinBekleyenAcilisSatirlari = (db: Db, malzemeId: number): Promise<AcilisSatiriHam[]> =>
   db.sorgu(`${SATIR} WHERE a.malzeme_id = $1 AND a.durum = 'bekliyor' ORDER BY a.id FOR UPDATE OF a`, [malzemeId]);
 // Koşullu (Risk R-3): yalnız hâlâ bekleyen satır yazılır; dönen yoksa başka istek önce yazdı ya da iptal etti.

@@ -130,6 +130,9 @@ async function stogaYaz(db: Db, kisiId: number, o: sorgular.AcilisSayimiHam, s: 
 // sunucuda verilir; kart onay bekliyorsa da ayrılır (etiket basılır), satır stoğa kart onayında girer.
 export async function acilisSatiriYaz(db: Db, k: Kullanici, sayimId: number, g: AcilisSatirKomutu): Promise<AcilisSatirCevabi> {
   const kaynakKimligi = `kisi:${k.id}:${g.kaynakKimligi}`;
+  const malzemeId = Number(g.malzemeId);
+  // Kilit sırası her yolda kart -> oturum -> satır (Risk D1-D2 madde 1): kart onayıyla eşzamanlı yazım kilitlenmeye düşmez.
+  await sorgular.acilisKartKilidi(db, malzemeId);
   const o = await oturumGetir(db, sayimId, true);
   const onceki = await sorgular.acilisSatiriKaynaktan(db, kaynakKimligi);
   if (onceki) {
@@ -137,12 +140,10 @@ export async function acilisSatiriYaz(db: Db, k: Kullanici, sayimId: number, g: 
     return satirCevabi(db, sayimId, onceki.id);
   }
   if (o.durum !== 'acik') throw cakisma(ACILIS_OTURUM_KAPALI);
-  const malzemeId = Number(g.malzemeId);
   const konum = await sorgular.konumBul(db, Number(g.konumId));
   if (!konum) throw dogrulama('Konum bulunamadı.', 'konumId');
   const konumEngeli = acilisKonumEngeli({ konumDeposu: konum.depoId, oturumDeposu: o.depoId, depoKod: o.depoKod });
   if (konumEngeli) throw dogrulama(konumEngeli, 'konumId');
-  await sorgular.acilisKartKilidi(db, malzemeId);
   const sonKullanma = g.sonKullanma ?? null;
   const tedarikciPartiNo = g.tedarikciPartiNo ?? null, dokumNo = g.dokumNo ?? null, sertifikaNo = g.sertifikaNo ?? null;
   const d = await satirDenetle(db, { malzemeId, konum, miktar: g.miktar, partiBilgisiVar: tedarikciPartiNo !== null || dokumNo !== null || sertifikaNo !== null, sonKullanma });
@@ -168,8 +169,10 @@ export async function acilisSatiriYaz(db: Db, k: Kullanici, sayimId: number, g: 
 // Bitirilmiş oturumun satırı da yazılır (bitir yalnız açılış görüntüsünü sıfırlar, sonradan yazılanı değil).
 export async function acilisBekleyenleriYaz(db: Db, k: Kullanici, malzemeId: number): Promise<void> {
   await sorgular.acilisKartKilidi(db, malzemeId);
+  const oturumIdleri = await sorgular.kartinBekleyenOturumlari(db, malzemeId);
+  if (oturumIdleri.length === 0) return;
+  for (const id of oturumIdleri) await oturumGetir(db, id, true);
   const satirlar = await sorgular.kartinBekleyenAcilisSatirlari(db, malzemeId);
-  if (satirlar.length === 0) return;
   let yazildi = false;
   for (const x of satirlar) {
     const konum = await sorgular.konumBul(db, x.konumId);
@@ -193,6 +196,7 @@ export async function acilisBekleyenleriYaz(db: Db, k: Kullanici, malzemeId: num
 export async function acilisSatiriIptal(db: Db, k: Kullanici, satirId: number): Promise<AcilisSatirCevabi> {
   const x0 = await sorgular.acilisSatiriBul(db, satirId);
   if (!x0) throw bulunamadi('Açılış sayımı satırı bulunamadı.');
+  await sorgular.acilisKartKilidi(db, x0.malzemeId);
   const o = await oturumGetir(db, x0.sayimId, true);
   const x = (await sorgular.acilisSatiriBul(db, satirId, true))!;
   if (x.durum === 'iptal') return satirCevabi(db, o.id, x.id);
