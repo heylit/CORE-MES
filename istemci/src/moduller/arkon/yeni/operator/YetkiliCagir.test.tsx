@@ -63,7 +63,7 @@ describe('3771 a: kartı olmayan operatör yetkiliyi çağırır', () => {
     expect(screen.queryByRole('button', { name: /Yetkiliyi çağır/ })).toBeNull();
     unmount();
     render(<KartlaBaslat is="ORN-UE-5" kartlar={[]} yetkili={false} kartla={() => {}} kartsiz={() => {}} kamera={() => {}} kapat={() => {}} />);
-    expect(screen.getByText('Kart yoksa yetkili kişi gerekçeyle başlatır.')).toBeTruthy();
+    expect(screen.getByText('Malzeme etiketi yoksa yetkili kişi gerekçeyle başlatır.')).toBeTruthy();
   });
 
   it('başlatma kaydı kart ya da gerekçe yoksa izni taşır', () => {
