@@ -172,7 +172,7 @@ function GrupAyrintisi({ g, yetkiler, kapat }: { g: Grup; yetkiler: { kart: bool
       </dl>
       {kartEksik && (yetkiler.kart ? (
         <div className="tc-se-bagla">
-          <MalzemeSecici etiket="Bağlanacak kart" deger={kart} sec={(k) => { kartYaz(k === null ? null : { id: k.id, kod: k.kod, ad: k.ad }); }} />
+          <MalzemeSecici etiket="Bağlanacak kart" yerTutucu="Bağlanacak kart" deger={kart} sec={(k) => { kartYaz(k === null ? null : { id: k.id, kod: k.kod, ad: k.ad }); }} />
           <Dugme tur="birincil" simge="route" disabled={kart === null} yukleniyor={bagla.isPending} onClick={() => { if (kart !== null) bagla.mutate(kart.id); }}>Karta bağla</Dugme>
           <Link className="tc-sg-baglanti" to="/malzemeler/yeni">Yeni kart aç</Link>
         </div>
@@ -185,7 +185,7 @@ function GrupAyrintisi({ g, yetkiler, kapat }: { g: Grup; yetkiler: { kart: bool
       )}
       {yetkiler.al && g.yokSayildi === null && kartSecilir && (
         <div className="tc-se-bagla">
-          <MalzemeSecici etiket="Yalnız bu alım için kart" deger={alimKarti} sec={(k) => { alimKartiYaz(k === null ? null : { id: k.id, kod: k.kod, ad: k.ad }); }} />
+          <MalzemeSecici etiket="Yalnız bu alım için kart" yerTutucu="Yalnız bu alım için kart" deger={alimKarti} sec={(k) => { alimKartiYaz(k === null ? null : { id: k.id, kod: k.kod, ad: k.ad }); }} />
           <span className="tc-sm-not">Genel stoklu (aparat) emir için; kartın SmartES kodu değişmez.</span>
           <Link className="tc-sg-baglanti" to="/malzemeler/yeni">Yeni malzeme aç</Link>
         </div>
