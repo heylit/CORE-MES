@@ -126,6 +126,41 @@ describe('4453 siparişin sayfası (talep sayfası düzeni)', () => {
     kapat();
   });
 
+  // Beklenen teslim ve Ödeme kartlarının metni bugüne ve teklife bağlıdır: saat sabitlenir (termin 20.10.2026).
+  const kart = (kok: HTMLElement, ad: string) => [...kok.querySelectorAll<HTMLElement>('.sa-ekran-siparis .tc-sayi-karti')].find((k) => k.querySelector('.tc-sayi-baslik')?.textContent === ad)!;
+  const altMetin = (kok: HTMLElement, ad: string) => kart(kok, ad).querySelector('.tc-sayi-alt')?.textContent;
+  it('4545: termini geçmiş sipariş: Beklenen teslim kartı hata tonunda, "N gün gecikti"', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-10-25T09:00:00+03:00'));
+    const { kok, kapat } = await siparisiAc();
+    try {
+      expect(kart(kok, 'Beklenen teslim').dataset.ton).toBe('hata');
+      expect(altMetin(kok, 'Beklenen teslim')).toBe('5 gün gecikti');
+    } finally { kapat(); vi.useRealTimers(); }
+  });
+  it('4545: termini gelmemiş sipariş: ton yok, kalan gün; yarın ve bugün adıyla', async () => {
+    for (const [gun, metin] of [['2026-10-17', '3 gün kaldı'], ['2026-10-19', 'Yarın'], ['2026-10-20', 'Bugün']] as const) {
+      vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(`${gun}T09:00:00+03:00`));
+      const { kok, kapat } = await siparisiAc();
+      try {
+        expect(kart(kok, 'Beklenen teslim').dataset.ton).toBeUndefined();
+        expect(altMetin(kok, 'Beklenen teslim')).toBe(metin);
+      } finally { kapat(); document.body.innerHTML = ''; vi.useRealTimers(); }
+    }
+  });
+  it('4545: Ödeme kartı vade ve avansı tekliften okur: vadesiz teklif Peşin, avanssız teklif "avanssız"', async () => {
+    const pesin: Talep = { ...TALEP, teklifler: [{ ...TALEP.teklifler[0]!, vadeGun: 0, avansYuzdesi: '20' }] };
+    let a = await siparisiAc({ talep: pesin });
+    try {
+      expect(ozet(a.kok).find((o) => o[0] === 'Ödeme')?.[1]).toBe('Peşin');
+      expect(altMetin(a.kok, 'Ödeme')).toBe('Teslimde, %20 avans');
+    } finally { a.kapat(); document.body.innerHTML = ''; }
+    a = await siparisiAc();
+    try {
+      expect(ozet(a.kok).find((o) => o[0] === 'Ödeme')?.[1]).toBe('30 gün');
+      expect(altMetin(a.kok, 'Ödeme')).toBe('Vade, avanssız');
+    } finally { a.kapat(); }
+  });
+
   it('4468: Logo hatası sayfada uzun metin yazmaz; Logo satırında kısa rozet, basınca tam metin balonda', async () => {
     const UZUN = "Logo lisansı dolu. Logo'da boş kullanıcı lisansı yok; okuma sürüyor, yazmalar bekliyor.";
     const logo = { durum: 'hata' as const, kayitNo: null, hata: UZUN, iptalDurumu: null, iptalHata: null, guncellemeDurumu: null, guncellemeHata: null, kapatmaDurumu: null, kapatmaHata: null, bekletmeIstegi: null, bekletmeDurumu: null, bekletmeHata: null, logodanAlindi: false };
