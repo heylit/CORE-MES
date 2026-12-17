@@ -13,7 +13,7 @@ const OTURUM: AcilisOturumu = {
 };
 const satir = (ek: Partial<AcilisSatiri>): AcilisSatiri => ({
   id: 1, konumId: 5, konumKod: 'ORN-A01', malzemeId: 7, malzemeKod: 'ORN-0001', malzemeAd: 'ORN mil', birim: 'kg', lotNo: 'LT-000001', paletNo: 1, miktar: '120.000',
-  tedarikciPartiNo: 'ORN-L-1', dokumNo: null, sertifikaNo: null, sonKullanma: null, durum: 'yazildi', beklemeNedeni: null, kisiAd: 'Deneme Depocu', zaman: '2026-12-17T09:12:00Z', tekrar: null, ...ek,
+  tedarikciPartiNo: 'ORN-L-1', dokumNo: null, sertifikaNo: null, sonKullanma: null, durum: 'yazildi', beklemeNedeni: null, kisiAd: 'Deneme Depocu', zaman: '2026-12-17T09:12:00Z', tekrar: null, basildi: false, ...ek,
 });
 const SATIRLAR = [
   satir({}),
@@ -25,7 +25,7 @@ const SATIRLAR = [
 function kur(yaz: (govde: unknown) => Response) {
   return sunucuKur(DEPOCU, {
     'GET /stok/acilis-sayimlari': () => json(200, { oturumlar: [OTURUM] }),
-    'GET /stok/acilis-sayimlari/3': () => json(200, { oturum: OTURUM, satirlar: SATIRLAR }),
+    'GET /stok/acilis-sayimlari/3': () => json(200, { oturum: OTURUM, satirlar: SATIRLAR, baskiKipi: 'hemen' }),
     'GET /stok/ara': () => json(200, { sonuclar: [{ tur: 'konum', konumId: 5, kod: 'ORN-A01', ad: null, satirSayisi: 0 }] }),
     'GET /stok/acilis-kartlari': () => json(200, { kartlar: [{ id: 7, kod: 'ORN-0001', ad: 'ORN mil', birim: 'kg', tur: 'hammadde', onayBekliyor: false }] }),
     'POST /stok/acilis-sayimlari/3/satirlar': yaz,
@@ -95,7 +95,7 @@ describe('açılış sayımı ekranı (4596 B)', () => {
     cleanup();
     const istekler = sunucuKur(ONAYLAYAN, {
       'GET /stok/acilis-sayimlari': () => json(200, { oturumlar: [OTURUM] }),
-      'GET /stok/acilis-sayimlari/3': () => json(200, { oturum: OTURUM, satirlar: SATIRLAR }),
+      'GET /stok/acilis-sayimlari/3': () => json(200, { oturum: OTURUM, satirlar: SATIRLAR, baskiKipi: 'hemen' }),
       'GET /stok/acilis-sayimlari/3/logo-farki': () => json(200, {
         durum: 'hazir', ambarNo: 4, okumaAcik: false, sonOkuma: '2026-12-17T08:00:00Z', satirlar: [
           { malzemeId: null, kod: 'ORN-L-9', ad: 'ORN Logo pul', birim: 'adet', logo: '30', sayilan: null, fark: '-30', durum: 'sayilmadi' },
@@ -132,9 +132,9 @@ describe('açılış sayımı ekranı (4596 B)', () => {
     cleanup();
     const istekler = sunucuKur(ONAYLAYAN, {
       'GET /stok/acilis-sayimlari': () => json(200, { oturumlar: [OTURUM] }),
-      'GET /stok/acilis-sayimlari/3': () => json(200, { oturum: OTURUM, satirlar: SATIRLAR }),
+      'GET /stok/acilis-sayimlari/3': () => json(200, { oturum: OTURUM, satirlar: SATIRLAR, baskiKipi: 'hemen' }),
       'GET /stok/acilis-sayimlari/3/bitir-ozeti': () => json(200, {
-        oturum: OTURUM, sifirlanacakSatir: 1, engelliSatir: 1, kesildi: false, satirlar: [
+        oturum: OTURUM, sifirlanacakSatir: 1, engelliSatir: 1, kesildi: false, basilmamisEtiket: 3, satirlar: [
           { malzemeId: 7, malzemeKod: 'ORN-0001', malzemeAd: 'ORN mil', birim: 'kg', konumKod: 'ORN-A01', lotNo: 'LT-ESKI-1', acilis: '7', simdiki: '12', sifirlanacak: '7', engel: null },
           { malzemeId: 8, malzemeKod: 'ORN-0102', malzemeAd: 'ORN levha', birim: 'adet', konumKod: 'ORN-A02', lotNo: null, acilis: '5', simdiki: '5', sifirlanacak: '5', engel: 'kalite' },
         ],
@@ -148,10 +148,35 @@ describe('açılış sayımı ekranı (4596 B)', () => {
     expect(within(pencere).getByText('Kalitede · kalır')).toBeTruthy();
     expect(within(pencere).getByText(/Kalanlar sıfırlanmaz/)).toBeTruthy();
     expect(within(pencere).getByText(/1 palet kart onayı bekliyor/)).toBeTruthy();
+    expect(within(pencere).getByText(/3 paletin etiketi hiç basılmadı; bitirmeyi durdurmaz/)).toBeTruthy();
     expect(istekler.some((i) => i.yol === '/stok/acilis-sayimlari/3/bitir')).toBe(false);
     fireEvent.click(within(pencere).getByRole('button', { name: 'Bitir ve eski stoğu sıfırla' }));
     expect(await screen.findByText(/açılış sayımı bitti; 1 eski stok satırı sıfırlandı, 1 satır engelli kaldı/)).toBeTruthy();
     expect(istekler.filter((i) => i.yol === '/stok/acilis-sayimlari/3/bitir')).toHaveLength(1);
+  });
+  it('M10 göz bitince toplu bas: kayıt basmaz; gözün basılmamış paletleri (iptal ve basılmış hariç) Gözü bitir ile tek seferde basılır', async () => {
+    const satirlar = SATIRLAR.map((x) => (x.id === 1 ? { ...x, basildi: true } : x));
+    const istekler = sunucuKur(DEPOCU, {
+      'GET /stok/acilis-sayimlari': () => json(200, { oturumlar: [OTURUM] }),
+      'GET /stok/acilis-sayimlari/3': () => json(200, { oturum: OTURUM, satirlar, baskiKipi: 'goz' }),
+      'GET /stok/ara': () => json(200, { sonuclar: [{ tur: 'konum', konumId: 5, kod: 'ORN-A01', ad: null, satirSayisi: 0 }] }),
+      'GET /stok/acilis-kartlari': () => json(200, { kartlar: [{ id: 7, kod: 'ORN-0001', ad: 'ORN mil', birim: 'kg', tur: 'hammadde', onayBekliyor: false }] }),
+      'POST /stok/acilis-sayimlari/3/satirlar': (g) => json(200, { oturum: OTURUM, satir: satir({ id: 9, lotNo: 'LT-000009', ...(g as object) }) }),
+    });
+    ac('/stok/acilis-sayimi');
+    await screen.findByText('LT-000002');
+    expect(screen.queryByRole('button', { name: /Gözü bitir/ })).toBeNull();
+    await sec('Raf gözü', 'A01', 'ORN-A01');
+    await sec('Malzeme \\(CORE', 'mil', 'ORN mil');
+    fireEvent.change(screen.getByRole('textbox', { name: /Miktar/ }), { target: { value: '12' } });
+    expect(screen.queryByRole('button', { name: 'Kaydet ve bas' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(yazimlar(istekler)).toHaveLength(1));
+    expect(screen.queryByText(/Bu cihazda yazıcı yok/)).toBeNull();
+    expect(istekler.some((i) => i.yol.startsWith('/etiket-merkezi'))).toBe(false);
+    fireEvent.click(await screen.findByRole('button', { name: 'Gözü bitir: 2 etiket bas' }));
+    // Yazıcısız cihaz Etiket Merkezi'ni gözün basılmamış paletleriyle açar; test yönlendiricisi yalnız stok sayfalarını taşır.
+    await waitFor(() => expect(screen.queryByText('LT-000002')).toBeNull());
   });
   it('M7: onay bekleyen kartlar yalnız kart onaylayana; birleştirmede yalnız aktif başka kart seçilir, seçilmeden gitmez', async () => {
     kur(() => json(500, {}));
