@@ -108,8 +108,8 @@ namespace LogoYardimcisi
 
     public sealed partial class Sorgular
     {
-        // 4540 (1): Logo sistem veritabanı (Ayar.SistemVeritabani); null ise talep başlığı kullanıcı adını okumaz.
-        public string SistemVeritabani;
+        // 4540 (1): Logo sistem veritabanı (Ayar.SistemVeritabani); null ise talep başlığı kullanıcı adını okumaz. Alan değil özellik: Hepsi() yalnız sorgu alanlarını sayar.
+        public string SistemVeritabani { get; set; }
 
         public static readonly string[] BelgeIcerigiDogrulanmadi =
         {
