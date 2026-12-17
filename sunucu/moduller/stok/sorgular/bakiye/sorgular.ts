@@ -95,6 +95,24 @@ export const bakiyeleriKilitle = (db: Db, a: readonly BakiyeAnahtari[]): Promise
 export const bakiyeOku = (db: Db, malzemeId: number, konumId: number, partiId: number | null): Promise<BakiyeHam | null> =>
   db.tek(`${BAKIYE_SECIMI} WHERE b.malzeme_id = $1 AND b.konum_id = $2 AND b.parti_id IS NOT DISTINCT FROM $3 AND b.statu_id IS NULL
             AND b.kalite_durumu = 'serbest'`, [malzemeId, konumId, partiId]);
+// 4592: rafa yerleştirmenin bakiye satırı (kimlikle; kilitsiz okunur, kilit anahtarla alınır).
+export const bakiyeKimlikle = (db: Db, id: number): Promise<BakiyeHam | null> => db.tek(`${BAKIYE_SECIMI} WHERE b.id = $1`, [id]);
+// 4592: kabul alanındaki kullanılabilir (serbest ya da şartlı) artı bakiye satırları, yoldaki teslime ayrılan düşülmüş; en eski gelen önce.
+// Mal kabul satırı lotun son mal kabul satırıdır (GKK özeti o satıra bağlıdır); lotsuz satırda null.
+export interface KabuldekiLotHam {
+  bakiyeId: number; malzemeId: number; partiId: number | null; lotNo: string | null; konumKod: string; kaliteDurumu: KaliteDurumu;
+  miktar: string; konumaGelis: string | null; malKabulSatirId: number | null; belgeNo: string | null;
+}
+export const kabuldekiLotlar = (db: Db, sinir: number): Promise<KabuldekiLotHam[]> => db.sorgu(
+  `SELECT b.id::int AS "bakiyeId", b.malzeme_id AS "malzemeId", b.parti_id AS "partiId", p.lot_no AS "lotNo", k.kod AS "konumKod", b.kalite_durumu AS "kaliteDurumu",
+          (b.miktar - COALESCE(y.m, 0))::text AS miktar, ${zamanMetni('b.konuma_gelis')} AS "konumaGelis", s.id::int AS "malKabulSatirId", s.no AS "belgeNo"
+     FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id LEFT JOIN stok_parti p ON p.id = b.parti_id
+     LEFT JOIN LATERAL (SELECT sum(t.miktar) AS m FROM stok_teslim t WHERE t.durum = 'yolda' AND t.kaynak_konum_id = b.konum_id AND t.malzeme_id = b.malzeme_id
+                          AND t.parti_id IS NOT DISTINCT FROM b.parti_id AND t.statu_id IS NOT DISTINCT FROM b.statu_id AND t.kalite_durumu = b.kalite_durumu) y ON true
+     LEFT JOIN LATERAL (SELECT ms.id, mk.no FROM stok_mal_kabul_satiri ms JOIN stok_mal_kabul mk ON mk.id = ms.mal_kabul_id
+                         WHERE b.parti_id IS NOT NULL AND ms.parti_id = b.parti_id ORDER BY ms.id DESC LIMIT 1) s ON true
+    WHERE k.tur = 'kabul' AND b.kalite_durumu IN ('serbest', 'sartli') AND b.miktar - COALESCE(y.m, 0) > 0
+    ORDER BY b.konuma_gelis NULLS LAST, b.id LIMIT $1`, [sinir]);
 export const konumBakiyeleri = (db: Db, konumId: number): Promise<BakiyeHam[]> => db.sorgu(`${BAKIYE_SECIMI} WHERE b.konum_id = $1 ORDER BY b.ilk_giris, b.id`, [konumId]);
 export const malzemeBakiyeleri = (db: Db, malzemeId: number): Promise<BakiyeHam[]> =>
   db.sorgu(`${BAKIYE_SECIMI} WHERE b.malzeme_id = $1 ORDER BY b.ilk_giris, b.id`, [malzemeId]);
@@ -158,7 +176,7 @@ export const partiLotEtiketi = (db: Db, partiId: number): Promise<LotEtiketiHam 
 // 3124 a: malzeme etiketi bakiye başınadır (lot, konum, kalite durumu); lotun mal kabul bilgisi ilk mal kabul satırından (mal kabul
 // seçiminde o satırdan). Boş bakiye etikete girmez; stoğu kalmamış lot durumsuz tek satır verir. Sıra istenen sıradır.
 export interface MalzemeEtiketiHam extends Omit<LotEtiketiHam, 'miktar' | 'sira'> {
-  bakiyeId: number | null; konumKod: string | null; miktar: string | null; kaliteDurumu: KaliteDurumu | null; girisMiktar: string | null;
+  bakiyeId: number | null; konumKod: string | null; konumTur: KonumTuru | null; miktar: string | null; kaliteDurumu: KaliteDurumu | null; girisMiktar: string | null;
   malKabulSatirId: number | null; siparisSatirId: number | null;
   // Mal kabul GKK'ya gönderdiyse giriş hareketi hedef kalite durumu taşır; kart ayarı sonradan değişse de girişte olan okunur.
   gkkyeGirdi: boolean | null;
@@ -176,7 +194,7 @@ export function malzemeEtiketleri(db: Db, a: MalzemeEtiketiKaynagi): Promise<Mal
            FROM stok_mal_kabul_satiri s WHERE s.mal_kabul_id = $1 AND s.parti_id IS NOT NULL ORDER BY s.parti_id, s.sira`, a.malKabulId];
   return db.sorgu<MalzemeEtiketiHam>(
     `WITH kaynak AS (${kaynak})
-     SELECT ${LOT_ETIKETI_SECIMI}, b.id::int AS "bakiyeId", k.kod AS "konumKod", b.miktar::text AS miktar, b.kalite_durumu AS "kaliteDurumu",
+     SELECT ${LOT_ETIKETI_SECIMI}, b.id::int AS "bakiyeId", k.kod AS "konumKod", k.tur AS "konumTur", b.miktar::text AS miktar, b.kalite_durumu AS "kaliteDurumu",
             ${zamanMetni('COALESCE(mk.zaman, p.kayit_zamani)')} AS giris, s.sayilan_miktar::text AS "girisMiktar", mk.no AS "belgeNo",
             s.id::int AS "malKabulSatirId", s.siparis_satir_id AS "siparisSatirId",
             CASE WHEN s.id IS NULL THEN NULL ELSE h.hedef_kalite_durumu IS NOT NULL END AS "gkkyeGirdi"

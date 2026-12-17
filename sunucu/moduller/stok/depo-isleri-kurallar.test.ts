@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { IS_EYLEMLERI, IS_TURLERI, type IsSatiri } from '#paylasilan/sozlesme/stok.ts';
 import {
   IS_KAYNAK_OKUMASI, IS_KAYNAK_SINIRI, defterIsi, isEylemiIslemleri, isEylemleriniSuz, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri,
-  sayimFarkiIsi, sayimIsi, sevkIsi, siparisIsi, teslimIsi, toplamaIsi,
+  sayimFarkiIsi, sayimIsi, sevkIsi, siparisIsi, teslimIsi, toplamaIsi, rafaYerlestirIsi, rafaKaynakEngeli, rafaMiktarEngeli, RAFA_KABULDE_DEGIL, RAFA_KALITE_BEKLIYOR, RAFA_RED,
 } from './kurallar.ts';
 
 // 4470 D2 (KURGU 6b, T4-T6): depo işleri satırı, kaynak okuma yetkisi ve eylem süzgeci saf kuraldır. Veriler uydurmadır (ORN-).
@@ -28,10 +28,11 @@ test('T4: her kaynağın satırı türü ve bütün alanlarıyla; fiyat ya da tu
     sayimIsi({ konumId: 11, kod: 'ORN-A-01', sonSayim: null }, 30),
     sayimFarkiIsi({ id: 6, konumId: 11, konumKod: 'ORN-A-01', depoId: 1, malzemeId: 1, malzemeAd: 'ORN Çubuk', partiId: null, partiEtiketi: null, sistemMiktar: '10', sayilanMiktar: '8', fark: '-2', guncelMiktar: '10', sayanKisiId: 1, sayanAd: 'ORN Sayan', sayimZamani: Z, durum: 'bekliyor', kararAd: null, kararZamani: null, kararNotu: null, hareketId: null, surum: 1, kaynak: 'sayim', neden: null, aciklama: null }),
     defterIsi({ malzemeId: 1, malzemeAd: 'ORN Çubuk', konumId: 11, konumKod: 'ORN-A-01', partiId: null, lotNo: null, statuId: null, kaliteDurumu: 'serbest', bakiye: '10', defter: '9' }, Z),
-    ...panoIsleri({ kabuldeBekleyen: 2, eksiBakiye: 1, kritik: 0, logoFarki: 1, logoHatasi: 0, fasondaEksik: 1 }),
+    ...panoIsleri({ eksiBakiye: 1, kritik: 0, logoFarki: 1, logoHatasi: 0, fasondaEksik: 1 }),
+    rafaYerlestirIsi(lot, null, 'ORN-A-02'),
   ];
   for (const s of satirlar) assert.deepEqual(Object.keys(s), ALANLAR, s.anahtar);
-  assert.deepEqual(satirlar.map((s) => s.tur), ['mal_kabul', 'fason', 'sevk', 'istek', 'transfer', 'teslim', 'sayim', 'sayim', 'uyari', 'mal_kabul', 'fason', 'uyari', 'uyari']);
+  assert.deepEqual(satirlar.map((s) => s.tur), ['mal_kabul', 'fason', 'sevk', 'istek', 'transfer', 'teslim', 'sayim', 'sayim', 'uyari', 'fason', 'uyari', 'uyari', 'mal_kabul']);
   assert.equal(new Set(satirlar.map((s) => s.anahtar)).size, satirlar.length, 'anahtar tekil');
   // Beklenen teslim günü geçen sipariş gecikmiştir; teslim tarihi yoksa gecikme uydurulmaz.
   assert.deepEqual([satirlar[0]!.durum, satirlar[0]!.ton, satirlar[1]!.durum], ['Gecikti', 'hata', 'Bekliyor']);
@@ -41,6 +42,38 @@ test('T4: her kaynağın satırı türü ve bütün alanlarıyla; fiyat ya da tu
   assert.deepEqual(satirlar[6]!.eylemler, [{ anahtar: 'say', kayitId: 11 }]);
   // Sayısı 0 olan özet satır doğmaz (kritik ve Logo hatası yok).
   assert.ok(!satirlar.some((s) => s.anahtar === 'pano:kritik' || s.anahtar === 'pano:logo-hatasi'));
+  // 4592: kabul alanı özet satırı kalktı; yerine lot başına rafa yerleştir satırı (kayıt bakiye satırı).
+  assert.ok(!satirlar.some((s) => s.anahtar === 'pano:kabulde'));
+  assert.deepEqual(satirlar.at(-1)!.eylemler, [{ anahtar: 'rafa-yerlestir', kayitId: 21 }]);
+});
+
+const lot = { bakiyeId: 21, lotNo: 'ORN-LOT-1', malzemeAd: 'ORN Çubuk', birim: 'kg', miktar: '8', konumKod: 'ORN-KABUL', kaliteDurumu: 'serbest' as const, konumaGelis: Z, belgeNo: 'ORN-MK-1' };
+const gkk = { gkkNo: 'ORN-GKK-1', kabulMiktar: '8', hataliMiktar: '2', karar: 'kabul' as const };
+
+test('4592 T-D6-1: rafa yerleştir satırı lot, malzeme, miktar, kabul alanı, önerilen göz ve GKK sonucunu taşır', () => {
+  const s = rafaYerlestirIsi(lot, gkk, 'ORN-A-02');
+  assert.deepEqual([s.anahtar, s.tur, s.no, s.ozet, s.malzeme, s.miktar, s.birim, s.nereden, s.nereye, s.durum, s.ton, s.zaman],
+    ['rafa:21', 'mal_kabul', 'ORN-LOT-1', 'Rafa yerleştir', 'ORN Çubuk', '8', 'kg', 'ORN-KABUL', 'ORN-A-02', 'Rafa yerleşecek', 'bilgi', Z]);
+  assert.equal(s.aciklama, 'ORN-GKK-1: 8 kabul, 2 hatalı.');
+  // Şartlı lot: uyarı tonu, rafta da şartlı kalacağı yazar; öneri yoksa göz uydurulmaz.
+  const sartli = rafaYerlestirIsi({ ...lot, kaliteDurumu: 'sartli' }, { ...gkk, hataliMiktar: '0', karar: 'sartli_kabul' }, null);
+  assert.deepEqual([sartli.durum, sartli.ton, sartli.nereye], ['Şartlı', 'uyari', null]);
+  assert.equal(sartli.aciklama, 'ORN-GKK-1: 8 kabul (şartlı kabul). Şartlı lot rafta da şartlı kalır. Göz önerisi yok; gözü seçin.');
+  // GKK'sız lot (GKK gerekmeyen kart) ve lotsuz satır: no belge noya düşer.
+  const lotsuz = rafaYerlestirIsi({ ...lot, lotNo: null }, null, 'ORN-A-02');
+  assert.deepEqual([lotsuz.no, lotsuz.aciklama], ['ORN-MK-1', 'GKK kaydı yok.']);
+});
+
+test('4592 T-D6-2: kaynak engeli kalite önce; yalnız kabul alanındaki serbest ve şartlı yerleşir; miktar kullanılabiliri aşmaz', () => {
+  assert.equal(rafaKaynakEngeli('kabul', 'serbest'), null);
+  assert.equal(rafaKaynakEngeli('kabul', 'sartli'), null);
+  assert.equal(rafaKaynakEngeli('kabul', 'karar_bekliyor'), RAFA_KALITE_BEKLIYOR);
+  assert.equal(rafaKaynakEngeli('kabul', 'red'), RAFA_RED);
+  assert.equal(rafaKaynakEngeli('raf_gozu', 'serbest'), RAFA_KABULDE_DEGIL);
+  assert.equal(rafaMiktarEngeli(8000n, 8000n), null);
+  assert.equal(rafaMiktarEngeli(8000n, 8001n), 'Kabul alanında bu lottan 8 var; fazlası yerleştirilmez.');
+  assert.equal(rafaMiktarEngeli(0n, 1000n), RAFA_KABULDE_DEGIL);
+  assert.equal(rafaMiktarEngeli(8000n, 0n), 'Miktar sıfırdan büyük olmalı.');
 });
 
 test('istek: yalnız açık ya da stok yok ve yolda teslimi olmayan depo işidir (iş kutusuyla aynı koşul)', () => {
@@ -52,12 +85,12 @@ test('istek: yalnız açık ya da stok yok ve yolda teslimi olmayan depo işidir
 
 test('T6: kaynak okuma işlemi KURGU 6b tablosuyla aynı; yalnız sayfa.stok taşıyana kendi okumalı kaynak gelmez', () => {
   assert.deepEqual(IS_KAYNAK_OKUMASI, {
-    siparis: ['stok.giris', 'plan.planlama-oku'], sevk: ['stok.cikis', 'stok.giris'], istek: null, toplama: null, teslim: ['stok.istek'], sayim: null,
+    siparis: ['stok.giris', 'plan.planlama-oku'], sevk: ['stok.cikis', 'stok.giris'], rafa: null, istek: null, toplama: null, teslim: ['stok.istek'], sayim: null,
     'sayim-farki': ['stok.sayim-onayla', 'stok.sayim'], defter: ['stok.eksi-onayla'], pano: null,
   });
   const okunan = (islemler: string[]): string[] => Object.keys(IS_KAYNAK_OKUMASI).filter((k) => isKaynagiOkunurMu(k as never, islemler));
-  assert.deepEqual(okunan(['sayfa.stok']), ['istek', 'toplama', 'sayim', 'pano']);
-  assert.deepEqual(okunan(['sayfa.stok', 'plan.planlama-oku']), ['siparis', 'istek', 'toplama', 'sayim', 'pano']);
+  assert.deepEqual(okunan(['sayfa.stok']), ['rafa', 'istek', 'toplama', 'sayim', 'pano']);
+  assert.deepEqual(okunan(['sayfa.stok', 'plan.planlama-oku']), ['siparis', 'rafa', 'istek', 'toplama', 'sayim', 'pano']);
   assert.ok(okunan(['sayfa.stok', 'stok.eksi-onayla']).includes('defter'));
 });
 
@@ -65,8 +98,8 @@ test('T5: eylem işlemi tek tabloda; depocu kendi eylemini görür, yalnız sayf
   const tablo = Object.fromEntries(IS_TURLERI.flatMap((t) => IS_EYLEMLERI.map((e) => [`${t}/${e}`, isEylemiIslemleri(t, e)])));
   for (const t of IS_TURLERI) {
     assert.deepEqual(tablo[`${t}/kabul-et`], t === 'fason' ? ['stok.giris', 'stok.fason-donus'] : ['stok.giris']);
-    assert.deepEqual([tablo[`${t}/sevk-et`], tablo[`${t}/transfer-et`], tablo[`${t}/teslim-et`], tablo[`${t}/say`], tablo[`${t}/incele`]],
-      [['stok.cikis'], ['stok.transfer'], ['stok.transfer'], ['stok.sayim'], null]);
+    assert.deepEqual([tablo[`${t}/sevk-et`], tablo[`${t}/transfer-et`], tablo[`${t}/teslim-et`], tablo[`${t}/say`], tablo[`${t}/rafa-yerlestir`], tablo[`${t}/incele`]],
+      [['stok.cikis'], ['stok.transfer'], ['stok.transfer'], ['stok.sayim'], ['stok.transfer'], null]);
   }
   const satir = (tur: IsSatiri['tur']): IsSatiri => ({ ...siparisIsi(siparis, '2026-12-14'), tur, eylemler: IS_EYLEMLERI.map((anahtar) => ({ anahtar, kayitId: 1 })) });
   const kalan = (tur: IsSatiri['tur'], islemler: string[]): string[] => isEylemleriniSuz(satir(tur), islemler).eylemler.map((e) => e.anahtar);
@@ -78,7 +111,7 @@ test('T5: eylem işlemi tek tabloda; depocu kendi eylemini görür, yalnız sayf
 
 test('T8: çip sayısı kaynağın bütün satırlarını sayar, tablo kaynak başına sınırlı; en uzun bekleyen önce, zamansız sonda', () => {
   const cok = Array.from({ length: IS_KAYNAK_SINIRI + 3 }, (_, i) => istekIsi({ ...istek, id: i + 1, acilis: `2026-12-${String(10 - (i % 5)).padStart(2, '0')}T08:00:00+03:00` }));
-  const pano = panoIsleri({ kabuldeBekleyen: 0, eksiBakiye: 2, kritik: 0, logoFarki: 0, logoHatasi: 0, fasondaEksik: 0 });
+  const pano = panoIsleri({ eksiBakiye: 2, kritik: 0, logoFarki: 0, logoHatasi: 0, fasondaEksik: 0 });
   const c = isleriBirlestir([{ satirlar: pano }, { satirlar: cok }], ['sevk'], DEPOCU);
   assert.equal(c.sayilar.istek, IS_KAYNAK_SINIRI + 3);
   assert.equal(c.sayilar.uyari, 1);

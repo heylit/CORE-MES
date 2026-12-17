@@ -17,7 +17,7 @@ export {
   partiLotEtiketi, type MalzemeEtiketiHam, type MalzemeEtiketiKaynagi, malzemeEtiketleri, type PartiAnahtari, emirPartisiBul, partiAc, refakatCiktiPartisiBul, refakatCiktiPartisiAc, refakatStokPartileri, partiKaynagi,
   refakatUretimiVar, lotNoVarMi, type PartiSuzgeci, PARTI_SIRALAMASI, partiSay, partiler, type HareketYeni, hareketYaz, akisAyarla, hareketBul,
   type HareketSuzgeci, suzgecVarMi, HAREKET_SIRALAMASI, hareketSay, hareketler, partiSonKullanma, partiSonKullanmaKilitle, partiSonKullanmaYaz,
-  partiSonKullanmaDuzelt, partiMalzemesi, kartSktOzetleri,
+  partiSonKullanmaDuzelt, partiMalzemesi, kartSktOzetleri, bakiyeKimlikle, type KabuldekiLotHam, kabuldekiLotlar,
 } from './sorgular/bakiye/sorgular.ts';
 export {
   type MalzemeStokHam, type MalzemeSuzgeci, MALZEME_SIRALAMASI, malzemeSay, malzemeStoklari, kartStoklari, malzemeStoku, type AyarHam, malzemeAyari,

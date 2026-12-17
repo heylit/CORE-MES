@@ -2311,12 +2311,13 @@ export function kartLotuSec(lotlar: readonly { id: number; uretimEmriId: number 
 export const bosIsler = (): IslerCevabi => ({
   satirlar: [], sayilar: Object.fromEntries(IS_TURLERI.map((t) => [t, 0])) as IslerCevabi['sayilar'], okunamayanlar: [],
 });
-export const IS_KAYNAKLARI = ['siparis', 'sevk', 'istek', 'toplama', 'teslim', 'sayim', 'sayim-farki', 'defter', 'pano'] as const;
+export const IS_KAYNAKLARI = ['siparis', 'sevk', 'rafa', 'istek', 'toplama', 'teslim', 'sayim', 'sayim-farki', 'defter', 'pano'] as const;
 export type IsKaynagi = (typeof IS_KAYNAKLARI)[number];
 // Kaynağın okuma işlemi; null: /stok/isler'in kendi okuma yetkisi yeter (kaynak ucu da OKUMA ister).
 export const IS_KAYNAK_OKUMASI: Record<IsKaynagi, readonly string[] | null> = {
   siparis: ['stok.giris', 'plan.planlama-oku'],
   sevk: ['stok.cikis', 'stok.giris'],
+  rafa: null,
   istek: null,
   toplama: null,
   teslim: ['stok.istek'],
@@ -2327,8 +2328,8 @@ export const IS_KAYNAK_OKUMASI: Record<IsKaynagi, readonly string[] | null> = {
 };
 // Kaynak okunamazsa "okunamadı" diye gösterilecek türler.
 export const IS_KAYNAK_TURLERI: Record<IsKaynagi, readonly IsTuru[]> = {
-  siparis: ['mal_kabul', 'fason'], sevk: ['sevk'], istek: ['istek'], toplama: ['transfer'], teslim: ['teslim'], sayim: ['sayim'],
-  'sayim-farki': ['sayim'], defter: ['uyari'], pano: ['mal_kabul', 'fason', 'uyari'],
+  siparis: ['mal_kabul', 'fason'], sevk: ['sevk'], rafa: ['mal_kabul'], istek: ['istek'], toplama: ['transfer'], teslim: ['teslim'], sayim: ['sayim'],
+  'sayim-farki': ['sayim'], defter: ['uyari'], pano: ['fason', 'uyari'],
 };
 export const isKaynagiOkunurMu = (k: IsKaynagi, islemler: readonly string[]): boolean => {
   const gerek = IS_KAYNAK_OKUMASI[k];
@@ -2338,7 +2339,7 @@ export const isKaynagiOkunurMu = (k: IsKaynagi, islemler: readonly string[]): bo
 export function isEylemiIslemleri(tur: IsTuru, eylem: IsEylemiAnahtari): readonly string[] | null {
   if (eylem === 'kabul-et') return tur === 'fason' ? ['stok.giris', 'stok.fason-donus'] : ['stok.giris'];
   if (eylem === 'sevk-et') return ['stok.cikis'];
-  if (eylem === 'transfer-et' || eylem === 'teslim-et') return ['stok.transfer'];
+  if (eylem === 'transfer-et' || eylem === 'teslim-et' || eylem === 'rafa-yerlestir') return ['stok.transfer'];
   if (eylem === 'say') return ['stok.sayim'];
   return null;
 }
@@ -2417,12 +2418,51 @@ export function defterIsi(f: DefterFarki, zaman: string): IsSatiri {
     durum: 'Fark var', ton: 'hata', zaman, eylemler: [{ anahtar: 'incele', kayitId: f.malzemeId }],
   };
 }
+// 4592 (kart a, madde 5): kabul alanındaki kullanılabilir lot (serbest ya da şartlı) lot başına "Rafa yerleştir" işidir. GKK bekleyen,
+// kalite kararı bekleyen ve red lot satır olmaz (önce kalite). Kısmi kabulde yalnız serbest ya da şartlı bakiye satırı gelir. Nereye
+// göz önerisidir (DEP-34); öneri yoksa boş kalır, göz uydurulmaz.
+export interface KabuldekiLot {
+  bakiyeId: number; lotNo: string | null; malzemeAd: string | null; birim: string | null; miktar: string; konumKod: string;
+  kaliteDurumu: KaliteDurumu; konumaGelis: string | null; belgeNo: string | null;
+}
+export interface RafaGkkOzeti { gkkNo: string | null; kabulMiktar: string | null; hataliMiktar: string | null; karar: 'kabul' | 'sartli_kabul' | 'red' | null }
+export const RAFA_ISI_OZETI = 'Rafa yerleştir';
+export function rafaYerlestirIsi(l: KabuldekiLot, gkk: RafaGkkOzeti | null, oneriKod: string | null): IsSatiri {
+  const sartli = l.kaliteDurumu === 'sartli';
+  const hatali = gkk?.hataliMiktar !== null && gkk?.hataliMiktar !== undefined && binde(gkk.hataliMiktar) > 0n ? `, ${gkk.hataliMiktar} hatalı` : '';
+  const kontrol = gkk === null ? 'GKK kaydı yok.'
+    : `${gkk.gkkNo ?? 'GKK'}: ${gkk.kabulMiktar === null ? 'kabul' : `${gkk.kabulMiktar} kabul`}${hatali}${gkk.karar === 'sartli_kabul' ? ' (şartlı kabul)' : ''}.`;
+  return {
+    anahtar: `rafa:${l.bakiyeId}`, tur: 'mal_kabul', no: l.lotNo ?? l.belgeNo ?? `Bakiye ${l.bakiyeId}`, ozet: RAFA_ISI_OZETI,
+    malzeme: l.malzemeAd, miktar: l.miktar, birim: l.birim, nereden: l.konumKod, nereye: oneriKod,
+    aciklama: `${kontrol}${sartli ? ' Şartlı lot rafta da şartlı kalır.' : ''}${oneriKod === null ? ' Göz önerisi yok; gözü seçin.' : ''}`,
+    durum: sartli ? 'Şartlı' : 'Rafa yerleşecek', ton: sartli ? 'uyari' : 'bilgi', zaman: l.konumaGelis,
+    eylemler: [{ anahtar: 'rafa-yerlestir', kayitId: l.bakiyeId }],
+  };
+}
+// Rafa yerleştirmenin hedefi depoda kalıcı yerdir; kabul, fason, istasyon, yolda, karantina, hurda ve sevkiyat hedef olmaz.
+export const RAFA_HEDEF_TURLERI = ['raf_gozu', 'depo_zemini', 'palet', 'oda', 'cam_oda', 'bolge'] as const satisfies readonly KonumTuru[];
+export const RAFA_KABULDE_DEGIL = 'Bu lot artık kabul alanında değil; listeyi yenileyin.';
+export const RAFA_KALITE_BEKLIYOR = 'Lot kalite kararı bekliyor (GKK ya da karar); karardan sonra rafa yerleşir.';
+export const RAFA_RED = 'Reddedilen lot rafa yerleşmez; iade ya da karantina akışından çıkar.';
+export const RAFA_HEDEF_GECERSIZ = 'Hedef depoda kalıcı bir yer olmalı (raf gözü, depo zemini, palet, oda ya da bölge).';
+export function rafaKaynakEngeli(konumTur: KonumTuru, kalite: KaliteDurumu): string | null {
+  if (konumTur !== 'kabul') return RAFA_KABULDE_DEGIL;
+  if (kalite === 'red') return RAFA_RED;
+  if (kalite === 'karar_bekliyor') return RAFA_KALITE_BEKLIYOR;
+  return null;
+}
+// Kullanılabilir miktar bakiye eksi yoldaki teslime ayrılandır; fazlası istenirse eksiye düşmez, reddedilir (iki depocu aynı satırda).
+export function rafaMiktarEngeli(kullanilabilir: bigint, miktar: bigint): string | null {
+  if (miktar <= 0n) return 'Miktar sıfırdan büyük olmalı.';
+  if (kullanilabilir <= 0n) return RAFA_KABULDE_DEGIL;
+  return miktar > kullanilabilir ? `Kabul alanında bu lottan ${bindenMetin(kullanilabilir)} var; fazlası yerleştirilmez.` : null;
+}
 // Bugünkü iş kutusunun sayıları: tek tek kaydı başka listede olan uyarılar özet satırı olur (sayı 0 ise satır yok).
-export function panoIsleri(k: Pick<IsKutusuCevabi, 'kabuldeBekleyen' | 'eksiBakiye' | 'kritik' | 'logoFarki' | 'logoHatasi' | 'fasondaEksik'>): IsSatiri[] {
+export function panoIsleri(k: Pick<IsKutusuCevabi, 'eksiBakiye' | 'kritik' | 'logoFarki' | 'logoHatasi' | 'fasondaEksik'>): IsSatiri[] {
   const ozet = (anahtar: string, tur: IsTuru, sayi: number, ozetMetni: string, aciklama: string, ton: IsSatiri['ton'], eylemler: IsSatiri['eylemler']): IsSatiri[] =>
     sayi > 0 ? [{ anahtar: `pano:${anahtar}`, tur, no: String(sayi), ozet: ozetMetni, malzeme: null, miktar: null, birim: null, nereden: null, nereye: null, aciklama, durum: 'Bekliyor', ton, zaman: null, eylemler }] : [];
   return [
-    ...ozet('kabulde', 'mal_kabul', k.kabuldeBekleyen, `${k.kabuldeBekleyen} kalem kabul alanında`, 'Kabul edildi, rafa yerleştirilecek.', 'bilgi', [{ anahtar: 'transfer-et', kayitId: null }]),
     ...ozet('fasonda-eksik', 'fason', k.fasondaEksik, `${k.fasondaEksik} kapanmış emrin parçası fasonda`, 'Gönderilen, dönen ve hurda tutmuyor.', 'uyari', [{ anahtar: 'incele', kayitId: null }]),
     ...ozet('eksi', 'uyari', k.eksiBakiye, `${k.eksiBakiye} malzeme eksi bakiyede`, 'Defterde eksiye düşen bakiye; sayım ya da düzeltme gerekir.', 'hata', [{ anahtar: 'incele', kayitId: null }]),
     ...ozet('kritik', 'uyari', k.kritik, `${k.kritik} malzeme kritik seviyede`, 'Stok kritik seviyenin altında.', 'uyari', [{ anahtar: 'incele', kayitId: null }]),
