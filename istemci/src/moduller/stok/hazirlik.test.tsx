@@ -5,6 +5,7 @@ import type { CikisOnerisiCevabi, LotBekleyenKartlarCevabi, MalzemeIstegi, Tesli
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { RefakatPartisi } from '#paylasilan/sozlesme/stok.ts';
 import { DEPOCU, OKUYUCU, ac, json, ornekTeslim, sunucuKur } from './test-ortak.tsx';
+import { cihazYazicisiKaydet } from '../etiket-merkezi/disari.ts';
 import { basilanTeslimleriSifirla } from './teslim-etiketi.tsx';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); basilanTeslimleriSifirla(); });
@@ -294,6 +295,25 @@ describe('Hazırlık: emre giden teslimde refakat kartı bildirimi', () => {
     await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/teslimler/gonder')).toBe(true));
     expect(screen.queryByText(/Refakat kayd|Refakat kartı/)).toBeNull();
     expect(istekler.some((i) => i.yol.includes('refakat-partileri') || i.yol.startsWith('/etiket-merkezi/'))).toBe(false);
+  });
+
+  // 4404: depo teslimi (DEPO -> OP) malzeme etiketidir; bu cihazın varsayılan yazıcısına bir kez basılır.
+  it('4404: depo teslimi açılan teslimin malzeme etiketini bu cihazda basar', async () => {
+    cihazYazicisiKaydet('teslim', { yaziciId: 3, yaziciAd: 'Depo yazıcısı', sablonAnahtar: 'teslim-100x50', sablonAd: 'Malzeme etiketi · teslim 100x50' });
+    const BASAN: Kullanici = { ...MERKEZLI, islemler: [...MERKEZLI.islemler, 'etiket-merkezi.bas'] };
+    const istekler = sunucuKur(BASAN, {
+      'GET /stok/malzeme-istekleri': () => json(200, liste([ISTEK])),
+      'GET /stok/toplamalar': () => json(200, BOS_LISTELER),
+      'GET /stok/ara': KABUL_ARA,
+      'GET /stok/teslim-kutusu': () => json(200, KUTU),
+      'GET /stok/teslim-kutusu/yerdeki-stok': () => json(200, { satirlar: [{ malzemeId: 901, kod: 'HM-1', ad: 'Deneme sac', partiId: 8, partiEtiketi: 'TP-8', statuId: null, miktar: '5' }] }),
+      'POST /stok/teslimler/gonder': () => json(200, { teslim: ornekTeslim() }),
+      'POST /etiket-merkezi/sablonlar/teslim-100x50/bas': () => json(200, { baskiId: 1, sonuc: 'gonderildi', ileti: null }),
+    });
+    ac('/stok/hazirlik');
+    await teslimEt();
+    expect(await screen.findByText('MI-000031 için teslim gönderildi. Etiket basıldı · TS-000900')).toBeTruthy();
+    await waitFor(() => expect(istekler.filter((i) => i.yol === '/etiket-merkezi/sablonlar/teslim-100x50/bas').map((i) => i.govde)).toMatchObject([{ kayit: { tur: 'teslim', idler: [900] } }]));
   });
 
   it('4475 D3: elle teslimde istegin istasyonundaki adim kendiliginden gider ve pencerede yazar', async () => {
