@@ -273,14 +273,20 @@ export { talepLogoKayitNolari } from './servis.ts';
 
 // 4590: GKK formunun talep ve sipariş bilgisi (fiyatsız, tedarikçi tercihi yok), sipariş satırı başına. Talep eden kişi, proje ve emir
 // kimliktir. Kabul sınırı metindir (daraltma yoksa null). Kart kopyası siparişteki kart ayrıntısıdır (şemadan geçmeyen eski kopya null). Yetki denetlemez: GKK ucu (kalite-merkezi.onayla) korur (Risk notu, 4588 madde 2).
+// Kalite tedarikçi tercihini ve en az siparişi görmez: kopya modül sınırında daraltılır (4590 Risk notu 2).
+const kopyaGkkIcin = (k: KartAyrintisi | null): Omit<KartAyrintisi, 'tercihTedarikci' | 'enAzSiparis'> | null => {
+  if (k === null) return null;
+  const { tercihTedarikci: _t, enAzSiparis: _e, ...kalan } = k;
+  return kalan;
+};
 export interface GkkTalepBilgisi extends Omit<sorgu.GkkTalepSatiri, 'yalnizAyni' | 'sartliKabul' | 'kaliteler' | 'durumlar' | 'payMm' | 'kartKopyasi'> {
-  kabulSiniri: string | null; kartKopyasi: KartAyrintisi | null;
+  kabulSiniri: string | null; kartKopyasi: Omit<KartAyrintisi, 'tercihTedarikci' | 'enAzSiparis'> | null;
 }
 export async function gkkTalepBilgileri(db: Db, siparisSatirIdleri: readonly number[]): Promise<Map<number, GkkTalepBilgisi>> {
   const tekil = [...new Set(siparisSatirIdleri)];
   if (tekil.length === 0) return new Map();
   return new Map((await sorgu.gkkTalepSatirlari(db, tekil)).map(({ yalnizAyni, sartliKabul, kaliteler, durumlar, payMm, kartKopyasi, ...r }) => [
     r.siparisSatirId, { ...r, talepMiktari: servis.sade(r.talepMiktari), siparisMiktari: servis.sade(r.siparisMiktari), kabulSiniri: kabulSiniriMetni({ yalnizAyni, sartliKabul, kaliteler, durumlar, payMm }),
-      kartKopyasi: kartAyrintisiSemasi.safeParse(kartKopyasi).data ?? null },
+      kartKopyasi: kopyaGkkIcin(kartAyrintisiSemasi.safeParse(kartKopyasi).data ?? null) },
   ]));
 }
