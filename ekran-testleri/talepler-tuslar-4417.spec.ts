@@ -94,15 +94,20 @@ test.describe('Bugün kalktı (D3)', () => {
 test.describe('onaycı (onay var, yaz yok)', () => {
   test.use({ hesap: 'ornek.mudur' });
 
-  test('yalnız onaysız onayda Teklifi onayla; basınca Onaylar\'daki talebe gider', async ({ page, ac, ag }) => {
+  // 4557: onaysız fiyat kararında satırda Onayla ve Reddet; basınca sayfa değişmez, pencere açılır (karşılaştırma bağlantısı pencerede).
+  test('yalnız onaysız onayda fiyat Onayla/Reddet; basınca pencere açılır, sayfa değişmez', async ({ page, ac, ag }) => {
     await talepler(page, ac);
-    await yerinde(page, 'ORN-ST-2026-002', 'Teklifi onayla');
+    await yerinde(page, 'ORN-ST-2026-002', 'ORN-ST-2026-002 fiyatı onayla');
+    await yerinde(page, 'ORN-ST-2026-002', 'ORN-ST-2026-002 fiyatı reddet');
+    await expect(satir(page, 'ORN-ST-2026-002').getByRole('button', { name: 'ORN-ST-2026-002 fiyatı reddet' })).toHaveAttribute('data-ton', 'ret');
     for (const no of ['ORN-ST-2026-001', 'ORN-ST-2026-003', 'ORN-ST-2026-004']) await expect(satir(page, no).locator('.sa-islem-dugme')).toHaveCount(0);
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
-    await Promise.all([
-      page.waitForURL(new RegExp(`/satin-alma/onaylar\\?talep=${TALEPLER[1]!.id}`)),
-      satir(page, 'ORN-ST-2026-002').getByRole('button', { name: 'Teklifi onayla' }).click(),
-    ]);
+    const adres = page.url();
+    await satir(page, 'ORN-ST-2026-002').getByRole('button', { name: 'ORN-ST-2026-002 fiyatı onayla' }).click();
+    const pencere = page.getByRole('dialog');
+    await expect(pencere).toBeVisible();
+    await expect(pencere.getByRole('link', { name: 'Karşılaştırmayı aç' })).toHaveAttribute('href', new RegExp(`/satin-alma/onaylar\\?talep=${TALEPLER[1]!.id}`));
+    expect(page.url()).toBe(adres);
     expect(ag.yazmalar).toEqual([]);
   });
 });

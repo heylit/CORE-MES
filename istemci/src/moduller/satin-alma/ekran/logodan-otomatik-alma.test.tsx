@@ -86,8 +86,8 @@ describe('4419 S1 Siparişler: Logo senkronu düğmesi', () => {
     expect(await within(tablo).findByText(/teslim tarihi yok/)).toBeTruthy();
     // Senkron sonrası fişte "CORE'a al" yoktur (kendiliğinden alınır); 4540: geçmiş sipariş "CORE'a al" ile alınır, not bunu söyler.
     const satir = (no: string) => within(tablo).getAllByRole('row').find((r) => r.textContent.includes(no))!;
-    expect(within(satir('ORN-SA-5')).queryByRole('button', { name: "CORE'a al" })).toBeNull();
-    expect(within(satir('ORN-SA-G')).getByRole('button', { name: "CORE'a al" })).toBeTruthy();
+    expect(within(satir('ORN-SA-5')).queryByRole('button', { name: "Siparişi CORE'a al" })).toBeNull();
+    expect(within(satir('ORN-SA-G')).getByRole('button', { name: "Siparişi CORE'a al" })).toBeTruthy();
     expect(screen.getByText(/CORE'a alınamayan siparişler; sayılara/).textContent).toContain("CORE'a al\" ile alınır");
     expect(screen.queryByRole('table', { name: 'Siparişler' })).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Siparişler' }));

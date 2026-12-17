@@ -30,7 +30,7 @@ import { ATAMA_DURUSTA, UST_KAYIT_ISLEM, KARTSIZ_BASLATMA_ISLEMI, KONTROL_ADIMI_
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { IstasyonDurumu, MakineAyrimi, OnculTuru, PlanPayi } from './kurallar.ts';
-import { adimaGiren, birlesmeAdimiBiterMi, dalBasiAdedi, kolAdimiBaslarMi, kolSonuysaKatil, muayeneBelgeKapisi, muayeneKarariniYaz, ustuOnceKilitle } from './is-emri-servis.ts';
+import { adayMakinedeBaslarsaBirincilYap, adimaGiren, birlesmeAdimiBiterMi, dalBasiAdedi, kolAdimiBaslarMi, kolSonuysaKatil, muayeneBelgeKapisi, muayeneKarariniYaz, ustuOnceKilitle } from './is-emri-servis.ts';
 import { hurdaSayimiBildir, kaliteKarariBildir, saglamSayimiBildir, stokUzlastir } from './sayim-olayi.ts';
 import { baslatmaDenetimi } from './baslatma-denetimi.ts';
 import { talimatOkunduYaz } from './talimat-okuma.ts';
@@ -1092,6 +1092,8 @@ export async function emirBaslat(
   const atama = await adiminAtamasi(db, isEmri?.id ?? null);
   const atanan = atananMakine(atama, isEmri);
   const secim = (makineIdleri !== undefined && makineIdleri.length > 0) || atanan !== null ? makineIdleri : await baslatmaMakinesi(db, istasyonId, alismaIzi);
+  // 4549 D3: aday makinede başlatma o makineyi birincil yapar; makineye bağlı denetimler (yetkinlik, SmartES, ayrım) seçilen makineyle koşar.
+  if (isEmri !== null && atama === null && secim !== undefined) await adayMakinedeBaslarsaBirincilYap(db, kisiId, isEmri, secim);
   await atamayiDenetle(db, gecis, atama, kisiId, secim);
   await payAtamasiniDenetle(db, gecis, isEmri?.id ?? null, secim);
   await secimiDenetle(db, yetkiIstasyonId, secim);

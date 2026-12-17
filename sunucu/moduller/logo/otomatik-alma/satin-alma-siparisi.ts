@@ -77,10 +77,12 @@ async function icerikOku(kopru: KopruIstemcisi, b: LogoBasligi): Promise<AynaIce
   if (r.veri === null) throw new LogoOkumaHatasi(SATIN_ALMA_SIPARISI_ILETILERI.logodaYok);
   // Termin yalnız sipariş içeriğinde gelir (Logo ORFLINE.DUEDATE); okunamazsa terminsiz kalır, değerlendirme eksik yazar.
   const p = r.veri.no === null ? null : await kopru.ekOku<LogoSiparisIcerigi | null>(`/api/PurchaseOrder/${encodeURIComponent(r.veri.no)}/content`, siparisIcerigiAyikla, null);
-  const terminler = p?.tur === 'basarili' && p.veri !== null && p.veri.ref === r.veri.logoKayitNo
-    ? Object.fromEntries(p.veri.satirlar.map((x) => [String(x.ref), x.termin])) : null;
+  const icerik = p?.tur === 'basarili' && p.veri !== null && p.veri.ref === r.veri.logoKayitNo ? p.veri : null;
+  const terminler = icerik === null ? null : Object.fromEntries(icerik.satirlar.map((x) => [String(x.ref), x.termin]));
+  // 4552: satır açıklaması da sipariş içeriğindedir (Logo LINEEXP); okunamazsa kalem açıklamasız kalır.
+  const aciklamalar = new Map(icerik?.satirlar.map((x) => [x.ref, x.aciklama]) ?? []);
   const satirlar: LogoAynaKalemi[] = r.veri.satirlar.map((x) => ({
-    kod: x.kod, ad: x.ad, miktar: x.miktar, birim: x.birim, birimFiyat: x.fiyat, tutar: x.tutar, eksik: null,
+    kod: x.kod, ad: x.ad, miktar: x.miktar, birim: x.birim, birimFiyat: x.fiyat, tutar: x.tutar, eksik: null, aciklama: aciklamalar.get(x.logoKayitNo) ?? null,
   }));
   return { satirlar, ek: { icerik: r.veri, terminler }, logoDurumu: r.veri.durum };
 }

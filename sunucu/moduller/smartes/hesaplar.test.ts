@@ -12,7 +12,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { isler } from './isler.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
-import { sahteSmartesAc } from './sahte-smartes.ts';
+import { sahteSmartesAc, SERVIS_OKUMA_ADLARI } from './sahte-smartes.ts';
 import type { SahteCevap, SahteSmartes } from './sahte-smartes.ts';
 import { coreOeeCozucusuKaydet, hesaplar, hesapTuru } from './servis.ts';
 
@@ -105,7 +105,10 @@ describe('SmartES hesapları: OEE raporu ve çevrim süresi (kart 3174, gerçek 
     assert.deepEqual(await hesapTuru(vt(), ortamKur()), { tur: 'islendi', okunan: ['oee', 'cevrim'], hatali: [] });
     assert.deepEqual(sahte.cagrilar.map((c) => c.metot), ['OEEReport', 'PartsCycleTimesList']);
     assert.deepEqual(sahte.cagrilar.map((c) => c.metot).filter((m) => YAZAN_METOT.test(m)), []);
-    assert.deepEqual(Object.keys(sahte.cagrilar[0]?.parametreler ?? {}), ['StartDatetime', 'EndDatetime', 'MachineIDs']);
+    // 4566: canlı WSDL adları (StartDate, EndDate); iki metot da birebir.
+    assert.deepEqual(Object.keys(sahte.cagrilar[0]?.parametreler ?? {}), [...(SERVIS_OKUMA_ADLARI['OEEReport'] ?? [])]);
+    assert.deepEqual(Object.keys(sahte.cagrilar[1]?.parametreler ?? {}), [...(SERVIS_OKUMA_ADLARI['PartsCycleTimesList'] ?? [])]);
+    assert.match(sahte.cagrilar[0]?.parametreler['StartDate'] ?? '', /^\d{4}-\d{2}-\d{2}T/);
     assert.equal(sahte.cagrilar[0]?.parametreler.MachineIDs, '');
     assert.equal(await say('smartes_oee'), 2);
 
@@ -179,5 +182,16 @@ describe('SmartES hesapları: OEE raporu ve çevrim süresi (kart 3174, gerçek 
     const c = await vt().tx((db) => hesaplar(db, { id: 1, ad: 'x', islemler: ['sayfa.smartes'] }, new Date(simdi)));
     assert.deepEqual(c.oee.map((o) => [o.vardiyaTarihi, o.oee]), [[gun(2), 50]]);
     assert.equal((await istek('GET', '/smartes/hesaplar', undefined, '')).statusCode, 401);
+  });
+
+  test('4566: hesap okuması okumaCagrisi ile gider; tarih taşmasında iz gönderilen ve servisin beklediği adları yazar', async () => {
+    sahte.wsdlParametreleri = { ...sahte.wsdlParametreleri, OEEReport: ['ORNBas!', 'ORNBitis!', 'MachineIDs'] };
+    sahte.isleyiciler.set('OEEReport', () => ({ tur: 'fault', ileti: 'SqlDateTime overflow' }));
+    sahte.isleyiciler.set('PartsCycleTimesList', () => tablo([]));
+    assert.deepEqual(await hesapTuru(vt(), ortamKur()), { tur: 'islendi', okunan: ['cevrim'], hatali: ['oee'] });
+    const iz = await vt().tek<{ sonHata: string }>("SELECT son_hata AS \"sonHata\" FROM smartes_hesap_okuma WHERE tur = 'oee'");
+    assert.match(iz?.sonHata ?? '', /OEEReport gönderilen: StartDate, EndDate, MachineIDs/);
+    assert.match(iz?.sonHata ?? '', /serviste karşılığı yok: StartDate, EndDate/);
+    assert.match(iz?.sonHata ?? '', /serviste olup gönderilmeyen: ORNBas, ORNBitis/);
   });
 });

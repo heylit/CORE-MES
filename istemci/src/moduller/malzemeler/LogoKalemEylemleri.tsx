@@ -44,7 +44,7 @@ export function LogoKalemEylemleri({ kod, bitti }: { kod: string; bitti?: () => 
   };
   return (
     <span className="tc-mk-kalem-eylem">
-      <Dugme simge="download" aria-label={`${kod} CORE'a al`} yukleniyor={hazirlanan === 'al'} disabled={hazirlanan !== null} onClick={() => { void hazirla('al'); }}>CORE'a al</Dugme>
+      <Dugme simge="download" aria-label={`${kod} CORE'a al`} yukleniyor={hazirlanan === 'al'} disabled={hazirlanan !== null} onClick={() => { void hazirla('al'); }}>Kartı CORE'a al</Dugme>
       <Dugme simge="target" aria-label={`${kod} eşleştir`} yukleniyor={hazirlanan === 'eslestir'} disabled={hazirlanan !== null} onClick={() => { void hazirla('eslestir'); }}>Eşleştir</Dugme>
       {alinan && <LogoAlmaPenceresi satir={alinan} kapat={() => alinanYaz(null)} alindiSonra={bitti} />}
       {eslenen && <EslestirPenceresi kart={eslenen} kapat={() => eslenenYaz(null)} bitti={bitti} />}

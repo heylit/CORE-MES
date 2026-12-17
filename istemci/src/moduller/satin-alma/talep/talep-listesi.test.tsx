@@ -471,15 +471,17 @@ describe('4417 iş tuşları', () => {
     expect(screen.queryByText('ST-2026-001 · Deneme talep 1')).toBeNull();
   });
 
-  it('T4: onaycı yalnız onaysız onayda Teklifi onayla görür, Onaylar\'daki talebe gider; talep eden ve yalnız okuyan hiç tuş görmez', async () => {
+  // 4557: onaysız onaydaki talepte Onayla ve Reddet; ikisi de fiyat onayı penceresini açar (sayfa değişmez); Onaylar bağlantısı talep-onayi-bandi testinde.
+  it('T4: onaycı yalnız onaysız onayda Onayla ve Reddet görür, pencere açılır, sayfa değişmez; talep eden ve yalnız okuyan hiç tuş görmez', async () => {
     liste = dortTalep();
     sunucuKur();
     sarKonumlu(ONAYCI);
     durumSec(/^Hepsi/);
-    expect(await tuslar()).toEqual({ 'ST-2026-001': [], 'ST-2026-002': ['Teklifi onayla'], 'ST-2026-003': [], 'ST-2026-004': [] });
-    fireEvent.click(screen.getByRole('button', { name: /Teklifi onayla/ }));
-    await waitFor(() => expect(screen.getByRole('status', { name: 'Konum' }).textContent).toBe(`/satin-alma/onaylar?talep=${liste[1]!.id}`));
-    expect(screen.getByText('Başka sayfa')).toBeTruthy();
+    expect(await tuslar()).toEqual({ 'ST-2026-001': [], 'ST-2026-002': ['Onayla', 'Reddet'], 'ST-2026-003': [], 'ST-2026-004': [] });
+    const konum = screen.getByRole('status', { name: 'Konum' }).textContent;
+    fireEvent.click(screen.getByRole('button', { name: 'ST-2026-002 fiyatı onayla' }));
+    await screen.findByRole('dialog');
+    expect(screen.getByRole('status', { name: 'Konum' }).textContent).toBe(konum);
     for (const islemler of [OKUYAN, TALEP_ACAN]) {
       cleanup();
       sayfa(islemler);
