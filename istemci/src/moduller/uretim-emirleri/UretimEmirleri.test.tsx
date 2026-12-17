@@ -47,8 +47,8 @@ describe('UretimEmirleri liste', () => {
     await screen.findByText('EM-1');
     const tablo = screen.getByRole('table', { name: 'Üretim emirleri' });
     expect(tablo.closest('.tc-tablo-kap')?.hasAttribute('data-kaydir')).toBe(true);
-    const ilkBaslik = within(tablo).getAllByRole('columnheader')[0]!;
-    expect(ilkBaslik.textContent).toBe('Emir no');
+    // 4549: ilk sütun satırı açan "Ayrıntı" düğmesidir; Emir no ondan sonra gelir ve sabit kalır.
+    const ilkBaslik = within(tablo).getAllByRole('columnheader').find((b) => b.textContent === 'Emir no')!;
     expect(ilkBaslik.classList.contains('tc-tablo-sabit-sol')).toBe(true);
   });
 

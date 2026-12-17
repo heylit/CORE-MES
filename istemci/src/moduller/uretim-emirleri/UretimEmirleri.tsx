@@ -13,6 +13,7 @@ import { SmartesEmirHucresi, useSmartesRozetleri } from './SmartesRozeti.tsx';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { beklemeNedeniKisa, beklemeSuresi } from './Bekletme.tsx';
 import { UretimAkisi } from './UretimAkisi.tsx';
+import { IsEmirleriAcilimi } from './IsEmirleriAcilimi.tsx';
 import './uretim-emirleri.css';
 
 type Gorunum = 'acik' | 'bitenler' | 'akis';
@@ -267,6 +268,7 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
         <>
           <Tablo etiket="Üretim emirleri" kip="kayit" serit={seritTonu} sutunlar={acikSutunlari} satirlar={izgara.satirlar} satirAnahtari={(e) => e.id}
             satirSec={(e) => { void yonlendir(`/uretim-emirleri/${e.id}`); }}
+            ayrinti={(e) => <IsEmirleriAcilimi emirId={e.id} emirNo={e.emirNo} />}
             bosMesaj={izgara.suzuluyor ? 'Sütun süzgeciyle eşleşen emir yok' : 'Açık emir yok'}
             bosEylem={izgara.suzuluyor ? <Dugme simge="x" onClick={izgara.suzgeciTemizle}>Süzgeci temizle</Dugme> : undefined}
             siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} izgara={izgara.izgara}
