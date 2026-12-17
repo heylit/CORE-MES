@@ -641,6 +641,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     const g = await istek<SepetTeslimEtCevabi>('depo', 'POST', '/stok/sepet/gonder', { satirlar: [{ satirId: satir.id }], kaynakKimligi: randomUUID() });
     assert.deepEqual([g.durum, g.govde.teslimler.length, g.govde.kalanlar], [200, 1, []], JSON.stringify(g.govde));
     assert.equal((await o().vt.tek<{ n: number }>("SELECT count(*)::int AS n FROM stok_refakat_partisi WHERE uretim_emri_id = $1 AND parti_id = $2 AND durum = 'acik'", [e, lot]))!.n, 1, 'kart gönderimde açıldı');
+    assert.equal(g.govde.acilanKartlar?.length, 1, 'sepet cevabı açılan kartı taşır (reçete dışı uyarısı buradan gelir)');
     const t = (await o().vt.tek<{ id: number; surum: number; istek_id: number | null }>('SELECT id::int AS id, surum, istek_id FROM stok_teslim WHERE istek_id = $1', [ist.id]))!;
     assert.equal((await istek('operator', 'POST', `/stok/teslimler/${t.id}/teslim-al`, { surum: t.surum, alinan: '3' })).durum, 200);
     assert.equal(malzemeIstegiCevabi.parse((await istek('depo', 'GET', `/stok/malzeme-istekleri/${ist.id}`)).govde).istek.durum, 'teslim');

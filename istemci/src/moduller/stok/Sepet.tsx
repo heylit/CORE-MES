@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import type { FisCevabi, FislerCevabi, Hareket, HareketlerCevabi, MalzemeAyrintiCevabi, SepetCevabi, SepetSatiri, SepetTeslimCevabi, SepetTeslimEtCevabi, SepetTeslimEtGovdesi, StoktanDusGovdesi, TeslimGovdesi } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, Pencere, Rozet, Secim, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, Kart, Pencere, Rozet, Secim, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -13,8 +13,7 @@ import { MalzemeSecici } from './MalzemeSecici.tsx';
 import { AkisSeridi, type AkisAdimi } from './Hazirlik.tsx';
 import { hataMetni, korumaliPost, SayfaBasi, useIslem, useStokKomutu } from './ortak.tsx';
 import { SepeteEklePenceresi } from './SepeteEkle.tsx';
-import { RefakatAcPenceresi } from './RefakatKarti.tsx';
-import { TopluKartAc, type SatirSonucu } from './TopluKart.tsx';
+import { useAcilanKartBildirimi } from './kart-bildirimi.tsx';
 import './stok.css';
 import { paneliAc } from './panel-olayi.ts';
 
@@ -73,19 +72,12 @@ export function DepoSepeti() {
   const [kimlik, setKimlik] = useState(yeniIstekKimligi);
   const [sonuc, setSonuc] = useState<SepetTeslimEtCevabi | null>(null);
   const [hepsi, setHepsi] = useState<KonumSecimi | null>(null);
-  const [karta, setKarta] = useState<SepetSatiri | null>(null);
-  const [topluSonuc, setTopluSonuc] = useState<SatirSonucu[] | null>(null);
-  const [secilenler, setSecilenler] = useState<ReadonlySet<number>>(new Set());
   const s = useQuery({ queryKey: [...anahtarlar.hepsi, 'sepet'], queryFn: () => api.get<SepetCevabi>('/stok/sepet') });
   const sil = useStokKomutu((g: { id: number }) => api.post<SepetCevabi>(`/stok/sepet/satirlar/${g.id}/sil`, {}), 'Satır kaldırıldı.');
   const tasi = useStokKomutu((g: TeslimGovdesi) => korumaliPost<SepetTeslimCevabi>('/stok/sepet/teslim-et', g), 'Taşındı; fiş yazıldı.', () => setHepsi(null));
-  const gonder = useStokKomutu((g: SepetTeslimEtGovdesi) => korumaliPost<SepetTeslimEtCevabi>('/stok/sepet/gonder', g).then((c) => { setSonuc(c); setKimlik(yeniIstekKimligi()); return c; }), 'Teslim edildi; satırlar yolda.');
+  const kartiSoyle = useAcilanKartBildirimi('gidiyor');
+  const gonder = useStokKomutu((g: SepetTeslimEtGovdesi) => korumaliPost<SepetTeslimEtCevabi>('/stok/sepet/gonder', g).then((c) => { setSonuc(c); setKimlik(yeniIstekKimligi()); kartiSoyle(c.acilanKartlar); return c; }), 'Teslim edildi; satırlar yolda.');
   const satirlar = s.data?.satirlar ?? [];
-  const kartsizlar = satirlar.filter((x) => x.partiId !== null && !x.refakat);
-  const topluAcik = depocu && kartsizlar.length >= 2;
-  const topluGorunur = depocu && (topluAcik || (topluSonuc ?? []).some((x) => x.hata !== null || x.atlandi !== null));
-  const secilenSatirlar = kartsizlar.filter((x) => secilenler.has(x.id));
-  const sec = (id: number) => setSecilenler((o) => { const y = new Set(o); if (!y.delete(id)) y.add(id); return y; });
   if (s.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (s.isError) return <DurumKutusu durum="hata" mesaj={hataMetni(s.error)} yenile={() => void s.refetch()} />;
   return (
@@ -102,21 +94,15 @@ export function DepoSepeti() {
                 <span className="tc-stok-mono">{x.kaynakKonumKod ?? 'En eski giriş'}{x.partiEtiketi ? ` · ${x.partiEtiketi}` : ''}{x.refakat ? ` · kart ${x.refakat.etiket}` : ''}</span>
                 <span>{x.hedef ? `Hedef: ${x.hedef.ad ?? x.hedef.kod}` : 'Hedef yok; Teslim et bu satırı göndermez'}</span>
                 {Number(x.miktar) > Number(x.mevcut) && <Rozet ton="hata">Yetersiz stok</Rozet>}
-                {x.partiId !== null && !x.refakat && <Rozet ton="uyari">Kartsız</Rozet>}
-                {topluGorunur && x.partiId !== null && !x.refakat && <IsaretKutusu etiket="Seç" checked={secilenler.has(x.id)} onChange={() => sec(x.id)} />}
-                {x.partiId !== null && !x.refakat && <span>{depocu ? 'Kartsız satır emre teslim edilemez. Önce karta dönüştürün.' : 'Kartsız satır emre teslim edilemez; depocu karta dönüştürür.'}</span>}
               </div>
               <div className="tc-stok-eylem">
-                {depocu && x.partiId !== null && !x.refakat && <Dugme tur="ikincil" simge="printer" onClick={() => setKarta(x)}>Refakat kartına dönüştür</Dugme>}
                 <Dugme tur="ikincil" simge="trash" onClick={() => sil.komut.mutate({ id: x.id })}>Kaldır</Dugme>
               </div>
             </li>
           ))}
         </ul>
       )}
-      {/* Emre ayırma (kart #123; 3337-2 a): lot okutularak eklenen satır karta dönüşür, sepette kalır; malzeme kartla teslim edilir. */}
-      {karta && <RefakatAcPenceresi kaynak={{ sepetSatirId: karta.id }} ad={`${karta.malzemeAd ?? `Kart ${karta.malzemeId}`} · ${karta.partiEtiketi ?? ''}`} kapat={() => setKarta(null)} />}
-      {topluGorunur && <TopluKartAc satirlar={kartsizlar} secili={secilenSatirlar} sonuc={topluSonuc} sonucYaz={setTopluSonuc} kartliSayisi={satirlar.filter((x) => x.partiId !== null && x.refakat).length} />}
+      {/* 4595 a: emre giden lotun refakat kaydı Teslim et ile sunucuda açılır; sepette karta dönüştürme yoktur. */}
       {satirlar.length > 0 && (
         <div className="tc-stok-eylem">
           <Dugme tur="birincil" simge="upload" disabled={!satirlar.some((x) => x.hedef)} yukleniyor={gonder.komut.isPending}
