@@ -18,23 +18,19 @@ export function AcilisTaslakKartlari() {
   const q = useQuery({ queryKey: TASLAK_KARTLAR, queryFn: () => api.get<AcilisTaslakKartlariCevabi>('/stok/acilis-taslak-kartlari') });
   const [secili, setSecili] = useState<AcilisTaslakKarti | null>(null);
   const sutunlar: Sutun<AcilisTaslakKarti>[] = [
-    { anahtar: 'kart', baslik: 'Malzeme', hucre: (k) => <div>{k.ad ?? k.kod}<div className="tc-stok-alt">{k.birim ? `${k.kod} · ${k.birim}` : k.kod}</div></div>, csv: (k) => `${k.ad ?? ''} · ${k.kod}`, kartta: true, kartTamSatir: true },
+    { anahtar: 'kart', baslik: 'Malzeme', hucre: (k) => <div>{k.ad ?? k.kod}<div className="tc-stok-alt"><Link to={kartYolu(k.kimlik)} aria-label={`${k.kod} kartını aç`}>{k.kod}</Link>{k.birim ? ` · ${k.birim}` : ''}</div></div>, csv: (k) => `${k.ad ?? ''} · ${k.kod}`, kartta: true, kartTamSatir: true },
     { anahtar: 'durum', baslik: 'Durum', hucre: (k) => <Rozet ton="uyari">{k.onayDurumu === 'onayda' ? 'Onayda' : 'Taslak'}</Rozet>, kartta: true },
     { anahtar: 'palet', baslik: 'Palet', hucre: (k) => <div>{k.palet}<div className="tc-stok-alt">{miktarMetni(k.miktar)} {k.birim ?? ''}</div></div>, hizala: 'sag', kirilmaz: true, kartta: true },
     {
+      // İşlem sütununda tek yazılı düğme (4547): kart onayı kartın kodundaki bağlantıdan, Malzemeler'de.
       anahtar: 'islem', baslik: 'İşlem', kartta: true, kirilmaz: true,
-      hucre: (k) => (
-        <span className="tc-stok-dugmeler">
-          <Link to={kartYolu(k.kimlik)}>Kartı onayla</Link>
-          {!k.logoda && <Dugme simge="layers" onClick={() => setSecili(k)}>Birleştir</Dugme>}
-        </span>
-      ),
+      hucre: (k) => (k.logoda ? <span className="tc-stok-alt">Logo kartı: Malzemeler'de onaylanır</span> : <Dugme simge="layers" onClick={() => setSecili(k)}>Birleştir</Dugme>),
     },
   ];
   const c = q.data;
   return (
     <>
-      <p className="tc-stok-alt">Sayımda açılan ya da Logo'dan alınan kartlar onay bekler; paletleri kart onaylanınca stoğa girer. Kart zaten varsa var olan kartla birleştirin.</p>
+      <p className="tc-stok-alt">Sayımda açılan ya da Logo'dan alınan kartlar onay bekler; paletleri kart onaylanınca stoğa girer. Onay için kartın koduna tıklayın; kart zaten varsa var olan kartla birleştirin.</p>
       {q.isError && <p role="alert">{hataMetni(q.error)}</p>}
       {c?.kesildi && <p className="tc-stok-alt">Liste ilk {c.kartlar.length} kartı gösterir.</p>}
       <Tablo etiket="Onay bekleyen kartlar" kip="kayit" sutunlar={sutunlar} satirlar={c?.kartlar ?? []} satirAnahtari={(k) => String(k.malzemeId)}
@@ -64,14 +60,14 @@ function Birlestir({ kart, kapat }: { kart: AcilisTaslakKarti; kapat: () => void
     onError: (h) => setUyari(hataMetni(h)),
   });
   return (
-    <OnayPenceresi acik baslik={`${kart.kod} kartını birleştir`} onayMetni="Birleştir" tehlikeli yukleniyor={m.isPending} vazgec={kapat}
+    <OnayPenceresi acik baslik="Var olan kartla birleştir" onayMetni="Birleştir" tehlikeli yukleniyor={m.isPending} vazgec={kapat}
       onayla={() => { if (hedef === null) setUyari('Birleştirilecek kartı seçin.'); else { setUyari(null); m.mutate(); } }}>
-      <p>{kart.palet} palet seçilen karta geçer; lot no ve etiketin QR'ı değişmez. {kart.kod} iptal edilir. Bu işlem geri alınmaz.</p>
+      <p>{kart.ad ?? kart.kod} ({kart.kod}): {kart.palet} palet seçilen karta geçer; lot no ve etiketin QR'ı değişmez. {kart.kod} iptal edilir. Bu işlem geri alınmaz.</p>
       <AramaSecici etiket="Var olan kart" deger={arama} zorunlu yerTutucu="Ad ya da stok kodu"
         ipucu={hedef ? `${hedef.birim ?? ''}${hedef.birim !== kart.birim ? ` · birim farklı (${kart.birim ?? 'birimsiz'}); kartta dönüşüm yoksa birleşmez` : ''}`.replace(/^ · /, '')
           : metin === null ? 'Adını ya da stok kodunu yazın.' : a.isPending ? 'Aranıyor…' : kartlar.length === 0 ? 'Aktif kart bulunamadı.' : 'Listeden kartı seçin.'}
-        degistir={(v) => { setArama(v); setHedef(null); }}
-        secildi={(x) => { const k = kartlar.find((y) => String(y.id) === x.deger); if (k) { setHedef(k); setArama(`${k.ad ?? k.kod} · ${k.kod}`); } }}
+        degistir={(v) => { setArama(v); setHedef(null); setUyari(null); }}
+        secildi={(x) => { const k = kartlar.find((y) => String(y.id) === x.deger); if (k) { setHedef(k); setArama(`${k.ad ?? k.kod} · ${k.kod}`); setUyari(null); } }}
         secili={hedef ? `${hedef.ad ?? hedef.kod} · ${hedef.kod}` : null}
         secenekler={kartlar.map((k) => ({ deger: String(k.id), baslik: k.ad ?? k.kod, alt: k.kod }))} />
       {uyari && <p role="alert">{uyari}</p>}

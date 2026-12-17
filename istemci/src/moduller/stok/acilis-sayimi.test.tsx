@@ -175,7 +175,8 @@ describe('açılış sayımı ekranı (4596 B)', () => {
     ac('/stok/acilis-sayimi');
     fireEvent.click(await screen.findByRole('tab', { name: /Onay bekleyen kartlar/ }));
     expect(await screen.findByText('ORN levha')).toBeTruthy();
-    expect(screen.getAllByRole('link', { name: 'Kartı onayla' })).toHaveLength(2);
+    expect(screen.getByRole('link', { name: 'ORN-0102 kartını aç' }).getAttribute('href')).toBe('/malzemeler?kart=orn-k-8');
+    expect(screen.getByText(/Logo kartı: Malzemeler'de onaylanır/)).toBeTruthy();
     // Logo'dan gelen kart birleştirilmez (Logo kaydı pasife alınmak zorunda kalırdı).
     expect(screen.getAllByRole('button', { name: 'Birleştir' })).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Birleştir' }));
