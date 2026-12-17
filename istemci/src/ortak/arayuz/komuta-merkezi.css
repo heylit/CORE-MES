@@ -83,7 +83,7 @@
 .tc-km-dikkat-etiket { font-size: var(--yazi-xs); font-weight: 900; letter-spacing: .08em; text-transform: uppercase; color: var(--c); }
 .tc-km-dikkat-baslik { font-weight: 800; overflow-wrap: break-word; }
 .tc-km-dikkat-eylem {
-  grid-column: 2; justify-self: start; white-space: nowrap; display: inline-flex; align-items: center; gap: var(--b-1); min-block-size: var(--dugme-boy); padding: 0 var(--b-3);
+  grid-column: 1 / -1; justify-self: start; white-space: nowrap; display: inline-flex; align-items: center; gap: var(--b-1); min-block-size: var(--dugme-boy); padding: 0 var(--b-3);
   border-radius: var(--yari-tam); background: var(--c); color: var(--bg); font-weight: 800; text-decoration: none;
 }
 @media (min-width: 600px) {
