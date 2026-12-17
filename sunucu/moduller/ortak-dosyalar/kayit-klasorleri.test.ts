@@ -16,7 +16,8 @@ import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { kayitKaynagiKaydet, kayitKlasoruAc, kayitKlasoruAdiniGuncelle, kayitKlasoruArsivle } from './disari.ts';
 import type { FirmaBilgisi, KayitZinciri, SiparisBilgisi } from './disari.ts';
-import { KAYIT_ILETILERI, KOK_DUZEYLERI } from './kurallar.ts';
+import { KAYIT_ILETILERI, KOK_DUZEYLERI, adAnahtari } from './kurallar.ts';
+import { baskaKokAdiDolu } from './sorgular.ts';
 
 // Sentetik veri: ORN- adlar uydurmadır. Kaynak modüllerin olayı yerine zincir doğrudan verilir (kablolama dilim 2'de).
 const PAROLA = 'dogru-parola-1';
@@ -104,11 +105,20 @@ describe('kayda bağlı klasörler (kart 3288; gerçek PostgreSQL, gerçek giri�
     assert.equal(dolu.statusCode, 409, dolu.body);
     assert.match(dolu.body, /başka bir klasör var/);
     await vt().sorgu("UPDATE ortak_dosyalar_klasor SET ad = 'Eski müşteriler', ad_anahtari = 'eski müşteriler' WHERE id = $1", [elle.json<Klasor>().id]);
-    const c = await gonder(yonetici, '/ortak-dosyalar/ayarlar/kok-ac');
-    assert.equal(c.statusCode, 200, c.body);
+    // Aynı anda iki açılış: biri açar, öteki "kök açık" der (ad çakışması ya da kısıt iletisi değil; 4517 SA-2b ile aynı yarış).
+    const ikisi = await Promise.all([gonder(yonetici, '/ortak-dosyalar/ayarlar/kok-ac'), gonder(yonetici, '/ortak-dosyalar/ayarlar/kok-ac')]);
+    const c = ikisi.find((x) => x.statusCode === 200);
+    assert.ok(c, ikisi.map((x) => x.body).join(' | '));
+    const ikinci = ikisi.find((x) => x !== c)!;
+    assert.equal(ikinci.statusCode, 409, ikinci.body);
+    assert.equal(ikinci.json<{ mesaj: string }>().mesaj, KAYIT_ILETILERI.kokVar);
     const kok = c.json<AyarlarCevabi>().kok;
     assert.ok(kok);
-    assert.equal((await gonder(yonetici, '/ortak-dosyalar/ayarlar/kok-ac')).statusCode, 409);
+    // Ad denetimi açık kökün kendisini saymaz (yarışta ikinci açılış "başka klasör var" demesin).
+    assert.equal(await vt().tx((db) => baskaKokAdiDolu(db, adAnahtari('Müşteriler'), 'kok')), null);
+    const sonra = await gonder(yonetici, '/ortak-dosyalar/ayarlar/kok-ac');
+    assert.equal(sonra.statusCode, 409);
+    assert.equal(sonra.json<{ mesaj: string }>().mesaj, KAYIT_ILETILERI.kokVar);
     const y = (await oku(yonetici, `/ortak-dosyalar/klasorler/${kok.id}/yetki`)).json<YetkiCevabi>();
     const kodlar = new Map((await vt().sorgu<{ id: number; kod: string }>('SELECT id, kod FROM rol')).map((r) => [r.id, r.kod]));
     const yazilan = Object.fromEntries(y.satirlar.map((s) => [kodlar.get(s.rolId), s.duzey]));
