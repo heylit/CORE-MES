@@ -5,6 +5,7 @@ export * from './servis/malzeme.ts';
 export * from './servis/giris.ts';
 export * from './servis/hareket.ts';
 export * from './servis/teslim.ts';
+export * from './servis/uretim-etiketi.ts';
 export * from './servis/teslim-penceresi.ts';
 export * from './servis/takim.ts';
 export * from './servis/toplama.ts';

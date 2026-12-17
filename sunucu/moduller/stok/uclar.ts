@@ -2,7 +2,7 @@ import { ikiliCevap, uc } from '#cekirdek/uc.ts';
 import { yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import { FASON_DONUS_YETKI_DISI, yalnizFasonDonusuMu } from './kurallar.ts';
-import { islerCevabi, rafKodGecisiListesiCevabi, rafKodlamaDurumuCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { islerCevabi, rafKodGecisiListesiCevabi, rafKodlamaDurumuCevabi, uretimEtiketiCevabi, uretimEtiketiGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import { baslangicDenetleCevabi, baslangicDenetleGovdesi, baslangicGeriAlmaDurumu, baslangicYukleCevabi, baslangicYukleGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import {
   acikSiparisSatirlariCevabi, fasonAktarimCevabi, fasonAktarimGovdesi, fasonIsleriCevabi, fasonIsleriSorgusu, cikisGovdesi, cikisOnerisiCevabi, emirTamamlaGovdesi, emirTamamlamaCevabi, cikisOnerisiSorgusu, depolarCevabi, geriAlGovdesi, akisBaskaYereGovdesi, topluGeriAlGovdesi, hareketCevabi, hareketlerCevabi, hareketlerSorgusu, isKutusuCevabi,
@@ -293,6 +293,8 @@ export const uclar = [
   uc({ yontem: 'POST', kilitlenmedeYinele: true, yol: '/stok/uretim-hazirligi', yetki: 'terminal.uret', govde: uretimHazirligiGovdesi, cevap: uretimHazirligiCevabi, isle: ({ db, kullanici, govde }) => s.uretimHazirligi(db, kullanici, govde) }),
   uc({ yontem: 'GET', yol: '/stok/istek-malzemeleri', yetki: 'stok.istek', sorgu: istekMalzemeSorgusu, cevap: istekMalzemeleriCevabi, isle: ({ db, sorgu }) => s.istekMalzemeleri(db, sorgu.ara) }),
   uc({ yontem: 'POST', tekrarKorumali: true, yol: '/stok/malzeme-istekleri/ac', yetki: 'stok.istek', govde: istekAcGovdesi, cevap: malzemeIstegiCevabi, isle: ({ db, kullanici, govde }) => s.genelIstekAc(db, kullanici, govde) }),
+  // 4570: teslimsiz üretim etiketi kaydı; basmak Etiket Merkezi'nin ucundandır (etiket-merkezi.bas). Kayıt açmak teslim göndermenin işlemidir.
+  uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/uretim-etiketleri', yetki: 'stok.istek', govde: uretimEtiketiGovdesi, cevap: uretimEtiketiCevabi, isle: ({ db, kullanici, govde }) => s.uretimEtiketiBas(db, kullanici, govde) }),
   uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/teslimler/gonder', yetki: 'stok.istek', govde: teslimGonderGovdesi, cevap: teslimCevabi, isle: ({ db, kullanici, govde }) => s.teslimGonder(db, kullanici, govde) }),
   // 3187 a: teslim penceresi. Okuma çıkış önerisiyle aynı yetkidedir (yeni veri açmaz); gönderim tek lotlu gönderimle aynı yetki ve denetimlerdedir.
   uc({ yontem: 'GET', yol: '/stok/malzemeler/:id/teslim-lotlari', yetki: OKUMA, parametre: kimlikParametresi, sorgu: teslimLotlariSorgusu, cevap: teslimLotlariCevabi, isle: ({ db, parametre, sorgu }) => s.teslimLotlariOku(db, parametre.id, sorgu.miktar, sorgu.sira) }),
