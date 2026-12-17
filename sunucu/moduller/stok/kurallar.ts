@@ -1727,7 +1727,7 @@ export function baslatmaEksikUyarisi(adlar: readonly string[], istekAcilmayanVar
 }
 
 export const KARTSIZ_TESLIM = 'Bu lot bu emre bağlanamıyor (emir kapalı ya da lot bir üretim emrinin çıktısı); teslim yapılmadı.';
-export const KARTSIZ_ALMA = 'Bu lotun bu emre refakat kartı yok; depo kartı açsın.';
+export const KARTSIZ_ALMA = 'Bu lot bu emre bağlanamıyor (emir kapalı ya da lot bir üretim emrinin çıktısı); alınmadı.';
 // Emre giden malzeme kartla gider (615-2 a, 633 b, 3337): tek kural, iki soru.
 // tur: kart açılacaksa hangisi (lotlu teslimde lot kartı, lotsuzda emrin lot bekleyen istisna kartı); emir yok ya da kapalıysa, ya da lot
 // bir üretim emrinin çıktısıysa null. Emir durumu ve lot verilmezse tur null olur.
