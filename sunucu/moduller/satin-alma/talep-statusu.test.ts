@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { TALEP_STATULERI, TALEP_STATU_ADLARI } from '#paylasilan/sozlesme/satin-alma.ts';
-import { talepOnayiReddi, talepStatusu } from './kurallar.ts';
+import { talepOnayiReddi, talepStatusu, tamTalepStatusu } from './kurallar.ts';
 
 // 4420 E2 (4416 a): görünen talep statüsü saklanan durumdan ve sipariş satırlarından hesaplanır; ayrı akış yoktur.
 type Girdi = Parameters<typeof talepStatusu>[0];
@@ -47,6 +47,25 @@ test('birim farkı: sipariş birimi kalemden farklıysa miktar karşılaştırı
 test('kalemsiz siparişteki talep siparişte, teslim alınmış kalemsiz talep karşılandı', () => {
   assert.equal(talepStatusu(t('siparis_verildi')), 'sipariste');
   assert.equal(talepStatusu(t('teslim_alindi')), 'karsilandi');
+});
+
+test('4582: talep eden görünümü kararı boşaltır; statü tam talepten hesaplanır (görünümde siparişi tam talep kısmi görünmez)', () => {
+  const ks = [kalem('k1', '399')];
+  const tam = { ...t('siparis_verildi', ks, [siparis([satir('k1', '399')])]), id: 'a' };
+  assert.equal(talepStatusu({ ...tam, karar: null }), 'kismi_sipariste');
+  assert.equal(tamTalepStatusu(tam), 'sipariste');
+  assert.equal(tamTalepStatusu({ ...t('siparis_verildi', ks, [siparis([satir('k1', '200')])]), id: 'a' }), 'kismi_sipariste');
+  assert.equal(tamTalepStatusu({ ...t('siparis_verildi', ks, [siparis([satir('k1', '399', '100')], 'kismi')]), id: 'a' }), 'kismi_geldi');
+  assert.equal(tamTalepStatusu({ ...t('siparis_verildi', ks, [siparis([satir('k1', '399', '399')], 'tamam')]), id: 'a' }), 'karsilandi');
+});
+
+test('4582: birleştirilmiş kaynak talep statüsünü birleşik talebin durumu ve siparişlerinden, yalnız kendi kalemleriyle alır', () => {
+  const kaynak = { ...t('taslak'), id: 'kaynak' };
+  const birlesik = { ...t('siparis_verildi', [kalem('k1', '10'), kalem('k2', '5')], [siparis([satir('k1', '10')])]),
+    kaynaklar: [{ talepId: 'kaynak', kalemIdleri: ['k1'] }, { talepId: 'diger', kalemIdleri: ['k2'] }] } as unknown as Parameters<typeof tamTalepStatusu>[1];
+  assert.equal(tamTalepStatusu(kaynak, birlesik), 'sipariste');
+  assert.equal(tamTalepStatusu({ ...kaynak, id: 'diger' }, birlesik), 'kismi_sipariste');
+  assert.equal(tamTalepStatusu({ ...t('iptal'), id: 'kaynak' }, birlesik), 'iptal');
 });
 
 test('statü listesi ve adları: on statü, her birinin Türkçe adı var', () => {

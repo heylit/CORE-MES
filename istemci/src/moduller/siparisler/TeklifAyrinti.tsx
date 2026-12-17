@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import type { PlanTaslaklariCevabi, SiparisDonusumCevabi, TeklifArsivNedeni, TeklifAyrintiCevabi, TeklifDurumu, TeklifSilmeCevabi } from '#paylasilan/sozlesme/siparisler.ts';
+import type { PlanTaslaklariCevabi, SiparisAyrintisi, SiparisDonusumCevabi, TeklifArsivNedeni, TeklifAyrintiCevabi, TeklifDurumu, TeklifSilmeCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import {
   BilgiListesi, GitBaglantisi, LogoBagi, CokSatir, Dugme, DurumKutusu, Girdi, Kart, KilitliDeger, KilitliSutunNotu, OnayPenceresi, Pencere, Rozet, SayfaBasligi as TamBaslik, Secim,
   Sekmeler, Tablo, YETKI_ADI, panelKimligi, sekmeKimligi, useBildirim, type MenuOgesi, type Sekme, type Sutun, LogoRozeti, useLogoRozetleri,
@@ -10,7 +10,7 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { TeklifBelgeleri } from './RfqBelgeleri.tsx';
-import { ISKONTO_ONAY_ESIGI, PLAN_TASLAGI_GORUNUMU, TEKLIF_ARSIV_NEDENI, TEKLIF_DURUMU, belirsizSayi, bosYap, bugun, kalanGun, kdvDegeri, kdvKutuMetni, kdvSecimleri, miktarMetni, paraMetni, sayiGirdisi, tarihMetni, zamanMetni, BELIRSIZ_SAYI } from './gorunum.ts';
+import { ISKONTO_ONAY_ESIGI, PLAN_TASLAGI_GORUNUMU, SIPARIS_DURUMU, TEKLIF_ARSIV_NEDENI, TEKLIF_DURUMU, belirsizSayi, bosYap, bugun, kalanGun, kdvDegeri, kdvKutuMetni, kdvSecimleri, miktarMetni, paraMetni, sayiGirdisi, tarihMetni, zamanMetni, BELIRSIZ_SAYI } from './gorunum.ts';
 import { MalzemeSecici } from './MalzemeSecici.tsx';
 import { LogoCariHazirligi } from './LogoCariHazirligi.tsx';
 
@@ -26,13 +26,20 @@ import './siparisler.css';
 import './teklif-ic.css';
 
 type Satir = TeklifAyrintiCevabi['satirlar'][number];
-type Dialog = 'kabul' | 'iskonto' | 'termin' | 'revizyon' | 'red' | 'siparis' | 'sil' | 'arsiv' | 'uygula';
+type Dialog = 'kabul' | 'kabul-geri' | 'iskonto' | 'termin' | 'revizyon' | 'red' | 'siparis' | 'sil' | 'arsiv' | 'uygula';
 
 // 3419 a: fiyatı verilmiş, siparişe dönmemiş teklif arşivlenir; fiyatı verilmemiş teklif silinir.
 const ARSIVLENIR: readonly TeklifDurumu[] = ['onay-bekliyor', 'verildi', 'revizyon', 'red'];
 const ARSIV_SECENEKLERI = (Object.entries(TEKLIF_ARSIV_NEDENI) as [TeklifArsivNedeni, string][]).map(([deger, baslik]) => ({ deger, baslik }));
 
-const NOT_BASLIGI = { revizyon: 'Revizyon iste', red: 'Teklifi reddet' } as const;
+// 4576 a: gerekçeli üç geçiş aynı pencereyi kullanır (uç, başarı iletisi, düğme ve alan adı).
+const NOTLU = {
+  revizyon: { baslik: 'Revizyon iste', yol: 'revizyon-iste', basari: 'Revizyon istendi.', dugme: 'Revizyon iste', etiket: 'Revizyon notu', tur: 'birincil' },
+  red: { baslik: 'Teklifi reddet', yol: 'reddet', basari: 'Teklif reddedildi.', dugme: 'Reddet', etiket: 'Red gerekçesi', tur: 'tehlike' },
+  'kabul-geri': { baslik: 'Müşteri kabulünü geri al', yol: 'kabul-geri-al', basari: 'Kabul geri alındı; teklif verilmiş duruma döndü.', dugme: 'Kabulü geri al', etiket: 'Geri alma gerekçesi', tur: 'tehlike' },
+} as const;
+type NotluDialog = keyof typeof NOTLU;
+const notluMu = (d: Dialog | null): d is NotluDialog => d !== null && d in NOTLU;
 
 // 4457: teklif içi bölümleri sipariş içi gibi sekmeli.
 type Bolum = 'kalemler' | 'surumler' | 'planlar';
@@ -70,6 +77,13 @@ export function TeklifAyrinti() {
     enabled: Number.isInteger(id) && id > 0,
   });
   useOnayOdagi(teklif.data !== undefined && !taslaklar.isPending);
+  // 4576 a: siparişe dönmüş teklifte kabul ancak bağlı sipariş iptalken geri alınır; pencere siparişin durumunu okuyup düğmeyi ona göre açar.
+  const bagliSiparisId = dialog === 'kabul-geri' && teklif.data?.durum === 'siparis' ? teklif.data.siparisId : null;
+  const bagliSiparis = useQuery({
+    queryKey: anahtarlar.siparis(bagliSiparisId ?? 0),
+    queryFn: () => api.get<SiparisAyrintisi>(`/siparisler/${String(bagliSiparisId)}`),
+    enabled: bagliSiparisId !== null,
+  });
 
   const yenile = (cevap: TeklifAyrintiCevabi) => {
     istemci.setQueryData(anahtarlar.teklif(id), cevap);
@@ -206,6 +220,7 @@ export function TeklifAyrinti() {
     ...(yazabilir && !arsivde && t.durum === 'verildi' ? [{ anahtar: 'revizyon', baslik: 'Revizyon iste', simge: 'rotate' as const, sec: () => dialogYaz('revizyon') }] : []),
     ...(arsivlenir ? [{ anahtar: 'arsiv', baslik: 'Arşivle', simge: 'box' as const, sec: () => dialogYaz('arsiv') }] : []),
     ...(silinir ? [{ anahtar: 'sil', baslik: 'Teklifi sil', simge: 'trash' as const, ton: 'tehlike' as const, sec: () => dialogYaz('sil') }] : []),
+    ...(yazabilir && !arsivde && kabulSonrasi ? [{ anahtar: 'kabul-geri', baslik: 'Kabulü geri al', simge: 'rotate' as const, sec: () => dialogYaz('kabul-geri') }] : []),
     ...(yazabilir && surumVerilir && !kabulSonrasi ? [{ anahtar: 'red', baslik: 'Reddet', simge: 'x' as const, ton: 'tehlike' as const, sec: () => dialogYaz('red') }] : []),
   ];
   const ana = isler.find((x) => x.ana === true) ?? null;
@@ -215,15 +230,15 @@ export function TeklifAyrinti() {
   const kalan = gecerlilik === null ? null : kalanGun(gecerlilik);
   const kilitli = <KilitliDeger yetki={YETKI_ADI.siparisFiyati} />;
 
+  const notlu = NOTLU[notluMu(dialog) ? dialog : 'revizyon'];
+  const bagli = bagliSiparis.data;
+  const siparisAcik = bagli !== undefined && bagli.durum !== 'iptal';
+  const geriAlinamaz = dialog === 'kabul-geri' && t.durum === 'siparis' && (bagli === undefined || siparisAcik);
   const notOnayla = () => {
-    if (dialog !== 'revizyon' && dialog !== 'red') return;
+    if (!notluMu(dialog)) return;
     if (not.trim() === '') { hataYaz('Not zorunlu.'); return; }
     hataYaz(null);
-    komut.mutate({
-      yol: dialog === 'red' ? 'reddet' : 'revizyon-iste',
-      govde: { surum: t.surum, not: not.trim() },
-      basari: dialog === 'red' ? 'Teklif reddedildi.' : 'Revizyon istendi.',
-    });
+    komut.mutate({ yol: NOTLU[dialog].yol, govde: { surum: t.surum, not: not.trim() }, basari: NOTLU[dialog].basari });
   };
   const siparisOnayla = () => {
     const d = donusum;
@@ -523,18 +538,31 @@ export function TeklifAyrinti() {
       </Pencere>
 
       <Pencere
-        acik={dialog === 'revizyon' || dialog === 'red'}
+        acik={notluMu(dialog)}
         kapat={kapat}
-        baslik={dialog === 'red' ? NOT_BASLIGI.red : NOT_BASLIGI.revizyon}
+        baslik={notlu.baslik}
         alt={(
           <>
             <Dugme onClick={kapat} disabled={komut.isPending}>Vazgeç</Dugme>
-            <Dugme tur={dialog === 'red' ? 'tehlike' : 'birincil'} onClick={notOnayla} yukleniyor={komut.isPending}>{dialog === 'red' ? 'Reddet' : 'Revizyon iste'}</Dugme>
+            <Dugme tur={notlu.tur} onClick={notOnayla} yukleniyor={komut.isPending} disabled={geriAlinamaz}>{notlu.dugme}</Dugme>
           </>
         )}
       >
         <div className="tc-sp-yigin">
-          <CokSatir etiket={dialog === 'red' ? 'Red gerekçesi' : 'Revizyon notu'} required value={not} onChange={(o) => notYaz(o.target.value)} maxLength={500} />
+          {dialog === 'kabul-geri' && t.durum !== 'siparis' && (
+            <p className="tc-sp-ipucu">{`Kabul edilen sürüm ${t.kabulSurumu ?? ''} kabulsüz olur; teklif verilmiş duruma döner, sonra yeniden kabul ya da red kaydedilir.`}</p>
+          )}
+          {dialog === 'kabul-geri' && t.durum === 'siparis' && (
+            <div className={siparisAcik ? 'tc-sp-uyari-kutu' : 'tc-sp-ipucu'} role="status">
+              <p>
+                {bagli === undefined ? 'Bağlı siparişin durumu okunuyor…'
+                  : siparisAcik ? <><strong>{`Bağlı sipariş ${bagli.no} açık (${SIPARIS_DURUMU[bagli.durum].etiket.toLocaleLowerCase('tr')}).`}</strong> Önce siparişi iptal edin; açık sipariş kabul edilen fiyatla sürer, kabul geri alınmaz.</>
+                    : <>{`Bağlı sipariş ${bagli.no} iptal edildi. Kabul geri alınır, teklif siparişten ayrılır; iptal edilen sipariş kaydı kalır.`}</>}
+              </p>
+              {t.siparisId !== null && <Link className="tc-sp-baglanti" to={`/siparisler/${t.siparisId}`}>Siparişe git</Link>}
+            </div>
+          )}
+          <CokSatir etiket={notlu.etiket} required value={not} onChange={(o) => notYaz(o.target.value)} maxLength={500} />
           {hata !== null && <p className="tc-sp-hata" role="alert">{hata}</p>}
         </div>
       </Pencere>

@@ -51,6 +51,11 @@ export const OTOMATIK_ISLER: readonly OtomatikIs[] = [
       { ad: 'Stok · Hazırlık (teslim)', yol: '/stok/hazirlik' }, { ad: 'Malzeme · Teslim et', yol: '/stok' },
     ],
   },
+  // 4570: sonraki adımı aynı istasyonda ya da fason olan üretim satırı teslimsiz etiketlenir; yazıcı yoksa satırdan yeniden basılır.
+  {
+    anahtar: 'uretim-etiketi', olay: 'Sepetteki satırda Etiket bas (teslimsiz)', tur: 'uretim-etiketi', kopya: 'Etiket başına 1', basilacaklar: false, tekDokunus: 'evet',
+    ekranlar: [{ ad: 'Üretim Terminali · Çıkan sepet', yol: '/arkon' }, { ad: 'Okut · Elimdekiler sepeti', yol: '/stok' }],
+  },
   {
     anahtar: 'kalite-durum', olay: 'Kalite kararı verilince', tur: 'kalite-durum', kopya: '1', basilacaklar: true, tekDokunus: 'basilacaklarda',
     ekranlar: [{ ad: 'Kalite Merkezi · Form belgesi', yol: '/kalite-merkezi' }],

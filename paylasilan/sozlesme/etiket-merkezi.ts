@@ -25,7 +25,8 @@ export const EN_COK_ADET = 500;
 // refakat-partisi: stoktaki refakat kartı (emir + lot, kart #127), refakat şablonuyla basılır. Emirden lotsuz kart basılmaz (Soru 587 a).
 // kalite-durum: stokun bakiye satırı (kalite durumu satırdadır, 1286 a); hatali-parca: Üretim Emirleri'nin hatalı parça kaydı (1285 a);
 // sevk-koli: Sevkiyat'ın müşteriye giden kalemi (1287 a).
-export const KAYIT_TURLERI = ['konum', 'raf', 'lot', 'istasyon', 'refakat-partisi', 'malzeme', 'mal-kabul', 'kalite-durum', 'hatali-parca', 'sevk-koli', 'teslim'] as const;
+// uretim-etiketi (4570): teslimsiz üretim etiketi; teslim şablonuyla basılır.
+export const KAYIT_TURLERI = ['konum', 'raf', 'lot', 'istasyon', 'refakat-partisi', 'malzeme', 'mal-kabul', 'kalite-durum', 'hatali-parca', 'sevk-koli', 'teslim', 'uretim-etiketi'] as const;
 export type KayitTuru = (typeof KAYIT_TURLERI)[number];
 export const EN_COK_KAYIT = 200;
 const kayitId = z.number().int().positive().max(2147483647);

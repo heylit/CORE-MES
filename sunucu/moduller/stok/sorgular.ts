@@ -84,7 +84,7 @@ export {
 export {
   type MalKabulSatirSuzgeci, MAL_KABUL_SATIRI_SIRALAMASI, malKabulSatiriSay, type MalKabulListeSatiriHam, malKabulListeSatirlari, type LotYeriHam, lotYerleri,
   type MalKabulTaslakHam, malKabulTaslagiOku, malKabulTaslagiAc, malKabulTaslagiGuncelle, malKabulTaslagiSil, iadeMalKabulleri,
-  type SiparisSatirKabuluHam, siparisSatirKabulleri,
+  type SiparisSatirKabuluHam, siparisSatirKabulleri, type SiparisBagiBekleyenHam, siparisBagiBekleyenler, siparisBagiYaz,
 } from './sorgular/kabul/sorgular.ts';
 export {
   type BaslangicKonumu, konumlarKodlarla, konumlarIdlerle, type BaslangicLotu, lotlarNoyla, gozBakiyeleri, tekrarBelgesi, baslangicKilidi, baslangicBelgesiAc,
@@ -100,3 +100,7 @@ export * from './sorgular/takim/sorgular.ts';
 export {
   FASON_DONUSU_ONEKI, FASON_GKK_ACIKLAMASI, type FasonGkkAnahtari, fasonGkkAnahtarlari, fasonGkkAdimKararlari, fasonGkkKararlari,
 } from './sorgular/fason-gkk/sorgular.ts';
+export {
+  type UretimEtiketiAnahtari, type UretimEtiketiHam, type AcikEtiketPayi, type UretimEtiketiYeni, uretimEtiketiSatiriniKilitle, uretimEtiketiKaynaktan,
+  uretimEtiketleriBul, sonUretimEtiketi, satirinAcikEtiketPaylari, konumunAcikEtiketPaylari, uretimEtiketiYaz, uretimEtiketiTeslimeBagla, teslimEtiketBaglari,
+} from './sorgular/uretim-etiketi/sorgular.ts';

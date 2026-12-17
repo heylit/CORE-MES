@@ -1266,7 +1266,7 @@ const adimliUclar = [
     govde: fasonGidisGovdesi,
     cevap: fasonHareketiCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => {
-      const { hareketId, tasinamayan } = await isEmri.fasonGidis(db, kullanici, parametre.id, parametre.isEmriId, govde.adet);
+      const { hareketId, tasinamayan } = await isEmri.fasonGidis(db, kullanici, parametre.id, parametre.isEmriId, govde.adet, govde.engelOnayi);
       return { emir: await isEmri.adimliAyrinti(db, parametre.id), hareketId, tasinamayan };
     },
   }),

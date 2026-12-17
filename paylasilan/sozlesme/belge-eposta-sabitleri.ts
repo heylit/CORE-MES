@@ -39,3 +39,5 @@ export const POSTA_HESAP_SONUCLARI = ['gonderildi', 'gonderilemedi'] as const;
 // e-postaya gider: ek toplamının yarısıyla sınırlı ki sipariş sayfası ve diğer ekler sığsın (yoksa her Sipariş Emri e-postası düşer).
 export const SARTNAME_EKI_AZAMI_BAYT = BELGE_EK_TOPLAM_EN_COK / 2;
 export const SARTNAME_EKI_AZAMI_SAYFA = 40;
+// 4581: Formlar'daki şartname metninin üst sınırı (karakter; beş sayfalık şartname ~16 000).
+export const SARTNAME_METNI_EN_COK = 40000;

@@ -99,3 +99,22 @@ export interface SiparisSatirKabuluHam { siparisSatirId: number; malKabulId: num
 export const siparisSatirKabulleri = (db: Db, satirIdler: readonly number[]): Promise<SiparisSatirKabuluHam[]> => db.sorgu(
   `SELECT s.siparis_satir_id AS "siparisSatirId", m.id AS "malKabulId", m.no AS "malKabulNo", s.parti_id AS "partiId", p.lot_no AS "lotNo"
      ${KAYNAK} WHERE s.siparis_satir_id = ANY($1::int[]) ORDER BY m.zaman, m.id, s.sira`, [[...satirIdler]]);
+
+// 4560 D3 (tur 2 a): hizmet siparişi olmadan yazılan fason dönüşü "Sipariş bağı bekliyor". Düzeltilmiş belgenin satırı beklemez (yerine
+// düzeltme belgesi geldi); liste ve bağlama aynı koşulu kullanır, yoksa aynı dönüş iki kez bağlanıp teslim ve maliyet iki kez yazılır.
+const BAG_BEKLIYOR = `s.fason_is_emri_id IS NOT NULL AND s.siparis_satir_id IS NULL
+  AND EXISTS (SELECT 1 FROM stok_mal_kabul b WHERE b.id = s.mal_kabul_id AND b.tur = 'satin_alma')
+  AND NOT EXISTS (SELECT 1 FROM stok_mal_kabul d WHERE d.duzeltilen_id = s.mal_kabul_id)`;
+export interface SiparisBagiBekleyenHam {
+  satirId: number; malKabulId: number; malKabulNo: string; zaman: string; malzemeId: number; miktar: string; isEmriId: number; konumId: number | null;
+}
+export const siparisBagiBekleyenler = (db: Db, satirId: number | null): Promise<SiparisBagiBekleyenHam[]> => db.sorgu(
+  `SELECT s.id AS "satirId", m.id AS "malKabulId", m.no AS "malKabulNo", ${zamanMetni('m.zaman')} AS zaman, s.malzeme_id AS "malzemeId",
+      s.sayilan_miktar::text AS miktar, s.fason_is_emri_id AS "isEmriId", s.konum_id AS "konumId"
+     FROM stok_mal_kabul_satiri s JOIN stok_mal_kabul m ON m.id = s.mal_kabul_id
+    WHERE ${BAG_BEKLIYOR} AND ($1::int IS NULL OR s.id = $1)
+    ORDER BY m.zaman, s.id LIMIT 500`, [satirId]);
+// Atomik: iki istek aynı satırı bağlarsa yalnız biri satır döndürür (ötekine 409).
+export const siparisBagiYaz = async (db: Db, satirId: number, siparisSatirId: number): Promise<boolean> =>
+  (await db.tek<{ id: number }>(
+    `UPDATE stok_mal_kabul_satiri s SET siparis_satir_id = $2 WHERE s.id = $1 AND ${BAG_BEKLIYOR} RETURNING s.id`, [satirId, siparisSatirId])) !== null;

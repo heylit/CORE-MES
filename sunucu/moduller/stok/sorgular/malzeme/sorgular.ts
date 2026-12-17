@@ -110,7 +110,7 @@ export async function ambalajlariYaz(db: Db, malzemeId: number, liste: { tur: st
 }
 
 // ---- Belge numarası ------------------------------------------------------------------------------------------------------------
-export type BelgeTablosu = 'stok_mal_kabul' | 'stok_fis' | 'stok_toplama' | 'stok_malzeme_istegi' | 'stok_teslim';
+export type BelgeTablosu = 'stok_mal_kabul' | 'stok_fis' | 'stok_toplama' | 'stok_malzeme_istegi' | 'stok_teslim' | 'stok_uretim_etiketi';
 export const belgeNoVarMi = async (db: Db, tablo: BelgeTablosu, no: string): Promise<boolean> =>
   (await db.tek(`SELECT 1 FROM ${tablo} WHERE no = $1`, [no])) !== null;
 
@@ -141,12 +141,12 @@ export const malKabulBul = (db: Db, id: number, kilit = false): Promise<MalKabul
   db.tek(`${MAL_KABUL_SECIMI} FROM stok_mal_kabul m WHERE m.id = $1${kilit ? ' FOR UPDATE OF m' : ''}`, [id]);
 export const malKabulSatiriYaz = async (db: Db, s: {
   malKabulId: number; sira: number; malzemeId: number; miktar: string; partiId: number | null; konumId: number | null; hareketId: number | null; siparisSatirId: number | null;
-  fasonCikisHareketId: number | null;
+  fasonCikisHareketId: number | null; fasonIsEmriId?: number | null;
 }): Promise<number> =>
   (await db.tek<{ id: number }>(
-    `INSERT INTO stok_mal_kabul_satiri (mal_kabul_id, sira, malzeme_id, sayilan_miktar, parti_id, konum_id, hareket_id, siparis_satir_id, fason_cikis_hareket_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-    [s.malKabulId, s.sira, s.malzemeId, s.miktar, s.partiId, s.konumId, s.hareketId, s.siparisSatirId, s.fasonCikisHareketId],
+    `INSERT INTO stok_mal_kabul_satiri (mal_kabul_id, sira, malzeme_id, sayilan_miktar, parti_id, konum_id, hareket_id, siparis_satir_id, fason_cikis_hareket_id, fason_is_emri_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+    [s.malKabulId, s.sira, s.malzemeId, s.miktar, s.partiId, s.konumId, s.hareketId, s.siparisSatirId, s.fasonCikisHareketId, s.fasonIsEmriId ?? null],
   ))!.id;
 export interface MalKabulSatirHam {
   id: number; siparisSatirId: number | null; sira: number; malzemeId: number; sayilanMiktar: string; partiId: number | null; lotNo: string | null; tedarikciPartiNo: string | null; dokumNo: string | null; partiEmirId: number | null;

@@ -45,6 +45,9 @@ export interface SahteSmartes {
   // Kabul edilen WorkOrdersCreateUpdate çağrıları iş emri numarasıyla (son hali); isleyici verilmemişse WorkordersList bunları süreleriyle
   // döner (SmartES'teki iş emri). Testte süre elle değiştirilebilir.
   isEmirleri: Map<string, Record<string, string>>;
+  // 4584: SmartES stok kartları (stok no -> kimlik, açıklama). İş emri gönderimi bilinmeyen stoğu açar (gerçek servis gibi); isleyici
+  // verilmemişse StocksList bunları döner, WorkordersList satırı STOCK_ID ve "kod - açıklama" biçimli STOCK_INFORMATION taşır.
+  stoklar: Map<string, { id: number; aciklama: string }>;
   kapat(): Promise<void>;
 }
 
@@ -114,7 +117,7 @@ export function faultMetni(ileti: string): string {
 export async function sahteSmartesAc(): Promise<SahteSmartes> {
   const bekleyenler = new Set<ServerResponse>();
   const sahte: SahteSmartes = {
-    adres: '', cagrilar: [], isleyiciler: new Map(), kapat: async () => {}, getIstekleri: 0, cagriOncesi: null, isEmirleri: new Map(),
+    adres: '', cagrilar: [], isleyiciler: new Map(), kapat: async () => {}, getIstekleri: 0, cagriOncesi: null, isEmirleri: new Map(), stoklar: new Map(),
     wsdlParametreleri: {
       ...Object.fromEntries(kodParametreleri()), ...SERVIS_OKUMA_ADLARI, [IS_EMRI_METODU]: SERVIS_IS_EMRI_ADLARI, [NUMARA_METODU]: SERVIS_NUMARA_ADLARI,
     },
@@ -158,15 +161,25 @@ export async function sahteSmartesAc(): Promise<SahteSmartes> {
       };
       sahte.cagrilar.push(cagri);
       if (sahte.cagriOncesi !== null) await sahte.cagriOncesi(cagri);
+      const stokNo = parametreler['StockNo'];
+      if ((metot === 'WorkOrdersCreateUpdate' || metot === 'StockCreateUpdate') && stokNo && !sahte.stoklar.has(stokNo)) {
+        sahte.stoklar.set(stokNo, { id: sahte.stoklar.size + 1, aciklama: parametreler['StockDescription'] ?? '' });
+      }
+      const stokBilgisi = (no: string): Record<string, string> => {
+        const s = sahte.stoklar.get(no);
+        return { STOCK_ID: s === undefined ? '' : String(s.id), STOCK_INFORMATION: s === undefined || s.aciklama === '' ? no : `${no} - ${s.aciklama}` };
+      };
       const isleyici = sahte.isleyiciler.get(metot);
       const sonuc = isleyici?.(parametreler, cagri)
         ?? (metot === 'WorkordersList'
           ? { tur: 'tablo' as const, satirlar: [...sahte.isEmirleri.entries()].map(([no, p]) => ({
-            ID: p['ID'] ?? '', WORKORDER_NO: no, TRACKING_NO: p['TrackingNo'] ?? '', STOCK_INFORMATION: p['StockNo'] ?? '',
+            ID: p['ID'] ?? '', WORKORDER_NO: no, TRACKING_NO: p['TrackingNo'] ?? '', ...stokBilgisi(p['StockNo'] ?? ''),
             WORKSTATION_INFORMATION: p['WorkstationCode'] ?? '', OPERATION_INFORMATION: p['OperationCode'] ?? '',
             ESTIMATED_PREPARATION_TIME: p['EstimatedPreparationTime'] ?? '', ESTIMATED_RUN_TIME: p['EstimatedRunTime'] ?? '',
             ESTIMATED_RESET_TIME: p['EstimatedResetTime'] ?? '' })) }
-          : { tur: 'skaler' as const, etkilenen: 1 });
+          : metot === 'StocksList'
+            ? { tur: 'tablo' as const, satirlar: [...sahte.stoklar.entries()].map(([no, s]) => ({ ID: String(s.id), STOCK_NO: no, STOCK_DESCRIPTION: s.aciklama })) }
+            : { tur: 'skaler' as const, etkilenen: 1 });
       // Numara çevirme: WorkOrderNo ile bulunan iş emri yeni numarayı ve ERP kimliğini alır (sahte servisin kaydı numarayla anahtarlıdır).
       if (metot === NUMARA_METODU && sonuc.tur === 'skaler' && !sonuc.hata) {
         const eskiNo = parametreler['WorkOrderNo'];

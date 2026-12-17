@@ -25,6 +25,7 @@ describe('etiket-merkezi: yalnız basma işlemi olan kişi (gerçek PostgreSQL)'
   const o = (): TestVeritabani => { if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ayarları).'); return ortam; };
   let teslimId = 0;
   let yaziciId = 0;
+  let uretimEtiketiId = 0;
 
   const yaz = (kim: string, url: string, payload: object) =>
     app.inject({ method: 'POST', url: `/api${url}`, headers: { cookie: cerez.get(kim) ?? '', [ISTEK_KIMLIGI_BASLIGI]: randomUUID() }, payload });
@@ -58,6 +59,14 @@ describe('etiket-merkezi: yalnız basma işlemi olan kişi (gerçek PostgreSQL)'
     teslimId = (await ortam.sahip.tek<{ id: number }>(
       `INSERT INTO stok_teslim (no, kaynak_kimligi, malzeme_id, miktar, kaynak_konum_id, hedef_konum_id, gonderen_kisi_id, gonderim, durum)
        VALUES ('TS-900001', 'orn-edb-1', $1, 4, $2, $3, $4, '2026-10-14T08:00:00Z', 'yolda') RETURNING id`, [malzeme, kabul, hedef, yoneticiId]))!.id;
+    // 4570: teslimsiz üretim etiketi kaydı (fason hedefli); basılan değerler yalnız bu satırdan kurulur.
+    const ist = (await ortam.sahip.tek<{ id: number }>(
+      "WITH m AS (INSERT INTO is_merkezi (kod, ad) VALUES ('EDB-IM', 'Deneme') RETURNING id) INSERT INTO istasyon (kod, ad, is_merkezi_id, aktif) SELECT 'EDB-IS', 'ORN-Torna 1', id, true FROM m RETURNING id"))!.id;
+    const emir = (await ortam.sahip.tek<{ id: number }>(
+      "INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id) VALUES ('ORN-P1', 'Deneme', 10, $1, $2) RETURNING id", [ist, yoneticiId]))!.id;
+    uretimEtiketiId = (await ortam.sahip.tek<{ id: number }>(
+      `INSERT INTO stok_uretim_etiketi (no, kaynak_kimligi, konum_id, malzeme_id, uretim_emri_id, cikis_op_no, hedef_op_no, hedef_ad, fason, miktar, kisi_id)
+       VALUES ('ET-900001', 'orn-edb-ue-1', $1, $2, $3, 20, 30, 'ORN-Isıl işlem', true, 7, $4) RETURNING id`, [hedef, malzeme, emir, yoneticiId]))!.id;
     yaziciId = (await ortam.sahip.tek<{ id: number }>(
       "INSERT INTO etiket_merkezi_yazici (ad, dil, dpi, baglanti, adres, degistiren_kisi_id) VALUES ('ORN-DOSYA', 'pplb', 203, 'dosya', NULL, $1) RETURNING id", [yoneticiId]))!.id;
   });
@@ -70,6 +79,19 @@ describe('etiket-merkezi: yalnız basma işlemi olan kişi (gerçek PostgreSQL)'
     assert.equal(ind.statusCode, 200, ind.body);
     const at = await yaz('dar', '/etiket-merkezi/bekleyenler/atla', { tur: 'teslim', idler: [teslimId] });
     assert.equal(at.statusCode, 200, at.body);
+  });
+
+  test('4570 üretim etiketi: yalnız basma işlemi olan kişi var olan kaydı basar, kayıt açamaz; basılan hedef kayıttan', async () => {
+    const yd = await yaz('dar', '/etiket-merkezi/sablonlar/teslim-100x50/yazdir', { adet: 1, kayit: { tur: 'uretim-etiketi', idler: [uretimEtiketiId] } });
+    assert.equal(yd.statusCode, 200, yd.body);
+    assert.match(yd.body, /FASON · OP 30/);
+    assert.match(yd.body, /OP 20 · /);
+    assert.match(yd.body, /"satirlar":\["7"\]/, 'adet kayıttan');
+    assert.match(yd.body, /ORN-Isıl işlem/);
+    assert.match(yd.body, /ET-900001/);
+    const ac = await yaz('dar', '/stok/uretim-etiketleri', { istasyonId: 1, malzemeId: 1, partiId: null, statuId: null, uretimEmriId: 1, kaynakKimligi: 'orn-dar-1' });
+    assert.equal(ac.statusCode, 403, ac.body);
+    assert.equal((await app.inject({ method: 'GET', url: '/api/etiket-merkezi/bekleyenler', headers: { cookie: cerez.get('dar') ?? '' } })).statusCode, 403);
   });
 
   test('başka kayıt türü ve kayıtsız deneme: bas, indir, yazdır ve atla 403; okuması olan aynı istekte 403 almaz', async () => {

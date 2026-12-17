@@ -18,7 +18,7 @@ import * as sorgular from '../sorgular.ts';
 import { anaDepo } from './depo.ts';
 import { dusumDenetle, kaliteDegistir, tersCevir } from './hareket.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
-import { aktifKonum, belgeNo, korumali, bakiyeDegistir, siraliKilitle, kilitliEksik, kilitliOlan, hareket, teslimYaz } from './ortak.ts';
+import { aktifKonum, belgeNo, korumali, bakiyeDegistir, siraliKilitle, kilitliEksik, kilitliOlan, hareket, teslimYaz, uretimPartisi } from './ortak.ts';
 import { istasyonKonumuBul } from './teslim.ts';
 import { teslimiKapat, yoldaGoreviniKapat, kartOnce, adimStatusu, adimCiktisi, adimBilgisi, adimTasinani, dalliTasima, adimPlaniKur, uretimAdiminiYaz, rezerveDegistir } from './uretim.ts';
 
@@ -330,6 +330,22 @@ async function yariParcayiTasi(
   }
   return { tasinan: d.miktar - kalan, sonHareketId };
 }
+// 4560: gidişin istasyonda bulunmayan kısmı onaylı eksiyle taşınır (kaynak eksiye düşer, hedef artar). Kalite serbesttir: sayım girişi ve
+// dönüşün aradığı bakiye serbesttir.
+async function onayliEksiGidis(
+  db: Db, kisiId: number, p: YariParca, d: { uretimEmriId: number; kaynak: number; hedef: number; miktar: bigint; aciklama: string },
+): Promise<void> {
+  const partiId = p.emirPartisi ? await uretimPartisi(db, { malzemeId: p.malzemeId, uretimEmriId: d.uretimEmriId, refakatPartisiId: null, kisiId }) : null;
+  const anahtar = { malzemeId: p.malzemeId, partiId, statuId: p.statuId, kaliteDurumu: 'serbest' as const };
+  await siraliKilitle(db, { ...anahtar, konumId: d.kaynak }, { ...anahtar, konumId: d.hedef });
+  await sorgular.hareketYaz(db, hareket({
+    tur: 'transfer', malzemeId: p.malzemeId, miktar: bindenMetin(d.miktar), kisiId, partiId, partiSecimi: partiId === null ? null : 'kisi', kaynakKonumId: d.kaynak,
+    hedefKonumId: d.hedef, kaynakStatuId: p.statuId, hedefStatuId: p.statuId, kaynakKaliteDurumu: 'serbest', hedefKaliteDurumu: 'serbest', uretimEmriId: d.uretimEmriId,
+    aciklama: d.aciklama, onayliEksi: true,
+  }));
+  await bakiyeDegistir(db, { ...anahtar, konumId: d.kaynak, fark: -d.miktar });
+  await bakiyeDegistir(db, { ...anahtar, konumId: d.hedef, fark: d.miktar, ilkGiris: new Date().toISOString() });
+}
 // Yarı parçanın hurdası firmadan fire çıkışıyla düşer; olmayan düşülmez.
 async function yariParcayiDus(db: Db, kisiId: number, p: YariParca, d: { uretimEmriId: number; konumlar: number[]; miktar: bigint; aciklama: string }): Promise<void> {
   let kalan = d.miktar;
@@ -426,6 +442,15 @@ export async function fasonHareketiYansit(db: Db, olay: FasonHareketiOlayi): Pro
       : emirParcasiniTasi(db, olay.kisiId, { malzemeId, uretimEmriId: h.uretimEmriId, kaynak, hedef, miktar: BigInt(h.adet) * 1000n, aciklama })));
     // 4000: taşınan stok miktarı adede çevrilir; eksik adet gidişi yazan uca döner.
     olay.tasinamayan = h.adet - tasinanAdet(tasinan, h.adet, yari ? yari.birim : '1');
+    // 4560 (karar 17.12 madde 3, Risk tur 1): onaylı aşımda önceki adımda sayılmamış parça istasyonda onaylı eksiye düşer, firmaya tam adet
+    // gider. Anahtar dönüşün ve önceki adımın kartsız sayımının okuduğu anahtardır (emrin partisi; tedarikçi partili yarı parçada partisiz):
+    // önceki adım sonradan sayılınca giriş eksiyi kapatır, dönüş firmada parçayı bulur.
+    const eksi = Math.min(olay.tasinamayan, olay.asimEksi ?? 0);
+    if (eksi > 0) {
+      const p = yari ?? { malzemeId, statuId: null, emirPartisi: true, birim: '1' };
+      await korumali(() => onayliEksiGidis(db, olay.kisiId, p, { uretimEmriId: h.uretimEmriId, kaynak, hedef, miktar: adetMiktari(BigInt(eksi) * 1000n, p.birim), aciklama }));
+      olay.tasinamayan -= eksi;
+    }
     return;
   }
   const konumlar = await firmaKonumlari(db, h.firmaId);

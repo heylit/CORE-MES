@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import '../../../ortak/arayuz/index.ts';
-import { ApiHatasi } from '../../../ortak/veri/api.ts';
+import { api, ApiHatasi } from '../../../ortak/veri/api.ts';
 import * as aktarim from '../../../ortak/veri/dosya-aktarimi.ts';
 import { BelgePenceresi } from './BelgePenceresi.tsx';
 import * as docs from '../merkez/docs.ts';
@@ -12,8 +12,8 @@ import * as docs from '../merkez/docs.ts';
 // 4418 D5/D6 ortak belge penceresi: html yokken kapalı; Yazdır tarayıcının yazdırma yoluna belgenin kendisini verir.
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 // Sipariş Emri penceresi yüklü şartnameyi okur (4441 referans 2b): sorgu istemcisi ve sahte cevapla çizilir.
-const sartnameli = (ui: ReactElement, dosya: unknown = null) => {
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ dosya }), { status: 200, headers: { 'content-type': 'application/json' } })));
+const sartnameli = (ui: ReactElement, dosya: unknown = null, form: unknown = null) => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ dosya, form }), { status: 200, headers: { 'content-type': 'application/json' } })));
   const q = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(<QueryClientProvider client={q}><MemoryRouter>{ui}</MemoryRouter></QueryClientProvider>);
 };
@@ -72,15 +72,32 @@ describe('BelgePenceresi', () => {
     expect(bas).not.toHaveBeenCalled();
   });
 
+  // 4517 a: indirilen PDF talebin Ortak Dosyalar klasörüne de yazılır (ayrı komut, istek kimliğiyle); komut hatası indirmeyi bozmaz.
+  it('PDF inince Ortak Dosyalar kaydet komutu firmayla çağrılır; komut hata verse de dosya iner, pencerede hata yok', async () => {
+    vi.spyOn(aktarim, 'ikiliOku').mockResolvedValue(new Uint8Array([37, 80, 68, 70]));
+    const kaydet = vi.spyOn(aktarim, 'kaydet').mockImplementation(() => undefined);
+    const post = vi.spyOn(api, 'post').mockRejectedValue(new ApiHatasi(500, { kod: 'SUNUCU', mesaj: 'ORN' }));
+    render(<BelgePenceresi baslik="ORN belge" html={{ html: KAGIT, pdf: PDF }} kapat={() => undefined} />);
+    fireEvent.click(screen.getByRole('button', { name: /Yazdır \/ PDF/ }));
+    await waitFor(() => { expect(post).toHaveBeenCalledOnce(); });
+    const [yol, govde, secenek] = post.mock.calls[0] ?? [];
+    expect([yol, govde]).toEqual(['/satin-alma-talepleri/ORN-talep-1/belgeler/teklif-talebi/ortak-dosyaya-kaydet', { firmaId: 7 }]);
+    expect((secenek as { istekKimligi?: string } | undefined)?.istekKimligi).toMatch(/^[0-9a-f-]{36}$/);
+    expect(kaydet).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('PDF alınamazsa pencerede hata görünür, dosya kaydedilmez ve kâğıt tarayıcıya basılmaz', async () => {
     const bas = vi.spyOn(docs, 'printDoc').mockImplementation(() => undefined);
     vi.spyOn(aktarim, 'ikiliOku').mockRejectedValue(new ApiHatasi(403, { kod: 'YETKI_YOK', mesaj: 'ORN yetki iletisi' }));
+    const post = vi.spyOn(api, 'post');
     const kaydet = vi.spyOn(aktarim, 'kaydet').mockImplementation(() => undefined);
     const yazdirildi = vi.fn();
     sartnameli(<BelgePenceresi baslik="ORN belge" html={{ html: KAGIT, pdf: { ...PDF, tur: 'siparis-emri', no: 'ORN-SIP-1' } }} kapat={() => undefined} yazdirildi={yazdirildi} />);
     fireEvent.click(screen.getByRole('button', { name: /Yazdır \/ PDF/ }));
     expect((await screen.findByRole('alert')).textContent).toContain('ORN yetki iletisi');
     expect(kaydet).not.toHaveBeenCalled();
+    expect(post).not.toHaveBeenCalled();
     // 4450 (T11): PDF alınamazsa "soruldu" yazılmaz.
     expect(yazdirildi).not.toHaveBeenCalled();
     expect(bas).not.toHaveBeenCalled();
@@ -110,6 +127,16 @@ describe('BelgePenceresi', () => {
     fireEvent.click(kutu);
     fireEvent.click(screen.getByRole('button', { name: /Yazdır \/ PDF/ }));
     await waitFor(() => { expect(oku).toHaveBeenLastCalledWith('/satin-alma-talepleri/ORN-talep-1/belgeler/siparis-emri/pdf?firmaId=7&sartname=hayir'); });
+  });
+
+  // 4581: Formlar'da şartname metni yazılmışsa basılan şartname formudur; seçim onun adını ve sayfa sayısını gösterir (yüklü PDF'in değil).
+  it('Sipariş Emri: şartname formu varken seçim formu gösterir (yüklü PDF yerine)', async () => {
+    const dosya = { ozet: 'a'.repeat(64), ad: 'ORN Genel Şartname.pdf', boyut: 2048, zaman: '2026-12-13T10:00:00.000Z', sayfa: 3, tur: 'pdf', belgeTuru: null, ekleyenId: 1 };
+    sartnameli(<BelgePenceresi baslik="ORN belge" html={{ html: KAGIT, pdf: { ...PDF, tur: 'siparis-emri', no: 'ORN-SIP-1' } }} kapat={() => undefined} />, dosya,
+      { ad: 'GENEL SATINALMA ŞARTNAMESİ', sayfa: 5, boyut: 4096 });
+    const kutu = await screen.findByRole('checkbox', { name: /Şartnameyi ekle: GENEL SATINALMA ŞARTNAMESİ \(5 sayfa/ });
+    expect((kutu as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByRole('checkbox', { name: /ORN Genel Şartname\.pdf/ })).toBeNull();
   });
 
   it('Sipariş Emri: şartname yüklü değilse kutu pasif, Formlar ayarına bağlantı var; teklif formunda seçim yok', async () => {

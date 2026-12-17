@@ -15,6 +15,8 @@ export function basilanTeslimleriSifirla(): void { kendiliginden.clear(); }
 export const cevaptakiTeslimler = (c: Pick<TeslimCevabi, 'teslim' | 'ekTeslimler'>): Teslim[] => [c.teslim, ...(c.ekTeslimler ?? [])];
 
 const BEKLIYOR = "etiket Basılacaklar'da";
+const binde = (m: string): number => Math.round(Number(m) * 1000);
+const tamamiEtiketli = (t: Teslim): boolean => (t.uretimEtiketleri ?? []).reduce((s, e) => s + binde(e.miktar), 0) >= binde(t.miktar);
 
 // Döner: teslimleri bas ve tek bildirimi ver. Bildirim 360 genişlikte kısa kalır (Arayüz tur 3). Toplu gönderim kendi sayısını `on`,
 // kalan satırları `son` ile aynı iletiye ekler; `hata` iletiyi hata tonunda verir.
@@ -30,8 +32,17 @@ export function useTeslimEtiketi(): (teslimler: readonly Teslim[], ileti?: Tesli
     const nolar = teslimler.map((t) => t.no).join(', ');
     // Çekme ve bırakma teslimi hemen kapatır; gönderim yolda açar.
     const ad = teslimler.every((t) => t.durum !== 'yolda') ? 'Teslim kaydedildi' : 'Teslim açıldı';
+    // 4570: tamamı teslimsiz üretim etiketiyle etiketli teslim yeniden basılmaz; ileti var olan etiketi söyler. Kısmen etiketlinin
+    // etiketi yalnız etiketsiz kısmın adedini taşır (sunucu).
+    const etiketli = teslimler.filter(tamamiEtiketli);
+    const basilacak = teslimler.filter((t) => !tamamiEtiketli(t));
+    if (basilacak.length === 0) {
+      const etiketNolari = [...new Set(etiketli.flatMap((t) => (t.uretimEtiketleri ?? []).map((e) => e.no)))].join(', ');
+      bildir(hata ? 'hata' : 'tamam', metin(`${ad} · ${nolar}; etiketi basılı (${etiketNolari}), yeni etiket gerekmez.`));
+      return;
+    }
     if (basim.yazici !== null) {
-      const yeni = [...new Set(teslimler.map((t) => t.id))].filter((id) => !kendiliginden.has(id));
+      const yeni = [...new Set(basilacak.map((t) => t.id))].filter((id) => !kendiliginden.has(id));
       for (const id of yeni) kendiliginden.add(id);
       if (yeni.length > 0) basim.bas(yeni);
       bildir(hata ? 'hata' : 'tamam', metin(`${yeni.length > 0 ? 'Etiket basıldı' : ad} · ${nolar}`));
@@ -41,10 +52,10 @@ export function useTeslimEtiketi(): (teslimler: readonly Teslim[], ileti?: Tesli
     // Hemen kapanan teslimde (çekme, bırakma) etiket yalnız yazıcı varsa çıkar; yoksa ileti ekranın kendi iletisidir.
     if (ad === 'Teslim kaydedildi') { bildir(hata ? 'hata' : 'tamam', on !== '' || son !== '' ? metin('') : `${ad} · ${nolar}`); return; }
     const neden = basim.eksik === 'yetki' ? 'basma izni yok' : 'bu cihazda yazıcı seçili değil';
-    const bekler = teslimler.some((t) => t.durum === 'yolda' && t.hedef.istasyonId !== null);
+    const bekler = basilacak.some((t) => t.durum === 'yolda' && t.hedef.istasyonId !== null);
     bildir(hata ? 'hata' : 'uyari', metin(`${ad} · ${nolar}; ${bekler ? BEKLIYOR : 'etiket basılamadı'} (${neden}).`),
       bekler && merkez && git !== null
-        ? { eylem: { etiket: 'Etiketlere git', yap: () => { void git(`/etiket-merkezi?tur=teslim&id=${teslimler.map((t) => t.id).join(',')}`); } } }
+        ? { eylem: { etiket: 'Etiketlere git', yap: () => { void git(`/etiket-merkezi?tur=teslim&id=${basilacak.map((t) => t.id).join(',')}`); } } }
         : undefined);
   };
 }

@@ -7,9 +7,8 @@ import type { PurchaseRequest } from '../merkez/tipler.ts';
 import { bosBantAyarlari } from '../merkez/belge-pdf.ts';
 import { BelgePenceresi } from './BelgePenceresi.tsx';
 
-// 4441 a madde 6-7 ve D9 (kullanıcı 17:31Z madde 2, karar 4462 b): Teklif Talep Formu önce "Teklif detayları" ön formuyla, kâğıdın
-// yanında açılır; kalem bilgisi (istenen teslim, forma özel açıklama) orada kaydedilir ve kâğıt yenilenir, "Formu göster" yalnız kâğıda
-// geçer. Kilitli talepte ön form yoktur, kâğıt açılır.
+// 4551 a (kart 08:05Z): Teklif Talep Formu kâğıdın yanında düzenleme paneliyle açılır. Tek Kaydet panelin bütün değişikliğini (kalemler
+// dahil) talep için saklar; yazılan kısa beklemeyle kâğıda yansır; kilitli talepte panel salt okunur; "Ayardaki metne dön" ayarı getirir.
 const TALEP = 'ORN-talep-441';
 const talep = (status: PurchaseRequest['status']) => ({
   id: TALEP, no: 'ST-ORN-1', rfqNo: 'RFQ-ORN-1', title: 'ORN mil', status, needDate: '2026-12-30',
@@ -20,116 +19,155 @@ const talep = (status: PurchaseRequest['status']) => ({
   ],
 }) as unknown as PurchaseRequest;
 const BELGE = { html: '<div class="doc doc-istek doc-ekf"><b>ORN kâğıt</b></div>', pdf: null, formTalepId: TALEP };
-const ac = () => render(<MemoryRouter><BildirimSaglayici><BelgePenceresi baslik="Teklif Talep Formu" html={BELGE} kapat={() => undefined} /></BildirimSaglayici></MemoryRouter>);
-
-afterEach(() => { cleanup(); vi.restoreAllMocks(); delete S.requests[TALEP]; });
-
-describe('Teklif Talep Formu: Teklif detayları ön formu', () => {
-  const ozellik = (html: typeof BELGE | null, eposta?: () => void) => (
-    <MemoryRouter><BildirimSaglayici><BelgePenceresi baslik="Teklif Talep Formu" html={html} kapat={() => undefined} {...(eposta ? { eposta } : {})} /></BildirimSaglayici></MemoryRouter>
-  );
-  it('önce ön form kâğıdın yanında (E-posta ve Yazdır yok); Formu göster yalnız kâğıda geçer, Teklif detayları geri döner; yeniden açılınca ön form; formTalepId yoksa ön form yok', async () => {
-    S.requests[TALEP] = talep('rfq');
-    const { rerender, unmount } = render(ozellik(BELGE, () => undefined));
-    const panel = screen.getByRole('form', { name: 'Teklif detayları' });
-    expect(within(panel).getByText('RFQ-ORN-1 · ORN mil')).toBeTruthy();
-    expect(within(panel).getAllByLabelText('İstenen teslim').map((x) => (x as HTMLInputElement).value)).toEqual(['2026-12-20', '']);
-    expect(screen.getByText('ORN kâğıt')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'E-posta' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Yazdır / PDF' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Formu göster' }));
-    await waitFor(() => { expect(screen.getByText('ORN kâğıt')).toBeTruthy(); });
-    expect(screen.queryByRole('form', { name: 'Teklif detayları' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'E-posta' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Yazdır / PDF' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Teklif detayları' }));
-    expect(screen.getByRole('form', { name: 'Teklif detayları' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Formu göster' }));
-    await waitFor(() => { expect(screen.queryByRole('form', { name: 'Teklif detayları' })).toBeNull(); });
-    rerender(ozellik(null));
-    rerender(ozellik(BELGE));
-    expect(screen.getByRole('form', { name: 'Teklif detayları' })).toBeTruthy();
-    unmount();
-    render(ozellik({ ...BELGE, formTalepId: undefined } as unknown as typeof BELGE));
-    expect(screen.getByText('ORN kâğıt')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Teklif detayları' })).toBeNull();
-  });
-
-  it('sunucu belgesinde ön form tedarikçiyi ve o firmanın son teklif tarihini gösterir', () => {
-    S.requests[TALEP] = talep('rfq');
-    S.suppliers['7'] = { id: '7', name: 'ORN Tedarik A' } as unknown as (typeof S.suppliers)[string];
-    try {
-      render(ozellik({ ...BELGE, pdf: { tur: 'teklif-talebi', talepId: TALEP, firmaId: 7, no: 'RFQ-ORN-1' } } as unknown as typeof BELGE));
-      const ozet = screen.getByRole('form', { name: 'Teklif detayları' }).querySelector('dl')!;
-      expect([...ozet.querySelectorAll('dd')].map((d) => d.textContent)).toEqual(['RFQ-ORN-1 · ORN mil', 'ORN Tedarik A', '19.12.2026']);
-      // Test bakışı (D9): iki firmaya istenmiş talepte her firmanın ön formu kendi son tarihini gösterir (ilk satırı değil).
-      cleanup();
-      S.requests[TALEP] = { ...talep('rfq'), rfqs: [{ supplierId: '7', sentAt: '2026-12-10', dueDate: '2026-12-19' }, { supplierId: '8', sentAt: '2026-12-11', dueDate: '2026-12-23' }] };
-      S.suppliers['8'] = { id: '8', name: 'ORN Tedarik B' } as unknown as (typeof S.suppliers)[string];
-      render(ozellik({ ...BELGE, pdf: { tur: 'teklif-talebi', talepId: TALEP, firmaId: 8, no: 'RFQ-ORN-1' } } as unknown as typeof BELGE));
-      const ozetB = screen.getByRole('form', { name: 'Teklif detayları' }).querySelector('dl')!;
-      expect([...ozetB.querySelectorAll('dd')].map((d) => d.textContent)).toEqual(['RFQ-ORN-1 · ORN mil', 'ORN Tedarik B', '23.12.2026']);
-    } finally {
-      delete S.suppliers['7'];
-      delete S.suppliers['8'];
+const AYAR = { giris: 'ORN ayar girişi', kapanis: 'ORN ayar kapanışı', alt: 'ORN alt', genelSartlar: ['ORN şart 1', 'ORN şart 2'] };
+const KAGIT = {
+  kagit: { belgeAdi: 'TEKLİF TALEP FORMU', baslik: 'ORN', bant: { dokNo: '', revTarihi: '', revNo: '', gizlilik: '', uyari: '' }, kunye: [], giris: [],
+    sutunlar: [], satirlar: [], toplamEtiketSutunu: 0, toplamlar: [], alt: [], devamAlt: '' },
+  logo: null,
+};
+interface Istek { adres: string; yontem: string; govde: unknown }
+// Sunucu: kâğıt her istekte kayıtlı metni (ya da taslağı) döner; kayıt ucu sürümü artırır ya da verilen durumla reddeder.
+function sunucu(ilk: { giris?: string; formSurum?: number | null } = {}, kayitDurumu = 200) {
+  const istekler: Istek[] = [];
+  let kayitli = { ...AYAR, sonTarih: '2026-12-19', giris: ilk.giris ?? AYAR.giris };
+  let surum = ilk.formSurum ?? null;
+  vi.stubGlobal('fetch', vi.fn(async (adres: string, init?: RequestInit) => {
+    const yontem = init?.method ?? 'GET';
+    const govde = typeof init?.body === 'string' ? JSON.parse(init.body) as unknown : null;
+    istekler.push({ adres, yontem, govde });
+    if (adres.includes('/teklif-formu')) {
+      if (kayitDurumu !== 200) return new Response(JSON.stringify({ kod: 'CAKISMA', mesaj: 'ORN form başkası tarafından değişti.' }), { status: kayitDurumu });
+      const g = govde as { giris: string };
+      kayitli = { ...kayitli, giris: g.giris };
+      surum = (surum ?? 0) + 1;
+      return new Response(JSON.stringify({ formSurum: surum }), { status: 200 });
     }
+    if (adres.includes('/kagit')) {
+      const taslak = new URL(adres, 'http://orn').searchParams.get('taslak');
+      const metinler = { ...kayitli, ...(taslak ? JSON.parse(taslak) as object : {}) };
+      return new Response(JSON.stringify({ ...KAGIT, metinler, ayarMetinleri: AYAR, formSurum: surum }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ kod: 'BULUNAMADI', mesaj: 'ORN' }), { status: 404 });
+  }));
+  return istekler;
+}
+const kagitlar = (l: Istek[]) => l.filter((x) => x.adres.includes('/kagit'));
+const ac = (firmaId: number | null = 7) => render(<MemoryRouter><BildirimSaglayici><BelgePenceresi baslik="Teklif Talep Formu" kapat={() => undefined}
+  html={{ ...BELGE, pdf: { tur: 'teklif-talebi', talepId: TALEP, firmaId, no: 'RFQ-ORN-1' } } as unknown as typeof BELGE} /></BildirimSaglayici></MemoryRouter>);
+const panel = () => screen.getByRole('region', { name: 'Formu düzenle' });
+const durum = () => within(panel()).getByRole('status');
+
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); delete S.requests[TALEP]; });
+
+describe('Teklif Talep Formu: yan düzenleme paneli (4551 a)', () => {
+  it('panel kâğıttaki metinlerle dolar; yazılan kâğıda taslakla yansır; tek Kaydet metni talebe yazar ve "Kaydedildi" der', async () => {
+    S.requests[TALEP] = talep('rfq');
+    const l = sunucu();
+    ac();
+    const giris = await within(await waitFor(panel)).findByLabelText('Giriş metni');
+    await waitFor(() => { expect((giris as HTMLTextAreaElement).value).toBe(AYAR.giris); });
+    expect((within(panel()).getByLabelText('Son teklif tarihi (bu tedarikçi)') as HTMLInputElement).value).toBe('2026-12-19');
+    const kaydet = within(panel()).getByRole('button', { name: 'Kaydet' });
+    expect((kaydet as HTMLButtonElement).disabled).toBe(true);
+    expect(durum().getAttribute('data-durum')).toBe('bos');
+    // E-posta ve Yazdır panelle birlikte durur (eski "Formu göster" adımı yok).
+    expect(screen.queryByRole('button', { name: 'Formu göster' })).toBeNull();
+    fireEvent.change(giris, { target: { value: 'ORN yeni giriş' } });
+    expect(durum().getAttribute('data-durum')).toBe('degisti');
+    await waitFor(() => { expect(kagitlar(l).some((x) => x.adres.includes('taslak='))).toBe(true); }, { timeout: 2000 });
+    fireEvent.click(kaydet);
+    await waitFor(() => { expect(durum().textContent).toBe('Kaydedildi.'); });
+    const post = l.find((x) => x.adres.includes('/teklif-formu'))!;
+    expect(post.yontem).toBe('POST');
+    expect(post.adres).toContain(`/satin-alma-talepleri/${TALEP}/teklif-formu`);
+    expect(post.govde).toMatchObject({ firmaId: 7, formSurum: null, giris: 'ORN yeni giriş', kapanis: AYAR.kapanis, alt: AYAR.alt, genelSartlar: AYAR.genelSartlar });
+    expect(post.govde).not.toHaveProperty('sonTarih');
+    // Kayıttan sonra kâğıt taslaksız yeniden istenir ve kaydı basar.
+    await waitFor(() => { expect(kagitlar(l).at(-1)!.adres.includes('taslak=')).toBe(false); });
+    expect((within(panel()).getByLabelText('Giriş metni') as HTMLTextAreaElement).value).toBe('ORN yeni giriş');
   });
 
-  it('Test 22: değişmeyen formda Kaydet pasif; değişen kalemler gönderilir (boş tarih null, açıklama kırpılır); "Formu göster" önce kaydedip kâğıda geçer, kayıt olmazsa ön formda kalır', async () => {
-    S.requests[TALEP] = talep('eval');
-    const yaz = vi.spyOn(backend, 'formKalemleriYaz').mockResolvedValueOnce(false).mockResolvedValue(true);
+  it('genel formda son tarih genel form tarihi olarak gider; ayardaki metne dön ayarı getirir', async () => {
+    S.requests[TALEP] = talep('rfq');
+    const l = sunucu({ giris: 'ORN kayıtlı giriş', formSurum: 3 });
+    ac(null);
+    const giris = await within(await waitFor(panel)).findByLabelText('Giriş metni');
+    await waitFor(() => { expect((giris as HTMLTextAreaElement).value).toBe('ORN kayıtlı giriş'); });
+    fireEvent.change(within(panel()).getByLabelText('Son teklif tarihi (genel form)'), { target: { value: '2026-12-28' } });
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Ayardaki metne dön' }));
+    expect((within(panel()).getByLabelText('Giriş metni') as HTMLTextAreaElement).value).toBe(AYAR.giris);
+    expect((within(panel()).getByRole('button', { name: 'Ayardaki metne dön' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(l.some((x) => x.adres.includes('/teklif-formu'))).toBe(true); });
+    expect(l.find((x) => x.adres.includes('/teklif-formu'))!.govde).toMatchObject({ firmaId: null, formSurum: 3, giris: AYAR.giris, sonTarih: '2026-12-28' });
+  });
+
+  it('kayıt reddedilirse panel sunucunun iletisini söyler, değişiklik kaybolmaz', async () => {
+    S.requests[TALEP] = talep('rfq');
+    sunucu({}, 409);
     ac();
-    const panel = screen.getByRole('form', { name: 'Teklif detayları' });
-    const kaydet = within(panel).getByRole('button', { name: 'Kaydet' });
-    expect((kaydet as HTMLButtonElement).disabled).toBe(true);
-    const [t1, t2] = within(panel).getAllByLabelText('İstenen teslim');
-    const [a1, a2] = within(panel).getAllByLabelText('Forma özel açıklama');
+    const giris = await within(await waitFor(panel)).findByLabelText('Giriş metni');
+    await waitFor(() => { expect((giris as HTMLTextAreaElement).value).toBe(AYAR.giris); });
+    fireEvent.change(giris, { target: { value: 'ORN kaybolmasın' } });
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(durum().getAttribute('data-durum')).toBe('hata'); });
+    expect(durum().textContent).toBe('Kaydedilemedi: ORN form başkası tarafından değişti.');
+    expect((within(panel()).getByLabelText('Giriş metni') as HTMLTextAreaElement).value).toBe('ORN kaybolmasın');
+  });
+
+  it('kalemler panelin içinde: değişen kalem aynı Kaydet ile yazılır (boş tarih null, açıklama kırpılır); metin değişmediyse metin kaydı gitmez', async () => {
+    S.requests[TALEP] = talep('eval');
+    const l = sunucu();
+    const yaz = vi.spyOn(backend, 'formKalemleriYaz').mockResolvedValue(true);
+    ac();
+    await within(await waitFor(panel)).findByLabelText('Giriş metni');
+    const [t1, t2] = within(panel()).getAllByLabelText('İstenen teslim');
+    const [a1, a2] = within(panel()).getAllByLabelText('Forma özel açıklama');
+    expect((a1 as HTMLInputElement).maxLength).toBe(500);
     fireEvent.change(t1!, { target: { value: '' } });
     fireEvent.change(a2!, { target: { value: '  ORN 2RS  ' } });
     fireEvent.change(t2!, { target: { value: '2026-12-24' } });
-    expect((a1 as HTMLInputElement).maxLength).toBe(500);
-    const devam = screen.getByRole('button', { name: 'Formu göster' });
-    fireEvent.click(devam);
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => { expect(yaz).toHaveBeenCalledOnce(); });
     expect(yaz).toHaveBeenCalledWith(TALEP, [
       { kalemId: 'k1', istenenTeslim: null, aciklama: 'ORN pahlı' },
       { kalemId: 'k2', istenenTeslim: '2026-12-24', aciklama: 'ORN 2RS' },
     ]);
-    await waitFor(() => { expect((devam as HTMLButtonElement).disabled).toBe(false); });
-    expect(screen.getByRole('form', { name: 'Teklif detayları' })).toBeTruthy();
-    fireEvent.click(devam);
-    await waitFor(() => { expect(screen.getByText('ORN kâğıt')).toBeTruthy(); });
-    expect(yaz).toHaveBeenCalledTimes(2);
+    await waitFor(() => { expect(durum().textContent).toBe('Kaydedildi.'); });
+    expect(l.some((x) => x.adres.includes('/teklif-formu'))).toBe(false);
   });
 
-  it('ön formda kayıt yandaki kâğıdı sunucudan yeniden ister (PDF\'e basılacak hâli)', async () => {
-    S.requests[TALEP] = talep('rfq');
-    vi.spyOn(backend, 'formKalemleriYaz').mockResolvedValue(true);
-    const kagitlar: string[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
-      if (adres.includes('/kagit')) kagitlar.push(adres);
-      return new Response(JSON.stringify({ kod: 'YETKISIZ', mesaj: 'ORN' }), { status: 403 });
-    }));
-    try {
-      render(<MemoryRouter><BildirimSaglayici><BelgePenceresi baslik="Teklif Talep Formu" kapat={() => undefined}
-        html={{ ...BELGE, pdf: { tur: 'teklif-talebi', talepId: TALEP, firmaId: 7, no: 'RFQ-ORN-1' } } as unknown as typeof BELGE} /></BildirimSaglayici></MemoryRouter>);
-      await waitFor(() => { expect(kagitlar).toHaveLength(1); });
-      const panel = screen.getByRole('form', { name: 'Teklif detayları' });
-      fireEvent.change(within(panel).getAllByLabelText('Forma özel açıklama')[1]!, { target: { value: 'ORN yeni' } });
-      fireEvent.click(within(panel).getByRole('button', { name: 'Kaydet' }));
-      await waitFor(() => { expect(kagitlar).toHaveLength(2); });
-      expect(kagitlar[1]).toBe(kagitlar[0]);
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
-
-  it('kilitli talepte (onayda) ön form yok: kâğıt açılır, Teklif detayları düğmesi yok', () => {
+  it('kilitli talepte (onayda) panel salt okunur: alanlar kapalı, Kaydet yok, durum satırı nedenini söyler', async () => {
     S.requests[TALEP] = talep('approval');
+    sunucu();
     ac();
-    expect(screen.queryByRole('form', { name: 'Teklif detayları' })).toBeNull();
+    const giris = await within(await waitFor(panel)).findByLabelText('Giriş metni');
+    expect((giris.closest('fieldset') as HTMLFieldSetElement).disabled).toBe(true);
+    expect(within(panel()).queryByRole('button', { name: 'Kaydet' })).toBeNull();
+    expect(durum().getAttribute('data-durum')).toBe('kilitli');
+  });
+
+  it('kâğıdı okuma yetkisi yoksa (403, yalnız onaylayan) panel gösterilmez, kâğıt yedekle açılır', async () => {
+    S.requests[TALEP] = talep('rfq');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ kod: 'YETKISIZ', mesaj: 'ORN' }), { status: 403 })));
+    ac();
+    await waitFor(() => { expect(screen.queryByRole('region', { name: 'Formu düzenle' })).toBeNull(); });
     expect(screen.getByText('ORN kâğıt')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Teklif detayları' })).toBeNull();
+  });
+
+  it('kâğıt alınamazsa (sunucu hatası) panel "okunuyor"da kalmaz, gösterilmez; kâğıt yedekle açılır', async () => {
+    S.requests[TALEP] = talep('rfq');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ kod: 'SUNUCU', mesaj: 'ORN' }), { status: 500 })));
+    ac();
+    await waitFor(() => { expect(screen.queryByRole('region', { name: 'Formu düzenle' })).toBeNull(); });
+    expect(screen.getByText('ORN kâğıt')).toBeTruthy();
+  });
+
+  it('formTalepId yoksa (talepsiz belge) panel yok, yalnız kâğıt', () => {
+    render(<MemoryRouter><BildirimSaglayici><BelgePenceresi baslik="Teklif Talep Formu" kapat={() => undefined}
+      html={{ ...BELGE, formTalepId: undefined } as unknown as typeof BELGE} /></BildirimSaglayici></MemoryRouter>);
+    expect(screen.getByText('ORN kâğıt')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Formu düzenle' })).toBeNull();
   });
 
   it('Test 19: boş bant ayarı ve logo basılmayan notla ve ayar bağlantısıyla söylenir; kâğıda girmez; dolu ayarda not yok', () => {

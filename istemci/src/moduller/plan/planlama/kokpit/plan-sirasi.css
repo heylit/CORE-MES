@@ -132,3 +132,64 @@ a.tc-pyq-ps-takvim:hover, a.tc-pyq-ps-takvim:focus-visible { text-decoration: un
 /* Telefonda (kart) emir no en az bu genişliği alır; çip sığmazsa no'nun altına iner, no satırlara bölünmez. */
 .tc-pyq-ps-liste [data-kip="kart"] .tc-pyq-ps-emir { flex-wrap: wrap; }
 .tc-pyq-ps-liste [data-kip="kart"] .tc-pyq-ps-emir .tc-pyq-ps-ad { flex: 1 1 0; min-width: calc(var(--b-6) * 6); }
+/* 4568: bakış (Üretim emirleri, Siparişler, İstasyonlar), kip (Tablo, Kanban) ve tam sayfa. Denetimler başlıkta yan yana, dar ekranda sarar. */
+.tc-pyq-ps-denetim { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); min-width: 0; }
+.tc-pyq-ps-denetim .tc-pyq-seg button { display: inline-flex; align-items: center; gap: var(--b-1); }
+.tc-pyq-ps-tam { display: inline-flex; align-items: center; gap: var(--b-1); }
+/* Tam sayfa: Kokpit Gantt'ı gizler; liste yarım ekran sınırı olmadan sayfayla kayar, kanban sütunları ekranın boyunca. */
+.tc-pyq-ps[data-ps-tam] .tc-pyq-ps-liste > .tc-tablo-kap { max-height: none; }
+.tc-pyq-ps[data-ps-tam] .tc-pyq-psb-sutun { max-height: none; }
+/* Siparişler tablosunda sürükleme yok: ↑ ↓ her genişlikte görünür. */
+.tc-pyq-psb-tablo .tc-pyq-ps-oklar { display: inline-flex; }
+.tc-pyq-psb-kanban { display: flex; gap: var(--b-2); min-width: 0; padding: 0 var(--b-3) var(--b-3); overflow-x: auto; overscroll-behavior-x: contain; }
+.tc-pyq-psb-sutun {
+  display: flex; flex: 0 0 calc(var(--b-6) * 8); flex-direction: column; gap: var(--b-1); min-width: 0; max-height: var(--ekran-boy-50);
+  border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-1); background: var(--panel2);
+}
+/* Boş sütun dar kalır: akış okunur, yer işi olan sütunlara kalır. */
+.tc-pyq-psb-sutun:not(:has(.tc-pyq-psb-kart)) { flex-basis: calc(var(--b-6) * 4); }
+.tc-pyq-psb-sutun > header { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--b-2); padding: var(--b-2) var(--b-2) 0; }
+.tc-pyq-psb-sutun > header > b { display: inline-flex; flex: 1 1 auto; align-items: center; gap: var(--b-1); min-width: 0; font-size: var(--yazi-s); }
+.tc-pyq-psb-sutun > header > small { flex-basis: 100%; color: var(--muted); font-size: var(--yazi-xs); }
+.tc-pyq-psb-sayi { padding: 0 var(--b-1); border-radius: var(--yari-tam); background: var(--panel-solid); color: var(--muted); font-family: var(--font-mono); font-size: var(--yazi-xs); font-weight: 700; }
+.tc-pyq-psb-sutun[data-asama="uretimde"] > header > b { color: var(--d-sur); }
+.tc-pyq-psb-sutun[data-asama="plansiz"] > header > b { color: var(--d-risk); }
+.tc-pyq-psb-kartlar { display: flex; flex-direction: column; gap: var(--b-1); min-height: 0; padding: var(--b-1) var(--b-2) var(--b-2); overflow-y: auto; }
+.tc-pyq-psb-kart {
+  display: flex; flex: 0 0 auto; flex-direction: column; gap: var(--pay-ince); min-width: 0; min-height: var(--dokunma); padding: var(--b-2) var(--b-2) var(--b-2) var(--b-3);
+  border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-1); background: var(--panel-solid); box-shadow: inset var(--kayma) 0 0 var(--edge2);
+  color: inherit; font: inherit; text-align: left;
+}
+button.tc-pyq-psb-kart { cursor: pointer; }
+button.tc-pyq-psb-kart:hover { border-color: var(--ink); }
+button.tc-pyq-psb-kart:focus-visible { outline: var(--cizgi) solid var(--ink); outline-offset: var(--pay-ince); }
+.tc-pyq-psb-kart[data-d="gec"] { box-shadow: inset var(--kayma) 0 0 var(--d-gec); }
+.tc-pyq-psb-kart[data-d="risk"], .tc-pyq-psb-kart[data-d="plansiz"] { box-shadow: inset var(--kayma) 0 0 var(--d-risk); }
+.tc-pyq-psb-kart[data-secili] { border-color: var(--hazard); background: color-mix(in oklab, var(--hazard) 14%, var(--panel-solid)); }
+.tc-pyq-psb-kart-ust { display: flex; align-items: center; gap: var(--b-1) var(--b-2); min-width: 0; }
+.tc-pyq-psb-kart-ust > b.tc-pyq-mono { flex: 1 1 0; min-width: 0; font-size: var(--yazi-s); overflow-wrap: anywhere; }
+.tc-pyq-psb-no { flex: 0 0 auto; min-width: var(--b-5); font-family: var(--font-mono); font-size: var(--yazi-s); }
+.tc-pyq-psb-satir { display: flex; align-items: center; gap: var(--b-1); min-width: 0; color: var(--muted); }
+.tc-pyq-psb-satir > b, .tc-pyq-psb-satir > small { min-width: 0; font-size: var(--yazi-xs); overflow-wrap: anywhere; }
+.tc-pyq-psb-satir > b { color: var(--ink); }
+.tc-pyq-psb-asama { display: inline-flex; align-items: center; gap: var(--pay-ince); color: var(--muted); font-size: var(--yazi-xs); font-weight: 600; white-space: nowrap; }
+.tc-pyq-psb-asama[data-asama="uretimde"] { color: var(--d-sur); }
+.tc-pyq-psb-asama[data-asama="plansiz"] { color: var(--d-risk); }
+.tc-pyq-psb-durum { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); }
+.tc-pyq-psb-bos { margin: 0; padding: var(--b-2); color: var(--muted); font-size: var(--yazi-xs); }
+.tc-pyq-psb-emirler { display: flex; flex-direction: column; gap: var(--b-1); margin: 0; padding: var(--b-1) 0 var(--b-2) var(--b-6); list-style: none; }
+.tc-pyq-psb-emirler li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-3); font-size: var(--yazi-s); }
+.tc-pyq-psb-emirler small { color: var(--muted); font-size: var(--yazi-xs); }
+@media (max-width: 767px) {
+  .tc-pyq-ps-denetim { flex-basis: 100%; }
+  .tc-pyq-ps-denetim .tc-pyq-ps-bakis { flex: 1 1 100%; min-width: 0; max-width: 100%; }
+  .tc-pyq-ps-denetim .tc-pyq-ps-bakis button { flex: 1 1 auto; justify-content: center; min-width: 0; padding-inline: var(--b-1); }
+  .tc-pyq-ps-denetim .tc-pyq-ps-bakis .tc-simge { display: none; }
+  .tc-pyq-ps-denetim .tc-pyq-ps-bakis button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tc-pyq-psb-sutun { flex-basis: calc(100% - var(--b-6)); }
+  .tc-pyq-psb-emirler { padding-left: 0; }
+}
+@media (max-width: 299px) {
+  .tc-pyq-ps[data-ps-tam] .tc-pyq-ps-ust > small { display: none; }
+  .tc-pyq-ps-denetim .tc-pyq-ps-bakis button { padding-inline: calc(var(--b-1) / 2); font-size: var(--yazi-s); }
+}

@@ -414,15 +414,17 @@ export function kayitUyumHatasi(sablonTuru: string, kayitTuru: KayitTuru | null)
 // Refakat partisi refakat şablonuyla basılır, deftere emrin refakat kartı olarak yazılır (kart #127).
 export function kayitSablonTuru(kayitTuru: KayitTuru): SablonTuru {
   if (kayitTuru === 'mal-kabul') return 'lot';
+  if (kayitTuru === 'uretim-etiketi') return 'teslim';
   return kayitTuru === 'refakat-partisi' ? 'refakat' : kayitTuru;
 }
 
 // 3598 (D4): defter türü şablon türünden ayrıdır. Refakat kartı yeni basımlarda parti kimliğiyle 'refakat-partisi' yazılır (bir partinin
 // basımı aynı emrin ötekilerini düşürmesin); eski satırlar emir kimliğiyle 'refakat' kalır.
-export const defterTuru = (kayitTuru: KayitTuru): string => (kayitTuru === 'refakat-partisi' ? 'refakat-partisi' : kayitSablonTuru(kayitTuru));
+// 4570: üretim etiketi teslim şablonuyla basılır ama kimliği teslim değildir; deftere kendi türüyle yazılır.
+export const defterTuru = (kayitTuru: KayitTuru): string => (kayitTuru === 'refakat-partisi' || kayitTuru === 'uretim-etiketi' ? kayitTuru : kayitSablonTuru(kayitTuru));
 
 // Defterdeki tür, baskı geçmişinden yeniden basmanın kayıt türüdür; eski emir düzeyli refakat satırında kimlik parti değil emirdir (null).
-const DEFTER_KAYIT_TURLERI: ReadonlySet<string> = new Set(['konum', 'raf', 'lot', 'istasyon', 'refakat-partisi', 'malzeme', 'kalite-durum', 'hatali-parca', 'sevk-koli', 'teslim']);
+const DEFTER_KAYIT_TURLERI: ReadonlySet<string> = new Set(['konum', 'raf', 'lot', 'istasyon', 'refakat-partisi', 'malzeme', 'kalite-durum', 'hatali-parca', 'sevk-koli', 'teslim', 'uretim-etiketi']);
 export const defterKayitTuru = (defter: string | null): KayitTuru | null => (defter !== null && DEFTER_KAYIT_TURLERI.has(defter) ? defter as KayitTuru : null);
 
 // "Çıkmadı" yalnız başarılı sayılan, kayıtlı ve Basılacaklar penceresindeki baskıda ve henüz işaretlenmemişse anlamlıdır (3598).
@@ -847,11 +849,11 @@ export interface TeslimEtiketiGirdisi {
   id: number; no: string; malzemeKod: string | null; malzemeAd: string | null; miktar: string; birim: string | null; statuAd: string | null;
   // depo: uç bir depo konumudur (istasyon değil); etikette "DEPO" diye yazılır (4475).
   // sevk: uç sevkiyat alanıdır; son adımdan çıkan parça etikette "SEVK" yazar (4475 D7).
-  kaynak: { ad: string; opNo: number | null; depo?: boolean }; hedef: { ad: string; opNo: number | null; depo?: boolean; sevk?: boolean };
+  kaynak: { ad: string; opNo: number | null; depo?: boolean }; hedef: { ad: string; opNo: number | null; depo?: boolean; sevk?: boolean; fason?: boolean };
   uretimEmriId: number | null; emirNo: string | null; lotNo: string | null; gonderenAd: string | null; gonderim: string;
 }
-const adimYazisi = (u: { ad: string; opNo: number | null; depo?: boolean; sevk?: boolean }): string | null =>
-  birlestir([u.depo === true ? 'DEPO' : u.sevk === true ? 'SEVK' : null, u.opNo === null ? null : `OP ${u.opNo}`, u.ad || null]);
+const adimYazisi = (u: { ad: string; opNo: number | null; depo?: boolean; sevk?: boolean; fason?: boolean }): string | null =>
+  birlestir([u.depo === true ? 'DEPO' : u.sevk === true ? 'SEVK' : u.fason === true ? 'FASON' : null, u.opNo === null ? null : `OP ${u.opNo}`, u.ad || null]);
 // 4475 (ortak malzeme etiketi): üst köşedeki tür, etiketin nereden çıktığını söyler. Depodan çıkan DEPO, adımdan çıkan OP ÇIKIŞI;
 // adımı bilinmeyen istasyon teslimi TESLİM. Mal kabul ve GKK aynı yerleşimi kendi türüyle kullanır (D6).
 export const teslimTuru = (k: { opNo: number | null; depo?: boolean }): string => (k.depo === true ? 'DEPO' : k.opNo !== null ? 'OP ÇIKIŞI' : 'TESLİM');
@@ -874,6 +876,19 @@ export function teslimDegerleri(t: TeslimEtiketiGirdisi, basim: Date): AlanDeger
   };
 }
 
+// 4570: teslimsiz üretim etiketi teslim etiketinin alanlarını taşır. QR teslim kimliği değildir (TS önekiyle başka teslim okunmasın):
+// malzeme önekiyle karttır, emir, adet, sonraki OP ve lot özet alanlarındadır. Belge no alanı etiket numarasıdır.
+export function uretimEtiketiDegerleri(t: TeslimEtiketiGirdisi & { malzemeId: number }, basim: Date): AlanDegerleri {
+  const adet = miktarYazisi(t.miktar);
+  return {
+    ...teslimDegerleri(t, basim),
+    qr: ozetKod(`${KOD_ONEKI.malzeme}:${t.malzemeId}`, {
+      UE: t.uretimEmriId === null ? null : String(t.uretimEmriId), ADT: adet, OP: t.hedef.opNo === null ? null : String(t.hedef.opNo), LOT: t.lotNo,
+    }, URETIM_ETIKETI_KOD_SIRASI, basim),
+  };
+}
+const URETIM_ETIKETI_KOD_SIRASI = [KOD_ONEKI.malzeme, 'UE', 'ADT', 'OP', 'LOT', 'BT'] as const;
+
 // 4404: malzeme etiketi yoldaki teslim için bekler; teslimden sonra basılan ya da atlanan düşer. Alınan teslim zaten listede değildir.
 export function teslimBekleyenleri(
   teslimler: readonly { id: number; no: string; malzemeAd: string | null; miktar: string; emirNo: string | null; gonderim: string }[],
@@ -885,10 +900,10 @@ export function teslimBekleyenleri(
 }
 
 // 4404 tur 3 a (Risk k6): Etiket Merkezi okuması olmayan kişi (operatör) yalnız malzeme etiketini (teslim kaydı) basar, indirir, yazdırır ve
-// atlar; başka kayıt türü ve kayıtsız deneme etiketi değerleri okutmamak için reddedilir. Okuması olanın davranışı değişmez.
+// atlar; 4570 üretim etiketi de sunucuda yazılmış kayıttır, aynı sınırdadır. Başka kayıt türü ve kayıtsız deneme etiketi değerleri okutmamak için reddedilir. Okuması olanın davranışı değişmez.
 export const DAR_BASMA_ILETISI = 'Yalnız malzeme etiketini basabilirsiniz; bu etiket için Etiket Merkezi izni gerekir.';
 export function darBasmaEngeli(okur: boolean, kayitTuru: KayitTuru | null): string | null {
-  return okur || kayitTuru === 'teslim' ? null : DAR_BASMA_ILETISI;
+  return okur || kayitTuru === 'teslim' || kayitTuru === 'uretim-etiketi' ? null : DAR_BASMA_ILETISI;
 }
 // "Çıkmadı" işareti okuması olmayan kişide yalnız kendi baskısındadır.
 export function darCikmadiEngeli(okur: boolean, baskiKisiId: number, kisiId: number): string | null {

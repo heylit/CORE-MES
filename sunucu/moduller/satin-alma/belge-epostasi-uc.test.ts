@@ -4,6 +4,7 @@ import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { PDFDocument } from 'pdf-lib';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
+import { isiBirKezCalistir, modulIsleriniKesfet } from '#cekirdek/zamanlayici.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { AcilisCevabi, MalzemeSecenekleriCevabi, Talep, TalepGovdesi, Tedarikci } from '#paylasilan/sozlesme/satin-alma.ts';
@@ -204,6 +205,11 @@ describe('belge e-postası penceresi uçları 4425 E6 (gerçek PostgreSQL)', () 
     assert.equal(gecmis.gonderimler.length, 1);
     const baskaFirma = tamam<BelgeEpostasiGecmisiCevabi>(await istek(c.sa, 'GET', `${yol(t, 'teklif-talebi')}/gecmis?firmaId=${String(firmaB)}`));
     assert.equal(baskaFirma.gonderimler.length, 0);
+    // 4517 a: gönderilen belge talebin Ortak Dosyalar "Satın alma" klasörüne de yazılır (tedarikçi adıyla); hazırlık (GET) yazmaz.
+    const ortak = await ortam!.sahip.sorgu<{ ad: string }>(
+      `SELECT d.ad FROM ortak_dosyalar_dosya d JOIN ortak_dosyalar_klasor k ON k.id = d.klasor_id
+       WHERE k.kaynak_tur = 'satin-alma-talebi' AND k.kaynak_anahtar = $1`, [t.id]);
+    assert.deepEqual(ortak.map((x) => x.ad), [`Teklif-Talep-Formu-${t.rfqNo ?? t.no} - ORN Tedarik A.pdf`]);
   });
 
   test('4452: gövdedeki Kime kullanılır ve deftere yazılır; geçersiz Kime 400; CC dış adresi yine reddedilir', async () => {
@@ -262,6 +268,13 @@ describe('belge e-postası penceresi uçları 4425 E6 (gerçek PostgreSQL)', () 
     assert.equal(gecmis.gonderimler.length, 0);
     const bag = await ortam!.sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM dosya_bagi WHERE kayit LIKE 'belge-eposta:%'");
     assert.equal(bag?.n, 0);
+    // 4517 a: taslaktaki belge Ortak Dosyalar'a da yazılır; ikinci taslak yeni sürüm açmaz.
+    tamam<BelgeEpostasiTaslagiCevabi>(await istek(c.sa, 'POST', `${yol(t, 'teklif-talebi')}/taslak`, g));
+    const ortak = await ortam!.sahip.sorgu<{ ad: string; surum: number }>(
+      `SELECT d.ad, (SELECT count(*)::int FROM ortak_dosyalar_surum s WHERE s.dosya_id = d.id) AS surum
+         FROM ortak_dosyalar_dosya d JOIN ortak_dosyalar_klasor k ON k.id = d.klasor_id
+        WHERE k.kaynak_tur = 'satin-alma-talebi' AND k.kaynak_anahtar = $1`, [t.id]);
+    assert.deepEqual(ortak, [{ ad: `Teklif-Talep-Formu-${t.rfqNo ?? t.no} - ORN Tedarik A.pdf`, surum: 1 }]);
     assert.equal((await istek(c.talep, 'POST', `${yol(t, 'teklif-talebi')}/taslak`, gonderimGovdesi(h, firmaA))).statusCode, 403);
     assert.equal((await istek(c.sa, 'POST', `${yol(t, 'teklif-talebi')}/taslak`, gonderimGovdesi(h, firmaA, { kime: 'iki@@orn-x.example' }))).statusCode, 400);
   });
@@ -421,6 +434,9 @@ describe('belge e-postası penceresi uçları 4425 E6 (gerçek PostgreSQL)', () 
     const iptal = tamam<Talep>(await kaydet(c.sa, { ...govde(t), durum: 'iptal', iptalNedeni: 'ORN vazgeçildi' }));
     assert.equal((await gonder(c.sa, iptal, 'teklif-talebi', gonderimGovdesi(h, firmaB, { surum: iptal.surum }))).statusCode, 409);
     assert.deepEqual([(await gonderimler(t.id))[firmaB], await kuyruk(t.id, firmaB)], [null, 0]);
+    // 4517: kuyruğa alınamayan e-postanın belgesi Ortak Dosyalar'a da yazılmaz (işlem geri döner).
+    assert.equal((await ortam!.sahip.tek<{ n: number }>(
+      "SELECT count(*)::int AS n FROM ortak_dosyalar_klasor WHERE kaynak_tur = 'satin-alma-talebi' AND kaynak_anahtar = $1", [t.id]))?.n, 0);
   });
 
   test('4450 (Test bakışı 1): kayıtta son cevap tarihi yeni değere geçer; gönderim aynı kalır', async () => {
@@ -433,6 +449,76 @@ describe('belge e-postası penceresi uçları 4425 E6 (gerçek PostgreSQL)', () 
       "SELECT firma_id, to_char(son_tarih, 'YYYY-MM-DD') AS son_tarih FROM satin_alma_teklif_istegi WHERE talep_id = $1", [t.id])).map((r) => [r.firma_id, r.son_tarih]));
     assert.deepEqual(sonTarihler, { [firmaA]: '2026-11-18', [firmaB]: '2026-11-24', [firmaAdressiz]: '2026-11-18' });
     assert.deepEqual(await gonderimler(t.id), once);
+  });
+
+  // 4517 Risk 2: Ortak Dosyalar kaydındaki beklenmeyen hata (burada bağ tablosunda zorlanan hata) gönderimi geri döndürmez; iz açılamayan listesinde.
+  test('4517 Risk 2: kayıt tarafında hata gönderimi durdurmaz; gönderim kalır, açılamayan satırı yazılır', async () => {
+    const { t } = await onayli(Buffer.from('%PDF-1.7\nORN cizim r2\n%%EOF'));
+    const h = tamam<BelgeEpostasiHazirligiCevabi>(await hazirlik(c.sa, t, 'teklif-talebi', firmaA));
+    // Talepte daha önce yazılamamış (bekleyen) bir dosya var: belge yazımı düşünce zincir onu taşımaya devam eder (Test 2).
+    const bekleyenOzet = await yukle(c.sa, Buffer.from('%PDF-1.7\nORN bekleyen proforma\n%%EOF'));
+    await ortam!.sahip.sorgu(
+      `INSERT INTO ortak_dosyalar_acilamayan (kaynak_tur, kaynak_anahtar, neden, zincir, kisi_id) VALUES ('satin-alma-talebi', $1, 'ORN önceki ret', $2::jsonb, $3)`,
+      [t.id, JSON.stringify({ tur: 'satin-alma-talebi', talep: { id: t.id, no: t.no }, dosyalar: [{ ad: 'Proforma - ORN bekleyen.pdf', ozet: bekleyenOzet }] }), kisi.satinalma]);
+    await ortam!.sahip.sorgu(`CREATE FUNCTION ornek_bag_reddi() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN IF NEW.kayit LIKE 'ortak-belge:%' THEN RAISE EXCEPTION 'ORN zorlanan hata'; END IF; RETURN NEW; END $$`);
+    await ortam!.sahip.sorgu('CREATE TRIGGER ornek_bag_reddi BEFORE INSERT ON dosya_bagi FOR EACH ROW EXECUTE FUNCTION ornek_bag_reddi()');
+    try {
+      const sonuc = tamam<BelgeEpostasiGecmisiCevabi>(await gonder(c.sa, t, 'teklif-talebi', gonderimGovdesi(h, firmaA)));
+      assert.equal(sonuc.gonderimler.length, 1);
+      const taslak = await istek(c.sa, 'POST', `${yol(t, 'teklif-talebi')}/taslak`, gonderimGovdesi(h, firmaA));
+      assert.equal(taslak.statusCode, 200, taslak.body);
+    } finally {
+      await ortam!.sahip.sorgu('DROP TRIGGER ornek_bag_reddi ON dosya_bagi');
+      await ortam!.sahip.sorgu('DROP FUNCTION ornek_bag_reddi()');
+    }
+    const gecmis = tamam<BelgeEpostasiGecmisiCevabi>(await istek(c.sa, 'GET', `${yol(t, 'teklif-talebi')}/gecmis?firmaId=${String(firmaA)}`));
+    assert.equal(gecmis.gonderimler.length, 1);
+    const satir = await ortam!.sahip.tek<{ neden: string; no: string }>(
+      "SELECT neden, zincir->'talep'->>'no' AS no FROM ortak_dosyalar_acilamayan WHERE kaynak_tur = 'satin-alma-talebi' AND kaynak_anahtar = $1", [t.id]);
+    assert.ok(satir?.neden.includes('ORN zorlanan hata'), satir?.neden);
+    assert.equal(satir?.no, t.no);
+    const zincir = await ortam!.sahip.tek<{ ozetler: string[] }>(
+      "SELECT ARRAY(SELECT d->>'ozet' FROM jsonb_array_elements(zincir->'dosyalar') d) AS ozetler FROM ortak_dosyalar_acilamayan WHERE kaynak_anahtar = $1", [t.id]);
+    assert.deepEqual(zincir?.ozetler, [bekleyenOzet]);
+    const dosyalar = await ortam!.sahip.tek<{ n: number }>(
+      `SELECT count(*)::int AS n FROM ortak_dosyalar_dosya d JOIN ortak_dosyalar_klasor k ON k.id = d.klasor_id WHERE k.kaynak_anahtar = $1`, [t.id]);
+    assert.equal(dosyalar?.n, 0);
+    // Yönetici yeniden dener (klasör açılır, satır kalkar); kişi belgeyi yeniden gönderince ya da indirince belge yazılır.
+    tamam(await istek(c.yonetici, 'POST', `/ortak-dosyalar/ayarlar/acilamayan/satin-alma-talebi/${t.id}/yeniden-dene`, {}));
+    assert.equal(await ortam!.sahip.tek('SELECT 1 FROM ortak_dosyalar_acilamayan WHERE kaynak_anahtar = $1', [t.id]), null);
+    const yazilan = await ortam!.sahip.sorgu<{ ad: string }>(
+      `SELECT d.ad FROM ortak_dosyalar_dosya d JOIN ortak_dosyalar_klasor k ON k.id = d.klasor_id WHERE k.kaynak_anahtar = $1`, [t.id]);
+    assert.deepEqual(yazilan.map((x) => x.ad), ['Proforma - ORN bekleyen.pdf']);
+  });
+
+  // 4517 Risk 1: klasöre yazılamayan belgenin içeriği bağlı kalır; sahipsiz temizliği silmez, yeniden dene belgeyi yazar.
+  test('4517 Risk 1: klasöre yazılamayan belge temizlikten sonra da yeniden denenince yazılır', async () => {
+    const { t } = await onayli(Buffer.from('%PDF-1.7\nORN cizim r1\n%%EOF'));
+    const h = tamam<BelgeEpostasiHazirligiCevabi>(await hazirlik(c.sa, t, 'teklif-talebi', firmaA));
+    await ortam!.sahip.sorgu(`CREATE FUNCTION ornek_dosya_reddi() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'ORN klasor reddi', CONSTRAINT = 'ornek_reddi'; END $$`);
+    await ortam!.sahip.sorgu('CREATE TRIGGER ornek_dosya_reddi BEFORE INSERT ON ortak_dosyalar_dosya FOR EACH ROW EXECUTE FUNCTION ornek_dosya_reddi()');
+    try {
+      tamam(await gonder(c.sa, t, 'teklif-talebi', gonderimGovdesi(h, firmaA)));
+    } finally {
+      await ortam!.sahip.sorgu('DROP TRIGGER ornek_dosya_reddi ON ortak_dosyalar_dosya');
+      await ortam!.sahip.sorgu('DROP FUNCTION ornek_dosya_reddi()');
+    }
+    const satir = await ortam!.sahip.tek<{ ozet: string }>(
+      "SELECT zincir->'dosyalar'->0->>'ozet' AS ozet FROM ortak_dosyalar_acilamayan WHERE kaynak_tur = 'satin-alma-talebi' AND kaynak_anahtar = $1", [t.id]);
+    assert.ok(satir?.ozet);
+    // Sahipsiz temizliği (7 gün): süresi dolmuş sayılsın diye bağsız zamanı geriye alınır; bağlı içerik silinmez. Dosya modülünün
+    // zamanlanmış işi çekirdeğin iş keşfiyle koşar (başka modülün servisi ithal edilmez).
+    await ortam!.sahip.sorgu("UPDATE dosya SET bagsiz_zaman = now() - interval '8 days' WHERE ozet = $1", [satir.ozet]);
+    const temizlik = (await modulIsleriniKesfet()).find((i) => i.ad === 'dosya-temizlik');
+    assert.ok(temizlik, 'dosya-temizlik işi bulunamadı');
+    assert.equal(await isiBirKezCalistir(vt(), temizlik), 'tamam');
+    assert.ok(await ortam!.sahip.tek('SELECT 1 FROM dosya WHERE ozet = $1', [satir.ozet]));
+    tamam(await istek(c.yonetici, 'POST', `/ortak-dosyalar/ayarlar/acilamayan/satin-alma-talebi/${t.id}/yeniden-dene`, {}));
+    const ortak = await ortam!.sahip.sorgu<{ ad: string }>(
+      `SELECT d.ad FROM ortak_dosyalar_dosya d JOIN ortak_dosyalar_klasor k ON k.id = d.klasor_id WHERE k.kaynak_anahtar = $1`, [t.id]);
+    assert.deepEqual(ortak.map((x) => x.ad), [`Teklif-Talep-Formu-${t.rfqNo ?? t.no} - ORN Tedarik A.pdf`]);
   });
 
   test('4450 (T6): firma tablodan kaldırılınca istek satırı silinir, kalanların gönderimi kalır', async () => {

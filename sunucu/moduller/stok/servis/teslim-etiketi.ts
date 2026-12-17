@@ -4,7 +4,7 @@ import type { TeslimDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { adimliEmirAyrintisi } from '../../uretim-emirleri/disari.ts';
-import { KULLANILABILIR_KONUM_TURLERI, teslimEtiketAdimlari } from '../kurallar.ts';
+import { binde, bindenMetin, KULLANILABILIR_KONUM_TURLERI, teslimEtiketAdimlari } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { emirNoHaritasi } from './ortak.ts';
 import { statuler } from './uretim.ts';
@@ -30,6 +30,12 @@ export async function teslimEtiketleri(db: Db, idler: readonly number[]): Promis
   const kisiler = await kisiAdlari(db, [...new Set(satirlar.map((t) => t.gonderenKisiId))]);
   const nolar = await emirNoHaritasi(db, satirlar.map((t) => t.uretimEmriId));
   const statuAdlari = new Map((await statuler(db)).statuler.map((s) => [s.id, s.ad]));
+  // 4570: teslimsiz üretim etiketiyle zaten etiketli pay bu etikete girmez; etiket yalnız etiketsiz kısmın adedini taşır.
+  const baglar = await sorgular.teslimEtiketBaglari(db, satirlar.map((t) => t.id));
+  const etiketsiz = (t: sorgular.TeslimHam): string => {
+    const bagli = baglar.filter((b) => b.teslimId === t.id).reduce((s, b) => s + binde(b.miktar), 0n);
+    return bagli === 0n ? t.miktar : bindenMetin(binde(t.miktar) - bagli);
+  };
   const sonuc: TeslimEtiketi[] = [];
   for (const t of satirlar) {
     const k = uclar.get(t.kaynakKonumId);
@@ -38,7 +44,7 @@ export async function teslimEtiketleri(db: Db, idler: readonly number[]): Promis
     const op = teslimEtiketAdimlari(adimlar, k?.istasyonId ?? null, h?.istasyonId ?? null, t.isEmriId);
     const m = malzemeler.get(t.malzemeId);
     sonuc.push({
-      id: t.id, no: t.no, durum: t.durum, malzemeKod: m?.kod ?? null, malzemeAd: m?.ad ?? null, miktar: t.miktar, birim: m?.birim ?? null,
+      id: t.id, no: t.no, durum: t.durum, malzemeKod: m?.kod ?? null, malzemeAd: m?.ad ?? null, miktar: etiketsiz(t), birim: m?.birim ?? null,
       statuAd: t.statuId === null ? null : statuAdlari.get(t.statuId) ?? null,
       kaynak: { ad: k?.ad ?? k?.kod ?? '', opNo: op.kaynak, depo: depoMu(k) }, hedef: { ad: h?.ad ?? h?.kod ?? '', opNo: op.hedef, depo: depoMu(h), sevk: h?.tur === 'sevkiyat' },
       uretimEmriId: t.uretimEmriId, emirNo: t.uretimEmriId === null ? null : nolar.get(t.uretimEmriId) ?? null,
@@ -53,9 +59,36 @@ async function emirAdimlariOku(db: Db, uretimEmriId: number): Promise<{ id: numb
   return (e?.isEmirleri ?? []).map((i) => ({ id: i.id, opNo: i.opNo, sira: i.sira, istasyonId: i.istasyon?.id ?? null, tamam: i.durum === 'tamam' }));
 }
 
-async function teslimLotu(db: Db, t: sorgular.TeslimHam): Promise<string | null> {
+async function teslimLotu(db: Db, t: Pick<sorgular.TeslimHam, 'partiId' | 'uretimEmriId'>): Promise<string | null> {
   if (t.partiId !== null) return (await sorgular.partiLotEtiketi(db, t.partiId))?.lotNo ?? null;
   if (t.uretimEmriId === null) return null;
   const acik = (await sorgular.emrinRefakatPartileri(db, t.uretimEmriId)).filter((r) => r.durum === 'acik' && r.lotNo !== null);
   return acik.length === 1 ? acik[0]!.lotNo : null;
+}
+
+// 4570: teslimsiz üretim etiketi teslim etiketinin alanlarıyla basılır. Yapıldığı istasyonun çıkış adımı, sonraki aynı istasyondaki adım ya
+// da fason adımdır; değerler yalnız etiket kaydından ve kaydın bağlı olduğu emir, parti ve statüden okunur.
+export interface UretimEtiketi extends Omit<TeslimEtiketi, 'durum' | 'hedef'> { malzemeId: number; hedef: TeslimEtiketi['hedef'] & { fason: boolean } }
+export async function uretimEtiketleri(db: Db, idler: readonly number[]): Promise<UretimEtiketi[]> {
+  const satirlar = await sorgular.uretimEtiketleriBul(db, [...new Set(idler)]);
+  if (satirlar.length === 0) return [];
+  const malzemeler = await malzemeOzetleri(db, satirlar.map((t) => t.malzemeId));
+  const uclar = new Map((await sorgular.teslimUclari(db, [...new Set(satirlar.map((t) => t.konumId))])).map((u) => [u.konumId, u]));
+  const kisiler = await kisiAdlari(db, [...new Set(satirlar.map((t) => t.kisiId))]);
+  const nolar = await emirNoHaritasi(db, satirlar.map((t) => t.uretimEmriId));
+  const statuAdlari = new Map((await statuler(db)).statuler.map((s) => [s.id, s.ad]));
+  const sonuc: UretimEtiketi[] = [];
+  for (const e of satirlar) {
+    const k = uclar.get(e.konumId);
+    const m = malzemeler.get(e.malzemeId);
+    sonuc.push({
+      id: e.id, no: e.no, malzemeId: e.malzemeId, malzemeKod: m?.kod ?? null, malzemeAd: m?.ad ?? null, miktar: e.miktar, birim: m?.birim ?? null,
+      statuAd: e.statuId === null ? null : statuAdlari.get(e.statuId) ?? null,
+      kaynak: { ad: k?.ad ?? k?.kod ?? '', opNo: e.cikisOpNo, depo: false },
+      hedef: { ad: e.hedefAd ?? '', opNo: e.hedefOpNo, depo: false, sevk: false, fason: e.fason },
+      uretimEmriId: e.uretimEmriId, emirNo: nolar.get(e.uretimEmriId) ?? null,
+      lotNo: await teslimLotu(db, { partiId: e.partiId, uretimEmriId: e.uretimEmriId }), gonderenAd: kisiler.get(e.kisiId) ?? null, gonderim: e.zaman,
+    });
+  }
+  return sonuc;
 }

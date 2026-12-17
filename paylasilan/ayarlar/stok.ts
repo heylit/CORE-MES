@@ -18,6 +18,9 @@ export const STOK_AYARLARI = {
   'stok.teslim-no': {
     modul: 'stok', tur: 'numara', varsayilan: 'TS-{SAYAC:6}', alanlar: [], baslik: 'Teslim numarası', aciklama: ACIKLAMA,
   },
+  'stok.uretim-etiketi-no': {
+    modul: 'stok', tur: 'numara', varsayilan: 'ET-{SAYAC:6}', alanlar: [], baslik: 'Üretim etiketi numarası', aciklama: `${ACIKLAMA} Teslimsiz basılan üretim etiketine verilir (4570).`,
+  },
   'stok.lot-no': {
     modul: 'stok', tur: 'numara', varsayilan: 'LT-{SAYAC:6}', alanlar: [], baslik: 'Lot numarası', aciklama: `${ACIKLAMA} Mal kabulde ve üretim girişinde her yeni partiye verilir.`,
   },

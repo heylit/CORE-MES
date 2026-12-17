@@ -6,6 +6,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import type {
   FormTuru, SiparisFormuMetniCevabi, TeklifFormuCevabi, TeklifFormuMetni, TeklifFormuKurumu, TeklifFormuSablonKaydetVerisi, TeklifFormuSorgusu, TeklifFormuVerisiCevabi,
 } from '#paylasilan/sozlesme/siparisler.ts';
+import { kisiAdlari } from '../kisiler/disari.ts';
 import { firmaOzeti } from '../musteri-tedarikci/disari.ts';
 import {
   KURUM_SATIRI_YOK, SABLON_ADI_KULLANILIYOR, SABLON_YOK, SIPARIS_YOK, SURUM_YOK, TEKLIF_YOK, siparisFormMetniReddi, firmaAdresi, formMetni, formToplamlari, kurumIcerigi, sablonIcerigi, sablonKopyasi,
@@ -80,11 +81,14 @@ export async function teklifFormuVerisi(db: Db, teklifId: number, s: TeklifFormu
   const toplam = await sorgular.teklifFormuToplamlari(db, teklifId, s.surumNo, s.kdvOrani);
   if (toplam === null) throw bulunamadi(SURUM_YOK);
   const firma = await firmaOzeti(db, teklif.firma_id);
+  const hazirlayan = (await kisiAdlari(db, [teklif.olusturan_id])).get(teklif.olusturan_id) ?? null;
+  const musteriReferansi = teklif.rfq_id === null ? null : await sorgular.rfqMusteriNo(db, teklif.rfq_id);
   return {
     musteri: firma === null ? { ad: null, adres: null, vergiDairesi: null, vergiNo: null }
       : { ad: firma.ad, adres: firmaAdresi(firma), vergiDairesi: firma.vergiDairesi, vergiNo: firma.vergiNo },
     ...formToplamlari(toplam.ara_toplam, toplam.kdv_haric, toplam.kdv_tutari, s.kdvOrani),
     metin: formMetni(await sorgular.teklifFormMetni(db, teklifId)),
+    hazirlayan, musteriReferansi,
   };
 }
 

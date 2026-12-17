@@ -418,18 +418,19 @@ describe('UretimEmirleri SmartES sütunu (3346)', () => {
 // 4556: "SmartES'te eksik (n)" sekmesi; iş emri senkronu kapalıysa sekme yok, adresle de açılmaz.
 describe("UretimEmirleri SmartES'te eksik sekmesi (4556)", () => {
   const grup = (no: string): EksikEmirlerCevabi['gruplar'][number] => ({
-    grup: no, stok: 'ORN-STK-1', stokAdi: 'ORN mil', kart: null, adet: 10, termin: null, eksikler: ['kart-yok'], rota: null,
-    satirlar: [{ smartesId: 1, no: `${no}-1`, operasyon: 'ORN-TRN10', istasyon: 'ORN-IST', makine: 'ORN-M01', uretilen: 0, bitti: false, opNo: null, eksikler: ['kart-yok'] }],
+    grup: no, yokSayildi: null, takipNo: null, stok: 'ORN-STK-1', stokAdi: 'ORN mil', kart: null, adet: 10, termin: null, eksikler: ['kart-yok'], rota: null,
+    istasyonlar: ['ORN-IST'], makineler: ['ORN-M01'], uretilen: 0, ilerleme: null, tahminiBitis: null, isEmriTarihi: null, ilkGorulme: null, sonGuncelleme: null,
+    satirlar: [{ smartesId: 1, no: `${no}-1`, operasyon: 'ORN-TRN10', istasyon: 'ORN-IST', makine: 'ORN-M01', adet: 10, uretilen: 0, bitti: false, opNo: null, eksikler: ['kart-yok'] }],
   });
   const eksik = (durum: 'acik' | 'kapali', gruplar: EksikEmirlerCevabi['gruplar']) => () => json(200, {
-    durum, toplam: gruplar.length, sayfa: 1, sayfaBoyu: 25, gruplar,
+    durum, toplam: gruplar.length, yokSayilan: 0, sayfa: 1, sayfaBoyu: 25, gruplar,
   } satisfies EksikEmirlerCevabi);
   it('senkron açıkken sekme sayıyla görünür ve grupları listeler', async () => {
     sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, liste([PLANLI])), 'GET /smartes/eksik-emirler': eksik('acik', [grup('ORN-T1'), grup('ORN-T2')]) });
     ac(ekran, '/uretim-emirleri');
     const sekme = await screen.findByRole('tab', { name: /SmartES’te eksik \(2\)/ });
     fireEvent.click(sekme);
-    expect(await screen.findByText('ORN-T1-1')).toBeTruthy();
+    expect(await screen.findByText('ORN-T1')).toBeTruthy();
     expect(screen.getAllByText('Kart bağlı değil').length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'CORE’a al' })).toBeNull();
   });

@@ -22,13 +22,16 @@ export type KutuOgesi =
 export interface Kutu { baslik: string; baslikEk?: string; ogeler: readonly KutuOgesi[]; enAz?: number }
 export type FormBlogu =
   | { tur: 'kutular'; kutular: readonly Kutu[]; aralik?: number }
-  | { tur: 'paragraf'; parcalar: readonly MetinParcasi[] }
+  // baslik (4581, şartname maddesi): paragrafın üstünde kalın satır; başlık ve paragraf aynı sayfada kalır. aralik: üst boşluk (mm, varsayılan 3).
+  | { tur: 'paragraf'; parcalar: readonly MetinParcasi[]; baslik?: string; aralik?: number }
   | { tur: 'not'; metin: string };
 export interface KalemSutunu { baslik: string; genislik: number; hiza?: 'sol' | 'orta' | 'sag'; dolacak?: boolean }
 export interface KalemSatiri {
   // Tanım sütununda ad (kalın), altında kod (eş aralıklı, küçük) ve ek açıklamalar; diğer sütunlar düz metin.
   hucreler: readonly (string | { ad: string; kod?: string; ek?: readonly string[] })[];
   kalin?: readonly number[];
+  // Düz metin hücresinin altına küçük, soluk ikinci satır (ör. birim fiyatın altında "isk. %5"); sütunun hizasıyla.
+  altlar?: readonly (string | null)[];
 }
 export interface ToplamSatiri { etiket: string; degerler: readonly string[]; vurgu?: boolean }
 export interface FormKagidi {
@@ -239,6 +242,7 @@ function altBilgi(k: Kalem, b: FormBandi): void {
 }
 
 function kunye(k: Kalem, f: FormKagidi, ust: number): number {
+  if (f.kunye.length === 0) return ust;
   const h = pt2mm(9.6) * SATIR + 2.6;
   k.cizgi(SAYFA.yan, ust, SAYFA.yan + GOVDE_G, ust, 0.4, MAVI);
   // Sütunlar eşit paylaşılmaz: etiket kendi genişliği kadar, değer kalan yerin eşit payı (tablo otomatik düzeni gibi).
@@ -360,7 +364,11 @@ function blokCiz(k: Kalem, b: FormBlogu, ust: number): number {
         return kutuOgesi(k, kt.ogeler.at(-1)!, x, alt, g);
       }));
     }
-    case 'paragraf': return kutuOgesi(k, { tur: 'paragraf', parcalar: b.parcalar, boyut: 9.6 }, SAYFA.yan, ust + 3, GOVDE_G) + 2;
+    case 'paragraf': {
+      const ilk = ust + (b.aralik ?? 3);
+      const bas = b.baslik ? kutuOgesi(k, { tur: 'paragraf', parcalar: [{ metin: b.baslik, kalin: true }], boyut: 9.6 }, SAYFA.yan, ilk, GOVDE_G) + 0.8 : ilk;
+      return kutuOgesi(k, { tur: 'paragraf', parcalar: b.parcalar, boyut: 9.6 }, SAYFA.yan, bas, GOVDE_G) + 2;
+    }
     case 'not': return kutuOgesi(k, { tur: 'paragraf', parcalar: [{ metin: b.metin }], boyut: 7.4 }, SAYFA.yan, ust + 1.3, GOVDE_G);
   }
 }
@@ -396,7 +404,7 @@ function kalemSatiri(k: Kalem, f: FormKagidi, s: KalemSatiri, ust: number): numb
   const y = k.y;
   const yuks = s.hucreler.map((h, i) => {
     const g = xs[i + 1]! - xs[i]! - 3.2;
-    if (typeof h === 'string') return sar(h, s.kalin?.includes(i) ? y.kalin : y.normal, 9.6, g).length * pt2mm(9.6) * SATIR;
+    if (typeof h === 'string') return sar(h, s.kalin?.includes(i) ? y.kalin : y.normal, 9.6, g).length * pt2mm(9.6) * SATIR + (s.altlar?.[i] ? pt2mm(7) * SATIR : 0);
     return sar(h.ad, y.kalin, 8.8, g).length * pt2mm(8.8) * SATIR + (h.kod ? pt2mm(7.2) * SATIR : 0)
       + (h.ek ?? []).reduce((t, e) => t + sar(e, y.normal, 8, g).length * pt2mm(8) * SATIR + 0.7, 0);
   });
@@ -408,6 +416,8 @@ function kalemSatiri(k: Kalem, f: FormKagidi, s: KalemSatiri, ust: number): numb
     if (typeof hc === 'string') {
       const yz = s.kalin?.includes(i) ? y.kalin : y.normal;
       for (const m of sar(hc, yz, 9.6, g)) { hizali(k, m, x1, x2, u, 9.6, f.sutunlar[i]?.hiza, yz); u += pt2mm(9.6) * SATIR; }
+      const alt = s.altlar?.[i];
+      if (alt) hizali(k, alt, x1, x2, u, 7, f.sutunlar[i]?.hiza, y.normal, SOLUK);
       return;
     }
     for (const m of sar(hc.ad, y.kalin, 8.8, g)) { k.metin(m, x1 + 1.6, u, 8.8, { yazi: y.kalin }); u += pt2mm(8.8) * SATIR; }
@@ -423,12 +433,19 @@ function kalemSatiri(k: Kalem, f: FormKagidi, s: KalemSatiri, ust: number): numb
   k.cizgi(SAYFA.yan, ust + h, SAYFA.yan + GOVDE_G, ust + h, 0.15, TABLO_CIZGI);
   return ust + h;
 }
+// Uzun tutar (para birimi aynı hücredeyse) kendi sütunundan sola taşar; etiketler en uzun tutarın solunda, aynı hizada biter (4586).
+function etiketSagi(k: Kalem, f: FormKagidi): number {
+  const xs = sutunX(f);
+  const n = f.toplamEtiketSutunu;
+  const sol = f.toplamlar.map((t) => (t.degerler[0] === undefined ? xs[n]! : xs[n + 1]! - 1.6 - gen(k.y.kalin, t.degerler[0], 9.6) - 1.4));
+  return Math.min(xs[n]!, ...sol);
+}
 function toplamSatiri(k: Kalem, f: FormKagidi, t: ToplamSatiri, ust: number, son: boolean): number {
   const xs = sutunX(f);
   const h = 7;
   const renk = t.vurgu ? MAVI : rgb(0x44 / 255, 0x44 / 255, 0x44 / 255);
   const n = f.toplamEtiketSutunu;
-  hizali(k, t.etiket, xs[0]!, xs[n]!, ust + 1.2, 9.6, 'sag', k.y.kalin, renk);
+  hizali(k, t.etiket, xs[0]!, etiketSagi(k, f), ust + 1.2, 9.6, 'sag', k.y.kalin, renk);
   t.degerler.forEach((d, j) => {
     const i = n + j;
     if (f.sutunlar[i]?.dolacak) { k.kutu(xs[i]!, ust + 0.25, xs[i + 1]! - xs[i]!, h - 0.25, { zemin: DOLACAK_HUCRE }); k.cizgi(xs[i]!, ust, xs[i]!, ust + h, 0.15, TABLO_CIZGI); }
@@ -455,15 +472,18 @@ function yerlestir(f: FormKagidi, y: Yazilar, sayfaAc: () => Hedef | null, logo:
   const devam = (m: string) => { k.metin(m, SAYFA.yan + GOVDE_G - gen(y.normal, m, 7.6), u + 1.5, 7.6, { renk: SOLUK }); };
   yeni();
   for (const b of f.giris) u = blokCiz(k, b, u);
-  u = tabloBasligi(k, f, u + 1);
-  f.satirlar.forEach((s) => {
-    if (u + olc((kk, uu) => kalemSatiri(kk, f, s, uu), u) > sinir - 6) { devam('Devamı sonraki sayfada'); yeni(); u = tabloBasligi(k, f, u + 3); }
-    u = kalemSatiri(k, f, s, u);
-  });
-  const toplamH = f.toplamlar.length * 7 + (f.tabloAlti ? 5 : 0);
-  if (u + toplamH > sinir) { devam('Devamı sonraki sayfada'); yeni(); u = tabloBasligi(k, f, u + 3); }
-  f.toplamlar.forEach((t, i) => { u = toplamSatiri(k, f, t, u, i === f.toplamlar.length - 1); });
-  if (f.tabloAlti) u = blokCiz(k, { tur: 'not', metin: f.tabloAlti }, u);
+  // Kalem tablosu olmayan kâğıt (4581, şartname): yalnız bant, künye ve metin blokları.
+  if (f.sutunlar.length > 0) {
+    u = tabloBasligi(k, f, u + 1);
+    f.satirlar.forEach((s) => {
+      if (u + olc((kk, uu) => kalemSatiri(kk, f, s, uu), u) > sinir - 6) { devam('Devamı sonraki sayfada'); yeni(); u = tabloBasligi(k, f, u + 3); }
+      u = kalemSatiri(k, f, s, u);
+    });
+    const toplamH = f.toplamlar.length * 7 + (f.tabloAlti ? 5 : 0);
+    if (u + toplamH > sinir) { devam('Devamı sonraki sayfada'); yeni(); u = tabloBasligi(k, f, u + 3); }
+    f.toplamlar.forEach((t, i) => { u = toplamSatiri(k, f, t, u, i === f.toplamlar.length - 1); });
+    if (f.tabloAlti) u = blokCiz(k, { tur: 'not', metin: f.tabloAlti }, u);
+  }
   // Alt bölüm blok blok yerleşir: sığmayan blok (ve ardındakiler) sonraki sayfaya geçer, sığanlar tablonun altında kalır.
   f.alt.forEach((b, i) => {
     if (u + olc((kk, uu) => blokCiz(kk, b, uu), u) > sinir) { devam(i === 0 ? f.devamAlt : 'Devamı sonraki sayfada'); yeni(); }

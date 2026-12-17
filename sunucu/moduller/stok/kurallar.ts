@@ -448,9 +448,11 @@ export const gkkIsteyenGirisTuru = (tur: string): boolean => GKK_ISTEYEN_GIRIS_T
 // Sipariş bağı (SH1 a): yalnız satın alma kabulünün satırı siparişe bağlanır; teslim bilgisini satın alma bu bağla tutar.
 // Kalanı aşan miktar reddedilmez: depo saydığını yazar, fazlası siparişte "fazla teslim" görünür (kullanıcı kararı).
 // Soru 104 a: satın alma kabulü her satırda sipariş satırıyla yazılır, yoksa mal stoğa girer ama siparişte teslim görünmez.
-export function siparisBagiEngeli(tur: string, siparisSatirId: number | null): string | null {
+// 4560 D3 (tur 2 a): fason işinden dönüş sipariş satırı olmadan da yazılır; satır "Sipariş bağı bekliyor" kalır, bağ Mal kabul'de sonradan kurulur.
+export function siparisBagiEngeli(tur: string, siparisSatirId: number | null, fasonIsi = false): string | null {
   if (siparisSatirId !== null && tur !== 'satin_alma') return 'Sipariş satırı yalnız satın alma kabulünde seçilir.';
-  if (siparisSatirId === null && tur === 'satin_alma') return 'Satın alma kabulü sipariş satırıyla yapılır; siparişi olmayan malı "diğer" türüyle ve açıklamayla alın.';
+  if (fasonIsi && tur !== 'satin_alma') return 'Fason işinden dönüş yalnız satın alma kabulünde yazılır.';
+  if (siparisSatirId === null && tur === 'satin_alma' && !fasonIsi) return 'Satın alma kabulü sipariş satırıyla yapılır; siparişi olmayan malı "diğer" türüyle ve açıklamayla alın.';
   return null;
 }
 // Mal kabul satırının türü (K-080 c, DEP-58): sipariş satırı hizmet kartınınsa satır fasondan dönüştür (kartı dönen malzeme,
@@ -459,6 +461,8 @@ export function siparisBagiEngeli(tur: string, siparisSatirId: number | null): s
 export type MalKabulSatirTuru = 'stok' | 'fason' | 'hizmet';
 export interface MalKabulSatirBilgisi {
   malzemeTuru: string; siparisMalzemeTuru: string | null; siparisVar: boolean; fasonVar: boolean; konumVar: boolean; partiVar: boolean;
+  // Satır bir fason işinden dönüş (fasonIsi); siparişsiz olabilir (4560 D3).
+  fasonIsiVar?: boolean;
 }
 export function malKabulSatirTuru(b: MalKabulSatirBilgisi): { tur: MalKabulSatirTuru } | { hata: string; alan: 'malzemeId' | 'siparisSatirId' | 'fason' } {
   if (!stoklanirMi(b.malzemeTuru)) {
@@ -470,6 +474,7 @@ export function malKabulSatirTuru(b: MalKabulSatirBilgisi): { tur: MalKabulSatir
   if (b.siparisMalzemeTuru !== null && !stoklanirMi(b.siparisMalzemeTuru)) {
     return b.fasonVar ? { tur: 'fason' } : { hata: 'Hizmet siparişinde malzeme döndüyse giden malzemeyi ve fason konumunu seçin; dönmediyse satırın kartı hizmet kartıdır.', alan: 'fason' };
   }
+  if (b.fasonIsiVar === true && !b.siparisVar) return { tur: 'fason' };
   if (b.fasonVar) return { hata: 'Fason dönüşü yalnız hizmet sipariş satırıyla yazılır.', alan: 'fason' };
   return { tur: 'stok' };
 }
@@ -1019,7 +1024,7 @@ export function istekKarsilamalari(istekler: readonly { id: number; malzemeId: n
 // ve sonuç o adımı adıyla söyler (4565); fason sonucu da adımı taşır ki ileti gerçek sonraki adımı yazsın.
 export interface SepetAdimi { sira: number; opNo: number; istasyonId: number | null; statuId: number | null; ad?: string | null }
 export interface SonrakiAdim { opNo: number; ad: string | null }
-export type SonrakiIstasyon = { istasyonId: number; opNo: number } | { yok: 'son-adim' | 'rota-disi' } | { yok: 'fason' | 'ayni-istasyon'; adim: SonrakiAdim };
+export type SonrakiIstasyon = { istasyonId: number; opNo: number } | { yok: 'son-adim' | 'rota-disi' } | { yok: 'fason' | 'ayni-istasyon'; adim: SonrakiAdim; cikisOpNo: number };
 export function sonrakiIstasyon(adimlar: readonly SepetAdimi[], buradakiIstasyonId: number, parcaStatuId: number | null): SonrakiIstasyon {
   const sirali = [...adimlar].sort((a, b) => a.sira - b.sira || a.opNo - b.opNo);
   const burada = sirali.flatMap((a, i) => (a.istasyonId === buradakiIstasyonId ? [i] : []));
@@ -1029,8 +1034,36 @@ export function sonrakiIstasyon(adimlar: readonly SepetAdimi[], buradakiIstasyon
   const sonraki = sirali[eslesen + 1];
   if (sonraki === undefined) return { yok: 'son-adim' };
   const adim = { opNo: sonraki.opNo, ad: sonraki.ad ?? null };
-  if (sonraki.istasyonId === buradakiIstasyonId) return { yok: 'ayni-istasyon', adim };
-  return sonraki.istasyonId === null ? { yok: 'fason', adim } : { istasyonId: sonraki.istasyonId, opNo: sonraki.opNo };
+  const cikisOpNo = sirali[eslesen]!.opNo;
+  if (sonraki.istasyonId === buradakiIstasyonId) return { yok: 'ayni-istasyon', adim, cikisOpNo };
+  return sonraki.istasyonId === null ? { yok: 'fason', adim, cikisOpNo } : { istasyonId: sonraki.istasyonId, opNo: sonraki.opNo };
+}
+
+// 4570: teslimsiz üretim etiketinin adedi satırın etiketsiz kalanıdır (sepetteki eksi açık etiketli pay). Açık pay sepeti aşarsa (sayım
+// düzeltmesi) kalan sıfırdır, fazlası satırda "etiketi fazla" diye görünür; otomatik silinmez. İstenen kalanı aşarsa ileti döner.
+export const URETIM_ETIKETI_KALANI = (kalan: string): string => `Bu satırın etiketsiz kalanı ${kalan}.`;
+export function etiketsizKalan(sepetteki: string, acikEtiketli: string): bigint {
+  const k = binde(sepetteki) - binde(acikEtiketli);
+  return k > 0n ? k : 0n;
+}
+export function uretimEtiketiAdedi(sepetteki: string, acikEtiketli: string, istenen: string | undefined): { miktar: bigint } | { hata: string } {
+  const kalan = etiketsizKalan(sepetteki, acikEtiketli);
+  const m = istenen === undefined ? kalan : binde(istenen);
+  if (kalan <= 0n || m <= 0n || m > kalan) return { hata: URETIM_ETIKETI_KALANI(bindenMetin(kalan)) };
+  return { miktar: m };
+}
+// 4570 D3: teslim satırın açık etiketli payından önce düşer; pay en eski etiketten dağıtılır. Döner: etiket -> bağlanan (binde) ve etiketsiz kalan.
+export function etiketPayiDagit(teslim: bigint, acik: readonly { etiketId: number; acik: bigint }[]): { baglar: { etiketId: number; miktar: bigint }[]; etiketsiz: bigint } {
+  const baglar: { etiketId: number; miktar: bigint }[] = [];
+  let kalan = teslim;
+  for (const e of [...acik].sort((a, b) => a.etiketId - b.etiketId)) {
+    if (kalan <= 0n) break;
+    if (e.acik <= 0n) continue;
+    const m = e.acik < kalan ? e.acik : kalan;
+    baglar.push({ etiketId: e.etiketId, miktar: m });
+    kalan -= m;
+  }
+  return { baglar, etiketsiz: kalan };
 }
 
 // 4481 D2: partisinin emri olmayan statülü stok (satın alma partisi aynı partide statü değiştirerek ilerler) emre yalnız rezervle bağlıdır.
@@ -1423,11 +1456,15 @@ export const DOGRUDAN_SEVK_GERI_ALMA = 'Bu hareket firmadan firmaya doğrudan se
 export const DOGRUDAN_SEVK_EKSIK = 'Girişin hepsi sonraki firmaya çıkarılamadı; doğrudan sevk yazılmadı.';
 export const FASON_DONUS_PARCA_GITMEDI = 'Bu işin gönderimi stoktan parça taşımadan yazılmış (gönderirken istasyonda parça yoktu); firmanın Yolda konumunda bu işin parçası yok. Dönüşten önce parça, fasona giden adımın statüsüyle firmanın Yolda konumunda olmalı: stoğa alıp oraya taşıyın; statüsü farklıysa statü değiştirme yetkisi olan kişi Stok Merkezi > malzeme sayfasında bakiye satırındaki "Statü değiştir" ile değiştirir.';
 export const FASON_DONUS_HEPSI_DONDU = 'Bu işin firmaya giden parçalarının hepsi döndü; firmada dönecek parça kalmadı.';
-// 4394 yetki kartı a: `stok.fason-donus` (stok girişi olmayan planlama ve üretim müdürü) yalnız fason işine bağlı, hizmet sipariş satırlı
-// dönüş yazar; başka mal kabul türü, fasonsuz satır ve taslak silme bu yetkiyle girmez.
-export const FASON_DONUS_YETKI_DISI = 'Fason dönüşü yetkisiyle yalnız fason işine bağlı ve hizmet sipariş satırlı dönüş yazılır.';
-export const yalnizFasonDonusuMu = (g: { tur: string; taslakSil?: boolean; satirlar: readonly { fasonIsi?: unknown; siparisSatirId?: number }[] }): boolean =>
-  g.tur === 'satin_alma' && g.taslakSil !== true && g.satirlar.length > 0 && g.satirlar.every((x) => x.fasonIsi !== undefined && x.siparisSatirId !== undefined);
+// 4394 yetki kartı a: `stok.fason-donus` (stok girişi olmayan planlama ve üretim müdürü) yalnız fason işine bağlı dönüş yazar; başka mal kabul
+// türü, fasonsuz satır ve taslak silme bu yetkiyle girmez. 4560 D3 (tur 2 a): sipariş satırı yoksa da yazar (bağ bekler); bağı kurmak stok.giris ister.
+export const FASON_DONUS_YETKI_DISI = 'Fason dönüşü yetkisiyle yalnız fason işine bağlı dönüş yazılır.';
+export const yalnizFasonDonusuMu = (g: { tur: string; taslakSil?: boolean; satirlar: readonly { fasonIsi?: unknown }[] }): boolean =>
+  g.tur === 'satin_alma' && g.taslakSil !== true && g.satirlar.length > 0 && g.satirlar.every((x) => x.fasonIsi !== undefined);
+// 4560 D3: sonradan bağlamada bağlanacak satır yok, düzeltilmiş ya da zaten bağlı.
+export const SIPARIS_BAGI_BEKLEMIYOR = 'Bu mal kabul satırı sipariş bağı beklemiyor (zaten bağlı ya da belgesi düzeltilmiş).';
+export const SIPARIS_BAGI_HIZMET_DEGIL = 'Fason dönüşü yalnız hizmet sipariş satırına bağlanır.';
+export const SIPARIS_BAGI_FIRMA_FARKLI = 'Sipariş satırı fason işinin firmasına ait değil.';
 export const FASON_DONUS_KARANTINA = 'Fason dönüşü karantina konumuna girer; GKK kararından sonra çıkar.';
 export const FASON_ISI_SIPARISTEN_FARKLI = 'Bu hizmet sipariş satırı başka bir fason işine bağlı; dönüş kendi işiyle yazılır.';
 export const KARANTINA_KONUMU_YOK = 'Karantina konumu yok; fason dönüşü için Depo haritasına karantina alanı ekleyin.';

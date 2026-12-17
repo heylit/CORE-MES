@@ -1,7 +1,8 @@
 import { acilisCevabi, type Talep, type TalepOnayi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { expect, tasmaOlc, test } from './ortak.ts';
 
-// 4436 a: Onaylar tek tablo; bekleyen satırda Onayla ve Reddet ilk ekranda (360, 768, 1280), ikisi küçük pencere açar.
+// 4436 a: Onaylar tek tablo; bekleyen satırda Onayla ve Reddet, ikisi küçük pencere açar. 4547, 4539: düğmeler son (İşlem) sütunda;
+// 1280'de ilk ekranda, 768-1023'te sütun satırla akar (ortak kural, Talepler gibi), telefonda kartın altında: kaydırınca görünür.
 // Talep ağ katmanında uydurmadır (page.route, ORN- veri); karar gönderilmez (Vazgeç, notsuz ret), veritabanına yazılmaz.
 test.use({ hesap: 'ornek.mudur' });
 const ID = '00000000-0000-4000-8000-000000443601';
@@ -32,9 +33,18 @@ test.describe('4436 Onaylar tek tablo', () => {
     const onayla = page.getByRole('button', { name: 'Onayla: ORN-ST-2026-4436', exact: true });
     const reddet = page.getByRole('button', { name: 'Reddet: ORN-ST-2026-4436', exact: true });
     await expect(onayla).toBeVisible({ timeout: 20_000 });
+    if ((page.viewportSize()?.width ?? 0) >= 1024) await expect(onayla).toBeInViewport();
+    await onayla.scrollIntoViewIfNeeded();
     await expect(onayla).toBeInViewport();
     await expect(reddet).toBeInViewport();
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    // 4585: 1280'de Durum rozeti sağa yapışık İşlem sütununun altında kalmaz (tablo kaydırılmadan tam görünür).
+    if ((page.viewportSize()?.width ?? 0) >= 1280) {
+      await page.locator('.sa-onay-bolum .tc-tablo-kap').evaluate((k) => { k.scrollLeft = 0; });
+      const satir = page.locator('tr[data-satir]').filter({ hasText: 'ORN-ST-2026-4436' }).first();
+      const [d, i] = await Promise.all([satir.locator('td[data-sutun="durum"] .tc-rozet').first().boundingBox(), satir.locator('td[data-sutun="islem"]').boundingBox()]);
+      expect((d?.x ?? 0) + (d?.width ?? 0)).toBeLessThanOrEqual(i?.x ?? 0);
+    }
 
     await onayla.click();
     const onayPenceresi = page.getByRole('dialog', { name: 'Talep onayı: onayla' });

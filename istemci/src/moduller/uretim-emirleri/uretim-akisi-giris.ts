@@ -9,9 +9,10 @@ import { tekrarKorumaliGonder, yeniIstekKimligi, yenidenDenenebilirMi } from '..
 // Sondaki gönderim yardımcıları (4269) saf değildir: tekrar korumalı uca istek kimliğiyle yazar.
 
 // aciklama yalnız düzeltme taslağında (düzeltme nedeni).
-export type GirisAlani = 'emir' | 'adim' | 'makine' | 'ureten' | 'baslangic' | 'bitis' | 'saglam' | 'hurda' | 'neden' | 'aciklama';
+// giden: 4560 fason satırında fasona giden adet.
+export type GirisAlani = 'emir' | 'adim' | 'giden' | 'makine' | 'ureten' | 'baslangic' | 'bitis' | 'saglam' | 'hurda' | 'neden' | 'aciklama';
 export type GirisTaslagi = Record<GirisAlani, string>;
-export const BOS_TASLAK: GirisTaslagi = { emir: '', adim: '', makine: '', ureten: '', baslangic: '', bitis: '', saglam: '', hurda: '', neden: '', aciklama: '' };
+export const BOS_TASLAK: GirisTaslagi = { emir: '', adim: '', giden: '', makine: '', ureten: '', baslangic: '', bitis: '', saglam: '', hurda: '', neden: '', aciklama: '' };
 
 export const adimBasligi = (a: { opNo: number; ad: string }): string => `OP ${String(a.opNo)} ${a.ad}`;
 

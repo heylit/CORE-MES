@@ -14,7 +14,7 @@ import { DOSYA_SINIRI, denetimSatiri, dosyaTutamagi } from '../dosya/disari.ts';
 import { kisiAdlari, kisininRolleri, rollerVeBayraklari } from '../kisiler/disari.ts';
 import {
   FIYATLI_FORMLAR_ISLEMI, FIYATLI_FORMLAR_KAYNAGI, ILETILER, ORTAK_DOSYA_TURLERI, adAnahtari, adOneki, arsivdeMi, duzeyCoz, enAzMi, fiyatliFormlarDuzeyi, gorunurMu,
-  formAgacindaMi, formSablonlariDuzeyi, kayitSecimiCoz, uzantiUyarMi, yetkiKaynagi,
+  formAgacindaMi, formSablonlariDuzeyi, kaynakAgacindaMi, SATIN_ALMA_FIYAT_ISLEMLERI, SATIN_ALMA_KOK_KAYNAGI, kayitSecimiCoz, uzantiUyarMi, yetkiKaynagi,
 } from './kurallar.ts';
 import { bilgiHazirla, bilgileriKur } from './belge-turleri.ts';
 import { adlariOku, kayitKimlikleri, secimDogrula } from './musteri-proje.ts';
@@ -49,12 +49,15 @@ export async function gorunumKur(db: Db, kullanici: Kullanici): Promise<Gorunum>
   const onbellek = new Map<number, KlasorDuzeyi>();
   const yonetici = roller.some((r) => r.yonetici);
   const fiyatGorur = islemVarMi(kullanici, FIYATLI_FORMLAR_ISLEMI);
+  const satinAlmaFiyatGorur = SATIN_ALMA_FIYAT_ISLEMLERI.some((i) => islemVarMi(kullanici, i));
   const duzey = (id: number): KlasorDuzeyi => {
     const var_ = onbellek.get(id);
     if (var_ !== undefined) return var_;
     const satirDuzeyi = duzeyCoz(id, klasorler, yetkiler, roller);
     const kaynak = yetkiKaynagi(id, klasorler);
-    const d = formAgacindaMi(id, klasorler) ? formSablonlariDuzeyi(satirDuzeyi, yonetici)
+    // 4517: satın alma ağacının kitlesi kişinin satın alma fiyat hakkıdır (alt klasörde ayrı düzey verilse de).
+    const d = kaynakAgacindaMi(id, klasorler, SATIN_ALMA_KOK_KAYNAGI) ? fiyatliFormlarDuzeyi(satirDuzeyi, satinAlmaFiyatGorur, yonetici)
+      : formAgacindaMi(id, klasorler) ? formSablonlariDuzeyi(satirDuzeyi, yonetici)
       : kaynak !== null && klasorler.get(kaynak)?.kaynakTur === FIYATLI_FORMLAR_KAYNAGI ? fiyatliFormlarDuzeyi(satirDuzeyi, fiyatGorur, yonetici) : satirDuzeyi;
     onbellek.set(id, d);
     return d;

@@ -23,7 +23,7 @@ function DusukStok() {
 }
 function SayimBekleyen() {
   const o = useOzet();
-  return <SayiKarti baslik="Sayım bekleyen konum" simge="clock" sayi={o.data?.sayimBekleyen} altMetin="Süresi dolmuş ya da hiç sayılmamış" yol="/stok?sayim=1" hata={o.isError} />;
+  return <SayiKarti baslik="Sayım bekleyen konum" simge="clock" sayi={o.data?.sayimBekleyen} altMetin="Süresi dolmuş ya da hiç sayılmamış" yol="/stok?tur=sayim" hata={o.isError} />;
 }
 function EksikEmir() {
   const o = useOzet();
@@ -44,7 +44,7 @@ function StokDegeri() {
   // Değer yalnız finans rakamlarını görene hesaplanır (#680); öteki okuyan "Veri yok" ile nedenini görür.
   const alt = d?.degerGorunur === false ? 'Değer finans yetkisiyle görünür'
     : `Yalnız kullanılabilir · TL, güncel kg fiyatıyla${d?.fiyatsizKart ? ` · ${d.fiyatsizKart} kartın fiyatı yok` : ''}`;
-  return <SayiKarti baslik="Stok değeri" simge="box" sayi={sayi} altMetin={alt} yol="/stok" hata={p.isError} />;
+  return <SayiKarti baslik="Stok değeri" simge="box" sayi={sayi} altMetin={alt} yol="/stok?pencere=deger" hata={p.isError} />;
 }
 function KritikEksi() {
   const p = usePanel();

@@ -81,14 +81,19 @@ describe('3794 kâğıt', () => {
   });
   it('alan ayarı yoksa form eskisi gibi basılır', () => {
     const m = metinler(ICERIK);
-    for (const ad of ['Teklif no', 'Teslim süresi', 'Ödeme', 'Konu', 'Vergi dairesi: ORN VD · Vergi no: 1', 'ORN Mah.']) expect(m).toContain(ad);
+    // 4575: referans form etiketleri; konu yalnız bu forma yazılmışsa basılır.
+    for (const ad of ['Teklif no', 'Teslim tarihi', 'Müşteri referansı', 'Vergi dairesi: ORN VD · Vergi no: 1', 'ORN Mah.']) expect(m).toContain(ad);
+    expect(m).not.toContain('Konu');
     expect(kagit(ICERIK).kunye[0]).toEqual(['Teklif no', 'TK-1 · Sürüm 2']);
     expect(kagit(ICERIK).sutunlar.map((x) => x.baslik)).toContain('Tutar');
   });
-  it('bütün koşullar gizlenince "Teslimat ve referans" kutusunda yalnız konu kalır; ödeme gizlenince yalnız para birimi', () => {
-    const f = kagit({ ...ICERIK, alanlar: { kosulTeslim: { durum: 'gizli' }, kosulOdeme: { durum: 'gizli' }, kosulGecerlilik: { durum: 'kaldirildi' }, teklifKonu: { durum: 'gizli' } } });
+  it('teslim alanları gizlenince "Teslimat ve referans" kutusunda müşteri referansı kalır; ödeme gizlenince yalnız para birimi', () => {
+    const f = kagit({ ...ICERIK, alanlar: { kosulTeslim: { durum: 'gizli' }, kosulTermin: { durum: 'gizli' }, kosulOdeme: { durum: 'gizli' }, teklifKonu: { durum: 'gizli', deger: 'ORN yazılmış konu' } } });
     const m = kagitMetinleri(f);
-    expect(m).not.toContain('Teslimat ve referans');
+    expect(m).toContain('Teslimat ve referans');
+    expect(m).toContain('Müşteri referansı');
+    expect(m).not.toContain('Teslim tarihi');
+    expect(m).not.toContain('ORN yazılmış konu');
     expect(m).not.toContain('Ödeme');
     expect(m).toContain('Para birimi');
   });
@@ -97,7 +102,7 @@ describe('3794 kâğıt', () => {
 const AYAR = { kurum: KURUM, kurumSurum: 1, sablonlar: [{ id: 1, ad: 'Standart', dil: 'tr', tur: 'teklif', varsayilan: true, icerik: ICERIK, surum: 1 }] } satisfies TeklifFormuCevabi;
 const FORM_VERISI = {
   musteri: { ad: 'ORN Müşteri', adres: 'ORN Mah.', vergiDairesi: 'ORN VD', vergiNo: '1' },
-  araToplam: '20.00', iskontoTutari: '0.00', kdvHaric: '20.00', kdvOrani: '20', kdvTutari: '4.00', genelToplam: '24.00', metin: null,
+  araToplam: '20.00', iskontoTutari: '0.00', kdvHaric: '20.00', kdvOrani: '20', kdvTutari: '4.00', genelToplam: '24.00', metin: null, hazirlayan: null, musteriReferansi: null,
 } satisfies TeklifFormuVerisiCevabi;
 const SURUM = {
   surumNo: 1, iskontoOrani: '0.00', teslimGun: 14, terminTarihi: null, odemeKosulu: '30 gün', gecerlilik: '2026-11-01', aciklama: null, olusturma: '2026-10-02T09:00:00+03:00',
@@ -155,18 +160,21 @@ describe('3794 teklif formu penceresinde alan paneli', () => {
     expect(within(pencere).getByRole('button', { name: 'Birim fiyat alanını gizle' })).toBeTruthy();
     expect(within(pencere).queryByLabelText(/^Birim fiyat değeri/)).toBeNull();
 
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Konu alanını formdan kaldır' }));
+    // 4575: konu referans formda yoktur; yalnız bu forma yazılınca basılır.
     expect(within(belge).queryByText('ORN konu')).toBeNull();
+    fireEvent.change(within(pencere).getByLabelText(/^Konu değeri/), { target: { value: 'ORN özel konu' } });
+    expect(within(belge).getByText('ORN özel konu')).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Konu alanını formdan kaldır' }));
+    expect(within(belge).queryByText('ORN özel konu')).toBeNull();
     expect(within(pencere).getByRole('button', { name: 'Konu alanını forma geri al' })).toBeTruthy();
     fireEvent.click(await screen.findByRole('button', { name: 'Geri al' }));
-    expect(within(belge).getByText('ORN konu')).toBeTruthy();
+    expect(within(belge).getByText('ORN özel konu')).toBeTruthy();
 
     fireEvent.change(within(pencere).getByLabelText('Adres etiketi'), { target: { value: 'Teslim adresi' } });
-    fireEvent.change(within(pencere).getByLabelText(/^Konu değeri/), { target: { value: 'ORN özel konu' } });
     fireEvent.change(within(pencere).getByLabelText('Konu etiketi'), { target: { value: 'Proje' } });
     expect(within(belge).getByText('Proje')).toBeTruthy();
     expect(within(belge).getByText('ORN özel konu')).toBeTruthy();
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Toplam (KDV hariç) alanını gizle' }));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'KDV alanını gizle' }));
     fireEvent.click(within(pencere).getByRole('button', { name: 'Genel toplam alanını gizle' }));
     expect(within(pencere).getByText(/Gizli: Genel toplam\. Form müşteriye bu hâliyle gider\./)).toBeTruthy();
 
@@ -174,7 +182,7 @@ describe('3794 teklif formu penceresinde alan paneli', () => {
     await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST')).toBe(true));
     expect((istekler.find((i) => i.yontem === 'POST')?.govde as { metin: { icerik: TeklifFormuIcerigi } }).metin.icerik.alanlar).toEqual({
       musteriVergiDairesi: { durum: 'gizli' }, musteriAdres: { etiket: 'Teslim adresi' }, teklifKonu: { deger: 'ORN özel konu', etiket: 'Proje' },
-      toplamKdvHaric: { durum: 'gizli' }, toplamGenel: { durum: 'gizli' },
+      toplamKdv: { durum: 'gizli' }, toplamGenel: { durum: 'gizli' },
     });
   });
 

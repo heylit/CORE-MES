@@ -28,7 +28,7 @@ const ORNEK: FormVerisi = {
     { id: 3, kod: null, ad: 'ORN- burç (kartsız kalem)', miktar: '200.000', birim: 'adet', birimFiyat: '42.0000', iskontoluFiyat: '39.9000', tutar: '7980.00', yerlilik: null },
   ],
   musteri: { ad: 'ORN- Makine A.Ş.', adres: 'ORN- Sanayi Mah. 1. Cad. No: 1\nORN- İlçe / ORN- İl', vergiDairesi: 'ORN- Vergi Dairesi', vergiNo: '0000000000' },
-  ilgili: '',
+  ilgili: '', hazirlayan: 'ORN- Hazırlayan', musteriReferansi: 'ORN-RFQ-12',
   toplam: { araToplam: '51660.00', iskontoTutari: '2583.00', kdvHaric: '49077.00', kdvOrani: '20', kdvTutari: '9815.40', genelToplam: '58892.40' },
 };
 
