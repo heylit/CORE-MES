@@ -219,6 +219,8 @@ function Sayim({ oturumId }: { oturumId: number }) {
           </FormIzgara>
           {toplu && <p className="tc-stok-alt">Etiketler göz bitince toplu basılır: gözdeki paletleri kaydedin, sonra "Gözü bitir".</p>}
           {form.kart?.onayBekliyor && <p className="tc-stok-alt">Kart onay bekliyor: palet sayılır ve etiket basılır, kart onaylanınca stoğa girer.</p>}
+          {/* Üç düğmeli çubuk 277'de yapışınca Miktar ve ipucunu örtüyordu (Arayüz D6c tur 1): çubuk kendi kabında durur, yapışmaz; form kısa. */}
+          <div className="tc-stok-acilis-eylem">
           <FormEylemleri>
             <Dugme simge="plus" onClick={() => { setForm((f) => ({ ...BOS, konum: f.konum })); setKaynak(yeniIstekKimligi()); }}>Yeni malzeme</Dugme>
             {basilmamis.length > 0 && (
@@ -226,6 +228,7 @@ function Sayim({ oturumId }: { oturumId: number }) {
             )}
             <Dugme tur="birincil" simge={toplu ? 'check' : 'printer'} disabled={!hazir} onClick={gonder}>{toplu ? 'Kaydet' : 'Kaydet ve bas'}</Dugme>
           </FormEylemleri>
+          </div>
         </Kart>
       )}
       <TekrarSayimlari oturumId={oturumId} onaylar={onaylar} acik={o?.durum === 'acik'} />
