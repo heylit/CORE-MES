@@ -64,7 +64,7 @@ async function icerikOku(kopru: KopruIstemcisi, b: LogoBasligi): Promise<AynaIce
   const r = await kopru.ekOku<LogoBelgeIcerigi | null>(`/api/Document/talep/${String(b.logoKayitNo)}`, (g) => belgeIceriginiAyikla(g, 'talep', false), null);
   if (r.tur !== 'basarili') throw new LogoOkumaHatasi(r.ileti);
   if (r.veri === null) throw new LogoOkumaHatasi(SATIN_ALMA_TALEBI_ILETILERI.logodaYok);
-  const satirlar: LogoAynaKalemi[] = r.veri.satirlar.map((x) => ({ kod: x.kod, ad: x.ad, miktar: x.miktar, birim: x.birim, birimFiyat: null, tutar: null, eksik: null }));
+  const satirlar: LogoAynaKalemi[] = r.veri.satirlar.map((x) => ({ kod: x.kod, ad: x.ad, miktar: x.miktar, birim: x.birim, birimFiyat: null, tutar: null, eksik: null, aciklama: x.aciklama ?? null }));
   return { satirlar, ek: { icerik: r.veri }, logoDurumu: b.logoDurumu };
 }
 

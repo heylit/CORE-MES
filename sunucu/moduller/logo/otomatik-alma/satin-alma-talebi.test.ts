@@ -23,7 +23,7 @@ const SIMDI = new Date('2026-12-12T09:00:00.000Z');
 const ACILMA = new Date('2026-11-01T06:00:00.000Z');
 const sonra = (dk: number): Date => new Date(SIMDI.getTime() + dk * 60_000);
 
-interface Satir { ref: number; kod: string | null; miktar?: number; birim?: string; karsilanan?: number }
+interface Satir { ref: number; kod: string | null; miktar?: number; birim?: string; karsilanan?: number; aciklama?: string }
 interface Fis { ref: number; no: string; satirlar: Satir[]; tarih?: string; iptal?: boolean; acan?: string }
 
 describe('4419 S3: Logo satın alma talebi otomatik alma, sahte köprüyle (gerçek PostgreSQL)', () => {
@@ -57,6 +57,7 @@ describe('4419 S3: Logo satın alma talebi otomatik alma, sahte köprüyle (ger�
       type: 'talep', logicalRef: f.ref, number: f.no, date: tarih, cancelled: f.iptal === true, projectCode: null, ...(f.acan === undefined ? {} : { createdBy: f.acan }),
       lines: f.satirlar.map((x) => ({
         logicalRef: x.ref, code: x.kod, name: x.kod === null ? 'ORN kodsuz' : `ORN ${x.kod}`, amount: x.miktar ?? 10, unitCode: x.birim ?? 'ADET', meetAmount: x.karsilanan ?? 0,
+        ...(x.aciklama === undefined ? {} : { description: x.aciklama }),
       })),
     });
   }
@@ -101,7 +102,7 @@ describe('4419 S3: Logo satın alma talebi otomatik alma, sahte köprüyle (ger�
       return true;
     });
     fisEkle({ ref: 501, no: 'ORN-LT-1', satirlar: [{ ref: 5011, kod: kartKodu, miktar: 12 }, { ref: 5012, kod: kartKodu, miktar: 5, karsilanan: 5 }] });
-    fisEkle({ ref: 502, no: 'ORN-LT-2', satirlar: [{ ref: 5021, kod: 'ORN-YOK-1' }] });
+    fisEkle({ ref: 502, no: 'ORN-LT-2', satirlar: [{ ref: 5021, kod: 'ORN-YOK-1', aciklama: 'ORN satir notu' }] });
     fisEkle({ ref: 503, no: 'ORN-LT-3', satirlar: [{ ref: 5031, kod: null }] });
     fisEkle({ ref: 504, no: 'ORN-LT-4', satirlar: [{ ref: 5041, kod: kartKodu, birim: 'KG' }] });
     fisEkle({ ref: 505, no: 'ORN-LT-5', satirlar: [{ ref: 5051, kod: kartKodu }], iptal: true });
@@ -137,6 +138,9 @@ describe('4419 S3: Logo satın alma talebi otomatik alma, sahte köprüyle (ger�
     const a5 = await ayna(505);
     assert.deepEqual([a5?.durum, a5?.nedenler[0]], ['salt', I.iptal]);
     for (const ref of [502, 503, 504, 505]) assert.equal(await talepSayisi(ref), 0, `${ref} talebi açılmaz`);
+    // 4552: Logo satırının açıklaması aynadaki kaleme yazılır; açıklamasız satırda null.
+    assert.equal((a2?.satirlar[0] as { aciklama?: string | null } | undefined)?.aciklama, 'ORN satir notu');
+    assert.equal(((await ayna(503))?.satirlar[0] as { aciklama?: string | null } | undefined)?.aciklama, null);
     // 4515: anahtar öncesi fiş başlığıyla aynada "CORE'a al" bekler; içeriği okunmaz, talep açılmaz.
     const a0 = await ayna(499);
     assert.deepEqual([a0?.durum, a0?.nedenler, a0?.satirlar, a0?.core_id], ['salt', [CORE_A_AL_ILETILERI.gecmis], [], null]);

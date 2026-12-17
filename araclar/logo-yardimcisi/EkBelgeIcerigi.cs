@@ -24,6 +24,8 @@ namespace LogoYardimcisi
         public int Ref, SatirTuru;
         public int? Durum;
         public string Kod, Ad, Birim, SiparisNo;
+        // 4552: yalnız talep satırında; satırın açıklaması (DEMANDLINE.LINEEXP). Sütun yoksa null.
+        public string Aciklama;
         public decimal Miktar;
         public decimal? Fiyat, Tutar, Kdv, Karsilanan;
         // 4464: yalnız sipariş ve teklif satırında; PRPRICE belge dövizinde, PRICE TL.
@@ -99,6 +101,7 @@ namespace LogoYardimcisi
                 r["meetAmount"] = x.Karsilanan;
                 r["status"] = x.Durum;
                 r["orderNo"] = x.SiparisNo;
+                if (b.Tur == "talep") r["description"] = x.Aciklama;
                 l.Add(r);
             }
             o["lines"] = l;
@@ -113,6 +116,7 @@ namespace LogoYardimcisi
 
         public static readonly string[] BelgeIcerigiDogrulanmadi =
         {
+            "LG_<f>_<d>_DEMANDLINE.LINEEXP: talep satırı açıklaması (4552; gerçek Logo'da ölçülmedi; sütun yoksa açıklamasız okunur)",
             "<sistem>.dbo.L_CAPIUSER (NR, NAME) ve LG_<f>_<d>_DEMANDFICHE.CAPIBLOCK_CREATEDBY: talebi açan kullanıcı (4540; gerçek Logo'da ölçülmedi)",
             "LG_<f>_<d>_STFICHE ve INVOICE: GROSSTOTAL, TOTALDISCOUNTS, TOTALVAT, TRRATE, PAYDEFREF, PROJECTREF (EkoTigerAPI'de var, bu yardımcıda ölçülmedi; 4172-6)",
             "LG_<f>_<d>_STLINE.TOTAL, VAT; LG_<f>_PAYPLANS.CODE (4172-6)",
@@ -148,13 +152,14 @@ namespace LogoYardimcisi
                     + DonemTablosu("DEMANDFICHE") + " H LEFT JOIN " + FirmaTablosu("PROJECT") + " PR ON PR.LOGICALREF = H.PROJECTREF" + kullaniciBirlesimi + " WHERE H.LOGICALREF = @ref";
             }
         }
-        public string BelgeTalepSatirlari
+        // 4552: talep satırı açıklaması 16. sütundur. LINEEXP sütunu gerçek Logo'da ölçülmedi: SQL "geçersiz sütun" (207) verirse
+        // okuma açıklamasız sorguyla tekrarlanır, talep içeriği açıklama yüzünden düşmez.
+        public string BelgeTalepSatirlari { get { return TalepSatirSorgusu("L.LINEEXP"); } }
+        public string BelgeTalepSatirlariAciklamasiz { get { return TalepSatirSorgusu("NULL"); } }
+        string TalepSatirSorgusu(string aciklama)
         {
-            get
-            {
-                return "SELECT L.LOGICALREF, 0, I.CODE, I.NAME, L.AMOUNT, NULL, NULL, NULL, NULL, L.MEETAMNT, L.STATUS, NULL, NULL, NULL, NULL FROM " + DonemTablosu("DEMANDLINE") + " L LEFT JOIN "
-                    + FirmaTablosu("ITEMS") + " I ON I.LOGICALREF = L.ITEMREF WHERE L.DEMANDFICHEREF = @ref ORDER BY L.LOGICALREF";
-            }
+            return "SELECT L.LOGICALREF, 0, I.CODE, I.NAME, L.AMOUNT, NULL, NULL, NULL, NULL, L.MEETAMNT, L.STATUS, NULL, NULL, NULL, NULL, " + aciklama + " FROM " + DonemTablosu("DEMANDLINE")
+                + " L LEFT JOIN " + FirmaTablosu("ITEMS") + " I ON I.LOGICALREF = L.ITEMREF WHERE L.DEMANDFICHEREF = @ref ORDER BY L.LOGICALREF";
         }
         public string BelgeIrsaliyeBasligi
         {
@@ -202,6 +207,7 @@ namespace LogoYardimcisi
             yield return BelgeTeklifSatirlari;
             yield return BelgeTalepBasligi;
             yield return BelgeTalepSatirlari;
+            yield return BelgeTalepSatirlariAciklamasiz;
             yield return BelgeIrsaliyeBasligi;
             yield return BelgeIrsaliyeSatirlari;
             yield return BelgeFaturaBasligi;
@@ -246,7 +252,14 @@ namespace LogoYardimcisi
             b.Kdv = OndalikYa(h[15]);
             b.Net = OndalikYa(h[16]);
             if (h.Length > 17) b.Olusturan = Metin(h[17]);
-            foreach (var s in Sorgula(satir, P("@ref", kayit)))
+            List<object[]> satirlar;
+            try { satirlar = Sorgula(satir, P("@ref", kayit)); }
+            catch (System.Data.SqlClient.SqlException h)
+            {
+                if (tur != "talep" || h.Number != 207) throw;
+                satirlar = Sorgula(q.BelgeTalepSatirlariAciklamasiz, P("@ref", kayit));
+            }
+            foreach (var s in satirlar)
             {
                 var x = new BelgeIcerikSatiri();
                 x.Ref = Tam(s[0]);
@@ -264,6 +277,7 @@ namespace LogoYardimcisi
                 x.DovizFiyati = OndalikYa(s[12]);
                 x.DovizTuru = s[13] == null ? (int?)null : Tam(s[13]);
                 x.SatirKuru = OndalikYa(s[14]);
+                if (s.Length > 15) x.Aciklama = Metin(s[15]);
                 b.Satirlar.Add(x);
             }
             return b;
