@@ -386,7 +386,7 @@ export function UretimAkisi({ ara }: { ara: string }) {
   // Taslaklar sırayla gönderilir; reddedilen taslak sunucunun iletisiyle kalır, yazılanlar listeden çıkar. onayli: engel listesi
   // onaylanan taslak (4275), yalnız o engelOnayi ile gider.
   // 4560: fason satırı iki komutla yazılır, ikisi de bugünkü uçlar: önce gidiş (Fasona gönder), sonra dönüş (Mal kabul fason dönüşü,
-  // hizmet sipariş satırıyla). Biri reddedilirse öteki yazılmış kalır; satır hangisinin yazıldığını söyler, tekrar Kaydet yalnız kalanı yazar.
+  // hizmet sipariş satırıyla; satır yoksa siparişsiz, D3). Biri reddedilirse öteki yazılmış kalır; satır hangisinin yazıldığını söyler, tekrar Kaydet yalnız kalanı yazar.
   // 4560 D2: gidiş engelOnayi taşır; gönderilebilir aşımında sunucu Uyarıyla geç'te 409 elleEngelleri döner, satır "Onaylayıp yaz" gösterir.
   // Kesin retten sonra gidişin istek kimliği yenilenir: onaylı istek yeni kimlikle gider.
   const fasonYaz = async (t: Taslak, onay: boolean): Promise<void> => {
@@ -405,14 +405,15 @@ export function UretimAkisi({ ara }: { ara: string }) {
     if (n.saglam + n.hurda === 0) return;
     try {
       const uygun = hizmetSatirlari(a.id);
+      // 4560 D3 (tur 2 a): açık hizmet satırı yoksa dönüş siparişsiz yazılır; bağ Mal kabul'de "Sipariş bağı bekleyen" listesinden kurulur.
       const hizmet = uygun.length === 1 ? uygun[0] : uygun.find((x) => String(x.id) === f.hizmet);
-      if (hizmet === undefined) throw new Error(uygun.length === 0 ? 'Bu işin açık hizmet sipariş satırı yok; dönüş hizmet siparişiyle yazılır.' : 'Hizmet sipariş satırını seçin.');
+      if (hizmet === undefined && uygun.length > 0) throw new Error('Hizmet sipariş satırını seçin.');
       const is = (await api.get<FasonIsleriCevabi>(`/stok/fason-isleri?isEmriId=${String(a.id)}`)).isler.find((x) => x.isEmriId === a.id);
       if (is === undefined) throw new Error('Fason işi firmada görünmüyor; dönüş yazılamadı.');
       const govde: MalKabulGovdesi = {
         tur: 'satin_alma',
         satirlar: [{
-          malzemeId: is.donenKart.malzemeId, miktar: String(n.saglam), parti: null, siparisSatirId: hizmet.id,
+          malzemeId: is.donenKart.malzemeId, miktar: String(n.saglam), parti: null, ...(hizmet === undefined ? {} : { siparisSatirId: hizmet.id }),
           fasonIsi: { isEmriId: a.id, ...(n.hurda > 0 ? { hasarAdet: n.hurda } : {}) }, ambalaj: null,
         }],
       };
@@ -422,6 +423,7 @@ export function UretimAkisi({ ara }: { ara: string }) {
       const kalan = Math.max(0, is.gonderilen - is.donen - is.hurda);
       const yazilan = sonra === undefined ? kalan : sonra.donen - is.donen;
       if (yazilan < n.saglam) bildirim.bildir('bilgi', `${e.no}: ${String(n.saglam)} dönen istendi, ${String(yazilan)} yazıldı: firmada kalan buydu.`);
+      if (hizmet === undefined) bildirim.bildir('bilgi', `${e.no}: dönüş yazıldı; hizmet sipariş bağı bekliyor (Mal kabul).`);
     } catch (h) {
       if (!f.gidisYazildi || n.giden === 0) throw h;
       throw new Error(`Gidiş yazıldı, dönüş yazılmadı: ${hataIletisi(h, 'dönüş yazılamadı.')}`);
@@ -659,7 +661,7 @@ export function UretimAkisi({ ara }: { ara: string }) {
           : d.anahtar === 'ureten' ? { ...d, secenekler: uretenSecenekleri(t.d.emir, t.d.adim) } : d;
       const e = d.anahtar === 'adim' && t.duzelt === undefined ? emirBul(t.d.emir) : undefined;
       const is = e === undefined ? null : <UretimAkisiAdimIsi emirId={e.id} emirNo={e.no} a={adimBul(t.d.emir, t.d.adim)} />;
-      // 4560: işin birden çok açık hizmet sipariş satırı varsa dönüşün satırı burada seçilir; tekse kendiliğinden, yoksa Kaydet söyler.
+      // 4560: işin birden çok açık hizmet sipariş satırı varsa dönüşün satırı burada seçilir; tekse kendiliğinden, yoksa dönüş bağ bekler (D3).
       const uygun = d.anahtar === 'adim' && fasonSatiri(t) ? hizmetSatirlari(adimBul(t.d.emir, t.d.adim)?.id) : [];
       const hizmetSecimi = uygun.length < 2 ? null : (
         <Secim etiket="Dönüşün hizmet sipariş satırı" value={t.fason?.hizmet ?? ''} bosSecenek="Seçin" hata={hizmetEksik(t) ? 'Hizmet sipariş satırını seçin' : undefined}
