@@ -49,6 +49,16 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     await screen.findByText('ORN sac kabul');
     expect(within(tablo()).getAllByRole('columnheader').map((h) => h.textContent?.trim())).toEqual(['No', 'İş', 'Durum', 'Konu', 'Açıklama', 'İşlem']);
   });
+  it('4548: işlem sütununda yazılı düğme satırın birincil eylemidir, önce gelse de öteki eylem yalnız simge ve adıyla durur', async () => {
+    const TERS = isSatiri({ anahtar: 'toplama:6', tur: 'transfer', no: 'TL-000006', ozet: 'ORN ters sıra', eylemler: [{ anahtar: 'incele', kayitId: 6 }, { anahtar: 'transfer-et', kayitId: 6 }] });
+    sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([TERS])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
+    ac('/stok');
+    await screen.findByText('ORN ters sıra');
+    const dugmeler = Array.from(tablo().querySelectorAll('tbody button'));
+    expect(dugmeler.map((b) => b.textContent)).toEqual(['', 'Taşı']);
+    expect(dugmeler[0]!.getAttribute('aria-label')).toBe('Aç');
+    expect(dugmeler[1]!.className).toContain('birincil');
+  });
   it('eylem düğmesi metinlidir; satırda sunucunun verdiği eylemler durur, hedefi olmayan eylem düğme çizmez', async () => {
     sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([KABUL, ISTEK])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
     ac('/stok');
