@@ -681,6 +681,11 @@ export const siparisBagiBekleyenlerCevabi = z.object({
     isEmriId: z.number().int(), emirNo: z.string(), opNo: z.number().int(), firmaId: z.number().int().nullable(), firmaAdi: z.string().nullable(),
     malzeme: z.object({ malzemeId: z.number().int(), kod: z.string().nullable(), ad: z.string().nullable(), birim: z.string().nullable() }),
     miktar: z.string(),
+    // Bağlanabilecek açık hizmet sipariş satırları: işin firmasının, ya işe bağlı ya işsiz (3990); 3712 farklı kartta onay ister.
+    adaylar: z.array(z.object({
+      siparisSatirId: z.number().int(), siparisNo: z.string(), kalemAdi: z.string(), kalanMiktar: z.string(), birim: z.string(),
+      isineBagli: z.boolean(), farkliKart: z.boolean(),
+    })),
   })),
 });
 export type SiparisBagiBekleyenlerCevabi = z.infer<typeof siparisBagiBekleyenlerCevabi>;

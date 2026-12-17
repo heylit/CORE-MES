@@ -451,6 +451,7 @@ export const gkkIsteyenGirisTuru = (tur: string): boolean => GKK_ISTEYEN_GIRIS_T
 // 4560 D3 (tur 2 a): fason işinden dönüş sipariş satırı olmadan da yazılır; satır "Sipariş bağı bekliyor" kalır, bağ Mal kabul'de sonradan kurulur.
 export function siparisBagiEngeli(tur: string, siparisSatirId: number | null, fasonIsi = false): string | null {
   if (siparisSatirId !== null && tur !== 'satin_alma') return 'Sipariş satırı yalnız satın alma kabulünde seçilir.';
+  if (fasonIsi && tur !== 'satin_alma') return 'Fason işinden dönüş yalnız satın alma kabulünde yazılır.';
   if (siparisSatirId === null && tur === 'satin_alma' && !fasonIsi) return 'Satın alma kabulü sipariş satırıyla yapılır; siparişi olmayan malı "diğer" türüyle ve açıklamayla alın.';
   return null;
 }
