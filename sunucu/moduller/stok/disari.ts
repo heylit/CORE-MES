@@ -558,3 +558,5 @@ export const etiketTeslimleri = (db: Db, baslangic: string): Promise<sorgular.Et
 // 4596 D2: malzeme kartı onaylanınca açılış sayımının o karttaki bekleyen palet satırları stoğa girer (kart onayıyla aynı işlem; bağ
 // kablolamada). Tutmayan satır nedeniyle bekler, onayı düşürmez. Yetki denetlemez (onay yetkisi malzemelerde).
 export { acilisBekleyenleriYaz, acilisEtiketleri, type AcilisEtiketi } from './servis/acilis.ts';
+// 4596 D4: açılış sayımı Logo farkı için ambar aynası (logo modülü kablolamada bağlar).
+export { acilisLogoAynaCozucusuKaydet as acilisLogoAynaCozucusu } from './servis/acilis.ts';

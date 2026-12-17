@@ -3,12 +3,12 @@ import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import {
   ACILIS_SATIR_SINIRI, type AcilisOturumu, type AcilisSatirCevabi, type AcilisSatiri, type AcilisSatirKomutu, type AcilisSayimiCevabi, type AcilisSayimlariCevabi,
-  type AcilisKartlariCevabi, type MalzemeTuru,
+  type AcilisKartlariCevabi, type AcilisLogoFarkiCevabi, type MalzemeTuru,
 } from '#paylasilan/sozlesme/stok.ts';
 import { numaraAl } from '../../ayarlar/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeAra, malzemeOzellikleri, malzemeOzetleri, sktTakipliKartlar } from '../../malzemeler/disari.ts';
-import { acilisAciklamasi, ACILIS_IPTAL_OTURUM_KAPALI, ACILIS_KART_ONAYI_BEKLIYOR, ACILIS_LOT_TURU_DEGISTI, ACILIS_OTURUM_KAPALI, acilisKonumEngeli, baslangicSatirDenetimi, binde, bindenMetin } from '../kurallar.ts';
+import { acilisAciklamasi, acilisLogoFarki, ACILIS_IPTAL_OTURUM_KAPALI, ACILIS_KART_ONAYI_BEKLIYOR, ACILIS_LOT_TURU_DEGISTI, ACILIS_OTURUM_KAPALI, acilisKonumEngeli, baslangicSatirDenetimi, binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { tersCevir } from './hareket.ts';
 import { STOKLANIR_TURLER } from './malzeme.ts';
@@ -239,4 +239,27 @@ export async function acilisKartlari(db: Db, q: string): Promise<AcilisKartlariC
   const r = await malzemeAra(db, { metin: q, turler: STOKLANIR_TURLER, yalnizAktif: false, sayfa: 1, sayfaBoyu: ACILIS_KART_ARAMA_SINIRI * 2 });
   const kartlar = r.satirlar.filter((m) => m.onayDurumu === 'aktif' || m.onayDurumu === 'taslak' || m.onayDurumu === 'onayda').slice(0, ACILIS_KART_ARAMA_SINIRI);
   return { kartlar: kartlar.map((m) => ({ id: m.id, kod: m.kod, ad: m.ad, birim: m.birim, tur: m.tur, onayBekliyor: m.onayDurumu !== 'aktif' })) };
+}
+
+// Logo üst kattadır (ADR 0006): ambar aynası kablolamada bağlanır; bağlı değilse (Logo kurulu değil) okuma kapalı sayılır.
+export interface AcilisLogoAynasi { acik: boolean; sonOkuma: string | null; satirlar: { logoKodu: string; ad: string | null; stokKodu: string | null; miktar: string }[] }
+export type AcilisLogoAynaCozucusu = (db: Db, ambarNo: number) => Promise<AcilisLogoAynasi>;
+let logoAynasi: AcilisLogoAynaCozucusu = async () => ({ acik: false, sonOkuma: null, satirlar: [] });
+export function acilisLogoAynaCozucusuKaydet(c: AcilisLogoAynaCozucusu): void { logoAynasi = c; }
+
+// D4 Logo farkı (M9 kör sayım: uç stok.sayim-onayla ister). Logo'ya yazılmaz; kaynak saatlik okunan ayna, son okuma saati döner.
+export async function acilisLogoFarkiOku(db: Db, sayimId: number): Promise<AcilisLogoFarkiCevabi> {
+  const o = await sorgular.acilisSayimiBul(db, sayimId, false);
+  if (!o) throw bulunamadi('Açılış sayımı bulunamadı.');
+  const depo = (await sorgular.depolar(db)).find((d) => d.id === o.depoId);
+  const toplamlar = await sorgular.acilisSayilanToplamlari(db, sayimId);
+  const ozetler = await malzemeOzetleri(db, toplamlar.map((x) => x.malzemeId));
+  const sayilanlar = toplamlar.map((x) => {
+    const m = ozetler.get(x.malzemeId);
+    return { malzemeId: x.malzemeId, kod: m?.kod ?? `#${x.malzemeId}`, ad: m?.ad ?? null, birim: m?.birim ?? null, miktar: x.miktar };
+  });
+  const ambarNo = depo?.logoAmbarNo ?? null;
+  if (ambarNo === null) return { durum: 'eslesme-yok', ambarNo: null, okumaAcik: false, sonOkuma: null, satirlar: [] };
+  const ayna = await logoAynasi(db, ambarNo);
+  return { durum: 'hazir', ambarNo, okumaAcik: ayna.acik, sonOkuma: ayna.sonOkuma, satirlar: acilisLogoFarki(sayilanlar, ayna.satirlar) };
 }

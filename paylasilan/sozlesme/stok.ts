@@ -2244,6 +2244,16 @@ export const acilisKarti = z.object({
 export type AcilisKarti = z.output<typeof acilisKarti>;
 export const acilisKartlariCevabi = z.object({ kartlar: z.array(acilisKarti) });
 export type AcilisKartlariCevabi = z.output<typeof acilisKartlariCevabi>;
+// 4596 Logo farkı (yalnız stok.sayim-onayla; sayan görmez, M9). Depo Logo ambarıyla eşli değilse eslesme-yok ve boş satırlar.
+export const ACILIS_FARK_DURUMLARI = ['esit', 'fark', 'sayilmadi', 'logoda-yok'] as const;
+export const acilisLogoFarkiCevabi = z.object({
+  durum: z.enum(['hazir', 'eslesme-yok']), ambarNo: z.number().int().nullable(), okumaAcik: z.boolean(), sonOkuma: zamanSemasi.nullable(),
+  satirlar: z.array(z.object({
+    malzemeId: z.number().int().nullable(), kod: z.string(), ad: z.string().nullable(), birim: z.string().nullable(),
+    logo: ondalikMetinSemasi.nullable(), sayilan: ondalikMetinSemasi.nullable(), fark: z.string().nullable(), durum: z.enum(ACILIS_FARK_DURUMLARI),
+  })),
+});
+export type AcilisLogoFarkiCevabi = z.output<typeof acilisLogoFarkiCevabi>;
 
 // 3202 B: Fabrika Haritası raf sahnesi gözdeki malzemeleri gerçek biçimiyle çizer. Göz başına malzeme toplamı (bakiyeler malzemeye
 // göre toplanır, miktar numeric metin); ambalaj malzemenin ilk ambalajlı bakiyesindendir, yoksa null. Stoksuz göz cevapta yoktur.

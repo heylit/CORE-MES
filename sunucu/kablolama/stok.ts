@@ -17,5 +17,6 @@ export function stokBaglari(): Bag[] {
     bag('statü listesi -> stok', stok.statuListesiCozucusu, receteRota.receteRotaStatuleri),
     bag('parça revizyonu -> stok partisi', stok.parcaRevizyonuCozucusu, yururluktekiParcaRevizyonlari),
     bag('logo durumu -> stok malzeme fişi', stok.malzemeFisiLogoCozucusu, logo.malzemeFisiLogoDurumlari),
+    bag('logo ambar stok aynası -> stok açılış sayımı farkı (4596)', stok.acilisLogoAynaCozucusu, logo.logoAmbarStokAynasi),
   ];
 }

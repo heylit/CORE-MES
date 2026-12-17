@@ -801,6 +801,19 @@ export function aynadakiStoklar(db: Db, kodlar: readonly string[]): Promise<(Log
   );
 }
 
+// 4596: tek ambarın okunmuş stok toplamları (sıfır olmayan); kartın adı aynadan, CORE stok kodu eşlemeden (yoksa null: kod aynı varsayılır).
+export function ambardakiStoklar(db: Db, ambarNo: number): Promise<{ logoKodu: string; ad: string | null; stokKodu: string | null; miktar: string }[]> {
+  return db.sorgu(
+    `SELECT t.malzeme_kodu AS "logoKodu", k.ad, e.stok_kodu AS "stokKodu", t.miktar::text AS miktar
+       FROM logo_stok_toplami t
+       LEFT JOIN LATERAL (SELECT ad FROM logo_malzeme_karti WHERE kod = t.malzeme_kodu ORDER BY logical_ref LIMIT 1) k ON true
+       LEFT JOIN LATERAL (SELECT stok_kodu FROM logo_malzeme_eslemesi WHERE logo_kodu = t.malzeme_kodu ORDER BY stok_kodu LIMIT 1) e ON true
+      WHERE t.ambar_no = $1 AND t.miktar <> 0
+      ORDER BY t.malzeme_kodu`,
+    [ambarNo],
+  );
+}
+
 // TMI stok kodu -> Logo kodu; yalnız eşlemesi olan kodlar döner.
 export async function logoKodHaritasi(db: Db, stokKodlari: readonly string[]): Promise<Map<string, string>> {
   if (stokKodlari.length === 0) return new Map();

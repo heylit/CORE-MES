@@ -14,7 +14,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { acilisBekleyenleriYaz } from './servis.ts';
-import { ACILIS_BELGESI_GERI_ALINMAZ, ACILIS_IPTAL_OTURUM_KAPALI, ACILIS_KART_ONAYI_BEKLIYOR, ACILIS_LOT_TURU_DEGISTI, ACILIS_OTURUM_KAPALI, acilisAciklamasi, acilisKonumEngeli, acilisYuklemeEngeli } from './kurallar.ts';
+import { acilisLogoFarki, ACILIS_BELGESI_GERI_ALINMAZ, ACILIS_IPTAL_OTURUM_KAPALI, ACILIS_KART_ONAYI_BEKLIYOR, ACILIS_LOT_TURU_DEGISTI, ACILIS_OTURUM_KAPALI, acilisAciklamasi, acilisKonumEngeli, acilisYuklemeEngeli } from './kurallar.ts';
 
 // 4596 b: depo açılış sayımı. Oturum depo başına tektir ve açılırken deponun bakiye görüntüsünü alır; palet satırı kendi lot no'sunu alır
 // ve aktif kartta stoğa girer; aynı kaynak kimliği ikinci satır açmaz; iptal ters hareketle geri alır, tüketilmiş lotta durur. Excel
@@ -433,6 +433,51 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
     const bekleyen = await cikti([b.satir.id]);
     assert.equal(bekleyen.durum, 200, JSON.stringify(bekleyen.govde));
     assert.match(JSON.stringify(bekleyen.govde.onizleme), /KART ONAYI/);
+  });
+
+  test('D4 kural: Logo farkı eşlemeli kodla bağlanır; eşit, fark, sayılmadı, Logo\'da yok', () => {
+    const r = acilisLogoFarki(
+      [{ malzemeId: 1, kod: 'ORN-A', ad: 'A', birim: 'kg', miktar: '10.000' }, { malzemeId: 2, kod: 'ORN-B', ad: 'B', birim: 'adet', miktar: '5' },
+        { malzemeId: 3, kod: 'ORN-C', ad: 'C', birim: 'adet', miktar: '1' }],
+      [{ logoKodu: 'ORN-A', ad: null, stokKodu: null, miktar: '10' }, { logoKodu: 'LG-B', ad: 'B', stokKodu: 'ORN-B', miktar: '7' },
+        { logoKodu: 'LG-X', ad: 'X', stokKodu: null, miktar: '3.5' }, { logoKodu: 'LG-Y', ad: null, stokKodu: null, miktar: '1.23456' }],
+    );
+    assert.deepEqual(r.map((x) => [x.kod, x.durum, x.logo, x.sayilan, x.fark]), [
+      ['LG-X', 'sayilmadi', '3.5', null, null], ['LG-Y', 'sayilmadi', '1.23456', null, null], ['ORN-B', 'fark', '7', '5', '-2'],
+      ['ORN-C', 'logoda-yok', null, '1', null], ['ORN-A', 'esit', '10', '10', '0'],
+    ]);
+  });
+
+  test('D4: Logo farkı yalnız sayım onaylayana; eşli ambarla karşılaştırır, eşlemesiz depoda eslesme-yok', async () => {
+    const d = await depo();
+    const g = await d.goz();
+    const a = await kart();
+    const b = await kart({ birim: 'adet' });
+    const s = await ac(d.id);
+    await yazOk(s.oturum.id, { konumId: g.id, malzemeId: a.no, miktar: '10' });
+    await yazOk(s.oturum.id, { konumId: g.id, malzemeId: b.no, miktar: '5' });
+    const iptalEdilen = await yazOk(s.oturum.id, { konumId: g.id, malzemeId: b.no, miktar: '9' });
+    assert.equal((await istek('depo', 'POST', `/stok/acilis-sayimi-satirlari/${iptalEdilen.satir.id}/iptal`)).durum, 200);
+    const yol = `/stok/acilis-sayimlari/${s.oturum.id}/logo-farki`;
+    assert.equal((await istek('depo', 'GET', yol)).durum, 403, 'sayan Logo farkını görmez (M9)');
+    const yok = await istek<{ durum: string; satirlar: unknown[] }>('yonetici', 'GET', yol);
+    assert.equal(yok.durum, 200, JSON.stringify(yok.govde));
+    assert.deepEqual([yok.govde.durum, yok.govde.satirlar.length], ['eslesme-yok', 0]);
+    const ambar = 700 + sira;
+    await o().sahip.sorgu('UPDATE stok_depo SET logo_ambar_no = $2 WHERE id = $1', [d.id, ambar]);
+    const lgB = `LG-ACS-${sira}`, lgX = `LG-ACX-${sira}`;
+    await o().sahip.sorgu(
+      `INSERT INTO logo_stok_toplami (malzeme_kodu, ambar_no, miktar, son_okuma) VALUES ($1, $4, 10, now()), ($2, $4, 7, now()), ($3, $4, 3, now()), ($1, $4 + 1, 99, now())`,
+      [a.kod, lgB, lgX, ambar]);
+    await o().sahip.sorgu('INSERT INTO logo_malzeme_eslemesi (stok_kodu, logo_kodu, logo_kayit_no) VALUES ($1, $2, $3)', [b.kod, lgB, 800000 + sira]);
+    await o().sahip.sorgu("INSERT INTO logo_malzeme_karti (logical_ref, kod, ad, aktif, son_okuma) VALUES ($1, $2, 'ORN Logo kartı', true, now())", [900000 + sira, lgX]);
+    const f = await istek<{ durum: string; ambarNo: number; satirlar: { kod: string; ad: string | null; durum: string; logo: string | null; sayilan: string | null; fark: string | null }[] }>('yonetici', 'GET', yol);
+    assert.equal(f.durum, 200, JSON.stringify(f.govde));
+    assert.equal(f.govde.ambarNo, ambar);
+    assert.deepEqual(f.govde.satirlar.map((x) => [x.kod, x.durum, x.logo, x.sayilan, x.fark]), [
+      [lgX, 'sayilmadi', '3', null, null], [b.kod, 'fark', '7', '5', '-2'], [a.kod, 'esit', '10', '10', '0'],
+    ]);
+    assert.equal(f.govde.satirlar[0]!.ad, 'ORN Logo kartı');
   });
 
   test('göç kısıtları: depo başına tek açık oturum, bitiş bütün yazılır', async () => {

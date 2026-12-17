@@ -2484,3 +2484,39 @@ export function akisDuzeltBilgisi(g: AkisDuzeltGirdisi): AkisDuzeltBilgisi | nul
   if (g.hareketTuru === 'giris' && g.girisKaynagi === 'uretim') return h([], AKIS_DUZELT_URETIM_GIRISI);
   return h([], AKIS_DUZELT_TUR);
 }
+
+// 4596 Logo farkı (M9: yalnız sayım onaylayan görür). Anahtar CORE stok kodudur: Logo satırı eşlemesi varsa eşlenen koda, yoksa kendi koduna
+// bağlanır. Sayılan = oturumun stoktaki ve kart onayı bekleyen paletleri (iptal hariç). Okunamayan miktar satırı farksız bırakır.
+export type AcilisFarkDurumu = 'esit' | 'fark' | 'sayilmadi' | 'logoda-yok';
+export interface AcilisFarkSatiri {
+  malzemeId: number | null; kod: string; ad: string | null; birim: string | null;
+  logo: string | null; sayilan: string | null; fark: string | null; durum: AcilisFarkDurumu;
+}
+const bindeOlabilir = (m: string): bigint | null => { try { return binde(m); } catch { return null; } };
+export function acilisLogoFarki(
+  sayilanlar: readonly { malzemeId: number; kod: string; ad: string | null; birim: string | null; miktar: string }[],
+  logo: readonly { logoKodu: string; ad: string | null; stokKodu: string | null; miktar: string }[],
+): AcilisFarkSatiri[] {
+  const logoKodla = new Map<string, { ad: string | null; toplam: bigint | null; metin: string }>();
+  for (const l of logo) {
+    const kod = (l.stokKodu ?? l.logoKodu).trim().toUpperCase();
+    const v = bindeOlabilir(l.miktar);
+    const o = logoKodla.get(kod);
+    if (o) { o.toplam = o.toplam === null || v === null ? null : o.toplam + v; o.metin = o.toplam === null ? l.miktar : bindenMetin(o.toplam); }
+    else logoKodla.set(kod, { ad: l.ad, toplam: v, metin: v === null ? l.miktar : bindenMetin(v) });
+  }
+  const satirlar: AcilisFarkSatiri[] = [];
+  for (const x of sayilanlar) {
+    const kod = x.kod.trim().toUpperCase();
+    const l = logoKodla.get(kod);
+    logoKodla.delete(kod);
+    const sayilan = binde(x.miktar);
+    const temel = { malzemeId: x.malzemeId, kod: x.kod, ad: x.ad, birim: x.birim, sayilan: bindenMetin(sayilan) };
+    if (!l) { satirlar.push({ ...temel, logo: null, fark: null, durum: 'logoda-yok' }); continue; }
+    const fark = l.toplam === null ? null : sayilan - l.toplam;
+    satirlar.push({ ...temel, logo: l.metin, fark: fark === null ? null : bindenMetin(fark), durum: fark === 0n ? 'esit' : 'fark' });
+  }
+  for (const [kod, l] of logoKodla) satirlar.push({ malzemeId: null, kod, ad: l.ad, birim: null, logo: l.metin, sayilan: null, fark: null, durum: 'sayilmadi' });
+  const sira: Record<AcilisFarkDurumu, number> = { sayilmadi: 0, fark: 1, 'logoda-yok': 2, esit: 3 };
+  return satirlar.sort((a, b) => sira[a.durum] - sira[b.durum] || a.kod.localeCompare(b.kod, 'tr'));
+}
