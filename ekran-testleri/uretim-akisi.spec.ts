@@ -1728,3 +1728,44 @@ test('Üretim akışı 4560: dönen firmada kalan + gideni aşamaz; gidiş gönd
   await page.keyboard.press('Enter');
   await expect(tablo.getByText('Dönen en çok 8 (firmada 8)')).toBeVisible();
 });
+
+// Test 4560 D1 tur 1: Hurda dönüş gövdesinde hasarAdet; gidişte taşınamayan uyarısı; iki uygun hizmet satırında seçimsiz Kaydet hiç istek göndermez.
+test('Üretim akışı 4560: Hurda hasarAdet olarak gider, taşınamayan uyarısı; seçimsiz hizmet satırında Kaydet istek göndermez', async ({ page, ac }) => {
+  let satirlar = [hizmetSatiri(501, 32), hizmetSatiri(503, 32)];
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
+  await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: SECENEKLER_D4 }));
+  await page.route('**/api/stok/acik-siparis-satirlari', (r) => r.fulfill({ json: { satirlar } }));
+  await page.route('**/api/stok/fason-isleri?*', (r) => r.fulfill({ json: fasonIsiCevabi(2) }));
+  const istekler: [string, unknown][] = [];
+  await page.route('**/api/adimli-emirler/7/is-emirleri/32/fason-gidis', (r) => {
+    istekler.push(['gidis', r.request().postDataJSON()]);
+    return r.fulfill({ json: { emir: null, hareketId: 1, tasinamayan: 5 } });
+  });
+  await page.route('**/api/stok/mal-kabul', (r) => { istekler.push(['donus', r.request().postDataJSON()]); return r.fulfill({ json: { hareketIdler: [9] } }); });
+  await ac('/uretim-emirleri?gorunum=akis');
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+  const doldur = async (giden: string, saglam: string, hurda: string) => {
+    await page.getByRole('button', { name: 'Üretim ekle' }).click();
+    await hucreYaz(page, 'ORN-UE-7 · ORN Flanş · 40 adet', 'Tab');
+    await hucreYaz(page, 'OP 40 ORN Kaplama · fason', 'Tab');
+    await hucreYaz(page, giden, 'Tab');
+    await hucreYaz(page, saglam, 'Tab');
+    await hucreYaz(page, hurda, 'Enter');
+  };
+  await doldur('6', '3', '2');
+  await expect(page.getByText('1 taslak · 1 eksik', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Kaydet (1)' }).click();
+  await expect(page.getByText('1 hücre eksik', { exact: false })).toBeVisible();
+  await expect(tablo.getByText('Hizmet sipariş satırını seçin')).toBeVisible();
+  expect(istekler).toEqual([]);
+  satirlar = [hizmetSatiri(501, 32)];
+  await page.reload();
+  await doldur('6', '3', '2');
+  await page.getByRole('button', { name: 'Kaydet (1)' }).click();
+  await expect(page.getByText('ORN-UE-7 fasona gönderildi; 5 adet stoktan taşınamadı', { exact: false })).toBeVisible();
+  await expect.poll(() => istekler.length).toBe(2);
+  expect(istekler).toEqual([
+    ['gidis', { adet: 6 }],
+    ['donus', { tur: 'satin_alma', satirlar: [{ malzemeId: 77, miktar: '3', parti: null, siparisSatirId: 501, fasonIsi: { isEmriId: 32, hasarAdet: 2 }, ambalaj: null }] }],
+  ]);
+});
