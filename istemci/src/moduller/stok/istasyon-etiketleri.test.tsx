@@ -6,7 +6,7 @@ import type { IstasyonEtiketleriCevabi, IstasyonSepetiSatiri, IstasyonSepetleriC
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { cihazYazicisiKaydet } from '../etiket-merkezi/disari.ts';
 import { json, sunucuKur } from './test-ortak.tsx';
-import { EtiketSatiri } from './IstasyonEtiketleri.tsx';
+import { EtiketSatiri, PENCEREDE_BASILAMADI, YENIDEN_BASILAMADI } from './IstasyonEtiketleri.tsx';
 
 // 4569 a (B): terminalde etiket satırı ve Etiketler penceresi. Sayılar emrin bu istasyondan teslim edileni ve çıkan sepetidir; basılacak satırlar
 // sepetin etiketsiz satırları (sepet kartıyla basılır), basılan liste yeni uçtan; Yeniden bas aynı kaydı Etiket Merkezi'nden basar. Veriler ORN-.
@@ -77,9 +77,9 @@ describe('4569 terminal etiket satırı', () => {
     const satirlar = await within(basilan).findAllByRole('listitem');
     expect(satirlar.map((l) => l.textContent)).toEqual([expect.stringMatching(/^ET-00001110 adet · OP 30 · ORN Taşlama · .* · ORN OperatörSepetteYeniden bas$/), expect.stringMatching(/^TS-00002180 adet · ORN-TAS-1 · .*Teslim edildiYeniden bas$/)]);
     fireEvent.click(within(satirlar[1]!).getByRole('button', { name: 'Yeniden bas' }));
-    expect(await screen.findByText('Etiket yeniden basıldı · TS-000021')).toBeTruthy();
+    expect(await within(pencere).findByText('Etiket yeniden basıldı · TS-000021')).toBeTruthy();
     fireEvent.click(within(satirlar[0]!).getByRole('button', { name: 'Yeniden bas' }));
-    expect(await screen.findByText('Etiket yeniden basıldı · ET-000011')).toBeTruthy();
+    expect(await within(pencere).findByText('Etiket yeniden basıldı · ET-000011')).toBeTruthy();
     const baskilar = istekler.filter((i) => i.yol === '/etiket-merkezi/sablonlar/teslim-100x50/bas').map((i) => (i.govde as { kayit: unknown }).kayit);
     expect(baskilar).toEqual([{ tur: 'teslim', idler: [21] }, { tur: 'uretim-etiketi', idler: [11] }]);
     expect(istekler.some((i) => i.yontem === 'POST' && i.yol.startsWith('/stok/'))).toBe(false);
@@ -93,5 +93,24 @@ describe('4569 terminal etiket satırı', () => {
     expect(await within(pencere).findByText('Henüz etiket basılmadı.')).toBeTruthy();
     expect(within(pencere).queryByRole('button', { name: 'Yeniden bas' })).toBeNull();
     expect((within(pencere).getByRole('button', { name: 'Etiket bas' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('baskı düşerse ileti pencerenin içinde, Basılan listesinden yeniden basmayı söyler; kapatılınca gider (360 ve 768de köşe bildirimi pencerenin arkasında kalırdı)', async () => {
+    cihazYazicisiKaydet('teslim', { yaziciId: 3, yaziciAd: 'ORN yazıcı', sablonAnahtar: 'teslim-100x50', sablonAd: 'Malzeme etiketi' });
+    kur(OPERATOR, sepetler([satir({ etiketlenen: '10.000' })], '80.000'), {
+      'POST /stok/uretim-etiketleri': () => json(200, { etiket: { id: 61, no: 'ET-000061', miktar: '30.000' } }),
+      'POST /etiket-merkezi/sablonlar/teslim-100x50/bas': () => json(502, { kod: 'YAZICI_YOK', mesaj: 'Yazıcıya ulaşılamadı.' }),
+    });
+    fireEvent.click(await satirDugmesi());
+    const pencere = await screen.findByRole('dialog', { name: 'Etiketler' });
+    fireEvent.click(await within(within(pencere).getByRole('region', { name: 'Basılacak' })).findByRole('button', { name: 'Etiket bas' }));
+    const iletiler = await within(pencere).findByRole('list', { name: 'Baskı iletileri' });
+    expect(await within(iletiler).findByText(`ET-000061: ${PENCEREDE_BASILAMADI}`)).toBeTruthy();
+    const basilan = await within(within(pencere).getByRole('region', { name: 'Basılan' })).findAllByRole('listitem');
+    fireEvent.click(within(basilan[1]!).getByRole('button', { name: 'Yeniden bas' }));
+    expect(await within(iletiler).findByText(`TS-000021: ${YENIDEN_BASILAMADI}`)).toBeTruthy();
+    const kapat = within(iletiler).getAllByRole('button', { name: 'İletiyi kapat' });
+    for (const d of kapat) fireEvent.click(d);
+    await waitFor(() => expect(within(pencere).queryByRole('list', { name: 'Baskı iletileri' })).toBeNull());
   });
 });

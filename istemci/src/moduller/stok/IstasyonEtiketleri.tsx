@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { IstasyonEtiketleriCevabi, IstasyonSepetiSatiri } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, DurumKutusu, Pencere, Rozet, Simge, useBildirim, type RozetTonu } from '../../ortak/arayuz/index.ts';
+import { BildirimSaglayici, Dugme, DurumKutusu, Pencere, Rozet, Simge, useBildirim, useYerindeBildirimler, type BildirimTonu, type RozetTonu } from '../../ortak/arayuz/index.ts';
+import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { useDogrudanBasim } from '../etiket-merkezi/disari.ts';
@@ -10,7 +11,7 @@ import { TESLIM_KUTUSU } from './is-malzeme-durumu.ts';
 import { useIstasyonSepetiSayilari, useIstasyonSepetleri } from './IstasyonSepetleri.tsx';
 import { hataMetni } from './ortak.tsx';
 import { SepetSatiri } from './sepet-satirlari.tsx';
-import { ETIKET_BASILAMADI } from './uretim-etiketi.tsx';
+import { EtiketBasilamadiMetni } from './uretim-etiketi.tsx';
 import './istasyon-etiketleri.css';
 
 // 4569 a (B): terminalde Çıkan tüpünün altında tek satır "Etiket etiketli/toplam · N basılacak"; dokununca Etiketler penceresi.
@@ -19,6 +20,9 @@ import './istasyon-etiketleri.css';
 // (teslimle etiket ya da teslimsiz üretim etiketi); Basılan liste bu emrin bu istasyondan etiketleridir, Yeniden bas aynı kaydı basar.
 export const istasyonEtiketleriAnahtari = (istasyonId: number, uretimEmriId: number) => [...TESLIM_KUTUSU, 'istasyon-etiketleri', istasyonId, uretimEmriId] as const;
 const BAS_ISLEMI = 'etiket-merkezi.bas';
+// Pencere ekranı kapladığı için (telefon, tablet) baskı iletileri köşede yüzmez, pencerenin içinde, listelerin üstünde durur.
+export const PENCEREDE_BASILAMADI = 'Etiket açıldı, basılamadı; Basılan listesinden Yeniden bas.';
+export const YENIDEN_BASILAMADI = 'Etiket basılamadı; yazıcıyı kontrol edip Yeniden bas.';
 
 const binde = (m: string | undefined): number => Math.round(Number(m ?? '0') * 1000);
 const etiketsizMi = (x: IstasyonSepetiSatiri): boolean => binde(x.miktar) > binde(x.etiketlenen);
@@ -48,10 +52,32 @@ export function EtiketSatiri({ istasyonId, uretimEmriId, urunKodu }: { istasyonI
       </button>
       {acik ? (
         <Pencere acik kapat={() => setAcik(false)} baslik="Etiketler" tur="yan">
-          <EtiketlerPenceresi istasyonId={istasyonId} uretimEmriId={uretimEmriId} etiketli={etiketli} toplam={toplam} basabilir={basabilir} />
+          <BildirimSaglayici yerinde>
+            <EtiketBasilamadiMetni.Provider value={PENCEREDE_BASILAMADI}>
+              <EtiketlerPenceresi istasyonId={istasyonId} uretimEmriId={uretimEmriId} etiketli={etiketli} toplam={toplam} basabilir={basabilir} />
+            </EtiketBasilamadiMetni.Provider>
+          </BildirimSaglayici>
         </Pencere>
       ) : null}
     </>
+  );
+}
+
+const ILETI_SIMGESI: Record<BildirimTonu, SimgeAdi> = { tamam: 'check', bilgi: 'bell', uyari: 'alert', hata: 'alert' };
+
+function PenceredekiIletiler() {
+  const { kayitlar, kaldir } = useYerindeBildirimler();
+  if (kayitlar.length === 0) return null;
+  return (
+    <ul className="tc-et-iletiler" aria-label="Baskı iletileri">
+      {kayitlar.map((k) => (
+        <li key={k.no} className="tc-et-bildirim" data-ton={k.ton} role={k.ton === 'hata' || k.ton === 'uyari' ? 'alert' : 'status'}>
+          <Simge ad={ILETI_SIMGESI[k.ton]} boyut="k" />
+          <span>{k.mesaj}</span>
+          <button type="button" onClick={() => kaldir(k.no)} aria-label="İletiyi kapat"><Simge ad="x" boyut="k" /></button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -70,6 +96,7 @@ function EtiketlerPenceresi({ istasyonId, uretimEmriId, etiketli, toplam, basabi
   const basilacak = (sepet.data?.cikan ?? []).filter(etiketsizMi);
   return (
     <div className="tc-et">
+      <PenceredekiIletiler />
       <p className="tc-et-ozet">
         {toplam === 0 ? 'Bu işte henüz üretim yok; etiket üretimden sonra basılır.'
           : <><b>{miktarMetni(String(etiketli))}</b> / {miktarMetni(String(toplam))} adet etiketli · {etiketsiz > 0 ? <><b data-bekliyor="">{miktarMetni(String(etiketsiz))}</b> adet etiketsiz</> : 'hepsi etiketli'}</>}
@@ -99,7 +126,7 @@ function BasilanEtiket({ e, basabilir }: { e: IstasyonEtiketleriCevabi['etiketle
   const d = DURUM[e.durum];
   const yenidenBas = () => {
     if (basim.yazici === null) { bildir('uyari', `${e.no}: bu cihazda yazıcı seçili değil.`); return; }
-    basim.bas([e.id], (gitti) => bildir(gitti ? 'tamam' : 'hata', gitti ? `Etiket yeniden basıldı · ${e.no}` : `${e.no}: ${ETIKET_BASILAMADI}`));
+    basim.bas([e.id], (gitti) => bildir(gitti ? 'tamam' : 'hata', gitti ? `Etiket yeniden basıldı · ${e.no}` : `${e.no}: ${YENIDEN_BASILAMADI}`));
   };
   return (
     <li>
