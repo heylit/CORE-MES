@@ -9,11 +9,11 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 const OTURUM: AcilisOturumu = {
   id: 3, depoId: 1, depoKod: 'ORN-D', depoAd: 'ORN Ana depo', durum: 'acik', belgeId: null, belgeNo: null, acilis: '2026-12-17T09:00:00Z', acanAd: 'Deneme Depocu',
-  bitis: null, bitirenAd: null, goruntuSatiri: 0, sayilar: { satir: 3, yazildi: 1, bekliyor: 1, iptal: 1, malzeme: 2, konum: 1 },
+  bitis: null, bitirenAd: null, goruntuSatiri: 0, sayilar: { satir: 3, yazildi: 1, bekliyor: 1, iptal: 1, malzeme: 2, konum: 1, tekrar: 0 },
 };
 const satir = (ek: Partial<AcilisSatiri>): AcilisSatiri => ({
   id: 1, konumId: 5, konumKod: 'ORN-A01', malzemeId: 7, malzemeKod: 'ORN-0001', malzemeAd: 'ORN mil', birim: 'kg', lotNo: 'LT-000001', paletNo: 1, miktar: '120.000',
-  tedarikciPartiNo: 'ORN-L-1', dokumNo: null, sertifikaNo: null, sonKullanma: null, durum: 'yazildi', beklemeNedeni: null, kisiAd: 'Deneme Depocu', zaman: '2026-12-17T09:12:00Z', ...ek,
+  tedarikciPartiNo: 'ORN-L-1', dokumNo: null, sertifikaNo: null, sonKullanma: null, durum: 'yazildi', beklemeNedeni: null, kisiAd: 'Deneme Depocu', zaman: '2026-12-17T09:12:00Z', tekrar: null, ...ek,
 });
 const SATIRLAR = [
   satir({}),

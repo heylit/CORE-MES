@@ -1,6 +1,6 @@
 import { type Db, kayitNoktasi } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
-import type { Kullanici } from '#cekirdek/yetki.ts';
+import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import {
   ACILIS_SATIR_SINIRI, type AcilisOturumu, type AcilisSatirCevabi, type AcilisSatiri, type AcilisSatirKomutu, type AcilisSayimiCevabi, type AcilisSayimlariCevabi,
   type AcilisBitirCevabi, type AcilisBitirOzetiCevabi, type AcilisBitirSatiri, type AcilisKartlariCevabi, type AcilisLogoFarkiCevabi, type MalzemeTuru,
@@ -29,15 +29,17 @@ async function oturumCevabi(db: Db, s: sorgular.AcilisSayimiHam): Promise<Acilis
     goruntuSatiri: await sorgular.acilisGoruntuSayisi(db, s.id), sayilar: await sorgular.acilisSayilari(db, s.id),
   };
 }
-async function satirlariCevir(db: Db, l: readonly sorgular.AcilisSatiriHam[]): Promise<AcilisSatiri[]> {
+// M8 kör tekrar sayım: gizle verilirse tekrar sayımı bekleyen paletin miktarı dönmez (sayım onaylamayan, ikinci sayan olabilir).
+async function satirlariCevir(db: Db, l: readonly sorgular.AcilisSatiriHam[], gizle = false): Promise<AcilisSatiri[]> {
   const ozet = await malzemeOzetleri(db, [...new Set(l.map((x) => x.malzemeId))]);
   const kisiler = await kisiAdlari(db, [...new Set(l.map((x) => x.kisiId))]);
   return l.map((x) => {
     const o = ozet.get(x.malzemeId);
     return {
       id: x.id, konumId: x.konumId, konumKod: x.konumKod, malzemeId: x.malzemeId, malzemeKod: o?.kod ?? null, malzemeAd: o?.ad ?? null, birim: o?.birim ?? null,
-      lotNo: x.lotNo, paletNo: x.paletNo, miktar: x.miktar, tedarikciPartiNo: x.tedarikciPartiNo, dokumNo: x.dokumNo, sertifikaNo: x.sertifikaNo,
-      sonKullanma: x.sonKullanma, durum: x.durum, beklemeNedeni: x.beklemeNedeni, kisiAd: kisiler.get(x.kisiId) ?? null, zaman: x.zaman,
+      lotNo: x.lotNo, paletNo: x.paletNo, miktar: gizle && x.tekrarDurumu === 'bekliyor' ? null : x.miktar, tedarikciPartiNo: x.tedarikciPartiNo, dokumNo: x.dokumNo,
+      sertifikaNo: x.sertifikaNo, sonKullanma: x.sonKullanma, durum: x.durum, beklemeNedeni: x.beklemeNedeni, kisiAd: kisiler.get(x.kisiId) ?? null, zaman: x.zaman,
+      tekrar: x.tekrarDurumu,
     };
   });
 }
@@ -65,10 +67,10 @@ export async function acilisSayimiAc(db: Db, k: Kullanici, depoId: number): Prom
   return acilisSayimiOku(db, id, {});
 }
 
-export async function acilisSayimiOku(db: Db, id: number, s: { konumId?: number | undefined; malzemeId?: number | undefined }): Promise<AcilisSayimiCevabi> {
+export async function acilisSayimiOku(db: Db, id: number, s: { konumId?: number | undefined; malzemeId?: number | undefined }, k?: Kullanici): Promise<AcilisSayimiCevabi> {
   const o = await oturumGetir(db, id);
   const satirlar = await sorgular.acilisSatirlari(db, id, { konumId: s.konumId ?? null, malzemeId: s.malzemeId ?? null, enCok: ACILIS_SATIR_SINIRI });
-  return { oturum: await oturumCevabi(db, o), satirlar: await satirlariCevir(db, satirlar) };
+  return { oturum: await oturumCevabi(db, o), satirlar: await satirlariCevir(db, satirlar, k !== undefined && !islemVarMi(k, 'stok.sayim-onayla')) };
 }
 
 async function satirCevabi(db: Db, sayimId: number, satirId: number): Promise<AcilisSatirCevabi> {
@@ -206,6 +208,8 @@ export async function acilisSatiriIptal(db: Db, k: Kullanici, satirId: number): 
     ? await tersCevir(db, k.id, x.hareketId, false, `Açılış sayımı satırı iptal: ${x.lotNo ?? x.konumKod}`, true)
     : null;
   if (!(await sorgular.acilisSatiriIptal(db, { id: x.id, kisiId: k.id, iptalHareketId }))) throw cakisma('Satır bu sırada değişti; yeniden deneyin.');
+  // Paletin açık tekrar sayım görevi de kapanır (sayılacak palet kalmadı).
+  await sorgular.acilisTekrarIptal(db, { satirId: x.id, kisiId: k.id });
   return satirCevabi(db, o.id, x.id);
 }
 

@@ -2230,9 +2230,11 @@ export const acilisSatirSorgusu = z.object({ konumId: kimlik.optional(), malzeme
 export const acilisSatiri = z.object({
   id: z.number().int(), konumId: z.number().int(), konumKod: z.string(),
   malzemeId: z.number().int(), malzemeKod: z.string().nullable(), malzemeAd: z.string().nullable(), birim: z.string().nullable(),
-  lotNo: z.string().nullable(), paletNo: z.number().int(), miktar: ondalikMetinSemasi,
+  // M8 kör tekrar sayım: tekrar sayımı bekleyen paletin miktarı sayım onaylamayana dönmez (null).
+  lotNo: z.string().nullable(), paletNo: z.number().int(), miktar: ondalikMetinSemasi.nullable(),
   tedarikciPartiNo: z.string().nullable(), dokumNo: z.string().nullable(), sertifikaNo: z.string().nullable(), sonKullanma: tarihSemasi.nullable(),
   durum: z.enum(ACILIS_SATIR_DURUMLARI), beklemeNedeni: z.string().nullable(), kisiAd: z.string().nullable(), zaman: zamanSemasi,
+  tekrar: z.enum(['bekliyor', 'karar']).nullable(),
 });
 export type AcilisSatiri = z.output<typeof acilisSatiri>;
 export const acilisOturumu = z.object({
@@ -2241,7 +2243,8 @@ export const acilisOturumu = z.object({
   acilis: zamanSemasi, acanAd: z.string().nullable(), bitis: zamanSemasi.nullable(), bitirenAd: z.string().nullable(),
   // Açılışta depoda bakiyesi olan anahtar sayısı (bitirde sıfırlanacak eski stok bundan çıkar).
   goruntuSatiri: z.number().int(),
-  sayilar: z.object({ satir: z.number().int(), yazildi: z.number().int(), bekliyor: z.number().int(), iptal: z.number().int(), malzeme: z.number().int(), konum: z.number().int() }),
+  // tekrar: açık tekrar sayım görevi (bekliyor ya da karar bekliyor).
+  sayilar: z.object({ satir: z.number().int(), yazildi: z.number().int(), bekliyor: z.number().int(), iptal: z.number().int(), malzeme: z.number().int(), konum: z.number().int(), tekrar: z.number().int() }),
 });
 export type AcilisOturumu = z.output<typeof acilisOturumu>;
 export const acilisSayimlariCevabi = z.object({ oturumlar: z.array(acilisOturumu) });
@@ -2336,3 +2339,21 @@ export type AcilisBirlestirGovdesi = z.input<typeof acilisBirlestirGovdesi>;
 // tasinan: hedef karta geçen palet; yazilan: bunlardan stoğa giren; bekleyen: hedef kartla denetimi tutmayıp nedeniyle bekleyen.
 export const acilisBirlestirCevabi = z.object({ tasinan: z.number().int(), yazilan: z.number().int(), bekleyen: z.number().int(), hedefKod: z.string() });
 export type AcilisBirlestirCevabi = z.output<typeof acilisBirlestirCevabi>;
+// 4596 M8: palet başına tekrar sayım. Onaylayan ister; ilk sayandan başka biri kör sayar (ilk miktar ve ikinci sayı sayana dönmez). Aynıysa görev
+// kendiliğinden kapanır; farklıysa onaylayan seçer, seçilen satırın miktarına göre fark hareketiyle o lota yazılır.
+export const acilisTekrari = z.object({
+  id: z.number().int(), satirId: z.number().int(), lotNo: z.string().nullable(), paletNo: z.number().int(), konumKod: z.string(),
+  malzemeId: z.number().int(), malzemeKod: z.string().nullable(), malzemeAd: z.string().nullable(), birim: z.string().nullable(),
+  durum: z.enum(['bekliyor', 'karar']), ilk: ondalikMetinSemasi.nullable(), ikinci: ondalikMetinSemasi.nullable(),
+  ilkSayanAd: z.string().nullable(), sayanAd: z.string().nullable(),
+});
+export type AcilisTekrari = z.output<typeof acilisTekrari>;
+export const acilisTekrarlariCevabi = z.object({ tekrarlar: z.array(acilisTekrari) });
+export type AcilisTekrarlariCevabi = z.output<typeof acilisTekrarlariCevabi>;
+export const acilisTekrarSayGovdesi = z.object({ miktar: miktarSemasi }).strict();
+export type AcilisTekrarSayGovdesi = z.input<typeof acilisTekrarSayGovdesi>;
+export const acilisTekrarKararGovdesi = z.object({ secim: z.enum(['ilk', 'ikinci']) }).strict();
+export type AcilisTekrarKararGovdesi = z.input<typeof acilisTekrarKararGovdesi>;
+// esit: ikinci sayı ilkine eşit, görev kapandı (yalnız sayana); farkHareketi: kararda stoğa fark yazıldı.
+export const acilisTekrarCevabi = z.object({ tekrarlar: z.array(acilisTekrari), esit: z.boolean().nullable(), farkHareketi: z.boolean().nullable() });
+export type AcilisTekrarCevabi = z.output<typeof acilisTekrarCevabi>;

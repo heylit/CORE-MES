@@ -2602,3 +2602,24 @@ export function acilisBirlestirmesi(a: {
   if (d !== null && d.alisBirimi.trim() === tb && (d.stokBirimi ?? '').trim() === hb && Number(d.katsayi) > 0) return { carpan: d.katsayi };
   return { engel: `Birimler farklı (${tb || 'birimsiz'}, ${hb || 'birimsiz'}) ve ${hedef.kod} kartında bu birimden dönüşüm yok; paletleri iptal edip ${hedef.kod} ile yeniden sayın.` };
 }
+
+// 4596 M8 (Risk plan tur 3-4): tekrar sayım. İstek açık oturumda, iptal edilmemiş palette; sayan ilk sayan olamaz (kör ikinci göz). Kararda fark
+// = seçilen - satırın o ana kadarki miktarı (ilk sayım + önceki tekrar kararları); stoğa yazılmış palette fark o lota hareketle yazılır,
+// bekleyen palette yalnız satırın miktarı değişir.
+export const ACILIS_TEKRAR_ILK_SAYAN = 'Paleti ilk sayan tekrar sayamaz; başka biri saymalı.';
+export function acilisTekrarIstekEngeli(a: { oturumAcik: boolean; satirDurumu: string }): string | null {
+  if (!a.oturumAcik) return 'Bu açılış sayımı bitti; tekrar sayım istenmez.';
+  if (a.satirDurumu === 'iptal') return 'İptal edilen palet tekrar sayılmaz.';
+  return null;
+}
+export function acilisTekrarSayimEngeli(a: { oturumAcik: boolean; gorevDurumu: string; sayanId: number; ilkSayanId: number; miktar: string }): string | null {
+  if (!a.oturumAcik) return 'Bu açılış sayımı bitti; tekrar sayım yazılmaz.';
+  if (a.gorevDurumu !== 'bekliyor') return 'Bu palet tekrar sayıldı ya da görev kapandı.';
+  if (a.sayanId === a.ilkSayanId) return ACILIS_TEKRAR_ILK_SAYAN;
+  if (binde(a.miktar) <= 0n) return 'Miktar sıfırdan büyük olmalı; palet yoksa onaylayan paleti iptal eder.';
+  return null;
+}
+export function acilisTekrarKarari(a: { secim: 'ilk' | 'ikinci'; taban: string; ikinci: string }): { secilen: string; fark: bigint } {
+  const secilen = a.secim === 'ilk' ? a.taban : a.ikinci;
+  return { secilen: bindenMetin(binde(secilen)), fark: binde(secilen) - binde(a.taban) };
+}
