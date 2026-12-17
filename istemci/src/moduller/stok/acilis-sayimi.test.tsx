@@ -145,7 +145,8 @@ describe('açılış sayımı ekranı (4596 B)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Sayımı bitir' }));
     const pencere = await screen.findByRole('dialog');
     expect(await within(pencere).findByText('LT-ESKI-1')).toBeTruthy();
-    expect(within(pencere).getByText('Kalite kararı bekliyor · kalır')).toBeTruthy();
+    expect(within(pencere).getByText('Kalitede · kalır')).toBeTruthy();
+    expect(within(pencere).getByText(/Kalanlar sıfırlanmaz/)).toBeTruthy();
     expect(within(pencere).getByText(/1 palet kart onayı bekliyor/)).toBeTruthy();
     expect(istekler.some((i) => i.yol === '/stok/acilis-sayimlari/3/bitir')).toBe(false);
     fireEvent.click(within(pencere).getByRole('button', { name: 'Bitir ve eski stoğu sıfırla' }));

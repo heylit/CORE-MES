@@ -279,12 +279,12 @@ function LogoFarki({ oturumId }: { oturumId: number }) {
 // D5: bitir yalnız sayım onaylayanın. Özet sunucunun bitirde uygulayacağı planı gösterir: açılış görüntüsündeki eski stok anahtar başına
 // min(şimdiki, açılıştaki) kadar sıfırlanır; engelli satır kalır. Kart onayı bekleyen paletler bitirden sonra da onayla stoğa girer.
 const ENGEL_METNI: Record<NonNullable<AcilisBitirSatiri['engel']>, string> = {
-  akista: 'Akışta (sayım dışı)', statude: 'Emre ayrılmış', kalite: 'Kalite kararı bekliyor', ayrilmis: 'Kartın stoğu ayrılmış',
+  akista: 'Akışta', statude: 'Emirde', kalite: 'Kalitede', ayrilmis: 'Ayrılmış',
 };
 const BITIR_SUTUNLARI: Sutun<AcilisBitirSatiri>[] = [
   { anahtar: 'malzeme', baslik: 'Malzeme', hucre: (b) => <div>{b.malzemeAd ?? b.malzemeKod}<div className="tc-stok-alt">{b.malzemeKod}</div></div>, kartta: true, kartTamSatir: true },
   { anahtar: 'yer', baslik: 'Göz · lot', hucre: (b) => <div>{b.konumKod}<div className="tc-stok-alt">{b.lotNo ?? 'Lotsuz'}</div></div>, kartta: true },
-  // Pencere dar: üç sütun. Engelli satırda miktarın altında neden ve "kalır" yazar (sıfırlanmaz).
+  // Pencere dar: üç sütun. Engelli satırda miktarın altında kısa neden ve "kalır" yazar (sıfırlanmaz); neden açıklaması pencerenin üstünde.
   {
     anahtar: 'sifir', baslik: 'Sıfırlanacak', hizala: 'sag', kartta: true,
     hucre: (b) => {
@@ -328,8 +328,9 @@ function SayimiBitir({ oturum }: { oturum: AcilisOturumu }) {
               <SayiKarti baslik="Kart onayı bekleyen palet" simge="clock" sayi={bekleyen} ton={bekleyen > 0 ? 'uyari' : 'bilgi'} />
             </OzetSeridi>
             {bekleyen > 0 && <p className="tc-stok-alt">{bekleyen} palet kart onayı bekliyor; sayım bitince de kart onaylanınca stoğa girer.</p>}
+            {o.engelliSatir > 0 && <p className="tc-stok-alt">Kalanlar sıfırlanmaz: akışta (istasyonda, fasonda, yolda, kişide, sevkte), emirde, kalite kararında ya da başka işe ayrılmış stok.</p>}
             {o.kesildi && <p className="tc-stok-alt">Liste ilk {o.satirlar.length} satırı gösterir; bitir hepsini uygular.</p>}
-            <Tablo etiket="Sıfırlanacak eski stok" sutunlar={BITIR_SUTUNLARI} satirlar={o.satirlar}
+            <Tablo etiket="Sıfırlanacak eski stok" kip="kayit" sutunlar={BITIR_SUTUNLARI} satirlar={o.satirlar}
               satirAnahtari={(b) => `${b.malzemeId}-${b.konumKod}-${b.lotNo ?? ''}-${b.engel ?? ''}`} bosMesaj="Sıfırlanacak eski stok yok." />
           </>
         )}
