@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PlanCevabi } from '#paylasilan/sozlesme/plan.ts';
-import { dolulukOlcusu, haftalikDoluluk, onayKalemi, planKalemleri, revizyonKalemi } from './pano-kaynaklari.tsx';
+import { anaSayfaKaynaklari, dolulukOlcusu, haftalikDoluluk, onayKalemi, planKalemleri, revizyonKalemi } from './pano-kaynaklari.tsx';
 
 const yuk = (kod: string, dolu: number[], kapasite: number[]) => ({ istasyonId: kod.length, kod, ad: kod, dolu, kapasite });
 const plan = (geciken: number, engelli: boolean[], istasyonYuku = [yuk('T-01', [240, 240], [480, 480])]) => ({
@@ -38,5 +38,16 @@ describe('rota rol panosu kaynakları (4594 D2)', () => {
     const [o] = dolulukOlcusu(plan(0, [], [yuk('X', [0], [0])]));
     expect(o?.deger).toBeNull();
     expect(haftalikDoluluk([])).toEqual([]);
+  });
+
+  it('doluluk yalnız önümüzdeki yedi günü sayar; sekizinci günün yükü girmez', () => {
+    const [o] = dolulukOlcusu(plan(0, [], [yuk('T', [100, 0, 0, 0, 0, 0, 0, 900], [100, 100, 100, 100, 100, 100, 100, 100])]));
+    expect(o?.deger).toBe(14);
+  });
+
+  it('rota onayı yalnız rotayı onaylayana, plan kaynakları planı okuyana görünür', () => {
+    const islem = (a: string) => anaSayfaKaynaklari.find((k) => k.anahtar === a);
+    expect([islem('rota-onay-is')?.islem, islem('rota-onay-is')?.veya]).toEqual(['rota.onayla', undefined]);
+    expect(islem('plan-is')?.islem).toBe('plan.oku');
   });
 });
