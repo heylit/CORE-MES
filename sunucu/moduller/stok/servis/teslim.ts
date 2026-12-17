@@ -134,6 +134,7 @@ export async function sepeteEkle(db: Db, kisiId: number, g: SepetEkleKomutu): Pr
 export async function sepetGonder(db: Db, k: Kullanici, g: SepetTeslimEtKomutu): Promise<SepetTeslimEtCevabi> {
   const satirlar = await sorgular.sepetSatirlari(db, k.id, true);
   const teslimler: SepetTeslimEtCevabi['teslimler'] = [], kalanlar: SepetTeslimEtCevabi['kalanlar'] = [];
+  const acilanKartlar: AcilanKart[] = [];
   for (const istenen of g.satirlar) {
     const satirId = Number(istenen.satirId);
     const x = satirlar.find((y) => y.id === satirId);
@@ -159,10 +160,11 @@ export async function sepetGonder(db: Db, k: Kullanici, g: SepetTeslimEtKomutu):
       else await sorgular.sepettenSil(db, satirId, k.id);
       return t;
     });
-    if (sonuc.tamam) teslimler.push({ satirId, teslimNo: sonuc.deger.teslim.no });
+    if (sonuc.tamam) { teslimler.push({ satirId, teslimNo: sonuc.deger.teslim.no }); acilanKartlar.push(...(sonuc.deger.acilanKartlar ?? [])); }
     else kalanlar.push({ satirId, neden: sonuc.hata.message });
   }
-  return { teslimler, kalanlar };
+  // 4595 a: kartlar teslimle açılır; reçete dışı uyarısı gönderene döner (Risk 4595 not 2).
+  return acilanKartlar.length === 0 ? { teslimler, kalanlar } : { teslimler, kalanlar, acilanKartlar };
 }
 // 3337 (3337-2 a): "Refakat kartına dönüştür". Lotlu sepet satırı seçilen emrin kartına dönüşür ve sepette kalır; Teslim et satırı kartla
 // gönderir. Hedefi olmayan satıra kartın emrinden hedef önerilir. Kart zaten açıksa aynı kart bağlanır.
