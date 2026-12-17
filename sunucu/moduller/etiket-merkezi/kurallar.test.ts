@@ -8,7 +8,7 @@ import { KOD_KENAR_MODUL, SATIR_ARALIGI, type Sablon } from '#paylasilan/sozlesm
 import { yaziciAgiOku } from './ag.ts';
 import { seritEni } from './kod-yaz.ts';
 import { KOD_ALTI_EN_KUCUK_YAZI, KOD_MODUL_EN_AZ_MM, YAZI_EN_AZ_MM, enKucukOlcu, kopyaDegerleri, okunurluk, olcekle, kodAltiYeri, kodModulu } from './kurallar.ts';
-import { BEKLEYEN_GUN, HATALI_KARAR_SIMGESI, KALITE_KARAR_SIMGESI, REFAKAT_ADIM_SAYISI, REFAKAT_ALT_CIZGI, REFAKAT_CIKIS_SATIRI, bekleyenBaslangici, bekleyenSirasi, kaliteBekleyenleri, kaliteDurumDegerleri, hataliBekleyenleri, malKabulBekleyenleri, refakatBekleyenleri, cikmadiIsaretlenebilir, defterKayitTuru, defterTuru, teslimBekleyenleri, teslimDegerleri } from './kurallar.ts';
+import { BEKLEYEN_GUN, HATALI_KARAR_SIMGESI, KALITE_KARAR_SIMGESI, REFAKAT_ADIM_SAYISI, REFAKAT_ALT_CIZGI, REFAKAT_CIKIS_SATIRI, bekleyenBaslangici, bekleyenSirasi, kaliteBekleyenleri, kaliteDurumDegerleri, hataliBekleyenleri, malKabulBekleyenleri, refakatBekleyenleri, cikmadiIsaretlenebilir, defterKayitTuru, defterTuru, teslimBekleyenleri, teslimDegerleri, uretimEtiketiDegerleri } from './kurallar.ts';
 import { alanDegeri, baskiEngeli, dogrudanBaskiDurumu, indirmeEngeli, istasyonDegerleri, kayitUyumHatasi, konumDegerleri, lotDegerleri, kayitSablonTuru, malzemeDegerleri, metinGenisligi, noktaya, rafDegerleri, refakatDegerleri, refakatPartisiDegerleri, toplamEtiketHatasi, yaziciAdresHatasi, kodDikdortgenleri, sablonHatalari, sadelestir, SATIR_BASI, satirlaraBol, sigdirilmisYazi, yerlesim } from './kurallar.ts';
 import { DAR_BASMA_ILETISI, darBasmaEngeli, darCikmadiEngeli } from './kurallar.ts';
 import { ALANLAR, HAZIR_SABLONLAR, ORNEK_DEGERLER } from './sablonlar.ts';
@@ -928,9 +928,36 @@ describe('4404 malzeme etiketi (teslim)', () => {
   });
 });
 
+describe('4570 teslimsiz üretim etiketi', () => {
+  const e = {
+    id: 9, no: 'ET-000009', malzemeId: 77, malzemeKod: 'ORN-MIL-01', malzemeAd: 'Örnek mil', miktar: '150.000', birim: 'adet', statuAd: 'OP 10 sonrası',
+    kaynak: { ad: 'Örnek Torna 1', opNo: 10 }, hedef: { ad: 'Torna (CNC)', opNo: 20 }, uretimEmriId: 4512, emirNo: 'ORN-UE-1', lotNo: 'ORN-LT-1',
+    gonderenAd: 'Örnek Operatör', gonderim: '2026-12-17T08:00:00Z',
+  };
+  const z = new Date('2026-12-17T08:01:00Z');
+  test('T22 teslim yerleşimi: çıkış OP 10, sonraki aynı istasyondaki OP 20; fason SONRAKİ FASON ile başlar; belge no etiket numarası', () => {
+    const d = uretimEtiketiDegerleri(e, z);
+    assert.deepEqual([d['turEtiketi'], d['yapildigi'], d['sonraki'], d['adet'], d['tsNo']], ['OP ÇIKIŞI', 'OP 10 · Örnek Torna 1', 'OP 20 · Torna (CNC)', '150 adet', 'ET-000009']);
+    const f = uretimEtiketiDegerleri({ ...e, hedef: { ad: 'Isıl işlem', opNo: 30, fason: true } }, z);
+    assert.equal(f['sonraki'], 'FASON · OP 30 · Isıl işlem');
+  });
+  test('QR teslim kimliği değildir: malzeme önekiyle kartı gösterir, emir, adet, sonraki OP ve lot taşır', () => {
+    const d = uretimEtiketiDegerleri(e, z);
+    assert.deepEqual(kodTuru(d['qr']!), { tur: 'malzeme', deger: '77' });
+    assert.deepEqual(cm1Coz(d['qr']!)!.alanlar.map((a) => `${a.anahtar}:${a.deger}`).slice(0, 5), ['MLZ:77', 'UE:4512', 'ADT:150', 'OP:20', 'LOT:ORN-LT-1']);
+  });
+  test('teslim şablonuyla basılır, deftere kendi türüyle yazılır (teslim kimliğiyle karışmaz); geçmişten yeniden basılır', () => {
+    assert.equal(kayitSablonTuru('uretim-etiketi'), 'teslim');
+    assert.equal(defterTuru('uretim-etiketi'), 'uretim-etiketi');
+    assert.equal(defterTuru('teslim'), 'teslim');
+    assert.equal(defterKayitTuru('uretim-etiketi'), 'uretim-etiketi');
+  });
+});
+
 describe('4404 k6: okuması olmayan basma işlemi', () => {
   test('yalnız malzeme etiketi (teslim) basılır; başka tür ve kayıtsız deneme reddedilir; okuyan kişi etkilenmez', () => {
     assert.equal(darBasmaEngeli(false, 'teslim'), null);
+    assert.equal(darBasmaEngeli(false, 'uretim-etiketi'), null, '4570: sunucuda yazılmış üretim etiketi kaydı');
     for (const tur of ['mal-kabul', 'lot', 'refakat-partisi', 'sevk-koli', 'hatali-parca', null] as const) {
       assert.equal(darBasmaEngeli(false, tur), DAR_BASMA_ILETISI, String(tur));
       assert.equal(darBasmaEngeli(true, tur), null, String(tur));

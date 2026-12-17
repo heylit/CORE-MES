@@ -110,7 +110,7 @@ export async function ambalajlariYaz(db: Db, malzemeId: number, liste: { tur: st
 }
 
 // ---- Belge numarası ------------------------------------------------------------------------------------------------------------
-export type BelgeTablosu = 'stok_mal_kabul' | 'stok_fis' | 'stok_toplama' | 'stok_malzeme_istegi' | 'stok_teslim';
+export type BelgeTablosu = 'stok_mal_kabul' | 'stok_fis' | 'stok_toplama' | 'stok_malzeme_istegi' | 'stok_teslim' | 'stok_uretim_etiketi';
 export const belgeNoVarMi = async (db: Db, tablo: BelgeTablosu, no: string): Promise<boolean> =>
   (await db.tek(`SELECT 1 FROM ${tablo} WHERE no = $1`, [no])) !== null;
 

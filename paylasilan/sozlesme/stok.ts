@@ -1689,11 +1689,28 @@ export const istasyonSepetiCevabi = z.object({
     sonrakiYok: z.enum(SONRAKI_YOK_NEDENLERI).nullable(),
     // 4565: sonrakiYok fason ya da ayni-istasyon iken rotada hemen sonraki adım; ileti onu OP no ve adıyla yazar.
     sonrakiAdim: z.object({ opNo: z.number().int(), ad: z.string().nullable() }).nullable().optional(),
+    // 4570: teslimsiz üretim etiketi. etiketlenen, satırın açık etiketli payıdır (etiketler eksi yolda ya da teslim edilmiş teslime bağlanan);
+    // sonEtiketId yeniden basılacak son etiket. Etiketi olmayan satırda ikisi de gelmez.
+    etiketlenen: ondalikMetinSemasi.optional(),
+    sonEtiketId: z.number().int().optional(),
     // 4481 D2: satırın emri partiden değil emrin rezervinden (emirsiz partinin payı); gönderim emirle yazılır.
     rezervPayi: z.boolean().optional(),
   })),
 });
 export type IstasyonSepetiCevabi = z.output<typeof istasyonSepetiCevabi>;
+// 4570: sonraki adımı aynı istasyonda ya da fason olan üretim satırının etiketi teslim yazmadan basılır. Satır anahtarı sepet satırınınkidir;
+// miktar verilmezse etiketsiz kalanın tamamı. yeniden: son etiketi döner, yeni adet yazmaz.
+export const uretimEtiketiGovdesi = z.object({
+  istasyonId: kimlik, malzemeId: kimlik, partiId: buyukKimlik.nullable(), statuId: kimlik.nullable(), uretimEmriId: kimlik,
+  miktar: miktarSemasi.optional(), yeniden: z.literal(true).optional(), kaynakKimligi: z.string().trim().min(3).max(120),
+});
+export type UretimEtiketiGovdesi = z.input<typeof uretimEtiketiGovdesi>;
+export const uretimEtiketiCevabi = z.object({
+  etiket: z.object({ id: z.number().int(), no: z.string(), miktar: ondalikMetinSemasi }),
+  // Basımdan sonra satırın açık etiketli payı ve etiketsiz kalanı.
+  etiketlenen: ondalikMetinSemasi, etiketsiz: ondalikMetinSemasi,
+});
+export type UretimEtiketiCevabi = z.output<typeof uretimEtiketiCevabi>;
 export type IstasyonSepetiSatiri = IstasyonSepetiCevabi['satirlar'][number];
 // Teslim edilmeyen parçayı kullanacak istasyon çeker (kart #1289): öteki istasyonların sepetinde sonraki adımı bu istasyon olan satırlar.
 export const gelecekSepetCevabi = z.object({
