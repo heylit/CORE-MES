@@ -407,13 +407,15 @@ export const KART_BAGLANAMAZ = 'Reddedilmiş ya da siparişe dönüşmüş tekli
 // red kabulden önce; siparişe yalnız kabul edilmiş teklif döner. Red ve sipariş son durumdur.
 // 3637: kabul edilmiş ve siparişe dönmüş teklife de sürüm verilir ve yeni sürüm kabul edilir; teklif durumu o zaman değişmez
 // (kabulSonrasiMi, surumDurumu). İskonto onayı da bu iki durumda beklenebilir.
-export type TeklifKomutu = 'surum' | 'iskonto-onay' | 'termin-onay' | 'revizyon' | 'kabul' | 'red' | 'siparis';
+// 4576 a: müşteri kabulü gerekçeyle geri alınır, teklif verilmiş duruma döner (kabulü kaydeden yetkiyle).
+export type TeklifKomutu = 'surum' | 'iskonto-onay' | 'termin-onay' | 'revizyon' | 'kabul' | 'kabul-geri-al' | 'red' | 'siparis';
 const TEKLIF_GECISLERI: Readonly<Record<TeklifKomutu, { kaynak: readonly TeklifDurumu[]; hedef: TeklifDurumu }>> = {
   surum: { kaynak: ['yeni', 'onay-bekliyor', 'verildi', 'revizyon', 'kabul', 'siparis'], hedef: 'verildi' },
   'iskonto-onay': { kaynak: ['onay-bekliyor', 'kabul', 'siparis'], hedef: 'verildi' },
   'termin-onay': { kaynak: ['onay-bekliyor'], hedef: 'verildi' },
   revizyon: { kaynak: ['verildi'], hedef: 'revizyon' },
   kabul: { kaynak: ['verildi', 'kabul', 'siparis'], hedef: 'kabul' },
+  'kabul-geri-al': { kaynak: ['kabul', 'siparis'], hedef: 'verildi' },
   red: { kaynak: ['yeni', 'onay-bekliyor', 'verildi', 'revizyon'], hedef: 'red' },
   siparis: { kaynak: ['kabul'], hedef: 'siparis' },
 };
@@ -421,7 +423,7 @@ const TEKLIF_DURUM_ADI: Readonly<Record<TeklifDurumu, string>> = {
   yeni: 'yeni', 'onay-bekliyor': 'onay bekliyor', verildi: 'verildi', revizyon: 'revizyon bekliyor', kabul: 'kabul edildi', red: 'reddedildi', siparis: 'siparişe dönüştü',
 };
 const TEKLIF_KOMUT_ADI: Readonly<Record<TeklifKomutu, string>> = {
-  surum: 'yeni sürüm verilemez', 'iskonto-onay': 'onaylanacak iskonto yok', 'termin-onay': 'onaylanacak termin yok', revizyon: 'revizyon istenemez', kabul: 'kabul edilemez', red: 'reddedilemez', siparis: 'siparişe dönüştürülemez',
+  surum: 'yeni sürüm verilemez', 'iskonto-onay': 'onaylanacak iskonto yok', 'termin-onay': 'onaylanacak termin yok', revizyon: 'revizyon istenemez', kabul: 'kabul edilemez', 'kabul-geri-al': 'geri alınacak kabul yok', red: 'reddedilemez', siparis: 'siparişe dönüştürülemez',
 };
 
 export function teklifHedefi(komut: TeklifKomutu): TeklifDurumu {
@@ -473,6 +475,18 @@ export function yenidenKabulReddi(
   if (kabulSonrasiMi(durum) && kabulSurumu !== null && yeniNo <= kabulSurumu) return KABUL_ZATEN;
   if (!iskontoOnaysiz) return null;
   return kabulSonrasiMi(durum) ? KABUL_ONAYSIZ_ISKONTO : KABUL_ONAYSIZ_ESKI_SURUM;
+}
+
+// 4576 a: kabul geri alınınca teklif verilmiş duruma döner; son sürümün iskontosu onay bekliyorsa onay bekler (TKL-15).
+// Siparişe dönmüş teklifte kabul ancak bağlı sipariş iptal edilmişse geri alınır: açık sipariş kabul edilen fiyatla yaşar.
+export const KABUL_GERI_SIPARIS_ACIK = 'Teklif siparişe dönüşmüş; önce bağlı siparişi iptal edin, sonra kabulü geri alın.';
+export function kabulGeriAlmaReddi(durum: TeklifDurumu, bagliSiparis: SiparisDurumu | null): string | null {
+  const gecis = teklifGecisReddi(durum, 'kabul-geri-al');
+  if (gecis !== null) return gecis;
+  return durum === 'siparis' && bagliSiparis !== 'iptal' ? KABUL_GERI_SIPARIS_ACIK : null;
+}
+export function kabulGeriAlmaHedefi(sonSurumIskontoBekler: boolean): TeklifDurumu {
+  return onayHedefi({ iskonto: sonSurumIskontoBekler, termin: false });
 }
 
 // 3637: "Siparişe uygula": teklif siparişe dönmüş olmalı, uygulanacak sürüm müşterinin kabul ettiği sürüm olmalı ve siparişte olmamalı.

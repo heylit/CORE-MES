@@ -9,7 +9,7 @@ import { numaraAl } from '../../ayarlar/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeAdlari, malzemeOzeti } from '../../malzemeler/disari.ts';
 import { adimliEmirAyrintisi, emirNolari } from '../../uretim-emirleri/disari.ts';
-import { binde, bindenMetin, ilkGirisBirlesik, kalanAmbalajAdedi, partiEtiketi, stoklanirMi } from '../kurallar.ts';
+import { binde, bindenMetin, etiketPayiDagit, ilkGirisBirlesik, kalanAmbalajAdedi, partiEtiketi, stoklanirMi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { BakiyeHam, BelgeTablosu, HareketHam, HareketYeni } from '../sorgular.ts';
 
@@ -187,5 +187,15 @@ async function teslimAdimi(db: Db, uretimEmriId: number | null, hedefKonumId: nu
   return e?.isEmirleri.filter((i) => i.istasyon?.id === istasyonId && i.durum !== 'tamam').sort((a, b) => a.sira - b.sira)[0]?.id ?? null;
 }
 type TeslimYenisi = Omit<Parameters<typeof sorgular.teslimAc>[1], 'isEmriId'> & { isEmriId?: number | null };
-export const teslimYaz = async (db: Db, t: TeslimYenisi): Promise<number | null> =>
-  sorgular.teslimAc(db, { ...t, isEmriId: t.isEmriId !== undefined ? t.isEmriId : await teslimAdimi(db, t.uretimEmriId, t.hedefKonumId) });
+// 4570: her teslim (gönderim, çekme, alma, fason) önce kaynak satırın teslimsiz etiketli payını tüketir (eski etiket önce); bağ yazılır,
+// etiketin açık payı düşer. Satır anahtarı etiket basımındaki kilitle kilitlenir (Risk D1 not 2): eşzamanlı iki teslim ya da basımla
+// teslim aynı payı iki kez saymaz. Emirsiz teslimin etiketli payı yoktur (etiket emre bağlıdır).
+export async function teslimYaz(db: Db, t: TeslimYenisi): Promise<number | null> {
+  const id = await sorgular.teslimAc(db, { ...t, isEmriId: t.isEmriId !== undefined ? t.isEmriId : await teslimAdimi(db, t.uretimEmriId, t.hedefKonumId) });
+  if (id === null || t.uretimEmriId === null) return id;
+  const anahtar = { konumId: t.kaynakKonumId, malzemeId: t.malzemeId, partiId: t.partiId, statuId: t.statuId, uretimEmriId: t.uretimEmriId };
+  await sorgular.uretimEtiketiSatiriniKilitle(db, anahtar);
+  const acik = (await sorgular.satirinAcikEtiketPaylari(db, anahtar)).map((e) => ({ etiketId: e.etiketId, acik: binde(e.acik) }));
+  await sorgular.uretimEtiketiTeslimeBagla(db, etiketPayiDagit(binde(t.miktar), acik).baglar.map((b) => ({ etiketId: b.etiketId, teslimId: id, miktar: bindenMetin(b.miktar) })));
+  return id;
+}

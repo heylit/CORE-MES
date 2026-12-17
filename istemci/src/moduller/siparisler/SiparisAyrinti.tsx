@@ -57,6 +57,7 @@ const KOMUT_METNI: Record<Komut, { baslik: string; dugme: string; basari: string
 };
 // 3773 b: onaylayamayan kişi taslağın kimde beklediğini görür; aynı taslak onaylayanın İşlerim listesine düşer (pano-kaynaklari.tsx).
 export const ONAYLAYAN_BILGISI = 'Onaylayan: siparişleri onaylama yetkisi olan kişiler. Taslak onların Ana sayfa · İşlerim listesinde "Onay bekleyen sipariş" olarak görünür.';
+const ONAY_GERI_YETKISIZ = 'Onayı geri almak için sipariş onay yetkisi gerekir (müdür, genel müdür).';
 const GEREKCELI: ReadonlySet<Komut> = new Set(['iptal', 'onay-geri-al']);
 
 // SIP-41: eksik listesi ve gerekçe. Eksikler okunamadıysa gerekçe alanı yine açıktır; kapatmada sunucu denetler.
@@ -215,11 +216,13 @@ export function SiparisAyrinti() {
     // SIP-40 (3427-4 a): onaylı sipariş taslağa dönmeden yeni sürümle düzenlenir; onayı geri almak kalem ve miktar içindir.
     ...(onaylayabilir && s.durum === 'onayli' ? [
       { anahtar: 'yeni-surum', baslik: 'Düzenle (yeni sürüm)', simge: 'edit' as const, sec: () => { void gezin(`/siparisler/${s.id}/yeni-surum`); } },
-      { anahtar: 'onay-geri-al', baslik: 'Onayı geri al', simge: 'rotate' as const, sec: () => komutYaz('onay-geri-al') },
     ] : []),
     ...(onaylayabilir && acik ? [{ anahtar: 'iptal', baslik: 'Siparişi iptal et', simge: 'stop' as const, ton: 'tehlike' as const, sec: () => komutYaz('iptal') }] : []),
   ];
 
+  // 4576 a: onayı geri almak menüde aranmasın, başlıkta görünür durur. Yetki müdürde kalır (SIP-19); yazan kullanıcı düğmeyi pasif
+  // görür ve neden yetkisi olmadığını öğrenir, "geri alınamıyor" sanmaz.
+  const geriAlGorunur = !arsivde && s.durum === 'onayli' && (onaylayabilir || yazabilir);
   const akisVeri = akis.data;
   const akisKalemi = new Map((akisVeri?.kalemler ?? []).map((k) => [k.id, k]));
   // Sevki ölçülen kalem (kapanış eksikleriyle aynı kural): üretilen kart ya da stoktan / satın alınarak karşılanan kalem.
@@ -296,6 +299,15 @@ export function SiparisAyrinti() {
             {/* Telefonda Sipariş formu yalnız simge kalır (ortak başlığın kuralı; ad erişilebilir adda ve ipucunda). Ana iş düğmesi ise
                 yazılı kalır ve alt satırda tam genişlikte durur: "Tamamlandı olarak kapat" ile "Onayla" simgeden ayırt edilmiyordu. */}
             <Dugme simge="file" className="tc-sbaslik-birincil" title="Sipariş formu (ön izleme, düzenleme, PDF)" onClick={() => formAcikYaz(true)}><span className="tc-sbaslik-birincil-metin">Sipariş formu</span></Dugme>
+            {geriAlGorunur && (
+              <Dugme
+                simge="rotate" className="tc-sbaslik-birincil tc-sp-geri-al" aria-disabled={onaylayabilir ? undefined : true}
+                title={onaylayabilir ? 'Onayı gerekçeyle geri alır; sipariş taslağa döner' : ONAY_GERI_YETKISIZ}
+                onClick={onaylayabilir ? () => komutYaz('onay-geri-al') : () => bildir('bilgi', ONAY_GERI_YETKISIZ)}
+              >
+                <span className="tc-sbaslik-birincil-metin">Onayı geri al</span>
+              </Dugme>
+            )}
             {ana !== null && (
               <Dugme tur="birincil" simge={ana.simge} className="tc-sp-ana" title={ana.title} yukleniyor={ana.etiket === 'Arşivden çıkar' && gonder.isPending}
                 data-onay-eylemi={ana.etiket === 'Onayla' ? 'onayla' : undefined} onClick={ana.yap}>

@@ -7,7 +7,7 @@ import {
   BAGLI_ACIK_EMIR, KALEM_BASKA_SIPARISIN, KILITLI_KALEM_DEGISMEZ, KILITLI_KALEM_SILINMEZ, KILITLI_KALEM_SIRASI, PARTI_YALNIZ_URETILENDE, kalemKarsilamasi, karsilamaPartiReddi, kilitliKalemReddi, TAKVIM_BAGLI_SATIR, bagliTakvimReddi, silinenBagliTakvimReddi, bagliEmirReddi, duzenlemeReddi, firmaReddi, fiyatlariKoru, gecisHedefi, gecisReddi, malzemeReddi, kartReddedildi, onayKartReddi,
   FIYAT_EKSIK, KARTSIZ_SATIR, KART_BAGLANAMAZ, YALNIZ_YENI_TEKLIF, fiyatReddi, kartBaglamaReddi, kartsizSatirReddi, talepDuzenlemeReddi,
   KABUL_ONAYSIZ_ESKI_SURUM, KABUL_ONAYSIZ_ISKONTO, KABUL_SONRASI_PLAN, KABUL_ZATEN, UYGULA_KABULSUZ, UYGULA_SIPARIS_YOK, UYGULA_ZATEN, kabulSonrasiMi, kabulSonrasiPlanReddi, siparisUygulaReddi, surumDurumu, yenidenKabulReddi,
-  dortGozReddi, surumHedefi, teklifGecisReddi, teklifHedefi, terminAraligi, terminDagilimi,
+  dortGozReddi, kabulGeriAlmaHedefi, kabulGeriAlmaReddi, KABUL_GERI_SIPARIS_ACIK, surumHedefi, teklifGecisReddi, teklifHedefi, terminAraligi, terminDagilimi,
   GENEL_GIDER_YOK, denemeCevabi, denemeSuzgeci, gunFarki, adetSatirlari, carpilmisAdet, kalemMaliyeti, kilitler, motorSonucu, motorTaslaklari, planSeridi, onayHedefi, yenidenYerlesirMi,
   SIPARIS_ARSIVDE, SIPARIS_ARSIVDE_DEGIL, SIPARIS_ARSIVLENEMEZ, siparisArsivReddi,
   REVIZYON_KALEM_SABIT, REVIZYON_SABIT_ALAN, REVIZYON_YALNIZ_ONAYLI, degisiklikFiyatsiz, revizyonDegisiklikleri, revizyonGirdiReddi, revizyonReddi,
@@ -211,6 +211,16 @@ describe('teklif kuralları (saf)', () => {
     assert.equal(teklifGecisReddi('kabul', 'red'), 'Teklif durumu "kabul edildi"; reddedilemez.');
     assert.equal(teklifGecisReddi('siparis', 'siparis'), 'Teklif durumu "siparişe dönüştü"; siparişe dönüştürülemez.');
     assert.deepEqual((['surum', 'revizyon', 'kabul', 'red', 'siparis'] as const).map(teklifHedefi), ['verildi', 'revizyon', 'kabul', 'red', 'siparis']);
+  });
+
+  test('4576 a: kabul geri alınır; siparişe dönmüşse yalnız bağlı sipariş iptalken; dönüş son sürümün iskonto onayına göre', () => {
+    assert.equal(kabulGeriAlmaReddi('kabul', null), null);
+    assert.equal(kabulGeriAlmaReddi('siparis', 'iptal'), null);
+    for (const d of ['taslak', 'onayli', 'kapandi'] as const) assert.equal(kabulGeriAlmaReddi('siparis', d), KABUL_GERI_SIPARIS_ACIK);
+    assert.equal(kabulGeriAlmaReddi('siparis', null), KABUL_GERI_SIPARIS_ACIK);
+    assert.equal(kabulGeriAlmaReddi('verildi', null), 'Teklif durumu "verildi"; geri alınacak kabul yok.');
+    assert.equal(kabulGeriAlmaReddi('red', null), 'Teklif durumu "reddedildi"; geri alınacak kabul yok.');
+    assert.deepEqual([kabulGeriAlmaHedefi(false), kabulGeriAlmaHedefi(true)], ['verildi', 'onay-bekliyor']);
   });
 
   test('TKL-11 (291 a) eşiği aşan iskonto onay bekler; onay yalnız bekleyen teklife, bekleyen teklif kabul edilmez', () => {

@@ -42,7 +42,7 @@ export function logoVerisi(adres: string | null): BelgeLogosu | null {
 }
 
 // Sütun genişlikleri referans formdan (yüzde); gizlenen sütunun payı tanım sütununa geçer.
-const GENISLIK = { no: 4, tanim: 43, miktar: 7, birim: 6, yerlilik: 7, fiyat: 11, iskontolu: 11, kdv: 6, tutar: 12, teslim: 11 } as const;
+const GENISLIK = { no: 4, tanim: 43, miktar: 7, birim: 6, yerlilik: 7, fiyat: 11, kdv: 6, tutar: 12, teslim: 11 } as const;
 type SutunAdi = keyof typeof GENISLIK;
 type Hucre = KalemSatiri['hucreler'][number];
 
@@ -53,7 +53,6 @@ export function teklifKagidi({ dil, icerik, kurum, veri, logo }: TeklifPdfGirdis
   const z = FORM_SOZLERI[dil];
   const yerel = dil === 'en' ? 'en' : 'tr';
   const gizlilik = icerik.gizlilik?.trim() || z.gizlilik;
-  const uyari = icerik.uyari?.trim() || z.kontrolsuzKopya;
   const b = (k: TeklifFormuAlanAnahtari) => alanBasilir(icerik, k);
   const e = (k: TeklifFormuAlanAnahtari) => alanEtiketi(icerik, k, dil);
   const musteriAd = alanDegeri(icerik, 'musteriUnvan', veri.musteri.ad);
@@ -72,19 +71,23 @@ export function teklifKagidi({ dil, icerik, kurum, veri, logo }: TeklifPdfGirdis
   const satirTeslimi = b('kosulTermin') && termin !== null ? termin : b('kosulTeslim') ? teslimGun : null;
   const kdv = t === null ? null : formSayisi(t.kdvOrani, dil, 'miktar');
 
+  const acikTeslim = satirTeslimi !== null;
   const acik: Record<SutunAdi, boolean> = {
     no: true, tanim: b('sutunAciklama') || kodlu, miktar: b('sutunMiktar'), birim: b('sutunBirim'),
     yerlilik: b('sutunYerlilik') && veri.satirlar.some((s) => s.yerlilik !== null), fiyat: b('sutunBirimFiyat'),
-    iskontolu: iskontolu && b('sutunIskontolu'), kdv: kdv !== null, tutar: b('sutunTutar'), teslim: satirTeslimi !== null,
+    kdv: kdv !== null, tutar: b('sutunTutar'), teslim: satirTeslimi !== null,
   };
   const adlar = (Object.keys(GENISLIK) as SutunAdi[]).filter((a) => acik[a]);
   const artan = 100 - adlar.reduce((x, a) => x + GENISLIK[a], 0);
   const genis: SutunAdi = acik.tanim ? 'tanim' : (adlar[1] ?? 'no');
-  const tanimBasligi = [b('sutunAciklama') ? e('sutunAciklama') : '', kodlu ? e('sutunKod') : ''].filter((x) => x !== '').join(' / ');
+  // Referans formdaki başlık; etiketlerden biri bu forma ayrıca yazılmışsa ikisi " / " ile basılır.
+  const ozelBaslik = icerik.alanlar?.sutunAciklama?.etiket !== undefined || icerik.alanlar?.sutunKod?.etiket !== undefined;
+  const tanimBasligi = b('sutunAciklama') && kodlu && !ozelBaslik ? z.malzemeTanimKodu
+    : [b('sutunAciklama') ? e('sutunAciklama') : '', kodlu ? e('sutunKod') : ''].filter((x) => x !== '').join(' / ');
   const sutunTanimi: Record<SutunAdi, Omit<KalemSutunu, 'genislik'>> = {
     no: { baslik: 'No', hiza: 'orta' }, tanim: { baslik: tanimBasligi }, miktar: { baslik: e('sutunMiktar'), hiza: 'sag' },
     birim: { baslik: e('sutunBirim'), hiza: 'orta' }, yerlilik: { baslik: e('sutunYerlilik'), hiza: 'sag' }, fiyat: { baslik: e('sutunBirimFiyat'), hiza: 'sag' },
-    iskontolu: { baslik: e('sutunIskontolu'), hiza: 'sag' }, kdv: { baslik: z.kdvOrani, hiza: 'orta' }, tutar: { baslik: e('sutunTutar'), hiza: 'sag' },
+    kdv: { baslik: z.kdvOrani, hiza: 'orta' }, tutar: { baslik: e('sutunTutar'), hiza: 'sag' },
     teslim: { baslik: z.teslimTarihi, hiza: 'orta' },
   };
   const sutunlar: KalemSutunu[] = adlar.map((a) => ({ ...sutunTanimi[a], genislik: GENISLIK[a] + (a === genis ? artan : 0) }));
@@ -94,10 +97,16 @@ export function teklifKagidi({ dil, icerik, kurum, veri, logo }: TeklifPdfGirdis
       tanim: b('sutunAciklama') ? { ad: s.ad, ...(kodlu && s.kod !== null ? { kod: s.kod } : {}) } : { ad: s.kod ?? '' },
       miktar: formSayisi(s.miktar, dil, 'miktar'), birim: (s.birim ?? '').toLocaleUpperCase(yerel),
       yerlilik: s.yerlilik === null ? '' : `%${formSayisi(s.yerlilik, dil, 'miktar')}`,
-      fiyat: formSayisi(s.birimFiyat, dil, 'fiyat'), iskontolu: formSayisi(s.iskontoluFiyat, dil, 'fiyat'), kdv: kdv ?? '',
+      fiyat: formSayisi(s.birimFiyat, dil, 'fiyat'), kdv: kdv ?? '',
       tutar: formSayisi(s.tutar, dil), teslim: satirTeslimi ?? '',
     };
-    return { hucreler: adlar.map((a) => hucre[a]), kalin: [adlar.indexOf('tutar'), adlar.indexOf('teslim')].filter((x) => x >= 0) };
+    // İskonto birim fiyatın altında küçük yazılır (referans form); tutar iskontoludur.
+    const isk = iskontolu && b('sutunIskontolu') && s.iskontoluFiyat !== null && s.iskontoluFiyat !== s.birimFiyat
+      ? `${z.isk} %${formSayisi(veri.iskontoOrani, dil, 'miktar')}` : null;
+    return {
+      hucreler: adlar.map((a) => hucre[a]), kalin: [adlar.indexOf('tutar'), adlar.indexOf('teslim')].filter((x) => x >= 0),
+      ...(isk === null ? {} : { altlar: adlar.map((a) => (a === 'fiyat' ? isk : null)) }),
+    };
   });
 
   // Toplamlar tutar sütununa, para birimi sağındaki sütuna yazılır (referans formdaki gibi); tutar sütunu gizliyse son sütuna, para birimiyle.
@@ -106,9 +115,8 @@ export function teklifKagidi({ dil, icerik, kurum, veri, logo }: TeklifPdfGirdis
   const etiketSutunu = tutarYeri >= 0 ? tutarYeri : adlar.length - 1;
   const deger = (d: string) => (paraAyri ? [d, para] : [`${d} ${para}`]);
   const toplamlar: ToplamSatiri[] = t === null ? [] : ([
-    ['toplamAra', iskontolu ? formSayisi(t.araToplam, dil) : null, e('toplamAra')],
-    ['toplamIskonto', iskontolu ? `−${formSayisi(t.iskontoTutari, dil)}` : null, `${e('toplamIskonto')} (%${formSayisi(veri.iskontoOrani, dil, 'miktar')})`],
-    ['toplamKdvHaric', formSayisi(t.kdvHaric, dil), e('toplamKdvHaric')],
+    // Referans form: ara toplam iskontolu tutarların toplamıdır (KDV hariç). 4575 b: künyede sürüm ve KDV satırında oran kalır.
+    ['toplamAra', formSayisi(t.kdvHaric, dil), e('toplamAra')],
     ['toplamKdv', formSayisi(t.kdvTutari, dil), `${e('toplamKdv')} (%${kdv ?? ''})`],
     ['toplamGenel', formSayisi(t.genelToplam, dil), e('toplamGenel')],
   ] as [TeklifFormuAlanAnahtari, string | null, string][]).flatMap(([k, d, etiket]) =>
@@ -125,14 +133,21 @@ export function teklifKagidi({ dil, icerik, kurum, veri, logo }: TeklifPdfGirdis
     [vd ? `${e('musteriVergiDairesi')}: ${vd}` : '', vkn ? `${e('musteriVergiNo')}: ${vkn}` : ''].filter(Boolean).join(' · '),
     b('musteriIlgili') && veri.ilgili.trim() !== '' ? `${e('musteriIlgili')}: ${veri.ilgili.trim()}` : null,
   ].filter((x): x is string => x !== null && x !== '');
+  // İmza 1 metni (eski şablonlarda "Satış") birimdir; adın yerine kişinin altında ve teklifi veren kutusunda basılır.
+  const hazirlayan = veri.hazirlayan?.trim() ?? '';
+  const birim = imzaAdi(icerik.imza1) || z.satis;
   const kurumSatirlari = [kurum.adres, [kurum.telefon && `${z.tel} ${kurum.telefon}`, kurum.eposta].filter(Boolean).join(' · '), kurum.vergi].filter((x) => x !== '');
   const satir = (metin: string): KutuOgesi => ({ tur: 'satir', metin });
   const kutular = (l: Kutu[]): FormBlogu[] => (l.length > 0 ? [{ tur: 'kutular', kutular: l }] : []);
+  const konu = icerik.alanlar?.teklifKonu?.deger?.trim() ?? '';
   const odeme = bilgi([['kosulOdeme', veri.odemeKosulu], ['teklifPara', para]]);
-  const teslimat = bilgi([
-    ['kosulTeslim', teslimGun], ['kosulTermin', termin], ['kosulGecerlilik', veri.gecerlilik === null ? null : formTarihi(veri.gecerlilik, dil)],
-    ['teklifKonu', alanDegeri(icerik, 'teklifKonu', veri.baslik)],
-  ]);
+  // Teslim tarihi tabloda kalem başına yazılıyorsa kutu oraya gösterir; tablo sütunu yoksa teslim süresi yazılır. Geçerlilik künyededir.
+  const teslimat: KutuOgesi[] = [{ tur: 'bilgi', satirlar: [
+    ...(b('kosulTeslim') || b('kosulTermin') ? [[e('kosulTeslim'), acikTeslim ? z.kalemBazinda : (teslimGun ?? '—')] as const] : []),
+    [z.musteriReferansi, veri.musteriReferansi?.trim() || '—'] as const,
+    // Konu referans formda yok; yalnız bu forma ayrıca yazılmışsa basılır (tür gibi).
+    ...(konu === '' || !b('teklifKonu') ? [] : [[e('teklifKonu'), konu] as const]),
+  ] }];
   // Tür varsayılanı başlığı tekrarlar (referans formda yok); yalnız bu forma ayrıca yazılmışsa basılır.
   const tur = icerik.alanlar?.teklifTur?.deger?.trim() ?? '';
   const kunye = ([
@@ -146,30 +161,34 @@ export function teklifKagidi({ dil, icerik, kurum, veri, logo }: TeklifPdfGirdis
     ({ baslik, ogeler: [{ tur: 'ad', metin: ad || ' ' }, ...alti, { tur: 'bosluk', yukseklik: 3.5 }, { tur: 'cerceve', yukseklik: 9, etiket: cerceve }] });
   const imzalar: Kutu[] = [
     ...(b('imzaFirma') ? [
-      imzaKutusu(e('imzaFirma'), imzaAdi(icerik.imza1) || kurum.unvan, [], z.imza),
+      imzaKutusu(e('imzaFirma'), hazirlayan || '—', [{ tur: 'satir', metin: birim, soluk: true }], z.imza),
       imzaKutusu(z.onaylayan, veri.onaylayan ?? '—', [], z.imza),
     ] : []),
-    ...(b('imzaMusteri') ? [imzaKutusu(e('imzaMusteri'), imzaAdi(icerik.imza2) || (musteriAd ?? ''), [{ tur: 'satir', metin: z.adSoyadTarih, soluk: true }], z.kaseImza)] : []),
+    ...(b('imzaMusteri') ? [imzaKutusu(e('imzaMusteri'), imzaAdi(icerik.imza2), [{ tur: 'satir', metin: z.adSoyadTarih, soluk: true }], z.kaseImza)] : []),
   ];
   const belge = icerik.belge;
-  // Firma bilgisi hiç girilmemişse kutu boş basılmaz (Sistem Ayarları › Formlar'dan girilir).
-  const veren: Kutu[] = kurum.unvan.trim() === '' && kurumSatirlari.length === 0 ? [] : [{ baslik: z.teklifiVeren, ogeler: [{ tur: 'ad', metin: kurum.unvan || ' ' }, ...kurumSatirlari.map(satir)] }];
+  // Referans form: kurum ünvanı, altında birim ve teklifi hazırlayan; adres ve iletişim Sistem Ayarları › Formlar'da girildiyse.
+  const veren: Kutu[] = [{ baslik: z.teklifiVeren, ogeler: [
+    { tur: 'ad', metin: kurum.unvan.trim() || '—' }, satir([birim, hazirlayan].filter((x) => x !== '').join(' · ')), ...kurumSatirlari.map(satir),
+  ] }];
   const musteriKutusu: Kutu[] = b('musteriUnvan') || musteriSatirlari.length > 0
     ? [{ baslik: z.musteri, ogeler: [{ tur: 'ad', metin: musteriAd ?? '—' }, ...musteriSatirlari.map(satir)] }] : [];
   return {
     belgeAdi: `${icerik.baslik} ${veri.no}`,
     baslik: icerik.baslik.toLocaleUpperCase(yerel),
     bant: {
-      dokNo: belge?.no ?? '', revTarihi: belge?.revTarihi ?? '', revNo: belge?.revNo ?? '', gizlilik,
-      uyari: `${kurum.unvan.trim() === '' ? '' : `${z.olusturan.replace('{KURUM}', kurum.unvan.trim())} `}${veri.no} · ${z.surum} ${String(veri.surumNo)} · ${uyari}`,
+      dokNo: belge?.no?.trim() || '—', revTarihi: belge?.revTarihi ?? '', revNo: belge?.revNo ?? '', gizlilik,
+      uyari: icerik.uyari?.trim() || (kurum.unvan.trim() === ''
+        ? z.altUyari.replaceAll('{KURUM}’nin', 'kurumun').replaceAll('{KURUM}', z.kurumuz) : z.altUyari.replaceAll('{KURUM}', kurum.unvan.trim())),
     },
     logo: logoVerisi(logo),
     kunye,
     giris: [
-      ...kutular([...musteriKutusu, ...veren]),
+      // Referans formda müşteri / teklifi veren satırı adres için bir satır boş yer bırakır.
+      ...kutular([...musteriKutusu, ...veren].map((k) => ({ ...k, enAz: 20 }))),
       ...kutular([
         ...(odeme.length > 0 ? [{ baslik: z.odemeVeFiyat, ogeler: odeme }] : []),
-        ...(teslimat.length > 0 ? [{ baslik: z.teslimatVeReferans, ogeler: teslimat }] : []),
+        { baslik: z.teslimatVeReferans, ogeler: teslimat },
       ]),
       ...(giris === '' ? [] : [{ tur: 'paragraf' as const, parcalar: [{ metin: giris }] }]),
     ],
@@ -179,7 +198,7 @@ export function teklifKagidi({ dil, icerik, kurum, veri, logo }: TeklifPdfGirdis
     toplamlar,
     alt: [
       ...kutular([
-        ...(alt === '' ? [] : [{ baslik: z.aciklama, ogeler: [satir(alt)] }]),
+        { baslik: z.aciklama, ogeler: alt === '' ? [{ tur: 'bosluk', yukseklik: 4 } as KutuOgesi] : [satir(alt)] },
         ...(icerik.sartlar.length > 0 ? [{ baslik: z.teklifSartlari, ogeler: [{ tur: 'liste', maddeler: icerik.sartlar, numarali: false } as KutuOgesi] }] : []),
       ]),
       ...kutular(imzalar),

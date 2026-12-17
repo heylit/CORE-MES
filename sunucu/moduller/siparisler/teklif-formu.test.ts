@@ -178,6 +178,9 @@ describe('siparisler teklif formu (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.deepEqual(f.musteri, { ad: 'ORN Müşteri Deneme', adres: null, vergiDairesi: 'ORN Vergi Dairesi', vergiNo: '0000000000' });
     assert.deepEqual([f.araToplam, f.iskontoTutari, f.kdvHaric, f.kdvTutari, f.genelToplam], ['500.00', '20.00', '480.00', '96.00', '576.00']);
     assert.equal(f.kdvHaric, v.json<TeklifAyrintisi>().surumler[0]?.toplam);
+    // 4575: hazırlayan teklifi açan kişi; RFQ'suz teklifte müşteri referansı yok.
+    const acan = await o().sahip.tek<{ ad: string }>('SELECT k.ad FROM kisi k JOIN siparisler_teklif t ON t.olusturan_id = k.id WHERE t.id = $1', [teklif.id]);
+    assert.deepEqual([f.hazirlayan, f.musteriReferansi], [acan?.ad ?? null, null]);
     assert.equal((await oku(satis, `${yol}?surumNo=1&kdvOrani=10`)).json<TeklifFormuVerisiCevabi>().genelToplam, '528.00');
     assert.equal((await oku(operator, `${yol}?surumNo=1&kdvOrani=20`)).statusCode, 403);
     assert.equal((await oku(depo, `/siparisler/teklifler/${teklif.id}`)).statusCode, 200);

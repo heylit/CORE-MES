@@ -18,12 +18,14 @@ import { satinAlmaAnalizi } from './analiz.ts';
 import { CIZIM_OKUYAN_ISLEMLER, CIZIM_YAZAN_ISLEMLER, FIYAT_GOREN_ISLEMLER, KG_FIYATI_OKUR } from './kurallar.ts';
 import * as servis from './servis.ts';
 import * as istekFormu from './teklif-istek-formu.ts';
-import { satinAlmaBelgesiDosyasi, satinAlmaBelgesiKagidi } from './belge-pdf.ts';
+import { satinAlmaBelgesiDosyasi, satinAlmaBelgesiKagidi, teklifFormuKaydet } from './belge-pdf.ts';
 import { sartnameDosyasi, sartnameEki, sartnameEkiBagla, sartnameEkiKaldir } from './sartname-eki.ts';
 import {
   belgeEpostasiGecmisiCevabi, belgeEpostasiGonderGovdesi, belgeEpostasiHazirligiCevabi, belgeEpostasiSorgusu, belgeEpostasiTaslagiCevabi, satinAlmaBelgesiParametresi,
   satinAlmaBelgesiKagidiCevabi,
   satinAlmaBelgesiSorgusu,
+  teklifFormuKaydetGovdesi,
+  teklifFormuKaydiCevabi,
 } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
 import { belgeEpostasiGecmisi, belgeEpostasiGonder, belgeEpostasiHazirlik, belgeEpostasiTaslagi } from './belge-epostasi.ts';
 import { kokNedenYazIsle, teslimPerformansi } from './teslim-performansi.ts';
@@ -204,13 +206,19 @@ export const uclar = [
   uc({
     yontem: 'GET', yol: '/satin-alma-talepleri/:id/belgeler/:tur/pdf', yetki: 'satin-alma.yaz', parametre: satinAlmaBelgesiParametresi,
     sorgu: satinAlmaBelgesiSorgusu, cevap: ikiliCevap,
-    isle: ({ db, kullanici, parametre, sorgu }) => satinAlmaBelgesiDosyasi(db, kullanici, { tur: parametre.tur, talepId: parametre.id, firmaId: sorgu.firmaId ?? null, surum: sorgu.surum ?? null, sartname: sorgu.sartname !== 'hayir' }),
+    isle: ({ db, kullanici, parametre, sorgu }) => satinAlmaBelgesiDosyasi(db, kullanici, { tur: parametre.tur, talepId: parametre.id, firmaId: sorgu.firmaId ?? null, surum: sorgu.surum ?? null, sartname: sorgu.sartname !== 'hayir', ...(sorgu.taslak ? { taslak: sorgu.taslak } : {}) }),
   }),
   // 4441 D8: pencerenin kâğıdı PDF'in modeliyle (ekran PDF'le aynı çizilir); yetki ve fiyat kuralı PDF ucuyla aynı.
   uc({
     yontem: 'GET', yol: '/satin-alma-talepleri/:id/belgeler/:tur/kagit', yetki: 'satin-alma.yaz', parametre: satinAlmaBelgesiParametresi,
     sorgu: satinAlmaBelgesiSorgusu, cevap: satinAlmaBelgesiKagidiCevabi,
-    isle: ({ db, kullanici, parametre, sorgu }) => satinAlmaBelgesiKagidi(db, kullanici, { tur: parametre.tur, talepId: parametre.id, firmaId: sorgu.firmaId ?? null, surum: null }),
+    isle: ({ db, kullanici, parametre, sorgu }) => satinAlmaBelgesiKagidi(db, kullanici, { tur: parametre.tur, talepId: parametre.id, firmaId: sorgu.firmaId ?? null, surum: null, ...(sorgu.taslak ? { taslak: sorgu.taslak } : {}) }),
+  }),
+  // 4551 a: Teklif Talep Formu'nun yan panel kaydı (bu talep için metinler; firmalı formda son tarih teklif isteğine).
+  uc({
+    yontem: 'POST', yol: '/satin-alma-talepleri/:id/teklif-formu', yetki: 'satin-alma.yaz', parametre: talepParametresi,
+    govde: teklifFormuKaydetGovdesi, cevap: teklifFormuKaydiCevabi,
+    isle: ({ db, kullanici, parametre, govde, denetimEki }) => teklifFormuKaydet(db, kullanici, parametre.id, govde, denetimEki),
   }),
   // 4425 E6: belgeyi sistemden e-postayla gönderme penceresi: hazırlık (kime firma kartından, şablon dolu), gönder (kuyruğa) ve geçmiş.
   uc({

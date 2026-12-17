@@ -11,7 +11,7 @@ import { testSemasiAc, testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { AYAR_TANIMLARI } from '#paylasilan/ayarlar.ts';
-import type { Talebim, TaleplerimCevabi, TalepKaydi as Talep, TalepSureci } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { AcilisCevabi, Talebim, TaleplerimCevabi, TalepKaydi as Talep, TalepSureci } from '#paylasilan/sozlesme/satin-alma.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -255,6 +255,38 @@ describe('4414 (C1) T14: GET /satin-alma-taleplerim/:id/surec iskeleti (gerçek 
     assert.equal(ozge.siparisler[0]!.tedarikci, null);
     assert.doesNotMatch(JSON.stringify(ozge), /Deneme Tedarik/);
     assert.ok(ozge.gecmis.some((x) => x.olay === 'siparis_verildi' && x.ayrinti === 'SP-ORN-900'));
+    // 4582: statü talep eden görünümünden değil tam talepten; liste merkezle aynı.
+    const merkez = tamam<AcilisCevabi>(await app.inject({ method: 'GET', url: '/api/satin-alma-acilis', headers: { cookie: c.sa } })).talepler.find((x) => x.id === t)!;
+    assert.deepEqual([kendi.statu, baskasi.statu, merkez.statu], ['kismi_geldi', 'kismi_geldi', 'kismi_geldi']);
+  });
+
+  test('4582: siparişi tam verilmiş talep Talepler listesinde "siparişte", merkezle aynı; eksik siparişte kısmi; teslimde kısmi geldi ve karşılandı', async () => {
+    const o = ortam!.sahip;
+    const kisi = (await o.tek<{ id: number }>("SELECT id FROM kisi WHERE kullanici_adi = 'cam'"))!.id;
+    const [t, k1, k2, tk] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    await o.sorgu(`INSERT INTO satin_alma_talep (id, yil, sira, baslik, talep_eden_kisi_id, acan_kisi_id, durum, iptal_nedeni)
+                   VALUES ($1, 2099, 91002, 'Deneme tam siparişli talep', $2, $2, 'siparis_verildi', '')`, [t, kisi]);
+    await o.sorgu("INSERT INTO satin_alma_talep_kalemi (talep_id, id, sira, ad, miktar, birim) VALUES ($1, $2, 1, 'Deneme kalem 1', 399, 'adet'), ($1, $3, 2, 'Deneme kalem 2', 5, 'adet')", [t, k1, k2]);
+    await o.sorgu("INSERT INTO satin_alma_teklif (talep_id, id, firma_id, tedarikci_adi, para_birimi, teklif_tarihi, termin_gun) VALUES ($1, $2, $3, 'Deneme Tedarik A', 'TRY', '2099-01-05', 7)", [t, tk, firmaA]);
+    await o.sorgu("INSERT INTO satin_alma_karar (talep_id, mod, teklif_id, karar_tarihi) VALUES ($1, 'tek', $2, '2099-01-06')", [t, tk]);
+    await o.sorgu("INSERT INTO satin_alma_siparis (talep_id, teklif_id, no, siparis_tarihi, beklenen_teslim) VALUES ($1, $2, 'SP-ORN-901', '2099-01-07', '2099-02-01')", [t, tk]);
+    await o.sorgu("INSERT INTO satin_alma_siparis_satiri (talep_id, teklif_id, kalem_id, miktar, birim) VALUES ($1, $2, $3, 399, 'adet')", [t, tk, k1]);
+    const statuler = async () => [
+      tamam<TaleplerimCevabi>(await liste(c.talep, 'hepsi')).talepler.find((x) => x.id === t)!.statu,
+      tamam<TaleplerimCevabi>(await liste(c.talep2, 'hepsi')).talepler.find((x) => x.id === t)!.statu,
+      tamam<TaleplerimCevabi>(await liste(c.plan, 'hepsi')).talepler.find((x) => x.id === t)!.statu,
+      tamam<AcilisCevabi>(await app.inject({ method: 'GET', url: '/api/satin-alma-acilis', headers: { cookie: c.sa } })).talepler.find((x) => x.id === t)!.statu,
+    ];
+    assert.deepEqual(await statuler(), Array(4).fill('kismi_sipariste'));
+    await o.sorgu("INSERT INTO satin_alma_siparis_satiri (talep_id, teklif_id, kalem_id, miktar, birim) VALUES ($1, $2, $3, 5, 'adet')", [t, tk, k2]);
+    assert.deepEqual(await statuler(), Array(4).fill('sipariste'));
+    const satir = async (kalemId: string) => (await o.tek<{ id: number }>('SELECT id FROM satin_alma_siparis_satiri WHERE kalem_id = $1', [kalemId]))!.id;
+    const teslim = async (kalemId: string, miktar: string, ek: number) => o.sorgu(
+      'INSERT INTO satin_alma_teslim (siparis_satiri_id, mal_kabul_satiri_id, miktar, kisi_id, stok_miktar) VALUES ($1, $2, $3, $4, $3)', [await satir(kalemId), 951000 + ek, miktar, kisi]);
+    await teslim(k1, '399', 1);
+    assert.deepEqual(await statuler(), Array(4).fill('kismi_geldi'));
+    await teslim(k2, '5', 2);
+    assert.deepEqual(await statuler(), Array(4).fill('karsilandi'));
   });
 
   test('4417 kararOnayli (T1): onayda ve son onay "onay" ise true; onaysız, ret, geri dönen ve başka durum false; vekil onayı sayılır; sipariş kuralıyla aynı', async () => {

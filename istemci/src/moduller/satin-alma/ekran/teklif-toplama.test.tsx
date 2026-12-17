@@ -260,8 +260,7 @@ describe('TeklifToplama (4418 D4, D9 tek tablo)', () => {
     ciz();
     fireEvent.click(screen.getByRole('button', { name: 'ORN İki teklif talep formu' }));
     const pencere = await screen.findByRole('dialog', { name: 'Teklif Talep Formu' });
-    // 4441 D9: önce "Teklif detayları" ön formu; "Formu göster" kâğıda geçer.
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Formu göster' }));
+    // 4551: düzenleme paneli kâğıdın yanında; Yazdır / PDF hemen görünür ("Formu göster" geçişi yok).
     await vi.waitFor(() => { expect(pencere.querySelector('.doc-istek')).not.toBeNull(); });
     const belge = pencere.querySelector('.doc-istek')!.textContent ?? '';
     expect(belge).toContain('ORN İki');
@@ -654,8 +653,7 @@ describe('TeklifToplama sorulmamış tedarikçi (4450)', () => {
     const bas = vi.spyOn(docs, 'printDoc').mockImplementation(() => undefined);
     ciz();
     const p = await formuAc('ORN Bir');
-    // 4441 D9: önce "Teklif detayları" ön formu; "Formu göster" kâğıda geçer.
-    fireEvent.click(within(p).getByRole('button', { name: 'Formu göster' }));
+    // 4551: düzenleme paneli kâğıdın yanında; Yazdır / PDF hemen görünür ("Formu göster" geçişi yok).
     fireEvent.click(within(p).getByRole('button', { name: 'Yazdır / PDF' }));
     expect(bas).toHaveBeenCalledTimes(1);
     expect(yaz).toHaveBeenCalledTimes(1);
@@ -668,8 +666,7 @@ describe('TeklifToplama sorulmamış tedarikçi (4450)', () => {
     const bas = vi.spyOn(docs, 'printDoc').mockImplementation(() => undefined);
     ciz();
     const p = await formuAc('ORN Bir');
-    // 4441 D9: önce "Teklif detayları" ön formu; "Formu göster" kâğıda geçer.
-    fireEvent.click(within(p).getByRole('button', { name: 'Formu göster' }));
+    // 4551: düzenleme paneli kâğıdın yanında; Yazdır / PDF hemen görünür ("Formu göster" geçişi yok).
     fireEvent.click(within(p).getByRole('button', { name: 'Yazdır / PDF' }));
     expect(bas).toHaveBeenCalledTimes(1);
     expect(yaz).not.toHaveBeenCalled();
@@ -684,8 +681,7 @@ describe('TeklifToplama sorulmamış tedarikçi (4450)', () => {
     ciz();
     expect(screen.queryByRole('button', { name: 'ORN Bir teklif isteme e-postası' })).toBeNull();
     const p = await formuAc('ORN Bir');
-    // 4441 D9: önce "Teklif detayları" ön formu; "Formu göster" kâğıda geçer.
-    fireEvent.click(within(p).getByRole('button', { name: 'Formu göster' }));
+    // 4551: düzenleme paneli kâğıdın yanında; Yazdır / PDF hemen görünür ("Formu göster" geçişi yok).
     fireEvent.click(within(p).getByRole('button', { name: 'Yazdır / PDF' }));
     expect(bas).toHaveBeenCalledTimes(1);
     expect(yaz).not.toHaveBeenCalled();
