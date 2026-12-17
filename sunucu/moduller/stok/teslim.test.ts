@@ -612,7 +612,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.deepEqual([birlesik.istekId, birlesik.hedef?.istasyonId], [null, a.id]);
   });
 
-  test('3924 a emre bağlı istek: kartsız lot sepete atılırken kart istenir; kartla atılan satır kartla gider, istek kapanır', async () => {
+  test('3924 a emre bağlı istek (4595 a): kartsız lot sepete atılır, kart gönderimde açılır; başka emrin kartı reddedilir; istek kapanır', async () => {
     const [mm, hm] = [await kart('mamul'), await kart('hammadde')];
     const a = await istasyon();
     const tip = (await o().sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ($1, 'Deneme tipi', 'TAL') RETURNING id", [`T3924-${sira}`]))!.id;
@@ -632,17 +632,16 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     })).govde).istek;
     type Sepet = { satirlar: { id: number; partiId: number | null; istekId?: number | null; refakat: { id: number } | null }[] };
     const ekle = (g: Record<string, unknown>) => istek<Sepet & Hata & { ayrinti?: { kartsiz?: unknown } }>('depo', 'POST', '/stok/sepet/satir-ekle', { malzemeId: hm, kaynakKonumId: kabul, partiId: lot, miktar: '3', istekId: ist.id, ...g });
-    // Kartsız lot bırakırken değil burada reddedilir; ayrıntı pencerenin kart dönüştürmesini doldurur. Sepete satır yazılmaz.
-    const kartsiz = await ekle({});
-    assert.deepEqual([kartsiz.durum, kartsiz.govde.alan, kartsiz.govde.ayrinti?.kartsiz], [400, 'refakatPartisiId', { uretimEmriId: e, partiId: lot, malzemeId: hm }], JSON.stringify(kartsiz.govde));
-    assert.equal((await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_sepet_satiri WHERE istek_id = $1', [ist.id]))!.n, 0);
     assert.equal((await ekle({ refakatPartisiId: await kartAc(e2, hm) })).durum, 400, 'başka emrin kartı');
-    const kartla = await ekle({ refakatPartisiId: await kartAc(e, hm) });
-    assert.equal(kartla.durum, 200, JSON.stringify(kartla.govde));
-    const satir = kartla.govde.satirlar.find((x) => x.istekId === ist.id)!;
-    assert.notEqual(satir.refakat, null);
+    // Kart sorulmaz: satır kartsız yazılır, kart gönderimde açılır.
+    const kartsiz = await ekle({});
+    assert.equal(kartsiz.durum, 200, JSON.stringify(kartsiz.govde));
+    const satir = kartsiz.govde.satirlar.find((x) => x.istekId === ist.id)!;
+    assert.equal(satir.refakat, null);
     const g = await istek<SepetTeslimEtCevabi>('depo', 'POST', '/stok/sepet/gonder', { satirlar: [{ satirId: satir.id }], kaynakKimligi: randomUUID() });
     assert.deepEqual([g.durum, g.govde.teslimler.length, g.govde.kalanlar], [200, 1, []], JSON.stringify(g.govde));
+    assert.equal((await o().vt.tek<{ n: number }>("SELECT count(*)::int AS n FROM stok_refakat_partisi WHERE uretim_emri_id = $1 AND parti_id = $2 AND durum = 'acik'", [e, lot]))!.n, 1, 'kart gönderimde açıldı');
+    assert.equal(g.govde.acilanKartlar?.length, 1, 'sepet cevabı açılan kartı taşır (reçete dışı uyarısı buradan gelir)');
     const t = (await o().vt.tek<{ id: number; surum: number; istek_id: number | null }>('SELECT id::int AS id, surum, istek_id FROM stok_teslim WHERE istek_id = $1', [ist.id]))!;
     assert.equal((await istek('operator', 'POST', `/stok/teslimler/${t.id}/teslim-al`, { surum: t.surum, alinan: '3' })).durum, 200);
     assert.equal(malzemeIstegiCevabi.parse((await istek('depo', 'GET', `/stok/malzeme-istekleri/${ist.id}`)).govde).istek.durum, 'teslim');
@@ -4205,16 +4204,16 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.equal((await o().sahip.tek<{ n: number }>(
       'SELECT count(*)::int AS n FROM stok_refakat_partisi WHERE uretim_emri_id = $1 AND parti_id IS NULL', [e]))!.n, 0, 'istisna kartı açılmaz');
   });
-  test('3337 (3337-2 a; 615-2 a ve 2931 a\'nın yerine): emre giden lotlu hammadde kartsız gitmez; kartla gider; emirsiz teslim serbest', async () => {
+  test('3337 (4595 a): emre giden lotlu hammaddenin kartı teslimde kendiliğinden açılır; kapalı emre gitmez; emirsiz teslim serbest', async () => {
     const [ym, hm] = [await kart('yarimamul'), await kart('hammadde', 'kg')];
     const a = await istasyon();
     const tip = (await o().sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ($1, 'Deneme tipi', 'TAL') RETURNING id", [`TK-${sira}`]))!.id;
     const makine = (await o().sahip.tek<{ id: number }>('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`TKM-${a.id}`, 'Tezgah', a.id]))!.id;
     if (!kisiler.has('planlama_proje')) await kisiEkle('planlama_proje', 'planlama_proje');
     const planlamaci = (await o().vt.tx((db) => kullaniciYukle(db, kisiler.get('planlama_proje')!)))!;
-    const emirAc = async () => (await o().vt.tx(async (db) => uretimEmriAc(db, planlamaci, { projeId: denemeProjeId, malzemeNo: ym, adet: 10, teslim: null, kaynakRotaRevizyonId: await revizyon(ym), isEmirleri: [{
+    const emirAc = async (girdi = hm) => (await o().vt.tx(async (db) => uretimEmriAc(db, planlamaci, { projeId: denemeProjeId, malzemeNo: ym, adet: 10, teslim: null, kaynakRotaRevizyonId: await revizyon(ym), isEmirleri: [{
       sira: 1, opNo: 10, ad: 'Adım 1', operasyonTipiId: tip, kaynak: { tur: 'makine', id: makine }, ayarSuresiDk: '10', birimSureDk: '1',
-      terminGun: null, bagimlilik: 'bekleyen', devirAdedi: null, talimatSurumu: null, kontrolListesi: [], bilesenler: [{ malzemeNo: hm, miktar: '2' }],
+      terminGun: null, bagimlilik: 'bekleyen', devirAdedi: null, talimatSurumu: null, kontrolListesi: [], bilesenler: [{ malzemeNo: girdi, miktar: '2' }],
     }] }))).uretimEmriId;
     const [e, kapali] = [await emirAc(), await emirAc()];
     await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'bitti', baslama = now(), bitis = now(), saglam_adet = 0 WHERE id = $1", [kapali]);
@@ -4227,18 +4226,17 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     const teslim = (emir: number, kartOnayi?: boolean) =>
       istek<TeslimCevabi & Onay>('depo', 'POST', '/stok/teslimler/gonder', { statuId: null, not: null, kaynakKimligi: randomUUID(), malzemeId: hm, miktar: '2', partiId: l1!.id, kaynak: { konumId: kabul }, hedef: { istasyonId: a.id }, uretimEmriId: emir, ...(kartOnayi === undefined ? {} : { kartOnayi }) });
 
-    // Kartsız emre teslim reddedilir: teslim yazılmaz, kart açılmaz (malzeme kartı depoda kalır).
-    const kartsiz = await teslim(e);
-    assert.deepEqual([kartsiz.durum, kartsiz.govde.alan], [400, 'refakatPartisiId'], JSON.stringify(kartsiz.govde));
-    assert.deepEqual((kartsiz.govde as { ayrinti?: unknown }).ayrinti, { kartsiz: { uretimEmriId: e, partiId: l1!.id, malzemeId: hm } }, 'ayrıntı dönüştürme penceresini doldurur');
-    assert.deepEqual([(await kartlar(e)).length, await teslimSayisi(e)], [0, 0]);
-    assert.equal((await teslim(e, true)).durum, 400, 'eski istemcinin kartOnayi kuralı aşmaz');
-    // Lot seçilmeden iki lota bölünecek kartsız gönderim de reddedilir.
+    // 4595 a: kart sorulmaz; teslim yazılır ve kart aynı işlemde açılır (dönüştürme penceresi yok).
+    const kendiligindenKart = await teslim(e);
+    assert.equal(kendiligindenKart.durum, 200, JSON.stringify(kendiligindenKart.govde));
+    assert.deepEqual([(await kartlar(e)).map((x) => x.parti_id), await teslimSayisi(e)], [[l1!.id], 1]);
+    assert.equal(kendiligindenKart.govde.acilanKartlar?.length, 1, 'açılan kart cevapta döner');
+    // İkinci teslim aynı kartı kullanır, ikinci kart açılmaz.
+    const ikinci = await teslim(e);
+    assert.deepEqual([ikinci.durum, (await kartlar(e)).length, ikinci.govde.acilanKartlar], [200, 1, undefined]);
     await malKabul(hm, '5');
-    const bolunmus = await gonder('depo', { malzemeId: hm, miktar: '32', kaynak: { konumId: kabul }, hedef: { istasyonId: a.id }, uretimEmriId: e });
-    assert.deepEqual([bolunmus.durum, await teslimSayisi(e)], [400, 0]);
-    // Kart açılır ve okutulur: kartla teslim geçer, kartın verilenine sayılır.
-    // Teslim penceresinin dönüştürmesi lotu kimliğiyle verir; lot ile parti birlikte verilemez.
+    // Kart elle de açılabilir (var olan kart döner); okutulan kartla teslim geçer, kartın verilenine sayılır.
+    // Lot ile parti birlikte verilemez.
     assert.equal((await istek('depo', 'POST', '/stok/refakat-partileri/ac', { uretimEmriId: e, partiId: l1!.id, lotKodu: `LOT:${l1!.lot_no}` })).durum, 400);
     const ac = await istek<RefakatPartisiCevabi>('depo', 'POST', '/stok/refakat-partileri/ac', { uretimEmriId: e, partiId: l1!.id });
     assert.equal(ac.durum, 200, JSON.stringify(ac.govde));
@@ -4256,27 +4254,26 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     const kartla = await gonder('depo', { malzemeId: hm, miktar: '2', kaynak: { konumId: kabul }, hedef: { istasyonId: a.id }, refakatPartisiId: ac.govde.refakat.id });
     assert.equal(kartla.durum, 200, JSON.stringify(kartla.govde));
     assert.deepEqual([kartla.govde.teslim.uretimEmriId, kartla.govde.acilanKartlar], [e, undefined]);
-    assert.equal((await istek<RefakatPartisiCevabi>('depo', 'GET', `/stok/refakat-partileri/${ac.govde.refakat.id}`)).govde.refakat.verilen, '2');
-    // 3916: teslim penceresi (lotlarla gönder) de kartsız reddedilir; ayrıntı dönüştürmeyi doldurur, parça kartıyla yinelenince gider.
+    assert.equal((await istek<RefakatPartisiCevabi>('depo', 'GET', `/stok/refakat-partileri/${ac.govde.refakat.id}`)).govde.refakat.verilen, '6', 'kendiliğinden açılan kartla aynı kart');
+    // 3916: teslim penceresi (lotlarla gönder) kart okutmadan gider; okutulan kart başka lotunsa reddedilir.
     const emirIstegi = malzemeIstegiCevabi.parse((await istek('operator', 'POST', '/stok/malzeme-istekleri/ac', { malzemeId: hm, miktar: '2', istasyonId: a.id, not: null, kaynakKimligi: randomUUID() })).govde).istek;
     await o().sahip.sorgu('UPDATE stok_malzeme_istegi SET uretim_emri_id = $1 WHERE id = $2', [e, emirIstegi.id]);
     const pencereden = (refakatPartisiId?: number) => istek<TeslimCevabi & Hata>('depo', 'POST', `/stok/malzeme-istekleri/${emirIstegi.id}/lotlarla-gonder`, {
       kaynakKimligi: randomUUID(), parcalar: [{ konumId: kabul, partiId: l1!.id, miktar: '2', okutuldu: true, ...(refakatPartisiId === undefined ? {} : { refakatPartisiId }) }],
     });
-    const pencereKartsiz = await pencereden();
-    assert.deepEqual([pencereKartsiz.durum, (pencereKartsiz.govde as { ayrinti?: unknown }).ayrinti], [400, { kartsiz: { uretimEmriId: e, partiId: l1!.id, malzemeId: hm } }], JSON.stringify(pencereKartsiz.govde));
     // Risk N1: başka lotun kartıyla pencereden gönderim reddedilir (kart denetimi teslimGonder'deki gibidir).
     const l2 = (await o().vt.tek<{ id: number }>('SELECT max(id)::int AS id FROM stok_parti WHERE malzeme_id = $1', [hm]))!.id;
     const baskaLot = await istek<RefakatPartisiCevabi>('depo', 'POST', '/stok/refakat-partileri/ac', { uretimEmriId: e, partiId: l2 });
     assert.equal(baskaLot.durum, 200, JSON.stringify(baskaLot.govde));
     const yanlisKart = await pencereden(baskaLot.govde.refakat.id);
     assert.deepEqual([yanlisKart.durum, yanlisKart.govde.alan], [400, 'refakatPartisiId'], JSON.stringify(yanlisKart.govde));
-    const pencereKartla = await pencereden(ac.govde.refakat.id);
-    assert.equal(pencereKartla.durum, 200, JSON.stringify(pencereKartla.govde));
-    assert.deepEqual([pencereKartla.govde.teslim.istekId, pencereKartla.govde.teslim.uretimEmriId], [emirIstegi.id, e]);
-    assert.equal((await istek<RefakatPartisiCevabi>('depo', 'GET', `/stok/refakat-partileri/${ac.govde.refakat.id}`)).govde.refakat.verilen, '4', 'pencereden giden kartın verilenine sayılır');
-    // Kapalı emre kartsız teslim de yazılmaz.
-    assert.equal((await teslim(kapali)).durum, 400);
+    const pencereKartsiz = await pencereden();
+    assert.equal(pencereKartsiz.durum, 200, JSON.stringify(pencereKartsiz.govde));
+    assert.deepEqual([pencereKartsiz.govde.teslim.istekId, pencereKartsiz.govde.teslim.uretimEmriId], [emirIstegi.id, e]);
+    assert.equal((await istek<RefakatPartisiCevabi>('depo', 'GET', `/stok/refakat-partileri/${ac.govde.refakat.id}`)).govde.refakat.verilen, '8', 'pencereden giden lotun kartına sayılır');
+    // Kapalı emre kart açılamaz: teslim yazılmaz.
+    const kapaliTeslim = await teslim(kapali);
+    assert.deepEqual([kapaliTeslim.durum, kapaliTeslim.govde.alan], [400, 'uretimEmriId'], JSON.stringify(kapaliTeslim.govde));
     assert.equal((await kartlar(kapali)).length, 0);
     // Kural malzeme türünü servisten okur: lotlu sarf emre kartsız gider (kartsız reddi yok).
     const sarf = await kart('sarf');
@@ -4293,6 +4290,14 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     const emirsiz = await gonder('depo', { malzemeId: hm, miktar: '1', partiId: l1!.id, kaynak: { konumId: kabul }, hedef: { istasyonId: a.id } });
     assert.equal(emirsiz.durum, 200, JSON.stringify(emirsiz.govde));
     assert.equal((await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_refakat_partisi WHERE malzeme_id = $1 AND uretim_emri_id <> $2', [hm, e]))!.n, 0);
+    // Lot seçilmeden iki lota bölünen gönderim de kart sormadan gider: her lota kendi kartı.
+    const hm2 = await kart('hammadde', 'kg');
+    const e3 = await emirAc(hm2);
+    await malKabul(hm2, '3');
+    await malKabul(hm2, '3');
+    const bolunmus = await gonder('depo', { malzemeId: hm2, miktar: '5', kaynak: { konumId: kabul }, hedef: { istasyonId: a.id }, uretimEmriId: e3 });
+    assert.equal(bolunmus.durum, 200, JSON.stringify(bolunmus.govde));
+    assert.deepEqual([(await kartlar(e3)).length, await teslimSayisi(e3)], [2, 2], 'bölünen teslimde lot başına kart');
   });
   test('3620: refakat kartı kapısı dört teslim yolunda: istek teslimi kartı açar ve söyler; okutarak alma ve istasyon isteği kabulü kartsızı reddeder, kart açmaz; emirsiz ve hammadde dışı değişmez', async () => {
     const [ym, hm, hm2, hm3, sarf] = [await kart('yarimamul'), await kart('hammadde', 'kg'), await kart('hammadde', 'kg'), await kart('hammadde', 'kg'), await kart('sarf')];

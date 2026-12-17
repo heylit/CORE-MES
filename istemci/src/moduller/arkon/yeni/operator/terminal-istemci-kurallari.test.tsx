@@ -56,9 +56,9 @@ async function baslat(istekler: Istek[]): Promise<void> {
   expect(await screen.findByRole('heading', { name: /UE-DENEME-79/ }, { timeout: 10000 })).toBeTruthy();
   await new Promise((r) => setTimeout(r, 300));
   fireEvent.click(grup().getByRole('button', { name: /Başlat/ }));
-  const k = await screen.findByRole('dialog', { name: 'Refakat kartını okut' }, { timeout: 10000 });
-  fireEvent.change(within(k).getByLabelText(/^Kart/), { target: { value: 'RP:5' } });
-  fireEvent.click(within(k).getByRole('button', { name: /Kartla başlat/ }));
+  const k = await screen.findByRole('dialog', { name: 'Malzeme etiketini okut' }, { timeout: 10000 });
+  fireEvent.change(within(k).getByLabelText(/^Malzeme etiketi$/), { target: { value: 'RP:5' } });
+  fireEvent.click(within(k).getByRole('button', { name: /Etiketle başlat/ }));
   await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
 }
 async function bitir(): Promise<void> {
@@ -143,10 +143,10 @@ describe('4213-3 B8 zorunlu talimat maddesi', () => {
     expect(within(p).queryByRole('button', { name: 'Yine de başlat' })).toBeNull();
     fireEvent.change(within(p).getByLabelText(/Gerekçe/), { target: { value: 'ORN aparat başka tezgahta' } });
     fireEvent.click(within(p).getByRole('button', { name: 'Gerekçeyle başlat' }));
-    const k = await screen.findByRole('dialog', { name: 'Refakat kartını okut' }, { timeout: 10000 });
+    const k = await screen.findByRole('dialog', { name: 'Malzeme etiketini okut' }, { timeout: 10000 });
     expect(gecisler).toEqual([{ isEmriId: 790, kural: 'talimat-eksigi', eylem: 'baslat', gerekce: 'ORN aparat başka tezgahta', ayrinti: 'ORN aparatı bağla' }]);
-    fireEvent.change(within(k).getByLabelText(/^Kart/), { target: { value: 'RP:5' } });
-    fireEvent.click(within(k).getByRole('button', { name: /Kartla başlat/ }));
+    fireEvent.change(within(k).getByLabelText(/^Malzeme etiketi$/), { target: { value: 'RP:5' } });
+    fireEvent.click(within(k).getByRole('button', { name: /Etiketle başlat/ }));
     await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
     expect(atlama).toEqual([{ eylem: 'baslat', adimIdler: [1] }]);
   }, 40000);

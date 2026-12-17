@@ -13,7 +13,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import { BelirsizMiktarHatasi, belirsizMiktarVar, miktarMetni } from './gorunum.ts';
 import { KartOnayiPenceresi, kartOnayiBilgisi } from './KartOnayi.tsx';
 import type { KartOnayi } from './KartOnayi.tsx';
-import { KartaDonusturPenceresi, kartsizBilgisi, receteDisiMi, type KartsizBilgi } from './KartsizTeslim.tsx';
+import { receteDisiMi } from './KartsizTeslim.tsx';
 import { EmirSecimiPenceresi, emirSecimiBilgisi, type EmirSecimi } from './EmirSecimi.tsx';
 
 // Sunucuda tekrar korumalı stok komutu (mal kabul, hareket yazan komutlar, sepet, toplama açma): tek kimlikle gider; cevabı
@@ -120,7 +120,6 @@ export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<un
   const eskiHatayiKapat = () => { if (hataBildirimi.current !== null) { kaldir(hataBildirimi.current); hataBildirimi.current = null; } };
   const [onay, setOnay] = useState<{ govde: G; mevcut: string } | null>(null);
   const [kartOnayi, setKartOnayi] = useState<{ govde: G; bilgi: KartOnayi } | null>(null);
-  const [kartsiz, setKartsiz] = useState<{ govde: G; bilgi: KartsizBilgi } | null>(null);
   const [emirSecimi, setEmirSecimi] = useState<{ govde: G; bilgi: EmirSecimi } | null>(null);
   // 2099-5 a: SKT'si geçmiş lot; onayı yalnız stok.skt-onayla taşıyan verir, öteki kişiye yalnız neden gösterilir.
   const [skt, setSkt] = useState<{ govde: G; sonKullanma: string | null } | null>(null);
@@ -131,7 +130,6 @@ export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<un
     onSuccess: async () => {
       setOnay(null);
       setKartOnayi(null);
-      setKartsiz(null);
       setEmirSecimi(null);
       setSkt(null);
       if (basarili !== null && sessiz?.() !== true) bildir('tamam', basarili);
@@ -142,9 +140,6 @@ export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<un
       const kart = kartOnayiBilgisi(hata);
       if (kart) { setKartOnayi({ govde, bilgi: kart }); return; }
       setKartOnayi(null);
-      const kartsizBilgi = kartsizBilgisi(hata);
-      if (kartsizBilgi) { setKartsiz({ govde, bilgi: kartsizBilgi }); return; }
-      setKartsiz(null);
       const secim = emirSecimiBilgisi(hata);
       if (secim) { setEmirSecimi({ govde, bilgi: secim }); return; }
       setEmirSecimi(null);
@@ -177,10 +172,6 @@ export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<un
     <KartOnayiPenceresi bilgi={kartOnayi?.bilgi ?? null} yukleniyor={komut.isPending}
       onayla={() => { if (kartOnayi) komut.mutate({ ...kartOnayi.govde, kartOnayi: true }); }} vazgec={() => setKartOnayi(null)} />
   );
-  const kartsizPenceresi = (
-    <KartaDonusturPenceresi bilgi={kartsiz?.bilgi ?? null} yukleniyor={komut.isPending} vazgec={() => setKartsiz(null)}
-      gonder={(refakatPartisiId, partiId) => { if (kartsiz) komut.mutate({ ...kartsiz.govde, refakatPartisiId, partiId }); }} />
-  );
   const emirSecimiPenceresi = (
     <EmirSecimiPenceresi bilgi={emirSecimi?.bilgi ?? null} yukleniyor={komut.isPending} vazgec={() => setEmirSecimi(null)}
       miktar={emirSecimi && 'miktar' in emirSecimi.govde && typeof emirSecimi.govde.miktar === 'string' ? emirSecimi.govde.miktar : null}
@@ -203,7 +194,7 @@ export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<un
       <p>Lotun son kullanma tarihi <strong>{skt?.sonKullanma ?? '—'}</strong>. {sktOnaylayabilir ? 'Onaylarsanız çıkış yazılır ve onay hareketle kalır.' : 'Bu çıkışı müdür onaylar.'}</p>
     </OnayPenceresi>
   );
-  return { komut, onayPenceresi: <>{onayPenceresi}{kartPenceresi}{kartsizPenceresi}{emirSecimiPenceresi}{sktPenceresi}</> };
+  return { komut, onayPenceresi: <>{onayPenceresi}{kartPenceresi}{emirSecimiPenceresi}{sktPenceresi}</> };
 }
 
 export const hataMetni = (hata: unknown): string =>

@@ -145,3 +145,6 @@ a.tc-etk-tur-karti { text-decoration: none; }
 .tc-etk-yerlesim-secili { border-color: var(--hazard); font-weight: 700; }
 .tc-etk-yerlesim-ad { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); }
 .tc-etk-yerlesim-not { font-weight: 400; color: var(--ink-soft); }
+/* 4595 a: tür adı uzadı ("Malzeme etiketi · mal kabul"); dar şablon kartında rozet satıra sığmazsa sarar, kart dışına taşmaz. */
+.tc-etk-satir-alt { max-inline-size: 100%; }
+.tc-etk-satir-alt > .tc-rozet { white-space: normal; max-inline-size: 100%; }

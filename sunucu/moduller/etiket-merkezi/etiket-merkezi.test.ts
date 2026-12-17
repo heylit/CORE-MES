@@ -1012,7 +1012,10 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     assert.equal(await bekliyor(), false, 'yazdırılan kabul gönderilen gibi düşer');
   });
 
-  test('EM-U23 (2223-2 a): depodan emre verilen lotun refakat kartı ve kararı rework/hurda/red olan hatalı parça bekler; basılınca ya da işaretlenince düşer; kabul kararı beklemez', async () => {
+  test('EM-U23 (2223-2 a): depodan emre verilen lotun refakat kartı ve kararı rework/hurda/red olan hatalı parça bekler; basılınca ya da işaretlenince düşer; kabul kararı beklemez', async (t) => {
+    // 4595 a: refakat kartı yalnız "İlk depo tesliminde refakat kartı bas" açıkken bekler.
+    assert.equal((await yaz(yonetici, '/ayarlar/etiket-merkezi.ilk-teslimde-refakat-karti/degistir', { deger: true })).statusCode, 200);
+    t.after(async () => { await yaz(yonetici, '/ayarlar/etiket-merkezi.ilk-teslimde-refakat-karti/degistir', { deger: false }); });
     const e = await emirAc(2);
     const sahip = ortam!.sahip;
     const bekleyen = async () => ((await al(yonetici, '/etiket-merkezi/bekleyenler')).json() as BekleyenlerCevabi).bekleyenler;
@@ -1141,7 +1144,7 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     assert.equal((await yaz(yonetici, `/etiket-merkezi/baskilar/${String(eski?.id)}/cikmadi`, { neden: 'cikmadi' })).statusCode, 400);
   });
 
-  test('EM-U45 (3598 D4): refakat kartı parti kimliğiyle deftere yazılır; bir partinin basımı aynı emrin ötekini düşürmez; eski emir satırı eski partiyi düşürmeye devam eder', async () => {
+  test('EM-U45 (3598 D4, 4595 a): refakat kartı parti kimliğiyle deftere yazılır; bir partinin basımı aynı emrin ötekini düşürmez; eski emir satırı eski partiyi düşürmeye devam eder', async (t) => {
     const e = await emirAc();
     const sahip = ortam!.sahip;
     const lotAc = async (n: number) => (await sahip.tek<{ id: number }>(
@@ -1150,6 +1153,10 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
       'INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, parti_id, acan_kisi_id) VALUES ($1, $2, $3, $4, $5) RETURNING id', [e.id, sira, e.malzemeNo, await lotAc(sira), yoneticiId]))!.id;
     const [p1, p2] = [await kart(1), await kart(2)];
     const bekleyen = async () => ((await al(yonetici, '/etiket-merkezi/bekleyenler')).json() as BekleyenlerCevabi).bekleyenler.filter((b) => b.tur === 'refakat-partisi' && (b.id === p1 || b.id === p2)).map((b) => b.id);
+    // 4595 a: kâğıt isteğe bağlı; ayar kapalıyken (varsayılan) kart Basılacaklar'a düşmez.
+    assert.deepEqual(await bekleyen(), []);
+    assert.equal((await yaz(yonetici, '/ayarlar/etiket-merkezi.ilk-teslimde-refakat-karti/degistir', { deger: true })).statusCode, 200);
+    t.after(async () => { await yaz(yonetici, '/ayarlar/etiket-merkezi.ilk-teslimde-refakat-karti/degistir', { deger: false }); });
     assert.deepEqual((await bekleyen()).sort(), [p1, p2].sort());
     const dosya = ((await al(yonetici, '/etiket-merkezi/yazicilar')).json() as YazicilarCevabi).yazicilar.find((x) => x.ad === DOSYA.ad);
     assert.ok(dosya);

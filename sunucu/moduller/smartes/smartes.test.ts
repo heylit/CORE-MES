@@ -896,6 +896,135 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     await temizle(uretimEmriId);
   });
 
+  test('4584 md4: proje gönderimi kapalıyken ProjectCode gitmez; açılınca SmartES\'te olmayan proje bir kez açılır, iş emri proje koduyla WorkOrdersCreateUpdate1\'e gider ve aynı metotla kapanır', async () => {
+    const onceki = simdi;
+    const { uretimEmriId, ilk } = await emirKur();
+    const projeKodu = (await ortam!.sahip.tek<{ kod: string }>('SELECT kod FROM projeler_proje WHERE id = $1', [denemeProjeId]))!.kod;
+    const cagri = (metot: string) => sahte.cagrilar.filter((c) => c.metot === metot).map((c) => c.parametreler);
+    const projeOrtami = (): TurOrtami => ({ ...turOrtami(), niyetler: new Set() });
+    try {
+      // Kapalı: eski metot, ProjectCode yok; proje tanımı gitmez.
+      assert.deepEqual(await gonderimTuru(vt(), turOrtami()), { tur: 'islendi', gonderilen: 1, kapanan: 0, hatali: 0 });
+      assert.equal(cagri('WorkOrdersCreateUpdate')[0]?.['ProjectCode'], undefined);
+      assert.equal(cagri('WorkOrdersCreateUpdate1').length, 0);
+      assert.equal((await tanimTuru(vt(), projeOrtami())).tur, 'akis-kapali');
+      assert.equal(cagri('ProjectCreateUpdate').length, 0);
+
+      // Açık, proje SmartES'te yok: iş emri bekler (neden adımda), istek atılmaz.
+      assert.equal((await istek('POST', '/ayarlar/smartes.proje-gonderimi/degistir', { deger: true })).statusCode, 200);
+      sahte.cagrilar.length = 0;
+      assert.deepEqual(await gonderimTuru(vt(), turOrtami()), { tur: 'islendi', gonderilen: 0, kapanan: 0, hatali: 1 });
+      assert.equal(cagri('WorkOrdersCreateUpdate').length + cagri('WorkOrdersCreateUpdate1').length, 0);
+      const neden = await ortam!.sahip.tek<{ son_hata: string }>('SELECT son_hata FROM smartes_giden WHERE is_emri_id = $1', [ilk]);
+      assert.equal(neden?.son_hata, `SmartES'te ${projeKodu} projesinin açılması bekleniyor`);
+
+      // Tanım turu: yalnız proje (tanım anahtarı kapalı); liste okunur, proje aynı turda bir kez açılır; ikinci tur açmaz.
+      assert.equal((await tanimTuru(vt(), projeOrtami())).tur, 'islendi');
+      assert.equal(cagri('WorkStationCreateUpdate').length + cagri('StockCreateUpdate').length, 0);
+      assert.ok(cagri('ProjectList').length >= 1);
+      assert.equal(cagri('ProjectList')[0]?.['Code'], '', 'liste Code parametresiyle (boş: bütün projeler) istenir');
+      assert.deepEqual(cagri('ProjectCreateUpdate').filter((p) => p['Code'] === projeKodu), [{ ID: '0', Code: projeKodu, Name: 'Deneme proje', IsPassive: 'false' }]);
+      assert.ok(sahte.projeler.has(projeKodu));
+      await tanimTuru(vt(), projeOrtami());
+      assert.equal(cagri('ProjectCreateUpdate').filter((p) => p['Code'] === projeKodu).length, 1, 'açılmış proje yeniden açılmaz');
+
+      // Bekleme süresi dolunca iş emri proje koduyla yeni metottan gider; değişmeyince yeniden gitmez.
+      simdi += 60 * 60_000;
+      sahte.cagrilar.length = 0;
+      assert.deepEqual(await gonderimTuru(vt(), turOrtami()), { tur: 'islendi', gonderilen: 1, kapanan: 0, hatali: 0 });
+      assert.equal(cagri('WorkOrdersCreateUpdate').length, 0);
+      assert.equal(cagri('WorkOrdersCreateUpdate1')[0]?.['ProjectCode'], projeKodu);
+      assert.equal(cagri('WorkOrdersCreateUpdate1')[0]?.['ErpID'], String(ilk));
+      sahte.cagrilar.length = 0;
+      assert.deepEqual(await gonderimTuru(vt(), turOrtami()), { tur: 'islendi', gonderilen: 0, kapanan: 0, hatali: 0 });
+
+      // İptal: proje metodunun adları tutmazsa kapanış bu tur gitmez (eski metoda da düşmez); tutunca özetteki proje koduyla aynı metottan pasif gider.
+      await iptalEt(uretimEmriId);
+      const projeAdlari = sahte.wsdlParametreleri['WorkOrdersCreateUpdate1'];
+      sahte.wsdlParametreleri['WorkOrdersCreateUpdate1'] = SERVIS_IS_EMRI_ADLARI;
+      sahte.cagrilar.length = 0;
+      assert.equal((await gonderimTuru(vt(), turOrtami())).tur, 'islendi');
+      assert.equal(sahte.cagrilar.filter((c) => c.metot.startsWith('WorkOrdersCreateUpdate') && c.parametreler['ErpID'] === String(ilk)).length, 0);
+      if (projeAdlari !== undefined) sahte.wsdlParametreleri['WorkOrdersCreateUpdate1'] = projeAdlari;
+      sahte.cagrilar.length = 0;
+      assert.equal((await gonderimTuru(vt(), turOrtami())).tur, 'islendi');
+      const kapanis = cagri('WorkOrdersCreateUpdate1').find((p) => p['ErpID'] === String(ilk));
+      assert.equal(kapanis?.['IsPassive'], 'true');
+      assert.equal(kapanis?.['ProjectCode'], projeKodu);
+      assert.equal(cagri('WorkOrdersCreateUpdate').some((p) => p['ErpID'] === String(ilk)), false);
+    } finally {
+      simdi = onceki;
+      // Erken düşen denemede emir açık kalmasın (sonraki testlerin sayıları); iptal edilmişse hata yok sayılır.
+      await iptalEt(uretimEmriId).catch(() => undefined);
+      await istek('POST', '/ayarlar/smartes.proje-gonderimi/degistir', { deger: false });
+      await ortam!.sahip.sorgu("DELETE FROM smartes_tanim_giden WHERE tur = 'proje'");
+      sahte.projeler.clear();
+      await ortam!.sahip.sorgu('DELETE FROM smartes_giden WHERE is_emri_id IN (SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1)', [uretimEmriId]);
+    }
+  });
+
+  test('4584 md4: proje SmartES listesinde varsa açılmaz (zaten-var); proje metodunun adı serviste yoksa yalnız projeli iş emri bekler', async () => {
+    const onceki = simdi;
+    const { uretimEmriId, ilk } = await emirKur();
+    const projeKodu = (await ortam!.sahip.tek<{ kod: string }>('SELECT kod FROM projeler_proje WHERE id = $1', [denemeProjeId]))!.kod;
+    const eskiAdlar = sahte.wsdlParametreleri['WorkOrdersCreateUpdate1'];
+    try {
+      assert.equal((await istek('POST', '/ayarlar/smartes.proje-gonderimi/degistir', { deger: true })).statusCode, 200);
+      // SmartES'te küçük harfle var: liste büyük/küçük harf duyarsız eşler.
+      sahte.projeler.set(projeKodu.toLowerCase(), { id: 77, ad: 'ORN var olan' });
+      sahte.cagrilar.length = 0;
+      assert.equal((await tanimTuru(vt(), { ...turOrtami(), niyetler: new Set() })).tur, 'islendi');
+      assert.equal(sahte.cagrilar.filter((c) => c.metot === 'ProjectCreateUpdate').length, 0);
+      assert.equal((await ortam!.sahip.tek<{ durum: string }>("SELECT durum FROM smartes_tanim_giden WHERE tur = 'proje' AND tmi_id = $1", [denemeProjeId]))?.durum, 'zaten-var');
+      await assert.rejects(ortam!.sahip.sorgu("INSERT INTO smartes_tanim_giden (tur, tmi_id, kod, durum, niyet_zamani) VALUES ('baska', 1, 'ORN', 'niyet', now())"), /smartes_tanim_giden_tur/);
+      // Proje izi belirsiz ya da hata ise iş emri bekler; neden kullanıcıya doğru durumu söyler.
+      const nedenSonra = async (durum: 'belirsiz' | 'hata'): Promise<string> => {
+        await ortam!.sahip.sorgu("UPDATE smartes_tanim_giden SET durum = $2, son_hata = 'ORN', sonraki_deneme = CASE WHEN $2 = 'hata' THEN now() END WHERE tur = 'proje' AND tmi_id = $1", [denemeProjeId, durum]);
+        simdi += 2 * 60 * 60_000;
+        assert.deepEqual(await gonderimTuru(vt(), turOrtami()), { tur: 'islendi', gonderilen: 0, kapanan: 0, hatali: 1 });
+        return (await ortam!.sahip.tek<{ son_hata: string }>('SELECT son_hata FROM smartes_giden WHERE is_emri_id = $1', [ilk]))?.son_hata ?? '';
+      };
+      assert.equal(await nedenSonra('belirsiz'), `SmartES'te ${projeKodu} projesinin açılışı belirsiz; SmartES'te kontrol edin (Hazırlık kontrolü > Proje kodu ve proje tanımı)`);
+      assert.equal(await nedenSonra('hata'), `SmartES ${projeKodu} projesini açmadı; proje tanımı yeniden denenecek`);
+      await ortam!.sahip.sorgu("UPDATE smartes_tanim_giden SET durum = 'zaten-var', son_hata = NULL WHERE tur = 'proje' AND tmi_id = $1", [denemeProjeId]);
+      simdi += 2 * 60 * 60_000;
+      // Tanım anahtarı kapalı, proje açık: istasyon ve stok adayı olsa da yalnız proje tanımı gider.
+      sahte.cagrilar.length = 0;
+      const kaynak = {
+        istasyonlar: async () => [{ tur: 'istasyon' as const, tmiId: 990001, kod: 'ORN-TZ', ad: 'ORN' }],
+        stoklar: async () => ({ kayitlar: [{ tur: 'stok' as const, tmiId: 990002, kod: 'ORN-SZ', ad: 'ORN' }], sonSayfa: true }),
+        projeler: async () => [{ tur: 'proje' as const, tmiId: 990003, kod: 'ORN.PZ', ad: 'ORN' }],
+      };
+      assert.equal((await tanimTuru(vt(), { ...turOrtami(), tanimKaynagi: kaynak, niyetler: new Set() })).tur, 'islendi');
+      assert.deepEqual([...new Set(sahte.cagrilar.map((c) => c.metot).filter((m) => m.endsWith('CreateUpdate')))], ['ProjectCreateUpdate']);
+      assert.equal((await ortam!.sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM smartes_tanim_giden WHERE tur <> 'proje' AND tmi_id IN (990001, 990002)"))!.n, 0);
+      // Servis proje metodunda ProjectCode tanımıyor: iş emri gitmez, nedeni adımda; tur atlanmaz.
+      sahte.wsdlParametreleri['WorkOrdersCreateUpdate1'] = SERVIS_IS_EMRI_ADLARI;
+      sahte.cagrilar.length = 0;
+      assert.deepEqual(await gonderimTuru(vt(), turOrtami()), { tur: 'islendi', gonderilen: 0, kapanan: 0, hatali: 1 });
+      assert.equal(sahte.cagrilar.filter((c) => c.metot.startsWith('WorkOrdersCreateUpdate')).length, 0);
+      assert.match((await ortam!.sahip.tek<{ son_hata: string }>('SELECT son_hata FROM smartes_giden WHERE is_emri_id = $1', [ilk]))?.son_hata ?? '', /WorkOrdersCreateUpdate1: serviste olmayan ad ProjectCode/);
+    } finally {
+      simdi = onceki;
+      if (eskiAdlar !== undefined) sahte.wsdlParametreleri['WorkOrdersCreateUpdate1'] = eskiAdlar;
+      await istek('POST', '/ayarlar/smartes.proje-gonderimi/degistir', { deger: false });
+      await ortam!.sahip.sorgu("DELETE FROM smartes_tanim_giden WHERE tur = 'proje'");
+      sahte.projeler.clear();
+      await temizle(uretimEmriId);
+    }
+  });
+
+  test('4584 md4 (Test d4): proje tanım kaynağı yalnız açık iş emri olan emrin projesini verir; iptal edilen emrin projesi SmartES\'te açılmaz', async () => {
+    const { uretimEmriId } = await emirKur();
+    const p2 = (await ortam!.sahip.tek<{ id: number }>("INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('SMARTES.2', 'Deneme iki', $1) RETURNING id", [yoneticiId]))!.id;
+    await ortam!.sahip.sorgu('UPDATE uretim_emri SET proje_id = $2 WHERE id = $1', [uretimEmriId, p2]);
+    const projeler = async () => (await vt().tx((db) => tanimKaynagi.projeler(db))).map((k) => k.tmiId);
+    assert.ok((await projeler()).includes(p2));
+    await iptalEt(uretimEmriId);
+    assert.equal((await projeler()).includes(p2), false);
+    await ortam!.sahip.sorgu('DELETE FROM smartes_giden WHERE is_emri_id IN (SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1)', [uretimEmriId]);
+  });
+
   test('4531 D1: SmartES kodu olan kart tanım olarak gitmez; SmartES\'te açılan ya da zaten olan stokun kodu kodu boş karta yazılır, dolu ve çakışan kod değişmez', async () => {
     assert.equal((await istek('POST', '/ayarlar/smartes.tanim-gonderimi/degistir', { deger: true })).statusCode, 200);
     await vt().sorgu('DELETE FROM smartes_tanim_giden');
@@ -915,7 +1044,7 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     const stok = (tmiId: number, k: string) => ({ tur: 'stok' as const, tmiId, kod: k, ad: 'ORN' });
     sahte.isleyiciler.set('StocksList', () => tablo([{ ID: '1', STOCK_NO: varKod, STOCK_DESCRIPTION: 'ORN' }]));
     const o = { ...turOrtami(), niyetler: new Set<string>() };
-    o.tanimKaynagi = { istasyonlar: async () => [], stoklar: async () => ({ kayitlar: [stok(bos, bosKod), stok(varOlan, varKod), stok(cakisan, cakisanKod)], sonSayfa: true }) };
+    o.tanimKaynagi = { istasyonlar: async () => [], stoklar: async () => ({ kayitlar: [stok(bos, bosKod), stok(varOlan, varKod), stok(cakisan, cakisanKod)], sonSayfa: true }), projeler: async () => [] };
     await tanimTuru(vt(), o);
     simdi += 15 * 60_000;
     const r = await tanimTuru(vt(), o);
@@ -1053,6 +1182,7 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     o.tanimKaynagi = {
       istasyonlar: async () => [{ tur: 'istasyon', tmiId: ist1, kod: 'ORN-A', ad: 'ORN A' }, { tur: 'istasyon', tmiId: ist2, kod: 'ORN-B', ad: 'ORN B' }],
       stoklar: async () => ({ kayitlar: [], sonSayfa: true }),
+      projeler: async () => [],
     };
     await tanimTuru(vt(), o);
     await tanimTuru(vt(), o);

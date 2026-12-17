@@ -537,6 +537,8 @@ export async function bekleyenler(db: Db, simdi: Date = new Date()): Promise<Bek
   const verilisler = await etiketRefakatVerilisleri(db, baslangic);
   const emirIdler = [...new Set(verilisler.map((v) => v.uretimEmriId))];
   const refakatBasimlari = await sonBasimlar(db, 'refakat', emirIdler);
+  // 4595 a: refakat kartı kâğıdı isteğe bağlıdır; ayar kapalıyken açılan kart Basılacaklar'a düşmez.
+  const refakatKagidi = await sistemAyariOku(db, 'etiket-merkezi.ilk-teslimde-refakat-karti');
   const refakatPartiBasimlari = await sonBasimlar(db, 'refakat-partisi', verilisler.map((v) => v.refakatPartisiId));
   const nolar = await emirNolari(db, emirIdler);
   const adlar = await malzemeOzetleri(db, [...new Set([...degisimler.map((d) => d.malzemeId), ...verilisler.map((v) => v.malzemeId)])]);
@@ -556,9 +558,9 @@ export async function bekleyenler(db: Db, simdi: Date = new Date()): Promise<Bek
     bekleyenler: [
       ...malKabulBekleyenleri(kabuller, lotBasimlari, kabulAtlamalari),
       ...kaliteBekleyenleri(degisimler.map((d) => ({ ...d, malzemeAd: adlar.get(d.malzemeId)?.ad ?? null })), kaliteBasimlari, kaliteAtlamalari),
-      ...refakatBekleyenleri(
+      ...(refakatKagidi ? refakatBekleyenleri(
         verilisler.map((v) => ({ ...v, malzemeAd: adlar.get(v.malzemeId)?.ad ?? null, emirNo: nolar.get(v.uretimEmriId) ?? null })), refakatBasimlari, refakatAtlamalari, refakatPartiBasimlari,
-      ),
+      ) : []),
       ...hataliBekleyenleri(hatalilar, baslangic, hataliBasimlari, hataliAtlamalari),
       ...teslimBekleyenleri(teslimler.map((t) => ({
         ...t, malzemeAd: teslimAdlari.get(t.malzemeId)?.ad ?? null, emirNo: t.uretimEmriId === null ? null : teslimEmirNolari.get(t.uretimEmriId) ?? null,

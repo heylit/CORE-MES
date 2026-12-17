@@ -303,9 +303,15 @@ export interface GidecekIsEmri {
   stokAdi: string | null;
   // SmartES OperationCode: operasyon tipinden kurulur (`smartesOperasyonKodu`); tip yoksa boş (gönderilmez).
   operasyonKodu: string;
+  // 4584: CORE emrinin proje kodu; yalnız proje gönderimi açıkken ve emrin projesi varken dolu. Doluyken ProjectCode gider ve çağrı
+  // WorkOrdersCreateUpdate1'e döner (belge md. 39 not 2); yoksa parametre listesi ve özet eskisi gibidir (projesiz emir yeniden gitmez).
+  projeKodu?: string | null;
 }
 
 export const IS_EMRI_METODU = 'WorkOrdersCreateUpdate';
+export const IS_EMRI_PROJE_METODU = 'WorkOrdersCreateUpdate1';
+// Parametrelerde ProjectCode varsa (özetten kurulan kapanış dahil) çağrı proje metoduna gider.
+export const isEmriMetodu = (p: Parametreler): string => (p.some(([a]) => a === 'ProjectCode') ? IS_EMRI_PROJE_METODU : IS_EMRI_METODU);
 export const OPERASYON_LISTE_METODU = 'OperationList';
 
 // Aynı SmartES koduna birden çok CORE kaydı bağlıysa (atölyenin tek iş istasyonu) koddan kayıt çıkarılamaz: null.
@@ -441,6 +447,7 @@ export function isEmriParametreleri(i: GidecekIsEmri, kapanis: 'yok' | 'bitti' |
     ['Priority2', 0],
     ['TrackingNo', i.emirNo],
     ['RouteCode', ''],
+    ...(i.projeKodu == null ? [] : [['ProjectCode', i.projeKodu] as const]),
   ];
 }
 
@@ -464,11 +471,11 @@ export const ESLESMEMIS_ILETISI = 'SmartES numarası CORE numarasıyla eşleşme
 // Gönderim öncesi ad denetimi: kodun gönderdiği her ad serviste olmalı; yoksa o tur iş emri gönderilmez (ad farkı sessizce yanlış
 // kayıt açmasın). Servis tanımı okunamazsa ya da metodun şeması yoksa da gönderilmez. Adlar servis sırasına dizilir.
 export type AdDenetimi = { tur: 'tamam'; sira: readonly string[] } | { tur: 'fark'; ileti: string };
-export function gonderimAdDenetimi(kodAdlari: readonly string[], servis: readonly { ad: string }[] | null): AdDenetimi {
-  if (servis === null) return { tur: 'fark', ileti: `${IS_EMRI_METODU} için servis tanımı (WSDL) okunamadı; adlar doğrulanana kadar iş emri gönderilmez` };
+export function gonderimAdDenetimi(kodAdlari: readonly string[], servis: readonly { ad: string }[] | null, metot: string = IS_EMRI_METODU): AdDenetimi {
+  if (servis === null) return { tur: 'fark', ileti: `${metot} için servis tanımı (WSDL) okunamadı; adlar doğrulanana kadar iş emri gönderilmez` };
   const servisAdlari = servis.map((x) => x.ad);
   const yok = kodAdlari.filter((a) => !servisAdlari.includes(a));
-  if (yok.length > 0) return { tur: 'fark', ileti: `${IS_EMRI_METODU}: serviste olmayan ad ${yok.join(', ')}; iş emri gönderilmez (Hazırlık kontrolü > Parametre adları)` };
+  if (yok.length > 0) return { tur: 'fark', ileti: `${metot}: serviste olmayan ad ${yok.join(', ')}; iş emri gönderilmez (Hazırlık kontrolü > Parametre adları)` };
   return { tur: 'tamam', sira: servisAdlari };
 }
 
@@ -927,14 +934,17 @@ export function kaliteAmbarParametreleri(kaynak: KaliteAmbarKaynagi, p: { bas: D
 // --- Tanım gönderimi (SME-21) ----------------------------------------------------
 // WorkStationCreateUpdate (md. 74) ve StockCreateUpdate (md. 29, temel varyant) parametre adları belgeden; canlı WSDL'de doğrulanmadı.
 // Yalnız SmartES'te karşılığı olmayan kayıt gider; var olan kodun adı SmartES'te ezilmesin diye önce liste okunur.
-export const TANIM_TURLERI = ['istasyon', 'stok'] as const;
+// 4584: proje tanımı (ProjectCreateUpdate md. 78, ProjectList md. 79) kendi anahtarıyla (PROJE_AYARI) gider; istasyon ve stok TANIM_AYARI'yla.
+export const TANIM_TURLERI = ['istasyon', 'stok', 'proje'] as const;
 export type TanimTuru = (typeof TANIM_TURLERI)[number];
 
-export const TANIM_METOTLARI: Readonly<Record<TanimTuru, string>> = { istasyon: 'WorkStationCreateUpdate', stok: 'StockCreateUpdate' };
-export const TANIM_LISTE_METOTLARI: Readonly<Record<TanimTuru, string>> = { istasyon: 'WorkStationList', stok: 'StocksList' };
+export const TANIM_METOTLARI: Readonly<Record<TanimTuru, string>> = { istasyon: 'WorkStationCreateUpdate', stok: 'StockCreateUpdate', proje: 'ProjectCreateUpdate' };
+export const TANIM_LISTE_METOTLARI: Readonly<Record<TanimTuru, string>> = { istasyon: 'WorkStationList', stok: 'StocksList', proje: PROJE_LISTESI_METODU };
+export const TANIM_LISTE_PARAMETRELERI: Readonly<Record<TanimTuru, Parametreler>> = { istasyon: [], stok: [], proje: PROJE_LISTESI_PARAMETRELERI };
 export const TANIM_KOD_ALANLARI: Readonly<Record<TanimTuru, readonly string[]>> = {
   istasyon: ['CODE'],
   stok: ['STOCK_NO'],
+  proje: ['CODE', 'PROJECT_CODE'],
 };
 
 // Tur başına gönderim üst sınırı: tur tek transaction'dır ve her istek saniyeler sürebilir.
@@ -955,6 +965,7 @@ export const tanimKoduUygunMu = (kod: string): boolean => kod.length >= 1 && kod
 
 export function tanimParametreleri(k: TanimKaydi): Parametreler {
   // ID 0 yeni kayıttır (VARSAYIM: belge "Bkz. ID*" der, tanımı vermez). Günlük kapasite 1 = elle giriş, değer verilmez (0).
+  if (k.tur === 'proje') return [['ID', 0], ['Code', k.kod], ['Name', k.ad.slice(0, 50)], ['IsPassive', false]];
   return k.tur === 'istasyon'
     ? [['ID', 0], ['Code', k.kod], ['Name', k.ad.slice(0, 50)], ['DailyCapacityCalculateType', 1], ['DailyCapacityCalculateValue', 0], ['IsPassive', false]]
     : [['StockNo', k.kod], ['StockDescription', k.ad.slice(0, 150)]];
@@ -1010,10 +1021,13 @@ export type SmartesAkisDurumu = 'hazir' | 'kapali' | 'ayar-eksik' | 'baglanmadi'
 
 export const KALITE_AMBAR_AYARI = 'smartes.kalite-ambar-okumasi';
 export const TANIM_AYARI = 'smartes.tanim-gonderimi';
+// 4584 md. 4: iş emriyle proje kodu gönderimi ve SmartES'te olmayan projenin açılması (varsayılan kapalı).
+export const PROJE_AYARI = 'smartes.proje-gonderimi';
+export const TANIM_TUR_AYARLARI: Readonly<Record<TanimTuru, typeof TANIM_AYARI | typeof PROJE_AYARI>> = { istasyon: TANIM_AYARI, stok: TANIM_AYARI, proje: PROJE_AYARI };
 export const MAKINE_AYARI = 'smartes.makine-okumasi';
 export const SAYIM_AKTARIMI_AYARI = 'smartes.sayim-aktarimi';
 export const SAYIM_YAZIMI_AYARI = 'smartes.sayim-yazimi';
-export type AkisAyari = typeof KALITE_AMBAR_AYARI | typeof TANIM_AYARI | typeof MAKINE_AYARI | typeof AYNA_AYARI;
+export type AkisAyari = typeof KALITE_AMBAR_AYARI | typeof TANIM_AYARI | typeof PROJE_AYARI | typeof MAKINE_AYARI | typeof AYNA_AYARI;
 
 export interface SmartesAkisTanimi {
   anahtar: string;
@@ -1031,6 +1045,9 @@ export const SMARTES_AKISLARI: readonly SmartesAkisTanimi[] = [
   { anahtar: 'tanimlar', yon: 'tmi-smartes', baslik: 'İstasyon ve stok tanımları', kaynak: 'bagli', ayar: TANIM_AYARI,
     aciklama: 'Ayrı anahtar: "SmartES tanım gönderimi". SmartES\'te kodu olmayan aktif istasyon ve stok kartı tanım olarak gider '
       + '(WorkStationCreateUpdate, StockCreateUpdate); var olan kod gönderilmez, sonucu bilinmeyen gönderim yinelenmez. Kod eşlemesi kendiliğinden yazılmaz; rota tanımı yok.' },
+  { anahtar: 'proje', yon: 'tmi-smartes', baslik: 'Proje kodu ve proje tanımı', kaynak: 'bagli', ayar: PROJE_AYARI,
+    aciklama: 'Ayrı anahtar: "SmartES: proje gönderimi". Projesi olan emrin iş emri proje koduyla gider (WorkOrdersCreateUpdate1, ProjectCode); '
+      + 'SmartES\'te olmayan proje önce açılır (ProjectList, ProjectCreateUpdate). Projesiz emir eskisi gibi gider.' },
   { anahtar: 'is-emri-durumu', yon: 'smartes-tmi', baslik: 'Üretim sayıları (sağlam, red)', kaynak: 'bagli',
     aciklama: 'WorkOrdersStatusList beş dakikada bir, tarih aralığıyla okunur. CORE bu işareti koymaz; işareti mevcut program koyar (346 a).' },
   { anahtar: 'durus', yon: 'smartes-tmi', baslik: 'Duruşlar', kaynak: 'bagli',
@@ -1063,7 +1080,7 @@ export const eksikMetotlar = (wsdldekiler: readonly string[]): string[] => GEREK
 // Sonradan eklenen akışların metotları: eksikliği kontrolü kırmızı yapmaz (var olan kurulumlar bozulmasın), yalnız bildirilir.
 export const ISTEGE_BAGLI_METOTLAR: readonly string[] = [
   'WsWorkordersRejectStatusList', 'WarehouseStatusList', 'QualityControlStatusList', 'WorkStationList', 'WorkStationCreateUpdate', 'StocksList', 'StockCreateUpdate',
-  'AllMachineInformationList', 'WorkordersList',
+  'AllMachineInformationList', 'WorkordersList', 'ProjectList', 'ProjectCreateUpdate', IS_EMRI_PROJE_METODU,
   'RejectsList', 'DownTimeList', 'OEEReport', 'PartsCycleTimesList',
 ];
 
@@ -1787,10 +1804,11 @@ export function kodParametreleri(): Map<string, string[]> {
   ekle(OKUMA_METOTLARI.alarm, alarmParametreleri(1, ORNEK_PENCERE));
   ekle(MAKINE_LISTESI_METODU, []);
   ekle(IS_EMRI_METODU, isEmriParametreleri(ORNEK_IS_EMRI, 'yok', '2026-01-01'));
+  ekle(IS_EMRI_PROJE_METODU, isEmriParametreleri({ ...ORNEK_IS_EMRI, projeKodu: 'ORN' }, 'yok', '2026-01-01'));
   for (const k of KALITE_AMBAR_KAYNAKLARI) ekle(KALITE_AMBAR_METOTLARI[k], kaliteAmbarParametreleri(k, ORNEK_PENCERE));
   for (const tur of TANIM_TURLERI) {
     ekle(TANIM_METOTLARI[tur], tanimParametreleri({ tur, tmiId: 1, kod: 'ORN', ad: 'ORN' }));
-    ekle(TANIM_LISTE_METOTLARI[tur], []);
+    ekle(TANIM_LISTE_METOTLARI[tur], TANIM_LISTE_PARAMETRELERI[tur]);
   }
   ekle(STOK_LISTESI_METODU, STOK_LISTESI_PARAMETRELERI);
   ekle(PROJE_LISTESI_METODU, PROJE_LISTESI_PARAMETRELERI);

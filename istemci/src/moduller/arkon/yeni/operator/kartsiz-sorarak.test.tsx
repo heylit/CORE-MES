@@ -36,7 +36,7 @@ async function kartPenceresi(): Promise<HTMLElement> {
   const baslat = within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }) as HTMLButtonElement;
   await waitFor(() => { expect(baslat.disabled).toBe(false); }, { timeout: 10000 });
   fireEvent.click(baslat);
-  return screen.findByRole('dialog', { name: 'Refakat kartını okut' }, { timeout: 10000 });
+  return screen.findByRole('dialog', { name: 'Malzeme etiketini okut' }, { timeout: 10000 });
 }
 
 describe('4213 kartsız başlatma kipi (Üretim Terminali)', () => {
