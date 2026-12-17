@@ -21,7 +21,8 @@ import { acilisBirlestirmesi, acilisLogoFarki, acilisSifirlamasi, ACILIS_BELGESI
 // başlangıç yüklemesi açık oturumlu depoya yazmaz, açılış belgesi bütün olarak geri alınmaz (Risk R-2, R-4). Veriler uydurmadır (ORN-).
 const PAROLA = 'dogru-parola-1';
 const ROL_ISLEMLERI: Record<string, string[]> = {
-  depo: ['stok.sayim', 'stok.giris', 'stok.cikis'],
+  // malzemeler.yaz: depocu sayımda kendi taslak kartını açar (birleştirme yine kart onayı yetkisi ister, M7).
+  depo: ['stok.sayim', 'stok.giris', 'stok.cikis', 'malzemeler.yaz'],
   mudur: ['stok.sayim', 'stok.giris', 'stok.geri-al'],
 };
 interface Cevap<T = unknown> { durum: number; govde: T }
@@ -282,7 +283,7 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
   });
 
   // Kart Malzemeler'deki kaydetme yoluyla açılır ve onaylanır (kart onayı dinleyicisi kablolamadadır).
-  async function apiKart(birim = 'kg'): Promise<{ no: number; kimlik: string; kaydet: (durum: string, birim?: string) => Promise<void> }> {
+  async function apiKart(birim = 'kg', kim = 'yonetici'): Promise<{ no: number; kimlik: string; kaydet: (durum: string, birim?: string) => Promise<void> }> {
     sira += 1;
     const n = sira;
     const kimlik = `orn-as-api-${n}`;
@@ -293,8 +294,8 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
         ozet: { benzersiz_anahtar: `hammadde|acilis|${kimlik}`, mukerrer_gerekcesi: null }, surum,
       };
       // Yük altında 503 MESGUL döner (işlem geri alınır); istemci gibi aynı gövdeyle yeniden denenir.
-      let c = await istek<{ surum: number }>('yonetici', 'POST', `/malzeme-katalogu-kartlari/${kimlik}/kaydet`, govde);
-      for (let i = 0; c.durum === 503 && i < 4; i++) c = await istek<{ surum: number }>('yonetici', 'POST', `/malzeme-katalogu-kartlari/${kimlik}/kaydet`, govde);
+      let c = await istek<{ surum: number }>(kim, 'POST', `/malzeme-katalogu-kartlari/${kimlik}/kaydet`, govde);
+      for (let i = 0; c.durum === 503 && i < 4; i++) c = await istek<{ surum: number }>(kim, 'POST', `/malzeme-katalogu-kartlari/${kimlik}/kaydet`, govde);
       assert.equal(c.durum, 200, JSON.stringify(c.govde));
       surum = c.govde.surum;
     };
@@ -610,6 +611,12 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
     assert.deepEqual([satir?.palet, satir?.miktar, satir?.logoda], [2, '10.000', false]);
     const birlestir = (id: number, hedefMalzemeId: number, kim = 'yonetici') => istek(kim, 'POST', `/stok/acilis-taslak-kartlari/${id}/birlestir`, { hedefMalzemeId });
     assert.equal((await birlestir(taslak.no, hedef.no, 'depo')).durum, 403);
+    // Kartı kendisi açan depocu (malzemeler.yaz, onay yetkisi yok) da birleştiremez: katalogdaki "kendi kartını sil" izni uçtan geçirmez.
+    const kendi = await apiKart('kg', 'depo');
+    const kendiPalet = await yazOk(s.oturum.id, { konumId: g.id, malzemeId: kendi.no, miktar: '2' });
+    assert.equal((await birlestir(kendi.no, hedef.no, 'depo')).durum, 403);
+    assert.equal((await o().sahip.tek<{ d: string }>('SELECT onay_durumu AS d FROM malzeme_katalog_karti WHERE no = $1', [kendi.no]))!.d, 'taslak');
+    assert.equal((await o().sahip.tek<{ m: number }>('SELECT malzeme_id AS m FROM stok_acilis_satiri WHERE id = $1', [kendiPalet.satir.id]))!.m, kendi.no);
     assert.equal((await birlestir(taslak.no, taslak.no)).durum, 400);
     const r = await birlestir(taslak.no, hedef.no);
     assert.equal(r.durum, 200, JSON.stringify(r.govde));
