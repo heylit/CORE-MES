@@ -11,6 +11,7 @@ import { smartesBaglari } from '../../kablolama/smartes.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
+import { smartesHareketi, smartesSayimi } from '../uretim-emirleri/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
@@ -256,5 +257,170 @@ describe('SmartES iş emri alımı (4531 D3, gerçek PostgreSQL)', () => {
     await o().sahip.sorgu("UPDATE smartes_is_emri SET eksikler = '{bag-koptu}' WHERE smartes_id = $1", [t1]);
     await alimTuru(o().vt, ortami());
     assert.deepEqual((await satir(Number(t1)))?.eksikler, []);
+  });
+
+  // 4531 D3c2: senkron açılışından önceki ilerleme (taban) emir açılırken geçmiş giriş yoluyla (kaynak 'gecmis', stok olayı yok) bir kez
+  // yazılır; açılıştan önce bitmiş ara adım tamam olur; tüketen adımın öncülden taşıdığı parça açılış devri olarak stoğa girer.
+  const tabanVer = (id: number, taban: number, bitti = false) => o().sahip.sorgu(
+    `UPDATE smartes_is_emri SET taban_uretilen = $2, uretilen = $2, bitti = $3, durum = CASE WHEN $3 THEN 'kapandi' ELSE durum END WHERE smartes_id = $1`, [id, taban, bitti]);
+  const emirAdimlari = async (no: string) => o().sahip.sorgu<{ id: number; durum: string; saglam: number | null }>(
+    `SELECT i.id, i.durum, i.saglam_adet AS saglam FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id WHERE e.smartes_no = $1 ORDER BY i.sira`, [no]);
+  const tabanSayimlari = async (no: string) => (await o().sahip.sorgu<{ adim: number; adet: number; kaynak: string; kisi: number }>(
+    `SELECT s.is_emri_id AS adim, s.adet, s.kaynak, s.kisi_id AS kisi FROM uretim_sayimi s JOIN uretim_emri e ON e.id = s.emir_id WHERE e.smartes_no = $1 ORDER BY s.id`, [no]));
+  const devirler = async (no: string) => (await o().sahip.sorgu<{ miktar: string; malzeme: number; statu: number | null; aciklama: string }>(
+    `SELECT h.miktar::text AS miktar, h.malzeme_id AS malzeme, h.hedef_statu_id AS statu, h.aciklama FROM stok_hareketi h JOIN uretim_emri e ON e.id = h.uretim_emri_id
+      WHERE e.smartes_no = $1 AND h.aciklama LIKE 'SmartES açılış devri%' ORDER BY h.id`, [no])).map((x) => ({ ...x, miktar: Number(x.miktar) }));
+  const yazilan = async (ids: number[]) => (await o().sahip.sorgu<{ y: string | null }>(
+    'SELECT taban_yazilan::text AS y FROM smartes_is_emri WHERE smartes_id = ANY($1) ORDER BY array_position($1, smartes_id)', [ids])).map((x) => (x.y === null ? null : Number(x.y)));
+
+  test('4531 D3c2: açılış öncesi ilerleme emre bir kez geçmiş sayım olarak yazılır; bitmiş ara adım kapanır, son adım açık kalır; öncülden taşınan parça devir olarak stoğa girer', async () => {
+    const a10 = await aynaya({ takip: 'ORN-T20', stok: 'ORN-SK-1', op: 'TRX10', adet: 20 });
+    const b10 = await aynaya({ takip: 'ORN-T20', stok: 'ORN-SK-1', op: 'ORNFB10', adet: 20 });
+    const a20 = await aynaya({ takip: 'ORN-T20', stok: 'ORN-SK-1', op: 'TRX20', adet: 20 });
+    await tabanVer(a10, 10, true);
+    await tabanVer(b10, 6);
+    await tabanVer(a20, 2, true);
+    assert.equal(await acilanSayisi(), 1);
+    const adimlar = await emirAdimlari('ORN-T20');
+    assert.deepEqual(await tabanSayimlari('ORN-T20'), adimlar.map((a, i) => ({ adim: a.id, adet: [10, 6, 2][i], kaynak: 'gecmis', kisi: yoneticiId })));
+    assert.deepEqual(adimlar.map((a) => [a.durum, a.saglam]), [['tamam', 10], ['bekliyor', null], ['bekliyor', null]], 'bitmiş ara adım kapanır, bitmiş son adım açık kalır');
+    assert.deepEqual(await yazilan([a10, b10, a20]), [10, 6, 2]);
+    // Devir: OP adım 2 için öncül 10 - 6 = 4, adım 3 için 6 - 2 = 4; öncülsüz ilk adımın hammaddesi girmez.
+    const d = await devirler('ORN-T20');
+    assert.deepEqual(d.map((x) => [x.miktar, x.malzeme]), [[4, hammadde], [4, hammadde]]);
+    assert.ok(d.every((x) => x.statu !== null), 'devir öncülün statüsüne girer');
+    // Devir Logo'ya giden malzeme fişine bağlanmaz (Logo'da karşılığı olmayan maliyetsiz giriş).
+    assert.equal((await o().sahip.tek<{ n: number }>(
+      `SELECT count(*)::int AS n FROM stok_malzeme_fisi_hareketi fh JOIN stok_hareketi h ON h.id = fh.hareket_id JOIN uretim_emri e ON e.id = h.uretim_emri_id
+        WHERE e.smartes_no = 'ORN-T20' AND h.aciklama LIKE 'SmartES açılış devri%'`))?.n, 0);
+    for (const id of [a10, b10, a20]) assert.deepEqual((await satir(id))?.eksikler, []);
+    // İkinci tur ve sonradan değişen ayna tabanı yeniden yazmaz.
+    await o().sahip.sorgu('UPDATE smartes_is_emri SET taban_uretilen = 9 WHERE smartes_id = $1', [b10]);
+    await alimTuru(o().vt, ortami());
+    assert.equal((await tabanSayimlari('ORN-T20')).length, 3);
+    assert.equal((await devirler('ORN-T20')).length, 2);
+    assert.deepEqual(await yazilan([a10, b10, a20]), [10, 6, 2]);
+  });
+
+  test('4531 D3c2: taban 0 sayım ve devir yazmaz; öncül tabanı küçükse devir yok; D3c2\'den önce açılmış emrin tabanı sonraki turda bir kez tamamlanır', async () => {
+    const a10 = await aynaya({ takip: 'ORN-T21', stok: 'ORN-SK-1', op: 'TRX10', adet: 20 });
+    const b10 = await aynaya({ takip: 'ORN-T21', stok: 'ORN-SK-1', op: 'ORNFB10', adet: 20 });
+    const a20 = await aynaya({ takip: 'ORN-T21', stok: 'ORN-SK-1', op: 'TRX20', adet: 20 });
+    assert.equal(await acilanSayisi(), 1);
+    assert.deepEqual(await tabanSayimlari('ORN-T21'), []);
+    assert.deepEqual(await yazilan([a10, b10, a20]), [0, 0, 0]);
+    await assert.rejects(o().sahip.sorgu('UPDATE smartes_is_emri SET taban_yazilan = -1 WHERE smartes_id = $1', [a10]), /smartes_is_emri_taban_yazilan/);
+    // Tabanı yazılmamış (D3c2 öncesi) emir: öncül 5, adım 2 8 (devir yok), adım 3 3 (devir 5).
+    await o().sahip.sorgu('UPDATE smartes_is_emri SET taban_yazilan = NULL WHERE smartes_id = ANY($1)', [[a10, b10, a20]]);
+    await tabanVer(a10, 5);
+    await tabanVer(b10, 8);
+    await tabanVer(a20, 3);
+    await alimTuru(o().vt, ortami());
+    assert.deepEqual((await tabanSayimlari('ORN-T21')).map((x) => x.adet), [5, 8, 3]);
+    assert.deepEqual((await devirler('ORN-T21')).map((x) => x.miktar), [5]);
+    await alimTuru(o().vt, ortami());
+    assert.deepEqual((await tabanSayimlari('ORN-T21')).map((x) => x.adet), [5, 8, 3]);
+    assert.deepEqual(await yazilan([a10, b10, a20]), [5, 8, 3]);
+  });
+
+  test('4531 D3c2: taban ya da devir yazılamazsa emir de açılmaz (aynı kayıt noktası); engel kalkınca emir tabanıyla açılır', async () => {
+    // Devir hareketi reddedilir: taban yazımı kayıt noktasında geri alınır.
+    await o().sahip.sorgu(`CREATE FUNCTION orn_devir_reddi() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+      IF NEW.aciklama LIKE 'SmartES açılış devri%' THEN RAISE EXCEPTION 'ORN devir reddi' USING ERRCODE = 'check_violation', CONSTRAINT = 'orn_devir_reddi'; END IF;
+      RETURN NEW; END $$`);
+    await o().sahip.sorgu('CREATE TRIGGER orn_devir_reddi BEFORE INSERT ON stok_hareketi FOR EACH ROW EXECUTE FUNCTION orn_devir_reddi()');
+    try {
+      const a10 = await aynaya({ takip: 'ORN-T22', stok: 'ORN-SK-1', op: 'TRX10', adet: 20 });
+      const b10 = await aynaya({ takip: 'ORN-T22', stok: 'ORN-SK-1', op: 'ORNFB10', adet: 20 });
+      const a20 = await aynaya({ takip: 'ORN-T22', stok: 'ORN-SK-1', op: 'TRX20', adet: 20 });
+      await tabanVer(a10, 7);
+      await tabanVer(b10, 2);
+      // Kural reddi grubun kayıt noktasında kalır: emir açılmaz, tabansız açık emir de kalmaz; satır nedeniyle bekler.
+      await alimTuru(o().vt, ortami());
+      assert.equal(await emirSayisi('ORN-T22'), 0);
+      assert.deepEqual(await yazilan([a10, b10, a20]), [null, null, null]);
+      assert.match((await satir(a10))?.eksikler[0] ?? '', /^acilamadi: /);
+    } finally {
+      await o().sahip.sorgu('DROP TRIGGER orn_devir_reddi ON stok_hareketi');
+      await o().sahip.sorgu('DROP FUNCTION orn_devir_reddi()');
+    }
+    assert.equal(await acilanSayisi(), 1);
+    assert.deepEqual((await tabanSayimlari('ORN-T22')).map((x) => x.adet), [7, 2]);
+  });
+
+  test('4531 D3c2: devirden sonra ardılın SmartES sayımı öncülden taşınan parçayı tüketir (girdi eksik reddi yok); devirsiz aynı sayım reddedilir', async () => {
+    // Yalnız ilk adımın hammaddesi olan rota: ara adım öncülün statüsündeki çubuğu kendi statüsüne çevirir.
+    const kart2 = await kartAc('ORN-SK-9');
+    const { id } = await tamam<KomutCevabi>(c.yazan, 'POST', `/rota/urunler/${kart2}/taslak-ac`, { kaynak: { tur: 'bos' } });
+    const k = await tamam<KomutCevabi>(c.yazan, 'POST', `/rota/revizyonlar/${id}/kaydet`, {
+      surum: 1, aciklama: null, adimlar: [adim(tip.a), { ...adim(tip.b), bilesenler: [] }, { ...adim(tip.a), bilesenler: [] }],
+    });
+    const gn = await tamam<KomutCevabi>(c.yazan, 'POST', `/rota/revizyonlar/${id}/onaya-gonder`, { surum: k.surum });
+    await tamam(c.onayci, 'POST', `/rota/revizyonlar/${id}/onayla`, { surum: gn.surum, yururlugeAl: true });
+    const ac = async (takip: string, devirli: boolean) => {
+      const a10 = await aynaya({ takip, stok: 'ORN-SK-9', op: 'TRX10', adet: 20 });
+      const b10 = await aynaya({ takip, stok: 'ORN-SK-9', op: 'ORNFB10', adet: 20 });
+      await aynaya({ takip, stok: 'ORN-SK-9', op: 'TRX20', adet: 20 });
+      await tabanVer(a10, 10, true);
+      await tabanVer(b10, devirli ? 6 : 10);
+      assert.equal(await acilanSayisi(), 1);
+      const emir = (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emri WHERE smartes_no = $1', [takip]))!.id;
+      const [, ikinci] = await emirAdimlari(takip);
+      await o().vt.tx((db) => smartesHareketi(db, yoneticiId, emir, ikinci!.id, { tur: 'baslat', an: new Date().toISOString() }, 1)); // saat-serbest: hareket anı yalnız açılıştan sonra olmalı; iddia saate bağlı değil
+      return { emir, adim: ikinci!.id };
+    };
+    let kimlik = 10;
+    const sayim = (e: { emir: number; adim: number }) => o().vt.tx((db) => smartesSayimi(db, yoneticiId, e.emir, { tur: 'saglam', adet: 3 }, { onayKimligi: (kimlik += 1), isEmriId: e.adim }));
+    const e1 = await ac('ORN-T23', true);
+    assert.deepEqual((await devirler('ORN-T23')).map((x) => x.miktar), [4, 6]);
+    await sayim(e1);
+    assert.deepEqual((await tabanSayimlari('ORN-T23')).map((x) => [x.adet, x.kaynak]), [[10, 'gecmis'], [6, 'gecmis'], [3, 'smartes']]);
+    await o().vt.tx((db) => smartesHareketi(db, yoneticiId, e1.emir, e1.adim, { tur: 'duraklat', an: new Date().toISOString() }, 3)); // saat-serbest: hareket anı yalnız sayımdan sonra olmalı; iddia saate bağlı değil
+    // Devirsiz (öncül ile adım tabanı eşit): öncülün statüsünde parça yok, sayım bugünkü kuralla (kart 3340) reddedilir.
+    const e2 = await ac('ORN-T24', false);
+    assert.deepEqual((await devirler('ORN-T24')).map((x) => x.miktar), [10], 'yalnız son adımın devri: ara adımın öncülünden gelen yok');
+    await assert.rejects(sayim(e2), /Önceki adımın parçası .* yetmiyor/);
+  });
+
+  test('4531 D3c2: dallı (birleşmeli) rotadan açılan SmartES emri düz zincirdir (dal ve öncül taşımaz): taban yazılır, devir zincirle, eksik yok', async () => {
+    const kart3 = await kartAc('ORN-SK-8');
+    const { id } = await tamam<KomutCevabi>(c.yazan, 'POST', `/rota/urunler/${kart3}/taslak-ac`, { kaynak: { tur: 'bos' } });
+    const k = await tamam<KomutCevabi>(c.yazan, 'POST', `/rota/revizyonlar/${id}/kaydet`, {
+      surum: 1, aciklama: null, adimlar: [{ ...adim(tip.a), dal: 'A' }, { ...adim(tip.b), dal: 'B' }, { ...adim(tip.a), bilesenler: [], birlesen: ['A', 'B'] }],
+    });
+    const gn = await tamam<KomutCevabi>(c.yazan, 'POST', `/rota/revizyonlar/${id}/onaya-gonder`, { surum: k.surum });
+    await tamam(c.onayci, 'POST', `/rota/revizyonlar/${id}/onayla`, { surum: gn.surum, yururlugeAl: true });
+    const a10 = await aynaya({ takip: 'ORN-T25', stok: 'ORN-SK-8', op: 'TRX10', adet: 20 });
+    const b10 = await aynaya({ takip: 'ORN-T25', stok: 'ORN-SK-8', op: 'ORNFB10', adet: 20 });
+    const a20 = await aynaya({ takip: 'ORN-T25', stok: 'ORN-SK-8', op: 'TRX20', adet: 20 });
+    await tabanVer(a10, 10);
+    await tabanVer(b10, 9);
+    await tabanVer(a20, 3);
+    assert.equal(await acilanSayisi(), 1);
+    const dallar = await o().sahip.tek<{ n: number }>(
+      `SELECT count(*)::int AS n FROM uretim_emirleri_is_emri_dali d JOIN uretim_emirleri_is_emri i ON i.id = d.is_emri_id JOIN uretim_emri e ON e.id = i.uretim_emri_id
+        WHERE e.smartes_no = 'ORN-T25'`);
+    assert.equal(dallar?.n, 0, 'SmartES emrinin adımları dal satırı taşımaz');
+    assert.deepEqual((await tabanSayimlari('ORN-T25')).map((x) => x.adet), [10, 9, 3]);
+    assert.deepEqual((await devirler('ORN-T25')).map((x) => x.miktar), [1, 6]);
+    for (const s of [a10, b10, a20]) assert.deepEqual((await satir(s))?.eksikler, []);
+    assert.deepEqual(await yazilan([a10, b10, a20]), [10, 9, 3]);
+  });
+
+  test('4531 D3c2: öncülünün SmartES satırı (tabanı) olmayan adımın satırı alım turundan sonra "devir-yok" eksiğiyle görünür', async () => {
+    const a10 = await aynaya({ takip: 'ORN-T26', stok: 'ORN-SK-1', op: 'TRX10', adet: 20 });
+    const b10 = await aynaya({ takip: 'ORN-T26', stok: 'ORN-SK-1', op: 'ORNFB10', adet: 20 });
+    const a20 = await aynaya({ takip: 'ORN-T26', stok: 'ORN-SK-1', op: 'TRX20', adet: 20 });
+    assert.equal(await acilanSayisi(), 1);
+    // D3c2 öncesi açılmış emir; ilk adımın ayna satırı artık yok (öncül tabanı bilinmez).
+    await o().sahip.sorgu('DELETE FROM smartes_is_emri WHERE smartes_id = $1', [a10]);
+    await o().sahip.sorgu('UPDATE smartes_is_emri SET taban_yazilan = NULL WHERE smartes_id = ANY($1)', [[b10, a20]]);
+    await tabanVer(b10, 6);
+    await tabanVer(a20, 2);
+    await alimTuru(o().vt, ortami());
+    assert.deepEqual((await satir(b10))?.eksikler, ['devir-yok']);
+    assert.deepEqual((await satir(a20))?.eksikler, []);
+    assert.deepEqual((await devirler('ORN-T26')).map((x) => x.miktar), [4]);
+    assert.deepEqual(await yazilan([b10, a20]), [6, 2]);
   });
 });

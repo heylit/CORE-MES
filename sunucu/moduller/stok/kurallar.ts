@@ -1745,7 +1745,8 @@ export function hareketFisiTuru(tur: string): HareketFisiTuru {
   if (tur === 'sayim_fazla' || tur === 'sayim_eksik') return 'sayim';
   throw new Error(`Bilinmeyen hareket türü: ${tur}`);
 }
-export function hareketinFisBagi(h: { tur: string; cikisNedeni: string | null; girisKaynagi: string | null; uretimEmriId: number | null }): HareketFisBagi {
+export function hareketinFisBagi(h: { tur: string; cikisNedeni: string | null; girisKaynagi: string | null; uretimEmriId: number | null; malzemeFissiz?: boolean }): HareketFisBagi {
+  if (h.malzemeFissiz === true) return null;
   if (h.tur === 'geri_alma') return { tur: 'geri_alma' };
   if (h.tur === 'sayim_fazla') return { tur: 'sayim_fazlasi' };
   if (h.tur === 'sayim_eksik') return { tur: 'sayim_eksigi' };

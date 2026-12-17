@@ -1298,6 +1298,43 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
   if (fark > 0n && bilgi?.sonAdim === true) await besledigiEmreAyir(db, g.kisiId, emir.besledigiEmirId, malzemeId, fark);
   return yok;
 }
+// 4531 D3c2: SmartES emrinin açılış devri. Ara adımın senkron açılışından önce üretilip ardılına geçmemiş parçası (adet: öncülün tabanı
+// eksi bu adımın tabanı) stokta yoktur; bu adımın SmartES sayımı onu tüketemezse sayım yazılmaz (kart 3340). Devir, bu adımın tüketim
+// planındaki taşınan kalemi (öncülün çıktısı ya da öncül statüsündeki taşınan malzeme; birim, bölen ve oran plandan) tüketmeden adımın
+// istasyonuna giriş yazar. Hammadde (ilk adımın depodan gelen girdisi) ve adımın öteki girdileri devre girmez. Birleşmeli (birden çok
+// öncüllü) adımda devir kurulmaz: false. Maliyet ve sarf yoktur; malzeme fişine (Logo) bağlanmaz.
+export async function smartesAcilisDevri(db: Db, g: { uretimEmriId: number; isEmriId: number; istasyonId: number; adet: number; kisiId: number }): Promise<boolean> {
+  if (g.adet <= 0) return true;
+  const emir = await uretimEmriOzeti(db, g.uretimEmriId);
+  if (!emir || emir.malzemeNo === null) return true;
+  const malzemeId = emir.malzemeNo;
+  const o = await malzemeOzeti(db, malzemeId);
+  if (!o || (o.tur !== 'mamul' && o.tur !== 'yarimamul')) return true;
+  const bilgi = await adimBilgisi(db, g.isEmriId);
+  if (bilgi === null) return true;
+  const dalli = await dalliTasima(db, malzemeId, bilgi, g.uretimEmriId);
+  if (dalli !== null && dalli.kaynak.tur === 'birlesme') return false;
+  const statuId = adimStatusu === null ? null : await adimStatusu(db, { malzemeNo: malzemeId, opNo: bilgi.opNo, uretimEmriId: g.uretimEmriId });
+  const adet = BigInt(g.adet) * 1000n;
+  const plan = await adimPlaniKur(db, g.uretimEmriId, malzemeId, statuId, bilgi, adet, await oncekiSayilan(db, g.uretimEmriId, g.isEmriId, 'saglam', 0n));
+  if (plan === null) return true;
+  const kalemler = [
+    ...plan.sarflar.filter((x) => x.tasinan === true).map((x) => ({ malzemeId: x.malzemeId, statuId: x.statuId, miktar: x.miktar })),
+    ...(plan.cevirme?.tasinan === true ? [{ malzemeId: plan.cevirme.malzemeId, statuId: plan.cevirme.kaynakStatuId, miktar: plan.cevirme.miktar }] : []),
+  ].filter((x) => x.miktar > 0n);
+  if (kalemler.length === 0) return true;
+  const konumId = await istasyonKonumuBul(db, g.istasyonId, 'istasyonId');
+  const aciklama = `SmartES açılış devri · emir ${emir.emirNo} · OP ${String(bilgi.opNo)}`;
+  for (const k of kalemler) {
+    const partiId = await uretimPartisi(db, { malzemeId: k.malzemeId, uretimEmriId: g.uretimEmriId, refakatPartisiId: null, kisiId: g.kisiId });
+    await sorgular.hareketYaz(db, hareket({
+      tur: 'giris', malzemeId: k.malzemeId, miktar: bindenMetin(k.miktar), kisiId: g.kisiId, partiId, partiSecimi: 'giris', hedefKonumId: konumId, hedefStatuId: k.statuId,
+      hedefKaliteDurumu: 'serbest', girisKaynagi: 'uretim', uretimEmriId: g.uretimEmriId, aciklama, malzemeFissiz: true,
+    }));
+    await bakiyeDegistir(db, { malzemeId: k.malzemeId, konumId, partiId, statuId: k.statuId, kaliteDurumu: 'serbest', fark: k.miktar });
+  }
+  return true;
+}
 // ---- Hurdanın girdisi (kart G1) ---------------------------------------------------------------------------------------------------
 // Terminalde hurdaya ayrılan parçanın taşınan HM'si (reçetedeki adet miktarı, sağlam sayımdaki gibi yukarı yuvarlı) istasyondaki emrin
 // stoğundan FİRE ÇIKIŞI olarak düşer; HM serbestte kalmaz. Seçim (ayrılan statüden fire çıkışı) yalnız hurdaHmDus ve hurdaHmGeriAl'dadır.
