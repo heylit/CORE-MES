@@ -2179,6 +2179,16 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.deepEqual(await baglar(t2.govde.teslim.id), [{ etiket_id: e1.etiket.id, miktar: '80.000' }, { etiket_id: e2.etiket.id, miktar: '50.000' }]);
     assert.equal(await o().vt.tx(async (db) => (await teslimEtiketleri(db, [t2.govde.teslim.id]))[0]!.miktar), '0');
     assert.equal((await satir()).etiketlenen, '0');
+    // İade ilk (yeni) bağdan küçükse eski bağın payı değişmez: e1 80 + e2 50 bağlı teslime 30 iade -> e2 30 açılır, e1 0 kalır.
+    await al(t2.govde.teslim.id, '130');
+    await o().sahip.sorgu("UPDATE stok_teslim SET okutarak = true, itiraz_sonu = now() + interval '1 hour' WHERE id = $1", [t2.govde.teslim.id]);
+    const surum2 = (await o().vt.tek<{ surum: number }>('SELECT surum FROM stok_teslim WHERE id = $1', [t2.govde.teslim.id]))!.surum;
+    const it2 = await istek<TeslimCevabi & Hata>(itirazci, 'POST', `/stok/teslimler/${t2.govde.teslim.id}/itiraz`, { surum: surum2, neden: 'ORN ikinci itiraz' });
+    assert.equal(it2.durum, 200, JSON.stringify(it2.govde));
+    await al(teslimCevabi.parse(it2.govde).teslim.itiraz!.iadeTeslimId!, '30', itirazci);
+    const paylar = await o().vt.tx((db) => sorgular.satirinAcikEtiketPaylari(db, { konumId: konum, malzemeId: ym, partiId: parti, statuId: s10, uretimEmriId: e }));
+    assert.deepEqual(paylar.map((x) => [x.etiketId, x.acik]), [[e1.etiket.id, '0.000'], [e2.etiket.id, '30.000']]);
+    assert.equal((await satir()).etiketlenen, '30');
   });
   test('4570 göç: etiket ve bağ yalnız eklenir; bağ varken etiket ve teslim silinmez; çıkış ve hedef adımı zorunlu', async () => {
     const m = await kart('hammadde');
