@@ -105,3 +105,6 @@
 .tc-ua-stok-yer > span:first-child { overflow-wrap: normal; }
 .tc-ua-stok-pasif { display: inline-flex; flex-direction: column; align-items: flex-end; gap: var(--b-1); max-width: var(--acilir-enaz); }
 .tc-ua-stok-pasif small { color: var(--muted); font-size: var(--yazi-s); white-space: normal; text-align: end; }
+/* 4560: fason satırının önceki toplamları; etiket ve sayı birlikte kalır, çiftler sarar. */
+.tc-ua-fason-sayac { display: flex; flex-wrap: wrap; column-gap: var(--b-2); }
+.tc-ua-fason-cift { white-space: nowrap; }
