@@ -69,3 +69,29 @@ describe('4214 D2c terminal listesi', () => {
     expect(paketleriBirlestir([], [pk('a', 'ORN-M1'), pk('c', 'ORN-M2')], {}, 'ORN-IST', 'a', null, 'ORN-M2').map((x) => x.pkg?.id)).toEqual(['a']);
   });
 });
+
+describe('4558 sırasız işlerin terminal sırası', () => {
+  type P = Parameters<typeof paketleriBirlestir>[1][number];
+  const adim = (emirId: number, opNo: number, at: number, ek: object = {}) => ({
+    id: `${String(emirId)}-${String(opNo)}`, no: `ORN-${String(emirId)}`, machine: 'ORN-IST', status: 'published', version: 1, publishedAt: at, plan: [], steps: [], files: [],
+    tmi: { emirId, isEmriId: emirId * 100 + opNo, opNo, plan: { canli: false, sira: null, eslesiyor: false, zorunlu: false }, ...ek },
+  }) as unknown as P;
+  // Toplu gönderim: önce birinci emrin adımları, sonra ikincininki, operasyon sırasıyla yayınlanır.
+  const toplu = [adim(11, 10, 1), adim(11, 20, 2), adim(11, 40, 3), adim(11, 50, 4), adim(12, 10, 5), adim(12, 20, 6), adim(12, 40, 7), adim(12, 50, 8)];
+  const sira = ['11-10', '11-20', '11-40', '11-50', '12-10', '12-20', '12-40', '12-50'];
+
+  it('aynı emrin adımları operasyon numarasıyla artan, emirler sırayla dizilir (yayın sırası tersine çevirmez)', () => {
+    expect(paketleriBirlestir([], toplu, {}, 'ORN-IST', null).map((x) => x.pkg?.id)).toEqual(sira);
+    expect(paketleriBirlestir([], [...toplu].reverse(), {}, 'ORN-IST', null).map((x) => x.pkg?.id)).toEqual(sira);
+  });
+  it('yenilemede sıra korunur; sonradan gelen adım kendi yerine girer', () => {
+    const ilk = paketleriBirlestir([], toplu.filter((p) => p.id !== '11-20'), {}, 'ORN-IST', null);
+    expect(paketleriBirlestir(ilk, toplu, {}, 'ORN-IST', null).map((x) => x.pkg?.id)).toEqual(sira);
+  });
+  it('Üretim Hazırlık kuyruğu ve canlı plan sırası yedek sıranın önündedir', () => {
+    const kuyrukta = adim(12, 50, 9, { kuyruk: { sira: 1, kisi: 'ORN-K', zaman: '2026-01-01T00:00:00Z' } });
+    const planda = adim(12, 40, 9, { plan: { canli: true, sira: 3, eslesiyor: true, zorunlu: false, kaynak: { tur: 'makine', id: 1 } } });
+    const l = paketleriBirlestir([], [...toplu.filter((p) => p.id !== '12-50' && p.id !== '12-40'), kuyrukta, planda], {}, 'ORN-IST', null);
+    expect(l.map((x) => x.pkg?.id)).toEqual(['12-50', '12-40', '11-10', '11-20', '11-40', '11-50', '12-10', '12-20']);
+  });
+});
