@@ -6,7 +6,7 @@
 .tc-et-satir[data-durum='tamam'] > small { color: var(--sig-yazi); }
 .tc-et-satir[data-durum='bos'] > small, .tc-et-satir[data-durum='yetkisiz'] > small { color: var(--muted); font-weight: 400; }
 .tc-et-satir[data-durum='bos'] { cursor: default; }
-.tc-et { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-4); min-width: 0; }
+.tc-et { container: tc-et / inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-4); min-width: 0; }
 .tc-et > *, .tc-et :is(.tc-et-liste, .tc-et-sepet) > li { min-width: 0; }
 .tc-et-ozet { margin: 0; font-size: var(--yazi-m); color: var(--muted); }
 .tc-et-ozet b { color: var(--ink); font-variant-numeric: tabular-nums; }
@@ -22,5 +22,5 @@
 .tc-et-eylem { display: grid; grid-auto-flow: column; grid-auto-columns: max-content; align-items: center; justify-content: end; gap: var(--b-2); }
 .tc-et-eylem .tc-rozet, .tc-et-eylem .tc-dugme { white-space: nowrap; }
 .tc-et-bos { margin: 0; padding: var(--b-3); border: var(--cizgi-ince) dashed var(--edge); border-radius: var(--yari-2); color: var(--muted); font-size: var(--yazi-s); }
-/* Telefonda %130 yazıda (277 px) rozet ve Yeniden bas yan yana sığmaz: satır tek sütun, eylemler sarar. */
-@media (max-width: 300px) { .tc-et-liste li { grid-template-columns: minmax(0, 1fr); } .tc-et-eylem { display: flex; flex-wrap: wrap; justify-content: space-between; } }
+/* Dar pencerede (telefon, 360 ve 277) rozet ve Yeniden bas bilgi sütununu daraltıp kodu bölerdi: satır tek sütun, eylemler alta sarar. */
+@container tc-et (max-width: 480px) { .tc-et-liste li { grid-template-columns: minmax(0, 1fr); } .tc-et-eylem { display: flex; flex-wrap: wrap; justify-content: space-between; } }
