@@ -20,6 +20,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { adimliEmirAyrintisi, bilesenIkamesiYap, emirBaslat, emirBitir, emirIptalEt, emirSayim, kararliSayimiSonuclandir, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet, bakiyeDegistir, cikisYap, hareket, istasyonKonumuBul, rezerveDegistir, uretimPartisi, emirTamamlamaOku, geriAl, hurdaSayimiYansit, istasyondanTeslimEdilen, kaliteKarariYansit, kisiKodu, konumAc, statuDegistir, suresiDolanTeslimleriIptal, uretimGirdiUyarisi, uretimSayimiYansit } from './servis.ts';
+import { etiketTeslimleri, teslimEtiketleri } from './disari.ts';
 import { emirlerinNetSarfi, emirMalzemeFisleri, emrinRefakatKartlari, istasyonKonumlari, istasyonLotKarari, malzemeStokDurumlari, numuneKarariYansit, numuneTeslimi } from './disari.ts';
 import * as sorgular from './sorgular.ts';
 import { BASLATMA_KARTI_BASKA, BASLATMA_KARTI_YOK, KARTSIZ_ALMA, KARTSIZ_BASLATMA, bindenMetin } from './kurallar.ts';
@@ -1995,6 +1996,102 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     const b3 = await bas(p2);
     assert.equal(b3.durum, 400, JSON.stringify(b3.govde));
     assert.match(b3.govde.mesaj, /yalnız sonraki adımı aynı istasyonda ya da fason olan üretim satırına/);
+    adimStatusuCozucusuKaydet(async () => null);
+  });
+
+  // 4570 D3 (Test plan T15-T19): teslim önce satırın etiketli payını tüketir; tamamı etiketli teslim yeni etiket istemez, kısmında teslim
+  // etiketi yalnız etiketsiz adedi taşır; red ve iptal bağı silmez ama açık paya saymaz; eşzamanlı iki teslim aynı payı iki kez düşmez.
+  test('4570 D3 teslim etiketli payı tüketir: bağ, etiket adedi, Basılacaklar, red/iptal geri açar, eşzamanlı teslim', async () => {
+    const ym = await kart('yarimamul');
+    const [a, b] = [await istasyon(), await istasyon()];
+    const tip = await o().sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ($1, 'Deneme tipi', 'TAL') RETURNING id", [`UT-${sira}`]);
+    const e = (await o().sahip.tek<{ id: number }>(
+      'INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id, malzeme_no, kaynak_rota_revizyonu_id) VALUES ($1, $2, 500, $3, $4, $5, $6) RETURNING id',
+      [`P-T${sira}`, 'Deneme', a.id, kisiler.get('yonetici'), ym, await revizyon(ym)]))!.id;
+    for (const [op, ist] of [[10, a.id], [20, a.id], [30, b.id]] as const) {
+      await o().sahip.sorgu('INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, operasyon_tipi_id, ad, istasyon_id) VALUES ($1, $2, $3, $4, $5, $6)',
+        [e, op / 10, op, tip!.id, `ORN-OP ${op}`, ist]);
+    }
+    const s10 = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO recete_rota_statu (malzeme_no, ad, kaynak_adim, renk, tur) VALUES ('M-T', 'OP 10', $1, '#2F6FDE', 'YM') RETURNING id", [`adim-${randomBytes(4).toString('hex')}`]))!.id;
+    adimStatusuCozucusuKaydet(async (_db, g) => (g.malzemeNo === ym && g.uretimEmriId === e && g.opNo === 10 ? s10 : null));
+    const hm = await kart('hammadde');
+    await malKabul(hm, '1');
+    assert.equal((await gonder('depo', { malzemeId: hm, miktar: '1', kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId: a.id } })).durum, 200);
+    const konum = (await istasyonKonumu(a.id))!;
+    const parti = (await o().sahip.tek<{ id: number }>('INSERT INTO stok_parti (malzeme_id, lot_no, acan_kisi_id, uretim_emri_id) VALUES ($1, $2, $3, $4) RETURNING id',
+      [ym, `ORN-LOT-T-${sira}`, kisiler.get('yonetici'), e]))!.id;
+    await o().sahip.sorgu('INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, miktar, ilk_giris) VALUES ($1, $2, $3, $4, 400, now())', [ym, konum, parti, s10]);
+    await o().sahip.sorgu(
+      `WITH f AS (INSERT INTO stok_hareket_fisi (tur, islem_kimligi, kisi_id) VALUES ('giris', pg_current_xact_id(), $1) RETURNING id),
+         h AS (INSERT INTO stok_hareketi (tur, malzeme_id, parti_id, parti_secimi, hedef_konum_id, hedef_statu_id, miktar, kisi_id, uretim_emri_id, giris_kaynagi)
+               VALUES ('giris', $2, $3, 'kisi', $4, $5, 400, $1, $6, 'uretim') RETURNING id)
+       INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, f.id FROM h, f`, [kisiler.get('operator'), ym, parti, konum, s10, e]);
+    const bas = async (miktar: string) => {
+      const c = await istek<UretimEtiketiCevabi & Hata>('operator', 'POST', '/stok/uretim-etiketleri',
+        { istasyonId: a.id, malzemeId: ym, partiId: parti, statuId: s10, uretimEmriId: e, miktar, kaynakKimligi: randomUUID() });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return c.govde;
+    };
+    const teslimEt = (miktar: string) => gonder('operator', { malzemeId: ym, miktar, partiId: parti, statuId: s10, uretimEmriId: e, kaynak: { istasyonId: a.id }, hedef: { istasyonId: b.id } });
+    const satir = async () => istasyonSepetiCevabi.parse((await istek('operator', 'GET', `/stok/teslim-kutusu/sepet?istasyonId=${a.id}`)).govde).satirlar.find((x) => x.partiId === parti)!;
+    const baglar = async (teslimId: number) => (await o().vt.sorgu<{ etiket_id: number; miktar: string }>('SELECT etiket_id, miktar::text AS miktar FROM stok_uretim_etiketi_teslim WHERE teslim_id = $1 ORDER BY etiket_id', [teslimId]));
+    const etiketAdedi = async (teslimId: number) => (await o().vt.tx((db) => teslimEtiketleri(db, [teslimId])))[0]!.miktar;
+    const bekleyenler = async () => new Set((await o().vt.tx((db) => etiketTeslimleri(db, '2000-01-01T00:00:00Z'))).map((t) => t.id));
+    const hareketSayisi = async () => Number((await o().vt.tek<{ n: string }>('SELECT count(*)::text AS n FROM stok_hareketi WHERE malzeme_id = $1', [ym]))!.n);
+
+    const e1 = await bas('100');
+    const e2 = await bas('50');
+    const hareketOnce = await hareketSayisi();
+    // T15: 120 teslim, 150 etiketli: önce eski etiket (100), sonra 20; teslim tamamı etiketli, yeni etiket ve Basılacaklar yok.
+    const t1 = await teslimEt('120');
+    assert.equal(t1.durum, 200, JSON.stringify(t1.govde));
+    assert.deepEqual(await baglar(t1.govde.teslim.id), [{ etiket_id: e1.etiket.id, miktar: '100.000' }, { etiket_id: e2.etiket.id, miktar: '20.000' }]);
+    assert.deepEqual(teslimCevabi.parse(t1.govde).teslim.uretimEtiketleri, [{ no: e1.etiket.no, miktar: '100.000' }, { no: e2.etiket.no, miktar: '20.000' }]);
+    assert.equal(await etiketAdedi(t1.govde.teslim.id), '0');
+    assert.equal((await bekleyenler()).has(t1.govde.teslim.id), false, 'tamamı etiketli teslim Basılacaklar\'a düşmez');
+    assert.equal((await satir()).etiketlenen, '30', 'açık pay 150 - 120');
+    // T16: 80 teslim, 30 etiketli: bağ 30, teslim etiketi yalnız 50 etiketsiz adedi taşır ve Basılacaklar'dadır.
+    const t2 = await teslimEt('80');
+    assert.deepEqual(await baglar(t2.govde.teslim.id), [{ etiket_id: e2.etiket.id, miktar: '30.000' }]);
+    assert.equal(await etiketAdedi(t2.govde.teslim.id), '50');
+    assert.equal((await bekleyenler()).has(t2.govde.teslim.id), true);
+    assert.equal((await satir()).etiketlenen, '0', 'açık pay kalmadı');
+    // T19: teslim stok hareketi yazmaz (gönderim yoldadır); etiketli ya da etiketsiz fark etmez.
+    assert.equal(await hareketSayisi(), hareketOnce);
+    // T17: red ve iptal bağı silmez ama açık paya saymaz; parça sepete döner, ikinci etiket basılmadan yeni teslim aynı etikete bağlanır.
+    const red = await istek<Hata>('kalite', 'POST', `/stok/teslimler/${t1.govde.teslim.id}/reddet`, { surum: t1.govde.teslim.surum, neden: 'ORN deneme' });
+    assert.equal(red.durum, 200, JSON.stringify(red.govde));
+    assert.equal((await baglar(t1.govde.teslim.id)).length, 2, 'bağ silinmez');
+    assert.equal((await satir()).etiketlenen, '120');
+    const iptal = await istek<Hata>('operator', 'POST', `/stok/teslimler/${t2.govde.teslim.id}/iptal-et`, { surum: t2.govde.teslim.surum });
+    assert.equal(iptal.durum, 200, JSON.stringify(iptal.govde));
+    assert.equal((await satir()).etiketlenen, '150');
+    const sayi = Number((await o().vt.tek<{ n: string }>('SELECT count(*)::text AS n FROM stok_uretim_etiketi WHERE uretim_emri_id = $1', [e]))!.n);
+    // T18: açık 150'ye iki eşzamanlı 100'lük teslim: toplam bağ 150'yi aşmaz (biri 100, öteki 50 bağlar).
+    const [x, y] = await Promise.all([teslimEt('100'), teslimEt('100')]);
+    assert.deepEqual([x.durum, y.durum], [200, 200], JSON.stringify([x.govde, y.govde]));
+    const toplam = [...await baglar(x.govde.teslim.id), ...await baglar(y.govde.teslim.id)].reduce((t, r) => t + Number(r.miktar), 0);
+    assert.equal(toplam, 150);
+    assert.equal(Number((await o().vt.tek<{ n: string }>('SELECT count(*)::text AS n FROM stok_uretim_etiketi WHERE uretim_emri_id = $1', [e]))!.n), sayi, 'yeni etiket açılmaz');
+    // Satır kilidi: başka işlem satırı tutarken (etiket basımı gibi) teslim bağ yazmadan bekler; kilit bırakılınca biter.
+    let birak = (): void => undefined;
+    let tutuldu = (): void => undefined;
+    const tutuluyor = new Promise<void>((r) => { tutuldu = r; });
+    const tutan = o().vt.tx(async (db) => {
+      await sorgular.uretimEtiketiSatiriniKilitle(db, { konumId: konum, malzemeId: ym, partiId: parti, statuId: s10, uretimEmriId: e });
+      tutuldu();
+      await new Promise<void>((r) => { birak = r; });
+    });
+    await tutuluyor;
+    let bitti = false;
+    const bekleyen = teslimEt('1').then((c) => { bitti = true; return c; });
+    await new Promise((r) => setTimeout(r, 400));
+    const tutulurkenBitti = bitti;
+    birak();
+    await tutan;
+    assert.equal(tutulurkenBitti, false, 'kilit tutulurken teslim bitmez');
+    assert.equal((await bekleyen).durum, 200);
     adimStatusuCozucusuKaydet(async () => null);
   });
 
