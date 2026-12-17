@@ -32,6 +32,7 @@ namespace LogoYardimcisi
                 x.Miktar = s.Miktar;
                 x.Karsilanan = s.Karsilanan;
                 x.Durum = s.Durum;
+                x.Aciklama = s.Aciklama;
                 b.Satirlar.Add(x);
             }
             return b;
