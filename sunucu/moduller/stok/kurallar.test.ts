@@ -535,13 +535,19 @@ describe('kart #1353 sonraki istasyon', () => {
     { sira: 1, opNo: 10, istasyonId: 1, statuId: 110 }, { sira: 2, opNo: 20, istasyonId: 1, statuId: 120 },
     { sira: 3, opNo: 30, istasyonId: 2, statuId: 130 }, { sira: 4, opNo: 40, istasyonId: null, statuId: 140 }, { sira: 5, opNo: 50, istasyonId: 3, statuId: null },
   ];
-  test('aynı istasyondaki ardışık adım atlanır; statü parçanın adımını seçer', () => {
-    assert.deepEqual(sonrakiIstasyon(adimlar, 1, 110), { istasyonId: 2, opNo: 30 });
+  test('4565: rotada hemen sonraki adım aynı istasyondaysa teslim istemez; sonuç o adımı söyler', () => {
+    assert.deepEqual(sonrakiIstasyon(adimlar, 1, 110), { yok: 'ayni-istasyon', adim: { opNo: 20, ad: null } });
+    assert.deepEqual(sonrakiIstasyon([...adimlar].reverse(), 1, 110), { yok: 'ayni-istasyon', adim: { opNo: 20, ad: null } }, 'sıra numarasıyla sıralanır');
     assert.deepEqual(sonrakiIstasyon(adimlar, 1, 120), { istasyonId: 2, opNo: 30 });
-    assert.deepEqual(sonrakiIstasyon([...adimlar].reverse(), 1, 110), { istasyonId: 2, opNo: 30 }, 'sıra numarasıyla sıralanır');
+    const a = (sira: number, istasyonId: number | null, ad: string) => ({ sira, opNo: sira * 10, istasyonId, statuId: 100 + sira, ad });
+    assert.deepEqual(sonrakiIstasyon([a(1, 1, 'Torna'), a(2, 1, 'Torna'), a(3, null, 'Isıl işlem')], 1, 101), { yok: 'ayni-istasyon', adim: { opNo: 20, ad: 'Torna' } }, 'canlı hata: OP20 aynı istasyonda, fason değil');
+    assert.deepEqual(sonrakiIstasyon([a(1, 1, 'Torna'), a(2, 1, 'Torna'), a(3, null, 'Isıl işlem')], 1, 102), { yok: 'fason', adim: { opNo: 30, ad: 'Isıl işlem' } });
+    assert.deepEqual(sonrakiIstasyon([a(1, 1, 'Torna'), a(2, null, 'Kaplama')], 1, 101), { yok: 'fason', adim: { opNo: 20, ad: 'Kaplama' } });
+    assert.deepEqual(sonrakiIstasyon([a(1, 1, 'Torna'), a(2, 2, 'Freze')], 1, 101), { istasyonId: 2, opNo: 20 });
+    assert.deepEqual(sonrakiIstasyon([a(1, 1, 'Torna'), a(2, 2, 'Freze'), a(3, 1, 'Torna')], 1, null), { yok: 'son-adim' }, 'statüsüz parça istasyondaki son adımdadır');
   });
   test('fason, son adım ve rota dışı ayrı nedenle döner', () => {
-    assert.deepEqual(sonrakiIstasyon(adimlar, 2, 130), { yok: 'fason' });
+    assert.deepEqual(sonrakiIstasyon(adimlar, 2, 130), { yok: 'fason', adim: { opNo: 40, ad: null } });
     assert.deepEqual(sonrakiIstasyon(adimlar, 3, null), { yok: 'son-adim' });
     assert.deepEqual(sonrakiIstasyon(adimlar, 9, null), { yok: 'rota-disi' });
     assert.deepEqual(sonrakiIstasyon(adimlar, 1, 999), { yok: 'rota-disi' }, 'bu istasyonun adımına ait olmayan statü');
