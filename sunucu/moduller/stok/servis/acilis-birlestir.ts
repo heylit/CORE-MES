@@ -44,7 +44,10 @@ export async function acilisKartiBirlestir(db: Db, k: Kullanici, taslakId: numbe
     taslak: kart(taslakId), hedef, yazilmisPalet: await sorgular.kartinYazilmisAcilisSatiri(db, taslakId), donusum: donusum.get(hedefId) ?? null,
   });
   if ('engel' in karar) throw dogrulama(karar.engel, 'hedefMalzemeId');
-  for (const id of await sorgular.kartinBekleyenOturumlari(db, taslakId)) await sorgular.acilisSayimiBul(db, id, true);
+  // İki kartın oturumları tek geçişte artan sırayla kilitlenir (Risk D6a not 1): hedefin bekleyen satırının oturumu da burada alınır,
+  // acilisBekleyenleriYaz aynı kilitleri yeniden ister.
+  const oturumlar = new Set([...await sorgular.kartinBekleyenOturumlari(db, taslakId), ...await sorgular.kartinBekleyenOturumlari(db, hedefId)]);
+  for (const id of [...oturumlar].sort((a, b) => a - b)) await sorgular.acilisSayimiBul(db, id, true);
   const tasinan = await sorgular.acilisSatirlariniTasi(db, { taslakId, hedefId, carpan: karar.carpan });
   await katalogKartiniIptalEt(db, k, taslakId);
   await acilisBekleyenleriYaz(db, k, hedefId);

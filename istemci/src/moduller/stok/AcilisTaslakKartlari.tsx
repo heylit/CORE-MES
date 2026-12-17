@@ -63,13 +63,16 @@ function Birlestir({ kart, kapat }: { kart: AcilisTaslakKarti; kapat: () => void
     <OnayPenceresi acik baslik="Var olan kartla birleştir" onayMetni="Birleştir" tehlikeli yukleniyor={m.isPending} vazgec={kapat}
       onayla={() => { if (hedef === null) setUyari('Birleştirilecek kartı seçin.'); else { setUyari(null); m.mutate(); } }}>
       <p>{kart.ad ?? kart.kod} ({kart.kod}): {kart.palet} palet seçilen karta geçer; lot no ve etiketin QR'ı değişmez. {kart.kod} iptal edilir. Bu işlem geri alınmaz.</p>
-      <AramaSecici etiket="Var olan kart" deger={arama} zorunlu yerTutucu="Ad ya da stok kodu"
-        ipucu={hedef ? `${hedef.birim ?? ''}${hedef.birim !== kart.birim ? ` · birim farklı (${kart.birim ?? 'birimsiz'}); kartta dönüşüm yoksa birleşmez` : ''}`.replace(/^ · /, '')
-          : metin === null ? 'Adını ya da stok kodunu yazın.' : a.isPending ? 'Aranıyor…' : kartlar.length === 0 ? 'Aktif kart bulunamadı.' : 'Listeden kartı seçin.'}
-        degistir={(v) => { setArama(v); setHedef(null); setUyari(null); }}
-        secildi={(x) => { const k = kartlar.find((y) => String(y.id) === x.deger); if (k) { setHedef(k); setArama(`${k.ad ?? k.kod} · ${k.kod}`); setUyari(null); } }}
-        secili={hedef ? `${hedef.ad ?? hedef.kod} · ${hedef.kod}` : null}
-        secenekler={kartlar.map((k) => ({ deger: String(k.id), baslik: k.ad ?? k.kod, alt: k.kod }))} />
+      {/* Pencere gövdesi kaydığı için açılır liste alanın altında akışta durur (üstte kalıp kırpılmaz; Arayüz D6a tur 1). */}
+      <div className="tc-stok-pencere-secici">
+        <AramaSecici etiket="Var olan kart" deger={arama} zorunlu yerTutucu="Ad ya da stok kodu"
+          ipucu={hedef ? `${hedef.birim ?? ''}${hedef.birim !== kart.birim ? ` · birim farklı (${kart.birim ?? 'birimsiz'}); kartta dönüşüm yoksa birleşmez` : ''}`.replace(/^ · /, '')
+            : metin === null ? 'Adını ya da stok kodunu yazın.' : a.isPending ? 'Aranıyor…' : kartlar.length === 0 ? 'Aktif kart bulunamadı.' : 'Listeden kartı seçin.'}
+          degistir={(v) => { setArama(v); setHedef(null); setUyari(null); }}
+          secildi={(x) => { const k = kartlar.find((y) => String(y.id) === x.deger); if (k) { setHedef(k); setArama(`${k.ad ?? k.kod} · ${k.kod}`); setUyari(null); } }}
+          secili={hedef ? `${hedef.ad ?? hedef.kod} · ${hedef.kod}` : null}
+          secenekler={kartlar.map((k) => ({ deger: String(k.id), baslik: k.ad ?? k.kod, alt: k.kod }))} />
+      </div>
       {uyari && <p role="alert">{uyari}</p>}
     </OnayPenceresi>
   );

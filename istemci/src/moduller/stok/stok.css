@@ -278,6 +278,8 @@
   background: var(--panel-solid); border: thin solid var(--edge2); border-radius: var(--yari-2); box-shadow: var(--shadow);
 }
 .tc-stok-secici-liste[hidden] { display: none; }
+/* 4596 M7: pencerede liste akışta durur; kayan pencere gövdesi mutlak konumlu listeyi kırpıyordu. */
+.tc-stok-pencere-secici .tc-stok-secici-liste { position: static; }
 /* 4463: Logo bölümü alanın dar sütununda değil, ızgara satırının tam genişliğinde; "Ekle"li satırda düğmenin de altında. */
 .tc-stok-secici-sarma { display: contents; }
 .tc-stok-secici-logo { grid-column: 1 / -1; min-inline-size: 0; }
