@@ -14,7 +14,7 @@ describe('4589 GKK formu Ortak Dosyalar: kayıt noktası açılamazsa (gerçek P
 
   test('dış catch: hata fırlatmaz, kaydedildi false, denetim eki boş', async () => {
     if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ayarları).');
-    const k = { id: 1, ad: 'ORN Kaliteci', islemler: ['kalite-merkezi.giris'] } as Kullanici;
+    const k = { id: 1, ad: 'ORN Kaliteci', islemler: ['kalite-merkezi.yaz'] } as Kullanici;
     const ekler: unknown[] = [];
     const sonuc = await ortam.vt.okumaTx((db) => gkkOrtakDosyayaYazmayiDene(db, k, 1, (s) => { ekler.push(...s); }));
     assert.deepEqual(sonuc, { kaydedildi: false });
