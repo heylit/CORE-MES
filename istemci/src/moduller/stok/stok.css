@@ -1164,7 +1164,7 @@ div.tc-stok-akis:has(> .tc-stok-hedef-karolari) { grid-template-columns: minmax(
 .tc-stok-hedef-karo span { font-size: var(--yazi-s); }
 .tc-stok-hedef-karo > .tc-simge { color: var(--hazard); }
 .tc-stok-hedef-karo:is([aria-expanded="true"], [aria-pressed="true"]) { background: var(--hazard); color: var(--on-hazard); }
-.tc-stok-hedef-karo:is([aria-expanded="true"], [aria-pressed="true"]) > .tc-simge { color: var(--on-hazard); }
+.tc-stok-hedef-karo:is([aria-expanded="true"], [aria-pressed="true"]) :is(.tc-simge, strong, span) { color: var(--on-hazard); }
 /* Dar sütunda (telefon ya da tablette iki sütunlu pencerenin sol yarısı) karolar alt alta, simge solda satır olur. */
 @container tc-stok-nereye (max-width: 479px) {
   .tc-stok-hedef-karolari { grid-template-columns: minmax(0, 1fr); }
