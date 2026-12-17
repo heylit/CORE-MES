@@ -32,7 +32,7 @@ const DURUM_TONU: Record<string, 'bilgi' | 'uyari' | 'tamam' | 'pasif' | 'hata'>
 };
 const oran = (n: number | null, kalem: number) => (n === null ? '' : `${String(n)}/${String(kalem)}`);
 const DEGER: Record<string, (s: TeklifSatiri) => string | number> = {
-  rfq: (s) => s.rfqNo ?? '', tarih: (s) => s.tarih ?? '', talep: (s) => s.talepNo, son: (s) => s.sonGun ?? '9999',
+  rfq: (s) => s.rfqNo ?? '', tarih: (s) => s.tarih ?? '', talep: (s) => s.talepNo, son: (s) => s.sonGun ?? '9999', durum: (s) => s.sonGun ?? '9999',
 };
 const varsayilanSira = (a: TeklifSatiri, b: TeklifSatiri) =>
   (b.gecenGun ?? -1) - (a.gecenGun ?? -1) || (a.sonGun ?? '9999').localeCompare(b.sonGun ?? '9999') || b.talepNo.localeCompare(a.talepNo);
@@ -40,6 +40,22 @@ const varsayilanSira = (a: TeklifSatiri, b: TeklifSatiri) =>
 // 4465: açılan talebin firma satırları ana tablonun sütunlarında (Siparişler'in kalem satırları gibi); `firma` varken hücre firmanın değerini yazar.
 type Satir = TeklifSatiri & { firma?: FirmaSatiri };
 const CEVAP: Record<FirmaSatiri['cevap'], [string, 'tamam' | 'bilgi' | 'uyari']> = { fiyat: ['Teklif verdi', 'tamam'], bekleniyor: ['Bekleniyor', 'bilgi'], gecti: ['Süresi geçti', 'uyari'], sorulmadi: ['Sorulmadı', 'uyari'] };
+const miktarMetni = (k: { miktar: number | null; birim: string }) => (k.miktar === null ? '–' : `${String(k.miktar)} ${k.birim}`.trim());
+const KALEM_GORUNEN = 2;
+// Karar verilmiş talepte seçilen ve siparişe geçen kalem oranı; karar yoksa boş.
+const secimMetni = (s: TeklifSatiri) => (s.secilen || s.sipariste ? `seçilen ${s.secilen ? oran(s.secilen, s.kalem) : '–'}, siparişte ${s.sipariste ? oran(s.sipariste, s.kalem) : '–'}` : '');
+// 4544 madde 5: kalem adı solda, miktar sağa hizalı; ilk iki kalem, kalanı sayıyla.
+function KalemOzeti({ kalemler, fiyat }: { kalemler: TeklifSatiri['kalemListesi']; fiyat: number | null }) {
+  if (!kalemler.length) return null;
+  const kalan = kalemler.length - KALEM_GORUNEN;
+  return (
+    <span className="sa-tl-kalemler">
+      {kalemler.slice(0, KALEM_GORUNEN).map((k, i) => <span key={i} className="sa-tl-kalem"><span className="sa-tl-kalem-ad" title={k.ad}>{k.ad}</span><span className="sa-tl-kalem-miktar">{miktarMetni(k)}</span></span>)}
+      {kalan > 0 && <small className="sa-tl-soluk">{`+${String(kalan)} kalem daha`}</small>}
+      {fiyat !== null && <span className="sa-tl-fiyat"><Rozet ton={fiyat === kalemler.length ? 'tamam' : 'uyari'} gorunum="cizgi">{`${oran(fiyat, kalemler.length)} kalem fiyatlı`}</Rozet></span>}
+    </span>
+  );
+}
 export function Teklifler() {
   const [durum, durumYaz] = useState<Durum>(DURUMLAR.some(([k]) => k === tekliflerSecimi.durum) ? tekliflerSecimi.durum as Durum : 'acik');
   const [ara, araYaz] = useState(tekliflerSecimi.ara);
@@ -67,32 +83,40 @@ export function Teklifler() {
       return (siralama.yon === 'azalan' ? -f : f) || varsayilanSira(a, b);
     });
 
+  const pdfAc = S.istekFormu ? (talepId: string, firmaId: string) => { belgeYaz({ talepId, firmaId }); } : null;
   const tumSutunlar: Sutun<TeklifSatiri>[] = [
-    // 1280 ilk ekranda Durum, kalem, fiyat, cevap ve Son gün görünür; Seçilen / siparişte sonda. Tedarikçiler sütunu yok (4465 b): firmalar açılan satırlarda.
+    // 4544: sabit sol sütun yok, tablo bütün kayar; her bilgi kendi sütununda, açılan firma satırı da aynı sütunları doldurur.
     {
-      anahtar: 'rfq', baslik: 'RFQ no', mono: true, sirala: true, sabit: 'sol', csv: (s) => s.rfqNo ?? '',
+      anahtar: 'rfq', baslik: 'RFQ no', suzgecsiz: true, mono: true, sirala: true, kirilmaz: true, csv: (s) => s.rfqNo ?? '',
       hucre: (s) => <span className="sa-ekran-govde sa-sp-kod"><span>{s.rfqNo ?? '–'}</span>{s.tarih && <small>{fmtDate(s.tarih)}</small>}</span>,
     },
-    { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, kartRozet: true, csv: (s) => s.durumAdi, hucre: (s) => <Rozet ton={DURUM_TONU[s.durum] ?? 'bilgi'}>{s.durumAdi}</Rozet> },
     {
-      anahtar: 'talep', baslik: 'Talep', sirala: true, kartta: true, csv: (s) => `${s.talepNo} ${s.talepAdi}`,
-      hucre: (s) => <span className="sa-ekran-govde"><span className="sa-sp-nowrap">{s.talepNo}</span><small>{s.talepAdi}</small></span>,
-    },
-    // 4451 madde 8: kalem sayısı ve fiyat alınan (fiyat girilen) kalem ayrı sütunlar.
-    { anahtar: 'kalem', baslik: 'Kalem', hizala: 'sag', kirilmaz: true, csv: (s) => s.kalem, hucre: (s) => String(s.kalem) },
-    ...(kilit ? [] : [{
-      anahtar: 'fiyat', baslik: 'Fiyat alınan', kirilmaz: true, kartta: true, csv: (s: TeklifSatiri) => oran(s.fiyatAlinan, s.kalem),
-      hucre: (s: TeklifSatiri) => (s.fiyatAlinan === null ? '–' : <Rozet ton={s.fiyatAlinan === s.kalem ? 'tamam' : 'uyari'} gorunum="cizgi">{`${oran(s.fiyatAlinan, s.kalem)} kalem`}</Rozet>),
-    }]),
-    { anahtar: 'cevap', baslik: 'Cevap', kirilmaz: true, kartta: true, csv: (s) => `${String(s.cevaplayan)}/${String(s.sorulan)} firma`, hucre: (s) => `${String(s.cevaplayan)}/${String(s.sorulan)} firma` },
-    {
-      anahtar: 'son', baslik: 'Son gün', sirala: true, kirilmaz: true, kartta: true, csv: (s) => s.sonGun ?? '',
-      hucre: (s) => (s.sonGun === null ? '–' : <span className="sa-ekran-govde"><span>{fmtDate(s.sonGun)}</span>{s.gecenGun !== null && <Rozet ton="uyari">{`${String(s.gecenGun)} gün geçti`}</Rozet>}</span>),
+      anahtar: 'talep', baslik: 'Talep', suzgecsiz: true, sirala: true, kartta: true, csv: (s) => `${s.talepNo} ${s.talepAdi}`,
+      hucre: (s) => <span className="sa-ekran-govde"><span className="sa-sp-nowrap">{s.talepNo}</span><small className="sa-tl-talep-adi" title={s.talepAdi}>{s.talepAdi}</small></span>,
     },
     {
-      anahtar: 'secilen', baslik: 'Seçilen / siparişte', kirilmaz: true, csv: (s) => `seçilen ${oran(s.secilen, s.kalem) || '–'}, siparişte ${oran(s.sipariste, s.kalem) || '–'}`,
-      hucre: (s) => <span className="sa-ekran-govde"><span>{s.secilen ? oran(s.secilen, s.kalem) : '–'}</span><small>{`siparişte ${s.sipariste ? oran(s.sipariste, s.kalem) : '–'}`}</small></span>,
-    },    // 4547: satırın sıradaki işi son sütunda, geniş ekranda sağda yapışık (Talepler gibi); satıra basmak da aynı adımı açar.
+      anahtar: 'tedarikci', baslik: 'Tedarikçi', kirilmaz: true, kartta: true, csv: (s) => `${String(s.cevaplayan)}/${String(s.sorulan)} firma`,
+      hucre: (s) => <span className="sa-ekran-govde"><span>{`${String(s.firmalar.length)} firma`}</span><small className="sa-tl-soluk">{`${String(s.cevaplayan)}/${String(s.sorulan)} teklif verdi`}</small></span>,
+    },
+    // 4544 madde 1: teklif talep formu kendi sütununda; ana satırda form firmaya özeldir, firma satırında açılır.
+    ...(pdfAc ? [{ anahtar: 'pdf', baslik: 'PDF', suzgecsiz: true, kirilmaz: true, kartta: true, csv: false as const, hucre: () => null }] : []),
+    {
+      // 4544: durum ile son gün tek sütunda (1280'de tablo kaymadan sığar); sipariş adımındaki seçim ve sipariş oranı da burada.
+      anahtar: 'durum', baslik: 'Durum ve son gün', sirala: true, kartRozet: true, csv: (s) => [s.durumAdi, s.sonGun && `son gün ${s.sonGun}`, secimMetni(s)].filter(Boolean).join(', '),
+      hucre: (s) => (
+        <span className="sa-ekran-govde">
+          <Rozet ton={DURUM_TONU[s.durum] ?? 'bilgi'}>{s.durumAdi}</Rozet>
+          {s.sonGun !== null && <small className="sa-tl-soluk">{`son gün ${fmtDate(s.sonGun)}`}</small>}
+          {s.gecenGun !== null && <small className="sa-tl-gecti">{`${String(s.gecenGun)} gün geçti`}</small>}
+          {secimMetni(s) && <small className="sa-tl-soluk">{secimMetni(s)}</small>}
+        </span>
+      ),
+    },
+    {
+      anahtar: 'kalem', baslik: 'Kalemler', suzgecsiz: true, kartta: true, csv: (s) => s.kalemListesi.map((k) => `${k.ad} ${miktarMetni(k)}`).join('; '),
+      hucre: (s) => <KalemOzeti kalemler={s.kalemListesi} fiyat={kilit ? null : s.fiyatAlinan} />,
+    },
+    // 4547: satırın sıradaki işi son sütunda, geniş ekranda sağda yapışık (Talepler gibi); satıra basmak da aynı adımı açar.
     islemSutunu<TeklifSatiri>((s) => [teklifIslemi(s)]),
   ];
   function teklifIslemi(s: TeklifSatiri): SatirIslemi | null {
@@ -104,23 +128,22 @@ export function Teklifler() {
     if (onayli) return yazar ? { etiket: 'Siparişe çevir', simge: 'cart', yap: () => { void git(eylemAdresi({ id: s.talepId }, 'siparis')); } } : null;
     return onaylar ? { etiket: 'Teklifi onayla', simge: 'check', yap: () => { void git(eylemAdresi({ id: s.talepId }, 'onay')); } } : null;
   }
-  const pdfAc = S.istekFormu ? (talepId: string, firmaId: string) => { belgeYaz({ talepId, firmaId }); } : null;
   const firmaHucresi: Record<string, (f: FirmaSatiri, s: TeklifSatiri) => ReactNode> = {
-    rfq: (f, s) => {
+    tedarikci: (f) => (
+      <span className="sa-ekran-govde">
+        <b className="sa-tl-firma-ad" title={f.ad}>{f.ad}</b>
+        <small className="sa-tl-soluk">{f.soruldu ? `soruldu ${fmtDate(f.soruldu)}` : f.cevap === 'sorulmadi' ? 'sorulmadı' : 'elle girildi'}</small>
+      </span>
+    ),
+    durum: (f) => <span className="sa-ekran-govde"><Rozet ton={CEVAP[f.cevap][1]}>{CEVAP[f.cevap][0]}</Rozet>{f.sonGun && <small className="sa-tl-soluk">{`son gün ${fmtDate(f.sonGun)}`}</small>}</span>,
+    kalem: (f, s) => (f.fiyatKalem === null ? null
+      : <span className="sa-ekran-govde"><span>{`${oran(f.fiyatKalem, s.kalem)} kalem fiyatlı`}</span>{f.teklifTarihi && <small className="sa-tl-soluk">{`teklif ${fmtDate(f.teklifTarihi)}`}</small>}</span>),
+    pdf: (f, s) => {
       const r = S.requests[s.talepId];
-      const formlu = pdfAc && r && formFirmalari(r).includes(f.firmaId);
-      return (
-        <span className="sa-tl-firma">
-          <b className="sa-tl-firma-ad" title={f.ad}>{f.ad}</b>
-          {formlu && <Dugme simge="file" aria-label={`${f.ad} teklif talep formu PDF`} title="Teklif talep formu (PDF)" onClick={(e) => { e.stopPropagation(); pdfAc(s.talepId, f.firmaId); }} />}
-        </span>
-      );
+      return pdfAc && r && formFirmalari(r).includes(f.firmaId)
+        ? <Dugme simge="file" aria-label={`${f.ad} teklif talep formu PDF`} title="Teklif talep formu (PDF)" onClick={(e) => { e.stopPropagation(); pdfAc(s.talepId, f.firmaId); }} />
+        : null;
     },
-    durum: (f) => <Rozet ton={CEVAP[f.cevap][1]}>{CEVAP[f.cevap][0]}</Rozet>,
-    talep: (f) => <small className="sa-tl-soluk">{f.soruldu ? `soruldu ${fmtDate(f.soruldu)}` : f.cevap === 'sorulmadi' ? 'sorulmadı' : 'elle girildi'}</small>,
-    fiyat: (f, s) => (f.fiyatKalem === null ? null : `${oran(f.fiyatKalem, s.kalem)} kalem`),
-    cevap: (f) => (f.teklifTarihi ? <small className="sa-tl-soluk">{`teklif ${fmtDate(f.teklifTarihi)}`}</small> : null),
-    son: (f) => (f.sonGun ? fmtDate(f.sonGun) : null),
   };
   const sutunlar: Sutun<Satir>[] = tumSutunlar.map((x) => ({ ...x, hucre: (r: Satir) => (r.firma ? (firmaHucresi[x.anahtar]?.(r.firma, r) ?? null) : x.hucre(r)) }));
   const altSatirlar = (s: Satir): Satir[] | null => (s.firma ? null : s.firmalar.map((f): Satir => ({ ...s, firma: f })));
