@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import type { AlimOrtami, AlimSatiri } from './kurallar.ts';
 import {
   gonderimZamaniMi, IS_ARALIKLARI_MS,
-  alimGrubu, alimKarari, onektenTip, operasyonKoduCoz,
+  alimGrubu, alimKarari, elleBagDenetimi, onektenTip, operasyonKoduCoz,
   aynaDurumu, aynaSatiriOku, aynaSiradakiIs, AYNA_SAYFA_GUN,
   hareketDurumu, hedefDurum, isEmriDurumuOku, yeniHareketler,
   acikSureler, eskiGonderimOku, numaraEslesmesi, numaraParametreleri, ESLESMEMIS_ILETISI, eskiBicimOzetMi, gonderimAdDenetimi, mevcutSureOku, servisSirasinaDiz, SIFIR_SURELER, SURE_PARAMETRELERI,
@@ -525,8 +525,8 @@ describe('SmartES’ten gelen bilgiler ve SmartES hesapları (SME-32, SME-33)', 
 
   test('hesap okuması: belgedeki parametreler, yalnız okuma metodu, saatte bir', () => {
     const simdi = new Date('2026-11-13T08:00:00Z');
-    assert.deepEqual(hesapParametreleri('oee', simdi), [['StartDatetime', new Date('2026-11-06T08:00:00Z')], ['EndDatetime', simdi], ['MachineIDs', '']]);
-    assert.deepEqual(hesapParametreleri('cevrim', simdi).map((p) => p[0]), ['StockNo', 'OperationCode', 'MachineCode', 'StartDatetime', 'EndDatetime', 'WorkStationCode']);
+    assert.deepEqual(hesapParametreleri('oee', simdi), [['StartDate', new Date('2026-11-06T08:00:00Z')], ['EndDate', simdi], ['MachineIDs', '']]);
+    assert.deepEqual(hesapParametreleri('cevrim', simdi).map((p) => p[0]), ['StockNo', 'OperationCode', 'MachineCode', 'StartDate', 'EndDate', 'WorkStationCode']);
     for (const t of HESAP_TURLERI) assert.equal(yasakMetotMu(HESAP_METOTLARI[t]), false, t);
     assert.equal(hesapOkunmaliMi(null, simdi), true);
     assert.equal(hesapOkunmaliMi({ sonDeneme: new Date(simdi.getTime() - 59 * DK) }, simdi), false);
@@ -843,5 +843,34 @@ describe('4531 D3: aynadan CORE emri eşleştirmesi', () => {
     assert.equal(alimKarari([satir(1, 'TRX10', { ham: { STOCK_NAME: ' orn  HALKA ' } })], kendi).tur, 'ac');
     assert.equal(alimKarari([satir(1, 'TRX10')], kendi).tur, 'ac');
     assert.equal(alimKarari([satir(1, 'TRX10', { ham: { STOCK_NAME: 'ORN mil' } })], ortam()).tur, 'ac');
+  });
+
+  test('4556: elle bağ kuralla bağlanamayan satırı seçilen adıma bağlar; fason/kontrol adımı, rotada olmayan, ikili ve ters sıralı bağ reddedilir, tip farkı uyarı', () => {
+    const rota = [{ opNo: 10, operasyonTipiId: 1, sira: 1 }, { opNo: 20, operasyonTipiId: 2, sira: 2 }, { opNo: 30, operasyonTipiId: 1, sira: 3 },
+      { opNo: 40, operasyonTipiId: 1, sira: 4, sayimsiz: true }];
+    const grup = [satir(1, 'TRX10'), satir(2, 'TRX20'), satir(3, 'TRX30')];
+    const o = ortam({ rota: () => rota });
+    // Kuralla: TRX30 üçüncü torna adımı bulamaz.
+    assert.deepEqual(eksikleri(alimKarari(grup, o)), { 1: [], 2: [], 3: ['rota-adimi'] });
+    // TRX20 freze adımına elle: TRX30 kalan tornaya düşer, emir açılır.
+    const k = alimKarari(grup, ortam({ rota: () => rota, elle: new Map([[2, 20]]) }));
+    assert.equal(k.tur, 'ac');
+    const baglar = k.tur === 'ac' ? k.adimlar : [];
+    assert.deepEqual([...baglar].sort((a, b) => a.smartesId - b.smartesId), [{ smartesId: 1, opNo: 10 }, { smartesId: 2, opNo: 20 }, { smartesId: 3, opNo: 30 }]);
+    const d = elleBagDenetimi(grup, [{ smartesId: 2, opNo: 20 }], rota, baglar, o.tip);
+    assert.ok('uyarilar' in d && d.uyarilar.length === 1, 'tip farkı uyarıyla geçer');
+    const hata = (elle: { smartesId: number; opNo: number }[], b: { smartesId: number; opNo: number }[] = elle) => {
+      const r = elleBagDenetimi(grup, elle, rota, b, o.tip);
+      return 'hata' in r ? r.hata : null;
+    };
+    assert.match(hata([{ smartesId: 9, opNo: 10 }]) ?? '', /bekleyen satırı değil/);
+    assert.match(hata([{ smartesId: 3, opNo: 99 }]) ?? '', /rotasında yok/);
+    assert.match(hata([{ smartesId: 3, opNo: 40 }]) ?? '', /fason ya da dış kontrol/);
+    assert.match(hata([{ smartesId: 2, opNo: 20 }, { smartesId: 3, opNo: 20 }]) ?? '', /birden çok SmartES satırı/);
+    assert.match(hata([{ smartesId: 3, opNo: 10 }, { smartesId: 3, opNo: 30 }]) ?? '', /birden çok adım/);
+    assert.match(hata([{ smartesId: 3, opNo: 20 }], [{ smartesId: 1, opNo: 10 }, { smartesId: 2, opNo: 30 }, { smartesId: 3, opNo: 20 }]) ?? '', /ilerlemiyor/);
+    // Fason adımı elle seçilse kural da bağlamaz.
+    const fason = alimKarari(grup, ortam({ rota: () => rota, elle: new Map([[3, 40]]) }));
+    assert.deepEqual(fason.tur === 'bekle' ? fason.eksikler.get(3) : fason.tur, ['rota-adimi']);
   });
 });

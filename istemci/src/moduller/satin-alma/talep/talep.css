@@ -399,3 +399,11 @@
 .sa-talep-logo-kimlik { display: flex; flex: 1 1 calc(var(--dokunma) * 3); flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .sa-talep-logo-kimlik small { color: var(--muted); font-size: var(--yazi-s); }
 .sa-talep-logo-eylem { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin-inline-start: auto; }
+
+/* 4557: fiyat onayı penceresinde kararın özeti; etiket solda, değer sağda. */
+.sa-fiyat-ozeti { display: grid; gap: var(--b-1); margin: 0; }
+.sa-fiyat-ozeti > div { display: grid; grid-template-columns: minmax(0, 12rem) 1fr; gap: var(--b-2); }
+.sa-fiyat-ozeti dt { color: var(--muted); }
+.sa-fiyat-ozeti dd { margin: 0; }
+/* 4557: İşlem sütunu iki düğmeyle genişleyince Kalemler sağ yapışık sütunun altına girmesin. */
+.sa-taleplerim [data-kaydir] td[data-sutun="kalem"] { min-inline-size: 16ch; }

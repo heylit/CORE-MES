@@ -1731,7 +1731,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.equal(son.durum, 200, JSON.stringify(son.govde));
   });
 
-  test('kart #1353 istasyon sepeti: getiren kişi, rotada sonraki farklı istasyon; emirsiz malzeme rota dışı; kutuda harita', async () => {
+  test('kart #1353 istasyon sepeti: getiren kişi, rotada sonraki farklı istasyon, aynı istasyondaki sonraki adım (4565); emirsiz malzeme rota dışı; kutuda harita', async () => {
     const ym = await kart('yarimamul');
     const [a, b] = [await istasyon(), await istasyon()];
     const tip = await o().sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ($1, 'Deneme tipi', 'TAL') RETURNING id", [`TS-${sira}`]);
@@ -1768,9 +1768,10 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.deepEqual([satir(ym, s10).miktar, satir(ym, s20).miktar], ['3.000', '1.000']);
     assert.equal(satir(ym, s10).getiren, 'Deneme operator', 'üreten kişi');
     assert.ok(satir(ym, s10).gelis);
-    assert.deepEqual([satir(ym, s10).sonraki?.istasyonId, satir(ym, s10).sonraki?.opNo], [b.id, 30], 'aynı istasyondaki OP 20 atlanır');
-    assert.match(satir(ym, s10).sonraki!.ad, /^Deneme istasyon/);
-    assert.equal(satir(ym, s20).sonraki?.istasyonId, b.id);
+    // 4565: OP 10'dan çıkan parçanın sonraki adımı aynı istasyondaki OP 20'dir; teslim istemez, sonraki istasyon önerilmez.
+    assert.deepEqual([satir(ym, s10).sonraki, satir(ym, s10).sonrakiYok, satir(ym, s10).sonrakiAdim], [null, 'ayni-istasyon', { opNo: 20, ad: 'OP 20' }]);
+    assert.deepEqual([satir(ym, s20).sonraki?.istasyonId, satir(ym, s20).sonraki?.opNo, satir(ym, s20).sonrakiYok], [b.id, 30, null]);
+    assert.match(satir(ym, s20).sonraki!.ad, /^Deneme istasyon/);
     assert.equal(satir(ym, s10).uretimEmriId, e);
     assert.equal(satir(h, null).getiren, 'Deneme kalite', 'teslim alan kişi');
     // Sepet süzgeci (soru 89): üretim sayımıyla giren "üretilen", başka yerden teslim alınan "teslim alınan".
@@ -1778,7 +1779,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.deepEqual([satir(h, null).sonraki, satir(h, null).sonrakiYok], [null, 'rota-disi']);
 
     // Sonraki istasyona tek dokunuş: sepet satırı olduğu gibi gönderilir.
-    const s = satir(ym, s10);
+    const s = satir(ym, s20);
     const t = await gonder('operator', { malzemeId: ym, miktar: s.miktar, partiId: s.partiId, statuId: s.statuId, kaynak: { istasyonId: a.id }, hedef: { istasyonId: s.sonraki!.istasyonId } });
     assert.equal(t.durum, 200, JSON.stringify(t.govde));
 

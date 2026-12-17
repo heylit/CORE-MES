@@ -30,7 +30,7 @@ function ciz(alabilir: boolean, liste: LogoAynaListesiCevabi = LISTE) {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 // 4540 (4): "CORE'a al" önce özet penceresini açar; gönderim pencerede onaylanınca gider.
 async function almayiOnayla(): Promise<void> {
-  fireEvent.click(await screen.findByRole('button', { name: "CORE'a al" }));
+  fireEvent.click(await screen.findByRole('button', { name: "Siparişi CORE'a al" }));
   const ozet = await screen.findByRole('dialog', { name: /^CORE'a al: Logo / });
   fireEvent.click(within(ozet).getByRole('button', { name: 'Satış siparişi aç' }));
 }
@@ -39,19 +39,19 @@ describe('4515 D3a "CORE\'a al"', () => {
   it('düğme yalnız alabilen kişide ve yalnız geçmiş satırda', async () => {
     ciz(false);
     await screen.findByText('ORN-1');
-    expect(screen.queryByRole('button', { name: "CORE'a al" })).toBeNull();
+    expect(screen.queryByRole('button', { name: "Siparişi CORE'a al" })).toBeNull();
     cleanup();
     ciz(true);
     await screen.findByText('ORN-1');
-    expect(screen.getAllByRole('button', { name: "CORE'a al" })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: "Siparişi CORE'a al" })).toHaveLength(1);
     const satirlar = screen.getAllByRole('row');
-    expect(within(satirlar.find((r) => within(r).queryByText('ORN-1') !== null)!).getByRole('button', { name: "CORE'a al" })).toBeTruthy();
+    expect(within(satirlar.find((r) => within(r).queryByText('ORN-1') !== null)!).getByRole('button', { name: "Siparişi CORE'a al" })).toBeTruthy();
   });
 
   it('önce özet penceresi: açılacak kayıt ve kalemler görünür, Vazgeç göndermez (4540)', async () => {
     ciz(true);
     const post = vi.spyOn(api, 'post');
-    fireEvent.click(await screen.findByRole('button', { name: "CORE'a al" }));
+    fireEvent.click(await screen.findByRole('button', { name: "Siparişi CORE'a al" }));
     const ozet = await screen.findByRole('dialog', { name: /^CORE'a al: Logo / });
     expect(within(ozet).getByText(/CORE'da satış siparişi açılır\. Logo'daki fişe yazılmaz/)).toBeTruthy();
     fireEvent.click(within(ozet).getByRole('button', { name: 'Vazgeç' }));
@@ -62,13 +62,13 @@ describe('4515 D3a "CORE\'a al"', () => {
   it('engelleyen kalem eksiğinde açma düğmesi kapalı; yalnız sevkli satır durdurmaz (4540 D4)', async () => {
     const kalem = (eksik: string | null) => ({ kod: 'ORN-K', ad: 'ORN mil', miktar: '4', birim: 'adet', birimFiyat: null, tutar: null, eksik });
     ciz(true, { ...LISTE, satirlar: [{ ...satir(1, true), satirlar: [kalem(null), kalem("CORE'da yok")] }] });
-    fireEvent.click(await screen.findByRole('button', { name: "CORE'a al" }));
+    fireEvent.click(await screen.findByRole('button', { name: "Siparişi CORE'a al" }));
     let ozet = await screen.findByRole('dialog', { name: /^CORE'a al: Logo / });
     expect(within(ozet).getByRole('alert').textContent).toContain('1 kalemde eksik var');
     expect((within(ozet).getByRole('button', { name: 'Satış siparişi aç' }) as HTMLButtonElement).disabled).toBe(true);
     cleanup();
     ciz(true, { ...LISTE, satirlar: [{ ...satir(1, true), satirlar: [kalem(null), kalem('Sevk edilmiş')] }] });
-    fireEvent.click(await screen.findByRole('button', { name: "CORE'a al" }));
+    fireEvent.click(await screen.findByRole('button', { name: "Siparişi CORE'a al" }));
     ozet = await screen.findByRole('dialog', { name: /^CORE'a al: Logo / });
     expect(within(ozet).queryByRole('alert')).toBeNull();
     expect(within(ozet).getByText('Sevk edilmiş, alınmaz')).toBeTruthy();
@@ -121,5 +121,29 @@ describe('4515 D3a "CORE\'a al"', () => {
     expect(olasiEslesme(new ApiHatasi(409, { kod: 'CAKISMA', mesaj: 'x' }))).toBeNull();
     expect(olasiEslesme(new ApiHatasi(400, { kod: 'DOGRULAMA', mesaj: 'x', ayrinti: { olasiEslesme: 'SS-1' } }))).toBeNull();
     expect(olasiEslesme(new Error('x'))).toBeNull();
+  });
+});
+
+// 4552/4553: firma sütunu Logo'daki adı yazar; CORE'da karşılığı yoksa "CORE'da yok" rozeti (eylemler ortak parçadan), varsa rozet yok.
+describe('4552 firma sütunu ve kalem satırları', () => {
+  it('Logo adı ve cari kodu görünür; CORE karşılığı olmayan satırda rozet', async () => {
+    ciz(true, { ...LISTE, satirlar: [{ ...satir(1, true), coreFirma: null }, { ...satir(2, false), firmaAdi: 'ORN Bagli', coreFirma: { id: 4, ad: 'ORN Bagli' } }] });
+    const tablo = await screen.findByRole('table');
+    const yok = within(tablo).getByText('ORN-1').closest('tr')!;
+    expect(within(yok).getByText('ORN Firma')).toBeTruthy();
+    expect(within(yok).getByText('Logo ORN-C-1')).toBeTruthy();
+    expect(within(yok).getByText("CORE'da yok")).toBeTruthy();
+    const var_ = within(tablo).getByText('ORN-2').closest('tr')!;
+    expect(within(var_).queryByText("CORE'da yok")).toBeNull();
+  });
+
+  it('teklifin kartsız kalemi almayı durdurmaz (tanım olur); kalem satırı açılınca görünür', async () => {
+    const k = { kod: 'ORN-K-1', ad: 'ORN kalem', miktar: '2', birim: 'adet', birimFiyat: '5', tutar: '10', eksik: "CORE'da yok, tanım olur" };
+    ciz(true, { ...LISTE, satirlar: [{ ...satir(1, true), satirlar: [k] }] });
+    fireEvent.click(await screen.findByRole('button', { name: /^Aç: ORN-1/ }));
+    expect(screen.getByText("CORE'da yok, tanım olur")).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: "Siparişi CORE'a al" }));
+    const ozet = await screen.findByRole('dialog', { name: /^CORE'a al: Logo / });
+    expect((within(ozet).getByRole('button', { name: 'Satış siparişi aç' }) as HTMLButtonElement).disabled).toBe(false);
   });
 });

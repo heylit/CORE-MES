@@ -4,6 +4,7 @@ import type { LogoEslestirCevabi, LogoSeciciAramaCevabi } from '#paylasilan/sozl
 import type { LogoMalzemeEkleCevabi } from '#paylasilan/sozlesme/logo.ts';
 import { Bant, Dugme, KayitSecici, Pencere, useBildirim, type SecimKaydi } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { tekrarKorumaliGonder } from '../../ortak/veri/istek-kimligi.ts';
 import { useTekGonderim } from '../../ortak/veri/korumali-komut.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { LogoAlmaPenceresi } from './LogoSecimBolumu.tsx';
@@ -19,7 +20,7 @@ async function logoKartiBul(kod: string): Promise<LogoKarti> {
   if (c.durum !== 'tamam') throw new Error(c.ileti ?? 'Logo\'ya ulaşılamadı.');
   const k = c.kartlar.find((x) => x.kod === kod);
   if (k === undefined) throw new Error(`Logo'da ${kod} kodlu kart bulunamadı.`);
-  await api.post<LogoMalzemeEkleCevabi>('/logo-gecisi/malzeme-ekle', { kartlar: [k.logoKayitNo] });
+  await tekrarKorumaliGonder((deneme) => api.post<LogoMalzemeEkleCevabi>('/logo-gecisi/malzeme-ekle', { kartlar: [k.logoKayitNo] }, deneme));
   return k;
 }
 
@@ -43,7 +44,7 @@ export function LogoKalemEylemleri({ kod, bitti }: { kod: string; bitti?: () => 
   };
   return (
     <span className="tc-mk-kalem-eylem">
-      <Dugme simge="download" aria-label={`${kod} CORE'a al`} yukleniyor={hazirlanan === 'al'} disabled={hazirlanan !== null} onClick={() => { void hazirla('al'); }}>CORE'a al</Dugme>
+      <Dugme simge="download" aria-label={`${kod} CORE'a al`} yukleniyor={hazirlanan === 'al'} disabled={hazirlanan !== null} onClick={() => { void hazirla('al'); }}>Kartı CORE'a al</Dugme>
       <Dugme simge="target" aria-label={`${kod} eşleştir`} yukleniyor={hazirlanan === 'eslestir'} disabled={hazirlanan !== null} onClick={() => { void hazirla('eslestir'); }}>Eşleştir</Dugme>
       {alinan && <LogoAlmaPenceresi satir={alinan} kapat={() => alinanYaz(null)} alindiSonra={bitti} />}
       {eslenen && <EslestirPenceresi kart={eslenen} kapat={() => eslenenYaz(null)} bitti={bitti} />}

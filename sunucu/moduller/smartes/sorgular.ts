@@ -1611,14 +1611,16 @@ export async function aynaSilinenleriKapat(db: Db, tamBaslangic: Date, alt: Date
 
 // Bekleyen satırı olan grupların bütün satırları (silinmiş dahil; karar kuralı ayıklar). Grup takip numarası, yoksa iş emri numarası.
 const alimGrubu = (t: string): string => `coalesce(nullif(btrim(${t}takip_no), ''), btrim(${t}smartes_no))`;
-export async function alimSatirlari(db: Db, grupSiniri: number): Promise<(AlimSatiri & { grup: string })[]> {
+// 4556: grup bir kez: tek grubun satırları ($2) ya da bekleyen ilk N grup ($1).
+export async function alimSatirlari(db: Db, grupSiniri: number, tekGrup: string | null = null): Promise<(AlimSatiri & { grup: string })[]> {
   const r = await db.sorgu<Omit<AlimSatiri, 'smartesId' | 'adet'> & { smartesId: string; adet: string | null; grup: string }>(
-    `WITH g AS (SELECT DISTINCT ${alimGrubu('')} AS grup FROM smartes_is_emri WHERE durum = 'bekliyor' AND NOT silindi ORDER BY 1 LIMIT $1)
+    `WITH g AS (SELECT DISTINCT ${alimGrubu('')} AS grup FROM smartes_is_emri
+                 WHERE ($2::text IS NULL AND durum = 'bekliyor' AND NOT silindi) OR ${alimGrubu('')} = $2 ORDER BY 1 LIMIT $1)
      SELECT e.smartes_id::text AS "smartesId", e.smartes_no AS no, e.takip_no AS "takipNo", e.stok, e.operasyon, e.adet::text AS adet, e.termin,
             e.pasif, e.bitti, e.silindi, e.durum, e.ham, ${alimGrubu('e.')} AS grup
        FROM smartes_is_emri e JOIN g ON g.grup = ${alimGrubu('e.')}
       ORDER BY grup, e.smartes_id`,
-    [grupSiniri],
+    [grupSiniri, tekGrup],
   );
   return r.map((x) => ({ ...x, smartesId: Number(x.smartesId), adet: x.adet === null ? null : Number(x.adet) }));
 }
@@ -1644,9 +1646,43 @@ export async function alindiYaz(db: Db, adimlar: ReadonlyMap<number, number>): P
   );
 }
 
+// 4531 D3c2: tabanı emre yazılacak alınmış satırlar ve aynı grubun öbür satırları (j'nin devri öncülün tabanını ister); kimlik verilirse
+// yalnız onlar (açılan emrin satırları, alındı yazılmadan önce). Emir gruplaması uretim-emirleri bağıyla serviste yapılır.
+export async function tabanSatirlari(db: Db, smartesIdleri: readonly number[] | null = null): Promise<{ smartesId: number; adimId: number; taban: number; uretilen: number | null; bitti: boolean; isEmriTarihi: string | null; yazildi: boolean }[]> {
+  const r = await db.sorgu<{ smartesId: string; adimId: number; taban: string; uretilen: string | null; bitti: boolean; isEmriTarihi: string | null; yazildi: boolean }>(
+    `SELECT smartes_id::text AS "smartesId", adim_id AS "adimId", taban_uretilen::text AS taban, uretilen::text AS uretilen, bitti,
+            to_char(is_emri_tarihi AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "isEmriTarihi", taban_yazilan IS NOT NULL AS yazildi
+       FROM smartes_is_emri
+      WHERE ${smartesIdleri === null
+    ? `durum = 'alindi' AND adim_id IS NOT NULL
+        AND ${alimGrubu('')} IN (SELECT ${alimGrubu('')} FROM smartes_is_emri WHERE durum = 'alindi' AND adim_id IS NOT NULL AND taban_yazilan IS NULL)`
+    : 'smartes_id = ANY($1::bigint[])'}
+      ORDER BY smartes_id`, smartesIdleri === null ? [] : [smartesIdleri]);
+  return r.map((x) => ({ ...x, smartesId: Number(x.smartesId), taban: Number(x.taban), uretilen: x.uretilen === null ? null : Number(x.uretilen) }));
+}
+
+export async function tabanYazildi(db: Db, smartesIdleri: readonly number[]): Promise<void> {
+  if (smartesIdleri.length === 0) return;
+  await db.sorgu(`UPDATE smartes_is_emri SET taban_yazilan = taban_uretilen WHERE smartes_id = ANY($1::bigint[]) AND taban_yazilan IS NULL`, [smartesIdleri]);
+}
+
 // 4531 D3c: alınmış satırların bağlı adımları; adımı silinmiş (deneme temizliği) satır bağ-koptu eksiğiyle görünür.
 export async function alinanSatirlar(db: Db): Promise<{ smartesId: number; adimId: number | null; eksikler: string[] }[]> {
   const r = await db.sorgu<{ smartesId: string; adimId: number | null; eksikler: string[] }>(
     `SELECT smartes_id::text AS "smartesId", adim_id AS "adimId", eksikler FROM smartes_is_emri WHERE durum = 'alindi' ORDER BY smartes_id`);
   return r.map((x) => ({ ...x, smartesId: Number(x.smartesId) }));
+}
+
+// 4556: "SmartES'te eksik" sekmesinin sayısı: bekleyen satırı olan, alınmış ya da CORE'un gönderdiği satır taşımayan grup.
+export async function eksikGrupSay(db: Db): Promise<number> {
+  return (await db.tek<{ n: number }>(
+    `SELECT count(*)::int AS n FROM (SELECT ${alimGrubu('')} FROM smartes_is_emri GROUP BY 1
+       HAVING bool_or(durum = 'bekliyor' AND NOT silindi AND NOT pasif AND NOT bitti) AND NOT bool_or(durum IN ('alindi', 'core'))) g`))?.n ?? 0;
+}
+// Sekmenin satırları için ek alanlar (alım satırında yok): istasyon, makine, üretilen, aynadaki eksikler.
+export async function eksikSatirAyrintilari(db: Db, smartesIdleri: readonly number[]): Promise<Map<number, { istasyon: string | null; makine: string | null; uretilen: number | null; eksikler: string[] }>> {
+  if (smartesIdleri.length === 0) return new Map();
+  const r = await db.sorgu<{ id: string; istasyon: string | null; makine: string | null; uretilen: string | null; eksikler: string[] }>(
+    'SELECT smartes_id::text AS id, istasyon, makine, uretilen::text AS uretilen, eksikler FROM smartes_is_emri WHERE smartes_id = ANY($1::bigint[])', [smartesIdleri]);
+  return new Map(r.map((x) => [Number(x.id), { istasyon: x.istasyon, makine: x.makine, uretilen: x.uretilen === null ? null : Number(x.uretilen), eksikler: x.eksikler }]));
 }

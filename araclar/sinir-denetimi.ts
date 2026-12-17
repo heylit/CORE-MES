@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 export interface Ihlal {
   dosya: string;
   satir: number;
-  kural: 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h' | 'i' | 'j' | 'k';
+  kural: 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h' | 'i' | 'j' | 'k' | 'n';
   mesaj: string;
 }
 
@@ -472,6 +472,147 @@ export function katIhlalleri(dosyalar: readonly KaynakDosya[], kenarlar: readonl
   return ihlaller;
 }
 
+// Kural n (4554): tekrar korumalı uç istek kimliği başlığı olmadan "Bu komut istek kimliği ister." der. İstemcide bu uçlara
+// giden api.post/put/sil çağrısı kimlik seçeneği taşımalıdır (useKorumaliKomut ya da tekrarKorumaliGonder'in `deneme`si).
+// Sezgisel: uç listesi uclar.ts'teki uc({...}) metninden, çağrı yolu yalnız dizge ya da şablon dizgeden okunur. Yakalanmayanlar:
+// değişkenle verilen yol, takma adlı api, doğrudan fetch, yolu değişkende tutan uç tanımı. ucCagrisi tipten korunur, taranmaz.
+export interface KorumaliUc { yontem: string; yol: string; parcalar: string[] }
+
+const UC_TANIMI = /\buc\s*\(\s*\{/g;
+const API_YAZMA = /\bapi\s*\.\s*(post|put|patch|delete|sil)\b/g;
+const KIMLIK_SIRASI: Readonly<Record<string, number>> = { post: 2, put: 2, patch: 2, delete: 1, sil: 1 };
+const YONTEM: Readonly<Record<string, string>> = { post: 'POST', put: 'PUT', patch: 'PATCH', delete: 'DELETE', sil: 'DELETE' };
+
+function dizgeSonu(metin: string, i: number): number {
+  const tirnak = metin[i];
+  for (let j = i + 1; j < metin.length; j++) {
+    if (metin[j] === '\\') j++;
+    else if (metin[j] === tirnak || metin[j] === '\n') return j + 1;
+  }
+  return metin.length;
+}
+
+// acilis '(' konumu. Argümanlar parantez, köşeli ve süslü dengeyle ayrılır; dizge, şablon ve yorum içi sayılmaz.
+export function argumanlariAyir(metin: string, acilis: number): string[] | null {
+  const liste: string[] = [];
+  const yigin: string[] = [];
+  let bas = acilis + 1;
+  let i = acilis + 1;
+  while (i < metin.length) {
+    const c = metin[i];
+    if (yigin.at(-1) === '`') {
+      if (c === '\\') i += 2;
+      else if (c === '`') { yigin.pop(); i++; }
+      else if (c === '$' && metin[i + 1] === '{') { yigin.push('}'); i += 2; }
+      else i++;
+      continue;
+    }
+    if (c === '"' || c === "'") { i = dizgeSonu(metin, i); continue; }
+    if (c === '/' && metin[i + 1] === '/') { const s = metin.indexOf('\n', i); if (s < 0) return null; i = s; continue; }
+    if (c === '/' && metin[i + 1] === '*') { const s = metin.indexOf('*/', i + 2); if (s < 0) return null; i = s + 2; continue; }
+    if (c === '`') yigin.push('`');
+    else if (c === '(') yigin.push(')');
+    else if (c === '[') yigin.push(']');
+    else if (c === '{') yigin.push('}');
+    else if (c === ')' || c === ']' || c === '}') {
+      if (yigin.length === 0) {
+        if (c !== ')') return null;
+        liste.push(metin.slice(bas, i));
+        const temiz = liste.map((a) => a.trim());
+        if (temiz.at(-1) === '') temiz.pop();
+        return temiz;
+      }
+      if (yigin.pop() !== c) return null;
+    } else if (c === ',' && yigin.length === 0) {
+      liste.push(metin.slice(bas, i));
+      bas = i + 1;
+    }
+    i++;
+  }
+  return null;
+}
+
+const satirNo = (metin: string, konum: number): number => metin.slice(0, konum).split('\n').length;
+const yolParcalari = (yol: string): string[] => yol.split('?')[0]!.split('/').filter((p) => p !== '');
+
+export function korumaliUclariBul(dosyalar: readonly KaynakDosya[]): KorumaliUc[] {
+  const uclar: KorumaliUc[] = [];
+  for (const { dosya, icerik } of dosyalar) {
+    if (!/^sunucu\/moduller\/[^/]+\/uclar\.ts$/.test(dosya)) continue;
+    for (const e of icerik.matchAll(UC_TANIMI)) {
+      const govde = argumanlariAyir(icerik, e.index + e[0].indexOf('('))?.[0];
+      if (govde === undefined || !/\btekrarKorumali\s*:\s*true\b/.test(govde)) continue;
+      const yontem = /\byontem\s*:\s*['"](\w+)['"]/.exec(govde)?.[1];
+      const ham = /\byol\s*:\s*(['"`])([^'"`]*)\1/.exec(govde)?.[2];
+      // Şablondaki '${AD}': aynı dosyada dizge sabitiyse değeri, değilse (döngü değişkeni) her parçaya uyan ':param'.
+      const yol = ham?.replace(/\$\{(\w+)\}/g, (_t, ad: string) => new RegExp(`\\bconst\\s+${ad}\\s*=\\s*'([^']*)'`).exec(icerik)?.[1] ?? `:${ad}`);
+      if (yontem !== undefined && yol?.startsWith('/') === true && !yol.includes('${')) uclar.push({ yontem, yol, parcalar: yolParcalari(yol) });
+    }
+  }
+  return uclar;
+}
+
+// Çağrının yolu: yalnız tek parça dizge ya da şablon dizge. ':param' her parçaya uyar; parça içindeki '${…}' bir ya da daha çok karaktere.
+export function cagriYolu(arguman: string): string[] | null {
+  const a = arguman.trim();
+  const tirnak = a[0];
+  if ((tirnak !== "'" && tirnak !== '"' && tirnak !== '`') || a.at(-1) !== tirnak || a.length < 2) return null;
+  const ic = a.slice(1, -1);
+  if (tirnak !== '`' && ic.includes(tirnak)) return null;
+  if (tirnak === '`' && /(?<!\\)`/.test(ic)) return null;
+  // Başı değişken olan yol ('${YOL}/…') kaç parça olduğunu söylemez; eşlenmez.
+  if (!ic.startsWith('/')) return null;
+  return yolParcalari(ic.replace(/\$\{[^}]*\}/g, '\u0000'));
+}
+
+function parcaUyar(sunucu: string, istemci: string): boolean {
+  if (sunucu.startsWith(':')) return true;
+  // Bütünü değişken parça ('/${ad}') yalnız ':param'a uyar: eylem adı değişkense hangi uca gittiği bilinmez, eşlenmez.
+  if (istemci === '\u0000') return false;
+  if (!istemci.includes('\u0000')) return sunucu === istemci;
+  const desen = istemci.split('\u0000').map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.+');
+  return new RegExp(`^${desen}$`).test(sunucu);
+}
+
+const ucaUyar = (uc: KorumaliUc, yontem: string, parcalar: readonly string[]): boolean =>
+  uc.yontem === yontem && uc.parcalar.length === parcalar.length && uc.parcalar.every((p, i) => parcaUyar(p, parcalar[i]!));
+
+function kimlikTasir(arguman: string | undefined): boolean {
+  if (arguman === undefined || arguman === 'undefined') return false;
+  if (!arguman.startsWith('{')) return true;
+  return /\bistekKimligi\b|\.\.\./.test(arguman);
+}
+
+export function istekKimligiIhlalleri(dosya: string, icerik: string, uclar: readonly KorumaliUc[]): Ihlal[] {
+  if (!altinda(dosya, 'istemci/src') || testKenariMi(dosya) || uclar.length === 0) return [];
+  const ihlaller: Ihlal[] = [];
+  for (const e of icerik.matchAll(API_YAZMA)) {
+    const ad = e[1]!;
+    let i = e.index + e[0].length;
+    while (/\s/.test(icerik[i] ?? '')) i++;
+    if (icerik[i] === '<') {
+      let derinlik = 0;
+      for (; i < icerik.length; i++) {
+        if (icerik[i] === '<') derinlik++;
+        else if (icerik[i] === '>' && icerik[i - 1] !== '=' && --derinlik === 0) { i++; break; }
+      }
+      while (/\s/.test(icerik[i] ?? '')) i++;
+    }
+    if (icerik[i] !== '(') continue;
+    const argumanlar = argumanlariAyir(icerik, i);
+    const parcalar = argumanlar?.[0] === undefined ? null : cagriYolu(argumanlar[0]);
+    if (argumanlar === null || parcalar === null) continue;
+    const yontem = YONTEM[ad]!;
+    const uc = uclar.find((u) => ucaUyar(u, yontem, parcalar));
+    if (uc === undefined || kimlikTasir(argumanlar[KIMLIK_SIRASI[ad]!])) continue;
+    ihlaller.push({
+      dosya, satir: satirNo(icerik, e.index), kural: 'n',
+      mesaj: `korumalı uç istek kimliği ister: ${uc.yontem} ${uc.yol} (useKorumaliKomut ya da tekrarKorumaliGonder)`,
+    });
+  }
+  return ihlaller;
+}
+
 export const ihlalSatiri = (i: Ihlal): string => `${i.dosya}:${i.satir} [kural ${i.kural}] ${i.mesaj}`;
 
 export async function dosyalariTopla(kok: string, goreli: string): Promise<string[]> {
@@ -503,9 +644,13 @@ export async function depoyuDenetle(kok: string): Promise<{ dosyaSayisi: number;
   }
   const kenarlar = modulKenarlari(dosyalar);
   const donguler = donguleriBul(kenarlar);
+  const korumali = korumaliUclariBul(dosyalar);
   return {
     dosyaSayisi: dosyalar.length,
-    ihlaller: [...ihlaller, ...donguler.map(donguIhlali), ...katIhlalleri(dosyalar, kenarlar)],
+    ihlaller: [
+      ...ihlaller, ...dosyalar.flatMap((d) => istekKimligiIhlalleri(d.dosya, d.icerik, korumali)),
+      ...donguler.map(donguIhlali), ...katIhlalleri(dosyalar, kenarlar),
+    ],
     donguler,
   };
 }

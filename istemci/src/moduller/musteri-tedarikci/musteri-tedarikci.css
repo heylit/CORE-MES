@@ -142,3 +142,5 @@ tr:has(.tc-mt-ad[data-secili]) > td { background: var(--secili-zemin); color: va
 
 /* 4524 D1: tedarikçi sütunları gelince ad harf harf kırılmasın (anywhere en dar genişliği tek harfe indirir; break-word sözcükte kırar). */
 .tc-mt-ek-sutunlu .tc-mt-ad { overflow-wrap: break-word; }
+/* 4552: Logo'dan gelen belge satırında cari için CORE'a al ve Eşleştir; dar hücrede alt satıra iner. */
+.tc-mt-cari-eylem { display: inline-flex; flex-wrap: wrap; gap: var(--b-1); }

@@ -150,6 +150,8 @@ describe('4422 D4: Logo satış teklifi otomatik alma, sahte köprüyle (gerçek
     const a = await ayna(401);
     assert.equal(a?.durum, 'alindi', JSON.stringify(a));
     assert.equal(a.donem, 1, 'firma tablosu: dönem sabit');
+    // 4552: kartsız kalem teklifi durdurmadı ama listede "kart yok" bilgisini taşır (satırdan CORE'a alınabilsin).
+    assert.deepEqual(a.satirlar.map((k) => k.eksik), [null, SATIS_TEKLIFI_ILETILERI.kartYokTanim]);
     const t = await ortam.sahip.tek<{ durum: string; firma: number; olusturan: number }>(
       'SELECT durum, firma_id AS firma, olusturan_id AS olusturan FROM siparisler_teklif WHERE id = $1', [a.core_id]);
     assert.deepEqual([t?.durum, t?.olusturan], ['verildi', acanId]);

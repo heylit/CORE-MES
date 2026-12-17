@@ -51,9 +51,9 @@ describe('4515 D6a Talepler: "Logo\'da eksik" sekmesi', () => {
     const tablo = await screen.findByRole('table', { name: /CORE'a alınamayan talepler/ });
     expect(await within(tablo).findByText('ORN-LT-502')).toBeTruthy();
     expect(screen.queryByText('ORN-ST-1')).toBeNull();
-    expect(within(tablo).getAllByRole('button', { name: "CORE'a al" })).toHaveLength(1);
+    expect(within(tablo).getAllByRole('button', { name: "Talebi CORE'a al" })).toHaveLength(1);
     const once = listeOkumasi(istenen);
-    fireEvent.click(within(tablo).getByRole('button', { name: "CORE'a al" }));
+    fireEvent.click(within(tablo).getByRole('button', { name: "Talebi CORE'a al" }));
     // 4540 (4): önce özet; onaylanınca taslak talep açılır.
     const ozet = await screen.findByRole('dialog', { name: /^CORE'a al: Logo / });
     expect(within(ozet).getByText(/CORE'da taslak talep açılır/)).toBeTruthy();
@@ -71,7 +71,7 @@ describe('4515 D6a Talepler: "Logo\'da eksik" sekmesi', () => {
     fireEvent.click(await screen.findByRole('tab', { name: "Logo'da eksik (2)" }, { timeout: 5000 }));
     const tablo = await screen.findByRole('table', { name: /CORE'a alınamayan talepler/ });
     expect(await within(tablo).findByText('ORN-LT-990')).toBeTruthy();
-    expect(within(tablo).queryByRole('button', { name: "CORE'a al" })).toBeNull();
+    expect(within(tablo).queryByRole('button', { name: "Talebi CORE'a al" })).toBeNull();
     cleanup();
     ciz(['satin-alma.oku'], { ...SERIT, durum: 'kapali', alinamayanSayisi: 0, alinamayanlar: [] });
     await screen.findByRole('button', { name: /^Logo senkronu/ }, { timeout: 5000 });

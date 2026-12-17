@@ -933,6 +933,8 @@ export const logoAynaKalemi = z.object({
   birim: z.string().nullable(),
   birimFiyat: ondalikMetinSemasi.nullable(),
   tutar: ondalikMetinSemasi.nullable(),
+  // 4552: Logo satır açıklaması; okunmayan türde ve eski kayıtta yok.
+  aciklama: z.string().nullable().optional(),
   // Kalem CORE'da yoksa nedeni (kartı açınca sonraki turda alınır).
   eksik: z.string().nullable(),
 });
@@ -975,6 +977,8 @@ export const logoAynaListesiCevabi = z.object({
     gecmis: z.boolean(),
     // 4540 (1): Logo belgesinin proje kodu ve talebi açan (Logo kullanıcısı); içerik okunmamış geçmiş fişte icerikVar false, kalemler boş.
     projeKodu: z.string().nullable().optional(), talepEden: z.string().nullable().optional(), icerikVar: z.boolean().optional(),
+    // 4552: Logo carisinin bağlı olduğu CORE firması (şimdiki bağ); null: CORE'da yok. firmaAdi Logo'daki addır.
+    coreFirma: z.object({ id: z.number().int().positive(), ad: z.string() }).nullable().optional(),
   })),
   toplam: z.number().int().nonnegative(),
   sayfa: z.number().int().positive(),

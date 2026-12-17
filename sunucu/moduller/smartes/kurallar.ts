@@ -253,8 +253,9 @@ export function smartesMakineleri(satirlar: readonly TabloSatiri[]): AktifMakine
   return sonuc;
 }
 
+// 4566: adlar canlı WSDL'den (belgede StartDatetime yazılıydı; canlı servis StartDateTime bekler).
 export const alarmParametreleri = (makineId: number, p: { bas: Date; son: Date }): Parametreler => [
-  ['MachineID', makineId], ['StartDatetime', p.bas], ['EndDatetime', p.son],
+  ['MachineID', makineId], ['StartDateTime', p.bas], ['EndDateTime', p.son],
 ];
 
 export const alarmSatiri = (s: TabloSatiri, m: AktifMakine): TabloSatiri => ({
@@ -271,11 +272,10 @@ export const OKUMA_METOTLARI: Readonly<Record<OkumaKaynagi, string>> = {
 };
 
 // Filtre "All": işaret durumuna güvenilmez, tekillik TMI'dedir (brief tuzak 14: yanlış yazılan filtre sessizce All olur).
-// Duruş metodunun parametre adları belgede büyük harfli ve alt çizgilidir (md. 91); süren duruş da gelir, bitişi sonraki okumada güncellenir.
+// Duruş metodunun adları canlı WSDL'den (4566; belgedeki büyük harfli adlar ve istasyon/makine süzgeci serviste yok). Süren duruş da
+// gelir, bitişi sonraki okumada güncellenir.
 export function okumaParametreleri(kaynak: Exclude<OkumaKaynagi, 'alarm'>, p: { bas: Date; son: Date }): Parametreler {
-  if (kaynak === 'durus') {
-    return [['START_DATETIME', p.bas], ['END_DATETIME', p.son], ['WORKSTATION_CODE', ''], ['MACHINE_CODE', ''], ['INCLUDE_ACTIVES', true]];
-  }
+  if (kaynak === 'durus') return [['StartDatetime', p.bas], ['EndDatetime', p.son], ['IncludeActives', true]];
   return [
     ['StartDatetime', p.bas], ['EndDatetime', p.son], ['IncludeActives', true], ['WorkorderNo', ''], ['TrackingNo', ''], ['ErpID', ''],
     ['WorkstationCode', ''], ['OperationCode', ''], ['MachineCode', ''], ['StockNo', ''], ['WorkorderStatusFilter', 'All'],
@@ -1492,7 +1492,8 @@ export function hamAlanlari(ham: Record<string, unknown>): { ad: string; deger: 
 }
 
 /* ---------------- SmartES'in kendi hesapları (SME-33): OEE raporu ve parça çevrim süresi ---------------- */
-// OEEReport (md. 61) ve PartsCycleTimesList (md. 50): parametre ve alan adları servis belgesinden; canlı WSDL'de doğrulanmadı. İkisi de yalnız okur.
+// OEEReport (md. 61) ve PartsCycleTimesList (md. 50): parametre adları canlı WSDL'den (4566: StartDate, EndDate); cevap alan adları
+// belgeden, canlıda doğrulanmadı. İkisi de yalnız okur.
 
 export const HESAP_TURLERI = ['oee', 'cevrim'] as const;
 export type HesapTuru = (typeof HESAP_TURLERI)[number];
@@ -1508,8 +1509,8 @@ export function hesapParametreleri(tur: HesapTuru, simdi: Date): Parametreler {
   const gun = tur === 'oee' ? OEE_PENCERESI_GUN : CEVRIM_PENCERESI_GUN;
   const bas = new Date(simdi.getTime() - gun * 86_400_000);
   return tur === 'oee'
-    ? [['StartDatetime', bas], ['EndDatetime', simdi], ['MachineIDs', '']]
-    : [['StockNo', ''], ['OperationCode', ''], ['MachineCode', ''], ['StartDatetime', bas], ['EndDatetime', simdi], ['WorkStationCode', '']];
+    ? [['StartDate', bas], ['EndDate', simdi], ['MachineIDs', '']]
+    : [['StockNo', ''], ['OperationCode', ''], ['MachineCode', ''], ['StartDate', bas], ['EndDate', simdi], ['WorkStationCode', '']];
 }
 
 export const hesapOkunmaliMi = (iz: { sonDeneme: Date } | null, simdi: Date): boolean =>
@@ -1724,31 +1725,39 @@ export interface ParametreFarki {
 
 type WsdlParametreleri = ReadonlyMap<string, readonly { ad: string; zorunlu: boolean }[]>;
 
-// Yalnız WSDL'de parametre şeması bulunan metotlar karşılaştırılır. Üç fark türü: harfi farklı ad, serviste hiç olmayan ad, servisin
-// beklediği (zorunlu) ama kodun göndermediği ad.
-export function parametreFarklari(wsdl: WsdlParametreleri): { karsilastirilan: number; farklar: ParametreFarki[] } {
+export interface ParametreKarsilastirmasi {
+  karsilastirilan: number;
+  farklar: ParametreFarki[];
+  // Çalışırken parametreAdlariniUydur ile servisin adına çevrilen ad: fark değil, bilgi.
+  bilgiler: ParametreFarki[];
+  // İsteğe bağlı akışta kodun göndermediği servis alanları: satır yazılmaz, metot başına sayı.
+  gonderilmeyen: Map<string, number>;
+}
+
+// 4566: çalışırken gidecek adlar karşılaştırılır (okumaCagrisi'ndaki uydurmadan sonra kalan). Fark: serviste karşılığı olmayan ad, gerekli
+// metotta gönderilmeyen zorunlu ad. Harf ya da alt çizgi farkıyla çevrilen ad bilgidir. İsteğe bağlı akışta gönderilmeyen servis alanı
+// fark sayılmaz (ASMX değer tipleri minOccurs 1 görünür; gönderilmeyen alan servisin varsayılanını alır), yalnız sayısı yazılır.
+export function parametreFarklari(wsdl: WsdlParametreleri): ParametreKarsilastirmasi {
   const farklar: ParametreFarki[] = [];
+  const bilgiler: ParametreFarki[] = [];
+  const gonderilmeyen = new Map<string, number>();
   let karsilastirilan = 0;
   for (const [metot, kodAdlari] of kodParametreleri()) {
     const servis = wsdl.get(metot);
     if (servis === undefined) continue;
     karsilastirilan++;
     const istegeBagli = !GEREKLI_METOTLAR.includes(metot);
-    const servisAdlari = servis.map((x) => x.ad);
-    const harfiFarkli = new Set<string>();
-    for (const ad of kodAdlari) {
-      if (servisAdlari.includes(ad)) continue;
-      const benzer = servisAdlari.find((x) => x.toLowerCase() === ad.toLowerCase());
-      if (benzer !== undefined) harfiFarkli.add(benzer);
-      farklar.push({ metot, istegeBagli, metin: `${metot}: kodda ${ad} → serviste ${benzer ?? 'yok'}` });
-    }
-    for (const x of servis) {
-      if (x.zorunlu && !kodAdlari.includes(x.ad) && !harfiFarkli.has(x.ad)) {
-        farklar.push({ metot, istegeBagli, metin: `${metot}: servis ${x.ad} bekliyor → kod göndermiyor` });
-      }
+    const u = parametreAdlariniUydur(kodAdlari.map((ad) => [ad, null] as const), servis);
+    for (const [ad, hedef] of u.cevrilen) bilgiler.push({ metot, istegeBagli, metin: `${metot}: kodda ${ad}, serviste ${hedef}; çalışırken çevriliyor` });
+    for (const ad of u.eslesmeyen) farklar.push({ metot, istegeBagli, metin: `${metot}: kodda ${ad} → serviste yok` });
+    if (istegeBagli) {
+      const gonderilmeyenSayisi = servis.filter((x) => !u.parametreler.some(([ad]) => ad === x.ad)).length;
+      if (gonderilmeyenSayisi > 0) gonderilmeyen.set(metot, gonderilmeyenSayisi);
+    } else {
+      for (const ad of u.eksik) farklar.push({ metot, istegeBagli, metin: `${metot}: servis ${ad} bekliyor → kod göndermiyor` });
     }
   }
-  return { karsilastirilan, farklar };
+  return { karsilastirilan, farklar, bilgiler, gonderilmeyen };
 }
 
 // ASMX parametreyi adıyla bağlar: gönderilen ad serviste yoksa tarih parametresi sessizce DateTime.MinValue (0001-01-01) kalır ve SQL tarafı
@@ -1787,20 +1796,26 @@ export function parametreAdlariniUydur(parametreler: Parametreler, servis: reado
 
 export const PARAMETRE_ADIMI_ADI = 'Parametre adları (WSDL)';
 
-// İlk satır özet, sonra fark başına bir satır (gerekli metotlar önce). İsteğe bağlı akışların farkı adımı kırmızı yapmaz.
+// İlk satır özet, sonra fark başına bir satır (gerekli metotlar önce), sonra çevrilen adlar bilgi olarak. İsteğe bağlı akışların farkı
+// adımı kırmızı yapmaz; gönderilmeyen isteğe bağlı alanlar yalnız sayıyla özette.
 export function parametreAdimi(wsdl: WsdlParametreleri): { sonuc: 'tamam' | 'hata' | 'atlandi'; ileti: string } {
-  const { karsilastirilan, farklar } = parametreFarklari(wsdl);
+  const { karsilastirilan, farklar, bilgiler, gonderilmeyen } = parametreFarklari(wsdl);
   if (karsilastirilan === 0) return { sonuc: 'atlandi', ileti: 'Servis tanımında parametre şeması bulunamadı; adlar karşılaştırılamadı.' };
-  if (farklar.length === 0) return { sonuc: 'tamam', ileti: `${karsilastirilan} metodun parametre adları servisle aynı.` };
   const gerekli = farklar.filter((f) => !f.istegeBagli);
   const istegeBagli = farklar.filter((f) => f.istegeBagli);
-  const ek = istegeBagli.length === 0 ? '' : `isteğe bağlı akışlarda ${istegeBagli.length} fark`;
-  const ozet = gerekli.length === 0
-    ? `Gerekli metotların parametre adları servisle aynı; ${ek}.`
-    : `${new Set(gerekli.map((f) => f.metot)).size} metotta ${gerekli.length} fark var${ek === '' ? '' : `; ${ek}`}.`;
+  const ekler = [
+    ...(istegeBagli.length === 0 ? [] : [`isteğe bağlı akışlarda ${istegeBagli.length} fark`]),
+    ...[...gonderilmeyen].map(([metot, n]) => `${metot}: ${n} isteğe bağlı alan gönderilmiyor`),
+  ];
+  const ek = ekler.length === 0 ? '' : `; ${ekler.join('; ')}`;
+  const ozet = farklar.length === 0
+    ? `${karsilastirilan} metodun parametre adları servisle aynı${ek}.`
+    : gerekli.length === 0
+      ? `Gerekli metotların parametre adları servisle aynı${ek}.`
+      : `${new Set(gerekli.map((f) => f.metot)).size} metotta ${gerekli.length} fark var${ek}.`;
   return {
     sonuc: gerekli.length === 0 ? 'tamam' : 'hata',
-    ileti: [ozet, ...gerekli.map((f) => f.metin), ...istegeBagli.map((f) => `İsteğe bağlı · ${f.metin}`)].join('\n'),
+    ileti: [ozet, ...gerekli.map((f) => f.metin), ...istegeBagli.map((f) => `İsteğe bağlı · ${f.metin}`), ...bilgiler.map((f) => `Bilgi · ${f.metin}`)].join('\n'),
   };
 }
 
@@ -2097,7 +2112,7 @@ export function aynaSiradakiIs(d: AynaOkumaDurumu, simdi: Date): AynaIsi {
 // Eşleşmeyen satırın nedenleri (ayna eksikler sütunu; ekran D3b'de metne çevirir).
 export const ALIM_EKSIKLERI = [
   'stok-yok', 'kart-yok', 'kart-farkli', 'kart-ad', 'operasyon-kodu', 'operasyon-tipi', 'rota-yok', 'rota-adimi', 'adet',
-  'core-acik-emir', 'core-grubu', 'emir-acik', 'kisi', 'acilamadi', 'bag-koptu',
+  'core-acik-emir', 'core-grubu', 'emir-acik', 'kisi', 'acilamadi', 'bag-koptu', 'devir-yok', 'taban',
 ] as const;
 export type AlimEksigi = (typeof ALIM_EKSIKLERI)[number];
 
@@ -2130,13 +2145,16 @@ export interface AlimOrtami {
   // SmartES stok kodunun kartı (etkin kart); stokKodu CORE kodu. Kod kartın kendi CORE koduysa tanım gönderiminin otomatik yazdığı olabilir.
   kart: (stok: string) => { malzemeId: number; stokKodu: string; ad: string | null } | null;
   tip: (onek: string) => number | null;
-  rota: (malzemeId: number) => readonly { opNo: number; operasyonTipiId: number; sira: number }[] | null;
+  rota: (malzemeId: number) => readonly { opNo: number; operasyonTipiId: number; sira: number; ad?: string; sayimsiz?: boolean }[] | null;
   coreAcikEmri: (malzemeId: number) => boolean;
   kisiVar: boolean;
+  // 4556: "CORE'a al" penceresinde kişinin seçtiği rota adımı (SmartES satırı -> opNo); yalnız o istekte, kalıcı değil.
+  elle?: ReadonlyMap<number, number>;
 }
 export type AlimKarari =
   | { tur: 'ac'; malzemeId: number; adet: number; teslim: string | null; smartesNo: string; adimlar: { smartesId: number; opNo: number }[] }
-  | { tur: 'bekle'; eksikler: Map<number, AlimEksigi[]> }
+  // 4556: bağlanabilen satırların adımı da döner (sekme bağlanan ve bağlanamayan adımları yan yana gösterir).
+  | { tur: 'bekle'; eksikler: Map<number, AlimEksigi[]>; adimlar?: { smartesId: number; opNo: number }[]; malzemeId?: number | null }
   | { tur: 'kapali' };
 
 // Bir grubun kararı. Silinmiş ve pasif satır grupta sayılmaz; açık (bitmemiş) satırı kalmayan grup emir açmaz (4531 karar e: kapanmış eski
@@ -2166,6 +2184,7 @@ export function alimKarari(grup: readonly AlimSatiri[], o: AlimOrtami): AlimKara
       if (otomatik && smartesAdi !== null && kart.ad !== null && adBicimi(smartesAdi) !== adBicimi(kart.ad)) ekle(s, 'kart-ad');
       else kartlar.set(s.smartesId, kart.malzemeId);
     }
+    if (o.elle?.has(s.smartesId) === true) continue;
     const kod = operasyonKoduCoz(s.operasyon);
     if (kod === null) { ekle(s, 'operasyon-kodu'); continue; }
     const tip = o.tip(kod.onek);
@@ -2183,11 +2202,23 @@ export function alimKarari(grup: readonly AlimSatiri[], o: AlimOrtami): AlimKara
       // Aynı tipin satırları SmartES numarasıyla sıralanır; n'inci satır rotadaki o tipin n'inci adımına.
       const sirali = [...satirlar].filter((s) => tipler.has(s.smartesId)).sort((a, b) => tipler.get(a.smartesId)!.no - tipler.get(b.smartesId)!.no || a.smartesId - b.smartesId);
       const sayac = new Map<number, number>();
+      // 4556: elle seçilen adım önce ayrılır; kendiliğinden kural kalan adımlara uygulanır. Rotada olmayan ya da iki satıra seçilen adım bağlanmaz.
+      const elleAdimlari = new Map<number, number>();
+      for (const s of satirlar) {
+        const opNo = o.elle?.get(s.smartesId);
+        if (opNo === undefined) continue;
+        const adim = rota.find((a) => a.opNo === opNo);
+        if (adim === undefined || adim.sayimsiz === true || [...elleAdimlari.values()].includes(opNo)) ekle(s, 'rota-adimi');
+        else elleAdimlari.set(s.smartesId, opNo);
+      }
+      const ayrilan = new Set(elleAdimlari.values());
+      for (const [smartesId, opNo] of elleAdimlari) adimlar.push({ smartesId, opNo });
       for (const s of sirali) {
         const { tip } = tipler.get(s.smartesId)!;
         const n = sayac.get(tip) ?? 0;
         sayac.set(tip, n + 1);
-        const adim = rota.filter((a) => a.operasyonTipiId === tip).sort((a, b) => a.sira - b.sira)[n];
+        // Fason ve dış kontrol adımı sayım almaz: SmartES satırı oraya bağlanmaz (4556, Risk tur 1 v).
+        const adim = rota.filter((a) => a.operasyonTipiId === tip && !ayrilan.has(a.opNo) && a.sayimsiz !== true).sort((a, b) => a.sira - b.sira)[n];
         if (adim === undefined) ekle(s, 'rota-adimi');
         else adimlar.push({ smartesId: s.smartesId, opNo: adim.opNo });
       }
@@ -2198,7 +2229,7 @@ export function alimKarari(grup: readonly AlimSatiri[], o: AlimOrtami): AlimKara
   if (adet <= 0) for (const s of satirlar) ekle(s, 'adet');
   if (!o.kisiVar) for (const s of satirlar) ekle(s, 'kisi');
   if ([...eksikler.values()].some((e) => e.length > 0) || malzemeId === null) {
-    return { tur: 'bekle', eksikler: new Map([...eksikler].map(([k, v]) => [k, [...new Set(v)]])) };
+    return { tur: 'bekle', eksikler: new Map([...eksikler].map(([k, v]) => [k, [...new Set(v)]])), adimlar, malzemeId };
   }
   const terminler = satirlar.flatMap((s) => (s.termin === null ? [] : [s.termin.getTime()]));
   return {
@@ -2206,3 +2237,41 @@ export function alimKarari(grup: readonly AlimSatiri[], o: AlimOrtami): AlimKara
     smartesNo: alimGrubu(satirlar[0]!).slice(0, 64).trim(), adimlar,
   };
 }
+
+// 4556 (Risk tur 1): "CORE'a al" penceresindeki elle bağın doğrulaması; hata varsa ileti (422), yoksa tip uyuşmazlığı uyarıları.
+// Bağ, makine kayıtlarının adımını (adım başına tek SmartES satırı) ve açılış tabanının öncül ilişkisini (sıra) taşır: yanlış bağ kayıt kaybı
+// ya da yanlış devir yazar, bu yüzden durdurulur. Tip farklıysa (SmartES operasyonu başka tipte) uyarıyla geçer.
+export function elleBagDenetimi(
+  grup: readonly AlimSatiri[], elle: readonly { smartesId: number; opNo: number }[],
+  rota: readonly { opNo: number; operasyonTipiId: number; sira: number; sayimsiz?: boolean }[] | null,
+  baglar: readonly { smartesId: number; opNo: number }[], tip: (onek: string) => number | null,
+): { hata: string } | { uyarilar: string[] } {
+  const bekleyen = new Map(grup.filter((s) => s.durum === 'bekliyor' && !s.silindi && !s.pasif).map((s) => [s.smartesId, s]));
+  if (elle.some((e) => !bekleyen.has(e.smartesId))) return { hata: 'Elle bağlanan satır bu grubun bekleyen satırı değil.' };
+  if (new Set(elle.map((e) => e.smartesId)).size !== elle.length) return { hata: 'Bir SmartES satırına birden çok adım seçilemez.' };
+  if (new Set(elle.map((e) => e.opNo)).size !== elle.length) return { hata: 'Bir rota adımına birden çok SmartES satırı bağlanamaz.' };
+  if (rota === null) return { hata: 'Kartın yürürlükte rotası yok.' };
+  const uyarilar: string[] = [];
+  for (const e of elle) {
+    const adim = rota.find((a) => a.opNo === e.opNo);
+    if (adim === undefined) return { hata: `OP ${e.opNo} kartın rotasında yok.` };
+    if (adim.sayimsiz === true) return { hata: `OP ${e.opNo} fason ya da dış kontrol adımı; SmartES satırı bağlanamaz.` };
+    const s = bekleyen.get(e.smartesId)!;
+    const kod = operasyonKoduCoz(s.operasyon);
+    const t = kod === null ? null : tip(kod.onek);
+    if (t !== adim.operasyonTipiId) uyarilar.push(`${s.operasyon ?? s.no} başka tipte bir adıma (OP ${e.opNo}) elle bağlandı.`);
+  }
+  if (new Set(baglar.map((b) => b.opNo)).size !== baglar.length) return { hata: 'Bir rota adımına birden çok SmartES satırı bağlanamaz.' };
+  // SmartES operasyon sırası (kod numarası, yoksa kimlik) ile rota sırası aynı yönde artmalı.
+  const sira = (smartesId: number) => {
+    const s = bekleyen.get(smartesId) ?? grup.find((x) => x.smartesId === smartesId);
+    return operasyonKoduCoz(s?.operasyon ?? null)?.no ?? smartesId;
+  };
+  const rotaSirasi = (opNo: number) => rota.find((a) => a.opNo === opNo)?.sira ?? 0;
+  const dizi = [...baglar].sort((a, b) => sira(a.smartesId) - sira(b.smartesId) || a.smartesId - b.smartesId).map((b) => rotaSirasi(b.opNo));
+  if (dizi.some((x, i) => i > 0 && x <= dizi[i - 1]!)) return { hata: 'Bağlar SmartES operasyon sırasıyla rota sırasında ilerlemiyor; ters bağ yanlış devir yazar.' };
+  return { uyarilar };
+}
+
+// 4556: SmartES satırındaki stok adı (sekmede kodun yanında).
+export const aynaStokAdi = (ham: TabloSatiri): string | null => metin(ham, ['STOCK_NAME', 'STOCK_DESCRIPTION']);

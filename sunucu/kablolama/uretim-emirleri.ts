@@ -31,6 +31,8 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('hurda sayım -> stok', uretimEmirleri.hurdaSayimDinle, stok.hurdaSayimiYansitUyarili),
     // 4514 b: önceki adımın sayımı değişince sonraki adımın stoğa yansıyanı (sayımsız; takım ömrü dinlemez).
     bag('stok yansıması -> stok', uretimEmirleri.stokYansimasiDinle, stok.uretimSayimiYansitUyarili),
+    // 4531 D3c2: SmartES emrinin açılıştan önce üretilip ardılına geçmemiş parçası stoğa devir girişi olarak.
+    bag('SmartES açılış devri -> stok', uretimEmirleri.smartesAcilisDevriCozucusu, stok.smartesAcilisDevri),
     bag('sağlam sayım -> takım ömrü', uretimEmirleri.saglamSayimDinle, cncKurulum.takimSayimiYansit),
     bag('hurda sayım -> takım ömrü', uretimEmirleri.hurdaSayimDinle, cncKurulum.takimSayimiYansit),
     bag('kalite kararı -> stok', uretimEmirleri.kaliteKarariDinle, stok.kaliteKarariYansit),

@@ -28,7 +28,7 @@ import { UretimAkisiAdimIsi, adimSayilmaz } from './UretimAkisiAdimIsi.tsx';
 import { UretimAkisiKayitDuzelt } from './UretimAkisiKayitDuzelt.tsx';
 import { StokDuzeltMenusu } from './UretimAkisiStokDuzelt.tsx';
 import {
-  BOS_TASLAK, adimBasligi, duzeltmeAdayi, duzeltmeGovdesi, duzeltmeHatalari, elleEngelleri, elleKomutGonder, hatadanSonraKimlik, taslakGovdesi, taslakHatalari,
+  BOS_TASLAK, adimBasligi, duzeltmeAdayi, emirSecenekBasligi, duzeltmeGovdesi, duzeltmeHatalari, elleEngelleri, elleKomutGonder, hatadanSonraKimlik, taslakGovdesi, taslakHatalari,
   type ElleEngelSatiri, type GirisAlani, type GirisTaslagi,
 } from './uretim-akisi-giris.ts';
 import { ELLE_ENGEL_ADI } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
@@ -234,8 +234,8 @@ export function UretimAkisi({ ara }: { ara: string }) {
   };
   const tumMakineler = [...new Map((sec?.emirler ?? []).flatMap((e) => e.adimlar.flatMap((a) => a.makineler)).map((m) => [m.id, { deger: String(m.id), baslik: makineBasligi(m) }])).values()];
   const duzenSutunlari: readonly DuzenSutunu[] = [
-    // 4394: emir yazarak aranır (emir no ya da parça adı, tarayıcının öneri listesiyle); uzun listede açılır liste yavaştı.
-    { anahtar: 'emir', baslik: 'Emir', tur: 'secim', secenekler: (sec?.emirler ?? []).map((e) => ({ deger: String(e.id), baslik: e.parca === null ? e.no : `${e.no} ${e.parca}` })) },
+    // 4394: emir yazarak aranır (emir no ya da parça adı, tarayıcının öneri listesiyle); uzun listede açılır liste yavaştı. Başlıkta adet de var (4561).
+    { anahtar: 'emir', baslik: 'Emir', tur: 'secim', secenekler: (sec?.emirler ?? []).map((e) => ({ deger: String(e.id), baslik: emirSecenekBasligi(e) })) },
     // Bütün emirlerin adımları: yazılan başlık başka emrin aynı adlı adımına eşlenirse `yaz` satırın emrine çevirir.
     { anahtar: 'adim', baslik: 'Adım', tur: 'secim', acilir: true, secenekler: (sec?.emirler ?? []).flatMap((e) => adimSecenekleri(String(e.id))) },
     // 4394: adetler emir ve adımdan hemen sonra (Tab sırası da): 1280'de yazılacak hücreler kaydırmadan görünür.

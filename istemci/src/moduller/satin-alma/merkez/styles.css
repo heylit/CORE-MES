@@ -21,7 +21,9 @@
 .sa-kok [hidden]{ display:none !important; }
 .sa-kok, .sa-kok{ margin:0; }
 .sa-kok{ background:var(--sa-bg); color:var(--sa-ink); font-family:var(--sa-sans); font-size:var(--yazi-m); line-height:1.5; -webkit-font-smoothing:antialiased; }
-.sa-kok button, .sa-kok input, .sa-kok select, .sa-kok textarea{ font:inherit; color:inherit; }
+.sa-kok button, .sa-kok input, .sa-kok select, .sa-kok textarea{ font:inherit; }
+/* Ortak düğme (.tc-dugme) yazı rengini kendi türünden alır; devralırsa dolu mavi düğmede koyu yazı okunmaz. :where özgüllüğü artırmaz. */
+.sa-kok button:not(:where(.tc-dugme)), .sa-kok input, .sa-kok select, .sa-kok textarea{ color:inherit; }
 .sa-kok img, .sa-kok svg{ max-width:100%; }
 .sa-kok .num{ font-variant-numeric:tabular-nums; }
 .sa-kok h1, .sa-kok h2, .sa-kok h3, .sa-kok h4{ font-family:var(--sa-cond); font-weight:600; line-height:1.15; margin:0; }
@@ -663,14 +665,6 @@
 .sa-kok .sa-rfq-bekleyen{ opacity:.7; }
 .sa-kok .doc-istek .doc-h h2{ margin-top:var(--b-3); }
 /* 3593: teklif isteme formunda kalem altında malzeme özellikleri ve kabul edilen alternatifler; anahtarlar formun solunda. */
-.sa-kok .doc-kalem-oz{ display:grid; grid-template-columns:auto minmax(0, 1fr); gap:0 var(--b-2); margin:var(--b-1) 0 0; font-size:var(--yazi-xs); }
-.sa-kok .doc-kalem-oz dt{ font-weight:600; }
-.sa-kok .doc-kalem-oz dd{ margin:0; }
-.sa-kok .doc-ak{ display:block; }
-.sa-kok .doc-ak-not{ display:block; color:dimgray; }
-.sa-kok .sa-istek-ak{ display:grid; gap:var(--b-1); border:1px solid var(--sa-line); border-radius:var(--sa-radius); padding:var(--b-2) var(--b-3); margin:0; }
-.sa-kok .sa-istek-ak .chk{ min-height:var(--dokunma); }
-.sa-kok .sa-istek-ak .chk.pasif{ opacity:.55; }
 .sa-kok .sa-rfq-kv{ display:grid; grid-template-columns:auto minmax(0, 1fr); gap:var(--b-1) var(--b-3); margin:0; font-size:var(--yazi-s); }
 .sa-kok .sa-rfq-kv dt{ color:var(--sa-muted); }
 .sa-kok .sa-rfq-kv dd{ margin:0; overflow-wrap:anywhere; }

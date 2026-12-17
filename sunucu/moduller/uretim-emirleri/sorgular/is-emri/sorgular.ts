@@ -666,3 +666,12 @@ export async function bolunmusMu(db: Db, emirId: number): Promise<boolean> {
     'SELECT (e.ust_emir_id IS NOT NULL OR EXISTS (SELECT 1 FROM uretim_emri a WHERE a.ust_emir_id = e.id)) AS b FROM uretim_emri e WHERE e.id = $1', [emirId],
   ))?.b ?? false;
 }
+
+// 4549 D4: başlamamış iş emrinin dar düzenlemesi; aday, bileşen, kontrol listesi dokunulmaz. Eşanlı başlatmaya karşı durum yazımda denetlenir.
+export function bekleyenIsEmriIceriginiYaz(db: Db, id: number, y: { ad: string; operasyonTipiId: number; ayarSuresiDk: string | null; birimSureDk: string | null }): Promise<{ id: number } | null> {
+  return db.tek(
+    `UPDATE uretim_emirleri_is_emri SET ad = $2, operasyon_tipi_id = $3, ayar_suresi_dk = $4::numeric, birim_sure_dk = $5::numeric, surum = surum + 1
+      WHERE id = $1 AND durum = 'bekliyor' RETURNING id`,
+    [id, y.ad, y.operasyonTipiId, y.ayarSuresiDk, y.birimSureDk],
+  );
+}

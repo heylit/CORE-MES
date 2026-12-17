@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
+import { ISTEK_KIMLIGI_BASLIGI, istekKimligiMi } from '#paylasilan/istek-kimligi.ts';
 import type { LogoAynaListesiCevabi, LogoOtomatikAlmaCevabi } from '#paylasilan/sozlesme/logo.ts';
 import type { LogoSeciciAramaCevabi } from '#paylasilan/sozlesme/malzemeler.ts';
 import { BildirimSaglayici, malzemeLogoParcalariniKur } from '../../../ortak/arayuz/index.ts';
@@ -34,11 +35,12 @@ const LOGO: LogoSeciciAramaCevabi = {
 };
 
 function ciz(islemler: readonly string[]) {
-  const istenen: { yol: string; yontem: string; govde: unknown }[] = [];
+  const istenen: { yol: string; yontem: string; govde: unknown; kimlik: string | null }[] = [];
   let eslendi = false;
   vi.stubGlobal('fetch', vi.fn(async (adres: string, s?: RequestInit) => {
     const yontem = s?.method ?? 'GET';
-    istenen.push({ yol: adres, yontem, govde: typeof s?.body === 'string' ? JSON.parse(s.body) as unknown : null });
+    const kimlik = new Headers(s?.headers).get(ISTEK_KIMLIGI_BASLIGI);
+    istenen.push({ yol: adres, yontem, govde: typeof s?.body === 'string' ? JSON.parse(s.body) as unknown : null, kimlik });
     const yol = adres.replace('/api', '');
     if (yol.startsWith('/satin-alma-taleplerim?')) return json({ talepler: [], toplam: 0 });
     if (yol.startsWith('/logo/ayna/liste?tur=satin-alma-talebi')) return json({ satirlar: [GECMIS, EKSIK(eslendi ? null : 'CORE\'da yok')], toplam: 2, sayfa: 1, sayfaBoyu: 25 });
@@ -46,7 +48,11 @@ function ciz(islemler: readonly string[]) {
     if (yol === '/logo/ayna/satin-alma-talebi/icerik-oku') return json({ okunan: 1, okunamayan: 0 });
     if (yol === '/satin-alma-on-talepleri') return json({ onTalepler: [], yoksayilanlar: [] });
     if (yol.startsWith('/malzeme-secici-logo?')) return json(LOGO);
-    if (yol === '/logo-gecisi/malzeme-ekle') return json({ eklenen: 1 });
+    // Uç tekrar korumalıdır: sunucu gibi kimliksiz isteği reddeder (4554).
+    if (yol === '/logo-gecisi/malzeme-ekle') return istekKimligiMi(kimlik) ? json({ eklenen: 1 }) : json({ kod: 'GECERSIZ', mesaj: 'Bu komut istek kimliği ister.' }, 400);
+    if (yol === '/malzeme-logo-durumu') return json({ kartlar: [], karsiliklar: [], kartTuruSecenekleri: [], karsilikYazabilir: false });
+    if (yol === '/malzeme-birimleri') return json({ birimler: [{ kod: 'adet', aktif: true }] });
+    if (yol === '/malzeme-logo-kartlari/61/al') return json({ id: 'k61', stok_kodu: 'ORN-YOK-1', eslendi: false });
     if (yol.startsWith('/malzemeler/secim-ara')) return json({ sonuclar: [{ id: 7, kod: 'ORN-HM-0007', ad: 'ORN rulman eski', aktif: true, ust: null }], dahaVar: false });
     if (yol === '/malzeme-logo-kartlari/61/eslestir') { eslendi = true; return json({ id: 'k7', stok_kodu: 'ORN-HM-0007', logo_kodu: 'ORN-YOK-1', surum: 2 }); }
     return json({ acik: false });
@@ -71,10 +77,18 @@ describe('4540 (1) Logo\'da eksik talepler tam tablo', () => {
     const istenen = ciz(['satin-alma.oku']);
     const tablo = await tabloyuAc();
     const basliklar = within(tablo).getAllByRole('columnheader').map((b) => b.textContent);
-    expect(basliklar).toEqual(expect.arrayContaining(['Talep tarihi', 'Talep eden', 'Proje', 'Kalemler']));
+    expect(basliklar).toEqual(expect.arrayContaining(['Logo no ve talep tarihi', 'Talep eden', 'Proje', 'Kalemler', 'Neden']));
     expect(await within(tablo).findByText('ORN.KULLANICI')).toBeTruthy();
-    expect(within(tablo).getByText(/ORN-YOK-1 · ORN rulman · 3 adet/)).toBeTruthy();
-    expect(within(tablo).getByText('2 kalem, 1 eksik')).toBeTruthy();
+    expect(within(tablo).getByText('2 kalem')).toBeTruthy();
+    expect(within(tablo).getByText('1 eksik')).toBeTruthy();
+    // 4552: kalemler fiş satırının altında açılan kalem tablosunda; kod, ad ve miktar ayrı hücrelerde.
+    expect(within(tablo).queryByText('ORN-YOK-1')).toBeNull();
+    fireEvent.click(within(tablo).getByRole('button', { name: /^Aç: ORN-LT-502/ }));
+    const kalem = within(tablo).getByText('ORN-YOK-1').closest('tr')!;
+    expect(within(kalem).getByText('ORN-YOK-1').closest('td')?.dataset['baslik']).toBe('Logo kodu');
+    expect(within(kalem).getByText('ORN rulman')).toBeTruthy();
+    expect(within(kalem).getByText('3 adet')).toBeTruthy();
+    expect(within(kalem).getByText('CORE\'da yok')).toBeTruthy();
     await waitFor(() => expect(icerikOkumalari(istenen)).toHaveLength(1));
     expect(icerikOkumalari(istenen)[0]?.govde).toEqual({ logoKayitNolari: [993] });
     // Liste tazelense de aynı fiş yeniden istenmez.
@@ -90,6 +104,19 @@ describe('4540 (1) Logo\'da eksik talepler tam tablo', () => {
     expect(within(yan).getByText('CORE\'da yok')).toBeTruthy();
     expect(within(yan).getByText('ORN-PRJ')).toBeTruthy();
     expect(within(yan).queryByRole('button', { name: /eşleştir/ })).toBeNull();
+  });
+
+  it('4552: kalem satırında CORE\'a al ve Eşleştir tabloda; yan pencere açılmadan eşlenir', async () => {
+    const istenen = ciz(['satin-alma.oku', 'malzemeler.yaz']);
+    const tablo = await tabloyuAc();
+    fireEvent.click(await within(tablo).findByRole('button', { name: /^Aç: ORN-LT-502/ }));
+    const kalem = within(tablo).getByText('ORN-YOK-1').closest('tr')!;
+    expect(await within(kalem).findByRole('button', { name: "ORN-YOK-1 CORE'a al" }, { timeout: 3000 })).toBeTruthy();
+    expect(within(tablo).getByText('ORN-VAR-1').closest('tr')!.querySelector('button')).toBeNull();
+    fireEvent.click(within(kalem).getByRole('button', { name: 'ORN-YOK-1 eşleştir' }));
+    expect(await screen.findByRole('dialog', { name: 'Logo kartını eşleştir' })).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Logo · ORN-LT-502' })).toBeNull();
+    expect(istenen.some((i) => i.yol === '/api/logo-gecisi/malzeme-ekle')).toBe(true);
   });
 
   it('kalemde Eşleştir: Logo kartı bulunur, CORE kartı seçilir, uyarıyla eşlenir; kalem eksiği düşer', async () => {
@@ -113,5 +140,24 @@ describe('4540 (1) Logo\'da eksik talepler tam tablo', () => {
     // Bitince satırın kalem eksikleri yeniden hesaplatılır; yan pencere listenin taze satırını gösterir.
     await waitFor(() => expect(icerikOkumalari(istenen).some((i) => JSON.stringify(i.govde) === '{"logoKayitNolari":[502]}')).toBe(true));
     await waitFor(() => expect(within(yan).queryByText('CORE\'da yok')).toBeNull());
+  });
+
+  it('4554 kalemde CORE\'a al: Logo kartı istek kimliğiyle kopyaya yazılır, pencere açılır, taslak kart alınır', async () => {
+    const istenen = ciz(['satin-alma.oku', 'malzemeler.yaz']);
+    const tablo = await tabloyuAc();
+    fireEvent.click(await within(tablo).findByText('ORN-LT-502'));
+    const yan = await screen.findByRole('dialog', { name: 'Logo · ORN-LT-502' });
+    fireEvent.click(await within(yan).findByRole('button', { name: "ORN-YOK-1 CORE'a al" }, { timeout: 3000 }));
+    const pencere = await screen.findByRole('dialog', { name: "Logo'dan al" });
+    expect(screen.queryByText(/istek kimliği/)).toBeNull();
+    const ekle = istenen.filter((i) => i.yol === '/api/logo-gecisi/malzeme-ekle');
+    expect(ekle).toHaveLength(1);
+    expect(ekle[0]?.govde).toEqual({ kartlar: [61] });
+    expect(istekKimligiMi(ekle[0]?.kimlik)).toBe(true);
+    fireEvent.change(within(pencere).getByLabelText(/^CORE türü/), { target: { value: 'sarf' } });
+    await screen.findByRole('option', { name: /adet/ });
+    fireEvent.change(within(pencere).getByLabelText(/^Birim/), { target: { value: 'adet' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Taslak aç' }));
+    await waitFor(() => expect(istenen.some((i) => i.yontem === 'POST' && i.yol === '/api/malzeme-logo-kartlari/61/al')).toBe(true));
   });
 });

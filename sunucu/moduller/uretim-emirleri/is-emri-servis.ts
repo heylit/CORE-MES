@@ -22,10 +22,10 @@ import { SABIT_HURDA_KODLARI, hurdaNedenleriniListele } from '../durus-nedenleri
 import { firmaAra, firmaOzetleri, karneOlayiYaz } from '../musteri-tedarikci/disari.ts';
 import { aktifIstasyonlar, istasyonAdlari, istasyonKisiAtamalari, istasyonlar, makineGetir, operasyonTipleri } from '../istasyonlar/disari.ts';
 import { EMIR_TURU_ADLARI, PARTI_ROTASI_GECERSIZ } from '#paylasilan/sozlesme/emir-turleri.ts';
-import { kisiAdlari } from '../kisiler/disari.ts';
+import { kisiAdlari, kisiSecenekleri } from '../kisiler/disari.ts';
 import { dosyaTutamagi, denetimSatiri } from '../dosya/disari.ts';
 import type { DenetimSecimi } from '#cekirdek/uc.ts';
-import type { MuayeneBelgeBaglaGovdesi, MuayeneBelgeleriCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { MuayeneBelgeBaglaGovdesi, MuayeneBelgeleriCevabi, IsEmriDuzenleGovdesi, EmirDuzenleGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denemeIsaretliKimlikler, numaraAl, sistemAyariOku } from '../ayarlar/disari.ts';
 import { kayitlarinKucukResimleri } from '../belge-merkezi/disari.ts';
 import { acilisParcaRevizyonu, parcaRevizyonuDurumu } from './parca-revizyonu.ts';
@@ -35,7 +35,7 @@ import { emrinHazirlikGorevleriniAc, isEmriHazirligiEkle } from './hazirlik-gore
 import { kalemTakviminiKilitle, siparisAyrintisi, siparisinSatirOzetleri, siparisKilitliAyrinti, siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import {
   adimSonKurulumAni, EMIR_YOK, IKAME_BASKA, IKAME_BILESEN_YOK, IKAME_CAKISMA, IS_EMRI_YOK, KAYNAK_YOK, acikEmirIhlali, arsivdeFasonDonusuAcik, adimliOzetSay, adimliIptalIhlali, hataliDurduMu, kaynakSuresi, fasonDonusIhlali, fasonGidisIhlali, fasonTamamIhlali,
-  gorunenDurum, guvenliUygula, isEmriFarki, rotayiEmreCevir, oneDusenYeniAdimlar, yeniAdimOndeIletisi, isEmirleriIhlali, kaynakDegisimIhlali, kisininIstasyonu, siparisSatiriIhlali, oncelikDegisimIhlali, turDegisimIhlali, TUR_PROJESIZ, partiTuruIhlali, farkliRotaliBolmeIhlali, farkliRotaYururlukteDegilIletisi, farkliRotaRezerveliIletisi, kalemTeslimi, fazlaAcilisUyarisi, partiIhlali, teslimBaglaIhlali, malzemeIhtiyaci, planaAlIhlali, siradakiFasonAdimi, siradakiIsEmri, teslimIhlali,
+  gorunenDurum, guvenliUygula, isEmriFarki, rotayiEmreCevir, oneDusenYeniAdimlar, yeniAdimOndeIletisi, isEmirleriIhlali, kaynakDegisimIhlali, adayListesiIhlali, ADAY_BIRINCIL, isEmriDuzenlemeIhlali, emirDuzenlemeIhlali, DUZENLE_BEKLEYENDE, EMIR_TESLIM_BAGLI, kisininIstasyonu, siparisSatiriIhlali, oncelikDegisimIhlali, turDegisimIhlali, TUR_PROJESIZ, partiTuruIhlali, farkliRotaliBolmeIhlali, farkliRotaYururlukteDegilIletisi, farkliRotaRezerveliIletisi, kalemTeslimi, fazlaAcilisUyarisi, partiIhlali, teslimBaglaIhlali, malzemeIhtiyaci, planaAlIhlali, siradakiFasonAdimi, siradakiIsEmri, teslimIhlali,
   BIRLESME_ADIMI_YOK, BIRLESME_PLANI_KOLDA, BOLME_ADET, BOLME_ADIM_YOK, BOLME_BASLAMIS, DAGITIM_ACIK_KOL, PARTI_BOL_KAPALI, UST_KAYIT_ISLEM, dagitimIhlali, ustKaydinGorunenDurumu, ustKaydinOzeti, dagitimSonrasiAna, BOLME_BIRLESME_ADIMI, BOLME_URETILMIS, EK_ADIM_OP, birlesmeBeklemeIhlali, birlesmePlaniIhlali, birlesmePlaniKaldirIhlali, birlestirmeIhlali, bolmeIhlali, ekAdimIhlali,
   ekAdimKaldirIhlali, kartAdimi, kartDagilimi, type KartDagilimi, kartSiniri, kolBaslamaIhlali, kolEmirNo, refakatIhlali, refakatQrMetni,
   BILESEN_GECERSIZ, IS_EMRI_BAGLI_KAYIT, IS_EMRI_MALIYETI_DONDURULMUS, IS_EMRI_SIPARISE_BAGLI, IS_EMRI_STOK_HAREKETLI, ROTASIZ_EMIR_KAPALI, PROJE_GECERSIZ, PROJE_ZORUNLU, adaySatirlar, bilesenOlabilirMi, kendiligindenSatir, projeZorunluMu, rotasizAdimDegisimIhlali, rotasizAdimEkleIhlali, URETIM_YERI_BASLAMIS, uretimYeriIhlali, fasonBeklemesi, motorFasonBeklemesi, beklemeKalaniSaat, beklemeBitisi, muayeneBeklemesi, disKontrolGecenGun, adimAdetleri,
@@ -1154,6 +1154,105 @@ export async function adimKaynagi(db: Db, kullanici: Kullanici, id: number, opNo
   await kaynagiYaz(db, e, isEmri, kaynak);
 }
 
+// 4549: aday kaynaklar bütün liste olarak yazılır; kalan adayın süresi korunur, yeni aday iş emrinin bugünkü süresiyle girer.
+// Terminal ve SmartES gönderimi iş emri değişti olayıyla yenilenir.
+export async function adimAdaylari(db: Db, kullanici: Kullanici, id: number, opNo: number, adaylar: readonly AtanabilirKaynak[], surum: number): Promise<void> {
+  const kisiId = islemDenetle(kullanici, ['uretim-emirleri.duzenle']);
+  const e = await kilitliUstEmir(db, id);
+  surumDenetle(e, surum);
+  const acik = acikEmirIhlali(e.durum, e.arsiv);
+  if (acik !== null) throw cakisma(acik);
+  const isEmri = (await s.isEmirleriGetir(db, [id])).find((i) => i.opNo === opNo);
+  if (isEmri === undefined) throw bulunamadi(IS_EMRI_YOK);
+  const ihlal = adayListesiIhlali({ durum: isEmri.durum, kaynakTuru: kaynakTuru(isEmri), birincil: isEmri, adaylar });
+  if (ihlal !== null) throw ihlal === ADAY_BIRINCIL ? dogrulama(ihlal, 'adaylar') : cakisma(ihlal);
+  for (const a of adaylar) await kaynakCoz(db, a);
+  // Pasif kişi aday olmaz (makinede kaynakCoz aktifliği zaten denetler).
+  if (adaylar.some((a) => a.tur === 'kisi')) {
+    const etkin = new Set((await kisiSecenekleri(db)).map((k) => k.id));
+    if (adaylar.some((a) => a.tur === 'kisi' && !etkin.has(a.id))) throw dogrulama(KAYNAK_YOK, 'adaylar');
+  }
+  const anahtar = (k: { makineId: number | null; kisiId: number | null }) => (k.makineId !== null ? `makine:${String(k.makineId)}` : `kisi:${String(k.kisiId)}`);
+  const yeni = new Map(adaylar.map((a) => [`${a.tur}:${String(a.id)}`, a]));
+  const mevcut = await s.adaylariGetir(db, [isEmri.id]);
+  for (const m of mevcut) if (!yeni.has(anahtar(m))) await s.adaySil(db, isEmri.id, m);
+  const kalan = new Set(mevcut.map(anahtar));
+  for (const [k, a] of yeni) {
+    // Yeni adayın süresi iş emrininkidir: aday birincil olunca (takas) iş emrinin süresi boşalmaz.
+    if (!kalan.has(k)) {
+      await s.adayEkle(db, isEmri.id, {
+        makineId: a.tur === 'makine' ? a.id : null, kisiId: a.tur === 'kisi' ? a.id : null, ayarSuresiDk: isEmri.ayarSuresiDk, birimSureDk: isEmri.birimSureDk,
+      });
+    }
+  }
+  await s.emirSurumuArttir(db, id);
+  await isEmirleriDegistiBildir(db, { uretimEmriId: id, kisiId });
+}
+
+// 4549 D4: başlamamış iş emrinin adı, türü ve süreleri (rotalı emirde de; rota satırı değişmez). Çalışan iş emrinde yalnız kaynak değişir.
+export async function isEmriDuzenle(db: Db, kullanici: Kullanici, id: number, g: IsEmriDuzenleGovdesi): Promise<void> {
+  const kisiId = islemDenetle(kullanici, ['uretim-emirleri.adim-yaz']);
+  const e = await kilitliUstEmir(db, id);
+  surumDenetle(e, g.surum);
+  const acik = acikEmirIhlali(e.durum, e.arsiv);
+  if (acik !== null) throw cakisma(acik);
+  const i = (await s.isEmirleriGetir(db, [id])).find((x) => x.opNo === g.opNo);
+  if (i === undefined) throw bulunamadi(IS_EMRI_YOK);
+  const tipler = await operasyonTipleri(db, { pasiflerDahil: true });
+  // Yeni tür aktif olmalı; adımın bugünkü (pasifleşmiş olabilir) türünü yeniden yazmak serbesttir (Risk D4a notu 1).
+  if (g.operasyonTipiId !== undefined && g.operasyonTipiId !== i.operasyonTipiId && !tipler.some((t) => t.id === g.operasyonTipiId && t.aktif)) throw dogrulama(KAYNAK_YOK, 'operasyonTipiId');
+  const kontrolTipleri = tipler.filter((t) => t.grup === 'KAL' && (t.kod === GKK_TIPI || t.kod === KAYNAKTA_MUAYENE_TIPI)).map((t) => t.id);
+  const ihlal = isEmriDuzenlemeIhlali(i, g.operasyonTipiId, kontrolTipleri);
+  if (ihlal !== null) throw cakisma(ihlal);
+  const yazildi = await s.bekleyenIsEmriIceriginiYaz(db, i.id, {
+    ad: g.ad ?? i.ad, operasyonTipiId: g.operasyonTipiId ?? i.operasyonTipiId,
+    ayarSuresiDk: g.ayarSuresiDk !== undefined ? g.ayarSuresiDk : i.ayarSuresiDk, birimSureDk: g.birimSureDk !== undefined ? g.birimSureDk : i.birimSureDk,
+  });
+  if (yazildi === null) throw cakisma(DUZENLE_BEKLEYENDE);
+  await s.emirSurumuArttir(db, id);
+  await isEmirleriDegistiBildir(db, { uretimEmriId: id, kisiId });
+}
+
+// 4549 D4: üretim emrinin başlangıç, teslim ve açıklaması. Siparişe bağlı teslim buradan değişmez (bağ termin önerisi yolundadır).
+export async function emirDuzenle(db: Db, kullanici: Kullanici, id: number, g: EmirDuzenleGovdesi): Promise<void> {
+  const kisiId = islemDenetle(kullanici, ['uretim-emirleri.duzenle']);
+  const e = await kilitliUstEmir(db, id);
+  surumDenetle(e, g.surum);
+  const acik = acikEmirIhlali(e.durum, e.arsiv);
+  if (acik !== null) throw cakisma(acik);
+  const ihlal = emirDuzenlemeIhlali(e, g);
+  if (ihlal === EMIR_TESLIM_BAGLI) throw cakisma(ihlal);
+  if (ihlal !== null) throw dogrulama(ihlal, 'baslangic');
+  const yazildi = await s.emirAlanlariYaz(db, id, g.surum, {
+    baslangic: g.baslangic === undefined ? e.baslangic : g.baslangic, teslim: g.teslim === undefined ? e.teslim : g.teslim,
+    aciklama: g.aciklama === undefined ? e.aciklama : g.aciklama || null,
+  });
+  if (yazildi === null) throw eskiSurum();
+  await isEmirleriDegistiBildir(db, { uretimEmriId: id, kisiId });
+}
+
+export const adaylariOku = (db: Db, isEmriIdleri: readonly number[]): Promise<s.AdaySatiri[]> => s.adaylariGetir(db, isEmriIdleri);
+
+// 4549 D3: bekleyen iş emri birincil makinesinde değil de aynı istasyondaki bir aday makinede başlatılırsa o makine birincil olur (süre takası
+// kaynagiYaz'daki gibi, eski birincil adaya geçer). Başlatma emir kilidi altındadır; ikinci aday ADIM_BASLAMIS alır. Değişim iş emri değişiklik
+// defterine (eski ve yeni makine, süre) tetikle yazılır. Başka istasyondaki aday plan seçeneğidir: burada birincil olmaz.
+export async function adayMakinedeBaslarsaBirincilYap(db: Db, kisiId: number, isEmri: IsEmriSatiri, makineler: readonly number[]): Promise<boolean> {
+  const yeni = makineler[0];
+  if (yeni === undefined || isEmri.durum !== 'bekliyor' || isEmri.makineId === null || fasonMu(isEmri) || makineler.includes(isEmri.makineId)) return false;
+  const adaylar = await s.adaylariGetir(db, [isEmri.id]);
+  if (!adaylar.some((a) => a.makineId === yeni)) return false;
+  const m = await makineGetir(db, yeni);
+  if (m === null || m.istasyonId === null || m.istasyonId !== isEmri.istasyonId) return false;
+  const k = { makineId: yeni, kisiId: null, istasyonId: isEmri.istasyonId };
+  const takas = kaynakSuresi(isEmri, k, adaylar);
+  if (takas === null || (await s.isEmriKaynagiYaz(db, isEmri.id, k, null, takas.sure)) === null) return false;
+  await s.adaySil(db, isEmri.id, takas.cikanAday);
+  if (takas.girenAday !== null) await s.adayEkle(db, isEmri.id, takas.girenAday);
+  // Plan yerleşimi ve SmartES gönderimi yeni birincili görsün (Risk D3 c).
+  await isEmirleriDegistiBildir(db, { uretimEmriId: isEmri.uretimEmriId, kisiId });
+  return true;
+}
+
 // UE5, P3: planın yerleşimi iş emrine makine ya da kişi yazar. Planı canlıya alan da yazar (kullanıcı kararı, kart #262).
 export async function isEmriKaynagiYaz(db: Db, kullanici: Kullanici, isEmriId: number, kaynak: AtanabilirKaynak): Promise<void> {
   islemDenetle(kullanici, ['uretim-emirleri.duzenle', 'plan.yaz', 'plan.canliya-al']);
@@ -2157,7 +2256,7 @@ export async function emirlerinDugumleri(db: Db, emirIdleri: readonly number[]):
 
 // 1868: stok sepeti emrin ürününü ve adımlarının sırasını, op numarasını ve istasyonunu okur (adimliAyrinti ile aynı alanlar, aynı
 // istasyon adı kuralı); emir başına ayrıntı yerine tek okuma. Olmayan ya da ürünü olmayan emir haritada yoktur.
-export interface EmirAdimIstasyonlari { urunId: number; adimlar: { sira: number; opNo: number; istasyon: { id: number; kod: string | null; ad: string } | null }[] }
+export interface EmirAdimIstasyonlari { urunId: number; adimlar: { sira: number; opNo: number; ad: string; istasyon: { id: number; kod: string | null; ad: string } | null }[] }
 export async function emirlerinAdimIstasyonlari(db: Db, emirIdleri: readonly number[]): Promise<Map<number, EmirAdimIstasyonlari>> {
   const tekil = [...new Set(emirIdleri)];
   if (tekil.length === 0) return new Map();
@@ -2168,7 +2267,7 @@ export async function emirlerinAdimIstasyonlari(db: Db, emirIdleri: readonly num
   return new Map(emirler.map((e) => [e.id, {
     urunId: e.malzemeNo!,
     adimlar: adimlar.filter((i) => i.uretimEmriId === e.id).map((i) => ({
-      sira: i.sira, opNo: i.opNo, istasyon: i.istasyonId === null ? null : istasyon.get(i.istasyonId) ?? { id: i.istasyonId, kod: null, ad: `#${i.istasyonId}` },
+      sira: i.sira, opNo: i.opNo, ad: i.ad, istasyon: i.istasyonId === null ? null : istasyon.get(i.istasyonId) ?? { id: i.istasyonId, kod: null, ad: `#${i.istasyonId}` },
     })),
   }]));
 }

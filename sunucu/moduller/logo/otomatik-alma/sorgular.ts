@@ -25,7 +25,7 @@ export interface Imlec { sonRef: number; firma: number | null; donem: number | n
 
 export function alinamayanlar(db: Db, tur: LogoOtomatikAlmaTuru): Promise<AlinamayanSatiri[]> {
   return db.sorgu<AlinamayanSatiri>(
-    `SELECT logo_kayit_no::int AS "logoKayitNo", logo_no AS "logoNo", tarih, cari_kodu AS "cariKodu", cari_adi AS "cariAdi",
+    `SELECT logo_kayit_no::int AS "logoKayitNo", logo_no AS "logoNo", tarih, cari_kodu AS "cariKodu", COALESCE(cari_adi, ek->'icerik'->>'cariAdi') AS "cariAdi",
             durum, nedenler, ${zamanMetni('son_deneme')} AS "sonDeneme", net::text AS net, para_birimi AS "paraBirimi", satirlar
        FROM logo_ayna WHERE tur = $1 AND durum NOT IN ('alindi', 'bagli') ORDER BY son_deneme DESC, id DESC LIMIT 200`,
     [tur],
@@ -36,7 +36,7 @@ export function alinamayanlar(db: Db, tur: LogoOtomatikAlmaTuru): Promise<Alinam
 export async function alinamayanSayfasi(db: Db, tur: LogoOtomatikAlmaTuru, a: { limit: number; atla: number }): Promise<{ satirlar: AlinamayanSatiri[]; toplam: number }> {
   const [say] = await db.sorgu<{ n: number }>(`SELECT count(*)::int AS n FROM logo_ayna WHERE tur = $1 AND durum NOT IN ('alindi', 'bagli')`, [tur]);
   const satirlar = await db.sorgu<AlinamayanSatiri>(
-    `SELECT logo_kayit_no::int AS "logoKayitNo", logo_no AS "logoNo", tarih, cari_kodu AS "cariKodu", cari_adi AS "cariAdi",
+    `SELECT logo_kayit_no::int AS "logoKayitNo", logo_no AS "logoNo", tarih, cari_kodu AS "cariKodu", COALESCE(cari_adi, ek->'icerik'->>'cariAdi') AS "cariAdi",
             durum, nedenler, ${zamanMetni('son_deneme')} AS "sonDeneme", net::text AS net, para_birimi AS "paraBirimi", satirlar,
             ek->'icerik'->>'projeKodu' AS "projeKodu", ek->'icerik'->>'olusturan' AS "talepEden", ek ? 'icerik' AS "icerikVar"
        FROM logo_ayna WHERE tur = $1 AND durum NOT IN ('alindi', 'bagli') ORDER BY tarih DESC, logo_kayit_no DESC, id DESC LIMIT $2 OFFSET $3`,

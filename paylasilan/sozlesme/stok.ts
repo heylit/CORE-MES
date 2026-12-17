@@ -1670,7 +1670,8 @@ export type KisiKoduCevabi = z.output<typeof kisiKoduCevabi>;
 // İstasyon sepeti (kart #1353): istasyondaki stok, getiren ya da üreten kişi ve emrin rotasındaki sonraki istasyon. Sonraki
 // istasyon yoksa nedeni yazılır: son adım, fason adım ya da emrin rotası bu istasyondan geçmiyor (emirsiz malzeme dahil).
 export const istasyonSepetiSorgusu = z.object({ istasyonId: kimlik });
-export const SONRAKI_YOK_NEDENLERI = ['son-adim', 'fason', 'rota-disi'] as const;
+// ayni-istasyon (4565): rotada hemen sonraki adım bu istasyonda; teslim gerekmez, parça burada sonraki adımda işlenir.
+export const SONRAKI_YOK_NEDENLERI = ['son-adim', 'fason', 'ayni-istasyon', 'rota-disi'] as const;
 export const istasyonSepetiCevabi = z.object({
   istasyon: z.object({ id: z.number().int(), kod: z.string(), ad: z.string() }),
   // Sepetten üretimde kullanılabilen emirler: bu istasyonda bitmemiş adımı olan, yayımlanmış ve kapanmamış emirler.
@@ -1686,6 +1687,8 @@ export const istasyonSepetiCevabi = z.object({
     koken: z.enum(['uretim', 'teslim']).nullable().optional(),
     sonraki: z.object({ istasyonId: z.number().int(), kod: z.string().nullable(), ad: z.string(), opNo: z.number().int() }).nullable(),
     sonrakiYok: z.enum(SONRAKI_YOK_NEDENLERI).nullable(),
+    // 4565: sonrakiYok fason ya da ayni-istasyon iken rotada hemen sonraki adım; ileti onu OP no ve adıyla yazar.
+    sonrakiAdim: z.object({ opNo: z.number().int(), ad: z.string().nullable() }).nullable().optional(),
     // 4481 D2: satırın emri partiden değil emrin rezervinden (emirsiz partinin payı); gönderim emirle yazılır.
     rezervPayi: z.boolean().optional(),
   })),

@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { LogoAynaAlCevabi, LogoAynaIcerikCevabi, LogoAynaListesiCevabi, LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
 import { DurumKutusu, Dugme, OnayPenceresi, Pencere, Rozet, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { tarihMetni } from '../../ortak/arayuz/LogoBelgeAramasi.tsx';
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
-import { AYNA_TURU, AynaAyrintisi, AynaEksik, AynaFirma, AynaKalemleri, AynaNo, AynaTutar, kalemOzeti } from './AynaSatiri.tsx';
+import { AYNA_TURU, AynaAyrintisi, AynaEksik, AynaFirma, AynaKalemSayisi, AynaKalemTablosu, AynaNo, AynaTutar, DURDURMAYAN_EKSIK, kalemOzeti } from './AynaSatiri.tsx';
 
-type Satir = LogoAynaListesiCevabi['satirlar'][number];
+type Belge = LogoAynaListesiCevabi['satirlar'][number];
+type Satir = Belge;
 // Sunucunun varsayılan sayfa boyu (paylasilan LOGO_AYNA_SAYFA_BOYU); istemci zod taşıyan sözleşmeden değer almaz.
 const SAYFA_BOYU = 25;
 
@@ -26,10 +27,10 @@ export function olasiEslesme(hata: unknown): string | null {
 // kendiliğinden alınmaz; alabilen kişi "CORE'a al" ile alır (sunucu aynı kuralı ve çift sayım korumasını uygular).
 export function LogoAynaTablosu({ tur, alabilir = false }: { tur: LogoOtomatikAlmaTuru; alabilir?: boolean }) {
   const [sayfa, sayfaYaz] = useState(1);
-  const [seciliKayit, seciliYaz] = useState<Satir | null>(null);
-  const [onay, onayYaz] = useState<{ a: Satir; aday: string } | null>(null);
+  const [seciliKayit, seciliYaz] = useState<Belge | null>(null);
+  const [onay, onayYaz] = useState<{ a: Belge; aday: string } | null>(null);
   // 4540 (4): "CORE'a al" önce ne açılacağını gösterir; kişi onaylamadan kayıt açılmaz.
-  const [alinacak, alinacakYaz] = useState<Satir | null>(null);
+  const [alinacak, alinacakYaz] = useState<Belge | null>(null);
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const liste = useQuery({
@@ -38,7 +39,7 @@ export function LogoAynaTablosu({ tur, alabilir = false }: { tur: LogoOtomatikAl
   });
   const t = AYNA_TURU[tur];
   const al = useMutation({
-    mutationFn: (g: { a: Satir; onay: string | null }) => api.post<LogoAynaAlCevabi>(
+    mutationFn: (g: { a: Belge; onay: string | null }) => api.post<LogoAynaAlCevabi>(
       `/logo/ayna/${tur}/${String(g.a.logoKayitNo)}/al`, { onay: g.onay }, { istekKimligi: yeniIstekKimligi() }),
     onSuccess: (r) => {
       onayYaz(null);
@@ -75,28 +76,50 @@ export function LogoAynaTablosu({ tur, alabilir = false }: { tur: LogoOtomatikAl
     icerikOkuYap(nolar);
   }, [okunacakAnahtari, icerikOkuYap]);
   // Kalemde CORE'a al ya da Eşleştir bitince satırın kalem eksikleri yeniden hesaplanır (Logo'ya gidilmez).
-  const kalemDegisti = (a: Satir) => { icerikOkuYap([a.logoKayitNo]); };
+  const kalemDegisti = (a: Belge) => { icerikOkuYap([a.logoKayitNo]); };
   const talepte = t.firma === null;
+  const firmaTuru = t.firma === 'Müşteri' ? 'musteri' as const : 'tedarikci' as const;
+  const firmaDegisti = () => istemci.invalidateQueries({ queryKey: ['logo', 'ayna', tur] });
   const sutunlar: Sutun<Satir>[] = [
-    { anahtar: 'no', baslik: 'Logo no', kirilmaz: true, mono: true, sabit: 'sol', hucre: (a) => <AynaNo a={a} /> },
-    { anahtar: 'tarih', baslik: talepte ? 'Talep tarihi' : 'Tarih', kirilmaz: true, hucre: (a) => tarihMetni(a.tarih) },
+    // 4552: tarih numaranın altında (1280'de sütunlar sığsın).
+    {
+      anahtar: 'no', baslik: talepte ? 'Logo no ve talep tarihi' : 'Logo no ve tarih', kirilmaz: true, mono: true, sabit: 'sol', csv: (a) => `${a.logoNo} ${a.tarih}`,
+      hucre: (a) => <span className="tc-ayna-govde"><AynaNo a={a} /><small>{tarihMetni(a.tarih)}</small></span>,
+    },
     ...(t.firma === null ? [
       { anahtar: 'eden', baslik: 'Talep eden', kes: true, hucre: (a: Satir) => a.talepEden ?? null },
       { anahtar: 'proje', baslik: 'Proje', kirilmaz: true, mono: true, bossaGizle: true, hucre: (a: Satir) => a.projeKodu ?? null },
     ] : [
-      { anahtar: 'firma', baslik: t.firma, hucre: (a: Satir) => <AynaFirma a={a} /> },
+      {
+        // 4552: Logo'daki ad ve cari kodu; CORE'da karşılığı yoksa yanında CORE'a al ve Eşleştir.
+        anahtar: 'firma', baslik: t.firma, csv: (a: Satir) => a.firmaAdi ?? a.cariKodu ?? '',
+        hucre: (a: Satir) => <Yutucu><AynaFirma a={a} tur={firmaTuru} bitti={() => { void firmaDegisti(); }} /></Yutucu>,
+      },
       { anahtar: 'tutar', baslik: 'Tutar', hizala: 'sag' as const, kirilmaz: true, hucre: (a: Satir) => <AynaTutar a={a} /> },
     ]),
-    { anahtar: 'kalem', baslik: 'Kalemler', kes: true, csv: (a) => kalemOzeti(a), hucre: (a) => <AynaKalemleri a={a} okunuyor={icerikOku.isPending} /> },
-    { anahtar: 'eksik', baslik: 'Neden', kes: true, hucre: (a) => <AynaEksik a={a} /> },
-    ...(alabilir ? [{
-      anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag' as const, csv: false as const,
-      hucre: (a: Satir) => (a.gecmis ? (
+    {
+      anahtar: 'kalem', baslik: 'Kalemler', kirilmaz: true, csv: (a) => kalemOzeti(a),
+      hucre: (a) => <AynaKalemSayisi a={a} okunuyor={icerikOku.isPending} />,
+    },
+    // Firma eksiği firma hücresinde rozet ve düğmelerle görünür; Neden sütunu onu tekrar etmez (yan pencere hepsini yazar).
+    {
+      anahtar: 'eksik', baslik: 'Neden', kes: true, csv: (a) => a.nedenler.join('; '),
+      hucre: (a) => {
+        const n = firmaEksigiHaric(a);
+        return n.length === 0 ? null : <AynaEksik a={{ ...a, nedenler: n }} />;
+      },
+    },
+    {
+      anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag', csv: false,
+      hucre: (a) => (alabilir && a.gecmis ? (
         <Dugme simge="download" yukleniyor={al.isPending && al.variables.a.logoKayitNo === a.logoKayitNo} disabled={al.isPending}
-          onClick={(o) => { o.stopPropagation(); alinacakYaz(a); }}>CORE'a al</Dugme>
+          onClick={(o) => { o.stopPropagation(); alinacakYaz(a); }}>{`${t.belgeyi} CORE'a al`}</Dugme>
       ) : null),
-    }] : []),
+    },
   ];
+  // 4552: satırın açma okuyla altında kalem tablosu; kartı CORE'da olmayan kalemde CORE'a al ve Eşleştir orada.
+  const ayrinti = (a: Satir): ReactNode => (a.satirlar.length === 0 ? null
+    : <Yutucu><AynaKalemTablosu a={a} kalemDegisti={() => { kalemDegisti(a); }} /></Yutucu>);
   const veri = liste.data;
   // Yan pencere listenin taze satırını gösterir: kalem alınınca ya da eşlenince eksik orada da düşer.
   const secili = seciliKayit === null ? null : (veri?.satirlar.find((a) => a.logoKayitNo === seciliKayit.logoKayitNo) ?? seciliKayit);
@@ -107,10 +130,12 @@ export function LogoAynaTablosu({ tur, alabilir = false }: { tur: LogoOtomatikAl
         ? <DurumKutusu durum="hata" mesaj={hataIletisi(liste.error, 'Logo satırları alınamadı')} yenile={() => { void liste.refetch(); }} />
         : (
           <Tablo
+            kip="kayit"
             etiket={`Logo'dan gelen, CORE'a alınamayan ${t.cogul}ler`}
             sutunlar={sutunlar}
             satirlar={veri?.satirlar ?? []}
             satirAnahtari={(a) => a.logoKayitNo}
+            ayrinti={ayrinti}
             satirSec={seciliYaz}
             mesgul={liste.isPending}
             bosMesaj={liste.isPending ? 'Yükleniyor' : `Logo'da eksikli ${t.belge} yok.`}
@@ -153,12 +178,10 @@ export function LogoAynaTablosu({ tur, alabilir = false }: { tur: LogoOtomatikAl
   );
 }
 
-// Logo'da tamamı sevk edilmiş sipariş satırı ve karşılanmış talep satırı alınmaz ama fişi durdurmaz (yalnız kalan satırlar açılır); diğer kalem eksikleri durdurur.
-const DURDURMAYAN_EKSIK = new Set(['Sevk edilmiş', 'Karşılanmış']);
-const engelliKalemler = (a: Satir): number => a.satirlar.filter((s) => s.eksik !== null && !DURDURMAYAN_EKSIK.has(s.eksik)).length;
+const engelliKalemler = (a: Belge): number => a.satirlar.filter((s) => s.eksik !== null && !DURDURMAYAN_EKSIK.has(s.eksik)).length;
 
 // 4540 (4): alma onayının içi: açılacak kayıt, Logo künyesi ve kalemler; eksikli kalem ayrıca yazılır.
-function AlmaOzeti({ tur, a }: { tur: LogoOtomatikAlmaTuru; a: Satir }) {
+function AlmaOzeti({ tur, a }: { tur: LogoOtomatikAlmaTuru; a: Belge }) {
   const t = AYNA_TURU[tur];
   const kartsiz = engelliKalemler(a);
   return (
@@ -183,6 +206,14 @@ function AlmaOzeti({ tur, a }: { tur: LogoOtomatikAlmaTuru; a: Satir }) {
       {kartsiz > 0 && <p role="alert">{`${String(kartsiz)} kalemde eksik var; eksik giderilmeden alınmaz. Kartı olmayan kalemi önce yan pencerede CORE'a alın ya da eşleştirin.`}</p>}
     </>
   );
+}
+
+const firmaEksigiHaric = (a: Belge): string[] => (a.coreFirma !== null || a.cariKodu === null ? a.nedenler
+  : a.nedenler.filter((n) => !n.includes(`CORE'da yok (Logo cari ${a.cariKodu ?? ''})`)));
+
+// Satır içi eylemler ve açtıkları pencereler (React'te portal tıklaması da satıra kabarır) satır seçimini (yan pencere) tetiklemesin.
+function Yutucu({ children }: { children: ReactNode }) {
+  return <span className="tc-ayna-eylem" onClick={(o) => { o.stopPropagation(); }}>{children}</span>;
 }
 
 // Sekmedeki sayı: senkron açıkken alınamayanların toplamı; kapalıyken ya da yetki yokken sekme gösterilmez (null).

@@ -130,9 +130,8 @@ export function teklifTalebiGirdisi(t: Talep, firmaId: number | null, icerik: Te
   // 4441 a madde 7: kalemin istenen teslimi formda girilen gün, yoksa kalemin kendi termini, yoksa talebin ihtiyaç tarihi; açıklama kalem altına.
   const form = new Map((t.kalemFormBilgileri ?? []).map((x) => [x.kalemId, x]));
   const termin = new Map((t.kalemTerminleri ?? []).map((x) => [x.kalemId, x.ihtiyacTarihi]));
-  // 3593: kalemin malzeme özellikleri ve işaretli alternatif kartları ekrandaki kâğıtla aynı metinle (şartlı kart yazılmaz).
+  // 4550: kalemin kart bilgileri (Açıklama 1-3 ve özellik satırı) ekrandaki kâğıtla aynı metinle; alternatif kartları formda yazılmaz.
   const ozellik = new Map((t.kalemOzellikleri ?? []).map((x) => [x.kalemId, x]));
-  const alternatif = new Map((t.kalemAlternatifleri ?? []).map((x) => [x.kalemId, x.kartlar]));
   const fason = new Map((t.kalemBaglari ?? []).map((x) => [x.kalemId, x.fason]));
   return {
     baslik: icerik.baslik, rfqNo: t.rfqNo ?? null, talepNo: t.no, konu: t.baslik, tarih: tesisGunu(Date.now()),
@@ -149,10 +148,11 @@ export function teklifTalebiGirdisi(t: Talep, firmaId: number | null, icerik: Te
       const fs = fason.get(it.id);
       const islem = fs ? [fs.opNo === null ? '' : `Op ${String(fs.opNo)}`, fs.adim ?? ''].filter(Boolean).join(' ') : '';
       const ek = [...kalemEkleri(t, it.id, null, false), ...(islem ? [`İşlem: ${islem}`] : []),
-        ...kalemMalzemeSatirlari(ozellik.get(it.id), alternatif.get(it.id) ?? []), ...(f?.aciklama ? [f.aciklama] : [])];
-      return { ad: it.ad, kod: it.ozellik, ek, miktar: sayi(it.miktar), birim: it.birim, ...(teslim === null ? {} : { istenenTeslim: teslim }) };
+        ...kalemMalzemeSatirlari(ozellik.get(it.id), it.ad), ...(f?.aciklama ? [f.aciklama] : [])];
+      // 4550: kod yerinde kartın stok kodu; kartsız kalemde kalemin kendi tanımı.
+      const kartKodu = ozellik.get(it.id)?.kod ?? null;
+      return { ad: it.ad, kod: kartKodu ?? it.ozellik, ek: kartKodu && it.ozellik ? [it.ozellik, ...ek] : ek, miktar: sayi(it.miktar), birim: it.birim, ...(teslim === null ? {} : { istenenTeslim: teslim }) };
     }),
-    alternatifDipnotu: kalemler.some((it) => (alternatif.get(it.id) ?? []).some((x) => x.tur !== 'sartli')),
     ...(genel ? { genel } : {}),
   };
 }

@@ -10,7 +10,7 @@ import type { MakineDurumu } from '../../../../ortak/arayuz/index.ts';
 import type { OpType } from '../hazirlik/tipler.ts';
 import { oeeHesapla, type DurumOlayi, type OeeOrtami, type OeeSonucu, type SayimKaydi } from '../cekirdek/oee.ts';
 import type { AnlikVardiya } from '../cekirdek/vardiya.ts';
-import { istasyonPaketleri, planOnce, sahaAtamasi } from '../../../../../../arkon/web/src/data/tmi-plan.ts';
+import { istasyonPaketleri, planOnce, sahaAtamasi, yedekSira, yedekSirayaGore } from '../../../../../../arkon/web/src/data/tmi-plan.ts';
 import { SIMGELER, type SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { sayi, sure } from '../cekirdek/bicim.ts';
 import type { IstasyonSatiri } from '../cekirdek/tesis.ts';
@@ -99,19 +99,25 @@ export function paketleriBirlestir(
   if (!onizleme) cikti = cikti.filter((x) => !operatordeGizli(x));
   if (!onizleme && vardiyaBasi !== null) cikti = cikti.filter((x) => !oncekiVardiyadaBitti(x, x.pkg ? sonuclar?.[x.pkg.id] : undefined, vardiyaBasi));
   if (!onizleme) cikti = cikti.filter((x) => x.state !== 'queued' || makineninIsiMi(x.pkg, makine));
-  // Sıra: canlı plandaki TMI işleri plan sırasıyla, öteki işler Planlama'daki sırayla (pkg.seq).
-  return cikti.map((x, i): [Is, number] => [x, x.pkg && x.pkg.seq != null ? x.pkg.seq : 1e9 + i])
-    .sort((a, b) => planOnce(a[0].pkg, b[0].pkg) || a[1] - b[1]).map((x) => x[0]);
+  // Sıra: Hazırlık kuyruğu ve canlı plan (planOnce), sonra Planlama'daki sıra (pkg.seq), sonra emir ve operasyon numarası (yedekSira).
+  return cikti.map((x, i) => ({ x, k: yedekSira(x.pkg, i) }))
+    .sort((a, b) => planOnce(a.x.pkg, b.x.pkg) || yedekSirayaGore(a.k, b.k)).map((x) => x.x);
 }
 
 // 4214 D2c (karar a, 04.12 12:13:46Z): çok makineli istasyonda makineye bağlı cihaz yalnız o makinenin işini gösterir; işin makinesi saha
 // atamasının hedefi, yoksa planın makinesi (mc). Makinesi boş iş ve makineye bağlı olmayan cihaz: iş istasyonun bütün terminallerinde kalır.
 // Başlamış iş (sırada değil) gizlenmez: bu cihazda başlatılan iş planı başka makinede olsa da ekrandan düşmez.
-export function makineninIsiMi(pkg: (Parameters<typeof sahaAtamasi>[0] & { mc?: string }) | null | undefined, makine: string | null): boolean {
+// 4549 D3: saha ataması yoksa iş, aynı istasyondaki aday makinelerinde de görünür (sunucu `tmi.adayMakineleri`); orada başlatılınca o makine
+// iş emrinin makinesi olur.
+export function makineninIsiMi(
+  pkg: (Parameters<typeof sahaAtamasi>[0] & { mc?: string; tmi?: { adayMakineleri?: unknown } }) | null | undefined, makine: string | null,
+): boolean {
   if (!makine || !pkg) return true;
   const s = sahaAtamasi(pkg);
   const isinMakinesi = s ? (s.tur === 'makine' ? s.hedef : '') : (pkg.mc ?? '');
-  return isinMakinesi === '' || isinMakinesi === makine;
+  if (isinMakinesi === '' || isinMakinesi === makine) return true;
+  const adaylar = s ? undefined : pkg.tmi?.adayMakineleri;
+  return Array.isArray(adaylar) && adaylar.includes(makine);
 }
 
 // Başka istasyona yayınlanan paket bu terminalin listesini değiştirmez; atölyedeki her tablet aynı anda bütün paketleri yeniden
