@@ -1518,7 +1518,7 @@ test('Üretim akışı 4560: dönüş yalnız işin açık hizmet satırıyla; s
   expect(govdeler).toEqual([{ tur: 'satin_alma', satirlar: [{ malzemeId: 77, miktar: '8', parti: null, siparisSatirId: 501, fasonIsi: { isEmriId: 32 }, ambalaj: null }] }]);
 });
 
-test('Üretim akışı 4560: işin açık hizmet satırı yoksa dönüş yazılmaz, satır nedenini söyler; çoksa satırda seçilir', async ({ page, ac }) => {
+test('Üretim akışı 4560: işin açık hizmet satırı yoksa dönüş siparişsiz yazılır ve bağ bekler (D3); çoksa satırda seçilir', async ({ page, ac }) => {
   let satirlar = [hizmetSatiri(502, 99)];
   await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
   await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: SECENEKLER_D4 }));
@@ -1534,8 +1534,11 @@ test('Üretim akışı 4560: işin açık hizmet satırı yoksa dönüş yazılm
   await hucreYaz(page, '', 'Tab');
   await hucreYaz(page, '5', 'Enter');
   await page.getByRole('button', { name: 'Kaydet (1)' }).click();
-  await expect(tablo.getByText('Bu işin açık hizmet sipariş satırı yok; dönüş hizmet siparişiyle yazılır.')).toBeVisible();
-  expect(govdeler).toEqual([]);
+  await expect(page.getByText('ORN-UE-7: dönüş yazıldı; hizmet sipariş bağı bekliyor (Mal kabul).')).toBeVisible();
+  expect(govdeler).toHaveLength(1);
+  expect((govdeler[0] as { satirlar: Record<string, unknown>[] }).satirlar[0]).not.toHaveProperty('siparisSatirId');
+  expect((govdeler[0] as { satirlar: { fasonIsi: { isEmriId: number } }[] }).satirlar[0]!.fasonIsi.isEmriId).toBeGreaterThan(0);
+  govdeler.length = 0;
   // İki uygun satır: seçim zorunlu, ileti seçim kutusunda.
   satirlar = [hizmetSatiri(501, 32), hizmetSatiri(503, 32)];
   await page.reload();
