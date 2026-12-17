@@ -44,7 +44,7 @@ import type { KuralGecisiEylemi } from './sorgular.ts';
 import { adimBittiBildir, emirBittiBildir, hazirlikTamamlandiBildir } from './emir-olaylari.ts';
 import { ustKaydiKapat } from './ust-kayit.ts';
 import * as sorgular from './sorgular.ts';
-import { smartesEmriEngeli } from './smartes-kaynagi.ts';
+import { smartesEmriEngeli, smartesSenkronKapsami } from './smartes-kaynagi.ts';
 import { surenBeklemeler } from './bekleme-kademe.ts';
 import { siraDisiBaslatmaEkle, siraDisiBaslatmalarGetir } from './sorgular/sira-disi/sorgular.ts';
 import type { AdimDurumSatiri, AdimSatiri, EmirSatiri, IsEmriSatiri, KararGrubu, KayitSatiri } from './sorgular.ts';
@@ -176,7 +176,7 @@ export async function smartesKaynagiyla<T>(db: Db, kaynakKimligi: number, is: ()
   if (kayitKaynaklari.has(db)) throw new Error('Sayım kaynağı kapsamı iç içe açılamaz.');
   kayitKaynaklari.set(db, kaynakKimligi);
   try {
-    return await is();
+    return await smartesSenkronKapsami(db, is);
   } finally {
     kayitKaynaklari.delete(db);
   }
