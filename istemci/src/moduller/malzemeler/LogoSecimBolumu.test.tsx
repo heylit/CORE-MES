@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ISTEK_KIMLIGI_BASLIGI, istekKimligiMi } from '#paylasilan/istek-kimligi.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { LogoSeciciAramaCevabi } from '#paylasilan/sozlesme/malzemeler.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
@@ -23,19 +24,21 @@ const KARTLAR: Kart[] = [
 const json = (kod: number, govde: unknown) => new Response(JSON.stringify(govde), { status: kod });
 
 function sunucuKur(o: { islemler?: Kullanici['islemler']; cevap?: LogoSeciciAramaCevabi | number | ((sira: number) => LogoSeciciAramaCevabi) } = {}) {
-  const istekler: { yontem: string; yol: string; govde: unknown }[] = [];
+  const istekler: { yontem: string; yol: string; govde: unknown; kimlik: string | null }[] = [];
   const kullanici: Kullanici = { id: 1, ad: 'Deneme', islemler: o.islemler ?? ['sayfa.malzemeler', 'malzemeler.yaz'] };
   vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
     const yol = adres.replace('/api', '');
     const yontem = secenek?.method ?? 'GET';
-    istekler.push({ yontem, yol, govde: secenek?.body ? JSON.parse(String(secenek.body)) : null });
+    const kimlik = new Headers(secenek?.headers).get(ISTEK_KIMLIGI_BASLIGI);
+    istekler.push({ yontem, yol, govde: secenek?.body ? JSON.parse(String(secenek.body)) : null, kimlik });
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
     if (yol.startsWith('/malzeme-secici-logo?')) {
       if (typeof o.cevap === 'function') return json(200, o.cevap(istekler.filter((i) => i.yol.startsWith('/malzeme-secici-logo?')).length));
       if (typeof o.cevap === 'number') return json(o.cevap, { kod: 'YETKI', mesaj: 'yok' });
       return json(200, o.cevap ?? { durum: 'tamam', ileti: null, kartlar: KARTLAR });
     }
-    if (yol === '/logo-gecisi/malzeme-ekle') return json(200, { eklenen: 1 });
+    // Uç tekrar korumalıdır: sunucu gibi kimliksiz isteği reddeder (4554).
+    if (yol === '/logo-gecisi/malzeme-ekle') return istekKimligiMi(kimlik) ? json(200, { eklenen: 1 }) : json(400, { kod: 'GECERSIZ', mesaj: 'Bu komut istek kimliği ister.' });
     if (yol === '/malzeme-logo-durumu') return json(200, { kartlar: [], karsiliklar: [], kartTuruSecenekleri: [], karsilikYazabilir: false });
     if (yol === '/malzeme-birimleri') return json(200, { birimler: [{ kod: 'adet', aktif: true }] });
     if (yontem === 'POST' && yol.endsWith('/al')) return json(200, { id: 'k40', stok_kodu: 'SR-ORN-00040', eslendi: false });
@@ -118,6 +121,7 @@ describe('4463 seçicinin Logo bölümü', () => {
     expect(within(pencere).getByText(/kart açılır; Katalog'da tamamlanıp onaylanınca kesinleşir/)).toBeTruthy();
     expect(istekler.some((i) => i.yol.endsWith('/al'))).toBe(false);
     expect(istekler.find((i) => i.yol === '/logo-gecisi/malzeme-ekle')?.govde).toEqual({ kartlar: [40] });
+    expect(istekKimligiMi(istekler.find((i) => i.yol === '/logo-gecisi/malzeme-ekle')?.kimlik)).toBe(true);
     fireEvent.change(screen.getByLabelText(/^CORE türü/), { target: { value: 'sarf' } });
     await screen.findByRole('option', { name: /adet/ });
     fireEvent.change(screen.getByLabelText(/^Birim/), { target: { value: 'adet' } });
