@@ -19,7 +19,7 @@ import type { TxAcan } from '../servis.ts';
 import { BEKLEME_NEDENLERI } from '../servis.ts';
 import {
   CORE_A_AL_ILETILERI, DEGISEN_ILK_GERI_MS, LOGODA_YOK_ILETISI, LogoOkumaHatasi, OTOMATIK_ALMA_DENETIM_YOLU, OTOMATIK_ALMA_KAYNAGI, OKUMA_ILK_TARIHI, degisenAfter, degisenImleci, OTOMATIK_ALMA_AYARI, elleTurReddi, gecmisFisMi, okumaBaslangici, olasiEslesmeReddi, otomatikAlmaDurumu,
-  turSirasiGeldi, yenidenDenenirMi,
+  turSirasiGeldi, yenidenDenenirMi, aynaAciklamasi,
 } from './kurallar.ts';
 import { SATIN_ALMA_SIPARISI_TURU } from './satin-alma-siparisi.ts';
 import { SATIN_ALMA_TALEBI_TURU } from './satin-alma-talebi.ts';
@@ -416,7 +416,10 @@ export async function aynaListesi(
   return {
     satirlar: satirlar.map((x) => {
       const f = x.cariKodu === null ? undefined : firmalar.get(x.cariKodu.trim().toUpperCase());
-      const y = { ...x, satirlar: x.satirlar.map((k) => (k.ad === null && k.kod !== null ? { ...k, ad: kartAdlari.get(k.kod)?.ad ?? null } : k)) };
+      const y = { ...x, satirlar: x.satirlar.map((k) => {
+        const a = k.aciklama === undefined ? {} : { aciklama: aynaAciklamasi(k.aciklama) };
+        return k.ad === null && k.kod !== null ? { ...k, ...a, ad: kartAdlari.get(k.kod)?.ad ?? null } : { ...k, ...a };
+      }) };
       // Firma alınınca "CORE'da yok" nedeni sonraki turu beklemeden düşer (kayıt o turda değerlendirilir).
       const z = f === undefined || x.cariKodu === null ? y : { ...y, nedenler: y.nedenler.filter((n) => !firmaYokMu(n, x.cariKodu ?? '')) };
       return { ...fiyatSuz(z, a.fiyatGorur), gecmis: ilkGun !== null && x.tarih < ilkGun, coreFirma: f === undefined ? null : { id: f.id, ad: f.ad } };

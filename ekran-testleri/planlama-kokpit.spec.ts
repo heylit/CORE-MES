@@ -3810,6 +3810,37 @@ for (const buyukYazi of [false, true]) {
   });
 }
 
+// 4567: dar ekranda Ay ve Yıl ekseninde tarih yazıları birbirine ve Şimdi etiketine binmez (Yıl'da hafta başlığı seyrekleşir,
+// Şimdi etiketi tarihin alt sırasındadır).
+test('Kokpit 4567: Ay ve Yıl ekseninde tarih yazıları ve Şimdi etiketi üst üste binmez', async ({ page, ac, ag }, bilgi) => {
+  const proje: string = bilgi.project.name;
+  if (proje === 'g360') return;
+  await taslakSunucusu(page);
+  await temizOnizleme(page);
+  await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
+  await ac('/plan/kokpit');
+  const kokpit = page.locator('.tc-pyq');
+  await expect(kokpit).toBeVisible({ timeout: 20_000 });
+  const karsilama = page.getByRole('button', { name: 'Başlayalım' });
+  if (await karsilama.isVisible()) await karsilama.click();
+  const serit = kokpit.locator('[data-genel-kap]').getByRole('group', { name: 'Ölçek' });
+  const binen = () => kokpit.locator('.tc-pyq-tahta .tc-pyq-eksen').first().evaluate((e) => {
+    const yazilar = [...e.querySelectorAll<HTMLElement>('.tc-pyq-gun > span, .tc-pyq-simdi-et')].filter((y) => getComputedStyle(y).visibility !== 'hidden')
+      .map((y) => ({ ad: y.textContent ?? '', r: y.getBoundingClientRect() })).filter((y) => y.r.width > 0);
+    const l: string[] = [];
+    for (const [i, a] of yazilar.entries()) for (const b of yazilar.slice(i + 1)) {
+      if (a.r.left < b.r.right - 1 && b.r.left < a.r.right - 1 && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1) l.push(`${a.ad} / ${b.ad}`);
+    }
+    return l;
+  });
+  for (const olcek of ['Ay', 'Yıl']) {
+    await serit.getByRole('button', { name: olcek, exact: true }).click();
+    await expect(kokpit.locator('.tc-pyq-tahta .tc-pyq-eksen .tc-pyq-simdi-et').first()).toBeVisible();
+    await expect.poll(binen, `${olcek}: üst üste binen eksen yazısı`).toEqual([]);
+  }
+  expect(ag.hatalar).toEqual([]);
+});
+
 // 3746: plan şeridindeki değişiklik özetinin "Aç" düğmesi dar ekranda büyük yazıda (%130) kırpılmamalı. Ölçü: düğmenin kutusu, taşanı
 // kırpan her atanın (overflow görünür değil) ve pencerenin içinde. Özet tek satırda nowrap kalınca 360 %130'da düğme 28 px dışarıda kalıyordu.
 for (const buyukYazi of [false, true]) {

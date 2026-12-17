@@ -381,6 +381,8 @@ ile doğrulanır; fark çıkarsa yalnız yardımcı değişir:
 8. Kartı pasife alma: Logo Objects'te malzeme ve hizmet kartının `RECORD_STATUS` alanı (1 kullanım dışı) ve `ITEMS.ACTIVE`, `SRVCARD.ACTIVE` sütunları.
 9. Sipariş içeriği (2987): `ORFICHE.DATE_`; `ORFLINE.PRICE`, `PRPRICE`, `VAT`, `UOMREF`, `DUEDATE`, `LINEEXP` sütun adları ve anlamları
    ölçülmedi (Logo bilgisayarında ölçüm şimdilik yok). Anlam, Logo ekranındaki siparişle okunanın karşılaştırılmasıyla doğrulanır.
+10. Talep satırı açıklaması (4552): `DEMANDLINE.LINEEXP` ölçülmedi. Sütun yoksa SQL 207 hatasında içerik açıklamasız okunur; açıklama
+    Logo ekranındaki talep satırıyla karşılaştırılarak doğrulanır.
 
 TMI tarafındaki eski varsayımlar (cevap zarfı, 60 saniye, 5 dakika bekleme, kart türleri, sipariş alanları) yardımcının sözleşmesiyle aynıdır;
 yardımcı bunları `kopru.ts`'in beklediği biçimde döner (`Islemler.cs`).

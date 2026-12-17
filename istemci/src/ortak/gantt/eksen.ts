@@ -10,6 +10,8 @@ export interface TakvimIsareti { tarih: string; sol: number; en: number }
 export const SAATLER = [4, 8, 12, 16, 20] as const;
 // Saat yazısının en az eni (px): bundan dar aralıkta saat çizgisi çizilmez.
 export const SAAT_YAZISI = 26;
+// Uzak görünümde gün yazısının ("17.12") en az eni (px): hafta bundan darsa başlık iki, dört... haftada bir yazılır; yazılar üst üste binmez.
+export const GUN_YAZISI = 44;
 
 // Uzak görünüm: Ay ve Yıl ya da yakın ölçeklerin alt sınırının altına inen yakınlaştırma.
 export const uzakGorunum = (olcek: GanttOlcegi, px: number): boolean => uzakMi(olcek) || px < YAKIN_EN_AZ;
@@ -20,9 +22,10 @@ export function saatAdimi(uzak: boolean, px: number): 0 | 4 | 8 {
   return px * 4 >= SAAT_YAZISI ? 4 : px * 8 >= SAAT_YAZISI ? 8 : 0;
 }
 
-// Gün başlıkları: uzak görünümde haftada bir (yedi günlük en), yakında her gün.
+// Gün başlıkları: yakında her gün; uzak görünümde haftada bir, hafta yazıya dar gelirse (Yıl, dar ekran) iki, dört... haftada bir.
 export function gunIsaretleri(gunSayisi: number, uzak: boolean, px: number): GunIsareti[] {
-  const adim = uzak ? 7 : 1;
+  let adim = uzak ? 7 : 1;
+  if (uzak && px > 0) while (adim * 24 * px < GUN_YAZISI && adim < gunSayisi) adim *= 2;
   const l: GunIsareti[] = [];
   for (let g = 0; g < gunSayisi; g += adim) l.push({ gun: g, sol: g * 24 * px, en: adim * 24 * px });
   return l;

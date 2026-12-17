@@ -257,5 +257,8 @@ describe('4549 D4 iş emri ve üretim emri düzenleme (gerçek PostgreSQL)', () 
     assert.equal((await duzenle(e, { ad: 'X' })).durum, 409);
     assert.equal((await emirDuzenle(e, { aciklama: 'X' })).durum, 409);
     assert.equal((await isEmriSatiri(e)).ad, 'ORN adım');
+    const okuma = await istek<{ emir: AdimliEmirAyrintisi }>('planlama_proje', 'GET', `/adimli-emirler/${e}`);
+    assert.equal(okuma.govde.emir.smartesKaynakli, true, 'ekran düzenlemeyi gizlesin diye');
+    assert.equal((await istek<{ emir: AdimliEmirAyrintisi }>('planlama_proje', 'GET', `/adimli-emirler/${await ac(await makine())}`)).govde.emir.smartesKaynakli, false);
   });
 });

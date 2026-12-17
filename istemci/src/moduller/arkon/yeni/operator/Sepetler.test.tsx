@@ -2,17 +2,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type * as Baglanti from '../../baglanti.ts';
 
-const durum = vi.hoisted(() => ({ istasyonId: 7 as number | null, sayi: { gelen: 2, cikan: 1 } as { gelen: number; cikan: number } | null }));
+type Sayi = { gelen: number; cikan: number; gelenAdet?: number | null; cikanAdet?: number | null; edilenAdet?: number | null };
+type Yetme = { adetlik: number; kalanAdet: number; miktar: string; birim: string | null; kod: string | null; ad: string | null };
+const durum = vi.hoisted(() => ({ istasyonId: 7 as number | null, sayi: { gelen: 2, cikan: 1 } as Sayi | null, yetme: null as Yetme | null }));
 vi.mock('../../baglanti.ts', async (asil) => ({
   ...(await asil<typeof Baglanti>()),
-  useIsMalzemeDurumu: () => ({ durum: null, istasyonId: durum.istasyonId }),
+  useIsMalzemeDurumu: () => ({ durum: durum.yetme === null ? null : { girdi: 1, eksik: 0, istendi: 0, gelen: 0, yetme: durum.yetme }, istasyonId: durum.istasyonId }),
   useIstasyonSepetiSayilari: () => durum.sayi,
   IstasyonSepetleri: ({ istasyonId, uretimEmriId }: { istasyonId: number; uretimEmriId: number }) => <p>sepetler {istasyonId} {uretimEmriId}</p>,
   CikanSepet: ({ istasyonId, uretimEmriId }: { istasyonId: number; uretimEmriId: number }) => <p>cikan {istasyonId} {uretimEmriId}</p>,
 }));
-const { BitenSepet, Sepetler } = await import('./Sepetler.tsx');
+const { BitenSepet, SayacTupleri, Sepetler } = await import('./Sepetler.tsx');
 
-afterEach(() => { cleanup(); durum.istasyonId = 7; durum.sayi = { gelen: 2, cikan: 1 }; });
+afterEach(() => { cleanup(); durum.istasyonId = 7; durum.sayi = { gelen: 2, cikan: 1 }; durum.yetme = null; });
 
 describe('terminalin iki sepeti (745)', () => {
   it('çip gelen ve çıkan sayısını söyler; dokununca sepetler bu istasyon ve emirle açılır', () => {
@@ -37,5 +39,45 @@ describe('terminalin iki sepeti (745)', () => {
       expect(screen.queryByRole('button')).toBeNull();
       cleanup();
     }
+  });
+});
+
+describe('4564 a: sayacın iki tüpü (Giren, Çıkan)', () => {
+  const yetme = (adetlik: number, kalanAdet: number): Yetme => ({ adetlik, kalanAdet, miktar: String(adetlik), birim: 'adet', kod: 'ORN-YM', ad: null });
+  it('Giren elde ve gelecek, Çıkan edildi ve bekliyor adedini yazar; dokununca sepetler açılır', () => {
+    durum.sayi = { gelen: 1, cikan: 1, gelenAdet: 150, cikanAdet: 40, edilenAdet: 80 };
+    durum.yetme = yetme(80, 280);
+    render(<SayacTupleri istasyon="IST-1" emirId={42} urunKodu="ORN-PRC" hedef={400} />);
+    const giren = screen.getByRole('button', { name: 'Teslim al: giren, elde 80 (200 eksik), gelecek 150' });
+    expect(screen.getByRole('button', { name: 'Teslim et: çıkan, edildi 80, bekliyor 40' })).toBeTruthy();
+    expect(screen.getByTitle('Kalan işe 200 adet eksik').textContent).toContain('80');
+    fireEvent.click(giren);
+    expect(screen.getByText('sepetler 7 42')).toBeTruthy();
+  });
+  it('dolgu hedef ölçeğindedir, parçalar art arda ve tüpü aşmaz', () => {
+    durum.sayi = { gelen: 1, cikan: 1, gelenAdet: 300, cikanAdet: 40, edilenAdet: 80 };
+    durum.yetme = yetme(200, 200);
+    const { container } = render(<SayacTupleri istasyon="IST-1" emirId={42} urunKodu="ORN-PRC" hedef={400} />);
+    const giren = [...container.querySelectorAll('[data-yon="gelen"] rect')].map((r) => [r.getAttribute('x'), r.getAttribute('width')]);
+    expect(giren).toEqual([['0', '50'], ['50', '50']]);
+    const cikan = [...container.querySelectorAll('[data-yon="cikan"] rect')].map((r) => [r.getAttribute('x'), r.getAttribute('width')]);
+    expect(cikan).toEqual([['0', '20'], ['20', '10']]);
+  });
+  it('okunamayan sayı "—" yazar, sıfır uydurulmaz; eksik yoksa eksik yazmaz', () => {
+    durum.sayi = { gelen: 0, cikan: 0, gelenAdet: null, cikanAdet: null, edilenAdet: null };
+    durum.yetme = yetme(400, 280);
+    render(<SayacTupleri istasyon="IST-1" emirId={42} urunKodu={null} hedef={400} />);
+    expect(screen.getByRole('button', { name: 'Teslim et: çıkan, edildi okunamadı, bekliyor okunamadı' }).textContent).toContain('—');
+    expect(screen.queryByTitle(/eksik/)).toBeNull();
+  });
+  it('emir bağı yoksa tüp yok; istasyon bilinmezse tüp düğme değildir', () => {
+    render(<SayacTupleri istasyon="IST-1" emirId={null} urunKodu={null} hedef={400} />);
+    expect(screen.queryByRole('group')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+    cleanup();
+    durum.istasyonId = null;
+    render(<SayacTupleri istasyon="IST-1" emirId={42} urunKodu={null} hedef={400} />);
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getAllByRole('group')).toHaveLength(2);
   });
 });

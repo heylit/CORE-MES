@@ -17,6 +17,14 @@ export const TAM_OKUMA_ARALIGI_MS = 24 * 3_600_000;
 // Eksikli fiş bu aralıkla yeniden denenir; bu kadar gün sonra yalnız listede kalır, denenmez.
 export const YENIDEN_DENEME_MS = 30 * 60_000;
 export const DENEME_SURESI_GUN = 30;
+// 4552 Risk notu: Logo satır açıklaması tabloda gösterilir; çok uzun metin listeyi şişirmesin diye bu kadar karakterde kesilir ("…" ile).
+export const AYNA_ACIKLAMA_EN_COK = 500;
+
+export function aynaAciklamasi(metin: string | null | undefined): string | null {
+  if (metin == null) return null;
+  const k = [...metin];
+  return k.length <= AYNA_ACIKLAMA_EN_COK ? metin : `${k.slice(0, AYNA_ACIKLAMA_EN_COK - 1).join('')}…`;
+}
 
 // Türün anahtarı; null: tür henüz bağlanmadı (4419 satın alma kendi anahtarıyla ekler).
 export const OTOMATIK_ALMA_AYARI: Readonly<Record<LogoOtomatikAlmaTuru, AyarAnahtari | null>> = {

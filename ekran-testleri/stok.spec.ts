@@ -53,19 +53,17 @@ test('Okut paneli: kamera önce, kutucuklar görünür ve ekranlarını açar', 
   expect(await kod.evaluate((el, s) => s !== null && Boolean(el.compareDocumentPosition(s) & Node.DOCUMENT_POSITION_FOLLOWING), await gelen.elementHandle()),
     'okuyucu belge sırasında kutucuklardan önce').toBe(true);
   const [k, s] = [await kod.boundingBox(), await gelen.boundingBox()];
-  const ikiSutun = (page.viewportSize()?.width ?? 0) >= 760;
   expect(k !== null && s !== null && k.y + k.height <= s.y, 'okuyucu kutucukların üstünde').toBe(true);
-  if (ikiSutun) {
-    const sepet = panel.getByRole('region', { name: 'Sepetim' });
-    await expect(sepet).toBeVisible();
-    const b = await sepet.boundingBox();
-    expect(k !== null && b !== null && k.x + k.width <= b.x, 'iki sütunda sepet okuyucunun sağında').toBe(true);
-  }
+  // 4562: boş sepet sütunu yok; Sepet alttaki gezinmede, gezinme her genişlikte panelin dibinde.
+  const gezinme = panel.getByRole('navigation', { name: 'Okut görünümleri' });
+  await expect(gezinme.getByRole('button', { name: /^Sepet/ })).toBeVisible();
+  const g = await gezinme.boundingBox();
+  expect(k !== null && g !== null && k.y + k.height <= g.y, 'gezinme okuyucunun altında').toBe(true);
   expect(await panel.evaluate((e) => e.scrollWidth - e.clientWidth), 'panel yana taşmaz').toBeLessThanOrEqual(0);
   for (const [ad, baslik] of [[/^Bana gelen/, 'Bana gelen'], [/^Elimdekiler/, 'Elimdekiler'], [/^Malzeme iste/, 'Malzeme iste']] as const) {
     await panel.getByRole('button', { name: ad }).click();
     await expect(page.getByRole('dialog', { name: baslik })).toBeVisible();
-    await page.getByRole('button', { name: 'Kameraya dön' }).click();
+    await page.getByRole('navigation', { name: 'Okut görünümleri' }).getByRole('button', { name: 'Okut' }).click();
   }
   expect(ag.hatalar, 'depocu yetkisiz istek göndermez (statü listesi 403 düzeldi)').toEqual([]);
   expect(ag.yazmalar, 'paneli açmak ve sekme değiştirmek yazmaz').toEqual([]);
@@ -126,7 +124,7 @@ test('Bana gelen: uzun konum adlı malzeme satırı ve alma düğmesi yana taşm
   await page.getByRole('dialog', { name: 'Okut' }).getByRole('button', { name: /^Bana gelen/ }).click();
   const panel = page.getByRole('dialog', { name: 'Bana gelen' });
   const satir = panel.getByRole('list', { name: 'İşlerin malzemeleri' }).getByRole('listitem').first();
-  await expect(satir.getByText(`Bulunduğu yer: ${uzun}`, { exact: false })).toBeVisible();
+  await expect(satir.getByText(uzun, { exact: false }).first()).toBeVisible();
   const al = satir.getByRole('button', { name: new RegExp(`${uzun} istasyonundan al`) });
   await expect(al).toBeVisible();
   const rozet = satir.getByText('Eksik', { exact: true });
