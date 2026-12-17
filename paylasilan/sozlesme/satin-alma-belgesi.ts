@@ -65,23 +65,26 @@ const kutuOgesi = z.discriminatedUnion('tur', [
 const kagitKutusu = z.object({ baslik: z.string(), baslikEk: z.string().optional(), ogeler: dizi(kutuOgesi), enAz: z.number().optional() });
 const formBlogu = z.discriminatedUnion('tur', [
   z.object({ tur: z.literal('kutular'), kutular: dizi(kagitKutusu), aralik: z.number().optional() }),
-  z.object({ tur: z.literal('paragraf'), parcalar: dizi(metinParcasi) }),
+  z.object({ tur: z.literal('paragraf'), parcalar: dizi(metinParcasi), baslik: z.string().optional(), aralik: z.number().optional() }),
   z.object({ tur: z.literal('not'), metin: z.string() }),
 ]);
+const formKagidi = z.object({
+  belgeAdi: z.string(), baslik: z.string(),
+  bant: z.object({ dokNo: z.string(), revTarihi: z.string(), revNo: z.string(), gizlilik: z.string(), uyari: z.string() }),
+  kunye: dizi(ikili), giris: dizi(formBlogu),
+  sutunlar: dizi(z.object({ baslik: z.string(), genislik: z.number(), hiza: z.enum(['sol', 'orta', 'sag']).optional(), dolacak: z.boolean().optional() })),
+  satirlar: dizi(z.object({
+    hucreler: dizi(z.union([z.string(), z.object({ ad: z.string(), kod: z.string().optional(), ek: dizi(z.string()).optional() })])),
+    kalin: dizi(z.number().int()).optional(),
+  })),
+  toplamEtiketSutunu: z.number().int(),
+  toplamlar: dizi(z.object({ etiket: z.string(), degerler: dizi(z.string()), vurgu: z.boolean().optional() })),
+  tabloAlti: z.string().optional(), alt: dizi(formBlogu), devamAlt: z.string(),
+});
 export const satinAlmaBelgesiKagidiCevabi = z.object({
-  kagit: z.object({
-    belgeAdi: z.string(), baslik: z.string(),
-    bant: z.object({ dokNo: z.string(), revTarihi: z.string(), revNo: z.string(), gizlilik: z.string(), uyari: z.string() }),
-    kunye: dizi(ikili), giris: dizi(formBlogu),
-    sutunlar: dizi(z.object({ baslik: z.string(), genislik: z.number(), hiza: z.enum(['sol', 'orta', 'sag']).optional(), dolacak: z.boolean().optional() })),
-    satirlar: dizi(z.object({
-      hucreler: dizi(z.union([z.string(), z.object({ ad: z.string(), kod: z.string().optional(), ek: dizi(z.string()).optional() })])),
-      kalin: dizi(z.number().int()).optional(),
-    })),
-    toplamEtiketSutunu: z.number().int(),
-    toplamlar: dizi(z.object({ etiket: z.string(), degerler: dizi(z.string()), vurgu: z.boolean().optional() })),
-    tabloAlti: z.string().optional(), alt: dizi(formBlogu), devamAlt: z.string(),
-  }),
+  kagit: formKagidi,
+  // 4581: Sipariş Emri'nin arkasındaki şartname formu (Formlar'da metni yazılmışsa); yoksa null. Seçimden bağımsız gelir, pencere gösterir.
+  sartname: formKagidi.nullable().optional(),
   logo: z.string().nullable(),
   // 4551: Teklif Talep Formu'nda kâğıda basılan metinler (panel bunlarla dolar); Sipariş Emri'nde yok.
   metinler: z.object({ sonTarih: z.string(), giris: z.string(), kapanis: z.string(), alt: z.string(), genelSartlar: z.array(z.string()) }).optional(),

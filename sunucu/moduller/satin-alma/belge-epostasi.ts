@@ -8,8 +8,7 @@ import type { BelgeEpostasiGecmisiCevabi, BelgeEpostasiGonderGovdesi, BelgeEpost
 import { belgeEpostasiHazirligi, belgeEpostasiKuyrugaAl, belgeGonderimGecmisi, belgeSablonuIcerigi, belgeTaslagiKur, kisiIsEpostalari } from '../bildirim/disari.ts';
 import { dosyaTutamagi } from '../dosya/disari.ts';
 import { firmaOzetleri } from '../musteri-tedarikci/disari.ts';
-import { BELGE_ILETILERI, satinAlmaBelgesi, type SatinAlmaBelgesi, type SatinAlmaBelgeTuru } from './belge-pdf.ts';
-import { sartnameEki } from './sartname-eki.ts';
+import { BELGE_ILETILERI, satinAlmaBelgesi, siparisSartnamesi, type SatinAlmaBelgesi, type SatinAlmaBelgeTuru } from './belge-pdf.ts';
 import { hazirCc } from './kurallar.ts';
 import { teklifIstegiGonderildi } from './sorgular.ts';
 import { talepCizimiDosyasi, talepCizimleri, talepOku } from './servis.ts';
@@ -40,8 +39,10 @@ async function iptalEngeli(db: Db, tur: SatinAlmaBelgeTuru, talepId: string, fir
   return siparis?.logo?.iptalDurumu ? IPTAL_ILETILERI.siparis : null;
 }
 
+// 4581: Formlar'da şartname metni yazılmışsa üretilen şartname (basılan odur), yoksa yüklü PDF.
 async function sartnameOzeti(db: Db): Promise<{ ad: string; sayfa: number; boyut: number } | null> {
-  const d = (await sartnameEki(db)).dosya;
+  const c = await siparisSartnamesi(db);
+  const d = c.form ?? c.dosya;
   return d ? { ad: d.ad, sayfa: d.sayfa, boyut: d.boyut } : null;
 }
 
