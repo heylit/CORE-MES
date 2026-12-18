@@ -349,12 +349,14 @@ describe("SmartES'te eksik: sunucuda arama (4597)", () => {
     expect(sayac()).toBe('150 SmartES emri');
     expect(screen.getByText(/Sütun süzgeci ve sıralama yalnız bu sayfada/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Sonraki sayfa' }));
-    await waitFor(() => { expect(listeIstekleri(istekler).some((q) => q.get('sayfa') === '2')).toBe(true); });
-    fireEvent.change(screen.getByRole('searchbox', { name: 'SmartES emirlerinde ara' }), { target: { value: 'ORN-IE-1149' } });
+    // Sayfa 2 ORN-IE-1149'u zaten gösterir: aramanın sonucu metinle değil, aramalı isteğin cevabıyla (sayaç) beklenir. Arama 300 ms
+    // gecikmeyle gider; yüklü CI'da varsayılan 1 sn bekleme yetmeyebilir.
     expect(await screen.findByText('ORN-IE-1149')).toBeTruthy();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'SmartES emirlerinde ara' }), { target: { value: 'ORN-IE-1149' } });
+    await waitFor(() => { expect(sayac()).toBe('1 SmartES emri'); }, { timeout: 5000 });
+    expect(screen.getByText('ORN-IE-1149')).toBeTruthy();
     const son = listeIstekleri(istekler).at(-1)!;
     expect([son.get('ara'), son.get('sayfa')]).toEqual(['ORN-IE-1149', '1']);
-    expect(sayac()).toBe('1 SmartES emri');
     expect(screen.queryByText(/Sütun süzgeci ve sıralama yalnız bu sayfada/)).toBeNull();
   });
 
