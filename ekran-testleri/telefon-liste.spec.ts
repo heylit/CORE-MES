@@ -75,7 +75,10 @@ test('Telefon: raf matrisi kartın içinde kalır, kendi kabında yana kayar', a
 // 3090 a: Stok tablolarında kesilen malzeme adı telefonda iki satıra kadar kırılır (tek satırda birkaç harf görünüyordu), sonra "…".
 test('Telefon: Stok tablosunda malzeme adı iki satıra kadar görünür, ikiden fazla satıra inmez', async ({ page, ag, ac }) => {
   test.skip((page.viewportSize()?.width ?? 0) >= 768, 'yalnız telefon genişliği');
-  await ac('/stok/hareketler');
+  // 4600: Yapılanlar telefonda kart kipinde; kaydırılan hareket tablosu malzemenin Hareketler bölümündedir.
+  await ac('/stok/malzemeler');
+  await page.getByText(/^ORNEK Yuvarlak/).first().click();
+  await page.getByRole('tab', { name: /^Hareketler/ }).click();
   const ad = page.locator('.tc-tablo-kes > strong:only-child').first();
   await expect(ad).toBeVisible();
   const o = await ad.evaluate((e) => {
