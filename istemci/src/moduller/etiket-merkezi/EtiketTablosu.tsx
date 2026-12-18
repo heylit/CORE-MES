@@ -9,12 +9,14 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { dusumAdi } from './Baskilar.tsx';
+import { dusumAdi, SONUC_ADLARI, SONUC_TONLARI, yenidenBasmaNedeni } from './baski-adlari.ts';
 import { useCikmadi } from './cikmadi.tsx';
 import { KAYIT_KAYNAKLARI, KAYIT_SIMGESI, KayitBaskisi, sayfaBaglantisi } from './EtiketMerkezi.tsx';
-import { KAYIT_BASLIKLARI, KAYIT_TURLERI, kayitSecimiOku, kayitSecimiYaz, secimSiniri } from './kayit-secimi.ts';
+import { KAYIT_BASLIKLARI, KAYIT_NOTLARI, KAYIT_TURLERI, kayitSecimiOku, kayitSecimiYaz, secimSiniri } from './kayit-secimi.ts';
+import { useDogrudanBasim } from './HizliBas.tsx';
 import { KayitSecici } from './KayitSecici.tsx';
 import { Simge } from './Onizleme.tsx';
+import { TurListesi } from './TurListesi.tsx';
 import './etiket-merkezi.css';
 
 type Baski = BaskilarCevabi['baskilar'][number];
@@ -39,7 +41,7 @@ export function satirlariKur(bekleyenler: readonly Bekleyen[], baskilar: readonl
   const g: Satir[] = baskilar.map((x) => ({
     anahtar: `g-${String(x.id)}`, tur: x.kayitTuru, kayit: x.kayitSayisi === 0 ? 'Deneme' : kayitOzeti(x.kayitBasliklari ?? [], x.kayitSayisi),
     ayrinti: sablonlar?.sablonlar.find((y) => y.anahtar === x.sablonAnahtar)?.ad ?? x.sablonAnahtar, durum: x.dusum !== null ? 'cikmadi' : x.sonuc === 'hata' ? 'hata' : 'basildi', zaman: x.zaman,
-    yazici: x.yazici ?? 'Bu bilgisayar', kisi: x.kisi, etiket: x.adet * Math.max(1, x.kayitSayisi), bekleyen: null, baski: x,
+    yazici: x.yazici ?? 'Bu bilgisayar (Windows)', kisi: x.kisi, etiket: x.adet * Math.max(1, x.kayitSayisi), bekleyen: null, baski: x,
   }));
   return [...b, ...g];
 }
@@ -70,7 +72,7 @@ export function turlereBol(satirlar: readonly Satir[], sinir = secimSiniri): Kay
   return [...m].map(([tur, idler]) => ({ tur, idler: [...idler].slice(0, sinir) }));
 }
 
-function BasPenceresi({ secimler, kapat }: { secimler: KayitSecimi[]; kapat: () => void }) {
+function BasPenceresi({ secimler, adet, kapat }: { secimler: KayitSecimi[]; adet: string | undefined; kapat: () => void }) {
   const [aktif, setAktif] = useState(secimler[0]?.tur ?? null);
   const [liste, setListe] = useState(secimler);
   const secim = liste.find((s) => s.tur === aktif) ?? liste[0];
@@ -82,14 +84,19 @@ function BasPenceresi({ secimler, kapat }: { secimler: KayitSecimi[]; kapat: () 
         <Sekmeler etiket="Etiket türü" secili={secim?.tur ?? ''} sec={(t) => setAktif(t as KayitTuru)}
           sekmeler={liste.map((s) => ({ anahtar: s.tur, baslik: `${KAYIT_BASLIKLARI[s.tur]} (${String(s.idler.length)})` }))} />
       )}
-      {secim ? <KayitBaskisi key={secim.tur} kayit={secim} kayitCikar={cikar} /> : <DurumKutusu durum="bos" mesaj="Seçim kalmadı." />}
+      {secim && (
+        <p className="tc-etk-not">
+          <TurAdi tur={secim.tur} /> <Rozet ton="tamam">{secim.idler.length} kayıt seçili</Rozet> {KAYIT_NOTLARI[secim.tur]}
+        </p>
+      )}
+      {secim ? <KayitBaskisi key={secim.tur} kayit={secim} kayitCikar={cikar} adet={adet} /> : <DurumKutusu durum="bos" mesaj="Seçim kalmadı." />}
     </Pencere>
   );
 }
 
 // "Formdan seç": tabloda olmayan kayıt (raf, yer) seçilir; öteki türler kendi ekranındaki etiket düğmesiyle gelir.
-function FormdanSec({ kapat, sec }: { kapat: () => void; sec: (s: KayitSecimi) => void }) {
-  const [tur, setTur] = useState<KayitTuru>('raf');
+function FormdanSec({ ilk, kapat, sec }: { ilk: KayitTuru; kapat: () => void; sec: (s: KayitSecimi) => void }) {
+  const [tur, setTur] = useState<KayitTuru>(ilk);
   return (
     <Pencere acik kapat={kapat} tur="yan" genis baslik="Formdan seç">
       <ul className="tc-etk-turler" aria-label="Etiket türü">
@@ -109,10 +116,32 @@ function FormdanSec({ kapat, sec }: { kapat: () => void; sec: (s: KayitSecimi) =
   );
 }
 
+// 2916 a: bu cihazda türün tek dokunuşu (varsayılan yazıcısı) varsa satırdaki Bas pencere açmadan o yazıcıya basar; yoksa bas penceresi
+// açılır. Toplu basım her zaman pencereden geçer: yazıcı, ölçü ve adet basmadan önce görünür.
+// Süzgeç "Basıldı" der; satır sonucun kendisini gösterir: "Gönderildi" yazıcının kabul ettiğini, "İndirildi" dosyanın indiğini,
+// "Yazdırma açıldı" Windows penceresinin açıldığını söyler; hiçbiri etiketin çıktığını göstermez.
+function DurumHucresi({ s }: { s: Satir }) {
+  const b = s.baski;
+  if (!b) return <Rozet ton={DURUM_TONU[s.durum]}>{DURUM_ADLARI[s.durum]}</Rozet>;
+  const d = dusumAdi(b);
+  if (d !== null) return <Rozet ton="hata">{d}</Rozet>;
+  return <span><Rozet ton={SONUC_TONLARI[b.sonuc]}>{SONUC_ADLARI[b.sonuc]}</Rozet>{b.hata ? <span className="tc-etk-not"> {b.hata}</span> : null}</span>;
+}
+
+function SatirBas({ b, ac }: { b: Bekleyen; ac: () => void }) {
+  const dogrudan = useDogrudanBasim(b.tur);
+  const y = dogrudan.yazici;
+  return (
+    <Dugme simge="printer" aria-label={`${b.baslik} bas`} yukleniyor={y !== null && dogrudan.basiyor} {...(y ? { title: `Tek dokunuş: ${y.yaziciAd}` } : {})}
+      onClick={() => { if (y) dogrudan.bas([b.id]); else ac(); }}>Bas</Dugme>
+  );
+}
+
 export function EtiketTablosu() {
   const oturum = useOturum();
   const islemler = oturum.data?.islemler ?? [];
   const basar = islemler.includes('etiket-merkezi.bas');
+  const okur = islemler.includes('etiket-merkezi.oku');
   const [adres, adresYaz] = useSearchParams();
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
@@ -120,10 +149,12 @@ export function EtiketTablosu() {
   const suzgec = (SUZGECLER as readonly string[]).includes(adres.get('durum') ?? '') ? adres.get('durum') as Suzgec : 'basilacak';
   const [arama, setArama] = useState('');
   const [bas, setBas] = useState<KayitSecimi[] | null>(() => { const k = kayitSecimiOku(adres); return k ? [k] : null; });
-  const [form, setForm] = useState(false);
-  const bekleyen = useQuery({ queryKey: anahtarlar.bekleyenler, queryFn: () => api.get<BekleyenlerCevabi>('/etiket-merkezi/bekleyenler') });
-  const baskilar = useQuery({ queryKey: anahtarlar.baskilar, queryFn: () => api.get<BaskilarCevabi>('/etiket-merkezi/baskilar') });
-  const sablonlar = useQuery({ queryKey: anahtarlar.sablonlar, queryFn: () => api.get<SablonlarCevabi>('/etiket-merkezi/sablonlar') });
+  const [basAdedi, setBasAdedi] = useState<string | undefined>(() => adres.get('adet') ?? undefined);
+  // Kimliksiz `?tur=raf` (pano tür kartı, eski Etiket bas adresi) formdan seçimi o türle açar.
+  const [form, setForm] = useState<KayitTuru | null>(() => (adres.has('id') ? null : KAYIT_TURLERI.find((t) => t === adres.get('tur')) ?? null));
+  const bekleyen = useQuery({ queryKey: anahtarlar.bekleyenler, queryFn: () => api.get<BekleyenlerCevabi>('/etiket-merkezi/bekleyenler'), enabled: okur });
+  const baskilar = useQuery({ queryKey: anahtarlar.baskilar, queryFn: () => api.get<BaskilarCevabi>('/etiket-merkezi/baskilar'), enabled: okur });
+  const sablonlar = useQuery({ queryKey: anahtarlar.sablonlar, queryFn: () => api.get<SablonlarCevabi>('/etiket-merkezi/sablonlar'), enabled: okur });
   const atla = useMutation({
     mutationFn: (g: AtlaGovdesi) => api.post<AtlaCevabi>('/etiket-merkezi/bekleyenler/atla', g, { istekKimligi: yeniIstekKimligi() }),
     onSuccess: () => { bildir('tamam', 'Basılmayacak olarak işaretlendi.'); void istemci.invalidateQueries({ queryKey: anahtarlar.bekleyenler }); },
@@ -134,15 +165,31 @@ export function EtiketTablosu() {
   const satirlar = tum.filter((s) => uyar(s, suzgec) && (aranan === '' || `${s.kayit} ${s.ayrinti} ${s.tur ? KAYIT_BASLIKLARI[s.tur] : ''}`.toLocaleLowerCase('tr').includes(aranan)));
   const sayi = (f: Suzgec) => tum.filter((s) => uyar(s, f)).length;
   const suzgecSec = (d: string) => { const y = new URLSearchParams(adres); y.set('durum', d); adresYaz(y, { replace: true }); };
-  const basAc = (s: KayitSecimi[], istenen?: number) => {
+  const basAc = (s: KayitSecimi[], istenen?: number, adet?: string) => {
     if (s.length === 0) return;
     const giden = s.reduce((n, x) => n + x.idler.length, 0);
     if (istenen !== undefined && istenen > giden) bildir('uyari', `Bir baskıda tür başına en çok ${String(secimSiniri)} kayıt; ${String(giden)} kayıt pencereye alındı.`);
+    setBasAdedi(adet);
     setBas(s);
   };
-  const kapatBas = () => { setBas(null); adresYaz(kayitSecimiYaz(adres, null), { replace: true }); };
+  const cikmadiYap = (b: Baski) => {
+    isaretle(b.id, 'cikmadi').then(
+      () => bildir('tamam', `"Çıkmadı" olarak işaretlendi; ${String(b.kayitSayisi)} kayıt Basılacak'a döndü.`),
+      (h: unknown) => bildir('hata', hataIletisi(h, 'İşaretlenemedi; yeniden deneyin.')),
+    );
+  };
+  const kapatBas = () => { setBas(null); const y = kayitSecimiYaz(adres, null); y.delete('adet'); adresYaz(y, { replace: true }); };
+  // Yeniden bas önceki adetle açılır (refakat kartı hariç: kopya sayısı şablondadır); adet adreste durur, panel oradan okur.
+  const yenidenBas = (s: Satir, b: Baski) => {
+    const secim = turlereBol([s]);
+    const y = kayitSecimiYaz(adres, secim[0] ?? null);
+    const adet = b.kayitTuru === 'refakat-partisi' ? undefined : String(b.adet);
+    if (adet) y.set('adet', adet);
+    adresYaz(y, { replace: true });
+    basAc(secim, undefined, adet);
+  };
   const sutunlar: Sutun<Satir>[] = [
-    { anahtar: 'durum', baslik: 'Durum', hucre: (s) => <Rozet ton={DURUM_TONU[s.durum]}>{s.baski && dusumAdi(s.baski) ? dusumAdi(s.baski) : DURUM_ADLARI[s.durum]}</Rozet>, csv: (s) => DURUM_ADLARI[s.durum], suzgecMetni: (s) => DURUM_ADLARI[s.durum] },
+    { anahtar: 'durum', baslik: 'Durum', hucre: (s) => <DurumHucresi s={s} />, csv: (s) => DURUM_ADLARI[s.durum], suzgecMetni: (s) => DURUM_ADLARI[s.durum] },
     { anahtar: 'tur', baslik: 'Etiket', hucre: (s) => <TurAdi tur={s.tur} />, csv: (s) => (s.tur ? KAYIT_BASLIKLARI[s.tur] : 'Deneme'), suzgecMetni: (s) => (s.tur ? KAYIT_BASLIKLARI[s.tur] : 'Deneme') },
     { anahtar: 'kayit', baslik: 'Kayıt', mono: true, kes: true, hucre: (s) => s.kayit, suzgecsiz: true },
     { anahtar: 'ayrinti', baslik: 'Ayrıntı', hucre: (s) => s.ayrinti, kes: true, suzgecsiz: true },
@@ -154,10 +201,16 @@ export function EtiketTablosu() {
       anahtar: 'islem', baslik: 'İşlem', csv: false as const, sabit: 'sag' as const, eylem: true, kartTamSatir: true, suzgecsiz: true,
       hucre: (s: Satir) => (
         <div className="tc-etk-dugmeler">
-          {s.bekleyen && <Dugme simge="printer" aria-label={`${s.kayit} bas`} onClick={() => basAc(turlereBol([s]))}>Bas</Dugme>}
+          {s.bekleyen && <SatirBas b={s.bekleyen} ac={() => basAc(turlereBol([s]))} />}
           {s.bekleyen && <Dugme simge="x" aria-label={`${s.kayit} basılmayacak`} disabled={atla.isPending} onClick={() => { const b = s.bekleyen; if (b) atla.mutate({ tur: b.tur, idler: [b.id] }); }}>Basılmayacak</Dugme>}
-          {s.baski && s.tur !== null && s.baski.kayitIdler.length > 0 && <Dugme simge="rotate" aria-label={`${s.ayrinti} yeniden bas`} onClick={() => basAc(turlereBol([s]))}>Yeniden bas</Dugme>}
-          {s.baski?.isaretlenebilir && <Dugme simge="x" aria-label={`${s.ayrinti} çıkmadı`} onClick={() => { const b = s.baski; if (b) void isaretle(b.id, 'cikmadi'); }}>Çıkmadı</Dugme>}
+          {s.baski && (yenidenBasmaNedeni(s.baski) === null
+            ? <Dugme simge="rotate" aria-label={`${s.ayrinti} yeniden bas`} onClick={() => { const b = s.baski; if (b) yenidenBas(s, b); }}>Yeniden bas</Dugme>
+            : <span className="tc-etk-not">{yenidenBasmaNedeni(s.baski)}</span>)}
+          {s.baski?.isaretlenebilir && (
+            <Dugme simge="x" aria-label={`${s.ayrinti} Çıkmadı: ${String(s.baski.kayitSayisi)} kayıt Basılacak'a döner`} onClick={() => { const b = s.baski; if (b) cikmadiYap(b); }}>
+              Çıkmadı ({String(s.baski.kayitSayisi)})
+            </Dugme>
+          )}
         </div>
       ),
     }] : []),
@@ -169,9 +222,16 @@ export function EtiketTablosu() {
     } },
   ] : [];
   const yukleniyor = bekleyen.isPending || baskilar.isPending;
+  const formDugmesi = basar ? <Dugme tur="birincil" simge="plus" onClick={() => setForm('raf')}>Formdan seç</Dugme> : undefined;
+  const pencereler = (<>
+    {bas && <BasPenceresi secimler={bas} adet={basAdedi} kapat={kapatBas} />}
+    {form && <FormdanSec ilk={form} kapat={() => { setForm(null); adresYaz(kayitSecimiYaz(adres, null), { replace: true }); }} sec={(s) => { setForm(null); basAc([s]); }} />}
+  </>);
+  // Okuma yetkisi olmayan (yalnız basan) liste göremez; türler ve formdan seçim kalır.
+  if (!okur) return <Kart baslik="Etiketler" sag={formDugmesi}><TurListesi />{pencereler}</Kart>;
   if (bekleyen.isError || baskilar.isError) return <Kart baslik="Etiketler"><DurumKutusu durum="hata" yenile={() => { void bekleyen.refetch(); void baskilar.refetch(); }} /></Kart>;
   return (
-    <Kart baslik="Etiketler" sag={basar ? <Dugme tur="birincil" simge="plus" onClick={() => setForm(true)}>Formdan seç</Dugme> : undefined}>
+    <Kart baslik="Etiketler" sag={formDugmesi}>
       <Tablo etiket="Etiketler" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(s) => s.anahtar} yukleniyor={yukleniyor}
         bosMesaj={aranan !== '' ? 'Aramaya uyan etiket yok.' : suzgec === 'basilacak' ? 'Basılmayı bekleyen etiket yok.' : 'Kayıt yok.'}
         arac={{
@@ -185,8 +245,10 @@ export function EtiketTablosu() {
           csv: { ad: 'etiketler' },
         }}
         toplu={{ eylemler }} />
-      {bas && <BasPenceresi secimler={bas} kapat={kapatBas} />}
-      {form && <FormdanSec kapat={() => setForm(false)} sec={(s) => { setForm(false); basAc([s]); }} />}
+      {suzgec !== 'basilacak' && (
+        <p className="tc-etk-not">Sonuç etiketin çıktığını göstermez; yazıcının başında bakın. {basar ? 'Çıkmadıysa "Çıkmadı" ile işaretleyin, kayıt Basılacak\'a döner.' : 'İşaretlemek ve yeniden basmak için basma yetkisi gerekir.'}</p>
+      )}
+      {pencereler}
     </Kart>
   );
 }
