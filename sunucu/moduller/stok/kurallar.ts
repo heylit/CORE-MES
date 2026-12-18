@@ -2096,9 +2096,19 @@ export const ACILIS_KART_ONAYI_BEKLIYOR = 'Kart onayı bekliyor; kart onaylanın
 // Lot no satır yazılırken türe göre ayrıldı (demirbaş lotsuz); kart onayda türü değiştiyse satır yazılmaz, iptal edilip yeniden sayılır.
 export const ACILIS_LOT_TURU_DEGISTI = 'Kartın türü sayımdan sonra değişti (demirbaş ya da değil); satırı iptal edip yeniden sayın.';
 export const ACILIS_BELGESI_GERI_ALINMAZ = 'Bu belge açılış sayımının belgesidir; bütün olarak geri alınmaz. Yanlış satırı açılış sayımında iptal edin.';
-// Satır oturumun deposundaki göze yazılır (öteki deponun sayımına karışmaz).
-export function acilisKonumEngeli(a: { konumDeposu: number; oturumDeposu: number; depoKod: string }): string | null {
-  return a.konumDeposu === a.oturumDeposu ? null : `Bu göz ${a.depoKod} deposunda değil; açılış sayımı yalnız kendi deposuna yazar.`;
+// 4614: sayım yerinin ekrandaki adı. Raf ve göz deponun koduyla anılır (aynı raf kodu iki depoda olabilir).
+export function acilisYerAdi(o: { kapsamTur: 'depo' | 'raf' | 'goz'; depoKod: string; depoAd: string; rafKod: string | null; konumKod: string | null }): string {
+  if (o.kapsamTur === 'raf') return `Raf ${o.rafKod ?? '?'} · ${o.depoKod}`;
+  if (o.kapsamTur === 'goz') return `Göz ${o.konumKod ?? '?'} · ${o.depoKod}`;
+  return o.depoAd;
+}
+// Satır sayımın yerindeki göze yazılır (depo sayımında deponun gözü, raf ve göz sayımında açılıştaki küme); öteki yerin sayımına karışmaz.
+export function acilisKonumEngeli(a: { kapsamda: boolean; yer: string }): string | null {
+  return a.kapsamda ? null : `Bu göz ${a.yer} sayımının dışında; açılış sayımı yalnız kendi yerine yazar.`;
+}
+// 4614: aynı yer iki sayımda olmaz; kesişen açık sayım varsa yeni sayım açılmaz (o sayıma devam edilir).
+export function acilisKesismeEngeli(suren: readonly string[]): string | null {
+  return suren.length === 0 ? null : `Bu yerde açık sayım var: ${suren.join(', ')}. O sayıma devam edin ya da önce bitirin.`;
 }
 // Hareketin açıklaması: belge no, palet sırası, tedarikçi lotu (200 karakter sınırı).
 export function acilisAciklamasi(no: string, paletNo: number, tedarikciPartiNo: string | null): string {

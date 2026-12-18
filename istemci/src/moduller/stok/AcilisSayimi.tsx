@@ -2,11 +2,11 @@ import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type {
-  AcilisBitirCevabi, AcilisBitirOzetiCevabi, AcilisBitirSatiri, AcilisKarti, AcilisKartlariCevabi, AcilisLogoFarkiCevabi, AcilisOturumu, AcilisSatirCevabi, AcilisSatirGovdesi, AcilisSatiri, AcilisSayimiCevabi, AcilisSayimlariCevabi,
-  DepolarCevabi,
+  AcilisAcGovdesi, AcilisBitirCevabi, AcilisBitirOzetiCevabi, AcilisBitirSatiri, AcilisKarti, AcilisKartlariCevabi, AcilisLogoFarkiCevabi, AcilisOturumu, AcilisSatirCevabi, AcilisSatirGovdesi, AcilisSatiri,
+  AcilisSayimiCevabi, AcilisSayimlariCevabi, AcilisYeri, AcilisYerleriCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
 import {
-  Dugme, FormEylemleri, FormHucre, FormIzgara, Girdi, Kart, Menu, OnayPenceresi, OzetSeridi, Rozet, SayiKarti, Secim, Sekmeler, Tablo, useBildirim, useMalzemeLogoSecimi, type Sutun,
+  Dugme, FormEylemleri, FormHucre, FormIzgara, Girdi, Kart, Menu, OnayPenceresi, OzetSeridi, Rozet, SayiKarti, Sekmeler, Tablo, useBildirim, useMalzemeLogoSecimi, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
@@ -32,10 +32,15 @@ const BOS: Form = { konum: null, arama: '', kart: null, tedarikciPartiNo: '', do
 
 export function AcilisSayimi() {
   const [p, setP] = useSearchParams();
+  // 4614: aynı depoda birden çok yer sayılabilir; adres sayımı kimliğiyle tutar (eski ?depo= bağlantısı o deponun tek açık sayımını açar).
+  const sayimId = Number(p.get('sayim')) || null;
   const depoId = Number(p.get('depo')) || null;
   const o = useQuery({ queryKey: OTURUMLAR, queryFn: () => api.get<AcilisSayimlariCevabi>('/stok/acilis-sayimlari') });
   const acik = (o.data?.oturumlar ?? []).filter((x) => x.durum === 'acik');
-  const oturum = depoId === null ? (acik.length === 1 ? acik[0] : undefined) : acik.find((x) => x.depoId === depoId);
+  const depodaki = depoId === null ? [] : acik.filter((x) => x.depoId === depoId);
+  const oturum = sayimId !== null ? acik.find((x) => x.id === sayimId)
+    : depoId !== null ? (depodaki.length === 1 ? depodaki[0] : undefined)
+      : acik.length === 1 ? acik[0] : undefined;
   // M9 kör sayım: Logo farkını yalnız sayım onaylayan görür; sayan sekmeyi görmez (uç da 403 verir).
   const farkGorur = useIslem('stok.sayim-onayla');
   // M7: sayımdan gelen onay bekleyen kartlar kart onaylayanındır; liste oturumdan bağımsızdır (bitmiş sayımın paletleri de bekler).
@@ -49,7 +54,7 @@ export function AcilisSayimi() {
   ];
   return (
     <section className="tc-stok tc-stok-isler">
-      <SayfaBasi baslik="Açılış sayımı" alt={oturum ? <OturumBasligi o={oturum} /> : 'Depo sıfırdan sayılır; her palete etiket basılır.'}
+      <SayfaBasi baslik="Açılış sayımı" alt={oturum ? <OturumBasligi o={oturum} /> : 'Raf, göz ya da depo sıfırdan sayılır; her palete etiket basılır.'}
         sag={oturum && farkGorur ? <SayimiBitir oturum={oturum} /> : undefined} />
       {o.isError && <p role="alert">{hataMetni(o.error)}</p>}
       {sekmeler.length > 1 && (
@@ -57,44 +62,60 @@ export function AcilisSayimi() {
           sekmeler={sekmeler} />
       )}
       {bolum === 'kartlar' ? <AcilisTaslakKartlari />
-        : o.data && !oturum ? <Baslat acik={acik} depoId={depoId} sec={(id) => setP({ depo: String(id) }, { replace: true })} />
+        : o.data && !oturum ? <Baslat acik={acik} sec={(id) => setP({ sayim: String(id) }, { replace: true })} />
           : oturum && (bolum === 'fark' ? <LogoFarki oturumId={oturum.id} /> : <Sayim oturumId={oturum.id} />)}
     </section>
   );
 }
 
 function OturumBasligi({ o }: { o: AcilisOturumu }) {
-  return <span>{o.depoAd} · başladı {zamanMetni(o.acilis)} · <Rozet ton={o.durum === 'acik' ? 'uyari' : 'tamam'}>{o.durum === 'acik' ? 'Sürüyor' : 'Bitti'}</Rozet></span>;
+  return <span>{o.yer} · başladı {zamanMetni(o.acilis)} · <Rozet ton={o.durum === 'acik' ? 'uyari' : 'tamam'}>{o.durum === 'acik' ? 'Sürüyor' : 'Bitti'}</Rozet></span>;
 }
 
-function Baslat({ acik, depoId, sec }: { acik: AcilisOturumu[]; depoId: number | null; sec: (id: number) => void }) {
-  const d = useQuery({ queryKey: anahtarlar.depolar, queryFn: () => api.get<DepolarCevabi>('/stok/depolar') });
-  const [secili, setSecili] = useState(depoId === null ? '' : String(depoId));
+const YER_TURU: Record<AcilisYeri['tur'], string> = { raf: 'Raf', goz: 'Göz', depo: 'Depo' };
+// 4614: sayım yeri çoğunlukla raftır; tek arama rafı, gözü (rafsız alan dahil) ve depoyu (fabrika bölümü deposu dahil) bulur. Açık sayımı
+// olan yer seçilince o sayım açılır (sunucu da aynı yeri döner).
+function Baslat({ acik, sec }: { acik: AcilisOturumu[]; sec: (id: number) => void }) {
+  const [metin, setMetin] = useState('');
+  const [yer, setYer] = useState<AcilisYeri | null>(null);
+  const q = metin.trim();
+  const a = useQuery({ queryKey: [...OTURUMLAR, 'yer', q], queryFn: () => api.get<AcilisYerleriCevabi>(`/stok/acilis-yerleri?q=${encodeURIComponent(q)}`), enabled: q !== '' && yer === null });
+  const yerler = yer !== null || q === '' ? [] : a.data?.yerler ?? [];
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const m = useMutation({
-    mutationFn: (id: number) => korumaliPost<AcilisSayimiCevabi>('/stok/acilis-sayimlari', { depoId: id }),
-    onSuccess: (c) => { void istemci.invalidateQueries({ queryKey: OTURUMLAR }); sec(c.oturum.depoId); },
+    mutationFn: (y: AcilisYeri) => korumaliPost<AcilisSayimiCevabi>('/stok/acilis-sayimlari', (y.tur === 'raf' ? { rafId: y.id } : y.tur === 'goz' ? { konumId: y.id } : { depoId: y.id }) satisfies AcilisAcGovdesi),
+    onSuccess: (c) => { void istemci.invalidateQueries({ queryKey: OTURUMLAR }); sec(c.oturum.id); },
     onError: (h) => bildir('hata', hataMetni(h)),
   });
+  const ipucu = yer !== null ? (yer.tur === 'raf' ? `${String(yer.gozSayisi)} göz; gözler arasında serbest geçilir.` : yer.tur === 'depo' ? 'Deponun bütün gözleri sayılır.' : 'Yalnız bu göz sayılır.')
+    : q === '' ? 'Raf kodunu yazın ya da okutun; göz ya da depo da aranır.' : a.isPending ? 'Aranıyor…' : yerler.length === 0 ? 'Eşleşen yer yok.' : 'Listeden sayım yerini seçin.';
   return (
     <>
-      {acik.length > 1 && (
+      {acik.length > 0 && (
         <Kart baslik="Süren sayımlar" simge="list">
-          <div className="tc-stok-dugmeler">{acik.map((x) => <Dugme key={x.id} simge="check" onClick={() => sec(x.depoId)}>{x.depoAd}</Dugme>)}</div>
+          <div className="tc-stok-dugmeler">{acik.map((x) => <Dugme key={x.id} simge="check" onClick={() => sec(x.id)}>{x.yer}</Dugme>)}</div>
         </Kart>
       )}
       <Kart baslik="Sayımı başlat" simge="pallet">
-        <p className="tc-stok-alt">Başlarken depodaki stok kaydedilir; sayım bitince sayılmayan eski stok sıfırlanır. Sayım sürerken mal kabul ve transfer sürer.</p>
+        <p className="tc-stok-alt">Başlarken seçilen yerdeki stok kaydedilir; sayım bitince orada sayılmayan eski stok sıfırlanır. Başka yerlere dokunulmaz.</p>
         <FormIzgara>
           <FormHucre genislik="orta">
-            <Secim etiket="Depo" value={secili} onChange={(e) => setSecili(e.target.value)} bosSecenek="Depo seçin"
-              secenekler={(d.data?.depolar ?? []).map((x) => ({ deger: String(x.id), baslik: `${x.ad} · ${x.kod}` }))} />
+            <AramaSecici etiket="Sayım yeri" deger={metin} zorunlu ipucu={ipucu} yerTutucu="Örn. A12 ya da Kabul"
+              degistir={(v) => { setMetin(v); if (yer !== null) setYer(null); }}
+              secildi={(x) => { setMetin(''); setYer(yerler.find((y) => `${y.tur}:${String(y.id)}` === x.deger) ?? null); }}
+              secili={yer === null ? null : `${YER_TURU[yer.tur]} ${yer.tur === 'depo' ? yer.ad ?? yer.kod : `${yer.kod} · ${yer.depoKod}`}`}
+              secenekler={yerler.map((y) => ({
+                deger: `${y.tur}:${String(y.id)}`, baslik: `${YER_TURU[y.tur]} ${y.tur === 'depo' ? y.ad ?? y.kod : y.kod}`,
+                alt: [y.tur === 'depo' ? y.kod : y.depoKod, y.tur === 'goz' ? y.ad : `${String(y.gozSayisi)} göz`, y.acikSayimId !== null ? 'sayım sürüyor' : null].filter(Boolean).join(' · '),
+              }))} />
           </FormHucre>
         </FormIzgara>
-        {/* Tek alanlı kısa kartta yapışkan eylem çubuğu 277'de Depo seçimini örtüyordu (Arayüz tur 3); düğme kart akışında durur. */}
+        {/* Tek alanlı kısa kartta yapışkan eylem çubuğu 277'de alanı örtüyordu (Arayüz tur 3); düğme kart akışında durur. */}
         <div className="tc-stok-dugmeler">
-          <Dugme tur="birincil" simge="check" disabled={secili === '' || m.isPending} onClick={() => m.mutate(Number(secili))}>Sayımı başlat</Dugme>
+          <Dugme tur="birincil" simge="check" disabled={yer === null || m.isPending} onClick={() => { if (yer) m.mutate(yer); }}>
+            {yer?.acikSayimId != null ? 'Sayıma devam et' : 'Sayımı başlat'}
+          </Dugme>
         </div>
       </Kart>
     </>
@@ -198,7 +219,7 @@ function Sayim({ oturumId }: { oturumId: number }) {
         <Kart baslik="Okut ya da ara" simge="scan">
           <FormIzgara>
             <FormHucre genislik="orta">
-              <KonumSecici etiket="Raf gözü" deger={form.konum} degistir={(k) => setForm((f) => ({ ...f, konum: k }))} zorunlu />
+              <KonumSecici etiket="Raf gözü" deger={form.konum} degistir={(k) => setForm((f) => ({ ...f, konum: k }))} zorunlu aramaYolu={`/stok/acilis-sayimlari/${oturumId}/konumlar`} />
             </FormHucre>
             <FormHucre genislik="orta">
               <KartSecici deger={form} degistir={(arama, kart) => setForm((f) => ({ ...f, arama, kart, ...(kart?.id !== f.kart?.id ? { tedarikciPartiNo: '', dokumNo: '', sertifikaNo: '' } : {}) }))} />
@@ -356,7 +377,7 @@ function SayimiBitir({ oturum }: { oturum: AcilisOturumu }) {
     onSuccess: (c) => {
       setAcik(false);
       void istemci.invalidateQueries({ queryKey: OTURUMLAR });
-      bildir('tamam', `${c.oturum.depoAd} açılış sayımı bitti; ${String(c.sifirlanan)} eski stok satırı sıfırlandı${c.atlanan > 0 ? `, ${String(c.atlanan)} satır engelli kaldı` : ''}.`);
+      bildir('tamam', `${c.oturum.yer} açılış sayımı bitti; ${String(c.sifirlanan)} eski stok satırı sıfırlandı${c.atlanan > 0 ? `, ${String(c.atlanan)} satır engelli kaldı` : ''}.`);
     },
     onError: (h) => bildir('hata', hataMetni(h)),
   });
@@ -368,7 +389,7 @@ function SayimiBitir({ oturum }: { oturum: AcilisOturumu }) {
       <OnayPenceresi acik={acik} baslik="Açılış sayımını bitir" onayMetni="Bitir ve eski stoğu sıfırla" tehlikeli yukleniyor={bitir.isPending}
         onayla={() => bitir.mutate()} vazgec={() => setAcik(false)}>
         {q.isError && <p role="alert">{hataMetni(q.error)}</p>}
-        <p>Açılışta depoda olup sayılmayan eski stok "sayım eksiği" ile sıfırlanır. Açılıştan sonra giren stok ve sayılan paletler korunur. Bu işlem geri alınmaz.</p>
+        <p>Açılışta {oturum.yer} içinde olup sayılmayan eski stok "sayım eksiği" ile sıfırlanır. Açılıştan sonra giren stok ve sayılan paletler korunur. Bu işlem geri alınmaz.</p>
         {o && (
           <>
             <OzetSeridi etiket="Bitir özeti">
@@ -380,6 +401,12 @@ function SayimiBitir({ oturum }: { oturum: AcilisOturumu }) {
             {o.basilmamisEtiket > 0 && <p className="tc-stok-alt">{o.basilmamisEtiket} paletin etiketi hiç basılmadı; bitirmeyi durdurmaz, satırdaki Bas ile sonra da basılır.</p>}
             {oturum.sayilar.tekrar > 0 && <p className="tc-stok-alt">{oturum.sayilar.tekrar} palette tekrar sayım açık; bitince sayılmamış palet artık sayılamaz, yalnız kapatılır. Sayılmış olanın kararı sonra da verilir.</p>}
             {o.engelliSatir > 0 && <p className="tc-stok-alt">Kalanlar sıfırlanmaz: akışta (istasyonda, fasonda, yolda, kişide, sevkte), emirde, kalite kararında ya da başka işe ayrılmış stok.</p>}
+            {o.goruntuDisi.length > 0 && (
+              <div role="note" className="tc-stok-alt">
+                <p>{o.goruntuDisi.length} eski lot sayım başladıktan sonra buraya taşındı ve sayılmadı; görüntüde olmadığı için sıfırlanmaz, stokta kalır. Gerekirse sayın ya da taşıyın:</p>
+                <ul>{o.goruntuDisi.map((x) => <li key={`${x.konumKod}-${x.lotNo ?? ''}-${String(x.malzemeId)}`}>{x.konumKod} · {x.lotNo ?? 'Lotsuz'} · {x.malzemeAd ?? x.malzemeKod} · {miktarMetni(x.miktar)} {x.birim ?? ''}</li>)}</ul>
+              </div>
+            )}
             {o.kesildi && <p className="tc-stok-alt">Liste ilk {o.satirlar.length} satırı gösterir; bitir hepsini uygular.</p>}
             <Tablo etiket="Sıfırlanacak eski stok" kip="kayit" sutunlar={BITIR_SUTUNLARI} satirlar={o.satirlar}
               satirAnahtari={(b) => `${b.malzemeId}-${b.konumKod}-${b.lotNo ?? ''}-${b.engel ?? ''}`} bosMesaj="Sıfırlanacak eski stok yok." />

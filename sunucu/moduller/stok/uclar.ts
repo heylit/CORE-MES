@@ -3,7 +3,7 @@ import { yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import { FASON_DONUS_YETKI_DISI, yalnizFasonDonusuMu } from './kurallar.ts';
 import { islerCevabi, rafKodGecisiListesiCevabi, rafKodlamaDurumuCevabi, uretimEtiketiCevabi, uretimEtiketiGovdesi } from '#paylasilan/sozlesme/stok.ts';
-import { acilisAcGovdesi, acilisTekrarCevabi, acilisTekrarKararGovdesi, acilisTekrarSayGovdesi, acilisTekrarlariCevabi, acilisBirlestirCevabi, acilisBirlestirGovdesi, acilisTaslakKartlariCevabi, acilisBitirCevabi, acilisBitirOzetiCevabi, acilisKartlariCevabi, acilisLogoFarkiCevabi, acilisKartSorgusu, acilisSatirCevabi, acilisSatirGovdesi, acilisSatirSorgusu, acilisSayimiCevabi, acilisSayimlariCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { acilisAcGovdesi, acilisKonumSorgusu, acilisYerSorgusu, acilisYerleriCevabi, acilisTekrarCevabi, acilisTekrarKararGovdesi, acilisTekrarSayGovdesi, acilisTekrarlariCevabi, acilisBirlestirCevabi, acilisBirlestirGovdesi, acilisTaslakKartlariCevabi, acilisBitirCevabi, acilisBitirOzetiCevabi, acilisKartlariCevabi, acilisLogoFarkiCevabi, acilisKartSorgusu, acilisSatirCevabi, acilisSatirGovdesi, acilisSatirSorgusu, acilisSayimiCevabi, acilisSayimlariCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { baslangicDenetleCevabi, baslangicDenetleGovdesi, baslangicGeriAlmaDurumu, baslangicYukleCevabi, baslangicYukleGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import {
   acikSiparisSatirlariCevabi, siparisBagiBekleyenlerCevabi, siparisBagiGovdesi, siparisBagiCevabi, fasonAktarimCevabi, fasonAktarimGovdesi, fasonIsleriCevabi, fasonIsleriSorgusu, cikisGovdesi, cikisOnerisiCevabi, emirTamamlaGovdesi, emirTamamlamaCevabi, cikisOnerisiSorgusu, depolarCevabi, geriAlGovdesi, akisBaskaYereGovdesi, topluGeriAlGovdesi, hareketCevabi, hareketlerCevabi, hareketlerSorgusu, isKutusuCevabi,
@@ -200,7 +200,10 @@ export const uclar = [
     } }),
   uc({ yontem: 'GET', yol: '/stok/acilis-kartlari', yetki: 'stok.sayim', sorgu: acilisKartSorgusu, cevap: acilisKartlariCevabi, isle: ({ db, sorgu }) => s.acilisKartlari(db, sorgu.q) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/acilis-sayimlari', yetki: 'stok.sayim', govde: acilisAcGovdesi, cevap: acilisSayimiCevabi,
-    isle: ({ db, kullanici, govde }) => s.acilisSayimiAc(db, kullanici, govde.depoId) }),
+    isle: ({ db, kullanici, govde }) => s.acilisSayimiAc(db, kullanici, govde) }),
+  uc({ yontem: 'GET', yol: '/stok/acilis-yerleri', yetki: 'stok.sayim', sorgu: acilisYerSorgusu, cevap: acilisYerleriCevabi, isle: ({ db, sorgu }) => s.acilisYerleri(db, sorgu.q) }),
+  uc({ yontem: 'GET', yol: '/stok/acilis-sayimlari/:id/konumlar', yetki: 'stok.sayim', parametre: kimlikParametresi, sorgu: acilisKonumSorgusu, cevap: araCevabi,
+    isle: ({ db, parametre, sorgu }) => s.acilisKonumlari(db, parametre.id, sorgu.q) }),
   uc({ yontem: 'GET', yol: '/stok/acilis-sayimlari/:id', yetki: 'stok.sayim', parametre: kimlikParametresi, sorgu: acilisSatirSorgusu, cevap: acilisSayimiCevabi,
     isle: ({ db, kullanici, parametre, sorgu }) => s.acilisSayimiOku(db, parametre.id, sorgu, kullanici) }),
   // 4596 M8 tekrar sayım: onaylayan ister, karar verir ve kapatır; sayan (ilk sayan olmayan) kör sayar. Liste sayana miktar döndürmez.

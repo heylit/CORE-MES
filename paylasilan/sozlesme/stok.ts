@@ -2237,7 +2237,10 @@ export type BaslangicGeriAlmaDurumu = z.output<typeof baslangicGeriAlmaDurumu>;
 export const ACILIS_SAYIM_DURUMLARI = ['acik', 'bitti'] as const;
 export const ACILIS_SATIR_DURUMLARI = ['bekliyor', 'yazildi', 'iptal'] as const;
 export type AcilisSatirDurumu = (typeof ACILIS_SATIR_DURUMLARI)[number];
-export const acilisAcGovdesi = z.object({ depoId: kimlik }).strict();
+// 4614: sayım yeri tam olarak biridir: bütün depo, raf ya da tek göz (rafsız konum dahil).
+export const ACILIS_KAPSAM_TURLERI = ['depo', 'raf', 'goz'] as const;
+export const acilisAcGovdesi = z.object({ depoId: kimlik.optional(), rafId: kimlik.optional(), konumId: kimlik.optional() }).strict()
+  .refine((g) => [g.depoId, g.rafId, g.konumId].filter((x) => x !== undefined).length === 1, { message: 'Sayım yeri olarak depo, raf ya da göz seçin.', path: ['depoId'] });
 export type AcilisAcGovdesi = z.input<typeof acilisAcGovdesi>;
 export const acilisSatirGovdesi = z.object({
   // İstemcinin "Kaydet ve bas" basışına verdiği kimlik: yinelenen istek aynı satırı ve lot no'yu döndürür.
@@ -2263,6 +2266,9 @@ export const acilisSatiri = z.object({
 export type AcilisSatiri = z.output<typeof acilisSatiri>;
 export const acilisOturumu = z.object({
   id: z.number().int(), depoId: z.number().int(), depoKod: z.string(), depoAd: z.string(), durum: z.enum(ACILIS_SAYIM_DURUMLARI),
+  // 4614: sayım yeri; yer ekranda gösterilen ad ("Raf A12 · ANA"). Raf ve göz sayımında rafKod ya da konumKod doludur.
+  kapsamTur: z.enum(ACILIS_KAPSAM_TURLERI), rafId: z.number().int().nullable(), rafKod: z.string().nullable(), konumId: z.number().int().nullable(),
+  konumKod: z.string().nullable(), yer: z.string(),
   belgeId: z.number().int().nullable(), belgeNo: z.string().nullable(),
   acilis: zamanSemasi, acanAd: z.string().nullable(), bitis: zamanSemasi.nullable(), bitirenAd: z.string().nullable(),
   // Açılışta depoda bakiyesi olan anahtar sayısı (bitirde sıfırlanacak eski stok bundan çıkar).
@@ -2280,6 +2286,17 @@ export const acilisSayimiCevabi = z.object({ oturum: acilisOturumu, satirlar: z.
 export type AcilisSayimiCevabi = z.output<typeof acilisSayimiCevabi>;
 export const acilisSatirCevabi = z.object({ oturum: acilisOturumu, satir: acilisSatiri });
 export type AcilisSatirCevabi = z.output<typeof acilisSatirCevabi>;
+// 4614: sayım yeri araması (raf önce, sonra göz, sonra depo); açık sayımı olan yer sayımıyla döner.
+export const acilisYerSorgusu = z.object({ q: z.string().trim().min(1).max(40) });
+export const acilisYeri = z.object({
+  tur: z.enum(ACILIS_KAPSAM_TURLERI), id: z.number().int(), kod: z.string(), ad: z.string().nullable(), depoId: z.number().int(), depoKod: z.string(),
+  gozSayisi: z.number().int(), acikSayimId: z.number().int().nullable(),
+});
+export type AcilisYeri = z.output<typeof acilisYeri>;
+export const acilisYerleriCevabi = z.object({ yerler: z.array(acilisYeri) });
+export type AcilisYerleriCevabi = z.output<typeof acilisYerleriCevabi>;
+// 4614: sayımın göz araması yalnız sayım yerindeki konumları döndürür (öteki yerin gözü seçilemez).
+export const acilisKonumSorgusu = z.object({ q: z.string().trim().min(1).max(40) });
 // 4596: sayımda kart araması onay bekleyen (taslak, onayda) kartları da getirir: Logo'dan alınan kartın ikinci paleti de sayılır.
 export const acilisKartSorgusu = z.object({ q: z.string().trim().min(2).max(100) });
 export const acilisKarti = z.object({
@@ -2313,7 +2330,14 @@ export const acilisBitirOzetiCevabi = z.object({
   oturum: acilisOturumu, satirlar: z.array(acilisBitirSatiri), sifirlanacakSatir: z.number().int(), engelliSatir: z.number().int(), kesildi: z.boolean(),
   // M10: iptal dışı paletlerden etiketi hiç basılmamış olanlar (bitirmeyi durdurmaz).
   basilmamisEtiket: z.number().int(),
+  // 4614 (Risk not 5): sayım başladıktan sonra yere taşınmış, sayımda okutulmamış eski lot bakiyesi. Görüntüde olmadığı için bitir
+  // sıfırlamaz; uyarıdır (bitirmeyi durdurmaz), en çok ACILIS_GORUNTU_DISI_SINIRI satır.
+  goruntuDisi: z.array(z.object({
+    malzemeId: z.number().int(), malzemeKod: z.string().nullable(), malzemeAd: z.string().nullable(), birim: z.string().nullable(), konumKod: z.string(),
+    lotNo: z.string().nullable(), miktar: ondalikMetinSemasi,
+  })),
 });
+export const ACILIS_GORUNTU_DISI_SINIRI = 50;
 export type AcilisBitirOzetiCevabi = z.output<typeof acilisBitirOzetiCevabi>;
 export const acilisBitirCevabi = z.object({ oturum: acilisOturumu, sifirlanan: z.number().int(), atlanan: z.number().int() });
 export type AcilisBitirCevabi = z.output<typeof acilisBitirCevabi>;
