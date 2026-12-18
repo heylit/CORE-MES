@@ -121,6 +121,7 @@ describe('siparisler teklif projesi (gerçek PostgreSQL, gerçek giriş)', () =>
     assert.equal(c.statusCode, 200, c.body);
     t = c.json<TeklifAyrintisi>();
     assert.ok(t.proje !== null && t.proje !== undefined && t.proje.id !== ilk && t.proje.kod.startsWith(`${yy}-TPB-`));
+    assert.equal((await proje(ilk)).arsiv, true, 'Risk D2 not 3: müşteri değişince bırakılan bağsız proje arşive gider');
     const hedef = await projeAc({ ad: 'Deneme hedef', kategori: 'PRJ', firmaId: baska.id });
     c = await gonder(`/siparisler/teklifler/${t.id}/proje`, {
       surum: t.surum, projeId: hedef.id, projeAdi: 'Deneme hedef yeni', satirlar: [{ satirId: t.satirlar[0]!.id, projeId: hedef.id }],
@@ -128,7 +129,12 @@ describe('siparisler teklif projesi (gerçek PostgreSQL, gerçek giriş)', () =>
     assert.equal(c.statusCode, 200, c.body);
     const d = c.json<TeklifAyrintisi>();
     assert.deepEqual([d.proje?.id, d.proje?.ad, d.satirlar[0]?.proje?.id, d.satirlar[1]?.proje?.id], [hedef.id, 'Deneme hedef yeni', hedef.id, t.proje.id]);
-    const yanlis = await gonder(`/siparisler/teklifler/${t.id}/proje`, { surum: d.surum, projeId: ilk, satirlar: [] });
+    assert.equal((await proje(t.proje.id)).arsiv, false, 'ikinci kalem hâlâ bu projede');
+    c = await gonder(`/siparisler/teklifler/${t.id}/proje`, { surum: d.surum, projeId: hedef.id, projeAdi: null, satirlar: [{ satirId: t.satirlar[1]!.id, projeId: hedef.id }] });
+    assert.equal(c.statusCode, 200, c.body);
+    assert.equal((await proje(t.proje.id)).arsiv, true, 'Projeyi değiştir ile bırakılan bağsız proje arşive gider');
+    const e = c.json<TeklifAyrintisi>();
+    const yanlis = await gonder(`/siparisler/teklifler/${t.id}/proje`, { surum: e.surum, projeId: ilk, satirlar: [] });
     assert.deepEqual([yanlis.statusCode, yanlis.json().mesaj], [400, 'Proje bu müşterinin değil.']);
     assert.equal((await gonder(`/siparisler/teklifler/${t.id}/proje`, { surum: t.surum, projeId: hedef.id, satirlar: [] })).statusCode, 409, 'eski sürüm');
   });
@@ -155,6 +161,20 @@ describe('siparisler teklif projesi (gerçek PostgreSQL, gerçek giriş)', () =>
     const c = await gonder(`/siparisler/teklifler/${t.id}/sil`, { surum: t.surum });
     assert.equal(c.statusCode, 200, c.body);
     assert.equal((await proje(p)).arsiv, false, 'bağlı talep varsa arşive gitmez');
+  });
+
+  test('Risk D2 not 1: projede görev varsa silinen teklifin projesi arşive gitmez (iç kayıt emek sayılır)', async () => {
+    const t = await teklifAc();
+    const p = t.proje!.id;
+    const kisi = (await vt().tek<{ id: number }>("SELECT id FROM kisi WHERE kullanici_adi = 'tp-yon'"))?.id ?? null;
+    const g = await gonder(`/projeler/${p}/gorevler`, {
+      kilometreTasiId: null, aciklama: null, planBaslangic: '2027-01-04', planBitis: '2027-01-08', oncekiGorevId: null, asama: null, ad: 'Deneme görev',
+      sorumluKisiId: kisi, yapanRolId: null, kontrolKisiId: null, kontrolRolId: null, yedekKontrolKisiId: null, yedekKontrolRolId: null, kanitZorunlu: false,
+    });
+    assert.equal(g.statusCode, 200, g.body);
+    const c = await gonder(`/siparisler/teklifler/${t.id}/sil`, { surum: t.surum });
+    assert.equal(c.statusCode, 200, c.body);
+    assert.equal((await proje(p)).arsiv, false);
   });
 
   test('PRJ-54 Sonuç: projeye bağlı en son teklifin durumu; arşivdeki teklif iptal sayılır', async () => {

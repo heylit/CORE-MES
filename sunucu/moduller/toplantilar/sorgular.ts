@@ -466,3 +466,11 @@ export function cizimdekiToplantiIsaretleri(db: Db, revizyonId: number): Promise
     [revizyonId],
   );
 }
+
+// 4612 a (Risk D2 not 1): projeyle ilgili toplantı varsa silinen teklifin projesi arşive gitmez.
+export async function projeyeBagliToplantiVarMi(db: Db, projeId: number): Promise<boolean> {
+  const r = await db.tek<{ var: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM toplantilar_ilgili WHERE proje_id = $1) OR EXISTS (SELECT 1 FROM toplantilar_toplanti WHERE proje_id = $1) AS "var"`, [projeId],
+  );
+  return r?.var ?? false;
+}

@@ -32,10 +32,10 @@ export async function satisProjesiAc(db: Db, g: { firmaId: number; ad: string; k
   return id;
 }
 
-export async function satisProjeleri(db: Db, idler: readonly number[]): Promise<Map<number, SatisProjesi>> {
+export async function satisProjeleri(db: Db, idler: readonly number[], kilitle = false): Promise<Map<number, SatisProjesi>> {
   const tekil = [...new Set(idler)];
   if (tekil.length === 0) return new Map();
-  return new Map((await sorgular.satisProjeleriniGetir(db, tekil)).map((s) => [s.id, cevir(s)]));
+  return new Map((await sorgular.satisProjeleriniGetir(db, tekil, kilitle)).map((s) => [s.id, cevir(s)]));
 }
 
 export async function musteriSatisProjeleri(db: Db, firmaId: number): Promise<SatisProjesi[]> {
@@ -57,7 +57,7 @@ export function projeBagCozucusuKaydet(c: ProjeBagCozucusu | null): void { bagCo
 export async function silinenTeklifProjeleriniArsivle(db: Db, g: { projeIdler: readonly number[]; kisiId: number }): Promise<void> {
   for (const id of [...new Set(g.projeIdler)].sort((a, b) => a - b)) {
     const p = await sorgular.projeKilitleArsivIcin(db, id);
-    if (p === null || p.arsiv || p.siparis_id !== null || p.siparis_bagi) continue;
+    if (p === null || p.arsiv || p.siparis_id !== null || p.siparis_bagi || p.ic_kayit) continue;
     if (await projeyeBagliTeklifVarMi(db, id)) continue;
     if (bagCozucusu === null || await bagCozucusu(db, id)) continue;
     await sorgular.projeArsivle(db, id, g.kisiId);

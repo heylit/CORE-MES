@@ -1358,8 +1358,10 @@ export interface SatisProjesiSatiri {
 }
 const SATIS_PROJESI = 'SELECT id, kod, ad, firma_id, kategori, durum, arsiv FROM projeler_proje';
 
-export function satisProjeleriniGetir(db: Db, idler: readonly number[]): Promise<SatisProjesiSatiri[]> {
-  return db.sorgu<SatisProjesiSatiri>(`${SATIS_PROJESI} WHERE id = ANY($1::int[])`, [idler]);
+// kilitle: yazmada seçilen proje denetimle kayıt arasında arşivlenemez (FOR SHARE; arşivleme FOR UPDATE ile bekler, Risk D2 not 2).
+// Okuma işlemi salt okunur olduğundan kilitsiz okur.
+export function satisProjeleriniGetir(db: Db, idler: readonly number[], kilitle = false): Promise<SatisProjesiSatiri[]> {
+  return db.sorgu<SatisProjesiSatiri>(`${SATIS_PROJESI} WHERE id = ANY($1::int[]) ORDER BY id${kilitle ? ' FOR SHARE' : ''}`, [idler]);
 }
 
 // Seçicide yalnız müşterinin açık, arşivde olmayan müşteri projeleri; yeniden eskiye.
@@ -1377,9 +1379,12 @@ export function projeAdiYaz(db: Db, id: number, ad: string, kisiId: number): Pro
 }
 
 // Arşiv kararı satır kilidi altında verilir; bağ denetimi ile yazma arasında başka işlem projeye bağ ekleyemez.
-export function projeKilitleArsivIcin(db: Db, id: number): Promise<{ siparis_id: number | null; arsiv: boolean; siparis_bagi: boolean } | null> {
+// İç kayıt (görev, statü kaydı, kilometre taşı, APQP) emek sayılır: böyle proje arşive gitmez (Risk D2 not 1).
+export function projeKilitleArsivIcin(db: Db, id: number): Promise<{ siparis_id: number | null; arsiv: boolean; siparis_bagi: boolean; ic_kayit: boolean } | null> {
   return db.tek(
-    `SELECT p.siparis_id, p.arsiv, EXISTS (SELECT 1 FROM projeler_proje_siparis ps WHERE ps.proje_id = p.id) AS "siparis_bagi"
+    `SELECT p.siparis_id, p.arsiv, EXISTS (SELECT 1 FROM projeler_proje_siparis ps WHERE ps.proje_id = p.id) AS "siparis_bagi",
+            (EXISTS (SELECT 1 FROM projeler_gorev g WHERE g.proje_id = p.id) OR EXISTS (SELECT 1 FROM projeler_statu_kaydi k WHERE k.proje_id = p.id)
+             OR EXISTS (SELECT 1 FROM projeler_kilometre_tasi m WHERE m.proje_id = p.id) OR EXISTS (SELECT 1 FROM projeler_apqp a WHERE a.proje_id = p.id)) AS "ic_kayit"
        FROM projeler_proje p WHERE p.id = $1 FOR UPDATE`, [id],
   );
 }

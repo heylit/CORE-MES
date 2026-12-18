@@ -552,3 +552,9 @@ export function dosyaSurumuKosullu(db: Db, dosyaId: number, surum: number, kisiI
     [dosyaId, surum, kisiId],
   );
 }
+
+// 4612 a (Risk D2 not 1): projeye dosya yüklenmişse silinen teklifin projesi arşive gitmez.
+export async function projeyeBagliDosyaVarMi(db: Db, projeId: number): Promise<boolean> {
+  const r = await db.tek<{ var: boolean }>('SELECT EXISTS (SELECT 1 FROM ortak_dosyalar_dosya WHERE proje_id = $1) AS "var"', [projeId]);
+  return r?.var ?? false;
+}

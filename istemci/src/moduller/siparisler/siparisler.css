@@ -60,6 +60,9 @@
 .tc-sp-kalem { display: grid; gap: var(--b-3); min-width: 0; padding: var(--b-4); border: 1px solid var(--edge); border-radius: var(--yari-2); background: var(--panel2); }
 .tc-sp-kalem-ust { display: flex; align-items: center; justify-content: space-between; gap: var(--b-3); }
 .tc-sp-kart-sec { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-3); min-width: 0; }
+/* 4612 a: kalemin projesi tanım hücresinde ikinci satır; seçim kalan genişliği alır. */
+.tc-sp-kalem-proje { display: flex; align-items: center; gap: var(--b-3); min-width: 0; }
+.tc-sp-kalem-proje > :last-child { flex: 1; min-width: 0; }
 /* Tablo hücresindeki kalem adı: formdaki kalem kartının (.tc-sp-kalem) çerçevesini almaz. */
 .tc-sp-kalem-metni { display: grid; gap: var(--b-1); min-width: 0; }
 .tc-sp-kalem-ac { color: var(--muted); font-size: var(--yazi-s); overflow-wrap: anywhere; }

@@ -31,7 +31,7 @@ import { siparisAyrintisi, siparisEkle, siparisRevizeEt } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 import { satisTaslagiHazirla, satisTaslagiYaz, yerTutaniKaldir } from './teklif-deneme.ts';
 import {
-  kalemProjeleri, musteriProjeSecenekleri, projeBilgileri, projeOzeti, satisProjesiAc, satisProjesiAdiYaz, secilenProjeleriDenetle, silinenTeklifProjeleri, teklifProjesiDegistir,
+  birakilanProjeler, kalemProjeleri, musteriProjeSecenekleri, projeBilgileri, projeOzeti, satisProjesiAc, satisProjesiAdiYaz, secilenProjeleriDenetle, silinenTeklifProjeleri, teklifProjesiDegistir,
 } from './teklif-projesi.ts';
 import type { KilitliTeklif, TeklifAlanlari, TeklifBaslikSatiri } from './sorgular.ts';
 
@@ -216,6 +216,8 @@ export async function teklifGuncelle(db: Db, kullanici: Kullanici, id: number, g
   });
   await sorgular.teklifProjeYaz(db, id, projeler.baslik);
   await sorgular.talepSatirlariniYaz(db, id, kalemler, projeler.kalemler);
+  // Risk D2 not 3: bu teklifin bıraktığı proje (müşteri değişti, başka proje seçildi) silinen teklifin kuralıyla arşive gider.
+  await silinenTeklifProjeleri(db, birakilanProjeler([mevcut.proje_id, ...onceki.map((t) => t.proje_id)], [projeler.baslik, ...projeler.kalemler]), kullanici.id);
   return teklifAyrintisi(db, id);
 }
 

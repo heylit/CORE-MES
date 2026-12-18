@@ -320,7 +320,6 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
               { anahtar: 'birim', baslik: 'Birim', genislik: 'kisa' },
               ...(d.satirlar.some((s) => uyanSatisBirimleri(satisBirimiListesi, s).length > 0) ? [{ anahtar: 'satisBirimi', baslik: 'Satış birimi', genislik: 'kisa' as const }] : []),
               { anahtar: 'yerlilik', baslik: 'Yerlilik (%)', genislik: 'dar' },
-              { anahtar: 'proje', baslik: 'Proje', genislik: 'kisa' },
               ...(fiyatli ? [{ anahtar: 'fiyat', baslik: `Birim fiyat (${pb})`, genislik: 'kisa' as const }, { anahtar: 'tutar', baslik: 'Tutar', genislik: 'kisa' as const }] : []),
             ]}
             satirlar={d.satirlar}
@@ -345,6 +344,17 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
                       <span className={form.hata(`satirlar.${i}.kart`) === undefined ? 'tc-sp-secili' : 'tc-sp-secili tc-sp-hata'} role={form.hata(`satirlar.${i}.kart`) === undefined ? undefined : 'alert'}>
                         {form.hata(`satirlar.${i}.kart`) ?? (s.kart === null ? 'Kartsız kalem: siparişe dönüşmeden malzeme seçilir.' : secilenKartMetni(s.kart))}
                       </span>
+                    </div>
+                    {/* 4612 a: kalemin projesi tanımın altında ikinci satır; ayrı sütunda 1280'de seçili değer okunmuyordu. */}
+                    <div className="tc-sp-kalem-proje">
+                      <span className="tc-sp-ipucu" aria-hidden="true">Proje</span>
+                      <Secim
+                        etiket={`Kalem ${i + 1} proje`} bosSecenek="Teklifin projesi" disabled={d.firma === null}
+                        secenekler={[{ deger: 'yeni', baslik: 'Ayrı yeni proje' }, ...projeler]}
+                        value={s.proje}
+                        onChange={(o) => satirDegistir(i, { proje: o.target.value })}
+                        {...(form.hata(`satirlar.${i}.projeId`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.projeId`) })}
+                      />
                     </div>
                   </div>
                 );
@@ -395,15 +405,6 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
                       {...(form.hata(`satirlar.${i}.yerlilikOrani`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.yerlilikOrani`) })}
                     />
                   );
-                case 'proje': return (
-                  <Secim
-                    etiket={`Kalem ${i + 1} proje`} bosSecenek="Teklifin projesi" disabled={d.firma === null}
-                    secenekler={[{ deger: 'yeni', baslik: 'Ayrı yeni proje' }, ...projeler]}
-                    value={s.proje}
-                    onChange={(o) => satirDegistir(i, { proje: o.target.value })}
-                    {...(form.hata(`satirlar.${i}.projeId`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.projeId`) })}
-                  />
-                );
                 case 'fiyat': return (
                   <Girdi
                     etiket={`Kalem ${i + 1} birim fiyat (${pb})`} inputMode="decimal" autoComplete="off" value={s.birimFiyat}

@@ -12,7 +12,8 @@ export interface SatisProjesiBilgisi {
   id: number; kod: string; ad: string; firmaId: number | null; kategori: string; durum: string; arsiv: boolean;
 }
 export type SatisProjesiAcici = (db: Db, g: { firmaId: number; ad: string; kisiId: number }) => Promise<number>;
-export type SatisProjesiOkuyucu = (db: Db, idler: readonly number[]) => Promise<ReadonlyMap<number, SatisProjesiBilgisi>>;
+// kilitle: yazmada seçilen proje kayıt bitene kadar arşivlenemez (Risk D2 not 2); okumada kilitsiz.
+export type SatisProjesiOkuyucu = (db: Db, idler: readonly number[], kilitle?: boolean) => Promise<ReadonlyMap<number, SatisProjesiBilgisi>>;
 export type MusteriProjesiOkuyucu = (db: Db, firmaId: number) => Promise<readonly SatisProjesiBilgisi[]>;
 export type SatisProjesiAdYazici = (db: Db, g: { projeId: number; ad: string; kisiId: number }) => Promise<void>;
 export type SilinenTeklifArsivleyici = (db: Db, g: { projeIdler: readonly number[]; kisiId: number }) => Promise<void>;
@@ -31,9 +32,9 @@ export function silinenTeklifArsivleyiciKaydet(c: SilinenTeklifArsivleyici | nul
 export const projeOzeti = (p: SatisProjesiBilgisi | undefined): { id: number; kod: string; ad: string } | null =>
   (p === undefined ? null : { id: p.id, kod: p.kod, ad: p.ad });
 
-export async function projeBilgileri(db: Db, idler: readonly (number | null)[]): Promise<ReadonlyMap<number, SatisProjesiBilgisi>> {
+export async function projeBilgileri(db: Db, idler: readonly (number | null)[], kilitle = false): Promise<ReadonlyMap<number, SatisProjesiBilgisi>> {
   const tekil = [...new Set(idler.flatMap((i) => (i === null ? [] : [i])))];
-  return okuyucu === null || tekil.length === 0 ? new Map() : okuyucu(db, tekil);
+  return okuyucu === null || tekil.length === 0 ? new Map() : okuyucu(db, tekil, kilitle);
 }
 
 export async function musteriProjeSecenekleri(db: Db, firmaId: number): Promise<TeklifProjeSecenegi[]> {
@@ -46,7 +47,7 @@ export async function secilenProjeleriDenetle(
 ): Promise<void> {
   const yeni = secilenler.filter((s) => !mevcutlar.has(s.projeId));
   if (yeni.length === 0) return;
-  const bilgi = await projeBilgileri(db, yeni.map((s) => s.projeId));
+  const bilgi = await projeBilgileri(db, yeni.map((s) => s.projeId), true);
   for (const s of yeni) {
     const ret = satisProjesiReddi(okuyucu === null ? null : (bilgi.get(s.projeId) ?? null), firmaId);
     if (ret !== null) throw dogrulama(ret, s.alan);
@@ -59,6 +60,12 @@ export async function satisProjesiAc(db: Db, g: { firmaId: number; ad: string; k
 
 export async function satisProjesiAdiYaz(db: Db, projeId: number, ad: string, kisiId: number): Promise<void> {
   if (adYazici !== null) await adYazici(db, { projeId, ad, kisiId });
+}
+
+// Önceden bağlı olup artık başlıkta da kalemlerde de olmayan projeler.
+export function birakilanProjeler(onceki: readonly (number | null)[], yeni: readonly (number | null)[]): number[] {
+  const kalan = new Set(yeni);
+  return [...new Set(onceki)].flatMap((p) => (p === null || kalan.has(p) ? [] : [p]));
 }
 
 export async function silinenTeklifProjeleri(db: Db, projeIdler: readonly number[], kisiId: number): Promise<void> {
@@ -93,4 +100,7 @@ export async function teklifProjesiDegistir(
   await sorgular.teklifProjeYaz(db, id, g.projeId);
   await sorgular.kalemProjeleriniYaz(db, id, g.satirlar.map((s) => ({ satirId: s.satirId, projeId: s.projeId })));
   if (g.projeAdi !== null) await satisProjesiAdiYaz(db, g.projeId, g.projeAdi, kullanici.id);
+  const kalanKalem = new Map(g.satirlar.map((s) => [s.satirId, s.projeId]));
+  const yeni = [g.projeId, ...kalemler.map((k) => kalanKalem.get(k.id) ?? k.proje_id)];
+  await silinenTeklifProjeleri(db, birakilanProjeler([mevcut.proje_id, ...kalemler.map((k) => k.proje_id)], yeni), kullanici.id);
 }
