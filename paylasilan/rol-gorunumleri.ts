@@ -60,11 +60,22 @@ const TEMEL_GORUNUMLER: Readonly<Record<string, RolGorunumu>> = {
       'kalite-merkezi-ilk-parca', 'kalite-merkezi-uygunsuzluk', 'kalibrasyon-vadesi-gecen', 'arkon-kalite', 'rota-onay-bekleyen',
       'malzemeler-onay-bekleyen',
     ],
+    // 4594 D4: kalitecinin günü; ilk parça, hatalı parça ve giriş kontrolü kararları, numune, uygunsuzluk, kalibrasyon, onaylar.
+    kaynaklar: [
+      'kalite-merkezi-ilk-parca-is', 'kalite-merkezi-hatali-is', 'kalite-merkezi-giris-is', 'arkon-kalite-is', 'kalite-merkezi-uygunsuzluk-is',
+      'kalibrasyon-is', 'rota-onay-is', 'malzemeler-onay-is',
+      'kalite-merkezi-karar-olcu', 'kalite-merkezi-uygunsuzluk-olcu', 'uretim-emirleri-uretim-olcu',
+      'uretim-emirleri-hurda-grafik', 'uretim-emirleri-uretim-grafik',
+    ],
   },
   // Proses mühendisi (3277-4 a, 3290): parça dosyası başta, ardından halkaların sahip sayfaları.
   proses_muhendisi: {
     sayfalar: ['/proses', '/recete-rota', '/cnc-kurulum', '/cizimler', '/kalite-merkezi', '/uretim-emirleri', '/adim-durumu', KISISEL],
     kartlar: ['rota-acik-revizyon', 'rota-onay-bekleyen', 'kalite-merkezi-ilk-parca'],
+    // 4594 D4: rota ve ilk parça işleri; üretim ve hurda gidişatı.
+    kaynaklar: [
+      'rota-revizyon-is', 'rota-onay-is', 'kalite-merkezi-ilk-parca-is', 'uretim-emirleri-uretim-olcu', 'uretim-emirleri-hurda-grafik', 'uretim-emirleri-uretim-grafik',
+    ],
   },
   depo: {
     sayfalar: ['/stok', '/malzemeler', '/etiket-merkezi', '/sevkiyat', '/satin-alma', KISISEL],
