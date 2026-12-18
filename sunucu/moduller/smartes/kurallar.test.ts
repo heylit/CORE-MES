@@ -18,7 +18,7 @@ import {
   adimRozeti, emirRozeti, rozetNedeni, ROZET_NEDENI_AZAMI,
   isEmriMetodu, IS_EMRI_METODU, IS_EMRI_PROJE_METODU, kodParametreleri, tanimParametreleri, TANIM_LISTE_METOTLARI, TANIM_LISTE_PARAMETRELERI, TANIM_TUR_AYARLARI,
   smartesOperasyonKodu, korunanKod, turIciNumaralar, operasyonKoduKur, operasyonListesiKodlari, operasyonOnekleri, parametreAdlariniUydur, aktarimPlani,
-  aramadaVar, eksikKumesi, eksikSuzgeci,
+  aramadaVar, eksikKumesi, eksikSuzgeci, acikEmirlerMetni,
 } from './kurallar.ts';
 import type { GidecekIsEmri } from './kurallar.ts';
 
@@ -876,7 +876,7 @@ describe('4531 D3: aynadan CORE emri eşleştirmesi', () => {
     kart: (stok) => (stok.trim().toUpperCase() === 'ORN-SK' ? { malzemeId: 7, stokKodu: 'ORN-7', ad: 'ORN halka' } : null),
     tip: (onek) => ({ TRX: 1, FRZ: 2 })[onek] ?? null,
     rota: () => [{ opNo: 10, operasyonTipiId: 1, sira: 1 }, { opNo: 20, operasyonTipiId: 2, sira: 2 }, { opNo: 30, operasyonTipiId: 1, sira: 3 }],
-    coreAcikEmri: () => false, kisiVar: true, ...ek,
+    coreAcikEmri: () => [], kisiVar: true, ...ek,
   });
   const eksikleri = (k: ReturnType<typeof alimKarari>) => (k.tur === 'bekle' ? Object.fromEntries(k.eksikler) : k.tur);
   // Tek torna adımlı rota: tek satırlı grup rotanın tamamını taşır (4584 parça iş emri kuralına düşmez).
@@ -919,7 +919,10 @@ describe('4531 D3: aynadan CORE emri eşleştirmesi', () => {
     const iki = ortam({ kart: (s) => ({ malzemeId: s === 'A' ? 7 : 8, stokKodu: s, ad: null }) });
     assert.deepEqual(eksikleri(alimKarari([satir(1, 'TRX10', { stok: 'A' }), satir(2, 'FRZ10', { stok: 'B' })], iki)), { 1: ['kart-farkli'], 2: ['kart-farkli'] });
     assert.deepEqual(eksikleri(alimKarari([satir(1, 'TRX10')], ortam({ rota: () => null }))), { 1: ['rota-yok'] });
-    assert.deepEqual(eksikleri(alimKarari([satir(1, 'TRX10')], tekAdim({ coreAcikEmri: () => true }))), { 1: ['core-acik-emir'] });
+    assert.deepEqual(eksikleri(alimKarari([satir(1, 'TRX10')], tekAdim({ coreAcikEmri: () => ['ORN-UE-1'] }))), { 1: ["core-acik-emir: ORN-UE-1 (SmartES'e gitmedi)"] });
+    // 4598: ayrı iş işareti yalnız bu eksiği geçirir; çok emirde ilk üçü ve kalan sayısı.
+    assert.equal(alimKarari([satir(1, 'TRX10')], tekAdim({ coreAcikEmri: () => ['ORN-UE-1'], ayriIs: true })).tur, 'ac');
+    assert.equal(acikEmirlerMetni(['A', 'B', 'C', 'D', 'E']), "A, B, C ve 2 emir daha (SmartES'e gitmedi)");
     assert.deepEqual(eksikleri(alimKarari([satir(1, 'TRX10', { adet: 0 })], tekAdim())), { 1: ['adet'] });
     assert.deepEqual(eksikleri(alimKarari([satir(1, 'TRX10')], tekAdim({ kisiVar: false }))), { 1: ['kisi'] });
   });

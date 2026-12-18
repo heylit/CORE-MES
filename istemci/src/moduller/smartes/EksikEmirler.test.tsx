@@ -13,7 +13,7 @@ const ACAN: Kullanici = { id: 1, ad: 'Deneme Planlamaci', islemler: ['sayfa.uret
 const OKUYUCU: Kullanici = { id: 2, ad: 'Deneme Okuyucu', islemler: ['sayfa.uretim-emirleri'] };
 type Grup = EksikEmirlerCevabi['gruplar'][number];
 const BILGISIZ = {
-  yokSayildi: null, takipNo: null, istasyonlar: [], makineler: [], uretilen: null, ilerleme: null, tahminiBitis: null, isEmriTarihi: null, ilkGorulme: null, sonGuncelleme: null, smartesProje: null, coreProje: null, projeBilgisi: null,
+  yokSayildi: null, takipNo: null, istasyonlar: [], makineler: [], uretilen: null, ilerleme: null, tahminiBitis: null, isEmriTarihi: null, ilkGorulme: null, sonGuncelleme: null, smartesProje: null, coreProje: null, projeBilgisi: null, acikEmirler: [],
 } satisfies Partial<Grup>;
 const satir = (smartesId: number, operasyon: string, opNo: number | null, eksikler: string[]): Grup['satirlar'][number] => ({
   smartesId, no: `ORN-IE-${String(smartesId)}`, operasyon, istasyon: 'ORN-IST', makine: 'ORN-M01', adet: 10, uretilen: 0, bitti: false, opNo, eksikler,
@@ -224,6 +224,49 @@ describe("SmartES'te eksik (4556)", () => {
     await waitFor(() => { expect(screen.queryByText('ORN-IE-2')).toBeNull(); });
     expect(screen.getByText('ORN-IE-1')).toBeTruthy();
     expect(istekler.some((i) => i.yol.includes('ara=orn-m02'))).toBe(true);
+  });
+
+  it('4598: açık CORE emri eksiği emir numarasıyla yazılır; pencerede engelleyen emirler bağlantılı, "Bu ayrı bir iş" gerekçesiz gönderilmez, gerekçeyle gövdeye girer', async () => {
+    const ACIK: Grup = {
+      ...SIRADA, grup: 'ORN-IE-8', eksikler: ["core-acik-emir: ORN-UE-16 (SmartES'e gitmedi)"], satirlar: [satir(8, 'ORN-TRN10', 10, ["core-acik-emir: ORN-UE-16 (SmartES'e gitmedi)"])],
+      acikEmirler: [{ id: 85, no: 'ORN-UE-16', adet: 10, durum: 'planli', teslim: null }],
+    };
+    const istekler = ciz(ACAN, { tur: 'acildi', emir: { id: 90, no: 'ORN-UE-90' }, uyarilar: [] }, [ACIK]);
+    await screen.findByText('ORN-IE-8');
+    expect(within(satiri('ORN-IE-8')).getByText("Aynı parçanın CORE emri açık: ORN-UE-16 (SmartES'e gitmedi); çift sayım olmasın")).toBeTruthy();
+    fireEvent.click(within(satiri('ORN-IE-8')).getByRole('button', { name: 'Engelleyen emri gör' }));
+    const pencere = await screen.findByRole('dialog', { name: /ORN-IE-8/ });
+    expect(within(pencere).getByRole('link', { name: 'ORN-UE-16' }).getAttribute('href')).toBe('/uretim-emirleri/85');
+    const al = within(pencere).getByRole('button', { name: 'CORE’a al' }) as HTMLButtonElement;
+    fireEvent.click(within(pencere).getByRole('checkbox', { name: 'Bu ayrı bir iş; yine de aç' }));
+    expect(al.disabled).toBe(true);
+    fireEvent.change(within(pencere).getByRole('textbox', { name: /Neden ayrı iş/ }), { target: { value: 'kısa' } });
+    expect(al.disabled).toBe(true);
+    fireEvent.change(within(pencere).getByRole('textbox', { name: /Neden ayrı iş/ }), { target: { value: '  ORN ikinci parti siparişi ' } });
+    expect(al.disabled).toBe(false);
+    fireEvent.click(al);
+    await waitFor(() => { expect(istekler.find((i) => i.yol === '/smartes/eksik-emirler/ORN-IE-8/al')?.govde).toEqual({ elle: [], malzemeId: null, ayriIs: { gerekce: 'ORN ikinci parti siparişi' } }); });
+  });
+
+  it('4598: işaret kaldırılınca ayrı iş gövdeye girmez; açık emir eksiği olmayan grupta kutu yok', async () => {
+    const ACIK: Grup = {
+      ...SIRADA, grup: 'ORN-IE-9', eksikler: ["core-acik-emir: ORN-UE-16 (SmartES'e gitmedi)"], satirlar: [satir(9, 'ORN-TRN10', 10, [])],
+      acikEmirler: [{ id: 85, no: 'ORN-UE-16', adet: 10, durum: 'planli', teslim: null }],
+    };
+    const istekler = ciz(ACAN, undefined, [ACIK, KARTSIZ]);
+    await screen.findByText('ORN-IE-9');
+    fireEvent.click(satiri('ORN-IE-9'));
+    const pencere = await screen.findByRole('dialog', { name: /ORN-IE-9/ });
+    const kutu = within(pencere).getByRole('checkbox', { name: 'Bu ayrı bir iş; yine de aç' });
+    fireEvent.click(kutu);
+    fireEvent.change(within(pencere).getByRole('textbox', { name: /Neden ayrı iş/ }), { target: { value: 'ORN ikinci parti siparişi' } });
+    fireEvent.click(kutu);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'CORE’a al' }));
+    await waitFor(() => { expect(istekler.find((i) => i.yol === '/smartes/eksik-emirler/ORN-IE-9/al')?.govde).toEqual({ elle: [], malzemeId: null }); });
+    fireEvent.click(within(pencere).getByRole('button', { name: /Kapat/ }));
+    fireEvent.click(satiri('ORN-IE-1'));
+    const ikinci = await screen.findByRole('dialog', { name: /ORN-IE-1/ });
+    expect(within(ikinci).queryByRole('checkbox', { name: 'Bu ayrı bir iş; yine de aç' })).toBeNull();
   });
 });
 

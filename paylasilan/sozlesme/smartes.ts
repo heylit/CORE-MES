@@ -716,6 +716,8 @@ export const eksikEmirlerCevabi = z.object({
     projeBilgisi: z.string().nullable(),
     // SmartES koduyla bulunan kart; yoksa null.
     kart: z.object({ id: z.number().int(), kod: z.string(), ad: z.string().nullable() }).nullable(),
+    // 4598: alımı durduran (SmartES'e hiç gitmemiş) aynı parçanın açık CORE emirleri; yoksa boş.
+    acikEmirler: z.array(z.object({ id: z.number().int(), no: z.string(), adet: z.number(), durum: z.string(), teslim: z.string().nullable() })).default([]),
     adet: z.number().nullable(),
     termin: z.string().nullable(),
     eksikler: z.array(z.string()),
@@ -754,6 +756,9 @@ export const eksikEmirAlGovdesi = z.object({
   malzemeId: z.number().int().positive().nullable().default(null),
   // 4584 md4: elle seçilen CORE projesi (null: projesiz); verilmezse SmartES projesi kodla eşlenir.
   projeId: z.number().int().positive().nullable().optional(),
+  // 4598 (karar a): "Bu ayrı bir iş; yine de aç": yalnız aynı parçanın açık CORE emri eksiğini bu istekte geçer. Gerekçe en az 10 karakter
+  // (sunucu 422 verir, hiçbir şey yazılmaz); iz denetim kaydında ve açılan emrin açıklamasında.
+  ayriIs: z.object({ gerekce: z.string().max(500) }).nullable().default(null),
 });
 export const eksikEmirAlCevabi = z.discriminatedUnion('tur', [
   z.object({ tur: z.literal('acildi'), emir: z.object({ id: z.number().int(), no: z.string() }), uyarilar: z.array(z.string()) }),
