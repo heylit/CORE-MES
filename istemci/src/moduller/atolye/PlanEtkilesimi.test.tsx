@@ -232,7 +232,13 @@ describe('plan düzenleyici etkileşimi (2122)', () => {
     fireEvent.click(within(duzen).getByRole('button', { name: 'Kroki' }));
     const panel = within(duzen).getByRole('complementary', { name: 'Kroki' });
     expect(await within(panel).findByText('Saydamlık %40')).toBeTruthy();
-    fireEvent.change(within(panel).getByRole('slider'), { target: { value: '55' } });
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(within(panel).getByRole('slider'), { target: { value: '55' } });
+      act(() => { vi.advanceTimersByTime(600); });
+    } finally {
+      vi.useRealTimers();
+    }
     await waitFor(() => expect(cagrilar.filter((c) => c.yol === '/atolye/kroki-ayari/degistir').map((c) => c.govde)).toEqual([{ saydamlik: 55, beklenen: 40 }]));
   });
 
