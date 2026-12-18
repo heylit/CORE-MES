@@ -2092,6 +2092,17 @@ export function baslangicAciklamasi(no: string, tedarikci: string | null, not: s
 // ---- Açılış sayımı (4596 b) --------------------------------------------------------------------------------------------------
 export const ACILIS_OTURUM_KAPALI = 'Bu açılış sayımı bitti; yeni satır yazılmaz.';
 export const ACILIS_IPTAL_OTURUM_KAPALI = 'Bu açılış sayımı bitti; satır iptal edilmez. Düzeltme sayımla yapılır.';
+// 4614 madde 6: iptal edilmiş sayım hiçbir yazım almaz; bitmiş sayım iptal edilmez (sıfırlama hareketleri yazıldı, düzeltme sayımla).
+export const ACILIS_OTURUM_IPTAL = 'Bu açılış sayımı iptal edildi; yazım yapılmaz.';
+export const ACILIS_IPTAL_BITMIS = 'Bitmiş açılış sayımı iptal edilmez; düzeltme sayımla yapılır.';
+export const ACILIS_IPTAL_DEGISTI = 'Sayım ya da lotları bu sırada değişti; iptali yeniden deneyin.';
+export const ACILIS_IPTAL_DURDU = 'Bazı paletlerin lotu sayımdan sonra taşındı, kullanıldı, kaliteye geçti ya da kartı ayrıldı; iptal durdu. Lotları gözüne geri getirin, ayırmayı kaldırın ya da sayımı bitirin.';
+// Paletin geri alınamama nedeni (Durdur: ters hareket eksiye düşürür ya da başka yerin stoğunu siler). Yalnız stoğa yazılmış palet sınanır.
+export function acilisIptalEngelNedeni(a: { ayrilmis: boolean; gozdeYetmez: boolean }): string | null {
+  if (a.gozdeYetmez) return 'Lot gözde azaldı';
+  if (a.ayrilmis) return 'Kartta ayırma var';
+  return null;
+}
 export const ACILIS_KART_ONAYI_BEKLIYOR = 'Kart onayı bekliyor; kart onaylanınca stoğa girer.';
 // Lot no satır yazılırken türe göre ayrıldı (demirbaş lotsuz); kart onayda türü değiştiyse satır yazılmaz, iptal edilip yeniden sayılır.
 export const ACILIS_LOT_TURU_DEGISTI = 'Kartın türü sayımdan sonra değişti (demirbaş ya da değil); satırı iptal edip yeniden sayın.';

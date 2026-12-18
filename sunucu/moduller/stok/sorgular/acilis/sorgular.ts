@@ -10,14 +10,16 @@ import { S } from '../ortak/sorgular.ts';
 // sırası ve belge satır sırası yarışsız verilir.
 export type AcilisKapsamTuru = 'depo' | 'raf' | 'goz';
 export interface AcilisSayimiHam {
-  id: number; depoId: number; depoKod: string; depoAd: string; durum: 'acik' | 'bitti'; malKabulId: number | null; belgeNo: string | null;
+  id: number; depoId: number; depoKod: string; depoAd: string; durum: 'acik' | 'bitti' | 'iptal'; malKabulId: number | null; belgeNo: string | null;
+  iptalEdenId: number | null; iptalZamani: string | null;
   acanId: number; acilis: string; bitirenId: number | null; bitis: string | null; surum: number;
   // haritaRafId: Fabrika Haritası rafı; kodu atölyeden okunur (rafKod yalnız eski stok rafında SQL'den gelir, servis doldurur).
   kapsamTur: AcilisKapsamTuru; rafId: number | null; haritaRafId: number | null; rafKod: string | null; konumId: number | null; konumKod: string | null;
 }
 const SAYIM = `SELECT s.id, s.depo_id AS "depoId", d.kod AS "depoKod", d.ad AS "depoAd", s.durum, s.mal_kabul_id AS "malKabulId", m.no AS "belgeNo",
   s.acan_id AS "acanId", ${zamanMetni('s.acilis')} AS acilis, s.bitiren_id AS "bitirenId", ${zamanMetni('s.bitis')} AS bitis, s.surum,
-  s.kapsam_tur AS "kapsamTur", s.raf_id AS "rafId", s.atolye_raf_id AS "haritaRafId", r.kod AS "rafKod", s.konum_id AS "konumId", kk.kod AS "konumKod"
+  s.kapsam_tur AS "kapsamTur", s.raf_id AS "rafId", s.atolye_raf_id AS "haritaRafId", r.kod AS "rafKod", s.konum_id AS "konumId", kk.kod AS "konumKod",
+  s.iptal_eden_id AS "iptalEdenId", ${zamanMetni('s.iptal_zamani')} AS "iptalZamani"
   FROM stok_acilis_sayimi s JOIN stok_depo d ON d.id = s.depo_id LEFT JOIN stok_mal_kabul m ON m.id = s.mal_kabul_id
   LEFT JOIN stok_raf r ON r.id = s.raf_id LEFT JOIN stok_konum kk ON kk.id = s.konum_id`;
 
@@ -279,3 +281,42 @@ export const acilisTekrarIptal = async (db: Db, a: { id?: number; satirId?: numb
 export const acilisSatirMiktari = async (db: Db, a: { id: number; miktar: string }): Promise<void> => {
   await db.sorgu('UPDATE stok_acilis_satiri SET miktar = $2, surum = surum + 1 WHERE id = $1', [a.id, a.miktar]);
 };
+
+// ---- 4614 madde 6: sayımı iptal et ----------------------------------------------------------------------------------------------
+// Kilit sırası kart -> oturum -> satır (Risk 4614 madde 1): iptal oturumun kartlarını önce kilitsiz okur, artan sırada kilitler.
+export const acilisOturumKartlari = async (db: Db, sayimId: number): Promise<number[]> => (await db.sorgu<{ id: number }>(
+  `SELECT DISTINCT malzeme_id AS id FROM stok_acilis_satiri WHERE sayim_id = $1 AND durum <> 'iptal' ORDER BY 1`, [sayimId])).map((x) => x.id);
+export const acilisOturumSatirlariKilitle = (db: Db, sayimId: number): Promise<AcilisSatiriHam[]> =>
+  db.sorgu(`${SATIR} WHERE a.sayim_id = $1 AND a.durum <> 'iptal' ORDER BY a.id FOR UPDATE OF a`, [sayimId]);
+// Geri alınamayacak paletler (Risk 4614 madde 2): paletin yazıldığı (malzeme, göz, lot) serbest ve statüsüz bakiyesi o anahtardaki yazılmış
+// paletlerin toplamından azsa anahtarın bütün paletleri döner (taşındı, kullanıldı, statüye ya da kaliteye geçti). Lotsuz paletler aynı
+// gözde birlikte sınanır. simdiki: o bakiye (yoksa 0).
+export interface AcilisIptalEngeliHam { satirId: number; malzemeId: number; lotNo: string | null; paletNo: number; konumKod: string; miktar: string; simdiki: string }
+export const acilisIptalEngelleri = (db: Db, sayimId: number): Promise<AcilisIptalEngeliHam[]> => db.sorgu(
+  `WITH y AS (
+     SELECT a.id, a.malzeme_id, a.konum_id, a.parti_id, a.lot_no, a.palet_no, a.miktar,
+            sum(a.miktar) OVER (PARTITION BY a.malzeme_id, a.konum_id, a.parti_id) AS toplam
+       FROM stok_acilis_satiri a WHERE a.sayim_id = $1 AND a.durum = 'yazildi')
+   SELECT y.id AS "satirId", y.malzeme_id AS "malzemeId", y.lot_no AS "lotNo", y.palet_no AS "paletNo", k.kod AS "konumKod", y.miktar::text AS miktar,
+          COALESCE(b.miktar, 0)::text AS simdiki
+     FROM y JOIN stok_konum k ON k.id = y.konum_id
+     LEFT JOIN stok_bakiye b ON b.malzeme_id = y.malzeme_id AND b.konum_id = y.konum_id AND b.parti_id IS NOT DISTINCT FROM y.parti_id
+          AND b.statu_id IS NULL AND b.kalite_durumu = 'serbest'
+    WHERE COALESCE(b.miktar, 0) < y.toplam
+    ORDER BY k.kod, y.lot_no, y.id`, [sayimId]);
+export interface AcilisIptalSayilariHam { yazildi: number; bekliyor: number; tekrar: number; lotsuz: number }
+export const acilisIptalSayilari = async (db: Db, sayimId: number): Promise<AcilisIptalSayilariHam> => (await db.tek<AcilisIptalSayilariHam>(
+  `SELECT count(*) FILTER (WHERE durum = 'yazildi')::int AS yazildi, count(*) FILTER (WHERE durum = 'bekliyor')::int AS bekliyor,
+          count(*) FILTER (WHERE durum = 'yazildi' AND lot_no IS NULL)::int AS lotsuz,
+          (SELECT count(*)::int FROM stok_acilis_tekrar t JOIN stok_acilis_satiri x ON x.id = t.satir_id WHERE x.sayim_id = $1 AND t.durum IN ('bekliyor', 'karar')) AS tekrar
+     FROM stok_acilis_satiri WHERE sayim_id = $1`, [sayimId]))!;
+// Paletin tekrar sayım fark hareketleri (yeniden eskiye): palet geri alınırken önce farklar, sonra giriş çevrilir.
+export const acilisFarkHareketleri = async (db: Db, satirId: number): Promise<number[]> => (await db.sorgu<{ id: string }>(
+  `SELECT fark_hareket_id::text AS id FROM stok_acilis_tekrar WHERE satir_id = $1 AND durum = 'secildi' AND fark_hareket_id IS NOT NULL ORDER BY id DESC`,
+  [satirId])).map((x) => Number(x.id));
+export const acilisSayimiIptalEt = async (db: Db, a: { id: number; kisiId: number }): Promise<boolean> =>
+  (await db.tek(`UPDATE stok_acilis_sayimi SET durum = 'iptal', iptal_zamani = now(), iptal_eden_id = $2, surum = surum + 1 WHERE id = $1 AND durum = 'acik' RETURNING id`,
+    [a.id, a.kisiId])) !== null;
+export const acilisYazilmisPaletleri = (db: Db, sayimId: number): Promise<{ satirId: number; malzemeId: number; lotNo: string | null; paletNo: number; konumKod: string; miktar: string }[]> => db.sorgu(
+  `SELECT a.id AS "satirId", a.malzeme_id AS "malzemeId", a.lot_no AS "lotNo", a.palet_no AS "paletNo", k.kod AS "konumKod", a.miktar::text AS miktar
+     FROM stok_acilis_satiri a JOIN stok_konum k ON k.id = a.konum_id WHERE a.sayim_id = $1 AND a.durum = 'yazildi' ORDER BY k.kod, a.lot_no, a.id`, [sayimId]);

@@ -2,11 +2,11 @@ import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type {
-  AcilisAcGovdesi, AcilisBitirCevabi, AcilisBitirOzetiCevabi, AcilisBitirSatiri, AcilisKarti, AcilisKartlariCevabi, AcilisLogoFarkiCevabi, AcilisOturumu, AcilisSatirCevabi, AcilisSatirGovdesi, AcilisSatiri,
+  AcilisAcGovdesi, AcilisIptalCevabi, AcilisIptalEngeli, AcilisIptalOzetiCevabi, AcilisBitirCevabi, AcilisBitirOzetiCevabi, AcilisBitirSatiri, AcilisKarti, AcilisKartlariCevabi, AcilisLogoFarkiCevabi, AcilisOturumu, AcilisSatirCevabi, AcilisSatirGovdesi, AcilisSatiri,
   AcilisSayimiCevabi, AcilisSayimlariCevabi, AcilisYeri, AcilisYerleriCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
 import {
-  Dugme, FormEylemleri, FormHucre, FormIzgara, Girdi, Kart, Menu, OnayPenceresi, OzetSeridi, Rozet, SayiKarti, Sekmeler, Tablo, useBildirim, useMalzemeLogoSecimi, type Sutun,
+  Dugme, FormEylemleri, FormHucre, FormIzgara, Girdi, Kart, Menu, OnayPenceresi, OzetSeridi, Pencere, Rozet, SayiKarti, Sekmeler, Tablo, useBildirim, useMalzemeLogoSecimi, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
@@ -55,7 +55,7 @@ export function AcilisSayimi() {
   return (
     <section className="tc-stok tc-stok-isler">
       <SayfaBasi baslik="Açılış sayımı" alt={oturum ? <OturumBasligi o={oturum} /> : 'Raf, göz ya da depo sıfırdan sayılır; her palete etiket basılır.'}
-        sag={oturum && farkGorur ? <SayimiBitir oturum={oturum} /> : undefined} />
+        sag={oturum && farkGorur ? <OturumEylemleri oturum={oturum} /> : undefined} />
       {o.isError && <p role="alert">{hataMetni(o.error)}</p>}
       {sekmeler.length > 1 && (
         <Sekmeler etiket="Açılış sayımı bölümleri" secili={bolum} sec={(b) => setP((q) => { const y = new URLSearchParams(q); if (b === 'sayim') y.delete('bolum'); else y.set('bolum', b); return y; }, { replace: true })}
@@ -68,8 +68,10 @@ export function AcilisSayimi() {
   );
 }
 
+const DURUM_METNI: Record<AcilisOturumu['durum'], string> = { acik: 'Sürüyor', bitti: 'Bitti', iptal: 'İptal' };
+const DURUM_TONU: Record<AcilisOturumu['durum'], 'uyari' | 'tamam' | 'pasif'> = { acik: 'uyari', bitti: 'tamam', iptal: 'pasif' };
 function OturumBasligi({ o }: { o: AcilisOturumu }) {
-  return <span>{o.yer} · başladı {zamanMetni(o.acilis)} · <Rozet ton={o.durum === 'acik' ? 'uyari' : 'tamam'}>{o.durum === 'acik' ? 'Sürüyor' : 'Bitti'}</Rozet></span>;
+  return <span>{o.yer} · başladı {zamanMetni(o.acilis)} · <Rozet ton={DURUM_TONU[o.durum]}>{DURUM_METNI[o.durum]}</Rozet></span>;
 }
 
 const YER_TURU: Record<AcilisYeri['tur'], string> = { raf: 'Raf', goz: 'Göz', depo: 'Depo' };
@@ -327,14 +329,22 @@ function LogoFarki({ oturumId }: { oturumId: number }) {
     );
   }
   const say = (d: FarkSatiri['durum']) => (c ? c.satirlar.filter((x) => x.durum === d).length : undefined);
+  // 4614: raf ya da göz sayımında Logo ambarı yine bütün depodur; burada sayılmayan malzeme başka yerdedir, listelenmez.
+  const yerde = c !== undefined && c.durum === 'hazir' && (c.kapsamTur !== 'depo' || c.ambarMiras);
   return (
     <>
       <OzetSeridi etiket="Logo farkı özeti">
         <SayiKarti baslik="Eşit" simge="check" sayi={say('esit')} />
         <SayiKarti baslik="Fark var" simge="alert" sayi={say('fark')} ton="uyari" />
-        <SayiKarti baslik="Logo'da var, sayılmadı" simge="search" sayi={say('sayilmadi')} ton="hata" />
+        {!yerde && <SayiKarti baslik="Logo'da var, sayılmadı" simge="search" sayi={say('sayilmadi')} ton="hata" />}
         <SayiKarti baslik="Logo'da yok" simge="box" sayi={say('logoda-yok')} />
       </OzetSeridi>
+      {yerde && (
+        <p role="note" className="tc-stok-alt">
+          {c.ambarMiras ? `Bu deponun kendi Logo ambarı yok; ANA'nın ambarı ${String(c.ambarNo)} kullanılır. ` : 'Logo ambarı bütün depodur: '}{c.yer} sayımında yalnız burada sayılan malzemeler karşılaştırılır ve Logo miktarı ambarın tamamıdır; fark başka yerlerdeki stoktan olabilir.
+          {c.gizlenenSayilmadi > 0 ? ` Logo'da olup burada sayılmayan ${String(c.gizlenenSayilmadi)} malzeme listelenmez.` : ''}
+        </p>
+      )}
       {c && (
         <p className="tc-stok-alt">
           Logo ambarı {c.ambarNo} · son okuma {c.sonOkuma ? zamanMetni(c.sonOkuma) : 'yok'}{c.okumaAcik ? '' : ' · Logo stok okuması kapalı, liste eski olabilir'}. Logo'ya hiçbir şey yazılmaz.
@@ -364,6 +374,79 @@ const BITIR_SUTUNLARI: Sutun<AcilisBitirSatiri>[] = [
     csv: (b) => (b.engel === null ? b.sifirlanacak : `${b.sifirlanacak} (${ENGEL_METNI[b.engel]}, kalır)`),
   },
 ];
+// Bitir birincil kapanıştır; iptal seyrek ve geri alınmaz olduğu için menüdedir (4614 madde 6).
+function OturumEylemleri({ oturum }: { oturum: AcilisOturumu }) {
+  const [iptal, setIptal] = useState(0);
+  return (
+    <span className="tc-stok-dugmeler">
+      <SayimiBitir oturum={oturum} />
+      <Menu etiket="Sayım: diğer işlemler" ipucu="Diğer işlemler" ogeler={[
+        { anahtar: 'iptal', baslik: 'Sayımı iptal et', simge: 'x', ton: 'tehlike', sec: () => setIptal((n) => n + 1) },
+      ]} />
+      {iptal > 0 && <SayimiIptal key={iptal} oturum={oturum} kapat={() => setIptal(0)} />}
+    </span>
+  );
+}
+
+// Pencere dar: palet, göz ve malzeme tek hücrede (yatay kaydırma olmasın).
+const IPTAL_SUTUNLARI: Sutun<AcilisIptalEngeli>[] = [
+  {
+    anahtar: 'palet', baslik: 'Palet', kartta: true,
+    hucre: (e) => <div>{`${e.lotNo ?? 'Lotsuz'} · palet ${String(e.paletNo)}`}<div className="tc-stok-alt">{[e.konumKod, e.malzemeAd ?? e.malzemeKod].filter(Boolean).join(' · ')}</div></div>,
+    csv: (e) => `${e.lotNo ?? 'Lotsuz'} palet ${String(e.paletNo)} ${e.konumKod}`,
+  },
+  { anahtar: 'miktar', baslik: 'Palet / gözde', hucre: (e) => `${miktarMetni(e.miktar)} / ${e.simdiki === null ? '–' : miktarMetni(e.simdiki)} ${e.birim ?? ''}`.trim(), hizala: 'sag', kirilmaz: true, kartta: true },
+  { anahtar: 'neden', baslik: 'Neden', hucre: (e) => e.neden, kartta: true },
+];
+// Pencere her açılışta yeni özet ister; engel varken iptal düğmesi kapalıdır (sunucu da durdurur).
+function SayimiIptal({ oturum, kapat }: { oturum: AcilisOturumu; kapat: () => void }) {
+  const istemci = useQueryClient();
+  const { bildir } = useBildirim();
+  const q = useQuery({
+    queryKey: [...oturumAnahtari(oturum.id), 'iptal-ozeti'], gcTime: 0,
+    queryFn: () => api.get<AcilisIptalOzetiCevabi>(`/stok/acilis-sayimlari/${oturum.id}/iptal-ozeti`),
+  });
+  const iptal = useMutation({
+    mutationFn: () => korumaliPost<AcilisIptalCevabi>(`/stok/acilis-sayimlari/${oturum.id}/iptal`, {}),
+    onSuccess: (c) => {
+      kapat();
+      void istemci.invalidateQueries({ queryKey: OTURUMLAR });
+      bildir('tamam', `${c.oturum.yer} açılış sayımı iptal edildi; ${String(c.geriAlinan)} palet stoktan geri alındı${c.kapanan > 0 ? `, ${String(c.kapanan)} bekleyen palet kapandı` : ''}.`);
+    },
+    onError: (h) => { void q.refetch(); bildir('hata', hataMetni(h)); },
+  });
+  const o = q.data;
+  const engelli = (o?.engeller.length ?? 0) > 0;
+  return (
+    <Pencere acik kapat={kapat} baslik="Açılış sayımını iptal et" alt={(
+      <>
+        <Dugme onClick={kapat} disabled={iptal.isPending} data-ilk-odak>Vazgeç</Dugme>
+        <Dugme tur="tehlike" disabled={!o || engelli} onClick={() => iptal.mutate()} yukleniyor={iptal.isPending}>Sayımı iptal et</Dugme>
+      </>
+    )}>
+      {q.isError && <p role="alert">{hataMetni(q.error)}</p>}
+      <p>{oturum.yer} sayımı iptal olur: stoğa yazılan paletler geri alınır, kart onayı bekleyen paletler ve tekrar sayım görevleri kapanır. Eski stok olduğu gibi kalır, hiçbir şey sıfırlanmaz. Bu işlem geri alınmaz.</p>
+      {o && (
+        <>
+          <OzetSeridi etiket="İptal özeti">
+            <SayiKarti baslik="Stoktan geri alınacak palet" simge="pallet" sayi={o.geriAlinacak} ton={o.geriAlinacak > 0 ? 'uyari' : 'bilgi'} />
+            <SayiKarti baslik="Kapanacak bekleyen palet" simge="clock" sayi={o.kapanacak} />
+            <SayiKarti baslik="Kapanacak tekrar sayım" simge="rotate" sayi={o.tekrar} />
+          </OzetSeridi>
+          {o.geriAlinacak + o.kapanacak > 0 && <p className="tc-stok-alt">Basılmış etiketler geçersiz olur; paletlerden sökün.</p>}
+          {o.lotsuzPalet > 0 && <p className="tc-stok-alt">{o.lotsuzPalet} lotsuz (demirbaş) palet gözdeki lotsuz stoktan düşülür.</p>}
+          {engelli && (
+            <>
+              <p role="alert">{o.engeller.length} paletin lotu sayımdan sonra taşındı, kullanıldı, kaliteye geçti ya da kartı ayrıldı; iptal edilemez. Lotu gözüne geri getirin, ayırmayı kaldırın ya da sayımı bitirin.</p>
+              <Tablo etiket="İptali durduran paletler" kip="kayit" sutunlar={IPTAL_SUTUNLARI} satirlar={o.engeller} satirAnahtari={(e) => String(e.satirId)} bosMesaj="" />
+            </>
+          )}
+        </>
+      )}
+    </Pencere>
+  );
+}
+
 function SayimiBitir({ oturum }: { oturum: AcilisOturumu }) {
   const [acik, setAcik] = useState(false);
   // Her açılış yeni özet ister: bitir planı stok değiştikçe değişir, önbellekteki eski özet gösterilmez.
