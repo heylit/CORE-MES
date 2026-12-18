@@ -3,7 +3,7 @@ import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { siralamaSql } from '#cekirdek/liste.ts';
 import type { Dilim, SiralamaIstegi, SiralamaTanimi } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
-import type { ProjeDurumu } from '#paylasilan/sozlesme/projeler.ts';
+import type { ProjeDurumu, ProjeKategorisi } from '#paylasilan/sozlesme/projeler.ts';
 
 export interface ProjeSatiri {
   id: number;
@@ -12,6 +12,10 @@ export interface ProjeSatiri {
   durum: ProjeDurumu;
   firma_id: number | null;
   firma_kodu: string | null;
+  // 4613 a
+  kategori: ProjeKategorisi;
+  // 4612 a: teklifi silinen bağsız proje arşivdedir.
+  arsiv: boolean;
   siparis_id: number | null;
   // 4020 c: ana sipariş önde, sonra ekleniş sırasıyla bütün bağlı siparişler.
   siparis_idleri: number[];
@@ -26,7 +30,7 @@ export interface ProjeSatiri {
   surum: number;
 }
 
-const SECIM = `SELECT p.id, p.kod, p.ad, p.durum, p.firma_id, p.firma_kodu, p.siparis_id,
+const SECIM = `SELECT p.id, p.kod, p.ad, p.durum, p.firma_id, p.firma_kodu, p.kategori, p.arsiv, p.siparis_id,
                       ARRAY(SELECT ps.siparis_id FROM projeler_proje_siparis ps WHERE ps.proje_id = p.id
                              ORDER BY ps.ana DESC, ps.eklenme, ps.siparis_id) AS siparis_idleri,
                       p.butce_tutari, p.butce_para_birimi, p.baslangic, p.bitis, p.bitis_bagli,
@@ -45,11 +49,16 @@ export interface ProjeSuzgeci {
   durum: ProjeDurumu | null;
   // 890 c: güncel (son) statüsü bu olan projeler.
   statuId: number | null;
+  // 4613 a
+  kategori: ProjeKategorisi | null;
+  // 4612 a: arşiv ayrı görünümdür; varsayılan liste arşivi göstermez.
+  arsiv: boolean;
 }
 
 const KOSUL = `WHERE ($1::text IS NULL OR p.kod ILIKE $1 OR p.ad ILIKE $1) AND ($2::text IS NULL OR p.durum = $2)
-                 AND ($3::int IS NULL OR $3 = (SELECT k.statu_id FROM projeler_statu_kaydi k WHERE k.proje_id = p.id ORDER BY k.id DESC LIMIT 1))`;
-const kosulParametreleri = (s: ProjeSuzgeci): unknown[] => [s.kalip, s.durum, s.statuId];
+                 AND ($3::int IS NULL OR $3 = (SELECT k.statu_id FROM projeler_statu_kaydi k WHERE k.proje_id = p.id ORDER BY k.id DESC LIMIT 1))
+                 AND ($4::text IS NULL OR p.kategori = $4) AND p.arsiv = $5`;
+const kosulParametreleri = (s: ProjeSuzgeci): unknown[] => [s.kalip, s.durum, s.statuId, s.kategori, s.arsiv];
 
 export async function projeSay(db: Db, s: ProjeSuzgeci): Promise<number> {
   const satir = await db.tek<{ toplam: number }>(`SELECT count(*)::int AS toplam FROM projeler_proje p ${KOSUL}`, kosulParametreleri(s));
@@ -58,13 +67,18 @@ export async function projeSay(db: Db, s: ProjeSuzgeci): Promise<number> {
 
 export function projeSatirlari(db: Db, s: ProjeSuzgeci, siralama: SiralamaIstegi<ProjeSiralamasi>, dilim: Dilim): Promise<ProjeSatiri[]> {
   return db.sorgu<ProjeSatiri>(
-    `${SECIM} ${KOSUL} ORDER BY ${siralamaSql(SIRALAMA, siralama)} LIMIT $4 OFFSET $5`,
+    `${SECIM} ${KOSUL} ORDER BY ${siralamaSql(SIRALAMA, siralama)} LIMIT $6 OFFSET $7`,
     [...kosulParametreleri(s), dilim.sinir, dilim.atla],
   );
 }
 
 export function projeGetir(db: Db, id: number): Promise<ProjeSatiri | null> {
   return db.tek<ProjeSatiri>(`${SECIM} WHERE p.id = $1`, [id]);
+}
+
+// 4612 a: numara üretiminde dolu kod atlanır (iptal ve arşiv dahil: aynı kod yeniden açılmaz).
+export async function projeKoduVarMi(db: Db, kod: string): Promise<boolean> {
+  return (await db.tek('SELECT 1 FROM projeler_proje WHERE kod = $1', [kod])) !== null;
 }
 
 export function projeKodlaGetir(db: Db, kod: string): Promise<ProjeSatiri | null> {
@@ -119,12 +133,12 @@ export interface ProjeAlanlari {
 }
 
 export async function projeEkle(
-  db: Db, kod: string, a: ProjeAlanlari, kisiId: number, siparisId: number | null = null, bitisBagli = false,
+  db: Db, kod: string, a: ProjeAlanlari & { kategori: ProjeKategorisi }, kisiId: number, siparisId: number | null = null, bitisBagli = false,
 ): Promise<number> {
   const satir = await db.tek<{ id: number }>(
-    `INSERT INTO projeler_proje (kod, ad, firma_id, baslangic, bitis, aciklama, olusturan_id, siparis_id, butce_tutari, butce_para_birimi, bitis_bagli, firma_kodu)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
-    [kod, a.ad, a.firmaId, a.baslangic, a.bitis, a.aciklama, kisiId, siparisId, a.butceTutari, a.butceParaBirimi, bitisBagli, a.firmaKodu],
+    `INSERT INTO projeler_proje (kod, ad, firma_id, baslangic, bitis, aciklama, olusturan_id, siparis_id, butce_tutari, butce_para_birimi, bitis_bagli, firma_kodu, kategori)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
+    [kod, a.ad, a.firmaId, a.baslangic, a.bitis, a.aciklama, kisiId, siparisId, a.butceTutari, a.butceParaBirimi, bitisBagli, a.firmaKodu, a.kategori],
   );
   if (satir === null) throw new Error('Proje eklenemedi');
   return satir.id;

@@ -7,7 +7,10 @@ import {
   IS_KAYNAK_TURLERI, defterIsi, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri, sayimFarkiIsi, sayimIsi, sevkIsi, siparisIsi,
   teslimIsi, toplamaIsi, type IsKaynagi,
 } from '../kurallar.ts';
-import { acikSiparisSatirlari } from './giris.ts';
+import { emirlerinProjeleri } from '../../uretim-emirleri/disari.ts';
+import { projeKodAdlari } from '../../projeler/disari.ts';
+import { kabulSiparisBaglari } from '../sorgular.ts';
+import { acikSiparisSatirlari, siparisSatiriProjeleri } from './giris.ts';
 import { depoSevkListesi } from './dis-akis.ts';
 import { sayimFarklari } from './hareket.ts';
 import { isKutusu, sayimBekleyenler } from './pano.ts';
@@ -18,23 +21,28 @@ import { toplamaListesi } from './toplama.ts';
 
 // Kaynak listeden bir sayfada okunan en çok satır; çip sayısı bu kadarı aşarsa kaynağın kendi toplamına dayanmaz, sayılan kadardır.
 const OKUMA_SINIRI = 200;
-type Okuyucu = (db: Db, k: Kullanici) => Promise<IsSatiri[]>;
+// 4615: satırın projesini bulduran bağ (proje, emir ya da mal kabul satırı); istemciye gitmez, `isler` projeyi yazıp siler.
+interface ProjeKaynagi { projeId?: number | null; emirId?: number | null; kabulSatirId?: number | null }
+type KaynakIsi = IsSatiri & ProjeKaynagi;
+type Okuyucu = (db: Db, k: Kullanici) => Promise<KaynakIsi[]>;
 // Kaynak sırası tablonun okuma sırasıdır; her kaynak var olan servisin okumasıdır (yetki ve kapsam süzgeci onun içinde).
 export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
-  siparis: async (db) => (await acikSiparisSatirlari(db)).satirlar.map((a) => siparisIsi({ ...a, isEmriId: a.isEmriId ?? null, emirNo: a.emirNo ?? null }, tesisGunu(Date.now()))),
-  sevk: async (db) => (await depoSevkListesi(db)).satirlar.map(sevkIsi),
+  siparis: async (db) => (await acikSiparisSatirlari(db)).satirlar.map((a) => ({
+    ...siparisIsi({ ...a, isEmriId: a.isEmriId ?? null, emirNo: a.emirNo ?? null }, tesisGunu(Date.now())), projeId: a.projeId ?? null,
+  })),
+  sevk: async (db) => (await depoSevkListesi(db)).satirlar.map((d) => ({ ...sevkIsi(d), emirId: d.uretimEmriId })),
   rafa: (db) => rafaIsleri(db),
   istek: async (db, k) => {
-    const l: IsSatiri[] = [];
+    const l: KaynakIsi[] = [];
     for (const durum of ['acik', 'stok_yok'] as const) {
       const c = await malzemeIstekleriListesi(db, k, malzemeIstekleriSorgusu.parse({ durum, sayfaBoyu: OKUMA_SINIRI }));
-      l.push(...c.satirlar.filter(istekDepoIsiMi).map(istekIsi));
+      l.push(...c.satirlar.filter(istekDepoIsiMi).map((i) => ({ ...istekIsi(i), emirId: i.uretimEmriId })));
     }
     return l;
   },
   toplama: async (db, k) => (await toplamaListesi(db, k, toplamalarSorgusu.parse({ durum: 'topluyor', sayfaBoyu: OKUMA_SINIRI }))).satirlar.map(toplamaIsi),
   // Gelenler yalnız yoldaki teslimdir (sorgu durum = 'yolda'); alınan teslim kaynakta düşer.
-  teslim: async (db, k) => (await teslimKutusu(db, k)).gelenler.map(teslimIsi),
+  teslim: async (db, k) => (await teslimKutusu(db, k)).gelenler.map((t) => ({ ...teslimIsi(t), emirId: t.uretimEmriId })),
   sayim: async (db) => { const s = await sayimBekleyenler(db); return s.gozler.map((g) => sayimIsi(g, s.gun)); },
   'sayim-farki': async (db) => (await sayimFarklari(db)).farklar.filter((f) => f.durum === 'bekliyor').map(sayimFarkiIsi),
   defter: async (db) => { const d = await defterFarklari(db); return d.karsilastirma === null ? [] : d.farklar.map((f) => defterIsi(f, d.karsilastirma!.zaman)); },
@@ -43,17 +51,48 @@ export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
 
 // Okunamayan kaynak bütün ucu düşürmez: türü "okunamadı" listesine girer, öteki kaynakların satırları gelir; sıfır uydurulmaz.
 // Okuma transaction'ında ara nokta yoktur: veritabanı hatası transaction'ı iptal eder, sonraki kaynaklar da okunamadı diye gelir.
+// 4615: satırların projesi tek seferde: mal kabul satırı sipariş satırına, sipariş satırı emrine ya da talebine, emir projesine çıkar.
+// Proje okunamazsa satır projesiz gelir (iş listesi düşmez); proje uydurulmaz.
+async function projeleriYaz(db: Db, l: readonly KaynakIsi[], gunluk?: Gunluk): Promise<IsSatiri[]> {
+  const sade = l.map((x): IsSatiri => { const s = { ...x }; delete s.projeId; delete s.emirId; delete s.kabulSatirId; return s; });
+  try {
+    const baglar = await kabulSiparisBaglari(db, [], l.flatMap((s) => (s.kabulSatirId == null ? [] : [s.kabulSatirId])));
+    const kabulSiparisi = new Map(baglar.map((b) => [b.kabulSatirId, b.siparisSatirId]));
+    const siparisProjesi = await siparisSatiriProjeleri(db, [...kabulSiparisi.values()]);
+    const emirProjesi = await emirlerinProjeleri(db, [...new Set(l.flatMap((s) => (s.emirId == null ? [] : [s.emirId])))]);
+    const projeIdleri = l.map((s): number | null => {
+      if (s.projeId != null) return s.projeId;
+      if (s.emirId != null) return emirProjesi.get(s.emirId) ?? null;
+      const siparisSatiri = s.kabulSatirId == null ? undefined : kabulSiparisi.get(s.kabulSatirId);
+      return siparisSatiri === undefined ? null : siparisProjesi.get(siparisSatiri) ?? null;
+    });
+    const projeler = await projeKodAdlari(db, [...new Set(projeIdleri.flatMap((p) => (p === null ? [] : [p])))]);
+    return sade.map((s, i) => {
+      const id = projeIdleri[i] ?? null;
+      const p = id === null ? undefined : projeler.get(id);
+      return { ...s, proje: p === undefined || id === null ? null : { id, ...p } };
+    });
+  } catch (hata) {
+    gunluk?.uyar('stok işleri: projeler okunamadı', hata);
+    return sade.map((s) => ({ ...s, proje: null }));
+  }
+}
+
 export async function isler(db: Db, k: Kullanici, okuyucular: Record<IsKaynagi, Okuyucu> = IS_OKUYUCULARI, gunluk?: Gunluk): Promise<IslerCevabi> {
   const parcalar: { satirlar: IsSatiri[] }[] = [];
+  const kaynaklar: KaynakIsi[][] = [];
   const okunamayanlar: IsTuru[] = [];
   for (const kaynak of Object.keys(okuyucular) as IsKaynagi[]) {
     if (!isKaynagiOkunurMu(kaynak, k.islemler)) continue;
     try {
-      parcalar.push({ satirlar: await okuyucular[kaynak](db, k) });
+      kaynaklar.push(await okuyucular[kaynak](db, k));
     } catch (hata) {
       gunluk?.uyar(`stok işleri: ${kaynak} okunamadı`, hata);
       okunamayanlar.push(...IS_KAYNAK_TURLERI[kaynak]);
     }
   }
+  const projeli = await projeleriYaz(db, kaynaklar.flat(), gunluk);
+  let i = 0;
+  for (const l of kaynaklar) { parcalar.push({ satirlar: projeli.slice(i, i + l.length) }); i += l.length; }
   return isleriBirlestir(parcalar, okunamayanlar, k.islemler);
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AsamaSeridi, AyrintiliRozet, BilgiListesi, DurumKutusu, Dugme, OnayPenceresi, OzetSeridi, Pencere, Rozet, SayfaBasligi, SayiKarti, Sekmeler, Simge, type MenuOgesi, type RozetTonu, type Sekme } from '../../../ortak/arayuz/index.ts';
+import { AsamaSeridi, AyrintiliRozet, BilgiListesi, type BilgiSatiri, DurumKutusu, Dugme, OnayPenceresi, OzetSeridi, Pencere, Rozet, SayfaBasligi, SayiKarti, Sekmeler, Simge, type MenuOgesi, type RozetTonu, type Sekme } from '../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
 import { durumEtiketi, siparisListesi, type OrderInfo, type SiparisSatiri } from '../merkez/calc.ts';
 import { PRIO } from '../merkez/constants.ts';
@@ -226,6 +226,8 @@ function SiparisSayfasi({ r, s, donus, cizimAcik, cizimYaz, yazar }: { r: Purcha
       <div className="sa-ts-bilgi">
         <BilgiListesi satirlar={[
           ['Talep', <button key="r" type="button" className="sa-sp-talep mono" onClick={() => { go('request', r.id, 'items'); }}>{r.no}</button>],
+          // 4615: siparişin projesi talebinin projesidir (emirli talepte emrin projesi); projesizde satır çizilmez.
+          ...(r.proje ? [[r.uretimEmriNo ? 'Proje (emirden)' : 'Proje', <span key="pj" title={r.proje.ad}>{`${r.proje.kod} · ${r.proje.ad}`}</span>] as BilgiSatiri] : []),
           ['Sipariş tarihi', s.siparisTarihi ? fmtDate(s.siparisTarihi) : null],
           ['Dış sipariş no', s.poNo ? <span key="p" className="mono">{s.poNo}</span> : null],
         ]} />

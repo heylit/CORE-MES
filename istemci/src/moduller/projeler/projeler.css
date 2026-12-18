@@ -459,3 +459,5 @@ button.tc-prj-pano-kart { cursor: pointer; }
   .tc-prj-logo .tc-tablo-kap[data-kaydir] .tc-tablo td.tc-tablo-sabit-sag { position: sticky; right: 0; }
   .tc-prj-logo .tc-tablo-kap[data-kaydir] .tc-tablo thead th.tc-tablo-sabit-sag { right: 0; z-index: 3; }
 }
+/* 4613 a: kategori kodu kod önekiyle aynı yazılır. */
+.tc-prj-kategori { font-family: var(--font-mono); font-weight: 600; }

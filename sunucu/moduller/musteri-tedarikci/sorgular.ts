@@ -16,7 +16,7 @@ const ESKI_KOD = `(SELECT g.kod FROM musteri_tedarikci_kod_gecmisi g WHERE g.fir
 const ESKI_KODLA = (sutun: string, desen: string) =>
   `EXISTS (SELECT 1 FROM musteri_tedarikci_kod_gecmisi g WHERE g.firma_id = ${sutun} AND public.arama_sade(g.kod) LIKE ${desen})`;
 // Koordinat numeric(9,6) sütunudur; ekrana ve sözleşmeye sayı gider (altı ondalık float8'de kaybolmaz).
-const FIRMA = `id, kod, ad, tur, fason, ulke_kodu AS "ulkeKodu", vergi_no AS "vergiNo", vergi_dairesi AS "vergiDairesi",
+const FIRMA = `id, kod, kisaltma, ad, tur, fason, ulke_kodu AS "ulkeKodu", vergi_no AS "vergiNo", vergi_dairesi AS "vergiDairesi",
   para_birimi AS "paraBirimi", vade_gunu AS "vadeGunu", adres, ilce, il, posta_kodu AS "postaKodu", enlem::float8 AS enlem, boylam::float8 AS boylam,
   telefon, e_posta AS "ePosta", aktif, logo_cari_kodu AS "logoCariKodu", logo_kayit_no AS "logoKayitNo", logo_gonderim_durumu AS "logoGonderimDurumu",
   logo_crm_kodu AS "logoCrmKodu", musteri_sinifi AS "musteriSinifi", ${ESKI_KOD}, ${zamanMetni('olusturma')} AS olusturma, ${zamanMetni('guncelleme')} AS guncelleme, surum`;
@@ -76,11 +76,11 @@ export function firmaGetir(db: Db, id: number, kilitle = false): Promise<Firma |
 export function firmaEkle(db: Db, k: FirmaKimligi, kisiId: number): Promise<Firma | null> {
   return db.tek<Firma>(
     `INSERT INTO musteri_tedarikci_firma (kod, ad, tur, fason, ulke_kodu, vergi_no, vergi_dairesi, para_birimi, vade_gunu, adres, ilce, il,
-       posta_kodu, enlem, boylam, telefon, e_posta, logo_cari_kodu, olusturan_id, musteri_sinifi)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+       posta_kodu, enlem, boylam, telefon, e_posta, logo_cari_kodu, olusturan_id, musteri_sinifi, kisaltma)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
      RETURNING ${FIRMA}`,
     [k.kod, k.ad, k.tur, k.fason, k.ulkeKodu, k.vergiNo, k.vergiDairesi, k.paraBirimi, k.vadeGunu, k.adres, k.ilce, k.il,
-      k.postaKodu, k.enlem, k.boylam, k.telefon, k.ePosta, k.logoCariKodu, kisiId, k.musteriSinifi],
+      k.postaKodu, k.enlem, k.boylam, k.telefon, k.ePosta, k.logoCariKodu, kisiId, k.musteriSinifi, k.kisaltma ?? null],
   );
 }
 
@@ -89,11 +89,12 @@ export function firmaGuncelle(db: Db, id: number, surum: number, k: FirmaKimligi
     `UPDATE musteri_tedarikci_firma SET kod = $3, ad = $4, tur = $5, fason = $6, ulke_kodu = $7, vergi_no = $8, vergi_dairesi = $9,
        para_birimi = $10, vade_gunu = $11, adres = $12, ilce = $13, il = $14, posta_kodu = $15, enlem = $16, boylam = $17, telefon = $18,
        e_posta = $19, logo_cari_kodu = $20, guncelleyen_id = $21, musteri_sinifi = $22, guncelleme = now(), surum = surum + 1,
+       kisaltma = COALESCE($23, kisaltma),
        logo_crm_kodu = CASE WHEN upper(logo_cari_kodu) IS NOT DISTINCT FROM upper($20) THEN logo_crm_kodu END
      WHERE id = $1 AND surum = $2
      RETURNING ${FIRMA}`,
     [id, surum, k.kod, k.ad, k.tur, k.fason, k.ulkeKodu, k.vergiNo, k.vergiDairesi, k.paraBirimi, k.vadeGunu, k.adres, k.ilce, k.il,
-      k.postaKodu, k.enlem, k.boylam, k.telefon, k.ePosta, k.logoCariKodu, kisiId, k.musteriSinifi],
+      k.postaKodu, k.enlem, k.boylam, k.telefon, k.ePosta, k.logoCariKodu, kisiId, k.musteriSinifi, k.kisaltma ?? null],
   );
 }
 
@@ -563,4 +564,9 @@ export function logoCarisiOlanFirmalar(db: Db, kodlar: readonly string[]): Promi
     `SELECT id, ad, aktif, logo_cari_kodu AS "logoCariKodu" FROM musteri_tedarikci_firma WHERE upper(logo_cari_kodu) = ANY($1::text[]) ORDER BY id`,
     [kodlar.map((k) => k.toUpperCase())],
   );
+}
+
+// 4612 a: proje kodu öneki; kayıt yoksa null.
+export async function firmaKisaltmasi(db: Db, id: number): Promise<string | null> {
+  return (await db.tek<{ kisaltma: string }>('SELECT kisaltma FROM musteri_tedarikci_firma WHERE id = $1', [id]))?.kisaltma ?? null;
 }

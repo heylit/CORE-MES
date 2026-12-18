@@ -26,13 +26,17 @@ const DURUMLAR: readonly [Durum, string, (s: TeklifSatiri) => boolean][] = [
   ['iptal', 'İptal', (s) => s.grup === 'iptal'],
   ['hepsi', 'Tümü', () => true],
 ];
-const GRUPLAR: TabloGrupSecenegi<TeklifSatiri>[] = [{ anahtar: 'durum', baslik: 'Durum', yol: (s) => [s.durumAdi] }];
+const GRUPLAR: TabloGrupSecenegi<TeklifSatiri>[] = [
+  { anahtar: 'durum', baslik: 'Durum', yol: (s) => [s.durumAdi] },
+  // 4615: talebin projesi teklifte de görünür; projesiz talepler kendi grubunda.
+  { anahtar: 'proje', baslik: 'Proje', yol: (s) => [s.proje ? `${s.proje.kod} · ${s.proje.ad}` : 'Projesiz'] },
+];
 const DURUM_TONU: Record<string, 'bilgi' | 'uyari' | 'tamam' | 'pasif' | 'hata'> = {
   draft: 'bilgi', rfq: 'bilgi', eval: 'uyari', approval: 'uyari', ordered: 'tamam', received: 'tamam', cancelled: 'pasif',
 };
 const oran = (n: number | null, kalem: number) => (n === null ? '' : `${String(n)}/${String(kalem)}`);
 const DEGER: Record<string, (s: TeklifSatiri) => string | number> = {
-  rfq: (s) => s.rfqNo ?? '', tarih: (s) => s.tarih ?? '', talep: (s) => s.talepNo, son: (s) => s.sonGun ?? '9999', durum: (s) => s.sonGun ?? '9999',
+  rfq: (s) => s.rfqNo ?? '', tarih: (s) => s.tarih ?? '', talep: (s) => s.talepNo, proje: (s) => s.proje?.kod ?? '', son: (s) => s.sonGun ?? '9999', durum: (s) => s.sonGun ?? '9999',
 };
 const varsayilanSira = (a: TeklifSatiri, b: TeklifSatiri) =>
   (b.gecenGun ?? -1) - (a.gecenGun ?? -1) || (a.sonGun ?? '9999').localeCompare(b.sonGun ?? '9999') || b.talepNo.localeCompare(a.talepNo);
@@ -75,7 +79,7 @@ export function Teklifler() {
   const aranan = norm(ara.trim());
   const liste = hepsi
     .filter(suz)
-    .filter((s) => !aranan || norm([s.rfqNo ?? '', s.talepNo, s.talepAdi, s.kalemAdlari, ...s.firmalar.map((f) => f.ad)].join(' ')).includes(aranan))
+    .filter((s) => !aranan || norm([s.rfqNo ?? '', s.talepNo, s.talepAdi, s.proje?.kod ?? '', s.proje?.ad ?? '', s.kalemAdlari, ...s.firmalar.map((f) => f.ad)].join(' ')).includes(aranan))
     .sort((a, b) => {
       const d = siralama ? DEGER[siralama.alan] : undefined;
       if (!siralama || !d) return varsayilanSira(a, b);
@@ -94,6 +98,9 @@ export function Teklifler() {
       anahtar: 'talep', baslik: 'Talep', suzgecsiz: true, sirala: true, kartta: true, csv: (s) => `${s.talepNo} ${s.talepAdi}`,
       hucre: (s) => <span className="sa-ekran-govde"><span className="sa-sp-nowrap">{s.talepNo}</span><small className="sa-tl-talep-adi" title={s.talepAdi}>{s.talepAdi}</small></span>,
     },
+    // 4615: talebin projesi (Talepler'deki sütunla aynı); yalnız listede projeli talep varken çizilir.
+    { anahtar: 'proje', baslik: 'Proje', sirala: true, kes: true, kartta: true, bossaGizle: true, csv: (s) => s.proje?.kod ?? null,
+      hucre: (s) => (s.proje ? <span title={s.proje.ad}>{s.proje.kod}</span> : null) },
     {
       anahtar: 'tedarikci', baslik: 'Tedarikçi', kirilmaz: true, kartta: true, csv: (s) => `${String(s.cevaplayan)}/${String(s.sorulan)} firma`,
       hucre: (s) => <span className="sa-ekran-govde"><span>{`${String(s.firmalar.length)} firma`}</span><small className="sa-tl-soluk">{`${String(s.cevaplayan)}/${String(s.sorulan)} teklif verdi`}</small></span>,
@@ -170,7 +177,7 @@ export function Teklifler() {
         siralama={siralama} siralamaDegistir={siralamaYaz}
         bosMesaj={hepsi.length === 0 ? 'Henüz teklif istenmiş talep yok.' : 'Bu süzgece uyan talep yok.'}
         arac={{
-          arama: { deger: ara, degistir: araYaz, etiket: 'Tekliflerde ara', yerTutucu: 'RFQ no, talep, kalem ya da tedarikçi' },
+          arama: { deger: ara, degistir: araYaz, etiket: 'Tekliflerde ara', yerTutucu: 'RFQ no, talep, proje, kalem ya da tedarikçi' },
           csv: { ad: 'teklifler', satirlar: gorunen },
           gorunum: { anahtar: 'satin-alma-teklifler', gruplar: GRUPLAR, varsayilanGrup: 'yok' },
           // 4547: durum çipleri sayısıyla (Talepler gibi).

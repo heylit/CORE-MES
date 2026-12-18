@@ -9,7 +9,8 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 const OTURUM: AcilisOturumu = {
   id: 3, depoId: 1, depoKod: 'ORN-D', depoAd: 'ORN Ana depo', durum: 'acik', belgeId: null, belgeNo: null, acilis: '2026-12-17T09:00:00Z', acanAd: 'Deneme Depocu',
-  bitis: null, bitirenAd: null, goruntuSatiri: 0, sayilar: { satir: 3, yazildi: 1, bekliyor: 1, iptal: 1, malzeme: 2, konum: 1, tekrar: 0 },
+  kapsamTur: 'raf', rafId: null, haritaRafId: 4, rafKod: 'A', konumId: null, konumKod: null, yer: 'Raf A · ORN-D',
+  bitis: null, bitirenAd: null, iptalZamani: null, iptalEdenAd: null, goruntuSatiri: 0, sayilar: { satir: 3, yazildi: 1, bekliyor: 1, iptal: 1, malzeme: 2, konum: 1, tekrar: 0 },
 };
 const satir = (ek: Partial<AcilisSatiri>): AcilisSatiri => ({
   id: 1, konumId: 5, konumKod: 'ORN-A01', malzemeId: 7, malzemeKod: 'ORN-0001', malzemeAd: 'ORN mil', birim: 'kg', lotNo: 'LT-000001', paletNo: 1, miktar: '120.000',
@@ -26,7 +27,7 @@ function kur(yaz: (govde: unknown) => Response) {
   return sunucuKur(DEPOCU, {
     'GET /stok/acilis-sayimlari': () => json(200, { oturumlar: [OTURUM] }),
     'GET /stok/acilis-sayimlari/3': () => json(200, { oturum: OTURUM, satirlar: SATIRLAR, baskiKipi: 'hemen' }),
-    'GET /stok/ara': () => json(200, { sonuclar: [{ tur: 'konum', konumId: 5, kod: 'ORN-A01', ad: null, satirSayisi: 0 }] }),
+    'GET /stok/acilis-sayimlari/3/konumlar': () => json(200, { sonuclar: [{ tur: 'konum', konumId: 5, kod: 'ORN-A01', ad: null, satirSayisi: 0 }] }),
     'GET /stok/acilis-kartlari': () => json(200, { kartlar: [{ id: 7, kod: 'ORN-0001', ad: 'ORN mil', birim: 'kg', tur: 'hammadde', onayBekliyor: false }] }),
     'POST /stok/acilis-sayimlari/3/satirlar': yaz,
   });
@@ -97,7 +98,7 @@ describe('açılış sayımı ekranı (4596 B)', () => {
       'GET /stok/acilis-sayimlari': () => json(200, { oturumlar: [OTURUM] }),
       'GET /stok/acilis-sayimlari/3': () => json(200, { oturum: OTURUM, satirlar: SATIRLAR, baskiKipi: 'hemen' }),
       'GET /stok/acilis-sayimlari/3/logo-farki': () => json(200, {
-        durum: 'hazir', ambarNo: 4, okumaAcik: false, sonOkuma: '2026-12-17T08:00:00Z', satirlar: [
+        durum: 'hazir', ambarNo: 4, okumaAcik: false, sonOkuma: '2026-12-17T08:00:00Z', kapsamTur: 'depo', yer: 'ORN Ana depo', gizlenenSayilmadi: 0, ambarMiras: false, satirlar: [
           { malzemeId: null, kod: 'ORN-L-9', ad: 'ORN Logo pul', birim: 'adet', logo: '30', sayilan: null, fark: '-30', durum: 'sayilmadi' },
           { malzemeId: 7, kod: 'ORN-0001', ad: 'ORN mil', birim: 'kg', logo: '100', sayilan: '120', fark: '20', durum: 'fark' },
           { malzemeId: 8, kod: 'ORN-0102', ad: 'ORN levha', birim: 'adet', logo: null, sayilan: '5', fark: null, durum: 'logoda-yok' },
@@ -118,10 +119,25 @@ describe('açılış sayımı ekranı (4596 B)', () => {
   it('deponun Logo ambarı yoksa fark yerine eşleme uyarısı çıkar', async () => {
     sunucuKur(ONAYLAYAN, {
       'GET /stok/acilis-sayimlari': () => json(200, { oturumlar: [OTURUM] }),
-      'GET /stok/acilis-sayimlari/3/logo-farki': () => json(200, { durum: 'eslesme-yok', ambarNo: null, okumaAcik: false, sonOkuma: null, satirlar: [] }),
+      'GET /stok/acilis-sayimlari/3/logo-farki': () => json(200, { durum: 'eslesme-yok', ambarNo: null, okumaAcik: false, sonOkuma: null, kapsamTur: 'raf', yer: 'Raf A · ORN-D', gizlenenSayilmadi: 0, ambarMiras: false, satirlar: [] }),
     });
     ac('/stok/acilis-sayimi?bolum=fark');
     expect(await screen.findByText('Depo Logo ambarıyla eşli değil')).toBeTruthy();
+  });
+
+  it('4614 D3: raf sayımında Logo farkı "ambar bütün depo" notuyla; sayılmadı kartı yok, gizlenen sayı notta', async () => {
+    sunucuKur(ONAYLAYAN, {
+      'GET /stok/acilis-sayimlari': () => json(200, { oturumlar: [OTURUM] }),
+      'GET /stok/acilis-sayimlari/3/logo-farki': () => json(200, {
+        durum: 'hazir', ambarNo: 4, okumaAcik: true, sonOkuma: '2026-12-17T08:00:00Z', kapsamTur: 'raf', yer: 'Raf A · ORN-D', gizlenenSayilmadi: 12, ambarMiras: false, satirlar: [
+          { malzemeId: 7, kod: 'ORN-0001', ad: 'ORN mil', birim: 'kg', logo: '100', sayilan: '120', fark: '20', durum: 'fark' },
+        ],
+      }),
+    });
+    ac('/stok/acilis-sayimi?bolum=fark');
+    expect(await screen.findByText(/Logo ambarı bütün depodur: Raf A · ORN-D sayımında yalnız burada sayılan/)).toBeTruthy();
+    expect(screen.getByText(/burada sayılmayan 12 malzeme listelenmez/)).toBeTruthy();
+    expect(screen.queryByText("Logo'da var, sayılmadı")).toBeNull();
   });
 
   it('D5: Sayımı bitir yalnız onaylayana; özet sıfırlanacak ve engelli satırları, bekleyen paleti gösterir; onayla bitir gider', async () => {
@@ -129,12 +145,14 @@ describe('açılış sayımı ekranı (4596 B)', () => {
     ac('/stok/acilis-sayimi');
     await screen.findByText('LT-000002');
     expect(screen.queryByRole('button', { name: 'Sayımı bitir' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sayım: diğer işlemler' })).toBeNull();
     cleanup();
     const istekler = sunucuKur(ONAYLAYAN, {
       'GET /stok/acilis-sayimlari': () => json(200, { oturumlar: [OTURUM] }),
       'GET /stok/acilis-sayimlari/3': () => json(200, { oturum: OTURUM, satirlar: SATIRLAR, baskiKipi: 'hemen' }),
       'GET /stok/acilis-sayimlari/3/bitir-ozeti': () => json(200, {
-        oturum: OTURUM, sifirlanacakSatir: 1, engelliSatir: 1, kesildi: false, basilmamisEtiket: 3, satirlar: [
+        oturum: OTURUM, sifirlanacakSatir: 1, engelliSatir: 1, kesildi: false, basilmamisEtiket: 3,
+        goruntuDisi: [{ malzemeId: 7, malzemeKod: 'ORN-0001', malzemeAd: 'ORN mil', birim: 'kg', konumKod: 'ORN-A03', lotNo: 'LT-TASINAN', miktar: '4' }], satirlar: [
           { malzemeId: 7, malzemeKod: 'ORN-0001', malzemeAd: 'ORN mil', birim: 'kg', konumKod: 'ORN-A01', lotNo: 'LT-ESKI-1', acilis: '7', simdiki: '12', sifirlanacak: '7', engel: null },
           { malzemeId: 8, malzemeKod: 'ORN-0102', malzemeAd: 'ORN levha', birim: 'adet', konumKod: 'ORN-A02', lotNo: null, acilis: '5', simdiki: '5', sifirlanacak: '5', engel: 'kalite' },
         ],
@@ -149,17 +167,49 @@ describe('açılış sayımı ekranı (4596 B)', () => {
     expect(within(pencere).getByText(/Kalanlar sıfırlanmaz/)).toBeTruthy();
     expect(within(pencere).getByText(/1 palet kart onayı bekliyor/)).toBeTruthy();
     expect(within(pencere).getByText(/3 paletin etiketi hiç basılmadı; bitirmeyi durdurmaz/)).toBeTruthy();
+    // 4614 (Risk not 5): sonradan yere taşınan eski lot uyarıdır, bitirmeyi durdurmaz.
+    expect(within(pencere).getByText(/1 eski lot sayım başladıktan sonra buraya taşındı/)).toBeTruthy();
+    expect(within(pencere).getByText(/LT-TASINAN/)).toBeTruthy();
+    expect(within(pencere).getByText(/Raf A · ORN-D içinde olup sayılmayan/)).toBeTruthy();
     expect(istekler.some((i) => i.yol === '/stok/acilis-sayimlari/3/bitir')).toBe(false);
     fireEvent.click(within(pencere).getByRole('button', { name: 'Bitir ve eski stoğu sıfırla' }));
-    expect(await screen.findByText(/açılış sayımı bitti; 1 eski stok satırı sıfırlandı, 1 satır engelli kaldı/)).toBeTruthy();
+    expect(await screen.findByText(/Raf A · ORN-D açılış sayımı bitti; 1 eski stok satırı sıfırlandı, 1 satır engelli kaldı/)).toBeTruthy();
     expect(istekler.filter((i) => i.yol === '/stok/acilis-sayimlari/3/bitir')).toHaveLength(1);
   });
+  it('4614: Sayımı iptal et menüde, yalnız onaylayana; engel varken iptal düğmesi kapalı ve paletler listelenir; engelsiz iptal tek istek gider', async () => {
+    const engel = { satirId: 1, malzemeId: 7, malzemeKod: 'ORN-0001', malzemeAd: 'ORN mil', birim: 'kg', lotNo: 'LT-000001', paletNo: 1, konumKod: 'ORN-A01', miktar: '120.000', simdiki: '80.000', neden: 'Lot gözde azaldı' };
+    let engeller = [engel];
+    const istekler = sunucuKur(ONAYLAYAN, {
+      'GET /stok/acilis-sayimlari': () => json(200, { oturumlar: [OTURUM] }),
+      'GET /stok/acilis-sayimlari/3': () => json(200, { oturum: OTURUM, satirlar: SATIRLAR, baskiKipi: 'hemen' }),
+      'GET /stok/acilis-sayimlari/3/iptal-ozeti': () => json(200, { oturum: OTURUM, geriAlinacak: 1, kapanacak: 2, tekrar: 0, engeller, lotsuzPalet: 0 }),
+      'POST /stok/acilis-sayimlari/3/iptal': () => json(200, { oturum: { ...OTURUM, durum: 'iptal', iptalZamani: '2026-12-18T10:00:00Z', iptalEdenAd: 'Deneme' }, geriAlinan: 1, kapanan: 2, tekrar: 0 }),
+    });
+    ac('/stok/acilis-sayimi');
+    fireEvent.click(await screen.findByRole('button', { name: 'Sayım: diğer işlemler' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Sayımı iptal et/ }));
+    let pencere = await screen.findByRole('dialog');
+    expect(await within(pencere).findByText(/1 paletin lotu sayımdan sonra taşındı/)).toBeTruthy();
+    expect(within(pencere).getByText(/LT-000001 · palet 1/)).toBeTruthy();
+    expect((within(pencere).getByRole('button', { name: 'Sayımı iptal et' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Vazgeç' }));
+    engeller = [];
+    fireEvent.click(await screen.findByRole('button', { name: 'Sayım: diğer işlemler' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Sayımı iptal et/ }));
+    pencere = await screen.findByRole('dialog');
+    expect(await within(pencere).findByText(/Bu işlem geri alınmaz/)).toBeTruthy();
+    await waitFor(() => expect((within(pencere).getByRole('button', { name: 'Sayımı iptal et' }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Sayımı iptal et' }));
+    expect(await screen.findByText(/Raf A · ORN-D açılış sayımı iptal edildi; 1 palet stoktan geri alındı, 2 bekleyen palet kapandı/)).toBeTruthy();
+    expect(istekler.filter((i) => i.yol === '/stok/acilis-sayimlari/3/iptal')).toHaveLength(1);
+  });
+
   it('M10 göz bitince toplu bas: kayıt basmaz; gözün basılmamış paletleri (iptal ve basılmış hariç) Gözü bitir ile tek seferde basılır', async () => {
     const satirlar = SATIRLAR.map((x) => (x.id === 1 ? { ...x, basildi: true } : x));
     const istekler = sunucuKur(DEPOCU, {
       'GET /stok/acilis-sayimlari': () => json(200, { oturumlar: [OTURUM] }),
       'GET /stok/acilis-sayimlari/3': () => json(200, { oturum: OTURUM, satirlar, baskiKipi: 'goz' }),
-      'GET /stok/ara': () => json(200, { sonuclar: [{ tur: 'konum', konumId: 5, kod: 'ORN-A01', ad: null, satirSayisi: 0 }] }),
+      'GET /stok/acilis-sayimlari/3/konumlar': () => json(200, { sonuclar: [{ tur: 'konum', konumId: 5, kod: 'ORN-A01', ad: null, satirSayisi: 0 }] }),
       'GET /stok/acilis-kartlari': () => json(200, { kartlar: [{ id: 7, kod: 'ORN-0001', ad: 'ORN mil', birim: 'kg', tur: 'hammadde', onayBekliyor: false }] }),
       'POST /stok/acilis-sayimlari/3/satirlar': (g) => json(200, { oturum: OTURUM, satir: satir({ id: 9, lotNo: 'LT-000009', ...(g as object) }) }),
     });
@@ -260,5 +310,39 @@ describe('açılış sayımı ekranı (4596 B)', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Tekrar saydır' }));
     expect(await screen.findByText(/LT-000005 tekrar sayılacak/)).toBeTruthy();
     expect(istekler.some((i) => i.yol === '/stok/acilis-sayimi-satirlari/5/tekrar-say')).toBe(true);
+  });
+
+  it('4614: sayım yeri araması rafı önce getirir; raf seçilince rafla başlar; süren sayım yeriyle görünür; göz kutusu sayımın yerinden arar', async () => {
+    const BITMIS = { ...OTURUM, id: 9, durum: 'bitti' as const };
+    let acildi = false;
+    const istekler = sunucuKur(DEPOCU, {
+      'GET /stok/acilis-sayimlari': () => json(200, { oturumlar: acildi ? [OTURUM, { ...OTURUM, id: 4, kapsamTur: 'goz', rafId: null, haritaRafId: null, rafKod: null, konumId: 6, konumKod: 'ORN-Z1', yer: 'Göz ORN-Z1 · ORN-D' }] : [BITMIS] }),
+      'GET /stok/acilis-yerleri': () => json(200, { yerler: [
+        { tur: 'raf', id: 4, haritaRafi: true, kod: 'A', ad: null, depoId: 1, depoKod: 'ORN-D', gozSayisi: 12, acikSayimId: null },
+        { tur: 'goz', id: 6, haritaRafi: false, kod: 'ORN-Z1', ad: 'Zemin', depoId: 1, depoKod: 'ORN-D', gozSayisi: 1, acikSayimId: null },
+        { tur: 'depo', id: 2, haritaRafi: false, kod: 'ORN-B', ad: 'ORN Bölüm', depoId: 2, depoKod: 'ORN-B', gozSayisi: 30, acikSayimId: null },
+      ] }),
+      'POST /stok/acilis-sayimlari': () => { acildi = true; return json(200, { oturum: OTURUM, satirlar: [], baskiKipi: 'hemen' }); },
+      'GET /stok/acilis-sayimlari/3': () => json(200, { oturum: OTURUM, satirlar: [], baskiKipi: 'hemen' }),
+      'GET /stok/acilis-sayimlari/3/konumlar': () => json(200, { sonuclar: [{ tur: 'konum', konumId: 5, kod: 'ORN-A01', ad: null, satirSayisi: 0 }] }),
+    });
+    ac('/stok/acilis-sayimi');
+    const baslat = await screen.findByRole('button', { name: 'Sayımı başlat' });
+    expect(baslat.hasAttribute('disabled')).toBe(true);
+    fireEvent.change(screen.getByRole('combobox', { name: /Sayım yeri/ }), { target: { value: 'A' } });
+    const liste = await screen.findByRole('listbox', { name: /^Sayım yeri.* için bulunanlar/ });
+    const secenekler = within(liste).getAllByRole('option');
+    expect(secenekler[0]!.textContent).toMatch(/Raf A/);
+    expect(secenekler[0]!.textContent).toMatch(/12 göz/);
+    expect(secenekler[2]!.textContent).toMatch(/Depo ORN Bölüm/);
+    fireEvent.click(secenekler[0]!);
+    expect(await screen.findByText(/12 göz; gözler arasında serbest geçilir/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Sayımı başlat' }));
+    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST' && i.yol === '/stok/acilis-sayimlari')?.govde).toEqual({ haritaRafId: 4 }));
+    expect(await screen.findByText(/Raf A · ORN-D · başladı/)).toBeTruthy();
+    await screen.findByRole('combobox', { name: /Raf gözü/ });
+    await sec('Raf gözü', 'A01', 'ORN-A01');
+    expect(istekler.some((i) => i.yol.startsWith('/stok/acilis-sayimlari/3/konumlar?q='))).toBe(true);
+    expect(istekler.some((i) => i.yol.startsWith('/stok/ara'))).toBe(false);
   });
 });

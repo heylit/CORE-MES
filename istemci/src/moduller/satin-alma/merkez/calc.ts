@@ -730,6 +730,8 @@ export interface SiparisSatiri {
   gecikme: number | null; buHafta: boolean; logo: SiparisLogo | null;
   /** 4217-2: grup birleştirme kuralının ekran aynası için siparişin kendi alanları (sunucu karar verir). */
   siparisId: number | null; grup: SiparisGrubuOzeti | null; paraBirimi: string; projeId: number | null; teslimVar: boolean;
+  /** 4615: siparişin projesi talebin projesidir (emirli talepte emrin projesi); projesizde null. */
+  proje: { kod: string; ad: string } | null;
   /** 4509: değerlendirme bekliyor mu, kaydı ve pencere önerisi; onaylanmış kararda null. */
   degerlendirme: SiparisDegerlendirmesi | null;
 }
@@ -763,7 +765,7 @@ export function siparisListesi(bugun: string = todayStr()): SiparisSatiri[] {
       kalemAdlari: kalemler.map((it) => it.name).join(', '),
       tek: tekHat?.qty !== undefined ? { gelen: teslim ? tekHat.qty : tekHat.received ?? 0, miktar: tekHat.qty, birim: tekHat.unit ?? "" } : null,
       gecikme, buHafta: !teslim && !!termin && termin >= bugun && dayDiff(bugun, termin) <= 6, logo: o.logo,
-      siparisId: o.siparisId, grup: o.grup, paraBirimi: o.q.currency, projeId: r.projeId ?? null,
+      siparisId: o.siparisId, grup: o.grup, paraBirimi: o.q.currency, projeId: r.projeId ?? null, proje: r.proje ? { kod: r.proje.kod, ad: r.proje.ad } : null,
       teslimVar: teslim !== "" || hatlar.some((l) => (l.received ?? 0) !== 0),
       degerlendirme: onaylandi ? null : o.degerlendirme,
     };

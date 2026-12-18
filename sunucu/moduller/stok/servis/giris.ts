@@ -11,7 +11,7 @@ import { belgeAcVeBagla, kaydaBagla } from '../../belge-merkezi/disari.ts';
 import { bildirimGonder, bildirimKapat } from '../../bildirim/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { gkkGerekenKartlar, malzemeBirimDonusumleri, malzemeKullanilabilirMi, malzemeMaliyetBilgileri, malzemeOzeti, malzemeOzetleri, sktTakipliKartlar } from '../../malzemeler/disari.ts';
-import { siparisSatirlari, siparisSatirlarininEmri, stokBirimiBasinaKg, teslimGeriAl, teslimIsle } from '../../satin-alma/disari.ts';
+import { siparisSatirlari, siparisSatirlarininEmri, stokBirimiBasinaKg, teslimGeriAl, teslimIsle, type SiparisSatiri as SiparisSatiriOkuma } from '../../satin-alma/disari.ts';
 import { depoKabulunuGeriAl } from '../../sevkiyat/disari.ts';
 import { projeAdlari } from '../../projeler/disari.ts';
 import { fasonYoluOku, isEmriOzeti, uretimEmriOzeti, emirDugumleri, emirlerinProjeleri, isEmriOzetleri, kapanisSonuclari } from '../../uretim-emirleri/disari.ts';
@@ -316,6 +316,23 @@ async function teslimMiktari(db: Db, ss: { birim: string; malzemeNo: number | nu
   if (m === null) throw dogrulama(`${ad}: sipariş ${ss.birim}, stok ${kart?.stokBirimi ?? '?'}; kartta dönüşüm yok. Sipariş birimindeki miktarı (${ss.birim}) yazın ya da malzeme kartına birim ağırlığı girin.`, `${alan}.siparisMiktari`);
   return { miktar: m, stokMiktar: miktar };
 }
+// Sipariş satırının emri (kalemin emri, yoksa fason iş emrinin emri) ve projesi: emirli satırda emrin projesi, emirsizde talebin kendi
+// projesi (4615: talepteki proje mal kabulde ve depo işlerinde düşmesin). Emirli talep projeye bağlanmadığından ikisi çakışmaz.
+async function satirEmirProjeleri(db: Db, l: readonly SiparisSatiriOkuma[]): Promise<{ emirler: (number | null)[]; projeler: (number | null)[] }> {
+  const kalemEmri = await siparisSatirlarininEmri(db, l.map((x) => x.id));
+  const isEmirleri = await isEmriOzetleri(db, l.flatMap((x) => (x.isEmriId === null || kalemEmri.has(x.id) ? [] : [x.isEmriId])));
+  const emirler = l.map((x): number | null => kalemEmri.get(x.id) ?? (x.isEmriId === null ? null : isEmirleri.get(x.isEmriId)?.uretimEmriId ?? null));
+  const projesi = await emirlerinProjeleri(db, emirler.filter((e): e is number => e !== null));
+  return { emirler, projeler: l.map((x, i) => { const e = emirler[i] ?? null; return e === null ? x.talepProjeId : projesi.get(e) ?? null; }) };
+}
+// 4615: sipariş satırlarının projesi (depo işleri ve yapılanlar); projesiz satır haritada yoktur.
+export async function siparisSatiriProjeleri(db: Db, satirIdler: readonly number[]): Promise<Map<number, number>> {
+  const tekil = [...new Set(satirIdler)];
+  if (tekil.length === 0) return new Map();
+  const l = await siparisSatirlari(db, tekil);
+  const { projeler } = await satirEmirProjeleri(db, l);
+  return new Map(l.flatMap((x, i) => { const p = projeler[i] ?? null; return p === null ? [] : [[x.id, p] as [number, number]]; }));
+}
 export async function acikSiparisSatirlari(db: Db): Promise<AcikSiparisSatirlariCevabi> {
   const l = await siparisSatirlari(db);
   const malzemeNolari = [...new Set(l.flatMap((x) => (x.malzemeNo === null ? [] : [x.malzemeNo])))];
@@ -327,18 +344,14 @@ export async function acikSiparisSatirlari(db: Db): Promise<AcikSiparisSatirlari
   // 3332: kalemin birimi ile stok birimi arasındaki dönüşüm (birim ağırlığı ve alış katsayısı karttan, iki toplu okuma).
   const bilgiler = await kartDonusumBilgileri(db, malzemeNolari);
   const donusumu = (x: (typeof l)[number]) => (x.malzemeNo === null || !bilgiler.has(x.malzemeNo) ? null : malKabulDonusumu(x.birim, bilgiler.get(x.malzemeNo)));
-  const kalemEmri = await siparisSatirlarininEmri(db, l.map((x) => x.id));
-  const isEmirleri = await isEmriOzetleri(db, l.flatMap((x) => (x.isEmriId === null || kalemEmri.has(x.id) ? [] : [x.isEmriId])));
-  const emri = (x: (typeof l)[number]): number | null => kalemEmri.get(x.id) ?? (x.isEmriId === null ? null : isEmirleri.get(x.isEmriId)?.uretimEmriId ?? null);
-  const emirler = l.map(emri);
+  const { emirler, projeler } = await satirEmirProjeleri(db, l);
   const nolar = await emirNoHaritasi(db, emirler);
-  const projesi = await emirlerinProjeleri(db, emirler.filter((e): e is number => e !== null));
-  const projeAdi = await projeAdlari(db, [...new Set(projesi.values())]);
+  const projeAdi = await projeAdlari(db, [...new Set(projeler.flatMap((p) => (p === null ? [] : [p])))]);
   // 2881: revizyonun kartı fasonda uygulanacak parçadır (satın almanın revizyonMalzemeNo'su); eşleşme malzemeNo ile kalır.
   const yururlukte = await yururluktekiRevizyonlar(db, l.flatMap((x) => (x.revizyonMalzemeNo === null || x.parcaRevizyonu === null ? [] : [x.revizyonMalzemeNo])));
   return { satirlar: l.map((x, i) => {
     const emirId = emirler[i] ?? null;
-    const projeId = emirId === null ? null : projesi.get(emirId) ?? null;
+    const projeId = projeler[i] ?? null;
     // Siparişte revizyon yoksa karşılaştırılacak bir şey yoktur; yürürlükteki de yazılmaz.
     const yur = x.revizyonMalzemeNo === null || x.parcaRevizyonu === null ? null : yururlukte.get(x.revizyonMalzemeNo) ?? null;
     return {

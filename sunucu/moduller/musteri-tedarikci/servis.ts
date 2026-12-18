@@ -52,6 +52,9 @@ function farkYaz(ek: DefterEki, kayit: string, onceki: object, sonraki: object):
 // Kısıt adı -> kullanıcıya gösterilecek ileti. Kuralı veritabanı tutar; servis yalnız iletiye çevirir.
 const FIRMA_KISITLARI: KisitEslemesi = {
   musteri_tedarikci_firma_kod_tekil: { ileti: 'Bu firma kodu başka bir firmada kullanılıyor.', alan: 'kod' },
+  musteri_tedarikci_firma_kisaltma_tekil: { ileti: 'Bu kısaltma başka bir firmada kullanılıyor.', alan: 'kisaltma' },
+  musteri_tedarikci_firma_kisaltma_bicim: { ileti: 'Kısaltma 2-5 büyük harf ya da rakamdır ve proje kategori kodu olamaz.', alan: 'kisaltma' },
+  musteri_tedarikci_firma_kisaltma_dolu: { ileti: 'Bu ad için boş kısaltma bulunamadı; kısaltmayı elle girin.', alan: 'kisaltma' },
   musteri_tedarikci_firma_vergi_no_tekil: { ileti: 'Bu vergi numarası başka bir firmada kayıtlı.', alan: 'vergiNo' },
   musteri_tedarikci_firma_logo_cari_kodu_tekil: { ileti: 'Bu Logo cari kodu başka bir firmada kullanılıyor.', alan: 'logoCariKodu' },
   musteri_tedarikci_firma_logo_kayit_no_tekil: 'Bu Logo kayıt numarası başka bir firmada kayıtlı.',
@@ -852,4 +855,9 @@ function topluSonucu(logoKodu: string, islem: LogoCariTopluSonucu['islem'], r: K
   return r.tamam
     ? { logoKodu, islem, tamam: true, firma: { id: r.deger.id, kod: r.deger.kod, ad: r.deger.ad }, ileti: null }
     : { logoKodu, islem, tamam: false, firma: null, ileti: r.hata.message };
+}
+
+// 4612 a: proje kodu öneki (projeler okur); firma yoksa null.
+export function firmaKisaltmasi(db: Db, id: number): Promise<string | null> {
+  return sorgular.firmaKisaltmasi(db, id);
 }

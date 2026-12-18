@@ -12,11 +12,13 @@ import { type PartiBelgesi, type SiparisIrsaliyeleriCevabi, type SonParti } from
 import { kayitlaraBagliBelgeler, kayittakiBelgeDosyasi } from '../../belge-merkezi/disari.ts';
 import { malzemeAra, malzemeOzeti } from '../../malzemeler/disari.ts';
 import { degerlemeKgFiyatlari, malKabulFiyatlari } from '../../satin-alma/disari.ts';
-import { acikEmirler, emirDurumlari, emirlerinMalzemeIhtiyaci, fasonIsEmirleri, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
+import { acikEmirler, emirDurumlari, emirlerinMalzemeIhtiyaci, emirlerinProjeleri, fasonIsEmirleri, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
+import { projeKodAdlari } from '../../projeler/disari.ts';
 import { YAPILAN_GORUNUM_ISLERI, binde, bindenMetin, partiEtiketi, stokDegeri, alisFiyatlari, emirsizCikisTutari as cikisTutari, DEGER_GRUPLARI, stoklanirMi, ihtiyacToplami, adetMiktari, fasonGonderimiEksikMi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { haritaOzeti, anaDepo } from './depo.ts';
 import { fasonYariParcasi } from './dis-akis.ts';
+import { siparisSatiriProjeleri } from './giris.ts';
 import { malKabullerinIrsaliyeleri } from './irsaliye.ts';
 import { emirNoDe, emirNoHaritasi, hareketleriCevir } from './ortak.ts';
 import { istekIstasyonlari } from './teslim.ts';
@@ -251,7 +253,24 @@ export async function hareketListesi(db: Db, s: HareketlerListesi): Promise<Sayf
     ...(sorgular.suzgecVarMi(suzgec) ? { say: () => sorgular.hareketSay(db, suzgec) } : {}),
     satirlar: (d) => sorgular.hareketler(db, suzgec, s, d),
   });
-  return { ...l, satirlar: await hareketleriCevir(db, l.satirlar) };
+  return { ...l, satirlar: await hareketProjeleri(db, await hareketleriCevir(db, l.satirlar)) };
+}
+// 4615: Yapılanlar satırının projesi: emirli harekette emrin projesi, mal kabul girişinde sipariş satırının (emrinin ya da talebinin) projesi.
+async function hareketProjeleri(db: Db, l: Hareket[]): Promise<Hareket[]> {
+  if (l.length === 0) return l;
+  const emirProjesi = await emirlerinProjeleri(db, [...new Set(l.flatMap((h) => (h.uretimEmriId === null ? [] : [h.uretimEmriId])))]);
+  const kabuller = l.filter((h) => h.uretimEmriId === null && h.girisKaynagi === 'mal_kabul').map((h) => h.id);
+  const baglar = await sorgular.kabulSiparisBaglari(db, kabuller, []);
+  const hareketSiparisi = new Map(baglar.flatMap((b) => (b.hareketId === null ? [] : [[b.hareketId, b.siparisSatirId] as [number, number]])));
+  const siparisProjesi = await siparisSatiriProjeleri(db, [...hareketSiparisi.values()]);
+  const idler = l.map((h): number | null => (h.uretimEmriId !== null ? emirProjesi.get(h.uretimEmriId) ?? null
+    : ((x) => (x === undefined ? null : siparisProjesi.get(x) ?? null))(hareketSiparisi.get(h.id))));
+  const projeler = await projeKodAdlari(db, [...new Set(idler.flatMap((p) => (p === null ? [] : [p])))]);
+  return l.map((h, i) => {
+    const id = idler[i] ?? null;
+    const p = id === null ? undefined : projeler.get(id);
+    return { ...h, proje: id === null || p === undefined ? null : { id, ...p } };
+  });
 }
 
 // ---- Stok içi arama (önizlemedeki Ctrl K) ------------------------------------------------------------------------------------

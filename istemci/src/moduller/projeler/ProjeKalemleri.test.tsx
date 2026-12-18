@@ -207,6 +207,7 @@ describe('Projede sipariş kalemleri (3244)', () => {
   it('yeni projede sipariş seçilince bitiş sipariş termininden dolar', async () => {
     sunucuKur(YAZAR, proje({}));
     sar(<ProjeFormu proje={null} kapat={() => {}} />);
+    fireEvent.change(await screen.findByLabelText(/^Kategori/, { selector: 'select' }), { target: { value: 'PRJ' } });
     const secim = await screen.findByLabelText(/^Sipariş/, { selector: 'select' });
     await within(secim).findByText(/SS-2026-0021/);
     fireEvent.change(secim, { target: { value: '21' } });

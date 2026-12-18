@@ -14,24 +14,25 @@ import type {
   ProjeListesiSuzgeci, ProjeOlusturVerisi, ProjeSiparisEkleGovdesi, ProjeSiparisKalemleriCevabi, ProjeYonetimiCevabi, SiparistenProjeVerisi, Statu, StatuKaydi, StatuListesiCevabi, StatuTonu,
   StatuYazVerisi, TopluGorevIptalCevabi, TopluGorevIptalGovdesi, AdimEkleGovdesi, AdimIsaretleGovdesi, ApqpKanitVerisi, NotEkleGovdesi, KanitBaglaGovdesi, GorevKaniti,
 } from '#paylasilan/sozlesme/projeler.ts';
-import { PROJE_KODU_BICIMI } from '#paylasilan/sozlesme/projeler.ts';
+import { GENEL_PROJE_EKI, MUSTERI_FIRMASI_ZORUNLU, MUSTERI_KATEGORISI, PROJE_KODU_BICIMI, type ProjeKategorisi } from '#paylasilan/sozlesme/projeler.ts';
 import { siparisListesiSorgusu } from '#paylasilan/sozlesme/siparisler.ts';
-import { firmaKoduSecimi } from '../ayarlar/disari.ts';
+import { firmaKoduSecimi, numaraAl, sabitNumara } from '../ayarlar/disari.ts';
 import { denetimSatiri, dosyaTutamagi } from '../dosya/disari.ts';
 import { bildirimGonder, bildirimKapat, enYuksekKademeler } from '../bildirim/disari.ts';
 import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
 import { kisiAdlari, kisiSecenekleri as kisiListesi, kisininRolleri, rolSecenekleri as rolListesi, rollerdekiKisiler } from '../kisiler/disari.ts';
-import { firmaAdlari, firmaAra, firmaVarMi } from '../musteri-tedarikci/disari.ts';
+import { firmaAdlari, firmaAra, firmaKisaltmasi, firmaOzeti, firmaVarMi } from '../musteri-tedarikci/disari.ts';
 import { siparisAyrintisi, siparisKilitliAyrinti, siparisListesi } from '../siparisler/disari.ts';
 import {
   FIRMA_YOK, GOREV_YOK, SIPARISSIZ_BAGLANMAZ, acilisBitisi, bitisBaglaReddi, KILOMETRE_TASI_YOK, KOD_KULLANILIYOR, ONCEKI_DONGU, PROJE_YOK, STATU_YOK, aramaKalibi, butce, firmaReddi,
   YENIDEN_ACILDI, gorevDurumuDuzelt, oncekiDonguVarMi, projeAcikReddi, projeIlerlemesi, siparisFirmasiReddi, siparisReddi, statuReddi,
-  tabanReddi, yenidenAcmaMi, yenidenAcmaReddi,
+  tabanReddi, yenidenAcmaMi, yenidenAcmaReddi, KOD_KALIBI_GECERSIZ, genelVarIletisi, projeOneki,
   BASKASI_USTLENDI, KENDI_ISIN, KONTROLUN_DEGIL, SABLON_KAPALI, SABLON_YOK, SANA_ATANMADI, USTLENILEMEZ, baslaReddi, bitirSonucu, duzenlemeDurumReddi,
   cevirReddi, gorevAtamasiCoz, gorevIzinleri, kabulSonu, rolKisiReddi, gorevlerimTuru, iptalReddi, kendiGoreviMi, kontrolluMu, kontroldeAtamaReddi, kontrolReddi, sablonTarihleri, ustlenReddi,
   ADIM_EN_COK, ADIM_ISARETLI_SILINMEZ, HAZIRLIK_ADIMI_SILINMEZ, ADIM_SINIRI, ADIM_YOK, KANIT_AZAMI_BAYT, KANIT_TURLERI, KANIT_YOK, adimIlerlemesi, adimListesiReddi,
   icerikReddi, kanitKaydi, kanitReddi, enGecTermin, siparisCikarReddi, siparisEkleReddi,
   APQP_BAGSIZ, APQP_SATIRI_GOREVLI, APQP_SATIRI_YOK, TESLIMAT_TANIMLARI, apqpBelgeReddi, apqpTeslimatBilinir,
+  musteriTuruReddi,
 } from './kurallar.ts';
 import type { GorevAtamasi, Isleyen, SablonAtamasi } from './kurallar.ts';
 import { kademeBildirimleriniKapat } from './hazirlik-kademe.ts';
@@ -65,7 +66,7 @@ async function cevir(db: Db, satirlar: ProjeSatiri[], maliyetGorur: boolean): Pr
   const bitisKayitlari = satirlar.flatMap((s) => (s.durum === 'aktif' && s.bitis !== null ? [`${String(s.id)}:${s.bitis}`] : []));
   const kademeler = await enYuksekKademeler(db, 'projeler.proje-bitis', bitisKayitlari);
   return satirlar.map((s) => ({
-    id: s.id, kod: s.kod, ad: s.ad, durum: s.durum, firmaId: s.firma_id, firmaKodu: s.firma_kodu,
+    id: s.id, kod: s.kod, ad: s.ad, durum: s.durum, firmaId: s.firma_id, firmaKodu: s.firma_kodu, kategori: s.kategori, arsiv: s.arsiv,
     firmaAd: s.firma_id === null ? null : adlar.get(s.firma_id) ?? null, siparisId: s.siparis_id,
     ...(maliyetGorur ? { butceTutari: s.butce_tutari, butceParaBirimi: s.butce_para_birimi } : {}),
     baslangic: s.baslangic, bitis: s.bitis, bitisBagli: s.bitis_bagli, aciklama: s.aciklama, olusturma: s.olusturma, guncelleme: s.guncelleme, surum: s.surum,
@@ -75,7 +76,9 @@ async function cevir(db: Db, satirlar: ProjeSatiri[], maliyetGorur: boolean): Pr
 }
 
 export async function projeListesi(db: Db, sorgu: ProjeListesiSuzgeci, maliyetGorur: boolean): Promise<SayfaliListe<Proje>> {
-  const suzgec = { kalip: aramaKalibi(sorgu.ara), durum: sorgu.durum ?? null, statuId: sorgu.statuId ?? null };
+  const suzgec = {
+    kalip: aramaKalibi(sorgu.ara), durum: sorgu.durum ?? null, statuId: sorgu.statuId ?? null, kategori: sorgu.kategori ?? null, arsiv: sorgu.arsiv === '1',
+  };
   return sayfaliListe(sorgu, {
     say: () => sorgular.projeSay(db, suzgec),
     satirlar: async (dilim) => cevir(db, await sorgular.projeSatirlari(db, suzgec, sorgu, dilim), maliyetGorur),
@@ -96,9 +99,38 @@ async function firmayiDenetle(db: Db, firmaId: number | null, mevcut: number | n
   if (ret !== null) throw dogrulama(ret, 'firmaId');
 }
 
-// PRJ-10 (224): proje formu da siparişle açar; kural siparişten açılışla aynıdır.
+// 4612 a (224 ve PRJ-10 kalktı): proje siparişsiz de açılır; kod kategoriden ve müşteriden kendiliğinden verilir. Sipariş seçilirse
+// siparişten açılışla aynı kural (firma siparişten, onaylı sipariş).
 export async function projeAc(db: Db, kisiId: number, g: ProjeOlusturVerisi, maliyetGorur: boolean): Promise<Proje> {
-  return siparistenProjeAc(db, kisiId, g.siparisId, g, maliyetGorur);
+  if (g.siparisId !== null) return siparistenProjeAc(db, kisiId, g.siparisId, g, maliyetGorur);
+  await firmayiDenetle(db, g.firmaId, null);
+  if (g.kategori === MUSTERI_KATEGORISI && g.firmaId !== null) {
+    const ret = musteriTuruReddi((await firmaOzeti(db, g.firmaId))?.tur ?? null);
+    if (ret !== null) throw dogrulama(ret, 'firmaId');
+  }
+  const kod = await projeKoduVer(db, g.kategori, g.firmaId, g.genel);
+  const firmaKodu = g.firmaKodu === undefined || g.firmaKodu === null ? null : await firmaKoduSecimi(db, g.firmaKodu, 'firmaKodu', null);
+  const alan = {
+    ad: g.ad, firmaId: g.firmaId, firmaKodu, baslangic: g.baslangic, bitis: g.bitis, aciklama: g.aciklama, kategori: g.kategori,
+    ...butce(maliyetGorur, g.butceTutari, g.butceParaBirimi, null),
+  };
+  const id = await kisitKorumali(KISITLAR, () => sorgular.projeEkle(db, kod, alan, kisiId));
+  await acilisSablonu(db, g.sablonId);
+  await projeAcildiBildir(db, { projeId: id, kisiId });
+  return projeAyrintisi(db, id, maliyetGorur);
+}
+
+// 4612 a: kod ayardaki kalıptan ({YY}-{ONEK}-{SAYAC:3}). Önek müşteri projesinde firmanın kısaltması, ötekilerde kategori kodu;
+// yıllık genel projede sayaç yerine GEN yazılır ve yılda bir açılır. Numara bu işlemde alınır: kayıt geri alınırsa sıra da geri alınır.
+export async function projeKoduVer(db: Db, kategori: ProjeKategorisi, firmaId: number | null, genel = false): Promise<string> {
+  const onek = projeOneki(kategori, firmaId === null ? null : await firmaKisaltmasi(db, firmaId));
+  if (onek === null) throw dogrulama(MUSTERI_FIRMASI_ZORUNLU, 'firmaId');
+  const kod = genel
+    ? await sabitNumara(db, 'projeler.proje-kodu', { ONEK: onek }, GENEL_PROJE_EKI)
+    : await numaraAl(db, 'projeler.proje-kodu', { alanlar: { ONEK: onek }, varMi: (k) => sorgular.projeKoduVarMi(db, k) });
+  if (!PROJE_KODU_BICIMI.test(kod)) throw dogrulama(KOD_KALIBI_GECERSIZ, 'kategori');
+  if (genel && (await sorgular.projeKoduVarMi(db, kod))) throw cakisma(genelVarIletisi(kod));
+  return kod;
 }
 
 export async function projeDuzenle(db: Db, kisiId: number, id: number, g: ProjeGuncelleVerisi, maliyetGorur: boolean): Promise<Proje> {
@@ -133,7 +165,7 @@ export async function projeDuzenle(db: Db, kisiId: number, id: number, g: ProjeG
 // Sipariş Siparişler'den kilitli okunur; firma siparişin firmasıdır. Kilit, onay denetimi ile kayıt arasında siparişin iptal
 // edilmesini önler.
 export async function siparistenProjeAc(
-  db: Db, kisiId: number, siparisId: number, g: SiparistenProjeVerisi, maliyetGorur: boolean,
+  db: Db, kisiId: number, siparisId: number, g: Omit<SiparistenProjeVerisi, 'kod'> & { kod?: string | undefined }, maliyetGorur: boolean,
 ): Promise<Proje> {
   const siparis = await siparisKilitliAyrinti(db, siparisId);
   const ret = siparisReddi(siparis.durum);
@@ -143,10 +175,12 @@ export async function siparistenProjeAc(
   // 3399 a: seçilmediyse siparişin firma kodu, o da yoksa varsayılan kod.
   const firmaKodu = await firmaKoduSecimi(db, g.firmaKodu ?? siparis.firmaKodu, 'firmaKodu', siparis.firmaKodu);
   const alan = {
-    ad: g.ad, firmaId: siparis.firmaId, firmaKodu, baslangic: g.baslangic, bitis: bitis.bitis, aciklama: g.aciklama,
+    ad: g.ad, firmaId: siparis.firmaId, firmaKodu, baslangic: g.baslangic, bitis: bitis.bitis, aciklama: g.aciklama, kategori: MUSTERI_KATEGORISI,
     ...butce(maliyetGorur, g.butceTutari, g.butceParaBirimi, null),
   };
-  const id = await kisitKorumali(KISITLAR, () => sorgular.projeEkle(db, g.kod, alan, kisiId, siparis.id, bitis.bagli));
+  // 4612 a: kod verilmezse (Projeler formu) müşterinin kısaltmasıyla kendiliğinden; Logo'dan alma ve plan kendi kodunu verir.
+  const kod = g.kod ?? await projeKoduVer(db, MUSTERI_KATEGORISI, siparis.firmaId);
+  const id = await kisitKorumali(KISITLAR, () => sorgular.projeEkle(db, kod, alan, kisiId, siparis.id, bitis.bagli));
   await acilisSablonu(db, g.sablonId);
   await projeAcildiBildir(db, { projeId: id, kisiId });
   return projeAyrintisi(db, id, maliyetGorur);
