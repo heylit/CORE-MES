@@ -356,6 +356,26 @@ function BaskiPaneli({ sablonlar, secili, sec, secenekler, basabilir, kayit, kay
           )}
         </section>
   );
+  // 4603: pencerede kayıt çipleri yazıcı ve adetten sonra gelir; telefonda uzun çip listesi onları yapışkan Bas'ın altına itmesin.
+  const ciplerBolumu = (
+    <>
+      {cipler.length > 0 && (
+        <ul className="tc-etk-ciplar" aria-label="Seçili kayıtlar">
+          {cipler.map((k) => (
+            <li key={k.id} className="tc-etk-cip">
+              <span>{k.baslik}</span>
+              {cipler.length > 1 && kayit?.tur !== 'mal-kabul' && (
+                <button type="button" className="tc-etk-cip-sil" aria-label={`${k.baslik} çıkar`} onClick={() => kayitCikar(k.id)}>×</button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {kayitlar && kayitlar.eksikler.length > 0 && (
+        <p className="tc-etk-not" role="status"><Rozet ton="uyari">{kayitlar.eksikler.length} kayıt bulunamadı</Rozet> Silinmiş ya da kimliği yanlış; basılmaz.</p>
+      )}
+    </>
+  );
   return (
     <div className="tc-etk-panel">
       <div className="tc-etk-kagit-alani-sar">
@@ -374,27 +394,15 @@ function BaskiPaneli({ sablonlar, secili, sec, secenekler, basabilir, kayit, kay
           </p>
         )}
       </div>
-      {cipler.length > 0 && (
-        <ul className="tc-etk-ciplar" aria-label="Seçili kayıtlar">
-          {cipler.map((k) => (
-            <li key={k.id} className="tc-etk-cip">
-              <span>{k.baslik}</span>
-              {cipler.length > 1 && kayit?.tur !== 'mal-kabul' && (
-                <button type="button" className="tc-etk-cip-sil" aria-label={`${k.baslik} çıkar`} onClick={() => kayitCikar(k.id)}>×</button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {kayitlar && kayitlar.eksikler.length > 0 && (
-        <p className="tc-etk-not" role="status"><Rozet ton="uyari">{kayitlar.eksikler.length} kayıt bulunamadı</Rozet> Silinmiş ya da kimliği yanlış; basılmaz.</p>
-      )}
+      {!yaziciUstte && ciplerBolumu}
 
       {/* 3564: önizlemenin hemen altında önce Ölçü, sonra Yerleşim; Adet ve Yazıcı bunların altındadır. 4603: pencerede yapışkan Bas
           düğmesi altını örttüğü için yazıcı ve adet önizlemenin hemen altına gelir. */}
       {yaziciUstte && yaziciBolumu}
+      {yaziciUstte && ciplerBolumu}
       <section className="tc-etk-bolum" aria-label="Ölçü">
         <h4 className="tc-etk-bolum-baslik">Ölçü</h4>
+        {/* Aynı ölçüde iki taban (ör. lot ve malzeme etiketi 100x50) iki aynı çip olmasın: o zaman çipte şablon adı yazar. */}
         <div className="tc-etk-olculer" role="radiogroup" aria-label="Ölçüler">
           {tabanlar.map((s) => (
             <button key={s.anahtar} type="button" role="radio" aria-checked={s.anahtar === sablon.taban} className="tc-etk-olcu" onClick={() => {
@@ -403,7 +411,7 @@ function BaskiPaneli({ sablonlar, secili, sec, secenekler, basabilir, kayit, kay
               setYerlesimNotu(ayni || sablon.yerlesim === 'serit' ? null : `${yerlesimAdi(sablon.yerlesim, sablon.tur)} ${olcuYazisi(s)} etikette yok; ${YERLESIM_ADLARI[hedef.yerlesim]} seçildi.`);
               sec(hedef.anahtar);
             }} title={s.ad}>
-              {olcuYazisi(s)}
+              {tabanlar.filter((x) => olcuYazisi(x) === olcuYazisi(s)).length > 1 ? s.ad : olcuYazisi(s)}
             </button>
           ))}
         </div>
