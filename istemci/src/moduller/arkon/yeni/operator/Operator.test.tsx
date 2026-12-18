@@ -984,6 +984,24 @@ describe('A1 Üretim Terminali üst düzen (3338-6 a)', () => {
     expect(within(p).getByRole('tab', { name: /Bildirimler/ }).getAttribute('aria-selected')).toBe('true');
   }, 40000);
 
+  // 4610: iki makineli istasyonda makine seçilmemişse (plan makinesi yok ya da boş metin) şerit "Makine seçilmedi" uyarısıdır ve dokununca seçimi açar.
+  for (const [ad, mc] of [['plan makinesi yok', undefined], ['plan makinesi boş metin', '']] as const) {
+    it(`telefonda ${ad}: şerit uyarı verir, Değiştir ile makine seçimini açar (4610)`, async () => {
+      telefon();
+      const mcs = [{ id: 'MK-7', name: 'Deneme makine 7', st: 'IST-1' }, { id: 'MK-8', name: 'Deneme makine 8', st: 'IST-1' }];
+      sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: PAKET.id, surum: 1, govde: { ...PAKET, mc } }], kv: [{ kimlik: 'plant', surum: 13, govde: { v: { ...TESIS, mcs } } }] } });
+      arkonAc('/uretim-terminali');
+      await screen.findByRole('button', { name: /^Aktif iş: / }, { timeout: 10000 });
+      const serit = await screen.findByRole('button', { name: 'Makine seçilmedi, değiştir' }, { timeout: 10000 });
+      expect(serit.hasAttribute('data-uyari')).toBe(true);
+      expect(serit.querySelector('b')?.textContent).toBe('Makine seçilmedi');
+      expect(within(serit).getByText('Değiştir')).toBeTruthy();
+      fireEvent.click(serit);
+      const p = await screen.findByRole('dialog', { name: /İstasyon ve makine/ });
+      expect(within(p).getByText('MK-8')).toBeTruthy();
+    }, 40000);
+  }
+
   it('telefonda iki işte de tam ekranda şerit ve İşlerim yok, İşler rozeti var; iş satırı sırayı ("1 / 2") yazmaz', async () => {
     telefon();
     ikiIs();
