@@ -156,7 +156,7 @@ describe('4174 dilim 2 Logo projesi alma kuralı (saf)', () => {
   const b = { logoKayitNo: 91, kod: 'orn.lp1', ad: 'ORN proje', cariKodu: null, iptal: false };
   const onayli = { siparisId: 1, no: 'SS-1', firmaAd: 'ORN', onayli: true };
   const taslak = { ...onayli, siparisId: 2, onayli: false };
-  const bos = { core: null, ayniKodlu: null, siparisler: [] };
+  const bos = { core: null, ayniKodlu: null, siparisler: [], cariFirmaId: null };
   test('onaylı siparişi olan alınabilir; kod CORE biçimine çevrilir', () => {
     const r = logodanProjeDegerlendir(b, { ...bos, siparisler: [onayli, taslak] });
     assert.deepEqual([r.durum, r.kod, r.eksikler], ['alinabilir', 'ORN.LP1', []]);
@@ -169,12 +169,13 @@ describe('4174 dilim 2 Logo projesi alma kuralı (saf)', () => {
     assert.equal(logodanProjeDegerlendir({ ...b, iptal: true }, { ...bos, core: { projeId: 4, ad: null } }).durum, 'core');
     assert.equal(logodanProjeDegerlendir({ ...b, iptal: true }, { ...bos, ayniKodlu: { projeId: 4, kod: 'ORN.LP1', ad: 'x' } }).durum, 'bagla');
   });
-  test('iptal, biçim dışı kod, siparişsiz ve yalnız taslak siparişli eksikli', () => {
-    const e = (x: typeof b, s: typeof onayli[]) => logodanProjeDegerlendir(x, { ...bos, siparisler: s });
+  test('iptal ve biçim dışı kod eksikli; 4612 D4: siparişsiz ya da yalnız taslak siparişli alınabilir, firması (cari ya da sipariş) yoksa eksikli', () => {
+    const e = (x: typeof b, s: typeof onayli[], cariFirmaId: number | null = null) => logodanProjeDegerlendir(x, { ...bos, siparisler: s, cariFirmaId });
     assert.deepEqual(e({ ...b, iptal: true }, [onayli]).eksikler, [P.iptal]);
     assert.deepEqual(e({ ...b, kod: 'ORN-LP 3' }, [onayli]).eksikler, [P.kodUymaz('ORN-LP 3')]);
-    assert.deepEqual(e(b, []).eksikler, [P.siparisYok]);
-    assert.deepEqual(e(b, [taslak]).eksikler, [P.onayliYok]);
-    for (const x of [e({ ...b, iptal: true }, [onayli]), e(b, []), e(b, [taslak])]) assert.equal(x.durum, 'eksikli');
+    assert.deepEqual([e(b, []).durum, e(b, []).eksikler], ['eksikli', [P.firmaYok]]);
+    assert.deepEqual([e(b, [], 5).durum, e(b, [], 5).eksikler], ['alinabilir', []], 'carisi CORE\'da: siparişsiz alınır');
+    assert.deepEqual([e(b, [taslak]).durum, e(b, [taslak]).eksikler], ['alinabilir', []], 'taslak siparişin firmasıyla siparişsiz alınır');
+    assert.equal(e({ ...b, iptal: true }, [onayli]).durum, 'eksikli');
   });
 });

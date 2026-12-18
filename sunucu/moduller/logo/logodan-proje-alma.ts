@@ -4,18 +4,19 @@ import type { DenetimSecimi } from '#cekirdek/uc.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { LogodanProjeAlmaCevabi, LogodanProjeCevabi, LogodanProjeKaydi } from '#paylasilan/sozlesme/logo.ts';
 import { siparistenProjeGovdesi } from '#paylasilan/sozlesme/projeler.ts';
-import { projeAdlari, projeKoduIleBul, siparistenProjeAc } from '../projeler/disari.ts';
+import { logoCarisiOlanFirmalar } from '../musteri-tedarikci/disari.ts';
+import { projeAdlari, projeKoduIleBul, satisProjesiAc, siparistenProjeAc } from '../projeler/disari.ts';
 import { siparisAyrintisi } from '../siparisler/disari.ts';
 import { belgeBagla } from './elle-bag.ts';
 import { type LogodanAlmaOkuyucusu, logodanAlmaOkuyucusu } from './isler.ts';
 import { corelar } from './logodan-alma.ts';
-import { logodanProjeDegerlendir, projeKoduCoreBicimi } from './logodan-alma-kurallari.ts';
+import { LOGODAN_PROJE_ILETILERI, logodanProjeDegerlendir, projeKoduCoreBicimi } from './logodan-alma-kurallari.ts';
 import type { LogoBelgeBulgusuHam } from './kurallar.ts';
 import type { TxAcan } from './servis.ts';
 import * as s from './sorgular.ts';
 
 // 4174 dilim 2 (karar a): Logo projesini CORE'a alma. Logo'dan yalnız okunur: proje araması ve bu projenin satış siparişleri araması.
-// Proje, bu Logo projesine ait ve CORE'a Logo'dan alınmış onaylı siparişle açılır (PRJ-10) ve Logo kaydına elle bağ gibi bağlanır;
+// Proje Logo koduyla açılır (4612 D4: siparişsiz de; seçilen onaylı siparişle de) ve Logo kaydına elle bağ gibi bağlanır;
 // aynı kodlu CORE projesi varsa yalnız bağlanır (var olan elle bağ kuralıyla). Yetki ucundadır (projeler.yaz).
 
 const GIDEN_TURU = 'proje';
@@ -41,19 +42,21 @@ async function alinmisSiparisler(okuyucu: LogodanAlmaOkuyucusu, vt: TxAcan, kod:
   });
 }
 
-async function degerlendir(okuyucu: LogodanAlmaOkuyucusu, vt: TxAcan, b: ProjeBulgusu): Promise<LogodanProjeKaydi> {
+async function degerlendir(okuyucu: LogodanAlmaOkuyucusu, vt: TxAcan, b: ProjeBulgusu): Promise<LogodanProjeKaydi & { cariFirmaId: number | null }> {
   const kod = projeKoduCoreBicimi(bulguKodu(b));
-  const { core, ayni } = await vt.tx(async (db) => {
+  const { core, ayni, cariFirmaId } = await vt.tx(async (db) => {
     const giden = await s.logoKaydinaGidenler(db, GIDEN_TURU, [String(b.logoKayitNo)]);
     const id = giden[0]?.belgeNo ?? null;
     const c = id === null ? null : { projeId: id, ad: (await projeAdlari(db, [id])).get(id) ?? null };
-    return { core: c, ayni: c === null ? await projeKoduIleBul(db, kod) : null };
+    const cari = b.cariKodu === null ? null : (await logoCarisiOlanFirmalar(db, [b.cariKodu])).get(b.cariKodu.trim().toUpperCase()) ?? null;
+    return { core: c, ayni: c === null ? await projeKoduIleBul(db, kod) : null, cariFirmaId: cari?.aktif === true ? cari.id : null };
   });
   const siparisler = core === null && ayni === null && kod !== '' ? await alinmisSiparisler(okuyucu, vt, kod) : [];
-  return logodanProjeDegerlendir(
+  const kayit = logodanProjeDegerlendir(
     { logoKayitNo: b.logoKayitNo, kod, ad: b.projeAdi, cariKodu: b.cariKodu, iptal: b.iptal },
-    { core, ayniKodlu: ayni === null ? null : { projeId: ayni.id, kod: ayni.kod, ad: ayni.ad }, siparisler },
+    { core, ayniKodlu: ayni === null ? null : { projeId: ayni.id, kod: ayni.kod, ad: ayni.ad }, siparisler, cariFirmaId },
   );
+  return { ...kayit, cariFirmaId };
 }
 
 // Önizleme (yalnız okur). Transaction dışında koşar; CORE okumaları kısa işlemlerde.
@@ -63,7 +66,10 @@ export async function logodanProjeOnizle(
   const r = await okuyucu.araProje(vt, q, { kisiId });
   if (r.durum !== 'tamam') return { durum: r.durum, ileti: r.ileti, kayitlar: [] };
   const kayitlar: LogodanProjeKaydi[] = [];
-  for (const b of r.belgeler) kayitlar.push(await degerlendir(okuyucu, vt, b));
+  for (const b of r.belgeler) {
+    const { cariFirmaId: _firma, ...kayit } = await degerlendir(okuyucu, vt, b);
+    kayitlar.push(kayit);
+  }
   return { durum: 'tamam', ileti: null, kayitlar };
 }
 
@@ -77,22 +83,31 @@ async function yenidenOku(okuyucu: LogodanAlmaOkuyucusu, db: Db, g: { logoKayitN
   return { d: await degerlendir(okuyucu, vt, b) };
 }
 
-// Alma (komutun transaction'ında): seçilen onaylı siparişle CORE projesi açılır ve Logo kaydına bağlanır.
+// Alma (komutun transaction'ında): CORE projesi Logo koduyla açılır ve Logo kaydına bağlanır. Sipariş seçilirse (onaylı) proje o siparişle
+// açılır; seçilmezse siparişsiz, Logo carisinin firmasıyla (yoksa alınmış ilk siparişin firmasıyla) açılır.
 export async function logodanProjeAl(
-  db: Db, kullanici: Kullanici, g: { logoKayitNo: number; kod: string; siparisId: number }, simdi: Date,
+  db: Db, kullanici: Kullanici, g: { logoKayitNo: number; kod: string; siparisId?: number | undefined }, simdi: Date,
   denetimEki: (satirlar: readonly DenetimSecimi[]) => void, okuyucu: LogodanAlmaOkuyucusu = logodanAlmaOkuyucusu(),
 ): Promise<LogodanProjeCevabi> {
   const { d } = await yenidenOku(okuyucu, db, g);
   if (d.durum === 'core') throw cakisma('Bu Logo projesi CORE\'a daha önce alınmış.');
   if (d.durum === 'bagla') throw cakisma(`Aynı kodlu proje CORE'da var (${d.kod}); açılmaz, bağlanır.`);
   if (d.durum !== 'alinabilir') throw cakisma(d.eksikler.join(' ') || 'Proje alınamaz.');
-  const sip = d.siparisler.find((x) => x.siparisId === g.siparisId);
-  if (sip === undefined) throw gecersiz('Seçilen sipariş bu Logo projesinin CORE\'a alınmış siparişi değil.');
-  if (!sip.onayli) throw gecersiz('Proje yalnız onaylı siparişle açılır.');
-  const govde = siparistenProjeGovdesi.parse({ kod: d.kod, ad: d.ad.slice(0, 200), aciklama: `Logo'dan alındı: ${d.kod}.` });
-  const { projeId } = await siparistenProjeAc(db, kullanici, sip.siparisId, govde);
+  let projeId: number;
+  if (g.siparisId !== undefined) {
+    const sip = d.siparisler.find((x) => x.siparisId === g.siparisId);
+    if (sip === undefined) throw gecersiz('Seçilen sipariş bu Logo projesinin CORE\'a alınmış siparişi değil.');
+    if (!sip.onayli) throw gecersiz('Proje siparişle yalnız onaylı siparişle açılır; siparişsiz alın ya da siparişi onaylayın.');
+    const govde = siparistenProjeGovdesi.parse({ kod: d.kod, ad: d.ad.slice(0, 200), aciklama: `Logo'dan alındı: ${d.kod}.` });
+    projeId = (await siparistenProjeAc(db, kullanici, sip.siparisId, govde)).projeId;
+  } else {
+    const ilk = d.siparisler[0];
+    const firmaId = d.cariFirmaId ?? (ilk === undefined ? null : (await siparisAyrintisi(db, ilk.siparisId)).firmaId);
+    if (firmaId === null) throw cakisma(LOGODAN_PROJE_ILETILERI.firmaYok);
+    projeId = await satisProjesiAc(db, { firmaId, ad: d.ad, kisiId: kullanici.id, kod: d.kod });
+  }
   await s.elleBagYaz(db, GIDEN_TURU, projeId, String(d.logoKayitNo), kullanici.id, simdi);
-  denetimEki([{ olay: 'Logo\'dan alındı', logoKayitNo: d.logoKayitNo, projeKodu: d.kod, projeId, siparisId: sip.siparisId }]);
+  denetimEki([{ olay: 'Logo\'dan alındı', logoKayitNo: d.logoKayitNo, projeKodu: d.kod, projeId, siparisId: g.siparisId ?? null }]);
   return { projeId, kod: d.kod };
 }
 
