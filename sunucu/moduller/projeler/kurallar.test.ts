@@ -35,9 +35,9 @@ describe('projeler kuralları (saf)', () => {
   });
 
   test('PRJ-19 kod öneki: Müşteri kategorisinde firmanın kısaltması (yoksa önek yok), ötekilerde kategori kodu', () => {
-    assert.equal(projeOneki('PRJ', 'ASE'), 'ASE');
+    assert.equal(projeOneki('PRJ', 'ORN'), 'ORN');
     assert.equal(projeOneki('PRJ', null), null);
-    assert.equal(projeOneki('ARG', 'ASE'), 'ARG');
+    assert.equal(projeOneki('ARG', 'ORN'), 'ARG');
     assert.equal(projeOneki('IDR', null), 'IDR');
   });
 

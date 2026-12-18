@@ -187,7 +187,7 @@ export function ProjeFormu({ proje, kapat, acildi }: { proje: Proje | null; kapa
             />
             <Girdi
               etiket="Proje no" value="Kaydedince verilir" disabled
-              ipucu={kategori === '' ? 'Yıl, önek ve sıra: 26-ASE-001.' : kategori === MUSTERI_KATEGORISI ? 'Yıl, müşterinin kısaltması ve sıra (26-ASE-001); açıldıktan sonra değişmez.'
+              ipucu={kategori === '' ? 'Yıl, önek ve sıra: 26-ORN-001.' : kategori === MUSTERI_KATEGORISI ? 'Yıl, müşterinin kısaltması ve sıra (26-ORN-001); açıldıktan sonra değişmez.'
                 : genel ? `Yıl, ${kategori} ve ${GENEL_PROJE_EKI}; yılda bir açılır.` : `Yıl, ${kategori} ve sıra (26-${kategori}-001); açıldıktan sonra değişmez.`}
             />
           </>
