@@ -257,9 +257,9 @@ export function varsayilanSablon(sablonlar: readonly SablonListesiOgesi[], cihaz
   return (cihaz && sablonlar.find((x) => x.taban === cihaz.taban && x.varsayilan)) ?? sablonlar.find((x) => x.varsayilan) ?? cihaz;
 }
 
-function BaskiPaneli({ sablonlar, secili, sec, secenekler, basabilir, kayit, kayitCikar }: {
+function BaskiPaneli({ sablonlar, secili, sec, secenekler, basabilir, kayit, kayitCikar, yaziciUstte = false }: {
   sablonlar: SablonListesiOgesi[]; secili: SablonListesiOgesi; sec: (anahtar: string) => void; secenekler: Secenekler; basabilir: boolean; kayit: KayitSecimi | null;
-  kayitCikar: (id: number) => void;
+  kayitCikar: (id: number) => void; yaziciUstte?: boolean;
 }) {
   const sablon = secili;
   // Ölçü seçenekleri tasarımlardır (şerit); yerleşimler seçili tasarımın varyantlarıdır.
@@ -339,6 +339,24 @@ function BaskiPaneli({ sablonlar, secili, sec, secenekler, basabilir, kayit, kay
     ? { yaziciId: yol.yazici.id, adet: basilacakAdet, ...(secim ? { kayit: secim } : {}), ...(olcu ? { olcu } : {}) } : null;
 
   const adetSecici = <AdetSecici etiket={kayit?.tur === 'refakat-partisi' ? 'Kopya sayısı' : kayit ? 'Kayıt başına adet' : 'Adet'} deger={adet} degistir={setAdet} hata={adetHatasi} enCok={enCokAdet} />;
+  const yaziciBolumu = basabilir && (
+        <section className="tc-etk-bolum tc-etk-bolum-yazici" aria-label="Yazıcı">
+          {liste.isPending && <DurumKutusu durum="yukleniyor" />}
+          {liste.data && !liste.data.dogrudanBaski.acik && liste.data.yazicilar.some((y) => y.baglanti === 'ag') && (
+            <p className="tc-etk-not"><Rozet ton="pasif">Ağ yazıcısına doğrudan baskı kapalı</Rozet> {liste.data.dogrudanBaski.neden}</p>
+          )}
+          {yol && (
+            <>
+              <div className="tc-etk-secimler">
+                {adetSecici}
+                <Secim etiket="Yazıcı" value={yol.deger} onChange={(e) => { setYolDegeri(e.target.value); sonYaziciYaz(sablon.tur, e.target.value); }}
+                  secenekler={yollar.map((y) => ({ deger: y.deger, baslik: y.baslik }))} />
+              </div>
+              {kayit && <CihazVarsayilani key={`${yol.deger}-${sablon.anahtar}`} sablon={sablon} yol={yol} olcu={olcu} />}
+            </>
+          )}
+        </section>
+  );
   return (
     <div className="tc-etk-panel">
       <div className="tc-etk-kagit-alani-sar">
@@ -373,7 +391,9 @@ function BaskiPaneli({ sablonlar, secili, sec, secenekler, basabilir, kayit, kay
         <p className="tc-etk-not" role="status"><Rozet ton="uyari">{kayitlar.eksikler.length} kayıt bulunamadı</Rozet> Silinmiş ya da kimliği yanlış; basılmaz.</p>
       )}
 
-      {/* 3564: önizlemenin hemen altında önce Ölçü, sonra Yerleşim; Adet ve Yazıcı bunların altındadır. */}
+      {/* 3564: önizlemenin hemen altında önce Ölçü, sonra Yerleşim; Adet ve Yazıcı bunların altındadır. 4603: pencerede yapışkan Bas
+          düğmesi altını örttüğü için yazıcı ve adet önizlemenin hemen altına gelir. */}
+      {yaziciUstte && yaziciBolumu}
       <section className="tc-etk-bolum" aria-label="Ölçü">
         <h4 className="tc-etk-bolum-baslik">Ölçü</h4>
         <div className="tc-etk-olculer" role="radiogroup" aria-label="Ölçüler">
@@ -431,24 +451,7 @@ function BaskiPaneli({ sablonlar, secili, sec, secenekler, basabilir, kayit, kay
       </section>
       )}
 
-      {basabilir && (
-        <section className="tc-etk-bolum tc-etk-bolum-yazici" aria-label="Yazıcı">
-          {liste.isPending && <DurumKutusu durum="yukleniyor" />}
-          {liste.data && !liste.data.dogrudanBaski.acik && liste.data.yazicilar.some((y) => y.baglanti === 'ag') && (
-            <p className="tc-etk-not"><Rozet ton="pasif">Ağ yazıcısına doğrudan baskı kapalı</Rozet> {liste.data.dogrudanBaski.neden}</p>
-          )}
-          {yol && (
-            <>
-              <div className="tc-etk-secimler">
-                {adetSecici}
-                <Secim etiket="Yazıcı" value={yol.deger} onChange={(e) => { setYolDegeri(e.target.value); sonYaziciYaz(sablon.tur, e.target.value); }}
-                  secenekler={yollar.map((y) => ({ deger: y.deger, baslik: y.baslik }))} />
-              </div>
-              {kayit && <CihazVarsayilani key={`${yol.deger}-${sablon.anahtar}`} sablon={sablon} yol={yol} olcu={olcu} />}
-            </>
-          )}
-        </section>
-      )}
+      {!yaziciUstte && yaziciBolumu}
       {!basabilir && kayit === null && <p className="tc-etk-not">Basmak için soldan kayıt seçin.</p>}
 
 
@@ -668,3 +671,17 @@ function Katalog({ deneme }: { deneme: boolean }) {
 export const HazirSablonlar = EtiketBas;
 export const SablonKatalogu = () => <Katalog deneme={false} />;
 export const YaziciDenemesi = () => <Katalog deneme />;
+
+// 4603: ortak tablodan seçilen kayıtların baskı paneli (pencere içinde); ölçü cihazın eşlemesinden ya da türün varsayılanından gelir.
+export function KayitBaskisi({ kayit, kayitCikar }: { kayit: KayitSecimi; kayitCikar: (id: number) => void }) {
+  const basabilir = (useOturum().data?.islemler ?? []).includes('etiket-merkezi.bas');
+  const liste = useQuery({ queryKey: anahtarlar.sablonlar, queryFn: () => api.get<SablonlarCevabi>('/etiket-merkezi/sablonlar') });
+  const [secili, setSecili] = useState<string | null>(null);
+  if (liste.isPending) return <DurumKutusu durum="yukleniyor" />;
+  if (liste.isError) return <DurumKutusu durum="hata" yenile={() => { void liste.refetch(); }} />;
+  const sablonlar = liste.data.sablonlar.filter((s) => s.tur === kayitSablonTuru(kayit.tur));
+  const cihazdaki = cihazYazicilari()[kayitSablonTuru(kayit.tur)] ?? null;
+  const sablon = sablonlar.find((s) => s.anahtar === secili) ?? varsayilanSablon(sablonlar, cihazdaki?.sablonAnahtar) ?? sablonlar[0];
+  if (!sablon) return <DurumKutusu durum="bos" mesaj="Bu tür için şablon yok." />;
+  return <BaskiPaneli key={`${kayit.tur}-${kayit.idler.join(',')}`} sablonlar={sablonlar} secili={sablon} sec={setSecili} secenekler={liste.data.secenekler} basabilir={basabilir} kayit={kayit} kayitCikar={kayitCikar} yaziciUstte />;
+}

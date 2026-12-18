@@ -15,6 +15,7 @@ import { ALANLAR, HAZIR_SABLONLAR, ORNEK_DEGERLER } from './sablonlar.ts';
 import { gkkSonucu, malzemeBandi, malzemeEtiketiDegerleri, type MalzemeEtiketiGirdisi, type MalzemeGirisOzeti } from './kurallar.ts';
 import { DENEME_KOD_SAYFALARI, DENEME_TURKCE, kodSayfasinda, pplb, pplbDenemesi, pplbKacir, pplbYaziSecimi, zpl, zplKacir } from './yazici-dili.ts';
 import { komutBaytlari } from '#paylasilan/etiket-sabitleri.ts';
+import { ETIKET_MERKEZI_IKINCI_MENU } from '#paylasilan/sayfalar/etiket-merkezi.ts';
 
 // Basım anı kartta yalnız gün olarak çıkar; sabit an saatin kart değerine sızmadığını gösterir (4155).
 const BASIM = new Date('2026-10-19T09:00:00+03:00');
@@ -1008,5 +1009,13 @@ describe('4404 k6: okuması olmayan basma işlemi', () => {
     assert.equal(darCikmadiEngeli(false, 7, 7), null);
     assert.match(darCikmadiEngeli(false, 8, 7)!, /kendi baskınızı/);
     assert.equal(darCikmadiEngeli(true, 8, 7), null);
+  });
+});
+
+describe('4603 a: Etiketler tek tablo menüsü', () => {
+  test('menüde tek "Etiketler"; Etiket bas, Basılacaklar ve Baskı geçmişi menüden kalkar (eski adresler tabloya taşınır)', () => {
+    const maddeler = ETIKET_MERKEZI_IKINCI_MENU.gruplar.flatMap((g) => g.maddeler.map((m) => [m.baslik, m.yol]));
+    assert.ok(maddeler.some(([b, y]) => b === 'Etiketler' && y === '/etiket-merkezi/etiketler'));
+    for (const eski of ['Etiket bas', 'Basılacaklar', 'Baskı geçmişi']) assert.ok(!maddeler.some(([b]) => b === eski), eski);
   });
 });

@@ -310,6 +310,8 @@ export const baskiSemasi = z.object({
   // Yeniden basma adresi için kayıt türü ve kimlikleri; deneme ve eski emir düzeyli refakat satırında tür null'dır.
   kayitTuru: z.enum(KAYIT_TURLERI).nullable(),
   kayitIdler: z.array(z.number().int()),
+  // 4603: kayıtların numaraları (lot no, raf kodu); ilk üçü tabloda, kalanı "+n".
+  kayitBasliklari: z.array(z.string()).optional(),
   // "Çıkmadı" yalnız başarılı sayılan, kayıtlı ve Basılacaklar penceresindeki (BEKLEYEN_GUN) baskıda işaretlenebilir.
   isaretlenebilir: z.boolean(),
 });
