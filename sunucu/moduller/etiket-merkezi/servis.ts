@@ -268,7 +268,7 @@ async function kaynaktanOku(db: Db, k: KayitSecimi, anahtar: string): Promise<Ma
   }
   // 3124 a: malzeme etiketi lotun her dolu bakiye satırı için ayrı basılır (durum bakiyenindir); eski lot şablonu lot başına bir etikettir.
   // Deftere iki şablonda da lot yazılır.
-  const bakiyeBasina = anahtar === MALZEME_ETIKETI_ANAHTARI;
+  const bakiyeBasina = MALZEME_ETIKETI_ANAHTARLARI.has(anahtar);
   for (const id of k.idler) {
     const a = k.tur === 'mal-kabul' ? { malKabulId: id } : { partiId: id };
     if (bakiyeBasina) {
@@ -282,7 +282,8 @@ async function kaynaktanOku(db: Db, k: KayitSecimi, anahtar: string): Promise<Ma
   return sonuc;
 }
 
-const MALZEME_ETIKETI_ANAHTARI = 'malzeme-etiketi-100x50';
+// 4602: 100x100 kare aynı ortak malzeme etiketidir (varsayılan); bakiye başına basılır.
+const MALZEME_ETIKETI_ANAHTARLARI: ReadonlySet<string> = new Set(['malzeme-etiketi-100x50', 'malzeme-etiketi-100x100']);
 // Kalite Merkezi bu modülle aynı kattadır (ADR 0006): GKK özeti ithalle değil, kablolamadaki bağla gelir. Bağsız süreç malzeme
 // etiketini basmaz; GKK'sı okunamayan etikete "Bekliyor" yazılmaz.
 export type GkkOzetiCozucusu = (db: Db, malKabulSatirIdleri: readonly number[]) => Promise<ReadonlyMap<number, MalzemeGirisOzeti>>;

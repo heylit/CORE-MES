@@ -264,6 +264,8 @@ describe('etiket-merkezi kuralları', () => {
     const depo = yazi(ORNEK_DEGERLER.raf['depo']!);
     assert.ok(depo?.tur === 'metin' && depo.y < no.y, 'depo üstte');
     assert.ok(yazi(ORNEK_DEGERLER.raf['bolmeKatKisa']!), 'bölme × kat basılır');
+    const bolumsuz = yerlesim(raf, { ...ORNEK_DEGERLER.raf, depo: null }, false).flatMap((o) => (o.tur === 'metin' ? [o.satirlar.join(' ')] : []));
+    assert.ok(!bolumsuz.includes('DEPO'), 'bölümsüz rafta DEPO başlığı basılmaz');
   });
 
   test('4602: ortalanan metin ölçülen genişlikle kaydırılır; ortalanmayan sola yaslı kalır', () => {
