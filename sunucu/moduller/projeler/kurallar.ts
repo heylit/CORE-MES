@@ -5,6 +5,15 @@ export const KOD_KULLANILIYOR = 'Bu proje kodu kullanılıyor.';
 export const FIRMA_YOK = 'Firma bulunamadı.';
 export const FIRMA_PASIF = 'Pasif firma projeye seçilemez.';
 export const SIPARIS_ONAYSIZ = 'Proje yalnız onaylı siparişten açılır.';
+export const KOD_KALIBI_GECERSIZ = 'Ayarlardaki proje kodu kalıbı geçerli bir kod vermiyor (en çok 24 karakter; harf, rakam, nokta, alt çizgi, tire). Kalıbı Numara kuralları\'ndan düzeltin.';
+
+// PRJ-19 (4612 a): kod öneki müşteri projesinde (PRJ) müşterinin kısaltması, öteki kategorilerde kategori kodudur. Müşteri
+// projesinde kısaltma yoksa (firma yok) önek yoktur: null.
+export function projeOneki(kategori: string, kisaltma: string | null): string | null {
+  return kategori === 'PRJ' ? kisaltma : kategori;
+}
+// PRJ-20 (4612 a): yıllık genel proje yılda birdir; ikincisi açılmaz, var olan kullanılır.
+export const genelVarIletisi = (kod: string): string => `Bu yılın genel projesi zaten açık: ${kod}. Onu kullanın.`;
 export const FIRMA_SIPARISTEN = 'Siparişe bağlı projenin firması siparişin firmasıdır; değiştirilemez.';
 
 // PRJ-05: pasif firma yeni seçilemez; projenin zaten bağlı olduğu firma pasifleşse de proje onda kalabilir.
@@ -23,7 +32,7 @@ export function aramaKalibi(ara: string | undefined): string | null {
   return `%${m.replace(/[\\%_]/g, (k) => `\\${k}`)}%`;
 }
 
-// PRJ-07: proje yalnız onaylı siparişten açılır; taslak, kapanmış ve iptal sipariş reddedilir.
+// PRJ-07 (4612 a ile daraldı): proje siparişsiz açılır; sipariş seçilirse yalnız onaylı sipariş bağlanır.
 export function siparisReddi(durum: string): string | null {
   return durum === 'onayli' ? null : SIPARIS_ONAYSIZ;
 }

@@ -126,16 +126,19 @@ describe('Projeler', () => {
     expect(cagrilar.at(-1)?.yol.includes('durum=aktif')).toBe(false);
   });
 
-  it('yazan yeni proje açar: sipariş seçmeden kaydetmez (224); kod büyük harfle, sipariş ile gider, firma gitmez; kayıttan sonra ayrıntıya geçer', async () => {
+  it('yazan yeni proje açar (4612 a): kategori seçmeden kaydetmez; proje no kaydedince verilir; müşteri projesi sipariş ya da müşteri ister; kayıttan sonra ayrıntıya geçer', async () => {
     const cagrilar = sunucuKur(YAZAR);
     ac();
     fireEvent.click(await screen.findByRole('button', { name: /Proje ekle/ }));
     const pencere = await screen.findByRole('dialog');
-    fireEvent.change(within(pencere).getByLabelText(/Proje no/), { target: { value: 'yeni.1' } });
+    expect((within(pencere).getByLabelText(/Proje no/) as HTMLInputElement).disabled).toBe(true);
     fireEvent.change(within(pencere).getByLabelText(/^Ad/), { target: { value: 'Yeni proje' } });
-    expect(within(pencere).queryByLabelText(/^Müşteri$/)).toBeNull();
+    expect(within(pencere).queryByLabelText(/^Sipariş\s*\*?$/)).toBeNull();
     fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
-    expect((await within(pencere).findByRole('alert')).textContent).toContain('Sipariş seçimi zorunlu');
+    expect((await within(pencere).findByRole('alert')).textContent).toContain('Kategori seçin.');
+    fireEvent.change(within(pencere).getByLabelText(/^Kategori/), { target: { value: 'PRJ' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    expect((await within(pencere).findByRole('alert')).textContent).toContain('müşteri ya da sipariş seçin');
     expect(cagrilar.some((c) => c.yontem === 'POST')).toBe(false);
     await within(pencere).findByRole('option', { name: /SIP-2026-0021/ });
     fireEvent.change(within(pencere).getByLabelText(/^Sipariş\s*\*?$/), { target: { value: '21' } });
@@ -143,9 +146,25 @@ describe('Projeler', () => {
     await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
     const yazma = cagrilar.find((c) => c.yontem === 'POST');
     expect(yazma?.yol).toBe('/projeler');
-    // 3244 b: bitiş seçilen siparişin termininden dolar.
-    expect(yazma?.govde).toEqual({ kod: 'YENI.1', ad: 'Yeni proje', siparisId: 21, baslangic: null, bitis: '2026-11-15', aciklama: '' });
+    // 3244 b: bitiş seçilen siparişin termininden dolar. Kod gövdede yok; sunucu verir.
+    expect(yazma?.govde).toMatchObject({ kategori: 'PRJ', genel: false, ad: 'Yeni proje', siparisId: 21, firmaId: null, bitis: '2026-11-15' });
+    expect(yazma?.govde).not.toHaveProperty('kod');
     expect(await screen.findByRole('heading', { name: 'PRJ.02 · İkinci proje' })).toBeTruthy();
+  });
+
+  it('iç kategoride sipariş ve müşteri sorulmaz; yıllık genel proje işareti gider (4613 a)', async () => {
+    const cagrilar = sunucuKur(YAZAR);
+    ac();
+    fireEvent.click(await screen.findByRole('button', { name: /Proje ekle/ }));
+    const pencere = await screen.findByRole('dialog');
+    fireEvent.change(within(pencere).getByLabelText(/^Kategori/), { target: { value: 'URT' } });
+    expect(within(pencere).queryByLabelText(/^Sipariş\s*\*?$/)).toBeNull();
+    expect(within(pencere).queryByLabelText(/^Müşteri$/)).toBeNull();
+    fireEvent.change(within(pencere).getByLabelText(/^Ad/), { target: { value: 'Bakım' } });
+    fireEvent.click(within(pencere).getByLabelText(/Yıllık genel proje \(URT-GEN\)/));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(cagrilar.some((c) => c.yontem === 'POST')).toBe(true); });
+    expect(cagrilar.find((c) => c.yontem === 'POST')?.govde).toMatchObject({ kategori: 'URT', genel: true, siparisId: null, firmaId: null });
   });
 
   it('düzenlemede kod kilitlidir; sürüm ve durum gider; sunucu hatası pencerede görünür', async () => {

@@ -16,6 +16,7 @@ import { MUSTERI_TEDARIKCI_AYARLARI } from './ayarlar/musteri-tedarikci.ts';
 import { NIZAMIYE_AYARLARI } from './ayarlar/nizamiye.ts';
 import { ORTAK_DOSYALAR_AYARLARI } from './ayarlar/ortak-dosyalar.ts';
 import { PLAN_AYARLARI } from './ayarlar/plan.ts';
+import { PROJELER_AYARLARI } from './ayarlar/projeler.ts';
 import { ROTA_AYARLARI } from './ayarlar/rota.ts';
 import { SATIN_ALMA_AYARLARI } from './ayarlar/satin-alma.ts';
 import { SEVKIYAT_AYARLARI } from './ayarlar/sevkiyat.ts';
@@ -47,6 +48,7 @@ export const AYAR_TANIMLARI = {
   ...NIZAMIYE_AYARLARI,
   ...ORTAK_DOSYALAR_AYARLARI,
   ...PLAN_AYARLARI,
+  ...PROJELER_AYARLARI,
   ...ROTA_AYARLARI,
   ...SATIN_ALMA_AYARLARI,
   ...SEVKIYAT_AYARLARI,

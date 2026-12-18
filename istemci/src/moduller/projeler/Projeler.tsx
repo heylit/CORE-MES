@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import type { Proje, ProjeDurumu, ProjeListesiCevabi, ProjeListesiSorgusu, StatuListesiCevabi } from '#paylasilan/sozlesme/projeler.ts';
+import type { Proje, ProjeDurumu, ProjeKategorisi, ProjeListesiCevabi, ProjeListesiSorgusu, StatuListesiCevabi } from '#paylasilan/sozlesme/projeler.ts';
+import { PROJE_KATEGORILERI, PROJE_KATEGORI_KODLARI, kategoriAdi } from '#paylasilan/sozlesme/proje-kategorileri.ts';
 import {
-  Dugme, DurumKutusu, KademeRozeti, Kart, LOGO_DURUM_ADI, LogoRozeti, Rozet, Secim, Sekmeler, Tablo, useLogoRozetleri, type Sekme, type Sutun,
+  Dugme, DurumKutusu, IsaretKutusu, KademeRozeti, Kart, LOGO_DURUM_ADI, LogoRozeti, Rozet, Secim, Sekmeler, Tablo, useLogoRozetleri, type Sekme, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
@@ -18,6 +19,12 @@ import './projeler.css';
 
 const SUTUNLAR: Sutun<Proje>[] = [
   { anahtar: 'kod', baslik: 'Proje no', sirala: true, mono: true, kirilmaz: true, hucre: (p) => p.kod },
+  // 4613 a: kategori kodu (kod önekiyle aynı), adı ipucunda.
+  {
+    anahtar: 'kategori', baslik: 'Kategori', kirilmaz: true,
+    hucre: (p) => (p.kategori === undefined ? '—' : <span className="tc-prj-kategori" title={kategoriAdi(p.kategori)}>{p.kategori}</span>),
+    csv: (p) => (p.kategori === undefined ? '' : `${p.kategori} ${kategoriAdi(p.kategori)}`),
+  },
   { anahtar: 'ad', baslik: 'Ad', sirala: true, hucre: (p) => p.ad },
   { anahtar: 'firma', baslik: 'Müşteri', hucre: (p) => p.firmaAd ?? '—' },
   { anahtar: 'firmaKodu', baslik: 'Firma kodu', hucre: (p) => p.firmaKodu ?? '—' },
@@ -33,6 +40,7 @@ const SUTUNLAR: Sutun<Proje>[] = [
 ];
 
 // 4611: durum süzgeci tablonun araç satırında çip; boş değer "Tümü".
+const KATEGORI_SECENEKLERI = PROJE_KATEGORILERI.map((k) => ({ deger: k.kod, baslik: `${k.kod} · ${k.ad}` }));
 const DURUM_CIPLERI = [...DURUMLAR.map((d) => ({ deger: d as string, baslik: DURUM_METNI[d] })), { deger: '', baslik: 'Tümü' }];
 
 export function Projeler() {
@@ -45,9 +53,9 @@ export function Projeler() {
   const logoEksik = logoProjeEksikSayisi(useLogoProjeOzeti().data);
   const [yeni, yeniYaz] = useState(false);
   const liste = useListeDurumu({
-    suzgecler: { ara: '', durum: 'aktif' as ProjeDurumu | '', statuId: '' as number | '' },
+    suzgecler: { ara: '', durum: 'aktif' as ProjeDurumu | '', statuId: '' as number | '', kategori: '' as ProjeKategorisi | '', arsiv: '' as '1' | '' },
     suzgecTurleri: { statuId: 'sayi' },
-    suzgecDegerleri: { durum: DURUMLAR },
+    suzgecDegerleri: { durum: DURUMLAR, kategori: PROJE_KATEGORI_KODLARI, arsiv: ['1'] },
     siralamaAlanlari: ['kod', 'ad', 'baslangic'],
     sayfaBoyu: 50,
     adres: true,
@@ -83,9 +91,11 @@ export function Projeler() {
     },
     csv: (p: Proje) => { const d = logo.durum(p.id); return d === null ? DURUM_METNI[p.durum] : `${DURUM_METNI[p.durum]}; Logo: ${LOGO_DURUM_ADI[d.durum]}`; },
   }));
-  const suzulu = liste.suzgecler.ara.trim() !== '' || liste.suzgecler.durum !== '' || liste.suzgecler.statuId !== '';
+  const suzulu = liste.suzgecler.ara.trim() !== '' || liste.suzgecler.durum !== '' || liste.suzgecler.statuId !== ''
+    || liste.suzgecler.kategori !== '' || liste.suzgecler.arsiv !== '';
   // Yalnız başlangıç süzgeci (Aktif) varken "süzgece uyan yok" yeni kurulumda yanıltıyordu: ne süzüldüğü söylenir.
-  const yalnizAktif = liste.suzgecler.ara.trim() === '' && liste.suzgecler.durum === 'aktif' && liste.suzgecler.statuId === '';
+  const yalnizAktif = liste.suzgecler.ara.trim() === '' && liste.suzgecler.durum === 'aktif' && liste.suzgecler.statuId === ''
+    && liste.suzgecler.kategori === '' && liste.suzgecler.arsiv === '';
 
   const sekmeler: readonly Sekme<'projeler' | 'logo'>[] = logoEksik === null
     ? [{ anahtar: 'projeler', baslik: 'Projeler' }]
@@ -127,10 +137,21 @@ export function Projeler() {
                   arama: { deger: liste.suzgecler.ara, degistir: (d) => { liste.suzgecDegistir({ ara: d }); }, etiket: 'Projelerde ara', yerTutucu: 'Proje no ya da ad' },
                   suzgec: { etiket: 'Durum', secenekler: DURUM_CIPLERI, secili: liste.suzgecler.durum, sec: (d) => { liste.suzgecDegistir({ durum: d as ProjeDurumu | '' }); } },
                   sol: (
-                    <Secim
-                      etiket="Statü" value={String(liste.suzgecler.statuId)} bosSecenek="Tümü" secenekler={statuSecenekleri}
-                      onChange={(e) => { liste.suzgecDegistir({ statuId: e.target.value === '' ? '' : Number(e.target.value) }); }}
-                    />
+                    <>
+                      <Secim
+                        etiket="Kategori" value={liste.suzgecler.kategori} bosSecenek="Tümü" secenekler={KATEGORI_SECENEKLERI}
+                        onChange={(e) => { liste.suzgecDegistir({ kategori: e.target.value as ProjeKategorisi | '' }); }}
+                      />
+                      <Secim
+                        etiket="Statü" value={String(liste.suzgecler.statuId)} bosSecenek="Tümü" secenekler={statuSecenekleri}
+                        onChange={(e) => { liste.suzgecDegistir({ statuId: e.target.value === '' ? '' : Number(e.target.value) }); }}
+                      />
+                      {/* 4612 a: teklifi silinen projeler arşivde; arşiv ayrı görünümdür. */}
+                      <IsaretKutusu
+                        etiket="Arşiv" checked={liste.suzgecler.arsiv === '1'}
+                        onChange={(e) => { liste.suzgecDegistir({ arsiv: e.target.checked ? '1' : '' }); }}
+                      />
+                    </>
                   ),
                   csv: { ad: 'projeler' },
                   gorunum: { anahtar: 'projeler' },

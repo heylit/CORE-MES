@@ -17,6 +17,7 @@ import { cevabiYaz, eskiyseYenile, useKorumaliEkleme } from './yazma.ts';
 
 interface Degerler {
   kod: string;
+  kisaltma: string;
   ad: string;
   tur: FirmaTuru;
   musteriSinifi: MusteriSinifi | '';
@@ -42,6 +43,7 @@ const bosYap = (m: string): string | null => (m.trim() === '' ? null : m.trim())
 function ilkDegerler(firma: Firma | null, varsayilanTur: FirmaTuru, varsayilanFason: boolean): Degerler {
   return {
     kod: metin(firma?.kod ?? null),
+    kisaltma: firma?.kisaltma ?? '',
     ad: firma?.ad ?? '',
     tur: firma?.tur ?? varsayilanTur,
     musteriSinifi: firma?.musteriSinifi ?? '',
@@ -115,6 +117,8 @@ export function FirmaFormu({ firma, varsayilanTur = 'musteri', varsayilanFason =
       const k = koordinatiDenetle(d.enlem, d.boylam);
       const govde = {
         kod: bosYap(d.kod),
+        // 4612 a: boşsa yeni firmada addan verilir, düzeltmede var olan kalır.
+        kisaltma: bosYap(d.kisaltma),
         ad: d.ad.trim(),
         tur: d.tur,
         // Fason yalnız tedarikçi ve ikisi türündedir (MT-20); müşteriye dönen formdaki gizli işaret gitmez.
@@ -199,6 +203,14 @@ export function FirmaFormu({ firma, varsayilanTur = 'musteri', varsayilanFason =
           autoComplete="off"
           ipucu={ayniAdlar.length > 0 ? `Bu adla kayıtlı firma var: ${ayniAdlar.map((f) => f.kod ?? f.ad).join(', ')}` : undefined}
           {...form.alan('ad')}
+        />
+        <Girdi
+          etiket="Kısaltma"
+          autoComplete="off"
+          maxLength={5}
+          ipucu={firma === null ? 'Proje kodunun öneki (26-ASE-001). Boş bırakılırsa addan verilir.' : 'Proje kodunun öneki; değişince açılmış proje kodları değişmez.'}
+          {...form.alan('kisaltma')}
+          onChange={(o) => { form.degistir({ kisaltma: o.target.value.toLocaleUpperCase('tr').replaceAll('İ', 'I') }); }}
         />
         {d.tur !== 'tedarikci' && (
           <Secim

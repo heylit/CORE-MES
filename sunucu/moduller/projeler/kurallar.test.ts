@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { projeKoduSemasi, statuYazGovdesi } from '#paylasilan/sozlesme/projeler.ts';
-import {
+import { projeOneki,
   BITTI_GERCEK_BITIS, FIRMA_PASIF, FIRMA_SIPARISTEN, FIRMA_YOK, GERCEK_BASLANGIC_GEREKLI, GERCEK_SIRASI, PROJE_KAPALI, SERBEST_STATU_KAPALI,
   BASLANGIC_TERMINDEN_SONRA, KAPALI_BAGLANMAZ, SIPARISSIZ_BAGLANMAZ, SIPARIS_ONAYSIZ, STATU_ETKIN_DEGIL, acilisBitisi, bitisBaglaReddi, STATU_YOK, TABAN_AYNI, aramaKalibi, butce, firmaReddi, gorevDurumuDuzelt, oncekiDonguVarMi,
   ADIM_EN_COK, ROLDE_DEGIL, gorevAtamasiCoz, kabulSonu, rolKisiReddi, hedefYerleri, projeAcikReddi, projeIlerlemesi, siparisFirmasiReddi, siparisReddi, statuReddi, tabanReddi, YENIDEN_ACMA_GEREKCESI, yenidenAcmaMi, yenidenAcmaReddi,
@@ -32,6 +32,13 @@ describe('projeler kuralları (saf)', () => {
   test('PRJ-07 sipariş: yalnız onaylı siparişten proje açılır', () => {
     assert.equal(siparisReddi('onayli'), null);
     for (const d of ['taslak', 'kapandi', 'iptal']) assert.equal(siparisReddi(d), SIPARIS_ONAYSIZ, d);
+  });
+
+  test('PRJ-19 kod öneki: Müşteri kategorisinde firmanın kısaltması (yoksa önek yok), ötekilerde kategori kodu', () => {
+    assert.equal(projeOneki('PRJ', 'ASE'), 'ASE');
+    assert.equal(projeOneki('PRJ', null), null);
+    assert.equal(projeOneki('ARG', 'ASE'), 'ARG');
+    assert.equal(projeOneki('IDR', null), 'IDR');
   });
 
   test('PRJ-08 siparişe bağlı projede firma değişmez; siparişsiz projede serbest', () => {

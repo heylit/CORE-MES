@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { GENEL_PROJE_EKI, PROJE_KATEGORI_KODLARI } from './proje-kategorileri.ts';
 import { listeCevapSemasi, listeSorguAlanlari } from '../liste.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
@@ -60,8 +61,18 @@ export const adresParametresi = z.object({ id: z.coerce.number<number>().int().p
 
 // Firma kartının kimlik alanları. Bakiye, risk ve tutar burada yoktur (finans rakamı, FNS-48); Logo kayıt numarası ve gönderim
 // durumunu ekrandan kimse yazamaz, yalnız Logo köprüsü yazar (şemada yok, gelirse atılır).
+// 4612 a: firmanın kısa adı proje kodunun önekidir (26-ASE-001). Boş gelirse veritabanı addan önerir; düzeltmede gönderilmezse kalır.
+// Proje kategori kodları ve GEN kısaltma olamaz (önek hem müşteriyi hem kategoriyi göstermesin).
+export const KISALTMA_BICIMI = /^[A-Z0-9]{2,5}$/;
+export const KISALTMA_ILETISI = 'Kısaltma 2-5 büyük harf ya da rakamdır (ASE gibi).';
+export const AYRILMIS_KISALTMA_ILETISI = 'Bu kısaltma proje kategorisi kodu; başka kısaltma seçin.';
+const kisaltmaSemasi = z.string().trim().transform((k) => k.toLocaleUpperCase('tr').replaceAll('İ', 'I'))
+  .pipe(z.string().regex(KISALTMA_BICIMI, KISALTMA_ILETISI)
+    .refine((k) => !(PROJE_KATEGORI_KODLARI as readonly string[]).includes(k) && k !== GENEL_PROJE_EKI, AYRILMIS_KISALTMA_ILETISI));
+
 export const firmaKimligi = z.object({
   kod: istegeBagli(40),
+  kisaltma: kisaltmaSemasi.nullish().transform((k) => k ?? null),
   ad: z.string().trim().min(1, 'Firma adı boş olamaz.').max(200, 'En çok 200 karakter.'),
   tur: firmaTuru,
   fason: z.boolean().prefault(false),
@@ -99,6 +110,8 @@ export type FirmaDurumGovdesi = z.input<typeof firmaDurumGovdesi>;
 export const firmaSemasi = z.object({
   id: z.number().int().positive(),
   kod: z.string().nullable(),
+  // 4612 a: proje kodu öneki; sunucu her zaman yazar, isteğe bağlı olması alandan önceki istemci örnekleri içindir.
+  kisaltma: z.string().optional(),
   ad: z.string(),
   tur: firmaTuru,
   fason: z.boolean(),

@@ -35,7 +35,7 @@ const FIRMA_A = {
   id: 10, kod: 'M-001', ad: 'Ornek Musteri Ltd', tur: 'musteri', fason: false, ulkeKodu: 'TR', vergiNo: '1111111111',
   vergiDairesi: 'Ornek Dairesi', paraBirimi: 'TRY', vadeGunu: 30, adres: 'Ornek Mah. 1', ilce: 'Ornek Ilce', il: 'Ornek Il',
   postaKodu: '00000', enlem: 41.0123, boylam: 29.0456, telefon: '0000 000 00 00', ePosta: 'bilgi@ornek.test', aktif: true,
-  logoCariKodu: 'LOGO-1', logoKayitNo: 5, logoGonderimDurumu: 'gonderildi', musteriSinifi: 'A',
+  logoCariKodu: 'LOGO-1', logoKayitNo: 5, logoGonderimDurumu: 'gonderildi', musteriSinifi: 'A', kisaltma: 'ORM',
   olusturma: '2026-01-01T09:00:00+03:00', guncelleme: null, surum: 3,
 } satisfies Firma;
 const ADRES_1 = {
@@ -415,6 +415,24 @@ describe('Yazma akışları', () => {
     fireEvent.click(within(form2).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(ikinci.filter((i) => i.yontem === 'POST')).toHaveLength(1));
     expect(ikinci.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ tur: 'tedarikci', musteriSinifi: null });
+  });
+
+  it('müşteri kısaltması (4612 a) kartta görünür; düzenlemede büyük harfe çevrilir ve gövdeyle gider; boş bırakılırsa null gider', async () => {
+    const istekler = sunucuKur(YAZAR, () => json(200, { firma: { ...FIRMA_A, kisaltma: 'ORN', surum: 4 } }));
+    ac('/musteri-tedarikci');
+    fireEvent.click(await screen.findByText('Ornek Musteri Ltd'));
+    const panel = await screen.findByRole('dialog', { name: 'Ornek Musteri Ltd' });
+    await within(panel).findByText('Ornek Depo');
+    expect(within(panel).getByText('ORM')).toBeTruthy();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Düzenle' }));
+    const form = await screen.findByRole('dialog', { name: 'Düzenle: Ornek Musteri Ltd' });
+    const alan = within(form).getByLabelText(/^Kısaltma/) as HTMLInputElement;
+    expect(alan.value).toBe('ORM');
+    fireEvent.change(alan, { target: { value: 'orn' } });
+    expect(alan.value).toBe('ORN');
+    fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(istekler.filter((i) => i.yontem === 'POST')).toHaveLength(1));
+    expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ kisaltma: 'ORN', surum: 3 });
   });
 
   it('sürüm çakışmasında (409) "Kayıt başkası tarafından değişti, yeniden yükleyin" iletisi gösterilir', async () => {
