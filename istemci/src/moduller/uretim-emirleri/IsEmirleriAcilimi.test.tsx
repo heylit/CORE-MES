@@ -32,6 +32,21 @@ describe('4549 liste satırında iş emirleri', () => {
     expect(satirlar.map((r) => hucre(r, 'İş emri no'))).toEqual(['EM-1-10', 'EM-1-20']);
     expect([hucre(satirlar[0]!, 'Makine / kişi'), hucre(satirlar[0]!, 'Durum')]).toEqual(['Deneme Tezgah 1+1', 'Çalışıyor']);
     expect(hucre(satirlar[1]!, 'Makine / kişi')).toMatch(/^—/);
+    expect(within(tablo).queryByRole('columnheader', { name: 'Sayım' })).toBeNull();
+  });
+
+  it('4607: SmartES emrinde Sayım sütunu adımın SmartES satırına bağlı olup olmadığını yazar; CORE emrinde sütun yok', async () => {
+    const veri = { emir: { ...ayrinti.emir, smartesKaynakli: true, isEmirleri: [{ ...ayrinti.emir.isEmirleri[0]!, smartesBagli: true }, { ...ayrinti.emir.isEmirleri[1]!, smartesBagli: false }] } };
+    sunucuKur(OKUYUCU, {
+      'GET /uretim-emirleri': () => json(200, { emirler: [EMIR] } satisfies EmirlerCevabi),
+      'GET /adimli-emirler/1': () => json(200, veri),
+    });
+    ac([{ yol: '/uretim-emirleri', ekran: UretimEmirleri }], '/uretim-emirleri');
+    await screen.findByText('EM-1');
+    fireEvent.click(screen.getByRole('button', { name: /^Aç: / }));
+    const tablo = await screen.findByRole('table', { name: 'EM-1 iş emirleri' });
+    const satirlar = within(tablo).getAllByRole('row').slice(1);
+    expect(satirlar.map((r) => r.querySelector('td[data-baslik="Sayım"]')?.textContent)).toEqual(['SmartES', 'CORE']);
   });
 });
 

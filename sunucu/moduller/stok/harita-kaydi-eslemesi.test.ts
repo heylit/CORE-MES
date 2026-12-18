@@ -150,18 +150,21 @@ describe('harita kaydı stok konumlarını aynı işlemde eşler (gerçek Postgr
     assert.ok(r.govde.koduDegisenler.every((d) => d.eskiKod.startsWith(yeni) && d.yeniKod.startsWith(son)));
   });
 
-  test('depo olmayan bölümün gözü konum olmaz; fabrika planı kaydı da eşler', async () => {
+  test('4604: depodan çıkarılmış bölümün deposu harita kaydında yeniden açılır, gözleri konum olur; fabrika planı kaydı da eşler', async () => {
     const d = await salonKur();
     const ilk = await iste<KayitCevabi>('POST', `/atolye/salonlar/${d.id}/yerlesim-kaydet`, yerlesim(d, { raflar: [raf(rafKodu())] }));
     assert.equal(ilk.durum, 200, JSON.stringify(ilk.govde));
-    const cikar = await iste('POST', `/stok/harita-bolumleri/${d.id}/depo`, { depo: false });
-    assert.equal(cikar.durum, 200, JSON.stringify(cikar.govde));
+    assert.equal(await gozKonumu(d.id), 4);
+    // Eski "Depodan çıkar" sonucu: depo kaydı pasif, konumları kapalı.
+    await o().sahip.sorgu('UPDATE stok_konum SET aktif = false WHERE depo_id = (SELECT id FROM stok_depo WHERE atolye_salon_id = $1)', [d.id]);
+    await o().sahip.sorgu('UPDATE stok_depo SET aktif = false WHERE atolye_salon_id = $1', [d.id]);
     assert.equal(await gozKonumu(d.id), 0);
     const kayitli = (await iste<KayitCevabi>('GET', `/atolye/salonlar/${d.id}`)).govde;
     const c = await iste<KayitCevabi>('POST', `/atolye/salonlar/${d.id}/yerlesim-kaydet`,
-      yerlesim({ ...d, surum: kayitli.salon.surum }, { raflar: [{ ...raf(rafKodu()), x: 20, z: 12 }] }));
+      yerlesim({ ...d, surum: kayitli.salon.surum }, { raflar: [{ ...raf(kayitli.raflar[0]!.kod), id: kayitli.raflar[0]!.id }, { ...raf(rafKodu()), x: 20, z: 12 }] }));
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
-    assert.equal(await gozKonumu(d.id), 0);
+    assert.equal((await o().vt.tek<{ aktif: boolean }>('SELECT aktif FROM stok_depo WHERE atolye_salon_id = $1', [d.id]))?.aktif, true);
+    assert.equal(await gozKonumu(d.id), 8, 'eski raf gözleri yeniden açılır, yeni raf gözleri eklenir');
 
     const s = await salonKur();
     const f = (await iste<FabrikaKayitCevabi>('GET', '/atolye/fabrika')).govde;

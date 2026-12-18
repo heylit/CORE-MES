@@ -2591,7 +2591,7 @@ describe('stok (gerçek PostgreSQL)', () => {
     assert.equal((await ozet('depo')).acikIstek, once.acikIstek);
   });
 
-  test('Fabrika Haritası eşlemesi (#686, #711): yalnız depo seçilen bölümün gözü ve stok alanı konum olur; adres değişince kod izler, silinen göz kapanır; stoklu bölüm depodan çıkmaz', async () => {
+  test('Fabrika Haritası eşlemesi (#686, #711, 4604): bölüm deposu kendiliğinden açılır, gözü ve stok alanı konum olur; adres değişince kod izler, silinen göz kapanır', async () => {
     const vt = o().vt;
     const salon = await vt.tek<{ id: number }>(
       "INSERT INTO atolye_salon (kod, ad, genislik, derinlik, hucre_boyu, kaydeden_kisi_id) VALUES ('HB-1', 'Harita bölümü', 20, 20, 4, $1) RETURNING id", [kisiler.get('yonetici')]);
@@ -2605,15 +2605,13 @@ describe('stok (gerçek PostgreSQL)', () => {
     await alan('yuruyus_yolu', 'Stoka ilgisiz yol');
 
     assert.equal((await istek('kalite', 'POST', '/stok/konumlar/haritadan-esle')).durum, 403);
-    // Depo seçilmemiş bölüm (üretim salonu gibi) eşlenmez; özette depo kodu boş görünür.
-    assert.deepEqual((await mudur('POST', '/stok/konumlar/haritadan-esle')).govde, { eklenen: 0, guncellenen: 0, kapatilan: 0, atlanan: [], koduDegisenler: [] });
+    // 4604: bölümün depo kaydı eşlemede kendiliğinden açılır (eski "Depo yap" kalktı); gözleri ve stok alanı konum olur.
     const ozet = await mudur<HaritaOzetiCevabi>('GET', '/stok/harita-ozeti');
     haritaOzetiCevabi.parse(ozet.govde);
     assert.deepEqual(ozet.govde.bolumler.find((b) => b.salonId === salon!.id), { salonId: salon!.id, kod: 'HB-1', gozSayisi: 2, depoKod: null });
-    assert.equal((await istek('kalite', 'POST', `/stok/harita-bolumleri/${salon!.id}/depo`, { depo: true })).durum, 403);
-    const yap = await mudur<HaritaOzetiCevabi>('POST', `/stok/harita-bolumleri/${salon!.id}/depo`, { depo: true });
+    const yap = await mudur<HaritaEslemeCevabi>('POST', '/stok/konumlar/haritadan-esle');
     assert.equal(yap.durum, 200, JSON.stringify(yap.govde));
-    assert.equal(yap.govde.bolumler.find((b) => b.salonId === salon!.id)?.depoKod, 'HB1');
+    assert.equal((await mudur<HaritaOzetiCevabi>('GET', '/stok/harita-ozeti')).govde.bolumler.find((b) => b.salonId === salon!.id)?.depoKod, 'HB1');
     const konumlar = () => vt.sorgu<{ kod: string; tur: string; aktif: boolean; depoKod: string; alanId: number | null }>(
       `SELECT k.kod, k.tur, k.aktif, d.kod AS "depoKod", k.atolye_alan_id AS "alanId" FROM stok_konum k JOIN stok_depo d ON d.id = k.depo_id
         WHERE d.atolye_salon_id = $1 ORDER BY k.kod`, [salon!.id]);
@@ -2737,14 +2735,6 @@ describe('stok (gerçek PostgreSQL)', () => {
     await vt.sorgu('DELETE FROM atolye_goz WHERE id = $1', [yeniGoz]);
     assert.equal((await mudur<HaritaEslemeCevabi>('POST', '/stok/konumlar/haritadan-esle')).govde.kapatilan, 1);
 
-    // Stoklu bölüm depodan çıkmaz; stok taşınınca çıkar, konumları kapanır, bağsız konum listesine düşmez.
-    assert.equal((await mudur('POST', `/stok/harita-bolumleri/${salon!.id}/depo`, { depo: false })).durum, 409);
-    assert.equal((await depo('POST', '/stok/tasima', { malzemeId: m, kaynakKonumId: ilkGoz!.id, hedefKonumId: await konumId('KABUL'), miktar: '2' })).durum, 200);
-    const cikar = await mudur<HaritaOzetiCevabi>('POST', `/stok/harita-bolumleri/${salon!.id}/depo`, { depo: false });
-    assert.equal(cikar.durum, 200, JSON.stringify(cikar.govde));
-    assert.equal(cikar.govde.bolumler.find((b) => b.salonId === salon!.id)?.depoKod, null);
-    assert.deepEqual((await konumlar()).filter((k) => k.aktif), []);
-
     const depoId = (await vt.tek<{ id: number }>('SELECT id FROM stok_depo WHERE atolye_salon_id = $1', [salon!.id]))!.id;
     const goz = (await vt.tek<{ id: number }>('SELECT id FROM atolye_goz WHERE raf_id = $1', [raf!.id]))!.id;
     await assert.rejects(vt.sorgu("INSERT INTO stok_konum (depo_id, kod, tur, atolye_goz_id) VALUES ($1, 'YANLIS-1', 'kabul', $2)", [depoId, goz]), /stok_konum_tur_alanlari/);
@@ -2776,7 +2766,7 @@ describe('stok (gerçek PostgreSQL)', () => {
     assert.equal(Number(await vt.tx((db) => sorgular.statuToplami(db, m, null))), 1);
   });
 
-  test('#1304 harita alan türü: hurda ve ara alan depo olmayan bölümde ANA depoya konum olur, tür değişince izler; DEP-62 elle konumun türü yalnız boşken değişir', async () => {
+  test('#1304 harita alan türü: hurda ve ara alan bölümün kendiliğinden açılan deposunda konum olur (4604), tür değişince izler; DEP-62 elle konumun türü yalnız boşken değişir', async () => {
     const vt = o().vt;
     const salon = await vt.tek<{ id: number }>(
       "INSERT INTO atolye_salon (kod, ad, genislik, derinlik, hucre_boyu, fabrika_x, fabrika_z, kaydeden_kisi_id) VALUES ('UR-9', 'Üretim', 20, 20, 4, 300, 300, $1) RETURNING id", [kisiler.get('yonetici')]);
@@ -2785,7 +2775,7 @@ describe('stok (gerçek PostgreSQL)', () => {
     assert.deepEqual((await mudur('POST', '/stok/konumlar/haritadan-esle')).govde, { eklenen: 2, guncellenen: 0, kapatilan: 0, atlanan: [], koduDegisenler: [] });
     const alanKonumu = (alanId: number) => vt.tek<{ id: number; tur: string; aktif: boolean; depoKod: string }>(
       'SELECT k.id, k.tur, k.aktif, d.kod AS "depoKod" FROM stok_konum k JOIN stok_depo d ON d.id = k.depo_id WHERE k.atolye_alan_id = $1', [alanId]);
-    assert.deepEqual(await alanKonumu(hurda!.id), { id: (await alanKonumu(hurda!.id))!.id, tur: 'hurda', aktif: true, depoKod: 'ANA' });
+    assert.deepEqual(await alanKonumu(hurda!.id), { id: (await alanKonumu(hurda!.id))!.id, tur: 'hurda', aktif: true, depoKod: `BOLUM${salon!.id}` });
     assert.equal((await alanKonumu(bekleme!.id))?.tur, 'ara_alan');
 
     // Hurdadaki stok kullanılabilir sayılmaz ve çıkış önerisine girmez.
@@ -2841,7 +2831,8 @@ describe('stok (gerçek PostgreSQL)', () => {
     const d = await rafAcHarita(depoSalon, 'D7');
     const u = await rafAcHarita(uretimSalon, 'U7');
     const alan = (await vt.tek<{ id: number }>("INSERT INTO atolye_alan (salon_id, tur, ad, x, z, donus, genislik, derinlik) VALUES ($1, 'bolge', 'Deneme bölge', 15, 15, 0, 2, 2) RETURNING id", [depoSalon]))!.id;
-    assert.equal((await mudur('POST', `/stok/harita-bolumleri/${depoSalon}/depo`, { depo: true })).durum, 200);
+    // 4604'ten beri gözü olan her bölüm eşlemede depo olur; burada yalnız depoSalon'un deposu var (geçiş işi koşmadan önceki durum).
+    await o().sahip.sorgu("INSERT INTO stok_depo (kod, ad, atolye_salon_id) VALUES ('DB1', 'DB-1', $1)", [depoSalon]);
     const surum = async (id: number) => (await vt.tek<{ surum: number }>('SELECT surum FROM atolye_salon WHERE id = $1', [id]))!.surum;
     const raf = (id: number | null, kod: string, x: number) => ({
       id, kod, ad: 'Deneme rafı', tur: 'palet', bolmeSayisi: 1, katSayisi: 1, gozSayisi: 1, bolmeGenisligi: 2, derinlik: 1, yukseklik: 2, x, z: 5, donus: 0, aktif: true,
@@ -2857,14 +2848,19 @@ describe('stok (gerçek PostgreSQL)', () => {
     // Ret: eski sürüm, yetkisiz kişi, depo olmayan bölüm, başka bölümün rafını depoya çekmek.
     assert.equal((await mudur('POST', `/stok/depo-bolumleri/${depoSalon}/raflari-kaydet`, { surum: once, raflar: [raf(d.r, 'D7', 5)] })).durum, 409);
     assert.equal((await istek('kalite', 'POST', `/stok/depo-bolumleri/${depoSalon}/raflari-kaydet`, { surum: once + 1, raflar: [] })).durum, 403);
-    const disari = await mudur<Hata>('POST', `/stok/depo-bolumleri/${uretimSalon}/raflari-kaydet`, { surum: await surum(uretimSalon), raflar: [raf(u.r, 'U7', 5), raf(null, 'U8', 10)] });
+    // 4604: depo kaydı yalnız gözü ya da stok alanı olmayan (boş) bölümde yoktur; raflı bölüm ilk harita kaydında depo olur.
+    const bosSalon = await salonAc('BB-1', 300);
+    const disari = await mudur<Hata>('POST', `/stok/depo-bolumleri/${bosSalon}/raflari-kaydet`, { surum: await surum(bosSalon), raflar: [raf(null, 'B8', 10)] });
     assert.equal(disari.durum, 403);
     assert.match(disari.govde.mesaj, /stok deposu değil/);
     const cekme = await mudur('POST', `/stok/depo-bolumleri/${depoSalon}/raflari-kaydet`, { surum: once + 1, raflar: [raf(d.r, 'D7', 5), raf(null, 'D8', 10), raf(u.r, 'U7', 15)] });
     assert.ok(cekme.durum >= 400 && cekme.durum < 500, JSON.stringify(cekme.govde));
     assert.equal((await vt.tek<{ salonId: number }>('SELECT salon_id AS "salonId" FROM atolye_raf WHERE id = $1', [u.r]))!.salonId, uretimSalon);
 
-    // Göz kalemi: depo gözüne yazılır ve silinir; depo olmayan bölümün gözü ve kalemi 403; yetkisiz 403.
+    // 4604: depo bölümünün harita kaydı eşlemeyi koşturur; raflı üretim bölümü de depo olur (Risk notu: stok.harita-yaz onun rafını da yazar).
+    assert.equal((await vt.tek<{ aktif: boolean }>('SELECT aktif FROM stok_depo WHERE atolye_salon_id = $1', [uretimSalon]))?.aktif, true);
+    // Göz kalemi: depo gözüne yazılır ve silinir; depo kaydı olmayan (geçiş öncesi) bölümün gözü ve kalemi 403; yetkisiz 403.
+    await o().sahip.sorgu('UPDATE stok_depo SET aktif = false WHERE atolye_salon_id = $1', [uretimSalon]);
     const kalem = { gozId: d.g, kod: 'DENEME-K1', ad: 'Deneme kalem', doluluk: 40 };
     const k = await mudur<{ id: number; adres: string }>('POST', '/stok/depo-goz-kalemleri/yaz', kalem);
     assert.equal(k.durum, 200, JSON.stringify(k.govde));
@@ -2894,7 +2890,7 @@ describe('stok (gerçek PostgreSQL)', () => {
     const z = await depo<ZeminCevabi>('GET', '/stok/zemin');
     zeminCevabi.parse(z.govde);
     const b = z.govde.bolumler.find((x) => x.salonId === salon!.id)!;
-    assert.deepEqual([b.kod, b.sutunlar, b.satirlar, b.depoKod], ['ZM-1', ['A', 'B', 'C'], ['1', '2'], null]);
+    assert.deepEqual([b.kod, b.sutunlar, b.satirlar, b.depoKod], ['ZM-1', ['A', 'B', 'C'], ['1', '2'], `BOLUM${salon!.id}`]);
     assert.deepEqual(b.nesneler, [{ tur: 'alan', id: hurda!.id, kod: null, ad: 'Hurda kasası', altTur: 'hurda', hucre: 'B2', kapsam: { sutun0: 1, sutun1: 1, satir0: 1, satir1: 1 } }]);
     assert.deepEqual(b.konumlar.map((k) => [k.id, k.tur, k.hucre, k.aralik, k.satirSayisi]), [[konum, 'hurda', 'B2', 'B2', 1]]);
 

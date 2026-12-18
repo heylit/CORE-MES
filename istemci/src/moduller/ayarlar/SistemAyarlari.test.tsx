@@ -408,6 +408,18 @@ describe('Sistem Ayarları: modüllerin ayar ekranları', () => {
     expect(screen.queryByRole('switch', { name: PDKS.baslik })).toBeNull();
   });
 
+  it("4604: modülün 'logo' anahtarlı bağlantı ekranı (bölüm Logo ambarları) Logo alt sekmesinde Logo ayarlarının altında açılır; ayrı sekme açmaz", async () => {
+    const Ambarlar = () => <p>Bölüm ambar ekranı</p>;
+    sunucuKur({ liste: () => json(200, { ayarlar: [] } satisfies AyarlarCevabi) });
+    ac([{ anahtar: 'logo', baslik: 'Bölüm Logo ambarları', simge: 'layers', sira: 31, islem: 'stok.tanim', bolum: 'baglanti', ekran: Ambarlar }], ['stok.tanim'], 'Genel');
+    fireEvent.click(screen.getByRole('tab', { name: 'Bağlantılar' }));
+    const altSekmeler = within(screen.getByRole('tablist', { name: 'Bağlantılar' }));
+    expect(altSekmeler.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Logo', 'SmartES']);
+    expect(await screen.findByText('Bölüm ambar ekranı')).toBeTruthy();
+    fireEvent.click(altSekmeler.getByRole('tab', { name: 'SmartES' }));
+    expect(screen.queryByText('Bölüm ambar ekranı')).toBeNull();
+  });
+
   it('kart okuyucu ekranını göremeyen kişi PDKS ayarını Genel sekmesinde bulur', async () => {
     const PDKS: Ayar = { anahtar: 'nizamiye.pdks-cihaz-girisi', baslik: 'Deneme kart okuyucu kaydı', aciklama: 'A', tur: 'boolean', deger: false };
     sunucuKur({ liste: () => json(200, { ayarlar: [PDKS] } satisfies AyarlarCevabi) });

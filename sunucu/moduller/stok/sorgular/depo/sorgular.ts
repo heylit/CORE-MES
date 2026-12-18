@@ -5,7 +5,7 @@ import type { SiralamaTanimi } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import { basDeseni } from '#paylasilan/kayit-aramasi.ts';
 import type { KaliteDurumu, KonumTuru, MalKabulBelgeTuru, YapilanIs } from '#paylasilan/sozlesme/stok.ts';
-import { S, icinde } from '../ortak/sorgular.ts';
+import { S, etkinAmbarSql, icinde } from '../ortak/sorgular.ts';
 
 // ---- Satır tipleri ----------------------------------------------------------------------------------------------
 export interface DepoSatiri { id: number; kod: string; ad: string; logoAmbarNo: number | null }
@@ -50,13 +50,17 @@ export const depolar = (db: Db): Promise<DepoSatiri[]> =>
   db.sorgu('SELECT id, kod, ad, logo_ambar_no AS "logoAmbarNo" FROM stok_depo WHERE aktif ORDER BY kod, id');
 // 3201: Logo ambarıyla eşlenmiş her aktif depoda malzemenin miktarı (bütün konumların toplamı); bakiyesi olmayan eşli depo 0 değil null döner.
 export interface LogoEsliDepoMiktari { depoKod: string; depoAd: string; logoAmbarNo: number; miktar: string | null }
+// 4604: ambarı atanmamış bölüm deposu ANA'nın ambarında sayılır; aynı ambarın ilk satırı ambarı kendisinde tanımlı depodur (adı o görünür).
 export const logoEsliDepoMiktarlari = (db: Db, malzemeId: number): Promise<LogoEsliDepoMiktari[]> =>
   db.sorgu(
-    `SELECT d.kod AS "depoKod", d.ad AS "depoAd", d.logo_ambar_no AS "logoAmbarNo",
+    `SELECT d.kod AS "depoKod", d.ad AS "depoAd", ${etkinAmbarSql('d')} AS "logoAmbarNo",
             (SELECT sum(b.miktar)::text FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE k.depo_id = d.id AND b.malzeme_id = $1) AS miktar
-       FROM stok_depo d WHERE d.aktif AND d.logo_ambar_no IS NOT NULL ORDER BY d.logo_ambar_no, d.kod`,
+       FROM stok_depo d WHERE d.aktif AND ${etkinAmbarSql('d')} IS NOT NULL ORDER BY 3, d.logo_ambar_no IS NULL, d.kod`,
     [malzemeId],
   );
+// Açılış Logo farkı: deponun etkin ambarı (kendi ambarı, yoksa ANA'nınki).
+export const etkinAmbarNo = async (db: Db, depoId: number): Promise<number | null> =>
+  (await db.tek<{ no: number | null }>(`SELECT ${etkinAmbarSql('d')} AS no FROM stok_depo d WHERE d.id = $1`, [depoId]))?.no ?? null;
 export const depoKimligi = async (db: Db, kod: string): Promise<number | null> =>
   (await db.tek<{ id: number }>('SELECT id FROM stok_depo WHERE kod = $1', [kod]))?.id ?? null;
 export const depoVarMi = async (db: Db, id: number): Promise<boolean> =>
@@ -105,12 +109,19 @@ export const haritaDepolari = (db: Db): Promise<{ id: number; kod: string; salon
   db.sorgu('SELECT id, kod, atolye_salon_id AS "salonId", aktif FROM stok_depo ORDER BY id');
 export const depoAktifligi = (db: Db, id: number, aktif: boolean): Promise<unknown[]> =>
   db.sorgu('UPDATE stok_depo SET aktif = $2, surum = surum + 1 WHERE id = $1 AND aktif <> $2 RETURNING id', [id, aktif]);
-// Depodan çıkarma engeli: bakiyesi olan ya da sabit (KABUL, URETIM) konum.
-export const depoDoluMu = async (db: Db, depoId: number): Promise<{ bakiye: number; sabit: number }> =>
-  (await db.tek<{ bakiye: number; sabit: number }>(`SELECT (SELECT count(*)::int FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE k.depo_id = $1) AS bakiye,
-     (SELECT count(*)::int FROM stok_konum WHERE depo_id = $1 AND kod IN ('KABUL', 'URETIM')) AS sabit`, [depoId]))!;
-export const depoKonumlariniKapat = (db: Db, depoId: number): Promise<unknown[]> =>
-  db.sorgu('UPDATE stok_konum SET aktif = false, surum = surum + 1 WHERE depo_id = $1 AND aktif RETURNING id', [depoId]);
+// 4604: bölümün Logo ambarı. Ambar değişince bakiye ve geçmiş ambar fişlerinin satırları yeni ambarla okunur (fiş satırı bugünkü tanımdan).
+export const depoAmbari = (db: Db, id: number): Promise<{ kod: string; logoAmbarNo: number | null; aktif: boolean } | null> =>
+  db.tek('SELECT kod, logo_ambar_no AS "logoAmbarNo", aktif FROM stok_depo WHERE id = $1 FOR UPDATE', [id]);
+export const depoAmbariYaz = (db: Db, id: number, ambarNo: number | null): Promise<unknown[]> =>
+  db.sorgu('UPDATE stok_depo SET logo_ambar_no = $2, surum = surum + 1 WHERE id = $1 RETURNING id', [id, ambarNo]);
+// Ambarı değişince Logo karşılığı değişen bakiye satırları: deponun kendisi; ANA ise ambarı atanmamış bölüm depoları da (etkin ambar).
+export const ambariDegisecekBakiye = async (db: Db, id: number): Promise<number> =>
+  (await db.tek<{ n: number }>(`SELECT count(*)::int AS n FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id JOIN stok_depo d ON d.id = k.depo_id
+    WHERE d.id = $1 OR (d.logo_ambar_no IS NULL AND EXISTS (SELECT 1 FROM stok_depo a WHERE a.id = $1 AND a.kod = 'ANA'))`, [id]))!.n;
+export const depoAmbarFisiSayisi = async (db: Db, id: number): Promise<number> =>
+  (await db.tek<{ n: number }>(`SELECT count(DISTINCT l.fis_id)::int AS n FROM stok_malzeme_fisi_hareketi l JOIN stok_malzeme_fisi f ON f.id = l.fis_id AND f.tur = 'ambar'
+     JOIN stok_hareketi h ON h.id = l.hareket_id LEFT JOIN stok_konum kk ON kk.id = h.kaynak_konum_id LEFT JOIN stok_konum hk ON hk.id = h.hedef_konum_id
+    WHERE kk.depo_id = $1 OR hk.depo_id = $1`, [id]))!.n;
 export const haritaDeposuAc = async (db: Db, d: { salonId: number; kod: string; ad: string }): Promise<number> =>
   (await db.tek<{ id: number }>('INSERT INTO stok_depo (kod, ad, atolye_salon_id) VALUES ($1, $2, $3) RETURNING id', [d.kod, d.ad, d.salonId]))!.id;
 // Haritaya bağlı ya da haritadan açılıp bağı boşalmış (raf gözü, stok rafı yok) konumlar.

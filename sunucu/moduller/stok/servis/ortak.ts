@@ -72,6 +72,7 @@ const ESLEME: KisitEslemesi = {
   stok_bakiye_malzeme_var: { ileti: 'Malzeme kartı bulunamadı.', alan: 'malzemeId' },
   stok_malzeme_ayari_malzeme_var: { ileti: 'Malzeme kartı bulunamadı.', alan: 'malzemeId' },
   stok_mal_kabul_tek_duzeltme: 'Bu belge az önce düzeltildi.',
+  stok_depo_logo_ambar_tek: { ileti: 'Bu Logo ambarı başka bir bölüme atanmış.', alan: 'ambarNo' },
   stok_raf_zemin_tek_kat: { ileti: 'Zemin istif alanı tek katlıdır.', alan: 'katSayisi' },
   stok_mal_kabul_satiri_siparis_satiri_var: { ileti: 'Sipariş satırı bulunamadı.', alan: 'siparisSatirId' },
 };

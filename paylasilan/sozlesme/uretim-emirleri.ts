@@ -970,6 +970,9 @@ export const isEmriSemasi = z.object({
   // 4219 D2: adımın sayımı SmartES'ten gelir (anahtar açık, makinesi SmartES'te); geçmiş giriş bu adımda durur. Yalnız bekleyen adımda
   // hesaplanır. İsteğe bağlı: sunucu her zaman yazar.
   smartesSahibi: z.boolean().optional(),
+  // 4607 a: SmartES emrinde adım SmartES satırına bağlı (sayımı SmartES'ten gelir, CORE'da salt okunur); bağsız adım CORE'da sayılır.
+  // İsteğe bağlı: sunucu her zaman yazar.
+  smartesBagli: z.boolean().optional(),
   // 3455-1: adım terminalde değil geçmiş girişle bitti. Girilmeyen tarih ve operatör null (iş emrinin zamanı emrin genel aralığından
   // dolmuştur); geri alınan giriş görünmez. İsteğe bağlı: sunucu her zaman yazar.
   gecmisGiris: z.object({

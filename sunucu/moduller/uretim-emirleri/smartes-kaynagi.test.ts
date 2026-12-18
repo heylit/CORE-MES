@@ -9,6 +9,7 @@ import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
 import { emirBaslat, emirOnceligiYaz, emirPlanBilgisiYaz, emirSayim } from './disari.ts';
 import { elleHareketGir } from './elle-hareket.ts';
 import { gecmisGir } from './gecmis-giris.ts';
+import { adimliAyrinti } from './is-emri-servis.ts';
 import { SMARTES_EMRI_ILETISI, smartesYazariyla } from './smartes-kaynagi.ts';
 import { adimaSmartesBagla, smartesKilitliMi } from './sorgular.ts';
 
@@ -251,6 +252,14 @@ describe('uretim-emirleri SmartES kaynağı kilidi (4531 D3a, gerçek PostgreSQL
     assert.equal(await bagla(kayitli.core), false, 'yalnız üretim kaydı almış (durum bekliyor)');
     const temiz = await karmaEmri(true);
     assert.equal(await bagla(temiz.core), true, 'dokunulmamış');
+  });
+
+  test('4607 D2c: adımlı emir ayrıntısı SmartES emrinde adımın SmartES satırına bağlı olup olmadığını taşır; CORE emrinde hepsi bağsız', async () => {
+    const { id, smartes, core } = await karmaEmri(true);
+    const bagli = async (emirId: number) => new Map((await vt().tx((db) => adimliAyrinti(db, emirId))).isEmirleri.map((i) => [i.id, i.smartesBagli]));
+    assert.deepEqual(await bagli(id), new Map([[smartes, true], [core, false]]));
+    const coreEmri = await vt().tx(async (db) => { const e = await emirEkle(db, null); await adimEkle(db, e, 1); return e; });
+    assert.deepEqual([...(await bagli(coreEmri)).values()], [false]);
   });
 
   test('elle hareket ve geçmiş giriş SmartES emrinde nedeniyle 409 döner; hareket ve sayım yazılmaz', async () => {

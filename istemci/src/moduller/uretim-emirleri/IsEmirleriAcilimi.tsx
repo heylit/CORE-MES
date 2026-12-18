@@ -28,6 +28,10 @@ export function IsEmirleriAcilimi({ emirId, emirNo }: { emirId: number; emirNo: 
     { anahtar: 'no', baslik: 'İş emri no', mono: true, kirilmaz: true, hucre: (i) => isEmriNumarasi(emirNo, i.opNo) },
     { anahtar: 'op', baslik: 'Op', mono: true, hizala: 'sag', kartta: true, hucre: (i) => i.opNo },
     { anahtar: 'operasyon', baslik: 'Operasyon', kartta: true, hucre: (i) => `${i.tip.kod} ${i.ad}` },
+    // 4607 a: SmartES emrinde adımın sayımı SmartES'ten mi CORE terminalinden mi gelir; dar ekranda ilk görünenler arasında kalsın diye Op'un yanında.
+    ...(kilitli ? [{ anahtar: 'sayim', baslik: 'Sayım', kartta: true, hucre: (i: IsEmri) => (i.smartesBagli === true
+      ? <span title="Sayım SmartES'ten gelir"><Rozet ton="bilgi" gorunum="cizgi">SmartES</Rozet></span>
+      : <span title="Sayım CORE terminalinden girilir"><Rozet ton="tamam" gorunum="cizgi">CORE</Rozet></span>) }] : []),
     { anahtar: 'kaynak', baslik: 'Makine / kişi', kartta: true, hucre: (i) => (i.kaynak === null ? null : (
       <span className="tc-ie-kaynaklar">
         <span>{i.kaynak.ad}</span>

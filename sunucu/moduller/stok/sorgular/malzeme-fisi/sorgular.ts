@@ -4,7 +4,7 @@ import { siralamaSql } from '#cekirdek/liste.ts';
 import type { SiralamaTanimi } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { KaliteDurumu, MalzemeFisiTuru } from '#paylasilan/sozlesme/stok.ts';
-import { FIS_DEGISTI, HAREKET_BAGLARI, HAREKET_SECIMI, MAL_KABUL_SECIMI } from '../ortak/sorgular.ts';
+import { FIS_DEGISTI, HAREKET_BAGLARI, HAREKET_SECIMI, MAL_KABUL_SECIMI, etkinAmbarSql } from '../ortak/sorgular.ts';
 import type { HareketHam, MalKabulHam } from '../depo/sorgular.ts';
 
 // Emir açılınca üç fiş boş açılır (294 c); varsa dokunulmaz.
@@ -115,7 +115,7 @@ export const degisenMalzemeFisleri = (db: Db, a: { zaman: string | null; id: num
 export interface MalzemeFisiSatirHam { fisId: number; malzemeId: number; kaynakAmbarNo: number | null; hedefAmbarNo: number | null; miktar: string }
 export const malzemeFisiSatirlari = (db: Db, fisIdler: readonly number[]): Promise<MalzemeFisiSatirHam[]> => db.sorgu(
   `SELECT l.fis_id AS "fisId", a.malzeme_id AS "malzemeId",
-     CASE WHEN f.tur = 'ambar' THEN kd.logo_ambar_no END AS "kaynakAmbarNo", CASE WHEN f.tur = 'ambar' THEN hd.logo_ambar_no END AS "hedefAmbarNo",
+     CASE WHEN f.tur = 'ambar' THEN ${etkinAmbarSql('kd')} END AS "kaynakAmbarNo", CASE WHEN f.tur = 'ambar' THEN ${etkinAmbarSql('hd')} END AS "hedefAmbarNo",
      sum(CASE WHEN h.tur = 'geri_alma' THEN -h.miktar ELSE h.miktar END)::text AS miktar
    FROM stok_malzeme_fisi_hareketi l
    JOIN stok_malzeme_fisi f ON f.id = l.fis_id
