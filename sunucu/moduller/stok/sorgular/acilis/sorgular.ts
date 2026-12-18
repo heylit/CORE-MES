@@ -304,9 +304,10 @@ export const acilisIptalEngelleri = (db: Db, sayimId: number): Promise<AcilisIpt
           AND b.statu_id IS NULL AND b.kalite_durumu = 'serbest'
     WHERE COALESCE(b.miktar, 0) < y.toplam
     ORDER BY k.kod, y.lot_no, y.id`, [sayimId]);
-export interface AcilisIptalSayilariHam { yazildi: number; bekliyor: number; tekrar: number }
+export interface AcilisIptalSayilariHam { yazildi: number; bekliyor: number; tekrar: number; lotsuz: number }
 export const acilisIptalSayilari = async (db: Db, sayimId: number): Promise<AcilisIptalSayilariHam> => (await db.tek<AcilisIptalSayilariHam>(
   `SELECT count(*) FILTER (WHERE durum = 'yazildi')::int AS yazildi, count(*) FILTER (WHERE durum = 'bekliyor')::int AS bekliyor,
+          count(*) FILTER (WHERE durum = 'yazildi' AND lot_no IS NULL)::int AS lotsuz,
           (SELECT count(*)::int FROM stok_acilis_tekrar t JOIN stok_acilis_satiri x ON x.id = t.satir_id WHERE x.sayim_id = $1 AND t.durum IN ('bekliyor', 'karar')) AS tekrar
      FROM stok_acilis_satiri WHERE sayim_id = $1`, [sayimId]))!;
 // Paletin tekrar sayım fark hareketleri (yeniden eskiye): palet geri alınırken önce farklar, sonra giriş çevrilir.

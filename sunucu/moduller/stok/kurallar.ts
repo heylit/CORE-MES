@@ -2095,7 +2095,7 @@ export const ACILIS_IPTAL_OTURUM_KAPALI = 'Bu açılış sayımı bitti; satır 
 // 4614 madde 6: iptal edilmiş sayım hiçbir yazım almaz; bitmiş sayım iptal edilmez (sıfırlama hareketleri yazıldı, düzeltme sayımla).
 export const ACILIS_OTURUM_IPTAL = 'Bu açılış sayımı iptal edildi; yazım yapılmaz.';
 export const ACILIS_IPTAL_BITMIS = 'Bitmiş açılış sayımı iptal edilmez; düzeltme sayımla yapılır.';
-export const ACILIS_IPTAL_DEGISTI = 'Sayım bu sırada değişti (yeni palet yazıldı); iptali yeniden deneyin.';
+export const ACILIS_IPTAL_DEGISTI = 'Sayım ya da lotları bu sırada değişti; iptali yeniden deneyin.';
 export const ACILIS_IPTAL_DURDU = 'Bazı paletlerin lotu sayımdan sonra taşındı, kullanıldı ya da ayrıldı; iptal durdu. Listedeki lotları gözüne geri getirin ya da sayımı bitirin.';
 // Paletin geri alınamama nedeni (Durdur: ters hareket eksiye düşürür ya da başka yerin stoğunu siler). Yalnız stoğa yazılmış palet sınanır.
 export function acilisIptalEngelNedeni(a: { ayrilmis: boolean; gozdeYetmez: boolean }): string | null {

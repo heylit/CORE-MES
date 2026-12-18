@@ -1,5 +1,5 @@
 import { type Db, kayitNoktasi } from '#cekirdek/db.ts';
-import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
+import { bulunamadi, cakisma, dogrulama, UygulamaHatasi } from '#cekirdek/hata.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import {
   ACILIS_SATIR_SINIRI, type AcilisOturumu, type AcilisSatirCevabi, type AcilisSatiri, type AcilisSatirKomutu, type AcilisSayimiCevabi, type AcilisSayimlariCevabi,
@@ -321,7 +321,7 @@ export async function acilisIptalOzeti(db: Db, sayimId: number): Promise<AcilisI
   const n = await sorgular.acilisIptalSayilari(db, sayimId);
   return {
     oturum: await oturumCevabi(db, o), geriAlinacak: o.durum === 'acik' ? n.yazildi : 0, kapanacak: o.durum === 'acik' ? n.bekliyor : 0,
-    tekrar: o.durum === 'acik' ? n.tekrar : 0, engeller: o.durum === 'acik' ? await iptalEngelleri(db, sayimId) : [],
+    tekrar: o.durum === 'acik' ? n.tekrar : 0, engeller: o.durum === 'acik' ? await iptalEngelleri(db, sayimId) : [], lotsuzPalet: o.durum === 'acik' ? n.lotsuz : 0,
   };
 }
 
@@ -347,7 +347,12 @@ export async function acilisSayimiIptal(db: Db, k: Kullanici, sayimId: number): 
     const aciklama = `Açılış sayımı iptal: ${acilisYerAdi(o)}`.slice(0, 200);
     for (const x of [...satirlar].reverse()) {
       if (x.durum === 'yazildi') geriAlinan += 1; else kapanan += 1;
-      await paletiGeriAl(db, k.id, x, aciklama);
+      // Engel denetiminden sonra kart kilidi almayan bir taşıma ya da çıkış lotu düşürdüyse ters hareket eksiye iner: iptal bütünüyle geri
+      // döner ve "yeniden deneyin" der (eksi onayı sorusu iptalde anlamsızdır; Risk D2 not 2).
+      try { await paletiGeriAl(db, k.id, x, aciklama); } catch (h) {
+        if (h instanceof UygulamaHatasi && h.kod === 'ONAY_GEREKLI') throw cakisma(ACILIS_IPTAL_DEGISTI);
+        throw h;
+      }
     }
     if (!(await sorgular.acilisSayimiIptalEt(db, { id: o.id, kisiId: k.id }))) throw cakisma('Açılış sayımı bu sırada değişti; yeniden deneyin.');
   });

@@ -423,6 +423,7 @@ function SayimiIptal({ oturum, kapat }: { oturum: AcilisOturumu; kapat: () => vo
             <SayiKarti baslik="Kapanacak tekrar sayım" simge="rotate" sayi={o.tekrar} />
           </OzetSeridi>
           {o.geriAlinacak + o.kapanacak > 0 && <p className="tc-stok-alt">Basılmış etiketler geçersiz olur; paletlerden sökün.</p>}
+          {o.lotsuzPalet > 0 && <p className="tc-stok-alt">{o.lotsuzPalet} lotsuz (demirbaş) palet gözdeki lotsuz stoktan düşülür.</p>}
           {engelli && (
             <>
               <p role="alert">{o.engeller.length} paletin lotu sayımdan sonra taşındı, kullanıldı ya da kartı ayrıldı; iptal edilemez. Lotu gözüne geri getirin ya da sayımı bitirin.</p>

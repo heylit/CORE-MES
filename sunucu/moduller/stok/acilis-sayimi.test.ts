@@ -1024,7 +1024,7 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
     assert.equal((await istek('yonetici', 'POST', `/stok/acilis-sayimi-satirlari/${a.satir.id}/tekrar-say`)).durum, 200);
     assert.equal((await iptalEt(s.oturum.id, 'depo')).durum, 403, 'iptal sayım onaylayanın');
     const oz = await iptalOzeti(s.oturum.id);
-    assert.deepEqual([oz.geriAlinacak, oz.kapanacak, oz.tekrar, oz.engeller], [1, 1, 1, []]);
+    assert.deepEqual([oz.geriAlinacak, oz.kapanacak, oz.tekrar, oz.engeller, oz.lotsuzPalet], [1, 1, 1, [], 0]);
     const r = await iptalEt(s.oturum.id);
     assert.equal(r.durum, 200, JSON.stringify(r.govde));
     const c = acilisIptalCevabi.parse(r.govde);
@@ -1096,6 +1096,44 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
     assert.equal(r2.durum, 200, JSON.stringify(r2.govde));
     assert.equal(acilisIptalCevabi.parse(r2.govde).geriAlinan, 2);
     assert.deepEqual([...await gozBakiyesi(k.no, g.id), ...await gozBakiyesi(k.no, g2.id), ...await gozBakiyesi(k2.no, g2.id)], []);
+  });
+
+  test('4614 iptal Durdur (Test D2 t1): aynı gözde kaliteye geçen lot iptali durdurur, hiçbir şey yazılmaz', async () => {
+    const d = await depo();
+    const g = await d.goz();
+    const k = await kart();
+    const s = await ac(d.id);
+    const a = await yazOk(s.oturum.id, { konumId: g.id, malzemeId: k.no, miktar: '5' });
+    // Miktar aynı, yalnız kalite durumu şartlı: serbest bakiye yok.
+    await o().sahip.sorgu("UPDATE stok_bakiye SET kalite_durumu = 'sartli' WHERE malzeme_id = $1 AND konum_id = $2", [k.no, g.id]);
+    const oz = await iptalOzeti(s.oturum.id);
+    assert.deepEqual(oz.engeller.map((x) => [x.satirId, x.simdiki]), [[a.satir.id, '0']]);
+    const hareket = async () => (await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_hareketi WHERE malzeme_id = $1', [k.no]))!.n;
+    const once = await hareket();
+    assert.equal((await iptalEt(s.oturum.id)).durum, 409);
+    assert.equal(await hareket(), once);
+    assert.equal(acilisSayimiCevabi.parse((await istek('depo', 'GET', `/stok/acilis-sayimlari/${s.oturum.id}`)).govde).oturum.durum, 'acik');
+  });
+
+  test('4614 iptal yarışı (Risk D2 not 2): iptal ile aynı lottan çıkış aynı anda; iptal ya geçer ya 409, 500 olmaz, yarım kalmaz', async () => {
+    for (let i = 0; i < 3; i += 1) {
+      const d = await depo();
+      const g = await d.goz();
+      const k = await kart();
+      const s = await ac(d.id);
+      const a = await yazOk(s.oturum.id, { konumId: g.id, malzemeId: k.no, miktar: '5' });
+      const p = Number((await o().sahip.tek<{ id: string }>('SELECT id::text FROM stok_parti WHERE lot_no = $1', [a.satir.lotNo]))!.id);
+      const [r, c] = await Promise.all([
+        iptalEt(s.oturum.id),
+        istek('depo', 'POST', '/stok/cikis', { malzemeId: k.no, konumId: g.id, partiId: p, miktar: '2', cikisNedeni: 'fire', aciklama: null }),
+      ]);
+      assert.ok([200, 409].includes(r.durum), JSON.stringify(r));
+      assert.ok(c.durum < 500, JSON.stringify(c));
+      const hal = acilisSayimiCevabi.parse((await istek('depo', 'GET', `/stok/acilis-sayimlari/${s.oturum.id}`)).govde);
+      const bakiye = (await gozBakiyesi(k.no, g.id)).reduce((x, y) => x + y.miktar, 0);
+      if (r.durum === 200) assert.deepEqual([hal.oturum.durum, hal.satirlar[0]?.durum, bakiye], ['iptal', 'iptal', 0]);
+      else assert.deepEqual([hal.oturum.durum, hal.satirlar[0]?.durum, bakiye], ['acik', 'yazildi', c.durum === 200 ? 3 : 5]);
+    }
   });
 
   test('4614 iptal eşzamanlı: palet yazımı ve birleştirmeyle kilitlenmez; sonuç ya iptal ya yazım, ikisi yarım kalmaz', async () => {

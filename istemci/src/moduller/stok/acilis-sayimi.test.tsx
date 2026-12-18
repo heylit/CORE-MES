@@ -167,7 +167,7 @@ describe('açılış sayımı ekranı (4596 B)', () => {
     const istekler = sunucuKur(ONAYLAYAN, {
       'GET /stok/acilis-sayimlari': () => json(200, { oturumlar: [OTURUM] }),
       'GET /stok/acilis-sayimlari/3': () => json(200, { oturum: OTURUM, satirlar: SATIRLAR, baskiKipi: 'hemen' }),
-      'GET /stok/acilis-sayimlari/3/iptal-ozeti': () => json(200, { oturum: OTURUM, geriAlinacak: 1, kapanacak: 2, tekrar: 0, engeller }),
+      'GET /stok/acilis-sayimlari/3/iptal-ozeti': () => json(200, { oturum: OTURUM, geriAlinacak: 1, kapanacak: 2, tekrar: 0, engeller, lotsuzPalet: 0 }),
       'POST /stok/acilis-sayimlari/3/iptal': () => json(200, { oturum: { ...OTURUM, durum: 'iptal', iptalZamani: '2026-12-18T10:00:00Z', iptalEdenAd: 'Deneme' }, geriAlinan: 1, kapanan: 2, tekrar: 0 }),
     });
     ac('/stok/acilis-sayimi');

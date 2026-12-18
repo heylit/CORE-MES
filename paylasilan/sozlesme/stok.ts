@@ -2359,6 +2359,8 @@ export const acilisIptalEngeli = z.object({
 export type AcilisIptalEngeli = z.output<typeof acilisIptalEngeli>;
 export const acilisIptalOzetiCevabi = z.object({
   oturum: acilisOturumu, geriAlinacak: z.number().int(), kapanacak: z.number().int(), tekrar: z.number().int(), engeller: z.array(acilisIptalEngeli),
+  // Lotsuz (demirbaş) paletler gözdeki lotsuz stoktan düşer: palet taşındıysa aynı gözdeki başka lotsuz stok azalır (Risk D2 not 3).
+  lotsuzPalet: z.number().int(),
 });
 export type AcilisIptalOzetiCevabi = z.output<typeof acilisIptalOzetiCevabi>;
 export const acilisIptalCevabi = z.object({ oturum: acilisOturumu, geriAlinan: z.number().int(), kapanan: z.number().int(), tekrar: z.number().int() });
