@@ -30,6 +30,8 @@ type Ozellikler<S> = Omit<TabloOzellikleri<S>, 'kip' | 'izgara'> & {
   gizle?: (sutun: string) => void;
   // Ekran CSV'yi kendisi indiriyorsa (sunucudan bütün liste) araç çubuğunda ikinci CSV düğmesi çıkmaz.
   csvYok?: boolean;
+  // Kayıt listesi telefonda kart olur (Tablo 'kayit'); varsayılan her genişlikte yana kayan tablo.
+  kip?: 'kaydir' | 'kayit';
 };
 
 type SutunSuzgeci = Readonly<Record<string, string>>;
@@ -39,7 +41,7 @@ const TUMU: readonly HazirGorunum[] = [{ ad: 'Tümü', deger: null, etkin: true 
 const nesneMi = (d: unknown): d is Record<string, unknown> => typeof d === 'object' && d !== null && !Array.isArray(d);
 const metinKaydi = (d: unknown): d is SutunSuzgeci => nesneMi(d) && Object.values(d).every((v) => typeof v === 'string');
 
-export function StokIzgarasi<S>({ anahtar, gorunumler, sayfali = false, gizle, csvYok = false, arac, sutunlar, satirlar, ...tablo }: Ozellikler<S>) {
+export function StokIzgarasi<S>({ anahtar, gorunumler, sayfali = false, gizle, csvYok = false, kip = 'kaydir', arac, sutunlar, satirlar, ...tablo }: Ozellikler<S>) {
   const [duzen, duzenYaz] = useTabloDuzeni(anahtar);
   const [sutunSuzgeci, sutunSuzgeciYaz] = useState<SutunSuzgeci>(BOS);
   const suzulen = useMemo(
@@ -71,7 +73,7 @@ export function StokIzgarasi<S>({ anahtar, gorunumler, sayfali = false, gizle, c
           bosMesaj: 'Sütun süzgecine uyan kayıt yok.',
           bosEylem: <Dugme simge="x" onClick={() => { sutunSuzgeciYaz(BOS); }}>Süzgeci temizle</Dugme>,
         } : {})}
-        kip="kaydir"
+        kip={kip}
         izgara={{
           anahtar,
           ...(gizle ? { gizle } : {}),

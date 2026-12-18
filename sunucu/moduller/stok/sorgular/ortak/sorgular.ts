@@ -12,6 +12,24 @@ export const KULLANILABILIR_SQL = `kalite_durumu IN (${KULLANILABILIR_KALITE.map
 // desen paylasilan/kayit-aramasi.ts ile sadeleşir ve joker karakterleri kaçırılır. ILIKE yazılmaz.
 export const S = (sutun: string): string => `public.arama_sade(${sutun})`;
 export const icinde = (metin: string | undefined | null): string | null => (metin == null ? null : icindeDeseni(metin));
+// 4600: Yapılanlar tablosunda satırın ne iş olduğu. İlk uyan kol kazanır: başlangıç stoğu da mal kabul girişidir, önce o sorulur;
+// teslim fişi ve terminal, CNC, emir akışı istasyona giden malzemedir (malzeme akışı). Liste süzgeci de aynı ifadeyi kullanır.
+const HAREKET_AKISI = '(SELECT f.akis FROM stok_hareket_fisi f WHERE f.id = hs.fis_id)';
+export const YAPILAN_IS_SQL = `CASE
+  WHEN h.tur = 'geri_alma' THEN 'geri_alma'
+  WHEN EXISTS (SELECT 1 FROM stok_mal_kabul_satiri s JOIN stok_mal_kabul m ON m.id = s.mal_kabul_id WHERE m.tur = 'baslangic' AND s.hareket_id = h.id) THEN 'baslangic'
+  WHEN h.tur IN ('sayim_fazla', 'sayim_eksik') THEN 'sayim'
+  WHEN h.giris_kaynagi = 'mal_kabul' THEN 'mal_kabul'
+  WHEN h.giris_kaynagi = 'uretim' THEN 'uretim'
+  WHEN h.cikis_nedeni = 'sevk' OR ${HAREKET_AKISI} = 'sevk' THEN 'sevk'
+  WHEN h.cikis_nedeni = 'tedarikci_iade' THEN 'iade'
+  WHEN h.cikis_nedeni = 'fire' THEN 'fire'
+  WHEN h.cikis_nedeni = 'uretime_sarf' THEN 'sarf'
+  WHEN ${HAREKET_AKISI} = 'fason' THEN 'fason'
+  WHEN fs.fis_id IS NOT NULL OR ${HAREKET_AKISI} IN ('terminal', 'cnc', 'emir') THEN 'akis'
+  WHEN h.tur = 'transfer' THEN 'transfer'
+  WHEN h.tur = 'giris' THEN 'giris'
+  ELSE 'cikis' END`;
 export const HAREKET_SECIMI = `SELECT h.id, ${zamanMetni('h.zaman')} AS zaman, h.tur, h.malzeme_id AS "malzemeId", h.parti_id AS "partiId",
   p.lot_no AS "lotNo", p.tedarikci_parti_no AS "tedarikciPartiNo", p.dokum_no AS "dokumNo", p.uretim_emri_id AS "partiEmirId",
   h.kaynak_konum_id AS "kaynakKonumId", h.hedef_konum_id AS "hedefKonumId", kk.kod AS "kaynakKonumKod", hk.kod AS "hedefKonumKod", h.miktar,
@@ -21,7 +39,9 @@ export const HAREKET_SECIMI = `SELECT h.id, ${zamanMetni('h.zaman')} AS zaman, h
   h.kaynak_statu_id AS "kaynakStatuId", h.hedef_statu_id AS "hedefStatuId", h.kaynak_kalite_durumu AS "kaynakKaliteDurumu",
   h.hedef_kalite_durumu AS "hedefKaliteDurumu", fs.fis_id AS "fisId", (SELECT f.no FROM stok_fis f WHERE f.id = fs.fis_id) AS "fisNo",
   hs.fis_id AS "hareketFisiId", (SELECT f.no FROM stok_hareket_fisi f WHERE f.id = hs.fis_id) AS "hareketFisiNo",
-  (SELECT f.akis FROM stok_hareket_fisi f WHERE f.id = hs.fis_id) AS "akis",
+  ${HAREKET_AKISI} AS "akis", ${YAPILAN_IS_SQL} AS "is",
+  (SELECT s.mal_kabul_id FROM stok_mal_kabul_satiri s WHERE s.hareket_id = h.id) AS "malKabulId",
+  (SELECT m.no FROM stok_mal_kabul_satiri s JOIN stok_mal_kabul m ON m.id = s.mal_kabul_id WHERE s.hareket_id = h.id) AS "malKabulNo",
   (SELECT m.no FROM stok_mal_kabul_satiri s JOIN stok_mal_kabul m ON m.id = s.mal_kabul_id
     WHERE m.tur = 'baslangic' AND s.hareket_id IN (h.id, h.geri_alinan_id) LIMIT 1) AS "baslangicBelgeNo"`;
 export const HAREKET_BAGLARI = `FROM stok_hareketi h LEFT JOIN stok_parti p ON p.id = h.parti_id LEFT JOIN stok_fis_satiri fs ON fs.hareket_id = h.id LEFT JOIN stok_hareket_fisi_satiri hs ON hs.hareket_id = h.id

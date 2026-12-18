@@ -1,6 +1,6 @@
 import { expect, tasmaOlc, test } from './ortak.ts';
 
-// 4094: Yeni mal kabul formu ortak form düzeninde. Bölüm başlıkları sade (4579: numarasız; ambalaj, parti ve sertifika açılır bölümde), kalem başlığı okunur (soluk küçük yazı değil),
+// 4094: Yeni mal kabul formu ortak form düzeninde. Bölüm başlıkları sade (4579: numarasız; ambalaj, parti ve sertifika açılır bölümde; 4601: sipariş araması Kalemler'de), kalem başlığı okunur (soluk küçük yazı değil),
 // sertifika için düğme; 1024 altında belge alanları alt alta değil yarım/tam, telefonda %130 yazıda taşma yok. Yazma gitmez.
 test.use({ hesap: 'ornek.depo' });
 
@@ -11,7 +11,10 @@ test.describe('4094 Mal kabul formu', () => {
     if (genislik < 768) await page.evaluate(() => { document.documentElement.style.zoom = '1.3'; });
     const form = page.locator('form.tc-stok-mk-form');
     await expect(form).toBeVisible({ timeout: 15_000 });
-    await expect(form.locator('section.tc-fbolum > header h3')).toHaveText(['İrsaliye', 'Sipariş satırı seç', 'Kalemler']);
+    await expect(form.locator('section.tc-fbolum > header h3')).toHaveText(['İrsaliye', 'Kalemler']);
+    // 4601: satın alma kabulü arama kutusuyla başlar; elle kalem siparişsiz türdedir.
+    await expect(form.getByLabel('Sipariş ya da malzeme ara')).toBeVisible();
+    await form.getByLabel('Tür', { exact: true }).selectOption('diger');
     const legend = form.locator('fieldset.tc-stok-satir > legend').first();
     await expect(legend).toHaveText('Kalem 1');
     expect(await legend.evaluate((e) => getComputedStyle(e).fontWeight)).toBe('700');

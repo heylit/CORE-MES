@@ -160,7 +160,8 @@ describe('Refakat kartları sayfası (kart #708)', () => {
 
     fireEvent.click(within(ayrinti).getByRole('button', { name: 'Alt parti kartı' }));
     expect(await within(ayrinti).findByRole('region', { name: 'Alt parti kartı' })).toBeTruthy();
-    expect(screen.queryByRole('dialog')).toBeNull();
+    // 4600: liste Depo işlerinde "Malzeme akışı" penceresinde açılır; alt parti kartı ayrı pencere açmaz.
+    expect(screen.getAllByRole('dialog').map((d) => d.getAttribute('aria-label') ?? d.querySelector('h2')?.textContent)).toEqual(['Malzeme akışı (refakat kartları)']);
   });
 
   it('?kart= ile gelinince (emir ayrıntısından) kart seçili açılır; akış yetkisi yoksa kart penceresi açılır', async () => {

@@ -6,7 +6,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { modulOrnekVerileriniKesfet, ornekVeriYukle } from '#cekirdek/ornek-veri.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
-import { IS_TURLERI, islerCevabi, type IsSatiri } from '#paylasilan/sozlesme/stok.ts';
+import { IS_TURLERI, hareketlerCevabi, islerCevabi, type IsSatiri } from '#paylasilan/sozlesme/stok.ts';
 import { kisiNoKullaniciAdindan } from '../kisiler/disari.ts';
 import { IS_KAYNAKLARI, type IsKaynagi } from './kurallar.ts';
 import * as servis from './servis.ts';
@@ -115,6 +115,80 @@ describe('stok depo işleri satırları (gerçek PostgreSQL, örnek veri)', { ti
     assert.equal(Object.values(c.sayilar).reduce((a, b) => a + b, 0), 5);
     const tam = await vt().tx((db) => servis.isler(db, depocu, sahte));
     assert.ok(tam.satirlar.length > 5);
+  });
+
+  test('4600: Yapılanlar satırı ne iş olduğunu, mal kabul belgesini ve birimi taşır; görünüm sunucuda süzer', async () => {
+    const oku = async (sorgu: string) => {
+      const c = await app.inject({ method: 'GET', url: `/api/stok/hareketler${sorgu}`, headers: { cookie: cerez } });
+      assert.equal(c.statusCode, 200);
+      return hareketlerCevabi.parse(c.json());
+    };
+    const hepsi = await oku('?sayfaBoyu=200');
+    const kabuller = hepsi.satirlar.filter((h) => h.girisKaynagi === 'mal_kabul');
+    assert.ok(kabuller.length > 0, 'örnek veride mal kabul var');
+    for (const h of kabuller) {
+      assert.equal(h.is, 'mal_kabul');
+      assert.match(h.malKabulNo ?? '', /\S/, 'mal kabul belgesinin numarası satırda');
+      assert.equal(typeof h.malKabulId, 'number');
+    }
+    for (const h of hepsi.satirlar.filter((x) => x.girisKaynagi === null)) assert.equal(h.malKabulNo, null, String(h.id));
+    assert.ok(hepsi.satirlar.every((h) => h.is !== undefined && h.birim !== undefined));
+    const malKabul = await oku('?gorunum=mal_kabul&sayfaBoyu=200');
+    assert.deepEqual(malKabul.satirlar.map((h) => h.id).sort(), hepsi.satirlar.filter((h) => h.is === 'mal_kabul' || h.is === 'baslangic').map((h) => h.id).sort());
+    assert.equal(malKabul.toplam, malKabul.satirlar.length);
+    const transfer = await oku('?gorunum=transfer&sayfaBoyu=200');
+    assert.deepEqual(transfer.satirlar.map((h) => h.id).sort(), hepsi.satirlar.filter((h) => h.is === 'transfer').map((h) => h.id).sort());
+    assert.equal((await oku('?gorunum=sayim')).satirlar.length, hepsi.satirlar.filter((h) => h.is === 'sayim').length);
+    assert.equal((await app.inject({ method: 'GET', url: '/api/stok/hareketler?gorunum=yok', headers: { cookie: cerez } })).statusCode, 400);
+  });
+
+  test('4600: her iş kolu kendi iş adını alır; hazır görünümler başlangıcı, iadeyi, sevk fişini ve akışı doğru yere koyar', async () => {
+    const sahip = ortam!.sahip;
+    const kisi = depocu.id;
+    const yer = (await sahip.tek<{ id: number; malzeme: number }>('SELECT konum_id AS id, malzeme_id AS malzeme FROM stok_bakiye LIMIT 1'))!;
+    const oteki = (await sahip.tek<{ id: number }>('SELECT id FROM stok_konum WHERE id <> $1 LIMIT 1', [yer.id]))!.id;
+    const istasyon = (await sahip.tek<{ id: number }>('SELECT id FROM istasyon ORDER BY id LIMIT 1'))!.id;
+    const emir = (await sahip.tek<{ id: number }>("INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id) VALUES ('ORN-4600', 'ORN', 1, $1, $2) RETURNING id", [istasyon, kisi]))!.id;
+    // Her kol fişiyle birlikte doğrudan yazılır (uçların kuralları başka testlerde); yalnız sınıflama ölçülür.
+    const ekle = async (h: { tur: string; giris?: string; neden?: string; akis?: string; geriAlinan?: number; emir?: boolean }): Promise<number> => (await sahip.tek<{ id: number }>(
+      `WITH f AS (INSERT INTO stok_hareket_fisi (tur, islem_kimligi, kisi_id, akis) VALUES ($1, pg_current_xact_id(), $5, $6) RETURNING id),
+         h AS (INSERT INTO stok_hareketi (tur, malzeme_id, kaynak_konum_id, hedef_konum_id, miktar, giris_kaynagi, cikis_nedeni, geri_alinan_id, uretim_emri_id, kisi_id, aciklama)
+               VALUES ($1, $2, CASE WHEN $1 <> 'giris' THEN $3::int END, CASE WHEN $1 = 'giris' THEN $3::int WHEN $1 = 'transfer' THEN $10::int END, 1, $4, $7, $8, $9, $5, 'ORN 4600')
+               RETURNING id),
+         s AS (INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, f.id FROM h, f)
+       SELECT id::int FROM h`,
+      [h.tur, yer.malzeme, yer.id, h.giris ?? null, kisi, h.akis ?? null, h.neden ?? null, h.geriAlinan ?? null, h.emir ? emir : null, oteki]))!.id;
+    const baslangic = await ekle({ tur: 'giris', giris: 'mal_kabul' });
+    const belge = (await sahip.tek<{ id: number }>("INSERT INTO stok_mal_kabul (no, tur, kisi_id) VALUES ('MK-ORN-4600', 'baslangic', $1) RETURNING id", [kisi]))!.id;
+    await sahip.sorgu('INSERT INTO stok_mal_kabul_satiri (mal_kabul_id, sira, malzeme_id, sayilan_miktar, konum_id, hareket_id) VALUES ($1, 1, $2, 1, $3, $4)', [belge, yer.malzeme, yer.id, baslangic]);
+    const beklenen: Record<number, string> = {
+      [baslangic]: 'baslangic',
+      [await ekle({ tur: 'cikis', neden: 'tedarikci_iade' })]: 'iade',
+      [await ekle({ tur: 'cikis', neden: 'uretime_sarf', emir: true })]: 'sarf',
+      [await ekle({ tur: 'cikis', neden: 'diger', akis: 'sevk' })]: 'sevk',
+      [await ekle({ tur: 'transfer', akis: 'fason' })]: 'fason',
+      [await ekle({ tur: 'giris', giris: 'uretim', emir: true })]: 'uretim',
+      [await ekle({ tur: 'transfer', akis: 'terminal' })]: 'akis',
+    };
+    const geri = await ekle({ tur: 'cikis', neden: 'numune' });
+    beklenen[geri] = 'cikis';
+    beklenen[await ekle({ tur: 'geri_alma', geriAlinan: geri })] = 'geri_alma';
+    const oku = async (sorgu: string): Promise<Map<number, string | undefined>> => {
+      const c = await app.inject({ method: 'GET', url: `/api/stok/hareketler?sayfaBoyu=200${sorgu}`, headers: { cookie: cerez } });
+      assert.equal(c.statusCode, 200);
+      return new Map(hareketlerCevabi.parse(c.json()).satirlar.map((h) => [h.id, h.is]));
+    };
+    const hepsi = await oku('');
+    for (const [id, is] of Object.entries(beklenen)) assert.equal(hepsi.get(Number(id)), is, `hareket ${id}`);
+    const gorunumde = async (g: string, beklenenIsler: string[]): Promise<void> => {
+      const v = await oku(`&gorunum=${g}`);
+      for (const [id, is] of Object.entries(beklenen)) assert.equal(v.has(Number(id)), beklenenIsler.includes(is), `${g}: ${is}`);
+    };
+    await gorunumde('mal_kabul', ['baslangic']);
+    await gorunumde('sevk', ['sevk', 'iade']);
+    await gorunumde('akis', ['sarf', 'uretim', 'fason', 'akis']);
+    await gorunumde('transfer', []);
+    await gorunumde('sayim', []);
   });
 
   test('T7: iptal edilen istek sonraki okumada listeden düşer', async () => {

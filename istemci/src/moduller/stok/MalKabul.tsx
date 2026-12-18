@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import type {
-  AcikSiparisSatiri, AcikSiparisSatirlariCevabi, AmbalajTuru, DepoSevkSatiri, EmirTamamlamaCevabi, FasonIsleriCevabi, GozOnerisiCevabi, KonumAyrintiCevabi, KonumlarCevabi, MalKabulCevabi, MalKabulGovdesi, MalKabullerCevabi, MalKabulOzeti, MalzemeAyrintiCevabi, MalzemeTuru,
+  AcikSiparisSatiri, AcikSiparisSatirlariCevabi, AmbalajTuru, AraCevabi, DepoSevkSatiri, EmirTamamlamaCevabi, FasonIsleriCevabi, GozOnerisiCevabi, KonumAyrintiCevabi, KonumlarCevabi, MalKabulCevabi, MalKabulGovdesi, MalKabullerCevabi, MalKabulOzeti, MalzemeAyrintiCevabi, MalzemeTuru,
 } from '#paylasilan/sozlesme/stok.ts';
 import {
   AcilirBolum, Dugme, DurumKutusu, FormBolumu, FormHucre, FormIzgara, Girdi, IsaretKutusu, Kart, OnayPenceresi, Rozet, SabitEylem, Secim, Sekmeler, Simge, Tablo, useTelefon, ZorunluNotu, type Sutun,
@@ -386,6 +386,23 @@ function PartiAlanlari({ s, tur, degistir }: { s: Satir; tur: MalzemeTuru | null
   );
 }
 
+// 4601: siparişten gelen kalemin malzemesi yazı olarak durur: ad, stok kodu, sipariş no ve kalan tek bakışta; kaldır düğmesi yanında.
+function SiparisliMalzeme({ s, id, ad, kod }: { s: Satir; id: number; ad: string | null; kod: string | null }) {
+  const siparis = s.siparisEtiketi.split(' · ')[0] ?? '';
+  const parcalar = s.siparisEtiketi.split(' · ');
+  const baslik = ad ?? parcalar[parcalar.length - 1] ?? '';
+  return (
+    <div className="tc-stok-mk-malzeme" data-siparis-satiri={s.siparisSatirId}>
+      {id > 0 && <MalzemeResmi id={id} ad={baslik} />}
+      <div className="tc-stok-mk-malzeme-yazi">
+        <strong>{baslik}</strong>
+        <span>{[kod, `Sipariş ${siparis}`, s.siparisRevizyonu ? `Rev ${s.siparisRevizyonu}` : null].filter(Boolean).join(' · ')}
+          {s.siparisDonusumu && <> · Kalan <KalanHucresi x={s.siparisDonusumu} /></>}</span>
+      </div>
+    </div>
+  );
+}
+
 const ayrintiDolu = (s: Satir): boolean => s.ambalajTur !== '' || [s.tedarikciPartiNo, s.dokumNo, s.sertifikaNo, s.sonKullanma, s.sertifikaAdi].some((x) => x !== '');
 
 function SatirGirdisi({ s, no, konumlar, degistir, sil, belgeTuru, hataVar = false }: { s: Satir; no: number; konumlar: { deger: string; baslik: string }[]; degistir: (d: Partial<Satir>) => void; sil?: () => void; belgeTuru?: string; hataVar?: boolean }) {
@@ -409,10 +426,13 @@ function SatirGirdisi({ s, no, konumlar, degistir, sil, belgeTuru, hataVar = fal
       degistir({ ambalajTur: a.varsayilanAmbalaj.tur, ambalajOlcu: a.varsayilanAmbalaj.olcu, ...(ici ? { ambalajIci: miktarMetni(ici).replace(/\./g, '') } : {}) });
     }
   }, [ayar.data, id]);
+  // 4601: siparişe bağlı düz malzeme kalemi (hizmet, sevk değil) sade satırdır.
+  const sade = s.siparisSatirId !== '' && s.hizmetKarti === '' && s.sevkKalemiId === '';
   return (
-    <fieldset className="tc-stok-satir">
-      <legend>{`Kalem ${String(no)}`}</legend>
-      {/* 4579: kalemin başı tek satır: resim, sipariş satırı (bağı kaldırılabilir) ve kalemi kaldırma. */}
+    <fieldset className={`tc-stok-satir${sade ? ' tc-stok-mk-sade' : ''}`}>
+      <legend className={sade ? 'tc-gizli-etiket' : undefined}>{`Kalem ${String(no)}`}</legend>
+      {/* 4601: siparişten gelen malzeme kalemi tek satırdır (malzeme siparişten gelir, aranmaz); hizmet, fason ve sevk kalemi başlıklı kalır. */}
+      {!sade && (
       <div className="tc-stok-tam tc-stok-mk-kalem-bas">
         {id > 0 && <MalzemeResmi id={id} ad={o.data?.ozet.ad ?? o.data?.ozet.kod ?? ''} />}
         {s.siparisSatirId ? (
@@ -421,6 +441,7 @@ function SatirGirdisi({ s, no, konumlar, degistir, sil, belgeTuru, hataVar = fal
         ) : <span />}
         {sil && <Dugme simge="trash" aria-label={`Kalem ${String(no)}: kaldır`} title="Kalemi kaldır" onClick={sil} />}
       </div>
+      )}
       {s.siparisSatirId && s.revizyonUyusmuyor && <RevizyonUyarisi siparis={s.siparisRevizyonu} yururlukte={s.yururlukRevizyonu} />}
       {s.siparisSatirId && <IslenenBlogu s={s} />}
       <EslesmeDurumu s={s} degistir={degistir} donen={o.data?.ozet ? [o.data.ozet.kod, o.data.ozet.ad].filter(Boolean).join(' · ') : null} />
@@ -439,7 +460,8 @@ function SatirGirdisi({ s, no, konumlar, degistir, sil, belgeTuru, hataVar = fal
       {s.dogrudanSevkFirmasi ? <DogrudanSevk s={s} degistir={degistir} /> : null}
       </> : <>
       <div className="tc-stok-tam tc-stok-mk-ana">
-        <MalzemeSecici etiket={s.hizmetKarti ? 'Dönen malzeme' : 'Malzeme'} deger={s.kart} degistir={(kart) => degistir({ kart })} />
+        {sade ? <SiparisliMalzeme s={s} id={id} ad={o.data?.ozet.ad ?? null} kod={o.data?.ozet.kod ?? null} />
+          : <MalzemeSecici etiket={s.hizmetKarti ? 'Dönen malzeme' : 'Malzeme'} deger={s.kart} degistir={(kart) => degistir({ kart })} />}
         <Girdi etiket={`Sayılan miktar${o.data?.ozet.birim ? ` (${o.data.ozet.birim})` : ''}`} inputMode="decimal" value={toplamHesapla(s)} required
           onChange={(e) => degistir({ miktar: e.target.value, elleMiktar: true, ...(s.siparisDonusumu && ikinciBirim(s.siparisDonusumu) !== null ? { siparisMiktari: '' } : {}) })}
           {...(s.ambalajTur !== '' ? { ipucu: 'Ambalajdan hesaplanır; değiştirilebilir.' } : {})} />
@@ -448,8 +470,9 @@ function SatirGirdisi({ s, no, konumlar, degistir, sil, belgeTuru, hataVar = fal
           {oneri.data && (oneri.data.oneri ? (
             <span className="tc-stok-mk-oneri">Öneri: <strong className="tc-stok-mono">{oneri.data.oneri.kod}</strong>
               {s.konumId !== String(oneri.data.oneri.konumId) && <button type="button" className="tc-stok-bag" onClick={() => degistir({ konumId: String(oneri.data!.oneri!.konumId) })}>Uygula</button>}</span>
-          ) : <span className="tc-stok-mk-oneri">Göz önerisi için veri yetersiz.</span>)}
+          ) : null)}
         </div>
+        {sade && sil && <span className="tc-stok-mk-sil"><Dugme simge="trash" aria-label={`Kalem ${String(no)}: kaldır`} title="Kalemi kaldır" onClick={sil} /></span>}
       </div>
       {s.siparisSatirId && s.siparisDonusumu && (ikinciBirim(s.siparisDonusumu) !== null || birimFarkli(s.siparisDonusumu)) && (
         <div className="tc-stok-tam tc-stok-iki">
@@ -525,48 +548,62 @@ function AyniIrsaliye({ irsaliye }: { irsaliye: string }) {
   );
 }
 
-export function SatirListesi({ satirlar, setSatirlar, belgeTuru, hataVar = false }: { satirlar: Satir[]; setSatirlar: (f: (s: Satir[]) => Satir[]) => void; belgeTuru?: string; hataVar?: boolean }) {
+// 4601: yeni kabulde kalemler siparişten gelir; satır listesi boş kalabilir, her kalem kaldırılabilir, "Kalem ekle" yalnız siparişsiz türde.
+export function SatirListesi({ satirlar, setSatirlar, belgeTuru, hataVar = false, ekle = true, bosOlabilir = false }: { satirlar: Satir[]; setSatirlar: (f: (s: Satir[]) => Satir[]) => void; belgeTuru?: string; hataVar?: boolean; ekle?: boolean; bosOlabilir?: boolean }) {
   const konumlar = useKonumSecenekleri(MAL_KABUL_DISI_KONUMLAR);
   return (
     <>
       {satirlar.map((s, i) => (
         <SatirGirdisi key={s.anahtar} s={s} no={i + 1} konumlar={konumlar} hataVar={hataVar} {...(belgeTuru === undefined ? {} : { belgeTuru })}
           degistir={(d) => setSatirlar((l) => l.map((x) => (x.anahtar === s.anahtar ? { ...x, ...d } : x)))}
-          {...(satirlar.length > 1 ? { sil: () => setSatirlar((l) => l.filter((x) => x.anahtar !== s.anahtar)) } : {})} />
+          {...(satirlar.length > 1 || bosOlabilir ? { sil: () => setSatirlar((l) => l.filter((x) => x.anahtar !== s.anahtar)) } : {})} />
       ))}
-      <div><Dugme tur="ikincil" simge="plus" onClick={() => setSatirlar((l) => [...l, bosSatir()])}>Kalem ekle</Dugme></div>
+      {ekle && <div><Dugme tur="ikincil" simge="plus" onClick={() => setSatirlar((l) => [...l, bosSatir()])}>Kalem ekle</Dugme></div>}
     </>
   );
 }
 export { bosSatir, type Satir };
 
-// Satın alma kabulünde açık sipariş satırları: seçilen satır malzemeyi, kalan miktarı ve bağı doldurur; sayılan miktar
-// depoda düzeltilir (kalanı aşan teslim reddedilmez, satın almada fazla teslim görünür).
-// Tek arama kutusu malzeme, tedarikçi, emir ve projede birden arar; dördü ayrı sütundur. Hizmet satırı fason dönüşüdür; malzeme
-// satırında Hizmet hücresi "—"dir, boş hücre "Girilmemiş" okunuyordu (3878).
-// Her satır tek satırdır (2940 a): tablo yana kayar, Sipariş solda ve Seç sağda kalır.
-// Arama kutusu formdadır: irsaliyeden okunan sipariş no "Siparişlerde ara" ile buraya yazılır (3063 dilim 3).
-function AcikSiparisler({ sec, ara, araYaz }: { sec: (x: AcikSiparisSatiri) => void; ara: string; araYaz: (s: string) => void }) {
+// Satın alma kabulünde açık sipariş satırları (4601): tek kutu sipariş no, malzeme adı ya da stok kodu, tedarikçi, emir ve projede arar;
+// stok kodu ve kart adı katalogda aranır, o kartın satırları da gelir. Tablo kısa sütunludur (Sipariş, Malzeme, Tedarikçi, Kalan, Termin);
+// emir ve proje yalnız aramadadır; sığmayınca kart olur, Ekle hep görünür. Eklenen satırın düğmesi "Eklendi" olur. Arama tek siparişe inerse "Siparişin tümünü ekle" çıkar.
+// Kalem varken ve arama boşken liste kapanır: form kısa kalır. Arama kutusu formdadır: irsaliyeden okunan sipariş no buraya yazılır (3063).
+const LISTE_SINIRI = 8;
+function AcikSiparisler({ sec, ara, araYaz, ekliler, liste }: { sec: (l: AcikSiparisSatiri[]) => void; ara: string; araYaz: (s: string) => void; ekliler: ReadonlySet<string>; liste: boolean }) {
   const a = useQuery({ queryKey: anahtarlar.liste('acik-siparis-satirlari', {}), queryFn: () => api.get<AcikSiparisSatirlariCevabi>('/stok/acik-siparis-satirlari') });
+  const metin = ara.trim().length >= 2 ? ara.trim() : null;
+  const k = useQuery({ queryKey: [...anahtarlar.hepsi, 'kart-ara', metin], queryFn: () => api.get<AraCevabi>(`/stok/ara?q=${encodeURIComponent(metin!)}`), enabled: metin !== null });
+  const kartlar = new Set((metin === null ? [] : k.data?.sonuclar ?? []).flatMap((x) => (x.tur === 'malzeme' ? [x.malzemeId] : [])));
+  const bulunan = acikSiparisAra(a.data?.satirlar ?? [], ara, kartlar);
+  const ekli = (x: AcikSiparisSatiri): boolean => ekliler.has(String(x.id));
+  const siparisler = new Set(bulunan.map((x) => x.siparisNo || x.talepNo));
+  const eklenecek = bulunan.filter((x) => !ekli(x));
+  const tumu = ara.trim() !== '' && siparisler.size === 1 && eklenecek.length > 1 ? eklenecek : null;
+  const gorunen = ara.trim() === '' ? bulunan.slice(0, LISTE_SINIRI) : bulunan;
   const sutunlar: Sutun<AcikSiparisSatiri>[] = [
-    { anahtar: 'siparis', baslik: 'Sipariş', mono: true, sabit: 'sol', hucre: (x) => x.siparisNo || x.talepNo },
-    { anahtar: 'kalem', kartta: true, baslik: 'Malzeme', kes: true, hucre: (x) => x.kalemAdi },
-    { anahtar: 'hizmet', baslik: 'Hizmet', hucre: (x) => (x.malzemeTur === 'hizmet' ? hizmetRozeti(x) : '—') },
-    { anahtar: 'islenen', kartta: true, baslik: 'İşlenen malzeme', kes: true, hucre: (x) => (x.uygulananMalzeme ? [x.uygulananMalzeme.kod, x.uygulananMalzeme.ad].filter(Boolean).join(' · ') : '—') },
-    { anahtar: 'rev', baslik: 'Revizyon', hucre: (x) => (x.parcaRevizyonu ? <>Rev {x.parcaRevizyonu}{x.revizyonUyusmuyor === true && <> <Rozet ton="uyari">{`Yürürlükte ${x.yururlukRevizyonu ?? ''}`}</Rozet></>}</> : '—') },
-    { anahtar: 'tedarikci', baslik: 'Tedarikçi', kes: true, hucre: (x) => x.tedarikciAdi },
-    { anahtar: 'emir', baslik: 'Üretim emri', mono: true, hucre: (x) => x.emirNo ?? '—' },
-    { anahtar: 'proje', baslik: 'Proje', kes: true, hucre: (x) => x.projeAdi ?? '—' },
-    { anahtar: 'miktar', baslik: 'Sipariş miktarı', hizala: 'sag', hucre: (x) => birimliMiktar(x.miktar, x.birim) },
+    { anahtar: 'siparis', baslik: 'Sipariş', mono: true, hucre: (x) => x.siparisNo || x.talepNo },
+    { anahtar: 'kalem', kartta: true, baslik: 'Malzeme', hucre: (x) => (
+      <span className="tc-stok-mk-sonuc">
+        <span><span>{x.kalemAdi}</span>{x.malzemeTur === 'hizmet' && <> {hizmetRozeti(x)}</>}{x.parcaRevizyonu && <span>{` · Rev ${x.parcaRevizyonu}`}</span>}{x.revizyonUyusmuyor === true && <> <Rozet ton="uyari">{`Yürürlükte ${x.yururlukRevizyonu ?? ''}`}</Rozet></>}</span>
+        {x.uygulananMalzeme && <span className="tc-stok-mk-sonuc-alt">{[x.uygulananMalzeme.kod, x.uygulananMalzeme.ad].filter(Boolean).join(' · ')}</span>}
+      </span>
+    ) },
+    { anahtar: 'tedarikci', kartta: true, baslik: 'Tedarikçi', kes: true, hucre: (x) => x.tedarikciAdi },
     { anahtar: 'kalan', kartta: true, baslik: 'Kalan', hizala: 'sag', hucre: (x) => <KalanHucresi x={x} /> },
-    { anahtar: 'termin', kartta: true, baslik: 'Beklenen', hucre: (x) => tarihMetni(x.beklenenTeslim) },
-    { anahtar: 'sec', baslik: '', sabit: 'sag', hucre: (x) => <Dugme tur="ikincil" onClick={() => sec(x)}>Seç</Dugme> },
+    { anahtar: 'termin', kartta: true, baslik: 'Termin', hucre: (x) => tarihMetni(x.beklenenTeslim) },
+    { anahtar: 'sec', kartta: true, sabit: 'sag', baslik: '', hucre: (x) => (ekli(x) ? <Rozet ton="tamam">Eklendi</Rozet> : <Dugme tur="ikincil" simge="plus" onClick={() => sec([x])}>Ekle</Dugme>) },
   ];
   if (a.isError) return <DurumKutusu durum="hata" mesaj={hataMetni(a.error)} yenile={() => void a.refetch()} />;
   return (
-    <Tablo etiket="Açık sipariş satırları" kip="kayit" sutunlar={sutunlar} satirlar={acikSiparisAra(a.data?.satirlar ?? [], ara)} satirAnahtari={(x) => x.id} mesgul={a.isPending}
-      bosMesaj={ara.trim() ? 'Aramaya uyan açık sipariş satırı yok.' : 'Teslim bekleyen sipariş yok.'}
-      arac={{ arama: { deger: ara, degistir: araYaz, etiket: 'Açık siparişlerde ara', yerTutucu: 'Malzeme, tedarikçi, emir no ya da proje' } }} />
+    <div className="tc-stok-mk-arama">
+      <Girdi etiket="Sipariş ya da malzeme ara" type="search" value={ara} onChange={(e) => araYaz(e.target.value)} placeholder="Sipariş no, malzeme adı ya da stok kodu, tedarikçi" />
+      {tumu && <div className="tc-stok-sag"><Dugme tur="birincil" simge="plus" onClick={() => sec(tumu)}>{`Siparişin tümünü ekle (${String(tumu.length)})`}</Dugme></div>}
+      {(liste || ara.trim() !== '') && <>
+        <Tablo etiket="Açık sipariş satırları" sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(x) => x.id} mesgul={a.isPending}
+          bosMesaj={ara.trim() ? 'Aramaya uyan açık sipariş satırı yok.' : 'Teslim bekleyen sipariş yok.'} />
+        {ara.trim() === '' && bulunan.length > LISTE_SINIRI && <p className="tc-stok-bilgi">{`${String(bulunan.length - LISTE_SINIRI)} açık satır daha; sipariş no ya da malzemeyle arayın.`}</p>}
+      </>}
+    </div>
   );
 }
 // Hizmet siparişinde satırın kartı varsayılan olarak dönen malzemedir (fason); "Malzeme dönmedi" hizmet kartını koyar.
@@ -676,9 +713,9 @@ export function MalKabul({ gomulu = false, siparisSatirId }: { gomulu?: boolean;
   const [irsaliyeTarihi, setIrsaliyeTarihi] = useState('');
   // Uyarı yazarken değil, alandan çıkınca aranır.
   const [arananIrsaliye, setArananIrsaliye] = useState('');
-  const [satirlar, setSatirlar] = useState<Satir[]>(() => [bosSatir()]);
-  // İşler satırından gelen kabulde sipariş zaten seçilidir; uzun açık sipariş tablosu istenince açılır.
-  const [siparisKapali, setSiparisKapali] = useState(siparisSatirId !== undefined);
+  // 4601: satın alma kabulü boş başlar; kalemler sipariş aramasından eklenir. Siparişsiz türlerde boş bir kalemle başlanır.
+  const [satirlar, setSatirlar] = useState<Satir[]>([]);
+  useEffect(() => { if (tur !== 'satin_alma' && satirlar.length === 0) setSatirlar([bosSatir()]); }, [tur, satirlar.length]);
   const kabulNedeni = satirlar.some(aktarimdaMi) ? AKTARIM_KABULDE_YOK : satirlar.some(fasonKutusuz) ? FASON_KUTUSUZ : onayBekleyenMetni(satirlar);
   const [adres, setAdres] = useSearchParams();
   // 2890: iki sekme; seçim adreste durur. Teslim alamayan kişi formu görmez, doğrudan yapılanları görür.
@@ -720,9 +757,9 @@ export function MalKabul({ gomulu = false, siparisSatirId }: { gomulu?: boolean;
     }
     setEklenenBekleyenler([]);
     return c;
-  }), 'Mal kabul kaydedildi.', () => { setSatirlar([bosSatir()]); setIrsaliye(''); setIrsaliyeTarihi(''); setArananIrsaliye(''); setIrsaliyeSayfalari([]); taslak.temizle(); }, () => akisAcik.current);
+  }), 'Mal kabul kaydedildi.', () => { setSatirlar([]); setIrsaliye(''); setIrsaliyeTarihi(''); setArananIrsaliye(''); setIrsaliyeSayfalari([]); taslak.temizle(); }, () => akisAcik.current);
   const taslak = useMalKabulTaslagi({ tur, irsaliye, irsaliyeTarihi, satirlar: satirlar.map((s) => ({ ...s, sertifikaYukleniyor: false })) }, irsaliye === '' && irsaliyeTarihi === '' && satirlar.every(bosMu), komut.isPending,
-    (f) => { setTur(f.tur); setIrsaliye(f.irsaliye); setIrsaliyeTarihi(f.irsaliyeTarihi ?? ''); setArananIrsaliye(f.irsaliye); setSatirlar(f.satirlar.length ? f.satirlar.map((s) => ({ ...s, anahtar: ++sayac })) : [bosSatir()]); });
+    (f) => { setTur(f.tur); setIrsaliye(f.irsaliye); setIrsaliyeTarihi(f.irsaliyeTarihi ?? ''); setArananIrsaliye(f.irsaliye); setSatirlar(f.satirlar.map((s) => ({ ...s, anahtar: ++sayac }))); });
   // Çift tık tek istek ve tek bildirim (STK-7).
   const kilitli = useGonderimKilidi();
   const govdeOlustur = (haric: readonly number[] = []): MalKabulGovdesi => ({ tur, irsaliyeNo: irsaliye, irsaliyeTarihi: irsaliyeTarihi === '' ? null : irsaliyeTarihi, taslakSil: taslak.silinsinMi(),
@@ -777,22 +814,13 @@ export function MalKabul({ gomulu = false, siparisSatirId }: { gomulu?: boolean;
             <OkunanBilgilerKutusu bilgiler={okuma.bilgiler} irsaliyeNo={irsaliye} kilitli={komut.isPending}
               kullan={(no) => { setIrsaliye(no); setArananIrsaliye(no); }} irsaliyeTarihi={irsaliyeTarihi} tarihKullan={setIrsaliyeTarihi} siparisAra={tur === 'satin_alma' ? setSiparisAramasi : undefined} />
             </FormBolumu>
-            {/* 4579: işler satırından gelen kabulde sipariş kalemde yazar; açık sipariş tablosu "Sipariş satırı ekle" ile açılır. */}
-            {tur === 'satin_alma' && !siparisKapali && (
-              <FormBolumu baslik="Sipariş satırı seç">
-                {(
-                <AcikSiparisler ara={siparisAramasi} araYaz={setSiparisAramasi} sec={(x) => setSatirlar((l) => {
-                  const bos = l.findIndex((s) => s.kart === '' && !s.siparisSatirId);
-                  return bos >= 0 ? l.map((s, i) => (i === bos ? siparistenSatir(s, x) : s)) : [...l, siparistenSatir(bosSatir(), x)];
-                })} />
-                )}
-              </FormBolumu>
-            )}
+            {/* 4601: sipariş ya da malzeme aranır, satır "Ekle" ile kaleme düşer; kalem varken liste yalnız aramada açılır. */}
             <FormBolumu baslik="Kalemler"
-              araclar={<>
-                {tur === 'satin_alma' && siparisKapali && <Dugme tur="ikincil" simge="plus" onClick={() => setSiparisKapali(false)}>Sipariş satırı ekle</Dugme>}
-                {telefon && akisKalemleri.length > 0 && <Dugme simge="list" onClick={() => { komut.reset(); akisYaz(true); }}>Kalem kalem say ve kabul et</Dugme>}
-              </>}>
+              araclar={telefon && akisKalemleri.length > 0 ? <Dugme simge="list" onClick={() => { komut.reset(); akisYaz(true); }}>Kalem kalem say ve kabul et</Dugme> : undefined}>
+            {tur === 'satin_alma' && (
+              <AcikSiparisler ara={siparisAramasi} araYaz={setSiparisAramasi} liste={satirlar.every(bosMu)} ekliler={new Set(satirlar.map((x) => x.siparisSatirId).filter(Boolean))}
+                sec={(xs) => { setSatirlar((l) => [...l.filter((y) => !bosMu(y)), ...xs.map((x) => siparistenSatir(bosSatir(), x))]); setSiparisAramasi(''); }} />
+            )}
             {Number.isInteger(sevkKalemi) && sevkKalemi > 0 && <SevkKalemi kalemId={sevkKalemi} doldur={(s, alim) => { setTur(alim ? 'satin_alma' : 'diger'); setSatirlar((m) => [...m.filter((x) => !bosMu(x)), s]); }} />}
             {Number.isInteger(fasonIsEmri) && fasonIsEmri > 0 && Number.isInteger(fasonSiparis) && fasonSiparis > 0 && (
               <FasonSiparisi siparisSatirId={fasonSiparis} konumId={Number.isInteger(fasonKonum) && fasonKonum > 0 ? fasonKonum : null} isEmriId={fasonIsEmri}
@@ -800,13 +828,14 @@ export function MalKabul({ gomulu = false, siparisSatirId }: { gomulu?: boolean;
             )}
             {Number.isInteger(emirId) && emirId > 0 && <EmirEksikleri emirId={emirId} doldur={(l) => setSatirlar((m) => [...m.filter((x) => !bosMu(x)), ...l])} />}
             {siparisSatirId !== undefined && <SiparisSatiriDoldur id={siparisSatirId} doldur={(x) => { setTur('satin_alma'); setSatirlar((m) => [...m.filter((y) => !bosMu(y)), siparistenSatir(bosSatir(), x)]); }} />}
-            <SatirListesi satirlar={satirlar} setSatirlar={setSatirlar} belgeTuru={tur} hataVar={komut.isError} />
+            {tur === 'satin_alma' && satirlar.length === 0 && <p className="tc-stok-bilgi tc-stok-bilgi-pasif">Siparişi ya da malzemeyi arayıp ekleyin; miktar kalanla dolar, saydığınızı yazın.</p>}
+            <SatirListesi satirlar={satirlar} setSatirlar={setSatirlar} belgeTuru={tur} hataVar={komut.isError} ekle={tur !== 'satin_alma'} bosOlabilir={tur === 'satin_alma'} />
             {/* Soru 104 a: sunucu siparişsiz satın alma satırını reddeder; uyarı göndermeden önce söyler. */}
             {tur === 'satin_alma' && satirlar.some((s) => !bosMu(s) && !s.siparisSatirId) && (
               <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">Satın alma kabulünde her satır bir sipariş satırına bağlanır. Siparişi olmayan malı "Diğer" türüyle ve açıklamayla alın.</p>
             )}
             </FormBolumu>
-            <div className="tc-stok-sag">{taslak.durumYazisi}{kabulNedeni && <span id="tc-kabul-neden" className="tc-stok-bilgi tc-stok-bilgi-uyari">{kabulNedeni}</span>}<SabitEylem><Dugme tur="birincil" boyut="ana" type="submit" yukleniyor={komut.isPending} disabled={satirlar.some((s) => s.sertifikaYukleniyor || farkliOnaysiz(s) || hasarFazlaMi(s) || aktarimdaMi(s) || fasonKutusuz(s))} {...(kabulNedeni ? { 'aria-describedby': 'tc-kabul-neden' } : {})}>Kabul et</Dugme></SabitEylem></div>
+            <div className="tc-stok-sag">{taslak.durumYazisi}{kabulNedeni && <span id="tc-kabul-neden" className="tc-stok-bilgi tc-stok-bilgi-uyari">{kabulNedeni}</span>}<SabitEylem><Dugme tur="birincil" boyut="ana" type="submit" yukleniyor={komut.isPending} disabled={satirlar.length === 0 || satirlar.some((s) => s.sertifikaYukleniyor || farkliOnaysiz(s) || hasarFazlaMi(s) || aktarimdaMi(s) || fasonKutusuz(s))} {...(kabulNedeni ? { 'aria-describedby': 'tc-kabul-neden' } : {})}>Kabul et</Dugme></SabitEylem></div>
             {etiket && <p className="tc-stok-bilgi"><span>{etiket.no} kaydedildi.</span><EtiketMerkeziDugmesi tur="mal-kabul" idler={[etiket.id]}>Lot etiketlerini bas</EtiketMerkeziDugmesi></p>}
             {etiket && irsaliyeBekliyor && (
               <p className="tc-stok-bilgi" role="status"><span>İrsaliye bu cihazda bekliyor; bağlantı gelince {irsaliyeBekliyor} numaralı mal kabule eklenecek.</span></p>

@@ -84,15 +84,15 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     ac('/stok');
     fireEvent.click(await within(await screen.findByRole('table', { name: 'Bekleyen depo işleri' })).findByRole('button', { name: 'Kabul et' }));
     const p = await screen.findByRole('dialog', { name: 'Mal kabul' });
-    // Sipariş satırına bağlı kalem "Bağı kaldır" taşır; boş mal kabulde yoktur.
-    expect(await within(p).findByRole('button', { name: 'Bağı kaldır' })).toBeTruthy();
+    // Sipariş satırına bağlı kalem kaldırılabilir; boş mal kabulde kalem yoktur (4601).
+    expect(await within(p).findByRole('button', { name: 'Kalem 1: kaldır' })).toBeTruthy();
     fireEvent.click(within(p).getByRole('button', { name: 'Kapat' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Mal kabul' })).toBeNull());
     fireEvent.click(screen.getByRole('button', { name: /^Mal kabul$/ }));
     const bos = await screen.findByRole('dialog', { name: 'Mal kabul' });
     // Açık sipariş satırları yüklendikten sonra (boş pencere de listeler) bağlı kalem çıkmamalı.
     await within(bos).findAllByText(/ORN-SA-7/);
-    expect(within(bos).queryByRole('button', { name: 'Bağı kaldır' })).toBeNull();
+    expect(within(bos).queryByRole('button', { name: 'Kalem 1: kaldır' })).toBeNull();
   });
   it('S20: istasyonsuz (kişiye) istekte Teslim et kişiye teslim penceresini açar', async () => {
     const KISIYE: MalzemeIstegi = { id: 5, no: 'MI-000005', kaynakKimligi: 'k', malzemeId: 901, malzemeAd: 'Deneme sac', miktar: '3.000', karsilanan: null, istasyonId: null, istasyonAd: null,
@@ -193,7 +193,7 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
       inceleHedefi(s('siparis:7'), 7),
     ]).toEqual([
       { yol: '/stok/hazirlik/3' }, { panel: { sekme: 'al' } }, { pencere: 'sayim', ek: { sekme: 'onay' } }, { yol: '/stok/malzemeler?gorunum=defter' },
-      { yol: '/stok/malzemeler?durum=eksi' }, { pencere: 'mal-kabul', ek: { sekme: 'yapilanlar', logoDurumu: 'fark_var' } }, { yol: '/stok?bolum=yapilanlar&liste=belgeler&logoDurumu=hata' }, { yol: '/stok/depo?bolum=fason' },
+      { yol: '/stok/malzemeler?durum=eksi' }, { pencere: 'mal-kabul', ek: { sekme: 'yapilanlar', logoDurumu: 'fark_var' } }, { yol: '/stok?bolum=yapilanlar&pencere=belgeler&logoDurumu=hata' }, { yol: '/stok/depo?bolum=fason' },
       null,
     ]);
   });

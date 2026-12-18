@@ -7,7 +7,7 @@ import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import type { BakiyeSatiri, KaliteDurumu, Hareket } from '#paylasilan/sozlesme/stok.ts';
 import { numaraAl } from '../../ayarlar/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
-import { malzemeAdlari, malzemeOzeti } from '../../malzemeler/disari.ts';
+import { malzemeAdlari, malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { adimliEmirAyrintisi, emirNolari } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin, etiketPayiDagit, ilkGirisBirlesik, kalanAmbalajAdedi, partiEtiketi, stoklanirMi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -97,6 +97,7 @@ export function bakiyeSatiri(b: BakiyeHam, ad: Map<number, string>, nolar: EmirN
 }
 export async function hareketleriCevir(db: Db, satirlar: HareketHam[]): Promise<Hareket[]> {
   const ad = await adlar(db, satirlar.map((h) => h.malzemeId));
+  const kartlar = await malzemeOzetleri(db, satirlar.map((h) => h.malzemeId));
   const kisiler = await kisiAdlari(db, [...new Set(satirlar.map((h) => h.kisiId))]);
   const nolar = await emirNoHaritasi(db, satirlar.flatMap((h) => [h.partiEmirId, h.uretimEmriId]));
   return satirlar.map((h) => ({
@@ -107,6 +108,7 @@ export async function hareketleriCevir(db: Db, satirlar: HareketHam[]): Promise<
     hareketFisiId: h.hareketFisiId, hareketFisiNo: h.hareketFisiNo, otomatik: h.akis !== null,
     kisiAd: kisiler.get(h.kisiId) ?? null, aciklama: h.aciklama, kaynakStatuId: h.kaynakStatuId, hedefStatuId: h.hedefStatuId,
     kaynakKaliteDurumu: h.kaynakKaliteDurumu, hedefKaliteDurumu: h.hedefKaliteDurumu,
+    is: h.is, birim: kartlar.get(h.malzemeId)?.birim ?? null, malKabulId: h.malKabulId, malKabulNo: h.malKabulNo,
   }));
 }
 export async function aktifKonum(db: Db, id: number, alan: string) {
