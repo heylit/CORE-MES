@@ -1452,25 +1452,12 @@ describe('Fabrika Haritası bağı (#686)', () => {
     const bas = await screen.findByRole('link', { name: /Etiketleri bas/ });
     expect(bas.getAttribute('href')).toBe('/etiket-merkezi?tur=konum&id=7,8');
   });
-  it('Ayarlar bölümleri listeler; depo olmayan bölüm "Depo yap" ile depo olur', async () => {
-    const ozet = (depoKod: string | null) => ({ bolum: depoKod ? 2 : 1, goz: 6, alan: 1, eslenmemis: 0, bagsizKonumlar: [], bolumler: [
-      { salonId: 1, kod: 'ANA', gozSayisi: 6, depoKod: 'ANA' }, { salonId: 2, kod: 'DENEME-AT1', gozSayisi: 84, depoKod } ] });
-    const istekler = sunucuKur(MUDUR, {
-      'GET /stok/harita-ozeti': () => json(200, ozet(null)),
-      'GET /stok/depolar': () => json(200, { depolar: [] }),
-      'POST /stok/harita-bolumleri/2/depo': () => json(200, ozet('DENEMEAT1')),
-    });
-    acEkran(<Ayarlar />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Depo yap: DENEME-AT1' }));
-    await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/harita-bolumleri/2/depo')?.govde).toEqual({ depo: true }));
-    expect(screen.getByRole('button', { name: 'Depodan çıkar: ANA' })).toBeTruthy();
-  });
   it('2884: harita bağı notu eşlemenin bütün alan türlerini sayar ve ANA depo bağını söyler', async () => {
     sunucuKur(MUDUR, { 'GET /stok/harita-ozeti': () => json(200, { bolum: 1, goz: 0, alan: 0, eslenmemis: 0, bagsizKonumlar: [], bolumler: [] }), 'GET /stok/depolar': () => json(200, { depolar: [] }) });
     acEkran(<Ayarlar />);
     const not = (await screen.findByText(/Haritadaki şu alanlar da konum olur/)).textContent ?? '';
     // Konum olan bütün türler ilk cümlede sayılır; ANA depo cümlesi yalnız fabrika geneli türleri tekrar eder.
-    const ilk = not.slice(0, not.indexOf('Bölümü stok deposu değilse'));
+    const ilk = not.slice(0, not.indexOf('Bölümün deposu açılmadan önce'));
     for (const t of HARITA_ALAN_TURLERI) expect(ilk).toContain(KONUM_ETIKETI[t].toLocaleLowerCase('tr-TR'));
     expect(not).toContain('karantina alanı');
     expect(not).toMatch(/ANA depoya bağlanır/);

@@ -79,7 +79,8 @@ describe('stok raf kodlama (gerçek PostgreSQL)', () => {
     await raf(a, 'RKA', 3);
     const b = await salon('RK-B');
     await raf(b, 'R7', 1);
-    for (const s of [a, b]) assert.equal((await iste('depo', 'POST', `/stok/harita-bolumleri/${s}/depo`, { depo: true })).durum, 200);
+    // 4604: eşleme bölüm depolarını kendiliğinden açar.
+    assert.equal((await iste('depo', 'POST', '/stok/konumlar/haritadan-esle')).durum, 200);
     assert.deepEqual(await kodlar('RKA'), ['RKA-01-1-1', 'RKA-02-1-1', 'RKA-03-1-1']);
     assert.equal((await iste<RafKodlamaDurumuCevabi>('kalite', 'GET', '/stok/raf-kodlama')).govde.kodlama, 'bolme-kat-goz');
 
@@ -153,7 +154,7 @@ describe('stok raf kodlama (gerçek PostgreSQL)', () => {
     const g = await salon('RK-G');
     await raf(g, 'GA', 2);
     await raf(g, 'G7', 1);
-    assert.equal((await iste('depo', 'POST', `/stok/harita-bolumleri/${g}/depo`, { depo: true })).durum, 200);
+    assert.equal((await iste('depo', 'POST', '/stok/konumlar/haritadan-esle')).durum, 200);
     assert.deepEqual(await kodlar('GA'), ['GA-01-1-1', 'GA-02-1-1']);
     // Güncellemeden önceki kurulum: ayar hiç kaydedilmemiş, geçiş kaydı yok.
     await o().vt.sorgu("DELETE FROM ayar WHERE anahtar = 'atolye.raf-kodlama'");

@@ -80,6 +80,9 @@ export const TESLIM_SECIMI = `SELECT t.id, t.no, t.kaynak_kimligi AS "kaynakKiml
 
 // ---- Malzeme fişi (kart #492) ---------------------------------------------------------------------------------------------------------
 // Fiş satırı değişince sayaç ve zaman ilerler; Logo giden kutusu zamanla süzer, sayaçla aynı değişikliği iki kez saymaz.
+// 4604 (Risk M1): Logo ambarı atanmamış bölüm deposu ANA deposunun ambarını kullanır; ambar fişi, fiş satırı, kart karşılaştırması ve
+// açılış farkı aynı kuralı okur. Bölüm depoları kendiliğinden açıldığı için bugün ANA'daki yer bölüme geçse de Logo ambarı değişmez.
+export const etkinAmbarSql = (depo: string): string => `COALESCE(${depo}.logo_ambar_no, (SELECT ana.logo_ambar_no FROM stok_depo ana WHERE ana.kod = 'ANA'))`;
 export const FIS_DEGISTI = 'degisiklik = f.degisiklik + 1, degisiklik_zamani = now()';
 export async function malzemeFisineBagla(db: Db, hareketId: number, h: HareketYeni): Promise<void> {
   const bag = hareketinFisBagi(h);
@@ -98,14 +101,14 @@ export async function malzemeFisineBagla(db: Db, hareketId: number, h: HareketYe
        INSERT INTO stok_malzeme_fisi_hareketi (hareket_id, fis_id) SELECT $3, id FROM u`, [bag.tur, bag.uretimEmriId, hareketId]);
     return;
   }
-  // Ambar fişi yalnız iki deponun Logo ambarı tanımlı ve farklıyken açılır; aynı ambarda taşıma Logo'yu ilgilendirmez.
+  // Ambar fişi yalnız iki deponun (etkin) Logo ambarı tanımlı ve farklıyken açılır; aynı ambarda taşıma Logo'yu ilgilendirmez.
   const ambar = bag.tur === 'ambar_adayi';
   await db.sorgu(
     `WITH u AS (INSERT INTO stok_malzeme_fisi AS f (tur, islem_kimligi, degisiklik)
          SELECT $1, pg_current_xact_id(), 1
           WHERE NOT $3::boolean OR EXISTS (
             SELECT 1 FROM stok_konum kk JOIN stok_depo kd ON kd.id = kk.depo_id, stok_konum hk JOIN stok_depo hd ON hd.id = hk.depo_id
-             WHERE kk.id = $4 AND hk.id = $5 AND kd.logo_ambar_no IS NOT NULL AND hd.logo_ambar_no IS NOT NULL AND kd.logo_ambar_no <> hd.logo_ambar_no)
+             WHERE kk.id = $4 AND hk.id = $5 AND ${etkinAmbarSql('kd')} IS NOT NULL AND ${etkinAmbarSql('hd')} IS NOT NULL AND ${etkinAmbarSql('kd')} <> ${etkinAmbarSql('hd')})
          ON CONFLICT (islem_kimligi, tur) WHERE islem_kimligi IS NOT NULL DO UPDATE SET ${FIS_DEGISTI} RETURNING f.id)
      INSERT INTO stok_malzeme_fisi_hareketi (hareket_id, fis_id) SELECT $2, id FROM u`,
     [ambar ? 'ambar' : bag.tur, hareketId, ambar, h.kaynakKonumId, h.hedefKonumId]);

@@ -7,7 +7,7 @@ import { acilisAcGovdesi, acilisTekrarCevabi, acilisTekrarKararGovdesi, acilisTe
 import { baslangicDenetleCevabi, baslangicDenetleGovdesi, baslangicGeriAlmaDurumu, baslangicYukleCevabi, baslangicYukleGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import {
   acikSiparisSatirlariCevabi, siparisBagiBekleyenlerCevabi, siparisBagiGovdesi, siparisBagiCevabi, fasonAktarimCevabi, fasonAktarimGovdesi, fasonIsleriCevabi, fasonIsleriSorgusu, cikisGovdesi, cikisOnerisiCevabi, emirTamamlaGovdesi, emirTamamlamaCevabi, cikisOnerisiSorgusu, depolarCevabi, geriAlGovdesi, akisBaskaYereGovdesi, topluGeriAlGovdesi, hareketCevabi, hareketlerCevabi, hareketlerSorgusu, isKutusuCevabi,
-  depoRaflariGovdesi, gozOnerisiCevabi, rafaYerlestirCevabi, rafaYerlestirGovdesi, haritaEslemeCevabi, haritaOzetiCevabi, topluBolumDeposuCevabi, zeminCevabi, bolumDeposuGovdesi, gozStoklariSorgusu, gozStoklariCevabi, gozOzetleriCevabi, kimlikParametresi, konumAcGovdesi, panelCevabi, aylikStokDegeriCevabi, aylikStokDegeriSorgusu, stokDegeriCevabi, stokDegeriSorgusu, konumAyrintiCevabi, konumCevabi, konumDuzenleCevabi, konumDuzenleGovdesi, konumlarCevabi, konumlarSorgusu, konumMalzemeleriCevabi, konumMalzemeleriSorgusu, malzemeMiktarlariCevabi, malzemeMiktarlariSorgusu, malKabulAyrintiCevabi,
+  depoRaflariGovdesi, gozOnerisiCevabi, rafaYerlestirCevabi, rafaYerlestirGovdesi, haritaEslemeCevabi, haritaOzetiCevabi, logoAmbarCevabi, logoAmbarGovdesi, zeminCevabi, gozStoklariSorgusu, gozStoklariCevabi, gozOzetleriCevabi, kimlikParametresi, konumAcGovdesi, panelCevabi, aylikStokDegeriCevabi, aylikStokDegeriSorgusu, stokDegeriCevabi, stokDegeriSorgusu, konumAyrintiCevabi, konumCevabi, konumDuzenleCevabi, konumDuzenleGovdesi, konumlarCevabi, konumlarSorgusu, konumMalzemeleriCevabi, konumMalzemeleriSorgusu, malzemeMiktarlariCevabi, malzemeMiktarlariSorgusu, malKabulAyrintiCevabi,
   malKabulCevabi, malKabulDuzeltGovdesi, malKabulGovdesi, malKabullerCevabi, malKabullerSorgusu, malzemeAyarGovdesi, malzemeAyrintiCevabi, malzemeKartBilgileriCevabi, partiBelgeParametresi, siparisIrsaliyeleriCevabi, siparisIrsaliyeleriSorgusu, sonPartilerCevabi, sonPartilerSorgusu,
   malzemelerCevabi, malzemelerSorgusu, malzemeOzetiCevabi, sayfaSorgusu, partiIziCevabi, partilerCevabi, partilerSorgusu, rafAcGovdesi,
   rafCevabi, rafDuzenleCevabi, rafDuzenleGovdesi, raflarCevabi, raflarSorgusu, rafMatrisiCevabi, sayimCevabi, sayimEsigiGovdesi, sayimFarkiOnayGovdesi, sayimFarkiRedGovdesi, sayimFarklariCevabi, sayimGovdesi, surumGovdesi, statuDegistirGovdesi, tasimaGovdesi, uretimGirisiGovdesi,
@@ -73,6 +73,8 @@ export const uclar = [
   // Teslim paneli (stok.istek) parçanın statüsünü adıyla gösterir; statü adı stok miktarı taşımaz (Akış A provası D2).
   uc({ yontem: 'GET', yol: '/stok/statuler', yetki: { biri: [...OKUMA.biri, 'stok.istek'] }, cevap: statulerCevabi, isle: ({ db }) => s.statuler(db) }),
   uc({ yontem: 'GET', yol: '/stok/depolar', yetki: OKUMA, cevap: depolarCevabi, isle: ({ db }) => s.depoListesi(db) }),
+  uc({ yontem: 'POST', tekrarKorumali: true, yol: '/stok/depolar/:id/logo-ambar', yetki: 'stok.harita-yaz', parametre: kimlikParametresi, govde: logoAmbarGovdesi, cevap: logoAmbarCevabi,
+    isle: ({ db, parametre, govde, denetimEki }) => s.depoAmbariDegistir(db, parametre.id, govde.ambarNo, denetimEki) }),
 
   // 4470: depo işleri tablosu; stok okuma kümesi. Satırlar kaynak başına kendi okuma yetkisiyle süzülür (D2).
   uc({ yontem: 'GET', yol: '/stok/isler', yetki: OKUMA, cevap: islerCevabi, isle: ({ db, kullanici, gunluk }) => s.isler(db, kullanici, s.IS_OKUYUCULARI, gunluk) }),
@@ -86,8 +88,6 @@ export const uclar = [
   uc({ yontem: 'GET', yol: '/stok/goz-ozetleri', yetki: OKUMA, sorgu: gozStoklariSorgusu, cevap: gozOzetleriCevabi, isle: ({ db, sorgu }) => s.gozOzetleri(db, sorgu.gozIdler) }),
   uc({ yontem: 'GET', yol: '/stok/harita-ozeti', yetki: OKUMA, cevap: haritaOzetiCevabi, isle: ({ db }) => s.haritaOzeti(db) }),
   uc({ yontem: 'GET', yol: '/stok/zemin', yetki: OKUMA, cevap: zeminCevabi, isle: ({ db }) => s.zeminIzgarasi(db) }),
-  uc({ yontem: 'POST', yol: '/stok/harita-bolumleri/:id/depo', yetki: 'stok.harita-yaz', parametre: kimlikParametresi, govde: bolumDeposuGovdesi, cevap: haritaOzetiCevabi, isle: ({ db, parametre, govde }) => s.bolumDeposu(db, parametre.id, govde.depo) }),
-  uc({ yontem: 'POST', tekrarKorumali: true, yol: '/stok/harita-bolumleri/toplu-depo', yetki: 'stok.harita-yaz', cevap: topluBolumDeposuCevabi, isle: ({ db }) => s.topluBolumDeposu(db) }),
   // Stok Merkezi > Depo: stok deposu bölümünün rafı ve göz kalemi (DEP-61, kart #1304). Kayıt Fabrika Haritası'nındır.
   uc({ yontem: 'POST', yol: '/stok/depo-bolumleri/:id/raflari-kaydet', yetki: 'stok.raf-yaz', parametre: kimlikParametresi, govde: depoRaflariGovdesi, cevap: kayitCevabi, isle: ({ db, kullanici, parametre, govde }) => s.depoRaflariKaydet(db, parametre.id, govde, kullanici.id) }),
   uc({ yontem: 'POST', yol: '/stok/depo-goz-kalemleri/yaz', yetki: 'stok.harita-yaz', govde: gozKalemiGovdesi, cevap: gozKalemiSemasi, isle: ({ db, kullanici, govde }) => s.depoGozKalemiYaz(db, govde, kullanici.id) }),

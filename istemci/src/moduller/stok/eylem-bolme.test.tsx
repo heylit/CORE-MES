@@ -4,6 +4,7 @@ import type { Islem } from '#paylasilan/islemler.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { HaritaOzetiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { Ayarlar } from './Ayarlar.tsx';
+import { LogoAmbarlari } from './LogoAmbarlari.tsx';
 import { ac, acEkran, json, sunucuKur } from './test-ortak.tsx';
 
 // 3165 a: stok tanım yazımı dört eyleme bölündü. Hepsini birden taşıyan kişide eylemler yer değiştirse fark edilmez; burada her
@@ -31,15 +32,16 @@ describe('stok tanım eylemleri ekranda (3165 a)', () => {
     expect(screen.queryByRole('button', { name: 'Haritadan eşle' })).toBeNull();
   });
 
-  it.each(EYLEMLER)('Ayarlar: %s taşıyanda "Bütün bölümleri depo yap" yalnız depo haritası eylemiyle görünür', async (eylem) => {
-    sunucuKur(tek(eylem), { 'GET /stok/harita-ozeti': () => json(200, ozet), 'GET /stok/depolar': () => json(200, { depolar: [] }), 'GET /stok/raf-kodlama': () => json(200, { kodlama: 'bolme-kat-goz', gecis: null }) });
-    acEkran(<Ayarlar />);
-    expect(await screen.findByText(/Depo olmayan bölümlerde 4 yer/)).toBeTruthy();
-    if (eylem === 'stok.harita-yaz') expect(await screen.findByRole('button', { name: /Bütün bölümleri depo yap/ })).toBeTruthy();
-    else {
-      await new Promise((r) => setTimeout(r, 50));
-      expect(screen.queryByRole('button', { name: /Bütün bölümleri depo yap/ })).toBeNull();
-    }
+  it.each(EYLEMLER)('Bölüm Logo ambarları: %s taşıyanda ambar yalnız depo haritası eylemiyle yazılır; "Depo yap" kimsede yok', async (eylem) => {
+    sunucuKur(tek(eylem), {
+      'GET /stok/harita-ozeti': () => json(200, ozet), 'GET /stok/raf-kodlama': () => json(200, { kodlama: 'bolme-kat-goz', gecis: null }),
+      'GET /stok/depolar': () => json(200, { depolar: [{ id: 2, kod: 'DENEMEAT1', ad: 'DENEME-AT1', logoAmbarNo: null }] }),
+    });
+    acEkran(<><Ayarlar /><LogoAmbarlari /></>);
+    await screen.findByText('DENEMEAT1');
+    await bekle();
+    expect(screen.queryByRole('textbox', { name: 'DENEMEAT1 Logo ambar no' }) !== null).toBe(eylem === 'stok.harita-yaz');
+    expect(screen.queryByRole('button', { name: /Depo yap|Bütün bölümleri depo yap|Depodan çıkar/ })).toBeNull();
   });
 });
 
@@ -107,7 +109,7 @@ describe('stok tanım eylemleri: her düğme kendi eylemine bakar (3165 a, Test 
     expect(screen.queryByText('Haritada düzenle') !== null).toBe(eylem === 'stok.raf-yaz');
   });
 
-  it.each(EYLEMLER)('Ayarlar: %s taşıyanda raf gözü kodu yalnız raf eylemiyle, bölümü depo yapma yalnız depo haritası eylemiyle açık', async (eylem) => {
+  it.each(EYLEMLER)('Ayarlar: %s taşıyanda raf gözü kodu yalnız raf eylemiyle açık', async (eylem) => {
     sunucuKur(tek(eylem), {
       'GET /stok/harita-ozeti': () => json(200, ozet), 'GET /stok/depolar': () => json(200, { depolar: [] }),
       'GET /stok/raf-kodlama': () => json(200, { kodlama: 'bolme-kat-goz', gecis: null }),
@@ -117,7 +119,6 @@ describe('stok tanım eylemleri: her düğme kendi eylemine bakar (3165 a, Test 
     await screen.findByText('DENEME-AT1');
     await bekle();
     expect(kutu.disabled).toBe(eylem !== 'stok.raf-yaz');
-    expect(screen.queryByRole('button', { name: 'Depo yap: DENEME-AT1' }) !== null).toBe(eylem === 'stok.harita-yaz');
   });
 
   it.each(EYLEMLER)('4604: eski depo yerleşimi adresi %s taşıyanda da pencere açmaz, eski yerleşimi istemez', async (eylem) => {

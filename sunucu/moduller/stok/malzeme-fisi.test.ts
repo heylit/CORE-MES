@@ -303,6 +303,23 @@ describe('stok malzeme fişleri (gerçek PostgreSQL)', () => {
     assert.deepEqual(a.satirlar.map((x) => [x.miktar, x.kaynakAmbarNo, x.hedefAmbarNo]), [['3', 0, 3]]);
   });
 
+  test('4604: ambarı atanmamış bölüm deposu ANA ambarını kullanır; ANA ile arasında fiş yok, ambarlı depoya fiş ANA ambarından', async () => {
+    const k = await kart();
+    await malKabul(k, '5');
+    await o().sahip.sorgu("UPDATE stok_depo SET logo_ambar_no = 0 WHERE kod = 'ANA'");
+    const ambarli = (await o().vt.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'MF-BASKA'"))!.id;
+    const b = await o().sahip.tek<{ id: number }>("INSERT INTO stok_depo (kod, ad) VALUES ('MFB', 'Ambarsız bölüm') RETURNING id");
+    const bolum = (await o().sahip.tek<{ id: number }>("INSERT INTO stok_konum (depo_id, kod, tur, ad) VALUES ($1, 'MF-BOLUM', 'depo_zemini', 'Ambarsız') RETURNING id", [b!.id]))!.id;
+    const once = (await fisler('tur=ambar')).govde.satirlar.length;
+    assert.equal((await yon('POST', '/stok/tasima', { malzemeId: k, kaynakKonumId: await konumId('KABUL'), hedefKonumId: bolum, miktar: '4' })).durum, 200);
+    assert.equal((await fisler('tur=ambar')).govde.satirlar.length, once, 'ANA (0) -> ambarsız bölüm (etkin 0): fiş yok');
+    const t = await yon('POST', '/stok/tasima', { malzemeId: k, kaynakKonumId: bolum, hedefKonumId: ambarli, miktar: '1' });
+    assert.equal(t.durum, 200, JSON.stringify(t.govde));
+    const l = (await fisler('tur=ambar')).govde.satirlar;
+    assert.equal(l.length, once + 1);
+    assert.deepEqual((await ayrinti(l[0]!.id)).satirlar.map((x) => [x.miktar, x.kaynakAmbarNo, x.hedefAmbarNo]), [['1', 0, 3]]);
+  });
+
   test('mamul hurda sayımı üretimden giriş fişini değiştirir', async () => {
     const e = await emir();
     await o().vt.tx((db) => emirAcildiYansit(db, { uretimEmriId: e, kisiId: yoneticiId, stoktanRezerve: false }));
