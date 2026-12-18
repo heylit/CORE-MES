@@ -77,7 +77,9 @@ describe('4540 (1) Logo\'da eksik talepler tam tablo', () => {
     const istenen = ciz(['satin-alma.oku']);
     const tablo = await tabloyuAc();
     const basliklar = within(tablo).getAllByRole('columnheader').map((b) => b.textContent);
-    expect(basliklar).toEqual(expect.arrayContaining(['Logo no ve talep tarihi', 'Talep eden', 'Proje', 'Kalemler', 'Neden']));
+    // 4605: Logo no ve talep tarihi ayrı sütun; talepte cari sütunu yok.
+    expect(basliklar).toEqual(expect.arrayContaining(['Logo no', 'Talep tarihi', 'Talep eden', 'Proje', 'Kalemler', 'Durum', 'Neden']));
+    expect(basliklar.some((b) => b?.includes('kodu') === true)).toBe(false);
     expect(await within(tablo).findByText('ORN.KULLANICI')).toBeTruthy();
     expect(within(tablo).getByText('2 kalem')).toBeTruthy();
     expect(within(tablo).getByText('1 eksik')).toBeTruthy();

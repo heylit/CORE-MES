@@ -1,8 +1,8 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './ortak.ts';
 
-// 4553 (kullanıcı 17.12 05:16Z): "Logo'da eksik" satış siparişinde müşteri CORE'da yoksa firma hücresi Logo'daki adı ve
-// yanında "Firmayı CORE'a al" / "Eşleştir" düğmelerini gösterir; düğmeler yalnız musteri-tedarikci.yaz yetkisiyle görünür.
+// 4553 (kullanıcı 17.12 05:16Z): "Logo'da eksik" satış siparişinde müşteri CORE'da yoksa "Firmayı CORE'a al" / "Eşleştir" düğmeleri
+// görünür; düğmeler yalnız musteri-tedarikci.yaz yetkisiyle. 4605: düğmeler İşlem sütunundaki "Firma"nın açtığı yan penceresindedir.
 // Logo cevapları sahte (ORN-).
 const SATIR = {
   durum: 'salt', sonDeneme: '2026-12-16T09:00:00Z', icerikVar: true, logoKayitNo: 701, logoNo: 'ORN-SS-0701', tarih: '2026-12-12',
@@ -34,6 +34,8 @@ test.describe('yetkisiz (musteri-tedarikci.yaz yok)', () => {
     await page.getByRole('tab', { name: /Logo'da eksik/ }).click();
     await expect(page.getByText('ORN Musteri C').first()).toBeVisible({ timeout: 25_000 });
     await expect(page.getByText('CORE\'da yok').first()).toBeVisible();
+    await page.getByRole('button', { name: /^Müşteri ORN-M-07: CORE'a al ya da eşleştir$/ }).first().click();
+    await expect(page.getByRole('dialog', { name: /^Logo · ORN-SS-0701/ })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Cari ORN-M-07 CORE\'a al' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Cari ORN-M-07 eşleştir' })).toHaveCount(0);
     await resim(page, 'yetkisiz-siparis-firma');
@@ -46,6 +48,7 @@ test.describe('yetkili', () => {
     await sahte(page);
     await ac('/siparisler');
     await page.getByRole('tab', { name: /Logo'da eksik/ }).click();
+    await page.getByRole('button', { name: /^Müşteri ORN-M-07: CORE'a al ya da eşleştir$/ }).first().click({ timeout: 25_000 });
     await expect(page.getByRole('button', { name: 'Cari ORN-M-07 CORE\'a al' })).toBeVisible({ timeout: 25_000 });
     await expect(page.getByRole('button', { name: 'Cari ORN-M-07 eşleştir' })).toBeVisible();
   });

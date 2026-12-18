@@ -108,6 +108,15 @@ export function logoDegismesi(m: string | null): string | null {
   return r ? `${r[1]!}.${(r[2] ?? '').padEnd(3, '0')}` : null;
 }
 
+// 4605: listedeki arama. i/ı/I/İ aynı harf, büyük-küçük farkı yok, boşluk teke iner; % ve _ harf olarak aranır. Sorgu alanı aynı
+// biçimle karşılaştırır (lower(translate(alan, 'İIı', 'iii'))). Boş arama: null (hepsi).
+export function aynaAramaKalibi(ara: string): string | null {
+  const m = ara.trim().replace(/\s+/g, ' ').replace(/[İIı]/g, 'i').toLocaleLowerCase('tr');
+  return m === '' ? null : `%${m.replace(/[\\%_]/g, (k) => `\\${k}`)}%`;
+}
+// Alınmayı durdurmayan kalem eksikleri (Logo'da sevk edilmiş ya da karşılanmış satır, teklifin kartsız kalemi): "Kalem eksik" kümesine girmez.
+export const DURDURMAYAN_KALEM_EKSIKLERI: readonly string[] = ['Sevk edilmiş', 'Karşılanmış', 'CORE\'da yok, tanım olur'];
+
 // Logo'daki belge no elle yazılır (boşluk, küçük harf); CORE numaraları büyük harf ve boşluksuzdur. Karşılaştırma bu biçimde.
 export const coreNumarasi = (no: string): string => no.trim().toUpperCase();
 

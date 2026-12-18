@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
-import type { LogoAlinamayanDurumu, LogoAynaKalemi, LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
+import type { LogoAlinamayanDurumu, LogoAynaKalemi, LogoAynaKumesi, LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
 
 // Türün kaydının okuduğu Logo fiş başlığı; ek türe özgü alanlardır (CORE'da açarken kullanılır).
 export interface LogoBasligi {
@@ -32,17 +32,67 @@ export function alinamayanlar(db: Db, tur: LogoOtomatikAlmaTuru): Promise<Alinam
   );
 }
 
-// 4515: listelerdeki salt okunur satırlar; tablo sayfalıdır, yeni tarih önce.
-export async function alinamayanSayfasi(db: Db, tur: LogoOtomatikAlmaTuru, a: { limit: number; atla: number }): Promise<{ satirlar: AlinamayanSatiri[]; toplam: number }> {
-  const [say] = await db.sorgu<{ n: number }>(`SELECT count(*)::int AS n FROM logo_ayna WHERE tur = $1 AND durum NOT IN ('alindi', 'bagli')`, [tur]);
+// 4515: listelerdeki salt okunur satırlar; tablo sayfalıdır, yeni tarih önce. 4605: arama ve küme süzgeci bütün listeye uygulanır;
+// toplam süzülmüş satır sayısı, kumeler aramaya uyanların küme başına sayısıdır. Aranan alanlar aramaKalibi'yle aynı biçime getirilir.
+export interface AynaSayfaSuzgeci {
+  limit: number; atla: number; kalip: string | null; kume: LogoAynaKumesi | '';
+  // Senkron anahtarının açıldığı tesis günü (geçmiş: bundan önceki tarih); kapalıysa null.
+  ilkGun: string | null;
+  // CORE'da bir firmaya bağlı Logo cari kodları (büyük harf, boşluksuz); bağlı olmayan carili fiş "firma" kümesindedir.
+  bagliCariler: readonly string[];
+  durdurmayanEksikler: readonly string[];
+}
+const ARANAN = (alan: string) => `lower(translate(regexp_replace(${alan}, '\\s+', ' ', 'g'), 'İIı', 'iii')) LIKE $2 ESCAPE '\\'`;
+const AYNA_KUMESI = `
+  WITH k AS (
+    SELECT a.*,
+           (a.cari_kodu IS NOT NULL AND upper(btrim(a.cari_kodu)) <> ALL($3::text[])) AS k_firma,
+           EXISTS (SELECT 1 FROM jsonb_array_elements(a.satirlar) e WHERE e->>'eksik' IS NOT NULL AND NOT (e->>'eksik' = ANY($4::text[]))) AS k_kalem,
+           ($5::date IS NOT NULL AND a.tarih < $5::date) AS k_gecmis
+      FROM logo_ayna a
+     WHERE a.tur = $1 AND a.durum NOT IN ('alindi', 'bagli')
+       AND ($2::text IS NULL
+            OR ${ARANAN("concat_ws(' ', a.logo_no, a.cari_kodu, a.cari_adi, a.ek->'icerik'->>'cariAdi', a.ek->'icerik'->>'projeKodu', a.ek->'icerik'->>'olusturan', array_to_string(a.nedenler, ' '))")}
+            OR EXISTS (SELECT 1 FROM jsonb_array_elements(a.satirlar) e WHERE ${ARANAN("concat_ws(' ', e->>'kod', e->>'ad', e->>'aciklama')")}))
+  )`;
+const KUMEDE = `CASE $6::text WHEN '' THEN true WHEN 'firma' THEN k_firma WHEN 'kalem' THEN k_kalem WHEN 'bekliyor' THEN durum = 'bekliyor'
+                  WHEN 'hata' THEN durum = 'hata' WHEN 'gecmis' THEN k_gecmis ELSE false END`;
+
+export async function alinamayanSayfasi(
+  db: Db, tur: LogoOtomatikAlmaTuru, a: AynaSayfaSuzgeci,
+): Promise<{ satirlar: AlinamayanSatiri[]; toplam: number; kumeler: { deger: LogoAynaKumesi | ''; sayi: number }[] }> {
+  const p = [tur, a.kalip, a.bagliCariler, a.durdurmayanEksikler, a.ilkGun, a.kume];
+  const [say] = await db.sorgu<{ hepsi: number; firma: number; kalem: number; bekliyor: number; hata: number; gecmis: number; suzulmus: number }>(
+    `${AYNA_KUMESI}
+     SELECT count(*)::int AS hepsi, count(*) FILTER (WHERE k_firma)::int AS firma, count(*) FILTER (WHERE k_kalem)::int AS kalem,
+            count(*) FILTER (WHERE durum = 'bekliyor')::int AS bekliyor, count(*) FILTER (WHERE durum = 'hata')::int AS hata,
+            count(*) FILTER (WHERE k_gecmis)::int AS gecmis, count(*) FILTER (WHERE ${KUMEDE})::int AS suzulmus
+       FROM k`,
+    p,
+  );
   const satirlar = await db.sorgu<AlinamayanSatiri>(
-    `SELECT logo_kayit_no::int AS "logoKayitNo", logo_no AS "logoNo", tarih, cari_kodu AS "cariKodu", COALESCE(cari_adi, ek->'icerik'->>'cariAdi') AS "cariAdi",
+    `${AYNA_KUMESI}
+     SELECT logo_kayit_no::int AS "logoKayitNo", logo_no AS "logoNo", tarih, cari_kodu AS "cariKodu", COALESCE(cari_adi, ek->'icerik'->>'cariAdi') AS "cariAdi",
             durum, nedenler, ${zamanMetni('son_deneme')} AS "sonDeneme", net::text AS net, para_birimi AS "paraBirimi", satirlar,
             ek->'icerik'->>'projeKodu' AS "projeKodu", ek->'icerik'->>'olusturan' AS "talepEden", ek ? 'icerik' AS "icerikVar"
-       FROM logo_ayna WHERE tur = $1 AND durum NOT IN ('alindi', 'bagli') ORDER BY tarih DESC, logo_kayit_no DESC, id DESC LIMIT $2 OFFSET $3`,
-    [tur, a.limit, a.atla],
+       FROM k WHERE ${KUMEDE} ORDER BY tarih DESC, logo_kayit_no DESC, id DESC LIMIT $7 OFFSET $8`,
+    [...p, a.limit, a.atla],
   );
-  return { satirlar, toplam: say?.n ?? 0 };
+  const n = say ?? { hepsi: 0, firma: 0, kalem: 0, bekliyor: 0, hata: 0, gecmis: 0, suzulmus: 0 };
+  return {
+    satirlar, toplam: n.suzulmus,
+    kumeler: [
+      { deger: '', sayi: n.hepsi }, { deger: 'firma', sayi: n.firma }, { deger: 'kalem', sayi: n.kalem },
+      { deger: 'bekliyor', sayi: n.bekliyor }, { deger: 'hata', sayi: n.hata }, { deger: 'gecmis', sayi: n.gecmis },
+    ],
+  };
+}
+
+// 4605: türün CORE'a alınamayan fişlerindeki Logo cari kodları (firma kümesi için CORE'daki bağ bunlarla okunur).
+export async function alinamayanCariKodlari(db: Db, tur: LogoOtomatikAlmaTuru): Promise<string[]> {
+  return (await db.sorgu<{ kod: string }>(
+    `SELECT DISTINCT cari_kodu AS kod FROM logo_ayna WHERE tur = $1 AND durum NOT IN ('alindi', 'bagli') AND cari_kodu IS NOT NULL`, [tur],
+  )).map((r) => r.kod);
 }
 
 export async function alinamayanSayisi(db: Db, tur: LogoOtomatikAlmaTuru): Promise<number> {
