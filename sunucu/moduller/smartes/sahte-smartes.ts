@@ -110,6 +110,8 @@ export const SERVIS_NUMARA_ADLARI: readonly string[] = ['WorkOrderNo', 'Workstat
 
 // 4566: canlı WSDL'deki okuma adları (17.12 hazırlık çıktısı). Kodun listesinden kurulmaz: ad yanlışı testte de görünsün.
 export const SERVIS_OKUMA_ADLARI: Readonly<Record<string, readonly string[]>> = {
+  // 4599: belge md. 57.
+  StocksList: ['StockNo'],
   DownTimeStatusListWithoutWorkOrder: ['StartDatetime', 'EndDatetime', 'IncludeActives'],
   AlarmsList: ['MachineID', 'StartDateTime', 'EndDateTime'],
   OEEReport: ['StartDate', 'EndDate', 'MachineIDs'],

@@ -153,9 +153,12 @@ describe('SME-H2 canlı kontrol yalnız okur', () => {
     const s = await sahteSmartesAc();
     try {
       okumaCevaplari(s);
+      s.stoklar.set('ORN-123876', { id: 12, aciklama: 'ORN mil' });
       const r = await kontrol(bosDb, kur(s), () => new Date('2026-10-15T10:00:00Z'));
       assert.equal(r.ulasildi, true);
-      assert.deepEqual(r.adimlar.map((a) => a.sonuc), ['tamam', 'tamam', 'tamam', 'tamam', 'tamam']);
+      assert.deepEqual(r.adimlar.map((a) => a.sonuc), ['tamam', 'tamam', 'tamam', 'tamam', 'tamam', 'tamam']);
+      assert.equal(r.adimlar[5]?.ad, 'Stok listesi (StocksList)');
+      assert.equal(r.adimlar[5]?.ileti, 'Servisteki parametreler: StockNo.\nStockNo=(boş): 1 satır, 1 stok kodu çözüldü; ilk satırın alanları: ID, STOCK_NO, STOCK_DESCRIPTION.');
       assert.match(r.adimlar[3]?.ileti ?? '', /^6 metodun cevabında kodun okuduğu sütunların hepsi var\./);
       assert.equal(r.adimlar[4]?.ileti, 'Serviste WorkordersList yok; denetlenemedi.', 'isteğe bağlı metot yoksa kontrol sorun demez');
       assert.deepEqual(r.adimlar.map((a) => a.ad)[1], 'Parametre adları (WSDL)');
@@ -207,8 +210,31 @@ describe('SME-H2 canlı kontrol yalnız okur', () => {
     await s.kapat();
     const r = await kontrol(bosDb, smartesIstemcisiKur({ adres, adAlani: 'http://tempuri.org/' }, { bekle: anindaBekle, istekSuresiMs: 2000 }));
     assert.equal(r.ulasildi, false);
-    assert.deepEqual(r.adimlar.map((a) => a.sonuc), ['hata', 'atlandi', 'atlandi', 'atlandi', 'atlandi']);
+    assert.deepEqual(r.adimlar.map((a) => a.sonuc), ['hata', 'atlandi', 'atlandi', 'atlandi', 'atlandi', 'atlandi']);
     assert.ok(!JSON.stringify(r).includes(adres));
+  });
+
+  test('4599: stok listesi boş StockNo ile boş gelirse parametresiz denenir; ikisi de boşsa adım hata, satır sayısı ve parametre yazılır', async () => {
+    const s = await sahteSmartesAc();
+    try {
+      okumaCevaplari(s);
+      const stoklar = [{ ID: '12', STOCK_NO: 'ORN-123876' }, { ID: '13', STOCK_NO: 'ORN-207398' }, { ID: '14', STOCK_NO: 'ORN-5' }];
+      let bos = false;
+      s.isleyiciler.set('StocksList', (p) => ({ tur: 'tablo', satirlar: bos || 'StockNo' in p ? [] : stoklar }));
+      const r = await kontrol(bosDb, kur(s));
+      assert.equal(r.adimlar[5]?.sonuc, 'tamam');
+      assert.equal(r.adimlar[5]?.ileti, 'Servisteki parametreler: StockNo.\nStockNo=(boş): 0 satır, 0 stok kodu çözüldü.\nParametresiz: 3 satır, 3 stok kodu çözüldü; ilk satırın alanları: ID, STOCK_NO.');
+      assert.deepEqual(s.cagrilar.filter((c) => c.metot === 'StocksList').map((c) => c.parametreler), [{ StockNo: '' }, {}]);
+      bos = true;
+      const h = await kontrol(bosDb, kur(s));
+      assert.equal(h.adimlar[5]?.sonuc, 'hata');
+      assert.match(h.adimlar[5]?.ileti ?? '', /\nStok kodu çözülemiyor: SmartES iş emirleri stoksuz kalır, ayna turu durur\.$/);
+      s.wsdlMetotlari = (s.wsdlMetotlari ?? []).filter((m) => m !== 'StocksList');
+      const y = await kontrol(bosDb, kur(s));
+      assert.deepEqual([y.adimlar[5]?.sonuc, y.adimlar[5]?.ileti], ['tamam', 'Serviste StocksList yok; denetlenemedi.']);
+    } finally {
+      await s.kapat();
+    }
   });
 
   test('(ret) liste SOAP Fault dönerse hata, ileti Fault metnini taşır', async () => {
@@ -246,7 +272,7 @@ describe('SME-H2 canlı kontrol yalnız okur', () => {
       s.wsdlMetotlari = null;
       s.isleyiciler.set('WorkOrdersStatusList', () => ({ tur: 'tablo', satirlar: [] }));
       const r = await kontrol(bosDb, kur(s));
-      assert.deepEqual(r.adimlar.map((a) => a.sonuc), ['hata', 'atlandi', 'tamam', 'atlandi', 'atlandi']);
+      assert.deepEqual(r.adimlar.map((a) => a.sonuc), ['hata', 'atlandi', 'tamam', 'atlandi', 'atlandi', 'atlandi']);
       assert.match(r.adimlar[3]?.ileti ?? '', /Servis tanımı okunamadı/);
       assert.deepEqual(s.cagrilar.map((c) => c.metot), ['WorkOrdersStatusList']);
     } finally {

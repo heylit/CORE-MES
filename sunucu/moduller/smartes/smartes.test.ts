@@ -17,7 +17,8 @@ import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { smartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import { ESLESMEMIS_ILETISI, KALITE_AMBAR_KAYNAKLARI, ONAY_ILETILERI, yasakMetotMu } from './kurallar.ts';
 import type { IsEmriDurumuKaydi } from './kurallar.ts';
-import { gonderimTetigiDinleyicisi, gonderimTetiginiSifirla, gonderimTiki, isler } from './isler.ts';
+import { aynayiBastanOku } from './yonetim.ts';
+import { kapiDurumu, gonderimTetigiDinleyicisi, gonderimTetiginiSifirla, gonderimTiki, isler } from './isler.ts';
 import { tanimKaynagi } from './tanim-kaynagi.ts';
 import { smartesKoduYaz } from '../malzemeler/disari.ts';
 import { uretimEmirleriBaglari } from '../../kablolama/uretim-emirleri.ts';
@@ -778,6 +779,11 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     const hatali = await onizle();
     assert.deepEqual([hatali.hazir, hatali.adimlar.every((a) => a.smartesNo === null)], [false, true]);
     assert.match(hatali.ileti ?? '', /SmartES iş emirleri okunamadı: StocksList/);
+    // 4599 (Test tur 1): stok listesi boş gelirse (iki deneme) ve iş emirleri STOCK_ID taşıyorsa okuma hatadır, stoksuz eşleşme denenmez.
+    sahte.isleyiciler.set('StocksList', () => tablo([]));
+    const bosListe = await onizle();
+    assert.equal(bosListe.hazir, false);
+    assert.match(bosListe.ileti ?? '', /SmartES iş emirleri okunamadı: StocksList boş geldi, ama \d+ iş emri STOCK_ID taşıyor/);
     sahte.isleyiciler.delete('StocksList');
     const onizleme = await onizle();
     assert.equal(onizleme.hazir, true, JSON.stringify(onizleme));
@@ -2173,7 +2179,7 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
       assert.equal(pencereler.length, 5 + 8 + 1);
       assert.equal((await vt().tek<{ n: number }>('SELECT length(operasyon) AS n FROM smartes_is_emri WHERE smartes_id = 6'))?.n, 200);
       assert.deepEqual(await satir(1), { durum: 'core', is_emri_id: 990001, taban: '2', uretilen: '2', silindi: false, stok: 'ORN-MM-1' });
-      assert.equal((await satir(2))?.stok, null, 'STOCK_ID yoksa bilgi metni kod sayılmaz');
+      assert.equal((await satir(2))?.stok, '209285', '4599: STOCK_ID yoksa tek parçalı bilgi metni koddur');
       assert.equal((await satir(2))?.durum, 'bekliyor');
       assert.equal((await satir(2))?.taban, '5');
       assert.deepEqual(await satir(7).then((x) => [x?.durum, x?.is_emri_id]), ['core', 990001]);
@@ -2257,6 +2263,97 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
       sahte.isleyiciler.delete('StocksList');
       await ayar(false);
       simdi = bas;
+    }
+  });
+
+  test('4599: stok listesi boş StockNo ile boş gelirse parametresiz okunur; ikisi de boşsa tur durur, stok korunur; tek parçalı bilgi kod; "Aynayı baştan oku" eski satırı düzeltir', async () => {
+    await baglanti(true);
+    const ayar = async (deger: boolean) => assert.equal((await istek('POST', '/ayarlar/smartes.is-emri-senkronu/degistir', { deger })).statusCode, 200);
+    const gun = 86_400_000;
+    const tarihi = (t: number) => new Date(t).toISOString().slice(0, 19);
+    // Önceki testlerin okuma durumu (son tam/pencere okuması) ileri saatte kalmış olabilir: bu test bir ay sonrasında başlar.
+    const eski = simdi;
+    simdi += 30 * gun;
+    const bas = simdi;
+    const satirlar: Record<string, string>[] = [
+      { ID: '4599001', WORKORDER_NO: 'ORN-W4599-1', STOCK_ID: '12', STOCK_INFORMATION: 'ORN-123876 - ORN mil', OPERATION_INFORMATION: 'TRN10', ISDONE: 'false', ISPASSIVE: 'false', WORKORDER_DATE: tarihi(bas - 2 * gun) },
+      { ID: '4599002', WORKORDER_NO: 'ORN-W4599-2', STOCK_ID: '99', STOCK_INFORMATION: 'ORN-777', OPERATION_INFORMATION: 'TRN10', ISDONE: 'false', ISPASSIVE: 'false', WORKORDER_DATE: tarihi(bas - 3 * gun) },
+      { ID: '4599003', WORKORDER_NO: 'ORN-W4599-3', STOCK_ID: '98', STOCK_INFORMATION: 'ORN-888 - ORN pul', OPERATION_INFORMATION: 'TRN10', ISDONE: 'false', ISPASSIVE: 'false', WORKORDER_DATE: tarihi(bas - 4 * gun) },
+      // 30 günden eski satır yalnız tam okumada görülür.
+      { ID: '4599004', WORKORDER_NO: 'ORN-W4599-4', STOCK_ID: '13', STOCK_INFORMATION: 'ORN-207398 - ORN sac', OPERATION_INFORMATION: 'TRN10', ISDONE: 'false', ISPASSIVE: 'false', WORKORDER_DATE: tarihi(bas - 200 * gun) },
+    ];
+    sahte.isleyiciler.set('WorkordersList', (p) => {
+      const [b, s2] = [Date.parse(p['StartDate'] ?? ''), Date.parse(p['EndDate'] ?? '')];
+      return tablo(satirlar.filter((x) => { const t = Date.parse(x['WORKORDER_DATE'] ?? ''); return t >= b && t <= s2; }));
+    });
+    const stoklar = [{ ID: '12', STOCK_NO: 'ORN-123876', STOCK_DESCRIPTION: 'ORN mil' }, { ID: '13', STOCK_NO: 'ORN-207398', STOCK_DESCRIPTION: 'ORN sac' }, { ID: '14', STOCK_NO: 'ORN-5', STOCK_DESCRIPTION: 'ORN' }];
+    // Canlıdaki gibi: boş StockNo süzgeç sayılır (0 satır); parametresiz çağrı bütün listeyi verir.
+    let listeBos = false;
+    const stokCagrilari: Record<string, string>[] = [];
+    sahte.isleyiciler.set('StocksList', (p) => { stokCagrilari.push(p); return tablo(listeBos || 'StockNo' in p ? [] : stoklar); });
+    const stok = async (id: number) => (await vt().tek<{ stok: string | null }>('SELECT stok FROM smartes_is_emri WHERE smartes_id = $1', [id]))?.stok;
+    const okuma = () => vt().tek<{ hata: string | null }>('SELECT son_hata AS hata FROM smartes_is_emri_okuma');
+    try {
+      await ayar(true);
+      const r = await aynaTuru(vt(), turOrtami());
+      assert.equal(r.tur === 'islendi' && r.hata, null, JSON.stringify(r));
+      assert.deepEqual(stokCagrilari.map((x) => Object.keys(x)), [['StockNo'], []], 'önce boş StockNo, boş gelince parametresiz');
+      assert.equal(await stok(4599001), 'ORN-123876', 'STOCK_ID 12 listeden çözülür');
+      assert.equal(await stok(4599002), 'ORN-777', 'listede olmayan STOCK_ID: tek parçalı bilgi koddur');
+      assert.equal(await stok(4599003), null, '"kod - açıklama" bilgisi çözülmeden kalır');
+      assert.equal(await stok(4599004), 'ORN-207398');
+      // İkisi de boşsa ve satırlar STOCK_ID taşıyorsa tur durur, aynadaki değer null'a yazılmaz.
+      listeBos = true;
+      simdi = bas + 5 * 60_000;
+      const h = await aynaTuru(vt(), turOrtami());
+      assert.equal(h.tur === 'islendi' && h.okunan, 0);
+      assert.match((await okuma())?.hata ?? '', /StocksList boş geldi, ama 3 iş emri STOCK_ID taşıyor/);
+      assert.equal(await stok(4599001), 'ORN-123876');
+      listeBos = false;
+      // Eski kuralla okunmuş, 30 günden eski satır pencere okumasında düzelmez; "Aynayı baştan oku" tam okumayı başlatır.
+      await vt().sorgu("UPDATE smartes_is_emri SET stok = 'ORN-207398 - ORN sac' WHERE smartes_id = 4599004");
+      simdi = bas + 10 * 60_000;
+      await aynaTuru(vt(), turOrtami());
+      assert.equal(await stok(4599004), 'ORN-207398 - ORN sac', 'pencere okuması eski satıra dokunmaz');
+      const yetkisiz = await istek('POST', '/smartes/yonetim/ayna/bastan-oku', {}, await rolluKisi('orn-ayna-okur', ['sayfa.smartes']));
+      assert.equal(yetkisiz.statusCode, 403);
+      await ayar(false);
+      await assert.rejects(vt().tx((db) => aynayiBastanOku(db, turOrtami().istemci)), /İş emri aynası kapalı/);
+      await ayar(true);
+      await assert.rejects(vt().tx((db) => aynayiBastanOku(db, null)), /servis adresi sunucuda tanımlı değil/);
+      await baglanti(false);
+      await assert.rejects(vt().tx((db) => aynayiBastanOku(db, turOrtami().istemci)), /bağlantısı kapalı/);
+      await baglanti(true);
+      // Süren tam okumanın imleci de silinir: okuma bugünden başlar; iş sıraya alınır.
+      await vt().sorgu("UPDATE smartes_is_emri_okuma SET tam_imlec = now() - interval '100 days', tam_baslangic = now(), bos_sayfa = 3");
+      const c = await vt().tx((db) => aynayiBastanOku(db, turOrtami().istemci));
+      assert.equal(c.sonuc, 'tamam');
+      assert.deepEqual(await vt().tek('SELECT tam_imlec AS imlec, tam_baslangic AS bas, bos_sayfa AS bos, son_tam AS son FROM smartes_is_emri_okuma'), { imlec: null, bas: null, bos: 0, son: null });
+      assert.equal(kapiDurumu('smartes-is-emri-aynasi').istendi, true, 'ayna işi bir dakika içinde döner');
+      simdi = bas + 11 * 60_000;
+      const t = await aynaTuru(vt(), turOrtami());
+      assert.equal(t.tur === 'islendi' && t.hata, null);
+      assert.equal(await stok(4599004), 'ORN-207398', 'tam okuma eski satırı yeni kuralla yazar');
+      // Risk: tur sürerken basılan "baştan oku" turun bellekteki imleciyle ezilmez; tur sonraki sayfada baştan başlar.
+      const sayac = () => sahte.cagrilar.filter((x) => x.metot === 'WorkordersList').length;
+      simdi = bas + 40 * 60 * 60_000;
+      let n0 = sayac();
+      await aynaTuru(vt(), turOrtami());
+      const yalin = sayac() - n0;
+      simdi = bas + 70 * 60 * 60_000;
+      let tetik = 0;
+      sahte.cagriOncesi = async (x) => {
+        if (x.metot === 'WorkordersList' && ++tetik === 3) await vt().tx((db) => aynayiBastanOku(db, turOrtami().istemci));
+      };
+      n0 = sayac();
+      await aynaTuru(vt(), turOrtami());
+      sahte.cagriOncesi = null;
+      assert.equal(sayac() - n0, yalin + 3, 'üç pencere okunduktan sonra tam okuma baştan');
+    } finally {
+      sahte.isleyiciler.delete('WorkordersList');
+      sahte.isleyiciler.delete('StocksList');
+      await ayar(false);
+      simdi = eski;
     }
   });
 });

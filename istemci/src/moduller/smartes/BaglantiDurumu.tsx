@@ -1,7 +1,9 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import type { EntegrasyonKomutCevabi } from '#paylasilan/sozlesme/entegrasyon.ts';
 import type { DurumCevabi, GelenlerCevabi } from '#paylasilan/sozlesme/smartes.ts';
-import { Dugme, DurumKutusu, EntegrasyonYonetimi, Kart, Rozet, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, EntegrasyonYonetimi, Kart, OnayPenceresi, Rozet, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -54,6 +56,27 @@ function Gelenler() {
   );
 }
 
+// 4599: aynada eski kuralla okunmuş satırlar (ör. "kod - açıklama" stok) yalnız tam okumada düzelir; Sistem Ayarları yazma yetkisiyle,
+// onaylı, yalnız bağlantı ve senkron açıkken (kapalıyken uç 409 verir). SmartES'e yalnız okuma gider.
+function AynayiBastanOku() {
+  const { bildir } = useBildirim();
+  const istemci = useQueryClient();
+  const [acik, acikYaz] = useState(false);
+  const oku = useMutation({
+    mutationFn: () => api.post<EntegrasyonKomutCevabi>('/smartes/yonetim/ayna/bastan-oku', {}),
+    onSuccess: (r) => { bildir(r.sonuc === 'tamam' ? 'tamam' : 'uyari', r.ileti); acikYaz(false); void istemci.invalidateQueries({ queryKey: anahtarlar.durum }); },
+    onError: (h) => { bildir('hata', hataIletisi(h, 'Baştan okuma başlatılamadı')); },
+  });
+  return (
+    <>
+      <Dugme simge="rotate" onClick={() => { acikYaz(true); }}>Aynayı baştan oku</Dugme>
+      <OnayPenceresi acik={acik} baslik="Aynayı baştan oku" onayMetni="Baştan oku" yukleniyor={oku.isPending} onayla={() => { oku.mutate(); }} vazgec={() => { acikYaz(false); }}>
+        <p>SmartES’teki bütün iş emirleri yeniden okunur; eski kuralla okunmuş stok kodu ve proje yeniden çözülür. SmartES’e yalnız okuma gider; bütün geçmiş birkaç turda biter.</p>
+      </OnayPenceresi>
+    </>
+  );
+}
+
 export function BaglantiDurumu() {
   const ayarYazan = useOturum().data?.islemler.includes('ayarlar.yaz') === true;
   const durum = useQuery({ queryKey: anahtarlar.durum, queryFn: () => api.get<DurumCevabi>('/smartes/durum') });
@@ -92,6 +115,7 @@ export function BaglantiDurumu() {
                 </>
               )}
             </dl>
+            {eksik !== null && ayarYazan && d.baglanti === 'acik' && <div className="tc-smartes-eylem"><AynayiBastanOku /></div>}
             <h3 className="tc-smartes-baslik">Okumalar</h3>
             {d.okumalar.length === 0
               ? <p className="tc-smartes-aciklama">Henüz okuma yapılmadı.</p>

@@ -47,7 +47,7 @@ import {
 } from './kurallar.ts';
 import type { AlimOrtami, AlimSatiri, AynaSatiri } from './kurallar.ts';
 import { ALIM_EKSIKLERI, AYRI_IS_GEREKCE_EN_AZ, EKSIK_KUMELERI, aramadaVar, eksikKumesi, eksikSuzgeci, grupProjeKodu, alimKarari, aynaStokAdi, elleBagDenetimi, onektenTip } from './kurallar.ts';
-import { ILERLEME_PENCERESI_GUN, AYNA_AYARI, AYNA_BOS_SAYFA_SINIRI, AYNA_TUR_SAYFA_SINIRI, aynaDurumu, aynaParametreleri, aynaSatiriOku, aynaSiradakiIs, PROJE_LISTESI_METODU, PROJE_LISTESI_PARAMETRELERI, projeListesiOku, satirProjeIdsi, STOK_LISTESI_METODU, STOK_LISTESI_PARAMETRELERI, stokListesiOku, type SmartesProjeleri, type SmartesStoklari } from './kurallar.ts';
+import { ILERLEME_PENCERESI_GUN, AYNA_AYARI, AYNA_BOS_SAYFA_SINIRI, AYNA_TUR_SAYFA_SINIRI, aynaDurumu, aynaParametreleri, aynaSatiriOku, aynaSiradakiIs, PROJE_LISTESI_METODU, PROJE_LISTESI_PARAMETRELERI, projeListesiOku, satirProjeIdsi, STOK_LISTESI_ADIMI_ADI, STOK_LISTESI_METODU, STOK_LISTESI_PARAMETRELERI, STOK_LISTESI_YEDEK_PARAMETRELERI, stokListesiAdimi, stokListesiDenemeAdi, stokListesiEksigi, stokListesiOku, type StokListesiDenemesi, type SmartesProjeleri, type SmartesStoklari } from './kurallar.ts';
 import type { AktarimSatiri, EskiGonderim, NumaraDurumu, SmartesIsEmriSatiri, SmartesSureleri } from './kurallar.ts';
 import type {
   AkisAyari, AktifMakine, EslemeTuru, GidecekIsEmri, OperasyonTipiKodu, KaliteAmbarKaynagi, KodOnerisi, ListeTuru, MakineDurumu, OkumaKaynagi, TanimKaydi, TanimTuru,
@@ -679,15 +679,24 @@ async function smartesIsEmirleri(istemci: SmartesIstemcisi, simdi: Date): Promis
   if (typeof stoklar === 'string') return `SmartES iş emirleri okunamadı: ${stoklar}`;
   const r = await okumaCagrisi(istemci, ILERLEME_METODU, ilerlemeParametreleri(simdi), simdi);
   if (r.tur !== 'basarili') return `SmartES iş emirleri okunamadı: ${hataMetni(r)}`;
+  const bos = stokListesiEksigi(stoklar, r.deger);
+  if (bos !== null) return `SmartES iş emirleri okunamadı: ${bos}`;
   return r.deger.map((x) => smartesIsEmriSatiriOku(x, stoklar)).filter((x) => x !== null);
 }
 
 // 4584: stok kodu STOCK_ID ile çözülür; liste turda bir kez okunur (yalnız okuma). Okunamazsa tur durur: kodsuz satır yazılırsa
 // bütün aynayı stok-yok'a düşürürdü.
+// 4599: boş StockNo ile liste boş gelirse parametresiz bir kez daha okunur; ikisi de boşsa boş harita döner, satırlar STOCK_ID taşıyorsa
+// tur stokListesiEksigi ile durur.
 async function smartesStoklari(istemci: SmartesIstemcisi, simdi: Date): Promise<SmartesStoklari | string> {
   const r = await okumaCagrisi(istemci, STOK_LISTESI_METODU, STOK_LISTESI_PARAMETRELERI, simdi);
   if (r.tur !== 'basarili') return `${STOK_LISTESI_METODU}: ${hataMetni(r)}`;
-  return stokListesiOku(r.deger) ?? kirp(`${STOK_LISTESI_METODU} cevabında ID ve STOCK_NO bulunamadı; alan adı doğrulanana kadar ayna yazılmaz.`);
+  let satirlar = r.deger;
+  if (satirlar.length === 0) {
+    const y = await okumaCagrisi(istemci, STOK_LISTESI_METODU, STOK_LISTESI_YEDEK_PARAMETRELERI, simdi);
+    if (y.tur === 'basarili') satirlar = y.deger;
+  }
+  return stokListesiOku(satirlar) ?? kirp(`${STOK_LISTESI_METODU} cevabında ID ve STOCK_NO bulunamadı; alan adı doğrulanana kadar ayna yazılmaz.`);
 }
 
 // 4584 md4: proje kodu PROJECT_ID ile çözülür; liste yalnız projeli satır görülünce, turda en çok bir kez okunur. Okunamazsa null:
@@ -2099,6 +2108,7 @@ export async function kontrol(db: Db, istemci: SmartesIstemcisi | null, saat: ()
   const simdi = saat();
   const adlar = [
     'Servis tanımı (WSDL) ve metot adları', PARAMETRE_ADIMI_ADI, 'Salt okunur liste (WorkOrdersStatusList, son bir saat)', CEVAP_ALAN_ADIMI_ADI, KAPANIS_ADIMI_ADI,
+    STOK_LISTESI_ADIMI_ADI,
   ];
   if (istemci === null) {
     return {
@@ -2176,6 +2186,21 @@ export async function kontrol(db: Db, istemci: SmartesIstemcisi | null, saat: ()
     const giden = await s.sonGidenler(db, new Date(simdi.getTime() - ILERLEME_PENCERESI_GUN * 86_400_000), KAPANIS_DENETIM_SINIRI);
     const k = kapanisDenetimi(giden.map((g) => ({ no: g.no, kapandi: g.durum === 'kapandi', adet: ozettekiAdet(g.ozet) })), satirlar);
     adimlar.push({ ad: adlar[4] ?? '', sonuc: k.sonuc, sureMs: Date.now() - bas, ileti: notlu(k.ileti) });
+  }
+
+  // 4599: stok listesi ayna turunun yaptığı gibi okunur (önce boş StockNo, boşsa parametresiz); okunan satır kaydedilmez.
+  bas = Date.now();
+  if (!metotlar.includes(STOK_LISTESI_METODU)) adimlar.push({ ad: adlar[5] ?? '', sonuc: 'tamam', sureMs: null, ileti: `Serviste ${STOK_LISTESI_METODU} yok; denetlenemedi.` });
+  else {
+    const denemeler: StokListesiDenemesi[] = [];
+    for (const p of [STOK_LISTESI_PARAMETRELERI, STOK_LISTESI_YEDEK_PARAMETRELERI]) {
+      const r = await okumaCagrisi(istemci, STOK_LISTESI_METODU, p, simdi);
+      const ad = stokListesiDenemeAdi(p);
+      if (r.tur !== 'basarili') { denemeler.push({ ad, hata: hataMetni(r) }); continue; }
+      denemeler.push({ ad, satir: r.deger.length, alanlar: Object.keys(r.deger[0] ?? {}), cozulen: stokListesiOku(r.deger)?.size ?? 0 });
+      if (r.deger.length > 0) break;
+    }
+    adimlar.push({ ad: adlar[5] ?? '', sureMs: Date.now() - bas, ...stokListesiAdimi(w.deger.parametreler.get(STOK_LISTESI_METODU)?.map((x) => x.ad) ?? null, denemeler) });
   }
   return { zaman: simdi.toISOString(), ulasildi, adimlar };
 }
@@ -2853,6 +2878,13 @@ export type AynaSonucu = Engel | { tur: 'erken' } | { tur: 'islendi'; okunan: nu
 // SmartES'e yalnız okuma gider (WorkordersList). Tam okuma bugünden geriye 90 günlük pencerelerle, sayfa başına ayrı transaction ve
 // kalınan yer imleçte; turda en çok 40 pencere. Art arda boş pencereler geçmişin sonudur: görülmeyen satırlar silinmiş sayılır, ilk tam
 // okumanın bittiği an senkronun açılış anıdır (bir kez yazılır). Arada 5 dakikada bir son 30 gün okunur.
+// 4599: "Aynayı baştan oku" süren bir turla yarışabilir: tur durumu bellekte taşır ve sonraki sayfada eski imleci geri yazardı. İstek
+// süreç belleğinde işaretlenir; tur her sayfadan önce bakar, sıfırlamayı kendi transaction'ında yapar (tek sunucu).
+let aynaBastanIstegi = false;
+export function aynaBastanOkuIste(): void {
+  aynaBastanIstegi = true;
+}
+
 export async function aynaTuru(vt: Pick<Veritabani, 'tx'>, o: Pick<TurOrtami, 'istemci' | 'saat'>): Promise<AynaSonucu> {
   const bas = await vt.tx(async (db) => {
     const e = await engel(db, o.istemci, AYNA_AYARI);
@@ -2867,6 +2899,10 @@ export async function aynaTuru(vt: Pick<Veritabani, 'tx'>, o: Pick<TurOrtami, 'i
   let stoklar: SmartesStoklari | string | null = null;
   let projeler: { liste: SmartesProjeleri | null } | null = null;
   for (let sayfa = 0; sayfa < AYNA_TUR_SAYFA_SINIRI; sayfa++) {
+    if (aynaBastanIstegi) {
+      aynaBastanIstegi = false;
+      d = await vt.tx(async (db) => { await s.aynaTamOkumayiSifirla(db); return s.aynaOkumaDurumu(db); });
+    }
     const simdi = o.saat();
     const is = aynaSiradakiIs(d, simdi);
     if (is.tur === 'erken') return sayfa === 0 ? { tur: 'erken' } : { tur: 'islendi', okunan, kapanan, hata: null };
@@ -2877,6 +2913,8 @@ export async function aynaTuru(vt: Pick<Veritabani, 'tx'>, o: Pick<TurOrtami, 'i
       const st = stoklar;
       const r = await okumaCagrisi(istemci, ILERLEME_METODU, aynaParametreleri(p.bas, p.son), simdi);
       if (r.tur !== 'basarili') return hataMetni(r);
+      const bos = stokListesiEksigi(st, r.deger);
+      if (bos !== null) return bos;
       if (projeler === null && r.deger.some((y) => satirProjeIdsi(y) !== null)) projeler = { liste: await smartesProjeleri(istemci, simdi) };
       const pj = projeler?.liste ?? (projeler === null ? new Map<number, string>() : null);
       const x = r.deger.flatMap((y) => aynaSatiriOku(y, st, pj) ?? []);

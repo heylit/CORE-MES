@@ -13,7 +13,7 @@ import { ortamIstemcisi, ortamOzeti } from './baglanti.ts';
 import { ADIMLI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import * as servis from './servis.ts';
 import { entegrasyonAkisParametresi, entegrasyonGunlukCevabi, entegrasyonGunlukSorgusu, entegrasyonKomutCevabi, entegrasyonYonetimiCevabi } from '#paylasilan/sozlesme/entegrasyon.ts';
-import { baglantiTesti, gunlukListesi, simdiOku, yonetimOzeti } from './yonetim.ts';
+import { aynayiBastanOku, baglantiTesti, gunlukListesi, simdiOku, yonetimOzeti } from './yonetim.ts';
 
 // Okuma uçları SmartES sayfasını görene açıktır; eşleme yazmak `smartes.esleme-yaz` ister (Aşama 1: yalnız yönetici).
 export const uclar = [
@@ -40,6 +40,14 @@ export const uclar = [
     parametre: entegrasyonAkisParametresi,
     cevap: entegrasyonKomutCevabi,
     isle: ({ db, parametre }) => simdiOku(db, parametre.anahtar),
+  }),
+  // 4599: iş emri aynasını baştan okur (Sistem Ayarları yazma yetkisi; yeni yetki yok). Yalnız okuma durumunu sıfırlar, SmartES'e yazmaz.
+  uc({
+    yontem: 'POST',
+    yol: '/smartes/yonetim/ayna/bastan-oku',
+    yetki: 'ayarlar.yaz',
+    cevap: entegrasyonKomutCevabi,
+    isle: ({ db }) => aynayiBastanOku(db),
   }),
   // Servis cevabını beklerken transaction açık tutulmaz.
   uc({

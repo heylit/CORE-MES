@@ -144,6 +144,48 @@ describe('SmartES bağlantı durumu', () => {
   });
 });
 
+describe('4599: Aynayı baştan oku', () => {
+  const durumAcik = (yol: string, yontem: string) => {
+    if (yol === '/smartes/durum') return json(200, { baglanti: 'acik', sayilar: SAYILAR, okumalar: [] } satisfies DurumCevabi);
+    if (yol.startsWith('/smartes/eksik-emirler')) return json(200, { durum: 'acik', toplam: 3, yokSayilan: 0, kumeler: [], sayfa: 1, sayfaBoyu: 100, gruplar: [] });
+    if (yol === '/smartes/yonetim/ayna/bastan-oku' && yontem === 'POST') return json(200, { sonuc: 'tamam', ileti: 'İş emri aynası baştan okunacak.' });
+    return null;
+  };
+  it('Sistem Ayarları yazma yetkisiyle görünür; onay penceresi Vazgeç ile istek atmaz, onayla baştan okuma ucunu çağırır', async () => {
+    const cagrilar = sunucuKur(YONETICI, durumAcik);
+    ac(<MemoryRouter><BaglantiDurumu /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Aynayı baştan oku' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Aynayı baştan oku' });
+    expect(within(pencere).getByText(/SmartES’e yalnız okuma gider/)).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    expect(cagrilar.some((c) => c.yol === '/smartes/yonetim/ayna/bastan-oku')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Aynayı baştan oku' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Baştan oku' }));
+    expect(await screen.findByText('İş emri aynası baştan okunacak.')).toBeTruthy();
+    expect(cagrilar.filter((c) => c.yol === '/smartes/yonetim/ayna/bastan-oku' && c.yontem === 'POST')).toHaveLength(1);
+  });
+  it('(ret) yetkisiz kullanıcı ya da senkron kapalıyken düğme görünmez', async () => {
+    sunucuKur(IZLEYICI, durumAcik);
+    ac(<MemoryRouter><BaglantiDurumu /></MemoryRouter>);
+    expect(await screen.findByText('CORE’a alınamayan SmartES emri')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Aynayı baştan oku' })).toBeNull();
+    cleanup();
+    sunucuKur(YONETICI, (yol, yontem) => (yol.startsWith('/smartes/eksik-emirler')
+      ? json(200, { durum: 'kapali', toplam: 0, yokSayilan: 0, kumeler: [], sayfa: 1, sayfaBoyu: 100, gruplar: [] }) : durumAcik(yol, yontem)));
+    ac(<MemoryRouter><BaglantiDurumu /></MemoryRouter>);
+    expect(await screen.findByText('Okunan üretim kaydı')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Aynayı baştan oku' })).toBeNull();
+  });
+  it('(ret) bağlantı kapalıyken (uç 409 verirdi) düğme görünmez', async () => {
+    sunucuKur(YONETICI, (yol, yontem) => (yol === '/smartes/durum'
+      ? json(200, { baglanti: 'kapali', sayilar: SAYILAR, okumalar: [] } satisfies DurumCevabi) : durumAcik(yol, yontem)));
+    ac(<MemoryRouter><BaglantiDurumu /></MemoryRouter>);
+    expect(await screen.findByText('CORE’a alınamayan SmartES emri')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Aynayı baştan oku' })).toBeNull();
+  });
+});
+
 describe('SmartES kod eşlemeleri', () => {
   it('3655: iş merkezi sekmesi vardır; operasyon tipinde karşılık "önek" olarak anılır ve değişimin açık emirleri etkileyeceği yazılır', async () => {
     sunucuKur(YONETICI, (yol) => (yol.startsWith('/smartes/eslemeler?tur=operasyon-tipi')

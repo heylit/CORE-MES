@@ -5,7 +5,7 @@ import {
   makineKoduAlani,
   gonderimZamaniMi, IS_ARALIKLARI_MS,
   alimGrubu, alimKarari, elleBagDenetimi, onektenTip, operasyonKoduCoz,
-  aynaDurumu, aynaSatiriOku, grupProjeKodu, projeListesiOku, aynaSiradakiIs, AYNA_SAYFA_GUN, aynaStokAdi, smartesIsEmriSatiriOku, stokListesiOku,
+  aynaDurumu, aynaSatiriOku, grupProjeKodu, projeListesiOku, aynaSiradakiIs, AYNA_SAYFA_GUN, aynaStokAdi, smartesIsEmriSatiriOku, stokListesiOku, stokListesiAdimi, stokListesiDenemeAdi, stokListesiEksigi, STOK_LISTESI_PARAMETRELERI, STOK_LISTESI_YEDEK_PARAMETRELERI,
   hareketDurumu, hedefDurum, isEmriDurumuOku, yeniHareketler,
   acikSureler, eskiGonderimOku, numaraEslesmesi, numaraParametreleri, ESLESMEMIS_ILETISI, eskiBicimOzetMi, gonderimAdDenetimi, mevcutSureOku, servisSirasinaDiz, SIFIR_SURELER, SURE_PARAMETRELERI,
   alarmTekrarTonu, birikimliSayac, cizelgeParcalari, nedensizDuruslar, sayimKarsilastir, terminAsimi, alarmKimligi, alarmOku, alarmSatiri,
@@ -799,6 +799,34 @@ describe('4584: SmartES stok kodu STOCK_ID ile', () => {
   test('liste satırı var ama kimlik ya da kod alanı yoksa null (alan adı yanlış)', () => {
     assert.equal(stokListesiOku([{ KOD: 'x' }]), null);
     assert.equal(stokListesiOku([])?.size, 0);
+  });
+});
+
+describe('4599: stok listesi boş ve tek parçalı stok bilgisi', () => {
+  const stoklar = stokListesiOku([{ ID: '12', STOCK_NO: 'ORN-123876', STOCK_DESCRIPTION: 'ORN mil' }])!;
+  test('listede olmayan STOCK_ID: tek parçalı STOCK_INFORMATION koddur; "kod - açıklama" ve boş bilgi çözülmez', () => {
+    assert.equal(aynaSatiriOku({ ID: '1', WORKORDER_NO: 'ORN-W1', STOCK_ID: '99', STOCK_INFORMATION: ' ORN-777 ' }, stoklar)?.stok, 'ORN-777');
+    assert.equal(aynaSatiriOku({ ID: '2', WORKORDER_NO: 'ORN-W2', STOCK_INFORMATION: 'ORN-777' }, stoklar)?.stok, 'ORN-777');
+    assert.equal(aynaSatiriOku({ ID: '3', WORKORDER_NO: 'ORN-W3', STOCK_ID: '99', STOCK_INFORMATION: 'ORN-888 - ORN pul' }, stoklar)?.stok, null);
+    assert.equal(aynaSatiriOku({ ID: '4', WORKORDER_NO: 'ORN-W4', STOCK_ID: '99', STOCK_INFORMATION: '  ' }, stoklar)?.stok, null);
+    // Listedeki kod bilgi metninden önce gelir.
+    assert.equal(aynaSatiriOku({ ID: '5', WORKORDER_NO: 'ORN-W5', STOCK_ID: '12', STOCK_INFORMATION: 'ORN-BASKA' }, stoklar)?.stok, 'ORN-123876');
+  });
+  test('liste boşken STOCK_ID taşıyan satır varsa okuma hatası; liste doluysa ya da satırlar kimliksizse hata yok', () => {
+    const satirlar: Record<string, string>[] = [{ STOCK_ID: '12' }, { STOCK_ID: '0' }, { STOCK_INFORMATION: 'ORN-1' }, { STOCK_ID: '13' }];
+    assert.match(stokListesiEksigi(new Map(), satirlar) ?? '', /^StocksList boş geldi, ama 2 iş emri STOCK_ID taşıyor/);
+    assert.equal(stokListesiEksigi(stoklar, satirlar), null);
+    assert.equal(stokListesiEksigi(new Map(), [{ STOCK_INFORMATION: 'ORN-1' }, { STOCK_ID: '0' }]), null);
+  });
+  test('Hazırlık adımı: parametre, satır sayısı, alan adları; kod çözülmezse hata', () => {
+    assert.deepEqual([stokListesiDenemeAdi(STOK_LISTESI_PARAMETRELERI), stokListesiDenemeAdi(STOK_LISTESI_YEDEK_PARAMETRELERI)], ['StockNo=(boş)', 'Parametresiz']);
+    const iyi = stokListesiAdimi(['StockNo'], [{ ad: 'StockNo=(boş)', satir: 0, alanlar: [], cozulen: 0 }, { ad: 'Parametresiz', satir: 3, alanlar: ['ID', 'STOCK_NO'], cozulen: 3 }]);
+    assert.equal(iyi.sonuc, 'tamam');
+    assert.equal(iyi.ileti, 'Servisteki parametreler: StockNo.\nStockNo=(boş): 0 satır, 0 stok kodu çözüldü.\nParametresiz: 3 satır, 3 stok kodu çözüldü; ilk satırın alanları: ID, STOCK_NO.');
+    const bos = stokListesiAdimi(null, [{ ad: 'StockNo=(boş)', satir: 0, alanlar: [], cozulen: 0 }, { ad: 'Parametresiz', hata: 'ORN hata' }]);
+    assert.equal(bos.sonuc, 'hata');
+    assert.match(bos.ileti, /^Servisteki parametreler: bilinmiyor\.\n.*\nParametresiz: okunamadı \(ORN hata\)\.\nStok kodu çözülemiyor/);
+    assert.equal(stokListesiAdimi([], [{ ad: 'Parametresiz', satir: 2, alanlar: ['KOD'], cozulen: 0 }]).sonuc, 'hata', 'satır var ama kod alanı yok');
   });
 });
 
