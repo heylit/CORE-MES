@@ -1129,6 +1129,15 @@ export async function aktarimAcilisiYaz(db: Db, acik: boolean, zaman: Date): Pro
   return r?.acilis ?? null;
 }
 
+// 4619: adıma bağlı bütün ayna satırları alınmış ve tabanı senkron açılışındaki değerle yazılmışsa true. Tabanı yazılmamış adım (ör. başlamış
+// adıma elle bağ) bağdan önce CORE'da sayılmıştır: orada bugünkü sınır kalır.
+export async function adimTabaniAcilistaMi(db: Db, isEmriId: number): Promise<boolean> {
+  const r = await db.tek<{ evet: boolean }>(
+    `SELECT count(*) > 0 AND bool_and(durum = 'alindi' AND taban_yazilan IS NOT NULL AND taban_yazilan = taban_uretilen) AS evet
+       FROM smartes_is_emri WHERE adim_id = $1`, [isEmriId]);
+  return r?.evet === true;
+}
+
 // Okunan satırın CORE iş emri: no tek iş emrine çıkıyorsa o, değilse null (onay listesindeki eşleşmeyle aynı kural).
 export async function tekGidenIsEmri(db: Db, isEmriNo: string | null, operasyonKodu: string | null = null): Promise<number | null> {
   if (isEmriNo === null) return null;
@@ -1672,6 +1681,36 @@ export async function alimEksikleriYaz(db: Db, eksikler: ReadonlyMap<number, rea
        FROM jsonb_to_recordset($1::jsonb) AS x(smartes_id bigint, eksikler jsonb) WHERE e.smartes_id = x.smartes_id`,
     [JSON.stringify([...eksikler].map(([smartesId, e]) => ({ smartes_id: smartesId, eksikler: e })))],
   );
+}
+
+// 4619: geçmiş sayım okuması adayları: alınmış, bağlı, tabanı yazılmış (taban yazımı kuyruktayken okunursa imleç ilerler, açılış ile ilk
+// okuma arasındaki kayıtlar bir daha okunmazdı) ve okuması bitmemiş satırların SmartES iş emri no'su. Emrin açık olduğunu çağıran denetler.
+export interface GecmisSayimGrubu { no: string; imlec: Date | null; adimlar: number[] }
+export async function gecmisSayimAdaylari(db: Db): Promise<GecmisSayimGrubu[]> {
+  return db.sorgu<GecmisSayimGrubu>(
+    `SELECT smartes_no AS no, min(gecmis_sayim_imlec) AS imlec, array_agg(DISTINCT adim_id) AS adimlar
+       FROM smartes_is_emri WHERE durum = 'alindi' AND adim_id IS NOT NULL AND gecmis_sayim_bitti IS NULL
+      GROUP BY smartes_no HAVING bool_and(taban_yazilan IS NOT NULL) ORDER BY smartes_no`);
+}
+// Başarılı pencere imleci ilerletir ve hatayı siler; bitti doluysa okuma biter. Yalnız bitmemiş alınmış satırlar.
+export async function gecmisSayimIlerle(db: Db, no: string, imlec: Date, bitti: Date | null): Promise<void> {
+  await db.sorgu(
+    `UPDATE smartes_is_emri SET gecmis_sayim_imlec = $2, gecmis_sayim_bitti = $3, gecmis_sayim_hata = NULL
+      WHERE smartes_no = $1 AND durum = 'alindi' AND gecmis_sayim_bitti IS NULL`, [no, imlec, bitti]);
+}
+export async function gecmisSayimHatasi(db: Db, no: string, ileti: string): Promise<void> {
+  await db.sorgu(
+    `UPDATE smartes_is_emri SET gecmis_sayim_hata = $2 WHERE smartes_no = $1 AND durum = 'alindi' AND gecmis_sayim_bitti IS NULL`, [no, ileti]);
+}
+// Emir ekranı için adım başına geçmiş okuma durumu ve aynadaki üretilen adet (fark CORE sayımıyla çağıranda hesaplanır).
+export interface GecmisSayimDurumu { adim: number; uretilen: number | null; imlec: Date | null; bitti: Date | null; hata: string | null; tabanli: boolean }
+export async function gecmisSayimDurumlari(db: Db, isEmriIdleri: readonly number[]): Promise<GecmisSayimDurumu[]> {
+  if (isEmriIdleri.length === 0) return [];
+  return (await db.sorgu<Omit<GecmisSayimDurumu, 'uretilen'> & { uretilen: string | null }>(
+    `SELECT adim_id AS adim, sum(uretilen)::text AS uretilen, min(gecmis_sayim_imlec) AS imlec, max(gecmis_sayim_bitti) AS bitti,
+            max(gecmis_sayim_hata) AS hata, bool_and(taban_yazilan IS NOT NULL) AS tabanli
+       FROM smartes_is_emri WHERE adim_id = ANY($1::int[]) AND durum = 'alindi' GROUP BY adim_id`, [isEmriIdleri]))
+    .map((x) => ({ ...x, uretilen: x.uretilen === null ? null : Number(x.uretilen) }));
 }
 
 // 4619: CORE adımına bağlı (alınmış) SmartES satırının iş emri numarası; bağı olmayan adım haritada yok.

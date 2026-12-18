@@ -78,7 +78,8 @@ export function SmartesEmirHucresi({ bilgi, hata }: { bilgi: SmartesEmirBilgisi 
   const t = bilgi?.toplam ?? null;
   // Telefonda kartta sütun başlığı yoktur: rozet hangi sistemin durumu olduğunu kendisi söyler.
   const telefon = useTelefon();
-  const one = t && onePlan(t.durum) && t.opNo !== null ? bilgi!.adimlar.find((a) => a.opNo === t.opNo) ?? null : null;
+  // 4619: SmartES'ten alınan emirde geçmiş sayım durumu ya da kalan fark da öne çıkar.
+  const one = t && (onePlan(t.durum) || (t.durum === 'smartesten' && t.neden !== null)) && t.opNo !== null ? bilgi!.adimlar.find((a) => a.opNo === t.opNo) ?? null : null;
   return (
     <span className="tc-smartes-hucre tc-smartes-emir-liste">
       <SmartesRozeti durum={t?.durum ?? null} gonderilmez={t?.gonderilmez ?? 'adim-disi'} hata={hata} ipucu={t?.neden} baslik={telefon && t?.durum != null} />
@@ -93,10 +94,11 @@ export function SmartesEmirBasligi({ bilgi, hata }: { bilgi: SmartesEmirBilgisi 
   const izlemeGorur = useOturum().data?.islemler.includes('sayfa.guvenlik') === true;
   const t = bilgi?.toplam ?? null;
   const ipucu = t?.durum === 'gonderildi' ? `${String(t.gonderilen)}/${String(t.toplam)} adım SmartES'te`
-    : t?.durum === 'smartesten' ? 'Emir SmartES\'ten alındı; SmartES\'e gönderilmez' : t?.neden ?? null;
+    : t?.durum === 'smartesten' ? `Emir SmartES'ten alındı; SmartES'e gönderilmez${t.neden === null ? '' : ` · ${t.neden}`}` : t?.neden ?? null;
   return (
     <>
       <SmartesRozeti durum={t?.durum ?? null} gonderilmez={t?.gonderilmez ?? 'adim-disi'} ipucu={ipucu} hata={hata} baslik />
+      {!hata && t?.durum === 'smartesten' && t.neden !== null && <small className="tc-smartes-alt">{t.neden}</small>}
       {!hata && t?.durum === 'durdu' && (izlemeGorur
         ? <Link className="tc-smartes-izleme" to="/guvenlik/baglantilar">Bağlantı izlemede aç</Link>
         : <small className="tc-smartes-izleme">Yöneticiye bildirin</small>)}

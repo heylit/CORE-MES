@@ -209,10 +209,10 @@ describe('Emir sayfasında SmartES rozeti (3346)', () => {
   it('4619: SmartES\'ten alınan emirde başlık ve bağlı adım "SmartES\'ten", bağsız adım "CORE\'da sayılır"; "Sırada" hiç yok', async () => {
     const alinan = {
       emirId: 5,
-      toplam: { durum: 'smartesten', gonderilmez: null, gonderilen: 0, toplam: 1, opNo: null, neden: null },
+      toplam: { durum: 'smartesten', gonderilmez: null, gonderilen: 0, toplam: 1, opNo: 20, neden: 'Geçmiş sayım okunuyor' },
       adimlar: [
         { isEmriId: 51, opNo: 10, ad: 'Testere kesim', durum: null, gonderilmez: 'core-adimi', smartesNo: null, neden: null },
-        { isEmriId: 52, opNo: 20, ad: 'CNC freze', durum: 'smartesten', gonderilmez: null, smartesNo: 'ORN-W4619', neden: null },
+        { isEmriId: 52, opNo: 20, ad: 'CNC freze', durum: 'smartesten', gonderilmez: null, smartesNo: 'ORN-W4619', neden: 'Geçmiş sayım okunuyor' },
         { isEmriId: 53, opNo: 30, ad: 'Taşlama', durum: null, gonderilmez: 'core-adimi', smartesNo: null, neden: null },
       ],
     } satisfies SmartesEmirDurumlariCevabi['emirler'][number];
@@ -226,7 +226,10 @@ describe('Emir sayfasında SmartES rozeti (3346)', () => {
     expect(within(satir(30)).getByText("CORE'da sayılır")).toBeTruthy();
     const baslik = screen.getAllByText("SmartES'ten").filter((e) => !liste.contains(e));
     expect(baslik).toHaveLength(1);
-    expect(baslik[0]!.closest('[title]')?.getAttribute('title')).toMatch(/SmartES'e gönderilmez/);
+    expect(baslik[0]!.closest('[title]')?.getAttribute('title')).toBe("Emir SmartES'ten alındı; SmartES'e gönderilmez · Geçmiş sayım okunuyor");
+    expect(within(satir(20)).getByText('Geçmiş sayım okunuyor')).toBeTruthy();
+    // Dar ekranda ipucu okunmaz: başlıkta da görünür metin.
+    expect(screen.getAllByText('Geçmiş sayım okunuyor').filter((e) => !liste.contains(e))).toHaveLength(1);
     // Emrin kendi "Sırada" özeti başka şeydir; SmartES rozetlerinde "Sırada" yok.
     expect([...document.querySelectorAll('.tc-smartes-rozet, .tc-smartes-hucre')].some((e) => /Sırada/.test(e.textContent ?? ''))).toBe(false);
   });

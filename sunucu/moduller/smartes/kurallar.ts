@@ -283,6 +283,23 @@ export function okumaParametreleri(kaynak: Exclude<OkumaKaynagi, 'alarm'>, p: { 
   ];
 }
 
+// 4619: SmartES'ten alınan emrin geçmiş okuması aynı metodu aynı parametrelerle ister; yalnız iş emri numarasıyla süzülür.
+export function gecmisSayimParametreleri(no: string, p: { bas: Date; son: Date }): Parametreler {
+  return okumaParametreleri('is-emri-durumu', p).map(([ad, deger]) => [ad, ad === 'WorkorderNo' ? no : deger]);
+}
+// Tur başına en çok 6 pencere, emir başına 2; emirler en az ilerlemiş olandan sırayla (geride kalan tek emir öteki emirleri bekletmesin).
+export const GECMIS_SAYIM_TUR_SINIRI = 6;
+export const GECMIS_SAYIM_EMIR_SINIRI = 2;
+export interface GecmisSayimAdayi { no: string; imlec: Date | null }
+export function gecmisSayimSirasi(adaylar: readonly GecmisSayimAdayi[], acilis: Date): { no: string; bas: Date }[] {
+  return adaylar.map((a) => ({ no: a.no, bas: a.imlec ?? acilis })).sort((x, y) => x.bas.getTime() - y.bas.getTime() || x.no.localeCompare(y.no));
+}
+// Pencere imleçten başlar, en çok 24 saat; şimdiyi geçmez. Bitiş şimdiye ulaşınca okuma biter.
+export function gecmisSayimPenceresi(bas: Date, simdi: Date): { bas: Date; son: Date; bitti: boolean } {
+  const son = Math.min(bas.getTime() + AZAMI_PENCERE_MS, simdi.getTime());
+  return { bas, son: new Date(son), bitti: son >= simdi.getTime() };
+}
+
 // --- İş emri gönderimi (SME-14) -------------------------------------------------
 
 export interface GidecekIsEmri {
@@ -2422,7 +2439,7 @@ export function aynaSiradakiIs(d: AynaOkumaDurumu, simdi: Date): AynaIsi {
 // Eşleşmeyen satırın nedenleri (ayna eksikler sütunu; ekran D3b'de metne çevirir).
 export const ALIM_EKSIKLERI = [
   'stok-yok', 'kart-yok', 'kart-farkli', 'kart-ad', 'operasyon-kodu', 'operasyon-tipi', 'rota-yok', 'rota-adimi', 'adet',
-  'core-acik-emir', 'core-grubu', 'emir-acik', 'kisi', 'acilamadi', 'bag-koptu', 'devir-yok', 'taban', 'parca-is-emri',
+  'core-acik-emir', 'core-grubu', 'emir-acik', 'kisi', 'acilamadi', 'bag-koptu', 'devir-yok', 'taban', 'parca-is-emri', 'gecmis-sayim',
 ] as const;
 export type AlimEksigi = (typeof ALIM_EKSIKLERI)[number];
 // Eksik kodu, ":" sonrası ileti taşıyabilir (4598 core-acik-emir engelleyen emir numarasıyla).

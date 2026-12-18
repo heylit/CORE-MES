@@ -385,10 +385,19 @@ describe('UretimEmirleri SmartES sütunu (3346)', () => {
   } satisfies SmartesEmirDurumlariCevabi;
   it('emir başına toplam rozet; öne çıkan adım ve neden altta; gitmeyen emirde "—" nedeniyle; görünen emirler tek istekle', async () => {
     const UCUNCU = { ...PLANLI, id: 4, emirNo: 'EM-4' };
+    // 4619: SmartES'ten alınan emirde geçmiş sayım farkı dokunmatikte de okunur (altta); farksız emirde yalnız rozet.
+    const ALINAN = { ...PLANLI, id: 5, emirNo: 'EM-5' };
+    const ALINAN_FARKSIZ = { ...PLANLI, id: 6, emirNo: 'EM-6' };
+    const fark = 'Sayım farkı: 6 adet (SmartES 6, CORE 0)';
     const istekler = sunucuKur(OKUYUCU, {
-      'GET /uretim-emirleri': () => json(200, liste([PLANLI, BASLAMIS, UCUNCU])),
+      'GET /uretim-emirleri': () => json(200, liste([PLANLI, BASLAMIS, UCUNCU, ALINAN, ALINAN_FARKSIZ])),
       'GET /smartes/emir-durumlari': () => json(200, {
-        emirler: [...smartes.emirler, { emirId: 4, toplam: { durum: null, gonderilmez: 'esleme-yok', gonderilen: 0, toplam: 0, opNo: null, neden: null }, adimlar: [] }],
+        emirler: [...smartes.emirler, { emirId: 4, toplam: { durum: null, gonderilmez: 'esleme-yok', gonderilen: 0, toplam: 0, opNo: null, neden: null }, adimlar: [] },
+          {
+            emirId: 5, toplam: { durum: 'smartesten', gonderilmez: null, gonderilen: 0, toplam: 1, opNo: 10, neden: fark },
+            adimlar: [{ isEmriId: 51, opNo: 10, ad: 'Torna', durum: 'smartesten', gonderilmez: null, smartesNo: 'ORN-W5001', neden: fark }],
+          },
+          { emirId: 6, toplam: { durum: 'smartesten', gonderilmez: null, gonderilen: 0, toplam: 1, opNo: null, neden: null }, adimlar: [] }],
       } satisfies SmartesEmirDurumlariCevabi),
     });
     ac(ekran, '/uretim-emirleri');
@@ -397,8 +406,10 @@ describe('UretimEmirleri SmartES sütunu (3346)', () => {
     await waitFor(() => { expect(hucre('EM-1').textContent).toBe("SmartES'te2/2 adım"); });
     expect(hucre('EM-2').textContent).toBe('Yeniden denenecekOP 20 Freze · SmartES yanıt vermedi');
     expect(hucre('EM-4').textContent).toBe('—');
+    expect(hucre('EM-5').textContent).toBe(`SmartES'tenOP 10 Torna · ${fark}`);
+    expect(hucre('EM-6').textContent).toBe("SmartES'ten");
     expect(within(hucre('EM-4') as HTMLElement).getByLabelText(/eşlemesi yok/)).toBeTruthy();
-    expect(istekler.filter((i) => i.yol.startsWith('/smartes/emir-durumlari')).map((i) => i.yol)).toEqual(['/smartes/emir-durumlari?emir=1,2,4']);
+    expect(istekler.filter((i) => i.yol.startsWith('/smartes/emir-durumlari')).map((i) => i.yol)).toEqual(['/smartes/emir-durumlari?emir=1,2,4,5,6']);
   });
   it('okunamazsa "Okunamadı"; Bitenler görünümünde sütun yok', async () => {
     sunucuKur(OKUYUCU, {

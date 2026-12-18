@@ -14,6 +14,7 @@ import { smartesAcilisDevri, teslimEtiketleri } from '../stok/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
 import { sahteSmartesAc } from './sahte-smartes.ts';
+import { smartesTarihi } from './soap.ts';
 import type { SahteCevap, SahteSmartes } from './sahte-smartes.ts';
 import { hareketleriYaz, okumaTuru, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
 import type { TurOrtami } from './servis.ts';
@@ -68,7 +69,7 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
     }
     const makineKodu = makineKodlari[0]!;
     const tip = (await sahip().tek<{ id: number }>('INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ($1, $2, $3) RETURNING id',
-      [`SCT${String.fromCharCode(64 + sayac)}`, 'ORN freze', 'TAL']))!.id;
+      [`SCT${String.fromCharCode(65 + Math.floor(sayac / 26))}${String.fromCharCode(65 + (sayac % 26))}`, 'ORN freze', 'TAL']))!.id;
     await sahip().sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('SMC-', 0) ON CONFLICT (onek) DO NOTHING");
     const kart = (await sahip().tek<{ no: number }>(
       `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
@@ -163,6 +164,127 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
     const [once, tam] = ['2026-11-02T02:59:00', '2026-11-02T03:00:00'];
     await oku([satir(k, 9521, 6, { START_DATETIME: once }), satir(k, 9522, 3, { START_DATETIME: tam })]);
     assert.deepEqual((await sayimlar(k.emirId)).map((x) => x.adet), [3]);
+  });
+
+  // 4619: sayım aktarımının ilk okuma anı SmartES emrinde sınır değildir; taban senkron açılışında donduğundan açılıştan sonra başlamış kayıt
+  // (ilk okumadan önce başlamış, süren kayıt dahil) yazılır. Tabanı yazılmamış adımda (başlamış adıma elle bağ) bugünkü sınır kalır.
+  test('4619: senkron açılışından sonra, sayım aktarımının ilk okumasından önce başlamış kayıt tabanı yazılmış adımda yazılır; tabanı yazılmamış adımda yazılmaz', async () => {
+    const tabanli = await kur(['ORNOP10']);
+    const tabansiz = await kur(['ORNOP10']);
+    await sahip().sorgu('UPDATE smartes_is_emri SET taban_yazilan = taban_uretilen WHERE adim_id = $1', [tabanli.adimlar[0]]);
+    await vt().sorgu("UPDATE smartes_sayim_aktarimi SET acilis = '2026-11-02T05:00:00Z'");
+    try {
+      await baslat(tabanli);
+      await baslat(tabansiz);
+      const arada = { START_DATETIME: '2026-11-02T04:00:00' };
+      await oku([satir(tabanli, 9619, 7, arada), satir(tabansiz, 9620, 5, arada)]);
+      assert.deepEqual((await sayimlar(tabanli.emirId)).map((x) => x.adet), [7]);
+      assert.deepEqual(await sayimlar(tabansiz.emirId), []);
+      // Süren kayıt artınca yalnız fark eklenir.
+      await oku([satir(tabanli, 9619, 19, arada)]);
+      assert.deepEqual((await sayimlar(tabanli.emirId)).map((x) => x.adet), [7, 12]);
+    } finally {
+      await vt().sorgu("UPDATE smartes_sayim_aktarimi SET acilis = '2026-01-01'");
+    }
+  });
+
+  // 4619 D2b: SmartES'ten alınan emrin senkron açılışından bugüne kayıtları emir başına bir kez, 24 saatlik pencerelerle, iş emri no'suyla okunur.
+  describe('4619: geçmiş sayım okuması', () => {
+    const SAAT = 3_600_000;
+    const acilis = Date.parse(ACILIS);
+    const gecmisKur = async (uretilen: number, taban: number) => {
+      const k = await kur(['ORNOP10']);
+      await sahip().sorgu('UPDATE smartes_is_emri SET taban_uretilen = $2, taban_yazilan = $2, uretilen = $3 WHERE adim_id = $1', [k.adimlar[0], taban, uretilen]);
+      await baslat(k);
+      await vt().tx((db) => smartesTabaniYaz(db, yoneticiId, k.emirId, [{ isEmriId: k.adimlar[0]!, taban, yaz: true, bitmis: false, baslama: ACILIS, bitis: ACILIS }]));
+      return k;
+    };
+    const kayit = (k: Kurulum, id: number, saat: number, ok: number, no = k.nolar[0]!) =>
+      ({ WORKORDER_STATUS_ID: String(id), WORKORDER_NO: no, MACHINE_CODE: k.makineKodu, OK: String(ok), START_DATETIME: smartesTarihi(new Date(acilis + saat * SAAT)), USER_CODE: 'ORN-OP1' });
+    // Sahte servis süzgeci uygular: iş emri no'su boşsa (olağan okuma) kayıt yok; doluysa penceredeki başlangıçlar.
+    const servis = (kayitlar: Record<string, string>[], hata: { kalan: number } = { kalan: 0 }) => {
+      sahte.isleyiciler.set('WorkOrdersStatusList', (p) => {
+        if (p.WorkorderNo === '' || p.WorkorderNo === undefined) return tablo([]);
+        if (hata.kalan > 0) { hata.kalan -= 1; return { tur: 'fault', ileti: 'ORN zaman aşımı' }; }
+        return tablo(kayitlar.filter((x) => x.START_DATETIME! >= p.StartDatetime! && x.START_DATETIME! < p.EndDatetime!));
+      });
+    };
+    const tur = async () => {
+      simdi += 5 * 60_000;
+      assert.equal((await okumaTuru(vt(), 'is-emri-durumu', turOrtami())).tur, 'okundu');
+    };
+    const pencereler = (no: string) => sahte.cagrilar.filter((c) => c.metot === 'WorkOrdersStatusList' && c.parametreler.WorkorderNo === no);
+    const toplam = async (k: Kurulum) => (await sayimlar(k.emirId)).reduce((t, x) => t + x.adet, 0);
+    const neden = async (k: Kurulum) => ((await istek('GET', `/smartes/emir-durumlari?emir=${String(k.emirId)}`)).json() as { emirler: { toplam: { neden: string | null } }[] }).emirler[0]!.toplam.neden;
+
+    test('açılışta 13, alımda 217: üç günlük aralık 24 saatlik pencerelerle okunur, adım toplamı SmartES ile aynı; aynı aralık iki kez okunsa da toplam değişmez', async () => {
+      const once = simdi;
+      simdi = acilis + 75 * SAAT;
+      try {
+        const k = await gecmisKur(217, 13);
+        // Açılıştan önce başlayan kayıt girmez; başka iş emri no'lu kayıt (süzgeç çalışmasa) bu emre yazılmaz.
+        servis([kayit(k, 96191, -1, 50), kayit(k, 96192, 2, 100), kayit(k, 96193, 30, 84), kayit(k, 96194, 60, 20), kayit(k, 96195, 61, 9, 'ORN-BASKA')]);
+        await tur();
+        assert.equal(await toplam(k), 13 + 100 + 84, 'ilk turda emir başına iki pencere');
+        assert.match((await neden(k)) ?? '', /Geçmiş sayım okunuyor/);
+        await tur();
+        await tur();
+        assert.equal(await toplam(k), 217);
+        assert.equal(await neden(k), null, 'fark yok');
+        const ilk = pencereler(k.nolar[0]!);
+        assert.equal(ilk.length, 4);
+        assert.equal(ilk[0]!.parametreler.StartDatetime, smartesTarihi(new Date(acilis)));
+        assert.equal(ilk[1]!.parametreler.StartDatetime, smartesTarihi(new Date(acilis + 24 * SAAT)));
+        await tur();
+        assert.equal(pencereler(k.nolar[0]!).length, 4, 'bitmiş okuma yinelenmez');
+        // Aynı aralık yeniden okunur (imleç sıfırlanır): toplam değişmez.
+        await sahip().sorgu('UPDATE smartes_is_emri SET gecmis_sayim_imlec = NULL, gecmis_sayim_bitti = NULL WHERE adim_id = $1', [k.adimlar[0]]);
+        await tur();
+        await tur();
+        assert.equal(await toplam(k), 217);
+      } finally {
+        simdi = Math.max(once, simdi);
+      }
+    });
+
+    test('pencere düşerse imleç ilerlemez, nedeni rozette; sonraki tur tamamlar. Açılıştan önce başlamış payı ayrılamayan fark görünür, yazılmaz', async () => {
+      const k = await gecmisKur(40, 5);
+      const hata = { kalan: 1 };
+      servis([kayit(k, 96201, -2, 10), kayit(k, 96202, 3, 25)], hata);
+      await tur();
+      assert.equal(await toplam(k), 5);
+      assert.match((await neden(k)) ?? '', /Geçmiş sayım okunamadı .*ORN zaman aşımı/);
+      for (let i = 0; i < 6; i++) await tur();
+      assert.equal(await toplam(k), 30);
+      assert.equal(await neden(k), 'Sayım farkı: 10 adet (SmartES 40, CORE 30)');
+    });
+
+    test('geçmiş okumanın başla/bitir hareketi CORE\'da bitmiş adımı geri çekmez; olağan okumada aynı kayıt hareket üretir', async () => {
+      const k = await gecmisKur(30, 0);
+      const hareketler = async (id: number) => (await sahip().tek<{ n: number }>('SELECT count(*)::int AS n FROM smartes_hareket WHERE smartes_id = $1', [id]))!.n;
+      await sahip().sorgu(`DO $$ BEGIN PERFORM set_config('tmiv2.smartes_yazar', 'evet', true);
+        UPDATE uretim_emirleri_is_emri SET durum = 'tamam', bitis = baslama + interval '1 hour', saglam_adet = 0 WHERE id = ${String(k.adimlar[0])}; END $$`);
+      const biten = { ...kayit(k, 96221, 2, 6), END_DATETIME: smartesTarihi(new Date(acilis + 3 * SAAT)) };
+      servis([biten]);
+      await tur();
+      assert.equal(await hareketler(96221), 0, 'bitmiş adıma geçmiş hareket kuyruğa girmez');
+      await sahip().sorgu(`DO $$ BEGIN PERFORM set_config('tmiv2.smartes_yazar', 'evet', true);
+        UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', bitis = NULL, saglam_adet = NULL WHERE id = ${String(k.adimlar[0])}; END $$`);
+      sahte.isleyiciler.set('WorkOrdersStatusList', () => tablo([biten]));
+      await tur();
+      assert.ok((await hareketler(96221)) > 0, 'olağan okuma (geçmiş değil) hareketi alır');
+    });
+
+    test('tabanı yazılmamış adım (başlamış adıma elle bağ) geçmiş okumaya girmez', async () => {
+      const k = await kur(['ORNOP10']);
+      servis([kayit(k, 96211, 1, 4)]);
+      await tur();
+      assert.equal(pencereler(k.nolar[0]!).length, 0);
+      assert.deepEqual(await sayimlar(k.emirId), []);
+      // Göç kısıtı: boş hata metni yazılmaz; dolu metin yazılır.
+      await assert.rejects(sahip().sorgu("UPDATE smartes_is_emri SET gecmis_sayim_hata = '' WHERE adim_id = $1", [k.adimlar[0]]), /smartes_is_emri_gecmis_sayim_hata/);
+      await sahip().sorgu("UPDATE smartes_is_emri SET gecmis_sayim_hata = 'ORN' WHERE adim_id = $1", [k.adimlar[0]]);
+    });
   });
 
   test('istasyon SmartES sayımına geçmemişse SmartES emrinde de kayıt yazılmaz (açılış istasyon kuralının yerine geçmez)', async () => {
