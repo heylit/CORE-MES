@@ -329,14 +329,22 @@ function LogoFarki({ oturumId }: { oturumId: number }) {
     );
   }
   const say = (d: FarkSatiri['durum']) => (c ? c.satirlar.filter((x) => x.durum === d).length : undefined);
+  // 4614: raf ya da göz sayımında Logo ambarı yine bütün depodur; burada sayılmayan malzeme başka yerdedir, listelenmez.
+  const yerde = c !== undefined && c.kapsamTur !== 'depo';
   return (
     <>
       <OzetSeridi etiket="Logo farkı özeti">
         <SayiKarti baslik="Eşit" simge="check" sayi={say('esit')} />
         <SayiKarti baslik="Fark var" simge="alert" sayi={say('fark')} ton="uyari" />
-        <SayiKarti baslik="Logo'da var, sayılmadı" simge="search" sayi={say('sayilmadi')} ton="hata" />
+        {!yerde && <SayiKarti baslik="Logo'da var, sayılmadı" simge="search" sayi={say('sayilmadi')} ton="hata" />}
         <SayiKarti baslik="Logo'da yok" simge="box" sayi={say('logoda-yok')} />
       </OzetSeridi>
+      {yerde && (
+        <p role="note" className="tc-stok-alt">
+          Logo ambarı bütün depodur: {c.yer} sayımında yalnız burada sayılan malzemeler karşılaştırılır ve Logo miktarı ambarın tamamıdır; fark başka yerlerdeki stoktan olabilir.
+          {c.gizlenenSayilmadi > 0 ? ` Logo'da olup burada sayılmayan ${String(c.gizlenenSayilmadi)} malzeme listelenmez.` : ''}
+        </p>
+      )}
       {c && (
         <p className="tc-stok-alt">
           Logo ambarı {c.ambarNo} · son okuma {c.sonOkuma ? zamanMetni(c.sonOkuma) : 'yok'}{c.okumaAcik ? '' : ' · Logo stok okuması kapalı, liste eski olabilir'}. Logo'ya hiçbir şey yazılmaz.

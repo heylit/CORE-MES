@@ -510,6 +510,16 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
       [lgX, 'sayilmadi', '3', null, null], [b.kod, 'fark', '7', '5', '-2'], [a.kod, 'esit', '10', '10', '0'],
     ]);
     assert.equal(f.govde.satirlar[0]!.ad, 'ORN Logo kartı');
+    // 4614 D3: raf sayımında ambar yine bütün depodur; burada sayılmayan Logo malzemesi listelenmez, sayısı döner.
+    assert.equal((await istek('yonetici', 'POST', `/stok/acilis-sayimlari/${s.oturum.id}/bitir`)).durum, 200);
+    const r = await raf(d.id, 1);
+    const sr = acilisSayimiCevabi.parse((await istek('depo', 'POST', '/stok/acilis-sayimlari', { rafId: r.id })).govde);
+    await yazOk(sr.oturum.id, { konumId: r.gozler[0]!.id, malzemeId: a.no, miktar: '4' });
+    const fr = await istek<{ kapsamTur: string; yer: string; gizlenenSayilmadi: number; satirlar: { kod: string; durum: string }[] }>('yonetici', 'GET', `/stok/acilis-sayimlari/${sr.oturum.id}/logo-farki`);
+    assert.equal(fr.durum, 200, JSON.stringify(fr.govde));
+    assert.deepEqual([fr.govde.kapsamTur, fr.govde.yer, fr.govde.gizlenenSayilmadi], ['raf', `Raf ${r.kod} · ${d.kod}`, 2]);
+    assert.deepEqual(fr.govde.satirlar.map((x) => [x.kod, x.durum]), [[a.kod, 'fark']]);
+    assert.equal(f.govde.satirlar.length, 3, 'depo sayımında sayılmayanlar listelenir');
   });
 
   test('D5 kural: min(şimdiki, açılıştaki) sıfırlanır; eksi ve sıfır dokunulmaz; akıştaki gözde, statülü, kalitede ve ayrılmış kartta engel', () => {

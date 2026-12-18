@@ -399,8 +399,7 @@ export function acilisLogoAynaCozucusuKaydet(c: AcilisLogoAynaCozucusu): void { 
 
 // D4 Logo farkı (M9 kör sayım: uç stok.sayim-onayla ister). Logo'ya yazılmaz; kaynak saatlik okunan ayna, son okuma saati döner.
 export async function acilisLogoFarkiOku(db: Db, sayimId: number): Promise<AcilisLogoFarkiCevabi> {
-  const o = await sorgular.acilisSayimiBul(db, sayimId, false);
-  if (!o) throw bulunamadi('Açılış sayımı bulunamadı.');
+  const o = await oturumGetir(db, sayimId);
   const depo = (await sorgular.depolar(db)).find((d) => d.id === o.depoId);
   const toplamlar = await sorgular.acilisSayilanToplamlari(db, sayimId);
   const ozetler = await malzemeOzetleri(db, toplamlar.map((x) => x.malzemeId));
@@ -409,9 +408,15 @@ export async function acilisLogoFarkiOku(db: Db, sayimId: number): Promise<Acili
     return { malzemeId: x.malzemeId, kod: m?.kod ?? `#${x.malzemeId}`, ad: m?.ad ?? null, birim: m?.birim ?? null, miktar: x.miktar };
   });
   const ambarNo = depo ? await sorgular.etkinAmbarNo(db, depo.id) : null;
-  if (ambarNo === null) return { durum: 'eslesme-yok', ambarNo: null, okumaAcik: false, sonOkuma: null, satirlar: [] };
+  const yer = { kapsamTur: o.kapsamTur, yer: acilisYerAdi(o) };
+  if (ambarNo === null) return { durum: 'eslesme-yok', ambarNo: null, okumaAcik: false, sonOkuma: null, ...yer, gizlenenSayilmadi: 0, satirlar: [] };
   const ayna = await logoAynasi(db, ambarNo);
-  return { durum: 'hazir', ambarNo, okumaAcik: ayna.acik, sonOkuma: ayna.sonOkuma, satirlar: acilisLogoFarki(sayilanlar, ayna.satirlar) };
+  const satirlar = acilisLogoFarki(sayilanlar, ayna.satirlar);
+  const gizle = o.kapsamTur !== 'depo';
+  return {
+    durum: 'hazir', ambarNo, okumaAcik: ayna.acik, sonOkuma: ayna.sonOkuma, ...yer,
+    gizlenenSayilmadi: gizle ? satirlar.filter((x) => x.durum === 'sayilmadi').length : 0, satirlar: gizle ? satirlar.filter((x) => x.durum !== 'sayilmadi') : satirlar,
+  };
 }
 
 // ---- 4596 D5 Bitir (Risk R-1) ----------------------------------------------------------------------------------------------------
