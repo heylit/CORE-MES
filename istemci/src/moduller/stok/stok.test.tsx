@@ -1067,13 +1067,13 @@ describe('Hareketler', () => {
     ac('/stok/hareketler');
     expect(await screen.findByText('Onaylı eksi')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Geri al' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Fiş TF-000004' })).toBeTruthy();
-    const tablo = screen.getByRole('table', { name: 'Hareketler' });
+    expect(screen.getByRole('link', { name: 'TF-000004' })).toBeTruthy();
+    const tablo = screen.getByRole('table', { name: 'Yapılan depo işleri' });
     expect(tablo.closest('.tc-tablo-kap')?.hasAttribute('data-kaydir')).toBe(true);
-    expect(within(tablo).getByRole('columnheader', { name: 'Malzeme' }).classList.contains('tc-tablo-sabit-sol')).toBe(true);
+    // 4600: satırın ne iş olduğu ilk ve sabit sütunda; belge, lot ve etiket aynı satırda; geri al sağda sabit.
+    expect(within(tablo).getByRole('columnheader', { name: 'İş' }).classList.contains('tc-tablo-sabit-sol')).toBe(true);
     expect(screen.getByRole('button', { name: 'Geri al' }).closest('td')?.classList.contains('tc-tablo-sabit-sag')).toBe(true);
-    // 3026 a: Yer ve Kim miktarın yanında; Parti, Statü, Not ve Belge sağda.
-    expect(within(tablo).getAllByRole('columnheader').map((h) => h.textContent?.trim())).toEqual(['Malzeme', 'Saat', 'Tür', 'Miktar', 'Yer', 'Kim', 'Parti', 'Statü', 'Not', 'Belge', '']);
+    expect(within(tablo).getAllByRole('columnheader').map((h) => h.textContent?.trim())).toEqual(['İş', 'Saat', 'Belge', 'Malzeme', 'Miktar', 'Nereden → nereye', 'Lot', 'Kim', 'Not', 'Etiket', 'İşlem']);
   });
   it('emre bağlı hareket notunda emir numarasını yazar; numara yoksa kimliği yedek gösterir', async () => {
     const numarali = { ...H, id: 8, cikisNedeni: 'uretime_sarf', uretimEmriId: 41, emirNo: 'UE-0041' } as const;
@@ -1814,13 +1814,16 @@ describe('Yapılanlar listelerine giden bağlar (4470 D8c)', () => {
     ac('/stok/malzemeler/901');
     expect(await bag('TP-1 · döküm D-7', 'Bakiye satırları')).toBe('/stok?bolum=yapilanlar&partiId=4');
   });
-  it('Depo işleri Diğer işlemler menüsünde Bütün hareketler Yapılanlar\'a gider (4548: Son hareketler kartı kalktı)', async () => {
-    sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, ISLER_BOS), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
+  it('4600: Diğer işlemler menüsünde Malzeme fişleri ve Malzeme akışı yan pencerede açılır; ayrı "Bütün hareketler" yok (Yapılanlar tek tablo)', async () => {
+    sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, ISLER_BOS), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU),
+      'GET /stok/malzeme-fisleri': () => json(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 }) });
     ac('/stok');
     await screen.findByText('Bekleyen depo işi yok.');
     fireEvent.click(screen.getByRole('button', { name: 'Depo işleri: diğer işlemler' }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: /Bütün hareketler/ }));
-    expect(await screen.findByRole('tab', { name: /Yapılanlar/, selected: true })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: /Bütün hareketler/ })).toBeNull();
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Malzeme fişleri ve Logo/ }));
+    expect(await screen.findByRole('dialog', { name: 'Malzeme fişleri ve Logo' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /Bekleyen işler/, selected: true })).toBeTruthy();
   });
   it('Transfer sepetinde tekil taşımanın fiş bağı', async () => {
     const tekil = { id: 70, zaman: '2026-10-07T10:00:00+03:00', tur: 'transfer', malzemeId: 901, malzemeAd: 'Deneme sac', partiId: null, partiEtiketi: null, miktar: '2.000', onayliEksi: false, girisKaynagi: null, cikisNedeni: null, uretimEmriId: null, geriAlinanId: null, geriAlindi: false, fisNo: null, kisiAd: 'Deneme Depocu', aciklama: null, kaynakStatuId: null, hedefStatuId: null, hareketFisiId: 7, fisId: null, otomatik: false, hareketFisiNo: 'HF-000070', kaynakKonumKod: 'A-01-1', hedefKonumKod: 'B-01-1' };

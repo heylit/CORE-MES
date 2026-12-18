@@ -24,13 +24,13 @@ test('Malzemeler: Durum görünüm sekmelerinin hepsi görünür', async ({ page
   expect(ag.hatalar).toEqual([]);
 });
 
-// 3911-2: Hareketler tek ızgara; tür süzgeci görünüm sekmesi, günler grup başlığı. Telefonda iki gün yan yana, sayfa taşmaz.
-test('Hareketler: tür görünüm sekmeleri ve tek tablo; telefonda günler yan yana, sayfa taşmaz', async ({ page, ag, ac }) => {
+// 4600: Yapılanlar tek tablo; iş görünüm sekmesi, günler grup başlığı. Telefonda iki gün yan yana, sayfa taşmaz.
+test('Yapılanlar: iş görünüm sekmeleri ve tek tablo; telefonda günler yan yana, sayfa taşmaz', async ({ page, ag, ac }) => {
   await ac('/stok/hareketler');
-  const grup = page.getByRole('group', { name: 'Hareketler görünümleri' });
+  const grup = page.getByRole('group', { name: 'Yapılan depo işleri görünümleri' });
   await expect(grup.getByRole('button', { name: 'Tümü' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('table', { name: 'Hareketler' })).toHaveCount(1);
-  await expect(page.getByRole('combobox', { name: 'Kaynak' })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Yapılan depo işleri' })).toHaveCount(1);
+  await expect(page.getByRole('combobox', { name: 'Kaynak' })).toHaveCount(0);
   if ((page.viewportSize()?.width ?? 0) < 768) {
     const ust = await Promise.all(['Başlangıç', 'Bitiş'].map(async (ad) => (await page.getByLabel(ad, { exact: true }).boundingBox())?.y ?? -1));
     expect(Math.abs((ust[0] ?? 0) - (ust[1] ?? 1)), 'Başlangıç ve Bitiş aynı satırda').toBeLessThanOrEqual(1);

@@ -222,69 +222,60 @@ describe('D8b pencerelerine giden yollar (4470 D8b)', () => {
 });
 
 // 4470 D8c: Hareketler, Belgeler ve Malzeme akışı Depo işleri > Yapılanlar'ın listeleridir; liste ve süzgeç adreste.
-describe('Yapılanlar listeleri (4470 D8c)', () => {
+describe('Yapılanlar tek tablo (4600)', () => {
   const BOS = { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 };
   const YOLLAR = {
     ...ISLER, 'GET /stok/hareketler': () => json(200, BOS), 'GET /stok/malzeme-fisleri': () => json(200, BOS),
     'GET /stok/refakat-kartlari': () => json(200, { kartlar: [], sinirda: false }), 'GET /uretim-emirleri': () => json(200, { emirler: [] }),
   };
-  const liste = () => screen.findByRole('group', { name: 'Yapılanlar listesi' });
-  it('varsayılan liste Hareketler; çip Belgeler ve Malzeme akışı listesini aynı sekmede açar, liste adrese yazılır', async () => {
-    const istekler = sunucuKur(DEPOCU, YOLLAR);
+  it('Yapılanlar tek tablodur: liste çipi yok, satır ne iş olduğunu yazar', async () => {
+    sunucuKur(DEPOCU, YOLLAR);
     ac('/stok?bolum=yapilanlar');
-    expect(within(await liste()).getByRole('button', { name: 'Hareketler', pressed: true })).toBeTruthy();
-    expect(await screen.findByText('Bu süzgece uyan hareket yok.')).toBeTruthy();
+    expect(await screen.findByText('Bu süzgece uyan iş yok.')).toBeTruthy();
     expect(screen.getByRole('tab', { name: /Yapılanlar/, selected: true })).toBeTruthy();
-    fireEvent.click(within(await liste()).getByRole('button', { name: 'Belgeler' }));
-    expect(await screen.findByText('Bu süzgece uyan belge yok.')).toBeTruthy();
-    expect(konum()).toBe('/stok?bolum=yapilanlar&liste=belgeler');
-    fireEvent.click(within(await liste()).getByRole('button', { name: 'Malzeme akışı' }));
-    await waitFor(() => expect(istekler.map((i) => i.yol)).toContain('/stok/refakat-kartlari?durum=acik'));
-    expect(konum()).toBe('/stok?bolum=yapilanlar&liste=akis');
-    fireEvent.click(within(await liste()).getByRole('button', { name: 'Hareketler' }));
-    await waitFor(() => expect(konum()).toBe('/stok?bolum=yapilanlar'));
-    expect(await screen.findByText('Bu süzgece uyan hareket yok.')).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Yapılanlar listesi' })).toBeNull();
+    expect(screen.getByRole('group', { name: 'Yapılan depo işleri görünümleri' })).toBeTruthy();
   });
 
-  it('Hareketler listesinde tür çipi sunucuda süzer ve adrese yazılır; Tümü süzgeci kaldırır', async () => {
+  it('görünüm sunucuda süzer ve adrese yazılır; Tümü süzgeci kaldırır', async () => {
     const istekler = sunucuKur(DEPOCU, YOLLAR);
     ac('/stok?bolum=yapilanlar');
-    const gorunumler = await screen.findByRole('group', { name: 'Hareketler görünümleri' });
+    const gorunumler = await screen.findByRole('group', { name: 'Yapılan depo işleri görünümleri' });
     await waitFor(() => expect(istekler.some((i) => i.yol.startsWith('/stok/hareketler'))).toBe(true));
-    expect(istekler.filter((i) => i.yol.startsWith('/stok/hareketler')).every((i) => !i.yol.includes('tur='))).toBe(true);
-    fireEvent.click(within(gorunumler).getByRole('button', { name: 'Taşıma' }));
-    await waitFor(() => expect(istekler.map((i) => i.yol)).toContainEqual(expect.stringMatching(/^\/stok\/hareketler\?.*tur=transfer/)));
-    expect(konum()).toContain('tur=transfer');
+    expect(istekler.filter((i) => i.yol.startsWith('/stok/hareketler')).every((i) => !i.yol.includes('gorunum='))).toBe(true);
+    fireEvent.click(within(gorunumler).getByRole('button', { name: 'Mal kabul' }));
+    await waitFor(() => expect(istekler.map((i) => i.yol)).toContainEqual(expect.stringMatching(/^\/stok\/hareketler\?.*gorunum=mal_kabul/)));
+    expect(konum()).toContain('gorunum=mal_kabul');
     expect(konum()).toContain('bolum=yapilanlar');
     fireEvent.click(within(gorunumler).getByRole('button', { name: 'Tümü' }));
-    await waitFor(() => expect(konum()).not.toContain('tur='));
+    await waitFor(() => expect(konum()).not.toContain('gorunum='));
   });
 
-  it('adresteki süzgeç listenin ucuna gider; liste değişince eski listenin süzgeci düşer', async () => {
+  it('eski Belgeler adresi süzgeciyle yan pencereyi açar; pencere kapanınca liste ve süzgeç adresten düşer', async () => {
     const istekler = sunucuKur(DEPOCU, YOLLAR);
     ac('/stok?bolum=yapilanlar&liste=belgeler&logoDurumu=hata');
+    const pencere = await screen.findByRole('dialog', { name: 'Malzeme fişleri ve Logo' });
     await waitFor(() => expect(istekler.some((i) => i.yol.startsWith('/stok/malzeme-fisleri') && i.yol.includes('logoDurumu=hata'))).toBe(true));
-    expect(istekler.some((i) => i.yol.startsWith('/stok/hareketler'))).toBe(false);
-    fireEvent.click(within(await liste()).getByRole('button', { name: 'Hareketler' }));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kapat' }));
     await waitFor(() => expect(konum()).toBe('/stok?bolum=yapilanlar'));
   });
 
-  it('Bekleyen işler sekmesine dönünce liste ve süzgeç adresten silinir', async () => {
+  it('Bekleyen işler sekmesine dönünce süzgeç adresten silinir', async () => {
     sunucuKur(DEPOCU, YOLLAR);
-    ac('/stok?bolum=yapilanlar&liste=belgeler&logoDurumu=hata');
-    await liste();
+    ac('/stok?bolum=yapilanlar&gorunum=sevk');
+    await screen.findByText('Bu süzgece uyan iş yok.');
     fireEvent.click(screen.getByRole('tab', { name: /Bekleyen işler/ }));
     await waitFor(() => expect(konum()).toBe('/stok'));
   });
 
   it.each([
-    [/Bütün hareketler/, '/stok?bolum=yapilanlar'], [/Malzeme fişleri/, '/stok?bolum=yapilanlar&liste=belgeler'], [/Malzeme akışı/, '/stok?bolum=yapilanlar&liste=akis'],
-  ])('Diğer işlemler > %s Yapılanlar listesini açar', async (madde, hedef) => {
+    [/Malzeme fişleri ve Logo/, 'Malzeme fişleri ve Logo', 'belgeler'], [/Malzeme akışı/, 'Malzeme akışı (refakat kartları)', 'akis'],
+  ])('Diğer işlemler > %s yan pencerede açılır', async (madde, baslik, pencere) => {
     sunucuKur(DEPOCU, YOLLAR);
     ac('/stok?tur=sevk');
     fireEvent.click(await screen.findByRole('button', { name: 'Depo işleri: diğer işlemler' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: madde }));
-    await waitFor(() => expect(konum()).toBe(hedef));
-    expect(await liste()).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: baslik })).toBeTruthy();
+    expect(konum()).toContain(`pencere=${pencere}`);
   });
 });

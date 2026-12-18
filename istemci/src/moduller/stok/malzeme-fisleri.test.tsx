@@ -70,7 +70,8 @@ describe('Malzeme fişleri', () => {
     ];
     const istekler = sunucuKur(OKUYUCU, { 'GET /stok/malzeme-fisleri': () => json(200, liste(satirlar)) });
     ac('/stok/malzeme-fisleri');
-    expect(within(await screen.findByRole('group', { name: 'Yapılanlar listesi' })).getByRole('button', { name: 'Belgeler', pressed: true })).toBeTruthy();
+    // 4600: eski adres Depo işleri'nde Belgeler yan penceresini açar.
+    expect(await screen.findByRole('dialog', { name: 'Malzeme fişleri ve Logo' })).toBeTruthy();
     expect((await screen.findByRole('link', { name: 'TF-000041' })).getAttribute('href')).toBe('/stok/fisler/41');
     expect(screen.getByRole('link', { name: 'TL-000042' }).getAttribute('href')).toBe('/stok/hazirlik/42');
     expect(screen.getByRole('link', { name: 'HF-000043' }).getAttribute('href')).toBe('/stok?bolum=yapilanlar&metin=HF-000043');
