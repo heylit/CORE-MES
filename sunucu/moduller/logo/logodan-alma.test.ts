@@ -112,6 +112,9 @@ describe('4174: Logo satış siparişini CORE\'a alma, sahte köprüyle (gerçek
       siparis(105, 'ORN-LP-5', [satir(1051, kartKodu)], { project: '01-ORN.LP1' }),
       siparis(106, 'ORN-LP-6', [satir(1061, kartKodu)], { project: 'ORN.LP2' }),
       siparis(107, 'ORN-LP-7', [satir(1071, kartKodu)], { project: '01-ORN.LP1' }),
+      // 4612 D4 Test bulgu 2: Logo projesinin carisi siparişin carisinden başka (biri etkin, biri pasif firmada).
+      siparis(108, 'ORN-LP-8', [satir(1081, kartKodu)], { project: 'ORN.LP5' }),
+      siparis(109, 'ORN-LP-9', [satir(1091, kartKodu)], { project: 'ORN.LP6' }),
     );
     for (const o of veri.siparisler) {
       kopru.logoBelgeleri.push({
@@ -124,7 +127,14 @@ describe('4174: Logo satış siparişini CORE\'a alma, sahte köprüyle (gerçek
       { type: 'project', logicalRef: 92, number: 'ORN.LP2', projectCode: 'ORN.LP2', projectName: 'ORN proje iki', lines: [] },
       { type: 'project', logicalRef: 93, number: 'ORN-LP-3', projectCode: 'ORN LP 3', projectName: 'ORN.LP proje uc', lines: [] },
       { type: 'project', logicalRef: 94, number: 'ORN.LP4', projectCode: 'ORN.LP4', projectName: 'ORN proje dort', lines: [] },
+      { type: 'project', logicalRef: 95, number: 'ORN.LP5', projectCode: 'ORN.LP5', projectName: 'ORN proje bes', arpCode: 'ORN-C-PRJ1', lines: [] },
+      { type: 'project', logicalRef: 96, number: 'ORN.LP6', projectCode: 'ORN.LP6', projectName: 'ORN proje alti', arpCode: 'ORN-C-PRJ2', lines: [] },
     );
+    for (const [ad, kod] of [['ORN proje carisi', 'ORN-C-PRJ1'], ['ORN pasif cari', 'ORN-C-PRJ2']]) {
+      const f = await istek('la-yonetici', 'POST', '/musteri-tedarikci/firmalar/ekle', { ad, tur: 'musteri', logoCariKodu: kod });
+      assert.equal(f.durum, 200, JSON.stringify(f.govde));
+    }
+    await sahip.sorgu("UPDATE musteri_tedarikci_firma SET aktif = false WHERE logo_cari_kodu = 'ORN-C-PRJ2'");
     await sahip.sorgu("INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('ORN.LP4', 'ORN proje dort', $1)", [yoneticiId]);
   });
   after(async () => { await kopru?.kapat(); await app?.close(); await ortam?.kaldir(); });
@@ -274,6 +284,21 @@ describe('4174: Logo satış siparişini CORE\'a alma, sahte köprüyle (gerçek
     assert.deepEqual(ikinci.map((d) => [d['olay'], d['logoKayitNo'], d['siparisId']]), [["Logo'dan alındı", 92, null]]);
     assert.deepEqual((await projeler())[91]?.core, { projeId: c.projeId, ad: 'ORN proje bir' });
     assert.deepEqual(yazmalar(), [], 'Logo\'ya yazma yok');
+  });
+
+  test('LA-9 (4612 D4 Test bulgu 2) siparişsiz almada firma Logo projesinin etkin carisinden; cari firması pasifse alınmış siparişin firmasından', async () => {
+    const s8 = await eskiAl('ORN-LP-8');
+    const s9 = await eskiAl('ORN-LP-9');
+    const firma = async (kod: string) => (await ortam.sahip.tek<{ id: number }>('SELECT id FROM musteri_tedarikci_firma WHERE logo_cari_kodu = $1', [kod]))!.id;
+    const siparisFirmasi = async (id: number) => (await ortam.sahip.tek<{ firma_id: number }>('SELECT firma_id FROM siparisler_siparis WHERE id = $1', [id]))!.firma_id;
+    const cari = await firma('ORN-C-PRJ1');
+    assert.notEqual(await siparisFirmasi(s8.siparisId), cari, 'senaryo: cari ile siparişin firması farklı');
+    const c5 = await projeAl(95, 'ORN.LP5', undefined);
+    assert.equal((await ortam.sahip.tek<{ firma_id: number }>('SELECT firma_id FROM projeler_proje WHERE id = $1', [c5.projeId]))!.firma_id, cari, 'carinin CORE firması önce gelir');
+    const c6 = await projeAl(96, 'ORN.LP6', undefined);
+    const f6 = (await ortam.sahip.tek<{ firma_id: number }>('SELECT firma_id FROM projeler_proje WHERE id = $1', [c6.projeId]))!.firma_id;
+    assert.notEqual(f6, await firma('ORN-C-PRJ2'), 'pasif cari firması kullanılmaz');
+    assert.equal(f6, await siparisFirmasi(s9.siparisId));
   });
 
   test('LA-7 aynı kodlu CORE projesi yeni proje açmadan bağlanır; bağlı kayıt yeniden bağlanmaz', async (t) => {

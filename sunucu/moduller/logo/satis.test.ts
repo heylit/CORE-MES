@@ -523,4 +523,44 @@ describe('Logo satış gönderimi (teklif, tekliften sipariş), sahte köprü ve
       await ayar('logo.teklifsiz-satis-siparisi-gonderimi', false);
     }
   });
+
+  test('LGT-18 (4612 D4 Test bulgu 1) kalemi başka projede olan sipariş Logo\'ya başlık projesinin koduyla gider', async () => {
+    const siparislerKaynagi: SatisKaynagi = {
+      teklifGidecekler: logoyaGidecekSatisTeklifleri, teklifSonucu: satisTeklifiLogoSonucu, teklifGonderilmeyecek: satisTeklifiLogoyaGonderilmeyecek,
+      siparisGidecekler: logoyaGidecekSatisSiparisleri, siparisSonucu: satisSiparisiLogoSonucu,
+    };
+    const sahip = ortam!.sahip;
+    const kart = (await sahip.tek<{ no: number }>("SELECT no FROM malzeme_katalog_karti WHERE kimlik = 'lgt-tks-1'"))!.no;
+    let t = await tamam<{ id: number; surum: number; satirlar: { id: number }[] }>('/siparisler/teklifler/ekle', {
+      firmaId, baslik: 'ORN baslik projesi', istenenTarih: null, aciklama: null,
+      satirlar: [{ malzemeNo: kart, tanim: 'Deneme parça', miktar: '2' }, { malzemeNo: kart, tanim: 'Deneme parça', miktar: '3', ayriProje: true }],
+    });
+    t = await tamam(`/siparisler/teklifler/${t.id}/surum-ver`, { surum: t.surum, fiyatlar: t.satirlar.map((x) => ({ satirId: x.id, birimFiyat: '40' })), iskontoOrani: '0' });
+    t = await tamam(`/siparisler/teklifler/${t.id}/kabul`, { surum: t.surum, surumNo: 1 });
+    const d = await tamam<SiparisDonusumCevabi>(`/siparisler/teklifler/${t.id}/siparise-donustur`, {
+      surum: t.surum, siparisTarihi: '2026-10-19', termin: '2026-11-20', kdvOrani: '10', musteriSiparisNo: 'ORN-MSN-PRJ',
+    });
+    let s = (await app.inject({ method: 'GET', url: `/api/siparisler/${d.siparisId}`, headers: { cookie: cerez } })).json<SiparisAyrintisi>();
+    const baslik = s.proje!;
+    const kalemProjesi = s.satirlar[1]!.proje!;
+    assert.notEqual(kalemProjesi.id, baslik.id, 'senaryo: kalem ayrı projede');
+    await vt().sorgu(`INSERT INTO logo_giden (belge_turu, belge_no, deneme_sayisi, son_deneme, son_sonuc, logo_kayit_no)
+      SELECT 'proje', x, 1, now(), 'gonderildi', (7100 + x)::text FROM unnest($1::int[]) AS x`, [[baslik.id, kalemProjesi.id]]);
+    await ayar('logo.satis-teklifi-gonderimi', false);
+    await ayar('logo.teklifsiz-satis-siparisi-gonderimi', true);
+    await ayar('logo.proje-gonderimi', true);
+    try {
+      s = await tamam<SiparisAyrintisi>(`/siparisler/${s.id}/onayla`, { surum: s.surum });
+      const o = { ...ortami(), kaynak: siparislerKaynagi };
+      const sira = (await sahip.tek<{ id: number }>("SELECT id FROM siparisler_logo_gonderim WHERE tur = 'siparis' AND siparis_id = $1", [s.id]))!.id;
+      assert.deepEqual(await satisTuru(vt(), o), { tur: 'siparisler-siparisi-niyet', no: sira });
+      assert.deepEqual(await satisTuru(vt(), o), { tur: 'siparisler-siparisi', no: sira, sonuc: 'gonderildi' });
+      assert.equal((kopru.satisSiparisleri.get(s.no)!.govde as Record<string, unknown>)['projectCode'], baslik.kod);
+    } finally {
+      await ayar('logo.proje-gonderimi', false);
+      await ayar('logo.satis-teklifi-gonderimi', true);
+      await ayar('logo.teklifsiz-satis-siparisi-gonderimi', false);
+      await vt().sorgu("DELETE FROM logo_giden WHERE belge_turu = 'proje'");
+    }
+  });
 });
