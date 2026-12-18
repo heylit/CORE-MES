@@ -14,7 +14,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 const PAROLA = 'dogru-parola-1';
 
 // 2884: haritaya çizilen karantina alanı eşlemeyle stok konumu olur ve GKK isteyen kartın mal kabulü oraya girer. Konum yokken ileti
-// nedeni söyler: haritada alan yoksa bugünkü ileti, alan var ama eşlenmemişse (ya da konumu kapanmışsa) "Haritadan eşle".
+// nedeni söyler: haritada alan yoksa bugünkü ileti, alan var ama eşlenmemişse (ya da konumu kapanmışsa) "Eksik konumları tamamla".
 describe('karantina alanı eşlemesi ve mal kabul iletisi (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;
   let app: FastifyInstance;
@@ -118,7 +118,7 @@ describe('karantina alanı eşlemesi ve mal kabul iletisi (gerçek PostgreSQL)',
       "INSERT INTO atolye_alan (salon_id, tur, ad, x, z, donus, genislik, derinlik) VALUES ($1, 'karantina', 'Karantina', 2, 2, 0, 2, 2) RETURNING id", [salon!.id]);
     const eslenmemis = await malKabul(kart, '5');
     assert.equal(eslenmemis.statusCode, 400, eslenmemis.body);
-    assert.match(eslenmemis.json().mesaj, /^Karantina alanı haritada var ama stok konumu değil; .*"Haritadan eşle"/);
+    assert.match(eslenmemis.json().mesaj, /^Karantina alanı haritada var ama stok konumu değil; .*"Eksik konumları tamamla"/);
     assert.doesNotMatch(eslenmemis.json().mesaj, /alanı ekleyin/);
     // Fason dönüşü de aynı nedeni kendi amacıyla söyler; karantina konumu iş emrinden önce aranır.
     sira += 1;

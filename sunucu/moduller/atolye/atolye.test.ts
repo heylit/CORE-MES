@@ -430,7 +430,7 @@ describe('atolye (gerçek PostgreSQL)', () => {
     assert.equal(gozler.govde.satirlar[0]?.adres, 'R9-01-1-1');
     // Okuma aynı yerleşimi döner.
     const okunan = (await oku<YerlesimCevabi>(`/atolye/salonlar/${s.id}`)).govde;
-    const { uyarilar: _uyarilar, ...kaydedilen } = y;
+    const { uyarilar: _uyarilar, koduDegisenler: _koduDegisenler, ...kaydedilen } = y;
     assert.deepEqual(okunan, kaydedilen);
   });
 

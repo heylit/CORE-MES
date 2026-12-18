@@ -1497,9 +1497,9 @@ export function karantinaYokIletisi(neden: KarantinaEksigi, amac: 'fason' | 'gkk
   const icin = amac === 'fason' ? 'fason dönüşü' : 'giriş kalite kontrolü';
   switch (neden) {
     case 'haritada_yok': return amac === 'fason' ? KARANTINA_KONUMU_YOK : GKK_KARANTINA_KONUMU_YOK;
-    case 'eslenmemis': return `Karantina alanı haritada var ama stok konumu değil; ${icin} için Stok > Ayarlar'da "Haritadan eşle"ye basın.`;
-    case 'deposuz': return `Karantina alanı haritada var ama bölümü stok deposu değil ve ANA depo yok; ${icin} için Stok > Ayarlar'da bölümü depo yapın.`;
-    case 'stoklu_tur': return `Karantina alanının stok konumunda başka türde stok var; tür stok taşınmadan değişmez. ${icin} için stoğu taşıyın, sonra Stok > Ayarlar'da "Haritadan eşle"ye basın.`;
+    case 'eslenmemis': return `Karantina alanı haritada var ama stok konumu değil; ${icin} için Sistem Ayarları > Stok'ta "Eksik konumları tamamla"ya basın.`;
+    case 'deposuz': return `Karantina alanı haritada var ama bölümü stok deposu değil ve ANA depo yok; ${icin} için Sistem Ayarları > Stok'ta bölümü depo yapın.`;
+    case 'stoklu_tur': return `Karantina alanının stok konumunda başka türde stok var; tür stok taşınmadan değişmez. ${icin} için stoğu taşıyın, sonra Sistem Ayarları > Stok'ta "Eksik konumları tamamla"ya basın.`;
   }
 }
 // 1246 (VARSAYIM): kalite kararı verilmiş GKK satırının stoğu karantinadan çıkmış ya da red olmuştur; ters hareket onu geri alamaz.

@@ -479,7 +479,9 @@ export const bulguSemasi = z.object({
   ogeler: z.array(z.string()),
 });
 
-export const kayitCevabi = yerlesimCevabi.extend({ uyarilar: z.array(bulguSemasi) });
+// 4604: harita kaydı stok konumlarını aynı işlemde eşler; kodu değişen konumun eski etiketi okunmaz, ekran yeniden basmayı önerir.
+export const koduDegisenYerSemasi = z.object({ konumId: z.number().int(), eskiKod: z.string(), yeniKod: z.string(), satirSayisi: z.number().int() });
+export const kayitCevabi = yerlesimCevabi.extend({ uyarilar: z.array(bulguSemasi), koduDegisenler: z.array(koduDegisenYerSemasi) });
 
 // Kareye atama (kart #1304, ATL-41): Stok Merkezi'nin zemin ızgarasından bir kareye alan türü ya da istasyon verilir. Karede
 // merkezi duran alan varsa türü (ve verilirse adı) değişir, yoksa kare boyunda alan açılır; istasyon bu bölümdeyse kareye taşınır,
@@ -495,7 +497,7 @@ export const hucreAtaGovdesi = z.object({
 
 // Fabrika: bütün bölümlerin yerleşimi, fabrika planındaki yerleriyle.
 export const fabrikaCevabi = z.object({ bolumler: z.array(yerlesimCevabi) });
-export const fabrikaKayitCevabi = fabrikaCevabi.extend({ uyarilar: z.array(bulguSemasi) });
+export const fabrikaKayitCevabi = fabrikaCevabi.extend({ uyarilar: z.array(bulguSemasi), koduDegisenler: z.array(koduDegisenYerSemasi) });
 
 export const salonlarCevabi = z.object({ salonlar: z.array(salonOzetiSemasi) });
 

@@ -4,7 +4,7 @@ import { describe, test } from 'node:test';
 import type { AlanKaydi, RafKaydi, YerlesimKaydi } from '#paylasilan/sozlesme/atolye.ts';
 import { MODEL_PARCA_BAYT } from '#paylasilan/sozlesme/atolye.ts';
 import {
-  DUZ_RAF_KODU, adresCoz, gozKodu, ilkDuzNo, bolumCakismalari, fabrikaDenetle, fabrikaNoktasi, gecisIhlalleri, gozDolulukIhlali, krokiHizalamaYuvarla, pdfBasligiGecerliMi, aramaKatla, aramaSirala, base64Coz, beklenenParcaBoyu, cakisirMi, donusIndirge, glbBasligiGecerliMi, gozAdresi, hucreAdi, hucreKutusu,
+  DUZ_RAF_KODU, adresCoz, gozKodu, ilkDuzNo, bolumCakismalari, fabrikaDenetle, fabrikaNoktasi, gecisIhlalleri, gozDolulukIhlali, krokiHizalamaYuvarla, pdfBasligiGecerliMi, aramaKatla, aramaSirala, base64Coz, beklenenParcaBoyu, cakisirMi, donusIndirge, glbBasligiGecerliMi, gozAdresi, hucreAdi, hucreKutusu, kareKapsami,
   izgaraAdlari, kapiKenardaMi, koseler, modelParcaSayisi, odaDuvarlari, rafNetOlcuIhlalleri, rotaAdimi, rotaBul, rotaNoktasiIhlali, salondaMi, surumGuncelMi, sutunAdi,
   rafSilmeNedeni, yerlesimiDenetle, yerlesimiYuvarla,
 } from './kurallar.ts';
@@ -62,6 +62,27 @@ describe('atolye kuralları (saf)', () => {
     assert.equal(sutunAdi(25), 'Z');
     assert.equal(sutunAdi(26), 'AA');
     assert.deepEqual(izgaraAdlari({ genislik: 9, derinlik: 5, hucreBoyu: 4 }), { sutunlar: ['A', 'B', 'C'], satirlar: ['1', '2'] });
+  });
+
+  test('4604 kare kapsamı: öğe kapladığı bütün kareleri verir; çizgide biten kenar yan kareye taşmaz, dönüş ve bölüm dışı', () => {
+    const k = (x: number, z: number, genislik: number, derinlik: number, donus = 0) => kareKapsami({ x, z, donus, genislik, derinlik }, SALON);
+    // Tek karenin içinde: merkez karesi (bugünkü hücre adıyla aynı).
+    assert.deepEqual(k(6, 6, 2, 2), { sutun0: 1, sutun1: 1, satir0: 1, satir1: 1 });
+    // 8 x 4 m raf, 4 m karelerin çizgisinden başlayıp çizgide biter: tam iki sütun, bir satır.
+    assert.deepEqual(k(8, 6, 8, 4), { sutun0: 1, sutun1: 2, satir0: 1, satir1: 1 });
+    // Kenarı çizgiyi bir parmak geçerse yan kare de kaplanır.
+    assert.deepEqual(k(8.05, 6, 8, 4), { sutun0: 1, sutun1: 3, satir0: 1, satir1: 1 });
+    // 90 derece dönen raf: genişlik derinliğe geçer.
+    assert.deepEqual(k(6, 8, 8, 2, 90), { sutun0: 1, sutun1: 1, satir0: 1, satir1: 2 });
+    // 45 derece: döndürülmüş dikdörtgenin sınır kutusu (2,83 m yarı genişlik) dört kareye değer.
+    assert.deepEqual(k(8, 8, 4, 4, 45), { sutun0: 1, sutun1: 2, satir0: 1, satir1: 2 });
+    // Bölüm dışına taşan öğe ızgarada kesilir; tamamen dışarıdaki en yakın kenar karesine düşer.
+    assert.deepEqual(k(38, 22, 8, 8), { sutun0: 8, sutun1: 9, satir0: 4, satir1: 5 });
+    assert.deepEqual(k(-10, -10, 2, 2), { sutun0: 0, sutun1: 0, satir0: 0, satir1: 0 });
+    // Kapsamın ilk karesi her zaman merkezin karesini içerir.
+    const m = k(13.3, 9.7, 1, 1);
+    assert.equal(hucreAdi(13.3, 9.7, SALON), 'D3');
+    assert.deepEqual(m, { sutun0: 3, sutun1: 3, satir0: 2, satir1: 2 });
   });
 
   test('ATL-41 hücre adı kareye çözülür; kenardaki kare bölümde kesilir, ızgara dışı ve bozuk ad null', () => {

@@ -15,7 +15,7 @@ import {
   araCevabi, yerlesimCevabi, fisAyrintiCevabi, fislerCevabi, kodCozCevabi, toplamaAyrintiCevabi, panelCevabi, aylikStokDegeriCevabi, stokDegeriCevabi, partiIziCevabi, rafMatrisiCevabi,
   malzemeIstegiCevabi, malzemeIstekleriCevabi, stokOzetiCevabi, haritaOzetiCevabi, gozStoklariCevabi, lotEtiketleriCevabi, zeminCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
-import type { HaritaEslemeCevabi, ZeminCevabi, AylikStokDegeriCevabi, HareketCevabi, MalzemeAyrintiCevabi, KodCozCevabi, EmirTamamlamaCevabi, GozStoklariCevabi, GozOzetleriCevabi, HaritaOzetiCevabi, KonumAyrintiCevabi, KonumDuzenleCevabi, RafDuzenleCevabi, MalKabulAyrintiCevabi, MalKabulCevabi, MalzemeIstegiAcGirdisi, MalzemeIstegiCevabi, MalzemeIstekleriCevabi, Raf, StokDegeriCevabi, SiparisIrsaliyeleriCevabi, SonPartilerCevabi, StokOzetiCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { HaritaEslemeCevabi, ZeminCevabi, AylikStokDegeriCevabi, HareketCevabi, MalzemeAyrintiCevabi, KodCozCevabi, EmirTamamlamaCevabi, GozStoklariCevabi, GozOzetleriCevabi, HaritaOzetiCevabi, KonumAyrintiCevabi, KonumDuzenleCevabi, KonumlarCevabi, RafDuzenleCevabi, MalKabulAyrintiCevabi, MalKabulCevabi, MalzemeIstegiAcGirdisi, MalzemeIstegiCevabi, MalzemeIstekleriCevabi, Raf, StokDegeriCevabi, SiparisIrsaliyeleriCevabi, SonPartilerCevabi, StokOzetiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { komutIstegi } from '../../../istemci/src/moduller/recete-rota/kaynak-komutlari.ts';
 import { STOK_KOMUTLARI } from '../../../istemci/src/moduller/recete-rota/stok-komutlari.ts';
@@ -2895,10 +2895,15 @@ describe('stok (gerçek PostgreSQL)', () => {
     zeminCevabi.parse(z.govde);
     const b = z.govde.bolumler.find((x) => x.salonId === salon!.id)!;
     assert.deepEqual([b.kod, b.sutunlar, b.satirlar, b.depoKod], ['ZM-1', ['A', 'B', 'C'], ['1', '2'], null]);
-    assert.deepEqual(b.nesneler, [{ tur: 'alan', id: hurda!.id, kod: null, ad: 'Hurda kasası', altTur: 'hurda', hucre: 'B2' }]);
-    assert.deepEqual(b.konumlar.map((k) => [k.id, k.tur, k.hucre, k.satirSayisi]), [[konum, 'hurda', 'B2', 1]]);
+    assert.deepEqual(b.nesneler, [{ tur: 'alan', id: hurda!.id, kod: null, ad: 'Hurda kasası', altTur: 'hurda', hucre: 'B2', kapsam: { sutun0: 1, sutun1: 1, satir0: 1, satir1: 1 } }]);
+    assert.deepEqual(b.konumlar.map((k) => [k.id, k.tur, k.hucre, k.aralik, k.satirSayisi]), [[konum, 'hurda', 'B2', 'B2', 1]]);
 
     assert.equal((await depo<KonumAyrintiCevabi>('GET', `/stok/konumlar/${konum}`)).govde.zemin, 'ZM-1 B2');
+    // 4604: Konumlar tablosu satırı yeri (bölüm ve kare aralığı) ve konumdaki malzemeyi taşır; haritada yeri olmayanın yeri null.
+    const liste = (await depo<KonumlarCevabi>('GET', '/stok/konumlar?sayfaBoyu=200')).govde.satirlar;
+    const satir = liste.find((k) => k.id === konum)!;
+    assert.deepEqual([satir.yer, satir.malzemeSayisi, typeof satir.ilkMalzemeAd], ['ZM-1 B2', 1, 'string']);
+    assert.equal(liste.find((k) => k.kod === 'KABUL')?.yer, null);
     const ayrinti = await depo<MalzemeAyrintiCevabi>('GET', `/stok/malzemeler/${m}`);
     assert.deepEqual(ayrinti.govde.bakiyeler.map((x) => [x.konumId, x.zemin]), [[konum, 'ZM-1 B2']]);
     assert.equal((await depo<KonumAyrintiCevabi>('GET', `/stok/konumlar/${await konumId('KABUL')}`)).govde.zemin, null, 'haritada yeri olmayan konumun karesi uydurulmaz');

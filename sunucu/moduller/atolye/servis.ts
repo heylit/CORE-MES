@@ -18,12 +18,12 @@ import { modulAyariDegistir, sistemAyariOku } from '../ayarlar/disari.ts';
 import { malzemeNoKoddan, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { acikEmirler } from '../uretim-emirleri/disari.ts';
 import {
-  GOZ_SAYFA_BOYU, ODA_TURLERI, adresCoz, bolumCakismalari, fabrikaDenetle, fabrikaKonumuYuvarla, krokiHizalamaYuvarla, pdfBasligiGecerliMi, gozDolulukIhlali, aramaSirala, base64Coz, donusIndirge, beklenenParcaBoyu, duvarKutusu, glbBasligiGecerliMi, gozKodu, DUZ_RAF_KODU, rafDuzMu, hucreAdi,
+  GOZ_SAYFA_BOYU, ODA_TURLERI, adresCoz, bolumCakismalari, fabrikaDenetle, fabrikaKonumuYuvarla, krokiHizalamaYuvarla, pdfBasligiGecerliMi, gozDolulukIhlali, aramaSirala, base64Coz, donusIndirge, beklenenParcaBoyu, duvarKutusu, glbBasligiGecerliMi, gozKodu, DUZ_RAF_KODU, rafDuzMu, hucreAdi, kareKapsami,
   hucreKutusu, izgaraAdlari, modelParcaSayisi, odaDuvarlari, rafKutusu, rotaBul, rotaNoktasiIhlali, surumGuncelMi, yerlesimiDenetle, yerlesimiYuvarla,
 } from './kurallar.ts';
-import type { AramaAdayi, FabrikaBolumu, Kutu, MakineBilgisi, RafSilmeEngeli, SalonOlcusu } from './kurallar.ts';
+import type { AramaAdayi, FabrikaBolumu, Kutu, MakineBilgisi, RafSilmeEngeli, SalonOlcusu, KareKapsami } from './kurallar.ts';
 import { rafSilmeNedeni } from './kurallar.ts';
-import { bolumAcildiBildir } from './olaylar.ts';
+import { bolumAcildiBildir, haritaKaydedildiBildir } from './olaylar.ts';
 import * as sorgular from './sorgular.ts';
 import type { AlanSatiri, GozKalemiSatiri, KrokiKapsami, KrokiSatiri, ModelSatiri, RafSatiri, SalonSatiri } from './sorgular.ts';
 
@@ -300,7 +300,8 @@ export async function yerlesimKaydet(db: Db, salonId: number, gelen: YerlesimKay
     await sorgular.raflariSil(db, silinecekRaflar);
     await bolumIcerigiYaz(db, salonId, kayit, new Map(salonRaflari.map((r) => [r.id, r])));
   });
-  return { ...(await yerlesim(db, salonId)), uyarilar: denetim.uyarilar };
+  const yansima = await haritaKaydedildiBildir(db, { salonIdler: [salonId], kisiId });
+  return { ...(await yerlesim(db, salonId)), uyarilar: [...denetim.uyarilar, ...yansima.uyarilar], koduDegisenler: yansima.koduDegisenler };
 }
 
 // Yalnız raf listesi gelen kayıt (Stok Merkezi > Depo, kart #1304): bölümün ölçüsü, girişi, istasyon ve makine yerleri,
@@ -372,7 +373,7 @@ export async function hucreAta(db: Db, salonId: number, g: HucreAtaGovdesi, kisi
 
 // Stok Merkezi'nin zemin ızgarası (kart #1304): bölümlerin harf-numara kareleri ve karelerdeki öğeler. Stok konumu bu öğelere
 // (göz rafına, alana, istasyona) bağlı olduğundan her konumun yerdeki karesi buradan bulunur.
-export interface ZeminNesnesi { tur: 'raf' | 'istasyon' | 'makine' | 'alan'; id: number; kod: string | null; ad: string; altTur: string; hucre: string }
+export interface ZeminNesnesi { tur: 'raf' | 'istasyon' | 'makine' | 'alan'; id: number; kod: string | null; ad: string; altTur: string; hucre: string; kapsam: KareKapsami }
 export interface ZeminBolumu { salonId: number; kod: string; ad: string; surum: number; sutunlar: string[]; satirlar: string[]; nesneler: ZeminNesnesi[] }
 export async function zemin(db: Db): Promise<{ bolumler: ZeminBolumu[]; istasyonlar: { id: number; kod: string; ad: string; tip: string; salonId: number | null }[] }> {
   const istasyonlar = await istasyonListesi(db, { pasiflerDahil: true });
@@ -383,20 +384,22 @@ export async function zemin(db: Db): Promise<{ bolumler: ZeminBolumu[]; istasyon
   for (const s of await sorgular.salonlariListele(db)) {
     const o = olcusu(s);
     const hucre = (x: string, z: string) => hucreAdi(sayi(x), sayi(z), o);
+    const kapsam = (y: { x: string; z: string; donus: string; genislik: string | number; derinlik: string }) =>
+      kareKapsami({ x: sayi(y.x), z: sayi(y.z), donus: sayi(y.donus), genislik: Number(y.genislik), derinlik: sayi(y.derinlik) }, o);
     const makineYerleri = await sorgular.makineYerleri(db, s.id);
     const makineler = await makineHaritasi(db, makineYerleri.map((y) => y.makineId));
     const nesneler: ZeminNesnesi[] = [
-      ...(await sorgular.raflar(db, s.id)).map((r): ZeminNesnesi => ({ tur: 'raf', id: r.id, kod: r.kod, ad: r.ad, altTur: r.tur, hucre: hucre(r.x, r.z) })),
+      ...(await sorgular.raflar(db, s.id)).map((r): ZeminNesnesi => ({ tur: 'raf', id: r.id, kod: r.kod, ad: r.ad, altTur: r.tur, hucre: hucre(r.x, r.z), kapsam: kapsam({ ...r, genislik: r.bolmeSayisi * sayi(r.bolmeGenisligi) }) })),
       ...tumYerler.filter((y) => y.salonId === s.id).flatMap((y): ZeminNesnesi[] => {
         const i = istasyonHaritasi.get(y.istasyonId);
-        return i ? [{ tur: 'istasyon', id: i.id, kod: i.kod, ad: i.ad, altTur: i.tip, hucre: hucre(y.x, y.z) }] : [];
+        return i ? [{ tur: 'istasyon', id: i.id, kod: i.kod, ad: i.ad, altTur: i.tip, hucre: hucre(y.x, y.z), kapsam: kapsam(y) }] : [];
       }),
       ...makineYerleri.flatMap((y): ZeminNesnesi[] => {
         const m = makineler.get(y.makineId);
         const tip = m?.istasyonId == null ? 'talasli' : istasyonHaritasi.get(m.istasyonId)?.tip ?? 'talasli';
-        return m ? [{ tur: 'makine', id: m.id, kod: m.kod, ad: m.ad, altTur: tip, hucre: hucre(y.x, y.z) }] : [];
+        return m ? [{ tur: 'makine', id: m.id, kod: m.kod, ad: m.ad, altTur: tip, hucre: hucre(y.x, y.z), kapsam: kapsam(y) }] : [];
       }),
-      ...(await sorgular.alanlar(db, s.id)).map((a): ZeminNesnesi => ({ tur: 'alan', id: a.id, kod: null, ad: a.ad, altTur: a.tur, hucre: hucre(a.x, a.z) })),
+      ...(await sorgular.alanlar(db, s.id)).map((a): ZeminNesnesi => ({ tur: 'alan', id: a.id, kod: null, ad: a.ad, altTur: a.tur, hucre: hucre(a.x, a.z), kapsam: kapsam(a) })),
     ];
     bolumler.push({ salonId: s.id, kod: s.kod, ad: s.ad, surum: s.surum, ...izgaraAdlari(o), nesneler });
   }
@@ -573,7 +576,8 @@ export async function fabrikaKaydet(db: Db, k: FabrikaKaydi, kisiId: number): Pr
       await bolumIcerigiYaz(db, salonId, kayit, raflarOnce, korunan);
     }
   });
-  return { ...(await fabrika(db)), uyarilar };
+  const yansima = await haritaKaydedildiBildir(db, { salonIdler: idler, kisiId });
+  return { ...(await fabrika(db)), uyarilar: [...uyarilar, ...yansima.uyarilar], koduDegisenler: yansima.koduDegisenler };
 }
 
 export async function gozler(db: Db, rafId: number, sayfa: number, bolme: number | null = null): Promise<GozlerCevabi> {

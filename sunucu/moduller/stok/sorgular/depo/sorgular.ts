@@ -85,6 +85,13 @@ export function konumlar(db: Db, s: KonumSuzgeci, sira: SiralamaIstegi<'kod' | '
   const f = konumSuzgeci(s);
   return db.sorgu(`${KONUM_SECIMI} ${f.sql} ORDER BY ${siralamaSql(KONUM_SIRALAMASI, sira)} LIMIT $4 OFFSET $5`, [...f.p, d.sinir, d.atla]);
 }
+// 4604: konumdaki artı bakiyeli farklı malzeme sayısı ve en çok miktarlı malzeme (eşitte küçük kimlik).
+export const konumIlkMalzemeleri = (db: Db, konumIdler: readonly number[]): Promise<{ konumId: number; malzemeId: number; sayi: number }[]> =>
+  db.sorgu(`SELECT "konumId", "malzemeId", sayi FROM (
+              SELECT b.konum_id AS "konumId", b.malzeme_id AS "malzemeId", count(*) OVER (PARTITION BY b.konum_id)::int AS sayi,
+                     row_number() OVER (PARTITION BY b.konum_id ORDER BY sum(b.miktar) DESC, b.malzeme_id) AS sira
+                FROM stok_bakiye b WHERE b.konum_id = ANY($1::int[]) AND b.miktar > 0 GROUP BY b.konum_id, b.malzeme_id) x
+            WHERE sira = 1`, [[...konumIdler]]);
 export const konumAc = async (db: Db, k: { depoId: number; kod: string; tur: string; ad: string | null }): Promise<number> =>
   (await db.tek<{ id: number }>('INSERT INTO stok_konum (depo_id, kod, tur, ad) VALUES ($1, $2, $3, $4) RETURNING id', [k.depoId, k.kod, k.tur, k.ad]))!.id;
 export const konumGuncelle = (db: Db, id: number, surum: number, k: { kod: string; ad: string | null; tur: string | null }): Promise<{ id: number } | null> =>

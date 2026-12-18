@@ -16,7 +16,7 @@ export const ATOLYE_AYARLARI = {
     aciklama: 'Krokinin plan altında görünme oranı; fabrikada ve bütün bölümlerde aynı. Haritayı düzenleyen düzenleyicideki kaydırıcıyla da değiştirir.',
   },
   // 3168 a, 3171 a: bütün raflarda tek kodlama; eski düzen seçilebilir kalır. Değişince bütün göz ve stok konumu kodları aynı
-  // kayıtta değişir ve etiket penceresi açılır; bu yüzden genel ayar ucundan değil, Stok > Ayarlar'daki komuttan değişir.
+  // kayıtta değişir ve etiket penceresi açılır; bu yüzden genel ayar ucundan değil, Sistem Ayarları > Stok'taki komuttan değişir.
   'atolye.raf-kodlama': {
     modul: 'atolye',
     tur: 'secim',
@@ -24,6 +24,6 @@ export const ATOLYE_AYARLARI = {
     secenekler: RAF_KODLAMALARI.map((deger) => ({ deger, etiket: RAF_KODLAMA_ADI[deger] })),
     baslik: 'Raf kodlama',
     aciklama: 'Raf gözlerinin kodu. Değişince bütün gözlerin kodu değişir; etiketler yeniden basılır.',
-    degistirenEkran: 'Stok > Ayarlar',
+    degistirenEkran: 'Sistem Ayarları > Modül ayarları > Stok',
   },
 } as const satisfies Record<string, AyarTanimi>;
