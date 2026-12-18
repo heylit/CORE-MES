@@ -53,6 +53,8 @@ const kalemGecikmesi = (k: KalemBilgisi, bugun: string) => (k.termin && k.termin
 // 3798: Görünüm menüsünden gruplama; varsayılan Yok.
 const GRUPLAR: TabloGrupSecenegi<SiparisSatiri>[] = [
   { anahtar: 'tedarikci', baslik: 'Tedarikçi', yol: (s) => [s.tedarikci] },
+  // 4615: siparişin projesi talebinin projesidir; projesizler kendi grubunda.
+  { anahtar: 'proje', baslik: 'Proje', yol: (s) => [s.proje ? `${s.proje.kod} · ${s.proje.ad}` : 'Projesiz'] },
   { anahtar: 'durum', baslik: 'Durum', yol: (s) => [s.teslim ? 'Geldi' : s.gecikme !== null ? 'Geciken' : s.buHafta ? 'Bu hafta gelecek' : 'Bekleniyor'] },
 ];
 
@@ -128,7 +130,7 @@ const varsayilanSira = (a: SiparisSatiri, b: SiparisSatiri) =>
   (b.gecikme ?? -1) - (a.gecikme ?? -1) || (a.termin || '9999').localeCompare(b.termin || '9999') || a.anahtar.localeCompare(b.anahtar);
 const DEGER: Record<string, (s: SiparisSatiri) => string | number> = {
   no: (s) => s.orderNo, ted: (s) => norm(s.tedarikci), tutar: (s) => s.tutar ?? -1, beklenen: (s) => s.termin || '9999',
-  gecikme: (s) => s.gecikme ?? (s.buHafta ? -0.5 : -1),
+  gecikme: (s) => s.gecikme ?? (s.buHafta ? -0.5 : -1), proje: (s) => s.proje?.kod ?? '',
 };
 
 // 4418 D6: satırın Sipariş Emri belgesi; veri merkezin açılış verisinden (yeni uç yok). Kurum ve şablon yalnız yazana gelir; okuyanda boş hücre.
@@ -215,7 +217,7 @@ export function Siparisler() {
   const aranan = norm(ara.trim());
   const liste = hepsi
     .filter(uyar)
-    .filter((s) => !aranan || norm([s.orderNo, s.poNo, s.tedarikci, s.talepNo, s.talepAdi, s.kalemAdlari].join(' ')).includes(aranan))
+    .filter((s) => !aranan || norm([s.orderNo, s.poNo, s.tedarikci, s.talepNo, s.talepAdi, s.proje?.kod ?? '', s.proje?.ad ?? '', s.kalemAdlari].join(' ')).includes(aranan))
     .sort((a, b) => {
       const d = siralama ? DEGER[siralama.alan] : undefined;
       if (!siralama || !d) return varsayilanSira(a, b);
@@ -251,6 +253,9 @@ export function Siparisler() {
     { anahtar: 'ted', baslik: 'Tedarikçi', sirala: true, kartta: true, kes: true, hucre: (s) => <b>{s.tedarikci}</b>, csv: (s) => s.tedarikci },
     { anahtar: 'talep', baslik: 'Talep', mono: true, kirilmaz: true, csv: (s) => s.talepNo, hucre: (s) => <span className="sa-sp-nowrap">{s.talepNo}<CizimSayisi sayi={s.cizimSayisi} /></span> },
     { anahtar: 'konu', baslik: 'Konu', kes: true, kartta: true, csv: (s) => s.talepAdi, hucre: (s) => s.talepAdi },
+    // 4615: talepteki proje siparişte de görünür (Talepler ve Teklifler'deki sütunla aynı); yalnız listede projeli sipariş varken çizilir.
+    { anahtar: 'proje', baslik: 'Proje', sirala: true, kes: true, kartta: true, bossaGizle: true, csv: (s) => s.proje?.kod ?? null,
+      hucre: (s) => (s.proje ? <span title={s.proje.ad}>{s.proje.kod}</span> : null) },
     { anahtar: 'beklenen', baslik: 'Beklenen teslim', sirala: true, kirilmaz: true, kartta: true, csv: (s) => s.termin, hucre: (s) => (s.termin ? fmtDate(s.termin) : null) },
     {
       anahtar: 'gecikme', baslik: 'Termin', kirilmaz: true, sirala: true, kartta: true, csv: gecikmeMetni,
@@ -375,7 +380,7 @@ export function Siparisler() {
         siralama={siralama} siralamaDegistir={siralamaYaz}
         bosMesaj={hepsi.length === 0 ? 'Henüz verilmiş sipariş yok.' : 'Bu süzgece uyan sipariş yok.'}
         arac={{
-          arama: { deger: ara, degistir: araYaz, etiket: 'Siparişlerde ara', yerTutucu: 'No, tedarikçi, talep, kalem' },
+          arama: { deger: ara, degistir: araYaz, etiket: 'Siparişlerde ara', yerTutucu: 'No, tedarikçi, talep, proje, kalem' },
           csv: { ad: 'siparisler', satirlar: gorunen },
           gorunum: { anahtar: 'satin-alma-siparisler', gruplar: GRUPLAR, varsayilanGrup: 'yok' },
           // 4547: durum çipleri sayısıyla (Talepler gibi); tedarikçi süzgeci Tedarikçi sütununun başlık menüsünde.

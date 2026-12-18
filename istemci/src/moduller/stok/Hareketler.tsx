@@ -91,6 +91,8 @@ function useYapilanSutunlari(geriAl?: (h: Hareket) => void): Sutun<Hareket>[] {
     { anahtar: 'zaman', baslik: 'Saat', kirilmaz: true, csv: (h) => h.zaman, hucre: (h) => <time dateTime={h.zaman}>{SAAT.format(new Date(h.zaman))}</time> },
     { anahtar: 'belge', baslik: 'Belge', kirilmaz: true, kartta: true, csv: (h) => h.malKabulNo ?? h.fisNo ?? h.hareketFisiNo ?? null, hucre: (h) => <BelgeHucresi h={h} /> },
     { anahtar: 'malzeme', baslik: 'Malzeme', kes: true, kartta: true, csv: (h) => h.malzemeAd, hucre: (h) => <strong>{h.malzemeAd ?? `Kart ${h.malzemeId}`}</strong> },
+    // 4615: hareketin projesi (emrin ya da mal kabuldeki siparişin projesi); listede projeli hareket yoksa sütun çizilmez.
+    { anahtar: 'proje', baslik: 'Proje', kes: true, kartta: true, bossaGizle: true, csv: (h) => h.proje?.kod ?? null, hucre: (h) => (h.proje ? <span title={h.proje.ad}>{h.proje.kod}</span> : null) },
     { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, kartta: true, csv: (h) => h.miktar, hucre: (h) => { const y = hareketIsareti(h); return <strong className={y.eksi ? 'tc-stok-eksi' : ''}>{y.isaret === '⇄' ? '' : y.isaret}{miktarMetni(h.miktar)}{h.birim ? ` ${h.birim}` : ''}</strong>; } },
     { anahtar: 'yer', baslik: 'Nereden → nereye', mono: true, kirilmaz: true, kartta: true, csv: yer, hucre: yer },
     { anahtar: 'lot', baslik: 'Lot', mono: true, kes: true, csv: (h) => h.partiEtiketi, hucre: (h) => h.partiEtiketi },
