@@ -98,7 +98,7 @@ describe('açılış sayımı ekranı (4596 B)', () => {
       'GET /stok/acilis-sayimlari': () => json(200, { oturumlar: [OTURUM] }),
       'GET /stok/acilis-sayimlari/3': () => json(200, { oturum: OTURUM, satirlar: SATIRLAR, baskiKipi: 'hemen' }),
       'GET /stok/acilis-sayimlari/3/logo-farki': () => json(200, {
-        durum: 'hazir', ambarNo: 4, okumaAcik: false, sonOkuma: '2026-12-17T08:00:00Z', kapsamTur: 'depo', yer: 'ORN Ana depo', gizlenenSayilmadi: 0, satirlar: [
+        durum: 'hazir', ambarNo: 4, okumaAcik: false, sonOkuma: '2026-12-17T08:00:00Z', kapsamTur: 'depo', yer: 'ORN Ana depo', gizlenenSayilmadi: 0, ambarMiras: false, satirlar: [
           { malzemeId: null, kod: 'ORN-L-9', ad: 'ORN Logo pul', birim: 'adet', logo: '30', sayilan: null, fark: '-30', durum: 'sayilmadi' },
           { malzemeId: 7, kod: 'ORN-0001', ad: 'ORN mil', birim: 'kg', logo: '100', sayilan: '120', fark: '20', durum: 'fark' },
           { malzemeId: 8, kod: 'ORN-0102', ad: 'ORN levha', birim: 'adet', logo: null, sayilan: '5', fark: null, durum: 'logoda-yok' },
@@ -119,7 +119,7 @@ describe('açılış sayımı ekranı (4596 B)', () => {
   it('deponun Logo ambarı yoksa fark yerine eşleme uyarısı çıkar', async () => {
     sunucuKur(ONAYLAYAN, {
       'GET /stok/acilis-sayimlari': () => json(200, { oturumlar: [OTURUM] }),
-      'GET /stok/acilis-sayimlari/3/logo-farki': () => json(200, { durum: 'eslesme-yok', ambarNo: null, okumaAcik: false, sonOkuma: null, kapsamTur: 'raf', yer: 'Raf A · ORN-D', gizlenenSayilmadi: 0, satirlar: [] }),
+      'GET /stok/acilis-sayimlari/3/logo-farki': () => json(200, { durum: 'eslesme-yok', ambarNo: null, okumaAcik: false, sonOkuma: null, kapsamTur: 'raf', yer: 'Raf A · ORN-D', gizlenenSayilmadi: 0, ambarMiras: false, satirlar: [] }),
     });
     ac('/stok/acilis-sayimi?bolum=fark');
     expect(await screen.findByText('Depo Logo ambarıyla eşli değil')).toBeTruthy();
@@ -129,7 +129,7 @@ describe('açılış sayımı ekranı (4596 B)', () => {
     sunucuKur(ONAYLAYAN, {
       'GET /stok/acilis-sayimlari': () => json(200, { oturumlar: [OTURUM] }),
       'GET /stok/acilis-sayimlari/3/logo-farki': () => json(200, {
-        durum: 'hazir', ambarNo: 4, okumaAcik: true, sonOkuma: '2026-12-17T08:00:00Z', kapsamTur: 'raf', yer: 'Raf A · ORN-D', gizlenenSayilmadi: 12, satirlar: [
+        durum: 'hazir', ambarNo: 4, okumaAcik: true, sonOkuma: '2026-12-17T08:00:00Z', kapsamTur: 'raf', yer: 'Raf A · ORN-D', gizlenenSayilmadi: 12, ambarMiras: false, satirlar: [
           { malzemeId: 7, kod: 'ORN-0001', ad: 'ORN mil', birim: 'kg', logo: '100', sayilan: '120', fark: '20', durum: 'fark' },
         ],
       }),

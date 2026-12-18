@@ -2319,8 +2319,9 @@ export const ACILIS_FARK_DURUMLARI = ['esit', 'fark', 'sayilmadi', 'logoda-yok']
 export const acilisLogoFarkiCevabi = z.object({
   durum: z.enum(['hazir', 'eslesme-yok']), ambarNo: z.number().int().nullable(), okumaAcik: z.boolean(), sonOkuma: zamanSemasi.nullable(),
   // 4614: Logo ambarı bütün depodur. Raf ya da göz sayımında yalnız sayılan malzemeler karşılaştırılır; Logo'da olup bu yerde sayılmayanlar
-  // listelenmez (başka yerdedir), sayısı gizlenenSayilmadi'dadır. Logo miktarı ambarın tamamıdır.
-  kapsamTur: z.enum(ACILIS_KAPSAM_TURLERI), yer: z.string(), gizlenenSayilmadi: z.number().int(),
+  // listelenmez (başka yerdedir), sayısı gizlenenSayilmadi'dadır. Logo miktarı ambarın tamamıdır. Kendi ambarı olmayan depo ANA'nın ambarını
+  // kullanır (ambarMiras): depo sayımında da ambar sayılan yerden geniştir, aynı süzgeç uygulanır (Risk D3 not 1).
+  kapsamTur: z.enum(ACILIS_KAPSAM_TURLERI), yer: z.string(), gizlenenSayilmadi: z.number().int(), ambarMiras: z.boolean(),
   satirlar: z.array(z.object({
     malzemeId: z.number().int().nullable(), kod: z.string(), ad: z.string().nullable(), birim: z.string().nullable(),
     logo: ondalikMetinSemasi.nullable(), sayilan: ondalikMetinSemasi.nullable(), fark: z.string().nullable(), durum: z.enum(ACILIS_FARK_DURUMLARI),

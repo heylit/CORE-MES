@@ -520,6 +520,20 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
     assert.deepEqual([fr.govde.kapsamTur, fr.govde.yer, fr.govde.gizlenenSayilmadi], ['raf', `Raf ${r.kod} · ${d.kod}`, 2]);
     assert.deepEqual(fr.govde.satirlar.map((x) => [x.kod, x.durum]), [[a.kod, 'fark']]);
     assert.equal(f.govde.satirlar.length, 3, 'depo sayımında sayılmayanlar listelenir');
+    // Risk D3 not 1: kendi ambarı olmayan depo ANA'nın ambarını kullanır; depo sayımında da sayılmayanlar listelenmez.
+    const ana = await o().sahip.tek<{ id: number; no: number | null }>("SELECT id, logo_ambar_no AS no FROM stok_depo WHERE kod = 'ANA'");
+    if (ana) {
+      // Ambar no tekildir: ambar ilk depodan ANA'ya geçer.
+      await o().sahip.sorgu('UPDATE stok_depo SET logo_ambar_no = NULL WHERE id = $1', [d.id]);
+      await o().sahip.sorgu('UPDATE stok_depo SET logo_ambar_no = $2 WHERE id = $1', [ana.id, ambar]);
+      const d2 = await depo();
+      const g2 = await d2.goz();
+      const s2 = await ac(d2.id);
+      await yazOk(s2.oturum.id, { konumId: g2.id, malzemeId: a.no, miktar: '1' });
+      const fm = await istek<{ ambarNo: number; ambarMiras: boolean; gizlenenSayilmadi: number; satirlar: { kod: string }[] }>('yonetici', 'GET', `/stok/acilis-sayimlari/${s2.oturum.id}/logo-farki`);
+      assert.deepEqual([fm.govde.ambarNo, fm.govde.ambarMiras, fm.govde.gizlenenSayilmadi, fm.govde.satirlar.map((x) => x.kod)], [ambar, true, 2, [a.kod]]);
+      await o().sahip.sorgu('UPDATE stok_depo SET logo_ambar_no = $2 WHERE id = $1', [ana.id, ana.no]);
+    } else assert.fail('ANA deposu test veritabanında yok');
   });
 
   test('D5 kural: min(şimdiki, açılıştaki) sıfırlanır; eksi ve sıfır dokunulmaz; akıştaki gözde, statülü, kalitede ve ayrılmış kartta engel', () => {

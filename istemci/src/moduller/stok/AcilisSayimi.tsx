@@ -330,7 +330,7 @@ function LogoFarki({ oturumId }: { oturumId: number }) {
   }
   const say = (d: FarkSatiri['durum']) => (c ? c.satirlar.filter((x) => x.durum === d).length : undefined);
   // 4614: raf ya da göz sayımında Logo ambarı yine bütün depodur; burada sayılmayan malzeme başka yerdedir, listelenmez.
-  const yerde = c !== undefined && c.kapsamTur !== 'depo';
+  const yerde = c !== undefined && c.durum === 'hazir' && (c.kapsamTur !== 'depo' || c.ambarMiras);
   return (
     <>
       <OzetSeridi etiket="Logo farkı özeti">
@@ -341,7 +341,7 @@ function LogoFarki({ oturumId }: { oturumId: number }) {
       </OzetSeridi>
       {yerde && (
         <p role="note" className="tc-stok-alt">
-          Logo ambarı bütün depodur: {c.yer} sayımında yalnız burada sayılan malzemeler karşılaştırılır ve Logo miktarı ambarın tamamıdır; fark başka yerlerdeki stoktan olabilir.
+          {c.ambarMiras ? `Bu deponun kendi Logo ambarı yok; ANA'nın ambarı ${String(c.ambarNo)} kullanılır. ` : 'Logo ambarı bütün depodur: '}{c.yer} sayımında yalnız burada sayılan malzemeler karşılaştırılır ve Logo miktarı ambarın tamamıdır; fark başka yerlerdeki stoktan olabilir.
           {c.gizlenenSayilmadi > 0 ? ` Logo'da olup burada sayılmayan ${String(c.gizlenenSayilmadi)} malzeme listelenmez.` : ''}
         </p>
       )}

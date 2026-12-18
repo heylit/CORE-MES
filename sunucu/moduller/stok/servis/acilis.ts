@@ -409,12 +409,13 @@ export async function acilisLogoFarkiOku(db: Db, sayimId: number): Promise<Acili
   });
   const ambarNo = depo ? await sorgular.etkinAmbarNo(db, depo.id) : null;
   const yer = { kapsamTur: o.kapsamTur, yer: acilisYerAdi(o) };
-  if (ambarNo === null) return { durum: 'eslesme-yok', ambarNo: null, okumaAcik: false, sonOkuma: null, ...yer, gizlenenSayilmadi: 0, satirlar: [] };
+  if (ambarNo === null) return { durum: 'eslesme-yok', ambarNo: null, okumaAcik: false, sonOkuma: null, ...yer, gizlenenSayilmadi: 0, ambarMiras: false, satirlar: [] };
+  const ambarMiras = depo?.logoAmbarNo == null;
   const ayna = await logoAynasi(db, ambarNo);
   const satirlar = acilisLogoFarki(sayilanlar, ayna.satirlar);
-  const gizle = o.kapsamTur !== 'depo';
+  const gizle = o.kapsamTur !== 'depo' || ambarMiras;
   return {
-    durum: 'hazir', ambarNo, okumaAcik: ayna.acik, sonOkuma: ayna.sonOkuma, ...yer,
+    durum: 'hazir', ambarNo, okumaAcik: ayna.acik, sonOkuma: ayna.sonOkuma, ...yer, ambarMiras,
     gizlenenSayilmadi: gizle ? satirlar.filter((x) => x.durum === 'sayilmadi').length : 0, satirlar: gizle ? satirlar.filter((x) => x.durum !== 'sayilmadi') : satirlar,
   };
 }
