@@ -91,7 +91,13 @@ export function AcilisOkut({ komut }: { komut?: KomutIsleyici }) {
         return;
       }
       const c = await api.get<KodCozCevabi>(`/stok/kod-coz?kod=${encodeURIComponent(kod)}`);
-      if (c.tur === 'lot') { setIleti({ ton: 'uyari', metin: `${c.parti.lotNo} zaten etiketli. Açılış sayımı etiketsiz malzemeyi sayar; etiketliyi Say modunda sayın.` }); return; }
+      // Açılış görüntüsü yerdeki etiketli lotları da içerir; bitir onları sıfırlar (acilisSifirlamasi). Eski etiketli palet burada yeni etiketle
+      // sayılır (Risk 4617 not 1); malzemesi seçilir, miktar girilir.
+      if (c.tur === 'lot') {
+        if (goz && c.ozet.kod) await malzemeBul(c.ozet.kod);
+        setIleti({ ton: 'uyari', metin: `${c.parti.lotNo} eski etiket. Bu yerdeki eski stok sayım bitince sıfırlanır; paleti burada yeni etiketle sayın.` });
+        return;
+      }
       if (c.tur === 'konum') {
         if (!(await gozSec(yer.sayimId, c.konum.kod))) setIleti({ ton: 'hata', metin: `${c.konum.kod} gözü ${yer.ad} sayımının dışında. O yerin rafını okutun.` });
         return;
