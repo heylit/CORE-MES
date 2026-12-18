@@ -326,7 +326,7 @@ describe("SmartES'te eksik (4556)", () => {
   });
 });
 
-// 4597: arama, eksik çipi ve CSV bütün listede (sunucu); sütun süzgeci açık sayfada kalır ve bu ekranda söylenir.
+// 4597: arama, eksik çipi ve CSV bütün listede (sunucu). 4616: sütun süzgeci de bütün listede; yalnız sıralama açık sayfada kalır.
 describe("SmartES'te eksik: sunucuda arama (4597)", () => {
   const cok = (n: number): Grup[] => Array.from({ length: n }, (_x, i) => ({ ...KARTSIZ, grup: `ORN-IE-${String(1000 + i)}`, satirlar: [satir(1000 + i, 'ORN-TRN10', null, ['kart-yok'])] }));
   const tumu = cok(150);
@@ -347,7 +347,7 @@ describe("SmartES'te eksik: sunucuda arama (4597)", () => {
     await screen.findByText('ORN-IE-1000');
     expect(screen.queryByText('ORN-IE-1149')).toBeNull();
     expect(sayac()).toBe('150 SmartES emri');
-    expect(screen.getByText(/Sütun süzgeci ve sıralama yalnız bu sayfada/)).toBeTruthy();
+    expect(screen.getByText(/Sıralama yalnız bu sayfada/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Sonraki sayfa' }));
     // Sayfa 2 ORN-IE-1149'u zaten gösterir: aramanın sonucu metinle değil, aramalı isteğin cevabıyla (sayaç) beklenir. Arama 300 ms
     // gecikmeyle gider; yüklü CI'da varsayılan 1 sn bekleme yetmeyebilir.
@@ -357,7 +357,23 @@ describe("SmartES'te eksik: sunucuda arama (4597)", () => {
     expect(screen.getByText('ORN-IE-1149')).toBeTruthy();
     const son = listeIstekleri(istekler).at(-1)!;
     expect([son.get('ara'), son.get('sayfa')]).toEqual(['ORN-IE-1149', '1']);
-    expect(screen.queryByText(/Sütun süzgeci ve sıralama yalnız bu sayfada/)).toBeNull();
+    expect(screen.queryByText(/Sıralama yalnız bu sayfada/)).toBeNull();
+  });
+
+  it('4616: sütun süzgeci bütün listeye uygulanır; öbür sayfadaki eşleşme öne gelir, sayfa 1\'e döner', async () => {
+    const istekler = ciz(OKUYUCU, undefined, [], sunucu);
+    await screen.findByText('ORN-IE-1000');
+    fireEvent.click(screen.getByRole('button', { name: 'Sonraki sayfa' }));
+    await waitFor(() => { expect(screen.getAllByText('ORN-IE-1100').length).toBeGreaterThan(0); }, { timeout: 5000 });
+    fireEvent.click(screen.getByRole('button', { name: 'SmartES emri sütunu' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'SmartES emri süzgeci' }), { target: { value: 'ORN-IE-1120' } });
+    // Sayfa 1'e dönülür ve 2. sayfadaki eşleşme yine görünür: süzgeç için bütün liste bir kez toplanır.
+    await waitFor(() => { expect(within(screen.getByRole('navigation', { name: 'Sayfalar' })).getByRole('status').textContent).toBe('1 kayıttan 1–1'); }, { timeout: 5000 });
+    expect(sayac()).toBe('1 / 150 SmartES emri');
+    expect(screen.getAllByText('ORN-IE-1120').length).toBeGreaterThan(0);
+    expect(listeIstekleri(istekler).filter((q) => q.get('sayfa') === '2').length).toBe(2);
+    expect(listeIstekleri(istekler).at(-1)!.get('sayfa')).toBe('2');
+    expect(screen.queryByText(/Sıralama yalnız bu sayfada/)).toBeNull();
   });
 
   it('eksik çipi isteğe eksik olarak gider, sayıları sunucunun kümelerinden; boşsa Süzgeci temizle hepsini kaldırır', async () => {
