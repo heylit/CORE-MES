@@ -4,6 +4,8 @@ import { SayiKarti } from '../../ortak/arayuz/SayiKarti.tsx';
 import type { AnaSayfaKarti } from '../../ortak/rota/ana-sayfa.ts';
 import { SURE, anahtarlar, cagri } from './talep/ortak.ts';
 
+export { anaSayfaKaynaklari } from './pano-kaynaklari.tsx';
+
 // Pano kartları tek özet ucunu paylaşır (aynı sorgu anahtarı, tek istek); yetkisiz sayı uçta null gelir (kart #489).
 function useOzet() {
   return useQuery({ queryKey: anahtarlar.ozet, queryFn: () => cagri.get('/satin-alma/ozet', SURE) });
