@@ -32,7 +32,7 @@ import * as s from './sorgular.ts';
 import { otomatikAlinanlar } from './otomatik-alma/sorgular.ts';
 import { BELGE_ARAMA_GIDEN_TURU, BELGE_ARAMA_TURU, gonderilemiyorDurumu, crmDurumu, crmKodlari, crmSorguyuKeser, crmSorunu, seciliCrmEngeli, crmSorulurMu, PROJE_AYARI, ROZET_BELGELERI, belgeRozetDurumu, teklifBeklerkenSiparisRozeti, bekleyenTaze, projeBekliyorMetni, projeBekliyorNedeni, projeliGovde, satisSiparisiProjesi } from './kurallar.ts';
 import { projeGetir, siparisinProjeleri } from '../projeler/disari.ts';
-import { logoSiraBelgeleri, logoSiralari, logoSiparisTeklifSiralari } from '../siparisler/disari.ts';
+import { logoSiraBelgeleri, logoSiralari, logoSiparisTeklifSiralari, siparisAyrintisi } from '../siparisler/disari.ts';
 import { aramayiHatirla, baglanacakBelge, baglanacakOzeti, bulguBaglamasi, satisElleEngeli } from './elle-bag.ts';
 import type { BelgeTuru, FisTuru, GidenIslemi, GidenSatiri, GidenSonucu } from './sorgular.ts';
 
@@ -1126,7 +1126,7 @@ async function satisHazirla(db: Db, o: SatisTurOrtami): Promise<TurSonucu | Kopr
     // Teklif projesiz gider (CORE'da proje siparişten açılır).
     projeId: async (t) => {
       if (t.siparisId == null) return null;
-      return satisSiparisiProjesi(await siparisinProjeleri(db, t.siparisId));
+      return satisSiparisiProjesi((await siparisAyrintisi(db, t.siparisId)).proje?.id ?? null, await siparisinProjeleri(db, t.siparisId));
     },
     // Tekliften siparişin satırları Logo'daki teklif satırına bağlıdır, stok kodu taşımaz: kart denetimi (3313) teklif giderken yapıldı, burada
     // boş geçer; gövde kuralı teklif kaydının geçerli olduğunu denetledi. Teklifsiz siparişin satırı kodunu taşır, kart denetimi ona uygulanır.

@@ -3,10 +3,10 @@ import { cakisma, gecersiz } from '#cekirdek/hata.ts';
 import type { DenetimSecimi } from '#cekirdek/uc.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { type LogodanSiparisAlCevabi, type LogodanSiparisAlmaCevabi, type LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
-import { siparisEkleGovdesi } from '#paylasilan/sozlesme/siparisler.ts';
+import { siparisEkleGovdesi, type SiparisEkleVerisi } from '#paylasilan/sozlesme/siparisler.ts';
 import { malzemeNoKoddan, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { logoCarisiOlanFirmalar } from '../musteri-tedarikci/disari.ts';
-import { projeKoduIleBul, projeyeSiparisEkle, siparisinProjeleri } from '../projeler/disari.ts';
+import { projeKoduIleBul, satisProjesiAc } from '../projeler/disari.ts';
 import { LOGODAN_ALINMIS, logoBaglamaSirasi, logodanSiparisAc, logoSiraBelgeleri, musteriNoluSiparisler } from '../siparisler/disari.ts';
 import { type LogodanAlmaOkuyucusu, logodanAlmaOkuyucusu } from './isler.ts';
 import { type AlmaBaglami, type AlmaKarti, type AlmaSonucu, ayniLogoKaydi, BILINMEYEN_ZAMAN, devirAdayi, type DevirKalemi, type LogoDonemi, logodanAlmaDegerlendir } from './logodan-alma-kurallari.ts';
@@ -127,6 +127,14 @@ export async function baglamlar(db: Db, icerikler: readonly SatisSiparisiIcerigi
   });
 }
 
+// 4612 D4: siparişin projesi gövdeye girer (sipariş kaydı projesiz açılmaz). CORE'da olmayan CORE biçimli Logo kodu bu kodla açılır; proje
+// yoksa sipariş kaydı müşterinin projesini otomatik kodla açar.
+async function projeliGovde(db: Db, kisiId: number, d: AlmaSonucu, adi: string): Promise<SiparisEkleVerisi> {
+  const govde = d.govde!;
+  const projeId = d.projeId ?? (d.projeKodu === null ? null : await satisProjesiAc(db, { firmaId: govde.firmaId, ad: adi, kisiId, kod: d.projeKodu }));
+  return siparisEkleGovdesi.parse({ ...govde, ...(projeId === null ? {} : { projeId }) });
+}
+
 // Önizleme (yalnız okur): Logo'da arar, bulunan her siparişin içeriğini okur ve eşleşmeyi, eksikleri gösterir. Transaction dışında koşar.
 export async function logodanSiparisOnizle(
   vt: TxAcan, q: string, onayliAcilir: boolean, okuyucu: LogodanAlmaOkuyucusu = logodanAlmaOkuyucusu(),
@@ -158,8 +166,8 @@ export async function logodanSiparisAcOkunmus(
   if (d.govde === null) throw cakisma(d.kayit.eksikler.join(' ') || 'Kayıt alınamaz.');
   const kayitNo = String(icerik.logoKayitNo);
   const acilan = await logodanSiparisAc(db, kullanici, {
-    siparis: siparisEkleGovdesi.parse(d.govde), logoKayitNo: kayitNo, logoYeri: yer, satirKayitNolari: d.satirKayitNolari, onayla: false,
-    ...(d.projeKodu === null ? {} : { projeKodu: d.projeKodu }),
+    siparis: await projeliGovde(db, kullanici.id, d, icerik.musteriSiparisNo ?? icerik.siparisNo), logoKayitNo: kayitNo, logoYeri: yer,
+    satirKayitNolari: d.satirKayitNolari, onayla: false,
   });
   await s.elleBagYaz(db, GIDEN_TURU, acilan.siraId, kayitNo, kullanici.id, simdi, yer);
   return { siparisId: acilan.siparis.id, siparisNo: acilan.siparis.no };
@@ -178,16 +186,9 @@ export async function logodanSiparisAl(
   const d: AlmaSonucu = logodanAlmaDegerlendir(r.icerik, b!, onayla);
   if (d.kayit.durum === 'core') throw cakisma(`${LOGODAN_ALINMIS} CORE'daki sipariş: ${d.kayit.core?.no ?? '-'}.`);
   if (d.govde === null) throw cakisma(d.kayit.eksikler.join(' ') || 'Kayıt alınamaz.');
-  const siparis = siparisEkleGovdesi.parse(d.govde);
+  const siparis = await projeliGovde(db, kullanici.id, d, r.icerik.musteriSiparisNo ?? r.icerik.siparisNo);
   const kayitNo = String(r.icerik.logoKayitNo);
-  const acilan = await logodanSiparisAc(db, kullanici, {
-    siparis, logoKayitNo: kayitNo, logoYeri: yer, satirKayitNolari: d.satirKayitNolari, onayla,
-    ...(d.projeId === null ? {} : { projeId: d.projeId }), ...(d.projeKodu === null ? {} : { projeKodu: d.projeKodu }),
-  });
-  // Onayda proje açan ayar kapalıysa seçilen proje olaya rağmen bağlanmamıştır; burada bağlanır.
-  if (onayla && d.projeId !== null && !(await siparisinProjeleri(db, acilan.siparis.id)).some((p) => p.id === d.projeId)) {
-    await projeyeSiparisEkle(db, kullanici, d.projeId, acilan.siparis.id);
-  }
+  const acilan = await logodanSiparisAc(db, kullanici, { siparis, logoKayitNo: kayitNo, logoYeri: yer, satirKayitNolari: d.satirKayitNolari, onayla });
   await s.elleBagYaz(db, GIDEN_TURU, acilan.siraId, kayitNo, kullanici.id, simdi, yer);
   denetimEki([{ olay: 'Logo\'dan alındı', logoKayitNo: r.icerik.logoKayitNo, logoNo: r.icerik.siparisNo, siparisId: acilan.siparis.id, siparisNo: acilan.siparis.no, onayli: onayla }]);
   return { siparisId: acilan.siparis.id, siparisNo: acilan.siparis.no, onayli: onayla };

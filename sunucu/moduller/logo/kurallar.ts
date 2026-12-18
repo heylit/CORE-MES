@@ -465,7 +465,9 @@ export const projeBekliyorMetni = (kod: string): string => kirp(`Proje bekliyor:
 export const projeBekliyorNedeni = (kod: string): string => kirp(`${kod} Logo'ya gidince belge kendiliğinden gider.`);
 // Gövde kuralı hata verdiyse olduğu gibi döner; proje kodu yalnız doluysa eklenir (yardımcı alanı yoksa yazmaz).
 // 3315 VARSAYIM: satış siparişinin tek projesi varsa onun kodu gider; projesiz ya da çok projeli sipariş projesiz gider.
-export function satisSiparisiProjesi(projeler: readonly { id: number }[]): number | null {
+// 4612 D4: Logo'ya siparişin başlık projesi gider (kalemleri ayrı projede olsa da); başlık projesi olmayan eski siparişte tek bağlı proje.
+export function satisSiparisiProjesi(baslik: number | null, projeler: readonly { id: number }[]): number | null {
+  if (baslik !== null) return baslik;
   return projeler.length === 1 ? projeler[0]!.id : null;
 }
 
