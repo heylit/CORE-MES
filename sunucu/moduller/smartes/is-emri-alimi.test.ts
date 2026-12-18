@@ -826,4 +826,30 @@ describe('SmartES iş emri alımı (4531 D3, gerçek PostgreSQL)', () => {
     assert.deepEqual((await devirler('ORN-T26')).map((x) => x.miktar), [4]);
     assert.deepEqual(await yazilan([b10, a20]), [6, 2]);
   });
+
+  // 4608: pencere rota adımının SmartES kodunu gönderimin kuralıyla gösterir. Aynı rota CORE'dan gönderilince giden OperationCode'lar
+  // pencerenin kodlarıyla aynıdır (öneki olan tip önekle, eşlemesi olmayan tip kendi koduyla; araya giren başka tip sırayı bozmaz).
+  test('4608: CORE\'a al penceresindeki rota adımı kodu, aynı rotanın gönderiminde SmartES\'e giden kodla aynı', async () => {
+    const isi = (await o().sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('ORNIS', 'ORN ısıl işlem', 'TAL') RETURNING id"))!.id;
+    const k = await kartAc('ORN-SK-4608', 'ORN mil 4608');
+    const rev = await yururlugeAl(k, [tip.a, tip.a, isi, tip.a, tip.a, tip.b, tip.b]);
+    await aynaya({ takip: 'ORN-T4608', stok: 'ORN-SK-4608', op: 'TRX30' });
+    const liste = await tamam<{ gruplar: { grup: string; rota: { opNo: number; smartesKodu: string | null }[] | null }[] }>(c.yazan, 'GET', '/smartes/eksik-emirler?sayfaBoyu=100&ara=ORN-T4608');
+    const pencere = new Map((liste.gruplar.find((g) => g.grup === 'ORN-T4608')?.rota ?? []).map((a) => [a.opNo, a.smartesKodu]));
+    assert.deepEqual(Object.fromEntries(pencere), { 10: 'TRX10', 20: 'TRX20', 30: 'ORNIS10', 40: 'TRX30', 50: 'TRX40', 60: 'ORNFB10', 70: 'ORNFB20' });
+    // SmartES operasyon listesinde kod yoksa gönderim adımı bekletir; liste pencerenin kodlarını taşır (kod listeden okunmaz, karşılaştırılır).
+    sahte.isleyiciler.set('OperationList', () => ({ tur: 'tablo', satirlar: [...new Set(pencere.values())].flatMap((CODE) => (CODE === null ? [] : [{ CODE, NAME: 'ORN' }])) }));
+    const acilan = await emirAc(rev);
+    const opNolari = new Map((await o().sahip.sorgu<{ id: number; op: number }>('SELECT id, op_no AS op FROM uretim_emirleri_is_emri WHERE id = ANY($1)', [acilan.isEmriIdleri])).map((x) => [x.id, x.op]));
+    const giden = new Map<number, string>();
+    // Önceki testlerin açık emirleri de gider (tur sınırı 10): bu emrin bütün adımları gidene dek tur yinelenir.
+    for (let tur = 0; tur < 6 && giden.size < opNolari.size; tur++) {
+      await gonderimTuru(o().vt, ortami());
+      for (const cagri of sahte.cagrilar.filter((x) => x.metot === 'WorkOrdersCreateUpdate')) {
+        const op = opNolari.get(Number(cagri.parametreler['ErpID']));
+        if (op !== undefined) giden.set(op, String(cagri.parametreler['OperationCode']));
+      }
+    }
+    assert.deepEqual(Object.fromEntries(giden), Object.fromEntries(pencere));
+  });
 });

@@ -32,7 +32,7 @@ import {
   kapanisDenetimi, ozettekiAdet, belgeKapanisNotu, KALITE_AMBAR_KAYNAKLARI, geriCekilmeMs, PARAMETRE_ADIMI_ADI, parametreAdimi, KALITE_AMBAR_METOTLARI, KALITE_AMBAR_AYARI, kaliteAmbarParametreleri, kaliteOku,
   KONTROL_PENCERESI_MS, SMARTES_AKISLARI, smartesAkisDurumu, GONDERIM_TUR_SINIRI, gonderimEylemi, gonderimOzeti, IS_EMRI_METODU, isEmriDurumuOku,
   isEmriParametreleri, kapanisParametreleri, kesinRetMi, kirp, listedekiKodlar, OKUMA_METOTLARI, okumaParametreleri, okumaPenceresi, OPERASYON_LISTE_METODU, pencereAtlanmaliMi,
-  korunanKod, operasyonKoduKur, operasyonListesiKodlari, operasyonOnekleri, redOku, skalerBasariliMi, smartesIsEmriNo, smartesOperasyonKodu, sonucBilinmiyorMu, turIciNumaralar, TANIM_TUR_AYARLARI, TANIM_LISTE_METOTLARI, TANIM_LISTE_PARAMETRELERI, PROJE_AYARI, isEmriMetodu, IS_EMRI_PROJE_METODU, type AdDenetimi,
+  korunanKod, operasyonKoduKur, operasyonListesiKodlari, operasyonOnekleri, redOku, skalerBasariliMi, smartesIsEmriNo, smartesOperasyonKodu, rotaSmartesKodlari, sonucBilinmiyorMu, turIciNumaralar, TANIM_TUR_AYARLARI, TANIM_LISTE_METOTLARI, TANIM_LISTE_PARAMETRELERI, PROJE_AYARI, isEmriMetodu, IS_EMRI_PROJE_METODU, type AdDenetimi,
   TANIM_METOTLARI, TANIM_NIYET_SINIRI, TANIM_TUR_SINIRI, TANIM_TURLERI, tanimEylemi, tanimKoduUygunMu, tanimParametreleri, yasakMetotMu, alarmTekrarTonu,
   birikimliSayac, cizelgeParcalari, nedensizDuruslar, sayimKarsilastir, terminAsimi, bugunDilimleri, ILERLEME_ARALIGI_MS, ILERLEME_METODU, ilerlemeOku,
   ilerlemeParametreleri, MAKINE_AYARI, MAKINE_BILGI_METODU, MAKINE_LISTESI_YENILEME_MS, MAKINE_OKUMA_ARALIGI_MS, MAKINE_TUR_TAVANI_MS,
@@ -1108,7 +1108,7 @@ export async function eksikEmirler(
   const suzgec = eksikSuzgeci(q.eksik ?? '');
   if (suzgec === null) throw gecersiz('Bilinmeyen eksik süzgeci.');
   if (!(await sistemAyariOku(db, AYNA_AYARI))) return { durum: 'kapali', toplam: 0, yokSayilan: 0, kumeler: [], sayfa, sayfaBoyu: boy, gruplar: [] };
-  const { gruplar, ortam, kartlar, coreAcik } = await alimHazirla(db, await s.alimSatirlari(db, EKSIK_GRUP_SINIRI, null, true), kullanici);
+  const { gruplar, ortam, kartlar, coreAcik, tipKodlari } = await alimHazirla(db, await s.alimSatirlari(db, EKSIK_GRUP_SINIRI, null, true), kullanici);
   const son = await s.sonEksikKararlari(db, [...gruplar.keys()]);
   const yokSay = (grup: string) => (son.get(grup)?.tur === 'yok-say' ? son.get(grup)! : null);
   const hepsi = [...gruplar].flatMap(([grup, satirlar]) => {
@@ -1179,7 +1179,8 @@ export async function eksikEmirler(
         adet: adetler.length === 0 ? null : Math.max(...adetler),
         termin: satirlar.map((x) => x.termin).filter((t): t is Date => t !== null).sort((x, y) => x.getTime() - y.getTime())[0]?.toISOString() ?? null,
         eksikler,
-        rota: rota === null ? null : rota.map((x) => ({ opNo: x.opNo, ad: x.ad ?? '', sira: x.sira, sayimsiz: x.sayimsiz === true })),
+        rota: rota === null ? null : ((kodlar) => rota.map((x) => ({ opNo: x.opNo, ad: x.ad ?? '', sira: x.sira, sayimsiz: x.sayimsiz === true, smartesKodu: kodlar.get(x.opNo) ?? null })))(
+          rotaSmartesKodlari(rota, (id) => tipKodlari.get(id) ?? null)),
         satirlar: satirlar.filter((x) => !x.silindi && !x.pasif).map((x) => {
           const a = ayrinti.get(x.smartesId);
           return {
@@ -3020,7 +3021,7 @@ async function alimHazirla(db: Db, satirlar: readonly (AlimSatiri & { grup: stri
   };
   const gruplar = new Map<string, AlimSatiri[]>();
   for (const x of gercek) gruplar.set(x.grup, [...(gruplar.get(x.grup) ?? []), x]);
-  return { gruplar, ortam, kartlar, coreAcik, tipAdlari: new Map(tumTipler.map((t) => [t.id, t.kod])) };
+  return { gruplar, ortam, kartlar, coreAcik, tipAdlari: new Map(tumTipler.map((t) => [t.id, t.kod])), tipKodlari: new Map(tipler.map((t) => [t.id, { kod: t.kod, smartesOnek: t.smartesOnek }])) };
 }
 
 // 4556: tur ve "CORE'a al" aynı grubu aynı anda açmasın: grup anahtarıyla işlem kilidi (işlem bitince bırakılır). Grup adı

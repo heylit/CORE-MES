@@ -17,7 +17,7 @@ import {
   hesapParametreleri, oeeOku, oeeYuzdeleri, tanimliAnahtari, tanimliSaniyeler, adetOnayFarklari, onayaGirerMi, FAULT_SINIRI, gonderimEylemi, kesinRetMi,
   adimRozeti, emirRozeti, rozetNedeni, ROZET_NEDENI_AZAMI,
   isEmriMetodu, IS_EMRI_METODU, IS_EMRI_PROJE_METODU, kodParametreleri, tanimParametreleri, TANIM_LISTE_METOTLARI, TANIM_LISTE_PARAMETRELERI, TANIM_TUR_AYARLARI,
-  smartesOperasyonKodu, korunanKod, turIciNumaralar, operasyonKoduKur, operasyonListesiKodlari, operasyonOnekleri, parametreAdlariniUydur, aktarimPlani,
+  smartesOperasyonKodu, korunanKod, turIciNumaralar, rotaSmartesKodlari, operasyonKoduKur, operasyonListesiKodlari, operasyonOnekleri, parametreAdlariniUydur, aktarimPlani,
   aramadaVar, eksikKumesi, eksikSuzgeci, acikEmirlerMetni,
 } from './kurallar.ts';
 import type { GidecekIsEmri } from './kurallar.ts';
@@ -760,6 +760,16 @@ describe('4528 b SmartES operasyon kodu tür içinde sayılır, gönderilmiş ko
     const n = turIciNumaralar([adim(4, 40, 1), adim(1, 10, 1), adim(2, 20, 2), adim(3, 30, 1, 'iptal'), adim(5, 10, 1, 'bekliyor', 2)]);
     assert.deepEqual([1, 2, 3, 4, 5].map((id) => n.get(id)), [10, 10, undefined, 20, 10]);
     assert.equal(smartesOperasyonKodu(n.get(4)!, { kod: 'TRN', smartesOnek: null }), 'TRN20');
+  });
+  // 4608: pencerenin kodu gönderimin iki fonksiyonuyla kurulur; rota tek emir gibi sayılır.
+  test('4608: rota kodları tür içi sırayla; araya giren tür bozmaz, önek görünür, fason/sayımsız adım da sayılır, tipsiz null', () => {
+    const tipler = new Map([[1, { kod: 'TRN', smartesOnek: null }], [2, { kod: 'ISI', smartesOnek: null }], [3, { kod: 'FRZ', smartesOnek: 'FRX' }]]);
+    const rota = [[10, 1], [20, 1], [30, 2], [40, 1], [50, 1], [60, 3], [70, 3], [80, 9]].map(([opNo, operasyonTipiId]) => ({ opNo: opNo!, operasyonTipiId: operasyonTipiId!, sayimsiz: opNo === 30 || opNo === 60 }));
+    const kodlar = rotaSmartesKodlari([...rota].reverse(), (id) => tipler.get(id) ?? null);
+    assert.deepEqual(Object.fromEntries(kodlar), { 10: 'TRN10', 20: 'TRN20', 30: 'ISI10', 40: 'TRN30', 50: 'TRN40', 60: 'FRX10', 70: 'FRX20', 80: null });
+    // Gönderimin kendi yolu (emir adımları + turIciNumaralar + smartesOperasyonKodu) aynı kodu verir.
+    const n = turIciNumaralar(rota.map((a, i) => adim(100 + i, a.opNo, a.operasyonTipiId)));
+    assert.deepEqual(rota.map((a, i) => smartesOperasyonKodu(n.get(100 + i)!, tipler.get(a.operasyonTipiId))), [...kodlar.values()].reverse());
   });
   test('gönderilmiş kod (eski kuralla TRN30) kalır; tip değiştiyse ya da gönderilmediyse kalmaz', () => {
     const trn = { kod: 'TRN', smartesOnek: null };

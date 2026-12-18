@@ -26,7 +26,10 @@ const KARTSIZ: Grup = {
 };
 const ADIMSIZ: Grup = {
   ...BILGISIZ, grup: 'ORN-IE-2', stok: 'ORN-STK-2', stokAdi: 'ORN flans', kart: { id: 5, kod: 'ORN-K-2', ad: 'ORN flans' }, adet: 4, termin: null, eksikler: ['rota-adimi'],
-  rota: [{ opNo: 10, ad: 'Tornalama', sira: 1, sayimsiz: false }, { opNo: 20, ad: 'Fason kaplama', sira: 2, sayimsiz: true }, { opNo: 30, ad: 'Frezeleme', sira: 3, sayimsiz: false }],
+  rota: [
+    { opNo: 10, ad: 'Tornalama', sira: 1, sayimsiz: false, smartesKodu: 'TRN10' }, { opNo: 20, ad: 'Fason kaplama', sira: 2, sayimsiz: true, smartesKodu: 'KAP10' },
+    { opNo: 30, ad: 'Frezeleme', sira: 3, sayimsiz: false, smartesKodu: null },
+  ],
   satirlar: [satir(2, 'ORN-TRN10', 10, []), satir(3, 'ORN-XYZ', null, ['rota-adimi'])],
 };
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
@@ -108,6 +111,59 @@ describe("SmartES'te eksik (4556)", () => {
     await waitFor(() => { expect(istekler.some((i) => i.yontem === 'POST')).toBe(true); });
     expect(istekler.find((i) => i.yontem === 'POST')!.govde).toEqual({ elle: [{ smartesId: 3, opNo: 30 }], malzemeId: null });
     expect(await screen.findByText(/CORE emri açıldı: ORN-UE-9/)).toBeTruthy();
+  });
+
+  // 4608: rota adımı etiketinde SmartES kodu (tür içi sıra); kodsuz adımda parantez yok.
+  it('4608: elle bağ seçeneklerinde ve kuralla bağlı satırda SmartES kodu', async () => {
+    ciz(ACAN);
+    await screen.findByText('ORN-IE-2');
+    fireEvent.click(within(satiri('ORN-IE-2')).getByRole('button', { name: 'Elle bağla' }));
+    const pencere = await screen.findByRole('dialog', { name: /ORN-IE-2/ });
+    const secim = within(pencere).getByRole('combobox', { name: 'ORN-XYZ için rota adımı' });
+    expect(within(secim).getByRole('option', { name: 'OP 10 Tornalama (TRN10)' })).toBeTruthy();
+    expect(within(secim).getByRole('option', { name: 'OP 30 Frezeleme' })).toBeTruthy();
+  });
+
+  // 4607 md2: kuralla bağlı satır da seçilir (seçili değer kuralın adımı).
+  it('4607: kuralla bağlı satırda seçim kuralın adımında; kuraldan farklı seçilen elle gider', async () => {
+    const istekler = ciz(ACAN, { tur: 'acildi', emir: { id: 9, no: 'ORN-UE-9' }, uyarilar: [] });
+    await screen.findByText('ORN-IE-2');
+    fireEvent.click(within(satiri('ORN-IE-2')).getByRole('button', { name: 'Elle bağla' }));
+    const pencere = await screen.findByRole('dialog', { name: /ORN-IE-2/ });
+    const kurallaBagli = within(pencere).getByRole('combobox', { name: 'ORN-TRN10 için rota adımı' }) as HTMLSelectElement;
+    expect(kurallaBagli.value).toBe('10');
+    expect(within(kurallaBagli).getByRole('option', { name: 'Kuralla' })).toBeTruthy();
+    expect(within(kurallaBagli).getByRole('option', { name: 'OP 10 Tornalama (TRN10)' })).toBeTruthy();
+    expect(within(kurallaBagli).getByRole('option', { name: 'OP 30 Frezeleme' })).toBeTruthy();
+    expect(within(pencere).queryByText('Elle')).toBeNull();
+    fireEvent.change(kurallaBagli, { target: { value: '30' } });
+    expect(within(pencere).getByText('Elle')).toBeTruthy();
+    fireEvent.change(within(pencere).getByRole('combobox', { name: 'ORN-XYZ için rota adımı' }), { target: { value: '10' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Elle bağla ve CORE’a al' }));
+    await waitFor(() => { expect(istekler.some((i) => i.yontem === 'POST')).toBe(true); });
+    expect(istekler.find((i) => i.yontem === 'POST')!.govde).toEqual({ elle: [{ smartesId: 2, opNo: 30 }, { smartesId: 3, opNo: 10 }], malzemeId: null });
+  });
+
+  it('4607: kuralın adımı yeniden seçilirse elle bağ kalkar (Kuralla ile aynı); yetkisiz kişi düz metin görür', async () => {
+    const istekler = ciz(ACAN, { tur: 'acildi', emir: { id: 9, no: 'ORN-UE-9' }, uyarilar: [] });
+    await screen.findByText('ORN-IE-2');
+    fireEvent.click(within(satiri('ORN-IE-2')).getByRole('button', { name: 'Elle bağla' }));
+    const pencere = await screen.findByRole('dialog', { name: /ORN-IE-2/ });
+    const kurallaBagli = within(pencere).getByRole('combobox', { name: 'ORN-TRN10 için rota adımı' }) as HTMLSelectElement;
+    fireEvent.change(kurallaBagli, { target: { value: '30' } });
+    fireEvent.change(kurallaBagli, { target: { value: '10' } });
+    expect(kurallaBagli.value).toBe('10');
+    fireEvent.change(within(pencere).getByRole('combobox', { name: 'ORN-XYZ için rota adımı' }), { target: { value: '30' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Elle bağla ve CORE’a al' }));
+    await waitFor(() => { expect(istekler.some((i) => i.yontem === 'POST')).toBe(true); });
+    expect(istekler.find((i) => i.yontem === 'POST')!.govde).toEqual({ elle: [{ smartesId: 3, opNo: 30 }], malzemeId: null });
+    cleanup();
+    ciz(OKUYUCU);
+    await screen.findByText('ORN-IE-2');
+    fireEvent.click(satiri('ORN-IE-2'));
+    const okunan = await screen.findByRole('dialog', { name: /ORN-IE-2/ });
+    expect(within(okunan).queryByRole('combobox', { name: /için rota adımı/ })).toBeNull();
+    expect(within(okunan).getByText('OP 10 Tornalama (TRN10)')).toBeTruthy();
   });
 
   // 4583: ortak tablo düzeni ve SmartES'ten okunan sütunlar.

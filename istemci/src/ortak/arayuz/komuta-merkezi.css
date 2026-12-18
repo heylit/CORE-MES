@@ -1,4 +1,4 @@
-/* Ön izleme (4594, tur 3): Komuta merkezi. Kap kendi temasını taşır (data-theme): koyu sahnede bütün değişkenler koyu temadan gelir. */
+/* Komuta merkezi (4594 a). Kendi teması yok, uygulamanın temasını izler (4609): renkler yalnız tema değişkenlerinden. */
 .tc-km {
   display: flex; flex-direction: column; gap: var(--b-5); min-width: 0; padding: var(--b-5);
   border-radius: var(--yari-5); background: var(--bg); color: var(--ink); box-shadow: var(--shadow);

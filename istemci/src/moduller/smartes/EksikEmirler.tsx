@@ -49,6 +49,9 @@ const EKSIK: Record<string, { metin: string; yap: Yapilacak }> = {
 };
 // 4598: CORE açılış engeli kişiye neyi kapatacağını söyler; gerekçe ve elle geçiş CORE'a al penceresinde.
 const AYRI_IS_GEREKCE_EN_AZ = 10;
+// 4608: SmartES kodu tür içi sıradır (TRN30), OP numarası rotadaki sıradır; ikisi yan yana görünür. Kod yoksa (tipsiz adım) parantez yok.
+export const adimMetni = (a: { opNo: number; ad: string; smartesKodu: string | null }): string =>
+  `OP ${String(a.opNo)} ${a.ad}${a.smartesKodu === null ? '' : ` (${a.smartesKodu})`}`;
 export function eksikBilgisi(kod: string): { metin: string; yap: Yapilacak } {
   const [ana = kod, ...ek] = kod.split(':');
   if (ana === 'core-acik-emir' && ek.length > 0) {
@@ -180,20 +183,27 @@ function GrupAyrintisi({ g, yetkiler, kapat }: { g: Grup; yetkiler: { kart: bool
   const opAdi = (opNo: number | null) => {
     if (opNo === null) return null;
     const a = (g.rota ?? []).find((x) => x.opNo === opNo);
-    return a === undefined ? `OP ${String(opNo)}` : `OP ${String(opNo)} ${a.ad}`;
+    return a === undefined ? `OP ${String(opNo)}` : adimMetni(a);
   };
   const sutunlar: Sutun<Satir>[] = [
     { anahtar: 'op', baslik: 'SmartES operasyonu', sabit: 'sol', kartTamSatir: true, hucre: (s) => <span className="tc-gd-yigin"><span className="mono">{s.operasyon ?? YOK}</span><span className="tc-sm-not">{s.no}</span></span> },
     {
       anahtar: 'adim', baslik: 'CORE rota adımı', kartTamSatir: true, hucre: (s) => {
-        if (s.opNo !== null && elle[s.smartesId] === undefined) return <span>{opAdi(s.opNo)}</span>;
-        if (!yetkiler.al || rota.length === 0) return <Rozet ton="hata">Bağlanamadı</Rozet>;
+        // 4607: kuralla bağlı satır da seçilir (seçili değer kuralın adımı); yalnız kuraldan farklı seçilen bağ `elle` olarak gider.
+        if (!yetkiler.al || rota.length === 0) return s.opNo === null ? <Rozet ton="hata">Bağlanamadı</Rozet> : <span>{opAdi(s.opNo)}</span>;
+        const secili = elle[s.smartesId] ?? s.opNo;
         return (
-          <Secim
-            etiket={`${s.operasyon ?? s.no} için rota adımı`} bosSecenek="Kuralla" value={elle[s.smartesId] === undefined ? '' : String(elle[s.smartesId])}
-            secenekler={rota.map((a) => ({ deger: String(a.opNo), baslik: `OP ${String(a.opNo)} ${a.ad}` }))}
-            onChange={(o) => { const d = o.target.value; elleYaz((e) => { const y = { ...e }; if (d === '') delete y[s.smartesId]; else y[s.smartesId] = Number(d); return y; }); }}
-          />
+          <span className="tc-se-adim">
+            <Secim
+              etiket={`${s.operasyon ?? s.no} için rota adımı`} bosSecenek="Kuralla" value={secili === null ? '' : String(secili)}
+              secenekler={rota.map((a) => ({ deger: String(a.opNo), baslik: adimMetni(a) }))}
+              onChange={(o) => {
+                const d = o.target.value;
+                elleYaz((e) => { const y = { ...e }; if (d === '' || Number(d) === s.opNo) delete y[s.smartesId]; else y[s.smartesId] = Number(d); return y; });
+              }}
+            />
+            {elle[s.smartesId] === undefined ? null : <Rozet ton="bilgi">Elle</Rozet>}
+          </span>
         );
       },
     },

@@ -224,14 +224,10 @@ describe('AnaSayfa rol panosu, Komuta merkezi (kart 1585, 4594 a)', () => {
     expect(screen.getByRole('link', { name: /Yönetim panosu/ }).getAttribute('href')).toBe('/pano');
   });
 
-  it('tema dugmesi sahneyi aydinlik ve karanlik arasinda cevirir', () => {
+  it('sahnenin kendi temasi ve tema dugmesi yok; uygulamanin temasini izler (4609)', () => {
     const { container } = render(<MemoryRouter><AnaSayfa kartlar={[]} kaynaklar={[isKaynagi('plan-is', 'Plan', () => [])]} islemler={[]} /></MemoryRouter>);
-    const sahne = container.querySelector('.tc-km');
-    expect(sahne?.getAttribute('data-theme')).toBe('dark');
-    fireEvent.click(screen.getByRole('button', { name: /Aydınlık/ }));
-    expect(sahne?.getAttribute('data-theme')).toBe('light');
-    fireEvent.click(screen.getByRole('button', { name: /Karanlık/ }));
-    expect(sahne?.getAttribute('data-theme')).toBe('dark');
+    expect(container.querySelector('.tc-km')?.hasAttribute('data-theme')).toBe(false);
+    expect(screen.queryByRole('button', { name: /Aydınlık|Karanlık/ })).toBeNull();
   });
 
   it('eski is, uyari ve ozet bolumleri cizilmez (1594 a); sirket ozeti altta kapali, bolumsuz kart yerinde', () => {
