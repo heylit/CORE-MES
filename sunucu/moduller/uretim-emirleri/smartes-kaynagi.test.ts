@@ -10,6 +10,7 @@ import { emirBaslat, emirOnceligiYaz, emirPlanBilgisiYaz, emirSayim } from './di
 import { elleHareketGir } from './elle-hareket.ts';
 import { gecmisGir } from './gecmis-giris.ts';
 import { SMARTES_EMRI_ILETISI, smartesYazariyla } from './smartes-kaynagi.ts';
+import { smartesKilitliMi } from './sorgular.ts';
 
 const KILIT = /uretim_emri_smartes_salt_okunur|SmartES/;
 
@@ -214,6 +215,27 @@ describe('uretim-emirleri SmartES kaynağı kilidi (4531 D3a, gerçek PostgreSQL
     assert.deepEqual((await vt().sorgu<{ a: number; n: number }>('SELECT is_emri_id AS a, count(*)::int AS n FROM uretim_sayimi WHERE emir_id = $1 GROUP BY 1', [id])).map((r) => [r.a, r.n]), [[core, 1]]);
     assert.equal((await vt().tek<{ d: string }>('SELECT durum AS d FROM uretim_emirleri_is_emri WHERE id = $1', [core]))?.d, 'calisiyor');
     await assert.rejects(vt().tx(async (db) => emirSayim(db, (await kullaniciYukle(db, kisi))!, id, { tur: 'saglam', adet: 1 }, { isEmriId: smartes })), ret, 'bağlı adıma sayım');
+  });
+
+  // Test D2a tur 1: elle hareket adım kimliğiyle kapıdan geçer; uygulama kapısı adımın aynı emirde olmasını ister (tetikleyiciden önce 409).
+  test('4607: elle hareket bağsız adımda SmartES kapısından geçer, bağlı adımda 409; başka emrin bağsız adımı kapıyı açmaz', async () => {
+    const { id, smartes, core } = await karmaEmri(true);
+    const ret = (e: { kod?: string; message?: string }) => e.kod === 'CAKISMA' && e.message === SMARTES_EMRI_ILETISI;
+    const elle = (adim: number) => vt().tx(async (db) => elleHareketGir(db, (await kullaniciYukle(db, kisi))!, id, { isEmriId: adim } as never));
+    await assert.rejects(elle(smartes), ret, 'bağlı adım');
+    // Bağsız adımda kapı geçilir; eksik gövde sonraki doğrulamada durur (SmartES iletisi değil).
+    await assert.rejects(elle(core), (e: { message?: string }) => e.message !== SMARTES_EMRI_ILETISI, 'bağsız adım');
+    const baskaAdim = await vt().tx(async (db) => adimEkle(db, await emirEkle(db, null), 1));
+    assert.equal(await vt().tx((db) => smartesKilitliMi(db, id, baskaAdim)), true, 'başka emrin adımı');
+    assert.equal(await vt().tx((db) => smartesKilitliMi(db, id, core)), false);
+  });
+
+  test('4607: CORE adımlı SmartES emri yalnız durum alanıyla da iptal edilemez; iptal edilmiş son adımdan önceki CORE adımı kapanışı açar', async () => {
+    const { id } = await karmaEmri(true);
+    await assert.rejects(vt().sorgu("UPDATE uretim_emri SET durum = 'iptal' WHERE id = $1", [id]), KILIT);
+    const { id: emir, smartes } = await karmaEmri(false);
+    await vt().tx((db) => smartesYazariyla(db, () => db.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'iptal', baslama = now(), bitis = now() WHERE id = $1", [smartes])));
+    await vt().sorgu('INSERT INTO uretim_emirleri_kapanis (uretim_emri_id) VALUES ($1)', [emir]);
   });
 
   test('elle hareket ve geçmiş giriş SmartES emrinde nedeniyle 409 döner; hareket ve sayım yazılmaz', async () => {
