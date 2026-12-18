@@ -684,14 +684,22 @@ export type HareketYenidenDeneCevabi = z.output<typeof hareketYenidenDeneCevabi>
 
 // 4556: Üretim Emirleri "SmartES'te eksik" sekmesi. Grup = Takip No (yoksa SmartES no); yalnız bekleyen gruplar (alınan, CORE'un gönderdiği
 // ve kapanmış eski işler yok). Eksik kodu alım kuralındandır (sıra: malzeme, operasyon, rota, adet, kişi); metni istemci verir.
-export const eksikEmirlerSorgusu = z.object({ ...sayfaSorguAlanlari });
+// 4597: arama ve eksik süzgeci bütün listeye sunucuda uygulanır (liste sayfalıdır). `eksik`: küme (sirada, kart, rota, core, diger, yok-say)
+// ya da tek eksik kodu (kart-yok gibi); verilmezse yok sayılmayan bütün gruplar.
+export const eksikEmirlerSorgusu = z.object({
+  ...sayfaSorguAlanlari,
+  ara: z.string().trim().max(100).optional(),
+  eksik: z.string().trim().max(40).regex(/^[a-z-]*$/).optional(),
+});
 const eksikRotaAdimi = z.object({ opNo: z.number().int(), ad: z.string(), sira: z.number().int(), sayimsiz: z.boolean() });
 export const eksikEmirlerCevabi = z.object({
   // Senkron (smartes.is-emri-senkronu) kapalıysa sekme yoktur.
   durum: z.enum(['acik', 'kapali']),
-  // Bekleyen grup sayısı (yok sayılanlar hariç); yokSayilan ayrıca. Liste ikisini birlikte taşır, yok sayılanlar sonda.
+  // 4597: süzgeçten (ara, eksik) geçen grup sayısı; sayfalama bunu kullanır. Süzgeçsiz istekte yok sayılmayan bekleyen grup sayısıdır
+  // (sekme sayacı). yokSayilan aramadan geçen yok sayılan grup sayısı; kumeler aramadan geçen grupların küme sayıları (çipler).
   toplam: z.number().int(),
   yokSayilan: z.number().int().default(0),
+  kumeler: z.array(z.object({ deger: z.string(), sayi: z.number().int() })).default([]),
   sayfa: z.number().int(),
   sayfaBoyu: z.number().int(),
   gruplar: z.array(z.object({

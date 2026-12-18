@@ -268,7 +268,7 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
     >
       <Sekmeler etiket="Liste" sekmeler={sekmeler} secili={gorunum} sec={gorunumSec} />
       {gorunum === 'akis' && <UretimAkisi ara={araHam} />}
-      {gorunum === 'smartes' && <SmartesEksikTablosu />}
+      {gorunum === 'smartes' && <SmartesEksikTablosu ara={araGirdi} araYaz={araYaz} />}
       {gorunum !== 'akis' && gorunum !== 'smartes' && <Yenile sorgu={sorgu} ad="Üretim emirleri" />}
       {(gorunum === 'acik' || gorunum === 'bitenler') && sorgu.isPending && <DurumKutusu durum="yukleniyor" />}
       {(gorunum === 'acik' || gorunum === 'bitenler') && sorgu.isError && !sorgu.data && <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Emirler alınamadı.')} yenile={() => { void sorgu.refetch(); }} />}

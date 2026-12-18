@@ -4,6 +4,8 @@ import { SayiKarti } from '../../ortak/arayuz/SayiKarti.tsx';
 import type { AnaSayfaKarti } from '../../ortak/rota/ana-sayfa.ts';
 import { api } from '../../ortak/veri/api.ts';
 
+export { anaSayfaKaynaklari } from './pano-kaynaklari.tsx';
+
 // Şirket özeti ve kalitecinin uyarısı aynı özet ucunu okur (aynı sorgu anahtarı, tek istek).
 const useOzet = () => useQuery({ queryKey: ['kalite-merkezi', 'ozet'], queryFn: () => api.get<KmOzetCevabi>('/kalite-merkezi/ozet') });
 

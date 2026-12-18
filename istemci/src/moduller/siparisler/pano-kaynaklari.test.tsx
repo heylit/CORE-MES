@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { anaSayfaKaynaklari, aylikOlcu, onayBekleyenKalemleri, terminKalemleri, terminSatirlari } from './pano-kaynaklari.tsx';
+import { anaSayfaKaynaklari, aylikOlcu, onayBekleyenKalemleri, teklifKalemi, terminKalemleri, terminSatirlari } from './pano-kaynaklari.tsx';
 
 const ozet = { acikTeklif: 0, yaklasanTermin: 3, gecikenSiparis: 1, aylik: [{ ay: '2026-09', sayi: 20 }, { ay: '2026-10', sayi: 18 }] };
 
@@ -37,5 +37,13 @@ describe('onay bekleyen sipariş (3773 b)', () => {
   });
   it('kaynak yalnız onaylama yetkisinde görünür', () => {
     expect(anaSayfaKaynaklari.find((k) => k.anahtar === 'siparisler-onay-is')).toMatchObject({ tur: 'is', islem: 'siparisler.onayla' });
+  });
+});
+
+describe('açık teklif (4594 D6)', () => {
+  it('yanıt bekleyen teklif haftalık iş; yalnız yazma yetkisinde', () => {
+    expect(teklifKalemi({ ...ozet, acikTeklif: 4 }).map((k) => [k.anahtar, k.aciliyet, k.baslik])).toEqual([['acik-teklif', 'hafta', '4 teklif yanıt bekliyor']]);
+    expect(teklifKalemi(ozet)).toEqual([]);
+    expect(anaSayfaKaynaklari.find((k) => k.anahtar === 'siparisler-teklif-is')?.islem).toBe('siparisler.yaz');
   });
 });

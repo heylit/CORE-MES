@@ -2384,6 +2384,38 @@ export const ALIM_EKSIKLERI = [
 ] as const;
 export type AlimEksigi = (typeof ALIM_EKSIKLERI)[number];
 
+// 4597: "SmartES'te eksik" sekmesi sayfalıdır; arama ve eksik süzgeci sunucuda bütün listeye uygulanır. Küme grubun ilk eksiğidir
+// (eksikler kural sırasıyla dizili gelir); yok sayılan grup yalnız kendi kümesindedir, öteki süzgeçlere girmez.
+export const EKSIK_KUMELERI = ['sirada', 'kart', 'rota', 'core', 'diger', 'yok-say'] as const;
+export type EksikKumesi = (typeof EKSIK_KUMELERI)[number];
+const KUME_EKSIKLERI: Readonly<Record<'kart' | 'rota' | 'core', readonly string[]>> = {
+  kart: ['stok-yok', 'kart-yok', 'kart-ad', 'kart-farkli'],
+  rota: ['operasyon-kodu', 'operasyon-tipi', 'rota-yok', 'rota-adimi', 'parca-is-emri'],
+  core: ['core-acik-emir', 'core-grubu', 'emir-acik', 'bag-koptu'],
+};
+const eksikKodu = (e: string): string => e.split(':')[0]!.trim();
+export function eksikKumesi(eksikler: readonly string[], yokSayildi: boolean): EksikKumesi {
+  if (yokSayildi) return 'yok-say';
+  const ilk = eksikler[0];
+  if (ilk === undefined) return 'sirada';
+  const kod = eksikKodu(ilk);
+  return (['kart', 'rota', 'core'] as const).find((k) => KUME_EKSIKLERI[k].includes(kod)) ?? 'diger';
+}
+// Süzgeç boşsa yok sayılmayan bütün gruplar; küme adı o kümedeki gruplar; eksik kodu (ALIM_EKSIKLERI) o eksiği taşıyan bekleyen gruplar.
+// Bilinmeyen değer null döner (uç 422 verir, sessizce boş liste dönmez).
+export function eksikSuzgeci(deger: string): ((eksikler: readonly string[], yokSayildi: boolean) => boolean) | null {
+  if (deger === '') return (_e, yok) => !yok;
+  if ((EKSIK_KUMELERI as readonly string[]).includes(deger)) return (e, yok) => eksikKumesi(e, yok) === deger;
+  if ((ALIM_EKSIKLERI as readonly string[]).includes(deger)) return (e, yok) => !yok && e.some((x) => eksikKodu(x) === deger);
+  return null;
+}
+// Arama büyük-küçük harf ve Türkçe i/ı farkı gözetmez: i, ı, I ve İ aynı harfe katlanır, boşluklar teke iner.
+export const aramaKatla = (d: string): string => d.trim().replace(/\s+/g, ' ').toLocaleUpperCase('tr-TR').replaceAll('İ', 'I');
+export function aramadaVar(ara: string, alanlar: readonly (string | null | undefined)[]): boolean {
+  const a = aramaKatla(ara);
+  return a === '' || alanlar.some((x) => x !== null && x !== undefined && aramaKatla(x).includes(a));
+}
+
 export interface AlimSatiri {
   smartesId: number; no: string; takipNo: string | null; stok: string | null; operasyon: string | null;
   adet: number | null; termin: Date | null; pasif: boolean; bitti: boolean; silindi: boolean; durum: AynaDurumu; ham: TabloSatiri;

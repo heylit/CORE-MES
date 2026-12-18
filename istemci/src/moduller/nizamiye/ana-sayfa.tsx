@@ -5,6 +5,8 @@ import type { AnaSayfaKarti } from '../../ortak/rota/ana-sayfa.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 
+export { anaSayfaKaynaklari } from './pano-kaynaklari.tsx';
+
 // Üç kart kapı konsolunun tek okumasını paylaşır (Kapı ekranıyla aynı sorgu anahtarı, tek istek); kart yalnız sayar, ziyaretçi adı göstermez.
 const useKapi = () => useQuery({ queryKey: anahtarlar.kapi, queryFn: () => api.get<KapiCevabi>('/nizamiye/kapi') });
 

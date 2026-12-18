@@ -46,7 +46,7 @@ import {
   acikSureler, SURE_PARAMETRELERI, eskiGonderimOku, NUMARA_METODU, numaraEslesmesi, numaraParametreleri, smartesIsEmriSatiriOku, ESKI_BICIM_IMI, eskiBicimOzetMi, kodParametreleri, SURE_AYARI, gonderimAdDenetimi, mevcutSureOku, ozetteSureVarMi, servisSirasinaDiz, SIFIR_SURELER,
 } from './kurallar.ts';
 import type { AlimOrtami, AlimSatiri, AynaSatiri } from './kurallar.ts';
-import { ALIM_EKSIKLERI, grupProjeKodu, alimKarari, aynaStokAdi, elleBagDenetimi, onektenTip } from './kurallar.ts';
+import { ALIM_EKSIKLERI, EKSIK_KUMELERI, aramadaVar, eksikKumesi, eksikSuzgeci, grupProjeKodu, alimKarari, aynaStokAdi, elleBagDenetimi, onektenTip } from './kurallar.ts';
 import { ILERLEME_PENCERESI_GUN, AYNA_AYARI, AYNA_BOS_SAYFA_SINIRI, AYNA_TUR_SAYFA_SINIRI, aynaDurumu, aynaParametreleri, aynaSatiriOku, aynaSiradakiIs, PROJE_LISTESI_METODU, PROJE_LISTESI_PARAMETRELERI, projeListesiOku, satirProjeIdsi, STOK_LISTESI_METODU, STOK_LISTESI_PARAMETRELERI, stokListesiOku, type SmartesProjeleri, type SmartesStoklari } from './kurallar.ts';
 import type { AktarimSatiri, EskiGonderim, NumaraDurumu, SmartesIsEmriSatiri, SmartesSureleri } from './kurallar.ts';
 import type {
@@ -1091,10 +1091,14 @@ export async function durum(db: Db, istemci: SmartesIstemcisi | null): Promise<D
 // 4556: "SmartES'te eksik" sekmesi. Senkron turuyla aynı hazırlık ve karar, yalnız okuyarak (kuru koşu: aynaya bir şey yazmaz). Satırın
 // eksiği kuralın bugünkü sonucudur (tur beklenmeden düzeltme görünür); açılamadı ve taban iletileri aynadan eklenir.
 const EKSIK_GRUP_SINIRI = 5000;
-export async function eksikEmirler(db: Db, q: { sayfa: number; sayfaBoyu?: number | undefined }, kullanici: Kullanici): Promise<EksikEmirlerCevabi> {
+export async function eksikEmirler(
+  db: Db, q: { sayfa: number; sayfaBoyu?: number | undefined; ara?: string | undefined; eksik?: string | undefined }, kullanici: Kullanici,
+): Promise<EksikEmirlerCevabi> {
   const boy = Math.min(q.sayfaBoyu ?? SMARTES_GIDEN_EMIR_SAYFA_BOYU, 100);
   const sayfa = Math.max(1, q.sayfa);
-  if (!(await sistemAyariOku(db, AYNA_AYARI))) return { durum: 'kapali', toplam: 0, yokSayilan: 0, sayfa, sayfaBoyu: boy, gruplar: [] };
+  const suzgec = eksikSuzgeci(q.eksik ?? '');
+  if (suzgec === null) throw gecersiz('Bilinmeyen eksik süzgeci.');
+  if (!(await sistemAyariOku(db, AYNA_AYARI))) return { durum: 'kapali', toplam: 0, yokSayilan: 0, kumeler: [], sayfa, sayfaBoyu: boy, gruplar: [] };
   const { gruplar, ortam, kartlar } = await alimHazirla(db, await s.alimSatirlari(db, EKSIK_GRUP_SINIRI, null, true), kullanici);
   const son = await s.sonEksikKararlari(db, [...gruplar.keys()]);
   const yokSay = (grup: string) => (son.get(grup)?.tur === 'yok-say' ? son.get(grup)! : null);
@@ -1103,28 +1107,44 @@ export async function eksikEmirler(db: Db, q: { sayfa: number; sayfaBoyu?: numbe
     const karar = alimKarari(satirlar, ortam);
     return karar.tur === 'kapali' ? [] : [{ grup, satirlar, karar }];
   });
-  // 4584: yok sayılan gruplar sayıya girmez, listenin sonunda ayrı süzgeçle görünür.
-  const kararlar = [...hepsi.filter((x) => yokSay(x.grup) === null), ...hepsi.filter((x) => yokSay(x.grup) !== null)];
-  const yokSayilan = kararlar.filter((x) => yokSay(x.grup) !== null).length;
+  // 4597: ayrıntı (istasyon, makine, aynadaki açılamadı/taban eksiği) bütün gruplar için okunur: arama ve küme sayfadan bağımsızdır.
+  const ayrinti = await s.eksikSatirAyrintilari(db, hepsi.flatMap((g) => g.satirlar.map((x) => x.smartesId)));
+  const sirali = (e: readonly string[]) => [...new Set(e)].sort((x, y) => eksikSirasi(x) - eksikSirasi(y));
+  const satirEksigi = (karar: (typeof hepsi)[number]['karar'], id: number) => {
+    const kural = karar.tur === 'bekle' ? (karar.eksikler.get(id) ?? []) : [];
+    const aynada = (ayrinti.get(id)?.eksikler ?? []).filter((e) => e.startsWith('acilamadi') || e.startsWith('taban'));
+    return sirali([...kural, ...aynada]);
+  };
+  const ozet = hepsi.map((g) => {
+    const eksikler = sirali(g.satirlar.flatMap((x) => satirEksigi(g.karar, x.smartesId)));
+    const yok = yokSay(g.grup);
+    return { ...g, eksikler, yok, kume: eksikKumesi(eksikler, yok !== null) };
+  });
+  const ara = q.ara ?? '';
+  const bulunan = ara === '' ? ozet : ozet.filter((g) => {
+    const ilk = g.satirlar.find((x) => x.stok !== null && x.stok.trim() !== '');
+    const kart = ilk === undefined ? null : (kartlar.get(ilk.stok!) ?? null);
+    const gorunen = g.satirlar.filter((x) => !x.silindi && !x.pasif);
+    return aramadaVar(ara, [
+      g.grup, ...g.satirlar.map((x) => x.takipNo), ilk?.stok, ilk === undefined ? null : aynaStokAdi(ilk.ham, ilk.stok),
+      ...gorunen.flatMap((x) => [x.operasyon, ayrinti.get(x.smartesId)?.istasyon, ayrinti.get(x.smartesId)?.makine]),
+      kart?.stokKodu, kart?.ad, ...g.satirlar.map((x) => x.proje),
+    ]);
+  });
+  const kumeler = [{ deger: '', sayi: bulunan.filter((g) => g.yok === null).length }, ...EKSIK_KUMELERI.map((k) => ({ deger: k, sayi: bulunan.filter((g) => g.kume === k).length }))];
+  const kararlar = bulunan.filter((g) => suzgec(g.eksikler, g.yok !== null));
   const secilen = kararlar.slice((sayfa - 1) * boy, sayfa * boy);
   const kisiler = await kisiAdlari(db, secilen.flatMap((x) => { const y = yokSay(x.grup); return y === null ? [] : [y.kisiId]; }));
-  const ayrinti = await s.eksikSatirAyrintilari(db, secilen.flatMap((g) => g.satirlar.map((x) => x.smartesId)));
   const projeler = new Map<string, Awaited<ReturnType<typeof grupCoreProjesi>>>();
   for (const g of secilen) projeler.set(g.grup, await grupCoreProjesi(db, g.satirlar));
-  const sirali = (e: readonly string[]) => [...new Set(e)].sort((x, y) => eksikSirasi(x) - eksikSirasi(y));
   return {
-    durum: 'acik', toplam: kararlar.length - yokSayilan, yokSayilan, sayfa, sayfaBoyu: boy,
-    gruplar: secilen.map(({ grup, satirlar, karar }) => {
+    durum: 'acik', toplam: kararlar.length, yokSayilan: bulunan.filter((g) => g.yok !== null).length, kumeler, sayfa, sayfaBoyu: boy,
+    gruplar: secilen.map(({ grup, satirlar, karar, eksikler }) => {
       const ilk = satirlar.find((x) => x.stok !== null && x.stok.trim() !== '');
       const kart = ilk === undefined ? null : (kartlar.get(ilk.stok!) ?? null);
       const malzemeId = karar.tur === 'bekle' ? (karar.malzemeId ?? null) : karar.malzemeId;
       const rota = malzemeId === null ? null : ortam.rota(malzemeId);
       const baglar = new Map((karar.adimlar ?? []).map((x) => [x.smartesId, x.opNo]));
-      const satirEksigi = (id: number) => {
-        const kural = karar.tur === 'bekle' ? (karar.eksikler.get(id) ?? []) : [];
-        const aynada = (ayrinti.get(id)?.eksikler ?? []).filter((e) => e.startsWith('acilamadi') || e.startsWith('taban'));
-        return sirali([...kural, ...aynada]);
-      };
       const adetler = satirlar.map((x) => x.adet ?? 0);
       // 4583: tabloya SmartES'ten okunan bilgiler; grup değeri satırlardan (en erken, en geç, en çok), yoksa null.
       const gorunen = satirlar.filter((x) => !x.silindi && !x.pasif);
@@ -1148,13 +1168,13 @@ export async function eksikEmirler(db: Db, q: { sayfa: number; sayfaBoyu?: numbe
         kart: kart === null || kart === undefined ? null : { id: kart.malzemeId, kod: kart.stokKodu, ad: kart.ad },
         adet: adetler.length === 0 ? null : Math.max(...adetler),
         termin: satirlar.map((x) => x.termin).filter((t): t is Date => t !== null).sort((x, y) => x.getTime() - y.getTime())[0]?.toISOString() ?? null,
-        eksikler: sirali(satirlar.flatMap((x) => satirEksigi(x.smartesId))),
+        eksikler,
         rota: rota === null ? null : rota.map((x) => ({ opNo: x.opNo, ad: x.ad ?? '', sira: x.sira, sayimsiz: x.sayimsiz === true })),
         satirlar: satirlar.filter((x) => !x.silindi && !x.pasif).map((x) => {
           const a = ayrinti.get(x.smartesId);
           return {
             smartesId: x.smartesId, no: x.no, operasyon: x.operasyon, istasyon: a?.istasyon ?? null, makine: a?.makine ?? null, adet: a?.adet ?? null, uretilen: a?.uretilen ?? null,
-            bitti: x.bitti, opNo: baglar.get(x.smartesId) ?? null, eksikler: satirEksigi(x.smartesId),
+            bitti: x.bitti, opNo: baglar.get(x.smartesId) ?? null, eksikler: satirEksigi(karar, x.smartesId),
           };
         }),
       };

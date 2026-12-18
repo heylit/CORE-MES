@@ -218,6 +218,60 @@ describe('SmartES iş emri alımı (4531 D3, gerçek PostgreSQL)', () => {
     await ayar('smartes.is-emri-senkronu', true);
   });
 
+  test('4597: arama ve eksik süzgeci bütün listede: 2. sayfadaki emir aranınca tek grup; Türkçe harf ve büyük-küçük farkı yok; kart-yok yalnız o eksiği sayar', async () => {
+    type Cevap = { toplam: number; yokSayilan: number; kumeler: { deger: string; sayi: number }[]; gruplar: { grup: string; eksikler: string[]; makineler: string[] }[] };
+    const ilk = smartesId + 1;
+    smartesId += 150;
+    await o().sahip.sorgu(
+      `INSERT INTO smartes_is_emri (smartes_id, smartes_no, takip_no, stok, operasyon, adet, termin, pasif, bitti, ham, durum, ilk_okuma, son_okuma, makine)
+       SELECT $1 + n - 1, 'ORN-A597-' || lpad(n::text, 3, '0'), NULL, 'ORN-YOK-597', 'TRX10', 5, NULL, false, false, '{}', 'bekliyor', now(), now(),
+              CASE WHEN n = 150 THEN 'ORN-CNC-ı5' END
+         FROM generate_series(1, 150) n`, [ilk]);
+    try {
+      const oku = (q: string) => tamam<Cevap>(c.yazan, 'GET', `/smartes/eksik-emirler?sayfaBoyu=100${q}`);
+      const tum: Cevap['gruplar'] = [];
+      const bas = await oku('');
+      for (let sayfa = 1; sayfa <= Math.ceil(bas.toplam / 100); sayfa += 1) tum.push(...(await oku(`&sayfa=${String(sayfa)}`)).gruplar);
+      assert.equal(tum.length, bas.toplam);
+      assert.ok(bas.toplam > 100 && !bas.gruplar.some((g) => g.grup === 'ORN-A597-150'), 'aranan emir 1. sayfada değil');
+      const bul = await oku('&ara=orn-a597-150');
+      assert.deepEqual([bul.toplam, bul.gruplar.map((g) => g.grup)], [1, ['ORN-A597-150']]);
+      // Makine adı da aranır; i/ı/I/İ aynı harftir.
+      const makine = await oku(`&ara=${encodeURIComponent('cnc-İ5')}`);
+      assert.deepEqual([makine.toplam, makine.gruplar.map((g) => [g.grup, g.makineler])], [1, [['ORN-A597-150', ['ORN-CNC-ı5']]]]);
+      assert.equal((await oku('&ara=ORN-A597-1')).toplam, 51, 'yalnız 100-150 bu metni taşır; sayı sayfa boyuyla sınırlı değil');
+      const kartYok = await oku('&eksik=kart-yok');
+      assert.equal(kartYok.toplam, tum.filter((g) => g.eksikler.some((e) => e.split(':')[0] === 'kart-yok')).length);
+      assert.ok(kartYok.toplam >= 150 && kartYok.gruplar.every((g) => g.eksikler.some((e) => e.split(':')[0] === 'kart-yok')));
+      // Çip sayıları aramadan geçen bütün gruplardandır (sayfadan değil); küme süzgeci sayfalamayı süzülmüş toplamla yapar.
+      const kart = await oku('&eksik=kart');
+      assert.equal(kart.toplam, bas.kumeler.find((k) => k.deger === 'kart')?.sayi);
+      assert.equal(bas.kumeler.find((k) => k.deger === '')?.sayi, bas.toplam);
+      assert.equal((await oku('&eksik=kart&sayfa=2')).gruplar.length, kart.toplam - 100);
+      assert.deepEqual((await oku('&ara=ORN-A597-150')).kumeler.filter((k) => k.sayi > 0), [{ deger: '', sayi: 1 }, { deger: 'kart', sayi: 1 }]);
+      assert.equal((await oku('&ara=ORN-A597-150&eksik=rota')).toplam, 0);
+      assert.equal((await istek(c.yazan, 'GET', '/smartes/eksik-emirler?eksik=uydurma')).statusCode, 422);
+      // Test tur 1: belgedeki her arama alanı tek gruba götürür (takip no, stok adı, operasyon, istasyon, CORE kartı kodu ve adı, proje).
+      await kartAc('ORN-SK-597K', 'ORN Kartadi597');
+      await o().sahip.sorgu(`UPDATE smartes_is_emri SET takip_no = 'ORN-TK-597X', proje = 'ORN.P597', operasyon = 'ORNOP597Q', istasyon = 'ORN-IST597',
+        ham = '{"STOCK_NAME": "ORN Stokadi597"}' WHERE smartes_id = $1`, [ilk + 140]);
+      await o().sahip.sorgu("UPDATE smartes_is_emri SET stok = 'ORN-SK-597K' WHERE smartes_id = $1", [ilk + 139]);
+      const kartKodu = (await o().sahip.tek<{ kod: string }>("SELECT stok_kodu AS kod FROM malzeme_katalog_karti WHERE smartes_kodu = 'ORN-SK-597K'"))!.kod;
+      for (const [ara, grup] of [['orn-tk-597x', 'ORN-A597-141'], ['stokadı597', 'ORN-A597-141'], ['ornop597q', 'ORN-A597-141'], ['orn-ıst597', 'ORN-A597-141'],
+        ['orn.p597', 'ORN-A597-141'], ['kartadi597', 'ORN-A597-140'], [kartKodu, 'ORN-A597-140']] as const) {
+        const r = await oku(`&ara=${encodeURIComponent(ara)}`);
+        assert.deepEqual([r.toplam, r.gruplar.map((g) => g.grup)], [1, [grup]], ara);
+      }
+      // Yok sayılan sayısı ve "Hepsi" çipi aramadan geçenlerdendir; Hepsi yok sayılanı saymaz.
+      await tamam(c.yazan, 'POST', '/smartes/eksik-emirler/ORN-A597-145/yok-say', { gerekce: 'ORN 4597 deneme' });
+      const ondort = await oku('&ara=ORN-A597-14');
+      assert.deepEqual([ondort.toplam, ondort.yokSayilan, ondort.kumeler.find((k) => k.deger === '')?.sayi, ondort.kumeler.find((k) => k.deger === 'yok-say')?.sayi], [9, 1, 9, 1]);
+      assert.equal((await oku('&ara=ORN-A597-15')).yokSayilan, 0);
+    } finally {
+      await o().sahip.sorgu('DELETE FROM smartes_is_emri WHERE smartes_id BETWEEN $1 AND $2', [ilk, ilk + 149]);
+    }
+  });
+
   test('4584: grup iş emri numarasıdır; aynı takip numaralı iki iş emri iki ayrı grup, takip no yalnız bilgi', async () => {
     const a = await aynaya({ takip: 'ORN-W84A', stok: 'ORN-SK-YOK', op: 'TRX10' });
     const b = await aynaya({ takip: 'ORN-W84B', stok: 'ORN-SK-YOK', op: 'TRX10' });
@@ -257,12 +311,15 @@ describe('SmartES iş emri alımı (4531 D3, gerçek PostgreSQL)', () => {
     await alimTuru(o().vt, ortami());
     assert.equal(await emirSayisi('ORN-W84Y'), 0, 'tur yok sayilan grubu almaz');
     assert.equal((await istek(c.yazan, 'POST', `${yol}/al`, { elle: [] })).statusCode, 409);
-    const v = await tamam<{ toplam: number; yokSayilan: number; gruplar: { grup: string; yokSayildi: { gerekce: string; kisi: string | null } | null }[] }>(
-      c.yazan, 'GET', '/smartes/eksik-emirler?sayfaBoyu=100');
-    const y = v.gruplar.find((g) => g.grup === 'ORN-W84Y')?.yokSayildi;
-    assert.deepEqual([y?.gerekce, y?.kisi], ['ORN deneme parcasi', 'ORN yönetici']);
+    type Liste = { toplam: number; yokSayilan: number; gruplar: { grup: string; yokSayildi: { gerekce: string; kisi: string | null } | null }[] };
+    const v = await tamam<Liste>(c.yazan, 'GET', '/smartes/eksik-emirler?sayfaBoyu=100');
+    // 4597: yok sayılan grup yalnız kendi süzgecinde gelir; süzgeçsiz liste ve toplam yalnız bekleyenlerdir.
+    assert.equal(v.gruplar.find((g) => g.grup === 'ORN-W84Y'), undefined);
     assert.equal(v.yokSayilan, 1);
     assert.equal(v.toplam, v.gruplar.filter((g) => g.yokSayildi === null).length);
+    const ys = await tamam<Liste>(c.yazan, 'GET', '/smartes/eksik-emirler?sayfaBoyu=100&eksik=yok-say');
+    const y = ys.gruplar.find((g) => g.grup === 'ORN-W84Y')?.yokSayildi;
+    assert.deepEqual([ys.toplam, y?.gerekce, y?.kisi], [1, 'ORN deneme parcasi', 'ORN yönetici']);
     await assert.rejects(o().sahip.sorgu("UPDATE smartes_eksik_karari SET gerekce = 'x'"));
     await tamam(c.yazan, 'POST', `${yol}/geri-al`, {});
     assert.equal((await istek(c.yazan, 'POST', `${yol}/geri-al`, {})).statusCode, 409);
