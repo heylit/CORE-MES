@@ -1,5 +1,11 @@
-/* 4549: açılan emirlerin iş emri tabloları aynı sütun genişliğindedir (iki emir alt alta hizalı); dar ekranda tablo yana kayar. */
-.tc-ie-acilim .tc-tablo-kap[data-kaydir] .tc-tablo { table-layout: fixed; inline-size: 100%; min-inline-size: calc(var(--b-6) * 28); }
+/* 4549: açılan emirlerin iş emri tabloları aynı sütun genişliğindedir (iki emir alt alta hizalı).
+   Açılım kendi içinde kaymaz: iç tablo dış Emirler tablosuyla birlikte tek kaydırmada yana ve aşağı kayar (iki ayrı kaydırma çubuğu kafa karıştırıyordu).
+   Genişlik dış tablonun görünen enidir (cqi dış kaptan gelir); dar ekranda en az genişlik dış kaydırmayı uzatır. */
+.tc-tablo-kap[data-kaydir] .tc-tablo tr.tc-tablo-ayrinti > td > .tc-ie-acilim {
+  position: static; inline-size: calc(100cqi - var(--dokunma) - var(--b-3)); min-inline-size: calc(var(--b-6) * 28); max-inline-size: none;
+}
+.tc-ie-acilim .tc-tablo-kap[data-kaydir] { overflow: visible; max-height: none; container-type: normal; }
+.tc-ie-acilim .tc-tablo-kap[data-kaydir] .tc-tablo { table-layout: fixed; inline-size: 100%; }
 .tc-ie-acilim .tc-tablo-kap[data-kaydir] .tc-tablo th:nth-child(1) { inline-size: calc(var(--b-6) * 7); }
 .tc-ie-acilim .tc-tablo-kap[data-kaydir] .tc-tablo th:nth-child(2) { inline-size: calc(var(--b-6) * 2); }
 .tc-ie-acilim .tc-tablo-kap[data-kaydir] .tc-tablo th:nth-child(5) { inline-size: calc(var(--b-6) * 5); }
