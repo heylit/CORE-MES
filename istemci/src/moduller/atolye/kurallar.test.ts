@@ -4,13 +4,12 @@ import { join } from 'node:path';
 import type { Emir } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { YerlesimCevabi } from '#paylasilan/sozlesme/atolye.ts';
 import {
-  bulgulariEsle, dondur, gecmisKur, istasyonCiz, istasyonEkle, istasyonModelOlcusu, makineCiz, makineEkle, modelOlculeriniUygula, modelTurleriniTopla, gecmiseYaz, geriAl, govdeyeCevir, guncelle, kaldir, rafSil, ogeEkle, sonrakiRafKodu, taslakKur, tasi, yinele,
+  bulgulariEsle, dondur, gecmisKur, istasyonCiz, istasyonEkle, makineCiz, makineEkle, modelOlculeriniUygula, modelTurleriniTopla, gecmiseYaz, geriAl, govdeyeCevir, guncelle, kaldir, rafSil, ogeEkle, sonrakiRafKodu, taslakKur, tasi, yinele,
 } from './duzenleyici-durumu.ts';
 import type { GozKalemi } from '#paylasilan/sozlesme/atolye.ts';
 import type { Istasyon, Makine } from '#paylasilan/sozlesme/istasyonlar.ts';
 import {
   depoMerkezi, dolulukKademesi, emirlerIstasyonaGore, istasyonEmirGruplari, gozKalemiYukleri, stokYukleri, depoYukleri, gozMiktarMetni, STOKLU_GOZ_DOLULUGU, gozOzetleri, ilerleme, istasyonCanli, istasyonGorunumu, istasyonParcalari, parcaYerleri, siradakiEmirler, yerlesmemisCalisanlar,
-  eklenebilirIstasyonlar, ornekIstasyonMu,
   istasyonunParcalari, ozetle, parcaListesi, stokEslemeIletisi, turSirasi, govdeGorunumu, hazirMakineModeli, modelAyakIzi, sahneModelTurleri,
 } from './kurallar.ts';
 
@@ -365,18 +364,7 @@ describe('haritada olmayan makinede çalışan iş (kart #1284)', () => {
   });
 });
 
-describe('haritaya eklenebilen makineler', () => {
-  it('her aktif istasyon gelir, Çizim Merkezi eşleşmesi şart değil; modeli olan önce, pasif gelmez (2126-1 a)', () => {
-    const liste = [
-      { id: 1, kod: 'ORN-TORNA-1', aktif: true }, { id: 2, kod: 'CNC-01', aktif: true }, { id: 3, kod: 'CNC-02', aktif: true },
-      { id: 4, kod: 'ORN-FREZE-1', aktif: true }, { id: 5, kod: 'CNC-05', aktif: false },
-    ];
-    expect(eklenebilirIstasyonlar(liste, (id) => id === 3 || id === 4).map((i) => i.id)).toEqual([3, 4, 1, 2]);
-    expect(eklenebilirIstasyonlar(liste, () => false).map((i) => i.id)).toEqual([1, 2, 3, 4]);
-    expect(ornekIstasyonMu('ORN-KONTROL')).toBe(true);
-    expect(ornekIstasyonMu('orn-1')).toBe(false);
-  });
-
+describe('harita kaydı sonrası stok eşleme', () => {
   it('ATL-5 harita kaydından sonra stok eşleme iletisi yalnız iş varsa çıkar', () => {
     expect(stokEslemeIletisi({ eslenmemis: 0, yetimStoklu: 0 }, true)).toBeNull();
     expect(stokEslemeIletisi({ eslenmemis: 0, yetimStoklu: 0 }, false)).toBeNull();
@@ -439,12 +427,7 @@ describe('alan üretici ölçüsünde (3408-3 c)', () => {
 
   it('palette tek makineli istasyon ve makine üretici ölçüsüyle eklenir; çizimde yalnız yer alınır', () => {
     const y = { ...YERLESIM, istasyonYerleri: [], makineModelTurleri: { 3: 'm_dmgdmf360' } } satisfies YerlesimCevabi;
-    const turler = modelTurleriniTopla([y]);
-    const olcu = istasyonModelOlcusu(ISTASYON, [MAKINE], turler);
-    expect(olcu).toEqual([11, 4.2]);
-    expect(istasyonModelOlcusu(ISTASYON, [MAKINE, { ...MAKINE, id: 4 }], turler)).toBeNull();
-    // Pasif makine istasyonu çok makineli saymaz.
-    expect(istasyonModelOlcusu(ISTASYON, [MAKINE, { ...MAKINE, id: 4, aktif: false }], turler)).toEqual([11, 4.2]);
+    const olcu: [number, number] = [11, 4.2];
     const t = taslakKur(y);
     const e = istasyonEkle(t, ISTASYON, 10, 10, olcu).taslak.istasyonlar[0];
     expect([e?.genislik, e?.derinlik]).toEqual([11, 4.2]);

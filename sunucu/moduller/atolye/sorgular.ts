@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import type {
-  AlanKaydi, AlanTuru, DuvarKaydi, GecisKaydi, GecisTuru, IstasyonYeriKaydi, MakineYeriKaydi, KalemAmbalaji, KapiKenari, KrokiKaydi, ModelAyari, ModelBirimi, ModelKaydi, ModelKaynakBicimi, RafKaydi,
+  AlanKaydi, AlanTuru, DuvarKaydi, GecisKaydi, GecisTuru, IsMerkeziYeriKaydi, IstasyonAlaniKaydi, IstasyonAlaniYonu, IstasyonYeriKaydi, MakineYeriKaydi, KalemAmbalaji, KapiKenari, KrokiKaydi, ModelAyari, ModelBirimi, ModelKaydi, ModelKaynakBicimi, RafKaydi,
   RaftaGosterim, RafTuru,
   SalonKaydi, YukariEkseni,
 } from '#paylasilan/sozlesme/atolye.ts';
@@ -132,6 +132,87 @@ export async function istasyonYerleriniYaz(db: Db, salonId: number, yerler: read
       yerler.map((y) => y.istasyonId), yerler.map((y) => y.x), yerler.map((y) => y.z),
       yerler.map((y) => y.donus), yerler.map((y) => y.genislik), yerler.map((y) => y.derinlik), yerler.map((y) => y.modelId),
     ],
+  );
+  return yazilan.length;
+}
+
+// 4604 D5: iş merkezi alanı ve istasyonun giriş/çıkış alanı. Yazma makine yeriyle aynı kalıptadır: önce bölümde kalmayanlar
+// bırakılır, sonra yazılır; başka bölümde yerleşik olan (eşzamanlı kayıt) yazılmaz, sayı eksik kalır.
+export interface IsMerkeziYeriSatiri {
+  isMerkeziId: number;
+  salonId: number;
+  x: string;
+  z: string;
+  genislik: string;
+  derinlik: string;
+}
+
+export function isMerkeziYerleri(db: Db, salonId: number | null): Promise<IsMerkeziYeriSatiri[]> {
+  return db.sorgu<IsMerkeziYeriSatiri>(
+    `SELECT is_merkezi_id AS "isMerkeziId", salon_id AS "salonId", x, z, genislik, derinlik
+       FROM atolye_is_merkezi_yeri WHERE ($1::int IS NULL OR salon_id = $1) ORDER BY is_merkezi_id`,
+    [salonId],
+  );
+}
+
+export async function isMerkeziYerleriniBirak(db: Db, salonId: number, kalanlar: readonly number[]): Promise<void> {
+  await db.sorgu('DELETE FROM atolye_is_merkezi_yeri WHERE salon_id = $1 AND NOT (is_merkezi_id = ANY($2::int[]))', [salonId, kalanlar]);
+}
+
+export async function isMerkeziYerleriniYaz(db: Db, salonId: number, yerler: readonly IsMerkeziYeriKaydi[]): Promise<number> {
+  await isMerkeziYerleriniBirak(db, salonId, yerler.map((y) => y.isMerkeziId));
+  if (yerler.length === 0) return 0;
+  const yazilan = await db.sorgu<{ isMerkeziId: number }>(
+    `INSERT INTO atolye_is_merkezi_yeri (is_merkezi_id, salon_id, x, z, genislik, derinlik)
+     SELECT u.is_merkezi_id, $1, u.x, u.z, u.genislik, u.derinlik
+       FROM unnest($2::int[], $3::numeric[], $4::numeric[], $5::numeric[], $6::numeric[]) AS u (is_merkezi_id, x, z, genislik, derinlik)
+     ON CONFLICT (is_merkezi_id) DO UPDATE
+       SET x = EXCLUDED.x, z = EXCLUDED.z, genislik = EXCLUDED.genislik, derinlik = EXCLUDED.derinlik
+     WHERE atolye_is_merkezi_yeri.salon_id = EXCLUDED.salon_id
+     RETURNING is_merkezi_id AS "isMerkeziId"`,
+    [salonId, yerler.map((y) => y.isMerkeziId), yerler.map((y) => y.x), yerler.map((y) => y.z), yerler.map((y) => y.genislik), yerler.map((y) => y.derinlik)],
+  );
+  return yazilan.length;
+}
+
+export interface IstasyonAlaniSatiri {
+  istasyonId: number;
+  yon: IstasyonAlaniYonu;
+  salonId: number;
+  x: string;
+  z: string;
+  genislik: string;
+  derinlik: string;
+}
+
+export function istasyonAlanlari(db: Db, salonId: number | null): Promise<IstasyonAlaniSatiri[]> {
+  return db.sorgu<IstasyonAlaniSatiri>(
+    `SELECT istasyon_id AS "istasyonId", yon, salon_id AS "salonId", x, z, genislik, derinlik
+       FROM atolye_istasyon_alani WHERE ($1::int IS NULL OR salon_id = $1) ORDER BY istasyon_id, yon`,
+    [salonId],
+  );
+}
+
+export async function istasyonAlanlariniBirak(db: Db, salonId: number, kalanlar: readonly { istasyonId: number; yon: IstasyonAlaniYonu }[]): Promise<void> {
+  await db.sorgu(
+    `DELETE FROM atolye_istasyon_alani a WHERE a.salon_id = $1
+        AND NOT EXISTS (SELECT 1 FROM unnest($2::int[], $3::text[]) AS k (istasyon_id, yon) WHERE k.istasyon_id = a.istasyon_id AND k.yon = a.yon)`,
+    [salonId, kalanlar.map((k) => k.istasyonId), kalanlar.map((k) => k.yon)],
+  );
+}
+
+export async function istasyonAlanlariniYaz(db: Db, salonId: number, yerler: readonly IstasyonAlaniKaydi[]): Promise<number> {
+  await istasyonAlanlariniBirak(db, salonId, yerler);
+  if (yerler.length === 0) return 0;
+  const yazilan = await db.sorgu<{ istasyonId: number }>(
+    `INSERT INTO atolye_istasyon_alani (istasyon_id, yon, salon_id, x, z, genislik, derinlik)
+     SELECT u.istasyon_id, u.yon, $1, u.x, u.z, u.genislik, u.derinlik
+       FROM unnest($2::int[], $3::text[], $4::numeric[], $5::numeric[], $6::numeric[], $7::numeric[]) AS u (istasyon_id, yon, x, z, genislik, derinlik)
+     ON CONFLICT (istasyon_id, yon) DO UPDATE
+       SET x = EXCLUDED.x, z = EXCLUDED.z, genislik = EXCLUDED.genislik, derinlik = EXCLUDED.derinlik
+     WHERE atolye_istasyon_alani.salon_id = EXCLUDED.salon_id
+     RETURNING istasyon_id AS "istasyonId"`,
+    [salonId, yerler.map((y) => y.istasyonId), yerler.map((y) => y.yon), yerler.map((y) => y.x), yerler.map((y) => y.z), yerler.map((y) => y.genislik), yerler.map((y) => y.derinlik)],
   );
   return yazilan.length;
 }

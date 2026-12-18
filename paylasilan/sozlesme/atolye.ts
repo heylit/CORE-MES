@@ -91,6 +91,25 @@ export const makineYeriGovdesi = z.object({
   modelId: kimlik.nullable().prefault(null),
 });
 
+// Is merkezi alani ve istasyonun giris/cikis alani (4604 D5): karelerden secilir, donussuzdur (bolumun eksenine paralel).
+export const isMerkeziYeriGovdesi = z.object({
+  isMerkeziId: kimlik,
+  x: konum,
+  z: konum,
+  genislik: olcu(0.2, 500, 'İş merkezi alanı genişliği'),
+  derinlik: olcu(0.2, 500, 'İş merkezi alanı derinliği'),
+});
+export const ISTASYON_ALANI_YONLERI = ['giris', 'cikis'] as const;
+export const istasyonAlaniYonu = z.enum(ISTASYON_ALANI_YONLERI);
+export const istasyonAlaniGovdesi = z.object({
+  istasyonId: kimlik,
+  yon: istasyonAlaniYonu,
+  x: konum,
+  z: konum,
+  genislik: olcu(0.2, 500, 'Giriş/çıkış alanı genişliği'),
+  derinlik: olcu(0.2, 500, 'Giriş/çıkış alanı derinliği'),
+});
+
 export const rafGovdesi = z.object({
   // Var olan raf kimliğiyle gelir; yeni raf null. Kimlik gözleri korur, kod değişebilir.
   id: kimlik.nullable(),
@@ -160,6 +179,9 @@ export const yerlesimGovdesi = z.object({
   istasyonYerleri: z.array(istasyonYeriGovdesi).max(AZAMI_OGE),
   // Verilmezse bölümün kayıtlı makine yerleri olduğu gibi kalır; boş dizi hepsini kaldırır.
   makineYerleri: z.array(makineYeriGovdesi).max(AZAMI_OGE).optional(),
+  // Verilmezse bölümün kayıtlı iş merkezi alanları ve istasyon giriş/çıkış alanları olduğu gibi kalır; boş dizi hepsini kaldırır.
+  isMerkeziYerleri: z.array(isMerkeziYeriGovdesi).max(AZAMI_OGE).optional(),
+  istasyonAlanlari: z.array(istasyonAlaniGovdesi).max(AZAMI_OGE).optional(),
   raflar: z.array(rafGovdesi).max(AZAMI_OGE),
   alanlar: z.array(alanGovdesi).max(AZAMI_OGE),
   duvarlar: z.array(duvarGovdesi).max(AZAMI_OGE),
@@ -402,6 +424,27 @@ export const makineYeriSemasi = z.object({
   model: istasyonModeliSemasi.nullable(),
 });
 
+// Is merkezi alani (4604 D5): kareler uzerinde tek dikdortgen; icindeki istasyon alanlarini kapsar. Donus yoktur.
+export const isMerkeziYeriSemasi = z.object({
+  isMerkeziId: kimlik,
+  kod: z.string(),
+  ad: z.string(),
+  aktif: z.boolean(),
+  x: metinOlcu,
+  z: metinOlcu,
+  genislik: metinOlcu,
+  derinlik: metinOlcu,
+});
+// Istasyonun giris ya da cikis alani (4604 D5); stok konumu olmasi ayri karttir (D6).
+export const istasyonAlaniSemasi = z.object({
+  istasyonId: kimlik,
+  yon: istasyonAlaniYonu,
+  x: metinOlcu,
+  z: metinOlcu,
+  genislik: metinOlcu,
+  derinlik: metinOlcu,
+});
+
 export const rafSemasi = z.object({
   id: kimlik,
   kod: z.string(),
@@ -464,6 +507,8 @@ export const yerlesimCevabi = z.object({
   salon: salonSemasi,
   istasyonYerleri: z.array(istasyonYeriSemasi),
   makineYerleri: z.array(makineYeriSemasi),
+  isMerkeziYerleri: z.array(isMerkeziYeriSemasi).optional(),
+  istasyonAlanlari: z.array(istasyonAlaniSemasi).optional(),
   raflar: z.array(rafSemasi),
   alanlar: z.array(alanSemasi),
   duvarlar: z.array(duvarSemasi),
@@ -595,7 +640,7 @@ export const krokiMerkezdenGovdesi = z.object({ belgeId: z.number().int().min(1)
 export const merkezModelleriCevabi = z.object({
   belgeler: z.array(z.object({ id: kimlik, ad: z.string(), harf: z.string(), revKodu: z.string().nullable().optional(), ozet: z.string(), dosyaTuru: z.enum(MERKEZ_MODEL_TURLERI) })),
   istasyonlar: z.array(z.object({ istasyonId: kimlik, merkezModeli: merkezModeliSemasi })),
-  // Çizim Merkezi'nde eşleşmiş ama yayında modeli olmayan istasyonlar (kart #1258): "Eklenecek makineler"de nedeniyle görünür.
+  // Çizim Merkezi'nde eşleşmiş ama yayında modeli olmayan istasyonlar (kart #1258): yerleşmemiş makineler listesinde nedeniyle görünür.
   // İsteğe bağlı: bu alandan önce yazılmış istemci verisi geçerli kalır.
   taslaklar: z.array(z.object({ istasyonId: kimlik, belgeId: kimlik, ad: z.string() })).optional(),
 });
@@ -663,6 +708,11 @@ export type YerlesimKaydi = z.output<typeof yerlesimGovdesi>;
 export type YerlesimGovdesi = z.input<typeof yerlesimGovdesi>;
 export type IstasyonYeriKaydi = z.output<typeof istasyonYeriGovdesi>;
 export type MakineYeriKaydi = z.output<typeof makineYeriGovdesi>;
+export type IsMerkeziYeriKaydi = z.output<typeof isMerkeziYeriGovdesi>;
+export type IstasyonAlaniKaydi = z.output<typeof istasyonAlaniGovdesi>;
+export type IstasyonAlaniYonu = z.output<typeof istasyonAlaniYonu>;
+export type IsMerkeziYeri = z.output<typeof isMerkeziYeriSemasi>;
+export type IstasyonAlani = z.output<typeof istasyonAlaniSemasi>;
 export type RafKaydi = z.output<typeof rafGovdesi>;
 export type AlanKaydi = z.output<typeof alanGovdesi>;
 export type DuvarKaydi = z.output<typeof duvarGovdesi>;

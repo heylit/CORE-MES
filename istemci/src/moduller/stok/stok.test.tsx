@@ -1700,6 +1700,30 @@ describe('Zemin ızgarası (#1304)', () => {
     expect(screen.getByRole('link', { name: 'Etiket' }).getAttribute('href')).toBe('/etiket-merkezi?tur=konum&id=41');
   });
 
+  it('4604 D3: rafa ve stok alanına ait olmayan kare etiketi basılınca konum olur; raf altındaki karede ve stok yazmayanda düğme yok', async () => {
+    const istekler = sunucuKur({ ...DEPOCU, islemler: [...DEPOCU.islemler, 'sayfa.etiket-merkezi'] }, {
+      ...yollar,
+      'POST /stok/zemin-kareleri/konum': () => json(200, { konum: { id: 77, kod: 'ZM1-C2', tur: 'depo_zemini', ad: null, depoId: 2, depoKod: 'ZM1', rafId: null, bolmeNo: null, katNo: null, sonSayim: null, aktif: true, satirSayisi: 0, haritaGozId: null, haritaAlanId: null, surum: 1 } }),
+    });
+    ac('/stok/depo?bolum=zemin');
+    fireEvent.click(await screen.findByRole('button', { name: 'Kare C1' }));
+    expect(await screen.findByText('Deneme palet rafı')).toBeTruthy();
+    expect(screen.queryByText(/Bu kare henüz stok konumu değil/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'C1 karesinin etiketi' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Kare C2' }));
+    expect(await screen.findByText(/Bu kare henüz stok konumu değil; etiketi ilk basılınca stok konumu olur/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'C2 karesinin etiketi' }));
+    await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/zemin-kareleri/konum')?.govde).toEqual({ salonId: 4, sutun: 2, satir: 1 }));
+    // Açılan konumun etiketi Etiket Merkezi'nde açılır (ızgara sayfadan çıkar).
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'ZM-1 depo haritası' })).toBeNull());
+    cleanup();
+    sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.etiket-merkezi'] }, yollar);
+    ac('/stok/depo?bolum=zemin');
+    fireEvent.click(await screen.findByRole('button', { name: 'Kare C2' }));
+    expect(await screen.findByText(/Bu kare henüz stok konumu değil/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'C2 karesinin etiketi' })).toBeNull();
+  });
+
   it("Bütün konumlar listesinde her satırın etiketi ve sayfanın etiketleri Etiket Merkezi'nde açılır", async () => {
     const satir = (id: number, kod: string) => ({ id, kod, tur: 'raf_gozu', ad: null, depoId: 1, depoKod: 'ANA', rafId: 1, bolmeNo: 1, katNo: 1, sonSayim: null, aktif: true, satirSayisi: 0, yer: null, ilkMalzemeAd: null, malzemeSayisi: 0, haritaGozId: null, haritaAlanId: null, surum: 1 }) as const;
     sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.etiket-merkezi'] }, { ...yollar, 'GET /stok/konumlar': () => json(200, { satirlar: [satir(1, 'A-01-01'), satir(2, 'A-01-02')], toplam: 2, sayfa: 1, sayfaBoyu: 50 } satisfies KonumlarCevabi) });

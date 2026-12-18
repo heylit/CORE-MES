@@ -6,7 +6,7 @@ import { tarihMetni } from '../../ortak/arayuz/LogoBelgeAramasi.tsx';
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
-import { AYNA_DURUMU, AYNA_TURU, AynaAyrintisi, AynaCoreFirma, AynaEksik, AynaKalemSayisi, AynaKalemTablosu, AynaTutar, DURDURMAYAN_EKSIK, aynaParaMetni, kalemOzeti } from './AynaSatiri.tsx';
+import { AYNA_DURUMU, AYNA_TURU, AynaAyrintisi, AynaCoreFirma, AynaEksik, AynaKalemSayisi, AynaKalemTablosu, AynaMalzeme, AynaTutar, DURDURMAYAN_EKSIK, aynaParaMetni, kalemOzeti, malzemelerMetni } from './AynaSatiri.tsx';
 
 type Belge = LogoAynaListesiCevabi['satirlar'][number];
 type Satir = Belge;
@@ -119,12 +119,18 @@ export function LogoAynaTablosu({ tur, alabilir = false }: { tur: LogoOtomatikAl
   const talepte = t.firma === null;
   const firmaDegisti = () => istemci.invalidateQueries({ queryKey: ['logo', 'ayna', tur] });
   const firmaBasligi = t.firma ?? '';
+  // 4605 d2: malzeme kod ve adı ayrı sütunda, Neden'den önce (1280'de ilk ekranda); CSV bütün kalemler, sütun süzgeci CSV metninde arar.
+  const malzemeSutunu: Sutun<Satir> = {
+    anahtar: 'malzeme', baslik: 'Malzeme', bossaGizle: true, csv: (a) => malzemelerMetni(a),
+    hucre: (a) => <AynaMalzeme a={a} />,
+  };
   const sutunlar: Sutun<Satir>[] = [
     { anahtar: 'no', baslik: 'Logo no', kirilmaz: true, mono: true, sabit: 'sol', hucre: (a) => a.logoNo },
     { anahtar: 'tarih', baslik: talepte ? 'Talep tarihi' : 'Logo tarihi', kirilmaz: true, kartta: true, csv: (a) => a.tarih, hucre: (a) => tarihMetni(a.tarih) },
     ...(talepte ? [
       { anahtar: 'eden', baslik: 'Talep eden', kes: true, kartta: true, hucre: (a: Satir) => a.talepEden ?? null },
     // 4605: Neden önde (neyin eksik olduğu ilk ekranda okunur); firma eksiği de burada yazılır (CORE firması sütunu sağda kalır).
+    malzemeSutunu,
     {
       anahtar: 'eksik', baslik: 'Neden', kartta: true, csv: (a: Satir) => a.nedenler.join('; '),
       hucre: (a: Satir) => (a.nedenler.length === 0 ? null : <AynaEksik a={a} />),
@@ -133,6 +139,7 @@ export function LogoAynaTablosu({ tur, alabilir = false }: { tur: LogoOtomatikAl
       { anahtar: 'cariKodu', baslik: `${firmaBasligi} kodu`, kirilmaz: true, mono: true, hucre: (a: Satir) => a.cariKodu },
       { anahtar: 'cariAdi', baslik: `${firmaBasligi} adı`, kes: true, kartta: true, hucre: (a: Satir) => a.firmaAdi },
     // 4605: Neden önde (neyin eksik olduğu ilk ekranda okunur); firma eksiği de burada yazılır (CORE firması sütunu sağda kalır).
+    malzemeSutunu,
     {
       anahtar: 'eksik', baslik: 'Neden', kartta: true, csv: (a: Satir) => a.nedenler.join('; '),
       hucre: (a: Satir) => (a.nedenler.length === 0 ? null : <AynaEksik a={a} />),
@@ -252,7 +259,7 @@ export function LogoAynaTablosu({ tur, alabilir = false }: { tur: LogoOtomatikAl
               gorunum: izgara.gorunum,
               arama: {
                 deger: ara, degistir: araDegistir, etiket: `${sayac} içinde ara`,
-                yerTutucu: talepte ? 'Logo no, talep eden, proje, kalem' : `Logo no, ${firmaBasligi.toLocaleLowerCase('tr')} kodu ya da adı, kalem`,
+                yerTutucu: talepte ? 'Logo no, talep eden, proje, malzeme' : `Logo no, ${firmaBasligi.toLocaleLowerCase('tr')} kodu ya da adı, malzeme`,
               },
             }}
             {...(veri !== undefined && cokSayfa

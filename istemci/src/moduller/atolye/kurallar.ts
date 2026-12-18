@@ -194,19 +194,6 @@ export function emirlerIstasyonaGore(emirler: readonly Emir[]): Map<number, Emir
   return new Map([...istasyonEmirGruplari(emirler)].flatMap(([id, g]) => (g[0] ? [[id, g[0]] as const] : [])));
 }
 
-// Örnek veri istasyonları ORN- koduyla gelir (sunucu/moduller/istasyonlar/ornek-veri.ts).
-export const ornekIstasyonMu = (kod: string): boolean => kod.startsWith('ORN-');
-
-// Haritaya her aktif istasyon eklenir; makine-istasyon bağının tek kaynağı İstasyonlar'dır, Çizim Merkezi eşleşmesi şart değildir
-// (2126-1 a; 15.10.2026 kuralı kalktı). 3B modeli olan (yayında ya da taslak) önce gelir; modelsiz istasyon haritada kutu olarak çizilir.
-export function eklenebilirIstasyonlar<T extends { id: number; aktif: boolean }>(
-  liste: readonly T[],
-  modeliVar: (id: number) => boolean,
-): T[] {
-  const aktif = liste.filter((i) => i.aktif);
-  return [...aktif.filter((i) => modeliVar(i.id)), ...aktif.filter((i) => !modeliVar(i.id))];
-}
-
 // Başlamış emri olan ama fabrikanın hiçbir bölümüne (istasyon ya da ekipmanıyla) yerleşmemiş istasyonlar (kart #1284):
 // canlı durumları haritada hiçbir nesneye düşmez, kullanıcıya ayrıca söylenir.
 export function yerlesmemisCalisanlar(

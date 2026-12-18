@@ -2,7 +2,7 @@ import { kisitIhlali } from '#cekirdek/db.ts';
 import type { Db } from '#cekirdek/db.ts';
 import { UygulamaHatasi, bagimliKayit, bulunamadi, cakisma, gecersiz } from '#cekirdek/hata.ts';
 import type {
-  Alan, AramaSonucu, Bulgu, FabrikaCevabi, FabrikaKaydi, FabrikaKayitCevabi, GozlerCevabi, Kroki, KrokiHizalama, KrokiKaydi, MerkezKrokileriCevabi, IhlalAyrintisi, IstasyonModeli, IstasyonYeri, MakineYeri, MerkezModeli, MerkezModeliBaglaCevabi, MerkezModeliBaglaKaydi, MerkezModelleriCevabi, MalzemeModelleriCevabi, YerlesmemisIstasyonlarCevabi, KayitCevabi, Model, ModelAyari, ModelKaydi, KalemGorunumu, KalemGorunumuKaydi, KalemMalzemesi, MakineYeriKaydi, GozKalemi, GozKalemiKaydi, Raf, RafKaydi,
+  Alan, AramaSonucu, Bulgu, FabrikaCevabi, FabrikaKaydi, FabrikaKayitCevabi, GozlerCevabi, Kroki, KrokiHizalama, KrokiKaydi, MerkezKrokileriCevabi, IhlalAyrintisi, IstasyonModeli, IstasyonYeri, MakineYeri, MerkezModeli, MerkezModeliBaglaCevabi, MerkezModeliBaglaKaydi, MerkezModelleriCevabi, MalzemeModelleriCevabi, YerlesmemisIstasyonlarCevabi, KayitCevabi, Model, ModelAyari, ModelKaydi, KalemGorunumu, KalemGorunumuKaydi, KalemMalzemesi, MakineYeriKaydi, IsMerkeziYeri, IsMerkeziYeriKaydi, IstasyonAlani, IstasyonAlaniKaydi, GozKalemi, GozKalemiKaydi, Raf, RafKaydi,
   HucreAtaGovdesi, KrokiAyariCevabi, KrokiAyariKaydi, RotaCevabi, RotaSorgusu, Salon, SalonKaydi, SalonOzeti, SurumCakismasi, YerlesimCevabi, YerlesimKaydi,
 } from '#paylasilan/sozlesme/atolye.ts';
 import { ARAMA_AZAMI_SONUC, KROKI_SAYDAMLIGI, MERKEZ_MODEL_TURLERI, RAF_KODLAMALARI, RAF_KODLAMASI_VARSAYILAN, type RafKodlamasi } from '#paylasilan/sozlesme/atolye.ts';
@@ -11,7 +11,7 @@ import type { IkiliCevap } from '#cekirdek/uc.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { kaydaBagla, kaydaBagliBelgeler, kayitlaraBagliBelgeler, kayittakiBelgeDosyasi, kayittanKaldir, yayindakiBelgeDosyasi, yayindakiBelgeler } from '../belge-merkezi/disari.ts';
 import type { BagliBelge } from '../belge-merkezi/disari.ts';
-import { istasyonGetir, istasyonlar as istasyonListesi, aktifMakineler, makineGetir } from '../istasyonlar/disari.ts';
+import { istasyonGetir, istasyonlar as istasyonListesi, isMerkezleri as isMerkeziListesi, aktifMakineler, makineGetir } from '../istasyonlar/disari.ts';
 import type { Makine } from '../istasyonlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { modulAyariDegistir, sistemAyariOku } from '../ayarlar/disari.ts';
@@ -21,11 +21,11 @@ import {
   GOZ_SAYFA_BOYU, ODA_TURLERI, adresCoz, bolumCakismalari, fabrikaDenetle, fabrikaKonumuYuvarla, krokiHizalamaYuvarla, pdfBasligiGecerliMi, gozDolulukIhlali, aramaSirala, base64Coz, donusIndirge, beklenenParcaBoyu, duvarKutusu, glbBasligiGecerliMi, gozKodu, DUZ_RAF_KODU, rafDuzMu, hucreAdi, kareKapsami,
   hucreKutusu, izgaraAdlari, modelParcaSayisi, odaDuvarlari, rafKutusu, rotaBul, rotaNoktasiIhlali, surumGuncelMi, yerlesimiDenetle, yerlesimiYuvarla,
 } from './kurallar.ts';
-import type { AramaAdayi, FabrikaBolumu, Kutu, MakineBilgisi, RafSilmeEngeli, SalonOlcusu, KareKapsami } from './kurallar.ts';
+import type { AramaAdayi, DenetimBaglami, FabrikaBolumu, IsMerkeziAlani, Kutu, MakineBilgisi, RafSilmeEngeli, SalonOlcusu, KareKapsami } from './kurallar.ts';
 import { rafSilmeNedeni } from './kurallar.ts';
 import { bolumAcildiBildir, haritaKaydedildiBildir } from './olaylar.ts';
 import * as sorgular from './sorgular.ts';
-import type { AlanSatiri, GozKalemiSatiri, KrokiKapsami, KrokiSatiri, ModelSatiri, RafSatiri, SalonSatiri } from './sorgular.ts';
+import type { AlanSatiri, GozKalemiSatiri, IsMerkeziYeriSatiri, IstasyonAlaniSatiri, KrokiKapsami, KrokiSatiri, ModelSatiri, RafSatiri, SalonSatiri } from './sorgular.ts';
 
 // Makinenin CNC Kurulum'daki 3B görünümü (2100-2 a): bağ kablolama.ts'te kurulur; kurulmamışsa görünüm bilinmez (alan null).
 export type MakineModelTuruCozucusu = (db: Db, makineIdleri: readonly number[]) => Promise<ReadonlyMap<number, string>>;
@@ -161,6 +161,54 @@ async function makineYerleriniTamamla(db: Db, salonId: number, k: YerlesimKaydi)
   };
 }
 
+const imKaydi = (y: IsMerkeziYeriSatiri): IsMerkeziYeriKaydi => ({
+  isMerkeziId: y.isMerkeziId, x: sayi(y.x), z: sayi(y.z), genislik: sayi(y.genislik), derinlik: sayi(y.derinlik),
+});
+const istAlanKaydi = (y: IstasyonAlaniSatiri): IstasyonAlaniKaydi => ({
+  istasyonId: y.istasyonId, yon: y.yon, x: sayi(y.x), z: sayi(y.z), genislik: sayi(y.genislik), derinlik: sayi(y.derinlik),
+});
+
+type TamKayit = YerlesimKaydi & { makineYerleri: MakineYeriKaydi[]; isMerkeziYerleri: IsMerkeziYeriKaydi[]; istasyonAlanlari: IstasyonAlaniKaydi[] };
+
+// 4604 D5: iş merkezi ve giriş/çıkış alanı gönderilmeyen kayıtta (Stok Merkezi raf kaydı, eski istemci) kayıtlı alanlar kalır.
+async function kayitTamamla(db: Db, salonId: number, gelen: YerlesimKaydi): Promise<TamKayit> {
+  const k = await makineYerleriniTamamla(db, salonId, await gecisleriTamamla(db, salonId, yerlesimiYuvarla(gelen)));
+  return {
+    ...k,
+    isMerkeziYerleri: k.isMerkeziYerleri ?? (await sorgular.isMerkeziYerleri(db, salonId)).map(imKaydi),
+    istasyonAlanlari: k.istasyonAlanlari ?? (await sorgular.istasyonAlanlari(db, salonId)).map(istAlanKaydi),
+  };
+}
+
+// Üretim alanı kurallarının (ATL-44, ATL-45) bağlamı; `kayittakiler` aynı kayıtla yazılan bölümler (onların kayıtlı
+// alanları yerine kayıttaki alanları sayılır).
+async function uretimAlaniBaglami(
+  db: Db, salonId: number, kayittakiler: readonly { salonId: number; kayit: TamKayit }[],
+): Promise<Pick<DenetimBaglami, 'isMerkezleri' | 'yerlesikIsMerkezleri' | 'salonId' | 'disaridakiIsMerkeziAlanlari' | 'disaridakiIstasyonAlanlari'>> {
+  const kayitta = new Set(kayittakiler.map((x) => x.salonId));
+  const salonKodu = new Map((await sorgular.salonlariListele(db)).map((x) => [x.id, x.kod]));
+  const imler = await isMerkeziListesi(db, { pasiflerDahil: true });
+  const tumIm = await sorgular.isMerkeziYerleri(db, null);
+  const tumAlan = await sorgular.istasyonAlanlari(db, null);
+  const disaridakiIm = new Map<number, IsMerkeziAlani>();
+  const kutu = (y: IsMerkeziYeriKaydi): Kutu => ({ x: y.x, z: y.z, donus: 0, genislik: y.genislik, derinlik: y.derinlik });
+  for (const y of tumIm) if (!kayitta.has(y.salonId)) disaridakiIm.set(y.isMerkeziId, { salonId: y.salonId, salonKod: salonKodu.get(y.salonId) ?? '?', kutu: kutu(imKaydi(y)) });
+  const disaridakiAlan = new Map<string, string>();
+  for (const y of tumAlan) if (!kayitta.has(y.salonId) && y.salonId !== salonId) disaridakiAlan.set(`${y.istasyonId}:${y.yon}`, salonKodu.get(y.salonId) ?? '?');
+  for (const x of kayittakiler) {
+    if (x.salonId === salonId) continue;
+    for (const y of x.kayit.isMerkeziYerleri) disaridakiIm.set(y.isMerkeziId, { salonId: x.salonId, salonKod: salonKodu.get(x.salonId) ?? '?', kutu: kutu(y) });
+    for (const y of x.kayit.istasyonAlanlari) disaridakiAlan.set(`${y.istasyonId}:${y.yon}`, salonKodu.get(x.salonId) ?? '?');
+  }
+  return {
+    isMerkezleri: new Map(imler.map((m) => [m.id, { id: m.id, kod: m.kod, aktif: m.aktif }])),
+    yerlesikIsMerkezleri: new Set(tumIm.filter((y) => y.salonId === salonId).map((y) => y.isMerkeziId)),
+    salonId,
+    disaridakiIsMerkeziAlanlari: disaridakiIm,
+    disaridakiIstasyonAlanlari: disaridakiAlan,
+  };
+}
+
 export async function yerlesim(db: Db, salonId: number): Promise<YerlesimCevabi> {
   const s = await sorgular.salonBul(db, salonId);
   if (s === null) throw bulunamadi(SALON_YOK);
@@ -181,6 +229,15 @@ export async function yerlesim(db: Db, salonId: number): Promise<YerlesimCevabi>
   const merkezBaglari = await kayitlaraBagliBelgeler(db, 'istasyonlar', yerler.map((y) => y.istasyonId));
   const modelTurleri = modelTuruCozucusu ? await modelTuruCozucusu(db, [...makineler.map((m) => m.id), ...makineYerleri.map((y) => y.makineId)]) : new Map<number, string>();
   const istasyonHaritasi = new Map(istasyonlar.map((i) => [i.id, i]));
+  const imHaritasi = new Map((await isMerkeziListesi(db, { pasiflerDahil: true })).map((m) => [m.id, m]));
+  const isMerkeziYerleri: IsMerkeziYeri[] = (await sorgular.isMerkeziYerleri(db, salonId)).flatMap((y) => {
+    const m = imHaritasi.get(y.isMerkeziId);
+    return m ? [{ isMerkeziId: m.id, kod: m.kod, ad: m.ad, aktif: m.aktif, x: y.x, z: y.z, genislik: y.genislik, derinlik: y.derinlik }] : [];
+  });
+  const istasyonAlanlari: IstasyonAlani[] = (await sorgular.istasyonAlanlari(db, salonId)).flatMap((y) => {
+    const i = istasyonHaritasi.get(y.istasyonId);
+    return i ? [{ istasyonId: i.id, yon: y.yon, x: y.x, z: y.z, genislik: y.genislik, derinlik: y.derinlik }] : [];
+  });
   const istasyonYerleri: IstasyonYeri[] = yerler.flatMap((y) => {
     const i = istasyonHaritasi.get(y.istasyonId);
     // Yabancı anahtar istasyonun silinmesini durdurur; yine de bulunamayan istasyon uydurulmaz, gösterilmez.
@@ -212,6 +269,8 @@ export async function yerlesim(db: Db, salonId: number): Promise<YerlesimCevabi>
     salon: await salonCevabi(db, s),
     istasyonYerleri: istasyonYerleri.sort((a, b) => a.kod.localeCompare(b.kod, 'tr')),
     makineYerleri: makineYerleriCevabi.sort((a, b) => a.kod.localeCompare(b.kod, 'tr')),
+    isMerkeziYerleri: isMerkeziYerleri.sort((a, b) => a.kod.localeCompare(b.kod, 'tr')),
+    istasyonAlanlari,
     raflar: raflar.map((r) => rafCevabi(r, o, kodlama)),
     alanlar: alanlar.map((a) => alanCevabi(a, o)),
     duvarlar,
@@ -249,7 +308,7 @@ export async function yerlesimKaydet(db: Db, salonId: number, gelen: YerlesimKay
   // ATL-16: düzenleyicinin açtığı sürüm güncel değilse yazılmaz.
   if (!surumGuncelMi(gelen.surum, s.surum)) throw await surumCakismasi(db, s);
 
-  const kayit = await makineYerleriniTamamla(db, salonId, await gecisleriTamamla(db, salonId, yerlesimiYuvarla(gelen)));
+  const kayit = await kayitTamamla(db, salonId, gelen);
   const istasyonIdleri = kayit.istasyonYerleri.map((y) => y.istasyonId);
   const makineIdleri = kayit.makineYerleri.map((y) => y.makineId);
   const modelIdleri = [...new Set([...kayit.istasyonYerleri, ...kayit.makineYerleri].flatMap((y) => (y.modelId === null ? [] : [y.modelId])))];
@@ -267,7 +326,8 @@ export async function yerlesimKaydet(db: Db, salonId: number, gelen: YerlesimKay
   const kalanRaflar = new Set(kayit.raflar.flatMap((r) => (r.id === null ? [] : [r.id])));
   const silinecekRaflar = salonRaflari.filter((r) => !kalanRaflar.has(r.id)).map((r) => r.id);
   const denetim = yerlesimiDenetle(kayit, {
-    istasyonlar: new Map(istasyonlar.map((i) => [i.id, { id: i.id, kod: i.kod, aktif: i.aktif }])),
+    ...(await uretimAlaniBaglami(db, salonId, [{ salonId, kayit }])),
+    istasyonlar: new Map(istasyonlar.map((i) => [i.id, { id: i.id, kod: i.kod, aktif: i.aktif, isMerkeziId: i.isMerkeziId }])),
     yerlesikIstasyonlar: new Set(yerlesikler.map((y) => y.istasyonId)),
     baskaSalondakiler: new Map(baskaSalondakiler.map((b) => [b.istasyonId, b.salonKod])),
     salonRaflari: salonRaflari.map((r) => ({ id: r.id, kod: r.kod })),
@@ -297,6 +357,7 @@ export async function yerlesimKaydet(db: Db, salonId: number, gelen: YerlesimKay
     if ((await sorgular.makineYerleriniYaz(db, salonId, kayit.makineYerleri)) !== kayit.makineYerleri.length) {
       throw cakisma(MAKINE_BASKA_BOLUMDE);
     }
+    await uretimAlanlariniYaz(db, [{ salonId, kayit }]);
     await sorgular.raflariSil(db, silinecekRaflar);
     await bolumIcerigiYaz(db, salonId, kayit, new Map(salonRaflari.map((r) => [r.id, r])));
   });
@@ -427,6 +488,23 @@ const fabrikaBolumu = (s: SalonSatiri): FabrikaBolumu => ({
   konum: { x: sayi(s.fabrikaX), z: sayi(s.fabrikaZ), donus: sayi(s.fabrikaDonus) },
 });
 
+// İş merkezi ve giriş/çıkış alanı bölümler arasında taşınabilir: önce her bölümde kalmayanlar bırakılır, sonra yazılır.
+// Ön denetimden sonra başka bölüme yazılan alan (eşzamanlı kayıt) üzerine yazılmaz; sayı eksik kalır, kayıt durur.
+async function uretimAlanlariniYaz(db: Db, kayitlar: readonly { salonId: number; kayit: TamKayit }[]): Promise<void> {
+  for (const { salonId, kayit } of kayitlar) {
+    await sorgular.isMerkeziYerleriniBirak(db, salonId, kayit.isMerkeziYerleri.map((y) => y.isMerkeziId));
+    await sorgular.istasyonAlanlariniBirak(db, salonId, kayit.istasyonAlanlari);
+  }
+  for (const { salonId, kayit } of kayitlar) {
+    if ((await sorgular.isMerkeziYerleriniYaz(db, salonId, kayit.isMerkeziYerleri)) !== kayit.isMerkeziYerleri.length
+      || (await sorgular.istasyonAlanlariniYaz(db, salonId, kayit.istasyonAlanlari)) !== kayit.istasyonAlanlari.length) {
+      throw cakisma(URETIM_ALANI_BASKA_BOLUMDE);
+    }
+  }
+}
+
+const URETIM_ALANI_BASKA_BOLUMDE = 'İş merkezi ya da giriş/çıkış alanlarından biri az önce başka bölüme yerleştirildi. Yerleşimi yenileyip yeniden deneyin.';
+
 // Kısıt ihlalleri kullanıcı iletisine çevrilir (tek bölüm ve fabrika kaydı aynı).
 async function yazimHatalari(yaz: () => Promise<void>): Promise<void> {
   try {
@@ -488,9 +566,9 @@ export async function fabrikaKaydet(db: Db, k: FabrikaKaydi, kisiId: number): Pr
     const s = satirlar.get(b.salonId);
     if (s && !surumGuncelMi(b.yerlesim.surum, s.surum)) throw await surumCakismasi(db, s);
   }
-  const kayitlar: { salonId: number; konum: ReturnType<typeof fabrikaKonumuYuvarla>; kayit: Awaited<ReturnType<typeof makineYerleriniTamamla>> }[] = [];
+  const kayitlar: { salonId: number; konum: ReturnType<typeof fabrikaKonumuYuvarla>; kayit: TamKayit }[] = [];
   for (const b of k.bolumler) {
-    const kayit = await makineYerleriniTamamla(db, b.salonId, await gecisleriTamamla(db, b.salonId, yerlesimiYuvarla(b.yerlesim)));
+    const kayit = await kayitTamamla(db, b.salonId, b.yerlesim);
     kayitlar.push({ salonId: b.salonId, konum: fabrikaKonumuYuvarla(b.fabrika), kayit });
   }
   const kayitta = new Set(idler);
@@ -523,7 +601,7 @@ export async function fabrikaKaydet(db: Db, k: FabrikaKaydi, kisiId: number): Pr
     },
   );
   const uyarilar: Bulgu[] = [];
-  const istasyonHaritasi = new Map(istasyonlar.map((i) => [i.id, { id: i.id, kod: i.kod, aktif: i.aktif }]));
+  const istasyonHaritasi = new Map(istasyonlar.map((i) => [i.id, { id: i.id, kod: i.kod, aktif: i.aktif, isMerkeziId: i.isMerkeziId }]));
   const yerlesik = new Set(tumYerler.filter((y) => kayitta.has(y.salonId)).map((y) => y.istasyonId));
   const modelHaritasi = new Map(modeller.map((m) => [m.id, m.tamam]));
   const makineBilgileri = new Map([...makineler].map(([id, m]) => [id, makineBilgisi(m)]));
@@ -531,6 +609,7 @@ export async function fabrikaKaydet(db: Db, k: FabrikaKaydi, kisiId: number): Pr
   for (const { salonId, kayit } of kayitlar) {
     const buradakiler = new Set(kayit.raflar.flatMap((r) => (r.id === null ? [] : [r.id])));
     const d = yerlesimiDenetle(kayit, {
+      ...(await uretimAlaniBaglami(db, salonId, kayitlar)),
       istasyonlar: istasyonHaritasi,
       yerlesikIstasyonlar: yerlesik,
       // Bölümler arası istasyon ve raf kuralı yukarıda (ATL-32); burada bölüm içi kurallar.
@@ -569,6 +648,7 @@ export async function fabrikaKaydet(db: Db, k: FabrikaKaydi, kisiId: number): Pr
     for (const { salonId, kayit } of kayitlar) {
       if ((await sorgular.makineYerleriniYaz(db, salonId, kayit.makineYerleri)) !== kayit.makineYerleri.length) throw cakisma(MAKINE_BASKA_BOLUMDE);
     }
+    await uretimAlanlariniYaz(db, kayitlar);
     await sorgular.raflariSil(db, silinecekRaflar);
     // Alan başka bölüme geçebilir: bir bölümün silmesi öteki bölümün listesindeki alanı silmez.
     for (const { salonId, kayit } of kayitlar) {
@@ -764,7 +844,7 @@ export async function yerlesmemisIstasyonlar(db: Db): Promise<YerlesmemisIstasyo
   };
 }
 
-// Yayında revizyonu olmayan (yalnız taslak) 3B model bağı: haritada görünmez, "Eklenecek makineler"de nedeni yazar.
+// Yayında revizyonu olmayan (yalnız taslak) 3B model bağı: haritada görünmez, yerleşmemiş makineler listesinde nedeni yazar.
 function taslakModelSec(bagli: readonly BagliBelge[]): BagliBelge | null {
   let secilen: BagliBelge | null = null;
   for (const b of bagli) if (b.tur === '3b-model' && b.harf === null && (secilen === null || b.id < secilen.id)) secilen = b;

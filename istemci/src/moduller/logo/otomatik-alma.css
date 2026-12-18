@@ -69,7 +69,11 @@
    İşlem burada tek kısa düğme olduğundan ortak tablonun orta ekranda sağ sütunu bırakma gerekçesi (kabı yapışık sütunların
    tutması) geçmez; sağda yapışık kalır. */
 @media (min-width: 768px) and (max-width: 1023px) {
-  .tc-ayna-liste :is(th, td):is([data-sutun='tarih'], [data-sutun='cariKodu'], [data-sutun='coreFirma']) { display: none; }
+  .tc-ayna-liste :is(th, td):is([data-sutun='tarih'], [data-sutun='cariKodu'], [data-sutun='coreFirma'], [data-sutun='malzeme']) { display: none; }
   .tc-ayna-liste .tc-tablo-kap[data-kaydir] .tc-tablo td.tc-tablo-sabit-sag { position: sticky; right: 0; }
   .tc-ayna-liste .tc-tablo-kap[data-kaydir] .tc-tablo thead th.tc-tablo-sabit-sag { right: 0; z-index: 3; }
 }
+/* 4605 d2: malzeme hücresi: kod, ad (tek satır, kesilir) ve kalan kalem sayısı alt alta. */
+.tc-ayna-malzeme { display: grid; gap: var(--b-1); max-inline-size: 16rem; }
+.tc-ayna-malzeme-ad { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-ayna-malzeme small { color: var(--muted); font-size: var(--yazi-s); }

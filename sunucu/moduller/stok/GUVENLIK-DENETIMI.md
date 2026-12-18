@@ -164,6 +164,7 @@ Kart #99 (soru 104 a): `POST /stok/mal-kabul` (`stok.giris`) satın alma satır�
 | Uç (kart 2902) | Sunucudaki kurallar | İzinli test | Reddeden test |
 |---|---|---|---|
 | `POST /stok/depolar/:id/logo-ambar` (`stok.harita-yaz`, 4604) | tekrar korumalı; gövde `ambarNo` 0..32767 ya da boş; başka depodaki ambar 409; stoklu depoda uyarıyla yazılır, denetim ekinde eski ve yeni ambar | depo rolü 200, uyarı ve iz | oturumsuz 401, kalite rolü 403, eksi 400, bilinmeyen depo 404 |
+| `POST /stok/zemin-kareleri/konum` (`stok.konum-yaz` ya da `stok.giris`, `stok.transfer`, `stok.sayim`; 4604 D3) | tekrar korumalı; gövde `salonId`, `sutun`, `satir`; konum kodu ve yeri kareden gelir, kişi kod yazmaz; harita eşlemesiyle aynı işlem kilidi; raf ya da stok alanı altındaki kare 422 | depo rolü 200, ikinci çağrı aynı konum | kalite rolü 403, bölüm dışı 400, bilinmeyen bölüm 404 |
 
 ## Stok tanım eylemleri (kart 3165, karar 3165 a)
 

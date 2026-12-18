@@ -6,6 +6,7 @@ import { zamanMetni } from '#cekirdek/zaman.ts';
 import { basDeseni } from '#paylasilan/kayit-aramasi.ts';
 import type { KaliteDurumu, KonumTuru, MalKabulBelgeTuru, YapilanIs } from '#paylasilan/sozlesme/stok.ts';
 import { S, etkinAmbarSql, icinde } from '../ortak/sorgular.ts';
+import type { KareKonumu } from '../../kurallar.ts';
 
 // ---- Satır tipleri ----------------------------------------------------------------------------------------------
 export interface DepoSatiri { id: number; kod: string; ad: string; logoAmbarNo: number | null }
@@ -133,12 +134,33 @@ export const haritaKonumlari = (db: Db): Promise<{ id: number; kod: string; tur:
               FROM stok_konum k
              WHERE k.atolye_goz_id IS NOT NULL OR k.atolye_alan_id IS NOT NULL OR (k.tur = 'raf_gozu' AND k.raf_id IS NULL)`);
 // Haritadaki öğeye (göz, alan, istasyon) bağlı aktif konumlar; yerdeki kare öğeden bulunur (kart #1304).
-export const zeminKonumlari = (db: Db): Promise<{ id: number; kod: string; tur: KonumTuru; gozId: number | null; alanId: number | null; istasyonId: number | null; satirSayisi: number }[]> =>
-  db.sorgu(`SELECT k.id, k.kod, k.tur, k.atolye_goz_id AS "gozId", k.atolye_alan_id AS "alanId", k.istasyon_id AS "istasyonId",
-                   (SELECT count(*)::int FROM stok_bakiye b WHERE b.konum_id = k.id) AS "satirSayisi"
-              FROM stok_konum k
-             WHERE k.aktif AND (k.atolye_goz_id IS NOT NULL OR k.atolye_alan_id IS NOT NULL OR k.istasyon_id IS NOT NULL)
-             ORDER BY k.kod`);
+export interface ZeminKonumu { id: number; kod: string; tur: KonumTuru; gozId: number | null; alanId: number | null; istasyonId: number | null; kare: { salonId: number; sutun: number; satir: number } | null; satirSayisi: number }
+export const zeminKonumlari = async (db: Db): Promise<ZeminKonumu[]> =>
+  (await db.sorgu<Omit<ZeminKonumu, 'kare'> & { kareSalonId: number | null; kareSutun: number | null; kareSatir: number | null }>(
+    `SELECT k.id, k.kod, k.tur, k.atolye_goz_id AS "gozId", k.atolye_alan_id AS "alanId", k.istasyon_id AS "istasyonId",
+            k.zemin_salon_id AS "kareSalonId", k.zemin_sutun AS "kareSutun", k.zemin_satir AS "kareSatir",
+            (SELECT count(*)::int FROM stok_bakiye b WHERE b.konum_id = k.id) AS "satirSayisi"
+       FROM stok_konum k
+      WHERE k.aktif AND (k.atolye_goz_id IS NOT NULL OR k.atolye_alan_id IS NOT NULL OR k.istasyon_id IS NOT NULL OR k.zemin_salon_id IS NOT NULL)
+      ORDER BY k.kod`)).map(({ kareSalonId, kareSutun, kareSatir, ...k }) => ({
+    ...k, kare: kareSalonId === null || kareSutun === null || kareSatir === null ? null : { salonId: kareSalonId, sutun: kareSutun, satir: kareSatir },
+  }));
+// 4604 D3: kare konumları (pasifler dahil); yolda teslimin hedefi de stoklu sayılır (haritaKonumlari ile aynı tanım).
+export const kareKonumlari = async (db: Db): Promise<KareKonumu[]> =>
+  (await db.sorgu<Omit<KareKonumu, 'x' | 'z'> & { x: string; z: string }>(
+    `SELECT k.id, k.kod, k.zemin_salon_id AS "salonId", k.zemin_sutun AS sutun, k.zemin_satir AS satir, k.zemin_x AS x, k.zemin_z AS z, k.aktif,
+            (SELECT count(*)::int FROM stok_bakiye b WHERE b.konum_id = k.id)
+            + (SELECT count(*)::int FROM stok_teslim t WHERE t.durum = 'yolda' AND t.hedef_konum_id = k.id) AS "satirSayisi"
+       FROM stok_konum k WHERE k.zemin_sutun IS NOT NULL ORDER BY k.id`)).map((k) => ({ ...k, x: Number(k.x), z: Number(k.z) }));
+export const kareKonumuBul = (db: Db, salonId: number, sutun: number, satir: number): Promise<{ id: number; aktif: boolean } | null> =>
+  db.tek('SELECT id, aktif FROM stok_konum WHERE zemin_salon_id = $1 AND zemin_sutun = $2 AND zemin_satir = $3', [salonId, sutun, satir]);
+export const kareKonumuAc = async (db: Db, k: { depoId: number; kod: string; salonId: number; sutun: number; satir: number; x: number; z: number }): Promise<number> =>
+  (await db.tek<{ id: number }>(`INSERT INTO stok_konum (depo_id, kod, tur, zemin_salon_id, zemin_sutun, zemin_satir, zemin_x, zemin_z)
+            VALUES ($1, $2, 'depo_zemini', $3, $4, $5, $6, $7) RETURNING id`, [k.depoId, k.kod, k.salonId, k.sutun, k.satir, k.x, k.z]))!.id;
+export const kareKonumuAktif = (db: Db, id: number): Promise<unknown[]> =>
+  db.sorgu('UPDATE stok_konum SET aktif = true, surum = surum + 1 WHERE id = $1 AND NOT aktif RETURNING id', [id]);
+export const kareMerkeziYaz = (db: Db, k: { id: number; x: number; z: number }): Promise<unknown[]> =>
+  db.sorgu('UPDATE stok_konum SET zemin_x = $2, zemin_z = $3, surum = surum + 1 WHERE id = $1 RETURNING id', [k.id, k.x, k.z]);
 export const haritaBagSayilari = async (db: Db): Promise<{ bolum: number; goz: number; alan: number }> =>
   (await db.tek<{ bolum: number; goz: number; alan: number }>(`SELECT (SELECT count(*)::int FROM stok_depo WHERE aktif AND atolye_salon_id IS NOT NULL) AS bolum,
      (SELECT count(*)::int FROM stok_konum WHERE aktif AND atolye_goz_id IS NOT NULL) AS goz,

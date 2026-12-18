@@ -804,6 +804,51 @@ export function deposuzBolumler(g: { gozler: readonly HaritaGozu[]; alanlar: rea
   return [...bolumler.values()].sort((x, y) => x.salonId - y.salonId);
 }
 
+// ---- 4604 D3 (kart S2 a): kare konumu ------------------------------------------------------------------------------------------
+// Rafa ya da stok alanına ait olmayan zemin karesi ilk kullanımda (etiketi basılınca) konum olur. Kimlik bölüm, sütun ve satırdır;
+// kod `<bölüm deposu>-<kare>` yalnız görünen metindir. Kare merkezi metre olarak saklanır: hücre boyu ya da bölüm ölçüsü değişince
+// kimliğin gösterdiği kare yerinden oynar; stoklu kare için bu kayıp yer demektir, harita kaydı durur.
+export interface KareKapsayan { tur: 'raf' | 'istasyon' | 'makine' | 'alan'; altTur: string; ad: string; kapsam: { sutun0: number; sutun1: number; satir0: number; satir1: number } }
+export interface KareBolumu { salonId: number; sutunSayisi: number; satirSayisi: number; hucreBoyu: number; nesneler: readonly KareKapsayan[] }
+export interface KareKonumu { id: number; kod: string; salonId: number | null; sutun: number; satir: number; x: number; z: number; aktif: boolean; satirSayisi: number }
+export interface KarePlani { durdur: string[]; kapat: number[]; merkez: { id: number; x: number; z: number }[] }
+
+const yuzde = (d: number) => Math.round(d * 100) / 100;
+export const kareMerkezi = (sutun: number, satir: number, hucreBoyu: number) => ({ x: yuzde((sutun + 0.5) * hucreBoyu), z: yuzde((satir + 0.5) * hucreBoyu) });
+// Karenin üstündeki raf ya da stok alanı (raf gözü ya da alan konumu olan yer); makine ve istasyon kareyi kapatmaz.
+export function kareyiKaplayan(b: Pick<KareBolumu, 'nesneler'>, sutun: number, satir: number): KareKapsayan | null {
+  return b.nesneler.find((n) => (n.tur === 'raf' || (n.tur === 'alan' && haritaAlaniMi(n.altTur)))
+    && sutun >= n.kapsam.sutun0 && sutun <= n.kapsam.sutun1 && satir >= n.kapsam.satir0 && satir <= n.kapsam.satir1) ?? null;
+}
+export function kareKoduOner(depoKod: string, kare: string, kullanilan: ReadonlySet<string>): string {
+  const taban = `${depoKod}-${kare}`;
+  if (!kullanilan.has(taban)) return taban;
+  for (let n = 2; ; n++) {
+    const kod = `${taban.slice(0, 20 - String(n).length - 1)}-${n}`;
+    if (!kullanilan.has(kod)) return kod;
+  }
+}
+// Harita kaydından sonra: stoklu kare kayarsa ya da üstüne raf veya stok alanı çizilirse durur (tek "Durdur", KURGU 5); boş kare konumu
+// kapanır (üstü kapandı ya da bölüm daraldı) ya da kimliğindeki kareye geçer (yeni merkez yazılır). Bölümü silinmiş konuma dokunulmaz.
+export function karePlani(konumlar: readonly KareKonumu[], bolumler: ReadonlyMap<number, KareBolumu>): KarePlani {
+  const plan: KarePlani = { durdur: [], kapat: [], merkez: [] };
+  for (const k of konumlar) {
+    const b = k.aktif && k.salonId !== null ? bolumler.get(k.salonId) : undefined;
+    if (!b) continue;
+    const disarida = k.sutun >= b.sutunSayisi || k.satir >= b.satirSayisi;
+    const kaydi = disarida || Math.floor(k.x / b.hucreBoyu + 1e-9) !== k.sutun || Math.floor(k.z / b.hucreBoyu + 1e-9) !== k.satir;
+    const kaplayan = disarida ? null : kareyiKaplayan(b, k.sutun, k.satir);
+    if (k.satirSayisi > 0) {
+      if (kaydi) plan.durdur.push(`${k.kod} (hücre boyu ya da bölüm ölçüsü değişti, kare yerinden oynuyor)`);
+      else if (kaplayan) plan.durdur.push(`${k.kod} (üstüne ${kaplayan.tur === 'raf' ? 'raf' : 'stok alanı'} çizildi: ${kaplayan.ad})`);
+      continue;
+    }
+    if (disarida || kaplayan) plan.kapat.push(k.id);
+    else if (kaydi) plan.merkez.push({ id: k.id, ...kareMerkezi(k.sutun, k.satir, b.hucreBoyu) });
+  }
+  return plan;
+}
+
 // DEP-62 (kart #1304): türü yalnız elle açılan konumda değişir. Haritaya bağlı konumun türü alanın türünden gelir; stoklu konumun
 // türü değişmez (kullanılabilir stok yalnız taşımayla değişsin); sabit konum (KABUL, URETIM) kendi türünde kalır.
 export function konumTurDegisimEngeli(k: { kod: string; tur: KonumTuru; haritaGozId: number | null; haritaAlanId: number | null; satirSayisi: number }, yeni: KonumTuru): string | null {

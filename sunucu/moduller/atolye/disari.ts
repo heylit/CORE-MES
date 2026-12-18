@@ -84,6 +84,11 @@ export async function bolumAdlari(db: Db): Promise<Map<number, string>> {
   return new Map((await sorgular.salonlariListele(db)).map((s) => [s.id, s.ad]));
 }
 
+// 4604 D3: stok kare konumu karenin metre merkezini saklar; hücre boyu değişince kayan kare buradan bulunur.
+export async function bolumHucreBoylari(db: Db): Promise<Map<number, number>> {
+  return new Map((await sorgular.salonlariListele(db)).map((s) => [s.id, Number(s.hucreBoyu)]));
+}
+
 export async function raflar(db: Db): Promise<Raf[]> {
   return (await sorgular.raflar(db, null)).map(({ id, salonId, kod, ad, tur, aktif }) => ({ id, salonId, kod, ad, tur, aktif }));
 }
