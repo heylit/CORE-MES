@@ -7,16 +7,18 @@ import { smartesYazariyla } from './smartes-kaynagi.ts';
 import { adimaSmartesBagla, smartesBagliAdimlar, smartesKaynakliEmirIdleri } from './sorgular.ts';
 
 // 4531 D3: SmartES'ten gelen grubun CORE emri. Emir olağan açılış komutundan geçer (numara, adımlar, yetki, açıldı olayı aynı); kaynak
-// 'smartes' ve SmartES numarası başlığa, her adımın SmartES satırı adıma bağlanır. adimSmartesIdleri adımların sırasıyla aynıdır.
+// 'smartes' ve SmartES numarası başlığa, her adımın SmartES satırı adıma bağlanır. adimSmartesIdleri adımların sırasıyla aynıdır; null
+// SmartES'te olmayan adımdır (4607 a: CORE'da sayılır, bağsız kalır).
 export async function smartesEmriAc(
-  db: Db, kullanici: Kullanici, g: UretimEmriGirdisi & { smartesNo: string }, adimSmartesIdleri: readonly number[],
+  db: Db, kullanici: Kullanici, g: UretimEmriGirdisi & { smartesNo: string }, adimSmartesIdleri: readonly (number | null)[],
 ): Promise<{ uretimEmriId: number; isEmriIdleri: number[] }> {
   if (adimSmartesIdleri.length !== g.isEmirleri.length) throw new Error('SmartES satırı ile adım sayısı eşit olmalı.');
   return smartesYazariyla(db, async () => {
     const acilan = await uretimEmriAc(db, kullanici, g);
     // Bağ yazılamazsa (Risk D3 notu 1) emir açılmamış sayılır: satır alındı olup bağsız kalmasın.
     for (const [i, isEmriId] of acilan.isEmriIdleri.entries()) {
-      if (!(await adimaSmartesBagla(db, isEmriId, adimSmartesIdleri[i]!))) throw cakisma('SmartES satırı adıma bağlanamadı.');
+      const smartesId = adimSmartesIdleri[i] ?? null;
+      if (smartesId !== null && !(await adimaSmartesBagla(db, isEmriId, smartesId))) throw cakisma('SmartES satırı adıma bağlanamadı.');
     }
     return { uretimEmriId: acilan.uretimEmriId, isEmriIdleri: acilan.isEmriIdleri };
   });

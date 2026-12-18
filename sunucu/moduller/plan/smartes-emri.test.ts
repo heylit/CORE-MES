@@ -50,7 +50,7 @@ describe('plan (gerçek PostgreSQL): 4531 D3 SmartES emri canlıya almada yazıl
     assert.ok((await planOku()).yerlesimler.some((y) => y.isEmriId === smartes), 'SmartES emri canlı planda yerinde');
   });
 
-  test('rotadan SmartES emri: kart kullanımda değilse açılmaz; yalnız SmartES satırı olan adımlar emre girer', async () => {
+  test('rotadan SmartES emri: kart kullanımda değilse açılmaz; rotanın bütün adımları emre girer, SmartES satırı olmayan adım bağsız kalır (4607 a)', async () => {
     const { istasyonA, yoneticiId } = durum();
     const adim = () => yeniAdim({ kaynak: { tur: 'istasyon', id: istasyonA } });
     const urun = await mamulAc();
@@ -58,8 +58,9 @@ describe('plan (gerçek PostgreSQL): 4531 D3 SmartES emri canlıya almada yazıl
     const ac = (smartesNo: string, adimlar: { opNo: number; smartesId: number }[]) => vt().tx(async (db) =>
       smartesEmriAc(db, (await kullaniciYukle(db, yoneticiId))!, { malzemeId: urun, adet: 2, teslim: null, smartesNo, adimlar }));
     const { isEmriIdleri } = await ac('ORN-PT2', [{ opNo: 10, smartesId: 4_531_011 }, { opNo: 30, smartesId: 4_531_013 }]);
-    const oplar = await durum().ortam!.sahip.sorgu<{ op: number }>('SELECT op_no AS op FROM uretim_emirleri_is_emri WHERE id = ANY($1) ORDER BY sira', [isEmriIdleri]);
-    assert.deepEqual(oplar.map((x) => x.op), [10, 30]);
+    const oplar = await durum().ortam!.sahip.sorgu<{ op: number; smartes: string | null }>(
+      'SELECT op_no AS op, smartes_id::text AS smartes FROM uretim_emirleri_is_emri WHERE id = ANY($1) ORDER BY sira', [isEmriIdleri]);
+    assert.deepEqual(oplar.map((x) => [x.op, x.smartes]), [[10, '4531011'], [20, null], [30, '4531013']]);
     await durum().ortam!.sahip.sorgu("UPDATE malzeme_katalog_karti SET onay_durumu = 'pasif' WHERE no = $1", [urun]);
     await assert.rejects(ac('ORN-PT3', [{ opNo: 10, smartesId: 4_531_021 }]), /Kart kullanımda değil/);
     assert.equal((await durum().ortam!.sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM uretim_emri WHERE smartes_no = 'ORN-PT3'"))!.n, 0);

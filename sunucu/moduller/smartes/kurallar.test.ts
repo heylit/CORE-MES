@@ -980,8 +980,8 @@ describe('4531 D3: aynadan CORE emri eşleştirmesi', () => {
       { opNo: 40, operasyonTipiId: 1, sira: 4, sayimsiz: true }];
     const grup = [satir(1, 'TRX10'), satir(2, 'TRX20'), satir(3, 'TRX30')];
     const o = ortam({ rota: () => rota });
-    // Kuralla: TRX30 üçüncü torna adımı bulamaz; freze adımı satırsız kaldığı için iş emri rotanın bir kısmıdır (4584).
-    assert.deepEqual(eksikleri(alimKarari(grup, o)), { 1: ['parca-is-emri'], 2: ['parca-is-emri'], 3: ['rota-adimi', 'parca-is-emri'] });
+    // Kuralla: TRX30 üçüncü torna adımı bulamaz; torna adımları kapsanmış, satırsız freze tipi kapsam dışı (4607 a: tip bazlı).
+    assert.deepEqual(eksikleri(alimKarari(grup, o)), { 1: [], 2: [], 3: ['rota-adimi'] });
     // TRX20 freze adımına elle: TRX30 kalan tornaya düşer, emir açılır.
     const k = alimKarari(grup, ortam({ rota: () => rota, elle: new Map([[2, 20]]) }));
     assert.equal(k.tur, 'ac');
@@ -1022,6 +1022,23 @@ describe('4531 D3: aynadan CORE emri eşleştirmesi', () => {
     // Tek iş emrindeki TRX10, TRX20, FRZ10 bütün sayılan adımları taşır: açılır (fason 40 beklenmez).
     const tam = alimKarari([satir(1, 'TRX10'), satir(2, 'TRX20'), satir(3, 'FRZ10')], ortam({ rota: () => rota }));
     assert.equal(tam.tur, 'ac');
+  });
+
+  // 4607 a (belge kabulü): kapsam tip bazlı. Grupta satırı olan tipin sayılan her adımı kapsanmalı; satırı olmayan tip (tesviye, muayene,
+  // sevk) kapsam dışıdır, emirde CORE adımı olarak açılır.
+  test('4607: 4 torna + 2 freze satırı, rotada ayrıca CNC dışı adımlar: emir açılır; yalnız TRX20 gelen iş parca-is-emri kalır', () => {
+    const rota = [[10, 1], [20, 1], [30, 3], [40, 1], [50, 1], [60, 2], [70, 2], [80, 4], [90, 5]]
+      .map(([opNo, operasyonTipiId], i) => ({ opNo: opNo!, operasyonTipiId: operasyonTipiId!, sira: i + 1, ...(opNo === 90 ? { sayimsiz: true } : {}) }));
+    const grup = [satir(1, 'TRX10'), satir(2, 'TRX20'), satir(3, 'TRX30'), satir(4, 'TRX40'), satir(5, 'FRZ10'), satir(6, 'FRZ20')];
+    const k = alimKarari(grup, ortam({ rota: () => rota }));
+    assert.equal(k.tur, 'ac', JSON.stringify(k.tur === 'bekle' ? Object.fromEntries(k.eksikler) : k));
+    assert.deepEqual(k.tur === 'ac' ? [...k.adimlar].sort((a, b) => a.smartesId - b.smartesId).map((a) => a.opNo) : [], [10, 20, 40, 50, 60, 70]);
+    // Grupta freze satırı yokken freze tipi kapsam dışı: torna satırları bütün tornaları taşıyorsa açılır.
+    assert.equal(alimKarari(grup.slice(0, 4), ortam({ rota: () => rota })).tur, 'ac');
+    // Bir torna adımı eksikse (yalnız 3 torna satırı) tip kapsanmamıştır.
+    assert.deepEqual(eksikleri(alimKarari(grup.slice(0, 3), ortam({ rota: () => rota }))), { 1: ['parca-is-emri'], 2: ['parca-is-emri'], 3: ['parca-is-emri'] });
+    const ikiTorna = [{ opNo: 10, operasyonTipiId: 1, sira: 1 }, { opNo: 20, operasyonTipiId: 1, sira: 2 }];
+    assert.deepEqual(eksikleri(alimKarari([satir(1, 'TRX20')], ortam({ rota: () => ikiTorna }))), { 1: ['parca-is-emri'] });
   });
 });
 

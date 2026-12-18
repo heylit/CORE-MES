@@ -2587,9 +2587,11 @@ export function alimKarari(grup: readonly AlimSatiri[], o: AlimOrtami): AlimKara
         else adimlar.push({ smartesId: s.smartesId, opNo: adim.opNo });
       }
       // 4584: rotanın yalnız bir kısmını taşıyan iş emri (yalnız TRN20 gibi) kendiliğinden bağlanırsa tipin ilk adımına düşer (TRN10):
-      // yanlış adıma sayım yazılır. Sayılan her rota adımı bir satıra düşmüyorsa beklenir; kişi CORE'a al penceresinde elle bağlar.
+      // yanlış adıma sayım yazılır. Kişi CORE'a al penceresinde elle bağlar. 4607 a: denetim tip bazlıdır: grupta satırı olan tipin sayılan
+      // her adımı bir satıra düşmeli; satırı olmayan tipin adımları (tesviye, muayene, sevk) emirde CORE adımı olarak açılır, kapsam dışıdır.
       const kapsanan = new Set(adimlar.map((a) => a.opNo));
-      if ((o.elle === undefined || o.elle.size === 0) && rota.some((a) => a.sayimsiz !== true && !kapsanan.has(a.opNo))) {
+      const satirliTipler = new Set([...tipler.values()].map((t) => t.tip));
+      if ((o.elle === undefined || o.elle.size === 0) && rota.some((a) => a.sayimsiz !== true && satirliTipler.has(a.operasyonTipiId) && !kapsanan.has(a.opNo))) {
         for (const s of satirlar) ekle(s, 'parca-is-emri');
       }
     }

@@ -10,7 +10,7 @@ import { emirBaslat, emirOnceligiYaz, emirPlanBilgisiYaz, emirSayim } from './di
 import { elleHareketGir } from './elle-hareket.ts';
 import { gecmisGir } from './gecmis-giris.ts';
 import { SMARTES_EMRI_ILETISI, smartesYazariyla } from './smartes-kaynagi.ts';
-import { smartesKilitliMi } from './sorgular.ts';
+import { adimaSmartesBagla, smartesKilitliMi } from './sorgular.ts';
 
 const KILIT = /uretim_emri_smartes_salt_okunur|SmartES/;
 
@@ -236,6 +236,21 @@ describe('uretim-emirleri SmartES kaynağı kilidi (4531 D3a, gerçek PostgreSQL
     const { id: emir, smartes } = await karmaEmri(false);
     await vt().tx((db) => smartesYazariyla(db, () => db.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'iptal', baslama = now(), bitis = now() WHERE id = $1", [smartes])));
     await vt().sorgu('INSERT INTO uretim_emirleri_kapanis (uretim_emri_id) VALUES ($1)', [emir]);
+  });
+
+  test('4607: CORE\'da başlamış ya da sayım almış bağsız adım SmartES satırına bağlanmaz (çift sayım); dokunulmamış bağsız adım bağlanır', async () => {
+    const { id, core } = await karmaEmri(true);
+    const bagla = (adim: number) => vt().tx((db) => smartesYazariyla(db, () => adimaSmartesBagla(db, adim, Math.floor(Math.random() * 1e12))));
+    await vt().sorgu("INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, is_emri_id) VALUES ($1, $2, $3, 'saglam', 1, $4)", [id, kisi, ist, core]);
+    assert.equal(await bagla(core), false, 'sayım almış');
+    const baslamis = await karmaEmri(true);
+    await vt().sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = now() WHERE id = $1", [baslamis.core]);
+    assert.equal(await bagla(baslamis.core), false, 'başlamış');
+    const kayitli = await karmaEmri(true);
+    await vt().sorgu("INSERT INTO uretim_kaydi (emir_id, kisi_id, istasyon_id, olay, is_emri_id) VALUES ($1, $2, $3, 'baslat', $4)", [kayitli.id, kisi, ist, kayitli.core]);
+    assert.equal(await bagla(kayitli.core), false, 'yalnız üretim kaydı almış (durum bekliyor)');
+    const temiz = await karmaEmri(true);
+    assert.equal(await bagla(temiz.core), true, 'dokunulmamış');
   });
 
   test('elle hareket ve geçmiş giriş SmartES emrinde nedeniyle 409 döner; hareket ve sayım yazılmaz', async () => {

@@ -10,9 +10,10 @@ import type { AdimGirdisi, KomutCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { smartesBaglari } from '../../kablolama/smartes.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
-import { yoneticiOlustur } from '../kisiler/disari.ts';
+import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
 import { smartesHareketi, smartesSayimi } from '../uretim-emirleri/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { smartesEmriAc } from '../rota/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
 import { sahteSmartesAc } from './sahte-smartes.ts';
@@ -187,9 +188,9 @@ describe('SmartES iş emri alımı (4531 D3, gerçek PostgreSQL)', () => {
     const sonuc = await alimTuru(o().vt, ortami());
     assert.equal(sonuc.tur === 'islendi' && sonuc.acilan, 0);
     assert.deepEqual((await satir(yok))?.eksikler, ['kart-yok']);
-    assert.deepEqual((await satir(tipsiz))?.eksikler, ['operasyon-tipi', 'parca-is-emri']);
-    // Freze adımı (20) satırsız: iş emri rotanın bir kısmıdır (4584).
-    assert.deepEqual(await Promise.all(fazla.map(async (id) => (await satir(id))?.eksikler)), [['parca-is-emri'], ['parca-is-emri'], ['rota-adimi', 'parca-is-emri']]);
+    // 4607 a: kapsam tip bazlı; tipi bulunmayan satır kapsamı açmaz, satırsız freze tipi (20) kapsam dışıdır (CORE adımı olarak açılır).
+    assert.deepEqual((await satir(tipsiz))?.eksikler, ['operasyon-tipi']);
+    assert.deepEqual(await Promise.all(fazla.map(async (id) => (await satir(id))?.eksikler)), [[], [], ['rota-adimi']]);
     assert.deepEqual(await satir(bitmis), { durum: 'kapandi', eksikler: [] });
     assert.ok((await satir(adsiz))?.eksikler.includes('kart-ad'));
   });
@@ -207,10 +208,10 @@ describe('SmartES iş emri alımı (4531 D3, gerçek PostgreSQL)', () => {
     assert.equal(grup('ORN-T5'), undefined, 'kapanmış eski iş sekmede yok');
     assert.deepEqual(grup('ORN-T2')?.eksikler, ['kart-yok']);
     assert.deepEqual((await satir(Number(t2)))?.eksikler, [], 'okuma aynaya yazmaz');
-    assert.deepEqual(grup('ORN-T3')?.eksikler, ['operasyon-tipi', 'parca-is-emri']);
+    assert.deepEqual(grup('ORN-T3')?.eksikler, ['operasyon-tipi']);
     const t4 = grup('ORN-T4')!;
     assert.deepEqual(t4.satirlar.map((x) => [x.operasyon, x.opNo !== null, x.eksikler]),
-      [['TRX10', true, ['parca-is-emri']], ['TRX20', true, ['parca-is-emri']], ['TRX30', false, ['rota-adimi', 'parca-is-emri']]]);
+      [['TRX10', true, []], ['TRX20', true, []], ['TRX30', false, ['rota-adimi']]]);
     assert.equal(t4.rota?.length, 3);
     assert.equal(v.toplam, v.gruplar.length);
     await ayar('smartes.is-emri-senkronu', false);
@@ -523,15 +524,15 @@ describe('SmartES iş emri alımı (4531 D3, gerçek PostgreSQL)', () => {
     assert.ok(!sahte.cagrilar.some((x) => x.metot === 'WorkOrdersCreateUpdate'));
   });
 
-  test('4584: rotanın bir kısmını taşıyan iş emri turda açılmaz (parca-is-emri); elle bağla yalnız SmartES satırı olan adımlarla açılır', async () => {
+  test('4584: rotanın bir kısmını taşıyan iş emri turda açılmaz (parca-is-emri); elle bağla emri bütün adımlarla, yalnız satırlı adımlar bağlı açar (4607 a)', async () => {
     const a = await aynaya({ takip: 'ORN-T8', stok: 'ORN-SK-1', op: 'TRX10' });
     const b = await aynaya({ takip: 'ORN-T8', stok: 'ORN-SK-1', op: 'ORNFB10' });
     assert.equal(await acilanSayisi(), 0);
     assert.deepEqual((await satir(a))?.eksikler, ['parca-is-emri']);
     await tamam(c.yazan, 'POST', '/smartes/eksik-emirler/ORN-T8/al', { elle: [{ smartesId: a, opNo: 10 }, { smartesId: b, opNo: 20 }] });
-    const adimlar = await o().sahip.sorgu<{ tip: number }>(
-      "SELECT i.operasyon_tipi_id AS tip FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id WHERE e.smartes_no = 'ORN-T8' ORDER BY i.sira");
-    assert.deepEqual(adimlar.map((x) => x.tip), [tip.a, tip.b]);
+    const adimlar = await o().sahip.sorgu<{ tip: number; bag: string | null }>(
+      "SELECT i.operasyon_tipi_id AS tip, i.smartes_id::text AS bag FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id WHERE e.smartes_no = 'ORN-T8' ORDER BY i.sira");
+    assert.deepEqual(adimlar.map((x) => [x.tip, x.bag]), [[tip.a, String(a)], [tip.b, String(b)], [tip.a, null]]);
   });
 
   test('kartın SmartES\'e gitmemiş açık CORE emri grubu bekletir; emir SmartES\'e gitmişse (aynı iş orada) grup açılır', async () => {
@@ -703,6 +704,29 @@ describe('SmartES iş emri alımı (4531 D3, gerçek PostgreSQL)', () => {
     assert.equal((await tabanSayimlari('ORN-T20')).length, 3);
     assert.equal((await devirler('ORN-T20')).length, 2);
     assert.deepEqual(await yazilan([a10, b10, a20]), [10, 6, 2]);
+  });
+
+  // 4607 a (Risk D2b notu 2): yalnız freze satırı gelen grupta torna adımları CORE'da sayılır. İlk torna adımının tabanı freze adımından
+  // türer; son adım CORE adımı olduğundan tabanı yazılmaz ama freze adımını açılıştan önce geçmiş parça devir olarak stoğa girer (CORE
+  // son adımı bu parçayı tüketir). İkinci tur ne sayımı ne devri yineler.
+  test('4607: son adım CORE adımıysa öncülünü açılıştan önce geçmiş parça bir kez devir olarak girer; türetilmiş taban yinelenmez', async () => {
+    const b10 = await aynaya({ takip: 'ORN-T4607', stok: 'ORN-SK-1', op: 'ORNFB10', adet: 20 });
+    await tabanVer(b10, 6);
+    assert.equal(await acilanSayisi(), 1);
+    const adimlar = await emirAdimlari('ORN-T4607');
+    assert.equal(adimlar.length, 3);
+    assert.deepEqual((await tabanSayimlari('ORN-T4607')).map((x) => [x.adim, x.adet]), [[adimlar[0]!.id, 6], [adimlar[1]!.id, 6]]);
+    assert.deepEqual((await devirler('ORN-T4607')).map((x) => [x.miktar, x.malzeme]), [[6, hammadde]]);
+    await alimTuru(o().vt, ortami());
+    assert.equal((await tabanSayimlari('ORN-T4607')).length, 2);
+    assert.equal((await devirler('ORN-T4607')).length, 1);
+  });
+
+  test('4607: rotada olmayan opNo ile SmartES emri açılmaz (karar ile açılış arasında rota değişirse)', async () => {
+    const kullanici = (await kullaniciYukle(o().vt, yoneticiId))!;
+    await assert.rejects(o().vt.tx((db) => smartesEmriAc(db, kullanici, { malzemeId: kart, adet: 5, teslim: null, smartesNo: 'ORN-T4607R', adimlar: [{ opNo: 999, smartesId: 1 }] })),
+      /rota adımı bulunamadı/);
+    assert.equal(await emirSayisi('ORN-T4607R'), 0);
   });
 
   test('4531 D3c2: taban 0 sayım ve devir yazmaz; öncül tabanı küçükse devir yok; D3c2\'den önce açılmış emrin tabanı sonraki turda bir kez tamamlanır', async () => {

@@ -35,6 +35,27 @@ export async function smartesTabaniYaz(db: Db, kisiId: number, emirId: number, t
   return smartesYazariyla(db, async () => {
     const adimlar = (await s.isEmirleriGetir(db, [emirId])).sort((a, b) => a.sira - b.sira);
     const taban = new Map(tabanlar.map((t) => [t.isEmriId, t]));
+    // 4607 a: SmartES satırı olmayan adımın (CORE'da sayılır) tabanı türetilir: sonraki SmartES adımına geçen parça bu adımı geçmiştir,
+    // taban = bu çağrıdaki sonraki SmartES adımlarının en büyük tabanı. Sonrasında SmartES adımı hiç yoksa (son adımlar CORE) taban 0'dır
+    // (canlı sayımla ilerler, sayım yazılmaz) ama öncülün devri hesaplanır: açılıştan önce öncülü geçmiş parçalar CORE adımında tüketilir
+    // (Risk D2b notu 2); devir öncülün tabanı yazılırken bir kez yapılır. Yalnız geçmiş sayım ve devir içindir; adım bitmiş sayılmaz.
+    // Tabanı zaten yazılmış adıma ikinci kez yazılmaz (Risk D2b notu 1).
+    const bagsiz = await s.bagsizAdimlar(db, emirId);
+    for (const [i, a] of adimlar.entries()) {
+      const gecmisVar = bagsiz.get(a.id);
+      if (taban.has(a.id) || gecmisVar === undefined) continue;
+      const sonra = adimlar.slice(i + 1);
+      if (sonra.every((x) => bagsiz.has(x.id))) {
+        const onc = adimlar.slice(0, i).filter((x) => x.kontrolDisi !== true).at(-1);
+        const oncYaz = onc !== undefined && taban.get(onc.id)?.yaz === true;
+        taban.set(a.id, { isEmriId: a.id, taban: 0, yaz: oncYaz, bitmis: false, baslama: '', bitis: '' });
+        continue;
+      }
+      const sonrakiler = sonra.flatMap((x) => { const t = tabanlar.find((y) => y.isEmriId === x.id); return t === undefined ? [] : [t]; });
+      if (sonrakiler.length === 0) continue;
+      const enBuyuk = Math.max(...sonrakiler.map((t) => t.taban));
+      taban.set(a.id, { isEmriId: a.id, taban: enBuyuk, yaz: !gecmisVar && sonrakiler.some((t) => t.yaz), bitmis: false, baslama: '', bitis: '' });
+    }
     const sonId = adimlar.at(-1)?.id;
     const devirsiz: number[] = [];
     let yazildi = false;
