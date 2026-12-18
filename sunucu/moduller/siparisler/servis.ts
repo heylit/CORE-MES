@@ -553,6 +553,8 @@ export interface SiparisSatiriOzeti {
   teslimTakvimi: { id: number; sira: number; adet: string; termin: string }[];
   // 3429-3 F: yalnız "uret" kalemi emir açar.
   karsilama: KarsilamaYolu;
+  // 4612 a: kalemin projesi; elle açılan emir başka projedeyse uretim-emirleri uyarır (Risk D3 not 2).
+  projeId: number | null;
 }
 
 // kisiAdlari kalıbı: satırlar ve başlıklar birer sorgu; boş dizide sorgu yok; olmayan kimlik haritada yok.
@@ -569,6 +571,7 @@ async function satirOzetleri(db: Db, kalemler: KalemSatiri[]): Promise<SiparisSa
       terminElle: k.termin !== null, partiler: (partiler.get(k.id) ?? []).map((p) => ({ id: p.id, emirTuru: p.emir_turu, adet: p.adet, rotaId: p.rota_id })),
       teslimTakvimi: takvimCevabi(takvimler.get(k.id)),
       karsilama: k.karsilama,
+      projeId: k.proje_id,
     }];
   });
 }
