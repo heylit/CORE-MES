@@ -859,6 +859,8 @@ export async function adimliAyrinti(db: Db, id: number): Promise<AdimliEmirAyrin
   const eksikler = await adimEksikHaritasi(db, id, kendi);
   const gecmis = await gecmisRozetleri(db, id);
   const smartesAdimlari = await smartesSahibiAdimlar(db, kendi.filter((i) => i.durum === 'bekliyor' && !fasonMu(i)));
+  // 4607 a: SmartES emrinde SmartES satırına bağlı olmayan adımlar CORE'da sayılır; CORE emrinde hepsi CORE'dur.
+  const bagsiz = e.acilisKaynagi === 'smartes' ? await s.bagsizAdimlar(db, id) : null;
   const simdi = Date.now();
   const beklemeBitisiOf = (i: IsEmriSatiri): string | null => {
     const b = i.durum === 'bekliyor' ? beklemeBitisi(kendi, i) : null;
@@ -913,6 +915,7 @@ export async function adimliAyrinti(db: Db, id: number): Promise<AdimliEmirAyrin
       dal: dalOf(i.id),
       eksikAltParcalar: eksikAltParcalar(i),
       smartesSahibi: smartesAdimlari.has(i.id),
+      smartesBagli: bagsiz !== null && !bagsiz.has(i.id),
       gecmisGiris: gecmis.get(i.id) ?? null,
     };
   });
