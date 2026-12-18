@@ -136,7 +136,9 @@ describe('stok bölüm deposu ve Logo ambarı (gerçek PostgreSQL)', () => {
     // Yalnız alanı olan bölümün kodu harita alanında yoktur: BOLUM<no>.
     assert.deepEqual(await depoKodu(b), { kod: `BOLUM${b}`, aktif: true });
     assert.deepEqual(await depoKodu(c), { kod: 'TDC', aktif: true });
-    assert.equal(await konumSayisi(), once + 5, 'A: iki göz ve kabul; B: depo zemini; C: göz');
+    // 4604 D4: A'nın kabul alanına yeni konum açılmaz, sabit KABUL ona bağlanır.
+    assert.equal(await konumSayisi(), once + 4, 'A: iki göz; B: depo zemini; C: göz');
+    assert.deepEqual(await o().vt.tek("SELECT a.salon_id AS \"salonId\", d.kod AS depo FROM stok_konum k JOIN atolye_alan a ON a.id = k.atolye_alan_id JOIN stok_depo d ON d.id = k.depo_id WHERE k.kod = 'KABUL'"), { salonId: a, depo: 'TDA' });
     assert.equal(await konumDeposu(b, 'fason'), `BOLUM${b}`);
     assert.equal(await konumDeposu(a, 'yuruyus_yolu'), undefined, 'yürüyüş yolu konum olmaz');
     assert.equal((await iste<HaritaOzetiCevabi>('depo', 'GET', '/stok/harita-ozeti')).govde.deposuzYer, 0);
