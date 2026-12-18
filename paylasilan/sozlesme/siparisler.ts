@@ -81,6 +81,9 @@ export const siparisSatiriGovdesi = z.object({
   // 3996 a: tanımlı sipariş birimi seçildiyse miktar ve birim fiyat o birimdedir; sunucu kartın birimine çevirir (partiler kartın
   // birimindedir). Boşsa miktar ve fiyat kartın birimindedir (bugünkü davranış).
   siparisBirimiId: z.number().int().positive().max(2147483647).nullable().optional(),
+  // 4612 a: kalemin projesi; boşsa siparişin projesi. ayriProje kaleme ayrı yeni müşteri projesi açar. Emre bağlı kalemde değişmez.
+  projeId: z.number().int().positive().max(2147483647).nullable().optional(),
+  ayriProje: z.boolean().optional(),
 });
 
 const siparisAlanlari = {
@@ -97,6 +100,9 @@ const siparisAlanlari = {
   cezaOraniGun: cezaOraniSemasi.nullish().transform((v) => v ?? null),
   cezaTavaniOrani: cezaTavaniSemasi.nullish().transform((v) => v ?? null),
   odemeVadesiGun: odemeVadesiSemasi.nullish().transform((v) => v ?? null),
+  // 4612 a: siparişin projesi; seçilmezse müşteri projesi kendiliğinden açılır (tekliften dönüşte teklifin projesi sürer).
+  projeId: z.number().int().positive().max(2147483647).nullable().optional(),
+  projeAdi: istege(200).optional(),
   satirlar: z.array(siparisSatiriGovdesi).min(1, 'Siparişte en az bir satır olmalı.').max(SATIR_EN_COK, `Siparişte en çok ${SATIR_EN_COK} satır olabilir.`),
 };
 
@@ -157,6 +163,8 @@ export const kalemRevizyonuSemasi = z.object({
   yururluktekiEtiketi: z.string().nullable(),
 });
 export type KalemRevizyonu = z.output<typeof kalemRevizyonuSemasi>;
+// 4612 a: satış belgesinde (teklif, sipariş) başlığın ve kalemin projesi.
+export const satisProjesiOzetiSemasi = z.object({ id: z.number().int(), kod: z.string(), ad: z.string() });
 export const siparisSatiriSemasi = z.object({
   id: z.number().int(),
   sira: z.number().int(),
@@ -191,6 +199,8 @@ export const siparisSatiriSemasi = z.object({
   }).nullable().default(null),
   // 4515 (2 a): Logo'dan alınmış kartın onay uyarısı ("Kart onay bekliyor" ya da reddedildi); kart aktifse null. Alanı taşımayan eski sabit cevaplar uyarısızdır; sunucu her zaman yazar.
   kartUyarisi: z.string().nullable().optional(),
+  // 4612 a: kalemin projesi. Alanı taşımayan eski sabit cevaplar projesizdir; sunucu her zaman yazar.
+  proje: satisProjesiOzetiSemasi.nullable().optional(),
 });
 
 export const siparisSemasi = z.object({
@@ -227,6 +237,8 @@ export const siparisSemasi = z.object({
   // 3455-3: Excel'den toplu yüklendi; 3455-logo c: Logo'daki kaydına elle bağlanacak (gönderim değil). İsteğe bağlı: sunucu her zaman yazar.
   topluYukleme: z.boolean().optional(),
   logoBaglanacak: z.boolean().optional(),
+  // 4612 a: siparişin (başlık) projesi; isteğe bağlı: sunucu her zaman yazar.
+  proje: satisProjesiOzetiSemasi.nullable().optional(),
 });
 
 export const siparisAyrintiSemasi = siparisSemasi.extend({ satirlar: z.array(siparisSatiriSemasi) });
@@ -412,7 +424,7 @@ export const teklifProjeGovdesi = z.object({
   satirlar: z.array(z.object({ satirId: z.number().int().positive(), projeId: z.number().int().positive() })).max(SATIR_EN_COK),
 });
 export type TeklifProjeVerisi = z.output<typeof teklifProjeGovdesi>;
-export const teklifProjeSecenegiSemasi = z.object({ id: z.number().int(), kod: z.string(), ad: z.string() });
+export const teklifProjeSecenegiSemasi = satisProjesiOzetiSemasi;
 export type TeklifProjeSecenegi = z.output<typeof teklifProjeSecenegiSemasi>;
 export const teklifProjeSecenekleriSorgusu = z.object({ firmaId: z.coerce.number<number>().int().positive().max(2147483647) });
 export const teklifProjeSecenekleriCevabi = z.object({ projeler: z.array(teklifProjeSecenegiSemasi) });

@@ -40,6 +40,16 @@ interface Degerler {
 const metin = (d: string | null): string => d ?? '';
 const bosYap = (m: string): string | null => (m.trim() === '' ? null : m.trim());
 
+// 4612 a (Risk D1 notu 1): kısaltma değişince açılmış projeler eski önekte kalır; değişiklik geçer, uyarı alanın altında görünür.
+function kisaltmaIpucu(kayitli: string | null, yeni: boolean, girilen: string): string {
+  if (yeni) return 'Proje kodunun öneki (26-ASE-001). Boş bırakılırsa addan verilir.';
+  const g = girilen.trim();
+  if (kayitli !== null && g !== '' && g !== kayitli) {
+    return `Kısaltma değişiyor: açılmış projeler ${kayitli} önekiyle kalır, yeni projeler ${g} önekiyle açılır.`;
+  }
+  return 'Proje kodunun öneki; değişince açılmış proje kodları değişmez.';
+}
+
 function ilkDegerler(firma: Firma | null, varsayilanTur: FirmaTuru, varsayilanFason: boolean): Degerler {
   return {
     kod: metin(firma?.kod ?? null),
@@ -208,7 +218,7 @@ export function FirmaFormu({ firma, varsayilanTur = 'musteri', varsayilanFason =
           etiket="Kısaltma"
           autoComplete="off"
           maxLength={5}
-          ipucu={firma === null ? 'Proje kodunun öneki (26-ASE-001). Boş bırakılırsa addan verilir.' : 'Proje kodunun öneki; değişince açılmış proje kodları değişmez.'}
+          ipucu={kisaltmaIpucu(firma?.kisaltma ?? null, firma === null, d.kisaltma)}
           {...form.alan('kisaltma')}
           onChange={(o) => { form.degistir({ kisaltma: o.target.value.toLocaleUpperCase('tr').replaceAll('İ', 'I') }); }}
         />

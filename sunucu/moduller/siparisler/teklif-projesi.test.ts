@@ -285,4 +285,20 @@ describe('siparisler teklif projesi (gerçek PostgreSQL, gerçek giriş)', () =>
     assert.equal((await sonuc())?.metin, 'Teklif iptal');
     assert.equal((await proje(t.proje!.id)).durum, 'aktif', 'proje kendiliğinden iptal olmaz');
   });
+
+  test('D3c Arşivden çıkar: silinen tekliften arşive giden proje sürümüyle geri alınır; arşivde olmayan 422, eski sürüm 409, yetkisiz istek okunmaz', async () => {
+    const t = await teklifAc();
+    const p = t.proje!.id;
+    const c = await gonder(`/siparisler/teklifler/${t.id}/sil`, { surum: t.surum });
+    assert.equal(c.statusCode, 200, c.body);
+    const arsivde = await proje(p);
+    assert.equal(arsivde.arsiv, true);
+    assert.equal((await gonder(`/projeler/${p}/arsivden-cikar`, { surum: arsivde.surum + 5 })).statusCode, 409);
+    const geri = await gonder(`/projeler/${p}/arsivden-cikar`, { surum: arsivde.surum });
+    assert.equal(geri.statusCode, 200, geri.body);
+    assert.deepEqual([geri.json<Proje>().arsiv, geri.json<Proje>().surum > arsivde.surum], [false, true]);
+    const tekrar = await gonder(`/projeler/${p}/arsivden-cikar`, { surum: geri.json<Proje>().surum });
+    assert.deepEqual([tekrar.statusCode, tekrar.json().mesaj], [422, 'Proje arşivde değil.']);
+    assert.equal((await gonder('/projeler/999999/arsivden-cikar', { surum: 1 })).statusCode, 404);
+  });
 });

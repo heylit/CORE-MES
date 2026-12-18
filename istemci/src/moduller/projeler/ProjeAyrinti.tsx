@@ -18,6 +18,7 @@ import { StatuGecmisi } from './StatuGecmisi.tsx';
 import { StatuCipi, StatuPenceresi } from './StatuPenceresi.tsx';
 import { EMIR_OKUMA_ISLEMLERI, ProjeEmirleri } from './ProjeEmirleri.tsx';
 import { ProjeFormu } from './ProjeFormu.tsx';
+import { ProjeArsivdenCikar } from './ProjeArsivdenCikar.tsx';
 import { ProjeIptal } from './ProjeIptal.tsx';
 import { ProjeLogoSatiri } from './ProjeLogoSatiri.tsx';
 import { BitisBagi, ProjeKalemleri } from './ProjeKalemleri.tsx';
@@ -80,6 +81,7 @@ export function ProjeAyrinti() {
         <Dugme simge="back" onClick={() => { void yonlendir('/projeler'); }}>Projeler</Dugme>
         <h1 className="tc-prj-baslik">{p.kod} · {p.ad}</h1>
         <Rozet ton={DURUM_TONU[p.durum]}>{DURUM_METNI[p.durum]}</Rozet>
+        {p.arsiv && <Rozet ton="uyari">Arşivde</Rozet>}
         {p.kademe != null && <KademeRozeti kademe={p.kademe} />}
         <LogoRozeti bilgi={logo.durum(p.id)} hata={logo.hata} baslik /><LogoBagi tur="proje" id={p.id} bilgi={logo.durum(p.id)} />
         <StatuCipi statu={y?.statu ?? p.statu} {...(statuYazabilir && y ? { tikla: () => { statuAcikYaz(true); } } : {})} />
@@ -90,6 +92,7 @@ export function ProjeAyrinti() {
             {y ? `Görevler (${String(y.gorevler.length)})` : 'Görevler'}
           </Dugme>
           {apqpYazar && apqp.data?.apqp === null && p.durum === 'aktif' && <Dugme simge="clipboard-check" onClick={() => { apqpAcikYaz(true); }}>APQP aç</Dugme>}
+          {yazabilir && p.arsiv && <ProjeArsivdenCikar proje={p} />}
           {yazabilir && <Dugme simge="edit" onClick={() => { duzenleYaz(true); }}>Düzenle</Dugme>}
           {yazabilir && p.durum === 'aktif' && <ProjeIptal proje={p} />}
         </div>

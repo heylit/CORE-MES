@@ -47,6 +47,9 @@ describe('projeler kuralları (saf)', () => {
       ['Teklif hazırlanıyor', 'Teklif verildi', 'Revizyon istendi', 'Teklif kabul edildi', 'Teklif reddedildi', 'Siparişe döndü']);
     assert.equal(t('red', true), 'Teklif iptal');
     assert.equal(t('siparis', true), 'Siparişe döndü');
+    // D3c: siparişe dönmüş teklifte bütün siparişler iptalse sonuç siparişin numarasıyla "Sipariş iptal".
+    assert.deepEqual(teklifSonucu({ teklifNo: 'TK-1', durum: 'siparis', arsivde: false, iptalSiparisNo: 'SS-9' }), { metin: 'Sipariş iptal', teklifNo: 'SS-9' });
+    assert.equal(teklifSonucu({ teklifNo: 'TK-1', durum: 'red', arsivde: false, iptalSiparisNo: 'SS-9' })?.metin, 'Teklif reddedildi');
     assert.equal(teklifSonucu(undefined), null);
   });
 

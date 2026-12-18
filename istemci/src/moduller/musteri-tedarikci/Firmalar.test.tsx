@@ -428,8 +428,11 @@ describe('Yazma akışları', () => {
     const form = await screen.findByRole('dialog', { name: 'Düzenle: Ornek Musteri Ltd' });
     const alan = within(form).getByLabelText(/^Kısaltma/) as HTMLInputElement;
     expect(alan.value).toBe('ORM');
+    expect(within(form).queryByText(/Kısaltma değişiyor/)).toBeNull();
     fireEvent.change(alan, { target: { value: 'orn' } });
     expect(alan.value).toBe('ORN');
+    // Risk D1 notu 1: değişiklik geçer, açılmış projelerin eski önekte kalacağı alanın altında söylenir.
+    expect(within(form).getByText('Kısaltma değişiyor: açılmış projeler ORM önekiyle kalır, yeni projeler ORN önekiyle açılır.')).toBeTruthy();
     fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(istekler.filter((i) => i.yontem === 'POST')).toHaveLength(1));
     expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ kisaltma: 'ORN', surum: 3 });

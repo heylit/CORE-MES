@@ -2,7 +2,9 @@ import { useRef, useState } from 'react';
 import { EMIR_TURU_ADLARI, type ELLE_SECILEN_TURLER } from '#paylasilan/sozlesme/emir-turleri.ts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
-import type { KarsilamaYolu, SiparisAyrintisi, SiparisBirimi, SiparisBirimleriCevabi, SiparisEkleGovdesi, SiparisGuncelleGovdesi, SiparisRevizyonGovdesi } from '#paylasilan/sozlesme/siparisler.ts';
+import type {
+  KarsilamaYolu, SiparisAyrintisi, SiparisBirimi, SiparisBirimleriCevabi, SiparisEkleGovdesi, SiparisGuncelleGovdesi, SiparisRevizyonGovdesi, TeklifProjeSecenegi, TeklifProjeSecenekleriCevabi,
+} from '#paylasilan/sozlesme/siparisler.ts';
 import {
   CokSatir, Dugme, DurumKutusu, FormHucre, FormIzgara, Girdi, KalemTablosu, KilitliDeger, OnayPenceresi, Rozet, SayfaIciForm, Secim, YETKI_ADI, useBildirim, useLogoRozetleri,
 } from '../../ortak/arayuz/index.ts';
@@ -57,6 +59,8 @@ interface SatirDegeri {
   kayitliKartNo: number | null;
   // 3996 a: seçilen sipariş birimi (miktar ve fiyat o birimde girilir); null: kartın birimi.
   siparisBirimiId: number | null;
+  // 4612 a: kalemin projesi: '' siparişin projesi, 'yeni' kaleme ayrı yeni proje, ya da müşterinin bir projesinin numarası.
+  proje: string;
 }
 
 interface Degerler {
@@ -79,19 +83,23 @@ interface Degerler {
   satirlar: SatirDegeri[];
   // SIP-40 (3427-4 a): onaylı siparişin yeni sürümünde zorunlu; taslakta ve yeni siparişte gönderilmez.
   gerekce: string;
+  // 4612 a: siparişin projesi: '' yeni proje açılır (kod otomatik), ya da müşterinin bir projesi. Ad boşsa müşteri sipariş no ya da sipariş no.
+  proje: string;
+  projeAdi: string;
 }
 
 let satirSayaci = 0;
 const bosSatir = (): SatirDegeri => ({
   anahtar: ++satirSayaci, id: null, kilitli: false, kart: null, miktar: '', birimFiyat: '', termin: '', aciklama: '', partiler: [], takvim: [], karsilama: 'uret',
-  eskiRevizyonGerekcesi: '', eskiOneri: null, kayitliKartNo: null, siparisBirimiId: null,
+  eskiRevizyonGerekcesi: '', eskiOneri: null, kayitliKartNo: null, siparisBirimiId: null, proje: '',
 });
 
 function ilkDegerler(s: SiparisAyrintisi | null, l: OdemeListeleri): Degerler {
   const odeme = { odeme: odemeSecimi(s?.odemeKosulu ?? null, l), odemeDokunuldu: false };
   if (s === null) {
-    return { firma: null, musteriSiparisNo: '', siparisTarihi: bugun(), termin: '', terminGun: '', paraBirimi: 'TRY', kdvOrani: '20', odemeKosulu: '', ...odeme, aciklama: '', cezaOraniGun: '', cezaTavaniOrani: '', odemeVadesiGun: '', satirlar: [bosSatir()], gerekce: '' };
+    return { firma: null, musteriSiparisNo: '', siparisTarihi: bugun(), termin: '', terminGun: '', paraBirimi: 'TRY', kdvOrani: '20', odemeKosulu: '', ...odeme, aciklama: '', cezaOraniGun: '', cezaTavaniOrani: '', odemeVadesiGun: '', satirlar: [bosSatir()], gerekce: '', proje: '', projeAdi: '' };
   }
+  const baslikProjesi = s.proje?.id ?? null;
   return {
     firma: { id: s.firmaId, ad: s.firmaAd ?? `Firma ${s.firmaId}` },
     musteriSiparisNo: s.musteriSiparisNo ?? '',
@@ -127,8 +135,11 @@ function ilkDegerler(s: SiparisAyrintisi | null, l: OdemeListeleri): Degerler {
       eskiOneri: null,
       kayitliKartNo: m.malzemeNo,
       siparisBirimiId: m.siparisBirimi?.id ?? null,
+      proje: m.proje === null || m.proje === undefined || m.proje.id === baslikProjesi ? '' : String(m.proje.id),
     })),
     gerekce: '',
+    proje: baslikProjesi === null ? '' : String(baslikProjesi),
+    projeAdi: '',
   };
 }
 
@@ -190,9 +201,26 @@ const alanEsle = (alan: string): string => (alan === 'firmaId' ? 'firma' : alan.
 // Ceza ve vade fiyat görme yetkisinin parçasıdır (3401-2 a): göremeyen göndermez (null), sunucu kayıttakini korur.
 const odemeKosuluMetni = (d: Degerler, l: OdemeListeleri): string | null => (d.odemeDokunuldu ? odemeMetni(d.odeme, l) : bosYap(d.odemeKosulu));
 
+// 4612 a: seçenekler müşterinin açık projeleridir; kayıtlı seçim (listeden düşmüş olsa da) kaybolmaz.
+function projeSecenekleri(liste: readonly TeklifProjeSecenegi[], kayitli: readonly (TeklifProjeSecenegi | null | undefined)[]) {
+  const tum = [...liste];
+  for (const p of kayitli) if (p != null && !tum.some((x) => x.id === p.id)) tum.push(p);
+  return tum.map((p) => ({ deger: String(p.id), baslik: `${p.kod} · ${p.ad}` }));
+}
+
+// Onaylı siparişin yeni sürümü projeyi değiştirmez (sözleşmesinde yok); yalnız yeni sipariş ve taslak düzenleme gönderir.
+function projeGovdesi(d: Degerler) {
+  return {
+    ...(d.proje === '' ? {} : { projeId: Number(d.proje) }),
+    ...(d.projeAdi.trim() === '' ? {} : { projeAdi: d.projeAdi.trim() }),
+  };
+}
+const kalemProjesi = (s: SatirDegeri) => (s.proje === 'yeni' ? { ayriProje: true } : s.proje === '' ? {} : { projeId: Number(s.proje) });
+
 function govdeKur(d: Degerler, ticariSartGorur: boolean, l: OdemeListeleri, takvimGonder = true) {
   return {
     firmaId: d.firma?.id ?? 0,
+    ...(takvimGonder ? projeGovdesi(d) : {}),
     musteriSiparisNo: bosYap(d.musteriSiparisNo),
     siparisTarihi: d.siparisTarihi,
     termin: d.termin,
@@ -219,6 +247,7 @@ function govdeKur(d: Degerler, ticariSartGorur: boolean, l: OdemeListeleri, takv
       karsilama: s.karsilama,
       ...(eskiRevizyonda(s.kart) ? { eskiRevizyonGerekcesi: bosYap(s.eskiRevizyonGerekcesi) } : {}),
       ...(s.siparisBirimiId === null ? {} : { siparisBirimiId: s.siparisBirimiId }),
+      ...(takvimGonder ? kalemProjesi(s) : {}),
     })),
   } satisfies SiparisEkleGovdesi;
 }
@@ -314,6 +343,18 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
   const logo = useLogoRozetleri('satis-siparisi', siparis === null ? [] : [siparis.id], yeniSurum);
   const logoda = siparis !== null && logo.durum(siparis.id)?.durum === 'logoda';
 
+  const firmaId = d.firma?.id ?? null;
+  const projeListesi = useQuery({
+    queryKey: anahtarlar.teklifProjeSecenekleri(firmaId ?? 0),
+    queryFn: () => api.get<TeklifProjeSecenekleriCevabi>(`/siparisler/teklifler/proje-secenekleri?firmaId=${String(firmaId)}`),
+    enabled: firmaId !== null && !yeniSurum,
+  });
+  // Firma değişirse önceki müşterinin projeleri seçilemez: başlık ve kalemler yeni projeye döner.
+  const kayitliProjeler = firmaId !== null && firmaId === siparis?.firmaId ? [siparis.proje, ...siparis.satirlar.map((m) => m.proje)] : [];
+  const projeler = projeSecenekleri(projeListesi.data?.projeler ?? [], kayitliProjeler);
+  const firmaSec = (f: SecilenFirma | null) => form.degistir({
+    firma: f, proje: f?.id === d.firma?.id ? d.proje : '', satirlar: f?.id === d.firma?.id ? d.satirlar : d.satirlar.map((s) => ({ ...s, proje: s.kilitli ? s.proje : '' })),
+  });
   const satirDegistir = (i: number, yama: Partial<SatirDegeri>) =>
     form.degistir({ satirlar: d.satirlar.map((s, j) => (j === i ? { ...s, ...yama } : s)) });
   const geri = siparis === null ? '/siparisler' : `/siparisler/${siparis.id}`;
@@ -362,7 +403,7 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
             <FormHucre genislik="yarim">
               {yeniSurum
                 ? <Girdi etiket="Müşteri" value={d.firma?.ad ?? ''} disabled readOnly />
-                : <MusteriArama deger={d.firma} degistir={(f) => form.degistir({ firma: f })} {...(form.hata('firma') === undefined ? {} : { hata: form.hata('firma') })} />}
+                : <MusteriArama deger={d.firma} degistir={firmaSec} {...(form.hata('firma') === undefined ? {} : { hata: form.hata('firma') })} />}
             </FormHucre>
             <FormHucre genislik="kisa"><Girdi etiket="Müşteri sipariş no" autoComplete="off" {...form.alan('musteriSiparisNo')} /></FormHucre>
             <FormHucre genislik="kisa"><Girdi etiket="Sipariş tarihi" type="date" required={!yeniSurum} disabled={yeniSurum} {...form.alan('siparisTarihi')} onChange={(o) => siparisTarihiYaz(o.target.value)} /></FormHucre>
@@ -373,6 +414,22 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
             <FormHucre genislik="kisa">
               <FirmaKoduSecimi deger={firmaKodu} degistir={firmaKoduYaz} kilitli={siparis !== null} {...(siparis === null ? {} : { ipucu: kayitliKodIpucu('Sipariş', siparis.no, siparis.firmaKodu) })} />
             </FormHucre>
+            {yeniSurum ? (
+              <FormHucre genislik="yarim"><Girdi etiket="Proje" value={siparis?.proje == null ? '' : `${siparis.proje.kod} · ${siparis.proje.ad}`} disabled readOnly /></FormHucre>
+            ) : (
+              <>
+                <FormHucre genislik="yarim">
+                  <Secim
+                    etiket="Proje" bosSecenek={siparis?.proje == null ? 'Yeni proje (kod otomatik)' : 'Yeni proje aç (kod otomatik)'}
+                    secenekler={projeler} disabled={d.firma === null}
+                    ipucu={d.firma === null ? 'Önce müşteri seçin.' : 'Teklif ve siparişi aynı projede tutulur.'}
+                    {...form.alan('proje')}
+                    {...(form.hata('projeId') === undefined ? {} : { hata: form.hata('projeId') })}
+                  />
+                </FormHucre>
+                <FormHucre genislik="yarim"><Girdi etiket="Proje adı" autoComplete="off" placeholder={d.proje === '' ? 'Boşsa sipariş no yazılır' : 'Boşsa ad değişmez'} {...form.alan('projeAdi')} /></FormHucre>
+              </>
+            )}
           </FormIzgara>
         </section>
         <section className="tc-spf-bolum" aria-labelledby="siparis-kalemler">
@@ -403,17 +460,35 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
               const sabit = yeniSurum || s.kilitli;
               const yalnizTermin = s.kilitli && !yeniSurum;
               switch (sutun) {
-                case 'kart': return sabit ? (
-                  <span className="tc-sp-secili">{s.kart === null ? 'Kart seçilmedi' : secilenKartMetni(s.kart)}</span>
-                ) : (
-                  <KartArama
-                    etiket={`Kalem ${i + 1} malzeme kartı`}
-                    deger={s.kart}
-                    degistir={(kart, eski) => satirDegistir(i, {
-                      ...(uretilmezKart(kart) && s.karsilama === 'uret' ? { karsilama: 'stok', partiler: [] } : {}), kart, eskiOneri: eski ?? null,
-                    })}
-                    {...(form.hata(`satirlar.${i}.kart`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.kart`) })}
-                  />
+                case 'kart': return (
+                  <>
+                    {sabit ? (
+                      <span className="tc-sp-secili">{s.kart === null ? 'Kart seçilmedi' : secilenKartMetni(s.kart)}</span>
+                    ) : (
+                      <KartArama
+                        etiket={`Kalem ${i + 1} malzeme kartı`}
+                        deger={s.kart}
+                        degistir={(kart, eski) => satirDegistir(i, {
+                          ...(uretilmezKart(kart) && s.karsilama === 'uret' ? { karsilama: 'stok', partiler: [] } : {}), kart, eskiOneri: eski ?? null,
+                        })}
+                        {...(form.hata(`satirlar.${i}.kart`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.kart`) })}
+                      />
+                    )}
+                    {/* 4612 a: kalemin projesi kartın altında; emre bağlı kalemin projesi değişmez, yeni sürümde de değişmez. */}
+                    {!yeniSurum && (
+                      <div className="tc-sp-kalem-proje">
+                        <span className="tc-sp-ipucu" aria-hidden="true">Proje</span>
+                        <Secim
+                          etiket={`Kalem ${i + 1} proje`} bosSecenek="Siparişin projesi" disabled={d.firma === null || s.kilitli}
+                          secenekler={[{ deger: 'yeni', baslik: 'Ayrı yeni proje' }, ...projeler]}
+                          value={s.proje}
+                          onChange={(o) => satirDegistir(i, { proje: o.target.value })}
+                          {...(s.kilitli ? { ipucu: 'Üretim emrine bağlı; proje değişmez.' } : {})}
+                          {...(form.hata(`satirlar.${i}.projeId`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.projeId`) })}
+                        />
+                      </div>
+                    )}
+                  </>
                 );
                 case 'miktar': return (
                   <div className="tc-spf-miktar">

@@ -67,7 +67,9 @@ interface Durum {
 async function durumOku(db: Db, siparisId: number): Promise<Durum> {
   const siparis = await siparisAyrintisi(db, siparisId);
   const projeler = await siparisinProjeleri(db, siparisId);
-  const proje = projeler.find((p) => p.durum === 'aktif') ?? null;
+  // 4612 D3: siparişin kendi projesi önce gelir; bağlı kalem projeleri de aynı listededir.
+  const aktif = projeler.filter((p) => p.durum === 'aktif');
+  const proje = aktif.find((p) => p.id === siparis.proje?.id) ?? aktif[0] ?? null;
   const uretilir = new Map<number, boolean>();
   for (const no of new Set(siparis.satirlar.map((k) => k.malzemeNo))) {
     const m = await malzemeOzeti(db, no);
@@ -172,7 +174,8 @@ async function ac(db: Db, kullanici: Kullanici, siparisId: number, { projeKodu, 
       kod, ad: projeAdi(d), baslangic: null, bitis: null, aciklama: 'Sipariş onayıyla açıldı.', butceTutari: null, butceParaBirimi: null,
     })).projeId;
   }
-  const cozulmus = d.emirler.filter((e) => e.siparisSatiriId === null && e.durum === 'taslak' && !e.arsiv && e.projeId === projeId);
+  const siparisProjeleri = new Set<number | null>([projeId, ...d.siparis.satirlar.map((k) => k.proje?.id ?? projeId)]);
+  const cozulmus = d.emirler.filter((e) => e.siparisSatiriId === null && e.durum === 'taslak' && !e.arsiv && siparisProjeleri.has(e.projeId));
   const esle = yenidenEsle(eksikler, cozulmus);
   const uyarilar: string[] = [];
   // 4370 madde 4: açılan ve bağlanan partiler kalemi aşarsa kalem başına uyarı (açılış durmaz); telafi ve rework partisi kaleme sayılmaz.
@@ -189,7 +192,8 @@ async function ac(db: Db, kullanici: Kullanici, siparisId: number, { projeKodu, 
   for (const id of esle.iptal) await iptalEt(db, kullanici, id);
   for (const p of esle.ac) {
     const rota = await r.turunRotasi(db, p.malzemeNo, p.emirTuru, p.rotaId);
-    const baslik = { adet: p.adet, teslim: null, oncelik: 3, taslak: true as const, projeId, siparisSatiriId: p.kalemId, siparisPartiId: p.partiId, emirTuru: p.emirTuru };
+    const kalemProjesi = d.siparis.satirlar.find((k) => k.id === p.kalemId)?.proje?.id ?? projeId;
+    const baslik = { adet: p.adet, teslim: null, oncelik: 3, taslak: true as const, projeId: kalemProjesi, siparisSatiriId: p.kalemId, siparisPartiId: p.partiId, emirTuru: p.emirTuru };
     if (rota?.revizyonId == null) {
       const { uretimEmriId } = await rotaBekleyenEmirAc(db, kullanici, { ...baslik, malzemeNo: p.malzemeNo });
       await takvimeDagit(db, kullanici, uretimEmriId, p, true, uyarilar);

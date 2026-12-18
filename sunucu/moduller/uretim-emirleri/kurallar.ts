@@ -2864,6 +2864,13 @@ export function fazlaAcilisUyarisi(miktar: number, acik: number, yeni: number, e
   return fazla > 0 ? `Kalem ${adetYazisi(miktar)}, açık emirler ${adetYazisi(acik)}; ${adetYazisi(fazla)} adet fazla açılıyor.` : null;
 }
 
+// 4612 a (Risk D3 not 2): emir siparişin kalemine bağlanır ama kalemin projesinden başka projede açılırsa açılış uyarır (Uyarıyla geç):
+// maliyet emrin projesine yazılır, kalemin projesinde görünmez. Kalemi projesiz ya da emri projesizse uyarı yok.
+export function kalemProjesiFarkiUyarisi(kalemProjeId: number | null, emirProjeId: number | null): string | null {
+  return kalemProjeId !== null && emirProjeId !== null && kalemProjeId !== emirProjeId
+    ? 'Emir sipariş kaleminin projesinden başka projede açılıyor; maliyeti emrin projesine yazılır.' : null;
+}
+
 // 4474: başlamamış emrin adedi doğrudan değişir (812 a yalnız bu alan için). Koşulların sırası kartın tablosudur: önce kapalı, sonra
 // adedi başka kayda bağlı emir (parti, kol, dağıtılmış, takvim), sonra üretimin başladığını gösterenler. İleti yapılacak işi söyler.
 export const ADET_KAPALI = 'Kapalı emrin adedi değişmez.';

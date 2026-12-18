@@ -3,7 +3,7 @@ import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import {
   bitisBaglaGovdesi, firmaSecenekleriCevabi, firmaSecenekleriSorgusu, gorevEkleGovdesi, gorevGuncelleGovdesi, gorevParametresi, hazirlikAtaCevabi, hazirlikAtaGovdesi, idParametresi, kademeGecmisiCevabi,
-  kilometreTasiEkleGovdesi, kilometreTasiGuncelleGovdesi, kilometreTasiParametresi, kisiSecenekleriCevabi, projeGuncelleGovdesi,
+  kilometreTasiEkleGovdesi, kilometreTasiGuncelleGovdesi, kilometreTasiParametresi, kisiSecenekleriCevabi, projeArsivdenCikarGovdesi, projeGuncelleGovdesi,
   projeListesiCevabi, projeListesiSorgusu, projeOlusturGovdesi, projeSemasi, projeSiparisCikarGovdesi, projeSiparisEkleGovdesi, projeSiparisKalemleriCevabi, projeSiparisParametresi, projeYonetimiCevabi, siparisParametresi, siparisProjeleriCevabi,
   siparisSecenekleriCevabi, siparisSecenekleriSorgusu, siparistenProjeGovdesi, statuAyariGovdesi, statuEkleGovdesi, statuGuncelleGovdesi,
   statuListesiCevabi, statuYazGovdesi, tabanYenileGovdesi,
@@ -13,7 +13,7 @@ import {
   dagitCevabi, dagitGovdesi, dagitilmamisCevabi, dagitimCevabi, dagitimSorgusu,
 } from '#paylasilan/sozlesme/projeler.ts';
 import {
-  bitisBagla, firmaSecenekleri, gorevDuzenle, gorevEkle, kilometreTasiDuzenle, kilometreTasiEkle, projeAc, projeAyrintisi, projeDuzenle, projeListesi,
+  bitisBagla, firmaSecenekleri, gorevDuzenle, gorevEkle, kilometreTasiDuzenle, kilometreTasiEkle, projeAc, projeArsivdenCikar, projeAyrintisi, projeDuzenle, projeListesi,
   projeSiparisKalemleri, projedenSiparisCikar, projeyeSiparisEkle, projeYonetimi, siparisProjeleri, siparisSecenekleri, siparistenProjeAc, sorumluSecenekleri, statuAyariDuzenle, statuDuzenle, statuEkle,
   statuListesi, statuYaz, tabanYenile,
   gorevAyrintisi, gorevBasla, gorevGorunurOlmali, gorevBitir, gorevGeriCevir, gorevGeriGonder, gorevIptal, gorevleriIptalEt, gorevlerim, gorevOnayla, gorevUstlen, rolSecenekleri, sablonDuzenle,
@@ -399,6 +399,16 @@ export const uclar = [
     govde: siparistenProjeGovdesi,
     cevap: projeSemasi,
     isle: ({ db, kullanici, parametre, govde }) => siparistenProjeAc(db, kullanici.id, parametre.siparisId, govde, maliyetGorur(kullanici)),
+  }),
+  // 4612 a (D3c): silinen tekliften arşive giden proje geri alınır.
+  uc({
+    yontem: 'POST',
+    yol: '/projeler/:id/arsivden-cikar',
+    yetki: 'projeler.yaz',
+    parametre: idParametresi,
+    govde: projeArsivdenCikarGovdesi,
+    cevap: projeSemasi,
+    isle: ({ db, kullanici, parametre, govde }) => projeArsivdenCikar(db, kullanici.id, parametre.id, govde, maliyetGorur(kullanici)),
   }),
   uc({
     yontem: 'POST',

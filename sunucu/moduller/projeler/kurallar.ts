@@ -1,6 +1,7 @@
 // Saf iş kuralları; veritabanı ve saat yok. Kural numaraları KURAL-TEST.md'de testlerine bağlıdır.
 
 export const PROJE_YOK = 'Proje bulunamadı.';
+export const PROJE_ARSIVDE_DEGIL = 'Proje arşivde değil.';
 export const KOD_KULLANILIYOR = 'Bu proje kodu kullanılıyor.';
 export const FIRMA_YOK = 'Firma bulunamadı.';
 export const FIRMA_PASIF = 'Pasif firma projeye seçilemez.';
@@ -35,8 +36,12 @@ export function musteriTuruReddi(tur: string | null): string | null {
 const TEKLIF_SONUCLARI: Readonly<Record<string, string>> = {
   yeni: 'Teklif hazırlanıyor', verildi: 'Teklif verildi', revizyon: 'Revizyon istendi', kabul: 'Teklif kabul edildi', red: 'Teklif reddedildi', siparis: 'Siparişe döndü',
 };
-export function teklifSonucu(t: { teklifNo: string; durum: string; arsivde: boolean } | undefined): { metin: string; teklifNo: string } | null {
+// 4612 a (D3c): siparişe dönmüş teklifin projesinde bütün siparişler iptalse sonuç "Sipariş iptal", numara siparişin.
+export function teklifSonucu(
+  t: { teklifNo: string; durum: string; arsivde: boolean; iptalSiparisNo?: string | null } | undefined,
+): { metin: string; teklifNo: string } | null {
   if (t === undefined) return null;
+  if (t.durum === 'siparis' && t.iptalSiparisNo != null) return { metin: 'Sipariş iptal', teklifNo: t.iptalSiparisNo };
   return { metin: t.arsivde && t.durum !== 'siparis' ? 'Teklif iptal' : (TEKLIF_SONUCLARI[t.durum] ?? t.durum), teklifNo: t.teklifNo };
 }
 
@@ -161,22 +166,20 @@ export function acilisBitisi(girilen: string | null, baslangic: string | null, t
 // --- 4020 c: projeye birden çok sipariş ---
 export const SIPARIS_EKLENMEZ_ONAYSIZ = 'Projeye yalnız onaylı sipariş eklenir.';
 export const SIPARIS_ZATEN_BAGLI = 'Sipariş bu projeye zaten bağlı.';
-export const SIPARIS_BASKA_PROJEDE = 'Sipariş başka bir aktif projeye bağlı.';
 export const SIPARIS_FIRMASI_FARKLI = 'Sipariş projenin firmasına ait değil.';
 export const KAPALI_PROJE_SIPARISI = 'Kapanmış projenin siparişleri değişmez.';
 export const ANA_SIPARIS_CIKMAZ = 'Projenin ana siparişi çıkarılamaz.';
 export const EMIRLI_SIPARIS_CIKMAZ = 'Bu siparişin kalemlerine bağlı üretim emri var; sipariş çıkarılamaz.';
 export const SIPARIS_BAGLI_DEGIL = 'Sipariş bu projeye bağlı değil.';
 
-// Eklenen sipariş onaylıdır, projeyle aynı firmanındır ve başka aktif projeye bağlı değildir (bir siparişin işi tek projede izlenir).
+// Eklenen sipariş onaylıdır ve projeyle aynı firmanındır. 4612 a: kalemleri ayrı projelerde olabildiği için sipariş birden çok aktif projeye bağlanır.
 export function siparisEkleReddi(
-  p: { durum: string; firmaId: number | null; siparisIdleri: readonly number[] }, s: { id: number; durum: string; firmaId: number | null }, baskaAktifProjede: boolean,
+  p: { durum: string; firmaId: number | null; siparisIdleri: readonly number[] }, s: { id: number; durum: string; firmaId: number | null },
 ): string | null {
   if (p.durum !== 'aktif') return KAPALI_PROJE_SIPARISI;
   if (p.siparisIdleri.includes(s.id)) return SIPARIS_ZATEN_BAGLI;
   if (s.durum !== 'onayli') return SIPARIS_EKLENMEZ_ONAYSIZ;
-  if (p.firmaId === null || p.firmaId !== s.firmaId) return SIPARIS_FIRMASI_FARKLI;
-  return baskaAktifProjede ? SIPARIS_BASKA_PROJEDE : null;
+  return p.firmaId === null || p.firmaId !== s.firmaId ? SIPARIS_FIRMASI_FARKLI : null;
 }
 
 // Ana sipariş (açılış siparişi) çıkmaz; sonradan eklenen sipariş, kalemlerine bağlı emir yoksa çıkar.

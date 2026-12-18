@@ -145,6 +145,10 @@ describe('plan (gerçek PostgreSQL): denemeler, sayaçlar ve sorgu sayısı', ()
     assert.equal(await emirSayisi(), 0);
     // Fiyat Siparişler'de girilir; onay Siparişler'in ucundan verilir ve kablolama.ts'teki bağla emri açar.
     await ortam!.sahip.sorgu('UPDATE siparisler_siparis_satiri SET birim_fiyat = 10 WHERE id = $1', [sp.satir]);
+    // 4612 a: kalem siparişin projesinden ayrı (sonra açılmış) projede; acil emir kalemin projesinde açılır.
+    const kalemProjesi = (await ortam!.sahip.tek<{ id: number }>(
+      "INSERT INTO projeler_proje (kod, ad, olusturan_id, kategori, firma_id) VALUES ('ORN-ACIL-KALEM', 'Deneme kalem', $1, 'PRJ', $2) RETURNING id", [yoneticiId, firma]))!.id;
+    await ortam!.sahip.sorgu('UPDATE siparisler_siparis_satiri SET proje_id = $2 WHERE id = $1', [sp.satir, kalemProjesi]);
     const surum = (await ortam!.sahip.tek<{ surum: number }>('SELECT surum FROM siparisler_siparis WHERE id = $1', [sp.id]))!.surum;
     await tamam(c.mudur, 'POST', `/siparisler/${sp.id}/onayla`, { surum });
     await vt().tx(async (db) => acilSiparisOnaylandi(db, { siparisId: sp.id, kullanici: await kim(c.mudur) }));
@@ -153,6 +157,7 @@ describe('plan (gerçek PostgreSQL): denemeler, sayaçlar ve sorgu sayısı', ()
     assert.equal(await emirSayisi(), 1, 'ikinci bildirim yeni emir açmaz');
     assert.deepEqual([emir.oncelik, Number(emir.adet)], [1, 100]);
     assert.ok(/^[A-Z0-9._-]+$/.test(emir.proje));
+    assert.equal(emir.proje, 'ORN-ACIL-KALEM');
   });
 
   test('281 a: öncelik denemesi canlıya alınınca emrin önceliği, arıza denemesi makine durumu olur; yetkisi olmayan canlıya alamaz', async () => {

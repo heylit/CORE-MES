@@ -17,17 +17,29 @@ export type SatisProjesiOkuyucu = (db: Db, idler: readonly number[], kilitle?: b
 export type MusteriProjesiOkuyucu = (db: Db, firmaId: number) => Promise<readonly SatisProjesiBilgisi[]>;
 export type SatisProjesiAdYazici = (db: Db, g: { projeId: number; ad: string; kisiId: number }) => Promise<void>;
 export type SilinenTeklifArsivleyici = (db: Db, g: { projeIdler: readonly number[]; kisiId: number }) => Promise<void>;
+// `birakilan`: bu akışın daha önce yazdığı (başlık ya da kalem) ve artık kullanılmayan projeler; bağları yalnız taslakta kalkar.
+export type SiparisProjeBaglayici = (db: Db, g: { siparisId: number; projeIdler: readonly number[]; birakilan: readonly number[]; kisiId: number }) => Promise<void>;
 
 let acici: SatisProjesiAcici | null = null;
 let okuyucu: SatisProjesiOkuyucu | null = null;
 let musteriOkuyucu: MusteriProjesiOkuyucu | null = null;
 let adYazici: SatisProjesiAdYazici | null = null;
 let arsivleyici: SilinenTeklifArsivleyici | null = null;
+let siparisBaglayici: SiparisProjeBaglayici | null = null;
 export function satisProjesiAciciKaydet(c: SatisProjesiAcici | null): void { acici = c; }
 export function satisProjesiOkuyucuKaydet(c: SatisProjesiOkuyucu | null): void { okuyucu = c; }
 export function musteriProjesiOkuyucuKaydet(c: MusteriProjesiOkuyucu | null): void { musteriOkuyucu = c; }
 export function satisProjesiAdYaziciKaydet(c: SatisProjesiAdYazici | null): void { adYazici = c; }
 export function silinenTeklifArsivleyiciKaydet(c: SilinenTeklifArsivleyici | null): void { arsivleyici = c; }
+export function siparisProjeBaglayiciKaydet(c: SiparisProjeBaglayici | null): void { siparisBaglayici = c; }
+
+// 4612 a: siparişin başlık ve kalem projeleri projede siparişe bağlanır (Projeler sayfası, emir denetimi ve maliyet bu bağdan okur).
+export async function siparisProjeleriniBagla(
+  db: Db, siparisId: number, projeIdler: readonly (number | null)[], kisiId: number, birakilan: readonly number[] = [],
+): Promise<void> {
+  if (siparisBaglayici === null) return;
+  await siparisBaglayici(db, { siparisId, projeIdler: projeIdler.flatMap((p) => (p === null ? [] : [p])), birakilan, kisiId });
+}
 
 export const projeOzeti = (p: SatisProjesiBilgisi | undefined): { id: number; kod: string; ad: string } | null =>
   (p === undefined ? null : { id: p.id, kod: p.kod, ad: p.ad });
@@ -83,6 +95,27 @@ export async function kalemProjeleri(
     else sonuc.push(s.projeId ?? g.baslikProjesi);
   }
   return sonuc;
+}
+
+// Teklif ve siparişte ortak: başlık projesi seçilmediyse müşteri projesi açılır (adı verilmediyse belge adı); kalem başlığın projesine,
+// seçilen projeye ya da kendi yeni projesine bağlanır. Seçilen (kayıtta olmayan) proje aynı müşterinin açık müşteri projesidir (Risk 4).
+export interface ProjeSecimi { projeId?: number | null | undefined; projeAdi?: string | null | undefined }
+export interface KalemProjeSecimi { projeId?: number | null | undefined; ayriProje?: boolean | undefined; tanim: string }
+export async function satisProjeleriniKur(
+  db: Db, kisiId: number, g: ProjeSecimi & { firmaId: number; belgeAdi: string; satirlar: readonly KalemProjeSecimi[] },
+  mevcut: { baslikProjesi: number | null; kalemler: ReadonlySet<number> },
+): Promise<{ baslik: number | null; kalemler: (number | null)[] }> {
+  const secilen = g.projeId ?? null;
+  const satirlar = g.satirlar.map((s) => ({ projeId: s.projeId ?? null, ayriProje: s.ayriProje ?? false, tanim: s.tanim }));
+  await secilenProjeleriDenetle(db, g.firmaId, [
+    ...(secilen === null ? [] : [{ projeId: secilen, alan: 'projeId' }]),
+    ...satirlar.flatMap((s, i) => (s.projeId === null || s.ayriProje ? [] : [{ projeId: s.projeId, alan: `satirlar.${String(i)}.projeId` }])),
+  ], new Set([...(mevcut.baslikProjesi === null ? [] : [mevcut.baslikProjesi]), ...mevcut.kalemler]));
+  const projeAdi = g.projeAdi ?? null;
+  const baslik = secilen ?? mevcut.baslikProjesi ?? await satisProjesiAc(db, { firmaId: g.firmaId, ad: projeAdi ?? g.belgeAdi, kisiId });
+  if (projeAdi !== null && baslik !== null && baslik === mevcut.baslikProjesi) await satisProjesiAdiYaz(db, baslik, projeAdi, kisiId);
+  const kalemler = await kalemProjeleri(db, { firmaId: g.firmaId, baslik: g.belgeAdi, baslikProjesi: baslik, kisiId }, satirlar);
+  return { baslik, kalemler };
 }
 
 // Teklifin başlık ve kalem projesi sonradan değişir (siparişe dönene kadar; sonra siparişin kalemlerinden değişir, D3).

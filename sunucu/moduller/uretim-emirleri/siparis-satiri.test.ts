@@ -16,7 +16,7 @@ import type { AcilisSecenekleri } from '#paylasilan/sozlesme/uretim-emirleri.ts'
 import {
   SIPARIS_ONAYI_GERI_ALINDI, PARTI_KALEM_DISI, PARTI_KALEMSIZ, PARTI_TURU_FARKLI, TESLIM_BASLAMIS, TESLIM_KALEMSIZ, kalemTeslimi, partiIhlali, teslimBaglaIhlali,
   PROJE_ZORUNLU, SIPARIS_SATIRI_MALZEME, SIPARIS_SATIRI_ONAYSIZ, SIPARIS_SATIRI_PROJE_DISI, SIPARIS_SATIRI_PROJESIZ, SIPARIS_SATIRI_SECILMELI, SIPARIS_SATIRI_YOK,
-  fazlaAcilisUyarisi, kendiligindenSatir, projeZorunluMu, siparisSatiriIhlali,
+  fazlaAcilisUyarisi, kalemProjesiFarkiUyarisi, kendiligindenSatir, projeZorunluMu, siparisSatiriIhlali,
 } from './kurallar.ts';
 import { emirPlanBilgisiYaz, isEmirleriDegistiDinle, siparisSatirlarininEmirleri } from './disari.ts';
 import { isEmriSureleri, projeninIsEmirleri, rotasizIsEmirleri, uretimEmriAc } from './is-emri-servis.ts';
@@ -59,6 +59,15 @@ describe('UE-SS kuralı (saf)', () => {
     assert.deepEqual(kendiligindenSatir([siparis, ek], 6), { satirId: 10 });
     assert.deepEqual(kendiligindenSatir([siparis, ek], 3), { ihlal: SIPARIS_SATIRI_SECILMELI });
     assert.deepEqual(kendiligindenSatir([siparis, { ...ek, durum: 'taslak' }], 3), { satirId: 1 });
+  });
+});
+
+describe('4612 a kalem projesi farkı uyarısı (saf)', () => {
+  test('ikisi de dolu ve farklıysa uyarır; aynı ya da biri boşsa uyarı yok', () => {
+    assert.match(kalemProjesiFarkiUyarisi(1, 2) ?? '', /başka projede/);
+    assert.equal(kalemProjesiFarkiUyarisi(2, 2), null);
+    assert.equal(kalemProjesiFarkiUyarisi(null, 2), null);
+    assert.equal(kalemProjesiFarkiUyarisi(1, null), null);
   });
 });
 
@@ -282,6 +291,22 @@ describe('UE-SS emir sipariş satırına (gerçek PostgreSQL)', () => {
     assert.equal((await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM uretim_emri WHERE siparis_satiri_id = $1', [s.satirId]))!.n, 3);
     await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = ANY($1::int[])", [[bir.govde.uretimEmriId, fazla.govde.uretimEmriId]]);
     assert.equal((await ac2(4)).govde.uyarilar, undefined, 'iptaller sayılmaz: 6 + 4 = 10');
+  });
+
+  test('4612 a (Risk D3 not 2): kalemin projesinden başka projede elle açılan emir uyarır, emir yine açılır; kalemin projesinde uyarı yok', async () => {
+    const m = await malzeme();
+    const s = await siparis('onayli', m);
+    const p = await proje(s.siparisId);
+    const q = await proje(null);
+    await o().sahip.sorgu('INSERT INTO projeler_proje_siparis (proje_id, siparis_id, ekleyen_id) VALUES ($1, $2, $3)', [q, s.siparisId, yoneticiId]);
+    await o().sahip.sorgu('UPDATE siparisler_siparis_satiri SET proje_id = $2 WHERE id = $1', [s.satirId, q]);
+    const ac2 = (projeId: number) => istek<{ uretimEmriId: number; uyarilar?: string[] }>('POST', '/adimli-emirler/rotasiz', { malzemeNo: m, adet: 1, teslim: null, projeId, siparisSatiriId: s.satirId });
+    const baska = await ac2(p);
+    assert.equal(baska.durum, 200, JSON.stringify(baska.govde));
+    assert.deepEqual(baska.govde.uyarilar, ['Emir sipariş kaleminin projesinden başka projede açılıyor; maliyeti emrin projesine yazılır.']);
+    const ayni = await ac2(q);
+    assert.equal(ayni.durum, 200, JSON.stringify(ayni.govde));
+    assert.equal(ayni.govde.uyarilar, undefined);
   });
 
   test('4370 madde 4: rotalı açılış (uretimEmriAc) kalemi aşınca cevapta uyarı verir, emir yine açılır; kalemi aşmayan açılışta uyarı yok', async () => {

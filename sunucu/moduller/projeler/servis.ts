@@ -1,6 +1,6 @@
 import { kayitNoktasi, type Db } from '#cekirdek/db.ts';
 import type { DenetimSecimi, IkiliCevap } from '#cekirdek/uc.ts';
-import { bulunamadi, cakisma, dogrulama, eskiSurum, yetkiYok } from '#cekirdek/hata.ts';
+import { bulunamadi, cakisma, dogrulama, eskiSurum, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
 import type { UygulamaHatasi } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
@@ -10,7 +10,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
 import type {
   BitisBaglaGovdesi, GeriCevirGovdesi, GeriGonderGovdesi, Gorev, GorevAyrintisiCevabi, GorevIptalGovdesi, GorevKomutuGovdesi, GorevlerimCevabi, GorevlerimSatiri, GorevOlayi,
-  Sablon, SablonEkleVerisi, SablonGuncelleVerisi, SablonListesiCevabi, SablonSecenekleriCevabi, GorevEkleVerisi, GorevGuncelleVerisi, GuncelStatu, KilometreTasi, KilometreTasiGuncelleVerisi, Proje, ProjeDurumu, ProjeGuncelleVerisi,
+  Sablon, SablonEkleVerisi, SablonGuncelleVerisi, SablonListesiCevabi, SablonSecenekleriCevabi, GorevEkleVerisi, GorevGuncelleVerisi, GuncelStatu, KilometreTasi, KilometreTasiGuncelleVerisi, Proje, ProjeArsivdenCikarGovdesi, ProjeDurumu, ProjeGuncelleVerisi,
   ProjeListesiSuzgeci, ProjeOlusturVerisi, ProjeSiparisEkleGovdesi, ProjeSiparisKalemleriCevabi, ProjeYonetimiCevabi, SiparistenProjeVerisi, Statu, StatuKaydi, StatuListesiCevabi, StatuTonu,
   StatuYazVerisi, TopluGorevIptalCevabi, TopluGorevIptalGovdesi, AdimEkleGovdesi, AdimIsaretleGovdesi, ApqpKanitVerisi, NotEkleGovdesi, KanitBaglaGovdesi, GorevKaniti,
 } from '#paylasilan/sozlesme/projeler.ts';
@@ -24,7 +24,7 @@ import { kisiAdlari, kisiSecenekleri as kisiListesi, kisininRolleri, rolSecenekl
 import { firmaAdlari, firmaAra, firmaKisaltmasi, firmaOzeti, firmaVarMi } from '../musteri-tedarikci/disari.ts';
 import { projeTeklifSonuclari, siparisAyrintisi, siparisKilitliAyrinti, siparisListesi } from '../siparisler/disari.ts';
 import {
-  FIRMA_YOK, GOREV_YOK, SIPARISSIZ_BAGLANMAZ, acilisBitisi, bitisBaglaReddi, KILOMETRE_TASI_YOK, KOD_KULLANILIYOR, ONCEKI_DONGU, PROJE_YOK, STATU_YOK, aramaKalibi, butce, firmaReddi,
+  FIRMA_YOK, GOREV_YOK, SIPARISSIZ_BAGLANMAZ, acilisBitisi, bitisBaglaReddi, KILOMETRE_TASI_YOK, KOD_KULLANILIYOR, ONCEKI_DONGU, PROJE_ARSIVDE_DEGIL, PROJE_YOK, STATU_YOK, aramaKalibi, butce, firmaReddi,
   YENIDEN_ACILDI, gorevDurumuDuzelt, oncekiDonguVarMi, projeAcikReddi, projeIlerlemesi, siparisFirmasiReddi, siparisReddi, statuReddi,
   tabanReddi, yenidenAcmaMi, yenidenAcmaReddi, KOD_KALIBI_GECERSIZ, genelVarIletisi, projeOneki,
   BASKASI_USTLENDI, KENDI_ISIN, KONTROLUN_DEGIL, SABLON_KAPALI, SABLON_YOK, SANA_ATANMADI, USTLENILEMEZ, baslaReddi, bitirSonucu, duzenlemeDurumReddi,
@@ -164,6 +164,16 @@ export async function projeDuzenle(db: Db, kisiId: number, id: number, g: ProjeG
   return projeAyrintisi(db, id, maliyetGorur);
 }
 
+// 4612 a (D3c, Risk D2 not 1): silinen tekliften arşive giden proje geri alınır; iz projeDegisti bildirimidir.
+export async function projeArsivdenCikar(db: Db, kisiId: number, id: number, g: ProjeArsivdenCikarGovdesi, maliyetGorur: boolean): Promise<Proje> {
+  const p = await sorgular.projeGetir(db, id);
+  if (p === null) throw bulunamadi(PROJE_YOK);
+  if (!p.arsiv) throw gecersiz(PROJE_ARSIVDE_DEGIL);
+  if ((await sorgular.projeArsivdenCikar(db, id, g.surum, kisiId)) === null) throw eskiSurum();
+  await projeDegistiBildir(db, { projeId: id, kisiId });
+  return projeAyrintisi(db, id, maliyetGorur);
+}
+
 // Sipariş Siparişler'den kilitli okunur; firma siparişin firmasıdır. Kilit, onay denetimi ile kayıt arasında siparişin iptal
 // edilmesini önler.
 export async function siparistenProjeAc(
@@ -244,8 +254,7 @@ async function siparisEkle(db: Db, kisiId: number, projeId: number, siparisId: n
   if (surum !== null && kilit.surum !== surum) throw eskiSurum();
   const p = await sorgular.projeGetir(db, projeId);
   if (p === null) throw bulunamadi(PROJE_YOK);
-  const baska = (await sorgular.siparisProjeleri(db, siparisId)).some((x) => x.id !== projeId && x.durum === 'aktif');
-  const ret = siparisEkleReddi({ durum: p.durum, firmaId: p.firma_id, siparisIdleri: p.siparis_idleri }, { id: s.id, durum: s.durum, firmaId: s.firmaId }, baska);
+  const ret = siparisEkleReddi({ durum: p.durum, firmaId: p.firma_id, siparisIdleri: p.siparis_idleri }, { id: s.id, durum: s.durum, firmaId: s.firmaId });
   if (ret !== null) throw dogrulama(ret, 'siparisId');
   await sorgular.projeSiparisEkle(db, projeId, siparisId, kisiId);
   await bagliBitisiYansit(db, projeId, [...p.siparis_idleri, siparisId], kisiId);

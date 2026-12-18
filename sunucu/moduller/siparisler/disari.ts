@@ -87,7 +87,7 @@ export { rfqMaddeleri, rfqMaddeYaz, rfqMaddeYetkisi } from './rfq-maddeleri.ts';
 export type { RfqMaddeAnahtari, RfqMaddesi, RfqMaddeYazVerisi } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
 // 4612 a: teklifin müşteri projesi; karşılıklar kablolamada projelerden gelir. Projeler teklif bağını ve sonucunu buradan okur.
 export {
-  musteriProjesiOkuyucuKaydet, satisProjesiAciciKaydet, satisProjesiAdYaziciKaydet, satisProjesiOkuyucuKaydet, silinenTeklifArsivleyiciKaydet,
+  musteriProjesiOkuyucuKaydet, satisProjesiAciciKaydet, satisProjesiAdYaziciKaydet, satisProjesiOkuyucuKaydet, silinenTeklifArsivleyiciKaydet, siparisProjeBaglayiciKaydet,
 } from './teklif-projesi.ts';
 export type { SatisProjesiBilgisi } from './teklif-projesi.ts';
-export { projeTeklifSonuclari, projeyeBagliTeklifVarMi } from './teklif-projesi-okuma.ts';
+export { projeTeklifSonuclari, projeyeBagliSatisBelgesiVarMi } from './teklif-projesi-okuma.ts';

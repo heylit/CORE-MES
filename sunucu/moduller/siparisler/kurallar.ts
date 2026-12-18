@@ -1425,6 +1425,9 @@ export const SATIS_PROJESI_YOK = 'Proje bulunamadı.';
 export const SATIS_PROJESI_MUSTERI_DEGIL = 'Yalnız müşteri projesi seçilir.';
 export const SATIS_PROJESI_BASKA_MUSTERI = 'Proje bu müşterinin değil.';
 export const SATIS_PROJESI_KAPALI = 'Kapanmış ya da arşivdeki proje seçilemez.';
+// 4612 a: emre bağlı sipariş kaleminin projesi değişmez (Durdur: emir ve maliyet o projede kalır, kalem başka projeye geçerse ayrışır).
+export const BAGLI_KALEM_PROJESI = 'Üretim emrine bağlı kalemin projesi değişmez.';
+export const EMIRLI_MUSTERI_DEGISMEZ = 'Üretim emrine bağlı kalemi olan siparişin müşterisi değişmez.';
 export const SIPARISTEKI_TEKLIF_PROJESI = 'Siparişe dönmüş teklifin projesi siparişin kaleminden değişir.';
 export function satisProjesiReddi(
   p: { firmaId: number | null; kategori: string; durum: string; arsiv: boolean } | null, firmaId: number,

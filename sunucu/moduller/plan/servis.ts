@@ -3649,7 +3649,8 @@ export async function acilSiparisOnaylandi(db: Db, olay: { siparisId: number; ku
   const sp = await siparisKilitliAyrinti(db, olay.siparisId);
   const satir = sp.satirlar[0];
   if (!satir) return;
-  const projeId = (await siparisinProjeleri(db, sp.id))[0]?.id ?? (await siparistenProjeAc(db, olay.kullanici, sp.id, {
+  // 4612 a: emir kalemin projesinde açılır (yoksa siparişin projesi); eski siparişte bağlı ilk proje, o da yoksa yeni proje.
+  const projeId = satir.proje?.id ?? sp.proje?.id ?? (await siparisinProjeleri(db, sp.id))[0]?.id ?? (await siparistenProjeAc(db, olay.kullanici, sp.id, {
     kod: sp.no.toLocaleUpperCase('tr').replace(/[^A-Z0-9._-]/g, '_').slice(0, 24), ad: `Acil sipariş ${sp.no}`, baslangic: null, bitis: null,
     aciklama: 'Plan stüdyosundaki acil sipariş denemesinden', butceTutari: null, butceParaBirimi: null,
   })).projeId;

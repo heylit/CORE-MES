@@ -209,6 +209,10 @@ export const projeSiparisKalemleriCevabi = z.object({
   enGecTermin: tarihSemasi.nullable(),
   siparisler: z.array(projeSiparisiSemasi),
 });
+// 4612 a (D3c): arşive giden proje (silinen tekliften) geri alınır; yalnız sürüm.
+export const projeArsivdenCikarGovdesi = z.object({ ...beklenenSurum });
+export type ProjeArsivdenCikarGovdesi = z.infer<typeof projeArsivdenCikarGovdesi>;
+
 export const projeSiparisEkleGovdesi = z.object({
   ...beklenenSurum,
   siparisId: z.number({ error: 'Sipariş seçimi zorunlu.' }).int().positive().max(2147483647),
