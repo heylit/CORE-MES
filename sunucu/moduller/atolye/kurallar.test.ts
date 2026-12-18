@@ -34,12 +34,19 @@ function baglam(ek: Partial<DenetimBaglami> = {}): DenetimBaglami {
     yerlesikIstasyonlar: new Set(),
     baskaSalondakiler: new Map(),
     salonRaflari: [],
+    makineler: new Map([
+      [11, { id: 11, kod: 'M-11', aktif: true, istasyonId: 1 }],
+      [12, { id: 12, kod: 'M-12', aktif: true, istasyonId: null }],
+    ]),
     ...ek,
   };
 }
 
 const yer = (istasyonId: number, x: number, z: number, ek: Partial<{ donus: number; genislik: number; derinlik: number; modelId: number | null }> = {}) =>
   ({ istasyonId, x, z, donus: 0, genislik: 3, derinlik: 2, modelId: null as number | null, ...ek });
+
+const mak = (makineId: number, x: number, z: number, ek: Partial<{ donus: number; genislik: number; derinlik: number }> = {}) =>
+  ({ makineId, x, z, donus: 0, genislik: 3, derinlik: 2, modelId: null as number | null, ...ek });
 
 const raf = (ek: Partial<RafKaydi> = {}): RafKaydi => ({
   id: null, kod: 'R1', ad: 'Palet rafı', tur: 'palet', bolmeSayisi: 3, katSayisi: 4, gozSayisi: 2,
@@ -132,21 +139,21 @@ describe('atolye kuralları (saf)', () => {
     assert.equal(cakisirMi({ x: 0, z: 0, donus: 0, genislik: 2, derinlik: 2 }, { x: 1.995, z: 0, donus: 0, genislik: 2, derinlik: 2 }), false);
     assert.equal(cakisirMi({ x: 0, z: 0, donus: 0, genislik: 2, derinlik: 2 }, { x: 1.9, z: 0, donus: 0, genislik: 2, derinlik: 2 }), true);
     assert.equal(cakisirMi({ x: 0, z: 0, donus: 45, genislik: 2, derinlik: 2 }, { x: 2.3, z: 0, donus: 0, genislik: 2, derinlik: 2 }), true);
-    assert.deepEqual(kurallar(kayit({ istasyonYerleri: [yer(1, 5, 5), yer(2, 8, 5)] })), []);
-    assert.deepEqual(kurallar(kayit({ istasyonYerleri: [yer(1, 5, 5), yer(2, 6, 5)] })), ['ATL-07']);
+    assert.deepEqual(kurallar(kayit({ makineYerleri: [mak(11, 5, 5), mak(12, 8, 5)] })), []);
+    assert.deepEqual(kurallar(kayit({ makineYerleri: [mak(11, 5, 5), mak(12, 6, 5)] })), ['ATL-07']);
     const duvarlar = [
       { basX: 1, basZ: 20, sonX: 10, sonZ: 20, kalinlik: 0.2, cam: false },
       { basX: 5, basZ: 15, sonX: 5, sonZ: 22, kalinlik: 0.2, cam: false },
     ];
     assert.deepEqual(kurallar(kayit({ duvarlar })), []);
-    assert.deepEqual(kurallar(kayit({ duvarlar, istasyonYerleri: [yer(1, 5, 20)] })), ['ATL-07', 'ATL-07']);
+    assert.deepEqual(kurallar(kayit({ duvarlar, makineYerleri: [mak(12, 5, 20)] })), ['ATL-07', 'ATL-07']);
   });
 
-  test('ATL-07 odanın içine istasyon konur; oda duvarını kesen istasyon çakışır, kapı boşluğu kesmez', () => {
+  test('ATL-07 odanın içine makine konur; oda duvarını kesen makine çakışır, kapı boşluğu kesmez', () => {
     const oda = alan({ tur: 'oda', ad: 'Kalite odası', x: 30, z: 10, genislik: 8, derinlik: 6, kapi: { kenar: 'on', ofset: 0, genislik: 3 } });
-    assert.deepEqual(kurallar(kayit({ alanlar: [oda], istasyonYerleri: [yer(1, 30, 10)] })), []);
-    assert.deepEqual(kurallar(kayit({ alanlar: [oda], istasyonYerleri: [yer(1, 34, 10)] })), ['ATL-07']);
-    assert.deepEqual(kurallar(kayit({ alanlar: [oda], istasyonYerleri: [yer(1, 30, 13, { genislik: 2, derinlik: 1 })] })), []);
+    assert.deepEqual(kurallar(kayit({ alanlar: [oda], makineYerleri: [mak(12, 30, 10)] })), []);
+    assert.deepEqual(kurallar(kayit({ alanlar: [oda], makineYerleri: [mak(12, 34, 10)] })), ['ATL-07']);
+    assert.deepEqual(kurallar(kayit({ alanlar: [oda], makineYerleri: [mak(12, 30, 13, { genislik: 2, derinlik: 1 })] })), []);
     assert.equal(odaDuvarlari(oda).length, 5);
     assert.equal(odaDuvarlari({ ...oda, kapi: null }).length, 4);
   });
@@ -219,14 +226,14 @@ describe('atolye kuralları (saf)', () => {
 
   test('ATL-18 giriş salonda olmalı; öğenin üstündeyse uyarı', () => {
     assert.deepEqual(kurallar(kayit({ salon: { ...kayit().salon, giris: { x: 50, z: 1 } } })), ['ATL-18']);
-    const k = kayit({ salon: { ...kayit().salon, giris: { x: 5, z: 5 } }, istasyonYerleri: [yer(1, 5, 5)] });
+    const k = kayit({ salon: { ...kayit().salon, giris: { x: 5, z: 5 } }, makineYerleri: [mak(12, 5, 5)] });
     const sonuc = yerlesimiDenetle(k, baglam());
     assert.deepEqual(sonuc.ihlaller, []);
     assert.deepEqual(sonuc.uyarilar.map((u) => u.kural), ['ATL-18']);
   });
 
   test('ATL-19 yürüyüş yolunu kapatan öğe uyarıdır, kaydı engellemez', () => {
-    const k = kayit({ alanlar: [alan({ tur: 'yuruyus_yolu', ad: 'Ana yol', x: 20, z: 12, genislik: 40, derinlik: 3 })], istasyonYerleri: [yer(1, 10, 12)] });
+    const k = kayit({ alanlar: [alan({ tur: 'yuruyus_yolu', ad: 'Ana yol', x: 20, z: 12, genislik: 40, derinlik: 3 })], makineYerleri: [mak(12, 10, 12)] });
     const sonuc = yerlesimiDenetle(k, baglam());
     assert.deepEqual(sonuc.ihlaller, []);
     assert.deepEqual(sonuc.uyarilar.map((u) => u.kural), ['ATL-19']);
@@ -252,6 +259,62 @@ describe('atolye kuralları (saf)', () => {
     const sonuc = yerlesimiDenetle(k, baglam());
     assert.deepEqual(sonuc.ihlaller, []);
     assert.deepEqual(sonuc.uyarilar.map((u) => [u.kural, u.ogeler]), [['ATL-43', ['alan:0', 'alan:1']]]);
+  });
+
+  test('4604 D5 istasyon alanı katı değildir: makine istasyon alanının içinde durur; iki istasyon alanı üst üste uyarıdır', () => {
+    const alanli = kayit({ istasyonYerleri: [yer(1, 8, 4, { genislik: 8, derinlik: 4 })], makineYerleri: [mak(11, 8, 4)] });
+    const sonuc = yerlesimiDenetle(alanli, baglam());
+    assert.deepEqual([sonuc.ihlaller, sonuc.uyarilar], [[], []]);
+    const ust = yerlesimiDenetle(kayit({ istasyonYerleri: [yer(1, 5, 5), yer(2, 6, 5)] }), baglam());
+    assert.deepEqual(ust.ihlaller, []);
+    assert.deepEqual(ust.uyarilar.map((u) => [u.kural, u.ogeler]), [['ATL-45', ['istasyon:1', 'istasyon:2']]]);
+  });
+
+  test('ATL-44 iş merkezi alanı tek, var olan ve aktif; giriş/çıkış alanı istasyon başına tek; başka bölümdeki alan yazılmaz', () => {
+    const im = (isMerkeziId: number, x = 10, z = 6) => ({ isMerkeziId, x, z, genislik: 16, derinlik: 8 });
+    const ia = (istasyonId: number, yon: 'giris' | 'cikis', x = 4, z = 4) => ({ istasyonId, yon, x, z, genislik: 4, derinlik: 4 });
+    const b = baglam({
+      isMerkezleri: new Map([[1, { id: 1, kod: 'ORN-TAL', aktif: true }], [2, { id: 2, kod: 'ORN-ESKI', aktif: false }]]),
+      salonId: 1,
+    });
+    assert.deepEqual(kurallar(kayit({ isMerkeziYerleri: [im(1)], istasyonAlanlari: [ia(1, 'giris'), ia(1, 'cikis', 8)] }), b), []);
+    assert.deepEqual(kurallar(kayit({ isMerkeziYerleri: [im(1), im(1, 30)] }), b), ['ATL-44']);
+    assert.deepEqual(kurallar(kayit({ isMerkeziYerleri: [im(9)] }), b), ['ATL-44']);
+    assert.deepEqual(kurallar(kayit({ isMerkeziYerleri: [im(2)] }), b), ['ATL-44']);
+    // Yerleşik pasif iş merkezinin alanı kalır.
+    assert.deepEqual(kurallar(kayit({ isMerkeziYerleri: [im(2)] }), { ...b, yerlesikIsMerkezleri: new Set([2]) }), []);
+    assert.deepEqual(kurallar(kayit({ isMerkeziYerleri: [im(1, 38)] }), b), ['ATL-06']);
+    assert.deepEqual(kurallar(kayit({ istasyonAlanlari: [ia(1, 'giris'), ia(1, 'giris', 8)] }), b), ['ATL-44']);
+    assert.deepEqual(kurallar(kayit({ istasyonAlanlari: [ia(99, 'cikis')] }), b), ['ATL-44']);
+    const disarida = { ...b, disaridakiIsMerkeziAlanlari: new Map([[1, { salonId: 2, salonKod: 'S2', kutu: { x: 1, z: 1, donus: 0, genislik: 1, derinlik: 1 } }]]) };
+    assert.deepEqual(yerlesimiDenetle(kayit({ isMerkeziYerleri: [im(1)] }), disarida).ihlaller.map((i) => [i.kural, i.mesaj]),
+      [['ATL-44', 'ORN-TAL iş merkezi alanı S2 bölümünde; önce oradan kaldırın.']]);
+    assert.deepEqual(kurallar(kayit({ istasyonAlanlari: [ia(1, 'giris')] }), { ...b, disaridakiIstasyonAlanlari: new Map([['1:giris', 'S2']]) }), ['ATL-44']);
+  });
+
+  test('ATL-45 istasyon iş merkezi alanının, makine istasyon alanının dışında ve istasyonsuz giriş/çıkış uyarıdır, kaydı engellemez', () => {
+    const b = baglam({
+      istasyonlar: new Map([[1, { id: 1, kod: 'CNC-01', aktif: true, isMerkeziId: 1 }], [2, { id: 2, kod: 'CNC-02', aktif: true, isMerkeziId: 1 }]]),
+      isMerkezleri: new Map([[1, { id: 1, kod: 'ORN-TAL', aktif: true }]]),
+      salonId: 1,
+    });
+    const im = { isMerkeziId: 1, x: 8, z: 4, genislik: 16, derinlik: 8 };
+    const k = kayit({
+      isMerkeziYerleri: [im],
+      istasyonYerleri: [yer(1, 4, 4, { genislik: 4, derinlik: 4 }), yer(2, 30, 4, { genislik: 4, derinlik: 4 })],
+      makineYerleri: [mak(11, 12, 4)],
+      istasyonAlanlari: [{ istasyonId: 1, yon: 'giris', x: 4, z: 10, genislik: 4, derinlik: 4 }],
+    });
+    const sonuc = yerlesimiDenetle(k, b);
+    assert.deepEqual(sonuc.ihlaller, []);
+    assert.deepEqual(sonuc.uyarilar.map((u) => [u.kural, u.ogeler]), [
+      ['ATL-45', ['istasyon:2', 'ismerkezi:1']],
+      ['ATL-45', ['makine:11', 'istasyon:1']],
+    ]);
+    // İş merkezi alanı başka bölümdeyse bu bölümdeki istasyon onun dışındadır.
+    const baska = { ...b, disaridakiIsMerkeziAlanlari: new Map([[1, { salonId: 2, salonKod: 'S2', kutu: { x: 1, z: 1, donus: 0, genislik: 1, derinlik: 1 } }]]) };
+    const tek = yerlesimiDenetle(kayit({ istasyonYerleri: [yer(1, 4, 4)], istasyonAlanlari: [{ istasyonId: 2, yon: 'cikis', x: 20, z: 20, genislik: 4, derinlik: 4 }] }), baska);
+    assert.deepEqual(tek.uyarilar.map((u) => [u.kural, u.ogeler]), [['ATL-45', ['istalan:2:cikis']], ['ATL-45', ['istasyon:1']]]);
   });
 
   test('ATL-20 rota katı öğeden geçmez, yolu yeğler; ulaşılamayan hedefte en yakın ulaşılan noktada biter', () => {

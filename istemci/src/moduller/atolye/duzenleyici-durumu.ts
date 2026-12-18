@@ -35,6 +35,8 @@ export interface TaslakMakine {
   ad: string;
   // Bağlı istasyon; canlı üretim ve çizim tipi istasyondan gelir.
   istasyonId: number | null;
+  // Istasyon alani haritada yoksa makine etiketinde gorunur (4604 D5).
+  istasyonKod?: string;
   tip: IstasyonTipi | null;
   aktif: boolean;
   x: number;
@@ -43,6 +45,31 @@ export interface TaslakMakine {
   genislik: number;
   derinlik: number;
   modelId: number | null;
+}
+
+// Is merkezi alani ve istasyonun giris/cikis alani (4604 D5): karelerden secilir, donus hep 0 (bolumunkine eklenir).
+export interface TaslakIsMerkezi {
+  anahtar: string;
+  isMerkeziId: number;
+  kod: string;
+  ad: string;
+  aktif: boolean;
+  x: number;
+  z: number;
+  donus: number;
+  genislik: number;
+  derinlik: number;
+}
+
+export interface TaslakIstasyonAlani {
+  anahtar: string;
+  istasyonId: number;
+  yon: 'giris' | 'cikis';
+  x: number;
+  z: number;
+  donus: number;
+  genislik: number;
+  derinlik: number;
 }
 
 export interface TaslakRaf {
@@ -149,6 +176,8 @@ export interface Taslak {
   alanlar: TaslakAlan[];
   duvarlar: TaslakDuvar[];
   gecisler: TaslakGecis[];
+  isMerkezleri?: TaslakIsMerkezi[];
+  istasyonAlanlari?: TaslakIstasyonAlani[];
   // Yalnız fabrika düzenlemesinde: bütün bölümler tek taslakta, öğeler fabrika metresinde. Öğenin bölümü kayıtta
   // ortasının düştüğü bölümdür (öğe bölümden bölüme sürüklenerek taşınır).
   bolumler?: TaslakBolum[];
@@ -169,7 +198,7 @@ export function taslakKur(y: YerlesimCevabi): Taslak {
       x: sayi(i.x), z: sayi(i.z), donus: sayi(i.donus), genislik: sayi(i.genislik), derinlik: sayi(i.derinlik), modelId: i.model?.id ?? null,
     })),
     makineler: y.makineYerleri.map((m) => ({
-      anahtar: `makine:${m.makineId}`, makineId: m.makineId, kod: m.kod, ad: m.ad, istasyonId: m.istasyon?.id ?? null, tip: m.istasyon?.tip ?? null,
+      anahtar: `makine:${m.makineId}`, makineId: m.makineId, kod: m.kod, ad: m.ad, istasyonId: m.istasyon?.id ?? null, istasyonKod: m.istasyon?.kod, tip: m.istasyon?.tip ?? null,
       aktif: m.aktif, x: sayi(m.x), z: sayi(m.z), donus: sayi(m.donus), genislik: sayi(m.genislik), derinlik: sayi(m.derinlik), modelId: m.model?.id ?? null,
     })),
     raflar: y.raflar.map((r) => ({
@@ -189,6 +218,14 @@ export function taslakKur(y: YerlesimCevabi): Taslak {
       anahtar: yeniAnahtar('duvar'), basX: sayi(d.basX), basZ: sayi(d.basZ), sonX: sayi(d.sonX), sonZ: sayi(d.sonZ), kalinlik: sayi(d.kalinlik), cam: d.cam,
     })),
     gecisler: y.gecisler.map((g) => ({ anahtar: yeniAnahtar('gecis'), salonId: null, tur: g.tur, kenar: g.kenar, ofset: sayi(g.ofset), genislik: sayi(g.genislik) })),
+    isMerkezleri: (y.isMerkeziYerleri ?? []).map((m) => ({
+      anahtar: `ismerkezi:${m.isMerkeziId}`, isMerkeziId: m.isMerkeziId, kod: m.kod, ad: m.ad, aktif: m.aktif,
+      x: sayi(m.x), z: sayi(m.z), donus: 0, genislik: sayi(m.genislik), derinlik: sayi(m.derinlik),
+    })),
+    istasyonAlanlari: (y.istasyonAlanlari ?? []).map((a) => ({
+      anahtar: `istalan:${a.istasyonId}:${a.yon}`, istasyonId: a.istasyonId, yon: a.yon,
+      x: sayi(a.x), z: sayi(a.z), donus: 0, genislik: sayi(a.genislik), derinlik: sayi(a.derinlik),
+    })),
   };
 }
 
@@ -206,6 +243,8 @@ export function govdeyeCevir(t: Taslak): KayitHazirligi {
   t.alanlar.forEach((a, i) => eslesme.set(`alan:${i}`, a.anahtar));
   t.duvarlar.forEach((d, i) => eslesme.set(`duvar:${i}`, d.anahtar));
   t.gecisler.forEach((g, i) => eslesme.set(`gecis:${i}`, g.anahtar));
+  t.isMerkezleri?.forEach((m) => eslesme.set(`ismerkezi:${m.isMerkeziId}`, m.anahtar));
+  t.istasyonAlanlari?.forEach((a) => eslesme.set(`istalan:${a.istasyonId}:${a.yon}`, a.anahtar));
   return {
     eslesme,
     govde: {
@@ -217,6 +256,9 @@ export function govdeyeCevir(t: Taslak): KayitHazirligi {
       alanlar: t.alanlar.map(({ anahtar: _a, ...a }) => a),
       duvarlar: t.duvarlar.map(({ anahtar: _a, ...d }) => d),
       gecisler: t.gecisler.map(({ tur, kenar, ofset, genislik }) => ({ tur, kenar, ofset, genislik })),
+      // Verilmeyen dizi sunucuda kayıtlı haliyle kalır (taslak üretim alanlarını okumadıysa gönderilmez).
+      ...(t.isMerkezleri ? { isMerkeziYerleri: t.isMerkezleri.map(({ isMerkeziId, x, z, genislik, derinlik }) => ({ isMerkeziId, x, z, genislik, derinlik })) } : {}),
+      ...(t.istasyonAlanlari ? { istasyonAlanlari: t.istasyonAlanlari.map(({ istasyonId, yon, x, z, genislik, derinlik }) => ({ istasyonId, yon, x, z, genislik, derinlik })) } : {}),
     },
   };
 }
@@ -337,12 +379,6 @@ export function modelTurleriniTopla(cevaplar: readonly YerlesimCevabi[]): ModelT
     for (const [id, tur] of Object.entries(y.makineModelTurleri ?? {})) makineler.set(Number(id), tur);
   }
   return { ogeler, makineler };
-}
-
-// Palette istasyonun alanı: tek makinesinin modeli biliniyorsa üretici ölçüsü (birden çok makinede hangisi bilinmez).
-export function istasyonModelOlcusu(i: Istasyon, makineler: readonly Makine[], turler: ModelTurleri): [number, number] | null {
-  const bagli = makineler.filter((m) => m.aktif && m.istasyonId === i.id);
-  return bagli.length === 1 && bagli[0] ? modelAyakIzi(i.tip, turler.makineler.get(bagli[0].id)) : null;
 }
 
 // Modeli bilinen yerleşmiş istasyon ve makinenin alanı modelden küçük kaldığı kenarda üretici ölçüsüne büyütülür (3408-3 c):
@@ -466,7 +502,7 @@ export function eksenKutusu(t: Taslak, anahtar: string): { x0: number; x1: numbe
 
 // ---------- öğe değiştirme ----------
 
-export type OgeTuru = 'istasyon' | 'makine' | 'raf' | 'alan' | 'duvar' | 'gecis' | 'giris' | 'bolum';
+export type OgeTuru = 'istasyon' | 'makine' | 'raf' | 'alan' | 'duvar' | 'gecis' | 'giris' | 'bolum' | 'ismerkezi' | 'istalan';
 export const ogeTuru = (anahtar: string): OgeTuru => anahtar.split(':')[0] as OgeTuru;
 const bolumAl = (t: Taslak, anahtar: string): TaslakBolum | undefined => {
   const id = Number(anahtar.split(':')[1]);
@@ -623,6 +659,8 @@ export function guncelle(t: Taslak, anahtar: string, degisim: Record<string, unk
     };
   }
   if (tur === 'alan') return { ...t, alanlar: t.alanlar.map((o) => (o.anahtar === anahtar ? { ...o, ...degisim } : o)) };
+  if (tur === 'ismerkezi') return { ...t, isMerkezleri: t.isMerkezleri?.map((o) => (o.anahtar === anahtar ? { ...o, ...degisim } : o)) };
+  if (tur === 'istalan') return { ...t, istasyonAlanlari: t.istasyonAlanlari?.map((o) => (o.anahtar === anahtar ? { ...o, ...degisim } : o)) };
   if (tur === 'duvar') return { ...t, duvarlar: t.duvarlar.map((o) => (o.anahtar === anahtar ? { ...o, ...degisim } : o)) };
   if (tur === 'gecis') return { ...t, gecisler: t.gecisler.map((o) => (o.anahtar === anahtar ? { ...o, ...degisim } : o)) };
   if (tur === 'giris' && t.bolumler) {
@@ -692,6 +730,8 @@ export function kaldir(t: Taslak, anahtar: string): Taslak {
   if (tur === 'istasyon') return { ...t, istasyonlar: t.istasyonlar.filter((o) => o.anahtar !== anahtar) };
   if (tur === 'makine') return { ...t, makineler: t.makineler.filter((o) => o.anahtar !== anahtar) };
   if (tur === 'alan') return { ...t, alanlar: t.alanlar.filter((o) => o.anahtar !== anahtar) };
+  if (tur === 'ismerkezi') return { ...t, isMerkezleri: t.isMerkezleri?.filter((o) => o.anahtar !== anahtar) };
+  if (tur === 'istalan') return { ...t, istasyonAlanlari: t.istasyonAlanlari?.filter((o) => o.anahtar !== anahtar) };
   if (tur === 'duvar') return { ...t, duvarlar: t.duvarlar.filter((o) => o.anahtar !== anahtar) };
   if (tur === 'gecis') return { ...t, gecisler: t.gecisler.filter((o) => o.anahtar !== anahtar) };
   if (tur === 'giris' && t.bolumler) return bolumDegistir(t, anahtar, { giris: null });
@@ -772,7 +812,7 @@ export function kapsamKutusu(t: Taslak): Kutu {
 }
 
 export function fabrikaTaslagiKur(bolumler: readonly YerlesimCevabi[]): Taslak {
-  const t: Taslak = { surum: 0, salon: { kod: '', ad: 'Fabrika', genislik: 0, derinlik: 0, hucreBoyu: 1, giris: null }, istasyonlar: [], makineler: [], raflar: [], alanlar: [], duvarlar: [], gecisler: [], bolumler: [] };
+  const t: Taslak = { surum: 0, salon: { kod: '', ad: 'Fabrika', genislik: 0, derinlik: 0, hucreBoyu: 1, giris: null }, istasyonlar: [], makineler: [], raflar: [], alanlar: [], duvarlar: [], gecisler: [], isMerkezleri: [], istasyonAlanlari: [], bolumler: [] };
   for (const y of bolumler) {
     const k = konumOku(y.salon);
     const yt = taslakKur(y);
@@ -782,6 +822,8 @@ export function fabrikaTaslagiKur(bolumler: readonly YerlesimCevabi[]): Taslak {
     t.makineler.push(...yt.makineler.map(oge));
     t.raflar.push(...yt.raflar.map(oge));
     t.alanlar.push(...yt.alanlar.map(oge));
+    t.isMerkezleri?.push(...(yt.isMerkezleri ?? []).map(oge));
+    t.istasyonAlanlari?.push(...(yt.istasyonAlanlari ?? []).map(oge));
     t.duvarlar.push(...yt.duvarlar.map((d) => {
       const a = f({ x: d.basX, z: d.basZ });
       const s = f({ x: d.sonX, z: d.sonZ });
@@ -814,7 +856,7 @@ export function fabrikaGovdesi(t: Taslak): FabrikaHazirligi {
   const gruplar = new Map<number, Taslak>(bolumler.map((b) => [b.salonId, {
     surum: b.surum,
     salon: { kod: b.kod, ad: b.ad, genislik: b.genislik, derinlik: b.derinlik, hucreBoyu: b.hucreBoyu, giris: b.giris ? yuvarlaNokta(bolumeCevir(b, b.giris)) : null },
-    istasyonlar: [], makineler: [], raflar: [], alanlar: [], duvarlar: [], gecisler: [],
+    istasyonlar: [], makineler: [], raflar: [], alanlar: [], duvarlar: [], gecisler: [], isMerkezleri: [], istasyonAlanlari: [],
   }]));
   const yer = (p: Konum, anahtar: string): { b: TaslakBolum; g: Taslak } | null => {
     const b = bolumunu(t, p);
@@ -828,6 +870,8 @@ export function fabrikaGovdesi(t: Taslak): FabrikaHazirligi {
   for (const o of t.makineler) { const y = yer(o, o.anahtar); if (y) y.g.makineler.push(yerel(o, y.b)); }
   for (const o of t.raflar) { const y = yer(o, o.anahtar); if (y) y.g.raflar.push(yerel(o, y.b)); }
   for (const o of t.alanlar) { const y = yer(o, o.anahtar); if (y) y.g.alanlar.push(yerel(o, y.b)); }
+  for (const o of t.isMerkezleri ?? []) { const y = yer(o, o.anahtar); if (y) y.g.isMerkezleri?.push(yerel(o, y.b)); }
+  for (const o of t.istasyonAlanlari ?? []) { const y = yer(o, o.anahtar); if (y) y.g.istasyonAlanlari?.push(yerel(o, y.b)); }
   for (const d of t.duvarlar) {
     const y = yer(duvarOrtasi(d), d.anahtar);
     if (!y) continue;

@@ -45,6 +45,12 @@ export function yerlesimiYuvarla(k: YerlesimKaydi): YerlesimKaydi {
         ...y, x: m(y.x), z: m(y.z), donus: donusIndirge(y.donus), genislik: m(y.genislik), derinlik: m(y.derinlik),
       })),
     }),
+    ...(k.isMerkeziYerleri === undefined ? {} : {
+      isMerkeziYerleri: k.isMerkeziYerleri.map((y) => ({ ...y, x: m(y.x), z: m(y.z), genislik: m(y.genislik), derinlik: m(y.derinlik) })),
+    }),
+    ...(k.istasyonAlanlari === undefined ? {} : {
+      istasyonAlanlari: k.istasyonAlanlari.map((y) => ({ ...y, x: m(y.x), z: m(y.z), genislik: m(y.genislik), derinlik: m(y.derinlik) })),
+    }),
     raflar: k.raflar.map((r) => ({
       ...r, x: m(r.x), z: m(r.z), donus: donusIndirge(r.donus),
       bolmeGenisligi: m(r.bolmeGenisligi), derinlik: m(r.derinlik), yukseklik: m(r.yukseklik),
@@ -286,6 +292,21 @@ export interface IstasyonBilgisi {
   id: number;
   kod: string;
   aktif: boolean;
+  // Verilirse ATL-45 (istasyon alani is merkezi alaninin disinda) denetlenir.
+  isMerkeziId?: number;
+}
+
+export interface IsMerkeziBilgisi {
+  id: number;
+  kod: string;
+  aktif: boolean;
+}
+
+// Is merkezi alaninin bulundugu bolum ve kutusu (bolumun metresinde, donussuz); ATL-45 bolumler arasinda da bakar.
+export interface IsMerkeziAlani {
+  salonId: number;
+  salonKod: string;
+  kutu: Kutu;
 }
 
 // ATL-13 (3230 a): rafın silinmesini durduran nedenler. Malzeme adı ve miktarı iletiye girmez (stok yetkisi olmayan da görür).
@@ -316,6 +337,14 @@ export interface DenetimBaglami {
   makineler?: ReadonlyMap<number, MakineBilgisi>;
   yerlesikMakineler?: ReadonlySet<number>;
   baskaSalondakiMakineler?: ReadonlyMap<number, string>;
+  // 4604 D5: kayittaki is merkezlerinin karsiligi ve bu salonda zaten alani olanlar (ATL-44); denetlenen bolum ve
+  // bu kayit disindaki bolumlerin is merkezi alanlari (ATL-45).
+  isMerkezleri?: ReadonlyMap<number, IsMerkeziBilgisi>;
+  yerlesikIsMerkezleri?: ReadonlySet<number>;
+  salonId?: number;
+  disaridakiIsMerkeziAlanlari?: ReadonlyMap<number, IsMerkeziAlani>;
+  // Başka bölümdeki giriş/çıkış alanları: `<istasyonId>:<yon>` -> bölüm kodu (ATL-44).
+  disaridakiIstasyonAlanlari?: ReadonlyMap<string, string>;
 }
 
 export interface MakineBilgisi {
@@ -333,26 +362,17 @@ export interface DenetimSonucu {
 interface Kati {
   anahtar: string;
   ad: string;
-  tur: 'istasyon' | 'makine' | 'raf' | 'palet' | 'duvar';
+  tur: 'makine' | 'raf' | 'palet' | 'duvar';
   kutu: Kutu;
 }
 
-// ATL-37: makinesi yerleşik istasyon haritada çerçevedir, katı değildir; katı olan makinelerdir.
-export function cerceveIstasyonlar(makineYerleri: readonly { makineId: number }[] | undefined, istasyonu: (makineId: number) => number | null): Set<number> {
-  return new Set((makineYerleri ?? []).flatMap((y) => { const i = istasyonu(y.makineId); return i === null ? [] : [i]; }));
-}
-
+// Katı öğeler birbirine binmez (ATL-07). İstasyonun yeri alandır (4604 D5): makineleri katıdır, istasyon katı sayılmaz.
 export function katiOgeler(
-  k: Pick<YerlesimKaydi, 'istasyonYerleri' | 'makineYerleri' | 'raflar' | 'alanlar' | 'duvarlar'>,
-  adlar: (id: number) => string,
-  makine: (id: number) => { ad: string; istasyonId: number | null } = (id) => ({ ad: `Makine ${id}`, istasyonId: null }),
+  k: Pick<YerlesimKaydi, 'makineYerleri' | 'raflar' | 'alanlar' | 'duvarlar'>,
+  makineAdi: (id: number) => string = (id) => `Makine ${id}`,
 ): Kati[] {
   const sonuc: Kati[] = [];
-  const cerceve = cerceveIstasyonlar(k.makineYerleri, (id) => makine(id).istasyonId);
-  for (const y of k.istasyonYerleri) {
-    if (!cerceve.has(y.istasyonId)) sonuc.push({ anahtar: `istasyon:${y.istasyonId}`, ad: adlar(y.istasyonId), tur: 'istasyon', kutu: y });
-  }
-  for (const y of k.makineYerleri ?? []) sonuc.push({ anahtar: `makine:${y.makineId}`, ad: makine(y.makineId).ad, tur: 'makine', kutu: y });
+  for (const y of k.makineYerleri ?? []) sonuc.push({ anahtar: `makine:${y.makineId}`, ad: makineAdi(y.makineId), tur: 'makine', kutu: y });
   k.raflar.forEach((r, i) => sonuc.push({ anahtar: `raf:${i}`, ad: `Raf ${r.kod}`, tur: 'raf', kutu: rafKutusu(r) }));
   k.alanlar.forEach((a, i) => {
     if (a.tur === 'palet') sonuc.push({ anahtar: `alan:${i}`, ad: a.ad, tur: 'palet', kutu: a });
@@ -464,7 +484,7 @@ export function yerlesimiDenetle(k: YerlesimKaydi, b: DenetimBaglami): DenetimSo
   });
 
   // ATL-07: katı öğeler iç içe geçmez. Duvar ile duvar (oda duvarı dahil) karşılaştırılmaz: köşede birleşirler.
-  const katilar = katiOgeler(k, istasyonAdi, (id) => ({ ad: makineAdi(id), istasyonId: b.makineler?.get(id)?.istasyonId ?? null }));
+  const katilar = katiOgeler(k, makineAdi);
   // Sınır kutuları önce karşılaştırılır: dönmüş kutu sınaması yalnız yakın çiftlerde yapılır.
   const sinirlar = katilar.map((o) => {
     const kose = koseler(o.kutu);
@@ -527,7 +547,95 @@ export function yerlesimiDenetle(k: YerlesimKaydi, b: DenetimBaglami): DenetimSo
     uyarilar.push({ kural: 'ATL-43', mesaj: `Bu bölümde ${idler.length} alan aynı adı taşıyor: ${k.alanlar[ilk]?.ad ?? ''}.`, ogeler: idler.map((qi) => `alan:${qi}`) });
   }
 
+  uretimAlanlariniDenetle(k, b, ihlal, uyarilar, istasyonAdi, makineAdi);
+
   return { ihlaller, uyarilar };
+}
+
+// ---------- 4604 D5: is merkezi alani, istasyon giris/cikis alani ----------
+
+const donussuz = (y: { x: number; z: number; genislik: number; derinlik: number }): Kutu => ({ x: y.x, z: y.z, donus: 0, genislik: y.genislik, derinlik: y.derinlik });
+
+// İç kutunun bütün köşeleri dış kutunun içinde (1 cm pay). Dış kutu dönüşsüzdür.
+export function kutuIcindeMi(ic: Kutu, dis: Kutu): boolean {
+  const x0 = dis.x - dis.genislik / 2 - CAKISMA_PAYI, x1 = dis.x + dis.genislik / 2 + CAKISMA_PAYI;
+  const z0 = dis.z - dis.derinlik / 2 - CAKISMA_PAYI, z1 = dis.z + dis.derinlik / 2 + CAKISMA_PAYI;
+  return koseler(ic).every(([x, z]) => x >= x0 && x <= x1 && z >= z0 && z <= z1);
+}
+
+function uretimAlanlariniDenetle(
+  k: YerlesimKaydi,
+  b: DenetimBaglami,
+  ihlal: (kural: string, mesaj: string, ogeler: string[]) => void,
+  uyarilar: Bulgu[],
+  istasyonAdi: (id: number) => string,
+  makineAdi: (id: number) => string,
+): void {
+  const imAdi = (id: number) => b.isMerkezleri?.get(id)?.kod ?? `İş merkezi ${id}`;
+  // ATL-44: bir iş merkezinin tek alanı; var olan ve aktif iş merkezi yeni yerleştirilir (yerleşik pasifin alanı kalır).
+  const gorulen = new Set<number>();
+  for (const y of k.isMerkeziYerleri ?? []) {
+    const anahtar = `ismerkezi:${y.isMerkeziId}`;
+    if (gorulen.has(y.isMerkeziId)) ihlal('ATL-44', `${imAdi(y.isMerkeziId)} iş merkezi alanı iki kez verilmiş.`, [anahtar]);
+    gorulen.add(y.isMerkeziId);
+    const bilgi = b.isMerkezleri?.get(y.isMerkeziId);
+    if (b.isMerkezleri && !bilgi) ihlal('ATL-44', `İş merkezi ${y.isMerkeziId} bulunamadı.`, [anahtar]);
+    else if (bilgi && !bilgi.aktif && !b.yerlesikIsMerkezleri?.has(y.isMerkeziId)) ihlal('ATL-44', `${bilgi.kod} pasif; pasif iş merkezine yeni alan verilemez.`, [anahtar]);
+    const disarida = b.disaridakiIsMerkeziAlanlari?.get(y.isMerkeziId);
+    if (disarida && disarida.salonId !== b.salonId) ihlal('ATL-44', `${imAdi(y.isMerkeziId)} iş merkezi alanı ${disarida.salonKod} bölümünde; önce oradan kaldırın.`, [anahtar]);
+    if (!salondaMi(donussuz(y), k.salon)) ihlal('ATL-06', `${imAdi(y.isMerkeziId)} iş merkezi alanı salonun dışına taşıyor.`, [anahtar]);
+  }
+  // ATL-44: istasyonun tek giriş ve tek çıkış alanı; istasyon var olmalı.
+  const kapilar = new Set<string>();
+  for (const y of k.istasyonAlanlari ?? []) {
+    const anahtar = `istalan:${y.istasyonId}:${y.yon}`;
+    const ad = `${istasyonAdi(y.istasyonId)} ${y.yon === 'giris' ? 'giriş' : 'çıkış'} alanı`;
+    if (kapilar.has(anahtar)) ihlal('ATL-44', `${ad} iki kez verilmiş.`, [anahtar]);
+    kapilar.add(anahtar);
+    if (!b.istasyonlar.has(y.istasyonId)) ihlal('ATL-44', `İstasyon ${y.istasyonId} bulunamadı.`, [anahtar]);
+    const baskaBolum = b.disaridakiIstasyonAlanlari?.get(`${y.istasyonId}:${y.yon}`);
+    if (baskaBolum !== undefined) ihlal('ATL-44', `${ad} ${baskaBolum} bölümünde; önce oradan kaldırın.`, [anahtar]);
+    if (!salondaMi(donussuz(y), k.salon)) ihlal('ATL-06', `${ad} salonun dışına taşıyor.`, [anahtar]);
+    // ATL-45 (uyarı): giriş/çıkış alanının istasyonu bu bölümde yerleşik değil.
+    if (!k.istasyonYerleri.some((i) => i.istasyonId === y.istasyonId)) {
+      uyarilar.push({ kural: 'ATL-45', mesaj: `${ad} var, ama istasyonun alanı bu bölümde yok.`, ogeler: [anahtar] });
+    }
+  }
+  // ATL-45 (uyarı): istasyon alanı, iş merkezinin alanı varsa onun içinde; makine, istasyonunun alanı bu bölümdeyse onun içinde.
+  const buradakiIm = new Map((k.isMerkeziYerleri ?? []).map((y) => [y.isMerkeziId, donussuz(y)]));
+  for (const y of k.istasyonYerleri) {
+    const imId = b.istasyonlar.get(y.istasyonId)?.isMerkeziId;
+    if (imId === undefined) continue;
+    const burada = buradakiIm.get(imId);
+    const disarida = b.disaridakiIsMerkeziAlanlari?.get(imId);
+    if (burada ? !kutuIcindeMi(y, burada) : disarida !== undefined && disarida.salonId !== b.salonId) {
+      uyarilar.push({
+        kural: 'ATL-45',
+        mesaj: `${istasyonAdi(y.istasyonId)} istasyon alanı ${imAdi(imId)} iş merkezi alanının dışında.`,
+        ogeler: [`istasyon:${y.istasyonId}`, ...(burada ? [`ismerkezi:${imId}`] : [])],
+      });
+    }
+  }
+  // ATL-45 (uyarı): iki istasyon alanı aynı kareleri tutuyor (istasyon katı değildir, kayıt durmaz).
+  k.istasyonYerleri.forEach((y, i) => {
+    for (const d of k.istasyonYerleri.slice(i + 1)) {
+      if (cakisirMi(y, d)) {
+        uyarilar.push({ kural: 'ATL-45', mesaj: `${istasyonAdi(y.istasyonId)} ve ${istasyonAdi(d.istasyonId)} istasyon alanları üst üste biniyor.`, ogeler: [`istasyon:${y.istasyonId}`, `istasyon:${d.istasyonId}`] });
+      }
+    }
+  });
+  const istasyonYeri = new Map(k.istasyonYerleri.map((y) => [y.istasyonId, y]));
+  for (const y of k.makineYerleri ?? []) {
+    const istasyonId = b.makineler?.get(y.makineId)?.istasyonId ?? null;
+    const alan = istasyonId === null ? undefined : istasyonYeri.get(istasyonId);
+    if (istasyonId !== null && alan && !kutuIcindeMi(y, alan)) {
+      uyarilar.push({
+        kural: 'ATL-45',
+        mesaj: `${makineAdi(y.makineId)} makinesi ${istasyonAdi(istasyonId)} istasyon alanının dışında.`,
+        ogeler: [`makine:${y.makineId}`, `istasyon:${istasyonId}`],
+      });
+    }
+  }
 }
 
 // ATL-16: düzenleyicinin açtığı sürüm güncel değilse kayıt reddedilir.

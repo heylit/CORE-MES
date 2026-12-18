@@ -99,6 +99,23 @@ export function PlanCizimi({
         </>
       )}
 
+      {/* Is merkezi alani (4604 D5): kapsayici kesik cerceve, icte sol altta yalniz kod bandi (istasyon kodu sol ustte durur, ortulmez;
+          ad secim panelinde ve ipucunda). */}
+      {t.isMerkezleri?.map((m) => {
+        const k = koseler(m);
+        const x0 = Math.min(...k.map((p) => p[0]));
+        const z1 = Math.max(...k.map((p) => p[1]));
+        const yazi = kisalt(m.kod, m.genislik - 0.6, 0.55);
+        return (
+          <g key={m.anahtar} className={sinif(m.anahtar, 'tc-plan-ismerkezi')} data-aktif={m.aktif} onPointerDown={bas(m.anahtar)}>
+            <title>{`${m.kod} · ${m.ad}`}</title>
+            <polygon points={nokta(k)} />
+            <rect className="tc-plan-ismerkezi-bant" x={x0 + 0.1} y={z1 - 1} width={Math.min(m.genislik - 0.2, yazi.length * 0.34 + 0.8)} height={0.9} />
+            <text x={x0 + 0.45} y={z1 - 0.38} fontSize={0.55} textAnchor="start">{yazi}</text>
+          </g>
+        );
+      })}
+
       {t.alanlar.map((a) => {
         const oda = a.tur === 'oda' || a.tur === 'cam_oda';
         return (
@@ -148,20 +165,38 @@ export function PlanCizimi({
         );
       })}
 
+      {/* Istasyonun giris ve cikis alani (4604 D5). */}
+      {t.istasyonAlanlari?.map((a) => {
+        const ist = t.istasyonlar.find((i) => i.istasyonId === a.istasyonId);
+        const fs = Math.min(0.5, a.derinlik * 0.18, a.genislik * 0.12);
+        return (
+          <g key={a.anahtar} className={sinif(a.anahtar, 'tc-plan-istalan')} data-yon={a.yon} onPointerDown={bas(a.anahtar)}>
+            <polygon points={nokta(koseler(a))} />
+            <PlanSimgesi ad="giris" x={a.x} z={a.z - fs * 0.9} boy={fs * 1.8} />
+            {/* Istasyon kodu yonden buyuk yazilir: alanin kime ait oldugu uzaktan okunur. */}
+            {ist && <text className="tc-plan-kod" x={a.x} y={a.z + fs * 1.4} fontSize={fs} textAnchor="middle">{kisalt(ist.kod, a.genislik - 0.3, fs)}</text>}
+            <text className="tc-plan-ad" x={a.x} y={a.z + fs * (ist ? 2.4 : 1.4)} fontSize={fs * 0.75} textAnchor="middle">{a.yon === 'giris' ? 'Giriş' : 'Çıkış'}</text>
+          </g>
+        );
+      })}
+
       {[
-        // Makinesi yerleşik istasyon çerçevedir (arkada); nesne makinedir ve kendi durumunu taşır.
-        ...t.istasyonlar.map((i) => ({ ...i, cerceve: t.makineler.some((m) => m.istasyonId === i.istasyonId), sinifAdi: 'tc-plan-istasyon' })),
+        // 4604 D5: istasyon makine degildir; alanidir (kareden secilir). Nesne makinedir ve kendi durumunu tasir.
+        ...t.istasyonlar.map((i) => ({ ...i, cerceve: true, sinifAdi: 'tc-plan-istasyon' })),
         ...t.makineler.map((m) => ({ ...m, tip: m.tip ?? 'talasli' as const, cerceve: false, sinifAdi: 'tc-plan-istasyon tc-plan-makine' })),
       ].map((i) => {
         const durum = durumlar?.get(i.anahtar);
         if (i.cerceve) {
           return (
-            <g key={i.anahtar} className={sinif(i.anahtar, `${i.sinifAdi} tc-plan-cerceve`)} data-aktif={i.aktif} onPointerDown={bas(i.anahtar)}>
+            <g key={i.anahtar} className={sinif(i.anahtar, `${i.sinifAdi} tc-plan-cerceve tc-plan-istasyon-alani`)} data-aktif={i.aktif} onPointerDown={bas(i.anahtar)}>
               <polygon points={nokta(koseler(i))} />
-              <text className="tc-plan-ad" x={i.x} y={i.z - i.derinlik / 2 + 0.4} fontSize={0.3} textAnchor="middle">{kisalt(`${i.kod} · ${i.ad}`, i.genislik - 0.4, 0.3)}</text>
+              <text className="tc-plan-kod" x={i.x - i.genislik / 2 + 0.3} y={i.z - i.derinlik / 2 + 0.6} fontSize={0.42} textAnchor="start">{kisalt(i.kod, i.genislik - 0.6, 0.42)}</text>
+              {i.derinlik >= 5 && <text className="tc-plan-ad" x={i.x - i.genislik / 2 + 0.3} y={i.z - i.derinlik / 2 + 1.05} fontSize={0.3} textAnchor="start">{kisalt(i.ad, i.genislik - 0.6, 0.3)}</text>}
             </g>
           );
         }
+        // Istasyonunun alani haritada yoksa makine istasyona adla baglidir (4604 D5).
+        const adlaBagli = 'istasyonKod' in i && i.istasyonKod && !t.istasyonlar.some((s) => s.istasyonId === i.istasyonId) ? i.istasyonKod : null;
         // Yazının yaklaşık genişliği (ortalamak için; harf genişliği yazı boyunun yarısı kadar).
         const kodGen = i.kod.length * 0.48 * 0.62;
         const sb = i.derinlik >= 2 ? simgeBoyu(i.genislik, i.derinlik, 0.4, 1.5) : Math.min(0.9, Math.max(0.4, i.derinlik * 0.6));
@@ -192,6 +227,7 @@ export function PlanCizimi({
                 <text className="tc-plan-ad" x={i.x - yaziGen / 2 + sb / 2 + 0.08} y={i.z + 0.36} fontSize={0.26} textAnchor="start">{kisalt(i.ad, yaziGen, 0.26)}</text>
               </>
             )}
+            {adlaBagli && <text className="tc-plan-bag" x={i.x} y={i.z + i.derinlik / 2 + 0.5} fontSize={0.36} textAnchor="middle">↳ {adlaBagli}</text>}
           </g>
         );
       })}

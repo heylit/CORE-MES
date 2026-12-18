@@ -703,3 +703,24 @@
   .tc-atolye-raf-sil-dugmeler { flex-direction: column; align-items: stretch; }
   .tc-atolye-raf-sil-dugmeler > * { justify-content: center; }
 }
+/* 4604 D5: is merkezi alani (kapsayici), istasyon alani, istasyon giris/cikis alani, adla bagli makine. */
+.tc-plan-ismerkezi > polygon { fill: none; stroke: var(--ink); stroke-width: var(--b-1); stroke-dasharray: var(--kesik-uzun); }
+.tc-plan-ismerkezi-bant { fill: var(--ink); }
+.tc-plan-ismerkezi text { fill: var(--bg); font-weight: 700; pointer-events: none; }
+.tc-plan-ismerkezi[data-aktif="false"] { opacity: var(--saydam-50); }
+.tc-plan-duzen .tc-plan-ismerkezi > polygon { pointer-events: stroke; }
+.tc-plan-duzen .tc-plan-ismerkezi, .tc-plan-duzen .tc-plan-istalan { cursor: pointer; }
+.tc-plan-istasyon.tc-plan-istasyon-alani > polygon { fill: var(--sahne-oda); fill-opacity: var(--saydam-08); stroke: var(--sahne-oda); stroke-dasharray: none; }
+.tc-plan-istalan > polygon { fill: var(--sahne-sevkiyat); fill-opacity: var(--saydam-14); stroke: var(--sahne-sevkiyat); stroke-width: var(--pay-ince); }
+.tc-plan-istalan[data-yon="cikis"] > polygon { fill: var(--sahne-yol); stroke: var(--sahne-yol); }
+.tc-plan-bag { fill: var(--muted); font-weight: 700; pointer-events: none; }
+.tc-atolye-uretim-secici { display: grid; gap: var(--b-1); padding-block: var(--b-1); padding-inline: 0; margin: 0; list-style: none; }
+.tc-atolye-uretim-satir { display: flex; align-items: center; justify-content: space-between; gap: var(--b-2); }
+.tc-atolye-agac { display: grid; gap: var(--b-1); }
+.tc-atolye-agac-satir { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--b-2); padding-block: var(--b-1); border-bottom: var(--cizgi-ince) solid var(--edge); }
+.tc-atolye-agac-satir[data-duzey="istasyon"] { padding-inline-start: var(--b-4); }
+.tc-atolye-agac-satir[data-eksik="true"] .tc-atolye-agac-yer { color: var(--uyari-ink); }
+.tc-atolye-agac-ad { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-atolye-agac-metin { display: grid; min-width: 0; }
+.tc-atolye-agac-yer { display: flex; align-items: center; gap: var(--b-1); font-family: var(--font-mono); font-size: var(--yazi-s); color: var(--muted); }
+.tc-atolye-agac-yer svg { flex: none; inline-size: var(--yazi-m); block-size: var(--yazi-m); }

@@ -7,7 +7,7 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type {
   AramaCevabi, FabrikaKayitGovdesi, GozKalemi, GozKalemleriCevabi, GozlerCevabi, KalemGorunumleriCevabi, KayitCevabi, MerkezModelleriCevabi, SalonlarCevabi, YerlesmemisIstasyonlarCevabi, YerlesimCevabi, YerlesimGovdesi,
 } from '#paylasilan/sozlesme/atolye.ts';
-import type { IstasyonlarCevabi } from '#paylasilan/sozlesme/istasyonlar.ts';
+import type { IsMerkezleriCevabi, IstasyonlarCevabi } from '#paylasilan/sozlesme/istasyonlar.ts';
 import type { HaritaOzetiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { EmirlerCevabi, SonOlaylarCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -161,6 +161,7 @@ function sunucuKur(kullanici: Kullanici, ek: Ek = {}): Cagri[] {
       return Promise.resolve(cevap({ satirlar: [{ id: 9, malzemeId: 4, malzemeAd: 'Çelik çubuk', konumId: 55, konumKod: 'R1-02-3-1', partiId: 1, partiEtiketi: 'LT-000001', miktar: '120.000' }], toplam: 1, sayfa: 1, sayfaBoyu: 50 }));
     }
     if (yol.startsWith('/atolye/raflar/7/gozler')) return Promise.resolve(cevap(GOZLER));
+    if (yol === '/is-merkezleri') return Promise.resolve(cevap({ isMerkezleri: [{ id: 1, kod: 'ORN-TAL', ad: 'Talaşlı', aciklama: null, aktif: true, surum: 1 }] } satisfies IsMerkezleriCevabi));
     if (yol.startsWith('/istasyonlar')) return Promise.resolve(cevap(ek.istasyonlar ?? ISTASYONLAR));
     if (yol === '/makineler') {
       const makine = { tur: null, markaModel: null, seriNo: null, baglantiTuru: null, baglantiAdresi: null };
@@ -971,14 +972,15 @@ describe('fabrika haritası', () => {
     fireEvent.click(within(duzen).getByRole('button', { name: 'Ekle' }));
     fireEvent.click(within(duzen).getByRole('button', { name: 'Palet rafı' }));
     expect(within(duzen).getByRole('heading', { name: 'Raf R2' })).toBeTruthy();
-    fireEvent.click(await within(duzen).findByRole('button', { name: /MON-01/ }));
     fireEvent.click(within(duzen).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Yerleşimi düzenle' })).toBeNull());
     const kayit = cagrilar.find((c) => c.yontem === 'POST');
     const govde = kayit?.govde as YerlesimGovdesi;
     expect(govde.surum).toBe(3);
     expect(govde.raflar.map((r) => [r.id, r.kod])).toEqual([[7, 'R1'], [null, 'R2']]);
-    expect(govde.istasyonYerleri.map((i) => i.istasyonId)).toEqual([5, 6, 8]);
+    expect(govde.istasyonYerleri.map((i) => i.istasyonId)).toEqual([5, 6]);
+    // 4604 D5: taslak üretim alanlarını okudu; boş da olsa gönderir (sunucu kayıtlı alanı bununla siler ya da yazar).
+    expect([govde.isMerkeziYerleri, govde.istasyonAlanlari]).toEqual([[], []]);
   });
 
   it('düzenleyici: paletteki yerleşmemiş aktif makine plana eklenir ve kayıtta makine yeri olarak gider (ATL-37)', async () => {
@@ -1037,19 +1039,6 @@ describe('fabrika haritası', () => {
       expect(govde.istasyonYerleri.map((i) => [i.istasyonId, i.genislik, i.derinlik])).toEqual([[5, 3, 2], [6, 3, 2]]);
     });
 
-    it('paletten eklenen istasyon tek etkin makinesinin üretici ölçüsünde gider (pasif makine sayılmaz)', async () => {
-      const bos = { ...MODELLI, istasyonYerleri: MODELLI.istasyonYerleri.filter((i) => i.istasyonId !== 5) } satisfies YerlesimCevabi;
-      const cagrilar = sunucuKur(YAZAN, { bolumler: [bos] });
-      goster(<AtolyeHaritasi />);
-      const duzen = await ac();
-      fireEvent.click(within(duzen).getByRole('button', { name: 'Ekle' }));
-      const grup = within(duzen).getByRole('region', { name: 'Eklenecek makineler' });
-      fireEvent.click(await within(grup).findByRole('button', { name: /CNC-01/ }));
-      const govde = await kaydedilen(cagrilar, duzen);
-      // CNC-01'de etkin M-31 (DMU 50) ve pasif M-32 var: tek makineli sayılır.
-      expect(govde.istasyonYerleri.find((i) => i.istasyonId === 5)).toMatchObject({ genislik: 3.44, derinlik: 2.735 });
-    });
-
     it('yalnız kroki yazan kişide ve depo kipinde açılış ölçüsü değişmez, bildirim çıkmaz', async () => {
       sunucuKur({ ...OKUYAN, islemler: ['sayfa.atolye', 'atolye.kroki-yaz'] }, { bolumler: [MODELLI] });
       const { unmount } = goster(<AtolyeHaritasi />);
@@ -1070,21 +1059,24 @@ describe('fabrika haritası', () => {
     });
   });
 
-  it('düzenleyici: Çizim Merkezi\'nde makineyle eşleştirilen model Ekle listesinde istasyonun yanında işaretli ve başta gelir (kart #1196)', async () => {
-    const b = MERKEZ_MODELLERI.belgeler[1]!;
-    const merkezModeli = { belgeId: b.id, ad: b.ad, harf: b.harf, revKodu: b.revKodu, ozet: b.ozet, dosyaTuru: b.dosyaTuru };
-    sunucuKur(YAZAN, { merkezModelleri: { ...MERKEZ_MODELLERI, istasyonlar: [{ istasyonId: 8, merkezModeli }] } });
+  it('4604 D5: Ekle paletinde Üretim alanları; alanı olmayan kayıt seçilince kare aracı açılır, istasyon ayrı makine listesinde değildir', async () => {
+    sunucuKur(YAZAN);
     goster(<AtolyeHaritasi />);
     fireEvent.click(await screen.findByRole('button', { name: 'Bölümün yerleşimini düzenle' }));
     const duzen = await screen.findByRole('dialog', { name: 'Yerleşimi düzenle' });
     fireEvent.click(within(duzen).getByRole('button', { name: 'Ekle' }));
-    const dugme = await within(duzen).findByRole('button', { name: /MON-01/ });
-    await waitFor(() => expect(within(dugme).getByLabelText('3B modeli var')).toBeTruthy());
-    expect(dugme.getAttribute('title')).toContain('3B model: Yeni tezgah modeli (kodsuz revizyon)');
-    // Kart #1258: eşleşmiş ama haritada olmayan istasyon "Eklenecek makineler" başlığında bekler.
-    expect(within(within(duzen).getByRole('region', { name: 'Eklenecek makineler' })).getByRole('button', { name: /MON-01/ })).toBe(dugme);
-    // Haritada istasyon kaydı "Eklenecek makineler", istasyonun altındaki makine kayıtları "Ekipmanlar" başlığıyla görünür.
-    expect(within(duzen).getAllByRole('heading', { level: 4 }).map((h) => h.textContent)).toEqual(expect.arrayContaining(['Eklenecek makineler', 'Ekipmanlar']));
+    const grup = within(duzen).getByRole('region', { name: 'Üretim alanları' });
+    // İstasyon artık makine gibi eklenmez; makine listesi yalnız makine kayıtlarıdır (kullanıcı 18.12 madde 5).
+    expect(within(duzen).queryByRole('region', { name: 'Eklenecek makineler' })).toBeNull();
+    expect(within(duzen).getAllByRole('heading', { level: 4 }).map((h) => h.textContent)).toEqual(expect.arrayContaining(['Üretim alanları', 'Makineler']));
+    fireEvent.click(within(grup).getByRole('button', { name: 'İş merkezi alanı' }));
+    expect(await within(grup).findByRole('button', { name: /ORN-TAL/ })).toBeTruthy();
+    fireEvent.click(within(grup).getByRole('button', { name: 'İstasyon alanı' }));
+    const liste = within(grup).getByRole('list', { name: 'İstasyon alanı: kayıt seçin' });
+    // CNC-01 haritada; alanı olmayan MON-01 seçilebilir.
+    expect(within(liste).queryByRole('button', { name: /CNC-01/ })).toBeNull();
+    fireEvent.click(within(liste).getByRole('button', { name: /MON-01/ }));
+    expect(await within(duzen).findByText('MON-01 · İstasyon alanı')).toBeTruthy();
   });
 
   it('adres ?suzgec=yerlesmemis&istasyon=9 yan listeyi "Yerleşmemiş makineler"de açar; makine modeliyle listelenir, verilen vurgulanır, seçince düzenleyici açılır (kart #1296)', async () => {
@@ -1112,33 +1104,6 @@ describe('fabrika haritası', () => {
     const liste = await screen.findByRole('region', { name: 'Yerleşmemiş makineler' });
     await within(liste).findByText('MON-01');
     expect(within(liste).getByText(/yetkisi olan kişi/)).toBeTruthy();
-  });
-
-  it('düzenleyici: çizimi taslakta olan eşleşme Eklenecek makinelerde "yayınlanınca görünür" notuyla durur (kart #1258)', async () => {
-    sunucuKur(YAZAN, { merkezModelleri: { ...MERKEZ_MODELLERI, istasyonlar: [], taslaklar: [{ istasyonId: 8, belgeId: 77, ad: 'Taslak model' }] } });
-    goster(<AtolyeHaritasi />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Bölümün yerleşimini düzenle' }));
-    const duzen = await screen.findByRole('dialog', { name: 'Yerleşimi düzenle' });
-    fireEvent.click(within(duzen).getByRole('button', { name: 'Ekle' }));
-    const grup = await within(duzen).findByRole('region', { name: 'Eklenecek makineler' });
-    const dugme = within(grup).getByRole('button', { name: /MON-01/ });
-    expect(dugme.textContent).toContain('Çizim yayınlanınca görünür');
-    expect(dugme.getAttribute('title')).toContain('3B model: Taslak model (taslak)');
-  });
-
-  it('düzenleyici: Ekle listesine haritada olmayan her aktif makine gelir, Çizim Merkezi eşleşmesi şart değil; örnek "Örnek" etiketli (2126-1 a)', async () => {
-    const ornek = { id: 20, kod: 'ORN-TORNA-1', ad: 'Örnek Torna 1', isMerkeziId: 1, tip: 'talasli' as const, aktif: true, surum: 1, sorumluKisiId: null, kapasiteKaynagi: null, uretimAlani: true, sorumluAd: null };
-    sunucuKur(YAZAN, { istasyonlar: { istasyonlar: [...ISTASYONLAR.istasyonlar, ornek] } });
-    goster(<AtolyeHaritasi />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Bölümün yerleşimini düzenle' }));
-    const duzen = await screen.findByRole('dialog', { name: 'Yerleşimi düzenle' });
-    fireEvent.click(within(duzen).getByRole('button', { name: 'Ekle' }));
-    const grup = within(duzen).getByRole('region', { name: 'Eklenecek makineler' });
-    const dugme = await within(grup).findByRole('button', { name: /ORN-TORNA-1/ });
-    expect(within(dugme).getByText('Örnek')).toBeTruthy();
-    const modelsiz = within(grup).getByRole('button', { name: /MON-01/ });
-    expect(modelsiz.getAttribute('title')).toContain('3B model yok, kutu olarak çizilir');
-    expect(within(grup).queryByRole('note')).toBeNull();
   });
 
   it('düzenleyici: istasyonun Çizim Merkezi modeli seçilince hemen bağlanır; panelin gördüğü model beklenen olarak gider', async () => {

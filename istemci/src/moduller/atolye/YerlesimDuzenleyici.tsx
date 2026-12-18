@@ -3,19 +3,23 @@ import { STOK_ESLEME_ISLEMLERI } from '#paylasilan/islemler.ts';
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FabrikaKayitCevabi, IhlalAyrintisi, KayitCevabi, MerkezModeli, SurumCakismasi, YerlesimCevabi } from '#paylasilan/sozlesme/atolye.ts';
-import type { Istasyon, IstasyonTipi, IstasyonlarCevabi, Makine, MakinelerCevabi } from '#paylasilan/sozlesme/istasyonlar.ts';
-import { Dugme, Girdi, IsaretKutusu, OnayPenceresi, Pencere, Secim, Simge, useBildirim, type KoduDegisenYer } from '../../ortak/arayuz/index.ts';
+import type { IsMerkezleriCevabi, IstasyonTipi, IstasyonlarCevabi, Makine, MakinelerCevabi } from '#paylasilan/sozlesme/istasyonlar.ts';
+import { IsMerkeziAlaniPaneli, IstasyonAlaniPaneli, UretimAlaniPaleti } from './UretimAlanlari.tsx';
+import type { KareHedefi } from './UretimAlanlari.tsx';
+import { URETIM_ALANI_ADI as URETIM_ADI, kareAraligi } from './uretim-alanlari.ts';
+import type { UretimAlaniTuru } from './uretim-alanlari.ts';
+import { Dugme, Girdi, IsaretKutusu, OnayPenceresi, Pencere, Secim, useBildirim, type KoduDegisenYer } from '../../ortak/arayuz/index.ts';
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { RafSilmePenceresi } from './RafSilmePenceresi.tsx';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import {
-  PALET_GRUPLARI, bulgulariEsle, dondur, duvarUcuTasi, eksenKutusu, fabrikaGovdesi, fabrikaTaslagiKur, gecmisKur, gecmiseYaz, istasyonModelOlcusu, modelOlculeriniUygula, modelTurleriniTopla, gecmisiDegistir, geriAl,
-  bolumYapistir, bolumunu, govdeyeCevir, ortakDuvarAc, guncelle, istasyonCiz, istasyonEkle, izgarayaOtur, kaldir, rafSil, kapsamKutusu, konumu, makineCiz, makineEkle, ogeCiz, ogeEkle, taslakKur, tasi, yinele,
+  PALET_GRUPLARI, bulgulariEsle, dondur, duvarUcuTasi, eksenKutusu, fabrikaGovdesi, fabrikaTaslagiKur, gecmisKur, gecmiseYaz, modelOlculeriniUygula, modelTurleriniTopla, gecmisiDegistir, geriAl,
+  bolumYapistir, bolumunu, govdeyeCevir, ortakDuvarAc, guncelle, istasyonEkle, izgarayaOtur, kaldir, rafSil, kapsamKutusu, konumu, makineCiz, makineEkle, ogeCiz, ogeEkle, taslakKur, tasi, yinele,
 } from './duzenleyici-durumu.ts';
 import { bolumeCevir, fabrikayaCevir, konumOku } from './fabrika.ts';
 import type { EklenecekTur, Gecmis, Taslak } from './duzenleyici-durumu.ts';
-import { ISTASYON_TIPI_ADI, MAKINE_CINSI_ADI, eklenebilirIstasyonlar, makineCinsi, modelAyakIzi, ornekIstasyonMu, saatMetni, stokEslemeIletisi } from './kurallar.ts';
+import { ISTASYON_TIPI_ADI, makineCinsi, modelAyakIzi, saatMetni, stokEslemeIletisi } from './kurallar.ts';
 import { useDepoYazimi } from './depo-yazimi.ts';
 import { OgeSimgesi } from './plan-simgeleri.tsx';
 import { OzellikPaneli } from './OzellikPaneli.tsx';
@@ -75,7 +79,7 @@ function sigdir(t: Taslak): GorunumKutusu {
 
 // Stüdyo aracı: çizerek ekleme, ölçme ya da kroki hizalama adımı. Araç açıkken plana basmak seçmez, aracı kullanır.
 type Arac =
-  | { tur: 'ciz'; hedef: { oge: EklenecekTur } | { istasyon: Istasyon } | { makine: Makine; tip: IstasyonTipi | null }; ad: string }
+  | { tur: 'ciz'; hedef: { oge: EklenecekTur } | { makine: Makine; tip: IstasyonTipi | null } | { kare: KareHedefi }; ad: string }
   | { tur: 'olc' }
   | { tur: 'hiza'; adim: HizaAdimi };
 
@@ -127,6 +131,8 @@ export function YerlesimDuzenleyici({ salonId, bolumler, kapat, kaydedildi }: Oz
   const [ilkKutu] = useState(() => kapsamKutusu(gecmis.simdi));
   const [secili, seciliYaz] = useState<string | null>(null);
   const [paletAcik, paletAcikYaz] = useState(false);
+  // 4604 D5 on izleme: B duzeni (agac paneli) adresle secilir; A palet grubu.
+  const [uretimTuru, uretimTuruYaz] = useState<UretimAlaniTuru | null>(null);
   const [izgara, izgaraYaz] = useState(0.5);
   const [aci, aciYaz] = useState(15);
   const [kutu, kutuYaz] = useState<GorunumKutusu>(() => sigdir(t));
@@ -288,20 +294,13 @@ export function YerlesimDuzenleyici({ salonId, bolumler, kapat, kaydedildi }: Oz
     () => new Map((merkezListesi.data?.istasyonlar ?? []).map((i) => [i.istasyonId, i.merkezModeli] as const)),
     [merkezListesi.data],
   );
-  // Çizimi henüz taslakta olan eşleşme (kart #1258): haritaya model gelmez, yayınlanınca görünür.
-  const taslakModeller = useMemo(
-    () => new Map((merkezListesi.data?.taslaklar ?? []).map((i) => [i.istasyonId, i.ad] as const)),
-    [merkezListesi.data],
-  );
-  // Haritada olmayan her aktif istasyon eklenebilir (2126-1 a); 3B modeli olan önce gelir. Yerleşimi kullanıcı yapar (kart #1258).
-  const eklenecek = useMemo(() => {
-    const yerlesik = new Set(t.istasyonlar.map((i) => i.istasyonId));
-    const liste = (istasyonlar.data?.istasyonlar ?? []).filter((i) => !yerlesik.has(i.id));
-    return eklenebilirIstasyonlar(liste, (id) => bekleyenModeller.has(id) || taslakModeller.has(id));
-  }, [istasyonlar.data, t.istasyonlar, bekleyenModeller, taslakModeller]);
   const makineler = useQuery({
     queryKey: anahtarlar.makineler,
     queryFn: () => api.get<MakinelerCevabi>('/makineler'),
+  });
+  const isMerkezleri = useQuery({
+    queryKey: ['istasyonlar', 'is-merkezleri'],
+    queryFn: () => api.get<IsMerkezleriCevabi>('/is-merkezleri'),
   });
   const istasyonTipi = useMemo(() => new Map((istasyonlar.data?.istasyonlar ?? []).map((i) => [i.id, i.tip] as const)), [istasyonlar.data]);
   const yerlesmemisMakineler = useMemo(() => {
@@ -315,40 +314,7 @@ export function YerlesimDuzenleyici({ salonId, bolumler, kapat, kaydedildi }: Oz
     const m = bekleyenModeller.get(istasyonId);
     if (m) merkezModelleriYaz((once) => (once.get(istasyonId) ? once : new Map(once).set(istasyonId, m)));
   };
-  const istasyonDugmesi = (i: Istasyon) => {
-    const model = bekleyenModeller.get(i.id);
-    const taslak = model ? undefined : taslakModeller.get(i.id);
-    const ornek = ornekIstasyonMu(i.kod);
-    return (
-      <Dugme
-        key={i.id}
-        className="tc-atolye-palet-oge"
-        data-tur="istasyon"
-        title={[i.ad, ornek ? 'Örnek makine' : null, ISTASYON_TIPI_ADI[i.tip], MAKINE_CINSI_ADI[makineCinsi(i.tip, i.ad)], model ? `3B model: ${model.ad} (${model.revKodu ? `Rev ${model.revKodu}` : 'kodsuz revizyon'})` : null, taslak ? `3B model: ${taslak} (taslak)` : null, model || taslak ? null : '3B model yok, kutu olarak çizilir'].filter(Boolean).join(' · ')}
-        onClick={() => {
-          if (ciziliyor) {
-            aracYaz({ tur: 'ciz', hedef: { istasyon: i }, ad: `${i.kod} · ${i.ad}` });
-            seciliYaz(null);
-            if (window.matchMedia?.('(max-width: 1023px)').matches) paletAcikYaz(false);
-            return;
-          }
-          const m = merkez(); istasyonYerlestir(i, m.x, m.z);
-        }}
-      >
-        <OgeSimgesi ad={makineCinsi(i.tip, i.ad)} />
-        {i.kod} · {i.ad}
-        {model && <span className="tc-atolye-palet-model" aria-label="3B modeli var"><Simge ad="cube" boyut="k" /></span>}
-        {ornek && <span className="tc-atolye-palet-not">Örnek</span>}
-        {taslak && <span className="tc-atolye-palet-not">Çizim yayınlanınca görünür</span>}
-      </Dugme>
-    );
-  };
-  const istasyonOlcusu = (i: Istasyon) => istasyonModelOlcusu(i, makineler.data?.makineler ?? [], modelTurleri);
   const makineOlcusu = (m: Makine, tip: IstasyonTipi | null) => modelAyakIzi(tip, modelTurleri.makineler.get(m.id));
-  const istasyonYerlestir = (i: Istasyon, x: number, z: number) => {
-    const r = istasyonEkle(t, i, x, z, istasyonOlcusu(i)); yaz(r.taslak); seciliYaz(r.anahtar);
-    bekleyenModeliAl(i.id);
-  };
   const isaretli = useMemo(() => new Set(bulgular.ihlaller.flatMap((b) => b.ogeler)), [bulgular]);
 
   // Bulgu anahtarları gönderilen gövdenin sırasına göredir; kayıt sürerken taslak değişse de o sırayla eşlenir.
@@ -531,13 +497,49 @@ export function YerlesimDuzenleyici({ salonId, bolumler, kapat, kaydedildi }: Oz
   const cizimBitti = (a: Nokta, b: Nokta) => {
     if (arac?.tur !== 'ciz') return;
     const h = arac.hedef;
-    const r = 'oge' in h ? ogeCiz(t, h.oge, a, b) : 'istasyon' in h ? istasyonCiz(t, h.istasyon, a, b, istasyonOlcusu(h.istasyon))
+    if ('kare' in h) {
+      const k = kareAraligi(t, a, b, tekSalon);
+      if (!k) { bildir('bilgi', 'Karelerin üstünde, bir bölümün içinde sürükleyin.'); return; }
+      const x = r2(k.merkez.x);
+      const z = r2(k.merkez.z);
+      const genislik = r2(k.genislik);
+      const derinlik = r2(k.derinlik);
+      const donus = k.bolum?.donus ?? 0;
+      const hk = h.kare;
+      let anahtar = '';
+      let yeni = t;
+      if (hk.tur === 'ismerkezi') {
+        anahtar = `ismerkezi:${hk.id}`;
+        const o = { anahtar, isMerkeziId: hk.id, kod: hk.kod, ad: hk.ad, aktif: true, x, z, donus, genislik, derinlik };
+        yeni = { ...t, isMerkezleri: [...(t.isMerkezleri ?? []).filter((m) => m.anahtar !== anahtar), o] };
+      } else if (hk.tur === 'istasyon') {
+        anahtar = `istasyon:${hk.id}`;
+        // İstasyon yerinin ölçü sınırı (sözleşme) 50 m'dir.
+        if (genislik > 50 || derinlik > 50) { bildir('bilgi', 'İstasyon alanı bir kenarda en çok 50 m olur; daha az kare seçin.'); return; }
+        const kayit = istasyonlar.data?.istasyonlar.find((i) => i.id === hk.id);
+        if (t.istasyonlar.some((i) => i.anahtar === anahtar)) yeni = guncelle(t, anahtar, { x, z, donus, genislik, derinlik });
+        else if (kayit) {
+          const r = istasyonEkle(t, kayit, x, z, [genislik, derinlik]);
+          yeni = guncelle(r.taslak, r.anahtar, { donus });
+          anahtar = r.anahtar;
+          bekleyenModeliAl(hk.id);
+        }
+      } else {
+        anahtar = `istalan:${hk.id}:${hk.tur}`;
+        const o = { anahtar, istasyonId: hk.id, yon: hk.tur, x, z, donus, genislik, derinlik };
+        yeni = { ...t, istasyonAlanlari: [...(t.istasyonAlanlari ?? []).filter((m) => m.anahtar !== anahtar), o] };
+      }
+      yaz(yeni);
+      seciliYaz(anahtar || null);
+      aracBirak();
+      return;
+    }
+    const r = 'oge' in h ? ogeCiz(t, h.oge, a, b)
       : makineCiz(t, h.makine, h.tip, a, b, makineOlcusu(h.makine, h.tip));
     if (!r) { bildir('bilgi', 'Çizim çok küçük: köşeden köşeye sürükleyin.'); return; }
     yaz(r.taslak);
     seciliYaz(r.anahtar);
-    if ('istasyon' in h) bekleyenModeliAl(h.istasyon.id);
-    // İstasyon ve makine bir kez yerleşir; tür (raf, bölge) art arda çizilebilir.
+    // Makine bir kez yerleşir; tür (raf, bölge) art arda çizilebilir.
     if (!('oge' in h)) aracBirak();
   };
   const cizimBittiRef = useRef(cizimBitti);
@@ -749,6 +751,24 @@ export function YerlesimDuzenleyici({ salonId, bolumler, kapat, kaydedildi }: Oz
     if (window.matchMedia?.('(max-width: 767px)').matches) paletAcikYaz(false);
   };
 
+  // On izleme: istasyonun makine gibi eklendigi eski palet listesi kod diliminde silinir.
+  const tekSalon = yerlesim ? { sutunlar: yerlesim.salon.sutunlar, satirlar: yerlesim.salon.satirlar } : undefined;
+  const kareBaslat = (h: KareHedefi) => {
+    aracYaz({ tur: 'ciz', hedef: { kare: h }, ad: `${h.kod} · ${URETIM_ADI[h.tur]}` });
+    seciliYaz(null);
+    uretimTuruYaz(null);
+    if (window.matchMedia?.('(max-width: 1023px)').matches) paletAcikYaz(false);
+  };
+  const uretimOrtak = {
+    t,
+    isMerkezleri: isMerkezleri.data?.isMerkezleri ?? [],
+    istasyonlar: istasyonlar.data?.istasyonlar ?? [],
+    makineler: makineler.data?.makineler ?? [],
+    tekSalon,
+    kareBaslat,
+    sec: seciliYaz,
+    yazabilir: yerlesimYazar,
+  };
   const kapatIste = () => (degisti ? vazgecOnayiYaz(true) : kapat());
   // Pencere Esc'te bunu çağırır: önce seçili araç bırakılır, sonra (onay penceresi açık değilse) değişiklik varsa onay sorulur.
   const pencereKapat = () => {
@@ -760,6 +780,15 @@ export function YerlesimDuzenleyici({ salonId, bolumler, kapat, kaydedildi }: Oz
   const aracCubugu = () => {
     if (!arac) return null;
     const bitir = <Dugme simge="x" onClick={aracBirak}>Bitir</Dugme>;
+    if (arac.tur === 'ciz' && 'kare' in arac.hedef) {
+      const k = cizim ? kareAraligi(t, cizim.a, cizim.b, tekSalon) : null;
+      return (
+        <div className="tc-atolye-arac-ipucu" role="status">
+          <span><b>{arac.ad}</b>: {k ? `${k.ad} (${k.sutun} × ${k.satir} kare)` : 'karelerin üstünde sürükleyin.'}</span>
+          <Dugme simge="x" onClick={aracBirak}>Vazgeç</Dugme>
+        </div>
+      );
+    }
     if (arac.tur === 'ciz') {
       return <div className="tc-atolye-arac-ipucu" role="status"><span><b>{arac.ad}</b>: köşeden köşeye sürükleyin{'oge' in arac.hedef ? ' (art arda çizebilirsiniz)' : ''}.</span>{bitir}</div>;
     }
@@ -880,18 +909,12 @@ export function YerlesimDuzenleyici({ salonId, bolumler, kapat, kaydedildi }: Oz
                 </div>
               </section>
             ))}
-            <section className="tc-atolye-palet-grup" aria-label="Eklenecek makineler">
-              <h4>Eklenecek makineler</h4>
-              <p className="tc-atolye-ipucu">Haritada olmayan makineler; 3B modeli olanlar önce. Dokunup yerleştirin.</p>
-              {istasyonlar.isError && <p className="tc-atolye-ipucu">Makine listesi alınamadı.</p>}
-              {eklenecek.length === 0 && istasyonlar.isSuccess && <p className="tc-atolye-ipucu">Eklenecek makine yok.</p>}
-              <div className="tc-atolye-palet-ogeler">{eklenecek.map(istasyonDugmesi)}</div>
-            </section>
+            <UretimAlaniPaleti {...uretimOrtak} acik={uretimTuru} acikYaz={uretimTuruYaz} />
             <section className="tc-atolye-palet-grup">
               {/* Haritada istasyon kaydı "makine" adıyla görünür (kullanıcı kararı, kart #1196); istasyonun altındaki makine kayıtları ekipmandır. */}
-              <h4>Ekipmanlar</h4>
+              <h4>Makineler</h4>
               {makineler.isError && <p className="tc-atolye-ipucu">Ekipman listesi alınamadı.</p>}
-              {yerlesmemisMakineler.length === 0 && makineler.isSuccess && <p className="tc-atolye-ipucu">Yerleştirilmemiş aktif ekipman yok.</p>}
+              {yerlesmemisMakineler.length === 0 && makineler.isSuccess && <p className="tc-atolye-ipucu">Yerleştirilmemiş aktif makine yok.</p>}
               <div className="tc-atolye-palet-ogeler">
                 {yerlesmemisMakineler.map((m) => {
                   const tip = m.istasyonId === null ? null : istasyonTipi.get(m.istasyonId) ?? null;
@@ -988,7 +1011,9 @@ export function YerlesimDuzenleyici({ salonId, bolumler, kapat, kaydedildi }: Oz
                 isaret={{
                   imlec: arac ? imlec : null,
                   kilavuz: kilavuz ?? (imlec && arac ? { x: imlec.kilavuzX, z: imlec.kilavuzZ } : null),
-                  cizim: cizim ? { ...cizim, cizgi: arac?.tur === 'ciz' && 'oge' in arac.hedef && (arac.hedef.oge === 'duvar' || arac.hedef.oge === 'cam_duvar') } : null,
+                  cizim: cizim && arac?.tur === 'ciz' && 'kare' in arac.hedef
+                    ? (() => { const k = kareAraligi(t, cizim.a, cizim.b, tekSalon); return k ? { a: k.a, b: k.b, cizgi: false } : null; })()
+                    : cizim ? { ...cizim, cizgi: arac?.tur === 'ciz' && 'oge' in arac.hedef && (arac.hedef.oge === 'duvar' || arac.hedef.oge === 'cam_duvar') } : null,
                   noktalar,
                   noktaRengi: arac?.tur === 'olc' ? 'olc' : 'hiza',
                 }}
@@ -1015,7 +1040,12 @@ export function YerlesimDuzenleyici({ salonId, bolumler, kapat, kaydedildi }: Oz
         </div>
 
         <aside className="tc-atolye-duzen-yan" aria-label="Özellikler">
-          {yalnizRaf && !(secili?.startsWith('raf:') ?? false) ? (
+          {!yalnizRaf && secili?.startsWith('istasyon:') && (
+            <IstasyonAlaniPaneli {...uretimOrtak} istasyonId={Number(secili.split(':')[1])} kaldir={(a) => { yaz(kaldir(t, a)); seciliYaz(null); }} />
+          )}
+          {!yalnizRaf && (secili?.startsWith('ismerkezi:') || secili?.startsWith('istalan:')) ? (
+            <IsMerkeziAlaniPaneli {...uretimOrtak} anahtar={secili} kaldir={(a) => { yaz(kaldir(t, a)); seciliYaz(null); }} />
+          ) : yalnizRaf && !(secili?.startsWith('raf:') ?? false) ? (
             <p className="tc-atolye-ipucu">Rafı seçip özelliklerini düzenleyin ya da Ekle'den yeni raf koyun. Makine, alan ve duvarlar Fabrika Haritası'nda düzenlenir.</p>
           ) : (
           <OzellikPaneli

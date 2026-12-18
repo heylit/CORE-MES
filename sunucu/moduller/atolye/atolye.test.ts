@@ -451,20 +451,24 @@ describe('atolye (gerçek PostgreSQL)', () => {
 
   test('ATL-07 çakışan öğe 422 alır ve hiçbir şey yazılmaz; öğe anahtarları döner', async () => {
     const s = await salonKur();
+    const c = await kaydet(s.id, bosYerlesim(s, { raflar: [raf({ x: 10, z: 5 }), raf({ x: 11, z: 5 })] }));
+    assert.equal(c.durum, 422);
+    assert.deepEqual(ihlalKurallari(c), ['ATL-07']);
+    assert.deepEqual((c.govde.ayrinti as IhlalAyrintisi).ihlaller[0]?.ogeler.sort(), ['raf:0', 'raf:1']);
+    const okunan = (await oku<YerlesimCevabi>(`/atolye/salonlar/${s.id}`)).govde;
+    assert.equal(okunan.raflar.length, 0);
+    assert.equal(okunan.salon.surum, s.surum);
+    // 4604 D5: istasyonun yeri alandır, katı değildir; üst üste binen iki istasyon alanı uyarıyla kaydedilir.
     const a = await istasyonKur();
     const b = await istasyonKur();
-    const c = await kaydet(s.id, bosYerlesim(s, {
+    const ust = await kaydet(s.id, bosYerlesim(s, {
       istasyonYerleri: [
         { istasyonId: a.id, x: 5, z: 5, donus: 0, genislik: 3, derinlik: 2 },
         { istasyonId: b.id, x: 6, z: 5, donus: 0, genislik: 3, derinlik: 2 },
       ],
     }));
-    assert.equal(c.durum, 422);
-    assert.deepEqual(ihlalKurallari(c), ['ATL-07']);
-    assert.deepEqual((c.govde.ayrinti as IhlalAyrintisi).ihlaller[0]?.ogeler.sort(), [`istasyon:${a.id}`, `istasyon:${b.id}`].sort());
-    const okunan = (await oku<YerlesimCevabi>(`/atolye/salonlar/${s.id}`)).govde;
-    assert.equal(okunan.istasyonYerleri.length, 0);
-    assert.equal(okunan.salon.surum, s.surum);
+    assert.equal(ust.durum, 200, JSON.stringify(ust.govde));
+    assert.deepEqual(ust.govde.uyarilar.map((u) => u.kural), ['ATL-45']);
   });
 
   test('ATL-06 salonun dışına taşan öğe reddedilir; veritabanı da (işlem sonunda) reddeder', async () => {
@@ -1155,6 +1159,65 @@ describe('atolye (gerçek PostgreSQL)', () => {
     await assert.rejects(
       vt().sorgu('INSERT INTO atolye_makine_yeri (makine_id, salon_id, x, z, donus, genislik, derinlik) VALUES ($1, $2, 500, 5, 0, 2, 2)', [m1.id, s.id]),
       (h: { constraint?: string }) => h.constraint === 'atolye_salon_icinde',
+    );
+  });
+
+  test('4604 D5 iş merkezi ve giriş/çıkış alanı: okunur, gönderilmeyen kalır, boş dizi kaldırır; başka bölümdeki alan ATL-44; fabrika kaydında bölüm değiştirir', async () => {
+    const im = (await yaz<{ id: number; kod: string }>('/is-merkezleri', { kod: yeniKod('IM-D5-'), ad: 'Deneme alanı' })).govde;
+    const ist = await istasyonKur({ isMerkeziId: im.id });
+    const s = await salonKur();
+    const istasyonYeri = { istasyonId: ist.id, x: 8, z: 6, donus: 0, genislik: 8, derinlik: 4 };
+    const imYeri = { isMerkeziId: im.id, x: 8, z: 6, genislik: 16, derinlik: 8 };
+    const giris = { istasyonId: ist.id, yon: 'giris' as const, x: 2, z: 14, genislik: 4, derinlik: 4 };
+    const ilk = await kaydet(s.id, bosYerlesim(s, { istasyonYerleri: [istasyonYeri], isMerkeziYerleri: [imYeri], istasyonAlanlari: [giris] }));
+    assert.equal(ilk.durum, 200, JSON.stringify(ilk.govde));
+    assert.deepEqual(ilk.govde.isMerkeziYerleri?.map((y) => [y.isMerkeziId, y.kod, Number(y.genislik)]), [[im.id, im.kod, 16]]);
+    assert.deepEqual(ilk.govde.istasyonAlanlari?.map((y) => [y.istasyonId, y.yon, Number(y.x)]), [[ist.id, 'giris', 2]]);
+    assert.deepEqual(ilk.govde.uyarilar, []);
+    // Gönderilmeyen alanlar kalır (Stok Merkezi raf kaydı ve eski istemci).
+    const korunan = await kaydet(s.id, bosYerlesim({ ...s, surum: ilk.govde.salon.surum }, { istasyonYerleri: [istasyonYeri] }));
+    assert.equal(korunan.durum, 200, JSON.stringify(korunan.govde));
+    assert.equal(korunan.govde.isMerkeziYerleri?.length, 1);
+    assert.equal(korunan.govde.istasyonAlanlari?.length, 1);
+    // Başka bölüm aynı iş merkezinin ya da aynı girişin alanını alamaz (ATL-44); hiçbir şey yazılmaz.
+    const s2 = await salonKur();
+    const baska = await kaydet(s2.id, bosYerlesim(s2, { isMerkeziYerleri: [imYeri], istasyonAlanlari: [giris] }));
+    assert.equal(baska.durum, 422, JSON.stringify(baska.govde));
+    assert.deepEqual(ihlalKurallari(baska), ['ATL-44', 'ATL-44']);
+    // Boş dizi kaldırır.
+    const bos = await kaydet(s.id, bosYerlesim({ ...s, surum: korunan.govde.salon.surum }, { istasyonYerleri: [istasyonYeri], isMerkeziYerleri: [], istasyonAlanlari: [] }));
+    assert.equal(bos.durum, 200, JSON.stringify(bos.govde));
+    assert.deepEqual([bos.govde.isMerkeziYerleri, bos.govde.istasyonAlanlari], [[], []]);
+    // Fabrika kaydı alanı tek işlemde bir bölümden ötekine taşır.
+    const geri = await kaydet(s.id, bosYerlesim({ ...s, surum: bos.govde.salon.surum }, { istasyonYerleri: [istasyonYeri], isMerkeziYerleri: [imYeri] }));
+    assert.equal(geri.durum, 200, JSON.stringify(geri.govde));
+    const fab = (await oku<FabrikaCevabi>('/atolye/fabrika')).govde.bolumler;
+    const bolumGovdesi = (id: number, ek: Partial<YerlesimGovdesi>) => {
+      const b = fab.find((x) => x.salon.id === id);
+      if (!b) throw new Error('bölüm yok');
+      return {
+        salonId: id, fabrika: { x: Number(b.salon.fabrika.x), z: Number(b.salon.fabrika.z), donus: Number(b.salon.fabrika.donus) },
+        yerlesim: bosYerlesim({ ...s, kod: b.salon.kod, ad: b.salon.ad, surum: b.salon.surum } as SalonOzeti, ek),
+      };
+    };
+    const tasi = await yaz<FabrikaKayitCevabi & HataGovdesi>('/atolye/fabrika/kaydet', { bolumler: [
+      bolumGovdesi(s.id, { istasyonYerleri: [istasyonYeri], isMerkeziYerleri: [] }),
+      bolumGovdesi(s2.id, { isMerkeziYerleri: [imYeri] }),
+    ] });
+    assert.equal(tasi.durum, 200, JSON.stringify(tasi.govde));
+    const sonra = tasi.govde.bolumler;
+    assert.deepEqual(sonra.find((x) => x.salon.id === s.id)?.isMerkeziYerleri, []);
+    assert.deepEqual(sonra.find((x) => x.salon.id === s2.id)?.isMerkeziYerleri?.map((y) => y.isMerkeziId), [im.id]);
+    // İstasyon artık iş merkezi alanının bölümünde değil: uyarıdır, kaydı durdurmaz (ATL-45).
+    assert.deepEqual(tasi.govde.uyarilar.map((u) => [u.kural, u.ogeler]), [['ATL-45', [`salon:${s.id}/istasyon:${ist.id}`]]]);
+    // Veritabanı da korur: salon dışı alan ve geçersiz yön.
+    await assert.rejects(
+      vt().sorgu('INSERT INTO atolye_istasyon_alani (istasyon_id, yon, salon_id, x, z, genislik, derinlik) VALUES ($1, $2, $3, 500, 5, 2, 2)', [ist.id, 'cikis', s.id]),
+      (h: { constraint?: string }) => h.constraint === 'atolye_salon_icinde',
+    );
+    await assert.rejects(
+      vt().sorgu('INSERT INTO atolye_istasyon_alani (istasyon_id, yon, salon_id, x, z, genislik, derinlik) VALUES ($1, $2, $3, 5, 5, 2, 2)', [ist.id, 'yan', s.id]),
+      (h: { constraint?: string }) => h.constraint === 'atolye_istasyon_alani_yon_degeri',
     );
   });
 
