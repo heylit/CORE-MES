@@ -943,6 +943,38 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
     assert.equal(y3.yerler.some((x) => x.tur === 'raf' && !x.haritaRafi && x.id === eski.id), false);
   });
 
+  test('4614 (Test D1 tur 2): aynı bölümde iki harita rafı ayrı sayılır; kapsam yalnız kendi rafının gözleridir', async () => {
+    sira += 1;
+    const salonId = (await o().sahip.tek<{ id: number }>(
+      'INSERT INTO atolye_salon (kod, ad, genislik, derinlik, hucre_boyu, kaydeden_kisi_id) VALUES ($1, $1, 20, 20, 4, $2) RETURNING id', [`ORN-S${sira}`, yonetici]))!.id;
+    const depoId = (await o().sahip.tek<{ id: number }>('INSERT INTO stok_depo (kod, ad, atolye_salon_id) VALUES ($1, $2, $3) RETURNING id', [`ORNI${sira}`, `ORN bölüm ${sira}`, salonId]))!.id;
+    const haritaRafi = async (kod: string, x: number) => {
+      const id = (await o().sahip.tek<{ id: number }>(
+        `INSERT INTO atolye_raf (salon_id, kod, ad, tur, bolme_sayisi, kat_sayisi, goz_sayisi, bolme_genisligi, derinlik, yukseklik, x, z, donus)
+         VALUES ($1, $2, 'ORN harita rafı', 'palet', 1, 1, 1, 2, 1, 2, $3, 5, 0) RETURNING id`, [salonId, kod, x]))!.id;
+      const gid = (await o().sahip.tek<{ id: number }>('INSERT INTO atolye_goz (raf_id, bolme, kat, goz) VALUES ($1, 1, 1, 1) RETURNING id', [id]))!.id;
+      const konumId = (await o().sahip.tek<{ id: number }>(
+        "INSERT INTO stok_konum (depo_id, kod, tur, bolme_no, kat_no, atolye_goz_id) VALUES ($1, $2, 'raf_gozu', 1, 1, $3) RETURNING id", [depoId, `${kod}-01-1-${sira}`, gid]))!.id;
+      return { id, konumId };
+    };
+    const a = await haritaRafi(`IA${sira % 10}`, 2);
+    const b = await haritaRafi(`IB${sira % 10}`, 10);
+    const sa = acilisSayimiCevabi.parse((await istek('depo', 'POST', '/stok/acilis-sayimlari', { haritaRafId: a.id })).govde);
+    const cb = await istek('depo', 'POST', '/stok/acilis-sayimlari', { haritaRafId: b.id });
+    assert.equal(cb.durum, 200, JSON.stringify(cb.govde));
+    const sb = acilisSayimiCevabi.parse(cb.govde);
+    assert.notEqual(sb.oturum.id, sa.oturum.id);
+    assert.equal(sb.oturum.haritaRafId, b.id);
+    const kapsam = async (id: number) => (await o().sahip.sorgu<{ k: number }>('SELECT konum_id AS k FROM stok_acilis_kapsami WHERE sayim_id = $1 ORDER BY 1', [id])).map((x) => x.k);
+    assert.deepEqual(await kapsam(sa.oturum.id), [a.konumId]);
+    assert.deepEqual(await kapsam(sb.oturum.id), [b.konumId]);
+    // İki rafın gözü de "I" ile başlar; kutu yalnız sayımın rafını gösterir.
+    const kutu = araCevabi.parse((await istek('depo', 'GET', `/stok/acilis-sayimlari/${sa.oturum.id}/konumlar?q=I`)).govde);
+    assert.deepEqual(kutu.sonuclar.map((x) => (x.tur === 'konum' ? x.konumId : 0)), [a.konumId]);
+    const k = await kart();
+    assert.equal((await yaz(sa.oturum.id, { konumId: b.konumId, malzemeId: k.no })).durum, 400);
+  });
+
   test('4614 (Risk not 5): sayım başladıktan sonra yere taşınan eski lot Bitir özetinde uyarıdır, sıfırlanmaz', async () => {
     const d = await depo();
     const zemin = await d.goz();
