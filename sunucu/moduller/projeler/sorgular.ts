@@ -1403,3 +1403,11 @@ export function projeKilitleArsivIcin(db: Db, id: number): Promise<{ siparis_id:
 export async function projeArsivle(db: Db, id: number, kisiId: number): Promise<void> {
   await db.sorgu('UPDATE projeler_proje SET arsiv = true, guncelleyen_id = $2, guncelleme = now(), surum = surum + 1 WHERE id = $1 AND NOT arsiv', [id, kisiId]);
 }
+
+// 4612 a (D3c): arşivdeki proje sürümüyle geri alınır; arşivde değilse ya da sürüm eskiyse satır dönmez.
+export function projeArsivdenCikar(db: Db, id: number, surum: number, kisiId: number): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    'UPDATE projeler_proje SET arsiv = false, guncelleyen_id = $3, guncelleme = now(), surum = surum + 1 WHERE id = $1 AND arsiv AND surum = $2 RETURNING id',
+    [id, surum, kisiId],
+  );
+}

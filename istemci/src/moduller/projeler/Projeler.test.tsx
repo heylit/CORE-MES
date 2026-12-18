@@ -385,3 +385,35 @@ describe('Projeyi iptal et (3302 c)', () => {
     expect(screen.queryByRole('button', { name: /Projeyi iptal et/ })).toBeNull();
   });
 });
+
+describe('4612 a (D3c): Arşivden çıkar', () => {
+  const arsivli = (yazmaCevabi: () => Response) => {
+    const cagrilar = sunucuKur(YAZAR, yazmaCevabi);
+    const temel = vi.mocked(fetch).getMockImplementation();
+    vi.mocked(fetch).mockImplementation(async (adres, ayar) =>
+      (String(adres).replace('/api', '') === '/projeler/1' && (ayar?.method ?? 'GET') === 'GET' ? json(200, { ...P1, arsiv: true }) : temel!(adres, ayar)));
+    return cagrilar;
+  };
+
+  it('arşivdeki projede rozet ve düğme görünür; düğme sürümle komutu gönderir; okuyan düğmeyi görmez', async () => {
+    const cagrilar = arsivli(() => json(200, { ...P1, arsiv: false, surum: 4 }));
+    ac('/projeler/1');
+    await screen.findByRole('heading', { name: 'PRJ.01 · Deneme projesi' });
+    expect(screen.getByText('Arşivde')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Arşivden çıkar/ }));
+    await waitFor(() => expect(cagrilar.find((c) => c.yontem === 'POST')).toMatchObject({ yol: '/projeler/1/arsivden-cikar', govde: { surum: 3 } }));
+    cleanup();
+    sunucuKur(OKUR);
+    ac('/projeler/1');
+    await screen.findByRole('heading', { name: 'PRJ.01 · Deneme projesi' });
+    expect(screen.queryByText('Arşivde')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Arşivden çıkar/ })).toBeNull();
+  });
+
+  it('sunucu hatası düğmenin yanında görünür', async () => {
+    arsivli(() => json(422, { kod: 'GECERSIZ', mesaj: 'Proje arşivde değil.' }));
+    ac('/projeler/1');
+    fireEvent.click(await screen.findByRole('button', { name: /Arşivden çıkar/ }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Proje arşivde değil.');
+  });
+});

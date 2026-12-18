@@ -1,6 +1,7 @@
 // Saf iş kuralları; veritabanı ve saat yok. Kural numaraları KURAL-TEST.md'de testlerine bağlıdır.
 
 export const PROJE_YOK = 'Proje bulunamadı.';
+export const PROJE_ARSIVDE_DEGIL = 'Proje arşivde değil.';
 export const KOD_KULLANILIYOR = 'Bu proje kodu kullanılıyor.';
 export const FIRMA_YOK = 'Firma bulunamadı.';
 export const FIRMA_PASIF = 'Pasif firma projeye seçilemez.';
