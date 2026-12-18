@@ -412,8 +412,17 @@ export const uclar = [
     govde: eksikEmirAlGovdesi,
     cevap: eksikEmirAlCevabi,
     isle: async ({ db, kullanici, parametre, govde, denetimEki }) => {
-      const { denetim, ...r } = await servis.eksikEmriAl(db, kullanici, parametre.grup, govde.elle, govde.malzemeId, govde.projeId);
-      if (r.tur === 'acildi') denetimEki([{ olay: 'SmartES grubu CORE\'a alındı', grup: parametre.grup, emirNo: r.emir.no, elleKart: govde.malzemeId, elleProje: govde.projeId ?? null, elleBag: denetim.map((e) => `${String(e.smartesId)}->OP ${String(e.opNo)}`).join(', ') || null, uyarilar: r.uyarilar.join(' | ') || null }]);
+      const { denetim, ayriIs, ...r } = await servis.eksikEmriAl(db, kullanici, parametre.grup, govde.elle, govde.malzemeId, govde.projeId, govde.ayriIs);
+      if (r.tur === 'acildi') {
+        denetimEki([
+          {
+            olay: 'SmartES grubu CORE\'a alındı', grup: parametre.grup, emirNo: r.emir.no, elleKart: govde.malzemeId, elleProje: govde.projeId ?? null,
+            elleBag: denetim.map((e) => `${String(e.smartesId)}->OP ${String(e.opNo)}`).join(', ') || null, uyarilar: r.uyarilar.join(' | ') || null,
+          },
+          // 4598: elle geçişin izi ayrı satırda (satır başına alan sınırı): engelleyen emirler ve gerekçe.
+          ...(ayriIs === null ? [] : [{ olay: 'Aynı parçanın açık emrine rağmen açıldı', grup: parametre.grup, emirNo: r.emir.no, engelleyenEmirler: ayriIs.engelleyenler.join(', '), gerekce: ayriIs.gerekce }]),
+        ]);
+      }
       return r;
     },
   }),

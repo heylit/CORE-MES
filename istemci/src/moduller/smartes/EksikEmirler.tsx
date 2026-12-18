@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { EksikEmirAlCevabi, EksikEmirlerCevabi } from '#paylasilan/sozlesme/smartes.ts';
-import { DurumKutusu, Dugme, Girdi, MalzemeSecici, Pencere, Rozet, Secim, Tablo, tabloCsvSatirlari, useBildirim, useIzgaraListesi, type SeciliKayit, type Sutun } from '../../ortak/arayuz/index.ts';
+import { CokSatir, DurumKutusu, Dugme, Girdi, IsaretKutusu, MalzemeSecici, Pencere, Rozet, Secim, Tablo, tabloCsvSatirlari, useBildirim, useIzgaraListesi, type SeciliKayit, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
@@ -47,8 +47,13 @@ const EKSIK: Record<string, { metin: string; yap: Yapilacak }> = {
   taban: { metin: 'Açılış öncesi üretim yazılamadı', yap: { metin: 'Bilgi' } },
   'parca-is-emri': { metin: 'İş emri rotanın yalnız bir kısmını taşıyor', yap: { metin: 'Elle bağla', eylem: 'elle-bagla' } },
 };
+// 4598: CORE açılış engeli kişiye neyi kapatacağını söyler; gerekçe ve elle geçiş CORE'a al penceresinde.
+const AYRI_IS_GEREKCE_EN_AZ = 10;
 export function eksikBilgisi(kod: string): { metin: string; yap: Yapilacak } {
   const [ana = kod, ...ek] = kod.split(':');
+  if (ana === 'core-acik-emir' && ek.length > 0) {
+    return { metin: `Aynı parçanın CORE emri açık: ${ek.join(':').trim()}; çift sayım olmasın`, yap: { metin: 'Engelleyen emri gör', eylem: 'elle-bagla' } };
+  }
   const e = EKSIK[ana] ?? { metin: ana, yap: { metin: '' } };
   return ek.length === 0 ? e : { ...e, metin: `${e.metin}: ${ek.join(':').trim()}` };
 }
@@ -81,9 +86,10 @@ function useCoreaAl(bitti: () => void) {
   const { bildir } = useBildirim();
   return useMutation({
     // 4584 md4: projeId verilmezse SmartES projesi kodla eşlenir; null projesiz açar.
-    mutationFn: (g: { grup: string; elle: { smartesId: number; opNo: number }[]; malzemeId?: number | null; projeId?: number | null }) => api.post<EksikEmirAlCevabi>(
+    mutationFn: (g: { grup: string; elle: { smartesId: number; opNo: number }[]; malzemeId?: number | null; projeId?: number | null; ayriIs?: { gerekce: string } }) => api.post<EksikEmirAlCevabi>(
       `/smartes/eksik-emirler/${encodeURIComponent(g.grup)}/al`,
-      { elle: g.elle, malzemeId: g.malzemeId ?? null, ...(g.projeId === undefined ? {} : { projeId: g.projeId }) }, { istekKimligi: yeniIstekKimligi() }),
+      { elle: g.elle, malzemeId: g.malzemeId ?? null, ...(g.projeId === undefined ? {} : { projeId: g.projeId }), ...(g.ayriIs === undefined ? {} : { ayriIs: g.ayriIs }) },
+      { istekKimligi: yeniIstekKimligi() }),
     onSuccess: (r) => {
       if (r.tur === 'acildi') {
         bildir('tamam', `CORE emri açıldı: ${r.emir.no}.${r.uyarilar.length > 0 ? ` ${r.uyarilar.join(' ')}` : ''}`);
@@ -145,6 +151,11 @@ function GrupAyrintisi({ g, yetkiler, kapat }: { g: Grup; yetkiler: { kart: bool
   const [gerekce, gerekceYaz] = useState('');
   // 4584 md4: '' SmartES projesiyle eşleşen (otomatik), 'yok' projesiz, sayı elle seçilen aktif proje.
   const [proje, projeYaz] = useState('');
+  // 4598 (karar a): aynı parçanın açık CORE emrine rağmen "Bu ayrı bir iş; yine de aç" (gerekçe zorunlu, yalnız bu istekte).
+  const [ayriIs, ayriIsYaz] = useState(false);
+  const [ayriGerekce, ayriGerekceYaz] = useState('');
+  const coreAcik = g.eksikler.some((e) => e.split(':')[0] === 'core-acik-emir');
+  const ayriEksik = ayriIs && ayriGerekce.trim().length < AYRI_IS_GEREKCE_EN_AZ;
   const projeler = useQuery({
     queryKey: ['smartes', 'eksik-emirler', 'proje-secenekleri'],
     queryFn: () => api.get<{ projeler: { id: number; kod: string; ad: string }[] }>('/smartes/eksik-emirler/proje-secenekleri'),
@@ -238,9 +249,37 @@ function GrupAyrintisi({ g, yetkiler, kapat }: { g: Grup; yetkiler: { kart: bool
           />
         </div>
       )}
+      {coreAcik && g.acikEmirler.length > 0 && (
+        <div className="tc-se-acik-emirler">
+          <p className="tc-sm-not">Aynı parçanın SmartES’e hiç gitmemiş açık CORE emri var; aynı iş iki kez sayılmasın diye alım duruyor. Emri kapatın ya da gerçekten ayrı bir işse aşağıdan açın.</p>
+          <Tablo
+            etiket="Alımı durduran CORE emirleri" kip="uyarlanir" satirlar={g.acikEmirler} satirAnahtari={(e) => e.id} bosMesaj="Emir yok."
+            sutunlar={[
+              { anahtar: 'no', baslik: 'Emir', sabit: 'sol', kirilmaz: true, hucre: (e) => <Link className="tc-sg-baglanti" to={`/uretim-emirleri/${String(e.id)}`}>{e.no}</Link> },
+              { anahtar: 'adet', baslik: 'Adet', hizala: 'sag', hucre: (e) => sayiMetni(e.adet) },
+              { anahtar: 'durum', baslik: 'Durum', hucre: (e) => (e.durum === 'basladi' ? 'Başladı' : e.durum === 'planli' ? 'Planlı' : e.durum) },
+              { anahtar: 'termin', baslik: 'Termin', hucre: (e) => (e.teslim === null ? null : zamanMetni(e.teslim)) },
+            ]}
+          />
+          {yetkiler.al && g.yokSayildi === null && (
+            <>
+              <IsaretKutusu etiket="Bu ayrı bir iş; yine de aç" checked={ayriIs} onChange={(o) => { ayriIsYaz(o.target.checked); }} />
+              {ayriIs && (
+                <CokSatir
+                  etiket="Neden ayrı iş" rows={2} maxLength={500} value={ayriGerekce} onChange={(o) => { ayriGerekceYaz(o.target.value); }} required
+                  ipucu={`En az ${String(AYRI_IS_GEREKCE_EN_AZ)} karakter; denetim kaydına ve açılan emrin açıklamasına yazılır. Öteki eksikler yine durdurur.`}
+                />
+              )}
+            </>
+          )}
+        </div>
+      )}
       {yetkiler.al && g.yokSayildi === null && (
         <div className="tc-se-bagla">
-          <Dugme tur="birincil" simge="download" yukleniyor={al.isPending} onClick={() => { al.mutate({ grup: g.grup, elle: elleListe, malzemeId: alimKarti?.id ?? null, projeId }); }}>
+          <Dugme
+            tur="birincil" simge="download" yukleniyor={al.isPending} disabled={ayriEksik}
+            onClick={() => { al.mutate({ grup: g.grup, elle: elleListe, malzemeId: alimKarti?.id ?? null, projeId, ...(coreAcik && ayriIs ? { ayriIs: { gerekce: ayriGerekce.trim() } } : {}) }); }}
+          >
             {elleListe.length > 0 ? 'Elle bağla ve CORE’a al' : alimKarti !== null ? 'Seçilen kartla CORE’a al' : 'CORE’a al'}
           </Dugme>
           <span className="tc-sm-not">Eksik varsa emir açılmaz; nedeni burada güncellenir.</span>

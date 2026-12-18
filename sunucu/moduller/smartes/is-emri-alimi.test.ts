@@ -540,10 +540,88 @@ describe('SmartES iş emri alımı (4531 D3, gerçek PostgreSQL)', () => {
     const acilan = await tamam<{ isEmriIdleri: number[] }>(c.yazan, 'POST', `/rota/revizyonlar/${rev}/emre-kopyala`, { adet: 3, teslim: null, emirTuru: 'stok', rotaElle: true });
     const t = await aynaya({ takip: 'ORN-T7', stok: 'ORN-SK-2', op: 'TRX10' });
     await alimTuru(o().vt, ortami());
-    assert.deepEqual((await satir(t))?.eksikler, ['core-acik-emir']);
+    const no = (await o().sahip.tek<{ no: string }>('SELECT e.emir_no AS no FROM uretim_emri e JOIN uretim_emirleri_is_emri i ON i.uretim_emri_id = e.id WHERE i.id = $1', [acilan.isEmriIdleri[0]]))!.no;
+    assert.deepEqual((await satir(t))?.eksikler, [`core-acik-emir: ${no} (SmartES'e gitmedi)`]);
     await o().sahip.sorgu("INSERT INTO smartes_giden (is_emri_id, smartes_is_emri_no, durum, son_deneme) VALUES ($1, 'ORN-W-CORE', 'gonderildi', now())", [acilan.isEmriIdleri[0]]);
     assert.equal(await acilanSayisi(), 1);
     assert.equal(await emirSayisi('ORN-T7'), 1);
+  });
+
+  // 4598: çift sayım denetimi emir düzeyinde; elle "Bu ayrı bir iş" yalnız bu eksiği, yalnız o istekte, gerekçeyle geçer.
+  const emirAc = async (rev: number) => tamam<{ id: number; isEmriIdleri: number[] }>(c.yazan, 'POST', `/rota/revizyonlar/${rev}/emre-kopyala`, { adet: 3, teslim: null, emirTuru: 'stok', rotaElle: true });
+  const emirNo = async (isEmriId: number) => (await o().sahip.tek<{ no: string }>(
+    'SELECT e.emir_no AS no FROM uretim_emri e JOIN uretim_emirleri_is_emri i ON i.uretim_emri_id = e.id WHERE i.id = $1', [isEmriId]))!.no;
+  const gonderildi = (isEmriId: number) => o().sahip.sorgu("INSERT INTO smartes_giden (is_emri_id, smartes_is_emri_no, durum, son_deneme) VALUES ($1, $2, 'gonderildi', now())", [isEmriId, `ORN-G-${String(isEmriId)}`]);
+
+  test('4598: bir adımı SmartES\'e gönderilmiş (gerisi gönderilmeyen) açık emir, ilk adımı bitmiş olsa da aynı parçanın SmartES grubunu bloklamaz', async () => {
+    const kart = await kartAc('ORN-SK-98A', 'ORN halka 98a');
+    const rev = await yururlugeAl(kart, [tip.a, tip.a]);
+    const acilan = await emirAc(rev);
+    await gonderildi(acilan.isEmriIdleri[0]!);
+    // Gönderilen adım bittiyse plan listesinden düşer; emir yine "SmartES'e gitmiş" sayılır.
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now(), bitis = now(), saglam_adet = 3 WHERE id = $1", [acilan.isEmriIdleri[0]]);
+    const t = await aynaya({ takip: 'ORN-T98A', stok: 'ORN-SK-98A', op: 'TRX10' });
+    await aynaya({ takip: 'ORN-T98A', stok: 'ORN-SK-98A', op: 'TRX20' });
+    await alimTuru(o().vt, ortami());
+    assert.equal(await emirSayisi('ORN-T98A'), 1, (await satir(t))?.eksikler.join(', '));
+  });
+
+  test('4598: hiç gönderilmemiş açık emir grubu emir numarasıyla bekletir; "ayrı iş" gerekçesiz 422, turda hiç geçmez, gerekçeyle açar ve izi yazar', async () => {
+    const kart = await kartAc('ORN-SK-98B', 'ORN halka 98b');
+    const rev = await yururlugeAl(kart, [tip.a]);
+    const acilan = await emirAc(rev);
+    const no = await emirNo(acilan.isEmriIdleri[0]!);
+    const t = await aynaya({ takip: 'ORN-T98B', stok: 'ORN-SK-98B', op: 'TRX10' });
+    // Yalnız hatada kalmış (hiç başarıyla gitmemiş) gönderim emri "SmartES'e gitmiş" yapmaz.
+    await o().sahip.sorgu("INSERT INTO smartes_giden (is_emri_id, smartes_is_emri_no, durum, son_deneme, son_hata, sonraki_deneme) VALUES ($1, 'ORN-G-HATA', 'hata', now(), 'ORN hata', now())", [acilan.isEmriIdleri[0]]);
+    await alimTuru(o().vt, ortami());
+    assert.deepEqual((await satir(t))?.eksikler, [`core-acik-emir: ${no} (SmartES'e gitmedi)`]);
+    const liste = await tamam<{ gruplar: { grup: string; acikEmirler: { no: string; adet: number; durum: string }[] }[] }>(c.yazan, 'GET', '/smartes/eksik-emirler?sayfaBoyu=100');
+    assert.deepEqual(liste.gruplar.find((g) => g.grup === 'ORN-T98B')?.acikEmirler.map((e) => [e.no, e.adet, e.durum]), [[no, 3, 'planli']]);
+    const yol = '/smartes/eksik-emirler/ORN-T98B/al';
+    for (const gerekce of ['', '  kısa   ', ' ORN 9 kar ']) assert.equal((await istek(c.yazan, 'POST', yol, { elle: [], ayriIs: { gerekce } })).statusCode, 422, gerekce);
+    assert.equal((await tamam<{ tur: string }>(c.yazan, 'POST', yol, { elle: [] })).tur, 'bekle', 'işaretsiz CORE\'a al geçmez');
+    await alimTuru(o().vt, ortami());
+    assert.equal(await emirSayisi('ORN-T98B'), 0, 'tur bu eksiği hiç geçmez');
+    const r = await tamam<{ tur: string; emir: { no: string } }>(c.yazan, 'POST', yol, { elle: [], ayriIs: { gerekce: ' ORN 10 kar ' } });
+    assert.equal(r.tur, 'acildi', 'tam 10 karakter yeter');
+    const emir = await o().sahip.tek<{ aciklama: string | null }>("SELECT aciklama FROM uretim_emri WHERE smartes_no = 'ORN-T98B'");
+    assert.equal(emir?.aciklama, `Aynı parçanın açık emrine rağmen açıldı (${no}): ORN 10 kar`);
+    const iz = await o().sahip.tek<{ g: { _ek?: Record<string, unknown>[] } }>(
+      "SELECT govde AS g FROM denetim_kaydi WHERE yol = '/smartes/eksik-emirler/:grup/al' AND govde::text LIKE '%ORN-T98B%' AND govde::text LIKE '%engelleyenEmirler%' ORDER BY id DESC LIMIT 1");
+    const ek = JSON.stringify(iz?.g ?? null);
+    for (const p of [no, 'ORN 10 kar', r.emir.no, 'ORN-T98B']) assert.ok(ek.includes(p), `${p} izde: ${ek}`);
+  });
+
+  test('4598: pencere açıkken engel kalkarsa "ayrı iş" işareti iz ve açıklama yazmadan normal açar', async () => {
+    const kart = await kartAc('ORN-SK-98E', 'ORN halka 98e');
+    const rev = await yururlugeAl(kart, [tip.a]);
+    const acilan = await emirAc(rev);
+    const t = await aynaya({ takip: 'ORN-T98E', stok: 'ORN-SK-98E', op: 'TRX10' });
+    await alimTuru(o().vt, ortami());
+    assert.ok((await satir(t))?.eksikler[0]?.startsWith('core-acik-emir'));
+    await gonderildi(acilan.isEmriIdleri[0]!);
+    const r = await tamam<{ tur: string }>(c.yazan, 'POST', '/smartes/eksik-emirler/ORN-T98E/al', { elle: [], ayriIs: { gerekce: 'ORN ayrı iş denemesi' } });
+    assert.equal(r.tur, 'acildi');
+    const emir = await o().sahip.tek<{ aciklama: string | null }>("SELECT aciklama FROM uretim_emri WHERE smartes_no = 'ORN-T98E'");
+    assert.equal(emir?.aciklama ?? null, null);
+    const iz = await o().sahip.tek<{ n: number }>(
+      "SELECT count(*)::int AS n FROM denetim_kaydi WHERE govde::text LIKE '%ORN-T98E%' AND govde::text LIKE '%engelleyenEmirler%'");
+    assert.equal(iz?.n, 0);
+  });
+
+  test('4598: kart ya da rota adımı eksik grupta "ayrı iş" emri açmaz; öteki eksikler durdurur', async () => {
+    await aynaya({ takip: 'ORN-T98C', stok: 'ORN-SK-98C-YOK', op: 'TRX10' });
+    const r = await tamam<{ tur: string; eksikler: string[] }>(c.yazan, 'POST', '/smartes/eksik-emirler/ORN-T98C/al', { elle: [], ayriIs: { gerekce: 'ORN ayrı iş denemesi' } });
+    assert.deepEqual([r.tur, r.eksikler], ['bekle', ['kart-yok']]);
+    const kart = await kartAc('ORN-SK-98D', 'ORN halka 98d');
+    const rev = await yururlugeAl(kart, [tip.a]);
+    await emirAc(rev);
+    await aynaya({ takip: 'ORN-T98D', stok: 'ORN-SK-98D', op: 'ZZZ10' });
+    const d = await tamam<{ tur: string; eksikler: string[] }>(c.yazan, 'POST', '/smartes/eksik-emirler/ORN-T98D/al', { elle: [], ayriIs: { gerekce: 'ORN ayrı iş denemesi' } });
+    assert.equal(d.tur, 'bekle');
+    assert.ok(d.eksikler.includes('operasyon-tipi') && !d.eksikler.some((e) => e.startsWith('core-acik-emir')), d.eksikler.join(', '));
+    assert.equal(await emirSayisi('ORN-T98D'), 0);
   });
 
   test('kullanımda olmayan kart eşleşmez: emir açılmaz, satır kart bekler', async () => {
