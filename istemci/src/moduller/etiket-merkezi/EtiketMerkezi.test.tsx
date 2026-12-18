@@ -1377,7 +1377,7 @@ describe('Yerleşim seçimi ve varsayılan (3544)', () => {
     expect(within(grup).getByText(/sığmaz; başka ölçüde sunulur/)).toBeTruthy();
   });
 
-  it('Raf 100x100: büyük kodlu taban "Büyük kod (72 mm)" adıyla gelir, "Şerit" adı çıkmaz; kod şeridi ayrı seçenektir', async () => {
+  it('Raf 100x100: büyük kodlu taban "Raf no + büyük kod" adıyla gelir, "Şerit" adı çıkmaz; kod şeridi ayrı seçenektir', async () => {
     sunucuKur({ islemler: OKUR, sablonlar: {
       ...SABLONLAR,
       sablonlar: [
@@ -1387,7 +1387,7 @@ describe('Yerleşim seçimi ve varsayılan (3544)', () => {
     } });
     ac(<HazirSablonlar />, '/etiket-merkezi?tur=raf&id=11');
     const grup = await screen.findByRole('group', { name: 'Yerleşim' });
-    expect((within(grup).getByRole('radio', { name: /^Büyük kod \(72 mm\)/ }) as HTMLInputElement).checked).toBe(true);
+    expect((within(grup).getByRole('radio', { name: /^Raf no \+ büyük kod/ }) as HTMLInputElement).checked).toBe(true);
     expect(within(grup).getByRole('radio', { name: /^Kod şeridi/ })).toBeTruthy();
     expect(within(grup).queryByRole('radio', { name: /^Şerit/ })).toBeNull();
   });
