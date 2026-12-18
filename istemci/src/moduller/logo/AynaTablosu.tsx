@@ -1,19 +1,49 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { LogoAynaAlCevabi, LogoAynaIcerikCevabi, LogoAynaListesiCevabi, LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
-import { DurumKutusu, Dugme, OnayPenceresi, Pencere, Rozet, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, Dugme, OnayPenceresi, Pencere, Rozet, Tablo, tabloCsvSatirlari, useBildirim, useIzgaraListesi, type Sutun } from '../../ortak/arayuz/index.ts';
 import { tarihMetni } from '../../ortak/arayuz/LogoBelgeAramasi.tsx';
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
+import { csvIndir } from '../../ortak/veri/csv.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
-import { AYNA_TURU, AynaAyrintisi, AynaEksik, AynaFirma, AynaKalemSayisi, AynaKalemTablosu, AynaNo, AynaTutar, DURDURMAYAN_EKSIK, kalemOzeti } from './AynaSatiri.tsx';
+import { AYNA_DURUMU, AYNA_TURU, AynaAyrintisi, AynaCoreFirma, AynaEksik, AynaKalemSayisi, AynaKalemTablosu, AynaTutar, DURDURMAYAN_EKSIK, aynaParaMetni, kalemOzeti } from './AynaSatiri.tsx';
 
 type Belge = LogoAynaListesiCevabi['satirlar'][number];
 type Satir = Belge;
+const durumMetni = (a: Satir): string => [AYNA_DURUMU[a.durum].metin, a.gecmis ? 'Senkron öncesi' : null].filter(Boolean).join(', ');
+const SIRA_DEGERLERI = {
+  tarih: (a: Satir) => a.tarih, kalem: (a: Satir) => a.satirlar.length, tutar: (a: Satir) => (a.net === null ? null : Number(a.net)),
+};
 // Sunucunun varsayılan sayfa boyu (paylasilan LOGO_AYNA_SAYFA_BOYU); istemci zod taşıyan sözleşmeden değer almaz.
 const SAYFA_BOYU = 25;
 
-const aynaListesiAnahtari = (tur: LogoOtomatikAlmaTuru, sayfa: number) =>
-  ['logo', 'ayna', tur, 'liste', sayfa] as const;
+// 4605: arama ve küme süzgeci sunucuda bütün listeye uygulanır (sayfa boyu kadar fiş gelir); CSV sayfaları sırayla toplar.
+const aynaListesiAnahtari = (tur: LogoOtomatikAlmaTuru, sayfa: number, ara: string, kume: string) =>
+  ['logo', 'ayna', tur, 'liste', sayfa, ara, kume] as const;
+const aynaListesiYolu = (tur: LogoOtomatikAlmaTuru, sayfa: number, ara: string, kume: string, sayfaBoyu = SAYFA_BOYU): string => {
+  const q = new URLSearchParams({ tur, sayfa: String(sayfa), sayfaBoyu: String(sayfaBoyu) });
+  if (ara !== '') q.set('ara', ara);
+  if (kume !== '') q.set('kume', kume);
+  return `/logo/ayna/liste?${q.toString()}`;
+};
+// Sunucunun en büyük sayfa boyu 100; CSV en çok 50 sayfa (5000 fiş) toplar.
+const CSV_SAYFA_BOYU = 100;
+const CSV_SAYFA_SINIRI = 50;
+const IZGARA = (tur: LogoOtomatikAlmaTuru) => `logo-eksik-${tur}`;
+// Küme sayısını sunucu verir; burada başlıklar. Firma kümesi carisi olan belgelerde (talepte cari yok).
+const KUMELER: readonly { deger: string; baslik: string; firmali?: true }[] = [
+  { deger: '', baslik: 'Hepsi' }, { deger: 'firma', baslik: 'Firma eksik', firmali: true }, { deger: 'kalem', baslik: 'Kalem eksik' },
+  { deger: 'bekliyor', baslik: 'Çift sayım şüphesi' }, { deger: 'hata', baslik: 'Okunamadı' }, { deger: 'gecmis', baslik: 'Senkron öncesi' },
+];
+const ARAMA_ARALIGI_MS = 300;
+function useGecikmeli(deger: string, ms: number): string {
+  const [g, gYaz] = useState(deger);
+  useEffect(() => {
+    const t = setTimeout(() => { gYaz(deger); }, ms);
+    return () => { clearTimeout(t); };
+  }, [deger, ms]);
+  return g;
+}
 
 // Sunucu olası eşleşmede (4515 R1) adayın numarasını hata ayrıntısında verir; kişi o numarayı onaylayınca yeniden gönderilir.
 export function olasiEslesme(hata: unknown): string | null {
@@ -25,8 +55,15 @@ export function olasiEslesme(hata: unknown): string | null {
 // 4515: Logo'dan gelip CORE'a alınamayan fişler listenin "Logo'da eksik" sekmesinde salt okunur satırlardır; sayfalı uçtan okunur, sayı
 // kartlarına ve toplama girmez. Satıra basınca neden ve Logo kalemleri yan pencerede açılır. Senkron açılmadan önceki tarihli fiş (geçmiş)
 // kendiliğinden alınmaz; alabilen kişi "CORE'a al" ile alır (sunucu aynı kuralı ve çift sayım korumasını uygular).
+// 4605: tam ortak tablo: her bilgi ayrı sütun (Logo no, tarih, cari kodu ve adı, CORE firması...), arama, küme çipleri, sayaç ve CSV bütün
+// listede (sunucu); sütun süzgeci ve sıralama açık sayfadadır, birden çok sayfa varken ekranda söylenir.
 export function LogoAynaTablosu({ tur, alabilir = false }: { tur: LogoOtomatikAlmaTuru; alabilir?: boolean }) {
   const [sayfa, sayfaYaz] = useState(1);
+  const [ara, araYaz] = useState('');
+  const [kume, kumeYaz] = useState('');
+  const araGecikmeli = useGecikmeli(ara.trim(), ARAMA_ARALIGI_MS);
+  const araDegistir = (d: string) => { sayfaYaz(1); araYaz(d); };
+  const [csvYukleniyor, csvYukleniyorYaz] = useState(false);
   const [seciliKayit, seciliYaz] = useState<Belge | null>(null);
   const [onay, onayYaz] = useState<{ a: Belge; aday: string } | null>(null);
   // 4540 (4): "CORE'a al" önce ne açılacağını gösterir; kişi onaylamadan kayıt açılmaz.
@@ -34,8 +71,10 @@ export function LogoAynaTablosu({ tur, alabilir = false }: { tur: LogoOtomatikAl
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const liste = useQuery({
-    queryKey: aynaListesiAnahtari(tur, sayfa),
-    queryFn: () => api.get<LogoAynaListesiCevabi>(`/logo/ayna/liste?tur=${tur}&sayfa=${String(sayfa)}&sayfaBoyu=${String(SAYFA_BOYU)}`),
+    queryKey: aynaListesiAnahtari(tur, sayfa, araGecikmeli, kume),
+    queryFn: () => api.get<LogoAynaListesiCevabi>(aynaListesiYolu(tur, sayfa, araGecikmeli, kume)),
+    // Arama ve çip değişirken tablo boşalıp titremesin: yeni cevap gelene kadar önceki satırlar kalır.
+    placeholderData: keepPreviousData,
   });
   const t = AYNA_TURU[tur];
   const al = useMutation({
@@ -78,73 +117,151 @@ export function LogoAynaTablosu({ tur, alabilir = false }: { tur: LogoOtomatikAl
   // Kalemde CORE'a al ya da Eşleştir bitince satırın kalem eksikleri yeniden hesaplanır (Logo'ya gidilmez).
   const kalemDegisti = (a: Belge) => { icerikOkuYap([a.logoKayitNo]); };
   const talepte = t.firma === null;
-  const firmaTuru = t.firma === 'Müşteri' ? 'musteri' as const : 'tedarikci' as const;
   const firmaDegisti = () => istemci.invalidateQueries({ queryKey: ['logo', 'ayna', tur] });
+  const firmaBasligi = t.firma ?? '';
   const sutunlar: Sutun<Satir>[] = [
-    // 4552: tarih numaranın altında (1280'de sütunlar sığsın).
-    {
-      anahtar: 'no', baslik: talepte ? 'Logo no ve talep tarihi' : 'Logo no ve tarih', kirilmaz: true, mono: true, sabit: 'sol', csv: (a) => `${a.logoNo} ${a.tarih}`,
-      hucre: (a) => <span className="tc-ayna-govde"><AynaNo a={a} /><small>{tarihMetni(a.tarih)}</small></span>,
-    },
-    ...(t.firma === null ? [
+    { anahtar: 'no', baslik: 'Logo no', kirilmaz: true, mono: true, sabit: 'sol', hucre: (a) => a.logoNo },
+    { anahtar: 'tarih', baslik: talepte ? 'Talep tarihi' : 'Logo tarihi', kirilmaz: true, csv: (a) => a.tarih, hucre: (a) => tarihMetni(a.tarih) },
+    ...(talepte ? [
       { anahtar: 'eden', baslik: 'Talep eden', kes: true, hucre: (a: Satir) => a.talepEden ?? null },
-      { anahtar: 'proje', baslik: 'Proje', kirilmaz: true, mono: true, bossaGizle: true, hucre: (a: Satir) => a.projeKodu ?? null },
+    // 4605: Neden önde (neyin eksik olduğu ilk ekranda okunur); firma eksiği de burada yazılır (CORE firması sütunu sağda kalır).
+    {
+      anahtar: 'eksik', baslik: 'Neden', csv: (a: Satir) => a.nedenler.join('; '),
+      hucre: (a: Satir) => (a.nedenler.length === 0 ? null : <AynaEksik a={a} />),
+    },
     ] : [
+      { anahtar: 'cariKodu', baslik: `${firmaBasligi} kodu`, kirilmaz: true, mono: true, hucre: (a: Satir) => a.cariKodu },
+      { anahtar: 'cariAdi', baslik: `${firmaBasligi} adı`, kes: true, hucre: (a: Satir) => a.firmaAdi },
+    // 4605: Neden önde (neyin eksik olduğu ilk ekranda okunur); firma eksiği de burada yazılır (CORE firması sütunu sağda kalır).
+    {
+      anahtar: 'eksik', baslik: 'Neden', csv: (a: Satir) => a.nedenler.join('; '),
+      hucre: (a: Satir) => (a.nedenler.length === 0 ? null : <AynaEksik a={a} />),
+    },
       {
-        // 4552: Logo'daki ad ve cari kodu; CORE'da karşılığı yoksa yanında CORE'a al ve Eşleştir.
-        anahtar: 'firma', baslik: t.firma, csv: (a: Satir) => a.firmaAdi ?? a.cariKodu ?? '',
-        hucre: (a: Satir) => <Yutucu><AynaFirma a={a} tur={firmaTuru} bitti={() => { void firmaDegisti(); }} /></Yutucu>,
+        // 4552: CORE'daki karşılık; yoksa "CORE'da yok" (CORE'a al ve Eşleştir İşlem sütununda).
+        anahtar: 'coreFirma', baslik: 'CORE firması', kes: true, csv: (a: Satir) => a.coreFirma?.ad ?? '', suzgecMetni: (a: Satir) => a.coreFirma?.ad ?? 'CORE\'da yok',
+        hucre: (a: Satir) => <AynaCoreFirma a={a} />,
       },
-      { anahtar: 'tutar', baslik: 'Tutar', hizala: 'sag' as const, kirilmaz: true, hucre: (a: Satir) => <AynaTutar a={a} /> },
+    ]),
+    { anahtar: 'proje', baslik: 'Proje', kirilmaz: true, mono: true, bossaGizle: true, hucre: (a: Satir) => a.projeKodu ?? null },
+    ...(talepte ? [] : [
+      {
+        anahtar: 'tutar', baslik: 'Tutar', hizala: 'sag' as const, kirilmaz: true, bossaGizle: true,
+        csv: (a: Satir) => (a.net === null ? '' : aynaParaMetni(a.net, a.paraBirimi)), hucre: (a: Satir) => (a.net === null ? null : <AynaTutar a={a} />),
+      },
     ]),
     {
       anahtar: 'kalem', baslik: 'Kalemler', kirilmaz: true, csv: (a) => kalemOzeti(a),
       hucre: (a) => <AynaKalemSayisi a={a} okunuyor={icerikOku.isPending} />,
     },
-    // Firma eksiği firma hücresinde rozet ve düğmelerle görünür; Neden sütunu onu tekrar etmez (yan pencere hepsini yazar).
     {
-      anahtar: 'eksik', baslik: 'Neden', kes: true, csv: (a) => a.nedenler.join('; '),
-      hucre: (a) => {
-        const n = firmaEksigiHaric(a);
-        return n.length === 0 ? null : <AynaEksik a={{ ...a, nedenler: n }} />;
-      },
+      // Olağan durum (salt okunur, senkron sonrası) yazılmaz; yalnız ayrık durum rozetlenir, hiçbiri yoksa sütun gizlenir. CSV hepsini yazar.
+      anahtar: 'durum', baslik: 'Durum', kirilmaz: true, bossaGizle: true, csv: (a) => durumMetni(a), suzgecMetni: (a) => durumMetni(a),
+      hucre: (a) => (a.durum === 'salt' && !a.gecmis ? null : (
+        <span className="tc-ayna-rozet">
+          {a.durum !== 'salt' && <Rozet ton={AYNA_DURUMU[a.durum].ton}>{AYNA_DURUMU[a.durum].metin}</Rozet>}
+          {a.gecmis && <Rozet ton="bilgi" gorunum="cizgi">Senkron öncesi</Rozet>}
+        </span>
+      )),
     },
     {
-      anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag', csv: false,
-      hucre: (a) => (alabilir && a.gecmis ? (
-        <Dugme simge="download" yukleniyor={al.isPending && al.variables.a.logoKayitNo === a.logoKayitNo} disabled={al.isPending}
-          onClick={(o) => { o.stopPropagation(); alinacakYaz(a); }}>{`${t.belgeyi} CORE'a al`}</Dugme>
-      ) : null),
+      anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag', csv: false, bossaGizle: true,
+      // 4605: tek kısa düğme (sütun dar kalsın, öbür sütunlar 1280'de görünsün). Firma eksikse "Firma" yan pencereyi açar (Firmayı CORE'a al,
+      // Eşleştir orada); değilse geçmiş fişi alabilene "CORE'a al".
+      hucre: (a) => {
+        if (!talepte && a.coreFirma === null && a.cariKodu !== null) {
+          return <Dugme simge="wrench" aria-label={`${firmaBasligi} ${a.cariKodu}: CORE'a al ya da eşleştir`} onClick={(o) => { o.stopPropagation(); seciliYaz(a); }}>Firma</Dugme>;
+        }
+        return alabilir && a.gecmis ? (
+          <Dugme simge="download" aria-label={`${t.belgeyi} CORE'a al`} yukleniyor={al.isPending && al.variables.a.logoKayitNo === a.logoKayitNo} disabled={al.isPending}
+            onClick={(o) => { o.stopPropagation(); alinacakYaz(a); }}>CORE'a al</Dugme>
+        ) : null;
+      },
     },
   ];
   // 4552: satırın açma okuyla altında kalem tablosu; kartı CORE'da olmayan kalemde CORE'a al ve Eşleştir orada.
   const ayrinti = (a: Satir): ReactNode => (a.satirlar.length === 0 ? null
     : <Yutucu><AynaKalemTablosu a={a} kalemDegisti={() => { kalemDegisti(a); }} /></Yutucu>);
   const veri = liste.data;
+  const izgara = useIzgaraListesi({ anahtar: IZGARA(tur), sutunlar, satirlar: veri?.satirlar ?? [], siraDegeri: SIRA_DEGERLERI, degerListesi: true });
+  const taban = veri?.toplam ?? 0;
+  const cokSayfa = veri !== undefined && veri.toplam > veri.sayfaBoyu;
+  const suzuluyor = izgara.suzuluyor || ara.trim() !== '' || kume !== '';
+  const hepsiniTemizle = () => { izgara.suzgeciTemizle(); araDegistir(''); kumeYaz(''); };
+  const cipler = (
+    <div className="tc-tablo-cipler" role="group" aria-label="Nedene göre süz">
+      {KUMELER.filter((c) => !(talepte && c.firmali === true)).map((c) => {
+        const n = veri?.kumeler?.find((k) => k.deger === c.deger)?.sayi ?? 0;
+        return (c.deger === '' || n > 0 || kume === c.deger) && (
+          <Dugme key={c.deger} aria-pressed={kume === c.deger} onClick={() => { kumeYaz(c.deger); sayfaYaz(1); }}>{`${c.baslik} ${String(n)}`}</Dugme>
+        );
+      })}
+    </div>
+  );
+  // CSV bütün süzülmüş listedir (arama ve çip); sayfalar sunucudan sırayla toplanır, sütun süzgeci uygulanmaz.
+  const csvAl = async () => {
+    csvYukleniyorYaz(true);
+    try {
+      const hepsi: Satir[] = [];
+      for (let s = 1; s <= CSV_SAYFA_SINIRI; s += 1) {
+        const c = await api.get<LogoAynaListesiCevabi>(aynaListesiYolu(tur, s, araGecikmeli, kume, CSV_SAYFA_BOYU));
+        hepsi.push(...c.satirlar);
+        if (c.satirlar.length === 0 || hepsi.length >= c.toplam) break;
+      }
+      const { basliklar, satirlar } = tabloCsvSatirlari(sutunlar, hepsi);
+      csvIndir(`logo-eksik-${tur}`, basliklar, satirlar);
+    } catch (h) {
+      bildir('hata', hataIletisi(h, 'CSV alınamadı'));
+    } finally {
+      csvYukleniyorYaz(false);
+    }
+  };
   // Yan pencere listenin taze satırını gösterir: kalem alınınca ya da eşlenince eksik orada da düşer.
   const secili = seciliKayit === null ? null : (veri?.satirlar.find((a) => a.logoKayitNo === seciliKayit.logoKayitNo) ?? seciliKayit);
+  const sayac = `${t.cogul.charAt(0).toLocaleUpperCase('tr')}${t.cogul.slice(1)}`;
   return (
     <>
       <p className="tc-ayna-not">{`Logo'dan gelen ama CORE'a alınamayan ${t.cogul}ler; sayılara ve toplama girmez. Eksik giderilince sonraki turda (ya da Yenile ile) kendiliğinden alınır. Senkrondan önceki fişler yalnız "CORE'a al" ile alınır.`}</p>
       {liste.isError
         ? <DurumKutusu durum="hata" mesaj={hataIletisi(liste.error, 'Logo satırları alınamadı')} yenile={() => { void liste.refetch(); }} />
         : (
+          // tc-ayna-liste: orta ekranda (768-1023) tarih, cari kodu ve CORE firması gizlenir ki Neden ve İşlem kaydırmadan görünsün
+          // (ortak tabloda sağa sabit sütun bu genişlikte satırla akar); hepsi yan pencerede ve CSV'de.
+          <div className="tc-ayna-liste">
           <Tablo
             kip="kayit"
             etiket={`Logo'dan gelen, CORE'a alınamayan ${t.cogul}ler`}
             sutunlar={sutunlar}
-            satirlar={veri?.satirlar ?? []}
+            satirlar={izgara.satirlar}
             satirAnahtari={(a) => a.logoKayitNo}
             ayrinti={ayrinti}
             satirSec={seciliYaz}
-            mesgul={liste.isPending}
-            bosMesaj={liste.isPending ? 'Yükleniyor' : `Logo'da eksikli ${t.belge} yok.`}
-            {...(veri !== undefined && veri.toplam > veri.sayfaBoyu
+            mesgul={liste.isFetching}
+            bosMesaj={liste.isPending ? 'Yükleniyor' : suzuluyor ? `Süzgeçle eşleşen ${t.belge} yok` : `Logo'da eksikli ${t.belge} yok.`}
+            bosEylem={suzuluyor ? <Dugme simge="x" onClick={hepsiniTemizle}>Süzgeci temizle</Dugme> : undefined}
+            siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} izgara={izgara.izgara}
+            arac={{
+              sol: (
+                <>
+                  {cipler}
+                  <span className="tc-emir-sayac" role="status">{izgara.suzuluyor ? `${String(izgara.satirlar.length)} / ${String(taban)} ${t.cogul}` : `${String(taban)} ${t.cogul}`}</span>
+                  {cokSayfa && <span className="tc-ayna-not">Sütun süzgeci ve sıralama yalnız bu sayfada; arama ve çipler bütün listede.</span>}
+                </>
+              ),
+              sag: <Dugme simge="download" yukleniyor={csvYukleniyor} disabled={csvYukleniyor || taban === 0} onClick={() => { void csvAl(); }}>CSV</Dugme>,
+              gorunum: izgara.gorunum,
+              arama: {
+                deger: ara, degistir: araDegistir, etiket: `${sayac} içinde ara`,
+                yerTutucu: talepte ? 'Logo no, talep eden, proje, kalem' : `Logo no, ${firmaBasligi.toLocaleLowerCase('tr')} kodu ya da adı, kalem`,
+              },
+            }}
+            {...(veri !== undefined && cokSayfa
               ? { sayfalama: { sayfa: veri.sayfa, sayfaBoyu: veri.sayfaBoyu, toplam: veri.toplam, degistir: sayfaYaz } } : {})}
           />
+          </div>
         )}
       <Pencere acik={secili !== null} kapat={() => seciliYaz(null)} baslik={secili === null ? 'Logo' : `Logo · ${secili.logoNo}`} tur="yan">
-        {secili !== null && <AynaAyrintisi tur={tur} a={secili} kalemDegisti={() => kalemDegisti(secili)} />}
+        {secili !== null && <AynaAyrintisi tur={tur} a={secili} kalemDegisti={() => kalemDegisti(secili)} firmaDegisti={() => { void firmaDegisti(); }} />}
       </Pencere>
       {/* Engelleyen kalem eksiği varken açma düğmesi kapalıdır; sunucu da almaz (aynı kural). */}
       <Pencere
@@ -207,9 +324,6 @@ function AlmaOzeti({ tur, a }: { tur: LogoOtomatikAlmaTuru; a: Belge }) {
     </>
   );
 }
-
-const firmaEksigiHaric = (a: Belge): string[] => (a.coreFirma !== null || a.cariKodu === null ? a.nedenler
-  : a.nedenler.filter((n) => !n.includes(`CORE'da yok (Logo cari ${a.cariKodu ?? ''})`)));
 
 // Satır içi eylemler ve açtıkları pencereler (React'te portal tıklaması da satıra kabarır) satır seçimini (yan pencere) tetiklemesin.
 function Yutucu({ children }: { children: ReactNode }) {

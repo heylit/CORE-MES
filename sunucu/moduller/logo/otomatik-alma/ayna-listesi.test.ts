@@ -169,4 +169,46 @@ describe('Logo ayna listesi (4515 D2, gerçek PostgreSQL)', () => {
     assert.ok(a[0]?.endsWith('…'));
     assert.deepEqual(a.slice(1), ['ORN kisa not', undefined]);
   });
+  test('AL-8 (4605) arama ve küme bütün listede: Türkçe harf ve büyük-küçük farksız, % ve _ harf; firma kümesi CORE bağından, kalem kümesi durduran eksikten', async () => {
+    const kalem = (ad: string, eksik: string | null) => ({ kod: 'ORN-K8', ad, miktar: '1', birim: 'adet', birimFiyat: null, tutar: null, eksik });
+    const ekle8 = (ref: number, cari: string, durum: string, satir: object) => ortam!.sahip.sorgu(
+      `INSERT INTO logo_ayna (tur, firma, donem, logo_kayit_no, logo_no, tarih, cari_kodu, cari_adi, durum, nedenler, satirlar, ilk_gorulme, son_deneme)
+       VALUES ('satis-teklifi', 1, 1, $1, $2, '2026-12-02', $3, 'ORN Musteri 8', $4, '{"ORN neden"}', $5::jsonb, now(), now())`,
+      [ref, `ORN-${String(ref)}`, cari, durum, JSON.stringify([satir])]);
+    await ekle8(7101, 'ORN-C-8', 'salt', kalem('ORN Şaft İç', "CORE'da yok"));
+    await ekle8(7102, 'ORN-C-9', 'salt', kalem('ORN pim', "CORE'da yok, tanım olur"));
+    await ekle8(7103, 'ORN-C-9', 'bekliyor', kalem('ORN %50_indirim', null));
+    const oku = async (q: string) => (await liste('al-satis', `tur=satis-teklifi&sayfaBoyu=25${q}`)).govde;
+    const sayilar = (g: LogoAynaListesiCevabi) => Object.fromEntries((g.kumeler ?? []).map((k) => [k.deger, k.sayi]));
+    // 3000 (AL-1) ORN-C-1 carili, kalemi eşleşmiş; 7102'nin eksiği durdurmaz (tanım olur).
+    assert.deepEqual(sayilar(await oku('')), { '': 4, firma: 4, kalem: 1, bekliyor: 1, hata: 0, gecmis: 0 });
+    const kalemde = await oku('&kume=kalem');
+    assert.deepEqual([kalemde.toplam, kalemde.satirlar.map((x) => x.logoKayitNo)], [1, [7101]]);
+    const bekleyen = await oku('&kume=bekliyor');
+    assert.deepEqual(bekleyen.satirlar.map((x) => x.logoKayitNo), [7103]);
+    // Arama kalem adında, i/ı/I/İ ve büyük-küçük farksız; sayılar aramadan geçenlerden.
+    for (const ara of ['şaft iç', 'ŞAFT IÇ', 'orn  şaft']) {
+      const r = await oku(`&ara=${encodeURIComponent(ara)}`);
+      assert.deepEqual([r.toplam, r.satirlar.map((x) => x.logoKayitNo), sayilar(r)['kalem']], [1, [7101], 1], ara);
+    }
+    for (const ara of ['%', '_']) assert.deepEqual((await oku(`&ara=${encodeURIComponent(ara)}`)).satirlar.map((x) => x.logoKayitNo), [7103], ara);
+    assert.equal((await oku('&ara=orn-c-9')).toplam, 2, 'cari kodu aranır');
+    assert.equal((await oku('&ara=musteri%208')).toplam, 3, 'cari adı aranır');
+    assert.equal((await oku('&ara=orn-7102&kume=kalem')).toplam, 0, 'arama ve küme birlikte');
+    // Cari CORE'da bir firmaya bağlanınca firma kümesinden düşer.
+    await ortam!.sahip.sorgu(
+      "INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, logo_cari_kodu) VALUES ('ORN Bagli Musteri 9', 'musteri', $1, 'orn-c-9')", [yoneticiId]);
+    const firmada = await oku('&kume=firma');
+    assert.deepEqual([firmada.toplam, firmada.satirlar.map((x) => x.logoKayitNo).sort()], [2, [3000, 7101]]);
+    assert.equal((await liste('al-satis', 'tur=satis-teklifi&kume=proje')).durum, 400);
+    assert.equal((await liste('al-satis', `tur=satis-teklifi&ara=${'a'.repeat(101)}`)).durum, 400);
+  });
+
+  test('AL-9 (4605) geçmiş kümesi senkron anahtarının açıldığı günden önceki fişleri sayar ve süzer', async () => {
+    const r = await liste('al-satis', 'tur=satis-siparisi&kume=gecmis&sayfaBoyu=100');
+    assert.equal(r.govde.toplam, 14);
+    assert.ok(r.govde.satirlar.every((x) => x.gecmis));
+    assert.equal(r.govde.kumeler?.find((k) => k.deger === 'hata')?.sayi, 10);
+  });
 });
+

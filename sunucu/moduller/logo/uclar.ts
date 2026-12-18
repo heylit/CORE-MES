@@ -366,7 +366,7 @@ export const uclar = [
     isle: ({ db, kullanici, sorgu }) => {
       if (kullanici === null || !OTOMATIK_ALMA_YETKISI[sorgu.tur].some((i) => islemVarMi(kullanici, i))) throw yetkiYok();
       const fiyatGorur = OTOMATIK_ALMA_FIYAT[sorgu.tur].some((i) => islemVarMi(kullanici, i));
-      return aynaListesi(db, sorgu.tur, { fiyatGorur, sayfa: sorgu.sayfa, sayfaBoyu: sorgu.sayfaBoyu });
+      return aynaListesi(db, sorgu.tur, { fiyatGorur, sayfa: sorgu.sayfa, sayfaBoyu: sorgu.sayfaBoyu, ara: sorgu.ara, kume: sorgu.kume });
     },
   }),
   // 4458: "Logo'dan yenile"; türün turunu sıradaki uyanışa ister. Yazma yetkisi türün kaydını açan işlemdir; Logo'ya bu istek atmaz.

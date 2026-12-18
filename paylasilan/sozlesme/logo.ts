@@ -967,10 +967,17 @@ export const logoOtomatikAlmaCevabi = z.object({
 export type LogoOtomatikAlmaCevabi = z.output<typeof logoOtomatikAlmaCevabi>;
 // 4515: listelerdeki salt okunur satırlar (sayfalı, yeni tarih önce). gecmis: senkron anahtarı açılmadan önceki tarihli fiş; kendiliğinden alınmaz.
 export const LOGO_AYNA_SAYFA_BOYU = 25;
+// 4605: arama ve küme süzgeci bütün listeye sunucuda uygulanır. Küme: firma (cari CORE'da bağlı değil), kalem (alınmayı durduran kalem
+// eksiği), bekliyor (çift sayım şüphesi), hata (okunamadı), gecmis (senkron anahtarı açılmadan önceki tarihli fiş); boş: hepsi.
+export const LOGO_AYNA_KUMELERI = ['firma', 'kalem', 'bekliyor', 'hata', 'gecmis'] as const;
+export type LogoAynaKumesi = (typeof LOGO_AYNA_KUMELERI)[number];
+export const LOGO_AYNA_ARAMA_EN_COK = 100;
 export const logoAynaListesiSorgusu = z.object({
   tur: z.enum(LOGO_OTOMATIK_ALMA_TURLERI),
   sayfa: z.coerce.number<number>().int().min(1).max(100_000).prefault(1),
   sayfaBoyu: z.coerce.number<number>().int().min(1).max(100).prefault(LOGO_AYNA_SAYFA_BOYU),
+  ara: z.string().trim().max(LOGO_AYNA_ARAMA_EN_COK).prefault(''),
+  kume: z.union([z.enum(LOGO_AYNA_KUMELERI), z.literal('')]).prefault(''),
 });
 export const logoAynaListesiCevabi = z.object({
   satirlar: z.array(logoOtomatikAlmaCevabi.shape.alinamayanlar.element.extend({
@@ -980,9 +987,11 @@ export const logoAynaListesiCevabi = z.object({
     // 4552: Logo carisinin bağlı olduğu CORE firması (şimdiki bağ); null: CORE'da yok. firmaAdi Logo'daki addır.
     coreFirma: z.object({ id: z.number().int().positive(), ad: z.string() }).nullable().optional(),
   })),
+  // Aramaya uyan satırların toplamı (küme süzgeci uygulanmış); kumeler: aramaya uyanların küme başına sayısı (hepsi: boş değer).
   toplam: z.number().int().nonnegative(),
   sayfa: z.number().int().positive(),
   sayfaBoyu: z.number().int().positive(),
+  kumeler: z.array(z.object({ deger: z.union([z.enum(LOGO_AYNA_KUMELERI), z.literal('')]), sayi: z.number().int().nonnegative() })).optional(),
 });
 export type LogoAynaListesiCevabi = z.output<typeof logoAynaListesiCevabi>;
 // 4515 (soru 1 a): geçmiş Logo fişini kişi adına CORE'a al. onay: olası eşleşmede (R1) kişinin "aynı kayıt değil" dediği CORE numarası.

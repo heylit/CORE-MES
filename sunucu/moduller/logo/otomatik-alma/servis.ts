@@ -4,7 +4,7 @@ import { UygulamaHatasi, bulunamadi, cakisma } from '#cekirdek/hata.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import type { EntegrasyonKomutCevabi } from '#paylasilan/sozlesme/entegrasyon.ts';
 import {
-  LOGO_OTOMATIK_ALMA_TURLERI, type LogoAynaKalemi, type LogoAynaListesiCevabi, type LogoOtomatikAlmaCevabi, type LogoOtomatikAlmaTuru,
+  LOGO_OTOMATIK_ALMA_TURLERI, type LogoAynaKalemi, type LogoAynaKumesi, type LogoAynaListesiCevabi, type LogoOtomatikAlmaCevabi, type LogoOtomatikAlmaTuru,
 } from '#paylasilan/sozlesme/logo.ts';
 import { ayarSonlari, sistemAyariOku } from '../../ayarlar/disari.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
@@ -19,7 +19,7 @@ import type { TxAcan } from '../servis.ts';
 import { BEKLEME_NEDENLERI } from '../servis.ts';
 import {
   CORE_A_AL_ILETILERI, DEGISEN_ILK_GERI_MS, LOGODA_YOK_ILETISI, LogoOkumaHatasi, OTOMATIK_ALMA_DENETIM_YOLU, OTOMATIK_ALMA_KAYNAGI, OKUMA_ILK_TARIHI, degisenAfter, degisenImleci, OTOMATIK_ALMA_AYARI, elleTurReddi, gecmisFisMi, okumaBaslangici, olasiEslesmeReddi, otomatikAlmaDurumu,
-  turSirasiGeldi, yenidenDenenirMi, aynaAciklamasi,
+  turSirasiGeldi, yenidenDenenirMi, aynaAciklamasi, aynaAramaKalibi, DURDURMAYAN_KALEM_EKSIKLERI,
 } from './kurallar.ts';
 import { SATIN_ALMA_SIPARISI_TURU } from './satin-alma-siparisi.ts';
 import { SATIN_ALMA_TALEBI_TURU } from './satin-alma-talebi.ts';
@@ -402,12 +402,19 @@ function fiyatSuz({ cariAdi, net, paraBirimi, satirlar, ...x }: s.AlinamayanSati
 }
 
 // 4515: listelerdeki salt okunur satırlar, sayfalı. Geçmiş: fiş tarihi anahtarın açıldığı tesis gününden önce (senkron onu kendiliğinden almaz).
+// 4605: arama ve küme (firma, kalem, bekliyor, hata, geçmiş) bütün listede; firma kümesi carinin CORE'daki şimdiki bağından.
 export async function aynaListesi(
-  db: Db, tur: LogoOtomatikAlmaTuru, a: { fiyatGorur: boolean; sayfa: number; sayfaBoyu: number },
+  db: Db, tur: LogoOtomatikAlmaTuru,
+  a: { fiyatGorur: boolean; sayfa: number; sayfaBoyu: number; ara?: string; kume?: LogoAynaKumesi | '' },
 ): Promise<LogoAynaListesiCevabi> {
   const acan = (await anahtarlar(db)).get(tur);
   const ilkGun = acan?.acik !== true || acan.zaman == null ? null : tesisGunu(new Date(acan.zaman));
-  const { satirlar, toplam } = await s.alinamayanSayfasi(db, tur, { limit: a.sayfaBoyu, atla: (a.sayfa - 1) * a.sayfaBoyu });
+  const cariler = await s.alinamayanCariKodlari(db, tur);
+  const bagli = cariler.length === 0 ? [] : [...(await logoCarisiOlanFirmalar(db, cariler)).keys()];
+  const { satirlar, toplam, kumeler } = await s.alinamayanSayfasi(db, tur, {
+    limit: a.sayfaBoyu, atla: (a.sayfa - 1) * a.sayfaBoyu, kalip: aynaAramaKalibi(a.ara ?? ''), kume: a.kume ?? '', ilkGun,
+    bagliCariler: bagli, durdurmayanEksikler: DURDURMAYAN_KALEM_EKSIKLERI,
+  });
   // 4552: carinin CORE'daki firması o anki bağdan okunur; satır firmayı alınca ya da eşleyince bir sonraki turu beklemeden düzelir.
   const firmalar = await logoCarisiOlanFirmalar(db, satirlar.flatMap((x) => (x.cariKodu === null ? [] : [x.cariKodu])));
   // Satış siparişi içeriği kalem adı taşımaz: adsız kalemde CORE kartının adı gösterilir (kart yoksa boş kalır).
@@ -424,7 +431,7 @@ export async function aynaListesi(
       const z = f === undefined || x.cariKodu === null ? y : { ...y, nedenler: y.nedenler.filter((n) => !firmaYokMu(n, x.cariKodu ?? '')) };
       return { ...fiyatSuz(z, a.fiyatGorur), gecmis: ilkGun !== null && x.tarih < ilkGun, coreFirma: f === undefined ? null : { id: f.id, ad: f.ad } };
     }),
-    toplam, sayfa: a.sayfa, sayfaBoyu: a.sayfaBoyu,
+    toplam, sayfa: a.sayfa, sayfaBoyu: a.sayfaBoyu, kumeler,
   };
 }
 

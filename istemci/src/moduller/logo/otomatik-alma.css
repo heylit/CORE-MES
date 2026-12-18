@@ -40,7 +40,9 @@
 .tc-ayna-no { display: grid; gap: var(--b-1); justify-items: start; }
 .tc-ayna-eksik { white-space: normal; overflow-wrap: anywhere; max-inline-size: 22rem; }
 /* 4540: tam tabloda Neden sütunu birkaç kelimede kırılmasın. */
-@media (min-width: 768px) { .tc-ayna-eksik { display: inline-block; min-inline-size: 9rem; max-inline-size: 13rem; } }
+@media (min-width: 768px) { .tc-ayna-eksik { min-inline-size: 12rem; max-inline-size: 18rem; } }
+/* 4605: simge ve neden aynı satırda; metin en çok iki satır, tamamı ipucunda ve yan pencerede. */
+.tc-ayna-eksik-metin { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 @media (max-width: 479px) {
   .tc-ayna-satirlar thead { display: none; }
   .tc-ayna-satirlar, .tc-ayna-satirlar tbody, .tc-ayna-satirlar tr, .tc-ayna-satirlar td { display: block; inline-size: 100%; }
@@ -61,3 +63,13 @@
    dar sütunda alt satıra iner (1280'de tablo yana kaymasın). */
 .tc-ayna-firma { justify-items: start; max-inline-size: 12rem; }
 .tc-ayna-satirlar .tc-ayna-kalem-eksik { max-inline-size: 17rem; }
+/* 4605: yan pencerede cari CORE'da yoksa açıklama ve firma eylemleri. */
+.tc-ayna-firma-eylem { display: grid; gap: var(--b-2); }
+/* 4605: orta ekranda Neden ve İşlem kaydırmadan görünsün; tarih, cari kodu ve CORE firması yan pencerede ve CSV'de.
+   İşlem burada tek kısa düğme olduğundan ortak tablonun orta ekranda sağ sütunu bırakma gerekçesi (kabı yapışık sütunların
+   tutması) geçmez; sağda yapışık kalır. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .tc-ayna-liste :is(th, td):is([data-sutun='tarih'], [data-sutun='cariKodu'], [data-sutun='coreFirma']) { display: none; }
+  .tc-ayna-liste .tc-tablo-kap[data-kaydir] .tc-tablo td.tc-tablo-sabit-sag { position: sticky; right: 0; }
+  .tc-ayna-liste .tc-tablo-kap[data-kaydir] .tc-tablo thead th.tc-tablo-sabit-sag { right: 0; z-index: 3; }
+}
