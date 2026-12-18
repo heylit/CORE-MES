@@ -22,8 +22,10 @@ const cevir = (s: sorgular.SatisProjesiSatiri): SatisProjesi => ({
 
 const KISITLAR = { projeler_proje_kod_tekil: { ileti: 'Proje kodu kullanılıyor; yeniden deneyin.', alan: 'projeId' } } as const;
 
-export async function satisProjesiAc(db: Db, g: { firmaId: number; ad: string; kisiId: number }): Promise<number> {
-  const kod = await projeKoduVer(db, MUSTERI_KATEGORISI, g.firmaId);
+// kod: Logo'dan alınan siparişin CORE'da olmayan proje kodu (4612 D4: Logo kodu korunur); biçimi ve tekliği çağıran denetler, tekil kısıt
+// yarışı yakalar. Verilmezse YY-KISALTMA-SAYAC.
+export async function satisProjesiAc(db: Db, g: { firmaId: number; ad: string; kisiId: number; kod?: string }): Promise<number> {
+  const kod = g.kod ?? await projeKoduVer(db, MUSTERI_KATEGORISI, g.firmaId);
   const alan = {
     ad: g.ad.slice(0, 200), firmaId: g.firmaId, firmaKodu: null, baslangic: null, bitis: null, aciklama: null, butceTutari: null, butceParaBirimi: null,
     kategori: MUSTERI_KATEGORISI,

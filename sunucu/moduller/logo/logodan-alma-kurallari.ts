@@ -155,6 +155,10 @@ const birimEsit = (a: string | null, b: string | null): boolean =>
 const sifirdanBuyuk = (m: string | null): boolean => m !== null && Number(m) > 0;
 
 export const LOGODAN_ALMA_ILETILERI = {
+  projeVar: (kod: string) => `Proje ${kod} CORE'da var; sipariş bu projeye bağlanır.`,
+  projeBaska: (kod: string) => `Proje ${kod} CORE'da var ama kapalı ya da başka firmanın; sipariş için müşterinin yeni projesi açılır (kod otomatik).`,
+  projeLogoKoduyla: (kod: string) => `Proje ${kod} CORE'da yok; sipariş için bu Logo koduyla proje açılır.`,
+  projeKoduUymaz: (kod: string) => `Logo proje kodu ${kod} CORE biçimine uymuyor; sipariş için müşterinin yeni projesi açılır (kod otomatik).`,
   firmaYok: (cari: string) => `Firma CORE'da yok (Logo cari ${cari}). CORE'a alın ya da CORE'daki firmayla eşleştirin.`,
   cariYok: 'Siparişte Logo cari kodu yok.',
   firmaPasif: (ad: string) => `Firma ${ad} CORE'da pasif.`,
@@ -223,20 +227,18 @@ export function logodanAlmaDegerlendir(s: SatisSiparisiIcerigi, b: AlmaBaglami, 
   else if (kdvler.length === 1 && kdvler[0] === null) eksikler.push(LOGODAN_ALMA_ILETILERI.kdvYok);
   if (s.musteriSiparisNo !== null && b.musteriNoKullanan !== null) eksikler.push(LOGODAN_ALMA_ILETILERI.musteriNo(s.musteriSiparisNo, b.musteriNoKullanan));
 
-  // Proje (madde 4 a): CORE'da varsa ve bağlanabilirse onaylı sipariş ona bağlanır; yoksa sipariş projesiz açılır. Onayda proje açan ayar
-  // açıksa CORE bugünkü kuralla açar: Logo kodu CORE biçimindeyse proje bu kodla açılır (Projeler > Logo'dan al sonra aynı kodu bağlar).
+  // Proje (4612 D4): sipariş her zaman projeyle açılır (4612 a). Logo'daki proje CORE'da aynı müşterinin aktif projesiyse sipariş ona
+  // bağlanır (taslakta da); CORE'da yoksa ve kod CORE biçimindeyse proje Logo koduyla açılır (Logo kodu korunur); öteki hallerde müşterinin
+  // yeni projesi otomatik kodla açılır.
   let projeId: number | null = null;
   let projeKodu: string | null = null;
   const pk = s.proje?.trim().toLocaleUpperCase('tr').replaceAll('İ', 'I') ?? '';
   if (pk !== '') {
     const bagli = b.proje !== null && b.proje.aktif && b.firma !== null && b.proje.firmaId === b.firma.id;
-    if (b.proje !== null && bagli && onayliAcilir) { projeId = b.proje.id; bilgiler.push(`Proje ${b.proje.kod} CORE'da var; sipariş projeye bağlanır.`); }
-    else if (b.proje !== null && bagli) bilgiler.push(`Proje ${b.proje.kod} CORE'da var; sipariş onaylanınca projeye bağlanabilir.`);
-    else if (b.proje !== null) bilgiler.push(`Proje ${b.proje.kod} CORE'da var ama kapalı ya da başka firmanın; sipariş projesiz açılır.`);
-    else {
-      if (PROJE_KODU_BICIMI.test(pk)) projeKodu = pk;
-      bilgiler.push(`Proje ${s.proje ?? pk} CORE'da yok; sipariş projesiz açılır. Projeler > Logo'dan al ile alıp bağlayabilirsiniz.`);
-    }
+    if (b.proje !== null && bagli) { projeId = b.proje.id; bilgiler.push(LOGODAN_ALMA_ILETILERI.projeVar(b.proje.kod)); }
+    else if (b.proje !== null) bilgiler.push(LOGODAN_ALMA_ILETILERI.projeBaska(b.proje.kod));
+    else if (PROJE_KODU_BICIMI.test(pk)) { projeKodu = pk; bilgiler.push(LOGODAN_ALMA_ILETILERI.projeLogoKoduyla(pk)); }
+    else bilgiler.push(LOGODAN_ALMA_ILETILERI.projeKoduUymaz(s.proje ?? pk));
   }
   bilgiler.push(onayliAcilir ? 'Sipariş CORE\'da onaylı açılır, rozeti "Logo\'da (elle)".' : 'Sipariş CORE\'da taslak açılır; onaylama yetkisi olan onaylar. Rozeti "Logo\'da (elle)".');
 
@@ -261,19 +263,21 @@ export function logodanAlmaDegerlendir(s: SatisSiparisiIcerigi, b: AlmaBaglami, 
   return { kayit, govde, satirKayitNolari: alinan.map((x) => x.r.logoKayitNo), projeId, projeKodu };
 }
 
-// 4174 dilim 2 (karar a): Logo projesinin CORE'a alınabilirliği. PRJ-10 gereği proje siparişsiz açılmaz: bu Logo projesine ait ve CORE'a
-// Logo'dan alınmış onaylı bir sipariş gerekir. Aynı kodlu CORE projesi varsa açılmaz, yalnız bağlanır. Kod CORE biçimine çevrilir.
+// 4174 dilim 2 (karar a), 4612 D4: Logo projesinin CORE'a alınabilirliği. Proje siparişsiz de açılır (4612 a, PRJ-10 kalktı): firması Logo
+// carisinin CORE firması, yoksa CORE'a alınmış siparişinin firması; ikisi de yoksa alınmaz. Onaylı siparişi varsa o siparişle de açılabilir.
+// Aynı kodlu CORE projesi varsa açılmaz, yalnız bağlanır. Kod CORE biçimine çevrilir.
 export const projeKoduCoreBicimi = (kod: string): string => kod.trim().toLocaleUpperCase('tr').replaceAll('İ', 'I');
 export const LOGODAN_PROJE_ILETILERI = {
   kodUymaz: (kod: string) => `Logo proje kodu ${kod} CORE biçimine uymuyor (yalnız A-Z, rakam, nokta, alt çizgi ve tire; en çok 24).`,
   iptal: 'Proje Logo\'da iptal ya da pasif; alınmaz.',
-  siparisYok: 'Bu projenin CORE\'a alınmış siparişi yok. Önce Siparişler > Logo\'dan al ile siparişini alın; proje siparişle açılır.',
-  onayliYok: 'Bu projenin CORE\'daki siparişi henüz onaylı değil; sipariş onaylanınca proje açılır.',
+  firmaYok: 'Logo projesinin carisi CORE\'da yok ve CORE\'a alınmış siparişi de yok. Önce firmayı ya da siparişini CORE\'a alın.',
 };
 export interface ProjeAlmaBaglami {
   core: { projeId: number; ad: string | null } | null;
   ayniKodlu: { projeId: number; kod: string; ad: string } | null;
   siparisler: LogodanProjeKaydi['siparisler'];
+  // Logo carisinin CORE firması (yoksa null).
+  cariFirmaId: number | null;
 }
 export function logodanProjeDegerlendir(
   b: { logoKayitNo: number; kod: string; ad: string | null; cariKodu: string | null; iptal: boolean }, x: ProjeAlmaBaglami,
@@ -285,7 +289,6 @@ export function logodanProjeDegerlendir(
   const eksikler: string[] = [];
   if (b.iptal) eksikler.push(LOGODAN_PROJE_ILETILERI.iptal);
   if (!PROJE_KODU_BICIMI.test(kod)) eksikler.push(LOGODAN_PROJE_ILETILERI.kodUymaz(b.kod));
-  if (x.siparisler.length === 0) eksikler.push(LOGODAN_PROJE_ILETILERI.siparisYok);
-  else if (!x.siparisler.some((s) => s.onayli)) eksikler.push(LOGODAN_PROJE_ILETILERI.onayliYok);
+  if (x.siparisler.length === 0 && x.cariFirmaId === null) eksikler.push(LOGODAN_PROJE_ILETILERI.firmaYok);
   return { ...ortak, durum: eksikler.length === 0 ? 'alinabilir' : 'eksikli', core: null, bagla: null, eksikler };
 }

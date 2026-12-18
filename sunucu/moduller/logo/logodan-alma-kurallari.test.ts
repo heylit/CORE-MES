@@ -133,16 +133,20 @@ describe('4174 Logo satış siparişi alma kuralı (saf)', () => {
     const belgeKuru = logodanAlmaDegerlendir(siparis({ dovizTuru: 1, kur: '36.42', satirlar: [satir({ fiyat: '455.25', satirKuru: '40' }), satir({ logoKayitNo: 12, fiyat: '455.25' })] }), baglam(), true);
     assert.deepEqual(belgeKuru.govde?.satirlar.map((x) => x.birimFiyat), ['11.3813', '12.5'], 'satır kuru önce, yoksa belge kuru');
   });
-  test('proje: aynı firmada aktif CORE projesine yalnız onaylı açılışta bağlanır; başka firma, pasif ya da CORE\'da yoksa projesiz', () => {
+  test('proje (4612 D4): aynı firmada aktif CORE projesine taslakta da bağlanır; başka firma ya da pasifte otomatik kodlu yeni proje; CORE\'da yoksa Logo koduyla açılır', () => {
     const proje = { id: 9, kod: 'ORN.P1', aktif: true, firmaId: 3 };
     assert.equal(logodanAlmaDegerlendir(siparis({ proje: 'ORN.P1' }), baglam({ proje }), true).projeId, 9);
-    assert.equal(logodanAlmaDegerlendir(siparis({ proje: 'ORN.P1' }), baglam({ proje }), false).projeId, null, 'taslakta bağlanmaz');
+    const taslak = logodanAlmaDegerlendir(siparis({ proje: 'ORN.P1' }), baglam({ proje }), false);
+    assert.deepEqual([taslak.projeId, taslak.kayit.bilgiler[0]], [9, 'Proje ORN.P1 CORE\'da var; sipariş bu projeye bağlanır.']);
     for (const p of [{ ...proje, firmaId: 4 }, { ...proje, aktif: false }]) {
       const r = logodanAlmaDegerlendir(siparis({ proje: 'ORN.P1' }), baglam({ proje: p }), true);
       assert.deepEqual([r.kayit.durum, r.projeId, r.projeKodu], ['alinabilir', null, null]);
+      assert.match(r.kayit.bilgiler[0] ?? '', /müşterinin yeni projesi açılır/);
     }
     const yok = logodanAlmaDegerlendir(siparis({ proje: 'orn.p2' }), baglam(), true);
     assert.deepEqual([yok.kayit.durum, yok.projeId, yok.projeKodu], ['alinabilir', null, 'ORN.P2']);
+    assert.equal(yok.kayit.bilgiler[0], 'Proje ORN.P2 CORE\'da yok; sipariş için bu Logo koduyla proje açılır.');
+    assert.match(logodanAlmaDegerlendir(siparis({ proje: 'ORN-P 3' }), baglam(), true).kayit.bilgiler[0] ?? '', /CORE biçimine uymuyor/);
     assert.equal(logodanAlmaDegerlendir(siparis({ proje: 'ORN-P 3' }), baglam(), true).projeKodu, null, 'CORE biçimine uymayan kod önerilmez');
     assert.equal(logodanAlmaDegerlendir(siparis({ proje: '01-26-orn' }), baglam(), true).projeKodu, '01-26-ORN', '4525: tireli kod aynen önerilir');
   });
@@ -152,7 +156,7 @@ describe('4174 dilim 2 Logo projesi alma kuralı (saf)', () => {
   const b = { logoKayitNo: 91, kod: 'orn.lp1', ad: 'ORN proje', cariKodu: null, iptal: false };
   const onayli = { siparisId: 1, no: 'SS-1', firmaAd: 'ORN', onayli: true };
   const taslak = { ...onayli, siparisId: 2, onayli: false };
-  const bos = { core: null, ayniKodlu: null, siparisler: [] };
+  const bos = { core: null, ayniKodlu: null, siparisler: [], cariFirmaId: null };
   test('onaylı siparişi olan alınabilir; kod CORE biçimine çevrilir', () => {
     const r = logodanProjeDegerlendir(b, { ...bos, siparisler: [onayli, taslak] });
     assert.deepEqual([r.durum, r.kod, r.eksikler], ['alinabilir', 'ORN.LP1', []]);
@@ -165,12 +169,13 @@ describe('4174 dilim 2 Logo projesi alma kuralı (saf)', () => {
     assert.equal(logodanProjeDegerlendir({ ...b, iptal: true }, { ...bos, core: { projeId: 4, ad: null } }).durum, 'core');
     assert.equal(logodanProjeDegerlendir({ ...b, iptal: true }, { ...bos, ayniKodlu: { projeId: 4, kod: 'ORN.LP1', ad: 'x' } }).durum, 'bagla');
   });
-  test('iptal, biçim dışı kod, siparişsiz ve yalnız taslak siparişli eksikli', () => {
-    const e = (x: typeof b, s: typeof onayli[]) => logodanProjeDegerlendir(x, { ...bos, siparisler: s });
+  test('iptal ve biçim dışı kod eksikli; 4612 D4: siparişsiz ya da yalnız taslak siparişli alınabilir, firması (cari ya da sipariş) yoksa eksikli', () => {
+    const e = (x: typeof b, s: typeof onayli[], cariFirmaId: number | null = null) => logodanProjeDegerlendir(x, { ...bos, siparisler: s, cariFirmaId });
     assert.deepEqual(e({ ...b, iptal: true }, [onayli]).eksikler, [P.iptal]);
     assert.deepEqual(e({ ...b, kod: 'ORN-LP 3' }, [onayli]).eksikler, [P.kodUymaz('ORN-LP 3')]);
-    assert.deepEqual(e(b, []).eksikler, [P.siparisYok]);
-    assert.deepEqual(e(b, [taslak]).eksikler, [P.onayliYok]);
-    for (const x of [e({ ...b, iptal: true }, [onayli]), e(b, []), e(b, [taslak])]) assert.equal(x.durum, 'eksikli');
+    assert.deepEqual([e(b, []).durum, e(b, []).eksikler], ['eksikli', [P.firmaYok]]);
+    assert.deepEqual([e(b, [], 5).durum, e(b, [], 5).eksikler], ['alinabilir', []], 'carisi CORE\'da: siparişsiz alınır');
+    assert.deepEqual([e(b, [taslak]).durum, e(b, [taslak]).eksikler], ['alinabilir', []], 'taslak siparişin firmasıyla siparişsiz alınır');
+    assert.equal(e({ ...b, iptal: true }, [onayli]).durum, 'eksikli');
   });
 });
