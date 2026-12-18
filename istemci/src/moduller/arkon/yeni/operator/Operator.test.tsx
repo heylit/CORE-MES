@@ -969,12 +969,14 @@ describe('A1 Üretim Terminali üst düzen (3338-6 a)', () => {
   }, 40000);
 
   // 4294 (sürüm 3 a, 3338-6 a yerine): telefonda sıra şeridi yok; işler İşler sekmesindedir.
-  it('telefonda sıra şeridi yok; iş satırı Bilgiler\'i açar; üst kutuda istasyonun altında makine kodu (3583)', async () => {
+  it('telefonda sıra şeridi yok; iş satırı Bilgiler\'i açar; makine kodu ve adı üst çubuğun altındaki şeritte (4610)', async () => {
     telefon();
     sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: PAKET.id, surum: 1, govde: PAKET }], kv: [{ kimlik: 'plant', surum: 13, govde: { v: { ...TESIS, mcs: [{ id: 'MK-7', name: 'Deneme makine 7', st: 'IST-1' }] } } }] } });
     arkonAc('/uretim-terminali');
     const satir = await screen.findByRole('button', { name: /^Aktif iş: / }, { timeout: 10000 });
-    await waitFor(() => { expect(document.querySelector('.tc-ay1-mobil-ust .tc-ay1-istasyon-makine')?.textContent).toBe('MK-7'); }, { timeout: 10000 });
+    await waitFor(() => { expect(document.querySelector('.tc-ay1-makine-serit b')?.textContent).toBe('MK-7'); }, { timeout: 10000 });
+    expect(document.querySelector('.tc-ay1-makine-serit small')?.textContent).toBe('Deneme makine 7IST-1');
+    expect(document.querySelector('.tc-ay1-mobil-ust')?.textContent).not.toContain('MK-7');
     expect(screen.queryByRole('region', { name: 'Sıradaki işler' })).toBeNull();
     fireEvent.click(satir);
     // 4240 D5: Bilgiler penceresi İş ayrıntısı'nın Bildirimler sekmesidir.
