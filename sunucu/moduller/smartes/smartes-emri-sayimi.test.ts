@@ -9,7 +9,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { emirSayim, smartesEmriAc, smartesHareketi, smartesHataliKaydi, smartesTabaniYaz, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { emirBaslat, emirBitir, emirSayim, smartesEmriAc, smartesHareketi, smartesHataliKaydi, smartesTabaniYaz, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { teslimEtiketleri } from '../stok/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
@@ -53,7 +53,7 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
 
   // SmartES emri: istasyon ve makine SmartES kaynaklı; emrin adımları alınmış ayna satırlarına bağlı (alım turunun yazdığı gibi).
   interface Kurulum { emirId: number; adimlar: number[]; nolar: string[]; makineKodu: string; makineKodlari: string[]; kart: number; istasyonId: number }
-  async function kur(operasyonlar: string[], g: { ortakNo?: boolean; kontrol?: number; fason?: number } = {}): Promise<Kurulum> {
+  async function kur(operasyonlar: string[], g: { ortakNo?: boolean; kontrol?: number; fason?: number; bagsiz?: number } = {}): Promise<Kurulum> {
     sayac += 1;
     const merkez = (await istek('POST', '/is-merkezleri', { kod: `SC${sayac}`, ad: 'ORN merkez' })).json() as { id: number };
     const ist = (await istek('POST', '/istasyonlar', { kod: `SCI${sayac}`, ad: 'ORN istasyon', isMerkeziId: merkez.id, tip: 'talasli' })).json() as { id: number };
@@ -86,9 +86,11 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
         ...(g.fason === i ? { kaynak: null, fasonFirmasiz: true, ayarSuresiDk: null, birimSureDk: null, terminGun: 1 } : {}),
         ...(g.kontrol === i ? { kaynak: null, kontrolDisi: true, ayarSuresiDk: null, birimSureDk: null, terminGun: 1 } : {}),
       })),
-    }, kimlikler));
+    }, kimlikler.map((x, i) => (g.bagsiz === i ? null : x))));
     const nolar = operasyonlar.map((_, i) => (g.ortakNo === true ? `ORN-SW${sayac}` : `ORN-SW${sayac}-${i}`));
     for (const [i, op] of operasyonlar.entries()) {
+      // 4607 a: SmartES'te olmayan adım (CORE'da sayılır) aynada satır taşımaz.
+      if (g.bagsiz === i) continue;
       await sahip().sorgu(
         `INSERT INTO smartes_is_emri (smartes_id, smartes_no, takip_no, stok, operasyon, adet, uretilen, taban_uretilen, pasif, bitti, ham, durum, adim_id, ilk_okuma, son_okuma)
          VALUES ($1, $2, $3, 'ORN-SK', $4, 50, 99, 7, false, false, '{}', 'alindi', $5, now(), now())`,
@@ -278,6 +280,44 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
     const k2 = await kur(['ORNOP10', 'ORNOP20']);
     const r2 = await vt().tx((db) => smartesTabaniYaz(db, yoneticiId, k2.emirId, [taban(k2.adimlar[1]!, 3)]));
     assert.deepEqual(r2.devirsiz, [k2.adimlar[1]]);
+  });
+
+  // 4607 a: SmartES'te olmayan ara adımın tabanı sonraki SmartES adımlarından türer (geçen parça onu geçmiştir); ardılın devri bu tabanı
+  // öncül olarak bulur. Son adım CORE adımıysa tabanı 0'dır (canlı sayımla ilerler), sayım yazılmaz.
+  test('4607: bağsız ara adımın tabanı sonraki SmartES adımından türer, ardıl devirli döner; bağsız son adıma taban yazılmaz', async () => {
+    const taban = (isEmriId: number, adet: number) => ({ isEmriId, taban: adet, yaz: true, bitmis: false, baslama: ACILIS, bitis: ACILIS });
+    const k = await kur(['ORNOP10', 'ORNOP20', 'ORNOP30'], { bagsiz: 1 });
+    const r = await vt().tx((db) => smartesTabaniYaz(db, yoneticiId, k.emirId, [taban(k.adimlar[0]!, 10), taban(k.adimlar[2]!, 6)]));
+    assert.deepEqual(r.devirsiz, []);
+    const yazilan = await vt().sorgu<{ adim: number; adet: number }>('SELECT is_emri_id AS adim, adet FROM uretim_sayimi WHERE emir_id = $1 ORDER BY id', [k.emirId]);
+    assert.deepEqual(yazilan.map((x) => [x.adim, x.adet]), [[k.adimlar[0], 10], [k.adimlar[1], 6], [k.adimlar[2], 6]]);
+    const son = await kur(['ORNOP10', 'ORNOP20'], { bagsiz: 1 });
+    const r2 = await vt().tx((db) => smartesTabaniYaz(db, yoneticiId, son.emirId, [taban(son.adimlar[0]!, 4)]));
+    assert.deepEqual(r2.devirsiz, []);
+    assert.deepEqual((await vt().sorgu<{ adim: number }>('SELECT is_emri_id AS adim FROM uretim_sayimi WHERE emir_id = $1', [son.emirId])).map((x) => x.adim), [son.adimlar[0]]);
+  });
+
+  // 4607 a: son adım SmartES'te değilse stok girişi ve emrin kapanışı CORE'un son adım sayımından gelir; SmartES'in ara adım kaydı stoğa
+  // girmez, aynı okuma ikinci kez yazmaz (tek giriş).
+  test('4607: son adım CORE adımıysa SmartES ara adımı stoğa girmez; CORE son adım sayımı bir kez girer ve emri kapatır', async () => {
+    const k = await kur(['ORNOP10', 'ORNOP20'], { bagsiz: 1 });
+    await baslat(k);
+    await oku([satir(k, 9611, 5)]);
+    assert.deepEqual((await sayimlar(k.emirId)).map((x) => [x.adet, x.is_emri_id]), [[5, k.adimlar[0]]]);
+    assert.equal(await stok(k.kart), 0, 'ara adım stoğa girmez');
+    const karar = await istek('POST', `/kalite-merkezi/ilk-parca/${k.emirId}/karar`, { karar: 'onay', isEmriId: k.adimlar[0] });
+    assert.equal(karar.statusCode, 200, karar.body);
+    await vt().tx((db) => smartesHareketi(db, operatorId, k.emirId, k.adimlar[0]!, { tur: 'bitir', an: new Date(simdi + 60_000).toISOString() }, 1));
+    const yon = (await kullaniciYukle(vt(), yoneticiId))!;
+    await sahip().sorgu("UPDATE istasyon SET sayim_kaynagi = 'terminal' WHERE id = $1", [k.istasyonId]);
+    await vt().tx((db) => emirBaslat(db, yon, k.emirId, undefined, new Date(simdi + 120_000).toISOString(), k.adimlar[1]!));
+    await vt().tx((db) => emirSayim(db, yon, k.emirId, { tur: 'saglam', adet: 5 }, { isEmriId: k.adimlar[1]!, an: new Date(simdi + 180_000).toISOString() }));
+    assert.equal(await stok(k.kart), 5);
+    await oku([satir(k, 9611, 5)]);
+    assert.equal(await stok(k.kart), 5, 'aynı okuma ikinci giriş yazmaz');
+    await vt().tx((db) => emirBitir(db, yon, k.emirId, undefined, new Date(simdi + 60_000).toISOString(), k.adimlar[1]!));
+    assert.equal((await sahip().tek<{ d: string }>('SELECT durum AS d FROM uretim_emri WHERE id = $1', [k.emirId]))?.d, 'bitti');
+    assert.equal(await stok(k.kart), 5);
   });
 
   // 4531: SmartES'ten gelen üretim istasyona stoğa girer; teslim ve etiket bugünkü gibi "Teslim et" ile (SmartES kilidi yalnız üretim

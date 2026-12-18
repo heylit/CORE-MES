@@ -23,8 +23,8 @@ export async function smartesRotaAdimlari(db: Db, malzemeIdleri: readonly number
   return sonuc;
 }
 
-// 4531 D3: SmartES grubunun emri, kartın yürürlükteki rotasından ve yalnız SmartES satırı olan adımlarla (rota emre kopyayla aynı
-// girdi: talimat, süre, bileşen). Adımlar rota sırasıyla birbirini bekler (dal ve öncül kopyalanmaz: rotanın öteki adımları emirde yok).
+// 4531 D3: SmartES grubunun emri, kartın yürürlükteki rotasından (rota emre kopyayla aynı girdi: talimat, süre, bileşen); 4607 a ile
+// rotanın bütün adımlarıyla. Adımlar rota sırasıyla birbirini bekler (dal ve öncül kopyalanmaz).
 // Kart kullanımda değilse ya da rota yürürlükte değilse açılmaz. Eski programın işinin CORE'da projesi ve siparişi yoktur: tür "Stoğa
 // üretim" (projesiz açılabilen tür; tür etikettir, kural değiştirmez).
 export async function smartesEmriAc(db: Db, kullanici: Kullanici, g: {
@@ -44,12 +44,13 @@ export async function smartesEmriAc(db: Db, kullanici: Kullanici, g: {
   if (ret || !rota) throw gecersiz(ret ?? 'Rota bulunamadı.');
   const smartesi = new Map(g.adimlar.map((a) => [a.opNo, a.smartesId]));
   if (smartesi.size !== g.adimlar.length) throw gecersiz('Aynı rota adımına iki SmartES satırı bağlanamaz.');
-  const girdiler = (await isEmriGirdileri(db, r.malzemeId, rota)).filter((x) => smartesi.has(x.opNo)).sort((a, b) => a.sira - b.sira);
-  if (girdiler.length !== smartesi.size) throw gecersiz('SmartES satırının rota adımı bulunamadı.');
+  // 4607 a: emir rotanın bütün adımlarıyla açılır; SmartES satırı olmayan adım (tesviye, muayene, sevk, fason) bağsız kalır, CORE'da sayılır.
+  const girdiler = (await isEmriGirdileri(db, r.malzemeId, rota)).sort((a, b) => a.sira - b.sira);
+  if (girdiler.filter((x) => smartesi.has(x.opNo)).length !== smartesi.size) throw gecersiz('SmartES satırının rota adımı bulunamadı.');
   const acilan = await uretimSmartesEmriAc(db, kullanici, {
     malzemeNo: r.malzemeId, adet: g.adet, teslim: g.teslim, kaynakRotaRevizyonId: r.id, smartesNo: g.smartesNo, emirTuru: 'stok', projeId: g.projeId ?? null, aciklama: g.aciklama ?? null,
     isEmirleri: girdiler.map((x) => ({ ...x, dal: null, onculler: null })),
-  }, girdiler.map((x) => smartesi.get(x.opNo)!));
+  }, girdiler.map((x) => smartesi.get(x.opNo) ?? null));
   await isEmirlerineSabitle(db, kullanici.id, r.id, acilan.isEmriIdleri.flatMap((ieId, i) => {
     const x = girdiler[i];
     return x ? [{ id: ieId, opNo: x.opNo }] : [];

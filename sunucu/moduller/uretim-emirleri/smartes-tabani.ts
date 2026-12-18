@@ -35,6 +35,17 @@ export async function smartesTabaniYaz(db: Db, kisiId: number, emirId: number, t
   return smartesYazariyla(db, async () => {
     const adimlar = (await s.isEmirleriGetir(db, [emirId])).sort((a, b) => a.sira - b.sira);
     const taban = new Map(tabanlar.map((t) => [t.isEmriId, t]));
+    // 4607 a: SmartES satırı olmayan adımın (CORE'da sayılır) tabanı türetilir: sonraki SmartES adımına geçen parça bu adımı geçmiştir,
+    // taban = sonraki SmartES adımlarının en büyük tabanı (son adım CORE ise 0: canlı sayımla ilerler). Yalnız geçmiş sayım ve devir içindir;
+    // adım bitmiş sayılmaz (açılıştan sonra da parça gelebilir).
+    const bagsiz = await s.bagsizAdimlar(db, emirId);
+    for (const [i, a] of adimlar.entries()) {
+      if (taban.has(a.id) || !bagsiz.has(a.id)) continue;
+      const sonrakiler = adimlar.slice(i + 1).flatMap((x) => { const t = tabanlar.find((y) => y.isEmriId === x.id); return t === undefined ? [] : [t]; });
+      if (sonrakiler.length === 0) { taban.set(a.id, { isEmriId: a.id, taban: 0, yaz: false, bitmis: false, baslama: '', bitis: '' }); continue; }
+      const enBuyuk = sonrakiler.reduce((m, t) => (t.taban > m.taban ? t : m));
+      taban.set(a.id, { isEmriId: a.id, taban: enBuyuk.taban, yaz: sonrakiler.some((t) => t.yaz), bitmis: false, baslama: enBuyuk.baslama, bitis: enBuyuk.bitis });
+    }
     const sonId = adimlar.at(-1)?.id;
     const devirsiz: number[] = [];
     let yazildi = false;

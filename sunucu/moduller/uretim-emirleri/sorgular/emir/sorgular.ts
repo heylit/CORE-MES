@@ -112,9 +112,20 @@ export async function smartesKilitliMi(db: Db, id: number, isEmriId: number | nu
   ))?.kilitli === true;
 }
 
+// 4607 a: emrin SmartES satırına bağlı olmayan adımları (CORE'da sayılır).
+export async function bagsizAdimlar(db: Db, emirId: number): Promise<Set<number>> {
+  return new Set((await db.sorgu<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND smartes_id IS NULL', [emirId])).map((r) => r.id));
+}
+
 // 4531 D3: SmartES satırının CORE adımı (bir satır tek adıma, UNIQUE); bağ yalnız boş adıma, yalnız senkron işaretiyle (tetikleyici).
+// 4607 a: CORE'da başlamış ya da sayım almış adım SmartES'e bağlanmaz; bağlansa aynı adet iki kaynaktan sayılırdı (Risk D2a notu 1).
 export async function adimaSmartesBagla(db: Db, isEmriId: number, smartesId: number): Promise<boolean> {
-  return (await db.sorgu('UPDATE uretim_emirleri_is_emri SET smartes_id = $2 WHERE id = $1 AND smartes_id IS NULL RETURNING id', [isEmriId, smartesId])).length === 1;
+  return (await db.sorgu(
+    `UPDATE uretim_emirleri_is_emri a SET smartes_id = $2
+      WHERE a.id = $1 AND a.smartes_id IS NULL AND a.durum = 'bekliyor'
+        AND NOT EXISTS (SELECT 1 FROM uretim_kaydi k WHERE k.is_emri_id = a.id)
+        AND NOT EXISTS (SELECT 1 FROM uretim_sayimi s WHERE s.is_emri_id = a.id)
+      RETURNING a.id`, [isEmriId, smartesId])).length === 1;
 }
 
 export function smartesBagliAdimlar(db: Db, smartesIdleri: readonly number[]): Promise<{ smartesId: number; isEmriId: number; emirId: number }[]> {
