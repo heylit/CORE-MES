@@ -142,6 +142,9 @@ describe('4602: 100x100 kare düzeni', () => {
       assert.ok(k?.tur === 'kod' && k.boyut >= 50 && Math.abs(k.x + k.boyut / 2 - 50) < 1.5, `${a} ${k?.tur === 'kod' && k.boyut}`);
       const no = yerlesim(s, ORNEK_DEGERLER[s.tur], false).find((x) => x.tur === 'metin' && x.satirlar.join(' ') === ORNEK_DEGERLER[s.tur]['kod']);
       assert.ok(no?.tur === 'metin' && Math.abs(no.x + no.genislik / 2 - 50) < 0.01, `${a} kod yazısı ortada`);
+      const altAlan = a === 'malzeme-100x100' ? 'kart' : 'ad';
+      const alt = yerlesim(s, ORNEK_DEGERLER[s.tur], false).find((x) => x.tur === 'metin' && x.satirlar.join(' ') === ORNEK_DEGERLER[s.tur][altAlan]);
+      assert.ok(alt?.tur === 'metin' && Math.abs(alt.x + alt.genislik / 2 - 50) < 0.01, `${a} alt satır ortada`);
     }
   });
 });
