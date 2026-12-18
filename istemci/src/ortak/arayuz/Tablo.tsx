@@ -700,6 +700,19 @@ export function Tablo<S>({
     const el = kap.current;
     if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView?.({ block: 'start' });
   };
+  // Arama ya da sütun süzgeci değişince ilk sayfaya dönülür: süzülen liste kısalır, eski sayfada kalan kullanıcı süzgeç işe
+  // yaramıyor sanır (4616). Ekran kendisi döndürmese de (adresten gelen arama, unutulan çağrı) tablo döndürür; zaten ilk
+  // sayfadaysa çağrı yapılmaz.
+  const suzgecImzasi = JSON.stringify([arac?.arama?.deger ?? '', izgara?.suzgec?.degerler ?? null, izgara?.suzgec?.secim ?? null]);
+  const sonSuzgec = useRef(suzgecImzasi);
+  const sayfalamaRef = useRef(sayfalama);
+  sayfalamaRef.current = sayfalama;
+  useEffect(() => {
+    if (sonSuzgec.current === suzgecImzasi) return;
+    sonSuzgec.current = suzgecImzasi;
+    const s = sayfalamaRef.current;
+    if (s && s.sayfa > 1) s.degistir(1);
+  }, [suzgecImzasi]);
   const alt = sayfalama && <Sayfalama {...sayfalama} degistir={sayfaDegistir} satirSayisi={satirlar.length} />;
 
   const sutunSuzgeci = izgara?.suzgec;
