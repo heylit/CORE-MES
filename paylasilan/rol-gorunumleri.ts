@@ -72,12 +72,22 @@ const TEMEL_GORUNUMLER: Readonly<Record<string, RolGorunumu>> = {
       'stok-acik-istekler', 'stok-dusuk', 'stok-eksik-emir', 'stok-sayim', 'satin-alma-mal-kabul-bekleyen', 'sevkiyat-bekleyen',
       'sevkiyat-gecikmis',
     ],
+    // 4594 D3: deponun günü; istek, mal kabul, sevkiyat, kritik stok ve sayım; hareket ve tedarik akışı.
+    kaynaklar: [
+      'stok-istek-is', 'satin-alma-mal-kabul-is', 'sevkiyat-is', 'stok-eksik-emir-is', 'stok-dusuk-is', 'stok-sayim-is',
+      'stok-istek-olcu', 'satin-alma-mal-kabul-olcu', 'stok-kritik-olcu', 'stok-hareket-olcu', 'stok-hareket-grafik', 'satin-alma-akis-grafik',
+    ],
   },
   satin_alma: {
     sayfalar: ['/satin-alma', '/malzemeler', '/musteri-tedarikci', '/stok', KISISEL],
     kartlar: [
       'satin-alma-onay-bekleyen', 'satin-alma-acik-talep', 'satin-alma-teslim-bekleyen', 'satin-alma-mal-kabul-bekleyen',
       'satin-alma-acik-siparis', 'stok-dusuk', 'stok-eksik-emir', 'malzemeler-onay-bekleyen',
+    ],
+    // 4594 D3: satın almacının günü; geciken teslim, ihtiyacı geçen talep, onay, karar, sipariş; kritik stok ve malzeme eksiği.
+    kaynaklar: [
+      'satin-alma-is', 'satin-alma-onay-is', 'stok-dusuk-is', 'stok-eksik-emir-is', 'malzemeler-onay-is',
+      'satin-alma-olcu', 'stok-kritik-olcu', 'satin-alma-akis-grafik', 'stok-hareket-grafik',
     ],
   },
   muhasebe_finans: {
@@ -131,6 +141,8 @@ const TEMEL_GORUNUMLER: Readonly<Record<string, RolGorunumu>> = {
     ],
     kaynaklar: [
       'istasyonlar-duran-is', 'siparisler-onay-is', 'siparisler-termin-is', 'uretim-emirleri-planlanacak-is', 'sevkiyat-is', 'malzemeler-onay-is', 'kalibrasyon-is',
+      // 4594 D3: onaylar yöneticinin işidir; yetkisi olana görünür.
+      'satin-alma-onay-is', 'rota-onay-is',
       'uretim-emirleri-uretim-olcu', 'oee-olcu', 'istasyonlar-makine-olcu', 'siparisler-aylik-olcu',
       'uretim-emirleri-uretim-grafik', 'istasyonlar-makine-grafik', 'oee-is-merkezi-grafik', 'uretim-emirleri-durus-grafik', 'siparisler-termin-grafik',
       'oee-bilesen-grafik', 'oee-makine-grafik', 'uretim-emirleri-hurda-grafik', 'siparisler-aylik-grafik',
