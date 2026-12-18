@@ -94,6 +94,34 @@ describe('Projeler', () => {
     expect(screen.queryByRole('button', { name: /Düzenle/ })).toBeNull();
   });
 
+  it('4613 a: Kategori sütunu kodu, ipucu adı gösterir; Kategori seçimi ve Arşiv kutusu isteğe süzgeç olarak gider', async () => {
+    const liste = { ...LISTE, satirlar: [{ ...P1, kategori: 'PRJ' as const }, { ...P2, kategori: 'ARG' as const }] } satisfies ProjeListesiCevabi;
+    const cagrilar = sunucuKur(OKUR, undefined, liste);
+    ac();
+    await screen.findByText('PRJ.01');
+    expect(screen.getByRole('columnheader', { name: 'Kategori' })).toBeTruthy();
+    expect(screen.getByText('ARG').getAttribute('title')).toBe('Ar-Ge ve ürün geliştirme');
+    fireEvent.change(screen.getByLabelText(/^Kategori/, { selector: 'select' }), { target: { value: 'URT' } });
+    await waitFor(() => { expect(cagrilar.some((c) => c.yol.startsWith('/projeler?') && c.yol.includes('kategori=URT'))).toBe(true); });
+    expect(cagrilar.some((c) => c.yol.includes('arsiv='))).toBe(false);
+    fireEvent.click(screen.getByLabelText('Arşiv'));
+    await waitFor(() => { expect(cagrilar.some((c) => c.yol.startsWith('/projeler?') && c.yol.includes('kategori=URT') && c.yol.includes('arsiv=1'))).toBe(true); });
+  });
+
+  it('4612 a: siparişsiz müşteri projesinde seçilen müşteri gövdeyle gider, sipariş boş gider', async () => {
+    const cagrilar = sunucuKur(YAZAR);
+    ac();
+    fireEvent.click(await screen.findByRole('button', { name: /Proje ekle/ }));
+    const pencere = await screen.findByRole('dialog');
+    fireEvent.change(within(pencere).getByLabelText(/^Kategori/), { target: { value: 'PRJ' } });
+    fireEvent.change(within(pencere).getByLabelText(/^Ad/), { target: { value: 'Müşteri işi' } });
+    await within(pencere).findByRole('option', { name: 'BM · Başka Müşteri' });
+    fireEvent.change(within(pencere).getByLabelText(/^Müşteri$/), { target: { value: '8' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(cagrilar.some((c) => c.yontem === 'POST')).toBe(true); });
+    expect(cagrilar.find((c) => c.yontem === 'POST')?.govde).toMatchObject({ kategori: 'PRJ', firmaId: 8, siparisId: null });
+  });
+
   it('3768: Firma kodu sütunu yalnız görünen bir projede kod varken çizilir (bizim kodumuz, müşteri kodu değil)', async () => {
     sunucuKur(OKUR);
     ac();

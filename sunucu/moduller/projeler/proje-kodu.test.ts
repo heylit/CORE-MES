@@ -52,6 +52,10 @@ describe('proje kodu ve kategori (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal((await firmaAc('Çağ Deneme Makina')).kisaltma, 'CAG');
     assert.equal((await firmaAc('Çağrı Deneme')).kisaltma, 'CA2');
     assert.equal((await firmaAc('Deneme Elle', 'ab1')).kisaltma, 'AB1');
+    // Kategori kodları ve GEN ayrılmıştır: adı onlarla başlayan firma onları almaz, sonraki adayı alır.
+    assert.equal((await firmaAc('Satış Deneme')).kisaltma, 'SA2');
+    assert.equal((await firmaAc('Genel Deneme')).kisaltma, 'GE2');
+    assert.equal((await firmaAc('Diğer Deneme')).kisaltma, 'DI2');
     for (const kisaltma of ['ARG', 'gen', 'A', 'ABCDEF', 'A-B']) {
       const c = await gonder('/musteri-tedarikci/firmalar/ekle', { ad: `Deneme ${kisaltma}`, tur: 'musteri', kisaltma });
       assert.equal(c.statusCode, 400, `${kisaltma}: ${c.body}`);
@@ -94,6 +98,22 @@ describe('proje kodu ve kategori (gerçek PostgreSQL, gerçek giriş)', () => {
     const tedarikci = await gonder('/projeler', { ad: 'Tedarikçi projesi', kategori: 'PRJ', firmaId: ted });
     assert.deepEqual([tedarikci.statusCode, tedarikci.json().mesaj], [400, 'Müşteri projesinde firma müşteri türünde olmalı.']);
     assert.deepEqual(await vt().tek('SELECT count(*)::int AS n FROM projeler_proje'), once, 'reddedilen açılış kayıt bırakmaz');
+  });
+
+  test('PRJ-51 dolu kod atlanır (Logo\'dan ya da elle açılmış aynı kod); kalıp geçersiz kod verirse açılmaz', async () => {
+    const f = await firmaAc('Deneme Dolu Kod', 'DLU');
+    await vt().sorgu("INSERT INTO projeler_proje (kod, ad, kategori, olusturan_id) VALUES ($1, 'Önceden açılmış', 'PRJ', (SELECT min(id) FROM kisi))", [`${yy}-DLU-001`]);
+    assert.equal((await ac({ ad: 'Sonraki', kategori: 'PRJ', firmaId: f.id })).kod, `${yy}-DLU-002`);
+    const ayar = (deger: string) => app.inject({
+      method: 'POST', url: '/api/ayarlar/projeler.proje-kodu/degistir', payload: { deger }, headers: { cookie: cerez, 'istek-kimligi': randomUUID() },
+    });
+    assert.equal((await ayar('{YY}/{ONEK}/{SAYAC:3}')).statusCode, 200);
+    try {
+      const c = await gonder('/projeler', { ad: 'Kalıp bozuk', kategori: 'BLG' });
+      assert.deepEqual([c.statusCode, c.json().mesaj], [400, 'Ayarlardaki proje kodu kalıbı geçerli bir kod vermiyor (en çok 24 karakter; harf, rakam, nokta, alt çizgi, tire). Kalıbı Numara kuralları\'ndan düzeltin.']);
+    } finally {
+      assert.equal((await ayar('{YY}-{ONEK}-{SAYAC:3}')).statusCode, 200);
+    }
   });
 
   test('PRJ-52 yıllık genel proje: sayaç yerine GEN, yılda bir; yalnız tekrar eden iç iş kategorilerinde; sayaç ilerlemez', async () => {
