@@ -130,7 +130,7 @@ describe('stok mal kabul alanı (gerçek PostgreSQL)', () => {
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
 
-  // Testler sırayla aynı KABUL'ü kullanır: alan yok -> çizilir (stoklu) -> boşalır -> ikinci alan -> ilki silinir -> hepsi silinir -> geçiş işi.
+  // Testler sırayla aynı KABUL'ü kullanır: alan yok -> çizilir (stoklu) -> boşalır -> ikinci alan -> ilki silinir -> hepsi silinir -> geçiş işi -> alanın türü değişir.
   let s1: SalonOzeti, s2: SalonOzeti, alan1 = 0, alan2 = 0;
 
   test('haritada mal kabul alanı yokken: mal kabul (konum seçilmiş olsa da) 422 ve hiçbir şey yazılmaz; harita kaydı uyarır; yedek akış KABUL\'ü kullanır', async () => {
@@ -197,6 +197,20 @@ describe('stok mal kabul alanı (gerçek PostgreSQL)', () => {
     assert.equal(await o().vt.tx((db) => sorgular.haritaKabulKonumu(db)), null);
     await o().vt.tx((db) => bolumDeposuIsi(db));
     assert.deepEqual(await KABUL(), { id: (await KABUL()).id, alanId: alan, depo: s2.kod, aktif: true });
+    assert.equal((await malKabul({ malzemeId: await kart() })).durum, 200);
+  });
+
+  test('KABUL\'ün alanı kabul olmaktan çıkınca harita kaydı geçer: boş KABUL ikinci kabul alanına geçer, eski alanda tek ALAN-n açılır', async () => {
+    const kabul = await KABUL();
+    assert.notEqual(kabul.alanId, null);
+    await o().sahip.sorgu('DELETE FROM stok_bakiye WHERE konum_id = $1', [kabul.id]);
+    const eski = kabul.alanId!;
+    const c = await kaydet(s2, [{ ...kabulAlani(eski, 30), tur: 'ara_alan', ad: 'Bekleme' }, kabulAlani(null, 6)]);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const yeni = (await alanIdleri(s2.id))[0]!;
+    assert.notEqual(yeni, eski);
+    assert.deepEqual(await KABUL(), { id: kabul.id, alanId: yeni, depo: s2.kod, aktif: true });
+    assert.deepEqual(await o().vt.sorgu('SELECT kod, tur FROM stok_konum WHERE atolye_alan_id = $1', [eski]), [{ kod: `ALAN-${String(eski)}`, tur: 'ara_alan' }]);
     assert.equal((await malKabul({ malzemeId: await kart() })).durum, 200);
   });
 

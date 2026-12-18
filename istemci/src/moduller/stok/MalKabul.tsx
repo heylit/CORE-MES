@@ -5,7 +5,7 @@ import type {
   AcikSiparisSatiri, AcikSiparisSatirlariCevabi, AmbalajTuru, AraCevabi, DepoSevkSatiri, EmirTamamlamaCevabi, FasonIsleriCevabi, GozOnerisiCevabi, KonumAyrintiCevabi, KonumlarCevabi, MalKabulCevabi, MalKabulGovdesi, MalKabullerCevabi, MalKabulOzeti, MalzemeAyrintiCevabi, MalzemeTuru,
 } from '#paylasilan/sozlesme/stok.ts';
 import {
-  AcilirBolum, Dugme, DurumKutusu, FormBolumu, FormHucre, FormIzgara, Girdi, IsaretKutusu, Kart, OnayPenceresi, Rozet, SabitEylem, Secim, Sekmeler, Simge, Tablo, useTelefon, ZorunluNotu, type Sutun,
+  AcilirBolum, Bant, Dugme, DurumKutusu, FormBolumu, FormHucre, FormIzgara, Girdi, IsaretKutusu, Kart, OnayPenceresi, Rozet, SabitEylem, Secim, Sekmeler, Simge, Tablo, useTelefon, ZorunluNotu, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { rotaKontrollu } from '#paylasilan/fason-kontrol.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
@@ -714,9 +714,9 @@ function MalKabulAlaniUyarisi() {
   const k = useQuery({ queryKey: anahtarlar.liste('kabul-konumlari', {}), queryFn: () => api.get<KonumlarCevabi>('/stok/konumlar?tur=kabul&sayfaBoyu=200') });
   if (!k.data || k.data.satirlar.some((x) => x.aktif && x.yer !== null)) return null;
   return (
-    <p className="tc-stok-tam tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">
-      {MAL_KABUL_ALANI_YOK}{haritaYazar && <> <Link to="/atolye">Fabrika Haritası</Link></>}
-    </p>
+    <Bant ton="uyari" rol="alert" eylem={haritaYazar ? <Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal" to="/atolye"><Simge ad="grid" />Fabrika Haritası</Link> : undefined}>
+      {MAL_KABUL_ALANI_YOK}
+    </Bant>
   );
 }
 

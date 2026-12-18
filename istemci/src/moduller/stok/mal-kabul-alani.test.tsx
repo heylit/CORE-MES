@@ -24,7 +24,7 @@ describe('mal kabul alanı uyarısı', () => {
   it('haritaya bağlı mal kabul konumu yoksa uyarı çıkar; harita bağlantısı yalnız haritayı düzenleyebilene', async () => {
     kur(DEPOCU, [kabul(null), kabul('ORN-DEP A1-B2', false)]);
     ac('/stok/mal-kabul');
-    expect((await screen.findByText(MAL_KABUL_ALANI_YOK, { exact: false })).getAttribute('role')).toBe('alert');
+    await waitFor(() => expect(screen.getAllByRole('alert').some((a) => a.textContent.includes(MAL_KABUL_ALANI_YOK))).toBe(true));
     expect(screen.queryByRole('link', { name: 'Fabrika Haritası' })).toBeNull();
     cleanup();
     kur({ ...DEPOCU, islemler: [...DEPOCU.islemler, 'atolye.salon-yaz'] }, []);
