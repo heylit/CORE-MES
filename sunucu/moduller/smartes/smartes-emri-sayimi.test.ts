@@ -9,8 +9,8 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { emirBaslat, emirBitir, emirSayim, smartesEmriAc, smartesHareketi, smartesHataliKaydi, smartesTabaniYaz, uretimEmriAc } from '../uretim-emirleri/disari.ts';
-import { teslimEtiketleri } from '../stok/disari.ts';
+import { emirBaslat, emirBitir, emirSayim, smartesAcilisDevriCozucusu, smartesEmriAc, smartesHareketi, smartesHataliKaydi, smartesTabaniYaz, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { smartesAcilisDevri, teslimEtiketleri } from '../stok/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
 import { sahteSmartesAc } from './sahte-smartes.ts';
@@ -302,6 +302,25 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
     const r2 = await vt().tx((db) => smartesTabaniYaz(db, yoneticiId, son.emirId, [taban(son.adimlar[0]!, 4)]));
     assert.deepEqual(r2.devirsiz, []);
     assert.deepEqual((await vt().sorgu<{ adim: number }>('SELECT is_emri_id AS adim FROM uretim_sayimi WHERE emir_id = $1', [son.emirId])).map((x) => x.adim), [son.adimlar[0]]);
+  });
+
+  // Test D2b tur 2: yalnız canlı (CORE terminal) sayımı olan bağsız adımın türetilmiş tabanı yine yazılır (geçmiş sayım sayılmaz). Sonda CORE
+  // adımı varsa devir kontrol dışı adımı atlayıp ondan önceki adımdan hesaplanır.
+  test('4607: canlı sayımlı bağsız adıma taban yazılır; sondaki CORE adımının devri kontrol dışı adımı atlar', async () => {
+    const taban = (isEmriId: number, adet: number) => ({ isEmriId, taban: adet, yaz: true, bitmis: false, baslama: ACILIS, bitis: ACILIS });
+    const k = await kur(['ORNOP10', 'ORNOP20', 'ORNOP30'], { bagsiz: 1 });
+    await sahip().sorgu("INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, is_emri_id, kaynak) VALUES ($1, $2, $3, 'saglam', 1, $4, 'terminal')",
+      [k.emirId, operatorId, k.istasyonId, k.adimlar[1]]);
+    await vt().tx((db) => smartesTabaniYaz(db, yoneticiId, k.emirId, [taban(k.adimlar[0]!, 10), taban(k.adimlar[2]!, 6)]));
+    assert.deepEqual((await vt().sorgu<{ adet: number; kaynak: string }>('SELECT adet, kaynak FROM uretim_sayimi WHERE is_emri_id = $1 ORDER BY id', [k.adimlar[1]]))
+      .map((x) => [x.adet, x.kaynak]), [[1, 'terminal'], [6, 'gecmis']]);
+    const kontrollu = await kur(['ORNOP10', 'ORNOP20', 'ORNOP30', 'ORNOP40'], { fason: 1, kontrol: 2, bagsiz: 3 });
+    const cagrilar: { isEmriId: number; adet: number }[] = [];
+    smartesAcilisDevriCozucusu(async (_db, g) => { cagrilar.push({ isEmriId: g.isEmriId, adet: g.adet }); return true; });
+    try {
+      await vt().tx((db) => smartesTabaniYaz(db, yoneticiId, kontrollu.emirId, [taban(kontrollu.adimlar[0]!, 10), taban(kontrollu.adimlar[1]!, 8)]));
+    } finally { smartesAcilisDevriCozucusu(smartesAcilisDevri); }
+    assert.deepEqual(cagrilar, [{ isEmriId: kontrollu.adimlar[3], adet: 8 }]);
   });
 
   // Risk D2b notu 1: tabanlar ayrı çağrılarda yazılırsa bağsız ara adım, sonraki SmartES adımının tabanı gelene kadar beklenir ve tabanı bir kez
