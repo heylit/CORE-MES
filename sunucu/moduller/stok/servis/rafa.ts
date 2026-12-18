@@ -29,7 +29,8 @@ async function gozOnerileri(db: Db, malzemeIdler: readonly number[]): Promise<Ma
   return m;
 }
 
-export async function rafaIsleri(db: Db): Promise<IsSatiri[]> {
+// kabulSatirId: lotun mal kabul satırı (4615: depo işinin projesi sipariş satırından okunur); istemciye gitmez.
+export async function rafaIsleri(db: Db): Promise<(IsSatiri & { kabulSatirId: number | null })[]> {
   const lotlar = await sorgular.kabuldekiLotlar(db, RAFA_OKUMA_SINIRI);
   if (lotlar.length === 0) return [];
   const ozet = await malzemeOzetleri(db, [...new Set(lotlar.map((l) => l.malzemeId))]);
@@ -38,11 +39,11 @@ export async function rafaIsleri(db: Db): Promise<IsSatiri[]> {
   const oneriler = await gozOnerileri(db, lotlar.map((l) => l.malzemeId));
   return lotlar.map((l) => {
     const o = ozet.get(l.malzemeId);
-    return rafaYerlestirIsi(
+    return { ...rafaYerlestirIsi(
       { ...l, malzemeAd: o?.ad ?? o?.kod ?? null, birim: o?.birim ?? null, miktar: bindenMetin(binde(l.miktar)) },
       l.malKabulSatirId === null ? null : gkk.get(l.malKabulSatirId) ?? null,
       oneriler.get(l.malzemeId)?.kod ?? null,
-    );
+    ), kabulSatirId: l.malKabulSatirId };
   });
 }
 
