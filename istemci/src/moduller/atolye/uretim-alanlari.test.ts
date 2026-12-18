@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { YerlesimCevabi } from '#paylasilan/sozlesme/atolye.ts';
 import { fabrikaGovdesi, fabrikaTaslagiKur, govdeyeCevir, taslakKur } from './duzenleyici-durumu.ts';
-import { alaninKareleri, kareAraligi } from './uretim-alanlari.ts';
+import { alanIcinde, alaninKareleri, kareAraligi } from './uretim-alanlari.ts';
 
 // Bölüm 20 x 10 m, kare 5 m: sütun A-D, satır 1-2.
 const bolum = (id: number, fabrika: { x: string; z: string; donus: string }): YerlesimCevabi => ({
@@ -24,6 +24,20 @@ describe('4604 D5 üretim alanı kareleri', () => {
     expect(kareAraligi(t, { x: 6, z: 1 }, { x: 13, z: 8 }, tek)).toMatchObject({ ad: 'B1-C2', sutun: 2, satir: 2, merkez: { x: 10, z: 5 }, genislik: 10, derinlik: 10 });
     expect(kareAraligi(t, { x: 19, z: 4 }, { x: 99, z: 4 }, tek)).toMatchObject({ ad: 'D1', genislik: 5, derinlik: 5 });
     expect(alaninKareleri(t, { x: 7.5, z: 5, genislik: 15, derinlik: 10 }, tek)).toBe('A1-C2');
+    // Bölüm kenarı kare katı değilse son kare bölüm kenarında kırpılır (22 m'de E sütunu 2 m).
+    const dar = taslakKur({ ...bolum(1, { x: '0.00', z: '0.00', donus: '0.0' }), salon: { ...bolum(1, { x: '0.00', z: '0.00', donus: '0.0' }).salon, genislik: '22.00' } });
+    expect(kareAraligi(dar, { x: 16, z: 1 }, { x: 21.5, z: 1 }, { sutunlar: ['A', 'B', 'C', 'D', 'E'], satirlar: ['1', '2'] }))
+      .toMatchObject({ ad: 'D1-E1', genislik: 7, merkez: { x: 18.5, z: 2.5 } });
+  });
+
+  it('alanın içinde: dört kenar da denetlenir (1 mm pay)', () => {
+    const dis = { x: 10, z: 5, genislik: 10, derinlik: 6 };
+    expect(alanIcinde({ x: 10, z: 5, genislik: 10, derinlik: 6 }, dis)).toBe(true);
+    expect(alanIcinde({ x: 6, z: 5, genislik: 2, derinlik: 2 }, dis)).toBe(true);
+    expect(alanIcinde({ x: 5.5, z: 5, genislik: 2, derinlik: 2 }, dis)).toBe(false);
+    expect(alanIcinde({ x: 14.5, z: 5, genislik: 2, derinlik: 2 }, dis)).toBe(false);
+    expect(alanIcinde({ x: 10, z: 2.5, genislik: 2, derinlik: 2 }, dis)).toBe(false);
+    expect(alanIcinde({ x: 10, z: 7.5, genislik: 2, derinlik: 2 }, dis)).toBe(false);
   });
 
   it('döndürülmüş bölümde ölçü bölümün kendi ekseninde kalır; kayıtta alan dönüşsüz ve bölüm metresinde gider', () => {

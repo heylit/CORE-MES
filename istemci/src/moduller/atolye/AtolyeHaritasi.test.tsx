@@ -460,7 +460,7 @@ describe('fabrika haritası', () => {
     expect(within(cubuk).getByText('Bölme 01/03')).toBeTruthy();
     fireEvent.keyDown(window, { key: 'ArrowRight' });
     expect(await within(cubuk).findByText('Bölme 02/03')).toBeTruthy();
-    const cephe = screen.getByRole('group', { name: 'R1 bölme 2 önden' });
+    const cephe = await screen.findByRole('group', { name: 'R1 bölme 2 önden' });
     fireEvent.click(within(cephe).getByRole('button', { name: 'Kat 3 göz 1: stok bilgisi yok' }));
     expect(await screen.findByRole('region', { name: 'Göz R1-02-3-1' })).toBeTruthy();
     fireEvent.keyDown(window, { key: 'Escape' });

@@ -1184,8 +1184,31 @@ describe('atolye (gerçek PostgreSQL)', () => {
     const baska = await kaydet(s2.id, bosYerlesim(s2, { isMerkeziYerleri: [imYeri], istasyonAlanlari: [giris] }));
     assert.equal(baska.durum, 422, JSON.stringify(baska.govde));
     assert.deepEqual(ihlalKurallari(baska), ['ATL-44', 'ATL-44']);
+    // Tek yön kaldırılır: giriş ve çıkış yazılır, sonra yalnız giriş gönderilince çıkış silinir, giriş kalır.
+    const cikis = { ...giris, yon: 'cikis' as const, x: 6 };
+    const iki = await kaydet(s.id, bosYerlesim({ ...s, surum: korunan.govde.salon.surum }, { istasyonYerleri: [istasyonYeri], istasyonAlanlari: [giris, cikis] }));
+    assert.equal(iki.durum, 200, JSON.stringify(iki.govde));
+    assert.deepEqual(iki.govde.istasyonAlanlari?.map((y) => y.yon).sort(), ['cikis', 'giris']);
+    const tekYon = await kaydet(s.id, bosYerlesim({ ...s, surum: iki.govde.salon.surum }, { istasyonYerleri: [istasyonYeri], istasyonAlanlari: [giris] }));
+    assert.equal(tekYon.durum, 200, JSON.stringify(tekYon.govde));
+    assert.deepEqual(tekYon.govde.istasyonAlanlari?.map((y) => [y.yon, Number(y.x)]), [['giris', 2]]);
+    // Salon dışına taşan giriş alanı kuralda 422 ATL-06 (veritabanına gitmeden).
+    const tasan = await kaydet(s.id, bosYerlesim({ ...s, surum: tekYon.govde.salon.surum }, { istasyonYerleri: [istasyonYeri], istasyonAlanlari: [{ ...giris, x: 39.5 }] }));
+    assert.equal(tasan.durum, 422, JSON.stringify(tasan.govde));
+    assert.deepEqual(ihlalKurallari(tasan), ['ATL-06']);
+    assert.match((tasan.govde.ayrinti as IhlalAyrintisi).ihlaller[0]?.mesaj ?? '', /giriş alanı salonun dışına taşıyor/);
+    // Pasife alınan iş merkezinin yerleşik alanı yine kaydedilir (ATL-44 yalnız yeni alanı durdurur).
+    await ortam!.sahip.sorgu('UPDATE is_merkezi SET aktif = false WHERE id = $1', [im.id]);
+    try {
+      const pasif = await kaydet(s.id, bosYerlesim({ ...s, surum: tekYon.govde.salon.surum }, { istasyonYerleri: [istasyonYeri], isMerkeziYerleri: [{ ...imYeri, genislik: 12 }] }));
+      assert.equal(pasif.durum, 200, JSON.stringify(pasif.govde));
+      assert.deepEqual(pasif.govde.isMerkeziYerleri?.map((y) => [y.aktif, Number(y.genislik)]), [[false, 12]]);
+      tekYon.govde.salon.surum = pasif.govde.salon.surum;
+    } finally {
+      await ortam!.sahip.sorgu('UPDATE is_merkezi SET aktif = true WHERE id = $1', [im.id]);
+    }
     // Boş dizi kaldırır.
-    const bos = await kaydet(s.id, bosYerlesim({ ...s, surum: korunan.govde.salon.surum }, { istasyonYerleri: [istasyonYeri], isMerkeziYerleri: [], istasyonAlanlari: [] }));
+    const bos = await kaydet(s.id, bosYerlesim({ ...s, surum: tekYon.govde.salon.surum }, { istasyonYerleri: [istasyonYeri], isMerkeziYerleri: [], istasyonAlanlari: [] }));
     assert.equal(bos.durum, 200, JSON.stringify(bos.govde));
     assert.deepEqual([bos.govde.isMerkeziYerleri, bos.govde.istasyonAlanlari], [[], []]);
     // Fabrika kaydı alanı tek işlemde bir bölümden ötekine taşır.
@@ -1218,6 +1241,20 @@ describe('atolye (gerçek PostgreSQL)', () => {
     await assert.rejects(
       vt().sorgu('INSERT INTO atolye_istasyon_alani (istasyon_id, yon, salon_id, x, z, genislik, derinlik) VALUES ($1, $2, $3, 5, 5, 2, 2)', [ist.id, 'yan', s.id]),
       (h: { constraint?: string }) => h.constraint === 'atolye_istasyon_alani_yon_degeri',
+    );
+    // Salon küçülünce dışarıda kalacak giriş/çıkış ya da iş merkezi alanı varsa veritabanı da durdurur (ATL-08).
+    const s3 = await salonKur();
+    await vt().sorgu('INSERT INTO atolye_istasyon_alani (istasyon_id, yon, salon_id, x, z, genislik, derinlik) VALUES ($1, $2, $3, 36, 5, 4, 4)', [ist.id, 'cikis', s3.id]);
+    await assert.rejects(
+      vt().tx((db) => db.sorgu('UPDATE atolye_salon SET genislik = 20, surum = surum + 1 WHERE id = $1', [s3.id])),
+      (h: { constraint?: string; message?: string }) => h.constraint === 'atolye_salon_icinde' || /dışına taşıyor/.test(h.message ?? ''),
+    );
+    await vt().sorgu('DELETE FROM atolye_istasyon_alani WHERE salon_id = $1', [s3.id]);
+    await vt().sorgu('DELETE FROM atolye_is_merkezi_yeri WHERE is_merkezi_id = $1', [im.id]);
+    await vt().sorgu('INSERT INTO atolye_is_merkezi_yeri (is_merkezi_id, salon_id, x, z, genislik, derinlik) VALUES ($1, $2, 30, 5, 16, 8)', [im.id, s3.id]);
+    await assert.rejects(
+      vt().tx((db) => db.sorgu('UPDATE atolye_salon SET genislik = 20, surum = surum + 1 WHERE id = $1', [s3.id])),
+      (h: { constraint?: string; message?: string }) => h.constraint === 'atolye_salon_icinde' || /dışına taşıyor/.test(h.message ?? ''),
     );
   });
 
