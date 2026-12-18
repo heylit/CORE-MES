@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './ortak.ts';
 
 // 4174 dilim 2, 4291 (karar a), 4611: Projeler > "Logo'da eksik" sekmesi (Logo projeleri ortak tabloda) ve satırdaki Al ile açılan alma
-// penceresi. Logo okuması sahte cevapla denenir; ekran gerçek bileşendir. Kurallar: proje onaylı CORE
+// penceresi. Logo okuması sahte cevapla denenir; ekran gerçek bileşendir. Kurallar: proje siparişsiz (4612 D4) ya da onaylı CORE
 // siparişiyle açılır (taslak seçilemez), aynı kodlu CORE projesi yalnız bağlanır, eksiklide işlem yok; liste kaymaz, dokunma boyu korunur.
 test.use({ hesap: 'ornek.yonetici' });
 
@@ -43,7 +43,7 @@ const CEVAP = {
       { siparisId: 137, no: 'SS-2026-137', firmaAd: 'ORN Makine', onayli: true },
     ] }),
     K({ logoKayitNo: 3, kod: 'ORN.PRJ24', ad: 'ORN Mil grubu', durum: 'bagla', bagla: { projeId: 41, kod: 'ORN.PRJ24', ad: 'ORN Mil grubu' } }),
-    K({ logoKayitNo: 4, kod: 'ORN-PRJ-27', ad: 'ORN Flanş seti', durum: 'eksikli', eksikler: ['Bu projenin CORE\'a alınmış siparişi yok.'] }),
+    K({ logoKayitNo: 4, kod: 'ORN-PRJ-27', ad: 'ORN Flanş seti', durum: 'eksikli', eksikler: ['Logo projesinin carisi CORE\'da yok ve CORE\'a alınmış siparişi de yok.'] }),
   ],
 };
 const sayfaTasmaz = async (page: Page): Promise<void> => {
@@ -76,6 +76,8 @@ test('Logo\'dan proje al: onaylı siparişle açılır, taslak seçilemez; aynı
   const sekmeler = page.getByRole('tablist', { name: 'Logo projeleri' });
   await expect(page.getByRole('radio', { name: /SS-2026-135/ })).toBeDisabled();
   await expect(page.getByRole('radio', { name: /SS-2026-132/ })).toBeEnabled();
+  // 4612 D4: proje siparişsiz de açılır.
+  await expect(page.getByRole('radio', { name: 'Siparişsiz' })).toBeEnabled();
   await sayfaTasmaz(page);
   await listeKaymaz(page);
   await ayrintiTasmaz(page);
@@ -94,7 +96,7 @@ test('Logo\'dan proje al: onaylı siparişle açılır, taslak seçilemez; aynı
   await expect(page.getByText('CORE\'da açık ve Logo kaydına bağlı', { exact: false })).toBeVisible();
 
   await sekmeler.getByRole('tab', { name: /Eksikli/ }).click();
-  await expect(page.getByText('Bu projenin CORE\'a alınmış siparişi yok.')).toBeVisible();
+  await expect(page.getByText('Logo projesinin carisi CORE\'da yok ve CORE\'a alınmış siparişi de yok.')).toBeVisible();
   await expect(page.getByRole('button', { name: /Projeyi aç ve bağla|^Bağla$/ })).toHaveCount(0);
   await sayfaTasmaz(page);
 
