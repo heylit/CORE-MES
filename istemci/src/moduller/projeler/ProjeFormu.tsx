@@ -174,6 +174,7 @@ export function ProjeFormu({ proje, kapat, acildi }: { proje: Proje | null; kapa
       <form id={kimlik} className="tc-form" onSubmit={ilet} noValidate>
         {proje === null ? (
           <>
+            <div className="tc-form-tam">
             <Secim
               etiket="Kategori" required value={kategori} bosSecenek="Kategori seçin" secenekler={KATEGORI_SECENEKLERI} hata={kategoriHatasi}
               ipucu={PROJE_KATEGORILERI.find((k) => k.kod === kategori)?.aciklama ?? 'Proje kodunun öneki kategoriden gelir; müşteri projesinde müşterinin kısaltmasıdır.'}
@@ -185,6 +186,7 @@ export function ProjeFormu({ proje, kapat, acildi }: { proje: Proje | null; kapa
                 if (k === '' || !genelOlurMu(k)) genelYaz(false);
               }}
             />
+            </div>
             <Girdi
               etiket="Proje no" value="Kaydedince verilir" disabled
               ipucu={kategori === '' ? 'Yıl, önek ve sıra: 26-ORN-001.' : kategori === MUSTERI_KATEGORISI ? 'Yıl, müşterinin kısaltması ve sıra (26-ORN-001); açıldıktan sonra değişmez.'
@@ -194,7 +196,7 @@ export function ProjeFormu({ proje, kapat, acildi }: { proje: Proje | null; kapa
         ) : (
           <>
             <Girdi etiket="Proje no" value={proje.kod} disabled ipucu="Proje no değişmez." />
-            <Girdi etiket="Kategori" value={proje.kategori === undefined ? '—' : `${proje.kategori} · ${kategoriAdi(proje.kategori)}`} disabled />
+            <Girdi etiket="Kategori" value={proje.kategori === undefined ? '—' : `${proje.kategori} · ${kategoriAdi(proje.kategori)}`} disabled ipucu="Kategori açılışta seçilir; değişmez." />
           </>
         )}
         <Girdi etiket="Ad" required value={ad} maxLength={200} onChange={(e) => { adYaz(e.target.value); }} />

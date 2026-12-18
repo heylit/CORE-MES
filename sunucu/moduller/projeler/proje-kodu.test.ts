@@ -60,7 +60,7 @@ describe('proje kodu ve kategori (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.deepEqual([dolu.statusCode, dolu.json().mesaj], [409, 'Bu kısaltma başka bir firmada kullanılıyor.']);
   });
 
-  test('PRJ-19 müşteri projesi: önek firmanın kısaltması, sayaç önek başına; gövdedeki kod yok sayılır; kısaltma değişince eski kod kalır', async () => {
+  test('PRJ-51 müşteri projesi: önek firmanın kısaltması, sayaç önek başına; gövdedeki kod yok sayılır; kısaltma değişince eski kod kalır', async () => {
     const a = await firmaAc('Deneme Aksu', 'AKS');
     const b = await firmaAc('Deneme Bora', 'BOR');
     const p1 = await ac({ ad: 'İlk iş', kategori: 'PRJ', firmaId: a.id, kod: 'ELLE.1' });
@@ -79,7 +79,7 @@ describe('proje kodu ve kategori (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal((await oku(`/musteri-tedarikci/firmalar/${a.id}`)).json<{ firma: { kisaltma: string } }>().firma.kisaltma, 'AKX', 'gönderilmeyen kısaltma kalır');
   });
 
-  test('PRJ-19 iç kategori: önek kategori kodu; müşteri kategorisi firmasız, kategorisiz ve siparişli iç kategori reddedilir', async () => {
+  test('PRJ-51 iç kategori: önek kategori kodu; müşteri kategorisi firmasız ya da tedarikçi firmalı, kategorisiz ve siparişli iç kategori reddedilir', async () => {
     assert.equal((await ac({ ad: 'Prototip', kategori: 'ARG' })).kod, `${yy}-ARG-001`);
     assert.equal((await ac({ ad: 'Prototip 2', kategori: 'ARG' })).kod, `${yy}-ARG-002`);
     const once = await vt().tek('SELECT count(*)::int AS n FROM projeler_proje');
@@ -90,10 +90,13 @@ describe('proje kodu ve kategori (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal((await gonder('/projeler', { ad: 'Bilinmeyen', kategori: 'XYZ' })).statusCode, 400);
     const sipli = await gonder('/projeler', { ad: 'Siparişli Ar-Ge', kategori: 'ARG', siparisId: 1 });
     assert.deepEqual([sipli.statusCode, sipli.json().mesaj], [400, 'Siparişli proje Müşteri kategorisindedir.']);
+    const ted = (await gonder('/musteri-tedarikci/firmalar/ekle', { ad: 'Deneme Tedarik', tur: 'tedarikci' })).json().firma.id as number;
+    const tedarikci = await gonder('/projeler', { ad: 'Tedarikçi projesi', kategori: 'PRJ', firmaId: ted });
+    assert.deepEqual([tedarikci.statusCode, tedarikci.json().mesaj], [400, 'Müşteri projesinde firma müşteri türünde olmalı.']);
     assert.deepEqual(await vt().tek('SELECT count(*)::int AS n FROM projeler_proje'), once, 'reddedilen açılış kayıt bırakmaz');
   });
 
-  test('PRJ-20 yıllık genel proje: sayaç yerine GEN, yılda bir; yalnız tekrar eden iç iş kategorilerinde; sayaç ilerlemez', async () => {
+  test('PRJ-52 yıllık genel proje: sayaç yerine GEN, yılda bir; yalnız tekrar eden iç iş kategorilerinde; sayaç ilerlemez', async () => {
     const gen = await ac({ ad: 'İdari genel', kategori: 'IDR', genel: true });
     assert.equal(gen.kod, `${yy}-IDR-GEN`);
     const ikinci = await gonder('/projeler', { ad: 'İdari genel 2', kategori: 'IDR', genel: true });

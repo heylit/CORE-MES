@@ -7,12 +7,12 @@ export const FIRMA_PASIF = 'Pasif firma projeye seçilemez.';
 export const SIPARIS_ONAYSIZ = 'Proje yalnız onaylı siparişten açılır.';
 export const KOD_KALIBI_GECERSIZ = 'Ayarlardaki proje kodu kalıbı geçerli bir kod vermiyor (en çok 24 karakter; harf, rakam, nokta, alt çizgi, tire). Kalıbı Numara kuralları\'ndan düzeltin.';
 
-// PRJ-19 (4612 a): kod öneki müşteri projesinde (PRJ) müşterinin kısaltması, öteki kategorilerde kategori kodudur. Müşteri
+// PRJ-51 (4612 a): kod öneki müşteri projesinde (PRJ) müşterinin kısaltması, öteki kategorilerde kategori kodudur. Müşteri
 // projesinde kısaltma yoksa (firma yok) önek yoktur: null.
 export function projeOneki(kategori: string, kisaltma: string | null): string | null {
   return kategori === 'PRJ' ? kisaltma : kategori;
 }
-// PRJ-20 (4612 a): yıllık genel proje yılda birdir; ikincisi açılmaz, var olan kullanılır.
+// PRJ-52 (4612 a): yıllık genel proje yılda birdir; ikincisi açılmaz, var olan kullanılır.
 export const genelVarIletisi = (kod: string): string => `Bu yılın genel projesi zaten açık: ${kod}. Onu kullanın.`;
 export const FIRMA_SIPARISTEN = 'Siparişe bağlı projenin firması siparişin firmasıdır; değiştirilemez.';
 
@@ -23,6 +23,12 @@ export function firmaReddi(
   if (!firma.var) return FIRMA_YOK;
   if (!firma.aktif && firmaId !== mevcutFirmaId) return FIRMA_PASIF;
   return null;
+}
+
+// 4612 (Risk D1 not 3): müşteri projesinin firması müşteri ya da hem müşteri hem tedarikçi türündedir.
+export const MUSTERI_TURU_DEGIL = 'Müşteri projesinde firma müşteri türünde olmalı.';
+export function musteriTuruReddi(tur: string | null): string | null {
+  return tur === 'musteri' || tur === 'ikisi' ? null : MUSTERI_TURU_DEGIL;
 }
 
 // Aramada kod büyük harfle tutulur; ad büyük-küçük harf duyarsız aranır (SQL tarafı ILIKE).

@@ -34,7 +34,7 @@ describe('projeler kuralları (saf)', () => {
     for (const d of ['taslak', 'kapandi', 'iptal']) assert.equal(siparisReddi(d), SIPARIS_ONAYSIZ, d);
   });
 
-  test('PRJ-19 kod öneki: Müşteri kategorisinde firmanın kısaltması (yoksa önek yok), ötekilerde kategori kodu', () => {
+  test('PRJ-51 kod öneki: Müşteri kategorisinde firmanın kısaltması (yoksa önek yok), ötekilerde kategori kodu', () => {
     assert.equal(projeOneki('PRJ', 'ORN'), 'ORN');
     assert.equal(projeOneki('PRJ', null), null);
     assert.equal(projeOneki('ARG', 'ORN'), 'ARG');

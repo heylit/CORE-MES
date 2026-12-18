@@ -21,7 +21,7 @@ import { denetimSatiri, dosyaTutamagi } from '../dosya/disari.ts';
 import { bildirimGonder, bildirimKapat, enYuksekKademeler } from '../bildirim/disari.ts';
 import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
 import { kisiAdlari, kisiSecenekleri as kisiListesi, kisininRolleri, rolSecenekleri as rolListesi, rollerdekiKisiler } from '../kisiler/disari.ts';
-import { firmaAdlari, firmaAra, firmaKisaltmasi, firmaVarMi } from '../musteri-tedarikci/disari.ts';
+import { firmaAdlari, firmaAra, firmaKisaltmasi, firmaOzeti, firmaVarMi } from '../musteri-tedarikci/disari.ts';
 import { siparisAyrintisi, siparisKilitliAyrinti, siparisListesi } from '../siparisler/disari.ts';
 import {
   FIRMA_YOK, GOREV_YOK, SIPARISSIZ_BAGLANMAZ, acilisBitisi, bitisBaglaReddi, KILOMETRE_TASI_YOK, KOD_KULLANILIYOR, ONCEKI_DONGU, PROJE_YOK, STATU_YOK, aramaKalibi, butce, firmaReddi,
@@ -32,6 +32,7 @@ import {
   ADIM_EN_COK, ADIM_ISARETLI_SILINMEZ, HAZIRLIK_ADIMI_SILINMEZ, ADIM_SINIRI, ADIM_YOK, KANIT_AZAMI_BAYT, KANIT_TURLERI, KANIT_YOK, adimIlerlemesi, adimListesiReddi,
   icerikReddi, kanitKaydi, kanitReddi, enGecTermin, siparisCikarReddi, siparisEkleReddi,
   APQP_BAGSIZ, APQP_SATIRI_GOREVLI, APQP_SATIRI_YOK, TESLIMAT_TANIMLARI, apqpBelgeReddi, apqpTeslimatBilinir,
+  musteriTuruReddi,
 } from './kurallar.ts';
 import type { GorevAtamasi, Isleyen, SablonAtamasi } from './kurallar.ts';
 import { kademeBildirimleriniKapat } from './hazirlik-kademe.ts';
@@ -103,6 +104,10 @@ async function firmayiDenetle(db: Db, firmaId: number | null, mevcut: number | n
 export async function projeAc(db: Db, kisiId: number, g: ProjeOlusturVerisi, maliyetGorur: boolean): Promise<Proje> {
   if (g.siparisId !== null) return siparistenProjeAc(db, kisiId, g.siparisId, g, maliyetGorur);
   await firmayiDenetle(db, g.firmaId, null);
+  if (g.kategori === MUSTERI_KATEGORISI && g.firmaId !== null) {
+    const ret = musteriTuruReddi((await firmaOzeti(db, g.firmaId))?.tur ?? null);
+    if (ret !== null) throw dogrulama(ret, 'firmaId');
+  }
   const kod = await projeKoduVer(db, g.kategori, g.firmaId, g.genel);
   const firmaKodu = g.firmaKodu === undefined || g.firmaKodu === null ? null : await firmaKoduSecimi(db, g.firmaKodu, 'firmaKodu', null);
   const alan = {
