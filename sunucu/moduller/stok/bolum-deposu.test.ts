@@ -11,8 +11,10 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { STOK_ISLEMLERI } from '#paylasilan/islemler/stok.ts';
+import { logoEsliDepoMiktarlari } from './disari.ts';
 import { deposuzBolumler } from './kurallar.ts';
-import { bolumDeposuIsi } from './servis.ts';
+import { acilisLogoAynaCozucusuKaydet, acilisLogoFarkiOku, bolumDeposuIsi } from './servis.ts';
 
 // 4604 (S1 A): ekranda tek depo; gözü ya da stok alanı olan her bölümün depo kaydı eşlemede kendiliğinden açılır (elle depodan çıkarılmış
 // bölüm de yeniden açılır). Geçiş işi güncellemeden sonra kimse haritayı kaydetmeden bunu bir kez yapar. Bölümün Logo ambarı Sistem
@@ -61,6 +63,17 @@ describe('stok bölüm deposu ve Logo ambarı (gerçek PostgreSQL)', () => {
       assert.equal(g.statusCode, 200);
       cerezler.set(rol, String(g.headers['set-cookie']).split(';')[0] ?? '');
     }
+    // Bütün stok işlemleri olup yalnız stok.harita-yaz'ı olmayan kişi (Logo ambarı yazma yetkisinin sınırı).
+    const ozel = (await ortam.sahip.tek<{ id: number }>("INSERT INTO rol (kod, ad) VALUES ('orn_stokcu', 'ORN stokçu') RETURNING id"))!.id;
+    for (const i of STOK_ISLEMLERI.filter((x) => x !== 'stok.harita-yaz')) await ortam.sahip.sorgu('INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, $2)', [ozel, i]);
+    await ortam.vt.tx(async (db) => {
+      const k = await yoneticiOlustur(db, { ad: 'Deneme stokçu', kullaniciAdi: 'stokcu', parola: PAROLA });
+      await rolAta(db, yonetici, k, ozel);
+      await rolAl(db, yonetici, k, yon);
+    });
+    const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'stokcu', parola: PAROLA } });
+    assert.equal(g.statusCode, 200);
+    cerezler.set('stokcu', String(g.headers['set-cookie']).split(';')[0] ?? '');
   });
   after(async () => { await ortam?.kaldir(); });
 
@@ -188,6 +201,8 @@ describe('stok bölüm deposu ve Logo ambarı (gerçek PostgreSQL)', () => {
     const d2 = (await o().vt.tek<{ id: number }>("SELECT id FROM stok_depo WHERE kod = 'TDC'"))!.id;
     assert.equal((await iste(null, 'POST', `/stok/depolar/${d}/logo-ambar`, { ambarNo: 7 })).durum, 401);
     assert.equal((await iste('kalite', 'POST', `/stok/depolar/${d}/logo-ambar`, { ambarNo: 7 })).durum, 403);
+    assert.equal((await iste('stokcu', 'POST', `/stok/depolar/${d}/logo-ambar`, { ambarNo: 7 })).durum, 403, 'stok.harita-yaz olmadan yazılmaz');
+    assert.equal((await o().vt.tek<{ no: number | null }>('SELECT logo_ambar_no AS no FROM stok_depo WHERE id = $1', [d]))!.no, null);
     const y = await iste<LogoAmbarCevabi>('depo', 'POST', `/stok/depolar/${d}/logo-ambar`, { ambarNo: 7 });
     assert.equal(y.durum, 200, JSON.stringify(y.govde));
     logoAmbarCevabi.parse(y.govde);
@@ -219,5 +234,30 @@ describe('stok bölüm deposu ve Logo ambarı (gerçek PostgreSQL)', () => {
     const ana = (await o().vt.tek<{ id: number }>("SELECT id FROM stok_depo WHERE kod = 'ANA'"))!.id;
     const u = await iste<LogoAmbarCevabi>('depo', 'POST', `/stok/depolar/${ana}/logo-ambar`, { ambarNo: 1 });
     assert.match(u.govde.uyari ?? '', /^ANA ve ambarı atanmamış bölümlerde \d+ stok satırı var/);
+  });
+
+  test('etkin ambar: ambarsız bölümün stoğu malzeme kartının Logo karşılaştırmasında ve açılış Logo farkında ANA ambarıyla, ambarlı bölümünki kendi ambarıyla okunur', async () => {
+    const depo = async (kod: string) => (await o().vt.tek<{ id: number }>('SELECT id FROM stok_depo WHERE kod = $1', [kod]))!.id;
+    const ana = await depo('ANA'), tda = await depo('TDA'), tdc = await depo('TDC');
+    await o().sahip.sorgu('UPDATE stok_depo SET logo_ambar_no = CASE id WHEN $1 THEN 1 WHEN $3 THEN 5 END WHERE id IN ($1, $2, $3)', [ana, tda, tdc]);
+    const m = await kart(3);
+    for (const d of [tda, tdc]) {
+      const k = (await o().vt.tek<{ id: number }>('SELECT id FROM stok_konum WHERE depo_id = $1 AND aktif ORDER BY id LIMIT 1', [d]))!.id;
+      await o().sahip.sorgu('INSERT INTO stok_bakiye (malzeme_id, konum_id, miktar, ilk_giris) VALUES ($1, $2, 4, now())', [m, k]);
+    }
+    const satirlar = await o().vt.tx((db) => logoEsliDepoMiktarlari(db, m));
+    const satir = (kod: string) => satirlar.find((x) => x.depoKod === kod);
+    assert.equal(satir('TDA')?.logoAmbarNo, 1, 'ambarsız bölüm ANA ambarında sayılır');
+    assert.equal(Number(satir('TDA')?.miktar), 4);
+    assert.equal(satir('TDC')?.logoAmbarNo, 5);
+    const okunan: number[] = [];
+    acilisLogoAynaCozucusuKaydet(async (_db, ambarNo) => { okunan.push(ambarNo); return { acik: true, sonOkuma: null, satirlar: [] }; });
+    for (const [d, beklenen] of [[tda, 1], [tdc, 5]] as const) {
+      const sayim = (await o().sahip.tek<{ id: number }>('INSERT INTO stok_acilis_sayimi (depo_id, acan_id) VALUES ($1, (SELECT min(id) FROM kisi)) RETURNING id', [d]))!.id;
+      const f = await o().vt.tx((db) => acilisLogoFarkiOku(db, sayim));
+      assert.equal(f.ambarNo, beklenen);
+      assert.equal(f.durum, 'hazir');
+    }
+    assert.deepEqual(okunan, [1, 5]);
   });
 });
