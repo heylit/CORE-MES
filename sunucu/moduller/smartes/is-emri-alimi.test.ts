@@ -58,7 +58,7 @@ describe('SmartES iş emri alımı (4531 D3, gerçek PostgreSQL)', () => {
     istemci: smartesIstemcisiKur({ adres: sahte.adres, adAlani: VARSAYILAN_AD_ALANI }, { bekle: async () => {}, istekSuresiMs: 5000, listeSuresiMs: 5000 }),
     saat: () => new Date('2026-12-16T08:00:00Z'), okumalar: yeniOkumaBellegi(), bekleyenler: yeniBekleyenBellegi(),
   });
-  const ayar = (anahtar: string, deger: boolean) => tamam(c.yazan, 'POST', `/ayarlar/${anahtar}/degistir`, { deger });
+  const ayar = (anahtar: string, deger: boolean | string) => tamam(c.yazan, 'POST', `/ayarlar/${anahtar}/degistir`, { deger });
   const kartAc = async (smartesKodu: string | null, ad = 'ORN halka', tur = 'mamul'): Promise<number> => {
     sayac += 1;
     return (await o().sahip.tek<{ no: number }>(
@@ -689,6 +689,10 @@ describe('SmartES iş emri alımı (4531 D3, gerçek PostgreSQL)', () => {
     assert.deepEqual(await tabanSayimlari('ORN-T20'), adimlar.map((a, i) => ({ adim: a.id, adet: [10, 6, 2][i], kaynak: 'gecmis', kisi: yoneticiId })));
     assert.deepEqual(adimlar.map((a) => [a.durum, a.saglam]), [['tamam', 10], ['bekliyor', null], ['bekliyor', null]], 'bitmiş ara adım kapanır, bitmiş son adım açık kalır');
     assert.deepEqual(await yazilan([a10, b10, a20]), [10, 6, 2]);
+    // 4619: bekleyen adımların tabanı ilerlemede görünür (durum değişmez).
+    const emirId = (await o().sahip.tek<{ id: number }>("SELECT id FROM uretim_emri WHERE smartes_no = 'ORN-T20'"))!.id;
+    const durum = await tamam<{ adimlar: { durum: string; yapilan: number }[] }>(c.yazan, 'GET', `/adimli-emirler/${String(emirId)}/adim-durumu`);
+    assert.deepEqual(durum.adimlar.map((a) => [a.durum, a.yapilan]), [['tamam', 10], ['bekliyor', 6], ['bekliyor', 2]]);
     // Devir: OP adım 2 için öncül 10 - 6 = 4, adım 3 için 6 - 2 = 4; öncülsüz ilk adımın hammaddesi girmez.
     const d = await devirler('ORN-T20');
     assert.deepEqual(d.map((x) => [x.miktar, x.malzeme]), [[4, hammadde], [4, hammadde]]);
@@ -720,6 +724,48 @@ describe('SmartES iş emri alımı (4531 D3, gerçek PostgreSQL)', () => {
     await alimTuru(o().vt, ortami());
     assert.equal((await tabanSayimlari('ORN-T4607')).length, 2);
     assert.equal((await devirler('ORN-T4607')).length, 1);
+  });
+
+  // 4619: SmartES'ten alınan emir SmartES'e gitmez; rozet giden kaydı aramaz ("Sırada" demez). Bağlı adım SmartES'ten (iş emri no
+  // ipucunda), bağsız adım CORE'da sayılır; emrin toplamı SmartES'ten.
+  test('4619: SmartES\'ten alınan emrin rozeti SmartES\'ten; bağsız adım CORE\'da sayılır; hiçbir adım sırada değil', async () => {
+    await aynaya({ takip: 'ORN-T4619', stok: 'ORN-SK-1', op: 'ORNFB10', adet: 20 });
+    await ayar('smartes.baglanti', true);
+    assert.equal(await acilanSayisi(), 1);
+    const emir = (await o().sahip.tek<{ id: number; no: string }>(
+      "SELECT e.id, s.smartes_no AS no FROM uretim_emri e JOIN smartes_is_emri s ON s.smartes_no = e.smartes_no WHERE s.takip_no = 'ORN-T4619'"))!;
+    const r = await tamam<{ emirler: { toplam: { durum: string | null; gonderilen: number; toplam: number }; adimlar: { opNo: number; durum: string | null; gonderilmez: string | null; smartesNo: string | null }[] }[] }>(
+      c.yazan, 'GET', `/smartes/emir-durumlari?emir=${String(emir.id)}`);
+    const e = r.emirler[0]!;
+    assert.deepEqual([e.toplam.durum, e.toplam.toplam], ['smartesten', 1]);
+    assert.deepEqual(e.adimlar.map((a) => [a.durum, a.gonderilmez, a.smartesNo]), [[null, 'core-adimi', null], ['smartesten', null, emir.no], [null, 'core-adimi', null]]);
+    // Uyarı: açık SmartES emri varken "Üretim sayıları" elle ise sayfa uyarır; 5 dk iken uyarmaz.
+    const uyari = async (): Promise<string | undefined> => (await tamam<{ akislar: { anahtar: string; uyari?: string }[] }>(c.yazan, 'GET', '/smartes/yonetim'))
+      .akislar.find((a) => a.anahtar === 'is-emri-durumu')?.uyari;
+    await ayar('smartes.is-emri-durumu-sikligi', 'elle');
+    assert.equal(await uyari(), 'Adetler kendiliğinden gelmez; sıklığı 5 dk yapın.');
+    await ayar('smartes.is-emri-durumu-sikligi', '5dk');
+    assert.equal(await uyari(), undefined);
+    // Test T1: yalnız CORE emri açıkken ve SmartES emri iptal edilmişken uyarı yok; uyarı yalnız "Üretim sayıları" akışındadır.
+    await ayar('smartes.is-emri-durumu-sikligi', 'elle');
+    await ayar('smartes.durus-sikligi', 'elle');
+    const tumu = async () => (await tamam<{ akislar: { anahtar: string; uyari?: string }[] }>(c.yazan, 'GET', '/smartes/yonetim')).akislar.filter((a) => a.uyari !== undefined).map((a) => a.anahtar);
+    assert.deepEqual(await tumu(), ['is-emri-durumu']);
+    const rev = await yururlugeAl(await kartAc('ORN-SK-4619C', 'ORN halka 4619c'), [tip.a]);
+    await emirAc(rev);
+    // SmartES emri CORE'da iptal edilemez (kapı): süitteki bütün açık SmartES emirleri tetik işaretiyle iptal görünür, sonra geri alınır.
+    const durumlar = await o().sahip.sorgu<{ id: number; durum: string }>("SELECT id, durum FROM uretim_emri WHERE acilis_kaynagi = 'smartes' AND durum IN ('planli', 'basladi')");
+    assert.ok(durumlar.some((x) => x.id === emir.id));
+    const yaz = (sql: string) => o().sahip.sorgu(`DO $$ BEGIN PERFORM set_config('tmiv2.smartes_yazar', 'evet', true); ${sql}; END $$`);
+    const idler = durumlar.map((x) => String(x.id)).join(',');
+    await yaz(`UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id IN (${idler})`);
+    try {
+      assert.deepEqual(await tumu(), [], 'açık emir yalnız CORE emri; iptal edilmiş SmartES emri sayılmaz');
+    } finally {
+      for (const x of durumlar) await yaz(`UPDATE uretim_emri SET durum = '${x.durum}', iptal = NULL WHERE id = ${String(x.id)}`);
+    }
+    await ayar('smartes.is-emri-durumu-sikligi', '5dk');
+    await ayar('smartes.durus-sikligi', '15dk');
   });
 
   test('4607: rotada olmayan opNo ile SmartES emri açılmaz (karar ile açılış arasında rota değişirse)', async () => {

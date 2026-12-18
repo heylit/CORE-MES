@@ -30,6 +30,8 @@ export const entegrasyonAkisi = z.object({
   bekleyen: z.number().int().nullable(),
   // 4154: okumanın ucu karşı taraftaki yardımcıda henüz yok; tur koşmaz. Alan yoksa akış çalışır.
   yardimcidaYok: z.literal(true).optional(),
+  // 4619: akışın ayarı işi aksatıyorsa (ör. SmartES üretim sayıları elle iken açık SmartES emri) kısa uyarı; yoksa alan yok.
+  uyari: z.string().optional(),
 }).strict();
 
 export const entegrasyonBaglantisi = z.object({

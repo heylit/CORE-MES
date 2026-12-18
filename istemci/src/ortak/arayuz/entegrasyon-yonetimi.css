@@ -27,6 +27,7 @@
 .tc-ey-ikili { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-4); }
 .tc-ey-satir-ad { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .tc-ey-satir-ad small { color: var(--muted); font-size: var(--yazi-xs); }
+.tc-ey-uyari, .tc-ey-satir-ad .tc-ey-uyari { color: var(--uyari-ink); font-weight: 600; }
 .tc-ey-siklik { width: auto; max-width: 100%; }
 .tc-ey-ayrinti { min-width: 0; scroll-margin-top: var(--b-5); }
 .tc-ey-gunluk-ust { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--b-3); }

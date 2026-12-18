@@ -27,7 +27,7 @@ import {
 import { kisiAdlari, kisiSecenekleri, kullaniciYukle } from '../kisiler/disari.ts';
 import type { IstemciHatasi, IstemciSonucu, SmartesIstemcisi } from './istemci.ts';
 import {
-  adimRozeti, emirRozeti, alarmOku, alarmParametreleri, alarmSatiri, ambarOku, MAKINE_LISTESI_METODU, smartesMakineleri, BELIRSIZ_ILETISI, durusOku,
+  adimRozeti, type AdimRozeti, emirRozeti, alarmOku, alarmParametreleri, alarmSatiri, ambarOku, MAKINE_LISTESI_METODU, smartesMakineleri, BELIRSIZ_ILETISI, durusOku,
   eksikIstegeBagliMetotlar, eksikMetotlar, CEVAP_ALAN_ADIMI_ADI, KAPANIS_ADIMI_ADI, CEVAP_DENETIMLERI, cevapAlanlari, cevapAlanAdimi, type CevapOkumasi,
   kapanisDenetimi, ozettekiAdet, belgeKapanisNotu, KALITE_AMBAR_KAYNAKLARI, geriCekilmeMs, PARAMETRE_ADIMI_ADI, parametreAdimi, KALITE_AMBAR_METOTLARI, KALITE_AMBAR_AYARI, kaliteAmbarParametreleri, kaliteOku,
   KONTROL_PENCERESI_MS, SMARTES_AKISLARI, smartesAkisDurumu, GONDERIM_TUR_SINIRI, gonderimEylemi, gonderimOzeti, IS_EMRI_METODU, isEmriDurumuOku,
@@ -801,20 +801,39 @@ async function numaraDuzeltmeleri(vt: Veritabani, o: TurOrtami, istemci: Smartes
 // Yalnız CORE'daki izi okur; SmartES'e istek atmaz. Emir sırası istekteki gibi, olmayan emir cevapta yok.
 export async function emirDurumlari(db: Db, emirIdleri: readonly number[], istemci: SmartesIstemcisi | null): Promise<SmartesEmirDurumlariCevabi> {
   const adimlar = await emirAdimlari(db, emirIdleri);
+  // 4619: SmartES'ten alınan emir gönderimde atlanır; giden kaydı aranmaz. Adım aynadaki bağla (SmartES iş emri no ipucunda) SmartES'ten
+  // sayılır, bağsız adım CORE'da sayılır; emrin toplamı "SmartES'ten". Liste, başlık ve adım satırı bu tek cevabı okur.
+  const smartesten = await smartesKaynakliEmirler(db, [...new Set(emirIdleri)]);
+  const alinan = smartesten.size === 0 ? new Map<number, string>()
+    : await s.alinanAdimNolari(db, adimlar.filter((a) => smartesten.has(a.uretimEmriId)).map((a) => a.isEmriId));
   const istasyonKodu = await istasyonKoduCozucu(db);
   const baglantiAcik = baglantiDurumu(await sistemAyariOku(db, 'smartes.baglanti'), istemci) === 'acik';
-  const gidenler = new Map((await s.gidenSatirlari(db, adimlar.map((a) => a.isEmriId))).map((g) => [g.isEmriId, g]));
-  const emreGore = new Map<number, SmartesEmirDurumlariCevabi['emirler'][number]['adimlar']>();
+  const gidenler = new Map((await s.gidenSatirlari(db, adimlar.filter((a) => !smartesten.has(a.uretimEmriId)).map((a) => a.isEmriId))).map((g) => [g.isEmriId, g]));
+  const emreGore = new Map<number, (AdimRozeti & { isEmriId: number; opNo: number; ad: string })[]>();
+  const alinanEmre = new Map<number, SmartesEmirDurumlariCevabi['emirler'][number]['adimlar']>();
   const emirDurumu = new Map<number, string>();
   for (const a of adimlar) {
     emirDurumu.set(a.uretimEmriId, a.emirDurumu);
+    if (smartesten.has(a.uretimEmriId)) {
+      const no = alinan.get(a.isEmriId);
+      const r = no === undefined
+        ? { durum: null, gonderilmez: 'core-adimi' as const, smartesNo: null, neden: null }
+        : { durum: 'smartesten' as const, gonderilmez: null, smartesNo: no, neden: null };
+      alinanEmre.set(a.uretimEmriId, [...(alinanEmre.get(a.uretimEmriId) ?? []), { isEmriId: a.isEmriId, opNo: a.opNo, ad: a.ad, ...r }]);
+      continue;
+    }
     const gidecek = (a.emirDurumu === 'planli' || a.emirDurumu === 'basladi') && a.durum !== 'tamam' && !a.fason;
     const r = adimRozeti({ eslemeli: istasyonKodu(a.istasyonId) !== undefined, gidecek, baglantiAcik, giden: gidenler.get(a.isEmriId) ?? null });
     emreGore.set(a.uretimEmriId, [...(emreGore.get(a.uretimEmriId) ?? []), { isEmriId: a.isEmriId, opNo: a.opNo, ad: a.ad, ...r }]);
   }
   const acik = new Set(['taslak', 'planli', 'basladi']);
   return {
-    emirler: [...new Set(emirIdleri)].flatMap((id) => {
+    emirler: [...new Set(emirIdleri)].flatMap((id): SmartesEmirDurumlariCevabi['emirler'] => {
+      const alinanlar = alinanEmre.get(id);
+      if (alinanlar !== undefined) {
+        const bagli = alinanlar.filter((a) => a.durum === 'smartesten').length;
+        return [{ emirId: id, toplam: { durum: 'smartesten' as const, gonderilmez: null, gonderilen: 0, toplam: bagli, opNo: null, neden: null }, adimlar: alinanlar }];
+      }
       const liste = emreGore.get(id);
       if (liste === undefined) return [];
       // Bitmiş ve iptal emrin rozeti yalnız kapanış bildirimi takıldıysa vardır (durdu ya da yeniden denenecek): SmartES'te iş emri

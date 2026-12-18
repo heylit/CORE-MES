@@ -136,6 +136,22 @@ describe('Entegrasyon yönetimi (3445, 4091 a)', () => {
     expect(within(ayrinti).getByText(/yardımcıda henüz yok/)).toBeTruthy();
   });
 
+  it('4619: sunucu uyarı verdiyse satırda uyarı metni ve "Dikkat" rozeti, ayrıntıda uyarı; uyarısız satırda yok', async () => {
+    const uyari = 'Adetler kendiliğinden gelmez; sıklığı 5 dk yapın.';
+    sunucuKur(YONETICI, {
+      ...YONETIM,
+      akislar: [...YONETIM.akislar, akis({ anahtar: 'is-emri-durumu', ad: 'Üretim sayıları', yon: 'okuma', siklikAyari: 'smartes.is-emri-durumu-sikligi', siklik: 'elle', siklikSecenekleri: ['elle', '5dk'], uyari })],
+    });
+    ac();
+    const tablo = await screen.findByRole('table', { name: 'Akışlar' });
+    const satir = within(tablo).getByText('Üretim sayıları').closest('tr')!;
+    expect(within(satir).getByText(uyari)).toBeTruthy();
+    expect(within(satir).getByText('Dikkat')).toBeTruthy();
+    expect(within(within(tablo).getByText('Mal kabul').closest('tr')!).queryByText(uyari)).toBeNull();
+    fireEvent.click(within(tablo).getByText('Üretim sayıları'));
+    expect(within(screen.getByRole('region', { name: 'Üretim sayıları ayrıntısı' })).getByRole('alert').textContent).toBe(uyari);
+  });
+
   it('arama ve süzgeç tabloyu daraltır; "Bütün günlük" düğmesiyle açılır', async () => {
     sunucuKur(YONETICI);
     ac();

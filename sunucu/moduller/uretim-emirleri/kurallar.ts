@@ -2403,7 +2403,7 @@ export function emirIlerlemesi(adet: number, adimlar: readonly IlerlemeAdimi[], 
   const hedefler = adimAdetleri(sirali, () => adet);
   const satirlar = sirali.map((a) => {
     const hedef = hedefler.get(a.sira) ?? adet;
-    const yapilan = a.durum === 'tamam' ? a.saglamAdet ?? 0 : a.durum === 'calisiyor' || a.durum === 'iptal' ? a.canliSaglam ?? 0 : 0;
+    const yapilan = a.durum === 'tamam' ? a.saglamAdet ?? 0 : a.canliSaglam ?? 0;
     const yuzde = a.durum === 'tamam' ? 100 : yuzdeOf(yapilan, hedef);
     return { a, hedef, yapilan, yuzde };
   });

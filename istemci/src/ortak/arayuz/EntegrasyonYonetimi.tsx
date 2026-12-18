@@ -49,6 +49,7 @@ const anahtar = entegrasyonAnahtari;
 
 function akisRozeti(a: EntegrasyonAkisi): { metin: string; ton: RozetTonu } {
   if (a.yardimcidaYok === true) return { metin: 'Yardımcıda yok', ton: 'uyari' };
+  if (a.uyari !== undefined) return { metin: 'Dikkat', ton: 'uyari' };
   if (!a.acik) return { metin: 'Kapalı', ton: 'pasif' };
   if (a.okunuyor) return { metin: 'Okunuyor', ton: 'bilgi' };
   if (a.son === null) return { metin: 'Henüz yok', ton: 'pasif' };
@@ -185,7 +186,7 @@ export function EntegrasyonYonetimi({ ad, kok, araclar }: Ozellikler) {
     .map(({ s, n }) => ({ deger: s, baslik: `${SUZGEC_ADI[s]} ${String(n)}` }));
 
   const sutunlar: readonly Sutun<EntegrasyonAkisi>[] = [
-    { anahtar: 'ad', baslik: 'Akış', hucre: (x) => <span className="tc-ey-satir-ad"><b>{x.ad}</b><small>{x.ne}</small></span>, csv: (x) => x.ad },
+    { anahtar: 'ad', baslik: 'Akış', hucre: (x) => <span className="tc-ey-satir-ad"><b>{x.ad}</b><small>{x.ne}</small>{x.uyari !== undefined && <small className="tc-ey-uyari">{x.uyari}</small>}</span>, csv: (x) => x.ad },
     { anahtar: 'durum', baslik: 'Durum', hucre: (x) => { const r = akisRozeti(x); return <Rozet ton={r.ton}>{r.metin}</Rozet>; }, csv: (x) => akisRozeti(x).metin },
     {
       anahtar: 'siklik', baslik: 'Sıklık', kartta: true, csv: (x) => akisAlti(x),
@@ -305,6 +306,7 @@ export function EntegrasyonYonetimi({ ad, kok, araclar }: Ozellikler) {
                   <div><dt>Son</dt><dd>{a.son === null ? '—' : `${zamanMetni(a.son.zaman)}${a.son.ileti ? ` · ${a.son.ileti}` : ''}`}</dd></div>
                 </dl>
                 {a.acikAyari === null && <p className="tc-ey-not">Bu akış yalnız bağlantı anahtarıyla açılır.</p>}
+                {a.uyari !== undefined && <p className="tc-ey-not tc-ey-uyari" role="alert">{a.uyari}</p>}
                 {a.yardimcidaYok === true && <p className="tc-ey-not">Bu okuma yardımcıda henüz yok; yardımcı bu okumayla güncellenene kadar okunmaz.</p>}
                 {a.yon === 'okuma' && !a.acik && <p className="tc-ey-not">Kapalı: sıklık ve "Şimdi oku" önce açınca çalışır.</p>}
                 {a.yon === 'yazma' && <p className="tc-ey-not">Yazmalar kayıt oluştuğunda gider (kuyruk); sıklık yoktur. Kapalıyken kayıt bekler, açılınca gider.</p>}
