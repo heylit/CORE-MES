@@ -107,6 +107,10 @@ const TEMEL_GORUNUMLER: Readonly<Record<string, RolGorunumu>> = {
       'finans-geciken-tahsilat', 'finans-yaklasan-odeme', 'finans-nakit', 'finans-portfoy-cek', 'finans-kur-usd', 'finans-kur-eur',
       'satin-alma-onay-bekleyen', 'siparisler-geciken',
     ],
+    // 4594 D5: muhasebenin günü; vadesi geçen tahsilat, yaklaşan ödeme, satın alma onayı, termin; nakit, alacak, borç, çek.
+    kaynaklar: [
+      'finans-is', 'satin-alma-onay-is', 'siparisler-termin-is', 'finans-olcu', 'siparisler-aylik-olcu', 'siparisler-termin-grafik', 'satin-alma-akis-grafik',
+    ],
   },
   satis: {
     sayfalar: ['/siparisler', '/musteri-tedarikci', KISISEL, '/idari-isler'],
