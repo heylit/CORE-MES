@@ -159,6 +159,41 @@ describe('stok kare konumu (gerçek PostgreSQL)', () => {
     assert.deepEqual(await konum(k.id), { aktif: true, x: '10.00', z: '6.00', depo: s.kod });
   });
 
+  // Test bakışı D3 tur 1 madde 1: bakiyesiz ama yolda teslimin hedefi olan kare de stoklu sayılır (kapanırsa teslim alınamaz).
+  test('harita kaydı: yolda teslimin hedefi olan bakiyesiz kare de durdurur; raf ve hücre boyu yazılmaz, konum açık kalır', async () => {
+    const s = await salonKur();
+    const k = (await kareAc('depo', s.id, 2, 1)).govde.konum;
+    const kabul = (await o().vt.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id;
+    const kisi = (await o().vt.tek<{ id: number }>("SELECT id FROM kisi WHERE kullanici_adi = 'depo'"))!.id;
+    await o().sahip.sorgu(
+      `INSERT INTO stok_teslim (no, kaynak_kimligi, malzeme_id, miktar, kaynak_konum_id, hedef_konum_id, gonderen_kisi_id)
+       VALUES ('ORN-TS-KK-' || $4::text, 'orn-kk-teslim-' || $4::text, $1, 1, $2, $3, $5)`, [await kart(), kabul, k.id, s.id, kisi]);
+    assert.equal((await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_bakiye WHERE konum_id = $1', [k.id]))!.n, 0);
+    const rafli = await kaydet(await surum(s), { raflar: [raf()] });
+    assert.equal(rafli.durum, 422, JSON.stringify(rafli.govde));
+    assert.match(rafli.govde.mesaj ?? '', new RegExp(`stoklu kare konumu yerinden oynuyor: ${k.kod} \\(üstüne raf çizildi`));
+    assert.equal((await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM atolye_raf WHERE salon_id = $1', [s.id]))!.n, 0);
+    const boy = await kaydet(await surum(s), {}, 3);
+    assert.equal(boy.durum, 422, JSON.stringify(boy.govde));
+    assert.equal((await o().vt.tek<{ h: string }>('SELECT hucre_boyu AS h FROM atolye_salon WHERE id = $1', [s.id]))!.h, '4.00');
+    assert.deepEqual(await konum(k.id), { aktif: true, x: '10.00', z: '6.00', depo: s.kod });
+  });
+
+  // Test bakışı D3 tur 1 madde 2: elle depodan çıkarılmış (pasif) bölüm deposu ilk kare konumunda yeniden açılır; ikinci depo açılmaz.
+  test('pasif bölüm deposunda kare açılınca o depo aktif olur ve kare ona bağlanır', async () => {
+    const s = await salonKur();
+    const depoId = (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO stok_depo (kod, ad, atolye_salon_id, aktif) VALUES ($1, $2, $3, false)
+       ON CONFLICT (atolye_salon_id) DO UPDATE SET kod = EXCLUDED.kod, aktif = false RETURNING id`, [`P${s.kod}`, s.kod, s.id]))!.id;
+    assert.deepEqual(await o().vt.tek('SELECT aktif FROM stok_depo WHERE id = $1', [depoId]), { aktif: false });
+    const c = await kareAc('depo', s.id, 0, 0);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.equal(c.govde.konum.kod, `P${s.kod}-A1`);
+    assert.deepEqual(await o().vt.tek('SELECT aktif FROM stok_depo WHERE id = $1', [depoId]), { aktif: true });
+    assert.equal((await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_depo WHERE atolye_salon_id = $1', [s.id]))!.n, 1);
+    assert.equal((await konum(c.govde.konum.id)).depo, `P${s.kod}`);
+  });
+
   test('harita kaydı: boş kare konumu üstü kapanınca kapanır, raf kalkınca aynı kimlikle yeniden açılır; hücre boyu değişince yeni merkezi alır', async () => {
     const s = await salonKur();
     const k = (await kareAc('depo', s.id, 2, 1)).govde.konum;
