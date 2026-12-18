@@ -140,7 +140,6 @@ function ilgiliGrafik(satir: OlcuSatiri | undefined, grafikler: readonly AnaSayf
 
 export function KomutaMerkezi({ veri, tumGrafikler }: { veri: PanoVerisi; tumGrafikler: readonly AnaSayfaKaynagi[] }) {
   const simdi = useSimdi();
-  const [tema, temaYaz] = useState<'koyu' | 'acik'>('koyu');
   const halkalar = veri.olcular.filter((o) => o.olcu.dagilim.length === 0).slice(0, 6);
   const [secili, seciliYaz] = useState<string | null>(null);
   const seciliSatir = halkalar.find((h) => h.olcu.anahtar === secili);
@@ -156,7 +155,7 @@ export function KomutaMerkezi({ veri, tumGrafikler }: { veri: PanoVerisi; tumGra
   const saat = simdi.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
   const tarih = simdi.toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' });
   return (
-    <div className="tc-km" data-theme={tema === 'koyu' ? 'dark' : 'light'}>
+    <div className="tc-km">
       <header className="tc-km-ust">
         <div className="tc-km-selam">
           <p className="tc-km-tarih">{tarih}</p>
@@ -172,12 +171,9 @@ export function KomutaMerkezi({ veri, tumGrafikler }: { veri: PanoVerisi; tumGra
             </svg>
           </span>
           <span className="tc-km-saat-alt">Günün %{Math.round(gunOrani * 100)} geçti</span>
-          <div className="tc-km-araclar">
-            {veri.yonetimLinki && <Link className="tc-km-arac" to="/pano"><Simge ad="chart" boyut="k" />Yönetim panosu</Link>}
-            <button type="button" className="tc-km-arac" onClick={() => temaYaz((t) => (t === 'koyu' ? 'acik' : 'koyu'))}>
-              <Simge ad={tema === 'koyu' ? 'sun' : 'moon'} boyut="k" />{tema === 'koyu' ? 'Aydınlık' : 'Karanlık'}
-            </button>
-          </div>
+          {veri.yonetimLinki && (
+            <div className="tc-km-araclar"><Link className="tc-km-arac" to="/pano"><Simge ad="chart" boyut="k" />Yönetim panosu</Link></div>
+          )}
         </div>
       </header>
 
