@@ -2195,9 +2195,6 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
             const icerik = (
               <>
                 <b>{MACHINE || 'İstasyon seçilmedi'}</b>
-                {/* Dar kutuda istasyon ve makine alt alta: makine kodu kesilmesin. */}
-                {yerdekiMakine ? <b className="tc-ay1-istasyon-makine" title={yerdekiMakine}><Simge ad="cpu" boyut="k" /><span>{yerdekiMakine}</span></b> : null}
-                {!yerdekiMakine && makineler.length ? <small data-uyari="" title="Makine seçilmedi · dokununca seçilir"><Simge ad="alert" boyut="k" />Makine yok</small> : null}
                 <DurumSuresi durum={o.state} since={since} />
               </>
             );
@@ -2217,6 +2214,22 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         </header>);
           // 4294 (M1): terminal şeridi kabuğun üst çubuğunda (tek çubuk; geniş ekranda 2052-1 a ile aynı); ön izlemede çerçevenin içinde kalır.
           return pv ? ust : <KabukUstYuvasi><div className="tc-ay1 tc-ay1-dar tc-ay1-kabukta" data-uygulama="" data-durum={IS_DURUM_RENGI(o.state)}>{ust}</div></KabukUstYuvasi>; })()}
+        {/* 4610: telefonda makine üst çubuktaki dar kutuda kesiliyordu; tam genişlik şeritte kod büyük, adı ve istasyonu altında. */}
+        {!depoIsi && (yerdekiMakine || makineler.length) ? (() => {
+          const ic = (
+            <>
+              <Simge ad={yerdekiMakine ? 'cpu' : 'alert'} />
+              <span className="tc-ay1-makine-serit-yazi">
+                <b>{yerdekiMakine || 'Makine seçilmedi'}</b>
+                <small>{makineAdi ? <span>{makineAdi}</span> : null}{MACHINE ? <span className="tc-ay1-mono tc-ay1-makine-serit-ist">{MACHINE}</span> : null}</small>
+              </span>
+              {yerSecilir ? <span className="tc-ay1-makine-serit-degis"><span>Değiştir</span><Simge ad="chev-right" boyut="k" /></span> : null}
+            </>
+          );
+          return yerSecilir
+            ? <button type="button" className="tc-ay1-makine-serit" data-uyari={yerdekiMakine ? undefined : ''} onClick={() => ovYaz('yer')} aria-label={`Makine ${yerdekiMakine || 'seçilmedi'}, değiştir`}>{ic}</button>
+            : <div className="tc-ay1-makine-serit" data-uyari={yerdekiMakine ? undefined : ''} role="status" aria-label={`Makine ${yerdekiMakine || 'seçilmedi'}`}>{ic}</div>;
+        })() : null}
         {depoSekmeleri}
         {depoIsi ?? <div className="tc-ay1-gorunum">
           {gor === 'ozet' ? <Ozetim /> : null}

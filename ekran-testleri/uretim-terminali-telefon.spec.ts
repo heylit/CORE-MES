@@ -145,14 +145,17 @@ test.describe('telefon ve dik tablet', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   });
 
-  // P6: %130 yazıda üst çubuktaki istasyon adı ve makine kodu kesilmez (iki satır).
-  test('%130 yazıda üst çubukta istasyon adı ve makine kodu kesilmez', async ({ page, ac: git }) => {
+  // P6, 4610: %130 yazıda istasyon adı üst çubukta, makine kodu altındaki şeritte; ikisi de kesilmez.
+  test('%130 yazıda üst çubukta istasyon adı, şeritte makine kodu kesilmez', async ({ page, ac: git }) => {
     await ac(page, git, true);
     const kutu = page.locator('.tc-kabuk-yuva .tc-ay1-istasyon');
     await expect(kutu).toContainText('ORN-TORNA-1');
-    await expect(kutu).toContainText('ORN-CNC-T1');
-    const kesik = await kutu.evaluate((k) => [...k.querySelectorAll('b')].filter((e) => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > k.getBoundingClientRect().right + 1).map((e) => e.textContent));
-    expect(kesik).toEqual([]);
+    const serit = page.locator('.tc-ay1-makine-serit');
+    await expect(serit.locator('b')).toHaveText('ORN-CNC-T1');
+    for (const k of [kutu, serit]) {
+      const kesik = await k.evaluate((x) => [...x.querySelectorAll('b')].filter((e) => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > x.getBoundingClientRect().right + 1).map((e) => e.textContent));
+      expect(kesik).toEqual([]);
+    }
     expect(await ustCubukCakisanlar(page)).toEqual([]);
   });
 
@@ -319,16 +322,15 @@ test.describe('tam ekran iş (sürüm 3)', () => {
     await expect(page.getByRole('dialog').getByText(UZUN_NOT)).toBeVisible();
   });
 
-  test('%130 yazıda uzun makine kodu üst çubukta üç noktayla biter, kutudan taşmaz; tam kodu başlıkta', async ({ page, ac: git }) => {
+  test('%130 yazıda uzun makine kodu üst çubuğun altındaki şeritte tam okunur, kesilmez ve taşmaz (4610)', async ({ page, ac: git }) => {
     const KOD = 'ORN-CNC-TORNA-T12-YATAY';
     await ac(page, git, true, { mc: KOD });
-    const kutu = page.locator('.tc-kabuk-yuva .tc-ay1-istasyon');
-    const makine = kutu.locator('.tc-ay1-istasyon-makine');
-    await expect(makine).toHaveAttribute('title', KOD);
+    const makine = page.locator('.tc-ay1-makine-serit b');
     await expect(makine).toHaveText(KOD);
-    const olc = await makine.locator('span').evaluate((e) => ({ uc: getComputedStyle(e).textOverflow, sag: e.getBoundingClientRect().right, kutuSag: e.closest('.tc-ay1-istasyon')!.getBoundingClientRect().right }));
-    expect(olc.uc).toBe('ellipsis');
-    expect(olc.sag, JSON.stringify(olc)).toBeLessThanOrEqual(olc.kutuSag + 1);
+    await expect(page.locator('.tc-kabuk-yuva .tc-ay1-istasyon')).not.toContainText(KOD);
+    const olc = await makine.evaluate((e) => ({ tasma: e.scrollWidth - e.clientWidth, sag: e.getBoundingClientRect().right, en: document.documentElement.clientWidth }));
+    expect(olc.tasma, JSON.stringify(olc)).toBeLessThanOrEqual(1);
+    expect(olc.sag, JSON.stringify(olc)).toBeLessThanOrEqual(olc.en);
     expect(await ustCubukCakisanlar(page)).toEqual([]);
   });
 
