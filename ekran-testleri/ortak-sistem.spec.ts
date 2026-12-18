@@ -42,8 +42,9 @@ test('ikinci menü: sağ ok sekme sınırına hizalı bir sayfa kaydırır, sol 
 });
 
 test('sayı kartı: sayı ortak boyda, veri yokken tire ve küçük açıklama', async ({ page, ag, ac }) => {
-  // Yöneticinin ana sayfası ortak sayı kartlarıyla dolar.
+  // Yöneticinin ana sayfasında ortak sayı kartları kapalı "Şirket özeti"ndedir (4594: modül işleri Komuta merkezine geçti).
   await ac('/');
+  await page.locator('summary', { hasText: 'Şirket özeti' }).click();
   const kartlar = page.locator('.tc-sayi-karti:visible');
   await expect(kartlar.first()).toBeVisible();
   const olcu = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.tc-sayi-deger')].map((d) => ({
