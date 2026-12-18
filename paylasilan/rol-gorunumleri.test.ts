@@ -69,10 +69,11 @@ describe('rol görünümleri (1390 a)', () => {
     assert.equal(mudur.kartlar?.has('arkon-ozetim'), false);
   });
 
-  test('rol panosu kaynakları (kart 1585, 1773): rol yalnız kendi listesiyle yeni düzene geçer; listesiz rol boş küme, yönetici tam', () => {
+  test('rol panosu kaynakları (kart 1585, 1773): rol yalnız kendi listesiyle yeni düzene geçer; her rolün listesi var; tanımsız rol ve yönetici tam', () => {
     const operator = etkinGorunum(['operator']);
     assert.ok(operator.kaynaklar?.has('uretim-emirleri-kuyrugum-is'));
-    assert.equal(etkinGorunum(['bakim']).kaynaklar?.size, 0);
+    assert.equal(etkinGorunum(['tanimsiz_rol']).kaynaklar, null);
+    for (const [rol, g] of Object.entries(ROL_GORUNUMLERI)) assert.ok((g.kaynaklar ?? []).length > 0, `${rol}: rol panosu kaynak listesi yok (4594 D6)`);
     assert.ok(etkinGorunum(['mudur']).kaynaklar?.has('uretim-emirleri-uretim-grafik'));
     assert.equal(etkinGorunum(['mudur']).kaynaklar?.has('arkon-gunum-olcu'), false);
     assert.ok(etkinGorunum(['operator', 'depo']).kaynaklar?.has('istasyonlar-duran-is'));
