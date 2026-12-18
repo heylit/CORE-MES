@@ -6,7 +6,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import { acilisYerleriCevabi, araCevabi, acilisBirlestirCevabi, acilisTekrarCevabi, acilisTekrarlariCevabi, acilisBitirCevabi, acilisBitirOzetiCevabi, acilisSatirCevabi, acilisSayimiCevabi, acilisTaslakKartlariCevabi, type AcilisSatirGovdesi } from '#paylasilan/sozlesme/stok.ts';
+import { acilisIptalCevabi, acilisIptalOzetiCevabi, acilisSayimlariCevabi, acilisYerleriCevabi, araCevabi, acilisBirlestirCevabi, acilisTekrarCevabi, acilisTekrarlariCevabi, acilisBitirCevabi, acilisBitirOzetiCevabi, acilisSatirCevabi, acilisSayimiCevabi, acilisTaslakKartlariCevabi, type AcilisSatirGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import { modulAyariDegistir } from '../ayarlar/disari.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -1000,11 +1000,143 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
     assert.equal((await gozBakiyesi(k.no, r.gozler[0]!.id)).reduce((x, y) => x + y.miktar, 0), 8);
   });
 
+  // ---- 4614 madde 6: sayımı iptal et --------------------------------------------------------------------------------------------
+  const iptalEt = (sayimId: number, kim = 'yonetici') => istek(kim, 'POST', `/stok/acilis-sayimlari/${sayimId}/iptal`);
+  const iptalOzeti = async (sayimId: number) => acilisIptalOzetiCevabi.parse((await istek('yonetici', 'GET', `/stok/acilis-sayimlari/${sayimId}/iptal-ozeti`)).govde);
+
+  test('4614 iptal: yazılmış palet tekrar farkıyla geri alınır, bekleyen palet ve görev kapanır; iptal sayım yazım almaz, yeniden iptal aynı', async () => {
+    const d = await depo();
+    const g = await d.goz();
+    const k = await kart();
+    await eskiStok(k.kod, g.kod, '4');
+    const once = await gozBakiyesi(k.no, g.id);
+    const s = await ac(d.id);
+    const a = await yazOk(s.oturum.id, { konumId: g.id, malzemeId: k.no, miktar: '10' });
+    const taslak = await kart({ durum: 'taslak' });
+    const b = await yazOk(s.oturum.id, { konumId: g.id, malzemeId: taslak.no, miktar: '3' });
+    assert.equal(b.satir.durum, 'bekliyor');
+    // Tekrar sayım farkı (10 -> 12) stoğa yazılır; ikinci görev açık kalır.
+    const tekrarlar = async () => acilisTekrarlariCevabi.parse((await istek('yonetici', 'GET', `/stok/acilis-sayimlari/${s.oturum.id}/tekrarlar`)).govde).tekrarlar;
+    assert.equal((await istek('yonetici', 'POST', `/stok/acilis-sayimi-satirlari/${a.satir.id}/tekrar-say`)).durum, 200);
+    const [t1] = await tekrarlar();
+    assert.equal((await istek('mudur', 'POST', `/stok/acilis-tekrarlari/${t1!.id}/say`, { miktar: '12' })).durum, 200);
+    assert.equal((await istek('yonetici', 'POST', `/stok/acilis-tekrarlari/${t1!.id}/karar`, { secim: 'ikinci' })).durum, 200);
+    assert.equal((await istek('yonetici', 'POST', `/stok/acilis-sayimi-satirlari/${a.satir.id}/tekrar-say`)).durum, 200);
+    assert.equal((await iptalEt(s.oturum.id, 'depo')).durum, 403, 'iptal sayım onaylayanın');
+    const oz = await iptalOzeti(s.oturum.id);
+    assert.deepEqual([oz.geriAlinacak, oz.kapanacak, oz.tekrar, oz.engeller], [1, 1, 1, []]);
+    const r = await iptalEt(s.oturum.id);
+    assert.equal(r.durum, 200, JSON.stringify(r.govde));
+    const c = acilisIptalCevabi.parse(r.govde);
+    assert.deepEqual([c.geriAlinan, c.kapanan, c.tekrar, c.oturum.durum], [1, 1, 1, 'iptal']);
+    assert.ok(c.oturum.iptalZamani !== null && c.oturum.iptalEdenAd !== null);
+    // Eski stok yerinde; paletin lotu giriş ve farkıyla birlikte geri alındı.
+    assert.deepEqual(await gozBakiyesi(k.no, g.id), once);
+    const hareketler = await o().sahip.sorgu<{ tur: string; miktar: string }>(
+      'SELECT h.tur, h.miktar::text AS miktar FROM stok_hareketi h JOIN stok_parti p ON p.id = h.parti_id WHERE p.lot_no = $1 ORDER BY h.id', [a.satir.lotNo]);
+    assert.deepEqual(hareketler.map((x) => [x.tur, Number(x.miktar)]), [['giris', 10], ['sayim_fazla', 2], ['geri_alma', 2], ['geri_alma', 10]]);
+    const sonra = acilisSayimiCevabi.parse((await istek('depo', 'GET', `/stok/acilis-sayimlari/${s.oturum.id}`)).govde);
+    assert.deepEqual(sonra.satirlar.map((x) => x.durum), ['iptal', 'iptal']);
+    assert.deepEqual(await tekrarlar(), []);
+    // İkinci iptal (yineleme) aynı sayımı döner, yeniden çevirmez.
+    const r2 = acilisIptalCevabi.parse((await iptalEt(s.oturum.id)).govde);
+    assert.deepEqual([r2.geriAlinan, r2.oturum.durum], [0, 'iptal']);
+    // İptal sayım: palet yazımı, palet iptali, tekrar isteği, bitir ve özetler.
+    const y = await yaz(s.oturum.id, { konumId: g.id, malzemeId: k.no });
+    assert.equal(y.durum, 409);
+    assert.match(JSON.stringify(y.govde), /iptal edildi/);
+    assert.equal((await istek('yonetici', 'POST', `/stok/acilis-sayimi-satirlari/${a.satir.id}/tekrar-say`)).durum, 409);
+    assert.equal((await istek('yonetici', 'POST', `/stok/acilis-sayimlari/${s.oturum.id}/bitir`)).durum, 409);
+    assert.deepEqual((await iptalOzeti(s.oturum.id)).geriAlinacak, 0);
+    // Kart onayı iptal paleti stoğa almaz.
+    await o().vt.tx((db) => acilisBekleyenleriYaz(db, { id: yonetici } as Kullanici, taslak.no));
+    assert.deepEqual(await gozBakiyesi(taslak.no, g.id), []);
+    // Yer yeniden sayılabilir (iptal sayım açık değildir); süren sayımlar listesinde iptal görünür.
+    const yeni = await ac(d.id);
+    assert.notEqual(yeni.oturum.id, s.oturum.id);
+    const liste = acilisSayimlariCevabi.parse((await istek('depo', 'GET', '/stok/acilis-sayimlari')).govde);
+    assert.equal(liste.oturumlar.find((x) => x.id === s.oturum.id)?.durum, 'iptal');
+    // Bitmiş sayım iptal edilmez.
+    assert.equal((await istek('yonetici', 'POST', `/stok/acilis-sayimlari/${yeni.oturum.id}/bitir`)).durum, 200);
+    const bitmis = await iptalEt(yeni.oturum.id);
+    assert.equal(bitmis.durum, 409);
+    assert.match(JSON.stringify(bitmis.govde), /Bitmiş açılış sayımı iptal edilmez/);
+  });
+
+  test('4614 iptal Durdur: lotu taşınmış palet ve ayrılmış kart iptali durdurur, hiçbir şey yazılmaz; lot yerine gelince iptal olur', async () => {
+    const d = await depo();
+    const g = await d.goz();
+    const g2 = await d.goz();
+    const k = await kart();
+    const k2 = await kart();
+    const s = await ac(d.id);
+    const a = await yazOk(s.oturum.id, { konumId: g.id, malzemeId: k.no, miktar: '5' });
+    const b = await yazOk(s.oturum.id, { konumId: g2.id, malzemeId: k2.no, miktar: '4' });
+    const pa = Number((await o().sahip.tek<{ id: string }>('SELECT id::text FROM stok_parti WHERE lot_no = $1', [a.satir.lotNo]))!.id);
+    const tasi = (kaynak: number, hedef: number) => istek('yonetici', 'POST', '/stok/tasima', { malzemeId: k.no, kaynakKonumId: kaynak, partiId: pa, hedefKonumId: hedef, miktar: '2' });
+    assert.equal((await tasi(g.id, g2.id)).durum, 200);
+    const im = await o().sahip.tek<{ id: number }>('INSERT INTO is_merkezi (kod, ad) VALUES ($1, $2) RETURNING id', [`ORNIM${sira}`, 'ORN merkez']);
+    const ist = await o().sahip.tek<{ id: number }>('INSERT INTO istasyon (kod, ad, is_merkezi_id, aktif) VALUES ($1, $2, $3, true) RETURNING id', [`ORNII${sira}`, 'ORN istasyon', im!.id]);
+    const emir = await o().sahip.tek<{ id: number }>('INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id) VALUES ($1, $2, 10, $3, $4) RETURNING id', [`ORN-IE-${sira}`, 'ORN', ist!.id, yonetici]);
+    await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) VALUES ($1, NULL, $2, 1)', [k2.no, emir!.id]);
+    const oz = await iptalOzeti(s.oturum.id);
+    assert.deepEqual(oz.engeller.map((x) => [x.satirId, x.lotNo, x.miktar, x.simdiki]).sort(),
+      [[a.satir.id, a.satir.lotNo, '5.000', '3.000'], [b.satir.id, b.satir.lotNo, '4.000', null]].sort());
+    assert.match(oz.engeller.find((x) => x.satirId === b.satir.id)!.neden, /ayırma/);
+    const r = await iptalEt(s.oturum.id);
+    assert.equal(r.durum, 409);
+    assert.match(JSON.stringify(r.govde), new RegExp(a.satir.lotNo!));
+    const hal = acilisSayimiCevabi.parse((await istek('depo', 'GET', `/stok/acilis-sayimlari/${s.oturum.id}`)).govde);
+    assert.deepEqual([hal.oturum.durum, ...hal.satirlar.map((x) => x.durum)], ['acik', 'yazildi', 'yazildi']);
+    assert.deepEqual((await gozBakiyesi(k.no, g.id)).map((x) => x.miktar), [3]);
+    // Lot yerine gelir, ayırma kalkar: iptal olur ve iki palet de geri alınır.
+    assert.equal((await tasi(g2.id, g.id)).durum, 200);
+    await o().sahip.sorgu('DELETE FROM stok_rezerve WHERE malzeme_id = $1', [k2.no]);
+    const r2 = await iptalEt(s.oturum.id);
+    assert.equal(r2.durum, 200, JSON.stringify(r2.govde));
+    assert.equal(acilisIptalCevabi.parse(r2.govde).geriAlinan, 2);
+    assert.deepEqual([...await gozBakiyesi(k.no, g.id), ...await gozBakiyesi(k.no, g2.id), ...await gozBakiyesi(k2.no, g2.id)], []);
+  });
+
+  test('4614 iptal eşzamanlı: palet yazımı ve birleştirmeyle kilitlenmez; sonuç ya iptal ya yazım, ikisi yarım kalmaz', async () => {
+    const d = await depo();
+    const g = await d.goz();
+    const k = await kart();
+    const s = await ac(d.id);
+    await yazOk(s.oturum.id, { konumId: g.id, malzemeId: k.no, miktar: '2' });
+    const yeniKart = await kart();
+    const [r, y] = await Promise.all([iptalEt(s.oturum.id), yaz(s.oturum.id, { konumId: g.id, malzemeId: yeniKart.no })]);
+    assert.ok([200, 409].includes(r.durum) && [200, 409].includes(y.durum), JSON.stringify([r, y]));
+    const hal = acilisSayimiCevabi.parse((await istek('depo', 'GET', `/stok/acilis-sayimlari/${s.oturum.id}`)).govde);
+    if (hal.oturum.durum === 'iptal') assert.ok(hal.satirlar.every((x) => x.durum === 'iptal'));
+    else assert.equal(r.durum, 409);
+    // Birleştirme: taslak kartın bekleyen paleti bu sayımda; iptal ve birleştirme aynı anda.
+    const d2 = await depo();
+    const g2 = await d2.goz();
+    const s2 = await ac(d2.id);
+    const taslak = await apiKart();
+    const hedef = await kart();
+    await yazOk(s2.oturum.id, { konumId: g2.id, malzemeId: taslak.no, miktar: '4' });
+    await yazOk(s2.oturum.id, { konumId: g2.id, malzemeId: hedef.no, miktar: '1' });
+    const [ri, rb] = await Promise.all([iptalEt(s2.oturum.id), istek('yonetici', 'POST', `/stok/acilis-taslak-kartlari/${taslak.no}/birlestir`, { hedefMalzemeId: hedef.no })]);
+    assert.ok([200, 409].includes(ri.durum) && [200, 400].includes(rb.durum), JSON.stringify([ri, rb]));
+    const hal2 = acilisSayimiCevabi.parse((await istek('depo', 'GET', `/stok/acilis-sayimlari/${s2.oturum.id}`)).govde);
+    if (hal2.oturum.durum === 'iptal') {
+      assert.ok(hal2.satirlar.every((x) => x.durum === 'iptal'));
+      assert.deepEqual(await gozBakiyesi(hedef.no, g2.id), []);
+    }
+  });
+
   test('göç kısıtları: depo başına tek açık oturum, bitiş bütün yazılır', async () => {
     const d = await depo();
     await ac(d.id);
     await assert.rejects(o().sahip.sorgu('INSERT INTO stok_acilis_sayimi (depo_id, acan_id) VALUES ($1, $2)', [d.id, yonetici]), /stok_acilis_sayimi_acik_depo_tek/);
     await assert.rejects(o().sahip.sorgu("INSERT INTO stok_acilis_sayimi (depo_id, acan_id, durum) VALUES ($1, $2, 'bitti')", [d.id, yonetici]), /stok_acilis_sayimi_bitis_butun/);
+    // 4614 madde 6: iptal izi bütün yazılır; açık ya da bitmiş sayımda iptal izi olmaz.
+    await assert.rejects(o().sahip.sorgu("INSERT INTO stok_acilis_sayimi (depo_id, acan_id, durum) VALUES ($1, $2, 'iptal')", [d.id, yonetici]), /stok_acilis_sayimi_iptal_butun/);
+    await assert.rejects(o().sahip.sorgu("INSERT INTO stok_acilis_sayimi (depo_id, acan_id, durum, iptal_zamani) VALUES ($1, $2, 'iptal', now())", [d.id, yonetici]), /stok_acilis_sayimi_iptal_butun/);
+    await assert.rejects(o().sahip.sorgu('UPDATE stok_acilis_sayimi SET iptal_zamani = now(), iptal_eden_id = $2 WHERE depo_id = $1', [d.id, yonetici]), /stok_acilis_sayimi_iptal_butun/);
+    await assert.rejects(o().sahip.sorgu("INSERT INTO stok_acilis_sayimi (depo_id, acan_id, durum) VALUES ($1, $2, 'kapali')", [d.id, yonetici]), /stok_acilis_sayimi_durum_degeri/);
     // 4614: yer bütün yazılır; aynı raf ve aynı göz iki açık sayımda olmaz; kapsam kümesi yalnız eklenir.
     const r = await raf(d.id);
     await assert.rejects(o().sahip.sorgu("INSERT INTO stok_acilis_sayimi (depo_id, acan_id, kapsam_tur) VALUES ($1, $2, 'raf')", [d.id, yonetici]), /stok_acilis_sayimi_kapsam_butun/);

@@ -4,7 +4,7 @@ import { expect, test } from './ortak.ts';
 // Ölçülen: form alanları ve "Kaydet ve bas" erişilir, kayıt sonrası palet tabloda/kartta görünür, miktar boşalır, sayfa yatay taşmaz.
 const OTURUM = {
   id: 943460, depoId: 943461, depoKod: 'ORN-D', depoAd: 'ORN Ana depo', durum: 'acik', belgeId: null, belgeNo: null, acilis: '2026-12-17T09:00:00+03:00',
-  acanAd: 'ORN Depocu', bitis: null, bitirenAd: null, goruntuSatiri: 0, sayilar: { satir: 0, yazildi: 0, bekliyor: 0, iptal: 0, malzeme: 0, konum: 0 },
+  acanAd: 'ORN Depocu', bitis: null, bitirenAd: null, iptalZamani: null, iptalEdenAd: null, goruntuSatiri: 0, sayilar: { satir: 0, yazildi: 0, bekliyor: 0, iptal: 0, malzeme: 0, konum: 0 },
   kapsamTur: 'raf', rafId: null, haritaRafId: 943464, rafKod: 'A', konumId: null, konumKod: null, yer: 'Raf A · ORN-D',
 };
 const satir = (id: number, miktar: string, lot: string | null) => ({

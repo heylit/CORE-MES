@@ -4,7 +4,7 @@ import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import type { AcilisTekrarCevabi, AcilisTekrari } from '#paylasilan/sozlesme/stok.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
-import { ACILIS_TEKRAR_ILK_SAYAN, acilisTekrarIstekEngeli, acilisTekrarKarari, acilisTekrarSayimEngeli, binde, bindenMetin } from '../kurallar.ts';
+import { ACILIS_OTURUM_IPTAL, ACILIS_TEKRAR_ILK_SAYAN, acilisTekrarIstekEngeli, acilisTekrarKarari, acilisTekrarSayimEngeli, binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { bakiyeDegistir, hareket, korumali } from './ortak.ts';
 
@@ -49,6 +49,7 @@ async function gorevle(db: Db, id: number): Promise<{ g: sorgular.AcilisTekrarHa
 
 export async function acilisTekrarIste(db: Db, k: Kullanici, satirId: number): Promise<AcilisTekrarCevabi> {
   const { satir, oturum } = await satiriKilitle(db, satirId);
+  if (oturum.durum === 'iptal') throw cakisma(ACILIS_OTURUM_IPTAL);
   const engel = acilisTekrarIstekEngeli({ oturumAcik: oturum.durum === 'acik', satirDurumu: satir.durum });
   if (engel) throw cakisma(engel);
   // Açık görev varsa yenisi açılmaz (tekrarlanan istek aynı görevi bulur).
@@ -58,6 +59,7 @@ export async function acilisTekrarIste(db: Db, k: Kullanici, satirId: number): P
 
 export async function acilisTekrarSay(db: Db, k: Kullanici, id: number, miktar: string): Promise<AcilisTekrarCevabi> {
   const { g, satir, oturum } = await gorevle(db, id);
+  if (oturum.durum === 'iptal') throw cakisma(ACILIS_OTURUM_IPTAL);
   const engel = acilisTekrarSayimEngeli({ oturumAcik: oturum.durum === 'acik', gorevDurumu: g.durum, sayanId: k.id, ilkSayanId: satir.kisiId, miktar });
   if (engel === ACILIS_TEKRAR_ILK_SAYAN) throw yetkiYok(engel);
   if (engel) throw cakisma(engel);

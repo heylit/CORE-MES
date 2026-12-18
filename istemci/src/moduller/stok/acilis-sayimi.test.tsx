@@ -10,7 +10,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 const OTURUM: AcilisOturumu = {
   id: 3, depoId: 1, depoKod: 'ORN-D', depoAd: 'ORN Ana depo', durum: 'acik', belgeId: null, belgeNo: null, acilis: '2026-12-17T09:00:00Z', acanAd: 'Deneme Depocu',
   kapsamTur: 'raf', rafId: null, haritaRafId: 4, rafKod: 'A', konumId: null, konumKod: null, yer: 'Raf A · ORN-D',
-  bitis: null, bitirenAd: null, goruntuSatiri: 0, sayilar: { satir: 3, yazildi: 1, bekliyor: 1, iptal: 1, malzeme: 2, konum: 1, tekrar: 0 },
+  bitis: null, bitirenAd: null, iptalZamani: null, iptalEdenAd: null, goruntuSatiri: 0, sayilar: { satir: 3, yazildi: 1, bekliyor: 1, iptal: 1, malzeme: 2, konum: 1, tekrar: 0 },
 };
 const satir = (ek: Partial<AcilisSatiri>): AcilisSatiri => ({
   id: 1, konumId: 5, konumKod: 'ORN-A01', malzemeId: 7, malzemeKod: 'ORN-0001', malzemeAd: 'ORN mil', birim: 'kg', lotNo: 'LT-000001', paletNo: 1, miktar: '120.000',
@@ -130,6 +130,7 @@ describe('açılış sayımı ekranı (4596 B)', () => {
     ac('/stok/acilis-sayimi');
     await screen.findByText('LT-000002');
     expect(screen.queryByRole('button', { name: 'Sayımı bitir' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sayım: diğer işlemler' })).toBeNull();
     cleanup();
     const istekler = sunucuKur(ONAYLAYAN, {
       'GET /stok/acilis-sayimlari': () => json(200, { oturumlar: [OTURUM] }),
@@ -160,6 +161,34 @@ describe('açılış sayımı ekranı (4596 B)', () => {
     expect(await screen.findByText(/Raf A · ORN-D açılış sayımı bitti; 1 eski stok satırı sıfırlandı, 1 satır engelli kaldı/)).toBeTruthy();
     expect(istekler.filter((i) => i.yol === '/stok/acilis-sayimlari/3/bitir')).toHaveLength(1);
   });
+  it('4614: Sayımı iptal et menüde, yalnız onaylayana; engel varken iptal düğmesi kapalı ve paletler listelenir; engelsiz iptal tek istek gider', async () => {
+    const engel = { satirId: 1, malzemeId: 7, malzemeKod: 'ORN-0001', malzemeAd: 'ORN mil', birim: 'kg', lotNo: 'LT-000001', paletNo: 1, konumKod: 'ORN-A01', miktar: '120.000', simdiki: '80.000', neden: 'Lot gözde yok ya da azaldı (taşındı, kullanıldı, statüye ya da kaliteye geçti).' };
+    let engeller = [engel];
+    const istekler = sunucuKur(ONAYLAYAN, {
+      'GET /stok/acilis-sayimlari': () => json(200, { oturumlar: [OTURUM] }),
+      'GET /stok/acilis-sayimlari/3': () => json(200, { oturum: OTURUM, satirlar: SATIRLAR, baskiKipi: 'hemen' }),
+      'GET /stok/acilis-sayimlari/3/iptal-ozeti': () => json(200, { oturum: OTURUM, geriAlinacak: 1, kapanacak: 2, tekrar: 0, engeller }),
+      'POST /stok/acilis-sayimlari/3/iptal': () => json(200, { oturum: { ...OTURUM, durum: 'iptal', iptalZamani: '2026-12-18T10:00:00Z', iptalEdenAd: 'Deneme' }, geriAlinan: 1, kapanan: 2, tekrar: 0 }),
+    });
+    ac('/stok/acilis-sayimi');
+    fireEvent.click(await screen.findByRole('button', { name: 'Sayım: diğer işlemler' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Sayımı iptal et/ }));
+    let pencere = await screen.findByRole('dialog');
+    expect(await within(pencere).findByText(/1 paletin lotu sayımdan sonra taşındı/)).toBeTruthy();
+    expect(within(pencere).getByText(/LT-000001 · palet 1/)).toBeTruthy();
+    expect((within(pencere).getByRole('button', { name: 'Sayımı iptal et' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Vazgeç' }));
+    engeller = [];
+    fireEvent.click(await screen.findByRole('button', { name: 'Sayım: diğer işlemler' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Sayımı iptal et/ }));
+    pencere = await screen.findByRole('dialog');
+    expect(await within(pencere).findByText(/Bu işlem geri alınmaz/)).toBeTruthy();
+    await waitFor(() => expect((within(pencere).getByRole('button', { name: 'Sayımı iptal et' }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Sayımı iptal et' }));
+    expect(await screen.findByText(/Raf A · ORN-D açılış sayımı iptal edildi; 1 palet stoktan geri alındı, 2 bekleyen palet kapandı/)).toBeTruthy();
+    expect(istekler.filter((i) => i.yol === '/stok/acilis-sayimlari/3/iptal')).toHaveLength(1);
+  });
+
   it('M10 göz bitince toplu bas: kayıt basmaz; gözün basılmamış paletleri (iptal ve basılmış hariç) Gözü bitir ile tek seferde basılır', async () => {
     const satirlar = SATIRLAR.map((x) => (x.id === 1 ? { ...x, basildi: true } : x));
     const istekler = sunucuKur(DEPOCU, {
