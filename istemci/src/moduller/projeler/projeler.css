@@ -438,3 +438,24 @@ button.tc-prj-pano-kart { cursor: pointer; }
 .tc-prj-emir-no { display: inline-flex; align-items: center; gap: var(--b-1); }
 .tc-prj-emir-no[data-derinlik="1"] { margin-left: var(--b-4); }
 .tc-prj-emir-no[data-derinlik="2"] { margin-left: calc(2 * var(--b-4)); }
+/* 4611: başlıkta Logo düğmesi (öteki listelerdeki Logo senkron düğmesiyle aynı görünüm); "Logo'da eksik" sekmesi ve tablosu. */
+.tc-prj-logo-kutu { display: inline-flex; align-items: stretch; border: 1px solid var(--edge); border-radius: var(--yari-2); }
+.tc-prj-logo-kutu > .tc-prj-logo-dugme { border: 0; border-radius: 0; background: transparent; }
+.tc-prj-logo-dugme-ad { font-size: var(--yazi-s); }
+.tc-prj-logo-nokta { flex: none; inline-size: var(--b-2); block-size: var(--b-2); border-radius: var(--yari-tam); background: var(--faint); }
+.tc-prj-logo-dugme[data-ton="tamam"] .tc-prj-logo-nokta { background: var(--run); }
+.tc-prj-logo-dugme[data-ton="uyari"] .tc-prj-logo-nokta { background: var(--hold); }
+.tc-prj-logo-sayi { font-size: var(--yazi-xs); font-weight: 700; color: var(--hold); }
+.tc-prj-sekmeler { display: flex; }
+.tc-prj-logo { display: grid; gap: var(--b-3); min-inline-size: 0; }
+.tc-prj-logo-not { margin: 0; color: var(--muted); font-size: var(--yazi-s); }
+.tc-prj-logo-core { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
+/* 4611: orta ekranda (768-1023) "Logo'da değişti" gizlenir, ad kısalır ve İşlem sağda yapışık kalır ki Al/Bağla kaydırmadan görünsün
+   (ortak tablo bu genişlikte sağ sütunu satırla akıtır; tarih CSV'de). */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .tc-prj-logo :is(th, td)[data-sutun='degisme'] { display: none; }
+  .tc-prj-logo td[data-sutun='ad'] { max-inline-size: 10rem; }
+  .tc-prj-logo-core { flex-direction: column; align-items: flex-start; gap: var(--b-1); }
+  .tc-prj-logo .tc-tablo-kap[data-kaydir] .tc-tablo td.tc-tablo-sabit-sag { position: sticky; right: 0; }
+  .tc-prj-logo .tc-tablo-kap[data-kaydir] .tc-tablo thead th.tc-tablo-sabit-sag { right: 0; z-index: 3; }
+}

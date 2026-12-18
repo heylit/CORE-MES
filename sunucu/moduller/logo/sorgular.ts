@@ -1163,6 +1163,15 @@ export async function logoSiparisNetleri(db: Db, firma: number, donem: number, s
 // 3360 a: Logo kayıt numarasından o kayda gitmiş CORE belgesi (giden kutusu; gönderildi ya da Logo'da vardı).
 // 4428: bağın Logo firma ve dönemi (bilinmiyorsa null) ve bağ anı (elle bağ ya da son deneme) da döner; aynı kayıt no başka dönemde başka fiştir.
 export interface LogoKaydinaGiden { belgeNo: number; logoKayitNo: string; logoFirma: number | null; logoDonem: number | null; zaman: Date }
+// 4611: Logo kaydına bağlı (gönderilmiş ya da elle bağlanmış) bütün CORE projeleri; Logo proje aynasıyla karşılaştırma için.
+export function projeGidenleri(db: Db): Promise<{ belgeNo: number; logoKayitNo: string }[]> {
+  return db.sorgu(
+    `SELECT DISTINCT ON (logo_kayit_no) belge_no AS "belgeNo", logo_kayit_no AS "logoKayitNo" FROM logo_giden
+      WHERE belge_turu = 'proje' AND islem = 'gonder' AND son_sonuc IN ('gonderildi', 'zaten-vardi') AND logo_kayit_no IS NOT NULL
+      ORDER BY logo_kayit_no, belge_no`,
+  );
+}
+
 export async function logoKaydinaGidenler(db: Db, belgeTuru: string, kayitNolari: readonly string[]): Promise<LogoKaydinaGiden[]> {
   if (kayitNolari.length === 0) return [];
   return db.sorgu(

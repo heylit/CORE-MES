@@ -100,6 +100,13 @@ export async function projeOkumasiniBitir(db: Db, turBasi: Date, sayi: number, z
   await okumaYaz(db, 'proje', sayi, zaman);
 }
 
+// 4611: Projeler > Logo'da eksik: aynadaki bütün projeler (kullanımda olmayan dahil).
+export function logoProjeleri(db: Db): Promise<{ logoKayitNo: number; kod: string; ad: string | null; aktif: boolean; logoDegisme: string | null }[]> {
+  return db.sorgu(
+    `SELECT logical_ref::int AS "logoKayitNo", kod, ad, aktif, ${zamanMetni('logo_degisme')} AS "logoDegisme" FROM logo_proje ORDER BY kod, logical_ref`,
+  );
+}
+
 // Formlardaki seçim listeleri: yalnız kullanımda olanlar, koda göre.
 export function kullanimdakiOdemePlanlari(db: Db): Promise<{ kod: string; ad: string | null }[]> {
   return db.sorgu('SELECT DISTINCT ON (kod) kod, ad FROM logo_odeme_plani WHERE aktif ORDER BY kod, logical_ref');
