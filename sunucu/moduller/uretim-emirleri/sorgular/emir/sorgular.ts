@@ -102,10 +102,13 @@ export function emirBul(db: Db, id: number): Promise<EmirSatiri | null> {
   return db.tek<EmirSatiri>(`SELECT ${EMIR} FROM uretim_emri e WHERE e.id = $1`, [id]);
 }
 
-// 4531 D3a: SmartES kaynaklı emir ve bu transaction'da SmartES senkronu yazmıyor (tetikleyicinin işaretiyle aynı).
-export async function smartesKilitliMi(db: Db, id: number): Promise<boolean> {
+// 4531 D3a: SmartES kaynaklı emir ve bu transaction'da SmartES senkronu yazmıyor (tetikleyicinin işaretiyle aynı). 4607 a: komut bu emrin
+// SmartES bağı olmayan adımına ise kilit yoktur (adım CORE'da sayılır; tetikleyici kapısıyla aynı kural).
+export async function smartesKilitliMi(db: Db, id: number, isEmriId: number | null = null): Promise<boolean> {
   return (await db.tek<{ kilitli: boolean }>(
-    `SELECT acilis_kaynagi = 'smartes' AND NOT uretim_emri_smartes_yazari_mi() AS kilitli FROM uretim_emri WHERE id = $1`, [id],
+    `SELECT acilis_kaynagi = 'smartes' AND NOT uretim_emri_smartes_yazari_mi()
+       AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri i WHERE i.id = $2 AND i.uretim_emri_id = e.id AND i.smartes_id IS NULL) AS kilitli
+     FROM uretim_emri e WHERE e.id = $1`, [id, isEmriId],
   ))?.kilitli === true;
 }
 

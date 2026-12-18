@@ -1226,6 +1226,16 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
       'SELECT kaynak_tur, kaynak_id FROM etiket_merkezi_baski_kaydi WHERE baski_id = $1 ORDER BY kaynak_id', [(i.json() as IndirCevabi).baskiId],
     );
     assert.deepEqual(kayitlar, [{ kaynak_tur: 'raf', kaynak_id: r1 }, { kaynak_tur: 'raf', kaynak_id: r2 }]);
+    // 4603: geçmiş satırında ilk üç kaydın numarası; kalanı kayıt sayısından "+n".
+    const r3 = await rafAc('E3', 'E3', true, 1, 1);
+    const r4 = await rafAc('E4', 'E4', true, 1, 1);
+    const dort = await yaz(yonetici, '/etiket-merkezi/sablonlar/raf-50x25/indir', { yaziciId: dosya.id, adet: 1, kayit: { tur: 'raf', idler: [r1, r2, r3, r4] } });
+    assert.equal(dort.statusCode, 200, dort.body);
+    const gecmis = ((await al(yonetici, '/etiket-merkezi/baskilar')).json() as BaskilarCevabi).baskilar;
+    const bul = (id: number) => gecmis.find((b) => b.id === id);
+    assert.deepEqual([bul((i.json() as IndirCevabi).baskiId)?.kayitBasliklari, bul((dort.json() as IndirCevabi).baskiId)?.kayitBasliklari], [['E1', 'E2'], ['E1', 'E2', 'E3']]);
+    assert.equal(bul((dort.json() as IndirCevabi).baskiId)?.kayitSayisi, 4);
+    assert.ok(gecmis.filter((b) => b.kayitTuru === null).every((b) => b.kayitBasliklari === undefined), 'deneme baskısı numarasız');
 
     const okuyan = await tekIslemliKisi('rafokur', ['etiket-merkezi.oku']);
     assert.equal((await al(okuyan, '/etiket-merkezi/raflar')).statusCode, 200);

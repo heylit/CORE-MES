@@ -10,6 +10,7 @@ import { emirBaslat, emirOnceligiYaz, emirPlanBilgisiYaz, emirSayim } from './di
 import { elleHareketGir } from './elle-hareket.ts';
 import { gecmisGir } from './gecmis-giris.ts';
 import { SMARTES_EMRI_ILETISI, smartesYazariyla } from './smartes-kaynagi.ts';
+import { smartesKilitliMi } from './sorgular.ts';
 
 const KILIT = /uretim_emri_smartes_salt_okunur|SmartES/;
 
@@ -144,12 +145,97 @@ describe('uretim-emirleri SmartES kaynağı kilidi (4531 D3a, gerçek PostgreSQL
     assert.equal((await vt().tek<{ n: number }>('SELECT count(*)::int AS n FROM uretim_sayimi WHERE emir_id = $1', [id]))?.n, 1, 'senkron sayım yazar');
   });
 
+  // 4607 a: kapı adım düzeyinde. SmartES satırına bağlı adım salt okunur; bağsız (SmartES'te olmayan) adım CORE'da sayılır.
+  const karmaEmri = (sonCore: boolean) => vt().tx((db) => smartesYazariyla(db, async () => {
+    const id = await emirEkle(db, 'smartes', 'ORN-TMI-4607');
+    const smartes = await adimEkle(db, id, sonCore ? 1 : 2, Math.floor(Math.random() * 1e12));
+    const core = await adimEkle(db, id, sonCore ? 2 : 1);
+    return { id, smartes, core };
+  }));
+  const kayitlar = (id: number, adim: number): readonly (readonly [string, readonly unknown[]])[] => [
+    ["INSERT INTO uretim_kaydi (emir_id, kisi_id, istasyon_id, olay, is_emri_id) VALUES ($1, $2, $3, 'baslat', $4)", [id, kisi, ist, adim]],
+    ["INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, is_emri_id) VALUES ($1, $2, $3, 'saglam', 1, $4)", [id, kisi, ist, adim]],
+    ["INSERT INTO uretim_olayi (emir_id, kisi_id, istasyon_id, olay, is_emri_id) VALUES ($1, $2, $3, 'ayar', $4)", [id, kisi, ist, adim]],
+    ['INSERT INTO uretim_emirleri_katilim (emir_id, kisi_id, istasyon_id, giris, is_emri_id) VALUES ($1, $2, $3, now(), $4)', [id, kisi, ist, adim]],
+  ];
+
+  test('4607: SmartES emrinin bağsız adımına CORE kaydı girer; bağlı adıma, adımsız kayda ve başka emrin adımını gösteren kayda girmez', async () => {
+    const { id, smartes, core } = await karmaEmri(true);
+    for (const [sql, p] of kayitlar(id, smartes)) await assert.rejects(vt().sorgu(sql, [...p]), KILIT, `bağlı: ${sql}`);
+    for (const [sql, p] of kayitlar(id, core)) await vt().sorgu(sql, [...p]);
+    assert.equal((await vt().tek<{ n: number }>('SELECT count(*)::int AS n FROM uretim_sayimi WHERE is_emri_id = $1', [core]))?.n, 1);
+    await assert.rejects(vt().sorgu("INSERT INTO uretim_olayi (emir_id, kisi_id, istasyon_id, olay) VALUES ($1, $2, $3, 'ayar')", [id, kisi, ist]), KILIT, 'adımsız olay');
+    await assert.rejects(vt().sorgu("INSERT INTO uretim_emirleri_adet_degisimi (uretim_emri_id, eski_adet, yeni_adet, neden, kisi_id, zaman) VALUES ($1, 5, 6, 'ORN', $2, now())", [id, kisi]), KILIT, 'adet');
+    const baska = await vt().tx(async (db) => adimEkle(db, await emirEkle(db, null), 1));
+    await assert.rejects(vt().sorgu("INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, is_emri_id) VALUES ($1, $2, $3, 'saglam', 1, $4)", [id, kisi, ist, baska]), KILIT, 'başka emrin adımı');
+  });
+
+  test('4607: kapanış kaydı yalnız son adım CORE adımıysa CORE\'dan açılır', async () => {
+    const sonCore = await karmaEmri(true);
+    await vt().sorgu('INSERT INTO uretim_emirleri_kapanis (uretim_emri_id) VALUES ($1)', [sonCore.id]);
+    const sonSmartes = await karmaEmri(false);
+    await assert.rejects(vt().sorgu('INSERT INTO uretim_emirleri_kapanis (uretim_emri_id) VALUES ($1)', [sonSmartes.id]), KILIT);
+  });
+
+  test('4607: bağsız adımın işi değişir, yeri değişmez; bağlı adım ve adım ekleme/silme kilitli; emirde yalnız ilerleme alanları', async () => {
+    const { id, smartes, core } = await karmaEmri(true);
+    for (const sql of ["UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = now() WHERE id = $1",
+      "UPDATE uretim_emirleri_is_emri SET durum = 'tamam', bitis = now(), saglam_adet = 3 WHERE id = $1", 'UPDATE uretim_emirleri_is_emri SET birim_sure_dk = 3 WHERE id = $1']) await vt().sorgu(sql, [core]);
+    for (const sql of ['UPDATE uretim_emirleri_is_emri SET op_no = 99 WHERE id = $1', 'UPDATE uretim_emirleri_is_emri SET sira = 9 WHERE id = $1',
+      'UPDATE uretim_emirleri_is_emri SET operasyon_tipi_id = NULL WHERE id = $1', 'DELETE FROM uretim_emirleri_is_emri WHERE id = $1']) await assert.rejects(vt().sorgu(sql, [core]), KILIT, sql);
+    await assert.rejects(vt().sorgu('UPDATE uretim_emirleri_is_emri SET birim_sure_dk = 4 WHERE id = $1', [smartes]), KILIT, 'bağlı adım');
+    await assert.rejects(vt().tx((db) => adimEkle(db, id, 3)), KILIT, 'adım eklenmez');
+    await vt().sorgu("UPDATE uretim_emri SET durum = 'basladi', calisma = 'calisiyor', baslama = now(), istasyon_id = $2 WHERE id = $1", [id, ist]);
+    await vt().sorgu("UPDATE uretim_emri SET durum = 'bitti', bitis = now(), saglam_adet = 3 WHERE id = $1", [id]);
+    for (const sql of ['UPDATE uretim_emri SET adet = 9 WHERE id = $1', "UPDATE uretim_emri SET durum = 'iptal', iptal = now(), bitis = NULL, saglam_adet = NULL WHERE id = $1",
+      'DELETE FROM uretim_emri WHERE id = $1']) await assert.rejects(vt().sorgu(sql, [id]), KILIT, sql);
+    const { id: tumSmartes } = await smartesEmri();
+    await assert.rejects(vt().sorgu("UPDATE uretim_emri SET durum = 'basladi' WHERE id = $1", [tumSmartes]), KILIT, 'CORE adımı olmayan emirde ilerleme alanı da kilitli');
+  });
+
   test('terminal komutları (başlat, sayım) SmartES emrinde nedeniyle 409 döner; hiçbir kayıt yazılmaz', async () => {
     const { id, adim } = await smartesEmri();
     const ret = (e: { kod?: string; message?: string }) => e.kod === 'CAKISMA' && e.message === SMARTES_EMRI_ILETISI;
     await assert.rejects(vt().tx(async (db) => emirBaslat(db, (await kullaniciYukle(db, kisi))!, id, undefined, undefined, adim)), ret);
     await assert.rejects(vt().tx(async (db) => emirSayim(db, (await kullaniciYukle(db, kisi))!, id, { tur: 'saglam', adet: 1 }, { isEmriId: adim })), ret);
     assert.equal((await vt().tek<{ n: number }>('SELECT count(*)::int AS n FROM uretim_kaydi WHERE emir_id = $1', [id]))?.n, 0);
+  });
+
+  test('4607: terminal SmartES emrinin bağsız adımını başlatır ve sayar; bağlı adımda ve adımsız komutta 409', async () => {
+    // Önceki testlerin açık katılımı istasyonu tutar: bu emir boş istasyonda.
+    const merkez = (await ortam!.sahip.tek<{ id: number }>('SELECT is_merkezi_id AS id FROM istasyon WHERE id = $1', [ist]))!.id;
+    const onceki = ist;
+    ist = (await ortam!.sahip.tek<{ id: number }>("INSERT INTO istasyon (kod, ad, is_merkezi_id) VALUES ('ORNSK2', 'ORN 2', $1) RETURNING id", [merkez]))!.id;
+    const { id, smartes, core } = await karmaEmri(false);
+    ist = onceki;
+    const ret = (e: { kod?: string; message?: string }) => e.kod === 'CAKISMA' && e.message === SMARTES_EMRI_ILETISI;
+    await assert.rejects(vt().tx(async (db) => emirBaslat(db, (await kullaniciYukle(db, kisi))!, id, undefined, undefined, smartes)), ret, 'bağlı adım');
+    await vt().tx(async (db) => emirBaslat(db, (await kullaniciYukle(db, kisi))!, id, undefined, undefined, core));
+    await vt().tx(async (db) => emirSayim(db, (await kullaniciYukle(db, kisi))!, id, { tur: 'saglam', adet: 2 }, { isEmriId: core }));
+    assert.deepEqual((await vt().sorgu<{ a: number; n: number }>('SELECT is_emri_id AS a, count(*)::int AS n FROM uretim_sayimi WHERE emir_id = $1 GROUP BY 1', [id])).map((r) => [r.a, r.n]), [[core, 1]]);
+    assert.equal((await vt().tek<{ d: string }>('SELECT durum AS d FROM uretim_emirleri_is_emri WHERE id = $1', [core]))?.d, 'calisiyor');
+    await assert.rejects(vt().tx(async (db) => emirSayim(db, (await kullaniciYukle(db, kisi))!, id, { tur: 'saglam', adet: 1 }, { isEmriId: smartes })), ret, 'bağlı adıma sayım');
+  });
+
+  // Test D2a tur 1: elle hareket adım kimliğiyle kapıdan geçer; uygulama kapısı adımın aynı emirde olmasını ister (tetikleyiciden önce 409).
+  test('4607: elle hareket bağsız adımda SmartES kapısından geçer, bağlı adımda 409; başka emrin bağsız adımı kapıyı açmaz', async () => {
+    const { id, smartes, core } = await karmaEmri(true);
+    const ret = (e: { kod?: string; message?: string }) => e.kod === 'CAKISMA' && e.message === SMARTES_EMRI_ILETISI;
+    const elle = (adim: number) => vt().tx(async (db) => elleHareketGir(db, (await kullaniciYukle(db, kisi))!, id, { isEmriId: adim } as never));
+    await assert.rejects(elle(smartes), ret, 'bağlı adım');
+    // Bağsız adımda kapı geçilir; eksik gövde sonraki doğrulamada durur (SmartES iletisi değil).
+    await assert.rejects(elle(core), (e: { message?: string }) => e.message !== SMARTES_EMRI_ILETISI, 'bağsız adım');
+    const baskaAdim = await vt().tx(async (db) => adimEkle(db, await emirEkle(db, null), 1));
+    assert.equal(await vt().tx((db) => smartesKilitliMi(db, id, baskaAdim)), true, 'başka emrin adımı');
+    assert.equal(await vt().tx((db) => smartesKilitliMi(db, id, core)), false);
+  });
+
+  test('4607: CORE adımlı SmartES emri yalnız durum alanıyla da iptal edilemez; iptal edilmiş son adımdan önceki CORE adımı kapanışı açar', async () => {
+    const { id } = await karmaEmri(true);
+    await assert.rejects(vt().sorgu("UPDATE uretim_emri SET durum = 'iptal' WHERE id = $1", [id]), KILIT);
+    const { id: emir, smartes } = await karmaEmri(false);
+    await vt().tx((db) => smartesYazariyla(db, () => db.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'iptal', baslama = now(), bitis = now() WHERE id = $1", [smartes])));
+    await vt().sorgu('INSERT INTO uretim_emirleri_kapanis (uretim_emri_id) VALUES ($1)', [emir]);
   });
 
   test('elle hareket ve geçmiş giriş SmartES emrinde nedeniyle 409 döner; hareket ve sayım yazılmaz', async () => {

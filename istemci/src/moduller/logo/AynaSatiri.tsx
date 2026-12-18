@@ -72,8 +72,14 @@ export function AynaFirma({ a, tur, bitti }: {
     </span>
   );
 }
+// 4605: tam tabloda cari kodu ve adı ayrı sütundur; bu hücre yalnız CORE'daki karşılığı gösterir, yoksa rozet (eylemler İşlem sütununda).
+export function AynaCoreFirma({ a }: { a: LogoAynaSatiri & { coreFirma?: { id: number; ad: string } | null | undefined } }) {
+  if (a.coreFirma != null) return <span>{a.coreFirma.ad}</span>;
+  return a.cariKodu === null ? null : <Rozet ton="hata">CORE'da yok</Rozet>;
+}
 export function AynaEksik({ a }: { a: LogoAynaSatiri }) {
-  return <span className="tc-ayna-eksik"><Simge ad="alert" boyut="k" />{a.nedenler[0] ?? ''}{a.nedenler.length > 1 ? ` (+${String(a.nedenler.length - 1)})` : ''}</span>;
+  const metin = `${a.nedenler[0] ?? ''}${a.nedenler.length > 1 ? ` (+${String(a.nedenler.length - 1)})` : ''}`;
+  return <span className="tc-ayna-eksik" title={a.nedenler.join('\n')}><Simge ad="alert" boyut="k" /><span className="tc-ayna-eksik-metin">{metin}</span></span>;
 }
 export function AynaTutar({ a }: { a: LogoAynaSatiri }) {
   return <span className="tc-ayna-govde"><span>{aynaParaMetni(a.net, a.paraBirimi)}</span><small>toplama girmez</small></span>;
@@ -123,7 +129,12 @@ export const GECMIS_FIS_ILETISI = 'Bu fiş kendiliğinden alınmaz; listeden "CO
 
 // Satıra basınca açılan yan pencerenin içi: neden, Logo'daki kalemler ve eksiği açan sayfalar.
 // kalemDegisti: kalemde CORE'a al ya da Eşleştir bitince satırın eksikleri yeniden hesaplatılır (4540).
-export function AynaAyrintisi({ tur, a, kalemDegisti }: { tur: LogoOtomatikAlmaTuru; a: LogoAynaSatiri & { gecmis?: boolean; talepEden?: string | null | undefined; projeKodu?: string | null | undefined }; kalemDegisti?: () => void }) {
+// 4605: cari CORE'da yoksa firma eylemleri (Firmayı CORE'a al, Eşleştir) burada; tablonun İşlem sütunu bu pencereyi açar.
+export function AynaAyrintisi({ tur, a, kalemDegisti, firmaDegisti }: {
+  tur: LogoOtomatikAlmaTuru;
+  a: LogoAynaSatiri & { gecmis?: boolean; talepEden?: string | null | undefined; projeKodu?: string | null | undefined; coreFirma?: { id: number; ad: string } | null | undefined };
+  kalemDegisti?: () => void; firmaDegisti?: () => void;
+}) {
   const t = AYNA_TURU[tur];
   const sonra = a.durum === 'bekliyor'
     ? 'Logo gönderimi sayfasında CORE kaydına bağlanınca kalkar.'
@@ -139,10 +150,17 @@ export function AynaAyrintisi({ tur, a, kalemDegisti }: { tur: LogoOtomatikAlmaT
           <Link to="/musteri-tedarikci">Müşteri-Tedarikçi</Link> · <Link to="/malzemeler">Malzemeler</Link>
         </p>
       </Bant>
+      {t.firma !== null && a.coreFirma === null && a.cariKodu !== null && (
+        <section className="tc-ayna-firma-eylem" aria-label={`${t.firma} CORE'da yok`}>
+          <p>{`${t.firma} ${a.firmaAdi ?? ''} (Logo ${a.cariKodu}) CORE'da yok. CORE'a alın ya da CORE'daki firmayla eşleştirin.`}</p>
+          <FirmaLogoCariEylemleri kod={a.cariKodu} tur={t.firma === 'Müşteri' ? 'musteri' : 'tedarikci'} {...(firmaDegisti ? { bitti: () => { firmaDegisti(); } } : {})} />
+        </section>
+      )}
       <dl className="tc-ayna-kunye">
         <div><dt>Logo no</dt><dd>{a.logoNo}</dd></div>
         <div><dt>Tarih</dt><dd>{tarihMetni(a.tarih)}</dd></div>
-        {t.firma !== null && <div><dt>{t.firma}</dt><dd>{a.firmaAdi ?? a.cariKodu ?? '—'}</dd></div>}
+        {t.firma !== null && <div><dt>{`${t.firma} kodu`}</dt><dd>{a.cariKodu ?? '—'}</dd></div>}
+        {t.firma !== null && <div><dt>{`${t.firma} adı`}</dt><dd>{a.firmaAdi ?? '—'}</dd></div>}
         {t.firma !== null && <div><dt>Net</dt><dd>{aynaParaMetni(a.net, a.paraBirimi)}</dd></div>}
         {t.firma === null && <div><dt>Talep eden</dt><dd>{a.talepEden ?? '—'}</dd></div>}
         {t.firma === null && a.projeKodu != null && <div><dt>Proje</dt><dd>{a.projeKodu}</dd></div>}

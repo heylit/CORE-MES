@@ -497,13 +497,43 @@ function basilanKayitlar(g: Pick<BasGovdesi, 'kayit'>, hazir: { kayitlar: KayitC
   return g.kayit && hazir.kayitlar ? { tur: defterTuru(g.kayit.tur), idler: [...new Set(hazir.kayitlar.map((k) => k.id))] } : null;
 }
 
+// 4603: tabloda baskının ilk KAYIT_BASLIGI_SAYISI kaydının numarası görünür (kalanı "+n"). Numaralar tür başına tek okumayla, sahibi
+// modülün disari.ts'inden gelir; okunamayan tür başlıksız kalır (tablo "n kayıt" yazar), geçmiş listesi düşmez.
+const KAYIT_BASLIGI_SAYISI = 3;
+async function kayitBasliklari(db: Db, baskilar: readonly { kayitTuru: KayitTuru | null; kayitIdler: readonly number[] }[]): Promise<Map<string, string>> {
+  const turler = new Map<KayitTuru, Set<number>>();
+  for (const b of baskilar) {
+    if (b.kayitTuru === null) continue;
+    const k = turler.get(b.kayitTuru) ?? new Set<number>();
+    for (const id of b.kayitIdler.slice(0, KAYIT_BASLIGI_SAYISI)) k.add(id);
+    turler.set(b.kayitTuru, k);
+  }
+  const sonuc = new Map<string, string>();
+  for (const [tur, idler] of turler) {
+    try {
+      const okunan = await kaynaktanOku(db, { tur, idler: [...idler] }, '');
+      for (const [id, d] of okunan) if (d[0]) sonuc.set(`${tur}:${String(id)}`, d[0].baslik);
+    } catch {
+      // Kaynağı okunamayan tür numarasız kalır.
+    }
+  }
+  return sonuc;
+}
+
 export async function baskilar(db: Db, simdi: Date = new Date()): Promise<BaskilarCevabi> {
   const satirlar = await sonBaskilar(db, 100, bekleyenBaslangici(simdi));
   const adlar = await kisiAdlari(db, [...new Set(satirlar.map((s) => s.kisiId))]);
+  const liste = satirlar.map(({ kisiId, kayitTuru, pencerede, ...s }) => ({
+    ...s, kisi: adlar.get(kisiId) ?? null, kayitTuru: defterKayitTuru(kayitTuru), isaretlenebilir: cikmadiIsaretlenebilir({ ...s, pencerede }),
+  }));
+  const basliklar = await kayitBasliklari(db, liste);
   return {
-    baskilar: satirlar.map(({ kisiId, kayitTuru, pencerede, ...s }) => ({
-      ...s, kisi: adlar.get(kisiId) ?? null, kayitTuru: defterKayitTuru(kayitTuru), isaretlenebilir: cikmadiIsaretlenebilir({ ...s, pencerede }),
-    })),
+    baskilar: liste.map((b) => {
+      const t = b.kayitTuru;
+      if (t === null) return b;
+      const k = b.kayitIdler.slice(0, KAYIT_BASLIGI_SAYISI).flatMap((id) => basliklar.get(`${t}:${String(id)}`) ?? []);
+      return k.length === 0 ? b : { ...b, kayitBasliklari: k };
+    }),
   };
 }
 

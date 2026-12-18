@@ -8,7 +8,7 @@ import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { cihazYazicilari, cihazYazicisiKaydet, type CihazYazicilari } from './cihaz-yazicisi.ts';
 import { basAdresi, KAYIT_SIMGESI } from './EtiketMerkezi.tsx';
-import { TurListesi } from './Etiketler.tsx';
+import { TurListesi } from './TurListesi.tsx';
 import { KAYIT_BASLIKLARI, kayitSablonTuru } from './kayit-secimi.ts';
 import { OTOMATIK_ISLER, YAPILACAK_ISLER, type OtomatikIs } from './otomatik-isler.ts';
 import { Simge } from './Onizleme.tsx';
