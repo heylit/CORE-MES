@@ -13,7 +13,7 @@ import { kayitlaraBagliBelgeler, kayittakiBelgeDosyasi } from '../../belge-merke
 import { malzemeAra, malzemeOzeti } from '../../malzemeler/disari.ts';
 import { degerlemeKgFiyatlari, malKabulFiyatlari } from '../../satin-alma/disari.ts';
 import { acikEmirler, emirDurumlari, emirlerinMalzemeIhtiyaci, fasonIsEmirleri, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
-import { binde, bindenMetin, partiEtiketi, stokDegeri, alisFiyatlari, emirsizCikisTutari as cikisTutari, DEGER_GRUPLARI, stoklanirMi, ihtiyacToplami, adetMiktari, fasonGonderimiEksikMi } from '../kurallar.ts';
+import { YAPILAN_GORUNUM_ISLERI, binde, bindenMetin, partiEtiketi, stokDegeri, alisFiyatlari, emirsizCikisTutari as cikisTutari, DEGER_GRUPLARI, stoklanirMi, ihtiyacToplami, adetMiktari, fasonGonderimiEksikMi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { haritaOzeti, anaDepo } from './depo.ts';
 import { fasonYariParcasi } from './dis-akis.ts';
@@ -245,7 +245,7 @@ export async function hareketListesi(db: Db, s: HareketlerListesi): Promise<Sayf
     : (await malzemeAra(db, { metin: s.metin, sayfa: 1, sayfaBoyu: 200 })).satirlar.map((m) => m.id);
   const suzgec: sorgular.HareketSuzgeci = {
     malzemeId: s.malzemeId, konumId: s.konumId, partiId: s.partiId, tur: s.tur, uretimEmriId: s.uretimEmriId, baslangic: s.baslangic, bitis: s.bitis, metin: s.metin,
-    kaynak: s.kaynak, metinMalzemeleri,
+    kaynak: s.kaynak, metinMalzemeleri, isler: s.gorunum === undefined ? undefined : YAPILAN_GORUNUM_ISLERI[s.gorunum],
   };
   const l = await sayfaliListe(s, {
     ...(sorgular.suzgecVarMi(suzgec) ? { say: () => sorgular.hareketSay(db, suzgec) } : {}),

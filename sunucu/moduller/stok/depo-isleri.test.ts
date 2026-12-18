@@ -6,7 +6,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { modulOrnekVerileriniKesfet, ornekVeriYukle } from '#cekirdek/ornek-veri.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
-import { IS_TURLERI, islerCevabi, type IsSatiri } from '#paylasilan/sozlesme/stok.ts';
+import { IS_TURLERI, hareketlerCevabi, islerCevabi, type IsSatiri } from '#paylasilan/sozlesme/stok.ts';
 import { kisiNoKullaniciAdindan } from '../kisiler/disari.ts';
 import { IS_KAYNAKLARI, type IsKaynagi } from './kurallar.ts';
 import * as servis from './servis.ts';
@@ -115,6 +115,31 @@ describe('stok depo işleri satırları (gerçek PostgreSQL, örnek veri)', { ti
     assert.equal(Object.values(c.sayilar).reduce((a, b) => a + b, 0), 5);
     const tam = await vt().tx((db) => servis.isler(db, depocu, sahte));
     assert.ok(tam.satirlar.length > 5);
+  });
+
+  test('4600: Yapılanlar satırı ne iş olduğunu, mal kabul belgesini ve birimi taşır; görünüm sunucuda süzer', async () => {
+    const oku = async (sorgu: string) => {
+      const c = await app.inject({ method: 'GET', url: `/api/stok/hareketler${sorgu}`, headers: { cookie: cerez } });
+      assert.equal(c.statusCode, 200);
+      return hareketlerCevabi.parse(c.json());
+    };
+    const hepsi = await oku('?sayfaBoyu=200');
+    const kabuller = hepsi.satirlar.filter((h) => h.girisKaynagi === 'mal_kabul');
+    assert.ok(kabuller.length > 0, 'örnek veride mal kabul var');
+    for (const h of kabuller) {
+      assert.equal(h.is, 'mal_kabul');
+      assert.match(h.malKabulNo ?? '', /\S/, 'mal kabul belgesinin numarası satırda');
+      assert.equal(typeof h.malKabulId, 'number');
+    }
+    for (const h of hepsi.satirlar.filter((x) => x.girisKaynagi === null)) assert.equal(h.malKabulNo, null, String(h.id));
+    assert.ok(hepsi.satirlar.every((h) => h.is !== undefined && h.birim !== undefined));
+    const malKabul = await oku('?gorunum=mal_kabul&sayfaBoyu=200');
+    assert.deepEqual(malKabul.satirlar.map((h) => h.id).sort(), hepsi.satirlar.filter((h) => h.is === 'mal_kabul' || h.is === 'baslangic').map((h) => h.id).sort());
+    assert.equal(malKabul.toplam, malKabul.satirlar.length);
+    const transfer = await oku('?gorunum=transfer&sayfaBoyu=200');
+    assert.deepEqual(transfer.satirlar.map((h) => h.id).sort(), hepsi.satirlar.filter((h) => h.is === 'transfer').map((h) => h.id).sort());
+    assert.equal((await oku('?gorunum=sayim')).satirlar.length, hepsi.satirlar.filter((h) => h.is === 'sayim').length);
+    assert.equal((await app.inject({ method: 'GET', url: '/api/stok/hareketler?gorunum=yok', headers: { cookie: cerez } })).statusCode, 400);
   });
 
   test('T7: iptal edilen istek sonraki okumada listeden düşer', async () => {

@@ -148,6 +148,12 @@ export const raf = z.object({
 });
 export type Raf = z.output<typeof raf>;
 
+// 4600: Yapılanlar tablosunda satırın ne iş olduğu; sunucu hareketin kaynağından, akışından ve nedeninden türetir.
+export const YAPILAN_ISLER = ['mal_kabul', 'sevk', 'transfer', 'sayim', 'akis', 'uretim', 'sarf', 'fire', 'iade', 'fason', 'baslangic', 'geri_alma', 'giris', 'cikis'] as const;
+export type YapilanIs = (typeof YAPILAN_ISLER)[number];
+// Yapılanlar hazır görünümleri; her görünümün kapsadığı işler sunucuda (stok kurallar.ts).
+export const YAPILAN_GORUNUMLERI = ['mal_kabul', 'sevk', 'transfer', 'akis', 'sayim'] as const;
+export type YapilanGorunumu = (typeof YAPILAN_GORUNUMLERI)[number];
 export const hareket = z.object({
   id: z.number().int(),
   zaman: zamanSemasi,
@@ -182,6 +188,11 @@ export const hareket = z.object({
   hedefStatuId: z.number().int().nullable(),
   kaynakKaliteDurumu: z.enum(KALITE_DURUMLARI).nullable().optional(),
   hedefKaliteDurumu: z.enum(KALITE_DURUMLARI).nullable().optional(),
+  // 4600: başka modülün hareket fikstürleri alanları bilmez; sunucu her zaman doldurur.
+  is: z.enum(YAPILAN_ISLER).optional(),
+  birim: z.string().nullable().optional(),
+  malKabulId: z.number().int().nullable().optional(),
+  malKabulNo: z.string().nullable().optional(),
 });
 export type Hareket = z.output<typeof hareket>;
 
@@ -1038,6 +1049,8 @@ export const hareketlerSorgusu = z.object({
   tur: z.enum(HAREKET_TURLERI).optional(),
   // 3129: girişin kaynağı. Mal kabul başlangıç stoğunu içermez; başlangıç stoğu geri almalarını da getirir.
   kaynak: z.enum(HAREKET_KAYNAKLARI).optional(),
+  // 4600: Yapılanlar görünümü (Mal kabul, Sevk, Transfer, Malzeme akışı, Sayım).
+  gorunum: z.enum(YAPILAN_GORUNUMLERI).optional(),
   uretimEmriId: kimlik.optional(),
   baslangic: zamanSemasi.optional(),
   bitis: zamanSemasi.optional(),
@@ -2324,6 +2337,8 @@ export const islerCevabi = z.object({
     // Bekleme başlangıcı; sipariş ve özet satırında null.
     zaman: zamanSemasi.nullable(),
     eylemler: z.array(z.object({ anahtar: z.enum(IS_EYLEMLERI), kayitId: z.number().int().nullable() })),
+    // 4600: işin malzemesinin lot etiketi (bas ya da yeniden bas); lotu henüz belli olmayan işte null.
+    etiket: z.object({ partiId: z.number().int(), no: z.string() }).nullable().optional(),
   })),
   sayilar: z.record(z.enum(IS_TURLERI), z.number().int()),
   okunamayanlar: z.array(z.enum(IS_TURLERI)),
