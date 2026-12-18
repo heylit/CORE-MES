@@ -235,7 +235,7 @@ function Bekleyenler({ c, tur, git }: { c: IslerCevabi; tur: IsTuru | ''; git: (
     { anahtar: 'ozet', baslik: 'Konu', kes: true, sirala: true, kartta: true, csv: (s) => s.ozet, hucre: (s) => <strong>{s.ozet}</strong> },
     { anahtar: 'malzeme', baslik: 'Malzeme', kes: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => s.malzeme, hucre: (s) => s.malzeme },
     // 4615: işin projesi (siparişin talebi ya da emri, emrin projesi); projesiz işte boş, listede projeli iş yoksa sütun çizilmez.
-    { anahtar: 'proje', baslik: 'Proje', kes: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => s.proje?.kod ?? null,
+    { anahtar: 'proje', baslik: 'Proje', kirilmaz: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => s.proje?.kod ?? null,
       hucre: (s) => (s.proje ? <span title={s.proje.ad}>{s.proje.kod}</span> : null) },
     { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, sirala: true, kartta: true, bossaGizle: true, csv: miktarMetni, hucre: miktarMetni },
     { anahtar: 'nereden', baslik: 'Nereden', kes: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => s.nereden, hucre: (s) => s.nereden },
