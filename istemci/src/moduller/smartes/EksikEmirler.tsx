@@ -189,13 +189,17 @@ function GrupAyrintisi({ g, yetkiler, kapat }: { g: Grup; yetkiler: { kart: bool
     { anahtar: 'op', baslik: 'SmartES operasyonu', sabit: 'sol', kartTamSatir: true, hucre: (s) => <span className="tc-gd-yigin"><span className="mono">{s.operasyon ?? YOK}</span><span className="tc-sm-not">{s.no}</span></span> },
     {
       anahtar: 'adim', baslik: 'CORE rota adımı', kartTamSatir: true, hucre: (s) => {
-        if (s.opNo !== null && elle[s.smartesId] === undefined) return <span>{opAdi(s.opNo)}</span>;
-        if (!yetkiler.al || rota.length === 0) return <Rozet ton="hata">Bağlanamadı</Rozet>;
+        // 4607: kuralla bağlı satır da seçilir (seçili değer kuralın adımı); yalnız kuraldan farklı seçilen bağ `elle` olarak gider.
+        if (!yetkiler.al || rota.length === 0) return s.opNo === null ? <Rozet ton="hata">Bağlanamadı</Rozet> : <span>{opAdi(s.opNo)}</span>;
+        const secili = elle[s.smartesId] ?? s.opNo;
         return (
           <Secim
-            etiket={`${s.operasyon ?? s.no} için rota adımı`} bosSecenek="Kuralla" value={elle[s.smartesId] === undefined ? '' : String(elle[s.smartesId])}
+            etiket={`${s.operasyon ?? s.no} için rota adımı`} bosSecenek="Kuralla" value={secili === null ? '' : String(secili)}
             secenekler={rota.map((a) => ({ deger: String(a.opNo), baslik: adimMetni(a) }))}
-            onChange={(o) => { const d = o.target.value; elleYaz((e) => { const y = { ...e }; if (d === '') delete y[s.smartesId]; else y[s.smartesId] = Number(d); return y; }); }}
+            onChange={(o) => {
+              const d = o.target.value;
+              elleYaz((e) => { const y = { ...e }; if (d === '' || Number(d) === s.opNo) delete y[s.smartesId]; else y[s.smartesId] = Number(d); return y; });
+            }}
           />
         );
       },
