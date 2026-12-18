@@ -67,6 +67,9 @@ beforeAll(() => { malzemeLogoParcalariniKur(MALZEME_LOGO_PARCALARI); });
 afterAll(() => { malzemeLogoParcalariniKur(null); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+// Açılan kalem tablosundaki satır (aynı kod fiş satırının Malzeme hücresinde de yazar).
+const kalemSatiri = (tablo: HTMLElement, kod: string): HTMLElement =>
+  within(tablo).getAllByText(kod).find((e) => e.closest('td')?.dataset['baslik'] === 'Logo kodu')!.closest('tr')!;
 async function tabloyuAc() {
   fireEvent.click(await screen.findByRole('tab', { name: "Logo'da eksik (2)" }, { timeout: 5000 }));
   return screen.findByRole('table', { name: /CORE'a alınamayan talepler/ });
@@ -83,10 +86,16 @@ describe('4540 (1) Logo\'da eksik talepler tam tablo', () => {
     expect(await within(tablo).findByText('ORN.KULLANICI')).toBeTruthy();
     expect(within(tablo).getByText('2 kalem')).toBeTruthy();
     expect(within(tablo).getByText('1 eksik')).toBeTruthy();
+    // 4605 d2: fiş satırında ilk malzeme kod ve adıyla Malzeme sütununda; kalan kalem sayısı altında.
+    expect(basliklar).toContain('Malzeme');
+    const malzeme = within(tablo).getByText('ORN-YOK-1').closest('td')!;
+    expect(malzeme.dataset['baslik']).toBe('Malzeme');
+    expect(within(malzeme).getByText('+1 kalem')).toBeTruthy();
+    expect(malzeme.querySelector('[title]')?.getAttribute('title')).toMatch(/^ORN-YOK-1 ORN rulman; ORN-VAR-1/);
+    expect(within(malzeme).getByText('ORN rulman')).toBeTruthy();
     // 4552: kalemler fiş satırının altında açılan kalem tablosunda; kod, ad ve miktar ayrı hücrelerde.
-    expect(within(tablo).queryByText('ORN-YOK-1')).toBeNull();
     fireEvent.click(within(tablo).getByRole('button', { name: /^Aç: ORN-LT-502/ }));
-    const kalem = within(tablo).getByText('ORN-YOK-1').closest('tr')!;
+    const kalem = kalemSatiri(tablo, 'ORN-YOK-1');
     expect(within(kalem).getByText('ORN-YOK-1').closest('td')?.dataset['baslik']).toBe('Logo kodu');
     expect(within(kalem).getByText('ORN rulman')).toBeTruthy();
     expect(within(kalem).getByText('3 adet')).toBeTruthy();
@@ -96,6 +105,18 @@ describe('4540 (1) Logo\'da eksik talepler tam tablo', () => {
     // Liste tazelense de aynı fiş yeniden istenmez.
     await new Promise((r) => { setTimeout(r, 50); });
     expect(icerikOkumalari(istenen)).toHaveLength(1);
+  });
+
+  it('4605 d2: Malzeme sütun süzgeci fişin bütün kalemlerinde arar (ikinci kalemin koduyla fiş kalır)', async () => {
+    ciz(['satin-alma.oku']);
+    const tablo = await tabloyuAc();
+    await within(tablo).findByText('ORN-LT-993');
+    fireEvent.click(within(tablo).getByRole('button', { name: 'Malzeme sütunu' }));
+    const suzgec = await screen.findByRole('searchbox', { name: 'Malzeme süzgeci' });
+    fireEvent.change(suzgec, { target: { value: 'ORN-VAR-1' } });
+    fireEvent.keyDown(suzgec, { key: 'Enter' });
+    await waitFor(() => expect(within(tablo).queryByText('ORN-LT-993')).toBeNull());
+    expect(within(tablo).getByText('ORN-LT-502')).toBeTruthy();
   });
 
   it('kart yazamayan kalemde eylem görmez', async () => {
@@ -112,9 +133,9 @@ describe('4540 (1) Logo\'da eksik talepler tam tablo', () => {
     const istenen = ciz(['satin-alma.oku', 'malzemeler.yaz']);
     const tablo = await tabloyuAc();
     fireEvent.click(await within(tablo).findByRole('button', { name: /^Aç: ORN-LT-502/ }));
-    const kalem = within(tablo).getByText('ORN-YOK-1').closest('tr')!;
+    const kalem = kalemSatiri(tablo, 'ORN-YOK-1');
     expect(await within(kalem).findByRole('button', { name: "ORN-YOK-1 CORE'a al" }, { timeout: 3000 })).toBeTruthy();
-    expect(within(tablo).getByText('ORN-VAR-1').closest('tr')!.querySelector('button')).toBeNull();
+    expect(kalemSatiri(tablo, 'ORN-VAR-1').querySelector('button')).toBeNull();
     fireEvent.click(within(kalem).getByRole('button', { name: 'ORN-YOK-1 eşleştir' }));
     expect(await screen.findByRole('dialog', { name: 'Logo kartını eşleştir' })).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: 'Logo · ORN-LT-502' })).toBeNull();

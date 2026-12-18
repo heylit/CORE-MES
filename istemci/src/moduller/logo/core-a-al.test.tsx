@@ -231,6 +231,18 @@ describe('4605 tam ortak tablo: arama ve çipler bütün listede (sunucu)', () =
     expect((csvIndirSahte.mock.calls[0]?.[2] as unknown[]).length).toBe(150);
   });
 
+  it('4605 d2: CSV Malzeme sütunu fişin bütün kalemlerini yazar', async () => {
+    const kalem = (kod: string, ad: string) => ({ kod, ad, miktar: '1', birim: 'adet', birimFiyat: null, tutar: null, eksik: null });
+    vi.spyOn(api, 'get').mockResolvedValue({ ...KUMELI, toplam: 1, satirlar: [{ ...satir(1, false), satirlar: [kalem('ORN-K-1', 'ORN mil'), kalem('ORN-K-2', 'ORN pim')] }] } as never);
+    csvIndirSahte.mockClear();
+    ciz4605();
+    await screen.findByText('ORN-1');
+    fireEvent.click(screen.getByRole('button', { name: 'CSV' }));
+    await waitFor(() => expect(csvIndirSahte).toHaveBeenCalledTimes(1));
+    const [, basliklar, satirlar] = csvIndirSahte.mock.calls[0] as [string, string[], unknown[][]];
+    expect(satirlar[0]?.[basliklar.indexOf('Malzeme')]).toBe('ORN-K-1 ORN mil; ORN-K-2 ORN pim');
+  });
+
   it('talepte firma çipi ve cari sütunları yok', async () => {
     const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     vi.spyOn(api, 'get').mockResolvedValue(KUMELI as never);

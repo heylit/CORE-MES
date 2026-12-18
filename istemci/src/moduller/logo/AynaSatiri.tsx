@@ -93,6 +93,20 @@ export function kalemOzeti(a: { satirlar: LogoAynaSatiri['satirlar'] }): string 
   const ilk = a.satirlar.slice(0, 2).map(kalemMetni).join('; ');
   return a.satirlar.length > 2 ? `${ilk} (+${String(a.satirlar.length - 2)})` : ilk;
 }
+// 4605 d2: fişin malzemeleri ayrı sütunda (kod ve ad); hücrede ilk kalem ve kalan sayısı, süzgeç ve CSV'de hepsi.
+const malzemeMetni = (k: LogoAynaSatiri['satirlar'][number]): string => [k.kod, k.ad].filter(Boolean).join(' ');
+export const malzemelerMetni = (a: { satirlar: LogoAynaSatiri['satirlar'] }): string => a.satirlar.map(malzemeMetni).filter((m) => m !== '').join('; ');
+export function AynaMalzeme({ a }: { a: { satirlar: LogoAynaSatiri['satirlar'] } }) {
+  const ilk = a.satirlar[0];
+  if (ilk === undefined) return null;
+  return (
+    <span className="tc-ayna-malzeme" title={malzemelerMetni(a)}>
+      {ilk.kod !== null && <span className="mono">{ilk.kod}</span>}
+      {ilk.ad !== null && <span className="tc-ayna-malzeme-ad">{ilk.ad}</span>}
+      {a.satirlar.length > 1 && <small>{`+${String(a.satirlar.length - 1)} kalem`}</small>}
+    </span>
+  );
+}
 // 4552: fiş satırında kalem sayısı; kalemler satırın altında açılır.
 export function AynaKalemSayisi({ a, okunuyor }: { a: LogoAynaSatiri & { icerikVar?: boolean | undefined }; okunuyor: boolean }) {
   if (a.satirlar.length === 0) return a.icerikVar === false ? <span className="tc-ayna-not">{okunuyor ? 'Logo\'dan okunuyor…' : 'Kalemler okunmadı'}</span> : null;
