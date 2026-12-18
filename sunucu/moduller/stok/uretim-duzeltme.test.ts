@@ -16,6 +16,7 @@ import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { kapanisStokDurumu } from './disari.ts';
 import { adimStatusuCozucusuKaydet, hurdaSayimiYansit, istasyonKonumuBul, sayimFarkiOnayla, sayimYap, uretimSayimiYansit } from './servis.ts';
 import * as sorgular from './sorgular.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // Uçtan uca deneme düzeltmeleri (1214 D3): kapanışta istasyonda kalan eksi (O-5), sayım düzeltmesinde kalitenin geri dönmesi (O-1),
 // eksiden çevirme uyarısının girdiye ve rezerveye göre metni (D-1, D-7).
@@ -122,6 +123,7 @@ describe('stok: uçtan uca deneme düzeltmeleri (gerçek PostgreSQL)', () => {
       for (const i of islemler) await ortam.vt.sorgu('INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, $2) ON CONFLICT DO NOTHING', [r!.id, i]);
     }
     for (const rol of ['depo', 'operator', 'planlama_proje']) await kisiEkle(rol, rol);
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { adimStatusuCozucusuKaydet(async () => null); await ortam?.kaldir(); });
 

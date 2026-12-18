@@ -10,11 +10,12 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 
 // 2884: haritaya çizilen karantina alanı eşlemeyle stok konumu olur ve GKK isteyen kartın mal kabulü oraya girer. Konum yokken ileti
-// nedeni söyler: haritada alan yoksa bugünkü ileti, alan var ama eşlenmemişse (ya da konumu kapanmışsa) "Eksik konumları tamamla".
+// nedeni söyler: haritada alan yoksa alanı çizmeyi, alan var ama eşlenmemişse (ya da konumu kapanmışsa) haritayı kaydetmeyi (4604 D4).
 describe('karantina alanı eşlemesi ve mal kabul iletisi (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;
   let app: FastifyInstance;
@@ -65,6 +66,7 @@ describe('karantina alanı eşlemesi ve mal kabul iletisi (gerçek PostgreSQL)',
     assert.equal(r.statusCode, 200, r.body);
     cerez = String(r.headers['set-cookie']).split(';')[0] ?? '';
     await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('KRE-DNM-', 0) ON CONFLICT (onek) DO NOTHING");
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
 
@@ -75,7 +77,7 @@ describe('karantina alanı eşlemesi ve mal kabul iletisi (gerçek PostgreSQL)',
     // Kapalı karantina konumu var ama haritada karantina alanı yok: bugünkü ileti.
     const pasif = await malKabul(kart, '1');
     assert.equal(pasif.statusCode, 400, pasif.body);
-    assert.match(pasif.json().mesaj, /^Karantina konumu yok; giriş kalite kontrolü için Depo haritasına karantina alanı ekleyin\.$/);
+    assert.match(pasif.json().mesaj, /^Karantina alanı tanımlanmamış; giriş kalite kontrolü için Fabrika Haritası'nda karantina alanı çizin\.$/);
 
     const salon = await o().sahip.tek<{ id: number }>(
       "INSERT INTO atolye_salon (kod, ad, genislik, derinlik, hucre_boyu, fabrika_x, fabrika_z, kaydeden_kisi_id) VALUES ('KRE-2', 'Deneme bölüm 2', 20, 20, 4, 500, 500, $1) RETURNING id", [yoneticiId]);
@@ -109,7 +111,7 @@ describe('karantina alanı eşlemesi ve mal kabul iletisi (gerçek PostgreSQL)',
 
     const yok = await malKabul(kart, '5');
     assert.equal(yok.statusCode, 400, yok.body);
-    assert.equal(yok.json().mesaj, 'Karantina konumu yok; giriş kalite kontrolü için Depo haritasına karantina alanı ekleyin.');
+    assert.equal(yok.json().mesaj, 'Karantina alanı tanımlanmamış; giriş kalite kontrolü için Fabrika Haritası\'nda karantina alanı çizin.');
 
     // Deposuz bölümdeki karantina alanı ANA depoya bağlanır; eşleme koşmadan konum yoktur.
     const salon = await o().sahip.tek<{ id: number }>(
@@ -118,7 +120,7 @@ describe('karantina alanı eşlemesi ve mal kabul iletisi (gerçek PostgreSQL)',
       "INSERT INTO atolye_alan (salon_id, tur, ad, x, z, donus, genislik, derinlik) VALUES ($1, 'karantina', 'Karantina', 2, 2, 0, 2, 2) RETURNING id", [salon!.id]);
     const eslenmemis = await malKabul(kart, '5');
     assert.equal(eslenmemis.statusCode, 400, eslenmemis.body);
-    assert.match(eslenmemis.json().mesaj, /^Karantina alanı haritada var ama stok konumu değil; .*"Eksik konumları tamamla"/);
+    assert.match(eslenmemis.json().mesaj, /^Karantina alanı haritada var ama stok konumu henüz açılmadı; .*Fabrika Haritası'nı bir kez kaydedin\.$/);
     assert.doesNotMatch(eslenmemis.json().mesaj, /alanı ekleyin/);
     // Fason dönüşü de aynı nedeni kendi amacıyla söyler; karantina konumu iş emrinden önce aranır.
     sira += 1;
@@ -128,7 +130,7 @@ describe('karantina alanı eşlemesi ve mal kabul iletisi (gerçek PostgreSQL)',
       [`kre-dnm-${sira}`, sira, JSON.stringify({ id: `kre-dnm-${sira}`, com: { ad: `Deneme kaplama ${sira}` } }), yoneticiId]))!.no;
     const fason = await istek('POST', '/stok/mal-kabul', { tur: 'satin_alma', satirlar: [{ malzemeId: kart, miktar: '1', siparisSatirId: await siparisSatiri('1', hizmet), fasonIsi: { isEmriId: 999999 } }] });
     assert.equal(fason.statusCode, 400, fason.body);
-    assert.match(fason.json().mesaj, /^Karantina alanı haritada var ama stok konumu değil; fason dönüşü için /);
+    assert.match(fason.json().mesaj, /^Karantina alanı haritada var ama stok konumu henüz açılmadı; fason dönüşü için /);
 
     assert.equal((await istek('POST', '/stok/konumlar/haritadan-esle')).statusCode, 200);
     const konum = async () => o().sahip.tek<{ id: number; tur: string; aktif: boolean }>('SELECT id, tur, aktif FROM stok_konum WHERE atolye_alan_id = $1', [alan!.id]);
@@ -138,7 +140,7 @@ describe('karantina alanı eşlemesi ve mal kabul iletisi (gerçek PostgreSQL)',
     await o().sahip.sorgu('UPDATE stok_konum SET aktif = false WHERE atolye_alan_id = $1', [alan!.id]);
     const kapali = await malKabul(kart, '1');
     assert.equal(kapali.statusCode, 400, kapali.body);
-    assert.match(kapali.json().mesaj, /^Karantina alanı haritada var ama stok konumu değil/);
+    assert.match(kapali.json().mesaj, /^Karantina alanı haritada var ama stok konumu henüz açılmadı/);
     assert.equal((await istek('POST', '/stok/konumlar/haritadan-esle')).statusCode, 200);
     assert.equal((await konum())?.aktif, true);
 

@@ -16,6 +16,7 @@ import { tasimaYap } from './servis.ts';
 import { bakiyeDegistir, hareket } from './servis/ortak.ts';
 import { AKIS_DUZELT_AKISTA_DEGIL, AKIS_DUZELT_AYNI_YER, AKIS_DUZELT_CIKTIGI_YER, AKIS_DUZELT_YER_YOK } from './servis/akis-duzelt.ts';
 import * as sorgular from './sorgular.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 4500 D1 (T1): üretim akışından stok düzeltmesinin uçları ve yetkileri kayıtlı. Yetkisiz kişi önce 403 alır; yetkili olmayan kayıtta 404.
 const PAROLA = 'dogru-parola-1';
@@ -51,6 +52,7 @@ describe('stok: akıştan düzeltme uçları (4500 D1, gerçek PostgreSQL)', () 
       await rolAl(db, yoneticiId, y, yonetici);
     });
     await giris('yetkisiz');
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { await ortam?.kaldir(); });
 
@@ -148,6 +150,7 @@ describe('stok: akıştan düzeltme işlemi (4500 D3, gerçek PostgreSQL)', () =
     await ortam.sahip.sorgu('ALTER TABLE malzeme_katalog_karti ALTER COLUMN gkk_gerekli SET DEFAULT false');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     kisiler.set('yonetici', await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'ORN yönetici', kullaniciAdi: 'yonetici', parola: PAROLA })));
+    await malKabulAlaniCiz(ortam.vt);
     const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'yonetici', parola: PAROLA } });
     cerezler.set('yonetici', String(g.headers['set-cookie']).split(';')[0] ?? '');
     await kisiEkle('transfersiz', ['stok.geri-al']);

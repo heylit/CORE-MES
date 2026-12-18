@@ -10,6 +10,7 @@ import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { isMalzemeleri, istasyonSepetleri, malKabulYap, teslimAl, teslimGonder, uretimHazirligi } from './servis.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 1868: Teslim al'daki iş malzemeleri ve iki sepet, istasyondaki her adım ve girdi için ayrı sorgu atıyordu (terminal dakikada bir
 // çağırır; yük testinde istek başına 236 ve 208 sorgu). Sorgu sayısı emir ve girdi sayısıyla büyümemeli; cevap aynı kalmalı. Veriler uydurmadır.
@@ -90,6 +91,7 @@ describe('teslim kutusu sorgu sayısı (gerçek PostgreSQL)', () => {
     k = { id, ad: 'Deneme Yönetici', islemler: [...ISLEMLER] };
     const alanId = await tx((db) => yoneticiOlustur(db, { ad: 'Deneme Alan', kullaniciAdi: 'alan', parola: 'dogru-parola-1' }));
     alan = { id: alanId, ad: 'Deneme Alan', islemler: [...ISLEMLER] };
+    await malKabulAlaniCiz(ortam.vt);
     projeId = (await o().sahip.tek<{ id: number }>("INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('STOK.KUTU', 'Deneme proje', $1) RETURNING id", [id]))!.id;
     tip = (await o().sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('TKS-1', 'Deneme tipi', 'TAL') RETURNING id"))!.id;
     [a, x, c] = [await istasyon(), await istasyon(), await istasyon()];

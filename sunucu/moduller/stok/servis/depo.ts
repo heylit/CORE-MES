@@ -15,7 +15,7 @@ import {
   rafYenidenNumarala as haritaRafYenidenNumarala, type RafKodlamasi, gozKaleminBolumu, gozKalemiSil as haritaGozKalemiSil, gozKalemiYaz as haritaGozKalemiYaz, gozler as haritaGozleri, rafYerlesimiKaydet,
   zemin as haritaZemini, bolumHucreBoylari,
 } from '../../atolye/disari.ts';
-import { bolmeNo, rafGozleri, haritaPlani, haritaAlaniMi, depoKoduOner, deposuzBolumler, karePlani, kareMerkezi, kareKoduOner, kareyiKaplayan, type KareBolumu, konumTurDegisimEngeli, koduDegisenler, karantinaEksigi, type KarantinaEksigi } from '../kurallar.ts';
+import { bolmeNo, rafGozleri, haritaPlani, haritaAlaniMi, depoKoduOner, deposuzBolumler, karePlani, kareMerkezi, kareKoduOner, kareyiKaplayan, type KareBolumu, konumTurDegisimEngeli, koduDegisenler, karantinaEksigi, type KarantinaEksigi, HARITADA_KABUL_YOK_UYARISI } from '../kurallar.ts';
 import { aktifIstasyonlar } from '../../istasyonlar/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import * as sorgular from '../sorgular.ts';
@@ -205,14 +205,17 @@ export async function haritadanEsle(db: Db): Promise<HaritaEslemeCevabi> {
   const idler = plan.guncelle.map((k) => k.id);
   const onceki = idler.length === 0 ? [] : await sorgular.kodDurumlari(db, { idler });
   if (plan.guncelle.length > 0) await sorgular.konumKodTekliginiErtele(db);
+  // KABUL'ün eski bağı yeni ALAN-n açılmadan çözülür (alan başına tek konum); yeni bağ en sonda, konumu olmayan alana.
+  if (plan.kabulCoz !== null) await sorgular.kabulBaginiCoz(db, plan.kabulCoz);
   for (const k of plan.ekle) await korumali(() => sorgular.haritaKonumuAc(db, k));
   for (const k of plan.guncelle) await korumali(() => sorgular.haritaKonumuGuncelle(db, k));
   let yenidenBaglanan = 0;
   for (const k of plan.yenidenBagla) yenidenBaglanan += (await korumali(() => sorgular.haritaKonumuYenidenBagla(db, k))).length;
   for (const k of plan.turDegisimi) await sorgular.haritaKonumuTuru(db, k);
+  if (plan.kabulBagla !== null) await sorgular.kabulAlaninaBagla(db, plan.kabulBagla);
   const kapatilan = plan.kapat.length === 0 ? 0 : (await sorgular.haritaKonumlariniKapat(db, plan.kapat)).length;
   const e: HaritaEslemeCevabi = {
-    eklenen: plan.ekle.length, guncellenen: plan.guncelle.length + plan.turDegisimi.length + yenidenBaglanan, kapatilan, atlanan: plan.atlanan,
+    eklenen: plan.ekle.length, guncellenen: plan.guncelle.length + plan.turDegisimi.length + yenidenBaglanan + (plan.kabulBagla === null ? 0 : 1), kapatilan, atlanan: plan.atlanan,
     koduDegisenler: idler.length === 0 ? [] : koduDegisenler(onceki, await sorgular.kodDurumlari(db, { idler })),
   };
   // 3177 b: bu sürümden sonraki ilk eşleme (açılış işi ya da ondan önce gelen bir harita kaydı) kod değişimlerini bir kez saklar.
@@ -277,14 +280,14 @@ async function bolumDeposu(db: Db, salonId: number, salonKod: string): Promise<{
 export async function haritaKaydiYansit(db: Db): Promise<{ koduDegisenler: HaritaEslemeCevabi['koduDegisenler']; uyarilar: { kural: string; mesaj: string; ogeler: string[] }[] }> {
   const e = await haritadanEsle(db);
   const ilk = e.atlanan.slice(0, 5).join(', ');
-  return {
-    koduDegisenler: e.koduDegisenler,
-    uyarilar: e.atlanan.length === 0 ? [] : [{
-      kural: 'Stok konumu',
-      mesaj: `${e.atlanan.length} yer stok konumu olmadı (kodu başka konumda ya da stoklu olduğu için kapanamıyor): ${ilk}${e.atlanan.length > 5 ? ` ve ${e.atlanan.length - 5} tane daha` : ''}.`,
-      ogeler: [],
-    }],
-  };
+  const uyarilar = e.atlanan.length === 0 ? [] : [{
+    kural: 'Stok konumu',
+    mesaj: `${e.atlanan.length} yer stok konumu olmadı (kodu başka konumda ya da stoklu olduğu için kapanamıyor): ${ilk}${e.atlanan.length > 5 ? ` ve ${e.atlanan.length - 5} tane daha` : ''}.`,
+    ogeler: [] as string[],
+  }];
+  // 4604 D4 (Risk not 3): alan çizilene kadar her kayıtta söylenir; mal kabul o zamana kadar durur.
+  if ((await sorgular.haritaKabulKonumu(db)) === null) uyarilar.push({ kural: 'Mal kabul alanı', mesaj: HARITADA_KABUL_YOK_UYARISI, ogeler: [] });
+  return { koduDegisenler: e.koduDegisenler, uyarilar };
 }
 
 // 3177 b: güncellemeden sonra stok konumları sıra numaralı koda kendiliğinden geçer. Açılıştan sonraki ilk turda eşleme bir kez
@@ -297,9 +300,12 @@ export async function rafKodGecisiIsi(db: Db): Promise<void> {
 
 // 4604 geçişi: güncellemeden sonra deposu olmayan (ya da elle depodan çıkarılmış) bölümler kimse haritayı kaydetmeden depo olur ve
 // gözleri konum olur. Eksik yoksa iş yalnız okur.
+// 4604 D4: haritada kabul alanı olup ona bağlı mal kabul konumu yoksa da (KABUL henüz bağlanmadı) eşleme bir kez koşar.
 export async function bolumDeposuIsi(db: Db): Promise<void> {
-  const eksik = deposuzBolumler({ gozler: await haritaGozleri(db, null), alanlar: await haritaAlanlari(db), depolar: await sorgular.haritaDepolari(db) });
-  if (eksik.length === 0) return;
+  const alanlar = await haritaAlanlari(db);
+  const eksik = deposuzBolumler({ gozler: await haritaGozleri(db, null), alanlar, depolar: await sorgular.haritaDepolari(db) });
+  const kabulBagsiz = alanlar.some((a) => a.tur === 'kabul') && (await sorgular.haritaKabulKonumu(db)) === null;
+  if (eksik.length === 0 && !kabulBagsiz) return;
   await haritadanEsle(db);
 }
 
@@ -319,7 +325,7 @@ export async function haritaOzeti(db: Db): Promise<HaritaOzetiCevabi> {
   for (const a of alanlar) if (haritaAlaniMi(a.tur) && !bolumler.has(a.salonId)) bolumler.set(a.salonId, { salonId: a.salonId, kod: `Bölüm ${a.salonId}`, gozSayisi: 0 });
   const depo = new Map(depolar.flatMap((d) => (d.salonId !== null && d.aktif ? [[d.salonId, d.kod] as const] : [])));
   return {
-    ...(await sorgular.haritaBagSayilari(db)), eslenmemis: plan.ekle.length + plan.atlanan.length,
+    ...(await sorgular.haritaBagSayilari(db)), eslenmemis: plan.ekle.length + plan.atlanan.length + (plan.kabulBagla === null ? 0 : 1),
     // 4604: bölüm deposu eşlemede kendiliğinden açılır; sıfırdan büyükse geçiş işi henüz koşmamıştır.
     deposuzYer: deposuzBolumler({ gozler, alanlar, depolar }).reduce((t, b) => t + b.yer, 0), bagsizKonumlar: await sorgular.haritasizKonumlar(db),
     bolumler: [...bolumler.values()].sort((x, y) => x.kod.localeCompare(y.kod, 'tr')).map((b) => ({ ...b, depoKod: depo.get(b.salonId) ?? null })),

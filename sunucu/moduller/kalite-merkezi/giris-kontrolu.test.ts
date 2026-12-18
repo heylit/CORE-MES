@@ -19,6 +19,7 @@ import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { GIRIS_KARNE_ANAHTARI, GIRIS_NCR_KAYNAGI } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -113,6 +114,7 @@ describe('Kalite Merkezi giriş kontrolü (gerçek PostgreSQL)', () => {
     await kisi('operator', 'operator');
     await kisi('planlama', 'planlama_proje');
     await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('GKK-DNM-', 0) ON CONFLICT (onek) DO NOTHING");
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
 
@@ -121,7 +123,7 @@ describe('Kalite Merkezi giriş kontrolü (gerçek PostgreSQL)', () => {
     const ham = await kart('hammadde');
     const yok = await malKabul(ham, '5');
     assert.equal(yok.statusCode, 400, yok.body);
-    assert.match(yok.json().mesaj, /Karantina konumu yok/);
+    assert.match(yok.json().mesaj, /Karantina alanı tanımlanmamış/);
     await o().sahip.sorgu("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, 'KRN-GKK', 'karantina' FROM stok_depo WHERE kod = 'ANA'");
 
     const k = await kabulEt(ham, '5');

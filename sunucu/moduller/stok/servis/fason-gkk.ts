@@ -6,7 +6,7 @@ import { emirAdimlari, isEmriOzeti } from '../../uretim-emirleri/disari.ts';
 import { FASON_GKK_GOREVI, binde, bindenMetin, fasonAdedi, fasonGkkBekleyeni, fasonGkkKarariEngeli, fasonGkkKaynagi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { fasonDonusMiktari } from './dis-akis.ts';
-import { aktifKonum, bakiyeDegistir, hareket, siraliKilitle, varsayilanKonum } from './ortak.ts';
+import { aktifKonum, bakiyeDegistir, hareket, kabulKonumu, siraliKilitle } from './ortak.ts';
 
 // 3809: fason dönüşünün GKK'sı Kalite Merkezi'ndedir. Satır fason adımı (emir ve OP) başınadır: aynı adımın birden çok dönüşü tek satırda
 // birikir. Miktar dönen kartın stok birimindedir; karar adetle verilir ve adet başına miktarla (yarı parçanın birimi, dönüş planı) stoğa çevrilir.
@@ -89,7 +89,7 @@ export async function fasonGkkKarari(db: Db, kisiId: number, g: { isEmriId: numb
   Promise<{ uretimEmriId: number; opNo: number; bekleyenAdet: number; kabulAdet: number; hareketIdler: number[] }> {
   const is = await isEmriOzeti(db, g.isEmriId);
   if (is === null || is.kaynak?.tur !== 'fason') throw dogrulama('Fason işi bulunamadı.', 'isEmriId');
-  const hedefKonumId = g.sonuc === 'red' ? null : await varsayilanKonum(db, 'KABUL');
+  const hedefKonumId = g.sonuc === 'red' ? null : await kabulKonumu(db);
   if (hedefKonumId !== null) await aktifKonum(db, hedefKonumId, 'hedefKonumId');
   const ilk = await sorgular.fasonGkkAnahtarlari(db, is.uretimEmriId, is.opNo);
   await siraliKilitle(db, ...ilk.flatMap((x) => {

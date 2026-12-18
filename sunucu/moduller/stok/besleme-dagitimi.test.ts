@@ -13,6 +13,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { emirAcildiYansit, rezerveListesi, uretimSayimiYansit } from './servis.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 4309 D2 (Risk r1): seviyede patlatılan emrin kesilen parçası için açılan emrin çıktısı, beslediği emre ayrılır. Veriler uydurmadır.
 const PAROLA = 'dogru-parola-1';
@@ -108,6 +109,7 @@ describe('4309 D2 stok: alt parça emrinin çıktısı beslediği emre (gerçek 
       for (const i of islemler) await ortam.vt.sorgu('INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, $2) ON CONFLICT DO NOTHING', [r!.id, i]);
     }
     for (const rol of ['depo', 'operator', 'planlama_proje']) await kisiEkle(rol);
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
 

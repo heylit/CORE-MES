@@ -17,6 +17,7 @@ import { emirBaslat, emirBitir, emirSayim, uretimEmriAc } from './moduller/ureti
 import type { IsEmriGirdisi } from './moduller/uretim-emirleri/disari.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { testAcilisKontrolModeli } from './moduller/uretim-emirleri/disari.ts';
+import { malKabulAlaniCiz } from './test-ortak.ts';
 
 // 4298: bu dosya geçiş öncesi (eski kontrol modelli) emrin davranışını sınar; yeni emir 'rota' açılır.
 testAcilisKontrolModeli('eski');
@@ -117,6 +118,7 @@ describe('akış sağlığı: modüller arası uçtan uca senaryo, gerçek rolle
     if (!g) throw new Error('tarih okunamadı');
     S.bugun = g.bugun;
     S.ileri = g.ileri;
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => {
     await app?.close();

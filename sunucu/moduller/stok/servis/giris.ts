@@ -24,7 +24,7 @@ import { FASON_ISI_SIPARISTEN_FARKLI, malKabulDonusumu, siparisBirimineCevir, ty
 import * as sorgular from '../sorgular.ts';
 import { dogrudanSevkCikisi, dogrudanSevkHedefiniDenetle, fasonIsindenDonus, sevkKalemiKabulu } from './dis-akis.ts';
 import { kaynakPartisi, dusumDenetle, kaliteDegistir, partiKaliteDurumuYap, karantinadanBirak, tersCevir } from './hareket.ts';
-import { belgeNo, partiBulVeyaAc, yururluktekiRevizyonlar, korumali, adlar, emirNoDe, emirNoHaritasi, aktifKonum, varsayilanKonum, bakiyeDegistir, siraliKilitle, hareket } from './ortak.ts';
+import { belgeNo, partiBulVeyaAc, yururluktekiRevizyonlar, korumali, adlar, emirNoDe, emirNoHaritasi, aktifKonum, varsayilanKonum, malKabulAlani, kabulKonumu, bakiyeDegistir, siraliKilitle, hareket } from './ortak.ts';
 import { karantinaEksigiNedeni } from './depo.ts';
 import { partiBelgeleri } from './pano.ts';
 import { emirVarDenetle, bekleyenlereDagit } from './uretim.ts';
@@ -40,7 +40,9 @@ async function malKabulSatirlariniYaz(
   oncedenKabul: ReadonlySet<string> | null = null,
 ): Promise<number[]> {
   const kisiId = k.id;
-  const kabul = await varsayilanKonum(db, 'KABUL');
+  // 4604 D4 (kart S3 a): yazılacak satırı olan her mal kabul (satın alma, fason dönüşü, iade, düzeltme) haritadaki alanı ister; satırda
+  // konum seçilmiş olsa da. Satırsız düzeltme (belgeyi iptal) istemez.
+  const kabul = satirlar.some((s) => binde(s.miktar) !== 0n) ? await malKabulAlani(db) : null;
   const idler: number[] = [];
   for (const [i, s] of satirlar.entries()) {
     // Düzeltmede sıfır miktarlı satır o kalemin hiç gelmediğidir: yazılmaz (yalnız düzeltme gövdesi sıfıra izin verir).
@@ -91,7 +93,7 @@ async function malKabulSatirlariniYaz(
       const isOzeti = await isEmriOzeti(db, Number(s.fasonIsi.isEmriId));
       const yol = isOzeti ? await fasonYoluOku(db, isOzeti.uretimEmriId, Number(s.fasonIsi.isEmriId)) : null;
       const karantinasiz = yol?.malKabul === 'adet-hasar';
-      const konumId = s.konumId !== undefined ? Number(s.konumId) : karantinasiz ? kabul : await sorgular.ilkKarantinaKonumu(db);
+      const konumId = s.konumId !== undefined ? Number(s.konumId) : karantinasiz ? kabul! : await sorgular.ilkKarantinaKonumu(db);
       if (konumId === null) throw dogrulama(karantinaYokIletisi(await karantinaEksigiNedeni(db), 'fason'), `${alan}.konumId`);
       const konum = await aktifKonum(db, konumId, `${alan}.konumId`);
       const konumEngeli = karantinasiz ? malKabulKonumuEngeli(konum.tur) : fasonDonusKonumuEngeli(konum.tur);
@@ -115,7 +117,7 @@ async function malKabulSatirlariniYaz(
     if (hata) throw dogrulama(hata, `${alan}.parti`);
     // 1246 (1247 d, 1251), 4477: kartı GKK isteyen satın alma ve "diğer" lotu karantinaya karar bekliyor girer; kararı giriş kontrolü verir.
     const gkk = gkkIsteyenGirisTuru(tur) && satirTuru.tur === 'stok' && (await gkkGerekenKartlar(db, [malzemeId])).has(malzemeId);
-    const konumId = s.konumId !== undefined ? Number(s.konumId) : gkk ? await sorgular.ilkKarantinaKonumu(db) : kabul;
+    const konumId = s.konumId !== undefined ? Number(s.konumId) : gkk ? await sorgular.ilkKarantinaKonumu(db) : kabul!;
     if (konumId === null) throw dogrulama(karantinaYokIletisi(await karantinaEksigiNedeni(db), 'gkk'), `${alan}.konumId`);
     const konum = await aktifKonum(db, konumId, `${alan}.konumId`);
     const gkkEngeli = gkk ? gkkGirisKonumuEngeli(konum.tur) : malKabulKonumuEngeli(konum.tur);
@@ -416,8 +418,7 @@ export async function girisKontroluSatirlari(db: Db, idler: readonly number[] | 
     miktar: bindenMetin(binde(x.miktar)), bekleyen: bindenMetin(binde(x.bekleyen)),
   }));
 }
-// Kabul edilen giriş kontrolü lotunun gideceği konum: mal kabul alanı.
-export const malKabulKonumu = (db: Db): Promise<number> => varsayilanKonum(db, 'KABUL');
+// Kabul edilen giriş kontrolü lotunun gideceği konum: mal kabul alanı (yoksa haritasız KABUL, kabulKonumu).
 
 // 1252: giriş kontrolünün stok yansıması. Karantinadaki `kaynak` kalitesinden `miktar` kadarı: serbest ya da şartlıysa mal kabul alanına
 // taşınır ve kalitesi çevrilir; redse karantinada red olur; iadeyse (yalnız red kaynaktan, 1253 a) tedarikçiye iade çıkışıdır. Miktar
@@ -448,7 +449,7 @@ export async function girisKontroluUygula(db: Db, kisiId: number, g: {
     if (kalan > 0n) throw gecersiz('Hatalı miktar karantinadaki bakiyeyi aşıyor.');
     return idler;
   }
-  const tasinan = await karantinadanBirak(db, kisiId, { partiId: g.partiId, hedefKonumId: await malKabulKonumu(db), aciklama: g.aciklama, miktar: g.miktar, kaliteDurumu: g.kaynak });
+  const tasinan = await karantinadanBirak(db, kisiId, { partiId: g.partiId, hedefKonumId: await kabulKonumu(db), aciklama: g.aciklama, miktar: g.miktar, kaliteDurumu: g.kaynak });
   const satirlar = new Map<string, { konumId: number; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: bigint }>();
   for (const t of tasinan) {
     const k = `${t.hedefKonumId}:${t.statuId ?? ''}`;

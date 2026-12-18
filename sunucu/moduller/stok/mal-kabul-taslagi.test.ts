@@ -12,6 +12,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 3087 a, 3091 a: yarım kalan mal kabul kişinin hesabında taslak olarak durur. Yalnız sahibi görür; iki cihaz sürümle ayrılır;
 // teslimde form isterse taslak aynı işlemde silinir. Veriler uydurmadır.
@@ -77,6 +78,7 @@ describe('stok: mal kabul taslağı (gerçek PostgreSQL)', () => {
     const g2 = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'depo2', parola: PAROLA } });
     assert.equal(g2.statusCode, 200);
     cerezler.set('depo2', String(g2.headers['set-cookie']).split(';')[0] ?? '');
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { await ortam?.kaldir(); });
 

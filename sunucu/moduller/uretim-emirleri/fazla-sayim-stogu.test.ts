@@ -12,6 +12,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { PLANLAMA_ANAHTARI } from '../plan/disari.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 4514 b: "Stoğa girişi sınırlar" ayarı. Gerçek uygulama: rota (OP10 hammaddeli, OP20 son adım), terminal kaydı (Arkon), stok.
 // Sayım adımda tam kalır; stoğa yalnız adıma gelen kadarı yansır. Uyarır (varsayılan) bugünkü davranıştır.
@@ -66,6 +67,7 @@ describe('4514 fazla sayımın stoğa girişi (gerçek PostgreSQL)', () => {
     ortam = await testVeritabaniKur('fazla_sayim_stogu');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'ORN Yonetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
+    await malKabulAlaniCiz(ortam.vt);
     for (const [ad, rol] of [['planlama', 'planlama_proje'], ['mudur', 'mudur'], ['kalite', 'kalite'], ['depo', 'depo'], ['operator', 'operator']] as const) await rolluKisi(ad, rol);
     const kartAc = async (kimlik: string, tur: 'hammadde' | 'mamul', kod: string, ops?: unknown[]): Promise<number> => {
       const govde = (durum: string, surum: number | null) => ({

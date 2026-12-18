@@ -14,6 +14,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { PLANLAMA_ANAHTARI } from './disari.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 export const PAROLA = 'dogru-parola-1';
 
@@ -245,6 +246,7 @@ export function planTestOrtami() {
       },
     });
     ortakHammadde = await hammaddeAc();
+    await malKabulAlaniCiz(ortam.vt);
   });
 
   after(async () => { await ortam?.kaldir(); });

@@ -14,6 +14,7 @@ import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirAcildiYansit, emirIptalYansit, hurdaSayimiYansit, logoIcinMalzemeFisleri, malzemeFisiDegisiklikleri, malzemeFisiLogoCozucusu } from './disari.ts';
 import type { LogoDurumuSorusu } from './disari.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -90,6 +91,7 @@ describe('stok malzeme fişleri (gerçek PostgreSQL)', () => {
     });
     await o().sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) SELECT id, 'sayfa.stok' FROM rol WHERE kod = 'kalite' ON CONFLICT DO NOTHING");
     await giris('kalite');
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
 

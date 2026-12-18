@@ -12,6 +12,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 2905: Malzemeler tablosunun dört yeni alanı (kategori adı, kart durumu, varsayılan konum, son hareket) ve yeni sıralamalar.
 // Alan yoksa null'dır; sıfır ya da uydurma değer yazılmaz.
@@ -61,6 +62,7 @@ describe('stok malzeme tablosu (gerçek PostgreSQL)', () => {
     const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'depo', parola: PAROLA } });
     assert.equal(g.statusCode, 200);
     cerez = String(g.headers['set-cookie']).split(';')[0] ?? '';
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { await ortam?.kaldir(); });
 

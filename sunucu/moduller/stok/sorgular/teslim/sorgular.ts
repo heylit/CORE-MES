@@ -76,11 +76,17 @@ export const adiGecenKonumlar = (db: Db, sozcuk: string): Promise<{ id: number; 
 // Teslim hedefi olabilen depo konumları: rafsız depo alanları (kabul, depo zemini); raf gözüne yerleştirme depo işidir.
 export const teslimDepoKonumlari = (db: Db): Promise<{ id: number; kod: string; ad: string | null }[]> =>
   db.sorgu("SELECT id, kod, ad FROM stok_konum WHERE aktif AND tur IN ('kabul', 'depo_zemini') ORDER BY kod");
-// Depo dışından bırakılan malın düştüğü yer (Soru 133): ilk etkin mal kabul alanı.
+// 4604 D4: mal kabul alanı Fabrika Haritası'ndaki kabul alanının konumudur (KABUL bağlıysa o, değilse en eski alanınki).
+export const haritaKabulKonumu = async (db: Db): Promise<number | null> =>
+  (await db.tek<{ id: number }>(`SELECT id FROM stok_konum WHERE aktif AND tur = 'kabul' AND atolye_alan_id IS NOT NULL
+     ORDER BY (kod = 'KABUL') DESC, atolye_alan_id, id LIMIT 1`))?.id ?? null;
+// Depo dışından bırakılan malın düştüğü yer (Soru 133) ve mal kabul dışı yedek akışlar: önce haritadaki kabul alanı, yoksa KABUL.
 export const ilkKabulKonumu = async (db: Db): Promise<number | null> =>
-  (await db.tek<{ id: number }>("SELECT id FROM stok_konum WHERE aktif AND tur = 'kabul' ORDER BY kod, id LIMIT 1"))?.id ?? null;
+  (await db.tek<{ id: number }>(`SELECT id FROM stok_konum WHERE aktif AND tur = 'kabul'
+     ORDER BY (atolye_alan_id IS NULL), (kod = 'KABUL') DESC, atolye_alan_id, kod, id LIMIT 1`))?.id ?? null;
+// 4604 D4: haritadaki karantina alanının konumu önce; elle açılmış karantina konumu yedektir.
 export const ilkKarantinaKonumu = async (db: Db): Promise<number | null> =>
-  (await db.tek<{ id: number }>("SELECT id FROM stok_konum WHERE aktif AND tur = 'karantina' ORDER BY kod, id LIMIT 1"))?.id ?? null;
+  (await db.tek<{ id: number }>("SELECT id FROM stok_konum WHERE aktif AND tur = 'karantina' ORDER BY (atolye_alan_id IS NULL), kod, id LIMIT 1"))?.id ?? null;
 // Yolda süresi dolan, okutarak alınmamış teslimler; çoklu çalışan iş aynı satırı iki kez iptal etmesin diye kilitli ve atlamalı.
 export const suresiDolanTeslimler = (db: Db, dakika: number): Promise<TeslimHam[]> =>
   db.sorgu(`${TESLIM_SECIMI} WHERE t.durum = 'yolda' AND NOT t.okutarak AND t.gonderim + $1 * interval '1 minute' < now()
