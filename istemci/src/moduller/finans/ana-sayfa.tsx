@@ -7,6 +7,8 @@ import type { AnaSayfaKarti } from '../../ortak/rota/ana-sayfa.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 
+export { anaSayfaKaynaklari } from './pano-kaynaklari.tsx';
+
 // Bütün finans kartları tek ucu okur; sorgu anahtarı ortak olduğundan istek bir kez gider.
 function useOzet() {
   return useQuery({ queryKey: ['finans', 'ozet'], queryFn: () => api.get<FinansOzetiCevabi>('/finans/ozet') });
