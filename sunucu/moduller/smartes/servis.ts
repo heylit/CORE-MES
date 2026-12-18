@@ -3113,7 +3113,6 @@ async function alinanBaglariniDenetle(db: Db): Promise<void> {
   await s.alimEksikleriYaz(db, eksikler);
 }
 
-// Kartın CORE'da SmartES'e gitmemiş açık emri (planlı ya da başlamış adımı, giden kaydı yok): SmartES grubu aynı işin ikinci emri olabilir.
 // 4598: çift sayım denetimi emir düzeyindedir. Kartın açık (planlı ya da başlamış adımı olan) CORE emri, SmartES kaynaklı değilse ve hiçbir
 // adımı (bitmiş adımları dahil) SmartES'e gönderilmemişse alımı durdurur. Bir adımı gönderilmiş emir SmartES'te kendi iş emirleriyle
 // temsil edilir (gönderilmeyen tesviye, muayene gibi adımlar onu "gitmemiş" yapmaz); başka SmartES iş emrini bloklamaz.
@@ -3126,7 +3125,9 @@ async function coreAcikEmirleri(db: Db, malzemeIdleri: ReadonlySet<number>): Pro
   const smartesten = await smartesKaynakliEmirler(db, [...emirler.keys()]);
   const adayIdleri = [...emirler.keys()].filter((id) => !smartesten.has(id));
   const butunAdimlar = await emirlerinIsEmriIdleri(db, adayIdleri);
-  const gidenler = new Set((await s.gidenSatirlari(db, [...butunAdimlar.values()].flat())).map((g) => g.isEmriId));
+  // Yalnız hatada kalmış, hiç başarıyla gitmemiş kayıt (özet yalnız başarıda yazılır) SmartES'te karşılığı olmayan adımdır: gitmiş sayılmaz.
+  const gidenler = new Set((await s.gidenSatirlari(db, [...butunAdimlar.values()].flat()))
+    .filter((g) => g.durum !== 'hata' || g.ozet !== null).map((g) => g.isEmriId));
   for (const id of adayIdleri) {
     if ((butunAdimlar.get(id) ?? []).some((a) => gidenler.has(a))) continue;
     const e = emirler.get(id)!;
