@@ -18,6 +18,7 @@ import type {
   AtolyeTaslaklariCevabi, BirimSecenekleriCevabi, MalzemeSecenekleriCevabi, PlanTaslaklariCevabi, Siparis, SiparisAyrintisi, SiparisListesiCevabi, SiparisDonusumCevabi, SiparisRevizyonlariCevabi, Teklif, TeklifAyrintiCevabi, TeklifAyrintisi,
   TeklifListesiCevabi,
   OdemeSecenekleriCevabi,
+  TeklifProjeSecenekleriCevabi,
 } from '#paylasilan/sozlesme/siparisler.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { tabloTercihleriniSifirla } from '../../ortak/veri/tablo-tercihi.ts';
@@ -3444,5 +3445,71 @@ describe('4423 D4 teklif formu düzeni', () => {
     for (const b of ['Tanım ya da malzeme kartı', 'Miktar', 'Birim', 'Yerlilik (%)']) expect(within(kalemler).getAllByText(b)).toHaveLength(1);
     expect(within(kalemler).queryByText('Satış birimi')).toBeNull();
     expect(screen.getByText('Kartsız kalem: siparişe dönüşmeden malzeme seçilir.')).toBeTruthy();
+  });
+});
+
+// 4612 a (D3b): siparişin projesi formda seçilir, kalem ayrı projeye alınır; ayrıntıda proje bağlantısı ve ayrı kalem projesi görünür.
+describe('4612 a: siparişte proje', () => {
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+  const P1 = { id: 31, kod: '26-ORN-001', ad: 'ORN set siparisi' };
+  const P2 = { id: 32, kod: '26-ORN-002', ad: 'ORN ayri is' };
+  const PROJELI = {
+    ...AYRINTI_TASLAK, proje: P1,
+    satirlar: [{ ...SATIR, proje: P1 }, { ...SATIR, id: 51, sira: 2, proje: P2 }],
+  } satisfies SiparisAyrintisi;
+  // Siparişin projesi listede, kalem projesi listede değil (kayıtlı seçim yine görünür).
+  const SECENEKLER = { projeler: [P1, { id: 33, kod: '26-ORN-003', ad: 'ORN diger is' }] } satisfies TeklifProjeSecenekleriCevabi;
+  const kur = (ayrinti: SiparisAyrintisi = PROJELI) => sunucuKur(FIYATCI, (yontem, yol) => {
+    if (yontem === 'GET' && yol === '/siparisler/5') return json(200, ayrinti);
+    if (yontem === 'GET' && yol === '/siparisler/teklifler/proje-secenekleri?firmaId=7') return json(200, SECENEKLER);
+    return yontem === 'POST' && yol === '/siparisler/5/guncelle' ? json(200, ayrinti) : undefined;
+  });
+
+  it('düzenlemede kayıtlı projeler seçili açılır; kalem ayrı yeni projeye alınır, ad gövdeyle gider', async () => {
+    const istekler = kur();
+    ac('/siparisler/5/duzenle');
+    await screen.findByText('Düzenle: SS-2026-0005');
+    const proje = screen.getByRole('combobox', { name: /^Proje(?! adı)/ }) as HTMLSelectElement;
+    await waitFor(() => expect(proje.value).toBe('31'));
+    const kalem2 = screen.getByLabelText(/^Kalem 2 proje/) as HTMLSelectElement;
+    expect(kalem2.value).toBe('32');
+    expect(within(kalem2).getAllByRole('option').map((o) => o.textContent)).toEqual(['Siparişin projesi', 'Ayrı yeni proje', '26-ORN-001 · ORN set siparisi', '26-ORN-003 · ORN diger is', '26-ORN-002 · ORN ayri is']);
+    fireEvent.change(screen.getByLabelText(/^Kalem 1 proje/), { target: { value: 'yeni' } });
+    fireEvent.change(screen.getByLabelText(/^Proje adı/), { target: { value: 'ORN yeni ad' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+    const govde = yazmalar(istekler)[0]?.govde as { projeId?: number; projeAdi?: string; satirlar: Record<string, unknown>[] };
+    expect([govde.projeId, govde.projeAdi]).toEqual([31, 'ORN yeni ad']);
+    expect(govde.satirlar[0]).toMatchObject({ ayriProje: true });
+    expect(govde.satirlar[0]).not.toHaveProperty('projeId');
+    expect(govde.satirlar[1]).toMatchObject({ projeId: 32 });
+  });
+
+  it('emre bağlı kalemin projesi seçilemez; seçilmeyen kalem projesi gövdede gitmez', async () => {
+    const istekler = kur({ ...PROJELI, satirlar: [{ ...SATIR, proje: P1, emreBagli: true }] });
+    ac('/siparisler/5/duzenle');
+    await screen.findByText('Düzenle: SS-2026-0005');
+    const kalem = screen.getByLabelText(/^Kalem 1 proje/) as HTMLSelectElement;
+    expect(kalem.disabled).toBe(true);
+    expect(screen.getByText('Üretim emrine bağlı; proje değişmez.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+    const govde = yazmalar(istekler)[0]?.govde as { satirlar: Record<string, unknown>[] };
+    expect(govde.satirlar[0]).not.toHaveProperty('projeId');
+    expect(govde.satirlar[0]).not.toHaveProperty('ayriProje');
+  });
+
+  it('ayrıntıda proje bağlantısı ve ayrı kalemin projesi görünür; hepsi aynı projedeyse Proje sütunu yok', async () => {
+    kur();
+    ac('/siparisler/5');
+    const baglanti = await screen.findByRole('link', { name: '26-ORN-001 · ORN set siparisi' });
+    expect(baglanti.getAttribute('href')).toBe('/projeler/31');
+    expect(screen.getByRole('columnheader', { name: 'Proje' })).toBeTruthy();
+    expect(screen.getByText('26-ORN-002')).toBeTruthy();
+    cleanup();
+    kur({ ...PROJELI, satirlar: [{ ...SATIR, proje: P1 }] });
+    ac('/siparisler/5');
+    await screen.findByRole('link', { name: '26-ORN-001 · ORN set siparisi' });
+    expect(screen.queryByRole('columnheader', { name: 'Proje' })).toBeNull();
   });
 });

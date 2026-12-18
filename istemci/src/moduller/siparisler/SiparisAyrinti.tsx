@@ -4,7 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import type { SiparisAyrintisi, SiparisSatiri } from '#paylasilan/sozlesme/siparisler.ts';
 import { EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import {
-  AsamaSeridi, BilgiListesi, LogoBagi, CokSatir, Dugme, DurumKutusu, Kart, KilitliDeger, KilitliSutunNotu, KlasorBaglantisi, OnayPenceresi, Rozet, SayfaBasligi as TamBaslik, Sekmeler, Tablo, YETKI_ADI,
+  AsamaSeridi, BilgiListesi, GitBaglantisi, LogoBagi, CokSatir, Dugme, DurumKutusu, Kart, KilitliDeger, KilitliSutunNotu, KlasorBaglantisi, OnayPenceresi, Rozet, SayfaBasligi as TamBaslik, Sekmeler, Tablo, YETKI_ADI,
   useBildirim, type MenuOgesi, type Sekme, type Sutun, LogoRozeti, useLogoRozetleri,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
@@ -138,6 +138,7 @@ export function SiparisAyrinti() {
   const acik = s.durum === 'taslak' || s.durum === 'onayli';
   const kalan = acik ? kalanGun(s.termin) : null;
 
+  const ayriProjeli = s.satirlar.some((m) => (m.proje?.id ?? null) !== (s.proje?.id ?? null));
   const tumSutunlar: Sutun<SiparisSatiri>[] = [
     // 224: emir açılırken satır bu numarayla seçilir.
     { anahtar: 'sira', baslik: 'No', mono: true, kirilmaz: true, hucre: (m) => m.sira },
@@ -194,6 +195,8 @@ export function SiparisAyrinti() {
         ? EMIR_TURU_ADLARI.seri
         : <span className="tc-sp-parti-cipleri">{m.partiler.map((p) => <Rozet key={p.id} ton="bilgi" gorunum="cizgi">{`${miktarMetni(p.adet)} ${EMIR_TURU_ADLARI[p.emirTuru]}`}</Rozet>)}</span>),
     },
+    // 4612 a: kalem siparişin projesinden ayrı projedeyse sütun görünür.
+    ...(ayriProjeli ? [{ anahtar: 'proje', baslik: 'Proje', kirilmaz: true, hucre: (m: SiparisSatiri) => <span className="mono">{m.proje?.kod ?? '—'}</span> }] : []),
     { anahtar: 'tutar', baslik: 'Tutar', hizala: 'sag', kirilmaz: true, hucre: (m) => paraMetni(m.tutar, s.paraBirimi) },
   ];
   const sutunlar = fiyatGorur ? tumSutunlar : tumSutunlar.filter((k) => k.anahtar !== 'fiyat' && k.anahtar !== 'tutar');
@@ -321,6 +324,7 @@ export function SiparisAyrinti() {
         <BilgiListesi satirlar={[
           ['Firma', firma],
           ['Müşteri sipariş no', s.musteriSiparisNo === null ? null : <span key="m" className="mono">{s.musteriSiparisNo}</span>],
+          ['Proje', s.proje === null || s.proje === undefined ? null : <GitBaglantisi key="proje" to={`/projeler/${String(s.proje.id)}`}>{`${s.proje.kod} · ${s.proje.ad}`}</GitBaglantisi>],
           ['Sipariş tarihi', tarihMetni(s.siparisTarihi)],
           ['Termin', <span key="t">{tarihMetni(s.termin)}{kalan && <span className={kalan.gecikti ? 'tc-sp-gecikme' : 'tc-sp-soluk'}> · {kalan.metin}</span>}</span>],
         ]} />
