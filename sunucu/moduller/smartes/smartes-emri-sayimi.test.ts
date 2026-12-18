@@ -171,15 +171,20 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
   test('4619: senkron açılışından sonra, sayım aktarımının ilk okumasından önce başlamış kayıt tabanı yazılmış adımda yazılır; tabanı yazılmamış adımda yazılmaz', async () => {
     const tabanli = await kur(['ORNOP10']);
     const tabansiz = await kur(['ORNOP10']);
+    // Taban açılıştakinden başka değerle yazılmış adım (beklenmez): bugünkü sınır kalır.
+    const farkli = await kur(['ORNOP10']);
     await sahip().sorgu('UPDATE smartes_is_emri SET taban_yazilan = taban_uretilen WHERE adim_id = $1', [tabanli.adimlar[0]]);
+    await sahip().sorgu('UPDATE smartes_is_emri SET taban_yazilan = coalesce(taban_uretilen, 0) + 1 WHERE adim_id = $1', [farkli.adimlar[0]]);
     await vt().sorgu("UPDATE smartes_sayim_aktarimi SET acilis = '2026-11-02T05:00:00Z'");
     try {
       await baslat(tabanli);
       await baslat(tabansiz);
+      await baslat(farkli);
       const arada = { START_DATETIME: '2026-11-02T04:00:00' };
-      await oku([satir(tabanli, 9619, 7, arada), satir(tabansiz, 9620, 5, arada)]);
+      await oku([satir(tabanli, 9619, 7, arada), satir(tabansiz, 9620, 5, arada), satir(farkli, 9621, 4, arada)]);
       assert.deepEqual((await sayimlar(tabanli.emirId)).map((x) => x.adet), [7]);
       assert.deepEqual(await sayimlar(tabansiz.emirId), []);
+      assert.deepEqual(await sayimlar(farkli.emirId), [], 'taban açılıştakiyle aynı değilse sınır senkron açılışı olmaz');
       // Süren kayıt artınca yalnız fark eklenir.
       await oku([satir(tabanli, 9619, 19, arada)]);
       assert.deepEqual((await sayimlar(tabanli.emirId)).map((x) => x.adet), [7, 12]);
@@ -254,7 +259,9 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
       await tur();
       assert.equal(await toplam(k), 5);
       assert.match((await neden(k)) ?? '', /Geçmiş sayım okunamadı .*ORN zaman aşımı/);
-      for (let i = 0; i < 6; i++) await tur();
+      await tur();
+      assert.equal(await neden(k), 'Geçmiş sayım okunuyor', 'başarılı pencere eski hatayı siler');
+      for (let i = 0; i < 5; i++) await tur();
       assert.equal(await toplam(k), 30);
       assert.equal(await neden(k), 'Sayım farkı: 10 adet (SmartES 40, CORE 30)');
     });
@@ -275,12 +282,53 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
       assert.ok((await hareketler(96221)) > 0, 'olağan okuma (geçmiş değil) hareketi alır');
     });
 
+    test('okuma bitmeden emri kapanan grup okunmaz; nedeni "tamamlanmadı"', async () => {
+      const k = await gecmisKur(20, 2);
+      servis([kayit(k, 96231, 1, 8)]);
+      await sahip().sorgu(`DO $$ BEGIN PERFORM set_config('tmiv2.smartes_yazar', 'evet', true);
+        UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = ${String(k.emirId)}; END $$`);
+      await tur();
+      assert.equal(pencereler(k.nolar[0]!).length, 0, 'kapalı emre okuma yok');
+      assert.equal(await toplam(k), 2);
+      assert.equal(await neden(k), 'Geçmiş sayım tamamlanmadı: emir okuma bitmeden kapandı');
+    });
+
+    test('geçmiş okuma yalnız o iş emri no\'sunun kaydını yazar: başka emrin (tabansız, okuması yok) kaydı ona da yazılmaz', async () => {
+      const k = await gecmisKur(10, 0);
+      const baska = await kur(['ORNOP10']);
+      await baslat(baska);
+      // Sahte servis süzgeci uygulamıyor gibi: her pencerede başka emrin kaydı da gelir.
+      sahte.isleyiciler.set('WorkOrdersStatusList', (p) => (p.WorkorderNo === '' || p.WorkorderNo === undefined ? tablo([])
+        : tablo([kayit(k, 96241, 1, 10), kayit(baska, 96242, 1, 6)].filter((x) => x.START_DATETIME! >= p.StartDatetime! && x.START_DATETIME! < p.EndDatetime!))));
+      for (let i = 0; i < 4; i++) await tur();
+      assert.equal(await toplam(k), 10);
+      assert.deepEqual(await sayimlar(baska.emirId), [], 'başka no\'lu kayıt geçmiş okumadan yazılmaz');
+    });
+
+    test('tur bütçesi: turda en çok 6 pencere, emir başına 2; geride kalan emir sonraki turda önce okunur', async () => {
+      simdi = Math.max(simdi, acilis + 100 * SAAT);
+      const emirler = [await gecmisKur(1, 0), await gecmisKur(1, 0), await gecmisKur(1, 0), await gecmisKur(1, 0)];
+      servis([]);
+      const nolar = emirler.map((k) => k.nolar[0]!).sort((x, y) => x.localeCompare(y));
+      const cagri = () => sahte.cagrilar.filter((c) => c.metot === 'WorkOrdersStatusList' && c.parametreler.WorkorderNo !== '' && c.parametreler.WorkorderNo !== undefined).length;
+      const sayi = () => nolar.map((no) => pencereler(no).length);
+      let once = cagri();
+      await tur();
+      assert.equal(cagri() - once, 6, 'turda 6 pencere');
+      assert.deepEqual(sayi(), [2, 2, 2, 0]);
+      once = cagri();
+      await tur();
+      assert.equal(cagri() - once, 6);
+      assert.deepEqual(sayi(), [4, 4, 2, 2], 'hiç okunmamış emir önce, sonra en az ilerlemiş');
+    });
+
     test('tabanı yazılmamış adım (başlamış adıma elle bağ) geçmiş okumaya girmez', async () => {
       const k = await kur(['ORNOP10']);
       servis([kayit(k, 96211, 1, 4)]);
       await tur();
       assert.equal(pencereler(k.nolar[0]!).length, 0);
       assert.deepEqual(await sayimlar(k.emirId), []);
+      assert.equal(await neden(k), null, 'tabansız adımda geçmiş sayım nedeni yok');
       // Göç kısıtı: boş hata metni yazılmaz; dolu metin yazılır.
       await assert.rejects(sahip().sorgu("UPDATE smartes_is_emri SET gecmis_sayim_hata = '' WHERE adim_id = $1", [k.adimlar[0]]), /smartes_is_emri_gecmis_sayim_hata/);
       await sahip().sorgu("UPDATE smartes_is_emri SET gecmis_sayim_hata = 'ORN' WHERE adim_id = $1", [k.adimlar[0]]);
