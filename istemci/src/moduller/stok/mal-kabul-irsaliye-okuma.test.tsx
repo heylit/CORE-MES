@@ -67,7 +67,7 @@ describe('Mal kabulde okunan irsaliye bilgileri (3063 dilim 3)', () => {
     bitir(okunan({ siparisNo: 'ORN-SAS-0815' }));
     const kutu = await screen.findByRole('region', { name: 'Okunan bilgiler' });
     fireEvent.click(within(kutu).getByRole('button', { name: 'Siparişlerde ara' }));
-    await waitFor(() => expect((screen.getByLabelText('Açık siparişlerde ara') as HTMLInputElement).value).toBe('ORN-SAS-0815'));
+    await waitFor(() => expect((screen.getByLabelText('Sipariş ya da malzeme ara') as HTMLInputElement).value).toBe('ORN-SAS-0815'));
     cleanup();
     okumalar.clear();
     kur();

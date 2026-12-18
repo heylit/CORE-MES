@@ -23,7 +23,7 @@ test('telefonda kalem kalem sayılır, fazla teslim uyarılır, sonuç sunucudan
   await ac('/stok/mal-kabul');
   const genislik = page.viewportSize()?.width ?? 0;
   const baslat = page.getByRole('button', { name: 'Kalem kalem say ve kabul et' });
-  const secimler = page.getByRole('button', { name: 'Seç', exact: true });
+  const secimler = page.getByRole('button', { name: 'Ekle', exact: true });
   await expect(secimler.first()).toBeVisible();
   if (genislik >= 768) {
     await secimler.first().click();
@@ -31,8 +31,10 @@ test('telefonda kalem kalem sayılır, fazla teslim uyarılır, sonuç sunucudan
     expect(ag.hatalar).toEqual([]);
     return;
   }
+  // 4601: eklenen kalemden sonra liste kapanır; ikinci kalem aramayla bulunur.
   await secimler.nth(0).click();
-  await secimler.nth(1).click();
+  await page.getByLabel('Sipariş ya da malzeme ara').fill('ORN kalem B');
+  await secimler.first().click();
   await baslat.click();
   const akis = page.getByRole('dialog', { name: 'Kalem kalem mal kabul' });
   const sonraki = akis.getByRole('button', { name: 'Sonraki' });
@@ -71,7 +73,7 @@ test('telefonda çıkışta girdiler silinsin mi sorulur', async ({ page, ac }) 
   test.skip((page.viewportSize()?.width ?? 0) >= 768, 'akış yalnız telefonda');
   await page.route('**/api/stok/acik-siparis-satirlari', (r) => r.fulfill({ json: { satirlar: [satir(9001, 'ORN kalem A', '10')] } }));
   await ac('/stok/mal-kabul');
-  await page.getByRole('button', { name: 'Seç', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Ekle', exact: true }).first().click();
   await page.getByRole('button', { name: 'Kalem kalem say ve kabul et' }).click();
   const akis = page.getByRole('dialog', { name: 'Kalem kalem mal kabul' });
   await akis.getByRole('button', { name: '4', exact: true }).click();

@@ -1178,3 +1178,28 @@ div.tc-stok-akis:has(> .tc-stok-hedef-karolari) { grid-template-columns: minmax(
 .tc-stok-sepette-sade > span { flex: 1 1 0; }
 .tc-stok-sepette-sade > .tc-dugme { min-block-size: var(--dokunma); }
 .tc-stok-hedef-listesi > .tc-stok-bolum-bas { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: var(--b-2); }
+/* 4601: mal kabul hızlı form; arama kutusu ve kısa sipariş listesi, siparişten gelen kalem tek satır. */
+.tc-stok-mk-arama { display: grid; gap: var(--b-2); min-width: 0; }
+.tc-stok-mk-form .tc-stok-satir.tc-stok-mk-sade { padding-block: var(--b-2); }
+.tc-stok-mk-malzeme { display: flex; align-items: center; gap: var(--b-2); min-width: 0; }
+.tc-stok-mk-malzeme .tc-stok-tam { grid-column: auto; flex: none; }
+.tc-stok-mk-malzeme-yazi { display: grid; gap: var(--b-1); min-width: 0; flex: 1; }
+.tc-stok-mk-malzeme-yazi strong { overflow-wrap: anywhere; }
+.tc-stok-mk-malzeme-yazi > span { color: var(--muted); font-size: var(--yazi-xs); overflow-wrap: anywhere; }
+.tc-stok-mk-malzeme-yazi .tc-stok-kalan { display: inline; }
+.tc-stok-mk-sade .tc-stok-mk-ana { grid-template-columns: minmax(0, 2fr) minmax(6rem, 1fr) minmax(9rem, 1.2fr) auto; }
+.tc-stok-mk-sade .tc-stok-mk-malzeme { grid-column: auto; }
+.tc-stok-mk-sil { align-self: center; }
+@media (max-width: 40rem) {
+  .tc-stok-mk-sade .tc-stok-mk-ana { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; grid-template-areas: "m m s" "q k k"; }
+  .tc-stok-mk-sade .tc-stok-mk-malzeme { grid-area: m; }
+  .tc-stok-mk-sade .tc-stok-mk-ana > :nth-child(2) { grid-area: q; }
+  .tc-stok-mk-sade .tc-stok-mk-konum { grid-area: k; }
+  .tc-stok-mk-sil { grid-area: s; align-self: start; }
+}
+@media (max-width: 22rem) {
+  .tc-stok-mk-sade .tc-stok-mk-ana { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "m s" "q q" "k k"; }
+}
+.tc-stok-mk-sonuc { display: grid; gap: var(--b-1); min-width: 0; }
+.tc-stok-mk-sonuc-alt { color: var(--muted); font-size: var(--yazi-xs); }
+.tc-stok-mk-arama td[data-baslik="Sipariş"], .tc-stok-mk-arama td[data-baslik="Kalan"] { white-space: nowrap; }
