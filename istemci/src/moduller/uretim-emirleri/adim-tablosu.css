@@ -1,6 +1,6 @@
 /* Adımlar ve hazırlık tablosu (3581): her adım tek satır; ayrıntı satırın altında açılır. Kırılma kabın genişliğine göredir (kap sorgusu):
    emir sayfası geniş, Reçete ve Rota paneli dar çizer. Genişte sekiz sütun; ≤ 1060: makine ve başlangıç adın altına, SmartES durum rozetine iner;
-   ≤ 640: her adım üç kısa satırlık kart (OP ve ad; durum ve düğmeler; hazırlık). Yana kayma yok. */
+   ≤ 640: her adım üç kısa satırlık kart (OP ve ad; durum ve düğmeler; hazırlık). Sığmayan genişte tablo yana kayar. */
 .tc-at { display: grid; gap: var(--b-3); min-width: 0; }
 .tc-at-ust { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2) var(--b-3); }
 .tc-at-sayaclar { flex: 1 1 auto; min-width: 0; list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin: 0; padding: 0; }
@@ -19,13 +19,15 @@
 .tc-at-genel-madde small { color: var(--muted); font-size: var(--yazi-xs); }
 .tc-at-genel-sag { margin-left: auto; }
 
-.tc-at-kap { container: tc-at / inline-size; min-width: 0; border: thin solid var(--edge); border-radius: var(--yari-2); overflow: hidden; }
+/* Sütunlar kaba sığmazsa tablo kesilmez, yana kayar. */
+.tc-at-kap { container: tc-at / inline-size; min-width: 0; border: thin solid var(--edge); border-radius: var(--yari-2); overflow-x: auto; overscroll-behavior-x: contain; }
 .tc-at-tablo { width: 100%; border-collapse: collapse; table-layout: auto; }
 .tc-at-tablo th[scope='col'] { white-space: nowrap; padding: var(--b-2) var(--b-3); text-align: left; font-size: var(--yazi-xs); font-weight: 700; letter-spacing: var(--harf-aralik-06); text-transform: uppercase; color: var(--muted); background: var(--panel2); }
 .tc-at-tablo td, .tc-at-tablo th[scope='row'] { padding: var(--b-2) var(--b-3); vertical-align: middle; text-align: left; font-weight: 400; border-top: thin solid var(--edge); min-width: 0; }
 .tc-at-op .tc-emir-kod { font-family: var(--font-mono); font-size: var(--yazi-m); white-space: nowrap; }
 .tc-at-adim { font-weight: 600; }
 .tc-at-tablo td.tc-at-adim { min-inline-size: calc(var(--b-6) * 4); }
+.tc-at-tablo td.tc-at-hazirlik { min-inline-size: calc(var(--b-6) * 4); }
 .tc-at-adim > * { margin-right: var(--b-2); }
 .tc-at-adim-ad { display: block; overflow-wrap: anywhere; }
 .tc-at-yer { color: var(--muted); font-size: var(--yazi-s); overflow-wrap: anywhere; }
@@ -127,7 +129,7 @@
   /* Ad tam satırı alır (dar adım adı harf harf kırılmaz), durum tam satırdır (rozet kırılmaz); düğmeler hazırlık sayısının
      yanına iner, eksik çipleri altta tam satırdadır. */
   .tc-at-satir .tc-at-adim { grid-column: 2 / -1; grid-row: 1; }
-  .tc-at-tablo .tc-at-satir td.tc-at-adim { min-inline-size: 0; }
+  .tc-at-tablo .tc-at-satir :is(td.tc-at-adim, td.tc-at-hazirlik) { min-inline-size: 0; }
   .tc-at-satir .tc-at-durum { grid-column: 1 / -1; grid-row: 2; white-space: normal; }
   .tc-at-satir .tc-at-hazirlik { grid-column: 1 / 3; grid-row: 3; min-width: 0; align-self: center; }
   .tc-at-satir .tc-at-yuva { grid-column: 3; grid-row: 3; width: auto; align-self: center; }
