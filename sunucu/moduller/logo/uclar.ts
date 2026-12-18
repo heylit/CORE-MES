@@ -25,6 +25,8 @@ import { logoAynaAlCevabi, logoAynaAlGovdesi, logoAynaAlParametresi, logoAynaIce
 import { aynaListesi, coreaAl, elleTurIste, gecmisIcerikleriOku, otomatikAlmaCevabi } from './otomatik-alma/servis.ts';
 import { logoBagKaldirGovdesi, logoBelgeBagCevabi, logoBelgeBaglaGovdesi, type LogoBaglanabilirTur } from '#paylasilan/sozlesme/logo.ts';
 import { projeLogoDurumu } from './proje.ts';
+import { logoProjeAynasi } from './proje-aynasi.ts';
+import { logoProjeAynaCevabi, logoProjeAynaSorgusu } from '#paylasilan/sozlesme/logo.ts';
 import { birimSetiCevabi, birimSetiEkleGovdesi, birimSetiParametresi, birimSetleriCevabi, logoGecisKomutuCevabi, logoHazirlikCevabi, logoKontrolCevabi } from '#paylasilan/sozlesme/logo.ts';
 import { logoBelgeAramaCevabi, logoBelgeAramaSorgusu, type LogoBelgeAramaTuru, logoHizmetAramaCevabi, logoMalzemeAramaCevabi, logoMalzemeAramaDurumuCevabi, logoMalzemeAramaSorgusu, logoMalzemeEkleCevabi, logoMalzemeEkleGovdesi } from '#paylasilan/sozlesme/logo.ts';
 import { logoSonAlisCevabi, logoSonAlisSorgusu } from '#paylasilan/sozlesme/logo.ts';
@@ -437,6 +439,15 @@ export const uclar = [
   }),
   // 4174 dilim 2 (karar a): Projeler > Logo'dan al; proje yazma yetkisiyle (yeni yetki yok). Önizleme yalnız okur; alma proje açar ve
   // bağlar, bağlama yalnız bağ yazar. Logo'ya yazılmaz.
+  // 4611: Projeler > "Logo'da eksik": Logo proje aynası CORE karşılığıyla (Logo'ya istek atmaz); projeyi görebilen görür, Al ayrı uçta (projeler.yaz).
+  uc({
+    yontem: 'GET',
+    yol: '/logo/proje-ayna',
+    yetki: { biri: ['sayfa.projeler', 'projeler.oku'] },
+    sorgu: logoProjeAynaSorgusu,
+    cevap: logoProjeAynaCevabi,
+    isle: ({ db, sorgu }) => logoProjeAynasi(db, sorgu),
+  }),
   uc({
     yontem: 'GET',
     yol: '/logo/proje-alma',

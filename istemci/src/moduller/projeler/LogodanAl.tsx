@@ -124,13 +124,14 @@ function Ayrinti({ k, sonuc, calisiyor, al, bagla }: {
 }
 
 // 4291: arama "Logo'da ara" penceresinde; bu parça sonucu, durumu ve satırın yanında "Al"/"Bağla"yı çizer.
-export function ProjeAlmaPaneli({ aranan }: { aranan: string }) {
+// 4611: secili verilince (Projeler > Logo'da eksik satırından) o Logo kaydının sekmesi ve ayrıntısı açık gelir.
+export function ProjeAlmaPaneli({ aranan, secili }: { aranan: string; secili?: number }) {
   const oturum = useOturum();
   const yazabilir = oturum.data?.islemler.includes('projeler.yaz') === true;
   const istemci = useQueryClient();
   const gonder = useGonderim();
   const [sekme, sekmeYaz] = useState<Durum>('alinabilir');
-  const [secilen, secilenYaz] = useState<number | null>(null);
+  const [secilen, secilenYaz] = useState<number | null>(secili ?? null);
   const [calisiyor, calisiyorYaz] = useState(false);
   const ayrintiYeri = useRef<HTMLDivElement>(null);
   // Telefonda ayrıntı listenin altında kalır; satıra dokununca görünür olsun.
@@ -146,7 +147,9 @@ export function ProjeAlmaPaneli({ aranan }: { aranan: string }) {
     refetchOnWindowFocus: false,
   });
 
-  useEffect(() => { secilenYaz(null); sonucYaz(null); }, [aranan]);
+  useEffect(() => { secilenYaz(secili ?? null); sonucYaz(null); }, [aranan, secili]);
+  const seciliDurum = sorgu.data?.durum === 'tamam' ? sorgu.data.kayitlar.find((k) => k.logoKayitNo === secili)?.durum : undefined;
+  useEffect(() => { if (seciliDurum !== undefined) sekmeYaz(seciliDurum); }, [seciliDurum]);
   if (oturum.data !== undefined && !yazabilir) {
     return <DurumKutusu durum="hata" mesaj="Logo'dan proje almak için proje yazma yetkisi gerekir." />;
   }

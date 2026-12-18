@@ -1,20 +1,35 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './ortak.ts';
 
-// 4174 dilim 2, 4291 (karar a): Projeler, tek "Logo'da ara" penceresinde alma. Logo okuması sahte cevapla denenir; ekran gerçek bileşendir. Kurallar: proje onaylı CORE
+// 4174 dilim 2, 4291 (karar a), 4611: Projeler > "Logo'da eksik" sekmesi (Logo projeleri ortak tabloda) ve satırdaki Al ile açılan alma
+// penceresi. Logo okuması sahte cevapla denenir; ekran gerçek bileşendir. Kurallar: proje onaylı CORE
 // siparişiyle açılır (taslak seçilemez), aynı kodlu CORE projesi yalnız bağlanır, eksiklide işlem yok; liste kaymaz, dokunma boyu korunur.
 test.use({ hesap: 'ornek.yonetici' });
 
-// 4291: arama ve alma listedeki tek "Logo'da ara" penceresinde.
-const penceredeAra = async (page: Page, ac: (yol: string) => Promise<void>, yol: string, metin: string): Promise<void> => {
-  await page.route('**/api/logo/belge-arama-durumu', (r) => r.fulfill({ json: { acik: true, neden: null } }));
-  await ac(yol);
-  await page.getByRole('button', { name: 'Logo\'da ara' }).click();
-  const p = page.getByRole('dialog');
-  await p.getByLabel('Aranan').fill(metin);
-  await p.getByRole('button', { name: 'Ara', exact: true }).click();
+const A = (o: Record<string, unknown>) => ({ logoKayitNo: 1, kod: 'ORN.PRJ31', ad: 'ORN Kalıp pimi hattı', aktif: true, logoDegisme: '2026-12-10T08:00:00.000Z', kume: 'eksik', core: null, bagla: null, ...o });
+const AYNA = {
+  // saat-serbest: sonOkuma yalnız rozet noktasının tonunu seçer, test tonu ölçmez
+  acik: true, sonOkuma: new Date().toISOString(), toplam: 4, sayfa: 1, sayfaBoyu: 25,
+  satirlar: [
+    A({}), A({ logoKayitNo: 4, kod: 'ORN-PRJ-27', ad: 'ORN Flanş seti' }),
+    A({ logoKayitNo: 3, kod: 'ORN.PRJ24', ad: 'ORN Mil grubu', kume: 'bagla', bagla: { projeId: 41, kod: 'ORN.PRJ24', ad: 'ORN Mil grubu' } }),
+    A({ logoKayitNo: 9, kod: 'ORN.PRJ09', ad: 'ORN Eski proje', aktif: false, kume: 'pasif' }),
+  ],
+  kumeler: [{ deger: '', sayi: 4 }, { deger: 'eksik', sayi: 2 }, { deger: 'bagla', sayi: 1 }, { deger: 'core', sayi: 0 }, { deger: 'pasif', sayi: 1 }],
 };
-const araDugmesi = (page: Page) => page.getByRole('dialog').getByRole('button', { name: 'Ara', exact: true });
+// 4611: "Logo'da ara" kalktı; alma penceresi Logo'da eksik sekmesindeki satırın Al düğmesiyle, o projeyle açılır.
+const penceredeAc = async (page: Page, ac: (yol: string) => Promise<void>, kod: string): Promise<void> => {
+  await page.route('**/api/logo/proje-ayna?*', (r) => r.fulfill({ json: AYNA }));
+  await ac('/projeler');
+  await page.getByRole('tab', { name: /Logo'da eksik/ }).click();
+  await expect(page.getByText('ORN Kalıp pimi hattı').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'ORN.PRJ09 CORE\'a al' }), 'Logo\'da pasif projede Al yok').toHaveCount(0);
+  await sayfaTasmaz(page);
+  await page.getByRole('button', { name: `${kod} CORE'a al` }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+};
+// Pencerede satırdaki Al düğmesi (arama kutusu artık tablonun kendisinde).
+const satirAlDugmesi = (page: Page) => page.getByRole('dialog').locator('.tc-pla-kayitlar').getByRole('button', { name: /^Al/ }).first();
 
 const K = (o: Record<string, unknown>) => ({
   logoKayitNo: 1, kod: 'ORN.PRJ31', ad: 'ORN Kalıp pimi hattı ve montaj fikstürleri 2027', cariKodu: 'ORN-ALICI-1234', durum: 'alinabilir', core: null, bagla: null, siparisler: [], eksikler: [], ...o,
@@ -56,7 +71,7 @@ test('Logo\'dan proje al: onaylı siparişle açılır, taslak seçilemez; aynı
   await page.route('**/api/logo/proje-alma?*', (r) => r.fulfill({ json: CEVAP }));
   await page.route('**/api/logo/proje-alma/al', (r) => { istekler.push({ yol: 'al', govde: r.request().postDataJSON() }); return r.fulfill({ json: { projeId: 57, kod: 'ORN.PRJ31' } }); });
   await page.route('**/api/logo/proje-alma/bagla', (r) => { istekler.push({ yol: 'bagla', govde: r.request().postDataJSON() }); return r.fulfill({ json: { projeId: 41, kod: 'ORN.PRJ24' } }); });
-  await penceredeAra(page, ac, '/projeler', 'ORN.PRJ');
+  await penceredeAc(page, ac, 'ORN.PRJ31');
 
   const sekmeler = page.getByRole('tablist', { name: 'Logo projeleri' });
   await expect(page.getByRole('radio', { name: /SS-2026-135/ })).toBeDisabled();
@@ -64,7 +79,7 @@ test('Logo\'dan proje al: onaylı siparişle açılır, taslak seçilemez; aynı
   await sayfaTasmaz(page);
   await listeKaymaz(page);
   await ayrintiTasmaz(page);
-  await dokunmaBoyu(page, araDugmesi(page), page.getByRole('button', { name: 'Projeyi aç ve bağla' }));
+  await dokunmaBoyu(page, satirAlDugmesi(page), page.getByRole('button', { name: 'Projeyi aç ve bağla' }));
 
   await page.getByRole('radio', { name: /SS-2026-137/ }).check();
   await page.getByRole('button', { name: 'Projeyi aç ve bağla' }).click();
