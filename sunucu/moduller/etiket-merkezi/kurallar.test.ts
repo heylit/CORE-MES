@@ -260,7 +260,7 @@ describe('etiket-merkezi kuralları', () => {
     const yazi = (deger: string) => ogeler.find((o) => o.tur === 'metin' && o.satirlar.join(' ') === deger);
     const no = yazi(ORNEK_DEGERLER.raf['kod']!);
     assert.ok(no?.tur === 'metin' && no.yaziMm >= 20 && no.y + no.yaziMm < kare.y, 'raf no büyük ve QR\'ın üstünde');
-    assert.ok(Math.abs(no.x + no.genislik / 2 - raf.genislik / 2) < 0.01, `raf no ortada (x ${no.x}, en ${no.genislik})`);
+    assert.ok(no.x > 2 && no.genislik < 96 && Math.abs(no.x + no.genislik / 2 - raf.genislik / 2) < 0.01, `raf no ortada (x ${no.x}, en ${no.genislik})`);
     const depo = yazi(ORNEK_DEGERLER.raf['depo']!);
     assert.ok(depo?.tur === 'metin' && depo.y < no.y, 'depo üstte');
     assert.ok(yazi(ORNEK_DEGERLER.raf['bolmeKatKisa']!), 'bölme × kat basılır');
