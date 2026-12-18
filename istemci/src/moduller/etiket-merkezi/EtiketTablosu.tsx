@@ -89,7 +89,7 @@ function BasPenceresi({ secimler, adet, kapat }: { secimler: KayitSecimi[]; adet
           <TurAdi tur={secim.tur} /> <Rozet ton="tamam">{secim.idler.length} kayıt seçili</Rozet> {KAYIT_NOTLARI[secim.tur]}
         </p>
       )}
-      {secim ? <KayitBaskisi key={secim.tur} kayit={secim} kayitCikar={cikar} adet={adet} /> : <DurumKutusu durum="bos" mesaj="Seçim kalmadı." />}
+      {secim ? <div className="tc-etk-bas-pencere"><KayitBaskisi key={secim.tur} kayit={secim} kayitCikar={cikar} adet={adet} /></div> : <DurumKutusu durum="bos" mesaj="Seçim kalmadı." />}
     </Pencere>
   );
 }
@@ -118,14 +118,15 @@ function FormdanSec({ ilk, kapat, sec }: { ilk: KayitTuru; kapat: () => void; se
 
 // 2916 a: bu cihazda türün tek dokunuşu (varsayılan yazıcısı) varsa satırdaki Bas pencere açmadan o yazıcıya basar; yoksa bas penceresi
 // açılır. Toplu basım her zaman pencereden geçer: yazıcı, ölçü ve adet basmadan önce görünür.
-// Süzgeç "Basıldı" der; satır sonucun kendisini gösterir: "Gönderildi" yazıcının kabul ettiğini, "İndirildi" dosyanın indiğini,
-// "Yazdırma açıldı" Windows penceresinin açıldığını söyler; hiçbiri etiketin çıktığını göstermez.
+// Rozet durumdur (Basıldı / Hata / Çıkmadı); "Gönderildi" dışındaki sonuç altında düz yazıyla durur: "İndirildi" dosyanın indiğini,
+// "Yazdırma açıldı" Windows penceresinin açıldığını söyler; hiçbiri etiketin çıktığını göstermez. Uzun rozet tabloyu karta çevirmesin diye yazı kırılır.
 function DurumHucresi({ s }: { s: Satir }) {
   const b = s.baski;
-  if (!b) return <Rozet ton={DURUM_TONU[s.durum]}>{DURUM_ADLARI[s.durum]}</Rozet>;
-  const d = dusumAdi(b);
-  if (d !== null) return <Rozet ton="hata">{d}</Rozet>;
-  return <span><Rozet ton={SONUC_TONLARI[b.sonuc]}>{SONUC_ADLARI[b.sonuc]}</Rozet>{b.hata ? <span className="tc-etk-not"> {b.hata}</span> : null}</span>;
+  const d = b ? dusumAdi(b) : null;
+  const rozet = <Rozet ton={b && d === null ? SONUC_TONLARI[b.sonuc] : DURUM_TONU[s.durum]}>{d ?? DURUM_ADLARI[s.durum]}</Rozet>;
+  if (!b || d !== null) return rozet;
+  const not = b.sonuc === 'hata' ? b.hata : b.sonuc === 'gonderildi' ? null : SONUC_ADLARI[b.sonuc];
+  return not ? <span className="tc-etk-durum">{rozet}<span className="tc-etk-not">{not}</span></span> : rozet;
 }
 
 function SatirBas({ b, ac }: { b: Bekleyen; ac: () => void }) {
