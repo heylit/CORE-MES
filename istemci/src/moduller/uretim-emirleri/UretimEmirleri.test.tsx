@@ -419,11 +419,11 @@ describe('UretimEmirleri SmartES sütunu (3346)', () => {
 describe("UretimEmirleri SmartES'te eksik sekmesi (4556)", () => {
   const grup = (no: string): EksikEmirlerCevabi['gruplar'][number] => ({
     grup: no, yokSayildi: null, takipNo: null, stok: 'ORN-STK-1', stokAdi: 'ORN mil', kart: null, adet: 10, termin: null, eksikler: ['kart-yok'], rota: null,
-    istasyonlar: ['ORN-IST'], makineler: ['ORN-M01'], uretilen: 0, ilerleme: null, tahminiBitis: null, isEmriTarihi: null, ilkGorulme: null, sonGuncelleme: null, smartesProje: null, coreProje: null, projeBilgisi: null,
+    istasyonlar: ['ORN-IST'], makineler: ['ORN-M01'], uretilen: 0, ilerleme: null, tahminiBitis: null, isEmriTarihi: null, ilkGorulme: null, sonGuncelleme: null, smartesProje: null, coreProje: null, projeBilgisi: null, acikEmirler: [],
     satirlar: [{ smartesId: 1, no: `${no}-1`, operasyon: 'ORN-TRN10', istasyon: 'ORN-IST', makine: 'ORN-M01', adet: 10, uretilen: 0, bitti: false, opNo: null, eksikler: ['kart-yok'] }],
   });
   const eksik = (durum: 'acik' | 'kapali', gruplar: EksikEmirlerCevabi['gruplar']) => () => json(200, {
-    durum, toplam: gruplar.length, yokSayilan: 0, sayfa: 1, sayfaBoyu: 25, gruplar,
+    durum, toplam: gruplar.length, yokSayilan: 0, kumeler: [], sayfa: 1, sayfaBoyu: 25, gruplar,
   } satisfies EksikEmirlerCevabi);
   it('senkron açıkken sekme sayıyla görünür ve grupları listeler', async () => {
     sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, liste([PLANLI])), 'GET /smartes/eksik-emirler': eksik('acik', [grup('ORN-T1'), grup('ORN-T2')]) });
@@ -441,4 +441,13 @@ describe("UretimEmirleri SmartES'te eksik sekmesi (4556)", () => {
     await waitFor(() => { expect(screen.getAllByRole('tab')).toHaveLength(3); });
     expect(screen.queryByRole('tab', { name: /SmartES/ })).toBeNull();
   });
+  // 4597: arama öteki listeler gibi adreste; sekme açılınca adresteki arama sunucuya gider.
+  it('adresteki ara SmartES eksik isteğine ara olarak gider', async () => {
+    const istekler = sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, liste([PLANLI])), 'GET /smartes/eksik-emirler': eksik('acik', [grup('ORN-T2')]) });
+    ac(ekran, '/uretim-emirleri?gorunum=smartes&ara=ORN-T2');
+    expect(await screen.findByText('ORN-T2')).toBeTruthy();
+    await waitFor(() => { expect(istekler.some((i) => i.yol.startsWith('/smartes/eksik-emirler?') && i.yol.includes('ara=ORN-T2'))).toBe(true); });
+    expect((screen.getByRole('searchbox', { name: 'SmartES emirlerinde ara' }) as HTMLInputElement).value).toBe('ORN-T2');
+  });
 });
+

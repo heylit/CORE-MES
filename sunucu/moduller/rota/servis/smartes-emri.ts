@@ -31,6 +31,8 @@ export async function smartesEmriAc(db: Db, kullanici: Kullanici, g: {
   malzemeId: number; adet: number; teslim: string | null; smartesNo: string; adimlar: readonly { opNo: number; smartesId: number }[];
   // 4584 md4: SmartES projesiyle eşleşen ya da elle seçilen aktif CORE projesi; tür yine "Stoğa üretim" (proje zorunlu değil).
   projeId?: number | null;
+  // 4598: "Bu ayrı bir iş" ile açılan emrin açıklaması (engelleyen emirler ve gerekçe).
+  aciklama?: string | null;
 }): Promise<{ uretimEmriId: number; isEmriIdleri: number[] }> {
   const urun = await urunOzetiAl(db, g.malzemeId);
   if (urun.onayDurumu !== 'aktif') throw gecersiz('Kart kullanımda değil; emir açılamaz.');
@@ -45,7 +47,7 @@ export async function smartesEmriAc(db: Db, kullanici: Kullanici, g: {
   const girdiler = (await isEmriGirdileri(db, r.malzemeId, rota)).filter((x) => smartesi.has(x.opNo)).sort((a, b) => a.sira - b.sira);
   if (girdiler.length !== smartesi.size) throw gecersiz('SmartES satırının rota adımı bulunamadı.');
   const acilan = await uretimSmartesEmriAc(db, kullanici, {
-    malzemeNo: r.malzemeId, adet: g.adet, teslim: g.teslim, kaynakRotaRevizyonId: r.id, smartesNo: g.smartesNo, emirTuru: 'stok', projeId: g.projeId ?? null,
+    malzemeNo: r.malzemeId, adet: g.adet, teslim: g.teslim, kaynakRotaRevizyonId: r.id, smartesNo: g.smartesNo, emirTuru: 'stok', projeId: g.projeId ?? null, aciklama: g.aciklama ?? null,
     isEmirleri: girdiler.map((x) => ({ ...x, dal: null, onculler: null })),
   }, girdiler.map((x) => smartesi.get(x.opNo)!));
   await isEmirlerineSabitle(db, kullanici.id, r.id, acilan.isEmriIdleri.flatMap((ieId, i) => {

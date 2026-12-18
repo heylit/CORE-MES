@@ -18,6 +18,7 @@ import {
   adimRozeti, emirRozeti, rozetNedeni, ROZET_NEDENI_AZAMI,
   isEmriMetodu, IS_EMRI_METODU, IS_EMRI_PROJE_METODU, kodParametreleri, tanimParametreleri, TANIM_LISTE_METOTLARI, TANIM_LISTE_PARAMETRELERI, TANIM_TUR_AYARLARI,
   smartesOperasyonKodu, korunanKod, turIciNumaralar, operasyonKoduKur, operasyonListesiKodlari, operasyonOnekleri, parametreAdlariniUydur, aktarimPlani,
+  aramadaVar, eksikKumesi, eksikSuzgeci, acikEmirlerMetni,
 } from './kurallar.ts';
 import type { GidecekIsEmri } from './kurallar.ts';
 
@@ -875,7 +876,7 @@ describe('4531 D3: aynadan CORE emri eşleştirmesi', () => {
     kart: (stok) => (stok.trim().toUpperCase() === 'ORN-SK' ? { malzemeId: 7, stokKodu: 'ORN-7', ad: 'ORN halka' } : null),
     tip: (onek) => ({ TRX: 1, FRZ: 2 })[onek] ?? null,
     rota: () => [{ opNo: 10, operasyonTipiId: 1, sira: 1 }, { opNo: 20, operasyonTipiId: 2, sira: 2 }, { opNo: 30, operasyonTipiId: 1, sira: 3 }],
-    coreAcikEmri: () => false, kisiVar: true, ...ek,
+    coreAcikEmri: () => [], kisiVar: true, ...ek,
   });
   const eksikleri = (k: ReturnType<typeof alimKarari>) => (k.tur === 'bekle' ? Object.fromEntries(k.eksikler) : k.tur);
   // Tek torna adımlı rota: tek satırlı grup rotanın tamamını taşır (4584 parça iş emri kuralına düşmez).
@@ -918,7 +919,10 @@ describe('4531 D3: aynadan CORE emri eşleştirmesi', () => {
     const iki = ortam({ kart: (s) => ({ malzemeId: s === 'A' ? 7 : 8, stokKodu: s, ad: null }) });
     assert.deepEqual(eksikleri(alimKarari([satir(1, 'TRX10', { stok: 'A' }), satir(2, 'FRZ10', { stok: 'B' })], iki)), { 1: ['kart-farkli'], 2: ['kart-farkli'] });
     assert.deepEqual(eksikleri(alimKarari([satir(1, 'TRX10')], ortam({ rota: () => null }))), { 1: ['rota-yok'] });
-    assert.deepEqual(eksikleri(alimKarari([satir(1, 'TRX10')], tekAdim({ coreAcikEmri: () => true }))), { 1: ['core-acik-emir'] });
+    assert.deepEqual(eksikleri(alimKarari([satir(1, 'TRX10')], tekAdim({ coreAcikEmri: () => ['ORN-UE-1'] }))), { 1: ["core-acik-emir: ORN-UE-1 (SmartES'e gitmedi)"] });
+    // 4598: ayrı iş işareti yalnız bu eksiği geçirir; çok emirde ilk üçü ve kalan sayısı.
+    assert.equal(alimKarari([satir(1, 'TRX10')], tekAdim({ coreAcikEmri: () => ['ORN-UE-1'], ayriIs: true })).tur, 'ac');
+    assert.equal(acikEmirlerMetni(['A', 'B', 'C', 'D', 'E']), "A, B, C ve 2 emir daha (SmartES'e gitmedi)");
     assert.deepEqual(eksikleri(alimKarari([satir(1, 'TRX10', { adet: 0 })], tekAdim())), { 1: ['adet'] });
     assert.deepEqual(eksikleri(alimKarari([satir(1, 'TRX10')], tekAdim({ kisiVar: false }))), { 1: ['kisi'] });
   });
@@ -989,5 +993,28 @@ describe('4549 D5 makineKoduAlani', () => {
     assert.equal(makineKoduAlani(null, ['CNC2']), 'CNC2');
     assert.equal(makineKoduAlani('CNC1', []), 'CNC1');
     assert.equal(makineKoduAlani(null, [undefined]), null);
+  });
+
+  test('4597: eksik kümesi ilk eksikten; yok sayılan yalnız kendi kümesinde; eksik kodu süzgeci yok sayılanı almaz; bilinmeyen süzgeç null', () => {
+    assert.equal(eksikKumesi([], false), 'sirada');
+    assert.equal(eksikKumesi(['kart-yok', 'rota-adimi'], false), 'kart');
+    assert.equal(eksikKumesi(['parca-is-emri'], false), 'rota');
+    assert.equal(eksikKumesi(['emir-acik'], false), 'core');
+    assert.equal(eksikKumesi(['acilamadi: ORN neden'], false), 'diger');
+    assert.equal(eksikKumesi(['kart-yok'], true), 'yok-say');
+    const hepsi = eksikSuzgeci('')!;
+    assert.deepEqual([hepsi([], false), hepsi(['kart-yok'], false), hepsi([], true)], [true, true, false]);
+    const kod = eksikSuzgeci('rota-adimi')!;
+    assert.deepEqual([kod(['kart-yok', 'rota-adimi'], false), kod(['rota-adimi'], true), kod(['rota-yok'], false)], [true, false, false]);
+    assert.equal(eksikSuzgeci('yok-say')!(['kart-yok'], true), true);
+    assert.equal(eksikSuzgeci('uydurma'), null);
+  });
+
+  test('4597: arama büyük-küçük harf ve i/ı/I/İ farkı gözetmez, boşluğu teke indirir; boş arama hepsini alır; null alan atlanır', () => {
+    assert.equal(aramadaVar('mil', [null, 'ORN MİL 12']), true);
+    assert.equal(aramadaVar('MIL', ['orn mıl']), true);
+    assert.equal(aramadaVar('orn  mil', ['ORN MIL']), true);
+    assert.equal(aramadaVar('ORN-X', [null, undefined, 'ORN-Y']), false);
+    assert.equal(aramadaVar('  ', [null]), true);
   });
 });

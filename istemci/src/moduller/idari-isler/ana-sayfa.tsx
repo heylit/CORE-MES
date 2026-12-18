@@ -5,6 +5,8 @@ import type { AnaSayfaKarti } from '../../ortak/rota/ana-sayfa.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 
+export { anaSayfaKaynaklari } from './pano-kaynaklari.tsx';
+
 // Üç kart Bugün ekranının okumasını paylaşır (aynı sorgu anahtarı, tek istek); yazma sonrası modül önekiyle birlikte yenilenir.
 const useBugun = () => useQuery({ queryKey: anahtarlar.bugun, queryFn: () => api.get<BugunCevabi>('/idari-isler/bugun') });
 

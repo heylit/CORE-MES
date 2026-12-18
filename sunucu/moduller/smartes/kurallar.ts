@@ -2383,6 +2383,47 @@ export const ALIM_EKSIKLERI = [
   'core-acik-emir', 'core-grubu', 'emir-acik', 'kisi', 'acilamadi', 'bag-koptu', 'devir-yok', 'taban', 'parca-is-emri',
 ] as const;
 export type AlimEksigi = (typeof ALIM_EKSIKLERI)[number];
+// Eksik kodu, ":" sonrası ileti taşıyabilir (4598 core-acik-emir engelleyen emir numarasıyla).
+export type AlimEksikMetni = AlimEksigi | `${AlimEksigi}: ${string}`;
+
+// 4598: eksik iletisi engelleyen emri adıyla söyler (kişi neyi kapatacağını görsün); çok emirde ilk üçü ve kalan sayısı.
+export const AYRI_IS_GEREKCE_EN_AZ = 10;
+export function acikEmirlerMetni(nolar: readonly string[]): string {
+  const ilk = nolar.slice(0, 3).join(', ');
+  return `${ilk}${nolar.length > 3 ? ` ve ${String(nolar.length - 3)} emir daha` : ''} (SmartES'e gitmedi)`;
+}
+
+// 4597: "SmartES'te eksik" sekmesi sayfalıdır; arama ve eksik süzgeci sunucuda bütün listeye uygulanır. Küme grubun ilk eksiğidir
+// (eksikler kural sırasıyla dizili gelir); yok sayılan grup yalnız kendi kümesindedir, öteki süzgeçlere girmez.
+export const EKSIK_KUMELERI = ['sirada', 'kart', 'rota', 'core', 'diger', 'yok-say'] as const;
+export type EksikKumesi = (typeof EKSIK_KUMELERI)[number];
+const KUME_EKSIKLERI: Readonly<Record<'kart' | 'rota' | 'core', readonly string[]>> = {
+  kart: ['stok-yok', 'kart-yok', 'kart-ad', 'kart-farkli'],
+  rota: ['operasyon-kodu', 'operasyon-tipi', 'rota-yok', 'rota-adimi', 'parca-is-emri'],
+  core: ['core-acik-emir', 'core-grubu', 'emir-acik', 'bag-koptu'],
+};
+const eksikKodu = (e: string): string => e.split(':')[0]!.trim();
+export function eksikKumesi(eksikler: readonly string[], yokSayildi: boolean): EksikKumesi {
+  if (yokSayildi) return 'yok-say';
+  const ilk = eksikler[0];
+  if (ilk === undefined) return 'sirada';
+  const kod = eksikKodu(ilk);
+  return (['kart', 'rota', 'core'] as const).find((k) => KUME_EKSIKLERI[k].includes(kod)) ?? 'diger';
+}
+// Süzgeç boşsa yok sayılmayan bütün gruplar; küme adı o kümedeki gruplar; eksik kodu (ALIM_EKSIKLERI) o eksiği taşıyan bekleyen gruplar.
+// Bilinmeyen değer null döner (uç 422 verir, sessizce boş liste dönmez).
+export function eksikSuzgeci(deger: string): ((eksikler: readonly string[], yokSayildi: boolean) => boolean) | null {
+  if (deger === '') return (_e, yok) => !yok;
+  if ((EKSIK_KUMELERI as readonly string[]).includes(deger)) return (e, yok) => eksikKumesi(e, yok) === deger;
+  if ((ALIM_EKSIKLERI as readonly string[]).includes(deger)) return (e, yok) => !yok && e.some((x) => eksikKodu(x) === deger);
+  return null;
+}
+// Arama büyük-küçük harf ve Türkçe i/ı farkı gözetmez: i, ı, I ve İ aynı harfe katlanır, boşluklar teke iner.
+export const aramaKatla = (d: string): string => d.trim().replace(/\s+/g, ' ').toLocaleUpperCase('tr-TR').replaceAll('İ', 'I');
+export function aramadaVar(ara: string, alanlar: readonly (string | null | undefined)[]): boolean {
+  const a = aramaKatla(ara);
+  return a === '' || alanlar.some((x) => x !== null && x !== undefined && aramaKatla(x).includes(a));
+}
 
 export interface AlimSatiri {
   smartesId: number; no: string; takipNo: string | null; stok: string | null; operasyon: string | null;
@@ -2417,7 +2458,12 @@ export interface AlimOrtami {
   kart: (stok: string) => { malzemeId: number; stokKodu: string; ad: string | null } | null;
   tip: (onek: string) => number | null;
   rota: (malzemeId: number) => readonly { opNo: number; operasyonTipiId: number; sira: number; ad?: string; sayimsiz?: boolean }[] | null;
-  coreAcikEmri: (malzemeId: number) => boolean;
+  // 4598: kartın SmartES'e hiç gitmemiş açık CORE emirleri (numara); boşsa yok. Bir adımı gönderilmiş emir SmartES'te kendi iş emirleriyle durur, saymaz.
+  coreAcikEmri: (malzemeId: number) => readonly string[];
+  // 4598 (karar a): "Bu ayrı bir iş; yine de aç": yalnız CORE'a al penceresinde, gerekçeyle, o istekte; tur hiçbir zaman vermez.
+  ayriIs?: boolean;
+  // 4598: ayrı işle açılan emrin açıklaması; yalnız ayriIs ile birlikte, o istekte.
+  aciklama?: string;
   kisiVar: boolean;
   // 4556: "CORE'a al" penceresinde kişinin seçtiği rota adımı (SmartES satırı -> opNo); yalnız o istekte, kalıcı değil.
   elle?: ReadonlyMap<number, number>;
@@ -2429,7 +2475,7 @@ export interface AlimOrtami {
 export type AlimKarari =
   | { tur: 'ac'; malzemeId: number; adet: number; teslim: string | null; smartesNo: string; adimlar: { smartesId: number; opNo: number }[] }
   // 4556: bağlanabilen satırların adımı da döner (sekme bağlanan ve bağlanamayan adımları yan yana gösterir).
-  | { tur: 'bekle'; eksikler: Map<number, AlimEksigi[]>; adimlar?: { smartesId: number; opNo: number }[]; malzemeId?: number | null }
+  | { tur: 'bekle'; eksikler: Map<number, AlimEksikMetni[]>; adimlar?: { smartesId: number; opNo: number }[]; malzemeId?: number | null }
   | { tur: 'kapali' };
 
 // Bir grubun kararı. Silinmiş ve pasif satır grupta sayılmaz; açık (bitmemiş) satırı kalmayan grup emir açmaz (4531 karar e: kapanmış eski
@@ -2445,8 +2491,8 @@ export function alimKarari(grup: readonly AlimSatiri[], o: AlimOrtami): AlimKara
   if (canli.some((s) => s.durum === 'alindi')) return hepsine('emir-acik');
   const satirlar = canli.filter((s) => s.durum === 'bekliyor' || s.durum === 'kapandi');
   if (!satirlar.some((s) => !s.bitti)) return { tur: 'kapali' };
-  const eksikler = new Map<number, AlimEksigi[]>(satirlar.map((s) => [s.smartesId, []]));
-  const ekle = (s: AlimSatiri, e: AlimEksigi): void => { eksikler.get(s.smartesId)!.push(e); };
+  const eksikler = new Map<number, AlimEksikMetni[]>(satirlar.map((s) => [s.smartesId, []]));
+  const ekle = (s: AlimSatiri, e: AlimEksikMetni): void => { eksikler.get(s.smartesId)!.push(e); };
   const kartlar = new Map<number, number>();
   const tipler = new Map<number, { tip: number; no: number }>();
   for (const s of satirlar) {
@@ -2505,7 +2551,8 @@ export function alimKarari(grup: readonly AlimSatiri[], o: AlimOrtami): AlimKara
         for (const s of satirlar) ekle(s, 'parca-is-emri');
       }
     }
-    if (o.coreAcikEmri(malzemeId)) for (const s of satirlar) ekle(s, 'core-acik-emir');
+    const acikEmirler = o.coreAcikEmri(malzemeId);
+    if (acikEmirler.length > 0 && o.ayriIs !== true) for (const s of satirlar) ekle(s, `core-acik-emir: ${acikEmirlerMetni(acikEmirler)}`);
   }
   const adet = Math.max(0, ...satirlar.map((s) => Math.floor(s.adet ?? 0)));
   if (adet <= 0) for (const s of satirlar) ekle(s, 'adet');

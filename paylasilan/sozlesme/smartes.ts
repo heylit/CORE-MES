@@ -684,14 +684,22 @@ export type HareketYenidenDeneCevabi = z.output<typeof hareketYenidenDeneCevabi>
 
 // 4556: Üretim Emirleri "SmartES'te eksik" sekmesi. Grup = Takip No (yoksa SmartES no); yalnız bekleyen gruplar (alınan, CORE'un gönderdiği
 // ve kapanmış eski işler yok). Eksik kodu alım kuralındandır (sıra: malzeme, operasyon, rota, adet, kişi); metni istemci verir.
-export const eksikEmirlerSorgusu = z.object({ ...sayfaSorguAlanlari });
+// 4597: arama ve eksik süzgeci bütün listeye sunucuda uygulanır (liste sayfalıdır). `eksik`: küme (sirada, kart, rota, core, diger, yok-say)
+// ya da tek eksik kodu (kart-yok gibi); verilmezse yok sayılmayan bütün gruplar.
+export const eksikEmirlerSorgusu = z.object({
+  ...sayfaSorguAlanlari,
+  ara: z.string().trim().max(100).optional(),
+  eksik: z.string().trim().max(40).regex(/^[a-z-]*$/).optional(),
+});
 const eksikRotaAdimi = z.object({ opNo: z.number().int(), ad: z.string(), sira: z.number().int(), sayimsiz: z.boolean() });
 export const eksikEmirlerCevabi = z.object({
   // Senkron (smartes.is-emri-senkronu) kapalıysa sekme yoktur.
   durum: z.enum(['acik', 'kapali']),
-  // Bekleyen grup sayısı (yok sayılanlar hariç); yokSayilan ayrıca. Liste ikisini birlikte taşır, yok sayılanlar sonda.
+  // 4597: süzgeçten (ara, eksik) geçen grup sayısı; sayfalama bunu kullanır. Süzgeçsiz istekte yok sayılmayan bekleyen grup sayısıdır
+  // (sekme sayacı). yokSayilan aramadan geçen yok sayılan grup sayısı; kumeler aramadan geçen grupların küme sayıları (çipler).
   toplam: z.number().int(),
   yokSayilan: z.number().int().default(0),
+  kumeler: z.array(z.object({ deger: z.string(), sayi: z.number().int() })).default([]),
   sayfa: z.number().int(),
   sayfaBoyu: z.number().int(),
   gruplar: z.array(z.object({
@@ -708,6 +716,8 @@ export const eksikEmirlerCevabi = z.object({
     projeBilgisi: z.string().nullable(),
     // SmartES koduyla bulunan kart; yoksa null.
     kart: z.object({ id: z.number().int(), kod: z.string(), ad: z.string().nullable() }).nullable(),
+    // 4598: alımı durduran (SmartES'e hiç gitmemiş) aynı parçanın açık CORE emirleri; yoksa boş.
+    acikEmirler: z.array(z.object({ id: z.number().int(), no: z.string(), adet: z.number(), durum: z.string(), teslim: z.string().nullable() })).default([]),
     adet: z.number().nullable(),
     termin: z.string().nullable(),
     eksikler: z.array(z.string()),
@@ -746,6 +756,9 @@ export const eksikEmirAlGovdesi = z.object({
   malzemeId: z.number().int().positive().nullable().default(null),
   // 4584 md4: elle seçilen CORE projesi (null: projesiz); verilmezse SmartES projesi kodla eşlenir.
   projeId: z.number().int().positive().nullable().optional(),
+  // 4598 (karar a): "Bu ayrı bir iş; yine de aç": yalnız aynı parçanın açık CORE emri eksiğini bu istekte geçer. Gerekçe en az 10 karakter
+  // (sunucu 422 verir, hiçbir şey yazılmaz); iz denetim kaydında ve açılan emrin açıklamasında.
+  ayriIs: z.object({ gerekce: z.string().max(500) }).nullable().default(null),
 });
 export const eksikEmirAlCevabi = z.discriminatedUnion('tur', [
   z.object({ tur: z.literal('acildi'), emir: z.object({ id: z.number().int(), no: z.string() }), uyarilar: z.array(z.string()) }),

@@ -29,6 +29,15 @@ export function terminKalemleri(o: SiparisOzetiCevabi): IsKalemi[] {
   return kalemler;
 }
 
+// 4594 D6: satışçının açık teklifi (reddedilmemiş, siparişe dönmemiş); takip haftalık.
+export function teklifKalemi(o: SiparisOzetiCevabi): IsKalemi[] {
+  if (o.acikTeklif === 0) return [];
+  return [{
+    anahtar: 'acik-teklif', baslik: `${sayi(o.acikTeklif)} teklif yanıt bekliyor`, ayrinti: 'Reddedilmemiş, siparişe dönmemiş', aciliyet: 'hafta',
+    sonTarih: null, yol: '/siparisler/teklifler', eylem: 'Takip et', neden: null,
+  }];
+}
+
 // 3773 b: onay bekleyen taslak, onaylama yetkisi olanın İşlerim listesinde; liste ucu okunur, yeni uç yok. Taslağı açan onaylayabiliyorsa
 // kendi taslağı da çıkar (onay kuralı değişmez). Erken termin önce gelir; termin tarihtir, gün başı fabrikanın saatiyle (tek sunucu, +03:00).
 type TaslakSatiri = Pick<SiparisListesiCevabi['satirlar'][number], 'id' | 'no' | 'firmaId' | 'firmaAd' | 'termin' | 'olusturma'>;
@@ -90,6 +99,11 @@ function TerminGrafigi() {
       hata={s.isError} yuklendi={s.data !== undefined} satirlar={satirlar.every((x) => x.deger === 0) ? [] : satirlar} bicim={(n) => `${sayi(n)} sipariş`} />
   );
 }
+function Teklif() {
+  const o = useOzet();
+  useKaynakBildir(o.isError ? null : o.data === undefined ? undefined : teklifKalemi(o.data));
+  return null;
+}
 function AylikGrafik() {
   const o = useOzet();
   return (
@@ -101,6 +115,7 @@ function AylikGrafik() {
 
 export const anaSayfaKaynaklari: AnaSayfaKaynagi[] = [
   { anahtar: 'siparisler-onay-is', tur: 'is', baslik: 'Sipariş onayı', simge: 'check', sira: 140, islem: 'siparisler.onayla', yolunda: 'Onay bekleyen sipariş yok', kaynak: OnayBekleyen },
+  { anahtar: 'siparisler-teklif-is', tur: 'is', baslik: 'Teklif', simge: 'edit', sira: 160, islem: 'siparisler.yaz', yolunda: 'Yanıt bekleyen teklif yok', kaynak: Teklif },
   { anahtar: 'siparisler-termin-is', tur: 'is', baslik: 'Termin', simge: 'clock', sira: 150, islem: 'siparisler.oku', yolunda: 'Termini geçen sipariş yok', kaynak: Termin },
   { anahtar: 'siparisler-aylik-olcu', tur: 'gidisat', baslik: 'Sipariş', simge: 'chart', sira: 500, islem: 'siparisler.oku', kaynak: Aylik },
   { anahtar: 'siparisler-termin-grafik', tur: 'grafik', baslik: 'Termin', simge: 'truck', sira: 100, bolum: 'teslim', anaSayfada: true, islem: 'siparisler.oku', kaynak: TerminGrafigi },

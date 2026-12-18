@@ -60,11 +60,22 @@ const TEMEL_GORUNUMLER: Readonly<Record<string, RolGorunumu>> = {
       'kalite-merkezi-ilk-parca', 'kalite-merkezi-uygunsuzluk', 'kalibrasyon-vadesi-gecen', 'arkon-kalite', 'rota-onay-bekleyen',
       'malzemeler-onay-bekleyen',
     ],
+    // 4594 D4: kalitecinin günü; ilk parça, hatalı parça ve giriş kontrolü kararları, numune, uygunsuzluk, kalibrasyon, onaylar.
+    kaynaklar: [
+      'kalite-merkezi-ilk-parca-is', 'kalite-merkezi-hatali-is', 'kalite-merkezi-giris-is', 'arkon-kalite-is', 'kalite-merkezi-uygunsuzluk-is',
+      'kalibrasyon-is', 'rota-onay-is', 'malzemeler-onay-is',
+      'kalite-merkezi-karar-olcu', 'kalite-merkezi-uygunsuzluk-olcu', 'uretim-emirleri-uretim-olcu',
+      'uretim-emirleri-hurda-grafik', 'uretim-emirleri-uretim-grafik',
+    ],
   },
   // Proses mühendisi (3277-4 a, 3290): parça dosyası başta, ardından halkaların sahip sayfaları.
   proses_muhendisi: {
     sayfalar: ['/proses', '/recete-rota', '/cnc-kurulum', '/cizimler', '/kalite-merkezi', '/uretim-emirleri', '/adim-durumu', KISISEL],
     kartlar: ['rota-acik-revizyon', 'rota-onay-bekleyen', 'kalite-merkezi-ilk-parca'],
+    // 4594 D4: rota ve ilk parça işleri; üretim ve hurda gidişatı.
+    kaynaklar: [
+      'rota-revizyon-is', 'rota-onay-is', 'kalite-merkezi-ilk-parca-is', 'uretim-emirleri-uretim-olcu', 'uretim-emirleri-hurda-grafik', 'uretim-emirleri-uretim-grafik',
+    ],
   },
   depo: {
     sayfalar: ['/stok', '/malzemeler', '/etiket-merkezi', '/sevkiyat', '/satin-alma', KISISEL],
@@ -96,19 +107,35 @@ const TEMEL_GORUNUMLER: Readonly<Record<string, RolGorunumu>> = {
       'finans-geciken-tahsilat', 'finans-yaklasan-odeme', 'finans-nakit', 'finans-portfoy-cek', 'finans-kur-usd', 'finans-kur-eur',
       'satin-alma-onay-bekleyen', 'siparisler-geciken',
     ],
+    // 4594 D5: muhasebenin günü; vadesi geçen tahsilat, yaklaşan ödeme, satın alma onayı, termin; nakit, alacak, borç, çek.
+    kaynaklar: [
+      'finans-is', 'satin-alma-onay-is', 'siparisler-termin-is', 'finans-olcu', 'siparisler-aylik-olcu', 'siparisler-termin-grafik',
+    ],
   },
   satis: {
     sayfalar: ['/siparisler', '/musteri-tedarikci', KISISEL, '/idari-isler'],
     kartlar: ['siparisler-acik-teklif', 'siparisler-geciken', 'siparisler-yaklasan-termin', 'siparisler-aylik'],
+    // 4594 D6: satışın günü; onay, teklif, termin; aylık sipariş.
+    kaynaklar: [
+      'siparisler-onay-is', 'siparisler-teklif-is', 'siparisler-termin-is', 'siparisler-aylik-olcu', 'siparisler-termin-grafik', 'siparisler-aylik-grafik',
+    ],
   },
   sevkiyat: {
     sayfalar: ['/sevkiyat', '/siparisler', '/stok', KISISEL, '/idari-isler'],
     kartlar: ['sevkiyat-bekleyen', 'sevkiyat-gecikmis', 'siparisler-geciken', 'siparisler-yaklasan-termin'],
+    // 4594 D6: sevkiyatın günü; bekleyen ve geciken sevkiyat, termin.
+    kaynaklar: [
+      'sevkiyat-is', 'siparisler-termin-is', 'siparisler-aylik-olcu', 'siparisler-termin-grafik',
+    ],
   },
   cam: {
     sayfalar: ['/cnc-kurulum', '/cizimler', '/recete-rota', '/malzemeler', '/arkon', '/uretim-emirleri', '/adim-durumu', KISISEL],
     kartlar: [
       'rota-acik-revizyon', 'rota-onay-bekleyen', 'arkon-hazirlik', 'uretim-emirleri-acik', 'malzemeler-onay-bekleyen',
+    ],
+    // 4594 D6: CAM; rota, hazırlık, malzeme onayı; üretim gidişatı.
+    kaynaklar: [
+      'rota-revizyon-is', 'rota-onay-is', 'arkon-hazirlik-is', 'malzemeler-onay-is', 'uretim-emirleri-uretim-olcu', 'uretim-emirleri-uretim-grafik',
     ],
   },
   bakim: {
@@ -116,18 +143,34 @@ const TEMEL_GORUNUMLER: Readonly<Record<string, RolGorunumu>> = {
     kartlar: [
       'arkon-bakim', 'istasyonlar-duran-makine', 'istasyonlar-calisan-makine', 'kalibrasyon-vadesi-gecen', 'idari-isler-acik-talep',
     ],
+    // 4594 D6: bakımın günü; arıza, duran makine, kalibrasyon, tesis talebi; makine ve OEE.
+    kaynaklar: [
+      'arkon-bakim-is', 'istasyonlar-duran-is', 'kalibrasyon-is', 'idari-isler-is', 'istasyonlar-makine-olcu', 'oee-olcu', 'istasyonlar-makine-grafik', 'uretim-emirleri-durus-grafik', 'oee-makine-grafik',
+    ],
   },
   insan_kaynaklari: {
     sayfalar: ['/ik', '/personel', '/vardiya', '/idari-isler', KISISEL],
     kartlar: ['kisiler-eksik-bilgi', 'istasyonlar-personel', 'vardiya-bugun', 'idari-isler-acik-talep'],
+    // 4594 D6: İK; eksik personel bilgisi, vardiyasız kişi, tesis talebi.
+    kaynaklar: [
+      'kisiler-eksik-is', 'vardiya-vardiyasiz-is', 'idari-isler-is', 'idari-isler-olcu',
+    ],
   },
   idari_isler: {
     sayfalar: ['/idari-isler', '/nizamiye', '/personel', '/vardiya', KISISEL],
     kartlar: ['idari-isler-acik-talep', 'idari-isler-kontrol', 'idari-isler-arac', 'nizamiye-beklenen', 'nizamiye-iceride'],
+    // 4594 D6: idari işler; talep, kontrol, araç, kapı.
+    kaynaklar: [
+      'idari-isler-is', 'nizamiye-is', 'idari-isler-olcu',
+    ],
   },
   guvenlik_gorevlisi: {
     sayfalar: ['/nizamiye', '/idari-isler', KISISEL],
     kartlar: ['nizamiye-beklenen', 'nizamiye-iceride', 'nizamiye-bos-kart'],
+    // 4594 D6: kapı; beklenen ve içerideki ziyaretçi, boş kart.
+    kaynaklar: [
+      'nizamiye-is', 'nizamiye-olcu',
+    ],
   },
   // Müdür (kart 1773, 1772; düzen 4594 a): halkalar, Bugün dikkat, canlı atölye ve grafikler; ayrıntı Yönetim panosunda.
   // Kart süzgeci var (4594 a, 1390 a ve 1773'ü değiştirir): kişisel kartlar ana sayfaya gelmez; şirket özeti altta kapalı (1593 c).
