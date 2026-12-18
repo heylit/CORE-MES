@@ -209,7 +209,8 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
   const satisBirimleri = useQuery({ queryKey: anahtarlar.siparisBirimleri, queryFn: () => api.get<SiparisBirimleriCevabi>('/siparisler/siparis-birimleri') });
   const satisBirimiListesi = satisBirimleri.data?.birimler ?? [];
   // 3399 a: firma kodu numarayı belirler; yalnız açılışta seçilir, kayıtlı talepte değişmez.
-  const { varsayilan: varsayilanFirmaKodu } = useFirmaKodlari();
+  // Kod listesi boşsa (firma kodu kullanmayan kurulum) hücre de çizilmez; boş hücre Proje satırını kaydırmasın.
+  const { varsayilan: varsayilanFirmaKodu, kodlar: firmaKodlari } = useFirmaKodlari();
   const [secilenFirmaKodu, firmaKoduYaz] = useState<string | null>(null);
   const firmaKodu = teklif === null ? (secilenFirmaKodu ?? varsayilanFirmaKodu) : teklif.firmaKodu;
   const fiyatli = teklif === null && fiyatVerir && odemeListeleri !== undefined;
@@ -294,7 +295,7 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
             <FormHucre genislik={yogun ? 'orta' : 'yarim'}><Girdi etiket="Konu" required autoComplete="off" placeholder="Örnek: 2027 yılı braket ihtiyacı" {...form.alan('baslik')} /></FormHucre>
             <FormHucre genislik="kisa"><Girdi etiket="İstenen teslim tarihi" type="date" {...form.alan('istenenTarih')} /></FormHucre>
             <FormHucre genislik="kisa"><Secim etiket="Para birimi" required secenekler={paraBirimiSecenekleri(d.paraBirimi)} {...form.alan('paraBirimi')} /></FormHucre>
-            <FormHucre genislik="kisa"><FirmaKoduSecimi deger={firmaKodu} degistir={firmaKoduYaz} kilitli={teklif !== null} {...(teklif === null ? {} : { ipucu: kayitliKodIpucu('Teklif', teklif.no, teklif.firmaKodu) })} /></FormHucre>
+            {firmaKodlari.length > 0 && <FormHucre genislik="kisa"><FirmaKoduSecimi deger={firmaKodu} degistir={firmaKoduYaz} kilitli={teklif !== null} {...(teklif === null ? {} : { ipucu: kayitliKodIpucu('Teklif', teklif.no, teklif.firmaKodu) })} /></FormHucre>}
             <FormHucre genislik={yogun ? 'orta' : 'yarim'}>
               <Secim
                 etiket="Proje" bosSecenek={teklif?.proje === null || teklif?.proje === undefined ? 'Yeni proje (kod otomatik)' : 'Yeni proje aç (kod otomatik)'}
