@@ -302,15 +302,18 @@ export async function siparisGuncelle(
   const denetli = await kalemleriDenetle(db, { ...g, satirlar }, new Set(kayitlilar.map((k) => k.malzeme_no)));
   // 4612 a: emre bağlı kalemin projesi değişmez (emir ve maliyet o projededir); müşteri değişince yeni müşteriye proje açılır.
   const kayitliProje = new Map(kayitlilar.map((k) => [k.id, k.proje_id]));
+  // Proje gönderilmezse kayıtlı proje kalır; ayrı proje istenirse (proje gönderilmese de) reddedilir, yoksa açılan proje boşa kalırdı.
   g.satirlar.forEach((s, i) => {
-    if (s.id === undefined || !kilitli.has(s.id) || s.projeId === undefined || s.projeId === null) return;
-    if (s.ayriProje === true || s.projeId !== kayitliProje.get(s.id)) throw dogrulama(BAGLI_KALEM_PROJESI, `satirlar.${String(i)}.projeId`);
+    if (s.id === undefined || !kilitli.has(s.id)) return;
+    const baska = s.projeId !== undefined && s.projeId !== null && s.projeId !== kayitliProje.get(s.id);
+    if (s.ayriProje === true || baska) throw dogrulama(BAGLI_KALEM_PROJESI, `satirlar.${String(i)}.projeId`);
   });
   const ayniMusteri = g.firmaId === mevcut.firma_id;
   // Risk D3 not 3: emre bağlı kalem eski müşterinin projesinde kalırdı; emir ve maliyet iki müşteriye bölünmesin diye müşteri değişmez.
   if (!ayniMusteri && kilitli.size > 0) throw dogrulama(EMIRLI_MUSTERI_DEGISMEZ, 'firmaId');
   const projeler = await satisProjeleriniKur(db, kullanici.id, {
-    firmaId: g.firmaId, projeId: g.projeId, projeAdi: g.projeAdi, belgeAdi: g.musteriSiparisNo ?? mevcut.no, satirlar: kalemProjeAdlari(g.satirlar),
+    firmaId: g.firmaId, projeId: g.projeId, projeAdi: g.projeAdi, belgeAdi: g.musteriSiparisNo ?? mevcut.no,
+    satirlar: kalemProjeAdlari(g.satirlar.map((s) => (s.id !== undefined && kilitli.has(s.id) ? { ...s, projeId: kayitliProje.get(s.id) ?? null } : s))),
   }, {
     baslikProjesi: ayniMusteri ? mevcut.proje_id : null,
     kalemler: new Set(ayniMusteri ? kayitlilar.flatMap((k) => (k.proje_id === null ? [] : [k.proje_id])) : []),

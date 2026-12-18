@@ -3499,6 +3499,29 @@ describe('4612 a: siparişte proje', () => {
     expect(govde.satirlar[0]).not.toHaveProperty('ayriProje');
   });
 
+  it('Test D3 bulgu 6: onaylı siparişin yeni sürümünde proje salt okunur; gövdede proje alanları gitmez', async () => {
+    const onayli = { ...AYRINTI_ONAYLI, proje: P1, satirlar: AYRINTI_ONAYLI.satirlar.map((k) => ({ ...k, proje: P2 })) } satisfies SiparisAyrintisi;
+    const istekler = sunucuKur(YONETICI, (yontem, yol) => {
+      if (yontem === 'GET' && yol === '/siparisler/5') return json(200, onayli);
+      if (yontem === 'GET' && yol.startsWith('/siparisler/teklifler/proje-secenekleri')) return json(200, SECENEKLER);
+      return yontem === 'POST' && yol === '/siparisler/5/yeni-surum' ? json(200, { ...onayli, surum: 4 } satisfies SiparisAyrintisi) : undefined;
+    });
+    ac('/siparisler/6');
+    await menudenSec('Düzenle (yeni sürüm)');
+    expect(await screen.findByRole('heading', { name: 'Yeni sürüm: SS-2026-0005' })).toBeTruthy();
+    expect(screen.queryByRole('combobox', { name: /^Proje(?! adı)/ })).toBeNull();
+    fireEvent.change(screen.getByLabelText(/^Neden değişti/), { target: { value: 'Deneme fiyat farki' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Yeni sürümü kaydet' }));
+    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+    const govde = yazmalar(istekler)[0]?.govde as Record<string, unknown> & { satirlar: Record<string, unknown>[] };
+    expect(govde).not.toHaveProperty('projeId');
+    expect(govde).not.toHaveProperty('projeAdi');
+    for (const k of govde.satirlar) {
+      expect(k).not.toHaveProperty('projeId');
+      expect(k).not.toHaveProperty('ayriProje');
+    }
+  });
+
   it('ayrıntıda proje bağlantısı ve ayrı kalemin projesi görünür; hepsi aynı projedeyse Proje sütunu yok', async () => {
     kur();
     ac('/siparisler/5');

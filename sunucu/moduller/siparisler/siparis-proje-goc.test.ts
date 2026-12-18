@@ -80,12 +80,18 @@ describe('Sipariş projesi göçü (gerçek PostgreSQL)', () => {
     await emir(k3, baska);
     const s2 = await siparis();
     const k4 = await kalem(s2, 1);
+    // Test D3 bulgu 4: ana bağ ne en küçük ne en büyük proje numarası; başlık yine ana projedir.
+    const s3 = await siparis();
+    const onceEk = await proje(null);
+    const ana3 = await proje(s3);
+    const sonraEk = await proje(null);
+    for (const p of [onceEk, sonraEk]) await o().sahip.sorgu('INSERT INTO projeler_proje_siparis (proje_id, siparis_id, ekleyen_id) VALUES ($1, $2, $3)', [p, s3, kisi]);
     const baglarOnce = await o().sahip.sorgu('SELECT proje_id, siparis_id, ana FROM projeler_proje_siparis ORDER BY proje_id, siparis_id');
     const kodlarOnce = await o().sahip.sorgu('SELECT id, kod, siparis_id FROM projeler_proje ORDER BY id');
     await copyFile(join(GOC_KLASORU, GOC), join(klasor, GOC));
     assert.deepEqual(await gocleriUygula(o().ayar, klasor, { sema: o().sema }), [GOC]);
-    const baslik = await o().sahip.sorgu<{ id: number; proje_id: number | null }>('SELECT id, proje_id FROM siparisler_siparis WHERE id = ANY($1::int[]) ORDER BY id', [[s1, s2]]);
-    assert.deepEqual(baslik.map((r) => [r.id, r.proje_id]), [[s1, ana], [s2, null]], 'ana bağ önce gelir, sonra eklenen');
+    const baslik = await o().sahip.sorgu<{ id: number; proje_id: number | null }>('SELECT id, proje_id FROM siparisler_siparis WHERE id = ANY($1::int[]) ORDER BY id', [[s1, s2, s3]]);
+    assert.deepEqual(baslik.map((r) => [r.id, r.proje_id]), [[s1, ana], [s2, null], [s3, ana3]], 'ana bağ önce gelir, sonra eklenen');
     const kalemler = await o().sahip.sorgu<{ id: number; proje_id: number | null }>('SELECT id, proje_id FROM siparisler_siparis_satiri WHERE id = ANY($1::int[]) ORDER BY id', [[k1, k2, k3, k4]]);
     assert.deepEqual(kalemler.map((r) => [r.id, r.proje_id]), [[k1, ek], [k2, ana], [k3, baska], [k4, null]]);
     assert.deepEqual(await o().sahip.sorgu('SELECT proje_id, siparis_id, ana FROM projeler_proje_siparis ORDER BY proje_id, siparis_id'), baglarOnce);

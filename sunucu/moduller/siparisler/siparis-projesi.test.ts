@@ -174,13 +174,95 @@ describe('siparisler sipariş projesi (gerçek PostgreSQL, gerçek giriş)', () 
     s = g.json<SiparisAyrintisi>();
     const ret = await gonder(`/siparisler/${s.id}/guncelle`, guncelGovde(s, {}, (i) => (i === 1 ? { projeId: s.proje!.id } : {})));
     assert.deepEqual([ret.statusCode, ret.json().mesaj, ret.json().alan], [400, 'Üretim emrine bağlı kalemin projesi değişmez.', 'satirlar.1.projeId']);
+    // Test D3 bulgu 1: kilitli kalem başlıktan ayrı projede; ayrı proje istenirse (proje gönderilmese de) 400 ve proje açılmaz.
+    const projeOnce = await projeSayisi();
+    const ayriRet = await gonder(`/siparisler/${s.id}/guncelle`, guncelGovde(s, {}, (i) => (i === 1 ? { projeId: null, ayriProje: true } : {})));
+    assert.deepEqual([ayriRet.statusCode, ayriRet.json().alan], [400, 'satirlar.1.projeId']);
+    assert.equal(await projeSayisi(), projeOnce);
+    const yok = await gonder(`/siparisler/${s.id}/guncelle`, guncelGovde(s, {}, (i) => (i === 1 ? { projeId: undefined } : {})));
+    assert.equal(yok.statusCode, 200, yok.body);
+    s = yok.json<SiparisAyrintisi>();
+    assert.equal(s.satirlar[1]?.proje?.id, k2.proje!.id, 'proje gönderilmezse kayıtlı kalır, başlığınki yazılmaz');
+    assert.equal(await projeSayisi(), projeOnce);
     const bos = await gonder(`/siparisler/${s.id}/guncelle`, guncelGovde(s, {}, (i) => (i === 1 ? { projeId: null } : {})));
     assert.equal(bos.statusCode, 200, bos.body);
     assert.equal(bos.json<SiparisAyrintisi>().satirlar[1]?.proje?.id, k2.proje!.id);
+    // Bulgu 2 (P4): emre bağlı kalemi olan siparişte bu akışın yazdığı bağ da bırakılınca kalkmaz.
+    s = bos.json<SiparisAyrintisi>();
+    let c = await gonder(`/siparisler/${s.id}/guncelle`, guncelGovde(s, {}, (i) => (i === 0 ? { projeId: null, ayriProje: true } : {})));
+    assert.equal(c.statusCode, 200, c.body);
+    s = c.json<SiparisAyrintisi>();
+    const x = s.satirlar[0]!.proje!.id;
+    assert.ok(![s.proje!.id, k2.proje!.id].includes(x));
+    c = await gonder(`/siparisler/${s.id}/guncelle`, guncelGovde(s, {}, (i) => (i === 0 ? { projeId: s.proje!.id } : {})));
+    assert.equal(c.statusCode, 200, c.body);
+    assert.ok((await baglar(s.id)).some(([p, ana]) => p === x && ana === false), 'emirli siparişte bırakılan bağ kalır');
+    assert.equal((await proje(x))?.arsiv, false);
     // Risk D3 not 3: emre bağlı kalemi olan siparişin müşterisi değişmez (kalem eski müşterinin projesinde kalırdı).
-    const s2 = bos.json<SiparisAyrintisi>();
+    const s2 = c.json<SiparisAyrintisi>();
     const musteriRet = await gonder(`/siparisler/${s.id}/guncelle`, { ...guncelGovde(s2, {}, () => ({ projeId: null })), firmaId: baska, projeId: null });
     assert.deepEqual([musteriRet.statusCode, musteriRet.json().mesaj, musteriRet.json().alan], [400, 'Üretim emrine bağlı kalemi olan siparişin müşterisi değişmez.', 'firmaId']);
+  });
+
+  test('Test D3 bulgu 2-3, 5: ana bağ bırakılmaz; ana siparişi olan projenin anası değişmez; onayda siparişin kendi projesi seçilir; müşteri değişince yeni müşteriye proje', async () => {
+    const m = await mamul();
+    // E1: siparişe önce açılmış (küçük numaralı) ikinci aktif proje de bağlıyken emir siparişin kendi projesinde açılır.
+    const elle = (await vt().sahip.tek<{ id: number }>(
+      "INSERT INTO projeler_proje (kod, ad, olusturan_id, kategori, firma_id) VALUES ('ORN-ELLE-2', 'Deneme elle', $1, 'PRJ', $2) RETURNING id", [kisiId, musteri]))!.id;
+    let a = await siparisAc([kalem(m)]);
+    await vt().sahip.sorgu('INSERT INTO projeler_proje_siparis (proje_id, siparis_id, ekleyen_id) VALUES ($1, $2, $3)', [elle, a.id, kisiId]);
+    // Göçten projesiz kalan kalem gibi: kalemin projesi yokken emir siparişin projesine düşer.
+    await vt().sahip.sorgu('UPDATE siparisler_siparis_satiri SET proje_id = NULL WHERE siparis_id = $1', [a.id]);
+    let c = await gonder(`/siparisler/${a.id}/onayla`, { surum: a.surum });
+    assert.equal(c.statusCode, 200, c.body);
+    a = c.json<SiparisAyrintisi>();
+    const p = a.proje!.id;
+    assert.ok(elle < p);
+    assert.deepEqual(await emirProjeleri([a.satirlar[0]!.id]), [[a.satirlar[0]!.id, p]]);
+    // P9: ikinci onaylı sipariş aynı projeye ana olmadan bağlanır; projenin ana siparişi ilk sipariş kalır.
+    const b = await siparisAc([kalem(m)], { projeId: p });
+    c = await gonder(`/siparisler/${b.id}/onayla`, { surum: b.surum });
+    assert.equal(c.statusCode, 200, c.body);
+    assert.deepEqual([(await proje(p))?.siparis_id, await baglar(b.id)], [a.id, [[p, false]]]);
+    // P5: onayı geri alınan siparişte başlık başka projeye geçince ana bağ kalır (emirler siparişten açılmıştı, geri almada silinir).
+    c = await gonder(`/siparisler/${a.id}/onay-geri-al`, { surum: a.surum, neden: 'Deneme geri alma' });
+    assert.equal(c.statusCode, 200, c.body);
+    a = c.json<SiparisAyrintisi>();
+    c = await gonder(`/siparisler/${a.id}/guncelle`, guncelGovde(a, { projeId: elle }, () => ({ projeId: elle })));
+    assert.equal(c.statusCode, 200, c.body);
+    a = c.json<SiparisAyrintisi>();
+    assert.equal(a.proje!.id, elle);
+    assert.ok((await baglar(a.id)).some(([x, ana]) => x === p && ana === true), 'ana bağ kalkmaz');
+    assert.deepEqual([(await proje(p))?.siparis_id, (await proje(p))?.arsiv], [a.id, false]);
+    // S4: taslak siparişte müşteri değişince başlık projesi yeni müşterinin projesidir, eskisi bağsızsa arşive gider.
+    const t = await siparisAc([kalem(m)]);
+    c = await gonder(`/siparisler/${t.id}/guncelle`, { ...guncelGovde(t, {}, () => ({ projeId: null })), firmaId: baska, projeId: null });
+    assert.equal(c.statusCode, 200, c.body);
+    const yeni = c.json<SiparisAyrintisi>();
+    assert.match(yeni.proje!.kod, new RegExp(`^${yy}-SPB-`));
+    assert.equal((await proje(yeni.proje!.id))?.firma_id, baska);
+    assert.equal(yeni.satirlar[0]?.proje?.id, yeni.proje!.id);
+    assert.equal((await proje(t.proje!.id))?.arsiv, true);
+  });
+
+  test('Test D3 bulgu 3 (E3): çözülmüş taslak emir kalemin ayrı projesindeyse yeniden onayda o kaleme bağlanır, yeni emir açılmaz', async () => {
+    const m = await mamul();
+    let s = await siparisAc([kalem(m), kalem(m, { ayriProje: true })]);
+    const k2 = s.satirlar[1]!;
+    let c = await gonder(`/siparisler/${s.id}/onayla`, { surum: s.surum });
+    assert.equal(c.statusCode, 200, c.body);
+    s = c.json<SiparisAyrintisi>();
+    const emir = (await vt().sahip.tek<{ id: number }>('SELECT id FROM uretim_emri WHERE siparis_satiri_id = $1', [k2.id]))!.id;
+    // Onay geri alınınca dokunulmamış emir kalemden çözülür, taslak ve kalemin ayrı projesinde kalır.
+    c = await gonder(`/siparisler/${s.id}/onay-geri-al`, { surum: s.surum, neden: 'Deneme geri alma' });
+    assert.equal(c.statusCode, 200, c.body);
+    s = c.json<SiparisAyrintisi>();
+    assert.deepEqual(await vt().sahip.tek('SELECT siparis_satiri_id, durum, proje_id FROM uretim_emri WHERE id = $1', [emir]),
+      { siparis_satiri_id: null, durum: 'taslak', proje_id: k2.proje!.id });
+    c = await gonder(`/siparisler/${s.id}/onayla`, { surum: s.surum });
+    assert.equal(c.statusCode, 200, c.body);
+    const k2Emirleri = await vt().sahip.sorgu<{ id: number; proje_id: number }>('SELECT id, proje_id FROM uretim_emri WHERE siparis_satiri_id = $1', [k2.id]);
+    assert.deepEqual(k2Emirleri.map((r) => [r.id, r.proje_id]), [[emir, k2.proje!.id]]);
   });
 
   test('D3c Sonuç: projenin bütün siparişleri iptalse "Sipariş iptal" ve siparişin numarası; biri açıkken değil', async () => {
