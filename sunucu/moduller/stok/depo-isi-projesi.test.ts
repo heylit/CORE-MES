@@ -147,6 +147,50 @@ describe('4615: depo işlerinde ve yapılanlarda proje (gerçek PostgreSQL)', ()
     assert.equal(proj(bagsiz), null);
   });
 
+  // Test 2 tur 1: emirden proje alan üç kaynak (malzeme isteği, yoldaki teslim, ürün sevki) ve rafa işi (kabuldeki lot -> kabul satırı ->
+  // sipariş satırı -> talep). Kayıtlar en az alanla doğrudan yazılır; okuyucunun bağı ve projeleriYaz'ın emir dalı ayrı ayrı ölçülür.
+  test('Depo işleri: emirli istek, teslim ve sevk emrin projesiyle; rafa işi emirsiz talebin projesiyle gelir', async () => {
+    const s = o().sahip;
+    const [pe, pr] = [await proje('ORN.4615E', 'Deneme Proje Emirli Is'), await proje('ORN.4615R', 'Deneme Proje Rafa')];
+    const e = await emir(pe);
+    const bos = await emir(null);
+    const malzeme = await kart('hammadde');
+    const konum = (await s.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id;
+    const depo = (await s.tek<{ id: number }>("SELECT id FROM stok_konum WHERE istasyon_id IS NULL AND tur <> 'kabul' AND id <> $1 ORDER BY id LIMIT 1", [konum]))!.id;
+    const istek = async (emirId: number, no: string): Promise<number> => (await s.tek<{ id: number }>(
+      "INSERT INTO stok_malzeme_istegi (no, kaynak_kimligi, malzeme_id, miktar, kisi_id, uretim_emri_id) VALUES ($1, $1, $2, 1, $3, $4) RETURNING id", [no, malzeme, kisi, emirId]))!.id;
+    const [istekE, istekB] = [await istek(e, 'MI-ORN-4615E'), await istek(bos, 'MI-ORN-4615B')];
+    const teslim = (await s.tek<{ id: number }>(
+      `INSERT INTO stok_teslim (no, kaynak_kimligi, malzeme_id, miktar, kaynak_konum_id, hedef_konum_id, gonderen_kisi_id, uretim_emri_id)
+       VALUES ('TS-ORN-4615', 'ts-orn-4615', $1, 1, $2, $3, $4, $5) RETURNING id`, [malzeme, konum, depo, kisi, e]))!.id;
+    const sevk = (await s.tek<{ id: number }>(
+      "INSERT INTO sevkiyat_bekleyen (kaynak, yon, uretim_emri_id, adet, serbest_zamani, tasima) VALUES ('urun', 'gidis', $1, 2, now(), 'firma') RETURNING id", [e]))!.id;
+    // Rafa: emirsiz, projeli talebin siparişinden kabul edilen lot KABUL'de bekler (hareket ve bakiye tek ifadede: defter eşitliği).
+    const siparis = await siparisSatiri({ kalem: 'Deneme lot', tedarikci: 'Deneme Celik', talepProjesi: pr, malzemeNo: malzeme });
+    const parti = (await s.tek<{ id: number }>("INSERT INTO stok_parti (malzeme_id, acan_kisi_id, lot_no) VALUES ($1, $2, 'LOT-ORN-4615') RETURNING id", [malzeme, kisi]))!.id;
+    const hareket = (await s.tek<{ id: number }>(
+      `WITH f AS (INSERT INTO stok_hareket_fisi (tur, islem_kimligi, kisi_id) VALUES ('giris', pg_current_xact_id(), $4) RETURNING id),
+         h AS (INSERT INTO stok_hareketi (tur, malzeme_id, hedef_konum_id, parti_id, parti_secimi, miktar, giris_kaynagi, kisi_id, aciklama)
+               VALUES ('giris', $1, $2, $3, 'giris', 3, 'mal_kabul', $4, 'ORN 4615 rafa') RETURNING id),
+         x AS (INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, f.id FROM h, f),
+         b AS (INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, miktar, ilk_giris) VALUES ($1, $2, $3, 3, now()))
+       SELECT id::int FROM h`, [malzeme, konum, parti, kisi]))!.id;
+    const belge = (await s.tek<{ id: number }>("INSERT INTO stok_mal_kabul (no, tur, kisi_id) VALUES ('MK-ORN-4615R', 'satin_alma', $1) RETURNING id", [kisi]))!.id;
+    await s.sorgu('INSERT INTO stok_mal_kabul_satiri (mal_kabul_id, sira, malzeme_id, sayilan_miktar, konum_id, hareket_id, siparis_satir_id, parti_id) VALUES ($1, 1, $2, 3, $3, $4, $5, $6)',
+      [belge, malzeme, konum, hareket, siparis, parti]);
+
+    const isler = (await al('depo', '/api/stok/isler', islerCevabi)).satirlar;
+    const bul = (anahtar: string) => { const r = isler.find((y) => y.anahtar === anahtar); assert.ok(r, `${anahtar} yok: ${isler.map((y) => y.anahtar).join(', ')}`); return r; };
+    const emirli = { id: pe, kod: 'ORN.4615E', ad: 'Deneme Proje Emirli Is' };
+    assert.deepEqual(bul(`istek:${istekE}`).proje, emirli, 'malzeme isteği emrin projesiyle');
+    assert.equal(bul(`istek:${istekB}`).proje, null, 'projesiz emrin isteği projesiz');
+    assert.deepEqual(bul(`teslim:${teslim}`).proje, emirli, 'yoldaki teslim emrin projesiyle');
+    assert.deepEqual(bul(`sevk:${sevk}`).proje, emirli, 'ürün sevki emrin projesiyle');
+    const rafa = isler.filter((y) => y.tur === 'mal_kabul' && y.anahtar.startsWith('rafa:') && y.no === 'LOT-ORN-4615');
+    assert.equal(rafa.length, 1, JSON.stringify(isler.filter((y) => y.anahtar.startsWith('rafa:')).map((y) => [y.anahtar, y.no])));
+    assert.deepEqual(rafa[0]!.proje, { id: pr, kod: 'ORN.4615R', ad: 'Deneme Proje Rafa' }, 'rafa işi lotun siparişindeki talebin projesiyle');
+  });
+
   test('yetki: depo işleri ucu stok okuması olmayan role 403 verir, proje sızmaz', async () => {
     await siparisSatiri({ kalem: 'Deneme gizli', tedarikci: 'Deneme Celik', talepProjesi: await proje('ORN.4615Y', 'Gizli Deneme Projesi') });
     const c = await app.inject({ method: 'GET', url: '/api/stok/isler', headers: { cookie: cerezler.get('operator') ?? '' } });

@@ -99,4 +99,16 @@ describe('4615 proje bağı teklif ve siparişte', () => {
     expect(gruplar.some((g) => g.includes('ORN.P7 · ORN proje yedi'))).toBe(true);
     expect(gruplar.some((g) => g.includes('Projesiz'))).toBe(true);
   });
+
+  it('Siparişler: aramada proje kodu ve adı bulunur', () => {
+    S.requests = { a: siparisli('a', 'A1', { proje: PROJE, projeId: 7 }), b: siparisli('b', 'B1', {}) };
+    bump();
+    sarmala(<Siparisler />);
+    const kutu = screen.getByRole('searchbox', { name: 'Siparişlerde ara' });
+    for (const aranan of ['orn.p7', 'proje yedi']) {
+      fireEvent.change(kutu, { target: { value: aranan } });
+      expect(screen.getByText('ORN-SP-A1')).toBeTruthy();
+      expect(screen.queryByText('ORN-SP-B1')).toBeNull();
+    }
+  });
 });
