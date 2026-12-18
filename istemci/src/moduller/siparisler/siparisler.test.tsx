@@ -1863,7 +1863,7 @@ describe('Teklifler', () => {
     expect(await screen.findByRole('heading', { name: 'TK-2026-0021 · Deneme Musteri A' })).toBeTruthy();
     await oturumCozuldu(istekler);
     expect(screen.getByRole('button', { name: 'Müşteri kabulünü kaydet' }).className).toContain('tc-tk-ana');
-    expect(await teklifMenuOgeleri(true)).toEqual(['Yeni sürüm ver', 'Revizyon iste', 'Arşivle', 'Reddet']);
+    expect(await teklifMenuOgeleri(true)).toEqual(['Yeni sürüm ver', 'Revizyon iste', 'Projeyi değiştir', 'Arşivle', 'Reddet']);
     expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['Kalemler1 (1)', 'Sürümler1 (1)']);
     // Talep kalemi ve sürüm fiyatı tek tabloda.
     const tablo = screen.getByRole('table', { name: 'Teklif kalemleri' });

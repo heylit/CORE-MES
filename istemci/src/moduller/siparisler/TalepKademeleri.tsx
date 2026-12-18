@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { BirimSecenekleriCevabi, SiparisBirimi, SiparisBirimleriCevabi, TeklifAyrintiCevabi, TeklifEkleGovdesi } from '#paylasilan/sozlesme/siparisler.ts';
+import type { BirimSecenekleriCevabi, SiparisBirimi, SiparisBirimleriCevabi, TeklifAyrintiCevabi, TeklifEkleGovdesi, TeklifProjeSecenegi, TeklifProjeSecenekleriCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import { CokSatir, Dugme, FormBolumu, FormHucre, FormIzgara, Girdi, KalemTablosu, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { FirmaKoduSecimi, kayitliKodIpucu, useFirmaKodlari } from '../../ortak/veri/firma-kodlari.tsx';
@@ -31,6 +31,8 @@ interface SatirDegeri {
   siparisBirimiId: number | null;
   // 4457: yeni teklifin tek formunda kalemin birim fiyatı (fiyat yetkisi olana); kayıtlı talepte kullanılmaz.
   birimFiyat: string;
+  // 4612 a: kalemin projesi: '' teklifin projesi, 'yeni' kaleme ayrı yeni proje, ya da müşterinin bir projesinin numarası.
+  proje: string;
 }
 
 // 4457: yeni teklifin tek formu talebi ve ilk sürümün koşullarını birlikte taşır; koşullar yalnız fiyat yetkisi olana çizilir.
@@ -40,12 +42,15 @@ interface Degerler extends KosulDegerleri {
   paraBirimi: string;
   istenenTarih: string;
   aciklama: string;
+  // 4612 a: teklifin projesi: '' yeni proje açılır (kod otomatik), ya da müşterinin bir projesi. Ad boşsa konu kullanılır.
+  proje: string;
+  projeAdi: string;
   satirlar: SatirDegeri[];
 }
 
 let satirSayaci = 0;
 const VARSAYILAN_BIRIM = 'adet';
-const bosSatir = (): SatirDegeri => ({ anahtar: ++satirSayaci, kart: null, tanim: '', miktar: '', birim: VARSAYILAN_BIRIM, yerlilik: '', siparisBirimiId: null, birimFiyat: '' });
+const bosSatir = (): SatirDegeri => ({ anahtar: ++satirSayaci, kart: null, tanim: '', miktar: '', birim: VARSAYILAN_BIRIM, yerlilik: '', siparisBirimiId: null, birimFiyat: '', proje: '' });
 // Yeni teklifte KDV finansın oran listesi gelmeden yazılır (sipariş formundaki gibi); sürüm bu oranla verilir.
 const VARSAYILAN_KDV = '20';
 
@@ -54,7 +59,8 @@ function ilkDegerler(t: TeklifAyrintiCevabi | null, odemeListeleri: OdemeListele
     iskontoOrani: '0', kdvOrani: VARSAYILAN_KDV, teslimGun: '', terminTarihi: '', gecerlilik: '', musteriNotu: '',
     odeme: odemeSecimi(null, odemeListeleri ?? { cesitler: [], yontemler: [] }),
   };
-  if (t === null) return { firma: null, baslik: '', paraBirimi: 'TRY', istenenTarih: '', aciklama: '', satirlar: [bosSatir()], ...kosul };
+  if (t === null) return { firma: null, baslik: '', paraBirimi: 'TRY', istenenTarih: '', aciklama: '', proje: '', projeAdi: '', satirlar: [bosSatir()], ...kosul };
+  const baslikProjesi = t.proje?.id ?? null;
   return {
     ...kosul,
     firma: { id: t.firmaId, ad: t.firmaAd ?? `Firma ${t.firmaId}` },
@@ -62,6 +68,8 @@ function ilkDegerler(t: TeklifAyrintiCevabi | null, odemeListeleri: OdemeListele
     paraBirimi: t.paraBirimi,
     istenenTarih: t.istenenTarih ?? '',
     aciklama: t.aciklama ?? '',
+    proje: baslikProjesi === null ? '' : String(baslikProjesi),
+    projeAdi: '',
     satirlar: t.satirlar.map((s) => ({
       anahtar: ++satirSayaci,
       kart: s.malzemeNo === null ? null : { no: s.malzemeNo, kod: s.malzemeKodu, ad: s.malzemeAdi ?? s.tanim, birim: s.birim, aciklamalar: s.aciklamalar, yerlilikOrani: null },
@@ -71,6 +79,7 @@ function ilkDegerler(t: TeklifAyrintiCevabi | null, odemeListeleri: OdemeListele
       yerlilik: s.yerlilikOrani === null ? '' : girdiMetni(s.yerlilikOrani),
       siparisBirimiId: s.siparisBirimi?.id ?? null,
       birimFiyat: '',
+      proje: s.proje === null || s.proje === undefined || s.proje.id === baslikProjesi ? '' : String(s.proje.id),
     })),
   };
 }
@@ -105,6 +114,14 @@ function karsilikMetni(s: SatirDegeri, b: SiparisBirimi | undefined): string | u
   return `${miktarMetni(String(m))} ${b.ad} = ${miktarMetni(String(m * Number(b.katsayi)))} ${b.temelBirim}`;
 }
 
+// 4612 a: seçenekler müşterinin açık projeleridir; kayıtlı seçim (listeden düşmüş olsa da) kaybolmaz.
+const projeMetni = (p: TeklifProjeSecenegi): string => `${p.kod} · ${p.ad}`;
+function projeSecenekleri(liste: readonly TeklifProjeSecenegi[], kayitli: readonly (TeklifProjeSecenegi | null | undefined)[]) {
+  const tum = [...liste];
+  for (const p of kayitli) if (p !== null && p !== undefined && !tum.some((x) => x.id === p.id)) tum.unshift(p);
+  return tum.map((p) => ({ deger: String(p.id), baslik: projeMetni(p) }));
+}
+
 // Talep bilgileri ve kalemler birlikte denetlenir (3829: tek sayfa).
 function dogrula(d: Degerler, fiyatli: boolean, odemeListeleri: OdemeListeleri | undefined): AlanHatalari {
   const hata: AlanHatalari = fiyatli && odemeListeleri !== undefined ? kosulHatalari(d, odemeListeleri) : {};
@@ -137,11 +154,14 @@ function govdeKur(d: Degerler) {
     paraBirimi: d.paraBirimi.trim().toUpperCase(),
     istenenTarih: d.istenenTarih === '' ? null : d.istenenTarih,
     aciklama: bosYap(d.aciklama),
+    ...(d.proje === '' ? {} : { projeId: Number(d.proje) }),
+    ...(d.projeAdi.trim() === '' ? {} : { projeAdi: d.projeAdi.trim() }),
     satirlar: d.satirlar.map((s) => ({
       malzemeNo: s.kart?.no ?? null, tanim: s.tanim.trim() || (s.kart?.ad ?? ''), miktar: sayiGirdisi(s.miktar),
       birim: s.kart === null ? bosYap(s.birim) : null,
       yerlilikOrani: karttanOran(s) ? null : bosYap(sayiGirdisi(s.yerlilik)),
       siparisBirimiId: s.siparisBirimiId,
+      ...(s.proje === 'yeni' ? { ayriProje: true } : s.proje === '' ? {} : { projeId: Number(s.proje) }),
     })),
   } satisfies TeklifEkleGovdesi;
 }
@@ -224,6 +244,7 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
       const cevap = sonuc.teklif;
       istemci.setQueryData(anahtarlar.teklif(cevap.id), cevap);
       void istemci.invalidateQueries({ queryKey: anahtarlar.teklifListeleri });
+      void istemci.invalidateQueries({ queryKey: anahtarlar.teklifProjeleri });
       if (teklif !== null) bildir('tamam', 'Teklif talebi güncellendi.');
       else if (sonuc.surum === 'verildi') bildir('tamam', cevap.durum === 'onay-bekliyor' ? `Teklif ${cevap.no} açıldı; sürüm 1 onay bekliyor.` : `Teklif ${cevap.no} açıldı, sürüm 1 verildi.`);
       else if (sonuc.surum === 'yok') bildir('tamam', fiyatli ? `Teklif ${cevap.no} açıldı; fiyatsız kalem olduğu için sürüm verilmedi.` : 'Teklif talebi açıldı.');
@@ -233,6 +254,16 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
     hatada: (hata) => { if (teklif !== null) eskiyseYenile(istemci, anahtarlar.teklif(teklif.id), hata); },
   });
   const d = form.degerler;
+  const firmaId = d.firma?.id ?? null;
+  const projeListesi = useQuery({
+    queryKey: anahtarlar.teklifProjeSecenekleri(firmaId ?? 0),
+    queryFn: () => api.get<TeklifProjeSecenekleriCevabi>(`/siparisler/teklifler/proje-secenekleri?firmaId=${String(firmaId)}`),
+    enabled: firmaId !== null,
+  });
+  // Firma değişirse önceki müşterinin projeleri seçilemez: başlık ve kalemler yeni projeye döner.
+  const kayitliProjeler = firmaId !== null && firmaId === teklif?.firmaId ? [teklif.proje, ...teklif.satirlar.map((s) => s.proje)] : [];
+  const projeler = projeSecenekleri(projeListesi.data?.projeler ?? [], kayitliProjeler);
+  const firmaSec = (f: SecilenFirma | null) => form.degistir({ firma: f, proje: f?.id === d.firma?.id ? d.proje : '', satirlar: f?.id === d.firma?.id ? d.satirlar : d.satirlar.map((s) => ({ ...s, proje: '' })) });
   const kok = useRef<HTMLFormElement>(null);
   useHataOdagi(form.hataNo, kok);
   // Gövde karşılaştırması: arama metni gibi gönderilmeyen alanlar kirli saydırmaz.
@@ -259,11 +290,20 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
       <section id="teklif-musteri" className="tc-sp-bolum" aria-label="Müşteri ve konu">
         <FormBolumu baslik="Müşteri ve konu">
           <FormIzgara>
-            <FormHucre genislik={yogun ? 'orta' : 'yarim'}><MusteriArama deger={d.firma} degistir={(f) => form.degistir({ firma: f })} {...(form.hata('firma') === undefined ? {} : { hata: form.hata('firma') })} /></FormHucre>
+            <FormHucre genislik={yogun ? 'orta' : 'yarim'}><MusteriArama deger={d.firma} degistir={firmaSec} {...(form.hata('firma') === undefined ? {} : { hata: form.hata('firma') })} /></FormHucre>
             <FormHucre genislik={yogun ? 'orta' : 'yarim'}><Girdi etiket="Konu" required autoComplete="off" placeholder="Örnek: 2027 yılı braket ihtiyacı" {...form.alan('baslik')} /></FormHucre>
             <FormHucre genislik="kisa"><Girdi etiket="İstenen teslim tarihi" type="date" {...form.alan('istenenTarih')} /></FormHucre>
             <FormHucre genislik="kisa"><Secim etiket="Para birimi" required secenekler={paraBirimiSecenekleri(d.paraBirimi)} {...form.alan('paraBirimi')} /></FormHucre>
             <FormHucre genislik="kisa"><FirmaKoduSecimi deger={firmaKodu} degistir={firmaKoduYaz} kilitli={teklif !== null} {...(teklif === null ? {} : { ipucu: kayitliKodIpucu('Teklif', teklif.no, teklif.firmaKodu) })} /></FormHucre>
+            <FormHucre genislik={yogun ? 'orta' : 'yarim'}>
+              <Secim
+                etiket="Proje" bosSecenek={teklif?.proje === null || teklif?.proje === undefined ? 'Yeni proje (kod otomatik)' : 'Yeni proje aç (kod otomatik)'}
+                secenekler={projeler} disabled={d.firma === null}
+                ipucu={d.firma === null ? 'Önce müşteri seçin.' : 'Teklif ve siparişi aynı projede tutulur.'}
+                {...form.alan('proje')}
+              />
+            </FormHucre>
+            <FormHucre genislik={yogun ? 'orta' : 'yarim'}><Girdi etiket="Proje adı" autoComplete="off" placeholder={d.proje === '' ? 'Boşsa konu yazılır' : 'Boşsa ad değişmez'} {...form.alan('projeAdi')} /></FormHucre>
             <FormHucre genislik="tam"><CokSatir etiket="Açıklama" rows={yogun ? 1 : 2} placeholder="Teknik resim revizyonu, malzeme, kaplama, teslim yeri" {...form.alan('aciklama')} /></FormHucre>
           </FormIzgara>
         </FormBolumu>
@@ -279,6 +319,7 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
               { anahtar: 'birim', baslik: 'Birim', genislik: 'kisa' },
               ...(d.satirlar.some((s) => uyanSatisBirimleri(satisBirimiListesi, s).length > 0) ? [{ anahtar: 'satisBirimi', baslik: 'Satış birimi', genislik: 'kisa' as const }] : []),
               { anahtar: 'yerlilik', baslik: 'Yerlilik (%)', genislik: 'dar' },
+              { anahtar: 'proje', baslik: 'Proje', genislik: 'kisa' },
               ...(fiyatli ? [{ anahtar: 'fiyat', baslik: `Birim fiyat (${pb})`, genislik: 'kisa' as const }, { anahtar: 'tutar', baslik: 'Tutar', genislik: 'kisa' as const }] : []),
             ]}
             satirlar={d.satirlar}
@@ -353,6 +394,15 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
                       {...(form.hata(`satirlar.${i}.yerlilikOrani`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.yerlilikOrani`) })}
                     />
                   );
+                case 'proje': return (
+                  <Secim
+                    etiket={`Kalem ${i + 1} proje`} bosSecenek="Teklifin projesi" disabled={d.firma === null}
+                    secenekler={[{ deger: 'yeni', baslik: 'Ayrı yeni proje' }, ...projeler]}
+                    value={s.proje}
+                    onChange={(o) => satirDegistir(i, { proje: o.target.value })}
+                    {...(form.hata(`satirlar.${i}.projeId`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.projeId`) })}
+                  />
+                );
                 case 'fiyat': return (
                   <Girdi
                     etiket={`Kalem ${i + 1} birim fiyat (${pb})`} inputMode="decimal" autoComplete="off" value={s.birimFiyat}

@@ -17,6 +17,7 @@ import { LogoCariHazirligi } from './LogoCariHazirligi.tsx';
 // 4153: Logo'daki ya da Logo'ya hiç gönderilmeyecek teklifte carinin Logo hazırlığı sorulmaz (uyarı gürültü olur).
 const logoyaGitmez = (d: string | undefined): boolean => d === 'logoda' || d === 'gonderilmeyecek';
 import { TeklifFormuPenceresi } from './TeklifFormuPenceresi.tsx';
+import { TeklifProjesiPenceresi } from './TeklifProjesiPenceresi.tsx';
 import { TeklifSiparisUygula } from './TeklifSiparisUygula.tsx';
 import { TeklifSurumFarki } from './TeklifSurumFarki.tsx';
 import { SurumKosullari, SurumToplamlari, surumFiyatSutunlari } from './TeklifSurumu.tsx';
@@ -26,7 +27,7 @@ import './siparisler.css';
 import './teklif-ic.css';
 
 type Satir = TeklifAyrintiCevabi['satirlar'][number];
-type Dialog = 'kabul' | 'kabul-geri' | 'iskonto' | 'termin' | 'revizyon' | 'red' | 'siparis' | 'sil' | 'arsiv' | 'uygula';
+type Dialog = 'kabul' | 'kabul-geri' | 'iskonto' | 'termin' | 'revizyon' | 'red' | 'siparis' | 'sil' | 'arsiv' | 'uygula' | 'proje';
 
 // 3419 a: fiyatı verilmiş, siparişe dönmemiş teklif arşivlenir; fiyatı verilmemiş teklif silinir.
 const ARSIVLENIR: readonly TeklifDurumu[] = ['onay-bekliyor', 'verildi', 'revizyon', 'red'];
@@ -160,6 +161,8 @@ export function TeklifAyrinti() {
   const arsivlenir = yazabilir && !arsivde && ARSIVLENIR.includes(t.durum);
   const logoda = logo.durum(id)?.durum === 'logoda';
 
+  const ayriProjeli = t.satirlar.some((s) => (s.proje?.id ?? null) !== (t.proje?.id ?? null));
+  const projeDegisir = yazabilir && !arsivde && t.durum !== 'siparis';
   // 4457: talep kalemleri ve gösterilen sürümün fiyatları tek tabloda; kart seçimi tek satır (kod, ad, ara simgesi).
   const sutunlar: Sutun<Satir>[] = [
     { anahtar: 'tanim', baslik: 'Kalem', hucre: (s) => s.tanim },
@@ -191,6 +194,8 @@ export function TeklifAyrinti() {
         </span>
       )),
     },
+    // 4612 a: kalemlerden biri başka projedeyse kalemin projesi görünür.
+    ...(ayriProjeli ? [{ anahtar: 'proje', baslik: 'Proje', kirilmaz: true, hucre: (s: Satir) => <span className="mono">{s.proje?.kod ?? '—'}</span> }] : []),
     ...(gosterilen === null ? [] : surumFiyatSutunlari(t, gosterilen, fiyatGorur)),
   ];
 
@@ -218,6 +223,7 @@ export function TeklifAyrinti() {
     }] : []),
     ...(yazabilir && !arsivde && t.durum === 'yeni' ? [{ anahtar: 'duzenle', baslik: 'Düzenle', simge: 'edit' as const, sec: () => { void gezin(`/siparisler/teklifler/${t.id}/duzenle`); } }] : []),
     ...(yazabilir && !arsivde && t.durum === 'verildi' ? [{ anahtar: 'revizyon', baslik: 'Revizyon iste', simge: 'rotate' as const, sec: () => dialogYaz('revizyon') }] : []),
+    ...(projeDegisir ? [{ anahtar: 'proje', baslik: 'Projeyi değiştir', simge: 'target' as const, sec: () => dialogYaz('proje') }] : []),
     ...(arsivlenir ? [{ anahtar: 'arsiv', baslik: 'Arşivle', simge: 'box' as const, sec: () => dialogYaz('arsiv') }] : []),
     ...(silinir ? [{ anahtar: 'sil', baslik: 'Teklifi sil', simge: 'trash' as const, ton: 'tehlike' as const, sec: () => dialogYaz('sil') }] : []),
     ...(yazabilir && !arsivde && kabulSonrasi ? [{ anahtar: 'kabul-geri', baslik: 'Kabulü geri al', simge: 'rotate' as const, sec: () => dialogYaz('kabul-geri') }] : []),
@@ -280,6 +286,7 @@ export function TeklifAyrinti() {
         <BilgiListesi satirlar={[
           ['Konu', t.baslik],
           ['Müşteri', firma],
+          ['Proje', t.proje === null || t.proje === undefined ? null : <GitBaglantisi key="proje" to={`/projeler/${String(t.proje.id)}`}>{`${t.proje.kod} · ${t.proje.ad}`}</GitBaglantisi>],
           ['Açılış', zamanMetni(t.olusturma)],
           ['İstenen teslim', t.istenenTarih === null ? null : tarihMetni(t.istenenTarih)],
           ...(t.rfqId === null ? [] : [['Dayandığı RFQ', <GitBaglantisi key="rfq" to={`/siparisler/rfq/${String(t.rfqId)}`}>{t.rfqNo ?? `RFQ ${String(t.rfqId)}`}</GitBaglantisi>] as const]),
@@ -598,6 +605,7 @@ export function TeklifAyrinti() {
         </div>
       </Pencere>
 
+      {dialog === 'proje' && <TeklifProjesiPenceresi teklif={t} acik kapat={kapat} />}
       {gosterilen && fiyatGorur && <TeklifFormuPenceresi acik={formAcik} kapat={() => formAcikYaz(false)} teklif={t} surum={gosterilen} />}
 
       <MalzemeSecici
