@@ -48,6 +48,12 @@ describe('açık sipariş araması (kural)', () => {
     expect(acikSiparisAra(SATIRLAR, 'HM-0002').map((x) => x.id)).toEqual([]);
     expect(acikSiparisAra(SATIRLAR, '', new Set([2])).map((x) => x.id)).toEqual([1, 2, 3]);
   });
+  it('fason satırında işlenen malzemenin kodu ya da adıyla da bulur; katalogda bulunan işlenen kart da eşleşir', () => {
+    const l = [...SATIRLAR, satir(4, { kalemAdi: 'Deneme boya', malzemeTur: 'hizmet', uygulananMalzeme: { no: 77, kod: 'YM-ORN-77', ad: 'Deneme gövde' } })];
+    expect(acikSiparisAra(l, 'ym-orn-77').map((x) => x.id)).toEqual([4]);
+    expect(acikSiparisAra(l, 'gövde').map((x) => x.id)).toEqual([4]);
+    expect(acikSiparisAra(l, 'başka', new Set([77])).map((x) => x.id)).toEqual([4]);
+  });
 });
 
 describe('mal kabul ekranında açık sipariş araması', () => {
@@ -106,5 +112,41 @@ describe('mal kabul ekranında açık sipariş araması', () => {
     await waitFor(() => expect(screen.getAllByRole('button', { name: /^Kalem \d: kaldır$/ })).toHaveLength(2));
     expect((kutu as HTMLInputElement).value).toBe('');
     expect(screen.queryByRole('table', { name: 'Açık sipariş satırları' })).toBeNull();
+  });
+  it('eklenen satır aramada "Eklendi" gösterir; tümünü ekle yalnız eklenmeyenleri sayar; iki siparişe uyan aramada çıkmaz', async () => {
+    const bos = { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 };
+    const l = [satir(11, { siparisNo: 'SA-9', kalemAdi: 'Levha A' }), satir(12, { siparisNo: 'SA-9', kalemAdi: 'Levha B' }), satir(13, { siparisNo: 'SA-9', kalemAdi: 'Levha C' }),
+      satir(14, { siparisNo: 'SA-8', kalemAdi: 'Levha D' })];
+    sunucuKur(DEPOCU, {
+      'GET /stok/konumlar': () => json(200, bos satisfies KonumlarCevabi),
+      'GET /stok/mal-kabuller': () => json(200, bos satisfies MalKabullerCevabi),
+      'GET /stok/acik-siparis-satirlari': () => json(200, { satirlar: l } satisfies AcikSiparisSatirlariCevabi),
+      'GET /stok/ara': () => json(200, { sonuclar: [] }),
+    });
+    ac('/stok/mal-kabul');
+    const tablo = () => screen.getByRole('table', { name: 'Açık sipariş satırları' });
+    const kutu = await screen.findByLabelText('Sipariş ya da malzeme ara');
+    fireEvent.change(kutu, { target: { value: 'Levha' } });
+    await waitFor(() => expect(within(tablo()).getByText('Levha D')).toBeTruthy());
+    expect(screen.queryByRole('button', { name: /Siparişin tümünü ekle/ })).toBeNull();
+    fireEvent.click(within(within(tablo()).getByText('Levha A').closest('tr')!).getByRole('button', { name: 'Ekle' }));
+    fireEvent.change(kutu, { target: { value: 'SA-9' } });
+    await waitFor(() => expect(within(within(tablo()).getByText('Levha A').closest('tr')!).getByText('Eklendi')).toBeTruthy());
+    expect(within(within(tablo()).getByText('Levha A').closest('tr')!).queryByRole('button', { name: 'Ekle' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Siparişin tümünü ekle (2)' }));
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /^Kalem \d: kaldır$/ })).toHaveLength(3));
+  });
+  it('boş aramada ilk 8 satır ve kalanın sayısı görünür', async () => {
+    const bos = { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 };
+    const l = Array.from({ length: 11 }, (_, i) => satir(20 + i, { kalemAdi: `Deneme parça ${String(i)}` }));
+    sunucuKur(DEPOCU, {
+      'GET /stok/konumlar': () => json(200, bos satisfies KonumlarCevabi),
+      'GET /stok/mal-kabuller': () => json(200, bos satisfies MalKabullerCevabi),
+      'GET /stok/acik-siparis-satirlari': () => json(200, { satirlar: l } satisfies AcikSiparisSatirlariCevabi),
+    });
+    ac('/stok/mal-kabul');
+    const t = await screen.findByRole('table', { name: 'Açık sipariş satırları' });
+    await waitFor(() => expect(within(t).getAllByRole('button', { name: 'Ekle' })).toHaveLength(8));
+    expect(screen.getByText('3 açık satır daha; sipariş no ya da malzemeyle arayın.')).toBeTruthy();
   });
 });
