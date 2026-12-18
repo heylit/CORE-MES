@@ -13,9 +13,9 @@ import { AMBALAJ_TURLERI, type AmbalajTuru, type ElleKonumTuru, type RafKodGecis
 import {
   alanlar as haritaAlanlari, gozAdresi as haritaGozAdresi, harfOlmayanRafKodlari, rafKodlamasi, rafKodlamasiDegistir as haritaRafKodlamasiDegistir,
   rafYenidenNumarala as haritaRafYenidenNumarala, type RafKodlamasi, gozKaleminBolumu, gozKalemiSil as haritaGozKalemiSil, gozKalemiYaz as haritaGozKalemiYaz, gozler as haritaGozleri, rafYerlesimiKaydet,
-  zemin as haritaZemini,
+  zemin as haritaZemini, bolumHucreBoylari,
 } from '../../atolye/disari.ts';
-import { bolmeNo, rafGozleri, haritaPlani, haritaAlaniMi, depoKoduOner, deposuzBolumler, konumTurDegisimEngeli, koduDegisenler, karantinaEksigi, type KarantinaEksigi } from '../kurallar.ts';
+import { bolmeNo, rafGozleri, haritaPlani, haritaAlaniMi, depoKoduOner, deposuzBolumler, karePlani, kareMerkezi, kareKoduOner, kareyiKaplayan, type KareBolumu, konumTurDegisimEngeli, koduDegisenler, karantinaEksigi, type KarantinaEksigi } from '../kurallar.ts';
 import { aktifIstasyonlar } from '../../istasyonlar/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import * as sorgular from '../sorgular.ts';
@@ -73,9 +73,15 @@ export async function zeminDurumu(db: Db) {
     const ilk = `${b.sutunlar[n.kapsam.sutun0]}${b.satirlar[n.kapsam.satir0]}`, son = `${b.sutunlar[n.kapsam.sutun1]}${b.satirlar[n.kapsam.satir1]}`;
     kareler.set(`${n.tur}:${n.id}`, { salonId: b.salonId, bolumKod: b.kod, hucre: n.hucre, aralik: ilk === son ? ilk : `${ilk}-${son}` });
   }
-  const kare = (k: { gozId: number | null; alanId: number | null; istasyonId: number | null }) =>
+  const bolumler = new Map(z.bolumler.map((b) => [b.salonId, b]));
+  // 4604 D3: kare konumunun yeri kimliğindeki karedir; bölüm silinmiş ya da kare bölüm dışında kalmışsa yer yoktur.
+  const kareYeri = (c: { salonId: number; sutun: number; satir: number }) => {
+    const b = bolumler.get(c.salonId), s = b?.sutunlar[c.sutun], r = b?.satirlar[c.satir];
+    return b && s !== undefined && r !== undefined ? { salonId: b.salonId, bolumKod: b.kod, hucre: `${s}${r}`, aralik: `${s}${r}` } : undefined;
+  };
+  const kare = (k: { gozId: number | null; alanId: number | null; istasyonId: number | null; kare: { salonId: number; sutun: number; satir: number } | null }) =>
     (k.gozId !== null ? kareler.get(`raf:${gozRafi.get(k.gozId)}`) : k.alanId !== null ? kareler.get(`alan:${k.alanId}`)
-      : k.istasyonId !== null ? kareler.get(`istasyon:${k.istasyonId}`) : undefined) ?? null;
+      : k.istasyonId !== null ? kareler.get(`istasyon:${k.istasyonId}`) : k.kare !== null ? kareYeri(k.kare) : undefined) ?? null;
   const konumKaresi = new Map(konumlar.flatMap((k) => { const y = kare(k); return y ? [[k.id, y] as const] : []; }));
   return { z, konumlar, konumKaresi, zeminMetni: (konumId: number) => { const y = konumKaresi.get(konumId); return y ? `${y.bolumKod} ${y.hucre}` : null; } };
 }
@@ -192,6 +198,7 @@ async function bolumDepolariniAc(db: Db): Promise<number> {
 // Harita kaydı, geçiş işleri ve "Eksik konumları tamamla" aynı kilidi alır: iki eşleme aynı bölüme iki depo ya da aynı göze iki konum açmaz.
 export async function haritadanEsle(db: Db): Promise<HaritaEslemeCevabi> {
   await islemKilidiAl(db, 'stok-harita-esleme');
+  await kareKonumlariniEsle(db);
   await bolumDepolariniAc(db);
   await eksikIstasyonKonumlariniAc(db);
   const { plan } = await haritaDurumu(db);
@@ -214,6 +221,55 @@ export async function haritadanEsle(db: Db): Promise<HaritaEslemeCevabi> {
     await sorgular.rafKodGecisiYaz(db, { kodlama, degisenler: e.koduDegisenler, eskiKodluRaflar: kodlama === 'duz-sayi' ? await harfOlmayanRafKodlari(db) : [], atlanan: plan.koduGecemeyen, pasifStoklu: plan.pasifStoklu });
   }
   return e;
+}
+
+// ---- 4604 D3 (kart S2 a): kare konumu ---------------------------------------------------------------------------------------
+async function kareBolumleri(db: Db): Promise<Map<number, KareBolumu & { kod: string; sutunlar: string[]; satirlar: string[] }>> {
+  const boy = await bolumHucreBoylari(db);
+  return new Map((await haritaZemini(db)).bolumler.flatMap((b) => {
+    const h = boy.get(b.salonId);
+    return h === undefined ? [] : [[b.salonId, { salonId: b.salonId, kod: b.kod, sutunlar: b.sutunlar, satirlar: b.satirlar, sutunSayisi: b.sutunlar.length, satirSayisi: b.satirlar.length, hucreBoyu: h, nesneler: b.nesneler }] as const];
+  }));
+}
+// Harita kaydında: stoklu kare kayarsa ya da üstüne raf veya stok alanı çizilirse kayıt durur (yanlış yer = kimliksiz kayıt); boş kare
+// konumu kapanır ya da kimliğindeki karenin yeni merkezini alır.
+async function kareKonumlariniEsle(db: Db): Promise<void> {
+  const konumlar = await sorgular.kareKonumlari(db);
+  if (konumlar.length === 0) return;
+  const plan = karePlani(konumlar, await kareBolumleri(db));
+  if (plan.durdur.length > 0) {
+    throw gecersiz(`Harita kaydedilemedi: stoklu kare konumu yerinden oynuyor: ${plan.durdur.slice(0, 5).join(', ')}${plan.durdur.length > 5 ? ` ve ${plan.durdur.length - 5} tane daha` : ''}. Önce stoğu taşıyın.`);
+  }
+  if (plan.kapat.length > 0) await sorgular.haritaKonumlariniKapat(db, plan.kapat);
+  for (const m of plan.merkez) await sorgular.kareMerkeziYaz(db, m);
+}
+// Kare ilk kullanımda konum olur (etiketi basılınca): bölüm deposunda, kod `<depo>-<kare>`. Raf ya da stok alanının altındaki kare
+// konum olmaz; orada rafın gözü ya da alanın konumu kullanılır. Eşlemeyle aynı kilit: harita kaydı ile kare açılışı sıraya girer.
+export async function kareKonumuAc(db: Db, g: { salonId: number; sutun: number; satir: number }): Promise<{ konum: Konum }> {
+  await islemKilidiAl(db, 'stok-harita-esleme');
+  const b = (await kareBolumleri(db)).get(g.salonId);
+  if (!b) throw bulunamadi('Bölüm bulunamadı.');
+  const s = b.sutunlar[g.sutun], r = b.satirlar[g.satir];
+  if (s === undefined || r === undefined) throw dogrulama('Kare bölümün dışında.', 'sutun');
+  const kaplayan = kareyiKaplayan(b, g.sutun, g.satir);
+  if (kaplayan) throw gecersiz(`Bu kare ${kaplayan.tur === 'raf' ? 'rafın' : 'stok alanının'} içinde (${kaplayan.ad}); konum olarak ${kaplayan.tur === 'raf' ? 'rafın gözünü' : 'alanı'} seçin.`);
+  const var_ = await sorgular.kareKonumuBul(db, g.salonId, g.sutun, g.satir);
+  if (var_) {
+    if (!var_.aktif) await sorgular.kareKonumuAktif(db, var_.id);
+    return { konum: (await sorgular.konumBul(db, var_.id))! };
+  }
+  const depo = await bolumDeposu(db, b.salonId, b.kod);
+  const kod = kareKoduOner(depo.kod, `${s}${r}`, new Set(await sorgular.tumKonumKodlari(db)));
+  const id = await korumali(() => sorgular.kareKonumuAc(db, { depoId: depo.id, kod, salonId: g.salonId, sutun: g.sutun, satir: g.satir, ...kareMerkezi(g.sutun, g.satir, b.hucreBoyu) }));
+  return { konum: (await sorgular.konumBul(db, id))! };
+}
+// Gözü ve stok alanı olmayan bölümün deposu yoktur (D2 eşleme kuralı); ilk kare konumu onu açar ya da pasifse açar.
+async function bolumDeposu(db: Db, salonId: number, salonKod: string): Promise<{ id: number; kod: string }> {
+  const depolar = await sorgular.haritaDepolari(db);
+  const d = depolar.find((x) => x.salonId === salonId);
+  if (d) { if (!d.aktif) await sorgular.depoAktifligi(db, d.id, true); return d; }
+  const kod = depoKoduOner(salonKod, new Set(depolar.map((x) => x.kod)));
+  return { id: await korumali(() => sorgular.haritaDeposuAc(db, { salonId, kod, ad: salonKod })), kod };
 }
 
 // 4604 (madde 6): harita kaydı aynı işlemde eşlenir; "Haritadan eşle" adımı kalktı. Konum olamayan yer (kodu başka konumda, stoklu

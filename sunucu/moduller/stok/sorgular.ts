@@ -3,7 +3,7 @@
 export {
   type DepoSatiri, type KonumSatiri, type RafSatiri, type BakiyeHam, type HareketHam, type PartiHam, type MalKabulHam, depolar, depoKimligi, depoVarMi,
   konumBul, konumKoduyla, type KonumSuzgeci, KONUM_SIRALAMASI, konumSay, konumlar, konumAc, konumGuncelle, konumPasifYap, konumSayildi, haritaDepolari,
-  depoAktifligi, depoAmbari, depoAmbariYaz, ambariDegisecekBakiye, depoAmbarFisiSayisi, haritaDeposuAc, haritaKonumlari, zeminKonumlari, haritaBagSayilari, haritasizKonumlar, gozStoklari,
+  depoAktifligi, depoAmbari, depoAmbariYaz, ambariDegisecekBakiye, depoAmbarFisiSayisi, haritaDeposuAc, haritaKonumlari, zeminKonumlari, kareKonumlari, kareKonumuBul, kareKonumuAc, kareKonumuAktif, kareMerkeziYaz, haritaBagSayilari, haritasizKonumlar, gozStoklari,
   tumKonumKodlari, konumKodTekliginiErtele, haritaKonumuYenidenBagla, rafKodGecisiVarMi, rafKodGecisiYaz, rafKodGecisi, rafKodGecisiDegisenleri, rafKodGecisiBasildi, type RafKodGecisiSatiri, haritaKonumuAc, haritaKonumuGuncelle, haritaKonumuTuru, haritaKonumlariniKapat, type KonumKodu, kodDurumlari, konumVarMi, rafBul,
   type RafSuzgeci, RAF_SIRALAMASI, rafSay, raflar, type RafAlanlari, rafAc, rafGuncelle, rafPasifYap, rafVarMi, gozKodlariniYenile, gozleriYaz,
   fazlaGozleriKapat, rafGozleriniKapat, type GozHam, rafinGozleri, type KonumMalzemesiHam, type KonumMalzemesiSuzgeci,

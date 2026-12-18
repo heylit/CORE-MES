@@ -234,6 +234,9 @@ export type DepolarCevabi = z.output<typeof depolarCevabi>;
 // 4604: bölümün Logo ambarı (boş: ANA deposunun ambarını kullanır). Stoklu bölümde değişim uyarıyla yazılır.
 export const logoAmbarGovdesi = z.object({ ambarNo: z.number().int().min(0).max(32767).nullable() });
 export type LogoAmbarGovdesi = z.input<typeof logoAmbarGovdesi>;
+// 4604 D3: zemin karesi ilk kullanımda (etiketi basılınca) konum olur; aynı kare ikinci kez aynı konumu döner. Sütun ve satır sıfırdan.
+export const kareKonumuGovdesi = z.object({ salonId: z.number().int().positive(), sutun: z.number().int().min(0).max(999), satir: z.number().int().min(0).max(999) });
+export type KareKonumuGovdesi = z.input<typeof kareKonumuGovdesi>;
 export const logoAmbarCevabi = z.object({ depolar: depolarCevabi.shape.depolar, uyari: z.string().nullable() });
 export type LogoAmbarCevabi = z.output<typeof logoAmbarCevabi>;
 
@@ -269,6 +272,7 @@ export type KonumMalzemesi = z.output<typeof konumMalzemesi>;
 export const konumMalzemeleriCevabi = listeCevapSemasi(konumMalzemesi);
 export type KonumMalzemeleriCevabi = z.output<typeof konumMalzemeleriCevabi>;
 export const konumCevabi = z.object({ konum });
+export type KonumCevabi = z.output<typeof konumCevabi>;
 // Kodu değişen açık konum (94 a): eski etiketin QR'ı artık okunmaz; ekran yeniden basmayı önerir.
 export const koduDegisenKonum = z.object({
   konumId: z.number().int(), eskiKod: z.string(), yeniKod: z.string(), tur: z.enum(KONUM_TURLERI), ad: z.string().nullable(),

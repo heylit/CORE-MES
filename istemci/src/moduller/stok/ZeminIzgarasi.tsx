@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { AlanTuru } from '#paylasilan/sozlesme/atolye.ts';
-import type { KonumAyrintiCevabi, ZeminCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { HARITA_ALAN_TURLERI } from '#paylasilan/sozlesme/stok-harita-sabitleri.ts';
+import type { KareKonumuGovdesi, KonumCevabi, KonumAyrintiCevabi, ZeminCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, DurumKutusu, Kart, Secim } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { ALAN_TURU_ADI, ZeminSimgesi } from '../atolye/disari.ts';
@@ -10,7 +11,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import { EtiketMerkeziDugmesi } from './Etiketler.tsx';
 import { HaritaLinki } from './HaritaBagi.tsx';
 import { KONUM_ETIKETI, miktarMetni } from './gorunum.ts';
-import { hataMetni, useIslem } from './ortak.tsx';
+import { hataMetni, korumaliPost, useIslem } from './ortak.tsx';
 import './stok.css';
 
 type Bolum = ZeminCevabi['bolumler'][number];
@@ -114,6 +115,8 @@ function SeciliPaneli({ bolum, secili, rafAc }: { bolum: Bolum; secili: Secili; 
   const hepsi = bolum.konumlar.filter((k) => icinde(k.hucre) && (nesne?.tur !== 'raf' || k.tur === 'raf_gozu'));
   // Rafın gözleri Raflar ve gözler görünümünde açılır; panel yalnız stoklu ilk birkaçını ve sayıyı gösterir.
   const rafMi = nesne?.tur === 'raf';
+  // 4604 D3: rafa ya da stok alanına ait olmayan kare ilk kullanımda konum olur; konumu yoksa etiketi buradan basılır.
+  const kareAcilir = secili.tur === 'kare' && !ogeler.some((n) => n.tur === 'raf' || (n.tur === 'alan' && (HARITA_ALAN_TURLERI as readonly string[]).includes(n.altTur)));
   const konumlar = rafMi ? hepsi.filter((k) => k.satirSayisi > 0).slice(0, KAREDE_EN_COK) : hepsi;
   // 4604: 1440 altında panel ızgaranın altındadır; seçim yapılınca görünür alana gelir (görünüyorsa sayfa kıpırdamaz).
   const kok = useRef<HTMLDivElement>(null);
@@ -135,11 +138,30 @@ function SeciliPaneli({ bolum, secili, rafAc }: { bolum: Bolum; secili: Secili; 
           {rafAc && <Dugme simge="cube" onClick={() => rafAc(nesne.id)}>Raflar ve gözler'de aç</Dugme>}
         </div>
       )}
-      {konumlar.length === 0 ? (rafMi ? null : <p className="tc-stok-not">Burada stok konumu yok.</p>) : (
+      {konumlar.length === 0 ? (rafMi ? null : kareAcilir ? <KareKonumuAc bolum={bolum} hucre={secili.tur === 'kare' ? secili.hucre : ''} sutun={sutunNo(secili.tur === 'kare' ? secili.hucre : '')} satir={satirNo(secili.tur === 'kare' ? secili.hucre : '')} />
+        : <p className="tc-stok-not">Burada stok konumu yok.</p>) : (
         <ul className="tc-stok-zemin-liste" aria-label="Stok konumları">
           {konumlar.map((k) => <KareKonumu key={k.id} konum={k} />)}
         </ul>
       )}
+    </div>
+  );
+}
+
+// 4604 D3 (kart S2 a): kare konumu ayrıca açılmaz; etiketi ilk basılınca konum olur (kod `<bölüm deposu>-<kare>`), sonra stok oraya
+// konur ya da etiket okutulur. Basma yetkisi olmayan (stok yazmayan) yalnız notu görür.
+function KareKonumuAc({ bolum, hucre, sutun, satir }: { bolum: Bolum; hucre: string; sutun: number; satir: number }) {
+  const istemci = useQueryClient();
+  const tanim = useIslem('stok.konum-yaz'), giris = useIslem('stok.giris'), transfer = useIslem('stok.transfer'), sayim = useIslem('stok.sayim');
+  const ac = async () => {
+    const c = await korumaliPost<KonumCevabi>('/stok/zemin-kareleri/konum', { salonId: bolum.salonId, sutun, satir } satisfies KareKonumuGovdesi);
+    void istemci.invalidateQueries({ queryKey: anahtarlar.hepsi });
+    return [c.konum.id];
+  };
+  return (
+    <div className="tc-stok-eylem tc-stok-eylem-sar">
+      <span className="tc-stok-not">Bu kare henüz stok konumu değil; etiketi ilk basılınca {bolum.depoKod === null ? 'stok konumu olur' : `${bolum.depoKod}-${hucre} konumu olur`}.</span>
+      {(tanim || giris || transfer || sayim) && <EtiketMerkeziDugmesi tur="konum" simge="scan" ad={`${hucre} karesinin etiketi`} idler={ac}>Kare etiketini bas</EtiketMerkeziDugmesi>}
     </div>
   );
 }
