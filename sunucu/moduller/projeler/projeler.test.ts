@@ -333,15 +333,16 @@ describe('projeler (gerçek PostgreSQL, gerçek giriş)', () => {
 
   test('siparişin projeleri: bir siparişten birden çok proje açılır; uç ve disari.ts açılış sırasıyla verir', async () => {
     const s = await siparisAc(await firmaAc('Deneme Müşteri C'), true);
-    const bos = (await oku(yonetici, `/projeler/siparis/${s.id}`)).json<SiparisProjeleriCevabi>();
-    assert.deepEqual(bos.projeler, []);
+    // 4612 a: sipariş kaydında müşteri projesi kendiliğinden açılır ve siparişin ana projesidir.
+    const ilk = (await oku(yonetici, `/projeler/siparis/${s.id}`)).json<SiparisProjeleriCevabi>().projeler;
+    assert.equal(ilk.length, 1);
     const a = (await siparistenAc(yonetici, s.id, { kod: 'COK.A', ad: 'Birinci' })).json<Proje>();
     const b = (await siparistenAc(yonetici, s.id, { kod: 'COK.B', ad: 'İkinci' })).json<Proje>();
     const cevap = (await oku(yonetici, `/projeler/siparis/${s.id}`)).json<SiparisProjeleriCevabi>();
-    assert.deepEqual(cevap.projeler.map((p) => p.kod), ['COK.A', 'COK.B']);
+    assert.deepEqual(cevap.projeler.map((p) => p.kod), [ilk[0]!.kod, 'COK.A', 'COK.B']);
     await vt().tx(async (db) => {
       const ozet = await siparisinProjeleri(db, s.id);
-      assert.deepEqual(ozet.map((p) => [p.id, p.siparisId]), [[a.id, s.id], [b.id, s.id]]);
+      assert.deepEqual(ozet.map((p) => [p.id, p.siparisId]), [[ilk[0]!.id, s.id], [a.id, s.id], [b.id, s.id]]);
       assert.deepEqual(await siparisinProjeleri(db, 999999), []);
       assert.equal((await projeGetir(db, a.id))?.siparisId, s.id);
     });
@@ -440,16 +441,16 @@ describe('projeler (gerçek PostgreSQL, gerçek giriş)', () => {
       const k = (await oku(yonetici, `/projeler/${p.id}/siparis-kalemleri`)).json<ProjeSiparisKalemleriCevabi>();
       assert.deepEqual(k.siparisler.map((x) => [x.id, x.ana, x.kalemler.length]), [[ana.id, true, 1], [ek.id, false, 1]]);
       assert.equal(k.enGecTermin, '2026-12-20');
-      assert.deepEqual((await siparisinProjeleri(vt(), ek.id)).map((x) => x.id), [p.id]);
+      assert.ok((await siparisinProjeleri(vt(), ek.id)).some((x) => x.id === p.id));
       assert.deepEqual((await projeGetir(vt(), p.id))?.siparisIdleri, [ana.id, ek.id]);
-      // Ret: aynı sipariş, başka firma, onaysız, başka aktif projedeki sipariş.
+      // Ret: aynı sipariş, başka firma, onaysız. 4612 a: başka aktif projedeki sipariş de eklenir (kalemler ayrı projelerde olabilir).
       const ret = async (siparisId: number) => { const c = await ekle(siparisId, (await oku(yonetici, `/projeler/${p.id}`)).json<Proje>().surum); return [c.statusCode, c.json<{ mesaj: string }>().mesaj]; };
       assert.deepEqual(await ret(ek.id), [400, 'Sipariş bu projeye zaten bağlı.']);
       assert.deepEqual(await ret((await siparisAc(await firmaAc('Deneme Başka Firma'), true)).id), [400, 'Sipariş projenin firmasına ait değil.']);
       assert.deepEqual(await ret((await siparisAc(firma, false)).id), [400, 'Projeye yalnız onaylı sipariş eklenir.']);
       const baskaninki = await siparisAc(firma, true);
       assert.equal((await siparistenAc(yonetici, baskaninki.id, { kod: 'COK.2', ad: 'Başka' })).statusCode, 200);
-      assert.deepEqual(await ret(baskaninki.id), [400, 'Sipariş başka bir aktif projeye bağlı.']);
+      assert.deepEqual(await ret(baskaninki.id), [200, undefined]);
       // Çıkarma: ana çıkmaz, emirli çıkmaz; emirsiz ek çıkar ve bitiş kalan siparişe döner.
       const cikar = async (siparisId: number) => gonder(yonetici, `/projeler/${p.id}/siparisler/${siparisId}/cikar`, { surum: (await oku(yonetici, `/projeler/${p.id}`)).json<Proje>().surum });
       const anaCik = await cikar(ana.id);
@@ -462,7 +463,7 @@ describe('projeler (gerçek PostgreSQL, gerçek giriş)', () => {
       assert.equal((await gonder(operator, `/projeler/${p.id}/siparisler/${ek.id}/cikar`, { surum: 1 })).statusCode, 403);
       const c = await cikar(ek.id);
       assert.equal(c.statusCode, 200, c.body);
-      assert.deepEqual([c.json<Proje>().bitis, (await projeGetir(vt(), p.id))?.siparisIdleri], ['2026-11-15', [ana.id]]);
+      assert.deepEqual([c.json<Proje>().bitis, (await projeGetir(vt(), p.id))?.siparisIdleri], ['2026-11-15', [ana.id, baskaninki.id]]);
       assert.deepEqual((await cikar(ek.id)).statusCode, 400, 'bağlı olmayan sipariş');
       assert.equal((await gonder(operator, `/projeler/${p.id}/siparisler/ekle`, { siparisId: ek.id, surum: 1 })).statusCode, 403);
       // Ana bağ veritabanında da çıkmaz.
@@ -542,9 +543,9 @@ describe('projeler (gerçek PostgreSQL, gerçek giriş)', () => {
   });
 
   test('PRJ-10 (4612 a, 224 kalktı) taslak ve olmayan siparişle açılmaz; sipariş seçici yalnız onaylıları verir', async () => {
-    const once = await vt().tek('SELECT count(*)::int AS n FROM projeler_proje');
     const firma = await firmaAc('Deneme Müşteri Z');
     const taslak = await siparisAc(firma, false);
+    const once = await vt().tek('SELECT count(*)::int AS n FROM projeler_proje');
     const ret = await gonder(yonetici, '/projeler', { ad: 'Taslak', siparisId: taslak.id });
     assert.deepEqual([ret.statusCode, ret.json().mesaj], [400, 'Proje yalnız onaylı siparişten açılır.']);
     assert.equal((await gonder(yonetici, '/projeler', { ad: 'Olmayan', siparisId: 999999 })).statusCode, 404);

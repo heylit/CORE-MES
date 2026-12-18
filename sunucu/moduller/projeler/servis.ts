@@ -244,8 +244,7 @@ async function siparisEkle(db: Db, kisiId: number, projeId: number, siparisId: n
   if (surum !== null && kilit.surum !== surum) throw eskiSurum();
   const p = await sorgular.projeGetir(db, projeId);
   if (p === null) throw bulunamadi(PROJE_YOK);
-  const baska = (await sorgular.siparisProjeleri(db, siparisId)).some((x) => x.id !== projeId && x.durum === 'aktif');
-  const ret = siparisEkleReddi({ durum: p.durum, firmaId: p.firma_id, siparisIdleri: p.siparis_idleri }, { id: s.id, durum: s.durum, firmaId: s.firmaId }, baska);
+  const ret = siparisEkleReddi({ durum: p.durum, firmaId: p.firma_id, siparisIdleri: p.siparis_idleri }, { id: s.id, durum: s.durum, firmaId: s.firmaId });
   if (ret !== null) throw dogrulama(ret, 'siparisId');
   await sorgular.projeSiparisEkle(db, projeId, siparisId, kisiId);
   await bagliBitisiYansit(db, projeId, [...p.siparis_idleri, siparisId], kisiId);

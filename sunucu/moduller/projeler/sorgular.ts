@@ -182,11 +182,22 @@ export function bagliBitisiKaydir(db: Db, projeId: number, termin: string, kisiI
 // --- 4020 c: projenin siparişleri ---
 
 // Proje satırı kilitlenir: eşzamanlı iki ekleme ve çıkarma sırayla yürür; sürüm artar.
-export function projeSiparisEkle(db: Db, projeId: number, siparisId: number, kisiId: number): Promise<{ id: number } | null> {
+// `anaOlur` false: taslak satış siparişinin bağı (4612 a) ana olmaz; sipariş onaylanınca projeAnaSiparisYaz ile ana olur.
+export function projeSiparisEkle(db: Db, projeId: number, siparisId: number, kisiId: number, anaOlur = true): Promise<{ id: number } | null> {
   return db.tek<{ id: number }>(
     `WITH ek AS (INSERT INTO projeler_proje_siparis (proje_id, siparis_id, ekleyen_id) VALUES ($1, $2, $3) RETURNING proje_id)
-     UPDATE projeler_proje SET siparis_id = COALESCE(siparis_id, $2), guncelleyen_id = $3, guncelleme = now(), surum = surum + 1
+     UPDATE projeler_proje SET siparis_id = CASE WHEN $4::boolean THEN COALESCE(siparis_id, $2) ELSE siparis_id END,
+            guncelleyen_id = $3, guncelleme = now(), surum = surum + 1
       WHERE id = (SELECT proje_id FROM ek) RETURNING id`,
+    [projeId, siparisId, kisiId, anaOlur],
+  );
+}
+
+// Siparişsiz projeye bağlı sipariş ana olur (tetikleyici ara tablodaki bağı ana işaretler); ana siparişi olan proje değişmez.
+export function projeAnaSiparisYaz(db: Db, projeId: number, siparisId: number, kisiId: number): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `UPDATE projeler_proje SET siparis_id = $2, guncelleyen_id = $3, guncelleme = now(), surum = surum + 1
+      WHERE id = $1 AND siparis_id IS NULL RETURNING id`,
     [projeId, siparisId, kisiId],
   );
 }

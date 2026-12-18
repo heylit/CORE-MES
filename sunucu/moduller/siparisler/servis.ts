@@ -23,6 +23,7 @@ import { kisiAdlari } from '../kisiler/disari.ts';
 import {
   FIRMA_YOK, MUSTERI_NO_KULLANILIYOR, siparisArsivReddi, NUMARA_UZUN, bagliTalepReddi, SATILAN_TURLER, SIPARIS_YOK, aramaKalibi, bagliEmirReddi, kapanisReddi, duzenlemeReddi, firmaReddi, fiyatEksikReddi, fiyatlariKoru, fiyatYazmaReddi, ticariSartReddi, gecisHedefi, gecisReddi,
   TAKVIM_SIPARIS_DURUMU, REVIZYON_DEGISIKLIK_YOK, eskiRevizyonReddi, degisiklikFiyatsiz, kilitliKalemReddi, bagliTakvimReddi, silinenBagliTakvimReddi, revizyonDegisiklikleri, revizyonGirdiReddi, revizyonReddi, malzemeReddi, miktarReddi, KART_ONAY_BEKLIYOR, kartReddedildi, onayKartReddi, kalemKarsilamasi, karsilamaPartiReddi, partiReddi, tarihAraligiReddi, terminDagilimi as terminAraliklari, tutarTasmaReddi,
+  BAGLI_KALEM_PROJESI,
 } from './kurallar.ts';
 import { bagliEmirler, bagliTalepler, kapanisEksikleri, emreBagliKalemler, emreBagliKalemlerOku, emreBagliTakvimSatirlari } from './bagli-emirler.ts';
 import type { DurumKomutu, RevizyonDegisikligi, RevizyonHali } from './kurallar.ts';
@@ -30,6 +31,7 @@ import { siparisDegistiBildir, siparisIptalEdildiBildir, siparisRevizeEdildiBild
 import { kalemBirimleriniUygula, kalemSiparisBirimi, korunanBirimFiyatlari, revizyonBirimleriniUygula, type TeklifBirimi } from './birim-servis.ts';
 import * as sorgular from './sorgular.ts';
 import type { BaslikAlanlari, SiparisKilidi, KalemSatiri, SiparisSatiri as BaslikSatiri } from './sorgular.ts';
+import { birakilanProjeler, projeBilgileri, projeOzeti, satisProjeleriniKur, silinenTeklifProjeleri, siparisProjeleriniBagla } from './teklif-projesi.ts';
 
 const KISITLAR = {
   siparisler_siparis_musteri_no_tekil: { ileti: MUSTERI_NO_KULLANILIYOR, alan: 'musteriSiparisNo' },
@@ -54,6 +56,7 @@ const takvimCevabi = (l: readonly sorgular.TakvimSatiri[] | undefined) => (l ?? 
 
 async function cevir(db: Db, satirlar: BaslikSatiri[]): Promise<Siparis[]> {
   const adlar = await firmaAdlari(db, satirlar.map((s) => s.firma_id));
+  const projeler = await projeBilgileri(db, satirlar.map((s) => s.proje_id ?? null));
   const arsivleyenler = await kisiAdlari(db, satirlar.flatMap((s) => (s.arsivleyen_id === null ? [] : [s.arsivleyen_id])));
   return satirlar.map((s) => ({
     id: s.id, no: s.no, durum: s.durum, firmaId: s.firma_id, firmaAd: adlar.get(s.firma_id) ?? null, firmaKodu: s.firma_kodu,
@@ -62,6 +65,7 @@ async function cevir(db: Db, satirlar: BaslikSatiri[]): Promise<Siparis[]> {
     genelToplam: s.genel_toplam, cezaOraniGun: s.gecikme_ceza_orani, cezaTavaniOrani: s.ceza_tavani_orani, odemeVadesiGun: s.odeme_vadesi_gun, iptalNedeni: s.iptal_nedeni, olusturma: s.olusturma, guncelleme: s.guncelleme,
     onayZamani: s.onay_zamani, surum: s.surum, topluYukleme: s.toplu ?? false, logoBaglanacak: s.logo_baglanacak ?? false,
     arsiv: s.arsiv_an === null ? null : { an: s.arsiv_an, kisi: s.arsivleyen_id === null ? null : (arsivleyenler.get(s.arsivleyen_id) ?? null) },
+    proje: s.proje_id === null || s.proje_id === undefined ? null : projeOzeti(projeler.get(s.proje_id)),
   }));
 }
 
@@ -74,6 +78,7 @@ async function kalemleriCevir(db: Db, kalemler: KalemSatiri[]): Promise<SiparisS
   const bagli = await emreBagliKalemlerOku(db, kalemler.map((k) => k.id));
   const revizyonlar = await revizyonBilgileri(db, nolar);
   const logoTaslaklari = await logoTaslakKartDurumlari(db, nolar);
+  const projeler = await projeBilgileri(db, kalemler.map((k) => k.proje_id));
   return kalemler.map((k) => {
     const kart = kartlar.get(k.malzeme_no);
     const logoTaslak = logoTaslaklari.get(k.malzeme_no);
@@ -89,6 +94,7 @@ async function kalemleriCevir(db: Db, kalemler: KalemSatiri[]): Promise<SiparisS
       eskiRevizyonGerekcesi: k.eski_revizyon_gerekcesi,
       siparisBirimi: kalemSiparisBirimi(k),
       kartUyarisi: logoTaslak === undefined ? null : logoTaslak === 'bekliyor' ? KART_ONAY_BEKLIYOR : kartReddedildi(kart?.kod ?? String(k.malzeme_no)),
+      proje: k.proje_id === null ? null : projeOzeti(projeler.get(k.proje_id)),
     };
   });
 }
@@ -194,7 +200,15 @@ const kayitliTicariSart = (m: SiparisKilidi) => ({ cezaOraniGun: m.gecikme_ceza_
 // `devralinanFirmaKodu`: tekliften dönüşümde teklifin kodu; sonradan pasife alınmış olsa da sipariş onu taşır (3399 a).
 // `bildirimsiz`: toplu yükleme (3455-3) yüzlerce siparişte "onay bekliyor" bildirimi göndermez.
 // 4341 D5: tekliften dönüşte kalem satış birimini (teklifBirimi) taşır; uçtan gelen gövdede bu alan yoktur (sözleşme bilinmeyeni atar).
-type EklenecekSiparis = Omit<SiparisEkleVerisi, 'satirlar'> & { satirlar: (SiparisEkleVerisi['satirlar'][number] & { teklifBirimi?: TeklifBirimi | null })[] };
+// 4612 a: tekliften dönüşte teklifin başlık ve kalem projeleri (kalem sırasıyla) sürer; yeni proje açılmaz.
+type EklenecekSiparis = Omit<SiparisEkleVerisi, 'satirlar'> & {
+  satirlar: (SiparisEkleVerisi['satirlar'][number] & { teklifBirimi?: TeklifBirimi | null })[];
+  devralinanProjeler?: { baslik: number | null; kalemler: readonly (number | null)[] } | undefined;
+};
+
+// 4612 a: siparişin projesinin adı verilmezse müşterinin sipariş numarası, yoksa siparişin numarası; kalem ayrı projesi kalem sırasıyla.
+const kalemProjeAdlari = <T extends { projeId?: number | null | undefined; ayriProje?: boolean | undefined }>(satirlar: readonly T[]) =>
+  satirlar.map((s, i) => ({ projeId: s.projeId, ayriProje: s.ayriProje, tanim: `Kalem ${String(i + 1)}` }));
 
 export async function siparisEkle(
   db: Db, kullanici: Kullanici, g: EklenecekSiparis, fiyatYazar = true, devralinanFirmaKodu: string | null = null, bildirimsiz = false,
@@ -207,7 +221,14 @@ export async function siparisEkle(
   const firmaKodu = await firmaKoduSecimi(db, g.firmaKodu, 'firmaKodu', devralinanFirmaKodu);
   const no = await numaraAl(db, 'siparisler.siparis-no', { alanlar: { FIRMA: firmaKodu }, varMi: (n) => sorgular.siparisNoVarMi(db, n) });
   const id = await kisitKorumali(KISITLAR, () => sorgular.siparisEkle(db, no, { ...baslik(g), firmaKodu }, kullanici.id));
-  await sorgular.kalemleriYaz(db, id, satirlar);
+  const projeler = g.devralinanProjeler !== undefined && g.devralinanProjeler.baslik !== null
+    ? { baslik: g.devralinanProjeler.baslik, kalemler: satirlar.map((_, i) => g.devralinanProjeler?.kalemler[i] ?? g.devralinanProjeler?.baslik ?? null) }
+    : await satisProjeleriniKur(db, kullanici.id, {
+      firmaId: g.firmaId, projeId: g.projeId, projeAdi: g.projeAdi, belgeAdi: g.musteriSiparisNo ?? no, satirlar: kalemProjeAdlari(g.satirlar),
+    }, { baslikProjesi: null, kalemler: new Set() });
+  await sorgular.siparisProjeYaz(db, id, projeler.baslik);
+  await sorgular.kalemleriYaz(db, id, satirlar.map((s, i) => ({ ...s, projeId: projeler.kalemler[i] ?? null })));
+  await siparisProjeleriniBagla(db, id, [projeler.baslik, ...projeler.kalemler], kullanici.id);
   await siparisDegistiBildir(db, { siparisId: id, kullanici });
   // Ayrı "onaya gönder" durumu yok: taslak açılınca onay bekler; tekliften dönüşüm de buradan geçer.
   const sonuc = await siparisAyrintisi(db, id);
@@ -279,12 +300,30 @@ export async function siparisGuncelle(
   if (silinenBagli !== null) throw new UygulamaHatasi('CAKISMA', silinenBagli.mesaj, { alan: silinenBagli.alan });
   await firmayiDenetle(db, g.firmaId, mevcut.firma_id);
   const denetli = await kalemleriDenetle(db, { ...g, satirlar }, new Set(kayitlilar.map((k) => k.malzeme_no)));
+  // 4612 a: emre bağlı kalemin projesi değişmez (emir ve maliyet o projededir); müşteri değişince yeni müşteriye proje açılır.
+  const kayitliProje = new Map(kayitlilar.map((k) => [k.id, k.proje_id]));
+  g.satirlar.forEach((s, i) => {
+    if (s.id === undefined || !kilitli.has(s.id) || s.projeId === undefined || s.projeId === null) return;
+    if (s.ayriProje === true || s.projeId !== kayitliProje.get(s.id)) throw dogrulama(BAGLI_KALEM_PROJESI, `satirlar.${String(i)}.projeId`);
+  });
+  const ayniMusteri = g.firmaId === mevcut.firma_id;
+  const projeler = await satisProjeleriniKur(db, kullanici.id, {
+    firmaId: g.firmaId, projeId: g.projeId, projeAdi: g.projeAdi, belgeAdi: g.musteriSiparisNo ?? mevcut.no, satirlar: kalemProjeAdlari(g.satirlar),
+  }, {
+    baslikProjesi: ayniMusteri ? mevcut.proje_id : null,
+    kalemler: new Set(ayniMusteri ? kayitlilar.flatMap((k) => (k.proje_id === null ? [] : [k.proje_id])) : []),
+  });
+  const kalemProjeleri = denetli.map((s, i) => (s.id !== undefined && kilitli.has(s.id) ? (kayitliProje.get(s.id) ?? null) : (projeler.kalemler[i] ?? null)));
   await kisitKorumali(KISITLAR, () => surumluGuncelle({
     guncelle: () => sorgular.siparisGuncelle(db, id, fiyatYazar ? baslik(g) : { ...baslik(g), ...kayitliTicariSart(mevcut) }, g.surum, kullanici.id),
     varMi: () => sorgular.siparisVarMi(db, id),
     bulunamadiIletisi: SIPARIS_YOK,
   }));
-  await sorgular.kalemleriYaz(db, id, denetli, kilitli);
+  await sorgular.siparisProjeYaz(db, id, projeler.baslik);
+  await sorgular.kalemleriYaz(db, id, denetli.map((s, i) => ({ ...s, projeId: kalemProjeleri[i] ?? null })), kilitli);
+  await siparisProjeleriniBagla(db, id, [projeler.baslik, ...kalemProjeleri], kullanici.id);
+  // Bırakılan proje (müşteri değişti, başka proje seçildi) silinen teklifin kuralıyla arşive gider (bağlıysa kalır).
+  await silinenTeklifProjeleri(db, birakilanProjeler([mevcut.proje_id, ...kayitlilar.map((k) => k.proje_id)], [projeler.baslik, ...kalemProjeleri]), kullanici.id);
   await siparisDegistiBildir(db, { siparisId: id, kullanici });
   return siparisAyrintisi(db, id);
 }
@@ -324,6 +363,8 @@ export async function durumDegistir(
   }));
   // 3478: onay ya da iptalden sonra "onay bekleyen sipariş" işi Gelenler'de ve zilde kalmaz.
   if (komut === 'onayla' || komut === 'iptal') await bildirimKapat(db, { tur: 'siparisler.onay-bekliyor', kaynakKimlik: String(id) });
+  // 4612 a: onayda siparişin ve kalemlerinin projeleri siparişi ana sipariş alır (projesi siparişsizse); emir açılışı bu bağı görür.
+  if (komut === 'onayla') await siparisProjeleriniBagla(db, id, await sorgular.siparisProjeIdleri(db, id), kullanici.id);
   if (komut === 'onayla') await siparisOnaylandiBildir(db, { siparisId: id, kullanici, projeKodu: g.projeKodu, projeId: g.projeId });
   if (komut === 'geri-al') await siparisOnayiGeriAlindiBildir(db, { siparisId: id, kullanici });
   if (komut === 'iptal') await siparisIptalEdildiBildir(db, { siparisId: id, kullanici });

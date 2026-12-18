@@ -2,9 +2,9 @@ import type { Db } from '#cekirdek/db.ts';
 import type { TeklifDurumu } from '#paylasilan/sozlesme/siparisler.ts';
 import * as sorgular from './sorgular.ts';
 
-// 4612 a: projeler projeye bağlı teklifi (arşiv kararı) ve projenin teklif sonucunu (Sonuç sütunu) buradan okur.
-export function projeyeBagliTeklifVarMi(db: Db, projeId: number): Promise<boolean> {
-  return sorgular.projeyeBagliTeklifVarMi(db, projeId);
+// 4612 a: projeler projeye bağlı teklif ya da siparişi (arşiv kararı) ve projenin teklif sonucunu (Sonuç sütunu) buradan okur.
+export async function projeyeBagliSatisBelgesiVarMi(db: Db, projeId: number): Promise<boolean> {
+  return await sorgular.projeyeBagliTeklifVarMi(db, projeId) || await sorgular.projeyeBagliSiparisVarMi(db, projeId);
 }
 
 export async function projeTeklifSonuclari(

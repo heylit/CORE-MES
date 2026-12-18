@@ -161,22 +161,20 @@ export function acilisBitisi(girilen: string | null, baslangic: string | null, t
 // --- 4020 c: projeye birden çok sipariş ---
 export const SIPARIS_EKLENMEZ_ONAYSIZ = 'Projeye yalnız onaylı sipariş eklenir.';
 export const SIPARIS_ZATEN_BAGLI = 'Sipariş bu projeye zaten bağlı.';
-export const SIPARIS_BASKA_PROJEDE = 'Sipariş başka bir aktif projeye bağlı.';
 export const SIPARIS_FIRMASI_FARKLI = 'Sipariş projenin firmasına ait değil.';
 export const KAPALI_PROJE_SIPARISI = 'Kapanmış projenin siparişleri değişmez.';
 export const ANA_SIPARIS_CIKMAZ = 'Projenin ana siparişi çıkarılamaz.';
 export const EMIRLI_SIPARIS_CIKMAZ = 'Bu siparişin kalemlerine bağlı üretim emri var; sipariş çıkarılamaz.';
 export const SIPARIS_BAGLI_DEGIL = 'Sipariş bu projeye bağlı değil.';
 
-// Eklenen sipariş onaylıdır, projeyle aynı firmanındır ve başka aktif projeye bağlı değildir (bir siparişin işi tek projede izlenir).
+// Eklenen sipariş onaylıdır ve projeyle aynı firmanındır. 4612 a: kalemleri ayrı projelerde olabildiği için sipariş birden çok aktif projeye bağlanır.
 export function siparisEkleReddi(
-  p: { durum: string; firmaId: number | null; siparisIdleri: readonly number[] }, s: { id: number; durum: string; firmaId: number | null }, baskaAktifProjede: boolean,
+  p: { durum: string; firmaId: number | null; siparisIdleri: readonly number[] }, s: { id: number; durum: string; firmaId: number | null },
 ): string | null {
   if (p.durum !== 'aktif') return KAPALI_PROJE_SIPARISI;
   if (p.siparisIdleri.includes(s.id)) return SIPARIS_ZATEN_BAGLI;
   if (s.durum !== 'onayli') return SIPARIS_EKLENMEZ_ONAYSIZ;
-  if (p.firmaId === null || p.firmaId !== s.firmaId) return SIPARIS_FIRMASI_FARKLI;
-  return baskaAktifProjede ? SIPARIS_BASKA_PROJEDE : null;
+  return p.firmaId === null || p.firmaId !== s.firmaId ? SIPARIS_FIRMASI_FARKLI : null;
 }
 
 // Ana sipariş (açılış siparişi) çıkmaz; sonradan eklenen sipariş, kalemlerine bağlı emir yoksa çıkar.

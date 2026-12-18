@@ -4,7 +4,9 @@ import { acilSiparisOnaylandi, teklifDene } from '../moduller/plan/disari.ts';
 import * as projeler from '../moduller/projeler/disari.ts';
 import { satisSatiriAcikTalepleriKilitle, satisSatiriBagliKalemler } from '../moduller/satin-alma/disari.ts';
 import * as sevkiyat from '../moduller/sevkiyat/disari.ts';
-import { musteriProjesiOkuyucuKaydet, satisProjesiAciciKaydet, satisProjesiAdYaziciKaydet, satisProjesiOkuyucuKaydet, silinenTeklifArsivleyiciKaydet } from '../moduller/siparisler/disari.ts';
+import {
+  musteriProjesiOkuyucuKaydet, satisProjesiAciciKaydet, satisProjesiAdYaziciKaydet, satisProjesiOkuyucuKaydet, silinenTeklifArsivleyiciKaydet, siparisProjeBaglayiciKaydet,
+} from '../moduller/siparisler/disari.ts';
 import { bagliTalepCozucusu, rfqDegistiDinle, rfqKlasorOzeti, bagliEmirCozucusu, kalemEmirCozucusu, takvimEmirCozucusu, kapanisEksigiCozucusu, siparisAyrintisi, siparisDegistiDinle, siparisIptalEdildiDinle, siparisOnayiGeriAlindiDinle, siparisOnaylandiDinle, siparisRevizeEdildiDinle, teklifDenemeCozucusu, rfqToplantiCozucusu, teslimSevkiCozucusu, type TeslimSevki } from '../moduller/siparisler/disari.ts';
 import * as stok from '../moduller/stok/disari.ts';
 import { rfqToplantilari as toplantiRfqToplantilari } from '../moduller/toplantilar/disari.ts';
@@ -61,6 +63,7 @@ export function siparislerBaglari(): Bag[] {
     bag('teklif -> müşterinin projeleri', musteriProjesiOkuyucuKaydet, projeler.musteriSatisProjeleri),
     bag('teklif -> proje adı', satisProjesiAdYaziciKaydet, projeler.satisProjesiAdiYaz),
     bag('teklif silindi -> proje arşivi', silinenTeklifArsivleyiciKaydet, projeler.silinenTeklifProjeleriniArsivle),
+    bag('sipariş kaydı -> proje sipariş bağı', siparisProjeBaglayiciKaydet, projeler.satisSiparisiniBagla),
     bag('sipariş onaylandı -> plan acil sipariş', siparisOnaylandiDinle, acilSiparisOnaylandi),
     // 3272: onayda proje ve emirler kendiliğinden açılır (acil siparişin emri açıldıktan sonra: o kalem yeniden açılmaz). Onay geri alınınca
     // dokunulmamış emir kalemden çözülür, iptalde iptal olur (3272-3 a). Rota, satın alma ve stok uretim-emirlerini ithal eder; çözücüyle gelir.

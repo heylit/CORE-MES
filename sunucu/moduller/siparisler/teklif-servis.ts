@@ -31,7 +31,7 @@ import { siparisAyrintisi, siparisEkle, siparisRevizeEt } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 import { satisTaslagiHazirla, satisTaslagiYaz, yerTutaniKaldir } from './teklif-deneme.ts';
 import {
-  birakilanProjeler, kalemProjeleri, musteriProjeSecenekleri, projeBilgileri, projeOzeti, satisProjesiAc, satisProjesiAdiYaz, secilenProjeleriDenetle, silinenTeklifProjeleri, teklifProjesiDegistir,
+  birakilanProjeler, musteriProjeSecenekleri, projeBilgileri, projeOzeti, satisProjeleriniKur, silinenTeklifProjeleri, teklifProjesiDegistir,
 } from './teklif-projesi.ts';
 import type { KilitliTeklif, TeklifAlanlari, TeklifBaslikSatiri } from './sorgular.ts';
 
@@ -146,23 +146,9 @@ const alanlar = (g: TeklifEkleVerisi): TeklifAlanlari => ({
   firmaId: g.firmaId, baslik: g.baslik, paraBirimi: g.paraBirimi, istenenTarih: g.istenenTarih, aciklama: g.aciklama,
 });
 
-// 4612 a: başlık projesi seçilmediyse müşteri projesi kendiliğinden açılır (adı verilmediyse teklif başlığı); kalem başlığın projesine,
-// seçilen projeye ya da kendi yeni projesine bağlanır. Seçilen proje aynı müşterinin açık müşteri projesidir (Risk 4).
-async function projeleriKur(
-  db: Db, kullanici: Kullanici, g: TeklifEkleVerisi, mevcut: { baslikProjesi: number | null; kalemler: ReadonlySet<number> },
-): Promise<{ baslik: number | null; kalemler: (number | null)[] }> {
-  const secilen = g.projeId ?? null;
-  const satirlar = g.satirlar.map((s) => ({ projeId: s.projeId ?? null, ayriProje: s.ayriProje ?? false, tanim: s.tanim }));
-  await secilenProjeleriDenetle(db, g.firmaId, [
-    ...(secilen === null ? [] : [{ projeId: secilen, alan: 'projeId' }]),
-    ...satirlar.flatMap((s, i) => (s.projeId === null || s.ayriProje ? [] : [{ projeId: s.projeId, alan: `satirlar.${String(i)}.projeId` }])),
-  ], new Set([...(mevcut.baslikProjesi === null ? [] : [mevcut.baslikProjesi]), ...mevcut.kalemler]));
-  const projeAdi = g.projeAdi ?? null;
-  const baslik = secilen ?? mevcut.baslikProjesi ?? await satisProjesiAc(db, { firmaId: g.firmaId, ad: projeAdi ?? g.baslik, kisiId: kullanici.id });
-  if (projeAdi !== null && baslik !== null && baslik === mevcut.baslikProjesi) await satisProjesiAdiYaz(db, baslik, projeAdi, kullanici.id);
-  const kalemler = await kalemProjeleri(db, { firmaId: g.firmaId, baslik: g.baslik, baslikProjesi: baslik, kisiId: kullanici.id }, satirlar);
-  return { baslik, kalemler };
-}
+// 4612 a: teklifin adı başlığıdır; kalem ayrı projesi "başlık · tanım" adını alır.
+const projeleriKur = (db: Db, kullanici: Kullanici, g: TeklifEkleVerisi, mevcut: { baslikProjesi: number | null; kalemler: ReadonlySet<number> }) =>
+  satisProjeleriniKur(db, kullanici.id, { ...g, belgeAdi: g.baslik }, mevcut);
 
 export async function teklifEkle(db: Db, kullanici: Kullanici, g: TeklifEkleVerisi): Promise<TeklifAyrintisi> {
   await firmayiDenetle(db, g.firmaId, null);
@@ -412,6 +398,8 @@ export async function siparisDonustur(
         },
       };
     }),
+    // 4612 D3: teklif ve sipariş aynı projede kalır; kalem projeleri de taşınır.
+    devralinanProjeler: { baslik: mevcut.proje_id, kalemler: teklif.satirlar.map((s) => s.proje?.id ?? null) },
   }, true, mevcut.firma_kodu);
   await surumluYaz(db, id, () => sorgular.teklifDurumYaz(db, id, {
     hedef: teklifHedefi('siparis'), surum: g.surum, kisiId: kullanici.id, not: null, kabulSurumu: null, siparisId: siparis.id,
