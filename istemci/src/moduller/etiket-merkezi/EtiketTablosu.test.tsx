@@ -148,6 +148,11 @@ describe('4603 Etiketler tek tablo', () => {
     expect(within(t).getAllByRole('button', { name: /yeniden bas$/ })).toHaveLength(1);
     fireEvent.click(within(t).getByRole('button', { name: /yeniden bas$/ }));
     expect(await screen.findByRole('dialog', { name: 'Bas · 4 kayıt' })).toBeTruthy();
+    // Önceki adet (2) adreste gelir; panel adedi oradan okur. Kapatınca seçim ve adet adresten düşer.
+    expect(screen.getByTestId('adres').textContent).toBe('/etiket-merkezi/etiketler?durum=basildi&tur=lot&id=11%2C12%2C13%2C14&adet=2');
+    expect(((await screen.findByRole('textbox', { name: 'Kayıt başına adet' })) as HTMLInputElement).value).toBe('2');
+    fireEvent.click(screen.getByRole('button', { name: /Kapat/ }));
+    await waitFor(() => expect(screen.getByTestId('adres').textContent).toBe('/etiket-merkezi/etiketler?durum=basildi'));
   });
 
   it('eski adresler: /bas seçimiyle pencereyi açar, /baskilar Basıldı çipiyle açılır', async () => {
@@ -170,6 +175,31 @@ describe('4603 Etiketler tek tablo', () => {
     fireEvent.click(await within(form).findByRole('checkbox', { name: /A1/ }));
     fireEvent.click(within(form).getByRole('button', { name: /hazırla/ }));
     expect(await screen.findByRole('dialog', { name: 'Bas · 1 kayıt' })).toBeTruthy();
+  });
+
+  it('kimliksiz tür adresi (pano tür kartı) Formdan seç\'i o türle açar; kapatınca adres temizlenir', async () => {
+    sunucuKur();
+    ac('/etiket-merkezi/etiketler?tur=konum');
+    const form = await screen.findByRole('dialog', { name: 'Formdan seç' });
+    expect(within(form).getByRole('button', { name: /^Yer etiketleri$/, pressed: true })).toBeTruthy();
+    fireEvent.click(within(form).getByRole('button', { name: /Kapat/ }));
+    await waitFor(() => expect(screen.getByTestId('adres').textContent).toBe('/etiket-merkezi/etiketler'));
+  });
+
+  it('okuması olmayan basan liste görmez: türler ve Formdan seç kalır; bekleyen ve geçmiş istenmez', async () => {
+    const istekler: string[] = [];
+    sunucuKur({ islemler: ['etiket-merkezi.bas'] });
+    const asil = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, init?: RequestInit) => {
+      istekler.push(adres);
+      if (adres.includes('/etiket-merkezi/etiketler')) return json(200, { etiketler: [] });
+      return asil(adres, init);
+    }));
+    ac();
+    expect(await screen.findByRole('button', { name: 'Formdan seç' })).toBeTruthy();
+    expect(await screen.findByText('Etiket türü yok.')).toBeTruthy();
+    expect(screen.queryByRole('table', { name: 'Etiketler' })).toBeNull();
+    expect(istekler.some((i) => i.includes('/bekleyenler') || i.includes('/baskilar'))).toBe(false);
   });
 
   it('tür başına seçim sınırı: fazlası kırpılır ve sayılır', () => {

@@ -11,7 +11,7 @@ import { basAdresi, KAYIT_SIMGESI } from './EtiketMerkezi.tsx';
 import { KAYIT_BASLIKLARI, KAYIT_TURLERI, kayitSablonTuru } from './kayit-secimi.ts';
 import { OTOMATIK_ISLER } from './otomatik-isler.ts';
 import { Simge } from './Onizleme.tsx';
-import { sablonAdi, SONUC_ADLARI, SONUC_TONLARI } from './Baskilar.tsx';
+import { sablonAdi, SONUC_ADLARI, SONUC_TONLARI } from './baski-adlari.ts';
 import './etiket-merkezi.css';
 
 // 2992 a: modülün ilk sekmesi Pano. Veri var olan uçlardandır (bekleyenler, baskılar); yeni uç yok. Okuması olmayan yalnız hızlı basışı görür.
@@ -41,7 +41,7 @@ export function Pano() {
         <SayiKarti baslik="Tek dokunuşla basan iş" simge="bolt" sayi={tekDokunus} altMetin={yazicilar.length > 0 ? `bu cihazda · ${yazicilar.join(', ')}` : 'bu cihazda yazıcı atanmadı'} yol="/etiket-merkezi/otomatik" />
       </div>
 
-      <Kart baslik="Hızlı bas" sag={<Link to="/etiket-merkezi/bas"><Dugme simge="printer" tur="birincil">Etiket bas</Dugme></Link>}>
+      <Kart baslik="Hızlı bas" sag={<Link to="/etiket-merkezi/etiketler"><Dugme simge="printer" tur="birincil">Etiket bas</Dugme></Link>}>
         <ul className="tc-etk-turler" aria-label="Etiket türü">
           {KAYIT_TURLERI.map((t) => (
             <li key={t}>

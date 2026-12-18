@@ -1,7 +1,8 @@
+import type { Page } from '@playwright/test';
 import { expect, tasmaOlc, test } from './ortak.ts';
 
 // Kart 3025: Etiket Merkezi Pano ile açılır; tek "Bas" düğmesi ve tek yazıcı listesi; "Otomatik baskılar" olaydan doğan etiketleri gösterir.
-// Tek sütunda (telefon, tablet) Bas düğmesi panel boyunca alt şeritte kalır; iki sütunlu masaüstünde ilk ekranda görünür.
+// 4603: Etiket bas, Basılacaklar ve geçmiş tek Etiketler tablosudur; kayıt seçimi yan pencerede basılır.
 
 test('Pano açılır, sayılar ve hızlı bas görünür; okuma yazmaz, yatay taşma yok', async ({ page, ag, ac }) => {
   await ac('/etiket-merkezi');
@@ -42,55 +43,60 @@ test('Şablonlar\'da varsayılan ölçü denenir; ölçek yazılır, kaydet aç�
   expect(ag.yazmalar).toEqual([]);
 });
 
-test('eski adres seçimiyle Etiket bas\'a gider', async ({ page, ac }) => {
+test('eski adres seçimiyle Etiketler tablosuna gider; kimliksiz tür Formdan seç\'i o türle açar', async ({ page, ac }) => {
   await ac('/etiket-merkezi?tur=lot');
-  await expect(page).toHaveURL(/\/etiket-merkezi\/bas\?tur=lot$/);
-  await expect(page.getByRole('heading', { name: '1. Ne basılacak' })).toBeVisible();
+  await expect(page).toHaveURL(/\/etiket-merkezi\/etiketler\?tur=lot$/);
+  const form = page.getByRole('dialog', { name: 'Formdan seç' });
+  await expect(form).toBeVisible();
+  await expect(form.getByRole('button', { name: 'Lot etiketleri', pressed: true })).toBeVisible();
 });
 
-test('kayıt seçiliyken Bas düğmesi tek sütunda alt şeritte kalır, masaüstünde ilk ekrandadır; yazıcı tek listededir', async ({ page, ag, ac }) => {
+// 4603: kayıt seçimi yan penceredir. Bas düğmesi pencerenin alt şeridinde kalır; şerit son satırı örtmez.
+async function konumPenceresi(page: Page, ac: (yol: string) => Promise<void>) {
   const cevap = await page.request.get('/api/stok/konumlar?sayfa=1&sayfaBoyu=2');
   expect(cevap.ok()).toBe(true);
   const { satirlar } = await cevap.json() as { satirlar: { id: number }[] };
   test.skip(satirlar.length === 0, 'örnek veride konum yok');
-  await ac(`/etiket-merkezi/bas?tur=konum&id=${satirlar.map((s) => s.id).join(',')}`);
-  const secim = page.getByRole('combobox', { name: 'Yazıcı' });
+  await ac(`/etiket-merkezi/etiketler?tur=konum&id=${satirlar.map((s) => s.id).join(',')}`);
+  const pencere = page.getByRole('dialog', { name: `Bas · ${String(satirlar.length)} kayıt` });
+  await expect(pencere).toBeVisible();
+  return pencere;
+}
+
+// 3011 ve 3544 lot şablonuyla çalışır: ilk partinin lot etiketi penceresi açılır.
+async function lotPenceresi(page: Page, ac: (yol: string) => Promise<void>) {
+  const cevap = await page.request.get('/api/stok/partiler?sayfa=1&sayfaBoyu=1');
+  expect(cevap.ok()).toBe(true);
+  const { satirlar } = await cevap.json() as { satirlar: { id: number }[] };
+  test.skip(satirlar.length === 0, 'örnek veride parti yok');
+  await ac(`/etiket-merkezi/etiketler?tur=lot&id=${String(satirlar[0]!.id)}`);
+  const pencere = page.getByRole('dialog', { name: 'Bas · 1 kayıt' });
+  await expect(pencere).toBeVisible();
+  return pencere;
+}
+
+test('kayıt seçiliyken Bas düğmesi pencerenin ilk ekranında görünür ve örtülmez; şerit son satırı örtmez; yazıcı tek listededir', async ({ page, ag, ac }) => {
+  const pencere = await konumPenceresi(page, ac);
+  const secim = pencere.getByRole('combobox', { name: 'Yazıcı' });
   await expect(secim).toBeVisible();
   await expect(secim.getByRole('option', { name: 'Bu bilgisayar · Windows yazdırma' })).toBeAttached();
-  const bas = page.getByRole('button', { name: /^Bas · \d+ etiket$/ });
-  await expect(bas).toBeVisible();
-  const yukseklik = page.viewportSize()?.height ?? 0;
-  if ((page.viewportSize()?.width ?? 0) < 1024) {
-    // Sayfa ortasında da düğme görünür ve üstünü kabuğun alt çubuğu örtmez.
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight / 2));
-    await expect(bas).toBeInViewport();
-    const ustteki = await bas.evaluate((d) => {
-      const k = d.getBoundingClientRect();
-      const e = document.elementFromPoint(k.left + k.width / 2, k.top + k.height / 2);
+  const bas = pencere.getByRole('button', { name: /^Bas · \d+ etiket$/ });
+  await expect(bas).toBeInViewport();
+  const ustte = (d: Element) => {
+    const k = d.getBoundingClientRect();
+    return [0.1, 0.5, 0.9].every((x) => {
+      const e = document.elementFromPoint(k.left + k.width * x, k.top + k.height / 2);
       return e !== null && (d === e || d.contains(e));
     });
-    expect(ustteki, 'Bas düğmesinin üstünde başka öğe var').toBe(true);
-    await page.screenshot({ path: test.info().outputPath('bas-orta.png') });
-    // Sayfa sonunda panelin son satırı (Gelişmiş) şeridin ya da kabuğun alt çubuğunun altında kalmaz.
-    const son = page.locator('.tc-etk-gelismis > summary').first();
-    await son.scrollIntoViewIfNeeded();
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await expect(son).toBeInViewport();
-    const sonGorunur = await son.evaluate((d) => {
-      const k = d.getBoundingClientRect();
-      return [0.1, 0.5, 0.9].every((x) => {
-        const e = document.elementFromPoint(k.left + k.width * x, k.top + k.height / 2);
-        return e !== null && (d === e || d.contains(e));
-      });
-    });
-    expect(sonGorunur, 'son satırın üstünde Bas şeridi ya da alt çubuk var').toBe(true);
-    const serit = await page.locator('.tc-etk-bas-cubuk').boundingBox();
-    const sonKutu = await son.boundingBox();
-    expect((sonKutu?.y ?? 0) + (sonKutu?.height ?? 0), 'son satır şeridin üstünde biter').toBeLessThanOrEqual(serit?.y ?? Infinity);
-  } else {
-    const k = await bas.boundingBox();
-    expect((k?.y ?? Infinity) + (k?.height ?? 0), 'Bas ilk ekranda').toBeLessThanOrEqual(yukseklik);
-  }
+  };
+  expect(await bas.evaluate(ustte), 'Bas düğmesinin üstünde başka öğe var').toBe(true);
+  await page.screenshot({ path: test.info().outputPath('bas-pencere.png') });
+  // Pencere sonunda son satır (Gelişmiş) şeridin altında kalmaz.
+  const son = pencere.locator('.tc-etk-gelismis > summary').first();
+  await son.scrollIntoViewIfNeeded();
+  await expect(son).toBeInViewport();
+  expect(await son.evaluate(ustte), 'son satırın üstünde Bas şeridi var').toBe(true);
+  await expect(bas).toBeInViewport();
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar).toEqual([]);
@@ -116,11 +122,11 @@ test.describe('depocu (bas + oku, yazıcı yazmaz)', () => {
   });
 });
 
-// 3011 a: standart dışı rulo. Etiket bas ekranında girilen ölçüye tasarım orantılı ölçeklenir; okunmayan ölçü basılmaz.
+// 3011 a: standart dışı rulo. Bas penceresinde girilen ölçüye tasarım orantılı ölçeklenir; okunmayan ölçü basılmaz.
 // Yalnız önizleme istenir; baskı düğmesine basılmaz (örnek veri değişmez).
 test.describe('Standart dışı ölçü (3011)', () => {
   test('ölçü girilince önizleme o ölçüde çizilir, oran yazılır; ölçü bu cihazda kalır; sayfa yatay taşmaz', async ({ page, ag, ac }) => {
-    await ac('/etiket-merkezi?tur=lot');
+    await lotPenceresi(page, ac);
     const kutu = page.getByLabel('Standart dışı etikete bas');
     await expect(kutu).not.toBeChecked();
     await kutu.check();
@@ -138,14 +144,14 @@ test.describe('Standart dışı ölçü (3011)', () => {
   });
 
   test('okunmayan ölçüde sunucu iletisi görünür, yeniden deneme sunulmaz', async ({ page, ag, ac }) => {
-    await ac('/etiket-merkezi?tur=lot');
+    await lotPenceresi(page, ac);
     await page.getByLabel('Standart dışı etikete bas').check();
     await page.getByLabel('Etiket eni (mm)').fill('20');
     await page.getByLabel('Etiket boyu (mm)').fill('10');
     await expect(page.getByText(/Bu ölçüde (QR|kod|yazı) okunmaz .* Bu etiket için en küçük ölçü \d+x\d+ mm\./)).toBeVisible();
     await expect(page.getByRole('button', { name: /Yeniden dene/ })).toHaveCount(0);
     // Yazarken geçen ara ölçüler de (20x50) reddedilir; beklenen yalnız bu ölçü isteklerinin 400'üdür.
-    const beklenen = (h: string) => /^400 GET \/api\/etiket-merkezi\/sablonlar\/malzeme-etiketi-100x100\/cikti\?.*&en=20&boy=(10|100)$/.test(h)
+    const beklenen = (h: string) => /^400 GET \/api\/etiket-merkezi\/sablonlar\/malzeme-etiketi-100x100\/kayit-cikti\?.*&en=20&boy=(10|100)$/.test(h)
       || h === 'konsol: Failed to load resource: the server responded with a status of 400 (Bad Request)';
     expect(ag.hatalar.some((h) => h.endsWith('&en=20&boy=10'))).toBe(true);
     expect(ag.hatalar.filter((h) => !beklenen(h))).toEqual([]);
@@ -162,28 +168,26 @@ test('Şablonlar\'da tür ve ölçü başına Varsayılan yap görünür; sayfa 
   expect(ag.hatalar).toEqual([]);
 });
 
-// 3564: baskı panelinde önizlemenin altında sıra Ölçü, Yerleşim, sonra Adet/Yazıcı; kartlar taşmaz.
-test('Etiket bas: Ölçü Yerleşim\'in, Yerleşim Yazıcı\'nın üstünde; üç genişlikte yatay taşma yok', async ({ page, ag, ac }) => {
-  const cevap = await page.request.get('/api/stok/konumlar?sayfa=1&sayfaBoyu=2');
-  const { satirlar } = await cevap.json() as { satirlar: { id: number }[] };
-  test.skip(satirlar.length === 0, 'örnek veride konum yok');
-  await ac(`/etiket-merkezi/bas?tur=konum&id=${satirlar.map((s) => s.id).join(',')}`);
-  const olcu = page.getByRole('region', { name: 'Ölçü', exact: true });
-  const yerlesim = page.getByRole('group', { name: 'Yerleşim' });
-  const yazici = page.getByRole('combobox', { name: 'Yazıcı' });
+// 3564 (4603 pencere): baskı penceresinde yazıcı en üstte, önizlemenin altında sıra Ölçü, sonra Yerleşim; kartlar taşmaz.
+test('Bas penceresi: Yazıcı Ölçü\'nün, Ölçü Yerleşim\'in üstünde; üç genişlikte yatay taşma yok', async ({ page, ag, ac }) => {
+  const pencere = await konumPenceresi(page, ac);
+  const olcu = pencere.getByRole('region', { name: 'Ölçü', exact: true });
+  const yerlesim = pencere.getByRole('group', { name: 'Yerleşim' });
+  const yazici = pencere.getByRole('combobox', { name: 'Yazıcı' });
   await expect(olcu).toBeVisible();
   await expect(yerlesim).toBeVisible();
   const y = async (k: typeof olcu | typeof yazici) => (await k.boundingBox())?.y ?? Number.NaN;
+  expect(await y(yazici)).toBeLessThan(await y(olcu));
   expect(await y(olcu)).toBeLessThan(await y(yerlesim));
-  expect(await y(yerlesim)).toBeLessThan(await y(yazici));
-  const onizleme = await page.getByRole('img', { name: /önizleme$/ }).first().boundingBox();
+  const onizleme = await pencere.getByRole('img', { name: /önizleme$/ }).first().boundingBox();
   expect((onizleme?.y ?? 0) + (onizleme?.height ?? 0)).toBeLessThanOrEqual(await y(olcu) + 1);
   await expect(yerlesim.getByRole('radio').first()).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   // Yapışık Bas şeridi "ne basılacak"ı söyler ve DOM'da da sondadır (Tab sırası görsel sıra).
-  await expect(page.getByLabel('Basılacak ölçü ve yerleşim')).toContainText(/mm · /);
-  const sonda = await page.locator('.tc-etk-bas-cubuk').evaluate((d) => !!(document.querySelector('.tc-etk-gelismis')!.compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING));
+  await expect(pencere.getByLabel('Basılacak ölçü ve yerleşim')).toContainText(/mm · /);
+  const sonda = await pencere.locator('.tc-etk-bas-cubuk').evaluate((d) => !!(document.querySelector('.tc-etk-gelismis')!.compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING));
   expect(sonda, 'Bas şeridi Gelişmiş\'ten sonra').toBe(true);
   await yerlesim.scrollIntoViewIfNeeded();
   await page.screenshot({ path: test.info().outputPath('bas-olcu-yerlesim.png') });
+  expect(ag.hatalar).toEqual([]);
 });

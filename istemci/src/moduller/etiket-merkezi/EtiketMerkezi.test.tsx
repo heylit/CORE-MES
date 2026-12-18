@@ -7,14 +7,14 @@ import type { Islem } from '#paylasilan/islemler.ts';
 import { ISTEK_KIMLIGI_BASLIGI, istekKimligiMi } from '#paylasilan/istek-kimligi.ts';
 import type { BaskilarCevabi, BekleyenlerCevabi, CiktiCevabi, EtiketlerCevabi, KayitCiktiCevabi, SablonlarCevabi, YazdirCevabi, YazicilarCevabi } from '#paylasilan/sozlesme/etiket-merkezi.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
-import { Baskilar } from './Baskilar.tsx';
 import { cihazYazicilari, cihazYazicisiKaydet } from './cihaz-yazicisi.ts';
 import { OtomatikBaskilar } from './Otomatik.tsx';
 import { OTOMATIK_ISLER } from './otomatik-isler.ts';
 import { Pano } from './Pano.tsx';
-import { Etiketler, TurListesi, yerGrubu } from './Etiketler.tsx';
-import { KAYIT_BASLIKLARI } from './kayit-secimi.ts';
-import { EskiBasAdresi, HazirSablonlar, SablonKatalogu, YaziciDenemesi } from './EtiketMerkezi.tsx';
+import { TurListesi, yerGrubu } from './TurListesi.tsx';
+import { KAYIT_BASLIKLARI, secimSiniri } from './kayit-secimi.ts';
+import { EskiBasAdresi, SablonKatalogu, YaziciDenemesi } from './EtiketMerkezi.tsx';
+import { EtiketTablosu } from './EtiketTablosu.tsx';
 import { Yazicilar } from './Yazicilar.tsx';
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
@@ -160,6 +160,9 @@ function sunucuKur(secenek: { islemler?: Islem[]; yazicilar?: YazicilarCevabi; b
     if (yol === '/stok/konumlar') {
       return json(200, { satirlar: [{ id: 11, kod: 'R1-01-1-1', ad: null, depoKod: 'ANA' }, { id: 12, kod: 'KABUL', ad: 'Mal kabul', depoKod: 'ANA' }], toplam: 2, sayfa: 1, sayfaBoyu: 500 });
     }
+    if (Number(url.searchParams.get('en') ?? 100) < 30) {
+      return json(400, { kod: 'DOGRULAMA', mesaj: 'Bu ölçüde yazı okunmaz (0,4 mm, en az 1 mm). Bu etiket için en küçük ölçü 54x27 mm.', alan: 'en' } satisfies HataGovdesi);
+    }
     const kayitEslesme = /^\/etiket-merkezi\/sablonlar\/([a-z0-9-]+)\/kayit-cikti$/.exec(yol);
     if (kayitEslesme?.[1]) {
       const idler = (url.searchParams.get('id') ?? '').split(',').map(Number);
@@ -175,9 +178,6 @@ function sunucuKur(secenek: { islemler?: Islem[]; yazicilar?: YazicilarCevabi; b
         eksikler: malKabul ? [] : idler.filter((id) => !KONUMLAR[id]),
       };
       return json(200, govde);
-    }
-    if (Number(url.searchParams.get('en') ?? 100) < 30) {
-      return json(400, { kod: 'DOGRULAMA', mesaj: 'Bu ölçüde yazı okunmaz (0,4 mm, en az 1 mm). Bu etiket için en küçük ölçü 54x27 mm.', alan: 'en' } satisfies HataGovdesi);
     }
     const eslesme = /^\/etiket-merkezi\/sablonlar\/([a-z0-9-]+)\/cikti$/.exec(yol);
     if (eslesme?.[1]) return json(200, cikti(eslesme[1], url.searchParams));
@@ -425,9 +425,9 @@ describe('EtiketMerkezi', () => {
     });
   });
 
-  it('baskı geçmişi tesis saatini, basanı, hatayı ve indirilen dosyayı gösterir', async () => {
+  it('4603: geçmiş tabloda tesis saatini, basanı, sonucun kendisini (indirildi, yazdırma açıldı) ve hatayı gösterir', async () => {
     sunucuKur({ islemler: ['sayfa.etiket-merkezi', 'etiket-merkezi.oku'] });
-    ac(<Baskilar />);
+    ac(<EtiketTablosu />, '/etiket-merkezi/etiketler?durum=tumu');
     expect(await screen.findByText('2026-10-18 20:30')).toBeTruthy();
     expect(screen.getAllByText('Örnek Kişi')).toHaveLength(3);
     expect(screen.getByText(/Yazıcıya ulaşılamadı/)).toBeTruthy();
@@ -435,47 +435,43 @@ describe('EtiketMerkezi', () => {
     // Kart 2904: tarayıcıdan yazdırmada yazıcı tanımı yoktur; rozet basıldı demez, pencerenin açıldığını söyler.
     expect(screen.getByText('Yazdırma açıldı')).toBeTruthy();
     expect(screen.getByText('Bu bilgisayar (Windows)')).toBeTruthy();
+    expect(screen.getByText(/Sonuç etiketin çıktığını göstermez/)).toBeTruthy();
   });
 
-  it('oku yetkisi olmayan etiket listesinde yalnız türleri görür: sahip modülün menü adı, durum ve ölçüler', async () => {
-    sunucuKur({ islemler: ['sayfa.etiket-merkezi'] });
-    ac(<Etiketler />);
+  it('oku yetkisi olmayan Etiketler sayfasında yalnız türleri görür: sahip modülün menü adı, durum ve ölçüler; liste istenmez', async () => {
+    const istekler = sunucuKur({ islemler: ['sayfa.etiket-merkezi'] });
+    ac(<EtiketTablosu />, '/etiket-merkezi/etiketler');
     expect(await screen.findByText('Lot etiketi')).toBeTruthy();
     expect(screen.getByText('Stok Merkezi')).toBeTruthy();
     expect(screen.getByText('Sevkiyat')).toBeTruthy();
     expect(screen.getByText('Basılıyor')).toBeTruthy();
     expect(screen.getByText('Yapılacak')).toBeTruthy();
     expect(screen.getByText('Lot 100x50')).toBeTruthy();
-    expect(screen.queryByText('Stok Merkezi · Lot etiketi penceresi')).toBeNull();
-    expect(screen.queryByRole('tab', { name: 'Basılacaklar' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Formdan seç' })).toBeNull();
     // Her satırda türün piktogramı görünür; ekran okuyucuya yalnız ad gider.
     expect(document.querySelectorAll('svg.tc-etk-tur-simge[aria-hidden="true"]')).toHaveLength(2);
+    expect(istekler.some((i) => i.startsWith('/etiket-merkezi/bekleyenler') || i.startsWith('/etiket-merkezi/baskilar'))).toBe(false);
   });
 
-  it('2223: Basılacaklar bekleyen etiketleri türe göre gruplar; Bas ve hepsini bas seçili kayıtlarla Etiket bas sayfasına gider', async () => {
-    const istekler = sunucuKur({ islemler: ['sayfa.etiket-merkezi', 'etiket-merkezi.oku'] });
-    ac(<Etiketler />, '/etiket-merkezi/etiketler');
+  it('2223 (4603): basılacaklar tek tabloda türüyle durur; grup bölümü ve sekme yoktur; Bas seçili kaydı yan pencerede açar', async () => {
+    const istekler = sunucuKur({ islemler: ['sayfa.etiket-merkezi', 'etiket-merkezi.oku', 'etiket-merkezi.bas'] });
+    ac(<EtiketTablosu />, '/etiket-merkezi/etiketler');
     expect(await screen.findByText('MK-000012')).toBeTruthy();
     expect(istekler.some((i) => i.startsWith('/etiket-merkezi/bekleyenler'))).toBe(true);
     expect(screen.getByText('2/2 lot etiketi basılmadı')).toBeTruthy();
     expect(screen.getByText('RED · Örnek mil')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'MK-000012 bas' }).getAttribute('href')).toBe('/etiket-merkezi/bas?tur=mal-kabul&id=12');
-    expect(screen.getByRole('link', { name: 'Kalite durum etiketleri: hepsini bas (2)' }).getAttribute('href')).toBe('/etiket-merkezi/bas?tur=kalite-durum&id=41%2C40');
-    // 2223-2 a: depodan emre veriliş refakat kartıyla, hatalı parça kendi etiketiyle basılır.
-    expect(screen.getByRole('link', { name: 'UE-000120-P1 bas' }).getAttribute('href')).toBe('/etiket-merkezi/bas?tur=refakat-partisi&id=7');
-    expect(screen.getByRole('link', { name: 'UE-000121 OP 20 bas' }).getAttribute('href')).toBe('/etiket-merkezi/bas?tur=hatali-parca&id=3');
-    // Her tür kendi bölümündedir; başlıkta etiket sayısı yazar (kalite iki kayıt, iki etiket).
-    const kalite = screen.getByRole('region', { name: 'Kalite durum etiketleri' });
-    expect(kalite.textContent).toContain('2 etiket');
-    expect(kalite.textContent).toContain('LT-000041 KAR');
-    expect(kalite.textContent).not.toContain('MK-000012');
-    expect(document.querySelectorAll('section.tc-etk-grup')).toHaveLength(4);
-    expect(screen.queryByRole('tab')).toBeNull();
+    // 2223-2 a: depodan emre veriliş refakat kartıyla, hatalı parça kendi etiketiyle basılır; hepsi aynı tablodadır.
+    expect(screen.getByText('UE-000120-P1')).toBeTruthy();
+    expect(screen.getByText('UE-000121 OP 20')).toBeTruthy();
+    expect(document.querySelectorAll('section.tc-etk-grup')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'UE-000121 OP 20 bas' }));
+    expect(await screen.findByRole('dialog', { name: 'Bas · 1 kayıt' })).toBeTruthy();
+    expect(istekler.gonderilenler).toHaveLength(0);
   });
 
   it('2223-4: basılmayacak düğmesi yalnız basma yetkisinde çıkar; satırın türü ve kimliği istek kimliğiyle gider, liste yenilenir', async () => {
     const istekler = sunucuKur({ islemler: ['sayfa.etiket-merkezi', 'etiket-merkezi.oku', 'etiket-merkezi.bas'] });
-    ac(<Etiketler />, '/etiket-merkezi/etiketler');
+    ac(<EtiketTablosu />, '/etiket-merkezi/etiketler');
     fireEvent.click(await screen.findByRole('button', { name: 'MK-000012 basılmayacak' }));
     await waitFor(() => expect(istekler.gonderilenler).toHaveLength(1));
     const g = istekler.gonderilenler[0]!;
@@ -485,16 +481,17 @@ describe('EtiketMerkezi', () => {
     await waitFor(() => expect(istekler.filter((i) => i.startsWith('/etiket-merkezi/bekleyenler?')).length).toBeGreaterThan(1));
   });
 
-  it('2223-4: yalnız okuyan basılmayacak düğmesini görmez', async () => {
+  it('2223-4: yalnız okuyan basılmayacak, bas ve yeniden bas düğmelerini görmez', async () => {
     sunucuKur({ islemler: ['sayfa.etiket-merkezi', 'etiket-merkezi.oku'] });
-    ac(<Etiketler />, '/etiket-merkezi/etiketler');
+    ac(<EtiketTablosu />, '/etiket-merkezi/etiketler');
     expect(await screen.findByText('MK-000012')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /basılmayacak$/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /bas$/ })).toBeNull();
   });
 
   it('stoktan gelen adres seçili konumları açar: yalnız konum şablonları, kayıtlardan çıktı, bulunamayan uyarısı', async () => {
     const istekler = sunucuKur({ islemler: ['sayfa.etiket-merkezi', 'etiket-merkezi.oku'] });
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=konum&id=11,12,99');
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=konum&id=11,12,99');
     expect(await screen.findByText('R1-01-1-1')).toBeTruthy();
     expect(screen.getByText('Yer etiketleri')).toBeTruthy();
     expect(screen.getByText('R1-01-1-2')).toBeTruthy();
@@ -506,23 +503,17 @@ describe('EtiketMerkezi', () => {
     expect(istekler.some((i) => i.startsWith('/etiket-merkezi/yazicilar'))).toBe(false);
   });
 
-  it('seçimden çıkarılan konum adresten de düşer; seçim kaldırılınca tür kalır ve kayıt seçimi açılır', async () => {
-    sunucuKur({ islemler: ['sayfa.etiket-merkezi', 'etiket-merkezi.oku'] });
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=konum&id=11,12');
+  it('4603: pencerede çıkarılan kayıt seçimden düşer; tek kayıt kalınca çıkarma düğmesi yok', async () => {
+    sunucuKur({ islemler: ['etiket-merkezi.oku'] });
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=konum&id=11,12');
     fireEvent.click(await screen.findByRole('button', { name: 'R1-01-1-1 çıkar' }));
-    await waitFor(() => expect(screen.getByTestId('adres').textContent).toBe('?tur=konum&id=12'));
-    // Tek kayıt kalınca çıkarma düğmesi yoktur: boş seçim adresi bozmasın.
+    expect(await screen.findByRole('dialog', { name: 'Bas · 1 kayıt' })).toBeTruthy();
     expect(await screen.findByText('R1-01-1-2')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /çıkar$/ })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Seçimi kaldır' }));
-    // 2223-3 a: tür seçili kalır, kayıt seçimi yeniden açılır.
-    await waitFor(() => expect(screen.getByTestId('adres').textContent).toBe('?tur=konum'));
-    expect(await screen.findByText('Konum ve raf etiketleri')).toBeTruthy();
   });
-
   it('kayıt sayısı x adet sınırı aşınca uyarı çıkar ve indirme kapanır', async () => {
     sunucuKur({ islemler: ['sayfa.etiket-merkezi', 'etiket-merkezi.oku'] });
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=konum&id=11,12');
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=konum&id=11,12');
     await screen.findByText('R1-01-1-1');
     fireEvent.change(adetAlani('Kayıt başına adet'), { target: { value: '251' } });
     expect(screen.getByText('Bir baskıda en çok 500 etiket (2 kayıt x 251).')).toBeTruthy();
@@ -531,7 +522,7 @@ describe('EtiketMerkezi', () => {
 
   it('basma yetkisi olan seçili konumları ağ yazıcısına kayıt seçimiyle gönderir', async () => {
     const istekler = sunucuKur({ islemler: ['sayfa.etiket-merkezi', 'etiket-merkezi.oku', 'etiket-merkezi.bas'] });
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=konum&id=11,12');
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=konum&id=11,12');
     fireEvent.change(await yaziciAlani(), { target: { value: 'ag:1' } });
     fireEvent.click(await screen.findByRole('button', { name: 'Bas · 2 etiket' }));
     await waitFor(() => expect(istekler.gonderilenler).toHaveLength(1));
@@ -543,7 +534,7 @@ describe('EtiketMerkezi', () => {
 
   it('lot adresi yalnız lot şablonlarını ve lot notunu gösterir', async () => {
     const istekler = sunucuKur({ islemler: ['sayfa.etiket-merkezi', 'etiket-merkezi.oku'] });
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=lot&id=11');
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=lot&id=11');
     expect(await screen.findByText('Lot etiketleri')).toBeTruthy();
     expect(await screen.findByText(/stoktaki lot bilgisi basılır/)).toBeTruthy();
     expect(screen.queryByText('Konum 50x25')).toBeNull();
@@ -552,7 +543,7 @@ describe('EtiketMerkezi', () => {
 
   it('refakat kartı adresi yalnız refakat kartı şablonunu ve notunu gösterir, iki kopyayla açılır', async () => {
     const istekler = sunucuKur({ islemler: ['sayfa.etiket-merkezi', 'etiket-merkezi.oku'] });
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=refakat-partisi&id=12');
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=refakat-partisi&id=12');
     expect(await screen.findByText('Refakat kartları')).toBeTruthy();
     expect(await screen.findByText(/depodan verilen lot basılır/)).toBeTruthy();
     expect(screen.queryByText('Lot 100x50')).toBeNull();
@@ -564,7 +555,7 @@ describe('EtiketMerkezi', () => {
 
   it('mal kabul adresi lot şablonlarını açar, kabulün lotlarını çip olarak gösterir ve tek lot çıkarılamaz', async () => {
     const istekler = sunucuKur({ islemler: ['sayfa.etiket-merkezi', 'etiket-merkezi.oku'] });
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=mal-kabul&id=7');
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=mal-kabul&id=7');
     expect(await screen.findByText('Mal kabul lot etiketleri')).toBeTruthy();
     expect(screen.queryByText('Konum 50x25')).toBeNull();
     expect(await screen.findByText('LT-000502')).toBeTruthy();
@@ -574,7 +565,7 @@ describe('EtiketMerkezi', () => {
 
   it('EM-2: önizleme 400 dönünce sunucu iletisi görünür, yeniden deneme sunulmaz ve basma kapanır', async () => {
     sunucuKur({ islemler: ['sayfa.etiket-merkezi', 'etiket-merkezi.oku', 'etiket-merkezi.bas'] });
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=mal-kabul&id=1,2');
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=mal-kabul&id=1,2');
     await screen.findByText('LT-000501');
     fireEvent.change(adetAlani('Kayıt başına adet'), { target: { value: '120' } });
     expect(await screen.findByText('Bir baskıda en çok 500 etiket basılır (5 kayıt x 120 adet).')).toBeTruthy();
@@ -586,7 +577,7 @@ describe('EtiketMerkezi', () => {
 
   it('sevk koli adresinde koli sayısı ve koli içi adet çıktı isteğine ve baskı gövdesine gider; koli sayısı sınırı denetlenir', async () => {
     const istekler = sunucuKur({ islemler: ['sayfa.etiket-merkezi', 'etiket-merkezi.oku', 'etiket-merkezi.bas'] });
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=sevk-koli&id=11');
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=sevk-koli&id=11');
     expect(await screen.findByText('Sevk koli etiketleri')).toBeTruthy();
     expect(screen.queryByText('Lot 100x50')).toBeNull();
     fireEvent.change(await screen.findByLabelText('Koli sayısı'), { target: { value: '4' } });
@@ -602,76 +593,55 @@ describe('EtiketMerkezi', () => {
     expect(basDugmesi().disabled).toBe(true);
   });
 
-  it('bozuk adres seçim sayılmaz: tür seçili, ölçü örnek değerlerle açılır', async () => {
-    const istekler = sunucuKur();
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=konum&id=11,abc');
-    expect(await screen.findByRole('heading', { name: '3. Önizleme' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Yer etiketleri' }).getAttribute('aria-pressed')).toBe('true');
-    await screen.findByText('LT-000123');
+  it('bozuk adres seçim sayılmaz: bas penceresi açılmaz, kayıt çıktısı istenmez', async () => {
+    const istekler = sunucuKur({ islemler: ['etiket-merkezi.oku', 'etiket-merkezi.bas'] });
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=konum&id=11,abc');
+    expect(await screen.findByRole('table', { name: 'Etiketler' })).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(istekler.some((i) => i.includes('kayit-cikti'))).toBe(false);
   });
-  it('konum ve raf seçimi (#116): bölümün rafları toplu seçilir, seçim adrese raf türüyle yazılır', async () => {
-    const istekler = sunucuKur({ islemler: ['etiket-merkezi.oku'] });
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=raf');
+  it('konum ve raf seçimi (#116, 4603 Formdan seç): bölümün rafları toplu seçilir, pencere raf türüyle açılır', async () => {
+    const istekler = sunucuKur({ islemler: ['etiket-merkezi.oku', 'etiket-merkezi.bas'] });
+    ac(<EtiketTablosu />, '/etiket-merkezi/etiketler');
+    fireEvent.click(await screen.findByRole('button', { name: 'Formdan seç' }));
     expect(await screen.findByLabelText('A1 · Palet rafı · DEPO')).toBeTruthy();
     expect(screen.getByLabelText('A2 · DEPO')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Bölüm'), { target: { value: 'DEPO' } });
     expect(screen.queryByLabelText('B1 · Konsol · URETIM')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Görünenleri seç (2)' }));
     fireEvent.click(screen.getByRole('button', { name: 'Etiketleri hazırla (2)' }));
-    await waitFor(() => expect(screen.getByTestId('adres').textContent).toBe('?tur=raf&id=21%2C22'));
-    expect(await screen.findByText('Raf etiketleri')).toBeTruthy();
+    const pencere = await screen.findByRole('dialog', { name: 'Bas · 2 kayıt' });
+    expect(within(pencere).getByText('Raf etiketleri')).toBeTruthy();
     expect(istekler.some((i) => i.startsWith('/stok/'))).toBe(false);
   });
-
-  it('konum listesi stok okuması ister; okuyan tek konumu seçip hazırlar, okumayan stoğa istek atmaz', async () => {
-    const istekler = sunucuKur({ islemler: ['etiket-merkezi.oku'] });
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=raf');
-    fireEvent.click(await screen.findByRole('tab', { name: 'Konumlar' }));
+  it('konum listesi stok okuması ister; okuyan tek konumu seçip hazırlar, okumayan stoğa istek atmaz (Formdan seç)', async () => {
+    const formAc = async () => { fireEvent.click(await screen.findByRole('button', { name: 'Formdan seç' })); fireEvent.click(await screen.findByRole('tab', { name: 'Konumlar' })); };
+    const istekler = sunucuKur({ islemler: ['etiket-merkezi.oku', 'etiket-merkezi.bas'] });
+    ac(<EtiketTablosu />, '/etiket-merkezi/etiketler');
+    await formAc();
     expect(await screen.findByText(/Konum listesi stok okuması ister/)).toBeTruthy();
     expect(istekler.some((i) => i.startsWith('/stok/'))).toBe(false);
     cleanup();
     // EM-1: stok.istek (malzeme isteme) stok okuması açmaz; vardiya sorumlusu hata kutusu değil açıklamayı görür.
-    const istekci = sunucuKur({ islemler: ['etiket-merkezi.oku', 'stok.istek'] });
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=raf');
-    fireEvent.click(await screen.findByRole('tab', { name: 'Konumlar' }));
+    const istekci = sunucuKur({ islemler: ['etiket-merkezi.oku', 'etiket-merkezi.bas', 'stok.istek'] });
+    ac(<EtiketTablosu />, '/etiket-merkezi/etiketler');
+    await formAc();
     expect(await screen.findByText(/Konum listesi stok okuması ister/)).toBeTruthy();
     expect(istekci.some((i) => i.startsWith('/stok/'))).toBe(false);
     cleanup();
-    sunucuKur({ islemler: ['etiket-merkezi.oku', 'stok.giris'] });
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=raf');
-    fireEvent.click(await screen.findByRole('tab', { name: 'Konumlar' }));
+    sunucuKur({ islemler: ['etiket-merkezi.oku', 'etiket-merkezi.bas', 'stok.giris'] });
+    ac(<EtiketTablosu />, '/etiket-merkezi/etiketler');
+    await formAc();
     fireEvent.click(await screen.findByLabelText('KABUL · Mal kabul · ANA'));
     fireEvent.click(screen.getByRole('button', { name: 'Etiketleri hazırla (1)' }));
-    await waitFor(() => expect(screen.getByTestId('adres').textContent).toBe('?tur=konum&id=12'));
+    expect(await screen.findByRole('dialog', { name: 'Bas · 1 kayıt' })).toBeTruthy();
   });
-
-  it('kayıt okuması olmayan seçim kartını görmez', async () => {
-    sunucuKur({ islemler: [] });
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=konum');
-    await screen.findByText('LT-000123');
-    expect(screen.queryByText('Konum ve raf etiketleri')).toBeNull();
+  it('basma yetkisi olmayan Formdan seç düğmesini görmez', async () => {
+    sunucuKur({ islemler: ['etiket-merkezi.oku'] });
+    ac(<EtiketTablosu />, '/etiket-merkezi/etiketler');
+    await screen.findByRole('table', { name: 'Etiketler' });
+    expect(screen.queryByRole('button', { name: 'Formdan seç' })).toBeNull();
   });
-
-  it('2223-3 a: Etiket bas üç adımlıdır; tür seçilmeden önizleme yoktur; tür seçimi adrese yazılır; kaydı başka ekrandan gelen türde sahip ekran bağlantısı; ölçü seçilir, dil ve dpi Gelişmiş altında', async () => {
-    sunucuKur({ islemler: ['sayfa.etiket-merkezi', 'etiket-merkezi.oku'] });
-    ac(<HazirSablonlar />);
-    expect(await screen.findByRole('heading', { name: '1. Ne basılacak' })).toBeTruthy();
-    expect(screen.getByText('Soldan etiket türünü seçin.')).toBeTruthy();
-    expect(screen.getAllByRole('button', { pressed: false }).length).toBeGreaterThanOrEqual(10);
-    fireEvent.click(screen.getByRole('button', { name: 'Lot etiketleri' }));
-    await waitFor(() => expect(screen.getByTestId('adres').textContent).toBe('?tur=lot'));
-    expect(await screen.findByText('LT-000123')).toBeTruthy();
-    expect(screen.getByRole('heading', { name: '2. Hangi kayıtlar' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Stok Merkezi' }).getAttribute('href')).toBe('/stok');
-    expect(screen.getByRole('radio', { name: '100x50 mm' }).getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByText('Gelişmiş').closest('details')?.contains(screen.getByLabelText('Yazıcı dili'))).toBe(true);
-    // Kayıt seçilmeden basılmaz.
-    expect(screen.queryByRole('combobox', { name: 'Yazıcı' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Lot etiketleri' }));
-    await waitFor(() => expect(screen.getByTestId('adres').textContent).toBe(''));
-  });
-
   it('şablon kataloğu bütün ölçüleri örnek değerle gösterir, basma bölümü yoktur', async () => {
     sunucuKur({ islemler: ['sayfa.etiket-merkezi', 'etiket-merkezi.oku', 'etiket-merkezi.bas'] });
     ac(<SablonKatalogu />);
@@ -697,7 +667,7 @@ describe('EtiketMerkezi vektörel yazdırma', () => {
     });
     vi.stubGlobal('print', yazdir);
     const istekler = sunucuKur({ islemler: BAS, yazicilar: { yazicilar: [], dogrudanBaski: { acik: false, neden: 'Kapalı.' }, usbBaski: false } });
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=konum&id=11,12');
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=konum&id=11,12');
     await screen.findByText('R1-01-1-1');
     // Yazıcı tanımı yokken listede yalnız Windows yazdırma vardır.
     expect(((await yaziciAlani()) as HTMLSelectElement).value).toBe('tarayici');
@@ -744,7 +714,7 @@ describe('EtiketMerkezi vektörel yazdırma', () => {
 
   it('basma yetkisi olmayan düğmeyi görmez', async () => {
     sunucuKur({ islemler: ['sayfa.etiket-merkezi', 'etiket-merkezi.oku'] });
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=konum&id=11,12');
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=konum&id=11,12');
     expect(await screen.findByText(/2 etiket, önizleme ilk kayıt/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Bas · / })).toBeNull();
   });
@@ -759,13 +729,13 @@ describe('EtiketMerkezi cihaz varsayılanı', () => {
 
   it('ağ yazıcısı seçilince bu cihazda varsayılan yapılır; sonraki açılışta seçili gelir; kaldırılınca düşer', async () => {
     sunucuKur({ islemler: BASAN });
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=konum&id=11');
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=konum&id=11');
     fireEvent.change(await yaziciAlani(), { target: { value: 'ag:1' } });
     fireEvent.click(await screen.findByRole('checkbox', { name: TEK_DOKUNUS }));
     expect(cihazYazicilari().konum).toEqual({ yaziciId: 1, yaziciAd: 'Zebra depo', sablonAnahtar: 'konum-50x25', sablonAd: 'Konum 50x25', baglanti: 'ag' });
     expect(screen.getByText('Bu cihazdaki etiket düğmeleri bu türü doğrudan şu yazıcıya basar: Zebra depo, Konum 50x25.')).toBeTruthy();
     cleanup();
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=konum&id=11');
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=konum&id=11');
     expect(((await yaziciAlani()) as HTMLSelectElement).value).toBe('ag:1');
     const kutu = (await screen.findByRole('checkbox', { name: TEK_DOKUNUS })) as HTMLInputElement;
     expect(kutu.checked).toBe(true);
@@ -775,7 +745,7 @@ describe('EtiketMerkezi cihaz varsayılanı', () => {
 
   it('dosya yazıcısında ve kayıtsız yazıcı denemesinde varsayılan seçeneği yoktur (yasak)', async () => {
     sunucuKur({ islemler: BASAN });
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=konum&id=11');
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=konum&id=11');
     fireEvent.change(await yaziciAlani(), { target: { value: 'dosya:2' } });
     expect(screen.queryByRole('checkbox', { name: TEK_DOKUNUS })).toBeNull();
     expect(screen.getByText('Tek dokunuş ağ ya da USB yazıcıyla kurulur.')).toBeTruthy();
@@ -788,75 +758,58 @@ describe('EtiketMerkezi cihaz varsayılanı', () => {
     expect(screen.queryByRole('checkbox', { name: TEK_DOKUNUS })).toBeNull();
   });
 
-  it('bekleyenlerde varsayılanı olan türün hepsi o yazıcıya kayıtlarla basılır; varsayılanı olmayan tür Etiket bas sayfasını açar', async () => {
+  it('4603: satırdaki Bas türün tek dokunuşu varsa pencere açmadan o yazıcıya basar; varsayılanı olmayan tür yan pencereyi açar', async () => {
     cihazYazicisiKaydet('lot', { yaziciId: 1, yaziciAd: 'Zebra depo', sablonAnahtar: 'lot-100x50', sablonAd: 'Lot 100x50' });
     const istekler = sunucuKur({ islemler: BASAN });
-    ac(<Etiketler />, '/etiket-merkezi/etiketler');
-    fireEvent.click(await screen.findByRole('button', { name: /hepsini bas \(1\) · Zebra depo$/ }));
+    ac(<EtiketTablosu />, '/etiket-merkezi/etiketler');
+    const bas = await screen.findByRole('button', { name: 'MK-000012 bas' });
+    expect(bas.getAttribute('title')).toBe('Tek dokunuş: Zebra depo');
+    fireEvent.click(bas);
     await waitFor(() => expect(istekler.gonderilenler).toHaveLength(1));
     expect(istekler.gonderilenler[0]).toMatchObject({ yol: '/etiket-merkezi/sablonlar/lot-100x50/bas', govde: { yaziciId: 1, adet: 1, kayit: { tur: 'mal-kabul', idler: [12] } } });
     expect(istekler.gonderilenler[0]!.kimlik).not.toBeNull();
     expect(await screen.findByText('Etiketler gönderildi: Zebra depo.')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Kalite durum etiketleri: hepsini bas (2)' }).getAttribute('href')).toBe('/etiket-merkezi/bas?tur=kalite-durum&id=41%2C40');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'UE-000121 OP 20 bas' }));
+    expect(await screen.findByRole('dialog', { name: 'Bas · 1 kayıt' })).toBeTruthy();
+    expect(istekler.gonderilenler).toHaveLength(1);
   });
 
   it('başka ölçüde kayıtlı varsayılan bu şablonda işaretli görünmez; şu anki varsayılan yazılır', async () => {
     cihazYazicisiKaydet('konum', { yaziciId: 1, yaziciAd: 'Zebra depo', sablonAnahtar: 'konum-100x50', sablonAd: 'Konum 100x50' });
     sunucuKur({ islemler: BASAN });
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=konum&id=11');
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=konum&id=11');
     fireEvent.change(await yaziciAlani(), { target: { value: 'ag:1' } });
     expect(((await screen.findByRole('checkbox', { name: TEK_DOKUNUS })) as HTMLInputElement).checked).toBe(false);
     expect(screen.getByText('Bu cihazda şu an tek dokunuş: Zebra depo · Konum 100x50.')).toBeTruthy();
   });
 
-  it('yazıcı adı düğmede görünür; 10 etiketten çoğu tek onayla basılır, vazgeçilirse istek gitmez; tek basım en çok 200 kayıttır', async () => {
+  it('4603: toplu seçim tek dokunuş olsa da yan pencereden geçer (yazıcı, ölçü ve adet basmadan görünür); tür başına en çok 200 kayıt alınır', async () => {
     cihazYazicisiKaydet('lot', { yaziciId: 1, yaziciAd: 'Zebra depo', sablonAnahtar: 'lot-100x50', sablonAd: 'Lot 100x50' });
     const cok: BekleyenlerCevabi = {
       gun: 30,
       bekleyenler: Array.from({ length: 205 }, (_, i) => ({ tur: 'mal-kabul' as const, id: i + 1, baslik: `MK-${String(i + 1)}`, ayrinti: '', zaman: '2026-11-07T08:00:00.000Z', etiketSayisi: 1 })),
     };
     const istekler = sunucuKur({ islemler: BASAN, bekleyenler: cok });
-    ac(<Etiketler />, '/etiket-merkezi/etiketler');
-    const dugme = await screen.findByRole('button', { name: /hepsini bas \(200\) · Zebra depo$/ });
-    expect(dugme.textContent).toContain('· Zebra depo');
-    fireEvent.click(dugme);
-    expect(await screen.findByText('200 etiket Zebra depo yazıcısına basılsın mı?')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
+    ac(<EtiketTablosu />, '/etiket-merkezi/etiketler');
+    expect(await screen.findByText('MK-1')).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Tümünü seç/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Seçilenleri bas/ }));
+    expect(await screen.findByRole('dialog', { name: `Bas · ${String(secimSiniri)} kayıt` })).toBeTruthy();
+    expect(await screen.findByText(/Bir baskıda tür başına en çok 200 kayıt; 200 kayıt pencereye alındı\./)).toBeTruthy();
     expect(istekler.gonderilenler).toHaveLength(0);
-    fireEvent.click(dugme);
-    fireEvent.click(await screen.findByRole('button', { name: 'Evet, bas' }));
-    await waitFor(() => expect(istekler.gonderilenler).toHaveLength(1));
-    const govde = istekler.gonderilenler[0]!.govde as { kayit: { idler: number[] } };
-    expect(govde.kayit.idler).toHaveLength(200);
   });
 
-  it('refakat kartı iki kopya sayılır: 5 kart (10 etiket) onaysız, 6 kart (12 etiket) onayla basılır; her kart iki kopya gider', async () => {
-    cihazYazicisiKaydet('refakat', { yaziciId: 1, yaziciAd: 'Zebra depo', sablonAnahtar: 'refakat-100x150', sablonAd: 'Refakat kartı 100x150' });
-    const kartlar = (n: number): BekleyenlerCevabi => ({
-      gun: 30,
-      bekleyenler: Array.from({ length: n }, (_, i) => ({ tur: 'refakat-partisi' as const, id: i + 1, baslik: `UE-DENEME-P${String(i + 1)}`, ayrinti: '', zaman: '2026-11-07T08:00:00.000Z', etiketSayisi: 2 })),
-    });
-    const bes = sunucuKur({ islemler: BASAN, bekleyenler: kartlar(5) });
-    ac(<Etiketler />, '/etiket-merkezi/etiketler');
-    fireEvent.click(await screen.findByRole('button', { name: /hepsini bas \(5\) · Zebra depo$/ }));
-    await waitFor(() => expect(bes.gonderilenler).toHaveLength(1));
-    expect(bes.gonderilenler[0]).toMatchObject({ yol: '/etiket-merkezi/sablonlar/refakat-100x150/bas', govde: { adet: 2, kayit: { tur: 'refakat-partisi' } } });
-    cleanup();
-    const alti = sunucuKur({ islemler: BASAN, bekleyenler: kartlar(6) });
-    ac(<Etiketler />, '/etiket-merkezi/etiketler');
-    fireEvent.click(await screen.findByRole('button', { name: /hepsini bas \(6\) · Zebra depo$/ }));
-    expect(await screen.findByText('12 etiket Zebra depo yazıcısına basılsın mı?')).toBeTruthy();
-    expect(alti.gonderilenler).toHaveLength(0);
-  });
-
-  it('basma yetkisi olmayan varsayılan olsa da hepsini bas ile Etiket bas sayfasına gider, baskı isteği gitmez (yasak)', async () => {
+  it('basma yetkisi olmayan varsayılan olsa da Bas düğmesi görmez, baskı isteği gitmez (yasak)', async () => {
     cihazYazicisiKaydet('lot', { yaziciId: 1, yaziciAd: 'Zebra depo', sablonAnahtar: 'lot-100x50', sablonAd: 'Lot 100x50' });
     const istekler = sunucuKur({ islemler: ['sayfa.etiket-merkezi', 'etiket-merkezi.oku'] });
-    ac(<Etiketler />, '/etiket-merkezi/etiketler');
+    ac(<EtiketTablosu />, '/etiket-merkezi/etiketler');
     expect(await screen.findByText('MK-000012')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /· Zebra depo$/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'MK-000012 bas' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Seçilenleri bas/ })).toBeNull();
     expect(istekler.gonderilenler).toHaveLength(0);
   });
+
 });
 
 // 2922 a: konum ve istasyon etiketi tek "Yer etiketi"; istasyon onun teslim yeri boyu. Katalog satırları değişmez.
@@ -1052,8 +1005,8 @@ describe('Etiket Merkezi yeni düzen (3025)', () => {
     expect(tek.textContent).toContain('3');
     expect(tek.textContent).toContain('bu cihazda · Zebra depo');
     expect(screen.getAllByLabelText('Tek dokunuş açık')).toHaveLength(3);
-    expect(screen.getByRole('link', { name: /^Lot etiketleri/ }).getAttribute('href')).toBe('/etiket-merkezi/bas?tur=lot');
-    expect(screen.getByRole('link', { name: 'MK-000012 bas' }).getAttribute('href')).toBe('/etiket-merkezi/bas?tur=mal-kabul&id=12');
+    expect(screen.getByRole('link', { name: /^Lot etiketleri/ }).getAttribute('href')).toBe('/etiket-merkezi/etiketler?tur=lot');
+    expect(screen.getByRole('link', { name: 'MK-000012 bas' }).getAttribute('href')).toBe('/etiket-merkezi/etiketler?tur=mal-kabul&id=12');
   });
 
   it('okuması olmayan Pano\'da yalnız hızlı basışı görür; bekleyen ve geçmiş istenmez', async () => {
@@ -1065,15 +1018,15 @@ describe('Etiket Merkezi yeni düzen (3025)', () => {
     expect(istekler.some((i) => i.startsWith('/etiket-merkezi/bekleyenler') || i.startsWith('/etiket-merkezi/baskilar'))).toBe(false);
   });
 
-  it('eski adres (diğer modüllerin düğmeleri) seçimi bozmadan Etiket bas\'a gider; seçimsiz adres Pano\'yu açar', () => {
+  it('eski adres (diğer modüllerin düğmeleri) seçimi bozmadan Etiketler tablosuna gider; seçimsiz adres Pano\'yu açar', () => {
     const kur = (adres: string) => ac((
       <Routes>
         <Route path="/etiket-merkezi" element={<EskiBasAdresi pano={() => <p>Pano açık</p>} />} />
-        <Route path="/etiket-merkezi/bas" element={<p>Etiket bas açık</p>} />
+        <Route path="/etiket-merkezi/etiketler" element={<p>Etiketler açık</p>} />
       </Routes>
     ), adres);
     kur('/etiket-merkezi?tur=konum&id=11,12');
-    expect(screen.getByText('Etiket bas açık')).toBeTruthy();
+    expect(screen.getByText('Etiketler açık')).toBeTruthy();
     expect(screen.getByTestId('adres').textContent).toBe('?tur=konum&id=11,12');
     cleanup();
     kur('/etiket-merkezi');
@@ -1166,69 +1119,59 @@ describe('Etiket Merkezi yeni düzen (3025)', () => {
     Reflect.deleteProperty(navigator, 'usb');
   });
 
-  it('Basılacaklar satırındaki Bas, türün tek dokunuşu varsa Etiket bas\'ı açmadan o yazıcıya basar', async () => {
-    cihazYazicisiKaydet('lot', ZEBRA_LOT);
-    const istekler = sunucuKur({ islemler: BASAN });
-    ac(<Etiketler />, '/etiket-merkezi/etiketler');
-    fireEvent.click(await screen.findByRole('button', { name: 'MK-000012 bas' }));
-    await waitFor(() => expect(istekler.gonderilenler).toHaveLength(1));
-    expect(istekler.gonderilenler[0]).toMatchObject({ yol: '/etiket-merkezi/sablonlar/lot-100x50/bas', govde: { yaziciId: 1, adet: 1, kayit: { tur: 'mal-kabul', idler: [12] } } });
-    // Tek dokunuşu olmayan tür bağlantı olarak kalır.
-    expect(screen.getByRole('link', { name: 'UE-000121 OP 20 bas' })).toBeTruthy();
-  });
-
-  it('Baskı geçmişinde "Hatalı" yalnız yazıcıya ulaşmayan baskıları gösterir ve adreste kalır', async () => {
+  it('4603: "Hata / çıkmadı" süzgeci yalnız yazıcıya ulaşmayan ya da çıkmadı işaretli baskıları gösterir ve adreste kalır', async () => {
     sunucuKur({ islemler: OKUR });
-    ac(<Baskilar />, '/etiket-merkezi/baskilar?sonuc=hata');
+    ac(<EtiketTablosu />, '/etiket-merkezi/etiketler?durum=sorunlu');
     expect(await screen.findByText(/Yazıcıya ulaşılamadı/)).toBeTruthy();
     expect(screen.queryByText('İndirildi')).toBeNull();
-    expect(screen.getByRole('tab', { name: 'Hatalı (1)' }).getAttribute('aria-selected')).toBe('true');
-    fireEvent.click(screen.getByRole('tab', { name: 'Tümü (4)' }));
+    expect(screen.queryByText('MK-000012')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Tümü \d+$/ }));
     expect(await screen.findByText('İndirildi')).toBeTruthy();
-    expect(screen.getByTestId('adres').textContent).toBe('');
+    expect(screen.getByTestId('adres').textContent).toBe('?durum=tumu');
   });
 
-  it('3598: baskı geçmişinde basma yetkisi olan her satırdan yeniden basar ve "Çıkmadı" işaretler; deneme ve eski satırın nedeni görünür; işaret işlemi yalnız bir kez gider', async () => {
+  it('3598 (4603): geçmiş satırından yeniden basar (yan pencere, aynı kayıtlar) ve "Çıkmadı" işaretler; deneme satırının nedeni görünür; işaret istek kimliğiyle bir kez gider', async () => {
     const istekler = sunucuKur({ islemler: [...OKUR, 'etiket-merkezi.bas'] });
-    ac(<Baskilar />);
-    const baglantilar = await screen.findAllByRole('link', { name: /Yeniden bas$/ });
-    expect(baglantilar).toHaveLength(2);
-    expect(baglantilar[0]?.getAttribute('href')).toBe('/etiket-merkezi/bas?tur=konum&id=11%2C12%2C13&adet=2');
-    // Deneme satırı (kayıt yok): düğme pasif ve nedeni görünür metindir.
+    ac(<EtiketTablosu />, '/etiket-merkezi/etiketler?durum=basildi');
+    const yeniden = await screen.findAllByRole('button', { name: /yeniden bas$/ });
+    expect(yeniden).toHaveLength(2);
+    // Deneme satırı (kayıt yok): düğme yok, nedeni görünür metindir.
     expect(screen.getAllByText('Deneme etiketi: yeniden basılamaz').length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('button', { name: /Çıkmadı: 3 kayıt/ }));
     await waitFor(() => expect(istekler.gonderilenler).toHaveLength(1));
     expect(istekler.gonderilenler[0]).toMatchObject({ yol: '/etiket-merkezi/baskilar/7/cikmadi', govde: { neden: 'cikmadi' } });
     expect(istekKimligiMi(istekler.gonderilenler[0]?.kimlik)).toBe(true);
+    expect(await screen.findByText(/olarak işaretlendi; 3 kayıt Basılacak'a döndü/)).toBeTruthy();
+    fireEvent.click(yeniden[0]!);
+    expect(await screen.findByRole('dialog', { name: 'Bas · 3 kayıt' })).toBeTruthy();
   });
 
-  it('3598: "Çıkmadı" işaretli satır rozetle görünür ve Hatalı sekmesinde sayılır; kayıtsız eski satırda yeniden basma yoktur', async () => {
+  it('3598: "Çıkmadı" işaretli satır rozetle görünür ve Hata / çıkmadı süzgecinde sayılır; kayıtsız eski satırda yeniden basma yoktur', async () => {
     const baskilar: BaskilarCevabi = { baskilar: [
       { id: 21, zaman: '2026-11-22T08:00:00.000Z', yazici: 'USB yazıcı', sablonAnahtar: 'lot-100x50', adet: 1, kisi: 'Örnek Kişi', sonuc: 'indirildi', hata: null, kayitSayisi: 2, dusum: 'usb-hatasi', kayitTuru: 'lot', kayitIdler: [5, 6], isaretlenebilir: false },
       { id: 22, zaman: '2026-11-22T07:00:00.000Z', yazici: 'Zebra depo', sablonAnahtar: 'refakat-100x150', adet: 1, kisi: 'Örnek Kişi', sonuc: 'gonderildi', hata: null, kayitSayisi: 1, dusum: null, kayitTuru: null, kayitIdler: [9], isaretlenebilir: true },
       { id: 23, zaman: '2026-11-22T06:00:00.000Z', yazici: 'Zebra depo', sablonAnahtar: 'lot-100x50', adet: 1, kisi: null, sonuc: 'gonderildi', hata: null, kayitSayisi: 1, dusum: null, kayitTuru: 'lot', kayitIdler: [4], isaretlenebilir: false },
     ] };
     sunucuKur({ islemler: [...OKUR, 'etiket-merkezi.bas'], baskilar });
-    ac(<Baskilar />);
+    ac(<EtiketTablosu />, '/etiket-merkezi/etiketler?durum=tumu');
     expect(await screen.findByText('Çıkmadı (USB hatası)')).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'Hatalı (1)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Hata \/ çıkmadı 1$/ })).toBeTruthy();
     expect(screen.getByText('Eski kayıt (emir düzeyi): yeniden basılamaz')).toBeTruthy();
-    expect(screen.getByText(/Basılacaklar penceresinden eski/)).toBeTruthy();
     // İşaretli ve pencere dışı satırda "Çıkmadı" düğmesi yoktur; yalnız işaretlenebilir satırda vardır.
     expect(screen.queryAllByRole('button', { name: /Çıkmadı: / })).toHaveLength(1);
   });
 
   it('3598: basma yetkisi olmayan geçmişte düğme yoktur ve neden yazılıdır', async () => {
     sunucuKur({ islemler: OKUR });
-    ac(<Baskilar />);
+    ac(<EtiketTablosu />, '/etiket-merkezi/etiketler?durum=tumu');
     expect(await screen.findByText(/İşaretlemek ve yeniden basmak için basma yetkisi gerekir/)).toBeTruthy();
-    expect(screen.queryByRole('link', { name: /Yeniden bas$/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /yeniden bas$/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Çıkmadı/ })).toBeNull();
   });
 
   it('3598: ağ yazıcısından sonra sonuç iletisinde "Çıkmadı" kayıt sayısıyla işaretler; "Basıldı" iletiyi kapatır; deneme baskısında düğme çıkmaz', async () => {
     const istekler = sunucuKur({ islemler: ['sayfa.etiket-merkezi', 'etiket-merkezi.oku', 'etiket-merkezi.bas'] });
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=konum&id=11,12');
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=konum&id=11,12');
     fireEvent.change(await yaziciAlani(), { target: { value: 'ag:1' } });
     fireEvent.click(await screen.findByRole('button', { name: 'Bas · 2 etiket' }));
     await screen.findByText(/Gönderildi\. Etiketin çıktığını/);
@@ -1252,13 +1195,13 @@ describe('Etiket Merkezi yeni düzen (3025)', () => {
 
   it('Etiket bas son seçilen yazıcıyı bu cihazda tür başına hatırlar', async () => {
     sunucuKur({ islemler: BASAN });
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=konum&id=11');
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=konum&id=11');
     fireEvent.change(await yaziciAlani(), { target: { value: 'tarayici' } });
     cleanup();
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=konum&id=11');
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=konum&id=11');
     expect(((await yaziciAlani()) as HTMLSelectElement).value).toBe('tarayici');
     cleanup();
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=lot&id=11');
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=lot&id=11');
     expect(((await yaziciAlani()) as HTMLSelectElement).value).toBe('ag:1');
   });
 });
@@ -1270,7 +1213,7 @@ describe('Standart dışı ölçü (3011)', () => {
   it('EM-U27: kutu açılınca şablonun ölçüsüyle başlar; girilen ölçü sorguya gider, oran ve uyarı görünür, cihazda şablon başına kalır', async () => {
     localStorage.clear();
     const istekler = sunucuKur();
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=lot');
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=lot&id=11');
     await screen.findByText('LT-000123');
     expect(screen.queryByLabelText('Etiket eni (mm)')).toBeNull();
     fireEvent.click(screen.getByLabelText('Standart dışı etikete bas'));
@@ -1279,20 +1222,20 @@ describe('Standart dışı ölçü (3011)', () => {
     expect(istekler.some((i) => i.includes('en='))).toBe(false);
     fireEvent.change(screen.getByLabelText('Etiket eni (mm)'), { target: { value: '40' } });
     fireEvent.change(screen.getByLabelText('Etiket boyu (mm)'), { target: { value: '30' } });
-    await waitFor(() => expect(istekler).toContain('/etiket-merkezi/sablonlar/lot-100x50/cikti?dil=zpl&dpi=203&adet=1&sade=false&en=40&boy=30'));
+    await waitFor(() => expect(istekler.some((x) => x.startsWith('/etiket-merkezi/sablonlar/lot-100x50/kayit-cikti?') && x.endsWith('&en=40&boy=30'))).toBe(true));
     expect(await screen.findByText('%40')).toBeTruthy();
     expect(screen.getByText('%40').closest('p')?.textContent).toContain('100x50 mm tasarım 40x30 mm etikete orantılı küçültülür ve ortalanır. Bu tasarımın en küçük ölçüsü 54x27 mm.');
     expect(screen.getByText('En küçük yazı 1,2 mm: yakından okunur.')).toBeTruthy();
     expect(JSON.parse(localStorage.getItem('coremes.etiket-merkezi.ozel-olcu') ?? '{}')).toEqual({ 'lot-100x50': { genislik: 40, yukseklik: 30 } });
     cleanup();
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=lot');
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=lot&id=11');
     expect(((await screen.findByLabelText('Standart dışı etikete bas')) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText('Etiket eni (mm)') as HTMLInputElement).value).toBe('40');
   });
 
   it('EM-U28: virgüllü ölçü kabul edilir; Standart ölçüye dön ölçüyü ve cihaz kaydını kaldırır', async () => {
     const istekler = sunucuKur();
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=lot');
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=lot&id=11');
     await screen.findByText('LT-000123');
     fireEvent.click(screen.getByLabelText('Standart dışı etikete bas'));
     fireEvent.change(screen.getByLabelText('Etiket eni (mm)'), { target: { value: '62,5' } });
@@ -1305,7 +1248,7 @@ describe('Standart dışı ölçü (3011)', () => {
 
   it('EM-U29: sınır dışı ya da iki ondalıklı ölçü sorguya gitmez, hata yazar ve indirmeyi kapatır', async () => {
     const istekler = sunucuKur();
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=lot');
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=lot&id=11');
     await screen.findByText('LT-000123');
     fireEvent.click(screen.getByLabelText('Standart dışı etikete bas'));
     fireEvent.change(screen.getByLabelText('Etiket eni (mm)'), { target: { value: '5' } });
@@ -1318,7 +1261,7 @@ describe('Standart dışı ölçü (3011)', () => {
 
   it('EM-U30: okunmayan ölçüde sunucu iletisi görünür, yeniden deneme sunulmaz', async () => {
     sunucuKur();
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=lot');
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=lot&id=11');
     await screen.findByText('LT-000123');
     fireEvent.click(screen.getByLabelText('Standart dışı etikete bas'));
     fireEvent.change(screen.getByLabelText('Etiket eni (mm)'), { target: { value: '20' } });
@@ -1332,7 +1275,7 @@ describe('Standart dışı ölçü (3011)', () => {
     vi.stubGlobal('print', vi.fn(() => { stil = document.getElementById('tc-etk-sayfa')?.textContent ?? null; }));
     const istekler = sunucuKur({ islemler: BAS, yazicilar: { yazicilar: [], dogrudanBaski: { acik: false, neden: 'Kapalı.' }, usbBaski: false } });
     localStorage.setItem('coremes.etiket-merkezi.ozel-olcu', JSON.stringify({ 'konum-50x25': { genislik: 40, yukseklik: 20 } }));
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=konum&id=11');
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=konum&id=11');
     await waitFor(() => expect(istekler.some((i) => i.includes('/konum-50x25/kayit-cikti?') && i.includes('en=40&boy=20'))).toBe(true));
     fireEvent.click(await screen.findByRole('button', { name: 'Bas · 1 etiket' }));
     await waitFor(() => expect(istekler.gonderilenler.find((x) => x.yol.endsWith('/yazdir'))?.govde).toEqual({ adet: 1, kayit: { tur: 'konum', idler: [11] }, olcu: { genislik: 40, yukseklik: 20 } }));
@@ -1343,7 +1286,7 @@ describe('Standart dışı ölçü (3011)', () => {
   it('EM-U32: ağ yazıcısına gönderilen baskıda ölçü gövdeye gider', async () => {
     const istekler = sunucuKur({ islemler: BAS });
     localStorage.setItem('coremes.etiket-merkezi.ozel-olcu', JSON.stringify({ 'konum-50x25': { genislik: 40, yukseklik: 20 } }));
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=konum&id=11');
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=konum&id=11');
     fireEvent.change(await yaziciAlani(), { target: { value: 'ag:1' } });
     fireEvent.click(await screen.findByRole('button', { name: 'Bas · 1 etiket' }));
     await waitFor(() => expect(istekler.gonderilenler.find((x) => x.yol.endsWith('/bas'))?.govde).toMatchObject({ yaziciId: 1, olcu: { genislik: 40, yukseklik: 20 } }));
@@ -1367,7 +1310,7 @@ describe('Yerleşim seçimi ve varsayılan (3544)', () => {
 
   it('Z1: her yerleşim durum rozetiyle gelir; kırpılan "Satır düşer" der, sığmayan başka ölçüde sunulur diye pasif görünür', async () => {
     sunucuKur({ islemler: OKUR, sablonlar: LISTE });
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=konum&id=11');
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=konum&id=11');
     const grup = await screen.findByRole('group', { name: 'Yerleşim' });
     expect(within(grup).getByRole('radio', { name: /^Şerit/ })).toHaveProperty('checked', true);
     expect(within(grup).getByText('Satır düşer: YER')).toBeTruthy();
@@ -1385,7 +1328,7 @@ describe('Yerleşim seçimi ve varsayılan (3544)', () => {
         ogeSablon('raf-100x100-kod-seridi', 'Raf 100x100 · Kod şeridi', 100, 100, 'kod-seridi', 'raf-100x100', { tur: 'raf' }),
       ],
     } });
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=raf&id=11');
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=raf&id=11');
     const grup = await screen.findByRole('group', { name: 'Yerleşim' });
     expect((within(grup).getByRole('radio', { name: /^Raf no \+ büyük kod/ }) as HTMLInputElement).checked).toBe(true);
     expect(within(grup).getByRole('radio', { name: /^Kod şeridi/ })).toBeTruthy();
@@ -1395,14 +1338,14 @@ describe('Yerleşim seçimi ve varsayılan (3544)', () => {
   it('Z2: kodda alan düşerse kırmızı bant veri kaybını adıyla söyler; düşmezse çıkmaz', async () => {
     kodEksikOrnegi = 'YER KPY';
     sunucuKur({ islemler: OKUR, sablonlar: LISTE });
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=konum&id=11');
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=konum&id=11');
     expect(await screen.findByText('Kod alanı düşer')).toBeTruthy();
     expect(screen.getByText(/veri kaybı\): YER KPY/)).toBeTruthy();
   });
 
   it('Z3: ölçü değişince yerleşim yoksa Şerit seçilir ve bu bir durum satırıyla söylenir', async () => {
     sunucuKur({ islemler: OKUR, sablonlar: LISTE });
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=konum&id=11');
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=konum&id=11');
     fireEvent.click(await screen.findByRole('radio', { name: '100x50 mm' }));
     const tam = (await screen.findByRole('radio', { name: /^Tam bilgi/ })) as HTMLInputElement;
     fireEvent.click(tam);
@@ -1415,14 +1358,14 @@ describe('Yerleşim seçimi ve varsayılan (3544)', () => {
   it('Z5: türün varsayılanı cihazdaki eski eşlemeden önce gelir', async () => {
     cihazYazicisiKaydet('konum', { yaziciId: 1, yaziciAd: 'Zebra depo', sablonAnahtar: 'konum-100x50', sablonAd: 'Yer 100x50', baglanti: 'ag' });
     sunucuKur({ islemler: OKUR, sablonlar: LISTE });
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=konum&id=11');
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=konum&id=11');
     expect(((await screen.findByRole('radio', { name: /^Şerit/ })) as HTMLInputElement).checked).toBe(true);
     expect(screen.getByRole('radio', { name: '50x25 mm' }).getAttribute('aria-checked')).toBe('true');
   });
   it('Z7 (3): varsayılan olan yerleşim baskı ekranını o şablonla açar; Varsayılan rozeti oradadır', async () => {
     const YENI: SablonlarCevabi = { ...LISTE, sablonlar: LISTE.sablonlar.map((x) => ({ ...x, varsayilan: x.anahtar === 'konum-50x25-buyuk' || x.anahtar === 'konum-100x50' })) };
     sunucuKur({ islemler: OKUR, sablonlar: YENI });
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=konum&id=11');
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=konum&id=11');
     const buyuk = (await screen.findByRole('radio', { name: /^Büyük kod/ })) as HTMLInputElement;
     expect(buyuk.checked).toBe(true);
     expect(within(buyuk.closest('label')!).getByText('Varsayılan')).toBeTruthy();
@@ -1431,7 +1374,7 @@ describe('Yerleşim seçimi ve varsayılan (3544)', () => {
     const YALNIZ_KUCUK: SablonlarCevabi = { ...LISTE, sablonlar: LISTE.sablonlar.map((x) => ({ ...x, varsayilan: x.anahtar === 'konum-50x25-buyuk' || x.anahtar === 'konum-100x50' })) };
     cihazYazicisiKaydet('konum', { yaziciId: 1, yaziciAd: 'Zebra depo', sablonAnahtar: 'konum-100x50', sablonAd: 'Yer 100x50', baglanti: 'ag' });
     sunucuKur({ islemler: OKUR, sablonlar: YALNIZ_KUCUK });
-    ac(<HazirSablonlar />, '/etiket-merkezi?tur=konum&id=11');
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=konum&id=11');
     expect((await screen.findByRole('radio', { name: '100x50 mm' })).getAttribute('aria-checked')).toBe('true');
     expect((screen.getByRole('radio', { name: /^Şerit/ }) as HTMLInputElement).checked).toBe(true);
   });
