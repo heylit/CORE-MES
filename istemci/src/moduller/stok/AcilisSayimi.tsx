@@ -380,12 +380,15 @@ function OturumEylemleri({ oturum }: { oturum: AcilisOturumu }) {
   );
 }
 
+// Pencere dar: palet, göz ve malzeme tek hücrede (yatay kaydırma olmasın).
 const IPTAL_SUTUNLARI: Sutun<AcilisIptalEngeli>[] = [
-  { anahtar: 'lot', baslik: 'Lot', hucre: (e) => `${e.lotNo ?? 'Lotsuz'} · palet ${String(e.paletNo)}`, kirilmaz: true, kartta: true },
-  { anahtar: 'malzeme', baslik: 'Malzeme', hucre: (e) => e.malzemeAd ?? e.malzemeKod ?? '', kartta: true },
-  { anahtar: 'goz', baslik: 'Göz', hucre: (e) => e.konumKod, kirilmaz: true },
-  { anahtar: 'miktar', baslik: 'Palet / gözde', hucre: (e) => `${miktarMetni(e.miktar)} / ${e.simdiki === null ? '–' : miktarMetni(e.simdiki)} ${e.birim ?? ''}`.trim(), hizala: 'sag', kirilmaz: true },
-  { anahtar: 'neden', baslik: 'Neden', hucre: (e) => e.neden, kartTamSatir: true },
+  {
+    anahtar: 'palet', baslik: 'Palet', kartta: true,
+    hucre: (e) => <div>{`${e.lotNo ?? 'Lotsuz'} · palet ${String(e.paletNo)}`}<div className="tc-stok-alt">{[e.konumKod, e.malzemeAd ?? e.malzemeKod].filter(Boolean).join(' · ')}</div></div>,
+    csv: (e) => `${e.lotNo ?? 'Lotsuz'} palet ${String(e.paletNo)} ${e.konumKod}`,
+  },
+  { anahtar: 'miktar', baslik: 'Palet / gözde', hucre: (e) => `${miktarMetni(e.miktar)} / ${e.simdiki === null ? '–' : miktarMetni(e.simdiki)} ${e.birim ?? ''}`.trim(), hizala: 'sag', kirilmaz: true, kartta: true },
+  { anahtar: 'neden', baslik: 'Neden', hucre: (e) => e.neden, kartta: true },
 ];
 // Pencere her açılışta yeni özet ister; engel varken iptal düğmesi kapalıdır (sunucu da durdurur).
 function SayimiIptal({ oturum, kapat }: { oturum: AcilisOturumu; kapat: () => void }) {
@@ -426,7 +429,7 @@ function SayimiIptal({ oturum, kapat }: { oturum: AcilisOturumu; kapat: () => vo
           {o.lotsuzPalet > 0 && <p className="tc-stok-alt">{o.lotsuzPalet} lotsuz (demirbaş) palet gözdeki lotsuz stoktan düşülür.</p>}
           {engelli && (
             <>
-              <p role="alert">{o.engeller.length} paletin lotu sayımdan sonra taşındı, kullanıldı ya da kartı ayrıldı; iptal edilemez. Lotu gözüne geri getirin ya da sayımı bitirin.</p>
+              <p role="alert">{o.engeller.length} paletin lotu sayımdan sonra taşındı, kullanıldı, kaliteye geçti ya da kartı ayrıldı; iptal edilemez. Lotu gözüne geri getirin, ayırmayı kaldırın ya da sayımı bitirin.</p>
               <Tablo etiket="İptali durduran paletler" kip="kayit" sutunlar={IPTAL_SUTUNLARI} satirlar={o.engeller} satirAnahtari={(e) => String(e.satirId)} bosMesaj="" />
             </>
           )}

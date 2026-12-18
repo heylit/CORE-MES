@@ -2096,11 +2096,11 @@ export const ACILIS_IPTAL_OTURUM_KAPALI = 'Bu açılış sayımı bitti; satır 
 export const ACILIS_OTURUM_IPTAL = 'Bu açılış sayımı iptal edildi; yazım yapılmaz.';
 export const ACILIS_IPTAL_BITMIS = 'Bitmiş açılış sayımı iptal edilmez; düzeltme sayımla yapılır.';
 export const ACILIS_IPTAL_DEGISTI = 'Sayım ya da lotları bu sırada değişti; iptali yeniden deneyin.';
-export const ACILIS_IPTAL_DURDU = 'Bazı paletlerin lotu sayımdan sonra taşındı, kullanıldı ya da ayrıldı; iptal durdu. Listedeki lotları gözüne geri getirin ya da sayımı bitirin.';
+export const ACILIS_IPTAL_DURDU = 'Bazı paletlerin lotu sayımdan sonra taşındı, kullanıldı, kaliteye geçti ya da kartı ayrıldı; iptal durdu. Lotları gözüne geri getirin, ayırmayı kaldırın ya da sayımı bitirin.';
 // Paletin geri alınamama nedeni (Durdur: ters hareket eksiye düşürür ya da başka yerin stoğunu siler). Yalnız stoğa yazılmış palet sınanır.
 export function acilisIptalEngelNedeni(a: { ayrilmis: boolean; gozdeYetmez: boolean }): string | null {
-  if (a.gozdeYetmez) return 'Lot gözde yok ya da azaldı (taşındı, kullanıldı, statüye ya da kaliteye geçti).';
-  if (a.ayrilmis) return 'Kartta üretim ayırması var; önce ayırmayı kaldırın.';
+  if (a.gozdeYetmez) return 'Lot gözde azaldı';
+  if (a.ayrilmis) return 'Kartta ayırma var';
   return null;
 }
 export const ACILIS_KART_ONAYI_BEKLIYOR = 'Kart onayı bekliyor; kart onaylanınca stoğa girer.';

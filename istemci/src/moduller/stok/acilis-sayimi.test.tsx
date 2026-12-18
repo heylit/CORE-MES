@@ -162,7 +162,7 @@ describe('açılış sayımı ekranı (4596 B)', () => {
     expect(istekler.filter((i) => i.yol === '/stok/acilis-sayimlari/3/bitir')).toHaveLength(1);
   });
   it('4614: Sayımı iptal et menüde, yalnız onaylayana; engel varken iptal düğmesi kapalı ve paletler listelenir; engelsiz iptal tek istek gider', async () => {
-    const engel = { satirId: 1, malzemeId: 7, malzemeKod: 'ORN-0001', malzemeAd: 'ORN mil', birim: 'kg', lotNo: 'LT-000001', paletNo: 1, konumKod: 'ORN-A01', miktar: '120.000', simdiki: '80.000', neden: 'Lot gözde yok ya da azaldı (taşındı, kullanıldı, statüye ya da kaliteye geçti).' };
+    const engel = { satirId: 1, malzemeId: 7, malzemeKod: 'ORN-0001', malzemeAd: 'ORN mil', birim: 'kg', lotNo: 'LT-000001', paletNo: 1, konumKod: 'ORN-A01', miktar: '120.000', simdiki: '80.000', neden: 'Lot gözde azaldı' };
     let engeller = [engel];
     const istekler = sunucuKur(ONAYLAYAN, {
       'GET /stok/acilis-sayimlari': () => json(200, { oturumlar: [OTURUM] }),
