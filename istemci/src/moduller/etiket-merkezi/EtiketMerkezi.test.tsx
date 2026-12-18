@@ -532,6 +532,37 @@ describe('EtiketMerkezi', () => {
     });
   });
 
+  it('4603: karışık seçimde ikinci tür sekmesi seçilip basılınca istek o türün kayıtlarıyla ve kendi şablonuyla gider', async () => {
+    const istekler = sunucuKur({ islemler: ['sayfa.etiket-merkezi', 'etiket-merkezi.oku', 'etiket-merkezi.bas'] });
+    ac(<EtiketTablosu />, '/etiket-merkezi/etiketler');
+    const tablo = await screen.findByRole('table', { name: 'Etiketler' });
+    const satirKutusu = async (kayit: string) => within((await within(tablo).findByText(kayit)).closest('tr')!).getByRole('checkbox');
+    fireEvent.click(await satirKutusu('LT-000041 KAR'));
+    fireEvent.click(await satirKutusu('MK-000012'));
+    fireEvent.click(await screen.findByRole('button', { name: /Seçilenleri bas/ }));
+    const pencere = await screen.findByRole('dialog', { name: 'Bas · 2 kayıt' });
+    fireEvent.click(within(pencere).getByRole('tab', { name: /^Mal kabul/ }));
+    fireEvent.change(await yaziciAlani(), { target: { value: 'ag:1' } });
+    fireEvent.click(await screen.findByRole('button', { name: /^Bas · \d+ etiket$/ }));
+    await waitFor(() => expect(istekler.gonderilenler).toHaveLength(1));
+    const g = istekler.gonderilenler[0]!;
+    expect(g.govde).toMatchObject({ yaziciId: 1, kayit: { tur: 'mal-kabul', idler: [12] } });
+    expect(g.yol).toMatch(/^\/etiket-merkezi\/sablonlar\/lot-[0-9x]+\/bas$/);
+  });
+
+  it('4603 (Arayüz bicim 1): aynı ölçüde iki taban çipte şablon adıyla ayrılır; tek olan ölçüyle yazılır', async () => {
+    const lot = SABLONLAR.sablonlar[0]!;
+    const ikinci = { ...lot, anahtar: 'malzeme-etiketi-100x50', ad: 'Malzeme etiketi 100x50', taban: 'malzeme-etiketi-100x50' };
+    sunucuKur({ islemler: ['sayfa.etiket-merkezi', 'etiket-merkezi.oku'], sablonlar: { ...SABLONLAR, sablonlar: [...SABLONLAR.sablonlar, ikinci] } });
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=lot&id=11');
+    const olculer = await screen.findByRole('radiogroup', { name: 'Ölçüler' });
+    expect(within(olculer).getAllByRole('radio').map((r) => r.textContent)).toEqual(['Lot 100x50', 'Malzeme etiketi 100x50']);
+    cleanup();
+    sunucuKur({ islemler: ['sayfa.etiket-merkezi', 'etiket-merkezi.oku'] });
+    ac(<EtiketTablosu />, '/etiket-merkezi?tur=lot&id=11');
+    expect(within(await screen.findByRole('radiogroup', { name: 'Ölçüler' })).getAllByRole('radio').map((r) => r.textContent)).toEqual(['100x50 mm']);
+  });
+
   it('lot adresi yalnız lot şablonlarını ve lot notunu gösterir', async () => {
     const istekler = sunucuKur({ islemler: ['sayfa.etiket-merkezi', 'etiket-merkezi.oku'] });
     ac(<EtiketTablosu />, '/etiket-merkezi?tur=lot&id=11');

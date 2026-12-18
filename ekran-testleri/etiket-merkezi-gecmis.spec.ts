@@ -7,8 +7,8 @@ import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
 
 interface Uretilen { baskiId: number }
 
-async function konumIdleri(page: Page): Promise<number[]> {
-  const cevap = await page.request.get(`${ADRES}/api/stok/konumlar?sayfa=1&sayfaBoyu=2`);
+async function konumIdleri(page: Page, n = 2): Promise<number[]> {
+  const cevap = await page.request.get(`${ADRES}/api/stok/konumlar?sayfa=1&sayfaBoyu=${String(n)}`);
   const { satirlar } = await cevap.json() as { satirlar: { id: number }[] };
   return satirlar.map((s) => s.id);
 }
@@ -66,4 +66,35 @@ test('Etiketler geçmişi: Yeniden bas önceki adetle yan pencerede açılır; �
   expect((await tasmaOlc(page)).belge, 'yatay taşma (pencere)').toBeLessThanOrEqual(0);
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar).toEqual([`POST /api/etiket-merkezi/baskilar/${String(kayitli.baskiId)}/cikmadi`]);
+});
+
+// 4603 hedef ölçüsü (KURGU Testler): toplu yeniden basım 5 tıklama (3 satır seç + Seçilenleri bas + Bas). Önce eski sayfalarda
+// geçmişten toplu basım yoktu: her kayıt için ayrı Yeniden bas, Etiket bas sayfasında yazıcı ve Bas (kayıt başına 3, 3 kayıt 9 tıklama).
+// Tarayıcı yazdırma penceresi testte açılmaz (window.print boş); defter satırı gerçek uca yazılır.
+test('Etiketler: 3 geçmiş satırı 5 tıklamada tek baskıda yeniden basılır; istek üç kaydı taşır', async ({ page, ag, ac }) => {
+  const idler = await konumIdleri(page, 3);
+  test.skip(idler.length < 3, 'örnek veride 3 konum yok');
+  const baskilar = [];
+  for (const id of idler) baskilar.push(await yazdir(page, 'konum-50x25', { adet: 1, kayit: { tur: 'konum', idler: [id] } }));
+  await page.addInitScript(() => { window.print = () => { window.dispatchEvent(new Event('afterprint')); }; });
+  await ac('/etiket-merkezi/etiketler?durum=basildi');
+  let tiklama = 0;
+  const tikla = async (l: ReturnType<Page['locator']>) => { await l.click(); tiklama += 1; };
+  for (const b of baskilar) {
+    const satir = page.locator(`[data-satir="g-${String(b.baskiId)}"]:visible`);
+    await expect(satir).toBeVisible();
+    await tikla(satir.getByRole('checkbox'));
+  }
+  await tikla(page.getByRole('button', { name: /Seçilenleri bas/ }));
+  const pencere = page.getByRole('dialog', { name: 'Bas · 3 kayıt' });
+  await expect(pencere).toBeVisible();
+  const yaz = page.waitForRequest((r) => r.method() === 'POST' && /\/api\/etiket-merkezi\/sablonlar\/[^/]+\/yazdir$/.test(r.url()));
+  await tikla(pencere.getByRole('button', { name: /^Bas · \d+ etiket$/ }));
+  const govde = (await yaz).postDataJSON() as { kayit: { tur: string; idler: number[] } };
+  expect(govde.kayit.tur).toBe('konum');
+  expect([...govde.kayit.idler].sort((a, b) => a - b)).toEqual([...idler].sort((a, b) => a - b));
+  expect(tiklama, 'toplu yeniden basım tıklama sayısı').toBe(5);
+  await expect(pencere.getByText(/Yazdırma penceresi açıldı ve deftere yazıldı/)).toBeVisible();
+  expect(ag.hatalar).toEqual([]);
+  expect(ag.yazmalar.filter((y) => y.endsWith('/yazdir'))).toHaveLength(1);
 });

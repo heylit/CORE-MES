@@ -86,7 +86,7 @@ function BasPenceresi({ secimler, adet, kapat }: { secimler: KayitSecimi[]; adet
       )}
       {secim && (
         <p className="tc-etk-not">
-          <TurAdi tur={secim.tur} /> <Rozet ton="tamam">{secim.idler.length} kayıt seçili</Rozet> {KAYIT_NOTLARI[secim.tur]}
+          <TurAdi tur={secim.tur} /> {KAYIT_NOTLARI[secim.tur]}
         </p>
       )}
       {secim ? <div className="tc-etk-bas-pencere"><KayitBaskisi key={secim.tur} kayit={secim} kayitCikar={cikar} adet={adet} /></div> : <DurumKutusu durum="bos" mesaj="Seçim kalmadı." />}
@@ -191,10 +191,10 @@ export function EtiketTablosu() {
   };
   const sutunlar: Sutun<Satir>[] = [
     { anahtar: 'durum', baslik: 'Durum', hucre: (s) => <DurumHucresi s={s} />, csv: (s) => DURUM_ADLARI[s.durum], suzgecMetni: (s) => DURUM_ADLARI[s.durum] },
-    { anahtar: 'tur', baslik: 'Etiket', hucre: (s) => <TurAdi tur={s.tur} />, csv: (s) => (s.tur ? KAYIT_BASLIKLARI[s.tur] : 'Deneme'), suzgecMetni: (s) => (s.tur ? KAYIT_BASLIKLARI[s.tur] : 'Deneme') },
-    { anahtar: 'kayit', baslik: 'Kayıt', mono: true, kes: true, hucre: (s) => s.kayit, suzgecsiz: true },
+    { anahtar: 'tur', baslik: 'Etiket', kartta: true, hucre: (s) => <TurAdi tur={s.tur} />, csv: (s) => (s.tur ? KAYIT_BASLIKLARI[s.tur] : 'Deneme'), suzgecMetni: (s) => (s.tur ? KAYIT_BASLIKLARI[s.tur] : 'Deneme') },
+    { anahtar: 'kayit', baslik: 'Kayıt', mono: true, kes: true, kartta: true, hucre: (s) => s.kayit, suzgecsiz: true },
     { anahtar: 'ayrinti', baslik: 'Ayrıntı', hucre: (s) => s.ayrinti, kes: true, suzgecsiz: true },
-    { anahtar: 'zaman', baslik: 'Zaman', kirilmaz: true, hucre: (s) => tesisSaati(new Date(s.zaman)), suzgecsiz: true },
+    { anahtar: 'zaman', baslik: 'Zaman', kirilmaz: true, kartta: true, hucre: (s) => tesisSaati(new Date(s.zaman)), suzgecsiz: true },
     { anahtar: 'yazici', baslik: 'Yazıcı', hucre: (s) => s.yazici, bossaGizle: true },
     { anahtar: 'kisi', baslik: 'Basan', hucre: (s) => s.kisi, bossaGizle: true },
     { anahtar: 'etiket', baslik: 'Etiket', hizala: 'sag', hucre: (s) => s.etiket, suzgecsiz: true },
@@ -233,7 +233,7 @@ export function EtiketTablosu() {
   if (bekleyen.isError || baskilar.isError) return <Kart baslik="Etiketler"><DurumKutusu durum="hata" yenile={() => { void bekleyen.refetch(); void baskilar.refetch(); }} /></Kart>;
   return (
     <Kart baslik="Etiketler" sag={formDugmesi}>
-      <Tablo etiket="Etiketler" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(s) => s.anahtar} yukleniyor={yukleniyor}
+      <Tablo etiket="Etiketler" kip="kayit" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(s) => s.anahtar} yukleniyor={yukleniyor}
         bosMesaj={aranan !== '' ? 'Aramaya uyan etiket yok.' : suzgec === 'basilacak' ? 'Basılmayı bekleyen etiket yok.' : 'Kayıt yok.'}
         arac={{
           arama: { deger: arama, degistir: setArama, yerTutucu: 'Kayıt, ayrıntı ya da tür ara' },
