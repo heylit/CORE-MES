@@ -87,14 +87,15 @@ describe('Okut açılış sayımı (4617)', () => {
     expect(c).not.toBe(b);
   });
 
-  it('etiketli lot okutulursa yazmaz, Say modunu söyler; sayım dışındaki göz reddedilir', async () => {
+  it('etiketli lot okutulursa yazmaz: bitirde sıfırlanacağını söyler, malzemesini seçer; sayım dışındaki göz reddedilir', async () => {
     const istekler = kur({ kodlar: {
       ORNA1: GOZ, 'LT-000099': { tur: 'lot', parti: { id: 1, lotNo: 'LT-000099', etiket: 'LT-000099' }, ozet: MALZEME.ozet, toplam: '1', bakiyeler: [] },
       ORNB1: { tur: 'konum', konum: { id: 9, kod: 'ORNB1' }, bakiyeler: [] },
     } });
     await gozeKadar();
     okut('LT-000099');
-    expect(await screen.findByText(/LT-000099 zaten etiketli.*Say modunda sayın/)).toBeTruthy();
+    expect(await screen.findByText(/LT-000099 eski etiket\. Bu yerdeki eski stok sayım bitince sıfırlanır; paleti burada yeni etiketle sayın\./)).toBeTruthy();
+    expect(screen.getByText('ORN mil')).toBeTruthy();
     istekler.length = 0;
     okut('ORNB1');
     // Sayımın göz araması yalnız kendi yerinin gözünü döndürür (4614); ORNB1 listede yok.
