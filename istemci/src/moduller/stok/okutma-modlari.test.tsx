@@ -16,7 +16,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe('okutma-modlari', () => {
   it('mod yalniz islemi olana; Otomatik ve Bilgi herkesin', () => {
     expect(izinliModlar(() => false).map((m) => m.mod)).toEqual(['otomatik', 'bilgi']);
-    expect(izinliModlar((i) => i === 'stok.sayim').map((m) => m.mod)).toEqual(['otomatik', 'bilgi', 'say']);
+    expect(izinliModlar((i) => i === 'stok.sayim').map((m) => m.mod)).toEqual(['otomatik', 'bilgi', 'say', 'acilis']);
     expect(izinliModlar((i) => i === 'stok.istek').map((m) => m.mod)).toEqual(['otomatik', 'bilgi', 'seri', 'al']);
     expect(izinliModlar(() => true)).toEqual(OKUT_MODLARI);
   });

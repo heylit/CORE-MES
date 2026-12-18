@@ -138,13 +138,13 @@ test.describe('depocu', () => {
     });
   }
 
-  test('Okut paneli 4345: mod tek düğmede; ızgarada 8 mod kaydırmadan görünür, seçince kapanır', async ({ page, ac }) => {
+  test('Okut paneli 4345: mod tek düğmede; ızgarada 9 mod kaydırmadan görünür, seçince kapanır', async ({ page, ac }) => {
     await hazirla(page, 'izinYok');
     const panel = await panelAc(page, ac);
     const dugme = panel.getByRole('button', { name: /^Mod: / });
     await dugme.click();
     const izgara = panel.getByRole('radiogroup', { name: 'Mod' });
-    await expect(izgara.getByRole('radio')).toHaveCount(8);
+    await expect(izgara.getByRole('radio')).toHaveCount(9);
     for (const r of await izgara.getByRole('radio').all()) await ilkEkranda(page, `mod ${await r.getAttribute('aria-label') ?? ''}`, await r.boundingBox());
     await izgara.getByRole('radio', { name: 'Bilgi' }).click();
     await expect(izgara).toHaveCount(0);

@@ -12,6 +12,7 @@ import { durumMetni, isMalzemeDurumu, isMalzemeleriAnahtari, TESLIM_KUTUSU } fro
 import { teslimAlIstasyonu } from './teslim-yeri.ts';
 import { BilgiOkut, OkutAlani } from './OkutPaneli.tsx';
 import { OkutarakSayim } from './OkutarakSayim.tsx';
+import { AcilisOkut } from './AcilisOkut.tsx';
 import { ToplaModu } from './Hazirlik.tsx';
 import { SeriOkut } from './SeriOkut.tsx';
 import { YerlestirModu } from './YerlestirModu.tsx';
@@ -216,6 +217,7 @@ function TeslimPaneli({ odak, istek, kapat }: { odak: MalzemeTeslimOdagi | null;
               : mod === 'yerlestir' ? <YerlestirModu komut={panelKomutu} />
               : mod === 'al' ? (kutu.data ? <>{yer}<OkutarakAl gomulu kutu={kutu.data} baslangic={{}} komut={panelKomutu} /></> : <DurumKutusu durum="yukleniyor" />)
               : mod === 'say' ? <OkutarakSayim gomulu ustKomut={panelKomutu} />
+              : mod === 'acilis' ? <AcilisOkut komut={panelKomutu} />
               : mod === 'topla' ? <ToplaModu ustKomut={panelKomutu} />
               : (
                 <div className="tc-stok-okut-duzen" data-terminal="">
@@ -242,7 +244,7 @@ function TeslimPaneli({ odak, istek, kapat }: { odak: MalzemeTeslimOdagi | null;
           icerik
         )}
         {/* 4562: Üretim Terminali gibi altta sabit görünüm çubuğu; her ekranda aynı yerde, tek dokunuşla geçilir. */}
-        {kutu.data && <Kutucuklar kutu={kutu.data} gorunum={gorunum} git={gezin} istasyonId={istasyonId} sec={istasyonSec} sepetSayi={tasimaSepeti.data?.satirlar.length ?? null} sepetAc={() => { gezin('ana'); sepetiAc(); }} />}
+        {kutu.data && <Kutucuklar kutu={kutu.data} gorunum={gorunum} sayimda={mod === 'acilis'} git={gezin} istasyonId={istasyonId} sec={istasyonSec} sepetSayi={tasimaSepeti.data?.satirlar.length ?? null} sepetAc={() => { gezin('ana'); sepetiAc(); }} />}
       </div>
     </Pencere>
   );
@@ -261,8 +263,8 @@ const DIGER_SEPET_SINIRI = 6;
 
 // Açılış ekranının kutucukları: sayı okunamadıysa yazılmaz (sıfır uydurulmaz). Bana gelen, onay bekleyen teslimler ile önceki
 // istasyonun sepetinde bu istasyonu bekleyen parçadır; Elimdekiler paneldeki istasyonun sepetidir.
-function Kutucuklar({ kutu, gorunum, git, istasyonId, sec, sepetSayi, sepetAc }: {
-  kutu: TeslimKutusuCevabi; gorunum: Gorunum; git: (g: Gorunum) => void; istasyonId: number | null; sec: (id: number) => void; sepetSayi: number | null; sepetAc: () => void;
+function Kutucuklar({ kutu, gorunum, sayimda, git, istasyonId, sec, sepetSayi, sepetAc }: {
+  kutu: TeslimKutusuCevabi; gorunum: Gorunum; sayimda: boolean; git: (g: Gorunum) => void; istasyonId: number | null; sec: (id: number) => void; sepetSayi: number | null; sepetAc: () => void;
 }) {
   const depocu = useIslem('stok.transfer');
   const alIstasyonu = teslimAlIstasyonu(kutu, null, null);
@@ -296,7 +298,7 @@ function Kutucuklar({ kutu, gorunum, git, istasyonId, sec, sepetSayi, sepetAc }:
   return (
     <>
       {gorunum === 'ana' && istasyonId === null && !depocu && kutu.istasyonlar.length > 1 && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="status">Önce konumu seçin.</p>}
-      {gorunum === 'ana' && dolular.length > 0 && (
+      {gorunum === 'ana' && !sayimda && dolular.length > 0 && (
         <div className="tc-stok-bilgi" role="status">
           <span>Öteki istasyonlarınız:</span>
           <div className="tc-stok-dugmeler tc-stok-eylem-sar">
