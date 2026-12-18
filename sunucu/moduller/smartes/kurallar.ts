@@ -357,6 +357,16 @@ export function turIciNumaralar(
   return sonuc;
 }
 
+// 4608: "CORE'a al" penceresi rota adımının SmartES kodunu gönderimdeki kuralla gösterir (ayrı hesap yok): rota tek emir sayılır,
+// numara `turIciNumaralar`, kod `smartesOperasyonKodu`. Fason ve sayımsız adım da tür içi sırada sayılır (gönderimde de sayılır).
+// Tipi bulunmayan adımın kodu null. Liste (OperationList) burada aranmaz: pencere kuralın kodunu gösterir.
+export function rotaSmartesKodlari(
+  rota: readonly { opNo: number; operasyonTipiId: number }[], tip: (operasyonTipiId: number) => OperasyonTipiKodu | null,
+): Map<number, string | null> {
+  const numaralar = turIciNumaralar(rota.map((a) => ({ isEmriId: a.opNo, uretimEmriId: 0, opNo: a.opNo, operasyonTipiId: a.operasyonTipiId, durum: 'planli' })));
+  return new Map(rota.map((a) => [a.opNo, smartesOperasyonKodu(numaralar.get(a.opNo) ?? a.opNo, tip(a.operasyonTipiId))]));
+}
+
 // 4528 b: SmartES'e gönderilmiş iş emri gönderdiği kodla kalır (eski kuralla giden TRN30 dahil): sayımı süren işin operasyonu SmartES'te
 // değişmez. Adımın tipi değiştiyse (kod artık tipin önekiyle başlamıyorsa) korunmaz, bugünkü kuralla yeniden kurulur. Gönderilmemişte null.
 export function korunanKod(gonderilen: string | null | undefined, tip: OperasyonTipiKodu | null | undefined): string | null {

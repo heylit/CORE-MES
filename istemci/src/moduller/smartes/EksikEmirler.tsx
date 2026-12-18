@@ -49,6 +49,9 @@ const EKSIK: Record<string, { metin: string; yap: Yapilacak }> = {
 };
 // 4598: CORE açılış engeli kişiye neyi kapatacağını söyler; gerekçe ve elle geçiş CORE'a al penceresinde.
 const AYRI_IS_GEREKCE_EN_AZ = 10;
+// 4608: SmartES kodu tür içi sıradır (TRN30), OP numarası rotadaki sıradır; ikisi yan yana görünür. Kod yoksa (tipsiz adım) parantez yok.
+export const adimMetni = (a: { opNo: number; ad: string; smartesKodu: string | null }): string =>
+  `OP ${String(a.opNo)} ${a.ad}${a.smartesKodu === null ? '' : ` (${a.smartesKodu})`}`;
 export function eksikBilgisi(kod: string): { metin: string; yap: Yapilacak } {
   const [ana = kod, ...ek] = kod.split(':');
   if (ana === 'core-acik-emir' && ek.length > 0) {
@@ -180,7 +183,7 @@ function GrupAyrintisi({ g, yetkiler, kapat }: { g: Grup; yetkiler: { kart: bool
   const opAdi = (opNo: number | null) => {
     if (opNo === null) return null;
     const a = (g.rota ?? []).find((x) => x.opNo === opNo);
-    return a === undefined ? `OP ${String(opNo)}` : `OP ${String(opNo)} ${a.ad}`;
+    return a === undefined ? `OP ${String(opNo)}` : adimMetni(a);
   };
   const sutunlar: Sutun<Satir>[] = [
     { anahtar: 'op', baslik: 'SmartES operasyonu', sabit: 'sol', kartTamSatir: true, hucre: (s) => <span className="tc-gd-yigin"><span className="mono">{s.operasyon ?? YOK}</span><span className="tc-sm-not">{s.no}</span></span> },
@@ -191,7 +194,7 @@ function GrupAyrintisi({ g, yetkiler, kapat }: { g: Grup; yetkiler: { kart: bool
         return (
           <Secim
             etiket={`${s.operasyon ?? s.no} için rota adımı`} bosSecenek="Kuralla" value={elle[s.smartesId] === undefined ? '' : String(elle[s.smartesId])}
-            secenekler={rota.map((a) => ({ deger: String(a.opNo), baslik: `OP ${String(a.opNo)} ${a.ad}` }))}
+            secenekler={rota.map((a) => ({ deger: String(a.opNo), baslik: adimMetni(a) }))}
             onChange={(o) => { const d = o.target.value; elleYaz((e) => { const y = { ...e }; if (d === '') delete y[s.smartesId]; else y[s.smartesId] = Number(d); return y; }); }}
           />
         );

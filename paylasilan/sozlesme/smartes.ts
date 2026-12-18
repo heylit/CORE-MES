@@ -691,7 +691,7 @@ export const eksikEmirlerSorgusu = z.object({
   ara: z.string().trim().max(100).optional(),
   eksik: z.string().trim().max(40).regex(/^[a-z-]*$/).optional(),
 });
-const eksikRotaAdimi = z.object({ opNo: z.number().int(), ad: z.string(), sira: z.number().int(), sayimsiz: z.boolean() });
+const eksikRotaAdimi = z.object({ opNo: z.number().int(), ad: z.string(), sira: z.number().int(), sayimsiz: z.boolean(), smartesKodu: z.string().nullable() });
 export const eksikEmirlerCevabi = z.object({
   // Senkron (smartes.is-emri-senkronu) kapalıysa sekme yoktur.
   durum: z.enum(['acik', 'kapali']),
