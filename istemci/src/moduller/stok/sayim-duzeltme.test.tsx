@@ -23,7 +23,7 @@ const KONUM: KonumAyrintiCevabi = {
     ilkGiris: '2026-10-28T09:00:00+03:00', ambalaj: null, statuId: null, kaliteDurumu: 'karar_bekliyor',
   }],
 };
-const KONUMLAR: KonumlarCevabi = { satirlar: [KONUM.konum], toplam: 1, sayfa: 1, sayfaBoyu: 200 };
+const KONUMLAR: KonumlarCevabi = { satirlar: [{ ...KONUM.konum, yer: null, ilkMalzemeAd: null, malzemeSayisi: 0 }], toplam: 1, sayfa: 1, sayfaBoyu: 200 };
 const OZET = { ozet: { id: 930, tur: 'sarf', kod: 'ORN-SF-0930', ad: 'Örnek eldiven', onayDurumu: 'aktif', kullanilabilir: true, birim: 'adet' } };
 const satir = (o: Partial<SifirlamaSatiri>): SifirlamaSatiri => ({
   konumId: 41, konumKod: 'A-01-1', depoKod: 'ANA', partiId: 77, partiEtiketi: 'LOT-DENEME-77', miktar: '10.000', statuId: null, kaliteDurumu: 'serbest', engel: null, ...o,

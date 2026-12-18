@@ -57,7 +57,10 @@ test('Telefon: yapışık kimlik sütunundaki uzun kod komşu hücreye taşmaz, 
 // Raf matrisi telefonda kendi kabında yana kayar; ızgara içeriğe göre büyüyüp başlığı ve matrisi kartın dışına itmez.
 test('Telefon: raf matrisi kartın içinde kalır, kendi kabında yana kayar', async ({ page, ag, ac }) => {
   test.skip((page.viewportSize()?.width ?? 0) >= 768, 'yalnız telefon genişliği');
-  await ac('/stok/raflar');
+  // 4604: raf listesi Depo haritası'na geçti; eski stok rafının matrisi kendi adresinde açılır.
+  const raflar = await (await page.request.get('/api/stok/raflar?sayfaBoyu=1')).json() as { satirlar: { id: number }[] };
+  expect(raflar.satirlar[0], 'örnek veride stok rafı').toBeDefined();
+  await ac(`/stok/depo/raflar/${String(raflar.satirlar[0]!.id)}`);
   const kutu = page.locator('.tc-stok-matris-kutu').first();
   await expect(kutu).toBeVisible();
   const olcu = await kutu.evaluate((e) => {

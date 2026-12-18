@@ -239,7 +239,11 @@ export const konumlarSorgusu = z.object({
   metin: z.string().trim().max(40).optional(),
 });
 export type KonumlarSorgusu = z.input<typeof konumlarSorgusu>;
-export const konumlarCevabi = listeCevapSemasi(konum);
+// 4604: Konumlar tablosu konumun haritadaki yerini (bölüm kodu ve kare aralığı, "DEPO1 C4-D5") ve içindeki malzemeyi (en çok
+// miktarlı ilk malzeme ve farklı malzeme sayısı) taşır; ekran ikinci istekle birleştirmez. Haritada olmayan konumun yeri null.
+export const konumListeSatiri = konum.extend({ yer: z.string().nullable(), ilkMalzemeAd: z.string().nullable(), malzemeSayisi: z.number().int() });
+export type KonumListeSatiri = z.output<typeof konumListeSatiri>;
+export const konumlarCevabi = listeCevapSemasi(konumListeSatiri);
 export type KonumlarCevabi = z.output<typeof konumlarCevabi>;
 export const gozOlcusu = z.object({ tur: z.enum(RAF_TURLERI), bolmeGenislikM: ondalikMetinSemasi, derinlikM: ondalikMetinSemasi, katAraligiM: ondalikMetinSemasi });
 export type GozOlcusu = z.output<typeof gozOlcusu>;
@@ -1926,8 +1930,12 @@ export const zeminCevabi = z.object({
   bolumler: z.array(z.object({
     salonId: z.number().int(), kod: z.string(), ad: z.string(), surum: z.number().int(), depoKod: z.string().nullable(),
     sutunlar: z.array(z.string()), satirlar: z.array(z.string()),
-    nesneler: z.array(z.object({ tur: z.enum(ZEMIN_NESNE_TURLERI), id: z.number().int(), kod: z.string().nullable(), ad: z.string(), altTur: z.string(), hucre: z.string() })),
-    konumlar: z.array(z.object({ id: z.number().int(), kod: z.string(), tur: z.enum(KONUM_TURLERI), hucre: z.string(), satirSayisi: z.number().int() })),
+    nesneler: z.array(z.object({
+      tur: z.enum(ZEMIN_NESNE_TURLERI), id: z.number().int(), kod: z.string().nullable(), ad: z.string(), altTur: z.string(), hucre: z.string(),
+      // 4604: kapladığı kare aralığı (sıfırdan); öğe bütün karelerinde çizilir.
+      kapsam: z.object({ sutun0: z.number().int(), sutun1: z.number().int(), satir0: z.number().int(), satir1: z.number().int() }),
+    })),
+    konumlar: z.array(z.object({ id: z.number().int(), kod: z.string(), tur: z.enum(KONUM_TURLERI), hucre: z.string(), aralik: z.string(), satirSayisi: z.number().int() })),
   })),
   istasyonlar: z.array(z.object({ id: z.number().int(), kod: z.string(), ad: z.string(), tip: z.string(), salonId: z.number().int().nullable() })),
 });

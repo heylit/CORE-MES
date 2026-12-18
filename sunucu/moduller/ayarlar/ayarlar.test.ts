@@ -276,9 +276,9 @@ describe('ayarlar (gerçek PostgreSQL)', () => {
     assert.equal(await vt().tx((db) => sistemAyariOku(db, 'uretim-emirleri.terminal-kartsiz-baslatma')), 'durdur');
     const red = await degistir('bolme-kat-goz', yonetici, 'atolye.raf-kodlama');
     assert.equal(red.statusCode, 422, red.body);
-    assert.match((red.json() as { mesaj: string }).mesaj, /Stok > Ayarlar ekranından/);
+    assert.match((red.json() as { mesaj: string }).mesaj, /Sistem Ayarları > Modül ayarları > Stok ekranından/);
     assert.equal(await vt().tx((db) => sistemAyariOku(db, 'atolye.raf-kodlama')), 'duz-sayi');
-    assert.equal((await listedeki('atolye.raf-kodlama'))?.degistirenEkran, 'Stok > Ayarlar');
+    assert.equal((await listedeki('atolye.raf-kodlama'))?.degistirenEkran, 'Sistem Ayarları > Modül ayarları > Stok');
     // Bayraksız her ayar genel uçtan yazılır (tanımın varsayılanı: değer değişmez, satır açılmaz).
     for (const anahtar of Object.keys(AYAR_TANIMLARI).filter((a) => !bayrakli.includes(a))) {
       if (!ayarAnahtariMi(anahtar)) continue;

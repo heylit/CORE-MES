@@ -1,12 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen } from '@testing-library/react';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { HaritaOzetiCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { ac, json, sunucuKur } from './test-ortak.tsx';
+import { Ayarlar } from './Ayarlar.tsx';
+import { ac, acEkran, json, sunucuKur } from './test-ortak.tsx';
 
 // 3165 a: stok tanım yazımı dört eyleme bölündü. Hepsini birden taşıyan kişide eylemler yer değiştirse fark edilmez; burada her
-// kişi tek eylem taşır ve her düğme yalnız kendi eyleminde görünür. Haritadan eşleme konum, raf ya da depo haritası eylemiyle açılır.
+// kişi tek eylem taşır ve her düğme yalnız kendi eyleminde görünür. 4604: eşleme harita kaydıyla aynı işlemdedir, düğmesi yoktur;
+// stok ayarları Sistem Ayarları'nda açılır (ekran burada tek başına çizilir).
 const tek = (islem: Islem): Kullanici => ({ id: 9, ad: 'Deneme Tek Eylem', islemler: ['sayfa.stok', islem] });
 const EYLEMLER = ['stok.konum-yaz', 'stok.raf-yaz', 'stok.harita-yaz', 'stok.malzeme-ayari'] as const;
 const bosListe = { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 };
@@ -18,33 +20,20 @@ const ozet: HaritaOzetiCevabi = {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('stok tanım eylemleri ekranda (3165 a)', () => {
-  it.each(EYLEMLER)('Konumlar: %s taşıyan yalnız kendi düğmesini görür', async (eylem) => {
+  it.each(EYLEMLER)('Konumlar: %s taşıyanda Fason kutusu aç yalnız konum eylemiyle; Konum aç ve Haritadan eşle kimsede yok', async (eylem) => {
     sunucuKur(tek(eylem), { 'GET /stok/konumlar': () => json(200, bosListe) });
-    ac('/stok/konumlar');
+    ac('/stok/depo?tur=fason');
     await screen.findByRole('heading', { name: 'Depo ve konumlar' });
-    const gorunur = (ad: string): boolean => screen.queryByRole('button', { name: ad }) !== null;
-    if (eylem !== 'stok.malzeme-ayari') expect(await screen.findByRole('button', { name: 'Haritadan eşle' })).toBeTruthy();
-    else {
-      await new Promise((r) => setTimeout(r, 50));
-      expect(gorunur('Haritadan eşle')).toBe(false);
-    }
-    expect(gorunur('Konum aç')).toBe(eylem === 'stok.konum-yaz');
-  });
-
-  it.each(EYLEMLER)('Raflar: %s taşıyanda raf açma bağı yalnız raf eylemiyle görünür', async (eylem) => {
-    sunucuKur(tek(eylem), { 'GET /stok/raflar': () => json(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 200 }) });
-    ac('/stok/raflar');
-    await screen.findByRole('heading', { name: 'Depo ve konumlar' });
-    if (eylem === 'stok.raf-yaz') expect(await screen.findByText('Raf aç (Fabrika Haritası)')).toBeTruthy();
-    else {
-      await new Promise((r) => setTimeout(r, 50));
-      expect(screen.queryByText('Raf aç (Fabrika Haritası)')).toBeNull();
-    }
+    await screen.findByLabelText('Konum ara');
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByRole('button', { name: 'Fason kutusu aç' }) !== null).toBe(eylem === 'stok.konum-yaz');
+    expect(screen.queryByRole('button', { name: 'Konum aç' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Haritadan eşle' })).toBeNull();
   });
 
   it.each(EYLEMLER)('Ayarlar: %s taşıyanda "Bütün bölümleri depo yap" yalnız depo haritası eylemiyle görünür', async (eylem) => {
-    sunucuKur(tek(eylem), { 'GET /stok/harita-ozeti': () => json(200, ozet), 'GET /stok/depolar': () => json(200, { depolar: [] }) });
-    ac('/stok/ayarlar');
+    sunucuKur(tek(eylem), { 'GET /stok/harita-ozeti': () => json(200, ozet), 'GET /stok/depolar': () => json(200, { depolar: [] }), 'GET /stok/raf-kodlama': () => json(200, { kodlama: 'bolme-kat-goz', gecis: null }) });
+    acEkran(<Ayarlar />);
     expect(await screen.findByText(/Depo olmayan bölümlerde 4 yer/)).toBeTruthy();
     if (eylem === 'stok.harita-yaz') expect(await screen.findByRole('button', { name: /Bütün bölümleri depo yap/ })).toBeTruthy();
     else {
@@ -123,7 +112,7 @@ describe('stok tanım eylemleri: her düğme kendi eylemine bakar (3165 a, Test 
       'GET /stok/harita-ozeti': () => json(200, ozet), 'GET /stok/depolar': () => json(200, { depolar: [] }),
       'GET /stok/raf-kodlama': () => json(200, { kodlama: 'bolme-kat-goz', gecis: null }),
     });
-    ac('/stok/ayarlar');
+    acEkran(<Ayarlar />);
     const kutu = (await screen.findByRole('combobox', { name: 'Raf gözü kodu' })) as HTMLSelectElement;
     await screen.findByText('DENEME-AT1');
     await bekle();
@@ -131,20 +120,14 @@ describe('stok tanım eylemleri: her düğme kendi eylemine bakar (3165 a, Test 
     expect(screen.queryByRole('button', { name: 'Depo yap: DENEME-AT1' }) !== null).toBe(eylem === 'stok.harita-yaz');
   });
 
-  it.each(EYLEMLER)('Depo yerleşimi: %s taşıyana yalnız depo haritası eylemiyle açılır (Raflar sekmesinin penceresi, 4470 D8)', async (eylem) => {
+  it.each(EYLEMLER)('4604: eski depo yerleşimi adresi %s taşıyanda da pencere açmaz, eski yerleşimi istemez', async (eylem) => {
     const istekler = sunucuKur(tek(eylem), { 'GET /stok/yerlesim': () => json(200, yerlesim) });
     ac('/stok/yerlesim');
-    await screen.findByRole('tab', { name: /Raflar/, selected: true });
+    await screen.findByRole('tab', { name: /Depo haritası/, selected: true });
     await bekle();
-    if (eylem === 'stok.harita-yaz') {
-      const pencere = await screen.findByRole('dialog', { name: 'Depo yerleşimi' });
-      expect(await within(pencere).findByRole('button', { name: /A Palet · 4×3/ })).toBeTruthy();
-      expect(screen.getByRole('button', { name: 'Yerleşimi düzenle' })).toBeTruthy();
-    } else {
-      expect(screen.queryByRole('dialog', { name: 'Depo yerleşimi' })).toBeNull();
-      expect(screen.queryByRole('button', { name: 'Yerleşimi düzenle' })).toBeNull();
-      expect(istekler.some((i) => i.yol === '/stok/yerlesim')).toBe(false);
-    }
+    expect(screen.queryByRole('dialog', { name: 'Depo yerleşimi' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Yerleşimi düzenle' })).toBeNull();
+    expect(istekler.some((i) => i.yol === '/stok/yerlesim')).toBe(false);
   });
 
   it.each(EYLEMLER)('Depo: %s taşıyanda kod geçişi uyarısı yalnız raf eylemiyle; tek eylemle gömülü panel yazmaz', async (eylem) => {
@@ -162,12 +145,12 @@ describe('stok tanım eylemleri: her düğme kendi eylemine bakar (3165 a, Test 
     expect(await screen.findByRole('button', { name: 'Raf ekle ve düzenle' })).toBeTruthy();
   });
 
-  it.each(EYLEMLER)('Depo: depo bölümü yokken %s taşıyanda "Ayarlar\'da bölümü depo yap" yalnız depo haritası eylemiyle', async (eylem) => {
+  it.each(EYLEMLER)('Depo: depo bölümü yokken %s taşıyanda "Sistem Ayarları\'nda bölümü depo yap" yalnız depo haritası eylemiyle', async (eylem) => {
     sunucuKur(tek(eylem), depoYollari(false));
     ac('/stok/depo?bolum=harita');
     await screen.findByText(/stok deposu yapılmış bölüm yok/);
     await bekle();
-    expect(screen.queryByRole('button', { name: "Ayarlar'da bölümü depo yap" }) !== null).toBe(eylem === 'stok.harita-yaz');
+    expect(screen.queryByRole('button', { name: "Sistem Ayarları'nda bölümü depo yap" }) !== null).toBe(eylem === 'stok.harita-yaz');
   });
 
   it.each(EYLEMLER)('Stok Merkezi: %s taşıyanda eşlenmemiş harita yeri yalnız eşleyebilene sorulur ve söylenir', async (eylem) => {
@@ -186,19 +169,19 @@ describe('stok tanım eylemleri: her düğme kendi eylemine bakar (3165 a, Test 
     }
   });
 
-  it.each(EYLEMLER)('Zemin ızgarası: %s taşıyanda kare atamasından sonra eşleme yalnız eşleyebilende koşar', async (eylem) => {
-    const istekler = sunucuKur({ ...tek(eylem), islemler: ['sayfa.stok', 'atolye.salon-yaz', eylem] }, {
-      'GET /stok/zemin': () => json(200, zemin), 'GET /stok/konumlar': () => json(200, bosListe), 'GET /stok/sepet': () => json(200, { satirlar: [] }),
-      'POST /atolye/salonlar/4/hucre-ata': () => json(200, {}),
-      'POST /stok/konumlar/haritadan-esle': () => json(200, { eklenen: 0, guncellenen: 0, kapatilan: 0, atlanan: [], koduDegisenler: [] }),
-    });
-    ac('/stok/depo?bolum=zemin');
-    fireEvent.click(await screen.findByRole('button', { name: /Kare C1/ }));
-    fireEvent.change(await screen.findByLabelText('Kareye ata'), { target: { value: 'istasyon' } });
-    fireEvent.change(screen.getByLabelText(/^İstasyon/), { target: { value: '5' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Ata' }));
-    await waitFor(() => expect(istekler.some((i) => i.yol === '/atolye/salonlar/4/hucre-ata')).toBe(true));
-    await bekle();
-    expect(istekler.some((i) => i.yontem === 'POST' && i.yol === '/stok/konumlar/haritadan-esle')).toBe(esleyen(eylem));
+  it.each(EYLEMLER)('4604 Fabrika zemini: %s taşıyanda da kare ataması yok, yazma isteği gitmez; düzenleme bağı yalnız harita yazanda', async (eylem) => {
+    for (const haritaYazar of [true, false]) {
+      const istekler = sunucuKur({ ...tek(eylem), islemler: ['sayfa.stok', ...(haritaYazar ? ['atolye.salon-yaz' as const] : []), eylem] }, {
+        'GET /stok/zemin': () => json(200, zemin), 'GET /stok/konumlar': () => json(200, bosListe),
+      });
+      ac('/stok/depo?bolum=zemin');
+      fireEvent.click(await screen.findByRole('button', { name: /Kare C1/ }));
+      await bekle();
+      expect(screen.queryByLabelText('Kareye ata')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Konum aç' })).toBeNull();
+      expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
+      expect(screen.queryByRole('link', { name: "Fabrika Haritası'nda düzenle" }) !== null).toBe(haritaYazar);
+      cleanup(); vi.unstubAllGlobals();
+    }
   });
 });

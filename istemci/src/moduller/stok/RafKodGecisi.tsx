@@ -38,7 +38,7 @@ export function RafKodGecisiUyarisi() {
       <Simge ad="alert" boyut="k" />
       <div className="tc-stok-kod-gecisi-metin">
         {g.degisenSayisi > 0 && <p>Raf gözlerinin kodu A1, A2, A3 düzenine geçti: {g.degisenSayisi} gözün kodu değişti{g.stokluSayisi > 0 ? `, ${g.stokluSayisi} gözde stok var` : ''}. Eski etiketler okunmaz; yenilerini basıp yapıştırın. Stok yerinde kaldı.</p>}
-        {g.atlanan.length > 0 && <p>Şu gözler geçemedi, eski kodunda kaldı: <span className="mono">{g.atlanan.join(', ')}</span>. Bu kod başka bir konumda kullanılıyor; o konumun kodunu değiştirip Stok &gt; Ayarlar'da "Haritadan eşle" deyin.</p>}
+        {g.atlanan.length > 0 && <p>Şu gözler geçemedi, eski kodunda kaldı: <span className="mono">{g.atlanan.join(', ')}</span>. Bu kod başka bir konumda kullanılıyor; o konumun kodunu değiştirip Sistem Ayarları &gt; Stok'ta "Eksik konumları tamamla" deyin.</p>}
         {g.pasifStoklu.length > 0 && <p>Pasif raftaki şu gözlerde stok var, göz açık kaldı: <span className="mono">{g.pasifStoklu.join(', ')}</span>. Stoğu taşıyınca göz kapanır.</p>}
         {g.eskiKodluRaflar.length > 0 && <p>Kodu harf olmayan raflar eski kodda kaldı: <span className="mono">{g.eskiKodluRaflar.join(', ')}</span>. Fabrika Haritası'nda kodunu harfe çevirin.</p>}
       </div>

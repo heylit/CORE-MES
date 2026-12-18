@@ -388,17 +388,21 @@
 .tc-atolye-depo-raf > .tc-atolye-oge-simgesi { grid-row: 1 / 3; color: var(--ink); }
 .tc-atolye-depo-raf small { color: var(--muted); font-weight: 500; font-size: var(--yazi-xs); }
 .tc-dugme.tc-atolye-depo-raf[aria-pressed="true"] { border-color: var(--hazard); box-shadow: inset 0 0 0 1px var(--hazard); }
-.tc-atolye-depo-ana { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-3); min-width: 0; }
-.tc-atolye-depo-ust { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--b-2); }
+.tc-atolye-depo-ana { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--b-3); min-width: 0; }
+/* 4604 hiza: bütün satırlar aynı sol çizgide; bölme seçici ile küçük raf şeridi aynı satırda. */
+.tc-atolye-depo-ana > * { grid-column: 1 / -1; justify-self: stretch; }
+.tc-atolye-depo-ana > .tc-atolye-depo-gezinti { grid-column: 1; }
+.tc-atolye-depo-ana > .tc-atolye-depo-serit { grid-column: 2; align-self: end; justify-self: start; max-width: 100%; }
+.tc-atolye-depo-ust { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--b-2); }
 /* Üst başlık tek satırda kırpılır (üç nokta); kap daralmazsa raf adı dar ekranda ana içeriği yana taşır. */
 .tc-atolye-depo-ust > div { min-width: 0; max-width: 100%; }
 .tc-atolye-depo-ust h3 { font-size: var(--yazi-l); font-weight: 800; }
 .tc-atolye-depo-gezinti { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--b-2); }
 .tc-atolye-depo-gezinti .tc-alan { min-width: var(--orb-3); }
 .tc-atolye-depo-serit { overflow-x: auto; padding-bottom: var(--b-1); }
-.tc-atolye-depo-govde { display: grid; grid-template-columns: minmax(0, 1fr) min(var(--pencere-genis), var(--oran-46)); gap: var(--b-4); align-items: start; }
+.tc-atolye-depo-govde { display: grid; grid-template-columns: minmax(0, 1fr) min(var(--pencere-genis), var(--oran-46)); gap: var(--b-4); align-items: stretch; }
 .tc-atolye-depo-cephe { display: grid; gap: var(--b-2); min-width: 0; padding: var(--b-3); border: 1px solid var(--edge); border-radius: var(--yari-2); background: var(--sahne-arka); }
-.tc-atolye-depo-bos { padding: var(--b-4); border: 1px dashed var(--edge2); border-radius: var(--yari-2); }
+.tc-atolye-depo-bos { display: grid; place-items: center; padding: var(--b-4); border: 1px solid var(--edge); border-radius: var(--yari-2); background: var(--panel-solid); }
 .tc-atolye-gosterge-acik { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); font-size: var(--yazi-xs); color: var(--muted); }
 .tc-atolye-gosterge-acik i { display: inline-block; width: var(--b-3); height: var(--b-3); border-radius: var(--yari-1); background: var(--kademe); border: 1px solid var(--edge2); }
 

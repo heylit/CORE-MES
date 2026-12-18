@@ -2,9 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { RafKodlamaOnizlemeCevabi } from '#paylasilan/sozlesme/atolye.ts';
 import type { HaritaEslemeCevabi, RafKodlamaDurumuCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { DEPOCU, MUDUR, ac, json, sunucuKur } from './test-ortak.tsx';
+import { DEPOCU, MUDUR, acEkran, json, sunucuKur } from './test-ortak.tsx';
+import { Ayarlar } from './Ayarlar.tsx';
 
-// 3168 a, 3171 a: Stok > Ayarlar'da raf kodlaması; değiştirmeden önce sayı ve örnek sorulur, onayla kodlar değişir ve etiket penceresi
+// 3168 a, 3171 a, 4604: Sistem Ayarları > Stok'ta raf kodlaması; değiştirmeden önce sayı ve örnek sorulur, onayla kodlar değişir ve etiket penceresi
 // açılır; vazgeçince seçim kayıtlı değere döner. Rakamlı raf kodu sıra numaralı kodlamaya geçişi durdurur.
 const onizleme = (ek: Partial<RafKodlamaOnizlemeCevabi> = {}): RafKodlamaOnizlemeCevabi => ({
   kodlama: 'duz-sayi', rafSayisi: 2, gozSayisi: 20, degisenKonum: 20, stokluKonum: 3, ornek: { eski: 'ORNA-01-1-1', yeni: 'ORNA1' }, engelliRaflar: [], ...ek,
@@ -32,7 +33,7 @@ describe('stok Ayarlar: raf kodlama (3168)', () => {
       'GET /stok/raf-kodlama/onizleme': () => json(200, onizleme()),
       'POST /stok/raf-kodlama/degistir': () => json(200, esleme),
     });
-    ac('/stok/ayarlar');
+    acEkran(<Ayarlar />);
     const k = await kutu();
     expect(k.value).toBe('bolme-kat-goz');
     fireEvent.change(k, { target: { value: 'duz-sayi' } });
@@ -50,7 +51,7 @@ describe('stok Ayarlar: raf kodlama (3168)', () => {
       'GET /stok/raf-kodlama': () => json(200, { kodlama: 'bolme-kat-goz' }),
       'GET /stok/raf-kodlama/onizleme': () => json(200, onizleme()),
     });
-    ac('/stok/ayarlar');
+    acEkran(<Ayarlar />);
     fireEvent.change(await kutu(), { target: { value: 'duz-sayi' } });
     const onay = await screen.findByRole('dialog', { name: 'Bütün raf gözlerinin kodu değişsin mi?' });
     fireEvent.click(within(onay).getByRole('button', { name: 'Vazgeç' }));
@@ -65,7 +66,7 @@ describe('stok Ayarlar: raf kodlama (3168)', () => {
       'GET /stok/raf-kodlama': () => json(200, { kodlama: 'bolme-kat-goz' }),
       'GET /stok/raf-kodlama/onizleme': () => json(200, onizleme({ engelliRaflar: ['ORN1', 'ORN2'] })),
     });
-    ac('/stok/ayarlar');
+    acEkran(<Ayarlar />);
     fireEvent.change(await kutu(), { target: { value: 'duz-sayi' } });
     const p = await screen.findByRole('dialog', { name: 'Önce raf kodları harfe çevrilmeli' });
     expect(within(p).getByText('ORN1, ORN2')).toBeTruthy();
@@ -75,7 +76,7 @@ describe('stok Ayarlar: raf kodlama (3168)', () => {
 
   it('stok tanımı olmayan kodlamayı görür, değiştiremez', async () => {
     sunucuKur(DEPOCU, { ...ortak, 'GET /stok/raf-kodlama': () => json(200, { kodlama: 'duz-sayi' }) });
-    ac('/stok/ayarlar');
+    acEkran(<Ayarlar />);
     const k = await kutu();
     expect(k.value).toBe('duz-sayi');
     expect(k.disabled).toBe(true);
@@ -92,7 +93,7 @@ describe('stok Ayarlar: raf kodlama (3168)', () => {
       'GET /stok/raf-kodlama/gecis': () => json(200, { degisenler: esleme.koduDegisenler }),
       'POST /stok/raf-kodlama/gecis/basildi': () => json(200, durum(true)),
     });
-    ac('/stok/ayarlar');
+    acEkran(<Ayarlar />);
     const uyari = await screen.findByRole('alert');
     expect(uyari.textContent).toContain('2 gözün kodu değişti, 1 gözde stok var. Eski etiketler okunmaz');
     expect(uyari.textContent).toContain('ORN7');
@@ -116,7 +117,7 @@ describe('stok Ayarlar: raf kodlama (3168)', () => {
       ...ortak,
       'GET /stok/raf-kodlama': () => json(200, { kodlama: 'duz-sayi', gecis: { zaman: '2026-11-13T08:00:00Z', kodlama: 'duz-sayi', degisenSayisi: 2, stokluSayisi: 0, eskiKodluRaflar: [], atlanan: [], pasifStoklu: [], basildi: false } }),
     });
-    ac('/stok/ayarlar');
+    acEkran(<Ayarlar />);
     expect((await kutu()).value).toBe('duz-sayi');
     expect(screen.queryByText(/gözün kodu değişti/)).toBeNull();
   });

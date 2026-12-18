@@ -6,7 +6,8 @@ import type {
 } from '#paylasilan/sozlesme/stok.ts';
 import { HARITA_ALAN_TURLERI } from '#paylasilan/sozlesme/stok-harita-sabitleri.ts';
 import { KONUM_ETIKETI } from './gorunum.ts';
-import { DEPOCU, MUDUR, OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
+import { DEPOCU, MUDUR, OKUYUCU, ac, acEkran, json, sunucuKur } from './test-ortak.tsx';
+import { Ayarlar } from './Ayarlar.tsx';
 import { ApiHatasi, ISTEK_KIMLIGI_BASLIGI } from '../../ortak/veri/api.ts';
 import { korumaliPost } from './ortak.tsx';
 import { gkkGiderMi } from './MalKabul.tsx';
@@ -746,7 +747,7 @@ describe('Mal kabul', () => {
   it('hizmet siparişi seçilince fason dönüşü sorulur: dönen ve giden kart, fason kutusu gövdeye yazılır; malzeme dönmediyse yalnız hizmet teslimi gider', async () => {
     const ozet = (id: number, tur: 'yarimamul' | 'hizmet', ad: string) => ({ ozet: { id, tur, kod: `K-${id}`, ad, onayDurumu: 'aktif', kullanilabilir: true, birim: 'adet' } } satisfies MalzemeOzetiCevabi);
     const acik = { satirlar: [{ id: 51, siparisNo: 'SA-F', talepNo: 'ST-2026-009', tedarikciAdi: 'Deneme Kaplama', malzemeId: 903, malzemeTur: 'hizmet', kalemAdi: 'Kaplama', miktar: '20', kalanMiktar: '20', birim: 'adet', beklenenTeslim: null }] } satisfies AcikSiparisSatirlariCevabi;
-    const fasonKutusu = { id: 77, kod: 'FSN-01', tur: 'fason', ad: 'Deneme fasoncu', depoId: 1, depoKod: 'ANA', rafId: null, bolmeNo: null, katNo: null, sonSayim: null, aktif: true, satirSayisi: 1, haritaGozId: null, haritaAlanId: null, surum: 1 } as const;
+    const fasonKutusu = { id: 77, kod: 'FSN-01', tur: 'fason', ad: 'Deneme fasoncu', depoId: 1, depoKod: 'ANA', rafId: null, bolmeNo: null, katNo: null, sonSayim: null, aktif: true, satirSayisi: 1, haritaGozId: null, haritaAlanId: null, surum: 1, yer: null, ilkMalzemeAd: null, malzemeSayisi: 0 } as const;
     const belge = { belge: { id: 3, no: 'MK-000003', tur: 'satin_alma', irsaliyeNo: null, zaman: '2026-10-09T09:00:00+03:00', kisiAd: 'Deneme Depocu', satirSayisi: 1, farkSayisi: 0, duzeltilenId: null, duzeltenId: null }, hareketIdler: [] };
     const istekler = sunucuKur(DEPOCU, {
       'GET /stok/konumlar': () => json(200, { satirlar: [fasonKutusu], toplam: 1, sayfa: 1, sayfaBoyu: 200 } satisfies KonumlarCevabi),
@@ -825,7 +826,7 @@ describe('Mal kabul', () => {
   it('2426: dış operasyonlardan gelince hizmet siparişi, fason kutusu ve fason işi bir kez dolar; dönen adet firmada kalandır', async () => {
     const ozet = (id: number, tur: 'yarimamul' | 'hizmet', ad: string) => ({ ozet: { id, tur, kod: `K-${id}`, ad, onayDurumu: 'aktif', kullanilabilir: true, birim: 'adet' } } satisfies MalzemeOzetiCevabi);
     const acik = { satirlar: [{ id: 51, siparisNo: 'SA-F', talepNo: 'ST-2026-009', tedarikciAdi: 'Deneme Kaplama', malzemeId: 903, malzemeTur: 'hizmet', kalemAdi: 'Kaplama', miktar: '20', kalanMiktar: '20', birim: 'adet', beklenenTeslim: null }] } satisfies AcikSiparisSatirlariCevabi;
-    const fasonKutusu = { id: 77, kod: 'FSN-01', tur: 'fason', ad: 'Deneme fasoncu', depoId: 1, depoKod: 'ANA', rafId: null, bolmeNo: null, katNo: null, sonSayim: null, aktif: true, satirSayisi: 1, haritaGozId: null, haritaAlanId: null, surum: 1 } as const;
+    const fasonKutusu = { id: 77, kod: 'FSN-01', tur: 'fason', ad: 'Deneme fasoncu', depoId: 1, depoKod: 'ANA', rafId: null, bolmeNo: null, katNo: null, sonSayim: null, aktif: true, satirSayisi: 1, haritaGozId: null, haritaAlanId: null, surum: 1, yer: null, ilkMalzemeAd: null, malzemeSayisi: 0 } as const;
     const isler = { isler: [{ isEmriId: 5, emirNo: 'UE-2026-001', opNo: 30, adim: 'Kaplama', gonderilen: 20, donen: 4, hurda: 1, donenKart: { malzemeId: 904, kod: 'K-904', ad: 'Deneme mil kaplamalı', birim: 'adet' }, statulu: false, donusYolu: 'gkk' as const }] } satisfies FasonIsleriCevabi;
     const belge = { belge: { id: 3, no: 'MK-000003', tur: 'satin_alma', irsaliyeNo: null, zaman: '2026-10-09T09:00:00+03:00', kisiAd: 'Deneme Depocu', satirSayisi: 1, farkSayisi: 0, duzeltilenId: null, duzeltenId: null }, hareketIdler: [] };
     const istekler = sunucuKur(DEPOCU, {
@@ -853,7 +854,7 @@ describe('Mal kabul', () => {
   it('3708: kaynağında muayeneli fason işinde karantina konumu sorulmaz, hasarlı adet gövdeye yazılır', async () => {
     const ozet = (id: number, tur: 'yarimamul' | 'hizmet', ad: string) => ({ ozet: { id, tur, kod: `K-${id}`, ad, onayDurumu: 'aktif', kullanilabilir: true, birim: 'adet' } } satisfies MalzemeOzetiCevabi);
     const acik = { satirlar: [{ id: 51, siparisNo: 'SA-F', talepNo: 'ST-2026-009', tedarikciAdi: 'Deneme Kaplama', malzemeId: 903, malzemeTur: 'hizmet', kalemAdi: 'Kaplama', miktar: '20', kalanMiktar: '20', birim: 'adet', beklenenTeslim: null }] } satisfies AcikSiparisSatirlariCevabi;
-    const fasonKutusu = { id: 77, kod: 'FSN-01', tur: 'fason', ad: 'Deneme fasoncu', depoId: 1, depoKod: 'ANA', rafId: null, bolmeNo: null, katNo: null, sonSayim: null, aktif: true, satirSayisi: 1, haritaGozId: null, haritaAlanId: null, surum: 1 } as const;
+    const fasonKutusu = { id: 77, kod: 'FSN-01', tur: 'fason', ad: 'Deneme fasoncu', depoId: 1, depoKod: 'ANA', rafId: null, bolmeNo: null, katNo: null, sonSayim: null, aktif: true, satirSayisi: 1, haritaGozId: null, haritaAlanId: null, surum: 1, yer: null, ilkMalzemeAd: null, malzemeSayisi: 0 } as const;
     const isler = { isler: [{ isEmriId: 5, emirNo: 'UE-2026-001', opNo: 30, adim: 'Kaplama', gonderilen: 20, donen: 4, hurda: 1, donenKart: { malzemeId: 904, kod: 'K-904', ad: 'Deneme mil kaplamalı', birim: 'adet' }, statulu: false, donusYolu: 'adet-hasar' as const }] } satisfies FasonIsleriCevabi;
     const belge = { belge: { id: 3, no: 'MK-000003', tur: 'satin_alma', irsaliyeNo: null, zaman: '2026-10-09T09:00:00+03:00', kisiAd: 'Deneme Depocu', satirSayisi: 1, farkSayisi: 0, duzeltilenId: null, duzeltenId: null }, hareketIdler: [] };
     const istekler = sunucuKur(DEPOCU, {
@@ -888,7 +889,7 @@ describe('Mal kabul', () => {
   it('4298: yeni kontrol modelli emirde dönüş sonraki firmaya doğrudan sevk edilir; işaret gövdeye yazılır', async () => {
     const ozet = (id: number, tur: 'yarimamul' | 'hizmet', ad: string) => ({ ozet: { id, tur, kod: `K-${id}`, ad, onayDurumu: 'aktif', kullanilabilir: true, birim: 'adet' } } satisfies MalzemeOzetiCevabi);
     const acik = { satirlar: [{ id: 51, siparisNo: 'SA-F', talepNo: 'ST-2026-009', tedarikciAdi: 'Deneme Kaplama', malzemeId: 903, malzemeTur: 'hizmet', kalemAdi: 'Kaplama', miktar: '20', kalanMiktar: '20', birim: 'adet', beklenenTeslim: null }] } satisfies AcikSiparisSatirlariCevabi;
-    const fasonKutusu = { id: 77, kod: 'FSN-01', tur: 'fason', ad: 'Deneme fasoncu', depoId: 1, depoKod: 'ANA', rafId: null, bolmeNo: null, katNo: null, sonSayim: null, aktif: true, satirSayisi: 1, haritaGozId: null, haritaAlanId: null, surum: 1 } as const;
+    const fasonKutusu = { id: 77, kod: 'FSN-01', tur: 'fason', ad: 'Deneme fasoncu', depoId: 1, depoKod: 'ANA', rafId: null, bolmeNo: null, katNo: null, sonSayim: null, aktif: true, satirSayisi: 1, haritaGozId: null, haritaAlanId: null, surum: 1, yer: null, ilkMalzemeAd: null, malzemeSayisi: 0 } as const;
     const isler = { isler: [{ isEmriId: 5, emirNo: 'UE-2026-001', opNo: 30, adim: 'Kaplama', gonderilen: 20, donen: 4, hurda: 1, donenKart: { malzemeId: 904, kod: 'K-904', ad: 'Deneme mil kaplamalı', birim: 'adet' }, statulu: false, donusYolu: 'adet-hasar' as const, kontrolModeli: 'rota' as const, dogrudanSevkFirmasi: 'Deneme İkinci Firma' }] } satisfies FasonIsleriCevabi;
     const belge = { belge: { id: 3, no: 'MK-000003', tur: 'satin_alma', irsaliyeNo: null, zaman: '2026-10-09T09:00:00+03:00', kisiAd: 'Deneme Depocu', satirSayisi: 1, farkSayisi: 0, duzeltilenId: null, duzeltenId: null }, hareketIdler: [] };
     const istekler = sunucuKur(DEPOCU, {
@@ -921,7 +922,7 @@ describe('Mal kabul', () => {
   it('4477: karantina modelli emirde adet-hasar dönüşü karantinasız Kabul\'e girer, muayene yapıldı yazmaz', async () => {
     const ozet = (id: number, tur: 'yarimamul' | 'hizmet', ad: string) => ({ ozet: { id, tur, kod: `K-${id}`, ad, onayDurumu: 'aktif', kullanilabilir: true, birim: 'adet' } } satisfies MalzemeOzetiCevabi);
     const acik = { satirlar: [{ id: 51, siparisNo: 'SA-F', talepNo: 'ST-2026-009', tedarikciAdi: 'Deneme Kaplama', malzemeId: 903, malzemeTur: 'hizmet', kalemAdi: 'Kaplama', miktar: '20', kalanMiktar: '20', birim: 'adet', beklenenTeslim: null }] } satisfies AcikSiparisSatirlariCevabi;
-    const fasonKutusu = { id: 77, kod: 'FSN-01', tur: 'fason', ad: 'Deneme fasoncu', depoId: 1, depoKod: 'ANA', rafId: null, bolmeNo: null, katNo: null, sonSayim: null, aktif: true, satirSayisi: 1, haritaGozId: null, haritaAlanId: null, surum: 1 } as const;
+    const fasonKutusu = { id: 77, kod: 'FSN-01', tur: 'fason', ad: 'Deneme fasoncu', depoId: 1, depoKod: 'ANA', rafId: null, bolmeNo: null, katNo: null, sonSayim: null, aktif: true, satirSayisi: 1, haritaGozId: null, haritaAlanId: null, surum: 1, yer: null, ilkMalzemeAd: null, malzemeSayisi: 0 } as const;
     const isler = { isler: [{ isEmriId: 5, emirNo: 'UE-2026-001', opNo: 30, adim: 'Kaplama', gonderilen: 20, donen: 4, hurda: 1, donenKart: { malzemeId: 904, kod: 'K-904', ad: 'Deneme mil kaplamalı', birim: 'adet' }, statulu: false, donusYolu: 'adet-hasar' as const, kontrolModeli: 'karantina' as const }] } satisfies FasonIsleriCevabi;
     sunucuKur(DEPOCU, {
       'GET /stok/konumlar': () => json(200, { satirlar: [fasonKutusu], toplam: 1, sayfa: 1, sayfaBoyu: 200 } satisfies KonumlarCevabi),
@@ -942,7 +943,7 @@ describe('Mal kabul', () => {
   it('3708: aktarım yolundaki fason işinde dönüş yerine sonraki firmaya aktarım formu çıkar ve aktarım ucuna yazar', async () => {
     const ozet = (id: number, tur: 'yarimamul' | 'hizmet', ad: string) => ({ ozet: { id, tur, kod: `K-${id}`, ad, onayDurumu: 'aktif', kullanilabilir: true, birim: 'adet' } } satisfies MalzemeOzetiCevabi);
     const acik = { satirlar: [{ id: 51, siparisNo: 'SA-F', talepNo: 'ST-2026-009', tedarikciAdi: 'Deneme Kaplama', malzemeId: 903, malzemeTur: 'hizmet', kalemAdi: 'Kaplama', miktar: '20', kalanMiktar: '20', birim: 'adet', beklenenTeslim: null }] } satisfies AcikSiparisSatirlariCevabi;
-    const fasonKutusu = { id: 77, kod: 'FSN-01', tur: 'fason', ad: 'Deneme fasoncu', depoId: 1, depoKod: 'ANA', rafId: null, bolmeNo: null, katNo: null, sonSayim: null, aktif: true, satirSayisi: 1, haritaGozId: null, haritaAlanId: null, surum: 1 } as const;
+    const fasonKutusu = { id: 77, kod: 'FSN-01', tur: 'fason', ad: 'Deneme fasoncu', depoId: 1, depoKod: 'ANA', rafId: null, bolmeNo: null, katNo: null, sonSayim: null, aktif: true, satirSayisi: 1, haritaGozId: null, haritaAlanId: null, surum: 1, yer: null, ilkMalzemeAd: null, malzemeSayisi: 0 } as const;
     const isler = { isler: [{ isEmriId: 5, emirNo: 'UE-2026-001', opNo: 30, adim: 'Kaplama', gonderilen: 20, donen: 4, hurda: 1, donenKart: { malzemeId: 904, kod: 'K-904', ad: 'Deneme mil kaplamalı', birim: 'adet' }, statulu: false, donusYolu: 'aktarim' as const, sonrakiFirma: 'Deneme İkinci Firma' }] } satisfies FasonIsleriCevabi;
     const belge = { belge: { id: 3, no: 'MK-000003', tur: 'satin_alma', irsaliyeNo: null, zaman: '2026-10-09T09:00:00+03:00', kisiAd: 'Deneme Depocu', satirSayisi: 1, farkSayisi: 0, duzeltilenId: null, duzeltenId: null }, hareketIdler: [] };
     const istekler = sunucuKur(DEPOCU, {
@@ -985,7 +986,7 @@ describe('Mal kabul', () => {
   it('fason kutusunda giden kartın birden çok partisi varsa giden parti sorulur ve gövdeye yazılır; tek partide sorulmaz', async () => {
     const ozet = (id: number, tur: 'yarimamul' | 'hizmet', ad: string) => ({ ozet: { id, tur, kod: `K-${id}`, ad, onayDurumu: 'aktif', kullanilabilir: true, birim: 'adet' } } satisfies MalzemeOzetiCevabi);
     const acik = { satirlar: [{ id: 51, siparisNo: 'SA-F', talepNo: 'ST-2026-009', tedarikciAdi: 'Deneme Kaplama', malzemeId: 903, malzemeTur: 'hizmet', kalemAdi: 'Kaplama', miktar: '20', kalanMiktar: '20', birim: 'adet', beklenenTeslim: null }] } satisfies AcikSiparisSatirlariCevabi;
-    const konum = { id: 77, kod: 'FSN-01', tur: 'fason', ad: 'Deneme fasoncu', depoId: 1, depoKod: 'ANA', rafId: null, bolmeNo: null, katNo: null, sonSayim: null, aktif: true, satirSayisi: 3, haritaGozId: null, haritaAlanId: null, surum: 1 } as const;
+    const konum = { id: 77, kod: 'FSN-01', tur: 'fason', ad: 'Deneme fasoncu', depoId: 1, depoKod: 'ANA', rafId: null, bolmeNo: null, katNo: null, sonSayim: null, aktif: true, satirSayisi: 3, haritaGozId: null, haritaAlanId: null, surum: 1, yer: null, ilkMalzemeAd: null, malzemeSayisi: 0 } as const;
     const b = (id: number, malzemeId: number, partiId: number, etiket: string, miktar: string) => ({ ...BAKIYE, id, malzemeId, konumId: 77, konumKod: 'FSN-01', partiId, partiEtiketi: etiket, miktar });
     const istekler = sunucuKur(DEPOCU, {
       'GET /stok/konumlar': () => json(200, { satirlar: [konum], toplam: 1, sayfa: 1, sayfaBoyu: 200 } satisfies KonumlarCevabi),
@@ -1345,8 +1346,7 @@ describe('Depo', () => {
   it('DEP-61 depo kipinde düzenleyici yalnız raf ekler ve yalnız rafları stok ucuna gönderir', async () => {
     const istekler = sunucuKur({ ...MUDUR, islemler: [...MUDUR.islemler, 'sayfa.atolye'] }, {
       ...haritaYollari(),
-      'POST /stok/depo-bolumleri/2/raflari-kaydet': () => json(200, { ...FABRIKA.bolumler[1], uyarilar: [] }),
-      'POST /stok/konumlar/haritadan-esle': () => json(200, { eklenen: 0, guncellenen: 0, kapatilan: 0, atlanan: [], koduDegisenler: [] }),
+      'POST /stok/depo-bolumleri/2/raflari-kaydet': () => json(200, { ...FABRIKA.bolumler[1], uyarilar: [], koduDegisenler: [] }),
     });
     ac('/stok/depo?bolum=harita');
     fireEvent.click(await screen.findByRole('button', { name: 'Raf ekle ve düzenle' }));
@@ -1364,12 +1364,12 @@ describe('Depo', () => {
     expect(govde.raflar).toHaveLength(2);
     expect(istekler.some((i) => i.yontem === 'POST' && i.yol.startsWith('/atolye/'))).toBe(false);
   });
-  // 3135 a: Depo'dan raf kaydından sonra eşleme kodu değişen konumları döner; pencere hemen açılır, stoklu göz ayrıca söylenir.
-  async function depoRafiKaydet(islemler: Islem[], esleme: () => Response) {
+  // 3135 a, 4604: Depo'dan raf kaydı stok konumlarını aynı işlemde eşler; kodu değişen konumlar kayıt cevabında gelir, pencere hemen
+  // açılır, stoklu göz ayrıca söylenir. Ekran ayrıca eşleme isteği atmaz.
+  async function depoRafiKaydet(islemler: Islem[], koduDegisenler: unknown[]) {
     const istekler = sunucuKur({ ...MUDUR, islemler: [...MUDUR.islemler, 'sayfa.atolye', ...islemler] }, {
       ...haritaYollari(),
-      'POST /stok/depo-bolumleri/2/raflari-kaydet': () => json(200, { ...FABRIKA.bolumler[1], uyarilar: [] }),
-      'POST /stok/konumlar/haritadan-esle': esleme,
+      'POST /stok/depo-bolumleri/2/raflari-kaydet': () => json(200, { ...FABRIKA.bolumler[1], uyarilar: [], koduDegisenler }),
     });
     ac('/stok/depo?bolum=harita');
     fireEvent.click(await screen.findByRole('button', { name: 'Raf ekle ve düzenle' }));
@@ -1377,144 +1377,78 @@ describe('Depo', () => {
     fireEvent.click(within(pencere).getByRole('button', { name: 'Ekle' }));
     fireEvent.click(within(within(pencere).getByRole('complementary', { name: 'Öğe ekle' })).getByRole('button', { name: /Konsol raf/ }));
     fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
-    await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/konumlar/haritadan-esle')).toBe(true));
+    await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/depo-bolumleri/2/raflari-kaydet')).toBe(true));
     return istekler;
   }
   const degisen = (konumId: number, satirSayisi: number) =>
-    ({ konumId, eskiKod: `ORN-R1-01-1-${konumId}`, yeniKod: `ORN-R5-01-1-${konumId}`, tur: 'raf_gozu', ad: null, bolmeNo: 1, katNo: 1, satirSayisi });
+    ({ konumId, eskiKod: `ORN-R1-01-1-${konumId}`, yeniKod: `ORN-R5-01-1-${konumId}`, satirSayisi });
   it('3135 a Depo raf kaydından sonra kodu değişen konum varsa pencere açılır; Etiket Merkezi olan basar', async () => {
-    await depoRafiKaydet(['sayfa.etiket-merkezi'], () => json(200, { eklenen: 0, guncellenen: 2, kapatilan: 0, atlanan: [], koduDegisenler: [degisen(7, 3), degisen(8, 0)] }));
+    const istekler = await depoRafiKaydet(['sayfa.etiket-merkezi'], [degisen(7, 3), degisen(8, 0)]);
     const p = await screen.findByRole('dialog', { name: 'Konum kodu değişti' });
     expect(within(p).getByText(/2 konumun kodu değişti; eski etiketler artık okunmaz/)).toBeTruthy();
     expect(within(p).getByText(/Bunlardan 1 konumda stok var; stok yerinde kalır, yalnız etiket değişir/)).toBeTruthy();
     expect(within(p).getAllByLabelText('Stoklu')).toHaveLength(1);
     expect(within(p).getByRole('link', { name: /Etiketleri bas/ }).getAttribute('href')).toBe('/etiket-merkezi?tur=konum&id=7,8');
+    expect(istekler.some((i) => i.yol === '/stok/konumlar/haritadan-esle')).toBe(false);
   });
   it('3135 a Depo raf kaydında kod değişmediyse pencere açılmaz; Etiket Merkezi olmayan listeyi kopyalar', async () => {
-    await depoRafiKaydet([], () => json(200, { eklenen: 0, guncellenen: 0, kapatilan: 0, atlanan: [], koduDegisenler: [] }));
+    await depoRafiKaydet([], []);
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Yerleşimi düzenle' })).toBeNull());
     expect(screen.queryByRole('dialog', { name: 'Konum kodu değişti' })).toBeNull();
     cleanup();
-    await depoRafiKaydet([], () => json(200, { eklenen: 0, guncellenen: 1, kapatilan: 0, atlanan: [], koduDegisenler: [degisen(7, 0)] }));
+    await depoRafiKaydet([], [degisen(7, 0)]);
     const p = await screen.findByRole('dialog', { name: 'Konum kodu değişti' });
     expect(within(p).queryByRole('link', { name: /Etiketleri bas/ })).toBeNull();
     expect(within(p).getByRole('button', { name: 'Listeyi kopyala' })).toBeTruthy();
     expect(within(p).queryByText(/konumda stok var/)).toBeNull();
   });
-  it('3135 a Depo raf kaydından sonra eşleme düşerse hata söylenir', async () => {
-    await depoRafiKaydet([], () => json(500, { kod: 'SUNUCU', mesaj: 'hata' }));
-    expect(await screen.findByText(/Stok konumları eşlenemedi; Stok > Ayarlar'da "Haritadan eşle" ile yeniden deneyin/)).toBeTruthy();
-  });
-  it('depo bölümü yoksa söyler ve tanım yetkilisini Ayarlar\'a gönderir', async () => {
+  it('depo bölümü yoksa söyler ve tanım yetkilisini Sistem Ayarları > Stok\'a gönderir', async () => {
     sunucuKur(MUDUR, { 'GET /stok/harita-ozeti': () => json(200, HARITA_OZETI(false)) });
     ac('/stok/depo?bolum=harita');
     expect(await screen.findByText(/stok deposu yapılmış bölüm yok/)).toBeTruthy();
-    expect(screen.getByRole('link', { name: /depo yap/ }).getAttribute('href')).toBe('/stok/ayarlar');
+    expect(screen.getByRole('link', { name: /depo yap/ }).getAttribute('href')).toBe('/ayarlar?sekme=moduller&modul=stok');
   });
 });
 
-const YERLESIM = {
-  depo: { id: 1, kod: 'ANA', ad: 'Ana depo' },
-  yerlesim: { bina: { x0: -10, x1: 30, z0: -30, z1: 10 }, kabul: { x: 10, z: 5, genislik: 12, derinlik: 5 }, kareBoyu: 5, sayimSuresiGun: 30, fason: { x: -8, z: 0, aci: 0 as const }, surum: 3 },
-  raflar: [{ id: 1, surum: 2, kod: 'A', tur: 'palet' as const, numaralama: 'sirali' as const, ilkBolme: 1, bolmeSayisi: 4, katSayisi: 3, bolmeGenislikM: 2.7, derinlikM: 1.1, katAraligiM: 1.5, xM: 2, zM: 0, aci: 0 as const, onYuzTers: false, doluBolmeler: [1, 0, 0, 0], stokluGoz: 1 }],
-};
-describe('Yerleşim düzenleyici', () => {
-  it('rafı listeler, seçince önizlemedeki paneli açar; döndürüp kaydedince sürüm ve yeni açıyla gönderir', async () => {
-    const istekler = sunucuKur(MUDUR, { 'GET /stok/yerlesim': () => json(200, YERLESIM), 'POST /stok/yerlesim/kaydet': () => json(200, YERLESIM) });
-    ac('/stok/depo?bolum=raflar');
-    fireEvent.click(await screen.findByRole('button', { name: 'Yerleşimi düzenle' }));
-    await screen.findByRole('dialog', { name: 'Depo yerleşimi' });
-    fireEvent.click(await screen.findByRole('button', { name: /A Palet · 4×3/ }));
-    expect(await screen.findByRole('heading', { name: 'Raf A' })).toBeTruthy();
-    expect(screen.getByText((_, el) => el?.tagName === 'P' && /Bu rafta 1 dolu göz var/.test(el.textContent ?? ''))).toBeTruthy();
-    expect(screen.getByText('A-01-01')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /⟲ 90°/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
-    await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/yerlesim/kaydet')).toBe(true));
-    const g = istekler.find((i) => i.yol === '/stok/yerlesim/kaydet')!.govde as { surum: number; raflar: { id: number; aci: number; surum: number }[] };
-    expect(g.surum).toBe(3);
-    expect(g.raflar[0]).toMatchObject({ id: 1, surum: 2, aci: 90 });
-  });
-  it('raf tanımı yetkisi olmayan kişiye açılmaz: eski adres Raflar sekmesine iner, düğme ve pencere yok (4470 D8)', async () => {
-    const istekler = sunucuKur(DEPOCU, { 'GET /stok/yerlesim': () => json(200, YERLESIM) });
-    ac('/stok/yerlesim');
-    await screen.findByRole('tab', { name: /Raflar/, selected: true });
-    await new Promise((r) => setTimeout(r, 30));
-    expect(screen.queryByRole('dialog', { name: 'Depo yerleşimi' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Yerleşimi düzenle' })).toBeNull();
-    expect(istekler.some((i) => i.yol === '/stok/yerlesim')).toBe(false);
-  });
-  it('kaydedilmemiş değişiklikle kapatma önce sorar; vazgeçince pencere kalır, onaylayınca kapanır ve yazma gitmez (4470 D8)', async () => {
-    const istekler = sunucuKur(MUDUR, { 'GET /stok/yerlesim': () => json(200, YERLESIM) });
-    ac('/stok/yerlesim');
-    const pencere = await screen.findByRole('dialog', { name: 'Depo yerleşimi' });
-    fireEvent.click(await within(pencere).findByRole('button', { name: /A Palet · 4×3/ }));
-    fireEvent.click(screen.getByRole('button', { name: /⟲ 90°/ }));
-    fireEvent.keyDown(pencere, { key: 'Escape' });
-    const soru = await screen.findByRole('dialog', { name: 'Kaydedilmemiş değişiklik silinsin mi?' });
-    expect(within(soru).getByText(/kayıtlı yerleşim değişmez/)).toBeTruthy();
-    fireEvent.click(within(soru).getByRole('button', { name: 'Vazgeç' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Kaydedilmemiş değişiklik silinsin mi?' })).toBeNull());
-    expect(screen.getByRole('dialog', { name: 'Depo yerleşimi' })).toBeTruthy();
-    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Depo yerleşimi' }), { key: 'Escape' });
-    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Kaydedilmemiş değişiklik silinsin mi?' })).getByRole('button', { name: 'Kaydetmeden kapat' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Depo yerleşimi' })).toBeNull());
-    expect(screen.getByRole('tab', { name: /Raflar/, selected: true })).toBeTruthy();
-    expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
-  });
-  it('değişiklik yokken Kapat düğmesi soru sormadan kapatır', async () => {
-    sunucuKur(MUDUR, { 'GET /stok/yerlesim': () => json(200, YERLESIM) });
-    ac('/stok/depo?bolum=raflar&pencere=yerlesim');
-    const pencere = await screen.findByRole('dialog', { name: 'Depo yerleşimi' });
-    fireEvent.click(within(await within(pencere).findByRole('complementary', { name: 'Seçilenin ayarları' })).getByRole('button', { name: 'Kapat' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Depo yerleşimi' })).toBeNull());
-    expect(screen.queryByRole('dialog', { name: 'Kaydedilmemiş değişiklik silinsin mi?' })).toBeNull();
-  });
-});
-
+// 4604: eski stok yerleşim düzenleyicisi (Raflar sekmesinin penceresi) kalktı; raf Fabrika Haritası'nda çizilir (pencereye-tasinan.test).
 describe('Fabrika Haritası bağı (#686)', () => {
-  it('tanım yetkilisi konumları haritadan eşler, eşlenemeyen adres bildirilir; raf açma haritaya gider', async () => {
+  it("4604: Sistem Ayarları'nda eksik konumlar tamamlanır, eşlenemeyen yer bildirilir; Konumlar'da eşleme düğmesi yok", async () => {
     const istekler = sunucuKur(MUDUR, {
-      'GET /stok/yerlesim': () => json(200, YERLESIM),
-      'GET /stok/konumlar': () => json(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 200 }),
+      'GET /stok/harita-ozeti': () => json(200, { bolum: 1, goz: 6, alan: 0, eslenmemis: 1, bagsizKonumlar: [], bolumler: [] }),
+      'GET /stok/depolar': () => json(200, { depolar: [] }),
       'POST /stok/konumlar/haritadan-esle': () => json(200, { eklenen: 2, guncellenen: 0, kapatilan: 0, atlanan: ['A1-01-1-1'], koduDegisenler: [] }),
     });
-    ac('/stok/konumlar');
-    fireEvent.click(await screen.findByRole('button', { name: /Haritadan eşle/ }));
+    acEkran(<Ayarlar />);
+    fireEvent.click(await screen.findByRole('button', { name: /Eksik konumları tamamla/ }));
     expect(await screen.findByText(/Eşlenemeyen yer: A1-01-1-1/)).toBeTruthy();
     expect(istekler.filter((i) => i.yontem === 'POST' && i.yol === '/stok/konumlar/haritadan-esle')).toHaveLength(1);
-    expect(screen.queryByText(/kodu değişti/)).toBeNull();
     expect(await screen.findByText('Kodu değişen konum yok.')).toBeTruthy();
     cleanup();
-    sunucuKur(MUDUR, { 'GET /stok/raflar': () => json(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 200 }) });
-    ac('/stok/raflar');
-    expect((await screen.findByRole('link', { name: /Raf aç/ })).getAttribute('href')).toBe('/atolye');
-  });
-  it("94 a, 1288: eşlemede kodu değişen konum varsa uyarı çıkar; Etiket Merkezi'ni açamayan basamaz, kime bastıracağı yazar", async () => {
-    sunucuKur(MUDUR, {
-      'GET /stok/yerlesim': () => json(200, YERLESIM),
-      'GET /stok/konumlar': () => json(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 200 }),
-      'POST /stok/konumlar/haritadan-esle': () => json(200, { eklenen: 0, guncellenen: 1, kapatilan: 0, atlanan: [],
-        koduDegisenler: [{ konumId: 7, eskiKod: 'H1-01-1-1', yeniKod: 'H2-01-1-1', tur: 'raf_gozu', ad: null, bolmeNo: 1, katNo: 1, satirSayisi: 0 }] }),
-    });
+    sunucuKur(MUDUR, { 'GET /stok/konumlar': () => json(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 200 }) });
     ac('/stok/konumlar');
-    fireEvent.click(await screen.findByRole('button', { name: /Haritadan eşle/ }));
-    expect(await screen.findByText(/1 konumun kodu değişti; eski etiketler artık okunmaz/)).toBeTruthy();
-    expect(screen.getByText('H2-01-1-1')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Etiketleri bas/ })).toBeNull();
-    expect(screen.getByText(/Etiketler Etiket Merkezi'nden basılır/)).toBeTruthy();
+    await screen.findByLabelText('Konum ara');
+    expect(screen.queryByRole('button', { name: /Haritadan eşle|Eksik konumları tamamla/ })).toBeNull();
   });
-  it("94 a: Etiket Merkezi sayfası olan, kodu değişen konumları Etiket Merkezi'nde açar", async () => {
-    sunucuKur({ ...MUDUR, islemler: [...MUDUR.islemler, 'sayfa.etiket-merkezi'] }, {
-      'GET /stok/yerlesim': () => json(200, YERLESIM),
-      'GET /stok/konumlar': () => json(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 200 }),
+  it("94 a, 1288: tamamlamada kodu değişen konum varsa uyarı çıkar; Etiket Merkezi'ni açamayan basamaz, Etiket Merkezi sayfası olan açar", async () => {
+    const yollar = {
+      'GET /stok/harita-ozeti': () => json(200, { bolum: 1, goz: 6, alan: 0, eslenmemis: 2, bagsizKonumlar: [], bolumler: [] }),
+      'GET /stok/depolar': () => json(200, { depolar: [] }),
       'POST /stok/konumlar/haritadan-esle': () => json(200, { eklenen: 0, guncellenen: 2, kapatilan: 0, atlanan: [], koduDegisenler: [
         { konumId: 7, eskiKod: 'H1-01-1-1', yeniKod: 'H2-01-1-1', tur: 'raf_gozu', ad: null, bolmeNo: 1, katNo: 1, satirSayisi: 0 },
         { konumId: 8, eskiKod: 'H1-02-1-1', yeniKod: 'H2-02-1-1', tur: 'raf_gozu', ad: null, bolmeNo: 2, katNo: 1, satirSayisi: 0 },
       ] }),
-    });
-    ac('/stok/konumlar');
-    fireEvent.click(await screen.findByRole('button', { name: /Haritadan eşle/ }));
+    };
+    sunucuKur(MUDUR, yollar);
+    acEkran(<Ayarlar />);
+    fireEvent.click(await screen.findByRole('button', { name: /Eksik konumları tamamla/ }));
+    expect(await screen.findByText(/2 konumun kodu değişti; eski etiketler artık okunmaz/)).toBeTruthy();
+    expect(screen.getByText('H2-01-1-1')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Etiketleri bas/ })).toBeNull();
+    expect(screen.getByText(/Etiketler Etiket Merkezi'nden basılır/)).toBeTruthy();
+    cleanup();
+    sunucuKur({ ...MUDUR, islemler: [...MUDUR.islemler, 'sayfa.etiket-merkezi'] }, yollar);
+    acEkran(<Ayarlar />);
+    fireEvent.click(await screen.findByRole('button', { name: /Eksik konumları tamamla/ }));
     const bas = await screen.findByRole('link', { name: /Etiketleri bas/ });
     expect(bas.getAttribute('href')).toBe('/etiket-merkezi?tur=konum&id=7,8');
   });
@@ -1526,14 +1460,14 @@ describe('Fabrika Haritası bağı (#686)', () => {
       'GET /stok/depolar': () => json(200, { depolar: [] }),
       'POST /stok/harita-bolumleri/2/depo': () => json(200, ozet('DENEMEAT1')),
     });
-    ac('/stok/ayarlar');
+    acEkran(<Ayarlar />);
     fireEvent.click(await screen.findByRole('button', { name: 'Depo yap: DENEME-AT1' }));
     await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/harita-bolumleri/2/depo')?.govde).toEqual({ depo: true }));
     expect(screen.getByRole('button', { name: 'Depodan çıkar: ANA' })).toBeTruthy();
   });
   it('2884: harita bağı notu eşlemenin bütün alan türlerini sayar ve ANA depo bağını söyler', async () => {
     sunucuKur(MUDUR, { 'GET /stok/harita-ozeti': () => json(200, { bolum: 1, goz: 0, alan: 0, eslenmemis: 0, bagsizKonumlar: [], bolumler: [] }), 'GET /stok/depolar': () => json(200, { depolar: [] }) });
-    ac('/stok/ayarlar');
+    acEkran(<Ayarlar />);
     const not = (await screen.findByText(/Haritadaki şu alanlar da konum olur/)).textContent ?? '';
     // Konum olan bütün türler ilk cümlede sayılır; ANA depo cümlesi yalnız fabrika geneli türleri tekrar eder.
     const ilk = not.slice(0, not.indexOf('Bölümü stok deposu değilse'));
@@ -1541,22 +1475,17 @@ describe('Fabrika Haritası bağı (#686)', () => {
     expect(not).toContain('karantina alanı');
     expect(not).toMatch(/ANA depoya bağlanır/);
   });
-  it("1288: bütün raf gözü etiketleri gözleri okuyup Etiket Merkezi'ne gider; Etiket Merkezi'ni açamayan düğmeyi görmez", async () => {
-    const ozet = { bolum: 1, goz: 2, alan: 0, eslenmemis: 0, bagsizKonumlar: [], bolumler: [] };
-    const goz = (id: number) => ({ id, kod: `A-0${id}-01`, tur: 'raf_gozu', ad: null, depoId: 1, depoKod: 'ANA', rafId: 1, bolmeNo: id, katNo: 1, sonSayim: null, aktif: true, satirSayisi: 0, haritaGozId: null, haritaAlanId: null, surum: 1 }) as const;
-    const yollar = {
-      'GET /stok/harita-ozeti': () => json(200, ozet), 'GET /stok/depolar': () => json(200, { depolar: [] }),
-      'GET /stok/konumlar': () => json(200, { satirlar: [goz(1), goz(2)], toplam: 2, sayfa: 1, sayfaBoyu: 200 } satisfies KonumlarCevabi),
-    };
+  it("1288: Konumlar raf gözü görünümünde bütün raf gözü etiketleri Etiket Merkezi'ne gider; Etiket Merkezi'ni açamayan düğmeyi görmez", async () => {
+    const goz = (id: number) => ({ id, kod: `A-0${id}-01`, tur: 'raf_gozu', ad: null, depoId: 1, depoKod: 'ANA', rafId: 1, bolmeNo: id, katNo: 1, sonSayim: null, aktif: true, satirSayisi: 0, yer: null, ilkMalzemeAd: null, malzemeSayisi: 0, haritaGozId: null, haritaAlanId: null, surum: 1 }) as const;
+    const yollar = { 'GET /stok/konumlar': () => json(200, { satirlar: [goz(1), goz(2)], toplam: 2, sayfa: 1, sayfaBoyu: 200 } satisfies KonumlarCevabi) };
     const istekler = sunucuKur({ ...MUDUR, islemler: [...MUDUR.islemler, 'sayfa.etiket-merkezi'] }, yollar);
-    ac('/stok/ayarlar');
+    ac('/stok/konumlar?tur=raf_gozu');
     fireEvent.click(await screen.findByRole('button', { name: 'Bütün raf gözü etiketleri' }));
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Bütün raf gözü etiketleri' })).toBeNull());
-    expect(istekler.some((i) => i.yol === '/stok/konumlar?tur=raf_gozu&sayfaBoyu=200')).toBe(true);
+    await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/konumlar?tur=raf_gozu&sayfaBoyu=200')).toBe(true));
     cleanup();
     sunucuKur(MUDUR, yollar);
-    ac('/stok/ayarlar');
-    expect(await screen.findByText(/Raf gözü etiketleri QR'lıdır/)).toBeTruthy();
+    ac('/stok/konumlar?tur=raf_gozu');
+    await screen.findByLabelText('Konum ara');
     expect(screen.queryByRole('button', { name: 'Bütün raf gözü etiketleri' })).toBeNull();
   });
   it('Stok Merkezi açılınca yazma çağrısı gitmez; eşlenmemiş harita yeri tanım yetkilisine iş olarak söylenir', async () => {
@@ -1565,7 +1494,7 @@ describe('Fabrika Haritası bağı (#686)', () => {
     const istekler = sunucuKur(MUDUR, yollar);
     ac('/stok');
     const is = await screen.findByText(/^4 harita yeri stok konumu değil/);
-    expect(within(is).getByRole('link', { name: 'Konumlar' }).getAttribute('href')).toBe('/stok/konumlar');
+    expect(within(is).getByRole('link', { name: 'Sistem Ayarları' }).getAttribute('href')).toBe('/ayarlar?sekme=moduller&modul=stok');
     expect(istekler.filter((i) => i.yontem !== 'GET')).toHaveLength(0);
     cleanup();
     const depocu = sunucuKur(DEPOCU, yollar);
@@ -1573,12 +1502,6 @@ describe('Fabrika Haritası bağı (#686)', () => {
     await screen.findByText('Bekleyen depo işi yok.');
     expect(screen.queryByText(/harita yeri stok konumu değil/)).toBeNull();
     expect(depocu.filter((i) => i.yol === '/stok/harita-ozeti' || i.yontem !== 'GET')).toHaveLength(0);
-  });
-  it('tanım yetkisi olmayana eşleme düğmesi görünmez', async () => {
-    sunucuKur(DEPOCU, { 'GET /stok/yerlesim': () => json(200, YERLESIM), 'GET /stok/konumlar': () => json(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 200 }) });
-    ac('/stok/konumlar');
-    await screen.findByRole('heading', { name: 'Depo ve konumlar' });
-    expect(screen.queryByRole('button', { name: /Haritadan eşle/ })).toBeNull();
   });
 });
 
@@ -1741,25 +1664,40 @@ describe('Zemin ızgarası (#1304)', () => {
   const ZEMIN = {
     bolumler: [{
       salonId: 4, kod: 'ZM-1', ad: 'Zemin', surum: 6, depoKod: null, sutunlar: ['A', 'B', 'C'], satirlar: ['1', '2'],
-      nesneler: [{ tur: 'alan', id: 9, kod: null, ad: 'Hurda kasası', altTur: 'hurda', hucre: 'B2' }, { tur: 'istasyon', id: 3, kod: 'CNC-1', ad: 'Deneme torna', altTur: 'talasli', hucre: 'A1' }],
-      konumlar: [{ id: 41, kod: 'ALAN-9', tur: 'hurda', hucre: 'B2', satirSayisi: 2 }],
+      nesneler: [
+        { tur: 'alan', id: 9, kod: null, ad: 'Hurda kasası', altTur: 'hurda', hucre: 'B2', kapsam: { sutun0: 1, sutun1: 1, satir0: 1, satir1: 1 } },
+        { tur: 'istasyon', id: 3, kod: 'CNC-1', ad: 'Deneme torna', altTur: 'talasli', hucre: 'A1', kapsam: { sutun0: 0, sutun1: 0, satir0: 0, satir1: 0 } },
+        // 4604: iki kareyi kaplayan raf (B1-C1) tek öğe olarak iki karede birden çizilir.
+        { tur: 'raf', id: 7, kod: 'A', ad: 'Deneme palet rafı', altTur: 'palet', hucre: 'B1', kapsam: { sutun0: 1, sutun1: 2, satir0: 0, satir1: 0 } },
+      ],
+      konumlar: [{ id: 41, kod: 'ALAN-9', tur: 'hurda', hucre: 'B2', aralik: 'B2', satirSayisi: 2 }, { id: 42, kod: 'A1', tur: 'raf_gozu', hucre: 'B1', aralik: 'B1-C1', satirSayisi: 1 }],
     }],
     istasyonlar: [{ id: 3, kod: 'CNC-1', ad: 'Deneme torna', tip: 'talasli', salonId: 4 }, { id: 5, kod: 'CNC-2', ad: 'Deneme freze', tip: 'talasli', salonId: null }],
   } satisfies ZeminCevabi;
   const yollar = { 'GET /stok/zemin': () => json(200, ZEMIN), 'GET /stok/konumlar': () => json(200, bosListe) };
 
-  it('kareler haritanın harf ve numarasıyla gelir; öğe simgesi ve stok sayısı karede, ayrıntısı panelde görünür; okuyucu atayamaz', async () => {
+  it('4604: kareler haritanın harf ve numarasıyla gelir; öğe kapladığı bütün karelerde tek çerçeve; atama ve Konum aç yok', async () => {
     sunucuKur(OKUYUCU, yollar);
     ac('/stok/depo?bolum=zemin');
-    const tablo = await screen.findByRole('table', { name: 'ZM-1 zemin ızgarası' });
-    expect(within(tablo).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['', 'A', 'B', 'C']);
-    const b2 = within(tablo).getByRole('button', { name: 'Kare B2, 1 öğe, 2 stok satırı' });
-    expect(b2.querySelector('[data-simge="hurda"]')).toBeTruthy();
-    expect(within(tablo).getByRole('button', { name: /Kare A1, 1 öğe/ }).querySelector('[data-simge="torna"]')).toBeTruthy();
-    fireEvent.click(b2);
-    expect(await screen.findByText('Hurda kasası')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'ALAN-9' }).getAttribute('href')).toBe('/stok/konumlar/41');
+    const harita = await screen.findByRole('group', { name: 'ZM-1 depo haritası' });
+    expect(within(harita).getAllByRole('button', { name: /^Kare / }).map((k) => k.textContent)).toEqual(['A1', 'B1', 'C1', 'A2', 'B2', 'C2']);
+    const raf = within(harita).getByRole('button', { name: 'Raf A Deneme palet rafı' });
+    expect([raf.dataset.k, raf.dataset.s]).toEqual(['3 / 5', '2 / 3']);
+    expect(within(harita).getByRole('button', { name: 'Kare B2, 2 stok satırı' })).toBeTruthy();
+    fireEvent.click(within(harita).getByRole('button', { name: /Hurda kasası/ }));
+    expect(await screen.findByRole('link', { name: 'ALAN-9' })).toBeTruthy();
     expect(screen.queryByLabelText('Kareye ata')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Konum aç' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Haritadan eşle' })).toBeNull();
+  });
+
+  it("4604: seçilen raf kaç gözü olduğunu söyler ve Raflar ve gözler görünümünde açılır", async () => {
+    sunucuKur(OKUYUCU, yollar);
+    ac('/stok/depo?bolum=zemin');
+    fireEvent.click(await screen.findByRole('button', { name: 'Raf A Deneme palet rafı' }));
+    expect(await screen.findByText('1 göz · 1 gözde stok')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: "Raflar ve gözler'de aç" }));
+    expect(await screen.findByRole('button', { name: 'Raflar ve gözler', pressed: true })).toBeTruthy();
   });
 
   it("karedeki konumun stoğu panelde listelenir; Etiket konum etiketini Etiket Merkezi'nde açar", async () => {
@@ -1776,7 +1714,7 @@ describe('Zemin ızgarası (#1304)', () => {
   });
 
   it("Bütün konumlar listesinde her satırın etiketi ve sayfanın etiketleri Etiket Merkezi'nde açılır", async () => {
-    const satir = (id: number, kod: string) => ({ id, kod, tur: 'raf_gozu', ad: null, depoId: 1, depoKod: 'ANA', rafId: 1, bolmeNo: 1, katNo: 1, sonSayim: null, aktif: true, satirSayisi: 0, haritaGozId: null, haritaAlanId: null, surum: 1 }) as const;
+    const satir = (id: number, kod: string) => ({ id, kod, tur: 'raf_gozu', ad: null, depoId: 1, depoKod: 'ANA', rafId: 1, bolmeNo: 1, katNo: 1, sonSayim: null, aktif: true, satirSayisi: 0, yer: null, ilkMalzemeAd: null, malzemeSayisi: 0, haritaGozId: null, haritaAlanId: null, surum: 1 }) as const;
     sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.etiket-merkezi'] }, { ...yollar, 'GET /stok/konumlar': () => json(200, { satirlar: [satir(1, 'A-01-01'), satir(2, 'A-01-02')], toplam: 2, sayfa: 1, sayfaBoyu: 50 } satisfies KonumlarCevabi) });
     ac('/stok/konumlar');
     fireEvent.click(await screen.findByRole('tab', { name: 'Konumlar' }));
@@ -1784,19 +1722,6 @@ describe('Zemin ızgarası (#1304)', () => {
     expect(screen.getByRole('link', { name: 'Sayfanın etiketleri' }).getAttribute('href')).toBe('/etiket-merkezi?tur=konum&id=1,2');
   });
 
-  it('haritayı düzenleyen kareye istasyon atar; atama haritaya yazılır, stok tanımı olan kişide ardından eşleme koşar', async () => {
-    const istekler = sunucuKur({ ...MUDUR, islemler: [...MUDUR.islemler, 'atolye.salon-yaz'] }, {
-      ...yollar, 'GET /stok/sepet': () => json(200, { satirlar: [] }),
-      'POST /atolye/salonlar/4/hucre-ata': () => json(200, {}), 'POST /stok/konumlar/haritadan-esle': () => json(200, { eklenen: 0, guncellenen: 0, kapatilan: 0, atlanan: [], koduDegisenler: [] }),
-    });
-    ac('/stok/depo?bolum=zemin');
-    fireEvent.click(await screen.findByRole('button', { name: /Kare C1/ }));
-    fireEvent.change(await screen.findByLabelText('Kareye ata'), { target: { value: 'istasyon' } });
-    fireEvent.change(screen.getByLabelText(/^İstasyon/), { target: { value: '5' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Ata' }));
-    await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/konumlar/haritadan-esle')).toBe(true));
-    expect(istekler.find((i) => i.yol === '/atolye/salonlar/4/hucre-ata')!.govde).toEqual({ surum: 6, hucre: 'C1', atama: { tur: 'istasyon', istasyonId: 5 } });
-  });
 });
 
 // 4470 D8c: Hareketler, Belgeler ve Malzeme akışı Yapılanlar'ın listesi oldu; stok içindeki her bağ yeni adrese gider.

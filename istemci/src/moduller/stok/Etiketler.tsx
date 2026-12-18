@@ -58,7 +58,9 @@ export function EtiketMerkeziDugmesi({ tur, idler, children, simge = 'tag', turs
 }
 
 // 94 a, 3135 a: pencere ortaktır (atölye de açar); stokta tek parçalı basma varsayılan yazıcıya doğrudan basar.
-export function KodDegisimPenceresi({ degisenler, kapat }: { degisenler: KoduDegisenKonum[]; kapat: () => void }) {
+// Harita kaydı (atölye cevabı) konumun yalnız kodunu ve stok satırını taşır; eşleme komutunun cevabı türünü de taşır.
+export type KoduDegisen = Pick<KoduDegisenKonum, 'konumId' | 'eskiKod' | 'yeniKod' | 'satirSayisi'>;
+export function KodDegisimPenceresi({ degisenler, kapat }: { degisenler: KoduDegisen[]; kapat: () => void }) {
   const merkez = useEtiketMerkezi();
   return (
     <OrtakKodDegisimPenceresi degisenler={degisenler} kapat={kapat} etiketMerkezi={merkez}

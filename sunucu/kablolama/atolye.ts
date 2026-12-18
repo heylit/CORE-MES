@@ -11,5 +11,6 @@ export function atolyeBaglari(): Bag[] {
     bag('depoda stoklu malzemeler -> atölye 3B modeli', atolye.depoMalzemeCozucusu, stok.haritaStokluMalzemeleri),
     bag('raf silme engeli (malzeme, açık iş) -> atölye', atolye.rafSilmeEngeliCozucusu, stok.gozSilmeEngelleri),
     bag('bölüm açıldı -> stok deposu', atolye.bolumAcildiDinle, stok.bolumAcildiYansit),
+    bag('harita kaydı -> stok konumları', atolye.haritaKaydedildiDinle, stok.haritaKaydiYansit),
   ];
 }

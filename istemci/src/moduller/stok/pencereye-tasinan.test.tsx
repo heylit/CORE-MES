@@ -93,23 +93,15 @@ describe('Başlangıç stoğu Malzemeler penceresinde (4470 D8a)', () => {
   });
 });
 
-describe('Yerleşim düzenleyici Raflar sekmesinin penceresi (4470 D8a)', () => {
-  it('Yerleşimi düzenle düğmesi yalnız Raflar sekmesinde; tıklayınca tam ekran pencere açılır', async () => {
-    sunucuKur(MUDUR, { 'GET /stok/yerlesim': () => json(500, { kod: 'DENEME', ileti: 'Deneme hata' }) });
-    ac('/stok/depo');
-    await screen.findByRole('tab', { name: /Konumlar/, selected: true });
-    expect(screen.queryByRole('button', { name: 'Yerleşimi düzenle' })).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: /Raflar/ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Yerleşimi düzenle' }));
-    expect(await screen.findByRole('dialog', { name: 'Depo yerleşimi' })).toBeTruthy();
-    expect(konum()).toBe('/stok/depo?bolum=raflar&pencere=yerlesim');
-  });
-
-  it('?pencere=yerlesim başka sekmede açmaz', async () => {
+// 4604: eski stok yerleşim düzenleyicisi (Raflar sekmesinin penceresi) kalktı; raf Fabrika Haritası'nda çizilir. Eski adres Depo haritası'na iner.
+describe('Eski depo yerleşimi penceresi kalktı (4604)', () => {
+  it('Raflar sekmesi ve Yerleşimi düzenle düğmesi yok; ?pencere=yerlesim pencere açmaz', async () => {
     sunucuKur(MUDUR, {});
-    ac('/stok/depo?bolum=harita&pencere=yerlesim');
+    ac('/stok/depo?bolum=raflar&pencere=yerlesim');
     await screen.findByRole('tab', { name: /Depo haritası/, selected: true });
     await new Promise((r) => setTimeout(r, 30));
+    expect(screen.queryByRole('tab', { name: /^Raflar/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Yerleşimi düzenle' })).toBeNull();
     expect(screen.queryByRole('dialog', { name: 'Depo yerleşimi' })).toBeNull();
   });
 });

@@ -17,9 +17,11 @@ interface Ozellikler {
   salonIdler: readonly number[] | null;
   // Harita yetkisi olmayan kişinin raf ve göz kalemi yazımı (sayfanın kendi uçları); null ise yalnız harita yetkisiyle yazılır.
   depoYazimi: DepoYazimi | null;
+  // 4604: Stok Merkezi > Fabrika zemini'nde seçilen raf burada açılır (bölümü ve rafı seçili gelir).
+  ilk?: { salonId: number; rafId: number } | null;
 }
 
-export function DepoPaneli({ salonIdler, depoYazimi }: Ozellikler) {
+export function DepoPaneli({ salonIdler, depoYazimi, ilk = null }: Ozellikler) {
   const islemler = useOturum().data?.islemler;
   // Haritanın kendi uçları raf için yerleşim (salon-yaz), göz için kalem (kalem-yaz) ister; ikisi birden yoksa sayfanın uçları kullanılır.
   const haritaYazar = islemler?.includes('atolye.salon-yaz') === true && islemler.includes('atolye.kalem-yaz');
@@ -30,11 +32,11 @@ export function DepoPaneli({ salonIdler, depoYazimi }: Ozellikler) {
     () => (fabrika.data?.bolumler ?? []).filter((b) => salonIdler === null || salonIdler.includes(b.salon.id)),
     [fabrika.data, salonIdler],
   );
-  const [secilen, secilenYaz] = useState<number | null>(null);
+  const [secilen, secilenYaz] = useState<number | null>(ilk?.salonId ?? null);
   const salonId = bolumler.some((b) => b.salon.id === secilen) ? secilen : bolumler[0]?.salon.id ?? null;
   const bolum = bolumler.find((b) => b.salon.id === salonId);
   const gozKalemleri = useGozKalemleri(salonId);
-  const [secim, secimYaz] = useState<DepoSecimi | null>(null);
+  const [secim, secimYaz] = useState<DepoSecimi | null>(ilk ? { rafId: ilk.rafId, bolme: 1, kat: null, goz: null } : null);
   const [duzenleyici, duzenleyiciYaz] = useState(false);
   // 3135 a: Stok Merkezi'nden gelen raf kaydı pencereyi kendisi açar (liste burada boş gelir); haritadan kayıtta burada açılır.
   const [koduDegisenler, koduDegisenlerYaz] = useState<KoduDegisenYer[]>([]);

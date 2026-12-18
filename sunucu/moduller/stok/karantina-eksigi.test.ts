@@ -24,7 +24,7 @@ describe('karantina konumu eksiğinin nedeni (2884)', () => {
       const n = karantinaEksigi({ alanlar: [alan(1, 5)], depolar: [depo(2, 'DP1', 5)], konumlar });
       assert.equal(n, 'eslenmemis');
       const m = karantinaYokIletisi(n, 'gkk');
-      assert.match(m, /^Karantina alanı haritada var ama stok konumu değil; giriş kalite kontrolü için Stok > Ayarlar'da "Haritadan eşle"/);
+      assert.match(m, /^Karantina alanı haritada var ama stok konumu değil; giriş kalite kontrolü için Sistem Ayarları > Stok'ta "Eksik konumları tamamla"/);
       assert.doesNotMatch(m, /alanı ekleyin/);
     }
     assert.match(karantinaYokIletisi('eslenmemis', 'fason'), /fason dönüşü için/);

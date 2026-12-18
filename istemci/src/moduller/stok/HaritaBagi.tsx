@@ -15,7 +15,7 @@ export function HaritaLinki({ metin = "Fabrika Haritası'nda düzenle" }: { meti
   return <Link to="/atolye"><Dugme tur="birincil" simge="layers">{metin}</Dugme></Link>;
 }
 
-// Haritada açılan göz ve stok alanını stok konumu yapar; atlanan adresler bildirimde sayılır.
+// 4604: harita kaydı konumları kendiliğinden açar; bu düğme yalnız kayıttan önce kalmış ya da çakışması giderilmiş yerleri tamamlar.
 export function HaritaEsleDugmesi() {
   const tanimlar = useEsleyebilir();
   const { bildir } = useBildirim();
@@ -26,11 +26,11 @@ export function HaritaEsleDugmesi() {
     if (c.koduDegisenler.length === 0) bildir('bilgi', 'Kodu değişen konum yok.');
     setDegisenler(c.koduDegisenler);
     return c;
-  }, 'Konumlar Fabrika Haritası ile eşlendi.');
+  }, 'Eksik konumlar tamamlandı.');
   if (!tanimlar) return null;
   return (
     <>
-      <Dugme simge="rotate" yukleniyor={komut.isPending} onClick={() => komut.mutate({})}>Haritadan eşle</Dugme>
+      <Dugme simge="rotate" yukleniyor={komut.isPending} onClick={() => komut.mutate({})}>Eksik konumları tamamla</Dugme>
       {degisenler.length > 0 && <KodDegisimPenceresi degisenler={degisenler} kapat={() => setDegisenler([])} />}
     </>
   );
@@ -88,7 +88,7 @@ export function HaritaOzeti() {
                   onClick={() => { setSecili(b.salonId); komut.mutate({ salonId: b.salonId, depo: b.depoKod === null }); }}>{b.depoKod ? 'Depodan çıkar' : 'Depo yap'}</Dugme>
               ) }] : []),
             ]} />
-          <p className="tc-stok-not">{HARITA_BAGI_NOTU} {o.data.bolum} bölüm, {o.data.goz} raf gözü ve {o.data.alan} alan bağlı.{o.data.eslenmemis > 0 ? ` Haritada stok konumu olmayan ${o.data.eslenmemis} yer var; "Haritadan eşle" ile eklenir.` : ''}{(o.data.deposuzYer ?? 0) > 0 ? ` Depo olmayan bölümlerde ${o.data.deposuzYer} yer stok konumu değil; "Bütün bölümleri depo yap" ile eklenir.` : ''}</p>
+          <p className="tc-stok-not">{HARITA_BAGI_NOTU} {o.data.bolum} bölüm, {o.data.goz} raf gözü ve {o.data.alan} alan bağlı.{o.data.eslenmemis > 0 ? ` Haritada stok konumu olmayan ${o.data.eslenmemis} yer var (kodu başka konumda ya da harita kaydından önce açılmış); "Eksik konumları tamamla" ile eklenir.` : ''}{(o.data.deposuzYer ?? 0) > 0 ? ` Depo olmayan bölümlerde ${o.data.deposuzYer} yer stok konumu değil; "Bütün bölümleri depo yap" ile eklenir.` : ''}</p>
           {o.data.bagsizKonumlar.length > 0 && (
             <>
               <p className="tc-stok-not">Haritada karşılığı olmayan açık konumlar ({o.data.bagsizKonumlar.length}): bunları haritada çizin ya da stoğu taşıyıp kapatın.</p>

@@ -99,6 +99,20 @@ export function hucreAdi(x: number, z: number, s: SalonOlcusu): string {
   return `${sutunAdi(sinirla(x, sutunSayisi(s)))}${sinirla(z, satirSayisi(s)) + 1}`;
 }
 
+// 4604: öğenin (dönmüş dikdörtgen) kapladığı kare aralığı; merkez karesi yetmez, üç kareye uzanan raf üç karede görünür. Kenar
+// çizgisine tam oturan kenar komşu kareye taşmaz; bölüm dışına taşan kısım kenar karesinde kesilir. Sütun ve satır sıfırdan sayılır.
+export interface KareKapsami { sutun0: number; sutun1: number; satir0: number; satir1: number }
+export function kareKapsami(k: { x: number; z: number; donus: number; genislik: number; derinlik: number }, s: SalonOlcusu): KareKapsami {
+  const a = (k.donus * Math.PI) / 180, c = Math.abs(Math.cos(a)), n = Math.abs(Math.sin(a));
+  const yx = (k.genislik * c + k.derinlik * n) / 2, yz = (k.genislik * n + k.derinlik * c) / 2;
+  const sinir = (d: number, ust: number) => Math.min(ust - 1, Math.max(0, d));
+  const ilk = (d: number) => Math.floor(d / s.hucreBoyu + 1e-6);
+  const son = (d: number) => Math.ceil(d / s.hucreBoyu - 1e-6) - 1;
+  const sut = sutunSayisi(s), sat = satirSayisi(s);
+  const sutun0 = sinir(ilk(k.x - yx), sut), satir0 = sinir(ilk(k.z - yz), sat);
+  return { sutun0, sutun1: Math.max(sutun0, sinir(son(k.x + yx), sut)), satir0, satir1: Math.max(satir0, sinir(son(k.z + yz), sat)) };
+}
+
 // ATL-41 (kart #1304): hücre adı ("C4") bölümdeki kareye çözülür; ızgara dışı ya da bozuk ad null. Son sütun ve satır bölüm
 // kenarında kesilir. Stok Merkezi karelere bu adla alan ve istasyon atar.
 export function hucreKutusu(hucre: string, s: SalonOlcusu): { x: number; z: number; genislik: number; derinlik: number } | null {

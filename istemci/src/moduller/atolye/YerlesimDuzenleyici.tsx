@@ -4,7 +4,6 @@ import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerE
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FabrikaKayitCevabi, IhlalAyrintisi, KayitCevabi, MerkezModeli, SurumCakismasi, YerlesimCevabi } from '#paylasilan/sozlesme/atolye.ts';
 import type { Istasyon, IstasyonTipi, IstasyonlarCevabi, Makine, MakinelerCevabi } from '#paylasilan/sozlesme/istasyonlar.ts';
-import type { HaritaEslemeCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, Girdi, IsaretKutusu, OnayPenceresi, Pencere, Secim, Simge, useBildirim, type KoduDegisenYer } from '../../ortak/arayuz/index.ts';
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { RafSilmePenceresi } from './RafSilmePenceresi.tsx';
@@ -354,17 +353,6 @@ export function YerlesimDuzenleyici({ salonId, bolumler, kapat, kaydedildi }: Oz
 
   // Bulgu anahtarları gönderilen gövdenin sırasına göredir; kayıt sürerken taslak değişse de o sırayla eşlenir.
   const gonderilenEslesme = useRef<Map<string, string>>(new Map());
-  // 2884: haritada çizilen raf gözü ve alan, stok tanımı olan kişide kayıttan sonra stok konumu olur (eşleme ucu konum, raf ya da harita eyleminden birini ister;
-  // atölye yazabilen ama stok tanımı olmayan kişi konum açamaz). Harita kaydı ayrı istekte tamamlanmıştır; eşleme düşerse kayıt
-  // geri alınmaz, ardından okunan özet eşlenmemiş yeri bildirir ve eşleme tekrar güvenlidir.
-  // 3135 a: eşleme kodu değişen konumları döner; düzenleyici kayıttan sonra kapandığı için liste `kaydedildi` ile üste gider.
-  const stokuEsle = async (): Promise<KoduDegisenYer[]> => {
-    if (!stokTanimlar) return [];
-    return api.post<HaritaEslemeCevabi>('/stok/konumlar/haritadan-esle', {}).then((e) => e.koduDegisenler, () => {
-      bildir('hata', 'Stok konumları eşlenemedi; Stok > Ayarlar\'da "Haritadan eşle" ile yeniden deneyin.');
-      return [];
-    });
-  };
   // Fabrikada her öğe ortasının düştüğü bölüme yazılır; hiçbir bölümün içinde olmayan öğe gönderilmeden işaretlenir.
   const kaydet = useMutation({
     mutationFn: async (): Promise<{ uyarilar: KayitCevabi['uyarilar']; eslesme: Map<string, string>; koduDegisenler: KoduDegisenYer[] } | null> => {
@@ -378,15 +366,15 @@ export function YerlesimDuzenleyici({ salonId, bolumler, kapat, kaydedildi }: Oz
         gonderilenEslesme.current = h.eslesme;
         const c: FabrikaKayitCevabi = await fabrikaKaydet(h.govde);
         istemci.setQueryData(anahtarlar.fabrika, { bolumler: c.bolumler });
-        return { uyarilar: c.uyarilar, eslesme: h.eslesme, koduDegisenler: await stokuEsle() };
+        return { uyarilar: c.uyarilar, eslesme: h.eslesme, koduDegisenler: c.koduDegisenler };
       }
       const { govde, eslesme } = govdeyeCevir(t);
       gonderilenEslesme.current = eslesme;
       const c = depo && yalnizRaf
         ? await depo.rafKaydet(salonId, { surum: govde.surum, raflar: govde.raflar })
         : await api.post<KayitCevabi>(`/atolye/salonlar/${salonId}/yerlesim-kaydet`, govde);
-      // Stok Merkezi'nden raf kaydı eşlemeyi kendisi koşar (stok Depo.tsx).
-      const koduDegisenler = depo && yalnizRaf ? [] : await stokuEsle();
+      // 4604: harita kaydı stok konumlarını aynı işlemde eşler. Stok Merkezi'nden raf kaydında kod değişim penceresini sayfa açar.
+      const koduDegisenler = depo && yalnizRaf ? [] : c.koduDegisenler;
       istemci.setQueryData(anahtarlar.yerlesim(salonId), c);
       void istemci.invalidateQueries({ queryKey: anahtarlar.fabrika });
       return { uyarilar: c.uyarilar, eslesme, koduDegisenler };

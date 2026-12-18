@@ -85,6 +85,13 @@ export function konumlar(db: Db, s: KonumSuzgeci, sira: SiralamaIstegi<'kod' | '
   const f = konumSuzgeci(s);
   return db.sorgu(`${KONUM_SECIMI} ${f.sql} ORDER BY ${siralamaSql(KONUM_SIRALAMASI, sira)} LIMIT $4 OFFSET $5`, [...f.p, d.sinir, d.atla]);
 }
+// 4604: konumdaki artı bakiyeli farklı malzeme sayısı ve en çok miktarlı malzeme (eşitte küçük kimlik).
+export const konumIlkMalzemeleri = (db: Db, konumIdler: readonly number[]): Promise<{ konumId: number; malzemeId: number; sayi: number }[]> =>
+  db.sorgu(`SELECT "konumId", "malzemeId", sayi FROM (
+              SELECT b.konum_id AS "konumId", b.malzeme_id AS "malzemeId", count(*) OVER (PARTITION BY b.konum_id)::int AS sayi,
+                     row_number() OVER (PARTITION BY b.konum_id ORDER BY sum(b.miktar) DESC, b.malzeme_id) AS sira
+                FROM stok_bakiye b WHERE b.konum_id = ANY($1::int[]) AND b.miktar > 0 GROUP BY b.konum_id, b.malzeme_id) x
+            WHERE sira = 1`, [[...konumIdler]]);
 export const konumAc = async (db: Db, k: { depoId: number; kod: string; tur: string; ad: string | null }): Promise<number> =>
   (await db.tek<{ id: number }>('INSERT INTO stok_konum (depo_id, kod, tur, ad) VALUES ($1, $2, $3, $4) RETURNING id', [k.depoId, k.kod, k.tur, k.ad]))!.id;
 export const konumGuncelle = (db: Db, id: number, surum: number, k: { kod: string; ad: string | null; tur: string | null }): Promise<{ id: number } | null> =>
@@ -109,7 +116,9 @@ export const haritaDeposuAc = async (db: Db, d: { salonId: number; kod: string; 
 // Haritaya bağlı ya da haritadan açılıp bağı boşalmış (raf gözü, stok rafı yok) konumlar.
 export const haritaKonumlari = (db: Db): Promise<{ id: number; kod: string; tur: string; depoId: number; aktif: boolean; rafId: number | null; gozId: number | null; alanId: number | null; satirSayisi: number }[]> =>
   db.sorgu(`SELECT k.id, k.kod, k.tur, k.depo_id AS "depoId", k.aktif, k.raf_id AS "rafId", k.atolye_goz_id AS "gozId", k.atolye_alan_id AS "alanId",
-                   (SELECT count(*)::int FROM stok_bakiye b WHERE b.konum_id = k.id) AS "satirSayisi"
+                   -- 4604: yolda teslimin hedefi de stoklu sayılır; harita kaydı onu kapatırsa teslim alınamaz.
+                   (SELECT count(*)::int FROM stok_bakiye b WHERE b.konum_id = k.id)
+                   + (SELECT count(*)::int FROM stok_teslim t WHERE t.durum = 'yolda' AND t.hedef_konum_id = k.id) AS "satirSayisi"
               FROM stok_konum k
              WHERE k.atolye_goz_id IS NOT NULL OR k.atolye_alan_id IS NOT NULL OR (k.tur = 'raf_gozu' AND k.raf_id IS NULL)`);
 // Haritadaki öğeye (göz, alan, istasyon) bağlı aktif konumlar; yerdeki kare öğeden bulunur (kart #1304).

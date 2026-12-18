@@ -28,7 +28,7 @@ export function isler(k: IsKutusuCevabi, eslenmemis = 0): Is[] {
   if (k.fasondaEksik > 0) l.push({ ton: 'uyari', baslik: `${k.fasondaEksik} emrin parçası fason firmasında kaldı`, alt: 'Emir kapandı; gönderilen, dönen ve hurda tutmuyor. Firmayla eksik kontrol edilmeli.', yol: '/stok/konumlar', eylem: 'Konumlar' });
   if (k.fasonEksikGonderimi > 0) l.push({ ton: 'uyari', baslik: `${k.fasonEksikGonderimi} fason gönderiminde parça eksik gitti`, alt: 'İstasyonda yeterli parça yoktu; olan kadar gönderildi.', yol: '/stok?bolum=yapilanlar', eylem: 'Hareketler' });
   if (k.logoHatasi > 0) l.push({ ton: 'hata', baslik: `${k.logoHatasi} hareket Logo'ya gönderilemedi`, alt: 'Gönderim hata verdi.', yol: '/stok?bolum=yapilanlar', eylem: 'Hareketler' });
-  if (eslenmemis > 0) l.push({ ton: 'bilgi', baslik: `${eslenmemis} harita yeri stok konumu değil`, alt: 'Fabrika Haritası\'nda açılan raf gözü ya da alan; Konumlar\'da "Haritadan eşle" ile eşlenir.', yol: '/stok/konumlar', eylem: 'Konumlar' });
+  if (eslenmemis > 0) l.push({ ton: 'bilgi', baslik: `${eslenmemis} harita yeri stok konumu değil`, alt: 'Kodu başka konumda ya da harita kaydından önce açılmış yer; Sistem Ayarları > Stok\'ta "Eksik konumları tamamla" ile eklenir.', yol: '/ayarlar?sekme=moduller&modul=stok', eylem: 'Sistem Ayarları' });
   return l.sort((a, b) => TON_SIRASI[a.ton] - TON_SIRASI[b.ton]);
 }
 

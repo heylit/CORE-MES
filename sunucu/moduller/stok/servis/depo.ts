@@ -4,7 +4,7 @@ import { sayfaliListe } from '#cekirdek/liste.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
 import type {
-  DepolarCevabi, Konum, KonumAyrintiCevabi, KonumlarListesi, Raf, RafAcKomutu, RafDuzenleKomutu, RafDuzenleCevabi, KonumDuzenleCevabi, RafMatrisiCevabi, RaflarListesi, YerlesimCevabi,
+  DepolarCevabi, Konum, KonumAyrintiCevabi, KonumListeSatiri, KonumlarListesi, Raf, RafAcKomutu, RafDuzenleKomutu, RafDuzenleCevabi, KonumDuzenleCevabi, RafMatrisiCevabi, RaflarListesi, YerlesimCevabi,
   YerlesimKaydetKomutu, HaritaEslemeCevabi, HaritaOzetiCevabi, TopluBolumDeposuCevabi, GozStoklariCevabi, GozOzetleriCevabi, KonumMalzemesi, KonumMalzemeleriListesi,
 } from '#paylasilan/sozlesme/stok.ts';
 import type { GozKalemi, GozKalemiKaydi, KayitCevabi, RafKaydi, RafKodlamaOnizlemeCevabi } from '#paylasilan/sozlesme/atolye.ts';
@@ -24,9 +24,22 @@ import { korumali, adlar, emirNoHaritasi, bakiyeSatiri } from './ortak.ts';
 // ---- Depo ve konum -----------------------------------------------------------------------------------------------------
 export async function depoListesi(db: Db): Promise<DepolarCevabi> { return { depolar: await sorgular.depolar(db) }; }
 
-export function konumListesi(db: Db, s: KonumlarListesi): Promise<SayfaliListe<Konum>> {
+export function konumListesi(db: Db, s: KonumlarListesi): Promise<SayfaliListe<KonumListeSatiri>> {
   const suzgec = { tur: s.tur, rafId: s.rafId, metin: s.metin };
-  return sayfaliListe(s, { say: () => sorgular.konumSay(db, suzgec), satirlar: (d) => sorgular.konumlar(db, suzgec, s, d) });
+  return sayfaliListe(s, {
+    say: () => sorgular.konumSay(db, suzgec),
+    satirlar: async (d) => {
+      const satirlar = await sorgular.konumlar(db, suzgec, s, d);
+      if (satirlar.length === 0) return [];
+      const { konumKaresi } = await zeminDurumu(db);
+      const ilk = new Map((await sorgular.konumIlkMalzemeleri(db, satirlar.map((k) => k.id))).map((m) => [m.konumId, m]));
+      const ad = await adlar(db, [...new Set([...ilk.values()].map((m) => m.malzemeId))]);
+      return satirlar.map((k) => {
+        const y = konumKaresi.get(k.id), m = ilk.get(k.id);
+        return { ...k, yer: y ? `${y.bolumKod} ${y.aralik}` : null, ilkMalzemeAd: m ? ad.get(m.malzemeId) ?? `Kart ${m.malzemeId}` : null, malzemeSayisi: m?.sayi ?? 0 };
+      });
+    },
+  });
 }
 // Zemin ızgarası (kart #1304): konumun karesi bağlı olduğu öğenin (gözün rafı, alan, istasyon) karesidir; bölüm kodu ve kare
 // adıyla yazılır ("DEPO1 C4"). Öğesi haritada olmayan konumun karesi yoktur, uydurulmaz.
@@ -34,8 +47,11 @@ export async function zeminDurumu(db: Db) {
   const z = await haritaZemini(db);
   const konumlar = await sorgular.zeminKonumlari(db);
   const gozRafi = new Map((await haritaGozleri(db)).map((g) => [g.id, g.rafId]));
-  const kareler = new Map<string, { salonId: number; bolumKod: string; hucre: string }>();
-  for (const b of z.bolumler) for (const n of b.nesneler) kareler.set(`${n.tur}:${n.id}`, { salonId: b.salonId, bolumKod: b.kod, hucre: n.hucre });
+  const kareler = new Map<string, { salonId: number; bolumKod: string; hucre: string; aralik: string }>();
+  for (const b of z.bolumler) for (const n of b.nesneler) {
+    const ilk = `${b.sutunlar[n.kapsam.sutun0]}${b.satirlar[n.kapsam.satir0]}`, son = `${b.sutunlar[n.kapsam.sutun1]}${b.satirlar[n.kapsam.satir1]}`;
+    kareler.set(`${n.tur}:${n.id}`, { salonId: b.salonId, bolumKod: b.kod, hucre: n.hucre, aralik: ilk === son ? ilk : `${ilk}-${son}` });
+  }
   const kare = (k: { gozId: number | null; alanId: number | null; istasyonId: number | null }) =>
     (k.gozId !== null ? kareler.get(`raf:${gozRafi.get(k.gozId)}`) : k.alanId !== null ? kareler.get(`alan:${k.alanId}`)
       : k.istasyonId !== null ? kareler.get(`istasyon:${k.istasyonId}`) : undefined) ?? null;
@@ -49,7 +65,7 @@ export async function zeminIzgarasi(db: Db): Promise<ZeminCevabi> {
   return {
     bolumler: z.bolumler.map((b) => ({
       ...b, depoKod: depo.get(b.salonId) ?? null,
-      konumlar: konumlar.flatMap((k) => { const y = konumKaresi.get(k.id); return y && y.salonId === b.salonId ? [{ id: k.id, kod: k.kod, tur: k.tur, hucre: y.hucre, satirSayisi: k.satirSayisi }] : []; }),
+      konumlar: konumlar.flatMap((k) => { const y = konumKaresi.get(k.id); return y && y.salonId === b.salonId ? [{ id: k.id, kod: k.kod, tur: k.tur, hucre: y.hucre, aralik: y.aralik, satirSayisi: k.satirSayisi }] : []; }),
     })),
     istasyonlar: z.istasyonlar,
   };
@@ -159,6 +175,21 @@ export async function haritadanEsle(db: Db): Promise<HaritaEslemeCevabi> {
     await sorgular.rafKodGecisiYaz(db, { kodlama, degisenler: e.koduDegisenler, eskiKodluRaflar: kodlama === 'duz-sayi' ? await harfOlmayanRafKodlari(db) : [], atlanan: plan.koduGecemeyen, pasifStoklu: plan.pasifStoklu });
   }
   return e;
+}
+
+// 4604 (madde 6): harita kaydı aynı işlemde eşlenir; "Haritadan eşle" adımı kalktı. Konum olamayan yer (kodu başka konumda, stoklu
+// olduğu için kapanamayan) kaydı durdurmaz, uyarı olarak döner; beklenmeyen hata bütün kaydı geri alır.
+export async function haritaKaydiYansit(db: Db): Promise<{ koduDegisenler: HaritaEslemeCevabi['koduDegisenler']; uyarilar: { kural: string; mesaj: string; ogeler: string[] }[] }> {
+  const e = await haritadanEsle(db);
+  const ilk = e.atlanan.slice(0, 5).join(', ');
+  return {
+    koduDegisenler: e.koduDegisenler,
+    uyarilar: e.atlanan.length === 0 ? [] : [{
+      kural: 'Stok konumu',
+      mesaj: `${e.atlanan.length} yer stok konumu olmadı (kodu başka konumda ya da stoklu olduğu için kapanamıyor): ${ilk}${e.atlanan.length > 5 ? ` ve ${e.atlanan.length - 5} tane daha` : ''}.`,
+      ogeler: [],
+    }],
+  };
 }
 
 // 3177 b: güncellemeden sonra stok konumları sıra numaralı koda kendiliğinden geçer. Açılıştan sonraki ilk turda eşleme bir kez

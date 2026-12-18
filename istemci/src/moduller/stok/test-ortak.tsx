@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import { vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -36,6 +37,12 @@ export function sunucuKur(kullanici: Kullanici, yollar: Record<string, (govde: u
     return isle ? isle(govde) : json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
   return istekler;
+}
+
+// Rotası olmayan ekran (Sistem Ayarları'nda açılan modül ayarı gibi) sağlayıcılarla tek başına çizilir.
+export function acEkran(ekran: ReactElement) {
+  const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter>{ekran}</MemoryRouter></BildirimSaglayici></QueryClientProvider>);
 }
 
 export function ac(adres: string) {

@@ -133,5 +133,5 @@ export type { RafSilmeEngeliCozucusu } from './servis.ts';
 export const rafSilmeEngeliCozucusu = (cozucu: servis.RafSilmeEngeliCozucusu | null): void => servis.rafSilmeEngeliCozucusuKaydet(cozucu);
 
 // 2902: yeni bölüm açıldı haberi (dinleyen stok; bağ sunucu/kablolama.ts'te).
-export type { BolumAcildiOlayi } from './olaylar.ts';
-export { bolumAcildiDinle } from './olaylar.ts';
+export type { BolumAcildiOlayi, HaritaKaydedildiOlayi, HaritaYansimasi } from './olaylar.ts';
+export { bolumAcildiDinle, haritaKaydedildiDinle } from './olaylar.ts';

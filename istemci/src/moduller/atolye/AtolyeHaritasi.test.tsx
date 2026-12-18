@@ -114,7 +114,8 @@ interface Ek {
   arkonOlaylari?: { durum: number; govde: unknown };
   merkezModelleri?: MerkezModelleriCevabi;
   istasyonlar?: IstasyonlarCevabi;
-  esleme?: { durum: number; govde: unknown };
+  // 4604: harita kaydının cevabındaki kodu değişen konumlar (eşleme kayıtla aynı işlemde).
+  koduDegisenler?: { konumId: number; eskiKod: string; yeniKod: string; satirSayisi: number }[];
   haritaOzeti?: HaritaOzetiCevabi;
 }
 const HARITA_OZETI = (eslenmemis: number): HaritaOzetiCevabi => ({ bolum: 1, goz: 0, alan: 1, eslenmemis, bagsizKonumlar: [], bolumler: [] });
@@ -136,7 +137,7 @@ function sunucuKur(kullanici: Kullanici, ek: Ek = {}): Cagri[] {
     }
     if (yol === '/atolye/fabrika') return Promise.resolve(cevap({ bolumler: ek.bolumler ?? [YERLESIM] }));
     if (yol === '/atolye/fabrika/kaydet' && yontem === 'POST') {
-      const k = ek.kayit ?? { durum: 200, govde: { bolumler: ek.bolumler ?? [YERLESIM], uyarilar: [] } };
+      const k = ek.kayit ?? { durum: 200, govde: { bolumler: ek.bolumler ?? [YERLESIM], uyarilar: [], koduDegisenler: ek.koduDegisenler ?? [] } };
       return Promise.resolve(cevap(k.govde, k.durum));
     }
     if (yol.startsWith('/uretim-emirleri/son-olaylar')) {
@@ -181,13 +182,9 @@ function sunucuKur(kullanici: Kullanici, ek: Ek = {}): Cagri[] {
       const b = MERKEZ_MODELLERI.belgeler.find((x) => x.id === g.belgeId);
       return Promise.resolve(cevap({ merkezModeli: b ? { belgeId: b.id, ad: b.ad, harf: b.harf, revKodu: b.revKodu, ozet: b.ozet, dosyaTuru: b.dosyaTuru } : null }));
     }
-    if (yol === '/stok/konumlar/haritadan-esle' && yontem === 'POST') {
-      const k = ek.esleme ?? { durum: 200, govde: { eklenen: 1, guncellenen: 0, kapatilan: 0, atlanan: [], koduDegisenler: [] } };
-      return Promise.resolve(cevap(k.govde, k.durum));
-    }
     if (yol === '/stok/harita-ozeti') return Promise.resolve(cevap(ek.haritaOzeti ?? HARITA_OZETI(0)));
     if (yol === '/atolye/salonlar/1/yerlesim-kaydet' && yontem === 'POST') {
-      const k = ek.kayit ?? { durum: 200, govde: { ...YERLESIM, salon: { ...YERLESIM.salon, surum: 4 }, uyarilar: [] } satisfies KayitCevabi };
+      const k = ek.kayit ?? { durum: 200, govde: { ...YERLESIM, salon: { ...YERLESIM.salon, surum: 4 }, uyarilar: [], koduDegisenler: [] } satisfies KayitCevabi };
       return Promise.resolve(cevap(k.govde, k.durum));
     }
     return Promise.resolve(cevap({ kod: 'BULUNAMADI', mesaj: 'yok' }, 404));
@@ -647,7 +644,7 @@ describe('fabrika haritası', () => {
     const dene = async (islemler: Kullanici['islemler']) => {
       const cagrilar = sunucuKur({ ...OKUYAN, islemler });
       const depoYazimi = {
-        rafKaydet: vi.fn(() => Promise.resolve({ ...YERLESIM, salon: { ...YERLESIM.salon, surum: 4 }, uyarilar: [] } satisfies KayitCevabi)),
+        rafKaydet: vi.fn(() => Promise.resolve({ ...YERLESIM, salon: { ...YERLESIM.salon, surum: 4 }, uyarilar: [], koduDegisenler: [] } satisfies KayitCevabi)),
         kalemYaz: vi.fn(), kalemSil: vi.fn(),
       };
       const { unmount } = goster(<DepoPaneli salonIdler={null} depoYazimi={depoYazimi} />);
@@ -770,8 +767,8 @@ describe('fabrika haritası', () => {
     expect(b?.yerlesim.istasyonYerleri.map((i) => [i.istasyonId, i.x, i.z, i.donus])).toEqual([[6, 12, 6, 270]]);
   });
 
-  // 2884: harita kaydından sonra stok tanımı olan kişide eşleme koşar; olmayan kişide koşmaz, eşlenmemiş yer bilgisi stok
-  // yetkilisine yönlendirir; stok okuyamayan kişiye stok isteği atılmaz.
+  // 2884, 4604: eşleme harita kaydıyla aynı işlemdedir; ekran eşleme isteği atmaz. Kayıttan sonra stok okuyana konum olmayan yer
+  // söylenir (depo olmayan bölüm); stok okuyamayan kişiye stok isteği atılmaz.
   async function fabrikayiKaydet() {
     goster(<AtolyeHaritasi />);
     fireEvent.click(await screen.findByRole('button', { name: 'Fabrika planını düzenle (bütün bölümler)' }));
@@ -782,36 +779,32 @@ describe('fabrika haritası', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Fabrika planını düzenle' })).toBeNull());
   }
   const yollar = (c: Cagri[]) => c.map((x) => `${x.yontem} ${x.yol}`);
+  const STOK_TANIMI = ['sayfa.stok', 'stok.konum-yaz', 'stok.raf-yaz', 'stok.harita-yaz', 'stok.malzeme-ayari'] as const;
 
-  it('stok tanımı olan kişi haritayı kaydedince eşleme kayıttan sonra koşar (2884)', async () => {
-    const cagrilar = sunucuKur({ ...YAZAN, islemler: [...YAZAN.islemler, 'sayfa.stok', 'stok.konum-yaz', 'stok.raf-yaz', 'stok.harita-yaz', 'stok.malzeme-ayari'] }, { bolumler: [YERLESIM, YERLESIM_B] });
+  it('4604: harita kaydından sonra eşleme isteği atılmaz; stok özeti okunur, konum olmayan yer yoksa ileti yok', async () => {
+    const cagrilar = sunucuKur({ ...YAZAN, islemler: [...YAZAN.islemler, ...STOK_TANIMI] }, { bolumler: [YERLESIM, YERLESIM_B] });
     await fabrikayiKaydet();
-    await waitFor(() => expect(yollar(cagrilar)).toContain('POST /stok/konumlar/haritadan-esle'));
-    const l = yollar(cagrilar);
-    expect(l.indexOf('POST /atolye/fabrika/kaydet')).toBeLessThan(l.indexOf('POST /stok/konumlar/haritadan-esle'));
     await waitFor(() => expect(yollar(cagrilar)).toContain('GET /stok/harita-ozeti'));
-    expect(screen.queryByText(/henüz stok konumu değil/)).toBeNull();
+    expect(yollar(cagrilar)).not.toContain('POST /stok/konumlar/haritadan-esle');
+    expect(screen.queryByText(/stok konumu değil/)).toBeNull();
   });
 
-  it('eşleme düşerse harita kaydı kalır, hata ve eşlenmemiş yer bilgisi görünür (2884)', async () => {
-    sunucuKur({ ...YAZAN, islemler: [...YAZAN.islemler, 'sayfa.stok', 'stok.konum-yaz', 'stok.raf-yaz', 'stok.harita-yaz', 'stok.malzeme-ayari'] }, {
-      bolumler: [YERLESIM, YERLESIM_B], esleme: { durum: 500, govde: { kod: 'SUNUCU', mesaj: 'hata' } }, haritaOzeti: HARITA_OZETI(2),
-    });
+  it('4604: kayıttan sonra konum olmayan yer kalırsa stok tanımı olana bölümü depo yapacağı yer söylenir', async () => {
+    sunucuKur({ ...YAZAN, islemler: [...YAZAN.islemler, ...STOK_TANIMI] }, { bolumler: [YERLESIM, YERLESIM_B], haritaOzeti: HARITA_OZETI(2) });
     await fabrikayiKaydet();
-    expect(await screen.findByText(/Stok konumları eşlenemedi/)).toBeTruthy();
-    expect(await screen.findByText('Stok: 2 yer henüz stok konumu değil. Stok > Ayarlar\'da "Haritadan eşle" ile güncelleyin.')).toBeTruthy();
+    expect(await screen.findByText('Stok: 2 yer stok konumu değil. Bölümü Sistem Ayarları > Modül ayarları > Stok\'ta depo yapın.')).toBeTruthy();
   });
 
-  // 3135 a: düzenleyici kayıttan sonra kapanır; kodu değişen konum listesi haritaya gelir ve pencere orada açılır.
+  // 3135 a: düzenleyici kayıttan sonra kapanır; kodu değişen konum listesi (kayıt cevabında) haritaya gelir ve pencere orada açılır.
   it('harita kaydından sonra kodu değişen konum varsa pencere açılır; Etiket Merkezi olmayan listeyi kopyalar (3135 a)', async () => {
     const yaz = vi.fn(() => Promise.resolve());
     vi.stubGlobal('isSecureContext', true);
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: yaz } });
-    sunucuKur({ ...YAZAN, islemler: [...YAZAN.islemler, 'sayfa.stok', 'stok.konum-yaz', 'stok.raf-yaz', 'stok.harita-yaz', 'stok.malzeme-ayari'] }, {
-      bolumler: [YERLESIM, YERLESIM_B], esleme: { durum: 200, govde: { eklenen: 0, guncellenen: 2, kapatilan: 0, atlanan: [], koduDegisenler: [
-        { konumId: 55, eskiKod: 'R1-02-3-1', yeniKod: 'R9-02-3-1', tur: 'raf_gozu', ad: null, bolmeNo: 2, katNo: 3, satirSayisi: 1 },
-        { konumId: 56, eskiKod: 'R1-02-3-2', yeniKod: 'R9-02-3-2', tur: 'raf_gozu', ad: null, bolmeNo: 2, katNo: 3, satirSayisi: 0 },
-      ] } },
+    sunucuKur({ ...YAZAN, islemler: [...YAZAN.islemler, ...STOK_TANIMI] }, {
+      bolumler: [YERLESIM, YERLESIM_B], koduDegisenler: [
+        { konumId: 55, eskiKod: 'R1-02-3-1', yeniKod: 'R9-02-3-1', satirSayisi: 1 },
+        { konumId: 56, eskiKod: 'R1-02-3-2', yeniKod: 'R9-02-3-2', satirSayisi: 0 },
+      ],
     });
     await fabrikayiKaydet();
     const p = await screen.findByRole('dialog', { name: 'Konum kodu değişti' });
@@ -824,25 +817,23 @@ describe('fabrika haritası', () => {
   });
 
   it('Etiket Merkezi olan kişi harita kaydından sonra kodu değişen konumları Etiket Merkezi\'nde açar (3135 a)', async () => {
-    sunucuKur({ ...YAZAN, islemler: [...YAZAN.islemler, 'sayfa.stok', 'stok.konum-yaz', 'stok.raf-yaz', 'stok.harita-yaz', 'stok.malzeme-ayari', 'sayfa.etiket-merkezi'] }, {
-      bolumler: [YERLESIM, YERLESIM_B], esleme: { durum: 200, govde: { eklenen: 0, guncellenen: 1, kapatilan: 0, atlanan: [], koduDegisenler: [
-        { konumId: 55, eskiKod: 'R1-02-3-1', yeniKod: 'R9-02-3-1', tur: 'raf_gozu', ad: null, bolmeNo: 2, katNo: 3, satirSayisi: 0 },
-      ] } },
+    sunucuKur({ ...YAZAN, islemler: [...YAZAN.islemler, ...STOK_TANIMI, 'sayfa.etiket-merkezi'] }, {
+      bolumler: [YERLESIM, YERLESIM_B], koduDegisenler: [{ konumId: 55, eskiKod: 'R1-02-3-1', yeniKod: 'R9-02-3-1', satirSayisi: 0 }],
     });
     await fabrikayiKaydet();
     const p = await screen.findByRole('dialog', { name: 'Konum kodu değişti' });
     expect(within(p).getByRole('link', { name: /Etiketleri bas/ }).getAttribute('href')).toBe('/etiket-merkezi?tur=konum&id=55');
   });
 
-  it('stok tanımı olmayan kişide eşleme koşmaz; eşlenmemiş yer stok yetkilisine yönlendirilir (2884)', async () => {
+  it('stok tanımı olmayan kişide konum olmayan yer stok yetkilisine yönlendirilir (2884)', async () => {
     const cagrilar = sunucuKur({ ...YAZAN, islemler: [...YAZAN.islemler, 'sayfa.stok'] }, { bolumler: [YERLESIM, YERLESIM_B], haritaOzeti: HARITA_OZETI(1) });
     await fabrikayiKaydet();
-    expect(await screen.findByText('Stok: 1 yer henüz stok konumu değil. Stok yetkilisi Stok > Ayarlar\'dan eşlemeli.')).toBeTruthy();
+    expect(await screen.findByText('Stok: 1 yer stok konumu değil. Stok yetkilisi bölümü Sistem Ayarları\'nda depo yapmalı.')).toBeTruthy();
     expect(yollar(cagrilar)).not.toContain('POST /stok/konumlar/haritadan-esle');
   });
 
-  it('bölüm yerleşimi kaydından sonra da eşleme koşar; stok tanımı yoksa koşmaz (2884)', async () => {
-    for (const [islemler, beklenen] of [[['sayfa.stok', 'stok.konum-yaz'], true], [['sayfa.stok', 'stok.malzeme-ayari'], false]] as const) {
+  it('4604: bölüm yerleşimi kaydı da eşleme isteği atmaz; stok tanımı olsun olmasın yalnız özet okunur', async () => {
+    for (const islemler of [['sayfa.stok', 'stok.konum-yaz'], ['sayfa.stok', 'stok.malzeme-ayari']] as const) {
       const cagrilar = sunucuKur({ ...YAZAN, islemler: [...YAZAN.islemler, ...islemler] });
       goster(<AtolyeHaritasi />);
       fireEvent.click(await screen.findByRole('button', { name: 'Bölümün yerleşimini düzenle' }));
@@ -852,9 +843,8 @@ describe('fabrika haritası', () => {
       fireEvent.click(within(duzen).getByRole('button', { name: 'Kaydet' }));
       await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Yerleşimi düzenle' })).toBeNull());
       await waitFor(() => expect(yollar(cagrilar)).toContain('GET /stok/harita-ozeti'));
-      const l = yollar(cagrilar);
-      if (beklenen) expect(l.indexOf('POST /atolye/salonlar/1/yerlesim-kaydet')).toBeLessThan(l.indexOf('POST /stok/konumlar/haritadan-esle'));
-      else expect(l).not.toContain('POST /stok/konumlar/haritadan-esle');
+      expect(yollar(cagrilar)).toContain('POST /atolye/salonlar/1/yerlesim-kaydet');
+      expect(yollar(cagrilar)).not.toContain('POST /stok/konumlar/haritadan-esle');
       cleanup();
     }
   });
@@ -867,11 +857,11 @@ describe('fabrika haritası', () => {
     expect(screen.queryByText(/stok konumu değil/)).toBeNull();
   });
 
-  it('2902: stok okuyana stok konumu olmayan yer sayısı (eşlenmemiş + deposuz bölüm) ve Stok > Ayarlar bağlantısı kalıcı görünür', async () => {
+  it('2902: stok okuyana stok konumu olmayan yer sayısı (eşlenmemiş + deposuz bölüm) ve Sistem Ayarları > Stok bağlantısı kalıcı görünür', async () => {
     sunucuKur({ ...OKUYAN, islemler: [...OKUYAN.islemler, 'sayfa.stok'] }, { bolumler: [YERLESIM, YERLESIM_B], haritaOzeti: { ...HARITA_OZETI(1), deposuzYer: 3 } });
     goster(<AtolyeHaritasi />);
     const satir = await screen.findByText(/4 yer stok konumu değil/);
-    expect(within(satir).getByRole('link', { name: 'Stok > Ayarlar' }).getAttribute('href')).toBe('/stok/ayarlar');
+    expect(within(satir).getByRole('link', { name: 'Sistem Ayarları > Stok' }).getAttribute('href')).toBe('/ayarlar?sekme=moduller&modul=stok');
   });
 
   it('2902: bütün yerler konumsa ya da stok okunmuyorsa bilgi satırı yok', async () => {

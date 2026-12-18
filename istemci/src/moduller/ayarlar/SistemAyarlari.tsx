@@ -367,9 +367,10 @@ function ModulAyarlari({ ekran }: { ekran: AyarEkrani }) {
   );
 }
 
-// Modül ekranları alt sekmelerle açılır: aynı anda yalnız seçilen modülün ekranı çizilir.
+// Modül ekranları alt sekmelerle açılır: aynı anda yalnız seçilen modülün ekranı çizilir. 4604: ?modul= bağlantıdan gelen modülü açar
+// ("Sistem Ayarları > Stok" bağlantısı Stok'a düşer).
 function ModulSekmeleri({ ekranlar }: { ekranlar: readonly AyarEkrani[] }) {
-  const [secili, setSecili] = useState<string | null>(null);
+  const [secili, setSecili] = useState<string | null>(useSearchParams()[0].get('modul'));
   const gecerli = ekranlar.find((e) => e.anahtar === secili) ?? ekranlar[0];
   if (!gecerli) return null;
   return (
