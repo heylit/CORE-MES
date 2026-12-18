@@ -861,7 +861,8 @@ export const logodanProjeAlmaCevabi = z.object({
 });
 export type LogodanProjeAlmaCevabi = z.output<typeof logodanProjeAlmaCevabi>;
 const logodanProjeAnahtari = { logoKayitNo: z.number().int().positive(), kod: z.string().trim().min(1).max(80) };
-export const logodanProjeAlGovdesi = z.object({ ...logodanProjeAnahtari, siparisId: z.number().int().positive().max(2147483647) });
+// 4612 D4: sipariş seçilmezse proje siparişsiz açılır.
+export const logodanProjeAlGovdesi = z.object({ ...logodanProjeAnahtari, siparisId: z.number().int().positive().max(2147483647).optional() });
 export type LogodanProjeAlGovdesi = z.input<typeof logodanProjeAlGovdesi>;
 export const logodanProjeBaglaGovdesi = z.object(logodanProjeAnahtari);
 export type LogodanProjeBaglaGovdesi = z.input<typeof logodanProjeBaglaGovdesi>;

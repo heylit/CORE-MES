@@ -263,19 +263,21 @@ export function logodanAlmaDegerlendir(s: SatisSiparisiIcerigi, b: AlmaBaglami, 
   return { kayit, govde, satirKayitNolari: alinan.map((x) => x.r.logoKayitNo), projeId, projeKodu };
 }
 
-// 4174 dilim 2 (karar a): Logo projesinin CORE'a alınabilirliği. PRJ-10 gereği proje siparişsiz açılmaz: bu Logo projesine ait ve CORE'a
-// Logo'dan alınmış onaylı bir sipariş gerekir. Aynı kodlu CORE projesi varsa açılmaz, yalnız bağlanır. Kod CORE biçimine çevrilir.
+// 4174 dilim 2 (karar a), 4612 D4: Logo projesinin CORE'a alınabilirliği. Proje siparişsiz de açılır (4612 a, PRJ-10 kalktı): firması Logo
+// carisinin CORE firması, yoksa CORE'a alınmış siparişinin firması; ikisi de yoksa alınmaz. Onaylı siparişi varsa o siparişle de açılabilir.
+// Aynı kodlu CORE projesi varsa açılmaz, yalnız bağlanır. Kod CORE biçimine çevrilir.
 export const projeKoduCoreBicimi = (kod: string): string => kod.trim().toLocaleUpperCase('tr').replaceAll('İ', 'I');
 export const LOGODAN_PROJE_ILETILERI = {
   kodUymaz: (kod: string) => `Logo proje kodu ${kod} CORE biçimine uymuyor (yalnız A-Z, rakam, nokta, alt çizgi ve tire; en çok 24).`,
   iptal: 'Proje Logo\'da iptal ya da pasif; alınmaz.',
-  siparisYok: 'Bu projenin CORE\'a alınmış siparişi yok. Önce Siparişler > Logo\'dan al ile siparişini alın; proje siparişle açılır.',
-  onayliYok: 'Bu projenin CORE\'daki siparişi henüz onaylı değil; sipariş onaylanınca proje açılır.',
+  firmaYok: 'Logo projesinin carisi CORE\'da yok ve CORE\'a alınmış siparişi de yok. Önce firmayı ya da siparişini CORE\'a alın.',
 };
 export interface ProjeAlmaBaglami {
   core: { projeId: number; ad: string | null } | null;
   ayniKodlu: { projeId: number; kod: string; ad: string } | null;
   siparisler: LogodanProjeKaydi['siparisler'];
+  // Logo carisinin CORE firması (yoksa null).
+  cariFirmaId: number | null;
 }
 export function logodanProjeDegerlendir(
   b: { logoKayitNo: number; kod: string; ad: string | null; cariKodu: string | null; iptal: boolean }, x: ProjeAlmaBaglami,
@@ -287,7 +289,6 @@ export function logodanProjeDegerlendir(
   const eksikler: string[] = [];
   if (b.iptal) eksikler.push(LOGODAN_PROJE_ILETILERI.iptal);
   if (!PROJE_KODU_BICIMI.test(kod)) eksikler.push(LOGODAN_PROJE_ILETILERI.kodUymaz(b.kod));
-  if (x.siparisler.length === 0) eksikler.push(LOGODAN_PROJE_ILETILERI.siparisYok);
-  else if (!x.siparisler.some((s) => s.onayli)) eksikler.push(LOGODAN_PROJE_ILETILERI.onayliYok);
+  if (x.siparisler.length === 0 && x.cariFirmaId === null) eksikler.push(LOGODAN_PROJE_ILETILERI.firmaYok);
   return { ...ortak, durum: eksikler.length === 0 ? 'alinabilir' : 'eksikli', core: null, bagla: null, eksikler };
 }

@@ -23,7 +23,7 @@ const SEKMELER: readonly { anahtar: Durum; baslik: string }[] = [
   { anahtar: 'core', baslik: 'CORE\'da' },
 ];
 const DURUM_ROZETI: Record<Durum, { ton: RozetTonu; metin: (k: LogodanProjeKaydi) => string }> = {
-  alinabilir: { ton: 'tamam', metin: (k) => `${String(k.siparisler.filter((s) => s.onayli).length)} onaylı sipariş` },
+  alinabilir: { ton: 'tamam', metin: (k) => { const n = k.siparisler.filter((s) => s.onayli).length; return n === 0 ? 'Siparişsiz alınır' : `${String(n)} onaylı sipariş`; } },
   bagla: { ton: 'bilgi', metin: () => 'Aynı kod CORE\'da' },
   eksikli: { ton: 'hata', metin: (k) => `${String(k.eksikler.length)} eksik` },
   core: { ton: 'pasif', metin: () => 'Bağlı' },
@@ -49,11 +49,12 @@ function useGonderim() {
 
 function Ayrinti({ k, sonuc, calisiyor, al, bagla }: {
   k: LogodanProjeKaydi; sonuc: { tur: 'tamam'; c: LogodanProjeCevabi } | { tur: 'hata'; ileti: string } | null; calisiyor: boolean;
-  al: (siparisId: number) => void; bagla: () => void;
+  al: (siparisId: number | undefined) => void; bagla: () => void;
 }) {
   const onaylilar = k.siparisler.filter((s) => s.onayli);
+  // 4612 D4: proje siparişsiz de açılır; 0 seçimi "siparişsiz"dır. Onaylı sipariş varsa ilki önerilir.
   const [secilen, secilenYaz] = useState<number | null>(null);
-  const siparis = onaylilar.find((s) => s.siparisId === secilen) ?? onaylilar[0] ?? null;
+  const siparis = secilen === 0 ? null : onaylilar.find((s) => s.siparisId === secilen) ?? onaylilar[0] ?? null;
   const r = DURUM_ROZETI[k.durum];
   return (
     <Kart baslik={`${k.kod} · ${k.ad}`} sag={<Rozet ton={r.ton}>{r.metin(k)}</Rozet>}>
@@ -62,7 +63,7 @@ function Ayrinti({ k, sonuc, calisiyor, al, bagla }: {
           <div className="tc-pla-ozellik"><dt>Logo proje kodu</dt><dd className="mono">{k.kod}</dd></div>
           <div className="tc-pla-ozellik"><dt>Logo proje adı</dt><dd>{k.ad}</dd></div>
           <div className="tc-pla-ozellik"><dt>Logo cari</dt><dd>{k.cariKodu ?? '—'}</dd></div>
-          {k.durum === 'alinabilir' && <div className="tc-pla-ozellik"><dt>Firma</dt><dd>Seçilen siparişten gelir</dd></div>}
+          {k.durum === 'alinabilir' && <div className="tc-pla-ozellik"><dt>Firma</dt><dd>{siparis === null ? 'Logo carisinden (yoksa siparişinden) gelir' : 'Seçilen siparişten gelir'}</dd></div>}
         </dl>
         {sonuc?.tur === 'tamam' && (
           <p className="tc-pla-bildirim tc-pla-bildirim-tamam" role="status">
@@ -98,6 +99,13 @@ function Ayrinti({ k, sonuc, calisiyor, al, bagla }: {
           <>
             <fieldset className="tc-pla-secim">
               <legend>Proje hangi siparişle açılsın?</legend>
+              <label className="tc-pla-secenek">
+                <input
+                  type="radio" name={`siparis-${String(k.logoKayitNo)}`} value={0} disabled={calisiyor}
+                  checked={siparis === null} onChange={() => secilenYaz(0)}
+                />
+                <span className="tc-pla-firma">Siparişsiz</span>
+              </label>
               {k.siparisler.map((s) => (
                 <label key={s.siparisId} className="tc-pla-secenek">
                   <input
@@ -111,8 +119,8 @@ function Ayrinti({ k, sonuc, calisiyor, al, bagla }: {
               ))}
             </fieldset>
             <div className="tc-pla-cubuk">
-              <span className="tc-pla-soluk">Proje Logo kod ve adıyla açılır; firma ve bitiş siparişten gelir.</span>
-              <Dugme tur="birincil" simge="download" disabled={siparis === null} yukleniyor={calisiyor} onClick={() => { if (siparis !== null) al(siparis.siparisId); }}>
+              <span className="tc-pla-soluk">Proje Logo kod ve adıyla açılır; siparişle açılırsa firma ve bitiş siparişten gelir.</span>
+              <Dugme tur="birincil" simge="download" yukleniyor={calisiyor} onClick={() => { al(siparis?.siparisId); }}>
                 Projeyi aç ve bağla
               </Dugme>
             </div>
@@ -190,13 +198,14 @@ export function ProjeAlmaPaneli({ aranan, secili }: { aranan: string; secili?: n
         if (sonuc?.kayit === k.logoKayitNo && sonuc.tur === 'tamam') return <Rozet ton="tamam">Alındı</Rozet>;
         if (k.durum === 'bagla') return <span onClick={(o) => o.stopPropagation()}><Dugme simge="check" disabled={calisiyor} onClick={() => { secilenYaz(k.logoKayitNo); void calistir(k, '/logo/proje-alma/bagla', { logoKayitNo: k.logoKayitNo, kod: k.kod }); }}>Bağla</Dugme></span>;
         if (k.durum !== 'alinabilir') return null;
-        // Tek onaylı siparişte doğrudan alınır; birden çoksa sipariş seçimi ayrıntıda.
+        // Onaylı siparişi yoksa siparişsiz, tek onaylı siparişte o siparişle doğrudan alınır; birden çoksa sipariş seçimi ayrıntıda.
         return (
           <span onClick={(o) => o.stopPropagation()}>
             <Dugme simge="download" disabled={calisiyor} onClick={() => {
               secilenYaz(k.logoKayitNo);
               const tek = onaylilar.length === 1 ? onaylilar[0] : undefined;
-              if (tek !== undefined) void calistir(k, '/logo/proje-alma/al', { logoKayitNo: k.logoKayitNo, kod: k.kod, siparisId: tek.siparisId });
+              if (onaylilar.length === 0) void calistir(k, '/logo/proje-alma/al', { logoKayitNo: k.logoKayitNo, kod: k.kod });
+              else if (tek !== undefined) void calistir(k, '/logo/proje-alma/al', { logoKayitNo: k.logoKayitNo, kod: k.kod, siparisId: tek.siparisId });
             }}>{onaylilar.length > 1 ? 'Al…' : 'Al'}</Dugme>
           </span>
         );
@@ -208,7 +217,7 @@ export function ProjeAlmaPaneli({ aranan, secili }: { aranan: string; secili?: n
   return (
     <section className="tc-pla tc-pla-pencerede">
         <div className="tc-pla-yigin">
-          <p className="tc-pla-ipucu">Proje, Logo'dan alınmış onaylı siparişiyle açılır; birden çok sipariş varsa seçim aşağıda. CORE'da aynı kodlu proje varsa yalnız bağlanır.</p>
+          <p className="tc-pla-ipucu">Proje Logo kod ve adıyla açılır: siparişsiz ya da Logo'dan alınmış onaylı siparişiyle; birden çok sipariş varsa seçim aşağıda. CORE'da aynı kodlu proje varsa yalnız bağlanır.</p>
           {sorgu.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Logo\'da aranamadı.')} yenile={() => { void sorgu.refetch(); }} />}
           {veri !== undefined && veri.durum !== 'tamam' && <p className="tc-pla-hata" role="alert">{veri.ileti}</p>}
           {veri?.durum === 'tamam' && (
@@ -240,7 +249,7 @@ export function ProjeAlmaPaneli({ aranan, secili }: { aranan: string; secili?: n
           k={acik}
           calisiyor={calisiyor}
           sonuc={sonuc?.kayit === acik.logoKayitNo ? sonuc : null}
-          al={(siparisId) => { void calistir(acik, '/logo/proje-alma/al', { logoKayitNo: acik.logoKayitNo, kod: acik.kod, siparisId }); }}
+          al={(siparisId) => { void calistir(acik, '/logo/proje-alma/al', { logoKayitNo: acik.logoKayitNo, kod: acik.kod, ...(siparisId === undefined ? {} : { siparisId }) }); }}
           bagla={() => { void calistir(acik, '/logo/proje-alma/bagla', { logoKayitNo: acik.logoKayitNo, kod: acik.kod }); }}
         />
         </div>

@@ -51,6 +51,31 @@ describe('4291 Projeler: Logo\'da ara penceresinde al', () => {
     expect(screen.getByRole('link', { name: 'Projeyi aç' }).getAttribute('href')).toBe('/projeler/57');
   });
 
+  it('4612 D4: onaylı siparişi olmayan Logo projesi siparişsiz alınır; ayrıntıda "Siparişsiz" seçilince istek siparişsiz gider', async () => {
+    const siparissiz: LogodanProjeAlmaCevabi = {
+      durum: 'tamam', ileti: null,
+      kayitlar: [
+        K({ logoKayitNo: 5, kod: 'ORN.PRJ35', siparisler: [{ siparisId: 150, no: 'SS-2026-150', firmaAd: 'ORN Makine', onayli: false }] }),
+        K({ logoKayitNo: 6, kod: 'ORN.PRJ36', siparisler: [{ siparisId: 160, no: 'SS-2026-160', firmaAd: 'ORN Makine', onayli: true }] }),
+      ],
+    };
+    vi.spyOn(api, 'get').mockImplementation(async () => siparissiz as never);
+    const post = vi.spyOn(api, 'post').mockImplementation(async () => ({ projeId: 58, kod: 'ORN.PRJ35' }) as never);
+    ciz(['projeler.oku', 'projeler.yaz']);
+    await screen.findByRole('tab', { name: /Alınabilir/ });
+    expect(within(satiri('ORN.PRJ35')).getByText('Siparişsiz alınır')).toBeTruthy();
+    fireEvent.click(within(satiri('ORN.PRJ35')).getByRole('button', { name: 'Al' }));
+    await screen.findByText(/CORE'da açık ve Logo kaydına bağlı/);
+    fireEvent.click(screen.getByText('ORN.PRJ36', { selector: 'td, td *' }));
+    fireEvent.click(await screen.findByRole('radio', { name: /Siparişsiz/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Projeyi aç ve bağla' }));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+    expect(post.mock.calls.map((c) => [c[0], c[1]])).toEqual([
+      ['/logo/proje-alma/al', { logoKayitNo: 5, kod: 'ORN.PRJ35' }],
+      ['/logo/proje-alma/al', { logoKayitNo: 6, kod: 'ORN.PRJ36' }],
+    ]);
+  });
+
   it('aynı kod CORE\'daysa satırdaki Bağla bağlar', async () => {
     vi.spyOn(api, 'get').mockImplementation(async () => ARAMA as never);
     const post = vi.spyOn(api, 'post').mockImplementation(async () => ({ projeId: 41, kod: 'ORN.PRJ24' }) as never);
