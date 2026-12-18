@@ -69,6 +69,7 @@ export async function gunlukListesi(db: Db, o: { akis?: string; yalnizHata?: 'ev
   return { satirlar: satirlar.slice(0, GUNLUK_SAYFA_BOYU).map(gunlukSatiri), dahaVar: satirlar.length > GUNLUK_SAYFA_BOYU };
 }
 
+const AYNA_AKISI = 'is-emri-aynasi';
 const KAPALI = 'SmartES bağlantısı kapalı; önce bağlantıyı açın.';
 const TANIMSIZ = 'SmartES servis adresi sunucuda tanımlı değil; kurulum/smartes.md.';
 
@@ -80,6 +81,19 @@ export async function simdiOku(db: Db, anahtar: string, istemci: SmartesIstemcis
   if (a.acikAyari !== null && (await ayarOku(db, a.acikAyari)) !== true) throw cakisma(`${a.ad} okuması kapalı; önce açın.`);
   simdiOkuIste(a.isler);
   return { sonuc: 'tamam', ileti: `${a.ad} bir dakika içinde okunacak.` };
+}
+
+// 4599: aynada eski kuralla okunmuş satırlar (ör. stokta "kod - açıklama") yalnız tam okumada yeniden çözülür. Tam okuma baştan başlar,
+// iş "Şimdi oku" gibi bir dakika içinde döner; SmartES'e yalnız okuma gider, göç ya da elle veri yazımı yoktur.
+export async function aynayiBastanOku(db: Db, istemci: SmartesIstemcisi | null = ortamIstemcisi): Promise<EntegrasyonKomutCevabi> {
+  const a = yonetimAkisi(AYNA_AKISI);
+  if (a === undefined) throw gecersiz('İş emri aynası akışı tanımlı değil.');
+  if ((await sistemAyariOku(db, 'smartes.baglanti')) !== true) throw cakisma(KAPALI);
+  if (istemci === null) throw cakisma(TANIMSIZ);
+  if (a.acikAyari !== null && (await ayarOku(db, a.acikAyari)) !== true) throw cakisma(`${a.ad} kapalı; önce açın.`);
+  await s.aynaTamOkumayiSifirla(db);
+  simdiOkuIste(a.isler);
+  return { sonuc: 'tamam', ileti: `${a.ad} baştan okunacak: ilk tur bir dakika içinde başlar, bütün geçmiş birkaç turda yeniden okunur.` };
 }
 
 // Bağlantı testi: servis tanımı (WSDL) okunur, yalnız GET; hiçbir metot çağrılmaz. Bağlantı kapalıyken 409.

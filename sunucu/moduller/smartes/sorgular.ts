@@ -1563,6 +1563,14 @@ export async function aynaOkumaYaz(db: Db, d: Omit<AynaOkumaDurumu, 'acilisAni'>
   );
 }
 
+// 4599: "Aynayı baştan oku": süren ya da son tam okuma unutulur; sıradaki tur bugünden geriye tam okumaya başlar (pencere ve açılış anı kalır).
+export async function aynaTamOkumayiSifirla(db: Db): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO smartes_is_emri_okuma (tek, tam_imlec, tam_baslangic, bos_sayfa, son_tam) VALUES (true, NULL, NULL, 0, NULL)
+     ON CONFLICT (tek) DO UPDATE SET tam_imlec = NULL, tam_baslangic = NULL, bos_sayfa = 0, son_tam = NULL`,
+  );
+}
+
 export async function aynaHatasiYaz(db: Db, hata: string): Promise<void> {
   await db.sorgu(
     `INSERT INTO smartes_is_emri_okuma (tek, son_hata) VALUES (true, $1) ON CONFLICT (tek) DO UPDATE SET son_hata = EXCLUDED.son_hata`, [hata]);

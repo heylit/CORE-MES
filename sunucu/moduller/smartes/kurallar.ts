@@ -641,6 +641,8 @@ export const STOK_LISTESI_METODU = 'StocksList';
 export type SmartesStoklari = ReadonlyMap<number, string>;
 // Boş StockNo süzgeçsizdir (WorkordersList'in boş süzgeçleri gibi).
 export const STOK_LISTESI_PARAMETRELERI: Parametreler = [['StockNo', '']];
+// 4599: canlıda boş StockNo ile liste boş geldi (VARSAYIM: servis boş değeri süzgeç sayıyor). Boş gelirse parametresiz bir kez daha okunur.
+export const STOK_LISTESI_YEDEK_PARAMETRELERI: Parametreler = [];
 
 export function stokListesiOku(satirlar: readonly TabloSatiri[]): Map<number, string> | null {
   const m = new Map<number, string>();
@@ -652,12 +654,42 @@ export function stokListesiOku(satirlar: readonly TabloSatiri[]): Map<number, st
   return satirlar.length > 0 && m.size === 0 ? null : m;
 }
 
+// 4599: STOCK_ID listede yoksa tek parçalı STOCK_INFORMATION (" - " yok) kodun kendisidir; "kod - açıklama" yine çözülmez.
 export function satirStokKodu(s: TabloSatiri, stoklar: SmartesStoklari): string | null {
   const kendi = metin(s, ['STOCK_NO'])?.trim();
   if (kendi !== undefined && kendi !== '') return kendi;
   const id = sayi(s, ['STOCK_ID']);
-  return id === null ? null : (stoklar.get(id) ?? null);
+  const listede = id === null ? undefined : stoklar.get(id);
+  if (listede !== undefined) return listede;
+  const bilgi = metin(s, ['STOCK_INFORMATION'])?.trim();
+  return bilgi !== undefined && bilgi !== '' && !bilgi.includes(' - ') ? bilgi : null;
 }
+
+// 4599: stok listesi boş geldiği hâlde satırlar STOCK_ID taşıyorsa bu "çözülemedi" değil okuma hatasıdır: ayna yazılırsa bütün satırlar
+// stoksuz kalırdı. Tur durur, aynadaki önceki değer korunur.
+export function stokListesiEksigi(stoklar: SmartesStoklari, satirlar: readonly TabloSatiri[]): string | null {
+  if (stoklar.size > 0) return null;
+  const n = satirlar.filter((x) => (sayi(x, ['STOCK_ID']) ?? 0) > 0).length;
+  return n === 0 ? null
+    : `${STOK_LISTESI_METODU} boş geldi, ama ${String(n)} iş emri STOCK_ID taşıyor; stok kodu çözülemez, ayna yazılmadı (önceki değerler korunur). Hazırlık kontrolündeki stok listesi adımına bakın.`;
+}
+
+// 4599: Hazırlık'ta stok listesi adımı. Gönderilen parametre, dönen satır sayısı ve ilk satırın alan adları gösterilir; liste boşsa
+// ya da kod alanları bulunamazsa sonuç hatadır (ayna stok kodunu çözemez).
+export const STOK_LISTESI_ADIMI_ADI = 'Stok listesi (StocksList)';
+export type StokListesiDenemesi = { ad: string } & ({ satir: number; alanlar: readonly string[]; cozulen: number } | { hata: string });
+export function stokListesiAdimi(servisAdlari: readonly string[] | null, denemeler: readonly StokListesiDenemesi[]): { sonuc: 'tamam' | 'hata'; ileti: string } {
+  const satirlar = [`Servisteki parametreler: ${servisAdlari === null ? 'bilinmiyor' : servisAdlari.length === 0 ? 'yok' : servisAdlari.join(', ')}.`];
+  for (const d of denemeler) {
+    satirlar.push('hata' in d ? `${d.ad}: okunamadı (${d.hata}).`
+      : `${d.ad}: ${String(d.satir)} satır, ${String(d.cozulen)} stok kodu çözüldü${d.alanlar.length === 0 ? '' : `; ilk satırın alanları: ${d.alanlar.join(', ')}`}.`);
+  }
+  const iyi = denemeler.some((d) => !('hata' in d) && d.cozulen > 0);
+  if (!iyi) satirlar.push('Stok kodu çözülemiyor: SmartES iş emirleri stoksuz kalır, ayna turu durur.');
+  return { sonuc: iyi ? 'tamam' : 'hata', ileti: satirlar.join('\n') };
+}
+export const stokListesiDenemeAdi = (p: Parametreler): string =>
+  (p.length === 0 ? 'Parametresiz' : p.map(([a, d]) => `${a}=${d === '' ? '(boş)' : d}`).join(', '));
 
 // 4584 md4: satırın projesi PROJECT_ID ile ProjectList'ten (belge md. 79: ID, CODE) çözülür; PROJECT_INFORMATION metni kod sayılmaz.
 // Liste yalnız projeli satır görülünce okunur. Okunamazsa proje "bilinmiyor"dur: aynadaki önceki değer korunur, ayna durmaz.

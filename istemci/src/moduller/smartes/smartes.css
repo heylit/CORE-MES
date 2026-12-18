@@ -2,6 +2,8 @@
 .tc-smartes-ozet { display: flex; flex-wrap: wrap; gap: var(--b-3); margin: 0; }
 .tc-smartes-aciklama { margin: 0; color: var(--muted); font-size: var(--yazi-s); overflow-wrap: anywhere; }
 .tc-smartes-baslik { margin: var(--b-3) 0 0; font-size: var(--yazi-m); font-weight: 700; }
+/* 4599: tek eylem düğmesi listenin altında, solda. */
+.tc-smartes-eylem { display: flex; flex-wrap: wrap; gap: var(--b-3); }
 .tc-smartes-liste {
   display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
   gap: var(--b-3) var(--b-5); margin: 0;
