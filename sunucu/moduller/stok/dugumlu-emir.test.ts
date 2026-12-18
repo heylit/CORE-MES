@@ -21,6 +21,7 @@ import {
 import * as sorgular from './sorgular.ts';
 import { testAcilisKontrolModeli } from '../uretim-emirleri/disari.ts';
 import { hareketYaz } from './sorgular.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 4298: bu dosya geçiş öncesi (eski kontrol modelli) emrin davranışını sınar; yeni emir 'rota' açılır.
 testAcilisKontrolModeli('eski');
@@ -154,6 +155,7 @@ describe('stok: çok katmanlı emir (gerçek PostgreSQL)', () => {
     }
     for (const rol of ['depo', 'operator', 'planlama_proje']) await kisiEkle(rol, rol);
     adimCiktisiCozucusuKaydet(async () => null);
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { adimStatusuCozucusuKaydet(async () => null); await ortam?.kaldir(); });
 

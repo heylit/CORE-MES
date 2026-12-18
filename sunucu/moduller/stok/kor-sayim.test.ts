@@ -13,6 +13,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import * as sorgular from './sorgular.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 interface Cevap<T = unknown> { durum: number; govde: T }
@@ -80,6 +81,7 @@ describe('stok kör sayım ve sayım farkı onayı (gerçek PostgreSQL)', () => 
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     kisiler.set('yonetici', await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA })));
     for (const [ad, rol] of [['depo', 'depo'], ['mudur', 'mudur'], ['mudur2', 'mudur'], ['operator', 'operator']] as const) await kisiEkle(ad, rol);
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { await ortam?.kaldir(); });
 

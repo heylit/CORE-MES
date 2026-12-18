@@ -9,7 +9,7 @@ import { numaraAl } from '../../ayarlar/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeAdlari, malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { adimliEmirAyrintisi, emirNolari } from '../../uretim-emirleri/disari.ts';
-import { binde, bindenMetin, etiketPayiDagit, ilkGirisBirlesik, kalanAmbalajAdedi, partiEtiketi, stoklanirMi } from '../kurallar.ts';
+import { MAL_KABUL_ALANI_YOK, binde, bindenMetin, etiketPayiDagit, ilkGirisBirlesik, kalanAmbalajAdedi, partiEtiketi, stoklanirMi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { BakiyeHam, BelgeTablosu, HareketHam, HareketYeni } from '../sorgular.ts';
 
@@ -118,10 +118,23 @@ export async function aktifKonum(db: Db, id: number, alan: string) {
   if (!k.aktif) throw gecersiz('Konum pasif; stok yazılamaz.');
   return k;
 }
-export async function varsayilanKonum(db: Db, kod: 'KABUL' | 'URETIM'): Promise<number> {
+export async function varsayilanKonum(db: Db, kod: 'URETIM'): Promise<number> {
   const k = await sorgular.konumKoduyla(db, kod);
   if (!k) throw new Error(`Sabit konum yok: ${kod}`);
   return k.id;
+}
+// 4604 D4 (kart S3 a): mal kabulün hedefi Fabrika Haritası'ndaki mal kabul alanıdır; alan yoksa mal kabul durur.
+export async function malKabulAlani(db: Db): Promise<number> {
+  const id = await sorgular.haritaKabulKonumu(db);
+  if (id === null) throw gecersiz(MAL_KABUL_ALANI_YOK);
+  return id;
+}
+// Mal kabul dışındaki akışlar (sepetin kaynaksız satırı, fason GKK kabulü, karantinadan bırakma) durmaz: haritadaki alan yoksa haritasız
+// KABUL'e yazar (Konumlar'da "Haritada yok" görünür, iz hareketin hedefidir); o da kapalıysa durur.
+export async function kabulKonumu(db: Db): Promise<number> {
+  const id = await sorgular.ilkKabulKonumu(db);
+  if (id === null) throw gecersiz(MAL_KABUL_ALANI_YOK);
+  return id;
 }
 
 interface BakiyeDegisimi {

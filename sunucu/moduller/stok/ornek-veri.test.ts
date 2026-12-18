@@ -7,7 +7,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { kisiNoKullaniciAdindan } from '../kisiler/disari.ts';
 import * as servis from './servis.ts';
 
-const ZINCIR = ['istasyonlar', 'kisiler', 'malzemeler', 'stok'];
+const ZINCIR = ['atolye', 'istasyonlar', 'kisiler', 'malzemeler', 'stok'];
 
 describe('stok örnek verisi (gerçek PostgreSQL)', { timeout: 120_000 }, () => {
   let ortam: TestVeritabani | undefined;

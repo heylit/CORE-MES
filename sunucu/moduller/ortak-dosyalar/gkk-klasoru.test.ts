@@ -17,6 +17,7 @@ import { gkkOrtakDosyayaYaz } from '../kalite-merkezi/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { gkkUreticiKaydet } from './disari.ts';
 import { GKK_DUZEYLERI, KAYIT_ILETILERI } from './kurallar.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -104,6 +105,7 @@ describe('4589 GKK formu Ortak Dosyalar klasörü (gerçek PostgreSQL)', () => {
     await kisi('planlama', 'planlama_proje');
     await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('GKK-KLS-', 0) ON CONFLICT (onek) DO NOTHING");
     await ortam.sahip.sorgu("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, 'KRN-KLS', 'karantina' FROM stok_depo WHERE kod = 'ANA' AND NOT EXISTS (SELECT 1 FROM stok_konum WHERE kod = 'KRN-KLS')");
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { gkkUreticiKaydet(null); await app?.close(); await ortam?.kaldir(); });
 

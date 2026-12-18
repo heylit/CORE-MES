@@ -18,6 +18,7 @@ import { emirBaslat, emirBitir, emirSayim, kararliSayimiSonuclandir, testAcilisK
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet, cikisYap, geriAl, tersCevir, uretimGirisi } from './servis.ts';
 import { DOGRUDAN_SEVK_EKSIK, DOGRUDAN_SEVK_GERI_ALMA, DOGRUDAN_SEVK_GKK, DOGRUDAN_SEVK_HEDEF_YOK } from './kurallar.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 interface Cevap<T = unknown> { durum: number; govde: T }
@@ -150,6 +151,7 @@ describe('stok fason dönüşü yeni kontrol modelinde (4298 D4b; gerçek Postgr
       [JSON.stringify({ id: 'sf-dnm-1', com: { ad: 'Deneme mamul' } }), yoneticiId],
     ))!.no;
     await ortam.sahip.sorgu("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, 'KRN-FRG', 'karantina' FROM stok_depo WHERE kod = 'ANA' AND NOT EXISTS (SELECT 1 FROM stok_konum WHERE tur = 'karantina')");
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { await ortam?.kaldir(); });
 

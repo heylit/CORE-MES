@@ -14,6 +14,7 @@ import { kablola } from '../../kablolama.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { logoyaGidecekSiparisler, siparisSatirlari } from './disari.ts';
 import * as s from './sorgular.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 3437-3b-3a: alternatifle verilen sipariş satırının okuyucuları (devir OKUYUCULAR.md). Stok, fiyat, Logo, kart kopyası ve analiz alınan
 // (alternatif) kartı okur; yolda istenen (ana) kartta kalır. Sipariş kilidi bu dilimde kapalı olduğu için satır SQL ile kurulur. Veriler uydurmadır.
@@ -65,6 +66,7 @@ describe('3437-3b-3a: alternatif kartla sipariş satırının okuyucuları (ger�
     assert.equal(g.statusCode, 200);
     cerez = String(g.headers['set-cookie']).split(';')[0] ?? '';
     await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('HM-AOK-', 100) ON CONFLICT (onek) DO NOTHING");
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
 

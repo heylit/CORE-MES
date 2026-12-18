@@ -22,6 +22,7 @@ import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { urunSevkiYansit } from './disari.ts';
 import { binde } from './kurallar.ts';
 import { bakiyeDegistir } from './servis/ortak.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 interface Cevap<T = unknown> { durum: number; govde: T }
@@ -169,6 +170,7 @@ describe('stok ürün sevki (gerçek PostgreSQL)', () => {
        VALUES ('us-dnm-1', 'mamul', 'US-DNM-', 1, 'aktif', $1, $2, $2) RETURNING no`,
       [JSON.stringify({ id: 'us-dnm-1', com: { ad: 'Deneme mamul' } }), yoneticiId],
     ))!.no;
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { await ortam?.kaldir(); });
 

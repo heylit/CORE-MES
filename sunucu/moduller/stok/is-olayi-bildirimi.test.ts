@@ -12,6 +12,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 3596: mal kabul yapıldı satın almaya, GKK bekliyor kaliteye; ikisi de varsayılan kapalı. GKK görevi giriş kontrolü verilince ya da
 // mal kabul düzeltilince kapanır. Veriler uydurmadır.
@@ -86,6 +87,7 @@ describe('stok: gerçekleşen iş olayları bildirimi (gerçek PostgreSQL)', () 
       cerezler.set(rol, String(g.headers['set-cookie']).split(';')[0] ?? '');
     }
     await ortam.sahip.sorgu("INSERT INTO stok_konum (depo_id, kod, tur) SELECT depo_id, 'IOB-KRN', 'karantina' FROM stok_konum WHERE kod = 'KABUL'");
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { await ortam?.kaldir(); });
 

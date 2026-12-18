@@ -14,6 +14,7 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { teslimEtiketleri } from './disari.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 4404 D5 (Risk k3, k5): terminalde iş malzeme etiketiyle (TS) başlatılınca sunucu etiketi başlatılan emrin refakat kartına çevirir.
 // Etiket alınmış, bu istasyona gelmiş ve bu ya da yakın emrin olmalı; dönen kart her zaman başlatılan emrin kartıdır. Veriler ORN-/Deneme.
@@ -132,6 +133,7 @@ describe('4404 malzeme etiketiyle iş başlatma (gerçek PostgreSQL)', () => {
       for (const i of islemler) await ortam.vt.sorgu('INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, $2) ON CONFLICT DO NOTHING', [r!.id, i]);
     }
     for (const [ad, rol] of [['depo', 'depo'], ['operator', 'operator'], ['operator_kisitli', 'operator'], ['planlama_proje', 'planlama_proje']] as const) await kisiEkle(ad, rol);
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { await ortam?.kaldir(); });
 

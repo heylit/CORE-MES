@@ -16,6 +16,7 @@ import { kablola } from '../../kablolama.ts';
 import { emirTedarikDurumlari } from './disari.ts';
 import { ILETILER, alternatifSiparisReddi } from './kurallar.ts';
 import * as s from './sorgular.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -134,6 +135,7 @@ describe('3437-3b-3b: alternatifli sipariş emrin bileşenini ikame eder (gerçe
       payTuru: 'mm', payDeger: 5, payEnAzMm: null, kapali: null, gerekce: null,
     });
     assert.equal(kural.statusCode, 200, kural.body);
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
 

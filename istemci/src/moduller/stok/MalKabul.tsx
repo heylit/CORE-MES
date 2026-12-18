@@ -5,7 +5,7 @@ import type {
   AcikSiparisSatiri, AcikSiparisSatirlariCevabi, AmbalajTuru, AraCevabi, DepoSevkSatiri, EmirTamamlamaCevabi, FasonIsleriCevabi, GozOnerisiCevabi, KonumAyrintiCevabi, KonumlarCevabi, MalKabulCevabi, MalKabulGovdesi, MalKabullerCevabi, MalKabulOzeti, MalzemeAyrintiCevabi, MalzemeTuru,
 } from '#paylasilan/sozlesme/stok.ts';
 import {
-  AcilirBolum, Dugme, DurumKutusu, FormBolumu, FormHucre, FormIzgara, Girdi, IsaretKutusu, Kart, OnayPenceresi, Rozet, SabitEylem, Secim, Sekmeler, Simge, Tablo, useTelefon, ZorunluNotu, type Sutun,
+  AcilirBolum, Bant, Dugme, DurumKutusu, FormBolumu, FormHucre, FormIzgara, Girdi, IsaretKutusu, Kart, OnayPenceresi, Rozet, SabitEylem, Secim, Sekmeler, Simge, Tablo, useTelefon, ZorunluNotu, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { rotaKontrollu } from '#paylasilan/fason-kontrol.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
@@ -466,7 +466,7 @@ function SatirGirdisi({ s, no, konumlar, degistir, sil, belgeTuru, hataVar = fal
           onChange={(e) => degistir({ miktar: e.target.value, elleMiktar: true, ...(s.siparisDonusumu && ikinciBirim(s.siparisDonusumu) !== null ? { siparisMiktari: '' } : {}) })}
           {...(s.ambalajTur !== '' ? { ipucu: 'Ambalajdan hesaplanır; değiştirilebilir.' } : {})} />
         <div className="tc-stok-mk-konum">
-          <Secim etiket="Konum" value={s.konumId} onChange={(e) => degistir({ konumId: e.target.value })} secenekler={konumlar} bosSecenek="Mal kabul alanı (KABUL)" />
+          <Secim etiket="Konum" value={s.konumId} onChange={(e) => degistir({ konumId: e.target.value })} secenekler={konumlar} bosSecenek="Mal kabul alanı" />
           {oneri.data && (oneri.data.oneri ? (
             <span className="tc-stok-mk-oneri">Öneri: <strong className="tc-stok-mono">{oneri.data.oneri.kod}</strong>
               {s.konumId !== String(oneri.data.oneri.konumId) && <button type="button" className="tc-stok-bag" onClick={() => degistir({ konumId: String(oneri.data!.oneri!.konumId) })}>Uygula</button>}</span>
@@ -706,6 +706,20 @@ function SiparisSatiriDoldur({ id, doldur }: { id: number; doldur: (x: AcikSipar
   return <p className="tc-stok-tam tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">Sipariş satırı açık siparişlerde yok: kabul edilmiş ya da kapanmış olabilir.</p>;
 }
 
+// 4604 D4 (kart S3 a): mal kabul yalnız Fabrika Haritası'ndaki mal kabul alanına yazılır; alan yoksa sunucu kabulü durdurur. Depocu
+// formu doldurmadan önce görür; haritayı düzenleyebilen kişiye harita bağlantısı da çıkar.
+export const MAL_KABUL_ALANI_YOK = 'Mal kabul alanı tanımlanmamış; Fabrika Haritası\'nda mal kabul alanı çizin.';
+function MalKabulAlaniUyarisi() {
+  const haritaYazar = useIslem('atolye.salon-yaz');
+  const k = useQuery({ queryKey: anahtarlar.liste('kabul-konumlari', {}), queryFn: () => api.get<KonumlarCevabi>('/stok/konumlar?tur=kabul&sayfaBoyu=200') });
+  if (!k.data || k.data.satirlar.some((x) => x.aktif && x.yer !== null)) return null;
+  return (
+    <Bant ton="uyari" rol="alert" eylem={haritaYazar ? <Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal" to="/atolye"><Simge ad="grid" />Fabrika Haritası</Link> : undefined}>
+      {MAL_KABUL_ALANI_YOK}
+    </Bant>
+  );
+}
+
 export function MalKabul({ gomulu = false, siparisSatirId }: { gomulu?: boolean; siparisSatirId?: number } = {}) {
   const yazabilir = useIslem('stok.giris');
   const [tur, setTur] = useState<(typeof ELLE_MAL_KABUL_TURLERI)[number]>('satin_alma');
@@ -786,6 +800,7 @@ export function MalKabul({ gomulu = false, siparisSatirId }: { gomulu?: boolean;
       {sekme === 'bekleyen' && <SiparisBagiBekleyenler />}
       {sekme === 'kabul' && (
         <Kart baslik="Yeni mal kabul" sag={<ZorunluNotu />}>
+          <MalKabulAlaniUyarisi />
           {taslak.kutu}
           <BekleyenIrsaliyeler eklenenler={eklenenBekleyenler} kilitli={komut.isPending} ekle={(k: BekleyenIrsaliye) => {
             setIrsaliyeSayfalari((l) => [...l, bekleyenSayfasi(bekleyenDosyasi(k), k.id)]);

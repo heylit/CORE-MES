@@ -14,6 +14,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { cikisOnerisi, sktGecmisMi, sktGirisEngeli } from './kurallar.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 2099: lotun son kullanma tarihi (2099-2 c ayrı tablo, 2099-3 b kart işareti, 2099-4 a FEFO, 2099-5 a müdür onayı) ve tür listeleri (2099-6 a).
 const s = (bakiyeId: number, ilkGiris: string, sonKullanma: string | null, miktar = '5') => ({
@@ -105,6 +106,7 @@ describe('stok SKT ve tür listeleri (gerçek PostgreSQL)', () => {
       for (const i of islemler) await ortam.vt.sorgu('INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, $2) ON CONFLICT DO NOTHING', [r!.id, i]);
     }
     for (const rol of ['depo', 'mudur']) await kisiEkle(rol, rol);
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { await ortam?.kaldir(); });
 

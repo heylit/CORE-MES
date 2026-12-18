@@ -13,6 +13,7 @@ import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { cncTakimCikisi } from '../stok/disari.ts';
 import { canliPlanOkuyucusu } from './disari.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -100,6 +101,7 @@ describe('takimhane (gerçek PostgreSQL)', () => {
     const im = (await ortam.sahip.tek<{ id: number }>("INSERT INTO is_merkezi (kod, ad) VALUES ('TKM-IM', 'Deneme merkezi') RETURNING id"))!.id;
     istasyonId = (await ortam.sahip.tek<{ id: number }>("INSERT INTO istasyon (kod, ad, is_merkezi_id, aktif) VALUES ('TKM-IST', 'Deneme tezgâhı', $1, true) RETURNING id", [im]))!.id;
     await ortam.sahip.sorgu("INSERT INTO stok_konum (depo_id, kod, tur, ad, istasyon_id) VALUES ($1, 'IST-TKM', 'istasyon', 'Deneme tezgâhı', $2)", [depo, istasyonId]);
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
 

@@ -11,6 +11,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 3332-2 a: mal kabul stoka stok biriminde (adet) girer, siparişe sipariş biriminde (kg) teslim yazar. Karşılık kartın dönüşümündendir;
 // tartılan miktar yazıldıysa o kullanılır; dönüşüm yoksa sipariş birimindeki miktar istenir, uydurulmaz. Düzeltme ikisini ters çevirir.
@@ -72,6 +73,7 @@ describe('stok mal kabulde teslim sipariş biriminde (gerçek PostgreSQL)', () =
     cerez = String(g.headers['set-cookie']).split(';')[0] ?? '';
     // Hammadde giriş kalite kontrolüyle karantinaya girer; stok toplamı konumdan bağımsızdır.
     await ortam.sahip.sorgu("INSERT INTO stok_konum (depo_id, kod, tur) SELECT depo_id, 'TSB-KRN', 'karantina' FROM stok_konum WHERE kod = 'KABUL'");
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { await ortam?.kaldir(); });
 

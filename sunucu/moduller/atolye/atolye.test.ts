@@ -23,6 +23,9 @@ import { depoMalzemeCozucusu, gozBul, istasyonYerleri, makineModelTuruCozucusu, 
 import { uclar } from './uclar.ts';
 
 const PAROLA = 'dogru-parola-1';
+// 4604 D4: harita kaydında stok, mal kabul alanı yoksa "Mal kabul alanı" uyarısı ekler; bu, veritabanında başka testin kabul alanı
+// çizip çizmediğine (test sırasına) bağlıdır ve atölye kuralı değildir. Atölye uyarıları onsuz karşılaştırılır.
+const atolyeUyarilari = <T extends { kural: string }>(u: readonly T[]): T[] => u.filter((x) => x.kural !== 'Mal kabul alanı');
 
 interface Cevap<T = unknown> { durum: number; govde: T }
 interface HataGovdesi { kod: string; mesaj: string; ayrinti?: unknown }
@@ -424,7 +427,7 @@ describe('atolye (gerçek PostgreSQL)', () => {
     assert.equal(y.raflar[0]?.genislik, '8.10');
     assert.equal(y.alanlar.find((a) => a.tur === 'oda')?.kapi?.kenar, 'on');
     assert.equal(y.duvarlar[0]?.cam, true);
-    assert.deepEqual(y.uyarilar.map((u) => u.kural), []);
+    assert.deepEqual(atolyeUyarilari(y.uyarilar).map((u) => u.kural), []);
     const gozler = await oku<GozlerCevabi>(`/atolye/raflar/${y.raflar[0]?.id ?? 0}/gozler`);
     assert.equal(gozler.govde.toplam, 24);
     assert.equal(gozler.govde.satirlar[0]?.adres, 'R9-01-1-1');
@@ -468,7 +471,7 @@ describe('atolye (gerçek PostgreSQL)', () => {
       ],
     }));
     assert.equal(ust.durum, 200, JSON.stringify(ust.govde));
-    assert.deepEqual(ust.govde.uyarilar.map((u) => u.kural), ['ATL-45']);
+    assert.deepEqual(atolyeUyarilari(ust.govde.uyarilar).map((u) => u.kural), ['ATL-45']);
   });
 
   test('ATL-06 salonun dışına taşan öğe reddedilir; veritabanı da (işlem sonunda) reddeder', async () => {
@@ -1173,7 +1176,7 @@ describe('atolye (gerçek PostgreSQL)', () => {
     assert.equal(ilk.durum, 200, JSON.stringify(ilk.govde));
     assert.deepEqual(ilk.govde.isMerkeziYerleri?.map((y) => [y.isMerkeziId, y.kod, Number(y.genislik)]), [[im.id, im.kod, 16]]);
     assert.deepEqual(ilk.govde.istasyonAlanlari?.map((y) => [y.istasyonId, y.yon, Number(y.x)]), [[ist.id, 'giris', 2]]);
-    assert.deepEqual(ilk.govde.uyarilar, []);
+    assert.deepEqual(atolyeUyarilari(ilk.govde.uyarilar), []);
     // Gönderilmeyen alanlar kalır (Stok Merkezi raf kaydı ve eski istemci).
     const korunan = await kaydet(s.id, bosYerlesim({ ...s, surum: ilk.govde.salon.surum }, { istasyonYerleri: [istasyonYeri] }));
     assert.equal(korunan.durum, 200, JSON.stringify(korunan.govde));
@@ -1232,7 +1235,7 @@ describe('atolye (gerçek PostgreSQL)', () => {
     assert.deepEqual(sonra.find((x) => x.salon.id === s.id)?.isMerkeziYerleri, []);
     assert.deepEqual(sonra.find((x) => x.salon.id === s2.id)?.isMerkeziYerleri?.map((y) => y.isMerkeziId), [im.id]);
     // İstasyon artık iş merkezi alanının bölümünde değil: uyarıdır, kaydı durdurmaz (ATL-45).
-    assert.deepEqual(tasi.govde.uyarilar.map((u) => [u.kural, u.ogeler]), [['ATL-45', [`salon:${s.id}/istasyon:${ist.id}`]]]);
+    assert.deepEqual(atolyeUyarilari(tasi.govde.uyarilar).map((u) => [u.kural, u.ogeler]), [['ATL-45', [`salon:${s.id}/istasyon:${ist.id}`]]]);
     // Veritabanı da korur: salon dışı alan ve geçersiz yön.
     await assert.rejects(
       vt().sorgu('INSERT INTO atolye_istasyon_alani (istasyon_id, yon, salon_id, x, z, genislik, derinlik) VALUES ($1, $2, $3, 500, 5, 2, 2)', [ist.id, 'cikis', s.id]),

@@ -14,6 +14,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { kapanisIzlenebilirlikDurumu, kapanisStokDurumu } from './disari.ts';
 import { kapanisFasonu, kapanisIzlenebilirligi, kapanisStoguIslendi } from './kurallar.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // Onaylı kapanışın stok maddeleri (1074 a): izlenebilirlik (refakat kartında lot ve sertifika no) ve stoğa işlendi.
 test('izlenebilirlik kuralı: her kartta lot ve sertifika no dolu tamam; lot bekleyen ya da sertifikasız kart eksik; kartsız emir ihtiyaca göre', () => {
@@ -148,6 +149,7 @@ describe('stok: kapanış maddeleri (gerçek PostgreSQL)', () => {
         ...(firePayiYuzde === undefined ? {} : { firePayiYuzde }),
       }],
     }))).uretimEmriId;
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { await ortam?.kaldir(); });
 

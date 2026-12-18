@@ -15,6 +15,7 @@ import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { adimKalanIhtiyaci, baslatmaEksikleri, havuzAkisi, havuzGeriPayi, havuzPayi, tasinanMahsubu } from './kurallar.ts';
 import { adimStatusuCozucusuKaydet, hurdaSayimiYansit, istasyonKonumuBul, uretimSayimiYansit } from './servis.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 2522 a: elle sarf edilen taşınan statü zincirinin dışında kalır.
 // B-2501-3 (2493-10): adım başlarken açılan depo isteği emrin kalan ihtiyacıdır: kopyanın fire payı eklenir, emre verilmiş sarf düşülür.
@@ -185,6 +186,7 @@ describe('stok: adım başı depo isteğinin miktarı (gerçek PostgreSQL)', () 
       for (const i of islemler) await ortam.vt.sorgu('INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, $2) ON CONFLICT DO NOTHING', [r!.id, i]);
     }
     for (const rol of ['depo', 'operator', 'planlama_proje']) await kisiEkle(rol);
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { adimStatusuCozucusuKaydet(async () => null); await ortam?.kaldir(); });
 

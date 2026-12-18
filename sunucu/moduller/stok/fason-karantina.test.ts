@@ -18,6 +18,7 @@ import { emirBaslat, emirBitir, emirSayim, fasonDonusuKaydet, fasonGkkKarariniIs
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { uretimGirisi } from './servis.ts';
 import { DOGRUDAN_SEVK_GKK } from './kurallar.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 interface Cevap<T = unknown> { durum: number; govde: T }
@@ -145,6 +146,7 @@ describe('stok fason dönüşü karantina modelinde (4477 D2c; gerçek PostgreSQ
       [JSON.stringify({ id: 'sk-dnm-1', com: { ad: 'Deneme mamul' } }), yoneticiId],
     ))!.no;
     await ortam.sahip.sorgu("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, 'KRN-FKR', 'karantina' FROM stok_depo WHERE kod = 'ANA' AND NOT EXISTS (SELECT 1 FROM stok_konum WHERE tur = 'karantina')");
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { await ortam?.kaldir(); });
 

@@ -3,7 +3,7 @@
 export {
   type DepoSatiri, type KonumSatiri, type RafSatiri, type BakiyeHam, type HareketHam, type PartiHam, type MalKabulHam, depolar, depoKimligi, depoVarMi,
   konumBul, konumKoduyla, type KonumSuzgeci, KONUM_SIRALAMASI, konumSay, konumlar, konumAc, konumGuncelle, konumPasifYap, konumSayildi, haritaDepolari,
-  depoAktifligi, depoAmbari, depoAmbariYaz, ambariDegisecekBakiye, depoAmbarFisiSayisi, haritaDeposuAc, haritaKonumlari, zeminKonumlari, kareKonumlari, kareKonumuBul, kareKonumuAc, kareKonumuAktif, kareMerkeziYaz, haritaBagSayilari, haritasizKonumlar, gozStoklari,
+  depoAktifligi, depoAmbari, depoAmbariYaz, ambariDegisecekBakiye, depoAmbarFisiSayisi, haritaDeposuAc, haritaKonumlari, kabulAlaninaBagla, kabulBaginiCoz, zeminKonumlari, kareKonumlari, kareKonumuBul, kareKonumuAc, kareKonumuAktif, kareMerkeziYaz, haritaBagSayilari, haritasizKonumlar, gozStoklari,
   tumKonumKodlari, konumKodTekliginiErtele, haritaKonumuYenidenBagla, rafKodGecisiVarMi, rafKodGecisiYaz, rafKodGecisi, rafKodGecisiDegisenleri, rafKodGecisiBasildi, type RafKodGecisiSatiri, haritaKonumuAc, haritaKonumuGuncelle, haritaKonumuTuru, haritaKonumlariniKapat, type KonumKodu, kodDurumlari, konumVarMi, rafBul,
   type RafSuzgeci, RAF_SIRALAMASI, rafSay, raflar, type RafAlanlari, rafAc, rafGuncelle, rafPasifYap, rafVarMi, gozKodlariniYenile, gozleriYaz,
   fazlaGozleriKapat, rafGozleriniKapat, type GozHam, rafinGozleri, type KonumMalzemesiHam, type KonumMalzemesiSuzgeci,
@@ -44,7 +44,7 @@ export {
 } from './sorgular/toplama/sorgular.ts';
 export {
   istasyonKonumlari, istasyonKonumu, konumaSonGirisler, istasyonKonumuAc, teslimUclari, turdekiAktifKonumlar, istekStoklari, type TeslimHam, teslimAc, teslimBul, teslimKaynaktan, teslimNoyla, sonrakiTeslim, emrinTeslimZinciri,
-  adiGecenKonumlar, teslimDepoKonumlari, ilkKabulKonumu, ilkKarantinaKonumu, suresiDolanTeslimler, teslimAraAlanlari, konumdakiPartiler,
+  adiGecenKonumlar, teslimDepoKonumlari, haritaKabulKonumu, ilkKabulKonumu, ilkKarantinaKonumu, suresiDolanTeslimler, teslimAraAlanlari, konumdakiPartiler,
   konumdakiPartiMiktarlari, teslimVarMi, yoldakiGelenler, okutarakAlinanlar, itirazYaz, iadeBagla, gonderdiklerim, type SonIslemHam, sonIslemlerim, teslimKapat, teslimeNotYaz, yoldaAyrilan,
   konumdakiYoldaAyrilanlar, konumlardakiYoldaAyrilanlar, baskaSepetlerdekiler, rafKoduyla, teslimGeriAlindi, yoldakiTeslimSayisi, type YerlesimHam, yerlesim,
   depoBul, depoAdiYaz, yerlesimGuncelle, yerlesimVarMi, rafYeriYaz, type YerlesimRafHam, yerlesimRaflari, gozleriYenidenNumarala, kodDenetiminiErtele,

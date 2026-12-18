@@ -17,6 +17,7 @@ import { adimNeredenYerleri, adimRotaYerleri, adimYerOzetleri } from './disari.t
 import { adimStatusuCozucusuKaydet, hurdaSayimiYansit, uretimGirdiUyarisi, uretimSayimiYansit } from './servis.ts';
 import { BASKA_YERE_AKIS_DEGIL, BASKA_YERE_KAPALI, istasyonKonumuBul } from './servis/teslim.ts';
 import * as sorgular from './sorgular.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 4248 G5 D4 (Risk a, c, d', i): üretim akışından adım çıktısını bırakınca teslim. D5 (STK-UA6, Risk b', g): sonraki adım parçayı
 // istasyondan sonra akıştan bırakıldığı ara alandan düşer. Parça ve emir sunucuda denetlenir, rota hedefi
@@ -92,6 +93,7 @@ describe('stok: üretim akışından teslim (4248 G5, gerçek PostgreSQL)', () =
     await ortam.vt.sorgu("INSERT INTO rol_islemi (rol_id, islem) SELECT id, 'stok.istek' FROM rol WHERE kod = 'operator' ON CONFLICT DO NOTHING");
     await ortam.sahip.sorgu("DELETE FROM rol_islemi WHERE islem = 'stok.istek' AND rol_id = (SELECT id FROM rol WHERE kod = 'sevkiyat')");
     for (const rol of ['depo', 'operator', 'sevkiyat']) await kisiEkle(rol, rol);
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { adimStatusuCozucusuKaydet(async () => null); await ortam?.kaldir(); });
 

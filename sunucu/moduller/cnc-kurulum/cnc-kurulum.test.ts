@@ -11,6 +11,7 @@ import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { DURUM_ANAHTARI, cncKurulumDurumu, isEmriHazirlikDurumlari, isEmriHazirlikDurumu, takimOmruDurumlari, takimSayimiYansit } from './disari.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 const SECIM = 'cnc-kurulum-motoru.secim';
@@ -82,6 +83,7 @@ describe('cnc-kurulum kayıt deposu (gerçek PostgreSQL)', () => {
     ({ cerez: sayfali } = await islemliKisi('sayfali', ['sayfa.cnc-kurulum']));
     ({ cerez: yetkisiz } = await islemliKisi('yetkisiz', ['sayfa.ayarlar']));
     ({ cerez: onaylayan, id: onaylayanId } = await islemliKisi('onaylayan', ['sayfa.cnc-kurulum', 'cnc-kurulum.oku', 'cnc-kurulum.hazirlik-onayla']));
+    await malKabulAlaniCiz(ortam.vt);
   });
 
   after(async () => { await ortam?.kaldir(); });

@@ -88,6 +88,9 @@ export function uretimGirisiKesirEngeli(miktar: string, tamSayili: boolean): str
 // STK-9 a: sayim vadesi stoklu her konumu kapsar (zemin, karantina, kabul...). Fason firmadaki ve yoldaki mal atolyede fiziksel
 // olarak sayilamaz; vadeye girmez.
 export const SAYIM_DISI_KONUMLAR = ['fason', 'yolda'] as const satisfies readonly KonumTuru[];
+// 4604 D4 (kart S3 a): mal kabul yalnız Fabrika Haritası'ndaki mal kabul alanına yazılır; alan yoksa durur (lot kimliksiz yerde kalmasın).
+export const MAL_KABUL_ALANI_YOK = 'Mal kabul alanı tanımlanmamış; Fabrika Haritası\'nda mal kabul alanı çizin.';
+export const HARITADA_KABUL_YOK_UYARISI = 'Fabrika Haritası\'nda mal kabul alanı yok; mal kabul duracak.';
 export const MAL_KABUL_DISI_KONUMLAR = ['uretim_cikisi', 'hurda', 'yolda', 'sevkiyat'] as const satisfies readonly KonumTuru[];
 export function malKabulKonumuEngeli(tur: KonumTuru): string | null {
   return (MAL_KABUL_DISI_KONUMLAR as readonly string[]).includes(tur) ? 'Mal kabul bu konuma yazılmaz; üretim çıkışı, hurda, yolda ve sevkiyat konumları kendi akışlarıyla dolar.' : null;
@@ -685,6 +688,10 @@ export interface HaritaPlani {
   // adresleri ve pasif rafta stoğu olduğu için açık kalan konumların kodu.
   koduGecemeyen: string[];
   pasifStoklu: string[];
+  // 4604 D4: sabit KABUL konumu bağsız kabul alanına bağlanır (depoId null: stoklu, deposu değişmez); bağlı olduğu alan artık kabul
+  // alanı değilse bağı önce çözülür (o alan kendi konumunu alır, alan başına tek konum), gerekirse sonra yeni alana bağlanır.
+  kabulBagla: { id: number; alanId: number; depoId: number | null } | null;
+  kabulCoz: number | null;
 }
 export const haritaAlaniMi = (tur: string): tur is HaritaAlanTuru => (HARITA_ALAN_TURLERI as readonly string[]).includes(tur);
 
@@ -699,7 +706,7 @@ export function depoKoduOner(salonKodu: string, kullanilan: ReadonlySet<string>)
 }
 
 export function haritaPlani(g: { gozler: readonly HaritaGozu[]; alanlar: readonly HaritaAlani[]; depolar: readonly HaritaDeposu[]; konumlar: readonly HaritaKonumu[]; kodlar: ReadonlySet<string> }): HaritaPlani {
-  const plan: HaritaPlani = { ekle: [], guncelle: [], turDegisimi: [], kapat: [], yenidenBagla: [], atlanan: [], koduGecemeyen: [], pasifStoklu: [] };
+  const plan: HaritaPlani = { ekle: [], guncelle: [], turDegisimi: [], kapat: [], yenidenBagla: [], atlanan: [], koduGecemeyen: [], pasifStoklu: [], kabulBagla: null, kabulCoz: null };
   const kodlar = new Set(g.kodlar);
   const bolumDeposu = new Map(g.depolar.flatMap((d) => (d.salonId !== null && d.aktif ? [[d.salonId, d.id] as const] : [])));
   const depolu = new Set(bolumDeposu.keys());
@@ -752,8 +759,32 @@ export function haritaPlani(g: { gozler: readonly HaritaGozu[]; alanlar: readonl
     plan.ekle.push({ depoId: bolumDeposu.get(z.salonId)!, salonId: z.salonId, kod: z.adres, tur: 'raf_gozu', bolme: z.bolme, kat: z.kat, ad: null, gozId: z.id, alanId: null, aktif: z.rafAktif });
   }
 
+  // 4604 D4 (kart S3 a): mal kabul alanı haritadaki kabul alanıdır. Sabit KABUL konumu (aynı kimlik, aynı etiket, içindeki lotlar)
+  // konumu olmayan en eski kabul alanına bağlanır; o alana ALAN-n açılmaz. Stoklu KABUL'ün deposu bağlanırken değişmez (etkin Logo
+  // ambarı aynı kalsın), boşalınca alan kuralıyla bölüm deposuna geçer. Kabul alanlarının hepsinin konumu varsa KABUL bağsız kalır,
+  // boşsa kapanır; hiç kabul alanı yoksa açık kalır (mal kabul durur, yedek akışlar onu kullanır).
+  const kabul = g.konumlar.find((k) => k.kod === 'KABUL' && k.tur === 'kabul') ?? null;
+  let kabulAlani: number | null = null;
+  if (kabul) {
+    const kabulAlanlari = g.alanlar.filter((a) => a.tur === 'kabul' && bolumDeposu.has(a.salonId)).sort((x, y) => x.id - y.id);
+    const bagliAlan = kabul.alanId === null ? undefined : g.alanlar.find((a) => a.id === kabul.alanId);
+    const bagGecerli = bagliAlan !== undefined && kabulAlanlari.includes(bagliAlan);
+    if (bagliAlan !== undefined && !bagGecerli) plan.kabulCoz = kabul.id;
+    if (kabul.alanId === null || plan.kabulCoz !== null) {
+      const bos = kabulAlanlari.find((a) => !alanKonumu.has(a.id));
+      if (bos && (kabul.aktif || kabul.satirSayisi === 0)) {
+        kabulAlani = bos.id;
+        plan.kabulBagla = { id: kabul.id, alanId: bos.id, depoId: kabul.satirSayisi > 0 ? null : bolumDeposu.get(bos.salonId)! };
+      } else if (kabul.aktif && kabul.satirSayisi === 0 && kabulAlanlari.some((a) => { const k = alanKonumu.get(a.id); return k !== undefined && k !== kabul && (k.tur === 'kabul' || k.satirSayisi === 0); })) {
+        plan.kapat.push(kabul.id);
+      }
+    }
+  }
+
   for (const a of g.alanlar) {
-    const k = alanKonumu.get(a.id);
+    if (a.id === kabulAlani) continue;
+    const bulunan = alanKonumu.get(a.id);
+    const k = bulunan === kabul && plan.kabulCoz !== null ? undefined : bulunan;
     const depoId = !haritaAlaniMi(a.tur) ? null : bolumDeposu.get(a.salonId) ?? (FABRIKA_GENELI.has(a.tur) ? anaDepo : null);
     if (depoId === null || !haritaAlaniMi(a.tur)) { if (k) kapanacak.add(k); continue; }
     if (k) {
@@ -773,7 +804,7 @@ export function haritaPlani(g: { gozler: readonly HaritaGozu[]; alanlar: readonl
   }
 
   // Haritadan açılmış, gözü silinmiş konum ya da depo olmayan bölümdeki konum: stoğu yoksa kapanır, varsa kalır ve bildirilir.
-  for (const k of g.konumlar) if (k.rafId === null && k.gozId === null && k.alanId === null) kapanacak.add(k);
+  for (const k of g.konumlar) if (k !== kabul && k.rafId === null && k.gozId === null && k.alanId === null) kapanacak.add(k);
   for (const k of kapanacak) {
     if (!k.aktif) continue;
     if (k.satirSayisi > 0) plan.atlanan.push(k.kod);
@@ -1520,11 +1551,11 @@ export const SIPARIS_BAGI_HIZMET_DEGIL = 'Fason dönüşü yalnız hizmet sipari
 export const SIPARIS_BAGI_FIRMA_FARKLI = 'Sipariş satırı fason işinin firmasına ait değil.';
 export const FASON_DONUS_KARANTINA = 'Fason dönüşü karantina konumuna girer; GKK kararından sonra çıkar.';
 export const FASON_ISI_SIPARISTEN_FARKLI = 'Bu hizmet sipariş satırı başka bir fason işine bağlı; dönüş kendi işiyle yazılır.';
-export const KARANTINA_KONUMU_YOK = 'Karantina konumu yok; fason dönüşü için Depo haritasına karantina alanı ekleyin.';
+export const KARANTINA_KONUMU_YOK = 'Karantina alanı tanımlanmamış; fason dönüşü için Fabrika Haritası\'nda karantina alanı çizin.';
 export const fasonDonusKonumuEngeli = (tur: KonumTuru): string | null => (tur === 'karantina' ? null : FASON_DONUS_KARANTINA);
 // 1246 (1247 d, 1251): kartı GKK isteyen satın alma lotu karantinaya karar bekliyor girer; konum seçilirse karantina türündedir.
 export const GKK_GIRIS_KARANTINA = 'Giriş kalite kontrolü isteyen kart karantina konumuna girer; kalite kararından sonra çıkar.';
-export const GKK_KARANTINA_KONUMU_YOK = 'Karantina konumu yok; giriş kalite kontrolü için Depo haritasına karantina alanı ekleyin.';
+export const GKK_KARANTINA_KONUMU_YOK = 'Karantina alanı tanımlanmamış; giriş kalite kontrolü için Fabrika Haritası\'nda karantina alanı çizin.';
 export const gkkGirisKonumuEngeli = (tur: KonumTuru): string | null => (tur === 'karantina' ? null : GKK_GIRIS_KARANTINA);
 // 2884: aktif karantina konumu yoksa neden haritadan söylenir; ilk ileti ne yapılacağını söyler. Haritada karantina alanı yoksa bugünkü
 // ileti kalır. Alanı olan pasif konum eşlemede yeniden açılır (haritaPlani), bu yüzden "eşlenmemiş" sayılır. Karantina fabrika geneli
@@ -1545,9 +1576,10 @@ export function karantinaYokIletisi(neden: KarantinaEksigi, amac: 'fason' | 'gkk
   const icin = amac === 'fason' ? 'fason dönüşü' : 'giriş kalite kontrolü';
   switch (neden) {
     case 'haritada_yok': return amac === 'fason' ? KARANTINA_KONUMU_YOK : GKK_KARANTINA_KONUMU_YOK;
-    case 'eslenmemis': return `Karantina alanı haritada var ama stok konumu değil; ${icin} için Sistem Ayarları > Stok'ta "Eksik konumları tamamla"ya basın.`;
-    case 'deposuz': return `Karantina alanı haritada var ama bölümü stok deposu değil ve ANA depo yok; ${icin} için Sistem Ayarları > Stok'ta bölümü depo yapın.`;
-    case 'stoklu_tur': return `Karantina alanının stok konumunda başka türde stok var; tür stok taşınmadan değişmez. ${icin} için stoğu taşıyın, sonra Sistem Ayarları > Stok'ta "Eksik konumları tamamla"ya basın.`;
+    // 4604 D4: eşleme harita kaydında ve geçiş işinde kendiliğinden koşar; kişiye söylenecek tek adım haritayı kaydetmektir.
+    case 'eslenmemis':
+    case 'deposuz': return `Karantina alanı haritada var ama stok konumu henüz açılmadı; ${icin} için Fabrika Haritası'nı bir kez kaydedin.`;
+    case 'stoklu_tur': return `Karantina alanının stok konumunda başka türde stok var; tür stok taşınmadan değişmez. ${icin} için stoğu taşıyın, sonra Fabrika Haritası'nı kaydedin.`;
   }
 }
 // 1246 (VARSAYIM): kalite kararı verilmiş GKK satırının stoğu karantinadan çıkmış ya da red olmuştur; ters hareket onu geri alamaz.

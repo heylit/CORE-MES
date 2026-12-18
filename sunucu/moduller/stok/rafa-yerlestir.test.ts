@@ -14,6 +14,7 @@ import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { RAFA_HEDEF_GECERSIZ, RAFA_KABULDE_DEGIL, RAFA_KALITE_BEKLIYOR } from './kurallar.ts';
 import * as servis from './servis.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 4592 D6 (kart a, madde 5): kabul alanındaki kullanılabilir lot Depo işleri'nde lot başına "Rafa yerleştir" satırıdır; komut kalite durumunu
 // korur, bakiyeyi aşmaz ve eksiye düşmez (eşzamanlı iki depocu dahil, Risk 1-2). Veriler uydurmadır (ORN-).
@@ -72,6 +73,7 @@ describe('stok rafa yerleştir (gerçek PostgreSQL)', { timeout: 120_000 }, () =
        VALUES ('orn-ry-1', 'hammadde', 'ORN-RY-', 1, 'aktif', $1, $2, $2) RETURNING no`, [JSON.stringify({ id: 'orn-ry-1', com: { ad: 'ORN Çubuk', birim: 'kg' } }), yoneticiId]))!.no;
     zemin = (await ortam.vt.tx((db) => servis.konumAc(db, { tur: 'depo_zemini', kod: 'ORN-ZEMIN' }))).konum.id;
     ikinciKabul = (await ortam.vt.tx((db) => servis.konumAc(db, { tur: 'kabul', kod: 'ORN-KABUL2' }))).konum.id;
+    await malKabulAlaniCiz(ortam.vt);
     const mk = await istek('yonetici', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: kart, miktar: '10' }] });
     assert.equal(mk.durum, 200, JSON.stringify(mk.govde));
     // Kısmi kabul: 3 şartlı, 2 karar bekliyor, 5 serbest (aynı lot, aynı kabul alanı).

@@ -66,9 +66,11 @@ ornekGirdiGetiriciKaydet(async (db, g) => {
 
 export const ornekVeri = ornekVeriTanimi({
   modul: 'stok',
-  gerekir: ['istasyonlar', 'kisiler', 'malzemeler'],
+  // 4604 D4: mal kabul Fabrika Haritası'ndaki mal kabul alanına yazılır; örnek haritanın kabul alanı önce çizilir.
+  gerekir: ['atolye', 'istasyonlar', 'kisiler', 'malzemeler'],
   yukluMu: async (db) => (await sorgular.tumKonumKodlari(db)).includes(ZEMIN_1),
   yukle: async (db) => {
+    await servis.haritadanEsle(db);
     const depocu = await kullanici(db, DEPOCU);
     const isteyen1 = await kullanici(db, ISTEYEN_1);
     const isteyen2 = await kullanici(db, ISTEYEN_2);

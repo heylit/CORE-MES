@@ -15,6 +15,7 @@ import { kmGirisBekleyenCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { malKabulCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { GIRIS_KARNE_ANAHTARI } from './kurallar.ts';
@@ -113,6 +114,7 @@ describe('Kalite Merkezi karne geri doldurma göçü (gerçek PostgreSQL)', () =
     if ((await ortam.sahip.tek("SELECT 1 FROM stok_konum WHERE tur = 'karantina' AND aktif")) === null) {
       await ortam.sahip.sorgu("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, 'KRN-KGD', 'karantina' FROM stok_depo WHERE kod = 'ANA'");
     }
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => {
     await app?.close();

@@ -77,7 +77,7 @@ describe('stok depo işleri satırları (gerçek PostgreSQL, örnek veri)', { ti
 
   before(async () => {
     ortam = await testVeritabaniKur('stok_depo_isleri_ornek');
-    const liste = (await modulOrnekVerileriniKesfet()).filter((t) => ['istasyonlar', 'kisiler', 'malzemeler', 'stok'].includes(t.modul));
+    const liste = (await modulOrnekVerileriniKesfet()).filter((t) => ['atolye', 'istasyonlar', 'kisiler', 'malzemeler', 'stok'].includes(t.modul));
     assert.equal((await ornekVeriYukle(ortam.vt, liste, { ortam: 'gelistirme', parolaUret: () => 'ornek-parola-1', bildir: () => undefined })).durum, 'yuklendi');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'ornek.depo', parola: 'ornek-parola-1' } });

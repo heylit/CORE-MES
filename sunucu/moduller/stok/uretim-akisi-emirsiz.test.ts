@@ -18,6 +18,7 @@ import { KAPANIS_KILITLI, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { partiKaliteDurumuYap } from './disari.ts';
 import { AKIS_DUZELT_GERI_ALINDI, AKIS_DUZELT_GERI_ALMA, AKIS_DUZELT_KALITE, AKIS_DUZELT_MAL_KABUL } from './kurallar.ts';
 import { stokAkisKayitlari } from './uretim-akisi.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 4500 D2: emre bağlı olmayan üretim yeri (istasyon, ara alan, üretim çıkışı) hareketi, teslimi ve istasyona açılan isteği üretim
 // akışında; depo içi taşıma ve depoya açılan istek gelmez. Emirsiz satır yalnız stok okuyabilene (U4). Satır düzeltme bilgisini taşır.
@@ -99,6 +100,7 @@ describe('stok: üretim akışında emirsiz üretim yeri satırları (4500 D2, g
       "INSERT INTO stok_konum (depo_id, kod, tur, ad) SELECT depo_id, 'ORN-ZEMIN-E', 'depo_zemini', 'ORN zemin' FROM stok_konum WHERE id = $1 RETURNING id", [konum.kabul]))!.id;
     konum.ara = (await ortam.sahip.tek<{ id: number }>(
       "INSERT INTO stok_konum (depo_id, kod, tur, ad) SELECT depo_id, 'ORN-ARA-E', 'ara_alan', 'ORN ara alan' FROM stok_konum WHERE id = $1 RETURNING id", [konum.kabul]))!.id;
+    await malKabulAlaniCiz(ortam.vt);
     const kabul = await istek('yonetici', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: malzeme, miktar: '100' }] });
     assert.equal(kabul.durum, 200, JSON.stringify(kabul.govde));
   });
