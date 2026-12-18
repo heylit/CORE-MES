@@ -214,7 +214,8 @@ describe('plan düzenleyici etkileşimi (2122)', () => {
     expect(await within(panel).findByText('Saydamlık %40')).toBeTruthy();
     fireEvent.change(within(panel).getByRole('slider'), { target: { value: '55' } });
     expect(within(panel).getByText('Saydamlık %55')).toBeTruthy();
-    await waitFor(() => expect(cagrilar.some((c) => c.yol === '/atolye/kroki-ayari/degistir')).toBe(true));
+    // Kaydetme 600 ms bekleyişten sonra gider; yüklü CI'da varsayılan 1 sn yetmeyebilir.
+    await waitFor(() => expect(cagrilar.some((c) => c.yol === '/atolye/kroki-ayari/degistir')).toBe(true), { timeout: 3000 });
     expect(cagrilar.filter((c) => c.yol === '/atolye/kroki-ayari/degistir').map((c) => c.govde)).toEqual([{ saydamlik: 55, beklenen: 40 }]);
   });
 
