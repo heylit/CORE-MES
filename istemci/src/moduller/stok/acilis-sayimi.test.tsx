@@ -9,7 +9,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 const OTURUM: AcilisOturumu = {
   id: 3, depoId: 1, depoKod: 'ORN-D', depoAd: 'ORN Ana depo', durum: 'acik', belgeId: null, belgeNo: null, acilis: '2026-12-17T09:00:00Z', acanAd: 'Deneme Depocu',
-  kapsamTur: 'raf', rafId: 4, rafKod: 'A', konumId: null, konumKod: null, yer: 'Raf A · ORN-D',
+  kapsamTur: 'raf', rafId: null, haritaRafId: 4, rafKod: 'A', konumId: null, konumKod: null, yer: 'Raf A · ORN-D',
   bitis: null, bitirenAd: null, goruntuSatiri: 0, sayilar: { satir: 3, yazildi: 1, bekliyor: 1, iptal: 1, malzeme: 2, konum: 1, tekrar: 0 },
 };
 const satir = (ek: Partial<AcilisSatiri>): AcilisSatiri => ({
@@ -272,11 +272,11 @@ describe('açılış sayımı ekranı (4596 B)', () => {
     const BITMIS = { ...OTURUM, id: 9, durum: 'bitti' as const };
     let acildi = false;
     const istekler = sunucuKur(DEPOCU, {
-      'GET /stok/acilis-sayimlari': () => json(200, { oturumlar: acildi ? [OTURUM, { ...OTURUM, id: 4, kapsamTur: 'goz', rafId: null, rafKod: null, konumId: 6, konumKod: 'ORN-Z1', yer: 'Göz ORN-Z1 · ORN-D' }] : [BITMIS] }),
+      'GET /stok/acilis-sayimlari': () => json(200, { oturumlar: acildi ? [OTURUM, { ...OTURUM, id: 4, kapsamTur: 'goz', rafId: null, haritaRafId: null, rafKod: null, konumId: 6, konumKod: 'ORN-Z1', yer: 'Göz ORN-Z1 · ORN-D' }] : [BITMIS] }),
       'GET /stok/acilis-yerleri': () => json(200, { yerler: [
-        { tur: 'raf', id: 4, kod: 'A', ad: null, depoId: 1, depoKod: 'ORN-D', gozSayisi: 12, acikSayimId: null },
-        { tur: 'goz', id: 6, kod: 'ORN-Z1', ad: 'Zemin', depoId: 1, depoKod: 'ORN-D', gozSayisi: 1, acikSayimId: null },
-        { tur: 'depo', id: 2, kod: 'ORN-B', ad: 'ORN Bölüm', depoId: 2, depoKod: 'ORN-B', gozSayisi: 30, acikSayimId: null },
+        { tur: 'raf', id: 4, haritaRafi: true, kod: 'A', ad: null, depoId: 1, depoKod: 'ORN-D', gozSayisi: 12, acikSayimId: null },
+        { tur: 'goz', id: 6, haritaRafi: false, kod: 'ORN-Z1', ad: 'Zemin', depoId: 1, depoKod: 'ORN-D', gozSayisi: 1, acikSayimId: null },
+        { tur: 'depo', id: 2, haritaRafi: false, kod: 'ORN-B', ad: 'ORN Bölüm', depoId: 2, depoKod: 'ORN-B', gozSayisi: 30, acikSayimId: null },
       ] }),
       'POST /stok/acilis-sayimlari': () => { acildi = true; return json(200, { oturum: OTURUM, satirlar: [], baskiKipi: 'hemen' }); },
       'GET /stok/acilis-sayimlari/3': () => json(200, { oturum: OTURUM, satirlar: [], baskiKipi: 'hemen' }),
@@ -294,7 +294,7 @@ describe('açılış sayımı ekranı (4596 B)', () => {
     fireEvent.click(secenekler[0]!);
     expect(await screen.findByText(/12 göz; gözler arasında serbest geçilir/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Sayımı başlat' }));
-    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST' && i.yol === '/stok/acilis-sayimlari')?.govde).toEqual({ rafId: 4 }));
+    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST' && i.yol === '/stok/acilis-sayimlari')?.govde).toEqual({ haritaRafId: 4 }));
     expect(await screen.findByText(/Raf A · ORN-D · başladı/)).toBeTruthy();
     await screen.findByRole('combobox', { name: /Raf gözü/ });
     await sec('Raf gözü', 'A01', 'ORN-A01');

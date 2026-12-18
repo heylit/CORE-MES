@@ -3,13 +3,18 @@
 -- Aynı depoda kesişmeyen yerler aynı anda sayılır; kesişme depo kilidi altında serviste denetlenir, dizinler aynı düzeyde ikinci açık sayımı tutar.
 ALTER TABLE stok_acilis_sayimi
   ADD COLUMN kapsam_tur text NOT NULL DEFAULT 'depo' CONSTRAINT stok_acilis_sayimi_kapsam_degeri CHECK (kapsam_tur IN ('depo', 'raf', 'goz')),
+  -- Raf iki modelden biridir: Fabrika Haritası rafı (gözleri stok_konum.atolye_goz_id ile bağlı) ya da haritaya geçmemiş eski stok rafı.
   ADD COLUMN raf_id int CONSTRAINT stok_acilis_sayimi_raf_var REFERENCES stok_raf,
+  ADD COLUMN atolye_raf_id int CONSTRAINT stok_acilis_sayimi_harita_rafi_var REFERENCES atolye_raf,
   ADD COLUMN konum_id int CONSTRAINT stok_acilis_sayimi_konum_var REFERENCES stok_konum,
-  ADD CONSTRAINT stok_acilis_sayimi_kapsam_butun CHECK ((raf_id IS NOT NULL) = (kapsam_tur = 'raf') AND (konum_id IS NOT NULL) = (kapsam_tur = 'goz'));
+  ADD CONSTRAINT stok_acilis_sayimi_kapsam_butun CHECK (
+    (raf_id IS NOT NULL OR atolye_raf_id IS NOT NULL) = (kapsam_tur = 'raf') AND (raf_id IS NULL OR atolye_raf_id IS NULL)
+    AND (konum_id IS NOT NULL) = (kapsam_tur = 'goz'));
 
 DROP INDEX stok_acilis_sayimi_acik_tek;
 CREATE UNIQUE INDEX stok_acilis_sayimi_acik_depo_tek ON stok_acilis_sayimi (depo_id) WHERE durum = 'acik' AND kapsam_tur = 'depo';
 CREATE UNIQUE INDEX stok_acilis_sayimi_acik_raf_tek ON stok_acilis_sayimi (raf_id) WHERE durum = 'acik' AND kapsam_tur = 'raf';
+CREATE UNIQUE INDEX stok_acilis_sayimi_acik_harita_raf_tek ON stok_acilis_sayimi (atolye_raf_id) WHERE durum = 'acik' AND kapsam_tur = 'raf';
 CREATE UNIQUE INDEX stok_acilis_sayimi_acik_goz_tek ON stok_acilis_sayimi (konum_id) WHERE durum = 'acik' AND kapsam_tur = 'goz';
 
 -- Raf ve göz sayımının açılıştaki konum kümesi; yalnız eklenir. Depo sayımının kümesi yoktur (deponun bütün konumları).

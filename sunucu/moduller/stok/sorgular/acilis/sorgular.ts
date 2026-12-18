@@ -3,7 +3,7 @@ import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import { aramaSade, basDeseni, icindeDeseni } from '#paylasilan/kayit-aramasi.ts';
 import type { AcilisSatirDurumu, KonumTuru } from '#paylasilan/sozlesme/stok.ts';
-import { ACILIS_SAYIM_DISI_KONUMLAR } from '../../kurallar.ts';
+import { ACILIS_YERI_OLMAYAN_KONUMLAR } from '../../kurallar.ts';
 import { S } from '../ortak/sorgular.ts';
 
 // 4596: depo açılış sayımı. Oturum depo başına tektir (kısmi tekil dizin); satır yazımı oturum satırı kilitlenerek sıraya girer: palet
@@ -12,11 +12,12 @@ export type AcilisKapsamTuru = 'depo' | 'raf' | 'goz';
 export interface AcilisSayimiHam {
   id: number; depoId: number; depoKod: string; depoAd: string; durum: 'acik' | 'bitti'; malKabulId: number | null; belgeNo: string | null;
   acanId: number; acilis: string; bitirenId: number | null; bitis: string | null; surum: number;
-  kapsamTur: AcilisKapsamTuru; rafId: number | null; rafKod: string | null; konumId: number | null; konumKod: string | null;
+  // haritaRafId: Fabrika Haritası rafı; kodu atölyeden okunur (rafKod yalnız eski stok rafında SQL'den gelir, servis doldurur).
+  kapsamTur: AcilisKapsamTuru; rafId: number | null; haritaRafId: number | null; rafKod: string | null; konumId: number | null; konumKod: string | null;
 }
 const SAYIM = `SELECT s.id, s.depo_id AS "depoId", d.kod AS "depoKod", d.ad AS "depoAd", s.durum, s.mal_kabul_id AS "malKabulId", m.no AS "belgeNo",
   s.acan_id AS "acanId", ${zamanMetni('s.acilis')} AS acilis, s.bitiren_id AS "bitirenId", ${zamanMetni('s.bitis')} AS bitis, s.surum,
-  s.kapsam_tur AS "kapsamTur", s.raf_id AS "rafId", r.kod AS "rafKod", s.konum_id AS "konumId", kk.kod AS "konumKod"
+  s.kapsam_tur AS "kapsamTur", s.raf_id AS "rafId", s.atolye_raf_id AS "haritaRafId", r.kod AS "rafKod", s.konum_id AS "konumId", kk.kod AS "konumKod"
   FROM stok_acilis_sayimi s JOIN stok_depo d ON d.id = s.depo_id LEFT JOIN stok_mal_kabul m ON m.id = s.mal_kabul_id
   LEFT JOIN stok_raf r ON r.id = s.raf_id LEFT JOIN stok_konum kk ON kk.id = s.konum_id`;
 
@@ -33,6 +34,16 @@ export const kumeyleKesisenSayimlar = async (db: Db, depoId: number, konumIdler:
     WHERE s.depo_id = $1 AND s.durum = 'acik' AND c.konum_id = ANY($2::int[]) ORDER BY 1`, [depoId, [...konumIdler]])).map((x) => x.id);
 export const rafinKonumlari = async (db: Db, rafId: number): Promise<number[]> =>
   (await db.sorgu<{ id: number }>('SELECT id FROM stok_konum WHERE raf_id = $1 ORDER BY id', [rafId])).map((x) => x.id);
+// Fabrika Haritası gözlerinin stok konumları (deponun içinde); harita rafı sayımının kümesi.
+export const haritaGozKonumlari = async (db: Db, depoId: number, gozIdler: readonly number[]): Promise<number[]> => (gozIdler.length === 0 ? [] : (await db.sorgu<{ id: number }>(
+  'SELECT id FROM stok_konum WHERE depo_id = $1 AND atolye_goz_id = ANY($2::int[]) ORDER BY id', [depoId, [...gozIdler]])).map((x) => x.id));
+// Stok konumu olan harita gözleri (yer aramasında rafın göz sayısı).
+export const konumluHaritaGozleri = async (db: Db, gozIdler: readonly number[]): Promise<Set<number>> => new Set(gozIdler.length === 0 ? [] : (await db.sorgu<{ id: number }>(
+  'SELECT atolye_goz_id AS id FROM stok_konum WHERE aktif AND atolye_goz_id = ANY($1::int[])', [[...gozIdler]])).map((x) => x.id));
+export const bolumDepolari = (db: Db, salonIdler: readonly number[]): Promise<{ id: number; kod: string; salonId: number }[]> => (salonIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+  'SELECT id, kod, atolye_salon_id AS "salonId" FROM stok_depo WHERE aktif AND atolye_salon_id = ANY($1::int[])', [[...salonIdler]]));
+export const haritaRafAcikSayimlari = async (db: Db, rafIdler: readonly number[]): Promise<Map<number, number>> => new Map(rafIdler.length === 0 ? [] : (await db.sorgu<{ raf: number; id: number }>(
+  `SELECT atolye_raf_id AS raf, id FROM stok_acilis_sayimi WHERE durum = 'acik' AND atolye_raf_id = ANY($1::int[])`, [[...rafIdler]])).map((x) => [x.raf, x.id]));
 export const acilisRafi = (db: Db, rafId: number): Promise<{ id: number; depoId: number; kod: string; aktif: boolean } | null> =>
   db.tek('SELECT id, depo_id AS "depoId", kod, aktif FROM stok_raf WHERE id = $1', [rafId]);
 export const acilisKapsamiYaz = async (db: Db, sayimId: number, konumIdler: readonly number[]): Promise<void> => {
@@ -44,9 +55,9 @@ export const acilisSayimiBul = (db: Db, id: number, kilit = false): Promise<Acil
   db.tek(`${SAYIM} WHERE s.id = $1${kilit ? ' FOR UPDATE OF s' : ''}`, [id]);
 export const acilisSayimlari = (db: Db, enCok: number): Promise<AcilisSayimiHam[]> =>
   db.sorgu(`${SAYIM} ORDER BY (s.durum = 'acik') DESC, s.id DESC LIMIT $1`, [enCok]);
-export const acilisSayimiAc = async (db: Db, a: { depoId: number; kapsamTur: AcilisKapsamTuru; rafId: number | null; konumId: number | null; kisiId: number }): Promise<number> =>
-  (await db.tek<{ id: number }>('INSERT INTO stok_acilis_sayimi (depo_id, kapsam_tur, raf_id, konum_id, acan_id) VALUES ($1, $2, $3, $4, $5) RETURNING id',
-    [a.depoId, a.kapsamTur, a.rafId, a.konumId, a.kisiId]))!.id;
+export const acilisSayimiAc = async (db: Db, a: { depoId: number; kapsamTur: AcilisKapsamTuru; rafId: number | null; haritaRafId: number | null; konumId: number | null; kisiId: number }): Promise<number> =>
+  (await db.tek<{ id: number }>('INSERT INTO stok_acilis_sayimi (depo_id, kapsam_tur, raf_id, atolye_raf_id, konum_id, acan_id) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id',
+    [a.depoId, a.kapsamTur, a.rafId, a.haritaRafId, a.konumId, a.kisiId]))!.id;
 // Kapsamın konumları: depo sayımında deponun bütün konumları, raf ve göz sayımında dondurulmuş küme (4614).
 const KAPSAM_KONUMU = `(CASE WHEN s.kapsam_tur = 'depo' THEN k.depo_id = s.depo_id
   ELSE EXISTS (SELECT 1 FROM stok_acilis_kapsami c WHERE c.sayim_id = s.id AND c.konum_id = k.id) END)`;
@@ -70,25 +81,27 @@ export const acilisGoruntuDisi = (db: Db, sayimId: number, enCok: number): Promi
       AND NOT EXISTS (SELECT 1 FROM stok_acilis_satiri a WHERE a.sayim_id = s.id AND a.parti_id = b.parti_id AND a.durum <> 'iptal')
     ORDER BY k.kod, b.malzeme_id, p.lot_no LIMIT $2`, [sayimId, enCok]);
 
-// 4614: sayım yeri araması; raf önce (çoğunlukla raf sayılır), sonra göz, sonra depo. Pasif yer ve akış konumu (istasyon, fason...) gelmez.
-export interface AcilisYeriHam { tur: AcilisKapsamTuru; id: number; kod: string; ad: string | null; depoId: number; depoKod: string; gozSayisi: number; acikSayimId: number | null }
+// 4614: sayım yeri araması (eski stok rafı, göz, depo; harita rafları serviste atölyeden eklenir). Pasif yer ve akış konumu gelmez. Eski stok
+// rafı yalnız haritaya bağlanmamış gözü varsa gelir (gözleri haritadaysa raf haritadan sayılır, iki kez önerilmez).
+export interface AcilisYeriHam { tur: AcilisKapsamTuru; id: number; haritaRafi: boolean; kod: string; ad: string | null; depoId: number; depoKod: string; gozSayisi: number; acikSayimId: number | null }
 export const acilisYerAra = (db: Db, q: string, enCok: number): Promise<AcilisYeriHam[]> => {
   const metin = q.replace(/^(?:LOC|RAF)[:\s-]*/i, '');
   return db.sorgu(
-    `(SELECT 'raf' AS tur, r.id, r.kod, NULL::text AS ad, r.depo_id AS "depoId", d.kod AS "depoKod",
+    `(SELECT 'raf' AS tur, r.id, false AS "haritaRafi", r.kod, NULL::text AS ad, r.depo_id AS "depoId", d.kod AS "depoKod",
              (SELECT count(*)::int FROM stok_konum k WHERE k.raf_id = r.id) AS "gozSayisi",
              (SELECT s.id FROM stok_acilis_sayimi s WHERE s.raf_id = r.id AND s.durum = 'acik') AS "acikSayimId", 1 AS sira
         FROM stok_raf r JOIN stok_depo d ON d.id = r.depo_id
-       WHERE r.aktif AND d.aktif AND ${S('r.kod')} LIKE $1 ORDER BY r.kod, r.id LIMIT $3)
+       WHERE r.aktif AND d.aktif AND ${S('r.kod')} LIKE $1
+         AND EXISTS (SELECT 1 FROM stok_konum k WHERE k.raf_id = r.id AND k.atolye_goz_id IS NULL) ORDER BY r.kod, r.id LIMIT $3)
      UNION ALL
-     (SELECT 'goz', k.id, k.kod, k.ad, k.depo_id, d.kod, 1, (SELECT s.id FROM stok_acilis_sayimi s WHERE s.konum_id = k.id AND s.durum = 'acik'), 2
+     (SELECT 'goz', k.id, false, k.kod, k.ad, k.depo_id, d.kod, 1, (SELECT s.id FROM stok_acilis_sayimi s WHERE s.konum_id = k.id AND s.durum = 'acik'), 2
         FROM stok_konum k JOIN stok_depo d ON d.id = k.depo_id
        WHERE k.aktif AND d.aktif AND NOT (k.tur = ANY($4::text[])) AND (${S('k.kod')} LIKE $1 OR ${S('k.ad')} LIKE $2) ORDER BY k.kod, k.id LIMIT $3)
      UNION ALL
-     (SELECT 'depo', d.id, d.kod, d.ad, d.id, d.kod, (SELECT count(*)::int FROM stok_konum k WHERE k.depo_id = d.id),
+     (SELECT 'depo', d.id, false, d.kod, d.ad, d.id, d.kod, (SELECT count(*)::int FROM stok_konum k WHERE k.depo_id = d.id),
              (SELECT s.id FROM stok_acilis_sayimi s WHERE s.depo_id = d.id AND s.kapsam_tur = 'depo' AND s.durum = 'acik'), 3
         FROM stok_depo d WHERE d.aktif AND (${S('d.kod')} LIKE $1 OR ${S('d.ad')} LIKE $2) ORDER BY d.kod LIMIT $3)
-     ORDER BY sira`, [basDeseni(metin), icindeDeseni(metin), enCok, [...ACILIS_SAYIM_DISI_KONUMLAR]]);
+     ORDER BY sira`, [basDeseni(metin), icindeDeseni(metin), enCok, [...ACILIS_YERI_OLMAYAN_KONUMLAR]]);
 };
 // 4614: sayımın göz araması yalnız kapsamdaki konumlar (depo sayımında deponun konumları).
 export const acilisKonumAra = (db: Db, sayimId: number, q: string, enCok: number): Promise<{ konumId: number; kod: string; ad: string | null; satirSayisi: number }[]> => {

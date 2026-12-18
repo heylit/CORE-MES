@@ -73,6 +73,8 @@ function OturumBasligi({ o }: { o: AcilisOturumu }) {
 }
 
 const YER_TURU: Record<AcilisYeri['tur'], string> = { raf: 'Raf', goz: 'Göz', depo: 'Depo' };
+// Harita rafı ile eski stok rafının kimlikleri ayrı sayılardır.
+const yerAnahtari = (y: AcilisYeri) => `${y.tur}${y.haritaRafi ? '-h' : ''}:${String(y.id)}`;
 // 4614: sayım yeri çoğunlukla raftır; tek arama rafı, gözü (rafsız alan dahil) ve depoyu (fabrika bölümü deposu dahil) bulur. Açık sayımı
 // olan yer seçilince o sayım açılır (sunucu da aynı yeri döner).
 function Baslat({ acik, sec }: { acik: AcilisOturumu[]; sec: (id: number) => void }) {
@@ -84,7 +86,7 @@ function Baslat({ acik, sec }: { acik: AcilisOturumu[]; sec: (id: number) => voi
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const m = useMutation({
-    mutationFn: (y: AcilisYeri) => korumaliPost<AcilisSayimiCevabi>('/stok/acilis-sayimlari', (y.tur === 'raf' ? { rafId: y.id } : y.tur === 'goz' ? { konumId: y.id } : { depoId: y.id }) satisfies AcilisAcGovdesi),
+    mutationFn: (y: AcilisYeri) => korumaliPost<AcilisSayimiCevabi>('/stok/acilis-sayimlari', (y.tur === 'raf' ? (y.haritaRafi ? { haritaRafId: y.id } : { rafId: y.id }) : y.tur === 'goz' ? { konumId: y.id } : { depoId: y.id }) satisfies AcilisAcGovdesi),
     onSuccess: (c) => { void istemci.invalidateQueries({ queryKey: OTURUMLAR }); sec(c.oturum.id); },
     onError: (h) => bildir('hata', hataMetni(h)),
   });
@@ -103,10 +105,10 @@ function Baslat({ acik, sec }: { acik: AcilisOturumu[]; sec: (id: number) => voi
           <FormHucre genislik="orta">
             <AramaSecici etiket="Sayım yeri" deger={metin} zorunlu ipucu={ipucu} yerTutucu="Örn. A12 ya da Kabul"
               degistir={(v) => { setMetin(v); if (yer !== null) setYer(null); }}
-              secildi={(x) => { setMetin(''); setYer(yerler.find((y) => `${y.tur}:${String(y.id)}` === x.deger) ?? null); }}
+              secildi={(x) => { setMetin(''); setYer(yerler.find((y) => yerAnahtari(y) === x.deger) ?? null); }}
               secili={yer === null ? null : `${YER_TURU[yer.tur]} ${yer.tur === 'depo' ? yer.ad ?? yer.kod : `${yer.kod} · ${yer.depoKod}`}`}
               secenekler={yerler.map((y) => ({
-                deger: `${y.tur}:${String(y.id)}`, baslik: `${YER_TURU[y.tur]} ${y.tur === 'depo' ? y.ad ?? y.kod : y.kod}`,
+                deger: yerAnahtari(y), baslik: `${YER_TURU[y.tur]} ${y.tur === 'depo' ? y.ad ?? y.kod : y.kod}`,
                 alt: [y.tur === 'depo' ? y.kod : y.depoKod, y.tur === 'goz' ? y.ad : `${String(y.gozSayisi)} göz`, y.acikSayimId !== null ? 'sayım sürüyor' : null].filter(Boolean).join(' · '),
               }))} />
           </FormHucre>

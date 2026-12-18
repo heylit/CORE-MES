@@ -2639,6 +2639,8 @@ export function acilisLogoFarki(
 // ya da serbest stoğu emre ayrılmış/ayırma isteği olan kartın satırı sıfırlanmaz: ayrılan ve karar bekleyen stok kaybolurdu (Uyarıyla geç).
 // Akıştaki gözdeki stok (makinede, fasonda, yolda, kişide, sevkte) depo sayımında sayılmaz; sıfırlanırsa üretimdeki malzeme kaybolurdu.
 export const ACILIS_SAYIM_DISI_KONUMLAR: readonly KonumTuru[] = ['istasyon', 'uretim_cikisi', 'fason', 'yolda', 'kisi', 'sevkiyat', 'hurda'];
+// 4614: tek göz sayım yeri olmayan konumlar: akıştakiler ve başlangıç stoğu almayan karantina (sayılan palet oraya yazılamaz).
+export const ACILIS_YERI_OLMAYAN_KONUMLAR: readonly KonumTuru[] = [...ACILIS_SAYIM_DISI_KONUMLAR, 'karantina'];
 export type AcilisSifirEngeli = 'akista' | 'statude' | 'kalite' | 'ayrilmis';
 export interface AcilisGoruntuAnahtari {
   malzemeId: number; konumId: number; konumTuru: KonumTuru; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu; acilis: string; simdiki: string;
