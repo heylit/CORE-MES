@@ -7,7 +7,7 @@ import {
 } from './kurallar.ts';
 
 // 4470 D2 (KURGU 6b, T4-T6): depo işleri satırı, kaynak okuma yetkisi ve eylem süzgeci saf kuraldır. Veriler uydurmadır (ORN-).
-const ALANLAR = ['anahtar', 'tur', 'no', 'ozet', 'malzeme', 'miktar', 'birim', 'nereden', 'nereye', 'aciklama', 'durum', 'ton', 'zaman', 'eylemler'];
+const ALANLAR = ['anahtar', 'tur', 'no', 'ozet', 'malzeme', 'miktar', 'birim', 'nereden', 'nereye', 'aciklama', 'durum', 'ton', 'zaman', 'eylemler', 'etiket'];
 const Z = '2026-12-10T08:00:00+03:00';
 const DEPOCU = ['sayfa.stok', 'stok.giris', 'stok.cikis', 'stok.transfer', 'stok.sayim'];
 const siparis = { id: 7, siparisNo: 'ORN-SA-1', tedarikciAdi: 'ORN Tedarikçi', kalemAdi: 'ORN Çubuk', kalanMiktar: '10', birim: 'kg', beklenenTeslim: '2026-12-01', isEmriId: null, emirNo: null };
@@ -47,7 +47,7 @@ test('T4: her kaynağın satırı türü ve bütün alanlarıyla; fiyat ya da tu
   assert.deepEqual(satirlar.at(-1)!.eylemler, [{ anahtar: 'rafa-yerlestir', kayitId: 21 }]);
 });
 
-const lot = { bakiyeId: 21, lotNo: 'ORN-LOT-1', malzemeAd: 'ORN Çubuk', birim: 'kg', miktar: '8', konumKod: 'ORN-KABUL', kaliteDurumu: 'serbest' as const, konumaGelis: Z, belgeNo: 'ORN-MK-1' };
+const lot = { bakiyeId: 21, partiId: 31, lotNo: 'ORN-LOT-1', malzemeAd: 'ORN Çubuk', birim: 'kg', miktar: '8', konumKod: 'ORN-KABUL', kaliteDurumu: 'serbest' as const, konumaGelis: Z, belgeNo: 'ORN-MK-1' };
 const gkk = { gkkNo: 'ORN-GKK-1', kabulMiktar: '8', hataliMiktar: '2', karar: 'kabul' as const };
 
 test('4592 T-D6-1: rafa yerleştir satırı lot, malzeme, miktar, kabul alanı, önerilen göz ve GKK sonucunu taşır', () => {
@@ -55,13 +55,15 @@ test('4592 T-D6-1: rafa yerleştir satırı lot, malzeme, miktar, kabul alanı, 
   assert.deepEqual([s.anahtar, s.tur, s.no, s.ozet, s.malzeme, s.miktar, s.birim, s.nereden, s.nereye, s.durum, s.ton, s.zaman],
     ['rafa:21', 'mal_kabul', 'ORN-LOT-1', 'Rafa yerleştir', 'ORN Çubuk', '8', 'kg', 'ORN-KABUL', 'ORN-A-02', 'Rafa yerleşecek', 'bilgi', Z]);
   assert.equal(s.aciklama, 'ORN-GKK-1: 8 kabul, 2 hatalı.');
+  // 4600: kabuldeki lotun etiketi satırda; lotsuz bakiyede etiket yok.
+  assert.deepEqual(s.etiket, { partiId: 31, no: 'ORN-LOT-1' });
   // Şartlı lot: uyarı tonu, rafta da şartlı kalacağı yazar; öneri yoksa göz uydurulmaz.
   const sartli = rafaYerlestirIsi({ ...lot, kaliteDurumu: 'sartli' }, { ...gkk, hataliMiktar: '0', karar: 'sartli_kabul' }, null);
   assert.deepEqual([sartli.durum, sartli.ton, sartli.nereye], ['Şartlı', 'uyari', null]);
   assert.equal(sartli.aciklama, 'ORN-GKK-1: 8 kabul (şartlı kabul). Şartlı lot rafta da şartlı kalır. Göz önerisi yok; gözü seçin.');
   // GKK'sız lot (GKK gerekmeyen kart) ve lotsuz satır: no belge noya düşer.
   const lotsuz = rafaYerlestirIsi({ ...lot, lotNo: null }, null, 'ORN-A-02');
-  assert.deepEqual([lotsuz.no, lotsuz.aciklama], ['ORN-MK-1', 'GKK kaydı yok.']);
+  assert.deepEqual([lotsuz.no, lotsuz.aciklama, lotsuz.etiket], ['ORN-MK-1', 'GKK kaydı yok.', null]);
 });
 
 test('4592 T-D6-2: kaynak engeli kalite önce; yalnız kabul alanındaki serbest ve şartlı yerleşir; miktar kullanılabiliri aşmaz', () => {

@@ -4,9 +4,9 @@ import { siralamaSql } from '#cekirdek/liste.ts';
 import type { SiralamaTanimi } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import { aramaSade } from '#paylasilan/kayit-aramasi.ts';
-import type { KaliteDurumu, KonumTuru } from '#paylasilan/sozlesme/stok.ts';
+import type { KaliteDurumu, KonumTuru, YapilanIs } from '#paylasilan/sozlesme/stok.ts';
 import { hareketFisiTuru } from '../../kurallar.ts';
-import { HAREKET_BAGLARI, HAREKET_SECIMI, S, icinde, malzemeFisineBagla } from '../ortak/sorgular.ts';
+import { HAREKET_BAGLARI, HAREKET_SECIMI, S, YAPILAN_IS_SQL, icinde, malzemeFisineBagla } from '../ortak/sorgular.ts';
 import type { BakiyeHam, HareketHam, PartiHam } from '../depo/sorgular.ts';
 
 // ---- Bakiye ------------------------------------------------------------------------------------------------------------
@@ -318,6 +318,8 @@ export interface HareketSuzgeci {
   malzemeId?: number | undefined; konumId?: number | undefined; partiId?: number | undefined; tur?: string | undefined;
   uretimEmriId?: number | undefined; baslangic?: string | undefined; bitis?: string | undefined; metin?: string | undefined;
   kaynak?: 'mal_kabul' | 'uretim' | 'baslangic' | undefined;
+  // 4600: Yapılanlar görünümü; satırın işi bu listeden biri.
+  isler?: readonly YapilanIs[] | undefined;
   // Metnin ad ya da stok kodunda geçtiği kartlar; malzeme tablosu malzemeler modülünündür, servis disari.ts ile bulup verir.
   metinMalzemeleri?: readonly number[] | undefined;
 }
@@ -334,9 +336,11 @@ const hareketSuzgeci = (s: HareketSuzgeci) => ({
         AND ($11::text IS NULL OR CASE $11
               WHEN 'uretim' THEN h.giris_kaynagi = 'uretim'
               WHEN 'mal_kabul' THEN h.giris_kaynagi = 'mal_kabul' AND NOT ${BASLANGIC_HAREKETI}
-              ELSE ${BASLANGIC_HAREKETI} END)`,
+              ELSE ${BASLANGIC_HAREKETI} END)
+        AND ($12::text[] IS NULL OR ${YAPILAN_IS_SQL} = ANY($12::text[]))`,
   p: [s.malzemeId ?? null, s.konumId ?? null, s.partiId ?? null, s.tur ?? null, s.uretimEmriId ?? null, s.baslangic ?? null, s.bitis ?? null,
-    icinde(s.metin), s.metin == null ? null : aramaSade(s.metin), s.metin == null ? null : [...(s.metinMalzemeleri ?? [])], s.kaynak ?? null],
+    icinde(s.metin), s.metin == null ? null : aramaSade(s.metin), s.metin == null ? null : [...(s.metinMalzemeleri ?? [])], s.kaynak ?? null,
+    s.isler === undefined ? null : [...s.isler]],
 });
 export const suzgecVarMi = (s: HareketSuzgeci): boolean => Object.values(s).some((v) => v !== undefined);
 export const HAREKET_SIRALAMASI: SiralamaTanimi<'zaman'> = { sutunlar: { zaman: 'h.zaman' }, ikincil: 'h.id', varsayilan: { sutun: 'h.zaman', yon: 'azalan' } };
@@ -346,7 +350,7 @@ export async function hareketSay(db: Db, s: HareketSuzgeci): Promise<number> {
 }
 export function hareketler(db: Db, s: HareketSuzgeci, sira: SiralamaIstegi<'zaman'>, d: Dilim): Promise<HareketHam[]> {
   const f = hareketSuzgeci(s);
-  return db.sorgu(`${HAREKET_SECIMI} ${f.sql} ORDER BY ${siralamaSql(HAREKET_SIRALAMASI, sira)} LIMIT $12 OFFSET $13`, [...f.p, d.sinir, d.atla]);
+  return db.sorgu(`${HAREKET_SECIMI} ${f.sql} ORDER BY ${siralamaSql(HAREKET_SIRALAMASI, sira)} LIMIT $13 OFFSET $14`, [...f.p, d.sinir, d.atla]);
 }
 
 // ---- Son kullanma tarihi (2099-2 c) -------------------------------------------------------------------------------
