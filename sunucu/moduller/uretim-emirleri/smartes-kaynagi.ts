@@ -7,7 +7,9 @@ export const SMARTES_EMRI_ILETISI = "Bu emir SmartES'ten gelir; üretim kaydı v
 // Terminal, tezgah, elle hareket ve geçmiş giriş komutlarının kapısı (emir kilitlendikten sonra): kural tetikleyicide de durur, burada
 // kullanıcıya nedeniyle 409 döner. Kaynak çağıranın zaten okuduğu emir satırından gelir: CORE emrinde sorgu yok (kayıt başına sorgu
 // sayısı değişmez); yalnız SmartES emrinde senkron işareti okunur.
-export async function smartesEmriEngeli(db: Db, emirId: number, smartesKaynakli: boolean): Promise<void> {
+// 4607 a: adımı verilen komut, adım SmartES satırına bağlı değilse geçer (SmartES'te olmayan adım CORE'da sayılır); adımsız (emir
+// düzeyi) komut SmartES emrinde yine 409.
+export async function smartesEmriEngeli(db: Db, emirId: number, smartesKaynakli: boolean, isEmriId: number | null = null): Promise<void> {
   if (!smartesKaynakli) return;
   // 4531 D3c: SmartES makine kaydı (sayım, hareket) SmartES emrine senkronun kendisidir: kapı geçer, işaret kapsam boyunca açılır.
   const kapsam = senkronKapsamlari.get(db);
@@ -18,7 +20,7 @@ export async function smartesEmriEngeli(db: Db, emirId: number, smartesKaynakli:
     }
     return;
   }
-  if (await smartesKilitliMi(db, emirId)) throw cakisma(SMARTES_EMRI_ILETISI);
+  if (await smartesKilitliMi(db, emirId, isEmriId)) throw cakisma(SMARTES_EMRI_ILETISI);
 }
 
 // 4531 D3c: SmartES'in "hatalı parça" (rework) kaydı SmartES emrine yazılmaz: CORE'da hatalı kayıt emre kol ve tekrar adımı ekler, SmartES

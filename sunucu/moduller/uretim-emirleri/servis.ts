@@ -477,12 +477,12 @@ async function emirdenCevap(db: Db, id: number, yedekIstasyonId: number | null =
 // 4282 Risk p2: partilere dağıtılmış ana emir üretmez; üretim yazan her terminal ve SmartES komutu (başlat, devam, devral, sayım, hurda,
 // bitir) emri burada kilitler ve tek yerde reddedilir. Üretim yazmayan komut (bekletmeyi kaldırma, eski sayımın kalite kararı, adım notu)
 // `uretim` false ile gelir.
-async function kilitliEmir(db: Db, id: number, uretim = true): Promise<EmirSatiri> {
+async function kilitliEmir(db: Db, id: number, uretim = true, isEmriId: number | null = null): Promise<EmirSatiri> {
   const kilitli = await sorgular.emirKilitle(db, id);
   if (kilitli === null) throw bulunamadi(EMIR_YOK);
   const { smartesKaynakli, ...satir } = kilitli;
   if (uretim && satir.ustKayit) throw cakisma(UST_KAYIT_ISLEM);
-  if (uretim) await smartesEmriEngeli(db, id, smartesKaynakli);
+  if (uretim) await smartesEmriEngeli(db, id, smartesKaynakli, isEmriId);
   return satir;
 }
 
@@ -570,7 +570,7 @@ async function komutBaglami(
   db: Db, kisiId: number, id: number, isEmriId?: number, secilenMakineler?: readonly number[], smartesMuaf = false, payKapsami = false,
   giris?: KuralGecisiEylemi, gecis?: KuralGecisiDenetimi,
 ) {
-  const emir = await kilitliEmir(db, id);
+  const emir = await kilitliEmir(db, id, true, isEmriId ?? null);
   const { hepsi, adim } = await komutAdimi(db, emir, isEmriId);
   const istasyonId = komutIstasyonu(emir, adim, isEmriId);
   const yetkiIstasyonId = payKapsami ? await komutYetkiIstasyonu(db, adim, istasyonId, kisiId, secilenMakineler) : yetkiIstasyonu(adim, istasyonId);
@@ -831,7 +831,7 @@ export async function atamaIcinDuraklat(db: Db, kisiId: number, isEmriId: number
   if (once === undefined) throw bulunamadi(IS_EMRI_YOK);
   // Emir her durumda önce kilitlenir, durum kilit altında yeniden okunur: emri tutan bir başlatma bitmeden gelen atama "bekliyor" görüp
   // başka makineye yazmasın (Risk D1; emirBaslat emri kilitleyip atamayı sonra okur).
-  const emir = await kilitliEmir(db, once.uretimEmriId);
+  const emir = await kilitliEmir(db, once.uretimEmriId, true, isEmriId);
   const ie = (await sorgular.isEmirleriBul(db, [isEmriId]))[0] ?? once;
   if (ie.durum !== 'calisiyor') return 'bekliyor';
   const calisma = await adimCalismasi(db, emir.id, ie);
@@ -853,7 +853,7 @@ async function payAtamasiniDenetle(db: Db, gecis: KuralGecisiDenetimi, isEmriId:
 export async function payIcinMakineyiBirak(db: Db, kisiId: number, isEmriId: number, makineId: number): Promise<'birakildi' | 'duraklatildi' | 'yok'> {
   const once = (await sorgular.isEmirleriBul(db, [isEmriId]))[0];
   if (once === undefined) throw bulunamadi(IS_EMRI_YOK);
-  const emir = await kilitliEmir(db, once.uretimEmriId);
+  const emir = await kilitliEmir(db, once.uretimEmriId, true, isEmriId);
   const ie = (await sorgular.isEmirleriBul(db, [isEmriId]))[0] ?? once;
   if (ie.durum !== 'calisiyor') return 'yok';
   const calisma = await adimCalismasi(db, emir.id, ie);
@@ -1050,7 +1050,7 @@ export async function emirBaslat(
   kuralGecisi?: KuralGecisi, gecisEylemi: KuralGecisiEylemi = 'baslat',
 ): Promise<{ emir: Emir; uyari: string | null }> {
   const gecis = new KuralGecisiDenetimi(kuralGecisi, gecisEylemi);
-  const kilitli = await kilitliEmir(db, id);
+  const kilitli = await kilitliEmir(db, id, true, isEmriId ?? null);
   const bekletmeUyarisi = await bekletmeyiDenetle(db, id, gecis);
   const hepsi = kilitli.malzemeNo === null ? [] : await sorgular.isEmirleriGetir(db, [id]);
   const verilen = isEmriId === undefined ? null : (hepsi.find((i) => i.id === isEmriId) ?? null);
@@ -1137,7 +1137,7 @@ export async function emirBaslat(
 // Başlatmanın iş emri denetimleri aynen geçerlidir (sıradaki iş emri yoksa ya da fasonsa ayar yoktur). Adım verilirse o bekleyen
 // adımın ayarıdır; emir başlamışken de yazılır (paralel adım, 639).
 export async function emirAyar(db: Db, kisiId: number, id: number, isEmriId?: number): Promise<{ emir: Emir }> {
-  const kilitli = await kilitliEmir(db, id);
+  const kilitli = await kilitliEmir(db, id, true, isEmriId ?? null);
   // 3050 a: hazırlık başlatmanın ilk adımıdır; beklemedeki emirde başlamaz (4471 D2: satırın etkisiyle; ayarda gerekçe penceresi yok).
   const bekletme = await bekletmeyiDenetle(db, id);
   const hepsi = kilitli.malzemeNo === null ? [] : await sorgular.isEmirleriGetir(db, [id]);
@@ -1192,7 +1192,7 @@ export async function emirBitir(
   isEmriId?: number,
 ): Promise<{ emir: Emir; uyari: string | null }> {
   await ustuOnceKilitle(db, id);
-  const emir = await kilitliEmir(db, id);
+  const emir = await kilitliEmir(db, id, true, isEmriId ?? null);
   const { hepsi, adim } = await komutAdimi(db, emir, isEmriId);
   if (adim != null && kontrolAdimiMi(adim)) throw cakisma(KONTROL_ADIMI_KALITEDEN);
   const istasyonId = komutIstasyonu(emir, adim, isEmriId);
@@ -1514,7 +1514,7 @@ export async function durusNedeniniDuzelt(db: Db, yazanKisiId: number, olayId: n
 export async function makineDevral(
   db: Db, kisiId: number, id: number, kullanimId: number, isEmriId?: number, kart?: BaslatmaKarti, kuralGecisi?: KuralGecisi,
 ): Promise<{ emir: Emir }> {
-  const emir = await kilitliEmir(db, id);
+  const emir = await kilitliEmir(db, id, true, isEmriId ?? null);
   // 4273: Gerekçeyle geç'li kapsam ve yetkinlik öteki işi durdurmadan önce karara bağlanır (gerekçe yoksa tek 409 pencere). İz yazılmaz:
   // aşağıdaki başlatma ya da devam aynı engelleri 'devral' eylemiyle yeniden sorar ve izi o yazar (çift iz olmasın).
   const gecis = new KuralGecisiDenetimi(kuralGecisi, 'devral');
@@ -1622,7 +1622,7 @@ export async function talimatOkunduKomutu(db: Db, kullanici: Kullanici, emirId: 
   const ie = (await sorgular.isEmirleriGetir(db, [emirId])).find((x) => x.id === isEmriId);
   if (ie === undefined) throw bulunamadi(IS_EMRI_YOK);
   // Okuma iş emri başına sayılır: istasyonsuz iş emrinde kapsam emrin istasyonundan denetlenir, o da yoksa komşu komutlar gibi reddedilir.
-  await kapsaminda(db, kullanici.id, ie.istasyonId ?? istasyonu(await kilitliEmir(db, emirId)), { emirId });
+  await kapsaminda(db, kullanici.id, ie.istasyonId ?? istasyonu(await kilitliEmir(db, emirId, true, isEmriId)), { emirId });
   return talimatOkunduYaz(db, kullanici, isEmriId);
 }
 
