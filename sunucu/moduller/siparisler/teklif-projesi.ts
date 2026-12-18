@@ -17,7 +17,8 @@ export type SatisProjesiOkuyucu = (db: Db, idler: readonly number[], kilitle?: b
 export type MusteriProjesiOkuyucu = (db: Db, firmaId: number) => Promise<readonly SatisProjesiBilgisi[]>;
 export type SatisProjesiAdYazici = (db: Db, g: { projeId: number; ad: string; kisiId: number }) => Promise<void>;
 export type SilinenTeklifArsivleyici = (db: Db, g: { projeIdler: readonly number[]; kisiId: number }) => Promise<void>;
-export type SiparisProjeBaglayici = (db: Db, g: { siparisId: number; projeIdler: readonly number[]; kisiId: number }) => Promise<void>;
+// `birakilan`: bu akışın daha önce yazdığı (başlık ya da kalem) ve artık kullanılmayan projeler; bağları yalnız taslakta kalkar.
+export type SiparisProjeBaglayici = (db: Db, g: { siparisId: number; projeIdler: readonly number[]; birakilan: readonly number[]; kisiId: number }) => Promise<void>;
 
 let acici: SatisProjesiAcici | null = null;
 let okuyucu: SatisProjesiOkuyucu | null = null;
@@ -33,9 +34,11 @@ export function silinenTeklifArsivleyiciKaydet(c: SilinenTeklifArsivleyici | nul
 export function siparisProjeBaglayiciKaydet(c: SiparisProjeBaglayici | null): void { siparisBaglayici = c; }
 
 // 4612 a: siparişin başlık ve kalem projeleri projede siparişe bağlanır (Projeler sayfası, emir denetimi ve maliyet bu bağdan okur).
-export async function siparisProjeleriniBagla(db: Db, siparisId: number, projeIdler: readonly (number | null)[], kisiId: number): Promise<void> {
+export async function siparisProjeleriniBagla(
+  db: Db, siparisId: number, projeIdler: readonly (number | null)[], kisiId: number, birakilan: readonly number[] = [],
+): Promise<void> {
   if (siparisBaglayici === null) return;
-  await siparisBaglayici(db, { siparisId, projeIdler: projeIdler.flatMap((p) => (p === null ? [] : [p])), kisiId });
+  await siparisBaglayici(db, { siparisId, projeIdler: projeIdler.flatMap((p) => (p === null ? [] : [p])), birakilan, kisiId });
 }
 
 export const projeOzeti = (p: SatisProjesiBilgisi | undefined): { id: number; kod: string; ad: string } | null =>

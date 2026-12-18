@@ -23,7 +23,7 @@ import { kisiAdlari } from '../kisiler/disari.ts';
 import {
   FIRMA_YOK, MUSTERI_NO_KULLANILIYOR, siparisArsivReddi, NUMARA_UZUN, bagliTalepReddi, SATILAN_TURLER, SIPARIS_YOK, aramaKalibi, bagliEmirReddi, kapanisReddi, duzenlemeReddi, firmaReddi, fiyatEksikReddi, fiyatlariKoru, fiyatYazmaReddi, ticariSartReddi, gecisHedefi, gecisReddi,
   TAKVIM_SIPARIS_DURUMU, REVIZYON_DEGISIKLIK_YOK, eskiRevizyonReddi, degisiklikFiyatsiz, kilitliKalemReddi, bagliTakvimReddi, silinenBagliTakvimReddi, revizyonDegisiklikleri, revizyonGirdiReddi, revizyonReddi, malzemeReddi, miktarReddi, KART_ONAY_BEKLIYOR, kartReddedildi, onayKartReddi, kalemKarsilamasi, karsilamaPartiReddi, partiReddi, tarihAraligiReddi, terminDagilimi as terminAraliklari, tutarTasmaReddi,
-  BAGLI_KALEM_PROJESI,
+  BAGLI_KALEM_PROJESI, EMIRLI_MUSTERI_DEGISMEZ,
 } from './kurallar.ts';
 import { bagliEmirler, bagliTalepler, kapanisEksikleri, emreBagliKalemler, emreBagliKalemlerOku, emreBagliTakvimSatirlari } from './bagli-emirler.ts';
 import type { DurumKomutu, RevizyonDegisikligi, RevizyonHali } from './kurallar.ts';
@@ -307,6 +307,8 @@ export async function siparisGuncelle(
     if (s.ayriProje === true || s.projeId !== kayitliProje.get(s.id)) throw dogrulama(BAGLI_KALEM_PROJESI, `satirlar.${String(i)}.projeId`);
   });
   const ayniMusteri = g.firmaId === mevcut.firma_id;
+  // Risk D3 not 3: emre bağlı kalem eski müşterinin projesinde kalırdı; emir ve maliyet iki müşteriye bölünmesin diye müşteri değişmez.
+  if (!ayniMusteri && kilitli.size > 0) throw dogrulama(EMIRLI_MUSTERI_DEGISMEZ, 'firmaId');
   const projeler = await satisProjeleriniKur(db, kullanici.id, {
     firmaId: g.firmaId, projeId: g.projeId, projeAdi: g.projeAdi, belgeAdi: g.musteriSiparisNo ?? mevcut.no, satirlar: kalemProjeAdlari(g.satirlar),
   }, {
@@ -321,9 +323,10 @@ export async function siparisGuncelle(
   }));
   await sorgular.siparisProjeYaz(db, id, projeler.baslik);
   await sorgular.kalemleriYaz(db, id, denetli.map((s, i) => ({ ...s, projeId: kalemProjeleri[i] ?? null })), kilitli);
-  await siparisProjeleriniBagla(db, id, [projeler.baslik, ...kalemProjeleri], kullanici.id);
-  // Bırakılan proje (müşteri değişti, başka proje seçildi) silinen teklifin kuralıyla arşive gider (bağlıysa kalır).
-  await silinenTeklifProjeleri(db, birakilanProjeler([mevcut.proje_id, ...kayitlilar.map((k) => k.proje_id)], [projeler.baslik, ...kalemProjeleri]), kullanici.id);
+  // Bırakılan proje (müşteri değişti, başka proje seçildi): bu siparişin yazdığı bağ kalkar, proje silinen teklifin kuralıyla arşive gider (bağlıysa kalır).
+  const birakilan = birakilanProjeler([mevcut.proje_id, ...kayitlilar.map((k) => k.proje_id)], [projeler.baslik, ...kalemProjeleri]);
+  await siparisProjeleriniBagla(db, id, [projeler.baslik, ...kalemProjeleri], kullanici.id, birakilan);
+  await silinenTeklifProjeleri(db, birakilan, kullanici.id);
   await siparisDegistiBildir(db, { siparisId: id, kullanici });
   return siparisAyrintisi(db, id);
 }

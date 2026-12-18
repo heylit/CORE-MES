@@ -123,6 +123,13 @@ describe('siparisler sipariş projesi (gerçek PostgreSQL, gerçek giriş)', () 
     s = c.json<SiparisAyrintisi>();
     assert.deepEqual(s.satirlar.map((k) => k.proje?.id), [s.proje!.id, s.proje!.id]);
     assert.deepEqual([(await proje(ayri))?.arsiv, await baglar(s.id)], [true, [[s.proje!.id, false]]]);
+    // Risk D3 not 1: bu akışın yazmadığı (Projeler'den elle eklenmiş) bağ düzenlemede kalkmaz.
+    const elle = (await vt().sahip.tek<{ id: number }>(
+      "INSERT INTO projeler_proje (kod, ad, olusturan_id, kategori, firma_id) VALUES ('ORN-ELLE-1', 'Deneme elle', $1, 'PRJ', $2) RETURNING id", [kisiId, musteri]))!.id;
+    await vt().sahip.sorgu('INSERT INTO projeler_proje_siparis (proje_id, siparis_id, ekleyen_id) VALUES ($1, $2, $3)', [elle, s.id, kisiId]);
+    c = await gonder(`/siparisler/${s.id}/guncelle`, guncelGovde(s, { projeAdi: 'Deneme ad' }));
+    assert.equal(c.statusCode, 200, c.body);
+    assert.deepEqual(await baglar(s.id), [[s.proje!.id, false], [elle, false]]);
   });
 
   test('tekliften dönüşte teklifin başlık ve kalem projeleri sürer; yeni proje açılmaz; sipariş projelere bağlanır', async () => {
@@ -170,5 +177,9 @@ describe('siparisler sipariş projesi (gerçek PostgreSQL, gerçek giriş)', () 
     const bos = await gonder(`/siparisler/${s.id}/guncelle`, guncelGovde(s, {}, (i) => (i === 1 ? { projeId: null } : {})));
     assert.equal(bos.statusCode, 200, bos.body);
     assert.equal(bos.json<SiparisAyrintisi>().satirlar[1]?.proje?.id, k2.proje!.id);
+    // Risk D3 not 3: emre bağlı kalemi olan siparişin müşterisi değişmez (kalem eski müşterinin projesinde kalırdı).
+    const s2 = bos.json<SiparisAyrintisi>();
+    const musteriRet = await gonder(`/siparisler/${s.id}/guncelle`, { ...guncelGovde(s2, {}, () => ({ projeId: null })), firmaId: baska, projeId: null });
+    assert.deepEqual([musteriRet.statusCode, musteriRet.json().mesaj, musteriRet.json().alan], [400, 'Üretim emrine bağlı kalemi olan siparişin müşterisi değişmez.', 'firmaId']);
   });
 });
