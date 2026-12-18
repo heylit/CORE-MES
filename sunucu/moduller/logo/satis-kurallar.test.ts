@@ -85,10 +85,12 @@ describe('Logo satış teklifi ve tekliften sipariş gövdesi (köprü notu 2.6,
     assert.deepEqual(satisSiparisiGovdesi({ ...siparis, musteriSiparisNo: 'M'.repeat(41) }), { hata: 'Müşteri sipariş no 40 karakteri aşıyor.' });
   });
 
-  test('LGT-12 (3315 Test T4) satış siparişinin projesi: tek projeli sipariş o projeyle, projesiz ve çok projeli sipariş projesiz gider', () => {
-    assert.equal(satisSiparisiProjesi([{ id: 7 }]), 7);
-    assert.equal(satisSiparisiProjesi([]), null);
-    assert.equal(satisSiparisiProjesi([{ id: 7 }, { id: 8 }]), null);
+  test('LGT-12 (3315 Test T4, 4612 D4) satış siparişinin projesi: başlık projesi gider (kalemleri ayrı projede olsa da); başlıksız eski siparişte tek bağlı proje, projesiz ve çok projeli projesiz', () => {
+    assert.equal(satisSiparisiProjesi(8, [{ id: 7 }, { id: 8 }]), 8);
+    assert.equal(satisSiparisiProjesi(8, []), 8);
+    assert.equal(satisSiparisiProjesi(null, [{ id: 7 }]), 7);
+    assert.equal(satisSiparisiProjesi(null, []), null);
+    assert.equal(satisSiparisiProjesi(null, [{ id: 7 }, { id: 8 }]), null);
   });
   // 4153 3 b: teklifi Logo'ya gönderilmeyen sipariş teklif bağı olmadan açılır.
   const teklifsiz: GonderilecekSatisSiparisi = {

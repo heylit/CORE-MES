@@ -155,6 +155,10 @@ const birimEsit = (a: string | null, b: string | null): boolean =>
 const sifirdanBuyuk = (m: string | null): boolean => m !== null && Number(m) > 0;
 
 export const LOGODAN_ALMA_ILETILERI = {
+  projeVar: (kod: string) => `Proje ${kod} CORE'da var; sipariş bu projeye bağlanır.`,
+  projeBaska: (kod: string) => `Proje ${kod} CORE'da var ama kapalı ya da başka firmanın; sipariş için müşterinin yeni projesi açılır (kod otomatik).`,
+  projeLogoKoduyla: (kod: string) => `Proje ${kod} CORE'da yok; sipariş için bu Logo koduyla proje açılır.`,
+  projeKoduUymaz: (kod: string) => `Logo proje kodu ${kod} CORE biçimine uymuyor; sipariş için müşterinin yeni projesi açılır (kod otomatik).`,
   firmaYok: (cari: string) => `Firma CORE'da yok (Logo cari ${cari}). CORE'a alın ya da CORE'daki firmayla eşleştirin.`,
   cariYok: 'Siparişte Logo cari kodu yok.',
   firmaPasif: (ad: string) => `Firma ${ad} CORE'da pasif.`,
@@ -223,20 +227,18 @@ export function logodanAlmaDegerlendir(s: SatisSiparisiIcerigi, b: AlmaBaglami, 
   else if (kdvler.length === 1 && kdvler[0] === null) eksikler.push(LOGODAN_ALMA_ILETILERI.kdvYok);
   if (s.musteriSiparisNo !== null && b.musteriNoKullanan !== null) eksikler.push(LOGODAN_ALMA_ILETILERI.musteriNo(s.musteriSiparisNo, b.musteriNoKullanan));
 
-  // Proje (madde 4 a): CORE'da varsa ve bağlanabilirse onaylı sipariş ona bağlanır; yoksa sipariş projesiz açılır. Onayda proje açan ayar
-  // açıksa CORE bugünkü kuralla açar: Logo kodu CORE biçimindeyse proje bu kodla açılır (Projeler > Logo'dan al sonra aynı kodu bağlar).
+  // Proje (4612 D4): sipariş her zaman projeyle açılır (4612 a). Logo'daki proje CORE'da aynı müşterinin aktif projesiyse sipariş ona
+  // bağlanır (taslakta da); CORE'da yoksa ve kod CORE biçimindeyse proje Logo koduyla açılır (Logo kodu korunur); öteki hallerde müşterinin
+  // yeni projesi otomatik kodla açılır.
   let projeId: number | null = null;
   let projeKodu: string | null = null;
   const pk = s.proje?.trim().toLocaleUpperCase('tr').replaceAll('İ', 'I') ?? '';
   if (pk !== '') {
     const bagli = b.proje !== null && b.proje.aktif && b.firma !== null && b.proje.firmaId === b.firma.id;
-    if (b.proje !== null && bagli && onayliAcilir) { projeId = b.proje.id; bilgiler.push(`Proje ${b.proje.kod} CORE'da var; sipariş projeye bağlanır.`); }
-    else if (b.proje !== null && bagli) bilgiler.push(`Proje ${b.proje.kod} CORE'da var; sipariş onaylanınca projeye bağlanabilir.`);
-    else if (b.proje !== null) bilgiler.push(`Proje ${b.proje.kod} CORE'da var ama kapalı ya da başka firmanın; sipariş projesiz açılır.`);
-    else {
-      if (PROJE_KODU_BICIMI.test(pk)) projeKodu = pk;
-      bilgiler.push(`Proje ${s.proje ?? pk} CORE'da yok; sipariş projesiz açılır. Projeler > Logo'dan al ile alıp bağlayabilirsiniz.`);
-    }
+    if (b.proje !== null && bagli) { projeId = b.proje.id; bilgiler.push(LOGODAN_ALMA_ILETILERI.projeVar(b.proje.kod)); }
+    else if (b.proje !== null) bilgiler.push(LOGODAN_ALMA_ILETILERI.projeBaska(b.proje.kod));
+    else if (PROJE_KODU_BICIMI.test(pk)) { projeKodu = pk; bilgiler.push(LOGODAN_ALMA_ILETILERI.projeLogoKoduyla(pk)); }
+    else bilgiler.push(LOGODAN_ALMA_ILETILERI.projeKoduUymaz(s.proje ?? pk));
   }
   bilgiler.push(onayliAcilir ? 'Sipariş CORE\'da onaylı açılır, rozeti "Logo\'da (elle)".' : 'Sipariş CORE\'da taslak açılır; onaylama yetkisi olan onaylar. Rozeti "Logo\'da (elle)".');
 

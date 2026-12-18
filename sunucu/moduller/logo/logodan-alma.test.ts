@@ -206,12 +206,31 @@ describe('4174: Logo satış siparişini CORE\'a alma, sahte köprüyle (gerçek
   const projeBagi = (projeId: number) => ortam.sahip.tek<{ son_sonuc: string; logo_kayit_no: string; elle: boolean }>(
     "SELECT son_sonuc, logo_kayit_no, elle_baglandi IS NOT NULL AS elle FROM logo_giden WHERE belge_turu = 'proje' AND belge_no = $1", [projeId]);
 
+  // 4612 D4: Logo'dan alınan sipariş Logo proje koduyla açılan projede gelir (o zaman Logo projesi "bağlanacak" görünür). Projeler >
+  // Logo'dan al yolu 4612 öncesi projesiz alınmış siparişler içindir: o hâl siparişin projesi kaldırılarak kurulur.
+  const projesizBirak = async (siparisId: number) => {
+    const p = (await ortam.sahip.tek<{ proje_id: number }>('SELECT proje_id FROM siparisler_siparis WHERE id = $1', [siparisId]))!.proje_id;
+    await ortam.sahip.sorgu('UPDATE siparisler_siparis_satiri SET proje_id = NULL WHERE siparis_id = $1', [siparisId]);
+    await ortam.sahip.sorgu('UPDATE siparisler_siparis SET proje_id = NULL WHERE id = $1', [siparisId]);
+    await ortam.sahip.sorgu('DELETE FROM projeler_proje_siparis WHERE siparis_id = $1', [siparisId]);
+    await ortam.sahip.sorgu('DELETE FROM projeler_proje WHERE id = $1', [p]);
+  };
+  const eskiAl = async (no: string) => {
+    const c = await al(no, false);
+    await projesizBirak(c.siparisId);
+    return c;
+  };
+
   test('LA-5 proje önizlemesi: onaylı alınmış siparişi olan alınabilir, taslak siparişli ve siparişsiz eksikli, aynı kodlu CORE projesi bağlanacak', async () => {
-    // Onayda "proje ve emir aç" ayarı açıksa CORE Logo koduyla proje açabilir (o durumda kayıt "bağlanacak" görünür); burada sipariş taslak
-    // alınıp ayarsız onaylanır: proje yalnız Projeler > Logo'dan al ile açılır.
     const s5 = await al('ORN-LP-5', false);
+    const p5 = await ortam.sahip.tek<{ kod: string; firma_id: number | null; siparis_id: number | null }>(
+      'SELECT p.kod, p.firma_id, p.siparis_id FROM siparisler_siparis s JOIN projeler_proje p ON p.id = s.proje_id WHERE s.id = $1', [s5.siparisId]);
+    const f5 = await ortam.sahip.tek<{ firma_id: number }>('SELECT firma_id FROM siparisler_siparis WHERE id = $1', [s5.siparisId]);
+    assert.deepEqual(p5, { kod: '01-ORN.LP1', firma_id: f5!.firma_id, siparis_id: null }, '4612 D4: CORE\'da olmayan Logo proje kodu siparişin projesi olarak açılır');
+    assert.equal((await projeler())[91]?.durum, 'bagla');
+    await projesizBirak(s5.siparisId);
     await ortam.sahip.sorgu("UPDATE siparisler_siparis SET durum = 'onayli', onay_zamani = $2, onaylayan_id = $3 WHERE id = $1", [s5.siparisId, SIMDI, yoneticiId]);
-    const s6 = await al('ORN-LP-6', false);
+    const s6 = await eskiAl('ORN-LP-6');
     const k = await projeler();
     assert.deepEqual([k[91]?.durum, k[91]?.siparisler], ['alinabilir', [{ siparisId: s5.siparisId, no: s5.siparisNo, firmaAd: 'ORN alici', onayli: true }]]);
     assert.deepEqual([k[92]?.durum, k[92]?.siparisler.map((x) => [x.siparisId, x.onayli])], ['eksikli', [[s6.siparisId, false]]]);
@@ -225,7 +244,7 @@ describe('4174: Logo satış siparişini CORE\'a alma, sahte köprüyle (gerçek
   });
 
   test('LA-6 proje alma: onaylı siparişle açılır ve bağlanır; taslak sipariş, başka sipariş ve ikinci alma reddedilir', async () => {
-    const s7 = await al('ORN-LP-7', false);
+    const s7 = await eskiAl('ORN-LP-7');
     const k = await projeler();
     assert.deepEqual(k[91]?.siparisler.map((x) => x.onayli), [true, false], 'aynı projenin taslak siparişi de listelenir');
     assert.equal(k[91]?.durum, 'alinabilir');

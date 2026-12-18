@@ -133,16 +133,20 @@ describe('4174 Logo satış siparişi alma kuralı (saf)', () => {
     const belgeKuru = logodanAlmaDegerlendir(siparis({ dovizTuru: 1, kur: '36.42', satirlar: [satir({ fiyat: '455.25', satirKuru: '40' }), satir({ logoKayitNo: 12, fiyat: '455.25' })] }), baglam(), true);
     assert.deepEqual(belgeKuru.govde?.satirlar.map((x) => x.birimFiyat), ['11.3813', '12.5'], 'satır kuru önce, yoksa belge kuru');
   });
-  test('proje: aynı firmada aktif CORE projesine yalnız onaylı açılışta bağlanır; başka firma, pasif ya da CORE\'da yoksa projesiz', () => {
+  test('proje (4612 D4): aynı firmada aktif CORE projesine taslakta da bağlanır; başka firma ya da pasifte otomatik kodlu yeni proje; CORE\'da yoksa Logo koduyla açılır', () => {
     const proje = { id: 9, kod: 'ORN.P1', aktif: true, firmaId: 3 };
     assert.equal(logodanAlmaDegerlendir(siparis({ proje: 'ORN.P1' }), baglam({ proje }), true).projeId, 9);
-    assert.equal(logodanAlmaDegerlendir(siparis({ proje: 'ORN.P1' }), baglam({ proje }), false).projeId, null, 'taslakta bağlanmaz');
+    const taslak = logodanAlmaDegerlendir(siparis({ proje: 'ORN.P1' }), baglam({ proje }), false);
+    assert.deepEqual([taslak.projeId, taslak.kayit.bilgiler[0]], [9, 'Proje ORN.P1 CORE\'da var; sipariş bu projeye bağlanır.']);
     for (const p of [{ ...proje, firmaId: 4 }, { ...proje, aktif: false }]) {
       const r = logodanAlmaDegerlendir(siparis({ proje: 'ORN.P1' }), baglam({ proje: p }), true);
       assert.deepEqual([r.kayit.durum, r.projeId, r.projeKodu], ['alinabilir', null, null]);
+      assert.match(r.kayit.bilgiler[0] ?? '', /müşterinin yeni projesi açılır/);
     }
     const yok = logodanAlmaDegerlendir(siparis({ proje: 'orn.p2' }), baglam(), true);
     assert.deepEqual([yok.kayit.durum, yok.projeId, yok.projeKodu], ['alinabilir', null, 'ORN.P2']);
+    assert.equal(yok.kayit.bilgiler[0], 'Proje ORN.P2 CORE\'da yok; sipariş için bu Logo koduyla proje açılır.');
+    assert.match(logodanAlmaDegerlendir(siparis({ proje: 'ORN-P 3' }), baglam(), true).kayit.bilgiler[0] ?? '', /CORE biçimine uymuyor/);
     assert.equal(logodanAlmaDegerlendir(siparis({ proje: 'ORN-P 3' }), baglam(), true).projeKodu, null, 'CORE biçimine uymayan kod önerilmez');
     assert.equal(logodanAlmaDegerlendir(siparis({ proje: '01-26-orn' }), baglam(), true).projeKodu, '01-26-ORN', '4525: tireli kod aynen önerilir');
   });
