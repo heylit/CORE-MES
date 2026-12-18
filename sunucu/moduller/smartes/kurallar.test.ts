@@ -18,6 +18,7 @@ import {
   adimRozeti, emirRozeti, rozetNedeni, ROZET_NEDENI_AZAMI,
   isEmriMetodu, IS_EMRI_METODU, IS_EMRI_PROJE_METODU, kodParametreleri, tanimParametreleri, TANIM_LISTE_METOTLARI, TANIM_LISTE_PARAMETRELERI, TANIM_TUR_AYARLARI,
   smartesOperasyonKodu, korunanKod, turIciNumaralar, operasyonKoduKur, operasyonListesiKodlari, operasyonOnekleri, parametreAdlariniUydur, aktarimPlani,
+  aramadaVar, eksikKumesi, eksikSuzgeci,
 } from './kurallar.ts';
 import type { GidecekIsEmri } from './kurallar.ts';
 
@@ -989,5 +990,28 @@ describe('4549 D5 makineKoduAlani', () => {
     assert.equal(makineKoduAlani(null, ['CNC2']), 'CNC2');
     assert.equal(makineKoduAlani('CNC1', []), 'CNC1');
     assert.equal(makineKoduAlani(null, [undefined]), null);
+  });
+
+  test('4597: eksik kümesi ilk eksikten; yok sayılan yalnız kendi kümesinde; eksik kodu süzgeci yok sayılanı almaz; bilinmeyen süzgeç null', () => {
+    assert.equal(eksikKumesi([], false), 'sirada');
+    assert.equal(eksikKumesi(['kart-yok', 'rota-adimi'], false), 'kart');
+    assert.equal(eksikKumesi(['parca-is-emri'], false), 'rota');
+    assert.equal(eksikKumesi(['emir-acik'], false), 'core');
+    assert.equal(eksikKumesi(['acilamadi: ORN neden'], false), 'diger');
+    assert.equal(eksikKumesi(['kart-yok'], true), 'yok-say');
+    const hepsi = eksikSuzgeci('')!;
+    assert.deepEqual([hepsi([], false), hepsi(['kart-yok'], false), hepsi([], true)], [true, true, false]);
+    const kod = eksikSuzgeci('rota-adimi')!;
+    assert.deepEqual([kod(['kart-yok', 'rota-adimi'], false), kod(['rota-adimi'], true), kod(['rota-yok'], false)], [true, false, false]);
+    assert.equal(eksikSuzgeci('yok-say')!(['kart-yok'], true), true);
+    assert.equal(eksikSuzgeci('uydurma'), null);
+  });
+
+  test('4597: arama büyük-küçük harf ve i/ı/I/İ farkı gözetmez, boşluğu teke indirir; boş arama hepsini alır; null alan atlanır', () => {
+    assert.equal(aramadaVar('mil', [null, 'ORN MİL 12']), true);
+    assert.equal(aramadaVar('MIL', ['orn mıl']), true);
+    assert.equal(aramadaVar('orn  mil', ['ORN MIL']), true);
+    assert.equal(aramadaVar('ORN-X', [null, undefined, 'ORN-Y']), false);
+    assert.equal(aramadaVar('  ', [null]), true);
   });
 });
