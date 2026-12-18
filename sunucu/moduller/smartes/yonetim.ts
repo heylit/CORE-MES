@@ -8,6 +8,7 @@ import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { ortamIstemcisi } from './baglanti.ts';
 import type { SmartesIstemcisi } from './istemci.ts';
 import { gunlugeYaz, kapiDurumu, simdiOkuIste } from './isler.ts';
+import { aynaBastanOkuIste } from './servis.ts';
 import { YONETIM_AKISLARI, yonetimAkisi, type YonetimAkisi } from './kurallar.ts';
 import * as s from './sorgular.ts';
 
@@ -92,6 +93,7 @@ export async function aynayiBastanOku(db: Db, istemci: SmartesIstemcisi | null =
   if (istemci === null) throw cakisma(TANIMSIZ);
   if (a.acikAyari !== null && (await ayarOku(db, a.acikAyari)) !== true) throw cakisma(`${a.ad} kapalı; önce açın.`);
   await s.aynaTamOkumayiSifirla(db);
+  aynaBastanOkuIste();
   simdiOkuIste(a.isler);
   return { sonuc: 'tamam', ileti: `${a.ad} baştan okunacak: ilk tur bir dakika içinde başlar, bütün geçmiş birkaç turda yeniden okunur.` };
 }

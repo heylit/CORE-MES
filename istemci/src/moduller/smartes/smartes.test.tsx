@@ -177,6 +177,13 @@ describe('4599: Aynayı baştan oku', () => {
     expect(await screen.findByText('Okunan üretim kaydı')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Aynayı baştan oku' })).toBeNull();
   });
+  it('(ret) bağlantı kapalıyken (uç 409 verirdi) düğme görünmez', async () => {
+    sunucuKur(YONETICI, (yol, yontem) => (yol === '/smartes/durum'
+      ? json(200, { baglanti: 'kapali', sayilar: SAYILAR, okumalar: [] } satisfies DurumCevabi) : durumAcik(yol, yontem)));
+    ac(<MemoryRouter><BaglantiDurumu /></MemoryRouter>);
+    expect(await screen.findByText('CORE’a alınamayan SmartES emri')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Aynayı baştan oku' })).toBeNull();
+  });
 });
 
 describe('SmartES kod eşlemeleri', () => {

@@ -2878,6 +2878,13 @@ export type AynaSonucu = Engel | { tur: 'erken' } | { tur: 'islendi'; okunan: nu
 // SmartES'e yalnız okuma gider (WorkordersList). Tam okuma bugünden geriye 90 günlük pencerelerle, sayfa başına ayrı transaction ve
 // kalınan yer imleçte; turda en çok 40 pencere. Art arda boş pencereler geçmişin sonudur: görülmeyen satırlar silinmiş sayılır, ilk tam
 // okumanın bittiği an senkronun açılış anıdır (bir kez yazılır). Arada 5 dakikada bir son 30 gün okunur.
+// 4599: "Aynayı baştan oku" süren bir turla yarışabilir: tur durumu bellekte taşır ve sonraki sayfada eski imleci geri yazardı. İstek
+// süreç belleğinde işaretlenir; tur her sayfadan önce bakar, sıfırlamayı kendi transaction'ında yapar (tek sunucu).
+let aynaBastanIstegi = false;
+export function aynaBastanOkuIste(): void {
+  aynaBastanIstegi = true;
+}
+
 export async function aynaTuru(vt: Pick<Veritabani, 'tx'>, o: Pick<TurOrtami, 'istemci' | 'saat'>): Promise<AynaSonucu> {
   const bas = await vt.tx(async (db) => {
     const e = await engel(db, o.istemci, AYNA_AYARI);
@@ -2892,6 +2899,10 @@ export async function aynaTuru(vt: Pick<Veritabani, 'tx'>, o: Pick<TurOrtami, 'i
   let stoklar: SmartesStoklari | string | null = null;
   let projeler: { liste: SmartesProjeleri | null } | null = null;
   for (let sayfa = 0; sayfa < AYNA_TUR_SAYFA_SINIRI; sayfa++) {
+    if (aynaBastanIstegi) {
+      aynaBastanIstegi = false;
+      d = await vt.tx(async (db) => { await s.aynaTamOkumayiSifirla(db); return s.aynaOkumaDurumu(db); });
+    }
     const simdi = o.saat();
     const is = aynaSiradakiIs(d, simdi);
     if (is.tur === 'erken') return sayfa === 0 ? { tur: 'erken' } : { tur: 'islendi', okunan, kapanan, hata: null };

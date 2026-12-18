@@ -18,7 +18,7 @@ import { smartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import { ESLESMEMIS_ILETISI, KALITE_AMBAR_KAYNAKLARI, ONAY_ILETILERI, yasakMetotMu } from './kurallar.ts';
 import type { IsEmriDurumuKaydi } from './kurallar.ts';
 import { aynayiBastanOku } from './yonetim.ts';
-import { gonderimTetigiDinleyicisi, gonderimTetiginiSifirla, gonderimTiki, isler } from './isler.ts';
+import { kapiDurumu, gonderimTetigiDinleyicisi, gonderimTetiginiSifirla, gonderimTiki, isler } from './isler.ts';
 import { tanimKaynagi } from './tanim-kaynagi.ts';
 import { smartesKoduYaz } from '../malzemeler/disari.ts';
 import { uretimEmirleriBaglari } from '../../kablolama/uretim-emirleri.ts';
@@ -779,6 +779,11 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     const hatali = await onizle();
     assert.deepEqual([hatali.hazir, hatali.adimlar.every((a) => a.smartesNo === null)], [false, true]);
     assert.match(hatali.ileti ?? '', /SmartES iş emirleri okunamadı: StocksList/);
+    // 4599 (Test tur 1): stok listesi boş gelirse (iki deneme) ve iş emirleri STOCK_ID taşıyorsa okuma hatadır, stoksuz eşleşme denenmez.
+    sahte.isleyiciler.set('StocksList', () => tablo([]));
+    const bosListe = await onizle();
+    assert.equal(bosListe.hazir, false);
+    assert.match(bosListe.ileti ?? '', /SmartES iş emirleri okunamadı: StocksList boş geldi, ama \d+ iş emri STOCK_ID taşıyor/);
     sahte.isleyiciler.delete('StocksList');
     const onizleme = await onizle();
     assert.equal(onizleme.hazir, true, JSON.stringify(onizleme));
@@ -2313,15 +2318,37 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
       const yetkisiz = await istek('POST', '/smartes/yonetim/ayna/bastan-oku', {}, await rolluKisi('orn-ayna-okur', ['sayfa.smartes']));
       assert.equal(yetkisiz.statusCode, 403);
       await ayar(false);
-      await assert.rejects(vt().tx((db) => aynayiBastanOku(db, turOrtami().istemci)), /kapalı/);
+      await assert.rejects(vt().tx((db) => aynayiBastanOku(db, turOrtami().istemci)), /İş emri aynası kapalı/);
       await ayar(true);
+      await assert.rejects(vt().tx((db) => aynayiBastanOku(db, null)), /servis adresi sunucuda tanımlı değil/);
+      await baglanti(false);
+      await assert.rejects(vt().tx((db) => aynayiBastanOku(db, turOrtami().istemci)), /bağlantısı kapalı/);
+      await baglanti(true);
+      // Süren tam okumanın imleci de silinir: okuma bugünden başlar; iş sıraya alınır.
+      await vt().sorgu("UPDATE smartes_is_emri_okuma SET tam_imlec = now() - interval '100 days', tam_baslangic = now(), bos_sayfa = 3");
       const c = await vt().tx((db) => aynayiBastanOku(db, turOrtami().istemci));
       assert.equal(c.sonuc, 'tamam');
-      assert.equal((await vt().tek<{ son: Date | null }>('SELECT son_tam AS son FROM smartes_is_emri_okuma'))?.son, null);
+      assert.deepEqual(await vt().tek('SELECT tam_imlec AS imlec, tam_baslangic AS bas, bos_sayfa AS bos, son_tam AS son FROM smartes_is_emri_okuma'), { imlec: null, bas: null, bos: 0, son: null });
+      assert.equal(kapiDurumu('smartes-is-emri-aynasi').istendi, true, 'ayna işi bir dakika içinde döner');
       simdi = bas + 11 * 60_000;
       const t = await aynaTuru(vt(), turOrtami());
       assert.equal(t.tur === 'islendi' && t.hata, null);
       assert.equal(await stok(4599004), 'ORN-207398', 'tam okuma eski satırı yeni kuralla yazar');
+      // Risk: tur sürerken basılan "baştan oku" turun bellekteki imleciyle ezilmez; tur sonraki sayfada baştan başlar.
+      const sayac = () => sahte.cagrilar.filter((x) => x.metot === 'WorkordersList').length;
+      simdi = bas + 40 * 60 * 60_000;
+      let n0 = sayac();
+      await aynaTuru(vt(), turOrtami());
+      const yalin = sayac() - n0;
+      simdi = bas + 70 * 60 * 60_000;
+      let tetik = 0;
+      sahte.cagriOncesi = async (x) => {
+        if (x.metot === 'WorkordersList' && ++tetik === 3) await vt().tx((db) => aynayiBastanOku(db, turOrtami().istemci));
+      };
+      n0 = sayac();
+      await aynaTuru(vt(), turOrtami());
+      sahte.cagriOncesi = null;
+      assert.equal(sayac() - n0, yalin + 3, 'üç pencere okunduktan sonra tam okuma baştan');
     } finally {
       sahte.isleyiciler.delete('WorkordersList');
       sahte.isleyiciler.delete('StocksList');

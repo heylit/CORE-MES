@@ -57,7 +57,7 @@ function Gelenler() {
 }
 
 // 4599: aynada eski kuralla okunmuş satırlar (ör. "kod - açıklama" stok) yalnız tam okumada düzelir; Sistem Ayarları yazma yetkisiyle,
-// onaylı. SmartES'e yalnız okuma gider.
+// onaylı, yalnız bağlantı ve senkron açıkken (kapalıyken uç 409 verir). SmartES'e yalnız okuma gider.
 function AynayiBastanOku() {
   const { bildir } = useBildirim();
   const istemci = useQueryClient();
@@ -115,7 +115,7 @@ export function BaglantiDurumu() {
                 </>
               )}
             </dl>
-            {eksik !== null && ayarYazan && <div className="tc-smartes-eylem"><AynayiBastanOku /></div>}
+            {eksik !== null && ayarYazan && d.baglanti === 'acik' && <div className="tc-smartes-eylem"><AynayiBastanOku /></div>}
             <h3 className="tc-smartes-baslik">Okumalar</h3>
             {d.okumalar.length === 0
               ? <p className="tc-smartes-aciklama">Henüz okuma yapılmadı.</p>
