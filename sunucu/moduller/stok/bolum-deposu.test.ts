@@ -213,6 +213,11 @@ describe('stok bölüm deposu ve Logo ambarı (gerçek PostgreSQL)', () => {
     assert.match(JSON.stringify(c.govde), /başka bir bölüme atanmış/);
     assert.equal((await iste('depo', 'POST', `/stok/depolar/${d}/logo-ambar`, { ambarNo: -1 })).durum, 400);
     assert.equal((await iste('depo', 'POST', '/stok/depolar/999999/logo-ambar', { ambarNo: 8 })).durum, 404);
+    // Pasif depoya ambar yazılmaz.
+    await o().sahip.sorgu('UPDATE stok_depo SET aktif = false WHERE id = $1', [d2]);
+    assert.equal((await iste('depo', 'POST', `/stok/depolar/${d2}/logo-ambar`, { ambarNo: 8 })).durum, 404);
+    assert.equal((await o().vt.tek<{ no: number | null }>('SELECT logo_ambar_no AS no FROM stok_depo WHERE id = $1', [d2]))!.no, null);
+    await o().sahip.sorgu('UPDATE stok_depo SET aktif = true WHERE id = $1', [d2]);
     const bos = await iste<LogoAmbarCevabi>('depo', 'POST', `/stok/depolar/${d}/logo-ambar`, { ambarNo: null });
     assert.equal(bos.govde.depolar.find((x) => x.id === d)?.logoAmbarNo, null);
   });
@@ -250,6 +255,9 @@ describe('stok bölüm deposu ve Logo ambarı (gerçek PostgreSQL)', () => {
     assert.equal(satir('TDA')?.logoAmbarNo, 1, 'ambarsız bölüm ANA ambarında sayılır');
     assert.equal(Number(satir('TDA')?.miktar), 4);
     assert.equal(satir('TDC')?.logoAmbarNo, 5);
+    // Aynı ambarda ambarı kendinde tanımlı depo (ANA) önce gelir; ambarsız bölüm onun arkasındadır.
+    const sira = satirlar.map((x) => x.depoKod);
+    assert.ok(sira.indexOf('ANA') < sira.indexOf('TDA'), sira.join(','));
     const okunan: number[] = [];
     acilisLogoAynaCozucusuKaydet(async (_db, ambarNo) => { okunan.push(ambarNo); return { acik: true, sonOkuma: null, satirlar: [] }; });
     for (const [d, beklenen] of [[tda, 1], [tdc, 5]] as const) {

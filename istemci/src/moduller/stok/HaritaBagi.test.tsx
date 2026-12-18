@@ -43,9 +43,9 @@ describe('Bölüm Logo ambarları (4604)', () => {
     expect(await screen.findByText('Logo ambarı kaydedildi.')).toBeTruthy();
   });
 
-  it('stoklu bölümde sunucunun uyarısı bildirilir; geçersiz sayıda Kaydet kapalı', async () => {
+  it('stoklu bölümde sunucunun uyarısı bildirilir; geçersiz sayıda (eksi, ondalık) Kaydet kapalı; boş bırakılan null gider', async () => {
     const uyari = "DENEMEAT1 bölümünde 3 stok satırı var; Logo'da eski ambardan yeni ambara transfer fişini elle yapın.";
-    sunucuKur(MUDUR, {
+    const istekler = sunucuKur(MUDUR, {
       'GET /stok/depolar': () => json(200, { depolar }),
       'POST /stok/depolar/1/logo-ambar': () => json(200, { depolar, uyari } satisfies LogoAmbarCevabi),
     });
@@ -54,9 +54,13 @@ describe('Bölüm Logo ambarları (4604)', () => {
     const kaydet = () => screen.getAllByRole('button', { name: 'Kaydet' })[0]! as HTMLButtonElement;
     fireEvent.change(girdi, { target: { value: '-1' } });
     expect(kaydet().disabled).toBe(true);
+    fireEvent.change(girdi, { target: { value: '1.5' } });
+    expect(kaydet().disabled).toBe(true);
     fireEvent.change(girdi, { target: { value: '' } });
     fireEvent.click(kaydet());
     expect(await screen.findByText(uyari)).toBeTruthy();
+    // Boş bırakılan ambar 0 değil null gider: bölüm ANA ambarına döner.
+    expect(istekler.find((i) => i.yol === '/stok/depolar/1/logo-ambar')?.govde).toEqual({ ambarNo: null });
   });
 
   it('stok.harita-yaz olmayan ambarı yalnız okur', async () => {
