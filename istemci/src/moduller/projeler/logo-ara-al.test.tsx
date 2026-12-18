@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { LogodanProjeAlmaCevabi, LogodanProjeKaydi } from '#paylasilan/sozlesme/logo.ts';
+import type { LogodanProjeAlmaCevabi, LogodanProjeKaydi, LogoProjeAynaCevabi, LogoProjeAynaSatiri } from '#paylasilan/sozlesme/logo.ts';
 import { anahtarlar } from '../../ortak/veri/anahtarlar.ts';
 import { api } from '../../ortak/veri/api.ts';
 import '../../ortak/arayuz/index.ts';
@@ -78,30 +78,108 @@ describe('4291 Projeler: Logo\'da ara penceresinde al', () => {
     expect(within(satiri('ORN.PRJ32')).getByRole('button', { name: 'Al' })).toBeTruthy();
   });
 
-  it('listede alma yalnız proje yazabilene; yazamayan pencerede yalnız okur', async () => {
-    for (const [islemler, alir] of [[['sayfa.projeler', 'projeler.oku', 'projeler.yaz'], true], [['sayfa.projeler', 'projeler.oku'], false]] as const) {
-      const get = vi.spyOn(api, 'get').mockImplementation(async (yol: string) => (yol === '/logo/belge-arama-durumu'
-        ? { acik: true, neden: null }
-        : yol.startsWith('/logo/proje-alma') ? ARAMA
-          : yol.startsWith('/logo/belge-ara') ? { durum: 'tamam', ileti: null, fiyatGorunur: false, belgeler: [] }
-            : { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50, statuler: [], serbestStatu: true, ayarSurum: 1 }) as never);
-      const k = sar(null, [...islemler]);
-      render(k.ciz(<Projeler />));
-      fireEvent.click(await screen.findByRole('button', { name: "Logo'da ara" }));
-      const p = await screen.findByRole('dialog');
-      fireEvent.change(within(p).getByLabelText('Aranan'), { target: { value: 'ORN.PRJ' } });
-      fireEvent.click(within(p).getByRole('button', { name: 'Ara' }));
-      if (alir) {
-        expect(await within(p).findByRole('tab', { name: /Alınabilir/ })).toBeTruthy();
-        expect(get).not.toHaveBeenCalledWith(expect.stringMatching(/^\/logo\/belge-ara\?/));
-      } else {
-        await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringMatching(/^\/logo\/belge-ara\?tur=proje&q=ORN\.PRJ/)));
-        expect(get).not.toHaveBeenCalledWith(expect.stringMatching(/^\/logo\/proje-alma/));
-        expect(within(p).getByText(/Yalnız okur/)).toBeTruthy();
-      }
-      cleanup();
-      vi.restoreAllMocks();
-    }
+  it('ayrıntı ayrı verilen kaydı (secili) sekmesiyle açar', async () => {
+    vi.spyOn(api, 'get').mockResolvedValue(ARAMA as never);
+    const k = sar(null, ['projeler.oku', 'projeler.yaz']);
+    render(k.ciz(<ProjeAlmaPaneli aranan="ORN.PRJ24" secili={3} />));
+    await waitFor(() => expect(screen.getByRole('tab', { name: /Bağlanacak/ }).getAttribute('aria-selected')).toBe('true'));
+    expect(screen.getAllByText('ORN.PRJ24 · ORN Kalıp').length).toBeGreaterThan(0);
+  });
+});
+
+// 4611: Projeler'de "Logo'da ara" yok; başlıkta Logo düğmesi, "Logo'da eksik" sekmesinde Logo projeleri ortak tabloda, satırda Al/Bağla.
+describe('4611 Projeler: Logo\'da eksik sekmesi', () => {
+  const ayna = (r: Partial<LogoProjeAynaSatiri>): LogoProjeAynaSatiri => ({
+    logoKayitNo: 1, kod: 'ORN.PRJ31', ad: 'ORN Kalıp', aktif: true, logoDegisme: '2026-12-01T08:00:00Z', kume: 'eksik', core: null, bagla: null, ...r,
+  });
+  const AYNA: LogoProjeAynaCevabi = {
+    // saat-serbest: sonOkuma yalnız rozet noktasının tonunu seçer, test tonu ölçmez
+    acik: true, sonOkuma: new Date().toISOString(), toplam: 3, sayfa: 1, sayfaBoyu: 25,
+    satirlar: [ayna({}), ayna({ logoKayitNo: 3, kod: 'ORN.PRJ24', ad: 'ORN Mil', kume: 'bagla', bagla: { projeId: 41, kod: 'ORN.PRJ24', ad: 'ORN Mil' } }),
+      ayna({ logoKayitNo: 5, kod: 'ORN.PRJ20', ad: 'ORN Eski', kume: 'core', core: { projeId: 40, kod: 'ORN.PRJ20', ad: 'ORN Eski' } })],
+    kumeler: [{ deger: '', sayi: 3 }, { deger: 'eksik', sayi: 1 }, { deger: 'bagla', sayi: 1 }, { deger: 'core', sayi: 1 }, { deger: 'pasif', sayi: 0 }],
+  };
+  const sunucu = (toplam = 3) => vi.spyOn(api, 'get').mockImplementation(async (yol: string) => (yol.startsWith('/logo/proje-ayna')
+    ? { ...AYNA, toplam, sayfa: Number(new URL(yol, 'http://orn').searchParams.get('sayfa')) }
+    : yol.startsWith('/logo/proje-alma') ? ARAMA
+      : yol.startsWith('/logo/belge-durumlari') ? { durumlar: [] }
+        : { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50, statuler: [], serbestStatu: true, ayarSurum: 1 }) as never);
+  const ayna_yollari = (get: { mock: { calls: unknown[][] } }) => get.mock.calls.map((c) => String(c[0])).filter((y) => y.startsWith('/logo/proje-ayna?') && !y.includes('sayfaBoyu=1&') && !y.endsWith('sayfaBoyu=1'));
+
+  it('Logo\'da ara yok; Logo düğmesi ve sekme eksik + bağlanacak sayısını gösterir; tabloda Al ve Bağla, bağlıda yok; Al yan pencerede o kaydı açar', async () => {
+    const get = sunucu();
+    render(sar(null, ['sayfa.projeler', 'projeler.oku', 'projeler.yaz']).ciz(<Projeler />));
+    expect(await screen.findByRole('tab', { name: /Logo'da eksik/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: "Logo'da ara" })).toBeNull();
+    expect(screen.getByRole('tab', { name: /Logo'da eksik/ }).textContent).toContain('2');
+    fireEvent.click(screen.getByRole('button', { name: /^Logo projeleri: .*2 proje CORE'da eksik$/ }));
+    const tablo = await screen.findByRole('table', { name: 'Logo projeleri' });
+    expect(within(tablo).getAllByRole('columnheader').map((b) => b.textContent)).toEqual(expect.arrayContaining(['Logo proje kodu', 'Proje adı', 'CORE', 'İşlem']));
+    expect(within(tablo).getByRole('button', { name: "ORN.PRJ31 CORE'a al" })).toBeTruthy();
+    expect(within(tablo).getByRole('button', { name: 'ORN.PRJ24 bağla' })).toBeTruthy();
+    expect(within(within(tablo).getAllByText('ORN.PRJ20')[0]!.closest('tr')!).queryByRole('button')).toBeNull();
+    expect(within(tablo).getByRole('button', { name: "ORN.PRJ31 CORE'a al" }).textContent).toContain('Al');
+    expect(within(tablo).getByRole('button', { name: 'ORN.PRJ24 bağla' }).textContent).toContain('Bağla');
+    expect(screen.getByRole('button', { name: "CORE'da yok 1" })).toBeTruthy();
+    // Bağlı satıra basmak pencere açmaz.
+    fireEvent.click(within(tablo).getAllByText('ORN Eski')[0]!);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(within(tablo).getByRole('button', { name: "ORN.PRJ31 CORE'a al" }));
+    const p = await screen.findByRole('dialog', { name: 'Logo · ORN.PRJ31' });
+    expect(await within(p).findByRole('button', { name: 'Projeyi aç ve bağla' })).toBeTruthy();
+    expect(get).toHaveBeenCalledWith('/logo/proje-alma?q=ORN.PRJ31');
+  });
+
+  it('arama ve çip isteğe gider, sayfa 1\'e döner', async () => {
+    const get = sunucu(60);
+    render(sar(null, ['sayfa.projeler', 'projeler.oku']).ciz(<Projeler />));
+    fireEvent.click(await screen.findByRole('tab', { name: /Logo'da eksik/ }));
+    await screen.findByRole('table', { name: 'Logo projeleri' });
+    const son = () => new URL(ayna_yollari(get).at(-1) ?? '', 'http://orn').searchParams;
+    fireEvent.click(await screen.findByRole('button', { name: 'Sonraki sayfa' }));
+    await waitFor(() => expect(son().get('sayfa')).toBe('2'));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Logo projelerinde ara' }), { target: { value: 'kalıp' } });
+    await waitFor(() => expect(son().get('ara')).toBe('kalıp'));
+    expect(son().get('sayfa')).toBe('1');
+    fireEvent.click(screen.getByRole('button', { name: 'Sonraki sayfa' }));
+    await waitFor(() => expect(son().get('sayfa')).toBe('2'));
+    fireEvent.click(screen.getByRole('button', { name: "CORE'da yok 1" }));
+    await waitFor(() => expect(son().get('kume')).toBe('eksik'));
+    expect(son().get('sayfa')).toBe('1');
+  });
+
+  it('proje yazamayan Al ve Bağla görmez, İşlem sütunu yok', async () => {
+    sunucu();
+    render(sar(null, ['sayfa.projeler', 'projeler.oku']).ciz(<Projeler />));
+    fireEvent.click(await screen.findByRole('tab', { name: /Logo'da eksik/ }));
+    const tablo = await screen.findByRole('table', { name: 'Logo projeleri' });
+    await within(tablo).findByText('ORN.PRJ31');
+    expect(within(tablo).queryByRole('button', { name: /CORE'a al|bağla/ })).toBeNull();
+    expect(within(tablo).queryByRole('columnheader', { name: 'İşlem' })).toBeNull();
+    // Yazamayan eksik satıra basınca da pencere açılmaz.
+    fireEvent.click(within(tablo).getAllByText('ORN Kalıp')[0]!);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('yazabilen eksik satıra basınca pencere o kayıtla açılır', async () => {
+    sunucu();
+    render(sar(null, ['sayfa.projeler', 'projeler.oku', 'projeler.yaz']).ciz(<Projeler />));
+    fireEvent.click(await screen.findByRole('tab', { name: /Logo'da eksik/ }));
+    const tablo = await screen.findByRole('table', { name: 'Logo projeleri' });
+    fireEvent.click((await within(tablo).findAllByText('ORN Kalıp'))[0]!);
+    expect(await screen.findByRole('dialog', { name: 'Logo · ORN.PRJ31' })).toBeTruthy();
+  });
+
+  it('okuma kapalı ve Logo proje listesi boşken sekme ve Logo düğmesi çizilmez', async () => {
+    const bos: LogoProjeAynaCevabi = { ...AYNA, acik: false, satirlar: [], toplam: 0, kumeler: AYNA.kumeler.map((k) => ({ ...k, sayi: 0 })) };
+    const get = vi.spyOn(api, 'get').mockImplementation(async (yol: string) => (yol.startsWith('/logo/proje-ayna') ? bos
+      : yol.startsWith('/logo/belge-durumlari') ? { durumlar: [] }
+        : { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50, statuler: [], serbestStatu: true, ayarSurum: 1 }) as never);
+    render(sar(null, ['sayfa.projeler', 'projeler.oku', 'projeler.yaz']).ciz(<Projeler />));
+    await waitFor(() => expect(get.mock.calls.some((c) => String(c[0]).startsWith('/logo/proje-ayna'))).toBe(true));
+    await screen.findByRole('button', { name: 'Proje ekle' });
+    expect(screen.queryByRole('tab', { name: /Logo'da eksik/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Logo projeleri:/ })).toBeNull();
   });
 
   it('eski /projeler/logodan-al adresi listeye döner', () => {

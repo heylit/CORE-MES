@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { Kroki, KrokiAyariCevabi, YerlesimCevabi } from '#paylasilan/sozlesme/atolye.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
@@ -212,10 +212,17 @@ describe('plan düzenleyici etkileşimi (2122)', () => {
     fireEvent.click(within(duzen).getByRole('button', { name: 'Kroki' }));
     const panel = within(duzen).getByRole('complementary', { name: 'Kroki' });
     expect(await within(panel).findByText('Saydamlık %40')).toBeTruthy();
-    fireEvent.change(within(panel).getByRole('slider'), { target: { value: '55' } });
-    expect(within(panel).getByText('Saydamlık %55')).toBeTruthy();
-    // Kaydetme 600 ms bekleyişten sonra gider; yüklü CI'da varsayılan 1 sn yetmeyebilir.
-    await waitFor(() => expect(cagrilar.some((c) => c.yol === '/atolye/kroki-ayari/degistir')).toBe(true), { timeout: 3000 });
+    // Kaydetme 600 ms bekleyişten sonra gider: bekleyiş sahte saatle ilerletilir, yüklü makinede de aralıklı kırılmaz.
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(within(panel).getByRole('slider'), { target: { value: '55' } });
+      expect(within(panel).getByText('Saydamlık %55')).toBeTruthy();
+      expect(cagrilar.some((c) => c.yol === '/atolye/kroki-ayari/degistir')).toBe(false);
+      act(() => { vi.advanceTimersByTime(600); });
+    } finally {
+      vi.useRealTimers();
+    }
+    await waitFor(() => expect(cagrilar.some((c) => c.yol === '/atolye/kroki-ayari/degistir')).toBe(true));
     expect(cagrilar.filter((c) => c.yol === '/atolye/kroki-ayari/degistir').map((c) => c.govde)).toEqual([{ saydamlik: 55, beklenen: 40 }]);
   });
 

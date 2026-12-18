@@ -994,6 +994,40 @@ export const logoAynaListesiCevabi = z.object({
   kumeler: z.array(z.object({ deger: z.union([z.enum(LOGO_AYNA_KUMELERI), z.literal('')]), sayi: z.number().int().nonnegative() })).optional(),
 });
 export type LogoAynaListesiCevabi = z.output<typeof logoAynaListesiCevabi>;
+// 4611: Projeler > "Logo'da eksik": seçim listesi okumasının tuttuğu Logo proje aynasındaki bütün projeler, CORE karşılığıyla. Küme: eksik
+// (kullanımda, CORE'da yok: Al), bagla (aynı kodlu CORE projesi var, bağ yok: Bağla), core (CORE'a bağlı), pasif (Logo'da kullanımda değil,
+// bağsız); boş: hepsi. Sekme sayısı eksik + bagla.
+export const LOGO_PROJE_AYNA_KUMELERI = ['eksik', 'bagla', 'core', 'pasif'] as const;
+export type LogoProjeAynaKumesi = (typeof LOGO_PROJE_AYNA_KUMELERI)[number];
+export const logoProjeAynaSorgusu = z.object({
+  sayfa: z.coerce.number<number>().int().min(1).max(100_000).prefault(1),
+  sayfaBoyu: z.coerce.number<number>().int().min(1).max(100).prefault(LOGO_AYNA_SAYFA_BOYU),
+  ara: z.string().trim().max(LOGO_AYNA_ARAMA_EN_COK).prefault(''),
+  kume: z.union([z.enum(LOGO_PROJE_AYNA_KUMELERI), z.literal('')]).prefault(''),
+});
+export const logoProjeAynaSatiri = z.object({
+  logoKayitNo: z.number().int().positive(),
+  kod: z.string(),
+  ad: z.string().nullable(),
+  aktif: z.boolean(),
+  logoDegisme: zamanSemasi.nullable(),
+  kume: z.enum(LOGO_PROJE_AYNA_KUMELERI),
+  // core: bağlı CORE projesi; bagla: aynı kodlu, bağsız CORE projesi. İkisi birden dolu olmaz.
+  core: z.object({ projeId: z.number().int().positive(), kod: z.string(), ad: z.string() }).nullable(),
+  bagla: z.object({ projeId: z.number().int().positive(), kod: z.string(), ad: z.string() }).nullable(),
+});
+export const logoProjeAynaCevabi = z.object({
+  // Okuma anahtarı (Logo: ödeme planı, masraf merkezi, proje, kur okuması) kapalıysa acik false; sonOkuma: proje listesinin son okunduğu an.
+  acik: z.boolean(),
+  sonOkuma: zamanSemasi.nullable(),
+  satirlar: z.array(logoProjeAynaSatiri),
+  toplam: z.number().int().nonnegative(),
+  sayfa: z.number().int().positive(),
+  sayfaBoyu: z.number().int().positive(),
+  kumeler: z.array(z.object({ deger: z.union([z.enum(LOGO_PROJE_AYNA_KUMELERI), z.literal('')]), sayi: z.number().int().nonnegative() })),
+});
+export type LogoProjeAynaCevabi = z.output<typeof logoProjeAynaCevabi>;
+export type LogoProjeAynaSatiri = z.output<typeof logoProjeAynaSatiri>;
 // 4515 (soru 1 a): geçmiş Logo fişini kişi adına CORE'a al. onay: olası eşleşmede (R1) kişinin "aynı kayıt değil" dediği CORE numarası.
 export const logoAynaAlParametresi = z.object({ tur: z.enum(LOGO_OTOMATIK_ALMA_TURLERI), logoKayitNo: z.coerce.number<number>().int().positive() });
 export const logoAynaAlGovdesi = z.object({ onay: z.string().trim().min(1).max(64).nullable().prefault(null) });

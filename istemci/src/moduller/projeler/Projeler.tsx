@@ -3,14 +3,14 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import type { Proje, ProjeDurumu, ProjeListesiCevabi, ProjeListesiSorgusu, StatuListesiCevabi } from '#paylasilan/sozlesme/projeler.ts';
 import {
-  Dugme, DurumKutusu, KademeRozeti, LogoBelgeAramasi, Girdi, Kart, LOGO_DURUM_ADI, LogoRozeti, Rozet, Secim, Tablo, useLogoRozetleri, type Sutun,
+  Dugme, DurumKutusu, KademeRozeti, Kart, LOGO_DURUM_ADI, LogoRozeti, Rozet, Secim, Sekmeler, Tablo, useLogoRozetleri, type Sekme, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { DURUMLAR, DURUM_METNI, DURUM_TONU, GOREV_ISLEMI, tarihMetni } from './gosterim.ts';
-import { ProjeAlmaPaneli } from './LogodanAl.tsx';
+import { LogoProjeDugmesi, LogoProjeleri, logoProjeEksikSayisi, useLogoProjeOzeti } from './LogoProjeleri.tsx';
 import { ProjeFormu } from './ProjeFormu.tsx';
 import { Ilerleme } from './ProjeGorevleri.tsx';
 import { StatuCipi } from './StatuPenceresi.tsx';
@@ -32,21 +32,17 @@ const SUTUNLAR: Sutun<Proje>[] = [
   { anahtar: 'durum', baslik: 'Durum', hucre: (p) => <Rozet ton={DURUM_TONU[p.durum]}>{DURUM_METNI[p.durum]}</Rozet> },
 ];
 
-const DURUM_SECENEKLERI = DURUMLAR.map((d) => ({ deger: d, baslik: DURUM_METNI[d] }));
+// 4611: durum süzgeci tablonun araç satırında çip; boş değer "Tümü".
+const DURUM_CIPLERI = [...DURUMLAR.map((d) => ({ deger: d as string, baslik: DURUM_METNI[d] })), { deger: '', baslik: 'Tümü' }];
 
 export function Projeler() {
   const oturum = useOturum();
   const yazabilir = oturum.data?.islemler.includes('projeler.yaz') === true;
   const dagitir = oturum.data?.islemler.includes(GOREV_ISLEMI) === true;
   const yonlendir = useNavigate();
-  // 4174 dilim 2: "Logo'dan al" Logo araması açıkken ve yalnız proje yazabilene (sunucu da 403 verir); durum LogoBelgeAramasi ile aynı önbellekte.
-  const logoAramaAcik = useQuery({
-    queryKey: ['logo', 'belge-arama-durumu'],
-    queryFn: () => api.get<{ acik: boolean }>('/logo/belge-arama-durumu'),
-    staleTime: 60_000,
-    retry: false,
-    enabled: yazabilir,
-  }).data?.acik === true;
+  // 4611: "Logo'da ara" kalktı; Logo'daki projeler "Logo'da eksik" sekmesinde ortak tabloda, satırda Al/Bağla (projeler.yaz).
+  const [logoSekme, logoSekmeYaz] = useState(false);
+  const logoEksik = logoProjeEksikSayisi(useLogoProjeOzeti().data);
   const [yeni, yeniYaz] = useState(false);
   const liste = useListeDurumu({
     suzgecler: { ara: '', durum: 'aktif' as ProjeDurumu | '', statuId: '' as number | '' },
@@ -91,32 +87,29 @@ export function Projeler() {
   // Yalnız başlangıç süzgeci (Aktif) varken "süzgece uyan yok" yeni kurulumda yanıltıyordu: ne süzüldüğü söylenir.
   const yalnizAktif = liste.suzgecler.ara.trim() === '' && liste.suzgecler.durum === 'aktif' && liste.suzgecler.statuId === '';
 
+  const sekmeler: readonly Sekme<'projeler' | 'logo'>[] = logoEksik === null
+    ? [{ anahtar: 'projeler', baslik: 'Projeler' }]
+    : [{ anahtar: 'projeler', baslik: 'Projeler' }, { anahtar: 'logo', baslik: 'Logo\'da eksik', sayi: logoEksik }];
+  const logoda = logoSekme && logoEksik !== null;
+  const sekmeSecici = logoEksik === null ? null : (
+    <div className="tc-prj-sekmeler">
+      <Sekmeler etiket="Proje listesi" sekmeler={sekmeler} secili={logoda ? 'logo' : 'projeler'} sec={(d) => { logoSekmeYaz(d === 'logo'); }} />
+    </div>
+  );
+
   return (
     <Kart
       baslik="Projeler"
       sag={(
         <span className="tc-prj-islemler">
-          <LogoBelgeAramasi tur="proje" alma={yazabilir && logoAramaAcik ? (q) => <ProjeAlmaPaneli aranan={q} /> : undefined} />
           {yazabilir && <Dugme tur="birincil" simge="plus" onClick={() => { yeniYaz(true); }}>Proje ekle</Dugme>}
+          <LogoProjeDugmesi ac={() => { logoSekmeYaz(true); }} />
         </span>
       )}
     >
       <div className="tc-prj-icerik">
-        <div className="tc-prj-suzgec">
-          <Girdi
-            etiket="Ara" type="search" placeholder="Proje no ya da ad" value={liste.suzgecler.ara}
-            onChange={(e) => { liste.suzgecDegistir({ ara: e.target.value }); }}
-          />
-          <Secim
-            etiket="Durum" value={liste.suzgecler.durum} bosSecenek="Tümü" secenekler={DURUM_SECENEKLERI}
-            onChange={(e) => { liste.suzgecDegistir({ durum: e.target.value as ProjeDurumu | '' }); }}
-          />
-          <Secim
-            etiket="Statü" value={String(liste.suzgecler.statuId)} bosSecenek="Tümü" secenekler={statuSecenekleri}
-            onChange={(e) => { liste.suzgecDegistir({ statuId: e.target.value === '' ? '' : Number(e.target.value) }); }}
-          />
-        </div>
-        {l.isError
+        {sekmeSecici}
+        {logoda ? <LogoProjeleri yazabilir={yazabilir} /> : l.isError
           ? <DurumKutusu durum="hata" mesaj={hataIletisi(l.error, 'Projeler alınamadı')} yenile={() => { void l.refetch(); }} />
           : (
             <div className="tc-prj-liste-tablo">
@@ -129,6 +122,19 @@ export function Projeler() {
                 satirSec={(p) => { void yonlendir(`/projeler/${p.id}`); }}
                 siralama={liste.siralama}
                 siralamaDegistir={liste.siralamaDegistir}
+                // 4611: arama, durum ve statü süzgeci tablonun araç satırında (öteki listelerdeki ortak düzen).
+                arac={{
+                  arama: { deger: liste.suzgecler.ara, degistir: (d) => { liste.suzgecDegistir({ ara: d }); }, etiket: 'Projelerde ara', yerTutucu: 'Proje no ya da ad' },
+                  suzgec: { etiket: 'Durum', secenekler: DURUM_CIPLERI, secili: liste.suzgecler.durum, sec: (d) => { liste.suzgecDegistir({ durum: d as ProjeDurumu | '' }); } },
+                  sol: (
+                    <Secim
+                      etiket="Statü" value={String(liste.suzgecler.statuId)} bosSecenek="Tümü" secenekler={statuSecenekleri}
+                      onChange={(e) => { liste.suzgecDegistir({ statuId: e.target.value === '' ? '' : Number(e.target.value) }); }}
+                    />
+                  ),
+                  csv: { ad: 'projeler' },
+                  gorunum: { anahtar: 'projeler' },
+                }}
                 bosMesaj={yalnizAktif ? 'Aktif proje yok' : suzulu ? 'Süzgece uyan proje yok' : 'Henüz proje yok'}
                 // Başlangıç süzgeci "Aktif" olduğundan yeni kurulumda da süzgeç dolu görünür; ilk projeyi açan düğme süzgeçliyken de durur.
                 bosEylem={l.isPending ? undefined : (

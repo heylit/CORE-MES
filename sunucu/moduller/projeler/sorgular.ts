@@ -82,6 +82,11 @@ export function projeAdlari(db: Db, idler: number[]): Promise<{ id: number; ad: 
   return db.sorgu<{ id: number; ad: string }>('SELECT id, ad FROM projeler_proje WHERE id = ANY($1::int[])', [idler]);
 }
 
+// 4611: Logo proje aynasıyla karşılaştırma için bütün projelerin kodu (iptal dahil: aynı kod yeniden açılmaz).
+export function tumProjeKodlari(db: Db): Promise<{ id: number; kod: string; ad: string }[]> {
+  return db.sorgu<{ id: number; kod: string; ad: string }>('SELECT id, kod, ad FROM projeler_proje ORDER BY id');
+}
+
 // 4361: Kokpit plan sırasında emrin projesi kod ve adıyla.
 export function projeKodAdlari(db: Db, idler: number[]): Promise<{ id: number; kod: string; ad: string }[]> {
   return db.sorgu<{ id: number; kod: string; ad: string }>('SELECT id, kod, ad FROM projeler_proje WHERE id = ANY($1::int[])', [idler]);

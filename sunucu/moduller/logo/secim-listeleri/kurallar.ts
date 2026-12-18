@@ -134,3 +134,14 @@ export function projeleriAyikla(g: unknown): ProjeSayfasi | null {
 
 // Kur tarihi tesis günüdür; yardımcı her döviz için o güne kadarki son kaydı verir.
 export const kurGunu = (simdi: Date): string => tesisGunu(simdi);
+
+// 4611: Logo projesinin CORE karşılığına göre kümesi. Bağ önce gelir (Logo'da kullanımda olmasa da bağlı proje "core"); bağsızda aynı kodlu
+// CORE projesi "bagla", kullanımdaki "eksik" (Al), kullanımda olmayan "pasif" (alınmaz).
+export type ProjeAynaKumesi = 'eksik' | 'bagla' | 'core' | 'pasif';
+export function projeAynaKumesi(p: { aktif: boolean; bagli: boolean; ayniKodlu: boolean }): ProjeAynaKumesi {
+  if (p.bagli) return 'core';
+  if (p.ayniKodlu) return 'bagla';
+  return p.aktif ? 'eksik' : 'pasif';
+}
+// Arama: büyük-küçük, i/ı/I/İ ve boşluk farkı yok (otomatik-alma aynaAramaKalibi ile aynı katlama).
+export const aramaKatla = (m: string): string => m.replace(/\s+/g, ' ').trim().replace(/[İIı]/g, 'i').toLocaleLowerCase('tr');
