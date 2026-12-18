@@ -1,11 +1,12 @@
 import { type Db, kayitNoktasi } from '#cekirdek/db.ts';
-import { bulunamadi, cakisma, dogrulama, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
+import { islemKilidiAl } from '#cekirdek/kilit.ts';
+import { bulunamadi, dogrulama, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
 import type {
-  DepolarCevabi, Konum, KonumAyrintiCevabi, KonumListeSatiri, KonumlarListesi, Raf, RafAcKomutu, RafDuzenleKomutu, RafDuzenleCevabi, KonumDuzenleCevabi, RafMatrisiCevabi, RaflarListesi, YerlesimCevabi,
-  YerlesimKaydetKomutu, HaritaEslemeCevabi, HaritaOzetiCevabi, TopluBolumDeposuCevabi, GozStoklariCevabi, GozOzetleriCevabi, KonumMalzemesi, KonumMalzemeleriListesi,
+  DepolarCevabi, LogoAmbarCevabi, Konum, KonumAyrintiCevabi, KonumListeSatiri, KonumlarListesi, Raf, RafAcKomutu, RafDuzenleKomutu, RafDuzenleCevabi, KonumDuzenleCevabi, RafMatrisiCevabi, RaflarListesi, YerlesimCevabi,
+  YerlesimKaydetKomutu, HaritaEslemeCevabi, HaritaOzetiCevabi, GozStoklariCevabi, GozOzetleriCevabi, KonumMalzemesi, KonumMalzemeleriListesi,
 } from '#paylasilan/sozlesme/stok.ts';
 import type { GozKalemi, GozKalemiKaydi, KayitCevabi, RafKaydi, RafKodlamaOnizlemeCevabi } from '#paylasilan/sozlesme/atolye.ts';
 import { AMBALAJ_TURLERI, type AmbalajTuru, type ElleKonumTuru, type RafKodGecisiListesiCevabi, type RafKodlamaDurumuCevabi, type ZeminCevabi, rafKodGecisiListesiCevabi } from '#paylasilan/sozlesme/stok.ts';
@@ -23,6 +24,26 @@ import { korumali, adlar, emirNoHaritasi, bakiyeSatiri } from './ortak.ts';
 
 // ---- Depo ve konum -----------------------------------------------------------------------------------------------------
 export async function depoListesi(db: Db): Promise<DepolarCevabi> { return { depolar: await sorgular.depolar(db) }; }
+
+// 4604 (Risk M2): bölümün Logo ambarı Sistem Ayarları > Bağlantılar > Logo'da yazılır. Stoklu bölümde ambar değişimi durmaz (uyarıyla
+// geç): bakiye CORE'da yerinde kalır, Logo'daki karşılığı elle transfer fişiyle taşınır; eski ve yeni ambar denetim kaydında kalır.
+export async function depoAmbariDegistir(
+  db: Db, id: number, ambarNo: number | null, denetimEki: (satirlar: readonly Record<string, string | number | boolean | null>[]) => void,
+): Promise<LogoAmbarCevabi> {
+  const d = await sorgular.depoAmbari(db, id);
+  if (!d?.aktif) throw bulunamadi('Depo bulunamadı.');
+  let uyari: string | null = null;
+  if (d.logoAmbarNo !== ambarNo) {
+    const bakiye = await sorgular.ambariDegisecekBakiye(db, id);
+    const fis = await sorgular.depoAmbarFisiSayisi(db, id);
+    await korumali(() => sorgular.depoAmbariYaz(db, id, ambarNo));
+    if (bakiye > 0) {
+      uyari = `${d.kod === 'ANA' ? 'ANA ve ambarı atanmamış bölümlerde' : `${d.kod} bölümünde`} ${bakiye} stok satırı var; Logo'da eski ambardan yeni ambara transfer fişini elle yapın.`;
+    }
+    denetimEki([{ depo: d.kod, eskiAmbar: d.logoAmbarNo, yeniAmbar: ambarNo, bakiyeSatiri: bakiye, ambarFisi: fis }]);
+  }
+  return { depolar: await sorgular.depolar(db), uyari };
+}
 
 export function konumListesi(db: Db, s: KonumlarListesi): Promise<SayfaliListe<KonumListeSatiri>> {
   const suzgec = { tur: s.tur, rafId: s.rafId, metin: s.metin };
@@ -153,7 +174,25 @@ async function eksikIstasyonKonumlariniAc(db: Db): Promise<void> {
   for (const i of eksik) await istasyonKonumuAc(db, i, kodlar);
 }
 
+// 4604 (S1 A): ekranda tek depo vardır; gözü ya da stok alanı olan her bölümün depo kaydı arkada kendiliğinden açılır (Logo ambarı
+// bölüm başına bu kayıtta durur). Elle depodan çıkarılmış (pasif) bölüm deposu da yeniden açılır: raf ya da alan haritadaysa konumdur.
+async function bolumDepolariniAc(db: Db): Promise<number> {
+  const depolar = await sorgular.haritaDepolari(db);
+  const eksik = deposuzBolumler({ gozler: await haritaGozleri(db, null), alanlar: await haritaAlanlari(db), depolar });
+  const kodlar = new Set(depolar.map((d) => d.kod));
+  for (const b of eksik) {
+    if (b.depoId !== null) { await sorgular.depoAktifligi(db, b.depoId, true); continue; }
+    const kod = depoKoduOner(b.kod, kodlar);
+    kodlar.add(kod);
+    await korumali(() => sorgular.haritaDeposuAc(db, { salonId: b.salonId, kod, ad: b.kod }));
+  }
+  return eksik.length;
+}
+
+// Harita kaydı, geçiş işleri ve "Eksik konumları tamamla" aynı kilidi alır: iki eşleme aynı bölüme iki depo ya da aynı göze iki konum açmaz.
 export async function haritadanEsle(db: Db): Promise<HaritaEslemeCevabi> {
+  await islemKilidiAl(db, 'stok-harita-esleme');
+  await bolumDepolariniAc(db);
   await eksikIstasyonKonumlariniAc(db);
   const { plan } = await haritaDurumu(db);
   const idler = plan.guncelle.map((k) => k.id);
@@ -200,6 +239,14 @@ export async function rafKodGecisiIsi(db: Db): Promise<void> {
   await haritadanEsle(db);
 }
 
+// 4604 geçişi: güncellemeden sonra deposu olmayan (ya da elle depodan çıkarılmış) bölümler kimse haritayı kaydetmeden depo olur ve
+// gözleri konum olur. Eksik yoksa iş yalnız okur.
+export async function bolumDeposuIsi(db: Db): Promise<void> {
+  const eksik = deposuzBolumler({ gozler: await haritaGozleri(db, null), alanlar: await haritaAlanlari(db), depolar: await sorgular.haritaDepolari(db) });
+  if (eksik.length === 0) return;
+  await haritadanEsle(db);
+}
+
 // 2884: aktif karantina konumu bulunamayınca nedeni (mal kabul iletisi için); yeni sorgu yok, eşlemenin okuduklarıyla.
 export async function karantinaEksigiNedeni(db: Db): Promise<KarantinaEksigi> {
   return karantinaEksigi({ alanlar: await haritaAlanlari(db), depolar: await sorgular.haritaDepolari(db), konumlar: await sorgular.haritaKonumlari(db) });
@@ -217,8 +264,8 @@ export async function haritaOzeti(db: Db): Promise<HaritaOzetiCevabi> {
   const depo = new Map(depolar.flatMap((d) => (d.salonId !== null && d.aktif ? [[d.salonId, d.kod] as const] : [])));
   return {
     ...(await sorgular.haritaBagSayilari(db)), eslenmemis: plan.ekle.length + plan.atlanan.length,
-    // Elle depodan çıkarılmış bölüm sayılmaz: bilerek kapatılmıştır ve toplu komut onu açmaz.
-    deposuzYer: deposuzBolumler({ gozler, alanlar, depolar }).filter((b) => b.depoId === null).reduce((t, b) => t + b.yer, 0), bagsizKonumlar: await sorgular.haritasizKonumlar(db),
+    // 4604: bölüm deposu eşlemede kendiliğinden açılır; sıfırdan büyükse geçiş işi henüz koşmamıştır.
+    deposuzYer: deposuzBolumler({ gozler, alanlar, depolar }).reduce((t, b) => t + b.yer, 0), bagsizKonumlar: await sorgular.haritasizKonumlar(db),
     bolumler: [...bolumler.values()].sort((x, y) => x.kod.localeCompare(y.kod, 'tr')).map((b) => ({ ...b, depoKod: depo.get(b.salonId) ?? null })),
   };
 }
@@ -253,46 +300,8 @@ export async function depoGozKalemiSil(db: Db, id: number): Promise<void> {
   await haritaGozKalemiSil(db, id);
 }
 
-export async function bolumDeposu(db: Db, salonId: number, depoOlsun: boolean): Promise<HaritaOzetiCevabi> {
-  const { gozler, alanlar, depolar } = await haritaDurumu(db);
-  const salonKodu = gozler.find((z) => z.salonId === salonId)?.salonKodu ?? (alanlar.some((a) => a.salonId === salonId) ? `BOLUM${salonId}` : null);
-  if (salonKodu === null) throw bulunamadi('Bölüm Fabrika Haritası\'nda bulunamadı ya da rafı yok.');
-  const mevcut = depolar.find((d) => d.salonId === salonId) ?? null;
-  if (depoOlsun) {
-    if (mevcut) await sorgular.depoAktifligi(db, mevcut.id, true);
-    else await korumali(() => sorgular.haritaDeposuAc(db, { salonId, kod: depoKoduOner(salonKodu, new Set(depolar.map((d) => d.kod))), ad: salonKodu }));
-  } else if (mevcut?.aktif) {
-    const dolu = await sorgular.depoDoluMu(db, mevcut.id);
-    if (dolu.sabit > 0) throw gecersiz('Bu bölümde mal kabul ve üretim çıkışı konumları var; ana depo depodan çıkarılamaz.');
-    if (dolu.bakiye > 0) throw cakisma(`Bölümde ${dolu.bakiye} stok satırı var; önce taşıyın.`);
-    await sorgular.depoKonumlariniKapat(db, mevcut.id);
-    await sorgular.depoAktifligi(db, mevcut.id, false);
-  }
-  await haritadanEsle(db);
-  return haritaOzeti(db);
-}
-
-// 2902: depo kaydı hiç olmayan bütün bölümler depo olur, sonra eşleme koşar. Elle depodan çıkarılmış bölüm (pasif depo) bilerek
-// kapatılmıştır; açılmaz, cevapta ayrı listelenir. Uç tek transaction'dır: bir bölümde kod çakışması ya da eşleme hatası olursa hiçbir
-// depo ve konum yazılmaz.
-export async function topluBolumDeposu(db: Db): Promise<TopluBolumDeposuCevabi> {
-  const { gozler, alanlar, depolar } = await haritaDurumu(db);
-  const kodlar = new Set(depolar.map((d) => d.kod));
-  const depoKodu = new Map(depolar.map((d) => [d.id, d.kod]));
-  const hepsi = deposuzBolumler({ gozler, alanlar, depolar });
-  const bolumler = hepsi.filter((b) => b.depoId === null);
-  const atlananPasifDepolar = hepsi.flatMap((b) => (b.depoId === null ? [] : [depoKodu.get(b.depoId) ?? b.kod]));
-  for (const b of bolumler) {
-    const kod = depoKoduOner(b.kod, kodlar);
-    kodlar.add(kod);
-    await korumali(() => sorgular.haritaDeposuAc(db, { salonId: b.salonId, kod, ad: b.kod }));
-  }
-  const e = await haritadanEsle(db);
-  return { acilanDepo: bolumler.length, eklenen: e.eklenen, atlanan: e.atlanan, koduDegisenler: e.koduDegisenler, ozet: await haritaOzeti(db), atlananPasifDepolar };
-}
-
-// 2902 (madde 1): her bölüm varsayılan olarak stok deposudur. Yeni bölüm, açan kişide depo haritası eylemi (stok.harita-yaz) varsa deposuyla açılır; yoksa
-// depo "Bütün bölümleri depo yap" ya da tek tek "Depo yap" ile açılır. Yeni bölümün gözü ve alanı yoktur, eşleme gerekmez.
+// 2902 (madde 1): her bölüm varsayılan olarak stok deposudur. Yeni bölüm, açan kişide depo haritası eylemi (stok.harita-yaz) varsa deposuyla
+// açılır (Stok Merkezi'nden ilk rafı eklenebilsin); yoksa deposu ilk raf ya da stok alanı haritaya kaydedilince eşlemede açılır (4604).
 export async function bolumAcildiYansit(db: Db, olay: { salonId: number; kod: string; islemler: readonly string[] }): Promise<void> {
   if (!olay.islemler.includes('stok.harita-yaz')) return;
   const depolar = await sorgular.haritaDepolari(db);

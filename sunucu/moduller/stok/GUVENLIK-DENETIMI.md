@@ -163,7 +163,7 @@ Kart #99 (soru 104 a): `POST /stok/mal-kabul` (`stok.giris`) satın alma satır�
 
 | Uç (kart 2902) | Sunucudaki kurallar | İzinli test | Reddeden test |
 |---|---|---|---|
-| `POST /stok/harita-bolumleri/toplu-depo` (`stok.harita-yaz`) | tekrar korumalı; tek transaction (hata olursa hiçbir depo ve konum kalmaz); yalnız haritadaki bölüm; kod sunucuda `depoKoduOner` ile; gövde yok | depo rolü 200, sayılar | oturumsuz 401, kalite rolü 403 (yazım olmaz), veritabanı reddinde hiçbiri kalmaz |
+| `POST /stok/depolar/:id/logo-ambar` (`stok.harita-yaz`, 4604) | tekrar korumalı; gövde `ambarNo` 0..32767 ya da boş; başka depodaki ambar 409; stoklu depoda uyarıyla yazılır, denetim ekinde eski ve yeni ambar | depo rolü 200, uyarı ve iz | oturumsuz 401, kalite rolü 403, eksi 400, bilinmeyen depo 404 |
 
 ## Stok tanım eylemleri (kart 3165, karar 3165 a)
 
@@ -174,7 +174,7 @@ taşıyan her rol, kişiye verilen ek ve kişiden alınan kısıt dört eyleme k
 |---|---|---|
 | `stok.konum-yaz` | `POST /stok/konumlar`, `/konumlar/:id/duzenle`, `/konumlar/:id/pasif-yap` | `eylem-bolme.test.ts` B3: tek eylemli kişi geçer, öteki üç eylem ve eski işlem 403 |
 | `stok.raf-yaz` | `POST /stok/raflar`, `/raflar/:id/duzenle`, `/raflar/:id/pasif-yap`, `/depo-bolumleri/:id/raflari-kaydet`, `/raf-kodlama/gecis/basildi`, `/raf-kodlama/degistir`, `/harita-raflari/:id/yeniden-numarala`, `GET /stok/raf-kodlama/onizleme` | aynı test |
-| `stok.harita-yaz` | `POST /stok/harita-bolumleri/:id/depo`, `/harita-bolumleri/toplu-depo`, `/depo-goz-kalemleri/yaz`, `/depo-goz-kalemleri/sil`, `/yerlesim/kaydet`; Fabrika Haritası'nda açılan bölümün deposu | aynı test; `atolye/bolum-olayi.test.ts` |
+| `stok.harita-yaz` | `POST /stok/depolar/:id/logo-ambar`, `/depo-goz-kalemleri/yaz`, `/depo-goz-kalemleri/sil`, `/yerlesim/kaydet`; Fabrika Haritası'nda açılan bölümün deposu | aynı test; `atolye/bolum-olayi.test.ts` |
 | `stok.malzeme-ayari` | `POST /stok/malzemeler/:id/ayar-duzenle` | aynı test |
 | konum, raf ya da harita eyleminden biri | `POST /stok/konumlar/haritadan-esle` (raf ve harita kaydının ardından koşar; yalnız haritada var olanı konuma çevirir) | aynı test: malzeme ayarı eylemi ve eski işlem 403 |
 

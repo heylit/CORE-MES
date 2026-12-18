@@ -270,7 +270,7 @@ export async function acilisLogoFarkiOku(db: Db, sayimId: number): Promise<Acili
     const m = ozetler.get(x.malzemeId);
     return { malzemeId: x.malzemeId, kod: m?.kod ?? `#${x.malzemeId}`, ad: m?.ad ?? null, birim: m?.birim ?? null, miktar: x.miktar };
   });
-  const ambarNo = depo?.logoAmbarNo ?? null;
+  const ambarNo = depo ? await sorgular.etkinAmbarNo(db, depo.id) : null;
   if (ambarNo === null) return { durum: 'eslesme-yok', ambarNo: null, okumaAcik: false, sonOkuma: null, satirlar: [] };
   const ayna = await logoAynasi(db, ambarNo);
   return { durum: 'hazir', ambarNo, okumaAcik: ayna.acik, sonOkuma: ayna.sonOkuma, satirlar: acilisLogoFarki(sayilanlar, ayna.satirlar) };

@@ -759,6 +759,9 @@ export function haritaPlani(g: { gozler: readonly HaritaGozu[]; alanlar: readonl
     if (k) {
       if (!k.aktif) plan.guncelle.push({ id: k.id, kod: k.kod, aktif: true });
       if (k.tur === a.tur && k.depoId === depoId) continue;
+      // 4604: bölüm deposu kendiliğinden açılınca ANA'daki stoklu alan konumu yalnız deposu değişeceği için uyarı vermez; alanda çalışmayı
+      // sürdürür, boşalınca sonraki eşlemede bölüm deposuna geçer (etkin Logo ambarı bölümün ambarı atanana kadar aynıdır).
+      if (k.satirSayisi > 0 && k.tur === a.tur) continue;
       if (k.satirSayisi > 0) plan.atlanan.push(k.kod);
       else plan.turDegisimi.push({ id: k.id, tur: a.tur, depoId });
       continue;
@@ -779,9 +782,9 @@ export function haritaPlani(g: { gozler: readonly HaritaGozu[]; alanlar: readonl
   return plan;
 }
 
-// 2902: stok deposu olmayan (hiç depo kaydı olmayan ya da depodan çıkarılmış) bölümler ve orada stok konumu olamayan yer sayısı.
-// Bölüm listesi eşleme özetindekidir: gözü ya da stok alanı olan bölüm. Fabrika geneli alan deposuz bölümde de ANA'ya bağlandığı için
-// sayılmaz; kabul, üretim çıkışı ve depo zemini ile raf gözleri sayılır. Kod, tek tek "Depo yap" ile aynı kaynaktan gelir.
+// 2902, 4604: stok deposu olmayan (hiç depo kaydı olmayan ya da pasif) bölümler ve orada stok konumu olamayan yer sayısı; eşleme bu
+// bölümlerin deposunu kendiliğinden açar. Bölüm listesi eşleme özetindekidir: gözü ya da stok alanı olan bölüm. Fabrika geneli alan
+// deposuz bölümde de ANA'ya bağlandığı için yer sayılmaz; kabul, üretim çıkışı ve depo zemini ile raf gözleri sayılır.
 export interface DeposuzBolum { salonId: number; kod: string; depoId: number | null; yer: number }
 export function deposuzBolumler(g: { gozler: readonly HaritaGozu[]; alanlar: readonly HaritaAlani[]; depolar: readonly HaritaDeposu[] }): DeposuzBolum[] {
   const aktif = new Set(g.depolar.flatMap((d) => (d.salonId !== null && d.aktif ? [d.salonId] : [])));

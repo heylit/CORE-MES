@@ -57,7 +57,6 @@ const KORUMASIZ_BORC: readonly string[] = [
   'POST /stok/depo-goz-kalemleri/sil',
   'POST /stok/depo-goz-kalemleri/yaz',
   'POST /stok/hareketler/:id/geri-al',
-  'POST /stok/harita-bolumleri/:id/depo',
   'POST /stok/konumlar',
   'POST /stok/konumlar/:id/duzenle',
   'POST /stok/konumlar/:id/pasif-yap',
