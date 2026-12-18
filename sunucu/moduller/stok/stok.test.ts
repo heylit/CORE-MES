@@ -2900,9 +2900,13 @@ describe('stok (gerçek PostgreSQL)', () => {
 
     assert.equal((await depo<KonumAyrintiCevabi>('GET', `/stok/konumlar/${konum}`)).govde.zemin, 'ZM-1 B2');
     // 4604: Konumlar tablosu satırı yeri (bölüm ve kare aralığı) ve konumdaki malzemeyi taşır; haritada yeri olmayanın yeri null.
+    // Konumda iki malzeme: sütun en çok miktarlı malzemeyi ve malzeme sayısını taşır.
+    const m2 = await kart('sarf');
+    await malKabul(m2, '1');
+    assert.equal((await depo('POST', '/stok/tasima', { malzemeId: m2, kaynakKonumId: await konumId('KABUL'), hedefKonumId: konum, miktar: '1' })).durum, 200);
     const liste = (await depo<KonumlarCevabi>('GET', '/stok/konumlar?sayfaBoyu=200')).govde.satirlar;
     const satir = liste.find((k) => k.id === konum)!;
-    assert.deepEqual([satir.yer, satir.malzemeSayisi, typeof satir.ilkMalzemeAd], ['ZM-1 B2', 1, 'string']);
+    assert.deepEqual([satir.yer, satir.malzemeSayisi, satir.ilkMalzemeAd], ['ZM-1 B2', 2, (await depo<MalzemeAyrintiCevabi>('GET', `/stok/malzemeler/${m}`)).govde.satir.ad]);
     assert.equal(liste.find((k) => k.kod === 'KABUL')?.yer, null);
     const ayrinti = await depo<MalzemeAyrintiCevabi>('GET', `/stok/malzemeler/${m}`);
     assert.deepEqual(ayrinti.govde.bakiyeler.map((x) => [x.konumId, x.zemin]), [[konum, 'ZM-1 B2']]);
