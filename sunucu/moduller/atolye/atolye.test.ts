@@ -424,7 +424,9 @@ describe('atolye (gerçek PostgreSQL)', () => {
     assert.equal(y.raflar[0]?.genislik, '8.10');
     assert.equal(y.alanlar.find((a) => a.tur === 'oda')?.kapi?.kenar, 'on');
     assert.equal(y.duvarlar[0]?.cam, true);
-    assert.deepEqual(y.uyarilar.map((u) => u.kural), []);
+    // 4604 D4: bu bölümde mal kabul alanı yok; stokun "Mal kabul alanı" uyarısı atölye kurallarının dışındadır.
+    assert.deepEqual(y.uyarilar.map((u) => u.kural).filter((k) => k !== 'Mal kabul alanı'), []);
+    assert.equal(y.uyarilar.filter((u) => u.kural === 'Mal kabul alanı').length, 1);
     const gozler = await oku<GozlerCevabi>(`/atolye/raflar/${y.raflar[0]?.id ?? 0}/gozler`);
     assert.equal(gozler.govde.toplam, 24);
     assert.equal(gozler.govde.satirlar[0]?.adres, 'R9-01-1-1');
