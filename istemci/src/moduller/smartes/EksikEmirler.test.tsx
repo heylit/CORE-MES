@@ -135,7 +135,9 @@ describe("SmartES'te eksik (4556)", () => {
     expect(within(kurallaBagli).getByRole('option', { name: 'Kuralla' })).toBeTruthy();
     expect(within(kurallaBagli).getByRole('option', { name: 'OP 10 Tornalama (TRN10)' })).toBeTruthy();
     expect(within(kurallaBagli).getByRole('option', { name: 'OP 30 Frezeleme' })).toBeTruthy();
+    expect(within(pencere).queryByText('Elle')).toBeNull();
     fireEvent.change(kurallaBagli, { target: { value: '30' } });
+    expect(within(pencere).getByText('Elle')).toBeTruthy();
     fireEvent.change(within(pencere).getByRole('combobox', { name: 'ORN-XYZ için rota adımı' }), { target: { value: '10' } });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Elle bağla ve CORE’a al' }));
     await waitFor(() => { expect(istekler.some((i) => i.yontem === 'POST')).toBe(true); });

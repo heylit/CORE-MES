@@ -193,14 +193,17 @@ function GrupAyrintisi({ g, yetkiler, kapat }: { g: Grup; yetkiler: { kart: bool
         if (!yetkiler.al || rota.length === 0) return s.opNo === null ? <Rozet ton="hata">Bağlanamadı</Rozet> : <span>{opAdi(s.opNo)}</span>;
         const secili = elle[s.smartesId] ?? s.opNo;
         return (
-          <Secim
-            etiket={`${s.operasyon ?? s.no} için rota adımı`} bosSecenek="Kuralla" value={secili === null ? '' : String(secili)}
-            secenekler={rota.map((a) => ({ deger: String(a.opNo), baslik: adimMetni(a) }))}
-            onChange={(o) => {
-              const d = o.target.value;
-              elleYaz((e) => { const y = { ...e }; if (d === '' || Number(d) === s.opNo) delete y[s.smartesId]; else y[s.smartesId] = Number(d); return y; });
-            }}
-          />
+          <span className="tc-se-adim">
+            <Secim
+              etiket={`${s.operasyon ?? s.no} için rota adımı`} bosSecenek="Kuralla" value={secili === null ? '' : String(secili)}
+              secenekler={rota.map((a) => ({ deger: String(a.opNo), baslik: adimMetni(a) }))}
+              onChange={(o) => {
+                const d = o.target.value;
+                elleYaz((e) => { const y = { ...e }; if (d === '' || Number(d) === s.opNo) delete y[s.smartesId]; else y[s.smartesId] = Number(d); return y; });
+              }}
+            />
+            {elle[s.smartesId] === undefined ? null : <Rozet ton="bilgi">Elle</Rozet>}
+          </span>
         );
       },
     },
