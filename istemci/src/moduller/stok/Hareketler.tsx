@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import type { GeriAlGovdesi, Hareket, HareketCevabi, HareketKaynagi, HareketlerCevabi, HareketTuru } from '#paylasilan/sozlesme/stok.ts';
+import type { GeriAlGovdesi, Hareket, HareketCevabi, HareketKaynagi, HareketlerCevabi, HareketTuru, YapilanGorunumu, YapilanIs } from '#paylasilan/sozlesme/stok.ts';
 import type { EmirlerCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Rozet, Secim, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Rozet, Secim, Simge, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
+import { EtiketMerkeziDugmesi } from './Etiketler.tsx';
 import { api } from '../../ortak/veri/api.ts';
 import { sorguMetni, useListeDurumu, type SuzgecDegeri } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { stokCsvAlani } from './csv-alani.ts';
-import { CIKIS_NEDENI, HAREKET_ETIKETI, HAREKET_KAYNAGI, HAREKET_KAYNAKLARI, HAREKET_TONU, HAREKET_TURLERI, hareketEtiketi, hareketIsareti, hareketYeri, miktarMetni, zamanMetni } from './gorunum.ts';
+import { CIKIS_NEDENI, HAREKET_KAYNAKLARI, HAREKET_TONU, HAREKET_TURLERI, hareketEtiketi, hareketIsareti, hareketYeri, miktarMetni, zamanMetni } from './gorunum.ts';
 import { hataMetni, useIslem, useStokKomutu } from './ortak.tsx';
 import { hareketStatusu, useStatuAdi } from './statu.ts';
 import { StokIzgarasi } from './StokIzgarasi.tsx';
@@ -54,6 +56,49 @@ function useHareketSutunlari(geriAl?: (h: Hareket) => void, saatle?: boolean): S
       {h.hareketFisiNo != null && <Link to={`/stok?bolum=yapilanlar&metin=${encodeURIComponent(h.hareketFisiNo)}`}>{h.hareketFisiNo}</Link>}
     </>) },
     ...(geriAl ? [{ anahtar: 'eylem', baslik: '', sabit: 'sag' as const, hucre: (h: Hareket) => (h.tur !== 'geri_alma' && !h.geriAlindi && h.girisKaynagi !== 'mal_kabul' && h.otomatik !== true ? <Dugme onClick={() => geriAl(h)}>Geri al</Dugme> : <span />) }] : []),
+  ];
+}
+
+
+// 4600: Yapılanlar tek tablo. Satır bir yapılan iştir (stok hareketi); "İş" sütunu ne olduğunu söyler, belgesi aynı satırda.
+export const YAPILAN_IS: Record<YapilanIs, { ad: string; simge: SimgeAdi }> = {
+  mal_kabul: { ad: 'Mal kabul', simge: 'truck' }, sevk: { ad: 'Sevk', simge: 'route' }, transfer: { ad: 'Transfer', simge: 'pallet' },
+  sayim: { ad: 'Sayım', simge: 'check' }, akis: { ad: 'Malzeme akışı', simge: 'target' }, uretim: { ad: 'Üretimden giriş', simge: 'plus' },
+  sarf: { ad: 'Sarf', simge: 'minus' }, fire: { ad: 'Fire', simge: 'fire' }, iade: { ad: 'İade', simge: 'back' }, fason: { ad: 'Fason', simge: 'building' },
+  baslangic: { ad: 'Başlangıç stoğu', simge: 'box' }, geri_alma: { ad: 'Geri alma', simge: 'rotate' }, giris: { ad: 'Giriş', simge: 'plus' }, cikis: { ad: 'Çıkış', simge: 'minus' },
+};
+// Hazır görünümler sunucuda süzülür (kapsadığı işler stok kurallarında); sayfalama süzülen listeyle doğru kalır.
+const GORUNUMLER: Record<YapilanGorunumu, string> = { mal_kabul: 'Mal kabul', sevk: 'Sevk', transfer: 'Transfer', akis: 'Malzeme akışı', sayim: 'Sayım' };
+const GORUNUM_SIRASI = Object.keys(GORUNUMLER) as YapilanGorunumu[];
+// Lot etiketinin numarası (parti etiketinin ilk parçası); Bekleyen tablodaki etiket düğmesiyle aynı yazı.
+const lotNo = (h: Hareket): string => (h.partiEtiketi ?? 'Lot').split(' · ')[0] ?? 'Lot';
+// Sunucu her satırda doldurur; alan isteğe bağlı olduğu için yoksa hareketin türünden en yakın ad.
+const isAdi = (h: Hareket): YapilanIs => h.is ?? (h.tur === 'geri_alma' ? 'geri_alma' : h.tur === 'transfer' ? 'transfer' : h.tur === 'giris' ? 'giris' : h.tur === 'cikis' ? 'cikis' : 'sayim');
+// Belge: mal kabul belgesi, teslim fişi; ikisi de yoksa hareket fişi (fişin bütün hareketlerine süzer).
+function BelgeHucresi({ h }: { h: Hareket }) {
+  if (h.malKabulId != null && h.malKabulNo) return <Link className="mono" to={`/stok/mal-kabul/${h.malKabulId}`}>{h.malKabulNo}</Link>;
+  if (h.fisId !== null) return <Link className="mono" to={`/stok/fisler/${h.fisId}`}>{h.fisNo}</Link>;
+  if (h.hareketFisiNo != null) return <Link className="mono" to={`/stok?bolum=yapilanlar&metin=${encodeURIComponent(h.hareketFisiNo)}`}>{h.hareketFisiNo}</Link>;
+  return null;
+}
+function useYapilanSutunlari(geriAl?: (h: Hareket) => void): Sutun<Hareket>[] {
+  const statuAdi = useStatuAdi();
+  return [
+    { anahtar: 'is', baslik: 'İş', kirilmaz: true, sabit: 'sol', kartta: true, csv: (h) => YAPILAN_IS[isAdi(h)].ad, hucre: (h) => <>
+      <span className="tc-stok-is-tur"><Simge ad={YAPILAN_IS[isAdi(h)].simge} boyut="k" />{YAPILAN_IS[isAdi(h)].ad}</span>
+      {h.geriAlindi && <> <Rozet ton="pasif">Geri alındı</Rozet></>}{h.onayliEksi && <> <Rozet ton="hata">Onaylı eksi</Rozet></>}
+    </> },
+    { anahtar: 'zaman', baslik: 'Saat', kirilmaz: true, csv: (h) => h.zaman, hucre: (h) => <time dateTime={h.zaman}>{SAAT.format(new Date(h.zaman))}</time> },
+    { anahtar: 'belge', baslik: 'Belge', kirilmaz: true, kartta: true, csv: (h) => h.malKabulNo ?? h.fisNo ?? h.hareketFisiNo ?? null, hucre: (h) => <BelgeHucresi h={h} /> },
+    { anahtar: 'malzeme', baslik: 'Malzeme', kes: true, kartta: true, csv: (h) => h.malzemeAd, hucre: (h) => <strong>{h.malzemeAd ?? `Kart ${h.malzemeId}`}</strong> },
+    { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, kartta: true, csv: (h) => h.miktar, hucre: (h) => { const y = hareketIsareti(h); return <strong className={y.eksi ? 'tc-stok-eksi' : ''}>{y.isaret === '⇄' ? '' : y.isaret}{miktarMetni(h.miktar)}{h.birim ? ` ${h.birim}` : ''}</strong>; } },
+    { anahtar: 'yer', baslik: 'Nereden → nereye', mono: true, kirilmaz: true, kartta: true, csv: yer, hucre: yer },
+    { anahtar: 'lot', baslik: 'Lot', mono: true, kes: true, csv: (h) => h.partiEtiketi, hucre: (h) => h.partiEtiketi },
+    { anahtar: 'kisi', baslik: 'Kim', kes: true, csv: (h) => h.kisiAd, hucre: (h) => h.kisiAd },
+    { anahtar: 'not', baslik: 'Not', kes: true, csv: (h) => [hareketStatusu(h, statuAdi), not(h)].filter(Boolean).join(' · ') || null, hucre: (h) => [hareketStatusu(h, statuAdi), not(h)].filter(Boolean).join(' · ') || null },
+    { anahtar: 'etiket', baslik: 'Etiket', kirilmaz: true, sabit: 'sag', csv: false, hucre: (h) => (h.partiId === null ? null
+      : <EtiketMerkeziDugmesi tur="lot" idler={[h.partiId]} ad={`${lotNo(h)} etiketi`}>{lotNo(h)}</EtiketMerkeziDugmesi>) },
+    ...(geriAl ? [{ anahtar: 'eylem', baslik: 'İşlem', sabit: 'sag' as const, eylem: true, csv: false as const, hucre: (h: Hareket) => (h.tur !== 'geri_alma' && !h.geriAlindi && h.girisKaynagi !== 'mal_kabul' && h.otomatik !== true ? <Dugme simge="rotate" onClick={() => geriAl(h)}>Geri al</Dugme> : null) }] : []),
   ];
 }
 
@@ -111,10 +156,10 @@ export function Hareketler() {
   const { bildir } = useBildirim();
   const liste = useListeDurumu({
     suzgecler: {
-      tur: '' as '' | HareketTuru, kaynak: '' as '' | HareketKaynagi, metin: '', malzemeId: '' as number | '', partiId: '' as number | '', konumId: '' as number | '',
+      tur: '' as '' | HareketTuru, kaynak: '' as '' | HareketKaynagi, gorunum: '' as '' | YapilanGorunumu, metin: '', malzemeId: '' as number | '', partiId: '' as number | '', konumId: '' as number | '',
       uretimEmriId: '' as number | '', gunBaslangic: '', gunBitis: '',
     },
-    suzgecDegerleri: { tur: HAREKET_TURLERI, kaynak: HAREKET_KAYNAKLARI }, suzgecTurleri: { malzemeId: 'sayi', partiId: 'sayi', konumId: 'sayi', uretimEmriId: 'sayi' }, siralamaAlanlari: ['zaman'], adres: true,
+    suzgecDegerleri: { tur: HAREKET_TURLERI, kaynak: HAREKET_KAYNAKLARI, gorunum: GORUNUM_SIRASI }, suzgecTurleri: { malzemeId: 'sayi', partiId: 'sayi', konumId: 'sayi', uretimEmriId: 'sayi' }, siralamaAlanlari: ['zaman'], adres: true,
   });
   const [arama, setArama] = useState(liste.suzgecler.metin);
   useEffect(() => { const t = setTimeout(() => { if (arama !== liste.suzgecler.metin) liste.suzgecDegistir({ metin: arama }); }, 300); return () => clearTimeout(t); }, [arama]);
@@ -149,13 +194,13 @@ export function Hareketler() {
     const { id, ...govde } = g;
     return api.post<HareketCevabi>(`/stok/hareketler/${id}/geri-al`, govde);
   }, 'Hareket geri alındı.');
-  const sutunlar = useHareketSutunlari(geriAlabilir ? (h: Hareket) => { setNeden(''); setGeriAlinan(h); } : undefined, true);
-  const sekmeler = [{ anahtar: '' as const, baslik: 'Tümü' }, ...HAREKET_TURLERI.map((t) => ({ anahtar: t, baslik: HAREKET_ETIKETI[t] }))];
+  const sutunlar = useYapilanSutunlari(geriAlabilir ? (h: Hareket) => { setNeden(''); setGeriAlinan(h); } : undefined);
+  const gorunenler = l.data?.satirlar ?? [];
   const gunBasliklari = new Map((l.data?.satirlar ?? []).map((h) => [gunAnahtari(h.zaman), gunBasligi(h.zaman)] as const));
   return (
     <section className="tc-stok">
       <div className="tc-stok-bas">
-        <p className="tc-stok-not">Giriş, çıkış, taşıma, sayım ve geri almalar. Hareket silinmez; düzeltme ters harekettir.</p>
+        <p className="tc-stok-not">Mal kabul, sevk, transfer, malzeme akışı ve sayım: yapılan her iş tek satırda, belgesi ve etiketiyle. Kayıt silinmez; düzeltme ters harekettir.</p>
         <Dugme simge="sort" disabled={!l.data?.satirlar.length} yukleniyor={indiriliyor} onClick={() => void indir()}>CSV indir</Dugme>
       </div>
       {/* 3911 b: tür sekmeleri görünüm sekmesidir, günler tek tablonun grup başlığıdır; arama ve kaynak tablonun araç çubuğunda. */}
@@ -166,19 +211,16 @@ export function Hareketler() {
           <Girdi etiket="Bitiş" type="date" value={liste.suzgecler.gunBitis} min={liste.suzgecler.gunBaslangic || undefined} onChange={(e) => liste.suzgecDegistir({ gunBitis: e.target.value })} />
         </div>
         {l.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} /> : (
-          <StokIzgarasi anahtar="stok:hareketler" sayfali csvYok etiket="Hareketler" sutunlar={sutunlar} satirlar={l.data?.satirlar ?? []}
+          <StokIzgarasi anahtar="stok:yapilanlar" kip="kayit" sayfali csvYok etiket="Yapılan depo işleri" sutunlar={sutunlar} satirlar={gorunenler}
             arac={{
-              arama: { deger: arama, degistir: setArama, etiket: 'Ara', yerTutucu: 'Konum, parti no ya da açıklama' },
-              sag: <Secim etiket="Kaynak" value={liste.suzgecler.kaynak} bosSecenek="Tümü"
-                secenekler={HAREKET_KAYNAKLARI.map((k) => ({ deger: k, baslik: HAREKET_KAYNAGI[k] }))}
-                onChange={(e) => liste.suzgecDegistir({ kaynak: e.target.value as '' | HareketKaynagi })} />,
+              arama: { deger: arama, degistir: setArama, etiket: 'Ara', yerTutucu: 'Malzeme, belge no, lot, konum' },
             }}
-            satirAnahtari={(h) => h.id} yukleniyor={l.isPending} bosMesaj="Bu süzgece uyan hareket yok."
+            satirAnahtari={(h) => h.id} yukleniyor={l.isPending} bosMesaj="Bu süzgece uyan iş yok."
             grup={{ yol: (h) => [gunAnahtari(h.zaman)], baslik: (yol) => gunBasliklari.get(yol[0] ?? '') ?? yol[0] }}
             gorunumler={{
-              hazir: sekmeler.map((t) => ({ ad: t.baslik, deger: t.anahtar, etkin: liste.suzgecler.tur === t.anahtar })),
-              simdiki: () => liste.suzgecler.tur,
-              uygula: (d) => { if (d === '' || HAREKET_TURLERI.includes(d as HareketTuru)) liste.suzgecDegistir({ tur: d as '' | HareketTuru }); },
+              hazir: [{ ad: 'Tümü', deger: '', etkin: liste.suzgecler.gorunum === '' }, ...GORUNUM_SIRASI.map((g) => ({ ad: GORUNUMLER[g], deger: g, etkin: liste.suzgecler.gorunum === g }))],
+              simdiki: () => liste.suzgecler.gorunum,
+              uygula: (d) => { if (d === '' || GORUNUM_SIRASI.includes(d as YapilanGorunumu)) liste.suzgecDegistir({ gorunum: d as '' | YapilanGorunumu }); },
             }}
             {...(l.data ? { sayfalama: { sayfa: l.data.sayfa, sayfaBoyu: l.data.sayfaBoyu, toplam: l.data.toplam, degistir: liste.sayfaDegistir } } : {})} />
         )}
