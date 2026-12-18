@@ -2,7 +2,7 @@ import { uc } from '#cekirdek/uc.ts';
 import { yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import {
-  adetDenemesiCevabi, adetDenemesiSorgusu, atolyeTaslaklariCevabi, denemeTaslagiGovdesi, idParametresi, kapatGovdesi, planTaslaklariCevabi, terminDenemesiCevabi, terminDenemesiSorgusu, terminOnayGovdesi, iskontoOnayGovdesi, malzemeSecenekSorgusu, malzemeSecenekleriCevabi, birimSecenekleriCevabi, iptalGovdesi, siparisArsivGovdesi, kartBaglaGovdesi, onayGeriAlGovdesi, onayGovdesi, siparisAyrintiSemasi, siparisDonusumCevabi, siparisDonusumGovdesi, teklifSiparisUygulaGovdesi,
+  adetDenemesiCevabi, adetDenemesiSorgusu, atolyeTaslaklariCevabi, denemeTaslagiGovdesi, idParametresi, kapatGovdesi, planTaslaklariCevabi, terminDenemesiCevabi, terminDenemesiSorgusu, terminOnayGovdesi, iskontoOnayGovdesi, malzemeSecenekSorgusu, malzemeSecenekleriCevabi, birimSecenekleriCevabi, iptalGovdesi, siparisArsivGovdesi, kartBaglaGovdesi, teklifProjeGovdesi, teklifProjeSecenekleriCevabi, teklifProjeSecenekleriSorgusu, onayGeriAlGovdesi, onayGovdesi, siparisAyrintiSemasi, siparisDonusumCevabi, siparisDonusumGovdesi, teklifSiparisUygulaGovdesi,
   siparisEkleGovdesi, siparisGuncelleGovdesi, siparisListesiCevabi, siparisRevizyonGovdesi, siparisRevizyonlariCevabi, siparisListesiSorgusu, siparisOzetiCevabi, teklifAyrintiCevabi, terminDagilimiCevabi, teklifEkleGovdesi,
   teklifGuncelleGovdesi, teklifKabulGovdesi, teklifListesiCevabi, teklifListesiSorgusu, teklifNotGovdesi, teklifSatirParametresi,
   teklifSurumuGovdesi, teklifArsivGovdesi, teklifSilGovdesi, teklifSilmeCevabi, teklifFormuCevabi, teklifFormuKurumKaydetGovdesi, teklifFormuMetniGovdesi, siparisFormuMetniCevabi, teklifFormuSorgusu, teklifFormuVerisiCevabi, teklifFormuSablonKaydetGovdesi,
@@ -706,6 +706,24 @@ export const uclar = [
     govde: kartBaglaGovdesi,
     cevap: teklifAyrintiCevabi,
     isle: ({ db, kullanici, parametre, govde }) => teklifCevabi(kullanici)(teklif.kartBagla(db, kullanici, parametre.id, parametre.satirId, govde)),
+  }),
+  // 4612 a: teklifin müşteri projesi. Seçenekler müşterinin açık müşteri projeleridir; değiştirme ve ad yazma teklif yazarınındır (projeler.yaz istemez).
+  uc({
+    yontem: 'GET',
+    yol: '/siparisler/teklifler/proje-secenekleri',
+    yetki: 'siparisler.oku',
+    sorgu: teklifProjeSecenekleriSorgusu,
+    cevap: teklifProjeSecenekleriCevabi,
+    isle: ({ db, sorgu }) => teklif.teklifProjeSecenekleri(db, sorgu.firmaId),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/siparisler/teklifler/:id/proje',
+    yetki: 'siparisler.yaz',
+    parametre: idParametresi,
+    govde: teklifProjeGovdesi,
+    cevap: teklifAyrintiCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => teklifCevabi(kullanici)(teklif.teklifProjesiniDegistir(db, kullanici, parametre.id, govde)),
   }),
   uc({
     yontem: 'POST',

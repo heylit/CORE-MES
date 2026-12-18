@@ -1350,3 +1350,45 @@ export function kabulSuresiDolanlar(db: Db): Promise<{ id: number; proje_id: num
      RETURNING g.id, g.proje_id, d.sorumlu_kisi_id AS kisi_id, d.ustlenilen_rol_id AS rol_id`,
   );
 }
+
+// ---- 4612 a: teklif ve siparişin müşteri projesi ----
+
+export interface SatisProjesiSatiri {
+  id: number; kod: string; ad: string; firma_id: number | null; kategori: ProjeKategorisi; durum: ProjeDurumu; arsiv: boolean;
+}
+const SATIS_PROJESI = 'SELECT id, kod, ad, firma_id, kategori, durum, arsiv FROM projeler_proje';
+
+// kilitle: yazmada seçilen proje denetimle kayıt arasında arşivlenemez (FOR SHARE; arşivleme FOR UPDATE ile bekler, Risk D2 not 2).
+// Okuma işlemi salt okunur olduğundan kilitsiz okur.
+export function satisProjeleriniGetir(db: Db, idler: readonly number[], kilitle = false): Promise<SatisProjesiSatiri[]> {
+  return db.sorgu<SatisProjesiSatiri>(`${SATIS_PROJESI} WHERE id = ANY($1::int[]) ORDER BY id${kilitle ? ' FOR SHARE' : ''}`, [idler]);
+}
+
+// Seçicide yalnız müşterinin açık, arşivde olmayan müşteri projeleri; yeniden eskiye.
+export function musteriProjeleriniGetir(db: Db, firmaId: number): Promise<SatisProjesiSatiri[]> {
+  return db.sorgu<SatisProjesiSatiri>(
+    `${SATIS_PROJESI} WHERE firma_id = $1 AND kategori = 'PRJ' AND durum = 'aktif' AND NOT arsiv ORDER BY id DESC LIMIT 200`, [firmaId],
+  );
+}
+
+export function projeAdiYaz(db: Db, id: number, ad: string, kisiId: number): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `UPDATE projeler_proje SET ad = $2, guncelleyen_id = $3, guncelleme = now(), surum = surum + 1
+      WHERE id = $1 AND ad IS DISTINCT FROM $2 RETURNING id`, [id, ad, kisiId],
+  );
+}
+
+// Arşiv kararı satır kilidi altında verilir; bağ denetimi ile yazma arasında başka işlem projeye bağ ekleyemez.
+// İç kayıt (görev, statü kaydı, kilometre taşı, APQP) emek sayılır: böyle proje arşive gitmez (Risk D2 not 1).
+export function projeKilitleArsivIcin(db: Db, id: number): Promise<{ siparis_id: number | null; arsiv: boolean; siparis_bagi: boolean; ic_kayit: boolean } | null> {
+  return db.tek(
+    `SELECT p.siparis_id, p.arsiv, EXISTS (SELECT 1 FROM projeler_proje_siparis ps WHERE ps.proje_id = p.id) AS "siparis_bagi",
+            (EXISTS (SELECT 1 FROM projeler_gorev g WHERE g.proje_id = p.id) OR EXISTS (SELECT 1 FROM projeler_statu_kaydi k WHERE k.proje_id = p.id)
+             OR EXISTS (SELECT 1 FROM projeler_kilometre_tasi m WHERE m.proje_id = p.id) OR EXISTS (SELECT 1 FROM projeler_apqp a WHERE a.proje_id = p.id)) AS "ic_kayit"
+       FROM projeler_proje p WHERE p.id = $1 FOR UPDATE`, [id],
+  );
+}
+
+export async function projeArsivle(db: Db, id: number, kisiId: number): Promise<void> {
+  await db.sorgu('UPDATE projeler_proje SET arsiv = true, guncelleyen_id = $2, guncelleme = now(), surum = surum + 1 WHERE id = $1 AND NOT arsiv', [id, kisiId]);
+}

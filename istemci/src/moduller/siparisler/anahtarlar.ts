@@ -27,6 +27,9 @@ export const anahtarlar = {
   teklifListeleri: ['siparisler', 'teklif', 'liste'] as const,
   teklifListe: (sorgu: object) => ['siparisler', 'teklif', 'liste', sorgu] as const,
   teklif: (id: number) => ['siparisler', 'teklif', 'ayrinti', id] as const,
+  // 4612 a: müşterinin seçilebilir projeleri; teklif kaydı ve proje değişince yenilenir.
+  teklifProjeleri: ['siparisler', 'teklif', 'proje-secenekleri'] as const,
+  teklifProjeSecenekleri: (firmaId: number) => ['siparisler', 'teklif', 'proje-secenekleri', firmaId] as const,
   // Deneme sunucuda koşar; geçerlilik ve istenen terminle ayrı önbelleklenir.
   teklifDenemesi: (id: number, sorgu: object) => ['siparisler', 'teklif', 'deneme', id, sorgu] as const,
   planTaslaklari: (id: number) => ['siparisler', 'teklif', 'plan-taslaklari', id] as const,

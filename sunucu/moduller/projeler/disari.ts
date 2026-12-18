@@ -32,3 +32,6 @@ export {
 export type { ApqpParcaCozucusu, ApqpParcaDosyasi } from './apqp-servis.ts';
 // 4020 c: projeden sipariş çıkarılırken kalemlere bağlı emirler; üretim emirleri verir, kablolama.ts kaydeder (ADR 0006).
 export { siparisEmirCozucusuKaydet } from './siparis-baglari.ts';
+// 4612 a: teklif ve siparişin müşteri projesi; bağ kablolamadadır (siparişler projeleri ithal edemez).
+export { musteriSatisProjeleri, projeBagCozucusuKaydet, satisProjeleri, satisProjesiAc, satisProjesiAdiYaz, silinenTeklifProjeleriniArsivle } from './satis-projeleri.ts';
+export type { ProjeBagCozucusu, SatisProjesi } from './satis-projeleri.ts';

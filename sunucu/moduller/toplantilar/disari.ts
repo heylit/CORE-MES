@@ -6,3 +6,5 @@ export { kaliteOzetiCozucusuKaydet } from './girdiler.ts';
 export { rfqToplantilari } from './servis.ts';
 // 4184-3: Çizim Merkezi kök revizyonunun üstünde toplantı işaretleri (salt okunur katman); kablolamada kaydolur.
 export { cizimdekiToplantiKatmanlari } from './cizim-katmani.ts';
+// 4612 a: silinen teklifin projesi toplantıya bağlıysa arşive gitmez (kablolama/projeler.ts).
+export { projeyeBagliToplantiVarMi } from './sorgular.ts';

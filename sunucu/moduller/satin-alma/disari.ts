@@ -290,3 +290,6 @@ export async function gkkTalepBilgileri(db: Db, siparisSatirIdleri: readonly num
       kartKopyasi: kopyaGkkIcin(kartAyrintisiSemasi.safeParse(kartKopyasi).data ?? null) },
   ]));
 }
+
+// 4612 a: projeye bağlı satın alma kaydı var mı (silinen teklifin projesinin arşiv kararı); yetki denetlemez.
+export { projeyeBagliSatinAlmaVarMi } from './sorgular.ts';

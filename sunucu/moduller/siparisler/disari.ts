@@ -85,3 +85,9 @@ export type { RfqOlayi } from './siparis-olaylari.ts';
 // 4064 (4057 a): toplantı gündemi RFQ maddelerinden; madde toplantıda okunur ve yazılır. rfqMaddeYaz maddenin işlemini kendisi de denetler (403).
 export { rfqMaddeleri, rfqMaddeYaz, rfqMaddeYetkisi } from './rfq-maddeleri.ts';
 export type { RfqMaddeAnahtari, RfqMaddesi, RfqMaddeYazVerisi } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
+// 4612 a: teklifin müşteri projesi; karşılıklar kablolamada projelerden gelir. Projeler teklif bağını ve sonucunu buradan okur.
+export {
+  musteriProjesiOkuyucuKaydet, satisProjesiAciciKaydet, satisProjesiAdYaziciKaydet, satisProjesiOkuyucuKaydet, silinenTeklifArsivleyiciKaydet,
+} from './teklif-projesi.ts';
+export type { SatisProjesiBilgisi } from './teklif-projesi.ts';
+export { projeTeklifSonuclari, projeyeBagliTeklifVarMi } from './teklif-projesi-okuma.ts';

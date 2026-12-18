@@ -32,3 +32,5 @@ export type { SatinAlmaDosyasi, SatinAlmaTalebi } from './kayit-klasorleri.ts';
 // Yeniden dene PDF'i kaliteden yeniden ürettirir (üretici kablolama.ts'te bağlanır).
 export { gkkDosyaEkle, gkkKaydiYazilamadi, gkkUreticiKaydet } from './kayit-klasorleri.ts';
 export type { GkkBelgesi, GkkUretici } from './kayit-klasorleri.ts';
+// 4612 a: silinen teklifin projesine dosya yüklenmişse proje arşive gitmez (kablolama/projeler.ts).
+export { projeyeBagliDosyaVarMi } from './sorgular.ts';

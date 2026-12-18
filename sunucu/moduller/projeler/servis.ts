@@ -22,7 +22,7 @@ import { bildirimGonder, bildirimKapat, enYuksekKademeler } from '../bildirim/di
 import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
 import { kisiAdlari, kisiSecenekleri as kisiListesi, kisininRolleri, rolSecenekleri as rolListesi, rollerdekiKisiler } from '../kisiler/disari.ts';
 import { firmaAdlari, firmaAra, firmaKisaltmasi, firmaOzeti, firmaVarMi } from '../musteri-tedarikci/disari.ts';
-import { siparisAyrintisi, siparisKilitliAyrinti, siparisListesi } from '../siparisler/disari.ts';
+import { projeTeklifSonuclari, siparisAyrintisi, siparisKilitliAyrinti, siparisListesi } from '../siparisler/disari.ts';
 import {
   FIRMA_YOK, GOREV_YOK, SIPARISSIZ_BAGLANMAZ, acilisBitisi, bitisBaglaReddi, KILOMETRE_TASI_YOK, KOD_KULLANILIYOR, ONCEKI_DONGU, PROJE_YOK, STATU_YOK, aramaKalibi, butce, firmaReddi,
   YENIDEN_ACILDI, gorevDurumuDuzelt, oncekiDonguVarMi, projeAcikReddi, projeIlerlemesi, siparisFirmasiReddi, siparisReddi, statuReddi,
@@ -32,7 +32,7 @@ import {
   ADIM_EN_COK, ADIM_ISARETLI_SILINMEZ, HAZIRLIK_ADIMI_SILINMEZ, ADIM_SINIRI, ADIM_YOK, KANIT_AZAMI_BAYT, KANIT_TURLERI, KANIT_YOK, adimIlerlemesi, adimListesiReddi,
   icerikReddi, kanitKaydi, kanitReddi, enGecTermin, siparisCikarReddi, siparisEkleReddi,
   APQP_BAGSIZ, APQP_SATIRI_GOREVLI, APQP_SATIRI_YOK, TESLIMAT_TANIMLARI, apqpBelgeReddi, apqpTeslimatBilinir,
-  musteriTuruReddi,
+  musteriTuruReddi, teklifSonucu,
 } from './kurallar.ts';
 import type { GorevAtamasi, Isleyen, SablonAtamasi } from './kurallar.ts';
 import { kademeBildirimleriniKapat } from './hazirlik-kademe.ts';
@@ -65,8 +65,10 @@ async function cevir(db: Db, satirlar: ProjeSatiri[], maliyetGorur: boolean): Pr
   }
   const bitisKayitlari = satirlar.flatMap((s) => (s.durum === 'aktif' && s.bitis !== null ? [`${String(s.id)}:${s.bitis}`] : []));
   const kademeler = await enYuksekKademeler(db, 'projeler.proje-bitis', bitisKayitlari);
+  const sonuclar = await projeTeklifSonuclari(db, idler);
   return satirlar.map((s) => ({
     id: s.id, kod: s.kod, ad: s.ad, durum: s.durum, firmaId: s.firma_id, firmaKodu: s.firma_kodu, kategori: s.kategori, arsiv: s.arsiv,
+    sonuc: teklifSonucu(sonuclar.get(s.id)),
     firmaAd: s.firma_id === null ? null : adlar.get(s.firma_id) ?? null, siparisId: s.siparis_id,
     ...(maliyetGorur ? { butceTutari: s.butce_tutari, butceParaBirimi: s.butce_para_birimi } : {}),
     baslangic: s.baslangic, bitis: s.bitis, bitisBagli: s.bitis_bagli, aciklama: s.aciklama, olusturma: s.olusturma, guncelleme: s.guncelleme, surum: s.surum,

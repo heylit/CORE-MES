@@ -107,3 +107,14 @@ export async function bagliBelgeler(db: Db, belgeIdler: readonly number[]): Prom
   const satirlar = await db.sorgu<{ id: number }>('SELECT finans_belge_id AS id FROM proje_maliyet_masraf WHERE finans_belge_id = ANY($1::int[])', [belgeIdler]);
   return new Set(satirlar.map((s) => s.id));
 }
+
+// 4612 a: silinen teklifin projesinde maliyet, malzeme, masraf ya da taban kaydı varsa arşive gitmez.
+export async function projedeMaliyetKaydiVarMi(db: Db, projeId: number): Promise<boolean> {
+  return (await db.tek(
+    `SELECT 1 AS var WHERE EXISTS (SELECT 1 FROM proje_maliyet_defteri WHERE proje_id = $1)
+        OR EXISTS (SELECT 1 FROM proje_maliyet_malzeme_defteri WHERE proje_id = $1)
+        OR EXISTS (SELECT 1 FROM proje_maliyet_masraf WHERE proje_id = $1)
+        OR EXISTS (SELECT 1 FROM proje_maliyet_masraf_kaldirma WHERE proje_id = $1)
+        OR EXISTS (SELECT 1 FROM proje_maliyet_taban WHERE proje_id = $1)`, [projeId],
+  )) !== null;
+}

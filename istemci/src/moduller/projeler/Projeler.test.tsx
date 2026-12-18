@@ -108,6 +108,15 @@ describe('Projeler', () => {
     await waitFor(() => { expect(cagrilar.some((c) => c.yol.startsWith('/projeler?') && c.yol.includes('kategori=URT') && c.yol.includes('arsiv=1'))).toBe(true); });
   });
 
+  it('4612 a: Sonuç sütunu teklifin sonucunu ve numarasını gösterir; teklifsiz projede çizgi', async () => {
+    const liste = { ...LISTE, satirlar: [{ ...P1, sonuc: { metin: 'Teklif reddedildi', teklifNo: 'TK-2026-0021' } }, { ...P2, sonuc: null }] } satisfies ProjeListesiCevabi;
+    sunucuKur(OKUR, undefined, liste);
+    ac();
+    await screen.findByText('PRJ.01');
+    expect(screen.getByRole('columnheader', { name: 'Sonuç' })).toBeTruthy();
+    expect(screen.getByText('Teklif reddedildi · TK-2026-0021')).toBeTruthy();
+  });
+
   it('4612 a: siparişsiz müşteri projesinde seçilen müşteri gövdeyle gider, sipariş boş gider', async () => {
     const cagrilar = sunucuKur(YAZAR);
     ac();

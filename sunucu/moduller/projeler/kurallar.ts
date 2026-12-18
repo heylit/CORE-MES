@@ -31,6 +31,15 @@ export function musteriTuruReddi(tur: string | null): string | null {
   return tur === 'musteri' || tur === 'ikisi' ? null : MUSTERI_TURU_DEGIL;
 }
 
+// PRJ-54 (4612 a, tur 2): proje kendiliğinden iptal olmaz; sonucu bağlı en son tekliften türer. Arşivdeki teklif iptal sayılır.
+const TEKLIF_SONUCLARI: Readonly<Record<string, string>> = {
+  yeni: 'Teklif hazırlanıyor', verildi: 'Teklif verildi', revizyon: 'Revizyon istendi', kabul: 'Teklif kabul edildi', red: 'Teklif reddedildi', siparis: 'Siparişe döndü',
+};
+export function teklifSonucu(t: { teklifNo: string; durum: string; arsivde: boolean } | undefined): { metin: string; teklifNo: string } | null {
+  if (t === undefined) return null;
+  return { metin: t.arsivde && t.durum !== 'siparis' ? 'Teklif iptal' : (TEKLIF_SONUCLARI[t.durum] ?? t.durum), teklifNo: t.teklifNo };
+}
+
 // Aramada kod büyük harfle tutulur; ad büyük-küçük harf duyarsız aranır (SQL tarafı ILIKE).
 export function aramaKalibi(ara: string | undefined): string | null {
   const m = ara?.trim();

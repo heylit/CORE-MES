@@ -3506,3 +3506,11 @@ export function gkkTalepSatirlari(db: Db, siparisSatirIdleri: readonly number[])
     [siparisSatirIdleri],
   );
 }
+
+// 4612 a: silinen teklifin projesi satın alma talebine ya da sipariş grubuna bağlıysa arşive gitmez (iptal talep de bağdır).
+export async function projeyeBagliSatinAlmaVarMi(db: Db, projeId: number): Promise<boolean> {
+  return (await db.tek(
+    `SELECT 1 AS var WHERE EXISTS (SELECT 1 FROM satin_alma_talep WHERE proje_id = $1)
+        OR EXISTS (SELECT 1 FROM satin_alma_siparis_grubu WHERE proje_id = $1)`, [projeId],
+  )) !== null;
+}

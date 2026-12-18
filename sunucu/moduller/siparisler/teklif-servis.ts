@@ -10,7 +10,7 @@ import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { PARA_BIRIMI_LISTEDE_YOK, paraBirimiSemasi } from '#paylasilan/sozlesme/siparisler.ts';
 import type {
   SiparisDonusumVerisi, Teklif, TeklifArsivVerisi, TeklifAyrintisi, TeklifDurumu, TeklifEkleVerisi, TeklifFormuMetni, TeklifGuncelleVerisi, TeklifListesiSuzgeci,
-  TeklifSilmeCevabi, TeklifSiparisUygulaVerisi, TeklifSurumuVerisi,
+  TeklifProjeSecenegi, TeklifProjeVerisi, TeklifSilmeCevabi, TeklifSiparisUygulaVerisi, TeklifSurumuVerisi,
 } from '#paylasilan/sozlesme/siparisler.ts';
 import { firmaKoduSecimi, numaraAl, sistemAyariOku } from '../ayarlar/disari.ts';
 import { bildirimGonder, bildirimKapat, kalanGun } from '../bildirim/disari.ts';
@@ -30,6 +30,9 @@ import { teklifSurumuBelgeIzi } from './rfq-belgeleri.ts';
 import { siparisAyrintisi, siparisEkle, siparisRevizeEt } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 import { satisTaslagiHazirla, satisTaslagiYaz, yerTutaniKaldir } from './teklif-deneme.ts';
+import {
+  birakilanProjeler, kalemProjeleri, musteriProjeSecenekleri, projeBilgileri, projeOzeti, satisProjesiAc, satisProjesiAdiYaz, secilenProjeleriDenetle, silinenTeklifProjeleri, teklifProjesiDegistir,
+} from './teklif-projesi.ts';
 import type { KilitliTeklif, TeklifAlanlari, TeklifBaslikSatiri } from './sorgular.ts';
 
 const KISITLAR = {
@@ -40,12 +43,14 @@ const KISITLAR = {
 
 async function cevir(db: Db, satirlar: TeklifBaslikSatiri[]): Promise<Teklif[]> {
   const adlar = await firmaAdlari(db, satirlar.map((s) => s.firma_id));
+  const projeler = await projeBilgileri(db, satirlar.map((s) => s.proje_id));
   const arsivleyenler = await kisiAdlari(db, satirlar.flatMap((s) => (s.arsivleyen_id === null ? [] : [s.arsivleyen_id])));
   return satirlar.map((s) => ({
     id: s.id, no: s.no, durum: s.durum, firmaId: s.firma_id, firmaAd: adlar.get(s.firma_id) ?? null, firmaKodu: s.firma_kodu, baslik: s.baslik,
     paraBirimi: s.para_birimi, istenenTarih: s.istenen_tarih, aciklama: s.aciklama, not: s.not_metni, kabulSurumu: s.kabul_surumu,
     siparisId: s.siparis_id, sonSurumNo: s.son_surum_no, olusturma: s.olusturma, guncelleme: s.guncelleme, surum: s.surum,
     olusturanId: s.olusturan_id, rfqId: s.rfq_id, rfqNo: s.rfq_no,
+    proje: s.proje_id === null ? null : projeOzeti(projeler.get(s.proje_id)),
     arsiv: s.arsiv_an === null || s.arsiv_nedeni === null ? null : {
       an: s.arsiv_an, kisi: s.arsivleyen_id === null ? null : (arsivleyenler.get(s.arsivleyen_id) ?? null), neden: s.arsiv_nedeni, not: s.arsiv_notu,
     },
@@ -66,6 +71,7 @@ export async function teklifAyrintisi(db: Db, id: number): Promise<TeklifAyrinti
   const [teklif] = await cevir(db, [satir]);
   if (teklif === undefined) throw new Error('Teklif çevrilemedi');
   const talep = await sorgular.talepSatirlari(db, id);
+  const kalemProjesi = await projeBilgileri(db, talep.map((t) => t.proje_id));
   const nolar = talep.flatMap((t) => (t.malzeme_no === null ? [] : [t.malzeme_no]));
   const kartlar = await malzemeOzetleri(db, nolar);
   const ayrintilar = await malzemeSatinAlmaAyrintilari(db, nolar);
@@ -91,6 +97,7 @@ export async function teklifAyrintisi(db: Db, id: number): Promise<TeklifAyrinti
       return {
         id: t.id, sira: t.sira, malzemeNo: t.malzeme_no, malzemeKodu: kart?.kod ?? null, malzemeAdi: kart?.ad ?? null, aciklamalar,
         tanim: t.tanim, birim: t.birim ?? kart?.birim ?? null, miktar: t.miktar, yerlilikOrani: t.yerlilik_orani, siparisBirimi: talepSatisBirimi(t),
+        proje: t.proje_id === null ? null : projeOzeti(kalemProjesi.get(t.proje_id)),
       };
     }),
     surumler,
@@ -139,6 +146,24 @@ const alanlar = (g: TeklifEkleVerisi): TeklifAlanlari => ({
   firmaId: g.firmaId, baslik: g.baslik, paraBirimi: g.paraBirimi, istenenTarih: g.istenenTarih, aciklama: g.aciklama,
 });
 
+// 4612 a: başlık projesi seçilmediyse müşteri projesi kendiliğinden açılır (adı verilmediyse teklif başlığı); kalem başlığın projesine,
+// seçilen projeye ya da kendi yeni projesine bağlanır. Seçilen proje aynı müşterinin açık müşteri projesidir (Risk 4).
+async function projeleriKur(
+  db: Db, kullanici: Kullanici, g: TeklifEkleVerisi, mevcut: { baslikProjesi: number | null; kalemler: ReadonlySet<number> },
+): Promise<{ baslik: number | null; kalemler: (number | null)[] }> {
+  const secilen = g.projeId ?? null;
+  const satirlar = g.satirlar.map((s) => ({ projeId: s.projeId ?? null, ayriProje: s.ayriProje ?? false, tanim: s.tanim }));
+  await secilenProjeleriDenetle(db, g.firmaId, [
+    ...(secilen === null ? [] : [{ projeId: secilen, alan: 'projeId' }]),
+    ...satirlar.flatMap((s, i) => (s.projeId === null || s.ayriProje ? [] : [{ projeId: s.projeId, alan: `satirlar.${String(i)}.projeId` }])),
+  ], new Set([...(mevcut.baslikProjesi === null ? [] : [mevcut.baslikProjesi]), ...mevcut.kalemler]));
+  const projeAdi = g.projeAdi ?? null;
+  const baslik = secilen ?? mevcut.baslikProjesi ?? await satisProjesiAc(db, { firmaId: g.firmaId, ad: projeAdi ?? g.baslik, kisiId: kullanici.id });
+  if (projeAdi !== null && baslik !== null && baslik === mevcut.baslikProjesi) await satisProjesiAdiYaz(db, baslik, projeAdi, kullanici.id);
+  const kalemler = await kalemProjeleri(db, { firmaId: g.firmaId, baslik: g.baslik, baslikProjesi: baslik, kisiId: kullanici.id }, satirlar);
+  return { baslik, kalemler };
+}
+
 export async function teklifEkle(db: Db, kullanici: Kullanici, g: TeklifEkleVerisi): Promise<TeklifAyrintisi> {
   await firmayiDenetle(db, g.firmaId, null);
   const kalemler = await talepKalemleri(db, g.satirlar);
@@ -146,7 +171,9 @@ export async function teklifEkle(db: Db, kullanici: Kullanici, g: TeklifEkleVeri
   const firmaKodu = await firmaKoduSecimi(db, g.firmaKodu, 'firmaKodu');
   const no = await numaraAl(db, 'siparisler.teklif-no', { alanlar: { FIRMA: firmaKodu }, varMi: (n) => sorgular.teklifNoVarMi(db, n) });
   const id = await kisitKorumali(KISITLAR, () => sorgular.teklifEkle(db, no, { ...alanlar(g), firmaKodu }, kullanici.id));
-  await sorgular.talepSatirlariniYaz(db, id, kalemler);
+  const projeler = await projeleriKur(db, kullanici, g, { baslikProjesi: null, kalemler: new Set() });
+  await sorgular.teklifProjeYaz(db, id, projeler.baslik);
+  await sorgular.talepSatirlariniYaz(db, id, kalemler, projeler.kalemler);
   return teklifAyrintisi(db, id);
 }
 
@@ -177,10 +204,20 @@ export async function teklifGuncelle(db: Db, kullanici: Kullanici, id: number, g
   const ret = talepDuzenlemeReddi(mevcut.durum);
   if (ret !== null) throw gecersiz(ret);
   await firmayiDenetle(db, g.firmaId, mevcut.firma_id);
-  const kayitli = new Set((await sorgular.talepSatirlari(db, id)).flatMap((t) => (t.siparis_birimi_id === null ? [] : [t.siparis_birimi_id])));
+  const onceki = await sorgular.talepSatirlari(db, id);
+  const kayitli = new Set(onceki.flatMap((t) => (t.siparis_birimi_id === null ? [] : [t.siparis_birimi_id])));
   const kalemler = await talepKalemleri(db, g.satirlar, kayitli);
   await surumluYaz(db, id, () => sorgular.teklifGuncelle(db, id, alanlar(g), g.surum, kullanici.id));
-  await sorgular.talepSatirlariniYaz(db, id, kalemler);
+  // Müşteri değiştiyse eski müşterinin projesi bu teklifte kalmaz; yeni müşteriye proje açılır (ya da seçilen kullanılır).
+  const ayniMusteri = g.firmaId === mevcut.firma_id;
+  const projeler = await projeleriKur(db, kullanici, g, {
+    baslikProjesi: ayniMusteri ? mevcut.proje_id : null,
+    kalemler: new Set(ayniMusteri ? onceki.flatMap((t) => (t.proje_id === null ? [] : [t.proje_id])) : []),
+  });
+  await sorgular.teklifProjeYaz(db, id, projeler.baslik);
+  await sorgular.talepSatirlariniYaz(db, id, kalemler, projeler.kalemler);
+  // Risk D2 not 3: bu teklifin bıraktığı proje (müşteri değişti, başka proje seçildi) silinen teklifin kuralıyla arşive gider.
+  await silinenTeklifProjeleri(db, birakilanProjeler([mevcut.proje_id, ...onceki.map((t) => t.proje_id)], [projeler.baslik, ...projeler.kalemler]), kullanici.id);
   return teklifAyrintisi(db, id);
 }
 
@@ -446,7 +483,10 @@ export async function teklifSil(
   const silinecek = await sorgular.teklifSilinecekleri(db, id);
   // 3829 dilim 4a: RFQ'dan hazırlanmış teklif silinirse RFQ GO'ya döner; teklif yeniden hazırlanabilir.
   const rfq = await sorgular.rfqTeklifSilinince(db, id, kullanici.id);
+  const projeler = await sorgular.teklifProjeleri(db, id);
   if (!(await sorgular.teklifSil(db, id))) throw bulunamadi(TEKLIF_YOK);
+  // 4612 a (tur 2): silinen teklifin başka kayda bağlı olmayan projesi arşive gider; proje silinmez.
+  await silinenTeklifProjeleri(db, projeler, kullanici.id);
   denetimEki([{
     islem: 'teklif-sil', teklif: id, no: mevcut.no, firma: mevcut.firma_id, baslik: baslik?.baslik ?? null, kalem: silinecek.kalem, taslak: silinecek.taslak, rfq,
   }]);
@@ -478,4 +518,17 @@ export async function teklifDurumlari(db: Db, idler: readonly number[]): Promise
   const tekil = [...new Set(idler)];
   if (tekil.length === 0) return new Map();
   return new Map((await sorgular.teklifDurumlariniBul(db, tekil)).map((t) => [t.id, t.durum]));
+}
+
+// 4612 a: başlık ve kalem projesi sonradan değişir; başlık projesinin adı da buradan yazılır.
+export async function teklifProjesiniDegistir(db: Db, kullanici: Kullanici, id: number, g: TeklifProjeVerisi): Promise<TeklifAyrintisi> {
+  const mevcut = await kilitle(db, id);
+  if (mevcut.surum !== g.surum) throw eskiSurum();
+  await teklifProjesiDegistir(db, kullanici, id, mevcut, g);
+  await surumluYaz(db, id, () => sorgular.teklifSurumuArtir(db, id, g.surum, kullanici.id));
+  return teklifAyrintisi(db, id);
+}
+
+export async function teklifProjeSecenekleri(db: Db, firmaId: number): Promise<{ projeler: TeklifProjeSecenegi[] }> {
+  return { projeler: await musteriProjeSecenekleri(db, firmaId) };
 }

@@ -37,6 +37,11 @@ const SUTUNLAR: Sutun<Proje>[] = [
   { anahtar: 'statu', baslik: 'Statü', hucre: (p) => <StatuCipi statu={p.statu} />, csv: (p) => p.statu?.ad ?? '' },
   { anahtar: 'ilerleme', baslik: 'Görev ilerlemesi', hucre: (p) => <Ilerleme deger={p.ilerleme} />, csv: (p) => p.ilerleme },
   { anahtar: 'durum', baslik: 'Durum', hucre: (p) => <Rozet ton={DURUM_TONU[p.durum]}>{DURUM_METNI[p.durum]}</Rozet> },
+  // 4612 a: proje iptal edilmez; teklifin sonucu (verildi, red, siparişe döndü, teklif iptal) burada okunur.
+  {
+    anahtar: 'sonuc', baslik: 'Sonuç', csv: (p) => (p.sonuc === null || p.sonuc === undefined ? '' : `${p.sonuc.metin} · ${p.sonuc.teklifNo}`),
+    hucre: (p) => (p.sonuc === null || p.sonuc === undefined ? '—' : `${p.sonuc.metin} · ${p.sonuc.teklifNo}`),
+  },
 ];
 
 // 4611: durum süzgeci tablonun araç satırında çip; boş değer "Tümü".

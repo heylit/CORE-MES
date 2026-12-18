@@ -95,3 +95,6 @@ export {
 export { type IkameSatiri, emrinIkameSatirlari, dayananIkameler, setinIkameleri, bilesenOperasyonTipleri, kurumGunu } from './sorgular/ikame/sorgular.ts';
 // 4498 D1: ayrı satırda; uzun ithal listesi her trende çakışmasın.
 export { type AcikEmirCiktisi, acikEmirCiktilariGetir } from './sorgular/ust-emir/sorgular.ts';
+
+// 4612 a: silinen teklifin projesinin arşiv kararı.
+export { projeyeBagliEmirVarMi } from './sorgular/emir/sorgular.ts';
