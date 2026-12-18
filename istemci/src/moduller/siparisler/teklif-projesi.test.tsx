@@ -135,6 +135,19 @@ describe('4612 a: teklifte proje', () => {
     expect(yazmalar(istekler)[0]?.govde).toMatchObject({ projeId: 33, projeAdi: 'ORN yeni ad', satirlar: [{ tanim: 'ORN Mil', ayriProje: true }] });
   });
 
+  it('müşteri kutusuna yeniden yazılınca (seçim düşer) başlık ve kalem proje seçimleri sıfırlanır', async () => {
+    sunucuKur(YAZAR);
+    ac('/siparisler/teklifler/yeni');
+    await musteriSec();
+    const proje = await screen.findByLabelText(/^Proje$/) as HTMLSelectElement;
+    await waitFor(() => expect(secenekMetinleri(proje)).toHaveLength(3));
+    fireEvent.change(proje, { target: { value: '33' } });
+    fireEvent.change(screen.getByLabelText(/^Kalem 1 proje/), { target: { value: 'yeni' } });
+    fireEvent.change(screen.getByRole('combobox', { name: /^Müşteri/ }), { target: { value: 'ORN B' } });
+    expect(proje.value).toBe('');
+    expect((screen.getByLabelText(/^Kalem 1 proje/) as HTMLSelectElement).value).toBe('');
+  });
+
   it('düzenlemede kayıtlı proje ve listede olmayan kalem projesi seçili açılır; değiştirmeden kaydedince aynı projeler gider', async () => {
     const istekler = sunucuKur(YAZAR);
     ac('/siparisler/teklifler/21/duzenle');
@@ -164,13 +177,18 @@ describe('4612 a: teklifte proje', () => {
     const pencere = await screen.findByRole('dialog', { name: 'Teklifin projesi' });
     const baslik = within(pencere).getByLabelText(/^Proje(?! adı)/) as HTMLSelectElement;
     await waitFor(() => expect(secenekMetinleri(baslik)).toContain('26-ORN-003 · ORN diger is'));
+    const kalem2 = within(pencere).getByLabelText(/^Kalem 2/) as HTMLSelectElement;
+    expect(kalem2.value).toBe('32');
+    expect(secenekMetinleri(kalem2)).toContain('26-ORN-002 · ORN ayri is');
     fireEvent.change(baslik, { target: { value: '33' } });
-    fireEvent.change(within(pencere).getByLabelText(/^Kalem 2/), { target: { value: '' } });
+    fireEvent.change(within(pencere).getByLabelText(/^Proje adı/), { target: { value: 'ORN yeni ad' } });
+    fireEvent.change(within(pencere).getByLabelText(/^Kalem 1/), { target: { value: '31' } });
+    fireEvent.change(kalem2, { target: { value: '' } });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
     expect(yazmalar(istekler)[0]).toMatchObject({
       yol: '/siparisler/teklifler/21/proje',
-      govde: { surum: 4, projeId: 33, projeAdi: null, satirlar: [{ satirId: 11, projeId: 33 }, { satirId: 12, projeId: 33 }] },
+      govde: { surum: 4, projeId: 33, projeAdi: 'ORN yeni ad', satirlar: [{ satirId: 11, projeId: 31 }, { satirId: 12, projeId: 33 }] },
     });
   });
 

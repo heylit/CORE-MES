@@ -50,6 +50,14 @@ describe('siparisler teklif projesi (gerçek PostgreSQL, gerçek giriş)', () =>
     return c.json<Proje>();
   }
   const proje = async (id: number): Promise<Proje> => (await oku(`/projeler/${id}`)).json<Proje>();
+  const sahip = (): TestVeritabani['sahip'] => ortam!.sahip;
+  const kisiId = async (): Promise<number> => (await vt().tek<{ id: number }>("SELECT id FROM kisi WHERE kullanici_adi = 'tp-yon'"))!.id;
+  async function siparisKaydi(): Promise<number> {
+    return (await sahip().tek<{ id: number }>(
+      `INSERT INTO siparisler_siparis (no, firma_id, siparis_tarihi, termin, kdv_orani, olusturan_id)
+       VALUES ($1, $2, current_date, current_date, 20, $3) RETURNING id`, [`SP-D${randomUUID().slice(0, 6)}`, musteri.id, await kisiId()]))!.id;
+  }
+  const kalemProjesi = (t: TeklifAyrintisi, i: number): number => t.satirlar[i]!.proje!.id;
 
   before(async () => {
     ortam = await testVeritabaniKur('teklifprojesi');
@@ -175,6 +183,79 @@ describe('siparisler teklif projesi (gerçek PostgreSQL, gerçek giriş)', () =>
     const c = await gonder(`/siparisler/teklifler/${t.id}/sil`, { surum: t.surum });
     assert.equal(c.statusCode, 200, c.body);
     assert.equal((await proje(p)).arsiv, false);
+  });
+
+  test('Test D2-1: her bağ türü teklif projesini arşivden korur; ayrı yeni proje kalemi bağsızsa arşive gider', async () => {
+    const baglar: [string, (p: number) => Promise<void>][] = [
+      ['ana sipariş', async (p) => { await sahip().sorgu('UPDATE projeler_proje SET siparis_id = $2 WHERE id = $1', [p, await siparisKaydi()]); }],
+      ['ek sipariş bağı', async (p) => { await sahip().sorgu('INSERT INTO projeler_proje_siparis (proje_id, siparis_id) VALUES ($1, $2)', [p, await siparisKaydi()]); }],
+      ['maliyet kaydı', async (p) => {
+        await sahip().sorgu("INSERT INTO proje_maliyet_taban (proje_id, sira, kalemler, eksik_kalemler, is_emri_sayisi, kisi_id) VALUES ($1, 1, '{}', '[]', 1, $2)", [p, await kisiId()]);
+      }],
+      ['satın alma sipariş grubu', async (p) => {
+        await sahip().sorgu('INSERT INTO satin_alma_tedarikci (firma_id) VALUES ($1) ON CONFLICT DO NOTHING', [baska.id]);
+        await sahip().sorgu(`INSERT INTO satin_alma_siparis_grubu (id, no, firma_id, para_birimi, durum, olusturan_kisi_id, logo_gonderim_durumu, proje_id)
+                             VALUES ($1, $2, $3, 'TRY', 'acik', $4, 'bekliyor', $5)`, [randomUUID(), `SG-D${randomUUID().slice(0, 6)}`, baska.id, await kisiId(), p]);
+      }],
+      ['başka teklifin yalnız kalemi', async (p) => { await teklifAc({ satirlar: [{ malzemeNo: null, tanim: 'Deneme kalem bağı', miktar: '1', projeId: p }] }); }],
+    ];
+    for (const [ad, bagla] of baglar) {
+      const t = await teklifAc({ satirlar: [{ malzemeNo: null, tanim: 'Deneme A', miktar: '1' }, { malzemeNo: null, tanim: 'Deneme B', miktar: '1', ayriProje: true }] });
+      const p = t.proje!.id;
+      const ayri = kalemProjesi(t, 1);
+      assert.notEqual(ayri, p, ad);
+      await bagla(p);
+      const c = await gonder(`/siparisler/teklifler/${t.id}/sil`, { surum: t.surum });
+      assert.equal(c.statusCode, 200, c.body);
+      assert.deepEqual([(await proje(p)).arsiv, (await proje(ayri)).arsiv], [false, true], ad);
+    }
+  });
+
+  test('Test D2-2: seçim kuralları: kapanmış proje reddedilir; kalemde var olan proje yazılır; düzenlemede başlık değişir; kayıtlı kapalı proje korunur; müşteri değişince kalemler yeni müşteriye geçer', async () => {
+    const kapali = await projeAc({ ad: 'Deneme kapanacak', kategori: 'PRJ', firmaId: musteri.id });
+    await sahip().sorgu("UPDATE projeler_proje SET durum = 'tamamlandi' WHERE id = $1", [kapali.id]);
+    const ret = await gonder('/siparisler/teklifler/ekle', talep({ projeId: kapali.id }));
+    assert.deepEqual([ret.statusCode, ret.json().mesaj], [400, 'Kapanmış ya da arşivdeki proje seçilemez.']);
+    const hedef = await projeAc({ ad: 'Deneme kalem hedefi', kategori: 'PRJ', firmaId: musteri.id });
+    let t = await teklifAc({ satirlar: [{ malzemeNo: null, tanim: 'Deneme A', miktar: '1', projeId: hedef.id }, { malzemeNo: null, tanim: 'Deneme B', miktar: '1' }] });
+    assert.deepEqual([kalemProjesi(t, 0), kalemProjesi(t, 1)], [hedef.id, t.proje!.id]);
+    const satirlar = (u: TeklifAyrintisi) => u.satirlar.map((x) => ({ malzemeNo: null, tanim: x.tanim, miktar: x.miktar, projeId: x.proje?.id }));
+    let c = await gonder(`/siparisler/teklifler/${t.id}/guncelle`, { ...talep(), surum: t.surum, projeId: hedef.id, satirlar: satirlar(t) });
+    assert.equal(c.statusCode, 200, c.body);
+    t = c.json<TeklifAyrintisi>();
+    assert.equal(t.proje?.id, hedef.id, 'düzenlemede seçilen başlık projesi yazılır');
+    await sahip().sorgu("UPDATE projeler_proje SET durum = 'tamamlandi' WHERE id = $1", [hedef.id]);
+    c = await gonder(`/siparisler/teklifler/${t.id}/guncelle`, { ...talep(), surum: t.surum, projeId: hedef.id, satirlar: satirlar(t) });
+    assert.equal(c.statusCode, 200, `kayıtlı (sonradan kapanan) proje korunur: ${c.body}`);
+    t = c.json<TeklifAyrintisi>();
+    c = await gonder(`/siparisler/teklifler/${t.id}/guncelle`, { ...talep({ firmaId: baska.id }), surum: t.surum });
+    assert.equal(c.statusCode, 200, c.body);
+    t = c.json<TeklifAyrintisi>();
+    const yeniler = await Promise.all([t.proje!.id, kalemProjesi(t, 0), kalemProjesi(t, 1)].map(proje));
+    assert.ok(yeniler.every((x) => x.firmaId === baska.id), 'müşteri değişince başlık ve kalemler yeni müşterinin projesinde');
+  });
+
+  test('Test D2-3: /proje bilinmeyen kalemde 400, siparişe dönmüş teklifte 422', async () => {
+    const t = await teklifAc();
+    let c = await gonder(`/siparisler/teklifler/${t.id}/proje`, { surum: t.surum, projeId: t.proje!.id, satirlar: [{ satirId: 999999, projeId: t.proje!.id }] });
+    assert.deepEqual([c.statusCode, c.json().mesaj], [400, 'Teklif satırı bulunamadı.']);
+    await sahip().sorgu("UPDATE siparisler_teklif SET durum = 'siparis', siparis_id = $2, kabul_surumu = 1 WHERE id = $1", [t.id, await siparisKaydi()]);
+    c = await gonder(`/siparisler/teklifler/${t.id}/proje`, { surum: t.surum, projeId: t.proje!.id, satirlar: [] });
+    assert.deepEqual([c.statusCode, c.json().mesaj], [422, 'Siparişe dönmüş teklifin projesi siparişin kaleminden değişir.']);
+  });
+
+  test('Test D2-4: Sonuç en son teklifi ve yalnız kalemden bağlı teklifi okur; seçenekler arşivdeki ve PRJ dışı projeyi dışlar', async () => {
+    const p = await projeAc({ ad: 'Deneme sonuç sırası', kategori: 'PRJ', firmaId: musteri.id });
+    const sonuc = async () => (await oku(`/projeler?ara=${encodeURIComponent(p.kod)}`)).json<ProjeListesiCevabi>().satirlar[0]?.sonuc;
+    const kalemli = await teklifAc({ satirlar: [{ malzemeNo: null, tanim: 'Deneme', miktar: '1', projeId: p.id }] });
+    assert.deepEqual(await sonuc(), { metin: 'Teklif hazırlanıyor', teklifNo: kalemli.no }, 'yalnız kalemden bağlı teklif');
+    const sonraki = await teklifAc({ projeId: p.id });
+    assert.equal((await sonuc())?.teklifNo, sonraki.no, 'en son açılan teklif');
+    const arsivde = await projeAc({ ad: 'Deneme arşivde', kategori: 'PRJ', firmaId: musteri.id });
+    await sahip().sorgu('UPDATE projeler_proje SET arsiv = true WHERE id = $1', [arsivde.id]);
+    const ic = await projeAc({ ad: 'Deneme iç', kategori: 'ARG' });
+    const ids = (await oku(`/siparisler/teklifler/proje-secenekleri?firmaId=${musteri.id}`)).json<TeklifProjeSecenekleriCevabi>().projeler.map((x) => x.id);
+    assert.ok(ids.includes(p.id) && !ids.includes(arsivde.id) && !ids.includes(ic.id));
   });
 
   test('PRJ-54 Sonuç: projeye bağlı en son teklifin durumu; arşivdeki teklif iptal sayılır', async () => {
