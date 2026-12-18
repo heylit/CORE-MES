@@ -73,3 +73,8 @@ test('sayaç hedefi aşsa da yüzde 100 ile sınırlıdır ve çalışan adım b
   assert.equal(il.adimlar[0]!.yuzde, 100);
   assert.equal(il.rota, 99);
 });
+
+test('4619: bekleyen adımın yazılmış sağlamı (SmartES tabanı, geçmiş giriş) yapılana girer, durum değişmez; sayımsız bekleyen 0', () => {
+  const il = emirIlerlemesi(300, [adim(1, { canliSaglam: 217 }), adim(2, { canliSaglam: 0 }), adim(3)], 'adet')!;
+  assert.deepEqual(il.adimlar.map((a) => [a.opNo, a.durum, a.yapilan, a.yuzde]), [[10, 'bekliyor', 217, 72], [20, 'bekliyor', 0, 0], [30, 'bekliyor', 0, 0]]);
+});

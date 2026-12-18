@@ -142,6 +142,13 @@ export async function smartesKaynakliEmirIdleri(db: Db, emirIdleri: readonly num
   return (await db.sorgu<{ id: number }>("SELECT id FROM uretim_emri WHERE id = ANY($1::int[]) AND acilis_kaynagi = 'smartes'", [emirIdleri])).map((r) => r.id);
 }
 
+// 4619: SmartES sayfası, "Üretim sayıları" elle iken açık SmartES emri varsa uyarır (adetler kendiliğinden gelmez).
+export async function acikSmartesEmriVarMi(db: Db): Promise<boolean> {
+  const r = await db.sorgu<{ var: boolean }>(
+    "SELECT EXISTS (SELECT 1 FROM uretim_emri WHERE acilis_kaynagi = 'smartes' AND durum IN ('planli', 'basladi')) AS var", []);
+  return r[0]?.var === true;
+}
+
 // İşaret transaction'a yereldir (set_config üçüncü argüman true).
 export async function smartesYazarIsareti(db: Db, acik: boolean): Promise<void> {
   await db.sorgu("SELECT set_config('tmiv2.smartes_yazar', $1, true)", [acik ? 'evet' : '']);

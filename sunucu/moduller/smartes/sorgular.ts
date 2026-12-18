@@ -1674,6 +1674,14 @@ export async function alimEksikleriYaz(db: Db, eksikler: ReadonlyMap<number, rea
   );
 }
 
+// 4619: CORE adımına bağlı (alınmış) SmartES satırının iş emri numarası; bağı olmayan adım haritada yok.
+export async function alinanAdimNolari(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, string>> {
+  if (isEmriIdleri.length === 0) return new Map();
+  const r = await db.sorgu<{ adim: number; no: string }>(
+    'SELECT adim_id AS adim, smartes_no AS no FROM smartes_is_emri WHERE adim_id = ANY($1::int[]) ORDER BY smartes_id', [isEmriIdleri]);
+  return new Map(r.map((x) => [x.adim, x.no]));
+}
+
 // Alınan satırlar: CORE emrinin adımına bağlı olanlar (bağ uretim-emirleri adımında, SmartES satırı başına tek). 4531 D3c: adımın
 // kimliği aynada da tutulur (makine kayıtları SmartES iş emri no'sundan bu bağla adıma yazılır); alınmış ama bağı yazılmamış satır onarılır.
 export async function alindiYaz(db: Db, adimlar: ReadonlyMap<number, number>): Promise<void> {

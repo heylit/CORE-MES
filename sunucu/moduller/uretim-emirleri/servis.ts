@@ -759,7 +759,8 @@ async function bekletmeyiDenetle(db: Db, id: number, gecis?: KuralGecisiDenetimi
 export async function emrinIlerlemesi(db: Db, emirId: number, adet: number) {
   const isEmirleri = await sorgular.isEmirleriGetir(db, [emirId]);
   if (isEmirleri.length === 0) return null;
-  const sayilan = (d: string): boolean => d === 'calisiyor' || d === 'iptal';
+  // 4619: bekleyen adımın da yazılmış sağlamı sayılır (SmartES tabanı ve geçmiş giriş adımı başlatmadan yazar); sayımsız adım 0 kalır.
+  const sayilan = (d: string): boolean => d === 'calisiyor' || d === 'iptal' || d === 'bekliyor';
   const sayac = new Map((await sorgular.adimSayaclariGetir(db, isEmirleri.filter((i) => sayilan(i.durum)).map((i) => i.id))).map((x) => [x.isEmriId, x.saglam]));
   const dugum = new Map((await sorgular.dugumleriGetir(db, [emirId])).filter((d) => d.dugum !== '0').map((d) => [d.isEmriId, d]));
   return emirIlerlemesi(adet, isEmirleri.map((i) => {

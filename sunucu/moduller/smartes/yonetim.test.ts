@@ -128,6 +128,11 @@ describe('SmartES yönetimi: sıklık kapısı, akış günlüğü ve sayfa uçl
     const g = c.json<EntegrasyonYonetimiCevabi>();
     assert.equal(g.baglanti.tanimli, false, 'testte TMIV2_SMARTES_ADRESI yok');
     assert.deepEqual(g.akislar.find((a) => a.anahtar === 'durus')?.siklik, '15dk');
+    assert.equal(g.akislar.some((a) => a.uyari !== undefined), false, '4619: açık SmartES emri yokken uyarı yok');
+    await ayar('smartes.is-emri-durumu-sikligi', 'elle');
+    assert.equal((await oku('/smartes/yonetim')).json<EntegrasyonYonetimiCevabi>().akislar.find((a) => a.anahtar === 'is-emri-durumu')?.uyari, undefined,
+      '4619: elle iken de açık SmartES emri yoksa uyarı yok');
+    await ayar('smartes.is-emri-durumu-sikligi', '5dk');
     assert.equal((await oku('/smartes/yonetim', okuyucu)).statusCode, 200);
     assert.equal((await oku('/smartes/yonetim', gormeyen)).statusCode, 403);
     assert.equal((await oku('/smartes/yonetim/gunluk', gormeyen)).statusCode, 403);

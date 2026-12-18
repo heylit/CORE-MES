@@ -5,6 +5,7 @@ import { OKUMA_SIKLIKLARI, okumaSikligiMi, sonrakiTur, type OkumaSikligi } from 
 import { GUNLUK_SAYFA_BOYU, type EntegrasyonAkisi, type EntegrasyonGunlukCevabi, type EntegrasyonGunlukSatiri, type EntegrasyonKomutCevabi, type EntegrasyonYonetimiCevabi } from '#paylasilan/sozlesme/entegrasyon.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
+import { acikSmartesEmriVarMi } from '../uretim-emirleri/disari.ts';
 import { ortamIstemcisi } from './baglanti.ts';
 import type { SmartesIstemcisi } from './istemci.ts';
 import { gunlugeYaz, kapiDurumu, simdiOkuIste } from './isler.ts';
@@ -49,7 +50,15 @@ async function akisOzeti(db: Db, a: YonetimAkisi, baglantiAcik: boolean, sonlar:
     simdiOkunabilir: a.yon === 'okuma' && acik && baglantiAcik, okunuyor, sonrakiTur: sonraki,
     son: son === undefined ? null : { zaman: son.zaman, sonuc: son.sonuc, ileti: son.ileti },
     bekleyen: null,
+    ...(await sayimUyarisi(db, a, siklik)),
   };
+}
+
+// 4619: SmartES'ten alınan emrin adetleri yalnız "Üretim sayıları" okumasıyla gelir; sıklık elle iken açık SmartES emri varsa uyarılır.
+export const SAYIM_SIKLIGI_UYARISI = 'Adetler kendiliğinden gelmez; sıklığı 5 dk yapın.';
+async function sayimUyarisi(db: Db, a: YonetimAkisi, siklik: OkumaSikligi | null): Promise<{ uyari?: string }> {
+  if (a.anahtar !== 'is-emri-durumu' || siklik !== 'elle') return {};
+  return (await acikSmartesEmriVarMi(db)) ? { uyari: SAYIM_SIKLIGI_UYARISI } : {};
 }
 
 export async function yonetimOzeti(db: Db, simdi: Date, istemci: SmartesIstemcisi | null = ortamIstemcisi): Promise<EntegrasyonYonetimiCevabi> {

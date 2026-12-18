@@ -14,15 +14,16 @@ type Gonderilmez = SmartesAdimBilgisi['gonderilmez'];
 const PAKET = 200;
 
 export const SMARTES_DURUM_ADI: Record<SmartesRozetDurumu, string> = {
-  gonderildi: 'SmartES\'te', sirada: 'Sırada', 'yeniden-denenecek': 'Yeniden denenecek', durdu: 'Durdu',
+  gonderildi: 'SmartES\'te', sirada: 'Sırada', 'yeniden-denenecek': 'Yeniden denenecek', durdu: 'Durdu', smartesten: 'SmartES\'ten',
 };
 export const SMARTES_DURUM_TONU: Record<SmartesRozetDurumu, RozetTonu> = {
-  gonderildi: 'tamam', sirada: 'pasif', 'yeniden-denenecek': 'uyari', durdu: 'hata',
+  gonderildi: 'tamam', sirada: 'pasif', 'yeniden-denenecek': 'uyari', durdu: 'hata', smartesten: 'bilgi',
 };
 // "—" tek başına üç ayrı şey diyebilir; ipucu ve ekran okuyucu hangisi olduğunu söyler.
 export function gonderilmezMetni(g: Gonderilmez): string {
   if (g === 'esleme-yok') return 'SmartES\'e gönderilmez: istasyonun SmartES eşlemesi yok';
   if (g === 'baglanti-kapali') return 'SmartES\'e gönderilmez: SmartES bağlantısı kapalı';
+  if (g === 'core-adimi') return 'CORE\'da sayılır: adımın SmartES iş emri yok (emir SmartES\'ten alındı)';
   return 'SmartES\'e gönderilmez: adım gönderilecek durumda değil (taslak, bitmiş ya da fason)';
 }
 
@@ -63,7 +64,8 @@ export function SmartesRozeti({ durum, gonderilmez, ipucu, hata = false, baslik 
         {durum === 'durdu' && <Simge ad="alert" boyut="k" />}
         {durum === 'yeniden-denenecek' && <Simge ad="rotate" boyut="k" />}
         {durum === 'sirada' && <Simge ad="clock" boyut="k" />}
-        {baslik && durum !== 'gonderildi' ? `SmartES: ${ad}` : ad}
+        {durum === 'smartesten' && <Simge ad="download" boyut="k" />}
+        {baslik && durum !== 'gonderildi' && durum !== 'smartesten' ? `SmartES: ${ad}` : ad}
       </Rozet>
     </span>
   );
@@ -90,7 +92,8 @@ export function SmartesEmirHucresi({ bilgi, hata }: { bilgi: SmartesEmirBilgisi 
 export function SmartesEmirBasligi({ bilgi, hata }: { bilgi: SmartesEmirBilgisi | null; hata: boolean }) {
   const izlemeGorur = useOturum().data?.islemler.includes('sayfa.guvenlik') === true;
   const t = bilgi?.toplam ?? null;
-  const ipucu = t?.durum === 'gonderildi' ? `${String(t.gonderilen)}/${String(t.toplam)} adım SmartES'te` : t?.neden ?? null;
+  const ipucu = t?.durum === 'gonderildi' ? `${String(t.gonderilen)}/${String(t.toplam)} adım SmartES'te`
+    : t?.durum === 'smartesten' ? 'Emir SmartES\'ten alındı; SmartES\'e gönderilmez' : t?.neden ?? null;
   return (
     <>
       <SmartesRozeti durum={t?.durum ?? null} gonderilmez={t?.gonderilmez ?? 'adim-disi'} ipucu={ipucu} hata={hata} baslik />
@@ -108,12 +111,12 @@ export function SmartesAdimRozeti({ adim, hata }: { adim: SmartesAdimBilgisi | n
   // Gitmeyen adımda tek başına "—" satırdaki öteki bilgilerle karışır: kısa metin, nedeni ipucunda.
   if (adim.durum === null) {
     const metin = gonderilmezMetni(adim.gonderilmez);
-    return <small className="tc-smartes-rozet-yok" title={metin} aria-label={metin}>SmartES'e gitmez</small>;
+    return <small className="tc-smartes-rozet-yok" title={metin} aria-label={metin}>{adim.gonderilmez === 'core-adimi' ? 'CORE\'da sayılır' : 'SmartES\'e gitmez'}</small>;
   }
   return (
     <span className="tc-smartes-hucre tc-smartes-adim">
       <SmartesRozeti durum={adim.durum} gonderilmez={adim.gonderilmez} baslik
-        ipucu={adim.durum === 'gonderildi' ? (adim.smartesNo ? `SmartES iş emri ${adim.smartesNo}` : null) : adim.neden} />
+        ipucu={adim.durum === 'gonderildi' || adim.durum === 'smartesten' ? (adim.smartesNo ? `SmartES iş emri ${adim.smartesNo}` : null) : adim.neden} />
       {adim.neden && adim.durum !== 'gonderildi' && <small className="tc-smartes-alt">{adim.neden}</small>}
     </span>
   );
