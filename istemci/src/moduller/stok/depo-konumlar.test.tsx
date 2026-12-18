@@ -8,8 +8,8 @@ import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { rotalar } from './rotalar.tsx';
 import { DEPOCU, OKUYUCU, json, sunucuKur } from './test-ortak.tsx';
 
-// 4470 D6 (T14): Depo ve konumlar dört sekme; konum ve harita görünümleri sekme içinde cip; eski `bolum` adresleri doğru
-// sekmeyi açar. Konum içi Malzemeler, Hareketler ve Sayım; hareket ve sayım uçtan konuma süzülmüş gelir. Veriler uydurmadır.
+// 4604: Depo ve konumlar iki sekme (Konumlar tek tablo; Depo haritası içinde Raflar ve gözler, Fabrika zemini cipi); eski `bolum`
+// adresleri doğru sekmeyi açar. Konum içi Malzemeler, Hareketler ve Sayım; hareket ve sayım uçtan konuma süzülmüş gelir. Veriler uydurmadır.
 const RAFCI: Kullanici = { id: 8, ad: 'Deneme Rafçı', islemler: ['sayfa.stok', 'stok.raf-yaz'] };
 const bakiye: BakiyeSatiri = {
   id: 501, malzemeId: 921, malzemeAd: 'Deneme flanş', konumId: 41, konumKod: 'A-01-1', partiId: 77, partiEtiketi: 'LOT-DENEME-77', miktar: '10.000',
@@ -57,54 +57,68 @@ const basiliCip = (etiket: string) => within(screen.getByRole('group', { name: e
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('Depo ve konumlar (4470 D6, T14)', () => {
-  it('şeritte Konumlar, Depo haritası, Raflar; Ayarlar yalnız tanım işlemiyle (yalnız stok.raf-yaz yeter)', async () => {
+describe('Depo ve konumlar (4604: iki sekme)', () => {
+  it('şeritte yalnız Konumlar ve Depo haritası; tanım yetkilisinde de Raflar ve Ayarlar yok, Konumlar tek tablo (cip yok)', async () => {
     sunucuKur(OKUYUCU, DEPO_YOLLARI);
     ac('/stok/depo');
-    expect(await sekmeAdlari('Depo ve konumlar bölümleri')).toEqual(['Konumlar', 'Depo haritası', 'Raflar']);
-    expect(basiliCip('Konum görünümü')).toBe('Bütün konumlar');
+    expect(await sekmeAdlari('Depo ve konumlar bölümleri')).toEqual(['Konumlar', 'Depo haritası']);
+    expect(screen.queryByRole('group', { name: 'Konum görünümü' })).toBeNull();
+    expect(await screen.findByLabelText('Konum ara')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Haritadan eşle' })).toBeNull();
     cleanup(); vi.unstubAllGlobals();
     sunucuKur(RAFCI, DEPO_YOLLARI);
     ac('/stok/depo');
-    await waitFor(async () => expect(await sekmeAdlari('Depo ve konumlar bölümleri')).toEqual(['Konumlar', 'Depo haritası', 'Raflar', 'Ayarlar']));
+    expect(await sekmeAdlari('Depo ve konumlar bölümleri')).toEqual(['Konumlar', 'Depo haritası']);
   });
 
   it.each([
-    ['fason', 'Konumlar', 'Konum görünümü', 'Fason kutuları', '/stok/konumlar?tur=fason&sayfaBoyu=200'],
-    ['malzemeler', 'Konumlar', 'Konum görünümü', 'Konumdaki malzemeler', '/stok/konum-malzemeleri'],
-    ['zemin', 'Depo haritası', 'Harita görünümü', 'Fabrika zemini', '/stok/zemin'],
-    ['harita', 'Depo haritası', 'Harita görünümü', 'Raflar ve gözler', '/stok/harita-ozeti'],
-  ])('eski ?bolum=%s adresi %s sekmesini ve cipini açar, kendi ucunu ister', async (bolum, sekme, cipler, cip, uc) => {
+    ['fason', 'Konumlar', '/stok/konumlar?tur=fason'],
+    ['malzemeler', 'Konumlar', '/stok/konumlar'],
+    ['ayarlar', 'Konumlar', '/stok/konumlar'],
+    ['zemin', 'Depo haritası', '/stok/zemin'],
+    ['harita', 'Depo haritası', '/stok/harita-ozeti'],
+    ['raflar', 'Depo haritası', '/stok/harita-ozeti'],
+  ])('eski ?bolum=%s adresi %s sekmesini açar, kendi ucunu ister', async (bolum, sekme, uc) => {
     const istekler = sunucuKur(OKUYUCU, DEPO_YOLLARI);
     ac(`/stok/depo?bolum=${bolum}`);
     await sekmeAdlari('Depo ve konumlar bölümleri');
     expect(seciliSekme('Depo ve konumlar bölümleri')).toBe(sekme);
-    expect(basiliCip(cipler)).toBe(cip);
     await waitFor(() => expect(istekler.some((i) => i.yol.startsWith(uc))).toBe(true));
   });
 
-  it.each([['raflar'], ['ayarlar'], ['harita']])('?bolum=%s: konum görünümü cipleri yalnız Konumlar sekmesinde, harita cipleri yalnız Depo haritasında', async (bolum) => {
-    sunucuKur({ ...RAFCI }, DEPO_YOLLARI);
-    ac(`/stok/depo?bolum=${bolum}`);
-    await waitFor(() => expect(seciliSekme('Depo ve konumlar bölümleri')).toBe(bolum === 'harita' ? 'Depo haritası' : bolum === 'raflar' ? 'Raflar' : 'Ayarlar'));
-    expect(screen.queryByRole('group', { name: 'Konum görünümü' })).toBeNull();
-    expect(screen.queryByRole('group', { name: 'Harita görünümü' }) !== null).toBe(bolum === 'harita');
-  });
-
-  it('sekme ilk görünümünü, cip kendi görünümünü adrese yazar; okuyucuya ?bolum=ayarlar adresi sekmeyi gösterir', async () => {
+  it('eski ?bolum=fason adresi tablonun tür süzgecine iner', async () => {
     sunucuKur(OKUYUCU, DEPO_YOLLARI);
     ac('/stok/depo?bolum=fason');
+    await waitFor(() => expect(konum()).toBe('/stok/depo?tur=fason'));
+  });
+
+  it('Depo haritası sekmesinde Raflar ve gözler ile Fabrika zemini cipi; sekme ve cip adrese yazılır', async () => {
+    sunucuKur(OKUYUCU, DEPO_YOLLARI);
+    ac('/stok/depo');
     await sekmeAdlari('Depo ve konumlar bölümleri');
     fireEvent.click(screen.getByRole('tab', { name: 'Depo haritası' }));
     await waitFor(() => expect(konum()).toBe('/stok/depo?bolum=harita'));
+    expect(basiliCip('Harita görünümü')).toBe('Raflar ve gözler');
     fireEvent.click(within(screen.getByRole('group', { name: 'Harita görünümü' })).getByRole('button', { name: 'Fabrika zemini' }));
     await waitFor(() => expect(konum()).toBe('/stok/depo?bolum=zemin'));
     fireEvent.click(screen.getByRole('tab', { name: 'Konumlar' }));
     await waitFor(() => expect(konum()).toBe('/stok/depo'));
-    cleanup(); vi.unstubAllGlobals();
-    sunucuKur(OKUYUCU, DEPO_YOLLARI);
-    ac('/stok/depo?bolum=ayarlar');
-    expect(await sekmeAdlari('Depo ve konumlar bölümleri')).toContain('Ayarlar');
+    expect(screen.queryByRole('group', { name: 'Harita görünümü' })).toBeNull();
+  });
+
+  it('Konumlar satırında yer (bölüm ve kare aralığı) ve malzeme sunucudan gelir; haritada olmayan konum işaretlenir', async () => {
+    const satir = (id: number, kod: string, ek: Record<string, unknown>) => ({ id, kod, tur: 'raf_gozu', ad: null, depoId: 1, depoKod: 'ANA', rafId: null, bolmeNo: null, katNo: null,
+      sonSayim: null, aktif: true, satirSayisi: 1, haritaGozId: null, haritaAlanId: null, surum: 1, yer: null, ilkMalzemeAd: null, malzemeSayisi: 0, ...ek });
+    sunucuKur(OKUYUCU, { ...DEPO_YOLLARI, 'GET /stok/konumlar': () => json(200, sayfa([
+      satir(1, 'A1', { yer: 'ORN-DEP B1-C1', ilkMalzemeAd: 'Deneme flanş', malzemeSayisi: 3 }),
+      satir(2, 'ESKI-1', { tur: 'depo_zemini' }),
+    ])) });
+    ac('/stok/depo');
+    const tablo = await screen.findByRole('table', { name: 'Konumlar' });
+    const ilk = within(tablo).getByText('A1').closest('tr')!;
+    expect(within(ilk).getByText('ORN-DEP B1-C1')).toBeTruthy();
+    expect(within(ilk).getByText('Deneme flanş +2')).toBeTruthy();
+    expect(within(within(tablo).getByText('ESKI-1').closest('tr')!).getByText('Haritada yok')).toBeTruthy();
   });
 });
 

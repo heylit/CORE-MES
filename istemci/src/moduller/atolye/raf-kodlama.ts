@@ -1,6 +1,6 @@
 import type { Raf } from '#paylasilan/sozlesme/atolye.ts';
 
-// 3168: raf gözünün kodu. Bütün raflarda tek kodlama (sistem ayarı, Stok > Ayarlar): sıra numaralı kodlamada sunucu her rafa
+// 3168: raf gözünün kodu. Bütün raflarda tek kodlama (Sistem Ayarları > Modül ayarları > Stok): sıra numaralı kodlamada sunucu her rafa
 // gözlerin saklanan numaralarını verir (`gozNolari`), öbür kodlamada vermez (null). Kod raf kodu ve numaradır (A7); numara göze
 // bir kez verilir, sonradan eklenen göz sıradaki numarayı alır, var olanın kodu kaymaz.
 export type RafBoyu = Pick<Raf, 'kod' | 'bolmeSayisi' | 'katSayisi' | 'gozSayisi'> & { gozNolari?: readonly (number | null)[] | null };

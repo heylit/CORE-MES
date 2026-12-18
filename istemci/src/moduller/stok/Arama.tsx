@@ -15,7 +15,7 @@ const SAYFALAR = [
   ['Bugün', '/stok', 'iş kutusu panel ana'], ['Transfer', '/stok/sepet', 'taşı taşıma sepet teslim fiş çıkış'], ['Malzeme istekleri', '/stok?pencere=istekler', 'hazırlık toplama sipariş rota liste istek'],
   ['Mal kabul', '/stok/mal-kabul', 'giriş irsaliye'], ['Malzemeler', '/stok/malzemeler', 'ürün stok'], ['Hareketler', '/stok?bolum=yapilanlar', 'giriş çıkış geçmiş'],
   ['Depo', '/stok/depo', 'raf bölme göz harita'], ['Fabrika Haritası', '/atolye', 'plan raf ekle yerleşim düzenleyici göz'], ['Konumlar', '/stok/konumlar', 'dama tahtası kare zemin'],
-  ['Ayarlar', '/stok/ayarlar', 'etiket depocu'],
+  ['Stok ayarları', '/ayarlar?sekme=moduller&modul=stok', 'raf gözü kodu depo bölüm'],
 ] as const;
 interface Sonuc { anahtar: string; baslik: string; alt: string; yol: string }
 // Sunucudaki arama_sade ile aynı eşleme (GH 45): "I" ve "ı" aynıdır, Türkçe harf düz harfe iner; anahtar sözcükler de sadeleşir.

@@ -701,14 +701,15 @@ export function saatMetni(zaman: string | null): string | null {
   return Number.isNaN(t.getTime()) ? null : t.toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
 
-// ATL-5: harita kaydından sonra stok eşlemesi gerekiyorsa tek ileti; gerekmiyorsa null. Eşleme düğmesi Stok > Ayarlar'dadır ve
-// stok tanımı ister (2884): tanımı olan kişide eşleme kayıttan sonra zaten koşar, kalanı düğmeye; olmayan stok yetkilisine yönlenir.
+// ATL-5: harita kaydından sonra stok konumu olmayan yer kaldıysa tek ileti; yoksa null. Eşleme kayıtla aynı işlemdedir (4604); kalan
+// yer çoğunlukla depo olmayan bölümdedir. Bölümü depo yapmak Sistem Ayarları > Stok'tadır ve stok tanımı ister (2884).
 export function stokEslemeIletisi(d: { eslenmemis: number; yetimStoklu: number }, stokTanimlar: boolean): string | null {
   const parcalar: string[] = [];
-  if (d.eslenmemis > 0) parcalar.push(`${d.eslenmemis} yer henüz stok konumu değil`);
+  // 4604: eşleme kayıtla aynı işlemdedir; kalan yer depo olmayan bölümdedir ya da kodu başka konumdadır (kayıt uyarısı söyler).
+  if (d.eslenmemis > 0) parcalar.push(`${d.eslenmemis} yer stok konumu değil`);
   if (d.yetimStoklu > 0) parcalar.push(`${d.yetimStoklu} stoklu konumun haritada yeri kalmadı`);
   if (parcalar.length === 0) return null;
-  return `Stok: ${parcalar.join('; ')}. ${stokTanimlar ? 'Stok > Ayarlar\'da "Haritadan eşle" ile güncelleyin.' : 'Stok yetkilisi Stok > Ayarlar\'dan eşlemeli.'}`;
+  return `Stok: ${parcalar.join('; ')}. ${stokTanimlar ? 'Bölümü Sistem Ayarları > Modül ayarları > Stok\'ta depo yapın.' : 'Stok yetkilisi bölümü Sistem Ayarları\'nda depo yapmalı.'}`;
 }
 
 // ---------- 3202 B: depodaki malzeme gerçek biçimiyle ----------

@@ -33,9 +33,10 @@ describe('Stok eski adresleri (4470)', () => {
   it.each([
     ['/stok/konumlar', '/stok/depo'],
     ['/stok/konumlar?metin=A-01', '/stok/depo?metin=A-01'],
-    ['/stok/raflar', '/stok/depo?bolum=raflar'],
-    ['/stok/raflar?bolum=liste', '/stok/depo?bolum=raflar'],
-    ['/stok/ayarlar', '/stok/depo?bolum=ayarlar'],
+    // 4604: Raflar ve Ayarlar sekmeleri kalktı; raf Depo haritası'nda, stok ayarları Sistem Ayarları'nda.
+    ['/stok/raflar', '/stok/depo?bolum=harita'],
+    ['/stok/raflar?bolum=liste', '/stok/depo?bolum=harita'],
+    ['/stok/ayarlar', '/ayarlar?sekme=moduller&modul=stok'],
     ['/stok/kontrol', '/stok/malzemeler?bolum=olcu'],
     ['/stok/mal-kabul', '/stok?pencere=mal-kabul'],
     ['/stok/mal-kabul?emir=7', '/stok?pencere=mal-kabul&emir=7'],
@@ -50,7 +51,7 @@ describe('Stok eski adresleri (4470)', () => {
     ['/stok/raflar/7', '/stok/depo/raflar/7'],
     ['/stok/baslangic-stogu', '/stok/malzemeler?pencere=baslangic'],
     ['/stok/komut-karti', '/stok?pencere=komut-karti'],
-    ['/stok/yerlesim', '/stok/depo?bolum=raflar&pencere=yerlesim'],
+    ['/stok/yerlesim', '/stok/depo?bolum=harita'],
     ['/stok/hazirlik', '/stok?pencere=istekler'],
     ['/stok/istekler', '/stok?pencere=istekler'],
     ['/stok/toplama', '/stok?pencere=istekler'],

@@ -257,7 +257,7 @@ function Bekleyenler({ c, tur, git }: { c: IslerCevabi; tur: IsTuru | ''; git: (
         <p className="tc-stok-bilgi tc-stok-bilgi-uyari">{fasonEksik} fason gönderiminde parça eksik gitti; istasyonda yeterli parça yoktu. <Link to={yapilanAdresi('hareketler')}>Hareketler</Link></p>
       )}
       {eslenmemis > 0 && (
-        <p className="tc-stok-bilgi">{eslenmemis} harita yeri stok konumu değil; Konumlar'da "Haritadan eşle" ile eşlenir. <Link to="/stok/konumlar">Konumlar</Link></p>
+        <p className="tc-stok-bilgi">{eslenmemis} harita yeri stok konumu değil; Sistem Ayarları &gt; Stok'ta "Eksik konumları tamamla" ile eklenir. <Link to="/ayarlar?sekme=moduller&modul=stok">Sistem Ayarları</Link></p>
       )}
       <Tablo etiket="Bekleyen depo işleri" kip="kayit" sutunlar={sutunlar} satirlar={izgara.satirlar} satirAnahtari={(s) => s.anahtar} izgara={izgara.izgara}
         siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir}

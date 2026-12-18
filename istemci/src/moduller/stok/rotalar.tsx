@@ -54,7 +54,8 @@ export const rotalar: ModulRotasi[] = [
   { yol: '/stok/hazirlik/:id', ekran: Hazirlik },
   { yol: '/stok/toplama', ekran: EskiToplamaYolu },
   { yol: '/stok/depo', ekran: DepoKonumlar },
-  { yol: '/stok/yerlesim', ekran: yonlen('/stok/depo?bolum=raflar&pencere=yerlesim') },
+  // 4604: eski stok yerleşim düzenleyicisi ve Raflar/Ayarlar sekmeleri kalktı; raf Fabrika Haritası'nda çizilir.
+  { yol: '/stok/yerlesim', ekran: yonlen('/stok/depo?bolum=harita') },
   { yol: '/stok/toplama/:id', ekran: EskiToplamaYolu },
   { yol: '/stok/mal-kabul', ekran: yonlen('/stok?pencere=mal-kabul') },
   { yol: '/stok/baslangic-stogu', ekran: yonlen('/stok/malzemeler?pencere=baslangic') },
@@ -85,8 +86,8 @@ export const rotalar: ModulRotasi[] = [
   { yol: '/stok/konumlar', ekran: eskiTurAdresi('/stok/depo') },
   { yol: '/stok/depo/konumlar/:id', ekran: KonumAyrinti },
   { yol: '/stok/konumlar/:id', ekran: altinaYonlen('/stok/depo/konumlar') },
-  { yol: '/stok/raflar', ekran: yonlen('/stok/depo?bolum=raflar') },
+  { yol: '/stok/raflar', ekran: yonlen('/stok/depo?bolum=harita') },
   { yol: '/stok/depo/raflar/:id', ekran: Raflar },
   { yol: '/stok/raflar/:id', ekran: altinaYonlen('/stok/depo/raflar') },
-  { yol: '/stok/ayarlar', ekran: yonlen('/stok/depo?bolum=ayarlar') },
+  { yol: '/stok/ayarlar', ekran: yonlen('/ayarlar?sekme=moduller&modul=stok') },
 ];

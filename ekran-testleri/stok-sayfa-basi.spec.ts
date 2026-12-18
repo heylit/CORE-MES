@@ -30,24 +30,25 @@ test('Sayfa başı açıklaması: telefonda "Devamı" ile açılır, geniş ekra
   expect(ag.hatalar).toEqual([]);
 });
 
-// 4470: Konumlar, Depo ve konumlar sayfasının sekmesidir; "Konum aç" sekmenin üstünde sağda durur.
-test('Depo ve konumlar: Konumlar sekmesinde "Konum aç" görünür; telefonda sayfa taşmaz', async ({ page, ag, ac }) => {
-  await ac('/stok/konumlar');
+// 4470, 4604: Konumlar, Depo ve konumlar sayfasının tek tablolu sekmesidir; elle konum yalnız fason kutusudur, tablonun aracında durur.
+test('Depo ve konumlar: Konumlar sekmesinde fason görünümünde "Fason kutusu aç" görünür; telefonda sayfa taşmaz', async ({ page, ag, ac }) => {
+  await ac('/stok/konumlar?tur=fason');
   await expect(page.getByRole('heading', { name: 'Depo ve konumlar' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Konum aç' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Fason kutusu aç' })).toBeVisible();
   if ((page.viewportSize()?.width ?? 0) < 768) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   }
   expect(ag.hatalar).toEqual([]);
 });
 
-// 4006: Ayarlar'da kart başındaki uzun düğmeler 360'ta ve %130 yazıya denk 277 px'te sayfayı yana taşırıyordu.
+// 4006, 4604: Stok ayarları (Sistem Ayarları > Stok) kart başındaki uzun düğmeler 360'ta ve %130 yazıya denk 277 px'te sayfayı yana taşırıyordu.
 test('Ayarlar: telefonda ve %130 genişlikte sayfa, içerik alanı ve kartlar yana taşmaz, düğme satırdan geniş değil', async ({ page, ag, ac }) => {
   test.skip((page.viewportSize()?.width ?? 0) >= 768, 'yalnız telefon genişliği');
   for (const en of [360, 277]) {
     await page.setViewportSize({ width: en, height: 700 });
     await ac('/stok/ayarlar');
     await expect(page.getByRole('heading', { name: 'Fabrika Haritası eşlemesi' })).toBeVisible();
+    await expect(page).toHaveURL(/\/ayarlar\?sekme=moduller&modul=stok/);
     const olcum = await page.evaluate(() => ({
       belge: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       icerik: ((e) => (e ? e.scrollWidth - e.clientWidth : 0))(document.querySelector('.tc-kabuk-icerik')),
@@ -55,7 +56,7 @@ test('Ayarlar: telefonda ve %130 genişlikte sayfa, içerik alanı ve kartlar ya
     }));
     expect(olcum, `${String(en)} px`).toEqual({ belge: 0, icerik: 0, kartlar: [] });
     // 4023: kayan düğme satırında hiçbir düğme satırdan geniş değildir ve yazısı düğmeden taşmaz; geniş yazı kırılır, kesik görünmez.
-    const satir = await page.locator('.tc-stok-bas > .tc-stok-eylem').evaluate((e) => ({
+    const satir = await page.locator('.tc-kart .tc-stok-eylem').first().evaluate((e) => ({
       en: e.clientWidth, genis: [...e.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().width > e.clientWidth || b.scrollWidth > b.clientWidth).map((b) => (b.textContent ?? '').trim()),
     }));
     expect(satir.genis, `${String(en)} px, satır ${String(satir.en)} px`).toEqual([]);
