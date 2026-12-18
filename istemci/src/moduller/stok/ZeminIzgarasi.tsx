@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { AlanTuru } from '#paylasilan/sozlesme/atolye.ts';
@@ -115,8 +115,11 @@ function SeciliPaneli({ bolum, secili, rafAc }: { bolum: Bolum; secili: Secili; 
   // Rafın gözleri Raflar ve gözler görünümünde açılır; panel yalnız stoklu ilk birkaçını ve sayıyı gösterir.
   const rafMi = nesne?.tur === 'raf';
   const konumlar = rafMi ? hepsi.filter((k) => k.satirSayisi > 0).slice(0, KAREDE_EN_COK) : hepsi;
+  // 4604: 1440 altında panel ızgaranın altındadır; seçim yapılınca görünür alana gelir (görünüyorsa sayfa kıpırdamaz).
+  const kok = useRef<HTMLDivElement>(null);
+  useEffect(() => { kok.current?.closest('.tc-kart')?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }); }, []);
   return (
-    <div className="tc-stok-form">
+    <div className="tc-stok-form" ref={kok}>
       {ogeler.length === 0 ? <p className="tc-stok-not">Bu karede haritada öğe yok; boş zemin.</p> : (
         <ul className="tc-stok-zemin-liste" aria-label="Öğeler">
           {ogeler.map((n) => (

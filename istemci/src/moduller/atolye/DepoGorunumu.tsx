@@ -92,14 +92,15 @@ export function DepoGorunumu({ raflar: hamRaflar, bolumKodlari, gozKalemleri, ha
         <RafKodlamaSatiri raf={raf} stok={rafStogu(raf.id)} />
         {hata && <DurumKutusu durum="hata" mesaj={hata} yenile={yenile} />}
 
+        {/* 4604 hiza: seçicinin etiketi başlıkla aynı sol çizgide başlar; önceki/sonraki okları seçicinin sağında. */}
         <div className="tc-atolye-depo-gezinti">
-          <Dugme className="tc-atolye-ok" aria-label="Önceki bölme" title="Önceki bölme" disabled={bolme <= 1} onClick={() => bolmeSec(bolme - 1)}>‹</Dugme>
           <Secim
             etiket={duz ? 'Gözler' : 'Bölme'}
             secenekler={Array.from({ length: raf.bolmeSayisi }, (_, i) => ({ deger: String(i + 1), baslik: duz ? bolmeAraligi(raf, i + 1) : `Bölme ${String(i + 1).padStart(2, '0')}` }))}
             value={String(bolme)}
             onChange={(o) => bolmeSec(Number(o.target.value))}
           />
+          <Dugme className="tc-atolye-ok" aria-label="Önceki bölme" title="Önceki bölme" disabled={bolme <= 1} onClick={() => bolmeSec(bolme - 1)}>‹</Dugme>
           <Dugme className="tc-atolye-ok" aria-label="Sonraki bölme" title="Sonraki bölme" disabled={bolme >= raf.bolmeSayisi} onClick={() => bolmeSec(bolme + 1)}>›</Dugme>
           {ucBoyut && <Dugme simge="cube" onClick={() => ucBoyut(raf.id, bolme)}>3B karşıdan bak</Dugme>}
         </div>

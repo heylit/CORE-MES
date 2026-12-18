@@ -101,6 +101,55 @@ describe('harita kaydı stok konumlarını aynı işlemde eşler (gerçek Postgr
     assert.equal(await gozKonumu(s.id), 3);
   });
 
+  // Rafın gözünü atolye açık işte zaten silmez (ATL-13); bu test öğesi haritadan düşmüş konumu doğrudan kurar (bölüm silinmesi gibi)
+  // ve sonraki kayıtta boş olanın kapandığını, yolda teslimin hedefinin açık kaldığını denetler.
+  test('haritadan düşen göz konumu kayıtta kapanır; yolda teslimin hedefi olan kapanmaz', async () => {
+    const s = await salonKur();
+    const ilk = await iste<KayitCevabi>('POST', `/atolye/salonlar/${s.id}/yerlesim-kaydet`, yerlesim(s, { raflar: [raf(rafKodu())] }));
+    assert.equal(ilk.durum, 200, JSON.stringify(ilk.govde));
+    const gozler = await o().vt.sorgu<{ id: number }>(
+      'SELECT k.id FROM stok_konum k JOIN atolye_goz g ON g.id = k.atolye_goz_id JOIN atolye_raf r ON r.id = g.raf_id WHERE r.salon_id = $1 ORDER BY k.kod', [s.id]);
+    assert.equal(gozler.length, 4);
+    await o().sahip.sorgu('INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ($1, 0) ON CONFLICT (onek) DO NOTHING', ['HK-DNM-']);
+    const m = await o().sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       SELECT 'hk-dnm-1', 'sarf', 'HK-DNM-', 1, 'aktif', '{"id":"hk-dnm-1","com":{"ad":"Deneme sarf"}}', id, id FROM kisi ORDER BY id LIMIT 1 RETURNING no`);
+    await o().sahip.sorgu(
+      `INSERT INTO stok_teslim (no, kaynak_kimligi, malzeme_id, miktar, kaynak_konum_id, hedef_konum_id, gonderen_kisi_id, durum)
+       SELECT 'TS-HK-1', 'TS-HK-1', $1, 1, $2, $3, id, 'yolda' FROM kisi ORDER BY id LIMIT 1`, [m!.no, gozler[1]!.id, gozler[0]!.id]);
+    await o().sahip.sorgu('UPDATE stok_konum SET atolye_goz_id = NULL WHERE id = ANY($1::int[])', [[gozler[0]!.id, gozler[1]!.id]]);
+    const sonra = (await iste<KayitCevabi>('GET', `/atolye/salonlar/${s.id}`)).govde;
+    const c = await iste<KayitCevabi>('POST', `/atolye/salonlar/${s.id}/yerlesim-kaydet`, yerlesim({ ...s, surum: sonra.salon.surum }, { raflar: [{ ...raf(sonra.raflar[0]!.kod), id: sonra.raflar[0]!.id }] }));
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const aktif = await o().vt.sorgu<{ id: number }>('SELECT id FROM stok_konum WHERE id = ANY($1::int[]) AND aktif ORDER BY id', [[gozler[0]!.id, gozler[1]!.id]]);
+    assert.deepEqual(aktif.map((k) => k.id), [gozler[0]!.id], 'yolda teslimin hedefi açık kalır, boş olan kapanır');
+  });
+
+  test('raf kodu değişince göz konumlarının kodu aynı kayıtta değişir; bölüm ve fabrika kaydı cevabı kodu değişenleri taşır', async () => {
+    const s = await salonKur();
+    const [eski, yeni, son] = [rafKodu(), rafKodu(), rafKodu()];
+    const ilk = await iste<KayitCevabi>('POST', `/atolye/salonlar/${s.id}/yerlesim-kaydet`, yerlesim(s, { raflar: [raf(eski)] }));
+    assert.equal(ilk.durum, 200, JSON.stringify(ilk.govde));
+    const k1 = (await iste<KayitCevabi>('GET', `/atolye/salonlar/${s.id}`)).govde;
+    const c = await iste<KayitCevabi>('POST', `/atolye/salonlar/${s.id}/yerlesim-kaydet`,
+      yerlesim({ ...s, surum: k1.salon.surum }, { raflar: [{ ...raf(yeni), id: k1.raflar[0]!.id }] }));
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    kayitCevabi.parse(c.govde);
+    assert.equal(c.govde.koduDegisenler.length, 4, JSON.stringify(c.govde.koduDegisenler));
+    assert.ok(c.govde.koduDegisenler.every((d) => d.eskiKod.startsWith(eski) && d.yeniKod.startsWith(yeni)), JSON.stringify(c.govde.koduDegisenler));
+
+    const f = (await iste<FabrikaKayitCevabi>('GET', '/atolye/fabrika')).govde;
+    const b = f.bolumler.find((x) => x.salon.id === s.id)!;
+    const fabrika = { x: Number(b.salon.fabrika.x), z: Number(b.salon.fabrika.z), donus: Number(b.salon.fabrika.donus) };
+    const r = await iste<FabrikaKayitCevabi>('POST', '/atolye/fabrika/kaydet', {
+      bolumler: [{ salonId: s.id, fabrika, yerlesim: yerlesim({ ...s, surum: b.salon.surum }, { raflar: [{ ...raf(son), id: k1.raflar[0]!.id }] }) }],
+    });
+    assert.equal(r.durum, 200, JSON.stringify(r.govde));
+    fabrikaKayitCevabi.parse(r.govde);
+    assert.equal(r.govde.koduDegisenler.length, 4, JSON.stringify(r.govde.koduDegisenler));
+    assert.ok(r.govde.koduDegisenler.every((d) => d.eskiKod.startsWith(yeni) && d.yeniKod.startsWith(son)));
+  });
+
   test('depo olmayan bölümün gözü konum olmaz; fabrika planı kaydı da eşler', async () => {
     const d = await salonKur();
     const ilk = await iste<KayitCevabi>('POST', `/atolye/salonlar/${d.id}/yerlesim-kaydet`, yerlesim(d, { raflar: [raf(rafKodu())] }));

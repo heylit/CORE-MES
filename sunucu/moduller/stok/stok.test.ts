@@ -2904,10 +2904,14 @@ describe('stok (gerçek PostgreSQL)', () => {
     const m2 = await kart('sarf');
     await malKabul(m2, '1');
     assert.equal((await depo('POST', '/stok/tasima', { malzemeId: m2, kaynakKonumId: await konumId('KABUL'), hedefKonumId: konum, miktar: '1' })).durum, 200);
+    // Eksi bakiyeli satır (sayım eksiği gibi) malzeme sayılmaz.
+    await o().sahip.sorgu('INSERT INTO stok_bakiye (malzeme_id, konum_id, miktar, ilk_giris) VALUES ($1, $2, -1, now())', [await kart('sarf'), konum]);
     const liste = (await depo<KonumlarCevabi>('GET', '/stok/konumlar?sayfaBoyu=200')).govde.satirlar;
     const satir = liste.find((k) => k.id === konum)!;
     assert.deepEqual([satir.yer, satir.malzemeSayisi, satir.ilkMalzemeAd], ['ZM-1 B2', 2, (await depo<MalzemeAyrintiCevabi>('GET', `/stok/malzemeler/${m}`)).govde.satir.ad]);
     assert.equal(liste.find((k) => k.kod === 'KABUL')?.yer, null);
+    // Elle yazılan eksi satır defter denetimini (DEP-11) bozmasın.
+    await o().sahip.sorgu('DELETE FROM stok_bakiye WHERE konum_id = $1 AND miktar < 0', [konum]);
     const ayrinti = await depo<MalzemeAyrintiCevabi>('GET', `/stok/malzemeler/${m}`);
     assert.deepEqual(ayrinti.govde.bakiyeler.map((x) => [x.konumId, x.zemin]), [[konum, 'ZM-1 B2']]);
     assert.equal((await depo<KonumAyrintiCevabi>('GET', `/stok/konumlar/${await konumId('KABUL')}`)).govde.zemin, null, 'haritada yeri olmayan konumun karesi uydurulmaz');
