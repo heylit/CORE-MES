@@ -154,6 +154,9 @@ export type YapilanIs = (typeof YAPILAN_ISLER)[number];
 // Yapılanlar hazır görünümleri; her görünümün kapsadığı işler sunucuda (stok kurallar.ts).
 export const YAPILAN_GORUNUMLERI = ['mal_kabul', 'sevk', 'transfer', 'akis', 'sayim'] as const;
 export type YapilanGorunumu = (typeof YAPILAN_GORUNUMLERI)[number];
+// 4615: depo işi ve hareket satırındaki proje (kod ve ad, projeler modülünden).
+export const projeBagi = z.object({ id: z.number().int(), kod: z.string(), ad: z.string() });
+export type ProjeBagi = z.output<typeof projeBagi>;
 export const hareket = z.object({
   id: z.number().int(),
   zaman: zamanSemasi,
@@ -193,6 +196,8 @@ export const hareket = z.object({
   birim: z.string().nullable().optional(),
   malKabulId: z.number().int().nullable().optional(),
   malKabulNo: z.string().nullable().optional(),
+  // 4615: hareketin projesi (emrin projesi; mal kabul girişinde siparişin emri ya da talebin projesi). Yalnız Yapılanlar listesi doldurur.
+  proje: projeBagi.nullable().optional(),
 });
 export type Hareket = z.output<typeof hareket>;
 
@@ -814,7 +819,7 @@ export const acikSiparisSatiri = z.object({
   stokBirimi: z.string().nullable().optional(),
   donusum: z.object({ siparisKatsayisi: ondalikMetinSemasi.nullable(), kgBasina: ondalikMetinSemasi.nullable(), parcaKg: ondalikMetinSemasi.nullable() }).nullable().optional(),
   // Mal kabul araması: satırın üretim emri (talebin ya da kalemin kaynak talebinin emri; fason satırında iş emrinin emri) ve
-  // emrin projesi. Emre bağlı olmayan satırda hepsi null; projesiz emirde yalnız proje alanları null. Sunucu hep yazar; seçimli
+  // emrin projesi; emirsiz satırda talebin kendi projesi (4615). Emre ve projeye bağlı olmayan satırda hepsi null. Sunucu hep yazar; seçimli
   // olmaları bu satırı kuran başka modül fikstürlerinin (plan) değişmemesi için.
   uretimEmriId: z.number().int().nullable().optional(),
   emirNo: z.string().nullable().optional(),
@@ -2374,6 +2379,8 @@ export const islerCevabi = z.object({
     eylemler: z.array(z.object({ anahtar: z.enum(IS_EYLEMLERI), kayitId: z.number().int().nullable() })),
     // 4600: işin malzemesinin lot etiketi (bas ya da yeniden bas); lotu henüz belli olmayan işte null.
     etiket: z.object({ partiId: z.number().int(), no: z.string() }).nullable().optional(),
+    // 4615: işin projesi (siparişin emri ya da talebi, emrin projesi); projesiz ya da emirsiz işte null.
+    proje: projeBagi.nullable().optional(),
   })),
   sayilar: z.record(z.enum(IS_TURLERI), z.number().int()),
   okunamayanlar: z.array(z.enum(IS_TURLERI)),
