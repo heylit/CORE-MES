@@ -71,12 +71,23 @@ export async function numaraAl(db: Db, anahtar: NumaraAnahtari, istek: NumaraIst
   const firmali = kalip.includes('{FIRMA}');
   const firma = firmali ? (istek.alanlar?.['FIRMA']?.trim() || (await varsayilanFirmaKoduOku(db)) || '') : '';
   const alanlar = firmali ? { ...istek.alanlar, FIRMA: firma } : istek.alanlar;
+  // 4612 a: tanımın ayrı sayaç alanı kalıptaysa sayaç o değer başına yürür ({ONEK}); {FIRMA} varsa firma önceliklidir.
+  const tanim = ayarTanimi(anahtar);
+  const ayri = tanim.tur === 'numara' && 'ayriSayacAlani' in tanim ? tanim.ayriSayacAlani : undefined;
+  const ayirici = firmali ? firma : ayri !== undefined && kalip.includes(`{${ayri}}`) ? (istek.alanlar?.[ayri]?.trim() ?? '') : '';
   for (let i = 0; i < ATLAMA_EN_COK; i += 1) {
-    const sira = await sayacArtir(db, anahtar, donem, firma);
+    const sira = await sayacArtir(db, anahtar, donem, ayirici);
     const no = numaraKur(kalip, { yil, ay, sira, alanlar });
     if (!(await istek.varMi(no))) return no;
   }
   throw new Error(`Numara üretilemedi: ${anahtar} kalıbında ${ATLAMA_EN_COK} dolu numara atlandı.`);
+}
+
+// 4612 a: sayaçsız sabit numara (yıllık genel proje, 26-IDR-GEN). Kalıptaki sayacın yerine ek yazılır; sayaç ilerlemez.
+export async function sabitNumara(db: Db, anahtar: NumaraAnahtari, alanlar: Readonly<Record<string, string>>, ek: string): Promise<string> {
+  const kalip = await sistemAyariOku(db, anahtar);
+  const { yil, ay } = await simdikiYilAy(db);
+  return numaraKur(kalip.replace(/\{SAYAC:\d+\}/, '\u0000'), { yil, ay, sira: 0, alanlar }).replace('\u0000', ek);
 }
 
 // 3747: her numara kalıbının kayıtlı kalıba göre bu dönemdeki sayaçları; okunamayan kalıp varsayılana dönmez, satırı sayaçsız gelir.

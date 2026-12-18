@@ -148,6 +148,15 @@ export const malKabulSatiriYaz = async (db: Db, s: {
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
     [s.malKabulId, s.sira, s.malzemeId, s.miktar, s.partiId, s.konumId, s.hareketId, s.siparisSatirId, s.fasonCikisHareketId, s.fasonIsEmriId ?? null],
   ))!.id;
+// 4615: mal kabul satırının sipariş satırı; hareketle (giriş hareketi) ya da kabul satırıyla aranır. Siparişsiz satır gelmez.
+export interface SiparisBagiHam { kabulSatirId: number; hareketId: number | null; siparisSatirId: number }
+export const kabulSiparisBaglari = (db: Db, hareketIdler: readonly number[], kabulSatirIdler: readonly number[]): Promise<SiparisBagiHam[]> =>
+  hareketIdler.length === 0 && kabulSatirIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `SELECT s.id AS "kabulSatirId", s.hareket_id AS "hareketId", s.siparis_satir_id AS "siparisSatirId"
+       FROM stok_mal_kabul_satiri s
+      WHERE s.siparis_satir_id IS NOT NULL AND (s.hareket_id = ANY($1::int[]) OR s.id = ANY($2::int[]))`,
+    [[...hareketIdler], [...kabulSatirIdler]],
+  );
 export interface MalKabulSatirHam {
   id: number; siparisSatirId: number | null; sira: number; malzemeId: number; sayilanMiktar: string; partiId: number | null; lotNo: string | null; tedarikciPartiNo: string | null; dokumNo: string | null; partiEmirId: number | null;
   konumId: number | null; konumKod: string | null; hareketId: number | null; emirAdimi: boolean; gkk: boolean;

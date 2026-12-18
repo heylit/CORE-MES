@@ -22,7 +22,7 @@ export {
 export {
   type MalzemeStokHam, type MalzemeSuzgeci, MALZEME_SIRALAMASI, malzemeSay, malzemeStoklari, kartStoklari, malzemeStoku, type AyarHam, malzemeAyari,
   malzemeAmbalajlari, type AyarAlanlari, ayarAc, ayarGuncelle, konumAktifMi, kartBilgisiSay, kartBilgileri, ayarVarMi, ambalajlariYaz, type BelgeTablosu,
-  belgeNoVarMi, type GirisKontroluHam, girisKontroluSatirlari, malKabulAc, malKabulBul, malKabulSatiriYaz, type MalKabulSatirHam, malKabulSatirlari,
+  belgeNoVarMi, type GirisKontroluHam, girisKontroluSatirlari, malKabulAc, malKabulBul, malKabulSatiriYaz, type MalKabulSatirHam, malKabulSatirlari, type SiparisBagiHam, kabulSiparisBaglari,
   type MalKabulSuzgeci, MAL_KABUL_SIRALAMASI, malKabulSay, malKabuller, gozAdaylari, konumunRafOlcusu, stokluMalzemeToplamlari, degerGrubuMalzemeToplamlari,
   type AySonuToplami, aySonuMalzemeToplamlari, type DegerlemeAlisOlayiHam, degerlemeAlisOlaylari, panelSayilari, gunlukHareketler, kritikMalzemeler,
   malzemeKartiIzleri, kartStokHareketiSayisi, aylikTuketim, tuketimTarihleri, emirsizCikislar,
@@ -105,7 +105,8 @@ export {
   uretimEtiketleriBul, sonUretimEtiketi, satirinAcikEtiketPaylari, konumunAcikEtiketPaylari, konumEmirUretimEtiketleri, type KonumEmirEtiketi, uretimEtiketiYaz, uretimEtiketiTeslimeBagla, teslimEtiketBaglari,
 } from './sorgular/uretim-etiketi/sorgular.ts';
 export {
-  type AcilisSayimiHam, acilisDepoKilidi, acikAcilisSayimi, acilisSayimiBul, acilisSayimlari, acilisSayimiAc, acilisGoruntusuAl, acilisGoruntuSayisi,
+  type AcilisSayimiHam, type AcilisKapsamTuru, acilisDepoKilidi, depodakiAcikSayimlar, kumeyleKesisenSayimlar, rafinKonumlari, acilisRafi, haritaGozKonumlari, konumluHaritaGozleri, bolumDepolari, haritaRafAcikSayimlari,
+  acilisKapsamiYaz, acilisKapsamindaMi, type AcilisGoruntuDisiHam, acilisGoruntuDisi, type AcilisYeriHam, acilisYerAra, acilisKonumAra, acilisSayimiBul, acilisSayimlari, acilisSayimiAc, acilisGoruntusuAl, acilisGoruntuSayisi,
   acilisBelgesiBagla, acilisBelgesiMi, acikAcilisDepolari, belgeninSonrakiSirasi, type AcilisSatiriHam, acilisSatiriKaynaktan, acilisSatiriBul,
   type AcilisSatirSuzgeci, acilisSatirlari, type AcilisSayilariHam, acilisSayilari, acilisEtiketliSatirIdleri, sonrakiPaletNo, type AcilisSatiriYeni, acilisSatiriYaz, acilisSatiriIptal,
   acilisKartKilidi, kartinBekleyenOturumlari, kartinBekleyenAcilisSatirlari, acilisSatirlariIdlerle, acilisSatiriYazildi, acilisSatiriNedeni, acilisSayilanToplamlari,

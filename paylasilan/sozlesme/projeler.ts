@@ -9,6 +9,10 @@ import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 // Projeler (kart #803): proje kaydı. Kod üretim emri numarasına girer ve Logo'daki proje koduyla eşleşebilecek biçimdedir.
 
 export const PROJE_DURUMLARI = ['aktif', 'tamamlandi', 'iptal'] as const;
+
+export * from './proje-kategorileri.ts';
+import { MUSTERI_KATEGORISI, PROJE_KATEGORI_KODLARI, genelOlurMu } from './proje-kategorileri.ts';
+export const projeKategoriSemasi = z.enum(PROJE_KATEGORI_KODLARI, { error: 'Kategori seçin.' });
 export const projeDurumuSemasi = z.enum(PROJE_DURUMLARI);
 
 // PRJ-01: büyük harf, rakam, nokta, alt çizgi ve tire; en çok 24. Tire Logo proje kodlarında vardır ve CORE kodu Logo koduyla aynı
@@ -57,20 +61,45 @@ export const idParametresi = z.object({ id: z.coerce.number<number>().int().posi
 // Siparişten açılışta firma siparişten alınır; gövdede firma yoktur (PRJ-07, PRJ-08).
 // 3269 a: görev şablonu proje açılınca uygulanır. Alan gönderilmezse varsayılan şablon (varsa), `null` şablonsuz demektir.
 const siparistenAlanlar = {
-  kod: projeKoduSemasi, ad: projeAlanlari.ad, baslangic: projeAlanlari.baslangic, bitis: projeAlanlari.bitis, aciklama: projeAlanlari.aciklama,
+  // 4612 a: verilmezse kod kendiliğinden (müşterinin kısaltmasıyla); Logo'dan alma Logo kodunu verir.
+  kod: projeKoduSemasi.optional(), ad: projeAlanlari.ad, baslangic: projeAlanlari.baslangic, bitis: projeAlanlari.bitis, aciklama: projeAlanlari.aciklama,
   ...butceAlanlari,
   sablonId: z.number().int().positive().max(2147483647).nullable().optional(),
   // 3399 a: gönderilmezse siparişin firma kodu, o da yoksa varsayılan kod.
   firmaKodu: secilenFirmaKodu.optional(),
 };
 export const siparistenProjeGovdesi = z.object(siparistenAlanlar).refine(tarihSirasi, TARIH_SIRASI);
-// PRJ-10 (224): yeni proje sipariş seçilmeden açılmaz; firma siparişten gelir.
+// 4612 a (224 ve PRJ-10 kalktı): proje siparişsiz açılır; kod kendiliğinden verilir (gövdede kod yok). Sipariş seçilirse firma
+// siparişten gelir ve kategori Müşteri'dir. Müşteri kategorisinde firma ya da sipariş gerekir: kod öneki müşterinin kısaltmasıdır.
+// genel: yalnız tekrar eden iç iş kategorilerinde yıllık tek "GEN" projesi (26-IDR-GEN).
+export const MUSTERI_FIRMASI_ZORUNLU = 'Müşteri projesinde müşteri ya da sipariş seçin.';
+export const GENEL_OLMAZ = 'Yıllık genel proje yalnız Üretim, İdari, Muhasebe, İnsan kaynakları ve Bilgi işlem kategorilerinde açılır.';
+export const SIPARISLI_MUSTERI = 'Siparişli proje Müşteri kategorisindedir.';
+const kimlikNo = z.number().int().positive().max(2147483647);
 export const projeOlusturGovdesi = z
   .object({
-    ...siparistenAlanlar,
-    siparisId: z.number({ error: 'Sipariş seçimi zorunlu.' }).int().positive().max(2147483647),
+    ad: projeAlanlari.ad, baslangic: projeAlanlari.baslangic, bitis: projeAlanlari.bitis, aciklama: projeAlanlari.aciklama,
+    ...butceAlanlari,
+    sablonId: siparistenAlanlar.sablonId,
+    firmaKodu: siparistenAlanlar.firmaKodu,
+    // Siparişli projede verilmezse Müşteri'dir; siparişsiz projede zorunlu.
+    kategori: projeKategoriSemasi.optional(),
+    firmaId: kimlikNo.nullish().transform((f) => f ?? null),
+    siparisId: kimlikNo.nullish().transform((f) => f ?? null),
+    genel: z.boolean().prefault(false),
   })
-  .refine(tarihSirasi, TARIH_SIRASI);
+  .transform((g, c) => {
+    const kategori = g.kategori ?? (g.siparisId === null ? null : MUSTERI_KATEGORISI);
+    if (kategori === null) {
+      c.addIssue({ code: 'custom', message: 'Kategori seçin.', path: ['kategori'] });
+      return z.NEVER;
+    }
+    return { ...g, kategori };
+  })
+  .refine(tarihSirasi, TARIH_SIRASI)
+  .refine((g) => g.kategori !== MUSTERI_KATEGORISI || g.firmaId !== null || g.siparisId !== null, { message: MUSTERI_FIRMASI_ZORUNLU, path: ['firmaId'] })
+  .refine((g) => g.siparisId === null || g.kategori === MUSTERI_KATEGORISI, { message: SIPARISLI_MUSTERI, path: ['kategori'] })
+  .refine((g) => !g.genel || genelOlurMu(g.kategori), { message: GENEL_OLMAZ, path: ['genel'] });
 export const siparisParametresi = z.object({ siparisId: z.coerce.number<number>().int().positive().max(2147483647) });
 
 // Güncelleme tam kayıttır; kod yoktur (PRJ-03: açıldıktan sonra değişmez). PRJ-16: gönderilmeyen alan sessizce silinmez, gövde reddedilir;
@@ -101,6 +130,9 @@ export const projeListesiSorgusu = z.object({
   ara: z.string().trim().max(80).optional(),
   durum: projeDurumuSemasi.optional(),
   statuId: z.coerce.number<number>().int().positive().max(2147483647).optional(),
+  kategori: projeKategoriSemasi.optional(),
+  // 4612 a: "1" arşivdeki projeleri listeler; verilmezse arşiv görünmez.
+  arsiv: z.enum(['1']).optional(),
 });
 
 export const projeSemasi = z.object({
@@ -113,6 +145,9 @@ export const projeSemasi = z.object({
   firmaAd: z.string().nullable(),
   // 3399 a: kendi firma kodumuz (Firma kodları); eski projede null.
   firmaKodu: z.string().nullable(),
+  // 4613 a, 4612 a: sunucu her zaman yazar; isteğe bağlı olması alandan önceki istemci örnekleri içindir.
+  kategori: projeKategoriSemasi.optional(),
+  arsiv: z.boolean().optional(),
   // Proje siparişten açıldıysa o sipariş (176 a), "ana sipariş"; elle açılan projede null. 4020 c: sonradan eklenen siparişler
   // siparis-kalemleri okumasındadır.
   siparisId: z.number().int().nullable(),

@@ -61,8 +61,9 @@ describe('projeler (gerçek PostgreSQL, gerçek giriş)', () => {
     if (ortakSiparis === 0) ortakSiparis = (await siparisAc(await firmaAc('Deneme Müşteri Ortak'), true)).id;
     return ortakSiparis;
   }
+  // 4612 a: Projeler formunda kod kendiliğinden verilir; kodu ölçen testler siparişten açılış ucunun kod alanını kullanır.
   async function projeAc(govde: Record<string, unknown>): Promise<Proje> {
-    const c = await gonder(yonetici, '/projeler', { siparisId: await ortak(), ...govde });
+    const c = await siparistenAc(yonetici, await ortak(), govde);
     assert.equal(c.statusCode, 200, c.body);
     return c.json<Proje>();
   }
@@ -149,7 +150,7 @@ describe('projeler (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal(p.kod, 'AB.12_X');
     assert.equal((await projeAc({ kod: '01-26-orn', ad: 'Tireli proje' })).kod, '01-26-ORN');
     for (const kod of ['A B', 'A'.repeat(25), '', 'ÇAĞ']) {
-      assert.equal((await gonder(yonetici, '/projeler', { kod, ad: 'Ret', siparisId: await ortak() })).statusCode, 400, kod);
+      assert.equal((await siparistenAc(yonetici, await ortak(), { kod, ad: 'Ret' })).statusCode, 400, kod);
     }
     for (const kod of ['a-b', 'A B', 'A'.repeat(25)]) {
       await assert.rejects(vt().tx((db) => db.sorgu(
@@ -161,7 +162,7 @@ describe('projeler (gerçek PostgreSQL, gerçek giriş)', () => {
 
   test('PRJ-02 kod tekildir: ikinci açılış 409 ve alanı gösterir', async () => {
     await projeAc({ kod: 'TEK.1', ad: 'İlk' });
-    const c = await gonder(yonetici, '/projeler', { kod: 'tek.1', ad: 'İkinci', siparisId: await ortak() });
+    const c = await siparistenAc(yonetici, await ortak(), { kod: 'tek.1', ad: 'İkinci' });
     assert.equal(c.statusCode, 409, c.body);
     assert.equal(c.json().mesaj, 'Bu proje kodu kullanılıyor.');
   });
@@ -298,8 +299,10 @@ describe('projeler (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.deepEqual([ret.statusCode, ret.json().mesaj], [400, 'Proje yalnız onaylı siparişten açılır.']);
     assert.equal((await siparistenAc(yonetici, 999999, { kod: 'SIP.3', ad: 'Yok' })).statusCode, 404);
     assert.equal((await vt().tek('SELECT 1 AS var FROM projeler_proje WHERE kod IN ($1, $2)', ['SIP.2', 'SIP.3'])), null);
-    const formdan = await projeAc({ kod: 'SIP.FORM', ad: 'Formdan', siparisId: onayli.id, firmaId: 999999 });
-    assert.deepEqual([formdan.siparisId, formdan.firmaId], [onayli.id, firma], 'proje formu da aynı kuralla açar');
+    const formdan = await gonder(yonetici, '/projeler', { ad: 'Formdan', siparisId: onayli.id, firmaId: 999999 });
+    assert.equal(formdan.statusCode, 200, formdan.body);
+    assert.deepEqual([formdan.json<Proje>().siparisId, formdan.json<Proje>().firmaId, formdan.json<Proje>().kategori], [onayli.id, firma, 'PRJ'],
+      'proje formu da aynı kuralla açar; siparişli proje Müşteri kategorisinde');
   });
 
   test('PRJ-07 disari.ts siparistenProjeAc (281): onaylı siparişe bağlı açar, firma siparişten; bütçe yalnız maliyet görenden; taslak reddedilir', async () => {
@@ -532,22 +535,19 @@ describe('projeler (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.ok(!('butceTutari' in c.json<Record<string, unknown>>()));
     const sonra = (await oku(yonetici, `/projeler/${p.id}`)).json<Proje>();
     assert.deepEqual([sonra.ad, sonra.butceTutari, sonra.butceParaBirimi], ['Gizli bütçe 2', '5000.00', 'TRY'], 'bütçe değişmedi, ad değişti');
-    const yeni = await gonder(maliyetsizYazar, '/projeler', { kod: 'GZL.2', ad: 'Yeni', butceTutari: '9', siparisId: await ortak() });
+    const yeni = await gonder(maliyetsizYazar, '/projeler', { ad: 'Yeni', butceTutari: '9', siparisId: await ortak() });
     assert.equal(yeni.statusCode, 200, yeni.body);
-    const kayit = await vt().tek<{ butce_tutari: string | null }>("SELECT butce_tutari FROM projeler_proje WHERE kod = 'GZL.2'");
+    const kayit = await vt().tek<{ butce_tutari: string | null }>('SELECT butce_tutari FROM projeler_proje WHERE id = $1', [yeni.json<Proje>().id]);
     assert.equal(kayit?.butce_tutari, null, 'görmeyenin açtığı projede bütçe yazılmaz');
   });
 
-  test('PRJ-10 proje sipariş seçmeden açılmaz (224): siparişsiz 400 ve kayıt yok; taslak sipariş 400; seçici yalnız onaylıları verir', async () => {
+  test('PRJ-10 (4612 a, 224 kalktı) taslak ve olmayan siparişle açılmaz; sipariş seçici yalnız onaylıları verir', async () => {
     const once = await vt().tek('SELECT count(*)::int AS n FROM projeler_proje');
-    const yok = await gonder(yonetici, '/projeler', { kod: 'ZRN.1', ad: 'Siparişsiz' });
-    assert.equal(yok.statusCode, 400, yok.body);
-    assert.match(yok.body, /Sipariş seçimi zorunlu/);
     const firma = await firmaAc('Deneme Müşteri Z');
     const taslak = await siparisAc(firma, false);
-    const ret = await gonder(yonetici, '/projeler', { kod: 'ZRN.2', ad: 'Taslak', siparisId: taslak.id });
+    const ret = await gonder(yonetici, '/projeler', { ad: 'Taslak', siparisId: taslak.id });
     assert.deepEqual([ret.statusCode, ret.json().mesaj], [400, 'Proje yalnız onaylı siparişten açılır.']);
-    assert.equal((await gonder(yonetici, '/projeler', { kod: 'ZRN.3', ad: 'Olmayan', siparisId: 999999 })).statusCode, 404);
+    assert.equal((await gonder(yonetici, '/projeler', { ad: 'Olmayan', siparisId: 999999 })).statusCode, 404);
     assert.deepEqual(await vt().tek('SELECT count(*)::int AS n FROM projeler_proje'), once);
     const onayli = await siparisAc(firma, true);
     const secenek = await oku(yonetici, `/projeler/siparis-secenekleri?ara=${encodeURIComponent(onayli.no)}`);

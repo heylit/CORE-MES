@@ -3,17 +3,20 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   FirmaSecenekleriCevabi, Proje, ProjeDurumu, ProjeGuncelleGovdesi, ProjeOlusturGovdesi, SablonSecenekleriCevabi, SiparisSecenekleriCevabi,
 } from '#paylasilan/sozlesme/projeler.ts';
-import { CokSatir, Dugme, Girdi, Pencere, Secim } from '../../ortak/arayuz/index.ts';
+import { GENEL_PROJE_EKI, MUSTERI_KATEGORISI, PROJE_KATEGORILERI, genelOlurMu, kategoriAdi, type ProjeKategorisi } from '#paylasilan/sozlesme/proje-kategorileri.ts';
+import { CokSatir, Dugme, Girdi, IsaretKutusu, Pencere, Secim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { FirmaKoduSecimi } from '../../ortak/veri/firma-kodlari.tsx';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { DURUMLAR, DURUM_METNI, KOD_EN_COK, MALIYET_ISLEMI, tarihMetni } from './gosterim.ts';
+import { DURUMLAR, DURUM_METNI, MALIYET_ISLEMI, tarihMetni } from './gosterim.ts';
 
 const DURUM_SECENEKLERI = DURUMLAR.map((d) => ({ deger: d, baslik: DURUM_METNI[d] }));
+// 4613 a: on bir sabit kategori; kod önde, ad yanında (26-ARG-001'deki önek).
+const KATEGORI_SECENEKLERI = PROJE_KATEGORILERI.map((k) => ({ deger: k.kod, baslik: `${k.kod} · ${k.ad}` }));
 
 // Firma finanstadır: seçici ilk 20 eşleşmeyi getirir; düzenlenen projenin firması listede olmasa da seçili kalır.
-function FirmaSecimi({ firmaId, firmaAd, degistir }: { firmaId: string; firmaAd: string | null; degistir: (id: string) => void }) {
+function FirmaSecimi({ firmaId, firmaAd, hata, degistir }: { firmaId: string; firmaAd: string | null; hata?: string | undefined; degistir: (id: string) => void }) {
   const [ara, araYaz] = useState('');
   const gecikmeli = useDeferredValue(ara.trim());
   const firmalar = useQuery({
@@ -27,14 +30,14 @@ function FirmaSecimi({ firmaId, firmaAd, degistir }: { firmaId: string; firmaAd:
       <Girdi etiket="Müşteri ara" type="search" placeholder="Firma adı ya da kodu" value={ara} onChange={(e) => { araYaz(e.target.value); }} />
       <Secim
         etiket="Müşteri" value={firmaId} bosSecenek="Firma yok" secenekler={secenekler}
-        hata={firmalar.isError ? hataIletisi(firmalar.error, 'Firmalar alınamadı') : undefined}
+        hata={hata ?? (firmalar.isError ? hataIletisi(firmalar.error, 'Firmalar alınamadı') : undefined)}
         onChange={(e) => { degistir(e.target.value); }}
       />
     </>
   );
 }
 
-// Yeni proje onaylı siparişle açılır (224); müşteri siparişten gelir. Seçici ilk 20 onaylı siparişi getirir.
+// 4612 a: sipariş isteğe bağlıdır; seçilirse müşteri siparişten gelir. Seçici ilk 20 onaylı siparişi getirir.
 function SiparisSecimi({ siparisId, hata, degistir }: {
   siparisId: string; hata: string | undefined; degistir: (id: string, termin: string | null) => void;
 }) {
@@ -51,8 +54,8 @@ function SiparisSecimi({ siparisId, hata, degistir }: {
     <>
       <Girdi etiket="Sipariş ara" type="search" placeholder="Sipariş no" value={ara} onChange={(e) => { araYaz(e.target.value); }} />
       <Secim
-        etiket="Sipariş" required value={siparisId} bosSecenek="Onaylı sipariş seçin" secenekler={secenekler}
-        ipucu="Müşteri siparişten gelir."
+        etiket="Sipariş" value={siparisId} bosSecenek="Siparişsiz" secenekler={secenekler}
+        ipucu="İsteğe bağlı. Seçilirse müşteri siparişten gelir."
         hata={hata ?? (siparisler.isError ? hataIletisi(siparisler.error, 'Siparişler alınamadı') : undefined)}
         onChange={(e) => {
           const id = e.target.value;
@@ -94,7 +97,11 @@ function bitisIpucu(proje: Proje | null, bitis: string, termin: string | null): 
 export function ProjeFormu({ proje, kapat, acildi }: { proje: Proje | null; kapat: () => void; acildi?: (p: Proje, sablon: string | null) => void }) {
   const kimlik = useId();
   const istemci = useQueryClient();
-  const [kod, kodYaz] = useState(proje?.kod ?? '');
+  // 4613 a: yeni projede kategori seçilir; kod kaydedince kategoriden ve müşteriden verilir (4612 a).
+  const [kategori, kategoriYaz] = useState<ProjeKategorisi | ''>('');
+  const [genel, genelYaz] = useState(false);
+  const [kategoriHatasi, kategoriHatasiYaz] = useState<string | undefined>(undefined);
+  const [firmaHatasi, firmaHatasiYaz] = useState<string | undefined>(undefined);
   const [ad, adYaz] = useState(proje?.ad ?? '');
   const [firmaId, firmaYaz] = useState(proje?.firmaId === null || proje === null ? '' : String(proje.firmaId));
   const [siparisId, siparisYaz] = useState('');
@@ -124,7 +131,10 @@ export function ProjeFormu({ proje, kapat, acildi }: { proje: Proje | null; kapa
   const komut = useMutation({
     mutationFn: () => (proje === null
       ? api.post<Proje>('/projeler', {
-        kod, ...ortak, siparisId: Number(siparisId), ...(firmaKodu === null ? {} : { firmaKodu }),
+        ...ortak, kategori: kategori === '' ? undefined : kategori, genel: genel && kategori !== '' && genelOlurMu(kategori),
+        siparisId: siparisId === '' ? null : Number(siparisId),
+        firmaId: kategori === MUSTERI_KATEGORISI && siparisId === '' && firmaId !== '' ? Number(firmaId) : null,
+        ...(firmaKodu === null ? {} : { firmaKodu }),
         ...(sablon === '' ? {} : { sablonId: sablon === SABLONSUZ ? null : Number(sablon) }),
       } satisfies ProjeOlusturGovdesi)
       : api.post<Proje>(`/projeler/${proje.id}/guncelle`, {
@@ -140,7 +150,11 @@ export function ProjeFormu({ proje, kapat, acildi }: { proje: Proje | null; kapa
   });
   const ilet = (o: FormEvent) => {
     o.preventDefault();
-    if (proje === null && siparisId === '') { siparisHatasiYaz('Sipariş seçimi zorunlu.'); return; }
+    if (proje === null && kategori === '') { kategoriHatasiYaz('Kategori seçin.'); return; }
+    if (proje === null && kategori === MUSTERI_KATEGORISI && siparisId === '' && firmaId === '') {
+      firmaHatasiYaz('Müşteri projesinde müşteri ya da sipariş seçin.');
+      return;
+    }
     if (yenidenAcma && gerekce.trim() === '') { gerekceHatasiYaz('Kapanmış projeyi yeniden açmak için gerekçe yazın.'); return; }
     komut.mutate();
   };
@@ -158,18 +172,52 @@ export function ProjeFormu({ proje, kapat, acildi }: { proje: Proje | null; kapa
       )}
     >
       <form id={kimlik} className="tc-form" onSubmit={ilet} noValidate>
-        <Girdi
-          etiket="Proje no" required value={kod} maxLength={KOD_EN_COK} disabled={proje !== null}
-          ipucu={proje === null ? 'Üretim emri numarasına girer; açıldıktan sonra değişmez. Harf, rakam, nokta, alt çizgi ve tire.' : 'Proje no değişmez.'}
-          onChange={(e) => { kodYaz(e.target.value.toUpperCase()); }}
-        />
+        {proje === null ? (
+          <>
+            <div className="tc-form-tam">
+            <Secim
+              etiket="Kategori" required value={kategori} bosSecenek="Kategori seçin" secenekler={KATEGORI_SECENEKLERI} hata={kategoriHatasi}
+              ipucu={PROJE_KATEGORILERI.find((k) => k.kod === kategori)?.aciklama ?? 'Proje kodunun öneki kategoriden gelir; müşteri projesinde müşterinin kısaltmasıdır.'}
+              onChange={(e) => {
+                const k = e.target.value as ProjeKategorisi | '';
+                kategoriYaz(k);
+                kategoriHatasiYaz(undefined);
+                if (k !== MUSTERI_KATEGORISI) { siparisYaz(''); firmaYaz(''); }
+                if (k === '' || !genelOlurMu(k)) genelYaz(false);
+              }}
+            />
+            </div>
+            <Girdi
+              etiket="Proje no" value="Kaydedince verilir" disabled
+              ipucu={kategori === '' ? 'Yıl, önek ve sıra: 26-ORN-001.' : kategori === MUSTERI_KATEGORISI ? 'Yıl, müşterinin kısaltması ve sıra (26-ORN-001); açıldıktan sonra değişmez.'
+                : genel ? `Yıl, ${kategori} ve ${GENEL_PROJE_EKI}; yılda bir açılır.` : `Yıl, ${kategori} ve sıra (26-${kategori}-001); açıldıktan sonra değişmez.`}
+            />
+          </>
+        ) : (
+          <>
+            <Girdi etiket="Proje no" value={proje.kod} disabled ipucu="Proje no değişmez." />
+            <Girdi etiket="Kategori" value={proje.kategori === undefined ? '—' : `${proje.kategori} · ${kategoriAdi(proje.kategori)}`} disabled ipucu="Kategori açılışta seçilir; değişmez." />
+          </>
+        )}
         <Girdi etiket="Ad" required value={ad} maxLength={200} onChange={(e) => { adYaz(e.target.value); }} />
-        {proje === null && <SiparisSecimi siparisId={siparisId} hata={siparisHatasi} degistir={(id, t) => {
+        {proje === null && kategori !== '' && genelOlurMu(kategori) && (
+          <div className="tc-form-tam">
+            <IsaretKutusu
+              etiket={`Yıllık genel proje (${kategori}-${GENEL_PROJE_EKI})`} checked={genel}
+              onChange={(e) => { genelYaz(e.target.checked); }}
+            />
+          </div>
+        )}
+        {proje === null && kategori === MUSTERI_KATEGORISI && <SiparisSecimi siparisId={siparisId} hata={siparisHatasi} degistir={(id, t) => {
           siparisYaz(id);
           siparisHatasiYaz(undefined);
+          firmaHatasiYaz(undefined);
           if (bitis === '' || bitis === termin) bitisYaz(t ?? '');
           terminYaz(t);
         }} />}
+        {proje === null && kategori === MUSTERI_KATEGORISI && siparisId === '' && (
+          <FirmaSecimi firmaId={firmaId} firmaAd={null} hata={firmaHatasi} degistir={(id) => { firmaYaz(id); firmaHatasiYaz(undefined); }} />
+        )}
         {proje !== null && proje.siparisId === null && <FirmaSecimi firmaId={firmaId} firmaAd={proje.firmaAd} degistir={firmaYaz} />}
         {proje !== null && proje.siparisId !== null && (
           <Girdi etiket="Müşteri" value={proje.firmaAd ?? '—'} disabled ipucu="Siparişe bağlı projenin müşterisi siparişten gelir." />

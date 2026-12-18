@@ -9,10 +9,14 @@ export interface KonumSecimi { id: number; etiket: string }
 
 // Uzun açılır liste yerine konum kodu ya da adıyla arama; okuyucu "LOC:" önekli kodu yazıp Enter'a basınca ilk eşleşme seçilir.
 // Yazmaya başlamak seçimi bırakır: alanda görünen metin her zaman seçili konumdur ya da hiçbiridir.
-export function KonumSecici({ etiket, deger, degistir, zorunlu, ipucu, hata }: { etiket: string; deger: KonumSecimi | null; degistir: (k: KonumSecimi | null) => void; zorunlu?: boolean; ipucu?: string; hata?: string }) {
+// aramaYolu verilirse arama o uca gider (4614: açılış sayımında yalnız sayım yerinin gözleri).
+export function KonumSecici({ etiket, deger, degistir, zorunlu, ipucu, hata, aramaYolu }: {
+  etiket: string; deger: KonumSecimi | null; degistir: (k: KonumSecimi | null) => void; zorunlu?: boolean; ipucu?: string; hata?: string; aramaYolu?: string;
+}) {
   const [metin, setMetin] = useState('');
   const q = metin.trim();
-  const a = useQuery({ queryKey: [...anahtarlar.hepsi, 'konum-ara', q], queryFn: () => api.get<AraCevabi>(`/stok/ara?q=${encodeURIComponent(q)}`), enabled: q.length >= 1 && deger === null });
+  const yol = aramaYolu ?? '/stok/ara';
+  const a = useQuery({ queryKey: [...anahtarlar.hepsi, 'konum-ara', yol, q], queryFn: () => api.get<AraCevabi>(`${yol}?q=${encodeURIComponent(q)}`), enabled: q.length >= 1 && deger === null });
   const konumlar = deger !== null || q === '' ? [] : (a.data?.sonuclar ?? []).flatMap((x) => (x.tur === 'konum' ? [x] : []));
   const bilgi = deger !== null ? (ipucu ?? 'Değiştirmek için yazın.')
     : q === '' ? (ipucu ?? 'Konum kodunu ya da adını yazın; okutabilirsiniz.')

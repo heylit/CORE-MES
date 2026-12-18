@@ -64,4 +64,6 @@ export type AyarTanimi =
     alanlar: readonly string[];
     // Numaranın en çok uzunluğu (ör. Logo fiş numarası 16); kalıp en uzun örneğiyle denetlenir (3399 a).
     enUzun?: number;
+    // 4612 a: kalıpta bu alan varsa sayaç alanın her değeri için ayrı yürür ({FIRMA} gibi; değer 2-5 büyük harf ya da rakam).
+    ayriSayacAlani?: string;
   });

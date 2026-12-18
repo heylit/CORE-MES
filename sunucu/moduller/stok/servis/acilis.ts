@@ -4,11 +4,14 @@ import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import {
   ACILIS_SATIR_SINIRI, type AcilisOturumu, type AcilisSatirCevabi, type AcilisSatiri, type AcilisSatirKomutu, type AcilisSayimiCevabi, type AcilisSayimlariCevabi,
   type AcilisBitirCevabi, type AcilisBitirOzetiCevabi, type AcilisBitirSatiri, type AcilisKartlariCevabi, type AcilisLogoFarkiCevabi, type MalzemeTuru,
+  type AcilisAcGovdesi, type AcilisYerleriCevabi, type AraCevabi, ACILIS_GORUNTU_DISI_SINIRI,
 } from '#paylasilan/sozlesme/stok.ts';
 import { numaraAl, sistemAyariOku } from '../../ayarlar/disari.ts';
+import { gozler as haritaGozleri, raflar as haritaRaflari } from '../../atolye/disari.ts';
+import { aramaSade } from '#paylasilan/kayit-aramasi.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeAra, malzemeOzellikleri, malzemeOzetleri, sktTakipliKartlar } from '../../malzemeler/disari.ts';
-import { acilisAciklamasi, acilisLogoFarki, ACILIS_IPTAL_OTURUM_KAPALI, ACILIS_KART_ONAYI_BEKLIYOR, ACILIS_LOT_TURU_DEGISTI, ACILIS_OTURUM_KAPALI, acilisKonumEngeli, acilisSifirlamasi, baslangicSatirDenetimi, binde, bindenMetin } from '../kurallar.ts';
+import { ACILIS_YERI_OLMAYAN_KONUMLAR, acilisAciklamasi, acilisLogoFarki, ACILIS_IPTAL_OTURUM_KAPALI, ACILIS_KART_ONAYI_BEKLIYOR, ACILIS_LOT_TURU_DEGISTI, ACILIS_OTURUM_KAPALI, acilisKesismeEngeli, acilisKonumEngeli, acilisYerAdi, acilisSifirlamasi, baslangicSatirDenetimi, binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { tersCevir } from './hareket.ts';
 import { STOKLANIR_TURLER } from './malzeme.ts';
@@ -25,6 +28,7 @@ async function oturumCevabi(db: Db, s: sorgular.AcilisSayimiHam): Promise<Acilis
   const kisiler = await kisiAdlari(db, [...new Set([s.acanId, ...(s.bitirenId === null ? [] : [s.bitirenId])])]);
   return {
     id: s.id, depoId: s.depoId, depoKod: s.depoKod, depoAd: s.depoAd, durum: s.durum, belgeId: s.malKabulId, belgeNo: s.belgeNo,
+    kapsamTur: s.kapsamTur, rafId: s.rafId, haritaRafId: s.haritaRafId, rafKod: s.rafKod, konumId: s.konumId, konumKod: s.konumKod, yer: acilisYerAdi(s),
     acilis: s.acilis, acanAd: kisiler.get(s.acanId) ?? null, bitis: s.bitis, bitirenAd: s.bitirenId === null ? null : kisiler.get(s.bitirenId) ?? null,
     goruntuSatiri: await sorgular.acilisGoruntuSayisi(db, s.id), sayilar: await sorgular.acilisSayilari(db, s.id),
   };
@@ -51,28 +55,87 @@ let basilmisSatirlar: AcilisBasimCozucusu = async () => new Set();
 export function acilisBasimCozucusuKaydet(c: AcilisBasimCozucusu): void { basilmisSatirlar = c; }
 const baskiKipi = async (db: Db): Promise<'hemen' | 'goz'> => ((await sistemAyariOku(db, 'stok.acilis-sayimi-baski')) === 'goz' ? 'goz' : 'hemen');
 
+// Harita rafının kodu atölyededir (stok SQL'i atölye tablosunu okumaz): sayım okunurken doldurulur.
+async function rafKodlari<T extends sorgular.AcilisSayimiHam>(db: Db, l: T[]): Promise<T[]> {
+  if (!l.some((x) => x.haritaRafId !== null)) return l;
+  const kod = new Map((await haritaRaflari(db)).map((r) => [r.id, r.kod]));
+  return l.map((x) => (x.haritaRafId === null ? x : { ...x, rafKod: kod.get(x.haritaRafId) ?? null }));
+}
 async function oturumGetir(db: Db, id: number, kilit = false): Promise<sorgular.AcilisSayimiHam> {
   const s = await sorgular.acilisSayimiBul(db, id, kilit);
   if (!s) throw bulunamadi('Açılış sayımı bulunamadı.');
-  return s;
+  return (await rafKodlari(db, [s]))[0]!;
 }
 
 export async function acilisSayimlari(db: Db): Promise<AcilisSayimlariCevabi> {
-  const l = await sorgular.acilisSayimlari(db, SAYIM_LISTESI_SINIRI);
+  const l = await rafKodlari(db, await sorgular.acilisSayimlari(db, SAYIM_LISTESI_SINIRI));
   const oturumlar: AcilisOturumu[] = [];
   for (const s of l) oturumlar.push(await oturumCevabi(db, s));
   return { oturumlar };
 }
 
-// Depoda açık oturum varsa o döner (iki kişi aynı anda açarsa tek oturum).
-export async function acilisSayimiAc(db: Db, k: Kullanici, depoId: number): Promise<AcilisSayimiCevabi> {
-  if (!(await sorgular.depoVarMi(db, depoId))) throw dogrulama('Depo bulunamadı ya da pasif.', 'depoId');
-  await sorgular.acilisDepoKilidi(db, depoId);
-  const varOlan = await sorgular.acikAcilisSayimi(db, depoId);
-  if (varOlan) return acilisSayimiOku(db, varOlan.id, {});
-  const id = await sorgular.acilisSayimiAc(db, { depoId, kisiId: k.id });
-  await sorgular.acilisGoruntusuAl(db, id, depoId);
+// 4614: sayım yeri depo, raf ya da tek göz. Aynı yerde açık sayım varsa o döner (iki kişi aynı anda açarsa tek sayım). Kesişen yer (depo
+// sayımı ile içindeki raf, raf ile içindeki göz) yeni sayım açmaz: kesişme depo kilidi altında dondurulmuş kümelerle denetlenir (Risk tur 2).
+export async function acilisSayimiAc(db: Db, k: Kullanici, g: AcilisAcGovdesi): Promise<AcilisSayimiCevabi> {
+  let yer: { depoId: number; kapsamTur: sorgular.AcilisKapsamTuru; rafId: number | null; haritaRafId: number | null; konumId: number | null };
+  let haritaGozIdleri: number[] = [];
+  if (g.haritaRafId !== undefined) {
+    const r = (await haritaRaflari(db)).find((x) => x.id === g.haritaRafId);
+    if (!r?.aktif) throw dogrulama('Raf bulunamadı ya da pasif.', 'haritaRafId');
+    const d = (await sorgular.bolumDepolari(db, [r.salonId]))[0];
+    if (!d) throw dogrulama('Rafın bölümü depo değil; önce bölümü depo yapın.', 'haritaRafId');
+    haritaGozIdleri = (await haritaGozleri(db, r.salonId)).filter((x) => x.rafId === r.id).map((x) => x.id);
+    yer = { depoId: d.id, kapsamTur: 'raf', rafId: null, haritaRafId: r.id, konumId: null };
+  } else if (g.rafId !== undefined) {
+    const r = await sorgular.acilisRafi(db, g.rafId);
+    if (!r?.aktif) throw dogrulama('Raf bulunamadı ya da pasif.', 'rafId');
+    yer = { depoId: r.depoId, kapsamTur: 'raf', rafId: r.id, haritaRafId: null, konumId: null };
+  } else if (g.konumId !== undefined) {
+    const kn = await sorgular.konumBul(db, g.konumId);
+    if (!kn?.aktif) throw dogrulama('Göz bulunamadı ya da pasif.', 'konumId');
+    if (ACILIS_YERI_OLMAYAN_KONUMLAR.includes(kn.tur)) throw dogrulama('Akıştaki konum (istasyon, fason, yolda, kişi, sevkiyat, hurda) ve karantina sayım yeri olmaz.', 'konumId');
+    yer = { depoId: kn.depoId, kapsamTur: 'goz', rafId: null, haritaRafId: null, konumId: kn.id };
+  } else yer = { depoId: g.depoId!, kapsamTur: 'depo', rafId: null, haritaRafId: null, konumId: null };
+  if (!(await sorgular.depoVarMi(db, yer.depoId))) throw dogrulama('Depo bulunamadı ya da pasif.', 'depoId');
+  await sorgular.acilisDepoKilidi(db, yer.depoId);
+  const acik = await rafKodlari(db, await sorgular.depodakiAcikSayimlar(db, yer.depoId));
+  const ayni = acik.find((x) => x.kapsamTur === yer.kapsamTur && x.rafId === yer.rafId && x.haritaRafId === yer.haritaRafId && x.konumId === yer.konumId);
+  if (ayni) return acilisSayimiOku(db, ayni.id, {});
+  const konumlar = yer.haritaRafId !== null ? await sorgular.haritaGozKonumlari(db, yer.depoId, haritaGozIdleri)
+    : yer.rafId !== null ? await sorgular.rafinKonumlari(db, yer.rafId) : yer.konumId !== null ? [yer.konumId] : null;
+  if (konumlar?.length === 0) throw dogrulama('Bu rafta stok gözü yok; önce rafın gözlerini haritada açıp kaydedin.', yer.haritaRafId !== null ? 'haritaRafId' : 'rafId');
+  const kesisenIdler = new Set(konumlar === null ? acik.map((x) => x.id) : await sorgular.kumeyleKesisenSayimlar(db, yer.depoId, konumlar));
+  const engel = acilisKesismeEngeli(acik.filter((x) => x.kapsamTur === 'depo' || kesisenIdler.has(x.id)).map(acilisYerAdi));
+  if (engel) throw cakisma(engel);
+  const id = await sorgular.acilisSayimiAc(db, { ...yer, kisiId: k.id });
+  if (konumlar !== null) await sorgular.acilisKapsamiYaz(db, id, konumlar);
+  await sorgular.acilisGoruntusuAl(db, id);
   return acilisSayimiOku(db, id, {});
+}
+
+const ACILIS_YER_SINIRI = 8;
+// Harita rafları önce (asıl raf modeli, 4604), sonra haritaya geçmemiş eski raflar, gözler, depolar. Raf kodu başından eşleşir.
+export async function acilisYerleri(db: Db, q: string): Promise<AcilisYerleriCevabi> {
+  const metin = aramaSade(q.replace(/^(?:LOC|RAF)[:\s-]*/i, '').trim());
+  const raflar = (await haritaRaflari(db)).filter((r) => r.aktif && aramaSade(r.kod).startsWith(metin));
+  const depolar = new Map((await sorgular.bolumDepolari(db, [...new Set(raflar.map((r) => r.salonId))])).map((d) => [d.salonId, d]));
+  const deposu = raflar.filter((r) => depolar.has(r.salonId)).sort((a, b) => a.kod.localeCompare(b.kod, 'tr') || a.id - b.id).slice(0, ACILIS_YER_SINIRI);
+  const gozler = deposu.length === 0 ? [] : (await haritaGozleri(db)).filter((x) => deposu.some((r) => r.id === x.rafId));
+  const konumlu = await sorgular.konumluHaritaGozleri(db, gozler.map((x) => x.id));
+  const acik = await sorgular.haritaRafAcikSayimlari(db, deposu.map((r) => r.id));
+  const harita = deposu.map((r) => {
+    const d = depolar.get(r.salonId)!;
+    return {
+      tur: 'raf' as const, id: r.id, haritaRafi: true, kod: r.kod, ad: null, depoId: d.id, depoKod: d.kod,
+      gozSayisi: gozler.filter((x) => x.rafId === r.id && konumlu.has(x.id)).length, acikSayimId: acik.get(r.id) ?? null,
+    };
+  }).filter((r) => r.gozSayisi > 0);
+  return { yerler: [...harita, ...await sorgular.acilisYerAra(db, q, ACILIS_YER_SINIRI)] };
+}
+// Sayımın göz kutusu: yalnız sayım yerindeki konumlar (Stok içi arama ile aynı biçim, yalnız konum).
+export async function acilisKonumlari(db: Db, sayimId: number, q: string): Promise<AraCevabi> {
+  await oturumGetir(db, sayimId);
+  return { sonuclar: (await sorgular.acilisKonumAra(db, sayimId, q, ACILIS_YER_SINIRI)).map((x) => ({ tur: 'konum' as const, ...x })) };
 }
 
 export async function acilisSayimiOku(db: Db, id: number, s: { konumId?: number | undefined; malzemeId?: number | undefined }, k?: Kullanici): Promise<AcilisSayimiCevabi> {
@@ -153,7 +216,8 @@ export async function acilisSatiriYaz(db: Db, k: Kullanici, sayimId: number, g: 
   if (o.durum !== 'acik') throw cakisma(ACILIS_OTURUM_KAPALI);
   const konum = await sorgular.konumBul(db, Number(g.konumId));
   if (!konum) throw dogrulama('Konum bulunamadı.', 'konumId');
-  const konumEngeli = acilisKonumEngeli({ konumDeposu: konum.depoId, oturumDeposu: o.depoId, depoKod: o.depoKod });
+  const kapsamda = o.kapsamTur === 'depo' ? konum.depoId === o.depoId : await sorgular.acilisKapsamindaMi(db, o.id, konum.id);
+  const konumEngeli = acilisKonumEngeli({ kapsamda, yer: acilisYerAdi(o) });
   if (konumEngeli) throw dogrulama(konumEngeli, 'konumId');
   const sonKullanma = g.sonKullanma ?? null;
   const tedarikciPartiNo = g.tedarikciPartiNo ?? null, dokumNo = g.dokumNo ?? null, sertifikaNo = g.sertifikaNo ?? null;
@@ -298,6 +362,15 @@ async function basilmamisEtiket(db: Db, sayimId: number): Promise<number> {
   return idler.filter((id) => !basilan.has(id)).length;
 }
 
+async function goruntuDisi(db: Db, sayimId: number): Promise<AcilisBitirOzetiCevabi['goruntuDisi']> {
+  const l = await sorgular.acilisGoruntuDisi(db, sayimId, ACILIS_GORUNTU_DISI_SINIRI);
+  const kartlar = await malzemeOzetleri(db, [...new Set(l.map((x) => x.malzemeId))]);
+  return l.map((x) => {
+    const m = kartlar.get(x.malzemeId);
+    return { malzemeId: x.malzemeId, malzemeKod: m?.kod ?? null, malzemeAd: m?.ad ?? null, birim: m?.birim ?? null, konumKod: x.konumKod, lotNo: x.lotNo, miktar: x.miktar };
+  });
+}
+
 export async function acilisBitirOzeti(db: Db, sayimId: number): Promise<AcilisBitirOzetiCevabi> {
   const o = await oturumGetir(db, sayimId);
   const plan = o.durum === 'acik' ? await bitirPlani(db, sayimId) : [];
@@ -312,7 +385,7 @@ export async function acilisBitirOzeti(db: Db, sayimId: number): Promise<AcilisB
   });
   return {
     oturum: await oturumCevabi(db, o), satirlar, sifirlanacakSatir: plan.filter((a) => a.engel === null).length, engelliSatir: plan.filter((a) => a.engel !== null).length,
-    kesildi: plan.length > BITIR_OZET_SINIRI, basilmamisEtiket: await basilmamisEtiket(db, sayimId),
+    kesildi: plan.length > BITIR_OZET_SINIRI, basilmamisEtiket: await basilmamisEtiket(db, sayimId), goruntuDisi: o.durum === 'acik' ? await goruntuDisi(db, sayimId) : [],
   };
 }
 
@@ -343,7 +416,7 @@ export async function acilisSayimiBitir(db: Db, k: Kullanici, sayimId: number): 
       if (p.engel !== null) { atlanan += 1; continue; }
       await sorgular.hareketYaz(db, hareket({
         tur: 'sayim_eksik', kaynakKonumId: a.konumId, malzemeId: a.malzemeId, miktar: p.sifirlanacak, kisiId: k.id, partiId: a.partiId,
-        partiSecimi: a.partiId === null ? null : 'kisi', aciklama: `Açılış sayımı ${o.depoKod}: sayılmayan eski stok`,
+        partiSecimi: a.partiId === null ? null : 'kisi', aciklama: `Açılış sayımı ${acilisYerAdi(o)}: sayılmayan eski stok`.slice(0, 200),
       }));
       await bakiyeDegistir(db, { malzemeId: a.malzemeId, konumId: a.konumId, partiId: a.partiId, fark: -miktar });
       sifirlanan += 1;

@@ -187,6 +187,7 @@ export function FirmaAyrinti({ id, kapat }: Ozellikler) {
             <section aria-label="Firma kartı">
               <dl className="tc-mt-ozellikler">
                 <Satir etiket="Kod">{firma.kod}</Satir>
+                <Satir etiket="Kısaltma">{firma.kisaltma ?? null}</Satir>
                 {firma.eskiKod != null && <Satir etiket="Eski kod">{firma.eskiKod}</Satir>}
                 <Satir etiket="Tür">{TUR_ETIKETI[firma.tur]}</Satir>
                 {firma.tur !== 'tedarikci' && (

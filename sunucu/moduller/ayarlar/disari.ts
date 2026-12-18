@@ -1,4 +1,4 @@
-export { numaraAl, sistemAyariOku, type NumaraIstegi } from './servis.ts';
+export { numaraAl, sabitNumara, sistemAyariOku, type NumaraIstegi } from './servis.ts';
 // Bildirim e-postası şablonda açıksa kurum logosunu gömer (kart 3435-2 logo a); bağ sunucu/kablolama.ts'te.
 export { kurumLogosuOku } from './servis.ts';
 // 3399 a: kendi firmalarımızın kodu; proje, malzeme, teklif ve sipariş seçimi buradan doğrular.
