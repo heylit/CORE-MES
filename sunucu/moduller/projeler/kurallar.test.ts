@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { projeKoduSemasi, statuYazGovdesi } from '#paylasilan/sozlesme/projeler.ts';
-import { projeOneki,
+import { projeOneki, teklifSonucu,
   BITTI_GERCEK_BITIS, FIRMA_PASIF, FIRMA_SIPARISTEN, FIRMA_YOK, GERCEK_BASLANGIC_GEREKLI, GERCEK_SIRASI, PROJE_KAPALI, SERBEST_STATU_KAPALI,
   BASLANGIC_TERMINDEN_SONRA, KAPALI_BAGLANMAZ, SIPARISSIZ_BAGLANMAZ, SIPARIS_ONAYSIZ, STATU_ETKIN_DEGIL, acilisBitisi, bitisBaglaReddi, STATU_YOK, TABAN_AYNI, aramaKalibi, butce, firmaReddi, gorevDurumuDuzelt, oncekiDonguVarMi,
   ADIM_EN_COK, ROLDE_DEGIL, gorevAtamasiCoz, kabulSonu, rolKisiReddi, hedefYerleri, projeAcikReddi, projeIlerlemesi, siparisFirmasiReddi, siparisReddi, statuReddi, tabanReddi, YENIDEN_ACMA_GEREKCESI, yenidenAcmaMi, yenidenAcmaReddi,
@@ -39,6 +39,15 @@ describe('projeler kuralları (saf)', () => {
     assert.equal(projeOneki('PRJ', null), null);
     assert.equal(projeOneki('ARG', 'ORN'), 'ARG');
     assert.equal(projeOneki('IDR', null), 'IDR');
+  });
+
+  test('PRJ-54 teklif sonucu: durumdan metin; arşivdeki teklif iptal, siparişe dönmüşse siparişe döndü; teklifsiz null', () => {
+    const t = (durum: string, arsivde = false) => teklifSonucu({ teklifNo: 'TK-2026-001', durum, arsivde })?.metin;
+    assert.deepEqual(['yeni', 'verildi', 'revizyon', 'kabul', 'red', 'siparis'].map((d) => t(d)),
+      ['Teklif hazırlanıyor', 'Teklif verildi', 'Revizyon istendi', 'Teklif kabul edildi', 'Teklif reddedildi', 'Siparişe döndü']);
+    assert.equal(t('red', true), 'Teklif iptal');
+    assert.equal(t('siparis', true), 'Siparişe döndü');
+    assert.equal(teklifSonucu(undefined), null);
   });
 
   test('PRJ-08 siparişe bağlı projede firma değişmez; siparişsiz projede serbest', () => {

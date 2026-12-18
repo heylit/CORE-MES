@@ -1419,3 +1419,19 @@ export function teklifEpostasiCc(kendi: string | null | undefined, sablonCc: rea
 export function gecerliliksizMetin(metin: string): string {
   return metin.replace(/[^.!?\n]*\{geçerlilik\}[^.!?\n]*[.!?]?[ \t]*/g, '').replace(/[ \t]+\n/g, '\n');
 }
+
+// 4612 a (Risk 4): teklif ve sipariş kalemi yalnız aynı müşterinin açık, arşivde olmayan müşteri projesine bağlanır.
+export const SATIS_PROJESI_YOK = 'Proje bulunamadı.';
+export const SATIS_PROJESI_MUSTERI_DEGIL = 'Yalnız müşteri projesi seçilir.';
+export const SATIS_PROJESI_BASKA_MUSTERI = 'Proje bu müşterinin değil.';
+export const SATIS_PROJESI_KAPALI = 'Kapanmış ya da arşivdeki proje seçilemez.';
+export const SIPARISTEKI_TEKLIF_PROJESI = 'Siparişe dönmüş teklifin projesi siparişin kaleminden değişir.';
+export function satisProjesiReddi(
+  p: { firmaId: number | null; kategori: string; durum: string; arsiv: boolean } | null, firmaId: number,
+): string | null {
+  if (p === null) return SATIS_PROJESI_YOK;
+  if (p.kategori !== 'PRJ') return SATIS_PROJESI_MUSTERI_DEGIL;
+  if (p.firmaId !== firmaId) return SATIS_PROJESI_BASKA_MUSTERI;
+  if (p.durum !== 'aktif' || p.arsiv) return SATIS_PROJESI_KAPALI;
+  return null;
+}

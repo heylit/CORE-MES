@@ -311,6 +311,9 @@ export const teklifSatiriGovdesi = z.object({
   yerlilikOrani: yerlilikSemasi.nullish().transform((y) => y ?? null),
   // 4341: satış birimi (Sistem Ayarları > Siparişler > Satış birimleri); verilirse miktar bu birimdedir, sunucu kalemin birimine çevirir.
   siparisBirimiId: z.number().int().positive().nullish().transform((b) => b ?? null),
+  // 4612 a: kalemin projesi; boşsa başlığın projesi. ayriProje kaleme ayrı yeni müşteri projesi açar (projeId yok sayılır).
+  projeId: z.number().int().positive().nullable().optional(),
+  ayriProje: z.boolean().optional(),
 });
 
 const teklifAlanlari = {
@@ -322,6 +325,10 @@ const teklifAlanlari = {
   istenenTarih: tarihSemasi.nullish().transform((t) => t ?? null),
   aciklama: istege(1000),
   satirlar: z.array(teklifSatiriGovdesi).min(1, 'Teklifte en az bir satır olmalı.').max(SATIR_EN_COK, `Teklifte en çok ${SATIR_EN_COK} satır olabilir.`),
+  // 4612 a: başlığın projesi. Boşsa ilk kayıtta müşteri projesi kendiliğinden açılır, sonraki kayıtta var olan kalır.
+  projeId: z.number().int().positive().nullable().optional(),
+  // Açılan projenin adı (boşsa teklif başlığı); sonraki kayıtta doluysa başlık projesinin adı bununla değişir.
+  projeAdi: istege(200).optional(),
 };
 
 export const teklifEkleGovdesi = z.object(teklifAlanlari);
@@ -397,6 +404,19 @@ export const teklifArsivGovdesi = z.object({
   not: z.string().trim().max(500, 'En çok 500 karakter.').nullish().transform((v) => (v === undefined || v === null || v === '' ? null : v)),
 });
 export const teklifSilGovdesi = z.object(beklenenSurum);
+// 4612 a: teklifin başlık ve kalem projeleri siparişe dönene kadar değişir; seçilen proje aynı müşterinin açık müşteri projesidir.
+export const teklifProjeGovdesi = z.object({
+  ...beklenenSurum,
+  projeId: z.number().int().positive(),
+  projeAdi: istege(200),
+  satirlar: z.array(z.object({ satirId: z.number().int().positive(), projeId: z.number().int().positive() })).max(SATIR_EN_COK),
+});
+export type TeklifProjeVerisi = z.output<typeof teklifProjeGovdesi>;
+export const teklifProjeSecenegiSemasi = z.object({ id: z.number().int(), kod: z.string(), ad: z.string() });
+export type TeklifProjeSecenegi = z.output<typeof teklifProjeSecenegiSemasi>;
+export const teklifProjeSecenekleriSorgusu = z.object({ firmaId: z.coerce.number<number>().int().positive().max(2147483647) });
+export const teklifProjeSecenekleriCevabi = z.object({ projeler: z.array(teklifProjeSecenegiSemasi) });
+export type TeklifProjeSecenekleriCevabi = z.output<typeof teklifProjeSecenekleriCevabi>;
 export const teklifSilmeCevabi = z.object({ id: z.number().int(), no: z.string() });
 export type TeklifArsivNedeni = z.output<typeof teklifArsivNedeniSemasi>;
 export type TeklifArsivVerisi = z.output<typeof teklifArsivGovdesi>;
@@ -446,6 +466,8 @@ export const teklifSatiriSemasi = z.object({
   yerlilikOrani: ondalikMetinSemasi.nullable(),
   // 4341: satış biriminde girilen hal; miktar yukarıda kalemin birimindedir. Katsayı kayıt anındaki kopyadır, tanım değişse de kalır.
   siparisBirimi: z.object({ id: z.number().int(), ad: z.string(), katsayi: ondalikMetinSemasi, miktar: ondalikMetinSemasi }).nullable(),
+  // 4612 a: kalemin projesi; 4612'den önceki teklifte null.
+  proje: teklifProjeSecenegiSemasi.nullable().optional(),
 });
 
 export const teklifSurumuSemasi = z.object({
@@ -497,6 +519,8 @@ export const teklifSemasi = z.object({
   // 3829 dilim 4a: teklif satış RFQ'sundan hazırlandıysa o RFQ; RFQ'suz teklifte null.
   rfqId: z.number().int().nullable(),
   rfqNo: z.string().nullable(),
+  // 4612 a: başlığın müşteri projesi; 4612'den önceki teklifte null.
+  proje: teklifProjeSecenegiSemasi.nullable().optional(),
 });
 
 export const teklifAyrintiSemasi = teklifSemasi.extend({

@@ -7,3 +7,5 @@ export { genelGiderEksikleri, genelGiderTutari, genelGiderYukAlir } from './kura
 export type { AdimKaynagi, GenelGiderEksigi, GenelGiderOraniGirdisi } from './kurallar.ts';
 // 2594 b: projede sayılan masraf bağı olan finans belgeleri (finansın genel gider önerisine kablolamayla verilir). Yetki denetlemez.
 export { projedeSayilanBelgeler } from './servis.ts';
+// 4612 a: projede maliyet kaydı var mı (silinen teklifin projesinin arşiv kararı); yetki denetlemez.
+export { projedeMaliyetKaydiVarMi } from './sorgular.ts';

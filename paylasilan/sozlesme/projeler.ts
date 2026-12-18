@@ -148,6 +148,8 @@ export const projeSemasi = z.object({
   // 4613 a, 4612 a: sunucu her zaman yazar; isteğe bağlı olması alandan önceki istemci örnekleri içindir.
   kategori: projeKategoriSemasi.optional(),
   arsiv: z.boolean().optional(),
+  // 4612 a (tur 2): projeye bağlı en son teklifin sonucu; proje durumu elle değişir, sonuç teklif ve siparişten türer. Teklifsiz projede null.
+  sonuc: z.object({ metin: z.string(), teklifNo: z.string() }).nullable().optional(),
   // Proje siparişten açıldıysa o sipariş (176 a), "ana sipariş"; elle açılan projede null. 4020 c: sonradan eklenen siparişler
   // siparis-kalemleri okumasındadır.
   siparisId: z.number().int().nullable(),

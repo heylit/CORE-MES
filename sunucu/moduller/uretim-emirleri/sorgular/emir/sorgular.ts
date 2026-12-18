@@ -613,3 +613,8 @@ export async function baslamayiOneCek(db: Db, emirId: number, isEmriId: number, 
   await db.sorgu('UPDATE uretim_emri SET baslama = $2::timestamptz, surum = surum + 1 WHERE id = $1 AND baslama > $2::timestamptz', [emirId, an]);
   return adim?.eski ?? null;
 }
+
+// 4612 a: silinen teklifin projesi emre bağlıysa arşive gitmez (iptal emir de bağdır).
+export async function projeyeBagliEmirVarMi(db: Db, projeId: number): Promise<boolean> {
+  return (await db.tek('SELECT 1 AS var FROM uretim_emri WHERE proje_id = $1 LIMIT 1', [projeId])) !== null;
+}

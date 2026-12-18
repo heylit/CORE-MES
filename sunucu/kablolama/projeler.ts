@@ -2,7 +2,9 @@ import { msaOzeti, parcaninKontrolPlaniSurumleri, parcaninSonPpapDosyasi } from 
 import * as logo from '../moduller/logo/disari.ts';
 import { firmaOzeti } from '../moduller/musteri-tedarikci/disari.ts';
 import * as projeler from '../moduller/projeler/disari.ts';
+import { projedeMaliyetKaydiVarMi } from '../moduller/proje-maliyet/disari.ts';
 import { onRotaOzeti, parcaDosyasi as prosesParcaDosyasi, parcaninPfmeaYayinlari } from '../moduller/proses/disari.ts';
+import { projeyeBagliSatinAlmaVarMi } from '../moduller/satin-alma/disari.ts';
 import * as uretimEmirleri from '../moduller/uretim-emirleri/disari.ts';
 import type { Db } from '#cekirdek/db.ts';
 import type { Bag } from './bag.ts';
@@ -18,9 +20,15 @@ async function projeZinciri(db: Db, id: number): Promise<Zincir | null> {
 }
 const projeEsitle = esitle(projeZinciri);
 
+// 4612 a: silinen teklifin projesi emre, satın almaya ya da maliyet kaydına bağlıysa arşive gitmez.
+const projeBagi = uretimEmirleri.projeyeBagliEmirVarMi && projeyeBagliSatinAlmaVarMi && projedeMaliyetKaydiVarMi && (async (db: Db, projeId: number) => (
+  await uretimEmirleri.projeyeBagliEmirVarMi(db, projeId) || await projeyeBagliSatinAlmaVarMi(db, projeId) || await projedeMaliyetKaydiVarMi(db, projeId)
+));
+
 // `projeler` modülünün kancalarına bağlananlar (olayını dinleyenler, istediği çözücüler). Sıra aynı olayın dinleyici sırasıdır.
 export function projelerBaglari(): Bag[] {
   return [
+    bag('emir, satın alma ve maliyet bağı -> silinen teklifin projesi arşivi', projeler.projeBagCozucusuKaydet, projeBagi),
     // 3396 Risk K-A: biten, iptal edilen ya da silinen emrin açık hazırlık görevi kademe döngüsünde iptal olur.
     bag('emir durumu -> projeler hazırlık kademesi', projeler.kapaliEmirCozucusuKaydet, uretimEmirleri.hazirligiKapananEmirler),
     // 4020 c: projeden sipariş çıkarılırken kalemlerine bağlı emir aranır.
