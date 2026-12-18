@@ -229,14 +229,15 @@ function Bekleyenler({ c, tur, git }: { c: IslerCevabi; tur: IsTuru | ''; git: (
     // Özet satırının (pano:) "no"su kayıt sayısıdır, belge no gibi gösterilmez.
     { anahtar: 'no', baslik: 'No', mono: true, kirilmaz: true, sabit: 'sol', sirala: true, csv: (s) => (ozetSatiri(s) ? null : s.no),
       hucre: (s) => (ozetSatiri(s) ? <span className="tc-stok-alt">—</span> : s.no) },
+    // 4615: işin projesi (siparişin talebi ya da emri, emrin projesi); projesiz işte boş, listede projeli iş yoksa sütun çizilmez.
+    // No'nun hemen yanında: 768'de ve 1280'in ilk ekranında görünsün diye.
+    { anahtar: 'proje', baslik: 'Proje', kirilmaz: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => s.proje?.kod ?? null,
+      hucre: (s) => (s.proje ? <span title={s.proje.ad}>{s.proje.kod}</span> : null) },
     { anahtar: 'tur', baslik: 'İş', kirilmaz: true, sirala: true, kartta: true, csv: (s) => TUR[s.tur].ad,
       hucre: (s) => <span className="tc-stok-is-tur"><Simge ad={TUR[s.tur].simge} boyut="k" />{TUR[s.tur].ad}</span> },
     { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, sirala: true, kartRozet: true, csv: (s) => s.durum, hucre: (s) => <Rozet ton={s.ton}>{s.durum}</Rozet> },
     { anahtar: 'ozet', baslik: 'Konu', kes: true, sirala: true, kartta: true, csv: (s) => s.ozet, hucre: (s) => <strong>{s.ozet}</strong> },
     { anahtar: 'malzeme', baslik: 'Malzeme', kes: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => s.malzeme, hucre: (s) => s.malzeme },
-    // 4615: işin projesi (siparişin talebi ya da emri, emrin projesi); projesiz işte boş, listede projeli iş yoksa sütun çizilmez.
-    { anahtar: 'proje', baslik: 'Proje', kirilmaz: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => s.proje?.kod ?? null,
-      hucre: (s) => (s.proje ? <span title={s.proje.ad}>{s.proje.kod}</span> : null) },
     { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, sirala: true, kartta: true, bossaGizle: true, csv: miktarMetni, hucre: miktarMetni },
     { anahtar: 'nereden', baslik: 'Nereden', kes: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => s.nereden, hucre: (s) => s.nereden },
     { anahtar: 'nereye', baslik: 'Nereye', kes: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => s.nereye, hucre: (s) => s.nereye },
