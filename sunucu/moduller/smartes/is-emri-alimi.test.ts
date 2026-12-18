@@ -251,6 +251,22 @@ describe('SmartES iş emri alımı (4531 D3, gerçek PostgreSQL)', () => {
       assert.deepEqual((await oku('&ara=ORN-A597-150')).kumeler.filter((k) => k.sayi > 0), [{ deger: '', sayi: 1 }, { deger: 'kart', sayi: 1 }]);
       assert.equal((await oku('&ara=ORN-A597-150&eksik=rota')).toplam, 0);
       assert.equal((await istek(c.yazan, 'GET', '/smartes/eksik-emirler?eksik=uydurma')).statusCode, 422);
+      // Test tur 1: belgedeki her arama alanı tek gruba götürür (takip no, stok adı, operasyon, istasyon, CORE kartı kodu ve adı, proje).
+      await kartAc('ORN-SK-597K', 'ORN Kartadi597');
+      await o().sahip.sorgu(`UPDATE smartes_is_emri SET takip_no = 'ORN-TK-597X', proje = 'ORN.P597', operasyon = 'ORNOP597Q', istasyon = 'ORN-IST597',
+        ham = '{"STOCK_NAME": "ORN Stokadi597"}' WHERE smartes_id = $1`, [ilk + 140]);
+      await o().sahip.sorgu("UPDATE smartes_is_emri SET stok = 'ORN-SK-597K' WHERE smartes_id = $1", [ilk + 139]);
+      const kartKodu = (await o().sahip.tek<{ kod: string }>("SELECT stok_kodu AS kod FROM malzeme_katalog_karti WHERE smartes_kodu = 'ORN-SK-597K'"))!.kod;
+      for (const [ara, grup] of [['orn-tk-597x', 'ORN-A597-141'], ['stokadı597', 'ORN-A597-141'], ['ornop597q', 'ORN-A597-141'], ['orn-ıst597', 'ORN-A597-141'],
+        ['orn.p597', 'ORN-A597-141'], ['kartadi597', 'ORN-A597-140'], [kartKodu, 'ORN-A597-140']] as const) {
+        const r = await oku(`&ara=${encodeURIComponent(ara)}`);
+        assert.deepEqual([r.toplam, r.gruplar.map((g) => g.grup)], [1, [grup]], ara);
+      }
+      // Yok sayılan sayısı ve "Hepsi" çipi aramadan geçenlerdendir; Hepsi yok sayılanı saymaz.
+      await tamam(c.yazan, 'POST', '/smartes/eksik-emirler/ORN-A597-145/yok-say', { gerekce: 'ORN 4597 deneme' });
+      const ondort = await oku('&ara=ORN-A597-14');
+      assert.deepEqual([ondort.toplam, ondort.yokSayilan, ondort.kumeler.find((k) => k.deger === '')?.sayi, ondort.kumeler.find((k) => k.deger === 'yok-say')?.sayi], [9, 1, 9, 1]);
+      assert.equal((await oku('&ara=ORN-A597-15')).yokSayilan, 0);
     } finally {
       await o().sahip.sorgu('DELETE FROM smartes_is_emri WHERE smartes_id BETWEEN $1 AND $2', [ilk, ilk + 149]);
     }
