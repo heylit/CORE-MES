@@ -15,7 +15,7 @@ export const kayitSablonTuru = (t: KayitTuru): SablonTuru => (t === 'mal-kabul' 
 // Etikete ne basıldığı ve kayıt değişince ne yapılacağı.
 export const KAYIT_NOTLARI: Record<KayitTuru, string> = {
   konum: 'Etikete stoktaki konum kodu basılır; kod değiştiyse eski etiketi sökün.',
-  raf: 'Etikete Fabrika Haritası\'ndaki raf kodu, adı ve yeri basılır; QR rafı gösterir (RAF önekli); stok gözü rafın gözüdür.',
+  raf: 'Etikete depo (Fabrika Haritası bölümü), büyük raf kodu ve bölme × kat basılır; QR rafı gösterir (RAF önekli); stok gözü rafın gözüdür.',
   lot: 'Etikete stoktaki lot bilgisi basılır (lot no, malzeme, parti, giriş).',
   malzeme: 'Etikete kartın adı, stok kodu ve kart no QR kodu basılır.',
   'mal-kabul': 'Seçili mal kabulden açılan her lot için bir etiket basılır (lot no, malzeme, parti, giriş).',

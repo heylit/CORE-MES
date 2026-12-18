@@ -2,7 +2,7 @@ import { KOD_ONEKI } from '#paylasilan/kod-sozlugu.ts';
 import type { Sablon, SablonTuru } from '#paylasilan/sozlesme/etiket-merkezi.ts';
 import { cm1Yaz } from './kod-yaz.ts';
 import { yerlesimleriUret } from './yerlesimler.ts';
-import { altSatir, ana, baslik as govdeBasligi, bant, ozel, satir, seritSablonu, yanSatir, type SeritGirdisi } from './serit.ts';
+import { altSatir, ana, baslik as govdeBasligi, bant, kareSablonu, ozel, satir, seritSablonu, yanSatir, type SeritGirdisi } from './serit.ts';
 import { REFAKAT_ADIM_SAYISI, REFAKAT_ALT_CIZGI, REFAKAT_SATIR_ARALIGI, SATIR_BASI, refakatAdimlari, type AlanDegerleri } from './kurallar.ts';
 
 // Hazır şablonlar kodda durur: kullanıcı şablonu gelince bunlar kopyalanıp değiştirilecek. Ölçüler mm.
@@ -16,7 +16,7 @@ const KOD_ALANLARI = [
 ];
 const ALANLAR_TEMEL: Record<SablonTuru, { anahtar: string; ad: string }[]> = {
   konum: [{ anahtar: 'qr', ad: 'Kod (LOC)' }, { anahtar: 'kod', ad: 'Konum kodu' }, { anahtar: 'ad', ad: 'Konum adı' }, { anahtar: 'yer', ad: 'Salon ve kutu türü' }],
-  raf: [{ anahtar: 'qr', ad: 'Kod (RAF)' }, { anahtar: 'kod', ad: 'Raf kodu' }, { anahtar: 'ad', ad: 'Raf adı' }, { anahtar: 'yer', ad: 'Bölüm, bölme ve kat' }],
+  raf: [{ anahtar: 'qr', ad: 'Kod (RAF)' }, { anahtar: 'kod', ad: 'Raf kodu' }, { anahtar: 'ad', ad: 'Raf adı' }, { anahtar: 'yer', ad: 'Bölüm, bölme ve kat' }, { anahtar: 'depo', ad: 'Depo (bölüm adı)' }, { anahtar: 'bolmeKatKisa', ad: 'Bölme × kat' }],
   malzeme: [{ anahtar: 'qr', ad: 'Kod (MLZ)' }, { anahtar: 'ad', ad: 'Malzeme adı' }, { anahtar: 'kod', ad: 'Stok kodu' }, { anahtar: 'kart', ad: 'Kart no' }],
   lot: [
     { anahtar: 'qr', ad: 'Kod (LOT)' }, { anahtar: 'lotNo', ad: 'Lot no' }, { anahtar: 'malzeme', ad: 'Malzeme' }, { anahtar: 'kart', ad: 'Kart ve tür' },
@@ -70,7 +70,7 @@ export const ALANLAR: Record<SablonTuru, { anahtar: string; ad: string }[]> = Ob
   Object.entries(ALANLAR_TEMEL).map(([tur, liste]) => [tur, tur === 'deneme' ? liste : [...liste, ...KOD_ALANLARI]]),
 ) as Record<SablonTuru, { anahtar: string; ad: string }[]>;
 
-type Ek = { ters?: boolean; kosul?: string; mono?: boolean };
+type Ek = { ters?: boolean; kosul?: string; mono?: boolean; ortala?: boolean };
 // Kod yeri: DataMatrix (varsayılan) ya da QR; alan özet kodu (CM1) taşır, yazıcı denemesinde ikinci kod yalnız kimliği.
 const kodOge = (x: number, y: number, boyut: number, alan = 'qr', simge?: 'dm' | 'qr') => ({ tur: 'kod' as const, x, y, boyut, alan, ...(simge === undefined ? {} : { simge }) });
 const metin = (x: number, y: number, genislik: number, yukseklik: number, yaziMm: number, alan: string, kalin = false, ek: Ek = {}) =>
@@ -104,8 +104,21 @@ const DENEME_SIMGELERI = ['konum', 'raf', 'malzeme', 'lot', 'refakat', 'tezgah',
 // Kart 3562 (A, kod şeridi): her şablon şerit ve gövdedir (serit.ts). Gövde sırası: tür başlığı, durum bandı, ana değer, satırlar; sığmayan satır
 // düşer ve şablonun uyarısına yazılır. Kalite durumu ve Hatalı parça başlığı ters yazıdır (Z1), şeritteki piktogram kararın piktogramıdır.
 const bandKutusu = (x: number, y: number, genislik: number, yukseklik: number, kosul?: string) => kutu(x, y, genislik, yukseklik, yukseklik, kosul);
-const dene = (anahtar: string, ad: string, tur: SablonTuru, genislik: number, yukseklik: number, o: Omit<SeritGirdisi, 'anahtar' | 'ad' | 'tur' | 'genislik' | 'yukseklik'>): Sablon =>
+type GirdiEki = Omit<SeritGirdisi, 'anahtar' | 'ad' | 'tur' | 'genislik' | 'yukseklik'>;
+const dene = (anahtar: string, ad: string, tur: SablonTuru, genislik: number, yukseklik: number, o: GirdiEki): Sablon =>
   seritSablonu({ anahtar, ad, tur, genislik, yukseklik, ...o });
+// 4602: 100x100 standart; aynı gövde blokları üst bantlı kare yerleşimde.
+const kare = (anahtar: string, ad: string, tur: SablonTuru, o: GirdiEki): Sablon => kareSablonu({ anahtar, ad, tur, genislik: 100, yukseklik: 100, ...o });
+// 4602: yer etiketleri uzaktan okutulur: ana değer büyük, kod 56 mm.
+const buyukKodKare = (anahtar: string, ad: string, tur: SablonTuru, turAdi: string, pikto: string, anaAlan: string, anaYazi: number, altAlan: string): Sablon => ({
+  anahtar, ad, tur, genislik: 100, yukseklik: 100, ogeler: [
+    simge(2, 2, 9, `=siyah:${pikto}`), metin(12.5, 3, 84, 6, 4.8, `=${turAdi}`, true),
+    kutu(2, 11.8, 96, 0.5, 0.5),
+    metin(2, 12.8, 96, anaYazi * 1.25, anaYazi, anaAlan, true, { ortala: true }),
+    metin(2, 13.4 + anaYazi * 1.25, 96, 4.6, 3.6, altAlan, true, { ortala: true }),
+    kodOge(23, 36, 54),
+  ],
+});
 
 // Malzeme etiketi: etiket ve değer aynı satırda (yükseklik dar); durum bandı, çerçeve ve piktogram malzeme durumundan gelir.
 // 4475 D6 (kart a, 3A): lot (mal kabul) ve kalite durumu (GKK) etiketi ortak malzeme etiketidir: teslim etiketiyle aynı yerleşim,
@@ -174,7 +187,37 @@ const denemeBloklari = [
   ozel('piktogram yazısı', 3.2, (y, yer) => [metin(yer.bx, y, yer.bw, 2.8, 2.2, '=Piktogram 5,6 mm')]),
 ];
 
+// 4602 (kullanıcı 18.12: bütün etiketler standart 100x100): her türün ilk şablonu 100x100'dür, böylece türün varsayılanı olur.
+// Refakat kartı (15 satırlık işlem tablosu) ve yazıcı denemesi kendi ölçüsünde kalır.
+const KARE_SABLONLARI = (): Sablon[] => [
+  buyukKodKare('konum-100x100', 'Yer 100x100', 'konum', 'KONUM', 'konum', 'kod', 12, 'ad'),
+  buyukKodKare('malzeme-100x100', 'Malzeme 100x100', 'malzeme', 'MALZEME', 'malzeme', 'kod', 10, 'kart'),
+  buyukKodKare('istasyon-100x100', 'Yer 100x100 · Teslim yeri', 'istasyon', 'TESLİM YERİ', 'tezgah', 'kod', 12, 'ad'),
+  kare('malzeme-etiketi-100x100', 'Lot etiketi 100x100', 'lot', { turAdi: 'MALZEME', simge: 'bantSimge', simgeAlani: true, cerceve: 'cerceve', bloklar: malzemeBloklari }),
+  kare('teslim-100x100', 'Malzeme etiketi · teslim 100x100', 'teslim', {
+    turAdi: 'MALZEME', simge: 'siyah:refakat', bloklar: [
+      ortakBaslik('tsNo'), ana('parca', 4.4), rotaBandi,
+      yanSatir([['ADET', 'adet', 0.35], ['STATÜ', 'statu', 0.65]], 2.8),
+      yanSatir([['EMİR', 'emirNo', 0.5], ['LOT', 'lot', 0.5]]),
+      yanSatir([['GÖNDEREN', 'gonderen', 1]]),
+    ],
+  }),
+  kare('malzeme-durum-100x100', 'Malzeme etiketi 100x100', 'kalite-durum', { turAdi: 'MALZEME', simge: 'bantSimge', simgeAlani: true, cerceve: 'cerceve', bloklar: malzemeBloklari }),
+  kare('hatali-parca-100x100', 'Hatalı parça 100x100', 'hatali-parca', {
+    turAdi: 'HATALI PARÇA', simge: 'kararSimge', simgeAlani: true, cerceve: 'redCerceve',
+    bloklar: [
+      bant('durum', { buyuk: true }), ana('emirNo', 4.6, { baslik: 'EMİR', kosul: 'emirNo' }),
+      yanSatir([['PARÇA', 'parca', 1]]), yanSatir([['İŞLEM', 'islem', 1]]), yanSatir([['ADET', 'adetNeden', 1]]), yanSatir([['AYIRAN', 'ayiran', 1]]), yanSatir([['KARAR', 'karar', 1]]),
+    ],
+  }),
+  kare('sevk-koli-100x100', 'Sevk kolisi 100x100', 'sevk-koli', {
+    turAdi: 'SEVK KOLİSİ', simge: 'siyah:koli',
+    bloklar: [ana('musteri', 6, { baslik: 'MÜŞTERİ', kosul: 'musteri' }), satir('PARÇA', 'parca', 3), sevkKutulari, satir('EMİR', 'emirNo', 3.2), satir('SEVK · BELGE', 'sevk', 2.8), ],
+  }),
+];
+
 const SERIT_SABLONLARI: readonly Sablon[] = [
+  ...KARE_SABLONLARI(),
   dene('konum-50x25', 'Yer 50x25', 'konum', 50, 25, {
     turAdi: 'KONUM', simge: 'siyah:konum', bloklar: [ana('kod', 3.8, { satir: 2 }), satir('', 'yer', 2.2), satir('', 'ad', 2.2)],
   }),
@@ -183,10 +226,13 @@ const SERIT_SABLONLARI: readonly Sablon[] = [
   }),
   // Raf etiketi rafta uzaktan okutulur (3336 b): kare etikette kod büyük (72 mm) ve üstte, ad ve yer altta; kullanıcı kararı (3563 sonrası): Raf 100x100 büyük kodda kalır, kod şeridi seçilebilir yerleşimdir.
   // Kodun çevresinde kendi iki modülüne ek 3 mm boşluk kalır (#707). Raf türünde ilk sıradadır (varsayılan).
+  // 4602: raf numarası en büyük (24 mm), üstte depo; büyük QR (60 mm) uzaktan okunur (kullanıcı QR istedi; öteki etiketler DataMatrix). Bölme ve kat küçük, RAF yazısının altında.
   { anahtar: 'raf-100x100', ad: 'Raf 100x100', tur: 'raf', genislik: 100, yukseklik: 100, ogeler: [
-    simge(88, 2, 10, '=siyah:raf'), metin(3, 2.4, 83, 10, 9.5, 'kod', true),
-    kodOge(14, 15.4, 72),
-    metin(3, 90.4, 94, 4.4, 3.8, 'ad', true), metin(3, 95.2, 94, 4, 3.2, 'yer'),
+    simge(2, 2, 9, '=siyah:raf'), metin(12.5, 1.8, 14, 5.6, 4.6, '=RAF', true), metin(12.5, 7.6, 14, 2.6, 2.2, 'bolmeKatKisa'),
+    metin(28, 1.6, 70, 2.4, 2, '=DEPO', false, { kosul: 'depo' }), metin(28, 4, 70, 6.6, 5.2, 'depo', true),
+    kutu(2, 11.8, 96, 0.5, 0.5),
+    metin(2, 12.6, 96, 30, 24, 'kod', true, { ortala: true }),
+    kodOge(20, 39, 60, 'qr', 'qr'),
   ] },
   dene('raf-100x50', 'Raf 100x50', 'raf', 100, 50, {
     turAdi: 'RAF', simge: 'siyah:raf', bloklar: [govdeBasligi('RAF'), ana('kod', 9), satir('AD', 'ad', 3.2), satir('YER', 'yer')],
@@ -287,7 +333,7 @@ const MALZEME_ORNEGI = {
 // Önizleme ve deneme için uydurma örnek değerler; gerçek kayıt değildir.
 export const ORNEK_DEGERLER: Record<SablonTuru, AlanDegerleri> = {
   konum: { qr: ozetOrnegi('LOC:A01-02-3', { AD: 'Örnek raf gözü' }), kod: 'A01-02-3', ad: 'Örnek raf gözü', yer: 'Salon 1 · Raf gözü' },
-  raf: { qr: ozetOrnegi('RAF:A12', { AD: 'Örnek palet rafı', YER: 'SALON1 6x4' }), kod: 'A12', ad: 'Örnek palet rafı', yer: 'SALON1 · 6 bölme × 4 kat' },
+  raf: { qr: ozetOrnegi('RAF:A12', { AD: 'Örnek palet rafı', YER: 'SALON1 6x4' }), kod: 'A12', ad: 'Örnek palet rafı', yer: 'SALON1 · 6 bölme × 4 kat', depo: 'Örnek hammadde deposu', bolmeKatKisa: '6×4' },
   malzeme: { qr: ozetOrnegi('MLZ:1001', { SK: 'ORN-0001' }), ad: 'Örnek çelik mil Ø20', kod: 'ORN-0001', kart: 'Kart 1001' },
   lot: {
     qr: ozetOrnegi('LOT:LT-000123', { TPN: 'ORN-P-01', DKM: 'ORN-D-01', SRT: 'ORN-S-01', MK: 'MK-000045', GT: '261018' }), lotNo: 'LT-000123', malzeme: 'Örnek çelik mil Ø20 · ORN-0001', kart: 'Kart 1001 · Hammadde',

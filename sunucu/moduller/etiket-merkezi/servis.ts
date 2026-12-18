@@ -10,7 +10,7 @@ import {
 } from '#paylasilan/sozlesme/etiket-merkezi.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
-import { gozler, raflar } from '../atolye/disari.ts';
+import { bolumAdlari, gozler, raflar } from '../atolye/disari.ts';
 import { malzemeOzellikleri, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { siparisSatirlari } from '../satin-alma/disari.ts';
 import { istasyonAdlari } from '../istasyonlar/disari.ts';
@@ -324,7 +324,8 @@ async function kullanimdakiRaflar(db: Db, istenen: ReadonlySet<number> | null) {
     const o = olcu.get(g.rafId) ?? { salonKodu: g.salonKodu, bolme: 0, kat: 0 };
     olcu.set(g.rafId, { salonKodu: o.salonKodu, bolme: Math.max(o.bolme, g.bolme), kat: Math.max(o.kat, g.kat) });
   }
-  return secili.map((r) => ({ ...r, olcu: olcu.get(r.id) ?? null }));
+  const depolar = secili.length === 0 ? new Map<number, string>() : await bolumAdlari(db);
+  return secili.map((r) => ({ ...r, olcu: olcu.get(r.id) ?? null, depo: depolar.get(r.salonId) ?? null }));
 }
 
 export async function rafSecenekleri(db: Db): Promise<RaflarCevabi> {
@@ -336,7 +337,7 @@ async function rafKayitlari(db: Db, idler: readonly number[]): Promise<Map<numbe
   const secili = await kullanimdakiRaflar(db, new Set(idler));
   return new Map(secili.map((r) => {
     const o = r.olcu;
-    return [r.id, { id: r.id, baslik: r.kod, degerler: rafDegerleri({ kod: r.kod, ad: r.ad, salonKodu: o?.salonKodu ?? null, bolmeSayisi: o?.bolme ?? 0, katSayisi: o?.kat ?? 0 }, new Date()) }];
+    return [r.id, { id: r.id, baslik: r.kod, degerler: rafDegerleri({ kod: r.kod, ad: r.ad, depo: r.depo, salonKodu: o?.salonKodu ?? null, bolmeSayisi: o?.bolme ?? 0, katSayisi: o?.kat ?? 0 }, new Date()) }];
   }));
 }
 

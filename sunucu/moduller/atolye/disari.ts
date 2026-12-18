@@ -79,6 +79,11 @@ export const rafKodlamasiDegistir = (db: Db, kodlama: RafKodlamasi, beklenen: Ra
 export const harfOlmayanRafKodlari = (db: Db): Promise<string[]> => servis.harfOlmayanRafKodlari(db);
 export const rafYenidenNumarala = (db: Db, rafId: number) => servis.rafYenidenNumarala(db, rafId);
 
+// 4602: raf etiketi rafın deposunu (bölüm adı) basar.
+export async function bolumAdlari(db: Db): Promise<Map<number, string>> {
+  return new Map((await sorgular.salonlariListele(db)).map((s) => [s.id, s.ad]));
+}
+
 export async function raflar(db: Db): Promise<Raf[]> {
   return (await sorgular.raflar(db, null)).map(({ id, salonId, kod, ad, tur, aktif }) => ({ id, salonId, kod, ad, tur, aktif }));
 }

@@ -59,6 +59,8 @@ const kosul = z.string().optional();
 const metinOgesi = z.object({
   tur: z.literal('metin'), x: mm, y: mm, genislik: mm, yukseklik: mm,
   yaziMm: z.number().positive(), kalin: z.boolean(), alan: z.string(), ters: z.boolean().optional(), mono: z.boolean().optional(), kosul,
+  // Yazı kutunun ortasına basılır (4602: raf numarası); yoksa sola yaslıdır.
+  ortala: z.boolean().optional(),
 });
 // Kod simgesi varsayılan DataMatrix'tir; QR yalnız açıkça istenirse (yazıcı denemesi) çizilir.
 export const KOD_SIMGELERI = ['dm', 'qr'] as const;
