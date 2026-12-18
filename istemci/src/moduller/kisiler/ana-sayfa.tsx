@@ -5,6 +5,8 @@ import type { AnaSayfaKarti } from '../../ortak/rota/ana-sayfa.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 
+export { anaSayfaKaynaklari } from './pano-kaynaklari.tsx';
+
 // Sayıyı sunucu sayar (pasif kişi sayılmaz); kişi listesi taşınmaz. Anahtar kişi anahtarının altındadır: kişi yazılınca birlikte yenilenir.
 function EksikBilgiliPersonel() {
   const o = useQuery({ queryKey: anahtarlar.eksikBilgi, queryFn: () => api.get<EksikBilgiOzetiCevabi>('/kisiler/eksik-bilgi-ozeti') });
