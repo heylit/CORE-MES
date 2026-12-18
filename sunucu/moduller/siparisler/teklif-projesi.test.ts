@@ -197,6 +197,16 @@ describe('siparisler teklif projesi (gerçek PostgreSQL, gerçek giriş)', () =>
         await sahip().sorgu(`INSERT INTO satin_alma_siparis_grubu (id, no, firma_id, para_birimi, durum, olusturan_kisi_id, logo_gonderim_durumu, proje_id)
                              VALUES ($1, $2, $3, 'TRY', 'acik', $4, 'bekliyor', $5)`, [randomUUID(), `SG-D${randomUUID().slice(0, 6)}`, baska.id, await kisiId(), p]);
       }],
+      ['ortak dosya', async (p) => {
+        const k = await sahip().tek<{ id: number }>(
+          "INSERT INTO ortak_dosyalar_klasor (ad, ad_anahtari, ozel_yetki, olusturan_kisi_id) VALUES ($1, $1, true, $2) RETURNING id", [`deneme-${randomUUID().slice(0, 8)}`, await kisiId()],
+        );
+        await sahip().sorgu("INSERT INTO ortak_dosyalar_dosya (klasor_id, ad, ad_anahtari, proje_id) VALUES ($1, 'deneme.pdf', 'deneme.pdf', $2)", [k!.id, p]);
+      }],
+      ['toplantı', async (p) => {
+        await sahip().sorgu(`INSERT INTO toplantilar_toplanti (baslik, tur, baslangic, bitis, proje_id, duzenleyen_kisi_id)
+                             VALUES ('Deneme toplantı', 'proje', now(), now() + interval '1 hour', $1, $2)`, [p, await kisiId()]);
+      }],
       ['başka teklifin yalnız kalemi', async (p) => { await teklifAc({ satirlar: [{ malzemeNo: null, tanim: 'Deneme kalem bağı', miktar: '1', projeId: p }] }); }],
     ];
     for (const [ad, bagla] of baglar) {
