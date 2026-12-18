@@ -297,6 +297,21 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
     assert.deepEqual((await vt().sorgu<{ adim: number }>('SELECT is_emri_id AS adim FROM uretim_sayimi WHERE emir_id = $1', [son.emirId])).map((x) => x.adim), [son.adimlar[0]]);
   });
 
+  // Risk D2b notu 1: tabanlar ayrı çağrılarda yazılırsa bağsız ara adım, sonraki SmartES adımının tabanı gelene kadar beklenir ve tabanı bir kez
+  // yazılır; aynı tabanın yeniden verilmesi türetilmiş sayımı yinelemez.
+  test('4607: bağsız ara adımın türetilmiş tabanı ayrı çağrılarda bir kez yazılır', async () => {
+    const taban = (isEmriId: number, adet: number, yaz = true) => ({ isEmriId, taban: adet, yaz, bitmis: false, baslama: ACILIS, bitis: ACILIS });
+    const k = await kur(['ORNOP10', 'ORNOP20', 'ORNOP30'], { bagsiz: 1 });
+    const adetler = async () => (await vt().sorgu<{ adim: number; adet: number }>('SELECT is_emri_id AS adim, adet FROM uretim_sayimi WHERE emir_id = $1 ORDER BY id', [k.emirId]))
+      .map((x) => [k.adimlar.indexOf(x.adim), x.adet]);
+    await vt().tx((db) => smartesTabaniYaz(db, yoneticiId, k.emirId, [taban(k.adimlar[0]!, 10)]));
+    assert.deepEqual(await adetler(), [[0, 10]], 'sonraki SmartES adımının tabanı yokken ara adım beklenir');
+    await vt().tx((db) => smartesTabaniYaz(db, yoneticiId, k.emirId, [taban(k.adimlar[0]!, 10, false), taban(k.adimlar[2]!, 6)]));
+    assert.deepEqual(await adetler(), [[0, 10], [1, 6], [2, 6]]);
+    await vt().tx((db) => smartesTabaniYaz(db, yoneticiId, k.emirId, [taban(k.adimlar[2]!, 6)]));
+    assert.equal((await adetler()).filter(([i]) => i === 1).length, 1, 'türetilmiş taban yinelenmez');
+  });
+
   // 4607 a: son adım SmartES'te değilse stok girişi ve emrin kapanışı CORE'un son adım sayımından gelir; SmartES'in ara adım kaydı stoğa
   // girmez, aynı okuma ikinci kez yazmaz (tek giriş).
   test('4607: son adım CORE adımıysa SmartES ara adımı stoğa girmez; CORE son adım sayımı bir kez girer ve emri kapatır', async () => {

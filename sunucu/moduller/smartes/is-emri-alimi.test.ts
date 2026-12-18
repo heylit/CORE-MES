@@ -705,6 +705,22 @@ describe('SmartES iş emri alımı (4531 D3, gerçek PostgreSQL)', () => {
     assert.deepEqual(await yazilan([a10, b10, a20]), [10, 6, 2]);
   });
 
+  // 4607 a (Risk D2b notu 2): yalnız freze satırı gelen grupta torna adımları CORE'da sayılır. İlk torna adımının tabanı freze adımından
+  // türer; son adım CORE adımı olduğundan tabanı yazılmaz ama freze adımını açılıştan önce geçmiş parça devir olarak stoğa girer (CORE
+  // son adımı bu parçayı tüketir). İkinci tur ne sayımı ne devri yineler.
+  test('4607: son adım CORE adımıysa öncülünü açılıştan önce geçmiş parça bir kez devir olarak girer; türetilmiş taban yinelenmez', async () => {
+    const b10 = await aynaya({ takip: 'ORN-T4607', stok: 'ORN-SK-1', op: 'ORNFB10', adet: 20 });
+    await tabanVer(b10, 6);
+    assert.equal(await acilanSayisi(), 1);
+    const adimlar = await emirAdimlari('ORN-T4607');
+    assert.equal(adimlar.length, 3);
+    assert.deepEqual((await tabanSayimlari('ORN-T4607')).map((x) => [x.adim, x.adet]), [[adimlar[0]!.id, 6], [adimlar[1]!.id, 6]]);
+    assert.deepEqual((await devirler('ORN-T4607')).map((x) => [x.miktar, x.malzeme]), [[6, hammadde]]);
+    await alimTuru(o().vt, ortami());
+    assert.equal((await tabanSayimlari('ORN-T4607')).length, 2);
+    assert.equal((await devirler('ORN-T4607')).length, 1);
+  });
+
   test('4531 D3c2: taban 0 sayım ve devir yazmaz; öncül tabanı küçükse devir yok; D3c2\'den önce açılmış emrin tabanı sonraki turda bir kez tamamlanır', async () => {
     const a10 = await aynaya({ takip: 'ORN-T21', stok: 'ORN-SK-1', op: 'TRX10', adet: 20 });
     const b10 = await aynaya({ takip: 'ORN-T21', stok: 'ORN-SK-1', op: 'ORNFB10', adet: 20 });

@@ -112,9 +112,11 @@ export async function smartesKilitliMi(db: Db, id: number, isEmriId: number | nu
   ))?.kilitli === true;
 }
 
-// 4607 a: emrin SmartES satırına bağlı olmayan adımları (CORE'da sayılır).
-export async function bagsizAdimlar(db: Db, emirId: number): Promise<Set<number>> {
-  return new Set((await db.sorgu<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND smartes_id IS NULL', [emirId])).map((r) => r.id));
+// 4607 a: emrin SmartES satırına bağlı olmayan adımları (CORE'da sayılır); değer adıma geçmiş sayım (taban) yazılmış mı.
+export async function bagsizAdimlar(db: Db, emirId: number): Promise<Map<number, boolean>> {
+  return new Map((await db.sorgu<{ id: number; gecmis: boolean }>(
+    `SELECT a.id, EXISTS (SELECT 1 FROM uretim_sayimi s WHERE s.is_emri_id = a.id AND s.kaynak = 'gecmis') AS gecmis
+       FROM uretim_emirleri_is_emri a WHERE a.uretim_emri_id = $1 AND a.smartes_id IS NULL`, [emirId])).map((r) => [r.id, r.gecmis]));
 }
 
 // 4531 D3: SmartES satırının CORE adımı (bir satır tek adıma, UNIQUE); bağ yalnız boş adıma, yalnız senkron işaretiyle (tetikleyici).
