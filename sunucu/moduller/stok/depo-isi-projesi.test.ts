@@ -21,16 +21,6 @@ describe('4615: depo işlerinde ve yapılanlarda proje (gerçek PostgreSQL)', ()
   const cerezler = new Map<string, string>();
   let kisi = 0, ist = 0, tip = 0, firma = 0, talepSira = 0;
   const o = (): TestVeritabani => { if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ayarları).'); return ortam; };
-  const iste = async (kim: string | null): Promise<{ durum: number; govde: unknown }> => {
-    const c = await app.inject({ method: 'GET', url: '/api/stok/acik-siparis-satirlari', headers: kim === null ? {} : { cookie: cerezler.get(kim) ?? '' } });
-    return { durum: c.statusCode, govde: c.json() as unknown };
-  };
-  const satirlar = async (): Promise<AcikSiparisSatiri[]> => {
-    const c = await iste('depo');
-    assert.equal(c.durum, 200, JSON.stringify(c.govde));
-    return acikSiparisSatirlariCevabi.parse(c.govde).satirlar;
-  };
-
   async function emir(projeId: number | null): Promise<number> {
     return (await o().sahip.tek<{ id: number }>(
       "INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id, proje_id) VALUES ('ASA-P', 'Deneme', 5, $1, $2, $3) RETURNING id", [ist, kisi, projeId]))!.id;
