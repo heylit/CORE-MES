@@ -32,28 +32,34 @@ function kur() {
 const bolumler = (form: HTMLElement) => [...form.querySelectorAll('section.tc-fbolum')].map((b) => b.querySelector('h3')!.textContent);
 
 describe('4094 mal kabul formu ortak düzende', () => {
-  it('4579: bölümler sade (numarasız); Sipariş yalnız satın alma teslimindedir, öbür türde Kalemler 2 olur; zorunlu notu kart başlığında', async () => {
+  it('4601: bölümler İrsaliye ve Kalemler; satın almada Kalemler arama kutusuyla başlar, kalem yoktur, Kabul et pasiftir; zorunlu notu kart başlığında', async () => {
     kur();
     ac('/stok/mal-kabul');
     const tur = await screen.findByLabelText('Tür');
     const form = tur.closest('form')!;
-    expect(bolumler(form)).toEqual(['İrsaliye', 'Sipariş satırı seç', 'Kalemler']);
+    expect(bolumler(form)).toEqual(['İrsaliye', 'Kalemler']);
     const belge = within(form).getByRole('region', { name: 'İrsaliye' });
     expect(within(belge).getByLabelText('İrsaliye no')).toBeTruthy();
     expect(within(belge).getByLabelText('İrsaliye tarihi')).toBeTruthy();
-    expect(within(form).getByRole('region', { name: 'Sipariş satırı seç' }).querySelector('input')).toBeTruthy();
+    const kalemler = within(form).getByRole('region', { name: 'Kalemler' });
+    expect(within(kalemler).getByLabelText('Sipariş ya da malzeme ara')).toBeTruthy();
+    expect(kalemler.querySelectorAll('legend')).toHaveLength(0);
+    expect(within(kalemler).queryByRole('button', { name: 'Kalem ekle' })).toBeNull();
+    expect((within(form).getByRole('button', { name: 'Kabul et' }) as HTMLButtonElement).disabled).toBe(true);
     const kart = form.closest('.tc-kart')!;
     expect(kart.querySelector('.tc-fzorunlu-not')).toBeTruthy();
     expect(form.querySelector('.tc-fzorunlu-not')).toBeNull();
     fireEvent.change(tur, { target: { value: 'diger' } });
-    expect(bolumler(form)).toEqual(['İrsaliye', 'Kalemler']);
+    expect(within(kalemler).queryByLabelText('Sipariş ya da malzeme ara')).toBeNull();
+    await waitFor(() => expect([...kalemler.querySelectorAll('legend')].map((l) => l.textContent)).toEqual(['Kalem 1']));
   });
 
-  it('kalemler "Kalem N" başlıklı; Kalem ekle ikinciyi açar, kaldırma düğmesi kalemi adıyla anar', async () => {
+  it('siparişsiz türde kalemler "Kalem N" başlıklı; Kalem ekle ikinciyi açar, kaldırma düğmesi kalemi adıyla anar', async () => {
     kur();
     ac('/stok/mal-kabul');
+    fireEvent.change(await screen.findByLabelText('Tür'), { target: { value: 'diger' } });
     const kalemler = await screen.findByRole('region', { name: 'Kalemler' });
-    expect([...kalemler.querySelectorAll('legend')].map((l) => l.textContent)).toEqual(['Kalem 1']);
+    await waitFor(() => expect([...kalemler.querySelectorAll('legend')].map((l) => l.textContent)).toEqual(['Kalem 1']));
     fireEvent.click(within(kalemler).getByRole('button', { name: 'Kalem ekle' }));
     expect([...kalemler.querySelectorAll('legend')].map((l) => l.textContent)).toEqual(['Kalem 1', 'Kalem 2']);
     fireEvent.click(within(kalemler).getByRole('button', { name: 'Kalem 1: kaldır' }));
@@ -63,8 +69,9 @@ describe('4094 mal kabul formu ortak düzende', () => {
   it('sertifika dosyası tarayıcı kutusu değil: etiketli Türkçe "Dosya seç" düğmesi, dosya girdisi gizli', async () => {
     kur();
     ac('/stok/mal-kabul');
+    fireEvent.change(await screen.findByLabelText('Tür'), { target: { value: 'diger' } });
     const kalemler = await screen.findByRole('region', { name: 'Kalemler' });
-    const girdi = within(kalemler).getByLabelText<HTMLInputElement>('Sertifika dosyası');
+    const girdi = await within(kalemler).findByLabelText<HTMLInputElement>('Sertifika dosyası');
     expect(girdi.type).toBe('file');
     expect(girdi.hidden).toBe(true);
     const alan = girdi.closest('.tc-alan') as HTMLElement;
@@ -74,8 +81,9 @@ describe('4094 mal kabul formu ortak düzende', () => {
   it('Dosya seç gizli girdiyi açar; seçilen dosya yüklenir, düğme "Değiştir" olur; yükleme hatası alanın altında', async () => {
     kur();
     ac('/stok/mal-kabul');
+    fireEvent.change(await screen.findByLabelText('Tür'), { target: { value: 'diger' } });
     const kalemler = await screen.findByRole('region', { name: 'Kalemler' });
-    const girdi = within(kalemler).getByLabelText<HTMLInputElement>('Sertifika dosyası');
+    const girdi = await within(kalemler).findByLabelText<HTMLInputElement>('Sertifika dosyası');
     const alan = girdi.closest('.tc-alan') as HTMLElement;
     const tik = vi.spyOn(girdi, 'click').mockImplementation(() => undefined);
     fireEvent.click(within(alan).getByRole('button', { name: 'Dosya seç' }));

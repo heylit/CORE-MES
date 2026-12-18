@@ -62,8 +62,8 @@ function kur() {
 async function sec(ad: string) {
   const t = await screen.findByRole('table', { name: 'Açık sipariş satırları' });
   await waitFor(() => expect(within(t).getByText(ad)).toBeTruthy());
-  fireEvent.click(within(within(t).getByText(ad).closest('tr')!).getByRole('button', { name: 'Seç' }));
-  return (await screen.findByText(/Sipariş satırı:/)).closest('fieldset')!;
+  fireEvent.click(within(within(t).getByText(ad).closest('tr')!).getByRole('button', { name: 'Ekle' }));
+  return await screen.findByRole('group', { name: 'Kalem 1' });
 }
 
 describe('mal kabul ekranında adet ve kg (3332)', () => {

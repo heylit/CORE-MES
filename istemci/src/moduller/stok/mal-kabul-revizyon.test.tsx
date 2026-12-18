@@ -57,18 +57,18 @@ describe('mal kabulde sipariş revizyonu, fason rozeti ve malzeme resmi (2872, 2
     expect(within(satiri(t, 'Deneme kalibrasyon')).getByText('Hizmet')).toBeTruthy();
   });
 
-  it('eski revizyonlu sipariş seçilince satırda revizyon, uyarı ve kartın resmi görünür; bağ kaldırılınca uyarı gider', async () => {
+  it('eski revizyonlu sipariş seçilince satırda revizyon, uyarı ve kartın resmi görünür; kalem kaldırılınca uyarı gider', async () => {
     const istekler = kur();
     ac('/stok/mal-kabul');
     const t = await tablo();
-    fireEvent.click(within(satiri(t, 'Deneme braket')).getByRole('button', { name: 'Seç' }));
-    const alan = (await screen.findByText(/Sipariş satırı:/)).closest('fieldset')!;
-    expect(within(alan).getByText(/Sipariş satırı:/).textContent).toContain('Rev A');
+    fireEvent.click(within(satiri(t, 'Deneme braket')).getByRole('button', { name: 'Ekle' }));
+    const alan = await screen.findByRole('group', { name: 'Kalem 1' });
+    expect(alan.querySelector('[data-siparis-satiri]')?.textContent).toContain('Rev A');
     expect(within(alan).getByRole('alert').textContent).toMatch(/Sipariş A revizyonuyla verildi; yürürlükteki revizyon B/);
     const resim = await within(alan).findByRole('img', { name: 'Deneme braket' });
     expect(resim.getAttribute('src')).toBe('/api/cizimler/kucuk-resim/9/0');
     expect(istekler.some((i) => i.yol === '/cizimler/kucuk-resimler?hedefModul=malzemeler&idler=41')).toBe(true);
-    fireEvent.click(within(alan).getByRole('button', { name: 'Bağı kaldır' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Kalem 1: kaldır' }));
     await waitFor(() => expect(screen.queryByText(/revizyonuyla verildi/)).toBeNull());
   });
 
@@ -76,9 +76,9 @@ describe('mal kabulde sipariş revizyonu, fason rozeti ve malzeme resmi (2872, 2
     kur();
     ac('/stok/mal-kabul');
     const t = await tablo();
-    fireEvent.click(within(satiri(t, 'Deneme flanş')).getByRole('button', { name: 'Seç' }));
-    const alan = (await screen.findByText(/Sipariş satırı:/)).closest('fieldset')!;
-    expect(within(alan).getByText(/Sipariş satırı:/).textContent).toContain('Rev C');
+    fireEvent.click(within(satiri(t, 'Deneme flanş')).getByRole('button', { name: 'Ekle' }));
+    const alan = await screen.findByRole('group', { name: 'Kalem 1' });
+    expect(alan.querySelector('[data-siparis-satiri]')?.textContent).toContain('Rev C');
     await waitFor(() => expect(within(alan).queryByRole('alert')).toBeNull());
     expect(within(alan).queryByRole('img')).toBeNull();
   });
@@ -90,8 +90,8 @@ describe('mal kabulde sipariş revizyonu, fason rozeti ve malzeme resmi (2872, 2
     const t = await tablo();
     expect(within(satiri(t, 'Deneme kaplama')).getByText('YM-DNM-42 · Deneme flanş')).toBeTruthy();
     expect(within(satiri(t, 'Deneme kalibrasyon')).queryByText(/YM-DNM/)).toBeNull();
-    fireEvent.click(within(satiri(t, 'Deneme kaplama')).getByRole('button', { name: 'Seç' }));
-    const alan = (await screen.findByText(/Sipariş satırı:/)).closest('fieldset')!;
+    fireEvent.click(within(satiri(t, 'Deneme kaplama')).getByRole('button', { name: 'Ekle' }));
+    const alan = await screen.findByRole('group', { name: 'Kalem 1' });
     const blok = alan.querySelector('.tc-stok-islenen')!;
     expect(blok.textContent).toBe('İşlenen malzemeYM-DNM-42 · Deneme flanşRev BKalan 4 adetEmir UE-DNM-1');
     expect(within(alan).queryByRole('alert')).toBeNull();
