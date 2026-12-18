@@ -291,6 +291,13 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
     assert.deepEqual(r.devirsiz, []);
     const yazilan = await vt().sorgu<{ adim: number; adet: number }>('SELECT is_emri_id AS adim, adet FROM uretim_sayimi WHERE emir_id = $1 ORDER BY id', [k.emirId]);
     assert.deepEqual(yazilan.map((x) => [x.adim, x.adet]), [[k.adimlar[0], 10], [k.adimlar[1], 6], [k.adimlar[2], 6]]);
+    // Türetilmiş taban adımı bitirmez (açılıştan sonra da parça gelir); taban sonraki SmartES adımlarının en büyüğüdür (ilki değil).
+    const bitmis = await kur(['ORNOP10', 'ORNOP20', 'ORNOP30', 'ORNOP40'], { bagsiz: 1 });
+    await vt().tx((db) => smartesTabaniYaz(db, yoneticiId, bitmis.emirId,
+      [{ ...taban(bitmis.adimlar[0]!, 10), bitmis: true }, { ...taban(bitmis.adimlar[2]!, 4), bitmis: true }, taban(bitmis.adimlar[3]!, 7)]));
+    assert.deepEqual((await vt().sorgu<{ adet: number }>('SELECT adet FROM uretim_sayimi WHERE is_emri_id = $1', [bitmis.adimlar[1]])).map((x) => x.adet), [7], 'en büyük sonraki taban');
+    assert.deepEqual((await vt().sorgu<{ d: string }>('SELECT durum AS d FROM uretim_emirleri_is_emri WHERE id = ANY($1) ORDER BY sira', [bitmis.adimlar])).map((x) => x.d),
+      ['tamam', 'bekliyor', 'tamam', 'bekliyor'], 'türetilmiş adım bitmez');
     const son = await kur(['ORNOP10', 'ORNOP20'], { bagsiz: 1 });
     const r2 = await vt().tx((db) => smartesTabaniYaz(db, yoneticiId, son.emirId, [taban(son.adimlar[0]!, 4)]));
     assert.deepEqual(r2.devirsiz, []);

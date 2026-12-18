@@ -53,8 +53,8 @@ export async function smartesTabaniYaz(db: Db, kisiId: number, emirId: number, t
       }
       const sonrakiler = sonra.flatMap((x) => { const t = tabanlar.find((y) => y.isEmriId === x.id); return t === undefined ? [] : [t]; });
       if (sonrakiler.length === 0) continue;
-      const enBuyuk = sonrakiler.reduce((m, t) => (t.taban > m.taban ? t : m));
-      taban.set(a.id, { isEmriId: a.id, taban: enBuyuk.taban, yaz: !gecmisVar && sonrakiler.some((t) => t.yaz), bitmis: false, baslama: enBuyuk.baslama, bitis: enBuyuk.bitis });
+      const enBuyuk = Math.max(...sonrakiler.map((t) => t.taban));
+      taban.set(a.id, { isEmriId: a.id, taban: enBuyuk, yaz: !gecmisVar && sonrakiler.some((t) => t.yaz), bitmis: false, baslama: '', bitis: '' });
     }
     const sonId = adimlar.at(-1)?.id;
     const devirsiz: number[] = [];

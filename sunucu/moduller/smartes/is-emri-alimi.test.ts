@@ -10,9 +10,10 @@ import type { AdimGirdisi, KomutCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { smartesBaglari } from '../../kablolama/smartes.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
-import { yoneticiOlustur } from '../kisiler/disari.ts';
+import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
 import { smartesHareketi, smartesSayimi } from '../uretim-emirleri/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { smartesEmriAc } from '../rota/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
 import { sahteSmartesAc } from './sahte-smartes.ts';
@@ -719,6 +720,13 @@ describe('SmartES iş emri alımı (4531 D3, gerçek PostgreSQL)', () => {
     await alimTuru(o().vt, ortami());
     assert.equal((await tabanSayimlari('ORN-T4607')).length, 2);
     assert.equal((await devirler('ORN-T4607')).length, 1);
+  });
+
+  test('4607: rotada olmayan opNo ile SmartES emri açılmaz (karar ile açılış arasında rota değişirse)', async () => {
+    const kullanici = (await kullaniciYukle(o().vt, yoneticiId))!;
+    await assert.rejects(o().vt.tx((db) => smartesEmriAc(db, kullanici, { malzemeId: kart, adet: 5, teslim: null, smartesNo: 'ORN-T4607R', adimlar: [{ opNo: 999, smartesId: 1 }] })),
+      /rota adımı bulunamadı/);
+    assert.equal(await emirSayisi('ORN-T4607R'), 0);
   });
 
   test('4531 D3c2: taban 0 sayım ve devir yazmaz; öncül tabanı küçükse devir yok; D3c2\'den önce açılmış emrin tabanı sonraki turda bir kez tamamlanır', async () => {

@@ -246,6 +246,9 @@ describe('uretim-emirleri SmartES kaynağı kilidi (4531 D3a, gerçek PostgreSQL
     const baslamis = await karmaEmri(true);
     await vt().sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = now() WHERE id = $1", [baslamis.core]);
     assert.equal(await bagla(baslamis.core), false, 'başlamış');
+    const kayitli = await karmaEmri(true);
+    await vt().sorgu("INSERT INTO uretim_kaydi (emir_id, kisi_id, istasyon_id, olay, is_emri_id) VALUES ($1, $2, $3, 'baslat', $4)", [kayitli.id, kisi, ist, kayitli.core]);
+    assert.equal(await bagla(kayitli.core), false, 'yalnız üretim kaydı almış (durum bekliyor)');
     const temiz = await karmaEmri(true);
     assert.equal(await bagla(temiz.core), true, 'dokunulmamış');
   });
