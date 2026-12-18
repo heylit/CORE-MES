@@ -29,8 +29,8 @@ import { eslesmeKaldirilabilir, eslesmeyiKaldir, eslesmisYazici, usbDestekli, us
 import './etiket-merkezi.css';
 
 // Basılı etiketin sağ üst karosundaki piktogram; tür kartında ilk bakışta tanınır.
-// Raf etiketinin 'serit' tabanı büyük kodlu (72 mm) düzendir; adı 'Şerit' kalırsa 'Kod şeridi' ile karışır.
-const yerlesimAdi = (y: keyof typeof YERLESIM_ADLARI, tur: string) => (tur === 'raf' && y === 'serit' ? 'Büyük kod (72 mm)' : YERLESIM_ADLARI[y]);
+// Raf etiketinin 'serit' tabanı büyük raf no ve QR düzenidir (4602); adı 'Şerit' kalırsa 'Kod şeridi' ile karışır.
+const yerlesimAdi = (y: keyof typeof YERLESIM_ADLARI, tur: string) => (tur === 'raf' && y === 'serit' ? 'Raf no + büyük kod' : YERLESIM_ADLARI[y]);
 
 export const KAYIT_SIMGESI: Record<KayitTuru, PiktogramAdi> = {
   konum: 'konum', raf: 'raf', lot: 'lot', istasyon: 'tezgah', 'refakat-partisi': 'refakat', malzeme: 'malzeme', 'mal-kabul': 'lot',

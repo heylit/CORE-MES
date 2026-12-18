@@ -1314,7 +1314,7 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     assert.deepEqual({ y: o.yerlesim, t: o.taban, v: o.varsayilan }, { y: 'buyuk', t: 'konum-100x50', v: true });
     assert.deepEqual(await varsayilan('konum'), ['konum-100x50-buyuk']);
     const tum = async () => ((await al(yonetici, '/etiket-merkezi/sablonlar')).json() as SablonlarCevabi).sablonlar.filter((s) => s.tur === 'konum' && s.varsayilan).map((s) => s.anahtar).sort();
-    assert.deepEqual(await tum(), ['konum-100x50-buyuk', 'konum-50x25'], 'başka boyun varsayılanı etkilenmez');
+    assert.deepEqual(await tum(), ['konum-100x100', 'konum-100x50-buyuk', 'konum-50x25'], 'başka boyun varsayılanı etkilenmez');
     await yaz(sablonYazan, '/etiket-merkezi/sablonlar/konum-100x50/varsayilan', {});
     assert.deepEqual(await varsayilan('konum'), ['konum-100x50'], 'son satır geçerli: şeride dönüş de satırdır');
 

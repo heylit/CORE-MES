@@ -2,14 +2,17 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { KOD_KENAR_MODUL, type Sablon } from '#paylasilan/sozlesme/etiket-merkezi.ts';
 import { seritEni, seritKodKenari } from './kod-yaz.ts';
-import { kodModulu, kodHazirla, sablonHatalari, yerlesim } from './kurallar.ts';
+import { BUYUK_KODLU_TABANLAR, kodModulu, kodHazirla, sablonHatalari, yerlesim } from './kurallar.ts';
 import { HAZIR_SABLONLAR, ORNEK_DEGERLER } from './sablonlar.ts';
 import { pplb, zpl } from './yazici-dili.ts';
-import { ana, baslik, satir, seritSablonu, yanSatir } from './serit.ts';
+import { ana, baslik, KARE_BANT, satir, seritSablonu, yanSatir } from './serit.ts';
 
 // Kart 3562 (A, kod şeridi): şerit düzeninin kuralları.
 // Raf 100x100'ün tabanı büyük kodlu düzendir (kullanıcı kararı); şerit düzeni 'kod-seridi' yerleşimi olarak yanında sunulur.
-const seritler = HAZIR_SABLONLAR.filter((s) => s.yerlesim === 'kod-seridi' || (s.yerlesim === 'serit' && s.anahtar !== 'raf-100x100'));
+// 4602: 100x100 tabanlar kare düzenidir (üst bant + gövde), kuralları aşağıda ayrı.
+const kare = (s: Sablon) => s.yerlesim === 'serit' && s.genislik === 100 && s.yukseklik === 100;
+const seritler = HAZIR_SABLONLAR.filter((s) => s.yerlesim === 'kod-seridi' || (s.yerlesim === 'serit' && !kare(s)));
+const kareler = HAZIR_SABLONLAR.filter((s) => kare(s) && !BUYUK_KODLU_TABANLAR.has(s.anahtar));
 const metinler = (s: Sablon) => yerlesim(s, ORNEK_DEGERLER[s.tur], false).flatMap((o) => (o.tur === 'metin' ? [o] : []));
 const TERS_BASLIKLAR: Record<string, string> = { 'kalite-durum-100x50': 'KALİTE · LOT', 'hatali-parca-100x50': 'HATALI PARÇA' };
 
@@ -108,11 +111,47 @@ describe('şerit: ters başlık ve düşen satır', () => {
   });
 });
 
+describe('4602: 100x100 kare düzeni', () => {
+  test('her türün ilk (varsayılan) şablonu 100x100; refakat kartı 100x150 ve yazıcı denemesi kalır', () => {
+    const turler = [...new Set(HAZIR_SABLONLAR.map((s) => s.tur))];
+    for (const t of turler) {
+      const ilk = HAZIR_SABLONLAR.find((s) => s.tur === t)!;
+      if (t === 'refakat' || t === 'deneme') assert.notEqual(ilk.yukseklik, 100, t);
+      else assert.deepEqual([ilk.genislik, ilk.yukseklik], [100, 100], t);
+    }
+  });
+
+  test('üst bantta kod, tür adı ve basım; kod küçültülmez (modül en az 0,5 mm); gövde örnek değerle kesilmez ve satır düşmez', () => {
+    assert.equal(kareler.length, 5);
+    for (const s of kareler) {
+      const o = yerlesim(s, ORNEK_DEGERLER[s.tur], false);
+      const k = o.find((x) => x.tur === 'kod' && x.veri.startsWith('CM1'));
+      assert.ok(k?.tur === 'kod' && k.y + k.boyut <= KARE_BANT, s.anahtar);
+      assert.ok(kodModulu(k) >= 0.5 - 1e-9, `${s.anahtar} ${kodModulu(k)}`);
+      assert.equal(s.uyari, undefined, s.anahtar);
+      assert.deepEqual(o.flatMap((x) => (x.tur === 'metin' ? x.satirlar.filter((m) => m.endsWith('...')) : [])), [], s.anahtar);
+      assert.ok(o.every((x) => x.x >= 0 && x.y >= 0 && x.x + (x.tur === 'kod' || x.tur === 'simge' ? x.boyut : x.genislik) <= s.genislik + 0.01), s.anahtar);
+      assert.deepEqual(sablonHatalari(s), [], s.anahtar);
+    }
+  });
+
+  test('yer, malzeme ve teslim yeri karesinde kod uzaktan okunur boyda (en az 50 mm) ve yatayda ortada', () => {
+    for (const a of ['konum-100x100', 'malzeme-100x100', 'istasyon-100x100']) {
+      const s = HAZIR_SABLONLAR.find((x) => x.anahtar === a)!;
+      const k = yerlesim(s, ORNEK_DEGERLER[s.tur], false).find((x) => x.tur === 'kod');
+      assert.ok(k?.tur === 'kod' && k.boyut >= 50 && Math.abs(k.x + k.boyut / 2 - 50) < 1.5, `${a} ${k?.tur === 'kod' && k.boyut}`);
+      const no = yerlesim(s, ORNEK_DEGERLER[s.tur], false).find((x) => x.tur === 'metin' && x.satirlar.join(' ') === ORNEK_DEGERLER[s.tur]['kod']);
+      assert.ok(no?.tur === 'metin' && Math.abs(no.x + no.genislik / 2 - 50) < 0.01, `${a} kod yazısı ortada`);
+    }
+  });
+});
+
 describe('Raf 100x100: büyük kod kalır, kod şeridi seçilebilir', () => {
-  test('tabanı 72 mm kodlu bugünkü düzendir ve varsayılandır; kod şeridi aynı tabanın "kod-seridi" yerleşimidir', () => {
+  test('tabanı 60 mm QR\'lı büyük raf no düzenidir ve varsayılandır; kod şeridi aynı tabanın "kod-seridi" yerleşimidir', () => {
     const taban = HAZIR_SABLONLAR.find((s) => s.anahtar === 'raf-100x100')!;
     assert.equal(taban.yerlesim, 'serit');
-    assert.equal(taban.ogeler.find((o) => o.tur === 'kod')?.tur === 'kod' && (taban.ogeler.find((o) => o.tur === 'kod') as { boyut: number }).boyut, 72);
+    const kod = taban.ogeler.find((o) => o.tur === 'kod');
+    assert.ok(kod?.tur === 'kod' && kod.boyut === 60 && kod.simge === 'qr');
     const seridi = HAZIR_SABLONLAR.find((s) => s.anahtar === 'raf-100x100-kod-seridi')!;
     assert.deepEqual([seridi.yerlesim, seridi.taban, seridi.tur], ['kod-seridi', 'raf-100x100', 'raf']);
     assert.equal(HAZIR_SABLONLAR.find((s) => s.tur === 'raf')?.anahtar, 'raf-100x100');
