@@ -665,6 +665,10 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     assert.ok(ilk.includes('SERBEST'), ilk.join(' | '));
     assert.ok(ilk.includes('Gerekmez'), `GKK'ya girmeyen mal kabulde GKK satırı "Gerekmez": ${ilk.join(' | ')}`);
     assert.ok(ilk.some((m) => m.includes('MK-')), ilk.join(' | '));
+    // 4602: varsayılan 100x100 kare de aynı ortak malzeme etiketidir: bakiye başına, aynı alanlar.
+    const kare = (await al(yonetici, adres('malzeme-etiketi-100x100', 'mal-kabul', String(mkId)))).json() as KayitCiktiCevabi;
+    assert.equal(kare.kayitlar.length, 2, 'kare de bakiye başına');
+    assert.ok(metinler(kare).includes('SERBEST') && metinler(kare).includes('Gerekmez'), metinler(kare).join(' | '));
 
     const durum = async (id: number) => {
       const d = await al(yonetici, adres('malzeme-durum-100x50', 'kalite-durum', String(id)));
@@ -1208,6 +1212,10 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     assert.equal(kimlikOf((cevap.onizleme.find((o) => o.tur === 'kod') as { veri: string } | undefined)?.veri), 'RAF:E1');
     assert.match(cevap.komut, /ETKSALON · 3 bölme × 2/);
     assert.match(cevap.komut, /Etiket palet rafı/);
+    // 4602: 100x100 raf etiketinde DEPO rafın Fabrika Haritası bölümünün adıdır; bölme × kat kısa yazılır.
+    const kare = (await al(yonetici, `/etiket-merkezi/sablonlar/raf-100x100/kayit-cikti?dil=zpl&dpi=203&tur=raf&id=${r1}`)).json() as KayitCiktiCevabi;
+    const kareMetin = kare.onizleme.flatMap((o) => (o.tur === 'metin' ? [o.satirlar.join(' ')] : []));
+    assert.ok(kareMetin.includes('DEPO') && kareMetin.includes('Etiket salonu') && kareMetin.includes('3×2') && kareMetin.includes('E1'), kareMetin.join(' | '));
     assert.equal((await al(yonetici, `/etiket-merkezi/sablonlar/konum-50x25/kayit-cikti?dil=zpl&dpi=203&tur=raf&id=${r1}`)).statusCode, 400, 'konum şablonu raf basmaz');
 
     const dosya = ((await al(yonetici, '/etiket-merkezi/yazicilar')).json() as YazicilarCevabi).yazicilar.find((x) => x.ad === DOSYA.ad);
@@ -1314,7 +1322,7 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     assert.deepEqual({ y: o.yerlesim, t: o.taban, v: o.varsayilan }, { y: 'buyuk', t: 'konum-100x50', v: true });
     assert.deepEqual(await varsayilan('konum'), ['konum-100x50-buyuk']);
     const tum = async () => ((await al(yonetici, '/etiket-merkezi/sablonlar')).json() as SablonlarCevabi).sablonlar.filter((s) => s.tur === 'konum' && s.varsayilan).map((s) => s.anahtar).sort();
-    assert.deepEqual(await tum(), ['konum-100x50-buyuk', 'konum-50x25'], 'başka boyun varsayılanı etkilenmez');
+    assert.deepEqual(await tum(), ['konum-100x100', 'konum-100x50-buyuk', 'konum-50x25'], 'başka boyun varsayılanı etkilenmez');
     await yaz(sablonYazan, '/etiket-merkezi/sablonlar/konum-100x50/varsayilan', {});
     assert.deepEqual(await varsayilan('konum'), ['konum-100x50'], 'son satır geçerli: şeride dönüş de satırdır');
 

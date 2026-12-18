@@ -273,12 +273,15 @@ export function kodAltiYeri(s: Sablon, qrOgesi: SablonOgesi): number {
   }
   return Math.max(0, alt - ust - KOD_ALTI_ARALIK);
 }
+// 4602: uzaktan okutulan yer etiketleri (raf, yer, teslim yeri, malzeme kodu) 100x100'de büyük kodludur; kodun altında kimlik
+// şerit kimliği gibi değil büyük kodun yazısıyla basılır.
+export const BUYUK_KODLU_TABANLAR: ReadonlySet<string> = new Set(['raf-100x100', 'konum-100x100', 'istasyon-100x100', 'malzeme-100x100']);
 type QrYerlesimi = Extract<OnizlemeOgesi, { tur: 'kod' }>;
 function qrVeKodu(s: Sablon, o: SablonOgesi, qr: QrYerlesimi): OnizlemeOgesi[] {
   if (o.tur !== 'kod' || qr.veri === '') return [qr];
   const yer = kodAltiYeri(s, o);
   // Şerit (kart 3562): kod şeridin ortasındadır; kimlik kalın, en az 1,8 mm ve şerit eninde ortalanır (elle yazılacak yedek satır).
-  const serit = (s.yerlesim === 'kod-seridi' || (s.yerlesim === 'serit' && s.taban !== 'raf-100x100')) && o.alan === 'qr';
+  const serit = (s.yerlesim === 'kod-seridi' || (s.yerlesim === 'serit' && !BUYUK_KODLU_TABANLAR.has(s.taban ?? s.anahtar))) && o.alan === 'qr';
   const seritGenisligi = serit ? 2 * (o.x + o.boyut / 2) - SERIT_YAN_PAY : o.boyut;
   if (serit) return seritKodu(s, o, qr, yer, seritGenisligi);
   const istenen = serit ? (o.boyut >= 20 ? 2 : 1.8) : Math.min(KOD_ALTI_EN_BUYUK_YAZI, Math.max(KOD_ALTI_EN_KUCUK_YAZI, Math.round(o.boyut * KOD_ALTI_YAZI_ORANI * 10) / 10));
@@ -335,8 +338,11 @@ function ogeYerlesimi(o: SablonOgesi, veri: AlanDegerleri, sade: boolean): Onizl
   if (o.tur === 'simge') { const c = simgeCoz(tekSatir(ham)); return c === null ? null : { tur: 'simge', x: o.x, y: o.y, boyut: o.boyut, ...c }; }
   const metin = tekSatir(sade ? sadelestir(ham) : ham);
   const yaziMm = sigdirilmisYazi(metin, o.genislik, o.yukseklik, o.yaziMm, o.kalin);
+  const satirlar = satirlaraBol(metin, o.genislik, o.yukseklik, yaziMm, o.kalin);
+  // Yazıcının yerleşik yazı tipi ortalama komutu bilmez; ortalanan yazı en geniş satırın ölçülen genişliğiyle kaydırılır.
+  const genislik = o.ortala ? Math.min(o.genislik, Math.ceil(Math.max(...satirlar.map((m) => metinGenisligi(m, yaziMm, o.kalin))) * 100) / 100) : o.genislik;
   return {
-    tur: 'metin', x: o.x, y: o.y, genislik: o.genislik, yaziMm, kalin: o.kalin, satirlar: satirlaraBol(metin, o.genislik, o.yukseklik, yaziMm, o.kalin), ...(o.ters ? { ters: true } : {}), ...(o.mono ? { mono: true } : {}),
+    tur: 'metin', x: o.ortala ? yuvarla2(o.x + (o.genislik - genislik) / 2) : o.x, y: o.y, genislik, yaziMm, kalin: o.kalin, satirlar, ...(o.ters ? { ters: true } : {}), ...(o.mono ? { mono: true } : {}),
   };
 }
 
@@ -492,10 +498,11 @@ export function malzemeDegerleri(o: { id: number; kod: string; ad: string | null
 
 // EM-20 (#116): raf etiketi rafın kodunu, adını ve yerini basar; QR raf önekiyle kurulur. Raf stok konumu değildir
 // (stok gözdedir), okutan taraf rafın gözlerini gösterir.
-export function rafDegerleri(r: { kod: string; ad: string; salonKodu: string | null; bolmeSayisi: number; katSayisi: number }, basim: Date): AlanDegerleri {
+export function rafDegerleri(r: { kod: string; ad: string; depo?: string | null; salonKodu: string | null; bolmeSayisi: number; katSayisi: number }, basim: Date): AlanDegerleri {
   return {
     qr: ozetKod(`${KOD_ONEKI.raf}:${r.kod}`, { AD: r.ad === r.kod ? null : r.ad, YER: [r.salonKodu, r.bolmeSayisi > 0 && `${r.bolmeSayisi}x${r.katSayisi}`].filter(Boolean).join(' ') }, null, basim), kod: r.kod, ad: r.ad === r.kod ? null : r.ad,
     yer: birlestir([r.salonKodu, r.bolmeSayisi > 0 && `${r.bolmeSayisi} bölme × ${r.katSayisi} kat`]),
+    depo: r.depo ?? null, bolmeKatKisa: r.bolmeSayisi > 0 ? `${r.bolmeSayisi}×${r.katSayisi}` : null,
   };
 }
 
