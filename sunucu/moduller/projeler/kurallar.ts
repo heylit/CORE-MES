@@ -36,8 +36,12 @@ export function musteriTuruReddi(tur: string | null): string | null {
 const TEKLIF_SONUCLARI: Readonly<Record<string, string>> = {
   yeni: 'Teklif hazırlanıyor', verildi: 'Teklif verildi', revizyon: 'Revizyon istendi', kabul: 'Teklif kabul edildi', red: 'Teklif reddedildi', siparis: 'Siparişe döndü',
 };
-export function teklifSonucu(t: { teklifNo: string; durum: string; arsivde: boolean } | undefined): { metin: string; teklifNo: string } | null {
+// 4612 a (D3c): siparişe dönmüş teklifin projesinde bütün siparişler iptalse sonuç "Sipariş iptal", numara siparişin.
+export function teklifSonucu(
+  t: { teklifNo: string; durum: string; arsivde: boolean; iptalSiparisNo?: string | null } | undefined,
+): { metin: string; teklifNo: string } | null {
   if (t === undefined) return null;
+  if (t.durum === 'siparis' && t.iptalSiparisNo != null) return { metin: 'Sipariş iptal', teklifNo: t.iptalSiparisNo };
   return { metin: t.arsivde && t.durum !== 'siparis' ? 'Teklif iptal' : (TEKLIF_SONUCLARI[t.durum] ?? t.durum), teklifNo: t.teklifNo };
 }
 

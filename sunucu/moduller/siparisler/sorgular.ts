@@ -618,6 +618,17 @@ export async function teklifProjeleri(db: Db, teklifId: number): Promise<number[
 }
 
 // 4612 a: projenin teklif sonucu; projeye bağlı (başlık ya da kalem) en son teklifin durumu ve arşivi.
+// 4612 a (D3c): projenin (başlık ya da kalem) bütün satış siparişleri iptalse en son iptal edilenin numarası.
+export function projeSiparisIptalleri(db: Db, projeIdler: readonly number[]): Promise<{ proje_id: number; siparis_no: string }[]> {
+  return db.sorgu<{ proje_id: number; siparis_no: string }>(
+    `SELECT b.proje_id, (array_agg(s.no ORDER BY s.olusturma DESC, s.id DESC))[1] AS siparis_no
+       FROM (SELECT proje_id, id AS siparis_id FROM siparisler_siparis WHERE proje_id = ANY($1::int[])
+             UNION SELECT proje_id, siparis_id FROM siparisler_siparis_satiri WHERE proje_id = ANY($1::int[])) b
+       JOIN siparisler_siparis s ON s.id = b.siparis_id
+      GROUP BY b.proje_id HAVING bool_and(s.durum = 'iptal')`, [projeIdler],
+  );
+}
+
 export interface ProjeTeklifSonucu { proje_id: number; teklif_no: string; durum: TeklifDurumu; arsivde: boolean }
 export function projeTeklifSonuclari(db: Db, projeIdler: readonly number[]): Promise<ProjeTeklifSonucu[]> {
   return db.sorgu<ProjeTeklifSonucu>(

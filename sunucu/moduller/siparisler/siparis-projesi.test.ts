@@ -182,4 +182,21 @@ describe('siparisler sipariş projesi (gerçek PostgreSQL, gerçek giriş)', () 
     const musteriRet = await gonder(`/siparisler/${s.id}/guncelle`, { ...guncelGovde(s2, {}, () => ({ projeId: null })), firmaId: baska, projeId: null });
     assert.deepEqual([musteriRet.statusCode, musteriRet.json().mesaj, musteriRet.json().alan], [400, 'Üretim emrine bağlı kalemi olan siparişin müşterisi değişmez.', 'firmaId']);
   });
+
+  test('D3c Sonuç: projenin bütün siparişleri iptalse "Sipariş iptal" ve siparişin numarası; biri açıkken değil', async () => {
+    const m = await mamul();
+    const s = await siparisAc([kalem(m)]);
+    const p = s.proje!.id;
+    const sonuc = async () => (await oku(`/projeler/${String(p)}`)).json<{ sonuc: { metin: string; teklifNo: string } | null }>().sonuc;
+    assert.equal(await sonuc(), null);
+    const ikinci = await siparisAc([kalem(m)], { projeId: p });
+    const iptal = async (x: SiparisAyrintisi) => {
+      const c = await gonder(`/siparisler/${String(x.id)}/iptal`, { surum: x.surum, neden: 'Deneme iptal' });
+      assert.equal(c.statusCode, 200, c.body);
+    };
+    await iptal(s);
+    assert.equal(await sonuc(), null, 'ikinci sipariş açık');
+    await iptal(ikinci);
+    assert.deepEqual(await sonuc(), { metin: 'Sipariş iptal', teklifNo: ikinci.no });
+  });
 });
