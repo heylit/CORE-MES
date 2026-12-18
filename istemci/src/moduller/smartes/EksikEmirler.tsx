@@ -74,6 +74,16 @@ export function useSmartesEksik(sayfa = 1, etkin = true, suzgec: { ara: string; 
     placeholderData: keepPreviousData,
   });
 }
+// Süzülmüş bütün liste (arama ve çip) sunucudan sayfa sayfa toplanır; CSV ve sütun süzgeci kullanır.
+async function butunListe(ara: string, eksik: string): Promise<Grup[]> {
+  const hepsi: Grup[] = [];
+  for (let s = 1; s <= CSV_SAYFA_SINIRI; s += 1) {
+    const c = await api.get<EksikEmirlerCevabi>(eksikYolu(s, ara, eksik));
+    hepsi.push(...c.gruplar);
+    if (c.gruplar.length === 0 || hepsi.length >= c.toplam) break;
+  }
+  return hepsi;
+}
 // Her tuşta bütün liste yeniden kurulmasın: arama yazım durunca gider.
 function useGecikmeli(deger: string, ms: number): string {
   const [g, gYaz] = useState(deger);
@@ -311,8 +321,8 @@ function GrupAyrintisi({ g, yetkiler, kapat }: { g: Grup; yetkiler: { kart: bool
 // 4556: Üretim Emirleri'nin "SmartES'te eksik" sekmesi (Logo'da eksik düzeni). SmartES'te açılıp CORE'a alınamayan iş emri grupları,
 // neyin eksik olduğu ve ne yapılacağıyla. Eksik giderilince sonraki turda kendiliğinden alınır; "CORE'a al" hemen dener.
 // 4583: Üretim Emirleri'nin öteki listeleri gibi ortak tablo düzeni (durum çipleri, sayaç, arama, sütun seçici ve süzgeci, CSV); sütunlar
-// SmartES'ten okunan bilgilerden. 4597: arama, eksik çipleri, sayaç, sayfalama ve CSV bütün listededir (sunucu); sütun süzgeci ve
-// sıralama açık sayfadadır, birden çok sayfa varken ekranda söylenir.
+// SmartES'ten okunan bilgilerden. 4597: arama, eksik çipleri, sayaç, sayfalama ve CSV bütün listededir (sunucu). Sütun süzgeci de
+// bütün listededir (4616); süzgeçsiz sıralama açık sayfadadır, birden çok sayfa varken ekranda söylenir.
 const IZGARA = 'smartes-eksik-emirler';
 // Kümeyi sunucu belirler (ilk eksik; yok sayılan yalnız kendi çipinde); burada yalnız başlıklar.
 const CIPLER: readonly { deger: string; baslik: string }[] = [
@@ -343,7 +353,18 @@ export function SmartesEksikTablosu({ ara: disAra, araYaz: disAraYaz }: { ara?: 
   const yetkiler = { kart: islemler.includes('malzemeler.yaz'), al: islemler.includes('uretim-emirleri.emir-ac') };
   const al = useCoreaAl(() => {});
   const veri = sorgu.data;
-  const tum = veri?.gruplar ?? [];
+  const cokSayfa = veri !== undefined && veri.toplam > veri.sayfaBoyu;
+  // 4616: sütun süzgeci birden çok sayfada bütün listeye uygulanır: süzgeç varken liste bir kez toplanır, istemcide süzülüp sayfalanır.
+  // Yalnız açık sayfaya uygulansa öbür sayfadaki eşleşme öne gelmez, süzgeç çalışmıyor görünür.
+  const [sutunSuzuluyor, sutunSuzuluyorYaz] = useState(false);
+  const butunSorgu = useQuery({
+    queryKey: [...anahtar(0, araGecikmeli, cip), 'butun'] as const,
+    queryFn: () => butunListe(araGecikmeli, cip),
+    enabled: sutunSuzuluyor && cokSayfa,
+    retry: false,
+  });
+  const butun = sutunSuzuluyor && cokSayfa ? butunSorgu.data : undefined;
+  const tum = butun ?? veri?.gruplar ?? [];
   const sutunlar: Sutun<Grup>[] = [
     { anahtar: 'no', baslik: 'SmartES emri', sabit: 'sol', kirilmaz: true, mono: true, hucre: (g) => g.grup },
     { anahtar: 'takip', baslik: 'Takip no', kes: true, bossaGizle: true, hucre: (g) => g.takipNo },
@@ -380,7 +401,8 @@ export function SmartesEksikTablosu({ ara: disAra, araYaz: disAraYaz }: { ara?: 
   // Sayaç sunucunun süzülmüş toplamıdır; sütun süzgeci varsa açık sayfada kalan satır sayısı önde.
   const taban = veri?.toplam ?? 0;
   const izgara = useIzgaraListesi({ anahtar: IZGARA, sutunlar, satirlar: tum, siraDegeri: SIRA_DEGERLERI, degerListesi: true });
-  const cokSayfa = veri !== undefined && veri.toplam > veri.sayfaBoyu;
+  useEffect(() => { sutunSuzuluyorYaz(izgara.suzuluyor); }, [izgara.suzuluyor]);
+  const gorunen = butun === undefined ? izgara.satirlar : izgara.satirlar.slice((sayfa - 1) * SAYFA_BOYU, sayfa * SAYFA_BOYU);
   const suzuluyor = izgara.suzuluyor || ara.trim() !== '' || cip !== '';
   const hepsiniTemizle = () => { izgara.suzgeciTemizle(); araDegistir(''); cipYaz(''); };
   const cipler = (
@@ -397,13 +419,7 @@ export function SmartesEksikTablosu({ ara: disAra, araYaz: disAraYaz }: { ara?: 
   const csvAl = async () => {
     csvYukleniyorYaz(true);
     try {
-      const hepsi: Grup[] = [];
-      for (let s = 1; s <= CSV_SAYFA_SINIRI; s += 1) {
-        const c = await api.get<EksikEmirlerCevabi>(eksikYolu(s, araGecikmeli, cip));
-        hepsi.push(...c.gruplar);
-        if (c.gruplar.length === 0 || hepsi.length >= c.toplam) break;
-      }
-      const { basliklar, satirlar } = tabloCsvSatirlari(sutunlar, hepsi);
+      const { basliklar, satirlar } = tabloCsvSatirlari(sutunlar, await butunListe(araGecikmeli, cip));
       csvIndir('smartes-eksik-emirler', basliklar, satirlar);
     } catch (h) {
       bildir('hata', hataIletisi(h, 'CSV alınamadı'));
@@ -419,8 +435,8 @@ export function SmartesEksikTablosu({ ara: disAra, araYaz: disAraYaz }: { ara?: 
         ? <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'SmartES satırları alınamadı')} yenile={() => { void sorgu.refetch(); }} />
         : (
           <Tablo
-            etiket="SmartES’ten gelen, CORE’a alınamayan iş emirleri" kip="kayit" sutunlar={sutunlar} satirlar={izgara.satirlar}
-            satirAnahtari={(x) => x.grup} mesgul={sorgu.isPending}
+            etiket="SmartES’ten gelen, CORE’a alınamayan iş emirleri" kip="kayit" sutunlar={sutunlar} satirlar={gorunen}
+            satirAnahtari={(x) => x.grup} mesgul={sorgu.isPending || sorgu.isPlaceholderData || (sutunSuzuluyor && cokSayfa && butunSorgu.isFetching)}
             satirSec={(x) => { seciliYaz(x.grup); }}
             bosMesaj={sorgu.isPending ? 'Yükleniyor' : suzuluyor ? 'Süzgeçle eşleşen SmartES emri yok' : 'SmartES’te eksik iş emri yok.'}
             bosEylem={suzuluyor ? <Dugme simge="x" onClick={hepsiniTemizle}>Süzgeci temizle</Dugme> : undefined}
@@ -430,7 +446,7 @@ export function SmartesEksikTablosu({ ara: disAra, araYaz: disAraYaz }: { ara?: 
                 <>
                   {cipler}
                   <span className="tc-emir-sayac" role="status">{izgara.suzuluyor ? `${String(izgara.satirlar.length)} / ${String(taban)} SmartES emri` : `${String(taban)} SmartES emri`}</span>
-                  {cokSayfa && <span className="tc-ayna-not">Sütun süzgeci ve sıralama yalnız bu sayfada; arama ve çipler bütün listede.</span>}
+                  {cokSayfa && butun === undefined && <span className="tc-ayna-not">Sıralama yalnız bu sayfada; arama, çipler ve sütun süzgeci bütün listede.</span>}
                 </>
               ),
               sag: (
@@ -439,7 +455,9 @@ export function SmartesEksikTablosu({ ara: disAra, araYaz: disAraYaz }: { ara?: 
               gorunum: izgara.gorunum,
               arama: { deger: ara, degistir: araDegistir, etiket: 'SmartES emirlerinde ara', yerTutucu: 'Emir, takip, stok, operasyon, makine' },
             }}
-            {...(veri !== undefined && cokSayfa ? { sayfalama: { sayfa: veri.sayfa, sayfaBoyu: veri.sayfaBoyu, toplam: veri.toplam, degistir: sayfaYaz } } : {})}
+            {...(butun !== undefined
+              ? { sayfalama: { sayfa, sayfaBoyu: SAYFA_BOYU, toplam: izgara.satirlar.length, degistir: sayfaYaz } }
+              : veri !== undefined && cokSayfa ? { sayfalama: { sayfa: veri.sayfa, sayfaBoyu: veri.sayfaBoyu, toplam: veri.toplam, degistir: sayfaYaz } } : {})}
           />
         )}
       <Pencere acik={g !== null} kapat={() => { seciliYaz(null); }} baslik={g === null ? 'SmartES' : `SmartES · ${g.grup}`} tur="yan" genis>

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, createEvent, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
-import { Sayfalama, Tablo, type Sutun } from './index.ts';
+import { Sayfalama, Tablo, useIzgaraListesi, type Sutun } from './index.ts';
 import type { Siralama } from '../veri/liste-durumu.ts';
 
 const dugme = (ad: string) => screen.getByRole('button', { name: ad });
@@ -207,6 +207,39 @@ describe('Tablo: siralama ve sayfalama', () => {
     expect(ozet()).toBe('5 kayıttan 1–2');
     fireEvent.click(dugme('Sonraki sayfa'));
     expect(degistir.mock.calls).toEqual([[2]]);
+  });
+
+  // 4616: istemcide sayfalanan listede süzgeç bütün listeye uygulanır; eski sayfada kalınırsa süzgeç çalışmıyor görünür.
+  it('3. sayfadayken sutun suzgeci ya da arama degisince ilk sayfaya doner; sayfa 1 iken cagri yapilmaz', () => {
+    const URUNLER = Array.from({ length: 10 }, (_, i) => ({ no: i + 1, ad: i === 0 ? 'ORN-Vida' : `ORN-Mil-${String(i + 1)}`, adet: i }));
+    const cagrilar: number[] = [];
+    function SayfaliListe() {
+      const [sayfa, sayfaYaz] = useState(3);
+      const [ara, araYaz] = useState('');
+      const izgara = useIzgaraListesi({ anahtar: 'liste-4616', sutunlar: SUTUNLAR, satirlar: URUNLER, arama: { deger: ara, degistir: araYaz } });
+      const gorunen = izgara.satirlar.slice((sayfa - 1) * 2, sayfa * 2);
+      return (
+        <>
+          <button type="button" onClick={() => { izgara.izgara.suzgec!.degistir('ad', 'Vida'); }}>Ad süz</button>
+          <Tablo etiket="Liste" sutunlar={SUTUNLAR} satirlar={gorunen} satirAnahtari={(s) => s.no} izgara={izgara.izgara}
+            arac={{ arama: izgara.arama }} bosMesaj="Kayıt yok"
+            sayfalama={{ sayfa, sayfaBoyu: 2, toplam: izgara.satirlar.length, degistir: (n) => { cagrilar.push(n); sayfaYaz(n); } }} />
+        </>
+      );
+    }
+    render(<SayfaliListe />);
+    expect(ozet()).toBe('10 kayıttan 5–6');
+    fireEvent.click(screen.getByRole('button', { name: 'Ad süz' }));
+    expect(screen.getByText('ORN-Vida')).toBeTruthy();
+    expect(cagrilar).toEqual([1]);
+    fireEvent.click(screen.getByRole('button', { name: 'Ad süz' }));
+    expect(cagrilar).toEqual([1]);
+    cleanup();
+    cagrilar.length = 0;
+    render(<SayfaliListe />);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Mil' } });
+    expect(cagrilar).toEqual([1]);
+    expect(ozet()).toBe('9 kayıttan 1–2');
   });
 
   it('toplam bilinmiyorken son sayfayi gelen satir sayisindan anlar; bos sayfada geri donulebilir', () => {
