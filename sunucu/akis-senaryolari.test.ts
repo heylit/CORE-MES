@@ -11,6 +11,7 @@ import { emirBaslat, emirBitir, emirSayim, uretimEmriAc } from './moduller/ureti
 import type { IsEmriGirdisi } from './moduller/uretim-emirleri/disari.ts';
 import { uygulamaSecenekleri } from './uygulama-secenekleri.ts';
 import { testAcilisKontrolModeli } from './moduller/uretim-emirleri/disari.ts';
+import { malKabulAlaniCiz } from './test-ortak.ts';
 
 // 4298: bu dosya geçiş öncesi (eski kontrol modelli) emrin davranışını sınar; yeni emir 'rota' açılır.
 testAcilisKontrolModeli('eski');
@@ -161,6 +162,7 @@ describe('akış senaryoları (4230): üretim ve tedarik uçtan uca, gerçek Pos
     S.hmKonum = hm.bakiyeler.find((b) => Number(b.miktar) > 0)?.konumId ?? 0;
     S.hmParti = tamam(await oku<Liste<Parti>>('depo', `/stok/partiler?malzemeId=${S.hm}`)).satirlar[0]?.id ?? 0;
     assert.ok(S.hmKonum > 0 && S.hmParti > 0, 'başlangıç stoğu konumu ve partisi');
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => {
     await app?.close();

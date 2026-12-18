@@ -13,6 +13,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirIptalEt, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // Refakat kartları sayfası (kart #708): en yeni kart önce, emrin ürünü, adedi, termini ve adım sayısıyla; iptal yalnız "tümü"nde.
 const PAROLA = 'dogru-parola-1';
@@ -70,6 +71,7 @@ describe('stok: refakat kartları listesi (gerçek PostgreSQL)', () => {
       for (const i of islemler) await ortam.vt.sorgu('INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, $2) ON CONFLICT DO NOTHING', [r!.id, i]);
     }
     for (const rol of ['depo', 'operator', 'planlama_proje']) await kisiEkle(rol);
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { await ortam?.kaldir(); });
 

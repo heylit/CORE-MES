@@ -11,6 +11,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { cncTakimCikisi } from './disari.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -51,6 +52,7 @@ describe('stok CNC takım çıkışı (gerçek PostgreSQL)', () => {
     kisiId = await o().vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme CNC stok', kullaniciAdi: 'cnc-stok', parola: PAROLA }));
     const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'cnc-stok', parola: PAROLA } });
     cerez = String(g.headers['set-cookie']).split(';')[0] ?? '';
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
 

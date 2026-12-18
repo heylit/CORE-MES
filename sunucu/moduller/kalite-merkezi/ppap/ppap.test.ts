@@ -24,6 +24,7 @@ import {
   secimReddi, yazmaReddi, paketEksikSayisi, pswGeriGecisiMi, kararNotuGerekir,
 } from './kurallar.ts';
 import { parcaninSonPpapDosyasi, ppapDegisiklikCozucusuKaydet, ppapPfmeaCozucusuKaydet, ppapProsesCozucusuKaydet } from './servis.ts';
+import { malKabulAlaniCiz } from '../../../test-ortak.ts';
 
 // PPAP dosyası (3975-1): seviye öğenin gereğini belirler, durum kaynağından okunur, elle işaret yalnız kaynağı olmayan öğeyi kapatır.
 const PAROLA = 'dogru-parola-1';
@@ -221,6 +222,7 @@ describe('PPAP dosyası (akış)', () => {
     flans = (await o().vt.tx((db) => ornekMalzemeNo(db, 'flans')))!;
     // Kablolamanın bağladığı gerçek proses okuması yerine boş halka: proses öğeleri bilinmez (null) kalır, sayılar kararlı.
     ppapProsesCozucusuKaydet(bosHalka);
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { ppapProsesCozucusuKaydet(null); ppapPfmeaCozucusuKaydet(null); ppapDegisiklikCozucusuKaydet(null); await app?.close(); await ortam?.kaldir(); });
 

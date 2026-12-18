@@ -8,6 +8,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { rolunIslemleri } from '../../../araclar/yetki-beklentisi.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from './disari.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -67,6 +68,7 @@ describe('rol dağılımı: Arkon rolleri, bakım rolü ve malzeme tanım yetkis
     ortam = await testVeritabaniKur('roldagilim');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz });
     await girisYap('yonetici');
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
 

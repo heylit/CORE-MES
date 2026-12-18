@@ -16,6 +16,7 @@ import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { baslangicSatirDenetimi, logoyaGiderMi, type BaslangicSatirBaglami } from './kurallar.ts';
 import { baslangicKilidi } from './sorgular.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 3129 (3134 a, 3144 a): başlangıç stoğu Excel'den tek mal kabul belgesiyle girer; denetim tutmazsa hiçbir şey yazılmaz, belge bütün
 // olarak ve yalnız hareket görmemişse geri alınır, aynı dosya geri alınmamış belgeyle ikinci kez girmez. Veriler uydurmadır (ORN-).
@@ -93,6 +94,7 @@ describe('stok: başlangıç stoğu (gerçek PostgreSQL)', () => {
       assert.equal(g.statusCode, 200);
       cerezler.set(rol, String(g.headers['set-cookie']).split(';')[0] ?? '');
     }
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { await ortam?.kaldir(); });
 

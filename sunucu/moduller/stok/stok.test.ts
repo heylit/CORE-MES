@@ -31,6 +31,7 @@ import { parcaRevizyonuCozucusu, malzemePartiBakiyeleri, statuListesiCozucusu, d
 import * as sorgular from './sorgular.ts';
 import { cikisYap, kaliteDegistir } from './servis.ts';
 import { acikEmirler, UST_KAYIT_ISLEM } from '../uretim-emirleri/disari.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 // Rol x işlem satırları kisiler modülünün göçüyle gelecek (BASKA-MODUL-ISTEKLERI); test kendi şemasında ekler.
@@ -137,6 +138,7 @@ describe('stok (gerçek PostgreSQL)', () => {
     }
     for (const rol of ['depo', 'kalite', 'mudur', 'satin_alma', 'operator']) await kisiEkle(rol, rol);
     await kisiEkle('depo_kisitli', 'depo');
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { await ortam?.kaldir(); });
   // Sepet kişiye özeldir ve testler aynı kişilerle koşar: yarıda kalan bir testin sepet satırı sonraki testin sepetine
@@ -2905,12 +2907,14 @@ describe('stok (gerçek PostgreSQL)', () => {
     const liste = (await depo<KonumlarCevabi>('GET', '/stok/konumlar?sayfaBoyu=200')).govde.satirlar;
     const satir = liste.find((k) => k.id === konum)!;
     assert.deepEqual([satir.yer, satir.malzemeSayisi, satir.ilkMalzemeAd], ['ZM-1 B2', 2, (await depo<MalzemeAyrintiCevabi>('GET', `/stok/malzemeler/${m}`)).govde.satir.ad]);
-    assert.equal(liste.find((k) => k.kod === 'KABUL')?.yer, null);
+    assert.equal(liste.find((k) => k.kod === 'URETIM')?.yer, null);
+    // 4604 D4: KABUL haritadaki mal kabul alanına bağlıdır; yeri alanın bölümü ve kareleridir.
+    assert.equal(liste.find((k) => k.kod === 'KABUL')?.yer, 'TEST-KABUL A1-D4');
     // Elle yazılan eksi satır defter denetimini (DEP-11) bozmasın.
     await o().sahip.sorgu('DELETE FROM stok_bakiye WHERE konum_id = $1 AND miktar < 0', [konum]);
     const ayrinti = await depo<MalzemeAyrintiCevabi>('GET', `/stok/malzemeler/${m}`);
     assert.deepEqual(ayrinti.govde.bakiyeler.map((x) => [x.konumId, x.zemin]), [[konum, 'ZM-1 B2']]);
-    assert.equal((await depo<KonumAyrintiCevabi>('GET', `/stok/konumlar/${await konumId('KABUL')}`)).govde.zemin, null, 'haritada yeri olmayan konumun karesi uydurulmaz');
+    assert.equal((await depo<KonumAyrintiCevabi>('GET', `/stok/konumlar/${await konumId('URETIM')}`)).govde.zemin, null, 'haritada yeri olmayan konumun karesi uydurulmaz');
   });
 
   test('1385 a hareket fişi: her hareket bir fişte; komut başına tür grubuna tek fiş; fişsiz hareket reddedilir; fiş no ile aranır', async () => {

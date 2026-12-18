@@ -13,6 +13,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { suresiDolanTeslimleriIptal } from './servis.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 3619: teslimin iki ucu ve malzeme isteği bildirimleri; hepsi varsayılan kapalı. Yolda görevdir: alınınca, reddedilince, iptal
 // olunca ya da süresi dolunca kapanır. Alıcı kümesi tam olarak ölçülür (fazla alıcı da kırmızıdır). Veriler uydurmadır (ORN-).
@@ -137,6 +138,7 @@ describe('stok: teslim ve istek bildirimleri (gerçek PostgreSQL)', () => {
     // Kapsamı başka iş merkezine kısıtlı operatör: istasyona atanmış olsa da teslimi alamaz.
     const im = (await ortam.sahip.tek<{ id: number }>("INSERT INTO is_merkezi (kod, ad) VALUES ('TBM-K', 'ORN Merkez K') RETURNING id"))!.id;
     await ortam.sahip.sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) VALUES ($1, $2)', [id('op_kapsamsiz'), im]);
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { await ortam?.kaldir(); });
 

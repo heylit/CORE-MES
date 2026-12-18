@@ -13,6 +13,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -102,6 +103,7 @@ describe('4590 GKK talep ve kart föyü (gerçek PostgreSQL)', () => {
     await kisi('operator', 'operator');
     await kisi('planlama', 'planlama_proje');
     await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('GKK-DNM-', 0) ON CONFLICT (onek) DO NOTHING");
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
 

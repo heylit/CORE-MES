@@ -16,6 +16,7 @@ import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { emirlerinNetSarfi, emirlerinZincirdekiMiktari, isEmriMalzemeHazirliklari, sahipsizStatuluStoklar } from './disari.ts';
 import { adimParcasi, adimStatusuCozucusuKaydet, bakiyeDegistir, emirBirlestiYansit, hareket, istasyonKonumuBul, kilitliYeter, uretimPartisi, uretimSayimiYansit } from './servis.ts';
 import { FASON_GKK_ACIKLAMASI, hareketYaz } from './sorgular.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // B-2482-8 (2527-1): ilk adımın statüye çevirdiği hammadde emrin zincirinde sayılır; net sarfla toplamı emre verilendir. Veriler uydurmadır.
 const PAROLA = 'dogru-parola-1';
@@ -115,6 +116,7 @@ describe('stok: emrin statü zincirindeki miktarı (gerçek PostgreSQL)', () => 
       for (const i of islemler) await ortam.vt.sorgu('INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, $2) ON CONFLICT DO NOTHING', [r!.id, i]);
     }
     for (const rol of ['depo', 'operator', 'planlama_proje']) await kisiEkle(rol);
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { adimStatusuCozucusuKaydet(async () => null); await ortam?.kaldir(); });
 

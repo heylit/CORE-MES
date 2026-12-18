@@ -16,6 +16,7 @@ import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { kapanisStokDurumu } from './disari.ts';
 import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet, hurdaSayimiYansit, uretimSayimiYansit } from './servis.ts';
 import * as sorgular from './sorgular.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 1344, 1348 a: dallı rotada her dal kendi malzemesini taşır; birleştirme dalların parçasını tüketir ve emrin ürünü adımın statüsüne girer.
 // Senaryo (rapor Y-A): OP10 A dalı (HM1), OP20 B dalı (HM2), OP30 A ve B'yi birleştirir, OP40 son adım; 10 adet.
@@ -134,6 +135,7 @@ describe('stok: dallı rota (gerçek PostgreSQL)', () => {
     }
     for (const rol of ['depo', 'operator', 'planlama_proje']) await kisiEkle(rol, rol);
     adimCiktisiCozucusuKaydet(async () => null);
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { adimStatusuCozucusuKaydet(async () => null); await ortam?.kaldir(); });
 

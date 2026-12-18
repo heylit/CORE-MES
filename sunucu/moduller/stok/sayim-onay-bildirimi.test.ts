@@ -11,6 +11,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 4445 D6 (KURGU T19, R1): onaya giden sayım farkı stok.sayim-onayla taşıyanlara sayan başına tek görevdir; sayanın bekleyen farkı
 // kalmayınca kapanır. Toplu onayda sayana tek bildirim ve tek e-posta gider. Red nedeni girmez. Bildirim yazılamazsa sayım ve onay
@@ -96,6 +97,7 @@ describe('stok (gerçek PostgreSQL): sayım farkı onay bildirimi (4445)', () =>
     await ortam.sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('bildirim.eposta-kipi', to_jsonb('kurum-ici'::text), $1) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger", [kim('yonetici')]);
     await ortam.sahip.sorgu('INSERT INTO bildirim_olay_acik (tur, acik) SELECT unnest($1::text[]), true ON CONFLICT (tur) DO UPDATE SET acik = true', [[BEKLIYOR, ONAYLANDI, REDDEDILDI]]);
     await ortam.sahip.sorgu("UPDATE stok_depo SET sayim_esik_yuzde = 1 WHERE kod = 'ANA'");
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { await ortam?.kaldir(); });
 

@@ -39,7 +39,7 @@ import type { BakiyeHam, IstekHam, RefakatPartisiHam, TeslimHam } from '../sorgu
 import { zeminDurumu, say, anaDepo } from './depo.ts';
 import { kaynakPartisi, sevkCikisiniDenetle, eksiKaliteDenetle, tersCevir } from './hareket.ts';
 import { STOKLANIR_TURLER } from './malzeme.ts';
-import { belgeNo, korumali, adlar, emirNoDe, emirNoHaritasi, bakiyeSatiri, hareketleriCevir, aktifKonum, varsayilanKonum, bakiyeDegistir, siraliKilitle, hareket, teslimYaz, sktBugun } from './ortak.ts';
+import { belgeNo, korumali, adlar, emirNoDe, emirNoHaritasi, bakiyeSatiri, hareketleriCevir, aktifKonum, kabulKonumu, bakiyeDegistir, siraliKilitle, hareket, teslimYaz, sktBugun } from './ortak.ts';
 import { refakatPartileriCevir, refakatPartisiAc } from './refakat.ts';
 import { emirsizSatirlariBol, konumdakiSerbest, ucHane } from './rezerv-emri.ts';
 import {
@@ -194,7 +194,7 @@ async function sepetiAyir(db: Db, kisiId: number, eksiOnay: boolean): Promise<{ 
   const satirlar = await sorgular.sepetSatirlari(db, kisiId, true);
   if (satirlar.length === 0) throw gecersiz('Sepet boş.');
   const ayirmalar: Ayirma[] = [], eksikler: { malzemeId: number; mevcut: string; istenen: string }[] = [];
-  const kabul = await varsayilanKonum(db, 'KABUL');
+  let kabul: number | null = null;
   await siraliKilitle(db, ...satirlar.map((s) => ({ malzemeId: s.malzemeId, konumId: s.kaynakKonumId, partiId: s.partiId })));
   for (const s of satirlar) {
     if (s.kaynakKonumId !== null) {
@@ -212,7 +212,7 @@ async function sepetiAyir(db: Db, kisiId: number, eksiOnay: boolean): Promise<{ 
     if (kalan > 0n) {
       eksikler.push({ malzemeId: s.malzemeId, mevcut: o.mevcut, istenen: bindenMetin(binde(s.miktar)) });
       const son = o.oneriler[o.oneriler.length - 1];
-      ayirmalar.push({ satirId: s.id, malzemeId: s.malzemeId, konumId: son?.konumId ?? kabul, partiId: son?.partiId ?? null, partiSecimi: son?.partiId ? 'en_eski' : null, miktar: bindenMetin(kalan), onayliEksi: true });
+      ayirmalar.push({ satirId: s.id, malzemeId: s.malzemeId, konumId: son?.konumId ?? (kabul ??= await kabulKonumu(db)), partiId: son?.partiId ?? null, partiSecimi: son?.partiId ? 'en_eski' : null, miktar: bindenMetin(kalan), onayliEksi: true });
     }
   }
   if (eksikler.length > 0 && !eksiOnay) {

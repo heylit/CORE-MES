@@ -13,6 +13,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import * as sorgular from './sorgular.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 interface Cevap<T = unknown> { durum: number; govde: T }
@@ -96,6 +97,7 @@ describe('stok sayım ve düzeltme (gerçek PostgreSQL)', () => {
     await ortam.sahip.sorgu("INSERT INTO rol (kod, ad) VALUES ('dnm_sayim_onayci', 'Deneme onaycı')");
     await ortam.sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) SELECT id, unnest(ARRAY['sayfa.stok', 'stok.sayim-onayla']) FROM rol WHERE kod = 'dnm_sayim_onayci'");
     for (const [ad, rol] of [['depo', 'depo'], ['mudur', 'mudur'], ['mudur2', 'mudur'], ['operator', 'operator'], ['onayci', 'dnm_sayim_onayci']] as const) await kisiEkle(ad, rol);
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { await ortam?.kaldir(); });
 

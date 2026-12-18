@@ -25,6 +25,7 @@ import { emirlerinNetSarfi, emirMalzemeFisleri, emrinRefakatKartlari, istasyonKo
 import * as sorgular from './sorgular.ts';
 import { BASLATMA_KARTI_BASKA, BASLATMA_KARTI_YOK, KARTSIZ_BASLATMA, bindenMetin } from './kurallar.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // Malzeme · Teslim (kart #1208): STK-T1 (stok yok), STK-T2 (yalnız yoldayken kapanır), STK-T3 (iptal gönderenin),
 // STK-T4 (alan taraf: istasyon kapsamı ya da depo işlemi), STK-T5 (isteğe bağlı teslim); Hazırlık (STK-H1..H4): listedeki istek,
@@ -168,6 +169,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     const toplayici = (await ortam.sahip.tek<{ id: number }>("INSERT INTO rol (kod, ad) VALUES ('test_toplayici', 'Deneme toplayıcı') RETURNING id"))!.id;
     await ortam.sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, 'stok.toplama')", [toplayici]);
     await kisiEkle('toplayici_kisitli', 'test_toplayici');
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { await ortam?.kaldir(); });
 

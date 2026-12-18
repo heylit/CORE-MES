@@ -17,6 +17,7 @@ import * as sorgular from './sorgular.ts';
 import { uretimSayimiYansit } from './servis.ts';
 import { refakatKartiKapsami, urunSevkiYansit } from './disari.ts';
 import type { UrunSevkSatiri } from '../sevkiyat/disari.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // Lot izi (refakat kartı Dal 9): lot okutulunca lotun bütün kartları (lotu taşıyan, lota bağlanırken başka karta birleşen
 // istisna kartı dahil), kartlarla üretilen partiler ve eldekileri, bu partilerden sevk çıkışları tek cevapta gelir.
@@ -95,6 +96,7 @@ describe('stok: lot izi (gerçek PostgreSQL)', () => {
       for (const i of islemler) await ortam.vt.sorgu('INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, $2) ON CONFLICT DO NOTHING', [r!.id, i]);
     }
     for (const rol of ['depo', 'operator', 'planlama_proje']) await kisiEkle(rol, rol);
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { await ortam?.kaldir(); });
 

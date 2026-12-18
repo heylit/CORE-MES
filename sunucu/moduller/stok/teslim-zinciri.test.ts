@@ -13,6 +13,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 4404 D6: kartın malzeme akışı (teslim zinciri) emrin teslimleridir, gönderim ve kimlik sırasıyla; başka kartın lotu çıkar, kartın lotu ve lotu
 // ayrılamayan teslim (üretim partisi) kalır, ikincisi "ortak" işaretlidir. Red, iptal, yolda ve eksik alım durumuyla görünür. Veriler Deneme.
@@ -124,6 +125,7 @@ describe('4404 malzeme akışı teslim zinciri (gerçek PostgreSQL)', () => {
     }
     await ortam.vt.sorgu("DELETE FROM rol_islemi WHERE rol_id = (SELECT id FROM rol WHERE kod = 'guvenlik_gorevlisi') AND (islem LIKE 'stok.%' OR islem = 'sayfa.stok')");
     for (const [ad, rol] of [['depo', 'depo'], ['operator', 'operator'], ['planlama_proje', 'planlama_proje'], ['yetkisiz', 'guvenlik_gorevlisi']] as const) await kisiEkle(ad, rol);
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { await ortam?.kaldir(); });
 

@@ -12,6 +12,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 2890: Mal kabulü yapılanlar listesi. Satır kabul edileni, kimin ne zaman aldığını ve lotun bugün nerede durduğunu taşır;
 // sipariş no ve tedarikçi yalnız mal kabul yapan ya da satın alma okuyana gider. Veriler uydurmadır.
@@ -82,6 +83,7 @@ describe('stok: mal kabulü yapılanlar (gerçek PostgreSQL)', () => {
       assert.equal(g.statusCode, 200);
       cerezler.set(rol, String(g.headers['set-cookie']).split(';')[0] ?? '');
     }
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { await ortam?.kaldir(); });
 

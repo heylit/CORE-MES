@@ -11,6 +11,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 4404 D4 (A2, R1): malzeme etiketi (TS) okutulunca eylem okutana göredir. Alan istasyon teslim alır; gönderen, kapsamı dışındaki kişi
 // ve kapanmış (eski) etiket yalnız bilgi alır. Eski etiket parçanın şimdiki yerini aynı emrin malzemesiyle açılan son teslimden söyler.
@@ -95,6 +96,7 @@ describe('4404 malzeme etiketi okutma (gerçek PostgreSQL)', () => {
     // Kısıtlı operatör başka bir iş merkezinin kapsamında: bu istasyona gelen teslimi alamaz.
     const baska = await id("INSERT INTO is_merkezi (kod, ad) VALUES ('OTSIM2', 'Örnek merkez 2') RETURNING id", []);
     await ortam.sahip.sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) VALUES ($1, $2)', [kisiler.get('operator_kisitli'), baska]);
+    await malKabulAlaniCiz(ortam.vt);
     const g = await istek('depo', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: malzeme, miktar: '10' }] });
     assert.equal(g.durum, 200, JSON.stringify(g.govde));
   });

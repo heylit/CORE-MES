@@ -12,6 +12,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 4404 k1 (Sayıyı düzelt, fazla): alan saydığından fazlasını onaylayarak alır; fazla pay gönderenin yerindeki aynı partinin serbest
 // bakiyesinden (yoldaki teslimler düşülür) karşılanır. Ayrılmış (yolda) stok ve başka lot karşılamaz; aynı yerden iki eşzamanlı fazla alım
@@ -88,6 +89,7 @@ describe('4404 teslimde fazla alım (gerçek PostgreSQL)', () => {
     kabul = (await ortam.vt.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id;
     const im = (await ortam.sahip.tek<{ id: number }>("INSERT INTO is_merkezi (kod, ad) VALUES ('TSFIM', 'Örnek merkez') RETURNING id"))!.id;
     istasyon = (await ortam.sahip.tek<{ id: number }>("INSERT INTO istasyon (kod, ad, is_merkezi_id, aktif) VALUES ('TSFIS', 'Örnek istasyon', $1, true) RETURNING id", [im]))!.id;
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { await ortam?.kaldir(); });
 

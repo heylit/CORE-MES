@@ -21,6 +21,7 @@ import { gkkOzetiCozucusuKaydet } from './disari.ts';
 import { girisOzetleri } from '../kalite-merkezi/disari.ts';
 import { partiKaliteDurumuYap } from '../stok/disari.ts';
 import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -89,6 +90,7 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
       for (const rol of kisi.roller) if (rol.id !== bayraksiz.id) await rolAl(db, yoneticiId, id, rol.id);
     });
     yetkisiz = await girisCerezi('yetkisiz');
+    await malKabulAlaniCiz(ortam.vt);
   });
 
   after(async () => { delete process.env['TMIV2_ETIKET_YAZICI_AGI']; await ortam?.kaldir(); });

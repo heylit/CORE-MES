@@ -17,6 +17,7 @@ import { bilesenIkamesiYap, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { adimStatusuCozucusuKaydet, uretimSayimiYansit } from './servis.ts';
 import * as sorgular from './sorgular.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 4348 A1: emre verilen lotun malzemesi emrin reçetesinde (onaylı ikame dahil) yoksa kartı açan ve lota bağlayan her yol aynı denetimi
 // yapar. Uyarır (varsayılan): Okut onay ister, teslim ve lota bağlama geçer ve uyarıyı döner; her geçiş denetim kaydına iz yazar.
@@ -126,6 +127,7 @@ describe('stok: refakat kartında reçete dışı lot (gerçek PostgreSQL)', () 
       for (const i of islemler) await ortam.vt.sorgu('INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, $2) ON CONFLICT DO NOTHING', [r!.id, i]);
     }
     for (const rol of ['depo', 'operator']) await kisiEkle(rol, rol);
+    await malKabulAlaniCiz(ortam.vt);
   });
   after(async () => { await ortam?.kaldir(); });
 

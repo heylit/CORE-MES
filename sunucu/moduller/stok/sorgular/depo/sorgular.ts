@@ -132,7 +132,13 @@ export const haritaKonumlari = (db: Db): Promise<{ id: number; kod: string; tur:
                    (SELECT count(*)::int FROM stok_bakiye b WHERE b.konum_id = k.id)
                    + (SELECT count(*)::int FROM stok_teslim t WHERE t.durum = 'yolda' AND t.hedef_konum_id = k.id) AS "satirSayisi"
               FROM stok_konum k
-             WHERE k.atolye_goz_id IS NOT NULL OR k.atolye_alan_id IS NOT NULL OR (k.tur = 'raf_gozu' AND k.raf_id IS NULL)`);
+             WHERE k.atolye_goz_id IS NOT NULL OR k.atolye_alan_id IS NOT NULL OR (k.tur = 'raf_gozu' AND k.raf_id IS NULL) OR (k.kod = 'KABUL' AND k.tur = 'kabul')`);
+// 4604 D4: sabit KABUL konumunun alana bağlanması ya da bağın çözülmesi. Stoklu KABUL'ün deposu değişmez (depoId null).
+export const kabulAlaninaBagla = (db: Db, k: { id: number; alanId: number; depoId: number | null }): Promise<unknown[]> =>
+  db.sorgu(`UPDATE stok_konum SET atolye_alan_id = $2, depo_id = COALESCE($3, depo_id), aktif = true, surum = surum + 1
+             WHERE id = $1 AND kod = 'KABUL' AND tur = 'kabul' RETURNING id`, [k.id, k.alanId, k.depoId]);
+export const kabulBaginiCoz = (db: Db, id: number): Promise<unknown[]> =>
+  db.sorgu("UPDATE stok_konum SET atolye_alan_id = NULL, surum = surum + 1 WHERE id = $1 AND kod = 'KABUL' RETURNING id", [id]);
 // Haritadaki öğeye (göz, alan, istasyon) bağlı aktif konumlar; yerdeki kare öğeden bulunur (kart #1304).
 export interface ZeminKonumu { id: number; kod: string; tur: KonumTuru; gozId: number | null; alanId: number | null; istasyonId: number | null; kare: { salonId: number; sutun: number; satir: number } | null; satirSayisi: number }
 export const zeminKonumlari = async (db: Db): Promise<ZeminKonumu[]> =>
