@@ -686,6 +686,24 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
       }
     });
 
+    test('B2b: SmartES satırı eşlenmiş başka makinede açıkken terminal adımı kendi makinesinde başlatır: kural geçişi yok (Durdurur seçiliyken de)', async () => {
+      await sahip().sorgu(
+        "INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, '\"durdur\"'::jsonb, $2) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger",
+        [SMARTES_CALISIYOR_AYARI, yoneticiId]);
+      try {
+        const k = await kur(['ORNOP10', 'ORNOP20']);
+        await sahip().sorgu("UPDATE istasyon SET sayim_kaynagi = 'ikisi' WHERE id = $1", [k.istasyonId]);
+        const c = await coreEmriKur(k, 'ORN-CB46256');
+        await acikOku([{ ...satir(k, 46256, 1, { ...URETIMDE, USER_CODE: 'ORN-OP46256', MACHINE_CODE: k.makineKodlari[1]! }), WORKORDER_NO: c.no }]);
+        assert.deepEqual(await hareketler(46256), ['baslat:kisi-bekliyor']);
+        await terminalBaslat(c);
+        assert.equal(await coreDurumu(c), 'calisiyor');
+        assert.deepEqual(await gecisler(c), []);
+      } finally {
+        await sahip().sorgu('DELETE FROM ayar WHERE anahtar = $1', [SMARTES_CALISIYOR_AYARI]);
+      }
+    });
+
     test('B2b: SmartES bilgisi 5 dakikadan eskiyse ya da satır SmartES\'te bittiyse terminal başlatması sorulmaz', async () => {
       const c = await kisiBekleyen(46253);
       await terminalBaslat(c, 5 * 60_000 + 1000);
