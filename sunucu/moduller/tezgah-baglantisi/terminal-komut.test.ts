@@ -100,6 +100,15 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
     method: 'POST', url: `/api/tezgah-baglantisi/terminal/${cihaz}/${k}`,
     headers: { cookie: cerez.get(kim) ?? '', [ISTEK_KIMLIGI_BASLIGI]: kimlik }, ...(payload === undefined ? {} : { payload }),
   });
+  // 4623 A: makinenin üretim kaynağı geçici olarak SmartES; iş bitince eski hâline döner.
+  const smartesKaynagiyla = async <T>(is: () => Promise<T>): Promise<T> => {
+    await o().sahip.sorgu("UPDATE makine SET uretim_kaynagi = 'smartes', uretim_kaynagi_gecerlilik = '2026-01-01' WHERE id = $1", [makineId]);
+    try {
+      return await is();
+    } finally {
+      await o().sahip.sorgu('UPDATE makine SET uretim_kaynagi = NULL, uretim_kaynagi_gecerlilik = NULL WHERE id = $1', [makineId]);
+    }
+  };
   const sayimlar = () => o().sahip.sorgu<{ tur: string; adet: number; makineId: number | null }>(
     'SELECT tur, adet, makine_id AS "makineId" FROM uretim_sayimi WHERE is_emri_id = $1 ORDER BY id', [isEmriId]);
   // Başlat ve bitir uretim_kaydi'nda, duruş ve devam uretim_olayi'nda; sıra anla.
@@ -372,9 +381,11 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
     await o().sahip.sorgu(
       `INSERT INTO smartes_makine_durumu (makine_kodu, smartes_makine_id, durum, durum_baslangic, program_no, sayac, spindle_hizi, spindle_yuku, okundu)
        VALUES ('orn-t01', 9499, 'calisiyor', now(), NULL, NULL, NULL, NULL, now())`);
-    const smartes = await seritAl();
+    const okunan = await seritAl();
+    const smartes = await smartesKaynagiyla(seritAl);
     await o().sahip.sorgu("DELETE FROM smartes_makine_durumu WHERE makine_kodu = 'orn-t01'");
-    assert.deepEqual([smartes.fark, smartes.yazilabilir], [once.fark, false], 'SmartES makinesi: fark görünür, yazılamaz');
+    assert.equal(okunan.yazilabilir, true, '4623 A: SmartES okuması tek başına kapatmaz');
+    assert.deepEqual([smartes.fark, smartes.yazilabilir], [once.fark, false], 'SmartES kaynaklı makine: fark görünür, yazılamaz');
     // Okuma ile fark arasında makinedeki iş değişirse (409) şerit hata vermez: fark yok, okuma görünür; başka hata yukarı gider.
     const degisti = await seritAl(async () => { throw cakisma(IS_DEGISTI); });
     assert.deepEqual([degisti.durum, degisti.fark, degisti.isEmriId, degisti.yazilabilir], ['calisiyor', null, null, false]);
@@ -403,9 +414,11 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
     await o().sahip.sorgu(
       `INSERT INTO smartes_makine_durumu (makine_kodu, smartes_makine_id, durum, durum_baslangic, program_no, sayac, spindle_hizi, spindle_yuku, okundu)
        VALUES ('orn-t01', 9499, 'calisiyor', now(), NULL, NULL, NULL, NULL, now())`);
-    const smartesFazla = await seritAl();
+    const okunanFazla = await seritAl();
+    const smartesFazla = await smartesKaynagiyla(seritAl);
     await o().sahip.sorgu("DELETE FROM smartes_makine_durumu WHERE makine_kodu = 'orn-t01'");
-    assert.equal(smartesFazla.dusulebilir, false, 'SmartES makinesi');
+    assert.equal(okunanFazla.dusulebilir, true, '4623 A: SmartES okuması tek başına kapatmaz');
+    assert.equal(smartesFazla.dusulebilir, false, 'SmartES kaynaklı makine');
     await o().vt.tx((db) => ornekYaz(db, 'ORN-T01', new Date('2026-04-10T08:59:40Z'), 'bekliyor', sayac));
     assert.equal((await komut('yonetici', 'ORN-T01', 'durdur', { durusNedeniId })).statusCode, 200);
     assert.equal((await seritAl()).dusulebilir, false, 'durmuş iş');
@@ -448,9 +461,11 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
     await o().sahip.sorgu(
       `INSERT INTO smartes_makine_durumu (makine_kodu, smartes_makine_id, durum, durum_baslangic, program_no, sayac, spindle_hizi, spindle_yuku, okundu)
        VALUES ('orn-t01', 9499, 'bekliyor', now(), NULL, NULL, NULL, NULL, now())`);
-    const smartes = await seritAl('09:18:00');
+    const okunanDurus = await seritAl('09:18:00');
+    const smartes = await smartesKaynagiyla(() => seritAl('09:18:00'));
     await o().sahip.sorgu("DELETE FROM smartes_makine_durumu WHERE makine_kodu = 'orn-t01'");
-    assert.equal(smartes.durus, null, 'SmartES makinesi (Risk k1)');
+    assert.notEqual(okunanDurus.durus, null, '4623 A: SmartES okuması tek başına kapatmaz');
+    assert.equal(smartes.durus, null, 'SmartES kaynaklı makine (Risk k1)');
     assert.equal((await komut('yonetici', 'ORN-T01', 'durdur', { durusNedeniId })).statusCode, 200);
     // CORE'da durmuş işte süre döner; neden girilmiş mi kararı terminalindir (nedensiz durmuşsa yalnız neden ekler; Risk kod bakışı).
     assert.deepEqual((await seritAl('09:18:00')).durus, { sn: 420, alarmli: true, basladi: '2026-04-10T09:11:00.000Z' }, 'CORE\'da durmuş iş');

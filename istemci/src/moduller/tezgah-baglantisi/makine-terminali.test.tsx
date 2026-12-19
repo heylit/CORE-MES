@@ -152,7 +152,7 @@ describe('Örnek makine terminali (kart 4286)', () => {
 // Kart 4289: düğmeler üretim emrine yazar. Sunucu sahte; yazma yalnız beş komut ucuna ve Doğrudan kipin Yeniden dene ucuna gider.
 const KOMUT_UCU = /\/api\/tezgah-baglantisi\/terminal\/ORN-T01\/(sayim-onayla|fire|durdur|devam|bitir|yeniden-dene)$/;
 const IS = { emirId: 11, isEmriId: 21, durdu: false };
-const ONAYLA = { kip: 'onayla' as const, bekleme: null, beklemeMetni: null, hata: null };
+const ONAYLA = { kip: 'onayla' as const, bekleme: null, beklemeMetni: null, hata: null, kaynakReddi: null };
 interface Yazan {
   terminal?: TerminalDurumCevabi[]; yetkili?: boolean; smartesli?: boolean; tezgahDurumu?: TezgahDurumu; komut?: { durum: number; govde: unknown };
 }

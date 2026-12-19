@@ -9,7 +9,7 @@ import { emirBitir, emirDevam, emirDurdur, emirSayim } from '../uretim-emirleri/
 import { durusBasi } from './deneme-kurallar.ts';
 import { beklemeMi, BEKLEME_METNI, DOGRUDAN_YAZIYOR, dogrudanMakineleri, KIP_KAPALI, kipOku, makineyiYaz, onayAcikMi, onayiIzle } from './sayim-yazimi.ts';
 import { durumOrnekleri, imlecler, imlecYenidenDene } from './sorgular.ts';
-import { farkDegisti, farkOku, hedefDegismedi, SMARTES_MAKINESI, smartesKodlari, terminalHedefi } from './terminal-hedef.ts';
+import { farkDegisti, farkOku, hedefDegismedi, terminalHedefi, tezgahReddi } from './terminal-hedef.ts';
 import type { TerminalHedefi } from './terminal-hedef.ts';
 
 // Örnek makine terminali (4289): komut eşlenmiş makinedeki süren işe Üretim Terminali'nin komutlarıyla gider (aynı kurallar, kişi
@@ -17,7 +17,7 @@ import type { TerminalHedefi } from './terminal-hedef.ts';
 export type TerminalKomutu = 'sayim-onayla' | 'fire' | 'durdur' | 'devam' | 'bitir';
 export type TerminalGovdesi = { fark: number } | { adet: number; hurdaNedeniId: number } | { durusNedeniId: number } | null;
 
-export { ESLENMEDI, IS_DEGISTI, SMARTES_MAKINESI, SUREN_IS_YOK, farkDegisti, farkOku, hedefDegismedi, terminalHedefi } from './terminal-hedef.ts';
+export { ESLENMEDI, IS_DEGISTI, SUREN_IS_YOK, farkDegisti, farkOku, hedefDegismedi, terminalHedefi, tezgahReddi } from './terminal-hedef.ts';
 export type { TerminalHedefi } from './terminal-hedef.ts';
 export const TEZGAH_CALISIYOR = 'Tezgâh çalışıyor; duruş bitti. Geçmiş duruşun nedeni elle girişle yazılır.';
 export const FARK_YOK = 'Yazılacak fark yok.';
@@ -27,7 +27,7 @@ export const IS_DURDU = 'İş durdu; sayım için önce devam edin.';
 // Ekranın okuduğu hâl: iş yoksa ya da eşleme yoksa iş null ve neden; durmuş işte fark yok. Doğrudan kipte makinenin bekleme nedeni (4289 D3).
 export async function terminalDurumu(db: Db, cihazAdi: string, simdi = new Date()): Promise<TerminalDurumCevabi> {
   const kip = await kipOku(db);
-  const bos = { kip, bekleme: null, beklemeMetni: null, hata: null };
+  const bos = { kip, bekleme: null, beklemeMetni: null, hata: null, kaynakReddi: null };
   let h: TerminalHedefi;
   try {
     h = await terminalHedefi(db, cihazAdi);
@@ -37,7 +37,10 @@ export async function terminalDurumu(db: Db, cihazAdi: string, simdi = new Date(
   }
   const im = kip === 'dogrudan' ? (await imlecler(db, [h.makineId]))[0] ?? null : null;
   const bekleme = beklemeMi(im?.bekleme ?? null) ? im!.bekleme as keyof typeof BEKLEME_METNI : null;
-  const ek = { kip, bekleme, beklemeMetni: bekleme === null ? null : BEKLEME_METNI[bekleme], hata: bekleme === 'hata' ? im?.hata ?? null : null };
+  const ek = {
+    kip, bekleme, beklemeMetni: bekleme === null ? null : BEKLEME_METNI[bekleme], hata: bekleme === 'hata' ? im?.hata ?? null : null,
+    kaynakReddi: await tezgahReddi(db, h),
+  };
   const is = { emirId: h.emirId, isEmriId: h.isEmriId, durdu: h.durdu };
   if (h.durdu) return { is, fark: null, tezgah: null, terminal: null, neden: IS_DURDU, ...ek };
   const f = await farkOku(db, h, simdi);
@@ -63,8 +66,9 @@ export async function terminalKomutu(
   denetimEki: (satirlar: readonly DenetimSecimi[]) => void, simdi = new Date(),
 ): Promise<TerminalKomutCevabi> {
   const h = await terminalHedefi(db, cihazAdi);
-  // Risk d1/n2: SmartES'ten sayılan makinede ekranda kapalı düğme sunucuda da kapalıdır (KURGU Bütün yollar "zorlanırsa 409").
-  if ((await smartesKodlari(db)).has(cihazAdi.toLowerCase())) throw cakisma(SMARTES_MAKINESI);
+  // Risk d1/n2, 4623 A: terminalin sayamadığı çalışmada (kaynak ve sahip) ekranda kapalı düğme sunucuda da kapalıdır.
+  const red = await tezgahReddi(db, h);
+  if (red !== null) throw cakisma(red);
   if (h.durdu && komut !== 'devam') throw cakisma(IS_DURDU);
   // Aynı makineye iki örnek terminal komutu ve Doğrudan turu sırayla işlenir (iki eş zamanlı yazı aynı farkı iki kez yazmasın).
   await islemKilidiAl(db, 'tezgah-terminali', h.makineId);

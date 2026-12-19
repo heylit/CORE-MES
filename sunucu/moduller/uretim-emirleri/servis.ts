@@ -18,7 +18,7 @@ import {
   ADIM_YOK, DEVRAL_DEGISTI, DURUSTA_SAYIM, DEVRAL_DURUMU, EKIP_DISI, EMIR_YOK, IS_EMRI_YOK, ISTASYONDA_TEK, ISTASYONSUZ_ADIM, ISTASYON_DOLU, KAPSAM_DISI, KATILIM_ACIK, KATILIM_TEK_ACIK, KATILIM_YOK, MAKINEDE_AYNI_IS, MAKINEDE_TEK, MAKINE_DOLU, MAKINE_SECILEMEZ, MAKINE_SECILMELI, TERMINAL_FASON, acmaIstasyonIhlali, fasonMu,
   adimDegisiyorMu, adimIhlali, adimNotuIhlali, NOT_ROTASIZ, ayarIhlali, baslatmaIhlali, baslatmaIstasyonIhlali, baslatmaYetkinlikIhlali, bitirmeIhlali, kendiligindenMakine, makineYetkinlikIhlali, calisilacakMakineler, calismaDurumu, devamIhlali,
   duraklatmaIhlali, durdurmaIhlali, durusNedeniIhlali, hurdaNedeniIhlali, hurdaToplamIhlali, HURDA_NEDENI_YOK, katilimUyarisi, katilmaIhlali, makineDoluIhlali, elleAralikCakismasi, saglamToplamIhlali,
-  adimlardanGorunum, isEmriSureOzeti as sureOzetiHesapla, kayitAniIhlali, kaynakReddi, sayimIhlali, SMARTES_URETIMI, sayimYetkiIhlali, siradakiIsEmri, toplamAsimiIhlali,
+  adimlardanGorunum, isEmriSureOzeti as sureOzetiHesapla, kayitAniIhlali, kaynakReddi, tezgahKaynakReddi, sayimIhlali, SMARTES_URETIMI, sayimYetkiIhlali, siradakiIsEmri, toplamAsimiIhlali,
   ilkAyrim, kararAnlari, MAKINE_AYRIM_UFKU_DK, makineAyrildiMetni,
   ADIM_ACIK_DEGIL, ADIM_BASLAMIS, ADIM_SECILMELI, KATILIM_TEK_ACIK_IS_EMIRSIZ, adimEksigi, adimEksikleri, adimTuketimi, baslatilabilirAdimlar, beklemeBitisi, beklemeBitmediMetni, eksiyleBitirmeUyarisi, kararBekleyenBitisIhlali, kararBekleyenBitisUyarisi,
   bolunmusAdetAsimiUyarisi, emirEksiUyarisi, adimOnculleri, oncekiBitmediIhlali, oncekiParalelAdim, sayimAsimiUyarisi, onculdenGelen, siraDisiBaslatmalar, siraDisiBaslatmaUyarisi, uyarilariBirlestir, varsayilanAdim,
@@ -133,6 +133,16 @@ async function smartesUretiminiDenetle(
     const red = kaynakReddi(e, gelen, sahip);
     if (red !== null) throw cakisma(red);
   }
+}
+
+// 4623 A: tezgâh bağlantısının adet onayı, duruş sorusu ve Doğrudan kipi bu adımın bu makinedeki çalışmasını terminal sayabiliyor mu
+// (null) yoksa nedeni. Etkin kaynak adımın istasyonu ve makineden, sahip çalışmayı başlatan kaynaktan (CORE'a önce kaydedilen).
+export async function tezgahSayimReddi(db: Db, isEmriId: number, makineId: number): Promise<string | null> {
+  const [adim] = await sorgular.isEmirleriBul(db, [isEmriId]);
+  if (adim?.istasyonId == null) return null;
+  const etkin = (await uretimKaynaklari(db, [adim.istasyonId])).etkin(adim.istasyonId, makineId);
+  const sahip = etkin.kaynak === 'ikisi' ? await sorgular.adimCalismaSahibi(db, isEmriId) : null;
+  return tezgahKaynakReddi(etkin, sahip);
 }
 
 // Çalışan ya da duran adımın makineleri: açık kullanım, yoksa son kapanan kullanım, o da yoksa adımın atanmış makinesi.

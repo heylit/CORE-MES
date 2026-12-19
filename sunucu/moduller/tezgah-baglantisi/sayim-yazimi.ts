@@ -13,7 +13,7 @@ import { esleme } from './deneme-servis.ts';
 import { LSV2_OKUMA_AYARI, OKUMA_AYARI } from './kurallar.ts';
 import { aralikSaniye } from './servis.ts';
 import * as s from './sorgular.ts';
-import { farkDegisti, farkOku, smartesKodlari } from './terminal-hedef.ts';
+import { farkDegisti, farkOku, tezgahReddi } from './terminal-hedef.ts';
 import type { TerminalHedefi } from './terminal-hedef.ts';
 import { sayilmayanProgramlar } from './sayilmayan.ts';
 
@@ -29,7 +29,7 @@ export const KIP_KAPALI = 'Sayım yazımı kapalı (Sistem Ayarları > Tezgâh: 
 // metninden değil sayım defterindeki aşım satırından tanınır.
 class AsimVar extends Error {}
 
-export interface DogrudanMakinesi { cihazAdi: string; makineId: number; cevrimdeParca: number; smartesli: boolean; okumaEski: boolean }
+export interface DogrudanMakinesi { cihazAdi: string; makineId: number; cevrimdeParca: number; okumaEski: boolean }
 export type MakineSonucu = 'yazildi' | 'bekledi' | 'yok' | 'atlandi';
 
 const bekletme = (db: Db, makineId: number, bekleme: DogrudanBekleme | null, zaman: Date): Promise<void> =>
@@ -51,7 +51,7 @@ export async function makineyiYaz(db: Db, m: DogrudanMakinesi, simdi: Date, zorl
     if (im.bekleme !== b || im.hata !== null) await bekletme(db, m.makineId, b, simdi);
     return 'bekledi';
   };
-  if (m.smartesli) return bekle('smartes');
+  if ((await tezgahReddi(db, { isEmriId: is.isEmriId, makineId: m.makineId })) !== null) return bekle('smartes');
   if (m.okumaEski) return bekle('okuma-yok');
   const ku = await makineAdimKullanimi(db, m.makineId, is.isEmriId);
   if (ku === null || ku.acikBaslama === null) return 'yok';
@@ -119,14 +119,13 @@ export async function onayAcikMi(db: Db, makineId: number): Promise<boolean> {
 
 export async function dogrudanMakineleri(db: Db, simdi: Date): Promise<DogrudanMakinesi[]> {
   const e = await esleme(db);
-  const kodlar = await smartesKodlari(db);
   const okumalar = new Map((await s.okumalar(db)).map((o) => [o.cihazAdi, Date.parse(o.okundu)]));
   const sinirMs = OKUMA_ESKILIGI_ARALIK * Math.max(await aralikSaniye(db), 20) * 1000;
   return e.cihazlar.flatMap((c) => {
     if (c.makineId === null) return [];
     const okundu = okumalar.get(c.cihazAdi);
     return [{
-      cihazAdi: c.cihazAdi, makineId: c.makineId, cevrimdeParca: c.cevrimdeParca, smartesli: kodlar.has(c.cihazAdi.toLowerCase()),
+      cihazAdi: c.cihazAdi, makineId: c.makineId, cevrimdeParca: c.cevrimdeParca,
       okumaEski: okundu === undefined || simdi.getTime() - okundu > sinirMs,
     }];
   });
