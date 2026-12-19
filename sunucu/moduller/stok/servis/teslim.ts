@@ -312,7 +312,9 @@ async function lotCoz(db: Db, lotNo: string): Promise<KodCozCevabi | null> {
 async function refakatCoz(db: Db, id: number): Promise<KodCozCevabi | null> {
   const r = await sorgular.etkinRefakatPartisiBul(db, id);
   // Lot bekleyen (istisna) kartın lot satırı yok; kodu tanınmaz, kart Lot bekleyen kartlar listesinden açılır.
-  const lot = r === null || r.lotNo === null ? null : await lotCoz(db, r.lotNo);
+  // 4620 D3: üretim lotunun stoğu kendi partisindedir (numarası UL no); kaynak lota (LT) hiç düşülmez (Risk D3 koşul 1).
+  const lotNo = r === null ? null : r.uretimLotNo === null ? r.lotNo : (await sorgular.uretimLotuHmPartisi(db, r.id, r.malzemeId)) === null ? null : r.uretimLotNo;
+  const lot = r === null || lotNo === null ? null : await lotCoz(db, lotNo);
   if (!r || lot?.tur !== 'lot') return null;
   return { ...lot, refakat: (await refakatPartileriCevir(db, [r]))[0]! };
 }
@@ -355,6 +357,12 @@ interface CozumYollari<T> {
 async function sirayliCoz<T>(db: Db, ham: string, y: CozumYollari<T>): Promise<T | null> {
   const bulunan = await y.onekli(kodTuru(ham));
   if (bulunan) return bulunan;
+  // 4620 D3: elle yazılan üretim lotu numarası karta çözülür. Önekle değil tam eşleşmeyle (numara kalıbı ayardandır; Risk D3 koşul 3).
+  const ul = await sorgular.uretimLotuNoyla(db, ham.trim());
+  if (ul !== null) {
+    const kart = await y.onekli({ tur: 'refakat-partisi', deger: String(ul) });
+    if (kart) return kart;
+  }
   const g = geriDusmeKodlari(ham);
   const konum = await y.konum(g.konumKodu);
   if (konum) return konum;
@@ -894,7 +902,9 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
       // Lot bekleyen (istisna) kartın lotu yok: okutma ekranı onu Dal 8'de gösterir; burada kod tanınmaz.
       // Soru 128: kartın satırları her okutana gelir; istisna kartı (lotsuz) da okutulur, alınacak yeri yoktur.
       const r = await sorgular.etkinRefakatPartisiBul(db, Number(t.deger));
-      const lotId = r?.partiId ?? null;
+      // 4620 D3: üretim lotunda okunan parti lotun kendi hammadde partisidir; yoksa (lotsuz kaynak, ya da henüz yok) yerler boş kalır,
+      // kaynak lota (r.partiId, LT) düşülmez: yoksa LT'nin kalanı lot stoğu gibi görünür ve Teslim et yanlış partiden yazar (Risk D3 koşul 1).
+      const lotId = r === null ? null : r.uretimLotNo === null ? r.partiId : await sorgular.uretimLotuHmPartisi(db, r.id, r.malzemeId);
       const refakat = r === null ? undefined : (await refakatPartileriCevir(db, [r]))[0];
       const m = !r || !refakat ? null : lotId === null
         ? await malzemeCevabi(r.malzemeId, null, [])
