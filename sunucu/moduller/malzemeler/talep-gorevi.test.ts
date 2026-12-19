@@ -151,4 +151,25 @@ describe('Değişiklik talebi Onaylar görevi (gerçek PostgreSQL, gerçek giri�
     assert.equal((await talepGorevleri(onayci, 'bekleyen', k)).length, 1);
     assert.equal((await talepGorevleri(onayci, 'gecmis', k)).length, 1);
   });
+
+  test('kart silinince açık talep görevi ve açık kart onayı görevi Onaylar\'dan kalkar', async () => {
+    const k = await aktifKart();
+    await kaydet(yazar, k, 'aktif', talepGovdesi(k, { ...k.icerik, fam: 'plastik' }, 7));
+    const kimlik = `tlp${++sayac}`;
+    const onayda: Kart = { kimlik, surum: 0, stokKodu: 'HM-TLP-00001', icerik: icerikKur(kimlik), rev: [] };
+    const ilk = await istek(yazar, `/malzeme-katalogu-kartlari/${kimlik}/kaydet`, {
+      kayit: { ...onayda.icerik, onay: { durum: 'onayda' } },
+      ozet: { stok_kodu: onayda.stokKodu, tur: 'hammadde', onay_durumu: 'onayda', benzersiz_anahtar: `hammadde|metal|${kimlik}`, mukerrer_gerekcesi: null },
+      surum: null,
+    });
+    assert.equal(ilk.statusCode, 200, ilk.body);
+    const kartOnayi = async () => (await onaylar(onayci2, 'bekleyen')).kayitlar
+      .filter((s) => s.tur === 'malzemeler.kart-onay-bekliyor' && s.yol === `/malzemeler?kart=${encodeURIComponent(kimlik)}`).length;
+    assert.deepEqual([(await talepGorevleri(onayci2, 'bekleyen', k)).length, await kartOnayi()], [1, 1]);
+    for (const silinen of [k.kimlik, kimlik]) {
+      const c = await istek(onayci, `/malzeme-katalogu-kartlari/${silinen}/iptal`, {});
+      assert.equal(c.statusCode, 200, c.body);
+    }
+    assert.deepEqual([(await talepGorevleri(onayci2, 'bekleyen', k)).length, await kartOnayi()], [0, 0]);
+  });
 });
