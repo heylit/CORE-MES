@@ -504,7 +504,14 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
       const k = await kur(['ORNOP10']);
       assert.notEqual(await adimDurumu(k), 'calisiyor');
       const bas = gun(-0.5);
+      // Ana okumanın imleci (beş dakikalık adet okuması) açık iş okumasıyla ilerlemez; ilerlerse aradaki adetler atlanırdı.
+      const imlec = async () => (await sahip().tek<{ b: Date | null }>("SELECT son_bitis AS b FROM smartes_okuma WHERE kaynak = 'is-emri-durumu'"))?.b?.getTime() ?? null;
+      const onceki = await imlec();
       assert.deepEqual(await acikOku([satir(k, 46231, 10, { ...URETIMDE, START_DATETIME: bas })]), { tur: 'okundu', okunan: 1, acik: 1 });
+      assert.equal(await imlec(), onceki);
+      const p = sahte.cagrilar.at(-1)?.parametreler;
+      assert.equal(p?.['StartDatetime'], smartesTarihi(new Date(simdi - 2 * 60_000)), 'pencere son iki dakika');
+      assert.equal(p?.['EndDatetime'], smartesTarihi(new Date(simdi)));
       assert.deepEqual(await hareketler(46231), ['baslat:yazildi']);
       assert.equal(await adimDurumu(k), 'calisiyor');
       assert.deepEqual(await sayimlar(k.emirId), [], 'açık iş okuması adet yazmaz');
