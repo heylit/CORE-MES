@@ -46,6 +46,8 @@ const EKSIK: Record<string, { metin: string; yap: Yapilacak }> = {
   'devir-yok': { metin: 'Önceki adımın açılış tabanı yok', yap: { metin: 'Bilgi' } },
   taban: { metin: 'Açılış öncesi üretim yazılamadı', yap: { metin: 'Bilgi' } },
   'parca-is-emri': { metin: 'İş emri rotanın yalnız bir kısmını taşıyor', yap: { metin: 'Elle bağla', eylem: 'elle-bagla' } },
+  // 4619: alınmış emirde geçmiş sayım; ":" sonrası sunucunun iletisidir ("Sayım farkı: ..." ya da okuma hatası), metin onun kendisi.
+  'gecmis-sayim': { metin: 'Geçmiş sayım', yap: { metin: 'Emirde elle geçmiş giriş' } },
 };
 // 4598: CORE açılış engeli kişiye neyi kapatacağını söyler; gerekçe ve elle geçiş CORE'a al penceresinde.
 const AYRI_IS_GEREKCE_EN_AZ = 10;
@@ -58,6 +60,7 @@ export function eksikBilgisi(kod: string): { metin: string; yap: Yapilacak } {
     return { metin: `Aynı parçanın CORE emri açık: ${ek.join(':').trim()}; çift sayım olmasın`, yap: { metin: 'Engelleyen emri gör', eylem: 'elle-bagla' } };
   }
   const e = EKSIK[ana] ?? { metin: ana, yap: { metin: '' } };
+  if (ana === 'gecmis-sayim' && ek.length > 0) return { ...e, metin: ek.join(':').trim() };
   return ek.length === 0 ? e : { ...e, metin: `${e.metin}: ${ek.join(':').trim()}` };
 }
 
@@ -143,6 +146,7 @@ function NeEksik({ g }: { g: Grup }) {
 }
 
 function NeYapilmali({ g, ac, yetkiler }: { g: Grup; ac: () => void; yetkiler: { kart: boolean; al: boolean } }) {
+  if (g.alinanEmir !== null) return <Link className="tc-sg-baglanti" to={`/uretim-emirleri/${String(g.alinanEmir.id)}`}>Emri aç</Link>;
   if (g.yokSayildi !== null) return yetkiler.al ? <Dugme simge="route" onClick={(o) => { o.stopPropagation(); ac(); }}>Geri al</Dugme> : null;
   const ilk = g.eksikler[0];
   if (ilk === undefined) return null;
@@ -172,7 +176,7 @@ function GrupAyrintisi({ g, yetkiler, kapat }: { g: Grup; yetkiler: { kart: bool
   const projeler = useQuery({
     queryKey: ['smartes', 'eksik-emirler', 'proje-secenekleri'],
     queryFn: () => api.get<{ projeler: { id: number; kod: string; ad: string }[] }>('/smartes/eksik-emirler/proje-secenekleri'),
-    enabled: yetkiler.al && g.yokSayildi === null,
+    enabled: yetkiler.al && g.yokSayildi === null && g.alinanEmir === null,
   });
   const projeId = proje === '' ? undefined : proje === 'yok' ? null : Number(proje);
   // Elle seçim pencerenin CORE projesi alanında görünür (eşleşme bilgisi yerine emrin açılacağı proje).
@@ -237,6 +241,12 @@ function GrupAyrintisi({ g, yetkiler, kapat }: { g: Grup; yetkiler: { kart: bool
         <div><dt>CORE projesi</dt><dd>{coreProjeMetni}</dd></div>
         <div><dt>Adet · termin</dt><dd>{`${sayiMetni(g.adet)} · ${g.termin === null ? YOK : zamanMetni(g.termin)}`}</dd></div>
       </dl>
+      {g.alinanEmir !== null && (
+        <div className="tc-se-bagla">
+          <span className="tc-sm-not">Emir CORE’da açık. SmartES ile CORE arasındaki fark kendiliğinden yazılmaz; emirde elle geçmiş girişle kapatın, toplam eşitlenince satır bu listeden düşer.</span>
+          <Link className="tc-sg-baglanti" to={`/uretim-emirleri/${String(g.alinanEmir.id)}`}>Emri aç</Link>
+        </div>
+      )}
       {kartEksik && (yetkiler.kart ? (
         <div className="tc-se-bagla">
           <MalzemeSecici etiket="Bağlanacak kart" yerTutucu="Bağlanacak kart" deger={kart} sec={(k) => { kartYaz(k === null ? null : { id: k.id, kod: k.kod, ad: k.ad }); }} />
@@ -250,14 +260,14 @@ function GrupAyrintisi({ g, yetkiler, kapat }: { g: Grup; yetkiler: { kart: bool
           {yetkiler.al && <Dugme simge="route" yukleniyor={karar.isPending} onClick={() => { karar.mutate({ grup: g.grup, tur: 'geri-al' }); }}>Geri al</Dugme>}
         </div>
       )}
-      {yetkiler.al && g.yokSayildi === null && kartSecilir && (
+      {yetkiler.al && g.yokSayildi === null && g.alinanEmir === null && kartSecilir && (
         <div className="tc-se-bagla">
           <MalzemeSecici etiket="Yalnız bu alım için kart" yerTutucu="Yalnız bu alım için kart" deger={alimKarti} sec={(k) => { alimKartiYaz(k === null ? null : { id: k.id, kod: k.kod, ad: k.ad }); }} />
           <span className="tc-sm-not">Genel stoklu (aparat) emir için; kartın SmartES kodu değişmez.</span>
           <Link className="tc-sg-baglanti" to="/malzemeler/yeni">Yeni malzeme aç</Link>
         </div>
       )}
-      {yetkiler.al && g.yokSayildi === null && (
+      {yetkiler.al && g.yokSayildi === null && g.alinanEmir === null && (
         <div className="tc-se-bagla">
           <Secim
             etiket="Emrin projesi" value={proje} onChange={(o) => { projeYaz(o.target.value); }}
@@ -281,7 +291,7 @@ function GrupAyrintisi({ g, yetkiler, kapat }: { g: Grup; yetkiler: { kart: bool
               { anahtar: 'termin', baslik: 'Termin', hucre: (e) => (e.teslim === null ? null : zamanMetni(e.teslim)) },
             ]}
           />
-          {yetkiler.al && g.yokSayildi === null && (
+          {yetkiler.al && g.yokSayildi === null && g.alinanEmir === null && (
             <>
               <IsaretKutusu etiket="Bu ayrı bir iş; yine de aç" checked={ayriIs} onChange={(o) => { ayriIsYaz(o.target.checked); }} />
               {ayriIs && (
@@ -294,7 +304,7 @@ function GrupAyrintisi({ g, yetkiler, kapat }: { g: Grup; yetkiler: { kart: bool
           )}
         </div>
       )}
-      {yetkiler.al && g.yokSayildi === null && (
+      {yetkiler.al && g.yokSayildi === null && g.alinanEmir === null && (
         <div className="tc-se-bagla">
           <Dugme
             tur="birincil" simge="download" yukleniyor={al.isPending} disabled={ayriEksik}
@@ -305,7 +315,7 @@ function GrupAyrintisi({ g, yetkiler, kapat }: { g: Grup; yetkiler: { kart: bool
           <span className="tc-sm-not">Eksik varsa emir açılmaz; nedeni burada güncellenir.</span>
         </div>
       )}
-      {yetkiler.al && g.yokSayildi === null && (
+      {yetkiler.al && g.yokSayildi === null && g.alinanEmir === null && (
         <div className="tc-se-bagla">
           <Girdi etiket="Yok sayma gerekçesi" value={gerekce} maxLength={500} onChange={(o) => { gerekceYaz(o.target.value); }} />
           <Dugme simge="x" disabled={gerekce.trim() === ''} yukleniyor={karar.isPending} onClick={() => { karar.mutate({ grup: g.grup, tur: 'yok-say', gerekce: gerekce.trim() }); }}>Yok say</Dugme>
@@ -313,7 +323,7 @@ function GrupAyrintisi({ g, yetkiler, kapat }: { g: Grup; yetkiler: { kart: bool
         </div>
       )}
       <Tablo etiket={`${g.grup} operasyonları ve rota adımları`} kip="uyarlanir" sutunlar={sutunlar} satirlar={g.satirlar} satirAnahtari={(s) => s.smartesId} bosMesaj="Satır yok." />
-      {g.rota === null && g.kart !== null && <Link className="tc-sg-baglanti" to="/recete-rota">Rotayı aç</Link>}
+      {g.rota === null && g.kart !== null && g.alinanEmir === null && <Link className="tc-sg-baglanti" to="/recete-rota">Rotayı aç</Link>}
     </div>
   );
 }
@@ -392,7 +402,8 @@ export function SmartesEksikTablosu({ ara: disAra, araYaz: disAraYaz }: { ara?: 
     ...(yetkiler.al ? [{
       // Kartta düğme etiketin yanına sığmaz (277'de etiket bölünüyordu): tam satıra iner.
       anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag' as const, csv: false as const, kartTamSatir: true,
-      hucre: (g: Grup) => (g.yokSayildi !== null ? null : (
+      hucre: (g: Grup) => (g.alinanEmir !== null ? <Link className="tc-sg-baglanti" to={`/uretim-emirleri/${String(g.alinanEmir.id)}`} onClick={(o) => { o.stopPropagation(); }}>Emri aç</Link>
+        : g.yokSayildi !== null ? null : (
         <Dugme simge="download" yukleniyor={al.isPending && al.variables.grup === g.grup} disabled={al.isPending}
           onClick={(o) => { o.stopPropagation(); al.mutate({ grup: g.grup, elle: [] }); }}>CORE’a al</Dugme>
       )),
@@ -430,7 +441,7 @@ export function SmartesEksikTablosu({ ara: disAra, araYaz: disAraYaz }: { ara?: 
   const g = secili === null ? null : (tum.find((x) => x.grup === secili) ?? null);
   return (
     <>
-      <p className="tc-ayna-not tc-se-not">SmartES’ten gelen ama CORE’a alınamayan iş emirleri. Eksik giderilince sonraki turda kendiliğinden alınır; “CORE’a al” hemen dener.</p>
+      <p className="tc-ayna-not tc-se-not">SmartES’ten gelen ama CORE’a alınamayan iş emirleri. Eksik giderilince sonraki turda kendiliğinden alınır; “CORE’a al” hemen dener. Alınmış emirde kalan sayım farkı da burada; emirde elle kapatılır.</p>
       {sorgu.isError
         ? <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'SmartES satırları alınamadı')} yenile={() => { void sorgu.refetch(); }} />
         : (
