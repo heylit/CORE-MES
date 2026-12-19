@@ -71,7 +71,7 @@ export function kapanmaOzeti(k: Pick<KapanmaAyrintisi, 'kapandiAn' | 'kapaliSn' 
 // Adres: `?sistem=<sekme>&kayit=<no>` ve günlük süzgeci. Bilinmeyen sekme Özet'tir (kullanıcı yanlış adresle boş ekran görmez).
 const YUK_DONEMLERI: readonly YukDonemi[] = ['1s', '24s'];
 const EKRAN_DONEMLERI: readonly EkranHatasiDonemi[] = ['24s', '7g', '90g'];
-export const SEKMELER = ['ozet', 'suan', 'kapanmalar', 'gunluk', 'yuk', 'dis', 'ekran', 'veritabani'] as const;
+export const SEKMELER = ['ozet', 'suan', 'kapanmalar', 'gunluk', 'yuk', 'dis', 'ekran', 'veritabani', 'olculer'] as const;
 export type SekmeAnahtari = (typeof SEKMELER)[number];
 
 export interface GunlukSuzgeci {

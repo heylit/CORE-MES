@@ -6,7 +6,7 @@ import { isDurumlari } from '#cekirdek/zamanlayici.ts';
 import type { IsDurumu } from '#cekirdek/zamanlayici.ts';
 import { varsayilanGunlukDizini } from '#cekirdek/gunluk-dosyasi.ts';
 import { bulunamadi } from '#cekirdek/hata.ts';
-import { ayrintiCevabi, disBaglantilarCevabi, ekranHatalariCevabi, ekranHatalariSorgusu, ekranHatasiGovdesi, ekranHatasiYazildiCevabi, veritabaniCevabi, gunlukCevabi, gunlukSorgusu, kapanmaAyrintisiSemasi, kapanmaParametresi, kapanmalarCevabi, metriklerCevabi, saatOzetiSemasi, saatlikCevabi, saatlikSorgusu, saglikCevabi, suAnCevabi, yukCevabi, yukSorgusu } from '#paylasilan/sozlesme/saglik.ts';
+import { ayrintiCevabi, disBaglantilarCevabi, ekranHatalariCevabi, ekranHatalariSorgusu, ekranHatasiGovdesi, ekranHatasiYazildiCevabi, veritabaniCevabi, gunlukCevabi, gunlukSorgusu, kapanmaAyrintisiSemasi, kapanmaParametresi, kapanmalarCevabi, metriklerCevabi, olculerCevabi, saatOzetiSemasi, saatlikCevabi, saatlikSorgusu, saglikCevabi, suAnCevabi, yukCevabi, yukSorgusu } from '#paylasilan/sozlesme/saglik.ts';
 import type { SaatOzeti } from '#paylasilan/sozlesme/saglik.ts';
 import { disBaglantilar, SUREC_DIS_BAGLANTI_KAYNAGI } from './dis-baglanti.ts';
 import type { DisBaglantiKaynagi } from './dis-baglanti.ts';
@@ -151,6 +151,14 @@ export function saglikUclari(yoklamaSureSiniriMs: number, kaynak: SaglikKaynagi 
       sorgu: ekranHatalariSorgusu,
       cevap: ekranHatalariCevabi,
       isle: ({ db, sorgu }) => ekranHatalariListesi(db, sorgu.donem, new Date()),
+    }),
+    // Ölçüler (4625): ekran açılış süresi. İskelet: veri D2'de bağlanır, o zamana kadar boş. Zamanında biten iş emri plan modülündedir.
+    uc({
+      yontem: 'GET',
+      yol: '/saglik/olculer',
+      yetki: 'saglik.ayrinti-oku',
+      cevap: olculerCevabi,
+      isle: () => ({ ekranAcilis: [] }),
     }),
     uc({
       yontem: 'GET',
