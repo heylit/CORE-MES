@@ -272,6 +272,8 @@ export interface HareketYeni {
   dogrudanSevk?: boolean;
   // 4531 D3c2: SmartES açılış devri malzeme fişine (Logo) bağlanmaz: Logo'da karşılığı olmayan maliyetsiz giriştir.
   malzemeFissiz?: boolean;
+  // 4620 D2: aynı konumda parti değişimi (lot devri); hedef bakiyenin partisi. Boşsa hedef de partiId'dir.
+  hedefPartiId?: number | null;
 }
 // Her hareket tek yerden yazılır: aynı işlemde hareket fişine (1385 a; fişsiz hareketi veritabanı reddeder) ve Logo'ya giden türdeyse
 // malzeme fişine (kart #492) bağlanır.
@@ -298,10 +300,10 @@ async function hareketFisineBagla(db: Db, hareketId: number, h: HareketYeni): Pr
 const hareketSatiriYaz = async (db: Db, h: HareketYeni): Promise<number> => (await db.tek<{ id: number }>(
   `INSERT INTO stok_hareketi (tur, malzeme_id, parti_id, parti_secimi, kaynak_konum_id, hedef_konum_id, miktar, onayli_eksi, eksi_onay_kaynagi,
      giris_kaynagi, cikis_nedeni, uretim_emri_id, geri_alinan_id, kisi_id, aciklama, kaynak_statu_id, hedef_statu_id, kaynak_kalite_durumu, hedef_kalite_durumu, is_emri_id,
-     dogrudan_sevk)
-   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $8 THEN 'kisi' END, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20) RETURNING id`,
+     dogrudan_sevk, hedef_parti_id)
+   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $8 THEN 'kisi' END, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21) RETURNING id`,
   [h.tur, h.malzemeId, h.partiId, h.partiSecimi, h.kaynakKonumId, h.hedefKonumId, h.miktar, h.onayliEksi, h.girisKaynagi, h.cikisNedeni, h.uretimEmriId, h.geriAlinanId, h.kisiId, h.aciklama,
-    h.kaynakStatuId, h.hedefStatuId, h.kaynakKaliteDurumu, h.hedefKaliteDurumu, h.isEmriId, h.dogrudanSevk === true],
+    h.kaynakStatuId, h.hedefStatuId, h.kaynakKaliteDurumu, h.hedefKaliteDurumu, h.isEmriId, h.dogrudanSevk === true, h.hedefPartiId ?? null],
 ))!.id;
 export const hareketBul = (db: Db, id: number): Promise<HareketHam | null> => db.tek(`${HAREKET_SECIMI} ${HAREKET_BAGLARI} WHERE h.id = $1`, [id]);
 // 4298: hareket doğrudan sevk komutunun parçası mı: kendisi ya da aynı işlemin (hareket fişinin işlem kimliği) bir hareketi işaretli.
@@ -328,7 +330,7 @@ const BASLANGIC_HAREKETI = `EXISTS (SELECT 1 FROM stok_mal_kabul_satiri s JOIN s
               WHERE m.tur = 'baslangic' AND s.hareket_id IN (h.id, h.geri_alinan_id))`;
 const hareketSuzgeci = (s: HareketSuzgeci) => ({
   sql: `${HAREKET_BAGLARI} WHERE ($1::int IS NULL OR h.malzeme_id = $1) AND ($2::int IS NULL OR h.kaynak_konum_id = $2 OR h.hedef_konum_id = $2)
-        AND ($3::bigint IS NULL OR h.parti_id = $3) AND ($4::text IS NULL OR h.tur = $4) AND ($5::int IS NULL OR h.uretim_emri_id = $5)
+        AND ($3::bigint IS NULL OR h.parti_id = $3 OR h.hedef_parti_id = $3) AND ($4::text IS NULL OR h.tur = $4) AND ($5::int IS NULL OR h.uretim_emri_id = $5)
         AND ($6::timestamptz IS NULL OR h.zaman >= $6) AND ($7::timestamptz IS NULL OR h.zaman < $7)
         AND ($8::text IS NULL OR ${S('h.aciklama')} LIKE $8 OR ${S('kk.kod')} LIKE $8 OR ${S('hk.kod')} LIKE $8
           OR ${S('p.lot_no')} LIKE $8 OR ${S('p.tedarikci_parti_no')} LIKE $8 OR ${S('p.dokum_no')} LIKE $8

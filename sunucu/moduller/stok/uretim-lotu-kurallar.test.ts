@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { kalipHatasi, numaraDonemi, numaraKur } from '#paylasilan/numara.ts';
 import { STOK_AYARLARI } from '#paylasilan/ayarlar/stok.ts';
-import { BOS_SAYACLAR, LOT_HARF_SIRASI_EN_COK, harfEki, lotNoEkli, sonrakiEk } from './uretim-lotu-kurallar.ts';
+import { BOS_SAYACLAR, LOT_HARF_SIRASI_EN_COK, harfEki, lotDagilimi, lotNoEkli, sonrakiEk } from './uretim-lotu-kurallar.ts';
 
 test('4620 harf eki: I, O, K, H, W atlanir; 21 harften sonra AA, AB', () => {
   const tek = Array.from({ length: 21 }, (_, i) => harfEki(i + 1));
@@ -59,4 +59,29 @@ test('4620 kok numara kalibi gecerli ve yila gore UL-<yy><5 hane>', () => {
   assert.equal(kalipHatasi(kalip, []), null);
   assert.equal(numaraDonemi(kalip), 'yil', 'sayac yila gore sifirlanir (V3)');
   assert.equal(numaraKur(kalip, { yil: 2026, ay: 12, sira: 123 }), 'UL-2600123');
+});
+
+test('4620 D2 hazirlikta dogum: cok emirli listede parca toplami karsilanana esit, adimi asmaz, ayni emir ayni adimda tek lot', () => {
+  const adimlar = [
+    { adimId: 1, malzemeId: 7, partiId: 11, toplanan: 3000n },
+    { adimId: 2, malzemeId: 7, partiId: 12, toplanan: 5000n },
+    { adimId: 3, malzemeId: 8, partiId: 21, toplanan: 2000n },
+  ];
+  const istekler = [
+    { istekId: 100, malzemeId: 7, uretimEmriId: 501, karsilanan: 2000n },
+    { istekId: 101, malzemeId: 7, uretimEmriId: 502, karsilanan: 4000n },
+    { istekId: 102, malzemeId: 7, uretimEmriId: 501, karsilanan: 2000n },
+    { istekId: 103, malzemeId: 8, uretimEmriId: 502, karsilanan: 1500n },
+  ];
+  const p = lotDagilimi(adimlar, istekler);
+  const ozet = p.map((x) => `${x.adimId}:${x.uretimEmriId}:${x.miktar}`);
+  // 501 adim 1'den 2; 502 adim 1'den 1, adim 2'den 3; 501'in ikinci istegi adim 2'den 2 (ayri adim, ayri lot); 502 malzeme 8'den 1.5.
+  assert.deepEqual(ozet, ['1:501:2000', '1:502:1000', '2:502:3000', '2:501:2000', '3:502:1500']);
+  for (const a of adimlar) assert.ok(p.filter((x) => x.adimId === a.adimId).reduce((t, x) => t + x.miktar, 0n) <= a.toplanan, 'adim asilmaz');
+  assert.equal(p.reduce((t, x) => t + x.miktar, 0n), istekler.reduce((t, x) => t + x.karsilanan, 0n), 'toplam karsilanana esit');
+  assert.equal(new Set(p.map((x) => `${x.adimId}:${x.uretimEmriId}`)).size, p.length, '(adim, emir) tekil');
+  // Ayni emrin ayni adimdan iki istegi tek lotta birlesir.
+  const birlesik = lotDagilimi([{ adimId: 9, malzemeId: 7, partiId: null, toplanan: 5000n }],
+    [{ istekId: 1, malzemeId: 7, uretimEmriId: 600, karsilanan: 1000n }, { istekId: 2, malzemeId: 7, uretimEmriId: 600, karsilanan: 2000n }]);
+  assert.deepEqual(birlesik, [{ adimId: 9, malzemeId: 7, partiId: null, uretimEmriId: 600, miktar: 3000n }]);
 });

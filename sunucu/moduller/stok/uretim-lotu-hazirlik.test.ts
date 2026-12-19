@@ -1,0 +1,278 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { after, before, describe, test } from 'node:test';
+import type { FastifyInstance } from 'fastify';
+import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
+import type { TestVeritabani } from '#cekirdek/test-vt.ts';
+import { uygulamaKur } from '#cekirdek/uygulama.ts';
+import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
+import { malzemeIstegiCevabi, toplamaAyrintiCevabi, uretimLotlariCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { ToplamaAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { denetimYaz } from '../denetim/disari.ts';
+import { tekrarDeposu } from '../istek-kimligi/disari.ts';
+import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
+import { kimlikCozucu } from '../oturum/disari.ts';
+import { malKabulAlaniCiz } from '../../test-ortak.ts';
+import { DEFTER_FARKI_SECIMI } from './sorgular/ortak/sorgular.ts';
+import { LOT_AKISI_ESKI_YOL, LOT_HEDEFI_ISTASYON, LOT_KARISIK_LISTE } from './uretim-lotu-kurallar.ts';
+import { ISTEK_HAZIRLANDI } from './servis/teslim.ts';
+
+// 4620 D2: üretim lotu hazırlıkta doğar (madde 11a). Lotlu emrin HM isteği depo konumunda hazırlanır; liste bitince her toplanan adım
+// emre bir UL doğurur, HM aynı konumda kaynak lottan UL'nin kendi partisine tek transferle (hedef_parti_id) geçer, istek "hazırlandı" olur.
+// Ayar kapalıyken ve eski kartı olan emirde akış değişmez; lotlu emirde eski yollar numarasız kart açmaz.
+const PAROLA = 'dogru-parola-1';
+const ROL_ISLEMLERI: Record<string, string[]> = {
+  depo: ['stok.giris', 'stok.transfer', 'stok.istek', 'stok.toplama', 'stok.geri-al'],
+  operator: ['stok.istek'],
+};
+interface Cevap<T = unknown> { durum: number; govde: T }
+interface Hata { kod: string; mesaj: string }
+
+describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
+  let ortam: TestVeritabani | undefined;
+  let app: FastifyInstance;
+  const cerezler = new Map<string, string>();
+  const kisiler = new Map<string, number>();
+  let sira = 0;
+  let hazirlikKonumu = 0;
+  let ikinciHazirlik = 0;
+  const o = (): TestVeritabani => { if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ayarları).'); return ortam; };
+
+  async function istek<T = unknown>(kim: string, yontem: 'GET' | 'POST', yol: string, govde?: unknown): Promise<Cevap<T>> {
+    const baslik = { cookie: cerezler.get(kim) ?? '', ...(yontem === 'POST' ? { [ISTEK_KIMLIGI_BASLIGI]: randomUUID() } : {}) };
+    const c = await app.inject({ method: yontem, url: `/api${yol}`, headers: baslik, ...(govde === undefined ? {} : { payload: govde as object }) });
+    return { durum: c.statusCode, govde: (c.body ? c.json() : undefined) as T };
+  }
+  async function kisiEkle(ad: string): Promise<void> {
+    const rol = await o().vt.tek<{ id: number }>('SELECT id FROM rol WHERE kod = $1', [ad]);
+    const yonetici = await o().vt.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'yonetici'");
+    kisiler.set(ad, await o().vt.tx(async (db) => {
+      const y = await yoneticiOlustur(db, { ad: `Deneme ${ad}`, kullaniciAdi: ad, parola: PAROLA });
+      await rolAta(db, kisiler.get('yonetici')!, y, rol!.id);
+      await rolAl(db, kisiler.get('yonetici')!, y, yonetici!.id);
+      return y;
+    }));
+    const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: ad, parola: PAROLA } });
+    assert.equal(g.statusCode, 200);
+    cerezler.set(ad, String(g.headers['set-cookie']).split(';')[0] ?? '');
+  }
+  async function kart(tur: 'hammadde' | 'sarf'): Promise<number> {
+    sira += 1;
+    await o().sahip.sorgu('INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ($1, 0) ON CONFLICT (onek) DO NOTHING', ['ULH-DNM-']);
+    return (await o().sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ($1, $2, 'ULH-DNM-', $3, 'aktif', $4, $5, $5) RETURNING no`,
+      [`ulh-dnm-${sira}`, tur, sira, JSON.stringify({ id: `ulh-dnm-${sira}`, com: { ad: `ORN hazirlik ${sira}` } }), kisiler.get('yonetici')]))!.no;
+  }
+  async function istasyon(): Promise<number> {
+    sira += 1;
+    const im = await o().sahip.tek<{ id: number }>('INSERT INTO is_merkezi (kod, ad) VALUES ($1, $2) RETURNING id', [`UIM${sira}`, 'ORN merkez']);
+    return (await o().sahip.tek<{ id: number }>('INSERT INTO istasyon (kod, ad, is_merkezi_id, aktif) VALUES ($1, $2, $3, true) RETURNING id', [`UIS${sira}`, `ORN istasyon ${sira}`, im!.id]))!.id;
+  }
+  const emir = async (istasyonId: number): Promise<number> =>
+    (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id) VALUES ('ORN-P1', 'ORN parca', 10, $1, $2) RETURNING id", [istasyonId, kisiler.get('yonetici')]))!.id;
+  const malKabul = async (malzemeId: number, miktar: string): Promise<{ partiId: number; lotNo: string }> => {
+    const c = await istek<Hata>('depo', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId, miktar }] });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const p = (await o().vt.tek<{ id: number; lot_no: string }>('SELECT id::int, lot_no FROM stok_parti WHERE malzeme_id = $1 ORDER BY id DESC LIMIT 1', [malzemeId]))!;
+    return { partiId: p.id, lotNo: p.lot_no };
+  };
+  const akis = (acik: boolean) => o().sahip.sorgu(
+    `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'stok.uretim-lotu-akisi', $1::jsonb, min(id) FROM kisi
+     ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`, [JSON.stringify(acik)]);
+  const istekAc = async (malzemeId: number, istasyonId: number, uretimEmriId: number | null, miktar: string) => {
+    const c = await istek<Hata>('operator', 'POST', '/stok/malzeme-istekleri/ac', { malzemeId, miktar, istasyonId, uretimEmriId, not: null, kaynakKimligi: randomUUID() });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    return malzemeIstegiCevabi.parse(c.govde).istek;
+  };
+  const istekOku = async (id: number) => malzemeIstegiCevabi.parse((await istek('depo', 'GET', `/stok/malzeme-istekleri/${id}`)).govde).istek;
+  const listeAc = (istekIdler: number[], hedef: Record<string, number>) =>
+    istek<ToplamaAyrintiCevabi & Hata>('depo', 'POST', '/stok/toplamalar', { ad: 'ORN hazirlik', kalemler: [], istekIdler, hedef });
+  async function toplaVeBitir(t: ToplamaAyrintiCevabi): Promise<Cevap<ToplamaAyrintiCevabi & Hata>> {
+    let surum = t.toplama.surum;
+    for (const a of t.adimlar) {
+      const c = await istek<ToplamaAyrintiCevabi & Hata>('depo', 'POST', `/stok/toplamalar/${t.toplama.id}/adimlar/${a.id}/topla`, { surum });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      surum = c.govde.toplama.surum;
+    }
+    return istek<ToplamaAyrintiCevabi & Hata>('depo', 'POST', `/stok/toplamalar/${t.toplama.id}/kapat`, { surum, durum: 'bitti' });
+  }
+  const bakiye = async (malzemeId: number, konumId: number, partiId: number): Promise<number> =>
+    Number((await o().vt.tek<{ m: string }>('SELECT COALESCE(sum(miktar), 0)::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND parti_id = $3',
+      [malzemeId, konumId, partiId]))!.m);
+  const defterFarki = async (malzemeId: number): Promise<unknown[]> =>
+    o().vt.sorgu(`SELECT * FROM (${DEFTER_FARKI_SECIMI}) f WHERE f.malzeme_id = $1`, [malzemeId]);
+  const lotlar = async () => uretimLotlariCevabi.parse((await istek('depo', 'GET', '/stok/uretim-lotlari')).govde).lotlar;
+  const emirLotlu = async (id: number): Promise<boolean> =>
+    (await o().vt.tek<{ v: boolean }>('SELECT EXISTS (SELECT 1 FROM stok_uretim_lotu_emri WHERE uretim_emri_id = $1) AS v', [id]))!.v;
+
+  // Lotlu emrin hazırlığı: HM kabulde, istek emre bağlı, liste depo hazırlık konumuna.
+  async function hazirlik(miktar = '4') {
+    const h = await kart('hammadde');
+    const lt = await malKabul(h, '10');
+    const a = await istasyon();
+    const e = await emir(a);
+    const i = await istekAc(h, a, e, miktar);
+    return { h, lt, a, e, i };
+  }
+
+  before(async () => {
+    ortam = await testVeritabaniKur('stok_ulot_hazirlik');
+    await ortam.sahip.sorgu('ALTER TABLE malzeme_katalog_karti ALTER COLUMN gkk_gerekli SET DEFAULT false');
+    app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
+    kisiler.set('yonetici', await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA })));
+    for (const [rol, islemler] of Object.entries(ROL_ISLEMLERI)) {
+      const r = await ortam.vt.tek<{ id: number }>('SELECT id FROM rol WHERE kod = $1', [rol]);
+      for (const i of islemler) await ortam.vt.sorgu('INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, $2) ON CONFLICT DO NOTHING', [r!.id, i]);
+    }
+    for (const rol of ['depo', 'operator']) await kisiEkle(rol);
+    await malKabulAlaniCiz(ortam.vt);
+    hazirlikKonumu = (await ortam.sahip.tek<{ id: number }>(
+      "INSERT INTO stok_konum (depo_id, kod, ad, tur) SELECT depo_id, 'ORN-HZR', 'ORN hazirlik', 'depo_zemini' FROM stok_konum WHERE kod = 'KABUL' RETURNING id"))!.id;
+    ikinciHazirlik = (await ortam.sahip.tek<{ id: number }>(
+      "INSERT INTO stok_konum (depo_id, kod, ad, tur) SELECT depo_id, 'ORN-HZR2', 'ORN hazirlik 2', 'depo_zemini' FROM stok_konum WHERE kod = 'KABUL' RETURNING id"))!.id;
+    await akis(true);
+  });
+  after(async () => { await ortam?.kaldir(); });
+
+  test('lotlu istek depoda hazırlanır; liste bitince UL doğar, HM aynı konumda UL partisine geçer, istek hazırlandı, defter tutar', async () => {
+    const { h, lt, a, e, i } = await hazirlik('4');
+    const istasyona = await listeAc([i.id], { istasyonId: a });
+    assert.equal(istasyona.durum, 400, JSON.stringify(istasyona.govde));
+    assert.equal(istasyona.govde.mesaj, LOT_HEDEFI_ISTASYON);
+    assert.equal(await emirLotlu(e), false, 'reddedilen hazırlık emri akışa sokmaz (işlem geri döndü)');
+    const t = await listeAc([i.id], { konumId: hazirlikKonumu });
+    assert.equal(t.durum, 200, JSON.stringify(t.govde));
+    assert.equal(await emirLotlu(e), true, 'emir ilk hazırlıkta akışa girer (T7)');
+    const bitti = await toplaVeBitir(toplamaAyrintiCevabi.parse(t.govde));
+    assert.equal(bitti.durum, 200, JSON.stringify(bitti.govde));
+    const sonra = await istekOku(i.id);
+    assert.deepEqual([sonra.durum, sonra.karsilanan], ['hazirlandi', '4.000']);
+    const l = (await lotlar()).filter((x) => x.uretimEmriId === e);
+    assert.equal(l.length, 1);
+    const ul = l[0]!;
+    assert.match(ul.lotNo, /^UL-\d{7}$/);
+    assert.equal(ul.kaynakLotNo, lt.lotNo, 'kaynak lot LT');
+    assert.equal(ul.malzemeId, h);
+    const ulParti = (await o().vt.tek<{ id: number; lot_no: string }>('SELECT id::int, lot_no FROM stok_parti WHERE refakat_partisi_id = $1', [ul.id]))!;
+    assert.equal(ulParti.lot_no, ul.lotNo, 'UL partisinin numarası UL numarası');
+    assert.equal(await bakiye(h, hazirlikKonumu, lt.partiId), 0, 'LT hazırlık konumunda kalmadı');
+    assert.equal(await bakiye(h, hazirlikKonumu, ulParti.id), 4, 'HM UL partisinde');
+    const devir = (await o().vt.sorgu<{ id: number; tur: string; parti_id: number; hedef_parti_id: number; kaynak_konum_id: number; hedef_konum_id: number; uretim_emri_id: number }>(
+      'SELECT id::int, tur, parti_id::int, hedef_parti_id::int, kaynak_konum_id, hedef_konum_id, uretim_emri_id FROM stok_hareketi WHERE hedef_parti_id IS NOT NULL AND malzeme_id = $1', [h]));
+    assert.equal(devir.length, 1, 'tek devir hareketi');
+    assert.deepEqual([devir[0]!.tur, devir[0]!.parti_id, devir[0]!.hedef_parti_id, devir[0]!.kaynak_konum_id, devir[0]!.hedef_konum_id, devir[0]!.uretim_emri_id],
+      ['transfer', lt.partiId, ulParti.id, hazirlikKonumu, hazirlikKonumu, e]);
+    assert.equal((await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_malzeme_fisi_hareketi WHERE hareket_id = $1', [devir[0]!.id]))!.n, 0,
+      'aynı konumda devir Logo fişi açmaz (ambar adayı elenir)');
+    assert.deepEqual(await defterFarki(h), [], 'defter farkı yok (COALESCE)');
+    // Hareket izi UL partisiyle de bulunur.
+    const iz = await istek<{ satirlar: { id: number }[] }>('depo', 'GET', `/stok/hareketler?partiId=${ulParti.id}`);
+    assert.equal(iz.durum, 200, JSON.stringify(iz.govde));
+    assert.ok(iz.govde.satirlar.some((x) => x.id === devir[0]!.id), 'devir UL partisinin izinde');
+    // Hazırlanan istek ikinci kez listeye alınmaz, elle teslim ya da iptal edilmez.
+    const ikinci = await listeAc([i.id], { konumId: hazirlikKonumu });
+    assert.equal(ikinci.durum, 409, JSON.stringify(ikinci.govde));
+    for (const gecis of ['teslim-et', 'iptal-et']) {
+      const c = await istek<Hata>('depo', 'POST', `/stok/malzeme-istekleri/${i.id}/${gecis}`, { surum: sonra.surum, ...(gecis === 'teslim-et' ? { karsilanan: '4' } : {}) });
+      assert.equal(c.durum, 409, `${gecis}: ${JSON.stringify(c.govde)}`);
+      assert.equal(c.govde.mesaj, ISTEK_HAZIRLANDI);
+    }
+    // Sonraki hazırlık (başka konumda) UL partisini kaynak olarak önermez (Risk madde 11 notu 2).
+    const i2 = await istekAc(h, a, e, '9');
+    const t2 = toplamaAyrintiCevabi.parse((await listeAc([i2.id], { konumId: ikinciHazirlik })).govde);
+    assert.ok(t2.adimlar.every((x) => x.partiId !== ulParti.id), 'UL partisi toplanmaz');
+    assert.equal(t2.kalemler[0]!.eksik, '3', 'LT kalan 6; UL partisindeki 4 sayılmaz');
+  });
+
+  test('devir geri alınır: parti de ters döner, defter tutar; devir yer ya da miktarla düzeltilmez', async () => {
+    const { h, lt, i } = await hazirlik('3');
+    const t = toplamaAyrintiCevabi.parse((await listeAc([i.id], { konumId: hazirlikKonumu })).govde);
+    assert.equal((await toplaVeBitir(t)).durum, 200);
+    const d = (await o().vt.tek<{ id: number; hedef: number }>('SELECT id::int, hedef_parti_id::int AS hedef FROM stok_hareketi WHERE hedef_parti_id IS NOT NULL AND malzeme_id = $1', [h]))!;
+    const duzelt = await istek<Hata>('depo', 'POST', `/stok/hareketler/${d.id}/akis-duzelt`, { eylem: 'miktar', miktar: '1', neden: 'ORN' });
+    assert.equal(duzelt.durum, 409, JSON.stringify(duzelt.govde));
+    assert.equal(duzelt.govde.mesaj, 'Lot devri düzeltilmez; geri alın.');
+    const geri = await istek<Hata>('depo', 'POST', `/stok/hareketler/${d.id}/geri-al`, {});
+    assert.equal(geri.durum, 200, JSON.stringify(geri.govde));
+    const g = (await o().vt.tek<{ parti_id: number; hedef_parti_id: number }>('SELECT parti_id::int, hedef_parti_id::int FROM stok_hareketi WHERE geri_alinan_id = $1', [d.id]))!;
+    assert.deepEqual([g.parti_id, g.hedef_parti_id], [d.hedef, lt.partiId], 'geri alma UL partisinden LT partisine');
+    assert.equal(await bakiye(h, hazirlikKonumu, d.hedef), 0);
+    assert.equal(await bakiye(h, hazirlikKonumu, lt.partiId), 3);
+    assert.deepEqual(await defterFarki(h), []);
+  });
+
+  test('veri temizliğinin stok etkisi devrin hedefini UL partisinde sayar (Risk koşul 4)', async () => {
+    const { h, lt, i } = await hazirlik('2');
+    const t = toplamaAyrintiCevabi.parse((await listeAc([i.id], { konumId: hazirlikKonumu })).govde);
+    assert.equal((await toplaVeBitir(t)).durum, 200);
+    const d = (await o().vt.tek<{ id: number; hedef: number }>('SELECT id::int, hedef_parti_id::int AS hedef FROM stok_hareketi WHERE hedef_parti_id IS NOT NULL AND malzeme_id = $1', [h]))!;
+    const etki = await o().sahip.sorgu<{ parti_id: string; ayar: string }>(
+      `SELECT parti_id::text, ayar::text FROM ayarlar_temizlik_stok_etkisi(ARRAY(SELECT ctid FROM stok_hareketi WHERE id = $1), ARRAY[]::tid[]) ORDER BY parti_id`, [d.id]);
+    const ayar = new Map(etki.map((x) => [Number(x.parti_id), Number(x.ayar)]));
+    assert.equal(ayar.get(lt.partiId), 2, 'kaynak lot: silinen devir geri eklenir');
+    assert.equal(ayar.get(d.hedef), -2, 'hedef UL partisi: silinen devir düşülür');
+  });
+
+  test('akış ayarı kapalıyken ve eski kartı olan emirde akış değişmez; karışık liste ve lotsuz kaynaklı devir reddedilir', async () => {
+    await akis(false);
+    try {
+      const { a, e, i } = await hazirlik('1');
+      const t = await listeAc([i.id], { istasyonId: a });
+      assert.equal(t.durum, 200, JSON.stringify(t.govde));
+      assert.equal(await emirLotlu(e), false, 'ayar kapalı: eski akış');
+    } finally {
+      await akis(true);
+    }
+    // Eski akışta açık kartı olan emir akışa girmez (T7).
+    const { h, lt, a, e, i } = await hazirlik('1');
+    await o().sahip.sorgu('INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, parti_id, acan_kisi_id) VALUES ($1, 1, $2, $3, $4)', [e, h, lt.partiId, kisiler.get('yonetici')]);
+    assert.equal((await listeAc([i.id], { istasyonId: a })).durum, 200);
+    assert.equal(await emirLotlu(e), false, 'eski kartlı emir eski akışta kalır');
+    // Lotlu istek ile emirsiz (eski akış) istek aynı listeye girmez.
+    const l = await hazirlik('1');
+    const emirsiz = await istekAc(l.h, l.a, null, '1');
+    const karisik = await listeAc([l.i.id, emirsiz.id], { konumId: hazirlikKonumu });
+    assert.equal(karisik.durum, 400, JSON.stringify(karisik.govde));
+    assert.equal(karisik.govde.mesaj, LOT_KARISIK_LISTE);
+    // Sarf malzemesi emre bağlı da olsa lot doğurmaz (madde 10: HM, YM).
+    const sarf = await kart('sarf');
+    await malKabul(sarf, '5');
+    const s = await istekAc(sarf, l.a, l.e, '1');
+    assert.equal((await listeAc([s.id], { istasyonId: l.a })).durum, 200, 'sarf isteği eski akışta istasyona');
+    // Kısıt: lotsuz kaynak devredilmez, aynı parti hedef olamaz.
+    const kisi = kisiler.get('yonetici')!;
+    await assert.rejects(o().sahip.sorgu(
+      `INSERT INTO stok_hareketi (tur, malzeme_id, parti_id, parti_secimi, kaynak_konum_id, hedef_konum_id, miktar, kisi_id, hedef_parti_id)
+       VALUES ('transfer', $1, NULL, NULL, $2, $2, 1, $3, $4)`, [h, hazirlikKonumu, kisi, lt.partiId]), /stok_hareketi_hedef_parti_kurali/);
+    await assert.rejects(o().sahip.sorgu(
+      `INSERT INTO stok_hareketi (tur, malzeme_id, parti_id, parti_secimi, kaynak_konum_id, hedef_konum_id, miktar, kisi_id, hedef_parti_id)
+       VALUES ('transfer', $1, $2, 'kisi', $3, $3, 1, $4, $2)`, [h, lt.partiId, hazirlikKonumu, kisi]), /stok_hareketi_hedef_parti_kurali/);
+    await assert.rejects(o().sahip.sorgu(
+      `INSERT INTO stok_hareketi (tur, malzeme_id, parti_id, parti_secimi, kaynak_konum_id, miktar, kisi_id, cikis_nedeni, hedef_parti_id)
+       VALUES ('cikis', $1, $2, 'kisi', $3, 1, $4, 'diger', $2)`, [h, lt.partiId, hazirlikKonumu, kisi]), /stok_hareketi_hedef_parti_kurali/);
+  });
+
+  test('lotlu emirde eski yol numarasız kart açmaz: Okut emre ayır reddedilir', async () => {
+    const { lt, i, e } = await hazirlik('1');
+    assert.equal((await listeAc([i.id], { konumId: hazirlikKonumu })).durum, 200);
+    const c = await istek<Hata>('depo', 'POST', '/stok/refakat-partileri/ac', { uretimEmriId: e, lotKodu: `LOT:${lt.lotNo}` });
+    assert.equal(c.durum, 400, JSON.stringify(c.govde));
+    assert.equal(c.govde.mesaj, LOT_AKISI_ESKI_YOL);
+    assert.equal((await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_refakat_partisi WHERE uretim_emri_id = $1 AND lot_no IS NULL', [e]))!.n, 0);
+  });
+
+  test('eşzamanlı iki kapanış: biri kapatır, lot bir kez doğar', async () => {
+    const { h, i, e } = await hazirlik('2');
+    const t = toplamaAyrintiCevabi.parse((await listeAc([i.id], { konumId: hazirlikKonumu })).govde);
+    const adim = t.adimlar[0]!;
+    const toplandi = await istek<ToplamaAyrintiCevabi>('depo', 'POST', `/stok/toplamalar/${t.toplama.id}/adimlar/${adim.id}/topla`, { surum: t.toplama.surum });
+    assert.equal(toplandi.durum, 200);
+    const kapat = () => istek<Hata>('depo', 'POST', `/stok/toplamalar/${t.toplama.id}/kapat`, { surum: toplandi.govde.toplama.surum, durum: 'bitti' });
+    const sonuc = (await Promise.all([kapat(), kapat()])).map((c) => c.durum).sort();
+    assert.deepEqual(sonuc, [200, 409]);
+    assert.equal((await lotlar()).filter((x) => x.uretimEmriId === e).length, 1);
+    assert.equal((await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_hareketi WHERE hedef_parti_id IS NOT NULL AND malzeme_id = $1', [h]))!.n, 1);
+  });
+});

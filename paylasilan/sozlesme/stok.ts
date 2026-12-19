@@ -1346,7 +1346,8 @@ export type LotEtiketi = z.output<typeof lotEtiketi>;
 export const lotEtiketleriCevabi = z.object({ etiketler: z.array(lotEtiketi) });
 export type LotEtiketleriCevabi = z.output<typeof lotEtiketleriCevabi>;
 
-export const MALZEME_ISTEGI_DURUMLARI = ['acik', 'stok_yok', 'hazirlaniyor', 'teslim', 'iptal'] as const;
+// 4620 D2: hazirlandi = üretim lotu hazırlıkta doğdu, depoda teslimi bekler (açık sayılır).
+export const MALZEME_ISTEGI_DURUMLARI = ['acik', 'stok_yok', 'hazirlaniyor', 'hazirlandi', 'teslim', 'iptal'] as const;
 export type MalzemeIstegiDurumu = (typeof MALZEME_ISTEGI_DURUMLARI)[number];
 
 // ---- Toplama (DEP-42, DEP-56) -------------------------------------------------------------------------------------------
