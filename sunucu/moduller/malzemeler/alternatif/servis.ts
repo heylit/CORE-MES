@@ -707,7 +707,11 @@ export async function ortakKartKaydet(db: Db, k: Kullanici, g: OrtakKartKaydetGo
       const id = await s.ortakKartEkle(db, icerik, k.id);
       await s.ortakKartNitelikleriYaz(db, id, nitelikler);
       if (g.kosul) await s.ortakKartKosuluYaz(db, id, g.kosul);
-      return { id, bagli: [] };
+      if (g.hedefler === undefined) return { id, bagli: [] };
+      // 4629: tek ekran formdan birden çok malzeme; bağlama aynı işlemdedir, biri reddedilirse kart da geri alınır.
+      const o = (await s.ortakKart(db, id))!;
+      const baglar = await ortakBaglari(db, k, id, o, g.hedefler, g.genisOnay);
+      return { id, bagli: baglar };
     }
     const id = g.id;
     await s.ortakKartKilidi(db, id);
@@ -757,7 +761,13 @@ export async function ortakKartBagla(db: Db, k: Kullanici, id: number, g: OrtakK
   const o = await s.ortakKart(db, id);
   if (!o) throw bulunamadi('Ortak kart bulunamadı.');
   if (o.surum !== g.surum) throw eskiSurum();
-  const okunan = new Map(g.hedefler.map((h) => [h.no, h.surum]));
+  return { baglar: await ortakBaglari(db, k, id, o, g.hedefler, g.genisOnay) };
+}
+
+async function ortakBaglari(
+  db: Db, k: Kullanici, id: number, o: NonNullable<Awaited<ReturnType<typeof s.ortakKart>>>, gelen: readonly { no: number; surum: number }[], genisOnay: boolean,
+): Promise<OrtakKartBaglaCevabi['baglar']> {
+  const okunan = new Map(gelen.map((h) => [h.no, h.surum]));
   const hedefler = [...okunan.keys()].sort((a, b) => a - b);
   for (const no of hedefler) await s.anaKilidi(db, no);
   for (const no of hedefler) {
@@ -774,14 +784,14 @@ export async function ortakKartBagla(db: Db, k: Kullanici, id: number, g: OrtakK
   const yeni: number[] = [];
   await kisitKorumali(ORTAK_KISITLARI, async () => {
     for (const no of hedefler) {
-      const yazim = await ortakHedefYazimi(db, o, no, adaylar, anaKartlar.get(no) ?? null, g.genisOnay);
+      const yazim = await ortakHedefYazimi(db, o, no, adaylar, anaKartlar.get(no) ?? null, genisOnay);
       const setId = await s.setEkle(db, yazim, await s.sonrakiSira(db, no), k.id, id);
       await s.setNitelikleriYaz(db, no, setId, o.nitelikler);
       await s.setKosuluYaz(db, setId, setKosulunaCevir(o.kosul));
       yeni.push(setId);
     }
   });
-  return { baglar: (await s.ortakBaglari(db, id)).filter((b) => yeni.includes(b.setId)).map(bagCevabi) };
+  return (await s.ortakBaglari(db, id)).filter((b) => yeni.includes(b.setId)).map(bagCevabi);
 }
 
 export async function setAyir(db: Db, k: Kullanici, id: number, surum: number): Promise<{ tamam: true }> {

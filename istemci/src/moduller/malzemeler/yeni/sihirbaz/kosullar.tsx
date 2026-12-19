@@ -85,12 +85,14 @@ function useGecikmeli(deger: string): string {
   return g;
 }
 
-export function KosullarBolumu({ kartlar, deger, degistir, set, bildir, onaysiz = false }: {
+export function KosullarBolumu({ kartlar, deger, degistir, set, bildir, onaysiz = false, basliksiz = false }: {
   kartlar: readonly KatalogKarti[]; deger: KosulDurumu; degistir: (d: KosulDurumu) => void;
   // Var olan alternatif: müşteri onayları yalnız kayıtlı alternatife girilir.
   set: AlternatifSeti | null; bildir: (m: string, ton?: 'tamam' | 'bilgi' | 'hata') => void;
   // 4280 D6b: ortak kartta müşteri onayı şartı yoktur (n1).
   onaysiz?: boolean;
+  // 4629: formda başlığı açılır bölüm taşır; burada yalnız açıklama kalır.
+  basliksiz?: boolean;
 }) {
   const mamulKartlari = useMemo(() => kartlar.filter((k) => k.kayit.tur === 'mamul').map((k) => ({ no: k.no, ad: k.kayit.com.kod || k.kimlik }))
     .sort((a, b) => a.ad.localeCompare(b.ad, 'tr')), [kartlar]);
@@ -103,7 +105,9 @@ export function KosullarBolumu({ kartlar, deger, degistir, set, bildir, onaysiz 
   const musteriSecenekleri = (secenek.data?.musteriler ?? []).filter((m) => !deger.musteriler.some((x) => x.id === m.id));
   return (
     <section className="tc-alt-bolum" aria-label="Koşullar">
-      <h4 className="tc-alt-alt-baslik">Koşullar <span className="tc-alt-soluk">(boş bırakılırsa her yerde geçerli)</span></h4>
+      {basliksiz
+        ? <p className="tc-alt-soluk">Boş bırakılırsa her yerde geçerli.</p>
+        : <h4 className="tc-alt-alt-baslik">Koşullar <span className="tc-alt-soluk">(boş bırakılırsa her yerde geçerli)</span></h4>}
       <div className="tc-kalt-nit" data-alan="kosul-mamul">
         <div className="tc-kalt-nit-bas"><b>Hangi mamulde</b></div>
         <KipSecici ad="Mamul" kipler={HEPSI_BUNLAR('Hepsinde', 'Yalnız bunlarda')} deger={deger.mamulKip} degistir={(k) => { yaz({ mamulKip: k }); }} />
