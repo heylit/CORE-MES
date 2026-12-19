@@ -1,15 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AdimMatrisiCevabi, HazirlikMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { DurumKutusu, Girdi, IsaretKutusu, Simge } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Simge } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tarihMetni } from '../../ortak/veri/zaman-metni.ts';
 import { adimMaddesi, emirKapali, gerekceIsteyenSayisi, tekHucre, type Kalem, type MaddeEylemi, type MatrisEmri } from './adim-matrisi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { MADDE } from './hazirlik-bilgisi.ts';
 import {
-  BOS_LISTE_SUZGECI, adimEksikSayisi, adimGerekliler, gerekliMi, hucreAnahtari, hucreEylemi, listeGruplari, listeSayimi, listeSutunlari, sayimMetni, type ListeSuzgeci,
+  BOS_LISTE_SUZGECI, adimEksikSayisi, adimGerekliler, gerekliMi, hucreAnahtari, hucreEylemi, listeGruplari, listeSayimi, listeSutunlari, operasyonGruplari, sayimMetni, type ListeGorunumu, type ListeSuzgeci, type TurBilgisi,
 } from './hazirlik-listesi.ts';
 import { useMaddeYazimi } from './madde-yazimi.ts';
 import { MaddeSeridi, MaddeSonSeridi } from './TekMadde.tsx';
@@ -51,13 +51,25 @@ function useTasma() {
   return { kap, tasma };
 }
 
-export function HazirlikListesi() {
+export interface ListeOzellikleri {
+  gore?: ListeGorunumu;
+  turler?: readonly TurBilgisi[];
+  // Operasyona göre görünümde grup başlığındaki "Şablon" düğmesi; verilmezse düğme çıkmaz.
+  sablonAc?: (operasyonTipiId: number | null) => void;
+  // Görünüm seçici sayfanın araç çubuğunda durur (Hazırlık sayfası verir).
+  arac?: ReactNode;
+}
+export function HazirlikListesi({ gore = 'emir', turler = [], sablonAc, arac }: ListeOzellikleri = {}) {
   const dar = useDar();
   const veri = useQuery({ queryKey: anahtarlar.adimMatrisi(false), queryFn: () => api.get<AdimMatrisiCevabi>('/adimli-emirler/adim-matrisi') });
   const [suz, suzYaz] = useState<ListeSuzgeci>(BOS_LISTE_SUZGECI);
   const emirler = useMemo(() => veri.data?.emirler ?? [], [veri.data]);
   const yazabilir = veri.data?.yazabilir === true;
   const gruplar = useMemo(() => listeGruplari(emirler, suz), [emirler, suz]);
+  // 4627: aynı adımlar iki biçimde gruplanır; sütunlar ve sayım gruplamadan bağımsızdır.
+  const gosterilen = useMemo(() => (gore === 'operasyon'
+    ? operasyonGruplari(gruplar, turler).map((g) => ({ anahtar: `t${String(g.tur.operasyonTipiId)}`, tur: g.tur, emir: null, kalemler: g.kalemler }))
+    : gruplar.map((g) => ({ anahtar: `e${String(g.emir.emirId)}`, tur: null, emir: g.emir, kalemler: g.kalemler }))), [gore, gruplar, turler]);
   const sutunlar = useMemo(() => listeSutunlari(gruplar), [gruplar]);
   const sayim = listeSayimi(gruplar);
   const { kap, tasma } = useTasma();
@@ -118,6 +130,22 @@ export function HazirlikListesi() {
       {e.teslim !== null && <span className="tc-hl-teslim">Teslim {tarihMetni(e.teslim)}</span>}
     </span>
   );
+  const turBasligi = (t: TurBilgisi, kalemler: readonly Kalem[]) => {
+    const eksik = kalemler.filter((k) => adimEksikSayisi(k.adim) > 0).length;
+    return (
+      <span className="tc-hl-emir tc-hl-tur">
+        <b>{t.ad}</b>
+        <span>{kalemler.length} adım · {new Set(kalemler.map((k) => k.emir.emirId)).size} emir</span>
+        {eksik > 0 ? <span className="tc-hl-eksik">{eksik} adımda eksik</span> : <span className="tc-hl-tamam"><Simge ad="check" boyut="k" />Hepsi hazır</span>}
+        {sablonAc !== undefined && <Dugme simge="gear" className="tc-hl-sablon" onClick={() => { sablonAc(t.operasyonTipiId); }}>Şablon</Dugme>}
+      </span>
+    );
+  };
+  const grupBasligi = (g: (typeof gosterilen)[number]) => (g.emir !== null ? emirBasligi(g.emir) : g.tur !== null ? turBasligi(g.tur, g.kalemler) : null);
+  // Operasyona göre görünümde satır adı emir noyu da taşır (grup başlığı türdür).
+  const adimAdi = (k: Kalem) => (gore === 'operasyon'
+    ? <><Link className="tc-hl-emir-no" to={`/uretim-emirleri/${String(k.emir.emirId)}`}>{k.emir.emirNo}</Link> <span className="tc-hl-op"><b>OP {k.adim.opNo}</b> {k.adim.ad}</span></>
+    : <><b>OP {k.adim.opNo}</b> {k.adim.ad}</>);
   const durumMetni = (n: number) => (n === 0 ? <span className="tc-hl-tamam"><Simge ad="check" boyut="k" />Hazır</span> : <span className="tc-hl-eksik">{n} eksik</span>);
 
   const tablo = (
@@ -130,12 +158,12 @@ export function HazirlikListesi() {
             {sutunlar.map((m) => <th scope="col" key={m} title={MADDE[m].ad} className="tc-hl-madde-bas"><span>{MADDE[m].kisa}</span></th>)}
           </tr>
         </thead>
-        {gruplar.map((g) => (
-          <tbody key={g.emir.emirId}>
-            <tr className="tc-hl-grup"><th scope="rowgroup" colSpan={sutunlar.length + 2}>{emirBasligi(g.emir)}</th></tr>
+        {gosterilen.map((g) => (
+          <tbody key={g.anahtar}>
+            <tr className="tc-hl-grup"><th scope="rowgroup" colSpan={sutunlar.length + 2}>{grupBasligi(g)}</th></tr>
             {g.kalemler.map((k) => (
               <tr key={k.anahtar}>
-                <th scope="row" className="tc-hl-adim"><b>OP {k.adim.opNo}</b> {k.adim.ad}<small className="tc-hl-adim-durum">{durumMetni(adimEksikSayisi(k.adim))}</small></th>
+                <th scope="row" className="tc-hl-adim">{adimAdi(k)}<small className="tc-hl-adim-durum">{durumMetni(adimEksikSayisi(k.adim))}</small></th>
                 <td className="tc-hl-durum">{durumMetni(adimEksikSayisi(k.adim))}</td>
                 {sutunlar.map((m) => <td key={m} className="tc-hl-hucre">{hucre(k, m, true)}</td>)}
               </tr>
@@ -147,14 +175,14 @@ export function HazirlikListesi() {
   );
   const kartlar = (
     <div className="tc-hl-kartlar">
-      {gruplar.map((g) => (
-        <section key={g.emir.emirId} className="tc-hl-kart-grup" aria-label={g.emir.emirNo}>
-          <h3 className="tc-hl-kart-emir">{emirBasligi(g.emir)}</h3>
+      {gosterilen.map((g) => (
+        <section key={g.anahtar} className="tc-hl-kart-grup" aria-label={g.emir?.emirNo ?? g.tur?.ad}>
+          <h3 className="tc-hl-kart-emir">{grupBasligi(g)}</h3>
           {g.kalemler.map((k) => {
             const gerekliler = adimGerekliler(k.adim);
             return (
               <article key={k.anahtar} className="tc-hl-kart" aria-label={`OP ${String(k.adim.opNo)} ${k.adim.ad}`}>
-                <header><b>OP {k.adim.opNo}</b> {k.adim.ad}{durumMetni(adimEksikSayisi(k.adim))}</header>
+                <header>{adimAdi(k)}{durumMetni(adimEksikSayisi(k.adim))}</header>
                 {gerekliler.length === 0 ? <p className="tc-emir-not">Bu adımda madde yok</p> : (
                   <ul>{gerekliler.map((m) => <li key={m.madde}><span>{MADDE[m.madde].ad}</span>{hucre(k, m.madde, false)}</li>)}</ul>
                 )}
@@ -169,6 +197,7 @@ export function HazirlikListesi() {
   return (
     <div className="tc-hl-kok">
       <div className="tc-hl-arac">
+        {arac}
         <Girdi etiket="Ara" type="search" placeholder="Emir no, ürün, OP" value={suz.arama} onChange={(o) => { suzYaz({ ...suz, arama: o.target.value }); }} />
         <IsaretKutusu etiket="Yalnız eksikli adımlar" checked={suz.yalnizEksik} onChange={(o) => { suzYaz({ ...suz, yalnizEksik: o.target.checked }); }} />
         <p className="tc-hl-sayac" role="status">{veri.isPending ? 'Yükleniyor' : sayimMetni(sayim)}</p>

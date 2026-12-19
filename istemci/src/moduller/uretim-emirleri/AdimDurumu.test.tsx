@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { AdimDurumuCevabi, AdimliListeCevabi, HazirlikCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { useLocation } from 'react-router-dom';
 import { AdimDurumu } from './AdimDurumu.tsx';
 import { OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
 
@@ -40,13 +41,18 @@ const YAZAR = { ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.adim-durumu' 
 const OKU = { ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.adim-durumu' as const] };
 
 describe('Adım Durumu (2893, 3581): tek tablo', () => {
-  it('3738: açılış tek matristir (Adımlar); Emir, Matris ve Tablo sekmeleri yok, Hazırlık şablonu ayrı sekmedir', async () => {
+  it('3738: açılış tek matristir; Emir, Matris, Tablo ve (4627) Hazırlık şablonu sekmeleri yok', async () => {
     sunucuKur({ ...OKU }, { ...yollar, 'GET /adimli-emirler/adim-matrisi': () => json(200, { yazabilir: false, emirler: [] }) });
     ac(ekran, '/adim-durumu');
     expect(await screen.findByText('Açık emir yok.')).toBeTruthy();
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Adımlar', 'Hazırlık şablonu']);
-    expect(screen.getByRole('tab', { name: 'Adımlar' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.queryByRole('tab', { name: 'Hazırlık şablonu' })).toBeNull();
     expect(screen.queryByRole('list', { name: 'Açık emirler' })).toBeNull();
+  });
+
+  it('4627: eski ?gorunum=sablon adresi Hazırlık listesi sayfasının Şablon sekmesine gider', async () => {
+    sunucuKur({ ...OKU }, yollar);
+    ac([...ekran, { yol: '/uretim-emirleri/hazirlik-listesi', ekran: () => <p>{`Hazırlık sayfası ${new URLSearchParams(useLocation().search).get('sekme') ?? ''}`}</p> }], '/adim-durumu?gorunum=sablon');
+    expect(await screen.findByText('Hazırlık sayfası sablon')).toBeTruthy();
   });
 
   it('eski ?gorunum=emir adresi Adımlar\'a düşer; ?emir= tek emrin ayrıntısını açar, Matris geri götürür', async () => {

@@ -24,7 +24,8 @@ import './hazirlik-sablonu.css';
 const sablonAnahtari = ['uretim-emirleri', 'hazirlik-sablonu'] as const;
 const GEREKCE_EN_COK = 450;
 
-export function HazirlikSablonu() {
+// 4627: Hazırlık sayfasında listeden "Şablon" ile gelince arama o türün adıyla açılır.
+export function HazirlikSablonu({ ilkArama = '' }: { ilkArama?: string } = {}) {
   const sorgu = useQuery({ queryKey: sablonAnahtari, queryFn: () => api.get<HazirlikSablonuCevabi>('/hazirlik-sablonu') });
   const [yeniMadde, yeniMaddeYaz] = useState(false);
   const maddeler = useHazirlikMaddeleri();
@@ -35,19 +36,19 @@ export function HazirlikSablonu() {
   return (
     <Kart baslik="Hazırlık şablonu" simge="list" sag={ekleyebilir && <Dugme className="tc-hs-yeni" simge="plus" onClick={() => { yeniMaddeYaz(true); }}>Yeni madde</Dugme>}>
       <p className="tc-hs-not">Satır operasyon türü, sütun hazırlık maddesi. İşaretli madde o türün adımlarında gereklidir; işaretsiz madde “Gerekmez” görünür. Grup satırındaki kutu o gruptaki bütün türleri birlikte değiştirir; “·” o türde geçerli olmayan madde. Kilitli madde başlatmayı durdurur; yalnız müdür gerekçe yazarak kapatabilir.</p>
-      <Tablo veri={sorgu.data} maddeler={(maddeler.data?.maddeler ?? []).filter((m) => m.acik)} gorunum={maddeGorunumu(maddeler.data?.maddeler)} />
+      <Tablo ilkArama={ilkArama} veri={sorgu.data} maddeler={(maddeler.data?.maddeler ?? []).filter((m) => m.acik)} gorunum={maddeGorunumu(maddeler.data?.maddeler)} />
       {yeniMadde && <YeniMaddePenceresi sonraki={Math.min(999, (maddeler.data?.maddeler.at(-1)?.sira ?? 0) + 10)} kapat={() => { yeniMaddeYaz(false); }} />}
     </Kart>
   );
 }
 
-function Tablo({ veri, maddeler, gorunum }: { veri: HazirlikSablonuCevabi; maddeler: readonly Madde[]; gorunum: ReturnType<typeof maddeGorunumu> }) {
+function Tablo({ ilkArama, veri, maddeler, gorunum }: { ilkArama: string; veri: HazirlikSablonuCevabi; maddeler: readonly Madde[]; gorunum: ReturnType<typeof maddeGorunumu> }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const { yazar, durduranAcabilir, turler } = veri;
   const [isaret, isaretYaz] = useState<Isaretler>({});
   const [gonderme, gondermeYaz] = useState<GondermeIsaretleri>({});
-  const [arama, aramaYaz] = useState('');
+  const [arama, aramaYaz] = useState(ilkArama);
   const [kapali, kapaliYaz] = useState<ReadonlySet<string>>(new Set());
   const [gerekce, gerekceYaz] = useState('');
   const [hatalar, hatalarYaz] = useState<{ tur: string; mesaj: string }[]>([]);

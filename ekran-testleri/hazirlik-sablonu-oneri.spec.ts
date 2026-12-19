@@ -7,7 +7,7 @@ import { expect, test } from './ortak.ts';
 const turKutusu = (page: Page, madde: RegExp) => page.getByRole('checkbox', { name: madde });
 
 test('önerilen liste yüklenir; kalite türünde CNC ve aparat gerekmez olur, ölçü aleti gerekli kalır', async ({ page, ac }) => {
-  await ac('/adim-durumu?gorunum=sablon');
+  await ac('/uretim-emirleri/hazirlik-listesi?sekme=sablon');
   const tablo = page.getByRole('region', { name: 'Hazırlık şablonu tablosu' });
   await expect(tablo).toBeVisible();
   await page.getByRole('searchbox', { name: 'Ara' }).fill('Giriş kalite');
@@ -43,7 +43,7 @@ test('önerilen liste yüklenir; kalite türünde CNC ve aparat gerekmez olur, �
 });
 
 test('grup kutusu gruptaki bütün türleri birlikte değiştirir; kayıt çubuğu değişen tür sayısını gösterir, Vazgeç geri alır', async ({ page, ac }) => {
-  await ac('/adim-durumu?gorunum=sablon');
+  await ac('/uretim-emirleri/hazirlik-listesi?sekme=sablon');
   const tablo = page.getByRole('region', { name: 'Hazırlık şablonu tablosu' });
   await page.getByRole('searchbox', { name: 'Ara' }).fill('Kalite');
   const grupKutusu = tablo.getByRole('checkbox', { name: 'Kalite grubundaki bütün türler: Ölçü aleti (kalibrasyon)' });
@@ -63,7 +63,7 @@ test('grup kutusu gruptaki bütün türleri birlikte değiştirir; kayıt çubu�
 // Operasyon türü sütunu sabit genişliktedir: tablo hücresi en az genişliği saymadığından sütun daralıp grup adını harf harf kırmıştı
 // (grup satırı 310-542 px). Örnek verideki en uzun grup adları ("Isıl işlem, yüzey, kaplama ve boya") ölçülür.
 test('Operasyon türü sütunu sabit genişlikte; grup adı kelimeden kırılır (genişte en çok iki satır), grup satırı alçak kalır', async ({ page, ac }) => {
-  await ac('/adim-durumu?gorunum=sablon');
+  await ac('/uretim-emirleri/hazirlik-listesi?sekme=sablon');
   await expect(page.getByRole('region', { name: 'Hazırlık şablonu tablosu' }).locator('.tc-hs-grup').first()).toBeVisible();
   const dar = (page.viewportSize()?.width ?? 0) < 768;
   const olcu = await page.evaluate(() => [...document.querySelectorAll<HTMLTableRowElement>('.tc-hs-grup')].map((tr) => {
