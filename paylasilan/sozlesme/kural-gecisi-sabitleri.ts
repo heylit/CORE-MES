@@ -10,6 +10,9 @@ export const KURAL_GECISI_KURALLARI = [
   'emir-beklemede',
   // 4471 D3: ilk parça kararı beklerken bitirme; iki etki (bitir komutunda gerekçe penceresi yok). Karar bekleyen Kalite Merkezi'nde kalır.
   'ilk-parca-bitirme',
+  // 4623 B (Risk k5 ve k4): SmartES işi bu makinede çalışıyor bildirirken CORE'da başlamamış adımı terminalden başlatma (kişi eşlemesi
+  // bekliyor gibi). Veri bozmaz: sahip CORE'a önce kaydedendir, SmartES hareketi "iki yerde başlatıldı" kalır.
+  'smartes-calisiyor',
 ] as const;
 export type KuralGecisiKurali = (typeof KURAL_GECISI_KURALLARI)[number];
 export const KURAL_GECISI_GEREKCE_EN_AZ = 10;
@@ -75,7 +78,7 @@ export const GECIS_KURALI_ADI: Readonly<Record<GecisDefteriKurali, string>> = {
   'ilk-parca': 'İlk parça kararı bekleniyor', 'makine-dolu': 'Makine o saatte dolu', 'istasyon-dolu': 'İstasyon o saatte dolu',
   'smartes-makinesi': 'SmartES makinesi', 'malzeme-yok': 'Malzeme istasyonda yok', 'bekleme-bitmedi': 'Bekleme bitmeden başlatma',
   'emir-beklemede': 'Emir beklemede', 'ilk-parca-bitirme': 'İlk parça kararı beklerken bitirme',
-  'fason-gidis-asimi': 'Önceki adımda sayılmamış parça fasona gitti',
+  'fason-gidis-asimi': 'Önceki adımda sayılmamış parça fasona gitti', 'smartes-calisiyor': 'SmartES\'te çalışıyor',
 };
 // 4273 (karar 07.12 madde 1, 2): etki satırları ve kurulum varsayılanı (4271 öncesi davranış, Risk z). Alışma ön ayarı yalnız 4271'in yedi
 // satırını Uyarır yapar; "Kurulum varsayılanları" her satırı buradaki değere döndürür.
@@ -91,6 +94,8 @@ export const TERMINAL_ETKI_KURULUMU = {
   'uretim-emirleri.terminal-emir-beklemede': 'durdur',
   // 4471 D3: bugünkü davranış (karar gelmeden bitmez) kurulumdur.
   'uretim-emirleri.terminal-ilk-parca-bitirme': 'durdur',
+  // 4623 B (Risk k4; 08.12 engel varsayılanı): Uyarır.
+  'uretim-emirleri.terminal-smartes-calisiyor': 'gec',
 } as const;
 export type TerminalEtkiAyari = keyof typeof TERMINAL_ETKI_KURULUMU;
 export const ALISMA_ON_AYARI: readonly TerminalEtkiAyari[] = [

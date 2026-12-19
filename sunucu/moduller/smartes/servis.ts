@@ -27,7 +27,7 @@ import {
 import { kisiAdlari, kisiSecenekleri, kullaniciYukle } from '../kisiler/disari.ts';
 import type { IstemciHatasi, IstemciSonucu, SmartesIstemcisi } from './istemci.ts';
 import {
-  ACIK_IS_AKISI, yeniBaslayanOnce, acikIsBeklemeli, acikIsMi, acikIsPenceresi, adimRozeti, type AdimRozeti, emirRozeti, alarmOku, alarmParametreleri, alarmSatiri, ambarOku, MAKINE_LISTESI_METODU, smartesMakineleri, BELIRSIZ_ILETISI, durusOku,
+  ACIK_IS_AKISI, ACIK_IS_ESKI_MS, yeniBaslayanOnce, acikIsBeklemeli, acikIsMi, acikIsPenceresi, adimRozeti, type AdimRozeti, emirRozeti, alarmOku, alarmParametreleri, alarmSatiri, ambarOku, MAKINE_LISTESI_METODU, smartesMakineleri, BELIRSIZ_ILETISI, durusOku,
   eksikIstegeBagliMetotlar, eksikMetotlar, CEVAP_ALAN_ADIMI_ADI, KAPANIS_ADIMI_ADI, CEVAP_DENETIMLERI, cevapAlanlari, cevapAlanAdimi, type CevapOkumasi,
   kapanisDenetimi, ozettekiAdet, belgeKapanisNotu, KALITE_AMBAR_KAYNAKLARI, geriCekilmeMs, PARAMETRE_ADIMI_ADI, parametreAdimi, KALITE_AMBAR_METOTLARI, KALITE_AMBAR_AYARI, kaliteAmbarParametreleri, kaliteOku,
   KONTROL_PENCERESI_MS, SMARTES_AKISLARI, smartesAkisDurumu, GONDERIM_TUR_SINIRI, gonderimEylemi, gonderimOzeti, IS_EMRI_METODU, isEmriDurumuOku,
@@ -2875,6 +2875,18 @@ async function hareketKapsami(
   if (gecerlilik === null || !onayaGirerMi(k.baslangic, gecerlilik)) return null;
   const makineId = k.makineKodu === null ? null : koddanTekKayit(await s.eslemeler(db, 'makine'), k.makineKodu);
   return { isEmriId, uretimEmriId: ie.uretimEmriId, makineId };
+}
+
+// 4623 B (Risk k4): adımın SmartES'te açık ama CORE'a yazılmamış işinin makineleri (eşlenmemiş makine null). Hareket yazacak satırlarla
+// aynı kapsam (etkin kaynak, geçerlilik) kullanılır; 5 dakikadan eski bilgi sayılmaz. uretim-emirleri terminal başlatmasında Uyarır.
+export async function acikIsMakineleri(db: Db, isEmriId: number, an: string): Promise<(number | null)[]> {
+  const zaman = new Date(an);
+  const sonuc: (number | null)[] = [];
+  for (const k of await s.yazilmamisAcikSatirlar(db, new Date(zaman.getTime() - ACIK_IS_ESKI_MS))) {
+    const kapsam = await hareketKapsami(db, k, zaman);
+    if (kapsam?.isEmriId === isEmriId) sonuc.push(kapsam.makineId);
+  }
+  return sonuc;
 }
 
 // Okunan satırın yeni hareketleri ize düşer (satır kilidi altında: çağıran önce durum satırını yazar). Yazımı hareketleriYaz yapar.
