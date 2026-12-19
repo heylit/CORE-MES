@@ -278,6 +278,47 @@ describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
     assert.ok(!b2.govde.bekleyenler.some((x) => x.tur === 'refakat-partisi' && x.id === eskiKart), 'numarasız kart ayarla kalır');
   });
 
+  test('D3: Okut lot kartını lotun kendi partisinden okur, kaynak LT\'ye düşmez; elle UL no aynı karta çözülür', async () => {
+    const { h, lt, i, e } = await hazirlik('4');
+    const t = toplamaAyrintiCevabi.parse((await listeAc([i.id], { konumId: hazirlikKonumu })).govde);
+    assert.equal((await toplaVeBitir(t)).durum, 200);
+    const ul = (await lotlar()).find((x) => x.uretimEmriId === e)!;
+    const ulParti = (await o().vt.tek<{ id: number }>('SELECT id::int FROM stok_parti WHERE refakat_partisi_id = $1', [ul.id]))!.id;
+    type Okut = { tur: string; parti?: { id: number; etiket: string } | null; yerler?: { partiId: number | null; konumId: number; miktar: string }[]; refakat?: { id: number; etiket: string };
+      kartSatirlari?: { partiId: number | null }[] };
+    const okut = async (kod: string) => {
+      const c = await istek<Okut>('depo', 'GET', `/stok/teslim-kutusu/kod-coz?kod=${encodeURIComponent(kod)}`);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return c.govde;
+    };
+    // Risk D3 koşul 2: lota bağlı başka malzemenin partisi kimlikçe önce gelse de kartın partisi sayılmaz (parti tablosu yalnız eklemeli:
+    // küçük kimlik elle verilir).
+    const baska = (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO stok_parti (id, malzeme_id, uretim_emri_id, refakat_partisi_id, lot_no, acan_kisi_id) OVERRIDING SYSTEM VALUE
+       VALUES (-$1::int, $2, $3, $1, $4, $5) RETURNING id::int`, [ul.id, await kart('hammadde'), e, `${ul.lotNo}-ORN`, kisiler.get('depo')]))!.id;
+    assert.ok(baska < ulParti);
+    const lotKarti = await okut(`RP:${ul.id}`);
+    assert.equal(lotKarti.tur, 'malzeme');
+    assert.deepEqual([lotKarti.parti?.id, lotKarti.parti?.etiket, lotKarti.refakat?.etiket], [ulParti, ul.lotNo, ul.lotNo]);
+    assert.deepEqual(lotKarti.yerler?.map((y) => [y.partiId, y.konumId, Number(y.miktar)]), [[ulParti, hazirlikKonumu, 4]], 'yalnız UL partisi; LT\'nin kabuldeki kalanı (6) görünmez');
+    assert.ok((lotKarti.kartSatirlari ?? []).every((x) => x.partiId === ulParti), 'kart satırlarında LT yok');
+    const elle = await okut(ul.lotNo.toLowerCase());
+    assert.deepEqual([elle.tur, elle.refakat?.id, elle.parti?.id], ['malzeme', ul.id, ulParti], 'elle UL no (harf farkı gözetilmez)');
+    assert.equal((await okut('UL-9999999')).tur, 'bilinmiyor');
+    // Lotun stoğu kaynak lota dönünce (devir geri alındı) yerler boş: LT'de stok olsa da kart onu göstermez (Risk D3 koşul 1).
+    const d = (await o().vt.tek<{ id: number }>('SELECT id::int FROM stok_hareketi WHERE hedef_parti_id IS NOT NULL AND malzeme_id = $1', [h]))!;
+    assert.equal((await istek('depo', 'POST', `/stok/hareketler/${d.id}/geri-al`, {})).durum, 200);
+    const bos = await okut(`RP:${ul.id}`);
+    assert.deepEqual(bos.yerler, [], 'UL partisi boş; LT\'ye düşülmez');
+    assert.ok(Number((await o().vt.tek<{ m: string }>('SELECT sum(miktar)::text AS m FROM stok_bakiye WHERE parti_id = $1', [lt.partiId]))!.m) > 0, 'LT\'de stok var');
+    // Eski kartın kuralı LT'yi üretim tarafındaki yerlerde (ara alan, istasyon) karta sayar; lot kartında sayılmaz. LT'yi ara alana koy (doğrudan,
+    // defter bu malzemede sonra okunmaz).
+    const ara = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO stok_konum (depo_id, kod, ad, tur) SELECT depo_id, 'ORN-ARA-D3', 'ORN ara', 'ara_alan' FROM stok_konum WHERE kod = 'KABUL' RETURNING id"))!.id;
+    await o().sahip.sorgu('UPDATE stok_bakiye SET konum_id = $2 WHERE parti_id = $1 AND konum_id = $3', [lt.partiId, ara, hazirlikKonumu]);
+    assert.deepEqual((await okut(`RP:${ul.id}`)).kartSatirlari, [], 'ara alandaki LT lot kartının satırı değil');
+  });
+
   test('devir geri alınır: parti de ters döner, defter tutar; devir yer ya da miktarla düzeltilmez', async () => {
     const { h, lt, i } = await hazirlik('3');
     const t = toplamaAyrintiCevabi.parse((await listeAc([i.id], { konumId: hazirlikKonumu })).govde);

@@ -58,3 +58,9 @@ export const uretimLotuPartileri = async (db: Db, partiIdler: readonly number[])
 export const uretimLotuKunyesi = (db: Db, id: number): Promise<{ lotNo: string; mamulRevizyonu: string | null; rotaRevizyonuId: number | null } | null> =>
   db.tek(`SELECT lot_no AS "lotNo", mamul_revizyonu AS "mamulRevizyonu", rota_revizyonu_id AS "rotaRevizyonuId"
             FROM stok_refakat_partisi WHERE id = $1 AND lot_no IS NOT NULL`, [id]);
+// Okut (D3): lotun hammaddesinin durduğu kendi partisi (hazırlıkta açılır; lotsuz kaynaklı lotta yok).
+export const uretimLotuHmPartisi = async (db: Db, refakatId: number, malzemeId: number): Promise<number | null> =>
+  (await db.tek<{ id: number }>('SELECT id::int FROM stok_parti WHERE refakat_partisi_id = $1 AND malzeme_id = $2 ORDER BY id LIMIT 1', [refakatId, malzemeId]))?.id ?? null;
+// Elle yazılan UL numarası (D3): karta çözülür; büyük küçük harf farkı gözetilmez.
+export const uretimLotuNoyla = async (db: Db, lotNo: string): Promise<number | null> =>
+  (await db.tek<{ id: number }>('SELECT id FROM stok_refakat_partisi WHERE upper(lot_no) = upper($1)', [lotNo]))?.id ?? null;

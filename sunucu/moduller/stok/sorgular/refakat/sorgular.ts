@@ -12,13 +12,15 @@ export interface RefakatPartisiHam {
   // 3337-3 a: kartın açılışta yazılan parça adedi; eski kartta null.
   adet: number | null;
   ustRefakatPartisiId: number | null; birlestigiRefakatPartisiId: number | null; birlesmeZamani: string | null; lotaBaglanmaZamani: string | null;
+  // 4620: üretim lotu numarası (eski kartta null); kartın adı odur.
+  uretimLotNo: string | null;
 }
 // Verilen (Soru 137 a): partinin emrine o lottan depo konumlarından üretim tarafına yapılan teslimler eksi depoya dönenler; istasyonlar
 // arası teslim yeniden sayılmaz. Alınan teslimde alınan, yoldakinde gönderilen miktar.
 const REFAKAT_SECIMI = `SELECT r.id, r.uretim_emri_id AS "uretimEmriId", r.sira, r.malzeme_id AS "malzemeId", r.parti_id AS "partiId", p.lot_no AS "lotNo",
   p.tedarikci_parti_no AS "tedarikciPartiNo", p.dokum_no AS "dokumNo", p.sertifika_no AS "sertifikaNo", r.durum, r.surum, r.adet, ${zamanMetni('r.kayit_zamani')} AS "kayitZamani",
   r.ust_refakat_partisi_id AS "ustRefakatPartisiId", r.birlestigi_refakat_partisi_id AS "birlestigiRefakatPartisiId", ${zamanMetni('r.birlesme_zamani')} AS "birlesmeZamani",
-  ${zamanMetni('r.lota_baglanma_zamani')} AS "lotaBaglanmaZamani",
+  ${zamanMetni('r.lota_baglanma_zamani')} AS "lotaBaglanmaZamani", r.lot_no AS "uretimLotNo",
   (SELECT COALESCE(sum((CASE WHEN tk.tur IN ('raf_gozu', 'kabul', 'depo_zemini') THEN 1 ELSE 0 END - CASE WHEN th.tur IN ('raf_gozu', 'kabul', 'depo_zemini') THEN 1 ELSE 0 END)
       * CASE t.durum WHEN 'teslim' THEN t.alinan ELSE t.miktar END), 0)
      FROM stok_teslim t JOIN stok_konum tk ON tk.id = t.kaynak_konum_id JOIN stok_konum th ON th.id = t.hedef_konum_id
@@ -211,6 +213,7 @@ export interface KartSatiriHam {
   konumId: number; konumKod: string; konumAd: string | null; konumTur: KonumTuru; istasyonId: number | null; malzemeId: number; partiId: number; lotNo: string;
   statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string; yolda: string;
 }
+// 4620 D3: üretim lotunda yalnız lotun kendi partileri; kaynak lot (LT) satırı karta yazılmaz (Risk D3 koşul 1).
 export const kartSatirlari = (db: Db, kartId: number): Promise<KartSatiriHam[]> =>
   db.sorgu(
     `SELECT b.konum_id AS "konumId", k.kod AS "konumKod", k.ad AS "konumAd", k.tur AS "konumTur", k.istasyon_id AS "istasyonId", b.malzeme_id AS "malzemeId",
@@ -220,7 +223,7 @@ export const kartSatirlari = (db: Db, kartId: number): Promise<KartSatiriHam[]> 
        FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id JOIN stok_parti p ON p.id = b.parti_id
       WHERE b.miktar > 0
         AND (p.refakat_partisi_id = $1
-             OR (b.parti_id = (SELECT r.parti_id FROM stok_refakat_partisi r WHERE r.id = $1) AND k.tur IN ('istasyon', 'uretim_cikisi', 'ara_alan', 'fason', 'yolda')))
+             OR (b.parti_id = (SELECT r.parti_id FROM stok_refakat_partisi r WHERE r.id = $1 AND r.lot_no IS NULL) AND k.tur IN ('istasyon', 'uretim_cikisi', 'ara_alan', 'fason', 'yolda')))
       GROUP BY b.konum_id, k.kod, k.ad, k.tur, k.istasyon_id, b.malzeme_id, b.parti_id, p.lot_no, p.refakat_partisi_id, b.statu_id, b.kalite_durumu
       ORDER BY (p.refakat_partisi_id IS NULL) DESC, b.statu_id NULLS FIRST, k.kod`, [kartId]);
 
