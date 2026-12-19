@@ -151,6 +151,13 @@ function ilk(ogeler: readonly TezgahOgesi[], turler: readonly string[], bilesen?
   return null;
 }
 
+// 4624: iş mili yükü ve devri yalnız iş mili (Spindle) bileşeninden okunur. Döner eksenler (C, B: Rotary) aynı türü yayınlar; onlara
+// geçilmez. Öğe varsa ama boşsa değer null kalır (tezgâh göndermiyor); iş mili bileşeni yoksa da null (elle seçim 4624 bölüm 2).
+const IS_MILI_BILESENI = 'Spindle';
+function isMiliDegeri(ogeler: readonly TezgahOgesi[], turler: readonly string[]): number | null {
+  return sayi(ilk(ogeler, turler, IS_MILI_BILESENI));
+}
+
 const CALISAN = new Set(['ACTIVE']);
 const BEKLEYEN = new Set(['READY', 'STOPPED', 'INTERRUPTED', 'FEED_HOLD', 'PROGRAM_STOPPED', 'PROGRAM_COMPLETED', 'OPTIONAL_STOP', 'WAIT']);
 
@@ -177,8 +184,8 @@ export function ozetle(ogeler: readonly TezgahOgesi[]): TezgahOzeti {
     program: ilk(ogeler, ['Program']),
     sayac: sayac === null ? null : Math.trunc(sayac),
     takim: ilk(ogeler, ['ToolNumber', 'ToolId', 'ToolAssetId']),
-    isMiliHizi: sayi(ilk(ogeler, ['SpindleSpeed', 'RotaryVelocity'])),
-    isMiliYuku: sayi(ilk(ogeler, ['Load'], 'Rotary')),
+    isMiliHizi: isMiliDegeri(ogeler, ['SpindleSpeed', 'RotaryVelocity']),
+    isMiliYuku: isMiliDegeri(ogeler, ['Load']),
     ilerleme: sayi(ilk(ogeler, ['PathFeedrate'])),
     alarm,
   };
