@@ -13,6 +13,11 @@ export const VARSAYILAN_DURUS_ESIGI_DK = 5;
 // arasında bu kattan büyük fark varsa performans "standart şüpheli" işaretlenir. Öneridir; değiştirilecekse yalnız burada.
 export const CEVRIM_ESIKLERI = { enAzArtis: 5, enAzAralik: 3, standartSupheKati: 2 } as const;
 
+// 4624 bölüm 2: tezgâh başına okunacağı öğe elle seçilebilen değerler (özet alan adları); seçim yoksa otomatik kural.
+export const ALAN_SECIMLERI = ['isMiliYuku', 'isMiliHizi', 'isMiliSicakligi', 'takim', 'ilerleme'] as const;
+export type AlanSecimi = (typeof ALAN_SECIMLERI)[number];
+export type AlanSecimleri = Record<AlanSecimi, string | null>;
+
 // Heidenhain'de alarm okunamıyorsa geçişte alarmın alınacağı yer (4128); seçilmediyse null.
 export const ALARM_KAYNAKLARI = ['smartes', 'terminal'] as const;
 export type AlarmKaynagi = (typeof ALARM_KAYNAKLARI)[number];

@@ -86,7 +86,7 @@ describe('Tezgâh deneme sayfası eşleme (gerçek PostgreSQL)', () => {
     for (const kod of ['ORN-002', 'ORN-003']) {
       makineIdleri.push((await ortam.sahip.tek<{ id: number }>('INSERT INTO makine (kod, ad) VALUES ($1, $2) RETURNING id', [kod, 'ORN tezgah']))!.id);
     }
-    const ozet = { durum: 'calisiyor' as const, calisma: 'ACTIVE', mod: 'AUTOMATIC', program: null, sayac: 1, takim: null, isMiliHizi: null, isMiliYuku: null, ilerleme: null, alarm: null };
+    const ozet = { durum: 'calisiyor' as const, calisma: 'ACTIVE', mod: 'AUTOMATIC', program: null, sayac: 1, takim: null, isMiliHizi: null, isMiliYuku: null, isMiliSicakligi: null, ilerleme: null, alarm: null };
     await vt().tx(async (db) => {
       await okumaYaz(db, 'ORN002', ozet, [], new Date('2026-11-27T08:00:00Z'));
       await okumaYaz(db, 'ORN-X9', ozet, [], new Date('2026-11-27T08:00:00Z'));
@@ -142,7 +142,7 @@ describe('Tezgâh deneme sayfası eşleme (gerçek PostgreSQL)', () => {
   });
 
   test('sayaç değişimi: ilk okuma taban, aynı değer yazılmaz, artış ve geri gidiş bağlamıyla yazılır; tabanı temizlik silmez', async () => {
-    const ozet = (sayac: number) => ({ durum: 'calisiyor' as const, calisma: 'ACTIVE', mod: 'AUTOMATIC', program: 'ORN-P.H', sayac, takim: null, isMiliHizi: null, isMiliYuku: null, ilerleme: null, alarm: null });
+    const ozet = (sayac: number) => ({ durum: 'calisiyor' as const, calisma: 'ACTIVE', mod: 'AUTOMATIC', program: 'ORN-P.H', sayac, takim: null, isMiliHizi: null, isMiliYuku: null, isMiliSicakligi: null, ilerleme: null, alarm: null });
     const z = (dk: number) => new Date(Date.parse('2026-11-27T10:00:00Z') + dk * 60_000);
     await vt().tx(async (db) => {
       for (const [dk, n] of [[0, 5], [1, 5], [2, 6], [3, 0]] as const) await sayacDegisiminiIsle(db, 'ORN-SAY', ozet(n), [], z(dk), { oge: null, eskiOge: null });

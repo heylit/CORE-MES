@@ -1,8 +1,8 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
-import { VARSAYILAN_CEVRIMDE_PARCA, VARSAYILAN_DURUS_ESIGI_DK } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
-import type { AlarmKaynagi, DenemePenceresi, SayacUyarisi } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
+import { ALAN_SECIMLERI, VARSAYILAN_CEVRIMDE_PARCA, VARSAYILAN_DURUS_ESIGI_DK } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
+import type { AlanSecimleri, AlarmKaynagi, DenemePenceresi, SayacUyarisi } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
 import type { TezgahDurusCevabi, TezgahEslemeCevabi, TezgahGecisCevabi, TezgahOeeCevabi, TezgahSayimCevabi } from '#paylasilan/sozlesme/tezgah-deneme.ts';
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { makineler as coreMakineleri } from '../istasyonlar/disari.ts';
@@ -18,7 +18,7 @@ import {
 } from './deneme-kurallar.ts';
 import type { AlarmOlayi, Aralik, Artis, CizgiParcasi, IsAraligi, IsSayimi, ProgramSurumu, SayimAni } from './deneme-kurallar.ts';
 import { pencereAraligi } from './deneme-kurallar.ts';
-import { cokluSayacMi, eslemeOnerisi } from './kurallar.ts';
+import { cokluSayacMi, eslemeOnerisi, otomatikOge, SECIMSIZ } from './kurallar.ts';
 import type { TezgahOgesi } from './kurallar.ts';
 import { lsv2ListesiOku, sayacDegisiminiIsle, sayacliOzet } from './servis.ts';
 import * as s from './sorgular.ts';
@@ -33,6 +33,7 @@ export async function esleme(db: Db): Promise<TezgahEslemeCevabi> {
   const adlar = await kisiAdlari(db, [...new Set([...eslemeler.values()].map((e) => e.degistirenKisiId))]);
   const cihazlar = [...new Set([...(await s.okumalar(db)).map((o) => o.cihazAdi), ...eslemeler.keys()])].sort((a, b) => a.localeCompare(b, 'tr'));
   const adaylar = await s.sayacAdaylariGetir(db);
+  const sonOgeler = new Map((await s.sonOgeler(db)).map((o) => [o.cihazAdi, o.ogeler.filter((x) => x.kosul === null && x.kimlik !== null)]));
   return {
     makineler,
     cihazlar: cihazlar.map((cihazAdi) => {
@@ -50,6 +51,8 @@ export async function esleme(db: Db): Promise<TezgahEslemeCevabi> {
         sayacAdaylari: adaylar.filter((a) => a.cihazAdi === cihazAdi).map(({ cihazAdi: _c, ...a }) => a),
         sayacOgesi: e?.sayacOgesi ?? null,
         cokluSayac: cokluSayacMi(adaylar.filter((a) => a.cihazAdi === cihazAdi), e?.sayacOgesi ?? null),
+        alanlar: ALAN_SECIMLERI.map((alan) => ({ alan, secili: e?.secimler[alan] ?? null, otomatik: otomatikOge(sonOgeler.get(cihazAdi) ?? [], alan) })),
+        ogeAdaylari: (sonOgeler.get(cihazAdi) ?? []).map((o) => ({ kimlik: o.kimlik ?? '', ad: o.ad, tur: o.tur, bilesen: o.bilesen, deger: o.deger })),
       };
     }),
   };
@@ -78,6 +81,22 @@ export async function eslemeKaydet(
     const { ozet, secim } = await sayacliOzet(db, cihazAdi, okuma.ogeler);
     await sayacDegisiminiIsle(db, cihazAdi, ozet, okuma.ogeler, new Date(okuma.okundu), secim);
   }
+  return esleme(db);
+}
+
+// 4624 bölüm 2: beş değerin okunacağı öğe; seçilen öğe tezgâhın son okumasında olmalıdır. Özet son okumanın öğelerinden hemen yeniden
+// yazılır (okuma yalnız değişimde yazar; seçim beklemeden görünsün), okuma anı değişmez.
+export async function alanSecimiKaydet(db: Db, kullanici: Kullanici, cihazAdi: string, secimler: AlanSecimleri): Promise<TezgahEslemeCevabi> {
+  const okuma = await s.okumaGetir(db, cihazAdi);
+  if (okuma === null) throw bulunamadi('Tezgâh bulunamadı.');
+  const kimlikler = new Set(okuma.ogeler.filter((o) => o.kosul === null && o.kimlik !== null).map((o) => o.kimlik));
+  for (const alan of ALAN_SECIMLERI) {
+    const k = secimler[alan];
+    if (k !== null && !kimlikler.has(k)) throw dogrulama('Bu tezgâh böyle bir öğe göndermiyor.', `secimler.${alan}`);
+  }
+  await s.alanSecimiYaz(db, cihazAdi, { ...SECIMSIZ, ...secimler }, kullanici.id);
+  const { ozet } = await sayacliOzet(db, cihazAdi, okuma.ogeler);
+  await s.okumaYaz(db, cihazAdi, ozet, okuma.ogeler, new Date(okuma.okundu));
   return esleme(db);
 }
 

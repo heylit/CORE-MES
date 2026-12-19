@@ -14,11 +14,12 @@ export const STOK_IKINCI_MENU = {
   gruplar: [
     {
       maddeler: [
-        // 4470: Stok Merkezi uc sayfadir. Mal kabul, sevk, transfer, istek, sayim ve belgeler Isler'in satirlarindan ve
+        // 4470: Stok Merkezi uc sayfadir; 4620 (karar a) dorduncu sayfa olarak Uretim lotlari'ni ekler. Mal kabul, sevk, transfer, istek, sayim ve belgeler Isler'in satirlarindan ve
         // basligindan acilir; olcuyle arama Malzemeler'in sekmesidir (satin alma ve plan da gorur); ayarlar Sistem Ayarlari'ndadir.
         { anahtar: 'is-kutusu', baslik: 'İşler', yol: '/stok', simge: 'list', islem: 'sayfa.stok' },
         { anahtar: 'malzemeler', baslik: 'Malzemeler', yol: '/stok/malzemeler', simge: 'layers', islem: 'sayfa.stok', veya: ['satin-alma.yaz', 'plan.yaz'] },
         { anahtar: 'depo', baslik: 'Depo ve konumlar', yol: '/stok/depo', simge: 'cube', islem: 'sayfa.stok' },
+        { anahtar: 'uretim-lotlari', baslik: 'Üretim lotları', yol: '/stok/uretim-lotlari', simge: 'route', islem: 'sayfa.stok' },
       ],
     },
   ],

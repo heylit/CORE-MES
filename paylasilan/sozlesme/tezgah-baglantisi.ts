@@ -33,6 +33,8 @@ const tezgahSatiri = z.object({
   takim: z.string().nullable(),
   isMiliHizi: z.number().nullable(),
   isMiliYuku: z.number().nullable(),
+  // 4624 bölüm 2: seçili ya da otomatik (Spindle Temperature) öğeden; yoksa null, ekranda satır çizilmez.
+  isMiliSicakligi: z.number().nullable(),
   ilerleme: z.number().nullable(),
   alarm: z.string().nullable(),
   okundu: zamanSemasi,

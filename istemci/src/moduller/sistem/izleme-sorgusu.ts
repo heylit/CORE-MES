@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { DisBaglantilarCevabi, EkranHatalariCevabi, EkranHatasiDonemi, SuAnCevabi, VeritabaniCevabi, YukCevabi, YukDonemi } from '#paylasilan/sozlesme/saglik.ts';
+import type { DisBaglantilarCevabi, EkranHatalariCevabi, EkranHatasiDonemi, OlculerCevabi, SuAnCevabi, VeritabaniCevabi, YukCevabi, YukDonemi } from '#paylasilan/sozlesme/saglik.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 
@@ -47,4 +47,9 @@ export function useEkranHatalari(donem: EkranHatasiDonemi) {
 export function useVeritabani() {
   const gorur = useAyrintiGorur();
   return useQuery({ queryKey: ['sistem', 'veritabani'] as const, queryFn: () => api.get<VeritabaniCevabi>('/saglik/veritabani'), enabled: gorur, retry: false, staleTime: 30_000 });
+}
+
+export function useOlculer() {
+  const gorur = useAyrintiGorur();
+  return useQuery({ queryKey: ['sistem', 'olculer'] as const, queryFn: () => api.get<OlculerCevabi>('/saglik/olculer'), enabled: gorur, retry: false, staleTime: 60_000 });
 }

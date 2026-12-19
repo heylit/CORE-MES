@@ -2,6 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { TezgahDurumu } from '#paylasilan/sozlesme/tezgah-baglantisi.ts';
 import { SAYILMAYAN_SAYAC_ALT_TURLERI } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
+import type { AlanSecimleri } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
 import type { AlanTanimi, GecmisKaydi, GecmisKategorisi, Lsv2ProgramDosyasi, Lsv2TakimSatiri, OmurDegeri, TezgahOgesi, TezgahOzeti, TezgahTanimi, TezgahVarligi } from './kurallar.ts';
 
 export interface OkumaSatiri extends TezgahOzeti {
@@ -10,7 +11,7 @@ export interface OkumaSatiri extends TezgahOzeti {
 }
 
 const SUTUNLAR = `cihaz_adi AS "cihazAdi", durum, calisma, mod, program, sayac, takim, is_mili_hizi::float8 AS "isMiliHizi",
-  is_mili_yuku::float8 AS "isMiliYuku", ilerleme::float8 AS ilerleme, alarm, ${zamanMetni('okundu')} AS okundu`;
+  is_mili_yuku::float8 AS "isMiliYuku", is_mili_sicakligi::float8 AS "isMiliSicakligi", ilerleme::float8 AS ilerleme, alarm, ${zamanMetni('okundu')} AS okundu`;
 
 export function okumalar(db: Db): Promise<OkumaSatiri[]> {
   return db.sorgu<OkumaSatiri>(`SELECT ${SUTUNLAR} FROM tezgah_okuma ORDER BY cihaz_adi`);
@@ -36,12 +37,13 @@ export async function oncekiDurum(db: Db, cihazAdi: string): Promise<TezgahDurum
 
 export async function okumaYaz(db: Db, cihazAdi: string, o: TezgahOzeti, ogeler: readonly TezgahOgesi[], zaman: Date): Promise<void> {
   await db.sorgu(
-    `INSERT INTO tezgah_okuma (cihaz_adi, durum, calisma, mod, program, sayac, takim, is_mili_hizi, is_mili_yuku, ilerleme, alarm, ogeler, okundu)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13)
+    `INSERT INTO tezgah_okuma (cihaz_adi, durum, calisma, mod, program, sayac, takim, is_mili_hizi, is_mili_yuku, ilerleme, alarm, ogeler, okundu, is_mili_sicakligi)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13, $14)
      ON CONFLICT (cihaz_adi) DO UPDATE SET durum = EXCLUDED.durum, calisma = EXCLUDED.calisma, mod = EXCLUDED.mod, program = EXCLUDED.program,
        sayac = EXCLUDED.sayac, takim = EXCLUDED.takim, is_mili_hizi = EXCLUDED.is_mili_hizi, is_mili_yuku = EXCLUDED.is_mili_yuku,
-       ilerleme = EXCLUDED.ilerleme, alarm = EXCLUDED.alarm, ogeler = EXCLUDED.ogeler, okundu = EXCLUDED.okundu`,
-    [cihazAdi, o.durum, o.calisma, o.mod, o.program, o.sayac, o.takim, o.isMiliHizi, o.isMiliYuku, o.ilerleme, o.alarm, JSON.stringify(ogeler), zaman],
+       ilerleme = EXCLUDED.ilerleme, alarm = EXCLUDED.alarm, ogeler = EXCLUDED.ogeler, okundu = EXCLUDED.okundu,
+       is_mili_sicakligi = EXCLUDED.is_mili_sicakligi`,
+    [cihazAdi, o.durum, o.calisma, o.mod, o.program, o.sayac, o.takim, o.isMiliHizi, o.isMiliYuku, o.ilerleme, o.alarm, JSON.stringify(ogeler), zaman, o.isMiliSicakligi],
   );
 }
 
@@ -300,14 +302,38 @@ export interface EslemeSatiri {
   durusEsigiDk: number;
   alarmKaynagi: 'smartes' | 'terminal' | null;
   sayacOgesi: string | null;
+  secimler: AlanSecimleri;
   degistirenKisiId: number;
   degisti: string;
+}
+
+// 4624 bölüm 2: beş değerin seçili öğeleri (null otomatik).
+const SECIM_SUTUNLARI = `json_build_object('isMiliYuku', is_mili_yuku_ogesi, 'isMiliHizi', is_mili_hizi_ogesi, 'isMiliSicakligi', is_mili_sicakligi_ogesi,
+  'takim', takim_ogesi, 'ilerleme', ilerleme_ogesi)`;
+const SECIMSIZ_SATIR: AlanSecimleri = { isMiliYuku: null, isMiliHizi: null, isMiliSicakligi: null, takim: null, ilerleme: null };
+export async function alanSecimiGetir(db: Db, cihazAdi: string): Promise<AlanSecimleri> {
+  return (await db.tek<{ s: AlanSecimleri }>(`SELECT ${SECIM_SUTUNLARI} AS s FROM tezgah_makine_esleme WHERE cihaz_adi = $1`, [cihazAdi]))?.s ?? SECIMSIZ_SATIR;
+}
+// Eşleme satırı yoksa açılır (alarm kaynağı gibi); yalnız beş seçim sütunu yazılır, öteki eşleme alanları korunur.
+export async function alanSecimiYaz(db: Db, cihazAdi: string, s: AlanSecimleri, kisiId: number): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO tezgah_makine_esleme (cihaz_adi, is_mili_yuku_ogesi, is_mili_hizi_ogesi, is_mili_sicakligi_ogesi, takim_ogesi, ilerleme_ogesi, degistiren_kisi_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     ON CONFLICT (cihaz_adi) DO UPDATE SET is_mili_yuku_ogesi = EXCLUDED.is_mili_yuku_ogesi, is_mili_hizi_ogesi = EXCLUDED.is_mili_hizi_ogesi,
+       is_mili_sicakligi_ogesi = EXCLUDED.is_mili_sicakligi_ogesi, takim_ogesi = EXCLUDED.takim_ogesi, ilerleme_ogesi = EXCLUDED.ilerleme_ogesi,
+       degistiren_kisi_id = EXCLUDED.degistiren_kisi_id, degisti = now()`,
+    [cihazAdi, s.isMiliYuku, s.isMiliHizi, s.isMiliSicakligi, s.takim, s.ilerleme, kisiId],
+  );
+}
+// Eşleme ekranının seçenekleri: her tezgâhın son okumasındaki öğeler.
+export function sonOgeler(db: Db): Promise<{ cihazAdi: string; ogeler: TezgahOgesi[] }[]> {
+  return db.sorgu('SELECT cihaz_adi AS "cihazAdi", ogeler FROM tezgah_okuma ORDER BY cihaz_adi');
 }
 
 export function eslemeleriGetir(db: Db): Promise<EslemeSatiri[]> {
   return db.sorgu<EslemeSatiri>(
     `SELECT cihaz_adi AS "cihazAdi", makine_id AS "makineId", cevrimde_parca AS "cevrimdeParca", durus_esigi_dk AS "durusEsigiDk",
-            alarm_kaynagi AS "alarmKaynagi", sayac_ogesi AS "sayacOgesi", degistiren_kisi_id AS "degistirenKisiId", ${zamanMetni('degisti')} AS degisti
+            alarm_kaynagi AS "alarmKaynagi", sayac_ogesi AS "sayacOgesi", ${SECIM_SUTUNLARI} AS secimler, degistiren_kisi_id AS "degistirenKisiId", ${zamanMetni('degisti')} AS degisti
        FROM tezgah_makine_esleme ORDER BY cihaz_adi`,
   );
 }
