@@ -726,6 +726,21 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
       assert.equal((await oku(30_000)).has(c.adim), false);
     });
 
+    test('B3: aynı adımda iki açık satırda şerit en yeni başlayanı verir; 12 saatten eski okunan satır şeritte yok', async () => {
+      const k = await ikisiKur();
+      const c = await coreEmriKur(k, 'ORN-CB46258');
+      // Yeni başlayan satırın kimliği küçük: okuma sırası (smartes_id) eskisini sona koyar, seçim sıraya dayanamaz.
+      await acikOku([
+        { ...satir(k, 46258, 1, { ...URETIMDE, USER_CODE: 'ORN-OP-YENI', START_DATETIME: gun(-0.2) }), WORKORDER_NO: c.no },
+        { ...satir(k, 46259, 1, { ...URETIMDE, USER_CODE: 'ORN-OP-ESKI', START_DATETIME: gun(-0.5) }), WORKORDER_NO: c.no },
+      ]);
+      const oku = (sonra: number) => vt().tx((db) => adimSmartesCalismalari(db, [c.adim], new Date(simdi + sonra)));
+      assert.equal((await oku(30_000)).get(c.adim)?.kullanici, 'ORN-OP-YENI');
+      const SINIR = 12 * 3_600_000;
+      assert.equal((await oku(SINIR - 60_000)).get(c.adim)?.eski, true, '12 saatten az: görünür, eski');
+      assert.equal((await oku(SINIR + 60_000)).has(c.adim), false, '12 saat + 1 dk: yok');
+    });
+
     test('B3: terminal paketi Terminal + SmartES adımında SmartES çalışmasını taşır; SmartES bitirince alan kalkar', async () => {
       const c = await kisiBekleyen(46257);
       // Paket okuması sistem saatini kullanır: satırın son okuması ona göre taze tutulur.
