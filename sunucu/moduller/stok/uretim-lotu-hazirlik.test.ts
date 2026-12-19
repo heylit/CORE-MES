@@ -291,11 +291,17 @@ describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
       assert.equal(c.durum, 200, JSON.stringify(c.govde));
       return c.govde;
     };
-    const kart = await okut(`RP:${ul.id}`);
-    assert.equal(kart.tur, 'malzeme');
-    assert.deepEqual([kart.parti?.id, kart.parti?.etiket, kart.refakat?.etiket], [ulParti, ul.lotNo, ul.lotNo]);
-    assert.deepEqual(kart.yerler?.map((y) => [y.partiId, y.konumId, Number(y.miktar)]), [[ulParti, hazirlikKonumu, 4]], 'yalnız UL partisi; LT\'nin kabuldeki kalanı (6) görünmez');
-    assert.ok((kart.kartSatirlari ?? []).every((x) => x.partiId === ulParti), 'kart satırlarında LT yok');
+    // Risk D3 koşul 2: lota bağlı başka malzemenin partisi kimlikçe önce gelse de kartın partisi sayılmaz (parti tablosu yalnız eklemeli:
+    // küçük kimlik elle verilir).
+    const baska = (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO stok_parti (id, malzeme_id, uretim_emri_id, refakat_partisi_id, lot_no, acan_kisi_id) OVERRIDING SYSTEM VALUE
+       VALUES (-$1::int, $2, $3, $1, $4, $5) RETURNING id::int`, [ul.id, await kart('hammadde'), e, `${ul.lotNo}-ORN`, kisiler.get('depo')]))!.id;
+    assert.ok(baska < ulParti);
+    const lotKarti = await okut(`RP:${ul.id}`);
+    assert.equal(lotKarti.tur, 'malzeme');
+    assert.deepEqual([lotKarti.parti?.id, lotKarti.parti?.etiket, lotKarti.refakat?.etiket], [ulParti, ul.lotNo, ul.lotNo]);
+    assert.deepEqual(lotKarti.yerler?.map((y) => [y.partiId, y.konumId, Number(y.miktar)]), [[ulParti, hazirlikKonumu, 4]], 'yalnız UL partisi; LT\'nin kabuldeki kalanı (6) görünmez');
+    assert.ok((lotKarti.kartSatirlari ?? []).every((x) => x.partiId === ulParti), 'kart satırlarında LT yok');
     const elle = await okut(ul.lotNo.toLowerCase());
     assert.deepEqual([elle.tur, elle.refakat?.id, elle.parti?.id], ['malzeme', ul.id, ulParti], 'elle UL no (harf farkı gözetilmez)');
     assert.equal((await okut('UL-9999999')).tur, 'bilinmiyor');
