@@ -14,6 +14,7 @@ import { bugunTarihi, tarihMetni } from '../tarih.ts';
 import type { IcSonucu, IcYurutme, Profil, SahaMaddesi, SahaTuru, Surec } from '../tipler.ts';
 import './p3-ortak.css';
 import './ic-denetim.css';
+import { sayfaBasinaDon } from '../sayfa-basi.ts';
 
 // İç denetim (ISO 9001 9.2): yıllık plan, süreç denetimi yürütme ve saha kontrolleri. Hesaplar kurallar/ic-denetim.ts'tedir; ekran
 // yalnız gösterir ve kaydı useDenetim().degistir ile değiştirir. Yazma düğmeleri yalnız yazabilende görünür (T11).
@@ -41,7 +42,7 @@ export function IcDenetim() {
   // Açık yürütme ya da saha turu ("s:<id>"). Kayıttaki son değerden başlar; okuyucu da bitmiş denetimi açıp görebilsin diye ekrandadır.
   const [acik, acikYaz] = useState(d.profil.ic.cur);
   const sekmeSec = (s: Sekme) => { d.ekranDegistir((e) => { e.ic.tab = s; }); acikYaz(''); };
-  const ac = (id: string, s: Sekme) => { d.ekranDegistir((e) => { e.ic.tab = s; }); acikYaz(id); window.scrollTo?.({ top: 0 }); };
+  const ac = (id: string, s: Sekme) => { d.ekranDegistir((e) => { e.ic.tab = s; }); acikYaz(id); sayfaBasinaDon(); };
 
   const yurutme = d.profil.ic.runs.find((x) => x.id === acik);
   const saha = acik.startsWith('s:') ? d.profil.ic.saha.find((x) => `s:${x.id}` === acik) : undefined;
@@ -378,7 +379,7 @@ function Yurut({ r, kapat }: { r: IcYurutme; kapat: () => void }) {
                     tur="birincil" simge="check" disabled={c.x > 0}
                     onClick={() => {
                       d.degistir('İç denetim kaydı', (t) => { const x = t.ic.runs.find((y) => y.id === r.id); if (x && !x.done && !icSayilari(x).x) icBitir(t, x); }, { bildirim: 'İç denetim tamamlandı; bulgular takvime ve Performans\'a işlendi' });
-                      window.scrollTo?.({ top: 0 });
+                      sayfaBasinaDon();
                     }}
                   >
                     Denetimi tamamla
