@@ -51,6 +51,19 @@ describe('tezgah-baglantisi kuralları (kart 3373)', () => {
     assert.equal(iki.calisma, null);
   });
 
+  // 4624: döner eksen (C, B: Rotary) aynı Load ve RotaryVelocity türünü yayınlar; iş mili değeri yalnız Spindle bileşeninden.
+  test('4624: iş mili yükü ve devri yalnız iş mili bileşeninden; boşsa ya da iş mili yoksa null, döner eksene geçilmez', () => {
+    const g = (bilesen: string, tur: string, deger: string | null, ad: string): TezgahOgesi =>
+      ({ tur, ad, bilesen, deger, zaman: null, kosul: null, kimlik: ad, sira: null });
+    const eksen = [g('Rotary', 'Load', '5', 'ORN-cload'), g('Rotary', 'RotaryVelocity', '12', 'ORN-cvel')];
+    const bos = ozetle([g('Spindle', 'Load', null, 'ORN-s1load'), g('Spindle', 'SpindleSpeed', null, 'ORN-s1speed'), ...eksen]);
+    assert.deepEqual([bos.isMiliYuku, bos.isMiliHizi], [null, null]);
+    const dolu = ozetle([...eksen, g('Spindle', 'Load', '42', 'ORN-s1load'), g('Spindle', 'RotaryVelocity', '2350', 'ORN-s1vel')]);
+    assert.deepEqual([dolu.isMiliYuku, dolu.isMiliHizi], [42, 2350]);
+    const yok = ozetle(eksen);
+    assert.deepEqual([yok.isMiliYuku, yok.isMiliHizi], [null, null]);
+  });
+
   test('durum: hata koşulu dururken alarmdır, işlerken değildir (4397); bekleyen ve tanınmayan çalışma hali ayrılır; MTConnect olmayan kök null döner', () => {
     const o = (t: Parameters<typeof currentMetni>[0][number]) => ozetle(akislariOku(xmlAyristir(currentMetni([t])))?.[0]?.ogeler ?? []);
     const alarm = o({ ad: 'ORN-T05', calisma: 'STOPPED', kosullar: [['LOGIC_PROGRAM', 'Normal', ''], ['MOTION_PROGRAM', 'Fault', 'ORN hata']] });
@@ -149,7 +162,7 @@ describe('tezgah-baglantisi kuralları (kart 3373)', () => {
     const t = tanimlariOku(xmlAyristir(probeMetni([{ ad: 'ORN-T01' }])));
     assert.equal(t?.length, 1);
     const alanlar = t?.[0]?.alanlar ?? [];
-    assert.deepEqual(alanlar.find((a) => a.kimlik === 'sspeed'), { kimlik: 'sspeed', tur: 'SPINDLE_SPEED', altTur: null, bilesen: 'Rotary', bilesenAdi: 'S', birim: 'REVOLUTION/MINUTE', kategori: 'SAMPLE' });
+    assert.deepEqual(alanlar.find((a) => a.kimlik === 'sspeed'), { kimlik: 'sspeed', tur: 'SPINDLE_SPEED', altTur: null, bilesen: 'Spindle', bilesenAdi: 'S', birim: 'REVOLUTION/MINUTE', kategori: 'SAMPLE' });
     assert.equal(alanlar.find((a) => a.kimlik === 'k')?.kategori, 'CONDITION');
     assert.equal(alanlar.find((a) => a.kimlik === 'avail')?.bilesen, 'Device');
     const kotu = tanimlariOku(xmlAyristir('<MTConnectDevices><Devices><Device name="ORN-T"><DataItems><DataItem id="a" type="X" category="BILINMEYEN"/></DataItems></Device></Devices></MTConnectDevices>'));
