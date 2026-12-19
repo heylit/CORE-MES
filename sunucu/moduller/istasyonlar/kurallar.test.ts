@@ -134,3 +134,4 @@ describe('3760: üretim kaynağı makinede çözülür', () => {
     assert.equal(istasyonElleKapanisIhlali(true, [{ kaynak: 'yok', elle: null }]), null);
   });
 });
+

@@ -46,11 +46,9 @@ function kur(veri: AdimMatrisiCevabi = VERI(), yaz?: (g: StatuTopluGovdesi) => S
 const posts = (istekler: ReturnType<typeof sunucuKur>) => istekler.filter((i) => i.yontem === 'POST');
 
 describe('Adım Durumu matrisi (3604)', () => {
-  it('sekmeler Adımlar ve Hazırlık şablonu; Adımlar tek matristir: satır emir, sütun OP; elle yazılan "E" ile işaretli', async () => {
+  it('4627: şablon sekmesi yok; matris tek: satır emir, sütun OP; elle yazılan "E" ile işaretli', async () => {
     kur();
-    expect(await screen.findByRole('tab', { name: 'Adımlar' })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'Adımlar' }).getAttribute('aria-selected')).toBe('true');
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Adımlar', 'Hazırlık şablonu']);
+    expect(screen.queryByRole('tab', { name: 'Hazırlık şablonu' })).toBeNull();
     const tablo = await screen.findByRole('table');
     expect(within(tablo).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Emir', 'Adet', 'Rev.', 'Son güncelleme', 'Son durum', 'OP 10Kesim', 'OP 20Tornalama', 'OP 30Frezeleme']);
     expect(within(tablo).getByRole('button', { name: /UE-1, OP 30 Frezeleme: Malzeme bekliyor, elle yazıldı/ })).toBeTruthy();

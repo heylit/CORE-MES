@@ -14,6 +14,7 @@ import { notTonu, ozIcsSatirlari, PUANLAMA_KURALI, puanTonu } from './hesaplar.t
 import { OzEgri } from './grafikler.tsx';
 import { ProgramBandi, PSimge, rozetTonu, SatirOnayi, tonSinifi } from './ortak.tsx';
 import { useSoruyaGit } from './paylasilan.tsx';
+import { icerikBasinaKaydir } from '../../../../ortak/arayuz/icerik-basi.ts';
 
 const kisaTarih = (iso: string): string => { const t = new Date(`${iso}T00:00:00`); return `${String(t.getDate())} ${t.toLocaleDateString('tr-TR', { month: 'short' })}`; };
 const BUYUKLUKLER = [5, 10, 15, 20] as const;
@@ -72,14 +73,14 @@ export function OzDegerlendirme() {
       if (tamam && r) pct = turPuani(r, pg).pct;
     }, { sessiz: true });
     if (!tamam) { d.bildir('Puanlanmış soru yok', { ton: 'bilgi' }); return; }
-    window.scrollTo({ top: 0 });
+    icerikBasinaKaydir();
     d.bildir(`Tur kaydedildi: %${pct == null ? '–' : String(pct)} · ${ozNotu(pct)}`, { geriAl: true });
   };
   const onayla = () => {
     const o2 = onay;
     onayYaz(null);
     if (o2 === 'bastan') d.degistir('Baştan başlatma', (t) => { const cur = t.pw[d.program].oz.cur; if (cur) cur.items = {}; }, { bildirim: 'Turun puanları silindi' });
-    else if (o2 === 'iptal') { d.degistir('Tur iptali', (t) => { t.pw[d.program].oz.cur = null; }, { bildirim: 'Açık tur iptal edildi' }); window.scrollTo({ top: 0 }); }
+    else if (o2 === 'iptal') { d.degistir('Tur iptali', (t) => { t.pw[d.program].oz.cur = null; }, { bildirim: 'Açık tur iptal edildi' }); icerikBasinaKaydir(); }
     else if (o2 === 'bitir') bitir();
     else if (o2 && typeof o2 === 'object') d.degistir('Tur silme', (t) => { const oz = t.pw[d.program].oz; oz.rounds = oz.rounds.filter((r) => r.id !== o2.sil); }, { bildirim: 'Tur silindi' });
   };

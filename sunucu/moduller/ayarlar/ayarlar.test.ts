@@ -268,7 +268,7 @@ describe('ayarlar (gerçek PostgreSQL)', () => {
       'uretim-emirleri.terminal-atama-disi', 'uretim-emirleri.terminal-bekleme-bitmedi', 'uretim-emirleri.terminal-durusta-sayim', 'uretim-emirleri.terminal-eksik-bitirme', 'uretim-emirleri.terminal-emir-beklemede', 'uretim-emirleri.terminal-hedef-asimi',
       'uretim-emirleri.terminal-ilk-parca-bitirme', 'uretim-emirleri.terminal-kapsam-disi', 'uretim-emirleri.terminal-kartsiz-baslatma', 'uretim-emirleri.terminal-kisi-karti', 'uretim-emirleri.terminal-makine-ayrimi',
       'uretim-emirleri.terminal-makine-secilmeli', 'uretim-emirleri.terminal-makine-yetkinligi', 'uretim-emirleri.terminal-malzeme-yok', 'uretim-emirleri.terminal-muayene-belgesi',
-      'uretim-emirleri.terminal-otomatik-malzeme-istegi', 'uretim-emirleri.terminal-talimat-eksigi', 'uretim-emirleri.terminal-yetkinlik',
+      'uretim-emirleri.terminal-otomatik-malzeme-istegi', 'uretim-emirleri.terminal-smartes-calisiyor', 'uretim-emirleri.terminal-talimat-eksigi', 'uretim-emirleri.terminal-yetkinlik',
     ]);
     // 4213: Üretim Terminali kuralları yalnız Arkon Ayarlar › Üretim'den (uretim-emirleri.terminal-kural) yazılır.
     const terminal = await degistir('sor', yonetici, 'uretim-emirleri.terminal-kartsiz-baslatma');

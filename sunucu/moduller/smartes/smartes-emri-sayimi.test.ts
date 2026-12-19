@@ -14,7 +14,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { emirBaslat, emirBitir, emirSayim, smartesAcilisDevriCozucusu, smartesEmriAc, smartesHareketi, smartesHataliKaydi, smartesTabaniYaz, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { emirBaslat, emirBitir, emirSayim, SMARTES_CALISIYOR, smartesAcilisDevriCozucusu, smartesEmriAc, smartesHareketi, smartesHataliKaydi, smartesTabaniYaz, tezgahSayimReddi, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { smartesAcilisDevri, teslimEtiketleri } from '../stok/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
@@ -23,7 +23,7 @@ import { smartesTarihi } from './soap.ts';
 import { bilgiKodu } from './kurallar.ts';
 import { operasyonKoduSql } from './sorgular.ts';
 import type { SahteCevap, SahteSmartes } from './sahte-smartes.ts';
-import { acikIsTuru, hareketleriYaz, okumaTuru, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
+import { acikIsTuru, adimSmartesCalismalari, hareketleriYaz, isEmriDurumlari, okumaTuru, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
 import type { TurOrtami } from './servis.ts';
 
 // 4531 D3c: SmartES'ten alınan emrin adımına SmartES makine kayıtları (sayım, hareket) bugünkü SmartES yolundan yazılır; adım aynadaki
@@ -444,6 +444,27 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
     assert.deepEqual([...(await adimda()).entries()].sort(), [[k.adimlar[0]!, 4], [k.adimlar[1]!, 6]].sort());
   });
 
+  // 4622 D2: alınmış emrin satırı adıma bağlanamazsa Üretim sayıları listesi nedenini ve bütün listedeki sayısını verir.
+  test('4622 D2: bağlanamayan satırın nedeni (kod yok, kod tutmuyor, belirsiz) listede; sayı sayfadan bağımsız', async () => {
+    const k = await kur(['ORN30 - Torna 3.Operasyon', 'ORN40 - Torna 4.Operasyon'], { ortakNo: true });
+    const iki = await kur(['ORN70 - Freze A', 'ORN70 - Freze B'], { ortakNo: true });
+    await oku([
+      satir(k, 9591, 4, { OPERATION_CODE: 'ORN30' }),
+      satir(k, 9592, 4),
+      satir(k, 9593, 4, { OPERATION_CODE: 'ORN55' }),
+      satir(iki, 9594, 4, { OPERATION_CODE: 'ORN70' }),
+      // Aynada hiç olmayan no (alınmamış ya da CORE'un gönderdiği değil): sorulmaz, "Aktarılmaz" kalır.
+      { ...satir(k, 9595, 4, { OPERATION_CODE: 'ORN99' }), WORKORDER_NO: 'ORN-YOK-D2' },
+    ]);
+    const tum = await vt().tx((db) => isEmriDurumlari(db, { sayfa: 1, sayfaBoyu: 500 }));
+    const neden = new Map(tum.satirlar.map((r) => [r.smartesId, r.baglanamadi ?? null]));
+    assert.deepEqual([9591, 9592, 9593, 9594, 9595].map((id) => neden.get(id)), [null, 'kod-yok', 'kod-tutmuyor', 'belirsiz', null]);
+    const sayi = tum.satirlar.filter((r) => r.baglanamadi != null).length;
+    assert.ok(sayi >= 3);
+    assert.equal(tum.baglanamayan, sayi);
+    assert.equal((await vt().tx((db) => isEmriDurumlari(db, { sayfa: 1, sayfaBoyu: 1 }))).baglanamayan, sayi, 'sayfa boyu sayıyı değiştirmez');
+  });
+
   // 4622 göçü: geçmiş okuma imleci yalnız alınmış, bağlı ve emri açık satırda boşalır; sayım verisine dokunulmaz.
   test('4622 göçü: emri açık alınmış satırın geçmiş okuma alanları boşalır, kapalı emrinki kalır', async () => {
     const acik = await kur(['ORNOP10']);
@@ -623,6 +644,148 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
       await vt().tx((db) => hareketleriYaz(db, new Date(simdi)));
       assert.deepEqual(await hareketler(46244), ['baslat:hata']);
       assert.equal(await hata(46244), 'İki yerde başlatıldı: çalışmayı terminal başlattı; SmartES hareketi yazılmadı.');
+    });
+
+    // 4623 B2b (Risk k4): SmartES işi bu makinede çalışıyor bildirirken (kişi eşlemesi bekliyor) terminal başlatması kural satırıyla geçer.
+    const SMARTES_CALISIYOR_AYARI = 'uretim-emirleri.terminal-smartes-calisiyor';
+    // CORE'un SmartES'e gönderdiği emir (giden kutusu): Terminal + SmartES istasyonunda terminal de başlatabilir (SmartES emrini başlatamaz).
+    interface CoreEmri { emirId: number; adim: number; no: string }
+    const coreEmriKur = async (k: Kurulum, no: string): Promise<CoreEmri> => {
+      const yon = (await kullaniciYukle(vt(), yoneticiId))!;
+      const proje = (await sahip().tek<{ id: number }>("INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ($1, 'ORN proje', $2) RETURNING id", [`SMB.${no}`, yoneticiId]))!.id;
+      const tip = (await sahip().tek<{ id: number }>('SELECT operasyon_tipi_id AS id FROM uretim_emirleri_is_emri WHERE id = $1', [k.adimlar[0]]))!.id;
+      const rev = (await sahip().tek<{ id: number }>('SELECT kaynak_rota_revizyonu_id AS id FROM uretim_emri WHERE id = $1', [k.emirId]))!.id;
+      const makine = (await sahip().tek<{ id: number }>('SELECT makine_id AS id FROM uretim_emirleri_is_emri WHERE id = $1', [k.adimlar[0]]))!.id;
+      const core = await vt().tx((db) => uretimEmriAc(db, yon, {
+        projeId: proje, malzemeNo: k.kart, adet: 5, teslim: '2026-12-20', kaynakRotaRevizyonId: rev, isEmirleri: [{
+          sira: 1, opNo: 10, ad: 'ORN adım', operasyonTipiId: tip, kaynak: { tur: 'makine' as const, id: makine }, ayarSuresiDk: '5', birimSureDk: '1',
+          terminGun: null, bagimlilik: 'bekleyen' as const, devirAdedi: null, talimatSurumu: null, kontrolListesi: [],
+        }],
+      }));
+      await sahip().sorgu("INSERT INTO smartes_giden (is_emri_id, smartes_is_emri_no, durum, son_deneme) VALUES ($1, $2, 'gonderildi', now())", [core.isEmriIdleri[0], no]);
+      return { emirId: core.uretimEmriId, adim: core.isEmriIdleri[0]!, no };
+    };
+    const terminalBaslat = async (c: CoreEmri, sonra = 30_000) => {
+      const yon = (await kullaniciYukle(vt(), yoneticiId))!;
+      return vt().tx((db) => emirBaslat(db, yon, c.emirId, undefined, new Date(simdi + sonra).toISOString(), c.adim));
+    };
+    const gecisler = async (c: CoreEmri) => sahip().sorgu<{ kural: string; kip: string; eylem: string }>(
+      "SELECT kural, kip, eylem FROM emir_adimi_kural_gecisi WHERE uretim_emri_id = $1 AND kural = 'smartes-calisiyor' ORDER BY id", [c.emirId]);
+    const coreDurumu = async (c: CoreEmri) => (await sahip().tek<{ d: string }>('SELECT durum AS d FROM uretim_emirleri_is_emri WHERE id = $1', [c.adim]))!.d;
+    const kisiBekleyen = async (id: number) => {
+      const k = await ikisiKur();
+      const c = await coreEmriKur(k, `ORN-CB${String(id)}`);
+      await acikOku([{ ...satir(k, id, 1, { ...URETIMDE, USER_CODE: `ORN-OP${String(id)}` }), WORKORDER_NO: c.no }]);
+      assert.deepEqual(await hareketler(id), ['baslat:kisi-bekliyor']);
+      return c;
+    };
+
+    test('B2b (Risk k4): kişi eşlemesi beklerken terminal başlatması Uyarır (kurulum): iş başlar, iz kip gec; SmartES hareketi sonra "iki yerde"', async () => {
+      await sahip().sorgu('DELETE FROM ayar WHERE anahtar = $1', [SMARTES_CALISIYOR_AYARI]);
+      const c = await kisiBekleyen(46251);
+      await terminalBaslat(c);
+      assert.equal(await coreDurumu(c), 'calisiyor');
+      assert.deepEqual(await gecisler(c), [{ kural: 'smartes-calisiyor', kip: 'gec', eylem: 'baslat' }]);
+      const kisi = await vt().tx((db) => yoneticiOlustur(db, { ad: 'ORN kişi', kullaniciAdi: 'sc-b2b-kisi', parola: PAROLA }));
+      await ata('kullanici', kisi, 'ORN-OP46251');
+      await vt().tx((db) => hareketleriYaz(db, new Date(simdi)));
+      assert.deepEqual(await hareketler(46251), ['baslat:hata']);
+      assert.equal(await hata(46251), 'İki yerde başlatıldı: çalışmayı terminal başlattı; SmartES hareketi yazılmadı.');
+    });
+
+    test('B2b: satır Durdurur seçilince terminal başlatması 409 ve nedeni; iş başlamaz, iz yok', async () => {
+      await sahip().sorgu(
+        "INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, '\"durdur\"'::jsonb, $2) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger",
+        [SMARTES_CALISIYOR_AYARI, yoneticiId]);
+      try {
+        const c = await kisiBekleyen(46252);
+        await assert.rejects(terminalBaslat(c), (h: Error & { durum?: number }) => h.durum === 409 && h.message === SMARTES_CALISIYOR);
+        assert.equal(await coreDurumu(c), 'bekliyor');
+        assert.deepEqual(await gecisler(c), []);
+      } finally {
+        await sahip().sorgu('DELETE FROM ayar WHERE anahtar = $1', [SMARTES_CALISIYOR_AYARI]);
+      }
+    });
+
+    test('B2b: SmartES satırı eşlenmiş başka makinede açıkken terminal adımı kendi makinesinde başlatır: kural geçişi yok (Durdurur seçiliyken de)', async () => {
+      await sahip().sorgu(
+        "INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, '\"durdur\"'::jsonb, $2) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger",
+        [SMARTES_CALISIYOR_AYARI, yoneticiId]);
+      try {
+        const k = await kur(['ORNOP10', 'ORNOP20']);
+        await sahip().sorgu("UPDATE istasyon SET sayim_kaynagi = 'ikisi' WHERE id = $1", [k.istasyonId]);
+        const c = await coreEmriKur(k, 'ORN-CB46256');
+        await acikOku([{ ...satir(k, 46256, 1, { ...URETIMDE, USER_CODE: 'ORN-OP46256', MACHINE_CODE: k.makineKodlari[1]! }), WORKORDER_NO: c.no }]);
+        assert.deepEqual(await hareketler(46256), ['baslat:kisi-bekliyor']);
+        await terminalBaslat(c);
+        assert.equal(await coreDurumu(c), 'calisiyor');
+        assert.deepEqual(await gecisler(c), []);
+      } finally {
+        await sahip().sorgu('DELETE FROM ayar WHERE anahtar = $1', [SMARTES_CALISIYOR_AYARI]);
+      }
+    });
+
+    test('B2b: SmartES bilgisi 5 dakikadan eskiyse ya da satır SmartES\'te bittiyse terminal başlatması sorulmaz', async () => {
+      const c = await kisiBekleyen(46253);
+      await terminalBaslat(c, 5 * 60_000 + 1000);
+      assert.deepEqual(await gecisler(c), []);
+      const c2 = await kisiBekleyen(46254);
+      await sahip().sorgu('UPDATE smartes_is_emri_durumu SET bitis = $2 WHERE smartes_id = $1', [46254, new Date(simdi)]);
+      await terminalBaslat(c2);
+      assert.deepEqual(await gecisler(c2), []);
+    });
+
+    test('B3: terminal şeridi adımın SmartES çalışmasını verir (kişi bekliyor); 5 dakikadan eski okuma "eski"; bitince yok', async () => {
+      const c = await kisiBekleyen(46255);
+      const oku = (sonra: number) => vt().tx((db) => adimSmartesCalismalari(db, [c.adim], new Date(simdi + sonra)));
+      const k = (await oku(30_000)).get(c.adim);
+      assert.deepEqual(k && { ...k, an: null }, { an: null, makineKodu: k?.makineKodu ?? null, kullanici: 'ORN-OP46255', kisiBekliyor: true, eski: false });
+      assert.notEqual(k?.makineKodu, null);
+      assert.equal((await oku(5 * 60_000 + 1000)).get(c.adim)?.eski, true);
+      assert.equal((await oku(4 * 60_000 + 59_000)).get(c.adim)?.eski, false);
+      await sahip().sorgu('UPDATE smartes_is_emri_durumu SET bitis = $2 WHERE smartes_id = $1', [46255, new Date(simdi)]);
+      assert.equal((await oku(30_000)).has(c.adim), false);
+    });
+
+    test('B4: istasyonsuz adımda SmartES açık satırı hareket yazmaz, şeritte yok; tezgâh sayımı kapatılmaz (null)', async () => {
+      const k = await ikisiKur();
+      const c = await coreEmriKur(k, 'ORN-CB46260');
+      const makine = (await sahip().tek<{ id: number }>('SELECT makine_id AS id FROM uretim_emirleri_is_emri WHERE id = $1', [c.adim]))!.id;
+      await sahip().sorgu('UPDATE uretim_emirleri_is_emri SET istasyon_id = NULL WHERE id = $1', [c.adim]);
+      await acikOku([{ ...satir(k, 46260, 1, URETIMDE), WORKORDER_NO: c.no }]);
+      assert.deepEqual(await hareketler(46260), []);
+      assert.equal((await vt().tx((db) => adimSmartesCalismalari(db, [c.adim], new Date(simdi + 30_000)))).has(c.adim), false);
+      assert.equal(await vt().tx((db) => tezgahSayimReddi(db, c.adim, makine)), null);
+    });
+
+    test('B3: aynı adımda iki açık satırda şerit en yeni başlayanı verir; 12 saatten eski okunan satır şeritte yok', async () => {
+      const k = await ikisiKur();
+      const c = await coreEmriKur(k, 'ORN-CB46258');
+      // Yeni başlayan satırın kimliği küçük: okuma sırası (smartes_id) eskisini sona koyar, seçim sıraya dayanamaz.
+      await acikOku([
+        { ...satir(k, 46258, 1, { ...URETIMDE, USER_CODE: 'ORN-OP-YENI', START_DATETIME: gun(-0.2) }), WORKORDER_NO: c.no },
+        { ...satir(k, 46259, 1, { ...URETIMDE, USER_CODE: 'ORN-OP-ESKI', START_DATETIME: gun(-0.5) }), WORKORDER_NO: c.no },
+      ]);
+      const oku = (sonra: number) => vt().tx((db) => adimSmartesCalismalari(db, [c.adim], new Date(simdi + sonra)));
+      assert.equal((await oku(30_000)).get(c.adim)?.kullanici, 'ORN-OP-YENI');
+      const SINIR = 12 * 3_600_000;
+      assert.equal((await oku(SINIR - 60_000)).get(c.adim)?.eski, true, '12 saatten az: görünür, eski');
+      assert.equal((await oku(SINIR + 60_000)).has(c.adim), false, '12 saat + 1 dk: yok');
+    });
+
+    test('B3: terminal paketi Terminal + SmartES adımında SmartES çalışmasını taşır; SmartES bitirince alan kalkar', async () => {
+      const c = await kisiBekleyen(46257);
+      // Paket okuması sistem saatini kullanır: satırın son okuması ona göre taze tutulur.
+      await sahip().sorgu('UPDATE smartes_is_emri_durumu SET son_okuma = now() WHERE smartes_id = $1', [46257]);
+      type Paket = { govde: { tmi?: { isEmriId?: number; smartesCalisma?: { kullanici: string | null; kisiBekliyor: boolean; eski: boolean; basladi: boolean } } } };
+      const calisma = async () => {
+        const r = await istek('GET', '/arkon/belgeler/pkgs');
+        assert.equal(r.statusCode, 200, r.body);
+        return (r.json<{ belgeler: Paket[] }>().belgeler.find((b) => b.govde.tmi?.isEmriId === c.adim) ?? assert.fail('paket yok')).govde.tmi?.smartesCalisma;
+      };
+      assert.deepEqual(await calisma(), { ...(await calisma())!, kullanici: 'ORN-OP46257', kisiBekliyor: true, eski: false, basladi: false });
+      await sahip().sorgu('UPDATE smartes_is_emri_durumu SET bitis = now() WHERE smartes_id = $1', [46257]);
+      assert.equal(await calisma(), undefined);
     });
 
     test('okuma hatası izde görünür; art arda hatada aralık uzar, sonra yeniden dener', async () => {

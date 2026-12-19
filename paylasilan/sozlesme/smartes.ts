@@ -92,6 +92,8 @@ export const eslemeCevabi = z.object({ tmiId: z.number().int(), smartesKod: z.st
 
 export const sayfaSorgusu = z.object({ ...sayfaSorguAlanlari });
 
+// 4622 D2: okunan satırın alınmış emrin adımına bağlanamama nedeni.
+export const SMARTES_BAGLANAMAMA_NEDENLERI = ['kod-yok', 'kod-tutmuyor', 'belirsiz'] as const;
 export const isEmriDurumlariCevabi = listeCevapSemasi(z.object({
   smartesId: z.number().int(),
   isEmriNo: z.string().nullable(),
@@ -110,7 +112,12 @@ export const isEmriDurumlariCevabi = listeCevapSemasi(z.object({
   // Satırın adet onayı (3173 b): bekleyeni varsa bekliyor, yoksa son kararı. Onaya hiç girmemiş satırda (istasyon terminalden sayılıyor
   // ya da satır SmartES'e geçilmeden önce başlamış) null.
   onay: z.enum(['bekliyor', 'onaylandi', 'reddedildi', 'yazildi', 'hata']).nullable().optional(),
-}));
+  // 4622 D2: SmartES'ten alınmış emrin satırı adıma bağlanamadıysa nedeni (CORE'a yazılmaz); bağlandıysa ya da emir alınmamışsa null.
+  baglanamadi: z.enum(SMARTES_BAGLANAMAMA_NEDENLERI).nullable().optional(),
+})).extend({
+  // Bütün listede adıma bağlanamayan satır sayısı (sayfadan bağımsız).
+  baglanamayan: z.number().int().nonnegative().optional(),
+});
 
 export const duruslarCevabi = listeCevapSemasi(z.object({
   smartesId: z.number().int(),

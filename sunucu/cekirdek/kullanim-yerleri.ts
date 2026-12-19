@@ -1,0 +1,130 @@
+import { kayitNoktasi } from './db.ts';
+import type { Db } from './db.ts';
+import { UygulamaHatasi } from './hata.ts';
+
+// Silinemeyen kaydın nerede kullanıldığını söyler (4632 a). Bağlı tablolar katalogdan bulunur: her modülün tablosu için ayrı
+// sayaç yazılsaydı yeni bağlanan her tablo unutulurdu. Başka modülün tablosu yalnız sayılır, satır içeriği dönmez (4632 a).
+
+export interface KullanimYeri {
+  yer: string;
+  sayi: number;
+  // Sayım üst sınırda kesildi: gerçek sayı en az bu kadardır.
+  enAz: boolean;
+}
+
+// Ret yolunda büyük tabloyu baştan sona saymamak için. İletide "1000+" görünür.
+export const SAYIM_TAVANI = 1000;
+
+// Kullanıcının tanıdığı ad; ham tablo adı yalnız haritada olmayan tabloda görünür.
+const YER_ADLARI: Readonly<Record<string, string>> = {
+  istasyon: 'İstasyonlar', makine: 'Makineler', istasyon_kisi: 'İstasyon kişi atamaları', makine_kisi: 'Makine kişi atamaları',
+  kisi_is_merkezi: 'Kişi iş merkezi kısıtları', ekip: 'Ekipler', istasyonlar_operasyon_tipi: 'Operasyon tipleri (varsayılan istasyon)',
+  uretim_emri: 'Üretim emirleri', uretim_kaydi: 'Üretim kayıtları', uretim_sayimi: 'Üretim sayımları', uretim_olayi: 'Üretim olayları',
+  uretim_emirleri_is_emri: 'İş emirleri', uretim_emirleri_is_emri_adayi: 'İş emri adayları', uretim_emirleri_arsiv: 'Arşivlenmiş üretim emirleri',
+  uretim_emirleri_katilim: 'Üretime katılım kayıtları', uretim_emirleri_makine_kullanimi: 'Makine kullanım kayıtları',
+  uretim_emirleri_sira_disi_baslatma: 'Sıra dışı başlatmalar', uretim_emirleri_uretim_yeri_degisimi: 'Üretim yeri değişiklikleri',
+  uretim_emirleri_hatali_kaydi: 'Hatalı üretim kayıtları', uretim_emirleri_elle_hareket: 'Elle üretim hareketleri',
+  rota_adimi: 'Rota adımları', rota_aday_kaynagi: 'Rota aday kaynakları', rota_gerceklesen_sure: 'Gerçekleşen rota süreleri',
+  proses_on_rota_operasyonu: 'Ön rota operasyonları', proses_on_rota_makinesi: 'Ön rota makineleri', proses_nc_programi: 'NC programları',
+  plan_yerlesimi: 'Plan yerleşimi', plan_yerlesim_parcasi: 'Plan yerleşimi', plan_senaryo_yerlesimi: 'Plan senaryoları',
+  plan_senaryo_yerlesim_parcasi: 'Plan senaryoları', plan_senaryo_ek_mesai: 'Plan senaryosu ek mesaileri',
+  stok_konum: 'Stok konumları', stok_malzeme_istegi: 'Malzeme istekleri',
+  vardiya_planli_durus: 'Planlı duruşlar', vardiya_fazla_mesai: 'Fazla mesailer', vardiya_matrisi: 'Vardiya matrisi',
+  atolye_istasyon_yeri: 'Fabrika haritası', atolye_makine_yeri: 'Fabrika haritası', atolye_is_merkezi_yeri: 'Fabrika haritası',
+  atolye_istasyon_alani: 'Fabrika haritası alanları',
+  finans_istasyon_maliyet: 'İstasyon maliyetleri', finans_sabit_kiymet: 'Sabit kıymetler',
+  arkon_kuyruk_sirasi: 'Terminal iş sırası', arkon_cihaz_bagi: 'Terminal cihaz bağları',
+  cnc_kurulum_tezgah: 'CNC kurulum kayıtları', cnc_kurulum_model: 'CNC kurulum kayıtları', malzemeler_demirbas_teknik: 'Demirbaş teknik bilgileri',
+  tezgah_makine_esleme: 'Tezgah eşlemeleri', tezgah_sayim_imleci: 'Tezgah sayım kayıtları', tezgah_sayim_yazimi: 'Tezgah sayım kayıtları',
+  tezgah_oee_gecisi: 'Tezgah OEE kayıtları', ik_personel: 'Personel kartları', ik_pozisyon: 'Pozisyonlar',
+};
+
+export const yerAdi = (tablo: string): string => YER_ADLARI[tablo] ?? tablo.replaceAll('_', ' ');
+
+interface BagliSutun { tablo: string; nitelikli: string; sutun: string; sayilir: boolean }
+
+export interface KullanimSayimi {
+  yerler: KullanimYeri[];
+  // Sayılamayan engelleyici anahtar var (çok sütunlu ya da birincil anahtar dışına bağlı): liste eksik olabilir.
+  eksik: boolean;
+}
+
+// Yalnız silmeyi engelleyen anahtarlar (NO ACTION, RESTRICT): CASCADE ve SET NULL silmeyi durdurmaz. Bölümlü tablonun
+// bölümlerindeki kopya kısıtlar (conparentid) atlanır. Sayılan: tek sütunlu ve tablonun tek sütunlu birincil anahtarına bağlı olan.
+// Ad ve sütun SQL içinde katalogdan kaçışlı üretilir (regclass metni, quote_ident); JS'te elle kaçış yoktur.
+const BAGLI_SUTUNLAR = `
+  SELECT c.relname AS tablo, k.conrelid::regclass::text AS nitelikli, quote_ident(a.attname) AS sutun,
+    (cardinality(k.conkey) = 1 AND i.indexrelid IS NOT NULL) AS sayilir
+  FROM pg_constraint k
+  JOIN pg_class c ON c.oid = k.conrelid
+  JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = k.conkey[1]
+  LEFT JOIN pg_index i ON i.indrelid = k.confrelid AND i.indisprimary AND i.indnatts = 1 AND i.indkey[0] = k.confkey[1]
+  WHERE k.contype = 'f' AND k.confrelid = $1::regclass AND k.conparentid = 0 AND k.confdeltype IN ('a', 'r')
+  ORDER BY c.relname, a.attname`;
+
+// Ret yolunda büyük tabloyu taramak isteği uzatmasın; aşılırsa sayım atlanır, ret yalın iletiyle döner.
+export const SAYIM_SURESI_MS = 2000;
+
+export async function kullanimYerleriniSay(db: Db, tablo: string, id: number | string): Promise<KullanimSayimi> {
+  const hepsi = await db.sorgu<BagliSutun>(BAGLI_SUTUNLAR, [tablo]);
+  const sutunlar = hepsi.filter((s) => s.sayilir);
+  const eksik = sutunlar.length < hepsi.length;
+  if (sutunlar.length === 0) return { yerler: [], eksik };
+  const parcalar = sutunlar.map((s, i) =>
+    `SELECT ${String(i)} AS sira, count(*)::int AS sayi FROM (SELECT 1 FROM ${s.nitelikli} WHERE ${s.sutun} = $1 LIMIT ${String(SAYIM_TAVANI)}) t`);
+  // SET LOCAL transaction sonuna kadar kalır: sayımdan sonra önceki değere dönülür. Hata olursa kayıt noktası onu da geri alır.
+  const onceki = await db.tek<{ deger: string }>("SELECT current_setting('statement_timeout') AS deger");
+  await db.sorgu("SELECT set_config('statement_timeout', $1, true)", [`${String(SAYIM_SURESI_MS)}ms`]);
+  const sayilar = await db.sorgu<{ sira: number; sayi: number }>(parcalar.join(' UNION ALL '), [id]);
+  await db.sorgu("SELECT set_config('statement_timeout', $1, true)", [onceki?.deger ?? '0']);
+  const yerler = new Map<string, number>();
+  for (const { sira, sayi } of sayilar) {
+    const sutun = sutunlar[sira];
+    if (sayi === 0 || sutun === undefined) continue;
+    const yer = yerAdi(sutun.tablo);
+    yerler.set(yer, (yerler.get(yer) ?? 0) + sayi);
+  }
+  return {
+    yerler: [...yerler].map(([yer, sayi]) => ({ yer, sayi: Math.min(sayi, SAYIM_TAVANI), enAz: sayi >= SAYIM_TAVANI }))
+      .sort((a, b) => b.sayi - a.sayi || a.yer.localeCompare(b.yer, 'tr')),
+    eksik,
+  };
+}
+
+const BASKA_YER = 'başka yerlerde de olabilir';
+
+// Sayım boş ya da yapılamadıysa veritabanının bildirdiği ilk engelleyen tablo söylenir.
+export function kullanimIletisi(ileti: string, sayim: KullanimSayimi | null, ilkTablo: string | null): string {
+  if (sayim !== null && sayim.yerler.length > 0) {
+    const liste = sayim.yerler.map((y) => `${y.yer} ${String(y.sayi)}${y.enAz ? '+' : ''}`).join(', ');
+    return `${ileti} Kullanıldığı yerler: ${liste}.${sayim.eksik ? ` Liste eksik, ${BASKA_YER}.` : ''}`;
+  }
+  return ilkTablo === null ? ileti : `${ileti} Kullanıldığı yer: ${yerAdi(ilkTablo)} (${BASKA_YER}).`;
+}
+
+export interface KorumaliSilme {
+  tablo: string;
+  id: number | string;
+  sil: () => Promise<boolean>;
+  // Ret iletisinin başı (modülün kendi metni); yerler arkasına eklenir.
+  ileti: string;
+}
+
+// Silme kayıt noktasında koşar: yabancı anahtar reddinde transaction kullanılır kalır ve aynı transaction'da sayılır.
+// Sayım hata verirse (süre aşımı) ret yalın iletiyle döner; sayım silme reddini bozmaz. Yalnız yazma transaction'ında çağrılır.
+// Dönüş: silindi mi (kayıt yoksa false); çağıran "bulunamadı" iletisini kendisi verir.
+export async function korumaliSil(db: Db, { tablo, id, sil, ileti }: KorumaliSilme): Promise<boolean> {
+  const sonuc = await kayitNoktasi(db, sil);
+  if (sonuc.tamam) return sonuc.deger;
+  if (sonuc.hata.kod !== 'BAGIMLI_KAYIT' || sonuc.kisit === null) throw sonuc.hata;
+  let sayim: KullanimSayimi | null = null;
+  try {
+    const r = await kayitNoktasi(db, () => kullanimYerleriniSay(db, tablo, id));
+    if (r.tamam) sayim = r.deger;
+  } catch {
+    // Süre aşımı ya da başka hata: kayıt noktasına dönüldü, ret yalın kalır.
+  }
+  throw new UygulamaHatasi('BAGIMLI_KAYIT', kullanimIletisi(ileti, sayim, sonuc.kisit.tablo), {
+    ayrinti: { kullanimYerleri: sayim?.yerler ?? [], eksik: sayim?.eksik ?? true }, neden: sonuc.hata,
+  });
+}

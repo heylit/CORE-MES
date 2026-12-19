@@ -492,6 +492,7 @@ export const ekranAcilisGovdesi = z.object({
 export type EkranAcilisGovdesi = z.output<typeof ekranAcilisGovdesi>;
 export const ekranAcilisYazildiCevabi = z.object({ kaydedildi: sayi });
 export type OlculerCevabi = z.output<typeof olculerCevabi>;
+export type EkranAcilisSatiri = z.output<typeof ekranAcilisSatiriSemasi>;
 
 export const vtSorguSatiriSemasi = z.object({
   sorgu: z.string(), cagri: sayi, toplamMs: z.number().nonnegative(), ortMs: z.number().nonnegative(), satir: sayi,

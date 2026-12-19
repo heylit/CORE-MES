@@ -147,6 +147,8 @@ describe('uretim-emirleri adım durumu matrisi (3604, gerçek PostgreSQL)', () =
     const e = m.emirler.find((x) => x.emirId === id);
     assert.ok(e, 'açık emir matriste');
     assert.deepEqual(e.adimlar.map((a) => [a.opNo, a.sistemStatusu, a.elle]), [[10, 'baslayabilir', null], [20, 'onceki', null]]);
+    // 4627: Hazırlık listesinin "Operasyona göre" görünümü adımı bu türle gruplar.
+    assert.deepEqual(e.adimlar.map((a) => a.operasyonTipiId), [tipId, tipId]);
     assert.equal(m.yazabilir, true);
     assert.equal((await matris('kalite')).yazabilir, false, 'kalite okur, yazamaz');
     assert.equal((await istek('operator', 'GET', '/adimli-emirler/adim-matrisi')).durum, 403);

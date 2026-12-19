@@ -885,6 +885,15 @@ export function katalogTalepDenetle(kayitli: Nesne | null, gelen: Nesne, kisiId:
   return null;
 }
 
+// 4628 a: bekleyen değişiklik talebi onaycının görevidir. Talep açılınca ya da içeriği değişince görev (yeniden) açılır; talep kaydan
+// kalkınca (uygulandı, reddedildi, geri çekildi) kapanır. `yeni` sunucunun bastığı kayıttır: değişen talepte damga bu yazımındır.
+export function katalogTalepGorevi(kayitli: Nesne | null, yeni: Nesne, kim: KatalogKim): { kapat: boolean; ac: boolean } {
+  const eskiVar = !katalogTalepYokMu(kayitli ?? {});
+  const t = yeni['talep'];
+  const acildi = nesneMi(t) && t['by'] === kim.by && t['t'] === kim.t;
+  return { kapat: eskiVar && (!nesneMi(t) || acildi), ac: acildi };
+}
+
 // Değişiklik geçmişi (`rev`): ekran her kaydetmede (`withRev`, `onayUygula`, `talepOlustur`, `talepUygula`) sona TEK kayıt ekler ve
 // son 30'u tutar. Kayıtlı kayıtlar korunur (istemcideki kopyada sunucunun bastığı `by`, `byAd`, `t` farklı olabilir, o alanlar
 // karşılaştırılmaz); eklenen kaydın kimi ve zamanını sunucu basar.

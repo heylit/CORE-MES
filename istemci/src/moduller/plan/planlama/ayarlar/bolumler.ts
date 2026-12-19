@@ -141,6 +141,7 @@ export const SISTEM_KAPILARI: Record<string, { islem: string; kim: string }> = {
   'plan.tipli-girdi': { islem: 'ayarlar.yaz', kim: 'sistem yöneticisi' },
   'plan.bakim-girdisi': { islem: 'ayarlar.yaz', kim: 'sistem yöneticisi' },
   'plan.hesap-suresi-sn': { islem: 'ayarlar.yaz', kim: 'sistem yöneticisi' },
+  'plan.zamaninda-tolerans-saat': { islem: 'plan.sistem-ayari', kim: 'planlama müdürü ve sistem yöneticisi' },
 };
 export const sistemYazabilir = (anahtar: string, islemVar: (i: string) => boolean): boolean => {
   const k = SISTEM_KAPILARI[anahtar];

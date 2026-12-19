@@ -14,6 +14,7 @@ import { closeModal, openModal, toast } from "./ui.ts";
 import { kalemleriBol } from "./kalem-bol.ts";
 import { bolunemezNedeni, kabulReddi } from "./kalem-kalem.ts";
 import { dagilimiTaslagaAktar } from "./karar-matrisi.ts";
+import { icerikBasinaKaydir } from "../../../ortak/arayuz/icerik-basi.ts";
 
 /** kalem kimliği → teklif kimliği → miktar */
 type Alloc = Record<string, Record<string, number>>;
@@ -452,7 +453,7 @@ function applyAlloc(r: PurchaseRequest, st: SimState): void {
   n.award = award;
   n.status = "approval";
   saveRequest(n, `Dağıtım denemesi karara aktarıldı (${used.length} tedarikçi)${moved.length ? ": " + moved.join("; ") : ""}`);
-  V.tab = "decision"; render(); window.scrollTo(0, 0);
+  V.tab = "decision"; render(); icerikBasinaKaydir(document.querySelector("[data-sa-merkez]"));
   toast("Dağılım karara aktarıldı, onay bekliyor");
 }
 
