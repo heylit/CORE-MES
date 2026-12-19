@@ -88,20 +88,37 @@ export function uretimLotuTeslimEngeli(
   if (l.yoldaki !== null) return { ileti: `Lot yolda (${l.yoldaki.no}); önce alınsın ya da geri çekilsin.`, cakisma: true };
   return null;
 }
-// T1 (lot tek yerde, tek durumda): lotun bütünü gider. Durdur (Risk D4 soru 1): kısmi gönderimde aynı lot iki yerde kalır, sonradan
-// bölme hangi miktarın hangi alt lota ait olduğunu soy tablosuna doğru yazamaz. Gönderilen satırda olmayan pay nedeniyle yazılır.
+// T1 (lot tek yerde, tek durumda): lotun bütünü gider. D5: gönderilen satır lotun tek satırıysa ve miktar ondan azsa giden kısım
+// bölünür (yeni harf, yeni kart). Durdur (Risk D4 soru 1, D5 plan): lot başka yerde ya da aynı yerde başka statü/kalitede de payı
+// varken bölme hangi miktarın hangi alt lota ait olduğunu soy tablosuna doğru yazamaz; gönderilen satırda olmayan pay nedeniyle yazılır.
 export interface LotBakiyesi { konumId: number; statuId: number | null; kaliteDurumu: string; miktar: bigint }
-export function lotTamamiEngeli(bakiyeler: readonly LotBakiyesi[], g: { konumId: number; statuId: number | null; kaliteDurumu: string; miktar: bigint }): string | null {
+export type LotGonderimi = { tur: 'tamami' } | { tur: 'bolme' } | { tur: 'red'; ileti: string };
+const ayniSatir = (b: LotBakiyesi, g: { konumId: number; statuId: number | null; kaliteDurumu: string }): boolean =>
+  b.konumId === g.konumId && b.statuId === g.statuId && b.kaliteDurumu === g.kaliteDurumu;
+function karisikNedeni(dolu: readonly LotBakiyesi[], g: { konumId: number; statuId: number | null; kaliteDurumu: string }): string | null {
+  const baska = dolu.filter((b) => !ayniSatir(b, g));
+  if (baska.length === 0) return null;
+  return baska.some((b) => b.konumId !== g.konumId) ? 'Lotun bir kısmı başka yerde.' : 'Lotun bir kısmı bu yerde başka durumda (statü ya da kalite).';
+}
+export function lotGonderimi(bakiyeler: readonly LotBakiyesi[], g: { konumId: number; statuId: number | null; kaliteDurumu: string; miktar: bigint }): LotGonderimi {
   const dolu = bakiyeler.filter((b) => b.miktar > 0n);
   const toplam = dolu.reduce((t, b) => t + b.miktar, 0n);
-  if (g.miktar === toplam) {
-    const satir = dolu.find((b) => b.konumId === g.konumId && b.statuId === g.statuId && b.kaliteDurumu === g.kaliteDurumu);
-    if (satir !== undefined && satir.miktar === toplam) return null;
+  const neden = karisikNedeni(dolu, g);
+  if (neden === null && toplam > 0n) {
+    if (g.miktar === toplam) return { tur: 'tamami' };
+    if (g.miktar > 0n && g.miktar < toplam) return { tur: 'bolme' };
   }
-  const baska = dolu.filter((b) => !(b.konumId === g.konumId && b.statuId === g.statuId && b.kaliteDurumu === g.kaliteDurumu));
-  const neden = baska.length === 0 ? '' : baska.some((b) => b.konumId !== g.konumId)
-    ? ' Lotun bir kısmı başka yerde.' : ' Lotun bir kısmı bu yerde başka durumda (statü ya da kalite).';
-  return `Lotun tamamı gönderilir (${bindenMetin(toplam)}).${neden} Kısmi teslim lot bölünerek yapılır.`;
+  return { tur: 'red', ileti: `Lotun tamamı gönderilir (${bindenMetin(toplam)}).${neden === null ? '' : ` ${neden}`} Kısmi teslim yalnız lot tek yerde ve tek durumdayken bölünerek yapılır.` };
+}
+// Elle bölme: lotun o malzemede tek dolu satırı olmalı; miktar sıfırdan büyük, satırdan küçük. Döner: bölünecek satır ya da neden.
+export function lotBolmeSatiri(bakiyeler: readonly LotBakiyesi[], miktar: bigint): { satir: LotBakiyesi } | { ileti: string } {
+  const dolu = bakiyeler.filter((b) => b.miktar > 0n);
+  if (dolu.length === 0) return { ileti: 'Lotun stoğu yok; bölünecek miktar yok.' };
+  const ilk = dolu[0]!;
+  const neden = karisikNedeni(dolu, ilk);
+  if (neden !== null) return { ileti: `${neden} Lot yalnız tek yerde ve tek durumdayken bölünür.` };
+  if (miktar <= 0n || miktar >= ilk.miktar) return { ileti: `Bölme lotun tamamından (${bindenMetin(ilk.miktar)}) az ve sıfırdan büyük olur.` };
+  return { satir: ilk };
 }
 
 // ---- D4b: Okut'ta lot kartının üç seçeneği (KURGU 4620 madde 9, ön izleme tur 3 A) ------------------------------------------------

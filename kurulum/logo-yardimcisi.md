@@ -227,6 +227,25 @@ cikti\logo-yardimcisi.exe --ayar <ayar dosyası> --olc satin-alma-siparisi <logi
 Türler: malzeme, malzeme-fisi, alinan-hizmet, verilen-hizmet, satin-alma-siparisi, talep-fisi, karsilama, satis-siparisi, satis-teklifi.
 Çıktıda gerçek veri vardır; depoya ve karta yapıştırılmaz, yalnız etiket adı ve değer türü aktarılır.
 
+## Proje kartı nesne numarası (`proje_nesnesi`)
+
+CORE projeleri Logo'ya proje kartı olarak açılır (3315). Logo Objects'te proje kartının veri türü numarası sabit bilinmez; kurumdaki Logo'da
+ölçülür ve ayar dosyasına `proje_nesnesi` olarak yazılır. Yazılmadan proje uçları 501 döner, CORE proje kartında "Logo yardımcısında proje
+kartı kurulu değil (proje_nesnesi)" yazar ve proje kodlu belgeler bekler. Doğrulanmamış numara yazılmaz: yanlış numarayla proje açma başka
+türde kayıt yazabilir.
+
+1. Logo'da elle açılmış bir proje kartı seçin ve kayıt numarasını (logicalRef) bulun. Yardımcı çalışırken proje araması bunu verir
+   (`GET /api/Document/search?type=project&q=<proje kodu>`, cevapta `logicalRef`; SQL okumasıdır, `proje_nesnesi` gerektirmez).
+2. Aday nesne numarasıyla ölçün (yalnız `Read`; Logo'ya yazmaz):
+
+   ```
+   cikti\logo-yardimcisi.exe --ayar <ayar dosyası> --olc proje <nesne no> <logicalRef>
+   ```
+
+   Dökümdeki `CODE` Logo'daki proje koduyla aynıysa numara doğrudur. "Read false" ya da başka bir kod çıkarsa numara proje kartı değildir.
+3. Ayar dosyasına `proje_nesnesi=<numara>` satırını yazın ve yardımcıyı yeniden başlatın. CORE en geç 10 dakika içinde projeleri yeniden
+   dener: önce "var mı" okunur, Logo'da aynı kodla varsa bağlanır, yoksa açılır.
+
 ## Canlı deneme (`--deneme`)
 
 ```

@@ -1,5 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
-import { cakisma, dogrulama } from '#cekirdek/hata.ts';
+import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
 import type { KaliteDurumu, UretimLotlariCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { numaraAl, sistemAyariOku } from '../../ayarlar/disari.ts';
 import { malzemeOzeti } from '../../malzemeler/disari.ts';
@@ -7,11 +7,14 @@ import { revizyonKunyeleri } from '../../rota/disari.ts';
 import { uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import type { IstekHam } from '../sorgular.ts';
-import { LOT_AKISI_ESKI_YOL, lotDagilimi, lotTamamiEngeli, uretimLotuTeslimEngeli, type LotAdimi, type LotIstegi } from '../uretim-lotu-kurallar.ts';
+import type { IstekHam, RefakatPartisiHam } from '../sorgular.ts';
+import {
+  LOT_AKISI_ESKI_YOL, lotBolmeSatiri, lotDagilimi, lotGonderimi, lotNoEkli, sonrakiEk, uretimLotuTeslimEngeli, type LotAdimi, type LotBakiyesi, type LotIstegi,
+} from '../uretim-lotu-kurallar.ts';
 import { dusumDenetle } from './hareket.ts';
 import { adlar, bakiyeDegistir, emirNoDe, emirNoHaritasi, hareket, partiRevizyonu, siraliKilitle } from './ortak.ts';
 import { kartAdedi } from './refakat.ts';
+import { serbestDenetle } from './teslim.ts';
 import { rezerveDegistir } from './uretim.ts';
 
 // 4620 D1: Stok Merkezi > Üretim lotları listesi. Sayfalama D6'da (birleştirme ve süzgeçle); şimdilik en yeni lotlar sınırla.
@@ -83,17 +86,24 @@ export async function hazirliktaDogur(db: Db, kisiId: number, g: { konumId: numb
 }
 // Aynı konumda parti değişimi: tek transfer, parti_id kaynak, hedef_parti_id lotun partisi. Eksi onayı yok: hazırlıkta toplanan miktar
 // o konumdadır; araya giren düşüm varsa komut 409 ile döner.
-async function lotaDevret(db: Db, kisiId: number, d: { malzemeId: number; konumId: number; kaynakParti: number; hedefParti: number; miktar: string; uretimEmriId: number; lotNo: string }): Promise<number> {
-  await siraliKilitle(db, { malzemeId: d.malzemeId, konumId: d.konumId, partiId: d.kaynakParti }, { malzemeId: d.malzemeId, konumId: d.konumId, partiId: d.hedefParti });
-  const b = await sorgular.bakiyeKilitle(db, d.malzemeId, d.konumId, d.kaynakParti);
+// D5: bölmede statü ve kalite korunur (verilmezse hazırlıktaki gibi statüsüz, serbest).
+async function lotaDevret(db: Db, kisiId: number, d: {
+  malzemeId: number; konumId: number; kaynakParti: number; hedefParti: number; miktar: string; uretimEmriId: number; lotNo: string; statuId?: number | null; kalite?: KaliteDurumu;
+}): Promise<number> {
+  const statuId = d.statuId ?? null;
+  const kalite = d.kalite ?? 'serbest';
+  await siraliKilitle(db, { malzemeId: d.malzemeId, konumId: d.konumId, partiId: d.kaynakParti, statuId, kaliteDurumu: kalite },
+    { malzemeId: d.malzemeId, konumId: d.konumId, partiId: d.hedefParti, statuId, kaliteDurumu: kalite });
+  const b = await sorgular.bakiyeKilitle(db, d.malzemeId, d.konumId, d.kaynakParti, statuId, kalite);
   dusumDenetle(b?.miktar ?? '0', d.miktar, false);
   const id = await sorgular.hareketYaz(db, hareket({
     tur: 'transfer', malzemeId: d.malzemeId, miktar: d.miktar, kisiId, partiId: d.kaynakParti, partiSecimi: 'kisi', hedefPartiId: d.hedefParti,
     kaynakKonumId: d.konumId, hedefKonumId: d.konumId, uretimEmriId: d.uretimEmriId, aciklama: `Üretim lotu ${d.lotNo}`,
+    ...(d.kalite === undefined ? {} : { kaynakStatuId: statuId, hedefStatuId: statuId, kaynakKaliteDurumu: kalite, hedefKaliteDurumu: kalite }),
   }));
   const fark = binde(d.miktar);
-  await bakiyeDegistir(db, { malzemeId: d.malzemeId, konumId: d.konumId, partiId: d.kaynakParti, fark: -fark });
-  await bakiyeDegistir(db, { malzemeId: d.malzemeId, konumId: d.konumId, partiId: d.hedefParti, fark, ilkGiris: b?.ilkGiris ?? null });
+  await bakiyeDegistir(db, { malzemeId: d.malzemeId, konumId: d.konumId, partiId: d.kaynakParti, statuId, kaliteDurumu: kalite, fark: -fark });
+  await bakiyeDegistir(db, { malzemeId: d.malzemeId, konumId: d.konumId, partiId: d.hedefParti, statuId, kaliteDurumu: kalite, fark, ilkGiris: b?.ilkGiris ?? null });
   return id;
 }
 
@@ -108,30 +118,85 @@ export async function uretimLotuKunyesi(db: Db, refakatPartisiId: number): Promi
 }
 
 // ---- D4: lot bazlı teslim et / teslim al (KURGU 4620 madde 9-12, T1, T4) ------------------------------------------------------------
-// Kartla teslimde parti lotun o malzemedeki kendi partisidir (kaynak LT değil). Lot satırı kilitlenir (T4); kilit sırası bütün D4
-// yollarında teslim satırı -> lot satırı -> bakiye (Risk D4 koşul B). Döner: gönderilecek parti.
+// Kilit sırası bütün lot yollarında (Risk D4 koşul B, D5 koşul 3): teslim satırı -> kök lot satırı -> lot satırı -> hazırlanan istek
+// satırları -> bakiye. Kök, bölmenin harf sayacını taşır; hiçbir yolda bir lot satırından sonra alınmaz. Kök her zaman çocuğundan önce
+// doğar (kimlik artan).
+export async function lotKilitle(db: Db, lotId: number): Promise<RefakatPartisiHam | null> {
+  const kok = await sorgular.lotunKoku(db, lotId);
+  if (kok !== null) await sorgular.refakatPartisiBul(db, kok, true);
+  return sorgular.refakatPartisiBul(db, lotId, true);
+}
+// Kartla teslimde parti lotun o malzemedeki kendi partisidir (kaynak LT değil). Döner: gönderilecek parti.
 export async function lotTeslimPartisi(
   db: Db, refakatId: number, g: { malzemeId: number; partiId: number | null | undefined; uretimEmriId: number | null | undefined },
 ): Promise<number> {
-  const r = await sorgular.refakatPartisiBul(db, refakatId, true);
+  const r = await lotKilitle(db, refakatId);
   if (r === null) throw dogrulama('Refakat kartı bulunamadı.', 'refakatPartisiId');
   const lotPartisi = await sorgular.uretimLotuHmPartisi(db, r.id, g.malzemeId);
   const engel = uretimLotuTeslimEngeli({ ...r, lotPartisi, yoldaki: await sorgular.uretimLotuYoldakiTeslimi(db, r.id) }, g);
   if (engel) throw engel.cakisma ? cakisma(engel.ileti) : dogrulama(engel.ileti, 'refakatPartisiId');
   return lotPartisi!;
 }
-// T1: lotun bütünü gider; gönderilen satır kilitliyken (serbestDenetle sonrası) lotun bütün bakiyesiyle karşılaştırılır.
-export async function lotTamamiDenetle(db: Db, partiId: number, g: { konumId: number; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: bigint }): Promise<void> {
-  const bakiyeler = (await sorgular.lotBakiyeleri(db, partiId)).map((b) => ({ konumId: b.konumId, statuId: b.statuId, kaliteDurumu: b.kaliteDurumu, miktar: binde(b.miktar) }));
-  const engel = lotTamamiEngeli(bakiyeler, g);
-  if (engel) throw dogrulama(engel, 'miktar');
+// T1: lotun bütünü gider ya da (D5) tek satırın bir kısmı bölünerek gider; gönderilen satır kilitliyken (serbestDenetle sonrası) lotun
+// bütün bakiyesiyle karşılaştırılır.
+const lotBakiyeleri = async (db: Db, partiId: number): Promise<LotBakiyesi[]> =>
+  (await sorgular.lotBakiyeleri(db, partiId)).map((b) => ({ konumId: b.konumId, statuId: b.statuId, kaliteDurumu: b.kaliteDurumu, miktar: binde(b.miktar) }));
+export async function lotGonderimiCoz(db: Db, partiId: number, g: { konumId: number; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: bigint }): Promise<'tamami' | 'bolme'> {
+  const c = lotGonderimi(await lotBakiyeleri(db, partiId), g);
+  if (c.tur === 'red') throw dogrulama(c.ileti, 'miktar');
+  return c.tur;
 }
-// Teslim alınan (ya da elle taşınan) lot partisinin satırı kilitlenir; partisi lot değilse null.
+// Teslim alınan (ya da elle taşınan) lot partisinin satırı kilitlenir (kök önce); partisi lot değilse null.
 export async function lotuKilitle(db: Db, partiId: number | null): Promise<{ id: number } | null> {
   const l = partiId === null ? null : await sorgular.partininUretimLotu(db, partiId);
-  if (l !== null) await sorgular.refakatPartisiBul(db, l.id, true);
+  if (l !== null) await lotKilitle(db, l.id);
   return l;
 }
+
+// ---- D5: bölme (KURGU 4620 madde 5, T1-T5; Risk D5 koşul 1-5) -------------------------------------------------------------------
+// Giden kısım yeni lottur: kökün harf sayacından ek, yeni kart, yeni parti, aynı konumda eski partiden yeni partiye tek transfer (statü ve
+// kalite korunur), soy satırı. Kalan üst lotta ve üst kartta yerinde kalır. Çağıran lotu (lotKilitle) ve bölünen bakiye satırını
+// kilitlemiş olmalıdır; bölme çağıranın işlemindedir (teslim açılamazsa bölme de geri döner, yetim çocuk kalmaz).
+export interface BolunenLot { id: number; lotNo: string; partiId: number; miktar: string }
+export async function lotuBol(db: Db, kisiId: number, ust: RefakatPartisiHam, s: { malzemeId: number; partiId: number; konumId: number; statuId: number | null; kalite: KaliteDurumu; miktar: bigint }): Promise<BolunenLot> {
+  if (ust.uretimLotNo === null) throw dogrulama('Yalnız numaralı üretim lotu bölünür.', 'refakatPartisiId');
+  if (ust.durum === 'iptal') throw dogrulama('Refakat kartı iptal edilmiş; geçerli kartı okutun.', 'refakatPartisiId');
+  const kokId = (await sorgular.lotunKoku(db, ust.id)) ?? ust.id;
+  const kok = await sorgular.kokSayaclariKilitle(db, kokId);
+  if (kok === null) throw dogrulama('Lotun kökü bulunamadı.', 'refakatPartisiId');
+  const ek = sonrakiEk(kok, 'bolme');
+  if (!ek.tamam) throw dogrulama(ek.neden, 'miktar');
+  await sorgular.kokSayaclariYaz(db, kokId, ek.sayaclar);
+  const lotNo = lotNoEkli(kok.lotNo, ek.ek);
+  const miktar = bindenMetin(s.miktar);
+  const id = await sorgular.cocukLotAc(db, { ustId: ust.id, kokId, ek: ek.ek, lotNo, kisiId, adet: await kartAdedi(db, ust.uretimEmriId, s.malzemeId, miktar), uretimEmriId: ust.uretimEmriId });
+  const partiId = await sorgular.lotPartisiAc(db, { malzemeId: s.malzemeId, uretimEmriId: ust.uretimEmriId, refakatPartisiId: id, kisiId, lotNo, parcaRevizyonu: await partiRevizyonu(db, s.malzemeId) });
+  await lotaDevret(db, kisiId, { malzemeId: s.malzemeId, konumId: s.konumId, kaynakParti: s.partiId, hedefParti: partiId, miktar, uretimEmriId: ust.uretimEmriId, lotNo, statuId: s.statuId, kalite: s.kalite });
+  await sorgular.soyYaz(db, { ustId: ust.id, altId: id, tur: 'bolme', miktar, kisiId });
+  return { id, lotNo, partiId, miktar };
+}
+// Elle bölme (POST /stok/uretim-lotlari/:id/bol): lot yolda değil, o malzemede tek yerde ve tek durumda; miktar serbest stoktan.
+export async function elleBol(db: Db, kisiId: number, lotId: number, g: { miktar: string; malzemeId?: number | undefined }): Promise<{ yeni: BolunenLot; ustKalan: string }> {
+  const ust = await lotKilitle(db, lotId);
+  if (ust === null || ust.uretimLotNo === null) throw bulunamadi('Üretim lotu bulunamadı.');
+  const yoldaki = await sorgular.uretimLotuYoldakiTeslimi(db, ust.id);
+  if (yoldaki !== null) throw cakisma(`Lot yolda (${yoldaki.no}); önce alınsın ya da geri çekilsin.`);
+  const partiler = await sorgular.lotunStokluPartileri(db, ust.id);
+  const secilen = g.malzemeId === undefined ? (partiler.length === 1 ? partiler[0] : undefined) : partiler.find((p) => p.malzemeId === g.malzemeId);
+  if (secilen === undefined) {
+    throw dogrulama(partiler.length === 0 ? 'Lotun stoğu yok; bölünecek miktar yok.' : g.malzemeId === undefined
+      ? 'Lotta birden çok malzeme var; bölünecek malzemeyi seçin.' : 'Lotta bu malzemenin stoğu yok.', 'malzemeId');
+  }
+  const miktar = binde(g.miktar);
+  const b = lotBolmeSatiri(await lotBakiyeleri(db, secilen.partiId), miktar);
+  if ('ileti' in b) throw dogrulama(b.ileti, 'miktar');
+  const kalite = b.satir.kaliteDurumu as KaliteDurumu;
+  await siraliKilitle(db, { malzemeId: secilen.malzemeId, konumId: b.satir.konumId, partiId: secilen.partiId, statuId: b.satir.statuId, kaliteDurumu: kalite });
+  await serbestDenetle(db, secilen.malzemeId, b.satir.konumId, secilen.partiId, b.satir.statuId, bindenMetin(miktar), 'bölünemez', kalite);
+  const yeni = await lotuBol(db, kisiId, ust, { malzemeId: secilen.malzemeId, partiId: secilen.partiId, konumId: b.satir.konumId, statuId: b.satir.statuId, kalite, miktar });
+  return { yeni, ustKalan: bindenMetin(b.satir.miktar - miktar) };
+}
+
 // Hazırlanan istek (D2 'hazirlandi'), listenin o emre o malzemede doğurduğu lotların hiçbiri hazırlık konumunda kalmayınca 'teslim' olur
 // (Risk D4 koşul A: olaydan değil bakiyeden). Lot hazırlık konumundan çıkan her yolda (teslim alma, elle taşıma) çağrılır. İstek satırları
 // lot kilidinin hemen arkasında, bakiyeden önce kilitlenir (Test D4a, Risk D4 notu 1): aynı isteğin iki lotu aynı anda çıkarsa ikinci
