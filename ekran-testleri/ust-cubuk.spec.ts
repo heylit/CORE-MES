@@ -1,4 +1,4 @@
-import { expect, test, ustCubukCakisanlar } from './ortak.ts';
+import { expect, test, ustCubukCakisanlar, yazi130 } from './ortak.ts';
 
 // Üst çubukta sayfa başlığı 768 ile 1280 arasındaki her genişlikte tam okunur (gerekirse iki satıra iner, kesilmez) ve
 // kısayol ipucu arama kutusundan taşıp yandaki düğmenin üstüne binmez. Genişlikleri test kendisi kurar; bir projede koşar.
@@ -36,9 +36,10 @@ test('360 genişlikte sayfa adı düğmelerle aynı satırda kesilmeden okunur',
   test.skip(bilgi.project.name !== 'g1280', 'genişliği test kurar');
   await page.setViewportSize({ width: 360, height: 800 });
   // Uzun adlar 360'ta tek satıra sığmaz; ad üç noktayla kesilmez, satıra bölünür (borç #322).
-  const uzun = [{ yol: '/malzemeler', baslik: 'Malzeme Kataloğu' }, { yol: '/musteri-tedarikci', baslik: 'Müşteriler ve Tedarikçiler' }];
+  // Çerçeveli sayfalar (Finans, CNC Kurulum, Malzeme Kataloğu) Tam ekran simgesiyle başlığı alt satıra indirir: ayrı testte.
+  const uzun = [{ yol: '/musteri-tedarikci', baslik: 'Müşteriler ve Tedarikçiler' }];
   // Üretim Terminali telefonda kendi şeridini üst çubuğa koyar; başlık ekran okuyucu için yerinde, görünmez (2137-2 c, 4294): ayrı testte.
-  for (const s of [...SAYFALAR, ...uzun, { yol: '/stok', baslik: 'Stok Merkezi' }]) {
+  for (const s of [...uzun, { yol: '/stok', baslik: 'Stok Merkezi' }, { yol: '/uretim-emirleri', baslik: 'Üretim Emirleri' }]) {
     await ac(s.yol);
     const baslik = page.locator('h1.tc-kabuk-baslik');
     await expect(baslik).toHaveText(s.baslik);
@@ -56,6 +57,30 @@ test('360 genişlikte sayfa adı düğmelerle aynı satırda kesilmeden okunur',
     }).toPass({ timeout: 10_000 });
   }
 });
+
+// Çerçeveli sayfada Tam ekran altıncı simgedir; başlığa ~100 px kalıyordu ve %130 yazıda "Kataloğu" kesiliyordu. Başlık
+// simgelerin altındaki kendi satırına iner: kelime bölünmez, kesilmez, düğmeler üst üste binmez.
+for (const yazi of [false, true]) {
+  test(`360 genişlikte çerçeveli sayfanın adı ${yazi ? '%130 yazıda ' : ''}düğmelerin altında kesilmeden okunur`, async ({ page, ac }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g1280', 'genişliği test kurar');
+    if (yazi) await yazi130(page);
+    await page.setViewportSize({ width: 360, height: 800 });
+    for (const s of [{ yol: '/malzemeler', baslik: 'Malzeme Kataloğu' }, ...SAYFALAR]) {
+      await ac(s.yol);
+      const baslik = page.locator('h1.tc-kabuk-baslik');
+      await expect(baslik).toHaveText(s.baslik);
+      await expect(async () => {
+        const olcu = await baslik.evaluate((e) => ({ yatay: e.scrollWidth - e.clientWidth, dikey: e.scrollHeight - e.clientHeight }));
+        expect(olcu.yatay, `${s.yol} başlık yatayda kesiliyor`).toBeLessThanOrEqual(0);
+        expect(olcu.dikey, `${s.yol} başlık dikeyde kesiliyor`).toBeLessThanOrEqual(0);
+        const b = await baslik.boundingBox();
+        const ara = await page.locator('.tc-kabuk-ust > .tc-arama').boundingBox();
+        expect(b !== null && ara !== null && b.y >= ara.y + ara.height, `${s.yol} başlık düğmelerin altında değil`).toBe(true);
+        expect(await ustCubukCakisanlar(page), `${s.yol} üst çubukta üst üste binen düğmeler`).toEqual([]);
+      }).toPass({ timeout: 10_000 });
+    }
+  });
+}
 
 // 4294: telefonda Üretim Terminali şeridi (istasyon, bağlantı, çağrı) üst çubuktadır; sayfa adı görünmez ama erişilebilir adda kalır, çakışma yok.
 test('360 genişlikte Üretim Terminali: şerit üst çubukta, başlık ekran okuyucuda, çakışma yok', async ({ page, ac }, bilgi) => {
