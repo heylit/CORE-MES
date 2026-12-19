@@ -159,7 +159,7 @@ export const istekAc = async (db: Db, i: {
     [i.no, i.kaynakKimligi, i.malzemeId, i.miktar, i.istasyonId, i.uretimEmriId, i.aciklama, i.kisiId, i.durum ?? 'acik', i.kaynakIstasyonId ?? null]))?.id ?? null;
 // Emrin açık istekleri (kart #1413): emir kapanınca kilitlenip iptal edilir.
 export const emrinAcikIstekleri = (db: Db, uretimEmriId: number): Promise<IstekHam[]> =>
-  db.sorgu(`${ISTEK_SECIMI} WHERE i.uretim_emri_id = $1 AND i.durum IN ('acik', 'stok_yok', 'hazirlaniyor') ORDER BY i.id FOR UPDATE OF i`, [uretimEmriId]);
+  db.sorgu(`${ISTEK_SECIMI} WHERE i.uretim_emri_id = $1 AND i.durum IN ('acik', 'stok_yok', 'hazirlaniyor', 'hazirlandi') ORDER BY i.id FOR UPDATE OF i`, [uretimEmriId]);
 // Emri kapanan yoldaki teslime uyarı yazılır; sürüm artmaz (alan ya da gönderen elindeki sürümle karar verir), uyarı bir kez yazılır.
 export const emrinYoldakiTeslimlerineYaz = (db: Db, uretimEmriId: number, not: string): Promise<unknown> =>
   db.sorgu(`UPDATE stok_teslim SET aciklama = left($2 || coalesce(' · ' || aciklama, ''), 200)
@@ -184,7 +184,7 @@ export const istekGecir = (db: Db, id: number, surum: number, g: { kaynaklar: re
       WHERE id = $1 AND surum = $2 AND durum = ANY($6::text[]) RETURNING id`,
     [id, surum, g.durum, g.karsilanan, g.kapatanKisiId, g.kaynaklar]);
 export const acikIstekSayisi = async (db: Db, istasyonlar: number[] | null = null): Promise<number> =>
-  (await db.tek<{ n: number }>(`SELECT count(*)::int AS n FROM stok_malzeme_istegi i WHERE i.durum IN ('acik', 'stok_yok', 'hazirlaniyor') AND ${ISTEK_KAPSAMI(1)}`, [istasyonlar]))?.n ?? 0;
+  (await db.tek<{ n: number }>(`SELECT count(*)::int AS n FROM stok_malzeme_istegi i WHERE i.durum IN ('acik', 'stok_yok', 'hazirlaniyor', 'hazirlandi') AND ${ISTEK_KAPSAMI(1)}`, [istasyonlar]))?.n ?? 0;
 export const teslimBekleyenIstekSayisi = async (db: Db, istasyonlar: number[] | null): Promise<number> =>
   (await db.tek<{ n: number }>(`SELECT count(*)::int AS n FROM stok_malzeme_istegi i WHERE i.durum IN ('acik', 'stok_yok') AND ${ISTEK_KAPSAMI(1)}
     AND NOT EXISTS (SELECT 1 FROM stok_teslim t WHERE t.istek_id = i.id AND t.durum = 'yolda')`, [istasyonlar]))?.n ?? 0;

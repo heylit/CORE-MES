@@ -29,7 +29,7 @@ export const refakatPartisiBul = (db: Db, id: number, kilit = false): Promise<Re
 export const refakatPartileriBul = (db: Db, idler: readonly number[]): Promise<RefakatPartisiHam[]> =>
   db.sorgu(`${REFAKAT_SECIMI} WHERE r.id = ANY($1::int[]) ORDER BY r.id`, [idler]);
 export const acikRefakatPartisi = (db: Db, uretimEmriId: number, partiId: number): Promise<RefakatPartisiHam | null> =>
-  db.tek(`${REFAKAT_SECIMI} WHERE r.uretim_emri_id = $1 AND r.parti_id = $2 AND r.durum = 'acik'`, [uretimEmriId, partiId]);
+  db.tek(`${REFAKAT_SECIMI} WHERE r.uretim_emri_id = $1 AND r.parti_id = $2 AND r.durum = 'acik' AND r.lot_no IS NULL`, [uretimEmriId, partiId]);
 // Refakat kartları sayfası (kart #708): en yeni kart önce; iptal kart yalnız istenince.
 export const refakatKartlariListe = (db: Db, iptalDahil: boolean, sinir: number, malzemeId: number | null = null): Promise<RefakatPartisiHam[]> =>
   db.sorgu(`${REFAKAT_SECIMI} WHERE ($1 OR r.durum = 'acik') AND ($3::int IS NULL OR r.malzeme_id = $3) ORDER BY r.kayit_zamani DESC, r.id DESC LIMIT $2`, [iptalDahil, sinir, malzemeId]);
@@ -42,7 +42,7 @@ export const istasyondaSatiriOlanKartlar = async (db: Db, kartIdler: readonly nu
        JOIN stok_bakiye b ON b.miktar > 0 AND (b.parti_id = r.parti_id OR b.parti_id IN (SELECT p.id FROM stok_parti p WHERE p.refakat_partisi_id = r.id))
        JOIN stok_konum k ON k.id = b.konum_id AND k.istasyon_id = $2
       WHERE r.id = ANY($1::int[])`, [kartIdler, istasyonId])).map((x) => x.id));
-// Eski akış kartı (numarasız; 4620 E3 yalnız yeni akışta değişti). Sıra emir başına artar; aynı emre eşzamanlı iki açılış sırayla girer (kilit işlem sonunda bırakılır).
+// Eski akış kartı (numarasız; 4620 E3 yalnız yeni akışta değişti). Tek kart okuyan sorgular (açık kart, istisna kartı) numaralı lotu görmez (Risk D1 notu 1). Sıra emir başına artar; aynı emre eşzamanlı iki açılış sırayla girer (kilit işlem sonunda bırakılır).
 export const refakatPartisiAc = async (db: Db, r: { uretimEmriId: number; malzemeId: number; partiId: number; kisiId: number; ustRefakatPartisiId?: number | null; adet?: number | null }): Promise<number | null> => {
   await islemKilidiAl(db, 'stok_refakat_partisi', r.uretimEmriId);
   return (await db.tek<{ id: number }>(
@@ -140,14 +140,14 @@ export const emrinAcikRefakatPartileriniKapat = async (db: Db, uretimEmriId: num
 export const refakatPartisiVarMi = async (db: Db, id: number): Promise<boolean> => (await db.tek('SELECT 1 FROM stok_refakat_partisi WHERE id = $1', [id])) !== null;
 // ---- İstisna kartı (Soru 129, 131 a): lotsuz kart, lotsuz düşümleri ve lota bağlanması --------------------------------------------
 export const acikIstisnaKarti = (db: Db, uretimEmriId: number, malzemeId: number): Promise<RefakatPartisiHam | null> =>
-  db.tek(`${REFAKAT_SECIMI} WHERE r.uretim_emri_id = $1 AND r.malzeme_id = $2 AND r.parti_id IS NULL AND r.durum = 'acik' AND r.birlestigi_refakat_partisi_id IS NULL`,
+  db.tek(`${REFAKAT_SECIMI} WHERE r.uretim_emri_id = $1 AND r.malzeme_id = $2 AND r.parti_id IS NULL AND r.durum = 'acik' AND r.birlestigi_refakat_partisi_id IS NULL AND r.lot_no IS NULL`,
     [uretimEmriId, malzemeId]);
 export const istisnaKartiAc = async (db: Db, r: { uretimEmriId: number; malzemeId: number; kisiId: number; adet?: number | null }): Promise<number | null> => {
   await islemKilidiAl(db, 'stok_refakat_partisi', r.uretimEmriId);
   return (await db.tek<{ id: number }>(
     `INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, parti_id, acan_kisi_id, adet)
      SELECT $1, COALESCE(max(sira), 0) + 1, $2, NULL, $3, $4 FROM stok_refakat_partisi WHERE uretim_emri_id = $1
-     ON CONFLICT (uretim_emri_id, malzeme_id) WHERE parti_id IS NULL AND durum = 'acik' AND birlestigi_refakat_partisi_id IS NULL DO NOTHING RETURNING id`,
+     ON CONFLICT (uretim_emri_id, malzeme_id) WHERE parti_id IS NULL AND durum = 'acik' AND birlestigi_refakat_partisi_id IS NULL AND lot_no IS NULL DO NOTHING RETURNING id`,
     [r.uretimEmriId, r.malzemeId, r.kisiId, r.adet ?? null]))?.id ?? null;
 };
 export const istisnaDusumuYaz = async (db: Db, refakatPartisiId: number, hareketId: number): Promise<void> => {

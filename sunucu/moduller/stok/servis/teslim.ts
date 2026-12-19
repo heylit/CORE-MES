@@ -114,6 +114,7 @@ export async function sepeteEkle(db: Db, kisiId: number, g: SepetEkleKomutu): Pr
     const istek = await sorgular.istekBul(db, g.istekId);
     if (!istek) throw dogrulama('Malzeme isteği bulunamadı.', 'istekId');
     if (!ISTEK_GECIS_KAYNAKLARI.teslim.includes(istek.durum)) throw dogrulama('İstek kapandı; sepete bağlanamaz.', 'istekId');
+    if (istek.durum === 'hazirlandi') throw dogrulama(ISTEK_HAZIRLANDI, 'istekId');
     if (istek.malzemeId !== g.malzemeId) throw dogrulama('Sepete eklenen malzeme istenenle aynı değil.', 'istekId');
     if (istek.istasyonId === null) throw dogrulama('İstasyonsuz istek kişiye teslim edilir; sepete bağlanmaz.', 'istekId');
     if (g.hedef && !('istasyonId' in g.hedef && g.hedef.istasyonId === istek.istasyonId)) throw dogrulama('İsteğin sepet satırı isteğin istasyonuna gider.', 'hedef');
@@ -149,7 +150,7 @@ export async function sepetGonder(db: Db, k: Kullanici, g: SepetTeslimEtKomutu):
     // 3924 a: satırın isteği hâlâ açıksa ve satır isteğin istasyonuna gidiyorsa teslim isteğe bağlanır; istasyon alınca istek karşılanır.
     // Satırlar ayrı lotlardır: aynı isteğe giden önceki teslim yolda olsa da bu satır gider (lotlarla gönderimdeki bölünen parça gibi).
     const istek = x.istekId === null ? null : await sorgular.istekBul(db, x.istekId);
-    const istekli = istek !== null && islemVarMi(k, 'stok.transfer') && ISTEK_GECIS_KAYNAKLARI.teslim.includes(istek.durum) && 'istasyonId' in hedef && Number(hedef.istasyonId) === istek.istasyonId;
+    const istekli = istek !== null && islemVarMi(k, 'stok.transfer') && ISTEK_GECIS_KAYNAKLARI.teslim.includes(istek.durum) && istek.durum !== 'hazirlandi' && 'istasyonId' in hedef && Number(hedef.istasyonId) === istek.istasyonId;
     const sonuc = await kayitNoktasi(db, async () => {
       const t = await teslimGonder(db, k, {
         malzemeId: x.malzemeId, miktar, partiId: x.partiId, statuId: null, kaynak: { konumId: kaynakKonumId }, hedef, aliciKodu: g.aliciKodu ?? null, not: 'Sepet',
@@ -431,6 +432,7 @@ export async function malzemeIstegiOku(db: Db, id: number): Promise<MalzemeIsteg
   return { istek: (await istekleriAdlandir(db, [i]))[0]! };
 }
 export const ISTASYON_ISTEGI = 'Bu istek bir istasyondan istendi; o istasyon karşılar ya da reddeder.';
+export const ISTEK_HAZIRLANDI = 'Bu isteğin üretim lotu hazırlandı; lot Okut > Teslim et ile gider, vazgeçilirse depoya iade edilir.';
 // Hazırlama istek açık kalır; teslim ve iptal kapatır. Teslim stok hareketi yazmaz: malzeme sepetle ya da çıkışla düşülür.
 export async function malzemeIstegiGecir(db: Db, k: IstekKisisi, id: number, gecis: IstekGecisi, g: { surum: number; karsilanan?: string }): Promise<MalzemeIstegiCevabi> {
   const i = await sorgular.istekBul(db, id, true);
@@ -438,6 +440,8 @@ export async function malzemeIstegiGecir(db: Db, k: IstekKisisi, id: number, gec
     await istekKapsaminiDenetle(db, k, i.istasyonId);
     // Teslim alınınca kapanış (teslimiKapat) bu işlevden geçmez; buradaki geçişler depo işidir.
     if (i.kaynakIstasyonId !== null) throw cakisma(ISTASYON_ISTEGI);
+    // 4620 D2: hazırlanan isteğin lotu doğdu; elle teslim lotu yerinde bırakır, iptal lotu sahipsiz bırakır (Durdur: kayıp kayıt).
+    if (i.durum === 'hazirlandi') throw cakisma(ISTEK_HAZIRLANDI);
     const engel = istekGecisEngeli(i.durum, gecis);
     if (engel) throw cakisma(engel);
     // Listedeki istek iptal edilmez: liste onu yine toplar ve taşır (kart #1410).
@@ -492,6 +496,7 @@ export async function istekTeslimEt(db: Db, k: Kullanici, id: number, g: IstekTe
   const i = await sorgular.istekBul(db, id, true);
   if (i) await istekKapsaminiDenetle(db, k, i.istasyonId);
   if (i?.kaynakIstasyonId != null) throw cakisma(ISTASYON_ISTEGI);
+  if (i?.durum === 'hazirlandi') throw cakisma(ISTEK_HAZIRLANDI);
   const listede = i ? istekListeEngeli(i) : null;
   if (listede) throw cakisma(listede);
   let acilan = null as AcilanKart | null;

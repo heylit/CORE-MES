@@ -136,6 +136,8 @@ const TAM_DENETLENMEYEN_UCLAR = [
   'POST /dosyalar/eksikler govdesiz',
   // Ekran hatası bildirimi: gövde (en çok ~2,5 KB) tablo satırında durur, silinemeyen defteri doldurmaz (kart 3668, Risk S1).
   'POST /saglik/ekran-hatalari govdesiz',
+  // Ekran açılış ölçüsü: sayısal satırlar kendi tablosunda durur, deftere kim, ne zaman, hangi uç girer (kart 4625 D2 a).
+  'POST /saglik/ekran-acilislari govdesiz',
   'POST /malzeme-katalogu-kartlari/:kimlik/kaydet govdesiz+secim',
   'POST /malzeme-katalogu-sablonlari/:kimlik/kaydet govdesiz',
   'POST /satin-alma-talepleri/ac govdesiz',

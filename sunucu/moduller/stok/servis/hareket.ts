@@ -495,22 +495,24 @@ export async function tersCevir(db: Db, kisiId: number, hareketId: number, eksiO
     // Statü ve kalite de ters döner: hareketin hedefinden kaynağına (boş kalite serbesttir).
     const ks = h.hedefStatuId, hs = h.kaynakStatuId;
     const kq = h.hedefKaliteDurumu ?? 'serbest', hq = h.kaynakKaliteDurumu ?? 'serbest';
-    await siraliKilitle(db, { malzemeId: h.malzemeId, konumId: y.kaynak, partiId: h.partiId, statuId: ks, kaliteDurumu: kq },
-      { malzemeId: h.malzemeId, konumId: y.hedef, partiId: h.partiId, statuId: hs, kaliteDurumu: hq });
+    // 4620 D2: lot devrinde parti de ters döner (Risk koşul 5): hedef partiden kaynak partiye.
+    const kp = h.hedefPartiId ?? h.partiId, hp = h.partiId;
+    await siraliKilitle(db, { malzemeId: h.malzemeId, konumId: y.kaynak, partiId: kp, statuId: ks, kaliteDurumu: kq },
+      { malzemeId: h.malzemeId, konumId: y.hedef, partiId: hp, statuId: hs, kaliteDurumu: hq });
     if (y.kaynak !== null) {
-      const b = await sorgular.bakiyeKilitle(db, h.malzemeId, y.kaynak, h.partiId, ks, kq);
+      const b = await sorgular.bakiyeKilitle(db, h.malzemeId, y.kaynak, kp, ks, kq);
       // 4298 g: doğrudan sevk komutunun hareketi (giriş, çevirme, sarf) eksi onayıyla da geri alınmaz; çıkışı duran girişi silmek parçayı iki yerde sayar.
       if (await sorgular.dogrudanSevkMi(db, h.id) && binde(b?.miktar ?? '0') < binde(h.miktar)) throw cakisma(DOGRUDAN_SEVK_GERI_ALMA);
       onayliEksi = dusumDenetle(b?.miktar ?? '0', h.miktar, eksiOnay);
     }
     const id = await sorgular.hareketYaz(db, hareket({
-      tur: 'geri_alma', malzemeId: h.malzemeId, miktar: h.miktar, kisiId, partiId: h.partiId, partiSecimi: h.partiId === null ? null : 'kisi',
+      tur: 'geri_alma', malzemeId: h.malzemeId, miktar: h.miktar, kisiId, partiId: kp, partiSecimi: kp === null ? null : 'kisi', hedefPartiId: h.hedefPartiId === null ? null : hp,
       kaynakKonumId: y.kaynak, hedefKonumId: y.hedef, onayliEksi, uretimEmriId: h.uretimEmriId, geriAlinanId: h.id, aciklama,
       kaynakStatuId: y.kaynak === null ? null : ks, hedefStatuId: y.hedef === null ? null : hs,
       kaynakKaliteDurumu: y.kaynak === null ? null : h.hedefKaliteDurumu, hedefKaliteDurumu: y.hedef === null ? null : h.kaynakKaliteDurumu,
     }));
-    if (y.kaynak !== null) await bakiyeDegistir(db, { malzemeId: h.malzemeId, konumId: y.kaynak, partiId: h.partiId, statuId: ks, kaliteDurumu: kq, fark: -binde(h.miktar) });
-    if (y.hedef !== null) await bakiyeDegistir(db, { malzemeId: h.malzemeId, konumId: y.hedef, partiId: h.partiId, statuId: hs, kaliteDurumu: hq, fark: binde(h.miktar) });
+    if (y.kaynak !== null) await bakiyeDegistir(db, { malzemeId: h.malzemeId, konumId: y.kaynak, partiId: kp, statuId: ks, kaliteDurumu: kq, fark: -binde(h.miktar) });
+    if (y.hedef !== null) await bakiyeDegistir(db, { malzemeId: h.malzemeId, konumId: y.hedef, partiId: hp, statuId: hs, kaliteDurumu: hq, fark: binde(h.miktar) });
     // Teslimin hareketi geri alındıysa teslim iptal olur ve kapattığı istek yeniden açılır: sayım ve istek teslim edilmiş saymasın.
     // Kısmi teslimde açılan kalan isteği, açıksa, iptal olur: istek yeniden bütün miktarla açıktır.
     const t = await sorgular.teslimGeriAlindi(db, h.id, kisiId);

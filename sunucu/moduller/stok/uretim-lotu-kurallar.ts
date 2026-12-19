@@ -40,3 +40,33 @@ export function sonrakiEk(s: KokSayaclari, tur: LotEkTuru): SonrakiEk {
   const sira = s[anahtar] + 1;
   return { tamam: true, ek: `${harf}${String(sira)}`, sayaclar: { ...s, [anahtar]: sira } };
 }
+
+// ---- Hazırlıkta doğum (D2, madde 11a) -------------------------------------------------------------------------------------------
+// Biten hazırlık listesinde her lotlu isteğin karşılanan miktarı, aynı malzemenin toplanan adımlarına sırayla dağıtılır; her (adım, emir)
+// parçası bir üretim lotudur (çift doğum anahtarı, T3). Aynı emrin aynı adımdan iki isteği tek lotta birleşir. Parça toplamı karşılanan
+// toplamına eşittir ve hiçbir adımın toplananını aşmaz (Risk madde 11 notu 3). Miktarlar bin katı tam sayıdır (binde).
+export interface LotAdimi { adimId: number; malzemeId: number; partiId: number | null; toplanan: bigint }
+export interface LotIstegi { istekId: number; malzemeId: number; uretimEmriId: number; karsilanan: bigint }
+export interface LotParcasi { adimId: number; malzemeId: number; partiId: number | null; uretimEmriId: number; miktar: bigint }
+export function lotDagilimi(adimlar: readonly LotAdimi[], istekler: readonly LotIstegi[]): LotParcasi[] {
+  const kalan = adimlar.map((a) => ({ ...a, kalan: a.toplanan > 0n ? a.toplanan : 0n }));
+  const parcalar = new Map<string, LotParcasi>();
+  for (const i of istekler) {
+    let istenen = i.karsilanan;
+    for (const a of kalan) {
+      if (istenen <= 0n) break;
+      if (a.malzemeId !== i.malzemeId || a.kalan <= 0n) continue;
+      const m = a.kalan < istenen ? a.kalan : istenen;
+      a.kalan -= m;
+      istenen -= m;
+      const anahtar = `${String(a.adimId)}:${String(i.uretimEmriId)}`;
+      const p = parcalar.get(anahtar);
+      if (p) p.miktar += m;
+      else parcalar.set(anahtar, { adimId: a.adimId, malzemeId: a.malzemeId, partiId: a.partiId, uretimEmriId: i.uretimEmriId, miktar: m });
+    }
+  }
+  return [...parcalar.values()];
+}
+export const LOT_AKISI_ESKI_YOL = 'Bu emir üretim lotu akışında; malzeme Hazırlık ile verilir.';
+export const LOT_HEDEFI_ISTASYON = 'Üretim lotu depoda hazırlanır; teslim yerini depo konumu seçin. İstasyona Okut > Teslim et ile gider.';
+export const LOT_KARISIK_LISTE = 'Üretim lotu istekleri ile eski akıştaki istekler aynı listede hazırlanmaz; ayrı liste açın.';
