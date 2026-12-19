@@ -6,7 +6,7 @@ import type {
 import type { KatalogKarti } from '../tipler.ts';
 import { ORNEK_KARTLAR } from '../ornek-veri.ts';
 import { YONETICI, json, sunucuKur, yeniEkranAc, type Istek } from '../test-ortak.tsx';
-import { formEksigi, formNitelikleri, nedenMetni, setFormDegeri, yeniFormDegeri } from './AlternatifFormu.tsx';
+import { anaDigerleri, formEksigi, formNitelikleri, nedenMetni, setFormDegeri, yeniFormDegeri } from './AlternatifFormu.tsx';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -86,6 +86,16 @@ describe('Alternatif formu kuralları (4629 D2)', () => {
     expect(formEksigi(ANA, aralik('48', '52'), ['talep'])).toBeNull();
   });
 
+  test('diğer şartlar: ana kartta değeri olan standart ve tolerans Aynı ya da Fark etmez; Aynı birebir yazılır, değerli eski satır korunur, Aynı seçilirse yerini bırakır', () => {
+    const ana = { ...ANA, kayit: { ...ANA.kayit, stds: ['EN 10083-2'], tol: 'h9' } } as unknown as KatalogKarti;
+    expect(anaDigerleri(ana)).toEqual([['standart', 'EN 10083-2'], ['tolerans', 'h9']]);
+    const f = setFormDegeri(ana, { nitelikler: [s('standart', { kip: 'birebir' }), s('tolerans', { degerler: ['h9', 'h10'] })] });
+    expect(f.diger).toEqual({ standart: true });
+    expect(f.korunan).toEqual([s('tolerans', { degerler: ['h9', 'h10'] })]);
+    expect(formNitelikleri(ana, { ...f, olcu: {} })).toEqual([s('standart', { kip: 'birebir' }), s('tolerans', { degerler: ['h9', 'h10'] })]);
+    expect(formNitelikleri(ana, { ...f, olcu: {}, diger: { standart: false, tolerans: true } })).toEqual([s('tolerans', { kip: 'birebir' })]);
+  });
+
   test('uymayan nedeni okunur yazılır', () => {
     expect(nedenMetni('d 40 · kalite S235')).toBe('Çap 40 · kalite S235');
   });
@@ -122,6 +132,10 @@ describe('Alternatif formu ekranı (4629 D2)', () => {
     fireEvent.click(within(cap).getByRole('button', { name: 'Aralık' }));
     fireEvent.change(within(p).getByLabelText('En az (mm)'), { target: { value: '60' } });
     expect(within(p).getAllByText('Çap: en az, en çoktan büyük olamaz.').length).toBeGreaterThan(0);
+    expect(within(p).getByText('Ölçü düzelince uyan kartlar yeniden hesaplanır.')).toBeTruthy();
+    expect(within(within(p).getByRole('region', { name: 'Uyan kartlar' })).queryByText('ORN-HM-0400')).toBeNull();
+    // Başlıkta yalnız bölüm numarası 3 kalır; eski uyan sayısı (3) rozeti görünmez.
+    expect(within(within(p).getByRole('region', { name: 'Uyan kartlar' }).querySelector('h4')!).getAllByText('3')).toHaveLength(1);
     expect(kaydet.disabled).toBe(true);
     fireEvent.click(within(cap).getByRole('button', { name: 'Fark etmez' }));
     const kalite = within(p).getByRole('group', { name: 'Kalite' });
@@ -129,6 +143,21 @@ describe('Alternatif formu ekranı (4629 D2)', () => {
     fireEvent.click(within(kalite).getByRole('button', { name: /42CrMo4/ }));
     expect(within(p).getByText(/Her şey Fark etmez seçili/)).toBeTruthy();
     expect(kaydet.disabled).toBe(true);
+  });
+
+  test('kalite çipleri ana kartın aile ve sınıfından gelir; hepsi Aynı kalınca uyarı görünür', async () => {
+    const baska = { ...ANA, kimlik: 'mornek8', no: 8, kayit: { ...ANA.kayit, cls: 'yapi', grade: 'S235', com: { ...ANA.kayit.com, kod: 'ORN-HM-0008' } } };
+    const ayni = { ...ANA, kimlik: 'mornek9', no: 9, kayit: { ...ANA.kayit, grade: '42CrMo4', com: { ...ANA.kayit.com, kod: 'ORN-HM-0009' } } };
+    const kartlar = { ...ORNEK_KARTLAR, satirlar: [...ORNEK_KARTLAR.satirlar, baska, ayni] };
+    sunucuKur(YONETICI, { ...yollar(), 'GET /malzeme-katalogu-kartlari': () => json(200, kartlar),
+      'GET /malzeme-alternatifleri': () => json(200, { ...TANIMLAR, kaliteMuadilleri: [] }) });
+    yeniEkranAc(ADRES);
+    const p = await ekleAc();
+    const kalite = within(p).getByRole('group', { name: 'Kalite' });
+    expect(within(kalite).getAllByRole('button').map((b) => b.textContent)).toEqual(['C45ana', '42CrMo4']);
+    expect(within(p).getByText('Bütün şartlar Aynı')).toBeTruthy();
+    fireEvent.click(within(kalite).getByRole('button', { name: /42CrMo4/ }));
+    expect(within(p).queryByText('Bütün şartlar Aynı')).toBeNull();
   });
 
   test('uyan kart yoksa uyarı görünür ama kayıt olur', async () => {

@@ -7,17 +7,20 @@ import { ApiHatasi, hataIletisi } from '../../../../ortak/veri/api.ts';
 import type { KatalogKarti } from '../tipler.ts';
 import { useKartlar } from '../veri.ts';
 import { KabulOzeti, NITELIK_ADI } from './AlternatifListesi.tsx';
-import { TUR_ADI, YER_ADI, YERLER } from './tablo.ts';
+import { BOS_KOSUL, KosullarBolumu, kosulDurumu, kosulEksigi, kosulOzeti, kosulYazimi, type KosulDurumu } from '../sihirbaz/kosullar.tsx';
+import { TUR_ADI, YER_ADI, YERLER, anaListeMetni, anaOzetKarti } from './tablo.ts';
 import { useAlternatifTanimlari, useKartAlternatifleri, useSetKaydet, useSetOnizleme } from './veri.ts';
 
 // 4629: tek ekranda alternatif. Kalite ve durum çiple işaretlenir, her ölçü Aynı, Aralık ya da Fark etmez olur; uyan kartlar yazarken
-// sayılır. Kayıt malzemenin alternatif kartıdır (setler/kaydet). Formun göstermediği şartlar (standart, tolerans, koşul) aynen korunur.
+// sayılır. Kayıt malzemenin alternatif kartıdır (setler/kaydet). Diğer şartlar ve koşullar açılır bölümdedir; formun göstermediği şart aynen korunur.
 export type OlcuKipi = 'ayni' | 'aralik' | 'pay' | 'serbest';
 export interface OlcuSecimi { kip: OlcuKipi; alt: string; ust: string }
 export interface FormDegeri {
   kalite: string[];
   durum: string[];
   olcu: Record<string, OlcuSecimi>;
+  // Ana kartta değeri olan standart, tolerans, yüzey ve işlem: true ise Aynı (ana kartı izler), yoksa fark etmez.
+  diger: Record<string, boolean>;
   // Ana kartta olmayan ya da formun göstermediği nitelikler; kayıtta aynen geri gider.
   korunan: SetNiteligiYazimi[];
 }
@@ -29,6 +32,13 @@ const durumu = (k: KatalogKarti): string | null => (typeof k.kayit.opts['durum']
 const olcuSayisi = (v: string): number | null => (v.trim() === '' ? null : Number(v.replace(',', '.')));
 const bos = { kip: null, degerler: null, alt: null, ust: null, payAlt: null, payUst: null } as const;
 const metin = (v: number | null) => (v === null ? '' : String(v));
+export const DIGER = ['standart', 'tolerans', 'yuzey', 'islem'] as const;
+type Diger = (typeof DIGER)[number];
+// Ana kartta değeri olan diğer şartlar ve değerleri; değeri olmayan alan formda görünmez.
+export function anaDigerleri(ana: KatalogKarti): [Diger, string][] {
+  const o = anaOzetKarti(ana);
+  return DIGER.map((a): [Diger, string] => [a, anaListeMetni(o, a)]).filter(([, v]) => v !== 'yok');
+}
 
 export function anaOlculeri(ana: KatalogKarti): [string, number][] {
   return Object.entries(ana.kayit.dims).filter((x): x is [string, number] => typeof x[1] === 'number');
@@ -41,6 +51,7 @@ export function yeniFormDegeri(ana: KatalogKarti, kMuadil: readonly string[], dM
     kalite: k ? [k, ...kMuadil.filter((x) => x !== k)] : [],
     durum: d ? [d, ...dMuadil.filter((x) => x !== d)] : [],
     olcu: Object.fromEntries(anaOlculeri(ana).map(([a]) => [a, { kip: a === 'l' ? 'serbest' : 'ayni', alt: '', ust: '' }])),
+    diger: {},
     korunan: [],
   };
 }
@@ -48,7 +59,8 @@ export function yeniFormDegeri(ana: KatalogKarti, kMuadil: readonly string[], dM
 // Var olan alternatif kartı forma: birebir kalite ana kartın değeridir; pay kipi yalnız onu kullanan sette görünür.
 export function setFormDegeri(ana: KatalogKarti, set: Pick<AlternatifSeti, 'nitelikler'>): FormDegeri {
   const olculer = anaOlculeri(ana);
-  const deger: FormDegeri = { kalite: [], durum: [], olcu: Object.fromEntries(olculer.map(([a]) => [a, { kip: 'serbest', alt: '', ust: '' }])), korunan: [] };
+  const digerler = new Set<string>(anaDigerleri(ana).map(([a]) => a));
+  const deger: FormDegeri = { kalite: [], durum: [], olcu: Object.fromEntries(olculer.map(([a]) => [a, { kip: 'serbest', alt: '', ust: '' }])), diger: {}, korunan: [] };
   for (const n of set.nitelikler) {
     const liste = n.nitelik === 'kalite' || n.nitelik === 'durum' ? n.nitelik : null;
     if (liste !== null) {
@@ -56,6 +68,7 @@ export function setFormDegeri(ana: KatalogKarti, set: Pick<AlternatifSeti, 'nite
       if (n.kip === 'birebir' && anaDeger) { deger[liste] = [anaDeger]; continue; }
       if (n.degerler !== null) { deger[liste] = [...n.degerler]; continue; }
     }
+    if (n.kip === 'birebir' && digerler.has(n.nitelik)) { deger.diger[n.nitelik] = true; continue; }
     if (n.nitelik in deger.olcu) {
       deger.olcu[n.nitelik] = n.kip === 'birebir' ? { kip: 'ayni', alt: '', ust: '' }
         : n.kip === 'pay' ? { kip: 'pay', alt: metin(n.payAlt), ust: metin(n.payUst) }
@@ -85,12 +98,14 @@ export function formNitelikleri(ana: KatalogKarti, f: FormDegeri): SetNiteligiYa
       if (o.kip === 'pay') return [{ nitelik, ...bos, kip: 'pay', payAlt: olcuSayisi(o.alt) ?? 0, payUst: olcuSayisi(o.ust) ?? 0 }];
       return [{ nitelik, ...bos, kip: 'aralik', alt: olcuSayisi(o.alt), ust: olcuSayisi(o.ust) }];
     }),
-    ...f.korunan,
+    ...anaDigerleri(ana).flatMap(([a]): SetNiteligiYazimi[] => (f.diger[a] ? [{ nitelik: a, ...bos, kip: 'birebir' }] : [])),
+    // Aynı seçilen alanın eski değer listesi yerini Aynı'ya bırakır (aynı alan iki kez yazılmaz).
+    ...f.korunan.filter((n) => !f.diger[n.nitelik]),
   ];
 }
 
 // Kayıt engeli; tamamsa null. Ölçü hatası hangi ölçüde olduğunu da söyler.
-export function formEksigi(ana: KatalogKarti, f: FormDegeri, yerler: readonly KullanimYeri[]): { ileti: string; olcu?: string } | null {
+export function formEksigi(ana: KatalogKarti, f: FormDegeri, yerler: readonly KullanimYeri[], kosul: KosulDurumu = BOS_KOSUL): { ileti: string; olcu?: string } | null {
   for (const [a] of anaOlculeri(ana)) {
     const o = f.olcu[a];
     if (!o || (o.kip !== 'aralik' && o.kip !== 'pay')) continue;
@@ -103,7 +118,8 @@ export function formEksigi(ana: KatalogKarti, f: FormDegeri, yerler: readonly Ku
   }
   if (formNitelikleri(ana, f).length === 0) return { ileti: 'Her şey Fark etmez seçili; en az bir kalite, durum ya da ölçü sınırı seçin.' };
   if (yerler.length === 0) return { ileti: 'Nerede kullanılacağını seçin.' };
-  return null;
+  const k = kosulEksigi(kosul);
+  return k === null ? null : { ileti: k };
 }
 
 // Sunucunun "d 40" gibi kısa nedenini okunur yazar ("Çap 40").
@@ -150,7 +166,7 @@ export function AlternatifFormu({ anaNo: ilkAna, setId, kapat }: { anaNo: number
       {yukleniyor ? <DurumKutusu durum="yukleniyor" />
         : kartlar.isError ? <DurumKutusu durum="hata" yenile={() => { void kartlar.refetch(); }} />
           : ana === null ? <p className="tc-alt-bos">{setId === undefined ? 'Önce malzemeyi seçin; kalite, durum ve ölçü ondan dolar.' : 'Malzeme kartı bulunamadı.'}</p>
-            : <Yukleyici key={ana.no} ana={ana} hammaddeler={hammaddeler} setId={setId} muadiller={tanimlar.data} kapat={kapat} />}
+            : <Yukleyici key={ana.no} ana={ana} hammaddeler={hammaddeler} setId={setId} muadiller={tanimlar.data} kapat={kapat} kartlar={kartlar.data} />}
     </div>
   );
 }
@@ -158,8 +174,8 @@ export function AlternatifFormu({ anaNo: ilkAna, setId, kapat }: { anaNo: number
 type Muadiller = { kaliteMuadilleri: readonly { kalite: string; muadil: string }[]; durumMuadilleri: readonly { durum: string; muadil: string }[] } | undefined;
 
 // Düzenlemede set bir kez okunur ve form ondan dolar; kayıttan sonraki tazeleme yazılanı silmez. "Kaydı yenile" yeniden okur.
-function Yukleyici({ ana, hammaddeler, setId, muadiller, kapat }: {
-  ana: KatalogKarti; hammaddeler: readonly KatalogKarti[]; setId: number | undefined; muadiller: Muadiller; kapat: () => void;
+function Yukleyici({ ana, hammaddeler, setId, muadiller, kapat, kartlar }: {
+  ana: KatalogKarti; hammaddeler: readonly KatalogKarti[]; setId: number | undefined; muadiller: Muadiller; kapat: () => void; kartlar: readonly KatalogKarti[];
 }) {
   const kart = useKartAlternatifleri(ana.no);
   const [okunan, okunanYaz] = useState<{ set: AlternatifSeti | null; tur: number } | null>(null);
@@ -178,14 +194,15 @@ function Yukleyici({ ana, hammaddeler, setId, muadiller, kapat }: {
     okunanYaz((o) => ({ set: bul(r.data?.setler), tur: (o?.tur ?? 0) + 1 }));
   };
   return (
-    <Tanim key={okunan?.tur ?? 0} ana={ana} hammaddeler={hammaddeler} muadiller={muadiller} set={set}
-      genisEsik={kart.data.genisEsik} kapat={kapat} yenile={setId === undefined ? undefined : () => { void yenile(); }} />
+    <Tanim key={okunan?.tur ?? 0} ana={ana} hammaddeler={hammaddeler} muadiller={muadiller} set={set} onaylar={bul(kart.data.setler) ?? set}
+      genisEsik={kart.data.genisEsik} kapat={kapat} kartlar={kartlar} yenile={setId === undefined ? undefined : () => { void yenile(); }} />
   );
 }
 
-function Tanim({ ana, hammaddeler, muadiller, set, genisEsik, kapat, yenile }: {
-  ana: KatalogKarti; hammaddeler: readonly KatalogKarti[]; muadiller: Muadiller; set: AlternatifSeti | null; genisEsik: number;
-  kapat: () => void; yenile: (() => void) | undefined;
+// Müşteri onayları setin sürümünü değiştirmeden ayrı yazılır; liste sabitlenen kayıttan değil, canlı okumadan gelir.
+function Tanim({ ana, hammaddeler, muadiller, set, onaylar, genisEsik, kapat, yenile, kartlar }: {
+  ana: KatalogKarti; hammaddeler: readonly KatalogKarti[]; muadiller: Muadiller; set: AlternatifSeti | null; onaylar: AlternatifSeti | null; genisEsik: number;
+  kapat: () => void; yenile: (() => void) | undefined; kartlar: readonly KatalogKarti[];
 }) {
   const kaydet = useSetKaydet();
   const { bildir } = useBildirim();
@@ -199,15 +216,19 @@ function Tanim({ ana, hammaddeler, muadiller, set, genisEsik, kapat, yenile }: {
   const [ad, adYaz] = useState(set?.ad ?? '');
   const [genis, genisYaz] = useState(set?.genisOnay ?? false);
   const [cakisma, cakismaYaz] = useState(false);
+  const [kosul, kosulYaz] = useState<KosulDurumu>(() => (set ? kosulDurumu(set.kosul) : BOS_KOSUL));
   const ayniSinif = hammaddeler.filter((k) => k.kayit.fam === ana.kayit.fam && k.kayit.cls === ana.kayit.cls);
   const tekil = (l: readonly (string | null)[]) => [...new Set(l.filter((x): x is string => x !== null && x !== ''))];
   const kaliteler = tekil([anaKalite, ...kMuadil, ...ayniSinif.map((k) => k.kayit.grade), ...deger.kalite]);
   const durumlar = tekil([anaDurum, ...dMuadil, ...ayniSinif.map(durumu), ...deger.durum]);
   const olculer = anaOlculeri(ana);
+  const digerler = anaDigerleri(ana);
   const nitelikler = formNitelikleri(ana, deger);
-  const eksik = formEksigi(ana, deger, yerler);
-  const onizleme = useSetOnizleme(ana.no, nitelikler, eksik === null || eksik.olcu === undefined);
-  const o = onizleme.data;
+  const eksik = formEksigi(ana, deger, yerler, kosul);
+  const olcuHatali = eksik?.olcu !== undefined;
+  const onizleme = useSetOnizleme(ana.no, nitelikler, !olcuHatali);
+  // Ölçü hatalıyken eski sonuç gösterilmez; düzelince yeniden hesaplanır.
+  const o = olcuHatali ? undefined : onizleme.data;
   const genisMi = o !== undefined && o.uyanSayisi > genisEsik;
   const adOnerisi = [deger.kalite.join('/'), deger.durum.join('/'), ...olculer.flatMap(([a]) => {
     const x = deger.olcu[a];
@@ -219,6 +240,7 @@ function Tanim({ ana, hammaddeler, muadiller, set, genisEsik, kapat, yenile }: {
     kaydet.mutate({
       ...(set ? { id: set.id, surum: set.surum } : {}),
       anaNo: ana.no, ad: (ad.trim() || adOnerisi).slice(0, 80), tur, kullanimYerleri: yerler, notu: set?.notu ?? null, nitelikler, genisOnay: genis,
+      kosul: kosulYazimi(kosul),
     }, {
       onSuccess: (c) => { bildir('tamam', `Alternatif kaydedildi · ${c.uyanSayisi > 0 ? `${String(c.uyanSayisi)} kart uyuyor` : 'şimdilik uyan kart yok'}`); kapat(); },
       onError: (e) => {
@@ -272,6 +294,11 @@ function Tanim({ ana, hammaddeler, muadiller, set, genisEsik, kapat, yenile }: {
               </div>
             );
           })}
+          {nitelikler.length > 0 && nitelikler.every((n) => n.kip === 'birebir') && (
+            <Bant ton="uyari" baslik="Bütün şartlar Aynı" rol="note">
+              Yalnız ana kartla aynı değerdeki kartlar uyar. Gevşetmek istediğiniz yerde başka kalite ya da durum işaretleyin, ölçüyü Aralık yapın.
+            </Bant>
+          )}
           <AcilirBolum baslik="Tür, ad ve nerede kullanılır" simge="gear">
             <div className="tc-altf-ek">
               <Secim etiket="Tür" value={tur} onChange={(e) => turYaz(e.target.value as MuadilTuru)}
@@ -285,18 +312,38 @@ function Tanim({ ana, hammaddeler, muadiller, set, genisEsik, kapat, yenile }: {
               </div>
             </div>
           </AcilirBolum>
-          {deger.korunan.length > 0 && (
-            <AcilirBolum baslik="Diğer şartlar" sayi={deger.korunan.length} simge="list">
-              <p className="tc-alt-not">Bu şartlar kayıtta aynen kalır.</p>
-              <KabulOzeti n={deger.korunan.map((n) => ({ ...bos, ...n }))} />
+          {(digerler.length > 0 || deger.korunan.length > 0) && (
+            <AcilirBolum baslik="Diğer şartlar" sayi={digerler.filter(([a]) => deger.diger[a]).length + deger.korunan.length} simge="list">
+              {digerler.map(([a, v]) => (
+                <div key={a} className="tc-altf-satir">
+                  <span className="tc-altf-ad">{NITELIK_ADI[a] ?? a} <span className="tc-alt-soluk">Ana kart: {v}</span></span>
+                  <div className="tc-tablo-cipler tc-altf-cipler" role="group" aria-label={`${NITELIK_ADI[a] ?? a} kabulü`}>
+                    {([true, false] as const).map((x) => (
+                      <Dugme key={String(x)} aria-pressed={(deger.diger[a] ?? false) === x} onClick={() => degerYaz({ ...deger, diger: { ...deger.diger, [a]: x } })}>
+                        {x ? 'Aynı' : 'Fark etmez'}
+                      </Dugme>
+                    ))}
+                  </div>
+                </div>
+              ))}
+              {deger.korunan.length > 0 && (
+                <>
+                  <p className="tc-alt-not">Bu şartlar kayıtta aynen kalır.</p>
+                  <KabulOzeti n={deger.korunan.map((n) => ({ ...bos, ...n }))} />
+                </>
+              )}
             </AcilirBolum>
           )}
+          <AcilirBolum baslik="Koşullar" sayi={kosulOzeti(kosul).length || undefined} simge="lock">
+            <KosullarBolumu kartlar={kartlar} deger={kosul} degistir={kosulYaz} set={onaylar} bildir={(m, ton) => bildir(ton ?? 'bilgi', m)} />
+          </AcilirBolum>
         </section>
         <section className="tc-altf-bolum" aria-label="Uyan kartlar" aria-live="polite">
           <h4 className="tc-altf-baslik"><span className="tc-altf-no">3</span>Bu tanıma uyan kartlar
             {o && <Rozet ton={o.uyanSayisi > 0 ? 'tamam' : 'pasif'}>{String(o.uyanSayisi)}</Rozet>}
           </h4>
-          {nitelikler.length === 0 ? <p className="tc-alt-bos">Bir sınır seçince uyan kartlar burada görünür.</p>
+          {olcuHatali ? <p className="tc-alt-bos">Ölçü düzelince uyan kartlar yeniden hesaplanır.</p>
+            : nitelikler.length === 0 ? <p className="tc-alt-bos">Bir sınır seçince uyan kartlar burada görünür.</p>
             : onizleme.isPending ? <DurumKutusu durum="yukleniyor" /> : o === undefined ? null : (
               <>
                 {o.uyanlar.length === 0 ? <p className="tc-alt-bos">Katalogda şimdilik bu tanıma uyan kart yok. Kaydedebilirsiniz; uyan kart açılınca kendiliğinden girer.</p> : (

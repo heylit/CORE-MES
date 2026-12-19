@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import type {
   AlternatifSeti, AlternatifZarfi, KabulSiniri, KartAlternatifleriCevabi, MuadilTuru, SeciliAlternatif, SinirDegeri, SinirNiteligi, ZarfKarti,
 } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
@@ -11,6 +10,7 @@ import type { KatalogKarti } from '../tipler.ts';
 import type { MalzemeYetkisi } from '../yetki.ts';
 import { STOK_METNI, StokMiktari, StokOkumaBilgisi, stokVarMi, useStokMiktarlari, type StokMiktarlari } from '../stok-miktari.tsx';
 import { kaynakMetni } from './index.tsx';
+import { AlternatifFormu } from './AlternatifFormu.tsx';
 import { KopyaPenceresi } from './KopyaPenceresi.tsx';
 import { KullanimIzi, useIzGorur } from './KullanimIzi.tsx';
 import { kosulDurumu, kosulOzeti } from '../sihirbaz/kosullar.tsx';
@@ -109,6 +109,7 @@ const SONUC_ADI = { ayni: 'Aynı nitelik', icinde: 'Sınır içinde', sartli: '�
 const SONUC_TONU = { ayni: 'tamam', icinde: 'bilgi', sartli: 'uyari' } as const;
 const kartKodu = (k: { no: number; kod: string | null }) => k.kod ?? `#${String(k.no)}`;
 type Pencereler =
+  | { tur: 'form'; setId?: number }
   | { tur: 'kopya'; kayit: AlternatifSeti }
   | { tur: 'ayir'; kayit: AlternatifSeti }
   | { tur: 'ortak' }
@@ -122,7 +123,6 @@ function AlternatifTablosu({ kart, kartlar, bolum, kuraldan, yaz, ac }: {
 }) {
   const hammadde = kart.kayit.tur === 'hammadde';
   const [pencere, pencereYaz] = useState<Pencereler | null>(null);
-  const git = useNavigate();
   const [acikSet, acikSetYaz] = useState<number | null>(null);
   const [acikIz, acikIzYaz] = useState<number | null>(null);
   const izGorur = useIzGorur();
@@ -274,7 +274,7 @@ function AlternatifTablosu({ kart, kartlar, bolum, kuraldan, yaz, ac }: {
             <span className="tc-kalt-eylem">
               {s.set.ortakKart
                 ? <Dugme simge="x" onClick={() => pencereYaz({ tur: 'ayir', kayit: s.set })} aria-label={`${s.set.ad} ortak karttan ayır`}>Ayır</Dugme>
-                : <Dugme simge="edit" onClick={() => { void git(`/malzemeler/yeni?alternatif=${encodeURIComponent(kart.kimlik)}&set=${String(s.set.id)}`, { state: { alternatifSeti: s.set } }); }} aria-label={`${s.set.ad} düzenle`}>Düzenle</Dugme>}
+                : <Dugme simge="edit" onClick={() => pencereYaz({ tur: 'form', setId: s.set.id })} aria-label={`${s.set.ad} düzenle`}>Düzenle</Dugme>}
               <Dugme simge="layers" onClick={() => pencereYaz({ tur: 'kopya', kayit: s.set })} aria-label={`${s.set.ad} başka malzemelere kopyala`}>Kopyala</Dugme>
             </span>
           );
@@ -301,7 +301,7 @@ function AlternatifTablosu({ kart, kartlar, bolum, kuraldan, yaz, ac }: {
         {yaz && (
           <span className="tc-kalt-sag">
             <span title={hammadde ? undefined : 'Bu kart türünde alternatif kartı tanımlanamaz; alternatifi Kart ekle ile seçin.'}>
-              <Dugme simge="plus" tur="birincil" disabled={!hammadde} onClick={() => { void git(`/malzemeler/yeni?alternatif=${encodeURIComponent(kart.kimlik)}`); }}>Alternatif aç</Dugme>
+              <Dugme simge="plus" tur="birincil" disabled={!hammadde} onClick={() => pencereYaz({ tur: 'form' })}>Alternatif ekle</Dugme>
             </span>
             <Dugme simge="layers" disabled={!hammadde} onClick={() => pencereYaz({ tur: 'ortak' })}>Ortak kart bağla</Dugme>
             <Dugme simge="plus" onClick={() => pencereYaz({ tur: 'kart', kayit: null })}>Kart ekle</Dugme>
@@ -324,6 +324,10 @@ function AlternatifTablosu({ kart, kartlar, bolum, kuraldan, yaz, ac }: {
           Alternatif kartında dolu alanların hepsi tutmalı, kartlar arasında herhangi biri yeter. Sıra, talepte ve üretimde listenin sırasıdır.
         </p>
       )}
+      {/* 4629: ekle ve düzenle, İkame ve alternatifler listesindeki tek ekran formdur. */}
+      <Pencere acik={pencere?.tur === 'form'} kapat={() => pencereYaz(null)} baslik={pencere?.tur === 'form' && pencere.setId !== undefined ? 'Alternatifi değiştir' : 'Alternatif ekle'} tur="yan">
+        {pencere?.tur === 'form' && <AlternatifFormu anaNo={kart.no} setId={pencere.setId} kapat={() => pencereYaz(null)} />}
+      </Pencere>
       {pencere?.tur === 'kopya' && <KopyaPenceresi ana={kart} kartlar={kartlar} kayit={pencere.kayit} kapat={() => pencereYaz(null)} />}
       {pencere?.tur === 'ortak' && (
         <OrtakSecPenceresi ana={kart} bagli={new Set(bolum.setler.flatMap((t) => (t.ortakKart ? [t.ortakKart.id] : [])))} kapat={() => pencereYaz(null)} />

@@ -59,7 +59,7 @@ const yollar = (ek = {}) => ({
   'GET /malzeme-alternatifleri/kart/1': () => json(200, BOLUM),
   ...ek,
 });
-// 4280: Alternatif aç ve Düzenle sihirbaza gider; varılan adres ve durum ekrana yazılır.
+// Sihirbaza gidilirse varılan adres ekrana yazılır (4629: ekle ve düzenle artık gitmez).
 function Varis() {
   const k = useLocation();
   return <p data-testid="varis">{`${k.pathname}${k.search} ${String((k.state as { alternatifSeti?: { id: number } } | null)?.alternatifSeti?.id ?? '')}`}</p>;
@@ -87,7 +87,7 @@ describe('Kart föyünde alternatifler (3463-1, 3572-1)', () => {
     expect(screen.getAllByText('Kuraldan')).toHaveLength(5);
     expect(screen.queryByRole('button', { name: /sınırını düzenle/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Kart bağla' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Alternatif aç' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Alternatif ekle' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Önerilmesin' })).toBeNull();
   });
 
@@ -131,17 +131,25 @@ describe('Kart föyünde alternatifler (3463-1, 3572-1)', () => {
     }));
   });
 
-  test('4280: Alternatif aç sihirbazı ana kartla açar; Düzenle seti adres durumuyla sihirbaza taşır', async () => {
-    sunucuKur(YONETICI, yollar({ 'GET /malzeme-alternatifleri/kart/1': () => json(200, { ...BOLUM, setler: [SET] }) }));
+  test('4629: Alternatif ekle ve Düzenle sihirbaza gitmez, tek ekran formu pencerede açar; Düzenle formu dolu açar', async () => {
+    sunucuKur(YONETICI, yollar({
+      'GET /malzeme-alternatifleri': () => json(200, { kurallar: [], kaliteMuadilleri: [], durumMuadilleri: [] }),
+      'GET /malzeme-alternatifleri/kart/1': () => json(200, { ...BOLUM, setler: [SET] }),
+    }));
     ac(TANIM);
     expect(screen.queryByRole('button', { name: 'Boş alternatif kartı' })).toBeNull();
-    fireEvent.click(await screen.findByRole('button', { name: 'Alternatif aç' }));
-    expect((await screen.findByTestId('varis')).textContent).toBe('/malzemeler/yeni?alternatif=k1 ');
+    fireEvent.click(await screen.findByRole('button', { name: 'Alternatif ekle' }));
+    const yeni = await screen.findByRole('dialog', { name: 'Alternatif ekle' });
+    expect(await within(yeni).findByRole('group', { name: 'Kalite' })).toBeTruthy();
+    expect(within(yeni).queryByRole('button', { name: 'Malzeme' })).toBeTruthy();
+    expect(screen.queryByTestId('varis')).toBeNull();
     cleanup();
     ac(TANIM);
     fireEvent.click(await screen.findByRole('button', { name: 'ORN Kalın çubuk düzenle' }));
-    expect((await screen.findByTestId('varis')).textContent).toBe('/malzemeler/yeni?alternatif=k1&set=7 7');
-    expect(screen.queryByRole('dialog')).toBeNull();
+    const duzen = await screen.findByRole('dialog', { name: 'Alternatifi değiştir' });
+    expect(((await within(duzen).findByLabelText('En az (mm)')) as HTMLInputElement).value).toBe('50');
+    expect(((within(duzen).getByLabelText('En çok (mm)')) as HTMLInputElement).value).toBe('56');
+    expect(screen.queryByTestId('varis')).toBeNull();
   });
 
   test('3593: uyanı olmayan alternatif kartı sınır olarak gider yazar; Kopyala aynı formdaki kartlara gönderir', async () => {
@@ -163,7 +171,7 @@ describe('Kart föyünde alternatifler (3463-1, 3572-1)', () => {
     const sarf = { ...ANA, kayit: { ...ANA.kayit, tur: 'sarf' } } as unknown as KatalogKarti;
     const istekler = sunucuKur(YONETICI, yollar({ 'POST /malzeme-alternatifleri/secili/kaydet': () => json(200, { tamam: true }) }));
     render(sar(<KartAlternatifleri kart={sarf} kartlar={[sarf, KOPYA]} yetki={TANIM} ac={vi.fn()} />));
-    expect(((await screen.findByRole('button', { name: 'Alternatif aç' })) as HTMLButtonElement).disabled).toBe(true);
+    expect(((await screen.findByRole('button', { name: 'Alternatif ekle' })) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(/alternatif kartı kurulamaz/)).toBeTruthy();
     fireEvent.click(screen.getAllByRole('button', { name: 'Kart ekle' })[0]!);
     const pencere = await screen.findByRole('dialog');

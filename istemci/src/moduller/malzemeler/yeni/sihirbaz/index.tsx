@@ -6,7 +6,7 @@ import * as S from '../sabitler/index.ts';
 import { useKuralBaglami, type KuralBaglami } from '../kurallar/index.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import { sonaEkle, useBirimSistemi, useSonKullanilanlar, useYarimAlternatif, useYarimTaslak, type YarimTaslak } from '../tercihler.ts';
-import type { AlternatifSeti, OrtakAlternatifKarti } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
+import type { OrtakAlternatifKarti } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import type { KatalogKarti, Sablon } from '../tipler.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
 import { useKartlar, useSablonlar } from '../veri.ts';
@@ -23,7 +23,7 @@ import { baslangicTaslagi, duzenlemeTaslagi, kopyalaAcilisi, revizyonTaslagi, ty
 import { odakla, useKaydet } from './kaydet.ts';
 import { donusAdresi, rotayaDonus, ymOnDolgu } from './rota-donusu.ts';
 import {
-  ALTERNATIF, ALT_ADIM_ADLARI, ALT_YARDIM, alternatifEksigi, alternatifKayitEksigi, useAlternatifKaydet, AlternatifAdimi, AlternatifBandi, alternatifBag, alternatifDegerleri, alternatifTaslagi, setTaslagi,
+  ALTERNATIF, ALT_ADIM_ADLARI, ALT_YARDIM, alternatifEksigi, alternatifKayitEksigi, AlternatifAdimi, AlternatifBandi, alternatifBag, alternatifDegerleri,
 } from './alternatif.tsx';
 import { ORTAK_YARDIM, ortakListesi, OrtakAdimi, ortakTaslagi, useOrtakKaydet } from './ortak.tsx';
 import './sihirbaz.css';
@@ -196,7 +196,6 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
   useCizimYukleme({ taslak: d, kartlar, cizimler, cizimlerYaz, bildir, tazeleArttir });
   const rotaDonusu = rotayaDonus(arama.get('donus'));
   const kaydet = useKaydet(s, adimlar, rotaDonusu !== null);
-  const altKaydet = useAlternatifKaydet(bildir, (k) => { yarimAltYaz(null); git.katalog(k, 'alternatifler'); });
   const yonlendir = useNavigate();
   const ortakKaydet = useOrtakKaydet(bildir, () => { yarimAltYaz(null); void yonlendir(ortakListesi()); }, () => {
     degistir((t) => { const a = alternatifBag(t); if (a?.ortak) t[ALTERNATIF] = { ...a, ortak: { ...a.ortak, genisSor: true } }; });
@@ -206,19 +205,22 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
     if (secim.sonKod && rotaDonusu !== null) void yonlendir(donusAdresi(rotaDonusu, secim.sonKod));
   }, [secim.sonKod, rotaDonusu, yonlendir]);
   const ortak = alternatif?.ortak !== undefined;
-  const altIstendi = arama.has('alternatif');
+  // 4629: malzemenin alternatifi sihirbazda değil, Alternatifler sekmesindeki tek ekran formdadır; eski adres oraya gider.
+  const altKimlik = arama.get('alternatif');
   useEffect(() => {
-    if (!altIstendi || alternatif) return;
-    bildir('Alternatif açılamadı: ana kart katalogda yok ya da hammadde değil.', 'hata');
+    if (altKimlik === null) return;
+    const k = kartlar.find((x) => x.kimlik === altKimlik);
+    if (k) { git.katalog(k.kimlik, 'alternatifler'); return; }
+    bildir('Alternatif açılamadı: ana kart katalogda yok.', 'hata');
     git.katalog();
-  }, [altIstendi, alternatif, bildir, git]);
+  }, [altKimlik, kartlar, bildir, git]);
 
   const ileri = () => {
     if (alternatif) {
       const ae = etkinAdim === son ? alternatifKayitEksigi(alternatif) : alternatifEksigi(alternatif);
       if (ae !== null) { bildir(ae); return; }
     }
-    if (etkinAdim === son && alternatif) { if (ortak) ortakKaydet.calistir(d, alternatif); else altKaydet.calistir(alternatif); return; }
+    if (etkinAdim === son && alternatif) { if (ortak) ortakKaydet.calistir(d, alternatif); return; }
     if (etkinAdim === son) { void kaydet.calistir(); return; }
     const e = eksikMetni(etkinAdim, d, b);
     if (e !== null) {
@@ -281,7 +283,7 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
           {/* Zorunlu adımlar tamamsa isteğe bağlı adımlar atlanıp Özet'e gidilir; kayıt yine Özet'te kontrolden sonra. */}
           {etkinAdim > 1 && etkinAdim < son && K.canGo(d, son, b) && <Dugme onClick={() => { adimaGit(son); }}>Özete geç</Dugme>}
           {etkinAdim === son
-            ? (ortak ? yetki.tanimYaz : yetki.yaz) && <Dugme tur="birincil" simge="check" onClick={ileri} yukleniyor={kaydet.suruyor || altKaydet.suruyor || ortakKaydet.suruyor}>{kaydet.suruyor ? kaydet.ilerleme ?? 'Kaydediliyor' : kaydetMetni}</Dugme>
+            ? (ortak ? yetki.tanimYaz : yetki.yaz) && <Dugme tur="birincil" simge="check" onClick={ileri} yukleniyor={kaydet.suruyor || ortakKaydet.suruyor}>{kaydet.suruyor ? kaydet.ilerleme ?? 'Kaydediliyor' : kaydetMetni}</Dugme>
             : <Dugme tur="birincil" onClick={ileri}>İleri</Dugme>}
         </nav>
         <OnayPenceresi
@@ -336,19 +338,7 @@ function acilisTaslagi(
   const revizyon = bul(arama.get('revizyon'));
   const ana = bul(arama.get('ana'));
   if (revizyon && ana) return revizyonTaslagi(revizyon, ana, b);
-  const alt = bul(arama.get('alternatif'));
-  if (alt) {
-    const setNo = arama.get('set') === null ? null : Number(arama.get('set'));
-    // Aynı ana kartın (ve aynı setin) yarım alternatifi sürüyorsa o açılır (sayfa yenilendi).
-    const yb = yarimAltHam ? alternatifBag(yarimAltHam.d as Taslak) : null;
-    if (yarimAltHam && yb?.anaKimlik === alt.kimlik && (yb.setId ?? null) === setNo) return { taslak: yarimAltHam.d as Taslak, adim: yarimAltHam.adim, ileti: null };
-    if (alt.kayit.tur !== 'hammadde') return bozukAlternatif();
-    if (setNo === null) return alternatifTaslagi(alt, b);
-    // Düzenlenecek set Alternatifler bölümünden adres durumuyla gelir; yoksa (adres elle yazıldı) yeni alternatif açılır.
-    const set = (durum as { alternatifSeti?: AlternatifSeti } | null)?.alternatifSeti;
-    if (set?.id === setNo) return setTaslagi(alt, set, b);
-    return { ...alternatifTaslagi(alt, b), ileti: 'Düzenlenecek alternatif bulunamadı; yeni alternatif açıldı. Alternatifler bölümünden Düzenle ile açın.' };
-  }
+  // Eski alternatif adresi karta yönlenir (yukarıdaki etki); o ana kadar yeni kartın yarımı bozulmaz.
   if (arama.get('alternatif') !== null) return bozukAlternatif();
   const ortakNo = arama.get('ortak');
   if (ortakNo !== null) {
