@@ -5,7 +5,8 @@ import { bugunGorurMu, ONAY_DISI_GOREV_TURLERI, ONAY_TURLERI, turunModulu } from
 
 // T1 (4455): onay türleri listesi kilitlidir. Yeni bir görev türü ya bu listeye girer ya da ONAY_DISI_GOREV_TURLERI'ne adıyla yazılır.
 const BEKLENEN = [
-  'satin-alma.talep-onay-bekliyor', 'malzemeler.kart-onay-bekliyor', 'siparisler.onay-bekliyor', 'siparisler.iskonto-onay-bekliyor',
+  'satin-alma.talep-onay-bekliyor', 'malzemeler.kart-onay-bekliyor', 'malzemeler.degisiklik-talebi-bekliyor', 'siparisler.onay-bekliyor',
+  'siparisler.iskonto-onay-bekliyor',
   'siparisler.termin-onay-bekliyor', 'ik.izin-onay-bekliyor', 'stok.gkk-bekliyor', 'stok.fason-gkk-bekliyor',
   'uretim-emirleri.kaynakta-muayene-bekliyor', 'projeler.gorev-kontrol-bekliyor',
   'plan.taslak-onay-bekliyor', 'rota.revizyon-onay-bekliyor', 'formlar.kayit-onay-bekliyor', 'finans.onay-bekliyor', 'stok.sayim-farki-onay-bekliyor',

@@ -34,7 +34,7 @@ export async function refakatPartileriCevir(db: Db, satirlar: RefakatPartisiHam[
     const o = ozetler.get(r.malzemeId);
     const emirNo = emirNoDe(nolar, r.uretimEmriId);
     return {
-      id: r.id, qr: `${KOD_ONEKI['refakat-partisi']}:${r.id}`, etiket: refakatEtiketi(emirNo, r.uretimEmriId, r.sira), uretimEmriId: r.uretimEmriId, emirNo, sira: r.sira,
+      id: r.id, qr: `${KOD_ONEKI['refakat-partisi']}:${r.id}`, etiket: r.uretimLotNo ?? refakatEtiketi(emirNo, r.uretimEmriId, r.sira), uretimEmriId: r.uretimEmriId, emirNo, sira: r.sira,
       malzemeId: r.malzemeId, malzemeKod: o?.kod ?? null, malzemeAd: o?.ad ?? null, birim: o?.birim ?? null,
       partiId: r.partiId, lotNo: r.lotNo, tedarikciPartiNo: r.tedarikciPartiNo, dokumNo: r.dokumNo, sertifikaNo: r.sertifikaNo, lotaBaglanmaZamani: r.lotaBaglanmaZamani,
       verilen: bindenMetin(binde(r.verilen)), adet: r.adet, durum: r.durum, surum: r.surum, kayitZamani: r.kayitZamani,
