@@ -3,6 +3,8 @@ import { before, describe, test } from 'node:test';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import type { PlanCevabi, SenaryolarCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { planSapmalari } from './disari.ts';
+import { zamanindaOlcusu } from './olcu.ts';
+import { emirGirdisi, zamanindaOrani } from './olcu-kurallar.ts';
 import { planTestOrtami } from './plan-ortak.test.ts';
 import { takvimPenceresi } from './sapma.ts';
 import { sapmaOlcusu, type SapmaGirdisi } from './sapma-kurallar.ts';
@@ -73,7 +75,7 @@ describe('plan: sapma takvim penceresi tesis gününe göre', () => {
 });
 
 describe('plan (gerçek PostgreSQL): plan sapması', () => {
-  const { c, tamam, yeniAdim, isEmirleriAc, planOku, yer, taslaktaOner, durum } = planTestOrtami();
+  const { c, istek, tamam, yeniAdim, isEmirleriAc, planOku, yer, taslaktaOner, durum } = planTestOrtami();
   const gonder = async (id: number, surum: number) => {
     const s = (await tamam<SenaryolarCevabi>(c.planlama, 'GET', '/plan/senaryolar')).senaryolar.find((x) => x.id === id);
     if (s?.durum === 'onayda') return s.surum;
@@ -110,5 +112,57 @@ describe('plan (gerçek PostgreSQL): plan sapması', () => {
     const o = r.get(once!)!;
     assert.deepEqual([o.gercekBaslama, o.bitisKaymasiDk, o.sureOrani, o.tezgahUyumu, o.siraUyumu], [null, null, null, null, null]);
     assert.equal((await ortam!.vt.tx((db) => planSapmalari(db, { isEmriIdleri: [] }))).size, 0);
+    // 4625 a: birim emirdir; adımı biten ama kendisi bitmemiş emir sayılmaz.
+    const olc = () => ortam!.vt.tx((db) => zamanindaOlcusu(db, new Date(Date.parse(bitis) + 3600_000)));
+    assert.deepEqual(await olc(), { gun: 7, toleransDk: 480, oran: null, zamaninda: 0, toplam: 0, plansiz: 0, olculemeyen: 0 });
+    // Emir biter (öbür adım iptal): tamamlanan son adım taban plana göre 60 net dakika geç, bir vardiya toleransı içinde zamanında.
+    const emriBitir = async (isEmri: number, emirDurumu: 'bitti' | 'iptal') => {
+      await ortam!.sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'iptal', baslama = coalesce(baslama, $2), bitis = $2, saglam_adet = NULL WHERE uretim_emri_id = (SELECT uretim_emri_id FROM uretim_emirleri_is_emri WHERE id = $1) AND durum <> 'tamam'", [isEmri, plan.baslangic]);
+      await ortam!.sahip.sorgu(
+        `UPDATE uretim_emri SET durum = $2, baslama = coalesce(baslama, $3), bitis = CASE WHEN $2 = 'bitti' THEN $3::timestamptz END,
+                saglam_adet = CASE WHEN $2 = 'bitti' THEN 10 END, iptal = CASE WHEN $2 = 'iptal' THEN $3::timestamptz END
+          WHERE id = (SELECT uretim_emri_id FROM uretim_emirleri_is_emri WHERE id = $1)`, [isEmri, emirDurumu, bitis]);
+    };
+    await emriBitir(sonra!, 'bitti');
+    assert.deepEqual(await olc(), { gun: 7, toleransDk: 480, oran: 1, zamaninda: 1, toplam: 1, plansiz: 0, olculemeyen: 0 });
+    // Tolerans ayardan: 0 saat olunca aynı emir geç sayılır.
+    await ortam!.sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'plan.zamaninda-tolerans-saat', '0'::jsonb, id FROM kisi WHERE kullanici_adi = 'mudur' ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger");
+    assert.deepEqual(await olc(), { gun: 7, toleransDk: 0, oran: 0, zamaninda: 0, toplam: 1, plansiz: 0, olculemeyen: 0 });
+    await ortam!.sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'plan.zamaninda-tolerans-saat'");
+    // Plana hiç girmeden biten emir "plansız" sayılır, orana girmez; iptal edilen emir (adımı bitmiş olsa da) hiç girmez.
+    const [p] = await isEmirleriAc([yeniAdim({ kaynak: { tur: 'makine', id: makineA } })]);
+    const [q] = await isEmirleriAc([yeniAdim({ kaynak: { tur: 'makine', id: makineA } })]);
+    for (const x of [p, q]) await ortam!.sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = $2, bitis = $3, saglam_adet = 10 WHERE id = $1", [x, plan.baslangic, bitis]);
+    await emriBitir(p!, 'bitti');
+    await emriBitir(q!, 'iptal');
+    assert.deepEqual(await olc(), { gun: 7, toleransDk: 480, oran: 1, zamaninda: 1, toplam: 1, plansiz: 1, olculemeyen: 0 });
+  });
+
+  test('4625 /plan/olcu/zamaninda: oturumsuz 401, sağlık ayrıntısı olmayan 403, olan 200', async () => {
+    assert.equal((await istek('', 'GET', '/plan/olcu/zamaninda')).statusCode, 401);
+    assert.equal((await istek(c.operator, 'GET', '/plan/olcu/zamaninda')).statusCode, 403);
+    const y = await istek(c.yonetici, 'GET', '/plan/olcu/zamaninda');
+    assert.equal(y.statusCode, 200, y.body);
+    assert.deepEqual(Object.keys(y.json() as object).sort(), ['gun', 'olculemeyen', 'oran', 'plansiz', 'toleransDk', 'toplam', 'zamaninda']);
+  });
+});
+
+describe('4625 zamanında oranı (saf)', () => {
+  test('eşik dahil zamanında; tabansız plansız, kaymasız ölçülemeyen orana girmez; veri yoksa oran null', () => {
+    const r = zamanindaOrani([
+      { tabanVar: true, tabanKaymaDk: -30 }, { tabanVar: true, tabanKaymaDk: 480 }, { tabanVar: true, tabanKaymaDk: 481 },
+      { tabanVar: false, tabanKaymaDk: null }, { tabanVar: true, tabanKaymaDk: null },
+    ]);
+    assert.deepEqual(r, { toleransDk: 480, oran: 2 / 3, zamaninda: 2, toplam: 3, plansiz: 1, olculemeyen: 1 });
+    assert.equal(zamanindaOrani([{ tabanVar: false, tabanKaymaDk: null }]).oran, null);
+    assert.equal(zamanindaOrani([]).oran, null);
+  });
+
+  test('emir girdisi: ilk plandaki son adımdan ölçülür; ondan sonra biten adımın duvar saati eklenir; tabansız emir plansız', () => {
+    const s = (tabanBitis: number | null, gercekBitis: number, tabanKaymaDk: number | null) => ({ tabanBitis, gercekBitis, tabanKaymaDk });
+    assert.deepEqual(emirGirdisi([s(100, 1000, 500), s(200, 2000, 30)]), { tabanVar: true, tabanKaymaDk: 30 });
+    assert.deepEqual(emirGirdisi([s(100, 2000 + 60 * 60_000, 500), s(200, 2000, 30)]), { tabanVar: true, tabanKaymaDk: 90 });
+    assert.deepEqual(emirGirdisi([s(null, 1000, null)]), { tabanVar: false, tabanKaymaDk: null });
+    assert.deepEqual(emirGirdisi([s(100, 1000, 10), s(200, 900, null)]), { tabanVar: true, tabanKaymaDk: null });
   });
 });
