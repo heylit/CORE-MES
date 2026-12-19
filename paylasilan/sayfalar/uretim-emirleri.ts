@@ -3,9 +3,9 @@ import type { IkinciMenuTanimi, SayfaTanimi } from '../sayfa-tanimi.ts';
 export const URETIM_EMIRLERI_SAYFALARI = [
   // Salt okunur emir izleme (kart #1191): emirler yalnız Reçete ve Rota'da açılır, iptal edilir ve düzenlenir; burada listelenir.
   { yol: '/uretim-emirleri', islem: 'sayfa.uretim-emirleri', baslik: 'Üretim Emirleri', simge: 'list', grup: 'Üretim', sira: 10 },
-  // Adım Durumu (2893, 2893-5 a): ana menüde ayrı sayfa; açık emirlerin adım statüsü, rota şeması ve hazırlık matrisi yan yana.
-  // Sayfayı Üretim Emirleri'ni gören roller görür; elle yazma ayrı işlemdedir (uretim-emirleri.adim-durumu-yaz).
-  { yol: '/adim-durumu', islem: 'sayfa.adim-durumu', baslik: 'Adım Durumu', simge: 'kanban', grup: 'Üretim', sira: 11 },
+  // Adım Durumu (2893): 4626'dan beri ana menüde ayrı sayfa değil, Üretim Emirleri'nin "Adım durumu" sekmesidir. Tanım yetki işlemi
+  // (sayfa.adim-durumu: sekmeyi, hazırlık listesini ve son durumu açar) ve eski adresin yönlendirmesi için kalır; menüde görünmez.
+  { yol: '/adim-durumu', islem: 'sayfa.adim-durumu', baslik: 'Adım Durumu', simge: 'kanban', grup: 'Üretim', sira: 11, menudeGizli: true },
 ] as const satisfies readonly SayfaTanimi[];
 
 // Kapanış onayları (1081 b, 1073 a): ayrı sayfa; emir ayrıntısı değişmez. Kuyruğu kalite, müdür ve planlama görür (1078 teyit).

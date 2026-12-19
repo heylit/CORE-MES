@@ -449,7 +449,8 @@ describe("UretimEmirleri SmartES'te eksik sekmesi (4556)", () => {
     sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, liste([PLANLI])), 'GET /smartes/eksik-emirler': eksik('kapali', []) });
     ac(ekran, '/uretim-emirleri?gorunum=smartes');
     await screen.findByText('EM-1');
-    await waitFor(() => { expect(screen.getAllByRole('tab')).toHaveLength(3); });
+    // 4626: okuyucu Adım durumu sekmesini de görür (adımlı okuma yetkisi).
+    await waitFor(() => { expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Açık emirler', 'Bitenler', 'Üretim akışı', 'Adım durumu']); });
     expect(screen.queryByRole('tab', { name: /SmartES/ })).toBeNull();
   });
   // 4597: arama öteki listeler gibi adreste; sekme açılınca adresteki arama sunucuya gider.
@@ -462,3 +463,36 @@ describe("UretimEmirleri SmartES'te eksik sekmesi (4556)", () => {
   });
 });
 
+
+describe('4626 Adım Durumu Üretim Emirleri sayfasında', () => {
+  const adim = (opNo: number, sistemStatusu: string, elle: unknown = null) => ({
+    isEmriId: opNo, opNo, ad: `Adım ${String(opNo)}`, durum: 'bekliyor', hedef: 10, yapilan: 0, yuzde: 0, sistemStatusu, elle, sablondanFark: 0, maddeler: [],
+  });
+  const MATRIS = {
+    yazabilir: false,
+    emirler: [{
+      emirId: 1, emirNo: 'EM-1', urun: { kod: 'DNM-001', ad: 'Deneme mil' }, durum: 'planli', teslim: null, adet: 10, revizyon: null, sonGuncelleme: null,
+      sonDurum: { id: 4, metin: 'Malzeme pazartesi geliyor', etiket: null, kisiAdi: 'Deneme Planlamaci', zaman: '2026-12-19T08:00:00+00:00' },
+      adimlar: [adim(10, 'bitti'), adim(20, 'baslayabilir', { statu: 'malzeme', not: null, kisiAdi: 'K', zaman: '2026-12-19T08:00:00+00:00' }), adim(30, 'onceki')],
+    }],
+  };
+  it('açık emir satırı Adım durumu (ilk bitmemiş adım, statü, biten / toplam) ve Son durum notunu yazar; ikisi matristen okunur', async () => {
+    const istekler = sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, liste([PLANLI])), 'GET /adimli-emirler/adim-matrisi': () => json(200, MATRIS) });
+    ac(ekran, '/uretim-emirleri');
+    await screen.findByText('EM-1');
+    const satir = screen.getByText('EM-1').closest('tr')!;
+    await waitFor(() => { expect(satir.querySelector('td[data-sutun="adimDurumu"]')?.textContent).toBe('OP 20 Malzeme · elle1 / 3 adım bitti'); });
+    expect(satir.querySelector('td[data-sutun="sonDurum"]')?.textContent).toMatch(/^Malzeme pazartesi geliyorDeneme Planlamaci · /);
+    expect(istekler.filter((i) => i.yol === '/adimli-emirler/adim-matrisi')).toHaveLength(1);
+  });
+  it('Adım durumu sekmesi matrisi açar; başka sekmeye geçince matrisin adres değerleri kalkar', async () => {
+    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, liste([PLANLI])), 'GET /adimli-emirler/adim-matrisi': () => json(200, MATRIS) });
+    const Adres = () => <p data-testid="adres">{useLocation().search}</p>;
+    ac([...ekran.map((e) => ({ ...e, ekran: e.yol === '/uretim-emirleri' ? () => <><UretimEmirleri /><Adres /></> : e.ekran }))], '/uretim-emirleri?gorunum=adim-durumu&mercek=hazirlik');
+    expect(await screen.findByRole('group', { name: 'Mercek' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Adım durumu' }).getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(screen.getByRole('tab', { name: 'Açık emirler' }));
+    await screen.findByText('EM-1');
+    expect(screen.getByTestId('adres').textContent).toBe('');
+  });
+});

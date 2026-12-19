@@ -1,7 +1,8 @@
+import { useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { AdimDurumuCevabi, AdimliListeCevabi, HazirlikCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { AdimDurumu } from './AdimDurumu.tsx';
+import { AdimDurumu, AdimDurumuSekmesi } from './AdimDurumu.tsx';
 import { OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
 
 const EMIR = {
@@ -33,20 +34,24 @@ const yollar = {
   'GET /adimli-emirler': () => json(200, { emirler: [EMIR] }),
   'GET /adimli-emirler/5/adim-durumu': () => json(200, CEVAP),
 };
-const ekran = [{ yol: '/adim-durumu', ekran: AdimDurumu }];
+const ekran = [{ yol: '/adim-durumu', ekran: AdimDurumuSekmesi }];
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const YAZAR = { ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.adim-durumu' as const, 'uretim-emirleri.adim-durumu-yaz' as const] };
 const OKU = { ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.adim-durumu' as const] };
 
 describe('Adım Durumu (2893, 3581): tek tablo', () => {
-  it('3738: açılış tek matristir (Adımlar); Emir, Matris ve Tablo sekmeleri yok, Hazırlık şablonu ayrı sekmedir', async () => {
+  it('4626: sekme tek matristir (kendi sekmesi yok); eski /adim-durumu adresi Üretim Emirleri\'nin Adım durumu sekmesine gider, şablon eski yerinde', async () => {
     sunucuKur({ ...OKU }, { ...yollar, 'GET /adimli-emirler/adim-matrisi': () => json(200, { yazabilir: false, emirler: [] }) });
     ac(ekran, '/adim-durumu');
     expect(await screen.findByText('Açık emir yok.')).toBeTruthy();
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Adımlar', 'Hazırlık şablonu']);
-    expect(screen.getByRole('tab', { name: 'Adımlar' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.queryAllByRole('tab')).toHaveLength(0);
     expect(screen.queryByRole('list', { name: 'Açık emirler' })).toBeNull();
+    cleanup();
+    const Adres = () => { const k = useLocation(); return <p>{`${k.pathname}${k.search}`}</p>; };
+    sunucuKur({ ...OKU }, yollar);
+    ac([{ yol: '/adim-durumu', ekran: AdimDurumu }, { yol: '/uretim-emirleri', ekran: Adres }], '/adim-durumu?emir=5&mercek=hazirlik');
+    expect(await screen.findByText('/uretim-emirleri?emir=5&mercek=hazirlik&gorunum=adim-durumu')).toBeTruthy();
   });
 
   it('eski ?gorunum=emir adresi Adımlar\'a düşer; ?emir= tek emrin ayrıntısını açar, Matris geri götürür', async () => {

@@ -118,7 +118,7 @@ export function HucrePaneli({ kalem, yazabilir, katli, statuYaz, mesgul, kapat, 
     <div className="tc-am-panel-ic">
       <div className="tc-am-panel-sol">
         {/* Başlığın hemen altında: geç yüklenen "Bu OP'ye özel" bölümü aşağıda büyür, bağlantı yerinden kaymaz. */}
-        <Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal tc-am-emri-ac" to={`/adim-durumu?emir=${String(emir.emirId)}`}>Emri aç</Link>
+        <Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal tc-am-emri-ac" to={`/uretim-emirleri?gorunum=adim-durumu&emir=${String(emir.emirId)}`}>Emri aç</Link>
         <p className="tc-emir-not">{emir.urun.ad}{emir.teslim === null ? '' : ` · termin ${tarihMetni(emir.teslim)}`}</p>
         <div className="tc-am-panel-durum">
           <Rozet ton={STATU[g].ton}><Simge ad={STATU[g].simge} boyut="k" />{katli ? statuKisaAdi(g, STATU[g].ad) : STATU[g].ad}</Rozet>
