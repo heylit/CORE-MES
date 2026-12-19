@@ -448,6 +448,15 @@ describe('sağlık (gerçek PostgreSQL)', () => {
     assert.equal(Number.isInteger(ayrinti.veritabaniGecikmeMs), true);
   });
 
+  test('/saglik/olculer: kimliksiz 401, işlemi olmayan 403, işlemi olan boş ölçü görür (sıfır uydurulmaz)', async () => {
+    const iste = (cerez?: string) => app.inject({ method: 'GET', url: '/api/saglik/olculer', ...(cerez === undefined ? {} : { headers: { cookie: cerez } }) });
+    assert.equal((await iste()).statusCode, 401);
+    assert.equal((await iste(operatorCerezi)).statusCode, 403);
+    const kabul = await iste(izleyenCerezi);
+    assert.equal(kabul.statusCode, 200);
+    assert.deepEqual(kabul.json(), { ekranAcilis: [] });
+  });
+
   test('/saglik/metrikler: kimliksiz 401, işlemi olmayan 403, işlemi olan toplayıcının dakikalarını görür', async () => {
     const dakika = {
       an: '2026-11-01T10:00:00.000Z', aralikSn: 60,
