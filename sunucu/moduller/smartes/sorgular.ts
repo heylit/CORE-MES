@@ -1431,6 +1431,18 @@ export async function dahaYeniSatirVar(
   return r?.var === true;
 }
 
+// 4623 B (Risk k4): taze okunmuş, SmartES'te bitmemiş ve hiç hareketi CORE'a yazılmamış satırlar (kişi eşlemesi bekleyen gibi).
+export function yazilmamisAcikSatirlar(db: Db, enEski: Date): Promise<{ isEmriNo: string; operasyonKodu: string | null; makineKodu: string | null; baslangic: Date | null }[]> {
+  return db.sorgu(
+    `SELECT d.is_emri_no AS "isEmriNo", d.operasyon_kodu AS "operasyonKodu", d.makine_kodu AS "makineKodu", d.baslangic
+       FROM smartes_is_emri_durumu d
+      WHERE d.is_emri_no IS NOT NULL AND d.bitis IS NULL AND d.bitti IS NOT TRUE AND d.son_okuma >= $1
+        AND NOT EXISTS (SELECT 1 FROM smartes_hareket h WHERE h.smartes_id = d.smartes_id AND h.durum = 'yazildi')
+      ORDER BY d.smartes_id`,
+    [enEski],
+  );
+}
+
 export function hareketIzi(db: Db, smartesId: number): Promise<HareketIzi[]> {
   return db.sorgu<HareketIzi>(
     'SELECT sira, tur, an, aktivite_adi AS "aktiviteAdi" FROM smartes_hareket WHERE smartes_id = $1 ORDER BY sira', [smartesId]);

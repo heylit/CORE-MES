@@ -155,6 +155,13 @@ export const URETIM_EMIRLERI_AYARLARI = {
     aciklama: 'İlk parça kararı bekleyen parça varken adımı bitirme. Durdurur: karar gelmeden bitmez. Uyarır: adım biter, bekleyen parça Kalite Merkezi\'nde karar bekler; onaylanınca sonraki adıma geçer, reddedilirse red olur. Geçiş, kişi ve an iş geçmişinde kalır. Elle girişin satırı ayrıdır.',
     degistirenEkran: TERMINAL_KURALLARI_EKRANI,
   },
+  // 4623 B (Risk k4; 08.12 engel varsayılanı Uyarıyla geç): veri bozmaz, sahip CORE'a önce kaydedendir.
+  'uretim-emirleri.terminal-smartes-calisiyor': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'gec', secenekler: GECIS_KIPLERI,
+    baslik: 'Üretim Terminali: iş SmartES\'te çalışıyor',
+    aciklama: 'SmartES işin bu makinede çalıştığını bildiriyor ama CORE\'a henüz yazılmadı (örneğin SmartES kişisi eşlenmedi). Durdurur: terminalden başlamaz; SmartES hareketi yazılınca iş çalışıyor görünür. Gerekçeyle geç: gerekçe yazılır. Uyarır: başlar; SmartES\'in başlatması "iki yerde başlatıldı" olarak kalır. Geçiş, kişi ve an iş geçmişinde kalır.',
+    degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
   'uretim-emirleri.terminal-durusta-sayim': {
     modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'gec', secenekler: IKI_ETKI,
     baslik: 'Üretim Terminali: duruştaki işte sayım',

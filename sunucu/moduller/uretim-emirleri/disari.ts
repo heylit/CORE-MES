@@ -907,6 +907,9 @@ export const planAyrimiCozucusu = (cozucu: servis.PlanAyrimiCozucusu | null): vo
 export const planZamaniCozucusu = (cozucu: servis.PlanZamaniCozucusu | null): void => servis.planZamaniCozucusuKaydet(cozucu);
 // 1979 (2003 c): plan, adımın canlı paylarını verir (kablolama.ts); payı olan kişi katılır, payı olan makine çalışan adıma eklenir.
 export const planPaylariCozucusu = (cozucu: servis.PlanPaylariCozucusu | null): void => servis.planPaylariCozucusuKaydet(cozucu);
+// 4623 B: SmartES, CORE'a yazılmamış açık işinin makinelerini verir (kablolama.ts); terminal başlatması Uyarır ('smartes-calisiyor').
+export const smartesAcikIsCozucusu = (cozucu: servis.SmartesAcikIsCozucusu | null): void => servis.smartesAcikIsCozucusuKaydet(cozucu);
+export { SMARTES_CALISIYOR } from './servis.ts';
 // 3784: Arkon'un saha ataması (kablolama.ts kaydeder); başlatma, devam ve makine seçicisi atanan yeri kullanır.
 export const sahaAtamasiCozucusu = (cozucu: servis.SahaAtamasiCozucusu | null): void => servis.sahaAtamasiCozucusuKaydet(cozucu);
 // 4248 E1: Arkon, elle giriş sağlamının ilk parça isteğini verir (kablolama.ts); kayıtsızsa emir başına eski kural (327 a).

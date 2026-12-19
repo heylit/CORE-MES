@@ -1953,6 +1953,7 @@ export const TERMINAL_KURALI_AYARLARI = [
   'uretim-emirleri.terminal-talimat-eksigi', 'uretim-emirleri.terminal-durusta-sayim', 'uretim-emirleri.terminal-muayene-belgesi',
   'uretim-emirleri.terminal-kisi-karti', 'uretim-emirleri.terminal-otomatik-malzeme-istegi', 'uretim-emirleri.terminal-bekleme-bitmedi',
   'uretim-emirleri.terminal-malzeme-yok', 'uretim-emirleri.terminal-emir-beklemede', 'uretim-emirleri.terminal-ilk-parca-bitirme',
+  'uretim-emirleri.terminal-smartes-calisiyor',
   // 4514 b: fazla sağlam sayımın stoğa girişi (sunucu kuralı; terminal ve elle girişte aynı).
   'uretim-emirleri.fazla-sayim-stogu',
   // 4275 D2b: elle üretim girişinin engelleri aynı Arkon Ayarlar › Üretim bölümünde, aynı yazma kuralıyla (yalnız yönetici).
