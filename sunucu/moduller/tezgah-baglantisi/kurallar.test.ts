@@ -10,7 +10,7 @@ import { currentMetni, probeMetni } from './sahte-mtconnect.ts';
 import { AZAMI_CEVAP_UZUNLUGU, XmlHatasi, varlikCoz, xmlAyristir } from './xml.ts';
 
 const ozet = (ek: Partial<TezgahOzeti> = {}): TezgahOzeti => ({
-  durum: 'calisiyor', calisma: 'ACTIVE', mod: 'AUTOMATIC', program: 'O1001', sayac: 10, takim: '4', isMiliHizi: 2000, isMiliYuku: 40, ilerleme: 100, alarm: null, ...ek,
+  durum: 'calisiyor', calisma: 'ACTIVE', mod: 'AUTOMATIC', program: 'O1001', sayac: 10, takim: '4', isMiliHizi: 2000, isMiliYuku: 40, isMiliSicakligi: null, ilerleme: 100, alarm: null, ...ek,
 });
 
 describe('tezgah-baglantisi kuralları (kart 3373)', () => {
@@ -44,7 +44,7 @@ describe('tezgah-baglantisi kuralları (kart 3373)', () => {
     ])));
     assert.equal(okumalar?.length, 2);
     const bir = ozetle(okumalar?.[0]?.ogeler ?? []);
-    assert.deepEqual(bir, { durum: 'calisiyor', calisma: 'ACTIVE', mod: 'AUTOMATIC', program: 'O1001', sayac: 148, takim: '7', isMiliHizi: 2350, isMiliYuku: 42, ilerleme: 180, alarm: null });
+    assert.deepEqual(bir, { durum: 'calisiyor', calisma: 'ACTIVE', mod: 'AUTOMATIC', program: 'O1001', sayac: 148, takim: '7', isMiliHizi: 2350, isMiliYuku: 42, isMiliSicakligi: null, ilerleme: 180, alarm: null });
     const iki = ozetle(okumalar?.[1]?.ogeler ?? []);
     assert.equal(iki.durum, 'baglanti-yok');
     assert.equal(iki.sayac, null);

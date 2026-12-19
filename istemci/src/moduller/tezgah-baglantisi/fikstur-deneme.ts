@@ -1,4 +1,5 @@
 import type { TezgahDurusCevabi, TezgahEslemeCevabi, TezgahGecisCevabi, TezgahOeeCevabi, TezgahSayimCevabi } from '#paylasilan/sozlesme/tezgah-deneme.ts';
+import { ALAN_SECIMLERI } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
 
 // ORN veri: makine, iş emri, program ve alarm adları uydurmadır.
 const GUN = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); })();
@@ -7,14 +8,17 @@ const pencere = { ad: 'bugun' as const, baslangic: saat(0), bitis: saat(24) };
 const M1 = { id: 1, kod: 'ORN-M-001', ad: 'ORN dikey işlem 1' };
 const M2 = { id: 2, kod: 'ORN-M-002', ad: 'ORN Heidenhain 5 eksen' };
 
+// 4624 bölüm 2: seçimsiz, otomatiği olmayan beş alan.
+const SECIMSIZ_ALANLAR = ALAN_SECIMLERI.map((alan) => ({ alan, secili: null, otomatik: null }));
+
 export const ORNEK_ESLEME = (): TezgahEslemeCevabi => ({
   makineler: [M1, M2, { id: 3, kod: 'ORN-M-003', ad: 'ORN torna 1' }],
   cihazlar: [
     { cihazAdi: 'ORN-T01', kaynak: 'mtconnect', makineId: 1, oneriMakineId: 1, cevrimdeParca: 1, durusEsigiDk: 5, alarmKaynagi: null, degistiren: 'ORN Yönetici', degisti: saat(8, 12),
-      sayacAdaylari: [{ kimlik: 'orn_pc1', altTur: null, bilesen: 'Path' }], sayacOgesi: null, cokluSayac: false },
-    { cihazAdi: 'ORNM002', kaynak: 'lsv2', makineId: null, oneriMakineId: 2, cevrimdeParca: 2, durusEsigiDk: 5, alarmKaynagi: null, degistiren: null, degisti: null, sayacAdaylari: [], sayacOgesi: null, cokluSayac: false },
+      sayacAdaylari: [{ kimlik: 'orn_pc1', altTur: null, bilesen: 'Path' }], sayacOgesi: null, cokluSayac: false, alanlar: SECIMSIZ_ALANLAR, ogeAdaylari: [] },
+    { cihazAdi: 'ORNM002', kaynak: 'lsv2', makineId: null, oneriMakineId: 2, cevrimdeParca: 2, durusEsigiDk: 5, alarmKaynagi: null, degistiren: null, degisti: null, sayacAdaylari: [], sayacOgesi: null, cokluSayac: false, alanlar: SECIMSIZ_ALANLAR, ogeAdaylari: [] },
     { cihazAdi: 'ORN-T09', kaynak: 'mtconnect', makineId: null, oneriMakineId: null, cevrimdeParca: 1, durusEsigiDk: 5, alarmKaynagi: null, degistiren: null, degisti: null,
-      sayacAdaylari: [{ kimlik: 'orn_p1_pc', altTur: 'ALL', bilesen: 'Path' }, { kimlik: 'orn_p2_pc', altTur: 'ALL', bilesen: 'Path' }, { kimlik: 'orn_pc_hedef', altTur: 'TARGET', bilesen: 'Path' }], sayacOgesi: null, cokluSayac: true },
+      sayacAdaylari: [{ kimlik: 'orn_p1_pc', altTur: 'ALL', bilesen: 'Path' }, { kimlik: 'orn_p2_pc', altTur: 'ALL', bilesen: 'Path' }, { kimlik: 'orn_pc_hedef', altTur: 'TARGET', bilesen: 'Path' }], sayacOgesi: null, cokluSayac: true, alanlar: SECIMSIZ_ALANLAR, ogeAdaylari: [] },
   ],
 });
 

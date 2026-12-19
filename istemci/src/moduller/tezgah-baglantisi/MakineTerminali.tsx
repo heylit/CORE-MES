@@ -46,7 +46,7 @@ function MakineBolmesi({ t }: { t: Tezgah | null }) {
             <dt>Program</dt><dd className="tc-tzb-mono">{t.program ?? YOK}</dd>
             <dt>Kip</dt><dd>{t.mod ?? YOK}</dd>
             <dt>Takım</dt><dd className="tc-tzb-mono">{t.takim ?? YOK}</dd>
-            <dt>İş mili</dt><dd>{sayiMetni(t.isMiliHizi, ' dev/dk')} · yük {sayiMetni(t.isMiliYuku, '%')}</dd>
+            <dt>İş mili</dt><dd>{sayiMetni(t.isMiliHizi, ' dev/dk')} · yük {sayiMetni(t.isMiliYuku, '%')} · {sayiMetni(t.isMiliSicakligi, ' °C')}</dd>
             <dt>Sayaç</dt><dd className="tc-tzb-mono">{sayiMetni(t.sayac)}</dd>
             <dt>Alarm</dt><dd>{t.alarm ?? 'Yok'}</dd>
             <dt>Okundu</dt><dd>{gunSaatMetni(t.okundu)}</dd>
