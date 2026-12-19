@@ -39,6 +39,12 @@ const yollar = (ek: Record<string, (g: unknown, yol: string) => Response> = {}) 
   ...ek,
 });
 
+// 4629: eski kabul sınırı sekmeleri Genel kurallar altında; açılış görünümü eskisi gibi Kart sonucu.
+const genelKurallar = async () => {
+  fireEvent.click(await screen.findByRole('tab', { name: /Genel kurallar/ }));
+  fireEvent.click(await screen.findByRole('tab', { name: /Kart sonucu/ }));
+};
+
 describe('İkame ve alternatifler (3437)', () => {
   test('kaynak ve pay metni', () => {
     expect(kaynakMetni(null)).toBe('Varsayılan');
@@ -63,6 +69,7 @@ describe('İkame ve alternatifler (3437)', () => {
   test('okuyan kartın zarfını kaynaklarıyla ve zarfa giren kartları görür; düzenleme düğmesi yok', async () => {
     sunucuKur(OKUYAN, yollar());
     yeniEkranAc(ADRES);
+    await genelKurallar();
     fireEvent.click(await screen.findByRole('button', { name: /HM-MET-C45-0001/ }));
     const ayrinti = screen.getByRole('region', { name: 'Kartın zarfı' });
     expect(await within(ayrinti).findByText('Sınıf kuralı: metal/celik')).toBeTruthy();
@@ -72,7 +79,7 @@ describe('İkame ve alternatifler (3437)', () => {
     expect(within(ayrinti).getByText('HM-MET-42C-0001')).toBeTruthy();
     expect(within(ayrinti).getByText('Sınır içinde')).toBeTruthy();
     expect(within(ayrinti).queryByRole('button', { name: 'Bu kartın kuralı' })).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: /Kapalı kartlar/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /Alternatifi kapalı/ }));
     expect(await screen.findByText('Örnek müşteri şartı')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Kural ekle' })).toBeNull();
   });
@@ -80,6 +87,7 @@ describe('İkame ve alternatifler (3437)', () => {
   test('tanım yazan aile kuralı ekler; gövde boş alanları null gönderir', async () => {
     const istekler = sunucuKur(YONETICI, yollar({ 'POST /malzeme-alternatifleri/kurallar/kaydet': () => json(200, { tamam: true }) }));
     yeniEkranAc(ADRES);
+    await genelKurallar();
     fireEvent.click(await screen.findByRole('tab', { name: /Kurallar/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Kural ekle' }));
     const pencere = await screen.findByRole('dialog');
@@ -97,6 +105,7 @@ describe('İkame ve alternatifler (3437)', () => {
   test('yeni kart kuralında stok kodu yazılır, sunucuya kart numarası gider; bilinmeyen kod istek göndermez', async () => {
     const istekler = sunucuKur(YONETICI, yollar({ 'POST /malzeme-alternatifleri/kurallar/kaydet': () => json(200, { tamam: true }) }));
     yeniEkranAc(ADRES);
+    await genelKurallar();
     fireEvent.click(await screen.findByRole('tab', { name: /Kurallar/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Kural ekle' }));
     const pencere = await screen.findByRole('dialog');
@@ -118,6 +127,7 @@ describe('İkame ve alternatifler (3437)', () => {
     }));
     const govde = (yol: string) => istekler.find((i) => i.yol === yol)?.govde;
     yeniEkranAc(ADRES);
+    await genelKurallar();
     fireEvent.click(await screen.findByRole('tab', { name: /Kurallar/ }));
     fireEvent.click(await screen.findByText(TANIMLAR.kurallar[0]!.kapsamAdi!));
     let pencere = await screen.findByRole('dialog');
@@ -134,7 +144,7 @@ describe('İkame ve alternatifler (3437)', () => {
     await waitFor(() => expect(govde('/malzeme-alternatifleri/kurallar/3/kaldir')).toEqual({ surum: 2 }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
-    fireEvent.click(screen.getByRole('tab', { name: /muadilleri/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /Muadil tablosu/ }));
     fireEvent.click(await screen.findByText('42CrMo4'));
     pencere = await screen.findByRole('dialog');
     fireEvent.change(within(pencere).getByLabelText('Tür'), { target: { value: 'tam' } });
@@ -145,6 +155,7 @@ describe('İkame ve alternatifler (3437)', () => {
   test('alternatifi kapatırken gerekçe istenir, istek gitmez', async () => {
     const istekler = sunucuKur(YONETICI, yollar());
     yeniEkranAc(ADRES);
+    await genelKurallar();
     fireEvent.click(await screen.findByRole('tab', { name: /Kurallar/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Kural ekle' }));
     const pencere = await screen.findByRole('dialog');
@@ -158,7 +169,8 @@ describe('İkame ve alternatifler (3437)', () => {
   test('kalite muadili onayla kaldırılır; gövde sürümü taşır', async () => {
     const istekler = sunucuKur(YONETICI, yollar({ 'POST /malzeme-alternatifleri/kalite-muadilleri/kaldir': () => json(200, { tamam: true }) }));
     yeniEkranAc(ADRES);
-    fireEvent.click(await screen.findByRole('tab', { name: /muadilleri/ }));
+    await genelKurallar();
+    fireEvent.click(await screen.findByRole('tab', { name: /Muadil tablosu/ }));
     fireEvent.click(screen.getByRole('button', { name: 'C45 42CrMo4 muadilini kaldır' }));
     const pencere = await screen.findByRole('dialog');
     fireEvent.click(within(pencere).getByRole('button', { name: 'Kaldır' }));

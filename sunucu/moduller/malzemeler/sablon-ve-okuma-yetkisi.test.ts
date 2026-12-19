@@ -206,7 +206,9 @@ describe('Malzemeler şablon sahipliği ve okuma yetkisi (gerçek PostgreSQL, ge
   });
 
   test('okuma uçları: sayfası olan roller 200 okur, sayfasız rol 403, oturumsuz 401', async () => {
-    const uclar = ['/malzeme-katalogu-kartlari', '/malzeme-katalogu-sablonlari', '/malzeme-katalogu-ayarlari', '/malzeme-logo-durumu', '/malzeme-birimleri'];
+    const uclar = ['/malzeme-katalogu-kartlari', '/malzeme-katalogu-sablonlari', '/malzeme-katalogu-ayarlari', '/malzeme-logo-durumu', '/malzeme-birimleri',
+      // 4629: Alternatifler listesi.
+      '/malzeme-alternatifleri/liste'];
     const okuyanlar = [await girisYap('s-okur-kalite', 'kalite'), await girisYap('s-okur-depo', 'depo'), await girisYap('s-okur-yonetici', 'yonetici')];
     const sayfasiz = [await girisYap('s-okur-muhasebe', 'muhasebe_finans'), await girisYap('s-okur-ik', 'insan_kaynaklari')];
     for (const yol of uclar) {

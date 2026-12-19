@@ -4,7 +4,7 @@ import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { DurumMuadili, KaliteMuadili, KapsamTuru, KosulTuru, KullanimYeri, MuadilTuru, SetKipi, SetNiteligi, SinirDegeri, SinirNiteligi } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import type { PayTuru } from '#paylasilan/sozlesme/stok-kontrol-sabitleri.ts';
 import { KATALOG_AD, KATALOG_DIZI, KATALOG_KALITE, KATALOG_METIN } from '../sorgular.ts';
-import type { KuralSatiri, SinirSatiri } from './kurallar.ts';
+import type { KuralSatiri, ListeSeti, SinirSatiri } from './kurallar.ts';
 
 export interface KuralKaydi extends KuralSatiri { id: number; kapsamAdi: string | null; surum: number; guncelleyenKisiId: number; guncelleme: string }
 
@@ -261,6 +261,14 @@ export function setler(db: Db, anaNo: number): Promise<SetKaydi[]> {
 }
 export function butunSetler(db: Db): Promise<SetKaydi[]> {
   return db.sorgu<SetKaydi>(`SELECT ${SET_SUTUNLARI} FROM malzeme_alternatif_seti t ORDER BY t.ana_no, t.sira, t.id`);
+}
+// 4629: liste için setin ana kartının kodu, adı ve etkinliği (iptal ya da pasif kart listede soluk görünür).
+export function listeSetleri(db: Db): Promise<ListeSeti[]> {
+  return db.sorgu<ListeSeti>(`SELECT t.id, t.ana_no AS "anaNo", t.ad, t.tur, t.kullanim_yerleri AS "kullanimYerleri", t.uyan_sayi AS "uyanSayi",
+      ${nitelikJsonu('malzeme_alternatif_seti_niteligi', 'set_id', 't.id')} AS nitelikler, t.ortak_kart_id AS "ortakKartId",
+      k.stok_kodu AS kod, ${KATALOG_AD.replaceAll('kayit', 'k.kayit')} AS "kartAdi", k.onay_durumu = 'aktif' AS aktif
+    FROM malzeme_alternatif_seti t JOIN malzeme_katalog_karti k ON k.no = t.ana_no
+    ORDER BY k.stok_kodu, t.sira, t.id`);
 }
 export function setGetir(db: Db, id: number): Promise<{ id: number; anaNo: number; surum: number; ortakKartId: number | null } | null> {
   return db.tek(`SELECT id, ana_no AS "anaNo", surum, ortak_kart_id AS "ortakKartId" FROM malzeme_alternatif_seti WHERE id = $1`, [id]);

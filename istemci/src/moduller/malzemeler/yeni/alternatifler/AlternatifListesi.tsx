@@ -1,0 +1,83 @@
+import { useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import type { AlternatifListesiCevabi, AlternatifListesiSatiri, MuadilTuru } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
+import { AramaKutusu, DurumKutusu, Rozet, Tablo, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { api } from '../../../../ortak/veri/api.ts';
+import { TUR_ADI, yerMetni } from './tablo.ts';
+
+// 4629: bütün alternatifler tek listede: malzemenin kendi alternatif kartları ve birden çok malzemeye bağlı ortak kartlar.
+export const useAlternatifListesi = () => useQuery({
+  queryKey: ['malzeme-alternatifleri', 'liste'] as const, queryFn: () => api.get<AlternatifListesiCevabi>('/malzeme-alternatifleri/liste'),
+});
+
+const TON: Record<MuadilTuru, RozetTonu> = { tam: 'tamam', ust: 'bilgi', sartli: 'uyari' };
+const sayi = (v: number) => v.toLocaleString('tr-TR', { maximumFractionDigits: 3 });
+const NITELIK_ADI: Record<string, string> = {
+  form: 'Form', kalite: 'Kalite', durum: 'Durum', yuzey: 'Yüzey', islem: 'İşlem', tolerans: 'Tolerans', d: 'Çap', s: 'Anahtar ağzı',
+  a: 'Genişlik', b: 'Kalınlık', t: 'Kalınlık', D: 'Dış çap', h: 'Yükseklik', l: 'Boy',
+};
+
+export function kabulParcalari(n: AlternatifListesiSatiri['nitelikler']): { ad: string; deger: string }[] {
+  return n.map((x) => ({
+    ad: NITELIK_ADI[x.nitelik] ?? x.nitelik,
+    deger: x.degerler !== null ? x.degerler.join(', ')
+      : x.kip === 'birebir' ? 'aynı'
+        : x.kip === 'pay' ? `−${sayi(x.payAlt ?? 0)} / +${sayi(x.payUst ?? 0)} mm`
+          : `${x.alt === null ? '…' : sayi(x.alt)} – ${x.ust === null ? '…' : sayi(x.ust)} mm`,
+  }));
+}
+
+export function KabulOzeti({ n }: { n: AlternatifListesiSatiri['nitelikler'] }) {
+  return (
+    <span className="tc-altl-kabul">
+      {kabulParcalari(n).map((p) => <span key={p.ad}><span className="tc-alt-soluk">{p.ad}</span> <span className="mono">{p.deger}</span></span>)}
+    </span>
+  );
+}
+
+function Malzeme({ s }: { s: AlternatifListesiSatiri }) {
+  if (s.malzemeler.length === 0) return <span className="tc-alt-soluk">Bağlı malzeme yok</span>;
+  const tek = s.malzemeler.length === 1 ? s.malzemeler[0]! : null;
+  return (
+    <span className="tc-kalt-hucre">
+      <b className="mono">{tek ? tek.kod ?? `#${String(tek.no)}` : `${String(s.malzemeler.length)} malzeme`}</b>
+      <span className="tc-alt-soluk">{tek ? tek.ad ?? '' : s.malzemeler.map((m) => m.kod ?? `#${String(m.no)}`).join(', ')}</span>
+      {s.malzemeler.some((m) => !m.aktif) && <Rozet ton="pasif" gorunum="cizgi">{tek ? 'Pasif kart' : 'Pasif kart var'}</Rozet>}
+    </span>
+  );
+}
+
+const aranan = (s: AlternatifListesiSatiri) => [s.ad, ...s.malzemeler.flatMap((m) => [m.kod ?? '', m.ad ?? '']), ...s.nitelikler.flatMap((n) => n.degerler ?? [])]
+  .join(' ').toLocaleLowerCase('tr');
+
+// Satır seçimi: malzemenin kendi kartı malzeme sayfasının Alternatifler sekmesini, ortak kart Ortak kartlar görünümünü açar.
+export function AlternatifListesi({ sec }: { sec: (s: AlternatifListesiSatiri) => void }) {
+  const liste = useAlternatifListesi();
+  const [ara, araYaz] = useState('');
+  const bulunan = useMemo(() => {
+    const s = ara.trim().toLocaleLowerCase('tr');
+    const l = liste.data?.alternatifler ?? [];
+    return s === '' ? l : l.filter((x) => aranan(x).includes(s));
+  }, [ara, liste.data]);
+  const sutunlar: Sutun<AlternatifListesiSatiri>[] = [
+    { anahtar: 'malzeme', baslik: 'Malzeme', hucre: (s) => <Malzeme s={s} />, csv: (s) => s.malzemeler.map((m) => m.kod ?? '').join(' ') },
+    { anahtar: 'kabul', baslik: 'Yerine kabul edilen', kartta: true, kartTamSatir: true, hucre: (s) => <KabulOzeti n={s.nitelikler} />,
+      csv: (s) => kabulParcalari(s.nitelikler).map((p) => `${p.ad} ${p.deger}`).join(' · ') },
+    { anahtar: 'durum', baslik: 'Tür', kartRozet: true, hucre: (s) => <Rozet ton={TON[s.tur]}>{TUR_ADI[s.tur]}</Rozet>, csv: (s) => TUR_ADI[s.tur] },
+    { anahtar: 'yer', baslik: 'Nerede', kartta: true, hucre: (s) => yerMetni(s.kullanimYerleri) },
+    { anahtar: 'uyan', baslik: 'Uyan kart', kartta: true, hizala: 'sag', hucre: (s) => String(s.uyanSayisi), csv: (s) => s.uyanSayisi },
+  ];
+  return (
+    <section className="tc-alt-bolum" aria-label="Alternatifler">
+      <div className="tc-altl-ust">
+        <AramaKutusu etiket="Alternatif ara" deger={ara} degistir={araYaz} yerTutucu="Stok kodu, ad ya da kalite" />
+      </div>
+      {liste.isPending ? <DurumKutusu durum="yukleniyor" /> : liste.isError ? <DurumKutusu durum="hata" yenile={() => { void liste.refetch(); }} /> : (
+        <Tablo
+          etiket="Alternatifler" sutunlar={sutunlar} satirlar={bulunan} satirAnahtari={(s) => s.anahtar} satirSec={sec}
+          bosMesaj={ara.trim() === '' ? 'Henüz alternatif yok. Alternatif, malzemenin kartındaki Alternatifler sekmesinden eklenir.' : 'Aramaya uyan alternatif yok.'}
+        />
+      )}
+    </section>
+  );
+}
