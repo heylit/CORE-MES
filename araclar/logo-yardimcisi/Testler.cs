@@ -320,6 +320,43 @@ namespace LogoYardimcisi
             Dogru(Ayar.Coz("port=4190\nanahtar=0123456789abcdef0123\nlogo_kullanici=x\nfirma_no=1\ndonem_no=1\nsql_baglanti=x").ProjeNesnesi == null, "varsayılan yok");
         }
 
+        // 4634: --olc proje aday nesne numarasıyla kaydı okur ve alan dökümünü yazar; Logo'ya yazma çağrısı yoktur.
+        static void T_proje_olcumu_alan_dokumunu_yazar_logoya_yazmaz()
+        {
+            var s = Logo();
+            var pr = new ProjeKaydi();
+            pr.Ref = 4242;
+            pr.Kod = "ORN-PRJ-OLC";
+            pr.Ad = "Deneme proje";
+            s.Projeler.Add(pr);
+            var eski = Console.Out;
+            var eskiHata = Console.Error;
+            var cikti = new StringWriter();
+            var hata = new StringWriter();
+            Console.SetOut(cikti);
+            Console.SetError(hata);
+            int kod, yanlis, bozuk;
+            try
+            {
+                kod = Program.Olc(s, s, Program.ProjeOlcumu, "4242", SahteLogo.ProjeNesnesi.ToString(CultureInfo.InvariantCulture));
+                yanlis = Program.Olc(s, s, Program.ProjeOlcumu, "999", SahteLogo.ProjeNesnesi.ToString(CultureInfo.InvariantCulture));
+                bozuk = Program.Olc(s, s, Program.ProjeOlcumu, "4242", "x");
+            }
+            finally
+            {
+                Console.SetOut(eski);
+                Console.SetError(eskiHata);
+            }
+            Esit(0, kod, "ölçüm başarılı");
+            Icerir(cikti.ToString(), "CODE = ORN-PRJ-OLC");
+            Icerir(cikti.ToString(), "proje_nesnesi=" + SahteLogo.ProjeNesnesi);
+            Esit(1, yanlis, "olmayan kayıt Read false");
+            Icerir(cikti.ToString(), "okunamadı");
+            Esit(1, bozuk, "nesne numarası sayı değil");
+            Icerir(hata.ToString(), "Nesne numarası");
+            Esit(0, s.Cagrilar.Count, "Logo'ya yazma çağrısı yok");
+        }
+
         static void T_proje_karti_kod_ve_adla_acilir_ikinci_kez_acilmaz()
         {
             var s = Logo();

@@ -31,3 +31,7 @@ sql_baglanti=Server=<sunucu>;Database=<veritabani>;User Id=<salt-okunur-kullanic
 # Istege bagli (4540): Logo sistem veritabaninin adi (kullanici listesi orada). Yazilirsa Logo'dan gelen talepte "talep eden" olarak fisi acan
 # Logo kullanicisinin adi okunur; SQL kullanicisinin o veritabaninda da okuma yetkisi olmali. Yalniz harf, rakam ve alt cizgi.
 # sistem_veritabani=<sistem-veritabani-adi>
+
+# Istege bagli (3315, 4634): Logo Objects proje karti veri turu numarasi. Yalniz --olc proje <nesne no> <logicalRef> ile dogrulanan numara
+# yazilir (kurulum/logo-yardimcisi.md "Proje karti nesne numarasi"); yazilmadan CORE projeleri Logo'ya acilmaz.
+# proje_nesnesi=<olculen-numara>
