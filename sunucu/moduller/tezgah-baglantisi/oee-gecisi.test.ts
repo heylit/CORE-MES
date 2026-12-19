@@ -56,7 +56,7 @@ describe('OEE geçişi (4400, gerçek PostgreSQL)', () => {
     operator = await giris('deneme-operator');
     makineA = (await ortam.sahip.tek<{ id: number }>("INSERT INTO makine (kod, ad) VALUES ('ORN-OG1', 'ORN tezgah') RETURNING id"))!.id;
     makineB = (await ortam.sahip.tek<{ id: number }>("INSERT INTO makine (kod, ad) VALUES ('ORN-OG2', 'ORN tezgah') RETURNING id"))!.id;
-    const ozet = { durum: 'calisiyor' as const, calisma: 'ACTIVE', mod: 'AUTOMATIC', program: null, sayac: 1, takim: null, isMiliHizi: null, isMiliYuku: null, ilerleme: null, alarm: null };
+    const ozet = { durum: 'calisiyor' as const, calisma: 'ACTIVE', mod: 'AUTOMATIC', program: null, sayac: 1, takim: null, isMiliHizi: null, isMiliYuku: null, isMiliSicakligi: null, ilerleme: null, alarm: null };
     await ortam.vt.tx(async (db) => {
       for (const c of ['ORN-OG1', 'ORN-OG2', 'ORN-OG3']) await okumaYaz(db, c, ozet, [], new Date(AN));
     });

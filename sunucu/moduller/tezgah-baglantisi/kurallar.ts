@@ -1,5 +1,6 @@
 import type { TezgahDurumu, TezgahKarsilastirmaAlani } from '#paylasilan/sozlesme/tezgah-baglantisi.ts';
 import { SAYILMAYAN_SAYAC_ALT_TURLERI } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
+import type { AlanSecimi, AlanSecimleri } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
 import type { XmlOgesi } from './xml.ts';
 
 // Okuma aralığı Sistem Ayarları'ndadır (5-60 sn, varsayılan 5). Servis başka sistemleri de besleyebilir: yineleme yok, art arda
@@ -126,6 +127,7 @@ export interface TezgahOzeti {
   takim: string | null;
   isMiliHizi: number | null;
   isMiliYuku: number | null;
+  isMiliSicakligi: number | null;
   ilerleme: number | null;
   alarm: string | null;
 }
@@ -142,11 +144,11 @@ const esit = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCas
 export const turAnahtari = (tur: string): string => tur.replace(/_/g, '').toLowerCase();
 
 // Tür adı sürüme göre değişir (1.2: SpindleSpeed; sonrası RotaryVelocity). İlk dolu değer alınır.
+const uyar = (o: TezgahOgesi, tur: string, bilesen?: string): boolean =>
+  o.kosul === null && esit(o.tur, tur) && (bilesen === undefined || (o.bilesen !== null && esit(o.bilesen, bilesen)));
 function ilk(ogeler: readonly TezgahOgesi[], turler: readonly string[], bilesen?: string): string | null {
   for (const tur of turler) {
-    for (const o of ogeler) {
-      if (o.kosul === null && esit(o.tur, tur) && o.deger !== null && (bilesen === undefined || (o.bilesen !== null && esit(o.bilesen, bilesen)))) return o.deger;
-    }
+    for (const o of ogeler) if (uyar(o, tur, bilesen) && o.deger !== null) return o.deger;
   }
   return null;
 }
@@ -154,15 +156,37 @@ function ilk(ogeler: readonly TezgahOgesi[], turler: readonly string[], bilesen?
 // 4624: iş mili yükü ve devri yalnız iş mili (Spindle) bileşeninden okunur. Döner eksenler (C, B: Rotary) aynı türü yayınlar; onlara
 // geçilmez. Öğe varsa ama boşsa değer null kalır (tezgâh göndermiyor); iş mili bileşeni yoksa da null (elle seçim 4624 bölüm 2).
 const IS_MILI_BILESENI = 'Spindle';
-function isMiliDegeri(ogeler: readonly TezgahOgesi[], turler: readonly string[]): number | null {
-  return sayi(ilk(ogeler, turler, IS_MILI_BILESENI));
+
+// 4624 bölüm 2: elle seçilebilen beş değerin otomatik kuralı (türler ve bileşen). Seçim yoksa bu kural okunur.
+const OTOMATIK: Record<AlanSecimi, { turler: readonly string[]; bilesen?: string }> = {
+  isMiliYuku: { turler: ['Load'], bilesen: IS_MILI_BILESENI },
+  isMiliHizi: { turler: ['SpindleSpeed', 'RotaryVelocity'], bilesen: IS_MILI_BILESENI },
+  isMiliSicakligi: { turler: ['Temperature'], bilesen: IS_MILI_BILESENI },
+  takim: { turler: ['ToolNumber', 'ToolId', 'ToolAssetId'] },
+  ilerleme: { turler: ['PathFeedrate'] },
+};
+export const SECIMSIZ: AlanSecimleri = { isMiliYuku: null, isMiliHizi: null, isMiliSicakligi: null, takim: null, ilerleme: null };
+
+// Seçili öğe kimliğiyle okunur; boşsa ya da akışta yoksa null (başka öğeye geçilmez). Seçim yoksa otomatik kural.
+function alanDegeri(ogeler: readonly TezgahOgesi[], alan: AlanSecimi, secim: AlanSecimleri): string | null {
+  const secili = secim[alan];
+  if (secili !== null) return ogeler.find((o) => o.kosul === null && o.kimlik === secili)?.deger ?? null;
+  return ilk(ogeler, OTOMATIK[alan].turler, OTOMATIK[alan].bilesen);
+}
+
+// Ekranda "Otomatik: <öğe>": otomatik kuralın okuduğu öğe (dolu olan; hiçbiri dolu değilse kurala uyan ilk öğe), yoksa null.
+export function otomatikOge(ogeler: readonly TezgahOgesi[], alan: AlanSecimi): string | null {
+  const { turler, bilesen } = OTOMATIK[alan];
+  const adaylar = turler.flatMap((t) => ogeler.filter((o) => uyar(o, t, bilesen)));
+  const o = adaylar.find((x) => x.deger !== null) ?? adaylar[0];
+  return o === undefined ? null : o.kimlik ?? o.ad ?? o.tur;
 }
 
 const CALISAN = new Set(['ACTIVE']);
 const BEKLEYEN = new Set(['READY', 'STOPPED', 'INTERRUPTED', 'FEED_HOLD', 'PROGRAM_STOPPED', 'PROGRAM_COMPLETED', 'OPTIONAL_STOP', 'WAIT']);
 
 // Tezgahın yayınladığından durum çıkarılır. Değer biçimi bilinmeyen ya da hiç gelmeyen alan null kalır, durum "bilinmiyor" olur.
-export function ozetle(ogeler: readonly TezgahOgesi[]): TezgahOzeti {
+export function ozetle(ogeler: readonly TezgahOgesi[], secim: AlanSecimleri = SECIMSIZ): TezgahOzeti {
   const erisim = ilk(ogeler, ['Availability']);
   const calisma = ilk(ogeler, ['Execution']);
   const hatalar = ogeler.filter((o) => o.kosul === 'Fault');
@@ -183,10 +207,11 @@ export function ozetle(ogeler: readonly TezgahOgesi[]): TezgahOzeti {
     mod: ilk(ogeler, ['ControllerMode']),
     program: ilk(ogeler, ['Program']),
     sayac: sayac === null ? null : Math.trunc(sayac),
-    takim: ilk(ogeler, ['ToolNumber', 'ToolId', 'ToolAssetId']),
-    isMiliHizi: isMiliDegeri(ogeler, ['SpindleSpeed', 'RotaryVelocity']),
-    isMiliYuku: isMiliDegeri(ogeler, ['Load']),
-    ilerleme: sayi(ilk(ogeler, ['PathFeedrate'])),
+    takim: alanDegeri(ogeler, 'takim', secim),
+    isMiliHizi: sayi(alanDegeri(ogeler, 'isMiliHizi', secim)),
+    isMiliYuku: sayi(alanDegeri(ogeler, 'isMiliYuku', secim)),
+    isMiliSicakligi: sayi(alanDegeri(ogeler, 'isMiliSicakligi', secim)),
+    ilerleme: sayi(alanDegeri(ogeler, 'ilerleme', secim)),
     alarm,
   };
 }

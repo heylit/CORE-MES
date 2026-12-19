@@ -81,6 +81,52 @@ describe('Tezgâh bağlantısı deneme ekranları (kart 3811)', () => {
     });
   });
 
+  it('Eşleme (4624 bölüm 2): Alanlar penceresi; seçili öğe gelmezse uyarı, otomatiğe düşülmez; seçim kaydet ile gider; Heidenhain seçenekleri kendi öğeleri', async () => {
+    const oge = (kimlik: string, tur: string, bilesen: string | null, deger: string | null) => ({ kimlik, ad: kimlik, tur, bilesen, deger });
+    CEVAP['esleme'] = () => {
+      const v = ORNEK_ESLEME();
+      const [t01, lsv2] = v.cihazlar;
+      t01!.alanlar = t01!.alanlar.map((a) => (a.alan === 'isMiliYuku' ? { ...a, otomatik: 'orn_s_yuk' }
+        : a.alan === 'isMiliSicakligi' ? { ...a, secili: 'orn_eski', otomatik: 'orn_s_sic' } : a));
+      t01!.ogeAdaylari = [oge('orn_s_yuk', 'Load', 'Spindle', '42'), oge('orn_c_yuk', 'Load', 'Rotary', '35'), oge('orn_s_sic', 'Temperature', 'Spindle', '38')];
+      lsv2!.ogeAdaylari = [oge('orn_lsv2_takim', 'ToolNumber', null, '12')];
+      return v;
+    };
+    try {
+      ac(<Esleme />);
+      await screen.findByLabelText('ORN-T01 çevrimde parça');
+      const satir = screen.getByLabelText('ORN-T01 çevrimde parça').closest('tr') as HTMLElement;
+      expect(within(satir).getByText('1 seçili')).toBeTruthy();
+      fireEvent.click(within(satir).getByRole('button', { name: 'Alanlar' }));
+      const pencere = await screen.findByRole('dialog', { name: 'ORN-T01 alanları' });
+      expect(within(pencere).getByText('Şimdi: 42')).toBeTruthy();
+      const sicaklik = within(pencere).getByLabelText('ORN-T01 İş mili sıcaklığı') as HTMLSelectElement;
+      expect(sicaklik.value).toBe('orn_eski');
+      expect(Array.from(sicaklik.options).map((o) => o.textContent)).toEqual(['Otomatik: orn_s_sic', 'orn_s_yuk · Load · Spindle', 'orn_c_yuk · Load · Rotary', 'orn_s_sic · Temperature · Spindle', 'orn_eski · artık gelmiyor']);
+      // Sıcaklıkta seçili öğe gelmiyor: otomatiğin değeri (38) gösterilmez.
+      expect(within(pencere).getAllByText('Tezgâh bu değeri göndermiyor')).toHaveLength(4);
+      expect(within(pencere).queryByText('Şimdi: 38')).toBeNull();
+      const kaydet = within(pencere).getByRole('button', { name: 'Alanları kaydet' }) as HTMLButtonElement;
+      expect(kaydet.disabled).toBe(true);
+      fireEvent.change(within(pencere).getByLabelText('ORN-T01 İş mili yükü'), { target: { value: 'orn_c_yuk' } });
+      expect(within(pencere).getByText('Şimdi: 35')).toBeTruthy();
+      fireEvent.click(kaydet);
+      await vi.waitFor(() => {
+        const kayit = vi.mocked(fetch).mock.calls.find(([adres]) => String(adres).includes('/esleme/ORN-T01/alanlar'));
+        expect(JSON.parse(String((kayit?.[1] as RequestInit | undefined)?.body))).toEqual({
+          secimler: { isMiliYuku: 'orn_c_yuk', isMiliHizi: null, isMiliSicakligi: 'orn_eski', takim: null, ilerleme: null },
+        });
+      });
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+      const lsv2 = screen.getByText('PLC sayacı (Heidenhain ayarı)').closest('tr') as HTMLElement;
+      fireEvent.click(within(lsv2).getByRole('button', { name: 'Alanlar' }));
+      const p2 = await screen.findByRole('dialog', { name: 'ORNM002 alanları' });
+      expect(Array.from((within(p2).getByLabelText('ORNM002 Takım') as HTMLSelectElement).options).map((o) => o.textContent)).toEqual(['Otomatik: yok', 'orn_lsv2_takim · ToolNumber']);
+    } finally {
+      CEVAP['esleme'] = ORNEK_ESLEME;
+    }
+  });
+
   it('Sayım (4347 D3): sayaç seçilmemiş çok sayaçlı tezgâhta bölüm başında uyarı; ötekinde yok', async () => {
     CEVAP['sayim'] = () => { const v = ORNEK_SAYIM(); v.makineler[0]!.cokluSayac = true; return v; };
     try {

@@ -1,7 +1,7 @@
 import { uc } from '#cekirdek/uc.ts';
 import { tezgahAyrintisiCevabi, tezgahBaglantisiDurumCevabi, tezgahParametresi, tezgahTakimTablosuCevabi, tezgahTuruCevabi, tezgahTuruGovdesi } from '#paylasilan/sozlesme/tezgah-baglantisi.ts';
 import {
-  denemeSorgusu, makineKoduParametresi, makineSeridiCevabi, terminalDurdurGovdesi, terminalDurumCevabi, terminalFireGovdesi, terminalKomutCevabi, terminalSayimOnayGovdesi, terminalYenidenDeneCevabi, tezgahAlarmKaynagiGovdesi, tezgahDurusCevabi, tezgahEslemeCevabi, tezgahEslemeGovdesi, tezgahGecisCevabi, tezgahOeeCevabi, tezgahSayimCevabi,
+  denemeSorgusu, makineKoduParametresi, makineSeridiCevabi, terminalDurdurGovdesi, terminalDurumCevabi, terminalFireGovdesi, terminalKomutCevabi, terminalSayimOnayGovdesi, terminalYenidenDeneCevabi, tezgahAlanSecimiGovdesi, tezgahAlarmKaynagiGovdesi, tezgahDurusCevabi, tezgahEslemeCevabi, tezgahEslemeGovdesi, tezgahGecisCevabi, tezgahOeeCevabi, tezgahSayimCevabi,
 } from '#paylasilan/sozlesme/tezgah-deneme.ts';
 import { ortamIstemcisi } from './baglanti.ts';
 import * as deneme from './deneme-servis.ts';
@@ -60,6 +60,16 @@ export const uclar = [
     govde: tezgahEslemeGovdesi,
     cevap: tezgahEslemeCevabi,
     isle: ({ db, kullanici, parametre, govde }) => deneme.eslemeKaydet(db, kullanici, parametre.cihazAdi, govde),
+  }),
+  // 4624 bölüm 2: beş değerin okunacağı öğe (null otomatik); yalnız bu modülün eşleme tablosuna yazar, yetki eşlemeyle aynı.
+  uc({
+    yontem: 'POST',
+    yol: '/tezgah-baglantisi/deneme/esleme/:cihazAdi/alanlar',
+    yetki: { biri: ['sayfa.tezgah-baglantisi'] },
+    parametre: tezgahParametresi,
+    govde: tezgahAlanSecimiGovdesi,
+    cevap: tezgahEslemeCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => deneme.alanSecimiKaydet(db, kullanici, parametre.cihazAdi, govde.secimler),
   }),
   // Alarmı okunamayan tezgâhta geçişte alarmın alınacağı kaynak (4128); yalnız bu modülün eşleme tablosuna yazar.
   uc({

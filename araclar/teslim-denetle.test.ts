@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
-  RESIM_LISTESI_ANI, argumanOku, ayriTurNedeni, dayanakZinciri, denetle, devirOku, geriDonusVar, grupla, kilitIcinde, klasorOku, seritSatiri, suslu, yamaDosyalari, yamaSirasi,
+  RESIM_LISTESI_ANI, TASMA_ANI, argumanOku, ayriTurNedeni, dayanakZinciri, denetle, devirOku, geriDonusVar, grupla, kilitIcinde, klasorOku, seritSatiri, suslu, yamaDosyalari, yamaSirasi,
 } from './teslim-denetle.ts';
 import type { Devir, TeslimGirdisi } from './teslim-denetle.ts';
 import { sonucMetni } from './teslim-vt.ts';
@@ -399,6 +399,16 @@ test('4505 P8 resim listesi: yetkisiz hal eksikse kırmızı (eski yamada uyarı
   assert.deepEqual(etiketler(girdi({ resim: { olcuEksik: [], sayfalar: [], yetkisiz: { eksik: [] } }, ek: sonra })), []);
 });
 
+test('4621 taşma: ölçülen taşma her zaman kırmızı; ölçüsüz dar resim yeni yamada kırmızı, eski yamada uyarı', () => {
+  const temel = { olcuEksik: [], sayfalar: [], yetkisiz: null };
+  const sonra = { yamaTarihi: TASMA_ANI + 60_000, komsular: [], vtModuller: [], yetkiKapilari: [], yetkisizTestler: [] };
+  const once = { ...sonra, yamaTarihi: TASMA_ANI - 60_000 };
+  assert.deepEqual(etiketler(girdi({ resim: { ...temel, tasma: ['360-a: belge 12 px yatay taşıyor'], tasmaOlcusuz: [] }, ek: once })), ['kirmizi:tasma']);
+  assert.deepEqual(etiketler(girdi({ resim: { ...temel, tasma: [], tasmaOlcusuz: ['360-a.png'] }, ek: sonra })), ['kirmizi:tasma-olcusuz']);
+  assert.deepEqual(etiketler(girdi({ resim: { ...temel, tasma: [], tasmaOlcusuz: ['360-a.png'] }, ek: once })), ['uyari:tasma-olcusuz']);
+  assert.deepEqual(etiketler(girdi({ resim: { ...temel, tasma: [], tasmaOlcusuz: [] }, ek: sonra })), []);
+});
+
 test('4505 klasorOku: şerit yamadan hesaplanır; resim listesi adım dosyasındaki sayfayı ve yetkisiz hali okur', () => {
   const kok = realpathSync.native(mkdtempSync(join(tmpdir(), 'core-teslim-serit-')));
   try {
@@ -428,6 +438,12 @@ test('4505 klasorOku: şerit yamadan hesaplanır; resim listesi adım dosyasınd
     assert.equal(g2.serit?.tur, 'tam');
     assert.deepEqual(g2.resim?.sayfalar, [{ yol: '/stok/isler', eksik: [] }]);
     assert.deepEqual(g2.resim?.yetkisiz, { eksik: ['360'] });
+    assert.deepEqual(g2.resim?.tasmaOlcusuz, ['360-130-stok-isler.png', '360-stok-isler.png']);
+    writeFileSync(join(d2, 'resim', '360-stok-isler.tasma.json'), JSON.stringify({ pencere: 360, belgeFazla: 0, anaFazla: 24, kirpilan: [] }));
+    writeFileSync(join(d2, 'resim', '360-130-stok-isler.tasma.json'), JSON.stringify({ pencere: 360, belgeFazla: 0, anaFazla: 0, kirpilan: [] }));
+    const g2t = klasorOku(kok, d2, 'main');
+    assert.deepEqual(g2t.resim?.tasmaOlcusuz, []);
+    assert.deepEqual(g2t.resim?.tasma, ['360-stok-isler: ana içerik 24 px yatay taşıyor']);
     writeFileSync(join(d1, '0001.patch'), 'diff --git a/sunucu/moduller/stok/sorgular.ts b/sunucu/moduller/stok/sorgular.ts\n');
     const g3 = klasorOku(kok, d1, 'main');
     assert.equal(g3.resim, null);

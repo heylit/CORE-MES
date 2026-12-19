@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { AlanFormu, seciliSayisi } from './AlanSecimi.tsx';
 import type { TezgahEslemeCevabi } from '#paylasilan/sozlesme/tezgah-deneme.ts';
-import { Dugme, Kart, Rozet, Simge, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, Kart, Pencere, Rozet, Simge, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { GOLGE_NOTU, Kirilmaz, SorguDurumu } from './deneme-ortak.tsx';
 import { gunSaatMetni } from './gosterim.ts';
@@ -24,6 +25,7 @@ export function Esleme() {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const [taslaklar, taslakYaz] = useState<Record<string, Taslak>>({});
+  const [alanCihazi, alanCihaziYaz] = useState<string | null>(null);
   const v = sorgu.data;
   const taslak = (c: Cihaz): Taslak => taslaklar[c.cihazAdi] ?? {
     makineId: String(c.makineId ?? c.oneriMakineId ?? ''), cevrimdeParca: String(c.cevrimdeParca), durusEsigiDk: String(c.durusEsigiDk), sayacOgesi: c.sayacOgesi ?? '',
@@ -50,6 +52,7 @@ export function Esleme() {
     if (c.makineId !== null || t.makineId === '') return 'Kaydet';
     return c.oneriMakineId !== null && t.makineId === String(c.oneriMakineId) ? 'Öneriyi onayla' : 'Onayla';
   };
+  const alanC = v?.cihazlar.find((x) => x.cihazAdi === alanCihazi) ?? null;
   const secenekler = (v?.makineler ?? []).map((m) => ({ deger: String(m.id), baslik: `${m.kod} · ${m.ad}` }));
 
   const sutunlar: Sutun<Cihaz>[] = [
@@ -88,6 +91,15 @@ export function Esleme() {
       anahtar: 'esik', baslik: 'Duruş eşiği (dk)',
       hucre: (c) => <input className="tc-alan-kutu tc-tzb-sayi-girdi" aria-label={`${c.cihazAdi} duruş eşiği`} type="number" min={1} max={240} value={taslak(c).durusEsigiDk} onChange={(o) => degistir(c, { durusEsigiDk: o.target.value })} />,
     },
+    {
+      anahtar: 'alanlar', baslik: 'Alanlar',
+      hucre: (c) => (
+        <span className="tc-tzb-not-satir tc-tzb-not-sol">
+          <Dugme tur="ikincil" simge="list" onClick={() => { alanCihaziYaz(c.cihazAdi); }}>Alanlar</Dugme>
+          <span className="tc-tzb-alt">{seciliSayisi(c) === 0 ? 'Otomatik' : `${String(seciliSayisi(c))} seçili`}</span>
+        </span>
+      ),
+    },
     { anahtar: 'degisti', baslik: 'Son değişiklik', kirilmaz: true, hucre: (c) => (c.degisti === null ? null : `${gunSaatMetni(c.degisti)} · ${c.degistiren ?? ''}`) },
     {
       anahtar: 'eylem', baslik: '', sabit: 'sag', csv: false,
@@ -107,6 +119,9 @@ export function Esleme() {
         <SorguDurumu sorgu={sorgu} baslik="Eşleme" />
         {v && <Tablo etiket="Makine eşleme" sutunlar={sutunlar} satirlar={v.cihazlar} satirAnahtari={(c) => c.cihazAdi} bosMesaj="Henüz okunan tezgâh yok." />}
       </div>
+      <Pencere acik={alanC !== null} kapat={() => { alanCihaziYaz(null); }} baslik={alanC === null ? 'Alanlar' : `${alanC.cihazAdi} alanları`}>
+        {alanC !== null && <AlanFormu key={alanC.cihazAdi} c={alanC} bitti={() => { alanCihaziYaz(null); }} />}
+      </Pencere>
     </Kart>
   );
 }
