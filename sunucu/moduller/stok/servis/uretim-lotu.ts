@@ -3,6 +3,7 @@ import { cakisma, dogrulama } from '#cekirdek/hata.ts';
 import type { UretimLotlariCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { numaraAl, sistemAyariOku } from '../../ayarlar/disari.ts';
 import { malzemeOzeti } from '../../malzemeler/disari.ts';
+import { revizyonKunyeleri } from '../../rota/disari.ts';
 import { uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -93,4 +94,14 @@ async function lotaDevret(db: Db, kisiId: number, d: { malzemeId: number; konumI
   await bakiyeDegistir(db, { malzemeId: d.malzemeId, konumId: d.konumId, partiId: d.kaynakParti, fark: -fark });
   await bakiyeDegistir(db, { malzemeId: d.malzemeId, konumId: d.konumId, partiId: d.hedefParti, fark, ilkGiris: b?.ilkGiris ?? null });
   return id;
+}
+
+// Refakat kartı (D2b, KURGU 4620 madde 8): kart lotun doğarken donan bilgisini basar; rota revizyonunun harfi rotadan okunur
+// (silinmiş ya da okunamayan revizyonda null, uydurulmaz). Eski (numarasız) kartta null.
+export interface UretimLotuKunyesi { no: string; mamulRevizyonu: string | null; rotaRevizyonu: string | null }
+export async function uretimLotuKunyesi(db: Db, refakatPartisiId: number): Promise<UretimLotuKunyesi | null> {
+  const k = await sorgular.uretimLotuKunyesi(db, refakatPartisiId);
+  if (k === null) return null;
+  const harf = k.rotaRevizyonuId === null ? null : (await revizyonKunyeleri(db, [k.rotaRevizyonuId])).revizyonlar[0]?.harf ?? null;
+  return { no: k.lotNo, mamulRevizyonu: k.mamulRevizyonu, rotaRevizyonu: harf };
 }

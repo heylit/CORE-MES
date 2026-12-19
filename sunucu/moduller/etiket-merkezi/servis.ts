@@ -254,7 +254,7 @@ async function kaynaktanOku(db: Db, k: KayitSecimi, anahtar: string): Promise<Ma
       const r = await refakatPartisi(db, id);
       if (r === null || r.durum === 'iptal') continue;
       const kart = await refakatKarti(db, r.uretimEmriId).catch((h: unknown) => { if (h instanceof UygulamaHatasi && h.kod === 'BULUNAMADI') return null; throw h; });
-      if (kart) sonuc.set(id, [{ id, baslik: r.etiket, degerler: refakatPartisiDegerleri(kart, r, r, basim) }]);
+      if (kart) sonuc.set(id, [{ id, baslik: r.uretimLot?.no ?? r.etiket, degerler: refakatPartisiDegerleri(kart, r, r, basim) }]);
     }
     return sonuc;
   }
@@ -598,9 +598,11 @@ export async function bekleyenler(db: Db, simdi: Date = new Date()): Promise<Bek
     bekleyenler: [
       ...malKabulBekleyenleri(kabuller, lotBasimlari, kabulAtlamalari),
       ...kaliteBekleyenleri(degisimler.map((d) => ({ ...d, malzemeAd: adlar.get(d.malzemeId)?.ad ?? null })), kaliteBasimlari, kaliteAtlamalari),
-      ...(refakatKagidi ? refakatBekleyenleri(
-        verilisler.map((v) => ({ ...v, malzemeAd: adlar.get(v.malzemeId)?.ad ?? null, emirNo: nolar.get(v.uretimEmriId) ?? null })), refakatBasimlari, refakatAtlamalari, refakatPartiBasimlari,
-      ) : []),
+      // 4620 E2: üretim lotunun kartı lotun tek taşıyıcısıdır; ayar kapalıyken de basılacaklara düşer.
+      ...refakatBekleyenleri(
+        verilisler.filter((v) => refakatKagidi || v.uretimLotNo !== null)
+          .map((v) => ({ ...v, malzemeAd: adlar.get(v.malzemeId)?.ad ?? null, emirNo: nolar.get(v.uretimEmriId) ?? null })), refakatBasimlari, refakatAtlamalari, refakatPartiBasimlari,
+      ),
       ...hataliBekleyenleri(hatalilar, baslangic, hataliBasimlari, hataliAtlamalari),
       ...teslimBekleyenleri(teslimler.map((t) => ({
         ...t, malzemeAd: teslimAdlari.get(t.malzemeId)?.ad ?? null, emirNo: t.uretimEmriId === null ? null : teslimEmirNolari.get(t.uretimEmriId) ?? null,

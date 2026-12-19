@@ -585,23 +585,39 @@ export function refakatAdimlari(adimlar: RefakatKartiCevabi['adimlar']): Record<
 // bilgisidir (lot no, tedarikçi partisi, döküm, sertifika).
 // 4348 A2: kart kendi adedini basar (3337-3 a; sayım sınırı odur), emrin adedi altında küçük; adedi yazılmamış eski kartta kutu boştur,
 // sıfır uydurulmaz. Lot bandında hammaddenin adı kendi satırında: operatör paletteki malzemeyi kartla karşılaştırır.
+// 4620 D2b (KURGU madde 8): üretim lotunun kartında büyük satır UL numarasıdır; revizyon lotun doğarken donan MM revizyonu (ürünün
+// bugünkü revizyonu değil); emir no ve rota revizyonu alt satırda (adet kutusu uzun emir numarasını kırpar). QR kimliği kartın kendisi (RP) kalır, REV ve RRV lotun donan
+// revizyonlarıdır; UL numarası koda okutmayla (D3) girer (kod sözlüğü ortak parçadır).
+// Lotsuz hammaddeden doğan lotta lot bandı basılmaz (kaynak uydurulmaz).
+export interface UretimLotuBilgisi { no: string; mamulRevizyonu: string | null; rotaRevizyonu: string | null }
 export function refakatPartisiDegerleri(
-  k: RefakatKartiCevabi, r: { qr: string; etiket: string; adet?: number | null; malzemeAd?: string | null }, lot: { lotNo: string; tedarikciPartiNo: string | null; dokumNo: string | null; sertifikaNo: string | null }, basim: Date,
+  k: RefakatKartiCevabi, r: { qr: string; etiket: string; adet?: number | null; malzemeAd?: string | null; uretimLot?: UretimLotuBilgisi | null },
+  lot: { lotNo: string | null; tedarikciPartiNo: string | null; dokumNo: string | null; sertifikaNo: string | null }, basim: Date,
 ): AlanDegerleri {
   const temel = refakatDegerleri(k, basim);
-  return {
-    ...temel,
-    qr: ozetKod(r.qr, { ...refakatKodAlanlari(k), LOT: lot.lotNo }, null, basim),
-    emirNo: r.etiket,
-    adet: r.adet == null ? null : String(r.adet),
-    adetBaslik: 'KART ADEDİ',
-    adetEmir: `Emir adedi ${k.adet}`,
-    lotMalzeme: r.malzemeAd ?? null,
-    // 3758 b: kartın sağ altındaki REFAKAT KODU kutusu 13. satırın altındadır, 14. işlem satırıyla çakışır; uzun rotada basılmaz, kod şeritte kalır.
-    kartKodu: (temel[`adim${REFAKAT_KOD_KUTUSU_SATIRI}Ad`] ?? null) === null ? okunurKod(r.qr) : null,
+  const ul = r.uretimLot ?? null;
+  const lotBandi = lot.lotNo === null ? { lot: null, lotNo: null, lotEk: null, lotMalzeme: null } : {
     lot: birlestir([`Lot ${lot.lotNo}`, lot.tedarikciPartiNo && `Parti ${lot.tedarikciPartiNo}`, lot.dokumNo && `Döküm ${lot.dokumNo}`, lot.sertifikaNo && `Sertifika ${lot.sertifikaNo}`]),
     lotNo: lot.lotNo,
     lotEk: birlestir([lot.dokumNo && `Döküm ${lot.dokumNo}`, lot.sertifikaNo && `Sertifika ${lot.sertifikaNo}`, lot.tedarikciPartiNo && `Tedarikçi partisi ${lot.tedarikciPartiNo}`]),
+    lotMalzeme: r.malzemeAd ?? null,
+  };
+  return {
+    ...temel,
+    qr: ozetKod(r.qr, {
+      ...refakatKodAlanlari(k), ...(ul === null ? {} : { REV: ul.mamulRevizyonu, RRV: ul.rotaRevizyonu }), ...(lot.lotNo === null ? {} : { LOT: lot.lotNo }),
+    }, null, basim),
+    emirNo: ul === null ? r.etiket : ul.no,
+    ...(ul === null ? {} : {
+      revizyon: ul.mamulRevizyonu === null ? null : `Rev ${ul.mamulRevizyonu}`,
+      parti: birlestir([`Emir ${k.emirNo}`, ul.rotaRevizyonu && `Rota rev ${ul.rotaRevizyonu}`, temel['parti'] ?? null]),
+    }),
+    adet: r.adet == null ? null : String(r.adet),
+    adetBaslik: ul === null ? 'KART ADEDİ' : 'LOT ADEDİ',
+    adetEmir: `Emir adedi ${k.adet}`,
+    // 3758 b: kartın sağ altındaki REFAKAT KODU kutusu 13. satırın altındadır, 14. işlem satırıyla çakışır; uzun rotada basılmaz, kod şeritte kalır.
+    kartKodu: (temel[`adim${REFAKAT_KOD_KUTUSU_SATIRI}Ad`] ?? null) === null ? okunurKod(r.qr) : null,
+    ...lotBandi,
   };
 }
 
@@ -825,15 +841,15 @@ export function kaliteBekleyenleri(
 // EM-32 (2223-2 a): depodan emre verilen lotun refakat kartı. Yeni basım deftere partinin kartı olarak yazılır ('refakat-partisi', kimlik
 // parti, 3598); eski basım emrin kartıdır ('refakat', kimlik emir) ve verilişten sonra yazıldıysa partiyi basılmış sayar.
 export function refakatBekleyenleri(
-  verilisler: readonly { refakatPartisiId: number; uretimEmriId: number; sira: number; lotNo: string; malzemeAd: string | null; emirNo: string | null; verilis: string }[],
+  verilisler: readonly { refakatPartisiId: number; uretimEmriId: number; sira: number; lotNo: string | null; uretimLotNo?: string | null; malzemeAd: string | null; emirNo: string | null; verilis: string }[],
   emirBasimlari: ReadonlyMap<number, string>,
   atlamalar: ReadonlyMap<number, string> = new Map(),
   partiBasimlari: ReadonlyMap<number, string> = new Map(),
 ): Bekleyen[] {
   // Parti düzeyli basım o partiyi kapatır. Yeni basım emir satırı yazmaz; eski emir satırı yalnız kendinden önce verilen partileri kapatabilir.
   return verilisler.flatMap((v) => (sonra(partiBasimlari.get(v.refakatPartisiId), v.verilis) || sonra(emirBasimlari.get(v.uretimEmriId), v.verilis) || sonra(atlamalar.get(v.refakatPartisiId), v.verilis) ? [] : [{
-    tur: 'refakat-partisi' as const, id: v.refakatPartisiId, baslik: `${v.emirNo ?? `Emir #${String(v.uretimEmriId)}`}-P${String(v.sira)}`,
-    ayrinti: [`Lot ${v.lotNo}`, v.malzemeAd].filter(Boolean).join(' · '), zaman: v.verilis, etiketSayisi: REFAKAT_KOPYA_SAYISI,
+    tur: 'refakat-partisi' as const, id: v.refakatPartisiId, baslik: v.uretimLotNo ?? `${v.emirNo ?? `Emir #${String(v.uretimEmriId)}`}-P${String(v.sira)}`,
+    ayrinti: [v.uretimLotNo == null ? null : v.emirNo, v.lotNo === null ? null : `Lot ${v.lotNo}`, v.malzemeAd].filter(Boolean).join(' · '), zaman: v.verilis, etiketSayisi: REFAKAT_KOPYA_SAYISI,
   }]));
 }
 

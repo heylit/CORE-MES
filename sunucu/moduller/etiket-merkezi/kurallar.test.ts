@@ -526,6 +526,16 @@ describe('etiket-merkezi kuralları', () => {
     const eski = refakatPartisiDegerleri(k, { qr: 'RP:9', etiket: 'x', adet: null, malzemeAd: null }, lotA, BASIM);
     assert.deepEqual([eski['adet'], eski['adetEmir'], eski['lotMalzeme']], [null, 'Emir adedi 40', null]);
     assert.equal(refakatPartisiDegerleri(k, { qr: 'RP:9', etiket: 'x' }, lotA, BASIM)['adet'], null, 'adet verilmezse kutu boş');
+    // 4620 D2b: üretim lotunun kartı UL numarasını büyük satırda, emri adedin altında, lotun donan MM ve rota revizyonunu basar.
+    const ul = refakatPartisiDegerleri(k, { qr: 'RP:12', etiket: 'UE-004512-P3', adet: 25, malzemeAd: 'Örnek çelik mil Ø20', uretimLot: { no: 'UL-2600001', mamulRevizyonu: 'C', rotaRevizyonu: 'B' } }, lotA, BASIM);
+    assert.deepEqual([ul['emirNo'], ul['revizyon'], ul['parti'], ul['adetBaslik'], ul['adet'], ul['adetEmir'], ul['lotNo']],
+      ['UL-2600001', 'Rev C', 'Emir UE-004512 · Rota rev B', 'LOT ADEDİ', '25', 'Emir adedi 40', 'LT-1']);
+    assert.match(ul['qr']!, /^CM1\/RP:12\/PRC:ORN-FL-01\/REV:C\/RRV:B\/LOT:LT-1\//, 'kodda lotun donan revizyonları, ürünün bugünkü revizyonu değil');
+    const lotsuz = refakatPartisiDegerleri(k, { qr: 'RP:13', etiket: 'x', uretimLot: { no: 'UL-2600002', mamulRevizyonu: null, rotaRevizyonu: null } },
+      { lotNo: null, tedarikciPartiNo: null, dokumNo: null, sertifikaNo: null }, BASIM);
+    assert.deepEqual([lotsuz['emirNo'], lotsuz['revizyon'], lotsuz['parti'], lotsuz['lotNo'], lotsuz['lot'], lotsuz['lotMalzeme']], ['UL-2600002', null, 'Emir UE-004512', null, null, null],
+      'lotsuz kaynakta lot bandı ve revizyon uydurulmaz');
+    assert.doesNotMatch(lotsuz['qr']!, /LOT:/);
     // 3758 b: REFAKAT KODU kutusu partinin elle yazılacak kodunu basar; 14. işlem satırı doluysa kutu yerine çakışmasın diye basılmaz.
     assert.equal(rp['kartKodu'], 'RP 7');
     assert.equal(refakatDegerleri(k, BASIM)['kartKodu'], undefined, 'emir kartında (UE) kutu yok');
@@ -693,6 +703,9 @@ describe('EM-30 (2223-1 a): bekleyen etiketler', () => {
     assert.equal(refakatBekleyenleri([v], new Map([[5, '2026-11-07T10:00:01.000Z']])).length, 1, 'basım emir kimliğiyle aranır');
     assert.deepEqual(refakatBekleyenleri([v], new Map(), new Map([[5, '2026-11-07T10:00:01.000Z']])), []);
     assert.equal(refakatBekleyenleri([{ ...v, emirNo: null, malzemeAd: null }], new Map())[0]?.baslik, 'Emir #120-P2');
+    // 4620 D2b: üretim lotunda başlık UL numarası, ayrıntıda emir; lotsuz kaynakta lot yazılmaz.
+    assert.deepEqual(refakatBekleyenleri([{ ...v, uretimLotNo: 'UL-2600001' }], new Map())[0]?.ayrinti, 'UE-000120 · Lot LT-9 · Örnek çubuk');
+    assert.deepEqual(refakatBekleyenleri([{ ...v, uretimLotNo: 'UL-2600002', lotNo: null }], new Map()).map((b) => [b.baslik, b.ayrinti]), [['UL-2600002', 'UE-000120 · Örnek çubuk']]);
   });
 
   test('EM-42 (3598 D4): parti düzeyli basım yalnız o partiyi kapatır; eski emir düzeyli satır verilişten sonra yazıldıysa partiyi kapatmaya devam eder', () => {
