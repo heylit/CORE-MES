@@ -453,10 +453,12 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
       satir(k, 9592, 4),
       satir(k, 9593, 4, { OPERATION_CODE: 'ORN55' }),
       satir(iki, 9594, 4, { OPERATION_CODE: 'ORN70' }),
+      // Aynada hiç olmayan no (alınmamış ya da CORE'un gönderdiği değil): sorulmaz, "Aktarılmaz" kalır.
+      { ...satir(k, 9595, 4, { OPERATION_CODE: 'ORN99' }), WORKORDER_NO: 'ORN-YOK-D2' },
     ]);
     const tum = await vt().tx((db) => isEmriDurumlari(db, { sayfa: 1, sayfaBoyu: 500 }));
     const neden = new Map(tum.satirlar.map((r) => [r.smartesId, r.baglanamadi ?? null]));
-    assert.deepEqual([9591, 9592, 9593, 9594].map((id) => neden.get(id)), [null, 'kod-yok', 'kod-tutmuyor', 'belirsiz']);
+    assert.deepEqual([9591, 9592, 9593, 9594, 9595].map((id) => neden.get(id)), [null, 'kod-yok', 'kod-tutmuyor', 'belirsiz', null]);
     const sayi = tum.satirlar.filter((r) => r.baglanamadi != null).length;
     assert.ok(sayi >= 3);
     assert.equal(tum.baglanamayan, sayi);
