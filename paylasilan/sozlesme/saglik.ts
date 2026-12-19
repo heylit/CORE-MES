@@ -463,6 +463,21 @@ export const ekranHatalariCevabi = z.object({
   satirlar: z.array(ekranHatasiSatiriSemasi),
 });
 
+// ---- Ölçüler (4625) ----
+// Ekran açılış süresi, rota başına: ortanca ve P75 yalnız "tamam" sonuçlardan; terk, hata ve zaman aşımı ayrıca sayılır.
+// Plana göre zamanında biten iş emri oranı plan modülünün kendi ucundadır. Veri yoksa null; sıfır uydurulmaz.
+export const ekranAcilisSatiriSemasi = z.object({
+  rota: z.string(),
+  tamam: sayi,
+  terk: sayi,
+  hata: sayi,
+  zamanAsimi: sayi,
+  ortancaMs: z.number().nonnegative().nullable(),
+  p75Ms: z.number().nonnegative().nullable(),
+});
+export const olculerCevabi = z.object({ ekranAcilis: z.array(ekranAcilisSatiriSemasi) });
+export type OlculerCevabi = z.output<typeof olculerCevabi>;
+
 export const vtSorguSatiriSemasi = z.object({
   sorgu: z.string(), cagri: sayi, toplamMs: z.number().nonnegative(), ortMs: z.number().nonnegative(), satir: sayi,
 });

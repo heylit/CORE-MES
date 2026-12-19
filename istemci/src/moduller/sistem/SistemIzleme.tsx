@@ -4,6 +4,7 @@ import { EkranHatalariSekmesi } from './EkranHatalariSekmesi.tsx';
 import { DisBaglantilarSekmesi } from './DisBaglantilarSekmesi.tsx';
 import { GunlukSekmesi } from './GunlukSekmesi.tsx';
 import { KapanmalarSekmesi } from './KapanmalarSekmesi.tsx';
+import { OlculerSekmesi } from './OlculerSekmesi.tsx';
 import { OzetOlaylari } from './OzetOlaylari.tsx';
 import { SuAnSekmesi } from './SuAnSekmesi.tsx';
 import { VeritabaniSekmesi } from './VeritabaniSekmesi.tsx';
@@ -31,6 +32,7 @@ export function SistemIzleme({ adres, degistir, sayfaBaglantisi }: { adres: Izle
     { anahtar: 'dis', baslik: 'Dış bağlantılar', simge: 'route' },
     { anahtar: 'ekran', baslik: 'Ekran hataları', simge: 'laptop', sayi: ekranHatalari },
     { anahtar: 'veritabani', baslik: 'Veritabanı', simge: 'layers' },
+    { anahtar: 'olculer', baslik: 'Ölçüler', simge: 'gauge' },
   ];
   return (
     <div className="tc-izleme">
@@ -53,6 +55,7 @@ export function SistemIzleme({ adres, degistir, sayfaBaglantisi }: { adres: Izle
         {adres.sekme === 'dis' && <DisBaglantilarSekmesi />}
         {adres.sekme === 'ekran' && <EkranHatalariSekmesi donem={adres.ekranDonem ?? '7g'} donemYaz={(ekranDonem) => { degistir({ ...adres, ekranDonem, kayit: null }); }} secili={adres.kayit} sec={(kayit) => { degistir({ ...adres, kayit }); }} />}
         {adres.sekme === 'veritabani' && <VeritabaniSekmesi />}
+        {adres.sekme === 'olculer' && <OlculerSekmesi />}
         {adres.sekme === 'kapanmalar' && <KapanmalarSekmesi kayit={adres.kayit} sec={(kayit) => { degistir({ ...adres, kayit }); }} git={degistir} />}
         {adres.sekme === 'gunluk' && <GunlukSekmesi suzgec={adres.suzgec} uygula={(suzgec) => { degistir({ ...adres, suzgec }); }} />}
       </div>

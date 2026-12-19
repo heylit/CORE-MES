@@ -285,10 +285,10 @@ describe('tezgah bağlantısı denemesi (kart 3373, gerçek PostgreSQL)', () => 
     await tur();
     const t = await vt().tek<{ tur: string; bilesen: string; bilesen_adi: string; birim: string; kategori: string }>(
       "SELECT tur, bilesen, bilesen_adi, birim, kategori FROM tezgah_alan_tanimi WHERE cihaz_adi = 'ORN-T01' AND data_item_id = 'sspeed'");
-    assert.deepEqual({ ...t }, { tur: 'SPINDLE_SPEED', bilesen: 'Rotary', bilesen_adi: 'S', birim: 'REVOLUTION/MINUTE', kategori: 'SAMPLE' });
+    assert.deepEqual({ ...t }, { tur: 'SPINDLE_SPEED', bilesen: 'Spindle', bilesen_adi: 'S', birim: 'REVOLUTION/MINUTE', kategori: 'SAMPLE' });
     const a = await ayrintiAl('ORN-T01');
     const hiz = a.alanlar.find((x) => x.kimlik === 'sspeed');
-    assert.deepEqual([hiz?.birim, hiz?.kategori, hiz?.bilesen, hiz?.deger], ['REVOLUTION/MINUTE', 'SAMPLE', 'Rotary', '2350']);
+    assert.deepEqual([hiz?.birim, hiz?.kategori, hiz?.bilesen, hiz?.deger], ['REVOLUTION/MINUTE', 'SAMPLE', 'Spindle', '2350']);
   });
 
   test('ayrıntı: son saatin eğrisi geçmiş tablodan gelir; koşullar başlangıç ve bitişiyle; olmayan tezgah 404', async () => {
@@ -439,7 +439,7 @@ describe('tezgah bağlantısı denemesi (kart 3373, gerçek PostgreSQL)', () => 
     assert.equal(tezgahBaglantisiDurumCevabi.parse(c.json()).baglanti, 'adres-yok');
     const a = tezgahAyrintisiCevabi.parse(await vt().tx((db) => ayrinti(db, 'ORN-T01', new Date(simdi))));
     assert.ok(a.ogeler.some((o) => o.tur === 'Execution' && o.deger === 'ACTIVE' && o.bilesen === 'Controller'));
-    assert.ok(a.ogeler.some((o) => o.tur === 'Load' && o.bilesen === 'Rotary' && o.deger === '42'));
+    assert.ok(a.ogeler.some((o) => o.tur === 'Load' && o.bilesen === 'Spindle' && o.deger === '42'));
     assert.equal((await istek('GET', '/tezgah-baglantisi/tezgahlar/ORN-T01')).statusCode, 200);
     assert.equal((await istek('GET', '/tezgah-baglantisi/tezgahlar/ORN-YOK')).statusCode, 404);
   });

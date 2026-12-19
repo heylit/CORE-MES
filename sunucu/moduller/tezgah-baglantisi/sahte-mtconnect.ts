@@ -76,14 +76,14 @@ const ALANLAR: Record<Alan, AlanBicimi> = {
   takim: { ad: 'ToolNumber', kimlik: 'tool', kap: 'Events', bilesen: 'Controller', bilesenAdi: 'controller', kategori: 'EVENT' },
   ilerleme: { ad: 'PathFeedrate', kimlik: 'feed', kap: 'Samples', bilesen: 'Controller', bilesenAdi: 'controller', kategori: 'SAMPLE', birim: 'MILLIMETER/SECOND' },
   eksenYuku: { ad: 'Load', kimlik: 'xload', kap: 'Samples', bilesen: 'Linear', bilesenAdi: 'X', kategori: 'SAMPLE', birim: 'PERCENT' },
-  hiz: { ad: 'SpindleSpeed', kimlik: 'sspeed', kap: 'Samples', bilesen: 'Rotary', bilesenAdi: 'S', kategori: 'SAMPLE', birim: 'REVOLUTION/MINUTE' },
+  hiz: { ad: 'SpindleSpeed', kimlik: 'sspeed', kap: 'Samples', bilesen: 'Spindle', bilesenAdi: 'S', kategori: 'SAMPLE', birim: 'REVOLUTION/MINUTE' },
   konumX: { ad: 'Position', kimlik: 'xpos', kap: 'Samples', bilesen: 'Linear', bilesenAdi: 'X', kategori: 'SAMPLE', birim: 'MILLIMETER' },
   konumY: { ad: 'Position', kimlik: 'ypos', kap: 'Samples', bilesen: 'Linear', bilesenAdi: 'X', kategori: 'SAMPLE', birim: 'MILLIMETER' },
   konumZ: { ad: 'Position', kimlik: 'zpos', kap: 'Samples', bilesen: 'Linear', bilesenAdi: 'X', kategori: 'SAMPLE', birim: 'MILLIMETER' },
   sicaklik: { ad: 'Temperature', kimlik: 'temp', kap: 'Samples', bilesen: 'Linear', bilesenAdi: 'X', kategori: 'SAMPLE', birim: 'CELSIUS' },
   titresim: { ad: 'Vibration', kimlik: 'vib', kap: 'Samples', bilesen: 'Linear', bilesenAdi: 'X', kategori: 'SAMPLE', birim: 'MILLIMETER/SECOND' },
   basinc: { ad: 'Pressure', kimlik: 'pres', kap: 'Samples', bilesen: 'Linear', bilesenAdi: 'X', kategori: 'SAMPLE', birim: 'PASCAL' },
-  yuk: { ad: 'Load', kimlik: 'sload', kap: 'Samples', bilesen: 'Rotary', bilesenAdi: 'S', kategori: 'SAMPLE', birim: 'PERCENT' },
+  yuk: { ad: 'Load', kimlik: 'sload', kap: 'Samples', bilesen: 'Spindle', bilesenAdi: 'S', kategori: 'SAMPLE', birim: 'PERCENT' },
   dryrun: { ad: 'ControllerModeOverride', kimlik: 'dry', kap: 'Events', bilesen: 'Controller', bilesenAdi: 'controller', kategori: 'EVENT', altTur: 'DRY_RUN' },
   tekTumce: { ad: 'ControllerModeOverride', kimlik: 'sb', kap: 'Events', bilesen: 'Controller', bilesenAdi: 'controller', kategori: 'EVENT', altTur: 'SINGLE_BLOCK' },
   hedefSayac: { ad: 'PartCount', kimlik: 'pct', kap: 'Events', bilesen: 'Controller', bilesenAdi: 'controller', kategori: 'EVENT', altTur: 'TARGET' },
@@ -102,7 +102,7 @@ const oge = (a: AlanBicimi, deger: string | undefined, sira: number, zaman: stri
 
 const tipYazim = (ad: string): string => ad.replace(/([a-z])([A-Z])/g, '$1_$2').toUpperCase();
 
-// Tek tezgahın alan tanımı: bileşen ağacı Device > Components > (Controller | Linear | Rotary).
+// Tek tezgahın alan tanımı: bileşen ağacı Device > Components > (Controller | Linear | Spindle).
 export function probeMetni(tezgahlar: readonly SahteTezgah[], instanceId = 1): string {
   const alan = (k: Alan): string => {
     const a = ALANLAR[k];
@@ -114,7 +114,7 @@ export function probeMetni(tezgahlar: readonly SahteTezgah[], instanceId = 1): s
   return `<?xml version="1.0" encoding="UTF-8"?><MTConnectDevices xmlns="urn:mtconnect.org:MTConnectDevices:1.2"><Header sender="ORN" version="1.2" instanceId="${instanceId}"/><Devices>${
     tezgahlar.map((t) => `<Device id="d-${kac(t.ad)}" name="${kac(t.ad)}" uuid="ORN-UUID"><DataItems>${alan('erisim')}</DataItems><Components>${
       bilesenler('Controller', 'controller', 'c', varsa(['calisma', 'mod', 'program', 'hedefSayac', 'sayac', 'takim', 'ilerleme', 'dryrun', 'tekTumce']), '<DataItem id="k" type="SYSTEM" category="CONDITION"/>')
-    }${bilesenler('Linear', 'X', 'x', ['eksenYuku', ...EK_ALANLAR.filter((k) => tezgahlar.some((t) => t[k] !== undefined))])}${bilesenler('Rotary', 'S', 's', ['hiz', 'yuk'])}</Components></Device>`).join('')
+    }${bilesenler('Linear', 'X', 'x', ['eksenYuku', ...EK_ALANLAR.filter((k) => tezgahlar.some((t) => t[k] !== undefined))])}${bilesenler('Spindle', 'S', 's', ['hiz', 'yuk'])}</Components></Device>`).join('')
   }</Devices></MTConnectDevices>`;
 }
 
@@ -137,7 +137,7 @@ function akisMetni(tezgahlar: readonly SahteTezgah[], kayitlar: readonly Kayit[]
 <Samples>${grup(['ilerleme'], 'Samples')}</Samples>
 <Condition>${kosul}</Condition></ComponentStream>
 <ComponentStream component="Linear" name="X" componentId="x"><Samples>${grup(['eksenYuku', ...EK_ALANLAR], 'Samples')}</Samples></ComponentStream>
-<ComponentStream component="Rotary" name="S" componentId="s"><Samples>${grup(['hiz', 'yuk'], 'Samples')}</Samples></ComponentStream>
+<ComponentStream component="Spindle" name="S" componentId="s"><Samples>${grup(['hiz', 'yuk'], 'Samples')}</Samples></ComponentStream>
 </DeviceStream>`;
   };
   return `<?xml version="1.0" encoding="UTF-8"?><MTConnectStreams xmlns="urn:mtconnect.org:MTConnectStreams:1.2"><Header sender="ORN" version="1.2" instanceId="${b.instanceId}" firstSequence="${b.ilk}" lastSequence="${b.son}" nextSequence="${b.sonraki}"/><Streams>${
