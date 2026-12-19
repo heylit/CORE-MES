@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { DurumKutusu, Dugme, OnayPenceresi, useBildirim } from '../../../../ortak/arayuz/index.ts';
+import { DurumKutusu, Dugme, OnayPenceresi, icerikBasinaKaydir, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import * as K from '../kurallar/index.ts';
 import * as S from '../sabitler/index.ts';
 import { useKuralBaglami, type KuralBaglami } from '../kurallar/index.ts';
@@ -142,10 +142,7 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
   const adimaGit = (i: number) => {
     if (i < 0 || i > son || !K.canGo(d, i, b)) return;
     adimaGec(i);
-    // Sayfayı kaydıran pencere değil kabuğun içerik alanıdır (overflow: auto); kabuk dışında pencere kaydırılır.
-    const kap = kok.current?.closest('.tc-kabuk-icerik');
-    if (kap) kap.scrollTo?.({ top: 0, behavior: 'smooth' });
-    else window.scrollTo?.({ top: 0, behavior: 'smooth' });
+    icerikBasinaKaydir(kok.current, 'smooth');
   };
 
   const sonaKoy = (fam: string, cls: string | null, grade: string) => {

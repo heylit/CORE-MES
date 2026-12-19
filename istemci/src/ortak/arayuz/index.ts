@@ -1,6 +1,7 @@
 export { Simge } from './Simge.tsx';
 export { Dugme } from './Dugme.tsx';
 export { Kopyala, panoyaYaz } from './Kopyala.tsx';
+export { icerikBasinaKaydir } from './icerik-basi.ts';
 export { KodDegisimPenceresi, kodDegisimMetni, type KoduDegisenYer } from './KodDegisimPenceresi.tsx';
 export { Rozet, type RozetTonu } from './Rozet.tsx';
 export { KademeRozeti, kademeMetni } from './KademeRozeti.tsx';
