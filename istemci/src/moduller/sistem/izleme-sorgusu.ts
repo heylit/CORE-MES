@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import type { DisBaglantilarCevabi, EkranHatalariCevabi, EkranHatasiDonemi, OlculerCevabi, SuAnCevabi, VeritabaniCevabi, YukCevabi, YukDonemi } from '#paylasilan/sozlesme/saglik.ts';
+import type { ZamanindaCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 
@@ -52,4 +53,9 @@ export function useVeritabani() {
 export function useOlculer() {
   const gorur = useAyrintiGorur();
   return useQuery({ queryKey: ['sistem', 'olculer'] as const, queryFn: () => api.get<OlculerCevabi>('/saglik/olculer'), enabled: gorur, retry: false, staleTime: 60_000 });
+}
+
+export function useZamaninda() {
+  const gorur = useAyrintiGorur();
+  return useQuery({ queryKey: ['sistem', 'olcu-zamaninda'] as const, queryFn: () => api.get<ZamanindaCevabi>('/plan/olcu/zamaninda'), enabled: gorur, retry: false, staleTime: 60_000 });
 }
