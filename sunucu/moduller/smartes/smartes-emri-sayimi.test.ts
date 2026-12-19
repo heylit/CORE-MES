@@ -571,6 +571,24 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
       assert.deepEqual(await hareketler(46246), ['baslat:yazildi']);
     });
 
+    test('B2 (Risk 2. tur): ardışık iki bitmiş çalışma ilk kez okununca ikisi de yazılır (çakışmayan eski satır atlanmaz)', async () => {
+      const k = await kur(['ORNOP10']);
+      const ilk = satir(k, 46247, 2, { START_DATETIME: gun(-0.6), END_DATETIME: gun(-0.5) });
+      const ikinci = satir(k, 46248, 3, { START_DATETIME: gun(-0.4), END_DATETIME: gun(-0.3) });
+      await oku([ikinci, ilk]);
+      // Bitiş bu okumada adet onayını bekler (4277); önemli olan ilk çalışmanın hareketlerinin ize düşmesidir.
+      assert.deepEqual(await hareketler(46247), ['baslat:yazildi', 'bitir:bekliyor']);
+      // İkinci satır da atlanmaz: hareketleri ize düşer (adım tek yaşamlıdır; ikinci başlatmanın sonucu bugünkü kuraldır, 4623 dışı).
+      assert.equal((await hareketler(46248)).length, 2);
+    });
+
+    test('B2 (Risk 2. tur): yeni çalışma önce okunduysa da önceki bitmiş çalışma sonradan okununca yazılır', async () => {
+      const k = await kur(['ORNOP10']);
+      await oku([satir(k, 46249, 3, { START_DATETIME: gun(-0.4), END_DATETIME: gun(-0.3) })]);
+      await oku([satir(k, 46250, 2, { START_DATETIME: gun(-0.6), END_DATETIME: gun(-0.5) })]);
+      assert.notDeepEqual(await hareketler(46250), []);
+    });
+
     const ikisiKur = async () => {
       const k = await kur(['ORNOP10']);
       await sahip().sorgu("UPDATE istasyon SET sayim_kaynagi = 'ikisi' WHERE id = $1", [k.istasyonId]);
