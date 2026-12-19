@@ -40,20 +40,20 @@ const adimPaneli = async () => {
 const sekme = (panel: HTMLElement, ad: RegExp) => within(panel).getByRole('tab', { name: ad });
 
 describe('3844 a adım paneli sekmeli bölümler', () => {
-  it('iş sırasıyla beş sekme; ilk açılışta Operasyon ve yer, öteki sekmelerin alanı erişilemez; sayı ve özet sekmede', async () => {
+  it('iş sırasıyla beş sekme; ilk açılışta Ayrıntı, öteki sekmelerin alanı erişilemez; sayı ve özet sekmede', async () => {
     kur();
     rrAc('/recete-rota/schema');
     const panel = await adimPaneli();
     const adlar = within(panel).getAllByRole('tab').map((t) => t.getAttribute('aria-label'));
-    expect(adlar.map((x) => x?.split(',')[0])).toEqual(['Operasyon ve yer', 'Malzeme', 'Akış ve dal', 'Planlama', 'Belgeler']);
-    expect(sekme(panel, /^Operasyon ve yer/).getAttribute('aria-selected')).toBe('true');
+    expect(adlar.map((x) => x?.split(',')[0])).toEqual(['Ayrıntı', 'Malzeme', 'Akış ve dal', 'Planlama', 'Belgeler']);
+    expect(sekme(panel, /^Ayrıntı/).getAttribute('aria-selected')).toBe('true');
     for (const ad of [/^Malzeme/, /^Akış ve dal/, /^Planlama/, /^Belgeler/]) expect(sekme(panel, ad).getAttribute('aria-selected')).toBe('false');
     expect(sekme(panel, /^Malzeme/).getAttribute('aria-label')).toBe('Malzeme, 1');
     expect(sekme(panel, /^Planlama/).getAttribute('title')).toMatch(/Fire %0 · tek makine · alternatif yok/);
     expect(within(panel).queryByRole('combobox', { name: 'Makine kullanımı' })).toBeNull();
     await waitFor(() => { expect(sekme(panel, /^Belgeler/).getAttribute('aria-label')).toBe('Belgeler, 1'); });
     expect(within(panel).getByLabelText('Hazırlık / parti')).toBeTruthy();
-    expect(within(panel).getByRole('tabpanel', { name: /^Operasyon ve yer/ })).toBeTruthy();
+    expect(within(panel).getByRole('tabpanel', { name: /^Ayrıntı/ })).toBeTruthy();
   });
 
   it('seçilen sekme sonraki açılışta ve başka adımda korunur; ok tuşları sekmeler arasında gezer', async () => {
@@ -75,7 +75,7 @@ describe('3844 a adım paneli sekmeli bölümler', () => {
     rrAc('/recete-rota/schema');
     panel = await adimPaneli();
     expect(sekme(panel, /^Planlama/).getAttribute('aria-selected')).toBe('true');
-    expect(sekme(panel, /^Operasyon ve yer/).getAttribute('aria-selected')).toBe('false');
+    expect(sekme(panel, /^Ayrıntı/).getAttribute('aria-selected')).toBe('false');
   });
 
   it('başlıktaki gezinme gideceği adımı yazar; ilk adımda Önceki kapalı', async () => {
@@ -92,7 +92,7 @@ describe('3844 a adım paneli sekmeli bölümler', () => {
     rrAc('/recete-rota/schema');
     const panel = await adimPaneli();
     expect(sekme(panel, /^Malzeme/).getAttribute('aria-label')).toMatch(/^Malzeme, 0, dikkat: OP 10 .*giren/);
-    for (const ad of [/^Operasyon ve yer/, /^Akış ve dal/, /^Planlama/, /^Belgeler/]) expect(sekme(panel, ad).getAttribute('aria-label')).not.toMatch(/dikkat/);
+    for (const ad of [/^Ayrıntı/, /^Akış ve dal/, /^Planlama/, /^Belgeler/]) expect(sekme(panel, ad).getAttribute('aria-label')).not.toMatch(/dikkat/);
     expect(within(panel).getByRole('alert').textContent).toMatch(/giren/);
   });
 

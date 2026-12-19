@@ -150,8 +150,10 @@ describe('3248-2 çalışma alanı', () => {
     const bolge = await bolumAc();
     fireEvent.click(kart(hatAl(bolge), 40));
     const panel = within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });
-    expect(within(panel).queryByRole('button', { name: 'Yukarı taşı' })).toBeNull();
-    fireEvent.click(within(panel).getByRole('button', { name: 'Geriye taşı' }));
+    // 4631: taşıma başlıktaki Adım işlemleri menüsündedir.
+    fireEvent.click(within(panel).getByRole('button', { name: 'Adım işlemleri' }));
+    expect(screen.queryByRole('menuitem', { name: 'Yukarı taşı' })).toBeNull();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Geriye taşı' }));
     await waitFor(() => { expect(k.govde).not.toBeNull(); }, BEKLE);
     // OP 40, ana hattaki sonraki adım OP 50 ile yer değiştirir; Dal A adımı (OP 30) yerinde kalır.
     expect(sira(k.govde)?.map((x) => x[0])).toEqual([10, 20, 30, 50, 40]);
@@ -167,7 +169,8 @@ describe('3248-2 çalışma alanı', () => {
     await new Promise((r) => { setTimeout(r, 1500); });
     expect(k.govde).toBeNull();
     fireEvent.click(kart(hatAl(bolge), 20));
-    fireEvent.click(within(within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' })).getByRole('button', { name: 'Geriye taşı' }));
+    fireEvent.click(within(within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' })).getByRole('button', { name: 'Adım işlemleri' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Geriye taşı' }));
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Dalın yeri değişsin mi?' })).getByRole('button', { name: 'Taşı' }));
     await waitFor(() => { expect(k.govde).not.toBeNull(); }, BEKLE);
     expect(sira(k.govde)?.map((x) => x[0])).toEqual([10, 40, 30, 20, 50]);

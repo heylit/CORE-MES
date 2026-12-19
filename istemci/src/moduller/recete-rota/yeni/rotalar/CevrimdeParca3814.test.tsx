@@ -60,18 +60,18 @@ describe('3814 çevrimde parça', () => {
     expect(istekler.filter((i) => i.yol === '/rota/revizyonlar/72/kaydet')).toEqual([]);
   }, 30000);
 
-  // 4353: çevrimde parça ve makine çevrimi süre alanlarıyla aynı ızgaradadır; ayrı satıra düşmez.
+  // 4353, 4631: çevrimde parça ve makine çevrimi Ayrıntı'daki süre ızgarasındadır; ayrı satıra düşmez.
   it('4353: çevrimde parça ve makine çevrimi süre alanlarıyla aynı ızgarada', async () => {
     sunucuKur(YONETICI, { durum: rotaDurumu([revizyonOrnegi('72', 'B', 'taslak', 1, [adimOrnegi({ proc: 22, cycle: 22 })])]) });
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
     fireEvent.click(await within(bolge).findByRole('button', { name: 'OP 10 Tornalama' }));
     const panel = within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });
-    const izgara = within(panel).getByLabelText('İşlem / adet').closest('.tc-rr1-sure4');
+    const izgara = within(panel).getByLabelText('Ayar / parti').closest('.tc-rr1-ayr');
     expect(izgara).not.toBeNull();
     expect(within(izgara as HTMLElement).getByLabelText('Çevrimde parça')).toBeTruthy();
     yaz(within(panel).getByLabelText('Çevrimde parça'), '3');
-    expect((await within(panel).findByLabelText('Makine çevrimi')).closest('.tc-rr1-sure4')).toBe(izgara);
+    expect((await within(panel).findByLabelText('Makine çevrimi')).closest('.tc-rr1-ayr')).toBe(izgara);
   }, 30000);
 
   it('4353: dış üretim adımında çevrimde parça yok; kalan süre alanları ızgarada', async () => {

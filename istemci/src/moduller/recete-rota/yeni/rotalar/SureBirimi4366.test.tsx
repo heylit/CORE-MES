@@ -43,28 +43,28 @@ describe('4366 süre birimi ve bekleme', () => {
 
   it('bekleme gün biriminde 2 yazılınca 2880 dk kaydedilir, satır notunda görünür; boşaltılınca bekleme kalkar', async () => {
     const { panel, son } = await panelAc();
-    const bekleme = within(panel).getByLabelText('Bekleme (adımdan sonra)');
+    const bekleme = within(panel).getByLabelText('Sonra bekleme');
     expect([deger(bekleme), (bekleme as HTMLInputElement).placeholder]).toEqual(['', 'yok']);
-    expect([...(within(panel).getByLabelText('Bekleme (adımdan sonra) birimi') as HTMLSelectElement).options].map((o) => o.textContent)).toEqual(['dk', 'sa', 'gün']);
-    fireEvent.change(within(panel).getByLabelText('Bekleme (adımdan sonra) birimi'), { target: { value: 'gun' } });
+    expect([...(within(panel).getByLabelText('Sonra bekleme birimi') as HTMLSelectElement).options].map((o) => o.textContent)).toEqual(['dk', 'sa', 'gün']);
+    fireEvent.change(within(panel).getByLabelText('Sonra bekleme birimi'), { target: { value: 'gun' } });
     yaz(bekleme, '2');
     await waitFor(() => { expect(son()).toMatchObject({ beklemeDk: 2880 }); }, BEKLE);
     expect(within(panel).getByText(/sonra 2 gün bekleme \(tezgâh boş\)/)).toBeTruthy();
-    yaz(within(panel).getByLabelText('Bekleme (adımdan sonra)'), '');
+    yaz(within(panel).getByLabelText('Sonra bekleme'), '');
     await waitFor(() => { expect(son()).toMatchObject({ beklemeDk: null }); }, BEKLE);
     expect(within(panel).queryByText(/bekleme \(tezgâh boş\)/)).toBeNull();
   }, 30000);
 
   it('kayıtlı bekleme 360 dk açılışta 6 sa; başka alan değişince bekleme korunur', async () => {
     const { panel, son } = await panelAc(adimOrnegi({ beklemeDk: 360 }));
-    expect([deger(within(panel).getByLabelText('Bekleme (adımdan sonra)')), deger(within(panel).getByLabelText('Bekleme (adımdan sonra) birimi'))]).toEqual(['6', 'sa']);
+    expect([deger(within(panel).getByLabelText('Sonra bekleme')), deger(within(panel).getByLabelText('Sonra bekleme birimi'))]).toEqual(['6', 'sa']);
     yaz(within(panel).getByLabelText('İşlem / adet'), '7');
     await waitFor(() => { expect(son()).toMatchObject({ islemSuresiDk: 7, beklemeDk: 360 }); }, BEKLE);
   }, 30000);
 
   it('eksi bekleme metinle reddedilir, kayıt gitmez', async () => {
     const { panel, istekler } = await panelAc();
-    yaz(within(panel).getByLabelText('Bekleme (adımdan sonra)'), '-3');
+    yaz(within(panel).getByLabelText('Sonra bekleme'), '-3');
     expect(await within(panel).findByRole('alert')).toBeTruthy();
     await new Promise((r) => { setTimeout(r, 1000); });
     expect(istekler.filter((i) => i.yol === '/rota/revizyonlar/72/kaydet')).toEqual([]);
