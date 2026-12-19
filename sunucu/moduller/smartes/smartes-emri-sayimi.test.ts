@@ -457,15 +457,19 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
       await db.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [kapali.emirId]);
     });
     // Göç kurulumda boş tabloya uygulandı; kaydı silinip yalnız bu göç yeniden uygulanır. Öteki göçler kayıtlıdır, yeniden koşmaz.
+    // Sonra gelen göçler de uygulanmış olduğundan kopya en geç damgayla adlandırılır (damga denetimi); kayıt sonra eski adına döner.
     const hepsi = (await readdir(GOC_KLASORU)).filter((d) => d.endsWith('.sql')).sort();
     const goc = hepsi.find((d) => d.endsWith('_smartes_is_emri_gecmis_sayim_yeniden.sql'));
     assert.ok(goc);
+    const yeni = `99991231235959${goc.slice(14)}`;
     const klasor = await mkdtemp(join(tmpdir(), 'smartes-goc-'));
     try {
-      for (const ad of hepsi) await copyFile(join(GOC_KLASORU, ad), join(klasor, ad));
+      for (const ad of hepsi) if (ad !== goc) await copyFile(join(GOC_KLASORU, ad), join(klasor, ad));
+      await copyFile(join(GOC_KLASORU, goc), join(klasor, yeni));
       await sahip().sorgu('DELETE FROM goc_kaydi WHERE ad = $1', [goc]);
-      assert.deepEqual(await gocleriUygula(ortam!.ayar, klasor, { sema: ortam!.sema }), [goc]);
+      assert.deepEqual(await gocleriUygula(ortam!.ayar, klasor, { sema: ortam!.sema }), [yeni]);
     } finally {
+      await sahip().sorgu('UPDATE goc_kaydi SET ad = $1 WHERE ad = $2', [goc, yeni]);
       await rm(klasor, { recursive: true, force: true });
     }
     const alanlar = (k: Kurulum) => sahip().tek<{ i: Date | null; b: Date | null; h: string | null }>(
