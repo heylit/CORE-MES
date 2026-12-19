@@ -8,7 +8,8 @@ export interface TasmaOlcusu {
   // Belge ya da ana içerik (main.tc-kabuk-icerik) pencereden ya da kendi kutusundan kaç px geniş; 0 taşma yok.
   belgeFazla: number;
   anaFazla: number;
-  // Kendi metni kutusuna sığmayıp gizlenen öğeler (ilk 10). title taşıyan öğe sayılmaz: tam metin ipucunda okunur.
+  // Kendi metni kutusuna sığmayıp gizlenen öğeler (ilk 10). title taşıyan öğe sayılmaz: tam metin ipucunda okunur. Yalnız ekran
+  // okuyucu için gizlenen etiket (1 px kutu, clip-path; temel.css tc-gizli-etiket kalıbı) görünür metin değildir, sayılmaz.
   kirpilan: { etiket: string; metin: string }[];
 }
 
@@ -23,9 +24,10 @@ export function tasmaOlc(page: Page): Promise<TasmaOlcusu> {
     const kirpilan: { etiket: string; metin: string }[] = [];
     for (const el of Array.from(document.querySelectorAll<HTMLElement>('body *'))) {
       if (kirpilan.length >= 10) break;
-      if (el.scrollWidth <= el.clientWidth + 1 || el.clientWidth === 0) continue;
+      if (el.scrollWidth <= el.clientWidth + 1 || el.clientWidth <= 1 || el.clientHeight <= 1) continue;
       const stil = getComputedStyle(el);
       if (stil.overflowX !== 'hidden' && stil.overflowX !== 'clip') continue;
+      if (stil.clipPath !== 'none' || (stil.clip !== '' && stil.clip !== 'auto')) continue;
       if (stil.visibility === 'hidden' || el.closest('[title],[aria-hidden="true"]')) continue;
       const metin = Array.from(el.childNodes).filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent ?? '').join(' ').trim();
       if (metin === '') continue;

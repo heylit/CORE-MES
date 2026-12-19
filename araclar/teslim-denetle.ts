@@ -175,7 +175,7 @@ export interface TeslimGirdisi {
 // Bu andan önce yazılmış yamada yetkisiz hal resmi uyarıdır; yürüyen teslim geri düşmez (4505 P8).
 export const RESIM_LISTESI_ANI = Date.parse('2026-12-15T19:00:00Z');
 // 4621 madde 3: bu andan önce yazılmış yamada taşma ölçüsünün yokluğu uyarıdır; ölçülmüş taşma her zaman kırmızıdır.
-export const TASMA_ANI = Date.parse('2026-12-19T18:00:00Z');
+export const TASMA_ANI = Date.parse('2026-12-20T06:00:00Z');
 
 // Hüküm yalnız sonuç satırının iki noktasından sonra ("Sonuc (kod): DUZELTME GEREK") ya da başlığın son " - "/" — "
 // ayracından sonra ("## Tur 2: df2d6ae1 - DUZELTME") başında okunur; "zorunlu duzeltme yok", "Duzeltme gerekmez" gibi metin sayılmaz.
