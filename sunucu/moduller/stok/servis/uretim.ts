@@ -32,7 +32,7 @@ import {
   sahipsizStatuluHesapla, refakatEtiketi, eksiOnceGeriCevir, eksiOnceGeriAlimi, eksiYeri, hedefAdimEngeli,
 } from '../kurallar.ts';
 import { LOT_AKISI_ESKI_YOL } from '../uretim-lotu-kurallar.ts';
-import { hazirlikIstekleriniKapat, hazirlikIstekleriniKilitle, lotTamamiDenetle, lotTeslimPartisi, lotuKilitle } from './uretim-lotu.ts';
+import { hazirlikIstekleriniKapat, hazirlikIstekleriniKilitle, lotGonderimiCoz, lotTeslimPartisi, lotuBol, lotuKilitle, type BolunenLot } from './uretim-lotu.ts';
 import * as sorgular from '../sorgular.ts';
 import { akisAraAlanlari, akisTeslimIziYaz } from '../sorgular/uretim-akisi/sorgular.ts';
 import { adimRotaYerleri } from './rota-yeri.ts';
@@ -650,6 +650,10 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
   let lotPartisi: number | null = null;
   if (g.refakatPartisiId != null && refakat?.uretimLotNo != null) {
     lotPartisi = await lotTeslimPartisi(db, refakat.id, { malzemeId, partiId: g.partiId == null ? g.partiId : Number(g.partiId), uretimEmriId: g.uretimEmriId == null ? g.uretimEmriId : Number(g.uretimEmriId) });
+    // D5 (Risk koşul 2): aynı gönderim ikinci kez gelirse lot kilidini birincinin bitmesini bekleyerek alır; bölünmüş lotun üstü yolda
+    // görünmediği için yolda denetimi onu durdurmaz, kaynak kimliği durdurur (ikinci çocuk ve ikinci teslim doğmaz).
+    const ilk = await sorgular.teslimKaynaktan(db, kaynakKimligi);
+    if (ilk) return teslimOku(db, ilk.id);
   } else if (g.refakatPartisiId != null) {
     if (!refakat) throw dogrulama('Refakat kartı bulunamadı.', 'refakatPartisiId');
     const engel = refakatTeslimEngeli(refakat, { malzemeId, partiId: g.partiId == null ? g.partiId : Number(g.partiId), uretimEmriId: g.uretimEmriId == null ? g.uretimEmriId : Number(g.uretimEmriId) });
@@ -708,11 +712,17 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
   }) : null;
   if (kartKarari?.zorunlu === true && (kartAcilmaz || kartKarari.tur === null)) throw dogrulama(KARTSIZ_TESLIM, 'uretimEmriId');
   let acilan = null as AcilanKart | null;
+  let bolunen = null as BolunenLot | null;
   const id = await korumali(async () => {
     await serbestDenetle(db, malzemeId, kaynak, partiId, statuId, bindenMetin(binde(g.miktar)), 'gönderilemez', kalite);
-    if (lotPartisi !== null) await lotTamamiDenetle(db, lotPartisi, { konumId: kaynak, statuId, kaliteDurumu: kalite, miktar: binde(g.miktar) });
+    const lotGonderimi = lotPartisi === null ? null : await lotGonderimiCoz(db, lotPartisi, { konumId: kaynak, statuId, kaliteDurumu: kalite, miktar: binde(g.miktar) });
     // Karar bekleyen ve red parça rezerveye girmez (135); yalnız kullanılabilir stok başkasının ayrılmışını yiyebilir.
     if (uretimEmriId !== null && kalite === 'serbest') await rezerveyiAsmasin(db, malzemeId, statuId, uretimEmriId, binde(g.miktar));
+    // D5: lotun bir kısmı gidiyorsa giden kısım aynı işlemde yeni lot olur; teslim yeni lotun partisiyle açılır.
+    if (lotGonderimi === 'bolme') {
+      bolunen = await lotuBol(db, k.id, refakat!, { malzemeId, partiId: lotPartisi!, konumId: kaynak, statuId, kalite, miktar: binde(g.miktar) });
+      partiId = bolunen.partiId;
+    }
     if (!refakat && !kartAcilmaz) acilan = await emreKartiSagla(db, k.id, { uretimEmriId, partiId, malzemeId });
     // Risk 4595 not 1: null "kart zaten açık" da olabilir; zorunlu kart gerçekten yoksa teslim geri döner.
     if (kartKarari?.zorunlu === true && acilan === null && await sorgular.acikRefakatPartisi(db, uretimEmriId!, partiId!) === null) throw dogrulama(KARTSIZ_TESLIM, 'uretimEmriId');
@@ -723,7 +733,11 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
       ...(isEmriId === undefined ? {} : { isEmriId }),
     });
   });
-  if (id === null) return teslimOku(db, (await sorgular.teslimKaynaktan(db, kaynakKimligi))!.id);
+  if (id === null) {
+    // Bölünen lot teslimsiz kalmaz: aynı kimlikle yazılmış teslim varsa bu işlem bölmesiyle birlikte geri döner.
+    if (bolunen !== null) throw cakisma('Aynı gönderim az önce yazıldı; lotu yeniden okutun.');
+    return teslimOku(db, (await sorgular.teslimKaynaktan(db, kaynakKimligi))!.id);
+  }
   // İz teslimle aynı işlemdedir (Risk c): teslim yazılıp iz yazılamazsa ikisi birlikte geri döner.
   if (akis !== null) await akisTeslimIziYaz(db, { teslimId: id, ...akis, kisiId: k.id });
   if (birak) {

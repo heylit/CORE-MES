@@ -2469,3 +2469,11 @@ export type UretimLotuSatiri = z.output<typeof uretimLotuSatiri>;
 // akisAcik: stok.uretim-lotu-akisi ayarı. Kapalıyken de var olan lotlar listelenir (yarım emirler kendi akışıyla biter).
 export const uretimLotlariCevabi = z.object({ akisAcik: z.boolean(), lotlar: z.array(uretimLotuSatiri), sinirda: z.boolean() });
 export type UretimLotlariCevabi = z.output<typeof uretimLotlariCevabi>;
+// 4620 D5: elle bölme. Lotta stoklu tek malzeme varsa malzemeId gerekmez.
+export const uretimLotuBolGovdesi = z.object({ miktar: miktarSemasi, malzemeId: kimlik.optional() });
+export type UretimLotuBolGovdesi = z.input<typeof uretimLotuBolGovdesi>;
+export const uretimLotuBolCevabi = z.object({
+  yeni: z.object({ id: z.number().int(), lotNo: z.string(), partiId: z.number().int(), miktar: ondalikMetinSemasi }),
+  ustKalan: ondalikMetinSemasi,
+});
+export type UretimLotuBolCevabi = z.output<typeof uretimLotuBolCevabi>;
