@@ -23,7 +23,7 @@ import { smartesTarihi } from './soap.ts';
 import { bilgiKodu } from './kurallar.ts';
 import { operasyonKoduSql } from './sorgular.ts';
 import type { SahteCevap, SahteSmartes } from './sahte-smartes.ts';
-import { acikIsTuru, hareketleriYaz, okumaTuru, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
+import { acikIsTuru, hareketleriYaz, isEmriDurumlari, okumaTuru, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
 import type { TurOrtami } from './servis.ts';
 
 // 4531 D3c: SmartES'ten alınan emrin adımına SmartES makine kayıtları (sayım, hareket) bugünkü SmartES yolundan yazılır; adım aynadaki
@@ -442,6 +442,25 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
     assert.deepEqual([...(await adimda()).entries()].sort(), [[k.adimlar[0]!, 4], [k.adimlar[1]!, 6]].sort());
     await oku(satirlar);
     assert.deepEqual([...(await adimda()).entries()].sort(), [[k.adimlar[0]!, 4], [k.adimlar[1]!, 6]].sort());
+  });
+
+  // 4622 D2: alınmış emrin satırı adıma bağlanamazsa Üretim sayıları listesi nedenini ve bütün listedeki sayısını verir.
+  test('4622 D2: bağlanamayan satırın nedeni (kod yok, kod tutmuyor, belirsiz) listede; sayı sayfadan bağımsız', async () => {
+    const k = await kur(['ORN30 - Torna 3.Operasyon', 'ORN40 - Torna 4.Operasyon'], { ortakNo: true });
+    const iki = await kur(['ORN70 - Freze A', 'ORN70 - Freze B'], { ortakNo: true });
+    await oku([
+      satir(k, 9591, 4, { OPERATION_CODE: 'ORN30' }),
+      satir(k, 9592, 4),
+      satir(k, 9593, 4, { OPERATION_CODE: 'ORN55' }),
+      satir(iki, 9594, 4, { OPERATION_CODE: 'ORN70' }),
+    ]);
+    const tum = await vt().tx((db) => isEmriDurumlari(db, { sayfa: 1, sayfaBoyu: 500 }));
+    const neden = new Map(tum.satirlar.map((r) => [r.smartesId, r.baglanamadi ?? null]));
+    assert.deepEqual([9591, 9592, 9593, 9594].map((id) => neden.get(id)), [null, 'kod-yok', 'kod-tutmuyor', 'belirsiz']);
+    const sayi = tum.satirlar.filter((r) => r.baglanamadi != null).length;
+    assert.ok(sayi >= 3);
+    assert.equal(tum.baglanamayan, sayi);
+    assert.equal((await vt().tx((db) => isEmriDurumlari(db, { sayfa: 1, sayfaBoyu: 1 }))).baglanamayan, sayi, 'sayfa boyu sayıyı değiştirmez');
   });
 
   // 4622 göçü: geçmiş okuma imleci yalnız alınmış, bağlı ve emri açık satırda boşalır; sayım verisine dokunulmaz.
