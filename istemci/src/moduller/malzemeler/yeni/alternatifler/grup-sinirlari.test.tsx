@@ -39,6 +39,12 @@ const yollar = (ek = {}) => ({
   ...ek,
 });
 
+// 4629: eski kabul sınırı sekmeleri Genel kurallar altında; açılış görünümü eskisi gibi Kart sonucu.
+const genelKurallar = async () => {
+  fireEvent.click(await screen.findByRole('tab', { name: /Genel kurallar/ }));
+  fireEvent.click(await screen.findByRole('tab', { name: /Kart sonucu/ }));
+};
+
 describe('Grup sınırları (3463-1b)', () => {
   test('sınır metni: liste türüyle, aralık mm', () => {
     expect(sinirMetni(SINIRLAR.siniri[1]!)).toBe('C45 (tam muadil), 42CrMo4 (üst muadil)');
@@ -48,13 +54,14 @@ describe('Grup sınırları (3463-1b)', () => {
   test('okuyan grup sınırlarını görür, ekleyemez; zarfta sınırla ezilen nitelik kaynağıyla işaretli', async () => {
     sunucuKur(OKUYAN, yollar());
     yeniEkranAc(ADRES);
+    await genelKurallar();
     fireEvent.click(await screen.findByRole('tab', { name: /Grup sınırları/ }));
     expect(await screen.findByText('50 – 56 mm')).toBeTruthy();
     expect(screen.getByText('metal/celik')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Sınır ekle' })).toBeNull();
     fireEvent.click(screen.getByText('50 – 56 mm'));
     expect(screen.queryByRole('dialog')).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: /Kart zarfı/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /Kart sonucu/ }));
     fireEvent.click(await screen.findByRole('button', { name: /HM-MET-C45-0001/ }));
     const ayrinti = screen.getByRole('region', { name: 'Kartın zarfı' });
     expect(await within(ayrinti).findByText(/Sınıf sınırı: metal\/celik/)).toBeTruthy();
@@ -71,6 +78,7 @@ describe('Grup sınırları (3463-1b)', () => {
       'POST /malzeme-alternatifleri/siniri/4/kaldir': () => json(200, { tamam: true }),
     }));
     yeniEkranAc(ADRES);
+    await genelKurallar();
     fireEvent.click(await screen.findByRole('tab', { name: /Grup sınırları/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Sınır ekle' }));
     const pencere = await screen.findByRole('dialog');
@@ -104,6 +112,7 @@ describe('Grup sınırları (3463-1b)', () => {
   test('var olan grup sınırı sürümüyle güncellenir; kapsamı değişmez', async () => {
     const istekler = sunucuKur(YONETICI, yollar({ 'POST /malzeme-alternatifleri/siniri/kaydet': () => json(200, { tamam: true }) }));
     yeniEkranAc(ADRES);
+    await genelKurallar();
     fireEvent.click(await screen.findByRole('tab', { name: /Grup sınırları/ }));
     fireEvent.click(await screen.findByText('50 – 56 mm'));
     const pencere = await screen.findByRole('dialog');

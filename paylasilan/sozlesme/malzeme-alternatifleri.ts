@@ -393,6 +393,23 @@ export const ortakAlternatifKarti = z.object({
 export type OrtakAlternatifKarti = z.output<typeof ortakAlternatifKarti>;
 export const ortakKartlarCevabi = z.object({ kartlar: z.array(ortakAlternatifKarti) });
 export type OrtakKartlarCevabi = z.output<typeof ortakKartlarCevabi>;
+
+// 4629: İkame ve alternatifler sayfasının tek listesi. Malzemenin kendi alternatif kartları ve ortak kartlar (bağlı malzemeleriyle) bir arada;
+// uyan sayısı kayıtta tutulan sayıdır (setSayilariniTazele), liste için yeniden hesaplanmaz.
+export const alternatifListesiSatiri = z.object({
+  anahtar: z.string(),
+  setId: z.number().int().nullable(),
+  ortakKartId: z.number().int().nullable(),
+  ad: z.string(),
+  tur: z.enum(MUADIL_TURLERI),
+  kullanimYerleri: z.array(z.enum(KULLANIM_YERLERI)),
+  nitelikler: alternatifSeti.shape.nitelikler,
+  uyanSayisi: z.number().int(),
+  malzemeler: z.array(z.object({ no: z.number().int(), kod: z.string().nullable(), ad: z.string().nullable(), aktif: z.boolean() })),
+});
+export type AlternatifListesiSatiri = z.output<typeof alternatifListesiSatiri>;
+export const alternatifListesiCevabi = z.object({ alternatifler: z.array(alternatifListesiSatiri) });
+export type AlternatifListesiCevabi = z.output<typeof alternatifListesiCevabi>;
 export const ortakKartParametresi = z.object({ id: z.coerce.number<number>().int().positive() });
 export const ortakKartKaydetGovdesi = z.object({
   id: kartNo.optional(),
