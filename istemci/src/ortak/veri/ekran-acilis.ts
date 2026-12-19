@@ -14,6 +14,12 @@ export type Sonuc = 'tamam' | 'hata' | 'terk' | 'zaman-asimi';
 export interface Olcu { rota: string; sureMs: number; sonuc: Sonuc; onbellek: boolean }
 
 // Kimlik taşıyan parça ":id" olur; sorgu dizgesi ve parça atılır: aynı ekranın açılışları tek satırda toplanır, adresteki değer sunucuya gitmez.
+// Otomatik tarayıcı (ekran testleri, test robotu) ölçü yazmaz: ölçü insan kullanımını gösterir ve "açılışta yazma yok"
+// denetleyen ekran testleri bozulmaz.
+export function olcuAcik(gezgin: Pick<Navigator, 'webdriver'> | undefined = globalThis.navigator): boolean {
+  return gezgin?.webdriver !== true;
+}
+
 export function rotaSablonu(yol: string): string {
   const yalin = yol.split(/[?#]/, 1)[0] ?? '/';
   const parcalar = yalin.split('/').map((p) => (/^\d+$/.test(p) || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(p) ? ':id' : p));

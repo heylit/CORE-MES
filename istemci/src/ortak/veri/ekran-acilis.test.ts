@@ -1,8 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
-import { EN_UZUN_MS, TOPLU_EN_COK, gonder, olcucuKur, onbellegeBagla, rotaSablonu } from './ekran-acilis.ts';
+import { EN_UZUN_MS, TOPLU_EN_COK, gonder, olcuAcik, olcucuKur, onbellegeBagla, rotaSablonu } from './ekran-acilis.ts';
 
 describe('ekran açılış ölçücüsü (4625)', () => {
+  it('otomatik tarayıcı (webdriver) ölçü yazmaz; insan tarayıcısında ve bilinmeyende açık', () => {
+    expect(olcuAcik({ webdriver: true })).toBe(false);
+    expect(olcuAcik({ webdriver: false })).toBe(true);
+    expect(olcuAcik(undefined)).toBe(true);
+  });
+
   it('rota şablonu: sayı ve uuid ":id" olur, sorgu ve parça atılır', () => {
     expect(rotaSablonu('/uretim-emirleri/120?sekme=a#x')).toBe('/uretim-emirleri/:id');
     expect(rotaSablonu('/stok/3f2b8c1e-1a2b-4c3d-8e9f-0123456789ab/hareket')).toBe('/stok/:id/hareket');
