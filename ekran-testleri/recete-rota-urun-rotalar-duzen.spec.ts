@@ -117,14 +117,26 @@ test('4353 urun ve rotalar hiza ve yazi', async ({ page, ac }) => {
       expect(kutuIc.width).toBeGreaterThanOrEqual(a.width - 1);
     }
   }
-  await expect(izgara.getByLabel('Çevrimde parça')).toBeVisible();
+  // 4631 (kullanici 20:54): seyrek alanlar "Daha fazla" katindadir; kat acilinca gorunur. Temel satir ve izgaralarda her kutu ayni boydadir.
+  await expect(panel.getByLabel('Çevrimde parça')).toBeHidden();
+  await panel.locator('details.tc-rr1-fazla > summary').click();
+  await expect(panel.getByLabel('Çevrimde parça')).toBeVisible();
+  const boylar: number[] = [];
+  const adlar: string[] = [];
+  for (const k of await panel.locator(':is(.tc-rr1-temel, .tc-rr1-ayr) :is(select.tc-rr1-secim:not(.tc-rr1-birim), .tc-ksecici-dugme, .tc-rr1-alan-ic:has(.tc-rr1-birim))').all()) {
+    if (!await k.isVisible()) continue;
+    boylar.push(Math.round((await kutu(k)).height));
+    adlar.push(`${await k.evaluate((e) => e.closest('.tc-rr1-alan')?.firstElementChild?.textContent ?? '')} ${String(boylar.at(-1))}`);
+  }
+  expect(Math.max(...boylar) - Math.min(...boylar), adlar.join(', ')).toBeLessThanOrEqual(2);
   // Nerede yapilir dugmeleri yanindaki secim kutulariyla ayni boyda (telefonda dokunma boyu).
   const ic = await kutu(panel.locator('.tc-rr1-depb').first());
   const secim = await kutu(panel.locator('select.tc-rr1-secim').first());
   expect(Math.abs(ic.height - secim.height)).toBeLessThanOrEqual(2);
   // 8-10: bolum basligi koyu ve kalin, salt okunur alan soluklasmaz. 4631: kunye yerine temel satir; ilk alan Operasyon.
   const stil = (l: Locator) => l.evaluate((e) => { const s = getComputedStyle(e); return { renk: s.color, kalin: Number(s.fontWeight), opak: s.opacity }; });
-  const bolum = await stil(panel.locator('.tc-rr1-isec h4').first());
+  // 4631: "Nerede yapilir" bolum degil, anahtarin yanindaki alan etiketidir; diger alan etiketleri gibi soluk yazilir.
+  const bolum = await stil(panel.locator('.tc-rr1-isec:not(.tc-rr1-depbox) h4').first());
   expect(bolum.kalin).toBeGreaterThanOrEqual(700);
   await expect(panel.locator('[data-parca="temel-satir"] .tc-rr1-alan > span:first-child').first()).toHaveText('Operasyon');
   const kapali = panel.locator('select.tc-rr1-secim:disabled, input.tc-rr1-sayi:disabled').first();

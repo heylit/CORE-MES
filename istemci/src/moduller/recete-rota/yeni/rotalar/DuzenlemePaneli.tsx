@@ -264,6 +264,15 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
   const onceki = tuketilenAdimlar(liste, idx);
   const onculler = adimOnculleri(liste)[idx] ?? null;
   const girisYeri = girisVarsayilani(onculler ?? (idx > 0 ? [liste[idx - 1]!] : []), istasyonYeri, (id) => h.istasyon.get(id)?.code);
+  // 4631: "Daha fazla" katında değeri olan alan varsa kat açık gelir ve özette değerler okunur.
+  const dahaFazla = [
+    a.chg ? `değişim ${sayi(a.chg)} dk` : null,
+    k > 1 ? `çevrimde ${String(k)} parça` : null,
+    a.beklemeDk ? `sonra ${birimliSure(a.beklemeDk)} bekleme` : null,
+    a.girisYeriId ?? a.cikisYeriId ? 'adıma özel yer' : null,
+  ].filter((x) => x !== null);
+  const dahaFazlaDolu = dahaFazla.length > 0;
+  const dahaFazlaOzet = dahaFazlaDolu ? dahaFazla.join(' · ') : 'değişim, çevrimde parça, bekleme, giriş ve çıkış yeri';
   const birlesebilen = [...new Set([...birlesebilenDallar(liste, idx), ...adimBirlesen(a)])].sort();
   // 2542: kolun çatal ve birleşme yeri, kol çarpanı ve buradan açılan kollar (veri adım başına kalır).
   const dallar = dalBilgileri(liste);
@@ -402,11 +411,13 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
       {eksik && <div className="tc-rr1-warnbox" role="alert">{eksik.metin}. Eksik rota onaya gönderilemez ve emri plana alınmaz.</div>}
       <AdimSekmeleri secili={sekme.sekme} sec={sekme.sec} sekmeler={[
         { k: 'op', baslik: fason ? 'Firma ve termin' : 'Ayrıntı', kisa: 'Ayrıntı', simge: 'gear', ozet: ozetOp, uyari: eksikSekmede('op'), icerik: (<>
-        <div className="tc-rr1-yerkip"><UretimYeri r={r} s={s} a={a} duzen={duzen} /></div>
-        {!disarida && (
-          <>
-            {/* 4631: Ayrıntı tek sıkı ızgaradır: makine ve ikincil süreler yan yana; uzun açıklamalar alanın ipucundadır. */}
-            <div className="tc-rr1-ayr">
+        {/* 4631: Ayrıntı yalnız sık kullanılanı gösterir (yer, makine, ayarcı); ayar süresi yalnız ayarcı gerekiyorsa görünür.
+            Yer anahtarı ızgaranın ilk hücresidir, iç/fason değişince yerinde kalır (odak kaybolmaz); fasonda tam satırdır.
+            Değişim, çevrimde parça, bekleme ve giriş/çıkış yeri "Daha fazla" altındadır; değeri olan varsa açık gelir. */}
+        <div className="tc-rr1-ayr" data-parca="ayrinti">
+          <div className={`tc-rr1-yerkip${disarida ? ' tc-rr1-yerkip-genis' : ''}`}><UretimYeri r={r} s={s} a={a} duzen={duzen} /></div>
+          {!disarida && (
+            <>
               {dz.insanli(a.stationId) ? (
                 // 2685, 2698 c: insanlı istasyonda kaynak istasyondur (yetkin kişiler), makine değil.
                 <div className="tc-rr1-alan" title="İş, istasyonda yetkin ve vardiyası olan kişilere açılır; makine seçilmez.">
@@ -423,23 +434,21 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
                   secenekler={makineler.map((x) => ({ deger: x.id, baslik: `${x.code} ${x.name}` }))}
                   yaz={(v) => { yaz((x) => ({ ...x, machineId: v || null }), 'Makine değişti'); }} />
               )}
-              <SureAlani etiket="Ayar / parti" dk={hb.ayarli ? hb.ayarDk : null} kapali={!duzen || !hb.ayarli} yerTutucu="yok"
-                yaz={(v) => { yaz((x) => hazirlikYaz(x, { ayarDk: v }), 'Ayar süresi değişti'); }} />
-              <SureAlani etiket={`Değişim / ${birim || 'adet'}`} dk={a.chg} kapali={!duzen} yerTutucu="yok" yaz={(v) => { yaz((x) => sureYaz(x, 'chg', v), 'Değişim süresi değişti'); }} />
-              {adetBirimiMi(birim) && (
-                <SayiAlani etiket="Çevrimde parça" deger={k} kapali={!duzen} tamSayi enCok={CEVRIMDE_PARCA_EN_COK} yerTutucu="1"
-                  yaz={(v) => { yaz((x) => cevrimdeParcaYaz(x, v), 'Çevrimde parça değişti'); kDegistiYaz(true); }} />
+              <div className="tc-rr1-alan tc-rr1-ayarci">
+                <span aria-hidden="true">Ayar</span>
+                <IsaretKutusu etiket="Ayarcı gerekir" checked={hb.ayarli} disabled={!duzen}
+                  onChange={(e) => { const v = e.target.checked; yaz((x) => hazirlikYaz(x, { ayarli: v }), v ? 'Ayar eklendi' : 'Ayar kaldırıldı'); }} />
+              </div>
+              {hb.ayarli && (
+                <SureAlani etiket="Ayar / parti" dk={hb.ayarDk} kapali={!duzen}
+                  yaz={(v) => { yaz((x) => hazirlikYaz(x, { ayarDk: v }), 'Ayar süresi değişti'); }} />
               )}
-              {adetBirimiMi(birim) && k > 1 && (
-                <SureAlani etiket="Makine çevrimi" dk={makineCevrimi(a)} kapali={!duzen}
-                  yaz={(v) => { yaz((x) => makineCevrimiYaz(x, v), 'Makine çevrimi değişti'); kDegistiYaz(false); }} />
-              )}
-              <SureAlani etiket="Sonra bekleme" dk={a.beklemeDk ?? null} kapali={!duzen} birimler={['dk', 'sa', 'gun']} yerTutucu="yok"
-                yaz={(v) => { yaz((x) => beklemeYaz(x, v), 'Bekleme süresi değişti'); }} />
-            </div>
-            <div className="tc-rr1-ayr-alt">
-              <IsaretKutusu etiket="Ayarcı gerekir" checked={hb.ayarli} disabled={!duzen}
-                onChange={(e) => { const v = e.target.checked; yaz((x) => hazirlikYaz(x, { ayarli: v }), v ? 'Ayar eklendi' : 'Ayar kaldırıldı'); }} />
+            </>
+          )}
+        </div>
+        {!disarida && (
+          <>
+            <p className="tc-rr1-ayr-alt">
               <small className="tc-rr1-ipucu">
                 {`Toplam hazırlık ${a.setup === null ? YOK : `${sayi(a.setup)} dk`} · parça başı süre ${sayi(cevrimToplami(a.proc, a.chg))} dk`}
                 {k > 1 && makineCevrimi(a) !== null ? ` · makine çevrimi ${sayi(makineCevrimi(a) ?? 0)} dk, ${String(k)} parça` : ''}
@@ -449,21 +458,31 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
               {duzen && op && katalogdanFarkli(a, op) && (
                 <button type="button" className="tc-rr1-linkbtn" onClick={() => { yaz((x) => katalogaDon(x, op), 'Katalog değerlerine dönüldü'); }}>Kataloğa dön</button>
               )}
-            </div>
-            {aqlKurali && op?.group === 'KAL' && <small className="tc-rr1-ipucu" data-aql-bilgi>Numune başına sayılır (Kalite Merkezi AQL).</small>}
-            <p className="tc-rr1-ipucu" role="status">
-              {kDegisti && k > 1 ? `İşlem / adet ${a.proc === null ? YOK : `${sayi(a.proc)} dk`} korundu; makine çevrimini yeniden yazın.` : ''}
             </p>
-            {/* 4523: giriş ve çıkış yeri çoğu adımda istasyonun yeridir; süreleri aşağı itmesin diye katlanır, seçili yer varsa açık gelir. */}
-            <details key={`yer${a.id}`} className="tc-rr1-yer-ayrinti" open={Boolean(a.girisYeriId ?? a.cikisYeriId)}>
-              <summary>Giriş ve çıkış yeri <small className="tc-rr1-ipucu">{a.girisYeriId ?? a.cikisYeriId ? 'adıma özel yer seçili' : istasyonYeri}</small></summary>
-            <div className="tc-rr1-alan">
-              <SecimAlani etiket="Giriş yeri" deger={a.girisYeriId ?? ''} kapali={!duzen} bos={girisYeri}
-                secenekler={yerSecenekleri(a.girisYeriId)} yaz={(v) => { yaz((x) => adimYeriYaz(x, 'girisYeriId', v || null), 'Giriş yeri değişti'); }} />
-              <SecimAlani etiket="Çıkış yeri" deger={a.cikisYeriId ?? ''} kapali={!duzen} bos={istasyonYeri}
-                secenekler={yerSecenekleri(a.cikisYeriId)} yaz={(v) => { yaz((x) => adimYeriYaz(x, 'cikisYeriId', v || null), 'Çıkış yeri değişti'); }} />
-              <small className="tc-rr1-ipucu">Varsayılan: üretim akışında Nereden ve Nereye bu yerle dolar. Boşsa giriş önceki adımın istasyonu, çıkış bu adımın istasyonudur.</small>
-            </div>
+            {aqlKurali && op?.group === 'KAL' && <small className="tc-rr1-ipucu" data-aql-bilgi>Numune başına sayılır (Kalite Merkezi AQL).</small>}
+            <details key={`fazla${a.id}`} className="tc-rr1-yer-ayrinti tc-rr1-fazla" open={dahaFazlaDolu}>
+              <summary>Daha fazla <small className="tc-rr1-ipucu">{dahaFazlaOzet}</small></summary>
+              <div className="tc-rr1-ayr">
+                <SureAlani etiket={`Değişim / ${birim || 'adet'}`} dk={a.chg} kapali={!duzen} yaz={(v) => { yaz((x) => sureYaz(x, 'chg', v), 'Değişim süresi değişti'); }} />
+                {adetBirimiMi(birim) && (
+                  <SayiAlani etiket="Çevrimde parça" deger={k} kapali={!duzen} tamSayi enCok={CEVRIMDE_PARCA_EN_COK} yerTutucu="1"
+                    yaz={(v) => { yaz((x) => cevrimdeParcaYaz(x, v), 'Çevrimde parça değişti'); kDegistiYaz(true); }} />
+                )}
+                {adetBirimiMi(birim) && k > 1 && (
+                  <SureAlani etiket="Makine çevrimi" dk={makineCevrimi(a)} kapali={!duzen}
+                    yaz={(v) => { yaz((x) => makineCevrimiYaz(x, v), 'Makine çevrimi değişti'); kDegistiYaz(false); }} />
+                )}
+                <SureAlani etiket="Sonra bekleme" dk={a.beklemeDk ?? null} kapali={!duzen} birimler={['dk', 'sa', 'gun']}
+                  yaz={(v) => { yaz((x) => beklemeYaz(x, v), 'Bekleme süresi değişti'); }} />
+                <SecimAlani etiket="Giriş yeri" deger={a.girisYeriId ?? ''} kapali={!duzen} bos={girisYeri}
+                  secenekler={yerSecenekleri(a.girisYeriId)} yaz={(v) => { yaz((x) => adimYeriYaz(x, 'girisYeriId', v || null), 'Giriş yeri değişti'); }} />
+                <SecimAlani etiket="Çıkış yeri" deger={a.cikisYeriId ?? ''} kapali={!duzen} bos={istasyonYeri}
+                  secenekler={yerSecenekleri(a.cikisYeriId)} yaz={(v) => { yaz((x) => adimYeriYaz(x, 'cikisYeriId', v || null), 'Çıkış yeri değişti'); }} />
+              </div>
+              <p className="tc-rr1-ipucu" role="status">
+                {kDegisti && k > 1 ? `İşlem / adet ${a.proc === null ? YOK : `${sayi(a.proc)} dk`} korundu; makine çevrimini yeniden yazın.` : ''}
+              </p>
+              <small className="tc-rr1-ipucu">Yer boşsa giriş önceki adımın istasyonu, çıkış bu adımın istasyonudur; üretim akışında Nereden ve Nereye bununla dolar.</small>
             </details>
           </>
         )}

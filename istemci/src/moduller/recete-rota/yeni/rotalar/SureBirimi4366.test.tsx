@@ -44,7 +44,7 @@ describe('4366 süre birimi ve bekleme', () => {
   it('bekleme gün biriminde 2 yazılınca 2880 dk kaydedilir, satır notunda görünür; boşaltılınca bekleme kalkar', async () => {
     const { panel, son } = await panelAc();
     const bekleme = within(panel).getByLabelText('Sonra bekleme');
-    expect([deger(bekleme), (bekleme as HTMLInputElement).placeholder]).toEqual(['', 'yok']);
+    expect([deger(bekleme), (bekleme as HTMLInputElement).placeholder]).toEqual(['', '']);
     expect([...(within(panel).getByLabelText('Sonra bekleme birimi') as HTMLSelectElement).options].map((o) => o.textContent)).toEqual(['dk', 'sa', 'gün']);
     fireEvent.change(within(panel).getByLabelText('Sonra bekleme birimi'), { target: { value: 'gun' } });
     yaz(bekleme, '2');
