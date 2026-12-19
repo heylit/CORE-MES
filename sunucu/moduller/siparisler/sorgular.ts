@@ -1104,6 +1104,7 @@ export function logoyaGidecekTeklifSiralari(db: Db, sinir: number): Promise<Logo
 export interface LogoTeklifDurumuSatiri {
   id: number; logo_kayit_no: string; no: string; surum_no: number; teklif_durumu: TeklifDurumu; kabul_surumu: number | null; son_surum: number;
   guncelleme: Date | null; ust_surum_zamani: Date | null; gonderilen: number | null; gonderiliyor: number | null; hata: string | null;
+  son_zaman: Date | null;
 }
 export function logoTeklifDurumuSatirlari(db: Db, kilitle: boolean): Promise<LogoTeklifDurumuSatiri[]> {
   return db.sorgu<LogoTeklifDurumuSatiri>(
@@ -1111,7 +1112,8 @@ export function logoTeklifDurumuSatirlari(db: Db, kilitle: boolean): Promise<Log
             (SELECT max(v.surum_no) FROM siparisler_teklif_surumu v WHERE v.teklif_id = g.teklif_id)::int AS son_surum,
             COALESCE(t.guncelleme, t.olusturma) AS guncelleme,
             (SELECT min(v.olusturma) FROM siparisler_teklif_surumu v WHERE v.teklif_id = g.teklif_id AND v.surum_no > g.surum_no) AS ust_surum_zamani,
-            g.logo_durumu_gonderilen AS gonderilen, g.logo_durumu_gonderiliyor AS gonderiliyor, g.logo_durumu_hata AS hata
+            g.logo_durumu_gonderilen AS gonderilen, g.logo_durumu_gonderiliyor AS gonderiliyor, g.logo_durumu_hata AS hata,
+            g.logo_durumu_zaman AS son_zaman
        FROM siparisler_logo_gonderim g
        JOIN siparisler_teklif t ON t.id = g.teklif_id
       WHERE g.tur = 'teklif' AND g.durum = 'gonderildi' AND t.durum <> 'siparis'

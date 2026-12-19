@@ -238,11 +238,40 @@ describe('4636 A: teklif durumu Logo\'ya (gerçek PostgreSQL)', () => {
     await durumYap(id, 'kabul', 1, sonra(14));
     const esik = sonra(-60);
     const [a, b] = await ortam.vt.tx(async (dbA) => {
-      const ilk = await logoyaGidecekTeklifDurumlari(dbA, esik, { simdi: sonra(14) });
-      const ikinci = await ortam.vt.tx((dbB) => logoyaGidecekTeklifDurumlari(dbB, esik, { simdi: sonra(14) }));
+      const ilk = await logoyaGidecekTeklifDurumlari(dbA, esik, { simdi: sonra(14), sinir: 20 });
+      const ikinci = await ortam.vt.tx((dbB) => logoyaGidecekTeklifDurumlari(dbB, esik, { simdi: sonra(14), sinir: 20 }));
       return [ilk, ikinci];
     });
     assert.ok(a.some((x) => x.logoKayitNo === 912));
     assert.deepEqual(b.map((x) => x.logoKayitNo), [], 'ilk ayırmanın kilitlediği satırlar (yeniden denenen 908, 909 dahil) atlanır');
+  });
+  test('TD-10 turda sınırdan çok satır varsa yalnız gönderilenler işaretlenir; kalanlar sonraki turda gider (Risk A-1)', async () => {
+    const idler: number[] = [];
+    for (let i = 0; i < 21; i += 1) {
+      const id = await teklif(1000 + i, sonra(20));
+      await durumYap(id, 'kabul', 1, sonra(20));
+      idler.push(id);
+    }
+    await tur(20);
+    await tur(21);
+    for (const id of idler) assert.equal((await sira(id))?.gonderilen, 4, `teklif ${String(id)}`);
+  });
+
+  test('TD-11 istekten önce okunmuş ayna Logo durumu sayılmaz: 4 gönderildi, ayna 1 kaldı, kabul geri alınınca 1 gider (Risk A-2)', async () => {
+    const id = await teklif(913, sonra(22));
+    await ortam.sahip.sorgu(
+      `INSERT INTO logo_ayna (tur, firma, donem, logo_kayit_no, logo_no, tarih, durum, core_id, core_no, ilk_gorulme, son_deneme, alinma, logo_durumu, logo_durum_okuma)
+       VALUES ('satis-teklifi', 1, 1, 913, 'ORN-TK-913', '2026-12-20', 'bagli', 1, 'ORN-TK', now(), now(), NULL, 1, $1)`, [sonra(22)]);
+    await durumYap(id, 'kabul', 1, sonra(23));
+    await tur(23);
+    assert.deepEqual(durumIstekleri(913).map((g) => g.govde), [{ status: 4 }]);
+    await durumYap(id, 'verildi', null, sonra(24));
+    await tur(24);
+    assert.deepEqual(durumIstekleri(913).map((g) => g.govde), [{ status: 4 }, { status: 1 }]);
+    assert.deepEqual([(await sira(id))?.gonderilen, (await sira(id))?.hata], [1, null]);
+    await ortam.sahip.sorgu("UPDATE logo_ayna SET logo_durumu = 1, logo_durum_okuma = $1 WHERE tur = 'satis-teklifi' AND logo_kayit_no = 913", [sonra(25)]);
+    await durumYap(id, 'kabul', 1, sonra(26));
+    await tur(26);
+    assert.deepEqual(durumIstekleri(913).at(-1)?.govde, { status: 4 }, 'istekten sonra okunan ayna geçerli, beklenenle aynı');
   });
 });

@@ -50,7 +50,7 @@ export async function teklifDurumuTuru(vt: TxAcan, kopru: KopruIstemcisi | null,
   // Ayırma tek transaction'da: satırlar kilitlenir, "gönderimde" işaretlenir; eşzamanlı ikinci tur aynı satırı almaz (Risk 4).
   const gidecekler = await vt.tx(async (db) => {
     const esik = await esikOku(db, simdi);
-    return (await logoyaGidecekTeklifDurumlari(db, esik, { simdi })).slice(0, TEKLIF_DURUMU_TUR_SINIRI);
+    return logoyaGidecekTeklifDurumlari(db, esik, { simdi, sinir: TEKLIF_DURUMU_TUR_SINIRI });
   });
   for (const g of gidecekler) await birTeklif(vt, kopru, g, simdi);
   return undefined;
@@ -59,7 +59,10 @@ export async function teklifDurumuTuru(vt: TxAcan, kopru: KopruIstemcisi | null,
 async function birTeklif(vt: TxAcan, kopru: KopruIstemcisi, g: SiparislerTeklifDurumu, simdi: Date): Promise<void> {
   const sonuc = (x: Parameters<typeof teklifDurumuLogoSonucu>[2]) => vt.tx((db) => teklifDurumuLogoSonucu(db, g.id, x, simdi));
   // Risk 1: Logo'daki durum aynada (4635 D2) bilinip CORE'un son gönderdiğinden (yoksa 1) farklıysa yazılmaz; istenenle aynıysa istek atılmaz.
-  const logodaki = await vt.tx((db) => s.aynadakiTeklifDurumu(db, g.logoKayitNo));
+  // Bu satıra istek gittiyse ayna ancak ondan sonra okunduysa geçerlidir; yoksa Logo'daki durum bilinmiyor sayılır (Risk A-2).
+  const ayna = await vt.tx((db) => s.aynadakiTeklifDurumu(db, g.logoKayitNo));
+  const guncel = ayna !== null && (g.sonIstek === null || (ayna.okuma !== null && ayna.okuma > g.sonIstek));
+  const logodaki = guncel ? ayna.durum : null;
   const beklenen = g.gonderilen ?? 1;
   if (logodaki !== null && logodaki === g.istenen) { await sonuc({ tur: 'basarili', deger: g.istenen }); return; }
   if (logodaki !== null && logodaki !== beklenen) { await sonuc({ tur: 'reddedildi', hata: teklifDurumuCakismasi(logodaki, beklenen) }); return; }

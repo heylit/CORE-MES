@@ -132,8 +132,13 @@ export const satisSiparisiLogoSonucu = (db: Db, id: number, sonuc: SiparislerLog
 // Logo kayıt no sayı değilse (eski elle bağlama gibi) satır atlanır. Yetki denetlemez; çağıran Logo işidir.
 export interface SiparislerTeklifDurumu {
   id: number; logoKayitNo: number; no: string; surumNo: number; istenen: TeklifLogoDurumu; gonderilen: TeklifLogoDurumu | null; hata: string | null;
+  // Bu satır için Logo'ya son istek zamanı (ayırmadan önceki); ondan eski ayna okuması bu isteğin sonucunu göstermez.
+  sonIstek: Date | null;
 }
-export async function logoyaGidecekTeklifDurumlari(db: Db, esik: Date, ayir: { simdi: Date } | null): Promise<SiparislerTeklifDurumu[]> {
+// Ayırmada en çok `sinir` satır işaretlenir; işaretlenip gönderilmeyen satır kalmaz (sonraki tur kalanları alır).
+export async function logoyaGidecekTeklifDurumlari(
+  db: Db, esik: Date, ayir: { simdi: Date; sinir: number } | null,
+): Promise<SiparislerTeklifDurumu[]> {
   const sonuc: SiparislerTeklifDurumu[] = [];
   for (const r of await sorgular.logoTeklifDurumuSatirlari(db, ayir !== null)) {
     const logoKayitNo = Number(r.logo_kayit_no);
@@ -142,8 +147,9 @@ export async function logoyaGidecekTeklifDurumlari(db: Db, esik: Date, ayir: { s
     const nedenZamani = istenen === 2 && r.teklif_durumu !== 'red' && r.teklif_durumu !== 'kabul' ? r.ust_surum_zamani : r.guncelleme;
     const x = { istenen, gonderilen: r.gonderilen as TeklifLogoDurumu | null, gonderiliyor: r.gonderiliyor as TeklifLogoDurumu | null, nedenZamani };
     if (!teklifLogoDurumuGider(x, esik)) continue;
+    if (ayir !== null && sonuc.length >= ayir.sinir) break;
     if (ayir !== null) await sorgular.logoTeklifDurumuGonderiliyor(db, r.id, x.istenen, ayir.simdi);
-    sonuc.push({ id: r.id, logoKayitNo, no: r.no, surumNo: r.surum_no, istenen: x.istenen, gonderilen: x.gonderilen, hata: r.hata });
+    sonuc.push({ id: r.id, logoKayitNo, no: r.no, surumNo: r.surum_no, istenen: x.istenen, gonderilen: x.gonderilen, hata: r.hata, sonIstek: r.son_zaman });
   }
   return sonuc;
 }

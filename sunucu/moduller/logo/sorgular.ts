@@ -1443,9 +1443,8 @@ export async function teklifDurumuEsigiYaz(db: Db, esik: Date): Promise<Date> {
   return (await teklifDurumuEsigi(db)) ?? esik;
 }
 // 4636 A (Risk 1): CORE'a bağlı ya da alınmış satış teklifinin aynadaki son Logo durumu; bilinmiyorsa null.
-export async function aynadakiTeklifDurumu(db: Db, logoKayitNo: number): Promise<number | null> {
-  const r = await db.tek<{ d: number | null }>(
-    `SELECT logo_durumu AS d FROM logo_ayna WHERE tur = 'satis-teklifi' AND logo_kayit_no = $1 AND durum IN ('alindi', 'bagli')
+export async function aynadakiTeklifDurumu(db: Db, logoKayitNo: number): Promise<{ durum: number | null; okuma: Date | null } | null> {
+  return db.tek<{ durum: number | null; okuma: Date | null }>(
+    `SELECT logo_durumu AS durum, logo_durum_okuma AS okuma FROM logo_ayna WHERE tur = 'satis-teklifi' AND logo_kayit_no = $1 AND durum IN ('alindi', 'bagli')
       ORDER BY donem DESC LIMIT 1`, [logoKayitNo]);
-  return r?.d ?? null;
 }
