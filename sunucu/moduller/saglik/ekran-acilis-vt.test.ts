@@ -73,6 +73,18 @@ describe('ekran açılış ölçüsü uçları (4625, gerçek PostgreSQL)', () =
     assert.deepEqual(g.ekranAcilis.find((r) => r.rota === '/kokpit'), { rota: '/kokpit', tamam: 0, onbellek: 0, terk: 0, hata: 1, zamanAsimi: 0, ortancaMs: null, p75Ms: null });
   });
 
+  test('tablo kısıtları: süre 0-30000 ms, sonuç dört değerden biri, rota 1-120 karakter', async () => {
+    const yaz = (rota: string, sure: number, sonuc: string) =>
+      acik().sahip.sorgu('INSERT INTO saglik_ekran_acilis (rota, sure_ms, sonuc) VALUES ($1, $2, $3)', [rota, sure, sonuc]);
+    await assert.rejects(yaz('/ORN-kisit', -1, 'tamam'), /check/i);
+    await assert.rejects(yaz('/ORN-kisit', 30001, 'tamam'), /check/i);
+    await assert.rejects(yaz('/ORN-kisit', 10, 'bilinmeyen'), /check/i);
+    await assert.rejects(yaz('', 10, 'tamam'), /check/i);
+    await assert.rejects(yaz('/' + 'a'.repeat(120), 10, 'tamam'), /check/i);
+    await yaz('/ORN-kisit', 30000, 'zaman-asimi');
+    await acik().sahip.sorgu("DELETE FROM saglik_ekran_acilis WHERE rota = '/ORN-kisit'");
+  });
+
   test('7 günden eski ölçü özete girmez; 90 gün temizliği', async () => {
     await acik().sahip.sorgu("UPDATE saglik_ekran_acilis SET an = now() - interval '8 days' WHERE rota = '/kokpit'");
     assert.equal(((await olculer(yonetici)).json() as { ekranAcilis: { rota: string }[] }).ekranAcilis.some((r) => r.rota === '/kokpit'), false);
