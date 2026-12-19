@@ -1415,6 +1415,22 @@ export async function gunlukHataSayisi(db: Db, bas: Date): Promise<number> {
 
 /* ---------------- hareket aktarımı (3760) ---------------- */
 
+// 4623 B (Risk k2): aynı makinede aynı iş emri ve operasyon için bu satırla zamanca çakışan, başlangıcı daha yeni başka satır var mı
+// (bu satır açık ya da yenisi başladığında bitmemiş). Hareketi olmayan eski satır bir daha hareket üretmez (yenisi bitse de); tek çalışma
+// açılır. Ardışık iki çalışma (ilki yenisinden önce bitmiş) çakışmaz, ikisi de yazılır.
+export async function dahaYeniSatirVar(
+  db: Db, k: { smartesId: number; isEmriNo: string | null; operasyonKodu: string | null; makineKodu: string | null; baslangic: Date | null; bitis: Date | null },
+): Promise<boolean> {
+  if (k.isEmriNo === null || k.makineKodu === null || k.baslangic === null) return false;
+  const r = await db.tek<{ var: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM smartes_is_emri_durumu d WHERE d.smartes_id <> $1 AND d.is_emri_no = $2 AND d.makine_kodu = $3
+       AND ${operasyonKoduSql('d.operasyon_kodu')} = ${operasyonKoduSql('$4::text')} AND d.baslangic > $5
+       AND ($6::timestamptz IS NULL OR d.baslangic < $6)) AS var`,
+    [k.smartesId, k.isEmriNo, k.makineKodu, k.operasyonKodu, k.baslangic, k.bitis],
+  );
+  return r?.var === true;
+}
+
 export function hareketIzi(db: Db, smartesId: number): Promise<HareketIzi[]> {
   return db.sorgu<HareketIzi>(
     'SELECT sira, tur, an, aktivite_adi AS "aktiviteAdi" FROM smartes_hareket WHERE smartes_id = $1 ORDER BY sira', [smartesId]);
