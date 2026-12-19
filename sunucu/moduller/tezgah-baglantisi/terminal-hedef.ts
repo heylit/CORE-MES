@@ -1,7 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma } from '#cekirdek/hata.ts';
-import { adimMakineSayimlari, isEmriOzeti, makineAdimKullanimi, makinelerdekiIsler, makineSonKullanimi } from '../uretim-emirleri/disari.ts';
-import { smartesMakineDegerleri } from '../smartes/disari.ts';
+import { adimMakineSayimlari, isEmriOzeti, makineAdimKullanimi, makinelerdekiIsler, makineSonKullanimi, tezgahSayimReddi } from '../uretim-emirleri/disari.ts';
 import { artislar, terminalFarki } from './deneme-kurallar.ts';
 import type { TerminalFarki } from './deneme-kurallar.ts';
 import { esleme } from './deneme-servis.ts';
@@ -23,7 +22,6 @@ export interface TerminalHedefi {
 export const ESLENMEDI = 'Tezgâh bir makineyle eşlenmedi; önce Eşleme sekmesinden makine seçin.';
 export const SUREN_IS_YOK = 'Bu makinede terminalde açılmış iş yok; işi Üretim Terminali\'nden başlatın.';
 export const IS_DEGISTI = 'Makinedeki iş bu arada değişti; ekranı yenileyip yeniden bakın.';
-export const SMARTES_MAKINESI = 'Bu makine SmartES’ten sayılıyor; örnek terminal yazmaz.';
 export const farkDegisti = (f: TerminalFarki): string =>
   `Fark değişti, yeniden bakın (tezgâh ${String(f.tezgah ?? '-')}, terminal ${String(f.terminal ?? '-')}).`;
 
@@ -66,7 +64,8 @@ export async function hedefDegismedi(db: Db, h: TerminalHedefi, kapanabilir: boo
   if (is?.isEmriId !== h.isEmriId || is.emirId !== h.emirId) throw cakisma(IS_DEGISTI);
 }
 
-// Risk d1/n2: istemcideki durum.smartes ile aynı kural (cihaz adı SmartES makine koduyla aynı, harf büyüklüğüne bakılmaz).
-export async function smartesKodlari(db: Db): Promise<Set<string>> {
-  return new Set((await smartesMakineDegerleri(db)).map((m) => m.makineKodu.toLowerCase()));
+// 4623 A: tezgâhın adet onayı, duruş sorusu ve Doğrudan kipi makinenin etkin üretim kaynağına ve çalışmanın sahibine göre açılır
+// (uretim-emirleri tezgahSayimReddi); SmartES'in makineyi okuması tek başına kapatmaz. Kapalıysa nedeni döner.
+export async function tezgahReddi(db: Db, h: Pick<TerminalHedefi, 'isEmriId' | 'makineId'>): Promise<string | null> {
+  return tezgahSayimReddi(db, h.isEmriId, h.makineId);
 }

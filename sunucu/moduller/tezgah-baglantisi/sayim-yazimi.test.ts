@@ -14,14 +14,14 @@ import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import type { TezgahBaglantisiDurumCevabi } from '#paylasilan/sozlesme/tezgah-baglantisi.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { emirBaslat, emirSayim, kararliSayimiSonuclandir, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { emirBaslat, emirSayim, kararliSayimiSonuclandir, SMARTES_URETIMI, TERMINAL_KAYNAK, TEZGAH_SAHIP_BILINMIYOR, TEZGAH_SMARTES_BASLATTI, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { BUYUK_FARK_CEVRIMI, denemeBeklemesiMs, dogrudanKarari, isAcilmadan, SAYAC_SIFIRLANDI, sayimYazimiKipi } from './deneme-kurallar.ts';
 import { IS_ACILMADAN_TURU, isAcilmadanTuru, makineUyarilari, yeniIsAcilmadanBellegi } from './is-acilmadan.ts';
 import type { Artis } from './deneme-kurallar.ts';
 import { DOGRUDAN_YAZIYOR, dogrudanMakineleri, dogrudanTuru, KIP_KAPALI, makineyiYaz } from './sayim-yazimi.ts';
 import { eslemeYaz, sayacDegisimiYaz } from './sorgular.ts';
-import { farkOku, SMARTES_MAKINESI, terminalHedefi } from './terminal-hedef.ts';
+import { farkOku, terminalHedefi } from './terminal-hedef.ts';
 import { yenidenDene } from './terminal-komut.ts';
 import { makineSeridi } from './serit.ts';
 
@@ -470,33 +470,48 @@ describe('Doğrudan kip yazımı (kart 4289 D3, gerçek PostgreSQL)', () => {
     assert.equal(await toplam(a), 1);
   });
 
-  test('SmartES: cihaz SmartES makinesiyse tur yazmaz ve beş komut 409; istasyonu SmartES\'ten sayılan makinede ret smartes bekler', async () => {
+  // 4623 A: SmartES'in makineyi okuması tek başına kapatmaz; karar etkin üretim kaynağı ve çalışmanın sahibiyle (A tablosu). Bütün
+  // satırlarda SmartES makineyi okur: sonuç okumadan bağımsızdır.
+  test('4623 A: tezgâh yazımı kaynak ve sahibe göre açılır; SmartES okuması tek başına kapatmaz; kapalıda tur bekler, beş komut 409', async () => {
     await kip('dogrudan');
-    const m = await kur();
-    await o().sahip.sorgu(
-      `INSERT INTO smartes_makine_durumu (makine_kodu, smartes_makine_id, durum, durum_baslangic, program_no, sayac, spindle_hizi, spindle_yuku, okundu)
-       VALUES ($1, 9401, 'calisiyor', now(), NULL, NULL, NULL, NULL, now())`, [m.cihaz.toLowerCase()]);
-    await tazeTur('09:40');
-    await artir(m, '09:41');
-    await tazeTur('09:42');
-    assert.equal(await toplam(m), 0);
-    assert.equal((await imlec(m))?.bekleme, 'smartes');
-    for (const k of ['sayim-onayla', 'fire', 'durdur', 'devam', 'bitir'] as const) {
-      const c = await komut('yonetici', m.cihaz, k, k === 'fire' ? { adet: 1, hurdaNedeniId: 1 } : k === 'durdur' ? { durusNedeniId: 1 } : k === 'sayim-onayla' ? { fark: 1 } : undefined);
-      assert.equal(c.statusCode, 409, `${k}: ${c.body}`);
-      assert.equal(c.json<{ mesaj: string }>().mesaj, SMARTES_MAKINESI);
-    }
-    const s = await kur();
-    await o().sahip.sorgu("UPDATE makine SET uretim_kaynagi = 'smartes', uretim_kaynagi_gecerlilik = $2 WHERE id = $1", [s.makineId, z('07:00')]);
-    await ayar('smartes.sayim-aktarimi', true);
-    try {
-      await tazeTur('09:43');
-      await artir(s, '09:44');
-      await tazeTur('09:45');
-      assert.equal(await toplam(s), 0);
-      assert.equal((await imlec(s))?.bekleme, 'smartes');
-    } finally {
-      await ayar('smartes.sayim-aktarimi', false);
+    const satirlar: { kaynak: 'terminal' | 'ikisi' | 'smartes' | 'yok'; sahip: 'terminal' | 'smartes' | null; red: string | null }[] = [
+      { kaynak: 'terminal', sahip: null, red: null },
+      { kaynak: 'ikisi', sahip: 'terminal', red: null },
+      { kaynak: 'ikisi', sahip: 'smartes', red: TEZGAH_SMARTES_BASLATTI },
+      { kaynak: 'ikisi', sahip: null, red: TEZGAH_SAHIP_BILINMIYOR },
+      { kaynak: 'smartes', sahip: null, red: SMARTES_URETIMI },
+      { kaynak: 'yok', sahip: null, red: TERMINAL_KAYNAK },
+    ];
+    let saat = 40;
+    for (const [i, x] of satirlar.entries()) {
+      const m = await kur();
+      await o().sahip.sorgu(
+        `INSERT INTO smartes_makine_durumu (makine_kodu, smartes_makine_id, durum, durum_baslangic, program_no, sayac, spindle_hizi, spindle_yuku, okundu)
+         VALUES ($1, $2, 'calisiyor', now(), NULL, NULL, NULL, NULL, now())`, [m.cihaz.toLowerCase(), 9401 + i]);
+      await o().sahip.sorgu('UPDATE makine SET uretim_kaynagi = $2, uretim_kaynagi_gecerlilik = $3 WHERE id = $1', [m.makineId, x.kaynak, z('07:00')]);
+      // Sahip (çalışmayı başlatan kanal) yalnız eklenen defterdedir; satır bu kurulum için tetikleyici kapalıyken değiştirilir.
+      await o().sahip.tx(async (db) => {
+        await db.sorgu('ALTER TABLE uretim_kaydi DISABLE TRIGGER USER');
+        await db.sorgu("UPDATE uretim_kaydi SET baslatan_kaynak = $2 WHERE is_emri_id = $1 AND olay = 'baslat'", [m.isEmriId, x.sahip]);
+        await db.sorgu('ALTER TABLE uretim_kaydi ENABLE TRIGGER USER');
+      });
+      const an = (d: number) => `09:${String(saat + d).padStart(2, '0')}`;
+      await tazeTur(an(0));
+      await artir(m, an(1));
+      await tazeTur(an(2));
+      saat += 3;
+      const etiket = `${x.kaynak}/${String(x.sahip)}`;
+      if (x.red === null) {
+        assert.equal(await toplam(m), 1, etiket);
+        continue;
+      }
+      assert.equal(await toplam(m), 0, etiket);
+      assert.equal((await imlec(m))?.bekleme, 'smartes', etiket);
+      for (const k of ['sayim-onayla', 'fire', 'durdur', 'devam', 'bitir'] as const) {
+        const c = await komut('yonetici', m.cihaz, k, k === 'fire' ? { adet: 1, hurdaNedeniId: 1 } : k === 'durdur' ? { durusNedeniId: 1 } : k === 'sayim-onayla' ? { fark: 1 } : undefined);
+        assert.equal(c.statusCode, 409, `${etiket} ${k}: ${c.body}`);
+        assert.equal(c.json<{ mesaj: string }>().mesaj, x.red, `${etiket} ${k}`);
+      }
     }
   });
 

@@ -205,6 +205,8 @@ export const terminalDurumCevabi = z.object({
   bekleme: z.enum(SAYIM_BEKLEMELERI).nullable(),
   beklemeMetni: z.string().nullable(),
   hata: z.string().nullable(),
+  // 4623 A: makinenin üretim kaynağı ve çalışmanın sahibi terminalin saymasına izin vermiyorsa nedeni (düğmeler kapalı); açıksa null.
+  kaynakReddi: z.string().nullable(),
 });
 export type TerminalDurumCevabi = z.output<typeof terminalDurumCevabi>;
 export const terminalYenidenDeneCevabi = z.object({ bekleme: z.string().nullable() });
