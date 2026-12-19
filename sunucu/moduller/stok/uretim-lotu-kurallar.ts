@@ -2,6 +2,8 @@
 // göre) gelir; bölme ve birleşme kökün harf sayacından, kalite ayrımı kökün K/H/W sayacından ek alır. Ek uzamaz: UL-2600123-C bölününce
 // -D ve -E doğar, -C1 doğmaz; geçmiş soy tablosundadır (T5).
 
+import { bindenMetin } from './kurallar.ts';
+
 // I ve O rakamla, K/H/W kalite ekleriyle karışmasın diye atlanır (V4): 21 harf.
 export const LOT_HARFLERI = 'ABCDEFGJLMNPQRSTUVXYZ' as const;
 const TABAN = LOT_HARFLERI.length;
@@ -70,3 +72,34 @@ export function lotDagilimi(adimlar: readonly LotAdimi[], istekler: readonly Lot
 export const LOT_AKISI_ESKI_YOL = 'Bu emir üretim lotu akışında; malzeme Hazırlık ile verilir.';
 export const LOT_HEDEFI_ISTASYON = 'Üretim lotu depoda hazırlanır; teslim yerini depo konumu seçin. İstasyona Okut > Teslim et ile gider.';
 export const LOT_KARISIK_LISTE = 'Üretim lotu istekleri ile eski akıştaki istekler aynı listede hazırlanmaz; ayrı liste açın.';
+
+// ---- D4: lot bazlı teslim et / teslim al (KURGU 4620 madde 9-10, T1, T4) ------------------------------------------------------------
+// Kartla teslimde lotun stoğu lotun kendi partisindedir; yoldaki lot ikinci kez gönderilmez (önce alınır ya da geri çekilir, 409).
+export function uretimLotuTeslimEngeli(
+  l: { durum: 'acik' | 'iptal'; malzemeId: number; uretimEmriId: number; lotPartisi: number | null; yoldaki: { no: string } | null },
+  g: { malzemeId: number; partiId: number | null | undefined; uretimEmriId: number | null | undefined },
+): { ileti: string; cakisma: boolean } | null {
+  const red = (ileti: string) => ({ ileti, cakisma: false });
+  if (l.durum === 'iptal') return red('Refakat kartı iptal edilmiş; geçerli kartı okutun.');
+  if (g.malzemeId !== l.malzemeId) return red('Malzeme refakat kartındakiyle aynı değil.');
+  if (g.uretimEmriId !== undefined && g.uretimEmriId !== null && g.uretimEmriId !== l.uretimEmriId) return red('Emir refakat kartındakiyle aynı değil.');
+  if (l.lotPartisi === null) return red('Lotun stoğu yok; lot kaynak lotunu bekliyor.');
+  if (g.partiId !== undefined && g.partiId !== null && g.partiId !== l.lotPartisi) return red('Lot refakat kartındakiyle aynı değil.');
+  if (l.yoldaki !== null) return { ileti: `Lot yolda (${l.yoldaki.no}); önce alınsın ya da geri çekilsin.`, cakisma: true };
+  return null;
+}
+// T1 (lot tek yerde, tek durumda): lotun bütünü gider. Durdur (Risk D4 soru 1): kısmi gönderimde aynı lot iki yerde kalır, sonradan
+// bölme hangi miktarın hangi alt lota ait olduğunu soy tablosuna doğru yazamaz. Gönderilen satırda olmayan pay nedeniyle yazılır.
+export interface LotBakiyesi { konumId: number; statuId: number | null; kaliteDurumu: string; miktar: bigint }
+export function lotTamamiEngeli(bakiyeler: readonly LotBakiyesi[], g: { konumId: number; statuId: number | null; kaliteDurumu: string; miktar: bigint }): string | null {
+  const dolu = bakiyeler.filter((b) => b.miktar > 0n);
+  const toplam = dolu.reduce((t, b) => t + b.miktar, 0n);
+  if (g.miktar === toplam) {
+    const satir = dolu.find((b) => b.konumId === g.konumId && b.statuId === g.statuId && b.kaliteDurumu === g.kaliteDurumu);
+    if (satir !== undefined && satir.miktar === toplam) return null;
+  }
+  const baska = dolu.filter((b) => !(b.konumId === g.konumId && b.statuId === g.statuId && b.kaliteDurumu === g.kaliteDurumu));
+  const neden = baska.length === 0 ? '' : baska.some((b) => b.konumId !== g.konumId)
+    ? ' Lotun bir kısmı başka yerde.' : ' Lotun bir kısmı bu yerde başka durumda (statü ya da kalite).';
+  return `Lotun tamamı gönderilir (${bindenMetin(toplam)}).${neden} Kısmi teslim lot bölünerek yapılır.`;
+}

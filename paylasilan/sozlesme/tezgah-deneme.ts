@@ -249,5 +249,7 @@ export const makineSeridiCevabi = z.object({
   // okunmuyor: terminal duruş nedenini sorar (nedenli duruşta sormaz, karar terminalin). sn duruşun süresi (durdur komutuyla aynı
   // duruş başından), alarmlı alarm hâli ya da açık alarm iletisi; basladi duruş başı (terminal duruş başına tek amir çağrısı, D2).
   durus: z.object({ sn: z.number().int().nonnegative(), alarmli: z.boolean(), basladi: z.string() }).nullable(),
+  // 4623 B4b: makinede SmartES'te çalışan ama CORE'da emri olmayan iş (no'su giden kutusunda ve aynada yok); taze okuma, en yeni başlayan.
+  smartesEmirsiz: z.object({ isEmriNo: z.string(), baslangic: zamanSemasi.nullable() }).nullable().optional(),
 });
 export type MakineSeridiCevabi = z.output<typeof makineSeridiCevabi>;

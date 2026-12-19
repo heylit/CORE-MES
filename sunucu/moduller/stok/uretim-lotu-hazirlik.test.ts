@@ -4,6 +4,7 @@ import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
+import type { Kullanici } from '#cekirdek/yetki.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { malzemeIstegiCevabi, toplamaAyrintiCevabi, uretimLotlariCevabi } from '#paylasilan/sozlesme/stok.ts';
@@ -18,6 +19,7 @@ import { LOT_AKISI_ESKI_YOL, LOT_HEDEFI_ISTASYON, LOT_KARISIK_LISTE } from './ur
 import { binde } from './kurallar.ts';
 import { bakiyeDegistir } from './servis/ortak.ts';
 import { ISTEK_HAZIRLANDI } from './servis/teslim.ts';
+import { teslimAl as teslimAlServisi, teslimGonder } from './servis/uretim.ts';
 
 // 4620 D2: üretim lotu hazırlıkta doğar (madde 11a). Lotlu emrin HM isteği depo konumunda hazırlanır; liste bitince her toplanan adım
 // emre bir UL doğurur, HM aynı konumda kaynak lottan UL'nin kendi partisine tek transferle (hedef_parti_id) geçer, istek "hazırlandı" olur.
@@ -407,5 +409,157 @@ describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
     assert.deepEqual(sonuc, [200, 409]);
     assert.equal((await lotlar()).filter((x) => x.uretimEmriId === e).length, 1);
     assert.equal((await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_hareketi WHERE hedef_parti_id IS NOT NULL AND malzeme_id = $1', [h]))!.n, 1);
+  });
+
+  // ---- D4: lot bazlı teslim et / teslim al (KURGU 4620 madde 9-12, T1, T4; Risk D4 koşul A-C) ----------------------------------
+  type Teslim = { teslim: { id: number; no: string; surum: number; durum: string } } & Hata;
+  const lotGonder = (kim: string, g: { h: number; miktar: string; kaynak: Record<string, number>; hedef: Record<string, number>; ul: number; kimlik?: string }) =>
+    istek<Teslim>(kim, 'POST', '/stok/teslimler/gonder', {
+      malzemeId: g.h, miktar: g.miktar, statuId: null, kaynak: g.kaynak, hedef: g.hedef, refakatPartisiId: g.ul, kaynakKimligi: g.kimlik ?? randomUUID(),
+    });
+  const teslimAl = (kim: string, t: Teslim['teslim'], alinan: string) => istek<Teslim>(kim, 'POST', `/stok/teslimler/${t.id}/teslim-al`, { surum: t.surum, alinan });
+  const lotParti = async (ul: number): Promise<number> => (await o().vt.tek<{ id: number }>('SELECT id::int FROM stok_parti WHERE refakat_partisi_id = $1', [ul]))!.id;
+  const istasyonKonumu = async (istasyonId: number): Promise<number> => (await o().vt.tek<{ id: number }>('SELECT id::int FROM stok_konum WHERE istasyon_id = $1', [istasyonId]))!.id;
+  const partiToplami = async (partiId: number): Promise<number> =>
+    Number((await o().vt.tek<{ m: string }>('SELECT COALESCE(sum(miktar), 0)::text AS m FROM stok_bakiye WHERE parti_id = $1', [partiId]))!.m);
+
+  test('D4: hazırlanan lot kartla bütün olarak istasyona gider; parti lotun kendisi, LT\'ye dokunulmaz; kısmi 400, yoldayken 409', async () => {
+    const { h, lt, a, e, i } = await hazirlik('4');
+    const t = toplamaAyrintiCevabi.parse((await listeAc([i.id], { konumId: hazirlikKonumu })).govde);
+    assert.equal((await toplaVeBitir(t)).durum, 200);
+    const ul = (await lotlar()).find((x) => x.uretimEmriId === e)!;
+    const ulParti = await lotParti(ul.id);
+    const ltOnce = await partiToplami(lt.partiId);
+    const yol = { h, kaynak: { konumId: hazirlikKonumu }, hedef: { istasyonId: a }, ul: ul.id };
+    const kismi = await lotGonder('depo', { ...yol, miktar: '3' });
+    assert.equal(kismi.durum, 400, JSON.stringify(kismi.govde));
+    assert.equal(kismi.govde.mesaj, 'Lotun tamamı gönderilir (4). Kısmi teslim lot bölünerek yapılır.');
+    const g = await lotGonder('depo', { ...yol, miktar: '4' });
+    assert.equal(g.durum, 200, JSON.stringify(g.govde));
+    assert.equal((await o().vt.tek<{ p: number }>('SELECT parti_id::int AS p FROM stok_teslim WHERE id = $1', [g.govde.teslim.id]))!.p, ulParti, 'teslim lotun partisinden');
+    const ikinci = await lotGonder('depo', { ...yol, miktar: '4' });
+    assert.equal(ikinci.durum, 409, JSON.stringify(ikinci.govde));
+    assert.equal(ikinci.govde.mesaj, `Lot yolda (${g.govde.teslim.no}); önce alınsın ya da geri çekilsin.`);
+    assert.equal((await istekOku(i.id)).durum, 'hazirlandi', 'yoldayken istek kapanmaz');
+    const al = await teslimAl('operator', g.govde.teslim, '4');
+    assert.equal(al.durum, 200, JSON.stringify(al.govde));
+    assert.equal(await bakiye(h, await istasyonKonumu(a), ulParti), 4);
+    assert.equal(await bakiye(h, hazirlikKonumu, ulParti), 0);
+    assert.equal(await partiToplami(lt.partiId), ltOnce, 'LT\'nin stoğu değişmez');
+    const ist = await istekOku(i.id);
+    assert.deepEqual([ist.durum, Number(ist.karsilanan)], ['teslim', 4], 'tek lotlu istek lot hazırlıktan çıkınca kapanır');
+    assert.deepEqual(await defterFarki(h), []);
+  });
+
+  test('D4: lotun bir kısmı başka durumdaysa kısmi sayılır, neden yazılır (Risk koşul C)', async () => {
+    const { h, a, e, i } = await hazirlik('4');
+    const t = toplamaAyrintiCevabi.parse((await listeAc([i.id], { konumId: hazirlikKonumu })).govde);
+    assert.equal((await toplaVeBitir(t)).durum, 200);
+    const ul = (await lotlar()).find((x) => x.uretimEmriId === e)!;
+    const ulParti = await lotParti(ul.id);
+    // Lotun 1'i aynı yerde karar bekliyor (doğrudan; defter bu malzemede sonra okunmaz).
+    await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = 3 WHERE parti_id = $1 AND konum_id = $2', [ulParti, hazirlikKonumu]);
+    await o().sahip.sorgu(
+      `INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, miktar, kalite_durumu, ilk_giris) VALUES ($1, $2, $3, 1, 'karar_bekliyor', now())`, [h, hazirlikKonumu, ulParti]);
+    const c = await lotGonder('depo', { h, miktar: '3', kaynak: { konumId: hazirlikKonumu }, hedef: { istasyonId: a }, ul: ul.id });
+    assert.equal(c.durum, 400, JSON.stringify(c.govde));
+    assert.equal(c.govde.mesaj, 'Lotun tamamı gönderilir (4). Lotun bir kısmı bu yerde başka durumda (statü ya da kalite). Kısmi teslim lot bölünerek yapılır.');
+  });
+
+  test('D4: iki lotlu istek son lot hazırlıktan çıkınca kapanır; red açık bırakır, elle taşıma da sayılır (Risk koşul A)', async () => {
+    const h = await kart('hammadde');
+    await malKabul(h, '3');
+    await malKabul(h, '3');
+    const a = await istasyon();
+    const e = await emir(a);
+    const i = await istekAc(h, a, e, '6');
+    const t = toplamaAyrintiCevabi.parse((await listeAc([i.id], { konumId: hazirlikKonumu })).govde);
+    assert.equal(t.adimlar.length, 2);
+    assert.equal((await toplaVeBitir(t)).durum, 200);
+    const [ul1, ul2] = (await lotlar()).filter((x) => x.uretimEmriId === e).sort((x, y) => x.id - y.id);
+    assert.ok(ul1 && ul2);
+    const yol = { h, kaynak: { konumId: hazirlikKonumu }, hedef: { istasyonId: a } };
+    const g1 = await lotGonder('depo', { ...yol, miktar: '3', ul: ul1.id });
+    assert.equal(g1.durum, 200, JSON.stringify(g1.govde));
+    const red = await istek<Teslim>('operator', 'POST', `/stok/teslimler/${g1.govde.teslim.id}/reddet`, { surum: g1.govde.teslim.surum, neden: 'ORN red' });
+    assert.equal(red.durum, 200, JSON.stringify(red.govde));
+    assert.equal(await bakiye(h, hazirlikKonumu, await lotParti(ul1.id)), 3, 'reddedilen lot yerinde');
+    assert.equal((await istekOku(i.id)).durum, 'hazirlandi');
+    const tasi = await istek<Hata>('depo', 'POST', '/stok/tasima', { malzemeId: h, kaynakKonumId: hazirlikKonumu, partiId: await lotParti(ul1.id), hedefKonumId: ikinciHazirlik, miktar: '3', aciklama: null });
+    assert.equal(tasi.durum, 200, JSON.stringify(tasi.govde));
+    assert.equal((await istekOku(i.id)).durum, 'hazirlandi', 'ikinci lot hazırlıkta');
+    const g2 = await lotGonder('depo', { ...yol, miktar: '3', ul: ul2.id });
+    assert.equal(g2.durum, 200, JSON.stringify(g2.govde));
+    assert.equal((await teslimAl('operator', g2.govde.teslim, '3')).durum, 200);
+    assert.equal((await istekOku(i.id)).durum, 'teslim', 'son lot çıkınca kapanır');
+    assert.deepEqual(await defterFarki(h), []);
+  });
+
+  test('D4: hazırlıktan son lot elle taşınınca da istek kapanır', async () => {
+    const { h, e, i } = await hazirlik('2');
+    const t = toplamaAyrintiCevabi.parse((await listeAc([i.id], { konumId: hazirlikKonumu })).govde);
+    assert.equal((await toplaVeBitir(t)).durum, 200);
+    const ul = (await lotlar()).find((x) => x.uretimEmriId === e)!;
+    const tasi = await istek<Hata>('depo', 'POST', '/stok/tasima', { malzemeId: h, kaynakKonumId: hazirlikKonumu, partiId: await lotParti(ul.id), hedefKonumId: ikinciHazirlik, miktar: '2', aciklama: null });
+    assert.equal(tasi.durum, 200, JSON.stringify(tasi.govde));
+    assert.equal((await istekOku(i.id)).durum, 'teslim');
+  });
+
+  test('D4 eşzamanlı: aynı lotu iki kişi aynı anda gönderir ya da aynı teslimi iki kez alır; biri yazar, öteki 409', async () => {
+    const { h, a, e, i } = await hazirlik('4');
+    const t = toplamaAyrintiCevabi.parse((await listeAc([i.id], { konumId: hazirlikKonumu })).govde);
+    assert.equal((await toplaVeBitir(t)).durum, 200);
+    const ul = (await lotlar()).find((x) => x.uretimEmriId === e)!;
+    const yol = { h, miktar: '4', kaynak: { konumId: hazirlikKonumu }, hedef: { istasyonId: a }, ul: ul.id };
+    // Lot satırı kilitliyken (öteki gönderen) gelen gönderim bekler; kilit bırakılınca yoldaki lotu görür ve 409 döner (T4).
+    let bekleyen: Promise<Cevap<Teslim>> | undefined;
+    const ts = await o().vt.tx(async (d) => {
+      await d.sorgu('SELECT 1 FROM stok_refakat_partisi WHERE id = $1 FOR UPDATE', [ul.id]);
+      bekleyen = lotGonder('depo', yol);
+      for (let n = 0; n < 200 && Number((await o().vt.tek<{ n: string }>('SELECT count(*)::text AS n FROM pg_locks WHERE NOT granted'))?.n) === 0; n += 1) {
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      const depocu: Kullanici = { id: kisiler.get('depo')!, ad: 'Deneme depo', islemler: ROL_ISLEMLERI.depo as Kullanici['islemler'] };
+      return (await teslimGonder(d, depocu, { malzemeId: h, miktar: '4', statuId: null, kaynak: yol.kaynak, hedef: yol.hedef, refakatPartisiId: ul.id, kaynakKimligi: randomUUID() })).teslim;
+    });
+    const kaybeden = await (bekleyen as Promise<Cevap<Teslim>>);
+    assert.equal(kaybeden.durum, 409, JSON.stringify(kaybeden.govde));
+    assert.equal(kaybeden.govde.mesaj, `Lot yolda (${ts.no}); önce alınsın ya da geri çekilsin.`);
+    assert.equal((await o().vt.tek<{ n: number }>(
+      "SELECT count(*)::int AS n FROM stok_teslim t JOIN stok_parti p ON p.id = t.parti_id WHERE p.refakat_partisi_id = $1", [ul.id]))!.n, 1, 'tek teslim');
+    const al = await Promise.all([teslimAl('operator', ts, '4'), teslimAl('operator', ts, '4')]);
+    assert.deepEqual(al.map((c) => c.durum).sort(), [200, 409], JSON.stringify(al.map((c) => c.govde)));
+    assert.equal(await bakiye(h, await istasyonKonumu(a), await lotParti(ul.id)), 4, 'bir kez taşındı');
+    assert.deepEqual(await defterFarki(h), []);
+  });
+
+  test('D4 eşzamanlı: aynı isteğin iki lotu aynı anda teslim alınır, istek kapanır (Test D4a, Risk)', async () => {
+    const h = await kart('hammadde');
+    await malKabul(h, '3');
+    await malKabul(h, '3');
+    const a = await istasyon();
+    const e = await emir(a);
+    const i = await istekAc(h, a, e, '6');
+    const t = toplamaAyrintiCevabi.parse((await listeAc([i.id], { konumId: hazirlikKonumu })).govde);
+    assert.equal((await toplaVeBitir(t)).durum, 200);
+    const [ul1, ul2] = (await lotlar()).filter((x) => x.uretimEmriId === e).sort((x, y) => x.id - y.id);
+    const yol = { h, miktar: '3', kaynak: { konumId: hazirlikKonumu }, hedef: { istasyonId: a } };
+    const g1 = await lotGonder('depo', { ...yol, ul: ul1!.id });
+    const g2 = await lotGonder('depo', { ...yol, ul: ul2!.id });
+    assert.deepEqual([g1.durum, g2.durum], [200, 200]);
+    // Birinci alma istek satırını tutarken ikinci alma bekler; bırakılınca birincinin taşımasını görür ve isteği kapatır.
+    let bekleyen: Promise<Cevap<Teslim>> | undefined;
+    await o().vt.tx(async (d) => {
+      const operator: Kullanici = { id: kisiler.get('operator')!, ad: 'Deneme operator', islemler: ROL_ISLEMLERI.operator as Kullanici['islemler'] };
+      await teslimAlServisi(d, operator, g1.govde.teslim.id, { surum: g1.govde.teslim.surum, alinan: '3' });
+      bekleyen = teslimAl('operator', g2.govde.teslim, '3');
+      for (let n = 0; n < 200 && Number((await o().vt.tek<{ n: string }>('SELECT count(*)::text AS n FROM pg_locks WHERE NOT granted'))?.n) === 0; n += 1) {
+        await new Promise((r) => setTimeout(r, 10));
+      }
+    });
+    const ikinci = await (bekleyen as Promise<Cevap<Teslim>>);
+    assert.equal(ikinci.durum, 200, JSON.stringify(ikinci.govde));
+    assert.equal((await istekOku(i.id)).durum, 'teslim', 'son lot çıkınca istek kapanır; ikisi de ötekini hazırlıkta saymaz');
+    assert.deepEqual(await defterFarki(h), []);
   });
 });

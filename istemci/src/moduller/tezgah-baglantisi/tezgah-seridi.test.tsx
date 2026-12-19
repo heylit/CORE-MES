@@ -15,7 +15,7 @@ const CALISAN: MakineSeridiCevabi = {
 
 type Ek = {
   makineKodu?: string | null; isEmriId?: number | null; iyiYaz?: (n: number) => boolean; iyiDus?: (n: number) => boolean; duzeltebilir?: boolean;
-  bekleyenAdet?: number; yerelAdet?: number | null; durusSorusu?: DurusSorusu;
+  bekleyenAdet?: number; yerelAdet?: number | null; durusSorusu?: DurusSorusu; emirsizBildir?: (e: unknown) => void;
 };
 function ac(cevap: MakineSeridiCevabi | (() => MakineSeridiCevabi), ek: Ek = {}) {
   const istekler: string[] = [];
@@ -29,7 +29,7 @@ function ac(cevap: MakineSeridiCevabi | (() => MakineSeridiCevabi), ek: Ek = {})
       {/* Kardeş öğe terminalin geri kalanını temsil eder: şerit çizimde hata atarsa ağaçla birlikte o da düşer. */}
       <p>ORN kardeş</p>
       <TezgahSeridi makineKodu={e.makineKodu === undefined ? 'ORN-M-1' : e.makineKodu} isEmriId={e.isEmriId ?? null} iyiYaz={e.iyiYaz}
-        iyiDus={e.iyiDus} duzeltebilir={e.duzeltebilir} durusSorusu={e.durusSorusu} bekleyenAdet={e.bekleyenAdet} yerelAdet={e.yerelAdet} />
+        iyiDus={e.iyiDus} duzeltebilir={e.duzeltebilir} durusSorusu={e.durusSorusu} bekleyenAdet={e.bekleyenAdet} yerelAdet={e.yerelAdet} emirsizBildir={e.emirsizBildir} />
     </QueryClientProvider>
   );
   const g = render(ciz(ek));
@@ -45,6 +45,19 @@ const serit = () => document.querySelector('section[aria-label="Tezgâh"]');
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('Üretim Terminali tezgâh şeridi (kart 4399)', () => {
+  it('4623 B4b: eşlenmemiş makinede de CORE\'da emri olmayan SmartES işi bildirilir; aynı iş yeniden okununca tekrar bildirilmez, şerit kalkınca null', async () => {
+    const bildir = vi.fn();
+    const emirsiz = { isEmriNo: 'ORN-IE-9', baslangic: '2026-12-19T07:42:00Z' };
+    const { cizildi, istemci, g } = ac(() => ({ ...CALISAN, esli: false, cihazAdi: null, smartesEmirsiz: { ...emirsiz } }), { emirsizBildir: bildir });
+    await cizildi();
+    expect(serit()).toBeNull();
+    await waitFor(() => expect(bildir).toHaveBeenLastCalledWith(emirsiz));
+    const sayi = bildir.mock.calls.length;
+    await act(async () => { await istemci.refetchQueries(); });
+    expect(bildir.mock.calls.length).toBe(sayi);
+    g.unmount();
+    expect(bildir).toHaveBeenLastCalledWith(null);
+  });
   it('eşlenmemiş makinede şerit yok; istek makine koduyla gider', async () => {
     const { istekler, cizildi } = ac({ ...CALISAN, esli: false, cihazAdi: null });
     await cizildi();
