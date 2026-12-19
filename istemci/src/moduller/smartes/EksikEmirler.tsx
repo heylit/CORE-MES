@@ -445,6 +445,7 @@ export function SmartesEksikTablosu({ ara: disAra, araYaz: disAraYaz }: { ara?: 
       {sorgu.isError
         ? <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'SmartES satırları alınamadı')} yenile={() => { void sorgu.refetch(); }} />
         : (
+          <div className="tc-se-liste">
           <Tablo
             etiket="SmartES’ten gelen, CORE’a alınamayan iş emirleri" kip="kayit" sutunlar={sutunlar} satirlar={gorunen}
             satirAnahtari={(x) => x.grup} mesgul={sorgu.isPending || sorgu.isPlaceholderData || (sutunSuzuluyor && cokSayfa && butunSorgu.isFetching)}
@@ -470,6 +471,7 @@ export function SmartesEksikTablosu({ ara: disAra, araYaz: disAraYaz }: { ara?: 
               ? { sayfalama: { sayfa, sayfaBoyu: SAYFA_BOYU, toplam: izgara.satirlar.length, degistir: sayfaYaz } }
               : veri !== undefined && cokSayfa ? { sayfalama: { sayfa: veri.sayfa, sayfaBoyu: veri.sayfaBoyu, toplam: veri.toplam, degistir: sayfaYaz } } : {})}
           />
+          </div>
         )}
       <Pencere acik={g !== null} kapat={() => { seciliYaz(null); }} baslik={g === null ? 'SmartES' : `SmartES · ${g.grup}`} tur="yan" genis>
         {g !== null && <GrupAyrintisi key={g.grup} g={g} yetkiler={yetkiler} kapat={() => { seciliYaz(null); }} />}

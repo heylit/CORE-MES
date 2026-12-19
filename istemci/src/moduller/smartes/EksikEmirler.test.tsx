@@ -264,6 +264,9 @@ describe("SmartES'te eksik (4556)", () => {
     expect(within(pencere).queryByRole('button', { name: /CORE’a al/ })).toBeNull();
     expect(within(pencere).queryByRole('button', { name: 'Yok say' })).toBeNull();
     expect(within(pencere).queryByRole('combobox', { name: 'Emrin projesi' })).toBeNull();
+    // Kartlı ama rotasız görünen alınmış grupta da kart seçimi ve rota bağlantısı yok (emir zaten açık).
+    expect(within(pencere).queryByRole('link', { name: 'Rotayı aç' })).toBeNull();
+    expect(within(pencere).queryByText('Yalnız bu alım için kart')).toBeNull();
   });
 
   it('stok kodu ve stok adı ayrı sütunda, takip no ayrı bilgi sütununda', async () => {
