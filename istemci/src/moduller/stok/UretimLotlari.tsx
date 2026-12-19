@@ -1,0 +1,44 @@
+import { useQuery } from '@tanstack/react-query';
+import type { UretimLotlariCevabi, UretimLotuSatiri } from '#paylasilan/sozlesme/stok.ts';
+import { DurumKutusu, Kart, Rozet, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { api } from '../../ortak/veri/api.ts';
+import { anahtarlar } from './anahtarlar.ts';
+import { SayfaBasi } from './ortak.tsx';
+import './stok.css';
+import './uretim-lotu.css';
+
+// 4620 D1: Stok Merkezi > Üretim lotları. İskelet: lotun doğarken donan künyesi; operasyon, kalite, yer ve atlanan adımlar (D7),
+// birleştirme ve bölme (D5-D6) sonraki dilimlerde. Lot hazırlıkta doğar (madde 11); ayar kapalıyken var olan lotlar yine listelenir.
+const YOK = '—';
+const SUTUNLAR: readonly Sutun<UretimLotuSatiri>[] = [
+  { anahtar: 'lot', baslik: 'Üretim lotu', mono: true, sabit: 'sol', kirilmaz: true, hucre: (l) => l.lotNo },
+  { anahtar: 'malzeme', baslik: 'Malzeme', kirilmaz: true, kartta: true, hucre: (l) => l.malzemeAd ?? YOK },
+  { anahtar: 'emir', baslik: 'Üretim emri', mono: true, kartta: true, hucre: (l) => l.emirNo ?? YOK },
+  { anahtar: 'rev', baslik: 'MM rev', mono: true, hucre: (l) => l.mamulRevizyonu ?? YOK },
+  { anahtar: 'kaynak', baslik: 'Malzeme lotu', mono: true, hucre: (l) => l.kaynakLotNo ?? YOK },
+  { anahtar: 'adet', baslik: 'Adet', hizala: 'sag', mono: true, kartta: true, hucre: (l) => (l.adet === null ? YOK : l.adet) },
+  { anahtar: 'durum', baslik: 'Durum', kartta: true, kartRozet: true, hucre: (l) => (l.durum === 'iptal' ? <Rozet ton="pasif">İptal</Rozet> : <Rozet ton="tamam">Açık</Rozet>) },
+];
+
+export function UretimLotlari() {
+  const q = useQuery({ queryKey: anahtarlar.liste('uretim-lotlari', {}), queryFn: () => api.get<UretimLotlariCevabi>('/stok/uretim-lotlari') });
+  const v = q.data;
+  return (
+    <section className="tc-stok tc-ulot">
+      <SayfaBasi baslik="Üretim lotları" alt="Hazırlıkta doğan lotlar: refakat kartı lot sürdükçe aynı kalır; bölünen ve birleşen lot yeni kart alır." />
+      {v !== undefined && !v.akisAcik && (
+        <p className="tc-stok-bilgi" role="status">Üretim lotu akışı kapalı: depo hazırlığı bugünkü gibi çalışır. Açmak için Sistem Ayarları &gt; Modül ayarları &gt; Stok.</p>
+      )}
+      <Kart baslik="Üretim lotları" simge="layers">
+        {v === undefined
+          ? <DurumKutusu durum={q.isError ? 'hata' : 'yukleniyor'} hata={q.error} yenile={() => void q.refetch()} />
+          : (
+            <>
+              <Tablo etiket="Üretim lotları" kip="kayit" sutunlar={SUTUNLAR} satirlar={v.lotlar} satirAnahtari={(l) => l.id} bosMesaj="Henüz üretim lotu yok" />
+              {v.sinirda && <p className="tc-stok-not">En yeni lotlar gösteriliyor.</p>}
+            </>
+          )}
+      </Kart>
+    </section>
+  );
+}
