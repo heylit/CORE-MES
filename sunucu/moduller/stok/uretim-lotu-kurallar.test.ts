@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { kalipHatasi, numaraDonemi, numaraKur } from '#paylasilan/numara.ts';
 import { STOK_AYARLARI } from '#paylasilan/ayarlar/stok.ts';
-import { BOS_SAYACLAR, LOT_HARF_SIRASI_EN_COK, harfEki, lotDagilimi, lotNoEkli, lotTamamiEngeli, sonrakiEk, uretimLotuTeslimEngeli } from './uretim-lotu-kurallar.ts';
+import { BOS_SAYACLAR, LOT_HARF_SIRASI_EN_COK, harfEki, lotDagilimi, lotNoEkli, lotTamamiEngeli, sonrakiEk, uretimLotuSecenekleri, uretimLotuTeslimEngeli } from './uretim-lotu-kurallar.ts';
 
 test('4620 harf eki: I, O, K, H, W atlanir; 21 harften sonra AA, AB', () => {
   const tek = Array.from({ length: 21 }, (_, i) => harfEki(i + 1));
@@ -109,4 +109,26 @@ test('4620 D4 lotun tamamı: tek satırda bütünü geçer; kısmi, başka durum
     'Lotun tamamı gönderilir (4). Lotun bir kısmı bu yerde başka durumda (statü ya da kalite). Kısmi teslim lot bölünerek yapılır.');
   assert.equal(lotTamamiEngeli([{ ...satir, miktar: 3000n }, { ...satir, konumId: 2, miktar: 1000n }], { ...g, miktar: 4000n }),
     'Lotun tamamı gönderilir (4). Lotun bir kısmı başka yerde. Kısmi teslim lot bölünerek yapılır.', 'toplam tutsa da satır tutmuyor');
+});
+
+test('4620 D4b Okut seçenekleri: yolda, depoda, istasyonda, stoksuz ve kapalı kart; önerilen ana eylemdir', () => {
+  const temel = { kartAcik: true, gelen: null, yoldaki: null, yerVar: true, stoklu: true, istasyonda: false, baslamis: false, siradaki: 'ORN Freze', anaEylem: 'teslim-et' as const };
+  const depoda = uretimLotuSecenekleri(temel);
+  assert.deepEqual(depoda, {
+    isEmri: { acik: false, metin: 'Lot bir istasyonunda değil; önce istasyona teslim edilir.' }, teslimEt: { acik: true, metin: 'Sıradaki: ORN Freze' },
+    teslimAl: { acik: false, metin: 'Bu yere yolda değil.' }, onerilen: 'teslim-et',
+  });
+  const bana = uretimLotuSecenekleri({ ...temel, yerVar: false, gelen: { hedef: 'ORN Freze', miktar: '4' }, yoldaki: { hedef: 'ORN Freze' }, anaEylem: 'teslim-al' });
+  assert.deepEqual([bana.teslimAl, bana.teslimEt.acik, bana.isEmri.metin, bana.onerilen], [{ acik: true, metin: 'ORN Freze için yolda · 4' }, false, 'Lot yolda; önce teslim al.', 'teslim-al']);
+  const baskasina = uretimLotuSecenekleri({ ...temel, yerVar: false, yoldaki: { hedef: 'ORN Torna' } });
+  assert.deepEqual([baskasina.teslimAl, baskasina.teslimEt.metin], [{ acik: false, metin: 'Lot ORN Torna için yolda.' }, 'Lot yolda; önce teslim alınsın.']);
+  const istasyonda = uretimLotuSecenekleri({ ...temel, istasyonda: true, baslamis: true, anaEylem: 'ise-git' });
+  assert.deepEqual([istasyonda.isEmri, istasyonda.teslimEt.acik, istasyonda.onerilen], [{ acik: true, metin: 'İşe geç' }, true, 'is-emri']);
+  assert.equal(uretimLotuSecenekleri({ ...temel, istasyonda: true, anaEylem: 'isi-ac' }).isEmri.metin, 'İşi aç');
+  const stoksuz = uretimLotuSecenekleri({ ...temel, yerVar: false, stoklu: false });
+  assert.deepEqual([stoksuz.teslimEt.metin, stoksuz.isEmri.metin], ['Lotun stoğu yok.', 'Lotun stoğu yok.']);
+  assert.equal(uretimLotuSecenekleri({ ...temel, stoklu: true, yerVar: false }).teslimEt.metin, 'Lot senin yerinde değil.');
+  assert.equal(uretimLotuSecenekleri({ ...temel, siradaki: null }).teslimEt.metin, 'Nereye: istasyon ya da yer okut.');
+  const kapali = uretimLotuSecenekleri({ ...temel, kartAcik: false });
+  assert.deepEqual([kapali.isEmri.acik, kapali.teslimEt.metin], [false, 'Kart kapalı.']);
 });

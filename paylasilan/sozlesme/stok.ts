@@ -1686,6 +1686,7 @@ export type YerdekiStokCevabi = z.output<typeof yerdekiStokCevabi>;
 export const okutYeri = z.object({ konumId: z.number().int(), kod: z.string(), ad: z.string().nullable(), tur: z.enum(KONUM_TURLERI), istasyonId: z.number().int().nullable() });
 // Başkasının sepetindeki miktar (1338 a, 1342 a): yalnız bilgi; stok ayrılmaz, bırakırken sunucu serbest miktarı yeniden denetler.
 const baskaSepetler = z.array(z.object({ konumId: z.number().int(), malzemeId: z.number().int(), partiId: z.number().int().nullable(), kisiAd: z.string().nullable(), miktar: ondalikMetinSemasi })).optional();
+const lotSecenegi = z.object({ acik: z.boolean(), metin: z.string() });
 export const okutCozCevabi = z.discriminatedUnion('tur', [
   z.object({ tur: z.literal('yer'), yer: okutYeri, satirlar: yerdekiStokCevabi.shape.satirlar.nullable(), stok: kodCozCevabi.optional(), baskaSepetler }),
   z.object({
@@ -1704,6 +1705,8 @@ export const okutCozCevabi = z.discriminatedUnion('tur', [
     // Tek kart (614 1a): refakat kartında okutmanın ana eylemi; gelen teslim varsa al, malzeme okutanın istasyonundaysa işi aç
     // (o istasyonda adım başlamışsa işe git, 3744), yoksa teslim et.
     anaEylem: z.enum(['teslim-al', 'isi-ac', 'ise-git', 'teslim-et']).optional(),
+    // 4620 D4b: üretim lotu kartında üç seçenek (iş emri, teslim et, teslim al); uymayan kapalı, metni nedenidir. Eski kartta yok.
+    lotSecenekleri: z.object({ isEmri: lotSecenegi, teslimEt: lotSecenegi, teslimAl: lotSecenegi, onerilen: z.enum(['is-emri', 'teslim-et', 'teslim-al']) }).optional(),
     // Stok okuması olana tam çözüm aynı cevapla gelir (tek istek); okuması olmayanda yoktur.
     stok: kodCozCevabi.optional(),
     baskaSepetler,

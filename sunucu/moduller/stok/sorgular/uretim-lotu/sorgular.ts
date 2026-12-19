@@ -65,8 +65,8 @@ export const uretimLotuHmPartisi = async (db: Db, refakatId: number, malzemeId: 
 export const uretimLotuNoyla = async (db: Db, lotNo: string): Promise<number | null> =>
   (await db.tek<{ id: number }>('SELECT id FROM stok_refakat_partisi WHERE upper(lot_no) = upper($1)', [lotNo]))?.id ?? null;
 // D4 (T4): lotun yoldaki teslimi (lotun herhangi bir partisinden); lot yoldayken ikinci teslim açılmaz.
-export const uretimLotuYoldakiTeslimi = (db: Db, refakatId: number): Promise<{ id: number; no: string } | null> =>
-  db.tek(`SELECT t.id::int, t.no FROM stok_teslim t JOIN stok_parti p ON p.id = t.parti_id
+export const uretimLotuYoldakiTeslimi = (db: Db, refakatId: number): Promise<{ id: number; no: string; hedefKonumId: number } | null> =>
+  db.tek(`SELECT t.id::int, t.no, t.hedef_konum_id::int AS "hedefKonumId" FROM stok_teslim t JOIN stok_parti p ON p.id = t.parti_id
            WHERE p.refakat_partisi_id = $1 AND t.durum = 'yolda' ORDER BY t.id LIMIT 1`, [refakatId]);
 // D4: partinin üretim lotu ve doğduğu hazırlık listesi (numarasız kartın partisinde ya da lotsuz partide null).
 export const partininUretimLotu = (db: Db, partiId: number): Promise<{ id: number; uretimEmriId: number; malzemeId: number; toplamaId: number | null } | null> =>

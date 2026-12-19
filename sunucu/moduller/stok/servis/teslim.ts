@@ -32,6 +32,8 @@ import {
   istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu, refakatEtiketi, refakatTeslimEngeli, refakatAnaEylemi, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, AYRILMIS_KONUM_TURLERI,
 } from '../kurallar.ts';
 import type { IstekGecisi } from '../kurallar.ts';
+import { uretimLotuSecenekleri } from '../uretim-lotu-kurallar.ts';
+import { lotTeslimPartisi } from './uretim-lotu.ts';
 import * as sorgular from '../sorgular.ts';
 import { hareketinAkisTeslimi } from '../sorgular/uretim-akisi/sorgular.ts';
 import * as malzemeFisi from '../malzeme-fisi.ts';
@@ -76,8 +78,9 @@ export async function sepet(db: Db, kisiId: number): Promise<SepetCevabi> {
   return { satirlar: cevap };
 }
 // Sepet hedefi önerisi (Soru 133): kartın emrine açık istek varsa isteyen istasyon, yoksa rotada kaynaktan sonraki istasyon; ikisi de yoksa elle seçilir.
-async function sepetHedefOnerisi(db: Db, malzemeId: number, kaynakKonumId: number | null, r: RefakatPartisiHam): Promise<number | null> {
-  const istek = (await sorgular.emrinAcikIstekleri(db, r.uretimEmriId)).find((i) => i.malzemeId === malzemeId && i.istasyonId !== null);
+// kilit false: okuma ucundan (Okut, 4620 D4b) yalnız öneri okunur.
+async function sepetHedefOnerisi(db: Db, malzemeId: number, kaynakKonumId: number | null, r: RefakatPartisiHam, kilit = true): Promise<number | null> {
+  const istek = (await sorgular.emrinAcikIstekleri(db, r.uretimEmriId, kilit)).find((i) => i.malzemeId === malzemeId && i.istasyonId !== null);
   if (istek?.istasyonId != null) return istek.istasyonId;
   const e = await adimliEmirAyrintisi(db, r.uretimEmriId).catch((h: unknown) => { if (h instanceof UygulamaHatasi) return null; throw h; });
   if (!e) return null;
@@ -101,8 +104,12 @@ export async function sepeteEkle(db: Db, kisiId: number, g: SepetEkleKomutu): Pr
     const r = await sorgular.etkinRefakatPartisiBul(db, g.refakatPartisiId);
     if (!r) throw dogrulama('Refakat kartı bulunamadı.', 'refakatPartisiId');
     if (g.kaynakKonumId === undefined) throw dogrulama('Kartla sepete ekleme kartın bir satırından yapılır.', 'kaynakKonumId');
-    const engel = refakatTeslimEngeli(r, { malzemeId: g.malzemeId, partiId, uretimEmriId: undefined });
-    if (engel) throw dogrulama(engel, 'refakatPartisiId');
+    // 4620 D4b: üretim lotunun kartında parti lotun kendi partisidir (kaynak LT değil); yoldaki ya da stoksuz lot sepete girmez.
+    if (r.uretimLotNo !== null) await lotTeslimPartisi(db, r.id, { malzemeId: g.malzemeId, partiId, uretimEmriId: undefined });
+    else {
+      const engel = refakatTeslimEngeli(r, { malzemeId: g.malzemeId, partiId, uretimEmriId: undefined });
+      if (engel) throw dogrulama(engel, 'refakatPartisiId');
+    }
     refakatPartisiId = r.id;
     kartEmriId = r.uretimEmriId;
     const oneri = g.hedef ? null : await sepetHedefOnerisi(db, g.malzemeId, g.kaynakKonumId, r);
@@ -916,7 +923,24 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
         // 3744: kartın emrinde başlamış (çalışan) adımın istasyonu; orada iş yeniden açılmaz, işe gidilir.
         const baslamisIstasyonlar = new Set((await emirAdimlari(db, [r.uretimEmriId])).filter((a) => a.durum === 'calisiyor' && a.istasyonId !== null).map((a) => a.istasyonId!));
         const anaEylem = refakatAnaEylemi({ gelenSayisi: gelenler.length, kartAcik: refakat.durum === 'acik', satirIstasyonlari: kartSatirlari.map((x) => x.istasyonId), kapsamdakiIstasyonlar: istasyonlar, baslamisIstasyonlar });
-        bulunan = { ...m, ...(lotId === null ? { parti: null, digerIstasyonlar: [] } : {}), refakat, gelenler: await teslimleriAdlandir(db, gelenler), kartSatirlari, anaEylem };
+        // 4620 D4b: numaralı lotta üç seçenek; eski kartta bugünkü tek ana eylem.
+        let lotSecenekleri: ReturnType<typeof uretimLotuSecenekleri> | undefined;
+        if (r.uretimLotNo !== null) {
+          const yoldaki = await sorgular.uretimLotuYoldakiTeslimi(db, r.id);
+          const gelen = gelenler[0];
+          const adlar = await yerOku([...(yoldaki ? [yoldaki.hedefKonumId] : []), ...(gelen ? [gelen.hedefKonumId] : [])]);
+          const buradakiler = kartSatirlari.flatMap((x) => (x.istasyonId !== null && istasyonlar.has(x.istasyonId) ? [x.istasyonId] : []));
+          const oneri = m.yerler.length === 0 || yoldaki !== null ? null : await sepetHedefOnerisi(db, r.malzemeId, m.yerler[0]!.konumId, r, false);
+          lotSecenekleri = uretimLotuSecenekleri({
+            kartAcik: refakat.durum === 'acik', anaEylem,
+            gelen: gelen === undefined ? null : { hedef: adlar.get(gelen.hedefKonumId)?.ad ?? null, miktar: bindenMetin(binde(gelen.miktar)) },
+            yoldaki: yoldaki === null ? null : { hedef: adlar.get(yoldaki.hedefKonumId)?.ad ?? null },
+            yerVar: m.yerler.length > 0, stoklu: lotId !== null && (await sorgular.lotBakiyeleri(db, lotId)).some((b) => binde(b.miktar) > 0n),
+            istasyonda: buradakiler.length > 0, baslamis: buradakiler.some((i) => baslamisIstasyonlar.has(i)),
+            siradaki: oneri === null ? null : (await istasyonGetir(db, oneri))?.ad ?? null,
+          });
+        }
+        bulunan = { ...m, ...(lotId === null ? { parti: null, digerIstasyonlar: [] } : {}), refakat, gelenler: await teslimleriAdlandir(db, gelenler), kartSatirlari, anaEylem, ...(lotSecenekleri ? { lotSecenekleri } : {}) };
       }
     } else if (t.tur === 'raf') {
       const raf = await sorgular.rafKoduyla(db, t.deger);

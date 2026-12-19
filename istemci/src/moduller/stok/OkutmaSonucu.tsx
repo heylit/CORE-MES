@@ -17,6 +17,7 @@ import { TeslimSatiri } from './TeslimSatiri.tsx';
 import { KartEmirOzeti, useEmirParcaAdi } from '../uretim-emirleri/disari.ts';
 import { KartMalzemeAkisi, useKartDurumu } from './KartMalzemeAkisi.tsx';
 import { TeslimOkutmaSonucu } from './TeslimOkutma.tsx';
+import { LotSecenekleri } from './LotSecenekleri.tsx';
 
 // 4348 A4: refakat kartının başlığı kâğıttaki gibi parçadır (hammadde değil); altında kartın etiketi ve adedi, hammadde ve lot.
 // Emir okunamazsa ve iptal kartta (emir istenmez, 3155) başlık kartın etiketidir.
@@ -166,8 +167,10 @@ function KartlaGelenler({ gelenler, refakat }: { gelenler: Teslim[]; refakat: Re
 // `salt` (1912, Bilgi modu): yalnız ne, nerede, ne kadar; iş düğmesi ve teslim alma yok.
 // 3085: `ust` okutmadan sonraki akıştır (adım şeridi, "Sepete eklendi", ana eylem); başlığın hemen altına girer ve öteki işler
 // "Diğer işlemler" altına iner. `sepette`: okutulan zaten taşıma sepetinde; "Depo sepetine ekle" gösterilmez (B2).
-export function OkutmaSonucu({ okunan, sec, kapat, salt = false, ust = null, sepette = false }: {
+export function OkutmaSonucu({ okunan, sec, kapat, salt = false, ust = null, sepette = false, teslimEt = null }: {
   okunan: Okunan; sec: (e: SonucEylemi) => void; kapat: () => void; salt?: boolean; ust?: ReactNode; sepette?: boolean;
+  // 4620 D4b: lot kartının Teslim et seçeneği Okut akışını "nereye" adımına alır (Okut alanı verir; yoksa seçenek kapalı).
+  teslimEt?: (() => void) | null;
 }) {
   const c = okunan.cevap;
   // Tam stok çözümü okutma cevabıyla gelir (tek istek); okuyucu onu Mal kabul ve Sevk bölümlerinin önbelleğine de yazar.
@@ -190,6 +193,8 @@ export function OkutmaSonucu({ okunan, sec, kapat, salt = false, ust = null, sep
   const baslik = malzeme ? malzeme.malzeme.ad ?? malzeme.malzeme.kod ?? `Malzeme #${malzeme.malzeme.id}` : c.tur === 'yer' ? c.yer.ad ?? c.yer.kod : '';
   // Tek kart (614 1a): refakat kartında ana eylem tek düğmedir; öteki işler ve kartın satırları "Başka işlem" altında kalır.
   const anaEylem = refakat ? malzeme?.anaEylem ?? null : null;
+  // 4620 D4b: üretim lotunda üç seçenek tek ana eylemin ve kartla gelenler listesinin yerini alır.
+  const lotSecenekleri = refakat && refakat.durum !== 'iptal' ? malzeme?.lotSecenekleri ?? null : null;
   const tekKart = anaEylem !== null || ust !== null;
   // Lot etiketi tektir ve "kabulde" basılmaz; rafa kalkınca yanlış kalırdı (897 b). Kabul alanındaki miktar okutunca görünür.
   const parti = malzeme?.parti ?? null;
@@ -212,8 +217,9 @@ export function OkutmaSonucu({ okunan, sec, kapat, salt = false, ust = null, sep
         )}
         {refakat && refakat.durum !== 'iptal' && (
           <KartMalzemeAkisi r={refakat} satirlar={kart.satirlar} salt={salt} gelenVar={kart.gelenler.length > 0}
-            gelenEylemi={<KartlaGelenler key={okunan.kod} gelenler={kart.gelenler} refakat={refakat} />} bekleyenEylemi={<KartRotasi r={refakat} />} />
+            gelenEylemi={lotSecenekleri ? null : <KartlaGelenler key={okunan.kod} gelenler={kart.gelenler} refakat={refakat} />} bekleyenEylemi={<KartRotasi r={refakat} />} />
         )}
+        {!salt && refakat && lotSecenekleri && <LotSecenekleri s={lotSecenekleri} r={refakat} gelen={malzeme?.gelenler?.[0] ?? null} teslimEt={teslimEt} />}
         {refakat && refakat.durum !== 'iptal' && <KartEmirOzeti uretimEmriId={refakat.uretimEmriId} etiket={refakat.etiket} adetli />}
         {!salt && ust}
         {kabulde.length > 0 && (
@@ -223,7 +229,7 @@ export function OkutmaSonucu({ okunan, sec, kapat, salt = false, ust = null, sep
         )}
         {refakat && <p className="tc-stok-not">{refakatLotSatiri(refakat)} · {refakatMalzemeSatiri(refakat)}{refakat.durum === 'iptal' ? ' · kart iptal' : ''}</p>}
         {!salt && (!refakat || refakat.durum === 'iptal') && malzeme?.gelenler && malzeme.gelenler.length > 0 && <KartlaGelenler key={okunan.kod} gelenler={malzeme.gelenler} refakat={refakat} />}
-        {!salt && refakat && (anaEylem === 'isi-ac' || anaEylem === 'ise-git') && <div className="tc-stok-eylem"><IsEmriniAc r={refakat} basladi={anaEylem === 'ise-git'} /></div>}
+        {!salt && refakat && !lotSecenekleri && (anaEylem === 'isi-ac' || anaEylem === 'ise-git') && <div className="tc-stok-eylem"><IsEmriniAc r={refakat} basladi={anaEylem === 'ise-git'} /></div>}
         {refakat && malzeme?.kartSatirlari && (!tekKart || baskaAcik) && <KartSatirlari r={refakat} satirlar={malzeme.kartSatirlari} />}
         {stokCevabi ? <StokAyrintisi c={stokCevabi} /> : malzeme && malzeme.yerler.length > 0 && (
           <ul className="tc-stok-satirlar" aria-label="Alabileceğin yerler">
@@ -237,7 +243,7 @@ export function OkutmaSonucu({ okunan, sec, kapat, salt = false, ust = null, sep
         )}
         {!salt && tekKart && <div className="tc-stok-eylem"><Dugme tur="ikincil" simge="list" aria-expanded={baskaAcik} onClick={() => setBaskaAcik((a) => !a)}>{ust !== null ? 'Diğer işlemler' : 'Başka işlem'}</Dugme></div>}
         {!salt && (!tekKart || baskaAcik) && <div className="tc-stok-eylem">
-          {refakat && anaEylem !== 'isi-ac' && anaEylem !== 'ise-git' && <IsEmriniAc r={refakat} />}
+          {refakat && !lotSecenekleri && anaEylem !== 'isi-ac' && anaEylem !== 'ise-git' && <IsEmriniAc r={refakat} />}
           {malzeme && giris && <Dugme {...(ust === null ? { tur: 'birincil' as const } : {})} simge="download" onClick={() => sec('kabul')}>Mal kabul</Dugme>}
           {malzeme && sevkeder && <Dugme simge="truck" onClick={() => sec('sevk')}>Sevk</Dugme>}
           {(digerleri.length > 0 || uzakIstasyon) && <Dugme simge="scan" onClick={() => sec('okutarak-al')}>Okutarak al</Dugme>}
