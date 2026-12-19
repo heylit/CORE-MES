@@ -1,4 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
+import type { TabloSatiri } from './soap.ts';
 import type { Dilim } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type {
@@ -1132,6 +1133,13 @@ export async function aktarimAcilisiYaz(db: Db, acik: boolean, zaman: Date): Pro
   return r?.acilis ?? null;
 }
 
+// Okuma uçları (salt okunur işlem) için: açılış yazılmaz; anahtar açık ama açılış henüz yazılmamışsa null.
+export async function aktarimAcilisiOku(db: Db, acik: boolean): Promise<Date | null> {
+  if (!acik) return null;
+  const r = await db.tek<{ acilis: Date | null }>('SELECT acilis FROM smartes_sayim_aktarimi');
+  return r?.acilis ?? null;
+}
+
 // 4619: adıma bağlı bütün ayna satırları alınmış ve tabanı senkron açılışındaki değerle yazılmışsa true. Tabanı yazılmamış adım (ör. başlamış
 // adıma elle bağ) bağdan önce CORE'da sayılmıştır: orada bugünkü sınır kalır.
 export async function adimTabaniAcilistaMi(db: Db, isEmriId: number): Promise<boolean> {
@@ -1438,6 +1446,18 @@ export function yazilmamisAcikSatirlar(db: Db, enEski: Date): Promise<{ isEmriNo
        FROM smartes_is_emri_durumu d
       WHERE d.is_emri_no IS NOT NULL AND d.bitis IS NULL AND d.bitti IS NOT TRUE AND d.son_okuma >= $1
         AND NOT EXISTS (SELECT 1 FROM smartes_hareket h WHERE h.smartes_id = d.smartes_id AND h.durum = 'yazildi')
+      ORDER BY d.smartes_id`,
+    [enEski],
+  );
+}
+
+// 4623 B3: SmartES'te bitmemiş satırlar (terminal şeridi); kişi eşlemesi bekleyen hareketi varsa işaretli. Pencere: son okuma enEski'den yeni.
+export function acikSatirlar(db: Db, enEski: Date): Promise<{ smartesId: number; ham: TabloSatiri; sonOkuma: Date; kisiBekliyor: boolean }[]> {
+  return db.sorgu(
+    `SELECT d.smartes_id::float8 AS "smartesId", d.ham, d.son_okuma AS "sonOkuma",
+            EXISTS (SELECT 1 FROM smartes_hareket h WHERE h.smartes_id = d.smartes_id AND h.durum = 'kisi-bekliyor') AS "kisiBekliyor"
+       FROM smartes_is_emri_durumu d
+      WHERE d.is_emri_no IS NOT NULL AND d.bitis IS NULL AND d.bitti IS NOT TRUE AND d.son_okuma >= $1
       ORDER BY d.smartes_id`,
     [enEski],
   );
