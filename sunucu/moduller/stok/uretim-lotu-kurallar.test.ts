@@ -135,7 +135,7 @@ test('4620 D4b Okut seçenekleri: yolda, depoda, istasyonda, stoksuz ve kapalı 
     teslimAl: { acik: false, metin: 'Bu yere yolda değil.' }, onerilen: 'teslim-et',
   });
   const bana = uretimLotuSecenekleri({ ...temel, yerVar: false, gelen: { hedef: 'ORN Freze', miktar: '4' }, yoldaki: { hedef: 'ORN Freze' }, anaEylem: 'teslim-al' });
-  assert.deepEqual([bana.teslimAl, bana.teslimEt.acik, bana.isEmri.metin, bana.onerilen], [{ acik: true, metin: 'ORN Freze için yolda · 4' }, false, 'Lot yolda; önce teslim al.', 'teslim-al']);
+  assert.deepEqual([bana.teslimAl, bana.teslimEt.acik, bana.isEmri.metin, bana.onerilen], [{ acik: true, metin: 'ORN Freze için yolda · 4' }, false, 'Lot yolda; önce teslim alınsın.', 'teslim-al']);
   const baskasina = uretimLotuSecenekleri({ ...temel, yerVar: false, yoldaki: { hedef: 'ORN Torna' } });
   assert.deepEqual([baskasina.teslimAl, baskasina.teslimEt.metin], [{ acik: false, metin: 'Lot ORN Torna için yolda.' }, 'Lot yolda; önce teslim alınsın.']);
   const istasyonda = uretimLotuSecenekleri({ ...temel, istasyonda: true, baslamis: true, anaEylem: 'ise-git' });
