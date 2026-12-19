@@ -15,7 +15,7 @@ import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { BaglantiDurumu } from './BaglantiDurumu.tsx';
 import { Eslemeler } from './Eslemeler.tsx';
 import { Hesaplar } from './Hesaplar.tsx';
-import { FireHareketleri, Giden, UretimSayilari } from './Listeler.tsx';
+import { BAGLANAMAMA, BAGLANAMAYAN_NOTU, BAGLANMADI, FireHareketleri, Giden, UretimSayilari, baglanamayanBasligi } from './Listeler.tsx';
 import { SmartesAyarlari, ayarEkranlari } from './ayar-ekranlari.tsx';
 
 const YONETICI: Kullanici = { id: 1, ad: 'Deneme Yönetici', islemler: ['sayfa.smartes', 'smartes.esleme-yaz', 'ayarlar.yaz'] };
@@ -379,6 +379,31 @@ describe('SmartES listeleri', () => {
     // Onaya girmemiş satır "Aktarılmaz", girmiş satır onay durumuyla görünür.
     expect(within(screen.getByText('E-1-10').closest('tr')!).getByText('Aktarılmaz')).toBeTruthy();
     expect(within(screen.getByText('E-2-10').closest('tr')!).getByText('Onay bekliyor')).toBeTruthy();
+  });
+
+  it('4622 D2: adıma bağlanamayan satır rozet ve nedenle; üstte bütün listedeki sayı; sayı sıfırsa bant yok', async () => {
+    const satir = (id: number, no: string, baglanamadi: IsEmriDurumlariCevabi['satirlar'][number]['baglanamadi']) => ({
+      smartesId: id, isEmriNo: no, erpId: null, istasyonKodu: null, operasyonKodu: 'ORN30', makineKodu: 'ORN-M-1', stokNo: null,
+      saglam: 5, red: null, makineSaglam: null, makineRed: null, baslangic: null, bitis: null, sonOkuma: '2026-01-05T08:00:00.000Z', onay: null, baglanamadi,
+    });
+    sunucuKur(IZLEYICI, (yol) => (yol.startsWith('/smartes/is-emri-durumlari')
+      ? json(200, { toplam: 3, sayfa: 1, sayfaBoyu: 50, baglanamayan: 7, satirlar: [satir(1, 'ORN-E-1', 'kod-yok'), satir(2, 'ORN-E-2', 'kod-tutmuyor'), satir(3, 'ORN-E-3', null)] } satisfies IsEmriDurumlariCevabi)
+      : null));
+    ac(<UretimSayilari />);
+    expect(await screen.findByText(baglanamayanBasligi(7))).toBeTruthy();
+    expect(screen.getByText(BAGLANAMAYAN_NOTU)).toBeTruthy();
+    const e1 = within(screen.getByText('ORN-E-1').closest('tr')!);
+    expect(e1.getByText(BAGLANMADI)).toBeTruthy();
+    expect(e1.getByText(BAGLANAMAMA['kod-yok'])).toBeTruthy();
+    expect(within(screen.getByText('ORN-E-2').closest('tr')!).getByText(BAGLANAMAMA['kod-tutmuyor'])).toBeTruthy();
+    expect(within(screen.getByText('ORN-E-3').closest('tr')!).getByText('Aktarılmaz')).toBeTruthy();
+  });
+
+  it('4622 D2: bağlanamayan yoksa bant çizilmez', async () => {
+    sunucuKur(IZLEYICI, (yol) => (yol.startsWith('/smartes/is-emri-durumlari') ? json(200, { toplam: 0, sayfa: 1, sayfaBoyu: 50, baglanamayan: 0, satirlar: [] } satisfies IsEmriDurumlariCevabi) : null));
+    ac(<UretimSayilari />);
+    expect(await screen.findByText('Henüz okunan kayıt yok.')).toBeTruthy();
+    expect(screen.queryByText(/okuma adıma bağlanmadı/)).toBeNull();
   });
 
   it('3658: giden emirler üretim emri başına gruplu gelir; sorunlu emir açık, öteki kapalı; durmuş adımda yeniden gönder, gönderilen alanlar penceresi', async () => {

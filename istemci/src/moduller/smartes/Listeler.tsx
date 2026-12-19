@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type {
   AlarmlarCevabi, AmbarHareketleriCevabi, DuruslarCevabi, FireHareketleriCevabi, HamKayitCevabi,
   IsEmriDurumlariCevabi, KaliteOlcumleriCevabi,
 } from '#paylasilan/sozlesme/smartes.ts';
-import { Dugme, DurumKutusu, Kart, Pencere, Rozet, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Bant, Dugme, DurumKutusu, Kart, Pencere, Rozet, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { YOK, sayiMetni, zamanMetni } from './gosterim.ts';
@@ -33,8 +33,10 @@ function TumAlanlar({ tur, id, kapat }: { tur: string; id: number; kapat: () => 
   );
 }
 
-function SayfaliListe<S>({ ad, yol, baslik, aciklama, sutunlar: verilen, anahtar, bos, ham = true }: {
+function SayfaliListe<S, V extends Sayfa<S> = Sayfa<S>>({ ad, yol, baslik, aciklama, sutunlar: verilen, anahtar, bos, ham = true, ust }: {
   ad: string; yol: string; baslik: string; aciklama: string; sutunlar: readonly Sutun<S>[]; anahtar: (s: S) => number; bos: string; ham?: boolean;
+  // Listenin üstünde, verinin bütününe dair satır (ör. 4622 D2 bağlanamayan sayısı).
+  ust?: (veri: V) => ReactNode;
 }) {
   const [sayfa, sayfaYaz] = useState(1);
   const [acik, acikYaz] = useState<number | null>(null);
@@ -46,7 +48,7 @@ function SayfaliListe<S>({ ad, yol, baslik, aciklama, sutunlar: verilen, anahtar
     : verilen;
   const liste = useQuery({
     queryKey: anahtarlar.liste(ad, sayfa),
-    queryFn: () => api.get<Sayfa<S>>(`${yol}?sayfa=${sayfa}`),
+    queryFn: () => api.get<V>(`${yol}?sayfa=${sayfa}`),
     placeholderData: keepPreviousData,
   });
   return (
@@ -55,6 +57,7 @@ function SayfaliListe<S>({ ad, yol, baslik, aciklama, sutunlar: verilen, anahtar
         <p className="tc-smartes-aciklama">{aciklama}</p>
         {liste.isPending && <DurumKutusu durum="yukleniyor" />}
         {liste.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(liste.error, 'Liste alınamadı')} yenile={() => { void liste.refetch(); }} />}
+        {liste.data && ust?.(liste.data)}
         {liste.data && (
           <Tablo
             etiket={baslik}
@@ -77,6 +80,21 @@ const ONAY: Record<NonNullable<UretimSatiri['onay']>, { metin: string; ton: Roze
   bekliyor: { metin: 'Onay bekliyor', ton: 'uyari' }, onaylandi: { metin: 'Onaylandı', ton: 'tamam' }, reddedildi: { metin: 'Reddedildi', ton: 'hata' },
   yazildi: { metin: 'Yazıldı', ton: 'tamam' }, hata: { metin: 'Yazılamadı', ton: 'hata' },
 };
+// 4622 D2: alınmış emrin satırı adıma bağlanamadıysa CORE'a yazılmaz; neden satırın altında.
+export const BAGLANAMAMA: Record<NonNullable<UretimSatiri['baglanamadi']>, string> = {
+  'kod-yok': 'Okumada operasyon kodu yok',
+  'kod-tutmuyor': 'Kod emrin adımlarında yok',
+  belirsiz: 'Kod birden çok adımda',
+};
+export const BAGLANMADI = 'Adıma bağlanmadı';
+export const baglanamayanBasligi = (n: number): string => `${String(n)} okuma adıma bağlanmadı`;
+export const BAGLANAMAYAN_NOTU = 'CORE’a yazılmaz. Neden satırda.';
+const coreMetni = (s: UretimSatiri): string =>
+  s.baglanamadi != null ? `${BAGLANMADI}: ${BAGLANAMAMA[s.baglanamadi]}` : s.onay == null ? 'Aktarılmaz' : ONAY[s.onay].metin;
+function coreHucresi(s: UretimSatiri) {
+  if (s.baglanamadi != null) return <span className="tc-sm-baglanamadi"><Rozet ton="hata">{BAGLANMADI}</Rozet><span className="tc-sm-not">{BAGLANAMAMA[s.baglanamadi]}</span></span>;
+  return s.onay == null ? <span className="tc-sm-not">Aktarılmaz</span> : <Rozet ton={ONAY[s.onay].ton}>{ONAY[s.onay].metin}</Rozet>;
+}
 // Birleşik hücre yalnız iki parçanın arasından kırılır; kod ya da tarih ortasından bölünmez.
 const IkiParca = ({ on, arka }: { on: string; arka: string }) => <span><span className="tc-sm-kirilmaz">{on}</span> <span className="tc-sm-kirilmaz">{arka}</span></span>;
 const URETIM_SUTUNLARI: readonly Sutun<UretimSatiri>[] = [
@@ -86,7 +104,7 @@ const URETIM_SUTUNLARI: readonly Sutun<UretimSatiri>[] = [
   { anahtar: 'saglam', baslik: 'Sağlam', hucre: (s) => sayiMetni(s.saglam), hizala: 'sag', mono: true },
   { anahtar: 'red', baslik: 'Red', hucre: (s) => sayiMetni(s.red), hizala: 'sag', mono: true },
   { anahtar: 'zaman', baslik: 'Başlangıç – bitiş', hucre: (s) => <IkiParca on={`${zamanMetni(s.baslangic)} –`} arka={zamanMetni(s.bitis)} />, kartTamSatir: true, csv: (s) => `${zamanMetni(s.baslangic)} – ${zamanMetni(s.bitis)}` },
-  { anahtar: 'onay', baslik: 'CORE’a', hucre: (s) => (s.onay == null ? <span className="tc-sm-not">Aktarılmaz</span> : <Rozet ton={ONAY[s.onay].ton}>{ONAY[s.onay].metin}</Rozet>) },
+  { anahtar: 'onay', baslik: 'CORE’a', hucre: (s) => coreHucresi(s), csv: (s) => coreMetni(s) },
 ];
 
 export const UretimSayilari = () => (
@@ -94,6 +112,9 @@ export const UretimSayilari = () => (
     ad="uretim" yol="/smartes/is-emri-durumlari" baslik="Üretim sayıları"
     aciklama="SmartES’ten okunan makine gerçekleşenleri. Sayım kaynağı SmartES olan istasyonun sağlam adedi “Onay bekliyor”a düşer ve onaylanınca üretim emrine işlenir; terminalden sayılan istasyonun satırı yalnız burada durur. SmartES’teki veri değiştirilmez."
     sutunlar={URETIM_SUTUNLARI} anahtar={(s) => s.smartesId} bos="Henüz okunan kayıt yok."
+    ust={(v: IsEmriDurumlariCevabi) => ((v.baglanamayan ?? 0) > 0
+      ? <Bant ton="uyari" baslik={baglanamayanBasligi(v.baglanamayan ?? 0)}>{BAGLANAMAYAN_NOTU}</Bant>
+      : null)}
   />
 );
 

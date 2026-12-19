@@ -265,10 +265,27 @@ export function isEmriDurumuSatirlari<T>(db: Db, d: Dilim): Promise<T[]> {
     `SELECT smartes_id AS "smartesId", is_emri_no AS "isEmriNo", erp_id AS "erpId", istasyon_kodu AS "istasyonKodu", operasyon_kodu AS "operasyonKodu",
        makine_kodu AS "makineKodu", stok_no AS "stokNo", saglam, red, makine_saglam AS "makineSaglam", makine_red AS "makineRed",
        ${zamanMetni('baslangic')} AS baslangic, ${zamanMetni('bitis')} AS bitis, ${zamanMetni('son_okuma')} AS "sonOkuma",
-       (SELECT o.durum FROM smartes_adet_onayi o WHERE o.smartes_id = d.smartes_id ORDER BY (o.durum = 'bekliyor') DESC, o.id DESC LIMIT 1) AS onay
+       (SELECT o.durum FROM smartes_adet_onayi o WHERE o.smartes_id = d.smartes_id ORDER BY (o.durum = 'bekliyor') DESC, o.id DESC LIMIT 1) AS onay,
+       ${baglanamamaSql()} AS baglanamadi
      FROM smartes_is_emri_durumu d ORDER BY son_okuma DESC, smartes_id DESC LIMIT $1 OFFSET $2`,
     [d.sinir, d.atla],
   );
+}
+
+// 4622 D2: alınmış emrin (aynada adımı olan no) satırı tek adıma çıkmıyorsa nedeni; TEK_GIDEN ile aynı aday kümesi (adimKaynaklari).
+// Aynada adımı olmayan no (CORE'un gönderdiği ya da alınmamış emir) burada sorulmaz: null.
+const baglanamamaSql = (): string => `(SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM smartes_is_emri a WHERE a.adim_id IS NOT NULL AND a.smartes_no = d.is_emri_no) THEN NULL
+         WHEN k.n = 1 THEN NULL WHEN k.n > 1 THEN 'belirsiz'
+         WHEN ${operasyonKoduSql('d.operasyon_kodu')} = '' THEN 'kod-yok' ELSE 'kod-tutmuyor' END
+       FROM (SELECT count(*) AS n FROM (${adimKaynaklari('d.is_emri_no', 'd.operasyon_kodu')}) x) k)`;
+
+// Bütün listede adıma bağlanamayan satır sayısı (ekranın üst bandı; sayfadan bağımsız). Önce aynada no'su olan satırlar süzülür.
+export function baglanamayanSay(db: Db): Promise<number> {
+  return db.tek<{ n: number }>(
+    `SELECT count(*)::int AS n FROM smartes_is_emri_durumu d
+      WHERE EXISTS (SELECT 1 FROM smartes_is_emri a WHERE a.adim_id IS NOT NULL AND a.smartes_no = d.is_emri_no)
+        AND ${baglanamamaSql()} IS NOT NULL`,
+  ).then((r) => r?.n ?? 0);
 }
 
 export function durusSay(db: Db): Promise<number> {
