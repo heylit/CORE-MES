@@ -43,7 +43,7 @@ export async function sayacDegisiminiIsle(
 // Özet ve sayılacak sayaç (4347 D3): özetteki sayaç seçilen öğenin değeridir; ekran ve sayaç satırı aynı öğeyi görür.
 export async function sayacliOzet(db: Db, cihazAdi: string, ogeler: readonly TezgahOgesi[]): Promise<{ ozet: TezgahOzeti; secim: SayacSecimi }> {
   const secim = sayacSec(ogeler, await s.sayacSecimiGetir(db, cihazAdi));
-  return { ozet: { ...ozetle(ogeler), sayac: secim.deger }, secim };
+  return { ozet: { ...ozetle(ogeler, await s.alanSecimiGetir(db, cihazAdi)), sayac: secim.deger }, secim };
 }
 
 // Süreç belleği: /probe süreç başına ve servis yeniden başlayınca okunur; son sıra, son durum ve tur zamanlaması burada durur.

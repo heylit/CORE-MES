@@ -334,7 +334,7 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
     await artir('08:50', 4);
     await o().vt.tx(async (db) => {
       await ornekYaz(db, 'ORN-T01', new Date(z('08:55')), 'calisiyor', sayac);
-      await okumaYaz(db, 'ORN-T01', { durum: 'calisiyor', calisma: 'ACTIVE', mod: 'AUTOMATIC', program: 'ORN-P-1-OP10.H', sayac, takim: null, isMiliHizi: null, isMiliYuku: null, ilerleme: null, alarm: 'ORN-ILETI 1' }, [], new Date(z('08:56')));
+      await okumaYaz(db, 'ORN-T01', { durum: 'calisiyor', calisma: 'ACTIVE', mod: 'AUTOMATIC', program: 'ORN-P-1-OP10.H', sayac, takim: null, isMiliHizi: null, isMiliYuku: null, isMiliSicakligi: null, ilerleme: null, alarm: 'ORN-ILETI 1' }, [], new Date(z('08:56')));
     });
     const d = await durumu();
     assert.ok(d.fark !== null && d.fark > 0, JSON.stringify(d));
@@ -417,7 +417,7 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
 
   test('4399 şerit: makinede iş yoksa fark yok ve yazılamaz; okuma yine görünür', async () => {
     const issiz = await o().vt.tx(async (db) => {
-      await okumaYaz(db, 'ORN-T02', { durum: 'bekliyor', calisma: 'READY', mod: null, program: null, sayac: null, takim: null, isMiliHizi: null, isMiliYuku: null, ilerleme: null, alarm: null }, [], new Date(z('08:56')));
+      await okumaYaz(db, 'ORN-T02', { durum: 'bekliyor', calisma: 'READY', mod: null, program: null, sayac: null, takim: null, isMiliHizi: null, isMiliYuku: null, isMiliSicakligi: null, ilerleme: null, alarm: null }, [], new Date(z('08:56')));
       return makineSeridi(db, 'ORN-M-2', new Date(z('08:56')));
     });
     assert.equal(issiz.durum, 'bekliyor');
@@ -427,7 +427,7 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
   test('4398 şerit duruşu: tezgâh eşikten uzun durunca süre ve alarm; kısa duruşta, eski okumada, SmartES makinesinde, durmuş işte ve çalışırken yok', async () => {
     const t = (hms: string) => new Date(`2026-04-10T${hms}Z`);
     const okuma = (durum: 'calisiyor' | 'bekliyor' | 'alarm', an: string, alarm: string | null = null) => o().vt.tx((db) => okumaYaz(db, 'ORN-T01', {
-      durum, calisma: durum === 'calisiyor' ? 'ACTIVE' : 'READY', mod: 'AUTOMATIC', program: 'ORN-P-1-OP10.H', sayac, takim: null, isMiliHizi: null, isMiliYuku: null, ilerleme: null, alarm,
+      durum, calisma: durum === 'calisiyor' ? 'ACTIVE' : 'READY', mod: 'AUTOMATIC', program: 'ORN-P-1-OP10.H', sayac, takim: null, isMiliHizi: null, isMiliYuku: null, isMiliSicakligi: null, ilerleme: null, alarm,
     }, [], t(an)));
     const seritAl = (an: string) => o().vt.tx((db) => makineSeridi(db, 'ORN-M-1', t(an)));
     await o().vt.tx((db) => ornekYaz(db, 'ORN-T01', t('09:10:00'), 'calisiyor', sayac));
