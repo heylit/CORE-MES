@@ -22,6 +22,18 @@ export const IS_ARALIKLARI_MS = {
   tanim: 15 * 60_000,
 } as const;
 
+// 4623 B: SmartES'te açık iş kayıtları dakikada bir okunur (adet okumasının sıklığı değişmez). Pencere dardır; aktifler
+// (IncludeActives) başlangıcı eski olsa da gelir (VARSAYIM, canlıda doğrulanmadı). Hatada aralık geriCekilmeMs ile uzar.
+export const ACIK_IS_ARALIGI_MS = 60_000;
+export const ACIK_IS_GERI_MS = 2 * 60_000;
+export const ACIK_IS_AKISI = 'acik-is';
+// Son başarılı açık iş okuması bu süreden eskiyse "SmartES bilgisi eski".
+export const ACIK_IS_ESKI_MS = 5 * 60_000;
+export const acikIsPenceresi = (simdi: Date): { bas: Date; son: Date } => ({ bas: new Date(simdi.getTime() - ACIK_IS_GERI_MS), son: simdi });
+export const acikIsMi = (k: { bitis: Date | null; bitti: boolean | null }): boolean => k.bitis === null && k.bitti !== true;
+export const acikIsBeklemeli = (ardisikHata: number, sonDeneme: Date | null, simdi: Date): boolean =>
+  ardisikHata > 0 && sonDeneme !== null && simdi.getTime() - sonDeneme.getTime() < geriCekilmeMs(ardisikHata);
+
 // 4531: iş emri gönderimi kısa tikle döner; tur ancak CORE'da adım değiştiyse (olaydan sonra commit payı kadar beklenir) ya da
 // yedek aralık (IS_ARALIKLARI_MS.gonderim) dolduysa çalışır. İlk tik her zaman çalışır.
 export const GONDERIM_TIKI_MS = 15_000;

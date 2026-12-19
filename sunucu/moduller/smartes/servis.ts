@@ -27,7 +27,7 @@ import {
 import { kisiAdlari, kisiSecenekleri, kullaniciYukle } from '../kisiler/disari.ts';
 import type { IstemciHatasi, IstemciSonucu, SmartesIstemcisi } from './istemci.ts';
 import {
-  adimRozeti, type AdimRozeti, emirRozeti, alarmOku, alarmParametreleri, alarmSatiri, ambarOku, MAKINE_LISTESI_METODU, smartesMakineleri, BELIRSIZ_ILETISI, durusOku,
+  ACIK_IS_AKISI, acikIsBeklemeli, acikIsMi, acikIsPenceresi, adimRozeti, type AdimRozeti, emirRozeti, alarmOku, alarmParametreleri, alarmSatiri, ambarOku, MAKINE_LISTESI_METODU, smartesMakineleri, BELIRSIZ_ILETISI, durusOku,
   eksikIstegeBagliMetotlar, eksikMetotlar, CEVAP_ALAN_ADIMI_ADI, KAPANIS_ADIMI_ADI, CEVAP_DENETIMLERI, cevapAlanlari, cevapAlanAdimi, type CevapOkumasi,
   kapanisDenetimi, ozettekiAdet, belgeKapanisNotu, KALITE_AMBAR_KAYNAKLARI, geriCekilmeMs, PARAMETRE_ADIMI_ADI, parametreAdimi, KALITE_AMBAR_METOTLARI, KALITE_AMBAR_AYARI, kaliteAmbarParametreleri, kaliteOku,
   KONTROL_PENCERESI_MS, SMARTES_AKISLARI, smartesAkisDurumu, GONDERIM_TUR_SINIRI, gonderimEylemi, gonderimOzeti, IS_EMRI_METODU, isEmriDurumuOku,
@@ -217,6 +217,46 @@ export async function okumaTuru(vt: Veritabani, kaynak: OkumaKaynagi, o: TurOrta
     }
     return r;
   });
+}
+
+export type AcikIsSonucu = Engel | { tur: 'okundu'; okunan: number; acik: number } | { tur: 'hata'; ileti: string } | { tur: 'bekliyor' };
+
+// 4623 B: SmartES'teki açık iş kayıtları dakikada bir okunur; bitmemiş her satırın durumu yazılır ve hareketi var olan yoldan çıkar
+// (hareketleriAl, hareketleriYaz). Adet onaya alınmaz (beş dakikalık okumada kalır); ana okumanın penceresi ilerlemez. Durum satırının
+// upsert'i satırı kilitler: beş dakikalık okuma aynı satırı aynı anda işlerse sırayla geçer, hareket iki kez yazılmaz (Risk k1).
+// Yalnız okuma metodu çağrılır; SmartES'e yazılmaz.
+export async function acikIsTuru(vt: Veritabani, o: TurOrtami): Promise<AcikIsSonucu> {
+  const bas = await vt.tx(async (db) => (await engel(db, o.istemci)) ?? { tur: 'hazir' as const, iz: await s.akisIzi(db, ACIK_IS_AKISI) });
+  if (bas.tur !== 'hazir') return bas;
+  if (o.istemci === null) return { tur: 'ortam-degiskeni-yok' };
+  const bellek = o.okumalar.get(ACIK_IS_AKISI) ?? { ardisikHata: 0, atlananSon: null };
+  if (acikIsBeklemeli(bellek.ardisikHata, bas.iz?.sonDeneme ?? null, o.saat())) return { tur: 'bekliyor' };
+  const r = await okumaCagrisi(o.istemci, OKUMA_METOTLARI['is-emri-durumu'], okumaParametreleri('is-emri-durumu', acikIsPenceresi(o.saat())), o.saat());
+  const zaman = o.saat();
+  if (r.tur !== 'basarili') {
+    const ileti = hataMetni(r);
+    await vt.tx((db) => s.akisHatali(db, ACIK_IS_AKISI, zaman, ileti));
+    o.okumalar.set(ACIK_IS_AKISI, { ardisikHata: bellek.ardisikHata + 1, atlananSon: null });
+    return { tur: 'hata', ileti };
+  }
+  const acik = await vt.tx(async (db) => {
+    let n = 0;
+    for (const satir of r.deger) {
+      const k = isEmriDurumuOku(satir);
+      if (k === null || !acikIsMi(k)) continue;
+      const yazildi = await satirYazKorumali(db, async () => {
+        await s.isEmriDurumuYaz(db, k, zaman);
+        await hareketleriAl(db, k, zaman, { acik: true });
+        return true;
+      });
+      if (yazildi) n++;
+    }
+    await s.akisBasarili(db, ACIK_IS_AKISI, null, zaman, r.deger.length, null);
+    return n;
+  });
+  o.okumalar.set(ACIK_IS_AKISI, { ardisikHata: 0, atlananSon: null });
+  await vt.tx((db) => hareketleriYaz(db, o.saat()));
+  return { tur: 'okundu', okunan: r.deger.length, acik };
 }
 
 // 4619: SmartES'ten alınan emrin senkron açılışından bugüne üretim sayıları emir başına bir kez okunur (ilk olağan okuma yalnız son 24
@@ -2834,11 +2874,11 @@ async function hareketKapsami(
 }
 
 // Okunan satırın yeni hareketleri ize düşer (satır kilidi altında: çağıran önce durum satırını yazar). Yazımı hareketleriYaz yapar.
-export async function hareketleriAl(db: Db, k: IsEmriDurumuKaydi, zaman: Date, secenek: { gecmis?: boolean } = {}): Promise<number> {
+export async function hareketleriAl(db: Db, k: IsEmriDurumuKaydi, zaman: Date, secenek: { gecmis?: boolean; acik?: boolean } = {}): Promise<number> {
   const kapsam = await hareketKapsami(db, k, zaman);
   if (kapsam === null) return 0;
-  // 4619: geçmiş okumanın başla/bitir hareketi CORE'da bitmiş adımı geri çekmez.
-  if (secenek.gecmis === true && (await isEmriOzeti(db, kapsam.isEmriId))?.durum === 'tamam') return 0;
+  // 4619: geçmiş okumanın başla/bitir hareketi CORE'da bitmiş adımı geri çekmez; 4623 B: dakikalık açık iş okuması da (Risk k3).
+  if ((secenek.gecmis === true || secenek.acik === true) && (await isEmriOzeti(db, kapsam.isEmriId))?.durum === 'tamam') return 0;
   const iz = await s.hareketIzi(db, k.smartesId);
   const yeni = yeniHareketler(iz, k, zaman);
   if (yeni.length > 0) await s.hareketleriEkle(db, k.smartesId, (iz.at(-1)?.sira ?? 0) + 1, yeni, { aktivite: k.aktivite, kullanici: k.kullanici, zaman });
