@@ -24,6 +24,16 @@ export const STOK_AYARLARI = {
   'stok.lot-no': {
     modul: 'stok', tur: 'numara', varsayilan: 'LT-{SAYAC:6}', alanlar: [], baslik: 'Lot numarası', aciklama: `${ACIKLAMA} Mal kabulde ve üretim girişinde her yeni partiye verilir.`,
   },
+  // 4620: üretim lotunun kök numarası; sayaç yıla göre (V3). Bölme, birleşme ve K/H/W eki kökten alınır (-A, -K1).
+  'stok.uretim-lotu-no': {
+    modul: 'stok', tur: 'numara', varsayilan: 'UL-{YY}{SAYAC:5}', alanlar: [], baslik: 'Üretim lotu numarası',
+    aciklama: `${ACIKLAMA} Hazırlıkta doğan üretim lotunun kök numarasıdır; bölünen ve birleşen lot köke harf, kalite ayrımı K/H/W eki alır.`,
+  },
+  // 4620 madde 5 a: yeni (lotlu) akış ayarla açılır, varsayılan kapalı. Akış emir başına ilk hazırlıkta döner; yarım emirler eski akışla biter.
+  'stok.uretim-lotu-akisi': {
+    modul: 'stok', tur: 'boolean', varsayilan: false, baslik: 'Üretim lotu akışı',
+    aciklama: 'Açık: depo hazırlığında emre üretim lotu doğar, refakat kartı lot boyunca aynı kalır, teslim kart okutularak yapılır. Kapalı: bugünkü akış. Değişiklik yalnız henüz hazırlığı yapılmamış emirleri etkiler.',
+  },
   // 4348 A1: emre verilen lotun malzemesi emrin reçetesinde (onaylı ikame dahil) yoksa. Varsayılan Uyarır (engel varsayılanı 08.12).
   'stok.recete-disi-lot': {
     modul: 'stok', tur: 'secim', varsayilan: 'gec', secenekler: [{ deger: 'durdur', etiket: 'Durdurur' }, { deger: 'gec', etiket: 'Uyarır' }],

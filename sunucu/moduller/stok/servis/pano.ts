@@ -124,7 +124,7 @@ export async function menuSayaclari(db: Db, islemler: readonly string[], kisiId:
   const eslenmemis = STOK_ESLEME_ISLEMLERI.some((i) => islemler.includes(i)) ? (await haritaOzeti(db)).eslenmemis : 0;
   const isler = [k.kabuldeBekleyen, k.eksiBakiye, k.kritik, k.logoFarki, k.logoHatasi, k.sayimBekleyen ?? 0, k.fasondaEksik, k.fasonEksikGonderimi, k.teslimBekleyenIstek ?? 0, k.depoyaGelenTeslim ?? 0, eslenmemis, k.defterFarki ?? 0].filter((n) => n > 0).length;
   // 4470: ikinci menü üç sayfadır; İşler rozeti iş satırı sayısıdır, Malzemeler ve Depo ve konumlar sayaç taşımaz.
-  return { 'is-kutusu': islemler.includes('sayfa.stok') ? isler : null, malzemeler: null, depo: null };
+  return { 'is-kutusu': islemler.includes('sayfa.stok') ? isler : null, malzemeler: null, depo: null, 'uretim-lotlari': null };
 }
 
 // ---- Stok değeri (1382 d): üç yöntemin tek hesabı ---------------------------------------------------------------------------

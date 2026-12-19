@@ -27,3 +27,4 @@ export * from './servis/acilis.ts';
 export * from './servis/rafa.ts';
 export * from './servis/acilis-birlestir.ts';
 export * from './servis/acilis-tekrar.ts';
+export * from './servis/uretim-lotu.ts';

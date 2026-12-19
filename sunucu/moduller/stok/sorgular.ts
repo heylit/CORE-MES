@@ -115,3 +115,4 @@ export {
   acilisTekrarSecildi, acilisTekrarIptal, acilisSatirMiktari, acilisOturumKartlari, acilisOturumSatirlariKilitle, type AcilisIptalEngeliHam,
   acilisIptalEngelleri, type AcilisIptalSayilariHam, acilisIptalSayilari, acilisFarkHareketleri, acilisSayimiIptalEt, acilisYazilmisPaletleri,
 } from './sorgular/acilis/sorgular.ts';
+export { type UretimLotuHam, uretimLotlariListe } from './sorgular/uretim-lotu/sorgular.ts';
