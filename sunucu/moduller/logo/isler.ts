@@ -11,12 +11,13 @@ import {
   talepLogoyaGonderilmeyecek,
 } from '../satin-alma/disari.ts';
 import {
-  logoyaGidecekSatisSiparisleri, logoyaGidecekSatisTeklifleri, satisSiparisiLogoSonucu, satisTeklifiLogoSonucu, satisTeklifiLogoyaGonderilmeyecek,
+  logoyaGidecekSatisSiparisleri, logoyaGidecekSatisTeklifleri, satisSiparisiLogoSonucu, satisTeklifiLogoSonucu, satisTeklifiLogoyaGonderilmeyecek, teklifProjeBeklemesi, teklifLogoProjeKodu,
 } from '../siparisler/disari.ts';
 import { emirlerinMalzemeFisleri, logoIcinMalzemeFisleri, malzemeFisiDegisiklikleri } from '../stok/disari.ts';
 import { emirlerinProjeleri } from '../uretim-emirleri/disari.ts';
 import { disDuzeltmeAcik, ortamKoprusu } from './baglanti.ts';
 import { TEKLIF_DURUMU_ARALIGI_MS, teklifDurumuTuru } from './teklif-durumu.ts';
+import { TEKLIF_PROJESI_ARALIGI_MS, teklifProjesiTuru } from './teklif-projesi.ts';
 import { belgeIcerigiOku } from './belge-icerigi.ts';
 import type { LogoBelgeIcerigiCevabi, LogoBelgeIcerikTuru } from '#paylasilan/sozlesme/logo-belge-icerigi.ts';
 import { satisSiparisiIcerigiOku } from './satis-siparisi.ts';
@@ -184,7 +185,7 @@ export function satinAlmaIsi(kaynak: SatinAlmaKaynagi): IsTanimi {
 // Satış işi (teklif, tekliften sipariş): kaynağı Siparişler'in disari.ts işlevleridir.
 export function satisIsi(kaynak: SatisKaynagi): IsTanimi {
   const satisBellegi = yeniSurecBellegi();
-  return kopruIsi('logo-satis-gonderimi', IS_ARALIGI_MS, (vt) => satisTuru(vt, { kopru: ortamKoprusu, bellek: satisBellegi, saat: () => new Date(), kaynak }));
+  return kopruIsi('logo-satis-gonderimi', IS_ARALIGI_MS, (vt) => satisTuru(vt, { kopru: ortamKoprusu, bellek: satisBellegi, saat: () => new Date(), kaynak, projeKurulumu }));
 }
 
 // Malzeme fişi: fişin sahibi stoktur (293 a); Logo değişiklik akışını izler, satırları stoğun disari.ts işlevlerinden okur.
@@ -249,6 +250,8 @@ export const isler = [
   satisIsi({
     teklifGidecekler: logoyaGidecekSatisTeklifleri,
     teklifSonucu: satisTeklifiLogoSonucu,
+    teklifProjeBeklemesi,
+    teklifProjeKodu: teklifLogoProjeKodu,
     teklifGonderilmeyecek: satisTeklifiLogoyaGonderilmeyecek,
     siparisGidecekler: logoyaGidecekSatisSiparisleri,
     siparisSonucu: satisSiparisiLogoSonucu,
@@ -281,6 +284,7 @@ export const isler = [
   isTanimi({ ad: 'logo-senkron', aralikMs: OTOMATIK_ALMA_UYANMA_MS, txDisi: (vt) => sirali(() => zamanliOtomatikAlma(vt, ortamKoprusu)) }),
   // 4636 A: teklif kabul, ret ve kabul geri almanın Logo'daki onay durumu; varsayılan kapalı, köprüye öteki işlerle aynı sıradan gider.
   isTanimi({ ad: 'logo-teklif-durumu', aralikMs: TEKLIF_DURUMU_ARALIGI_MS, txDisi: (vt) => sirali(() => teklifDurumuTuru(vt, ortamKoprusu, new Date())) }),
+  isTanimi({ ad: 'logo-teklif-projesi', aralikMs: TEKLIF_PROJESI_ARALIGI_MS, txDisi: (vt) => sirali(() => teklifProjesiTuru(vt, ortamKoprusu, new Date())) }),
   // D7: Logo'da açılmış siparişin düzeltmesi; istek ancak TMIV2_LOGO_SIPARIS_DUZELTME=acik ve "Logo bağlantısı" açıkken çıkar.
   kopruIsi('logo-dis-siparis-duzeltme', IS_ARALIGI_MS, (vt) => disDuzeltmeTuru(vt, disDuzeltmeIsOrtami())),
 ];

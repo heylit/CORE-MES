@@ -43,7 +43,11 @@ export interface KopruIstemcisi {
   hizmetPasifeAl(yon: HizmetYonu, logoKayitNo: string, kod: string): Promise<KopruSonucu>;
   // Satış teklifi ve tekliften sipariş (not 2.6, 2.7). Müşterinin Logo'da CRM satış müşterisi kaydı olmalı (yoksa validate 4208); 404 "yok".
   satisMusterisiVarMi(cariKodu: string): Promise<KopruSonucu>;
-  satisTeklifiEkle(govde: Record<string, unknown>): Promise<SatirliSonuc>;
+  // 4636 B: projectCode'u tanıyan yardımcı geri okuduğu kodu cevapta yankılar (projeKodu); yankı yoksa teklif Logo'da projesizdir.
+  satisTeklifiEkle(govde: Record<string, unknown>): Promise<SatirliSonuc & { projeKodu?: string | null }>;
+  // 4636 B: var olan teklifin yalnız proje kodu; Logo'daki kod beklenenden farklıysa yardımcı yazmaz. Alan ölçülmemiş (501) ya da eski yardımcı
+  // "kurulum bekliyor"dur.
+  satisTeklifiProjesiYaz(ref: number, govde: { projectCode: string; expectedProjectCode: string | null }): Promise<(KopruSonucu & { projeKodu?: string | null }) | ProjeKurulumu>;
   satisTeklifiOku(ref: number): Promise<SatirliSonuc>;
   satisSiparisiAc(teklifRef: number, govde: Record<string, unknown>): Promise<SatirliSonuc>;
   // 4153 3 b: teklifi Logo'ya gönderilmeyen satış siparişi teklif bağı olmadan; eski yardımcıda uç yoktur (404, "yardımcı eski").
@@ -237,6 +241,11 @@ export function kopruIstemcisiKur(ayar: LogoAyari, secenek: KopruSecenegi = {}):
     const r = yorumla(c);
     return r.tur === 'reddedildi' && r.ileti === ESKI_YARDIMCI_ILETISI ? { tur: 'kurulum-bekliyor', ileti: r.ileti } : r;
   };
+  const projeKoduYankisi = (c: { durum: number; govde: unknown } | KopruSonucu): string | null => {
+    if ('tur' in c || !zarfMi(c.govde)) return null;
+    const k = (c.govde as { projectCode?: unknown }).projectCode;
+    return typeof k === 'string' && k.trim() !== '' ? k : null;
+  };
   const satirli = (c: { durum: number; govde: unknown } | KopruSonucu): SatirliSonuc => {
     const r = yorumla(c);
     if (r.tur !== 'basarili') return r;
@@ -388,7 +397,14 @@ export function kopruIstemcisiKur(ayar: LogoAyari, secenek: KopruSecenegi = {}):
       return r.tur === 'basarili' && !('tur' in c) ? { ...r, crmKodlari: crmKodlariniAyikla(c.govde) } : r;
     },
     async satisTeklifiEkle(govde) {
-      return satirli(await istek('POST', '/api/SalesOffer/AddRich', govde));
+      const c = await istek('POST', '/api/SalesOffer/AddRich', govde);
+      const r = satirli(c);
+      return r.tur === 'basarili' ? { ...r, projeKodu: projeKoduYankisi(c) } : r;
+    },
+    async satisTeklifiProjesiYaz(ref, govde) {
+      const c = await istek('POST', `/api/SalesOffer/${String(ref)}/project`, govde);
+      const r = projeCevabi(c);
+      return r.tur === 'basarili' ? { ...r, projeKodu: projeKoduYankisi(c) } : r;
     },
     async satisTeklifiOku(ref) {
       const c = await istek('GET', `/api/SalesOffer/${ref}`);
