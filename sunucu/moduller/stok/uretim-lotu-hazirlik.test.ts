@@ -15,6 +15,8 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 import { DEFTER_FARKI_SECIMI } from './sorgular/ortak/sorgular.ts';
 import { LOT_AKISI_ESKI_YOL, LOT_HEDEFI_ISTASYON, LOT_KARISIK_LISTE } from './uretim-lotu-kurallar.ts';
+import { binde } from './kurallar.ts';
+import { bakiyeDegistir } from './servis/ortak.ts';
 import { ISTEK_HAZIRLANDI } from './servis/teslim.ts';
 
 // 4620 D2: üretim lotu hazırlıkta doğar (madde 11a). Lotlu emrin HM isteği depo konumunda hazırlanır; liste bitince her toplanan adım
@@ -56,7 +58,7 @@ describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
     assert.equal(g.statusCode, 200);
     cerezler.set(ad, String(g.headers['set-cookie']).split(';')[0] ?? '');
   }
-  async function kart(tur: 'hammadde' | 'sarf'): Promise<number> {
+  async function kart(tur: 'hammadde' | 'sarf' | 'mamul'): Promise<number> {
     sira += 1;
     await o().sahip.sorgu('INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ($1, 0) ON CONFLICT (onek) DO NOTHING', ['ULH-DNM-']);
     return (await o().sahip.tek<{ no: number }>(
@@ -184,6 +186,66 @@ describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
     const t2 = toplamaAyrintiCevabi.parse((await listeAc([i2.id], { konumId: ikinciHazirlik })).govde);
     assert.ok(t2.adimlar.every((x) => x.partiId !== ulParti.id), 'UL partisi toplanmaz');
     assert.equal(t2.kalemler[0]!.eksik, '3', 'LT kalan 6; UL partisindeki 4 sayılmaz');
+  });
+
+  test('rota ve MM revizyonu lot doğarken donar; emrin revizyonu sonra değişse de lot değişmez', async () => {
+    const h = await kart('hammadde');
+    await malKabul(h, '5');
+    const a = await istasyon();
+    const e = await emir(a);
+    const kisi = kisiler.get('yonetici');
+    const mamul = await kart('mamul');
+    // Her revizyon ayrı karta: tek açık revizyon kuralına takılmadan iki taslak (emir yalnız kimliği taşır).
+    const rev = async (harf: string, malzeme: number) => (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO rota_revizyonu (malzeme_id, malzeme_turu, harf, acan_kisi_id) VALUES ($1, 'mamul', $2, $3) RETURNING id", [malzeme, harf, kisi]))!.id;
+    const belge = (await o().sahip.tek<{ id: number }>("INSERT INTO belge_merkezi_belge (ad, tur, olusturan_id) VALUES ('ORN resim', 'teknik-resim', $1) RETURNING id", [kisi]))!.id;
+    const cizim = async (sira: number) => {
+      const ozet = randomUUID().replaceAll('-', '').padEnd(64, '0');
+      await o().sahip.sorgu("INSERT INTO dosya (ozet, boyut, tur, ilk_yukleyen_id) VALUES ($1, 1, 'pdf', $2)", [ozet, kisi]);
+      return (await o().sahip.tek<{ id: number }>(
+        "INSERT INTO belge_merkezi_revizyon (belge_id, sira, ozet, dosya_turu, yukleyen_id) VALUES ($1, $2, $3, 'pdf', $4) RETURNING id", [belge, sira, ozet, kisi]))!.id;
+    };
+    const emriRevizeEt = async (rota: number, kod: string, sira: number) => o().sahip.sorgu(
+      'UPDATE uretim_emri SET malzeme_no = $6, kaynak_rota_revizyonu_id = $2, parca_revizyon_kodu = $3, parca_cizim_belge_id = $4, parca_cizim_revizyon_id = $5 WHERE id = $1',
+      [e, rota, kod, belge, await cizim(sira), mamul]);
+    const ilk = await rev('A', mamul);
+    await emriRevizeEt(ilk, 'C', 1);
+    const i = await istekAc(h, a, e, '2');
+    const t = toplamaAyrintiCevabi.parse((await listeAc([i.id], { konumId: hazirlikKonumu })).govde);
+    assert.equal((await toplaVeBitir(t)).durum, 200);
+    const okuUl = async () => (await o().vt.tek<{ rota: number | null; mm: string | null }>(
+      'SELECT rota_revizyonu_id AS rota, mamul_revizyonu AS mm FROM stok_refakat_partisi WHERE uretim_emri_id = $1 AND lot_no IS NOT NULL', [e]))!;
+    assert.deepEqual(await okuUl(), { rota: ilk, mm: 'C' }, 'doğarken emrin kaynak rota revizyonu ve parça (MM) revizyonu');
+    const ikinci = await rev('B', await kart('mamul'));
+    await emriRevizeEt(ikinci, 'D', 2);
+    assert.deepEqual(await okuUl(), { rota: ilk, mm: 'C' }, 'emir revize edilse de lot başladığı revizyonla kalır');
+    assert.equal((await lotlar()).find((x) => x.uretimEmriId === e)?.mamulRevizyonu, 'C', 'liste donmuş MM revizyonunu gösterir');
+  });
+
+  test('lotsuz hammadde (partisiz bakiye): UL doğar, kaynak lot boş, devir yazılmaz (varsayım 2)', async () => {
+    const h = await kart('hammadde');
+    const kabul = (await o().vt.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id;
+    await o().vt.tx(async (db) => {
+      await db.sorgu(
+        `WITH f AS (INSERT INTO stok_hareket_fisi (tur, islem_kimligi, kisi_id) VALUES ('giris', pg_current_xact_id(), $3) RETURNING id),
+           g AS (INSERT INTO stok_hareketi (tur, malzeme_id, hedef_konum_id, miktar, kisi_id, giris_kaynagi) VALUES ('giris', $1, $2, '5', $3, 'mal_kabul') RETURNING id)
+         INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT g.id, f.id FROM g, f`, [h, kabul, kisiler.get('yonetici')]);
+      await bakiyeDegistir(db, { malzemeId: h, konumId: kabul, partiId: null, kaliteDurumu: 'serbest', fark: binde('5'), ilkGiris: '2026-12-01T08:00:00.000Z' });
+    });
+    const a = await istasyon();
+    const e = await emir(a);
+    const i = await istekAc(h, a, e, '3');
+    const t = toplamaAyrintiCevabi.parse((await listeAc([i.id], { konumId: hazirlikKonumu })).govde);
+    assert.ok(t.adimlar.length > 0 && t.adimlar.every((x) => x.partiId === null), 'toplanan bakiye partisiz');
+    assert.equal((await toplaVeBitir(t)).durum, 200);
+    assert.equal((await istekOku(i.id)).durum, 'hazirlandi');
+    const l = (await lotlar()).filter((x) => x.uretimEmriId === e);
+    assert.equal(l.length, 1, 'UL doğar');
+    assert.equal(l[0]!.kaynakLotNo, null, 'kaynak lot uydurulmaz');
+    assert.equal((await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_parti WHERE refakat_partisi_id = $1', [l[0]!.id]))!.n, 0, 'UL partisi açılmaz');
+    assert.equal((await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_hareketi WHERE hedef_parti_id IS NOT NULL AND malzeme_id = $1', [h]))!.n, 0, 'devir yok');
+    assert.equal(Number((await o().vt.tek<{ m: string }>('SELECT COALESCE(sum(miktar), 0)::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND parti_id IS NULL',
+      [h, hazirlikKonumu]))!.m), 3, 'HM partisiz bakiyede hazırlık konumunda bekler');
   });
 
   test('devir geri alınır: parti de ters döner, defter tutar; devir yer ya da miktarla düzeltilmez', async () => {
