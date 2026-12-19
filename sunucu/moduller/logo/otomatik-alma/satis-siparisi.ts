@@ -12,7 +12,7 @@ import { kalanMiktar } from '../logodan-talep-alma-kurallari.ts';
 import {
   satisSiparisiIceriginiAyikla, satisSiparisiIcerikYolu, satisSiparisiListesiYolu, satisSiparisiSayfasiniAyikla, type SatisSiparisiIcerigi,
 } from '../satis-siparisi-sozlesmesi.ts';
-import { LOGO_SATIS_SEVK_EDILEBILIR, LogoOkumaHatasi, OTOMATIK_ALMA_DENETIM_YOLU, OTOMATIK_ALMA_KAYNAGI, coreNumarasi, degisenImleci, logoDegismesi, SATIS_SIPARISI_ILETILERI, kalemEksigi, satisSiparisiBekler } from './kurallar.ts';
+import { satisSatirDurumlari, LOGO_SATIS_SEVK_EDILEBILIR, LogoOkumaHatasi, OTOMATIK_ALMA_DENETIM_YOLU, OTOMATIK_ALMA_KAYNAGI, coreNumarasi, degisenImleci, logoDegismesi, SATIS_SIPARISI_ILETILERI, kalemEksigi, satisSiparisiBekler } from './kurallar.ts';
 import type { AynaDegerlendirmesi, AynaIcerigi, DegisenOkunan, OtomatikAlmaTurKaydi, YeniOkunan } from './servis.ts';
 import type { AynaKaydi, LogoBasligi } from './sorgular.ts';
 import * as s from './sorgular.ts';
@@ -131,4 +131,9 @@ export const SATIS_SIPARISI_TURU: OtomatikAlmaTurKaydi = {
   gecmisAlinir: true,
   olasiEslesme,
   degisenleriOku,
+  // 4635: fiş ve satır bazında Logo onay, sevk ve kapanma durumu.
+  logoSatirDurumlari: (ek) => {
+    const i = ek['icerik'];
+    return i === null || typeof i !== 'object' ? null : satisSatirDurumlari(i as SatisSiparisiIcerigi);
+  },
 };

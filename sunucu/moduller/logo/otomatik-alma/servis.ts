@@ -19,8 +19,9 @@ import type { TxAcan } from '../servis.ts';
 import { BEKLEME_NEDENLERI } from '../servis.ts';
 import {
   CORE_A_AL_ILETILERI, DEGISEN_ILK_GERI_MS, LOGODA_YOK_ILETISI, LogoOkumaHatasi, OTOMATIK_ALMA_DENETIM_YOLU, OTOMATIK_ALMA_KAYNAGI, OKUMA_ILK_TARIHI, degisenAfter, degisenImleci, OTOMATIK_ALMA_AYARI, elleTurReddi, gecmisFisMi, okumaBaslangici, olasiEslesmeReddi, otomatikAlmaDurumu,
-  turSirasiGeldi, yenidenDenenirMi, aynaAciklamasi, aynaAramaKalibi, DURDURMAYAN_KALEM_EKSIKLERI,
+  turSirasiGeldi, yenidenDenenirMi, aynaAciklamasi, aynaAramaKalibi, DURDURMAYAN_KALEM_EKSIKLERI, baslikIptali,
 } from './kurallar.ts';
+import type { LogoSatirDurumu } from './kurallar.ts';
 import { SATIN_ALMA_SIPARISI_TURU } from './satin-alma-siparisi.ts';
 import { SATIN_ALMA_TALEBI_TURU } from './satin-alma-talebi.ts';
 import { SATIS_SIPARISI_TURU } from './satis-siparisi.ts';
@@ -66,6 +67,8 @@ export interface OtomatikAlmaTurKaydi {
   olasiEslesme?: (db: Db, k: AynaKaydi) => Promise<string | null>;
   // 4515 madde 4: Logo'da sonradan değişen fişlerin başlıkları (değişenler ucu). Yoksa değişen fiş yalnız 30 dk'lık yeniden değerlendirmeyle görülür.
   degisenleriOku?: (kopru: KopruIstemcisi, a: { after: string; since: number; from: string }) => Promise<DegisenOkunan>;
+  // 4635: Logo durumu satır satır izlenen türde içeriğin ek'inden satır durumları. Yoksa (teklif) yalnız başlık durumu ve iptali izlenir.
+  logoSatirDurumlari?: (ek: Record<string, unknown>) => LogoSatirDurumu[] | null;
   // 4540 (1): içeriği yeni okunmuş geçmiş fişte kalemlerin CORE eksiği (yalnız okur; açmaz, bağlamaz). Yoksa kalemler eksiksiz yazılır.
   kalemEksikleri?: (db: Db, k: AynaKaydi) => Promise<LogoAynaKalemi[]>;
 }
@@ -103,6 +106,10 @@ async function degerlendirVeAc(vt: TxAcan, k: OtomatikAlmaTurKaydi, id: number, 
         return;
       }
       await s.alindiYaz(db, id, await k.ac(db, kayit, kisiId), simdi);
+      // 4635: alındığı andaki Logo durumu; sonraki değişimler değişenler yolundan gelir.
+      await s.logoDurumuYaz(db, id, {
+        logoDurumu: kayit.logoDurumu, iptal: baslikIptali(kayit.ek), satirlar: k.logoSatirDurumlari?.(kayit.ek) ?? null, degisme: null, simdi,
+      });
     });
   } catch (e) {
     await vt.tx((db) => s.durumYaz(db, id, 'hata', [`CORE'da açılamadı: ${neden(e)}`], simdi));
@@ -222,11 +229,16 @@ async function degisenleriIsle(
     for (const b of sayfa.basliklar) {
       const gecmis = gecmisFisMi(b.tarih, a.ilkGun);
       if (gecmis && k.gecmisAlinir !== true) continue;
-      const id = await vt.tx(async (db) => {
+      const { id, alinmis } = await vt.tx(async (db) => {
         const satir = await s.degisenAynaSatiri(db, k.tur, b);
         if (satir !== null) await s.baslikGuncelle(db, satir.id, b);
-        return satir?.id ?? null;
+        return { id: satir?.id ?? null, alinmis: satir === null ? await s.alinmisAynaSatiri(db, k.tur, b) : null };
       });
+      // 4635 (Risk 2): alınmış ya da bağlı fişte yalnız Logo durumu güncellenir; değerlendirme ve alma yeniden koşmaz.
+      if (alinmis !== null) {
+        await logoDurumuGuncelle(vt, kopru, k, alinmis.id, b, a.simdi);
+        continue;
+      }
       if (id === null || gecmis) continue;
       islenen.add(id);
       try {
@@ -245,6 +257,22 @@ async function degisenleriIsle(
     }
     if (!sayfa.devam || son === null) return;
   }
+}
+
+// 4635: alınmış fişin Logo durumu. Satırı izlenen türde içerik yeniden okunur; okunamazsa başlık durumu yazılır, satır durumları eskisi kalır.
+async function logoDurumuGuncelle(vt: TxAcan, kopru: KopruIstemcisi, k: OtomatikAlmaTurKaydi, id: number, b: LogoBasligi, simdi: Date): Promise<void> {
+  let satirlar: LogoSatirDurumu[] | null = null;
+  let logoDurumu = b.logoDurumu;
+  if (k.logoSatirDurumlari !== undefined) {
+    try {
+      const icerik = await k.icerikOku(kopru, b);
+      satirlar = k.logoSatirDurumlari(icerik.ek ?? {});
+      if (icerik.logoDurumu !== undefined) logoDurumu = icerik.logoDurumu;
+    } catch {
+      satirlar = null;
+    }
+  }
+  await vt.tx((db) => s.logoDurumuYaz(db, id, { logoDurumu, iptal: baslikIptali(b.ek), satirlar, degisme: b.degisme, simdi }));
 }
 
 // 4515 (soru 1 a): "CORE'a al". Geçmiş fiş (anahtardan önceki tarihli) kişi adına alınır: içerik şimdi okunur, türün değerlendirmesi ve

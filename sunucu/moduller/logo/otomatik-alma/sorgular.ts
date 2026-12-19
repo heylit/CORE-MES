@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { LogoAlinamayanDurumu, LogoAynaKalemi, LogoAynaKumesi, LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
+import type { LogoSatirDurumu } from './kurallar.ts';
 
 // Türün kaydının okuduğu Logo fiş başlığı; ek türe özgü alanlardır (CORE'da açarken kullanılır).
 export interface LogoBasligi {
@@ -303,6 +304,28 @@ export function degisenAynaSatiri(db: Db, tur: LogoOtomatikAlmaTuru, b: Pick<Log
   return db.tek<{ id: number }>(
     `SELECT id FROM logo_ayna WHERE tur = $1 AND firma = $2 AND donem = $3 AND logo_kayit_no = $4 AND durum NOT IN ('alindi', 'bagli')`,
     [tur, b.firma, b.donem, b.logoKayitNo]);
+}
+
+// 4635: alınmış ya da bağlı fişin aynadaki satırı (Logo durumu güncellenir; değerlendirme ve alma yeniden koşmaz).
+export function alinmisAynaSatiri(db: Db, tur: LogoOtomatikAlmaTuru, b: Pick<LogoBasligi, 'firma' | 'donem' | 'logoKayitNo'>): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `SELECT id FROM logo_ayna WHERE tur = $1 AND firma = $2 AND donem = $3 AND logo_kayit_no = $4 AND durum IN ('alindi', 'bagli')`,
+    [tur, b.firma, b.donem, b.logoKayitNo]);
+}
+
+// 4635 (Risk 1-3): yalnız Logo durum alanları yazılır; durum, CORE bağı, nedenler, satırlar ve ek değişmez. Eski değişme zamanlı okuma
+// yenisini ezmez (eşitte son okuma yazılır). Satır durumları verilmezse (satırı okunmayan tür ya da okunamadı) eskisi kalır.
+export async function logoDurumuYaz(
+  db: Db, id: number, d: { logoDurumu: number | null; iptal: boolean | null; satirlar: readonly LogoSatirDurumu[] | null; degisme: string | null; simdi: Date },
+): Promise<boolean> {
+  const r = await db.tek<{ id: number }>(
+    `UPDATE logo_ayna SET logo_durumu = $2, logo_iptal = $3, logo_satir_durumlari = COALESCE($4::jsonb, logo_satir_durumlari),
+                          logo_durum_degisme = COALESCE($5, logo_durum_degisme), logo_durum_okuma = $6
+      WHERE id = $1 AND durum IN ('alindi', 'bagli')
+        AND ($5::text IS NULL OR COALESCE(logo_durum_degisme, logo_degisme) IS NULL OR $5::text >= COALESCE(logo_durum_degisme, logo_degisme))
+      RETURNING id`,
+    [id, d.logoDurumu, d.iptal, d.satirlar === null ? null : JSON.stringify(d.satirlar), d.degisme, d.simdi]);
+  return r !== null;
 }
 
 // Başlık Logo'daki son haliyle; ek (türe özgü başlık alanları) birleşir, içerik ve durum değişmez.

@@ -3,6 +3,8 @@ import type { LogoAlinamayanDurumu, LogoOtomatikAlmaTuru, LOGODAN_ALMA_SATIR_DUR
 import { DOVIZ_FIYATI_ILETILERI, logoBirimFiyati } from '../kurallar.ts';
 import type { LogoFiyatliSatir } from '../kurallar.ts';
 
+import type { SatisSiparisiIcerigi } from '../satis-siparisi-sozlesmesi.ts';
+
 type LogodanAlmaSatirDurumu = (typeof LOGODAN_ALMA_SATIR_DURUMLARI)[number];
 
 // 4422: Logo'dan otomatik alma; satış siparişi, satış teklifi ve (4419) satın alma siparişi aynı iş, aynı tablo ve aynı sabitlerle döner.
@@ -106,6 +108,24 @@ export class LogoOkumaHatasi extends Error {
 export function logoDegismesi(m: string | null): string | null {
   const r = m === null ? null : /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,3})\d*)?(?:Z|[+-]\d{2}:?\d{2})?$/.exec(m.trim());
   return r ? `${r[1]!}.${(r[2] ?? '').padEnd(3, '0')}` : null;
+}
+
+// 4635: Logo satırının durumu (aynanın logo_satir_durumlari dizisi).
+export interface LogoSatirDurumu {
+  ref: number; kod: string | null; miktar: string; sevkEdilen: string; kapali: boolean; iptal: boolean; onayDurumu: number | null;
+}
+
+// 4635: satış siparişi içeriğinden satır durumları (Logo'nun okunduğu hali; CORE kalemlerine yazılmaz).
+export function satisSatirDurumlari(i: SatisSiparisiIcerigi): LogoSatirDurumu[] {
+  return i.satirlar.map((x) => ({
+    ref: x.logoKayitNo, kod: x.kod, miktar: x.miktar, sevkEdilen: x.sevkEdilen, kapali: x.kapali, iptal: x.iptal, onayDurumu: x.onayDurumu ?? null,
+  }));
+}
+
+// 4635: başlıktaki Logo iptali (türler ek.iptal'e yazar); bilinmiyorsa null.
+export function baslikIptali(ek: Record<string, unknown> | undefined): boolean | null {
+  const v = ek?.['iptal'];
+  return typeof v === 'boolean' ? v : null;
 }
 
 // 4605: listedeki arama. i/ı/I/İ aynı harf, büyük-küçük farkı yok, boşluk teke iner; % ve _ harf olarak aranır. Sorgu alanı aynı
