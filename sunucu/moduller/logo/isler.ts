@@ -16,6 +16,7 @@ import {
 import { emirlerinMalzemeFisleri, logoIcinMalzemeFisleri, malzemeFisiDegisiklikleri } from '../stok/disari.ts';
 import { emirlerinProjeleri } from '../uretim-emirleri/disari.ts';
 import { disDuzeltmeAcik, ortamKoprusu } from './baglanti.ts';
+import { TEKLIF_DURUMU_ARALIGI_MS, teklifDurumuTuru } from './teklif-durumu.ts';
 import { belgeIcerigiOku } from './belge-icerigi.ts';
 import type { LogoBelgeIcerigiCevabi, LogoBelgeIcerikTuru } from '#paylasilan/sozlesme/logo-belge-icerigi.ts';
 import { satisSiparisiIcerigiOku } from './satis-siparisi.ts';
@@ -278,6 +279,8 @@ export const isler = [
   // 4422: Logo'dan otomatik alma (satış siparişi, satış teklifi; 4419 satın alma); yalnız GET, köprüye öteki işlerle aynı sıradan gider.
   // 4458: iş kısa aralıkla uyanır, türü beş dakikada bir ya da "Logo'dan yenile" isteyince döndürür.
   isTanimi({ ad: 'logo-senkron', aralikMs: OTOMATIK_ALMA_UYANMA_MS, txDisi: (vt) => sirali(() => zamanliOtomatikAlma(vt, ortamKoprusu)) }),
+  // 4636 A: teklif kabul, ret ve kabul geri almanın Logo'daki onay durumu; varsayılan kapalı, köprüye öteki işlerle aynı sıradan gider.
+  isTanimi({ ad: 'logo-teklif-durumu', aralikMs: TEKLIF_DURUMU_ARALIGI_MS, txDisi: (vt) => sirali(() => teklifDurumuTuru(vt, ortamKoprusu, new Date())) }),
   // D7: Logo'da açılmış siparişin düzeltmesi; istek ancak TMIV2_LOGO_SIPARIS_DUZELTME=acik ve "Logo bağlantısı" açıkken çıkar.
   kopruIsi('logo-dis-siparis-duzeltme', IS_ARALIGI_MS, (vt) => disDuzeltmeTuru(vt, disDuzeltmeIsOrtami())),
 ];

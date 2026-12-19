@@ -1433,3 +1433,19 @@ export async function gonderimNobeti(db: Db): Promise<GonderimNobetiHam> {
   );
   return r ?? { sonUlasma: null, sonTakilma: null, ilkTakilma: null, bekleyen: 0 };
 }
+
+// 4636 A: teklif durumu gönderiminin eşiği (ilk açılış). Yazma tek satırdır; eşzamanlı ikinci yazma ilkini korur.
+export async function teklifDurumuEsigi(db: Db): Promise<Date | null> {
+  return (await db.tek<{ esik: Date }>('SELECT esik FROM logo_teklif_durumu_esigi'))?.esik ?? null;
+}
+export async function teklifDurumuEsigiYaz(db: Db, esik: Date): Promise<Date> {
+  await db.sorgu('INSERT INTO logo_teklif_durumu_esigi (esik) VALUES ($1) ON CONFLICT (tek) DO NOTHING', [esik]);
+  return (await teklifDurumuEsigi(db)) ?? esik;
+}
+// 4636 A (Risk 1): CORE'a bağlı ya da alınmış satış teklifinin aynadaki son Logo durumu; bilinmiyorsa null.
+export async function aynadakiTeklifDurumu(db: Db, logoKayitNo: number): Promise<number | null> {
+  const r = await db.tek<{ d: number | null }>(
+    `SELECT logo_durumu AS d FROM logo_ayna WHERE tur = 'satis-teklifi' AND logo_kayit_no = $1 AND durum IN ('alindi', 'bagli')
+      ORDER BY donem DESC LIMIT 1`, [logoKayitNo]);
+  return r?.d ?? null;
+}

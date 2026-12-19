@@ -1635,8 +1635,9 @@ export const LOGO_AKISLARI: readonly LogoAkisTanimi[] = [
     belgeTurleri: ['siparis-bekletme'], aciklama: 'Satın alma siparişindeki "Logo\'da beklet" siparişi Logo\'da öneri (kesinleşmemiş) durumuna çeker, "Logo\'da serbest bırak" geri alır.' },
   { anahtar: 'talep-iptali', yon: 'tmi-logo', baslik: 'Talep fişi iptali', kaynak: 'kodda-yok', ayarlar: ['logo.talep-iptali-gonderimi', 'logo.satin-alma-gonderimi'], ayarKosulu: 'hepsi', belgeTurleri: [],
     aciklama: 'CORE\'da iptal edilen talebin Logo fişi öneriye geri alınır (Logo\'da iptal durumu yok); iptal geri alınınca yeniden onaylanır.' },
-  { anahtar: 'teklif-kapatma', yon: 'tmi-logo', baslik: 'Satış teklifi kapatma', kaynak: 'baglanmadi', ayarlar: ['logo.teklif-kapatma-gonderimi', 'logo.satis-gonderimi'], ayarKosulu: 'hepsi', belgeTurleri: [],
-    aciklama: 'Reddedilen teklif ve yeni sürümü gelen teklifin eskisi Logo\'da "onaylanmadı" durumuna alınır (SalesOffer status, silinmez); durum SQL ile geri okunur. Yardımcı ucu hazır; teklif reddi ekrandan gelince bağlanır.' },
+  // 4636 A: teklif durumu kendi anahtarıyla bağlandı; onaylanmadı kapatma, onaylandı ve onay bekliyor değişiklik anahtarıyla gider.
+  { anahtar: 'teklif-kapatma', yon: 'tmi-logo', baslik: 'Satış teklifi durumu', kaynak: 'bagli', ayarlar: ['logo.satis-teklifi-durum-gonderimi', 'logo.satis-gonderimi'], ayarKosulu: 'hepsi', belgeTurleri: [],
+    aciklama: 'CORE\'da kabul edilen teklif Logo\'da "onaylandı", reddedilen teklif ve yeni sürümü gelen teklifin eskisi "onaylanmadı", kabulü geri alınan "onay bekliyor" olur (SalesOffer status, silinmez); durum SQL ile geri okunur. Siparişe dönmüş teklif değişmez. Onaylanmadı için "satış teklifi kapatma", ötekiler için "satış değişiklik" anahtarı da açık olmalı.' },
   { anahtar: 'malzeme-hareketleri', yon: 'logo-tmi', baslik: 'Malzeme hareketleri', kaynak: 'bagli', ayarlar: ['logo.malzeme-hareketleri-okumasi'], belgeTurleri: [],
     aciklama: 'Malzeme kartının "Logo\'da" bölümünde Logo\'daki giriş ve çıkışlar "Hareketleri oku" denince okunur (son 20, sonra daha eskiler).' },
   { anahtar: 'son-alis-fiyatlari', yon: 'logo-tmi', baslik: 'Son alış fiyatları', kaynak: 'bagli', ayarlar: ['logo.son-alis-fiyatlari-okumasi'], belgeTurleri: [],

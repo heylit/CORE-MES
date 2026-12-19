@@ -308,6 +308,13 @@ export const LOGO_AYARLARI = {
     baslik: 'Logo: satış teklifi kapatma gönderimi',
     aciklama: 'Açıkken reddedilen teklif ve yeni sürümü gelen teklifin eskisi Logo\'da kapanır. "Logo: satış gönderimi" ve "Logo bağlantısı" da açık olmalı.',
   },
+  'logo.satis-teklifi-durum-gonderimi': {
+    modul: 'logo',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'Logo: satış teklifi durum gönderimi',
+    aciklama: 'Açıkken CORE\'da kabul edilen teklif Logo\'da onaylandı, reddedilen teklif ve yeni sürümü gelen teklifin eskisi onaylanmadı, kabulü geri alınan teklif onay bekliyor olur; siparişe dönmüş teklif değişmez. İlk açılışta yalnız kabul edilmiş teklifler bir kez gider; daha önce reddedilenler yazılmaz. Logo yönetimindeki listede gidecekler önceden görünür. "Logo: satış değişiklik gönderimi" (onaylandı, onay bekliyor), "Logo: satış teklifi kapatma gönderimi" (onaylanmadı), "Logo: satış gönderimi" ve "Logo bağlantısı" da açık olmalı. Durum kodları Logo\'da ölçülmeden açılmaz.',
+  },
   'logo.malzeme-pasif-gonderimi': {
     modul: 'logo',
     tur: 'boolean',

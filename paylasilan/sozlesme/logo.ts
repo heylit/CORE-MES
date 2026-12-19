@@ -1038,3 +1038,15 @@ export const logoAynaIcerikGovdesi = z.object({ logoKayitNolari: z.array(z.numbe
 export const logoAynaIcerikCevabi = z.object({ okunan: z.number().int().nonnegative(), okunamayan: z.number().int().nonnegative() });
 export type LogoAynaIcerikCevabi = z.output<typeof logoAynaIcerikCevabi>;
 export type LogoAynaAlCevabi = z.output<typeof logoAynaAlCevabi>;
+
+// 4636 A (3a): Logo'ya yazılacak teklif durumları (anahtar açılınca ilk turda gidenlerle aynı liste). Durum kodları: 1 onay bekliyor,
+// 2 onaylanmadı, 4 onaylandı (yardımcının varsayımı; Logo'da ölçülmedi). Gönderilen boşsa Logo'da açıldığı durum (1) sayılır.
+export const logoTeklifDurumlariCevabi = z.object({
+  acik: z.boolean(),
+  satirlar: z.array(z.object({
+    teklifNo: z.string(), surumNo: z.number().int(), logoKayitNo: z.number().int(),
+    istenen: z.union([z.literal(1), z.literal(2), z.literal(4)]), gonderilen: z.union([z.literal(1), z.literal(2), z.literal(4)]).nullable(),
+    hata: z.string().nullable(),
+  })),
+});
+export type LogoTeklifDurumlariCevabi = z.infer<typeof logoTeklifDurumlariCevabi>;
