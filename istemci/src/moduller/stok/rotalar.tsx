@@ -2,6 +2,7 @@ import { Navigate, useLocation, useParams } from 'react-router-dom';
 import type { ModulRotasi } from '../../ortak/rota/kesif.ts';
 import { AcilisSayimi } from './AcilisSayimi.tsx';
 import { DepoKonumlar } from './DepoKonumlar.tsx';
+import { UretimLotlari } from './UretimLotlari.tsx';
 import { Isler } from './Isler.tsx';
 import { Fis } from './Fis.tsx';
 import { MalzemeFisi } from './MalzemeFisi.tsx';
@@ -54,6 +55,7 @@ export const rotalar: ModulRotasi[] = [
   { yol: '/stok/hazirlik/:id', ekran: Hazirlik },
   { yol: '/stok/toplama', ekran: EskiToplamaYolu },
   { yol: '/stok/depo', ekran: DepoKonumlar },
+  { yol: '/stok/uretim-lotlari', ekran: UretimLotlari },
   // 4604: eski stok yerleşim düzenleyicisi ve Raflar/Ayarlar sekmeleri kalktı; raf Fabrika Haritası'nda çizilir.
   { yol: '/stok/yerlesim', ekran: yonlen('/stok/depo?bolum=harita') },
   { yol: '/stok/toplama/:id', ekran: EskiToplamaYolu },

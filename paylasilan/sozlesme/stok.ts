@@ -2440,3 +2440,28 @@ export type AcilisTekrarKararGovdesi = z.input<typeof acilisTekrarKararGovdesi>;
 // esit: ikinci sayı ilkine eşit, görev kapandı (yalnız sayana); farkHareketi: kararda stoğa fark yazıldı.
 export const acilisTekrarCevabi = z.object({ tekrarlar: z.array(acilisTekrari), esit: z.boolean().nullable(), farkHareketi: z.boolean().nullable() });
 export type AcilisTekrarCevabi = z.output<typeof acilisTekrarCevabi>;
+
+// 4620: üretim lotu (refakat partisinin numaralı, yeni akıştaki hâli). D1 iskeleti: liste yalnız lotun doğarken donan künyesini taşır;
+// operasyon, kalite, yer ve atlanan adımlar bakiyeden okunur ve sonraki dilimde (D7) eklenir.
+export const URETIM_LOTU_DURUMLARI = ['acik', 'iptal'] as const;
+
+export const uretimLotuSatiri = z.object({
+  id: z.number().int(),
+  lotNo: z.string(),
+  kokLotNo: z.string().nullable(),
+  uretimEmriId: z.number().int(),
+  emirNo: z.string().nullable(),
+  malzemeId: z.number().int(),
+  malzemeAd: z.string().nullable(),
+  // Kaynak malzeme lotu (LT); lotsuz hammaddede boş, uydurulmaz.
+  kaynakLotNo: z.string().nullable(),
+  mamulRevizyonu: z.string().nullable(),
+  adet: z.number().int().nullable(),
+  durum: z.enum(URETIM_LOTU_DURUMLARI),
+  kayitZamani: zamanSemasi,
+});
+export type UretimLotuSatiri = z.output<typeof uretimLotuSatiri>;
+
+// akisAcik: stok.uretim-lotu-akisi ayarı. Kapalıyken de var olan lotlar listelenir (yarım emirler kendi akışıyla biter).
+export const uretimLotlariCevabi = z.object({ akisAcik: z.boolean(), lotlar: z.array(uretimLotuSatiri), sinirda: z.boolean() });
+export type UretimLotlariCevabi = z.output<typeof uretimLotlariCevabi>;

@@ -42,13 +42,13 @@ export const istasyondaSatiriOlanKartlar = async (db: Db, kartIdler: readonly nu
        JOIN stok_bakiye b ON b.miktar > 0 AND (b.parti_id = r.parti_id OR b.parti_id IN (SELECT p.id FROM stok_parti p WHERE p.refakat_partisi_id = r.id))
        JOIN stok_konum k ON k.id = b.konum_id AND k.istasyon_id = $2
       WHERE r.id = ANY($1::int[])`, [kartIdler, istasyonId])).map((x) => x.id));
-// Sıra emir başına artar; aynı emre eşzamanlı iki açılış sırayla girer (kilit işlem sonunda bırakılır).
+// Eski akış kartı (numarasız; 4620 E3 yalnız yeni akışta değişti). Sıra emir başına artar; aynı emre eşzamanlı iki açılış sırayla girer (kilit işlem sonunda bırakılır).
 export const refakatPartisiAc = async (db: Db, r: { uretimEmriId: number; malzemeId: number; partiId: number; kisiId: number; ustRefakatPartisiId?: number | null; adet?: number | null }): Promise<number | null> => {
   await islemKilidiAl(db, 'stok_refakat_partisi', r.uretimEmriId);
   return (await db.tek<{ id: number }>(
     `INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, parti_id, acan_kisi_id, ust_refakat_partisi_id, adet)
      SELECT $1, COALESCE(max(sira), 0) + 1, $2, $3, $4, $5, $6 FROM stok_refakat_partisi WHERE uretim_emri_id = $1
-     ON CONFLICT (uretim_emri_id, parti_id) WHERE durum = 'acik' DO NOTHING RETURNING id`,
+     ON CONFLICT (uretim_emri_id, parti_id) WHERE durum = 'acik' AND lot_no IS NULL DO NOTHING RETURNING id`,
     [r.uretimEmriId, r.malzemeId, r.partiId, r.kisiId, r.ustRefakatPartisiId ?? null, r.adet ?? null]))?.id ?? null;
 };
 // 3337-3 a: emrin bir malzemedeki açık, birleşmemiş kartlarına yazılmış adetlerin toplamı (adetsiz eski kartlar sayılmaz).
