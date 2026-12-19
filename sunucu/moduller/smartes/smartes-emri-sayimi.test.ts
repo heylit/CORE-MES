@@ -322,6 +322,37 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
       assert.deepEqual(sayi(), [4, 4, 2, 2], 'hiç okunmamış emir önce, sonra en az ilerlemiş');
     });
 
+    // 4619 D2c (karar a): fark yazılmaz, "SmartES'te eksik" sekmesinde eksik olarak görünür; kişi emirde elle kapatır.
+    test('farkı kalan ya da okuması düşen alınmış grup "SmartES\'te eksik" sekmesinde, emre bağlı; fark kapanınca ve emir kapanınca düşer', async () => {
+      const k = await gecmisKur(9, 0);
+      servis([kayit(k, 96251, 1, 4)]);
+      for (let i = 0; i < 5; i++) await tur();
+      assert.equal(await neden(k), 'Sayım farkı: 5 adet (SmartES 9, CORE 4)');
+      type Grup = { grup: string; alinanEmir: { id: number } | null; eksikler: string[]; satirlar: { opNo: number | null }[] };
+      const liste = async (eksik = 'gecmis-sayim') => ((await istek('GET', `/smartes/eksik-emirler?eksik=${eksik}`)).json() as { gruplar: Grup[] }).gruplar.filter((g) => g.grup === k.nolar[0]);
+      const adim = k.adimlar[0];
+      await ayar('smartes.is-emri-senkronu', true);
+      try {
+        const [g] = await liste();
+        assert.deepEqual(g?.alinanEmir, { id: k.emirId });
+        assert.deepEqual(g.eksikler, ['gecmis-sayim: Sayım farkı: 5 adet (SmartES 9, CORE 4)']);
+        assert.deepEqual(g.satirlar.map((x) => x.opNo), [10]);
+        // Fark kapanınca (CORE toplamı SmartES'e eşit) grup düşer.
+        await sahip().sorgu('UPDATE smartes_is_emri SET uretilen = 4 WHERE adim_id = $1', [adim]);
+        assert.deepEqual(await liste(), []);
+        assert.deepEqual(await liste(''), [], 'farksız alınmış grup "Sırada" olarak da görünmez');
+        // Okuma düşmüşse hata iletisi eksik olur.
+        await sahip().sorgu("UPDATE smartes_is_emri SET uretilen = 9, gecmis_sayim_bitti = NULL, gecmis_sayim_hata = 'ORN okunamadı' WHERE adim_id = $1", [adim]);
+        assert.deepEqual((await liste())[0]?.eksikler, ['gecmis-sayim: ORN okunamadı']);
+        // Kapanmış emirde elle giriş yok: gösterilmez.
+        await sahip().sorgu(`DO $$ BEGIN PERFORM set_config('tmiv2.smartes_yazar', 'evet', true);
+          UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = ${String(k.emirId)}; END $$`);
+        assert.deepEqual(await liste(), []);
+      } finally {
+        await ayar('smartes.is-emri-senkronu', false);
+      }
+    });
+
     test('tabanı yazılmamış adım (başlamış adıma elle bağ) geçmiş okumaya girmez', async () => {
       const k = await kur(['ORNOP10']);
       servis([kayit(k, 96211, 1, 4)]);

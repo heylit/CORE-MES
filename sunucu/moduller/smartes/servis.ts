@@ -46,7 +46,7 @@ import {
   acikSureler, SURE_PARAMETRELERI, eskiGonderimOku, NUMARA_METODU, numaraEslesmesi, numaraParametreleri, smartesIsEmriSatiriOku, ESKI_BICIM_IMI, eskiBicimOzetMi, kodParametreleri, SURE_AYARI, gonderimAdDenetimi, mevcutSureOku, ozetteSureVarMi, servisSirasinaDiz, SIFIR_SURELER,
 } from './kurallar.ts';
 import type { AlimOrtami, AlimSatiri, AynaSatiri } from './kurallar.ts';
-import { ALIM_EKSIKLERI, AYRI_IS_GEREKCE_EN_AZ, EKSIK_KUMELERI, aramadaVar, eksikKumesi, eksikSuzgeci, grupProjeKodu, alimKarari, aynaStokAdi, elleBagDenetimi, onektenTip } from './kurallar.ts';
+import { type AlimKarari, ALIM_EKSIKLERI, AYRI_IS_GEREKCE_EN_AZ, EKSIK_KUMELERI, aramadaVar, eksikKumesi, eksikSuzgeci, grupProjeKodu, alimKarari, aynaStokAdi, elleBagDenetimi, onektenTip } from './kurallar.ts';
 import { ILERLEME_PENCERESI_GUN, AYNA_AYARI, AYNA_BOS_SAYFA_SINIRI, AYNA_TUR_SAYFA_SINIRI, aynaDurumu, aynaParametreleri, aynaSatiriOku, aynaSiradakiIs, PROJE_LISTESI_METODU, PROJE_LISTESI_PARAMETRELERI, projeListesiOku, satirProjeIdsi, STOK_LISTESI_ADIMI_ADI, STOK_LISTESI_METODU, STOK_LISTESI_PARAMETRELERI, STOK_LISTESI_YEDEK_PARAMETRELERI, stokListesiAdimi, stokListesiDenemeAdi, stokListesiEksigi, stokListesiOku, type StokListesiDenemesi, type SmartesProjeleri, type SmartesStoklari } from './kurallar.ts';
 import type { AktarimSatiri, EskiGonderim, NumaraDurumu, SmartesIsEmriSatiri, SmartesSureleri } from './kurallar.ts';
 import type {
@@ -1199,11 +1199,12 @@ export async function eksikEmirler(
   const { gruplar, ortam, kartlar, coreAcik, tipKodlari } = await alimHazirla(db, await s.alimSatirlari(db, EKSIK_GRUP_SINIRI, null, true), kullanici);
   const son = await s.sonEksikKararlari(db, [...gruplar.keys()]);
   const yokSay = (grup: string) => (son.get(grup)?.tur === 'yok-say' ? son.get(grup)! : null);
-  const hepsi = [...gruplar].flatMap(([grup, satirlar]) => {
+  const bekleyen = [...gruplar].flatMap(([grup, satirlar]) => {
     if (satirlar.some((x) => x.durum === 'alindi' || x.durum === 'core')) return [];
     const karar = alimKarari(satirlar, ortam);
-    return karar.tur === 'kapali' ? [] : [{ grup, satirlar, karar }];
+    return karar.tur === 'kapali' ? [] : [{ grup, satirlar, karar, alinanEmir: null as { id: number } | null }];
   });
+  const hepsi = [...bekleyen, ...(await gecmisSayimEksikGruplari(db, EKSIK_GRUP_SINIRI))];
   // 4597: ayrıntı (istasyon, makine, aynadaki açılamadı/taban eksiği) bütün gruplar için okunur: arama ve küme sayfadan bağımsızdır.
   const ayrinti = await s.eksikSatirAyrintilari(db, hepsi.flatMap((g) => g.satirlar.map((x) => x.smartesId)));
   const sirali = (e: readonly string[]) => [...new Set(e)].sort((x, y) => eksikSirasi(x) - eksikSirasi(y));
@@ -1214,7 +1215,7 @@ export async function eksikEmirler(
   };
   const ozet = hepsi.map((g) => {
     const eksikler = sirali(g.satirlar.flatMap((x) => satirEksigi(g.karar, x.smartesId)));
-    const yok = yokSay(g.grup);
+    const yok = g.alinanEmir === null ? yokSay(g.grup) : null;
     return { ...g, eksikler, yok, kume: eksikKumesi(eksikler, yok !== null) };
   });
   const ara = q.ara ?? '';
@@ -1236,7 +1237,7 @@ export async function eksikEmirler(
   for (const g of secilen) projeler.set(g.grup, await grupCoreProjesi(db, g.satirlar));
   return {
     durum: 'acik', toplam: kararlar.length, yokSayilan: bulunan.filter((g) => g.yok !== null).length, kumeler, sayfa, sayfaBoyu: boy,
-    gruplar: secilen.map(({ grup, satirlar, karar, eksikler }) => {
+    gruplar: secilen.map(({ grup, satirlar, karar, eksikler, yok, alinanEmir }) => {
       const ilk = satirlar.find((x) => x.stok !== null && x.stok.trim() !== '');
       const kart = ilk === undefined ? null : (kartlar.get(ilk.stok!) ?? null);
       const malzemeId = karar.tur === 'bekle' ? (karar.malzemeId ?? null) : karar.malzemeId;
@@ -1260,7 +1261,8 @@ export async function eksikEmirler(
       return {
         ...bilgi,
         smartesProje: pj?.smartes ?? null, coreProje: pj?.core ?? null, projeBilgisi: pj?.bilgi ?? null,
-        yokSayildi: ((y) => (y === null ? null : { gerekce: y.gerekce ?? '', kisi: kisiler.get(y.kisiId) ?? null, zaman: y.zaman.toISOString() }))(yokSay(grup)),
+        yokSayildi: ((y) => (y === null ? null : { gerekce: y.gerekce ?? '', kisi: kisiler.get(y.kisiId) ?? null, zaman: y.zaman.toISOString() }))(yok),
+        alinanEmir,
         grup, takipNo: satirlar.find((x) => x.takipNo !== null && x.takipNo.trim() !== '')?.takipNo?.trim() ?? null, stok: ilk?.stok ?? null, stokAdi: ilk === undefined ? null : aynaStokAdi(ilk.ham, ilk.stok),
         kart: kart === null || kart === undefined ? null : { id: kart.malzemeId, kod: kart.stokKodu, ad: kart.ad },
         acikEmirler: malzemeId === null ? [] : (coreAcik.get(malzemeId) ?? []),
@@ -1280,6 +1282,33 @@ export async function eksikEmirler(
     }),
   };
 }
+// 4619 (karar a): CORE'a alınmış grubun geçmiş sayım okuması hata aldıysa ya da bittiği halde SmartES ile CORE arasında fark kaldıysa grup
+// "SmartES'te eksik" sekmesinde görünür. Fark yazılmaz (açılıştan önce başlamış süren kaydın payı ayrılamaz); kişi emirde elle geçmiş girişle
+// kapatır, CORE toplamı SmartES'e ulaşınca grup listeden kendiliğinden düşer. Emri kapanmış grup gösterilmez (kapalı emre giriş yok).
+async function gecmisSayimEksikGruplari(db: Db, sinir: number): Promise<{ grup: string; satirlar: (AlimSatiri & { grup: string })[]; karar: Exclude<AlimKarari, { tur: 'kapali' }>; alinanEmir: { id: number } }[]> {
+  const satirlar = await s.gecmisSayimEksikSatirlari(db, sinir);
+  if (satirlar.length === 0) return [];
+  const adimIdleri = [...new Set(satirlar.map((x) => x.adimId))];
+  const gecmis = new Map((await s.gecmisSayimDurumlari(db, adimIdleri)).map((g) => [g.adim, g]));
+  const sayilan = await adimSaglamlari(db, adimIdleri);
+  const ozetler = new Map((await isEmriOzetleri(db, adimIdleri)).entries());
+  const adimlar = new Map((await emirAdimlari(db, [...new Set([...ozetler.values()].map((o) => o.uretimEmriId))])).map((a) => [a.isEmriId, a]));
+  const gruplar = new Map<string, typeof satirlar>();
+  for (const x of satirlar) gruplar.set(x.grup, [...(gruplar.get(x.grup) ?? []), x]);
+  return [...gruplar].flatMap(([grup, gs]) => {
+    const emir = adimlar.get(gs[0]!.adimId);
+    if (emir === undefined || (emir.emirDurumu !== 'planli' && emir.emirDurumu !== 'basladi')) return [];
+    const eksikler = new Map(gs.map((x) => {
+      const a = adimlar.get(x.adimId);
+      const neden = a === undefined ? null : gecmisSayimNedeni(gecmis.get(x.adimId), sayilan.get(x.adimId) ?? 0, a.emirDurumu);
+      return [x.smartesId, neden === null ? [] : [`gecmis-sayim: ${neden}` as const]];
+    }));
+    if ([...eksikler.values()].every((e) => e.length === 0)) return [];
+    const karar: Exclude<AlimKarari, { tur: 'kapali' }> = { tur: 'bekle', eksikler, adimlar: gs.flatMap((x) => { const a = adimlar.get(x.adimId); return a === undefined ? [] : [{ smartesId: x.smartesId, opNo: a.opNo }]; }), malzemeId: null };
+    return [{ grup, satirlar: gs, karar, alinanEmir: { id: emir.uretimEmriId } }];
+  });
+}
+
 const eksikSirasi = (e: string): number => {
   const i = (ALIM_EKSIKLERI as readonly string[]).indexOf(e.split(':')[0]!);
   return i === -1 ? ALIM_EKSIKLERI.length : i;
