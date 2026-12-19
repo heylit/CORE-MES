@@ -7,7 +7,7 @@ import { KabukUstYuvasi } from '../../../../ortak/arayuz/Kabuk.tsx';
 import { CAGRI_GERIYE_MS, acikCagri, cagriyiKur, type CagriSatiri } from '../../../../../../arkon/web/src/data/acik-cagri.ts';
 import { baslatmaUyarisi, uyariliBaslatmaIletisi } from '../../../../../../arkon/web/src/data/baslatma-uyarisi.ts';
 import {
-  baslatmaGeriAlma, baslatmaGeriUygula, durumEsitle, durumEsitleme, durumIletisi, geriAlinacakIs, sayimGeriAlma, sayimGeriUygula, sayimKapaliNedeni, smartesCalismaMetni, smartesCalismasi, smartesMakineleri, smartesSayimi, smartesUretimi, SMARTES_BASLATTI_ILETISI, SMARTES_SAYIM_ILETISI, SMARTES_URETIM_ILETISI,
+  baslatmaGeriAlma, baslatmaGeriUygula, durumEsitle, durumEsitleme, durumIletisi, geriAlinacakIs, sayimGeriAlma, sayimGeriUygula, sayimKapaliNedeni, smartesCalismaMetni, smartesCalismasi, smartesEmirsizMetni, smartesMakineleri, smartesSayimi, smartesUretimi, SMARTES_BASLATTI_ILETISI, SMARTES_SAYIM_ILETISI, SMARTES_URETIM_ILETISI,
   KUYRUK_BITTI_OLAYI, SAYIM_YENIDEN_YAZILDI_OLAYI, type DurumEsitleme, type SayimGeriAlma,
 } from '../../../../../../arkon/web/src/data/biten-is.ts';
 import { CAKISMA_ILETISI, CAKISMA_OLAYI } from '../../../../../../arkon/web/src/data/cakisma.ts';
@@ -125,7 +125,7 @@ import { buradakiKartlar, KARTSIZ_BASLATMA_ISLEMI, KartlaBaslat } from './Kartla
 import { BitenSepet, SayacTupleri, Sepetler } from './Sepetler.tsx';
 import { UzakMod } from './UzakMod.tsx';
 import { baytiVar, hazirPdfGoruntusu, useCozulmus, useHazirVeri } from '../veri/dosyalar.ts';
-import { TezgahSeridi, ikiliOku } from '../../baglanti.ts';
+import { TezgahSeridi, ikiliOku, type SmartesEmirsiz } from '../../baglanti.ts';
 import { SayiPaneli } from './SayiPaneli.tsx';
 import { useEkranGorunur } from '../../../../ortak/rota/kalici.tsx';
 import type { Cagri, DurumParcasi, Gorev, GorevEylemi, Is, KontrolTakvimi, Meas, Pkg, Result, SampleRequest, Ton } from './tipler.ts';
@@ -1250,6 +1250,11 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const smartesCalisma = smartesCalismasi(o);
   const smartesIletisi = smartesCalisma?.basladi === true ? SMARTES_BASLATTI_ILETISI : SMARTES_URETIM_ILETISI;
   const smartesCalismaYazisi = smartesCalisma === null ? null : smartesCalismaMetni(smartesCalisma, (an) => saatMetni(Date.parse(an)));
+  // 4623 B4b: tezgâh şeridi okumasındaki emirsiz SmartES işi (iş seçili olmasa da) Bildirimler satırında.
+  const [smartesEmirsiz, smartesEmirsizYaz] = useState<SmartesEmirsiz | null>(null);
+  const emirsizBildirimi: TerminalUyarisi[] = smartesEmirsiz === null ? [] : [{
+    anahtar: 'smartes-emirsiz', simge: 'laptop', metin: smartesEmirsizMetni(smartesEmirsiz, (an) => saatMetni(Date.parse(an))), ton: 'ayar',
+  }];
   const kapaliNedeni = sayimKapaliNedeni(o);
   const kapali = kapaliNedeni !== null;
   const iyiKapaliNedeni = sayimKapaliNedeni(o, 'good');
@@ -1818,7 +1823,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const sonDilim = segs.length ? segs[segs.length - 1] : undefined;
   const nedensizDurdu = o.state === 'stopped' && sonDilim?.s === 'stopped' && !sonDilim.n;
   const tezgahSeridi = pv ? null : (
-    <TezgahSeridi makineKodu={seciliMakineler(mcSel, ist.mcs)[0] ?? cihazMakinesi ?? curMc()} isEmriId={tmiIsEmriId(o.pkg)}
+    <TezgahSeridi makineKodu={seciliMakineler(mcSel, ist.mcs)[0] ?? cihazMakinesi ?? curMc()} isEmriId={tmiIsEmriId(o.pkg)} emirsizBildir={smartesEmirsizYaz}
       bekleyenAdet={kuyruktakiSayim(bekleyen.kuyruk, o.pkg?.id ?? null)} yerelAdet={o.good + o.scrap}
       iyiYaz={(adet) => topluKaydet({ saglam: adet, hurda: 0, neden: null })}
       iyiDus={(adet) => {
@@ -1870,7 +1875,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // Bildirimler satırında ve Bilgiler penceresindedir; sol sütun uyarı gelip gidince uzamaz, kaymaz. Telefonda yerleri değişmez.
   const kabulNotu = kabulAdimi ? kabulNotuMetni(o.good, kabulYazilan, o.target) : null;
   const anlik = yerindeIletiler.kayitlar.map((k) => anlikIleti(k, yerindeIletiler.kaldir));
-  const genisBildirimler: TerminalUyarisi[] = o.empty ? [...anlik, ...uyarilar] : [
+  const genisBildirimler: TerminalUyarisi[] = o.empty ? [...anlik, ...emirsizBildirimi, ...uyarilar] : [
+    ...emirsizBildirimi,
     ...anlik,
     ...[bekleyenBildirimi(bekleyen.liste, bekleyen.kopuk, () => bkAcikYaz(true))].filter((x): x is TerminalUyarisi => x !== null),
     ...uyarilar,

@@ -1463,6 +1463,19 @@ export function acikSatirlar(db: Db, enEski: Date): Promise<{ smartesId: number;
   );
 }
 
+// 4623 B4b: SmartES'te bitmemiş, taze okunmuş ve no'su CORE'da hiçbir emre çıkmayan (giden kutusunda ve aynada yok) satırlar, en yeni başlayan önce.
+export function emirsizAcikSatirlar(db: Db, enEski: Date): Promise<{ isEmriNo: string; makineKodu: string | null; baslangic: Date | null }[]> {
+  return db.sorgu(
+    `SELECT d.is_emri_no AS "isEmriNo", d.makine_kodu AS "makineKodu", d.baslangic
+       FROM smartes_is_emri_durumu d
+      WHERE d.is_emri_no IS NOT NULL AND d.bitis IS NULL AND d.bitti IS NOT TRUE AND d.son_okuma >= $1
+        AND NOT EXISTS (SELECT 1 FROM smartes_giden x WHERE x.smartes_is_emri_no = d.is_emri_no)
+        AND NOT EXISTS (SELECT 1 FROM smartes_is_emri a WHERE a.smartes_no = d.is_emri_no)
+      ORDER BY d.baslangic DESC NULLS LAST, d.smartes_id DESC`,
+    [enEski],
+  );
+}
+
 export function hareketIzi(db: Db, smartesId: number): Promise<HareketIzi[]> {
   return db.sorgu<HareketIzi>(
     'SELECT sira, tur, an, aktivite_adi AS "aktiviteAdi" FROM smartes_hareket WHERE smartes_id = $1 ORDER BY sira', [smartesId]);

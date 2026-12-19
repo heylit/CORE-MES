@@ -38,6 +38,11 @@ export function smartesCalismaMetni(c: SmartesCalismasi, saat: (iso: string) => 
   return parcalar.filter((p): p is string => p !== null && p !== '').join(' · ');
 }
 
+// 4623 B4b: makinede SmartES'te çalışan ama CORE'da emri olmayan iş (tezgâh şeridi okumasından).
+export function smartesEmirsizMetni(e: { isEmriNo: string; baslangic: string | null }, saat: (iso: string) => string): string {
+  return [`SmartES’te ${e.isEmriNo} çalışıyor`, 'CORE’da emri yok', e.baslangic === null ? null : saat(e.baslangic)].filter((p): p is string => p !== null).join(' · ');
+}
+
 export const BITMIS_IS_ILETISI = 'Bu iş bitti · sayı değişmez';
 export const BASLAMAMIS_IS_ILETISI = 'İş başlamadı · önce başlat';
 export const DURUSTA_SAYIM_ILETISI = 'Duruşta sayım yapılmaz · önce devam et';

@@ -23,7 +23,7 @@ import { smartesTarihi } from './soap.ts';
 import { bilgiKodu } from './kurallar.ts';
 import { operasyonKoduSql } from './sorgular.ts';
 import type { SahteCevap, SahteSmartes } from './sahte-smartes.ts';
-import { acikIsTuru, adimSmartesCalismalari, hareketleriYaz, okumaTuru, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
+import { acikIsTuru, adimSmartesCalismalari, hareketleriYaz, makineninEmirsizIsi, okumaTuru, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
 import type { TurOrtami } from './servis.ts';
 
 // 4531 D3c: SmartES'ten alınan emrin adımına SmartES makine kayıtları (sayım, hareket) bugünkü SmartES yolundan yazılır; adım aynadaki
@@ -737,6 +737,21 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
       assert.equal(await vt().tx((db) => tezgahSayimReddi(db, c.adim, makine)), null);
     });
 
+    test('B4b: CORE\'da emri olmayan açık satır makinenin tezgâh şeridinde; emri olan ve 5 dakikadan eski okunan yok', async () => {
+      const k = await ikisiKur();
+      const makine = (await sahip().tek<{ id: number }>(
+        'SELECT m.id FROM makine m JOIN uretim_emirleri_is_emri i ON i.makine_id = m.id WHERE i.id = $1', [k.adimlar[0]]))!;
+      await acikOku([
+        { ...satir(k, 46261, 1, { ...URETIMDE, START_DATETIME: gun(-0.3) }), WORKORDER_NO: 'ORN-YOK-1' },
+        { ...satir(k, 46262, 1, { ...URETIMDE, START_DATETIME: gun(-0.1) }) },
+      ]);
+      const emirsiz = (sonra: number) => vt().tx((db) => makineninEmirsizIsi(db, makine.id, new Date(simdi + sonra)));
+      assert.equal((await emirsiz(30_000))?.isEmriNo, 'ORN-YOK-1', 'emri olan daha yeni satır seçilmez');
+      assert.equal(await emirsiz(5 * 60_000 + 1000), null);
+      await sahip().sorgu('UPDATE smartes_is_emri_durumu SET bitis = $2 WHERE smartes_id = $1', [46261, new Date(simdi)]);
+      assert.equal(await emirsiz(30_000), null, 'SmartES bitirince yok');
+    });
+
     test('B3: aynı adımda iki açık satırda şerit en yeni başlayanı verir; 12 saatten eski okunan satır şeritte yok', async () => {
       const k = await ikisiKur();
       const c = await coreEmriKur(k, 'ORN-CB46258');
@@ -750,6 +765,17 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
       const SINIR = 12 * 3_600_000;
       assert.equal((await oku(SINIR - 60_000)).get(c.adim)?.eski, true, '12 saatten az: görünür, eski');
       assert.equal((await oku(SINIR + 60_000)).has(c.adim), false, '12 saat + 1 dk: yok');
+    });
+
+    test('B3: aynı adımda iki açık satırda yeni başlayanın kimliği büyük olsa da şerit en yeni başlayanı verir', async () => {
+      const k = await ikisiKur();
+      const c = await coreEmriKur(k, 'ORN-CB46266');
+      await acikOku([
+        { ...satir(k, 46266, 1, { ...URETIMDE, USER_CODE: 'ORN-OP-ESKI', START_DATETIME: gun(-0.5) }), WORKORDER_NO: c.no },
+        { ...satir(k, 46267, 1, { ...URETIMDE, USER_CODE: 'ORN-OP-YENI', START_DATETIME: gun(-0.2) }), WORKORDER_NO: c.no },
+      ]);
+      const calismalar = await vt().tx((db) => adimSmartesCalismalari(db, [c.adim], new Date(simdi + 30_000)));
+      assert.equal(calismalar.get(c.adim)?.kullanici, 'ORN-OP-YENI');
     });
 
     test('B3: terminal paketi Terminal + SmartES adımında SmartES çalışmasını taşır; SmartES bitirince alan kalkar', async () => {

@@ -2914,6 +2914,16 @@ export async function adimSmartesCalismalari(db: Db, isEmriIdleri: readonly numb
   return new Map([...sonuc].map(([id, { bas: _bas, ...c }]) => [id, c]));
 }
 
+// 4623 B4b: makinede SmartES'te çalışan ama CORE'da emri olmayan iş (tezgâh şeridi "CORE'da emri yok"). Makine SmartES kodundan onaylı
+// eşlemeyle bulunur; okuma 5 dakikadan eskiyse sorulmaz (bilgi güncel değil). En yeni başlayan.
+export async function makineninEmirsizIsi(db: Db, makineId: number, simdi: Date): Promise<{ isEmriNo: string; baslangic: string | null } | null> {
+  const satirlar = await s.emirsizAcikSatirlar(db, new Date(simdi.getTime() - ACIK_IS_ESKI_MS));
+  if (satirlar.length === 0) return null;
+  const eslemeler = await s.eslemeler(db, 'makine');
+  const r = satirlar.find((x) => x.makineKodu !== null && koddanTekKayit(eslemeler, x.makineKodu) === makineId);
+  return r === undefined ? null : { isEmriNo: r.isEmriNo, baslangic: r.baslangic?.toISOString() ?? null };
+}
+
 // Okunan satırın yeni hareketleri ize düşer (satır kilidi altında: çağıran önce durum satırını yazar). Yazımı hareketleriYaz yapar.
 export async function hareketleriAl(db: Db, k: IsEmriDurumuKaydi, zaman: Date, secenek: { gecmis?: boolean; acik?: boolean } = {}): Promise<number> {
   const kapsam = await hareketKapsami(db, k, zaman);

@@ -151,7 +151,7 @@ function IsBolmesi({ m, durum, t, uyari }: { m: SayimMakinesi | null; durum: Mak
       </OrbGrubu></div>
       {/* Düğmelerin altındaki durum metinleri her ölçüde ortalı ve alt alta (Arayüz D3 b1). */}
       <div className="tc-tzb-mt-durum">
-        {td.data !== undefined && <p className="tc-tzb-alt">{KIP_METNI[kip]}</p>}
+        {td.data !== undefined && kapali === null && <p className="tc-tzb-alt">{KIP_METNI[kip]}</p>}
         {bekleme !== null && (
           <div className="tc-tzb-mt-bekleme" role="status">
             <p className="tc-tzb-eski">{td.data?.beklemeMetni}{td.data?.hata ? ` (${td.data.hata})` : ''}</p>
