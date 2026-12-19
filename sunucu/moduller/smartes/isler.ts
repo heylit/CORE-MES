@@ -7,10 +7,10 @@ import { GUNLUK_ILETI_EN_COK, GUNLUK_SAKLAMA_GUN, gunlukIletisi } from '#paylasi
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import * as s from './sorgular.ts';
 import { ortamIstemcisi } from './baglanti.ts';
-import { GONDERIM_TIKI_MS, IS_ARALIKLARI_MS, KALITE_AMBAR_KAYNAKLARI, gonderimZamaniMi, MAKINE_OKUMA_ARALIGI_MS, SIK_TAMAM_ARALIGI_MS, gunlukSatiri, isinAkisi, kapiSonucu } from './kurallar.ts';
+import { ACIK_IS_ARALIGI_MS, GONDERIM_TIKI_MS, IS_ARALIKLARI_MS, KALITE_AMBAR_KAYNAKLARI, gonderimZamaniMi, MAKINE_OKUMA_ARALIGI_MS, SIK_TAMAM_ARALIGI_MS, gunlukSatiri, isinAkisi, kapiSonucu } from './kurallar.ts';
 import type { KaliteAmbarKaynagi, OkumaKaynagi } from './kurallar.ts';
 import {
-  BEKLEME_NEDENLERI, alimTuru, aynaTuru, ilerlemeTuru, makineTuru, yeniMakineBellegi, gonderimTuru, kaliteAmbarTuru, listeTuru, okumaTuru, tanimTuru, yeniBekleyenBellegi,
+  BEKLEME_NEDENLERI, acikIsTuru, alimTuru, aynaTuru, ilerlemeTuru, makineTuru, yeniMakineBellegi, gonderimTuru, kaliteAmbarTuru, listeTuru, okumaTuru, tanimTuru, yeniBekleyenBellegi,
   yeniOkumaBellegi,
 } from './servis.ts';
 import { hesapTuru } from './servis.ts';
@@ -127,6 +127,8 @@ const kaliteAmbarIsi = (kaynak: KaliteAmbarKaynagi) => kapili(`smartes-okuma-${k
 
 export const isler = [
   okumaIsi('is-emri-durumu'),
+  // 4623 B: SmartES'te açık işler dakikada bir (aynı bağlantı anahtarı; ayrı sıklık ayarı yok).
+  isTanimi({ ad: 'smartes-acik-is-okumasi', aralikMs: ACIK_IS_ARALIGI_MS, txDisi: async (vt) => bekliyorMu(await acikIsTuru(vt, ortam)) }),
   okumaIsi('durus'),
   okumaIsi('alarm'),
   isTanimi({ ad: 'smartes-is-emri-gonderimi', aralikMs: GONDERIM_TIKI_MS, txDisi: (vt) => gonderimTiki(vt) }),
