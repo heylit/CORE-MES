@@ -132,7 +132,7 @@ export const satisSiparisiLogoSonucu = (db: Db, id: number, sonuc: SiparislerLog
 // Logo kayıt no sayı değilse (eski elle bağlama gibi) satır atlanır. Yetki denetlemez; çağıran Logo işidir.
 export interface SiparislerTeklifDurumu {
   id: number; logoKayitNo: number; no: string; surumNo: number; istenen: TeklifLogoDurumu; gonderilen: TeklifLogoDurumu | null; hata: string | null;
-  // Bu satır için Logo'ya son istek zamanı (ayırmadan önceki); ondan eski ayna okuması bu isteğin sonucunu göstermez.
+  // Bu satır için Logo'ya son durum isteğinin zamanı; ondan eski ayna okuması bu isteğin sonucunu göstermez.
   sonIstek: Date | null;
 }
 // Ayırmada en çok `sinir` satır işaretlenir; işaretlenip gönderilmeyen satır kalmaz (sonraki tur kalanları alır).
@@ -149,10 +149,12 @@ export async function logoyaGidecekTeklifDurumlari(
     if (!teklifLogoDurumuGider(x, esik)) continue;
     if (ayir !== null && sonuc.length >= ayir.sinir) break;
     if (ayir !== null) await sorgular.logoTeklifDurumuGonderiliyor(db, r.id, x.istenen, ayir.simdi);
-    sonuc.push({ id: r.id, logoKayitNo, no: r.no, surumNo: r.surum_no, istenen: x.istenen, gonderilen: x.gonderilen, hata: r.hata, sonIstek: r.son_zaman });
+    sonuc.push({ id: r.id, logoKayitNo, no: r.no, surumNo: r.surum_no, istenen: x.istenen, gonderilen: x.gonderilen, hata: r.hata, sonIstek: r.son_istek });
   }
   return sonuc;
 }
+// İstek atılmadan hemen önce, ayrı transaction'da (ayırma ve istek atılmayan sonuçlar bu zamanı değiştirmez; Risk A-2).
+export const teklifDurumuIstegi = (db: Db, id: number, simdi: Date): Promise<void> => sorgular.logoTeklifDurumuIstegi(db, id, simdi);
 export const teklifDurumuLogoSonucu = (
   db: Db, id: number, s: { tur: 'basarili'; deger: TeklifLogoDurumu } | { tur: 'reddedildi' | 'bilinmiyor'; hata: string }, simdi: Date,
 ): Promise<void> => sorgular.logoTeklifDurumuSonucuYaz(db, id, s, simdi);

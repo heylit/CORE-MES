@@ -2,7 +2,7 @@ import { isBekliyor, type IsBekliyor } from '#cekirdek/zamanlayici.ts';
 import type { Db } from '#cekirdek/db.ts';
 import type { LogoTeklifDurumlariCevabi } from '#paylasilan/sozlesme/logo.ts';
 import { ayarSonlari, sistemAyariOku } from '../ayarlar/disari.ts';
-import { logoyaGidecekTeklifDurumlari, teklifDurumuLogoSonucu, type SiparislerTeklifDurumu } from '../siparisler/disari.ts';
+import { logoyaGidecekTeklifDurumlari, teklifDurumuIstegi, teklifDurumuLogoSonucu, type SiparislerTeklifDurumu } from '../siparisler/disari.ts';
 import type { KopruIstemcisi } from './kopru.ts';
 import { teklifDurumuGonder } from './satis-degisiklik.ts';
 import type { TeklifDurumu } from './satis-degisiklik-sozlesmesi.ts';
@@ -66,6 +66,7 @@ async function birTeklif(vt: TxAcan, kopru: KopruIstemcisi, g: SiparislerTeklifD
   const beklenen = g.gonderilen ?? 1;
   if (logodaki !== null && logodaki === g.istenen) { await sonuc({ tur: 'basarili', deger: g.istenen }); return; }
   if (logodaki !== null && logodaki !== beklenen) { await sonuc({ tur: 'reddedildi', hata: teklifDurumuCakismasi(logodaki, beklenen) }); return; }
+  await vt.tx((db) => teklifDurumuIstegi(db, g.id, simdi));
   let r;
   try {
     r = await teklifDurumuGonder(vt, kopru, g.logoKayitNo, DURUM_ADI[g.istenen]);

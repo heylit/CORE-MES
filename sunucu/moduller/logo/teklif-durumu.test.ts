@@ -274,4 +274,15 @@ describe('4636 A: teklif durumu Logo\'ya (gerçek PostgreSQL)', () => {
     await tur(26);
     assert.deepEqual(durumIstekleri(913).at(-1)?.govde, { status: 4 }, 'istekten sonra okunan ayna geçerli, beklenenle aynı');
   });
+  test('TD-12 çakışma turu istek zamanı yazmaz: Logo\'da elle 4, CORE 2 istiyor; ikinci turda da istek atılmaz (Risk A-2)', async () => {
+    const id = await teklif(914, sonra(27));
+    await ortam.sahip.sorgu(
+      `INSERT INTO logo_ayna (tur, firma, donem, logo_kayit_no, logo_no, tarih, durum, core_id, core_no, ilk_gorulme, son_deneme, alinma, logo_durumu, logo_durum_okuma)
+       VALUES ('satis-teklifi', 1, 1, 914, 'ORN-TK-914', '2026-12-20', 'bagli', 1, 'ORN-TK', now(), now(), NULL, 4, $1)`, [sonra(27)]);
+    await durumYap(id, 'red', null, sonra(28));
+    await tur(28);
+    await tur(29);
+    assert.equal(durumIstekleri(914).length, 0);
+    assert.equal((await sira(id))?.hata, teklifDurumuCakismasi(4, 1));
+  });
 });
