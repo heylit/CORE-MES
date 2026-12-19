@@ -3530,6 +3530,16 @@ export function sayimKaynagiAlaniniEkle(govde: Record<string, unknown>, smartes:
   return { ...govde, tmi: { ...tmi, ...(smartes ? { sayimKaynagi: 'smartes', uretimKaynagi: 'smartes' } : {}), ...(smartesMakineleri.length > 0 ? { smartesMakineleri: [...smartesMakineleri] } : {}) } };
 }
 
+// 4623 B3: Terminal + SmartES istasyonunda adımın SmartES'teki açık çalışması `tmi.smartesCalisma`dır (başlangıç, makine, SmartES kullanıcısı,
+// kişi eşlemesi bekliyor, bilgi eski; basladi: CORE'daki çalışmayı SmartES başlattı). SmartES başlattıysa düğmeler kapalıdır (uretimKaynagi
+// 'smartes'; sunucu da reddeder, 4623 A). Kişi eşlemesi bekleyen işte düğmeler açıktır: başlatma kural satırıyla geçer (4623 B2b).
+export interface SmartesCalismaAlani { an: string | null; makineKodu: string | null; kullanici: string | null; kisiBekliyor: boolean; eski: boolean; basladi: boolean }
+export function smartesCalismaAlaniniEkle(govde: Record<string, unknown>, c: SmartesCalismaAlani | null): Record<string, unknown> {
+  if (c === null) return govde;
+  const tmi = kayitMi(govde['tmi']) ? govde['tmi'] : {};
+  return { ...govde, tmi: { ...tmi, smartesCalisma: c, ...(c.basladi ? { uretimKaynagi: 'smartes' } : {}) } };
+}
+
 // 3894: adımın sunucudaki sağlam sayımı (karar bekleyen dahil) paketin `tmi.saglam` alanına yazılır; terminal açılışta yerel sonucu
 // bundan aşağıda kalmaz (cihaz değişti, yerel kayıt gitmeden sayfa kapandı). Alan gelmezse ekran yalnız yerel sonucu kullanır.
 export function saglamAlaniniEkle(govde: Record<string, unknown>, saglam: number | null | undefined): Record<string, unknown> {
