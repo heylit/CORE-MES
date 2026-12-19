@@ -111,3 +111,36 @@
 /* 4629: İkame ve alternatifler listesi. */
 .tc-altl-ust { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--b-2); }
 .tc-altl-kabul { display: flex; flex-wrap: wrap; gap: var(--b-1) var(--b-3); min-width: 0; overflow-wrap: anywhere; }
+.tc-altf { display: grid; gap: var(--b-4); min-width: 0; }
+.tc-altf-bolum { display: grid; gap: var(--b-3); min-width: 0; padding-bottom: var(--b-4); border-bottom: 1px solid var(--edge2); }
+.tc-altf-baslik { display: flex; align-items: center; gap: var(--b-2); margin: 0; font-size: var(--yazi-m); font-weight: 600; }
+.tc-altf-no {
+  display: inline-grid; place-items: center; width: var(--b-5); height: var(--b-5); border-radius: 50%;
+  background: var(--panel2); color: var(--muted); font-size: var(--yazi-xs);
+}
+.tc-altf-ana { display: flex; flex-wrap: wrap; gap: var(--b-2); margin: 0; color: var(--muted); font-size: var(--yazi-s); }
+.tc-altf-satir { display: grid; gap: var(--b-2); min-width: 0; }
+@media (min-width: 768px) { .tc-altf-satir { grid-template-columns: 10rem minmax(0, 1fr); align-items: start; } }
+.tc-altf-ad { display: grid; gap: var(--b-1); padding-top: var(--b-2); font-weight: 600; }
+.tc-altf-ad > .tc-alt-soluk { font-weight: 400; font-size: var(--yazi-s); }
+.tc-altf-cipler { display: flex; flex-wrap: wrap; gap: var(--b-2); }
+.tc-altf-cipler .tc-alt-soluk { color: inherit; font-weight: 400; }
+@media (max-width: 767px) { .tc-tablo-cipler.tc-altf-cipler { flex-wrap: wrap; overflow-x: visible; padding-inline-end: 0; mask-image: none; } }
+.tc-altf-olcu { display: grid; gap: var(--b-2); }
+.tc-altf-aralik { display: flex; flex-wrap: wrap; gap: var(--b-2); }
+.tc-altf-aralik > * { flex: 1 1 8rem; }
+.tc-altf-ek, .tc-altf-yerler { display: flex; flex-wrap: wrap; gap: var(--b-3); }
+.tc-altf-liste { display: grid; gap: var(--b-1); margin: 0; padding: 0; list-style: none; font-size: var(--yazi-s); overflow-wrap: anywhere; }
+.tc-altf-eylem {
+  position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--b-2);
+  padding-block: var(--b-3); background: var(--panel-solid);
+}
+.tc-altf-sayac, .tc-altf-engel { flex: 1 1 12rem; min-width: 0; font-size: var(--yazi-s); overflow-wrap: anywhere; }
+.tc-altf-sayac { font-weight: 600; }
+.tc-altf-govde { display: grid; gap: var(--b-4); min-width: 0; }
+@media (min-width: 1024px) {
+  .tc-altf-govde { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
+  .tc-altf-govde > .tc-altf-bolum:last-child {
+    position: sticky; top: 0; padding: var(--b-4); border: 1px solid var(--edge2); border-radius: var(--yari-1); background: var(--panel2);
+  }
+}
