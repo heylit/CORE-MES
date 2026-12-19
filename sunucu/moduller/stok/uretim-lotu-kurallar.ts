@@ -103,3 +103,24 @@ export function lotTamamiEngeli(bakiyeler: readonly LotBakiyesi[], g: { konumId:
     ? ' Lotun bir kısmı başka yerde.' : ' Lotun bir kısmı bu yerde başka durumda (statü ya da kalite).';
   return `Lotun tamamı gönderilir (${bindenMetin(toplam)}).${neden} Kısmi teslim lot bölünerek yapılır.`;
 }
+
+// ---- D4b: Okut'ta lot kartının üç seçeneği (KURGU 4620 madde 9, ön izleme tur 3 A) ------------------------------------------------
+// Uymayan seçenek kapalıdır, metni nedenidir; açık olanın metni ne olacağıdır. Önerilen bugünkü ana eylemdir (sıra değişmez).
+export interface LotSecenegi { acik: boolean; metin: string }
+export type LotAnaEylemi = 'teslim-al' | 'isi-ac' | 'ise-git' | 'teslim-et';
+export function uretimLotuSecenekleri(k: {
+  kartAcik: boolean; gelen: { hedef: string | null; miktar: string } | null; yoldaki: { hedef: string | null } | null;
+  yerVar: boolean; stoklu: boolean; istasyonda: boolean; baslamis: boolean; siradaki: string | null; anaEylem: LotAnaEylemi;
+}): { isEmri: LotSecenegi; teslimEt: LotSecenegi; teslimAl: LotSecenegi; onerilen: 'is-emri' | 'teslim-et' | 'teslim-al' } {
+  const kapali = (metin: string): LotSecenegi => ({ acik: false, metin });
+  const yolda = k.yoldaki === null ? null : `Lot ${k.yoldaki.hedef ?? 'başka bir yer'} için yolda.`;
+  const teslimAl = k.gelen !== null ? { acik: true, metin: `${k.gelen.hedef ?? 'Buraya'} için yolda · ${k.gelen.miktar}` } : kapali(yolda ?? 'Bu yere yolda değil.');
+  const teslimEt = !k.kartAcik ? kapali('Kart kapalı.') : k.yoldaki !== null ? kapali('Lot yolda; önce teslim alınsın.')
+    : !k.stoklu ? kapali('Lotun stoğu yok.') : !k.yerVar ? kapali('Lot senin yerinde değil.')
+    : { acik: true, metin: k.siradaki === null ? 'Nereye: istasyon ya da yer okut.' : `Sıradaki: ${k.siradaki}` };
+  const isEmri = !k.kartAcik ? kapali('Kart kapalı.') : k.yoldaki !== null ? kapali('Lot yolda; önce teslim al.')
+    : k.istasyonda ? { acik: true, metin: k.baslamis ? 'İşe geç' : 'İşi aç' }
+    : kapali(k.stoklu ? 'Lot bir istasyonunda değil; önce istasyona teslim edilir.' : 'Lotun stoğu yok.');
+  const onerilen = k.anaEylem === 'teslim-al' ? 'teslim-al' : k.anaEylem === 'teslim-et' ? 'teslim-et' : 'is-emri';
+  return { isEmri, teslimEt, teslimAl, onerilen };
+}

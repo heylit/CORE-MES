@@ -189,7 +189,7 @@ function TeslimPaneli({ odak, istek, kapat }: { odak: MalzemeTeslimOdagi | null;
     return { ton: 'tamam', metin: `Mod: ${t.ad}` };
   };
   const sonucSecildi = (e: SonucEylemi) => { setSifir((n) => n + 1); setBaglamli(true); git(SONUC_GORUNUMU[e]); };
-  const sonuc = okunan ? (ust: ReactNode, sepette: boolean) => <OkutmaSonucu key={okunan.sira} okunan={okunan} sec={sonucSecildi} kapat={() => setOkunan(null)} ust={ust} sepette={sepette} /> : null;
+  const sonuc = okunan ? (ust: ReactNode, sepette: boolean, teslimEt: (() => void) | null) => <OkutmaSonucu key={okunan.sira} okunan={okunan} sec={sonucSecildi} kapat={() => setOkunan(null)} ust={ust} sepette={sepette} teslimEt={teslimEt} /> : null;
   const icerik = kutu.isPending ? <DurumKutusu durum="yukleniyor" />
     : kutu.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(kutu.error)} yenile={() => { void kutu.refetch(); }} />
     : gorunum === 'ana' ? null
