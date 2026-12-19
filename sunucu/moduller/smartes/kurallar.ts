@@ -777,7 +777,7 @@ export function smartesIsEmriSatiriOku(s: TabloSatiri, stoklar: SmartesStoklari)
 }
 
 // SmartES bilgi alanları "KOD - Ad" biçimindedir ("TMI-MM-00020 - 124021"); karşılaştırma kodla, kırpılmış metinle.
-const bilgiKodu = (m: string | null): string => (m ?? '').split(' - ')[0]?.trim() ?? '';
+export const bilgiKodu = (m: string | null): string => (m ?? '').split(' - ')[0]?.trim() ?? '';
 
 export interface EskiGonderim { isEmriId: number; hedefNo: string; takipNo: string | null; stok: string | null; istasyon: string | null; operasyon: string | null }
 export function eskiGonderimOku(isEmriId: number, ozet: string): EskiGonderim | null {

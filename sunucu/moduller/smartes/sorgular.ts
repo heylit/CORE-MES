@@ -1114,10 +1114,13 @@ export async function onaySatiriEkle(
 // 4531 D3c: SmartES'ten alınan satırın no'su aynadaki bağıyla SmartES emrinin adımına çıkar (yalnız alınmış satır; CORE'un gönderdiği
 // satır giden kutusundan çözülür). Aynı no birden çok alınmış satırdaysa operasyon koduyla daraltılır. İki yoldan da adım çıkarsa
 // eşleşme belirsizdir: yazılmaz.
+// 4622: aynadaki operasyon "KOD - Ad" (OPERATION_INFORMATION), okunan satırda yalnız kod (OPERATION_CODE); iki taraf koda indirilir.
+// kurallar.ts bilgiKodu ile aynı sonuç (smartes-emri-sayimi.test.ts ikisini aynı örneklerle sınar).
+export const operasyonKoduSql = (x: string): string => `btrim(split_part(coalesce(${x}, ''), ' - ', 1))`;
 const adimKaynaklari = (no: string, operasyon: string) => `SELECT x.is_emri_id AS id FROM smartes_giden x WHERE x.smartes_is_emri_no = ${no}
                     UNION ALL
                     SELECT a.adim_id FROM smartes_is_emri a WHERE a.adim_id IS NOT NULL AND a.smartes_no = ${no}
-                       AND (a.operasyon IS NOT DISTINCT FROM ${operasyon}
+                       AND (${operasyonKoduSql('a.operasyon')} = ${operasyonKoduSql(operasyon)}
                             OR (SELECT count(*) FROM smartes_is_emri a2 WHERE a2.adim_id IS NOT NULL AND a2.smartes_no = ${no}) = 1)`;
 const TEK_GIDEN = `LEFT JOIN LATERAL (SELECT CASE WHEN count(*) = 1 THEN min(k.id) END AS is_emri_id
                     FROM (${adimKaynaklari('d.is_emri_no', 'd.operasyon_kodu')}) k) g ON true`;
