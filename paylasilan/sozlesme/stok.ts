@@ -2477,3 +2477,13 @@ export const uretimLotuBolCevabi = z.object({
   ustKalan: ondalikMetinSemasi,
 });
 export type UretimLotuBolCevabi = z.output<typeof uretimLotuBolCevabi>;
+// Bölme penceresi: sıradaki numara ve lotun bölünebilir malzemeleri; bölünemiyorsa neden (lot yolda, iptal, karışık satır, ek bitti).
+export const uretimLotuBolmeCevabi = z.object({
+  lotNo: z.string(),
+  sonrakiNo: z.string().nullable(),
+  engel: z.string().nullable(),
+  malzemeler: z.array(z.object({
+    malzemeId: z.number().int(), malzemeAd: z.string().nullable(), miktar: ondalikMetinSemasi, konumKod: z.string().nullable(), engel: z.string().nullable(),
+  })),
+});
+export type UretimLotuBolmeCevabi = z.output<typeof uretimLotuBolmeCevabi>;

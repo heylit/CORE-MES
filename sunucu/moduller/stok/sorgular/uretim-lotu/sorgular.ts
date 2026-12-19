@@ -92,9 +92,9 @@ export const hazirliktaLotKaldiMi = async (db: Db, g: { toplamaId: number; ureti
 export const lotunKoku = async (db: Db, id: number): Promise<number | null> =>
   (await db.tek<{ kok: number | null }>('SELECT kok_refakat_partisi_id AS kok FROM stok_refakat_partisi WHERE id = $1', [id]))?.kok ?? null;
 export interface KokSayacHam { id: number; lotNo: string; harf: number; k: number; h: number; w: number }
-export const kokSayaclariKilitle = (db: Db, kokId: number): Promise<KokSayacHam | null> =>
+export const kokSayaclariKilitle = (db: Db, kokId: number, kilit = true): Promise<KokSayacHam | null> =>
   db.tek(`SELECT id, lot_no AS "lotNo", son_harf_sira AS harf, k_sira AS k, h_sira AS h, w_sira AS w
-            FROM stok_refakat_partisi WHERE id = $1 AND lot_no IS NOT NULL FOR UPDATE`, [kokId]);
+            FROM stok_refakat_partisi WHERE id = $1 AND lot_no IS NOT NULL${kilit ? ' FOR UPDATE' : ''}`, [kokId]);
 export const kokSayaclariYaz = (db: Db, kokId: number, s: { harf: number; k: number; h: number; w: number }): Promise<unknown> =>
   db.sorgu('UPDATE stok_refakat_partisi SET son_harf_sira = $2, k_sira = $3, h_sira = $4, w_sira = $5, surum = surum + 1 WHERE id = $1',
     [kokId, s.harf, s.k, s.h, s.w]);

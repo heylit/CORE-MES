@@ -47,14 +47,14 @@ const dugme = (ad: string) => screen.getByRole('button', { name: new RegExp(`^${
 describe('Üretim lotu kartında üç seçenek (4620 D4b)', () => {
   it('yoldaki lot: Teslim al açık ve önerilen, ötekiler kapalı ve nedeni yazılı; Teslim al teslimi alır', async () => {
     const istekler = sunucuKur(OPERATOR, { ...AKIS, 'POST /stok/teslimler/501/teslim-al': () => json(200, { teslim: { ...GELEN, durum: 'teslim' } }) });
-    ciz(cevap({ isEmri: kapali('Lot yolda; önce teslim al.'), teslimEt: kapali('Lot yolda; önce teslim alınsın.'), teslimAl: { acik: true, metin: 'Freze 2 için yolda · 10' }, onerilen: 'teslim-al' }, { gelenler: [GELEN] }));
+    ciz(cevap({ isEmri: kapali('Lot yolda; önce teslim alınsın.'), teslimEt: kapali('Lot yolda; önce teslim alınsın.'), teslimAl: { acik: true, metin: 'Freze 2 için yolda · 10' }, onerilen: 'teslim-al' }, { gelenler: [GELEN] }));
     expect(screen.getByRole('group', { name: 'Refakat kartı ile ne yapılacak' })).toBeTruthy();
     expect(dugme('İş emri').disabled).toBe(true);
     expect(dugme('Teslim et').disabled).toBe(true);
     expect(dugme('Teslim al').disabled).toBe(false);
     expect(dugme('Teslim al').hasAttribute('data-onerilen')).toBe(true);
     expect(dugme('İş emri').getAttribute('aria-describedby')).toBe('ulot-is-emri-12');
-    expect(screen.getByText('Lot yolda; önce teslim al.')).toBeTruthy();
+    expect(screen.getAllByText('Lot yolda; önce teslim alınsın.')).toHaveLength(2);
     expect(screen.queryByRole('button', { name: 'Al ve işi aç' })).toBeNull();
     fireEvent.click(dugme('Teslim al'));
     expect(await screen.findByText('Lot teslim alındı.')).toBeTruthy();

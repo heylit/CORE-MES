@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
-import type { KaliteDurumu, UretimLotlariCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { KaliteDurumu, UretimLotlariCevabi, UretimLotuBolmeCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { numaraAl, sistemAyariOku } from '../../ayarlar/disari.ts';
 import { malzemeOzeti } from '../../malzemeler/disari.ts';
 import { revizyonKunyeleri } from '../../rota/disari.ts';
@@ -174,6 +174,30 @@ export async function lotuBol(db: Db, kisiId: number, ust: RefakatPartisiHam, s:
   await lotaDevret(db, kisiId, { malzemeId: s.malzemeId, konumId: s.konumId, kaynakParti: s.partiId, hedefParti: partiId, miktar, uretimEmriId: ust.uretimEmriId, lotNo, statuId: s.statuId, kalite: s.kalite });
   await sorgular.soyYaz(db, { ustId: ust.id, altId: id, tur: 'bolme', miktar, kisiId });
   return { id, lotNo, partiId, miktar };
+}
+// Bölme penceresi (GET, kilitsiz): sıradaki numara ve malzeme başına bölünebilir miktar ya da bölünmeme nedeni.
+export async function bolmeOnizleme(db: Db, lotId: number): Promise<UretimLotuBolmeCevabi> {
+  const l = await sorgular.refakatPartisiBul(db, lotId);
+  if (l === null || l.uretimLotNo === null) throw bulunamadi('Üretim lotu bulunamadı.');
+  const kok = await sorgular.kokSayaclariKilitle(db, (await sorgular.lotunKoku(db, l.id)) ?? l.id, false);
+  const ek = kok === null ? null : sonrakiEk(kok, 'bolme');
+  const yoldaki = await sorgular.uretimLotuYoldakiTeslimi(db, l.id);
+  const engel = l.durum === 'iptal' ? 'Refakat kartı iptal edilmiş.' : yoldaki !== null ? `Lot yolda (${yoldaki.no}); önce alınsın ya da geri çekilsin.`
+    : ek !== null && !ek.tamam ? ek.neden : null;
+  const partiler = await sorgular.lotunStokluPartileri(db, l.id);
+  const ad = await adlar(db, partiler.map((p) => p.malzemeId));
+  const malzemeler = [];
+  for (const p of partiler) {
+    const bakiyeler = await sorgular.lotBakiyeleri(db, p.partiId);
+    const dolu = bakiyeler.filter((b) => binde(b.miktar) > 0n);
+    const toplam = dolu.reduce((t, b) => t + binde(b.miktar), 0n);
+    const satir = lotBolmeSatiri(dolu.map((b) => ({ konumId: b.konumId, statuId: b.statuId, kaliteDurumu: b.kaliteDurumu, miktar: binde(b.miktar) })), 1n);
+    malzemeler.push({
+      malzemeId: p.malzemeId, malzemeAd: ad.get(p.malzemeId) ?? null, miktar: bindenMetin(toplam), konumKod: dolu.length === 1 ? dolu[0]!.konumKod : null,
+      engel: 'ileti' in satir && toplam > 1n ? satir.ileti : null,
+    });
+  }
+  return { lotNo: l.uretimLotNo, sonrakiNo: ek?.tamam === true ? lotNoEkli(kok!.lotNo, ek.ek) : null, engel: engel ?? (partiler.length === 0 ? 'Lotun stoğu yok; bölünecek miktar yok.' : null), malzemeler };
 }
 // Elle bölme (POST /stok/uretim-lotlari/:id/bol): lot yolda değil, o malzemede tek yerde ve tek durumda; miktar serbest stoktan.
 export async function elleBol(db: Db, kisiId: number, lotId: number, g: { miktar: string; malzemeId?: number | undefined }): Promise<{ yeni: BolunenLot; ustKalan: string }> {

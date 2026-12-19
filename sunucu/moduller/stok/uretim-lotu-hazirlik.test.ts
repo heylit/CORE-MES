@@ -774,4 +774,19 @@ describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
       'SELECT parti_id::int AS parti, kalite_durumu AS kalite, miktar::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND miktar <> 0 ORDER BY parti_id', [h, hazirlikKonumu]);
     assert.deepEqual(satirlar.map((x) => [x.parti, x.kalite, Number(x.m)]), [[lp, 'karar_bekliyor', 7], [b.govde.yeni.partiId, 'karar_bekliyor', 3]]);
   });
+
+  test('D5b: bölme penceresi sıradaki numarayı ve bölünebilir miktarı okur; yoldayken nedeni; depo işlemi ister', async () => {
+    const { h, a, ul } = await hazirLot('10');
+    type Onizleme = { lotNo: string; sonrakiNo: string | null; engel: string | null; malzemeler: { malzemeId: number; miktar: string; konumKod: string | null; engel: string | null }[] };
+    const oku = (kim: string, id: number) => istek<Onizleme>(kim, 'GET', `/stok/uretim-lotlari/${id}/bolme`);
+    const ilk = await oku('depo', ul.id);
+    assert.equal(ilk.durum, 200, JSON.stringify(ilk.govde));
+    assert.deepEqual([ilk.govde.lotNo, ilk.govde.sonrakiNo, ilk.govde.engel], [ul.lotNo, `${ul.lotNo}-A`, null]);
+    assert.deepEqual(ilk.govde.malzemeler.map((m) => [m.malzemeId, Number(m.miktar), m.konumKod, m.engel]), [[h, 10, 'ORN-HZR', null]]);
+    assert.equal((await oku('operator', ul.id)).durum, 403);
+    const b = await bol('depo', ul.id, { miktar: '3' });
+    assert.equal((await oku('depo', b.govde.yeni.id)).govde.sonrakiNo, `${ul.lotNo}-B`, 'çocukta da kökün sayacı');
+    assert.equal((await lotGonder('depo', { h, miktar: '7', kaynak: { konumId: hazirlikKonumu }, hedef: { istasyonId: a }, ul: ul.id })).durum, 200);
+    assert.match((await oku('depo', ul.id)).govde.engel ?? '', /^Lot yolda \(/);
+  });
 });
