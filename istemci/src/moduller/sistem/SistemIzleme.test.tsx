@@ -72,6 +72,7 @@ function sunucuKur(gunluk: (adres: string) => Response = () => json(200, { satir
     if (yol === '/saglik/dis-baglantilar') return json(200, DIS);
     if (yol.startsWith('/saglik/ekran-hatalari')) return json(200, EKRAN);
     if (yol === '/saglik/veritabani') return json(200, veritabani);
+    if (yol === '/saglik/olculer') return json(200, { ekranAcilis: [] });
     const m = /^\/saglik\/kapanmalar\/(\d+)$/.exec(yol);
     if (m?.[1] !== undefined) {
       const k = KAPANMALAR.kapanmalar.find((x) => String(x.id) === m[1]);
@@ -173,6 +174,14 @@ describe('Sistem İzleme C', () => {
     expect((await within(pencere).findAllByText(/Dizin eksik olabilir/)).length).toBeGreaterThan(0);
   });
 
+  it('Ölçüler: veri yokken iki ölçü de "Henüz ölçü yok" der, sıfır uydurulmaz', async () => {
+    sunucuKur();
+    ac('/ayarlar?sistem=olculer');
+    const pencere = await screen.findByRole('dialog', { name: 'Sistem izleme' });
+    expect(await within(pencere).findByRole('heading', { name: 'Ekran açılış süresi' })).toBeTruthy();
+    expect(within(pencere).getAllByText('Henüz ölçü yok.')).toHaveLength(2);
+  });
+
   it('Veritabanı: eklenti varken pahalı sorgular listelenir', async () => {
     veritabani = { enCok: 20, eklenti: 'var', sorgular: [{ sorgu: 'SELECT * FROM uretim_emirleri WHERE durum = $1', cagri: 3120, toplamMs: 436_000, ortMs: 140, satir: 93_600 }], tablolar: [] };
     sunucuKur();
@@ -187,7 +196,7 @@ describe('Sistem İzleme', () => {
     sunucuKur();
     ac('/ayarlar?sistem=kapanmalar&kayit=12');
     const pencere = await screen.findByRole('dialog', { name: 'Sistem izleme' });
-    expect(within(pencere).getAllByRole('tab').map((t) => t.getAttribute('data-sekme'))).toEqual(['ozet', 'suan', 'kapanmalar', 'gunluk', 'yuk', 'dis', 'ekran', 'veritabani']);
+    expect(within(pencere).getAllByRole('tab').map((t) => t.getAttribute('data-sekme'))).toEqual(['ozet', 'suan', 'kapanmalar', 'gunluk', 'yuk', 'dis', 'ekran', 'veritabani', 'olculer']);
     expect(await within(pencere).findByRole('tab', { name: /Kapanmalar \(1\)/ })).toBeTruthy();
     expect(await within(pencere).findByText(/Sunucu belleği doldurdu\./)).toBeTruthy();
     expect(within(pencere).getByText(/Çıkış kodu 134; tanı raporu bellek taşmasını gösteriyor/)).toBeTruthy();

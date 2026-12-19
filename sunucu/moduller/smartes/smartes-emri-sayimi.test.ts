@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
+import { copyFile, mkdtemp, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
+import { gocleriUygula } from '#cekirdek/goc.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
@@ -15,13 +20,16 @@ import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
 import { sahteSmartesAc } from './sahte-smartes.ts';
 import { smartesTarihi } from './soap.ts';
+import { bilgiKodu } from './kurallar.ts';
+import { operasyonKoduSql } from './sorgular.ts';
 import type { SahteCevap, SahteSmartes } from './sahte-smartes.ts';
-import { hareketleriYaz, okumaTuru, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
+import { acikIsTuru, hareketleriYaz, okumaTuru, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
 import type { TurOrtami } from './servis.ts';
 
 // 4531 D3c: SmartES'ten alınan emrin adımına SmartES makine kayıtları (sayım, hareket) bugünkü SmartES yolundan yazılır; adım aynadaki
 // bağdan (alınan satırın SmartES iş emri no'su) bulunur. Senkron açılışından önce başlamış kayıt emrin tabanıdır, yazılmaz. Veriler uydurmadır (ORN-).
 const PAROLA = 'dogru-parola-1';
+const GOC_KLASORU = fileURLToPath(new URL('../../gocler/', import.meta.url));
 const tablo = (satirlar: Record<string, string>[]): SahteCevap => ({ tur: 'tablo', satirlar });
 // SmartES zamanları tesis saatidir (UTC+3): açılış 03:00 tesis saatine denk gelir.
 const ACILIS = '2026-11-02T00:00:00Z';
@@ -416,12 +424,222 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
     assert.deepEqual((await sayimlar(k.emirId)).map((x) => [x.adet, x.is_emri_id]), [[3, k.adimlar[1]]]);
   });
 
+  // 4622: aynada operasyon "KOD - Ad" (OPERATION_INFORMATION), okunan satırda yalnız kod (OPERATION_CODE); eşleşme kodla.
+  test('4622: SQL operasyon kodu kurallar.ts bilgiKodu ile aynı sonucu verir', async () => {
+    for (const ornek of ['ORN30 - Torna 3.Operasyon', '  ORN30  ', 'ORN30', 'ORN30 -  Ad', 'A - B - C', 'ORN-30', ' - Ad', '', null]) {
+      const r = await vt().tek<{ k: string }>(`SELECT ${operasyonKoduSql('$1::text')} AS k`, [ornek]);
+      assert.equal(r?.k, bilgiKodu(ornek), `örnek: ${String(ornek)}`);
+    }
+  });
+
+  test('4622: aynada "KOD - Ad", okumada kod: aynı no altındaki iki operasyonun kaydı kendi adımına; yeniden okuma toplamı değiştirmez', async () => {
+    const k = await kur(['ORN30 - Torna 3.Operasyon', 'ORN40 - Torna 4.Operasyon'], { ortakNo: true });
+    await baslat(k, 0);
+    await baslat(k, 1);
+    const satirlar = [satir(k, 9581, 4, { OPERATION_CODE: 'ORN30' }), satir(k, 9582, 6, { OPERATION_CODE: 'ORN40', MACHINE_CODE: k.makineKodlari[1]! })];
+    await oku(satirlar);
+    const adimda = async () => (await sayimlar(k.emirId)).reduce((m, x) => m.set(x.is_emri_id, (m.get(x.is_emri_id) ?? 0) + x.adet), new Map<number | null, number>());
+    assert.deepEqual([...(await adimda()).entries()].sort(), [[k.adimlar[0]!, 4], [k.adimlar[1]!, 6]].sort());
+    await oku(satirlar);
+    assert.deepEqual([...(await adimda()).entries()].sort(), [[k.adimlar[0]!, 4], [k.adimlar[1]!, 6]].sort());
+  });
+
+  // 4622 göçü: geçmiş okuma imleci yalnız alınmış, bağlı ve emri açık satırda boşalır; sayım verisine dokunulmaz.
+  test('4622 göçü: emri açık alınmış satırın geçmiş okuma alanları boşalır, kapalı emrinki kalır', async () => {
+    const acik = await kur(['ORNOP10']);
+    const kapali = await kur(['ORNOP10']);
+    const imlec = new Date(simdi - 3_600_000);
+    for (const k of [acik, kapali]) {
+      await sahip().sorgu("UPDATE smartes_is_emri SET gecmis_sayim_imlec = $2, gecmis_sayim_bitti = $2, gecmis_sayim_hata = 'ORN hata' WHERE adim_id = $1", [k.adimlar[0], imlec]);
+    }
+    await sahip().tx(async (db) => {
+      await db.sorgu("SELECT set_config('tmiv2.smartes_yazar', 'evet', true)");
+      await db.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [kapali.emirId]);
+    });
+    // Göç kurulumda boş tabloya uygulandı; kaydı silinip yalnız bu göç yeniden uygulanır. Öteki göçler kayıtlıdır, yeniden koşmaz.
+    // Sonra gelen göçler de uygulanmış olduğundan kopya en geç damgayla adlandırılır (damga denetimi); kayıt sonra eski adına döner.
+    const hepsi = (await readdir(GOC_KLASORU)).filter((d) => d.endsWith('.sql')).sort();
+    const goc = hepsi.find((d) => d.endsWith('_smartes_is_emri_gecmis_sayim_yeniden.sql'));
+    assert.ok(goc);
+    const yeni = `99991231235959${goc.slice(14)}`;
+    const klasor = await mkdtemp(join(tmpdir(), 'smartes-goc-'));
+    try {
+      for (const ad of hepsi) if (ad !== goc) await copyFile(join(GOC_KLASORU, ad), join(klasor, ad));
+      await copyFile(join(GOC_KLASORU, goc), join(klasor, yeni));
+      await sahip().sorgu('DELETE FROM goc_kaydi WHERE ad = $1', [goc]);
+      assert.deepEqual(await gocleriUygula(ortam!.ayar, klasor, { sema: ortam!.sema }), [yeni]);
+    } finally {
+      await sahip().sorgu('UPDATE goc_kaydi SET ad = $1 WHERE ad = $2', [goc, yeni]);
+      await rm(klasor, { recursive: true, force: true });
+    }
+    const alanlar = (k: Kurulum) => sahip().tek<{ i: Date | null; b: Date | null; h: string | null }>(
+      'SELECT gecmis_sayim_imlec AS i, gecmis_sayim_bitti AS b, gecmis_sayim_hata AS h FROM smartes_is_emri WHERE adim_id = $1', [k.adimlar[0]]);
+    assert.deepEqual(await alanlar(acik), { i: null, b: null, h: null });
+    assert.deepEqual(await alanlar(kapali), { i: imlec, b: imlec, h: 'ORN hata' });
+  });
+
   test('iki operasyonlu grup: her satırın kaydı kendi adımına yazılır', async () => {
     const k = await kur(['ORNOP10', 'ORNOP20']);
     await baslat(k, 0);
     await baslat(k, 1);
     await oku([satir(k, 9561, 3), { ...satir(k, 9562, 2), WORKORDER_NO: k.nolar[1]!, MACHINE_CODE: k.makineKodlari[1]! }]);
     assert.deepEqual((await sayimlar(k.emirId)).map((x) => [x.adet, x.is_emri_id]).sort(), [[2, k.adimlar[1]], [3, k.adimlar[0]]].sort());
+  });
+
+  // 4623 B1: SmartES'te açık iş dakikada bir okunur; adım hareket yolundan başlar, adet yazılmaz (adet beş dakikalık okumada kalır).
+  describe('4623 B1 açık iş okuması', () => {
+    const adimDurumu = async (k: Kurulum) => (await sahip().tek<{ d: string }>('SELECT durum AS d FROM uretim_emirleri_is_emri WHERE id = $1', [k.adimlar[0]]))!.d;
+    const hareketler = async (id: number) => (await sahip().sorgu<{ tur: string; durum: string }>('SELECT tur, durum FROM smartes_hareket WHERE smartes_id = $1 ORDER BY sira', [id]))
+      .map((h) => `${h.tur}:${h.durum}`);
+    // ACTIVITY 1: üretimde (hedef durum çalışıyor).
+    const URETIMDE = { ACTIVITY: '1' };
+    const iz = () => sahip().tek<{ son_sonuc: string; son_hata: string | null }>("SELECT son_sonuc, son_hata FROM smartes_akis_izi WHERE akis = 'acik-is'");
+    const acikOku = async (satirlar: Record<string, string>[], o: TurOrtami = turOrtami()) => {
+      sahte.isleyiciler.set('WorkOrdersStatusList', () => tablo(satirlar));
+      simdi += 60_000;
+      return acikIsTuru(vt(), o);
+    };
+
+    test('açık satır adımı başlatır, adet yazılmaz; aynı satır yeniden okununca ikinci hareket yok; iz tamam', async () => {
+      const k = await kur(['ORNOP10']);
+      assert.notEqual(await adimDurumu(k), 'calisiyor');
+      const bas = gun(-0.5);
+      // Ana okumanın imleci (beş dakikalık adet okuması) açık iş okumasıyla ilerlemez; ilerlerse aradaki adetler atlanırdı.
+      const imlec = async () => (await sahip().tek<{ b: Date | null }>("SELECT son_bitis AS b FROM smartes_okuma WHERE kaynak = 'is-emri-durumu'"))?.b?.getTime() ?? null;
+      const onceki = await imlec();
+      assert.deepEqual(await acikOku([satir(k, 46231, 10, { ...URETIMDE, START_DATETIME: bas })]), { tur: 'okundu', okunan: 1, acik: 1 });
+      assert.equal(await imlec(), onceki);
+      const p = sahte.cagrilar.at(-1)?.parametreler;
+      assert.equal(p?.['StartDatetime'], smartesTarihi(new Date(simdi - 2 * 60_000)), 'pencere son iki dakika');
+      assert.equal(p?.['EndDatetime'], smartesTarihi(new Date(simdi)));
+      assert.deepEqual(await hareketler(46231), ['baslat:yazildi']);
+      assert.equal(await adimDurumu(k), 'calisiyor');
+      assert.deepEqual(await sayimlar(k.emirId), [], 'açık iş okuması adet yazmaz');
+      await acikOku([satir(k, 46231, 12, { ...URETIMDE, START_DATETIME: bas })]);
+      assert.deepEqual(await hareketler(46231), ['baslat:yazildi']);
+      assert.deepEqual(await iz(), { son_sonuc: 'tamam', son_hata: null });
+      const c = sahte.cagrilar.at(-1);
+      assert.equal(c?.metot, 'WorkOrdersStatusList');
+      assert.equal(c?.parametreler['IncludeActives'], 'true');
+    });
+
+    test('bitmiş satır açık iş okumasında işlenmez (bitiş beş dakikalık okumadan gelir)', async () => {
+      const k = await kur(['ORNOP10']);
+      const once = await adimDurumu(k);
+      assert.deepEqual(await acikOku([satir(k, 46232, 3, { ...URETIMDE, END_DATETIME: gun(-0.1) })]), { tur: 'okundu', okunan: 1, acik: 0 });
+      assert.deepEqual(await hareketler(46232), []);
+      assert.equal(await adimDurumu(k), once);
+    });
+
+    test('CORE\'da tamamlanmış adımı açık SmartES satırı geri açmaz (Risk k3)', async () => {
+      const k = await kur(['ORNOP10']);
+      await baslat(k);
+      await sahip().sorgu(`DO $$ BEGIN PERFORM set_config('tmiv2.smartes_yazar', 'evet', true);
+        UPDATE uretim_emirleri_is_emri SET durum = 'tamam', bitis = baslama + interval '1 hour', saglam_adet = 0 WHERE id = ${String(k.adimlar[0])}; END $$`);
+      await acikOku([satir(k, 46233, 1, URETIMDE)]);
+      assert.deepEqual(await hareketler(46233), []);
+      assert.equal(await adimDurumu(k), 'tamam');
+    });
+
+    test('beş dakikalık okuma ile aynı anda: tek başlat hareketi, hata yok (Risk k1)', async () => {
+      const k = await kur(['ORNOP10']);
+      sahte.isleyiciler.set('WorkOrdersStatusList', () => tablo([satir(k, 46234, 2, URETIMDE)]));
+      simdi += 5 * 60_000;
+      const [a, b] = await Promise.all([acikIsTuru(vt(), turOrtami()), okumaTuru(vt(), 'is-emri-durumu', turOrtami())]);
+      assert.equal(a.tur, 'okundu');
+      assert.equal(b.tur, 'okundu');
+      assert.deepEqual(await hareketler(46234), ['baslat:yazildi']);
+      assert.equal(await adimDurumu(k), 'calisiyor');
+    });
+
+    test('B2 (Risk k2): aynı makinede iki açık satırdan yalnız en yeni başlatır; eski satır yenisi bitince de hareket üretmez', async () => {
+      const k = await kur(['ORNOP10']);
+      const [eski, yeni] = [gun(-0.6), gun(-0.3)];
+      await acikOku([satir(k, 46241, 1, { ...URETIMDE, START_DATETIME: eski }), satir(k, 46242, 1, { ...URETIMDE, START_DATETIME: yeni })]);
+      assert.deepEqual(await hareketler(46241), []);
+      assert.deepEqual(await hareketler(46242), ['baslat:yazildi']);
+      // Yenisi SmartES'te biter (beş dakikalık okumadan gelir); eski satır açık kalır ve yine hareket üretmez.
+      await sahip().sorgu('UPDATE smartes_is_emri_durumu SET bitis = $2 WHERE smartes_id = $1', [46242, new Date(simdi)]);
+      await acikOku([satir(k, 46241, 1, { ...URETIMDE, START_DATETIME: eski })]);
+      assert.deepEqual(await hareketler(46241), []);
+    });
+
+    test('B2: beş dakikalık okumada da iki açık satırdan yalnız en yeni başlatır (satır sırası fark etmez)', async () => {
+      const k = await kur(['ORNOP10']);
+      await oku([satir(k, 46245, 0, { ...URETIMDE, START_DATETIME: gun(-0.6) }), satir(k, 46246, 0, { ...URETIMDE, START_DATETIME: gun(-0.3) })]);
+      assert.deepEqual(await hareketler(46245), []);
+      assert.deepEqual(await hareketler(46246), ['baslat:yazildi']);
+    });
+
+    test('B2 (Risk 2. tur): ardışık iki bitmiş çalışma ilk kez okununca ikisi de yazılır (çakışmayan eski satır atlanmaz)', async () => {
+      const k = await kur(['ORNOP10']);
+      const ilk = satir(k, 46247, 2, { START_DATETIME: gun(-0.6), END_DATETIME: gun(-0.5) });
+      const ikinci = satir(k, 46248, 3, { START_DATETIME: gun(-0.4), END_DATETIME: gun(-0.3) });
+      await oku([ikinci, ilk]);
+      // Bitiş bu okumada adet onayını bekler (4277); önemli olan ilk çalışmanın hareketlerinin ize düşmesidir.
+      assert.deepEqual(await hareketler(46247), ['baslat:yazildi', 'bitir:bekliyor']);
+      // İkinci satır da atlanmaz: hareketleri ize düşer (adım tek yaşamlıdır; ikinci başlatmanın sonucu bugünkü kuraldır, 4623 dışı).
+      assert.equal((await hareketler(46248)).length, 2);
+    });
+
+    test('B2 (Risk 2. tur): yeni çalışma önce okunduysa da önceki bitmiş çalışma sonradan okununca yazılır', async () => {
+      const k = await kur(['ORNOP10']);
+      await oku([satir(k, 46249, 3, { START_DATETIME: gun(-0.4), END_DATETIME: gun(-0.3) })]);
+      await oku([satir(k, 46250, 2, { START_DATETIME: gun(-0.6), END_DATETIME: gun(-0.5) })]);
+      assert.notDeepEqual(await hareketler(46250), []);
+    });
+
+    const ikisiKur = async () => {
+      const k = await kur(['ORNOP10']);
+      await sahip().sorgu("UPDATE istasyon SET sayim_kaynagi = 'ikisi' WHERE id = $1", [k.istasyonId]);
+      return k;
+    };
+    // SmartES emrini terminal başlatamaz; çalışma başlatılıp sahibi (yalnız eklenen defterde) terminal yapılır (4623 A testleriyle aynı yol).
+    const terminaldenBaslat = async (k: Kurulum) => {
+      await baslat(k);
+      await sahip().tx(async (db) => {
+        await db.sorgu('ALTER TABLE uretim_kaydi DISABLE TRIGGER USER');
+        await db.sorgu("UPDATE uretim_kaydi SET baslatan_kaynak = 'terminal' WHERE is_emri_id = $1 AND olay = 'baslat'", [k.adimlar[0]]);
+        await db.sorgu('ALTER TABLE uretim_kaydi ENABLE TRIGGER USER');
+      });
+    };
+    const hata = async (id: number) => (await sahip().tek<{ hata: string | null }>('SELECT hata FROM smartes_hareket WHERE smartes_id = $1 AND sira = 1', [id]))?.hata ?? null;
+
+    test('B7: Terminal + SmartES, terminal önce başlattı: SmartES hareketi yazılmaz, "iki yerde başlatıldı"; tek çalışma', async () => {
+      const k = await ikisiKur();
+      await terminaldenBaslat(k);
+      await acikOku([satir(k, 46243, 1, URETIMDE)]);
+      assert.deepEqual(await hareketler(46243), ['baslat:hata']);
+      assert.equal(await hata(46243), 'İki yerde başlatıldı: çalışmayı terminal başlattı; SmartES hareketi yazılmadı.');
+      assert.equal(await adimDurumu(k), 'calisiyor');
+    });
+
+    test('B4 (Risk k5): kişi eşlemesi beklerken terminal aynı işi açtıysa eşleme sonrası geriye tarihli SmartES hareketi yazılmaz', async () => {
+      const k = await ikisiKur();
+      await acikOku([satir(k, 46244, 1, { ...URETIMDE, USER_CODE: 'ORN-OP9' })]);
+      assert.deepEqual(await hareketler(46244), ['baslat:kisi-bekliyor']);
+      await terminaldenBaslat(k);
+      await ata('kullanici', yoneticiId, 'ORN-OP9');
+      await vt().tx((db) => hareketleriYaz(db, new Date(simdi)));
+      assert.deepEqual(await hareketler(46244), ['baslat:hata']);
+      assert.equal(await hata(46244), 'İki yerde başlatıldı: çalışmayı terminal başlattı; SmartES hareketi yazılmadı.');
+    });
+
+    test('okuma hatası izde görünür; art arda hatada aralık uzar, sonra yeniden dener', async () => {
+      const o = turOrtami();
+      sahte.isleyiciler.set('WorkOrdersStatusList', () => ({ tur: 'fault', ileti: 'ORN servis hatası' }));
+      simdi += 60_000;
+      assert.equal((await acikIsTuru(vt(), o)).tur, 'hata');
+      assert.equal((await iz())?.son_sonuc, 'hata');
+      const once = sahte.cagrilar.length;
+      simdi += 30_000;
+      assert.deepEqual(await acikIsTuru(vt(), o), { tur: 'bekliyor' });
+      assert.equal(sahte.cagrilar.length, once, 'bekleme süresinde istek yok');
+      simdi += 60_000;
+      assert.equal((await acikIsTuru(vt(), o)).tur, 'hata');
+      simdi += 90_000;
+      assert.deepEqual(await acikIsTuru(vt(), o), { tur: 'bekliyor' }, 'ikinci hatadan sonra bekleme 2 dk');
+    });
   });
 
   test('SmartES hareketi (başlat, bitir) aynadaki bağla SmartES emrinin adımına yazılır', async () => {

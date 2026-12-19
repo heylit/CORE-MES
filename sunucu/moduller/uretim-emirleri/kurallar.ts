@@ -196,6 +196,17 @@ export function kaynakReddi(etkin: EtkinUretimKaynagi, gelen: SayimKanali, sahip
   if (etkin.kaynak === 'ikisi' && sahip !== null && sahip !== gelen) return sahipReddiMetni(sahip);
   return null;
 }
+// 4623 A: tezgâhtan gelen adet onayı, duruş sorusu ve Doğrudan kip yalnız terminalin sayabildiği çalışmada açıktır. Karar makinenin
+// etkin kaynağı ve çalışmanın sahibiyle verilir (SmartES'in makineyi okuması tek başına kapatmaz). Sahip kuralı kaynakReddi'dir; Terminal +
+// SmartES'te sahibi bilinmeyen çalışma tezgâhtan yazılmaz (hangi kanalın sayacağı belli değil).
+export const TEZGAH_SMARTES_BASLATTI = 'Bu işi SmartES başlattı; adet ve duruş SmartES’ten gelir.';
+export const TEZGAH_SAHIP_BILINMIYOR = 'Bu çalışmayı kimin başlattığı bilinmiyor; tezgâh adedi ve duruş sorusu kapalı.';
+export function tezgahKaynakReddi(etkin: EtkinUretimKaynagi, sahip: SayimKanali | null): string | null {
+  if (etkin.kaynak === 'smartes') return SMARTES_URETIMI;
+  if (etkin.kaynak === 'ikisi' && sahip === null) return TEZGAH_SAHIP_BILINMIYOR;
+  if (etkin.kaynak === 'ikisi' && sahip === 'smartes') return TEZGAH_SMARTES_BASLATTI;
+  return kaynakReddi(etkin, 'terminal', sahip);
+}
 export const CALISAN_DEGIL_DURAKLAT = 'Yalnız çalışan iş duraklatılır.';
 // 3784: Üretim Hazırlık'ın saha ataması bağlayıcıdır; hedef dışında başlatma ve devam reddedilir.
 export const atamaDisiMetni = (hedef: string): string => `Üretim Hazırlık bu işi ${hedef} için verdi; iş yalnız orada başlar ve sürer.`;

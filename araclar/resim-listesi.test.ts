@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { adimAdlari, adimDosyasiBul, adimYollari, listeSatirlari, resimListesi, yolAdi } from './resim-listesi.ts';
+import { adimAdlari, adimDosyasiBul, adimYollari, listeSatirlari, olcusuzDarResimler, resimListesi, tasmaBulgulari, yolAdi } from './resim-listesi.ts';
 
 const BES = ['1280x1000', '1280x800', '768', '360', '360-130'];
 
@@ -41,4 +41,25 @@ test('adimDosyasiBul: kart klasöründe (<kart>/D1) ya da yanında (<kart>-D1); 
   } finally {
     rmSync(kok, { recursive: true, force: true });
   }
+});
+
+test('tasmaBulgulari: belge ya da ana içerik fazlası ve kırpılan metin bulgu; sıfır ölçü ve bozuk alan bulgu değil', () => {
+  const k = (dosya: string, o: unknown) => ({ dosya, icerik: JSON.stringify(o) });
+  assert.deepEqual(tasmaBulgulari([
+    k('360-a.tasma.json', { pencere: 360, belgeFazla: 0, anaFazla: 0, kirpilan: [] }),
+    k('360-130-a.tasma.json', { pencere: 360, belgeFazla: 8, anaFazla: 30, kirpilan: [{ etiket: 'td', metin: 'ORN uzun' }] }),
+    k('D2/360-b.tasma.json', { belgeFazla: 'x', anaFazla: null, kirpilan: 'yok' }),
+    { dosya: '360-c.tasma.json', icerik: '{' },
+  ]), [
+    '360-130-a: belge 8 px yatay taşıyor; ana içerik 30 px yatay taşıyor; kırpılan metin td "ORN uzun"',
+    '360-c.tasma.json: ölçü dosyası okunamadı',
+  ]);
+  const dort = Array.from({ length: 5 }, (_, i) => ({ etiket: 'span', metin: `m${String(i)}` }));
+  assert.match(tasmaBulgulari([k('360-d.tasma.json', { kirpilan: dort })])[0] ?? '', /m2" \+2$/);
+});
+
+test('olcusuzDarResimler: yalnız 360 ve 360-130 resmi ölçü ister; alt klasör adı korunur', () => {
+  const resimler = ['1280x1000-a.png', '360-a.png', '360-130-a.png', 'D2/360-b.png'];
+  assert.deepEqual(olcusuzDarResimler(resimler, [{ dosya: '360-a.tasma.json', icerik: '' }]), ['360-130-a.png', 'D2/360-b.png']);
+  assert.match(listeSatirlari({ ...resimListesi(resimler, [], false), tasma: [], tasmaOlcusuz: ['360-130-a.png'] }).at(-1) ?? '', /taşma .*ölçüsüz resim var$/);
 });

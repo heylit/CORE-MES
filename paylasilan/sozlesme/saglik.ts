@@ -463,6 +463,36 @@ export const ekranHatalariCevabi = z.object({
   satirlar: z.array(ekranHatasiSatiriSemasi),
 });
 
+// ---- Ölçüler (4625) ----
+// Ekran açılış süresi, rota başına: ortanca ve P75 yalnız "tamam" sonuçlardan; terk, hata ve zaman aşımı ayrıca sayılır.
+// Plana göre zamanında biten iş emri oranı plan modülünün kendi ucundadır. Veri yoksa null; sıfır uydurulmaz.
+export const ekranAcilisSatiriSemasi = z.object({
+  rota: z.string(),
+  tamam: sayi,
+  // "tamam"ın ağdan veri istemeden (önbellekten ya da verisiz) çizilen kısmı; ortancaya girmez.
+  onbellek: sayi,
+  terk: sayi,
+  hata: sayi,
+  zamanAsimi: sayi,
+  ortancaMs: z.number().nonnegative().nullable(),
+  p75Ms: z.number().nonnegative().nullable(),
+});
+export const olculerCevabi = z.object({ ekranAcilis: z.array(ekranAcilisSatiriSemasi) });
+export const EKRAN_ACILIS_SONUCLARI = ['tamam', 'hata', 'terk', 'zaman-asimi'] as const;
+export const EKRAN_ACILIS_EN_UZUN_MS = 30_000;
+// İstemci ölçüleri toplu yollar (en çok 20); kişi gönderilmez ve tutulmaz. Rota kimliksiz şablondur.
+export const ekranAcilisGovdesi = z.object({
+  olculer: z.array(z.object({
+    rota: z.string().trim().min(1).max(120).regex(/^\//),
+    sureMs: z.number().int().min(0).max(EKRAN_ACILIS_EN_UZUN_MS),
+    sonuc: z.enum(EKRAN_ACILIS_SONUCLARI),
+    onbellek: z.boolean(),
+  })).min(1).max(20),
+});
+export type EkranAcilisGovdesi = z.output<typeof ekranAcilisGovdesi>;
+export const ekranAcilisYazildiCevabi = z.object({ kaydedildi: sayi });
+export type OlculerCevabi = z.output<typeof olculerCevabi>;
+
 export const vtSorguSatiriSemasi = z.object({
   sorgu: z.string(), cagri: sayi, toplamMs: z.number().nonnegative(), ortMs: z.number().nonnegative(), satir: sayi,
 });

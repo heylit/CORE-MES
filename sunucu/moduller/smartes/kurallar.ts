@@ -22,6 +22,23 @@ export const IS_ARALIKLARI_MS = {
   tanim: 15 * 60_000,
 } as const;
 
+// 4623 B: SmartES'te açık iş kayıtları dakikada bir okunur (adet okumasının sıklığı değişmez). Pencere dardır; aktifler
+// (IncludeActives) başlangıcı eski olsa da gelir (VARSAYIM, canlıda doğrulanmadı). Hatada aralık geriCekilmeMs ile uzar.
+export const ACIK_IS_ARALIGI_MS = 60_000;
+export const ACIK_IS_GERI_MS = 2 * 60_000;
+export const ACIK_IS_AKISI = 'acik-is';
+// Son başarılı açık iş okuması bu süreden eskiyse "SmartES bilgisi eski".
+export const ACIK_IS_ESKI_MS = 5 * 60_000;
+export const acikIsPenceresi = (simdi: Date): { bas: Date; son: Date } => ({ bas: new Date(simdi.getTime() - ACIK_IS_GERI_MS), son: simdi });
+export const acikIsMi = (k: { bitis: Date | null; bitti: boolean | null }): boolean => k.bitis === null && k.bitti !== true;
+// 4623 B (Risk k2): satırlar başlangıcı en yeni önce işlenir; aynı makinedeki eski açık satır yenisini görür ve hareket üretmez.
+export function yeniBaslayanOnce(satirlar: readonly TabloSatiri[]): TabloSatiri[] {
+  const an = (s: TabloSatiri): number => isEmriDurumuOku(s)?.baslangic?.getTime() ?? -Infinity;
+  return [...satirlar].sort((a, b) => an(b) - an(a));
+}
+export const acikIsBeklemeli = (ardisikHata: number, sonDeneme: Date | null, simdi: Date): boolean =>
+  ardisikHata > 0 && sonDeneme !== null && simdi.getTime() - sonDeneme.getTime() < geriCekilmeMs(ardisikHata);
+
 // 4531: iş emri gönderimi kısa tikle döner; tur ancak CORE'da adım değiştiyse (olaydan sonra commit payı kadar beklenir) ya da
 // yedek aralık (IS_ARALIKLARI_MS.gonderim) dolduysa çalışır. İlk tik her zaman çalışır.
 export const GONDERIM_TIKI_MS = 15_000;
@@ -777,7 +794,7 @@ export function smartesIsEmriSatiriOku(s: TabloSatiri, stoklar: SmartesStoklari)
 }
 
 // SmartES bilgi alanları "KOD - Ad" biçimindedir ("TMI-MM-00020 - 124021"); karşılaştırma kodla, kırpılmış metinle.
-const bilgiKodu = (m: string | null): string => (m ?? '').split(' - ')[0]?.trim() ?? '';
+export const bilgiKodu = (m: string | null): string => (m ?? '').split(' - ')[0]?.trim() ?? '';
 
 export interface EskiGonderim { isEmriId: number; hedefNo: string; takipNo: string | null; stok: string | null; istasyon: string | null; operasyon: string | null }
 export function eskiGonderimOku(isEmriId: number, ozet: string): EskiGonderim | null {
@@ -2283,6 +2300,8 @@ export const HAREKET_ILETILERI = {
   kapsamDisi: 'Satır artık aktarılmıyor: iş emri CORE’un değil ya da makine terminale alınmış.',
   bilinmeyen: 'CORE hareketi yazmadı.',
   topluKisiEslemesi: 'Kullanıcı eşlemesi toplu onaylanmaz; her kişi ayrı seçilir.',
+  // 4623 B7: çalışmanın sahibi CORE'a önce kaydedendir; terminal önce başlattıysa SmartES hareketi yazılmaz.
+  ikiYerde: 'İki yerde başlatıldı: çalışmayı terminal başlattı; SmartES hareketi yazılmadı.',
 } as const;
 
 export type HareketTuru = 'ayar' | 'baslat' | 'duraklat' | 'devam' | 'durdur' | 'bitir';

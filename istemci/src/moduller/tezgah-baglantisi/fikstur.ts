@@ -6,7 +6,7 @@ type Tezgah = TezgahBaglantisiDurumCevabi['tezgahlar'][number];
 const once = (sn: number): string => new Date(Date.now() - sn * 1000).toISOString();
 const tezgah = (cihazAdi: string, ek: Partial<Tezgah> = {}): Tezgah => ({
   cihazAdi, durum: 'calisiyor', calisma: 'ACTIVE', mod: 'AUTOMATIC', program: 'O1204', sayac: 148, takim: '7', isMiliHizi: 2350, isMiliYuku: 42,
-  ilerleme: 180, alarm: null, okundu: once(3), eski: false,
+  isMiliSicakligi: null, ilerleme: 180, alarm: null, okundu: once(3), eski: false,
   smartes: { durum: 'calisiyor', durumKodu: null, tanimliSayacFarki: null, program: 'O1204', sayac: 148, isMiliHizi: 2350, isMiliYuku: 41, okundu: once(30) }, farklar: [],
   kaynak: 'mtconnect', uyari: null, ...ek,
 });

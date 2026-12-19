@@ -217,3 +217,7 @@
 .tc-tzb-uyari-not > svg { flex-shrink: 0; }
 /* 4347: sayaç sağlığı işareti; telefonda okunur, uzun etiket sarar. */
 .tc-tzb-isaret { font-size: var(--yazi-s); font-weight: 600; white-space: normal; }
+/* 4624: alan seçimi penceresi; telefonda etiket üstte, kutu tam genişlik, uyarı alt satıra kayar. */
+.tc-tzb-alan-liste dd .tc-alan-kutu { width: 100%; }
+.tc-tzb-alan-liste .tc-tzb-not-satir { white-space: normal; }
+@media (max-width: 767px) { .tc-tzb-alan-liste { grid-template-columns: minmax(0, 1fr); } }

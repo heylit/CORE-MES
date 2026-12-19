@@ -1114,10 +1114,13 @@ export async function onaySatiriEkle(
 // 4531 D3c: SmartES'ten alınan satırın no'su aynadaki bağıyla SmartES emrinin adımına çıkar (yalnız alınmış satır; CORE'un gönderdiği
 // satır giden kutusundan çözülür). Aynı no birden çok alınmış satırdaysa operasyon koduyla daraltılır. İki yoldan da adım çıkarsa
 // eşleşme belirsizdir: yazılmaz.
+// 4622: aynadaki operasyon "KOD - Ad" (OPERATION_INFORMATION), okunan satırda yalnız kod (OPERATION_CODE); iki taraf koda indirilir.
+// kurallar.ts bilgiKodu ile aynı sonuç (smartes-emri-sayimi.test.ts ikisini aynı örneklerle sınar).
+export const operasyonKoduSql = (x: string): string => `btrim(split_part(coalesce(${x}, ''), ' - ', 1))`;
 const adimKaynaklari = (no: string, operasyon: string) => `SELECT x.is_emri_id AS id FROM smartes_giden x WHERE x.smartes_is_emri_no = ${no}
                     UNION ALL
                     SELECT a.adim_id FROM smartes_is_emri a WHERE a.adim_id IS NOT NULL AND a.smartes_no = ${no}
-                       AND (a.operasyon IS NOT DISTINCT FROM ${operasyon}
+                       AND (${operasyonKoduSql('a.operasyon')} = ${operasyonKoduSql(operasyon)}
                             OR (SELECT count(*) FROM smartes_is_emri a2 WHERE a2.adim_id IS NOT NULL AND a2.smartes_no = ${no}) = 1)`;
 const TEK_GIDEN = `LEFT JOIN LATERAL (SELECT CASE WHEN count(*) = 1 THEN min(k.id) END AS is_emri_id
                     FROM (${adimKaynaklari('d.is_emri_no', 'd.operasyon_kodu')}) k) g ON true`;
@@ -1411,6 +1414,22 @@ export async function gunlukHataSayisi(db: Db, bas: Date): Promise<number> {
 }
 
 /* ---------------- hareket aktarımı (3760) ---------------- */
+
+// 4623 B (Risk k2): aynı makinede aynı iş emri ve operasyon için bu satırla zamanca çakışan, başlangıcı daha yeni başka satır var mı
+// (bu satır açık ya da yenisi başladığında bitmemiş). Hareketi olmayan eski satır bir daha hareket üretmez (yenisi bitse de); tek çalışma
+// açılır. Ardışık iki çalışma (ilki yenisinden önce bitmiş) çakışmaz, ikisi de yazılır.
+export async function dahaYeniSatirVar(
+  db: Db, k: { smartesId: number; isEmriNo: string | null; operasyonKodu: string | null; makineKodu: string | null; baslangic: Date | null; bitis: Date | null },
+): Promise<boolean> {
+  if (k.isEmriNo === null || k.makineKodu === null || k.baslangic === null) return false;
+  const r = await db.tek<{ var: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM smartes_is_emri_durumu d WHERE d.smartes_id <> $1 AND d.is_emri_no = $2 AND d.makine_kodu = $3
+       AND ${operasyonKoduSql('d.operasyon_kodu')} = ${operasyonKoduSql('$4::text')} AND d.baslangic > $5
+       AND ($6::timestamptz IS NULL OR d.baslangic < $6)) AS var`,
+    [k.smartesId, k.isEmriNo, k.makineKodu, k.operasyonKodu, k.baslangic, k.bitis],
+  );
+  return r?.var === true;
+}
 
 export function hareketIzi(db: Db, smartesId: number): Promise<HareketIzi[]> {
   return db.sorgu<HareketIzi>(

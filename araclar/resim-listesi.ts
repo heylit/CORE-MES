@@ -14,6 +14,36 @@ export interface ResimListesi {
   sayfalar: { yol: string; eksik: Olcu[] }[];
   // Yetki kapısı değiştiyse "yetkisiz" adlı resim 1280 ve 360'ta; değişmediyse null.
   yetkisiz: { eksik: ('1280' | '360')[] } | null;
+  // 4621 madde 3: 360 ve 360-130 resminin yanındaki ".tasma.json" ölçülerinden taşma bulguları; ölçüsüz dar resimler.
+  tasma?: string[];
+  tasmaOlcusuz?: string[];
+}
+
+// resim.spec.ts'in yazdığı ölçü (ekran-testleri/tasma.ts TasmaOlcusu); dosya elle de yazılabilir, alanlar denetlenir.
+export interface TasmaKaydi { dosya: string; icerik: string }
+
+const DAR_OLCU = new Set(['360', '360-130']);
+const sayi = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
+
+export function tasmaBulgulari(kayitlar: readonly TasmaKaydi[]): string[] {
+  const bulgular: string[] = [];
+  for (const { dosya, icerik } of kayitlar) {
+    let o: Record<string, unknown>;
+    try { o = JSON.parse(icerik) as Record<string, unknown>; } catch { bulgular.push(`${dosya}: ölçü dosyası okunamadı`); continue; }
+    const parca: string[] = [];
+    if (sayi(o.belgeFazla) > 0) parca.push(`belge ${String(sayi(o.belgeFazla))} px yatay taşıyor`);
+    if (sayi(o.anaFazla) > 0) parca.push(`ana içerik ${String(sayi(o.anaFazla))} px yatay taşıyor`);
+    const kirpilan = Array.isArray(o.kirpilan) ? o.kirpilan as { etiket?: unknown; metin?: unknown }[] : [];
+    if (kirpilan.length) parca.push(`kırpılan metin ${kirpilan.slice(0, 3).map((k) => `${String(k.etiket)} "${String(k.metin)}"`).join(', ')}${kirpilan.length > 3 ? ` +${String(kirpilan.length - 3)}` : ''}`);
+    if (parca.length) bulgular.push(`${dosya.replace(/\.tasma\.json$/, '')}: ${parca.join('; ')}`);
+  }
+  return bulgular;
+}
+
+// Dar ölçüdeki her resmin yanında ölçü dosyası beklenir; eski resim.spec ile çekilen resimde yoktur.
+export function olcusuzDarResimler(resimler: readonly string[], kayitlar: readonly TasmaKaydi[]): string[] {
+  const olculen = new Set(kayitlar.map((k) => k.dosya.replace(/\.tasma\.json$/, '')));
+  return resimler.filter((r) => DAR_OLCU.has(resimOlcusu(r) ?? '') && !olculen.has(r.replace(/\.png$/i, '')));
 }
 
 // `akislar: [{ yol: '/x', ... }]` satırlarından sayfa yolları; tırnak türü fark etmez, şablon dizgesi ve sahte API yolu alınmaz.
@@ -80,6 +110,7 @@ export function listeSatirlari(l: ResimListesi): string[] {
   const durum = (eksik: readonly string[]) => (eksik.length ? `eksik ${eksik.join(', ')}` : 'tam');
   const satirlar = [`RESIM LISTESI beş ölçü (${BES_OLCU.join(', ')}): ${durum(l.olcuEksik)}`];
   for (const s of l.sayfalar) satirlar.push(`RESIM LISTESI sayfa ${s.yol}: ${durum(s.eksik)}`);
+  if (l.tasma) satirlar.push(`RESIM LISTESI taşma (360, 360-130): ${l.tasma.length ? `${String(l.tasma.length)} resimde taşma` : l.tasmaOlcusuz?.length ? 'ölçüsüz resim var' : 'yok'}`);
   if (l.yetkisiz) satirlar.push(`RESIM LISTESI yetkisiz hal (adında "yetkisiz", 1280 ve 360): ${durum(l.yetkisiz.eksik)}`);
   return satirlar;
 }

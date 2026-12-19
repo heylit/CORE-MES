@@ -6,10 +6,11 @@ import { isDurumlari } from '#cekirdek/zamanlayici.ts';
 import type { IsDurumu } from '#cekirdek/zamanlayici.ts';
 import { varsayilanGunlukDizini } from '#cekirdek/gunluk-dosyasi.ts';
 import { bulunamadi } from '#cekirdek/hata.ts';
-import { ayrintiCevabi, disBaglantilarCevabi, ekranHatalariCevabi, ekranHatalariSorgusu, ekranHatasiGovdesi, ekranHatasiYazildiCevabi, veritabaniCevabi, gunlukCevabi, gunlukSorgusu, kapanmaAyrintisiSemasi, kapanmaParametresi, kapanmalarCevabi, metriklerCevabi, saatOzetiSemasi, saatlikCevabi, saatlikSorgusu, saglikCevabi, suAnCevabi, yukCevabi, yukSorgusu } from '#paylasilan/sozlesme/saglik.ts';
+import { ayrintiCevabi, disBaglantilarCevabi, ekranAcilisGovdesi, ekranAcilisYazildiCevabi, ekranHatalariCevabi, ekranHatalariSorgusu, ekranHatasiGovdesi, ekranHatasiYazildiCevabi, veritabaniCevabi, gunlukCevabi, gunlukSorgusu, kapanmaAyrintisiSemasi, kapanmaParametresi, kapanmalarCevabi, metriklerCevabi, olculerCevabi, saatOzetiSemasi, saatlikCevabi, saatlikSorgusu, saglikCevabi, suAnCevabi, yukCevabi, yukSorgusu } from '#paylasilan/sozlesme/saglik.ts';
 import type { SaatOzeti } from '#paylasilan/sozlesme/saglik.ts';
 import { disBaglantilar, SUREC_DIS_BAGLANTI_KAYNAGI } from './dis-baglanti.ts';
 import type { DisBaglantiKaynagi } from './dis-baglanti.ts';
+import { ekranAcilislariKaydet, olculerOzeti } from './ekran-acilis.ts';
 import { ekranHatalariListesi, ekranHatasiKaydet } from './ekran-hatasi.ts';
 import { veritabaniTopla } from './veritabani.ts';
 import { gunlukOku } from './gunluk-okuyucu.ts';
@@ -151,6 +152,25 @@ export function saglikUclari(yoklamaSureSiniriMs: number, kaynak: SaglikKaynagi 
       sorgu: ekranHatalariSorgusu,
       cevap: ekranHatalariCevabi,
       isle: ({ db, sorgu }) => ekranHatalariListesi(db, sorgu.donem, new Date()),
+    }),
+    // Ölçüler (4625): ekran açılış süresi, son 7 gün rota başına. Zamanında biten iş emri plan modülündedir.
+    uc({
+      yontem: 'GET',
+      yol: '/saglik/olculer',
+      yetki: 'saglik.ayrinti-oku',
+      cevap: olculerCevabi,
+      isle: ({ db }) => olculerOzeti(db, new Date()),
+    }),
+    // Her oturum kendi ekranının açılış süresini yollar; kişi yazılmaz. Hız sınırı ekran hatasıyla aynı; denetim gövdesiz (defter şişmesin).
+    uc({
+      yontem: 'POST',
+      yol: '/saglik/ekran-acilislari',
+      yetki: 'oturum',
+      sahiplik: 'yok',
+      denetim: 'govdesiz',
+      govde: ekranAcilisGovdesi,
+      cevap: ekranAcilisYazildiCevabi,
+      isle: async ({ db, kullanici, govde }) => ({ kaydedildi: await ekranAcilislariKaydet(db, kullanici.id, govde) }),
     }),
     uc({
       yontem: 'GET',

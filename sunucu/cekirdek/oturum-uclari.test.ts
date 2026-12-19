@@ -94,6 +94,8 @@ const OTURUM_UCLARI: Readonly<Record<string, Beyan>> = {
   'POST /profil/tema-sec': { sahiplik: 'kendi' },
   // Ekran hatası bildirimi: her oturum kendi ekranının hatasını yazar; kişi oturumdan alınır, gövdeden seçilemez (3668 C).
   'POST /saglik/ekran-hatalari': { sahiplik: 'yok' },
+  // Ekran açılış ölçüsü: her oturum kendi ekranının süresini yazar; kişi tutulmaz (kart 4625 a, plan 4.2 "yetki oturum").
+  'POST /saglik/ekran-acilislari': { sahiplik: 'yok' },
   'POST /ziyaretcilerim/:id/iptal': { sahiplik: 'kendi', test: ['nizamiye/nizamiye.test.ts', 'NZ-08 çalışan başkasının ziyaretçisini'] },
   'POST /ziyaretcilerim/on-kayit': { sahiplik: 'kendi' },
 };

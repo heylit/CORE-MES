@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { zamanSemasi } from '../zaman.ts';
 import { TEZGAH_DURUMLARI } from './tezgah-baglantisi.ts';
-import { ALARM_KAYNAKLARI, DENEME_PENCERELERI, GECIS_OLCUTLERI, PROGRAM_ESLESMELERI, SAYAC_UYARILARI, SAYIM_BEKLEMELERI } from './tezgah-deneme-sabitleri.ts';
+import { ALAN_SECIMLERI, ALARM_KAYNAKLARI, DENEME_PENCERELERI, GECIS_OLCUTLERI, PROGRAM_ESLESMELERI, SAYAC_UYARILARI, SAYIM_BEKLEMELERI } from './tezgah-deneme-sabitleri.ts';
 
 export * from './tezgah-deneme-sabitleri.ts';
 
@@ -34,6 +34,10 @@ export const tezgahEslemeCevabi = z.object({
     sayacOgesi: z.string().nullable(),
     // Seçim yok ve hedef/kalan dışında birden çok sayaç var.
     cokluSayac: z.boolean(),
+    // 4624 bölüm 2: beş değerin seçili öğesi (null: otomatik) ve otomatik kuralın bugün okuduğu öğe (yoksa null).
+    alanlar: z.array(z.object({ alan: z.enum(ALAN_SECIMLERI), secili: z.string().nullable(), otomatik: z.string().nullable() })),
+    // Seçenekler: tezgâhın son okumasındaki kimlikli öğeler (koşul öğeleri hariç), son değeriyle.
+    ogeAdaylari: z.array(z.object({ kimlik: z.string(), ad: z.string().nullable(), tur: z.string(), bilesen: z.string().nullable(), deger: z.string().nullable() })),
   })),
 });
 export type TezgahEslemeCevabi = z.output<typeof tezgahEslemeCevabi>;
@@ -43,6 +47,11 @@ export const tezgahEslemeGovdesi = z.object({
   durusEsigiDk: z.number().int().min(1).max(240),
   // 4347 D3: verilmezse kayıtlı seçim korunur; null ilk sayaçtır. Öğe tezgâhın sayaç adaylarından biri olmalıdır.
   sayacOgesi: z.string().min(1).max(100).nullable().optional(),
+});
+// 4624 bölüm 2: beş seçim birlikte yazılır; null otomatik kuraldır. Öğe tezgâhın son okumasında olmalıdır.
+const OGE_KIMLIGI = z.string().min(1).max(100).nullable();
+export const tezgahAlanSecimiGovdesi = z.object({
+  secimler: z.object({ isMiliYuku: OGE_KIMLIGI, isMiliHizi: OGE_KIMLIGI, isMiliSicakligi: OGE_KIMLIGI, takim: OGE_KIMLIGI, ilerleme: OGE_KIMLIGI }),
 });
 // Alarmı okunamayan tezgâhta geçişte alarmın alınacağı kaynak (4128); null seçimi kaldırır.
 export const tezgahAlarmKaynagiGovdesi = z.object({ alarmKaynagi: z.enum(ALARM_KAYNAKLARI).nullable() });
@@ -205,6 +214,8 @@ export const terminalDurumCevabi = z.object({
   bekleme: z.enum(SAYIM_BEKLEMELERI).nullable(),
   beklemeMetni: z.string().nullable(),
   hata: z.string().nullable(),
+  // 4623 A: makinenin üretim kaynağı ve çalışmanın sahibi terminalin saymasına izin vermiyorsa nedeni (düğmeler kapalı); açıksa null.
+  kaynakReddi: z.string().nullable(),
 });
 export type TerminalDurumCevabi = z.output<typeof terminalDurumCevabi>;
 export const terminalYenidenDeneCevabi = z.object({ bekleme: z.string().nullable() });
