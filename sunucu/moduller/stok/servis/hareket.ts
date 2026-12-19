@@ -18,6 +18,7 @@ import * as sorgular from '../sorgular.ts';
 import { cikisOnerisiOku } from './malzeme.ts';
 import { sayimOnayBekliyorBildir, sayimSonucuBildir } from './sayim-bildirimi.ts';
 import { korumali, adlar, emirNoDe, emirNoHaritasi, aktifKonum, bakiyeDegistir, siraliKilitle, hareket, sktBugun } from './ortak.ts';
+import { hazirlikIstekleriniKapat, lotuKilitle } from './uretim-lotu.ts';
 import { kalanKimligi } from './teslim.ts';
 import { sarfEmriDenetle, statuler, rezerveyiAsmasin, rezerveDegistir } from './uretim.ts';
 
@@ -125,6 +126,8 @@ export async function tasimaYap(db: Db, kisiId: number, g: TasimaKomutu): Promis
   const p = await kaynakPartisi(db, malzemeId, kaynak, g.partiId === undefined ? undefined : g.partiId === null ? null : Number(g.partiId));
   const miktar = bindenMetin(binde(g.miktar));
   return korumali(async () => {
+    // 4620 D4: lot partisi elle taşınırken de lot satırı bakiyeden önce kilitlenir; hazırlık konumundan çıkan son lot isteği kapatır.
+    const lot = await lotuKilitle(db, p.partiId);
     await siraliKilitle(db, { malzemeId, konumId: kaynak, partiId: p.partiId }, { malzemeId, konumId: hedef, partiId: p.partiId });
     const b = await sorgular.bakiyeKilitle(db, malzemeId, kaynak, p.partiId);
     await yoldakiniYemesin(db, b?.miktar ?? '0', { malzemeId, konumId: kaynak, partiId: p.partiId, kalite: 'serbest' }, miktar);
@@ -134,6 +137,7 @@ export async function tasimaYap(db: Db, kisiId: number, g: TasimaKomutu): Promis
     await bakiyeDegistir(db, { malzemeId, konumId: kaynak, partiId: p.partiId, fark: -binde(miktar) });
     const ambalaj = b?.ambalajTur ? { tur: b.ambalajTur, olcu: b.ambalajOlcu ?? '', uzunluk: null, genislik: null, yukseklik: null, adet: null } : null;
     await bakiyeDegistir(db, { malzemeId, konumId: hedef, partiId: p.partiId, fark: binde(miktar), ilkGiris: b?.ilkGiris ?? null, ambalaj: ambalaj?.olcu === 'ozel' ? null : ambalaj });
+    if (lot !== null) await hazirlikIstekleriniKapat(db, kisiId, p.partiId, kaynak);
     return { hareketIdler: [id], onayliEksi };
   });
 }

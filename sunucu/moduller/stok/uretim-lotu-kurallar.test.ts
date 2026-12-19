@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { kalipHatasi, numaraDonemi, numaraKur } from '#paylasilan/numara.ts';
 import { STOK_AYARLARI } from '#paylasilan/ayarlar/stok.ts';
-import { BOS_SAYACLAR, LOT_HARF_SIRASI_EN_COK, harfEki, lotDagilimi, lotNoEkli, sonrakiEk } from './uretim-lotu-kurallar.ts';
+import { BOS_SAYACLAR, LOT_HARF_SIRASI_EN_COK, harfEki, lotDagilimi, lotNoEkli, lotTamamiEngeli, sonrakiEk, uretimLotuTeslimEngeli } from './uretim-lotu-kurallar.ts';
 
 test('4620 harf eki: I, O, K, H, W atlanir; 21 harften sonra AA, AB', () => {
   const tek = Array.from({ length: 21 }, (_, i) => harfEki(i + 1));
@@ -84,4 +84,29 @@ test('4620 D2 hazirlikta dogum: cok emirli listede parca toplami karsilanana esi
   const birlesik = lotDagilimi([{ adimId: 9, malzemeId: 7, partiId: null, toplanan: 5000n }],
     [{ istekId: 1, malzemeId: 7, uretimEmriId: 600, karsilanan: 1000n }, { istekId: 2, malzemeId: 7, uretimEmriId: 600, karsilanan: 2000n }]);
   assert.deepEqual(birlesik, [{ adimId: 9, malzemeId: 7, partiId: null, uretimEmriId: 600, miktar: 3000n }]);
+});
+
+test('4620 D4 lot teslim engeli: iptal, malzeme, emir, stoksuz lot ve başka parti 400; yoldaki lot 409', () => {
+  const l = { durum: 'acik' as const, malzemeId: 7, uretimEmriId: 600, lotPartisi: 90, yoldaki: null };
+  const g = { malzemeId: 7, partiId: undefined, uretimEmriId: undefined };
+  assert.equal(uretimLotuTeslimEngeli(l, g), null);
+  assert.equal(uretimLotuTeslimEngeli(l, { ...g, partiId: 90, uretimEmriId: 600 }), null);
+  const red = (x: Parameters<typeof uretimLotuTeslimEngeli>[0], y: Parameters<typeof uretimLotuTeslimEngeli>[1]) => uretimLotuTeslimEngeli(x, y)?.cakisma;
+  assert.equal(red({ ...l, durum: 'iptal' }, g), false);
+  assert.equal(red(l, { ...g, malzemeId: 8 }), false);
+  assert.equal(red(l, { ...g, uretimEmriId: 601 }), false);
+  assert.equal(red({ ...l, lotPartisi: null }, g), false);
+  assert.equal(red(l, { ...g, partiId: 91 }), false, 'kaynak LT ya da başka parti');
+  assert.deepEqual(uretimLotuTeslimEngeli({ ...l, yoldaki: { no: 'TS-1' } }, g), { ileti: 'Lot yolda (TS-1); önce alınsın ya da geri çekilsin.', cakisma: true });
+});
+
+test('4620 D4 lotun tamamı: tek satırda bütünü geçer; kısmi, başka durumda ya da başka yerde pay varsa nedenle reddedilir', () => {
+  const satir = { konumId: 1, statuId: null, kaliteDurumu: 'serbest', miktar: 4000n };
+  const g = { konumId: 1, statuId: null, kaliteDurumu: 'serbest', miktar: 4000n };
+  assert.equal(lotTamamiEngeli([satir, { ...satir, konumId: 2, miktar: 0n }], g), null, 'boş satır sayılmaz');
+  assert.equal(lotTamamiEngeli([satir], { ...g, miktar: 3000n }), 'Lotun tamamı gönderilir (4). Kısmi teslim lot bölünerek yapılır.');
+  assert.equal(lotTamamiEngeli([{ ...satir, miktar: 3000n }, { ...satir, kaliteDurumu: 'karar_bekliyor', miktar: 1000n }], { ...g, miktar: 3000n }),
+    'Lotun tamamı gönderilir (4). Lotun bir kısmı bu yerde başka durumda (statü ya da kalite). Kısmi teslim lot bölünerek yapılır.');
+  assert.equal(lotTamamiEngeli([{ ...satir, miktar: 3000n }, { ...satir, konumId: 2, miktar: 1000n }], { ...g, miktar: 4000n }),
+    'Lotun tamamı gönderilir (4). Lotun bir kısmı başka yerde. Kısmi teslim lot bölünerek yapılır.', 'toplam tutsa da satır tutmuyor');
 });

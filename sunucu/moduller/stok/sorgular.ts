@@ -115,4 +115,4 @@ export {
   acilisTekrarSecildi, acilisTekrarIptal, acilisSatirMiktari, acilisOturumKartlari, acilisOturumSatirlariKilitle, type AcilisIptalEngeliHam,
   acilisIptalEngelleri, type AcilisIptalSayilariHam, acilisIptalSayilari, acilisFarkHareketleri, acilisSayimiIptalEt, acilisYazilmisPaletleri,
 } from './sorgular/acilis/sorgular.ts';
-export { type UretimLotuHam, uretimLotlariListe, emirLotAkisinda, emirAkisiYaz, emrinEskiKartiVar, uretimLotuNoVarMi, adimdanDoganLot, uretimLotuAc, lotPartisiAc, uretimLotuPartileri, uretimLotuKunyesi, uretimLotuHmPartisi, uretimLotuNoyla } from './sorgular/uretim-lotu/sorgular.ts';
+export { type UretimLotuHam, uretimLotlariListe, emirLotAkisinda, emirAkisiYaz, emrinEskiKartiVar, uretimLotuNoVarMi, adimdanDoganLot, uretimLotuAc, lotPartisiAc, uretimLotuPartileri, uretimLotuKunyesi, uretimLotuHmPartisi, uretimLotuNoyla, uretimLotuYoldakiTeslimi, partininUretimLotu, hazirliktaLotKaldiMi } from './sorgular/uretim-lotu/sorgular.ts';
