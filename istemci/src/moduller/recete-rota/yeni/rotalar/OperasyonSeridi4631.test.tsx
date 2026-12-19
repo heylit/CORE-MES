@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, createEvent, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { json, rrAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
 import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
 
@@ -31,6 +31,20 @@ const ac = async () => {
   return bolge;
 };
 const hat = (b: HTMLElement) => within(b).getByRole('group', { name: 'Yatay hat' });
+// jsdom DataTransfer taşımaz: sürükleme verisi elle taşınır (CalismaAlani3248 kalıbı). Paletten sürükleme durumu bir tik sonra
+// açılır (tarayıcı sürüklemeyi başlatsın diye), bırakma yeri ondan sonra kabul eder.
+const surukle = async (kaynak: HTMLElement, hedef: HTMLElement) => {
+  const veri = new Map<string, string>();
+  const dataTransfer = { setData: (t: string, v: string) => { veri.set(t, v); }, getData: (t: string) => veri.get(t) ?? '', effectAllowed: 'all', dropEffect: 'copy' };
+  fireEvent.dragStart(kaynak, { dataTransfer });
+  await act(async () => { await new Promise((r) => { setTimeout(r, 10); }); });
+  const ust = createEvent.dragOver(hedef, { dataTransfer });
+  fireEvent(hedef, ust);
+  const kabul = ust.defaultPrevented;
+  if (kabul) fireEvent.drop(hedef, { dataTransfer });
+  fireEvent.dragEnd(kaynak, { dataTransfer });
+  return kabul;
+};
 
 describe('4631 operasyon şeridi ve temel satır', () => {
   const serit = (b: HTMLElement) => within(b).getByRole('group', { name: 'Operasyonlar' });
@@ -124,5 +138,29 @@ describe('4631 operasyon şeridi ve temel satır', () => {
     // Bütün sıra: yalnız OP 10 ile OP 20 yer değiştirdi; dal adımı OP 40 yerinde.
     expect(l.map((x) => x.opNo)).toEqual([20, 10, 30, 40, 50]);
     expect(within(bolge).queryByRole('dialog')).toBeNull();
+  }, 30000);
+  it('paletten çip bir adım kartının üstüne sürüklenip bırakılınca o adımın ardına eklenir', async () => {
+    const k = kur();
+    const bolge = await ac();
+    const cip = within(serit(bolge)).getByRole('button', { name: /Tornalama/ });
+    expect(await surukle(cip, within(hat(bolge)).getByRole('button', { name: 'OP 20 Tornalama' }))).toBe(true);
+    await waitFor(() => { expect(k.govde).not.toBeNull(); }, BEKLE);
+    expect(k.govde?.adimlar.map((x) => x.opNo)).toEqual([10, 20, null, 30]);
+  }, 30000);
+
+  it('düzenleme kapalıyken şerit ve Adım işlemleri menüsü yoktur', async () => {
+    kur();
+    rrAc('/recete-rota/schema');
+    const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
+    await waitFor(() => { expect(bolge.querySelector('.tc-rr1-hatli')).not.toBeNull(); });
+    expect(within(bolge).queryByRole('group', { name: 'Operasyonlar' })).toBeNull();
+    fireEvent.click(within(hat(bolge)).getByRole('button', { name: 'OP 10 Tornalama' }));
+    expect(within(panel(bolge)).queryByRole('button', { name: 'Adım işlemleri' })).toBeNull();
+  }, 30000);
+
+  it('katalogda operasyon yoksa şerit bunu söyler', async () => {
+    sunucuKur(YONETICI, { durum: { ...rotaDurumu([revizyonOrnegi('72', 'B', 'taslak', 4, UC())]), opdefs: [] } });
+    const bolge = await ac();
+    expect(serit(bolge).textContent).toContain('Katalogda operasyon yok.');
   }, 30000);
 });
