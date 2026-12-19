@@ -552,6 +552,61 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
       assert.equal(await adimDurumu(k), 'calisiyor');
     });
 
+    test('B2 (Risk k2): aynı makinede iki açık satırdan yalnız en yeni başlatır; eski satır yenisi bitince de hareket üretmez', async () => {
+      const k = await kur(['ORNOP10']);
+      const [eski, yeni] = [gun(-0.6), gun(-0.3)];
+      await acikOku([satir(k, 46241, 1, { ...URETIMDE, START_DATETIME: eski }), satir(k, 46242, 1, { ...URETIMDE, START_DATETIME: yeni })]);
+      assert.deepEqual(await hareketler(46241), []);
+      assert.deepEqual(await hareketler(46242), ['baslat:yazildi']);
+      // Yenisi SmartES'te biter (beş dakikalık okumadan gelir); eski satır açık kalır ve yine hareket üretmez.
+      await sahip().sorgu('UPDATE smartes_is_emri_durumu SET bitis = $2 WHERE smartes_id = $1', [46242, new Date(simdi)]);
+      await acikOku([satir(k, 46241, 1, { ...URETIMDE, START_DATETIME: eski })]);
+      assert.deepEqual(await hareketler(46241), []);
+    });
+
+    test('B2: beş dakikalık okumada da iki açık satırdan yalnız en yeni başlatır (satır sırası fark etmez)', async () => {
+      const k = await kur(['ORNOP10']);
+      await oku([satir(k, 46245, 0, { ...URETIMDE, START_DATETIME: gun(-0.6) }), satir(k, 46246, 0, { ...URETIMDE, START_DATETIME: gun(-0.3) })]);
+      assert.deepEqual(await hareketler(46245), []);
+      assert.deepEqual(await hareketler(46246), ['baslat:yazildi']);
+    });
+
+    const ikisiKur = async () => {
+      const k = await kur(['ORNOP10']);
+      await sahip().sorgu("UPDATE istasyon SET sayim_kaynagi = 'ikisi' WHERE id = $1", [k.istasyonId]);
+      return k;
+    };
+    // SmartES emrini terminal başlatamaz; çalışma başlatılıp sahibi (yalnız eklenen defterde) terminal yapılır (4623 A testleriyle aynı yol).
+    const terminaldenBaslat = async (k: Kurulum) => {
+      await baslat(k);
+      await sahip().tx(async (db) => {
+        await db.sorgu('ALTER TABLE uretim_kaydi DISABLE TRIGGER USER');
+        await db.sorgu("UPDATE uretim_kaydi SET baslatan_kaynak = 'terminal' WHERE is_emri_id = $1 AND olay = 'baslat'", [k.adimlar[0]]);
+        await db.sorgu('ALTER TABLE uretim_kaydi ENABLE TRIGGER USER');
+      });
+    };
+    const hata = async (id: number) => (await sahip().tek<{ hata: string | null }>('SELECT hata FROM smartes_hareket WHERE smartes_id = $1 AND sira = 1', [id]))?.hata ?? null;
+
+    test('B7: Terminal + SmartES, terminal önce başlattı: SmartES hareketi yazılmaz, "iki yerde başlatıldı"; tek çalışma', async () => {
+      const k = await ikisiKur();
+      await terminaldenBaslat(k);
+      await acikOku([satir(k, 46243, 1, URETIMDE)]);
+      assert.deepEqual(await hareketler(46243), ['baslat:hata']);
+      assert.equal(await hata(46243), 'İki yerde başlatıldı: çalışmayı terminal başlattı; SmartES hareketi yazılmadı.');
+      assert.equal(await adimDurumu(k), 'calisiyor');
+    });
+
+    test('B4 (Risk k5): kişi eşlemesi beklerken terminal aynı işi açtıysa eşleme sonrası geriye tarihli SmartES hareketi yazılmaz', async () => {
+      const k = await ikisiKur();
+      await acikOku([satir(k, 46244, 1, { ...URETIMDE, USER_CODE: 'ORN-OP9' })]);
+      assert.deepEqual(await hareketler(46244), ['baslat:kisi-bekliyor']);
+      await terminaldenBaslat(k);
+      await ata('kullanici', yoneticiId, 'ORN-OP9');
+      await vt().tx((db) => hareketleriYaz(db, new Date(simdi)));
+      assert.deepEqual(await hareketler(46244), ['baslat:hata']);
+      assert.equal(await hata(46244), 'İki yerde başlatıldı: çalışmayı terminal başlattı; SmartES hareketi yazılmadı.');
+    });
+
     test('okuma hatası izde görünür; art arda hatada aralık uzar, sonra yeniden dener', async () => {
       const o = turOrtami();
       sahte.isleyiciler.set('WorkOrdersStatusList', () => ({ tur: 'fault', ileti: 'ORN servis hatası' }));

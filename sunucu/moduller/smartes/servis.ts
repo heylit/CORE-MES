@@ -22,12 +22,12 @@ import { projeGetir, projeKodAdlari, projeKoduIleBul, projeSecenekleri } from '.
 import { malzemeOzetleri, smartesIcinKart, smartesKodlari, smartesKodu, smartesKodundanKart, smartesKoduBosaYaz, smartesKoduYaz } from '../malzemeler/disari.ts';
 import {
   emirAdimlari, emirNolari, gunlukAralikAdetleri, isEmriOzeti, isEmriOzetleri, isEmriZamanlari, makinelerdekiIsler, planlanacakIsEmirleri, rotasizIsEmirleri, durusNedeniniDuzelt, smartesHareketi, smartesHataliKaydi, smartesSayimi,
-  emirlerinProjeleri, emrinSonAni, ADIM_ACIK_DEGIL, KAPANIS_KILITLI, MAKINE_ADIMDA_ACIK_DEGIL, smartesAdimlari, smartesKaynakliEmirler, smartesTabaniYaz,
+  emirlerinProjeleri, emrinSonAni, sahipReddiMetni, adimCalismaSahibi, ADIM_BASLAMIS, ADIM_ACIK_DEGIL, KAPANIS_KILITLI, MAKINE_ADIMDA_ACIK_DEGIL, smartesAdimlari, smartesKaynakliEmirler, smartesTabaniYaz,
 } from '../uretim-emirleri/disari.ts';
 import { kisiAdlari, kisiSecenekleri, kullaniciYukle } from '../kisiler/disari.ts';
 import type { IstemciHatasi, IstemciSonucu, SmartesIstemcisi } from './istemci.ts';
 import {
-  ACIK_IS_AKISI, acikIsBeklemeli, acikIsMi, acikIsPenceresi, adimRozeti, type AdimRozeti, emirRozeti, alarmOku, alarmParametreleri, alarmSatiri, ambarOku, MAKINE_LISTESI_METODU, smartesMakineleri, BELIRSIZ_ILETISI, durusOku,
+  ACIK_IS_AKISI, yeniBaslayanOnce, acikIsBeklemeli, acikIsMi, acikIsPenceresi, adimRozeti, type AdimRozeti, emirRozeti, alarmOku, alarmParametreleri, alarmSatiri, ambarOku, MAKINE_LISTESI_METODU, smartesMakineleri, BELIRSIZ_ILETISI, durusOku,
   eksikIstegeBagliMetotlar, eksikMetotlar, CEVAP_ALAN_ADIMI_ADI, KAPANIS_ADIMI_ADI, CEVAP_DENETIMLERI, cevapAlanlari, cevapAlanAdimi, type CevapOkumasi,
   kapanisDenetimi, ozettekiAdet, belgeKapanisNotu, KALITE_AMBAR_KAYNAKLARI, geriCekilmeMs, PARAMETRE_ADIMI_ADI, parametreAdimi, KALITE_AMBAR_METOTLARI, KALITE_AMBAR_AYARI, kaliteAmbarParametreleri, kaliteOku,
   KONTROL_PENCERESI_MS, SMARTES_AKISLARI, smartesAkisDurumu, GONDERIM_TUR_SINIRI, gonderimEylemi, gonderimOzeti, IS_EMRI_METODU, isEmriDurumuOku,
@@ -203,7 +203,11 @@ export async function okumaTuru(vt: Veritabani, kaynak: OkumaKaynagi, o: TurOrta
   const istemci = o.istemci;
   return pencereliOkuma(vt, o, istemci, bas.sonBitis, {
     anahtar: kaynak,
-    oku: (p) => (kaynak === 'alarm' ? alarmlariOku(istemci, p, o.saat()) : okumaCagrisi(istemci, OKUMA_METOTLARI[kaynak], okumaParametreleri(kaynak, p), o.saat())),
+    oku: async (p) => {
+      if (kaynak === 'alarm') return alarmlariOku(istemci, p, o.saat());
+      const r = await okumaCagrisi(istemci, OKUMA_METOTLARI[kaynak], okumaParametreleri(kaynak, p), o.saat());
+      return r.tur === 'basarili' && kaynak === 'is-emri-durumu' ? { ...r, deger: yeniBaslayanOnce(r.deger) } : r;
+    },
     basarili: (db, sonBitis, zaman, okunan, kimliksiz) => s.okumaBasarili(db, kaynak, sonBitis, zaman, okunan, kimliksiz),
     hatali: (db, zaman, ileti) => s.okumaHatali(db, kaynak, zaman, ileti),
     atlandi: (db, sonBitis, zaman, ileti) => s.okumaAtlandi(db, kaynak, sonBitis, zaman, ileti),
@@ -241,7 +245,7 @@ export async function acikIsTuru(vt: Veritabani, o: TurOrtami): Promise<AcikIsSo
   }
   const acik = await vt.tx(async (db) => {
     let n = 0;
-    for (const satir of r.deger) {
+    for (const satir of yeniBaslayanOnce(r.deger)) {
       const k = isEmriDurumuOku(satir);
       if (k === null || !acikIsMi(k)) continue;
       const yazildi = await satirYazKorumali(db, async () => {
@@ -2880,6 +2884,7 @@ export async function hareketleriAl(db: Db, k: IsEmriDurumuKaydi, zaman: Date, s
   // 4619: geçmiş okumanın başla/bitir hareketi CORE'da bitmiş adımı geri çekmez; 4623 B: dakikalık açık iş okuması da (Risk k3).
   if ((secenek.gecmis === true || secenek.acik === true) && (await isEmriOzeti(db, kapsam.isEmriId))?.durum === 'tamam') return 0;
   const iz = await s.hareketIzi(db, k.smartesId);
+  if (iz.length === 0 && await s.dahaYeniSatirVar(db, k)) return 0;
   const yeni = yeniHareketler(iz, k, zaman);
   if (yeni.length > 0) await s.hareketleriEkle(db, k.smartesId, (iz.at(-1)?.sira ?? 0) + 1, yeni, { aktivite: k.aktivite, kullanici: k.kullanici, zaman });
   return yeni.length;
@@ -2891,6 +2896,11 @@ async function eslenmemisDurusNedeni(db: Db, kisiId: number): Promise<number> {
   const [id] = await durusNedenleriEkle(db, kisiId, [{ ...ESLENMEMIS_DURUS, kategori: 'plansiz', aktif: false }]);
   if (id === undefined) throw new Error('Eşlenmemiş SmartES duruş nedeni açılamadı.');
   return id;
+}
+
+async function ikiYerdeMi(db: Db, h: { isEmriNo: string | null; operasyonKodu: string | null }): Promise<boolean> {
+  const isEmriId = await s.tekGidenIsEmri(db, h.isEmriNo, h.operasyonKodu);
+  return isEmriId !== null && (await adimCalismaSahibi(db, isEmriId)) === 'terminal';
 }
 
 // Bekleyen hareketler satır satır, sırayla yazılır. Kişi eşlenmemişse satır "kişi eşlemesi bekliyor"da durur (kişisiz yazım yok: hareket
@@ -2943,7 +2953,11 @@ export async function hareketleriYaz(db: Db, zaman: Date, secenek: { smartesId?:
         sonuc.yazilan++;
         sonraki.push(h.smartesId);
       } else {
-        await s.hareketDurumuYaz(db, h.smartesId, h.sira, { durum: 'hata', hata: kirp(r.hata.message || HAREKET_ILETILERI.bilinmeyen) });
+        // 4623 B7: çalışmayı CORE'a önce terminal kaydettiyse SmartES'in başlatması da sonraki hareketleri de "iki yerde başlatıldı"dır.
+        const ikiYerde = r.hata.message === sahipReddiMetni('terminal')
+          || (h.tur === 'baslat' && r.hata.message === ADIM_BASLAMIS && await ikiYerdeMi(db, h));
+        const ileti = ikiYerde ? HAREKET_ILETILERI.ikiYerde : r.hata.message || HAREKET_ILETILERI.bilinmeyen;
+        await s.hareketDurumuYaz(db, h.smartesId, h.sira, { durum: 'hata', hata: kirp(ileti) });
         sonuc.hatali++;
       }
     }
