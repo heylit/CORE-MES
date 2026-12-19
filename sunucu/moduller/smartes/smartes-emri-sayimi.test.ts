@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
+import { copyFile, mkdtemp, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
+import { gocleriUygula } from '#cekirdek/goc.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
@@ -15,6 +20,8 @@ import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
 import { sahteSmartesAc } from './sahte-smartes.ts';
 import { smartesTarihi } from './soap.ts';
+import { bilgiKodu } from './kurallar.ts';
+import { operasyonKoduSql } from './sorgular.ts';
 import type { SahteCevap, SahteSmartes } from './sahte-smartes.ts';
 import { hareketleriYaz, okumaTuru, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
 import type { TurOrtami } from './servis.ts';
@@ -22,6 +29,7 @@ import type { TurOrtami } from './servis.ts';
 // 4531 D3c: SmartES'ten alınan emrin adımına SmartES makine kayıtları (sayım, hareket) bugünkü SmartES yolundan yazılır; adım aynadaki
 // bağdan (alınan satırın SmartES iş emri no'su) bulunur. Senkron açılışından önce başlamış kayıt emrin tabanıdır, yazılmaz. Veriler uydurmadır (ORN-).
 const PAROLA = 'dogru-parola-1';
+const GOC_KLASORU = fileURLToPath(new URL('../../gocler/', import.meta.url));
 const tablo = (satirlar: Record<string, string>[]): SahteCevap => ({ tur: 'tablo', satirlar });
 // SmartES zamanları tesis saatidir (UTC+3): açılış 03:00 tesis saatine denk gelir.
 const ACILIS = '2026-11-02T00:00:00Z';
@@ -414,6 +422,56 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
     await baslat(k, 1);
     await oku([satir(k, 9551, 3, { OPERATION_CODE: 'ORNOP20', MACHINE_CODE: k.makineKodlari[1]! }), satir(k, 9552, 4, { MACHINE_CODE: k.makineKodlari[1]! }), satir(k, 9553, 5, { OPERATION_CODE: 'ORNOP99', MACHINE_CODE: k.makineKodlari[1]! })]);
     assert.deepEqual((await sayimlar(k.emirId)).map((x) => [x.adet, x.is_emri_id]), [[3, k.adimlar[1]]]);
+  });
+
+  // 4622: aynada operasyon "KOD - Ad" (OPERATION_INFORMATION), okunan satırda yalnız kod (OPERATION_CODE); eşleşme kodla.
+  test('4622: SQL operasyon kodu kurallar.ts bilgiKodu ile aynı sonucu verir', async () => {
+    for (const ornek of ['ORN30 - Torna 3.Operasyon', '  ORN30  ', 'ORN30', 'ORN30 -  Ad', 'A - B - C', 'ORN-30', ' - Ad', '', null]) {
+      const r = await vt().tek<{ k: string }>(`SELECT ${operasyonKoduSql('$1::text')} AS k`, [ornek]);
+      assert.equal(r?.k, bilgiKodu(ornek), `örnek: ${String(ornek)}`);
+    }
+  });
+
+  test('4622: aynada "KOD - Ad", okumada kod: aynı no altındaki iki operasyonun kaydı kendi adımına; yeniden okuma toplamı değiştirmez', async () => {
+    const k = await kur(['ORN30 - Torna 3.Operasyon', 'ORN40 - Torna 4.Operasyon'], { ortakNo: true });
+    await baslat(k, 0);
+    await baslat(k, 1);
+    const satirlar = [satir(k, 9581, 4, { OPERATION_CODE: 'ORN30' }), satir(k, 9582, 6, { OPERATION_CODE: 'ORN40', MACHINE_CODE: k.makineKodlari[1]! })];
+    await oku(satirlar);
+    const adimda = async () => (await sayimlar(k.emirId)).reduce((m, x) => m.set(x.is_emri_id, (m.get(x.is_emri_id) ?? 0) + x.adet), new Map<number | null, number>());
+    assert.deepEqual([...(await adimda()).entries()].sort(), [[k.adimlar[0]!, 4], [k.adimlar[1]!, 6]].sort());
+    await oku(satirlar);
+    assert.deepEqual([...(await adimda()).entries()].sort(), [[k.adimlar[0]!, 4], [k.adimlar[1]!, 6]].sort());
+  });
+
+  // 4622 göçü: geçmiş okuma imleci yalnız alınmış, bağlı ve emri açık satırda boşalır; sayım verisine dokunulmaz.
+  test('4622 göçü: emri açık alınmış satırın geçmiş okuma alanları boşalır, kapalı emrinki kalır', async () => {
+    const acik = await kur(['ORNOP10']);
+    const kapali = await kur(['ORNOP10']);
+    const imlec = new Date(simdi - 3_600_000);
+    for (const k of [acik, kapali]) {
+      await sahip().sorgu("UPDATE smartes_is_emri SET gecmis_sayim_imlec = $2, gecmis_sayim_bitti = $2, gecmis_sayim_hata = 'ORN hata' WHERE adim_id = $1", [k.adimlar[0], imlec]);
+    }
+    await sahip().tx(async (db) => {
+      await db.sorgu("SELECT set_config('tmiv2.smartes_yazar', 'evet', true)");
+      await db.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [kapali.emirId]);
+    });
+    // Göç kurulumda boş tabloya uygulandı; kaydı silinip yalnız bu göç yeniden uygulanır. Öteki göçler kayıtlıdır, yeniden koşmaz.
+    const hepsi = (await readdir(GOC_KLASORU)).filter((d) => d.endsWith('.sql')).sort();
+    const goc = hepsi.find((d) => d.endsWith('_smartes_is_emri_gecmis_sayim_yeniden.sql'));
+    assert.ok(goc);
+    const klasor = await mkdtemp(join(tmpdir(), 'smartes-goc-'));
+    try {
+      for (const ad of hepsi) await copyFile(join(GOC_KLASORU, ad), join(klasor, ad));
+      await sahip().sorgu('DELETE FROM goc_kaydi WHERE ad = $1', [goc]);
+      assert.deepEqual(await gocleriUygula(ortam!.ayar, klasor, { sema: ortam!.sema }), [goc]);
+    } finally {
+      await rm(klasor, { recursive: true, force: true });
+    }
+    const alanlar = (k: Kurulum) => sahip().tek<{ i: Date | null; b: Date | null; h: string | null }>(
+      'SELECT gecmis_sayim_imlec AS i, gecmis_sayim_bitti AS b, gecmis_sayim_hata AS h FROM smartes_is_emri WHERE adim_id = $1', [k.adimlar[0]]);
+    assert.deepEqual(await alanlar(acik), { i: null, b: null, h: null });
+    assert.deepEqual(await alanlar(kapali), { i: imlec, b: imlec, h: 'ORN hata' });
   });
 
   test('iki operasyonlu grup: her satırın kaydı kendi adımına yazılır', async () => {
