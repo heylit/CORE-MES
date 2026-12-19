@@ -46,7 +46,7 @@ import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { projeSecenekleri } from '../projeler/disari.ts';
 import { projeTuru } from './proje.ts';
 import { secimListesiTuru } from './secim-listeleri/servis.ts';
-import type { ProjeKaynagi, ProjeTurOrtami } from './proje.ts';
+import type { ProjeKaynagi, ProjeKurulumBelgesi, ProjeTurOrtami } from './proje.ts';
 import { OTOMATIK_ALMA_UYANMA_MS } from './otomatik-alma/kurallar.ts';
 import { zamanliOtomatikAlma } from './otomatik-alma/servis.ts';
 
@@ -193,8 +193,10 @@ export function malzemeFisiIsi(kaynak: MalzemeFisiKaynagi): IsTanimi {
 }
 
 // 3315 c: proje kartı; kaynağı projelerin disari.ts'idir (aktif projeler). Belleği ayrıdır: anahtar proje kimliğidir.
+// Kurulum notu proje kartının Logo satırıyla paylaşılır (uclar.ts).
+export const projeKurulumu: ProjeKurulumBelgesi = { son: null, ileti: null };
 export function projeIsi(kaynak: ProjeKaynagi, kopru: KopruIstemcisi | null = ortamKoprusu): IsTanimi {
-  const o: ProjeTurOrtami = { kopru, bellek: yeniSurecBellegi(), saat: () => new Date(), kaynak, kurulum: { son: null, ileti: null } };
+  const o: ProjeTurOrtami = { kopru, bellek: yeniSurecBellegi(), saat: () => new Date(), kaynak, kurulum: projeKurulumu };
   return kopruIsi('logo-proje-gonderimi', IS_ARALIGI_MS, (vt) => projeTuru(vt, o));
 }
 const projeKaynagi: ProjeKaynagi = {

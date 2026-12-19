@@ -43,7 +43,7 @@ import { disDuzeltmeAcik, ortamKoprusu, ortamOzeti } from './baglanti.ts';
 import { disDuzeltmeleri, disSiparisDuzelt } from './dis-siparis.ts';
 import { FIYAT_GOREN_ISLEMLER as SATIN_ALMA_FIYAT_GOREN_ISLEMLER } from '../satin-alma/disari.ts';
 import { logoKartDurumlari } from '../malzemeler/disari.ts';
-import { logodaBelgeAra, logodaBelgeKontrol, logodaHizmetAra, logodaKontrolluGonder, logodaMalzemeAra, logodanTekKayitOku, logodanDisSiparisOku, logodanKartAlislari, logodanKartHareketleri } from './isler.ts';
+import { logodaBelgeAra, logodaBelgeKontrol, logodaHizmetAra, logodaKontrolluGonder, logodaMalzemeAra, logodanTekKayitOku, logodanDisSiparisOku, logodanKartAlislari, logodanKartHareketleri, projeKurulumu } from './isler.ts';
 import {
   BEKLEME_NEDENLERI, belgeRozetleri, cariCrmDurumlari, cariKodCrmDurumlari, cariHazirligi, crmDenetimi, birimSetiEkle, birimSetiKaldir, birimSetleriniGetir, duranlariYenidenGonder, gecisiBitir, gidenIzleme, hazirlik, kontrol, LOGO_ARAMA_KAPALI,
   logoAramaSonucunuEkle, logoBelgeAramasiAcik, logoMalzemeAramasiAcik,
@@ -261,7 +261,7 @@ export const uclar = [
     parametre: logoProjeParametresi,
     cevap: logoProjeDurumuCevabi,
     isle: async ({ db, parametre }) => {
-      const d = await projeLogoDurumu(db, parametre.id);
+      const d = await projeLogoDurumu(db, parametre.id, projeKurulumu);
       if (d === null) throw bulunamadi('Proje bulunamadı.');
       return d;
     },

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { createServer } from 'node:net';
+import type { AddressInfo } from 'node:net';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
@@ -12,7 +14,8 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { kopruIstemcisiKur } from './kopru.ts';
 import { BELIRSIZ_BEKLEME_MS, ESKI_YARDIMCI_ILETISI, PROJE_KODU_EN_COK } from './kurallar.ts';
 import type { GonderilecekProje } from './kurallar.ts';
-import { PROJE_AKTIF_DEGIL, PROJE_GONDERILMEZ, PROJE_KURULUM_BEKLEME_MS, PROJE_SIRADA, projeDegisti, projeTuru } from './proje.ts';
+import { projeKurulumu } from './isler.ts';
+import { PROJE_AKTIF_DEGIL, PROJE_GONDERILMEZ, PROJE_KURULUM_BEKLEME_MS, PROJE_KURULUM_DURUMU, PROJE_SIRADA, projeDegisti, projeTuru } from './proje.ts';
 import type { ProjeTurOrtami } from './proje.ts';
 import { sahteKopruAc } from './sahte-kopru.ts';
 import type { SahteKopru } from './sahte-kopru.ts';
@@ -247,5 +250,47 @@ describe('Logo proje kartı gönderimi (3315, gerçek PostgreSQL)', () => {
     const r = await projeTuru(vt(), o);
     assert.deepEqual(r, { tur: 'proje-kurulum-bekliyor', ileti: ESKI_YARDIMCI_ILETISI });
     assert.equal((await giden(1))?.sonuc, null, 'deneme yazılmadı');
+  });
+
+  test('LP-12 (4634) yardımcı kurulum beklerken kart eski ağ hatası yerine kurulum nedenini gösterir; yardımcı gerçekten kapalıyken ağ hatası kalır', async () => {
+    const id = (await vt().tek<{ id: number }>(
+      `INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('ORN.LP12', 'Deneme proje', (SELECT id FROM kisi WHERE kullanici_adi = 'lp-yonetici')) RETURNING id`))!.id;
+    projeler = [{ id, kod: 'ORN.LP12', ad: 'Deneme proje' }];
+    const oku = async () => (await app.inject({ method: 'GET', url: `/api/logo/projeler/${id}`, headers: { cookie: cerez } })).json() as { durum: string; metin: string | null };
+    // Açılıp kapatılan kapı: bağlantı reddedilir (ECONNREFUSED), yardımcı kapalıymış gibi.
+    const bos = createServer();
+    await new Promise<void>((tamam) => bos.listen(0, '127.0.0.1', tamam));
+    const kapi = (bos.address() as AddressInfo).port;
+    await new Promise<void>((tamam) => bos.close(() => tamam()));
+    const kapaliKopru = kopruIstemcisiKur({ adres: `http://127.0.0.1:${kapi}`, anahtar: kopru.anahtar }, { sureMs: 5000 });
+    const o: ProjeTurOrtami = { ...ortami(), kurulum: projeKurulumu };
+    try {
+      // Yardımcı kapalıyken "var mı" ağ hatası: deneme yazılır, kart bugünkü metni gösterir.
+      await projeTuru(vt(), { ...o, kopru: kapaliKopru });
+      assert.equal((await projeTuru(vt(), { ...o, kopru: kapaliKopru })).tur, 'proje');
+      const ag = await oku();
+      assert.equal(ag.durum, 'yeniden-denenecek');
+      assert.match(ag.metin ?? '', /Köprüye ulaşılamadı/);
+      // Yardımcı açıldı ama proje_nesnesi yok (501): giden kutusunda eski ağ hatası kalır, kart kurulum nedenini gösterir.
+      kopru.projeNesnesi = false;
+      simdi += 24 * 3600_000;
+      assert.equal((await projeTuru(vt(), o)).tur, 'proje-kurulum-bekliyor');
+      assert.match((await giden(id))?.hata ?? '', /Köprüye ulaşılamadı/, 'eski hata giden kutusunda');
+      assert.deepEqual(await oku(), { durum: 'yeniden-denenecek', logoKodu: null, metin: PROJE_KURULUM_DURUMU });
+      // Yardımcı yeniden kapanır: kurulum notu kalkar, ağ hatası görünür.
+      simdi += PROJE_KURULUM_BEKLEME_MS + 1000;
+      assert.equal((await projeTuru(vt(), { ...o, kopru: kapaliKopru })).tur, 'proje');
+      assert.match((await oku()).metin ?? '', /Köprüye ulaşılamadı/);
+      // proje_nesnesi yazılıp yardımcı açılınca sonraki turda "var mı" okunur ve proje açılır.
+      kopru.projeNesnesi = true;
+      simdi += 24 * 3600_000;
+      let r = await projeTuru(vt(), o);
+      if (r.tur === 'proje-niyet') r = await projeTuru(vt(), o);
+      assert.deepEqual(r, { tur: 'proje', no: id, sonuc: 'gonderildi' });
+      assert.deepEqual(await oku(), { durum: 'logoda', logoKodu: 'ORN.LP12', metin: null });
+    } finally {
+      projeKurulumu.son = null;
+      projeKurulumu.ileti = null;
+    }
   });
 });
