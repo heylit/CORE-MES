@@ -6,6 +6,8 @@ import { useArkon, useArkonDurumu } from '../veri/baglam.ts';
 import type { TmiAdim, TmiKanit, TmiKontrol } from '../veri/depo.ts';
 import { YerelAdimlar } from './Adimlar.tsx';
 import { MontajSahnesi } from './MontajSahnesi.tsx';
+import { MedyaSeridi } from '../../../recete-rota/disari.ts';
+import { useTalimatMedyasi, type MedyaKaynagi } from './TalimatMedyasi.tsx';
 import type { Pkg } from './tipler.ts';
 
 // 3338-4 a: operatör talimatları üç grupta. Ön hazırlık ve üretim hazırlığı "Başlamadan önce"dir (biri başka iş sürerken, öbürü ayarda;
@@ -79,7 +81,7 @@ export function useTalimatlar(emirId: number | null, onizleme: boolean): Talimat
 }
 
 // Ölçüm ve seçim maddesi kutuya dokununca değer ister; fotoğraf terminalde çekilmez, madde onay gibi işaretlenir.
-function Madde({ a, kapali, isaretle }: { a: TmiAdim; kapali: boolean; isaretle: Talimatlar['isaretle'] }) {
+function Madde({ a, kapali, isaretle, medya }: { a: TmiAdim; kapali: boolean; isaretle: Talimatlar['isaretle']; medya: MedyaKaynagi | null }) {
   const [acik, acikYaz] = useState(false);
   const [deger, degerYaz] = useState('');
   const k = a.kontrol ?? null;
@@ -103,6 +105,7 @@ function Madde({ a, kapali, isaretle }: { a: TmiAdim; kapali: boolean; isaretle:
       <span className="tc-ay1-tl-metin">
         <span className="tc-ay1-tl-ad">{a.ad}</span>
         {a.aciklama ? <small>{a.aciklama}</small> : null}
+        {medya ? <MedyaSeridi ad={a.ad} medya={medya.harita.get(a.id) ?? []} adres={medya.adres} /> : null}
         <span className="tc-ay1-tl-etiketler">
           {a.zorunlu ? <em data-zorunlu="">Zorunlu</em> : null}
           {k !== null && k.tur !== 'onay' ? <em><Simge ad={TUR[k.tur].simge} boyut="k" />{TUR[k.tur].ad}{k.tur === 'olcum' && k.ad ? ` · ${k.ad}` : ''}{sinir ? ` · ${sinir}` : ''}</em> : null}
@@ -129,6 +132,7 @@ function Madde({ a, kapali, isaretle }: { a: TmiAdim; kapali: boolean; isaretle:
 export function TalimatListesi({ t, durum, kapali, adimlar, isEmriId, onizleme = false, hepsiAcik = false }: {
   t: Talimatlar; durum: string; kapali: boolean; adimlar: Pkg['steps'] | undefined; isEmriId: number | null; onizleme?: boolean; hepsiAcik?: boolean;
 }) {
+  const medya = useTalimatMedyasi(isEmriId, t.liste === null);
   const [secili, seciliYaz] = useState<Partial<Record<TalimatGrubu, boolean>>>({});
   const acilan = acikGrup(durum);
   // Sunucuya bağlı değilse (önizleme, yerel paket) paketin adımları düz liste kalır.
@@ -138,6 +142,7 @@ export function TalimatListesi({ t, durum, kapali, adimlar, isEmriId, onizleme =
     <div className="tc-ay1-talimatlar" data-onizleme={onizleme ? '' : undefined}>
       {onizleme ? <p className="tc-ay1-tl-onizleme" role="note"><Simge ad="eye" boyut="k" />Önizleme: maddeler işaretlenmez</p> : null}
       {t.hata ? <p className="tc-ay1-hata" role="alert">{t.hata}</p> : null}
+      {medya?.hata ? <p className="tc-ay1-soluk" role="status">{medya.hata}</p> : null}
       {isEmriId !== null && liste.length > 0 ? <MontajSahnesi isEmriId={isEmriId} adimlar={liste} /> : null}
       {liste.length === 0 && !t.hata ? <p className="tc-ay1-soluk">Bu işin talimatı yok</p> : null}
       {liste.length === 0 ? null : GRUPLAR.map((g) => {
@@ -154,7 +159,7 @@ export function TalimatListesi({ t, durum, kapali, adimlar, isEmriId, onizleme =
                 <span className="tc-ay1-mono">{l.filter((a) => a.tamam).length}/{l.length}</span>
               </button>
             </h3>
-            {acik ? <ol>{l.map((a) => <Madde key={a.id} a={a} kapali={kapali} isaretle={t.isaretle} />)}</ol> : null}
+            {acik ? <ol>{l.map((a) => <Madde key={a.id} a={a} kapali={kapali} isaretle={t.isaretle} medya={medya} />)}</ol> : null}
           </section>
         );
       })}

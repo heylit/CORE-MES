@@ -78,7 +78,6 @@ function kur(kullanici: Kullanici, ek: { talimat?: TalimatlarCevabi; sablon?: Ta
       'GET /geometri/modeller': () => json(200, { satirlar: [MODEL], toplam: 1, sayfa: 1, sayfaBoyu: 100 }),
       'GET /geometri/modeller/41/dosya': () => new Response(new Uint8Array([0]), { status: 200 }),
       ...(ek.sablon ? { 'GET /rota/talimat-sablonlari/5': () => json(200, ek.sablon) } : {}),
-      ...ek.yazmalar,
       // 3846 1b: stüdyo taslağı kaydeder (metin + sahne) ve yayınlar; eski doğrudan sahne kaydı stüdyodan çağrılmaz.
       'POST /rota/urunler/11/talimat-taslak-kaydet': (g) => {
         yazilan.push(g);
@@ -86,6 +85,7 @@ function kur(kullanici: Kullanici, ek: { talimat?: TalimatlarCevabi; sablon?: Ta
         return json(200, { surumler: (ek.talimat ?? TALIMAT).surumler, taslak: { surum: 1, tabanSurum: 2, yazan: kisi, yazma: '2026-11-29T06:58:00.000Z', adimlar: b.adimlar.map((a, i) => ({ ...a, sira: i + 1 })), koken: null, ...(b.sahne ? { sahne: b.sahne } : {}) } });
       },
       'POST /rota/urunler/11/talimat-yayinla': (g) => { yazilan.push({ yayin: g }); return json(200, { surumler: [{ ...TALIMAT.surumler[0]!, surum: 3 }, ...TALIMAT.surumler], taslak: null }); },
+      ...ek.yazmalar,
     },
   });
   return yazilan;
@@ -117,10 +117,11 @@ describe('3B adım stüdyosu (3209 a, A Adım şeridi)', () => {
     expect((within(pencere).getByRole('button', { name: 'Video al, adıma ekle' }) as HTMLButtonElement).disabled).toBe(true);
     expect(within(pencere).getByText(/MP4 video kaydedemiyor/)).toBeTruthy();
     const kaydet = within(pencere).getByRole('button', { name: 'Taslağı kaydet' }) as HTMLButtonElement;
-    const yayinla = within(pencere).getByRole('button', { name: 'Yayınla' }) as HTMLButtonElement;
+    const yayinla = within(pencere).getByRole('button', { name: 'Kaydet ve yayınla' }) as HTMLButtonElement;
     expect([kaydet.disabled, yayinla.disabled]).toEqual([true, true]);
     fireEvent.click(within(pencere).getByRole('button', { name: '-X' }));
-    expect(kaydet.disabled).toBe(false);
+    expect([kaydet.disabled, yayinla.disabled]).toEqual([false, false]);
+    expect(within(pencere).getByText('Değişiklik var · 1 dk içinde kendiliğinden kaydedilir')).toBeTruthy();
     fireEvent.click(kaydet);
     await waitFor(() => { expect(yazilan).toHaveLength(1); });
     expect(yazilan[0]).toEqual({
@@ -128,8 +129,12 @@ describe('3B adım stüdyosu (3209 a, A Adım şeridi)', () => {
       sahne: { modelRevizyonId: 41, adimlar: [{ sira: 1, hareket: { ...hareket, yon: '-X' } }] },
     });
     await waitFor(() => { expect(yayinla.disabled).toBe(false); });
-    expect(within(pencere).getByText(/Taslak kaydedildi/)).toBeTruthy();
+    expect(within(pencere).getByText(/^Taslak kaydedildi \d\d:\d\d$/)).toBeTruthy();
+    // 4633: kayıtlı ve değişmemiş taslak yeniden kaydedilmez, onaydan sonra doğrudan yayınlanır.
     fireEvent.click(yayinla);
+    const onay = await screen.findByRole('dialog', { name: 'Talimat yayınlansın mı?' });
+    expect(onay.textContent).toContain('3. sürüm olarak yayınlanır');
+    fireEvent.click(within(onay).getByRole('button', { name: 'Kaydet ve yayınla' }));
     await waitFor(() => { expect(yazilan).toHaveLength(2); });
     expect(yazilan[1]).toEqual({ yayin: { opNo: 10, revizyonId: 71, taslakSurum: 1 } });
     await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
@@ -396,19 +401,106 @@ describe('3B adım stüdyosu (3209 a, A Adım şeridi)', () => {
     expect(screen.getAllByRole('dialog').length).toBeGreaterThan(0);
   });
 
-  it('kayıtlı taslakta değişiklik yapılınca Yayınla kapanır; pencereyi kapatmak onay ister ve "Kaydetmeden çık" kapatır (3846 1b)', async () => {
+  it('kayıtlı taslakta değişiklik varken Kaydet ve yayınla önce kaydeder sonra yayınlar; Vazgeç hiçbir şey yazmaz (4633)', async () => {
+    const kayitli: TalimatlarCevabi = { ...TALIMAT, taslak: { surum: 3, tabanSurum: 2, yazan: kisi, yazma: '2026-11-29T06:00:00.000Z', adimlar: TALIMAT.surumler[0]!.adimlar, koken: null } };
+    const yazilan = kur(YAZAN, { talimat: kayitli });
+    const pencere = await studyoAc('3B adım stüdyosu');
+    const yayinla = await within(pencere).findByRole('button', { name: 'Kaydet ve yayınla' }) as HTMLButtonElement;
+    expect(yayinla.disabled).toBe(false);
+    fireEvent.click(within(pencere).getByRole('button', { name: '-X' }));
+    expect(yayinla.disabled).toBe(false);
+    fireEvent.click(yayinla);
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Talimat yayınlansın mı?' })).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'Talimat yayınlansın mı?' })).toBeNull(); });
+    expect(yazilan).toHaveLength(0);
+    fireEvent.click(yayinla);
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Talimat yayınlansın mı?' })).getByRole('button', { name: 'Kaydet ve yayınla' }));
+    await waitFor(() => { expect(yazilan).toHaveLength(2); });
+    expect(yazilan[0]).toMatchObject({ taslakSurum: 3, sahne: { adimlar: [{ sira: 1, hareket: { ...hareket, yon: '-X' } }] } });
+    expect(yazilan[1]).toEqual({ yayin: { opNo: 10, revizyonId: 71, taslakSurum: 1 } });
+    await waitFor(() => { expect(screen.queryByText(/Talimat stüdyosu/)).toBeNull(); });
+  });
+
+  it('taslak kaydı reddedilirse yayınlanmaz ve hata gösterilir (4633)', async () => {
+    const yazilan: unknown[] = [];
+    kur(YAZAN, { yazmalar: {
+      'POST /rota/urunler/11/talimat-taslak-kaydet': () => json(409, { kod: 'CAKISMA', mesaj: 'Talimat bu arada değişti.' }),
+      'POST /rota/urunler/11/talimat-yayinla': (g) => { yazilan.push(g); return json(200, TALIMAT); },
+    } });
+    const pencere = await studyoAc('3B adım stüdyosu');
+    fireEvent.click(await within(pencere).findByRole('button', { name: '-X' }));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet ve yayınla' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Talimat yayınlansın mı?' })).getByRole('button', { name: 'Kaydet ve yayınla' }));
+    expect(await within(pencere).findByText(/Talimat bu arada değişti|yayınlanmadı/)).toBeTruthy();
+    expect(yazilan).toHaveLength(0);
+    expect(screen.getAllByRole('dialog').length).toBeGreaterThan(0);
+  });
+
+  it('kaydedilmemiş değişiklikle pencereyi kapatmak onay ister ve "Kaydetmeden çık" kapatır (3846 1b)', async () => {
     const kayitli: TalimatlarCevabi = { ...TALIMAT, taslak: { surum: 3, tabanSurum: 2, yazan: kisi, yazma: '2026-11-29T06:00:00.000Z', adimlar: TALIMAT.surumler[0]!.adimlar, koken: null } };
     kur(YAZAN, { talimat: kayitli });
     const pencere = await studyoAc('3B adım stüdyosu');
-    const yayinla = await within(pencere).findByRole('button', { name: 'Yayınla' }) as HTMLButtonElement;
-    expect(yayinla.disabled).toBe(false);
-    fireEvent.click(within(pencere).getByRole('button', { name: '-X' }));
-    expect(yayinla.disabled).toBe(true);
-    expect(yayinla.title).toBe('Önce değişiklikleri kaydedin');
+    fireEvent.click(await within(pencere).findByRole('button', { name: '-X' }));
     fireEvent.click(within(pencere).getAllByRole('button', { name: 'Kapat' }).find((d) => d.textContent !== 'Kapat')!);
     expect(await screen.findByText('Stüdyodaki değişiklikler taslağa kaydedilmedi. Çıkarsanız kaybolur.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Kaydetmeden çık' }));
     await waitFor(() => { expect(screen.queryByText(/Talimat stüdyosu/)).toBeNull(); });
+  });
+
+  it('değişiklikten 60 sn sonra taslak kendiliğinden kaydedilir; yeni değişiklik süreyi baştan başlatır (4633)', async () => {
+    const yazilan = kur(YAZAN);
+    const pencere = await studyoAc('3B adım stüdyosu');
+    await within(pencere).findByRole('list', { name: 'Talimat adımları' });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      fireEvent.click(within(pencere).getByRole('button', { name: '-X' }));
+      await vi.advanceTimersByTimeAsync(40_000);
+      fireEvent.click(within(pencere).getByRole('button', { name: '+Y' }));
+      await vi.advanceTimersByTimeAsync(40_000);
+      expect(yazilan).toHaveLength(0);
+      await vi.advanceTimersByTimeAsync(21_000);
+    } finally { vi.useRealTimers(); }
+    await waitFor(() => { expect(yazilan).toHaveLength(1); });
+    expect(sahnesi(yazilan[0])?.adimlar).toEqual([{ sira: 1, hareket: { ...hareket, yon: '+Y' } }]);
+    expect(await within(pencere).findByText(/^Taslak kaydedildi \d\d:\d\d$/)).toBeTruthy();
+    // Kendiliğinden kayıt sessizdir: elle kaydın uzun bildirimi çıkmaz, pencere açık kalır.
+    expect(within(pencere).queryByText(/Taslak kaydedildi: metin, medya/)).toBeNull();
+  });
+
+  it('kayıt engeli varken kendiliğinden kayıt yapılmaz (4633)', async () => {
+    const baska: TalimatlarCevabi = { ...TALIMAT, taslak: { surum: 4, tabanSurum: 1, yazan: kisi, yazma: '2026-11-13T12:00:00.000Z', adimlar: TALIMAT.surumler[0]!.adimlar, koken: null } };
+    const yazilan = kur(YAZAN, { talimat: baska });
+    const pencere = await studyoAc('3B adım stüdyosu');
+    await within(pencere).findByText(/Açık talimat taslağı 1\. sürümden açılmış/);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      fireEvent.click(within(pencere).getByRole('button', { name: '-X' }));
+      await vi.advanceTimersByTimeAsync(120_000);
+    } finally { vi.useRealTimers(); }
+    expect(yazilan).toHaveLength(0);
+  });
+
+  it('Operatör ne görecek: kaydedilmemiş adımlar terminal listesi biçiminde açılır, resmi küçük resim olarak görünür (4633)', async () => {
+    const resimli: TalimatlarCevabi = { ...TALIMAT, surumler: [{ ...TALIMAT.surumler[0]!, adimlar: [
+      { ...adim(1, 'Gövdeye pimi tak'), metin: 'Pimi sonuna kadar it.', medya: [{ ozet: 'c'.repeat(64), ad: 'ORN-pim.png', tur: 'resim', boyut: 10 }] }, adim(2, 'Kapağı vidala'),
+    ] }] };
+    const yazilan = kur(YAZAN, { talimat: resimli });
+    const pencere = await studyoAc('3B adım stüdyosu');
+    fireEvent.click(await within(pencere).findByRole('button', { name: 'Operatör ne görecek' }));
+    const onizleme = await screen.findByRole('dialog', { name: 'OP 10 · Operatör ne görecek' });
+    expect(within(onizleme).getByText('Gövdeye pimi tak')).toBeTruthy();
+    expect(within(onizleme).getByText('Pimi sonuna kadar it.')).toBeTruthy();
+    expect(within(onizleme).getByText('Kapağı vidala')).toBeTruthy();
+    // Terminaldeki gruplama: üretim aşamalı adımlar "Üretim sırasında" grubunda, zorunlu etiketiyle.
+    const grup = within(onizleme).getByRole('region', { name: 'Üretim sırasında' });
+    expect(within(grup).getAllByRole('listitem').filter((l) => l.classList.contains('tc-sh-oo-madde')).map((l) => l.querySelector('.tc-sh-oo-ad')?.textContent)).toEqual(['Gövdeye pimi tak', 'Kapağı vidala']);
+    expect(within(grup).getAllByText('Zorunlu')).toHaveLength(2);
+    expect(within(onizleme).queryByRole('region', { name: 'Başlamadan önce' })).toBeNull();
+    const kucuk = within(onizleme).getByRole('button', { name: 'Resim 1: ORN-pim.png · büyüt' });
+    expect(kucuk.querySelector('img')?.getAttribute('src')).toContain('c'.repeat(64));
+    fireEvent.click(within(onizleme).getByRole('button', { name: 'Stüdyoya dön' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'OP 10 · Operatör ne görecek' })).toBeNull(); });
+    expect(yazilan).toHaveLength(0);
   });
 
   it('taslağın sahnesi varsa stüdyo onu açar; taslağın adımları şeritte görünür (3846 1b)', async () => {
