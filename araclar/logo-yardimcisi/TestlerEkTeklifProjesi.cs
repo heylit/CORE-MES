@@ -118,6 +118,9 @@ namespace LogoYardimcisi
             Icerir(q.TeklifSorgusu(true), "PR.LOGICALREF = T.PROJECTREF");
             Icerir(q.TeklifSorgusu(false), "PR.LOGICALREF = T.PROJECTREF");
             Esit(9, SecimSutunu(q.TeklifSorgusu(true)), "9 sütun");
+            Dogru(!new SqlOkuma(TestAyari()).TeklifBasligiSorgusu(true).Contains("PROJECTREF"), "okuyucu: ayar boşken projesiz sorgu");
+            var olculen = Ayar.Coz("port=4190\nanahtar=0123456789abcdef0123\nlogo_kullanici=x\nfirma_no=1\ndonem_no=1\nsql_baglanti=x\nteklif_proje_alani=PROJECT_CODE\n");
+            Icerir(new SqlOkuma(olculen).TeklifBasligiSorgusu(false), "T.PROJECTREF");
         }
 
         static void T_4636_C_proje_ucu_iptal_teklife_ve_logoda_olmayan_projeye_yazmaz()

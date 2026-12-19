@@ -267,6 +267,8 @@ namespace LogoYardimcisi
         const int SureSn = 30;
         readonly string baglanti;
         readonly Sorgular q;
+        // Test için: teklif başlığı okumasının kullandığı sorgu (ayara göre projeli ya da bugünkü).
+        internal string TeklifBasligiSorgusu(bool refIle) { return q.TeklifSorgusu(refIle); }
         readonly int firma;
         readonly int acikDonem;
 
