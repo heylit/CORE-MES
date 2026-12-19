@@ -476,7 +476,7 @@ export async function adimMatrisi(db: Db, kullanici: Kullanici, biten: boolean):
         const elle = acikElleStatu(defter.filter((x) => x.isEmriId === i.id), sistem);
         const adim = ilerleme?.adimlar[sira];
         return {
-          isEmriId: i.id, opNo: i.opNo, ad: i.ad, durum: i.durum, hedef: adim?.hedef ?? 0, yapilan: adim?.yapilan ?? 0, yuzde: adim?.yuzde ?? 0, sistemStatusu: sistem,
+          isEmriId: i.id, opNo: i.opNo, ad: i.ad, operasyonTipiId: i.operasyonTipiId, durum: i.durum, hedef: adim?.hedef ?? 0, yapilan: adim?.yapilan ?? 0, yuzde: adim?.yuzde ?? 0, sistemStatusu: sistem,
           elle: elle === null || elle.statu === null ? null : { statu: statuOku(elle.statu), not: elle.aciklama, kisiAdi: adlar.get(elle.kisiId) ?? null, zaman: elle.zaman },
           sablondanFark: opFarklari.filter((x) => x.is_emri_id === i.id).length + (elleMaddeler.get(i.id) ?? 0),
           maddeler: matrisMaddeleri(h.haller.get(i.id), onayDefteri.filter((x) => x.isEmriId === i.id), adlar),

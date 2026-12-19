@@ -1,7 +1,7 @@
 import type { ModulRotasi } from '../../ortak/rota/kesif.ts';
 import { AdimDurumu } from './AdimDurumu.tsx';
 import { HaftalikRapor } from './HaftalikRapor.tsx';
-import { HazirlikListesi } from './HazirlikListesi.tsx';
+import { HazirlikSayfasi } from './HazirlikSayfasi.tsx';
 import { KapanisOnaylari } from './KapanisOnaylari.tsx';
 import { KartsizIzinOnayi } from './KartsizIzinOnayi.tsx';
 
@@ -11,8 +11,8 @@ export const rotalar: ModulRotasi[] = [
   // Adım Durumu (2893-5 a): ana menüde ayrı sayfa, ekranı bu modülde.
   { yol: '/adim-durumu', ekran: AdimDurumu },
   { yol: '/uretim-emirleri/kapanis', ekran: KapanisOnaylari },
-  // 4292: adım x hazırlık maddesi listesi; Üretim Emirleri ikinci menüsünde, Adım Durumu'nu görenler görür.
-  { yol: '/uretim-emirleri/hazirlik-listesi', ekran: HazirlikListesi },
+  // 4292, 4627: hazırlık listesi ve şablonu tek sayfada; Üretim Emirleri ikinci menüsünde, Adım Durumu'nu görenler görür.
+  { yol: '/uretim-emirleri/hazirlik-listesi', ekran: HazirlikSayfasi },
   { yol: '/uretim-emirleri/haftalik-rapor', ekran: HaftalikRapor },
   // 3771 a: yetkili kartsız başlatma çağrısını bildirimden açar (Adım Durumu'nu açabilen izin verenler).
   { yol: '/adim-durumu/kartsiz-izin/:id', ekran: KartsizIzinOnayi },

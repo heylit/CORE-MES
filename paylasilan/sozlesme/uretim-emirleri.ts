@@ -1834,6 +1834,8 @@ export const adimMatrisiCevabi = z.object({
       isEmriId: KIMLIK,
       opNo: z.number().int(),
       ad: z.string(),
+      // 4627: Hazırlık listesinin "Operasyona göre" görünümü adımı şablonun türüyle gruplar. İsteğe bağlı: eski istemci verisi geçerli kalır.
+      operasyonTipiId: KIMLIK.nullable().optional(),
       durum: isEmriDurumu,
       hedef: z.number().int().nonnegative(),
       yapilan: z.number().int().nonnegative(),
