@@ -40,6 +40,8 @@ const BEKLENEN: BeklenenYetkiler = {
   'GET /plan/takim-omurleri': { biri: ['sayfa.istasyonlar', ...ISTASYON_YAZMA_ISLEMLERI] } as const,
   'GET /plan/plan-sagligi': 'plan.planlama-oku',
   'GET /plan/analiz': 'plan.planlama-oku',
+  // Ölçü ekranı sağlık ayrıntısı gibi okunur (4625; Risk plan bakışı 3: yeni işlem yok).
+  'GET /plan/olcu/zamaninda': 'saglik.ayrinti-oku',
   'GET /plan/mrp-ihtiyaci': 'plan.planlama-oku',
   'GET /plan/uretim-emirleri/:id/mrp': 'plan.planlama-oku',
   'GET /plan/grup-saat-maliyetleri': 'finans.maliyet-oku',

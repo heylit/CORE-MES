@@ -7,6 +7,7 @@ import {
   senaryoBilgiGovdesi, senaryoGovdesi, senaryoParametresi, senaryoSurumGovdesi, senaryolarCevabi, siparisCarpaniCevabi, siparisParametresi,
   siralaGovdesi, taslakGovdesi, grupSaatMaliyetleriCevabi, mesaiMaliyetiCevabi, mesaiMaliyetiSorgusu, mesaiSaatDegerleriCevabi, mesaiSaatDegerleriSorgusu, mesaiGrupSirasiCevabi, mesaiGrupSirasiSorgusu, tasiGovdesi, PLAN_ONAY_KOMUTLARI, mrpIhtiyaciCevabi, planSagligiCevabi, veriSagligiCevabi,
   yerlestirGovdesi, planlanabilirlikCevabi, rotaPlanlanabilirlikCevabi,
+  zamanindaCevabi,
 } from '#paylasilan/sozlesme/plan.ts';
 import {
   calismaCanliyaAlGovdesi, calismaGeriAlCevabi, calismaGeriAlGovdesi, calismaGonderCevabi, calismaGonderGovdesi, calismaTaslagiCevabi, calismaTaslagiGovdesi, canliFarkiCevabi, degerlendirmeBaslatCevabi, degisiklikDefteriCevabi, degisiklikDefteriSorgusu, duzenleyenCevabi, degerlendirmeDurumuCevabi, degerlendirmeGovdesi,
@@ -38,6 +39,7 @@ import { emrinMrpIhtiyaci, mrpIhtiyaci } from './mrp.ts';
 import * as planlama from './planlama-servis.ts';
 import { takimKalanlari } from './girdi/ikincil.ts';
 import { planAnalizi } from './analiz.ts';
+import { zamanindaOlcusu } from './olcu.ts';
 import { planSagligi } from './plan-sagligi.ts';
 import { projePlani } from './proje-plani.ts';
 import * as servis from './servis.ts';
@@ -65,6 +67,8 @@ const PROJEYI_OKUR = { biri: ['sayfa.projeler', 'projeler.oku'] } as const;
 const KAYIT_YAZAR = { biri: ['recete-rota.yaz', 'plan.yaz'] } as const;
 
 export const uclar = [
+  // Ana ölçü (4625): Sistem izleme > Ölçüler okur; yetki sağlık ayrıntısı (yeni işlem yok, Risk 4625-plan).
+  uc({ yontem: 'GET', yol: '/plan/olcu/zamaninda', yetki: 'saglik.ayrinti-oku', cevap: zamanindaCevabi, isle: ({ db }) => zamanindaOlcusu(db, new Date()) }),
   uc({ yontem: 'GET', yol: '/plan', yetki: PLAN_OKUR, sorgu: planSorgusu, cevap: planCevabi,
     isle: ({ db, kullanici, sorgu }) => servis.plan(db, kullanici, sorgu.taslak) }),
   // 220 a: ekranın çizdiği motor yerleşimi; yazmaz. Plan ekranını açan (Reçete ve Rota sayfası) ya da plan yazan okur (232 a).

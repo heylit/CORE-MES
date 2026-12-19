@@ -588,11 +588,12 @@ export const motorKuraliGovdesi = z.object({ surum: KIMLIK, kural: z.enum(MOTOR_
 
 // 3557 c, 3560: Planlama ayarları sayfasının sistem bölümü yalnız bu plan. ayarlarını okur ve yazar (ayarlar modülünün kayıtları, plan modülünün
 // kapısı). Ufuk ve dilimi plan.sistem-ayari değiştirir; dördüncü göz, tipli girdi, bakım girdisi ve hesap süresi (4299 a) ayarlar.yaz'da kalır.
-export const PLAN_SISTEM_AYARLARI = ['plan.dort-goz', 'plan.motor-ufuk-gun', 'plan.motor-dilim-dk', 'plan.tipli-girdi', 'plan.bakim-girdisi', 'plan.hesap-suresi-sn'] as const;
+export const PLAN_SISTEM_AYARLARI = ['plan.dort-goz', 'plan.motor-ufuk-gun', 'plan.motor-dilim-dk', 'plan.tipli-girdi', 'plan.bakim-girdisi', 'plan.hesap-suresi-sn', 'plan.zamaninda-tolerans-saat'] as const;
 export type PlanSistemAyari = (typeof PLAN_SISTEM_AYARLARI)[number];
 export const PLAN_SISTEM_AYARI_KAPISI: Record<PlanSistemAyari, 'plan.sistem-ayari' | 'ayarlar.yaz'> = {
   'plan.dort-goz': 'ayarlar.yaz', 'plan.motor-ufuk-gun': 'plan.sistem-ayari', 'plan.motor-dilim-dk': 'plan.sistem-ayari',
   'plan.tipli-girdi': 'ayarlar.yaz', 'plan.bakim-girdisi': 'ayarlar.yaz', 'plan.hesap-suresi-sn': 'ayarlar.yaz',
+  'plan.zamaninda-tolerans-saat': 'plan.sistem-ayari',
 };
 export const planSistemAyariParametresi = z.object({ anahtar: z.enum(PLAN_SISTEM_AYARLARI) });
 // Ekranın gördüğü değer `beklenen`dir: arada başkası değiştirdiyse 409 (ayarlar modülünün aynı kuralı).
@@ -743,3 +744,16 @@ export const mesaiGrupSirasiCevabi = z.object({
   gruplar: z.array(z.object({ grup: z.string(), sira: z.number().int().positive().nullable() }).strict()),
 }).strict();
 export type MesaiGrupSirasiCevabi = z.output<typeof mesaiGrupSirasiCevabi>;
+
+// Plana göre zamanında biten iş emri (4625): son 7 günde biten iş emirlerinden taban plandaki (ilk canlı yer) bitişinden en çok
+// tolerans kadar net dakika sonra bitenlerin oranı. Tabanı olmayan iş "plansız", takvimi okunamayan "ölçülemeyen"; ikisi de orana girmez.
+export const zamanindaCevabi = z.object({
+  gun: z.number().int().positive(),
+  toleransDk: z.number().int().nonnegative(),
+  oran: z.number().min(0).max(1).nullable(),
+  zamaninda: z.number().int().nonnegative(),
+  toplam: z.number().int().nonnegative(),
+  plansiz: z.number().int().nonnegative(),
+  olculemeyen: z.number().int().nonnegative(),
+}).strict();
+export type ZamanindaCevabi = z.output<typeof zamanindaCevabi>;
