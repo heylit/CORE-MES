@@ -13,7 +13,7 @@ import type { TxAcan } from './servis.ts';
 // açılmışsa, teklif siparişe dönmemişse ve son sürümse. "Logo: proje kartı gönderimi" kapalıyken yazılmaz (kart B7).
 export const TEKLIF_PROJESI_TUR_SINIRI = 20;
 export const TEKLIF_PROJESI_ARALIGI_MS = 60_000;
-// Yardımcı uç tanımıyor ya da alan ölçülmemişse (501) bu süre sorulmaz; bekleme satırda kalıcıdır (Risk B R4).
+// Yardımcı uç tanımıyor, alan ölçülmemiş (501) ya da yazmayı reddetmişse bu süre sorulmaz; bekleme satırda kalıcıdır (Risk B R4).
 export const TEKLIF_PROJESI_KURULUM_BEKLEMESI_MS = 10 * 60_000;
 export const TEKLIF_PROJESI_KAPALI = 'Logo\'ya teklif proje kodu yazımı kapalı (Logo bağlantısı, satış gönderimi ya da proje kartı gönderimi).';
 
@@ -53,5 +53,6 @@ async function birTeklif(vt: TxAcan, kopru: KopruIstemcisi, g: SiparislerTeklifP
   if (r.tur === 'basarili') await sonuc({ tur: 'basarili', kod: r.projeKodu ?? g.kod });
   else if (r.tur === 'kurulum-bekliyor') await sonuc({ tur: 'bekle', hata: r.ileti, sonraki: new Date(simdi.getTime() + TEKLIF_PROJESI_KURULUM_BEKLEMESI_MS) });
   else if (r.tur === 'belirsiz') await sonuc({ tur: 'bilinmiyor', hata: r.ileti });
-  else await sonuc({ tur: 'reddedildi', hata: r.ileti });
+  // Ret (Logo'da kod elle değişmiş ya da teklif yok) her dakika sorulmaz; aynı bekleme sonrası yeniden denenir (Risk B notu).
+  else await sonuc({ tur: 'bekle', hata: r.ileti, sonraki: new Date(simdi.getTime() + TEKLIF_PROJESI_KURULUM_BEKLEMESI_MS) });
 }
