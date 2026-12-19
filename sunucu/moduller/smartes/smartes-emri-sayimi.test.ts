@@ -23,7 +23,7 @@ import { smartesTarihi } from './soap.ts';
 import { bilgiKodu } from './kurallar.ts';
 import { operasyonKoduSql } from './sorgular.ts';
 import type { SahteCevap, SahteSmartes } from './sahte-smartes.ts';
-import { acikIsTuru, hareketleriYaz, okumaTuru, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
+import { acikIsTuru, adimSmartesCalismalari, hareketleriYaz, okumaTuru, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
 import type { TurOrtami } from './servis.ts';
 
 // 4531 D3c: SmartES'ten alınan emrin adımına SmartES makine kayıtları (sayım, hareket) bugünkü SmartES yolundan yazılır; adım aynadaki
@@ -712,6 +712,33 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
       await sahip().sorgu('UPDATE smartes_is_emri_durumu SET bitis = $2 WHERE smartes_id = $1', [46254, new Date(simdi)]);
       await terminalBaslat(c2);
       assert.deepEqual(await gecisler(c2), []);
+    });
+
+    test('B3: terminal şeridi adımın SmartES çalışmasını verir (kişi bekliyor); 5 dakikadan eski okuma "eski"; bitince yok', async () => {
+      const c = await kisiBekleyen(46255);
+      const oku = (sonra: number) => vt().tx((db) => adimSmartesCalismalari(db, [c.adim], new Date(simdi + sonra)));
+      const k = (await oku(30_000)).get(c.adim);
+      assert.deepEqual(k && { ...k, an: null }, { an: null, makineKodu: k?.makineKodu ?? null, kullanici: 'ORN-OP46255', kisiBekliyor: true, eski: false });
+      assert.notEqual(k?.makineKodu, null);
+      assert.equal((await oku(5 * 60_000 + 1000)).get(c.adim)?.eski, true);
+      assert.equal((await oku(4 * 60_000 + 59_000)).get(c.adim)?.eski, false);
+      await sahip().sorgu('UPDATE smartes_is_emri_durumu SET bitis = $2 WHERE smartes_id = $1', [46255, new Date(simdi)]);
+      assert.equal((await oku(30_000)).has(c.adim), false);
+    });
+
+    test('B3: terminal paketi Terminal + SmartES adımında SmartES çalışmasını taşır; SmartES bitirince alan kalkar', async () => {
+      const c = await kisiBekleyen(46257);
+      // Paket okuması sistem saatini kullanır: satırın son okuması ona göre taze tutulur.
+      await sahip().sorgu('UPDATE smartes_is_emri_durumu SET son_okuma = now() WHERE smartes_id = $1', [46257]);
+      type Paket = { govde: { tmi?: { isEmriId?: number; smartesCalisma?: { kullanici: string | null; kisiBekliyor: boolean; eski: boolean; basladi: boolean } } } };
+      const calisma = async () => {
+        const r = await istek('GET', '/arkon/belgeler/pkgs');
+        assert.equal(r.statusCode, 200, r.body);
+        return (r.json<{ belgeler: Paket[] }>().belgeler.find((b) => b.govde.tmi?.isEmriId === c.adim) ?? assert.fail('paket yok')).govde.tmi?.smartesCalisma;
+      };
+      assert.deepEqual(await calisma(), { ...(await calisma())!, kullanici: 'ORN-OP46257', kisiBekliyor: true, eski: false, basladi: false });
+      await sahip().sorgu('UPDATE smartes_is_emri_durumu SET bitis = now() WHERE smartes_id = $1', [46257]);
+      assert.equal(await calisma(), undefined);
     });
 
     test('okuma hatası izde görünür; art arda hatada aralık uzar, sonra yeniden dener', async () => {
