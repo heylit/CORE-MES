@@ -127,6 +127,7 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
     }
   }, [arama, konum, konumDurumu, aramaYaz, bildir, kartlar, sablonlar, b, yenisiniKur]);
 
+  const kok = useRef<HTMLDivElement>(null);
   const sayi = useMemo(() => adimlariKur(d, b).length, [d, b]);
   const etkinAdim = Math.min(adim, sayi - 1);
   const eksenli = !K.isGen(d, b);
@@ -141,7 +142,10 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
   const adimaGit = (i: number) => {
     if (i < 0 || i > son || !K.canGo(d, i, b)) return;
     adimaGec(i);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    // Sayfayı kaydıran pencere değil kabuğun içerik alanıdır (overflow: auto); kabuk dışında pencere kaydırılır.
+    const kap = kok.current?.closest('.tc-kabuk-icerik');
+    if (kap) kap.scrollTo?.({ top: 0, behavior: 'smooth' });
+    else window.scrollTo?.({ top: 0, behavior: 'smooth' });
   };
 
   const sonaKoy = (fam: string, cls: string | null, grade: string) => {
@@ -239,7 +243,7 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
   // dar ekranda üstte "Adım n/N" seçici; en altta yapışık Geri | Özete geç | İleri. Seçimler satırı yoktur, seçim adım listesindedir.
   return (
     <SihirbazBaglami.Provider value={s}>
-      <div className="tc-my">
+      <div className="tc-my" ref={kok}>
         <header className="tc-my-ust">
           <h1 className="tc-my-ust-baslik">{ustBaslik}</h1>
           <div className="tc-my-ust-sag">
