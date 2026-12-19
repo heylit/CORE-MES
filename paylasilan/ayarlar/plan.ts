@@ -57,4 +57,16 @@ export const PLAN_AYARLARI = {
     baslik: 'Plan hesap süresi (sn)',
     aciklama: 'Bir plan hesabının en uzun süresi. Süre dolarsa hesap durur ve plan değişmez. Kısıtlar çoksa ve hesap yetişmiyorsa artırın.',
   },
+  // 4625 a: plana göre zamanında biten iş emri ölçüsünün payı. Emir, ilk plandaki son adımının bitişinden en çok bu kadar net saat
+  // sonra biterse zamanındadır.
+  'plan.zamaninda-tolerans-saat': {
+    modul: 'plan',
+    tur: 'sayi',
+    varsayilan: 8,
+    enAz: 0,
+    enCok: 72,
+    ondalik: 0,
+    baslik: 'Zamanında bitiş payı (saat)',
+    aciklama: 'Ölçüler ekranındaki "plana göre zamanında" oranı için: emir, ilk plandaki bitişinden en çok bu kadar çalışma saati sonra biterse zamanında sayılır. Varsayılan 8 saat (bir vardiya).',
+  },
 } as const satisfies Record<string, AyarTanimi>;

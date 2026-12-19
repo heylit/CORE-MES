@@ -23,7 +23,7 @@ describe('plan (gerçek PostgreSQL): sistem ayarları', () => {
   test('okuma yalnız altı plan. ayarını verir; planlama sayfasını gören herkes okur, görmeyen okuyamaz', async () => {
     for (const k of [cerez.plMudur, cerez.uMudur, c.planlama, c.yonetici]) {
       assert.deepEqual((await oku(k)).ayarlar.map((x) => x.ayar.anahtar),
-        ['plan.dort-goz', 'plan.motor-ufuk-gun', 'plan.motor-dilim-dk', 'plan.tipli-girdi', 'plan.bakim-girdisi', 'plan.hesap-suresi-sn']);
+        ['plan.dort-goz', 'plan.motor-ufuk-gun', 'plan.motor-dilim-dk', 'plan.tipli-girdi', 'plan.bakim-girdisi', 'plan.hesap-suresi-sn', 'plan.zamaninda-tolerans-saat']);
     }
     assert.equal((await istek(c.operator, 'GET', '/plan/sistem-ayarlari')).statusCode, 403);
     const ufuk = satir(await oku(cerez.plMudur), 'plan.motor-ufuk-gun');
