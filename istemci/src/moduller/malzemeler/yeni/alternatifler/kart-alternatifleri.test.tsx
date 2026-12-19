@@ -81,7 +81,8 @@ describe('Kart föyünde alternatifler (3463-1, 3572-1)', () => {
     // Kalite kodu harf büyüklüğüyle düz yazılır, tür ayrı rozette.
     expect(await screen.findByText('42CrMo4')).toBeTruthy();
     expect(screen.getByText('üst muadil')).toBeTruthy();
-    expect(screen.getByText('50 – 55')).toBeTruthy();
+    expect(screen.getByText('50 – 55 mm')).toBeTruthy();
+    expect(screen.getByText('Çap')).toBeTruthy();
     expect(screen.getAllByText('Kartın kuralı').length).toBeGreaterThan(0);
     expect(screen.getByText('Alternatifler (5)')).toBeTruthy();
     expect(screen.getAllByText('Kuraldan')).toHaveLength(5);
@@ -187,7 +188,7 @@ describe('Kart föyünde alternatifler (3463-1, 3572-1)', () => {
   test('tanım yazan ölçü aralığını sürümüyle kaydeder', async () => {
     const istekler = sunucuKur(YONETICI, yollar({ 'POST /malzeme-alternatifleri/siniri/kaydet': () => json(200, { tamam: true }) }));
     ac(TANIM);
-    fireEvent.click(await screen.findByRole('button', { name: 'd (mm) sınırını düzenle' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Çap sınırını düzenle' }));
     const pencere = await screen.findByRole('dialog');
     fireEvent.change(within(pencere).getByLabelText('En çok (mm)'), { target: { value: '56,5' } });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
@@ -205,7 +206,7 @@ describe('Kart föyünde alternatifler (3463-1, 3572-1)', () => {
     ac(TANIM);
     expect(await screen.findByText(/Alternatif kapalı/)).toBeTruthy();
     expect(screen.getAllByText('Şartlı').length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole('button', { name: 'd (mm) sınırını düzenle' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Çap sınırını düzenle' }));
     const pencere = await screen.findByRole('dialog');
     fireEvent.click(within(pencere).getByRole('button', { name: 'Kartın sınırını kaldır' }));
     await waitFor(() => expect(istekler.find((i) => i.yol === '/malzeme-alternatifleri/siniri/12/kaldir')?.govde).toEqual({ surum: 3 }));

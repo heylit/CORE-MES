@@ -160,6 +160,30 @@ describe('Alternatif formu ekranı (4629 D2)', () => {
     expect(within(p).queryByText('Bütün şartlar Aynı')).toBeNull();
   });
 
+  test('4629 D4: başka malzeme seçilince tek istekte ortak kart olarak bağlanacak malzemelerle kaydedilir; müşteri onayı şartı engeller', async () => {
+    const komsu = { ...ANA, kimlik: 'mornek7', no: 7, surum: 3, kayit: { ...ANA.kayit, com: { ...ANA.kayit.com, kod: 'ORN-HM-0007', ad: 'ORN çubuk Ø55' } } };
+    const kartlar = { ...ORNEK_KARTLAR, satirlar: [...ORNEK_KARTLAR.satirlar, komsu] };
+    const istekler = sunucuKur(YONETICI, { ...yollar(), 'GET /malzeme-katalogu-kartlari': () => json(200, kartlar),
+      'POST /malzeme-alternatifleri/ortak-kartlar/kaydet': () => json(200, { id: 3, bagli: [{ setId: 9, anaNo: 1, kod: null, ad: null, uyanSayisi: 1, tur: 'tam' }, { setId: 10, anaNo: 7, kod: null, ad: null, uyanSayisi: 0, tur: 'tam' }] }) });
+    yeniEkranAc(ADRES);
+    const p = await ekleAc();
+    fireEvent.click([...p.querySelectorAll('summary')].find((x) => x.textContent?.startsWith('Başka malzemelere de'))!);
+    fireEvent.click(within(within(p).getByRole('group', { name: 'Başka malzemeler' })).getByLabelText(/ORN-HM-0007/));
+    fireEvent.click([...p.querySelectorAll('summary')].find((x) => x.textContent?.startsWith('Koşullar'))!);
+    fireEvent.click(within(p).getByLabelText('Müşteri onayı gerekir'));
+    expect(within(p).getByText(/müşteri onayı şartı yok/)).toBeTruthy();
+    const dugme = within(p).getByRole('button', { name: '2 malzemeye kaydet' }) as HTMLButtonElement;
+    expect(dugme.disabled).toBe(true);
+    fireEvent.click(within(p).getByLabelText('Müşteri onayı gerekir'));
+    fireEvent.click(dugme);
+    await waitFor(() => expect(istekler.filter((i) => i.yol === '/malzeme-alternatifleri/ortak-kartlar/kaydet')).toHaveLength(1));
+    expect(kayitlar(istekler)).toHaveLength(0);
+    const g = istekler.find((i) => i.yol === '/malzeme-alternatifleri/ortak-kartlar/kaydet')!.govde as Record<string, unknown>;
+    expect(g['hedefler']).toEqual([{ no: 1, surum: 4 }, { no: 7, surum: 3 }]);
+    expect(g['id']).toBeUndefined();
+    expect(g['nitelikler']).toEqual([s('kalite', { degerler: ['C45', '42CrMo4'] }), s('d', { kip: 'birebir' })]);
+  });
+
   test('uyan kart yoksa uyarı görünür ama kayıt olur', async () => {
     const istekler = sunucuKur(YONETICI, yollar({}, 0));
     yeniEkranAc(ADRES);

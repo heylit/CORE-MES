@@ -11,6 +11,7 @@ import type { MalzemeYetkisi } from '../yetki.ts';
 import { STOK_METNI, StokMiktari, StokOkumaBilgisi, stokVarMi, useStokMiktarlari, type StokMiktarlari } from '../stok-miktari.tsx';
 import { kaynakMetni } from './index.tsx';
 import { AlternatifFormu } from './AlternatifFormu.tsx';
+import { NITELIK_ADI } from './AlternatifListesi.tsx';
 import { KopyaPenceresi } from './KopyaPenceresi.tsx';
 import { KullanimIzi, useIzGorur } from './KullanimIzi.tsx';
 import { kosulDurumu, kosulOzeti } from '../sihirbaz/kosullar.tsx';
@@ -26,7 +27,6 @@ import { useEsdegerIslemi, useKartAlternatifleri, useKartZarfi, useSeciliIslemi,
 const TUR_ACIK: Record<MuadilTuru, string> = { tam: 'tam muadil', ust: 'üst muadil', sartli: 'şartlı muadil' };
 const TUR_TONU: Record<MuadilTuru, RozetTonu> = { tam: 'tamam', ust: 'bilgi', sartli: 'uyari' };
 const TURLER = (['tam', 'ust', 'sartli'] as const).map((t) => ({ deger: t, baslik: TUR_ADI[t] }));
-const NITELIK_ADI: Record<string, string> = { kalite: 'Kalite', durum: 'Durum', yuzey: 'Yüzey', l: 'Boy l (mm)' };
 const sayi = (v: number) => v.toLocaleString('tr-TR', { maximumFractionDigits: 3 });
 
 type Satir =
@@ -43,7 +43,8 @@ function satirlar(z: AlternatifZarfi): Satir[] {
   s.push({ tur: 'liste', nitelik: 'yuzey', istenen: z.yuzey.istenen, secenekler: z.yuzey.secenekler, acik: z.yuzey.sinir, kaynak: kaynakMetni(z.yuzey.kaynak) });
   return s;
 }
-const nitelikAdi = (n: string) => NITELIK_ADI[n] ?? `${n} (mm)`;
+// Formla aynı dil: Çap, Boy; birim değerin yanında.
+const nitelikAdi = (n: string) => NITELIK_ADI[n] ?? n;
 
 export function KartAlternatifleri({ kart, kartlar, yetki, ac }: {
   kart: KatalogKarti; kartlar: readonly KatalogKarti[]; yetki: MalzemeYetkisi; ac: (kimlik: string) => void;
@@ -77,7 +78,7 @@ export function KartAlternatifleri({ kart, kartlar, yetki, ac }: {
                         {s.secenekler.length === 0 && <span className="tc-alt-soluk">yalnız aynısı</span>}
                       </>
                     ) : (
-                      <span className="mono">{s.enAz === null && s.enCok === null ? `${s.istenen === null ? '—' : sayi(s.istenen)}` : `${s.enAz === null ? '…' : sayi(s.enAz)} – ${s.enCok === null ? '…' : sayi(s.enCok)}`}</span>
+                      <span className="mono">{s.enAz === null && s.enCok === null ? (s.istenen === null ? '—' : `${sayi(s.istenen)} mm`) : `${s.enAz === null ? '…' : sayi(s.enAz)} – ${s.enCok === null ? '…' : sayi(s.enCok)} mm`}</span>
                     )}
                   </span>
                   <span className="tc-alt-kaynak">{s.kaynak}</span>

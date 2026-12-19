@@ -9,7 +9,7 @@ import { useKartlar } from '../veri.ts';
 import { KabulOzeti, NITELIK_ADI } from './AlternatifListesi.tsx';
 import { BOS_KOSUL, KosullarBolumu, kosulDurumu, kosulEksigi, kosulOzeti, kosulYazimi, type KosulDurumu } from '../sihirbaz/kosullar.tsx';
 import { TUR_ADI, YER_ADI, YERLER, anaListeMetni, anaOzetKarti } from './tablo.ts';
-import { useAlternatifTanimlari, useKartAlternatifleri, useSetKaydet, useSetOnizleme } from './veri.ts';
+import { useAlternatifTanimlari, useKartAlternatifleri, useOrtakKartKaydet, useSetKaydet, useSetOnizleme } from './veri.ts';
 
 // 4629: tek ekranda alternatif. Kalite ve durum çiple işaretlenir, her ölçü Aynı, Aralık ya da Fark etmez olur; uyan kartlar yazarken
 // sayılır. Kayıt malzemenin alternatif kartıdır (setler/kaydet). Diğer şartlar ve koşullar açılır bölümdedir; formun göstermediği şart aynen korunur.
@@ -215,6 +215,12 @@ function Tanim({ ana, hammaddeler, muadiller, set, onaylar, genisEsik, kapat, ye
   const [yerler, yerlerYaz] = useState<KullanimYeri[]>(set ? [...set.kullanimYerleri] : [...YERLER]);
   const [ad, adYaz] = useState(set?.ad ?? '');
   const [genis, genisYaz] = useState(set?.genisOnay ?? false);
+  // 4629 D4: yeni alternatif aynı tanımla başka malzemelere de; o zaman tek işlemde ortak kart olarak yazılır.
+  const ortakKaydet = useOrtakKartKaydet();
+  const [ekler, eklerYaz] = useState<number[]>([]);
+  const [ekAra, ekAraYaz] = useState('');
+  const [genisSor, genisSorYaz] = useState(false);
+  const ortak = set === null && ekler.length > 0;
   const [cakisma, cakismaYaz] = useState(false);
   const [kosul, kosulYaz] = useState<KosulDurumu>(() => (set ? kosulDurumu(set.kosul) : BOS_KOSUL));
   const ayniSinif = hammaddeler.filter((k) => k.kayit.fam === ana.kayit.fam && k.kayit.cls === ana.kayit.cls);
@@ -223,6 +229,8 @@ function Tanim({ ana, hammaddeler, muadiller, set, onaylar, genisEsik, kapat, ye
   const durumlar = tekil([anaDurum, ...dMuadil, ...ayniSinif.map(durumu), ...deger.durum]);
   const olculer = anaOlculeri(ana);
   const digerler = anaDigerleri(ana);
+  // Sayı yalnız sınır koyan şartı (Aynı ya da korunan değer) sayar; hepsi Fark etmez ise sayı gösterilmez.
+  const digerSayisi = digerler.filter(([a]) => deger.diger[a]).length + deger.korunan.length;
   const nitelikler = formNitelikleri(ana, deger);
   const eksik = formEksigi(ana, deger, yerler, kosul);
   const olcuHatali = eksik?.olcu !== undefined;
@@ -234,22 +242,38 @@ function Tanim({ ana, hammaddeler, muadiller, set, onaylar, genisEsik, kapat, ye
     const x = deger.olcu[a];
     return x?.kip === 'aralik' ? [`${NITELIK_ADI[a] ?? a} ${x.alt || '…'}–${x.ust || '…'}`] : [];
   })].filter((x) => x !== '').join(' · ') || `${kodu(ana)} alternatifi`;
-  const engel = eksik?.ileti ?? (genisMi && !genis ? `${String(o.uyanSayisi)} kart uyuyor; geniş olduğunu onaylayın.` : null);
+  const engel = eksik?.ileti ?? (genisMi && !genis ? `${String(o.uyanSayisi)} kart uyuyor; geniş olduğunu onaylayın.` : null)
+    ?? (ortak && kosul.onayGerekir ? 'Birden çok malzemeli alternatifte müşteri onayı şartı yok; Koşullar\'dan kaldırın.' : null);
+  const hataGoster = (e: unknown) => {
+    if (e instanceof ApiHatasi && e.durum === 409) { cakismaYaz(true); return; }
+    if (e instanceof ApiHatasi && e.govde.alan === 'genisOnay') { genisYaz(false); genisSorYaz(true); }
+    bildir('hata', hataIletisi(e, 'Alternatif kaydedilemedi'));
+  };
   const yaz = () => {
     cakismaYaz(false);
+    if (ortak) {
+      const hedefler = [ana, ...hammaddeler.filter((k) => ekler.includes(k.no))].map((k) => ({ no: k.no, surum: k.surum }));
+      ortakKaydet.mutate({
+        ad: (ad.trim() || adOnerisi).slice(0, 80), tur, kullanimYerleri: yerler, notu: null, nitelikler, genisOnay: genis, kosul: kosulYazimi(kosul), hedefler,
+      }, {
+        onSuccess: (c) => { bildir('tamam', `Alternatif ${String(c.bagli.length)} malzemeye kaydedildi`); kapat(); },
+        onError: hataGoster,
+      });
+      return;
+    }
     kaydet.mutate({
       ...(set ? { id: set.id, surum: set.surum } : {}),
       anaNo: ana.no, ad: (ad.trim() || adOnerisi).slice(0, 80), tur, kullanimYerleri: yerler, notu: set?.notu ?? null, nitelikler, genisOnay: genis,
       kosul: kosulYazimi(kosul),
     }, {
       onSuccess: (c) => { bildir('tamam', `Alternatif kaydedildi · ${c.uyanSayisi > 0 ? `${String(c.uyanSayisi)} kart uyuyor` : 'şimdilik uyan kart yok'}`); kapat(); },
-      onError: (e) => {
-        if (e instanceof ApiHatasi && e.durum === 409) { cakismaYaz(true); return; }
-        if (e instanceof ApiHatasi && e.govde.alan === 'genisOnay') genisYaz(false);
-        bildir('hata', hataIletisi(e, 'Alternatif kaydedilemedi'));
-      },
+      onError: hataGoster,
     });
   };
+  // Aynı aile ve formdaki öteki hammaddeler (ortak kartın bağlanabildiği kartlar); seçilenler her zaman listede kalır.
+  const adaylar = hammaddeler.filter((k) => k.no !== ana.no && k.kayit.fam === ana.kayit.fam && k.kayit.form === ana.kayit.form);
+  const ekSuz = ekAra.trim().toLocaleLowerCase('tr');
+  const gorunenAdaylar = adaylar.filter((k) => ekler.includes(k.no) || ekSuz === '' || `${kodu(k)} ${k.kayit.com.ad}`.toLocaleLowerCase('tr').includes(ekSuz)).slice(0, 40);
   const sayac = o === undefined ? null : o.uyanSayisi > 0 ? `${String(o.uyanSayisi)} kart uyuyor` : 'Uyan kart yok';
   return (
     <>
@@ -299,6 +323,18 @@ function Tanim({ ana, hammaddeler, muadiller, set, onaylar, genisEsik, kapat, ye
               Yalnız ana kartla aynı değerdeki kartlar uyar. Gevşetmek istediğiniz yerde başka kalite ya da durum işaretleyin, ölçüyü Aralık yapın.
             </Bant>
           )}
+          {set === null && adaylar.length > 0 && (
+            <AcilirBolum baslik="Başka malzemelere de" sayi={ekler.length || undefined} simge="layers">
+              <p className="tc-alt-not">Aynı tanım seçilen malzemelerin her birine yazılır; Aynı seçilen alan her malzemenin kendi değerini izler, Aralık hepsinde aynıdır. Sonra Genel kurallar &gt; Ortak kartlar'dan birlikte değişir.</p>
+              <Girdi etiket="Malzeme ara" type="search" value={ekAra} onChange={(e) => ekAraYaz(e.target.value)} />
+              <div role="group" aria-label="Başka malzemeler" className="tc-altf-ekler">
+                {gorunenAdaylar.map((k) => (
+                  <IsaretKutusu key={k.no} etiket={`${kodu(k)} · ${k.kayit.com.ad}`} checked={ekler.includes(k.no)}
+                    onChange={(e) => eklerYaz(e.target.checked ? [...ekler, k.no] : ekler.filter((x) => x !== k.no))} />
+                ))}
+              </div>
+            </AcilirBolum>
+          )}
           <AcilirBolum baslik="Tür, ad ve nerede kullanılır" simge="gear">
             <div className="tc-altf-ek">
               <Secim etiket="Tür" value={tur} onChange={(e) => turYaz(e.target.value as MuadilTuru)}
@@ -313,7 +349,7 @@ function Tanim({ ana, hammaddeler, muadiller, set, onaylar, genisEsik, kapat, ye
             </div>
           </AcilirBolum>
           {(digerler.length > 0 || deger.korunan.length > 0) && (
-            <AcilirBolum baslik="Diğer şartlar" sayi={digerler.filter(([a]) => deger.diger[a]).length + deger.korunan.length} simge="list">
+            <AcilirBolum baslik="Diğer şartlar" sayi={digerSayisi > 0 ? digerSayisi : undefined} simge="list">
               {digerler.map(([a, v]) => (
                 <div key={a} className="tc-altf-satir">
                   <span className="tc-altf-ad">{NITELIK_ADI[a] ?? a} <span className="tc-alt-soluk">Ana kart: {v}</span></span>
@@ -335,7 +371,7 @@ function Tanim({ ana, hammaddeler, muadiller, set, onaylar, genisEsik, kapat, ye
             </AcilirBolum>
           )}
           <AcilirBolum baslik="Koşullar" sayi={kosulOzeti(kosul).length || undefined} simge="lock">
-            <KosullarBolumu kartlar={kartlar} deger={kosul} degistir={kosulYaz} set={onaylar} bildir={(m, ton) => bildir(ton ?? 'bilgi', m)} />
+            <KosullarBolumu kartlar={kartlar} deger={kosul} degistir={kosulYaz} set={onaylar} bildir={(m, ton) => bildir(ton ?? 'bilgi', m)} basliksiz />
           </AcilirBolum>
         </section>
         <section className="tc-altf-bolum" aria-label="Uyan kartlar" aria-live="polite">
@@ -358,7 +394,7 @@ function Tanim({ ana, hammaddeler, muadiller, set, onaylar, genisEsik, kapat, ye
                     </ul>
                   </AcilirBolum>
                 )}
-                {genisMi && <IsaretKutusu etiket="Bu kadar geniş olduğunu biliyorum" checked={genis} onChange={(e) => genisYaz(e.target.checked)} />}
+                {(genisMi || genisSor) && <IsaretKutusu etiket="Bu kadar geniş olduğunu biliyorum" checked={genis} onChange={(e) => genisYaz(e.target.checked)} />}
               </>
             )}
         </section>
@@ -373,7 +409,9 @@ function Tanim({ ana, hammaddeler, muadiller, set, onaylar, genisEsik, kapat, ye
         {engel !== null ? <span className="tc-alt-soluk tc-altf-engel" role="status">{engel}</span>
           : sayac !== null && <span className="tc-altf-sayac" role="status">{sayac}</span>}
         <Dugme onClick={kapat}>Vazgeç</Dugme>
-        <Dugme tur="birincil" simge="check" disabled={engel !== null || kaydet.isPending} onClick={yaz}>Kaydet</Dugme>
+        <Dugme tur="birincil" simge="check" disabled={engel !== null || kaydet.isPending || ortakKaydet.isPending} onClick={yaz}>
+          {ortak ? `${String(ekler.length + 1)} malzemeye kaydet` : 'Kaydet'}
+        </Dugme>
       </div>
     </>
   );

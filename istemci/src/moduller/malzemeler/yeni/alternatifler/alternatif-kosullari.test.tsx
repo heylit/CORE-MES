@@ -137,4 +137,27 @@ describe('Alternatif koşulları: tek ekran form (4280 D3, 4629 D3)', () => {
     expect(kaydetDugmesi().disabled).toBe(false);
     expect(istekler.some((i) => i.yol === '/malzeme-alternatifleri/setler/7/onay-ekle')).toBe(false);
   });
+  test('formda girilen onay kayıttan sonra listede görünür; formun diğer alanları sabit kalır (4629 D4)', async () => {
+    let setler: AlternatifSeti[] = [SET];
+    const onay = SET.onaylar[0]!;
+    const istekler = sunucuKur(YONETICI, {
+      ...yollar(),
+      'GET /malzeme-alternatifleri/kart/1': () => json(200, { siniri: [], esdegerler: [], setler, secili: [], genisEsik: 50, hesap: '2026-12-08T07:00:00Z' } satisfies KartAlternatifleriCevabi),
+      'POST /malzeme-alternatifleri/setler/7/onay-ekle': () => {
+        setler = [{ ...SET, ad: 'ORN sunucuda değişti', onaylar: [...SET.onaylar, { ...onay, id: 6, onayNo: 'ORN-ONAY-0013', ozetDegisti: false }] }];
+        return json(200, { id: 6 });
+      },
+    });
+    ac(7);
+    await kosullar();
+    fireEvent.click(screen.getByRole('button', { name: 'Onay ekle' }));
+    const form = screen.getByRole('group', { name: 'Yeni müşteri onayı' });
+    fireEvent.change(within(form).getByLabelText('Onay no'), { target: { value: 'ORN-ONAY-0013' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Onayı kaydet' }));
+    const liste = screen.getByRole('list', { name: 'Müşteri onayları' });
+    expect(await within(liste).findByText('ORN-ONAY-0013')).toBeTruthy();
+    expect(istekler.filter((i) => i.yol === '/malzeme-alternatifleri/kart/1').length).toBeGreaterThan(1);
+    expect(screen.getByDisplayValue('ORN Koşullu')).toBeTruthy();
+    expect(screen.queryByDisplayValue('ORN sunucuda değişti')).toBeNull();
+  });
 });
