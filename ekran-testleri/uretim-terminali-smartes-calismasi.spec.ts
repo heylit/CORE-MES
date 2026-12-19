@@ -51,4 +51,18 @@ test.describe('Üretim Terminali SmartES çalışması (4623 B3)', () => {
     // Darda şerit iki satıra kayar: metin yatayda kesilmez.
     if (darMi(bilgi.project.name)) expect(await s.locator('span').first().evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
   });
+
+  test('4623 B4b: makinede CORE\'da emri olmayan SmartES işi ayrı satırda; çalışma satırı da kalır, tezgâh eşli değilken de görünür', async ({ page, ac }, bilgi) => {
+    await kur(page, { smartesCalisma: calisma({ basladi: false, kisiBekliyor: true, kullanici: 'ORN-OP9' }) });
+    await page.route('**/api/tezgah-baglantisi/makine-seridi/**', (r) => r.fulfill({ json: {
+      esli: false, cihazAdi: null, durum: null, program: null, alarm: null, tezgah: null, terminal: null, fark: null, durumSn: null, okunduSn: null, eski: false,
+      sonCevrimSn: null, isEmriId: null, yazilabilir: false, dusulebilir: false, durus: null,
+      smartesEmirsiz: { isEmriNo: 'ORN-IE-91', baslangic: '2026-12-19T07:50:00.000Z' },
+    } }));
+    await ac('/uretim-terminali');
+    const dar = darMi(bilgi.project.name);
+    const kap = dar ? page.locator('.tc-ay1-uretim .tc-ay1-uyari-seridi:not([data-bos])') : page.locator('.tc-ay1-bp-bildirimler');
+    await expect(kap).toContainText('SmartES’te ORN-IE-91 çalışıyor · CORE’da emri yok · 10:50', { timeout: 15_000 });
+    if (!dar) await expect(kap).toContainText('Kişi eşlemesi bekliyor');
+  });
 });
