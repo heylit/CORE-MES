@@ -311,6 +311,48 @@ export async function suresiGecenEkranHatalariniSil(db: Db, simdi: Date, gun: nu
   return s.length;
 }
 
+// ---- Ekran açılışı (4625) ----
+export interface EkranAcilisYazisi { rota: string; sureMs: number; sonuc: string; onbellek: boolean }
+
+export async function ekranAcilislariYaz(db: Db, olculer: readonly EkranAcilisYazisi[]): Promise<number> {
+  if (olculer.length === 0) return 0;
+  const s = await db.sorgu<{ id: string }>(
+    `INSERT INTO saglik_ekran_acilis (rota, sure_ms, sonuc, onbellek)
+     SELECT * FROM unnest($1::text[], $2::int[], $3::text[], $4::boolean[]) RETURNING id::text AS id`,
+    [olculer.map((o) => o.rota), olculer.map((o) => o.sureMs), olculer.map((o) => o.sonuc), olculer.map((o) => o.onbellek)],
+  );
+  return s.length;
+}
+
+export interface EkranAcilisOzetiHam { rota: string; tamam: number; onbellek: number; terk: number; hata: number; zamanAsimi: number; ortancaMs: number | null; p75Ms: number | null }
+
+// Ortanca ve P75 yalnız ağdan veri bekleyen "tamam" açılışlardan: önbellekten anlık açılış ortancayı aşağı çekmesin (4625 Risk).
+export function ekranAcilisOzetiOku(db: Db, baslangic: Date, enCok: number): Promise<EkranAcilisOzetiHam[]> {
+  return db.sorgu<EkranAcilisOzetiHam>(
+    `SELECT rota,
+            count(*) FILTER (WHERE sonuc = 'tamam')::int AS tamam,
+            count(*) FILTER (WHERE sonuc = 'tamam' AND onbellek)::int AS onbellek,
+            count(*) FILTER (WHERE sonuc = 'terk')::int AS terk,
+            count(*) FILTER (WHERE sonuc = 'hata')::int AS hata,
+            count(*) FILTER (WHERE sonuc = 'zaman-asimi')::int AS "zamanAsimi",
+            percentile_cont(0.5) WITHIN GROUP (ORDER BY sure_ms) FILTER (WHERE sonuc = 'tamam' AND NOT onbellek) AS "ortancaMs",
+            percentile_cont(0.75) WITHIN GROUP (ORDER BY sure_ms) FILTER (WHERE sonuc = 'tamam' AND NOT onbellek) AS "p75Ms"
+       FROM saglik_ekran_acilis
+      WHERE an >= $1
+      GROUP BY rota
+      ORDER BY count(*) DESC, rota
+      LIMIT $2`,
+    [baslangic, enCok],
+  );
+}
+
+export async function suresiGecenEkranAcilislariniSil(db: Db, simdi: Date, gun: number): Promise<number> {
+  const s = await db.sorgu<{ id: string }>(
+    'DELETE FROM saglik_ekran_acilis WHERE an < $1::timestamptz - make_interval(days => $2::int) RETURNING id::text AS id', [simdi, gun],
+  );
+  return s.length;
+}
+
 // ---- Veritabanı (3668 C) ----
 export type VtEklentiDurumu = 'var' | 'yok' | 'yetkisiz';
 export interface VtSorguHam { sorgu: string; cagri: number; toplamMs: number; ortMs: number; satir: number }
