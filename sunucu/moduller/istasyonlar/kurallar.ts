@@ -20,6 +20,37 @@ export const arizayaGectiMi = (onceki: string | null, yeni: string): boolean => 
 
 export const KULLANIMDA_ILETISI = 'Kullanımdaki kayıt silinemez; pasife alın.';
 
+// Silmeyi engelleyen yabancı anahtarın tablosu kullanıcının tanıdığı adla söylenir; ham tablo adı cevaba girmez.
+// Veritabanı yalnız ilk engelleyen tabloyu bildirir, bu yüzden ileti "başka yerde de olabilir" der.
+// Listede olmayan tablo (yeni göç) eski genel iletiye düşer.
+const KULLANIM_YERI_ADLARI: Readonly<Record<string, string>> = {
+  istasyon: 'İstasyonlar', makine: 'Makineler', istasyon_kisi: 'İstasyon kişi atamaları', makine_kisi: 'Makine kişi atamaları',
+  kisi_is_merkezi: 'Kişi iş merkezi kısıtları', ekip: 'Ekipler', istasyonlar_operasyon_tipi: 'Operasyon tipleri (varsayılan istasyon)',
+  uretim_emri: 'Üretim emirleri', uretim_kaydi: 'Üretim kayıtları', uretim_sayimi: 'Üretim sayımları', uretim_olayi: 'Üretim olayları',
+  uretim_emirleri_is_emri: 'İş emirleri', uretim_emirleri_is_emri_adayi: 'İş emri adayları', uretim_emirleri_arsiv: 'Arşivlenmiş üretim emirleri',
+  uretim_emirleri_katilim: 'Üretime katılım kayıtları', uretim_emirleri_makine_kullanimi: 'Makine kullanım kayıtları',
+  uretim_emirleri_sira_disi_baslatma: 'Sıra dışı başlatmalar', uretim_emirleri_uretim_yeri_degisimi: 'Üretim yeri değişiklikleri',
+  uretim_emirleri_hatali_kaydi: 'Hatalı üretim kayıtları', uretim_emirleri_elle_hareket: 'Elle üretim hareketleri',
+  rota_adimi: 'Rota adımları', rota_aday_kaynagi: 'Rota aday kaynakları', rota_gerceklesen_sure: 'Gerçekleşen rota süreleri',
+  proses_on_rota_operasyonu: 'Ön rota operasyonları', proses_on_rota_makinesi: 'Ön rota makineleri', proses_nc_programi: 'NC programları',
+  plan_yerlesimi: 'Plan yerleşimi', plan_yerlesim_parcasi: 'Plan yerleşimi', plan_senaryo_yerlesimi: 'Plan senaryoları',
+  plan_senaryo_yerlesim_parcasi: 'Plan senaryoları', plan_senaryo_ek_mesai: 'Plan senaryosu ek mesaileri',
+  stok_konum: 'Stok konumları', stok_malzeme_istegi: 'Malzeme istekleri',
+  vardiya_planli_durus: 'Planlı duruşlar', vardiya_fazla_mesai: 'Fazla mesailer', vardiya_matrisi: 'Vardiya matrisi',
+  atolye_istasyon_yeri: 'Fabrika haritası', atolye_makine_yeri: 'Fabrika haritası', atolye_is_merkezi_yeri: 'Fabrika haritası',
+  atolye_istasyon_alani: 'Fabrika haritası alanları',
+  finans_istasyon_maliyet: 'İstasyon maliyetleri', finans_sabit_kiymet: 'Sabit kıymetler',
+  arkon_kuyruk_sirasi: 'Terminal iş sırası', arkon_cihaz_bagi: 'Terminal cihaz bağları',
+  cnc_kurulum_tezgah: 'CNC kurulum kayıtları', cnc_kurulum_model: 'CNC kurulum kayıtları', malzemeler_demirbas_teknik: 'Demirbaş teknik bilgileri',
+  tezgah_makine_esleme: 'Tezgah eşlemeleri', tezgah_sayim_imleci: 'Tezgah sayım kayıtları', tezgah_sayim_yazimi: 'Tezgah sayım kayıtları',
+  tezgah_oee_gecisi: 'Tezgah OEE kayıtları', ik_personel: 'Personel kartları', ik_pozisyon: 'Pozisyonlar',
+};
+
+export function kullanimdaIletisi(engelleyenTablo: string | null): string {
+  const yer = engelleyenTablo === null ? undefined : KULLANIM_YERI_ADLARI[engelleyenTablo];
+  return yer === undefined ? KULLANIMDA_ILETISI : `${KULLANIMDA_ILETISI} Kullanıldığı yer: ${yer} (başka yerlerde de olabilir).`;
+}
+
 // Aktif kayıt yalnız aktif üste bağlanır (istasyon iş merkezine, makine istasyona); toplu uçlar ve tek kayıt uçları aynı kuralı uygular.
 // Üst yalnız kayıt yeni açılırken, başka üste geçerken ya da aktife dönerken denetlenir: pasif üstün altında önceden kalmış kayıt
 // düzenlenebilir ve pasife alınabilir.

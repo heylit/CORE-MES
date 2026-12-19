@@ -16,7 +16,7 @@ import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
 import { kisiAdlari, kisiBayrakliMi, kisileriListele, kisiVarMi } from '../kisiler/disari.ts';
 import type { AtamaTuru } from './kurallar.ts';
 import {
-  AKTIF_ISTASYONU_VAR, KULLANIMDA_ILETISI, PASIF_IS_MERKEZI, PASIF_ISTASYON, YUZDE_TAVANI_SENT, pasifeAliniyorMu, ustDenetlenirMi, arizayaGectiMi, atamaReddi, ekipCakismasi, gecerliAtamalar, gecmisTarihliMi, gunBicimi, kalanYuk, eksikKayitIslemi, kendiKisitiniYazabilirMi, kisiteEklenemeyenler, kisitiOkuyabilirMi,
+  AKTIF_ISTASYONU_VAR, kullanimdaIletisi, PASIF_IS_MERKEZI, PASIF_ISTASYON, YUZDE_TAVANI_SENT, pasifeAliniyorMu, ustDenetlenirMi, arizayaGectiMi, atamaReddi, ekipCakismasi, gecerliAtamalar, gecmisTarihliMi, gunBicimi, kalanYuk, eksikKayitIslemi, kendiKisitiniYazabilirMi, kisiteEklenemeyenler, kisitiOkuyabilirMi,
   atamaYetkinlikReddi, ayarListesi, ayarYetkinligiReddi, gelenAlanlar, topluSirasi, sablonPlani, istasyonuKalkanMakineler, kisiBasinaDegisiklik, makineYetkinligiReddi, secimGruplari, sentBicimi, tekrarsiz, yetkinlikDegisiklikleri, yetkinlikFarki, yetkinlikGecerliMi, yetkinlikUygula, yuzdeSente,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
@@ -43,7 +43,8 @@ async function silmeKorumali(is: () => Promise<boolean>, bulunamadiIletisi: stri
   try {
     silindi = await is();
   } catch (hata) {
-    if (kisitIhlali(hata)?.hata.kod === 'BAGIMLI_KAYIT') throw bagimliKayit(KULLANIMDA_ILETISI);
+    const ihlal = kisitIhlali(hata);
+    if (ihlal?.hata.kod === 'BAGIMLI_KAYIT') throw bagimliKayit(kullanimdaIletisi(ihlal.iz.tablo));
     throw hata;
   }
   if (!silindi) throw bulunamadi(bulunamadiIletisi);
