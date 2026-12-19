@@ -723,6 +723,9 @@ export const eksikEmirlerCevabi = z.object({
     adet: z.number().nullable(),
     termin: z.string().nullable(),
     eksikler: z.array(z.string()),
+    // 4619: CORE'a alınmış grubun açık emri (geçmiş sayım okunamadı ya da SmartES ile CORE arasında fark kaldı); alınmamış grupta null.
+    // Bu grupta CORE'a al, kart ve yok say yoktur; fark emirde elle geçmiş girişle kapatılır.
+    alinanEmir: z.object({ id: z.number().int() }).nullable().default(null),
     // 4583: SmartES'ten okunan bilgiler (satırlardan: tekil, en erken/en geç, en çok); okunmadıysa boş liste ya da null.
     istasyonlar: z.array(z.string()),
     makineler: z.array(z.string()),

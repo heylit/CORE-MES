@@ -13,7 +13,7 @@ const ACAN: Kullanici = { id: 1, ad: 'Deneme Planlamaci', islemler: ['sayfa.uret
 const OKUYUCU: Kullanici = { id: 2, ad: 'Deneme Okuyucu', islemler: ['sayfa.uretim-emirleri'] };
 type Grup = EksikEmirlerCevabi['gruplar'][number];
 const BILGISIZ = {
-  yokSayildi: null, takipNo: null, istasyonlar: [], makineler: [], uretilen: null, ilerleme: null, tahminiBitis: null, isEmriTarihi: null, ilkGorulme: null, sonGuncelleme: null, smartesProje: null, coreProje: null, projeBilgisi: null, acikEmirler: [],
+  yokSayildi: null, alinanEmir: null, takipNo: null, istasyonlar: [], makineler: [], uretilen: null, ilerleme: null, tahminiBitis: null, isEmriTarihi: null, ilkGorulme: null, sonGuncelleme: null, smartesProje: null, coreProje: null, projeBilgisi: null, acikEmirler: [],
 } satisfies Partial<Grup>;
 const satir = (smartesId: number, operasyon: string, opNo: number | null, eksikler: string[]): Grup['satirlar'][number] => ({
   smartesId, no: `ORN-IE-${String(smartesId)}`, operasyon, istasyon: 'ORN-IST', makine: 'ORN-M01', adet: 10, uretilen: 0, bitti: false, opNo, eksikler,
@@ -243,6 +243,30 @@ describe("SmartES'te eksik (4556)", () => {
     fireEvent.change(within(ikinci).getByRole('textbox', { name: /Yok sayma gerekçesi/ }), { target: { value: ' ORN genel stok ' } });
     fireEvent.click(dugme);
     await waitFor(() => { expect(istekler.find((i) => i.yol === '/smartes/eksik-emirler/ORN-IE-1/yok-say')?.govde).toEqual({ gerekce: 'ORN genel stok' }); });
+  });
+
+  // 4619 (karar a): alınmış emirde kalan sayım farkı eksik olarak görünür; alma, kart ve yok say yoktur, emre gidilir.
+  it('4619: alınmış emirde sayım farkı satırda; CORE’a al ve Yok say yok, Emri aç emre götürür', async () => {
+    const fark = 'Sayım farkı: 6 adet (SmartES 6, CORE 0)';
+    const ALINAN: Grup = { ...SIRADA, grup: 'ORN-IE-7', alinanEmir: { id: 42 }, eksikler: [`gecmis-sayim: ${fark}`], satirlar: [satir(7, 'ORN-TRN10', 10, [`gecmis-sayim: ${fark}`])] };
+    ciz(ACAN, undefined, [KARTSIZ, ALINAN]);
+    await screen.findByText('ORN-IE-7');
+    const s = satiri('ORN-IE-7');
+    expect(within(s).getByText(fark)).toBeTruthy();
+    expect(within(s).queryByRole('button', { name: 'CORE’a al' })).toBeNull();
+    // Ne yapılmalı ve İşlem (kartta da görünen) sütunlarında emre bağlantı.
+    expect(within(s).getAllByRole('link', { name: 'Emri aç' }).map((l) => l.getAttribute('href'))).toEqual(['/uretim-emirleri/42', '/uretim-emirleri/42']);
+    expect(within(satiri('ORN-IE-1')).getByRole('button', { name: 'CORE’a al' })).toBeTruthy();
+    fireEvent.click(s);
+    const pencere = await screen.findByRole('dialog', { name: /ORN-IE-7/ });
+    expect(within(pencere).getByText(/fark kendiliğinden yazılmaz; emirde elle geçmiş girişle kapatın/)).toBeTruthy();
+    expect(within(pencere).getByRole('link', { name: 'Emri aç' }).getAttribute('href')).toBe('/uretim-emirleri/42');
+    expect(within(pencere).queryByRole('button', { name: /CORE’a al/ })).toBeNull();
+    expect(within(pencere).queryByRole('button', { name: 'Yok say' })).toBeNull();
+    expect(within(pencere).queryByRole('combobox', { name: 'Emrin projesi' })).toBeNull();
+    // Kartlı ama rotasız görünen alınmış grupta da kart seçimi ve rota bağlantısı yok (emir zaten açık).
+    expect(within(pencere).queryByRole('link', { name: 'Rotayı aç' })).toBeNull();
+    expect(within(pencere).queryByText('Yalnız bu alım için kart')).toBeNull();
   });
 
   it('stok kodu ve stok adı ayrı sütunda, takip no ayrı bilgi sütununda', async () => {

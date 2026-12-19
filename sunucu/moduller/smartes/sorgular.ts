@@ -1702,6 +1702,19 @@ export async function gecmisSayimHatasi(db: Db, no: string, ileti: string): Prom
   await db.sorgu(
     `UPDATE smartes_is_emri SET gecmis_sayim_hata = $2 WHERE smartes_no = $1 AND durum = 'alindi' AND gecmis_sayim_bitti IS NULL`, [no, ileti]);
 }
+// 4619: geçmiş okuması hata almış ya da bitmiş alınmış satırlar ("SmartES'te eksik" sekmesinde fark ve hata için); alım satırı biçiminde.
+export async function gecmisSayimEksikSatirlari(db: Db, sinir: number): Promise<(AlimSatiri & { grup: string; adimId: number })[]> {
+  const r = await db.sorgu<Omit<AlimSatiri, 'smartesId' | 'adet'> & { smartesId: string; adet: string | null; grup: string; adimId: number }>(
+    `SELECT e.smartes_id::text AS "smartesId", e.smartes_no AS no, e.takip_no AS "takipNo", e.stok, e.operasyon, e.adet::text AS adet, e.termin,
+            e.pasif, e.bitti, e.silindi, e.durum, e.ham, e.proje, ${alimGrubu('e.')} AS grup, e.adim_id AS "adimId"
+       FROM smartes_is_emri e
+      WHERE e.durum = 'alindi' AND e.adim_id IS NOT NULL AND e.taban_yazilan IS NOT NULL
+        AND (e.gecmis_sayim_bitti IS NOT NULL OR e.gecmis_sayim_hata IS NOT NULL)
+      ORDER BY grup, e.smartes_id LIMIT $1`,
+    [sinir],
+  );
+  return r.map((x) => ({ ...x, smartesId: Number(x.smartesId), adet: x.adet === null ? null : Number(x.adet) }));
+}
 // Emir ekranı için adım başına geçmiş okuma durumu ve aynadaki üretilen adet (fark CORE sayımıyla çağıranda hesaplanır).
 export interface GecmisSayimDurumu { adim: number; uretilen: number | null; imlec: Date | null; bitti: Date | null; hata: string | null; tabanli: boolean }
 export async function gecmisSayimDurumlari(db: Db, isEmriIdleri: readonly number[]): Promise<GecmisSayimDurumu[]> {
