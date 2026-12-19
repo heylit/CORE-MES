@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { SecimSatiri } from './kurallar.ts';
-import { KAYNAK_BOS, etkinUretimKaynagi, ikisiGecisiMi, isMerkeziIzinliMi, kaynakSecimiIhlali, istasyonElleKapanisIhlali, smartesUretirMi, istasyonuKalkanMakineler, kapasiteKaynagiCoz, kisiteEklenemeyenler, kullanimdaIletisi, makineYetkinligiReddi, secimGruplari, sentYuzdeMetni, tekrarsiz, yetkinlikDegisiklikleri, yetkinlikUygula } from './kurallar.ts';
+import { KAYNAK_BOS, etkinUretimKaynagi, ikisiGecisiMi, isMerkeziIzinliMi, kaynakSecimiIhlali, istasyonElleKapanisIhlali, smartesUretirMi, istasyonuKalkanMakineler, kapasiteKaynagiCoz, kisiteEklenemeyenler, makineYetkinligiReddi, secimGruplari, sentYuzdeMetni, tekrarsiz, yetkinlikDegisiklikleri, yetkinlikUygula } from './kurallar.ts';
 
 const satir = (id: number, kod: string, isMerkeziId: number, isMerkeziKod: string, aktif = true): SecimSatiri => ({
   id, kod, ad: `Ad ${kod}`, isMerkeziId, tip: 'talasli', aktif, isMerkeziKod, isMerkeziAd: `Merkez ${isMerkeziKod}`,
@@ -135,10 +135,3 @@ describe('3760: üretim kaynağı makinede çözülür', () => {
   });
 });
 
-describe('silme reddi iletisi (kural)', () => {
-  test('engelleyen tablo tanıdık adla söylenir; bilinmeyen ya da boş tablo genel iletiye düşer, ham ad cevaba girmez', () => {
-    assert.equal(kullanimdaIletisi('uretim_emri'), 'Kullanımdaki kayıt silinemez; pasife alın. Kullanıldığı yer: Üretim emirleri (başka yerlerde de olabilir).');
-    assert.equal(kullanimdaIletisi('yeni_tablo'), 'Kullanımdaki kayıt silinemez; pasife alın.');
-    assert.equal(kullanimdaIletisi(null), 'Kullanımdaki kayıt silinemez; pasife alın.');
-  });
-});

@@ -689,7 +689,7 @@ describe('istasyonlar (gerçek PostgreSQL)', () => {
     const ist = await istasyonKur(im.id, { aktif: false });
     const red = await yaz<{ mesaj: string }>(`/is-merkezleri/${im.id}/sil`);
     assert.equal(red.durum, 409);
-    assert.equal(red.govde.mesaj, 'Kullanımdaki kayıt silinemez; pasife alın. Kullanıldığı yer: İstasyonlar (başka yerlerde de olabilir).');
+    assert.equal(red.govde.mesaj, 'Kullanımdaki kayıt silinemez; pasife alın. Kullanıldığı yerler: İstasyonlar 1.');
     assert.equal((await yaz(`/istasyonlar/${ist.id}/sil`)).durum, 204);
     assert.equal((await yaz(`/is-merkezleri/${im.id}/sil`)).durum, 204);
     assert.equal((await yaz(`/is-merkezleri/${im.id}/sil`)).durum, 404);
@@ -701,7 +701,7 @@ describe('istasyonlar (gerçek PostgreSQL)', () => {
     const mk = await makineKur({ istasyonId: ist.id });
     const red = await yaz<{ mesaj: string }>(`/istasyonlar/${ist.id}/sil`);
     assert.equal(red.durum, 409);
-    assert.equal(red.govde.mesaj, 'Kullanımdaki kayıt silinemez; pasife alın. Kullanıldığı yer: Makineler (başka yerlerde de olabilir).');
+    assert.equal(red.govde.mesaj, 'Kullanımdaki kayıt silinemez; pasife alın. Kullanıldığı yerler: Makineler 1.');
     assert.equal((await makineGetir(vt(), mk.id))?.istasyonId, ist.id);
     const pasif = await surumluYaz<{ aktif: boolean }>(`/istasyonlar/${ist.id}/guncelle`, { kod: ist.kod, ad: 'Pasif', isMerkeziId: im.id, aktif: false });
     assert.equal(pasif.govde.aktif, false);
@@ -715,7 +715,7 @@ describe('istasyonlar (gerçek PostgreSQL)', () => {
     await yaz(`/kisi-is-merkezleri/${kisi}/belirle`, { isMerkeziIdleri: [im.id] });
     const red = await yaz<{ mesaj: string }>(`/is-merkezleri/${im.id}/sil`);
     assert.equal(red.durum, 409);
-    assert.match(red.govde.mesaj, /Kullanıldığı yer: Kişi iş merkezi kısıtları /);
+    assert.match(red.govde.mesaj, /Kullanıldığı yerler: Kişi iş merkezi kısıtları 1\./);
     await yaz(`/kisi-is-merkezleri/${kisi}/belirle`, { isMerkeziIdleri: [] });
     assert.equal((await yaz(`/is-merkezleri/${im.id}/sil`)).durum, 204);
   });
