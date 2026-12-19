@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ADRES, test, yazi130 } from './ortak.ts';
 import type { Hesap } from './ortak.ts';
+import { tasmaOlc } from './tasma.ts';
 import { CALISMA_KLASORU } from './yollar.ts';
 
 // Teslim resmi (4243): bakış için dal kurmadan beş ölçüde resim. Yazar teslimde çeker, Arayüz resimden bakar.
@@ -27,6 +28,9 @@ const OLCULER = [
 
 const dosyaAdi = (yol: string): string => yol.replace(/^\/+/, '').replace(/[^a-z0-9-]+/gi, '-').replace(/-+$/, '') || 'kok';
 
+// 360 ve 360 %130'da taşma ölçüsü resmin yanına "<ölçü>-<ad>.tasma.json" olarak yazılır; teslim-denetle okur (4621 madde 3).
+const DAR = new Set<string>(['360', '360-130']);
+
 test.use({ hesap });
 
 test.describe('teslim resmi', () => {
@@ -43,6 +47,7 @@ test.describe('teslim resmi', () => {
         await page.setViewportSize({ width: o.width, height: o.height });
         await ac(yol);
         await page.screenshot({ path: join(klasor, `${o.ad}-${dosyaAdi(yol)}.png`), fullPage: true });
+        if (DAR.has(o.ad)) writeFileSync(join(klasor, `${o.ad}-${dosyaAdi(yol)}.tasma.json`), JSON.stringify(await tasmaOlc(page)));
       }
       // %130 yazı ilk çizimden önce gelmeli (yazi130); aynı oturumla yeni sayfada açılır.
       const yazili = await page.context().newPage();
@@ -52,6 +57,7 @@ test.describe('teslim resmi', () => {
         await yazili.goto(ADRES + yol, { waitUntil: 'domcontentloaded' });
         await yazili.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => { /* uzun yoklama yapan ekran networkidle'a varmaz */ });
         await yazili.screenshot({ path: join(klasor, `${o.ad}-${dosyaAdi(yol)}.png`), fullPage: true });
+        if (DAR.has(o.ad)) writeFileSync(join(klasor, `${o.ad}-${dosyaAdi(yol)}.tasma.json`), JSON.stringify(await tasmaOlc(yazili)));
       }
       await yazili.close();
     });

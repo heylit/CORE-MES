@@ -8,8 +8,8 @@ import type { VtSonuc, VtYamasi } from './teslim-vt.ts';
 import { SONUC_DOSYASI, yakalanmamisOzetleri } from './teslim-vt.ts';
 import { arayuzDosyasiMi, bozmaKayitlari, depoKaynaklari, dilimAdi, eksikOlculer, kontrolEt, kurguTestSatirlari, komsuModuller, onizlemeFarkiOku, onizlemeKaynagiOku, planTestleriOku, seritBeyaniOku, seritSinifi, vtModulleri, yamaAyrintisi, yetkiDegisimi } from './teslim-kontrolleri.ts';
 import type { Komsu, OnizlemeFarki, OnizlemeKaynagi, Serit } from './teslim-kontrolleri.ts';
-import { listeSatirlari, onizlemeAdimlariOku, resimListesi } from './resim-listesi.ts';
-import type { ResimListesi } from './resim-listesi.ts';
+import { listeSatirlari, olcusuzDarResimler, onizlemeAdimlariOku, resimListesi, tasmaBulgulari } from './resim-listesi.ts';
+import type { ResimListesi, TasmaKaydi } from './resim-listesi.ts';
 import { yamaSaatIhlalleri } from './saat-denetimi.ts';
 import type { SaatIhlali } from './saat-denetimi.ts';
 
@@ -174,6 +174,8 @@ export interface TeslimGirdisi {
 
 // Bu andan önce yazılmış yamada yetkisiz hal resmi uyarıdır; yürüyen teslim geri düşmez (4505 P8).
 export const RESIM_LISTESI_ANI = Date.parse('2026-12-15T19:00:00Z');
+// 4621 madde 3: bu andan önce yazılmış yamada taşma ölçüsünün yokluğu uyarıdır; ölçülmüş taşma her zaman kırmızıdır.
+export const TASMA_ANI = Date.parse('2026-12-20T06:00:00Z');
 
 // Hüküm yalnız sonuç satırının iki noktasından sonra ("Sonuc (kod): DUZELTME GEREK") ya da başlığın son " - "/" — "
 // ayracından sonra ("## Tur 2: df2d6ae1 - DUZELTME") başında okunur; "zorunlu duzeltme yok", "Duzeltme gerekmez" gibi metin sayılmaz.
@@ -258,6 +260,13 @@ export function denetle(g: TeslimGirdisi): Bulgu[] {
     const tarih = g.ek?.yamaTarihi ?? null;
     if (tarih !== null && tarih < RESIM_LISTESI_ANI) u('resim-yetkisiz', `${mesaj} (geçiş: yama resim listesinden önce yazılmış, uyarı)`);
     else k('resim-yetkisiz', mesaj);
+  }
+  for (const t of g.resim?.tasma ?? []) k('tasma', `dar ekranda taşma (360/360-130): ${t}`);
+  if (g.resim?.tasmaOlcusuz?.length) {
+    const mesaj = `dar ölçü resminin taşma ölçüsü yok: ${g.resim.tasmaOlcusuz.join(', ')} (resmi güncel resim.spec.ts ile yeniden çek; yanına "<ölçü>-<ad>.tasma.json" yazar)`;
+    const tarih = g.ek?.yamaTarihi ?? null;
+    if (tarih !== null && tarih < TASMA_ANI) u('tasma-olcusuz', `${mesaj} (geçiş: yama taşma ölçüsünden önce yazılmış, uyarı)`);
+    else k('tasma-olcusuz', mesaj);
   }
   for (const s of g.resim?.sayfalar ?? []) {
     if (s.eksik.length) u('resim-sayfa', `ön izleme adım dosyasındaki ${s.yol} sayfasının resmi eksik: ${s.eksik.join(', ')}`);
@@ -378,7 +387,7 @@ export function dayanakOku(klasor: string): { ustune: string | null; yamalar: Vt
 }
 
 // Teslim resmi dilim klasöründe "resim/" ya da kart klasöründe "resim/<dilim>/" altındadır; alt klasörler de sayılır.
-export function resimDosyalari(klasor: string): string[] {
+export function resimDosyalari(klasor: string, uzanti = /\.png$/i): string[] {
   const kokler = [join(klasor, 'resim'), join(dirname(klasor), 'resim', basename(klasor))];
   const bulunan: string[] = [];
   const gez = (yol: string, goreli: string, derinlik: number): void => {
@@ -386,11 +395,20 @@ export function resimDosyalari(klasor: string): string[] {
     for (const ad of readdirSync(yol)) {
       const tam = join(yol, ad);
       if (statSync(tam).isDirectory()) gez(tam, `${goreli}${ad}/`, derinlik + 1);
-      else if (/\.png$/i.test(ad)) bulunan.push(`${goreli}${ad}`);
+      else if (uzanti.test(ad)) bulunan.push(`${goreli}${ad}`);
     }
   };
   for (const k of kokler) gez(k, '', 0);
   return bulunan;
+}
+
+// resim.spec.ts'in 360 ve 360-130 resminin yanına yazdığı taşma ölçüleri (4621 madde 3).
+export function tasmaKayitlari(klasor: string): TasmaKaydi[] {
+  const kokler = [join(klasor, 'resim'), join(dirname(klasor), 'resim', basename(klasor))];
+  return resimDosyalari(klasor, /\.tasma\.json$/i).map((dosya) => {
+    const yol = kokler.map((k) => join(k, dosya)).find((y) => existsSync(y));
+    return { dosya, icerik: yol === undefined ? '' : readFileSync(yol, 'utf8') };
+  });
 }
 
 export function klasorOku(kok: string, klasor: string, dal: string): TeslimGirdisi {
@@ -417,6 +435,7 @@ export function klasorOku(kok: string, klasor: string, dal: string): TeslimGirdi
   const kurgu = kurguYolu === undefined ? null : readFileSync(kurguYolu, 'utf8');
   const dosyaListesi = [...yamaDosyasi];
   const resimler = resimDosyalari(klasor);
+  const tasmalar = tasmaKayitlari(klasor);
   const onizleme = onizlemeAdimlariOku(klasor);
   // Yeni ekran parçası (test dışı yeni .tsx) küçük iş sayılmaz: Arayüz bakışı ister (SUREC 2.3 büyük iş tanımı).
   const yeniEkran = metinler.flatMap((m) => [...m.matchAll(/^diff --git a\/\S+ b\/(\S+)\nnew file mode/gm)].map((x) => x[1] ?? '')).filter((f) => arayuzDosyasiMi(f) && f.endsWith('.tsx'));
@@ -445,13 +464,13 @@ export function klasorOku(kok: string, klasor: string, dal: string): TeslimGirdi
     vtYakalanmamis: vtMetni === null ? [] : yakalanmamisOzetleri(vtMetni),
     // Yama yoksa şerit hesaplanmaz: boş klasörde eski davranış (yama-yok) kalır, "SERIT: hızlı" basılmaz.
     ...(yamalar.length ? { serit: seritSinifi({ dosyalar: dosyaListesi, ayrintilar, yetkiKapilari: kapilar, ortak: dosyaListesi.filter(ortakNoktaMi), yeniEkran }) } : {}),
-    resim: dosyaListesi.some(arayuzDosyasiMi) ? resimListesi(resimler, onizleme.yollar, kapilar.length > 0, onizleme.adlar) : null,
+    resim: dosyaListesi.some(arayuzDosyasiMi) ? { ...resimListesi(resimler, onizleme.yollar, kapilar.length > 0, onizleme.adlar), tasma: tasmaBulgulari(tasmalar), tasmaOlcusuz: olcusuzDarResimler(resimler, tasmalar) } : null,
   };
 }
 
 export function seritSatiri(s: Serit): string {
   return s.tur === 'hizli'
-    ? 'SERIT: hızlı (tek bakış Test, plan bakışı yok; kurulum/hizlandirma.md 12)'
+    ? 'SERIT: hızlı (tek bakış Test, plan bakışı yok; DEVIR SUREC 8.12)'
     : `SERIT: tam (${s.nedenler.join('; ')})`;
 }
 
