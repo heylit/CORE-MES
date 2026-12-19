@@ -14,7 +14,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { emirBaslat, emirBitir, emirSayim, SMARTES_CALISIYOR, smartesAcilisDevriCozucusu, smartesEmriAc, smartesHareketi, smartesHataliKaydi, smartesTabaniYaz, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { emirBaslat, emirBitir, emirSayim, SMARTES_CALISIYOR, smartesAcilisDevriCozucusu, smartesEmriAc, smartesHareketi, smartesHataliKaydi, smartesTabaniYaz, tezgahSayimReddi, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { smartesAcilisDevri, teslimEtiketleri } from '../stok/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
@@ -724,6 +724,17 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
       assert.equal((await oku(4 * 60_000 + 59_000)).get(c.adim)?.eski, false);
       await sahip().sorgu('UPDATE smartes_is_emri_durumu SET bitis = $2 WHERE smartes_id = $1', [46255, new Date(simdi)]);
       assert.equal((await oku(30_000)).has(c.adim), false);
+    });
+
+    test('B4: istasyonsuz adımda SmartES açık satırı hareket yazmaz, şeritte yok; tezgâh sayımı kapatılmaz (null)', async () => {
+      const k = await ikisiKur();
+      const c = await coreEmriKur(k, 'ORN-CB46260');
+      const makine = (await sahip().tek<{ id: number }>('SELECT makine_id AS id FROM uretim_emirleri_is_emri WHERE id = $1', [c.adim]))!.id;
+      await sahip().sorgu('UPDATE uretim_emirleri_is_emri SET istasyon_id = NULL WHERE id = $1', [c.adim]);
+      await acikOku([{ ...satir(k, 46260, 1, URETIMDE), WORKORDER_NO: c.no }]);
+      assert.deepEqual(await hareketler(46260), []);
+      assert.equal((await vt().tx((db) => adimSmartesCalismalari(db, [c.adim], new Date(simdi + 30_000)))).has(c.adim), false);
+      assert.equal(await vt().tx((db) => tezgahSayimReddi(db, c.adim, makine)), null);
     });
 
     test('B3: aynı adımda iki açık satırda şerit en yeni başlayanı verir; 12 saatten eski okunan satır şeritte yok', async () => {
