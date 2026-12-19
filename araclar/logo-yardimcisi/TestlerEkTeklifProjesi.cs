@@ -106,5 +106,36 @@ namespace LogoYardimcisi
             Dogru(hata, "alan adı yalnız büyük harf, rakam, alt çizgi");
             Esit(null, TestAyari().TeklifProjeAlani, "varsayılan yok");
         }
+        static void T_4636_C_ayar_bosken_teklif_okumasi_proje_sutununa_bakmaz()
+        {
+            var q = new Sorgular(1, 1);
+            foreach (var r in new[] { false, true })
+            {
+                Dogru(!q.TeklifSorgusu(r).Contains("PROJECTREF") && !q.TeklifSorgusu(r).Contains("PROJECT "), "ayar boş: bugünkü sorgu " + q.TeklifSorgusu(r));
+                Esit(8, SecimSutunu(q.TeklifSorgusu(r)), "8 sütun");
+            }
+            q.TeklifProjesi = true;
+            Icerir(q.TeklifSorgusu(true), "PR.LOGICALREF = T.PROJECTREF");
+            Icerir(q.TeklifSorgusu(false), "PR.LOGICALREF = T.PROJECTREF");
+            Esit(9, SecimSutunu(q.TeklifSorgusu(true)), "9 sütun");
+        }
+
+        static void T_4636_C_proje_ucu_iptal_teklife_ve_logoda_olmayan_projeye_yazmaz()
+        {
+            var s = ProjeliLogo();
+            var isl = ProjeliIsl(s, true);
+            var r = TeklifRefi(C(isl, "POST", "/api/SalesOffer/AddRich", ProjeliTeklif("ORN-TKP-6", null), new Dictionary<string, string>()));
+            var yazma = GuncelleSayisi(s);
+            var yok = C(isl, "POST", "/api/SalesOffer/" + r + "/project", N("projectCode", "ORN.PRJ.YOK", "expectedProjectCode", null), new Dictionary<string, string>());
+            Dogru(!Basari(yok), "olmayan proje reddedilir");
+            Icerir(Convert.ToString(Z(yok)["error"]), "Logo'da yok");
+            Esit(yazma, GuncelleSayisi(s), "yazma yok");
+            s.Fisler.First(x => x.Ref == r).Iptal = true;
+            var iptal = C(isl, "POST", "/api/SalesOffer/" + r + "/project", N("projectCode", TeklifProjesiA, "expectedProjectCode", null), new Dictionary<string, string>());
+            Dogru(!Basari(iptal), "iptal teklif reddedilir");
+            Icerir(Convert.ToString(Z(iptal)["error"]), "iptal");
+            Esit(yazma, GuncelleSayisi(s), "yazma yok");
+            Esit(null, s.Fisler.First(x => x.Ref == r).Proje, "proje değişmedi");
+        }
     }
 }
