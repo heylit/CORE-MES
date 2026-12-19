@@ -9,7 +9,7 @@ import { AgHatasi, api } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { KONUM_ETIKETI, miktarGirdisi, miktarMetni } from './gorunum.ts';
 import {
-  ELDEN_NOTU, OKUT_BASI, kisiHedefiMi, okutYolu, panelOkutuldu, sepetEkleGovdesi, sepeteAtilir, sepetliOkutuldu, tasimaGovdesi, teslimGovdesi,
+  ELDEN_NOTU, OKUT_BASI, kisiHedefiMi, okutYolu, okutuldu, panelOkutuldu, sepetEkleGovdesi, sepeteAtilir, sepetliOkutuldu, tasimaGovdesi, teslimGovdesi,
   type OkutDurumu, type OkutHedefi, type OkutKaynagi, type OkutulanHedef,
 } from './okut-akisi.ts';
 import { BaskaSepetler, Birakma, useSepeteAt, useTasimaSepeti } from './TasimaSepeti.tsx';
@@ -51,7 +51,7 @@ const hedefAdi = (h: OkutHedefi): string => (kisiHedefiMi(h) ? h.alici.ad ?? h.i
 // son okutmalar şeridi yoktur (sonuç ışığı ve Son yaptıklarım söyler).
 export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, kamerali = false, sepetli = false, terminal = false, komut, kutu, kayitlar, birakmaYeri = null, children }: {
   teslimEteGec: (h: OkutulanHedef) => void; okundu?: (kod: string, c: OkutCozCevabi) => void; sifir?: number;
-  sonuc?: ((ust: ReactNode, sepette: boolean) => ReactNode) | null; kamerali?: boolean; sepetli?: boolean; terminal?: boolean;
+  sonuc?: ((ust: ReactNode, sepette: boolean, teslimEt: (() => void) | null) => ReactNode) | null; kamerali?: boolean; sepetli?: boolean; terminal?: boolean;
   komut?: KomutIsleyici; kutu?: TeslimKutusuCevabi; kayitlar?: readonly SonIslem[]; birakmaYeri?: HTMLElement | null; children: ReactNode;
 }) {
   const [durum, setDurum] = useState<OkutDurumu>(OKUT_BASI);
@@ -267,6 +267,13 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
   const sonucAlani = islemSonucu ? <SonucKarti sonuc={islemSonucu} kayitlar={kayitlar ?? []} yeniOkut={() => { setIslemSonucuHam(null); okuyucuyaDon(); }} /> : null;
   // Tek kart (614 1a): okutmanın sonuç kartı varken "nereye" adımı ayrı adım şeridi açmaz; sonraki okutma nereyedir.
   const tekKart = sonucKarti != null && durum.adim === 'nereye';
+  // 4620 D4b: lot kartının Teslim et seçeneği akışı lotun yerinden "nereye" adımına alır (sepetli panelde lot sepete düşer). Ana eylem
+  // iş ya da teslim al olsa da (panelOkutuldu akışı başlatmaz) seçilen Teslim et lotu gönderir.
+  const lotuTeslimEt = sonCevap?.tur === 'malzeme' && sonCevap.lotSecenekleri?.teslimEt.acik === true ? () => {
+    const d = okutuldu(OKUT_BASI, sonCevap);
+    if (sepetli && d.adim === 'nereye' && sepeteAtilir(d.kaynak)) at(d.kaynak);
+    else { setDurum(d); okuyucuyaDon(); }
+  } : null;
   const ipucu = birakHedefi ? 'Bu yere giden etiketi ya da refakat kartını okut, yalnız okutulanlar bırakılır; bitince Kaydet okut. Başka yer okutursan hedef değişir.'
     : durum.adim === 'ne' ? 'Kartı, malzemeyi, rafı ya da kişinin kodunu kameraya tut ya da el okuyucuyla okut.'
     : durum.adim === 'kaynak-sec' ? 'Ne: malzeme, lot ya da alacağın yerin etiketi.' : 'Nereye: istasyon, raf, harita kutusu ya da alacak kişinin kodu.';
@@ -303,7 +310,7 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
           ))}
         {sonucAlani}
         {/* Bırakma açıkken okutulan kartı gizlenir: tek birincil "bırak" kalır (Arayüz K2). */}
-        {!islemSonucu && !birakHedefi && sonucKarti ? sonucKarti(akis, sepetDolu) : !islemSonucu && akis && <section className="tc-stok-is tc-stok-okut-sonuc">{akis}</section>}
+        {!islemSonucu && !birakHedefi && sonucKarti ? sonucKarti(akis, sepetDolu, lotuTeslimEt) : !islemSonucu && akis && <section className="tc-stok-is tc-stok-okut-sonuc">{akis}</section>}
         <div ref={sonucSonu} className="tc-stok-okut-son" aria-hidden="true" />
       </div>
       {birakHedefi ? (birakmaYeri ? createPortal(birakma(birakHedefi), birakmaYeri) : birakma(birakHedefi)) : durum.adim === 'ne' || (akis !== null && (durum.adim === 'kaynak-sec' || durum.adim === 'nereye')) ? (durum.adim === 'ne' ? children : null) : (
