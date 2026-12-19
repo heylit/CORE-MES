@@ -32,7 +32,7 @@ export function SistemIzleme({ adres, degistir, sayfaBaglantisi }: { adres: Izle
     { anahtar: 'dis', baslik: 'Dış bağlantılar', simge: 'route' },
     { anahtar: 'ekran', baslik: 'Ekran hataları', simge: 'laptop', sayi: ekranHatalari },
     { anahtar: 'veritabani', baslik: 'Veritabanı', simge: 'layers' },
-    { anahtar: 'olculer', baslik: 'Ölçüler', simge: 'gauge' },
+    { anahtar: 'olculer', baslik: 'Ölçüler', simge: 'chart' },
   ];
   return (
     <div className="tc-izleme">

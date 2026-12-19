@@ -159,10 +159,13 @@ describe('4625 zamanında oranı (saf)', () => {
   });
 
   test('emir girdisi: ilk plandaki son adımdan ölçülür; ondan sonra biten adımın duvar saati eklenir; tabansız emir plansız', () => {
-    const s = (tabanBitis: number | null, gercekBitis: number, tabanKaymaDk: number | null) => ({ tabanBitis, gercekBitis, tabanKaymaDk });
+    const s = (tabanBitis: number | null, gercekBitis: number, tabanKaymaDk: number | null, tabanSurumu: number | null = tabanBitis === null ? null : 1) =>
+      ({ tabanBitis, tabanSurumu, gercekBitis, tabanKaymaDk });
     assert.deepEqual(emirGirdisi([s(100, 1000, 500), s(200, 2000, 30)]), { tabanVar: true, tabanKaymaDk: 30 });
     assert.deepEqual(emirGirdisi([s(100, 2000 + 60 * 60_000, 500), s(200, 2000, 30)]), { tabanVar: true, tabanKaymaDk: 90 });
     assert.deepEqual(emirGirdisi([s(null, 1000, null)]), { tabanVar: false, tabanKaymaDk: null });
     assert.deepEqual(emirGirdisi([s(100, 1000, 10), s(200, 900, null)]), { tabanVar: true, tabanKaymaDk: null });
+    // Sonradan plana giren (daha büyük sürümlü) adım hedefi kaydırmaz: ölçü ilk plandaki son adımdan, geç biten adımın duvar saati eklenir.
+    assert.deepEqual(emirGirdisi([s(100, 1000, 10, 3), s(900, 1000 + 60 * 60_000, -5, 7)]), { tabanVar: true, tabanKaymaDk: 70 });
   });
 });

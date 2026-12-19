@@ -5,6 +5,7 @@ import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { bitenIsEmirleri, emirDurumlari, emirlerinIsEmriIdleri, isEmriZamanlari } from '../uretim-emirleri/disari.ts';
 import { ZAMANINDA_GUN, emirGirdisi, zamanindaOrani } from './olcu-kurallar.ts';
 import { planSapmalari } from './sapma.ts';
+import { tabanOku } from './sorgular.ts';
 
 const GUN_MS = 86_400_000;
 
@@ -20,12 +21,13 @@ export async function zamanindaOlcusu(db: Db, simdi: Date): Promise<ZamanindaCev
   const hepsi = [...adimlari.values()].flat();
   const zamanlar = await isEmriZamanlari(db, hepsi);
   const sapma = await planSapmalari(db, { isEmriIdleri: hepsi, simdi: simdi.getTime() });
+  const surum = new Map((await tabanOku(db, { uretimEmriIdleri: emirler })).map((t) => [t.isEmriId, t.planSurumu]));
   const girdi = emirler.flatMap((id) => {
     const adimlar = (adimlari.get(id) ?? []).flatMap((a) => {
       const z = zamanlar.get(a);
       if (z?.durum !== 'tamam' || z.bitis === null) return [];
       const s = sapma.get(a);
-      return [{ tabanBitis: s?.taban ? Date.parse(s.taban.bitis) : null, gercekBitis: Date.parse(z.bitis), tabanKaymaDk: s?.tabanBitisKaymasiDk ?? null }];
+      return [{ tabanBitis: s?.taban ? Date.parse(s.taban.bitis) : null, tabanSurumu: surum.get(a) ?? null, gercekBitis: Date.parse(z.bitis), tabanKaymaDk: s?.tabanBitisKaymasiDk ?? null }];
     });
     if (adimlar.length === 0) return [];
     const bitis = Math.max(...adimlar.map((a) => a.gercekBitis));
