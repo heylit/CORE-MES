@@ -37,7 +37,7 @@ export const HAREKET_SECIMI = `SELECT h.id, ${zamanMetni('h.zaman')} AS zaman, h
   h.geri_alinan_id AS "geriAlinanId", EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) AS "geriAlindi",
   EXISTS (SELECT 1 FROM stok_mal_kabul_satiri s WHERE s.hareket_id = h.id OR s.fason_cikis_hareket_id = h.id) AS "malKabulSatiriMi", h.kisi_id AS "kisiId", h.aciklama,
   h.kaynak_statu_id AS "kaynakStatuId", h.hedef_statu_id AS "hedefStatuId", h.kaynak_kalite_durumu AS "kaynakKaliteDurumu",
-  h.hedef_kalite_durumu AS "hedefKaliteDurumu", fs.fis_id AS "fisId", (SELECT f.no FROM stok_fis f WHERE f.id = fs.fis_id) AS "fisNo",
+  h.hedef_kalite_durumu AS "hedefKaliteDurumu", h.hedef_parti_id AS "hedefPartiId", fs.fis_id AS "fisId", (SELECT f.no FROM stok_fis f WHERE f.id = fs.fis_id) AS "fisNo",
   hs.fis_id AS "hareketFisiId", (SELECT f.no FROM stok_hareket_fisi f WHERE f.id = hs.fis_id) AS "hareketFisiNo",
   ${HAREKET_AKISI} AS "akis", ${YAPILAN_IS_SQL} AS "is",
   (SELECT s.mal_kabul_id FROM stok_mal_kabul_satiri s WHERE s.hareket_id = h.id) AS "malKabulId",
@@ -60,7 +60,7 @@ export const MAL_KABUL_SECIMI = `SELECT m.id, m.no, m.tur, m.irsaliye_no AS "irs
 // Bakiyenin hareket toplamına eşitliği (DEP-11): fark veren eksenler. Gece karşılaştırması (1692 a) aynı seçimi kaydeder.
 export const DEFTER_FARKI_SECIMI = `WITH defter AS (
      SELECT malzeme_id, konum_id, parti_id, statu_id, kalite_durumu, sum(etki) AS toplam FROM (
-       SELECT malzeme_id, hedef_konum_id AS konum_id, parti_id, hedef_statu_id AS statu_id, COALESCE(hedef_kalite_durumu, 'serbest') AS kalite_durumu, miktar AS etki
+       SELECT malzeme_id, hedef_konum_id AS konum_id, COALESCE(hedef_parti_id, parti_id) AS parti_id, hedef_statu_id AS statu_id, COALESCE(hedef_kalite_durumu, 'serbest') AS kalite_durumu, miktar AS etki
          FROM stok_hareketi WHERE hedef_konum_id IS NOT NULL
        UNION ALL SELECT malzeme_id, kaynak_konum_id, parti_id, kaynak_statu_id, COALESCE(kaynak_kalite_durumu, 'serbest'), -miktar FROM stok_hareketi WHERE kaynak_konum_id IS NOT NULL) x
      GROUP BY malzeme_id, konum_id, parti_id, statu_id, kalite_durumu)

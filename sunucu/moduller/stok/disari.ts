@@ -229,8 +229,8 @@ export const malzemeIstegiAc = (db: Db, kullanici: Kullanici, girdi: MalzemeIste
   servis.malzemeIstegiAc(db, kullanici, girdi);
 // Kaynak kimliğine göre isteğin durumu ve karşılanan miktar (teslimden önce null). Bilinmeyen kimlik haritada yoktur.
 // "Stok yok" çağırana açık görünür (kart #1208): istek depoda bekler; Arkon bu durumu bağlamada ayrıca gösterir.
-export const malzemeIstekleri = async (db: Db, kaynakKimlikleri: string[]): Promise<Map<string, { id: number; no: string; durum: Exclude<MalzemeIstegiDurumu, 'stok_yok'>; miktar: string; karsilanan: string | null; guncelleme: string }>> =>
-  new Map([...(await servis.malzemeIstekleriniOku(db, kaynakKimlikleri))].map(([k, i]) => [k, { ...i, durum: i.durum === 'stok_yok' ? 'acik' : i.durum }]));
+export const malzemeIstekleri = async (db: Db, kaynakKimlikleri: string[]): Promise<Map<string, { id: number; no: string; durum: Exclude<MalzemeIstegiDurumu, 'stok_yok' | 'hazirlandi'>; miktar: string; karsilanan: string | null; guncelleme: string }>> =>
+  new Map([...(await servis.malzemeIstekleriniOku(db, kaynakKimlikleri))].map(([k, i]) => [k, { ...i, durum: i.durum === 'stok_yok' ? 'acik' : i.durum === 'hazirlandi' ? 'hazirlaniyor' : i.durum }]));
 
 // Stokta karşılanamayan (`stok_yok`) açık istekler, en eski önce (Satın Alma, kart #435); sınır 1-500. `malzemeIstekleri` bunları yine `acik` gösterir.
 // Birim kartın birimidir (kart yoksa null); miktar numeric metin. Okuma yetkisini çağıran korur.

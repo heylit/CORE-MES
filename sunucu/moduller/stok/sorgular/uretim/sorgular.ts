@@ -26,7 +26,7 @@ export const emrinKabuldekiNeti = (
 ): Promise<{ konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string }[]> =>
   db.sorgu(
     `WITH h AS (
-       SELECT h.hedef_konum_id AS konum, h.parti_id AS parti, h.hedef_statu_id AS statu, h.hedef_kalite_durumu AS kalite, h.miktar AS m
+       SELECT h.hedef_konum_id AS konum, COALESCE(h.hedef_parti_id, h.parti_id) AS parti, h.hedef_statu_id AS statu, h.hedef_kalite_durumu AS kalite, h.miktar AS m
          FROM stok_hareketi h JOIN stok_konum k ON k.id = h.hedef_konum_id
         WHERE h.uretim_emri_id = ANY($2::int[]) AND h.malzeme_id = $1 AND (CASE WHEN $5::int IS NULL THEN k.tur = 'kabul' ELSE k.id = $5 END)
           AND h.geri_alinan_id IS NULL AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
@@ -88,7 +88,7 @@ export const DONEN_GERI = ' · fason dönüşü geri';
 export const alinabilirDonenler = (db: Db, malzemeId: number, emirler: readonly number[]): Promise<{ konumId: number; partiId: number; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string }[]> =>
   db.sorgu(
     `WITH h AS (
-       SELECT h.hedef_konum_id AS konum, h.parti_id AS parti, h.hedef_statu_id AS statu, h.hedef_kalite_durumu AS kalite, h.miktar AS m
+       SELECT h.hedef_konum_id AS konum, COALESCE(h.hedef_parti_id, h.parti_id) AS parti, h.hedef_statu_id AS statu, h.hedef_kalite_durumu AS kalite, h.miktar AS m
          FROM stok_hareketi h JOIN stok_konum k ON k.id = h.hedef_konum_id
         WHERE h.uretim_emri_id = ANY($2::int[]) AND h.malzeme_id = $1 AND h.tur = 'transfer' AND k.tur = 'kabul' AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
           AND (h.aciklama LIKE '${FASON_GKK_ACIKLAMASI}%' OR h.aciklama LIKE '%${DONEN_GERI}')
@@ -106,7 +106,7 @@ export const alinmisDonenler = (db: Db, malzemeId: number, emirler: readonly num
        SELECT h.kaynak_konum_id AS konum, h.parti_id AS parti, h.kaynak_statu_id AS statu, h.kaynak_kalite_durumu AS kalite, h.miktar AS m, h.id
          FROM stok_hareketi h WHERE h.uretim_emri_id = ANY($2::int[]) AND h.malzeme_id = $1 AND h.tur = 'transfer' AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) AND h.aciklama LIKE '%${DONEN_ALINDI}'
        UNION ALL
-       SELECT h.hedef_konum_id, h.parti_id, h.hedef_statu_id, h.hedef_kalite_durumu, -h.miktar, NULL
+       SELECT h.hedef_konum_id, COALESCE(h.hedef_parti_id, h.parti_id), h.hedef_statu_id, h.hedef_kalite_durumu, -h.miktar, NULL
          FROM stok_hareketi h WHERE h.uretim_emri_id = ANY($2::int[]) AND h.malzeme_id = $1 AND h.tur = 'transfer' AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) AND h.aciklama LIKE '%${DONEN_GERI}'
      )
      SELECT konum AS "konumId", parti AS "partiId", statu AS "statuId", kalite AS "kaliteDurumu", sum(m)::text AS miktar
@@ -281,7 +281,7 @@ export const emrinIstasyonEksileri = (db: Db, uretimEmriId: number): Promise<{ k
 export const emrinIstasyonArtilari = (db: Db, uretimEmriId: number): Promise<{ konumKod: string; malzemeId: number; statuId: number | null; miktar: string }[]> =>
   db.sorgu(
     `WITH akis AS (
-       SELECT h.hedef_konum_id AS konum_id, h.malzeme_id, h.parti_id, h.hedef_statu_id AS statu_id, COALESCE(h.hedef_kalite_durumu, 'serbest') AS kalite, h.miktar
+       SELECT h.hedef_konum_id AS konum_id, h.malzeme_id, COALESCE(h.hedef_parti_id, h.parti_id) AS parti_id, h.hedef_statu_id AS statu_id, COALESCE(h.hedef_kalite_durumu, 'serbest') AS kalite, h.miktar
          FROM stok_hareketi h WHERE h.uretim_emri_id = $1 AND h.hedef_konum_id IS NOT NULL
        UNION ALL
        SELECT h.kaynak_konum_id, h.malzeme_id, h.parti_id, h.kaynak_statu_id, COALESCE(h.kaynak_kalite_durumu, 'serbest'), -h.miktar

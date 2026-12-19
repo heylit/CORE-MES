@@ -61,9 +61,10 @@ export const KONUM_ETIKETI: Record<KonumTuru, string> = { raf_gozu: 'Raf gözü'
 };
 export const ISTEK_DURUMU: Record<MalzemeIstegiDurumu, { etiket: string; ton: RozetTonu }> = {
   acik: { etiket: 'Açık', ton: 'bilgi' }, stok_yok: { etiket: 'Stokta yok', ton: 'hata' }, hazirlaniyor: { etiket: 'Hazırlanıyor', ton: 'uyari' },
+  hazirlandi: { etiket: 'Hazırlandı', ton: 'bilgi' },
   teslim: { etiket: 'Teslim edildi', ton: 'tamam' }, iptal: { etiket: 'İptal', ton: 'pasif' },
 };
-export const ISTEK_ACIK: readonly MalzemeIstegiDurumu[] = ['acik', 'stok_yok', 'hazirlaniyor'];
+export const ISTEK_ACIK: readonly MalzemeIstegiDurumu[] = ['acik', 'stok_yok', 'hazirlaniyor', 'hazirlandi'];
 // Açık isteğe gönderilmiş teslim yoldaysa depo ve isteyen aynı "Yolda" durumunu görür (Akış A provası D1, 2. tur Y2).
 export function istekDurumu(i: { durum: MalzemeIstegiDurumu; yoldaTeslim?: { no: string } | null | undefined }): { etiket: string; ton: RozetTonu } {
   return i.yoldaTeslim && ISTEK_ACIK.includes(i.durum) ? { etiket: `Yolda · ${i.yoldaTeslim.no}`, ton: 'uyari' } : ISTEK_DURUMU[i.durum];

@@ -119,6 +119,8 @@ export async function akisHareketiDuzelt(db: Db, k: Kullanici, hareketId: number
     const id = await tersCevir(db, k.id, h.id, eksiOnay, aciklama, false, false);
     return { hareketIdler: [id], onayliEksi: (await sorgular.hareketBul(db, id))?.onayliEksi ?? false };
   }
+  // 4620 D2: lot devri (aynı konumda parti değişimi) yer ya da miktarla düzeltilmez; yalnız geri alınır.
+  if (h.hedefPartiId !== null) throw cakisma('Lot devri düzeltilmez; geri alın.');
   const y = yeniHal(h, g);
   if (g.eylem === 'nereye' || g.eylem === 'nereden') await yerDenetle(db, h, g.eylem, g.konumId!);
   const kalite: KaliteDurumu = h.kaynakKaliteDurumu ?? 'serbest';

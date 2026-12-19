@@ -14,11 +14,11 @@ export const istasyonKonumu = async (db: Db, istasyonId: number): Promise<number
 // Konuma son giren hareket (malzeme, parti, statü ekseninde): kişi ve zaman. Geri alma giriş sayılmaz.
 // Köken (soru 89, sepet süzgeci): giriş ve aynı yerdeki statü dönüşümü üretimdir; başka yerden gelen transfer teslim alınandır.
 export const konumaSonGirisler = (db: Db, konumId: number): Promise<{ malzemeId: number; partiId: number | null; statuId: number | null; kisiId: number; zaman: string; koken: 'uretim' | 'teslim' }[]> => db.sorgu(
-  `SELECT DISTINCT ON (h.malzeme_id, h.parti_id, h.hedef_statu_id) h.malzeme_id AS "malzemeId", h.parti_id::int AS "partiId", h.hedef_statu_id AS "statuId",
+  `SELECT DISTINCT ON (h.malzeme_id, COALESCE(h.hedef_parti_id, h.parti_id), h.hedef_statu_id) h.malzeme_id AS "malzemeId", COALESCE(h.hedef_parti_id, h.parti_id)::int AS "partiId", h.hedef_statu_id AS "statuId",
      h.kisi_id AS "kisiId", ${zamanMetni('h.zaman')} AS zaman,
      CASE WHEN h.kaynak_konum_id IS NULL OR h.kaynak_konum_id = h.hedef_konum_id THEN 'uretim' ELSE 'teslim' END AS koken
    FROM stok_hareketi h WHERE h.hedef_konum_id = $1 AND h.tur <> 'geri_alma'
-   ORDER BY h.malzeme_id, h.parti_id, h.hedef_statu_id, h.zaman DESC, h.id DESC`, [konumId]);
+   ORDER BY h.malzeme_id, COALESCE(h.hedef_parti_id, h.parti_id), h.hedef_statu_id, h.zaman DESC, h.id DESC`, [konumId]);
 export const istasyonKonumuAc = async (db: Db, k: { depoId: number; kod: string; ad: string; istasyonId: number }): Promise<number | null> =>
   (await db.tek<{ id: number }>(
     `INSERT INTO stok_konum (depo_id, kod, tur, ad, istasyon_id) VALUES ($1, $2, 'istasyon', $3, $4)
