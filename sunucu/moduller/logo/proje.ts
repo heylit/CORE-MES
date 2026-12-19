@@ -27,8 +27,11 @@ export interface ProjeTurOrtami {
   saat: () => Date;
   kaynak: ProjeKaynagi;
   // Yardımcının son "kurulum bekliyor" cevabı; dolu iken PROJE_KURULUM_BEKLEME_MS dolmadan istek atılmaz.
-  kurulum: { son: Date | null; ileti: string | null };
+  kurulum: ProjeKurulumBelgesi;
 }
+
+// Süreç belleğidir: 501 deneme sayılmadığı için giden kutusuna yazılmaz; proje kartının Logo satırı da buradan okur.
+export interface ProjeKurulumBelgesi { son: Date | null; ileti: string | null }
 
 type Yazici = (db: Db) => Promise<TurSonucu>;
 
@@ -62,9 +65,11 @@ function kurulumBekliyor(o: ProjeTurOrtami, ileti: string): Yazici {
 async function gonder(o: ProjeTurOrtami, kopru: KopruIstemcisi, p: GonderilecekProje, g: GidenSatiri | null, govde: { code: string; name: string }): Promise<Yazici> {
   const varMi = await kopru.projeVarMi(govde.code);
   if (kurulumMu(varMi)) return kurulumBekliyor(o, varMi.ileti);
+  // Yardımcı kurulum dışında bir cevap verdi (ağ hatası dahil): kurulum notu kalkar, kart gerçek nedeni gösterir.
+  o.kurulum.son = null;
+  o.kurulum.ileti = null;
   // Okuma proje açmaz: niyet olduğu gibi kalır.
   if (varMi.tur !== 'basarili') return (db) => denemeYaz(db, o, p, g, varMi.tur, `"Var mı" okuması: ${varMi.ileti}`, undefined, kopruBeklemesi(varMi));
-  o.kurulum.son = null;
   // Logo'da aynı kodlu proje varsa bağlanır (eşleme tablosu yok; KURGU varsayımı).
   if (varMi.logicalRef !== null) { const ref = varMi.logicalRef; return (db) => basariYaz(db, o, p, 'zaten-vardi', ref); }
   o.bellek.acmaIstekleri.set(p.id, o.saat());
@@ -129,9 +134,10 @@ export const PROJE_GONDERILMEZ = 'Proje Logo\'ya gönderilmiyor (Sistem Ayarlar�
 export const PROJE_AKTIF_DEGIL = 'Yalnız aktif proje Logo\'ya açılır.';
 export const PROJE_SIRADA = 'İlk turda Logo\'ya açılır.';
 export const PROJE_DURDU_EKI = 'Proje kartını düzeltip kaydedin; yeniden gider.';
+export const PROJE_KURULUM_DURUMU = 'Logo yardımcısında proje kartı kurulu değil (proje_nesnesi). Proje kodlu belgeler bekler.';
 
-// Proje kartının "Logo" satırı; yalnız okur. Proje yoksa null.
-export async function projeLogoDurumu(db: Db, projeId: number): Promise<LogoProjeDurumuCevabi | null> {
+// Proje kartının "Logo" satırı; yalnız okur. Proje yoksa null. Kurulum beklerken giden kutusundaki son hata eskidir (o anki neden değil).
+export async function projeLogoDurumu(db: Db, projeId: number, kurulum: ProjeKurulumBelgesi | null = null): Promise<LogoProjeDurumuCevabi | null> {
   const p = await projeGetir(db, projeId);
   if (p === null) return null;
   if ((await s.logodakiProjeler(db, [projeId])).length > 0) return { durum: 'logoda', logoKodu: p.kod, metin: null };
@@ -139,6 +145,7 @@ export async function projeLogoDurumu(db: Db, projeId: number): Promise<LogoProj
     return { durum: 'gonderilmez', logoKodu: null, metin: PROJE_GONDERILMEZ };
   }
   if (p.durum !== 'aktif') return { durum: 'gonderilmez', logoKodu: null, metin: PROJE_AKTIF_DEGIL };
+  if (kurulum?.son != null) return { durum: 'yeniden-denenecek', logoKodu: null, metin: PROJE_KURULUM_DURUMU };
   const g = await s.gidenSatiri(db, 'proje', projeId);
   if (g === null || g.sonSonuc === null) return { durum: 'sirada', logoKodu: null, metin: PROJE_SIRADA };
   if (durduMu(g)) return { durum: 'durdu', logoKodu: null, metin: kirp(`${g.sonHata ?? 'Logo reddetti.'} ${PROJE_DURDU_EKI}`) };

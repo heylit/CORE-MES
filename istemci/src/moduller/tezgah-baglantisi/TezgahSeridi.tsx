@@ -11,6 +11,7 @@ import './tezgah-seridi.css';
 export const SERIT_YENILEME_MS = 5000;
 
 type Durum = NonNullable<MakineSeridiCevabi['durum']>;
+export type SmartesEmirsiz = NonNullable<MakineSeridiCevabi['smartesEmirsiz']>;
 const DURUM: Record<Durum, { metin: string; ton: string; simge: SimgeAdi }> = {
   calisiyor: { metin: 'Çalışıyor', ton: 'run', simge: 'play' },
   bekliyor: { metin: 'Duruyor', ton: 'hold', simge: 'pause' },
@@ -44,7 +45,7 @@ export const DURUS_CAGRI_SN = 15 * 60;
 // Sürdür önerisi tezgâh bu kadar süredir çalışıyorsa çıkar: kısa ısınma ya da tek çevrim denemesi terminali sürdürtmez.
 export const SURDUR_ESIGI_SN = 30;
 
-export function TezgahSeridi({ makineKodu, isEmriId = null, iyiYaz, iyiDus, duzeltebilir = false, bekleyenAdet = 0, yerelAdet = null, durusSorusu }: {
+export function TezgahSeridi({ makineKodu, isEmriId = null, iyiYaz, iyiDus, duzeltebilir = false, bekleyenAdet = 0, yerelAdet = null, durusSorusu, emirsizBildir }: {
   makineKodu: string | null;
   // Terminalin ekranındaki iş; fark yalnız makinede süren iş buysa yazılır.
   isEmriId?: number | null;
@@ -58,6 +59,8 @@ export function TezgahSeridi({ makineKodu, isEmriId = null, iyiYaz, iyiDus, duze
   // Terminalin bu işteki yerel sayısı (iyi + hurda); geri alınınca düşer.
   yerelAdet?: number | null;
   durusSorusu?: DurusSorusu;
+  // 4623 B4b: makinede SmartES'te çalışan ama CORE'da emri olmayan iş; terminal Bildirimler satırında gösterir (şerit tek satır kalır).
+  emirsizBildir?: (e: SmartesEmirsiz | null) => void;
 }) {
   const q = useQuery({
     queryKey: ['tezgah-baglantisi', 'serit', makineKodu],
@@ -90,6 +93,11 @@ export function TezgahSeridi({ makineKodu, isEmriId = null, iyiYaz, iyiDus, duze
   const cagriDk = ds === null ? 0 : Math.floor(ds.sn / 60);
   const cagir = durusSorusu?.cagir;
   useEffect(() => { if (cagriAnahtari !== null && cagir) cagir(cagriAnahtari, cagriDk); }, [cagriAnahtari, cagir, cagriDk]);
+  const emirsiz = s?.smartesEmirsiz ?? null;
+  const emirsizAnahtari = emirsiz === null ? null : `${emirsiz.isEmriNo}|${emirsiz.baslangic ?? ''}`;
+  // Yalnız iş değişince bildirilir: her 5 sn okumada yeni nesne gelir, anahtar aynı kalır.
+  useEffect(() => { emirsizBildir?.(emirsiz); }, [emirsizAnahtari, emirsizBildir]);
+  useEffect(() => () => { emirsizBildir?.(null); }, [emirsizBildir]);
   if (!s || !s.esli || s.durum === null) return null;
   const d = DURUM[s.durum];
   // Okuma eski ya da bağlantı yoksa tezgâhın son durumu bugünü anlatmaz: durum ve süresi yazılmaz, yalnız son okumanın zamanı.

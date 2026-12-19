@@ -3,7 +3,7 @@ import { bulunamadi, cakisma, dogrulama, eskiSurum } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import type {
-  AlternatifBaglami, AlternatifKarti, AlternatifKuraliKaydetGovdesi, AlternatifSeti, AlternatifSetiKaydetGovdesi, AlternatifSetiKopyalaCevabi,
+  AlternatifBaglami, AlternatifKarti, AlternatifKuraliKaydetGovdesi, AlternatifListesiCevabi, AlternatifSeti, AlternatifSetiKaydetGovdesi, AlternatifSetiKopyalaCevabi,
   AlternatifSetiKopyalaGovdesi, AlternatifSirasiGovdesi,
   AlternatifTanimlariCevabi, AlternatifZarfi, KabulSiniriKaydetGovdesi, GrupSinirlariCevabi, KartAlternatifleriCevabi, KartZarfiCevabi,
   KullanimYeri, MuadilTuru, OnerilmesinGovdesi, OrtakKartBaglaCevabi, OrtakKartBaglaGovdesi, OrtakKartBagi, OrtakKartKaydetCevabi,
@@ -18,7 +18,7 @@ import { kisiAdlari } from '../../kisiler/disari.ts';
 import { operasyonTipleri } from '../../istasyonlar/disari.ts';
 import { firmaAdlari, firmaAra, firmaVarMi } from '../../musteri-tedarikci/disari.ts';
 import {
-  KAPSAM_DOGRULAMA, alternatifOnceligi, kopyaAralikHatasi, kosulDegerlendir, kosulHatasi, setHatasi, setTuru, setUyumu, setYakinlari, sinirHatasi, uyanSinir, zarfaGirenler, zarfDegerlendir, zarfHesapla,
+  KAPSAM_DOGRULAMA, alternatifListesiKur, alternatifOnceligi, kopyaAralikHatasi, kosulDegerlendir, kosulHatasi, setHatasi, setTuru, setUyumu, setYakinlari, sinirHatasi, uyanSinir, zarfaGirenler, zarfDegerlendir, zarfHesapla,
   type DondurulmusSinir, type KosulBaglami, type KosulSonucu, type SetKarti, type SetNiteligiSatiri, type ZarfKarti,
 } from './kurallar.ts';
 import * as s from './sorgular.ts';
@@ -663,6 +663,11 @@ async function ortakHedefYazimi(db: Db, o: OrtakIcerik, anaNo: number, adaylar: 
 }
 
 const bagCevabi = (b: s.OrtakBagSatiri): OrtakKartBagi => ({ setId: b.setId, anaNo: b.anaNo, kod: b.kod, ad: b.ad, uyanSayisi: b.uyanSayi, tur: b.tur });
+
+// 4629: İkame ve alternatifler sayfasının listesi; toplama kurallar.ts'tedir.
+export async function alternatifListesi(db: Db): Promise<AlternatifListesiCevabi> {
+  return { alternatifler: alternatifListesiKur(await s.listeSetleri(db), await s.ortakKartlar(db)) };
+}
 
 export async function ortakKartlar(db: Db): Promise<OrtakKartlarCevabi> {
   const kartlar = await s.ortakKartlar(db);

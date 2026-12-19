@@ -197,6 +197,13 @@ describe('Örnek makine terminali yazar (kart 4289)', () => {
     yazan({ smartesli: true, terminal: [{ is: IS, fark: 3, tezgah: 10, terminal: 7, neden: null, ...ONAYLA, kaynakReddi: 'ORN SmartES başlattı; adet SmartES\'ten gelir.' }] });
     expect(await screen.findByText('ORN SmartES başlattı; adet SmartES\'ten gelir.')).toBeTruthy();
     for (const ad of ['Sayımı onayla', 'Duruş nedeni', 'Fire', 'Bitir']) expect(dugme(ad).disabled, ad).toBe(true);
+    expect(screen.queryByText(KIP_METNI.onayla), 'kapalıyken kip satırı yok').toBeNull();
+  });
+
+  it('4623: SmartES makineyi okusa da sunucu kapatmıyorsa (Terminal + SmartES, sahip terminal) düğmeler açık', async () => {
+    yazan({ smartesli: true, tezgahDurumu: 'bekliyor' });
+    await etkin('Sayımı onayla');
+    for (const ad of ['Duruş nedeni', 'Fire', 'Bitir']) expect(dugme(ad).disabled, ad).toBe(false);
   });
 
   it('4623: SmartES makineyi okusa da sunucu kapatmıyorsa (Terminal + SmartES, sahip terminal) düğmeler açık', async () => {
