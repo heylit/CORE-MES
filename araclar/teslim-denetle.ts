@@ -470,7 +470,7 @@ export function klasorOku(kok: string, klasor: string, dal: string): TeslimGirdi
 
 export function seritSatiri(s: Serit): string {
   return s.tur === 'hizli'
-    ? 'SERIT: hızlı (tek bakış Test, plan bakışı yok; kurulum/hizlandirma.md 12)'
+    ? 'SERIT: hızlı (tek bakış Test, plan bakışı yok; DEVIR SUREC 8.12)'
     : `SERIT: tam (${s.nedenler.join('; ')})`;
 }
 
