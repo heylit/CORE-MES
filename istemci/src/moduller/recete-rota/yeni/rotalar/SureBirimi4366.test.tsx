@@ -69,4 +69,18 @@ describe('4366 süre birimi ve bekleme', () => {
     await new Promise((r) => { setTimeout(r, 1000); });
     expect(istekler.filter((i) => i.yol === '/rota/revizyonlar/72/kaydet')).toEqual([]);
   }, 30000);
+  it('4631: ayarcı işaretlenince eksik bandı hemen çıkmaz; ayar alanı süresiz terk edilince çıkar', async () => {
+    const { panel } = await panelAc(adimOrnegi({ ayarli: false, ayarDk: null }));
+    fireEvent.click(within(panel).getByRole('checkbox', { name: 'Ayarcı gerekir' }));
+    const ayar = await within(panel).findByLabelText('Ayar / parti');
+    expect(within(panel).queryByText(/ayar süresi girilmeli/)).toBeNull();
+    expect(within(panel).getByText('Ayar süresini yazın.')).toBeTruthy();
+    fireEvent.blur(ayar);
+    expect(await within(panel).findByText(/ayar süresi girilmeli/)).toBeTruthy();
+  }, 30000);
+
+  it('4631: katalog bağlantısı ne yaptığını söyler', async () => {
+    const { panel } = await panelAc(adimOrnegi({ chg: 2 }));
+    expect(within(panel).getByRole('button', { name: 'İstasyon ve süreleri katalogdan al' }).getAttribute('title')).toMatch(/istasyon, hazırlık ve işlem süresi/);
+  }, 30000);
 });

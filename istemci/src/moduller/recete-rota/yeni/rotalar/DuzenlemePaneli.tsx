@@ -225,6 +225,8 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
   const aqlKurali = useAqlKurali(Number(s.urunId), a?.opNo ?? null);
   // Çevrimde parçası yeni değişen adım: işlem / adet korunduğu söylenir; başka adıma geçince düşer.
   const [kDegisenAdim, kDegisenAdimYaz] = useState<string | null>(null);
+  // 4631: ayarcı yeni işaretlenen adımda süre yazılırken eksik bandı çıkmaz; alan terk edilince (ya da başka adıma geçince) görünür.
+  const [ayarYazilan, ayarYazilanYaz] = useState<string | null>(null);
   // 3844 a: yatay hatta ayrıntı hattın altındadır; adım seçilince başlığı görünmüyorsa sayfa, hat ve başlık birlikte görünecek kadar kayar.
   const hatli = r.hatli;
   useEffect(() => {
@@ -253,7 +255,11 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
   const birim = sahip.unit ?? '';
   const k = adetBirimiMi(birim) ? cevrimdeParca(a) : 1;
   const yaz = (f: (x: Adim) => Adim, metin: string) => { dz.degistir(s.urunId, (l) => adimGuncelle(l, a.id, f), metin); };
-  const eksik = rotaEksikleri(liste, dz.malzemeVar, dz.opAdi).find((x) => x.adimId === a.id);
+  const eksikTum = rotaEksikleri(liste, dz.malzemeVar, dz.opAdi).find((x) => x.adimId === a.id);
+  const ayarYaziliyor = ayarYazilan === a.id && a.ayarli === true && a.ayarDk == null;
+  const eksik = ayarYaziliyor && eksikTum
+    ? rotaEksikleri(liste.map((x) => (x.id === a.id ? { ...x, ayarli: false } : x)), dz.malzemeVar, dz.opAdi).find((x) => x.adimId === a.id)
+    : eksikTum;
   const istasyonlar = [...h.istasyon.values()].filter((x) => x.aktif || x.id === a.stationId);
   const makineler = h.makineler(a.stationId).filter((x) => x.status === 'aktif' || x.id === a.machineId);
   // 4248 R: kayıtlı yer artık kullanımda değilse seçicide kendi satırıyla kalır (sunucu var olan seçimi taslakta tutar).
@@ -437,11 +443,13 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
               <div className="tc-rr1-alan tc-rr1-ayarci">
                 <span aria-hidden="true">Ayar</span>
                 <IsaretKutusu etiket="Ayarcı gerekir" checked={hb.ayarli} disabled={!duzen}
-                  onChange={(e) => { const v = e.target.checked; yaz((x) => hazirlikYaz(x, { ayarli: v }), v ? 'Ayar eklendi' : 'Ayar kaldırıldı'); }} />
+                  onChange={(e) => { const v = e.target.checked; ayarYazilanYaz(v ? a.id : null); yaz((x) => hazirlikYaz(x, { ayarli: v }), v ? 'Ayar eklendi' : 'Ayar kaldırıldı'); }} />
               </div>
               {hb.ayarli && (
-                <SureAlani etiket="Ayar / parti" dk={hb.ayarDk} kapali={!duzen}
-                  yaz={(v) => { yaz((x) => hazirlikYaz(x, { ayarDk: v }), 'Ayar süresi değişti'); }} />
+                <div className="tc-rr1-ayar-alan" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) ayarYazilanYaz(null); }}>
+                  <SureAlani etiket="Ayar / parti" dk={hb.ayarDk} kapali={!duzen} ipucu={ayarYaziliyor ? 'Ayar süresini yazın.' : undefined}
+                    yaz={(v) => { yaz((x) => hazirlikYaz(x, { ayarDk: v }), 'Ayar süresi değişti'); }} />
+                </div>
               )}
             </>
           )}
@@ -456,7 +464,10 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
                 {ist ? ` · ${ist.code} verim %${sayi(ist.eff)}` : ''}
               </small>
               {duzen && op && katalogdanFarkli(a, op) && (
-                <button type="button" className="tc-rr1-linkbtn" onClick={() => { yaz((x) => katalogaDon(x, op), 'Katalog değerlerine dönüldü'); }}>Kataloğa dön</button>
+                <button type="button" className="tc-rr1-linkbtn" onClick={() => { yaz((x) => katalogaDon(x, op), 'Katalog değerlerine dönüldü'); }}
+                  title={`${op.abbr ?? op.code} kataloğundaki istasyon, hazırlık ve işlem süresi yazılır; değişim süresi silinir.`}>
+                  İstasyon ve süreleri katalogdan al
+                </button>
               )}
             </p>
             {aqlKurali && op?.group === 'KAL' && <small className="tc-rr1-ipucu" data-aql-bilgi>Numune başına sayılır (Kalite Merkezi AQL).</small>}

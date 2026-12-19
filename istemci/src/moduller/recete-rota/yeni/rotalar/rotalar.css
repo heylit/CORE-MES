@@ -1285,3 +1285,9 @@
 .tc-rr1-yerkip .tc-rr1-depb.tc-rr1-on { background: var(--panel2); position: relative; }
 .tc-rr1-yerkip .tc-rr1-depb.tc-rr1-on b { font-weight: 600; }
 @media (max-width: 1023px) { .tc-rr1-temel, .tc-rr1-ayr { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tc-rr1-ayar-alan { display: contents; }
+/* 4631: dar ekranda sekme satırı panelin iç kenarında kalır; büyük yazıda son sekme kenarda kesilmez. */
+@media (max-width: 767px) {
+  .tc-rr1-sekmeler { margin-inline: 0; padding-inline: 0; gap: 0; }
+  .tc-rr1-sekme { padding-inline: var(--b-1); }
+}
