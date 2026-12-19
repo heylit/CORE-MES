@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { AlternatifListesiCevabi, AlternatifTanimlariCevabi } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
-import { OKUYAN, json, sunucuKur, yeniEkranAc } from '../test-ortak.tsx';
+import { OKUYAN, YONETICI, json, sunucuKur, yeniEkranAc } from '../test-ortak.tsx';
 import { kabulParcalari } from './AlternatifListesi.tsx';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -47,6 +47,21 @@ describe('İkame ve alternatifler listesi (4629)', () => {
     fireEvent.change(screen.getByRole('searchbox', { name: 'Alternatif ara' }), { target: { value: '7075' } });
     await waitFor(() => expect(within(tablo).queryByText('42 – 48 mm')).toBeNull());
     expect(within(tablo).getByText('2 malzeme')).toBeTruthy();
+  });
+
+  test('boş liste: ekleme yolunu söyleyen mesaj; uyan kartı olmayan satır soluk "uyan yok"', async () => {
+    sunucuKur(YONETICI, { ...yollar, 'GET /malzeme-alternatifleri/liste': () => json(200, { alternatifler: [] }) });
+    yeniEkranAc(ADRES);
+    expect(await screen.findByText(/Henüz alternatif yok\. Alternatif ekle ile/)).toBeTruthy();
+    cleanup();
+    sunucuKur(OKUYAN, { ...yollar, 'GET /malzeme-alternatifleri/liste': () => json(200, { alternatifler: [] }) });
+    yeniEkranAc(ADRES);
+    expect(await screen.findByText('Henüz alternatif yok.')).toBeTruthy();
+    cleanup();
+    const bos = { alternatifler: [{ ...LISTE.alternatifler[0]!, uyanSayisi: 0 }] };
+    sunucuKur(OKUYAN, { ...yollar, 'GET /malzeme-alternatifleri/liste': () => json(200, bos) });
+    yeniEkranAc(ADRES);
+    expect(await screen.findByText('0 · uyan yok')).toBeTruthy();
   });
 
   test('malzemenin kendi satırı malzeme sayfasının Alternatifler sekmesini, ortak kart Genel kurallar > Ortak kartlar görünümünü açar', async () => {

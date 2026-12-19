@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { AlternatifListesiCevabi, AlternatifListesiSatiri, MuadilTuru } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import { AramaKutusu, DurumKutusu, Rozet, Tablo, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
@@ -12,9 +12,10 @@ export const useAlternatifListesi = () => useQuery({
 
 const TON: Record<MuadilTuru, RozetTonu> = { tam: 'tamam', ust: 'bilgi', sartli: 'uyari' };
 const sayi = (v: number) => v.toLocaleString('tr-TR', { maximumFractionDigits: 3 });
-const NITELIK_ADI: Record<string, string> = {
-  form: 'Form', kalite: 'Kalite', durum: 'Durum', yuzey: 'Yüzey', islem: 'İşlem', tolerans: 'Tolerans', d: 'Çap', s: 'Anahtar ağzı',
-  a: 'Genişlik', b: 'Kalınlık', t: 'Kalınlık', D: 'Dış çap', h: 'Yükseklik', l: 'Boy',
+export const NITELIK_ADI: Record<string, string> = {
+  form: 'Form', kalite: 'Kalite', durum: 'Durum', standart: 'Standart', yuzey: 'Yüzey', islem: 'İşlem', tolerans: 'Tolerans',
+  kimstd: 'Kimyasal standart', mekstd: 'Mekanik standart', olcustd: 'Ölçü standardı', kaplamastd: 'Kaplama standardı', ut: 'UT', sertifika: 'Sertifika',
+  d: 'Çap', s: 'Anahtar ağzı', a: 'Genişlik', b: 'Kalınlık', t: 'Kalınlık', D: 'Dış çap', h: 'Yükseklik', l: 'Boy',
 };
 
 export function kabulParcalari(n: AlternatifListesiSatiri['nitelikler']): { ad: string; deger: string }[] {
@@ -50,8 +51,8 @@ function Malzeme({ s }: { s: AlternatifListesiSatiri }) {
 const aranan = (s: AlternatifListesiSatiri) => [s.ad, ...s.malzemeler.flatMap((m) => [m.kod ?? '', m.ad ?? '']), ...s.nitelikler.flatMap((n) => n.degerler ?? [])]
   .join(' ').toLocaleLowerCase('tr');
 
-// Satır seçimi: malzemenin kendi kartı malzeme sayfasının Alternatifler sekmesini, ortak kart Ortak kartlar görünümünü açar.
-export function AlternatifListesi({ sec }: { sec: (s: AlternatifListesiSatiri) => void }) {
+// Satır seçimi çağıranındır: yazan kendi alternatif kartını formda açar, ortak kart Ortak kartlar görünümünü açar.
+export function AlternatifListesi({ sec, ekle }: { sec: (s: AlternatifListesiSatiri) => void; ekle?: ReactNode }) {
   const liste = useAlternatifListesi();
   const [ara, araYaz] = useState('');
   const bulunan = useMemo(() => {
@@ -65,17 +66,19 @@ export function AlternatifListesi({ sec }: { sec: (s: AlternatifListesiSatiri) =
       csv: (s) => kabulParcalari(s.nitelikler).map((p) => `${p.ad} ${p.deger}`).join(' · ') },
     { anahtar: 'durum', baslik: 'Tür', kartRozet: true, hucre: (s) => <Rozet ton={TON[s.tur]}>{TUR_ADI[s.tur]}</Rozet>, csv: (s) => TUR_ADI[s.tur] },
     { anahtar: 'yer', baslik: 'Nerede', kartta: true, hucre: (s) => yerMetni(s.kullanimYerleri) },
-    { anahtar: 'uyan', baslik: 'Uyan kart', kartta: true, hizala: 'sag', hucre: (s) => String(s.uyanSayisi), csv: (s) => s.uyanSayisi },
+    { anahtar: 'uyan', baslik: 'Uyan kart', kartta: true, hizala: 'sag', hucre: (s) => (s.uyanSayisi > 0 ? String(s.uyanSayisi)
+      : <span className="tc-alt-soluk" title="Katalogda şimdilik bu tanıma uyan kart yok">0 · uyan yok</span>), csv: (s) => s.uyanSayisi },
   ];
   return (
     <section className="tc-alt-bolum" aria-label="Alternatifler">
       <div className="tc-altl-ust">
         <AramaKutusu etiket="Alternatif ara" deger={ara} degistir={araYaz} yerTutucu="Stok kodu, ad ya da kalite" />
+        {ekle}
       </div>
       {liste.isPending ? <DurumKutusu durum="yukleniyor" /> : liste.isError ? <DurumKutusu durum="hata" yenile={() => { void liste.refetch(); }} /> : (
         <Tablo
           etiket="Alternatifler" sutunlar={sutunlar} satirlar={bulunan} satirAnahtari={(s) => s.anahtar} satirSec={sec}
-          bosMesaj={ara.trim() === '' ? 'Henüz alternatif yok. Alternatif, malzemenin kartındaki Alternatifler sekmesinden eklenir.' : 'Aramaya uyan alternatif yok.'}
+          bosMesaj={ara.trim() !== '' ? 'Aramaya uyan alternatif yok.' : ekle ? 'Henüz alternatif yok. Alternatif ekle ile bir malzemenin yerine hangi kalite, durum ve ölçünün kabul edildiğini yazın.' : 'Henüz alternatif yok.'}
         />
       )}
     </section>
