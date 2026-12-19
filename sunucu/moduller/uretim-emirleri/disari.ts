@@ -1028,7 +1028,9 @@ export type { AkisKaynakSatiri, AkisKaynakTuru, AsamaKaynakSatiri, AsamaKaynakTu
 export { SMARTES_URETIMI } from './kurallar.ts';
 // 4623 A: tezgâh bağlantısının yazabilmesi kaynağa ve çalışmanın sahibine göre (null açık; değilse nedeni).
 export { tezgahSayimReddi } from './servis.ts';
-export { TERMINAL_KAYNAK, TEZGAH_SAHIP_BILINMIYOR, TEZGAH_SMARTES_BASLATTI } from './kurallar.ts';
+export { ADIM_BASLAMIS, TERMINAL_KAYNAK, TEZGAH_SAHIP_BILINMIYOR, TEZGAH_SMARTES_BASLATTI, sahipReddiMetni } from './kurallar.ts';
+// 4623 B7: adımdaki çalışmayı başlatan kanal (Terminal + SmartES'te sahip); kayıt yoksa null.
+export { adimCalismaSahibi } from './sorgular/emir/sorgular.ts';
 
 // Örnek makine terminali (4289): sayaç farkının düşeceği parçalar, adımın makinede başladığı andan bu yana makine başına.
 export type { AdimMakineSayimi } from './sorgular/tezgah-terminali/sorgular.ts';

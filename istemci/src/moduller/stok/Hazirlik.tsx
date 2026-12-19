@@ -31,7 +31,7 @@ import { cevaptakiTeslimler, useTeslimEtiketi } from './teslim-etiketi.tsx';
 // en eski girişli gözlerden raf sırasıyla toplanır ve toplanan teslim yerine taşınır. Tek istek listesiz de teslim edilebilir.
 type Suzgec = '' | MalzemeIstegiDurumu;
 const SEKMELER: { anahtar: Suzgec; baslik: string }[] = [
-  ...(['acik', 'stok_yok', 'hazirlaniyor', 'teslim', 'iptal'] as const).map((d) => ({ anahtar: d, baslik: ISTEK_DURUMU[d].etiket })),
+  ...(['acik', 'stok_yok', 'hazirlaniyor', 'hazirlandi', 'teslim', 'iptal'] as const).map((d) => ({ anahtar: d, baslik: ISTEK_DURUMU[d].etiket })),
   { anahtar: '', baslik: 'Tümü' },
 ];
 // Ekranın ne işe yaradığı ilk bakışta okunsun diye işin adımları sırasıyla, ikonla gösterilir; Taşı da aynı şeridi kullanır.
@@ -306,7 +306,8 @@ function Istekler() {
   const [iptalEdilecek, setIptalEdilecek] = useState<MalzemeIstegi | null>(null);
   const iptal = useStokKomutu((g: { id: number; surum: number }) => api.post(`/stok/malzeme-istekleri/${g.id}/iptal-et`, { surum: g.surum }), 'İstek iptal edildi.',
     () => setIptalEdilecek(null));
-  const secilebilir = (i: MalzemeIstegi) => yazabilir && ACIK.includes(i.durum) && i.toplamaId === null && !i.yoldaTeslim;
+  // Hazırlanan isteğin lotu doğmuştur: listeye alınmaz, elle teslim ya da iptal edilmez (lot Okut'tan gider).
+  const secilebilir = (i: MalzemeIstegi) => yazabilir && ACIK.includes(i.durum) && i.durum !== 'hazirlandi' && i.toplamaId === null && !i.yoldaTeslim;
   const secililer = Object.values(secim);
   const degistir = (i: MalzemeIstegi) => setSecim((s) => { const y = { ...s }; if (y[i.id]) delete y[i.id]; else y[i.id] = i; return y; });
   const malzemeAdi = (i: MalzemeIstegi) => i.malzemeAd ?? `Kart ${i.malzemeId}`;
@@ -372,7 +373,7 @@ function Istekler() {
 }
 
 // Sekmelerdeki sayı, o sekmede görünecek satır sayısıdır: üç bekleyen durum için birer küçük sorgu (yalnız toplam okunur).
-const BEKLEYEN_DURUMLAR = ['acik', 'stok_yok', 'hazirlaniyor'] as const;
+const BEKLEYEN_DURUMLAR = ['acik', 'stok_yok', 'hazirlaniyor', 'hazirlandi'] as const;
 type BekleyenDurum = (typeof BEKLEYEN_DURUMLAR)[number];
 function useBekleyenSayilari(): Partial<Record<BekleyenDurum, number>> {
   const sonuc = useQueries({

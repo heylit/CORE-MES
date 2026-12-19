@@ -240,8 +240,8 @@ export function tamamlamaEngeli(d: { durum: string; eksikVar: boolean; yapilacak
 export type IstekGecisi = 'hazirla' | 'teslim' | 'iptal';
 export const ISTEK_GECIS_KAYNAKLARI: Record<IstekGecisi, readonly MalzemeIstegiDurumu[]> = {
   hazirla: ['acik', 'stok_yok'],
-  teslim: ['acik', 'stok_yok', 'hazirlaniyor'],
-  iptal: ['acik', 'stok_yok', 'hazirlaniyor'],
+  teslim: ['acik', 'stok_yok', 'hazirlaniyor', 'hazirlandi'],
+  iptal: ['acik', 'stok_yok', 'hazirlaniyor', 'hazirlandi'],
 };
 export function istekGecisEngeli(durum: MalzemeIstegiDurumu, gecis: IstekGecisi): string | null {
   if (ISTEK_GECIS_KAYNAKLARI[gecis].includes(durum)) return null;
@@ -927,6 +927,8 @@ export function istekliTeslimEngeli(
 ): string | null {
   if (!teslim.depoIslemi) return 'İsteği yalnız depo karşılar.';
   if (!ISTEK_GECIS_KAYNAKLARI.teslim.includes(istek.durum)) return 'İstek kapandı; teslim bağlanamaz.';
+  // 4620 D2: hazırlanan isteği yalnız kendi üretim lotu karşılar (lotsuz ikinci teslim çift sayar).
+  if (istek.durum === 'hazirlandi') return 'İsteğin üretim lotu hazırlandı; teslim lotla yapılır.';
   if (teslim.yoldaVar) return 'Bu istek için yolda bir teslim var; istasyon alınca ya da reddedince yenisi gönderilir.';
   const liste = istekListeEngeli(istek);
   if (liste) return liste;

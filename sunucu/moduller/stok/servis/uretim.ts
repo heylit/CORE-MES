@@ -31,6 +31,7 @@ import {
   rezerveSiniri, havuzAkisi, havuzPayi, havuzGeriPayi, enKotuKalite, girdiSec, eksikGirdiEngeli, gkkBekleyenDonusEngeli, geriCevirmeKaliteleri, teslimBolmesi, elleSarfMahsubu, araCevirmeMahsubu, sarfKapanisEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, kartLotuSec, KARTSIZ_ALMA, KARTSIZ_TESLIM, baslatmaKartiEngeli, baslatmaEksikUyarisi,
   sahipsizStatuluHesapla, refakatEtiketi, eksiOnceGeriCevir, eksiOnceGeriAlimi, eksiYeri, hedefAdimEngeli,
 } from '../kurallar.ts';
+import { LOT_AKISI_ESKI_YOL } from '../uretim-lotu-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { akisAraAlanlari, akisTeslimIziYaz } from '../sorgular/uretim-akisi/sorgular.ts';
 import { adimRotaYerleri } from './rota-yeri.ts';
@@ -560,6 +561,8 @@ export async function emreKartiSagla(db: Db, kisiId: number, t: { uretimEmriId: 
   const lot = t.partiId === null ? null : await sorgular.partiBul(db, t.partiId);
   const { tur } = kartGerekir({ ...t, statuId: null, malzemeTuru: null, kalite: 'serbest', emirDurumu: emir?.durum ?? null, lot });
   if (tur === null) return null;
+  // 4620 D2 (Risk D1 notu 2): lotlu emre hammadde eski yolla (kartla) verilmez; lot hazırlıkta doğar. Durdur: kartsız giden lot sayılamaz.
+  if (await sorgular.emirLotAkisinda(db, t.uretimEmriId)) throw dogrulama(LOT_AKISI_ESKI_YOL, 'uretimEmriId');
   const malzemeId = tur === 'lot' ? lot!.malzemeId : t.malzemeId;
   // 4494 D2: emrin bu malzemedeki lotu tekse lot uydurulmadan bilinir: lotsuz teslim kartı o lotla açar, lot bekleyen kart o lota bağlanır.
   const istisna = await sorgular.acikIstisnaKarti(db, t.uretimEmriId, malzemeId);
@@ -2235,7 +2238,8 @@ async function emirKapandi(db: Db, uretimEmriId: number, kisiId: number, neden: 
     await sorgular.rezerveKaydiYaz(db, { malzemeId: r.malzemeId, statuId: r.statuId, uretimEmriId, tur: 'kaldir', miktar: r.miktar, neden, kisiId });
   }
   for (const i of await sorgular.emrinAcikIstekleri(db, uretimEmriId)) {
-    if (istekListeEngeli(i) !== null) continue;
+    // 4620 D2: hazırlanan isteğin lotu doğmuştur; istek lotun iadesiyle kapanır (D4), burada iptal lotu sahipsiz bırakır.
+    if (istekListeEngeli(i) !== null || i.durum === 'hazirlandi') continue;
     await sorgular.istekGecir(db, i.id, i.surum, { kaynaklar: ISTEK_GECIS_KAYNAKLARI.iptal, durum: 'iptal', karsilanan: null, kapatanKisiId: kisiId });
   }
   await sorgular.emrinYoldakiTeslimlerineYaz(db, uretimEmriId, 'Emir kapandı: teslimi alın ya da iptal edin');

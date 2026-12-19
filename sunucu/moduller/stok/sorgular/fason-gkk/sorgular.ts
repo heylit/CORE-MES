@@ -20,7 +20,7 @@ const ANAHTARLAR = `
      WHERE h.uretim_emri_id IS NOT NULL AND h.aciklama LIKE '${FASON_DONUSU_ONEKI}%'
        AND ($1::int IS NULL OR h.uretim_emri_id = $1) AND ($2::int IS NULL OR h.aciklama ~ (' · OP ' || $2::text || '( · |$)'))
   ), giren AS (
-    SELECT d.uretim_emri_id, d.op_no, d.malzeme_id, d.hedef_konum_id AS konum_id, d.parti_id, d.hedef_statu_id AS statu_id, d.miktar, d.zaman, d.id
+    SELECT d.uretim_emri_id, d.op_no, d.malzeme_id, d.hedef_konum_id AS konum_id, COALESCE(d.hedef_parti_id, d.parti_id) AS parti_id, d.hedef_statu_id AS statu_id, d.miktar, d.zaman, d.id
       FROM donus d JOIN stok_konum k ON k.id = d.hedef_konum_id
      WHERE k.tur = 'karantina' AND d.hedef_kalite_durumu = 'karar_bekliyor'
     UNION ALL
