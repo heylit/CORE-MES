@@ -181,6 +181,11 @@ namespace LogoYardimcisi
                     {
                         var kref = Ref(k);
                         SilmeyiKaydet("satış teklifi " + kno, Nesne.SatisTeklifi, kref, () => oku.Teklif(kno));
+                        // 4636 C: CORE kabulü Logo'da 4 (onaylandı) olarak; ölçüm için Logo ekranındaki adına bakılır.
+                        Adim("Teklif durumu 4 (onaylandı)", "POST", "/api/SalesOffer/" + kref + "/status", N("status", 4));
+                        if (ayar.TeklifProjeAlani != null && ayar.DenemeProje != null)
+                            Adim("Teklife proje kodu", "POST", "/api/SalesOffer/" + kref + "/project", N("projectCode", ayar.DenemeProje, "expectedProjectCode", null));
+                        else Console.WriteLine("ATLANDI teklif proje kodu: teklif_proje_alani ya da deneme_proje ayarı yok.");
                         var ks = Adim("Teklif satırları", "GET", "/api/SalesOffer/" + kref, null);
                         if (ks != null)
                         {

@@ -28,6 +28,11 @@ namespace LogoYardimcisi
         public bool SiparisIcerigi;
         // 3315: Logo Objects'te proje kartı veri nesnesinin numarası. Gerçek Logo'da ölçülmedi; yazılmazsa proje uçları kapalıdır (501).
         public int? ProjeNesnesi;
+        // 4636 C: satış teklifi başlığında proje kodunu taşıyan Logo Objects alanının adı. Satış teklifi alanları siparişten farklı adlandırılır;
+        // gerçek Logo'da ölçülmeden yazılmaz. Yazılmazsa teklif projectCode'u yok sayar (cevapta yankılanmaz) ve proje ucu 501 döner.
+        public string TeklifProjeAlani;
+        // 4636 C: yalnız --deneme: Logo'da var olan bir proje kodu; teklif_proje_alani ile birlikte yazılırsa projeli teklif denenir.
+        public string DenemeProje;
         // 4540 (1): Logo sistem veritabanının adı (kullanıcı listesi L_CAPIUSER orada). Yazılırsa talep fişini açan Logo kullanıcısının adı okunur;
         // yazılmazsa talep eden boş kalır. Yalnız harf, rakam ve alt çizgi (SQL metnine ad olarak girer).
         public string SistemVeritabani;
@@ -35,7 +40,7 @@ namespace LogoYardimcisi
         static readonly string[] Adlar =
         {
             "port", "anahtar", "logo_kullanici", "logo_parola", "firma_no", "donem_no", "sql_baglanti", "ambar_no", "isyeri_no",
-            "deneme_satici", "deneme_alici", "deneme_hedef_ambar", "siparis_icerigi", "proje_nesnesi", "sistem_veritabani",
+            "deneme_satici", "deneme_alici", "deneme_hedef_ambar", "siparis_icerigi", "proje_nesnesi", "sistem_veritabani", "teklif_proje_alani", "deneme_proje",
         };
 
         public static Ayar DosyadanOku(string yol)
@@ -79,6 +84,10 @@ namespace LogoYardimcisi
             a.SiparisIcerigi = icerik == "acik";
             if (Metin(d, "proje_nesnesi", false) != null) a.ProjeNesnesi = Tam(d, "proje_nesnesi", 0, 9999, null);
             a.SistemVeritabani = Metin(d, "sistem_veritabani", false);
+            a.TeklifProjeAlani = Metin(d, "teklif_proje_alani", false);
+            if (a.TeklifProjeAlani != null && !System.Text.RegularExpressions.Regex.IsMatch(a.TeklifProjeAlani, "^[A-Z][A-Z0-9_]{0,39}$"))
+                throw new GecersizIstek("Ayar geçersiz: teklif_proje_alani büyük harf, rakam ve alt çizgi olmalı (Logo Objects alan adı).");
+            a.DenemeProje = Metin(d, "deneme_proje", false);
             if (a.SistemVeritabani != null && !System.Text.RegularExpressions.Regex.IsMatch(a.SistemVeritabani, "^[A-Za-z0-9_]{1,64}$"))
                 throw new GecersizIstek("Ayar geçersiz: sistem_veritabani yalnız harf, rakam ve alt çizgi olmalı.");
             return a;

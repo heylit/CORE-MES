@@ -33,6 +33,7 @@ namespace LogoYardimcisi
             MalzemeAnlikYollari();
             DegisenYollariKur();
             HizmetAramaYollari();
+            TeklifProjesiYollari();
         }
 
         // 4172-1 satış siparişi okuma (yazar A)
@@ -53,6 +54,8 @@ namespace LogoYardimcisi
         partial void DegisenYollariKur();
         // 4540 (3) hizmet kartı araması
         partial void HizmetAramaYollari();
+        // 4636 C satış teklifinin proje kodu
+        partial void TeklifProjesiYollari();
     }
 
     public sealed partial class Sorgular

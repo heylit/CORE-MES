@@ -1586,6 +1586,8 @@ namespace LogoYardimcisi
             var secili = Json.Metin(g, "salesCustomerCode", false);
             var durum = Secenek(g, "status", new[] { 0, 1, 4 });
             var notlar = NotParcalari(Json.Metin(g, "note", false));
+            // 4636 C: proje kodu yalnız alan adı ölçülmüşse yazılır; değilse yok sayılır, cevapta yankılanmaz (CORE projesiz gitti sayar).
+            var proje = ayar.TeklifProjeAlani == null ? null : ProjeKoduOku(g);
             var d = DovizCoz(g);
             var satirlar = new List<SiparisSatiri>();
             var iskontolar = new List<decimal?>();
@@ -1617,6 +1619,7 @@ namespace LogoYardimcisi
                 if (musteri == null) return Cevap.Ret("CRM satış müşterisi " + secili + " Logo'da cari " + cari + " ile bağlı değil; firma kartında yeniden seçin.");
             }
             if (musteri == null) return Cevap.Ret("Cari " + cari + " CRM satış müşterisi olarak tanımlı değil (Logo validate 4208).");
+            if (proje != null && oku.Proje(proje) == null) return Cevap.Ret(TeklifProjesiYok(proje));
             for (var i = 0; i < satirlar.Count; i++)
             {
                 var yok = KodYoksa(satirlar[i].Tur, satirlar[i].Kod, false, i + 1);
@@ -1627,6 +1630,7 @@ namespace LogoYardimcisi
             b.Ekle("SLSCUSTCODE", musteri).Ekle("TRCODE", 1).Ekle("TYP", 1).Ekle("FICHENO", no).Ekle("DATE", tarih).Ekle("ARP_CODE", cari);
             b.Ekle("SOURCEINDEX", ayar.AmbarNo).Ekle("STATUS", durum).Ekle("POFFERBEGDT", tarih);
             if (gecerlilik != null) b.Ekle("POFFERENDDT", gecerlilik);
+            if (proje != null) b.Ekle(ayar.TeklifProjeAlani, proje);
             for (var i = 0; i < notlar.Count; i++) b.Ekle("GENEXP" + (i + 1), notlar[i]);
             if (d != null) b.Ekle("GENEXCTYP", 1).Ekle("LINEEXCTYP", 1).Ekle("TRCURR", d.Tur).Ekle("TRRATE", d.Kur).Ekle("REPORTRATE", d.Kur);
             var la = new List<AlanListesi>();
@@ -1656,8 +1660,10 @@ namespace LogoYardimcisi
             var f = new List<string>();
             Esit(f, "satır sayısı", satirlar.Count, okunan.Count);
             Esit(f, "STATUS", durum, t.Durum);
+            if (proje != null) Esit(f, "PROJECTREF kodu", proje, t.Proje);
             if (brut > 0 && t.NetToplam <= 0) f.Add("NETTOTAL 0 kaldı (ALTNR ya da satır STATUS tuzağı)");
-            return f.Count > 0 ? DogrulamaTutmadi("Satış teklifi", t.Ref, f) : Cevap.Basari(t.Ref);
+            if (f.Count > 0) return DogrulamaTutmadi("Satış teklifi", t.Ref, f);
+            return proje == null ? Cevap.Basari(t.Ref) : Cevap.Basari(t.Ref, "projectCode", t.Proje);
         }
 
         Cevap TeklifSatirlari(int kayit)

@@ -45,6 +45,8 @@ o Windows kullanıcısınca okunabilir olmalı; içinde Logo parolası ve SQL ba
 | `deneme_hedef_ambar` | İsteğe bağlı, yalnız `--deneme` için ambar fişinin hedef ambar no'su (kaynak `ambar_no`); yoksa ambar fişi denenmez. |
 | `siparis_icerigi` | İsteğe bağlı, `acik` ya da `kapali` (varsayılan `kapali`). Açıkken satın alma siparişi içeriği okunur (`GET /api/PurchaseOrder/{no}/content`, kart 2987); fiyat taşıdığı için ayrıca açılır. Kapalıyken uç 404 döner ve Logo'ya sorulmaz. |
 | `sistem_veritabani` | İsteğe bağlı (4540). Logo sistem veritabanının adı (kullanıcı listesi `L_CAPIUSER` oradadır). Yazılırsa Logo'dan gelen talepte "talep eden" fişi açan Logo kullanıcısının adıdır; SQL kullanıcısının o veritabanında da okuma yetkisi olmalı. Yazılmazsa talep eden boş kalır ve başka veritabanına sorgu gitmez. Yalnız harf, rakam ve alt çizgi. |
+| `teklif_proje_alani` | İsteğe bağlı (4636). Satış teklifi başlığında proje kodunu taşıyan Logo Objects alanının adı; gerçek Logo'da ölçülür (satış teklifi alanları siparişten farklı adlandırılır). Yazılmazsa teklif `projectCode`'u yok sayar (cevapta yankılanmaz, CORE teklifi projesiz gitti sayar) ve `POST /api/SalesOffer/{ref}/project` 501 döner. Büyük harf, rakam, alt çizgi. |
+| `deneme_proje` | İsteğe bağlı, yalnız `--deneme` için Logo'da var olan proje kodu; `teklif_proje_alani` ile birlikte yazılırsa deneme teklifine proje kodu yazılır. |
 
 ## Çalıştırma
 
@@ -303,6 +305,7 @@ yalnız bu koşuda açılan ve numarası SQL'den yeniden okunup önekle başlad�
   oluşma sırası; pasif CRM müşterisi (`LG_CSTVND.ACTIVE <> 0`) listelenmez. Teklif `salesCustomerCode` verilmezse bu sıranın ilkini kullanır; verilirse
   (firma kartında seçilen kod) kod bu cariye bağlıysa onu Logo'daki yazımıyla kullanır, bağlı değilse teklifi reddeder. CORE seçili kodu yalnız
   `salesCustomerCodeAccepted` gelirse gönderir. Eski yardımcı listeyi vermez, CORE yalnız "CRM" rozeti gösterir. Satış siparişi tekliften açılır (`POST /api/SalesOffer/{ref}/toOrder`).
+- 4636: `AddRich` isteğe bağlı `projectCode` alır; `teklif_proje_alani` yazılıysa başlığa yazılır, SQL'den (`PURCHOFFER.PROJECTREF`) geri okunur ve cevapta `projectCode` olarak döner. `POST /api/SalesOffer/{ref}/project` `{ projectCode, expectedProjectCode }` var olan teklifin yalnız proje kodunu yazar: Logo'daki kod `expectedProjectCode`'dan farklıysa (elle değişmiş) yazmaz, proje Logo'da yoksa reddeder, iptal teklife yazmaz, yazdıktan sonra geri okur. `--deneme` teklif durumu 4'ü ve (ayar varsa) proje kodunu da dener.
 - 4153: teklif kendi anahtarıyla gider ("Logo: satış teklifi gönderimi", kapalı gelir). Teklifi Logo'ya gönderilmeyecek siparişi
   "Logo: teklifsiz satış siparişi gönderimi" (kapalı gelir) açıkken `POST /api/SalesOrder/AddRich` teklif bağı olmadan açar: gövde teklifle
   aynı adlarda (`number`, `date`, `arpCode`, `orderStatus`, `customerOrderNo`, `note`, `projectCode`, `currencyCode`, `rate`, satırda `type`,

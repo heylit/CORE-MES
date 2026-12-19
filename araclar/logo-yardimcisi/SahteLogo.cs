@@ -95,6 +95,8 @@ namespace LogoYardimcisi
         {
             public int Ref, Nesne, Trcode, Durum, DovizTuru;
             public string No, Cari;
+            // 4636 C: satış teklifinin proje kodu (sahtede alan adı PROJECT_CODE; gerçekte teklif_proje_alani).
+            public string Proje;
             public bool Iptal;
             public decimal Net, Kur;
             public DateTime? Tarih;
@@ -382,6 +384,7 @@ namespace LogoYardimcisi
                 f.Durum = I(baslik.Deger("STATUS"));
                 f.DovizTuru = baslik.Var("TRCURR") ? I(baslik.Deger("TRCURR")) : 0;
                 f.Kur = baslik.Var("TRRATE") ? D(baslik.Deger("TRRATE")) : 0;
+                if (baslik.Var("PROJECT_CODE")) f.Proje = (string)baslik.Deger("PROJECT_CODE");
                 toplamSifir = baslik.Var("ALTNR") || baslik.Var("LASTREVISION") || satirlar.Any(s => s.Var("STATUS"));
                 foreach (var s in satirlar)
                 {
@@ -485,6 +488,7 @@ namespace LogoYardimcisi
             if (baslik.Var("ORDER_STATUS")) f.Durum = I(baslik.Deger("ORDER_STATUS"));
             if (baslik.Var("STATUS")) f.Durum = I(baslik.Deger("STATUS"));
             if (baslik.Var("CANCELLED")) f.Iptal = I(baslik.Deger("CANCELLED")) == 1;
+            if (nesne == Nesne.SatisTeklifi && baslik.Var("PROJECT_CODE")) f.Proje = (string)baslik.Deger("PROJECT_CODE");
             var siparis = nesne == Nesne.SatinAlmaSiparisi || nesne == Nesne.SatisSiparisi;
             if (siparis && baslik.Var("DATE")) f.Tarih = LogoTarihi(baslik.Deger("DATE"));
             foreach (var x in f.Satirlar)
@@ -696,6 +700,7 @@ namespace LogoYardimcisi
             b.NetToplam = f.Net;
             b.DovizTuru = f.DovizTuru;
             b.Kur = f.Kur;
+            b.Proje = f.Nesne == Nesne.SatisTeklifi ? f.Proje : null;
             return b;
         }
 

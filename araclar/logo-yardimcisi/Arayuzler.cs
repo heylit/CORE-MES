@@ -189,6 +189,8 @@ namespace LogoYardimcisi
         public decimal NetToplam;
         public int DovizTuru;
         public decimal Kur;
+        // 4636 C: yalnız satış teklifinde dolar (PURCHOFFER.PROJECTREF -> PROJECT.CODE); projesizse null.
+        public string Proje;
     }
 
     public sealed class FisSatiri
