@@ -24,7 +24,7 @@ import { ISTEK_HAZIRLANDI } from './servis/teslim.ts';
 // Ayar kapalıyken ve eski kartı olan emirde akış değişmez; lotlu emirde eski yollar numarasız kart açmaz.
 const PAROLA = 'dogru-parola-1';
 const ROL_ISLEMLERI: Record<string, string[]> = {
-  depo: ['stok.giris', 'stok.transfer', 'stok.istek', 'stok.toplama', 'stok.geri-al'],
+  depo: ['stok.giris', 'stok.transfer', 'stok.istek', 'stok.toplama', 'stok.geri-al', 'etiket-merkezi.oku'],
   operator: ['stok.istek'],
 };
 interface Cevap<T = unknown> { durum: number; govde: T }
@@ -246,6 +246,36 @@ describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
     assert.equal((await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_hareketi WHERE hedef_parti_id IS NOT NULL AND malzeme_id = $1', [h]))!.n, 0, 'devir yok');
     assert.equal(Number((await o().vt.tek<{ m: string }>('SELECT COALESCE(sum(miktar), 0)::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND parti_id IS NULL',
       [h, hazirlikKonumu]))!.m), 3, 'HM partisiz bakiyede hazırlık konumunda bekler');
+    const b = await istek<{ bekleyenler: { tur: string; id: number; baslik: string }[] }>('depo', 'GET', '/etiket-merkezi/bekleyenler');
+    assert.equal(b.govde.bekleyenler.find((x) => x.tur === 'refakat-partisi' && x.id === l[0]!.id)?.baslik, l[0]!.lotNo, 'lotsuz kaynaklı lotun kartı da basılacaklarda (D2b)');
+  });
+
+  test('D2b: doğan lotun refakat kartı ayar kapalıyken de Basılacaklar\'da; kart UL numarasını ve kaynak lotu basar', async () => {
+    const { lt, i, e } = await hazirlik('2');
+    const t = toplamaAyrintiCevabi.parse((await listeAc([i.id], { konumId: hazirlikKonumu })).govde);
+    assert.equal((await toplaVeBitir(t)).durum, 200);
+    const ul = (await lotlar()).find((x) => x.uretimEmriId === e)!;
+    const b = await istek<{ bekleyenler: { tur: string; id: number; baslik: string; ayrinti: string }[] }>('depo', 'GET', '/etiket-merkezi/bekleyenler');
+    assert.equal(b.durum, 200, JSON.stringify(b.govde));
+    const satir = b.govde.bekleyenler.find((x) => x.tur === 'refakat-partisi' && x.id === ul.id);
+    assert.ok(satir, 'refakat kâğıdı ayarı kapalı (varsayılan) iken UL kartı bekler (E2)');
+    assert.equal(satir.baslik, ul.lotNo);
+    assert.match(satir.ayrinti, new RegExp(`Lot ${lt.lotNo}`));
+    // Refakat kartı yalnız malzemeli (ürünü belli) emre basılır.
+    await o().sahip.sorgu('UPDATE uretim_emri SET malzeme_no = $2 WHERE id = $1', [e, await kart('mamul')]);
+    const c = await istek<{ kayitlar: { id: number; baslik: string }[]; eksikler: number[]; onizleme: { tur: string; satirlar?: string[]; veri?: string }[] }>(
+      'depo', 'GET', `/etiket-merkezi/sablonlar/refakat-100x150/kayit-cikti?tur=refakat-partisi&id=${ul.id}&dil=zpl&dpi=203`);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.deepEqual([c.govde.kayitlar.map((x) => x.baslik), c.govde.eksikler], [[ul.lotNo], []]);
+    const yazilar = c.govde.onizleme.flatMap((o) => o.satirlar ?? []);
+    assert.ok(yazilar.includes(ul.lotNo), 'büyük satır UL numarası');
+    assert.ok(yazilar.includes(lt.lotNo), 'lot bandı kaynak LT');
+    // Eski akış kartı ayar kapalıyken bugünkü gibi beklemez (4595 a değişmedi).
+    const eski = await hazirlik('1');
+    const eskiKart = (await o().sahip.tek<{ id: number }>('INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, parti_id, acan_kisi_id) VALUES ($1, 1, $2, $3, $4) RETURNING id',
+      [eski.e, eski.h, eski.lt.partiId, kisiler.get('yonetici')]))!.id;
+    const b2 = await istek<{ bekleyenler: { tur: string; id: number }[] }>('depo', 'GET', '/etiket-merkezi/bekleyenler');
+    assert.ok(!b2.govde.bekleyenler.some((x) => x.tur === 'refakat-partisi' && x.id === eskiKart), 'numarasız kart ayarla kalır');
   });
 
   test('devir geri alınır: parti de ters döner, defter tutar; devir yer ya da miktarla düzeltilmez', async () => {
