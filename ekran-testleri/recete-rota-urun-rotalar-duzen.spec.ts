@@ -228,6 +228,18 @@ test('4631 operasyon seridi tasmaz, hat haritasina yer birakir', async ({ page, 
   await expect(sema.locator('[data-parca="hizli-satir"]')).toHaveCount(0);
   await expect(sema.locator('[data-parca="temel-satir"]').getByLabel('İstasyon')).toBeVisible();
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  // 4631: ipucu cikan alan (ayarci yeni isaretli) kutusu satirdaki diger kutularla ayni ustte kalir.
+  const panel = sema.getByRole('complementary', { name: 'Düzenleme paneli' });
+  await panel.getByRole('tab', { name: /^Ayrıntı/ }).click();
+  const ayarci = panel.getByRole('checkbox', { name: 'Ayarcı gerekir' });
+  if (await ayarci.isChecked()) await ayarci.click();
+  await ayarci.click();
+  await expect(panel.getByText('Ayar süresini yazın.')).toBeVisible();
+  const ayarUst = (await kutu(panel.locator('.tc-rr1-ayr .tc-rr1-alan-ic:has(input[aria-label="Ayar / parti"])'))).y;
+  const makineUst = (await kutu(panel.locator('.tc-rr1-ayr select[aria-label="Makine"]'))).y;
+  // 1024 altinda izgara iki sutundur; Ayar / parti alt satira iner, ayni satirda Makine yoktur.
+  if (genislik >= 1024) expect(Math.abs(ayarUst - makineUst)).toBeLessThanOrEqual(2);
+  await ayarci.click();
   const s = await kutu(serit);
   const kap = await kutu(sema.locator('.tc-rr1-hatli-kap'));
   expect(s.x + s.width).toBeLessThanOrEqual(kap.x + kap.width + 1);

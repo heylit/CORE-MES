@@ -1246,7 +1246,8 @@
 @media (min-width: 1024px) { .tc-rr1-hat-cubuk > .tc-rr1-opserit { max-inline-size: 55%; } }
 /* 4631 (kullanıcı 19.12 20:54): adım paneli tek ızgara düzenidir. Her alan aynı boydadır (--alan-boy), etiketler tek satırdır;
    süre birimi alanın içinde sağda küçük bir ek gibi durur, ayrı kutu değildir. */
-.tc-rr1-temel, .tc-rr1-ayr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--b-2) var(--b-3); align-items: end; }
+/* Etiketler tek satır olduğundan üstten hizalanır: bir alanın altındaki ipucu ya da hata kutuyu yukarı itmez, satırı aşağı uzatır. */
+.tc-rr1-temel, .tc-rr1-ayr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--b-2) var(--b-3); align-items: start; }
 .tc-rr1-ayr { margin-top: var(--b-2); }
 :is(.tc-rr1-temel, .tc-rr1-ayr) > .tc-rr1-alan > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 :is(.tc-rr1-temel, .tc-rr1-ayr) :is(.tc-rr1-secim, .tc-rr1-sayi, .tc-ksecici-dugme) { inline-size: 100%; min-height: var(--alan-boy); }
