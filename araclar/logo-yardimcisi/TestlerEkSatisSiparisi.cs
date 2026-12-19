@@ -25,6 +25,7 @@ namespace LogoYardimcisi
             s.SiraNo = 1;
             s.Kod = Malzeme;
             s.Birim = "ADET";
+            s.Durum = 4;
             s.Miktar = 10m;
             s.Sevk = 4m;
             s.Fiyat = 100m;
@@ -92,6 +93,7 @@ namespace LogoYardimcisi
             var satir = (Dictionary<string, object>)((object[])Z(c)["lines"])[0];
             Esit(Malzeme, satir["code"], "satır kodu");
             Esit(4m, Convert.ToDecimal(satir["shippedQuantity"]), "sevk edilen");
+            Esit(4, satir["status"], "4635 D1: satır onay durumu (ORFLINE.STATUS)");
             var sevk = (Dictionary<string, object>)((object[])satir["dispatches"])[0];
             Esit("ORN-IRS-5", sevk["dispatchNo"], "irsaliye bağı");
             Esit("ORN-FAT-5", sevk["invoiceNo"], "fatura bağı");
@@ -115,7 +117,7 @@ namespace LogoYardimcisi
             Esit(null, bos["currencyPrice"], "PRPRICE yoksa null, PRICE'tan uydurulmaz");
             Esit(null, bos["currencyType"], "PRCURR yoksa null");
             Esit(null, bos["lineRate"], "TRRATE yoksa null");
-            Icerir(new Sorgular(1, 1).SatisSiparisiSatirlari(), "U.CODE, L.PRPRICE, L.PRCURR, L.TRRATE FROM");
+            Icerir(new Sorgular(1, 1).SatisSiparisiSatirlari(), "U.CODE, L.PRPRICE, L.PRCURR, L.TRRATE, L.STATUS FROM");
         }
 
         static void T_4172_1_ayni_numarali_iki_satis_siparisi_409()
