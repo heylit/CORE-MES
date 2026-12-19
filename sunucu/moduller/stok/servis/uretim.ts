@@ -32,7 +32,7 @@ import {
   sahipsizStatuluHesapla, refakatEtiketi, eksiOnceGeriCevir, eksiOnceGeriAlimi, eksiYeri, hedefAdimEngeli,
 } from '../kurallar.ts';
 import { LOT_AKISI_ESKI_YOL } from '../uretim-lotu-kurallar.ts';
-import { hazirlikIstekleriniKapat, lotTamamiDenetle, lotTeslimPartisi, lotuKilitle } from './uretim-lotu.ts';
+import { hazirlikIstekleriniKapat, hazirlikIstekleriniKilitle, lotTamamiDenetle, lotTeslimPartisi, lotuKilitle } from './uretim-lotu.ts';
 import * as sorgular from '../sorgular.ts';
 import { akisAraAlanlari, akisTeslimIziYaz } from '../sorgular/uretim-akisi/sorgular.ts';
 import { adimRotaYerleri } from './rota-yeri.ts';
@@ -896,6 +896,7 @@ export async function teslimiKapat(db: Db, kisiId: number, t: TeslimHam, miktar:
   await korumali(async () => {
     // 4620 D4 (T4): lotun teslimi lot satırını bakiyeden önce kilitler (Risk D4 koşul B).
     const lot = await lotuKilitle(db, t.partiId);
+    const hazirlik = lot === null ? null : await hazirlikIstekleriniKilitle(db, t.partiId, t.kaynakKonumId);
     const istek = t.istekId === null ? null : await sorgular.istekBul(db, t.istekId, true);
     const fazlaNotu = istek === null ? null : istenenFazlaNotu(istek.miktar, miktar);
     const q = t.kaliteDurumu;
@@ -924,7 +925,7 @@ export async function teslimiKapat(db: Db, kisiId: number, t: TeslimHam, miktar:
       varMi: () => sorgular.teslimVarMi(db, id), bulunamadiIletisi: 'Teslim bulunamadı.',
     });
     if (istek) await istegiTeslimlerleKapat(db, kisiId, istek);
-    if (lot !== null) await hazirlikIstekleriniKapat(db, kisiId, t.partiId, t.kaynakKonumId);
+    await hazirlikIstekleriniKapat(db, kisiId, hazirlik);
   });
   await yoldaGoreviniKapat(db, t);
 }
