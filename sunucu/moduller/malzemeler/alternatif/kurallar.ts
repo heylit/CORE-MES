@@ -2,7 +2,7 @@
 // aday kart zarfa göre "ayni", "icinde", "sartli" (izin ister) ya da "disi" çıkar. Kesit ölçüsü istenenden küçük olamaz, en çok pay kadar
 // büyük olabilir; lama ve blokta ölçüler sıralanıp eşlenir, boruda iç çap istenenden büyük olamaz (3398 stok kontrolüyle aynı kural).
 import type {
-  AlternatifKarti, AlternatifZarfi, DurumMuadili, KaliteMuadili, KapsamTuru, KosulTuru, KullanimYeri, MuadilTuru, SetKipi, SetNiteligi, SinirDegeri, SinirNiteligi, ZarfSonucu,
+  AlternatifKarti, AlternatifListesiSatiri, AlternatifZarfi, DurumMuadili, KaliteMuadili, KapsamTuru, KosulTuru, KullanimYeri, MuadilTuru, SetKipi, SetNiteligi, SinirDegeri, SinirNiteligi, ZarfSonucu,
 } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import { SET_LISTE_NITELIKLERI } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import { olcuEtiketi } from '#paylasilan/malzeme-alternatif-ozeti.ts';
@@ -564,4 +564,27 @@ export function kosulDegerlendir(k: KosulAlanlari, b: KosulBaglami): { sonuc: Ko
   if (belirsiz) return { sonuc: 'belirsiz', nedenler };
   if (k.onayGerekir) return { sonuc: 'onay-ister', nedenler: ['Müşteri onayı gerekir'] };
   return { sonuc: 'gecer', nedenler: [] };
+}
+
+// 4629: İkame ve alternatifler listesi. Ortak karta bağlı setler ortak kartın tek satırında toplanır (malzemeleri bağlı setlerin ana kartları,
+// uyan sayısı toplamları); bağı olmayan ortak kart da satır olur. Malzemenin kendi seti kendi satırıdır.
+export interface ListeSeti {
+  id: number; anaNo: number; ad: string; tur: MuadilTuru; kullanimYerleri: KullanimYeri[]; uyanSayi: number; nitelikler: AlternatifListesiSatiri['nitelikler'];
+  ortakKartId: number | null; kod: string | null; kartAdi: string | null; aktif: boolean;
+}
+export interface ListeOrtakKarti { id: number; ad: string; tur: MuadilTuru; kullanimYerleri: KullanimYeri[]; nitelikler: AlternatifListesiSatiri['nitelikler'] }
+export function alternatifListesiKur(setler: readonly ListeSeti[], ortaklar: readonly ListeOrtakKarti[]): AlternatifListesiSatiri[] {
+  const malzeme = (t: ListeSeti) => ({ no: t.anaNo, kod: t.kod, ad: t.kartAdi, aktif: t.aktif });
+  const kendi = setler.filter((t) => t.ortakKartId === null).map((t): AlternatifListesiSatiri => ({
+    anahtar: `set-${String(t.id)}`, setId: t.id, ortakKartId: null, ad: t.ad, tur: t.tur, kullanimYerleri: t.kullanimYerleri,
+    nitelikler: t.nitelikler, uyanSayisi: t.uyanSayi, malzemeler: [malzeme(t)],
+  }));
+  const ortak = ortaklar.map((o): AlternatifListesiSatiri => {
+    const bagli = setler.filter((t) => t.ortakKartId === o.id);
+    return {
+      anahtar: `ortak-${String(o.id)}`, setId: null, ortakKartId: o.id, ad: o.ad, tur: o.tur, kullanimYerleri: o.kullanimYerleri,
+      nitelikler: o.nitelikler, uyanSayisi: bagli.reduce((n, t) => n + t.uyanSayi, 0), malzemeler: bagli.map(malzeme),
+    };
+  });
+  return [...kendi, ...ortak];
 }

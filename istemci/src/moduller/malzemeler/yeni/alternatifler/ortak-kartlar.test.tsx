@@ -34,10 +34,17 @@ const sekmeyiAc = async () => {
   return screen.findByText('ORN Paslanmaz mil, üst kalite');
 };
 
+// 4629: eski kabul sınırı sekmeleri Genel kurallar altında; açılış görünümü eskisi gibi Kart sonucu.
+const genelKurallar = async () => {
+  fireEvent.click(await screen.findByRole('tab', { name: /Genel kurallar/ }));
+  fireEvent.click(await screen.findByRole('tab', { name: /Kart sonucu/ }));
+};
+
 describe('Ortak alternatif kartları sekmesi (4089)', () => {
   test('okuyan listeyi koşul ve bağlı malzemeyle görür; ekleme, düzenleme ve bağlama düğmesi yok', async () => {
     sunucuKur(OKUYAN, { 'GET /malzeme-alternatifleri': () => json(200, TANIMLAR), 'GET /malzeme-alternatifleri/ortak-kartlar': () => json(200, LISTE) });
     yeniEkranAc(ADRES);
+    await genelKurallar();
     await sekmeyiAc();
     expect(screen.getAllByText('2 malzeme').length).toBeGreaterThan(0);
     expect(screen.getAllByText(/316L ya da 316TI/).length).toBeGreaterThan(0);
@@ -53,6 +60,7 @@ describe('Ortak alternatif kartları sekmesi (4089)', () => {
       'POST /malzeme-alternatifleri/ortak-kartlar/kaydet': () => json(200, { id: 5, bagli: ORTAK.bagli }),
     });
     yeniEkranAc(ADRES);
+    await genelKurallar();
     await sekmeyiAc();
     fireEvent.click(screen.getByRole('button', { name: 'ORN Paslanmaz mil, üst kalite düzenle' }));
     expect(await screen.findByRole('heading', { name: 'Özet ve kayıt' })).toBeTruthy();
@@ -75,6 +83,7 @@ describe('Ortak alternatif kartları sekmesi (4089)', () => {
       'POST /malzeme-alternatifleri/ortak-kartlar/5/bagla': () => json(200, { baglar: [] }),
     });
     yeniEkranAc(ADRES);
+    await genelKurallar();
     await sekmeyiAc();
     fireEvent.click(screen.getByRole('button', { name: 'ORN Paslanmaz mil, üst kalite malzemelere bağla' }));
     const pencere = await screen.findByRole('dialog');
@@ -96,6 +105,7 @@ describe('Ortak alternatif kartları sekmesi (4089)', () => {
       },
     });
     yeniEkranAc(ADRES);
+    await genelKurallar();
     await sekmeyiAc();
     fireEvent.click(screen.getByRole('button', { name: 'ORN Paslanmaz mil, üst kalite malzemelere bağla' }));
     const pencere = await screen.findByRole('dialog');
@@ -113,6 +123,7 @@ describe('Ortak alternatif kartları sekmesi (4089)', () => {
       'POST /malzeme-alternatifleri/ortak-kartlar/5/kaldir': () => json(200, { tamam: true }),
     });
     yeniEkranAc(ADRES);
+    await genelKurallar();
     await sekmeyiAc();
     fireEvent.click(screen.getByRole('button', { name: 'ORN Paslanmaz mil, üst kalite kaldır' }));
     const onay = await screen.findByRole('dialog', { name: 'ORN Paslanmaz mil, üst kalite kaldırılsın mı?' });
