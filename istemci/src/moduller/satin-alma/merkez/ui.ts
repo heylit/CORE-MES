@@ -52,6 +52,7 @@ import { belgeEpostasiAc, belgePenceresiAc } from "./belge-epostasi-kopru.ts";
 import { basamakHatasi, basamakTemiz, fiyatYapistir, kayitHatasi, sutunTeklifi, tekliftenSutun, topluBos, topluKayit, type TopluSutun } from "./toplu-teklif.ts";
 import { siparisDuzenleAc } from "./siparis-penceresi.ts";
 import { teklifFirmasi } from "./teklif-listesi.ts";
+import { icerikBasinaKaydir } from "../../../ortak/arayuz/icerik-basi.ts";
 /* ================= modal altyapısı ================= */
 // Pencere ortak pencerenin (ortak/arayuz/Pencere.tsx) yapısını ve sınıflarını kullanır: perde, başlık satırı ve kapat düğmesi,
 // kayan gövde, alt satır. İçerik prototipin dizgisi olarak kalır; .mh, .mb, .mf ortak bölmelere eşlenir.
@@ -1073,7 +1074,7 @@ export function go(page: Page, id?: string | null, tab?: string | null): void {
   if (page === "request" && id && talepYonlendirici?.(id, tab ?? null)) return;
   sayfayaGit(page, id, tab);
 }
-function sayfayaGit(page: Page, id?: string | null, tab?: string | null): void { partileriUnut(); takibiUnut(); V.page = page; V.id = id || null; V.tab = tab || null; V.siparis = null; V.siparisSekme = "kalemler"; UI.wDraft = null; $("#gres").hidden = true; render(); window.scrollTo(0, 0); }
+function sayfayaGit(page: Page, id?: string | null, tab?: string | null): void { partileriUnut(); takibiUnut(); V.page = page; V.id = id || null; V.tab = tab || null; V.siparis = null; V.siparisSekme = "kalemler"; UI.wDraft = null; $("#gres").hidden = true; render(); icerikBasinaKaydir(document.querySelector("[data-sa-merkez]")); }
 /** 4453: Siparişler listesinden tek siparişin sayfası (talebin içinde, yalnız o tedarikçinin siparişi). */
 export function siparisAc(talepId: string, teklifId: string): void { sayfayaGit("request", talepId, "order"); V.siparis = teklifId; render(); }
 document.addEventListener("click", (e) => {
@@ -1629,7 +1630,7 @@ document.addEventListener("input", (e) => {
 document.addEventListener("change", (e) => {
   if (!kokIcinde(e)) return;
   const t = e.target as FormEl;
-  if (t.dataset.ch === "role") { setRole(t.value as Role); V.page = "dash"; V.id = null; V.tab = null; render(); window.scrollTo(0, 0); return; }
+  if (t.dataset.ch === "role") { setRole(t.value as Role); V.page = "dash"; V.id = null; V.tab = null; render(); icerikBasinaKaydir(document.querySelector("[data-sa-merkez]")); return; }
   const filt = t.dataset.ch ? ({ "status-filter": "status", "prio-filter": "prio", "dept-filter": "dept", "mcat": "mcat" } as Record<string, "status" | "prio" | "dept" | "mcat">)[t.dataset.ch] : undefined;
   if (filt) { V[filt] = t.value; render(); return; }
   if (t.closest && t.closest("#bulk")) { BULK!.dirty = true; if (t.dataset.bf === "supplierId") bulkRerender(); else { bulkRead(); bulkLive(); } return; }

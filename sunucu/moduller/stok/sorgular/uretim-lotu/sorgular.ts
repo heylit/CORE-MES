@@ -54,3 +54,7 @@ export const uretimLotuPartileri = async (db: Db, partiIdler: readonly number[])
   partiIdler.length === 0 ? new Set() : new Set((await db.sorgu<{ id: number }>(
     `SELECT p.id FROM stok_parti p JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id
       WHERE p.id = ANY($1::bigint[]) AND r.lot_no IS NOT NULL`, [partiIdler])).map((x) => Number(x.id)));
+// Refakat kartı basımı (D2b): numaralı lotun doğarken donan bilgisi; eski kartta null.
+export const uretimLotuKunyesi = (db: Db, id: number): Promise<{ lotNo: string; mamulRevizyonu: string | null; rotaRevizyonuId: number | null } | null> =>
+  db.tek(`SELECT lot_no AS "lotNo", mamul_revizyonu AS "mamulRevizyonu", rota_revizyonu_id AS "rotaRevizyonuId"
+            FROM stok_refakat_partisi WHERE id = $1 AND lot_no IS NOT NULL`, [id]);
