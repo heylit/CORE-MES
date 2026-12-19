@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { kalipHatasi, numaraDonemi, numaraKur } from '#paylasilan/numara.ts';
 import { STOK_AYARLARI } from '#paylasilan/ayarlar/stok.ts';
-import { BOS_SAYACLAR, LOT_HARF_SIRASI_EN_COK, harfEki, lotDagilimi, lotNoEkli, lotTamamiEngeli, sonrakiEk, uretimLotuSecenekleri, uretimLotuTeslimEngeli } from './uretim-lotu-kurallar.ts';
+import { BOS_SAYACLAR, LOT_HARF_SIRASI_EN_COK, harfEki, lotDagilimi, lotNoEkli, lotBolmeSatiri, lotGonderimi, sonrakiEk, uretimLotuSecenekleri, uretimLotuTeslimEngeli } from './uretim-lotu-kurallar.ts';
 
 test('4620 harf eki: I, O, K, H, W atlanir; 21 harften sonra AA, AB', () => {
   const tek = Array.from({ length: 21 }, (_, i) => harfEki(i + 1));
@@ -100,15 +100,31 @@ test('4620 D4 lot teslim engeli: iptal, malzeme, emir, stoksuz lot ve başka par
   assert.deepEqual(uretimLotuTeslimEngeli({ ...l, yoldaki: { no: 'TS-1' } }, g), { ileti: 'Lot yolda (TS-1); önce alınsın ya da geri çekilsin.', cakisma: true });
 });
 
-test('4620 D4 lotun tamamı: tek satırda bütünü geçer; kısmi, başka durumda ya da başka yerde pay varsa nedenle reddedilir', () => {
+test('4620 D4/D5 lot gönderimi: tek satırda bütünü geçer, azı bölünür; başka durumda ya da başka yerde pay, sıfır ve fazlası nedenle reddedilir', () => {
   const satir = { konumId: 1, statuId: null, kaliteDurumu: 'serbest', miktar: 4000n };
   const g = { konumId: 1, statuId: null, kaliteDurumu: 'serbest', miktar: 4000n };
-  assert.equal(lotTamamiEngeli([satir, { ...satir, konumId: 2, miktar: 0n }], g), null, 'boş satır sayılmaz');
-  assert.equal(lotTamamiEngeli([satir], { ...g, miktar: 3000n }), 'Lotun tamamı gönderilir (4). Kısmi teslim lot bölünerek yapılır.');
-  assert.equal(lotTamamiEngeli([{ ...satir, miktar: 3000n }, { ...satir, kaliteDurumu: 'karar_bekliyor', miktar: 1000n }], { ...g, miktar: 3000n }),
-    'Lotun tamamı gönderilir (4). Lotun bir kısmı bu yerde başka durumda (statü ya da kalite). Kısmi teslim lot bölünerek yapılır.');
-  assert.equal(lotTamamiEngeli([{ ...satir, miktar: 3000n }, { ...satir, konumId: 2, miktar: 1000n }], { ...g, miktar: 4000n }),
-    'Lotun tamamı gönderilir (4). Lotun bir kısmı başka yerde. Kısmi teslim lot bölünerek yapılır.', 'toplam tutsa da satır tutmuyor');
+  const neden = (ek: string) => `Lotun tamamı gönderilir (4).${ek} Kısmi teslim yalnız lot tek yerde ve tek durumdayken bölünerek yapılır.`;
+  assert.deepEqual(lotGonderimi([satir, { ...satir, konumId: 2, miktar: 0n }], g), { tur: 'tamami' }, 'boş satır sayılmaz');
+  assert.deepEqual(lotGonderimi([satir], { ...g, miktar: 3000n }), { tur: 'bolme' });
+  assert.deepEqual(lotGonderimi([satir], { ...g, miktar: 0n }), { tur: 'red', ileti: neden('') });
+  assert.deepEqual(lotGonderimi([satir], { ...g, miktar: 5000n }), { tur: 'red', ileti: neden('') });
+  assert.deepEqual(lotGonderimi([{ ...satir, miktar: 3000n }, { ...satir, kaliteDurumu: 'karar_bekliyor', miktar: 1000n }], { ...g, miktar: 3000n }),
+    { tur: 'red', ileti: neden(' Lotun bir kısmı bu yerde başka durumda (statü ya da kalite).') });
+  assert.deepEqual(lotGonderimi([{ ...satir, miktar: 3000n }, { ...satir, konumId: 2, miktar: 1000n }], { ...g, miktar: 4000n }),
+    { tur: 'red', ileti: neden(' Lotun bir kısmı başka yerde.') }, 'toplam tutsa da satır tutmuyor');
+  assert.deepEqual(lotGonderimi([{ ...satir, miktar: 3000n }, { ...satir, konumId: 2, miktar: 1000n }], { ...g, miktar: 1000n }).tur, 'red', 'karışık lot bölünmez');
+  assert.deepEqual(lotGonderimi([{ ...satir, statuId: 7 }], { ...g, statuId: 7, miktar: 1000n }), { tur: 'bolme' }, 'statülü tek satır bölünür');
+});
+
+test('4620 D5 elle bölme satırı: tek dolu satır ve sıfır ile tamamı arasındaki miktar; boş, karışık, sıfır ve tamamı nedenle', () => {
+  const satir = { konumId: 1, statuId: 3, kaliteDurumu: 'serbest', miktar: 10000n };
+  assert.deepEqual(lotBolmeSatiri([satir, { ...satir, konumId: 2, miktar: 0n }], 3000n), { satir });
+  assert.deepEqual(lotBolmeSatiri([], 1000n), { ileti: 'Lotun stoğu yok; bölünecek miktar yok.' });
+  assert.deepEqual(lotBolmeSatiri([satir, { ...satir, konumId: 2, miktar: 1000n }], 1000n), { ileti: 'Lotun bir kısmı başka yerde. Lot yalnız tek yerde ve tek durumdayken bölünür.' });
+  assert.deepEqual(lotBolmeSatiri([satir, { ...satir, kaliteDurumu: 'karar_bekliyor', miktar: 1000n }], 1000n),
+    { ileti: 'Lotun bir kısmı bu yerde başka durumda (statü ya da kalite). Lot yalnız tek yerde ve tek durumdayken bölünür.' });
+  assert.deepEqual(lotBolmeSatiri([satir], 0n), { ileti: 'Bölme lotun tamamından (10) az ve sıfırdan büyük olur.' });
+  assert.deepEqual(lotBolmeSatiri([satir], 10000n), { ileti: 'Bölme lotun tamamından (10) az ve sıfırdan büyük olur.' });
 });
 
 test('4620 D4b Okut seçenekleri: yolda, depoda, istasyonda, stoksuz ve kapalı kart; önerilen ana eylemdir', () => {
