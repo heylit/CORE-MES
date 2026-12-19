@@ -3,6 +3,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { etkinGorunum } from '#paylasilan/rol-gorunumleri.ts';
 import { SAYFALAR, sayfaGorunurMu, yolKapaliMi } from '#paylasilan/sayfalar.ts';
+import { EkranAcilisIzleyici } from './ortak/veri/EkranAcilisIzleyici.tsx';
 import { AcilisGosterisi, AnaSayfa, BildirimSaglayici, BildirimSayfaIzleyici, DurumKutusu, HataSiniri, Kabuk, Karsilama, Kart, useBildirim } from './ortak/arayuz/index.ts';
 import { anaSayfaKaynaklari, anaSayfaKartlari, rolKaynaklari, rolKartlari, type AnaSayfaKarti } from './ortak/rota/ana-sayfa.ts';
 import { YonetimPanosu } from './ortak/arayuz/YonetimPanosu.tsx';
@@ -110,6 +111,7 @@ function Icerik({ rotalar, kartlar }: { rotalar: readonly ModulRotasi[]; kartlar
   return (
     <BrowserRouter>
       <BildirimSayfaIzleyici />
+      <EkranAcilisIzleyici />
       <AcilisYonlendirmesi hedef={acilis} />
       <Karsilama kisiId={kullanici.id} ad={kullanici.ad} />
       <Kabuk
