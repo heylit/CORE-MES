@@ -22,10 +22,11 @@ export const adimBekleyeni = (i: IsEmri): number | null => i.eksik ?? null;
 
 const dk = (s: string | null): string | null => (s === null ? null : Number(s).toLocaleString('tr-TR', { maximumFractionDigits: 2 }));
 
-// Ayar ve birim süresi "ayar + birim dk"; ikisi de yoksa null.
+// Süre: ayar (bir kez) ve parça başı süre; "10 dk + 1,5 dk/adet". Biri yoksa yalnız öteki, ikisi de yoksa null.
 export function sureOzeti(i: IsEmri): string | null {
   const a = dk(i.ayarSuresiDk);
   const b = dk(i.birimSureDk);
   if (a === null && b === null) return null;
-  return `${a ?? '—'} + ${b ?? '—'} dk`;
+  if (b === null) return `${String(a)} dk ayar`;
+  return a === null ? `${b} dk/adet` : `${a} dk + ${b} dk/adet`;
 }

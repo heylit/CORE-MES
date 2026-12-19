@@ -78,12 +78,12 @@ test('süzgeç: Durum değer listesinden seçim, çip ve "Emirlerde ara"; telefo
   const telefon = (page.viewportSize()?.width ?? 1280) < 768;
   let kapsam;
   if (telefon) {
-    await expect(page.getByRole('button', { name: 'Durum sütunu' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Durum sütunu', exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: 'Süzgeç', exact: true }).click();
     kapsam = page.getByRole('dialog', { name: 'Sütun süzgeçleri' });
     await kapsam.locator('summary > span:first-child', { hasText: /^Durum$/ }).click();
   } else {
-    await page.getByRole('button', { name: 'Durum sütunu' }).click();
+    await page.getByRole('button', { name: 'Durum sütunu', exact: true }).click();
     kapsam = page.locator('.tc-menu');
   }
   const deger = kapsam.getByRole('group', { name: 'Durum değerleri' }).locator('.tc-tablo-suzgec-deger').nth(1);

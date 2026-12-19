@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { AdimMatrisiCevabi, SonDurumGovdesi, StatuTopluCevabi, StatuTopluGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { AdimDurumu } from './AdimDurumu.tsx';
+import { AdimDurumuSekmesi } from './AdimDurumu.tsx';
 import { OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
 import { zamanMetni } from '../../ortak/veri/zaman-metni.ts';
 
@@ -28,7 +28,7 @@ const VERI = (yazabilir = true): AdimMatrisiCevabi => ({
   ],
 });
 const OKU = { ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.adim-durumu' as const] };
-const ekran = [{ yol: '/adim-durumu', ekran: AdimDurumu }];
+const ekran = [{ yol: '/adim-durumu', ekran: AdimDurumuSekmesi }];
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const YAZAR = { ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.adim-durumu' as const, 'uretim-emirleri.adim-durumu-yaz' as const] };
@@ -46,11 +46,8 @@ function kur(veri: AdimMatrisiCevabi = VERI(), yaz?: (g: StatuTopluGovdesi) => S
 const posts = (istekler: ReturnType<typeof sunucuKur>) => istekler.filter((i) => i.yontem === 'POST');
 
 describe('Adım Durumu matrisi (3604)', () => {
-  it('sekmeler Adımlar ve Hazırlık şablonu; Adımlar tek matristir: satır emir, sütun OP; elle yazılan "E" ile işaretli', async () => {
+  it('Adımlar tek matristir: satır emir, sütun OP; elle yazılan "E" ile işaretli', async () => {
     kur();
-    expect(await screen.findByRole('tab', { name: 'Adımlar' })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'Adımlar' }).getAttribute('aria-selected')).toBe('true');
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Adımlar', 'Hazırlık şablonu']);
     const tablo = await screen.findByRole('table');
     expect(within(tablo).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Emir', 'Adet', 'Rev.', 'Son güncelleme', 'Son durum', 'OP 10Kesim', 'OP 20Tornalama', 'OP 30Frezeleme']);
     expect(within(tablo).getByRole('button', { name: /UE-1, OP 30 Frezeleme: Malzeme bekliyor, elle yazıldı/ })).toBeTruthy();
@@ -165,7 +162,7 @@ describe('Adım Durumu matrisi (3604)', () => {
     const panel = await screen.findByRole('complementary', { name: 'Adım ayrıntısı' });
     expect(within(panel).getByText(/ORN-Kişi/)).toBeTruthy();
     expect(within(panel).getByText('Önceki adımı bekliyor', { selector: 'dd' })).toBeTruthy();
-    expect(within(panel).getByRole('link', { name: 'Emri aç' }).getAttribute('href')).toBe('/adim-durumu?emir=1');
+    expect(within(panel).getByRole('link', { name: 'Emri aç' }).getAttribute('href')).toBe('/uretim-emirleri?gorunum=adim-durumu&emir=1');
     fireEvent.click(within(panel).getByRole('button', { name: 'Ayrıntıyı kapat' }));
     expect(screen.queryByRole('complementary', { name: 'Adım ayrıntısı' })).toBeNull();
   });

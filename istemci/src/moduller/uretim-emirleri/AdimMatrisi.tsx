@@ -108,12 +108,13 @@ export function AdimMatrisi() {
 
   useEffect(() => () => { if (sonSayac.current !== null) clearTimeout(sonSayac.current); }, []);
   // 4076-1: panel matrisin altında akışta açılır; seçili hücre ve panel birlikte görünsün diye ikisi de görünür alana kaydırılır.
+  // İkisi birden sığmazsa (sayfa başlığı ve sekmeler üstte yer tutar) seçili hücre öncelikli: önce panel, sonra hücre kaydırılır.
   const aktifAnahtar = aktifKalem?.anahtar ?? null;
   useEffect(() => {
     if (aktifAnahtar === null || genislik === 'dar') return;
     const hucre = [...document.querySelectorAll<HTMLElement>('[data-am-k]')].find((e) => e.dataset.amK === aktifAnahtar);
-    hucre?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     document.querySelector<HTMLElement>('.tc-am-govde > .tc-am-panel')?.scrollIntoView?.({ block: 'nearest' });
+    hucre?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }, [aktifAnahtar, genislik]);
 
   const yenile = async () => {

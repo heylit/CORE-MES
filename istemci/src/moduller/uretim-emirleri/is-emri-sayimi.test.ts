@@ -24,9 +24,10 @@ describe('4626 iş emri başına sayılar', () => {
     expect([adimSaglami({ ...temel, fason: fason(10) }), adimHurdasi({ ...temel, fason: fason(10) })]).toEqual([7, 1]);
     expect([adimSaglami({ ...temel, fason: fason(0) }), adimHurdasi({ ...temel, fason: fason(0) })]).toEqual([null, null]);
   });
-  it('süre ayar + birim dk; ikisi de yoksa null', () => {
+  it('süre ayar ve parça başı ayrı yazılır; ikisi de yoksa null', () => {
     expect(sureOzeti(temel)).toBeNull();
-    expect(sureOzeti({ ...temel, ayarSuresiDk: '30.00', birimSureDk: '4.50' })).toBe('30 + 4,5 dk');
-    expect(sureOzeti({ ...temel, birimSureDk: '2' })).toBe('— + 2 dk');
+    expect(sureOzeti({ ...temel, ayarSuresiDk: '30.00', birimSureDk: '4.50' })).toBe('30 dk + 4,5 dk/adet');
+    expect(sureOzeti({ ...temel, birimSureDk: '2' })).toBe('2 dk/adet');
+    expect(sureOzeti({ ...temel, ayarSuresiDk: '15' })).toBe('15 dk ayar');
   });
 });

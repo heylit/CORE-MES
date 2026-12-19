@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import type { AdimDurumuCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { Dugme, DurumKutusu, Kart, Rozet, Sekmeler, type Sekme } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Kart, Rozet } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tarihMetni } from '../../ortak/veri/zaman-metni.ts';
 import { adimDurumuUcu } from './adim-durumu.ts';
@@ -10,7 +10,7 @@ import { AdimTablosu } from './AdimTablosu.tsx';
 import { AdimMatrisi } from './AdimMatrisi.tsx';
 import { EmreOzelSablon } from './EmreOzelSablon.tsx';
 import { HazirlikSablonu } from './HazirlikSablonu.tsx';
-import { gorunumOku, type Gorunum } from './adim-matrisi.ts';
+import { gorunumOku } from './adim-matrisi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { DURUM_ETIKETI } from './gorunum.ts';
 import './uretim-emirleri.css';
@@ -25,31 +25,24 @@ function Cubuk({ yuzde, etiket }: { yuzde: number; etiket: string }) {
   );
 }
 
-// Adım Durumu (2893, tasarım 2955, 3581, 3738): iki sekme. Adımlar: bütün açık emirler tek matriste (satır emir, sütun OP; Durum ve Hazırlık mercekleri,
-// hücre paneli). Hazırlık şablonu: tür başına gerekli maddeler. Tek emrin adım tablosu ve emre özel fark `?emir=` adresiyle açılır (matristeki panelin "Emri aç"ı);
-// statüyü sunucu türetir, elle işlemler ayrıntıda ve yetkilidir. Eski `?gorunum=emir|matris|tablo` adresleri Adımlar'a düşer.
-const GORUNUM_SEKMELERI: readonly Sekme<Gorunum>[] = [
-  { anahtar: 'adimlar', baslik: 'Adımlar', simge: 'grid' },
-  { anahtar: 'sablon', baslik: 'Hazırlık şablonu', simge: 'gear' },
-];
-export function AdimDurumu() {
+// Adım Durumu (2893, tasarım 2955, 3581, 3738): bütün açık emirler tek matriste (satır emir, sütun OP; Durum ve Hazırlık mercekleri, hücre paneli).
+// Tek emrin adım tablosu ve emre özel fark `?emir=` adresiyle açılır (matristeki panelin "Emri aç"ı); statüyü sunucu türetir, elle işlemler
+// ayrıntıda ve yetkilidir. 4626: ayrı sayfa değil, Üretim Emirleri'nin "Adım durumu" sekmesidir; eski /adim-durumu adresi oraya gider.
+// Hazırlık şablonu (`?gorunum=sablon`) yeni yeri açılana kadar eski adresinde durur.
+export function AdimDurumuSekmesi() {
   const [adres, adresYaz] = useSearchParams();
-  const gorunum = gorunumOku(adres.get('gorunum'));
   const emir = Number(adres.get('emir')) || null;
-  const degistir = (yap: (y: URLSearchParams) => void) => {
-    adresYaz((a) => { const y = new URLSearchParams(a); yap(y); return y; }, { replace: true });
-  };
-  const gorunumSec = (g: Gorunum) => {
-    degistir((y) => { y.delete('emir'); if (g === 'adimlar') y.delete('gorunum'); else y.set('gorunum', g); });
-  };
-  return (
-    <div className="tc-ad-kok">
-      <Sekmeler etiket="Adım Durumu görünümü" sekmeler={GORUNUM_SEKMELERI} secili={gorunum} sec={gorunumSec} />
-      {gorunum === 'sablon' ? <HazirlikSablonu />
-        : emir === null ? <AdimMatrisi />
-          : <EmrinAdimDurumu id={emir} geri={() => { degistir((y) => { y.delete('emir'); }); }} />}
-    </div>
-  );
+  const geri = () => { adresYaz((a) => { const y = new URLSearchParams(a); y.delete('emir'); return y; }, { replace: true }); };
+  return <div className="tc-ad-kok">{emir === null ? <AdimMatrisi /> : <EmrinAdimDurumu id={emir} geri={geri} />}</div>;
+}
+
+export function AdimDurumu() {
+  const [adres] = useSearchParams();
+  if (gorunumOku(adres.get('gorunum')) === 'sablon') return <div className="tc-ad-kok"><HazirlikSablonu /></div>;
+  const y = new URLSearchParams(adres);
+  y.delete('gorunum');
+  y.set('gorunum', 'adim-durumu');
+  return <Navigate replace to={`/uretim-emirleri?${y.toString()}`} />;
 }
 
 function EmrinAdimDurumu({ id, geri }: { id: number; geri: () => void }) {

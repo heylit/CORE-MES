@@ -69,7 +69,7 @@ export function IsEmirleriAcilimi({ emirId, emirNo }: { emirId: number; emirNo: 
     } },
     { anahtar: 'baslama', baslik: 'Başlama', kirilmaz: true, kartta: true, hucre: (i) => zamanMetni(i.baslama) },
     { anahtar: 'bitis', baslik: 'Bitiş', kirilmaz: true, hucre: (i) => zamanMetni(i.bitis) },
-    { anahtar: 'sure', baslik: 'Ayar + birim', kirilmaz: true, hucre: (i) => sureOzeti(i) ?? YOK },
+    { anahtar: 'sure', baslik: 'Süre (ayar + adet)', kirilmaz: true, hucre: (i) => sureOzeti(i) ?? YOK },
   ];
   const secili = d.data.emir.isEmirleri.find((i) => i.id === acik);
   const emirDuzenlenir = duzenler && !kilitli && ['taslak', 'planli', 'basladi'].includes(d.data.emir.durum) && !d.data.emir.arsiv;

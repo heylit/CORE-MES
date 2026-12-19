@@ -52,8 +52,8 @@ describe('4549 liste satırında iş emirleri', () => {
     const [ilk, ikinci] = within(tablo).getAllByRole('row').slice(1);
     // "+" içeren başlık seçicide sorun çıkarır; hücre başlığıyla aranır.
     const hucre = (r: HTMLElement | undefined, b: string) => [...(r?.querySelectorAll('td') ?? [])].find((t) => t.dataset['baslik'] === b)?.textContent;
-    const basliklar = ['Sağlam', 'Hurda', 'Hatalı', 'Bekleyen', 'Ayar + birim'];
-    expect(basliklar.map((b) => hucre(ilk, b))).toEqual(['6+2 karar', '1', '2', '3', '30 + 4,5 dk']);
+    const basliklar = ['Sağlam', 'Hurda', 'Hatalı', 'Bekleyen', 'Süre (ayar + adet)'];
+    expect(basliklar.map((b) => hucre(ilk, b))).toEqual(['6+2 karar', '1', '2', '3', '30 dk + 4,5 dk/adet']);
     expect(hucre(ilk, 'Başlama')).not.toBe('—');
     expect(hucre(ilk, 'Bitiş')).toBe('—');
     expect(basliklar.map((b) => hucre(ikinci, b))).toEqual(['—', '—', '—', '—', '—']);
