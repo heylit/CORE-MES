@@ -100,9 +100,10 @@ test('4353 urun ve rotalar hiza ve yazi', async ({ page, ac }) => {
   // 1 ve 2: adim paneli.
   await sema.locator('[data-parca="R1"]').getByText('Torna (CNC)').first().click();
   const panel = sema.getByRole('complementary', { name: 'Düzenleme paneli' });
-  const izgara = panel.locator('.tc-rr1-sure4').first();
+  // 4631: ikincil süreler Ayrıntı sekmesinin ızgarasındadır.
+  const izgara = panel.locator('.tc-rr1-ayr').first();
   await izgara.scrollIntoViewIfNeeded();
-  for (const alan of await izgara.locator('label.tc-rr1-alan').all()) {
+  for (const alan of await izgara.locator('label.tc-rr1-alan:has(input)').all()) {
     const a = await kutu(alan);
     const kutuIc = await kutu(alan.locator('input'));
     const birim = alan.locator('.tc-rr1-birim');
@@ -116,25 +117,30 @@ test('4353 urun ve rotalar hiza ve yazi', async ({ page, ac }) => {
       expect(kutuIc.width).toBeGreaterThanOrEqual(a.width - 1);
     }
   }
-  await expect(izgara.getByLabel('Çevrimde parça')).toBeVisible();
+  // 4631 (kullanici 20:54): seyrek alanlar "Daha fazla" katindadir; kat acilinca gorunur. Temel satir ve izgaralarda her kutu ayni boydadir.
+  await expect(panel.getByLabel('Çevrimde parça')).toBeHidden();
+  await panel.locator('details.tc-rr1-fazla > summary').click();
+  await expect(panel.getByLabel('Çevrimde parça')).toBeVisible();
+  const boylar: number[] = [];
+  const adlar: string[] = [];
+  for (const k of await panel.locator(':is(.tc-rr1-temel, .tc-rr1-ayr) :is(select.tc-rr1-secim:not(.tc-rr1-birim), .tc-ksecici-dugme, .tc-rr1-alan-ic:has(.tc-rr1-birim))').all()) {
+    if (!await k.isVisible()) continue;
+    boylar.push(Math.round((await kutu(k)).height));
+    adlar.push(`${await k.evaluate((e) => e.closest('.tc-rr1-alan')?.firstElementChild?.textContent ?? '')} ${String(boylar.at(-1))}`);
+  }
+  expect(Math.max(...boylar) - Math.min(...boylar), adlar.join(', ')).toBeLessThanOrEqual(2);
   // Nerede yapilir dugmeleri yanindaki secim kutulariyla ayni boyda (telefonda dokunma boyu).
   const ic = await kutu(panel.locator('.tc-rr1-depb').first());
   const secim = await kutu(panel.locator('select.tc-rr1-secim').first());
   expect(Math.abs(ic.height - secim.height)).toBeLessThanOrEqual(2);
-  // 8-10: bolum basligi koyu ve kalin (kunye degeriyle ayni murekkep), salt okunur alan soluklasmaz, kunye etiketli.
+  // 8-10: bolum basligi koyu ve kalin, salt okunur alan soluklasmaz. 4631: kunye yerine temel satir; ilk alan Operasyon.
   const stil = (l: Locator) => l.evaluate((e) => { const s = getComputedStyle(e); return { renk: s.color, kalin: Number(s.fontWeight), opak: s.opacity }; });
-  const deger = await stil(panel.locator('.tc-rr1-kunye dd').first());
-  const bolum = await stil(panel.locator('.tc-rr1-isec h4').first());
-  expect(bolum.renk).toBe(deger.renk);
+  // 4631: "Nerede yapilir" bolum degil, anahtarin yanindaki alan etiketidir; diger alan etiketleri gibi soluk yazilir.
+  const bolum = await stil(panel.locator('.tc-rr1-isec:not(.tc-rr1-depbox) h4').first());
   expect(bolum.kalin).toBeGreaterThanOrEqual(700);
-  await expect(panel.locator('.tc-rr1-kunye dt').first()).toHaveText('Operasyon');
+  await expect(panel.locator('[data-parca="temel-satir"] .tc-rr1-alan > span:first-child').first()).toHaveText('Operasyon');
   const kapali = panel.locator('select.tc-rr1-secim:disabled, input.tc-rr1-sayi:disabled').first();
   if (await kapali.count()) expect((await stil(kapali)).opak).toBe('1');
-  // Etiketler tek bicim: kunye etiketi, Girdi/Cikti etiketi ve form alani etiketi ayni boy ve kalinlikta.
-  const etiketBicimi = (l: Locator) => l.evaluate((e) => { const s = getComputedStyle(e); return `${s.fontSize} ${s.fontWeight}`; });
-  const formEtiketi = await etiketBicimi(panel.locator('.tc-rr1-alan > span:first-child').first());
-  expect(await etiketBicimi(panel.locator('.tc-rr1-kunye dt').first())).toBe(formEtiketi);
-  expect(await etiketBicimi(panel.locator('.tc-rr1-adimoz-k small').first())).toBe(formEtiketi);
   // Salt okunur isaret kutusu tarayicinin gri kutusu degil (koyu cizilir).
   const kutuKapali = panel.locator('.tc-isaret input:disabled').first();
   if (await kutuKapali.count()) expect(await kutuKapali.evaluate((e) => getComputedStyle(e).appearance)).toBe('none');
@@ -207,33 +213,44 @@ test('4521 degisiklikli duzenlemede ust alan tek satir', async ({ page, ac }) =>
   await expect(cubuk.getByRole('button', { name: 'Onaya gönder' })).toHaveCount(0);
 });
 
-// 4523: secili adimin hizli satiri hattin ustundedir; her olcude tasmaz, 768 ve ustunde secili kartla ayni ekranda kalir.
-test('4523 hizli satir tasmaz ve hatla ayni ekranda', async ({ page, ac }) => {
+// 4631: hattin ustunde tek seritlik operasyon paleti; hizli satir yok. Serit tasmaz, 1024 ve ustunde hat haritasini daraltmaz
+// (kullanici 19.12: harita kalan yeri alir); istasyon ve sureler panelin temel satirindadir.
+test('4631 operasyon seridi tasmaz, hat haritasina yer birakir', async ({ page, ac }) => {
   const genislik = page.viewportSize()?.width ?? 0;
   await ac('/recete-rota/schema');
   const sema = page.getByRole('region', { name: 'Ürün ve rotalar' });
   await expect(sema.locator('[data-parca="R1"]')).toBeVisible({ timeout: 30_000 });
   await sema.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Yatay hat' }).click();
   await sema.getByRole('button', { name: 'Düzenle' }).click();
-  const kart = sema.locator('[data-hk]').first();
-  await kart.click();
-  const hizli = sema.locator('[data-parca="hizli-satir"]');
-  await expect(hizli).toBeVisible();
-  await expect(hizli.getByLabel('İstasyon')).toBeVisible();
+  const serit = sema.getByRole('group', { name: 'Operasyonlar' });
+  await expect(serit).toBeVisible();
+  await sema.locator('[data-hk]').first().click();
+  await expect(sema.locator('[data-parca="hizli-satir"]')).toHaveCount(0);
+  await expect(sema.locator('[data-parca="temel-satir"]').getByLabel('İstasyon')).toBeVisible();
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
-  const k = await kutu(hizli);
-  const kart2 = await kutu(kart);
+  // 4631: ipucu cikan alan (ayarci yeni isaretli) kutusu satirdaki diger kutularla ayni ustte kalir.
+  const panel = sema.getByRole('complementary', { name: 'Düzenleme paneli' });
+  await panel.getByRole('tab', { name: /^Ayrıntı/ }).click();
+  const ayarci = panel.getByRole('checkbox', { name: 'Ayarcı gerekir' });
+  if (await ayarci.isChecked()) await ayarci.click();
+  await ayarci.click();
+  await expect(panel.getByText('Ayar süresini yazın.')).toBeVisible();
+  const ayarUst = (await kutu(panel.locator('.tc-rr1-ayr .tc-rr1-alan-ic:has(input[aria-label="Ayar / parti"])'))).y;
+  const makineUst = (await kutu(panel.locator('.tc-rr1-ayr select[aria-label="Makine"]'))).y;
+  // 1024 altinda izgara iki sutundur; Ayar / parti alt satira iner, ayni satirda Makine yoktur.
+  if (genislik >= 1024) expect(Math.abs(ayarUst - makineUst)).toBeLessThanOrEqual(2);
+  await ayarci.click();
+  // Temel satir ve Ayrinti (ayarci kapali, uc alan) ayni sutun sayisindadir (auto-fit bos sutunu 0 px'e indirir; 0 px sutun sayilmaz): alanlar iki satirda alt alta hizalanir.
+  const sutun = (l: Locator) => l.evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').filter((x) => parseFloat(x) > 0).length);
+  expect(await sutun(panel.locator('[data-parca="ayrinti"]'))).toBe(await sutun(panel.locator('[data-parca="temel-satir"]')));
+  const s = await kutu(serit);
   const kap = await kutu(sema.locator('.tc-rr1-hatli-kap'));
-  expect(k.x + k.width).toBeLessThanOrEqual(kap.x + kap.width + 1);
-  if (genislik >= 768) {
-    // Adim secilince sayfa hizli satiri uste alir (panele kayip onu gizlemez).
-    await expect(hizli).toBeInViewport();
-    expect(kart2.y + kart2.height - k.y).toBeLessThanOrEqual(page.viewportSize()?.height ?? 0);
-  }
-  if (genislik >= 1280) {
-    // Tek satir: ad, istasyon ve islem ayni hizada.
-    const ad = await kutu(hizli.locator('.tc-rr1-hizli-ad'));
-    const islem = await kutu(hizli.getByLabel('İşlem/adet', { exact: true }));
-    expect(Math.abs(ad.y + ad.height / 2 - (islem.y + islem.height / 2))).toBeLessThanOrEqual(4);
+  expect(s.x + s.width).toBeLessThanOrEqual(kap.x + kap.width + 1);
+  if (genislik >= 1024) {
+    const harita = await kutu(sema.getByRole('scrollbar', { name: /Mini harita/ }));
+    const cubuk = await kutu(sema.locator('.tc-rr1-hat-cubuk'));
+    expect(s.width).toBeLessThanOrEqual(cubuk.width * 0.56);
+    expect(harita.width).toBeGreaterThanOrEqual(cubuk.width * 0.4);
+    expect(Math.abs(harita.y + harita.height / 2 - (s.y + s.height / 2))).toBeLessThanOrEqual(4);
   }
 });
