@@ -2532,6 +2532,24 @@ export const uretimLotuBirlestirCevabi = z.object({
   yeni: z.object({ id: z.number().int(), lotNo: z.string(), adet: z.number().int().nullable() }), birlesenler: z.array(z.string()),
 });
 export type UretimLotuBirlestirCevabi = z.output<typeof uretimLotuBirlestirCevabi>;
+// 4620 D7d3: sahipsiz lotu (emri bitmiş ya da iptal) aynı ürün ve revizyondaki açık emre bağlama; uyarı hep döner (ayrım kayması).
+export const uretimLotuEmreBaglaGovdesi = z.object({ uretimEmriId: z.number().int().positive() });
+export type UretimLotuEmreBaglaGovdesi = z.input<typeof uretimLotuEmreBaglaGovdesi>;
+export const uretimLotuEmreBaglaCevabi = z.object({
+  yeni: z.object({ id: z.number().int(), lotNo: z.string() }), sonOpNo: z.number().int().nullable(), uyari: z.string(),
+});
+export type UretimLotuEmreBaglaCevabi = z.output<typeof uretimLotuEmreBaglaCevabi>;
+// Sahipsiz lotlar: emri açık olmayan stoklu numaralı lotlar; engel lota ait bağlama engeli (null: bağlanabilir). statulu: bütün stoğu
+// bir statüde (son OP stoğu); kalite tek satırdaysa o, karışıksa null. miktar kart malzemesinin (yoksa ilk malzemenin) toplamı.
+export const sahipsizUretimLotlariSorgusu = z.object({ malzemeId: z.coerce.number().int().positive().optional() });
+export const sahipsizUretimLotlariCevabi = z.object({
+  lotlar: z.array(z.object({
+    id: z.number().int(), lotNo: z.string(), uretimEmriId: z.number().int(), urunMalzemeNo: z.number().int().nullable(), rotaRevizyonuId: z.number().int().nullable(),
+    mamulRevizyonu: z.string().nullable(), sonOpNo: z.number().int().nullable(), belirsiz: z.boolean(), adet: z.number().int().nullable(),
+    malzemeId: z.number().int(), miktar: ondalikMetinSemasi, statulu: z.boolean(), kalite: z.enum(KALITE_DURUMLARI).nullable(), engel: z.string().nullable(),
+  })),
+});
+export type SahipsizUretimLotlariCevabi = z.output<typeof sahipsizUretimLotlariCevabi>;
 // Lotun soyu: üst (geldiği) ve alt (doğurduğu) lotlar; birleştiyse birleştiği lot.
 export const URETIM_LOTU_SOY_TURLERI = ['bolme', 'birlesme', 'karantina', 'hurda', 'rework', 'tuketim', 'devir'] as const;
 export const uretimLotuSoyuCevabi = z.object({
