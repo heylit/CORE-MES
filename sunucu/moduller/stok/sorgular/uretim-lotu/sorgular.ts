@@ -5,14 +5,15 @@ import { zamanMetni } from '#cekirdek/zaman.ts';
 // 4620: üretim lotu = numaralı refakat partisi (lot_no dolu). Eski kartlar (lot_no boş) bu listeye girmez.
 export interface UretimLotuHam {
   id: number; lotNo: string; kokLotNo: string | null; uretimEmriId: number; malzemeId: number; kaynakLotNo: string | null;
-  mamulRevizyonu: string | null; adet: number | null; durum: 'acik' | 'iptal'; kayitZamani: string;
+  mamulRevizyonu: string | null; adet: number | null; durum: 'acik' | 'iptal' | 'birlesti'; kayitZamani: string;
   // 4620 D5d: -K lotunun kalite kararı (kararsızken null).
   kaliteKarari: KaliteKarariLotu | null;
 }
 export type KaliteKarariLotu = 'hurda' | 'red' | 'rework' | 'kabul' | 'sartli_kabul';
 export const uretimLotlariListe = (db: Db, sinir: number): Promise<UretimLotuHam[]> =>
   db.sorgu(`SELECT r.id, r.lot_no AS "lotNo", k.lot_no AS "kokLotNo", r.uretim_emri_id AS "uretimEmriId", r.malzeme_id AS "malzemeId",
-      p.lot_no AS "kaynakLotNo", r.mamul_revizyonu AS "mamulRevizyonu", r.adet, r.durum, ${zamanMetni('r.kayit_zamani')} AS "kayitZamani",
+      p.lot_no AS "kaynakLotNo", r.mamul_revizyonu AS "mamulRevizyonu", r.adet,
+      CASE WHEN r.durum = 'acik' AND r.birlestigi_refakat_partisi_id IS NOT NULL THEN 'birlesti' ELSE r.durum END AS durum, ${zamanMetni('r.kayit_zamani')} AS "kayitZamani",
       r.kalite_karari AS "kaliteKarari"
     FROM stok_refakat_partisi r
     LEFT JOIN stok_refakat_partisi k ON k.id = r.kok_refakat_partisi_id
@@ -151,3 +152,29 @@ export const konumdakiEmirLotlari = async (db: Db, emirler: number[], konumId: n
         AND EXISTS (SELECT 1 FROM stok_parti p JOIN stok_bakiye b ON b.parti_id = p.id
                      WHERE p.refakat_partisi_id = r.id AND b.konum_id = $2 AND b.miktar > 0)
       ORDER BY r.id`, [emirler, konumId])).map((r) => r.id);
+
+// ---- D6: elle birleştirme ------------------------------------------------------------------------------------------------------
+// Kilitsiz okuma: çağıran kökleri ve lotları önceden kilitler (kök artan, lot artan). toplamaId kökün doğduğu hazırlık listesi.
+export interface BirlesmeLotuHam {
+  id: number; lotNo: string; uretimEmriId: number; malzemeId: number; kaynakPartiId: number | null; rotaRevizyonuId: number | null; mamulRevizyonu: string | null;
+  atlananAdimlar: number[]; durum: 'acik' | 'iptal'; birlesti: boolean; kaliteKarari: string | null; adet: number | null; kokId: number; toplamaId: number | null;
+}
+export const birlesmeLotlari = (db: Db, idler: readonly number[]): Promise<BirlesmeLotuHam[]> =>
+  db.sorgu(`SELECT r.id, r.lot_no AS "lotNo", r.uretim_emri_id AS "uretimEmriId", r.malzeme_id AS "malzemeId", r.parti_id AS "kaynakPartiId",
+      r.rota_revizyonu_id AS "rotaRevizyonuId", r.mamul_revizyonu AS "mamulRevizyonu", r.atlanan_adimlar AS "atlananAdimlar", r.durum,
+      r.birlestigi_refakat_partisi_id IS NOT NULL AS birlesti, r.kalite_karari AS "kaliteKarari", r.adet, k.id AS "kokId", a.toplama_id::int AS "toplamaId"
+    FROM stok_refakat_partisi r JOIN stok_refakat_partisi k ON k.id = COALESCE(r.kok_refakat_partisi_id, r.id)
+    LEFT JOIN stok_toplama_adimi a ON a.id = k.toplama_adimi_id
+   WHERE r.id = ANY($1::int[]) AND r.lot_no IS NOT NULL ORDER BY r.id`, [idler]);
+// Lotun bütün partileri (malzeme başına bir; T2), stoklu olsun olmasın.
+export const lotPartileri = (db: Db, lotId: number): Promise<{ partiId: number; malzemeId: number }[]> =>
+  db.sorgu('SELECT p.id::int AS "partiId", p.malzeme_id AS "malzemeId" FROM stok_parti p WHERE p.refakat_partisi_id = $1 ORDER BY p.id', [lotId]);
+// Lotun soyu (Stok Merkezi > Üretim lotları alt kısmı): üst ve alt lotlar.
+export interface LotSoyuHam { yon: 'ust' | 'alt'; lotId: number; lotNo: string | null; tur: 'bolme' | 'birlesme' | 'karantina' | 'hurda' | 'rework' | 'tuketim' | 'devir'; miktar: string; kisiId: number | null; zaman: string }
+export const lotSoyu = (db: Db, lotId: number): Promise<LotSoyuHam[]> =>
+  db.sorgu(`SELECT CASE WHEN s.alt_refakat_partisi_id = $1 THEN 'ust' ELSE 'alt' END AS yon,
+      r.id AS "lotId", r.lot_no AS "lotNo", s.tur, s.miktar::text, s.kisi_id AS "kisiId", ${zamanMetni('s.zaman')} AS zaman
+    FROM stok_uretim_lotu_soyu s
+    JOIN stok_refakat_partisi r ON r.id = CASE WHEN s.alt_refakat_partisi_id = $1 THEN s.ust_refakat_partisi_id ELSE s.alt_refakat_partisi_id END
+   WHERE s.alt_refakat_partisi_id = $1 OR s.ust_refakat_partisi_id = $1
+   ORDER BY s.zaman, s.id`, [lotId]);

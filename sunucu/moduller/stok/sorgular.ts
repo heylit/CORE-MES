@@ -117,4 +117,5 @@ export {
 } from './sorgular/acilis/sorgular.ts';
 export { type UretimLotuHam, uretimLotlariListe, emirLotAkisinda, emirAkisiYaz, emrinEskiKartiVar, uretimLotuNoVarMi, adimdanDoganLot, uretimLotuAc, lotPartisiAc, uretimLotuPartileri, uretimLotuKunyesi, uretimLotuHmPartisi, uretimLotuNoyla, uretimLotuYoldakiTeslimi, partininUretimLotu, hazirliktaLotKaldiMi,
   lotunKoku, type KokSayacHam, kokSayaclariKilitle, kokSayaclariYaz, cocukLotAc, soyYaz, lotunStokluPartileri, konumdakiEmirLotlari,
-  type KaliteKarariLotu, karantinaBagla, karantinaLotuBul, bagsizKarantinaLotlari, kaliteKarariYaz } from './sorgular/uretim-lotu/sorgular.ts';
+  type KaliteKarariLotu, karantinaBagla, karantinaLotuBul, bagsizKarantinaLotlari, kaliteKarariYaz,
+  type BirlesmeLotuHam, birlesmeLotlari, lotPartileri, lotSoyu, type LotSoyuHam } from './sorgular/uretim-lotu/sorgular.ts';

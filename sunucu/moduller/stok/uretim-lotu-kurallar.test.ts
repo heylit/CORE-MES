@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { kalipHatasi, numaraDonemi, numaraKur } from '#paylasilan/numara.ts';
 import { STOK_AYARLARI } from '#paylasilan/ayarlar/stok.ts';
-import { BOS_SAYACLAR, HURDA_LOTU, KARANTINA_BEKLER, KARANTINA_SECENEGI, kaliteLotu, kaliteLotuEngeli, karantinaLotuMu, kararliKarantina, LOT_HARF_SIRASI_EN_COK, harfEki, lotDagilimi, lotNoEkli, lotBolmeSatiri, lotGonderimi, sonrakiEk, uretimLotuSecenekleri, uretimLotuTeslimEngeli } from './uretim-lotu-kurallar.ts';
+import { BIRLESMIS_LOT, birlesmeEngeli, birlesmeSoyMiktari, type BirlesecekLot, BOS_SAYACLAR, HURDA_LOTU, KARANTINA_BEKLER, KARANTINA_SECENEGI, kaliteLotu, kaliteLotuEngeli, karantinaLotuMu, kararliKarantina, LOT_HARF_SIRASI_EN_COK, harfEki, lotDagilimi, lotNoEkli, lotBolmeSatiri, lotGonderimi, sonrakiEk, uretimLotuSecenekleri, uretimLotuTeslimEngeli } from './uretim-lotu-kurallar.ts';
 
 test('4620 harf eki: I, O, K, H, W atlanir; 21 harften sonra AA, AB', () => {
   const tek = Array.from({ length: 21 }, (_, i) => harfEki(i + 1));
@@ -176,4 +176,50 @@ test('4620 D5d kalite eki lotları: -K kararsız kalitede, kararlı kapandı; -H
   const k = uretimLotuSecenekleri({ ...temel, kaliteEngeli: kaliteLotuEngeli('UL-2600001-H1', null)?.kisa ?? null });
   assert.deepEqual([k.isEmri, k.teslimEt], [{ acik: false, metin: 'Hurda lotu.' }, { acik: false, metin: 'Hurda lotu.' }]);
   assert.equal(uretimLotuSecenekleri({ ...temel, kaliteEngeli: kaliteLotuEngeli('UL-2600001-W1', null)?.kisa ?? null }).isEmri.acik, true);
+});
+
+test('4620 D6 birleşme koşulları (T9, madde 2 a): ilk tutmayan koşul lot no ile döner; farklı kök yalnız aynı listeden ve hazırlık dışında', () => {
+  const satir = (konumId = 5, statuId: number | null = 7, kaliteDurumu = 'serbest', miktar = 3000n) => ({ konumId, statuId, kaliteDurumu, miktar });
+  const lot = (id: number, d: Partial<BirlesecekLot> = {}): BirlesecekLot => ({
+    id, lotNo: `UL-2600001-${String.fromCharCode(64 + id)}`, uretimEmriId: 1, malzemeId: 10, kaynakPartiId: 20, rotaRevizyonuId: 30, mamulRevizyonu: 'A',
+    atlananAdimlar: [], durum: 'acik', birlesti: false, kaliteKarari: null, yoldaki: null, kokId: 1, toplamaId: 40, hazirlikta: false,
+    stok: [{ malzemeId: 10, satirlar: [satir()] }], ...d,
+  });
+  assert.equal(birlesmeEngeli([lot(1), lot(2), lot(3)]), null);
+  const m = (l: BirlesecekLot[]) => birlesmeEngeli(l)?.ileti;
+  assert.match(m([lot(1)])!, /en az iki/);
+  assert.match(m(Array.from({ length: 21 }, (_, i) => lot(i + 1)))!, /en çok 20/);
+  assert.match(m([lot(1), lot(1)])!, /iki kez/);
+  assert.equal(m([lot(1), lot(2, { durum: 'iptal' })]), 'UL-2600001-B: refakat kartı iptal edilmiş.');
+  assert.deepEqual(birlesmeEngeli([lot(1), lot(2, { birlesti: true })])?.cakisma, true);
+  assert.equal(m([lot(1), lot(2, { lotNo: 'UL-2600001-K1' })]), `UL-2600001-K1: ${KARANTINA_BEKLER}`);
+  assert.equal(m([lot(1), lot(2, { lotNo: 'UL-2600001-H1' })]), `UL-2600001-H1: ${HURDA_LOTU}`);
+  assert.equal(m([lot(1), lot(2, { lotNo: 'UL-2600001-W1' })]), 'UL-2600001-W1: Rework lotu birleştirilmez.');
+  assert.deepEqual(birlesmeEngeli([lot(1), lot(2, { yoldaki: 'TS-1' })]), { ileti: 'UL-2600001-B: lot yolda (TS-1); önce alınsın ya da geri çekilsin.', cakisma: true });
+  assert.match(m([lot(1), lot(2, { stok: [{ malzemeId: 10, satirlar: [satir(5, 7, 'serbest', 0n)] }] })])!, /B: lotun stoğu yok/);
+  assert.match(m([lot(1), lot(2, { stok: [{ malzemeId: 10, satirlar: [satir(), satir(6)] }] })])!, /B: lot birden çok yerde/);
+  assert.match(m([lot(1), lot(2, { uretimEmriId: 2 })])!, /B: başka emrin/);
+  assert.match(m([lot(1), lot(2, { kaynakPartiId: 21 })])!, /B: malzeme ya da malzeme lotu \(döküm\)/);
+  assert.match(m([lot(1), lot(2, { malzemeId: 11 })])!, /B: malzeme ya da malzeme lotu/);
+  assert.match(m([lot(1), lot(2, { rotaRevizyonuId: 31 })])!, /B: rota ya da mamul revizyonu/);
+  assert.match(m([lot(1), lot(2, { mamulRevizyonu: 'B' })])!, /B: rota ya da mamul revizyonu/);
+  assert.match(m([lot(1), lot(2, { atlananAdimlar: [3] })])!, /B: rota ya da mamul revizyonu/);
+  assert.match(m([lot(1), lot(2, { stok: [{ malzemeId: 10, satirlar: [satir()] }, { malzemeId: 12, satirlar: [satir()] }] })])!, /B: lotlardaki malzemeler farklı/);
+  for (const s of [satir(6), satir(5, 8), satir(5, null), satir(5, 7, 'karar_bekliyor')]) {
+    assert.match(m([lot(1), lot(2, { stok: [{ malzemeId: 10, satirlar: [s] }] })])!, /B: yer, son operasyon \(statü\) ya da kalite durumu farklı/);
+  }
+  // Farklı kök: aynı listede ve hazırlık dışında birleşir; farklı liste ya da hazırlıkta durur (Risk D6 soru 1).
+  assert.equal(birlesmeEngeli([lot(1), lot(2, { kokId: 2 })]), null);
+  assert.equal(m([lot(1), lot(2, { kokId: 2, toplamaId: 41 })]), 'Lotlar farklı hazırlık listelerinden doğdu; birleşmez.');
+  assert.equal(m([lot(1), lot(2, { kokId: 2, hazirlikta: true })]), 'UL-2600001-B: lot hazırlık yerinde; önce teslim edilsin.');
+  assert.equal(birlesmeEngeli([lot(1, { hazirlikta: true }), lot(2, { hazirlikta: true })]), null, 'aynı kökte hazırlıkta da birleşir');
+});
+
+test('4620 D6 soy miktarı kart malzemesindendir; orada stok yoksa ilk stoklu malzemeden (Risk D6 soru 2); birleşen kart teslim edilmez', () => {
+  const b = (miktar: bigint) => ({ konumId: 1, statuId: null, kaliteDurumu: 'serbest', miktar });
+  assert.equal(birlesmeSoyMiktari({ malzemeId: 10, stok: [{ malzemeId: 12, satirlar: [b(5000n)] }, { malzemeId: 10, satirlar: [b(3000n)] }] }), 3000n);
+  assert.equal(birlesmeSoyMiktari({ malzemeId: 10, stok: [{ malzemeId: 10, satirlar: [b(0n)] }, { malzemeId: 12, satirlar: [b(2000n)] }] }), 2000n);
+  const lot = { durum: 'acik' as const, malzemeId: 1, uretimEmriId: 2, lotPartisi: 3, yoldaki: null, uretimLotNo: 'UL-2600001-A', kaliteKarari: null };
+  assert.equal(uretimLotuTeslimEngeli({ ...lot, birlestigiRefakatPartisiId: 9 }, { malzemeId: 1, partiId: 3, uretimEmriId: 2 })?.ileti, BIRLESMIS_LOT);
+  assert.equal(uretimLotuTeslimEngeli({ ...lot, birlestigiRefakatPartisiId: null }, { malzemeId: 1, partiId: 3, uretimEmriId: 2 }), null);
 });
