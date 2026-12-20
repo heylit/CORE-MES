@@ -60,6 +60,16 @@ describe('üretim hedefi (4640)', () => {
     assert.equal(r.hedef === null ? null : r.planaGore, 0);
   });
 
+  test('hazırlık sürerken beklenen sıfırdır, önde görünmez', () => {
+    const r = uretimHedefi({ ...VARDIYA, kalanHazirlikDk: 30, an: t('08:10'), yapilan: 0 });
+    assert.equal(r.hedef === null ? null : r.planaGore, 0);
+  });
+
+  test('beklenen hedefi aşmaz: kalanı biten emirde geride en çok hedef kadardır', () => {
+    const r = uretimHedefi({ ...VARDIYA, kalanAdet: 10, an: t('16:00'), yapilan: 0 });
+    assert.equal(r.hedef === null ? null : r.planaGore, -10);
+  });
+
   test('örtüşen pencereler bir kez sayılır', () => {
     const r = uretimHedefi({ ...VARDIYA, pencereler: [...VARDIYA.pencereler, { baslangic: t('09:00'), bitis: t('10:00') }] });
     assert.equal(r.hedef, 90);
