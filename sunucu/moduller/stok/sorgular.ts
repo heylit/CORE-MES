@@ -119,7 +119,7 @@ export {
 } from './sorgular/acilis/sorgular.ts';
 export { type UretimLotuHam, uretimLotlariListe, emirLotAkisinda, emirAkisiYaz, emrinEskiKartiVar, uretimLotuNoVarMi, adimdanDoganLot, uretimLotuAc, lotPartisiAc, uretimLotuPartileri, uretimLotuKunyesi, uretimLotuHmPartisi, uretimLotuNoyla, uretimLotuYoldakiTeslimi, partininUretimLotu, hazirliktaLotKaldiMi,
   lotunKoku, type KokSayacHam, kokSayaclariKilitle, kokSayaclariYaz, cocukLotAc, soyYaz, lotunStokluPartileri, konumdakiEmirLotlari,
-  type KaliteKarariLotu, karantinaBagla, karantinaLotuBul, bagsizKarantinaLotlari, kaliteKarariYaz,
+  type KaliteKarariLotu, karantinaBagla, karantinaLotuBul, bagsizKarantinaLotlari, kaliteKarariYaz, karantinaIzVar,
   type BirlesmeLotuHam, birlesmeLotlari, lotPartileri, lotSoyu, type LotSoyuHam } from './sorgular/uretim-lotu/sorgular.ts';
 export { type UretimLotuStokHam, uretimLotlariStogu, uretimLotlariYoldaki } from './sorgular/uretim-lotu/sorgular.ts';
 // 4620 D7a

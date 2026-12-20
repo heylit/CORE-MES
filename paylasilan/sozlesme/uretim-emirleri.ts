@@ -1432,6 +1432,17 @@ export const hataliKaydiSemasi = z.object({
   // 4620 D8: hatalı parçanın -K lotu ve kararla doğan -W/-H lotu; eski akışta ya da lot bilinmezse null (uydurulmaz).
   lot: z.object({ karantina: z.string().nullable(), dogan: z.string().nullable() }).optional(),
 });
+// 4637 D6 (Hatalı −1, 20.12 a): operatör kendi son hatalı kaydını kalite karar vermeden iptal eder (kol üst emre döner, -K iptal olur).
+// Aday okuması terminal tuşunu açar ya da "kaliteden düzeltilir" diye kapatır; kayıt yoksa null. bitis: iptalin son anı (engel yoksa);
+// tuş o anda kendiliğinden kapanır.
+export const hataliIptalParametresi = z.object({ id: yolKimligi, kayitId: yolKimligi });
+export const hataliIptalAdayiSorgusu = z.object({ isEmriId: yolKimligi }).strict();
+export const hataliIptalAdayiCevabi = z.object({
+  kayit: z.object({ id: KIMLIK, adet: z.number().int().positive(), hurdaNedeni: z.object({ kod: z.string(), ad: z.string() }), zaman }).nullable(),
+  engel: z.string().nullable(),
+  bitis: zaman.nullable(),
+});
+export const hataliIptalCevabi = z.object({ kayitId: KIMLIK, karantinaLotu: z.object({ id: KIMLIK, lotNo: z.string() }).nullable() });
 // Kalite "rework" dedikten sonra planlama ikinci adımı doldurur: ad, operasyon tipi, kaynak (iç ya da fason) ve süre. Fasonda süre yok,
 // termin günü vardır (tablo kısıtı); kaynak boş kalırsa adım atanmamış bekler.
 export const reworkAdimiGovdesi = z.object({
@@ -1462,6 +1473,8 @@ export type HataliKarari = (typeof HATALI_KARARLARI)[number];
 export type HataliKaydiOzeti = z.output<typeof hataliKaydiSemasi>;
 export type ReworkAdimiGovdesi = z.input<typeof reworkAdimiGovdesi>;
 export type HataliListeCevabi = z.output<typeof hataliListeCevabi>;
+export type HataliIptalAdayiCevabi = z.output<typeof hataliIptalAdayiCevabi>;
+export type HataliIptalCevabi = z.output<typeof hataliIptalCevabi>;
 
 // Onaylı kapanış (1072 a, 1073 a, 1074 a, 1075 a, 1076 a, 1077 b, 1079 a, 1080 a, 1082 a). Emir son adımda "bitti" olur (ekranda
 // "Üretimi bitti"); kapanış bunun üstünde ayrı kayıttır. Maddeler canlı okunur: kendi maddeleri bu modülün, ötekileri sahibi modülün

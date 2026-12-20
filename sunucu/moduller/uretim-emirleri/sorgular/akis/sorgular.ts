@@ -282,7 +282,7 @@ export interface AdimSayaci { isEmriId: number; saglam: number; hurda: number; k
 
 // 1188: hatalı kaydının adım başına toplamı; adimSayaclariGetir ve adimDurumlariGetir aynı tanımı kullanır.
 const HATALI_TOPLAMI = `SELECT sum(adet) AS hatali, sum(adet) FILTER (WHERE hedef_emir_id = uretim_emri_id) AS emirde
-  FROM uretim_emirleri_hatali_kaydi WHERE is_emri_id = i.id`;
+  FROM uretim_emirleri_hatali_kaydi WHERE is_emri_id = i.id AND iptal_zamani IS NULL`;
 
 // Adım başına net sayaç (düzeltme dahil); sayımı ve hatalı kaydı olmayan adım satır vermez.
 export function adimSayaclariGetir(db: Db, isEmriIdleri: readonly number[]): Promise<AdimSayaci[]> {

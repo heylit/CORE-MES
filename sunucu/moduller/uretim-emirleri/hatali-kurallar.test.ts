@@ -3,9 +3,9 @@ import { describe, test } from 'node:test';
 import {
   ACIK_DEGIL, ADIM_ACIK_DEGIL, FASON_VARSAYILAN_GUN, HATALI_ADET, HATALI_AYRILAMAZ, HATALI_KALITE_BASLAMIS, HATALI_KARAR_VERILMIS, HATALI_ROTASIZ,
   REWORK_BASLAMIS, REWORK_KARARSIZ, araOpNolari, hataliDurduMu, hataliIhlali, hataliMakinesi, payIstasyonu, hataliKarariIhlali, hataliYolu, kaliteIstasyonuSec, kaliteTipiSec, reworkAdimiIhlali,
-  reworkTermini,
+  reworkTermini, HATALI_IPTAL_EDILMIS, HATALI_IPTAL_KALITEDEN, HATALI_IPTAL_SURESI_DK, hataliIptalIhlali,
 } from './kurallar.ts';
-import type { BolmeDurumu } from './kurallar.ts';
+import type { BolmeDurumu, HataliIptalDurumu } from './kurallar.ts';
 
 const emir = (adet: number, adimlar: BolmeDurumu['isEmirleri'], islenen = 0): BolmeDurumu => ({
   durum: 'basladi', arsiv: false, adet, isEmirleri: adimlar, ayniSiradanBolunen: 0, bolunenIslenen: islenen,
@@ -117,5 +117,37 @@ describe('hatalı parça kuralları (1034, 1036 a, 4 a)', () => {
     assert.equal(payIstasyonu(paylar, [], ist), null);
     assert.equal(payIstasyonu([], [12], ist), null, 'bölünmemiş adım');
     assert.equal(payIstasyonu([{ no: 1, adet: 5, makineId: 14, kisiId: null }], [14], ist), null, 'istasyonsuz makine');
+  });
+});
+
+describe('4637 D6: hatalı kaydı iptali (Hatalı −1)', () => {
+  const an = '2026-12-20T10:15:00.000Z';
+  const durum = (ek: Partial<HataliIptalDurumu> = {}, kayit: Partial<HataliIptalDurumu['kayit']> = {}): HataliIptalDurumu => ({
+    kayit: { id: 5, kisiId: 7, zaman: '2026-12-20T10:00:00.000Z', karar: null, iptalZamani: null, uretimEmriId: 1, hedefEmirId: 2, ...kayit },
+    kisiId: 7, sonKayitId: 5, ust: { durum: 'basladi', arsiv: false }, hataliAdimDurumu: 'calisiyor',
+    kol: { durum: 'planli', arsiv: false, ustEmirId: 1 }, kolAdimlari: [{ durum: 'bekliyor' }, { durum: 'bekliyor' }], koldaIz: false, an, ...ek,
+  });
+  test('kol yolunda, kararsız, kişinin son kaydı, 15 dk içinde ve kolda iz yoksa iptal edilir', () => {
+    assert.equal(hataliIptalIhlali(durum()), null);
+    assert.equal(HATALI_IPTAL_SURESI_DK, 15);
+  });
+  test('başka her durumda kaliteden düzeltilir; iptalli kayıt ayrı iletiyle', () => {
+    const kapali: [string, HataliIptalDurumu][] = [
+      ['15 dk geçti', durum({ an: '2026-12-20T10:15:00.001Z' })],
+      ['karar verilmiş', durum({}, { karar: 'hurda' })],
+      ['başka kişi', durum({ kisiId: 8 })],
+      ['son kayıt değil', durum({ sonKayitId: 6 })],
+      ['emir yolu', durum({ kol: null }, { hedefEmirId: 1 })],
+      ['kol başka emrin', durum({ kol: { durum: 'planli', arsiv: false, ustEmirId: 9 } })],
+      ['üst bitti', durum({ ust: { durum: 'bitti', arsiv: false } })],
+      ['üst arşivde', durum({ ust: { durum: 'basladi', arsiv: true } })],
+      ['hatalı adım bitti', durum({ hataliAdimDurumu: 'tamam' })],
+      ['kol başladı', durum({ kol: { durum: 'basladi', arsiv: false, ustEmirId: 1 } })],
+      ['kol adımı çalışıyor', durum({ kolAdimlari: [{ durum: 'calisiyor' }] })],
+      ['kolda iz', durum({ koldaIz: true })],
+    ];
+    for (const [ad, d] of kapali) assert.equal(hataliIptalIhlali(d), HATALI_IPTAL_KALITEDEN, ad);
+    assert.equal(hataliIptalIhlali(durum({}, { iptalZamani: an })), HATALI_IPTAL_EDILMIS);
+    assert.equal(hataliKarariIhlali({ karar: null, iptalZamani: an }, { durum: 'bekliyor' }, { durum: 'planli', arsiv: false }), HATALI_IPTAL_EDILMIS);
   });
 });

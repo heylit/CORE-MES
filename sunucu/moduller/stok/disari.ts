@@ -277,6 +277,8 @@ export const sayimEmri = (db: Db, uretimEmriId: number): Promise<servis.SayimEmr
 // 4620 D8: Kalite Merkezi listesinde hatalı kaydının -K ve doğan lot numarası (salt okunur, tek sorgu).
 export const hataliKayitLotlari = (db: Db, idler: readonly number[]): ReturnType<typeof servis.hataliKayitLotlari> => servis.hataliKayitLotlari(db, idler);
 export const karantinaAyir = (db: Db, g: servis.KarantinaIstegi): ReturnType<typeof servis.karantinaAyir> => akistan(db, 'terminal', () => servis.karantinaAyir(db, g));
+// 4637 D6: hatalı kaydı iptali -K lotunu iptal eder (stok yazılmaz); çağıranın işleminde.
+export const karantinaIptal = (db: Db, g: { hataliKaydiId: number; kisiId: number }): ReturnType<typeof servis.karantinaIptal> => akistan(db, 'terminal', () => servis.karantinaIptal(db, g));
 // 4620 D5d: Kalite Merkezi kararı -K lotunu kapatır, hurdada -H, reworkte -W doğurur; çağıranın işleminde, kalite sayımından önce.
 export const karantinaKarari = (db: Db, g: servis.KarantinaKarariIstegi): ReturnType<typeof servis.karantinaKarari> => akistan(db, 'kalite', () => servis.karantinaKarari(db, g));
 // İlk parça kararı (131 b): emrin karar bekleyen parçası serbest ya da red olur.

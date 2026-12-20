@@ -36,6 +36,9 @@ export interface HataliKaydiSatiri {
   kararZamani: string | null;
   kararNotu: string | null;
   ncrKimlik: string | null;
+  // 4637 D6: operatörün kalite kararından önce iptal ettiği kayıt; satır kalır, sayımlarda ve listelerde yoktur.
+  iptalZamani: string | null;
+  iptalKisiId: number | null;
 }
 
 export interface HataliKaydiYazisi {
@@ -60,7 +63,8 @@ const HATALI = `h.id, h.uretim_emri_id AS "uretimEmriId", e.emir_no AS "emirNo",
   h.hurda_nedeni_id AS "hurdaNedeniId", h.adet, h.aciklama,
   h.kisi_id AS "kisiId", h.makine_id AS "makineId", ${ISO('h.zaman')} AS zaman, h.karar, h.karar_kisi_id AS "kararKisiId", ${NULLU_ISO('h.karar_zamani')} AS "kararZamani",
   h.karar_notu AS "kararNotu", h.ncr_kimlik AS "ncrKimlik", e.durum AS "kokDurum", e.arsiv AS "kokArsiv",
-  EXISTS (SELECT 1 FROM uretim_emirleri_kapanis kp WHERE kp.uretim_emri_id = e.id) AS "kokKapanisVar", he.durum AS "hedefDurum", he.arsiv AS "hedefArsiv"`;
+  EXISTS (SELECT 1 FROM uretim_emirleri_kapanis kp WHERE kp.uretim_emri_id = e.id) AS "kokKapanisVar", he.durum AS "hedefDurum", he.arsiv AS "hedefArsiv",
+  ${NULLU_ISO('h.iptal_zamani')} AS "iptalZamani", h.iptal_kisi_id AS "iptalKisiId"`;
 const HATALI_KAYNAK = `uretim_emirleri_hatali_kaydi h JOIN uretim_emri e ON e.id = h.uretim_emri_id
   JOIN uretim_emirleri_is_emri i ON i.id = h.is_emri_id JOIN uretim_emri he ON he.id = h.hedef_emir_id`;
 
@@ -76,7 +80,7 @@ export const HATALI_LISTE_SINIRI = 500;
 export async function adimHataliAdedi(db: Db, isEmriId: number, nedenIdleri: readonly number[]): Promise<number> {
   if (nedenIdleri.length === 0) return 0;
   const satir = await db.tek<{ adet: number }>(
-    `SELECT COALESCE(sum(adet), 0)::int AS adet FROM uretim_emirleri_hatali_kaydi WHERE is_emri_id = $1 AND hurda_nedeni_id = ANY($2::int[])`,
+    `SELECT COALESCE(sum(adet), 0)::int AS adet FROM uretim_emirleri_hatali_kaydi WHERE is_emri_id = $1 AND hurda_nedeni_id = ANY($2::int[]) AND iptal_zamani IS NULL`,
     [isEmriId, [...nedenIdleri]],
   );
   return satir?.adet ?? 0;
@@ -85,7 +89,7 @@ export async function adimHataliAdedi(db: Db, isEmriId: number, nedenIdleri: rea
 export function hataliKayitlariGetir(db: Db, s: { acik: boolean; emirId: number | null }): Promise<HataliKaydiSatiri[]> {
   return db.sorgu<HataliKaydiSatiri>(
     `SELECT ${HATALI} FROM ${HATALI_KAYNAK}
-      WHERE (NOT $1::boolean OR h.karar IS NULL) AND ($2::int IS NULL OR h.uretim_emri_id = $2 OR h.hedef_emir_id = $2)
+      WHERE h.iptal_zamani IS NULL AND (NOT $1::boolean OR h.karar IS NULL) AND ($2::int IS NULL OR h.uretim_emri_id = $2 OR h.hedef_emir_id = $2)
       ORDER BY CASE WHEN $1::boolean THEN h.zaman END, CASE WHEN NOT $1::boolean THEN h.zaman END DESC, h.id
       LIMIT ${HATALI_LISTE_SINIRI}`,
     [s.acik, s.emirId],
@@ -99,7 +103,7 @@ export function hataliKarariYaz(
     `UPDATE uretim_emirleri_hatali_kaydi
         SET karar = $2, karar_kisi_id = $3, karar_zamani = $4::timestamptz, karar_notu = $5, ncr_kimlik = $6,
             rework_is_emri_id = CASE WHEN $2 = 'rework' THEN rework_is_emri_id END, tekrar_is_emri_id = CASE WHEN $2 = 'rework' THEN tekrar_is_emri_id END
-      WHERE id = $1 AND karar IS NULL`,
+      WHERE id = $1 AND karar IS NULL AND iptal_zamani IS NULL`,
     [id, k.karar, k.kisiId, k.an, k.not, k.ncrKimlik],
   );
 }
@@ -107,12 +111,44 @@ export function hataliKarariYaz(
 // Kararı bekleyen kalite adımı terminalden başlatılmaz (başlatma denetimi).
 export async function acikKaliteAdimiMi(db: Db, isEmriId: number): Promise<boolean> {
   return (await db.tek<{ var: boolean }>(
-    'SELECT EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi WHERE kalite_is_emri_id = $1 AND karar IS NULL) AS var', [isEmriId],
+    'SELECT EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi WHERE kalite_is_emri_id = $1 AND karar IS NULL AND iptal_zamani IS NULL) AS var', [isEmriId],
   ))!.var;
 }
 
 export function reworkAdimiKaydi(db: Db, isEmriId: number): Promise<{ id: number; karar: 'rework' | 'hurda' | 'red' | null } | null> {
-  return db.tek('SELECT id, karar FROM uretim_emirleri_hatali_kaydi WHERE rework_is_emri_id = $1', [isEmriId]);
+  return db.tek('SELECT id, karar FROM uretim_emirleri_hatali_kaydi WHERE rework_is_emri_id = $1 AND iptal_zamani IS NULL', [isEmriId]);
+}
+
+// 4637 D6: kişinin bu adımda yazdığı, iptal edilmemiş son hatalı kaydı (kararlı olsa da: kararlı son kayıt iptal edilemez, öncekine geçilmez).
+export async function sonHataliKaydi(db: Db, isEmriId: number, kisiId: number): Promise<number | null> {
+  return (await db.tek<{ id: number }>(
+    `SELECT id FROM uretim_emirleri_hatali_kaydi WHERE is_emri_id = $1 AND kisi_id = $2 AND iptal_zamani IS NULL ORDER BY zaman DESC, id DESC LIMIT 1`,
+    [isEmriId, kisiId],
+  ))?.id ?? null;
+}
+
+// Kararsız ve iptalsiz satıra bir kez; tetik (karar_bir_kez) başka alanın değişmesini reddeder.
+export async function hataliKaydiIptalYaz(db: Db, id: number, kisiId: number, an: string): Promise<boolean> {
+  return (await db.tek(
+    `UPDATE uretim_emirleri_hatali_kaydi SET iptal_zamani = $3::timestamptz, iptal_kisi_id = $2
+      WHERE id = $1 AND karar IS NULL AND iptal_zamani IS NULL RETURNING id`,
+    [id, kisiId, an],
+  )) !== null;
+}
+
+// Kolda iş izi: olay, sayım, üretim kaydı, katılım, kontrol listesi işareti ya da kolun kendi bölünmesi/birleşmesi. İz varsa kayıt
+// kaliteden düzeltilir (iptal kolu geri katamaz).
+export async function koldaIzVar(db: Db, kolId: number): Promise<boolean> {
+  return (await db.tek<{ var: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM uretim_olayi WHERE emir_id = $1)
+         OR EXISTS (SELECT 1 FROM uretim_sayimi WHERE emir_id = $1)
+         OR EXISTS (SELECT 1 FROM uretim_kaydi WHERE emir_id = $1)
+         OR EXISTS (SELECT 1 FROM uretim_emirleri_katilim WHERE emir_id = $1)
+         OR EXISTS (SELECT 1 FROM emir_adimi_olayi o JOIN emir_adimi a ON a.id = o.adim_id JOIN uretim_emirleri_is_emri i ON i.id = a.is_emri_id
+                     WHERE i.uretim_emri_id = $1)
+         OR EXISTS (SELECT 1 FROM uretim_emri k WHERE k.ust_emir_id = $1 OR k.birlestigi_emir_id = $1) AS var`,
+    [kolId],
+  ))!.var;
 }
 
 // ---------- Onaylı kapanış (1072 a) ----------
@@ -263,7 +299,7 @@ export function hataliKayitSayilari(db: Db, emirIdleri: readonly number[]): Prom
   return db.sorgu(
     `SELECT x.emir_id AS "emirId", count(*)::int AS sayi
        FROM ${HATALI_KAYNAK} JOIN unnest($1::int[]) AS x(emir_id) ON h.uretim_emri_id = x.emir_id OR h.hedef_emir_id = x.emir_id
-      GROUP BY 1`,
+      WHERE h.iptal_zamani IS NULL GROUP BY 1`,
     [[...emirIdleri]],
   );
 }
@@ -271,7 +307,7 @@ export function hataliKayitSayilari(db: Db, emirIdleri: readonly number[]): Prom
 export function hataliAdimAdetleri(db: Db, emirIdleri: readonly number[]): Promise<{ emirId: number; isEmriId: number; adet: number }[]> {
   return db.sorgu(
     `SELECT h.uretim_emri_id AS "emirId", h.is_emri_id AS "isEmriId", sum(h.adet)::int AS adet
-       FROM ${HATALI_KAYNAK} WHERE h.uretim_emri_id = ANY($1::int[]) GROUP BY 1, 2`,
+       FROM ${HATALI_KAYNAK} WHERE h.uretim_emri_id = ANY($1::int[]) AND h.iptal_zamani IS NULL GROUP BY 1, 2`,
     [[...emirIdleri]],
   );
 }
