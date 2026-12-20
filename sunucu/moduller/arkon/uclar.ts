@@ -10,7 +10,10 @@ import {
   numuneOlcumuGovdesi, numuneParametresi, merkezBelgeParametresi, merkezBelgeSorgusu, refakatKartlariCevabi, refakatKartlariSorgusu, sonOlaylarCevabi, sonOlaylarSorgusu, merkezBelgelerCevabi, merkezEkleCevabi, merkezKontrolCevabi, merkezKontrolSorgusu,
 } from '#paylasilan/sozlesme/arkon.ts';
 import { ARKON_SAYFA_ISLEMLERI } from '#paylasilan/sozlesme/arkon.ts';
+import { ARKON_SEKME_KAPILARI } from '#paylasilan/arkon-sekmeleri.ts';
+import { gunlukHedefCevabi, gunlukHedefSorgusu } from '#paylasilan/sozlesme/gunluk-hedef.ts';
 import { anomaliOlaylari } from './anomali-zaman.ts';
+import { gunlukHedefleri } from './gunluk-hedef.ts';
 import { eksikIsler, eksikIslerim } from './eksik-is/servis.ts';
 import * as servis from './servis.ts';
 import { goruntuSorgusu } from './pdf-goruntu/kurallar.ts';
@@ -25,6 +28,8 @@ const ARKON_SAYFASI = { biri: ARKON_SAYFA_ISLEMLERI } as const;
 const SON_OLAY_OKUMA = { biri: [...ARKON_SAYFASI.biri, 'sayfa.atolye'] } as const;
 // Anomali panosunu görenler: hazırlık, planlama ve yönetici (kart #1149 kararı).
 // Amir de okur (2421-4 a): eksik işi sahada kapatan odur; kişi adları yine arkon.anomali-kisi ister.
+// 4640: Günlük hedef Üretim sayfasında Pano'nun yanında sekmedir; uç Pano sekmesinin işlem kapısını ister, yeni işlem yoktur.
+const GUNLUK_HEDEF_OKUMA = { biri: [ARKON_SEKME_KAPILARI.pano.islem, ...ARKON_SEKME_KAPILARI.pano.veya] } as const;
 const ANOMALI_OKUMA = { biri: ['arkon.hazirlik', 'arkon.planlama', 'arkon.amir', 'arkon.yonetici'] } as const;
 // İş emrine özel hazırlık maddesi (2227-1 b): Arkon rolüne değil işleme bağlıdır. Hazırlık ve yönetici yazar, planlama da okur.
 const HAZIRLIK_MADDESI_OKUMA = { biri: ['arkon.hazirlik', 'arkon.planlama', 'arkon.yonetici'] } as const;
@@ -353,6 +358,14 @@ export const uclar = [
     sorgu: anomaliIstatistikSorgusu,
     cevap: anomaliIstatistikCevabi,
     isle: ({ db, kullanici, sorgu }) => servis.anomaliIstatistigi(db, kullanici, sorgu),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/arkon/gunluk-hedefler',
+    yetki: GUNLUK_HEDEF_OKUMA,
+    sorgu: gunlukHedefSorgusu,
+    cevap: gunlukHedefCevabi,
+    isle: ({ db, sorgu }) => gunlukHedefleri(db, sorgu),
   }),
   // Operatör Özetim (kart #1295): Arkon operatörü kendini, amiri kendi iş merkezindekileri görür; rol ve kapsam serviste.
   uc({

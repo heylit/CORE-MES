@@ -22,7 +22,7 @@ import { emrinSonAni as emrinSonAniOku, emreBagliTakvimSatirlari as emreBagliTak
 import { dalBasiDurumuGetir } from './sorgular/tezgah-terminali/sorgular.ts';
 import {
   adimGirdileriGetir, adimUretimSatiriGetir, emirAdimZinciriGetir, akisEmriGetir, akisFasonGetir, akisIsEmirleriGetir, akisOlaylariGetir, akisSayimlariGetir, aralikAdetleriGetir, gunlukAralikAdetleriGetir, kisininGunlukIsEmirleriGetir,
-  tasinanGirdiGetir, ustKayitAtalariGetir, ustKayitlarinPartileri, dugumleriGetir, emirBul, emirleriGetir, emirDurumlariGetir, ustEmirlerBul, isEmirleriGetir, malzemelerinAcikEmirleriGetir, malzemeninSonEmirleriGetir, siparisSatiriEmirleriGetir, satirlarinEmirTakvimleriGetir, isEmriPlanBilgileriGetir, isEmriZamanlariGetir, katilimSureleriGetir, kisininAcikIstasyonu, kisininAcikIsleriGetir, kisininHurdalariGetir,
+  tasinanGirdiGetir, ustKayitAtalariGetir, ustKayitlarinPartileri, dugumleriGetir, emirBul, emirleriGetir, emirDurumlariGetir, ustEmirlerBul, isEmirleriGetir, malzemelerinAcikEmirleriGetir, malzemeninSonEmirleriGetir, siparisSatiriEmirleriGetir, satirlarinEmirTakvimleriGetir, isEmriPlanBilgileriGetir, isEmriZamanlariGetir, hedefAdimlariGetir, type HedefAdimiSatiri, katilimSureleriGetir, kisininAcikIstasyonu, kisininAcikIsleriGetir, kisininHurdalariGetir,
   bitenEmirler as bitenEmirlerGetir, bitenIsEmirleriGetir, calismayaGecisAnlari as gecisAnlariGetir, istasyonDurusSureleri as istasyonDuruslariGetir, acikDuruslar as acikDuruslarGetir, kisininIsEmirleriGetir, makineIsAraliklariGetir, makineKullanimAraliklariGetir, makinelerdekiIslerGetir, makineSayimAnlariGetir, makineSureleriGetir, sonGirisleriGetir, standartSureleriGetir, isEmriMakineleriGetir,
 } from './sorgular.ts';
 import type {
@@ -559,6 +559,14 @@ export async function isEmriPlanBilgileri(db: Db, isEmriIdleri: readonly number[
         : r.kisiId !== null ? { tur: 'kisi' as const, id: r.kisiId } : null;
     return [r.id, { uretimEmriId: r.uretimEmriId, opNo: r.opNo, adet: r.adet, ayarSureDk: r.ayarSureDk, birimSureDk: r.birimSureDk, kaynak, istasyonId: r.istasyonId }];
   }));
+}
+
+// 4640: günlük hedefin adım bilgisi (Arkon Günlük hedef); bitmiş ve iptal adım dahil. Olmayan kimlik haritada yoktur; boş girdi sorgu atmaz.
+export type { HedefAdimiSatiri as HedefAdimi };
+export async function hedefAdimlari(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, HedefAdimiSatiri>> {
+  const tekil = [...new Set(isEmriIdleri)];
+  if (tekil.length === 0) return new Map();
+  return new Map((await hedefAdimlariGetir(db, tekil)).map((r) => [r.id, r]));
 }
 
 /* ---------------- iş emirli üretim emri (kart #262; ADR 0006: plan > rota > uretim-emirleri) ---------------- */
