@@ -21,6 +21,10 @@ export const STOK_AYARLARI = {
   'stok.uretim-etiketi-no': {
     modul: 'stok', tur: 'numara', varsayilan: 'ET-{SAYAC:6}', alanlar: [], baslik: 'Üretim etiketi numarası', aciklama: `${ACIKLAMA} Teslimsiz basılan üretim etiketine verilir (4570).`,
   },
+  // 4638: mal kabulde emre ayrılan malzemenin Rezerve fişi; bir mal kabulün bütün ayırmaları tek numaradır. Stok miktarı değişmez, Logo'ya gitmez.
+  'stok.rezerve-fisi-no': {
+    modul: 'stok', tur: 'numara', varsayilan: 'RZ-{SAYAC:6}', alanlar: [], baslik: 'Rezerve fişi numarası', aciklama: `${ACIKLAMA} Mal kabulde emre ayrılan malzemeye verilir.`,
+  },
   'stok.lot-no': {
     modul: 'stok', tur: 'numara', varsayilan: 'LT-{SAYAC:6}', alanlar: [], baslik: 'Lot numarası', aciklama: `${ACIKLAMA} Mal kabulde ve üretim girişinde her yeni partiye verilir.`,
   },

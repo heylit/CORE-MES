@@ -193,6 +193,8 @@ export type { EmirSatinAlmaAsamasi, EmirSatinAlmaDurumu } from './kurallar.ts';
 // Yalnız numara, aşama ve beklenen teslim döner; fiyat ve tedarikçi dönmez (operatör terminali de okur, 2893-3 b).
 export interface EmirTedariki {
   uretimEmriId: number | null; isEmriId: number | null; malzemeNo: number | null; asama: TedarikAsamasi; talepId: string; talepNo: string; siparisNo: string | null; termin: string | null;
+  // 4638 D4: talebin durumu (depo işlerindeki emir satırı "Teklif isteniyor" gibi gösterir).
+  talepDurumu: string;
   // 3355: siparişin firması; yalnız sipariş aşamasında, yoksa null.
   firmaId: number | null;
 }
@@ -201,7 +203,7 @@ export async function emirTedarikDurumlari(db: Db, uretimEmriIdleri: readonly nu
   return (await sorgu.emirTedarikDurumlariOku(db, uretimEmriIdleri, isEmriIdleri)).flatMap((s) => {
     const asama = tedarikAsamasi(s);
     return asama === null ? [] : [{
-      uretimEmriId: s.uretimEmriId, isEmriId: s.isEmriId, malzemeNo: s.malzemeNo, asama, talepId: s.talepId, talepNo: s.talepNo, siparisNo: asama === 'siparis' ? s.siparisNo : null,
+      uretimEmriId: s.uretimEmriId, isEmriId: s.isEmriId, malzemeNo: s.malzemeNo, asama, talepId: s.talepId, talepNo: s.talepNo, talepDurumu: s.talepDurumu, siparisNo: asama === 'siparis' ? s.siparisNo : null,
       termin: asama === 'siparis' ? s.beklenenTeslim : null, firmaId: asama === 'siparis' ? s.firmaId : null,
     }];
   });

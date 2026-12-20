@@ -20,7 +20,7 @@ describe('Depo işleri Proje sütunu (4615)', () => {
     ac('/stok');
     await screen.findByText('ORN sac kabul');
     const tablo = screen.getByRole('table', { name: 'Bekleyen depo işleri' });
-    expect(basliklar(tablo)).toEqual(['No', 'Proje', 'İş', 'Durum', 'Konu', 'Malzeme', 'Açıklama', 'İşlem']);
+    expect(basliklar(tablo)).toEqual(['No', 'Proje', 'İş', 'Durum', 'Malzeme', 'Konu', 'Açıklama', 'İşlem']);
     const hucre = (no: string) => within(tablo).getByText(no).closest('tr')!.querySelector<HTMLElement>('td[data-sutun="proje"]')!;
     expect(hucre('SA-000007').textContent).toBe('ORN.P1');
     expect(hucre('SA-000007').querySelector('span[title="ORN proje bir"]')).not.toBeNull();
