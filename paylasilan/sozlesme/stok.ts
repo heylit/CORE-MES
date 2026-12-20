@@ -1777,6 +1777,8 @@ export const uretimEtiketiCevabi = z.object({
   etiket: z.object({ id: z.number().int(), no: z.string(), miktar: ondalikMetinSemasi }),
   // Basımdan sonra satırın açık etiketli payı ve etiketsiz kalanı.
   etiketlenen: ondalikMetinSemasi, etiketsiz: ondalikMetinSemasi,
+  // 4620 D8: emir üretim lotuyla yürüyorsa etiket yine basılır, lot kartının kullanılacağı uyarısı döner (lotsuz emirde yok).
+  uyari: z.string().nullable().optional(),
 });
 export type UretimEtiketiCevabi = z.output<typeof uretimEtiketiCevabi>;
 export type IstasyonSepetiSatiri = IstasyonSepetiCevabi['satirlar'][number];
@@ -1805,6 +1807,9 @@ export const istasyonEtiketleriCevabi = z.object({
     tur: z.enum(['uretim-etiketi', 'teslim']), id: z.number().int(), no: z.string(), miktar: ondalikMetinSemasi, zaman: zamanSemasi,
     kisiAd: z.string().nullable(), hedef: z.string().nullable(), durum: z.enum(ISTASYON_ETIKETI_DURUMLARI),
   })),
+  // 4620 D8: lotlu emirde istasyonda stoğu olan açık lot kartları (emrin ve ona katılmış kolların; birleşmiş, iptal ve -H yok), yeni önce.
+  // miktar: lotun kart malzemesindeki bu istasyondaki bakiyesi. Yeniden basım POST /stok/uretim-lotlari/:id/yeniden-bas ile.
+  lotKartlari: z.array(z.object({ id: z.number().int(), lotNo: z.string(), miktar: ondalikMetinSemasi, zaman: zamanSemasi, kisiAd: z.string().nullable() })).optional(),
 });
 export type IstasyonEtiketleriCevabi = z.output<typeof istasyonEtiketleriCevabi>;
 export const sepettenCekGovdesi = z.object({
@@ -2522,6 +2527,10 @@ export const uretimLotuSoyuCevabi = z.object({
   })),
 });
 export type UretimLotuSoyuCevabi = z.output<typeof uretimLotuSoyuCevabi>;
+// 4620 D8: lot kartının yeniden basımı (kayıp, yıpranma); kart aynı lot numarası ve QR ile döner, iz uç denetim kaydındadır.
+export const URETIM_LOTU_YENIDEN_BASIM_NEDENLERI = ['kayip', 'yipranma', 'diger'] as const;
+export const uretimLotuYenidenBasGovdesi = z.object({ neden: z.enum(URETIM_LOTU_YENIDEN_BASIM_NEDENLERI), aciklama: z.string().trim().max(200).nullable().optional() });
+export type UretimLotuYenidenBasGovdesi = z.input<typeof uretimLotuYenidenBasGovdesi>;
 export const uretimLotuBolCevabi = z.object({
   yeni: z.object({ id: z.number().int(), lotNo: z.string(), partiId: z.number().int(), miktar: ondalikMetinSemasi }),
   ustKalan: ondalikMetinSemasi,

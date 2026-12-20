@@ -122,3 +122,4 @@ export { type UretimLotuHam, uretimLotlariListe, emirLotAkisinda, emirAkisiYaz, 
 export { type UretimLotuStokHam, uretimLotlariStogu, uretimLotlariYoldaki } from './sorgular/uretim-lotu/sorgular.ts';
 // 4620 D7a
 export { lotEmirleri, lotUstleri, partiLotlari, tuketimSoyuGeriAl, tuketimSoyuYaz } from './sorgular/uretim-lotu/sorgular.ts';
+export { hataliKayitLotlari, istasyonLotKartlari, type IstasyonLotKarti } from './sorgular/uretim-lotu/sorgular.ts';

@@ -1429,6 +1429,8 @@ export const hataliKaydiSemasi = z.object({
   ncrKimlik: z.string().nullable(),
   // 2731 b: hedef emir arşivde (iptal, kapanışı açık); kararda rework kapalıdır, hurda, red ve kabul açıktır.
   arsivde: z.boolean(),
+  // 4620 D8: hatalı parçanın -K lotu ve kararla doğan -W/-H lotu; eski akışta ya da lot bilinmezse null (uydurulmaz).
+  lot: z.object({ karantina: z.string().nullable(), dogan: z.string().nullable() }).optional(),
 });
 // Kalite "rework" dedikten sonra planlama ikinci adımı doldurur: ad, operasyon tipi, kaynak (iç ya da fason) ve süre. Fasonda süre yok,
 // termin günü vardır (tablo kısıtı); kaynak boş kalırsa adım atanmamış bekler.

@@ -47,6 +47,10 @@ export interface KarantinaKarariIstegi {
 type LotOzeti = { id: number; lotNo: string };
 // kaynak: -K'nin ayrıldığı lot (hatalı parçanın lotu); hurda kararında hammadde ondan düşer.
 export type KarantinaKarariCozucusu = (db: Db, g: KarantinaKarariIstegi) => Promise<{ karantina: LotOzeti | null; lot: LotOzeti | null; kaynak: LotOzeti | null; uyari: string | null }>;
+// 4620 D8: hatalı kaydı başına lot numaraları (stok); bağlanmamışsa özet lot alanını boş verir (uydurmaz).
+export type HataliLotlariCozucusu = (db: Db, idler: readonly number[]) => Promise<Map<number, { karantina: string | null; dogan: string | null }>>;
+let hataliLotlariCozucusu: HataliLotlariCozucusu | null = null;
+export function hataliLotlariCozucusuKaydet(c: HataliLotlariCozucusu | null): void { hataliLotlariCozucusu = c; }
 let karantinaKarariCozucusu: KarantinaKarariCozucusu | null = null;
 export function karantinaKarariCozucusuKaydet(c: KarantinaKarariCozucusu | null): void { karantinaKarariCozucusu = c; }
 
@@ -267,6 +271,7 @@ async function ozetle(db: Db, satirlar: readonly HataliKaydiSatiri[]): Promise<H
   const kisiler = await kisiAdlari(db, [...new Set(satirlar.flatMap((r) => (r.kararKisiId === null ? [r.kisiId] : [r.kisiId, r.kararKisiId])))]);
   const makineIdleri = new Set(satirlar.flatMap((r) => (r.makineId === null ? [] : [r.makineId])));
   const makine = new Map(makineIdleri.size === 0 ? [] : (await makineler(db, { pasiflerDahil: true })).filter((m) => makineIdleri.has(m.id)).map((m) => [m.id, m]));
+  const lotlar = hataliLotlariCozucusu === null ? new Map<number, { karantina: string | null; dogan: string | null }>() : await hataliLotlariCozucusu(db, satirlar.map((r) => r.id));
   return satirlar.map((r) => {
     const neden = nedenler.get(r.hurdaNedeniId);
     return {
@@ -278,6 +283,7 @@ async function ozetle(db: Db, satirlar: readonly HataliKaydiSatiri[]): Promise<H
       kararKisi: r.kararKisiId === null ? null : { id: r.kararKisiId, ad: kisiler.get(r.kararKisiId) ?? null },
       kararZamani: r.kararZamani, kararNotu: r.kararNotu, ncrKimlik: r.ncrKimlik,
       arsivde: hataliArsivdeMi({ durum: r.hedefDurum, arsiv: r.hedefArsiv }, { durum: r.kokDurum, arsiv: r.kokArsiv }, r.kokKapanisVar),
+      lot: lotlar.get(r.id) ?? { karantina: null, dogan: null },
     };
   });
 }

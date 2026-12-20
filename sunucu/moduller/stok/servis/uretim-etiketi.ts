@@ -16,7 +16,13 @@ export const URETIM_ETIKETI_SATIR_YOK = 'Bu satır istasyonun sepetinde yok; sep
 export const URETIM_ETIKETI_TURU_DISI = 'Teslimsiz etiket yalnız sonraki adımı aynı istasyonda ya da fason olan üretim satırına basılır; öteki satır "Etiket bas ve teslim et" ile gider.';
 export const URETIM_ETIKETI_YENIDEN_YOK = 'Bu satırın basılmış etiketi yok.';
 
+// 4620 D8 (Risk D8 koşul 1): lotlu emirde etiket basılır, stok ve sayım yazmaz (yalnız etiket kaydı); lot kartının kullanılacağı söylenir.
+export const URETIM_ETIKETI_LOTLU = 'Bu emir üretim lotuyla yürür; parçanın etiketi lot kartıdır (Etiketler > Yeniden bas).';
 export async function uretimEtiketiBas(db: Db, k: Kullanici, g: UretimEtiketiGovdesi): Promise<UretimEtiketiCevabi> {
+  const c = await etiketBas(db, k, g);
+  return (await sorgular.emirLotAkisinda(db, Number(g.uretimEmriId))) ? { ...c, uyari: URETIM_ETIKETI_LOTLU } : c;
+}
+async function etiketBas(db: Db, k: Kullanici, g: UretimEtiketiGovdesi): Promise<UretimEtiketiCevabi> {
   // Şema kimliği 100 karakterle sınırlar; önek eklenince kesme gerekmez (kesilen iki kimlik aynı kayda düşerdi).
   const kaynakKimligi = `kisi:${k.id}:${g.kaynakKimligi}`;
   const ist = await istasyonGetir(db, Number(g.istasyonId));
