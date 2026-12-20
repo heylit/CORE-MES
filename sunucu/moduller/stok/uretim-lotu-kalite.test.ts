@@ -229,6 +229,10 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
     }));
     await assert.rejects(dene(baska.ul.id), /başka bir emrin/);
     await assert.rejects(dene(numarasiz), /üst partinin/);
+    await o().sahip.sorgu('ALTER TABLE stok_refakat_partisi DISABLE TRIGGER USER');
+    await o().sahip.sorgu("UPDATE stok_refakat_partisi SET durum = 'iptal', iptal_eden_kisi_id = acan_kisi_id, iptal_zamani = now() WHERE id = $1", [x.ul.id]);
+    await o().sahip.sorgu('ALTER TABLE stok_refakat_partisi ENABLE TRIGGER USER');
+    await assert.rejects(dene(x.ul.id), /iptal edilmiş/, 'iç bayrakla iptal üst lot da reddedilir');
     assert.equal(await partiBakiyesi(x.ulParti), '4.000');
     assert.equal(await partiBakiyesi(baska.ulParti), '6.000');
     assert.equal((await fireler(x.ulParti)).length + (await fireler(baska.ulParti)).length, 0);
@@ -330,6 +334,26 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
     await baslat(x.e, x.ul.id);
     const s = await terminal(x.e, { tur: 'saglam', adet: 1, refakatPartisiId: w.id });
     assert.equal(s.durum, 200, s.mesaj ?? '');
+    await o().sahip.sorgu('ALTER TABLE stok_refakat_partisi DISABLE TRIGGER USER');
+    await o().sahip.sorgu("UPDATE stok_refakat_partisi SET durum = 'iptal', iptal_eden_kisi_id = acan_kisi_id, iptal_zamani = now() WHERE id = $1", [w.id]);
+    await o().sahip.sorgu('ALTER TABLE stok_refakat_partisi ENABLE TRIGGER USER');
+    const iptal = await terminal(x.e, { tur: 'saglam', adet: 1, refakatPartisiId: w.id });
+    assert.equal(iptal.durum, 400);
+    assert.match(iptal.mesaj ?? '', /iptal edilmiş/, 'katılmış kolun iptal lotu reddedilir');
+  });
+
+  test('D7c2 eşzamanlı: aynı üst lotta elle bölme ve rework kararı; ikisi de tamamlanır, miktar korunur (Risk D7c2 kod, kilit sırası)', async () => {
+    const x = await koldaHatali();
+    const sonuc = await Promise.allSettled([
+      istek<Hata>('depo', 'POST', `/stok/uretim-lotlari/${x.ul.id}/bol`, { miktar: '1', malzemeId: x.hm }).then((c) => { if (c.durum !== 200) throw new Error(JSON.stringify(c.govde)); }),
+      karar(x.h.kayit, 'rework'),
+    ]);
+    assert.ok(sonuc.every((r) => r.status === 'fulfilled'), JSON.stringify(sonuc.map((r) => r.status === 'rejected' ? String(r.reason) : 'ok')));
+    const w = await wLotu(x.ul.lotNo);
+    assert.equal(await partiBakiyesi(x.ulParti), '2.000', 'üst lot 4 - bölünen 1 - rework payı 1');
+    assert.equal(await partiBakiyesi((await lotPartisi(w.id, x.hm))!), '1.000');
+    const bolunen = (await o().vt.tek<{ id: number }>("SELECT id::int FROM stok_refakat_partisi WHERE kok_refakat_partisi_id = $1 AND ek ~ '^[A-Z]$' ORDER BY id DESC LIMIT 1", [x.ul.id]))!;
+    assert.equal(await partiBakiyesi((await lotPartisi(bolunen.id, x.hm))!), '1.000', 'bölünen kısım');
   });
 
   test('D7c2 kök yolu: -W ana emirde payıyla doğar, tekrar adımı -W partisinden düşer', async () => {

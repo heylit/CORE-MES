@@ -337,6 +337,9 @@ export async function karantinaKarari(db: Db, g: KarantinaKarariIstegi): Promise
   // D7c (Risk D7c soru 3, engel varsayılanı Uyarıyla geç): -K stok taşımaz, adet farkı çift sayım doğurmaz; karar lotsuz yazılır, -K açık
   // kalır ve geçiş kalıcı iz bırakır. Aynı hatalı kaydına ikinci kararı üretim emirleri reddeder.
   const kaynak = await karantinaKaynagi(db, k.id);
+  // D7c2 (Risk D7c2 kod): rework payı üst lottan taşınır; üst lot kök sayacından ve emir işlem kilidinden önce kilitlenir (D5 ve D6 ile
+  // aynı sıra; aynı lotta eşzamanlı bölme ile karşılıklı beklemez).
+  if (g.karar === 'rework' && kaynak !== null) await sorgular.refakatPartisiBul(db, kaynak.id, true);
   if (k.adet !== g.adet) {
     await denetimYaz(db, {
       kisiId: g.kisiId, yontem: 'POST', yol: '/stok/uretim-lotlari/kalite-karari', parametre: {}, modul: 'stok',
@@ -366,7 +369,7 @@ export async function karantinaKarari(db: Db, g: KarantinaKarariIstegi): Promise
 // -W'nin yeni partisine aynı yer, statü ve kalitede taşınır. Pay, tekrar adımının sayımda düşeceği girdidir (adimGirdiPayi, sayımla aynı
 // plan). Üst lotta olmayan malzeme (lot dışı girdi) taşınmaz, sayım onu bugünkü gibi istasyondan alır. Bir kalem yetmezse hiçbiri taşınmaz:
 // -W stoksuz doğar, uyarı ve kalıcı iz kalır (Uyarıyla geç). Emrin bu girdideki rezervesi -W'nin emrine geçer (kolun sarfı oradan düşer).
-// Kilit sırası: emir (çağıran) -> kök -> -K (lotKilitle) -> kök sayacı -> emir işlem kilidi (cocukLotAc) -> üst lot -> bakiye.
+// Kilit sırası: emir (çağıran) -> kök -> -K (lotKilitle) -> üst lot (karantinaKarari) -> kök sayacı -> emir işlem kilidi (cocukLotAc) -> bakiye.
 export const reworkPayiYok = (wNo: string, ustNo: string): string => `${wNo} stoksuz doğdu: ${ustNo} lotunda hatalı parçanın payı yok; parçayı elle taşıyın.`;
 async function reworkPayiTasi(db: Db, g: KarantinaKarariIstegi, l: { ustId: number; ustNo: string; wId: number; wNo: string; wEmirId: number; tekrarIsEmriId: number }): Promise<string | null> {
   const ust = await sorgular.refakatPartisiBul(db, l.ustId, true);
