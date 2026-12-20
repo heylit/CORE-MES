@@ -23,7 +23,7 @@ export { durumMetni, isMalzemesiniAc, useIsMalzemeDurumu } from '../stok/disari.
 export { CikanSepet, EtiketSatiri, IstasyonSepetleri, useIstasyonSepetiSayilari } from '../stok/disari.ts';
 
 // Terminalin tezgâh şeridi (4399): okuma ve çizim tezgâh bağlantısı modülündedir.
-export { TezgahSeridi } from '../tezgah-baglantisi/disari.ts';
+export { TezgahSeridi, type SmartesEmirsiz } from '../tezgah-baglantisi/disari.ts';
 
 // Arkon'un "sunucu adresi"; gerçek bir yol değildir, yalnız bu katman tanır.
 export const SANAL_SUNUCU = '/arkon-tmi';

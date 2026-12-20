@@ -36,6 +36,7 @@ const METINLER: Readonly<Record<Exclude<BildirimTuru, KademeTuruAdi>, string>> =
   'satin-alma.hatirlatma-teslim-gecikti-yonetici': 'Teslim gecikmesi sürünce, yöneticiye',
   'satin-alma.hatirlatma-kg-fiyati-eskidi': 'Kg fiyatı ayardaki günden uzun güncellenmeyince',
   'malzemeler.kart-onay-bekliyor': 'Malzeme kartı onaya gönderilince',
+  'malzemeler.degisiklik-talebi-bekliyor': 'Aktif malzeme kartına değişiklik talebi yazılınca',
   'malzemeler.kart-reddedildi': 'Malzeme kartı reddedilince, kartı açana',
   'malzemeler.kart-onaylandi': 'Malzeme kartı onaylanınca, kartı açana',
   'siparisler.siparis-onaylandi': 'Sipariş onaylanınca, siparişi açana',
@@ -121,14 +122,14 @@ export const NE_ZAMAN: Readonly<Partial<Record<string, string>>> = METINLER;
 // Olayı başlatan kişinin kendi işlemi için bildirim almadığı alıcı ayarlı türler (sunucuda bildirimGonder `haric`).
 export const BASLATAN_ALMAZ: ReadonlySet<string> = new Set([
   'siparisler.onay-bekliyor', 'siparisler.iskonto-onay-bekliyor', 'siparisler.termin-onay-bekliyor', 'satin-alma.talep-onay-bekliyor',
-  'malzemeler.kart-onay-bekliyor', 'ik.izin-onay-bekliyor', 'istasyonlar.makine-durdu', 'plan.taslak-onay-bekliyor', 'rota.revizyon-onay-bekliyor',
+  'malzemeler.kart-onay-bekliyor', 'malzemeler.degisiklik-talebi-bekliyor', 'ik.izin-onay-bekliyor', 'istasyonlar.makine-durdu', 'plan.taslak-onay-bekliyor', 'rota.revizyon-onay-bekliyor',
   'finans.onay-bekliyor', 'stok.sayim-farki-onay-bekliyor',
 ]);
 
 // 4445: "Onaylar" süzgeci. Onaya giden kaydın bekliyor görevi ve kararın gönderene giden sonucu, modülünden bağımsız tek listede.
 export const ONAY_OLAYLARI: ReadonlySet<string> = new Set<BildirimTuru>([
   'satin-alma.talep-onay-bekliyor', 'satin-alma.talep-onaylandi', 'satin-alma.talep-reddedildi',
-  'malzemeler.kart-onay-bekliyor', 'malzemeler.kart-onaylandi', 'malzemeler.kart-reddedildi',
+  'malzemeler.kart-onay-bekliyor', 'malzemeler.degisiklik-talebi-bekliyor', 'malzemeler.kart-onaylandi', 'malzemeler.kart-reddedildi',
   'siparisler.onay-bekliyor', 'siparisler.siparis-onaylandi', 'siparisler.siparis-iptal-edildi',
   'siparisler.iskonto-onay-bekliyor', 'siparisler.iskonto-onaylandi', 'siparisler.termin-onay-bekliyor', 'siparisler.termin-onaylandi',
   'ik.izin-onay-bekliyor', 'ik.izin-onaylandi', 'ik.izin-reddedildi', 'projeler.gorev-kontrol-bekliyor', 'projeler.gorev-onaylandi',

@@ -31,6 +31,11 @@ export const ACIK_IS_AKISI = 'acik-is';
 export const ACIK_IS_ESKI_MS = 5 * 60_000;
 export const acikIsPenceresi = (simdi: Date): { bas: Date; son: Date } => ({ bas: new Date(simdi.getTime() - ACIK_IS_GERI_MS), son: simdi });
 export const acikIsMi = (k: { bitis: Date | null; bitti: boolean | null }): boolean => k.bitis === null && k.bitti !== true;
+// 4623 B (Risk k2): satırlar başlangıcı en yeni önce işlenir; aynı makinedeki eski açık satır yenisini görür ve hareket üretmez.
+export function yeniBaslayanOnce(satirlar: readonly TabloSatiri[]): TabloSatiri[] {
+  const an = (s: TabloSatiri): number => isEmriDurumuOku(s)?.baslangic?.getTime() ?? -Infinity;
+  return [...satirlar].sort((a, b) => an(b) - an(a));
+}
 export const acikIsBeklemeli = (ardisikHata: number, sonDeneme: Date | null, simdi: Date): boolean =>
   ardisikHata > 0 && sonDeneme !== null && simdi.getTime() - sonDeneme.getTime() < geriCekilmeMs(ardisikHata);
 
@@ -2295,6 +2300,8 @@ export const HAREKET_ILETILERI = {
   kapsamDisi: 'Satır artık aktarılmıyor: iş emri CORE’un değil ya da makine terminale alınmış.',
   bilinmeyen: 'CORE hareketi yazmadı.',
   topluKisiEslemesi: 'Kullanıcı eşlemesi toplu onaylanmaz; her kişi ayrı seçilir.',
+  // 4623 B7: çalışmanın sahibi CORE'a önce kaydedendir; terminal önce başlattıysa SmartES hareketi yazılmaz.
+  ikiYerde: 'İki yerde başlatıldı: çalışmayı terminal başlattı; SmartES hareketi yazılmadı.',
 } as const;
 
 export type HareketTuru = 'ayar' | 'baslat' | 'duraklat' | 'devam' | 'durdur' | 'bitir';

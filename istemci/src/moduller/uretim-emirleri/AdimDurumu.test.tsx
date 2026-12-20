@@ -54,6 +54,12 @@ describe('Adım Durumu (2893, 3581): tek tablo', () => {
     expect(await screen.findByText('/uretim-emirleri?emir=5&mercek=hazirlik&gorunum=adim-durumu')).toBeTruthy();
   });
 
+  it('4627: eski ?gorunum=sablon adresi Hazırlık listesi sayfasının Şablon sekmesine gider', async () => {
+    sunucuKur({ ...OKU }, yollar);
+    ac([{ yol: '/adim-durumu', ekran: AdimDurumu }, { yol: '/uretim-emirleri/hazirlik-listesi', ekran: () => <p>{`Hazırlık sayfası ${new URLSearchParams(useLocation().search).get('sekme') ?? ''}`}</p> }], '/adim-durumu?gorunum=sablon');
+    expect(await screen.findByText('Hazırlık sayfası sablon')).toBeTruthy();
+  });
+
   it('eski ?gorunum=emir adresi Adımlar\'a düşer; ?emir= tek emrin ayrıntısını açar, Matris geri götürür', async () => {
     sunucuKur({ ...OKU }, { ...yollar, 'GET /adimli-emirler/adim-matrisi': () => json(200, { yazabilir: false, emirler: [] }) });
     ac(ekran, '/adim-durumu?gorunum=emir&emir=5');

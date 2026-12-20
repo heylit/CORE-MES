@@ -25,7 +25,7 @@ const SURUKLE_TURU = 'application/x-tc-talimat-adimi';
 const ASAMA_SIRASI = ['on_hazirlik', 'hazirlik', 'uretim', 'bitis'] as const;
 
 const yerelAdresler = new Map<string, string>();
-const onizlemeAdresi = (ozet: string): string => yerelAdresler.get(ozet) ?? medyaAdresi(ozet);
+export const onizlemeAdresi = (ozet: string): string => yerelAdresler.get(ozet) ?? medyaAdresi(ozet);
 
 function videoSuresi(dosya: File): Promise<number> {
   return new Promise((coz) => {

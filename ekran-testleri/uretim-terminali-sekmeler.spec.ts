@@ -31,6 +31,7 @@ async function kur(page: Page, genislik: number, yukseklik: number, buyuk: boole
   await page.route('**/api/adimli-emirler/9905/hazirlik', (r) => r.fulfill({ json: { maddeler: [], muafiyetler: [], isEmirleri: [] } }));
   await page.route('**/api/uretim-emirleri/9905', (r) => r.fulfill({ json: { adimlar: [] } }));
   await page.route('**/api/arkon/is-emirleri/*/sahne', (r) => r.fulfill({ json: { sahne: null } }));
+  await page.route('**/api/arkon/is-emirleri/*/talimat-medyasi', (r) => r.fulfill({ json: { adimlar: [] } }));
   if (buyuk) await yazi130(page);
   await ac('/uretim-terminali');
   await expect(page.locator('.tc-ay1-genis .tc-ay1-sag > .tc-sekmeler')).toBeVisible({ timeout: 15_000 });

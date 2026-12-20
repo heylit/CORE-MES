@@ -1346,7 +1346,8 @@ export type LotEtiketi = z.output<typeof lotEtiketi>;
 export const lotEtiketleriCevabi = z.object({ etiketler: z.array(lotEtiketi) });
 export type LotEtiketleriCevabi = z.output<typeof lotEtiketleriCevabi>;
 
-export const MALZEME_ISTEGI_DURUMLARI = ['acik', 'stok_yok', 'hazirlaniyor', 'teslim', 'iptal'] as const;
+// 4620 D2: hazirlandi = üretim lotu hazırlıkta doğdu, depoda teslimi bekler (açık sayılır).
+export const MALZEME_ISTEGI_DURUMLARI = ['acik', 'stok_yok', 'hazirlaniyor', 'hazirlandi', 'teslim', 'iptal'] as const;
 export type MalzemeIstegiDurumu = (typeof MALZEME_ISTEGI_DURUMLARI)[number];
 
 // ---- Toplama (DEP-42, DEP-56) -------------------------------------------------------------------------------------------
@@ -1685,6 +1686,7 @@ export type YerdekiStokCevabi = z.output<typeof yerdekiStokCevabi>;
 export const okutYeri = z.object({ konumId: z.number().int(), kod: z.string(), ad: z.string().nullable(), tur: z.enum(KONUM_TURLERI), istasyonId: z.number().int().nullable() });
 // Başkasının sepetindeki miktar (1338 a, 1342 a): yalnız bilgi; stok ayrılmaz, bırakırken sunucu serbest miktarı yeniden denetler.
 const baskaSepetler = z.array(z.object({ konumId: z.number().int(), malzemeId: z.number().int(), partiId: z.number().int().nullable(), kisiAd: z.string().nullable(), miktar: ondalikMetinSemasi })).optional();
+const lotSecenegi = z.object({ acik: z.boolean(), metin: z.string() });
 export const okutCozCevabi = z.discriminatedUnion('tur', [
   z.object({ tur: z.literal('yer'), yer: okutYeri, satirlar: yerdekiStokCevabi.shape.satirlar.nullable(), stok: kodCozCevabi.optional(), baskaSepetler }),
   z.object({
@@ -1703,6 +1705,8 @@ export const okutCozCevabi = z.discriminatedUnion('tur', [
     // Tek kart (614 1a): refakat kartında okutmanın ana eylemi; gelen teslim varsa al, malzeme okutanın istasyonundaysa işi aç
     // (o istasyonda adım başlamışsa işe git, 3744), yoksa teslim et.
     anaEylem: z.enum(['teslim-al', 'isi-ac', 'ise-git', 'teslim-et']).optional(),
+    // 4620 D4b: üretim lotu kartında üç seçenek (iş emri, teslim et, teslim al); uymayan kapalı, metni nedenidir. Eski kartta yok.
+    lotSecenekleri: z.object({ isEmri: lotSecenegi, teslimEt: lotSecenegi, teslimAl: lotSecenegi, onerilen: z.enum(['is-emri', 'teslim-et', 'teslim-al']) }).optional(),
     // Stok okuması olana tam çözüm aynı cevapla gelir (tek istek); okuması olmayanda yoktur.
     stok: kodCozCevabi.optional(),
     baskaSepetler,
@@ -2465,3 +2469,21 @@ export type UretimLotuSatiri = z.output<typeof uretimLotuSatiri>;
 // akisAcik: stok.uretim-lotu-akisi ayarı. Kapalıyken de var olan lotlar listelenir (yarım emirler kendi akışıyla biter).
 export const uretimLotlariCevabi = z.object({ akisAcik: z.boolean(), lotlar: z.array(uretimLotuSatiri), sinirda: z.boolean() });
 export type UretimLotlariCevabi = z.output<typeof uretimLotlariCevabi>;
+// 4620 D5: elle bölme. Lotta stoklu tek malzeme varsa malzemeId gerekmez.
+export const uretimLotuBolGovdesi = z.object({ miktar: miktarSemasi, malzemeId: kimlik.optional() });
+export type UretimLotuBolGovdesi = z.input<typeof uretimLotuBolGovdesi>;
+export const uretimLotuBolCevabi = z.object({
+  yeni: z.object({ id: z.number().int(), lotNo: z.string(), partiId: z.number().int(), miktar: ondalikMetinSemasi }),
+  ustKalan: ondalikMetinSemasi,
+});
+export type UretimLotuBolCevabi = z.output<typeof uretimLotuBolCevabi>;
+// Bölme penceresi: sıradaki numara ve lotun bölünebilir malzemeleri; bölünemiyorsa neden (lot yolda, iptal, karışık satır, ek bitti).
+export const uretimLotuBolmeCevabi = z.object({
+  lotNo: z.string(),
+  sonrakiNo: z.string().nullable(),
+  engel: z.string().nullable(),
+  malzemeler: z.array(z.object({
+    malzemeId: z.number().int(), malzemeAd: z.string().nullable(), miktar: ondalikMetinSemasi, konumKod: z.string().nullable(), engel: z.string().nullable(),
+  })),
+});
+export type UretimLotuBolmeCevabi = z.output<typeof uretimLotuBolmeCevabi>;

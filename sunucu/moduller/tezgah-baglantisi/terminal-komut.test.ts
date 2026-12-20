@@ -212,7 +212,7 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
 
   test('4399 şerit iskeleti: makine kodu onaylı eşlemeyle tezgâha bağlanır; bilinmeyen makine eşlenmemiş, değerler boş; yetkisiz 403', async () => {
     const serit = async (kim: string, kod: string) => app.inject({ method: 'GET', url: `/api/tezgah-baglantisi/makine-seridi/${encodeURIComponent(kod)}`, headers: { cookie: cerez.get(kim) ?? '' } });
-    const bos = { durum: null, program: null, alarm: null, tezgah: null, terminal: null, fark: null, durumSn: null, okunduSn: null, eski: false, sonCevrimSn: null, isEmriId: null, yazilabilir: false, dusulebilir: false, durus: null };
+    const bos = { durum: null, program: null, alarm: null, tezgah: null, terminal: null, fark: null, durumSn: null, okunduSn: null, eski: false, sonCevrimSn: null, isEmriId: null, yazilabilir: false, dusulebilir: false, durus: null, smartesEmirsiz: null };
     const esli = await serit('operator4289', 'ORN-M-1');
     assert.equal(esli.statusCode, 200, esli.body);
     assert.deepEqual(esli.json<MakineSeridiCevabi>(), { esli: true, cihazAdi: 'ORN-T01', ...bos });
@@ -339,6 +339,34 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
     });
   });
 
+  // 4623 B4b: SmartES'te çalışan ama CORE'da emri olmayan iş şeritte; tezgâh eşlemesi olmayan makinede de (şerit yalnız bu satırı çizer).
+  test('4623 B4b şerit: SmartES\'te CORE\'da emri olmayan iş makinenin şeridinde, eşlemesiz makinede de; eski okuma ve başka makine yok', async () => {
+    const an = new Date(z('08:56'));
+    const kisi = (await o().sahip.tek<{ id: number }>('SELECT id FROM kisi ORDER BY id LIMIT 1'))!.id;
+    const esle = async (id: number, kod: string) => o().sahip.sorgu(
+      "INSERT INTO smartes_esleme (tur, tmi_id, smartes_kod, guncelleyen_kisi_id) VALUES ('makine', $1, $2, $3)", [id, kod, kisi]);
+    await esle(makineId, 'ORN-SM-M1');
+    const bosId = (await o().sahip.tek<{ id: number }>('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', ['ORN-M-B4B', 'ORN tezgah', istasyonId]))!.id;
+    await esle(bosId, 'ORN-SM-M2');
+    const satir = (id: number, no: string, kod: string, okundu: Date) => o().sahip.sorgu(
+      `INSERT INTO smartes_is_emri_durumu (smartes_id, is_emri_no, makine_kodu, baslangic, ham, ilk_okuma, son_okuma) VALUES ($1, $2, $3, $4, '{}', $4, $4)`,
+      [id, no, kod, okundu]);
+    try {
+      await satir(462701, 'ORN-YOK-1', 'ORN-SM-M1', an);
+      await satir(462702, 'ORN-YOK-2', 'ORN-SM-M2', new Date(an.getTime() - 6 * 60_000));
+      const s = await o().vt.tx((db) => makineSeridi(db, 'ORN-M-1', new Date(an.getTime() + 5000)));
+      assert.deepEqual(s.smartesEmirsiz, { isEmriNo: 'ORN-YOK-1', baslangic: an.toISOString() });
+      const b = await o().vt.tx((db) => makineSeridi(db, 'ORN-M-B4B', new Date(an.getTime() + 5000)));
+      assert.equal(b.esli, false);
+      assert.equal(b.smartesEmirsiz, null, '5 dakikadan eski okuma sorulmaz');
+      await o().sahip.sorgu('UPDATE smartes_is_emri_durumu SET son_okuma = $2 WHERE smartes_id = $1', [462702, an]);
+      assert.equal((await o().vt.tx((db) => makineSeridi(db, 'ORN-M-B4B', new Date(an.getTime() + 5000)))).smartesEmirsiz?.isEmriNo, 'ORN-YOK-2', 'eşlemesiz makinede de');
+    } finally {
+      await o().sahip.sorgu('DELETE FROM smartes_is_emri_durumu WHERE smartes_id IN (462701, 462702)');
+      await o().sahip.sorgu("DELETE FROM smartes_esleme WHERE tur = 'makine' AND smartes_kod IN ('ORN-SM-M1', 'ORN-SM-M2')");
+    }
+  });
+
   test('4399 şerit: okuma, durum süresi, eskilik, son çevrim; fark ve terminal örnek terminalinkiyle aynı; uç operatöre açık', async () => {
     await artir('08:50', 4);
     await o().vt.tx(async (db) => {
@@ -350,7 +378,7 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
     const s = await o().vt.tx((db) => makineSeridi(db, 'ORN-M-1', new Date('2026-04-10T08:56:05Z')));
     assert.deepEqual(s, {
       esli: true, cihazAdi: 'ORN-T01', durum: 'calisiyor', program: 'ORN-P-1-OP10.H', alarm: 'ORN-ILETI 1', tezgah: d.tezgah, terminal: d.terminal, fark: d.fark,
-      durumSn: 65, okunduSn: 5, eski: false, sonCevrimSn: 1, isEmriId, yazilabilir: true, dusulebilir: false, durus: null,
+      durumSn: 65, okunduSn: 5, eski: false, sonCevrimSn: 1, isEmriId, yazilabilir: true, dusulebilir: false, durus: null, smartesEmirsiz: null,
     });
     const gec = await o().vt.tx((db) => makineSeridi(db, 'ORN-M-1', new Date(z('09:00'))));
     assert.equal(gec.eski, true);

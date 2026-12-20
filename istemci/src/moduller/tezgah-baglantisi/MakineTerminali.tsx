@@ -59,9 +59,10 @@ function MakineBolmesi({ t }: { t: Tezgah | null }) {
 type Pencereler = 'onay' | 'fire' | 'durus' | null;
 
 // Bütün düğmeleri kapatan neden; ilk uyan gösterilir.
-function kapaliNedeni(g: { yetkili: boolean; smartesli: boolean; isVar: boolean }): string | null {
+// 4623: kaynak ve sahip kuralı sunucudan (kaynakReddi); SmartES'in makineyi okuması tek başına kapatmaz.
+function kapaliNedeni(g: { yetkili: boolean; kaynakReddi: string | null; isVar: boolean }): string | null {
   if (!g.yetkili) return 'Kayıt için terminal yetkisi gerekir.';
-  if (g.smartesli) return 'Bu makine SmartES\'ten sayılıyor; kayıt SmartES terminalinden girilir.';
+  if (g.kaynakReddi !== null) return g.kaynakReddi;
   if (!g.isVar) return 'Süren iş yok; işi Üretim Terminali\'nden başlatın.';
   return null;
 }
@@ -103,7 +104,7 @@ function IsBolmesi({ m, durum, t, uyari }: { m: SayimMakinesi | null; durum: Mak
   const bekleme = td.data?.bekleme ?? null;
   const kipKapatir = kip === 'kapali' ? ONAY_KIP_KAPALI : kip === 'dogrudan' && !ONAYLA_ACAR.includes(bekleme) ? ONAY_DOGRUDAN : null;
   const durdu = td.data?.is?.durdu === true;
-  const kapali = kapaliNedeni({ yetkili: yetki.var('terminal.uret'), smartesli: t?.smartes != null, isVar: (td.data?.is ?? null) !== null });
+  const kapali = kapaliNedeni({ yetkili: yetki.var('terminal.uret'), kaynakReddi: td.data?.kaynakReddi ?? null, isVar: (td.data?.is ?? null) !== null });
   const fark = td.data?.fark ?? null;
   // Kadran onay penceresiyle aynı üç sayıyı gösterir: sunucu okuması geldiyse adımın bu makinedeki başlangıcından bu yana, gelmediyse gün penceresi.
   const sunucudan = td.data?.is != null;
@@ -150,7 +151,7 @@ function IsBolmesi({ m, durum, t, uyari }: { m: SayimMakinesi | null; durum: Mak
       </OrbGrubu></div>
       {/* Düğmelerin altındaki durum metinleri her ölçüde ortalı ve alt alta (Arayüz D3 b1). */}
       <div className="tc-tzb-mt-durum">
-        {td.data !== undefined && <p className="tc-tzb-alt">{KIP_METNI[kip]}</p>}
+        {td.data !== undefined && kapali === null && <p className="tc-tzb-alt">{KIP_METNI[kip]}</p>}
         {bekleme !== null && (
           <div className="tc-tzb-mt-bekleme" role="status">
             <p className="tc-tzb-eski">{td.data?.beklemeMetni}{td.data?.hata ? ` (${td.data.hata})` : ''}</p>

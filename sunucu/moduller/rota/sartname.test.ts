@@ -589,6 +589,19 @@ describe('işlem şartnamesi (gerçek PostgreSQL)', () => {
     assert.equal((await istek(c.mudur, 'GET', `/rota/talimat-medyasi/${kalan}`)).statusCode, 200, 'yayındaki dosya kalır');
   });
 
+  test('4633: tek kayıtta birden çok yeni resim bağlanır ve taslak silinince ikisi de bırakılır (denetim eki tek çağrı)', async () => {
+    const t = await taslak();
+    const url = taslakUrl(t.urun, 'talimat-taslak-kaydet');
+    const [r1, r2, r3] = [await resimYukle(c.planlama), await resimYukle(c.planlama), await resimYukle(c.planlama)];
+    const k = await tamam<TalimatlarCevabi>(c.planlama, 'POST', url, {
+      opNo: 10, okunanSurum: null, taslakSurum: null,
+      adimlar: [adim({ medya: [{ ozet: r1, ad: 'bir.png' }, { ozet: r2, ad: 'iki.png' }] }), adim({ baslik: 'Sık', medya: [{ ozet: r3, ad: 'uc.png' }] })],
+    });
+    assert.deepEqual(k.taslak?.adimlar.map((a) => a.medya.length), [2, 1]);
+    await tamam(c.planlama, 'POST', taslakUrl(t.urun, 'talimat-taslak-sil'), { opNo: 10, taslakSurum: 1 });
+    for (const o of [r1, r2, r3]) assert.equal((await istek(c.mudur, 'GET', `/rota/talimat-medyasi/${o}`)).statusCode, 404);
+  });
+
   test('talimat şablonu yazılır, kaydedilir ve pasife alınır; kod tekil, sürüm denetlenir, operatör yazamaz', async () => {
     const govde = { kod: 'ts-deneme', ad: 'Deneme şablon', sartnameId: null, adimlar: [adim({ baslik: 'Birinci' })] };
     await red(c.operator, '/rota/talimat-sablonlari/ekle', govde, 403);

@@ -1,1 +1,28 @@
 .tc-ulot { display: grid; gap: var(--b-4); }
+
+/* 4620 D4b: Okut'ta lot kartının üç seçeneği (ön izleme tur 3 A). Eşit; önerilen ince birincil vurgu; kapalı gri, nedeni altında.
+   Dar sütunda alt alta, simge solda. */
+.tc-ulot-secenek-kap { container: tc-ulot-secenek / inline-size; }
+.tc-ulot-secenekler { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--b-2); }
+.tc-ulot-secenek { display: grid; justify-items: center; align-content: center; gap: var(--b-1); min-block-size: calc(var(--dokunma-x16) * 2); padding: var(--b-2);
+  border: var(--cizgi) solid var(--hazard); border-radius: var(--yari-3); background: var(--panel-solid); color: var(--ink); font: inherit; text-align: center; cursor: pointer; }
+.tc-ulot-secenek strong { font-size: var(--yazi-m); font-weight: 800; }
+.tc-ulot-secenek span { font-size: var(--yazi-s); }
+.tc-ulot-secenek > .tc-simge { color: var(--hazard); }
+.tc-ulot-secenek[data-onerilen] { border-width: var(--cizgi-kalin); background: var(--panel); }
+.tc-ulot-secenek[data-onerilen] strong { color: var(--hazard-ink); }
+.tc-ulot-secenek:disabled { border-color: var(--edge2); background: var(--panel2); color: var(--muted); cursor: not-allowed; }
+.tc-ulot-secenek:disabled > .tc-simge { color: var(--faint); }
+.tc-ulot-secenek:disabled strong { color: var(--muted); font-weight: 600; }
+.tc-ulot-secenek:not([data-onerilen]):enabled strong { font-weight: 700; }
+@container tc-ulot-secenek (max-width: 479px) {
+  .tc-ulot-secenekler { grid-template-columns: minmax(0, 1fr); }
+  .tc-ulot-secenek { grid-template-columns: auto minmax(0, 1fr); justify-items: start; column-gap: var(--b-3); min-block-size: var(--dokunma-x16); text-align: start; }
+  .tc-ulot-secenek > .tc-simge { grid-row: span 2; }
+}
+
+/* 4620 D5b: elle bölme penceresi */
+.tc-ulot-bol { display: grid; gap: var(--b-3); }
+.tc-ulot-bol-malzeme { display: grid; gap: var(--b-2); border: 0; padding: 0; margin: 0; }
+.tc-ulot-bol-malzeme label { display: flex; align-items: center; gap: var(--b-2); }
+.tc-ulot-bol-kartlar { display: flex; flex-wrap: wrap; gap: var(--b-2); }

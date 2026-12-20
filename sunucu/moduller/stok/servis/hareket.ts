@@ -18,6 +18,7 @@ import * as sorgular from '../sorgular.ts';
 import { cikisOnerisiOku } from './malzeme.ts';
 import { sayimOnayBekliyorBildir, sayimSonucuBildir } from './sayim-bildirimi.ts';
 import { korumali, adlar, emirNoDe, emirNoHaritasi, aktifKonum, bakiyeDegistir, siraliKilitle, hareket, sktBugun } from './ortak.ts';
+import { hazirlikIstekleriniKapat, hazirlikIstekleriniKilitle, lotuKilitle } from './uretim-lotu.ts';
 import { kalanKimligi } from './teslim.ts';
 import { sarfEmriDenetle, statuler, rezerveyiAsmasin, rezerveDegistir } from './uretim.ts';
 
@@ -125,6 +126,9 @@ export async function tasimaYap(db: Db, kisiId: number, g: TasimaKomutu): Promis
   const p = await kaynakPartisi(db, malzemeId, kaynak, g.partiId === undefined ? undefined : g.partiId === null ? null : Number(g.partiId));
   const miktar = bindenMetin(binde(g.miktar));
   return korumali(async () => {
+    // 4620 D4: lot partisi elle taşınırken de lot satırı bakiyeden önce kilitlenir; hazırlık konumundan çıkan son lot isteği kapatır.
+    const lot = await lotuKilitle(db, p.partiId);
+    const hazirlik = lot === null ? null : await hazirlikIstekleriniKilitle(db, p.partiId, kaynak);
     await siraliKilitle(db, { malzemeId, konumId: kaynak, partiId: p.partiId }, { malzemeId, konumId: hedef, partiId: p.partiId });
     const b = await sorgular.bakiyeKilitle(db, malzemeId, kaynak, p.partiId);
     await yoldakiniYemesin(db, b?.miktar ?? '0', { malzemeId, konumId: kaynak, partiId: p.partiId, kalite: 'serbest' }, miktar);
@@ -134,6 +138,7 @@ export async function tasimaYap(db: Db, kisiId: number, g: TasimaKomutu): Promis
     await bakiyeDegistir(db, { malzemeId, konumId: kaynak, partiId: p.partiId, fark: -binde(miktar) });
     const ambalaj = b?.ambalajTur ? { tur: b.ambalajTur, olcu: b.ambalajOlcu ?? '', uzunluk: null, genislik: null, yukseklik: null, adet: null } : null;
     await bakiyeDegistir(db, { malzemeId, konumId: hedef, partiId: p.partiId, fark: binde(miktar), ilkGiris: b?.ilkGiris ?? null, ambalaj: ambalaj?.olcu === 'ozel' ? null : ambalaj });
+    await hazirlikIstekleriniKapat(db, kisiId, hazirlik);
     return { hareketIdler: [id], onayliEksi };
   });
 }
@@ -495,22 +500,24 @@ export async function tersCevir(db: Db, kisiId: number, hareketId: number, eksiO
     // Statü ve kalite de ters döner: hareketin hedefinden kaynağına (boş kalite serbesttir).
     const ks = h.hedefStatuId, hs = h.kaynakStatuId;
     const kq = h.hedefKaliteDurumu ?? 'serbest', hq = h.kaynakKaliteDurumu ?? 'serbest';
-    await siraliKilitle(db, { malzemeId: h.malzemeId, konumId: y.kaynak, partiId: h.partiId, statuId: ks, kaliteDurumu: kq },
-      { malzemeId: h.malzemeId, konumId: y.hedef, partiId: h.partiId, statuId: hs, kaliteDurumu: hq });
+    // 4620 D2: lot devrinde parti de ters döner (Risk koşul 5): hedef partiden kaynak partiye.
+    const kp = h.hedefPartiId ?? h.partiId, hp = h.partiId;
+    await siraliKilitle(db, { malzemeId: h.malzemeId, konumId: y.kaynak, partiId: kp, statuId: ks, kaliteDurumu: kq },
+      { malzemeId: h.malzemeId, konumId: y.hedef, partiId: hp, statuId: hs, kaliteDurumu: hq });
     if (y.kaynak !== null) {
-      const b = await sorgular.bakiyeKilitle(db, h.malzemeId, y.kaynak, h.partiId, ks, kq);
+      const b = await sorgular.bakiyeKilitle(db, h.malzemeId, y.kaynak, kp, ks, kq);
       // 4298 g: doğrudan sevk komutunun hareketi (giriş, çevirme, sarf) eksi onayıyla da geri alınmaz; çıkışı duran girişi silmek parçayı iki yerde sayar.
       if (await sorgular.dogrudanSevkMi(db, h.id) && binde(b?.miktar ?? '0') < binde(h.miktar)) throw cakisma(DOGRUDAN_SEVK_GERI_ALMA);
       onayliEksi = dusumDenetle(b?.miktar ?? '0', h.miktar, eksiOnay);
     }
     const id = await sorgular.hareketYaz(db, hareket({
-      tur: 'geri_alma', malzemeId: h.malzemeId, miktar: h.miktar, kisiId, partiId: h.partiId, partiSecimi: h.partiId === null ? null : 'kisi',
+      tur: 'geri_alma', malzemeId: h.malzemeId, miktar: h.miktar, kisiId, partiId: kp, partiSecimi: kp === null ? null : 'kisi', hedefPartiId: h.hedefPartiId === null ? null : hp,
       kaynakKonumId: y.kaynak, hedefKonumId: y.hedef, onayliEksi, uretimEmriId: h.uretimEmriId, geriAlinanId: h.id, aciklama,
       kaynakStatuId: y.kaynak === null ? null : ks, hedefStatuId: y.hedef === null ? null : hs,
       kaynakKaliteDurumu: y.kaynak === null ? null : h.hedefKaliteDurumu, hedefKaliteDurumu: y.hedef === null ? null : h.kaynakKaliteDurumu,
     }));
-    if (y.kaynak !== null) await bakiyeDegistir(db, { malzemeId: h.malzemeId, konumId: y.kaynak, partiId: h.partiId, statuId: ks, kaliteDurumu: kq, fark: -binde(h.miktar) });
-    if (y.hedef !== null) await bakiyeDegistir(db, { malzemeId: h.malzemeId, konumId: y.hedef, partiId: h.partiId, statuId: hs, kaliteDurumu: hq, fark: binde(h.miktar) });
+    if (y.kaynak !== null) await bakiyeDegistir(db, { malzemeId: h.malzemeId, konumId: y.kaynak, partiId: kp, statuId: ks, kaliteDurumu: kq, fark: -binde(h.miktar) });
+    if (y.hedef !== null) await bakiyeDegistir(db, { malzemeId: h.malzemeId, konumId: y.hedef, partiId: hp, statuId: hs, kaliteDurumu: hq, fark: binde(h.miktar) });
     // Teslimin hareketi geri alındıysa teslim iptal olur ve kapattığı istek yeniden açılır: sayım ve istek teslim edilmiş saymasın.
     // Kısmi teslimde açılan kalan isteği, açıksa, iptal olur: istek yeniden bütün miktarla açıktır.
     const t = await sorgular.teslimGeriAlindi(db, h.id, kisiId);

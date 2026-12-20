@@ -16,7 +16,7 @@ import {
   alternatifSetiKaldirGovdesi, alternatifOnayiEkleGovdesi, alternatifOnayiEkleCevabi, alternatifOnayiIptalGovdesi, alternatifSetiKopyalaCevabi, alternatifSetiKopyalaGovdesi, alternatifSetiKaydetCevabi, alternatifSetiKaydetGovdesi, alternatifSetiParametresi, alternatifSirasiGovdesi, onerilmesinGovdesi,
   seciliAlternatifKaldirGovdesi, seciliAlternatifKaydetGovdesi, setOnizlemeCevabi, setOnizlemeSorgusu,
   alternatifSetiAyirGovdesi, ortakKartBaglaCevabi, ortakKartBaglaGovdesi, ortakKartKaldirGovdesi, ortakKartKaydetCevabi, ortakKartKaydetGovdesi,
-  ortakKartlarCevabi, ortakKartParametresi, kosulSecenekleriCevabi, kosulSecenekleriSorgusu,
+  ortakKartlarCevabi, ortakKartParametresi, kosulSecenekleriCevabi, kosulSecenekleriSorgusu, alternatifListesiCevabi,
 } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import * as alternatif from './alternatif/servis.ts';
 import { katalogKaydiAlanlari } from './kurallar.ts';
@@ -289,6 +289,8 @@ export const uclar = [
     isle: ({ db, kullanici, parametre, govde }) => alternatif.setKopyala(db, kullanici, parametre.id, govde),
   }),
   // 4089 a: ortak alternatif kartı; elle bağlama, Ayır. Yazım aynı tanım yetkisiyle (yeni işlem yok), her komut tek işlemde.
+  // 4629: İkame ve alternatifler sayfasının tek listesi (kendi alternatifler ve ortak kartlar).
+  uc({ yontem: 'GET', yol: '/malzeme-alternatifleri/liste', yetki: OKUMA, cevap: alternatifListesiCevabi, isle: ({ db }) => alternatif.alternatifListesi(db) }),
   uc({ yontem: 'GET', yol: '/malzeme-alternatifleri/ortak-kartlar', yetki: OKUMA, cevap: ortakKartlarCevabi, isle: ({ db }) => alternatif.ortakKartlar(db) }),
   uc({
     yontem: 'POST', yol: '/malzeme-alternatifleri/ortak-kartlar/kaydet', yetki: 'malzemeler.tanim-yaz', govde: ortakKartKaydetGovdesi, cevap: ortakKartKaydetCevabi,

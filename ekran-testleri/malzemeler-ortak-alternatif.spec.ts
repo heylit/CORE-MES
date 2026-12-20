@@ -33,6 +33,8 @@ test.describe('4089 ortak alternatif kartı', () => {
     const { ad } = await ortakKartAc(page);
     ag.sifirla();
     await ac('/malzemeler/alternatifler');
+    // 4629: eski sekmeler Genel kurallar altında.
+    await page.getByRole('tab', { name: /Genel kurallar/ }).click();
     await page.getByRole('tab', { name: /Ortak kartlar/ }).click();
     const bolum = page.getByRole('region', { name: 'Ortak kartlar' });
     await expect(bolum.getByText(ad).first()).toBeVisible();

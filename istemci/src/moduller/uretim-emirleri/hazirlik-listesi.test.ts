@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AdimMatrisiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { BOS_LISTE_SUZGECI, adimEksikSayisi, eksikMi, gerekliMi, listeGruplari, listeSayimi, listeSutunlari, sayimMetni } from './hazirlik-listesi.ts';
+import { BOS_LISTE_SUZGECI, adimEksikSayisi, eksikMi, gerekliMi, gorunumOku, listeGruplari, listeSayimi, listeSutunlari, operasyonGruplari, sayimMetni } from './hazirlik-listesi.ts';
 
 type Emir = AdimMatrisiCevabi['emirler'][number];
 type Adim = Emir['adimlar'][number];
@@ -64,5 +64,37 @@ describe('4292 hazırlık listesi kuralları', () => {
     expect(s).toEqual({ adim: 3, eksikAdim: 2, eksikHucre: 3, terminal: 1 });
     expect(sayimMetni(s)).toBe('3 adım, 2 adımda 3 eksik (1 tanesi Terminal)');
     expect(sayimMetni({ ...s, terminal: 0 })).toBe('3 adım, 2 adımda 3 eksik');
+  });
+});
+
+describe('4627 operasyona göre gruplama', () => {
+  const TURLER = [{ operasyonTipiId: null, ad: 'Varsayılan' }, { operasyonTipiId: 7, ad: 'ORN torna' }, { operasyonTipiId: 9, ad: 'ORN freze' }];
+  const turlu = (a: Adim, operasyonTipiId: number | null | undefined): Adim => ({ ...a, operasyonTipiId });
+  const E: Emir[] = [
+    emir(1, 'UE-1', [turlu(adim(11, 10, 'Freze', [madde('cnc', 'eksik')]), 9), turlu(adim(12, 20, 'Torna', [madde('cnc', 'tamam')]), 7)]),
+    emir(2, 'UE-2', [turlu(adim(21, 10, 'Torna', [madde('cnc', 'eksik')]), 7), turlu(adim(22, 20, 'Eski', [madde('rota', 'tamam')]), undefined), turlu(adim(23, 30, 'Silinen tür', [madde('rota', 'tamam')]), 99)]),
+  ];
+
+  it('gruplar tür listesinin sırasıyla, Varsayılan en sonda; grup içinde emir sırası korunur; adım kaybolmaz', () => {
+    const g = operasyonGruplari(listeGruplari(E, BOS_LISTE_SUZGECI), TURLER);
+    expect(g.map((x) => x.tur.ad)).toEqual(['ORN torna', 'ORN freze', 'Varsayılan']);
+    expect(g[0]?.kalemler.map((k) => `${k.emir.emirNo}/${String(k.adim.opNo)}`)).toEqual(['UE-1/20', 'UE-2/10']);
+    // Türü gelmeyen (eski sunucu) ve listede olmayan tür Varsayılan'a düşer.
+    expect(g[2]?.kalemler.map((k) => k.adim.isEmriId)).toEqual([22, 23]);
+    expect(g.flatMap((x) => x.kalemler).length).toBe(5);
+  });
+
+  it('süzgeç önce uygulanır: boş kalan tür grubu çizilmez; sayım gruplamadan bağımsızdır', () => {
+    const suz = { arama: '', yalnizEksik: true };
+    const emirGruplari = listeGruplari(E, suz);
+    const g = operasyonGruplari(emirGruplari, TURLER);
+    expect(g.map((x) => x.tur.ad)).toEqual(['ORN torna', 'ORN freze']);
+    expect(listeSayimi(g)).toEqual(listeSayimi(emirGruplari));
+  });
+
+  it('adres değeri: yalnız "operasyon" operasyona göredir', () => {
+    expect(gorunumOku('operasyon')).toBe('operasyon');
+    expect(gorunumOku(null)).toBe('emir');
+    expect(gorunumOku('x')).toBe('emir');
   });
 });

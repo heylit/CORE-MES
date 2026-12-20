@@ -1,11 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { HazirlikMaddeleriCevabi, HazirlikSablonuCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { AdimDurumu } from './AdimDurumu.tsx';
+import { SABLON_ADRESI } from './AdimDurumu.tsx';
+import { HazirlikSayfasi } from './HazirlikSayfasi.tsx';
 import { EmreOzelSablon } from './EmreOzelSablon.tsx';
 import { OKUYUCU, ac, json, sunucuKur, type Istek } from './test-ortak.tsx';
 
-// 3688: Adım Durumu › Şablon. Adlar uydurmadır (ORN).
+// 3688, 4627: Üretim Emirleri › Hazırlık listesi › Şablon. Adlar uydurmadır (ORN).
+const BOS_MATRIS = { yazabilir: false, emirler: [] };
+const SAYFA = [{ yol: '/uretim-emirleri/hazirlik-listesi', ekran: HazirlikSayfasi }];
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const madde = (kod: string, ad: string, sira: number) => ({ kod, ad, kisa: ad, sira, acik: true, sistem: true, durduran: kod === 'cnc', sahip: 'ORN', isEmriDuzeyi: true, surum: 1 });
 const MADDELER: HazirlikMaddeleriCevabi = { maddeler: [madde('cnc', 'CNC kurulumu', 1), madde('aparat', 'Aparat', 2)], yazabilir: false };
@@ -26,9 +29,10 @@ const kur = (yazar: boolean) => {
     'GET /adimli-emirler': () => json(200, { emirler: [] }),
     'GET /hazirlik-maddeleri': () => json(200, MADDELER),
     'GET /hazirlik-sablonu': () => json(200, sablon(yazar)),
+    'GET /adimli-emirler/adim-matrisi': () => json(200, BOS_MATRIS),
     'PUT /hazirlik-sablonu/7': () => json(200, { surum: 3 }),
   });
-  ac([{ yol: '/adim-durumu', ekran: AdimDurumu }], '/adim-durumu?gorunum=sablon');
+  ac(SAYFA, SABLON_ADRESI);
   return istekler;
 };
 
@@ -98,10 +102,11 @@ describe('3688 hazırlık şablonu sayfası (4076-2 tür × madde tablosu)', () 
       'GET /adimli-emirler': () => json(200, { emirler: [] }),
       'GET /hazirlik-maddeleri': () => json(200, MADDELER),
       'GET /hazirlik-sablonu': () => json(200, sablon(true)),
+      'GET /adimli-emirler/adim-matrisi': () => json(200, BOS_MATRIS),
       'PUT /hazirlik-sablonu/9': () => json(200, { surum: 1 }),
       'PUT /hazirlik-sablonu/10': () => json(200, { surum: 1 }),
     });
-    ac([{ yol: '/adim-durumu', ekran: AdimDurumu }], '/adim-durumu?gorunum=sablon');
+    ac(SAYFA, SABLON_ADRESI);
     const grup = await screen.findByRole('checkbox', { name: 'ORN kalite grubundaki bütün türler: Aparat' }) as HTMLInputElement;
     expect(grup.checked).toBe(true);
     fireEvent.click(grup);
@@ -143,9 +148,10 @@ describe('3688 hazırlık şablonu sayfası (4076-2 tür × madde tablosu)', () 
       'GET /adimli-emirler': () => json(200, { emirler: [] }),
       'GET /hazirlik-maddeleri': () => json(200, MADDELER),
       'GET /hazirlik-sablonu': () => json(200, sablon(true, true)),
+      'GET /adimli-emirler/adim-matrisi': () => json(200, BOS_MATRIS),
       'PUT /hazirlik-sablonu/7': () => json(200, { surum: 3 }),
     });
-    ac([{ yol: '/adim-durumu', ekran: AdimDurumu }], '/adim-durumu?gorunum=sablon');
+    ac(SAYFA, SABLON_ADRESI);
     const cnc = await screen.findByRole('checkbox', { name: 'ORN freze: CNC kurulumu' }) as HTMLInputElement;
     expect(cnc.disabled).toBe(false);
     fireEvent.click(cnc);
@@ -168,9 +174,10 @@ describe('3688 hazırlık şablonu sayfası (4076-2 tür × madde tablosu)', () 
       'GET /adimli-emirler': () => json(200, { emirler: [] }),
       'GET /hazirlik-maddeleri': () => json(200, eklendi ? eklenmis : MADDELER),
       'GET /hazirlik-sablonu': () => json(200, sablon(true)),
+      'GET /adimli-emirler/adim-matrisi': () => json(200, BOS_MATRIS),
       'POST /hazirlik-maddeleri/ozel-ekle': () => { eklendi = true; return json(200, eklenmis); },
     });
-    ac([{ yol: '/adim-durumu', ekran: AdimDurumu }], '/adim-durumu?gorunum=sablon');
+    ac(SAYFA, SABLON_ADRESI);
     fireEvent.click(await screen.findByRole('button', { name: 'Yeni madde' }));
     fireEvent.change(await screen.findByLabelText(/Madde adı/), { target: { value: 'Boya onayı' } });
     fireEvent.change(screen.getByLabelText(/Kısa ad/), { target: { value: 'Boya' } });
@@ -188,10 +195,11 @@ describe('3688 hazırlık şablonu sayfası (4076-2 tür × madde tablosu)', () 
       'GET /adimli-emirler': () => json(200, { emirler: [] }),
       'GET /hazirlik-maddeleri': () => json(200, MADDELER),
       'GET /hazirlik-sablonu': () => json(200, sablon(true)),
+      'GET /adimli-emirler/adim-matrisi': () => json(200, BOS_MATRIS),
       'PUT /hazirlik-sablonu/7': () => json(409, { kod: 'CAKISMA', mesaj: 'Şablon başkası tarafından değiştirildi; sayfayı yenileyip tekrar deneyin.' }),
       'PUT /hazirlik-sablonu/9': () => json(200, { surum: 1 }),
     });
-    ac([{ yol: '/adim-durumu', ekran: AdimDurumu }], '/adim-durumu?gorunum=sablon');
+    ac(SAYFA, SABLON_ADRESI);
     fireEvent.click(await screen.findByRole('checkbox', { name: 'ORN freze: Aparat' }));
     fireEvent.click(kutu('ORN kontrol A: Aparat'));
     fireEvent.click(screen.getByRole('button', { name: '2 türe kaydet' }));
@@ -209,10 +217,11 @@ describe('3688 hazırlık şablonu sayfası (4076-2 tür × madde tablosu)', () 
       'GET /adimli-emirler': () => json(200, { emirler: [] }),
       'GET /hazirlik-maddeleri': () => json(200, MADDELER),
       'GET /hazirlik-sablonu': () => json(200, sablon(true)),
+      'GET /adimli-emirler/adim-matrisi': () => json(200, BOS_MATRIS),
       'PUT /hazirlik-sablonu/9': () => json(200, { surum: 1 }),
       'PUT /hazirlik-sablonu/10': () => json(200, { surum: 1 }),
     });
-    ac([{ yol: '/adim-durumu', ekran: AdimDurumu }], '/adim-durumu?gorunum=sablon');
+    ac(SAYFA, SABLON_ADRESI);
     fireEvent.click(await screen.findByRole('button', { name: 'ORN kalite: önerileni yükle' }));
     expect(istekler.some((i) => i.yontem !== 'GET'), 'öneri kendiliğinden yazılmaz').toBe(false);
     expect([kutu('ORN kontrol A: Aparat').checked, kutu('ORN kontrol B: Aparat').checked]).toEqual([false, false]);
@@ -241,8 +250,9 @@ describe('3688 hazırlık şablonu sayfası (4076-2 tür × madde tablosu)', () 
       'GET /adimli-emirler': () => json(200, { emirler: [] }),
       'GET /hazirlik-maddeleri': () => json(200, ozgu),
       'GET /hazirlik-sablonu': () => json(200, sablon(true)),
+      'GET /adimli-emirler/adim-matrisi': () => json(200, BOS_MATRIS),
     });
-    ac([{ yol: '/adim-durumu', ekran: AdimDurumu }], '/adim-durumu?gorunum=sablon');
+    ac(SAYFA, SABLON_ADRESI);
     expect((await screen.findByRole('checkbox', { name: 'ORN freze: Ayna / pens / bağlama hazır' }) as HTMLInputElement).checked).toBe(true);
     expect(screen.queryByRole('checkbox', { name: 'ORN kontrol A: Ayna / pens / bağlama hazır' })).toBeNull();
     expect(screen.getByLabelText('ORN kontrol A: Ayna / pens / bağlama hazır bu türde geçerli değil')).toBeTruthy();
@@ -253,6 +263,7 @@ describe('3688 hazırlık şablonu sayfası (4076-2 tür × madde tablosu)', () 
     const istekler = sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.adim-durumu' as const] }, {
       'GET /hazirlik-maddeleri': () => json(200, MADDELER),
       'GET /hazirlik-sablonu': () => json(200, sablon(true)),
+      'GET /adimli-emirler/adim-matrisi': () => json(200, BOS_MATRIS),
       'GET /adimli-emirler/5/hazirlik-sablonu-ozel': () => json(200, { farklar: [{ madde: 'aparat', gerekli: true, kisiAdi: 'ORN Müdür', an: '2026-11-25T08:00:00.000Z', gerekce: 'Bu emirde aparat şart' }] }),
       'PUT /adimli-emirler/5/hazirlik-sablonu-ozel/cnc': () => json(200, { farklar: [] }),
       'POST /adimli-emirler/5/hazirlik-sablonu-ozel/aparat/sil': () => json(200, { farklar: [] }),

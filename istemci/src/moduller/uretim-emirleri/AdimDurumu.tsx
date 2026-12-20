@@ -9,7 +9,6 @@ import { gecikti } from './adim-tablosu.ts';
 import { AdimTablosu } from './AdimTablosu.tsx';
 import { AdimMatrisi } from './AdimMatrisi.tsx';
 import { EmreOzelSablon } from './EmreOzelSablon.tsx';
-import { HazirlikSablonu } from './HazirlikSablonu.tsx';
 import { gorunumOku } from './adim-matrisi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { DURUM_ETIKETI } from './gorunum.ts';
@@ -28,7 +27,8 @@ function Cubuk({ yuzde, etiket }: { yuzde: number; etiket: string }) {
 // Adım Durumu (2893, tasarım 2955, 3581, 3738): bütün açık emirler tek matriste (satır emir, sütun OP; Durum ve Hazırlık mercekleri, hücre paneli).
 // Tek emrin adım tablosu ve emre özel fark `?emir=` adresiyle açılır (matristeki panelin "Emri aç"ı); statüyü sunucu türetir, elle işlemler
 // ayrıntıda ve yetkilidir. 4626: ayrı sayfa değil, Üretim Emirleri'nin "Adım durumu" sekmesidir; eski /adim-durumu adresi oraya gider.
-// Hazırlık şablonu (`?gorunum=sablon`) yeni yeri açılana kadar eski adresinde durur.
+// 4627: hazırlık şablonu Üretim Emirleri › Hazırlık listesi'nin Şablon sekmesindedir; eski `?gorunum=sablon` adresi oraya gider.
+export const SABLON_ADRESI = '/uretim-emirleri/hazirlik-listesi?sekme=sablon';
 export function AdimDurumuSekmesi() {
   const [adres, adresYaz] = useSearchParams();
   const emir = Number(adres.get('emir')) || null;
@@ -38,9 +38,8 @@ export function AdimDurumuSekmesi() {
 
 export function AdimDurumu() {
   const [adres] = useSearchParams();
-  if (gorunumOku(adres.get('gorunum')) === 'sablon') return <div className="tc-ad-kok"><HazirlikSablonu /></div>;
+  if (gorunumOku(adres.get('gorunum')) === 'sablon') return <Navigate replace to={SABLON_ADRESI} />;
   const y = new URLSearchParams(adres);
-  y.delete('gorunum');
   y.set('gorunum', 'adim-durumu');
   return <Navigate replace to={`/uretim-emirleri?${y.toString()}`} />;
 }

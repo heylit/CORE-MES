@@ -533,7 +533,13 @@ namespace LogoYardimcisi
         }
 
         public string DisaAktar(int nesne, int kayit, string kok) { return "<" + kok + "/>"; }
-        public List<string> AlanDokumu(int nesne, int kayit) { return new List<string>(); }
+        // 4634: proje kartı nesnesinde kayıt varsa CODE ve NAME, yoksa Read false (null); öteki nesnelerde boş döküm.
+        public List<string> AlanDokumu(int nesne, int kayit)
+        {
+            if (nesne != ProjeNesnesi) return new List<string>();
+            var p = Projeler.FirstOrDefault(x => x.Ref == kayit);
+            return p == null ? null : new List<string> { "CODE = " + p.Kod, "NAME = " + p.Ad };
+        }
         public string OturumDene()
         {
             if (BaglantiYok) throw new LogoBaglanamadi("Logo UserLogin false: [code=-93] Kullanıcı sayısı limiti aşılmıştır", "UserLogin", -93, "[code=-93] Kullanıcı sayısı limiti aşılmıştır");

@@ -393,7 +393,26 @@ export const ortakAlternatifKarti = z.object({
 export type OrtakAlternatifKarti = z.output<typeof ortakAlternatifKarti>;
 export const ortakKartlarCevabi = z.object({ kartlar: z.array(ortakAlternatifKarti) });
 export type OrtakKartlarCevabi = z.output<typeof ortakKartlarCevabi>;
+
+// 4629: İkame ve alternatifler sayfasının tek listesi. Malzemenin kendi alternatif kartları ve ortak kartlar (bağlı malzemeleriyle) bir arada;
+// uyan sayısı kayıtta tutulan sayıdır (setSayilariniTazele), liste için yeniden hesaplanmaz.
+export const alternatifListesiSatiri = z.object({
+  anahtar: z.string(),
+  setId: z.number().int().nullable(),
+  ortakKartId: z.number().int().nullable(),
+  ad: z.string(),
+  tur: z.enum(MUADIL_TURLERI),
+  kullanimYerleri: z.array(z.enum(KULLANIM_YERLERI)),
+  nitelikler: alternatifSeti.shape.nitelikler,
+  uyanSayisi: z.number().int(),
+  malzemeler: z.array(z.object({ no: z.number().int(), kod: z.string().nullable(), ad: z.string().nullable(), aktif: z.boolean() })),
+});
+export type AlternatifListesiSatiri = z.output<typeof alternatifListesiSatiri>;
+export const alternatifListesiCevabi = z.object({ alternatifler: z.array(alternatifListesiSatiri) });
+export type AlternatifListesiCevabi = z.output<typeof alternatifListesiCevabi>;
 export const ortakKartParametresi = z.object({ id: z.coerce.number<number>().int().positive() });
+const ortakHedefleri = z.array(z.object({ no: kartNo, surum: surumSemasi }).strict()).min(1).max(200)
+  .refine((l) => new Set(l.map((h) => h.no)).size === l.length, 'Aynı kart iki kez seçilmiş.');
 export const ortakKartKaydetGovdesi = z.object({
   id: kartNo.optional(),
   surum: surumSemasi.optional(),
@@ -406,7 +425,9 @@ export const ortakKartKaydetGovdesi = z.object({
   genisOnay: z.boolean(),
   // 4280 D6b: gelmezse var olan koşul aynen kalır (yeni kartta koşulsuz). onayGerekir true reddedilir.
   kosul: setKosulu.optional(),
-}).strict();
+  // 4629: yeni ortak kart aynı işlemde bu malzemelere bağlanır (okunan sürümleriyle); biri tutmazsa kart da yazılmaz.
+  hedefler: ortakHedefleri.optional(),
+}).strict().refine((g) => g.hedefler === undefined || g.id === undefined, { message: 'Bağlanacak malzemeler yalnız yeni ortak kartta gelir.', path: ['hedefler'] });
 export type OrtakKartKaydetGovdesi = z.input<typeof ortakKartKaydetGovdesi>;
 export const ortakKartKaydetCevabi = z.object({ id: z.number().int(), bagli: z.array(ortakKartBagi) });
 export type OrtakKartKaydetCevabi = z.output<typeof ortakKartKaydetCevabi>;
@@ -414,8 +435,7 @@ export const ortakKartKaldirGovdesi = z.object({ ...beklenenSurum }).strict();
 // Bağla: her hedef malzemenin okunan sürümü gelir; biri değiştiyse ya da biri tutmazsa hiçbiri bağlanmaz.
 export const ortakKartBaglaGovdesi = z.object({
   surum: surumSemasi,
-  hedefler: z.array(z.object({ no: kartNo, surum: surumSemasi }).strict()).min(1).max(200)
-    .refine((l) => new Set(l.map((h) => h.no)).size === l.length, 'Aynı kart iki kez seçilmiş.'),
+  hedefler: ortakHedefleri,
   genisOnay: z.boolean(),
 }).strict();
 export type OrtakKartBaglaGovdesi = z.input<typeof ortakKartBaglaGovdesi>;

@@ -116,3 +116,31 @@ test('makine terminali: iş açılmadan çalışıyor rozeti ve terminal uyarıs
   expect(yazmalar).toEqual([]);
   expect(ag.hatalar).toEqual([]);
 });
+
+// 4623: düğmeleri kapatan SmartES nedeni sunucunun kaynak ve sahip kuralıdır (kaynakReddi); SmartES'in makineyi okuması tek başına kapatmaz.
+test('makine terminali: SmartES okusa da sunucu kapatmıyorsa düğmeler açık; kaynakReddi gelince kapalı ve nedeni yazar, taşmaz', async ({ page, ac, ag }) => {
+  const NEDEN = 'Bu çalışmayı SmartES başlattı; sayım, duruş ve bitiş de SmartES ile girilir.';
+  await kur(page, false, { ...ONAYLA, kaynakReddi: null });
+  await ac('/tezgah-baglantisi/terminal?tezgah=ORN-T01');
+  const grup = page.getByRole('group', { name: 'Operatör düğmeleri' });
+  await expect(grup.getByRole('button', { name: /^Sayımı onayla/ })).toBeEnabled();
+  await expect(grup.getByRole('button', { name: /^Fire/ })).toBeEnabled();
+  await page.route('**/api/tezgah-baglantisi/terminal/ORN-T01', (r) => r.fulfill({ json: {
+    is: { emirId: 11, isEmriId: 21, durdu: false }, fark: 3, tezgah: 10, terminal: 7, neden: null, ...ONAYLA, kaynakReddi: NEDEN } }));
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Aktif iş' }).getByText(NEDEN)).toBeVisible();
+  for (const ad of [/^Sayımı onayla/, /^Duruş nedeni/, /^Fire/, /^Bitir/]) await expect(grup.getByRole('button', { name: ad })).toBeDisabled();
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  expect(ag.hatalar).toEqual([]);
+});
+
+test.describe('makine terminali yetkisiz', () => {
+  test.use({ hesap: 'ornek.operator1' });
+  test('örnek terminal yalnız yöneticidedir: operatör sayfayı açamaz, düğme yok', async ({ page, ac }) => {
+    await kur(page, false, { ...ONAYLA, kaynakReddi: null });
+    await ac('/tezgah-baglantisi/terminal?tezgah=ORN-T01');
+    await expect(page.getByText('Bu bölümü görme yetkiniz yok.')).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Operatör düğmeleri' })).toHaveCount(0);
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  });
+});

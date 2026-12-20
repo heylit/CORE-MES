@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
+import type { Page } from '@playwright/test';
 import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
 
-// 4280 D3: alternatifin Koşullar adımı ve müşteri onayı; üç genişlikte tam işlevli, yatay taşma yok (ORN- örnek veri).
+// 4280 D3, 4629 D3: alternatif formunun Koşullar bölümü ve müşteri onayı; üç genişlikte tam işlevli, yatay taşma yok (ORN- örnek veri).
 interface KatalogSatiri { no: number; kimlik: string; kayit: { tur?: string; dims?: Record<string, unknown> } | null }
+const ozetAc = async (p: Page, ad: string) => { await p.getByRole('dialog').locator('summary', { hasText: ad }).click(); };
 
 test.describe('4280 alternatif koşulları', () => {
-  test('Koşullar: müşteri ve üretim adımı seçilir, Özet koşulu gösterir; Düzenle ile müşteri onayı girilir ve listede görünür', async ({ page, ac, ag }, bilgi) => {
+  test('Koşullar: müşteri ve üretim adımı seçilir, kayıtla gider; Düzenle ile müşteri onayı girilir ve listede görünür', async ({ page, ac, ag }, bilgi) => {
     await ac('/malzemeler');
     const liste = await (await page.request.get(`${ADRES}/api/malzeme-katalogu-kartlari?sayfa=1&sayfaBoyu=500`)).json() as { satirlar: KatalogSatiri[] };
     const kart = liste.satirlar.find((k) => k.kayit?.tur === 'hammadde' && typeof k.kayit.dims?.['d'] !== 'undefined');
@@ -16,11 +18,13 @@ test.describe('4280 alternatif koşulları', () => {
     const ad = `ORN Koşullu ${randomUUID().slice(0, 6)}`;
     const onayNo = `ORN-ONAY-${randomUUID().slice(0, 6)}`;
 
-    await ac(`/malzemeler/yeni?alternatif=${kart!.kimlik}`);
-    await expect(page.getByRole('heading', { name: 'Kalite ve standart' })).toBeVisible();
-    const sihirbaz = page.getByRole('navigation', { name: 'Sihirbaz' });
-    for (let i = 0; i < 4; i += 1) await sihirbaz.getByRole('button', { name: 'İleri' }).click();
-    await expect(page.getByRole('heading', { name: 'Koşullar ve kullanım' })).toBeVisible();
+    await ac(`/malzemeler/kart/${kart!.kimlik}?sekme=alternatifler`);
+    const tablo = page.getByRole('region', { name: 'Alternatifler tablosu' });
+    await tablo.scrollIntoViewIfNeeded().catch(() => undefined);
+    await tablo.getByRole('button', { name: 'Alternatif ekle' }).click();
+    const pencere = page.getByRole('dialog', { name: 'Alternatif ekle' });
+    await expect(pencere.getByRole('group', { name: 'Kalite' })).toBeVisible();
+    await ozetAc(page, 'Koşullar');
     await page.getByRole('radiogroup', { name: 'Müşteri kipi' }).getByRole('radio', { name: 'Yalnız bunlarda' }).click();
     await page.getByLabel('Müşteri ekle').selectOption(String(musteri.id));
     await expect(page.getByRole('group', { name: 'Seçili müşteriler' }).getByRole('button', { name: musteri.ad })).toBeVisible();
@@ -32,18 +36,16 @@ test.describe('4280 alternatif koşulları', () => {
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     await page.screenshot({ path: bilgi.outputPath('4280-kosullar.png'), fullPage: true });
 
-    await sihirbaz.getByRole('button', { name: 'İleri' }).click();
-    await expect(page.getByRole('heading', { name: 'Özet ve kayıt' })).toBeVisible();
-    await page.getByLabel('Alternatifin adı').fill(ad);
-    await expect(page.getByText(`Koşul: müşteri ${musteri.ad} · adım ORN kaba tornalama · müşteri onayıyla`)).toBeVisible();
-    await sihirbaz.getByRole('button', { name: 'Alternatifi kaydet' }).click();
-    await expect(page).toHaveURL(new RegExp(`/malzemeler/kart/${kart!.kimlik}`));
+    await ozetAc(page, 'Tür, ad ve nerede kullanılır');
+    await pencere.getByRole('textbox', { name: 'Ad', exact: true }).fill(ad);
+    await pencere.getByRole('button', { name: 'Kaydet' }).click();
+    await expect(pencere).toBeHidden();
 
-    const tablo = page.getByRole('region', { name: 'Alternatifler tablosu' });
-    await tablo.scrollIntoViewIfNeeded().catch(() => undefined);
+    await expect(tablo.getByText(ad).first()).toBeVisible();
+    await expect(tablo.getByText(`müşteri ${musteri.ad} · adım ORN kaba tornalama · müşteri onayıyla`).first()).toBeVisible();
     await tablo.getByRole('button', { name: `${ad} düzenle` }).click();
-    await expect(page.getByRole('heading', { name: 'Özet ve kayıt' })).toBeVisible();
-    await sihirbaz.getByRole('button', { name: 'Geri' }).click();
+    await expect(page.getByRole('dialog', { name: 'Alternatifi değiştir' }).getByRole('group', { name: 'Kalite' })).toBeVisible();
+    await ozetAc(page, 'Koşullar');
     await page.getByRole('button', { name: 'Onay ekle' }).click();
     const form = page.getByRole('group', { name: 'Yeni müşteri onayı' });
     await form.getByLabel('Onay no').fill(onayNo);

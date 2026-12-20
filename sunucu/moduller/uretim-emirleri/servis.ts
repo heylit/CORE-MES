@@ -817,6 +817,14 @@ const adiminPaylari = async (db: Db, isEmriId: number | null): Promise<PlanPayi[
 // adımı yalnız o kişiye başlatır ve sürdürür. Katılım ve sayım atamaya bakmaz.
 // { tur: 'plan' }: atama "Plana dön" ile kalktı; iş planın yerindedir, seçimsiz devam son durduğu makinede değil planın makinesinde sürer.
 // Makine atamasında istasyonId makinenin istasyonudur (başka istasyon olabilir); kişide null.
+// 4623 B (Risk k4): SmartES, adımın hangi makinelerde çalıştığını bildirip CORE'a henüz yazılmamış satırları verir (kablolama.ts; makine
+// eşlenmemişse null). uretim-emirleri smartes'i ithal etmez.
+export type SmartesAcikIsCozucusu = (db: Db, isEmriId: number, an: string) => Promise<readonly (number | null)[]>;
+let smartesAcikIs: SmartesAcikIsCozucusu | null = null;
+export function smartesAcikIsCozucusuKaydet(cozucu: SmartesAcikIsCozucusu | null): void { smartesAcikIs = cozucu; }
+export const SMARTES_CALISIYOR = 'Bu iş SmartES\'te bu makinede çalışıyor görünüyor ama CORE\'a henüz yazılmadı (örneğin SmartES kişisi eşlenmedi). '
+  + 'Buradan başlatırsanız SmartES\'in başlatması "iki yerde başlatıldı" olarak kalır.';
+
 export type SahaAtamasiCozucusu = (db: Db, isEmriId: number) => Promise<{ tur: 'makine' | 'kisi'; id: number; hedef: string; istasyonId: number | null } | { tur: 'plan' } | null>;
 let sahaAtamasi: SahaAtamasiCozucusu | null = null;
 export function sahaAtamasiCozucusuKaydet(cozucu: SahaAtamasiCozucusu | null): void { sahaAtamasi = cozucu; }
@@ -1111,6 +1119,11 @@ export async function emirBaslat(
   await ayrimiDenetle(db, gecis, id, secim, atanan);
   const yer: Yer = { istasyonId, makineler: calisilacakMakineler(secim, atanan) };
   await smartesUretiminiDenetle(db, istasyonId, yer.makineler, isEmri?.id ?? null);
+  // 4623 B (Risk k4): Uyarır kurulumdur (veri bozmaz; sahip CORE'a önce kaydeden). Elle giriş ve SmartES'in kendi yazımı sorulmaz.
+  if (isEmri !== null && smartesAcikIs !== null && !elleKanalindaMi(db) && !kayitKaynaklari.has(db)) {
+    const makineler = await smartesAcikIs(db, isEmri.id, await komutAni(db, id));
+    if (makineler.some((m) => m === null || yer.makineler.length === 0 || yer.makineler.includes(m))) await gecis.engel(db, 'smartes-calisiyor', SMARTES_CALISIYOR, yer.makineler);
+  }
   const makineIhlali = yer.makineler.length === 0 ? null : makineYetkinlikIhlali(kisiId, yer.makineler, await makineYetkinlikleri(db), muaf);
   if (makineIhlali !== null) await kuralEtkisiyleGec(db, 'makine-yetkinligi-yok', makineIhlali, yetkiYok(makineIhlali), { ...alismaIzi, makineIdleri: yer.makineler });
   await yeriDenetle(db, id, yer, isEmri?.id ?? null);

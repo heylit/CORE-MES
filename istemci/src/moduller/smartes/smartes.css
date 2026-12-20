@@ -268,3 +268,5 @@
   .tc-se-liste .tc-tablo-kap[data-kaydir] .tc-tablo td.tc-tablo-sabit-sag { position: sticky; right: 0; }
   .tc-se-liste .tc-tablo-kap[data-kaydir] .tc-tablo thead th.tc-tablo-sabit-sag { right: 0; z-index: 3; }
 }
+/* 4622 D2: bağlanamayan satırda rozet ve neden alt alta (dar hücrede de kesilmez). */
+.tc-sm-baglanamadi { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--b-1); }

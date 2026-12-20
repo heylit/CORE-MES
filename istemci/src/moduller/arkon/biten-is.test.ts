@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BASLAMAMIS_IS_ILETISI, BITMIS_IS_ILETISI, SMARTES_SAYIM_ILETISI, SMARTES_URETIM_ILETISI, smartesUretimi, DURUSTA_SAYIM_ILETISI, HAZIRLIKTA_SAYIM_ILETISI, baslatmaGeriAlma, baslatmaGeriUygula, bitenleriAyir, durumEsitle, durumEsitleme, durumIletisi, logRetleri, gecikmeliRet, sayimGeriAlma, sayimGeriUygula, sayimKapali, sayimKapaliNedeni, tmiBitti } from '../../../../arkon/web/src/data/biten-is.ts';
+import { BASLAMAMIS_IS_ILETISI, BITMIS_IS_ILETISI, SMARTES_SAYIM_ILETISI, SMARTES_URETIM_ILETISI, SMARTES_BASLATTI_ILETISI, smartesCalismaMetni, smartesCalismasi, smartesEmirsizMetni, smartesUretimi, DURUSTA_SAYIM_ILETISI, HAZIRLIKTA_SAYIM_ILETISI, baslatmaGeriAlma, baslatmaGeriUygula, bitenleriAyir, durumEsitle, durumEsitleme, durumIletisi, logRetleri, gecikmeliRet, sayimGeriAlma, sayimGeriUygula, sayimKapali, sayimKapaliNedeni, tmiBitti } from '../../../../arkon/web/src/data/biten-is.ts';
 
 // Kart #1194: biten işte sağlam, hurda, toplu giriş ve sayaç düzeltmesi kapalıdır.
 describe('Arkon biten iş sayaç kilidi', () => {
@@ -182,5 +182,34 @@ describe('Arkon SmartES üretimi', () => {
 
   it('biten iş SmartES olsa da biten iş iletisini gösterir', () => {
     expect(sayimKapaliNedeni({ ...smartesIs, state: 'done' })).toBe(BITMIS_IS_ILETISI);
+  });
+});
+
+// 4623 B3: Terminal + SmartES'te işin SmartES çalışması: SmartES başlattıysa düğmeler kapalı ve nedeni; kişi eşlemesi bekleyen işte açık.
+describe('Arkon SmartES çalışması (4623 B3)', () => {
+  const calisma = (ek: Record<string, unknown> = {}) => ({ an: '2026-12-19T07:42:00.000Z', makineKodu: 'ORN-CNC-02', kullanici: 'ORN-OP1', kisiBekliyor: false, eski: false, basladi: true, ...ek });
+  const saat = (an: string) => an.slice(11, 16);
+
+  it('SmartES başlattıysa düğmeler kapalı, neden "SmartES başlattı"; satır saat ve SmartES kullanıcısını yazar (makine başlıkta)', () => {
+    const is = { state: 'running', pkg: { tmi: { uretimKaynagi: 'smartes', smartesCalisma: calisma() } } };
+    expect(sayimKapaliNedeni(is, 'good')).toBe(SMARTES_BASLATTI_ILETISI);
+    expect(smartesCalismaMetni(smartesCalismasi(is)!, saat)).toBe('SmartES’te başladı · 07:42 · ORN-OP1');
+  });
+
+  it('kişi eşlemesi bekleyen işte düğmeler açık; satır önce kişi eşlemesini ve eski bilgiyi söyler', () => {
+    const is = { state: 'queued', pkg: { tmi: { smartesCalisma: calisma({ basladi: false, kisiBekliyor: true, eski: true, kullanici: 'ORN-OP9' }) } } };
+    expect(smartesUretimi(is)).toBe(false);
+    expect(smartesCalismaMetni(smartesCalismasi(is)!, saat)).toBe('Kişi eşlemesi bekliyor · bilgi eski · SmartES’te çalışıyor · 07:42 · ORN-OP9');
+  });
+
+  it('4623 B4b: CORE\'da emri olmayan SmartES işi no, "CORE\'da emri yok" ve saatle yazılır; saat yoksa yazılmaz', () => {
+    expect(smartesEmirsizMetni({ isEmriNo: 'ORN-IE-9', baslangic: '2026-12-19T07:42:00Z' }, saat)).toBe('SmartES’te ORN-IE-9 çalışıyor · CORE’da emri yok · 07:42');
+    expect(smartesEmirsizMetni({ isEmriNo: 'ORN-IE-9', baslangic: null }, saat)).toBe('SmartES’te ORN-IE-9 çalışıyor · CORE’da emri yok');
+  });
+
+  it('bozuk ya da eksik alan okunmaz; alan yoksa null', () => {
+    expect(smartesCalismasi({ pkg: { tmi: { smartesCalisma: { an: 5 } } } })).toBeNull();
+    expect(smartesCalismasi({ pkg: { tmi: {} } })).toBeNull();
+    expect(smartesCalismaMetni({ an: null, makineKodu: null, kullanici: null, kisiBekliyor: false, eski: false, basladi: true }, saat)).toBe('SmartES’te başladı');
   });
 });

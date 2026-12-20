@@ -12,6 +12,7 @@ import * as malzemeFisi from './malzeme-fisi.ts';
 import * as kapanis from './kapanis.ts';
 import * as etiket from './sorgular/etiket/sorgular.ts';
 import * as akis from './uretim-akisi.ts';
+import { uretimLotuKunyesi, type UretimLotuKunyesi } from './servis/uretim-lotu.ts';
 
 // Akışın yazdığı hareket (1388 a) fişinde akış adını taşır; Stok Merkezi'nden elle geri alınmaz. Ayar işlem yereldir ve yazıcı
 // bitince boşaltılır: aynı işlemde sonradan yazılan elle hareket akışa sayılmaz.
@@ -229,8 +230,8 @@ export const malzemeIstegiAc = (db: Db, kullanici: Kullanici, girdi: MalzemeIste
   servis.malzemeIstegiAc(db, kullanici, girdi);
 // Kaynak kimliğine göre isteğin durumu ve karşılanan miktar (teslimden önce null). Bilinmeyen kimlik haritada yoktur.
 // "Stok yok" çağırana açık görünür (kart #1208): istek depoda bekler; Arkon bu durumu bağlamada ayrıca gösterir.
-export const malzemeIstekleri = async (db: Db, kaynakKimlikleri: string[]): Promise<Map<string, { id: number; no: string; durum: Exclude<MalzemeIstegiDurumu, 'stok_yok'>; miktar: string; karsilanan: string | null; guncelleme: string }>> =>
-  new Map([...(await servis.malzemeIstekleriniOku(db, kaynakKimlikleri))].map(([k, i]) => [k, { ...i, durum: i.durum === 'stok_yok' ? 'acik' : i.durum }]));
+export const malzemeIstekleri = async (db: Db, kaynakKimlikleri: string[]): Promise<Map<string, { id: number; no: string; durum: Exclude<MalzemeIstegiDurumu, 'stok_yok' | 'hazirlandi'>; miktar: string; karsilanan: string | null; guncelleme: string }>> =>
+  new Map([...(await servis.malzemeIstekleriniOku(db, kaynakKimlikleri))].map(([k, i]) => [k, { ...i, durum: i.durum === 'stok_yok' ? 'acik' : i.durum === 'hazirlandi' ? 'hazirlaniyor' : i.durum }]));
 
 // Stokta karşılanamayan (`stok_yok`) açık istekler, en eski önce (Satın Alma, kart #435); sınır 1-500. `malzemeIstekleri` bunları yine `acik` gösterir.
 // Birim kartın birimidir (kart yoksa null); miktar numeric metin. Okuma yetkisini çağıran korur.
@@ -345,9 +346,11 @@ export const urunSevkiYansit = (db: Db, olay: Ilk<typeof servis.urunSevkiYansit>
 export interface RefakatPartisiOzeti {
   id: number; uretimEmriId: number; etiket: string; qr: string; durum: 'acik' | 'iptal';
   // Depodan verilen lot (Etiket Merkezi kartın lot satırını basar, kart #127).
-  lotNo: string; tedarikciPartiNo: string | null; dokumNo: string | null; sertifikaNo: string | null;
+  lotNo: string | null; tedarikciPartiNo: string | null; dokumNo: string | null; sertifikaNo: string | null;
   // 4348 A2: kartın açılışta yazılan adedi (3337-3 a; eski kartta null) ve hammaddenin adı, basılı kartta görünür.
   adet: number | null; malzemeAd: string | null;
+  // 4620 D2b: üretim lotu numarası ve doğarken donan MM ve rota revizyonu; eski kartta null. Lotsuz hammaddeden doğan lotta lotNo null.
+  uretimLot: UretimLotuKunyesi | null;
 }
 // Emrin kartları (Arkon kart listesi, kart #156): açık ve birleşmemiş kartlar sırayla; istisna kartı lotsuz gelir. istasyondaSatirVar,
 // kartın malzemesi verilen istasyonda duruyor mu. sayilan ve sinir (Soru 132) üretim emirlerinin hesabıdır; null'da sınır gösterilmez.
@@ -374,16 +377,17 @@ export async function emrinRefakatKartlari(db: Db, uretimEmriId: number, istasyo
     adet: r.adet, dagilim: sayim.get(r.id)?.dagilim ?? null,
   }));
 }
-// Lot bekleyen (istisna) kart da null döner: lotsuz kartla iş açılmaz ve lot satırı basılmaz (Soru 129; Etiket Merkezi isteği BASKA-MODUL-ISTEKLERI'nde).
+// Lot bekleyen (istisna) kart da null döner (üretim lotu hariç: lotsuz kaynakla da basılır, 4620 D2b): lotsuz kartla iş açılmaz ve lot satırı basılmaz (Soru 129; Etiket Merkezi isteği BASKA-MODUL-ISTEKLERI'nde).
 export async function refakatPartisi(db: Db, id: number): Promise<RefakatPartisiOzeti | null> {
   const r = await sorgular.etkinRefakatPartisiBul(db, id);
   if (r === null) return null;
   const { refakat } = await servis.refakatPartisiOku(db, r.id);
-  if (refakat.lotNo === null) return null;
+  const uretimLot = await uretimLotuKunyesi(db, refakat.id);
+  if (refakat.lotNo === null && uretimLot === null) return null;
   return {
     id: refakat.id, uretimEmriId: refakat.uretimEmriId, etiket: refakat.etiket, qr: refakat.qr, durum: refakat.durum,
     lotNo: refakat.lotNo, tedarikciPartiNo: refakat.tedarikciPartiNo, dokumNo: refakat.dokumNo, sertifikaNo: refakat.sertifikaNo,
-    adet: refakat.adet, malzemeAd: refakat.malzemeAd,
+    adet: refakat.adet, malzemeAd: refakat.malzemeAd, uretimLot,
   };
 }
 

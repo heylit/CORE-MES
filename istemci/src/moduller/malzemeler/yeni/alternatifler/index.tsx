@@ -1,10 +1,10 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type {
-  AlternatifKurali, AlternatifZarfi, KapsamTuru, KaliteMuadili, DurumMuadili, MuadilTuru, ZarfKarti, ZarfSonucu,
+  AlternatifKurali, AlternatifListesiSatiri, AlternatifZarfi, KapsamTuru, KaliteMuadili, DurumMuadili, MuadilTuru, ZarfKarti, ZarfSonucu,
 } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import {
-  Dugme, DurumKutusu, Girdi, OnayPenceresi, Rozet, Sekmeler, Simge, Tablo, useBildirim, type RozetTonu, type Sekme, type Sutun,
+  Dugme, DurumKutusu, Girdi, OnayPenceresi, Pencere, Rozet, Sekmeler, Simge, Tablo, useBildirim, type RozetTonu, type Sekme, type Sutun,
 } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
@@ -12,6 +12,8 @@ import type { KatalogKarti } from '../tipler.ts';
 import { useKartlar } from '../veri.ts';
 import { GrupSinirlari } from './GrupSinirlari.tsx';
 import { OrtakKartlar } from './OrtakKartlar.tsx';
+import { AlternatifFormu } from './AlternatifFormu.tsx';
+import { AlternatifListesi, useAlternatifListesi } from './AlternatifListesi.tsx';
 import { KuralPenceresi, MuadilPenceresi, type MuadilAcilisi } from './pencereler.tsx';
 import { useAlternatifTanimlari, useKartZarfi, useMuadilKaldir, type MuadilTablosu } from './veri.ts';
 import './alternatifler.css';
@@ -19,6 +21,7 @@ import './alternatifler.css';
 // 3437 (sürüm 2 a): kartın kabul sınırı (zarf) kurallardan hesaplanır; dar kapsam geniş olanı ezer, boş alan miras kalır.
 // Ekran yalnız gösterir ve yazanda düzenler; denetim ve hesap sunucudadır.
 type Gorunum = 'zarf' | 'kurallar' | 'ortak' | 'sinirlar' | 'muadiller' | 'kapali';
+type Ana = 'alternatifler' | 'genel';
 
 export const KAPSAM_ADI: Record<KapsamTuru, string> = { aile: 'Aile', sinif: 'Sınıf', kalite: 'Kalite', kart: 'Kart' };
 export const MUADIL_ADI: Record<MuadilTuru, string> = { tam: 'Tam muadil', ust: 'Üst muadil', sartli: 'Şartlı' };
@@ -43,24 +46,44 @@ const sayi = (v: number) => v.toLocaleString('tr-TR', { maximumFractionDigits: 3
 const olcuMetni = (o: Record<string, number>) => Object.entries(o).map(([a, v]) => `${a} ${sayi(v)}`).join(' · ');
 const evetHayir = (v: boolean | null, evet: string, hayir: string) => (v === null ? 'Üstten' : v ? evet : hayir);
 
-export function Alternatifler({ yetki }: EkranOzellikleri) {
+export function Alternatifler({ yetki, git }: EkranOzellikleri) {
   const tanimlar = useAlternatifTanimlari();
+  // Liste tanımlarla aynı anda istenir; tanımlar gelene kadar beklemez.
+  useAlternatifListesi();
   // 4280 D6b: ortak kart sihirbazından dönüş Ortak kartlar sekmesine (`?gorunum=ortak`).
   const [arama] = useSearchParams();
-  const [gorunum, gorunumYaz] = useState<Gorunum>(() => (arama.get('gorunum') === 'ortak' ? 'ortak' : 'zarf'));
+  // 4629: ana iş Alternatifler listesidir; eski kabul sınırı sekmeleri Genel kurallar altında aynen durur.
+  const ortakDonus = arama.get('gorunum') === 'ortak';
+  const [ana, anaYaz] = useState<Ana>(ortakDonus ? 'genel' : 'alternatifler');
+  const [gorunum, gorunumYaz] = useState<Gorunum>(ortakDonus ? 'ortak' : 'muadiller');
+  const kartlar = useKartlar();
   const [kural, kuralYaz] = useState<{ kayit: AlternatifKurali | null; kapsamTuru?: KapsamTuru; kapsam?: string } | null>(null);
+  const [form, formYaz] = useState<{ anaNo: number | null; setId?: number } | null>(null);
   if (tanimlar.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (tanimlar.isError) return <DurumKutusu durum="hata" yenile={() => { void tanimlar.refetch(); }} />;
   const { kurallar, kaliteMuadilleri, durumMuadilleri } = tanimlar.data;
   const kapalilar = kurallar.filter((r) => r.kapali === true);
+  const anaSekmeler: Sekme<Ana>[] = [
+    { anahtar: 'alternatifler', baslik: 'Alternatifler', simge: 'layers' },
+    { anahtar: 'genel', baslik: 'Genel kurallar', simge: 'gear' },
+  ];
   const sekmeler: Sekme<Gorunum>[] = [
-    { anahtar: 'zarf', baslik: 'Kart zarfı', simge: 'target' },
+    { anahtar: 'muadiller', baslik: 'Muadil tablosu', simge: 'layers' },
     { anahtar: 'kurallar', baslik: 'Kurallar', simge: 'list', sayi: kurallar.length },
     { anahtar: 'ortak', baslik: 'Ortak kartlar', simge: 'layers' },
     { anahtar: 'sinirlar', baslik: 'Grup sınırları', simge: 'target' },
-    { anahtar: 'muadiller', baslik: 'Kalite ve durum muadilleri', simge: 'layers' },
-    { anahtar: 'kapali', baslik: 'Kapalı kartlar', simge: 'lock', sayi: kapalilar.length },
+    { anahtar: 'kapali', baslik: 'Alternatifi kapalı', simge: 'lock', sayi: kapalilar.length },
+    { anahtar: 'zarf', baslik: 'Kart sonucu', simge: 'eye' },
   ];
+  // Yazan kendi alternatif kartını formda açar; yazamayan malzemenin Alternatifler sekmesinde görür.
+  const listedenAc = (x: AlternatifListesiSatiri) => {
+    const tek = x.ortakKartId === null ? x.malzemeler[0] : undefined;
+    if (tek !== undefined && x.setId !== null && yetki.tanimYaz) { formYaz({ anaNo: tek.no, setId: x.setId }); return; }
+    const kimlik = tek === undefined ? undefined : kartlar.data?.find((k) => k.no === tek.no)?.kimlik;
+    if (kimlik !== undefined) { git.katalog(kimlik, 'alternatifler'); return; }
+    anaYaz('genel');
+    gorunumYaz('ortak');
+  };
   const kuralAc = (k: AlternatifKurali | null, kapsamTuru?: KapsamTuru, kapsam?: string) => kuralYaz({ kayit: k, kapsamTuru, kapsam });
   const kartKurali = (no: number) => {
     const var_ = kurallar.find((r) => r.kapsamTuru === 'kart' && r.kapsam === String(no)) ?? null;
@@ -68,16 +91,29 @@ export function Alternatifler({ yetki }: EkranOzellikleri) {
   };
   return (
     <div className="tc-alt">
-      <p className="tc-alt-not">
-        Bir malzemenin aynısı yoksa hangi kalite, durum ve ölçünün kabul edildiğini burada belirlersiniz. Talep ve satın alma bu sınırları kullanır.
-      </p>
-      <Sekmeler etiket="İkame ve alternatifler" sekmeler={sekmeler} secili={gorunum} sec={gorunumYaz} />
-      {gorunum === 'zarf' && <KartZarfiGorunumu yaz={yetki.tanimYaz} kartKurali={kartKurali} />}
-      {gorunum === 'kurallar' && <KuralListesi kurallar={kurallar} yaz={yetki.tanimYaz} ac={kuralAc} />}
-      {gorunum === 'ortak' && <OrtakKartlar yaz={yetki.tanimYaz} />}
-      {gorunum === 'sinirlar' && <GrupSinirlari yaz={yetki.tanimYaz} />}
-      {gorunum === 'muadiller' && <Muadiller kalite={kaliteMuadilleri} durum={durumMuadilleri} yaz={yetki.tanimYaz} />}
-      {gorunum === 'kapali' && <KapaliKartlar kurallar={kapalilar} yaz={yetki.tanimYaz} ac={kuralAc} />}
+      <Sekmeler etiket="İkame ve alternatifler" sekmeler={anaSekmeler} secili={ana} sec={anaYaz} />
+      {ana === 'alternatifler' && (
+        <>
+          <p className="tc-alt-not">Bir malzemenin aynısı yoksa yerine hangi kalite, durum ve ölçünün kabul edildiğini yazın. Talep, satın alma ve üretim bunları önerir.</p>
+          <AlternatifListesi sec={listedenAc}
+            ekle={yetki.tanimYaz && <Dugme tur="birincil" simge="plus" onClick={() => formYaz({ anaNo: null })}>Alternatif ekle</Dugme>} />
+        </>
+      )}
+      {ana === 'genel' && (
+        <>
+          <p className="tc-alt-not">Alternatifi yazılmamış malzemede talep ve satın alma bu genel kuralları kullanır. Çoğu iş için Alternatifler sekmesi yeter.</p>
+          <Sekmeler etiket="Genel kurallar" sekmeler={sekmeler} secili={gorunum} sec={gorunumYaz} />
+          {gorunum === 'zarf' && <KartZarfiGorunumu yaz={yetki.tanimYaz} kartKurali={kartKurali} />}
+          {gorunum === 'kurallar' && <KuralListesi kurallar={kurallar} yaz={yetki.tanimYaz} ac={kuralAc} />}
+          {gorunum === 'ortak' && <OrtakKartlar yaz={yetki.tanimYaz} />}
+          {gorunum === 'sinirlar' && <GrupSinirlari yaz={yetki.tanimYaz} />}
+          {gorunum === 'muadiller' && <Muadiller kalite={kaliteMuadilleri} durum={durumMuadilleri} yaz={yetki.tanimYaz} />}
+          {gorunum === 'kapali' && <KapaliKartlar kurallar={kapalilar} yaz={yetki.tanimYaz} ac={kuralAc} />}
+        </>
+      )}
+      <Pencere acik={form !== null} kapat={() => formYaz(null)} baslik={form?.setId === undefined ? 'Alternatif ekle' : 'Alternatifi değiştir'} tur="yan">
+        {form !== null && <AlternatifFormu anaNo={form.anaNo} setId={form.setId} kapat={() => formYaz(null)} />}
+      </Pencere>
       {kural !== null && (
         <KuralPenceresi kayit={kural.kayit} kapsamTuru={kural.kapsamTuru} kapsam={kural.kapsam} kapat={() => kuralYaz(null)} />
       )}

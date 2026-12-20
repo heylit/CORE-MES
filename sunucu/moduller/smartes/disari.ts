@@ -11,6 +11,10 @@ export { uretimAkisiHareketleri, type SmartesAkisSatiri } from './uretim-akisi/s
 // 4277 D4: yazılamayan doğrudan sayım ve fire; neden türü kayıttaki iletiden (ham ileti akışa çıkmaz).
 export { uretimAkisiSayimlari, type SmartesSayimAkisSatiri } from './uretim-akisi/sorgular.ts';
 export { sayimYazilamamaNedeni } from './servis.ts';
+// 4623 B: terminal başlatmasının "SmartES'te çalışıyor" uyarısı (kablolama.ts uretim-emirleri kancasına bağlar).
+export { acikIsMakineleri, makineninEmirsizIsi } from './servis.ts';
+// 4623 B3: terminal şeridinin "SmartES'te başladı / kişi eşlemesi bekliyor / bilgi eski" satırı (arkon paketi).
+export { adimSmartesCalismalari, type AdimSmartesCalismasi } from './servis.ts';
 export type { SayimYazilamamaTuru } from './kurallar.ts';
 export type { CoreOeeCozucusu } from './servis.ts';
 

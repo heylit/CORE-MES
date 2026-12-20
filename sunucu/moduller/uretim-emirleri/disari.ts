@@ -907,6 +907,9 @@ export const planAyrimiCozucusu = (cozucu: servis.PlanAyrimiCozucusu | null): vo
 export const planZamaniCozucusu = (cozucu: servis.PlanZamaniCozucusu | null): void => servis.planZamaniCozucusuKaydet(cozucu);
 // 1979 (2003 c): plan, adımın canlı paylarını verir (kablolama.ts); payı olan kişi katılır, payı olan makine çalışan adıma eklenir.
 export const planPaylariCozucusu = (cozucu: servis.PlanPaylariCozucusu | null): void => servis.planPaylariCozucusuKaydet(cozucu);
+// 4623 B: SmartES, CORE'a yazılmamış açık işinin makinelerini verir (kablolama.ts); terminal başlatması Uyarır ('smartes-calisiyor').
+export const smartesAcikIsCozucusu = (cozucu: servis.SmartesAcikIsCozucusu | null): void => servis.smartesAcikIsCozucusuKaydet(cozucu);
+export { SMARTES_CALISIYOR } from './servis.ts';
 // 3784: Arkon'un saha ataması (kablolama.ts kaydeder); başlatma, devam ve makine seçicisi atanan yeri kullanır.
 export const sahaAtamasiCozucusu = (cozucu: servis.SahaAtamasiCozucusu | null): void => servis.sahaAtamasiCozucusuKaydet(cozucu);
 // 4248 E1: Arkon, elle giriş sağlamının ilk parça isteğini verir (kablolama.ts); kayıtsızsa emir başına eski kural (327 a).
@@ -967,10 +970,15 @@ export async function makinelerdekiIsler(db: Db, makineIdleri: readonly number[]
 
 // Terminalin 3B montaj sahnesi (3209 a): iş emrinin rota adımı ve emir açılırken sabitlenen talimat sürümü (adımların talimat künyesiyle aynı
 // kaynak). Sürüm sabitlenmemişse ya da emir malzemesizse null. Yetki denetlemez; çağıran (arkon) işin görünürlüğünü denetler.
-import { isEmriOperasyonlari as isEmriOperasyonlariOku, notAnahtari as talimatKunyesiOku } from './sorgular.ts';
+import { isEmriMaddeleri as isEmriMaddeleriOku, isEmriOperasyonlari as isEmriOperasyonlariOku, notAnahtari as talimatKunyesiOku } from './sorgular.ts';
 export async function isEmriTalimatKunyesi(db: Db, isEmriId: number): Promise<{ malzemeNo: number; opNo: number; operasyonId: number | null; surum: number } | null> {
   const a = await talimatKunyesiOku(db, isEmriId);
   return a === null || a.talimatSurumu === null ? null : { malzemeNo: a.malzemeNo, opNo: a.opNo, operasyonId: a.operasyonId, surum: a.talimatSurumu };
+}
+
+// 4633: iş emrinin kaldırılmamış maddeleri (terminal medyasının eşlemesi için). Yetki denetlemez.
+export function isEmriMaddeleri(db: Db, isEmriId: number): Promise<{ id: number; sira: number; ad: string }[]> {
+  return isEmriMaddeleriOku(db, isEmriId);
 }
 
 // Ürün düzeyi veri (talimat, gerçekleşen süre) emirden operasyon kimliğiyle okunur; OP numarası rotada yeniden dizilse de iş emri aynı
@@ -1028,7 +1036,9 @@ export type { AkisKaynakSatiri, AkisKaynakTuru, AsamaKaynakSatiri, AsamaKaynakTu
 export { SMARTES_URETIMI } from './kurallar.ts';
 // 4623 A: tezgâh bağlantısının yazabilmesi kaynağa ve çalışmanın sahibine göre (null açık; değilse nedeni).
 export { tezgahSayimReddi } from './servis.ts';
-export { TERMINAL_KAYNAK, TEZGAH_SAHIP_BILINMIYOR, TEZGAH_SMARTES_BASLATTI } from './kurallar.ts';
+export { ADIM_BASLAMIS, TERMINAL_KAYNAK, TEZGAH_SAHIP_BILINMIYOR, TEZGAH_SMARTES_BASLATTI, sahipReddiMetni } from './kurallar.ts';
+// 4623 B7: adımdaki çalışmayı başlatan kanal (Terminal + SmartES'te sahip); kayıt yoksa null.
+export { adimCalismaSahibi } from './sorgular/emir/sorgular.ts';
 
 // Örnek makine terminali (4289): sayaç farkının düşeceği parçalar, adımın makinede başladığı andan bu yana makine başına.
 export type { AdimMakineSayimi } from './sorgular/tezgah-terminali/sorgular.ts';

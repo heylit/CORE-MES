@@ -18,6 +18,31 @@ export const smartesMakineleri = (is: SayimIsi | null | undefined): string[] => 
 export const smartesUretimi = (is: SayimIsi | null | undefined, seciliMakineler: readonly string[] = []): boolean =>
   (is?.pkg?.tmi as SmartesTmi)?.uretimKaynagi === 'smartes' || seciliMakineler.some((m) => smartesMakineleri(is).includes(m));
 
+// 4623 B3: Terminal + SmartES istasyonunda adımın SmartES'teki çalışması (sunucu/moduller/arkon/kurallar.ts smartesCalismaAlaniniEkle).
+// basladi: CORE'daki çalışmayı SmartES başlattı (düğmeler kapalı, uretimKaynagi 'smartes'). Kişi eşlemesi bekleyen işte düğmeler açıktır.
+export interface SmartesCalismasi { an: string | null; makineKodu: string | null; kullanici: string | null; kisiBekliyor: boolean; eski: boolean; basladi: boolean }
+export const SMARTES_BASLATTI_ILETISI = 'Bu işi SmartES başlattı · adet ve duruş SmartES’ten gelir';
+const metinMi = (x: unknown): x is string | null => x === null || typeof x === 'string';
+export function smartesCalismasi(is: SayimIsi | null | undefined): SmartesCalismasi | null {
+  const c = (is?.pkg?.tmi as { smartesCalisma?: unknown } | null | undefined)?.smartesCalisma;
+  if (typeof c !== 'object' || c === null) return null;
+  const x = c as Record<string, unknown>;
+  if (!metinMi(x['an']) || !metinMi(x['makineKodu']) || !metinMi(x['kullanici'])) return null;
+  return { an: x['an'], makineKodu: x['makineKodu'], kullanici: x['kullanici'], kisiBekliyor: x['kisiBekliyor'] === true, eski: x['eski'] === true, basladi: x['basladi'] === true };
+}
+// "SmartES’te başladı · 10:42 · ORN-OP1"; kişi eşlemesi ve eski bilgi önce yazılır (dar şeritte kesilen kuyruk olmasın).
+// Makine kodu yazılmaz: terminal başlığında makine zaten görünür.
+export function smartesCalismaMetni(c: SmartesCalismasi, saat: (iso: string) => string): string {
+  const parcalar = [c.kisiBekliyor ? 'Kişi eşlemesi bekliyor' : null, c.eski ? 'bilgi eski' : null, c.basladi ? 'SmartES’te başladı' : 'SmartES’te çalışıyor',
+    c.an === null ? null : saat(c.an), c.kullanici];
+  return parcalar.filter((p): p is string => p !== null && p !== '').join(' · ');
+}
+
+// 4623 B4b: makinede SmartES'te çalışan ama CORE'da emri olmayan iş (tezgâh şeridi okumasından).
+export function smartesEmirsizMetni(e: { isEmriNo: string; baslangic: string | null }, saat: (iso: string) => string): string {
+  return [`SmartES’te ${e.isEmriNo} çalışıyor`, 'CORE’da emri yok', e.baslangic === null ? null : saat(e.baslangic)].filter((p): p is string => p !== null).join(' · ');
+}
+
 export const BITMIS_IS_ILETISI = 'Bu iş bitti · sayı değişmez';
 export const BASLAMAMIS_IS_ILETISI = 'İş başlamadı · önce başlat';
 export const DURUSTA_SAYIM_ILETISI = 'Duruşta sayım yapılmaz · önce devam et';
@@ -28,7 +53,7 @@ export const HAZIRLIKTA_SAYIM_ILETISI = 'Hazırlıkta sayım yapılmaz · önce 
 // onaysız ilk parçalar işin sonunda iyi parçaya katılıyordu. Hazırlık hurdası sayılır.
 export function sayimKapaliNedeni(is: SayimIsi | null | undefined, tur: 'good' | 'scrap' = 'scrap', seciliMakineler: readonly string[] = []): string | null {
   if (!is || is.empty || is.state === 'done') return BITMIS_IS_ILETISI;
-  if (smartesUretimi(is, seciliMakineler)) return SMARTES_URETIM_ILETISI;
+  if (smartesUretimi(is, seciliMakineler)) return smartesCalismasi(is)?.basladi === true ? SMARTES_BASLATTI_ILETISI : SMARTES_URETIM_ILETISI;
   if (tur === 'good' && smartesSayimi(is)) return SMARTES_SAYIM_ILETISI;
   if (is.state === 'queued') return BASLAMAMIS_IS_ILETISI;
   if (is.state === 'setup' && tur === 'good') return HAZIRLIKTA_SAYIM_ILETISI;

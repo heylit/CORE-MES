@@ -16,6 +16,7 @@ import * as sorgular from '../sorgular.ts';
 import { seriEklemeleri } from '../kurallar.ts';
 import { SERI_SATIR_SINIRI, type SeriEkleKomutu, type SeriListeCevabi, type SeriListelerCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { RefakatPartisiHam } from '../sorgular.ts';
+import { LOT_AKISI_ESKI_YOL } from '../uretim-lotu-kurallar.ts';
 import { korumali, emirNoDe, emirNoHaritasi, bakiyeDegistir, siraliKilitle, hareket } from './ortak.ts';
 import { type UretimYazimi, rezerveDegistir } from './uretim.ts';
 
@@ -33,7 +34,7 @@ export async function refakatPartileriCevir(db: Db, satirlar: RefakatPartisiHam[
     const o = ozetler.get(r.malzemeId);
     const emirNo = emirNoDe(nolar, r.uretimEmriId);
     return {
-      id: r.id, qr: `${KOD_ONEKI['refakat-partisi']}:${r.id}`, etiket: refakatEtiketi(emirNo, r.uretimEmriId, r.sira), uretimEmriId: r.uretimEmriId, emirNo, sira: r.sira,
+      id: r.id, qr: `${KOD_ONEKI['refakat-partisi']}:${r.id}`, etiket: r.uretimLotNo ?? refakatEtiketi(emirNo, r.uretimEmriId, r.sira), uretimEmriId: r.uretimEmriId, emirNo, sira: r.sira,
       malzemeId: r.malzemeId, malzemeKod: o?.kod ?? null, malzemeAd: o?.ad ?? null, birim: o?.birim ?? null,
       partiId: r.partiId, lotNo: r.lotNo, tedarikciPartiNo: r.tedarikciPartiNo, dokumNo: r.dokumNo, sertifikaNo: r.sertifikaNo, lotaBaglanmaZamani: r.lotaBaglanmaZamani,
       verilen: bindenMetin(binde(r.verilen)), adet: r.adet, durum: r.durum, surum: r.surum, kayitZamani: r.kayitZamani,
@@ -138,6 +139,8 @@ export async function refakatPartisiAc(db: Db, kisiId: number, g: { uretimEmriId
   const e = await uretimEmriOzeti(db, g.uretimEmriId);
   if (e === null) throw dogrulama('Üretim emri bulunamadı.', 'uretimEmriId');
   if (e.durum === 'bitti' || e.durum === 'iptal') throw dogrulama(`Emir ${e.emirNo} ${e.durum === 'bitti' ? 'bitti' : 'iptal edildi'}; refakat kartı açılmaz.`, 'uretimEmriId');
+  // 4620 D2 (Risk D1 notu 2): lotlu emirde numarasız kart açılmaz; lot hazırlıkta doğar.
+  if (await sorgular.emirLotAkisinda(db, g.uretimEmriId)) throw dogrulama(LOT_AKISI_ESKI_YOL, 'uretimEmriId');
   const varOlan = await sorgular.acikRefakatPartisi(db, g.uretimEmriId, lot.id);
   if (varOlan) return { refakat: (await refakatPartileriCevir(db, [varOlan]))[0]! };
   // 4348 A1: Uyarır'da onaysız istek 409 receteDisi döner (pencere "Yine de aç" sorar); Durdurur'da onay da geçmez, kart açılmaz.

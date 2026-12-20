@@ -3,7 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
-import type { DisBaglantilarCevabi, EkranHatalariCevabi, GunlukCevabi, KapanmaAyrintisi, KapanmalarCevabi, SuAnCevabi, VeritabaniCevabi, YukCevabi } from '#paylasilan/sozlesme/saglik.ts';
+import type { DisBaglantilarCevabi, EkranHatalariCevabi, GunlukCevabi, KapanmaAyrintisi, KapanmalarCevabi, OlculerCevabi, SuAnCevabi, VeritabaniCevabi, YukCevabi } from '#paylasilan/sozlesme/saglik.ts';
+import type { ZamanindaCevabi } from '#paylasilan/sozlesme/plan.ts';
 import '../../ortak/rota/ust-eylemler.ts';
 import { ustEylemler } from './ust-eylem.tsx';
 
@@ -54,8 +55,12 @@ let EKRAN: EkranHatalariCevabi = { donem: '7g', son24Saat: 2, toplam: 140, enCok
 ] };
 const VERITABANI_ILK: VeritabaniCevabi = { enCok: 20, eklenti: 'yok', sorgular: [], tablolar: [{ ad: 'plan_adimlari', okunanSatir: 5000, tamTarama: 1940, dizinTaramasi: 210, yazma: 4200, dizinEksikOlabilir: true }] };
 let veritabani: VeritabaniCevabi = VERITABANI_ILK;
+const OLCU_BOS: OlculerCevabi = { ekranAcilis: [] };
+const ZAMANINDA_BOS: ZamanindaCevabi = { gun: 7, toleransDk: 480, oran: null, zamaninda: 0, toplam: 0, plansiz: 0, olculemeyen: 0 };
+let olculer = OLCU_BOS;
+let zamaninda = ZAMANINDA_BOS;
 // Testler rastgele sırada koşar: bir testin değiştirdiği cevap ötekine sızmasın.
-beforeEach(() => { veritabani = VERITABANI_ILK; });
+beforeEach(() => { veritabani = VERITABANI_ILK; olculer = OLCU_BOS; zamaninda = ZAMANINDA_BOS; });
 
 function sunucuKur(gunluk: (adres: string) => Response = () => json(200, { satirlar: [], sonraki: null, dosyalar: [], gunler: [] } satisfies GunlukCevabi)) {
   const istekler: string[] = [];
@@ -72,7 +77,8 @@ function sunucuKur(gunluk: (adres: string) => Response = () => json(200, { satir
     if (yol === '/saglik/dis-baglantilar') return json(200, DIS);
     if (yol.startsWith('/saglik/ekran-hatalari')) return json(200, EKRAN);
     if (yol === '/saglik/veritabani') return json(200, veritabani);
-    if (yol === '/saglik/olculer') return json(200, { ekranAcilis: [] });
+    if (yol === '/saglik/olculer') return json(200, olculer);
+    if (yol === '/plan/olcu/zamaninda') return json(200, zamaninda);
     const m = /^\/saglik\/kapanmalar\/(\d+)$/.exec(yol);
     if (m?.[1] !== undefined) {
       const k = KAPANMALAR.kapanmalar.find((x) => String(x.id) === m[1]);
@@ -179,7 +185,36 @@ describe('Sistem İzleme C', () => {
     ac('/ayarlar?sistem=olculer');
     const pencere = await screen.findByRole('dialog', { name: 'Sistem izleme' });
     expect(await within(pencere).findByRole('heading', { name: 'Ekran açılış süresi' })).toBeTruthy();
-    expect(within(pencere).getAllByText('Henüz ölçü yok.')).toHaveLength(2);
+    expect(await within(pencere).findByText('Henüz ölçü yok.')).toBeTruthy();
+    expect(await within(pencere).findByText(/Henüz ölçü yok: son 7 günde biten emir yok/)).toBeTruthy();
+    expect(within(pencere).getAllByText('—')).toHaveLength(2);
+    expect(within(pencere).getByText('Henüz ölçü yok')).toBeTruthy();
+    expect(within(pencere).queryByText(/%0/)).toBeNull();
+  });
+
+  it('Ölçüler: ortanca 1 sn altındaki ekranı sayar, önbellekten açılan (ortancasız) ekran paydaya girmez; zamanında oranı ve dökümü', async () => {
+    olculer = { ekranAcilis: [
+      { rota: '/ORN-a', tamam: 10, onbellek: 2, terk: 1, hata: 1, zamanAsimi: 0, ortancaMs: 640, p75Ms: 910 },
+      { rota: '/ORN-b', tamam: 5, onbellek: 0, terk: 0, hata: 0, zamanAsimi: 1, ortancaMs: 1480, p75Ms: 2210 },
+      { rota: '/ORN-c', tamam: 4, onbellek: 4, terk: 0, hata: 0, zamanAsimi: 0, ortancaMs: null, p75Ms: null },
+    ] };
+    zamaninda = { gun: 7, toleransDk: 480, oran: 0.72, zamaninda: 31, toplam: 43, plansiz: 6, olculemeyen: 2 };
+    sunucuKur();
+    ac('/ayarlar?sistem=olculer');
+    const pencere = await screen.findByRole('dialog', { name: 'Sistem izleme' });
+    expect(await within(pencere).findByText('1 / 2')).toBeTruthy();
+    expect(within(pencere).getByText('Ortancası ölçülen 2 ekrandan')).toBeTruthy();
+    expect(await within(pencere).findByText('%72')).toBeTruthy();
+    expect(within(pencere).getByText('31 / 43 emir')).toBeTruthy();
+    const satir = (rota: string) => within(pencere).getAllByRole('row').find((r) => within(r).queryByText(rota) !== null)!;
+    const hucreler = (rota: string) => within(satir(rota)).getAllByRole('cell').map((h) => h.textContent);
+    // Ekran, Ortanca, P75, Açılış, Önbellekten, Terk+hata+zaman aşımı
+    expect(hucreler('/ORN-a')).toEqual(['/ORN-a', '0,6 sn', '0,9 sn', '10', '2', '2']);
+    expect(hucreler('/ORN-b')).toEqual(['/ORN-b', '1,5 sn', '2,2 sn', '5', '0', '1']);
+    expect(hucreler('/ORN-c')).toEqual(['/ORN-c', '—', '—', '4', '4', '0']);
+    expect(within(pencere).getByText('Planı olmayan emir').nextElementSibling?.textContent).toBe('6');
+    expect(within(pencere).getByText('Ölçülemeyen').nextElementSibling?.textContent).toBe('2');
+    expect(within(pencere).getByText('8 saat')).toBeTruthy();
   });
 
   it('Veritabanı: eklenti varken pahalı sorgular listelenir', async () => {

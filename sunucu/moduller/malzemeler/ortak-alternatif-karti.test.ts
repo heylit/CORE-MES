@@ -4,7 +4,7 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
-import type { KartAlternatifleriCevabi, OrtakKartBaglaCevabi, OrtakKartKaydetCevabi, OrtakKartlarCevabi } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
+import type { AlternatifListesiCevabi, KartAlternatifleriCevabi, OrtakKartBaglaCevabi, OrtakKartKaydetCevabi, OrtakKartlarCevabi } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
@@ -280,5 +280,52 @@ describe('Malzemeler ortak alternatif kartı (4089)', () => {
     await tamam(yonetici, 'POST', KAYDET, ortakGovdesi({ ad: 'ORN Koşullu ortak 2', id: o.id, surum: 3, kosul: { ...kosul('x'), kosullar: [] } }));
     assert.deepEqual((await bolum(m1)).setler[0]!.kosul, beklenen('ORN taşlama'), 'ayrılan kart kendi koşulunu korur');
     assert.deepEqual((await bolum(m2)).setler[0]!.kosul.kosullar, [], 'bağlı kart koşulsuz kaldı');
+  });
+
+  test('OAK-10 (4629): liste malzemenin kendi kartını ve ortak kartı (bağlı malzemeleriyle) tek satırda verir; pasif ana kart soluk işaretlenir', async () => {
+    const ana = await kartAc(mil('321', 30));
+    await kartAc(mil('321', 31));
+    const m1 = await kartAc(mil('321', 40));
+    const m2 = await kartAc(mil('321', 50));
+    const kendi = await tamam<{ id: number }>(yonetici, 'POST', '/malzeme-alternatifleri/setler/kaydet', {
+      anaNo: ana, ad: 'ORN 321 kendi', tur: 'tam', kullanimYerleri: ['talep'], notu: null, genisOnay: false,
+      nitelikler: [{ nitelik: 'kalite', degerler: ['321'], alt: null, ust: null }, { nitelik: 'd', kip: 'aralik', degerler: null, alt: 30, ust: 32 }],
+    });
+    const o = await tamam<OrtakKartKaydetCevabi>(yonetici, 'POST', KAYDET, ortakGovdesi({ ad: 'ORN 4629 ortak' }));
+    await tamam(yonetici, 'POST', bagla(o.id), { surum: 1, hedefler: [await hedef(m1), await hedef(m2)], genisOnay: false });
+    const bos = await tamam<OrtakKartKaydetCevabi>(yonetici, 'POST', KAYDET, ortakGovdesi({ ad: 'ORN 4629 bağsız' }));
+    await ortam!.sahip.sorgu("UPDATE malzeme_katalog_karti SET onay_durumu = 'iptal' WHERE no = $1", [m2]);
+    const l = (await tamam<AlternatifListesiCevabi>(okuyucu, 'GET', '/malzeme-alternatifleri/liste')).alternatifler;
+    const satir = (a: string) => l.find((x) => x.anahtar === a);
+    assert.deepEqual(satir(`set-${String(kendi.id)}`), {
+      anahtar: `set-${String(kendi.id)}`, setId: kendi.id, ortakKartId: null, ad: 'ORN 321 kendi', tur: 'tam', kullanimYerleri: ['talep'], uyanSayisi: 1,
+      nitelikler: [
+        { nitelik: 'kalite', kip: null, degerler: ['321'], alt: null, ust: null, payAlt: null, payUst: null },
+        { nitelik: 'd', kip: 'aralik', degerler: null, alt: 30, ust: 32, payAlt: null, payUst: null },
+      ],
+      malzemeler: [{ no: ana, ...(await vt().tek<{ kod: string; ad: string }>("SELECT stok_kodu AS kod, kayit->'com'->>'ad' AS ad FROM malzeme_katalog_karti WHERE no = $1", [ana]))!, aktif: true }],
+    });
+    const ortak = satir(`ortak-${String(o.id)}`)!;
+    assert.deepEqual([ortak.setId, ortak.ortakKartId, ortak.tur, ortak.malzemeler.map((x) => [x.no, x.aktif]).sort((x, y) => Number(x[0]) - Number(y[0]))],
+      [null, o.id, 'ust', [[m1, true], [m2, false]]]);
+    assert.equal(l.some((x) => x.setId !== null && x.malzemeler.some((m) => m.no === m1)), false, 'ortak karta bağlı set ayrı satır olmaz');
+    assert.deepEqual(satir(`ortak-${String(bos.id)}`)?.malzemeler, [], 'bağsız ortak kart da listede');
+  });
+
+  test('OAK-11 (4629 D4): yeni ortak kart bağlanacak malzemelerle tek işlemde yazılır; biri tutmazsa kart da yazılmaz; düzenlemede hedef reddedilir', async () => {
+    const m1 = await kartAc(mil('347', 30));
+    const m2 = await kartAc(mil('347', 40));
+    const sayi = async () => Number((await vt().tek<{ n: string }>('SELECT count(*) AS n FROM malzeme_ortak_alternatif_karti'))!.n);
+    const once = await sayi();
+    const eski = { ...(await hedef(m2)) };
+    await ortam!.sahip.sorgu('UPDATE malzeme_katalog_karti SET surum = surum + 1 WHERE no = $1', [m2]);
+    assert.equal((await ret(409, 'CAKISMA', yonetici, 'POST', KAYDET, { ...ortakGovdesi({ ad: 'ORN 4629 eski hedef' }), hedefler: [await hedef(m1), eski] })).ayrinti?.neden, 'eski-surum');
+    assert.equal(await sayi(), once, 'bağlama reddedilince ortak kart da yazılmaz');
+    assert.deepEqual([(await bolum(m1)).setler.length, (await bolum(m2)).setler.length], [0, 0]);
+    const o = await tamam<OrtakKartKaydetCevabi>(yonetici, 'POST', KAYDET, { ...ortakGovdesi({ ad: 'ORN 4629 iki malzeme' }), hedefler: [await hedef(m1), await hedef(m2)] });
+    assert.deepEqual(o.bagli.map((x) => x.anaNo).sort((x, y) => x - y), [m1, m2].sort((x, y) => x - y));
+    assert.deepEqual([(await bolum(m1)).setler[0]?.ortakKart?.id, (await bolum(m2)).setler[0]?.ortakKart?.id], [o.id, o.id]);
+    assert.equal(await sayi(), once + 1);
+    await ret(400, 'DOGRULAMA', yonetici, 'POST', KAYDET, { ...ortakGovdesi({ ad: 'ORN 4629 iki malzeme', id: o.id, surum: 1 }), hedefler: [await hedef(m1)] });
   });
 });

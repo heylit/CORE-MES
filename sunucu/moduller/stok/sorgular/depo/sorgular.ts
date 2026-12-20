@@ -36,6 +36,7 @@ export interface HareketHam {
   cikisNedeni: 'uretime_sarf' | 'sevk' | 'fire' | 'numune' | 'diger' | null; uretimEmriId: number | null; geriAlinanId: number | null;
   geriAlindi: boolean; malKabulSatiriMi: boolean; fisId: number | null; fisNo: string | null; hareketFisiId: number | null; hareketFisiNo: string | null; akis: string | null; is: YapilanIs; malKabulId: number | null; malKabulNo: string | null; kisiId: number; aciklama: string | null; baslangicBelgeNo: string | null;
   kaynakStatuId: number | null; hedefStatuId: number | null; kaynakKaliteDurumu: KaliteDurumu | null; hedefKaliteDurumu: KaliteDurumu | null;
+  hedefPartiId: number | null;
 }
 export interface PartiHam {
   id: number; malzemeId: number; lotNo: string; tedarikciPartiNo: string | null; dokumNo: string | null; sertifikaNo: string | null;

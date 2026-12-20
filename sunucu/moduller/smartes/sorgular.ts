@@ -1,4 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
+import type { TabloSatiri } from './soap.ts';
 import type { Dilim } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type {
@@ -264,10 +265,27 @@ export function isEmriDurumuSatirlari<T>(db: Db, d: Dilim): Promise<T[]> {
     `SELECT smartes_id AS "smartesId", is_emri_no AS "isEmriNo", erp_id AS "erpId", istasyon_kodu AS "istasyonKodu", operasyon_kodu AS "operasyonKodu",
        makine_kodu AS "makineKodu", stok_no AS "stokNo", saglam, red, makine_saglam AS "makineSaglam", makine_red AS "makineRed",
        ${zamanMetni('baslangic')} AS baslangic, ${zamanMetni('bitis')} AS bitis, ${zamanMetni('son_okuma')} AS "sonOkuma",
-       (SELECT o.durum FROM smartes_adet_onayi o WHERE o.smartes_id = d.smartes_id ORDER BY (o.durum = 'bekliyor') DESC, o.id DESC LIMIT 1) AS onay
+       (SELECT o.durum FROM smartes_adet_onayi o WHERE o.smartes_id = d.smartes_id ORDER BY (o.durum = 'bekliyor') DESC, o.id DESC LIMIT 1) AS onay,
+       ${baglanamamaSql()} AS baglanamadi
      FROM smartes_is_emri_durumu d ORDER BY son_okuma DESC, smartes_id DESC LIMIT $1 OFFSET $2`,
     [d.sinir, d.atla],
   );
+}
+
+// 4622 D2: alınmış emrin (aynada adımı olan no) satırı tek adıma çıkmıyorsa nedeni; TEK_GIDEN ile aynı aday kümesi (adimKaynaklari).
+// Aynada adımı olmayan no (CORE'un gönderdiği ya da alınmamış emir) burada sorulmaz: null.
+const baglanamamaSql = (): string => `(SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM smartes_is_emri a WHERE a.adim_id IS NOT NULL AND a.smartes_no = d.is_emri_no) THEN NULL
+         WHEN k.n = 1 THEN NULL WHEN k.n > 1 THEN 'belirsiz'
+         WHEN ${operasyonKoduSql('d.operasyon_kodu')} = '' THEN 'kod-yok' ELSE 'kod-tutmuyor' END
+       FROM (SELECT count(*) AS n FROM (${adimKaynaklari('d.is_emri_no', 'd.operasyon_kodu')}) x) k)`;
+
+// Bütün listede adıma bağlanamayan satır sayısı (ekranın üst bandı; sayfadan bağımsız). Önce aynada no'su olan satırlar süzülür.
+export function baglanamayanSay(db: Db): Promise<number> {
+  return db.tek<{ n: number }>(
+    `SELECT count(*)::int AS n FROM smartes_is_emri_durumu d
+      WHERE EXISTS (SELECT 1 FROM smartes_is_emri a WHERE a.adim_id IS NOT NULL AND a.smartes_no = d.is_emri_no)
+        AND ${baglanamamaSql()} IS NOT NULL`,
+  ).then((r) => r?.n ?? 0);
 }
 
 export function durusSay(db: Db): Promise<number> {
@@ -1132,6 +1150,13 @@ export async function aktarimAcilisiYaz(db: Db, acik: boolean, zaman: Date): Pro
   return r?.acilis ?? null;
 }
 
+// Okuma uçları (salt okunur işlem) için: açılış yazılmaz; anahtar açık ama açılış henüz yazılmamışsa null.
+export async function aktarimAcilisiOku(db: Db, acik: boolean): Promise<Date | null> {
+  if (!acik) return null;
+  const r = await db.tek<{ acilis: Date | null }>('SELECT acilis FROM smartes_sayim_aktarimi');
+  return r?.acilis ?? null;
+}
+
 // 4619: adıma bağlı bütün ayna satırları alınmış ve tabanı senkron açılışındaki değerle yazılmışsa true. Tabanı yazılmamış adım (ör. başlamış
 // adıma elle bağ) bağdan önce CORE'da sayılmıştır: orada bugünkü sınır kalır.
 export async function adimTabaniAcilistaMi(db: Db, isEmriId: number): Promise<boolean> {
@@ -1414,6 +1439,59 @@ export async function gunlukHataSayisi(db: Db, bas: Date): Promise<number> {
 }
 
 /* ---------------- hareket aktarımı (3760) ---------------- */
+
+// 4623 B (Risk k2): aynı makinede aynı iş emri ve operasyon için bu satırla zamanca çakışan, başlangıcı daha yeni başka satır var mı
+// (bu satır açık ya da yenisi başladığında bitmemiş). Hareketi olmayan eski satır bir daha hareket üretmez (yenisi bitse de); tek çalışma
+// açılır. Ardışık iki çalışma (ilki yenisinden önce bitmiş) çakışmaz, ikisi de yazılır.
+export async function dahaYeniSatirVar(
+  db: Db, k: { smartesId: number; isEmriNo: string | null; operasyonKodu: string | null; makineKodu: string | null; baslangic: Date | null; bitis: Date | null },
+): Promise<boolean> {
+  if (k.isEmriNo === null || k.makineKodu === null || k.baslangic === null) return false;
+  const r = await db.tek<{ var: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM smartes_is_emri_durumu d WHERE d.smartes_id <> $1 AND d.is_emri_no = $2 AND d.makine_kodu = $3
+       AND ${operasyonKoduSql('d.operasyon_kodu')} = ${operasyonKoduSql('$4::text')} AND d.baslangic > $5
+       AND ($6::timestamptz IS NULL OR d.baslangic < $6)) AS var`,
+    [k.smartesId, k.isEmriNo, k.makineKodu, k.operasyonKodu, k.baslangic, k.bitis],
+  );
+  return r?.var === true;
+}
+
+// 4623 B (Risk k4): taze okunmuş, SmartES'te bitmemiş ve hiç hareketi CORE'a yazılmamış satırlar (kişi eşlemesi bekleyen gibi).
+export function yazilmamisAcikSatirlar(db: Db, enEski: Date): Promise<{ isEmriNo: string; operasyonKodu: string | null; makineKodu: string | null; baslangic: Date | null }[]> {
+  return db.sorgu(
+    `SELECT d.is_emri_no AS "isEmriNo", d.operasyon_kodu AS "operasyonKodu", d.makine_kodu AS "makineKodu", d.baslangic
+       FROM smartes_is_emri_durumu d
+      WHERE d.is_emri_no IS NOT NULL AND d.bitis IS NULL AND d.bitti IS NOT TRUE AND d.son_okuma >= $1
+        AND NOT EXISTS (SELECT 1 FROM smartes_hareket h WHERE h.smartes_id = d.smartes_id AND h.durum = 'yazildi')
+      ORDER BY d.smartes_id`,
+    [enEski],
+  );
+}
+
+// 4623 B3: SmartES'te bitmemiş satırlar (terminal şeridi); kişi eşlemesi bekleyen hareketi varsa işaretli. Pencere: son okuma enEski'den yeni.
+export function acikSatirlar(db: Db, enEski: Date): Promise<{ smartesId: number; ham: TabloSatiri; sonOkuma: Date; kisiBekliyor: boolean }[]> {
+  return db.sorgu(
+    `SELECT d.smartes_id::float8 AS "smartesId", d.ham, d.son_okuma AS "sonOkuma",
+            EXISTS (SELECT 1 FROM smartes_hareket h WHERE h.smartes_id = d.smartes_id AND h.durum = 'kisi-bekliyor') AS "kisiBekliyor"
+       FROM smartes_is_emri_durumu d
+      WHERE d.is_emri_no IS NOT NULL AND d.bitis IS NULL AND d.bitti IS NOT TRUE AND d.son_okuma >= $1
+      ORDER BY d.smartes_id`,
+    [enEski],
+  );
+}
+
+// 4623 B4b: SmartES'te bitmemiş, taze okunmuş ve no'su CORE'da hiçbir emre çıkmayan (giden kutusunda ve aynada yok) satırlar, en yeni başlayan önce.
+export function emirsizAcikSatirlar(db: Db, enEski: Date): Promise<{ isEmriNo: string; makineKodu: string | null; baslangic: Date | null }[]> {
+  return db.sorgu(
+    `SELECT d.is_emri_no AS "isEmriNo", d.makine_kodu AS "makineKodu", d.baslangic
+       FROM smartes_is_emri_durumu d
+      WHERE d.is_emri_no IS NOT NULL AND d.bitis IS NULL AND d.bitti IS NOT TRUE AND d.son_okuma >= $1
+        AND NOT EXISTS (SELECT 1 FROM smartes_giden x WHERE x.smartes_is_emri_no = d.is_emri_no)
+        AND NOT EXISTS (SELECT 1 FROM smartes_is_emri a WHERE a.smartes_no = d.is_emri_no)
+      ORDER BY d.baslangic DESC NULLS LAST, d.smartes_id DESC`,
+    [enEski],
+  );
+}
 
 export function hareketIzi(db: Db, smartesId: number): Promise<HareketIzi[]> {
   return db.sorgu<HareketIzi>(

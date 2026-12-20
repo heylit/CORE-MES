@@ -20,6 +20,7 @@ import type { ProgramKodu } from '../tipler.ts';
 import { DenetimFormu, useProfilDegistir, type FormAcilisi, type KayitSonucu } from './DenetimFormu.tsx';
 import '../ic-denetim/p3-ortak.css';
 import './takvim.css';
+import { icerikBasinaKaydir } from '../../../../ortak/arayuz/icerik-basi.ts';
 
 // Denetim takvimi: bütün profillerin ve programların denetimleri, son günleri ve sonraki denetim önerisi (prototip vTakvim, audAct).
 // Takvime ekleme tarayıcıda .ics dosyası üretir; dış takvim servisine bağlantı yoktur.
@@ -141,7 +142,7 @@ export function Takvim() {
 
   const satir = (o: TakvimSatiri) => (
     <DenetimSatiri
-      key={`${o.pid}-${o.a.id}`} o={o} formAc={formAc} oneri={(pid, id) => { formYaz(null); oneriYaz({ pid, id }); window.scrollTo?.({ top: 0 }); }}
+      key={`${o.pid}-${o.a.id}`} o={o} formAc={formAc} oneri={(pid, id) => { formYaz(null); oneriYaz({ pid, id }); icerikBasinaKaydir(); }}
       siliniyor={silinecek?.pid === o.pid && silinecek.a.id === o.a.id} silSor={silinecekYaz} sil={sil}
     />
   );

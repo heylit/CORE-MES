@@ -1,0 +1,14 @@
+/* 4633: talimat maddesinin resim ve videosu. Dokunma hedefi en az 44 px (eldiven); dar ekranda şerit yatay kayar. */
+.tc-sh-tm-serit { display: flex; gap: var(--b-2); overflow-x: auto; padding-block: var(--b-1); }
+.tc-sh-tm-kucuk {
+  flex: none; display: grid; place-items: center; inline-size: calc(var(--b-6) * 3); block-size: calc(var(--b-6) * 2.25);
+  padding: 0; border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); background: var(--panel); color: var(--muted);
+  overflow: hidden; cursor: pointer;
+}
+.tc-sh-tm-kucuk img { inline-size: 100%; block-size: 100%; object-fit: cover; }
+.tc-sh-tm-kucuk[data-video] { color: var(--ink); }
+.tc-sh-tm-buyuk { display: grid; gap: var(--b-2); justify-items: center; align-content: center; min-block-size: 100%; }
+/* Resim alanı ekranı doldurur: telefonda genişliğe, masaüstünde yüksekliğe yaslanır. */
+.tc-sh-tm-buyuk img, .tc-sh-tm-buyuk video { inline-size: 100%; max-block-size: 75dvh; object-fit: contain; border-radius: var(--yari-2); background: var(--panel2); }
+.tc-sh-tm-ad { margin: 0; color: var(--muted); font-size: var(--yazi-xs); overflow-wrap: anywhere; }
+.tc-sh-tm-alt { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--b-2); }

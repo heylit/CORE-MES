@@ -2,6 +2,7 @@ import { isTanimi } from '#cekirdek/zamanlayici.ts';
 import { METRIK_ARALIGI_MS } from './kurallar.ts';
 import { esikleriIsle, metrikleriSakla, surecEsikleri, surecMetrikleri } from './servis.ts';
 import { varsayilanGunlukDizini } from '#cekirdek/gunluk-dosyasi.ts';
+import { ekranAcilisTemizligi } from './ekran-acilis.ts';
 import { ekranHatasiTemizligi } from './ekran-hatasi.ts';
 import { kapanmaTemizligi } from './kapanma.ts';
 import { vtIstatistigiOku } from './sorgular.ts';
@@ -22,6 +23,8 @@ export const isler = [
       await kapanmaTemizligi(db, varsayilanGunlukDizini(), new Date());
       // Ekran hatası kaydı 90 gün (kart 3668 C).
       await ekranHatasiTemizligi(db, new Date());
+      // Ekran açılış ölçüsü 90 gün (4625).
+      await ekranAcilisTemizligi(db, new Date());
     },
   }),
 ];

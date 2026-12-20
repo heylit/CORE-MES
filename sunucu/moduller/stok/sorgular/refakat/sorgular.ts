@@ -12,13 +12,15 @@ export interface RefakatPartisiHam {
   // 3337-3 a: kartın açılışta yazılan parça adedi; eski kartta null.
   adet: number | null;
   ustRefakatPartisiId: number | null; birlestigiRefakatPartisiId: number | null; birlesmeZamani: string | null; lotaBaglanmaZamani: string | null;
+  // 4620: üretim lotu numarası (eski kartta null); kartın adı odur.
+  uretimLotNo: string | null;
 }
 // Verilen (Soru 137 a): partinin emrine o lottan depo konumlarından üretim tarafına yapılan teslimler eksi depoya dönenler; istasyonlar
 // arası teslim yeniden sayılmaz. Alınan teslimde alınan, yoldakinde gönderilen miktar.
 const REFAKAT_SECIMI = `SELECT r.id, r.uretim_emri_id AS "uretimEmriId", r.sira, r.malzeme_id AS "malzemeId", r.parti_id AS "partiId", p.lot_no AS "lotNo",
   p.tedarikci_parti_no AS "tedarikciPartiNo", p.dokum_no AS "dokumNo", p.sertifika_no AS "sertifikaNo", r.durum, r.surum, r.adet, ${zamanMetni('r.kayit_zamani')} AS "kayitZamani",
   r.ust_refakat_partisi_id AS "ustRefakatPartisiId", r.birlestigi_refakat_partisi_id AS "birlestigiRefakatPartisiId", ${zamanMetni('r.birlesme_zamani')} AS "birlesmeZamani",
-  ${zamanMetni('r.lota_baglanma_zamani')} AS "lotaBaglanmaZamani",
+  ${zamanMetni('r.lota_baglanma_zamani')} AS "lotaBaglanmaZamani", r.lot_no AS "uretimLotNo",
   (SELECT COALESCE(sum((CASE WHEN tk.tur IN ('raf_gozu', 'kabul', 'depo_zemini') THEN 1 ELSE 0 END - CASE WHEN th.tur IN ('raf_gozu', 'kabul', 'depo_zemini') THEN 1 ELSE 0 END)
       * CASE t.durum WHEN 'teslim' THEN t.alinan ELSE t.miktar END), 0)
      FROM stok_teslim t JOIN stok_konum tk ON tk.id = t.kaynak_konum_id JOIN stok_konum th ON th.id = t.hedef_konum_id
@@ -29,7 +31,7 @@ export const refakatPartisiBul = (db: Db, id: number, kilit = false): Promise<Re
 export const refakatPartileriBul = (db: Db, idler: readonly number[]): Promise<RefakatPartisiHam[]> =>
   db.sorgu(`${REFAKAT_SECIMI} WHERE r.id = ANY($1::int[]) ORDER BY r.id`, [idler]);
 export const acikRefakatPartisi = (db: Db, uretimEmriId: number, partiId: number): Promise<RefakatPartisiHam | null> =>
-  db.tek(`${REFAKAT_SECIMI} WHERE r.uretim_emri_id = $1 AND r.parti_id = $2 AND r.durum = 'acik'`, [uretimEmriId, partiId]);
+  db.tek(`${REFAKAT_SECIMI} WHERE r.uretim_emri_id = $1 AND r.parti_id = $2 AND r.durum = 'acik' AND r.lot_no IS NULL`, [uretimEmriId, partiId]);
 // Refakat kartları sayfası (kart #708): en yeni kart önce; iptal kart yalnız istenince.
 export const refakatKartlariListe = (db: Db, iptalDahil: boolean, sinir: number, malzemeId: number | null = null): Promise<RefakatPartisiHam[]> =>
   db.sorgu(`${REFAKAT_SECIMI} WHERE ($1 OR r.durum = 'acik') AND ($3::int IS NULL OR r.malzeme_id = $3) ORDER BY r.kayit_zamani DESC, r.id DESC LIMIT $2`, [iptalDahil, sinir, malzemeId]);
@@ -42,7 +44,7 @@ export const istasyondaSatiriOlanKartlar = async (db: Db, kartIdler: readonly nu
        JOIN stok_bakiye b ON b.miktar > 0 AND (b.parti_id = r.parti_id OR b.parti_id IN (SELECT p.id FROM stok_parti p WHERE p.refakat_partisi_id = r.id))
        JOIN stok_konum k ON k.id = b.konum_id AND k.istasyon_id = $2
       WHERE r.id = ANY($1::int[])`, [kartIdler, istasyonId])).map((x) => x.id));
-// Eski akış kartı (numarasız; 4620 E3 yalnız yeni akışta değişti). Sıra emir başına artar; aynı emre eşzamanlı iki açılış sırayla girer (kilit işlem sonunda bırakılır).
+// Eski akış kartı (numarasız; 4620 E3 yalnız yeni akışta değişti). Tek kart okuyan sorgular (açık kart, istisna kartı) numaralı lotu görmez (Risk D1 notu 1). Sıra emir başına artar; aynı emre eşzamanlı iki açılış sırayla girer (kilit işlem sonunda bırakılır).
 export const refakatPartisiAc = async (db: Db, r: { uretimEmriId: number; malzemeId: number; partiId: number; kisiId: number; ustRefakatPartisiId?: number | null; adet?: number | null }): Promise<number | null> => {
   await islemKilidiAl(db, 'stok_refakat_partisi', r.uretimEmriId);
   return (await db.tek<{ id: number }>(
@@ -140,14 +142,14 @@ export const emrinAcikRefakatPartileriniKapat = async (db: Db, uretimEmriId: num
 export const refakatPartisiVarMi = async (db: Db, id: number): Promise<boolean> => (await db.tek('SELECT 1 FROM stok_refakat_partisi WHERE id = $1', [id])) !== null;
 // ---- İstisna kartı (Soru 129, 131 a): lotsuz kart, lotsuz düşümleri ve lota bağlanması --------------------------------------------
 export const acikIstisnaKarti = (db: Db, uretimEmriId: number, malzemeId: number): Promise<RefakatPartisiHam | null> =>
-  db.tek(`${REFAKAT_SECIMI} WHERE r.uretim_emri_id = $1 AND r.malzeme_id = $2 AND r.parti_id IS NULL AND r.durum = 'acik' AND r.birlestigi_refakat_partisi_id IS NULL`,
+  db.tek(`${REFAKAT_SECIMI} WHERE r.uretim_emri_id = $1 AND r.malzeme_id = $2 AND r.parti_id IS NULL AND r.durum = 'acik' AND r.birlestigi_refakat_partisi_id IS NULL AND r.lot_no IS NULL`,
     [uretimEmriId, malzemeId]);
 export const istisnaKartiAc = async (db: Db, r: { uretimEmriId: number; malzemeId: number; kisiId: number; adet?: number | null }): Promise<number | null> => {
   await islemKilidiAl(db, 'stok_refakat_partisi', r.uretimEmriId);
   return (await db.tek<{ id: number }>(
     `INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, parti_id, acan_kisi_id, adet)
      SELECT $1, COALESCE(max(sira), 0) + 1, $2, NULL, $3, $4 FROM stok_refakat_partisi WHERE uretim_emri_id = $1
-     ON CONFLICT (uretim_emri_id, malzeme_id) WHERE parti_id IS NULL AND durum = 'acik' AND birlestigi_refakat_partisi_id IS NULL DO NOTHING RETURNING id`,
+     ON CONFLICT (uretim_emri_id, malzeme_id) WHERE parti_id IS NULL AND durum = 'acik' AND birlestigi_refakat_partisi_id IS NULL AND lot_no IS NULL DO NOTHING RETURNING id`,
     [r.uretimEmriId, r.malzemeId, r.kisiId, r.adet ?? null]))?.id ?? null;
 };
 export const istisnaDusumuYaz = async (db: Db, refakatPartisiId: number, hareketId: number): Promise<void> => {
@@ -211,6 +213,7 @@ export interface KartSatiriHam {
   konumId: number; konumKod: string; konumAd: string | null; konumTur: KonumTuru; istasyonId: number | null; malzemeId: number; partiId: number; lotNo: string;
   statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string; yolda: string;
 }
+// 4620 D3: üretim lotunda yalnız lotun kendi partileri; kaynak lot (LT) satırı karta yazılmaz (Risk D3 koşul 1).
 export const kartSatirlari = (db: Db, kartId: number): Promise<KartSatiriHam[]> =>
   db.sorgu(
     `SELECT b.konum_id AS "konumId", k.kod AS "konumKod", k.ad AS "konumAd", k.tur AS "konumTur", k.istasyon_id AS "istasyonId", b.malzeme_id AS "malzemeId",
@@ -220,7 +223,7 @@ export const kartSatirlari = (db: Db, kartId: number): Promise<KartSatiriHam[]> 
        FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id JOIN stok_parti p ON p.id = b.parti_id
       WHERE b.miktar > 0
         AND (p.refakat_partisi_id = $1
-             OR (b.parti_id = (SELECT r.parti_id FROM stok_refakat_partisi r WHERE r.id = $1) AND k.tur IN ('istasyon', 'uretim_cikisi', 'ara_alan', 'fason', 'yolda')))
+             OR (b.parti_id = (SELECT r.parti_id FROM stok_refakat_partisi r WHERE r.id = $1 AND r.lot_no IS NULL) AND k.tur IN ('istasyon', 'uretim_cikisi', 'ara_alan', 'fason', 'yolda')))
       GROUP BY b.konum_id, k.kod, k.ad, k.tur, k.istasyon_id, b.malzeme_id, b.parti_id, p.lot_no, p.refakat_partisi_id, b.statu_id, b.kalite_durumu
       ORDER BY (p.refakat_partisi_id IS NULL) DESC, b.statu_id NULLS FIRST, k.kod`, [kartId]);
 

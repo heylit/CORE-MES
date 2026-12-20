@@ -1,6 +1,7 @@
 import { kisitIhlali } from '#cekirdek/db.ts';
 import type { Db } from '#cekirdek/db.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
+import { korumaliSil } from '#cekirdek/kullanim-yerleri.ts';
 import { UygulamaHatasi, bagimliKayit, bulunamadi, cakisma, dogrulama, eskiSurum, yetkiYok } from '#cekirdek/hata.ts';
 import { satirdaReddet } from '#cekirdek/toplu.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
@@ -37,16 +38,9 @@ async function kodKorumali<T>(is: () => Promise<T>): Promise<T> {
   }
 }
 
-// Yabancı anahtarın iki yönü de 23503'tür: silmede "kullanımda", yazmada "bağlanan kayıt yok".
-async function silmeKorumali(is: () => Promise<boolean>, bulunamadiIletisi: string): Promise<void> {
-  let silindi: boolean;
-  try {
-    silindi = await is();
-  } catch (hata) {
-    if (kisitIhlali(hata)?.hata.kod === 'BAGIMLI_KAYIT') throw bagimliKayit(KULLANIMDA_ILETISI);
-    throw hata;
-  }
-  if (!silindi) throw bulunamadi(bulunamadiIletisi);
+// Silmeyi engelleyen kayıtlar yerleriyle ve sayılarıyla iletiye eklenir (4632 a).
+async function silmeKorumali(tablo: string, db: Db, id: number, bulunamadiIletisi: string, sil: () => Promise<boolean>): Promise<void> {
+  if (!await korumaliSil(db, { tablo, id, sil, ileti: KULLANIMDA_ILETISI })) throw bulunamadi(bulunamadiIletisi);
 }
 
 const varOlan = <T>(kayit: T | null, iletisi: string): T => {
@@ -103,7 +97,7 @@ export async function tesisSablonunuUygula(db: Db, kullanici: Kullanici): Promis
 }
 
 export const isMerkeziSil = (db: Db, id: number): Promise<void> =>
-  silmeKorumali(() => sorgular.isMerkeziSil(db, id), 'İş merkezi bulunamadı.');
+  silmeKorumali('is_merkezi', db, id, 'İş merkezi bulunamadı.', () => sorgular.isMerkeziSil(db, id));
 
 // Atanacak kişi var olan ve aktif olmalı; kayıtta zaten duran kişi (pasife dönmüş olsa da) yeniden doğrulanmaz.
 async function atanacakKisiyiDogrula(db: Db, kisiId: number, alan: string): Promise<void> {
@@ -190,7 +184,7 @@ export async function istasyonGuncelle(db: Db, id: number, kayit: IstasyonGuncel
 
 export async function istasyonSil(db: Db, id: number): Promise<void> {
   for (const d of [...istasyonSilinecekDinleyicileri]) await d(db, { istasyonId: id });
-  await silmeKorumali(() => sorgular.istasyonSil(db, id), 'İstasyon bulunamadı.');
+  await silmeKorumali('istasyon', db, id, 'İstasyon bulunamadı.', () => sorgular.istasyonSil(db, id));
 }
 
 export async function makineEkle(db: Db, { yeniIstasyonIsMerkeziId, ...gelen }: MakineKaydi): Promise<Makine> {
@@ -220,7 +214,7 @@ export async function makineGuncelle(db: Db, id: number, kayit: MakineGuncelleme
 }
 
 export const makineSil = (db: Db, id: number): Promise<void> =>
-  silmeKorumali(() => sorgular.makineSil(db, id), 'Makine bulunamadı.');
+  silmeKorumali('makine', db, id, 'Makine bulunamadı.', () => sorgular.makineSil(db, id));
 
 // Toplu işlem ve çoklu ekle (kart #1296, IS27): her kayıt tek kayıt ucunun kuralıyla yazılır; uç tek transaction'dır,
 // biri reddedilirse hiçbiri kalmaz. Ret kaydın kodunu ve kimliğini taşır: ekran nedeni o satırda gösterir.

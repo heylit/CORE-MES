@@ -37,7 +37,7 @@ import type { BirimDonusumu, KimlikliKartOperasyonu, LogoFarkAlani, LogoGuncelle
 import { katalogGenelOneki, kalkmaSonradirMi, kartOperasyonKimlikleri, OPERASYON_AYARI_ILETISI } from './kurallar.ts';
 import { smartesKoduCakismaIletisi, smartesKoduEtkinMi, smartesKoduKirp } from './kurallar.ts';
 import { demirbasTeknikYazilabilirMi, demirbasTeknikYazimi, tekrarlananOzellik } from './kurallar.ts';
-import { katalogGeriCekildiMi, katalogKartAdi, kategoriAgaciKur, olcuListesi, olcuMetni } from './kurallar.ts';
+import { katalogGeriCekildiMi, katalogKartAdi, katalogTalepGorevi, kategoriAgaciKur, olcuListesi, olcuMetni } from './kurallar.ts';
 import type { OlcuDegeri } from './kurallar.ts';
 import type { KategoriAgaciDugumu, KategoriAgaciTuru } from '#paylasilan/sozlesme/kategori-agaci-sabitleri.ts';
 import { arsivdenDonusDurumu, arsivIzAdetleri, arsivKaliciSilmeEngeli, type ArsivIzi } from './kurallar.ts';
@@ -795,6 +795,7 @@ export async function katalogKartiKaydet(
     kimlik, stokKodu: r.stokKodu, ad: katalogKartAdi(kayit), gonderildi, onceki, yeni: yeniDurum,
     geriCekildi: katalogGeriCekildiMi(kayit), gonderenKisiId: kayitli?.gonderenKisiId ?? null, kisiId: kullanici.id,
   });
+  await talepGoreviniYaz(db, { kimlik, stokKodu: r.stokKodu, ad: katalogKartAdi(kayit), kisiId: kullanici.id, gorev: katalogTalepGorevi(kayitli?.kayit ?? null, kayit, kim) });
   return { id: kimlik, stok_kodu: r.stokKodu, surum: r.surum };
 }
 
@@ -827,6 +828,18 @@ async function kartOnayiBildir(db: Db, g: {
       kisiler: [g.gonderenKisiId], haric: g.kisiId,
     });
   }
+}
+
+// 4628 a: bekleyen değişiklik talebi onaycılara görevdir (Onaylar); talebi açan almaz. Kaynak kimliği kartınkinden ayrıdır: kartın onay görevi
+// ayrı kapanır. Değişen talepte eski görev kapanıp yenisi açılır (onaycı son içeriği görür).
+const talepKaynagi = (kimlik: string) => `${kimlik}:talep`;
+async function talepGoreviniYaz(db: Db, g: { kimlik: string; stokKodu: string; ad: string | null; kisiId: number; gorev: { kapat: boolean; ac: boolean } }): Promise<void> {
+  if (g.gorev.kapat) await bildirimKapat(db, { tur: 'malzemeler.degisiklik-talebi-bekliyor', kaynakKimlik: talepKaynagi(g.kimlik) });
+  if (!g.gorev.ac) return;
+  await bildirimGonder(db, {
+    tur: 'malzemeler.degisiklik-talebi-bekliyor', baslik: `Değişiklik talebi onay bekliyor: ${g.stokKodu}`, metin: g.ad ? `${g.stokKodu} · ${g.ad}` : g.stokKodu,
+    yol: `/malzemeler?kart=${encodeURIComponent(g.kimlik)}`, kaynakKimlik: talepKaynagi(g.kimlik), haric: g.kisiId,
+  });
 }
 
 const LOGO_PASIF_KAPALI = 'Logo\'da kullanım dışı bırakma Sistem Ayarları\'nda kapalı ("Logo: silinen kartı Logo\'da kullanım dışı bırakma"); Logo\'ya gönderilmiş kart şimdi silinemez, pasife alın.';
@@ -898,6 +911,9 @@ export async function katalogKartiIptal(db: Db, kullanici: Kullanici, kimlik: st
   if (!deneme.tamam && deneme.hata !== DENEME_BITTI) throw deneme.hata.kod === 'BAGIMLI_KAYIT' ? await kartKullanimdaHatasi(db, kullanici, kayitli) : deneme.hata;
   if (logodaPasif) return { id: kimlik, logodaPasifeAliniyor: true };
   await s.katalogKartiIptal(db, kimlik, kullanici.id);
+  // 4628: silinen kartın açık onay ve talep görevi Onaylar'da kalmaz.
+  await bildirimKapat(db, { tur: 'malzemeler.kart-onay-bekliyor', kaynakKimlik: kimlik });
+  await bildirimKapat(db, { tur: 'malzemeler.degisiklik-talebi-bekliyor', kaynakKimlik: talepKaynagi(kimlik) });
   if (kayitli.tur === 'hammadde') await setSayilariniTazele(db);
   return { id: kimlik, logodaPasifeAliniyor: false };
 }

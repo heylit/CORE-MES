@@ -94,6 +94,10 @@ const ELLE_TANIMLI_TURLER = {
   'satin-alma.hatirlatma-teslim-gecikti-yonetici': { baslik: 'Siparişin teslimi gecikti (yönetici)', onem: 'uyari', sinif: 'hatirlatma', alanIslemler: ['satin-alma.ayar'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: true } },
   'satin-alma.hatirlatma-kg-fiyati-eskidi': { baslik: 'Kg fiyatı eskidi', onem: 'bilgi', sinif: 'hatirlatma', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/kg-fiyatlari', varsayilan: { mesaj: false, eposta: false } },
   'malzemeler.kart-onay-bekliyor': { baslik: 'Malzeme kartı onay bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['malzemeler.onayla'], yol: '/malzemeler', varsayilan: { mesaj: false, eposta: true } },
+  // 4628 a: aktif karttaki değişiklik talebi onaycının görevidir (Onaylar); talep uygulanınca, reddedilince ya da geri çekilince kapanır.
+  'malzemeler.degisiklik-talebi-bekliyor': {
+    baslik: 'Malzeme kartı değişiklik talebi onay bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['malzemeler.onayla'], yol: '/malzemeler', varsayilan: { mesaj: false, eposta: true },
+  },
   'malzemeler.kart-reddedildi': { baslik: 'Malzeme kartın reddedildi', onem: 'uyari', alanIslemler: [], yol: '/malzemeler', varsayilan: { mesaj: false, eposta: true } },
   // 3478: onay sonuçları işi başlatana gider (alıcı kayda bağlı); olay anahtarı varsayılan kapalıdır.
   'malzemeler.kart-onaylandi': { baslik: 'Malzeme kartın onaylandı', onem: 'bilgi', alanIslemler: [], yol: '/malzemeler', varsayilan: { mesaj: false, eposta: true } },

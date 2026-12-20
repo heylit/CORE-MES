@@ -1,14 +1,16 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { UretimLotlariCevabi, UretimLotuSatiri } from '#paylasilan/sozlesme/stok.ts';
-import { DurumKutusu, Kart, Rozet, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, Dugme, Kart, Rozet, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { SayfaBasi } from './ortak.tsx';
+import { SayfaBasi, useIslem } from './ortak.tsx';
+import { UretimLotuBolPenceresi } from './UretimLotuBol.tsx';
 import './stok.css';
 import './uretim-lotu.css';
 
 // 4620 D1: Stok Merkezi > Üretim lotları. İskelet: lotun doğarken donan künyesi; operasyon, kalite, yer ve atlanan adımlar (D7),
-// birleştirme ve bölme (D5-D6) sonraki dilimlerde. Lot hazırlıkta doğar (madde 11); ayar kapalıyken var olan lotlar yine listelenir.
+// birleştirme (D6) sonraki dilimde. Bölme (D5b) satırdaki Böl ile, yalnız depo işlemiyle. Lot hazırlıkta doğar (madde 11); ayar kapalıyken var olan lotlar yine listelenir.
 const YOK = '—';
 const SUTUNLAR: readonly Sutun<UretimLotuSatiri>[] = [
   { anahtar: 'lot', baslik: 'Üretim lotu', mono: true, sabit: 'sol', kirilmaz: true, hucre: (l) => l.lotNo },
@@ -23,6 +25,12 @@ const SUTUNLAR: readonly Sutun<UretimLotuSatiri>[] = [
 export function UretimLotlari() {
   const q = useQuery({ queryKey: anahtarlar.liste('uretim-lotlari', {}), queryFn: () => api.get<UretimLotlariCevabi>('/stok/uretim-lotlari') });
   const v = q.data;
+  const depocu = useIslem('stok.transfer');
+  const [bolunen, setBolunen] = useState<number | null>(null);
+  const sutunlar: readonly Sutun<UretimLotuSatiri>[] = depocu ? [...SUTUNLAR, {
+    anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag', csv: false,
+    hucre: (l) => (l.durum === 'acik' ? <Dugme simge="layers" aria-label={`${l.lotNo} lotunu böl`} onClick={() => setBolunen(l.id)}>Böl</Dugme> : null),
+  }] : SUTUNLAR;
   return (
     <section className="tc-stok tc-ulot">
       <SayfaBasi baslik="Üretim lotları" alt="Hazırlıkta doğan lotlar: refakat kartı lot sürdükçe aynı kalır; bölünen ve birleşen lot yeni kart alır." />
@@ -34,11 +42,12 @@ export function UretimLotlari() {
           ? <DurumKutusu durum={q.isError ? 'hata' : 'yukleniyor'} hata={q.error} yenile={() => void q.refetch()} />
           : (
             <>
-              <Tablo etiket="Üretim lotları" kip="kayit" sutunlar={SUTUNLAR} satirlar={v.lotlar} satirAnahtari={(l) => l.id} bosMesaj="Henüz üretim lotu yok" />
+              <Tablo etiket="Üretim lotları" kip="kayit" sutunlar={sutunlar} satirlar={v.lotlar} satirAnahtari={(l) => l.id} bosMesaj="Henüz üretim lotu yok" />
               {v.sinirda && <p className="tc-stok-not">En yeni lotlar gösteriliyor.</p>}
             </>
           )}
       </Kart>
+      {bolunen !== null && <UretimLotuBolPenceresi lotId={bolunen} kapat={() => setBolunen(null)} />}
     </section>
   );
 }

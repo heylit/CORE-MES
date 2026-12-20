@@ -2,6 +2,8 @@
 // göre) gelir; bölme ve birleşme kökün harf sayacından, kalite ayrımı kökün K/H/W sayacından ek alır. Ek uzamaz: UL-2600123-C bölününce
 // -D ve -E doğar, -C1 doğmaz; geçmiş soy tablosundadır (T5).
 
+import { bindenMetin } from './kurallar.ts';
+
 // I ve O rakamla, K/H/W kalite ekleriyle karışmasın diye atlanır (V4): 21 harf.
 export const LOT_HARFLERI = 'ABCDEFGJLMNPQRSTUVXYZ' as const;
 const TABAN = LOT_HARFLERI.length;
@@ -39,4 +41,103 @@ export function sonrakiEk(s: KokSayaclari, tur: LotEkTuru): SonrakiEk {
   const anahtar = harf === 'K' ? 'k' : harf === 'H' ? 'h' : 'w';
   const sira = s[anahtar] + 1;
   return { tamam: true, ek: `${harf}${String(sira)}`, sayaclar: { ...s, [anahtar]: sira } };
+}
+
+// ---- Hazırlıkta doğum (D2, madde 11a) -------------------------------------------------------------------------------------------
+// Biten hazırlık listesinde her lotlu isteğin karşılanan miktarı, aynı malzemenin toplanan adımlarına sırayla dağıtılır; her (adım, emir)
+// parçası bir üretim lotudur (çift doğum anahtarı, T3). Aynı emrin aynı adımdan iki isteği tek lotta birleşir. Parça toplamı karşılanan
+// toplamına eşittir ve hiçbir adımın toplananını aşmaz (Risk madde 11 notu 3). Miktarlar bin katı tam sayıdır (binde).
+export interface LotAdimi { adimId: number; malzemeId: number; partiId: number | null; toplanan: bigint }
+export interface LotIstegi { istekId: number; malzemeId: number; uretimEmriId: number; karsilanan: bigint }
+export interface LotParcasi { adimId: number; malzemeId: number; partiId: number | null; uretimEmriId: number; miktar: bigint }
+export function lotDagilimi(adimlar: readonly LotAdimi[], istekler: readonly LotIstegi[]): LotParcasi[] {
+  const kalan = adimlar.map((a) => ({ ...a, kalan: a.toplanan > 0n ? a.toplanan : 0n }));
+  const parcalar = new Map<string, LotParcasi>();
+  for (const i of istekler) {
+    let istenen = i.karsilanan;
+    for (const a of kalan) {
+      if (istenen <= 0n) break;
+      if (a.malzemeId !== i.malzemeId || a.kalan <= 0n) continue;
+      const m = a.kalan < istenen ? a.kalan : istenen;
+      a.kalan -= m;
+      istenen -= m;
+      const anahtar = `${String(a.adimId)}:${String(i.uretimEmriId)}`;
+      const p = parcalar.get(anahtar);
+      if (p) p.miktar += m;
+      else parcalar.set(anahtar, { adimId: a.adimId, malzemeId: a.malzemeId, partiId: a.partiId, uretimEmriId: i.uretimEmriId, miktar: m });
+    }
+  }
+  return [...parcalar.values()];
+}
+export const LOT_AKISI_ESKI_YOL = 'Bu emir üretim lotu akışında; malzeme Hazırlık ile verilir.';
+export const LOT_HEDEFI_ISTASYON = 'Üretim lotu depoda hazırlanır; teslim yerini depo konumu seçin. İstasyona Okut > Teslim et ile gider.';
+export const LOT_KARISIK_LISTE = 'Üretim lotu istekleri ile eski akıştaki istekler aynı listede hazırlanmaz; ayrı liste açın.';
+
+// ---- D4: lot bazlı teslim et / teslim al (KURGU 4620 madde 9-10, T1, T4) ------------------------------------------------------------
+// Kartla teslimde lotun stoğu lotun kendi partisindedir; yoldaki lot ikinci kez gönderilmez (önce alınır ya da geri çekilir, 409).
+export function uretimLotuTeslimEngeli(
+  l: { durum: 'acik' | 'iptal'; malzemeId: number; uretimEmriId: number; lotPartisi: number | null; yoldaki: { no: string } | null },
+  g: { malzemeId: number; partiId: number | null | undefined; uretimEmriId: number | null | undefined },
+): { ileti: string; cakisma: boolean } | null {
+  const red = (ileti: string) => ({ ileti, cakisma: false });
+  if (l.durum === 'iptal') return red('Refakat kartı iptal edilmiş; geçerli kartı okutun.');
+  if (g.malzemeId !== l.malzemeId) return red('Malzeme refakat kartındakiyle aynı değil.');
+  if (g.uretimEmriId !== undefined && g.uretimEmriId !== null && g.uretimEmriId !== l.uretimEmriId) return red('Emir refakat kartındakiyle aynı değil.');
+  if (l.lotPartisi === null) return red('Lotun stoğu yok; lot kaynak lotunu bekliyor.');
+  if (g.partiId !== undefined && g.partiId !== null && g.partiId !== l.lotPartisi) return red('Lot refakat kartındakiyle aynı değil.');
+  if (l.yoldaki !== null) return { ileti: `Lot yolda (${l.yoldaki.no}); önce alınsın ya da geri çekilsin.`, cakisma: true };
+  return null;
+}
+// T1 (lot tek yerde, tek durumda): lotun bütünü gider. D5: gönderilen satır lotun tek satırıysa ve miktar ondan azsa giden kısım
+// bölünür (yeni harf, yeni kart). Durdur (Risk D4 soru 1, D5 plan): lot başka yerde ya da aynı yerde başka statü/kalitede de payı
+// varken bölme hangi miktarın hangi alt lota ait olduğunu soy tablosuna doğru yazamaz; gönderilen satırda olmayan pay nedeniyle yazılır.
+export interface LotBakiyesi { konumId: number; statuId: number | null; kaliteDurumu: string; miktar: bigint }
+export type LotGonderimi = { tur: 'tamami' } | { tur: 'bolme' } | { tur: 'red'; ileti: string };
+const ayniSatir = (b: LotBakiyesi, g: { konumId: number; statuId: number | null; kaliteDurumu: string }): boolean =>
+  b.konumId === g.konumId && b.statuId === g.statuId && b.kaliteDurumu === g.kaliteDurumu;
+function karisikNedeni(dolu: readonly LotBakiyesi[], g: { konumId: number; statuId: number | null; kaliteDurumu: string }): string | null {
+  const baska = dolu.filter((b) => !ayniSatir(b, g));
+  if (baska.length === 0) return null;
+  return baska.some((b) => b.konumId !== g.konumId) ? 'Lotun bir kısmı başka yerde.' : 'Lotun bir kısmı bu yerde başka durumda (statü ya da kalite).';
+}
+export function lotGonderimi(bakiyeler: readonly LotBakiyesi[], g: { konumId: number; statuId: number | null; kaliteDurumu: string; miktar: bigint }): LotGonderimi {
+  const dolu = bakiyeler.filter((b) => b.miktar > 0n);
+  const toplam = dolu.reduce((t, b) => t + b.miktar, 0n);
+  const neden = karisikNedeni(dolu, g);
+  if (neden === null && toplam > 0n) {
+    if (g.miktar === toplam) return { tur: 'tamami' };
+    if (g.miktar > 0n && g.miktar < toplam) return { tur: 'bolme' };
+  }
+  return { tur: 'red', ileti: `Lotun tamamı gönderilir (${bindenMetin(toplam)}).${neden === null ? '' : ` ${neden}`} Kısmi teslim yalnız lot tek yerde ve tek durumdayken bölünerek yapılır.` };
+}
+// Elle bölme: lotun o malzemede tek dolu satırı olmalı; miktar sıfırdan büyük, satırdan küçük. Döner: bölünecek satır ya da neden.
+export function lotBolmeSatiri(bakiyeler: readonly LotBakiyesi[], miktar: bigint): { satir: LotBakiyesi } | { ileti: string } {
+  const dolu = bakiyeler.filter((b) => b.miktar > 0n);
+  if (dolu.length === 0) return { ileti: 'Lotun stoğu yok; bölünecek miktar yok.' };
+  const ilk = dolu[0]!;
+  const neden = karisikNedeni(dolu, ilk);
+  if (neden !== null) return { ileti: `${neden} Lot yalnız tek yerde ve tek durumdayken bölünür.` };
+  if (miktar <= 0n || miktar >= ilk.miktar) return { ileti: `Bölme lotun tamamından (${bindenMetin(ilk.miktar)}) az ve sıfırdan büyük olur.` };
+  return { satir: ilk };
+}
+
+// ---- D4b: Okut'ta lot kartının üç seçeneği (KURGU 4620 madde 9, ön izleme tur 3 A) ------------------------------------------------
+// Uymayan seçenek kapalıdır, metni nedenidir; açık olanın metni ne olacağıdır. Önerilen bugünkü ana eylemdir (sıra değişmez).
+export interface LotSecenegi { acik: boolean; metin: string }
+export type LotAnaEylemi = 'teslim-al' | 'isi-ac' | 'ise-git' | 'teslim-et';
+export function uretimLotuSecenekleri(k: {
+  kartAcik: boolean; gelen: { hedef: string | null; miktar: string } | null; yoldaki: { hedef: string | null } | null;
+  yerVar: boolean; stoklu: boolean; istasyonda: boolean; baslamis: boolean; siradaki: string | null; anaEylem: LotAnaEylemi;
+}): { isEmri: LotSecenegi; teslimEt: LotSecenegi; teslimAl: LotSecenegi; onerilen: 'is-emri' | 'teslim-et' | 'teslim-al' } {
+  const kapali = (metin: string): LotSecenegi => ({ acik: false, metin });
+  const yolda = k.yoldaki === null ? null : `Lot ${k.yoldaki.hedef ?? 'başka bir yer'} için yolda.`;
+  const teslimAl = k.gelen !== null ? { acik: true, metin: `${k.gelen.hedef ?? 'Buraya'} için yolda · ${k.gelen.miktar}` } : kapali(yolda ?? 'Bu yere yolda değil.');
+  const teslimEt = !k.kartAcik ? kapali('Kart kapalı.') : k.yoldaki !== null ? kapali('Lot yolda; önce teslim alınsın.')
+    : !k.stoklu ? kapali('Lotun stoğu yok.') : !k.yerVar ? kapali('Lot senin yerinde değil.')
+    : { acik: true, metin: k.siradaki === null ? 'Nereye: istasyon ya da yer okut.' : `Sıradaki: ${k.siradaki}` };
+  const isEmri = !k.kartAcik ? kapali('Kart kapalı.') : k.yoldaki !== null ? kapali('Lot yolda; önce teslim alınsın.')
+    : k.istasyonda ? { acik: true, metin: k.baslamis ? 'İşe geç' : 'İşi aç' }
+    : kapali(k.stoklu ? 'Lot bir istasyonunda değil; önce istasyona teslim edilir.' : 'Lotun stoğu yok.');
+  const onerilen = k.anaEylem === 'teslim-al' ? 'teslim-al' : k.anaEylem === 'teslim-et' ? 'teslim-et' : 'is-emri';
+  return { isEmri, teslimEt, teslimAl, onerilen };
 }
