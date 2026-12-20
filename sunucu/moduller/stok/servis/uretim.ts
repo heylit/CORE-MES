@@ -1012,7 +1012,9 @@ async function sayimKarti(db: Db, uretimEmriId: number, refakatPartisiId: number
   const r = kendi !== null && kendi.uretimEmriId === uretimEmriId ? kendi : await sorgular.etkinRefakatPartisiBul(db, refakatPartisiId);
   const ustEmirId = r === null ? null : (await uretimEmriOzeti(db, uretimEmriId))?.ustEmirId ?? null;
   const ustLotu = kaliteKarariLotu && r !== null && r.uretimEmriId !== uretimEmriId && r.uretimEmriId === ustEmirId && r.uretimLotNo !== null;
-  const engel = ustLotu ? (r.durum === 'iptal' ? 'Refakat kartı iptal edilmiş; geçerli kartı okutun.' : null) : refakatSayimEngeli(r, uretimEmriId, ustEmirId);
+  // 4620 D7c2: emre katılmış kolun numaralı lotu (kolda doğan -W) emrin kendi lotu gibi okutulur.
+  const kolLotu = r !== null && r.uretimEmriId !== uretimEmriId && r.uretimLotNo !== null && (await emrinBirlesmisKollari(db, uretimEmriId)).includes(r.uretimEmriId);
+  const engel = ustLotu || kolLotu ? (r.durum === 'iptal' ? 'Refakat kartı iptal edilmiş; geçerli kartı okutun.' : null) : refakatSayimEngeli(r, uretimEmriId, ustEmirId);
   if (engel !== null || r === null) throw dogrulama(engel ?? 'Refakat kartı bulunamadı.', 'refakatPartisiId');
   const partiler = await sorgular.refakatStokPartileri(db, await sorgular.refakatSoyu(db, r.id));
   return ustLotu ? { id: r.id, partiler, ustLotu: true } : { id: r.id, partiler };
@@ -1236,6 +1238,21 @@ export async function adimPlaniKur(
     cikti: bilgi.sonAdim ? null : await cikti(bilgi.opNo), girdiler: bilgi.girdiler, tasinan, onceki,
   });
   return { ...plan, oncekiTasinanlar: new Map([[tasinan.malzemeNo, adetMiktari(onceki, tasinan.miktar, tasinan.bolen)]]) };
+}
+
+// 4620 D7c2: adımın adet kadar sayımında düşecek girdi (sarflar ve çevrilen taşınan parçanın kaynak statüsü); planı sayımla aynı kurar.
+// Rework kararı -W'nin payını bununla taşır (Risk D7c2 koşul 1). Planı olmayan adımda null.
+export async function adimGirdiPayi(db: Db, uretimEmriId: number, isEmriId: number, adet: number): Promise<{ malzemeId: number; statuId: number | null; miktar: bigint }[] | null> {
+  const emir = await uretimEmriOzeti(db, uretimEmriId);
+  const bilgi = await adimBilgisi(db, isEmriId);
+  const adim = await isEmriOzeti(db, isEmriId);
+  if (emir?.malzemeNo == null || bilgi === null || adim === null) return null;
+  const statuId = adimStatusu === null ? null : await adimStatusu(db, { malzemeNo: emir.malzemeNo, opNo: adim.opNo, uretimEmriId });
+  const plan = await adimPlaniKur(db, uretimEmriId, emir.malzemeNo, statuId, bilgi, BigInt(adet) * 1000n);
+  if (plan === null) return null;
+  const kalemler = plan.sarflar.map((x) => ({ malzemeId: x.malzemeId, statuId: x.statuId, miktar: x.miktar }));
+  if (plan.cevirme !== null) kalemler.push({ malzemeId: plan.cevirme.malzemeId, statuId: plan.cevirme.kaynakStatuId, miktar: plan.cevirme.miktar });
+  return kalemler;
 }
 
 // 1554 a: adımın bu sayımdan önceki toplam adedi (binde, adetMiktari'nin onceki'si). Sayım satırı olaydan önce aynı işlemde yazılır;
