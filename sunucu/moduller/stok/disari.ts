@@ -3,7 +3,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { hareketlerSorgusu } from '#paylasilan/sozlesme/stok.ts';
 import type { KapanisMaddeBilgisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { Hareket, KaliteDurumu, MalzemeIstegiAcGirdisi, MalzemeIstegiDurumu, RefakatPartisi } from '#paylasilan/sozlesme/stok.ts';
-import { binde, bindenMetin, planaSayilirMi, statuKirilimi, stokDurumu, stoklanirMi, type StokDurumu } from './kurallar.ts';
+import { binde, bindenMetin, planaSayilirMi, revizyonUyusmuyor, statuKirilimi, stokDurumu, stoklanirMi, type StokDurumu } from './kurallar.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { emrinBirlesmisKollari, isEmriPlanBilgileri, refakatKartiSayimlari, type KartDagilimi } from '../uretim-emirleri/disari.ts';
 import * as servis from './servis.ts';
@@ -13,6 +13,7 @@ import * as kapanis from './kapanis.ts';
 import * as etiket from './sorgular/etiket/sorgular.ts';
 import * as akis from './uretim-akisi.ts';
 import { uretimLotuKunyesi, type UretimLotuKunyesi } from './servis/uretim-lotu.ts';
+import { yururluktekiRevizyonlar } from './servis/ortak.ts';
 
 // Akışın yazdığı hareket (1388 a) fişinde akış adını taşır; Stok Merkezi'nden elle geri alınmaz. Ayar işlem yereldir ve yazıcı
 // bitince boşaltılır: aynı işlemde sonradan yazılan elle hareket akışa sayılmaz.
@@ -573,3 +574,35 @@ export { acilisBekleyenleriYaz, acilisEtiketleri, type AcilisEtiketi } from './s
 export { acilisLogoAynaCozucusuKaydet as acilisLogoAynaCozucusu } from './servis/acilis.ts';
 // 4596 M10: açılış paletinin etiketi basıldı mı (Etiket Merkezi defteri), kablolamayla.
 export { acilisBasimCozucusuKaydet as acilisBasimCozucusu, type AcilisBasimCozucusu } from './servis/acilis.ts';
+
+// 4620 D7d1 (8 a): kartın serbest stoğu yürürlükteki parça revizyonuna göre: aynı, farklı ve revizyonu bilinmeyen (boş revizyonlu ya da
+// partisiz). Üçünün toplamı malzemeStokDurumlari'nın serbestidir. Yürürlükteki revizyon değişiklik yönetiminin kayıtlı çözücüsünden bir kez
+// okunur ve mal kabuldeki gibi boşluk ve büyük-küçük harf gözetmeden karşılaştırılır; çözücü bağlı değilse ya da hata verirse (Risk 2) yururlukte null ve bütün serbest "aynı" sayılır (bugünkü sayı). Serbest bakiyesi
+// olmayan kart haritada yoktur. Yetki denetlemez; okuma yetkisini çağıran korur.
+export interface SerbestRevizyonu { yururlukte: string | null; ayni: string; farkli: string; farkliRevizyonlar: string[]; bilinmiyor: string }
+export async function serbestRevizyonlari(db: Db, malzemeIdler: readonly number[]): Promise<Map<number, SerbestRevizyonu>> {
+  const tekil = [...new Set(malzemeIdler)];
+  if (tekil.length === 0) return new Map();
+  const satirlar = await sorgular.serbestRevizyonBakiyeleri(db, tekil);
+  if (satirlar.length === 0) return new Map();
+  let yururlukte: Map<number, string>;
+  try { yururlukte = await yururluktekiRevizyonlar(db, [...new Set(satirlar.map((s) => s.malzemeId))]); } catch { yururlukte = new Map(); }
+  const toplam = new Map<number, { ayni: bigint; farkli: bigint; farkliRevizyonlar: string[]; bilinmiyor: bigint }>();
+  for (const s of satirlar) {
+    const t = toplam.get(s.malzemeId) ?? { ayni: 0n, farkli: 0n, farkliRevizyonlar: [], bilinmiyor: 0n };
+    const rev = yururlukte.get(s.malzemeId);
+    const m = binde(s.miktar);
+    if (rev === undefined) t.ayni += m;
+    else {
+      const uyusmuyor = revizyonUyusmuyor(s.revizyon, rev);
+      if (uyusmuyor === null) t.bilinmiyor += m;
+      else if (!uyusmuyor) t.ayni += m;
+      else { t.farkli += m; if (m > 0n) t.farkliRevizyonlar.push(s.revizyon!); }
+    }
+    toplam.set(s.malzemeId, t);
+  }
+  return new Map([...toplam].map(([id, t]) => [id, {
+    yururlukte: yururlukte.get(id) ?? null, ayni: bindenMetin(t.ayni), farkli: bindenMetin(t.farkli), farkliRevizyonlar: t.farkliRevizyonlar, bilinmiyor: bindenMetin(t.bilinmiyor),
+  }]));
+}
+

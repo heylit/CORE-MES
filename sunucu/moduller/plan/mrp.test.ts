@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { MrpIhtiyaciCevabi } from '#paylasilan/sozlesme/plan.ts';
+import { malzemeStokDurumlari, parcaRevizyonuCozucusu, serbestRevizyonlari } from '../stok/disari.ts';
 import { planTestOrtami } from './plan-ortak.test.ts';
 
 // 1472 M1 (1522 a): MRP ihtiyaç raporu gerçek PostgreSQL'de. Kartlar ve rotalar testte açılır; veriler uydurmadır.
@@ -103,6 +104,74 @@ describe('plan (gerçek PostgreSQL): MRP ihtiyaç raporu', () => {
     assert.deepEqual([ys.serbest, ys.acikSiparis, ys.net], [null, null, null], '1545 a null aynen');
     assert.equal((await istek(c.operator, 'GET', `/plan/uretim-emirleri/${String(emir)}/mrp`)).statusCode, 403);
     assert.equal((await istek(c.planlama, 'GET', '/plan/uretim-emirleri/999999/mrp')).statusCode, 404);
+  });
+  // 4620 D7d1 (8 a; Risk 1-3, Test D7d1-1..4): mamul ve yarı mamulde serbest stok yürürlükteki revizyonla sayılır. Sayılan = aynı + bilinmeyen;
+  // farklı revizyon sayılmaz. Ayar tek yerde: ağaç açılımı, netleme, emniyet payı ve emrin MRP fişi aynı sayıyı görür.
+  test('4620 D7d1: YM serbesti 10 C + 2 bilinmeyen = 12, 4 B sayılmaz; statülü C yok; emniyet ve açılım 12 ile; hammadde ayrımsız', async () => {
+    const ham = await kartAc('hammadde');
+    const yari = await kartAc('yarimamul');
+    await yururlugeAlinmisRota(yari, [yeniAdim({ bilesenler: [{ malzemeId: ham, miktar: 3, fireYuzde: 0 }] })]);
+    const rota = await yururlugeAlinmisRota(await kartAc('mamul'), [yeniAdim({ bilesenler: [{ malzemeId: yari, miktar: 1, fireYuzde: 0 }] })]);
+    const e = await tamam<{ isEmriIdleri: number[] }>(c.planlama, 'POST', `/rota/revizyonlar/${rota}/emre-kopyala`, { projeId: durum().denemeProjeId, adet: 14, teslim: null });
+    const { ortam } = durum();
+    const vt = ortam!.sahip;
+    const emir = (await vt.tek<{ u: number }>('SELECT uretim_emri_id AS u FROM uretim_emirleri_is_emri WHERE id = $1', [e.isEmriIdleri[0]]))!.u;
+    const parti = async (malzeme: number, no: string, rev: string | null) => (await vt.tek<{ id: number }>(
+      `INSERT INTO stok_parti (malzeme_id, tedarikci_parti_no, acan_kisi_id, parca_revizyonu, lot_no) VALUES ($1, $2, (SELECT min(id) FROM kisi), $3, $2) RETURNING id`,
+      [malzeme, `${no}-${String(malzeme)}`, rev]))!.id;
+    const bakiye = (malzeme: number, partiId: number | null, miktar: string, statu: number | null = null, kalite = 'serbest') => vt.sorgu(
+      `INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, kalite_durumu, miktar, ilk_giris) SELECT $1, id, $2, $3, $5, $4, now() FROM stok_konum WHERE kod = 'KABUL'`,
+      [malzeme, partiId, statu, miktar, kalite]);
+    await bakiye(yari, await parti(yari, 'C1', 'C'), '7');
+    await bakiye(yari, await parti(yari, 'C2', ' c '), '3'); // boşluk ve harf büyüklüğü gözetilmez (mal kabul kuralı)
+    await bakiye(yari, await parti(yari, 'B1', 'B'), '4');
+    await bakiye(yari, await parti(yari, 'X1', null), '2');
+    const statu = (await vt.tek<{ id: number }>(
+      "INSERT INTO recete_rota_statu (malzeme_no, ad, kaynak_adim, renk, tur) VALUES ($1, 'OP 10 sonrası', $2, '#112233', 'YM') RETURNING id", [String(yari), `${String(yari)}-o10-d7d`]))!.id;
+    await bakiye(yari, await parti(yari, 'C3', 'C'), '5', statu); // Test a: aynı revizyonda statülü parti serbeste girmez
+    await bakiye(yari, await parti(yari, 'C4', 'C'), '6', null, 'red'); // kullanılamaz kalite serbeste girmez
+    await bakiye(ham, await parti(ham, 'H1', 'Z'), '1');
+    await bakiye(ham, await parti(ham, 'H2', 'Y'), '1');
+    await vt.sorgu('INSERT INTO stok_malzeme_ayari (malzeme_id, kritik_seviye) VALUES ($1, 5) ON CONFLICT (malzeme_id) DO UPDATE SET kritik_seviye = 5', [yari]);
+
+    const satir = (r: MrpIhtiyaciCevabi, id: number) => r.satirlar.find((x) => x.malzeme.id === id && x.emirler.length > 0)!;
+    const brutu = (r: MrpIhtiyaciCevabi, id: number) => r.satirlar.find((x) => x.malzeme.id === id && x.emirler.length > 0)?.brut ?? 0;
+    // Çözücü bağlı değil (Risk 2): ayrım yok, bugünkü sayı 16 (statülü ve red hariç).
+    parcaRevizyonuCozucusu(async () => new Map());
+    const once = await tamam<MrpIhtiyaciCevabi>(c.planlama, 'GET', yol);
+    assert.deepEqual([satir(once, yari).serbest, satir(once, yari).revizyon], [16, { yururlukte: null, farkli: 0, farkliRevizyonlar: [], bilinmiyor: 0 }]);
+    assert.deepEqual([satir(once, yari).net, satir(once, yari).emniyetPayi, satir(once, yari).acildi, brutu(once, ham)], [3, 3, false, 0], 'bugün: 16 stok 14 ihtiyacı karşılar, emniyet 5 - 2 = 3 açılmaz');
+
+    const istenen: number[][] = [];
+    parcaRevizyonuCozucusu(async (_db, idler) => { istenen.push([...idler]); return new Map(idler.map((id) => [id, id === yari ? 'C' : 'Z'] as const)); });
+    try {
+      const r = await tamam<MrpIhtiyaciCevabi>(c.planlama, 'GET', yol);
+      const ys = satir(r, yari);
+      assert.deepEqual([ys.serbest, ys.revizyon], [12, { yururlukte: 'C', farkli: 4, farkliRevizyonlar: ['B'], bilinmiyor: 2 }], 'aynı 10 + bilinmeyen 2; B sayılmaz');
+      // Risk 3: 14 - 12 = 2 eksik ağaçla açılır (2 x 3 = 6 kg hammadde), stok kalmaz, emniyet 5, net 7. Farklı revizyon sayılsaydı eksik 0,
+      // emniyet 3, hammadde yok (yukarıdaki bugünkü sayı).
+      assert.deepEqual([ys.brut, ys.emniyetPayi, ys.net, ys.acildi], [14, 5, 7, true]);
+      const hs = satir(r, ham);
+      assert.deepEqual([hs.brut, hs.serbest, hs.revizyon], [6, 2, null], 'hammaddede revizyon ayrımı yok: Y de sayılır');
+      assert.equal(istenen.flat().filter((id) => id === yari).length, 1, 'Test b: yürürlükteki revizyon bir turda bir kez okunur');
+      // Risk 1: aynı + farklı + bilinmeyen = stok kartının serbesti (ortak süzgeç).
+      const k = (await serbestRevizyonlari(vt, [yari, ham]));
+      const d = await malzemeStokDurumlari(vt, [yari, ham]);
+      for (const id of [yari, ham]) {
+        const x = k.get(id)!;
+        assert.equal(Number(x.ayni) + Number(x.farkli) + Number(x.bilinmiyor), Number(d.get(id)!.serbest), `toplam eşit ${String(id)}`);
+      }
+      assert.deepEqual([k.get(yari)!.ayni, k.get(yari)!.farkli, k.get(yari)!.bilinmiyor], ['10', '4', '2']);
+      // Emrin MRP fişi aynı satır.
+      const emrin = await tamam<MrpIhtiyaciCevabi>(c.planlama, 'GET', `/plan/uretim-emirleri/${String(emir)}/mrp`);
+      assert.deepEqual(satir(emrin, yari), ys);
+      // 1545 a: stok görmeyen revizyonu da görmez.
+      const yalniz = await tamam<MrpIhtiyaciCevabi>(await girisCerezi('mrpokur'), 'GET', yol);
+      assert.deepEqual([satir(yalniz, yari).serbest, satir(yalniz, yari).revizyon, satir(yalniz, yari).brut], [null, null, 14]);
+      // Çözücü hata verirse (Risk 2) bugünkü sayı.
+      parcaRevizyonuCozucusu(async () => { throw new Error('deneme'); });
+      assert.equal(satir(await tamam<MrpIhtiyaciCevabi>(c.planlama, 'GET', yol), yari).serbest, 16);
+    } finally { parcaRevizyonuCozucusu(async () => new Map()); }
   });
   // 4498 D1 (T5-T8, T12, Risk U1-U2): ayrı açılmış YM emrinin kalan çıktısı arzdır; hammadde bir kez sayılır. Arz kümesi talep kümesiyle
   // aynıdır: yalnız planlı ve başlamış; taslak, bitti, iptal, arşiv ve üst kayıt arz değildir. Kalan = adet - son kök adımın sağlamı.

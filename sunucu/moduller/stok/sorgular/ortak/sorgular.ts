@@ -7,6 +7,8 @@ import type { HareketYeni } from '../bakiye/sorgular.ts';
 // Sabit tür adları; kullanıcı girdisi değildir.
 export const AYRILMIS_SQL = AYRILMIS_KONUM_TURLERI.map((t) => `'${t}'`).join(', ');
 export const KULLANILABILIR_SQL = `kalite_durumu IN (${KULLANILABILIR_KALITE.map((t) => `'${t}'`).join(', ')})`;
+// Serbest stok: statüsüz ve kullanılabilir kalitede bakiye. MRP ve stok kartı aynı süzgeci okur (4620 D7d Risk 1: revizyon kırılımı toplamla eşit).
+export const SERBEST_BAKIYE_SQL = (b: string): string => `${b}.statu_id IS NULL AND ${b}.${KULLANILABILIR_SQL}`;
 
 // Metin süzgeçleri Türkçe harfi dil ayarına bırakmaz (C.UTF-8'de 'IŞIK' ILIKE 'ışık' yanlıştır): sütun public.arama_sade'den geçer,
 // desen paylasilan/kayit-aramasi.ts ile sadeleşir ve joker karakterleri kaçırılır. ILIKE yazılmaz.
@@ -48,7 +50,7 @@ export const HAREKET_BAGLARI = `FROM stok_hareketi h LEFT JOIN stok_parti p ON p
   LEFT JOIN stok_konum kk ON kk.id = h.kaynak_konum_id LEFT JOIN stok_konum hk ON hk.id = h.hedef_konum_id`;
 export const malzemeKaynagi = (ekKartlar = '') => `FROM (SELECT malzeme_id FROM stok_bakiye UNION SELECT malzeme_id FROM stok_malzeme_ayari${ekKartlar}) m
   LEFT JOIN stok_malzeme_ayari a ON a.malzeme_id = m.malzeme_id
-  LEFT JOIN LATERAL (SELECT COALESCE(sum(b.miktar), 0) AS toplam, COALESCE(sum(b.miktar) FILTER (WHERE b.statu_id IS NULL AND b.${KULLANILABILIR_SQL}), 0) AS serbest,
+  LEFT JOIN LATERAL (SELECT COALESCE(sum(b.miktar), 0) AS toplam, COALESCE(sum(b.miktar) FILTER (WHERE ${SERBEST_BAKIYE_SQL('b')}), 0) AS serbest,
       COALESCE(sum(b.miktar) FILTER (WHERE b.statu_id IS NOT NULL), 0) AS statude, count(DISTINCT b.konum_id)::int AS konumlar, bool_or(b.miktar < 0) AS eksi,
       bool_or(k.tur = 'kabul') AS kabulde, bool_or(b.statu_id IS NOT NULL AND b.miktar <> 0) AS statulu FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE b.malzeme_id = m.malzeme_id) t ON true`;
 export const MALZEME_KAYNAGI = malzemeKaynagi();
