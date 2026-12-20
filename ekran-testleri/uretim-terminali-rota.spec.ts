@@ -131,7 +131,7 @@ test.describe('rota şeridi elle kayar', () => {
     if (await daha.isVisible()) {
       await daha.click();
       await page.getByRole('dialog', { name: 'Diğer görünümler' }).getByRole('button', { name: /Talimat/ }).click();
-    } else await page.getByRole('tab', { name: /^Talimatlar/ }).first().click();
+    } else await page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: /^Talimatlar/ }).click();
     const once = page.getByRole('button', { name: /^Başlamadan önce/ });
     await expect(once).toBeVisible();
     await expect(page.getByRole('button', { name: /^Üretim sırasında/ })).toBeVisible();
