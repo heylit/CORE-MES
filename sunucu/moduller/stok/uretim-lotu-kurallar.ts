@@ -190,8 +190,19 @@ export interface BirlesecekLot {
   stok: readonly { malzemeId: number; satirlar: readonly LotBakiyesi[] }[];
 }
 export type BirlesmeEngeli = { ileti: string; cakisma: boolean };
+// D7c2b (Ana lota kat): -W ana lota yalnız aynı son adımdayken katılır; kolun emri ana emre katılmış olmalıdır. Servis kilitten sonra doldurur.
+export interface ReworkKatilimi { katilanEmirler: ReadonlySet<number>; sonAdimlar: ReadonlyMap<number, { opNo: number | null; belirsiz: boolean }> }
+export const reworkAyriSurer = (opNo: number | null): string =>
+  `${opNo === null ? 'Ana lot henüz adım bitirmedi' : `Ana lotun son adımı OP${String(opNo)}`}; -W bu adımda değil, kalan adımlarla ayrı sürer.`;
+export const REWORK_ADIMI_BELIRSIZ = 'Lotlardan birinin son adımı belirsiz; -W ana lota katılmaz, ayrı sürer.';
+export const REWORK_ANA_LOT_YOK = 'Rework lotu yalnız ana emrin lotuna katılır; ana lotu da seçin.';
+// Yeni lotun üstü: -W varsa ana emrin en küçük kimlikli lotu (yeni lot ana emirde ve ana lotun kökünde doğar), yoksa en küçük kimlik.
+export function birlesmeUstu<T extends Pick<BirlesecekLot, 'id' | 'lotNo' | 'kaliteKarari'>>(lotlar: readonly T[]): T {
+  const ana = lotlar.filter((l) => kaliteLotu(l.lotNo, l.kaliteKarari) !== 'rework');
+  return (ana.length > 0 ? ana : lotlar).reduce((a, b) => (b.id < a.id ? b : a));
+}
 const satirAnahtari = (b: LotBakiyesi): string => `${String(b.konumId)}|${String(b.statuId)}|${b.kaliteDurumu}`;
-export function birlesmeEngeli(lotlar: readonly BirlesecekLot[]): BirlesmeEngeli | null {
+export function birlesmeEngeli(lotlar: readonly BirlesecekLot[], rework?: ReworkKatilimi): BirlesmeEngeli | null {
   const red = (ileti: string): BirlesmeEngeli => ({ ileti, cakisma: false });
   if (lotlar.length < 2) return red('Birleştirmek için en az iki lot seçin.');
   if (lotlar.length > BIRLESME_EN_COK) return red(`Bir seferde en çok ${String(BIRLESME_EN_COK)} lot birleşir.`);
@@ -200,18 +211,22 @@ export function birlesmeEngeli(lotlar: readonly BirlesecekLot[]): BirlesmeEngeli
     if (l.durum === 'iptal') return red(`${l.lotNo}: refakat kartı iptal edilmiş.`);
     if (l.birlesti) return { ileti: `${l.lotNo}: lot az önce başka lota birleşti; yeniden seçin.`, cakisma: true };
     const kalite = kaliteLotu(l.lotNo, l.kaliteKarari);
-    if (kalite !== null) return red(`${l.lotNo}: ${kaliteLotuEngeli(l.lotNo, l.kaliteKarari)?.ileti ?? 'Rework lotu birleştirilmez.'}`);
+    if (kalite !== null && (kalite !== 'rework' || rework === undefined)) return red(`${l.lotNo}: ${kaliteLotuEngeli(l.lotNo, l.kaliteKarari)?.ileti ?? 'Rework lotu birleştirilmez.'}`);
     if (l.yoldaki !== null) return { ileti: `${l.lotNo}: lot yolda (${l.yoldaki}); önce alınsın ya da geri çekilsin.`, cakisma: true };
     const dolu = l.stok.map((s) => ({ ...s, satirlar: s.satirlar.filter((b) => b.miktar > 0n) })).filter((s) => s.satirlar.length > 0);
     if (dolu.length === 0) return red(`${l.lotNo}: lotun stoğu yok.`);
     if (dolu.some((s) => s.satirlar.length > 1)) return red(`${l.lotNo}: lot birden çok yerde ya da durumda; önce tek yere toplansın.`);
   }
-  const ilk = lotlar[0]!;
+  const ilk = birlesmeUstu(lotlar);
+  const reworkler = lotlar.filter((l) => kaliteLotu(l.lotNo, l.kaliteKarari) === 'rework');
+  if (reworkler.includes(ilk) && rework !== undefined) return red(REWORK_ANA_LOT_YOK);
+  const ayniEmir = (l: BirlesecekLot): boolean =>
+    l.uretimEmriId === ilk.uretimEmriId || (rework !== undefined && reworkler.includes(l) && rework.katilanEmirler.has(l.uretimEmriId));
   const tekSatir = (l: BirlesecekLot): Map<number, string> =>
     new Map(l.stok.flatMap((s) => s.satirlar.filter((b) => b.miktar > 0n).map((b) => [s.malzemeId, satirAnahtari(b)] as const)));
   const ilkSatir = tekSatir(ilk);
-  for (const l of lotlar.slice(1)) {
-    if (l.uretimEmriId !== ilk.uretimEmriId) return red(`${l.lotNo}: başka emrin lotu; yalnız aynı emrin lotları birleşir.`);
+  for (const l of lotlar.filter((x) => x !== ilk)) {
+    if (!ayniEmir(l)) return red(`${l.lotNo}: başka emrin lotu; yalnız aynı emrin lotları birleşir.`);
     if (l.malzemeId !== ilk.malzemeId || l.kaynakPartiId !== ilk.kaynakPartiId) return red(`${l.lotNo}: malzeme ya da malzeme lotu (döküm) farklı.`);
     if (l.rotaRevizyonuId !== ilk.rotaRevizyonuId || l.mamulRevizyonu !== ilk.mamulRevizyonu || l.atlananAdimlar.join(',') !== ilk.atlananAdimlar.join(',')) {
       return red(`${l.lotNo}: rota ya da mamul revizyonu farklı.`);
@@ -219,6 +234,12 @@ export function birlesmeEngeli(lotlar: readonly BirlesecekLot[]): BirlesmeEngeli
     const s = tekSatir(l);
     if (s.size !== ilkSatir.size || [...s.keys()].some((m) => !ilkSatir.has(m))) return red(`${l.lotNo}: lotlardaki malzemeler farklı.`);
     if ([...s].some(([m, a]) => ilkSatir.get(m) !== a)) return red(`${l.lotNo}: yer, son operasyon (statü) ya da kalite durumu farklı.`);
+  }
+  // Yer, statü ve emir uyduktan sonra: -W ana lotla aynı son adımda olmalı (Risk D7c2b: kilit altında yeniden okunur).
+  if (reworkler.length > 0 && rework !== undefined) {
+    const adim = (l: BirlesecekLot) => rework.sonAdimlar.get(l.id) ?? { opNo: null, belirsiz: true };
+    if (lotlar.some((l) => adim(l).belirsiz)) return { ileti: REWORK_ADIMI_BELIRSIZ, cakisma: true };
+    if (lotlar.some((l) => adim(l).opNo !== adim(ilk).opNo)) return { ileti: reworkAyriSurer(adim(ilk).opNo), cakisma: true };
   }
   if (new Set(lotlar.map((l) => l.kokId)).size > 1) {
     if (new Set(lotlar.map((l) => l.toplamaId)).size > 1) return red('Lotlar farklı hazırlık listelerinden doğdu; birleşmez.');

@@ -504,6 +504,11 @@ export async function isEmrininUstEmriniPaylas(db: Db, isEmriId: number): Promis
   await db.sorgu('SELECT e.id FROM uretim_emri e JOIN uretim_emirleri_is_emri i ON i.uretim_emri_id = e.id WHERE i.id = $1 FOR SHARE OF e', [isEmriId]);
 }
 
+// 4620 D7c2b: emirler artan sırayla paylaşımlı kilitlenir; stok lot birleştirmesi emrin sayımı (FOR UPDATE) ile aynı sırada (emir -> lot) bekler.
+export async function emirleriPaylas(db: Db, emirIdler: readonly number[]): Promise<void> {
+  if (emirIdler.length > 0) await db.sorgu('SELECT id FROM uretim_emri WHERE id = ANY($1::int[]) ORDER BY id FOR SHARE', [emirIdler]);
+}
+
 // 4474: adet değişimi yalnız eklenir; emrin kayıt defteri sırayla okur.
 export async function adetDegisimiEkle(db: Db, g: { emirId: number; eski: number; yeni: number; neden: string; kisiId: number; an: string }): Promise<void> {
   await db.sorgu(

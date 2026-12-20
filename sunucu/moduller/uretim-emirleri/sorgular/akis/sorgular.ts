@@ -77,24 +77,37 @@ export function akisFasonGetir(db: Db, emirId: number): Promise<AkisFasonSatiri[
 // Sayımın stok yansıması (terminal üretim girişi): adımın yeri (önceki adımlar sırayla ve son adım), girdileri ve emrin taşıdığı malzeme. Taşınan malzeme
 // statü kuralıyla aynıdır: ilk adımın ilk girdisi (bileşen kayıt sırası); alt partide kök emrin ilk adımı.
 // 1348 a: dal satırı olan adımda öncüller op numarasıyla, sırayla (boş: dal başı); satırı olmayan (1248 öncesi) adımda null.
-// Dış kontrol adımları önceki ve öncül listelerinde yer almaz (ONCUL_OP_NOLARI yorumu).
+// Dış kontrol adımları ve hatalı parçanın kalite ve rework adımları önceki ve öncül listelerinde yer almaz (ZINCIR_DISI yorumu).
 // sonAdim: emrin ürünü bu adımda çıkar. Üste birleşecek kolun son adımı değildir: kolun parçası üstün birleşme adımında sürer (4335).
 export interface AdimUretimSatiri { uretimEmriId: number; opNo: number; oncekiOpNolari: number[]; onculOpNolari: number[] | null; sonAdim: boolean }
+// 4641: hatalı parçanın kalite ve rework adımları parçanın stoktaki hâlini değiştirmez (dış kontrol gibi); stok zincirinde (önceki ve
+// öncül listeleri) yer almaz. Yoksa kolun ya da tekrarın kopya adımı kendinden önce adım var sanır ve taşınan hammaddeyi girdi diye bir
+// kez daha düşer. Ortadan açılmış kolda (üst emrin bölünmeden önce stok adımı var) bugünkü liste kalır: orada kopya adımın gerçek öncülü
+// üst emirdedir ve liste onu bilmez; kalite ve rework çıkarılınca kopya ilk adım sanılıp öncülün parçasını hiç almazdı.
+const HATALI_ADIMI = (o: string) => `EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE ${o}.id IN (h.kalite_is_emri_id, h.rework_is_emri_id))`;
+const ORTADAN_KOL = (is: string) => `EXISTS (
+       WITH RECURSIVE ata(emir_id, sinir) AS (
+         SELECT e.ust_emir_id, e.bolunme_sira FROM uretim_emri e WHERE e.id = ${is}.uretim_emri_id AND e.ust_emir_id IS NOT NULL
+         UNION ALL SELECT u.ust_emir_id, u.bolunme_sira FROM ata JOIN uretim_emri u ON u.id = ata.emir_id WHERE u.ust_emir_id IS NOT NULL)
+       SELECT 1 FROM ata JOIN uretim_emirleri_is_emri o ON o.uretim_emri_id = ata.emir_id AND o.sira < ata.sinir WHERE NOT o.kontrol_disi AND NOT ${HATALI_ADIMI('o')})`;
+const ZINCIR_DISI = (o: string, is: string) => `(${o}.kontrol_disi OR (${HATALI_ADIMI(o)} AND NOT ${ORTADAN_KOL(is)}))`;
 // Dış kontrol (kontrol_disi) parça üretmez, statü çevirmez: parça kontrolün öncülünün (fason) hâlinde sürer. Bu yüzden önceki adımlarda
 // yer almaz; dallı emirde dış kontrol öncülü kendi öncülleriyle değiştirilir (4368).
 const ONCUL_OP_NOLARI = (is: string) => `(SELECT ARRAY(
        WITH RECURSIVE z(id, op_no, sira, kd) AS (
-         SELECT p.id, p.op_no, p.sira, p.kontrol_disi FROM uretim_emirleri_is_emri_onculu o JOIN uretim_emirleri_is_emri p ON p.id = o.oncul_is_emri_id
+         SELECT p.id, p.op_no, p.sira, ${ZINCIR_DISI('p', is)} FROM uretim_emirleri_is_emri_onculu o JOIN uretim_emirleri_is_emri p ON p.id = o.oncul_is_emri_id
           WHERE o.is_emri_id = d.is_emri_id AND p.sira < ${is}.sira
          UNION
-         SELECT p.id, p.op_no, p.sira, p.kontrol_disi FROM z JOIN uretim_emirleri_is_emri_onculu o ON o.is_emri_id = z.id
+         SELECT p.id, p.op_no, p.sira, ${ZINCIR_DISI('p', is)} FROM z JOIN uretim_emirleri_is_emri_onculu o ON o.is_emri_id = z.id
            JOIN uretim_emirleri_is_emri p ON p.id = o.oncul_is_emri_id WHERE z.kd AND p.sira < z.sira)
        SELECT z.op_no FROM z WHERE NOT z.kd ORDER BY z.sira)
      FROM uretim_emirleri_is_emri_dali d WHERE d.is_emri_id = ${is}.id)`;
+const ONCEKI_OP_NOLARI = (is: string) => `ARRAY(SELECT o.op_no FROM uretim_emirleri_is_emri o
+       WHERE o.uretim_emri_id = ${is}.uretim_emri_id AND o.sira < ${is}.sira AND NOT ${ZINCIR_DISI('o', is)} ORDER BY o.sira)`;
 export function adimUretimSatiriGetir(db: Db, isEmriId: number): Promise<AdimUretimSatiri | null> {
   return db.tek<AdimUretimSatiri>(
     `SELECT i.uretim_emri_id AS "uretimEmriId", i.op_no AS "opNo",
-            ARRAY(SELECT o.op_no FROM uretim_emirleri_is_emri o WHERE o.uretim_emri_id = i.uretim_emri_id AND o.sira < i.sira AND NOT o.kontrol_disi ORDER BY o.sira) AS "oncekiOpNolari",
+            ${ONCEKI_OP_NOLARI('i')} AS "oncekiOpNolari",
             ${ONCUL_OP_NOLARI('i')} AS "onculOpNolari",
             NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri s WHERE s.uretim_emri_id = i.uretim_emri_id AND s.sira > i.sira)
               AND (SELECT e.birlesme_op_no IS NULL FROM uretim_emri e WHERE e.id = i.uretim_emri_id) AS "sonAdim"
@@ -427,7 +440,7 @@ export async function isEmriDugumleri(db: Db, isEmriIdleri: readonly number[]): 
 export function adimUretimSatirlariGetir(db: Db, isEmriIdleri: readonly number[]): Promise<(AdimUretimSatiri & { isEmriId: number })[]> {
   return db.sorgu(
     `SELECT i.id AS "isEmriId", i.uretim_emri_id AS "uretimEmriId", i.op_no AS "opNo",
-            ARRAY(SELECT o.op_no FROM uretim_emirleri_is_emri o WHERE o.uretim_emri_id = i.uretim_emri_id AND o.sira < i.sira AND NOT o.kontrol_disi ORDER BY o.sira) AS "oncekiOpNolari",
+            ${ONCEKI_OP_NOLARI('i')} AS "oncekiOpNolari",
             ${ONCUL_OP_NOLARI('i')} AS "onculOpNolari",
             NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri s WHERE s.uretim_emri_id = i.uretim_emri_id AND s.sira > i.sira)
               AND (SELECT e.birlesme_op_no IS NULL FROM uretim_emri e WHERE e.id = i.uretim_emri_id) AS "sonAdim"
