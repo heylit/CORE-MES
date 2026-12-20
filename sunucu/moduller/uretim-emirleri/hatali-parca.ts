@@ -25,6 +25,16 @@ import { ustKaydiKapat } from './ust-kayit.ts';
 import { HATALI_LISTE_SINIRI, hataliAdimAdetleri, hataliKayitSayilari } from './sorgular/kapanis/sorgular.ts';
 import type { HataliKaydiSatiri, IsEmriSatiri } from './sorgular.ts';
 
+// 4620 D5c (madde 3 a): yeni akışta hatalı parça -K lotuyla ayrılır. Lot stoktadır; stok bu modülü okur, bu yüzden çözücü bağlanır
+// (kablolama). Çözücü aynı işlemde koşar: reddederse hatalı kaydı da geri alınır. Bağlanmamışsa (lotsuz kurulum) -K doğmaz.
+export interface KarantinaIstegi {
+  uretimEmriId: number; ustEmirId: number | null; isEmriId: number; istasyonId: number; kisiId: number; adet: number;
+  refakatPartisiId: number | null; adimKartlari: number[];
+}
+export type KarantinaCozucusu = (db: Db, g: KarantinaIstegi) => Promise<{ lot: { id: number; lotNo: string } | null; uyari: string | null }>;
+let karantinaCozucusu: KarantinaCozucusu | null = null;
+export function karantinaCozucusuKaydet(c: KarantinaCozucusu | null): void { karantinaCozucusu = c; }
+
 const KALITE_ADIMI = 'Kalite kararı';
 const REWORK_ADIMI = 'Rework (planlama seçecek)';
 
@@ -124,8 +134,15 @@ export async function hataliKaydet(db: Db, kisiId: number, emirId: number, g: Ha
     uretimEmriId: emirId, isEmriId: adim.id, hedefEmirId, kaliteIsEmriId: kaliteId, reworkIsEmriId: reworkId, tekrarIsEmriId: tekrarId ?? null,
     hurdaNedeniId: neden.id, adet: g.adet, aciklama: g.aciklama, kisiId, makineId, an: await s.anAl(db),
   });
+  const karantina = karantinaCozucusu === null ? { lot: null, uyari: null } : await karantinaCozucusu(db, {
+    uretimEmriId: emirId, ustEmirId: e.ustEmirId, isEmriId: adim.id, istasyonId: adim.istasyonId, kisiId, adet: g.adet, refakatPartisiId: g.refakatPartisiId ?? null,
+    adimKartlari: await s.adimSayimKartlari(db, adim.id),
+  });
   const hedef = await s.ustEmirBul(db, hedefEmirId);
-  return { kayitId, hedefEmir: { id: hedefEmirId, emirNo: hedef?.emirNo ?? e.emirNo }, kolAcildi: yol === 'kol', uyari };
+  return {
+    kayitId, hedefEmir: { id: hedefEmirId, emirNo: hedef?.emirNo ?? e.emirNo }, kolAcildi: yol === 'kol',
+    uyari: [uyari, karantina.uyari].filter((u) => u !== null).join(' ') || null, karantinaLotu: karantina.lot,
+  };
 }
 
 // 1034, 1038 a: kalite kararı Kalite Merkezi'nin formundan gelir (uç orada, işlemi burada da aranır). Karar kalite adımını kapatır:

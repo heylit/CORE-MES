@@ -11,7 +11,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const LOT: UretimLotuSatiri = {
   id: 7, lotNo: 'UL-2600123', kokLotNo: null, uretimEmriId: 120, emirNo: 'UE-000120', malzemeId: 901, malzemeAd: 'ORN-FLANS-001 Deneme flans',
-  kaynakLotNo: 'LT-000310', mamulRevizyonu: 'C', adet: 40, durum: 'acik', kayitZamani: '2026-12-19T08:10:00+03:00',
+  kaynakLotNo: 'LT-000310', mamulRevizyonu: 'C', adet: 40, durum: 'acik', kaliteKarariBekliyor: false, kayitZamani: '2026-12-19T08:10:00+03:00',
 };
 
 function goster(cevap: UretimLotlariCevabi, kim = DEPOCU, ek: Parameters<typeof sunucuKur>[1] = {}) {
@@ -21,6 +21,15 @@ function goster(cevap: UretimLotlariCevabi, kim = DEPOCU, ek: Parameters<typeof 
 }
 
 describe('Üretim lotları (4620 D1)', () => {
+  it('4620 D5c: -K lotu Kalitede yazar (kalite kararı bekler), Böl göstermez', async () => {
+    goster({ akisAcik: true, lotlar: [LOT, { ...LOT, id: 9, lotNo: 'UL-2600123-K1', kokLotNo: 'UL-2600123', adet: 3, kaliteKarariBekliyor: true }], sinirda: false });
+    const tablo = within(await screen.findByRole('table', { name: 'Üretim lotları' }));
+    const k = (await tablo.findByText('UL-2600123-K1')).closest('tr')!;
+    expect(within(k).getByText('Kalitede')).toBeTruthy();
+    expect(within(k).queryByRole('button', { name: /lotunu böl/ })).toBeNull();
+    const ana = tablo.getByText('UL-2600123').closest('tr')!;
+    expect(within(ana).getByRole('button', { name: 'UL-2600123 lotunu böl' })).toBeTruthy();
+  });
   it('lotun künyesini satırda gösterir; akış açıkken kapalı uyarısı yok', async () => {
     goster({ akisAcik: true, lotlar: [LOT, { ...LOT, id: 8, lotNo: 'UL-2600124', emirNo: null, kaynakLotNo: null, mamulRevizyonu: null, adet: null, durum: 'iptal' }], sinirda: false });
     const tablo = within(await screen.findByRole('table', { name: 'Üretim lotları' }));
