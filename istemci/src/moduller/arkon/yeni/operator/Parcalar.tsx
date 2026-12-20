@@ -89,6 +89,14 @@ function useYaziSigdir(kok: RefObject<HTMLElement | null>, anahtar: string): voi
 // İşaret çerçevesiz küçük bir etikettir; dokunma alanı görünenden büyüktür (44 px). Düğmeli şerit
 // dokununca açılmaz (iç içe düğme olmasın); sığmayan değer küçülür, tamamı ipucundadır.
 export interface IsAlaniDugmeleri { sira: { n: number; ac: () => void } | null; rota: { metin: string | null; ac: () => void } | null }
+// 4637 F: iş kartındaki işaret düğmesi (Sıradaki işler, Rota): çerçevesiz renkli küçük etiket; kartın kendi tıklamasına geçmez.
+export function Isaret({ ad, simge, ac, sayi }: { ad: string; simge: SimgeAdi; ac: () => void; sayi?: number }) {
+  return (
+    <button type="button" className="tc-ay1-isaret" onClick={(e) => { e.stopPropagation(); ac(); }} onKeyDown={(e) => e.stopPropagation()}>
+      <Simge ad={simge} boyut="k" /><span>{ad}</span>{sayi ? <em>{sayi}</em> : null}<Simge ad="chev-right" boyut="k" />
+    </button>
+  );
+}
 export function IsAlanlari({ is, baslik = false, dugmeler = null }: { is: Is; baslik?: boolean; dugmeler?: IsAlaniDugmeleri | null }) {
   const pkg = is.pkg;
   const kok = useRef<HTMLSpanElement>(null);
@@ -105,11 +113,7 @@ export function IsAlanlari({ is, baslik = false, dugmeler = null }: { is: Is; ba
       {ek}
     </span>
   );
-  const dugme = (ad: string, simge: SimgeAdi, ac: () => void, sayi?: number) => (
-    <button type="button" className="tc-ay1-isaret" onClick={(e) => { e.stopPropagation(); ac(); }} onKeyDown={(e) => e.stopPropagation()}>
-      <Simge ad={simge} boyut="k" /><span>{ad}</span>{sayi ? <em>{sayi}</em> : null}<Simge ad="chev-right" boyut="k" />
-    </button>
-  );
+  const dugme = (ad: string, simge: SimgeAdi, ac: () => void, sayi?: number) => <Isaret ad={ad} simge={simge} ac={ac} {...(sayi ? { sayi } : {})} />;
   return (
     <span className="tc-ay1-is-alanlari" ref={kok} {...(baslik && !dugmeler ? {
       'data-tam': tam ? '' : undefined, role: 'button', tabIndex: 0, 'aria-expanded': tam, title: tam ? 'Kısalt' : 'Tamamını göster',

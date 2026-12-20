@@ -2,7 +2,7 @@ import { expect, tasmaOlc, test } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
 // 4320 D4: Üretim Terminali'nde Talimatlar görünümünün üstünde "Önceki üretimden N not" şeridi; operatör notu okudu diye işaretler.
-// Paket, adım durumu ve şerit cevabı tarayıcıda uydurulur (ORN- sentetik). Geniş ekranda İş ayrıntısı > Talimatlar, telefonda Daha > Talimat.
+// Paket, adım durumu ve şerit cevabı tarayıcıda uydurulur (ORN- sentetik). Geniş ekranda İş ayrıntısı > Talimatlar, telefonda rıhtımdaki Talimat.
 test.use({ hesap: 'ornek.operator1' });
 
 const EMIR = 9906;
@@ -44,8 +44,8 @@ async function terminaliAc(page: Page, git: (yol: string) => Promise<void>, onay
 async function talimatlaraGec(page: Page, telefon: boolean): Promise<void> {
   if (telefon) {
     const gezinme = page.getByRole('navigation', { name: 'Terminal görünümleri' });
-    await gezinme.getByRole('button', { name: 'Daha' }).click();
-    await page.getByRole('dialog', { name: 'Diğer görünümler' }).getByRole('button', { name: /^Talimat/ }).click();
+    // 4637 F2: telefonda Talimat alttaki rıhtımda.
+    await gezinme.getByRole('button', { name: /^Talimat/ }).click();
   } else {
     // 4637: genişte iş ayrıntısı sağ kenardaki açılır sekmeden pencerede açılır.
     await page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: /^Talimatlar/ }).click();
