@@ -15,12 +15,12 @@ import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 import { DEFTER_FARKI_SECIMI } from './sorgular/ortak/sorgular.ts';
-import { KARANTINA_BEKLER, LOT_AKISI_ESKI_YOL, LOT_HEDEFI_ISTASYON, LOT_KARISIK_LISTE } from './uretim-lotu-kurallar.ts';
+import { HURDA_LOTU, KARANTINA_BEKLER, LOT_AKISI_ESKI_YOL, LOT_HEDEFI_ISTASYON, LOT_KARISIK_LISTE, kararliKarantina } from './uretim-lotu-kurallar.ts';
 import { binde } from './kurallar.ts';
 import { bakiyeDegistir } from './servis/ortak.ts';
 import { ISTEK_HAZIRLANDI } from './servis/teslim.ts';
 import { teslimAl as teslimAlServisi, teslimGonder } from './servis/uretim.ts';
-import { karantinaAyir, type KarantinaIstegi } from './servis/uretim-lotu.ts';
+import { KARANTINA_BAGSIZ, karantinaAyir, karantinaKarari, type KarantinaIstegi, type KarantinaKarariIstegi } from './servis/uretim-lotu.ts';
 
 // 4620 D2: üretim lotu hazırlıkta doğar (madde 11a). Lotlu emrin HM isteği depo konumunda hazırlanır; liste bitince her toplanan adım
 // emre bir UL doğurur, HM aynı konumda kaynak lottan UL'nin kendi partisine tek transferle (hedef_parti_id) geçer, istek "hazırlandı" olur.
@@ -894,5 +894,112 @@ describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
     });
     const sonuc = await Promise.all(bekleyenler);
     assert.deepEqual(sonuc.map((c) => c.lot?.lotNo).sort(), [`${ul.lotNo}-K1`, `${ul.lotNo}-K2`]);
+  });
+  // ---- D5d: -K lotunda kalite kararı (karar madde 3 a, madde 5; Risk D5d koşul 4-5; Test D5d Testler tablosu) -----------------------
+  // Çözücü Kalite Merkezi kararıyla aynı işlemde koşar (uretim-emirleri hatali-parca.ts, uçtan uca orada); burada çözücü ve engeller.
+  let kayitTipi = 0;
+  let kayitNedeni = 0;
+  let kayitSira = 0;
+  async function hataliKaydi(e: number, adet: number): Promise<{ id: number; zaman: string }> {
+    if (kayitTipi === 0) {
+      kayitTipi = (await o().sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('ULH-KAR', 'ORN tipi', 'TAL') RETURNING id"))!.id;
+      kayitNedeni = (await o().sahip.tek<{ id: number }>("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('ULH-KAR', 'ORN neden', 991) RETURNING id"))!.id;
+    }
+    const adim = async () => {
+      kayitSira += 1;
+      return (await o().sahip.tek<{ id: number }>(
+        "INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, operasyon_tipi_id, ad, kisi_id) VALUES ($1, $2, $3, $4, 'ORN-OP', $5) RETURNING id",
+        [e, kayitSira, kayitSira * 10, kayitTipi, kisiler.get('yonetici')]))!.id;
+    };
+    const [a1, a2, a3] = [await adim(), await adim(), await adim()];
+    return (await o().sahip.tek<{ id: number; zaman: string }>(
+      `INSERT INTO uretim_emirleri_hatali_kaydi (uretim_emri_id, is_emri_id, hedef_emir_id, kalite_is_emri_id, rework_is_emri_id, hurda_nedeni_id, adet, kisi_id)
+       VALUES ($1, $2, $1, $3, $4, $5, $6, $7) RETURNING id, to_json(zaman) #>> '{}' AS zaman`, [e, a1, a2, a3, kayitNedeni, adet, kisiler.get('yonetici')]))!;
+  }
+  const kararVer = (g: Omit<KarantinaKarariIstegi, 'kisiId' | 'ustEmirId'> & { ustEmirId?: number | null }) =>
+    o().vt.tx((db) => karantinaKarari(db, { ustEmirId: null, kisiId: kisiler.get('yonetici')!, ...g }));
+  const lotSatiri = (id: number) => o().vt.tek<{ karar: string | null; kayit: number | null; h: number; w: number }>(
+    'SELECT r.kalite_karari AS karar, r.hatali_kaydi_id AS kayit, k.h_sira AS h, k.w_sira AS w FROM stok_refakat_partisi r JOIN stok_refakat_partisi k ON k.id = r.kok_refakat_partisi_id WHERE r.id = $1', [id]);
+
+  test('D5d: karar -K\'yi kapatır; hurda -H, rework -W (kökün ayrı sayaçları, stoksuz); ikinci karar ve adet farkı 409; kapalı -K ve -H teslim/bölme 400, -W\'de kalite engeli yok', async () => {
+    const { h, a, e, ul } = await istasyondaLot('10');
+    const once = await malzemeToplami(h);
+    const k1Kayit = await hataliKaydi(e, 2);
+    const k1 = (await ayir({ uretimEmriId: e, istasyonId: a, refakatPartisiId: ul.id, adet: 2, hataliKaydiId: k1Kayit.id })).lot!;
+    assert.equal((await lotSatiri(k1.id))?.kayit, k1Kayit.id, '-K hatalı kaydına bağlı doğar');
+    await assert.rejects(kararVer({ hataliKaydiId: k1Kayit.id, uretimEmriId: e, adet: 3, zaman: k1Kayit.zaman, karar: 'hurda' }), /adedi \(2\) hatalı kaydının adediyle \(3\)/);
+    assert.equal((await lotSatiri(k1.id))?.karar, null, 'adet farkında karar yazılmaz');
+    const hurda = await kararVer({ hataliKaydiId: k1Kayit.id, uretimEmriId: e, adet: 2, zaman: k1Kayit.zaman, karar: 'hurda' });
+    assert.deepEqual([hurda.karantina?.lotNo, hurda.lot?.lotNo, hurda.uyari], [k1.lotNo, `${ul.lotNo}-H1`, null]);
+    await assert.rejects(kararVer({ hataliKaydiId: k1Kayit.id, uretimEmriId: e, adet: 2, zaman: k1Kayit.zaman, karar: 'rework' }), /kalite kararı verilmiş \(hurda\)/);
+    const k2Kayit = await hataliKaydi(e, 1);
+    const k2 = (await ayir({ uretimEmriId: e, istasyonId: a, refakatPartisiId: ul.id, adet: 1, hataliKaydiId: k2Kayit.id })).lot!;
+    const rework = await kararVer({ hataliKaydiId: k2Kayit.id, uretimEmriId: e, adet: 1, zaman: k2Kayit.zaman, karar: 'rework' });
+    assert.equal(rework.lot?.lotNo, `${ul.lotNo}-W1`, 'W sayacı H\'den ayrı');
+    assert.deepEqual([(await lotSatiri(k2.id))?.karar, (await lotSatiri(k2.id))?.h, (await lotSatiri(k2.id))?.w], ['rework', 1, 1]);
+    const soy = await o().vt.sorgu<{ ust: number; tur: string; miktar: string }>(
+      "SELECT ust_refakat_partisi_id AS ust, tur, miktar::text AS miktar FROM stok_uretim_lotu_soyu WHERE alt_refakat_partisi_id = ANY($1::int[]) ORDER BY id", [[hurda.lot!.id, rework.lot!.id]]);
+    assert.deepEqual(soy.map((x) => [x.ust, x.tur, Number(x.miktar)]), [[k1.id, 'hurda', 2], [k2.id, 'rework', 1]]);
+    assert.equal((await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_parti WHERE refakat_partisi_id = ANY($1::int[])', [[k1.id, k2.id, hurda.lot!.id, rework.lot!.id]]))!.n, 0, 'stoksuz');
+    assert.equal(await malzemeToplami(h), once, 'toplam değişmez');
+    assert.deepEqual(await defterFarki(h), []);
+    // Kabul alt lot doğurmaz.
+    const k3Kayit = await hataliKaydi(e, 1);
+    await (ayir({ uretimEmriId: e, istasyonId: a, refakatPartisiId: ul.id, adet: 1, hataliKaydiId: k3Kayit.id }));
+    assert.deepEqual((await kararVer({ hataliKaydiId: k3Kayit.id, uretimEmriId: e, adet: 1, zaman: k3Kayit.zaman, karar: 'kabul' })).lot, null);
+    // Engeller ve liste.
+    const t = await lotGonder('depo', { h, miktar: '1', kaynak: { istasyonId: a }, hedef: { konumId: hazirlikKonumu }, ul: k1.id });
+    assert.deepEqual([t.durum, t.govde.mesaj], [400, kararliKarantina('hurda')]);
+    assert.deepEqual([(await bol('depo', k1.id, { miktar: '1' })).govde.mesaj, (await bol('depo', hurda.lot!.id, { miktar: '1' })).govde.mesaj], [kararliKarantina('hurda'), HURDA_LOTU]);
+    assert.doesNotMatch((await bol('depo', rework.lot!.id, { miktar: '1' })).govde.mesaj ?? '', /kalite|Hurda/, '-W bölmede kalite engeli yok');
+    const liste = await lotlar();
+    assert.deepEqual(liste.filter((l) => l.kokLotNo === ul.lotNo).map((l) => [l.lotNo, l.kaliteLotu, l.kaliteKarariBekliyor]).sort(), [
+      [`${ul.lotNo}-H1`, 'hurda', false], [`${ul.lotNo}-K1`, 'kapandi', false], [`${ul.lotNo}-K2`, 'kapandi', false], [`${ul.lotNo}-K3`, 'kapandi', false], [`${ul.lotNo}-W1`, 'rework', false],
+    ]);
+    assert.equal(liste.find((l) => l.id === ul.id)?.kaliteLotu, null);
+  });
+
+  test('D5d: bağsız -K aynı işlem penceresinde tek adayla eşlenir; pencere dışı aday uyarı döner ve -K açık kalır; -K yoksa karar lotsuz (Risk koşul 5)', async () => {
+    const { a, e, ul } = await istasyondaLot('10');
+    const k1 = (await ayir({ uretimEmriId: e, istasyonId: a, refakatPartisiId: ul.id, adet: 1 })).lot!;
+    const kayit = await hataliKaydi(e, 1);
+    const esles = await kararVer({ hataliKaydiId: kayit.id, uretimEmriId: e, adet: 1, zaman: kayit.zaman, karar: 'red' });
+    assert.equal(esles.karantina?.id, k1.id);
+    assert.deepEqual([(await lotSatiri(k1.id))?.karar, (await lotSatiri(k1.id))?.kayit], ['red', kayit.id]);
+    const k2 = (await ayir({ uretimEmriId: e, istasyonId: a, refakatPartisiId: ul.id, adet: 1 })).lot!;
+    await o().vt.sorgu("UPDATE stok_refakat_partisi SET kayit_zamani = kayit_zamani - interval '5 minutes' WHERE id = $1", [k2.id]);
+    const kayit2 = await hataliKaydi(e, 1);
+    assert.deepEqual(await kararVer({ hataliKaydiId: kayit2.id, uretimEmriId: e, adet: 1, zaman: kayit2.zaman, karar: 'hurda' }), { karantina: null, lot: null, uyari: KARANTINA_BAGSIZ });
+    assert.equal((await lotSatiri(k2.id))?.karar, null);
+    const baska = await istasyondaLot('4');
+    const kayit3 = await hataliKaydi(baska.e, 1);
+    assert.deepEqual(await kararVer({ hataliKaydiId: kayit3.id, uretimEmriId: baska.e, adet: 1, zaman: kayit3.zaman, karar: 'hurda' }), { karantina: null, lot: null, uyari: null });
+  });
+
+  test('D5d eşzamanlı: aynı kökün iki -K\'sine aynı anda hurda kararı; kök kilidiyle sıralanır, H numaraları farklı (Risk koşul 4)', async () => {
+    const { a, e, ul } = await istasyondaLot('10');
+    const [x, y] = [await hataliKaydi(e, 1), await hataliKaydi(e, 1)];
+    for (const k of [x, y]) await ayir({ uretimEmriId: e, istasyonId: a, refakatPartisiId: ul.id, adet: 1, hataliKaydiId: k.id });
+    let bekleyenler: Promise<Awaited<ReturnType<typeof kararVer>>>[] = [];
+    await o().vt.tx(async (d) => {
+      await d.sorgu('SELECT 1 FROM stok_refakat_partisi WHERE id = $1 FOR UPDATE', [ul.id]);
+      bekleyenler = [x, y].map((k) => kararVer({ hataliKaydiId: k.id, uretimEmriId: e, adet: 1, zaman: k.zaman, karar: 'hurda' }));
+      for (let n = 0; n < 300 && Number((await o().vt.tek<{ n: string }>('SELECT count(*)::text AS n FROM pg_locks WHERE NOT granted'))?.n) < 2; n += 1) {
+        await new Promise((r) => setTimeout(r, 10));
+      }
+    });
+    const sonuc = await Promise.all(bekleyenler);
+    assert.deepEqual(sonuc.map((c) => c.lot?.lotNo).sort(), [`${ul.lotNo}-H1`, `${ul.lotNo}-H2`]);
+  });
+  test('D5d göç: -K kalite sütunları; karar dışı değer, zamansız karar ve aynı hatalı kaydına ikinci -K reddedilir; eski satırlar boş', async () => {
+    const { a, e, ul } = await istasyondaLot('4');
+    const kayit = await hataliKaydi(e, 1);
+    const k1 = (await ayir({ uretimEmriId: e, istasyonId: a, refakatPartisiId: ul.id, adet: 1, hataliKaydiId: kayit.id })).lot!;
+    const k2 = (await ayir({ uretimEmriId: e, istasyonId: a, refakatPartisiId: ul.id, adet: 1 })).lot!;
+    assert.deepEqual(await o().sahip.tek('SELECT hatali_kaydi_id AS k, kalite_karari AS c, kalite_karari_zamani AS z FROM stok_refakat_partisi WHERE id = $1', [ul.id]), { k: null, c: null, z: null });
+    await assert.rejects(o().sahip.sorgu('UPDATE stok_refakat_partisi SET hatali_kaydi_id = $2 WHERE id = $1', [k2.id, kayit.id]), /stok_refakat_partisi_hatali_kaydi_tek/);
+    await assert.rejects(o().sahip.sorgu("UPDATE stok_refakat_partisi SET kalite_karari = 'uydurma', kalite_karari_zamani = now() WHERE id = $1", [k1.id]), /stok_refakat_partisi_kalite_karari_degeri/);
+    await assert.rejects(o().sahip.sorgu("UPDATE stok_refakat_partisi SET kalite_karari = 'hurda' WHERE id = $1", [k1.id]), /stok_refakat_partisi_kalite_karari_tutarli/);
+    for (const k of ['hurda', 'red', 'rework', 'kabul', 'sartli_kabul']) await o().sahip.sorgu('UPDATE stok_refakat_partisi SET kalite_karari = $2, kalite_karari_zamani = now() WHERE id = $1', [k1.id, k]);
   });
 });

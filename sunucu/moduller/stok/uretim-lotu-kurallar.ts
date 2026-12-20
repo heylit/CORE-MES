@@ -31,6 +31,31 @@ export const karantinaLotuMu = (lotNo: string | null): boolean => lotNo !== null
 export const KARANTINA_SECENEGI = 'Kalite kararı bekliyor.';
 export const KARANTINA_BEKLER = 'Lot kalite kararı bekliyor (hatalı parça); kalite kararından önce teslim edilmez, bölünmez.';
 
+// ---- D5d: kalite eki lotlarının durumu (KURGU 4620 madde 5, T5) --------------------------------------------------------------------
+// -K kararla kapanır (alt lot -H/-W ya da kabul/red); -H hurda kaydıdır, hareket etmez; -W rework parçasının lotudur, öteki lotlar gibi
+// yürür. Durum lot numarasının ekinden ve -K'nin karar sütunundan okunur.
+export const hurdaLotuMu = (lotNo: string | null): boolean => lotNo !== null && /-H[0-9]+$/.test(lotNo);
+export const reworkLotuMu = (lotNo: string | null): boolean => lotNo !== null && /-W[0-9]+$/.test(lotNo);
+export const KALITE_KARARI_ADI: Readonly<Record<string, string>> = { hurda: 'hurda', red: 'red', rework: 'rework', kabul: 'kabul', sartli_kabul: 'şartlı kabul' };
+export const HURDA_LOTU = 'Hurda lotu; teslim edilmez, bölünmez, işe alınmaz.';
+export const kararliKarantina = (karar: string): string => `Lot kalite kararıyla kapandı (${KALITE_KARARI_ADI[karar] ?? karar}); teslim edilmez, bölünmez.`;
+export type KaliteLotu = 'kalitede' | 'kapandi' | 'hurda' | 'rework';
+export function kaliteLotu(lotNo: string | null, kaliteKarari: string | null | undefined): KaliteLotu | null {
+  if (karantinaLotuMu(lotNo)) return kaliteKarari == null ? 'kalitede' : 'kapandi';
+  if (hurdaLotuMu(lotNo)) return 'hurda';
+  return reworkLotuMu(lotNo) ? 'rework' : null;
+}
+// Lotun kalite ekinden doğan engel (teslim, bölme, iş emri); yoksa null. Kısa metin Okut seçeneklerinde.
+export function kaliteLotuEngeli(lotNo: string | null, kaliteKarari: string | null | undefined): { ileti: string; kisa: string } | null {
+  switch (kaliteLotu(lotNo, kaliteKarari)) {
+    case 'kalitede': return { ileti: KARANTINA_BEKLER, kisa: KARANTINA_SECENEGI };
+    case 'kapandi': return { ileti: kararliKarantina(kaliteKarari!), kisa: 'Kalite kararıyla kapandı.' };
+    case 'hurda': return { ileti: HURDA_LOTU, kisa: 'Hurda lotu.' };
+    case 'rework':
+    case null: return null;
+  }
+}
+
 export type SonrakiEk = { tamam: true; ek: string; sayaclar: KokSayaclari } | { tamam: false; neden: string };
 
 // Kökün sayaçlarından sıradaki ek. Kalite ekleri kök başına ayrı sayılır: ilk ayrım -K1, ikinci -K2; -K1'in kalite kararıyla doğan
@@ -80,12 +105,13 @@ export const LOT_KARISIK_LISTE = 'Üretim lotu istekleri ile eski akıştaki ist
 // ---- D4: lot bazlı teslim et / teslim al (KURGU 4620 madde 9-10, T1, T4) ------------------------------------------------------------
 // Kartla teslimde lotun stoğu lotun kendi partisindedir; yoldaki lot ikinci kez gönderilmez (önce alınır ya da geri çekilir, 409).
 export function uretimLotuTeslimEngeli(
-  l: { durum: 'acik' | 'iptal'; malzemeId: number; uretimEmriId: number; lotPartisi: number | null; yoldaki: { no: string } | null; uretimLotNo?: string | null },
+  l: { durum: 'acik' | 'iptal'; malzemeId: number; uretimEmriId: number; lotPartisi: number | null; yoldaki: { no: string } | null; uretimLotNo?: string | null; kaliteKarari?: string | null },
   g: { malzemeId: number; partiId: number | null | undefined; uretimEmriId: number | null | undefined },
 ): { ileti: string; cakisma: boolean } | null {
   const red = (ileti: string) => ({ ileti, cakisma: false });
   if (l.durum === 'iptal') return red('Refakat kartı iptal edilmiş; geçerli kartı okutun.');
-  if (karantinaLotuMu(l.uretimLotNo ?? null)) return red(KARANTINA_BEKLER);
+  const kalite = kaliteLotuEngeli(l.uretimLotNo ?? null, l.kaliteKarari);
+  if (kalite !== null) return red(kalite.ileti);
   if (g.malzemeId !== l.malzemeId) return red('Malzeme refakat kartındakiyle aynı değil.');
   if (g.uretimEmriId !== undefined && g.uretimEmriId !== null && g.uretimEmriId !== l.uretimEmriId) return red('Emir refakat kartındakiyle aynı değil.');
   if (l.lotPartisi === null) return red('Lotun stoğu yok; lot kaynak lotunu bekliyor.');
@@ -132,15 +158,15 @@ export interface LotSecenegi { acik: boolean; metin: string }
 export type LotAnaEylemi = 'teslim-al' | 'isi-ac' | 'ise-git' | 'teslim-et';
 export function uretimLotuSecenekleri(k: {
   kartAcik: boolean; gelen: { hedef: string | null; miktar: string } | null; yoldaki: { hedef: string | null } | null;
-  yerVar: boolean; stoklu: boolean; istasyonda: boolean; baslamis: boolean; siradaki: string | null; anaEylem: LotAnaEylemi; karantina?: boolean;
+  yerVar: boolean; stoklu: boolean; istasyonda: boolean; baslamis: boolean; siradaki: string | null; anaEylem: LotAnaEylemi; kaliteEngeli?: string | null;
 }): { isEmri: LotSecenegi; teslimEt: LotSecenegi; teslimAl: LotSecenegi; onerilen: 'is-emri' | 'teslim-et' | 'teslim-al' } {
   const kapali = (metin: string): LotSecenegi => ({ acik: false, metin });
   const yolda = k.yoldaki === null ? null : `Lot ${k.yoldaki.hedef ?? 'başka bir yer'} için yolda.`;
   const teslimAl = k.gelen !== null ? { acik: true, metin: `${k.gelen.hedef ?? 'Buraya'} için yolda · ${k.gelen.miktar}` } : kapali(yolda ?? 'Bu yere yolda değil.');
-  const teslimEt = !k.kartAcik ? kapali('Kart kapalı.') : k.karantina === true ? kapali(KARANTINA_SECENEGI) : k.yoldaki !== null ? kapali('Lot yolda; önce teslim alınsın.')
+  const teslimEt = !k.kartAcik ? kapali('Kart kapalı.') : k.kaliteEngeli != null ? kapali(k.kaliteEngeli) : k.yoldaki !== null ? kapali('Lot yolda; önce teslim alınsın.')
     : !k.stoklu ? kapali('Lotun stoğu yok.') : !k.yerVar ? kapali('Lot senin yerinde değil.')
     : { acik: true, metin: k.siradaki === null ? 'Nereye: istasyon ya da yer okut.' : `Sıradaki: ${k.siradaki}` };
-  const isEmri = !k.kartAcik ? kapali('Kart kapalı.') : k.karantina === true ? kapali(KARANTINA_SECENEGI) : k.yoldaki !== null ? kapali('Lot yolda; önce teslim alınsın.')
+  const isEmri = !k.kartAcik ? kapali('Kart kapalı.') : k.kaliteEngeli != null ? kapali(k.kaliteEngeli) : k.yoldaki !== null ? kapali('Lot yolda; önce teslim alınsın.')
     : k.istasyonda ? { acik: true, metin: k.baslamis ? 'İşe geç' : 'İşi aç' }
     : kapali(k.stoklu ? 'Lot bir istasyonunda değil; önce istasyona teslim edilir.' : 'Lotun stoğu yok.');
   const onerilen = k.anaEylem === 'teslim-al' ? 'teslim-al' : k.anaEylem === 'teslim-et' ? 'teslim-et' : 'is-emri';

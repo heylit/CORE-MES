@@ -271,6 +271,8 @@ export const uretimSayimiYansitUyarili = (db: Db, g: servis.UretimSayimiYansimas
 export const smartesAcilisDevri = (db: Db, g: Parameters<typeof servis.smartesAcilisDevri>[1]): Promise<boolean> => akistan(db, 'terminal', () => servis.smartesAcilisDevri(db, g));
 export const lotluSayimMi = (db: Db, g: Parameters<typeof servis.lotluSayimMi>[1]): Promise<boolean> => servis.lotluSayimMi(db, g);
 export const karantinaAyir = (db: Db, g: servis.KarantinaIstegi): ReturnType<typeof servis.karantinaAyir> => akistan(db, 'terminal', () => servis.karantinaAyir(db, g));
+// 4620 D5d: Kalite Merkezi kararı -K lotunu kapatır, hurdada -H, reworkte -W doğurur; çağıranın işleminde, kalite sayımından önce.
+export const karantinaKarari = (db: Db, g: servis.KarantinaKarariIstegi): ReturnType<typeof servis.karantinaKarari> => akistan(db, 'kalite', () => servis.karantinaKarari(db, g));
 // İlk parça kararı (131 b): emrin karar bekleyen parçası serbest ya da red olur.
 export const kaliteKarariYansit = (db: Db, g: servis.KaliteKarariYansimasi): Promise<void> => akistan(db, 'kalite', () => servis.kaliteKarariYansit(db, g));
 // Hurda sayımının girdisi: hurdaya ayrılan parçanın HM'si istasyondaki emrin stoğundan fire çıkışıyla düşer; eksi fark geri alır. Yetki denetlemez.

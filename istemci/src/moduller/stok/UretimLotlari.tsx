@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { UretimLotlariCevabi, UretimLotuSatiri } from '#paylasilan/sozlesme/stok.ts';
-import { DurumKutusu, Dugme, Kart, Rozet, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, Dugme, Kart, Rozet, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { SayfaBasi, useIslem } from './ortak.tsx';
@@ -20,8 +20,13 @@ const SUTUNLAR: readonly Sutun<UretimLotuSatiri>[] = [
   { anahtar: 'kaynak', baslik: 'Malzeme lotu', mono: true, hucre: (l) => l.kaynakLotNo ?? YOK },
   { anahtar: 'adet', baslik: 'Adet', hizala: 'sag', mono: true, kartta: true, hucre: (l) => (l.adet === null ? YOK : l.adet) },
   { anahtar: 'durum', baslik: 'Durum', kartta: true, kartRozet: true, hucre: (l) => (l.durum === 'iptal' ? <Rozet ton="pasif">İptal</Rozet>
-    : l.kaliteKarariBekliyor ? <Rozet ton="uyari">Kalitede</Rozet> : <Rozet ton="tamam">Açık</Rozet>) },
+    : l.kaliteLotu !== null ? <Rozet ton={KALITE_ROZETI[l.kaliteLotu].ton}>{KALITE_ROZETI[l.kaliteLotu].metin}</Rozet> : <Rozet ton="tamam">Açık</Rozet>) },
 ];
+// 4620 D5d: kalite eki lotları. -K kararsızken Kalitede, kararla Kapandı; -H Hurda; -W Rework (öteki lotlar gibi bölünür).
+const KALITE_ROZETI: Record<NonNullable<UretimLotuSatiri['kaliteLotu']>, { ton: RozetTonu; metin: string }> = {
+  kalitede: { ton: 'uyari', metin: 'Kalitede' }, kapandi: { ton: 'pasif', metin: 'Kapandı' }, hurda: { ton: 'hata', metin: 'Hurda' }, rework: { ton: 'bilgi', metin: 'Rework' },
+};
+const bolunurMu = (l: UretimLotuSatiri): boolean => l.durum === 'acik' && (l.kaliteLotu === null || l.kaliteLotu === 'rework');
 
 export function UretimLotlari() {
   const q = useQuery({ queryKey: anahtarlar.liste('uretim-lotlari', {}), queryFn: () => api.get<UretimLotlariCevabi>('/stok/uretim-lotlari') });
@@ -30,7 +35,7 @@ export function UretimLotlari() {
   const [bolunen, setBolunen] = useState<number | null>(null);
   const sutunlar: readonly Sutun<UretimLotuSatiri>[] = depocu ? [...SUTUNLAR, {
     anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag', csv: false,
-    hucre: (l) => (l.durum === 'acik' && !l.kaliteKarariBekliyor ? <Dugme simge="layers" aria-label={`${l.lotNo} lotunu böl`} onClick={() => setBolunen(l.id)}>Böl</Dugme> : null),
+    hucre: (l) => (bolunurMu(l) ? <Dugme simge="layers" aria-label={`${l.lotNo} lotunu böl`} onClick={() => setBolunen(l.id)}>Böl</Dugme> : null),
   }] : SUTUNLAR;
   return (
     <section className="tc-stok tc-ulot">

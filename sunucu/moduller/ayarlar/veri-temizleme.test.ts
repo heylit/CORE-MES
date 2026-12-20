@@ -736,6 +736,37 @@ describe('veri temizleme (gerçek PostgreSQL)', () => {
     await assert.rejects(o().vt.sorgu('ALTER TABLE uretim_emirleri_oncelik_degisimi DISABLE TRIGGER uretim_emirleri_oncelik_degisimi_degismez'));
   });
 
+  test('4620 D5d (Risk koşul 1): hatalı kaydına bağlı -K lotu olan deneme emri temizlenir; -K kaydından önce silinir, gerçek emrin -K\'si kalır', async () => {
+    const tip = (await o().sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('ORN-KAR', 'ORN tipi', 'TAL') RETURNING id"))!.id;
+    const neden = (await o().sahip.tek<{ id: number }>("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('ORN-KAR', 'ORN neden', 990) RETURNING id"))!.id;
+    const kLotlu = async (no: string): Promise<{ emir: number; k: number; kayit: number }> => {
+      const e = await emir();
+      const adim = async (sira: number) => (await o().sahip.tek<{ id: number }>(
+        "INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, operasyon_tipi_id, ad, kisi_id) VALUES ($1, $2, $3, $4, 'ORN-OP', $5) RETURNING id",
+        [e, sira, sira * 10, tip, yoneticiId]))!.id;
+      const [a1, a2, a3] = [await adim(1), await adim(2), await adim(3)];
+      const kayit = (await o().sahip.tek<{ id: number }>(
+        `INSERT INTO uretim_emirleri_hatali_kaydi (uretim_emri_id, is_emri_id, hedef_emir_id, kalite_is_emri_id, rework_is_emri_id, hurda_nedeni_id, adet, kisi_id)
+         VALUES ($1, $2, $1, $3, $4, $5, 1, $6) RETURNING id`, [e, a1, a2, a3, neden, yoneticiId]))!.id;
+      const ul = (await o().sahip.tek<{ id: number }>(
+        'INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, acan_kisi_id, lot_no, adet) VALUES ($1, 1, $2, $3, $4, 5) RETURNING id', [e, await malzeme(), yoneticiId, no]))!.id;
+      const k = (await o().sahip.tek<{ id: number }>(
+        `INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, acan_kisi_id, lot_no, adet, kok_refakat_partisi_id, ek, hatali_kaydi_id)
+         SELECT uretim_emri_id, 2, malzeme_id, acan_kisi_id, lot_no || '-K1', 1, id, 'K1', $2 FROM stok_refakat_partisi WHERE id = $1 RETURNING id`, [ul, kayit]))!.id;
+      return { emir: e, k, kayit };
+    };
+    const deneme = await kLotlu('UL-2699001');
+    const gercek = await kLotlu('UL-2699002');
+    const secim: TemizlikKoku[] = [{ tur: 'uretim_emri', kimlik: deneme.emir }];
+    await isaretle(secim);
+    const sonuc = await etki(secim);
+    assert.deepEqual(sonuc.kokler.map((k) => k.kilitler), [[]], JSON.stringify(sonuc.kokler));
+    const c = await temizleIstegi(yonetici, { secim, ozet: sonuc.ozet, yedekAdi: await yedekKoy(), onay: 'TEMIZLE', parola: PAROLA });
+    assert.equal(c.statusCode, 200, c.body);
+    assert.deepEqual([await varMi('stok_refakat_partisi', 'id', deneme.k), await varMi('uretim_emirleri_hatali_kaydi', 'id', deneme.kayit)], [false, false]);
+    assert.deepEqual([await varMi('stok_refakat_partisi', 'id', gercek.k), await varMi('uretim_emirleri_hatali_kaydi', 'id', gercek.kayit)], [true, true]);
+  });
+
   test('4531: SmartES emir kilidi temizliği kilitlemez; deneme işaretli SmartES emri adımlarıyla silinir, ayna satırı kalır, kilit sonra yerinde', async () => {
     const tip = (await o().sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('ORN-SMT', 'ORN tipi', 'TAL') RETURNING id"))!.id;
     // SmartES emri yalnız senkron işaretiyle açılır (tetik); işaret işlemin sonunda kendiliğinden kalkar.

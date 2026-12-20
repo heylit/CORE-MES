@@ -6,10 +6,14 @@ import { zamanMetni } from '#cekirdek/zaman.ts';
 export interface UretimLotuHam {
   id: number; lotNo: string; kokLotNo: string | null; uretimEmriId: number; malzemeId: number; kaynakLotNo: string | null;
   mamulRevizyonu: string | null; adet: number | null; durum: 'acik' | 'iptal'; kayitZamani: string;
+  // 4620 D5d: -K lotunun kalite kararı (kararsızken null).
+  kaliteKarari: KaliteKarariLotu | null;
 }
+export type KaliteKarariLotu = 'hurda' | 'red' | 'rework' | 'kabul' | 'sartli_kabul';
 export const uretimLotlariListe = (db: Db, sinir: number): Promise<UretimLotuHam[]> =>
   db.sorgu(`SELECT r.id, r.lot_no AS "lotNo", k.lot_no AS "kokLotNo", r.uretim_emri_id AS "uretimEmriId", r.malzeme_id AS "malzemeId",
-      p.lot_no AS "kaynakLotNo", r.mamul_revizyonu AS "mamulRevizyonu", r.adet, r.durum, ${zamanMetni('r.kayit_zamani')} AS "kayitZamani"
+      p.lot_no AS "kaynakLotNo", r.mamul_revizyonu AS "mamulRevizyonu", r.adet, r.durum, ${zamanMetni('r.kayit_zamani')} AS "kayitZamani",
+      r.kalite_karari AS "kaliteKarari"
     FROM stok_refakat_partisi r
     LEFT JOIN stok_refakat_partisi k ON k.id = r.kok_refakat_partisi_id
     LEFT JOIN stok_parti p ON p.id = r.parti_id
@@ -112,6 +116,27 @@ export const cocukLotAc = async (db: Db, c: { ustId: number; kokId: number; ek: 
 export const soyYaz = (db: Db, s: { ustId: number; altId: number; tur: 'bolme' | 'birlesme' | 'karantina' | 'hurda' | 'rework'; miktar: string; kisiId: number }): Promise<unknown> =>
   db.sorgu('INSERT INTO stok_uretim_lotu_soyu (ust_refakat_partisi_id, alt_refakat_partisi_id, tur, miktar, kisi_id) VALUES ($1, $2, $3, $4, $5)',
     [s.ustId, s.altId, s.tur, s.miktar, s.kisiId]);
+// ---- D5d: -K lotunun hatalı kaydı ve kalite kararı ------------------------------------------------------------------------------
+export const karantinaBagla = (db: Db, lotId: number, hataliKaydiId: number): Promise<unknown> =>
+  db.sorgu('UPDATE stok_refakat_partisi SET hatali_kaydi_id = $2 WHERE id = $1', [lotId, hataliKaydiId]);
+export const karantinaLotuBul = async (db: Db, hataliKaydiId: number): Promise<number | null> =>
+  (await db.tek<{ id: number }>('SELECT id FROM stok_refakat_partisi WHERE hatali_kaydi_id = $1', [hataliKaydiId]))?.id ?? null;
+// Bağsız (D5c'de doğmuş) kararsız -K'ler: karantina soyunun üst lotu verilen emirlerden birinin. Hatalı kaydının zamanı verilirse yalnız
+// onunla aynı işlemde doğabilecek olan: -K işlem başı saatini (now), hatalı kaydı işlem içi saati (clock_timestamp) taşır.
+export const bagsizKarantinaLotlari = async (db: Db, emirler: readonly number[], adet: number, zaman: string | null): Promise<number[]> =>
+  (await db.sorgu<{ id: number }>(
+    `SELECT DISTINCT r.id FROM stok_refakat_partisi r
+       JOIN stok_uretim_lotu_soyu s ON s.alt_refakat_partisi_id = r.id AND s.tur = 'karantina'
+       JOIN stok_refakat_partisi u ON u.id = s.ust_refakat_partisi_id
+      WHERE r.hatali_kaydi_id IS NULL AND r.kalite_karari IS NULL AND r.durum = 'acik' AND u.uretim_emri_id = ANY($1::int[])
+        AND r.adet = $2
+        AND ($3::timestamptz IS NULL OR r.kayit_zamani BETWEEN $3::timestamptz - interval '30 seconds' AND $3::timestamptz)
+      ORDER BY r.id`, [emirler, adet, zaman])).map((x) => x.id);
+// Karar bir kez yazılır: kararlı satırda yazmaz (çağıran 409 döner).
+export const kaliteKarariYaz = async (db: Db, lotId: number, karar: KaliteKarariLotu): Promise<boolean> =>
+  (await db.tek<{ id: number }>(
+    'UPDATE stok_refakat_partisi SET kalite_karari = $2, kalite_karari_zamani = now() WHERE id = $1 AND kalite_karari IS NULL RETURNING id', [lotId, karar])) !== null;
+
 // Lotun partileri (malzeme başına bir; T2) ve artı bakiyeli olanlar.
 export const lotunStokluPartileri = (db: Db, lotId: number): Promise<{ partiId: number; malzemeId: number }[]> =>
   db.sorgu(`SELECT p.id::int AS "partiId", p.malzeme_id AS "malzemeId" FROM stok_parti p

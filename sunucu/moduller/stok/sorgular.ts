@@ -116,4 +116,5 @@ export {
   acilisIptalEngelleri, type AcilisIptalSayilariHam, acilisIptalSayilari, acilisFarkHareketleri, acilisSayimiIptalEt, acilisYazilmisPaletleri,
 } from './sorgular/acilis/sorgular.ts';
 export { type UretimLotuHam, uretimLotlariListe, emirLotAkisinda, emirAkisiYaz, emrinEskiKartiVar, uretimLotuNoVarMi, adimdanDoganLot, uretimLotuAc, lotPartisiAc, uretimLotuPartileri, uretimLotuKunyesi, uretimLotuHmPartisi, uretimLotuNoyla, uretimLotuYoldakiTeslimi, partininUretimLotu, hazirliktaLotKaldiMi,
-  lotunKoku, type KokSayacHam, kokSayaclariKilitle, kokSayaclariYaz, cocukLotAc, soyYaz, lotunStokluPartileri, konumdakiEmirLotlari } from './sorgular/uretim-lotu/sorgular.ts';
+  lotunKoku, type KokSayacHam, kokSayaclariKilitle, kokSayaclariYaz, cocukLotAc, soyYaz, lotunStokluPartileri, konumdakiEmirLotlari,
+  type KaliteKarariLotu, karantinaBagla, karantinaLotuBul, bagsizKarantinaLotlari, kaliteKarariYaz } from './sorgular/uretim-lotu/sorgular.ts';
