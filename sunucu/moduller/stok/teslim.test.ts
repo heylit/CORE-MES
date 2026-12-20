@@ -19,7 +19,7 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { adimliEmirAyrintisi, bilesenIkamesiYap, emirBaslat, emirBitir, emirIptalEt, emirSayim, kararliSayimiSonuclandir, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
-import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet, bakiyeDegistir, cikisYap, hareket, istasyonKonumuBul, rezerveDegistir, uretimPartisi, emirTamamlamaOku, geriAl, hurdaSayimiYansit, istasyondanTeslimEdilen, kaliteKarariYansit, kisiKodu, konumAc, statuDegistir, suresiDolanTeslimleriIptal, uretimGirdiUyarisi, uretimSayimiYansit } from './servis.ts';
+import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet, bakiyeDegistir, cikisYap, hareket, istasyonKonumuBul, rezerveDegistir, uretimPartisi, emirTamamlamaOku, geriAl, hurdaSayimiYansit, istasyondanTeslimEdilen, kaliteKarariYansit, kisiKodu, konumAc, statuDegistir, suresiDolanTeslimleriIptal, uretimGirdiUyarisi, uretimSayimiYansit, URETIM_ETIKETI_LOTLU } from './servis.ts';
 import { etiketTeslimleri, teslimEtiketleri } from './disari.ts';
 import { emirlerinNetSarfi, emirMalzemeFisleri, emrinRefakatKartlari, istasyonKonumlari, istasyonLotKarari, malzemeStokDurumlari, numuneKarariYansit, numuneTeslimi } from './disari.ts';
 import * as sorgular from './sorgular.ts';
@@ -1861,6 +1861,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.equal(ilk.durum, 200, JSON.stringify(ilk.govde));
     assert.deepEqual([uretimEtiketiCevabi.parse(ilk.govde).etiket.miktar, ilk.govde.etiketlenen, ilk.govde.etiketsiz], ['150.000', '150', '249']);
     assert.match(ilk.govde.etiket.no, /^ET-\d{6}$/);
+    assert.equal(ilk.govde.uyari, undefined, '4620 D8: lotsuz emirde lot uyarısı yok');
     assert.equal(await teslimSayisi(), 0, 'teslim kaydı açılmaz');
     assert.equal(await bakiye(ym, (await istasyonKonumu(a.id))!, st.get(10)!), kalan, 'stok değişmez');
     const kayit = (await o().vt.tek<{ cikis_op_no: number; hedef_op_no: number; hedef_ad: string; fason: boolean; konum_id: number }>(
@@ -1937,6 +1938,19 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     const dusen = await satir(10);
     assert.deepEqual([dusen.miktar, dusen.etiketlenen], ['349.000', '399']);
     assert.equal(await sayi(), etiketSayisi, 'düzeltme etiket kaydını silmez');
+    // 4620 D8 (Risk D8 koşul 1): emir lot akışındaysa etiket yine basılır, lot kartı uyarısı döner; teslim, stok ve sayım yazılmaz.
+    await yansit(10, '60');
+    adimStatusuCozucusuKaydet(async (_db, g) => (g.malzemeNo === ym ? (g.uretimEmriId === e ? st.get(g.opNo) ?? null : null) : null));
+    await o().sahip.sorgu('INSERT INTO stok_uretim_lotu_emri (uretim_emri_id, kisi_id) VALUES ($1, $2)', [e, kisiler.get('yonetici')]);
+    const stokOnce = await bakiye(ym, (await istasyonKonumu(a.id))!, st.get(10)!);
+    const sayimOnce = (await o().vt.tek<{ n: string }>('SELECT count(*)::text AS n FROM stok_hareketi WHERE malzeme_id = $1', [ym]))!.n;
+    const lotlu = await bas(10, { miktar: '10' });
+    assert.equal(lotlu.durum, 200, JSON.stringify(lotlu.govde));
+    assert.equal(lotlu.govde.uyari, URETIM_ETIKETI_LOTLU);
+    assert.equal(await sayi(), etiketSayisi + 1, 'etiket kaydı açılır');
+    assert.equal(await teslimSayisi(), 0);
+    assert.equal(await bakiye(ym, (await istasyonKonumu(a.id))!, st.get(10)!), stokOnce, 'stok değişmez');
+    assert.equal((await o().vt.tek<{ n: string }>('SELECT count(*)::text AS n FROM stok_hareketi WHERE malzeme_id = $1', [ym]))!.n, sayimOnce, 'hareket yazılmaz');
 
     adimStatusuCozucusuKaydet(async () => null);
   });

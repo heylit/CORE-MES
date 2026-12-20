@@ -228,3 +228,25 @@ export const tuketimSoyuGeriAl = (db: Db, g: { sarfId: number; geriAlmaId: numbe
      SELECT ust_refakat_partisi_id, alt_refakat_partisi_id, 'tuketim', -miktar, $3, $2 FROM stok_uretim_lotu_soyu
       WHERE hareket_id = $1 AND tur = 'tuketim' AND miktar > 0
      RETURNING ust_refakat_partisi_id AS "ustId", alt_refakat_partisi_id AS "altId"`, [g.sarfId, g.geriAlmaId, g.kisiId]);
+
+// 4620 D8: istasyonda stoğu olan açık, birleşmemiş numaralı lotlar (Etiketler penceresi). Lot işlendikçe başka malzemeye döner;
+// miktar lotun bu istasyondaki en son açılan malzeme partisinin bakiyesidir (parçanın şimdiki hali).
+export interface IstasyonLotKarti { id: number; lotNo: string; miktar: string; zaman: string; kisiId: number }
+export const istasyonLotKartlari = (db: Db, konumId: number, emirler: readonly number[], sinir: number): Promise<IstasyonLotKarti[]> =>
+  emirler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `SELECT r.id::int AS id, r.lot_no AS "lotNo", x.miktar, ${zamanMetni('r.kayit_zamani')} AS zaman, r.acan_kisi_id AS "kisiId"
+       FROM stok_refakat_partisi r
+       JOIN LATERAL (SELECT sum(b.miktar)::text AS miktar FROM stok_parti p JOIN stok_bakiye b ON b.parti_id = p.id AND b.konum_id = $1
+                      WHERE p.refakat_partisi_id = r.id AND p.malzeme_id = (
+                        SELECT p2.malzeme_id FROM stok_parti p2 JOIN stok_bakiye b2 ON b2.parti_id = p2.id AND b2.konum_id = $1 AND b2.miktar > 0
+                         WHERE p2.refakat_partisi_id = r.id ORDER BY p2.id DESC LIMIT 1)) x ON x.miktar IS NOT NULL
+      WHERE r.uretim_emri_id = ANY($2::int[]) AND r.lot_no IS NOT NULL AND r.durum = 'acik' AND r.birlestigi_refakat_partisi_id IS NULL
+      ORDER BY r.id DESC LIMIT $3`, [konumId, emirler, sinir]);
+// 4620 D8: hatalı kaydı başına -K lotu ve kararla doğan alt lot (-W/-H); tek sorgu (Kalite Merkezi listesi).
+export const hataliKayitLotlari = (db: Db, kayitIdler: readonly number[]): Promise<{ kayitId: number; karantina: string; dogan: string | null }[]> =>
+  kayitIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `SELECT k.hatali_kaydi_id::int AS "kayitId", k.lot_no AS karantina,
+            (SELECT a.lot_no FROM stok_uretim_lotu_soyu s JOIN stok_refakat_partisi a ON a.id = s.alt_refakat_partisi_id
+              WHERE s.ust_refakat_partisi_id = k.id AND s.tur IN ('hurda', 'rework') ORDER BY s.id LIMIT 1) AS dogan
+       FROM stok_refakat_partisi k WHERE k.hatali_kaydi_id = ANY($1::int[]) AND k.lot_no IS NOT NULL`, [kayitIdler]);
+
