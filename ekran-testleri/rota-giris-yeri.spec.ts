@@ -21,7 +21,8 @@ test.describe('4338 rota giriş yeri varsayılanı', () => {
     const panel = sema.getByRole('complementary', { name: 'Düzenleme paneli' });
     const ilkSecenek = (ad: string) => panel.getByLabel(ad, { exact: true }).locator('option').first();
     // 4523: yer seçilmemiş adımda giriş/çıkış yeri katlı ayrıntıdadır; açıklama açınca görünür.
-    await panel.locator('summary', { hasText: 'Giriş ve çıkış yeri' }).click();
+    // 4631: giriş ve çıkış yeri Ayrıntı sekmesinin "Daha fazla" katındadır.
+    await panel.locator('summary', { hasText: 'Daha fazla' }).click();
     await expect(ilkSecenek('Giriş yeri')).toHaveText(/^Önceki istasyonun yeri/);
     await expect(ilkSecenek('Çıkış yeri')).toHaveText(/^İstasyonun yeri/);
     await expect(panel.getByText('Boşsa giriş önceki adımın istasyonu, çıkış bu adımın istasyonudur.', { exact: false })).toBeVisible();
