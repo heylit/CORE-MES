@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { kalipHatasi, numaraDonemi, numaraKur } from '#paylasilan/numara.ts';
 import { STOK_AYARLARI } from '#paylasilan/ayarlar/stok.ts';
-import { BIRLESMIS_LOT, birlesmeEngeli, birlesmeSoyMiktari, birlesmeUstu, type BirlesecekLot, REWORK_ADIMI_BELIRSIZ, REWORK_ANA_LOT_YOK, reworkAyriSurer, type ReworkKatilimi, BOS_SAYACLAR, HURDA_LOTU, KARANTINA_BEKLER, KARANTINA_SECENEGI, kaliteLotu, kaliteLotuEngeli, karantinaLotuMu, kararliKarantina, LOT_HARF_SIRASI_EN_COK, harfEki, lotDagilimi, lotNoEkli, lotBolmeSatiri, lotGonderimi, sonrakiEk, uretimLotuSecenekleri, uretimLotuTeslimEngeli , devirUyarisi, type DevredilecekLot, hedefDevirEngeli, LOT_EMRI_ACIK, lotDevirEngeli } from './uretim-lotu-kurallar.ts';
+import { BIRLESMIS_LOT, birlesmeEngeli, birlesmeSoyMiktari, birlesmeUstu, type BirlesecekLot, REWORK_ADIMI_BELIRSIZ, REWORK_ANA_LOT_YOK, reworkAyriSurer, type ReworkKatilimi, BOS_SAYACLAR, HURDA_LOTU, KARANTINA_BEKLER, KARANTINA_SECENEGI, kaliteLotu, kaliteLotuEngeli, karantinaLotuMu, kararliKarantina, LOT_HARF_SIRASI_EN_COK, harfEki, lotDagilimi, lotNoEkli, lotBolmeSatiri, lotGonderimi, sonrakiEk, uretimLotuSecenekleri, uretimLotuTeslimEngeli , devirUyarisi, type DevirAdimi, type DevredilecekLot, hedefDevirEngeli, LOT_EMRI_ACIK, lotDevirEngeli } from './uretim-lotu-kurallar.ts';
 
 test('4620 harf eki: I, O, K, H, W atlanir; 21 harften sonra AA, AB', () => {
   const tek = Array.from({ length: 21 }, (_, i) => harfEki(i + 1));
@@ -260,7 +260,7 @@ test('4620 D7d3 lota ait devir engeli (T6): ilk tutmayan koşul lot no ile döne
   });
   const adim = { opNo: 20, belirsiz: false };
   const op = [10, 20, 30];
-  const e = (l: DevredilecekLot, a = adim, o: readonly number[] = op) => lotDevirEngeli(l, a, o);
+  const e = (l: DevredilecekLot, a: DevirAdimi = adim, o: readonly number[] = op) => lotDevirEngeli(l, a, o);
   assert.equal(e(lot()), null);
   assert.equal(e(lot(), { opNo: null, belirsiz: false }), null, 'hic adim bitirmemis lot kalan adimlarin hepsinden baslar');
   const tablo: [DevredilecekLot, RegExp, boolean][] = [

@@ -409,6 +409,22 @@ describe('stok: sahipsiz lotu emre bağlama (gerçek PostgreSQL)', () => {
     assert.equal(r.find((y) => y.s === null)?.r, '5.000');
   });
 
+  test('statüdeki stok başka açık emre ayrılmışsa 409 (çift sayım; plan Risk rezerve): soy, stok, rezerve ve lot yazılmaz', async () => {
+    const x = await kurulum();
+    const s20 = x.statu.get(20)!;
+    const baska = await emirAc(x.mm, x.hm, x.a.makine, 3);
+    await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) VALUES ($1, $2, $3, 1)', [x.hm, s20, baska]);
+    const once = { satir: await satirSayilari(), b: await rezerve(x.b), baska: await rezerve(baska), kayit: (await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_rezerve_kaydi'))!.n };
+    const c = await bagla(x.ul.id, x.b);
+    assert.deepEqual([c.durum, c.govde.mesaj], [409, `${x.ul.lotNo}: lotun statüdeki stoğu başka emre ayrılmış; önce o ayrım kaldırılsın.`]);
+    assert.deepEqual({ satir: await satirSayilari(), b: await rezerve(x.b), baska: await rezerve(baska), kayit: (await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_rezerve_kaydi'))!.n }, once);
+    assert.equal(await partiBakiyesi(x.ulParti), '6.000');
+    assert.equal((await o().vt.tek<{ b: number | null }>('SELECT birlestigi_refakat_partisi_id AS b FROM stok_refakat_partisi WHERE id = $1', [x.ul.id]))!.b, null);
+    // Ayrım kalkınca aynı lot bağlanır.
+    await o().sahip.sorgu('DELETE FROM stok_rezerve WHERE uretim_emri_id = $1', [baska]);
+    assert.equal((await bagla(x.ul.id, x.b)).durum, 200);
+  });
+
   test('T13 eski kartla Okut bağlanan lota yönlenir', async () => {
     const x = await kurulum();
     const c = await bagla(x.ul.id, x.b);
