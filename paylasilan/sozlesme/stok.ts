@@ -2481,6 +2481,8 @@ export const uretimLotuSatiri = z.object({
   yoldaki: z.object({ teslimNo: z.string(), hedefKod: z.string().nullable() }).nullable(),
   // Lotun son tamamlanan rota adımı (soydaki üst lotların sayımları dahil); sayım yoksa null.
   sonAdim: z.object({ opNo: z.number().int(), ad: z.string() }).nullable(),
+  // Birleşmiş lotun üstleri farklı adımdaysa son adım belirsizdir (sonAdim null); sayımsız lottan ayrı yazılır.
+  sonAdimBelirsiz: z.boolean(),
 });
 export type UretimLotuSatiri = z.output<typeof uretimLotuSatiri>;
 
