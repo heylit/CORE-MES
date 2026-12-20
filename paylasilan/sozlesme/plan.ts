@@ -713,6 +713,11 @@ export const mrpIhtiyaciCevabi = z.object({
     emirler: z.array(z.string()),
     acilanlar: z.array(z.object({ id: KIMLIK, kod: z.string().nullable() })),
     acildi: z.boolean(),
+    // 4620 D7d1 (8 a): mamul ve yarı mamulde serbest stoğun revizyon kırılımı. serbest yürürlükteki ve revizyonu bilinmeyen stoktur;
+    // farklı revizyon sayılmaz. Stok görünmeyende ve öteki türlerde null; yürürlükte revizyonu olmayan kartta yururlukte null (ayrım yok).
+    revizyon: z.object({
+      yururlukte: z.string().nullable(), farkli: z.number(), farkliRevizyonlar: z.array(z.string()), bilinmiyor: z.number(),
+    }).strict().nullable(),
   })),
 });
 export type MrpIhtiyaciCevabi = z.output<typeof mrpIhtiyaciCevabi>;

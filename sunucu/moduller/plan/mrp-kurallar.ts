@@ -116,6 +116,24 @@ const yuvarla = (n: number): number => Math.round(n * 10_000) / 10_000;
 const zamanSirasi = (a: Talep, b: Talep): number =>
   (a.zaman ?? Infinity) - (b.zaman ?? Infinity) || a.emirNo.localeCompare(b.emirNo, 'tr');
 
+// 4620 D7d1 (8 a): mamul ve yarı mamulde serbest stok yürürlükteki parça revizyonuyla sayılır. Sayılan = aynı + revizyonu bilinmeyen
+// (eski parti bugünkü gibi); farklı revizyon sayılmaz, satırda ayrı görünür. Yürürlükte revizyonu olmayan kartta ayrım yoktur.
+const REVIZYONLU_TURLER: ReadonlySet<string> = new Set(['mamul', 'yarimamul']);
+export const revizyonluTurMu = (tur: string | null | undefined): boolean => tur != null && REVIZYONLU_TURLER.has(tur);
+export interface SerbestRevizyonOzeti { yururlukte: string | null; farkli: number; farkliRevizyonlar: string[]; bilinmiyor: number }
+export function revizyonluSerbest(
+  tur: string | null | undefined, serbest: string,
+  r: { yururlukte: string | null; ayni: string; farkli: string; farkliRevizyonlar: readonly string[]; bilinmiyor: string } | undefined,
+): { serbest: string; revizyon: SerbestRevizyonOzeti | null } {
+  if (!revizyonluTurMu(tur) || r === undefined) return { serbest, revizyon: null };
+  if (r.yururlukte === null) return { serbest, revizyon: { yururlukte: null, farkli: 0, farkliRevizyonlar: [], bilinmiyor: 0 } };
+  const binde = (m: string): number => Math.round(sayi(m) * 1000);
+  return {
+    serbest: ((binde(r.ayni) + binde(r.bilinmiyor)) / 1000).toString(),
+    revizyon: { yururlukte: r.yururlukte, farkli: sayi(r.farkli), farkliRevizyonlar: [...r.farkliRevizyonlar], bilinmiyor: sayi(r.bilinmiyor) },
+  };
+}
+
 function brutTalepler(g: MrpGirdisi): Talep[] {
   const l: Talep[] = [];
   for (const e of g.emirler) {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { acilacakUrunler, arzliAgacYapraklari, mrpSatirlari, sonBitisler, uretimArzlari, type AgacDugumuOzeti, type MrpGirdisi } from './mrp-kurallar.ts';
+import { acilacakUrunler, arzliAgacYapraklari, mrpSatirlari, revizyonluSerbest, sonBitisler, uretimArzlari, type AgacDugumuOzeti, type MrpGirdisi } from './mrp-kurallar.ts';
 
 // 1472 M1: malzeme ihtiyacı (brüt, net) kuralı. Veriler uydurmadır.
 
@@ -246,3 +246,24 @@ describe('plan: MRP, ara yarı mamulün açık emri ağaçta arz (4498 D1)', () 
     assert.deepEqual(arzliAgacYapraklari(agac, new Map([[H, 60]])).get(H), 60);
   });
 });
+
+// 4620 D7d1 (8 a): mamul ve yarı mamulde sayılan serbest = yürürlükteki + revizyonu bilinmeyen; farklı revizyon sayılmaz.
+describe('plan: MRP serbest stoğun revizyon ayrımı (4620 D7d1)', () => {
+  const r = (yururlukte: string | null, ayni: string, farkli: string, bilinmiyor: string) => ({ yururlukte, ayni, farkli, farkliRevizyonlar: farkli === '0' ? [] : ['B'], bilinmiyor });
+  test('mamul ve yarı mamulde aynı + bilinmeyen sayılır, farklı ayrı görünür', () => {
+    for (const tur of ['mamul', 'yarimamul']) {
+      assert.deepEqual(revizyonluSerbest(tur, '16.5', r('C', '10.25', '4', '2.25')), { serbest: '12.5', revizyon: { yururlukte: 'C', farkli: 4, farkliRevizyonlar: ['B'], bilinmiyor: 2.25 } }, tur);
+    }
+  });
+  test('hammadde, ticari mal ve türü bilinmeyen kart bugünkü gibi; kırılım yoksa bugünkü gibi', () => {
+    for (const tur of ['hammadde', 'ticari_mal', 'sarf', null, undefined]) assert.deepEqual(revizyonluSerbest(tur, '16', r('C', '10', '4', '2')), { serbest: '16', revizyon: null }, String(tur));
+    assert.deepEqual(revizyonluSerbest('mamul', '16', undefined), { serbest: '16', revizyon: null });
+  });
+  test('yürürlükte revizyonu olmayan kartta ayrım yok: serbest aynen, revizyon boş kırılım', () => {
+    assert.deepEqual(revizyonluSerbest('mamul', '16', r(null, '16', '0', '0')), { serbest: '16', revizyon: { yururlukte: null, farkli: 0, farkliRevizyonlar: [], bilinmiyor: 0 } });
+  });
+  test('ondalık toplam kayan nokta artığı bırakmaz', () => {
+    assert.equal(revizyonluSerbest('yarimamul', '0.3', r('C', '0.1', '0', '0.2')).serbest, '0.3');
+  });
+});
+

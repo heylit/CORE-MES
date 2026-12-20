@@ -7,9 +7,9 @@ import type { MrpIhtiyaciCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { esdegerGruplari, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { urunAgaci } from '../rota/disari.ts';
 import { malzemeGelisTarihleri } from '../satin-alma/disari.ts';
-import { emirlerinNetSarfi, emirlerinZincirdekiMiktari, malzemeStokDurumlari } from '../stok/disari.ts';
+import { emirlerinNetSarfi, emirlerinZincirdekiMiktari, malzemeStokDurumlari, serbestRevizyonlari } from '../stok/disari.ts';
 import { acikEmirCiktilari, acikEmirler, emirlerinMalzemeIhtiyaci, isEmriPlanBilgileri, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
-import { acilacakUrunler, arzliAgacYapraklari, mrpSatirlari, sonBitisler, uretimArzlari, type AgacDugumuOzeti, type MrpGirdisi } from './mrp-kurallar.ts';
+import { acilacakUrunler, arzliAgacYapraklari, mrpSatirlari, revizyonluSerbest, revizyonluTurMu, sonBitisler, uretimArzlari, type AgacDugumuOzeti, type MrpGirdisi, type SerbestRevizyonOzeti } from './mrp-kurallar.ts';
 import { yerlesimler } from './sorgular.ts';
 
 // Stok ve satın almanın kendi okuma uçlarındaki işlemler (stok/uclar.ts OKUMA, satin-alma/uclar.ts).
@@ -69,9 +69,20 @@ export async function mrpIhtiyaci(db: Db, kullanici: Kullanici, simdi = Date.now
     ihtiyaclar, sarflar: await emreVerilenler(db, emirler.map((e) => e.id)), baslangiclar, kartlar,
     uretimArzlari: await uretimArzlariOku(db, dogrudan, yerler),
   };
-  const stokOku = async (nolar: number[]) => (stokGorunur ? malzemeStokDurumlari(db, nolar) : new Map<number, { serbest: string; kritikSeviye: string | null }>());
+  // 4620 D7d1 (8 a, Risk 3): mamul ve yarı mamulün sayılan serbesti burada, tek yerde ayarlanır; açılım, netleme ve emniyet payı aynı sayıyı görür.
+  const revizyonlar = new Map<number, SerbestRevizyonOzeti>();
+  const stokOku = async (nolar: number[], turler: ReadonlyMap<number, { tur: string | null }> = new Map()) => {
+    if (!stokGorunur) return new Map<number, { serbest: string; kritikSeviye: string | null }>();
+    const durumlar = await malzemeStokDurumlari(db, nolar);
+    const kirilim = await serbestRevizyonlari(db, nolar.filter((no) => durumlar.has(no) && revizyonluTurMu(turler.get(no)?.tur)));
+    return new Map([...durumlar].map(([no, x]) => {
+      const r = revizyonluSerbest(turler.get(no)?.tur, x.serbest, kirilim.get(no));
+      if (r.revizyon !== null) revizyonlar.set(no, r.revizyon);
+      return [no, { ...x, serbest: r.serbest }] as const;
+    }));
+  };
   const gelisOku = async (nolar: number[]) => new Map([...(await malzemeGelisTarihleri(db, nolar))].map(([no, l]) => [no, l.map((x) => ({ tarih: x.tarih, miktar: x.miktar }))]));
-  const stoklar = new Map(await stokOku(dogrudan));
+  const stoklar = new Map(await stokOku(dogrudan, kartlar));
   const gelisler = satinAlmaGorunur ? await gelisOku(dogrudan) : null;
   const serbestler = () => new Map([...stoklar].map(([no, x]) => [no, x.serbest]));
   const ilk = { ...temel, serbest: serbestler(), kritik: new Map(), gelisler };
@@ -80,7 +91,7 @@ export async function mrpIhtiyaci(db: Db, kullanici: Kullanici, simdi = Date.now
   const alt = [...new Set([...agaclar.values()].flatMap((m) => [...m.keys()]))].filter((no) => !kartlar.has(no));
   const altKartlar = await malzemeOzetleri(db, alt);
   const tumKartlar = new Map([...kartlar, ...altKartlar]);
-  for (const [no, x] of await stokOku(alt)) stoklar.set(no, x);
+  for (const [no, x] of await stokOku(alt, altKartlar)) stoklar.set(no, x);
   if (gelisler !== null) for (const [no, x] of await gelisOku(alt)) gelisler.set(no, x);
   // 3463-1b: eşdeğer grubun stoğu birlikte sayılır (stok görünmeyende stok yok sayıldığı için grup da yok sayılır).
   const esdegerler = stokGorunur ? await esdegerGruplari(db, [...tumKartlar.keys()]) : new Map<number, number[]>();
@@ -97,6 +108,7 @@ export async function mrpIhtiyaci(db: Db, kullanici: Kullanici, simdi = Date.now
     urunsuzEmir: emirler.filter((e) => (ihtiyaclar.get(e.id) ?? []).length === 0).length,
     satirlar: satirlar.map(({ malzemeNo, acilanlar, ...x }) => ({
       ...x,
+      revizyon: revizyonlar.get(malzemeNo) ?? null,
       malzeme: { id: malzemeNo, kod: kart(malzemeNo)?.kod ?? null, ad: kart(malzemeNo)?.ad ?? null, tur: kart(malzemeNo)?.tur ?? null, birim: kart(malzemeNo)?.birim ?? null },
       acilanlar: acilanlar.map((no) => ({ id: no, kod: kart(no)?.kod ?? null })),
     })),
