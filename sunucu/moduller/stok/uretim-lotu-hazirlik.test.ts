@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
+import type { Db } from '#cekirdek/db.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
@@ -123,12 +124,15 @@ describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
     return { h, lt, a, e, i };
   }
 
-  // Eşzamanlı testler: bekleyen kilit yalnız bu test veritabanında sayılır (CI'da öteki dosyaların kilidi sayılmasın, Windows D6 h kırığı).
-  // Tur sınırı yalnız takılmayı keser; koşul gelmezse test düşer (sessizce sırasız koşmaz).
-  async function kilitBekleyenler(en: number): Promise<void> {
+  // Eşzamanlı testler: kilidi tutan bağlantıyı (doğrudan ya da onu bekleyen istek üzerinden) bekleyen oturumlar sayılır. Test şemaları aynı
+  // veritabanında olduğundan CI'da öteki dosyaların kilit beklemesi sayılmasın (Windows D6 h kırığı). Tur sınırı yalnız takılmayı keser;
+  // koşul gelmezse test düşer (sessizce sırasız koşmaz).
+  async function kilitBekleyenler(tutan: Db, en: number): Promise<void> {
+    const pid = (await tutan.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid;
     for (let tur = 0; tur < 6000; tur += 1) {
       const n = Number((await o().vt.tek<{ n: string }>(
-        "SELECT count(*)::text AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"))!.n);
+        `WITH RECURSIVE b(pid) AS (SELECT $1::int UNION SELECT a.pid FROM pg_stat_activity a JOIN b ON b.pid = ANY(pg_blocking_pids(a.pid)))
+         SELECT (count(*) - 1)::text AS n FROM b`, [pid]))!.n);
       if (n >= en) return;
       await new Promise((r) => { setTimeout(r, 10); });
     }
@@ -528,7 +532,7 @@ describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
     const ts = await o().vt.tx(async (d) => {
       await d.sorgu('SELECT 1 FROM stok_refakat_partisi WHERE id = $1 FOR UPDATE', [ul.id]);
       bekleyen = lotGonder('depo', yol);
-      await kilitBekleyenler(1);
+      await kilitBekleyenler(d, 1);
       const depocu: Kullanici = { id: kisiler.get('depo')!, ad: 'Deneme depo', islemler: ROL_ISLEMLERI.depo as Kullanici['islemler'] };
       return (await teslimGonder(d, depocu, { malzemeId: h, miktar: '4', statuId: null, kaynak: yol.kaynak, hedef: yol.hedef, refakatPartisiId: ul.id, kaynakKimligi: randomUUID() })).teslim;
     });
@@ -563,7 +567,7 @@ describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
       const operator: Kullanici = { id: kisiler.get('operator')!, ad: 'Deneme operator', islemler: ROL_ISLEMLERI.operator as Kullanici['islemler'] };
       await teslimAlServisi(d, operator, g1.govde.teslim.id, { surum: g1.govde.teslim.surum, alinan: '3' });
       bekleyen = teslimAl('operator', g2.govde.teslim, '3');
-      await kilitBekleyenler(1);
+      await kilitBekleyenler(d, 1);
     });
     const ikinci = await (bekleyen as Promise<Cevap<Teslim>>);
     assert.equal(ikinci.durum, 200, JSON.stringify(ikinci.govde));
@@ -744,7 +748,7 @@ describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
     await o().vt.tx(async (d) => {
       await d.sorgu('SELECT 1 FROM stok_refakat_partisi WHERE id = $1 FOR UPDATE', [ul.id]);
       bekleyenler = [bol('depo', ul.id, { miktar: '1' }), bol('depo', b1.govde.yeni.id, { miktar: '1' })];
-      await kilitBekleyenler(2);
+      await kilitBekleyenler(d, 2);
     });
     const sonuc = await Promise.all(bekleyenler);
     assert.deepEqual(sonuc.map((c) => c.durum), [200, 200], JSON.stringify(sonuc.map((c) => c.govde)));
@@ -895,7 +899,7 @@ describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
     await o().vt.tx(async (d) => {
       await d.sorgu('SELECT 1 FROM stok_refakat_partisi WHERE id = $1 FOR UPDATE', [ul.id]);
       bekleyenler = [ayir({ uretimEmriId: e, istasyonId: a, refakatPartisiId: ul.id }), ayir({ uretimEmriId: e, istasyonId: a, refakatPartisiId: b1.govde.yeni.id })];
-      await kilitBekleyenler(2);
+      await kilitBekleyenler(d, 2);
     });
     const sonuc = await Promise.all(bekleyenler);
     assert.deepEqual(sonuc.map((c) => c.lot?.lotNo).sort(), [`${ul.lotNo}-K1`, `${ul.lotNo}-K2`]);
@@ -989,7 +993,7 @@ describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
     await o().vt.tx(async (d) => {
       await d.sorgu('SELECT 1 FROM stok_refakat_partisi WHERE id = $1 FOR UPDATE', [ul.id]);
       bekleyenler = [x, y].map((k) => kararVer({ hataliKaydiId: k.id, uretimEmriId: e, adet: 1, zaman: k.zaman, karar: 'hurda' }));
-      await kilitBekleyenler(2);
+      await kilitBekleyenler(d, 2);
     });
     const sonuc = await Promise.all(bekleyenler);
     assert.deepEqual(sonuc.map((c) => c.lot?.lotNo).sort(), [`${ul.lotNo}-H1`, `${ul.lotNo}-H2`]);
@@ -1153,7 +1157,7 @@ describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
     await o().vt.tx(async (d) => {
       await d.sorgu('SELECT 1 FROM stok_refakat_partisi WHERE id = $1 FOR UPDATE', [ul.id]);
       bekleyenler = [birlestir('depo', [a.id, b.id]), birlestir('depo', [b.id, c.id])];
-      await kilitBekleyenler(2);
+      await kilitBekleyenler(d, 2);
       // GET önizleme kilitli satırda beklemez (salt okunur, kilit almaz).
       assert.equal((await birlesmeOku([a.id, b.id])).engel, null);
     });
@@ -1167,7 +1171,7 @@ describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
     await o().vt.tx(async (d) => {
       await d.sorgu('SELECT 1 FROM stok_refakat_partisi WHERE id = $1 FOR UPDATE', [ul.id]);
       iki = [birlestir('depo', [ul.id, kalan.id]), bol('depo', kalan.id, { miktar: '2' })];
-      await kilitBekleyenler(2);
+      await kilitBekleyenler(d, 2);
     });
     const [bi, bo] = await Promise.all(iki!);
     assert.equal([bi.durum, bo.durum].filter((x) => x === 200).length, 1, JSON.stringify([bi.govde, bo.govde]));
@@ -1183,7 +1187,7 @@ describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
     await o().vt.tx(async (d) => {
       await d.sorgu('SELECT 1 FROM stok_bakiye WHERE parti_id = $1 AND konum_id = $2 FOR UPDATE', [lp, konumId]);
       bekleyen = birlestir('depo', [ul.id, b.id]);
-      await kilitBekleyenler(1);
+      await kilitBekleyenler(d, 1);
       await hareketYaz(d, hareket({
         tur: 'cikis', malzemeId: h, miktar: '1', kisiId: kisiler.get('depo')!, partiId: lp, partiSecimi: 'kisi', kaynakKonumId: konumId, onayliEksi: false,
         kaynakKaliteDurumu: 'serbest', cikisNedeni: 'fire', uretimEmriId: null, aciklama: 'ORN deneme düşüm',
