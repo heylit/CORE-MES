@@ -271,6 +271,9 @@ export const uretimSayimiYansitUyarili = (db: Db, g: servis.UretimSayimiYansimas
 // 4531 D3c2: SmartES emrinin açılış devri (uretim-emirleri çözücüsü; kablolama bağlar).
 export const smartesAcilisDevri = (db: Db, g: Parameters<typeof servis.smartesAcilisDevri>[1]): Promise<boolean> => akistan(db, 'terminal', () => servis.smartesAcilisDevri(db, g));
 export const lotluSayimMi = (db: Db, g: Parameters<typeof servis.lotluSayimMi>[1]): Promise<boolean> => servis.lotluSayimMi(db, g);
+// 4620 D7a: kartsız sayımın lotu (tek aday kendiliğinden; operatörde birden çok aday 400); uretim-emirleri çözücüsü, kablolama bağlar.
+export const sayimLotu = (db: Db, g: servis.SayimLotuIstegi): ReturnType<typeof servis.sayimLotu> => servis.sayimLotu(db, g);
+export const sayimEmri = (db: Db, uretimEmriId: number): Promise<servis.SayimEmri> => servis.sayimEmri(db, uretimEmriId);
 export const karantinaAyir = (db: Db, g: servis.KarantinaIstegi): ReturnType<typeof servis.karantinaAyir> => akistan(db, 'terminal', () => servis.karantinaAyir(db, g));
 // 4620 D5d: Kalite Merkezi kararı -K lotunu kapatır, hurdada -H, reworkte -W doğurur; çağıranın işleminde, kalite sayımından önce.
 export const karantinaKarari = (db: Db, g: servis.KarantinaKarariIstegi): ReturnType<typeof servis.karantinaKarari> => akistan(db, 'kalite', () => servis.karantinaKarari(db, g));

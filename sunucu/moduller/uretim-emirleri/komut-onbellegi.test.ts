@@ -12,6 +12,9 @@ import { KAPSAM_DISI } from './kurallar.ts';
 import { emirAc } from './servis.ts';
 
 // Arkon kayıt ekleme bir istekte satır başına bir komut koşar; kişi kapsamı ve ad tabloları satır başına yeniden okunuyordu (yük testi 2026-10-18).
+// Komut önbelleğinde istek başına bir kez okunanlar (ayrıntı ilk testte).
+const ONBELLEKTE = 11;
+
 describe('uretim-emirleri komut önbelleği (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;
   let yoneticiId = 0;
@@ -116,8 +119,8 @@ describe('uretim-emirleri komut önbelleği (gerçek PostgreSQL)', () => {
       assert.equal(disarida[0], icerde[0], 'ilk komut aynı okumaları yapar');
       assert.equal(disarida[0], disarida[1], 'kapsam dışında artı sayımlar aynı sayıda sorgu atar');
       // İstasyon, kişinin rol ve iş merkezi kısıtı, istasyon ve kişi ad listeleri, sayımı SmartES'in yapıp yapmadığı, istasyonun ve makinelerin
-      // üretim kaynağı (4248 K2-3): sekiz okuma bir kez.
-      assert.equal(icerde[1], disarida[1]! - 8);
+      // üretim kaynağı (4248 K2-3) ve emrin üretim lotu akışında olup olmadığı (4620 D7a: emir özeti ve akış): on bir okuma bir kez.
+      assert.equal(icerde[1], disarida[1]! - ONBELLEKTE);
       // Eksi sayım kişinin işe katılımını da okur (185 a, 238 H4); bu okuma emre özgüdür, önbelleğe girmez.
       assert.equal(icerde[2]! - icerde[1]!, disarida[2]! - disarida[1]!);
       assert.ok(disarida[2]! > disarida[1]!, 'eksi sayımda katılım okunur');
@@ -173,8 +176,8 @@ describe('uretim-emirleri komut önbelleği (gerçek PostgreSQL)', () => {
       assert.equal(await olc(), tazeSayi, 'hatadan sonra önbellek kalmaz');
       await komutOnbellegiyle(db, async () => {
         await olc();
-        assert.equal(await komutOnbellegiyle(db, olc), tazeSayi - 8);
-        assert.equal(await olc(), tazeSayi - 8, 'iç kapsam bitince dıştaki sürer');
+        assert.equal(await komutOnbellegiyle(db, olc), tazeSayi - ONBELLEKTE);
+        assert.equal(await olc(), tazeSayi - ONBELLEKTE, 'iç kapsam bitince dıştaki sürer');
       });
     });
   });

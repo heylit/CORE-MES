@@ -98,3 +98,6 @@ export { type AcikEmirCiktisi, acikEmirCiktilariGetir } from './sorgular/ust-emi
 
 // 4612 a: silinen teklifin projesinin arşiv kararı.
 export { projeyeBagliEmirVarMi } from './sorgular/emir/sorgular.ts';
+
+// 4620 D7a: lotun son biten adımı.
+export { type LotSonAdimiHam, lotlarinSonAdimi } from './sorgular/lot/sorgular.ts';

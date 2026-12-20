@@ -31,7 +31,7 @@ import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { IstasyonDurumu, MakineAyrimi, OnculTuru, PlanPayi } from './kurallar.ts';
 import { adayMakinedeBaslarsaBirincilYap, adimaGiren, birlesmeAdimiBiterMi, dalBasiAdedi, kolAdimiBaslarMi, kolSonuysaKatil, muayeneBelgeKapisi, muayeneKarariniYaz, ustuOnceKilitle } from './is-emri-servis.ts';
-import { hurdaSayimiBildir, kaliteKarariBildir, lotluSayimMi, saglamSayimiBildir, stokUzlastir } from './sayim-olayi.ts';
+import { hurdaSayimiBildir, kaliteKarariBildir, lotluSayimMi, saglamSayimiBildir, sayimLotuBagli, stokUzlastir } from './sayim-olayi.ts';
 import { baslatmaDenetimi } from './baslatma-denetimi.ts';
 import { talimatOkunduYaz } from './talimat-okuma.ts';
 import { isEmriTerminalSartnameleri } from './sartname-okuma.ts';
@@ -190,6 +190,15 @@ export async function smartesKaynagiyla<T>(db: Db, kaynakKimligi: number, is: ()
   } finally {
     kayitKaynaklari.delete(db);
   }
+}
+
+// 4620 D7a (KURGU T2; Risk D7a koşul 1): lotlu emrin sayımı lotu taşır. Operatör reddi yalnız sunucunun belirlediği kanaldan gelir
+// (Üretim Terminali operatör kaynağı); gövdede bunu değiştiren alan yoktur.
+async function sayiminLotu(db: Db, emirId: number, istasyonId: number, kisiId: number, refakatPartisiId: number | null) {
+  const c = sayimLotuBagli();
+  if (c === null || refakatPartisiId !== null) return { refakatPartisiId, uyari: null };
+  const emir = await onbellekte(db, `sayim-lotu:${emirId}`, () => c.emir(db, emirId));
+  return c.lot(db, { emir, uretimEmriId: emirId, istasyonId, kisiId, refakatPartisiId, operator: operatorTerminalSayimiMi(db) });
 }
 
 // Emir kilitlendikten sonra çağrılır: son an kilit altında okunur, aynı emre eşzamanlı yazı araya giremez.
@@ -1256,7 +1265,9 @@ export async function emirBitir(
   const uyarilar = [kararUyarisi, await adimGirdisiUyarisi(db, emir, hepsi, calisan, fark), calisan === null ? null : await eksiyleBitisUyarisi(db, hepsi, calisan, kapanis)];
   const an = await komutAni(db, id);
   const makineId = fark === 0 ? null : await sayimMakinesiSec(db, adimId, kisiId, null);
-  if (fark !== 0) await saglamYaz(db, emir, kisiId, istasyonId, fark, true, an, false, refakatPartisiId, adimId, makineId);
+  const lot = fark === 0 ? { refakatPartisiId, uyari: null } : await sayiminLotu(db, id, istasyonId, kisiId, refakatPartisiId);
+  uyarilar.push(lot.uyari);
+  if (fark !== 0) await saglamYaz(db, emir, kisiId, istasyonId, fark, true, an, false, lot.refakatPartisiId, adimId, makineId);
   await sorgular.kayitEkle(db, id, kisiId, istasyonId, 'bitir', kapanis, an, adimId);
   await sorgular.emrinKullanimlariniKapat(db, id, kisiId, an, adimId);
   await sorgular.emrinKatilimlariniKapat(db, id, an, adimId);
@@ -1358,7 +1369,8 @@ export async function emirSayim(
   if (ihlal === DURUSTA_SAYIM) await kuralEtkisiyleGec(db, 'durusta-sayim', ihlal, cakisma(ihlal), { uretimEmriId: id, isEmriId: adimId, kisiId, eylem: 'sayim' });
   else if (ihlal !== null) throw cakisma(ihlal);
   if (secenek.duzeltebilir !== undefined && govde.adet < 0) await sayimYetkisiniDenetle(db, kisiId, id, secenek.duzeltebilir, adimId);
-  const refakatPartisiId = govde.refakatPartisiId ?? null;
+  const lot = await sayiminLotu(db, id, istasyonId, kisiId, govde.refakatPartisiId ?? null);
+  const refakatPartisiId = lot.refakatPartisiId;
   let hurdaNedeniId: number | null = null;
   let asimUyarisi: string | null = null;
   if (govde.tur === 'hurda' && govde.adet < 0) {
@@ -1398,7 +1410,7 @@ export async function emirSayim(
     });
     uyari = await hurdaSayimiBildir(db, { uretimEmriId: id, isEmriId, istasyonId, kisiId, hurdaNedeniId, fark: govde.adet, refakatPartisiId });
   }
-  return { ...(await emirdenCevap(db, id)), uyari: uyarilariBirlestir(asimUyarisi, uyari) };
+  return { ...(await emirdenCevap(db, id)), uyari: uyarilariBirlestir(lot.uyari, asimUyarisi, uyari) };
 }
 
 // Emrin karar bekleyen sayımı kalite kararıyla kapanır: onayda sağlama, retde redde geçer; her iş emrinde iki düzeltme satırı yazılır
