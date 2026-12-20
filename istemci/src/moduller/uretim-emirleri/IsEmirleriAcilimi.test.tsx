@@ -31,7 +31,7 @@ describe('4549 liste satırında iş emirleri', () => {
     const hucre = (r: HTMLElement, b: string) => r.querySelector(`td[data-baslik="${b}"]`)?.textContent;
     expect(satirlar.map((r) => hucre(r, 'İş emri no'))).toEqual(['EM-1-10', 'EM-1-20']);
     expect([hucre(satirlar[0]!, 'Makine / kişi'), hucre(satirlar[0]!, 'Durum')]).toEqual(['Deneme Tezgah 1+1', 'Çalışıyor']);
-    expect(hucre(satirlar[1]!, 'Makine / kişi')).toMatch(/^—/);
+    expect(hucre(satirlar[1]!, 'Makine / kişi')).toBe('Bütün istasyon');
     expect(within(tablo).queryByRole('columnheader', { name: 'Sayım' })).toBeNull();
   });
 
@@ -269,6 +269,53 @@ describe('4549 D3-D4 iş emri düzenleme penceresi', () => {
     const tablo = await screen.findByRole('table', { name: 'EM-1 iş emirleri' });
     expect(within(tablo).queryByRole('button', { name: /düzenle$/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Emri düzenle' })).toBeNull();
+  });
+
+  it('4639: makinesi seçilmemiş iş emri "Bütün istasyon" yazar ve kalemi vardır; ana makine seçilince yalnız adim-kaynagi gider', async () => {
+    const { istekler, pencere } = await pencereAc(YAZAR, ayrinti, { 'POST /adimli-emirler/1/adim-kaynagi': () => json(200, ayrinti) });
+    const satir = screen.getByRole('button', { name: 'EM-1-20 düzenle' }).closest('tr')!;
+    expect(within(satir).getByText('Bütün istasyon')).toBeTruthy();
+    const ana = within(pencere).getByLabelText('Ana makine') as HTMLSelectElement;
+    expect(ana.value).toBe('');
+    expect((within(pencere).getByLabelText('DNM-T2 · Deneme Tezgah 2') as HTMLInputElement).disabled).toBe(true);
+    fireEvent.change(ana, { target: { value: '81' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    const yazilar = istekler.filter((i) => i.yontem === 'POST');
+    expect(yazilar.map((i) => i.yol)).toEqual(['/adimli-emirler/1/adim-kaynagi']);
+    expect(yazilar[0]!.govde).toEqual({ opNo: 20, kaynak: { tur: 'makine', id: 81 }, surum: 4 });
+  });
+
+  it('4639: makinesiz fason ve istasyonsuz iş emrinde "Bütün istasyon" ve kalem yoktur', async () => {
+    const veri = { emir: { ...ayrinti.emir, isEmirleri: [
+      { ...isEmri(71, 20, 'Kaplama', null, 'bekliyor'), istasyon: null, fason: { firma: { id: 5, ad: 'Deneme Fason' } } },
+      { ...isEmri(72, 30, 'Frezeleme', null, 'bekliyor'), istasyon: null },
+      isEmri(73, 40, 'Taşlama', null, 'bekliyor'),
+    ] } };
+    sunucuKur(YAZAR, { 'GET /uretim-emirleri': () => json(200, { emirler: [EMIR] } satisfies EmirlerCevabi), 'GET /adimli-emirler/1': () => json(200, veri) });
+    ac([{ yol: '/uretim-emirleri', ekran: UretimEmirleri }], '/uretim-emirleri');
+    await screen.findByText('EM-1');
+    fireEvent.click(screen.getByRole('button', { name: /^Aç: / }));
+    const tablo = await screen.findByRole('table', { name: 'EM-1 iş emirleri' });
+    const satirlar = within(tablo).getAllByRole('row').slice(1);
+    const hucre = (r: HTMLElement) => r.querySelector('td[data-baslik="Makine / kişi"]')?.textContent;
+    expect(satirlar.map(hucre)).toEqual([expect.stringMatching(/^—/), expect.stringMatching(/^—/), 'Bütün istasyon']);
+    expect(within(tablo).getAllByRole('button', { name: /düzenle$/ }).map((d) => d.getAttribute('aria-label'))).toEqual(['EM-1-40 düzenle']);
+  });
+
+  it('4639: ana makine "Seçilmedi" yapılınca adim-kaynagi null gider, öteki makineler boşalır ve kapanır; adim-adaylari gitmez', async () => {
+    const adayli = { emir: { ...bekleyen.emir, isEmirleri: [bekleyen.emir.isEmirleri[0]!, { ...bekleyen.emir.isEmirleri[1]!, adaylar: ayrinti.emir.isEmirleri[0]!.adaylar }] } };
+    const { istekler, pencere } = await pencereAc(YAZAR, adayli, { 'POST /adimli-emirler/1/adim-kaynagi': () => json(200, adayli) });
+    fireEvent.change(within(pencere).getByLabelText('Ana makine'), { target: { value: '' } });
+    const aday = within(pencere).getByLabelText('DNM-T3 · Deneme Tezgah 3') as HTMLInputElement;
+    expect(aday.checked).toBe(false);
+    expect(aday.disabled).toBe(true);
+    expect(within(pencere).getByText(/bütün makinelerinde sıradaki iştir/)).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    const yazilar = istekler.filter((i) => i.yontem === 'POST');
+    expect(yazilar.map((i) => i.yol)).toEqual(['/adimli-emirler/1/adim-kaynagi']);
+    expect(yazilar[0]!.govde).toEqual({ opNo: 20, kaynak: null, surum: 4 });
   });
 });
 

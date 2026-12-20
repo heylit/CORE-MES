@@ -35,9 +35,10 @@ export function IsEmirleriAcilimi({ emirId, emirNo }: { emirId: number; emirNo: 
     ...(kilitli ? [{ anahtar: 'sayim', baslik: 'Sayım', kartta: true, hucre: (i: IsEmri) => (i.smartesBagli === true
       ? <span title="Sayım SmartES'ten gelir"><Rozet ton="bilgi" gorunum="cizgi">SmartES</Rozet></span>
       : <span title="Sayım CORE terminalinden girilir"><Rozet ton="tamam" gorunum="cizgi">CORE</Rozet></span>) }] : []),
-    { anahtar: 'kaynak', baslik: 'Makine / kişi', kartta: true, hucre: (i) => (i.kaynak === null ? null : (
+    // 4639: makinesi seçilmemiş iş istasyonun bütün makinelerinde sıradaki iştir; burada da makine seçilebilir.
+    { anahtar: 'kaynak', baslik: 'Makine / kişi', kartta: true, hucre: (i) => (i.kaynak === null && (i.istasyon === null || i.fason !== null) ? null : (
       <span className="tc-ie-kaynaklar">
-        <span>{i.kaynak.ad}</span>
+        {i.kaynak === null ? <span className="tc-ie-kaynak-bos" title="Makine seçilmedi; istasyonun bütün makinelerinde görünür">Bütün istasyon</span> : <span>{i.kaynak.ad}</span>}
         {i.adaylar.length > 0 && <Rozet ton="bilgi">+{i.adaylar.length}</Rozet>}
         {duzenler && !kilitli && (i.durum === 'bekliyor' || i.durum === 'calisiyor') && i.fason === null && (
           <Dugme simge="edit" className="tc-ie-kaynak-dugme" onClick={() => { setAcik(i.id); }}

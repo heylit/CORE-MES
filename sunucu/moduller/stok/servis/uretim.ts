@@ -1856,11 +1856,12 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
     for (const a of await uretimKaynaklariSec(db, y, s.malzemeId, s.statuId, istenen, hak, s.tasinan === true)) {
       const anahtar = { malzemeId: s.malzemeId, konumId: a.konumId, partiId: a.partiId, statuId: s.statuId, kaliteDurumu: a.kaliteDurumu };
       await kilitliYeter(db, anahtar, a.miktar);
-      await sorgular.hareketYaz(db, hareket({
+      const sarfId = await sorgular.hareketYaz(db, hareket({
         tur: 'cikis', malzemeId: s.malzemeId, miktar: bindenMetin(a.miktar), kisiId: y.kisiId, partiId: a.partiId, partiSecimi: a.partiId === null ? null : 'en_eski',
         kaynakKonumId: a.konumId, kaynakStatuId: s.statuId, kaynakKaliteDurumu: a.kaliteDurumu, onayliEksi: false, cikisNedeni: 'uretime_sarf', uretimEmriId: y.uretimEmriId, isEmriId: y.isEmriId ?? null,
         aciklama: y.aciklama,
       }));
+      await tuketimSoyu(db, y, a.partiId, a.miktar, sarfId);
       await bakiyeDegistir(db, { malzemeId: s.malzemeId, konumId: a.konumId, partiId: a.partiId, statuId: s.statuId, kaliteDurumu: a.kaliteDurumu, fark: -a.miktar });
       await rezerveDegistir(db, { malzemeId: s.malzemeId, statuId: s.statuId, uretimEmriId: y.uretimEmriId, fark: -a.miktar });
       kalite = enKotuKalite(kalite, a.kaliteDurumu);
@@ -1926,6 +1927,18 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
 
 // Ara adımın girişi: statüye giren parça ya da ara adımın çıktı kartı. Son adımda giriş emrin ürünüdür (malzemeId null), ayrılmaz.
 const araGiris = (g: NonNullable<UretimAdimPlani['giris']>): boolean => (g.statuId ?? null) !== null || g.malzemeId !== null;
+
+// 4620 D7b (KURGU 19; Risk D7b koşul 1-4): sarf edilen parti başka bir üretim lotunun (alt parça, YM) ise o lot sayımın lotuna
+// (montaj lotu) tüketimle bağlanır; bağ sarf hareketiyle aynı işlemde yazılır, satır başına tek hareket. Lotun kendi partisi, lotsuz
+// parti ve lotsuz sayım bağ yazmaz. Kartsız sayımın lotu D7a'nın seçtiğidir (en eski + iz dahil).
+async function tuketimSoyu(db: Db, y: UretimYazimi, partiId: number | null, miktar: bigint, sarfId: number): Promise<void> {
+  if (partiId === null || y.kart?.id == null) return;
+  const altId = y.kart.id;
+  const ustId = (await sorgular.partiLotlari(db, [partiId])).get(partiId);
+  if (ustId === undefined || ustId === altId) return;
+  if ((await sorgular.refakatPartisiBul(db, altId))?.uretimLotNo == null) return;
+  await sorgular.tuketimSoyuYaz(db, { ustId, altId, miktar: bindenMetin(miktar), kisiId: y.kisiId, hareketId: sarfId });
+}
 
 // Azalış artışın tersidir: önce ürün girişi geri alınır (teslim edilen kilitlidir), sonra statü geri çevrilir (istasyonda kalan kadar),
 // en son sarflar en yenisinden geri alınır.
@@ -2231,10 +2244,11 @@ async function cikislariGeriAl(
     const m = binde(h.miktar);
     const q = h.kaliteDurumu;
     await siraliKilitle(db, { malzemeId, konumId: h.konumId, partiId: h.partiId, statuId: h.statuId, kaliteDurumu: q });
-    await sorgular.hareketYaz(db, hareket({
+    const geriAlmaId = await sorgular.hareketYaz(db, hareket({
       tur: 'geri_alma', malzemeId, miktar: h.miktar, kisiId: y.kisiId, partiId: h.partiId, partiSecimi: h.partiId === null ? null : 'kisi',
       hedefKonumId: h.konumId, hedefStatuId: h.statuId, hedefKaliteDurumu: q, uretimEmriId: y.uretimEmriId, geriAlinanId: h.id, aciklama: y.aciklama,
     }));
+    const soy = await sorgular.tuketimSoyuGeriAl(db, { sarfId: h.id, geriAlmaId, kisiId: y.kisiId });
     await bakiyeDegistir(db, { malzemeId, konumId: h.konumId, partiId: h.partiId, statuId: h.statuId, kaliteDurumu: q, fark: m });
     await rezerveDegistir(db, { malzemeId, statuId: h.statuId, uretimEmriId: y.uretimEmriId, fark: m });
     let kalanCikis: number | null = null;
@@ -2248,6 +2262,8 @@ async function cikislariGeriAl(
       }));
       await bakiyeDegistir(db, { malzemeId, konumId: h.konumId, partiId: h.partiId, statuId: h.statuId, kaliteDurumu: q, fark: -(m - kalan) });
       await rezerveDegistir(db, { malzemeId, statuId: h.statuId, uretimEmriId: y.uretimEmriId, fark: -(m - kalan) });
+      // D7b: yeniden yazılan kalan aynı tüketim bağını sürdürür.
+      if (soy !== null) await sorgular.tuketimSoyuYaz(db, { ...soy, miktar: bindenMetin(m - kalan), kisiId: y.kisiId, hareketId: kalanCikis });
     }
     // Lotsuz düşümün istisna kartı bağı kalan çıkışa geçer; tamamı geri alındıysa bağ düşer.
     if (istisna) await sorgular.istisnaDusumuTasi(db, h.id, kalanCikis);

@@ -35,7 +35,7 @@ export function IsEmriDuzenle({ emir, isEmri, emirNo, bolum, kapat }: { emir: Ad
   const ilkAdaylar = isEmri.adaylar.flatMap((a) => (a.kaynak.tur === 'makine' ? [a.kaynak.id] : []));
   const [birincil, setBirincil] = useState(ilkBirincil);
   const [adaylar, setAdaylar] = useState<number[]>(ilkAdaylar);
-  useEffect(() => { setAdaylar((l) => l.filter((m) => String(m) !== birincil)); }, [birincil]);
+  useEffect(() => { setAdaylar((l) => (birincil === '' ? [] : l.filter((m) => String(m) !== birincil))); }, [birincil]);
   const qc = useQueryClient();
   const kaydet = useMutation({
     mutationFn: async () => {
@@ -55,9 +55,10 @@ export function IsEmriDuzenle({ emir, isEmri, emirNo, bolum, kapat }: { emir: Ad
         if (Object.keys(fark).length > 0) await yaz('is-emri-duzenle', fark);
       }
       if (makineGoster) {
-        if (bekliyor && birincil !== ilkBirincil && birincil !== '') await yaz('adim-kaynagi', { kaynak: { tur: 'makine', id: Number(birincil) } });
+        // 4639: "Seçilmedi" makineyi kaldırır, istasyon kalır (sunucu makine adaylarını da düşürür).
+        if (bekliyor && birincil !== ilkBirincil) await yaz('adim-kaynagi', { kaynak: birincil === '' ? null : { tur: 'makine', id: Number(birincil) } });
         const ayni = adaylar.length === ilkAdaylar.length && adaylar.every((m) => ilkAdaylar.includes(m));
-        if (!ayni) {
+        if (!ayni && birincil !== '') {
           const kisiler = isEmri.adaylar.flatMap((a) => (a.kaynak.tur === 'kisi' ? [{ tur: 'kisi' as const, id: a.kaynak.id }] : []));
           await yaz('adim-adaylari', { adaylar: [...adaylar.map((id) => ({ tur: 'makine' as const, id })), ...kisiler] });
         }
@@ -78,7 +79,7 @@ export function IsEmriDuzenle({ emir, isEmri, emirNo, bolum, kapat }: { emir: Ad
         <>
           <Dugme onClick={kapat} disabled={kaydet.isPending}>Vazgeç</Dugme>
           <Dugme tur="birincil" simge="check" onClick={() => { kaydet.mutate(); }} yukleniyor={kaydet.isPending}
-            disabled={(makineGoster && birincil === '' && adaylar.length > 0) || (isGoster && is.ad.trim() === '')}>Kaydet</Dugme>
+            disabled={isGoster && is.ad.trim() === ''}>Kaydet</Dugme>
         </>
       )}>
       <div className="tc-ie-kaynak">
@@ -101,17 +102,17 @@ export function IsEmriDuzenle({ emir, isEmri, emirNo, bolum, kapat }: { emir: Ad
             {bolum === 'hepsi' && <h3 className="tc-ie-duzen-baslik">Makineler</h3>}
             {makineler.isPending && istasyonId !== null && <DurumKutusu durum="yukleniyor" />}
             {makineler.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(makineler.error, 'Makineler alınamadı.')} />}
-            <Secim etiket="Ana makine" value={birincil} disabled={!bekliyor} onChange={(e) => { setBirincil(e.target.value); }} bosSecenek="Seçilmedi"
+            <Secim etiket="Ana makine" value={birincil} disabled={!bekliyor} onChange={(e) => { setBirincil(e.target.value); }} bosSecenek="Seçilmedi (bütün istasyon)"
               secenekler={liste.map((m) => ({ deger: String(m.id), baslik: `${m.kod} · ${m.ad}` }))}
-              ipucu={bekliyor ? 'Plan ve süre bu makineye göredir.' : 'İş başladı; ana makine çalışan makinedir.'} />
+              ipucu={!bekliyor ? 'İş başladı; ana makine çalışan makinedir.' : birincil === '' ? 'İş istasyonun bütün makinelerinde sıradaki iştir; hangisinde başlarsa makine o olur.' : 'Plan ve süre bu makineye göredir.'} />
             <fieldset className="tc-ie-kaynak-adaylar">
               <legend>Bu işi yapabilen öteki makineler</legend>
               {makineler.isSuccess && digerleri.length === 0 && <p className="tc-ie-kaynak-not">Bu istasyonda başka makine yok.</p>}
               {digerleri.map((m) => (
-                <IsaretKutusu key={m.id} etiket={`${m.kod} · ${m.ad}`} checked={adaylar.includes(m.id)}
+                <IsaretKutusu key={m.id} etiket={`${m.kod} · ${m.ad}`} checked={adaylar.includes(m.id)} disabled={birincil === ''}
                   onChange={(e) => { setAdaylar((l) => (e.target.checked ? [...l, m.id] : l.filter((x) => x !== m.id))); }} />
               ))}
-              {digerleri.length > 0 && <p className="tc-ie-kaynak-not">İş bu makinelerin terminalinde de görünür; hangisinde başlarsa ana makine o olur.</p>}
+              {digerleri.length > 0 && birincil !== '' && <p className="tc-ie-kaynak-not">İş bu makinelerin terminalinde de görünür; hangisinde başlarsa ana makine o olur.</p>}
             </fieldset>
           </section>
         )}
