@@ -288,4 +288,17 @@ describe('stok: üretim lotunda tüketim soyu (gerçek PostgreSQL)', () => {
     const sarf = await sarfHareketleri(bil.ulParti, e);
     assert.deepEqual(await soy(ana.ul.id), sarf.map((h) => ({ ust: bil.ul.id, alt: ana.ul.id, tur: 'tuketim', m: '2.000', hareket: h.id })));
   });
+
+  test('numarasız (eski) kartla sayım: bileşen lotundan sarf olsa da bağ yazılmaz', async () => {
+    const { ana, bil, e } = await bilesenli();
+    const eski = (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, acan_kisi_id) SELECT uretim_emri_id, 99, malzeme_id, acan_kisi_id
+         FROM stok_refakat_partisi WHERE id = $1 RETURNING id`, [ana.ul.id]))!.id;
+    await baslat(e, ana.ul.id);
+    const r = await terminal(e, { tur: 'saglam', adet: 2, refakatPartisiId: eski }, false);
+    assert.equal(r.durum, 200, r.mesaj ?? '');
+    assert.ok((await sarfHareketleri(bil.ulParti, e)).length > 0, 'bileşen lotunun partisinden sarf oldu');
+    assert.deepEqual(await soy(eski), []);
+    assert.deepEqual(await soy(bil.ul.id), []);
+  });
 });
