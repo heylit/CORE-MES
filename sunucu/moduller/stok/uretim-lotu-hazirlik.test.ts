@@ -17,7 +17,8 @@ import { malKabulAlaniCiz } from '../../test-ortak.ts';
 import { DEFTER_FARKI_SECIMI } from './sorgular/ortak/sorgular.ts';
 import { BIRLESMIS_LOT, HURDA_LOTU, KARANTINA_BEKLER, LOT_AKISI_ESKI_YOL, LOT_HEDEFI_ISTASYON, LOT_KARISIK_LISTE, kararliKarantina } from './uretim-lotu-kurallar.ts';
 import { binde } from './kurallar.ts';
-import { bakiyeDegistir } from './servis/ortak.ts';
+import { bakiyeDegistir, hareket } from './servis/ortak.ts';
+import { hareketYaz } from './sorgular.ts';
 import { ISTEK_HAZIRLANDI } from './servis/teslim.ts';
 import { teslimAl as teslimAlServisi, teslimGonder } from './servis/uretim.ts';
 import { KARANTINA_BAGSIZ, karantinaAyir, karantinaKarari, type KarantinaIstegi, type KarantinaKarariIstegi } from './servis/uretim-lotu.ts';
@@ -1172,6 +1173,33 @@ describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
     });
     const [bi, bo] = await Promise.all(iki!);
     assert.equal([bi.durum, bo.durum].filter((x) => x === 200).length, 1, JSON.stringify([bi.govde, bo.govde]));
+    assert.deepEqual(await defterFarki(h), []);
+  });
+
+  test('D6 koşul h: kilit beklerken lotun bakiyesi azalırsa serbest miktar yetmez; 400, hiçbir şey yazılmaz (Test D6)', async () => {
+    const { h, a, ul } = await istasyondaLot('10');
+    const b = (await bol('depo', ul.id, { miktar: '3' })).govde.yeni;
+    const konumId = (await o().vt.tek<{ id: number }>('SELECT id FROM stok_konum WHERE istasyon_id = $1', [a]))!.id;
+    const lp = await lotParti(ul.id);
+    let bekleyen: Promise<Cevap<Birlestir>> | undefined;
+    await o().vt.tx(async (d) => {
+      await d.sorgu('SELECT 1 FROM stok_bakiye WHERE parti_id = $1 AND konum_id = $2 FOR UPDATE', [lp, konumId]);
+      bekleyen = birlestir('depo', [ul.id, b.id]);
+      for (let n = 0; n < 300 && Number((await o().vt.tek<{ n: string }>('SELECT count(*)::text AS n FROM pg_locks WHERE NOT granted'))?.n) < 1; n += 1) {
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      await hareketYaz(d, hareket({
+        tur: 'cikis', malzemeId: h, miktar: '1', kisiId: kisiler.get('depo')!, partiId: lp, partiSecimi: 'kisi', kaynakKonumId: konumId, onayliEksi: false,
+        kaynakKaliteDurumu: 'serbest', cikisNedeni: 'fire', uretimEmriId: null, aciklama: 'ORN deneme düşüm',
+      }));
+      await bakiyeDegistir(d, { malzemeId: h, konumId, partiId: lp, statuId: null, kaliteDurumu: 'serbest', fark: -binde('1') });
+    });
+    const c = await bekleyen!;
+    assert.equal(c.durum, 400, JSON.stringify(c.govde));
+    assert.match(c.govde.mesaj ?? '', /fazlası birleştirilemez/);
+    assert.equal((await o().vt.tek<{ n: number }>("SELECT count(*)::int AS n FROM stok_uretim_lotu_soyu WHERE tur = 'birlesme' AND ust_refakat_partisi_id = ANY($1::int[])", [[ul.id, b.id]]))!.n, 0);
+    assert.equal((await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_refakat_partisi WHERE birlestigi_refakat_partisi_id IS NOT NULL AND id = ANY($1::int[])', [[ul.id, b.id]]))!.n, 0);
+    assert.deepEqual([await bakiye(h, konumId, lp), await bakiye(h, konumId, await lotParti(b.id))], [6, 3]);
     assert.deepEqual(await defterFarki(h), []);
   });
 });
