@@ -1,0 +1,108 @@
+import { useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { DurumKutusu, FiltreCipleri, Ilerleme, Rozet, Simge, Tablo, useIzgaraListesi, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { api } from '../../../../ortak/veri/api.ts';
+import type { GunlukHedefCevabi, IsHedefi, KaynakHedefi } from '#paylasilan/sozlesme/gunluk-hedef.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import './hedef.css';
+
+// 4640: Üretim > Günlük hedef. Her makine ve kişi için o günkü canlı plana ve vardiyaya göre planlanan hedef, iş başlayınca hazırlık
+// dahil kalan vardiyadan kesinleşen hedef. Sayılar sunucuda ortak hesapla (paylasilan/uretim-hedefi.ts) çıkar; ekran yalnız gösterir.
+type Tur = 'makine' | 'kisi';
+const YOK = '—';
+const sayi = (n: number | null): string => (n === null ? YOK : n.toLocaleString('tr-TR'));
+const saat = (iso: string | null): string => (iso === null ? YOK : new Date(iso).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }));
+const sure = (dk: number | null): string => (dk === null ? YOK : `${(dk / 60).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} sa`);
+// Gösterilen hedef: iş başladıysa kesin, başlamadıysa planlanan.
+const hedefi = (k: { kesin: number | null; planlanan: number | null }): number | null => k.kesin ?? k.planlanan;
+
+function PlanaGore({ fark }: { fark: number | null }) {
+  if (fark === null) return <span className="tc-gh-yok">{YOK}</span>;
+  if (fark >= 0) return <Rozet ton="tamam">{fark === 0 ? 'Planda' : `${String(fark)} önde`}</Rozet>;
+  return <Rozet ton="hata">{`${String(-fark)} geride`}</Rozet>;
+}
+
+const DURUM: Readonly<Record<IsHedefi['durum'], { metin: string; ton: 'bilgi' | 'tamam' | 'pasif' }>> = {
+  bekliyor: { metin: 'Bekliyor', ton: 'pasif' }, calisiyor: { metin: 'Çalışıyor', ton: 'bilgi' }, tamam: { metin: 'Bitti', ton: 'tamam' },
+};
+
+function IsListesi({ k }: { k: KaynakHedefi }) {
+  const sutunlar: Sutun<IsHedefi>[] = [
+    { anahtar: 'saat', baslik: 'Plan', hucre: (i) => (i.planDisi ? <Rozet ton="uyari" gorunum="cizgi">Plan dışı</Rozet> : `${saat(i.planBaslangic)}–${saat(i.planBitis)}`), kirilmaz: true },
+    { anahtar: 'is', baslik: 'İş', hucre: (i) => <span className="tc-gh-is"><span><b className="tc-gh-mono">{i.emirNo}</b> · OP {String(i.opNo)} {i.opAd}</span><small>{i.parcaNo} {i.parcaAd}</small></span>, kartTamSatir: true },
+    { anahtar: 'durum', baslik: 'Durum', hucre: (i) => <Rozet ton={DURUM[i.durum].ton}>{DURUM[i.durum].metin}</Rozet>, csv: (i) => DURUM[i.durum].metin },
+    { anahtar: 'planlanan', baslik: 'Planlanan', hucre: (i) => sayi(i.planlanan), hizala: 'sag' },
+    { anahtar: 'kesin', baslik: 'Kesin', hucre: (i) => (i.kesin === null && i.neden !== null ? <small className="tc-gh-yok">{i.neden}</small> : sayi(i.kesin)), hizala: 'sag' },
+    { anahtar: 'yapilan', baslik: 'Yapılan', hucre: (i) => sayi(i.yapilan), hizala: 'sag' },
+  ];
+  if (k.isler.length === 0) return <p className="tc-gh-bos"><Simge ad="clock" boyut="k" />{k.neden ?? 'Bu gün için canlı planda iş yok.'}</p>;
+  return (
+    <div className="tc-gh-ayrinti">
+      {k.tur === 'kisi' && k.makineler.length > 0 ? <p className="tc-gh-not"><Simge ad="cube" boyut="k" />Makine üzerinden: {k.makineler.join(', ')}</p> : null}
+      <Tablo etiket={`${k.ad} işleri`} kip="kayit" sutunlar={sutunlar} satirlar={k.isler} satirAnahtari={(i) => i.isEmriId} />
+    </div>
+  );
+}
+
+export function GunlukHedef() {
+  // Gün tesis saatiyle (Europe/Istanbul); tarayıcının saat dilimi değil.
+  const bugun = tesisGunu(Date.now());
+  const yarin = tesisGunu(Date.now() + 86_400_000);
+  const [tarih, tarihYaz] = useState(bugun);
+  const [tur, turYaz] = useState<Tur>('makine');
+  const veri = useQuery({
+    queryKey: ['arkon', 'gunluk-hedefler', tarih],
+    queryFn: () => api.get<GunlukHedefCevabi>(`/arkon/gunluk-hedefler?tarih=${tarih}`),
+    refetchInterval: 60_000,
+  });
+  const satirlar = useMemo(() => (veri.data?.kaynaklar ?? []).filter((k) => k.tur === tur), [veri.data, tur]);
+  const sutunlar = useMemo((): Sutun<KaynakHedefi>[] => [
+    { anahtar: 'kaynak', baslik: tur === 'makine' ? 'Makine' : 'Kişi', hucre: (k) => <span className="tc-gh-kaynak"><b>{k.tur === 'kisi' ? k.ad : k.kod}</b><small>{[k.tur === 'kisi' ? k.kod : k.ad, k.istasyon].filter(Boolean).join(' · ')}</small></span>, csv: (k) => `${k.kod} ${k.ad}`, sirala: true },
+    { anahtar: 'hedef', baslik: 'Hedef', hucre: (k) => <span className="tc-gh-hedef"><b>{sayi(hedefi(k))}</b><small>{k.kesin !== null ? `Kesin · plan ${sayi(k.planlanan)}` : k.planlanan !== null ? 'Planlanan' : ''}</small></span>, csv: (k) => hedefi(k), hizala: 'sag', sirala: true, kartta: true },
+    { anahtar: 'yapilan', baslik: 'Yapılan', hucre: (k) => { const h = hedefi(k); return <span className="tc-gh-yapilan">{sayi(k.yapilan)}{h === null ? null : <Ilerleme deger={k.yapilan} en={Math.max(h, 1)} etiket={`${String(k.yapilan)} / ${String(h)}`} ton={k.planaGore !== null && k.planaGore < 0 ? 'hata' : 'calisiyor'} ince />}</span>; }, csv: (k) => k.yapilan, hizala: 'sag', sirala: true, kartta: true },
+    { anahtar: 'durum', baslik: 'Plana göre', hucre: (k) => <PlanaGore fark={k.planaGore} />, csv: (k) => k.planaGore, kartRozet: true },
+    { anahtar: 'simdi', baslik: 'Şu an', hucre: (k) => { const c = k.isler.find((i) => i.durum === 'calisiyor') ?? k.isler.find((i) => i.durum === 'bekliyor'); return c === undefined ? YOK : <span className="tc-gh-kaynak"><span>{c.emirNo} · OP {String(c.opNo)}</span><small>{c.durum === 'calisiyor' ? `Başladı ${saat(c.baslama)}` : `Sıradaki ${saat(c.planBaslangic)}`}</small></span>; }, kes: true, csv: (k) => { const c = k.isler.find((i) => i.durum === 'calisiyor') ?? k.isler.find((i) => i.durum === 'bekliyor'); return c === undefined ? '' : `${c.emirNo} OP ${String(c.opNo)}`; } },
+    { anahtar: 'vardiya', baslik: 'Vardiya', hucre: (k) => (k.vardiya === null ? <small className="tc-gh-yok">{k.neden ?? 'Vardiya yok'}</small> : <span className="tc-gh-kaynak">{k.vardiya}<small>{sure(k.vardiyaDk)} net{k.doluluk === null ? '' : ` · %${String(Math.round(k.doluluk))} dolu`}</small></span>), csv: (k) => k.vardiya ?? '', kartta: false },
+  ], [tur]);
+  const siraDegeri = useMemo(() => ({
+    kaynak: (k: KaynakHedefi) => k.kod, hedef: (k: KaynakHedefi) => hedefi(k), yapilan: (k: KaynakHedefi) => k.yapilan,
+  }), []);
+  const izgara = useIzgaraListesi({ anahtar: 'arkon-gunluk-hedef', sutunlar, satirlar, siraDegeri });
+  const toplam = (f: (k: KaynakHedefi) => number | null): number | null => {
+    const v = satirlar.map(f).filter((x): x is number => x !== null);
+    return v.length === 0 ? null : v.reduce((a, b) => a + b, 0);
+  };
+  const geride = satirlar.filter((k) => k.planaGore !== null && k.planaGore < 0).length;
+  const denetimler = (
+    <div className="tc-gh-ust">
+      <FiltreCipleri etiket="Gün" secili={tarih === bugun ? 'bugun' : tarih === yarin ? 'yarin' : 'diger'}
+        secenekler={[{ deger: 'bugun', baslik: 'Bugün', simge: 'clock' }, { deger: 'yarin', baslik: 'Yarın' }]}
+        sec={(d) => { if (d === 'bugun') tarihYaz(bugun); if (d === 'yarin') tarihYaz(yarin); }} />
+      <input className="tc-alan-kutu tc-gh-tarih" type="date" aria-label="Tarih" value={tarih} onChange={(e) => { if (e.target.value) tarihYaz(e.target.value); }} />
+      <FiltreCipleri etiket="Kaynak" secili={tur} sec={turYaz}
+        secenekler={[{ deger: 'makine', baslik: 'Makineler', simge: 'cube' }, { deger: 'kisi', baslik: 'Kişiler', simge: 'user' }]} />
+    </div>
+  );
+  return (
+    <section className="tc-gh" aria-label="Günlük hedef">
+      <dl className="tc-gh-ozet" aria-label="Günün hedefi">
+        <div><dt>Planlanan</dt><dd>{veri.isLoading ? '…' : sayi(toplam((k) => k.planlanan))}</dd></div>
+        <div><dt>Kesin hedef</dt><dd>{veri.isLoading ? '…' : sayi(toplam((k) => k.kesin))}</dd></div>
+        <div><dt>Yapılan</dt><dd>{veri.isLoading ? '…' : sayi(toplam((k) => k.yapilan))}</dd></div>
+        <div data-ton={geride > 0 ? 'hata' : undefined}><dt>{tur === 'makine' ? 'Geride kalan makine' : 'Geride kalan kişi'}</dt><dd>{veri.isLoading ? '…' : sayi(geride)}</dd></div>
+      </dl>
+      {tur === 'kisi' ? <p className="tc-gh-ipucu"><Simge ad="cube" boyut="k" />Kişi toplamına atandığı makinelerin işleri de girer.</p> : null}
+      {veri.isError ? <DurumKutusu durum="hata" mesaj="Günlük hedef okunamadı." /> : veri.isLoading ? <DurumKutusu durum="yukleniyor" /> : (
+        <Tablo
+          etiket={tur === 'makine' ? 'Makine hedefleri' : 'Kişi hedefleri'} kip="kayit" sutunlar={sutunlar} satirlar={izgara.satirlar}
+          satirAnahtari={(k) => `${k.tur}-${String(k.id)}`} serit={(k) => (k.planaGore !== null && k.planaGore < 0 ? 'hata' : null)}
+          ayrinti={(k) => <IsListesi k={k} />}
+          bosMesaj="Bu gün için canlı planda iş yok."
+          siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} izgara={izgara.izgara}
+          arac={{ sol: denetimler, gorunum: izgara.gorunum, csv: { ad: `gunluk-hedef-${tarih}`, satirlar: izgara.satirlar } }}
+        />
+      )}
+      <p className="tc-gh-ipucu"><Simge ad="clock" boyut="k" />Planlanan: canlı plan ve vardiyadan. Kesin hedef: iş başlayınca kalan vardiyadan, hazırlık dahil. Her gün yeniden hesaplanır.</p>
+    </section>
+  );
+}

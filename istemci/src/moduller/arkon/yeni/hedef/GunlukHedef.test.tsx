@@ -1,0 +1,90 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import type { GunlukHedefCevabi, IsHedefi, KaynakHedefi } from '#paylasilan/sozlesme/gunluk-hedef.ts';
+import { YENI_EKRAN_ISLEMI } from '../../../../ortak/rota/yeni-ekran.tsx';
+import { arkonAc, sunucuKur, YONETICI, type Deneme } from '../test-ortak.tsx';
+
+// 4640: Üretim > Günlük hedef. Sayılar sunucudan gelir; ekran yalnız gösterir ve okur (yazmaz). Adlar uydurmadır (ORN-).
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.localStorage.clear(); });
+
+const is = (o: Partial<IsHedefi> = {}): IsHedefi => ({
+  isEmriId: 11, emirNo: 'ORN-UE-1', parcaNo: 'ORN-P-1', parcaAd: 'ORN Parça', opNo: 10, opAd: 'Freze',
+  planBaslangic: '2026-12-21T05:00:00.000Z', planBitis: '2026-12-21T14:00:00.000Z', durum: 'calisiyor', baslama: '2026-12-21T06:00:00.000Z',
+  planlanan: 96, kesin: 84, yapilan: 2, planDisi: false, neden: null, ...o,
+});
+const kaynak = (o: Partial<KaynakHedefi> = {}): KaynakHedefi => ({
+  tur: 'makine', id: 1, kod: 'ORN-M1', ad: 'ORN Makine 1', istasyon: 'ORN İst', isMerkeziId: 1, vardiya: '08:00–17:00', vardiyaDk: 510,
+  planlanan: 96, kesin: 84, yapilan: 2, planaGore: -4, doluluk: 100, makineler: [], isler: [is()], neden: null, ...o,
+});
+const CEVAP: GunlukHedefCevabi = {
+  tarih: '2026-12-21', an: '2026-12-21T07:00:00.000Z',
+  kaynaklar: [
+    kaynak(),
+    kaynak({ id: 2, kod: 'ORN-M2', ad: 'ORN Makine 2', vardiya: null, vardiyaDk: null, planlanan: null, kesin: null, yapilan: 0, planaGore: null, doluluk: null, isler: [], neden: 'Vardiya tanımlı değil' }),
+    kaynak({ tur: 'kisi', id: 7, kod: 'ORN-7', ad: 'ORN Kişi', istasyon: null, makineler: ['ORN-M1'], planaGore: 3 }),
+  ],
+};
+const bolum = async (ad: string) => screen.findByRole('region', { name: ad }, { timeout: 10000 });
+
+describe('Günlük hedef (4640)', () => {
+  it('makine satırında hedef, yapılan ve plana göre; vardiyasız makinede neden; okur, yazmaz', async () => {
+    const istekler = sunucuKur(YONETICI, { uclar: { 'GET /arkon/gunluk-hedefler': CEVAP } });
+    arkonAc('/arkon/uretim?bolum=hedef');
+    const b = await bolum('Günlük hedef');
+    const tablo = await within(b).findByRole('table', { name: 'Makine hedefleri' }, { timeout: 10000 });
+    expect(within(tablo).getByText('ORN-M1')).toBeTruthy();
+    expect(within(tablo).getByText('84')).toBeTruthy();
+    expect(within(tablo).getByText('Kesin · plan 96')).toBeTruthy();
+    expect(within(tablo).getByText('4 geride')).toBeTruthy();
+    expect(within(tablo).getByText('Vardiya tanımlı değil')).toBeTruthy();
+    expect(within(tablo).queryByText('ORN Kişi')).toBeNull();
+    // Özet seçili görünümün satırlarından: vardiyasız makinenin null'ı toplama girmez.
+    const ozet = b.querySelector<HTMLElement>('.tc-gh-ozet')!;
+    const deger = (dt: string) => within(ozet).getByText(dt).nextElementSibling?.textContent;
+    expect([deger('Planlanan'), deger('Kesin hedef'), deger('Yapılan'), deger('Geride kalan makine')]).toEqual(['96', '84', '2', '1']);
+    const hedefOkuma = istekler.filter((i) => i.yol === '/arkon/gunluk-hedefler');
+    expect(hedefOkuma.length).toBeGreaterThan(0);
+    expect(istekler.filter((i) => i.yontem === 'POST' && i.yol.startsWith('/arkon/gunluk'))).toEqual([]);
+  }, 20000);
+
+  it('Kişiler görünümü kişi satırını ve makine üzerinden notunu gösterir', async () => {
+    sunucuKur(YONETICI, { uclar: { 'GET /arkon/gunluk-hedefler': CEVAP } });
+    arkonAc('/arkon/uretim?bolum=hedef');
+    const b = await bolum('Günlük hedef');
+    await within(b).findByRole('table', { name: 'Makine hedefleri' }, { timeout: 10000 });
+    fireEvent.click(within(b).getAllByRole('button', { name: /Kişiler/ })[0]!);
+    const tablo = await within(b).findByRole('table', { name: 'Kişi hedefleri' });
+    expect(within(tablo).getByText('ORN Kişi')).toBeTruthy();
+    expect(within(tablo).getByText('3 önde')).toBeTruthy();
+    expect(within(b).getByText('Kişi toplamına atandığı makinelerin işleri de girer.')).toBeTruthy();
+  }, 20000);
+
+  it('hiçbir satırda hedef yoksa özet boş gösterir, sıfır yazmaz', async () => {
+    sunucuKur(YONETICI, { uclar: { 'GET /arkon/gunluk-hedefler': { ...CEVAP, kaynaklar: [CEVAP.kaynaklar[1]!] } } });
+    arkonAc('/arkon/uretim?bolum=hedef');
+    const b = await bolum('Günlük hedef');
+    await within(b).findByRole('table', { name: 'Makine hedefleri' }, { timeout: 10000 });
+    const ozet = b.querySelector<HTMLElement>('.tc-gh-ozet')!;
+    expect(within(ozet).getByText('Planlanan').nextElementSibling?.textContent).toBe('—');
+    expect(within(ozet).getByText('Kesin hedef').nextElementSibling?.textContent).toBe('—');
+  }, 20000);
+
+  it('okuma hatasında hata kutusu; sayı uydurulmaz', async () => {
+    sunucuKur(YONETICI);
+    arkonAc('/arkon/uretim?bolum=hedef');
+    const b = await bolum('Günlük hedef');
+    await waitFor(() => { expect(within(b).getByText('Günlük hedef okunamadı.')).toBeTruthy(); }, { timeout: 10000 });
+    expect(within(b).queryByRole('table')).toBeNull();
+  }, 20000);
+
+  it('Pano yetkisi olmayan sekmeyi görmez', async () => {
+    const KUYRUKCU: Deneme = { rol: 'operator', kullanici: { id: 8, ad: 'Deneme Kuyrukcu', islemler: ['sayfa.kuyruk', YENI_EKRAN_ISLEMI] } };
+    const istekler = sunucuKur(KUYRUKCU, { uclar: { 'GET /arkon/gunluk-hedefler': CEVAP } });
+    arkonAc('/arkon/uretim?bolum=hedef');
+    const b = await bolum('Üretim');
+    await waitFor(() => { expect(b.querySelector('[data-bolum]')?.getAttribute('data-bolum')).toBe('kuyruk'); }, { timeout: 10000 });
+    expect(within(b).queryByRole('region', { name: 'Günlük hedef' })).toBeNull();
+    expect(istekler.filter((i) => i.yol === '/arkon/gunluk-hedefler')).toEqual([]);
+  }, 20000);
+});
