@@ -35,11 +35,12 @@ export async function emrinFisleri(db: Db, emirId: number): Promise<EmirFisleriC
       kaynak: hareketYazani(h.akis), kisiAd: kisiler.get(h.kisiId) ?? null, aciklama: null,
     };
   });
-  // 3179 a: rezerve satırı ayırma kaydıdır; ayırma artı, kaldırma eksi yazılır ki kartın toplamı emre ayrılı kalan olsun.
+  // 3179 a: rezerve satırı ayırma kaydıdır; ayırma artı, kaldırma eksi yazılır ki kartın toplamı emre ayrılı kalan olsun. 4638: mal kabulün
+  // ayırması Rezerve fişi numarasını taşır (eski ve elle ayırmada boş).
   for (const r of rezerveler) {
     const k = kartlar.get(r.malzemeId);
     hareketler.push({
-      id: r.id, zaman: r.zaman, tur: 'rezerve', geriAlma: false, belgeNo: null, malzemeId: r.malzemeId, malzemeKod: k?.kod ?? null, malzemeAd: k?.ad ?? null,
+      id: r.id, zaman: r.zaman, tur: 'rezerve', geriAlma: false, belgeNo: r.belgeNo, malzemeId: r.malzemeId, malzemeKod: k?.kod ?? null, malzemeAd: k?.ad ?? null,
       birim: k?.birim ?? null, partiEtiketi: null, miktar: bindenMetin(r.tur === 'kaldir' ? -binde(r.miktar) : binde(r.miktar)), kaynakKonumKod: null, hedefKonumKod: null, opNo: null,
       kaynak: rezerveYazani(r.neden), kisiAd: kisiler.get(r.kisiId) ?? null, aciklama: r.neden,
     });

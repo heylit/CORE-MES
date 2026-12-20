@@ -446,9 +446,12 @@ export const emrinNetSarfi = async (db: Db, uretimEmriId: number, malzemeId: num
     WHERE h.uretim_emri_id = $1 AND h.malzeme_id = $2
       AND (h.cikis_nedeni = 'uretime_sarf' OR (h.tur = 'geri_alma' AND h.hedef_konum_id IS NOT NULL AND h.kaynak_konum_id IS NULL))`, [uretimEmriId, malzemeId]))!.miktar;
 
-export const rezerveKaydiYaz = (db: Db, k: { malzemeId: number; statuId: number | null; uretimEmriId: number; tur: 'ayir' | 'kaldir'; miktar: string; neden: string | null; kisiId: number }): Promise<unknown> => db.sorgu(
-  `INSERT INTO stok_rezerve_kaydi (malzeme_id, statu_id, uretim_emri_id, tur, miktar, neden, kisi_id) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-  [k.malzemeId, k.statuId, k.uretimEmriId, k.tur, k.miktar, k.neden, k.kisiId]);
+export const rezerveKaydiYaz = (db: Db, k: { malzemeId: number; statuId: number | null; uretimEmriId: number; tur: 'ayir' | 'kaldir'; miktar: string; neden: string | null; kisiId: number; belgeNo?: string | null }): Promise<unknown> => db.sorgu(
+  `INSERT INTO stok_rezerve_kaydi (malzeme_id, statu_id, uretim_emri_id, tur, miktar, neden, kisi_id, belge_no) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+  [k.malzemeId, k.statuId, k.uretimEmriId, k.tur, k.miktar, k.neden, k.kisiId, k.belgeNo ?? null]);
+// 4638: Rezerve fişi numarası kullanıldı mı (numara sayacı elle geri alınırsa çakışmasın).
+export const rezerveFisNoVarMi = async (db: Db, no: string): Promise<boolean> =>
+  (await db.tek('SELECT 1 FROM stok_rezerve_kaydi WHERE belge_no = $1 LIMIT 1', [no])) !== null;
 
 export const FASON_GONDERIMI = 'Fason gönderimi';
 export const FASON_GIDIS_DUZELTMESI = 'Fason gidiş düzeltmesi';

@@ -963,7 +963,13 @@ export type TopluGeriAlKomutu = z.output<typeof topluGeriAlGovdesi>;
 // uyari: karar bekleyen ya da red parça düşüldüyse kullanıcıya gösterilecek not (135, 147 b).
 export const hareketCevabi = z.object({ hareketIdler: z.array(z.number().int()), onayliEksi: z.boolean(), uyari: z.string().optional() });
 export type HareketCevabi = z.output<typeof hareketCevabi>;
-export const malKabulCevabi = z.object({ belge: malKabulOzeti, hareketIdler: z.array(z.number().int()) });
+// 4638: mal kabulde emre ayrılan malzemenin Rezerve fişi (ayırma yoksa null); satır emir ve malzeme başına.
+export const rezerveFisiOzeti = z.object({
+  no: z.string(),
+  satirlar: z.array(z.object({ uretimEmriId: z.number().int(), emirNo: z.string().nullable(), malzemeId: z.number().int(), malzemeAd: z.string().nullable(), miktar: ondalikMetinSemasi, birim: z.string().nullable() })),
+});
+export type RezerveFisiOzeti = z.output<typeof rezerveFisiOzeti>;
+export const malKabulCevabi = z.object({ belge: malKabulOzeti, hareketIdler: z.array(z.number().int()), rezerveFisi: rezerveFisiOzeti.nullable().optional() });
 export type MalKabulCevabi = z.output<typeof malKabulCevabi>;
 // farkSayisi: stoğa yazılan fark; onayaGiden: deponun eşiğini aştığı için ikinci yetkiliyi bekleyen fark (1279 a).
 export const sayimCevabi = z.object({ hareketIdler: z.array(z.number().int()), farkSayisi: z.number().int(), onayaGiden: z.number().int() });

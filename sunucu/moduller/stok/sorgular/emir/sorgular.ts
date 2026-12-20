@@ -215,7 +215,7 @@ export const emirRezerveIstegiSil = (db: Db, emirId: number): Promise<unknown> =
   db.sorgu('DELETE FROM stok_emir_rezerve_istegi WHERE uretim_emri_id = $1', [emirId]);
 
 // 3179 a: emrin ayırma kayıtları (ayır / kaldır), eskiden yeniye. Kapanan emrin kaldırma kaydı da buradadır.
-export interface EmirRezerveKaydi { id: number; zaman: string; malzemeId: number; tur: 'ayir' | 'kaldir'; miktar: string; neden: string | null; kisiId: number }
+export interface EmirRezerveKaydi { id: number; zaman: string; malzemeId: number; tur: 'ayir' | 'kaldir'; miktar: string; neden: string | null; kisiId: number; belgeNo: string | null }
 export const emrinRezerveKayitlari = (db: Db, emirId: number): Promise<EmirRezerveKaydi[]> => db.sorgu(
-  `SELECT id::int AS id, ${zamanMetni('zaman')} AS zaman, malzeme_id AS "malzemeId", tur, miktar::text AS miktar, neden, kisi_id AS "kisiId"
+  `SELECT id::int AS id, ${zamanMetni('zaman')} AS zaman, malzeme_id AS "malzemeId", tur, miktar::text AS miktar, neden, kisi_id AS "kisiId", belge_no AS "belgeNo"
      FROM stok_rezerve_kaydi WHERE uretim_emri_id = $1 ORDER BY id`, [emirId]);
