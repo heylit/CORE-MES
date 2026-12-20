@@ -2447,7 +2447,8 @@ export type AcilisTekrarCevabi = z.output<typeof acilisTekrarCevabi>;
 
 // 4620: üretim lotu (refakat partisinin numaralı, yeni akıştaki hâli). D1 iskeleti: liste yalnız lotun doğarken donan künyesini taşır;
 // operasyon, kalite, yer ve atlanan adımlar bakiyeden okunur ve sonraki dilimde (D7) eklenir.
-export const URETIM_LOTU_DURUMLARI = ['acik', 'iptal'] as const;
+// 4620 D6: birlesti = lot başka lota birleşti (stoğu orada); kartı okutulunca birleştiği lot açılır.
+export const URETIM_LOTU_DURUMLARI = ['acik', 'iptal', 'birlesti'] as const;
 
 export const uretimLotuSatiri = z.object({
   id: z.number().int(),
@@ -2476,6 +2477,34 @@ export type UretimLotlariCevabi = z.output<typeof uretimLotlariCevabi>;
 // 4620 D5: elle bölme. Lotta stoklu tek malzeme varsa malzemeId gerekmez.
 export const uretimLotuBolGovdesi = z.object({ miktar: miktarSemasi, malzemeId: kimlik.optional() });
 export type UretimLotuBolGovdesi = z.input<typeof uretimLotuBolGovdesi>;
+// 4620 D6: elle birleştirme (madde 2 a, 6; T9). En az iki, en çok yirmi lot, yinelenmeden.
+export const URETIM_LOTU_BIRLESME_EN_COK = 20;
+const birlesecekIdler = z.array(kimlik).min(2, 'Birleştirmek için en az iki lot seçin.').max(URETIM_LOTU_BIRLESME_EN_COK, 'Bir seferde en çok 20 lot birleşir.')
+  .refine((a) => new Set(a).size === a.length, 'Aynı lot iki kez seçildi.');
+export const uretimLotuBirlesmeSorgusu = z.object({
+  idler: z.preprocess((v) => (typeof v === 'string' ? v.split(',').filter((x) => x !== '').map(Number) : v), birlesecekIdler),
+});
+export const uretimLotuBirlesmeCevabi = z.object({
+  lotlar: z.array(z.object({ id: z.number().int(), lotNo: z.string(), adet: z.number().int().nullable(), miktar: ondalikMetinSemasi, konumKod: z.string().nullable() })),
+  sonrakiNo: z.string().nullable(), miktar: ondalikMetinSemasi, adet: z.number().int().nullable(), engel: z.string().nullable(),
+});
+export type UretimLotuBirlesmeCevabi = z.output<typeof uretimLotuBirlesmeCevabi>;
+export const uretimLotuBirlestirGovdesi = z.object({ lotIdler: birlesecekIdler });
+export type UretimLotuBirlestirGovdesi = z.input<typeof uretimLotuBirlestirGovdesi>;
+export const uretimLotuBirlestirCevabi = z.object({
+  yeni: z.object({ id: z.number().int(), lotNo: z.string(), adet: z.number().int().nullable() }), birlesenler: z.array(z.string()),
+});
+export type UretimLotuBirlestirCevabi = z.output<typeof uretimLotuBirlestirCevabi>;
+// Lotun soyu: üst (geldiği) ve alt (doğurduğu) lotlar; birleştiyse birleştiği lot.
+export const URETIM_LOTU_SOY_TURLERI = ['bolme', 'birlesme', 'karantina', 'hurda', 'rework', 'tuketim', 'devir'] as const;
+export const uretimLotuSoyuCevabi = z.object({
+  lotNo: z.string(), birlestigi: z.object({ id: z.number().int(), lotNo: z.string().nullable() }).nullable(),
+  satirlar: z.array(z.object({
+    yon: z.enum(['ust', 'alt']), lotId: z.number().int(), lotNo: z.string().nullable(), tur: z.enum(URETIM_LOTU_SOY_TURLERI), miktar: ondalikMetinSemasi,
+    kisiAd: z.string().nullable(), zaman: zamanSemasi,
+  })),
+});
+export type UretimLotuSoyuCevabi = z.output<typeof uretimLotuSoyuCevabi>;
 export const uretimLotuBolCevabi = z.object({
   yeni: z.object({ id: z.number().int(), lotNo: z.string(), partiId: z.number().int(), miktar: ondalikMetinSemasi }),
   ustKalan: ondalikMetinSemasi,

@@ -40,7 +40,10 @@ import {
   artikParcaCevabi, artikParcaGovdesi, artikParcaKapatGovdesi, artikParcaParametresi, artikParcalarCevabi, artikParcalarSorgusu, ayirmaCevabi, ayirmaIlerletGovdesi,
   ayirmaIptalGovdesi, ayirmaIstekleriCevabi, ayirmaIstekleriSorgusu, ayirmaParametresi, ihtiyaclarCevabi, olcuAramaCevabi, olcuAramaSorgusu, stoktanKarsilaGovdesi,
 } from '#paylasilan/sozlesme/stok-kontrol.ts';
-import { uretimLotlariCevabi, uretimLotuBolCevabi, uretimLotuBolGovdesi, uretimLotuBolmeCevabi } from '#paylasilan/sozlesme/stok.ts';
+import {
+  uretimLotlariCevabi, uretimLotuBirlesmeCevabi, uretimLotuBirlesmeSorgusu, uretimLotuBirlestirCevabi, uretimLotuBirlestirGovdesi, uretimLotuBolCevabi, uretimLotuBolGovdesi,
+  uretimLotuBolmeCevabi, uretimLotuSoyuCevabi,
+} from '#paylasilan/sozlesme/stok.ts';
 import * as s from './servis.ts';
 import * as mf from './malzeme-fisi.ts';
 import { emrinFisleri } from './emir-fisleri.ts';
@@ -313,6 +316,12 @@ export const uclar = [
   // 4620 D5: elle bölme (Stok Merkezi > Üretim lotları); depo işlemi.
   uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/uretim-lotlari/:id/bol', yetki: 'stok.transfer', parametre: kimlikParametresi,
     govde: uretimLotuBolGovdesi, cevap: uretimLotuBolCevabi, isle: ({ db, kullanici, parametre, govde }) => s.elleBol(db, kullanici.id, parametre.id, govde) }),
+  // 4620 D6: elle birleştirme (aynı emir, aynı döküm, aynı adım; T9) ve lotun soyu.
+  uc({ yontem: 'GET', yol: '/stok/uretim-lotlari/birlestirme', yetki: 'stok.transfer', sorgu: uretimLotuBirlesmeSorgusu, cevap: uretimLotuBirlesmeCevabi,
+    isle: ({ db, sorgu }) => s.birlesmeOnizleme(db, sorgu.idler) }),
+  uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/uretim-lotlari/birlestir', yetki: 'stok.transfer',
+    govde: uretimLotuBirlestirGovdesi, cevap: uretimLotuBirlestirCevabi, isle: ({ db, kullanici, govde }) => s.elleBirlestir(db, kullanici.id, govde.lotIdler) }),
+  uc({ yontem: 'GET', yol: '/stok/uretim-lotlari/:id/soy', yetki: OKUMA, parametre: kimlikParametresi, cevap: uretimLotuSoyuCevabi, isle: ({ db, parametre }) => s.uretimLotuSoyu(db, parametre.id) }),
   uc({ yontem: 'GET', yol: '/stok/lot-bekleyen-kartlar', yetki: OKUMA, cevap: lotBekleyenKartlarCevabi, isle: ({ db }) => s.lotBekleyenKartlar(db) }),
   uc({ yontem: 'POST', yol: '/stok/refakat-partileri/:id/iptal-et', yetki: 'stok.transfer', parametre: kimlikParametresi, govde: surumGovdesi, cevap: refakatPartisiCevabi, isle: ({ db, kullanici, parametre, govde }) => s.refakatPartisiIptal(db, kullanici.id, parametre.id, govde) }),
   // 3175 a: emrin fişleri ve bütün hareketleri; stoğu okuyan görür (emri görmek tek başına yetmez), fiyat yok.

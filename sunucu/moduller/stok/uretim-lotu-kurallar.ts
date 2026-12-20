@@ -45,6 +45,8 @@ export function kaliteLotu(lotNo: string | null, kaliteKarari: string | null | u
   if (hurdaLotuMu(lotNo)) return 'hurda';
   return reworkLotuMu(lotNo) ? 'rework' : null;
 }
+// D6 (T6): birleşen lotun eski kartı teslim, bölme, iş emri ve -K kaynağı olamaz; stok birleştiği lottadır.
+export const BIRLESMIS_LOT = 'Lot başka lota birleşti; birleştiği lotun kartını okutun.';
 // Lotun kalite ekinden doğan engel (teslim, bölme, iş emri); yoksa null. Kısa metin Okut seçeneklerinde.
 export function kaliteLotuEngeli(lotNo: string | null, kaliteKarari: string | null | undefined): { ileti: string; kisa: string } | null {
   switch (kaliteLotu(lotNo, kaliteKarari)) {
@@ -105,11 +107,13 @@ export const LOT_KARISIK_LISTE = 'Üretim lotu istekleri ile eski akıştaki ist
 // ---- D4: lot bazlı teslim et / teslim al (KURGU 4620 madde 9-10, T1, T4) ------------------------------------------------------------
 // Kartla teslimde lotun stoğu lotun kendi partisindedir; yoldaki lot ikinci kez gönderilmez (önce alınır ya da geri çekilir, 409).
 export function uretimLotuTeslimEngeli(
-  l: { durum: 'acik' | 'iptal'; malzemeId: number; uretimEmriId: number; lotPartisi: number | null; yoldaki: { no: string } | null; uretimLotNo?: string | null; kaliteKarari?: string | null },
+  l: { durum: 'acik' | 'iptal'; malzemeId: number; uretimEmriId: number; lotPartisi: number | null; yoldaki: { no: string } | null; uretimLotNo?: string | null; kaliteKarari?: string | null;
+    birlestigiRefakatPartisiId?: number | null },
   g: { malzemeId: number; partiId: number | null | undefined; uretimEmriId: number | null | undefined },
 ): { ileti: string; cakisma: boolean } | null {
   const red = (ileti: string) => ({ ileti, cakisma: false });
   if (l.durum === 'iptal') return red('Refakat kartı iptal edilmiş; geçerli kartı okutun.');
+  if (l.birlestigiRefakatPartisiId != null) return red(BIRLESMIS_LOT);
   const kalite = kaliteLotuEngeli(l.uretimLotNo ?? null, l.kaliteKarari);
   if (kalite !== null) return red(kalite.ileti);
   if (g.malzemeId !== l.malzemeId) return red('Malzeme refakat kartındakiyle aynı değil.');
@@ -171,4 +175,63 @@ export function uretimLotuSecenekleri(k: {
     : kapali(k.stoklu ? 'Lot bir istasyonunda değil; önce istasyona teslim edilir.' : 'Lotun stoğu yok.');
   const onerilen = k.anaEylem === 'teslim-al' ? 'teslim-al' : k.anaEylem === 'teslim-et' ? 'teslim-et' : 'is-emri';
   return { isEmri, teslimEt, teslimAl, onerilen };
+}
+
+// ---- D6: elle birleştirme (KURGU 4620 madde 2 a, 6, T9; Risk D6 plan soru 1-2) ----------------------------------------------------
+// Durdur (neden: lot tek konum, tek statü ve tek kalite taşır; aksi toplam çift sayılır ya da soy yanlış yazılır). Aynı emir ve aynı
+// kaynak malzeme lotu (döküm) zorunlu (madde 2 a); revler ve atlanan adımlar aynı; her lotun stoğu her malzemede tek satırda ve bu satır
+// lotlar arasında aynı. Farklı kökten gelen lotlar birleşir; ama kökleri farklı hazırlık listesinden doğduysa ya da biri hazırlık yerinde
+// duruyorsa durur: hazırlık isteği kökün soyundaki bakiyeye bakar, başka köke geçen stok isteği erken kapatırdı.
+export const BIRLESME_EN_COK = 20;
+export interface BirlesecekLot {
+  id: number; lotNo: string; uretimEmriId: number; malzemeId: number; kaynakPartiId: number | null; rotaRevizyonuId: number | null;
+  mamulRevizyonu: string | null; atlananAdimlar: readonly number[]; durum: 'acik' | 'iptal'; birlesti: boolean; kaliteKarari: string | null;
+  yoldaki: string | null; kokId: number; toplamaId: number | null; hazirlikta: boolean;
+  stok: readonly { malzemeId: number; satirlar: readonly LotBakiyesi[] }[];
+}
+export type BirlesmeEngeli = { ileti: string; cakisma: boolean };
+const satirAnahtari = (b: LotBakiyesi): string => `${String(b.konumId)}|${String(b.statuId)}|${b.kaliteDurumu}`;
+export function birlesmeEngeli(lotlar: readonly BirlesecekLot[]): BirlesmeEngeli | null {
+  const red = (ileti: string): BirlesmeEngeli => ({ ileti, cakisma: false });
+  if (lotlar.length < 2) return red('Birleştirmek için en az iki lot seçin.');
+  if (lotlar.length > BIRLESME_EN_COK) return red(`Bir seferde en çok ${String(BIRLESME_EN_COK)} lot birleşir.`);
+  if (new Set(lotlar.map((l) => l.id)).size !== lotlar.length) return red('Aynı lot iki kez seçildi.');
+  for (const l of lotlar) {
+    if (l.durum === 'iptal') return red(`${l.lotNo}: refakat kartı iptal edilmiş.`);
+    if (l.birlesti) return { ileti: `${l.lotNo}: lot az önce başka lota birleşti; yeniden seçin.`, cakisma: true };
+    const kalite = kaliteLotu(l.lotNo, l.kaliteKarari);
+    if (kalite !== null) return red(`${l.lotNo}: ${kaliteLotuEngeli(l.lotNo, l.kaliteKarari)?.ileti ?? 'Rework lotu birleştirilmez.'}`);
+    if (l.yoldaki !== null) return { ileti: `${l.lotNo}: lot yolda (${l.yoldaki}); önce alınsın ya da geri çekilsin.`, cakisma: true };
+    const dolu = l.stok.map((s) => ({ ...s, satirlar: s.satirlar.filter((b) => b.miktar > 0n) })).filter((s) => s.satirlar.length > 0);
+    if (dolu.length === 0) return red(`${l.lotNo}: lotun stoğu yok.`);
+    if (dolu.some((s) => s.satirlar.length > 1)) return red(`${l.lotNo}: lot birden çok yerde ya da durumda; önce tek yere toplansın.`);
+  }
+  const ilk = lotlar[0]!;
+  const tekSatir = (l: BirlesecekLot): Map<number, string> =>
+    new Map(l.stok.flatMap((s) => s.satirlar.filter((b) => b.miktar > 0n).map((b) => [s.malzemeId, satirAnahtari(b)] as const)));
+  const ilkSatir = tekSatir(ilk);
+  for (const l of lotlar.slice(1)) {
+    if (l.uretimEmriId !== ilk.uretimEmriId) return red(`${l.lotNo}: başka emrin lotu; yalnız aynı emrin lotları birleşir.`);
+    if (l.malzemeId !== ilk.malzemeId || l.kaynakPartiId !== ilk.kaynakPartiId) return red(`${l.lotNo}: malzeme ya da malzeme lotu (döküm) farklı.`);
+    if (l.rotaRevizyonuId !== ilk.rotaRevizyonuId || l.mamulRevizyonu !== ilk.mamulRevizyonu || l.atlananAdimlar.join(',') !== ilk.atlananAdimlar.join(',')) {
+      return red(`${l.lotNo}: rota ya da mamul revizyonu farklı.`);
+    }
+    const s = tekSatir(l);
+    if (s.size !== ilkSatir.size || [...s.keys()].some((m) => !ilkSatir.has(m))) return red(`${l.lotNo}: lotlardaki malzemeler farklı.`);
+    if ([...s].some(([m, a]) => ilkSatir.get(m) !== a)) return red(`${l.lotNo}: yer, son operasyon (statü) ya da kalite durumu farklı.`);
+  }
+  if (new Set(lotlar.map((l) => l.kokId)).size > 1) {
+    if (new Set(lotlar.map((l) => l.toplamaId)).size > 1) return red('Lotlar farklı hazırlık listelerinden doğdu; birleşmez.');
+    const h = lotlar.find((l) => l.hazirlikta);
+    if (h !== undefined) return red(`${h.lotNo}: lot hazırlık yerinde; önce teslim edilsin.`);
+  }
+  return null;
+}
+// Soy satırının miktarı (UNIQUE üst, alt, tür: lot başına tek satır; miktar > 0): kart malzemesindeki miktar, o malzemede yoksa ilk stoklu
+// malzemeninki.
+export function birlesmeSoyMiktari(l: Pick<BirlesecekLot, 'malzemeId' | 'stok'>): bigint {
+  const toplam = (s: { satirlar: readonly LotBakiyesi[] }): bigint => s.satirlar.reduce((t, b) => t + (b.miktar > 0n ? b.miktar : 0n), 0n);
+  const kart = l.stok.find((s) => s.malzemeId === l.malzemeId);
+  if (kart !== undefined && toplam(kart) > 0n) return toplam(kart);
+  return l.stok.map(toplam).find((m) => m > 0n) ?? 0n;
 }
