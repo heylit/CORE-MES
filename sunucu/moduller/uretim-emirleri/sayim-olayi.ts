@@ -164,3 +164,11 @@ export async function kaliteKarariBildir(db: Db, olay: Omit<KaliteKarariOlayi, '
   if (olay.adet === 0) return;
   for (const d of [...kararDinleyicileri]) await d(db, { ...olay, adet: String(olay.adet) });
 }
+
+// 4620 D5c2 (KURGU T8): sayımın üretim lotunda mı olduğu stoktadır (kart numaralı lot mu, kartsızda emir lot akışında mı). Stok bu modülü
+// okur; çözücü kablolamayla bağlanır, salt okunurdur. Bağlı değilse (lotsuz kurulum) kural uygulanmaz.
+export type LotluSayimCozucusu = (db: Db, g: { uretimEmriId: number; ustEmirId: number | null; refakatPartisiId: number | null }) => Promise<boolean>;
+let lotluSayimCozucusu: LotluSayimCozucusu | null = null;
+export function lotluSayimCozucusuKaydet(c: LotluSayimCozucusu | null): void { lotluSayimCozucusu = c; }
+export const lotluSayimMi = (db: Db, g: Parameters<LotluSayimCozucusu>[1]): Promise<boolean> =>
+  lotluSayimCozucusu === null ? Promise.resolve(false) : lotluSayimCozucusu(db, g);

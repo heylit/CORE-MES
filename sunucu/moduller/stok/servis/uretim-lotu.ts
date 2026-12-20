@@ -274,6 +274,14 @@ export async function karantinaAyir(db: Db, g: KarantinaIstegi): Promise<{ lot: 
   return { lot: { id, lotNo }, uyari: null };
 }
 
+// ---- D5c2: sayım üretim lotunda mı (KURGU T8; Risk D5c2 koşul 2) -------------------------------------------------------------------
+// Salt okunur: kart verildiyse numaralı lot mu; kartsızda emir (ya da kolun üst emri) lot akışında mı.
+export async function lotluSayimMi(db: Db, g: { uretimEmriId: number; ustEmirId: number | null; refakatPartisiId: number | null }): Promise<boolean> {
+  if (g.refakatPartisiId !== null) return (await sorgular.refakatPartisiBul(db, g.refakatPartisiId))?.uretimLotNo != null;
+  if (await sorgular.emirLotAkisinda(db, g.uretimEmriId)) return true;
+  return g.ustEmirId !== null && sorgular.emirLotAkisinda(db, g.ustEmirId);
+}
+
 // Hazırlanan istek (D2 'hazirlandi'), listenin o emre o malzemede doğurduğu lotların hiçbiri hazırlık konumunda kalmayınca 'teslim' olur
 // (Risk D4 koşul A: olaydan değil bakiyeden). Lot hazırlık konumundan çıkan her yolda (teslim alma, elle taşıma) çağrılır. İstek satırları
 // lot kilidinin hemen arkasında, bakiyeden önce kilitlenir (Test D4a, Risk D4 notu 1): aynı isteğin iki lotu aynı anda çıkarsa ikinci
