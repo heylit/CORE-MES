@@ -311,6 +311,11 @@ describe('stok: üretim lotunda sayım (gerçek PostgreSQL)', () => {
     await o().sahip.sorgu(
       `INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, refakat_partisi_id, is_emri_id) VALUES ($1, $2, $3, 'saglam', 1, $4, $5)`,
       [x.e, kisiler.get('operator'), x.a.id, b, op20]);
-    assert.deepEqual(await son(await cocuk([a, b], 'birlesme', 'D')), { sonAdim: null, belirsiz: true }, 'farklı adımdaki üstler belirsiz');
+    const d = await cocuk([a, b], 'birlesme', 'D');
+    assert.deepEqual(await son(d), { sonAdim: null, belirsiz: true }, 'farklı adımdaki üstler belirsiz');
+    // D7e2: Üretim lotları listesi aynı son adımı ve belirsizliği taşır (Operasyon sütunu).
+    const liste = uretimLotlariCevabi.parse((await istek('depo', 'GET', '/stok/uretim-lotlari')).govde).lotlar;
+    const satir = (id: number) => { const l = liste.find((y) => y.id === id)!; return [l.sonAdim?.opNo ?? null, l.sonAdimBelirsiz]; };
+    assert.deepEqual([satir(x.ul.id), satir(a), satir(d)], [[10, false], [10, false], [null, true]]);
   });
 });

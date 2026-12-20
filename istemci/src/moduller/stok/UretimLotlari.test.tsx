@@ -14,7 +14,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const LOT: UretimLotuSatiri = {
   id: 7, lotNo: 'UL-2600123', kokLotNo: null, uretimEmriId: 120, emirNo: 'UE-000120', malzemeId: 901, malzemeAd: 'ORN-FLANS-001 Deneme flans',
   kaynakLotNo: 'LT-000310', mamulRevizyonu: 'C', adet: 40, durum: 'acik', kaliteKarariBekliyor: false, kaliteLotu: null, kayitZamani: '2026-12-19T08:10:00+03:00',
-  rotaRevizyonu: 'A', atlananAdimlar: [], yoldaki: null, sonAdim: null,
+  rotaRevizyonu: 'A', atlananAdimlar: [], yoldaki: null, sonAdim: null, sonAdimBelirsiz: false,
   stok: [{ malzemeId: 901, konumId: 5, konumKod: 'ORN-IST1', statuId: null, kaliteDurumu: 'serbest', miktar: '10.000' }],
 };
 
@@ -176,10 +176,14 @@ describe('Üretim lotları: şimdiki hâl sütunları (4620 D7e)', () => {
       { ...LOT, id: 22, lotNo: 'UL-2600125', yoldaki: { teslimNo: 'TS-000004', hedefKod: 'ORN-IST2' } },
       { ...LOT, id: 23, lotNo: 'UL-2600126-K1', kaliteLotu: 'kalitede', kaliteKarariBekliyor: true, stok: [st('ORN-KAL', 'karar_bekliyor')] },
       { ...LOT, id: 24, lotNo: 'UL-2600127', durum: 'birlesti', rotaRevizyonu: null, mamulRevizyonu: null, stok: [] },
+      { ...LOT, id: 25, lotNo: 'UL-2600128-D', sonAdimBelirsiz: true },
     ] });
     const tablo = within(await screen.findByRole('table', { name: 'Üretim lotları' }));
     const satir = (no: string) => within(tablo.getByText(no).closest('tr')!);
-    expect(satir('UL-2600123').getAllByText('Serbest')).toHaveLength(2);
+    // Sayımsız stoklu lot: operasyon "İşlem görmedi", kalite "Serbest" (iki anlam ayrı yazılır).
+    expect(satir('UL-2600123').getByText('İşlem görmedi')).toBeTruthy();
+    expect(satir('UL-2600123').getAllByText('Serbest')).toHaveLength(1);
+    expect(satir('UL-2600128-D').getByText('Adımlar farklı')).toBeTruthy();
     expect(satir('UL-2600123').getByText('ORN-IST1')).toBeTruthy();
     expect(satir('UL-2600124').getByText('OP20 Tornalama')).toBeTruthy();
     expect(satir('UL-2600124').getByText('Red')).toBeTruthy();
@@ -189,6 +193,7 @@ describe('Üretim lotları: şimdiki hâl sütunları (4620 D7e)', () => {
     expect(satir('UL-2600126-K1').getByText('Karar bekliyor')).toBeTruthy();
     const bos = satir('UL-2600127');
     expect(bos.queryByText('Serbest')).toBeNull();
+    expect(bos.queryByText('İşlem görmedi')).toBeNull();
     expect(bos.queryByText('0')).toBeNull();
     expect(bos.getAllByText('—').length).toBeGreaterThanOrEqual(4);
   });

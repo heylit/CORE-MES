@@ -27,9 +27,10 @@ const KALITE_SIRASI: readonly KaliteDurumu[] = ['red', 'karar_bekliyor', 'sartli
 export const lotKalitesi = (stok: LotStogu): KaliteDurumu | null => KALITE_SIRASI.find((k) => stok.some((b) => b.kaliteDurumu === k)) ?? null;
 const yerHucresi = (l: UretimLotuSatiri): ReactNode =>
   (l.yoldaki !== null ? `Yolda › ${l.yoldaki.hedefKod ?? YOK}` : ilkVeKalan(l.stok.map((b) => b.konumKod)));
-// Hiç sayılmamış stoklu lot "Serbest" (KURGU V5: işlem görmemiş); stoksuz lotun (birleşmiş, kapanmış) operasyonu yok.
+// Hiç sayılmamış stoklu lot "İşlem görmedi" (kalitenin "Serbest"inden ayrı; Arayüz D7e notu); üstleri farklı adımda birleşen lot
+// "Adımlar farklı"; stoksuz lotun (birleşmiş, kapanmış) operasyonu yok.
 const operasyonMetni = (l: UretimLotuSatiri): string =>
-  (l.sonAdim !== null ? `OP${String(l.sonAdim.opNo)} ${l.sonAdim.ad}` : l.stok.length > 0 ? 'Serbest' : YOK);
+  (l.sonAdim !== null ? `OP${String(l.sonAdim.opNo)} ${l.sonAdim.ad}` : l.sonAdimBelirsiz ? 'Adımlar farklı' : l.stok.length > 0 ? 'İşlem görmedi' : YOK);
 const revMetni = (l: UretimLotuSatiri): string =>
   (l.rotaRevizyonu === null && l.mamulRevizyonu === null ? YOK : `${l.rotaRevizyonu ?? YOK} / ${l.mamulRevizyonu ?? YOK}`);
 // Sıra (KURGU 4620 bölüm 15, Arayüz D6 notu 1): lotun şimdiki hâli (durum, operasyon, kalite, yer, adet) 1280'de ilk ekranda,
