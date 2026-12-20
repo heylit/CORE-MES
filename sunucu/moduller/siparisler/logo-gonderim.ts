@@ -3,6 +3,7 @@ import { gecersiz } from '#cekirdek/hata.ts';
 import { ORAN_ESKIME_GUNU, ORAN_KULLANIMLARI } from '#paylasilan/sozlesme/finans.ts';
 import { kurCiftiGetir } from '../finans/disari.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
+import { teklifLogoDurumu, teklifLogoDurumuGider, type TeklifLogoDurumu } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
 // Logo satış işinin kaynağı (H10, soru 238): tipler logo modülünün SatisKaynagi arayüzüyle yapısal olarak aynıdır (logo iç tipi ithal edilmez).
@@ -11,6 +12,8 @@ export interface SiparislerLogoTeklifi {
   id: number; no: string; tarih: string; gecerlilikBitis: string | null; paraBirimi: string; kur: string | null; firmaId: number | null;
   // 3471: sürümün notu ve satırın tanımı Logo'da teklif notu ve satır açıklaması olur.
   not: string | null;
+  // 4636 B: teklif başlığının projesi (4612) ve proje Logo'da yokken ilk bekleme anı.
+  projeId: number | null; projeBekleme: Date | null;
   satirlar: {
     satirId: number; stokKodu: string | null; hizmet: boolean; miktar: string; birim: string; birimFiyat: string; iskontoYuzdesi: string | null; termin: string | null;
     aciklama: string | null;
@@ -60,7 +63,7 @@ export async function logoyaGidecekSatisTeklifleri(db: Db, sinir: number): Promi
     }
     sonuc.push({
       id: s.id, no: surumluNo(s.no, s.surum_no), tarih: s.tarih, gecerlilikBitis: s.gecerlilik, paraBirimi: s.para_birimi, kur, firmaId: s.firma_id,
-      not: s.aciklama,
+      not: s.aciklama, projeId: s.proje_id, projeBekleme: s.proje_bekleme,
       satirlar: satirlar.map((r) => {
         const kart = r.malzeme_no === null ? undefined : kartlar.get(r.malzeme_no);
         return {
@@ -125,6 +128,69 @@ async function logoSonucuYaz(db: Db, tur: 'teklif' | 'siparis', id: number, sonu
 export const satisTeklifiLogoSonucu = (db: Db, id: number, sonuc: SiparislerLogoSonucu): Promise<void> => logoSonucuYaz(db, 'teklif', id, sonuc);
 export const satisTeklifiLogoyaGonderilmeyecek = (db: Db, siraIdler: readonly number[]): Promise<void> => sorgular.teklifSiralariGonderilmeyecek(db, siraIdler);
 export const satisSiparisiLogoSonucu = (db: Db, id: number, sonuc: SiparislerLogoSonucu): Promise<void> => logoSonucuYaz(db, 'siparis', id, sonuc);
+
+// 4636 A: Logo'daki onay durumu CORE'dakinden farklı teklif sürümleri. Liste (3a) ve gönderim aynı süzgeçten geçer (Risk 3).
+// Gönderimde (ayir) satırlar kilitlenir, başka turun kilitlediği atlanır ve değer "gönderimde" işaretlenir; işaret sonuç gelince kalkar.
+// Logo kayıt no sayı değilse (eski elle bağlama gibi) satır atlanır. Yetki denetlemez; çağıran Logo işidir.
+export interface SiparislerTeklifDurumu {
+  id: number; logoKayitNo: number; no: string; surumNo: number; istenen: TeklifLogoDurumu; gonderilen: TeklifLogoDurumu | null; hata: string | null;
+  // Bu satır için Logo'ya son durum isteğinin zamanı; ondan eski ayna okuması bu isteğin sonucunu göstermez.
+  sonIstek: Date | null;
+}
+// Ayırmada en çok `sinir` satır işaretlenir; işaretlenip gönderilmeyen satır kalmaz (sonraki tur kalanları alır).
+export async function logoyaGidecekTeklifDurumlari(
+  db: Db, esik: Date, ayir: { simdi: Date; sinir: number } | null,
+): Promise<SiparislerTeklifDurumu[]> {
+  const sonuc: SiparislerTeklifDurumu[] = [];
+  for (const r of await sorgular.logoTeklifDurumuSatirlari(db, ayir !== null)) {
+    const logoKayitNo = Number(r.logo_kayit_no);
+    if (!Number.isInteger(logoKayitNo) || logoKayitNo <= 0) continue;
+    const istenen = teklifLogoDurumu({ durum: r.teklif_durumu, kabulSurumu: r.kabul_surumu, sonSurum: r.son_surum }, r.surum_no);
+    const nedenZamani = istenen === 2 && r.teklif_durumu !== 'red' && r.teklif_durumu !== 'kabul' ? r.ust_surum_zamani : r.guncelleme;
+    const x = { istenen, gonderilen: r.gonderilen as TeklifLogoDurumu | null, gonderiliyor: r.gonderiliyor as TeklifLogoDurumu | null, nedenZamani };
+    if (!teklifLogoDurumuGider(x, esik)) continue;
+    if (ayir !== null && sonuc.length >= ayir.sinir) break;
+    if (ayir !== null) await sorgular.logoTeklifDurumuGonderiliyor(db, r.id, x.istenen, ayir.simdi);
+    sonuc.push({ id: r.id, logoKayitNo, no: r.no, surumNo: r.surum_no, istenen: x.istenen, gonderilen: x.gonderilen, hata: r.hata, sonIstek: r.son_istek });
+  }
+  return sonuc;
+}
+// İstek atılmadan hemen önce, ayrı transaction'da (ayırma ve istek atılmayan sonuçlar bu zamanı değiştirmez; Risk A-2).
+export const teklifDurumuIstegi = (db: Db, id: number, simdi: Date): Promise<void> => sorgular.logoTeklifDurumuIstegi(db, id, simdi);
+export const teklifDurumuLogoSonucu = (
+  db: Db, id: number, s: { tur: 'basarili'; deger: TeklifLogoDurumu } | { tur: 'reddedildi' | 'bilinmiyor'; hata: string }, simdi: Date,
+): Promise<void> => sorgular.logoTeklifDurumuSonucuYaz(db, id, s, simdi);
+
+// 4636 B: teklifin projesi. Bekleme ilk kez yazılır ve kalıcıdır; Logo'daki teklifin proje kodu yardımcının geri okuduğu değerdir.
+export const teklifProjeBeklemesi = (db: Db, id: number, simdi: Date): Promise<Date> => sorgular.logoTeklifProjeBeklemesi(db, id, simdi);
+export const teklifLogoProjeKodu = (db: Db, id: number, kod: string | null): Promise<void> => sorgular.logoTeklifProjeKoduYaz(db, id, kod);
+
+export interface SiparislerTeklifProjesi {
+  id: number; logoKayitNo: number; no: string; surumNo: number; projeId: number;
+  // Yazılacak kod (proje Logo'da) ve CORE'un Logo'daki teklifte bildiği kod (yoksa projesiz).
+  kod: string; bilinen: string | null; sonIstek: Date | null; hata: string | null;
+}
+// Proje kodu Logo'daki tekliften farklı olan satırlar (B3). hedef: projenin Logo'da açılmış kodu (yoksa null; o satır atlanır). Ayırmada en çok
+// `sinir` satır "gönderimde" işaretlenir (A-1 kalıbı); işaretlenen her satır bu turda gönderilir.
+export async function logoyaGidecekTeklifProjeleri(
+  db: Db, simdi: Date, hedef: (projeId: number) => Promise<string | null>, ayir: { sinir: number } | null,
+): Promise<SiparislerTeklifProjesi[]> {
+  const sonuc: SiparislerTeklifProjesi[] = [];
+  for (const r of await sorgular.logoTeklifProjeSatirlari(db, simdi, ayir !== null)) {
+    const logoKayitNo = Number(r.logo_kayit_no);
+    if (!Number.isInteger(logoKayitNo) || logoKayitNo <= 0) continue;
+    const kod = await hedef(r.proje_id);
+    if (kod === null || kod === r.bilinen) continue;
+    if (ayir !== null && sonuc.length >= ayir.sinir) break;
+    if (ayir !== null) await sorgular.logoTeklifProjeGonderiliyor(db, r.id, kod);
+    sonuc.push({ id: r.id, logoKayitNo, no: r.no, surumNo: r.surum_no, projeId: r.proje_id, kod, bilinen: r.bilinen, sonIstek: r.son_istek, hata: r.hata });
+  }
+  return sonuc;
+}
+export const teklifProjesiIstegi = (db: Db, id: number, simdi: Date): Promise<void> => sorgular.logoTeklifProjeIstegi(db, id, simdi);
+export const teklifProjesiLogoSonucu = (
+  db: Db, id: number, s: Parameters<typeof sorgular.logoTeklifProjeSonucuYaz>[2],
+): Promise<void> => sorgular.logoTeklifProjeSonucuYaz(db, id, s);
 
 // Logo modülünün rozeti ve araması için: belge kimliğinden sıralara ya da sıradan belgeye.
 export const logoSiralari = (db: Db, tur: 'teklif' | 'siparis', belgeIdler: readonly number[]) => sorgular.logoSiraEslemesi(db, tur, 'belge', belgeIdler);

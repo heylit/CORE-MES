@@ -19,6 +19,7 @@ import type { SahteSatisVerisi } from '../sahte-satis-siparisi.ts';
 import { CORE_A_AL_ILETILERI, LOGODA_YOK_ILETISI, degisenAfter, degisenImleci } from './kurallar.ts';
 import { SATIS_SIPARISI_TURU } from './satis-siparisi.ts';
 import { turuCalistir } from './servis.ts';
+import { logoDurumuYaz } from './sorgular.ts';
 
 // 4515 D3b (madde 4): Logo'da sonradan değişen fiş değişenler imleciyle okunur (eksiği Logo'da giderilen salt fiş alınır, geçmiş fişin yalnız
 // başlığı güncellenir, alınmış fişe dokunulmaz); tam okumada Logo'da silinen alınmamış fiş aynadan kalkar. Köprü 127.0.0.1'deki sahte yardımcıdır;
@@ -120,7 +121,7 @@ describe('4515 D3b: değişen ve silinen Logo satış siparişi (gerçek Postgre
     assert.deepEqual(await imlec(), { degisme: '2026-12-12T08:50:00.000', ref: '0', son_hata: null });
   });
 
-  test('DG-2 Logo\'da eksiği giderilen fiş 30 dk beklemeden alınır; geçmiş fişin yalnız başlığı güncellenir; alınmış fiş okunmaz; imleç son değişende', async () => {
+  test('DG-2 Logo\'da eksiği giderilen fiş 30 dk beklemeden alınır; geçmiş fişin yalnız başlığı güncellenir; alınmış fiş yalnız durum için okunur; imleç son değişende', async () => {
     veri.siparisler.find((o) => o['logicalRef'] === 501)!['lines'] = [satir(5011, kartKodu)];
     degisenler.basliklar['satis-siparisi'].push(
       degisen(501, '2026-11-20', '2026-12-12T12:01:00.000+03:00'),
@@ -137,7 +138,9 @@ describe('4515 D3b: değişen ve silinen Logo satış siparişi (gerçek Postgre
     const a2 = await ayna(502);
     assert.deepEqual([a2?.durum, a2?.nedenler, a2?.satirlar, Number(a2?.net)], ['salt', [CORE_A_AL_ILETILERI.gecmis], [], 1500], 'geçmiş: başlık güncel, içerik okunmaz');
     assert.equal(icerikIstegi(502), once[1]);
-    assert.equal(icerikIstegi(503), once[2], 'alınmış fiş yeniden okunmaz');
+    // 4635: alınmış fişin yalnız Logo durumu için içerik bir kez okunur; değerlendirme ve alma yeniden koşmaz (DG-9).
+    assert.equal(icerikIstegi(503), once[2]! + 1, 'alınmış fiş durum için bir kez okunur');
+    assert.equal((await ayna(503))?.durum, 'alindi');
     assert.deepEqual(await imlec(), { degisme: '2026-12-12T09:03:00.000', ref: '502', son_hata: null });
   });
 
@@ -160,6 +163,57 @@ describe('4515 D3b: değişen ve silinen Logo satış siparişi (gerçek Postgre
     assert.equal((await ayna(504))?.durum, 'salt', 'eksiği sürüyor');
     assert.equal((await imlec())?.degisme, '2026-12-12T09:21:00.000');
     degisenler.sayfa = 200;
+  });
+
+  // 4635 D2 (Risk 1-3, Test plan bakışı): alınmış fişin Logo onay, sevk ve kapanma durumu aynaya yazılır; CORE kaydı, aynanın alınma izi
+  // ve CORE sipariş sayısı değişmez; eski değişme zamanlı okuma yenisini ezmez, eşitte son okuma yazılır.
+  const durumu = (ref: number) => ortam.sahip.tek<{
+    id: number; durum: string; core_id: number | null; nedenler: string[]; logo_durumu: number | null; logo_iptal: boolean | null;
+    satirlar: { ref: number; sevkEdilen: string; kapali: boolean; iptal: boolean; onayDurumu: number | null }[] | null; degisme: string | null;
+  }>(`SELECT id, durum, core_id, nedenler, logo_durumu, logo_iptal, logo_satir_durumlari AS satirlar, logo_durum_degisme AS degisme
+        FROM logo_ayna WHERE tur = 'satis-siparisi' AND logo_kayit_no = $1`, [ref]);
+  const siparisSayisi = async (): Promise<number> => Number((await ortam.sahip.tek<{ n: string }>('SELECT count(*)::text AS n FROM siparisler_siparis'))!.n);
+  const kalemSayisi = async (id: number): Promise<number> =>
+    Number((await ortam.sahip.tek<{ n: string }>('SELECT count(*)::text AS n FROM siparisler_siparis_satiri WHERE siparis_id = $1', [id]))!.n);
+
+  test('DG-9 alınmış fişin Logo durumu (kısmi sevk, eklenen satır, satır onayı) aynaya yazılır; CORE sipariş ve kalemi değişmez', async () => {
+    const once = await durumu(503);
+    assert.equal(once?.durum, 'alindi');
+    assert.ok(once?.satirlar !== null && once?.satirlar.length === 1, 'alındığı andaki satır durumu yazılı');
+    const [siparisOnce, kalemOnce] = [await siparisSayisi(), await kalemSayisi(once!.core_id!)];
+    const o = veri.siparisler.find((x) => x['logicalRef'] === 503)!;
+    o['lines'] = [{ ...satir(5031, kartKodu), shippedQuantity: 4, status: 4 }, { ...satir(5032, kartKodu), status: 2 }];
+    degisenler.basliklar['satis-siparisi'].push(degisen(503, '2026-11-21', '2026-12-12T12:30:00.000+03:00'));
+    await tur(sonra(16));
+    const a = await durumu(503);
+    assert.deepEqual([a?.durum, a?.core_id, a?.nedenler], [once?.durum, once?.core_id, once?.nedenler], 'alınma izi değişmez');
+    assert.deepEqual(a?.satirlar?.map((x) => [x.ref, x.sevkEdilen, x.kapali, x.onayDurumu]), [[5031, '4', false, 4], [5032, '0', false, 2]]);
+    assert.deepEqual([a?.logo_durumu, a?.logo_iptal, a?.degisme], [4, false, '2026-12-12T12:30:00.000']);
+    assert.equal(await siparisSayisi(), siparisOnce, 'ikinci CORE siparişi açılmaz');
+    assert.equal(await kalemSayisi(once!.core_id!), kalemOnce, 'Logo\'da eklenen satır CORE kalemi olmaz');
+  });
+
+  test('DG-10 Logo\'da satır kapanınca yazılır; eski değişme zamanlı okuma yenisini ezmez, eşitte son okuma yazılır', async () => {
+    const o = veri.siparisler.find((x) => x['logicalRef'] === 503)!;
+    o['lines'] = [{ ...satir(5031, kartKodu), shippedQuantity: 10, closed: true, status: 4 }, { ...satir(5032, kartKodu), closed: true, status: 2 }];
+    degisenler.basliklar['satis-siparisi'].push(degisen(503, '2026-11-21', '2026-12-12T12:40:00.000+03:00'));
+    await tur(sonra(17));
+    const a = await durumu(503);
+    assert.deepEqual(a?.satirlar?.map((x) => x.kapali), [true, true]);
+    const eski = { ref: 5031, kod: null, miktar: '10', sevkEdilen: '0', kapali: false, iptal: false, onayDurumu: 4 };
+    const yaz = (degisme: string) => ortam.vt.tx((db) => logoDurumuYaz(db, a!.id, { logoDurumu: 2, iptal: false, satirlar: [eski], degisme, simdi: sonra(18) }));
+    assert.equal(await yaz('2026-12-12T12:35:00.000'), false, 'eski okuma yazılmaz');
+    assert.deepEqual((await durumu(503))?.satirlar?.map((x) => x.kapali), [true, true]);
+    assert.equal(await yaz('2026-12-12T12:40:00.000'), true, 'eşit zamanda son okuma yazılır');
+    assert.deepEqual([(await durumu(503))?.logo_durumu, (await durumu(503))?.satirlar?.length], [2, 1]);
+  });
+
+  test('DG-11 alınmamış (salt) satıra Logo durumu yazılmaz; yeniden alım tetiklenmez', async () => {
+    const a = await durumu(502);
+    assert.equal(a?.durum, 'salt');
+    const yazildi = await ortam.vt.tx((db) => logoDurumuYaz(db, a!.id, { logoDurumu: 4, iptal: false, satirlar: [], degisme: null, simdi: sonra(19) }));
+    assert.equal(yazildi, false);
+    assert.deepEqual([(await durumu(502))?.satirlar, (await durumu(502))?.logo_iptal], [null, null], 'boş: Logo\'da bilinmiyor');
   });
 
   test('DG-5 tam okumada Logo\'da silinen alınmamış fiş aynadan kalkar; alınmış ve listede kalan satır durur', async () => {

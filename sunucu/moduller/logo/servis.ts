@@ -767,6 +767,8 @@ async function niyetliAcmaTuru<T extends { id: number; satirlar: readonly { sati
     bildir: (db: Db, t: T, x: SiparisLogoSonucu) => Promise<void>;
     // 3315: belgenin CORE projesi (yoksa null); verilmezse belge projesiz gider.
     projeId?: (t: T) => Promise<number | null>;
+    // 4636 B: proje Logo'da yokken belge beklemeden projesiz gidecek mi (yalnız teklif verir; vermeyen belge bekler).
+    projeBeklemez?: (t: T, projeId: number) => Promise<boolean>;
     // 3360-2 a: elle bağlanmış belgeden doğan iş gönderilmez; neden yazılır ve iş durur (kendiliğinden yeniden denenmez).
     elleEngeli?: (t: T) => Promise<string | null>;
     // 4172-3: sonucu bilinmeyen istekten sonra Logo'da numarayla "var mı" (yalnız anahtar açıkken verilir): gövdeyle aynıysa eşlenir, yoksa yeniden
@@ -795,7 +797,9 @@ async function niyetliAcmaTuru<T extends { id: number; satirlar: readonly { sati
       if (a.belge === 'talep' && k.hizmet.length > 0) return basarisiz('reddedildi', TALEP_HIZMET_ILETISI, undefined)(db);
       if (k.eksik.length > 0) { await kartBekliyor(db, o, a.belge, t.id, anahtar, k.eksik, bildir); continue; }
     }
-    const pj = a.projeId ? await belgeProjesi(db, await a.projeId(t)) : { kod: null };
+    const projeId = a.projeId ? await a.projeId(t) : null;
+    let pj = await belgeProjesi(db, projeId);
+    if ('bekliyor' in pj && projeId !== null && a.projeBeklemez && (await a.projeBeklemez(t, projeId))) pj = { kod: null };
     if ('bekliyor' in pj) { await projeBekliyor(db, o, a.belge, t.id, anahtar, pj.bekliyor, bildir); continue; }
     kartBekleyenBelgeler.delete(kartKaydiAnahtari(a.belge, t.id));
     const r = projeliGovde(await a.govde(t), pj.kod);
@@ -1036,6 +1040,8 @@ async function karsilamaTuru(db: Db, o: SatinAlmaTurOrtami, kopru: KopruIstemcis
 // kimliğidir; Portal sırasının eski 'satis-*' izleriyle karışmasın diye belge türü ayrıdır. Tekliften gelmeyen sipariş Logo'ya gitmez (UYUM-BORCU).
 export interface LogoyaGidecekSatisTeklifi extends GonderilecekSatisTeklifi {
   firmaId: number | null;
+  // 4636 B: teklif başlığının projesi ve proje Logo'da yokken ilk bekleme anı.
+  projeId?: number | null; projeBekleme?: Date | null;
 }
 
 export interface SatisKaynagi {
@@ -1043,12 +1049,17 @@ export interface SatisKaynagi {
   // 4153: verilen teklif sıraları "gönderilmeyecek" olur (yalnız bekliyor ve hatada olanlar).
   teklifGonderilmeyecek(db: Db, idler: readonly number[]): Promise<void>;
   teklifSonucu(db: Db, id: number, sonuc: SiparisLogoSonucu): Promise<void>;
+  // 4636 B: teklif sırasının proje beklemesinin ilk anı (yoksa yazılır) ve Logo'daki teklifin proje kodu. Verilmezse teklif projesiz gider.
+  teklifProjeBeklemesi?(db: Db, id: number, simdi: Date): Promise<Date>;
+  teklifProjeKodu?(db: Db, id: number, kod: string | null): Promise<void>;
   siparisGidecekler(db: Db, sinir: number): Promise<GonderilecekSatisSiparisi[]>;
   siparisSonucu(db: Db, id: number, sonuc: SiparisLogoSonucu): Promise<void>;
 }
 
 export interface SatisTurOrtami extends TurOrtami {
   kaynak: SatisKaynagi;
+  // 4636 B: proje işinin "yardımcıda proje kartı kurulu değil" notu; doluyken teklif projeyi beklemez.
+  projeKurulumu?: { son: Date | null };
 }
 
 // Bir tur: önce teklif, sonra tekliften sipariş; turda en çok bir yazma isteği. İstek ancak "Logo bağlantısı" ve "Logo: satış gönderimi"
@@ -1082,6 +1093,7 @@ async function satisHazirla(db: Db, o: SatisTurOrtami): Promise<TurSonucu | Kopr
   if (!teklifAcik) {
     await gonderilmeyecekYap(db, o, 'siparisler-teklifi', await o.kaynak.teklifGidecekler(db, KUYRUK_SINIRI), (idler) => o.kaynak.teklifGonderilmeyecek(db, idler));
   }
+  const yankilanan = new Map<number, string | null>();
   const teklif = await niyetliAcmaTuru(db, o, {
     belge: 'siparisler-teklifi', kuyruk: teklifAcik ? await o.kaynak.teklifGidecekler(db, KUYRUK_SINIRI) : [],
     logoYeri: () => logoYeriOku(kopru, 'teklif'),
@@ -1099,14 +1111,27 @@ async function satisHazirla(db: Db, o: SatisTurOrtami): Promise<TurSonucu | Kopr
       const engel = seciliCrmEngeli(k.crm, kod, m);
       return engel === null ? null : { sonuc: 'reddedildi', hata: engel };
     },
-    ekle: async (_t, govde) => {
-      const r = await kopru.satisTeklifiEkle(govde);
+    // 4636 B: teklif önce projesiyle gider; proje Logo'ya açılamıyorsa (kurulum yok, Logo reddetti ya da 10 dakika doldu) beklemez.
+    projeId: (t) => Promise.resolve(o.kaynak.teklifProjeBeklemesi ? (t.projeId ?? null) : null),
+    projeBeklemez: (t, projeId) => teklifProjeyiBeklemez(db, o, t.id, projeId),
+    ekle: async (t, govde) => {
+      let r = await kopru.satisTeklifiEkle(govde);
+      // Risk B: yardımcı projeyi Logo'da bulamazsa teklifin tamamını reddeder; teklif projesiz yeniden gider (ret döngüsünde kalmaz), kod sonradan.
+      if (r.tur === 'reddedildi' && typeof govde.projectCode === 'string' && r.ileti.includes(TEKLIF_PROJESI_YOK_PARCASI)) {
+        const { projectCode: _proje, ...projesiz } = govde;
+        r = await kopru.satisTeklifiEkle(projesiz);
+        if (r.tur === 'basarili') yankilanan.set(t.id, null);
+      } else if (r.tur === 'basarili' && typeof govde.projectCode === 'string') yankilanan.set(t.id, r.projeKodu ?? null);
       // Cevapta satır kayıtları yoksa teklif kaydından okunur (cevabın satır kabı notta yok).
       if (r.tur !== 'basarili' || r.logicalRef === null || r.satirRefleri !== null) return r;
       const oku = await kopru.satisTeklifiOku(r.logicalRef);
       return oku.tur === 'basarili' ? { ...r, satirRefleri: oku.satirRefleri } : r;
     },
-    bildir: (yazDb, t, x) => o.kaynak.teklifSonucu(yazDb, t.id, x),
+    bildir: async (yazDb, t, x) => {
+      await o.kaynak.teklifSonucu(yazDb, t.id, x);
+      // Yankı yoksa (eski yardımcı ya da alan ölçülmemiş) teklif Logo'da projesizdir; kod sonradan yazılır.
+      if ('kayitNo' in x && o.kaynak.teklifProjeKodu) await o.kaynak.teklifProjeKodu(yazDb, t.id, yankilanan.get(t.id) ?? null);
+    },
     elleEngeli: (t) => satisElleEngeli(db, { tur: 'teklif', siraId: t.id }),
   });
   if (teklif !== null) return teklif;
@@ -1135,6 +1160,20 @@ async function satisHazirla(db: Db, o: SatisTurOrtami): Promise<TurSonucu | Kopr
     elleEngeli: (t) => satisElleEngeli(db, { tur: 'siparis', teklifKayitNo: t.teklifKayitNo }),
   });
   return siparis ?? { tur: 'bos' };
+}
+
+// 4636 B: teklifin proje beklemesi kısa tutulur; bu sürede satırda "Proje bekliyor" görünür.
+export const TEKLIF_PROJE_BEKLEME_MS = 10 * 60_000;
+// Yardımcının "proje Logo'da yok" reddi (araclar/logo-yardimcisi/EkTeklifProjesi.cs TeklifProjesiYok ile aynı metin).
+export const TEKLIF_PROJESI_YOK_PARCASI = 'Logo\'da yok; önce proje kartı açılmalı';
+// Proje Logo'da değilken teklif şu durumlarda beklemeden projesiz gider: yardımcıda proje kartı kurulu değil, Logo projeyi reddetti (durdu) ya da
+// ilk beklemeden bu yana TEKLIF_PROJE_BEKLEME_MS doldu. İlk bekleme kalıcıdır (sunucu yeniden başlasa da sayaç sıfırlanmaz).
+async function teklifProjeyiBeklemez(db: Db, o: SatisTurOrtami, siraId: number, projeId: number): Promise<boolean> {
+  if (o.projeKurulumu?.son != null) return true;
+  if (durduMu(await s.gidenSatiri(db, 'proje', projeId))) return true;
+  if (!o.kaynak.teklifProjeBeklemesi) return true;
+  const ilk = await o.kaynak.teklifProjeBeklemesi(db, siraId, o.saat());
+  return o.saat().getTime() - ilk.getTime() >= TEKLIF_PROJE_BEKLEME_MS;
 }
 
 // 3315 a: belgenin projesi. Anahtar kapalıyken, projesiz belgede ve proje kaydı yoksa kod gitmez; proje Logo'da değilse belge bekler.
