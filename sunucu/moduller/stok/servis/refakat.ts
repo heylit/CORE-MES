@@ -182,9 +182,11 @@ export async function refakatKolKartiAc(db: Db, kisiId: number, ustId: number, g
 }
 // Birleşen emrin açık kartları hedef emrin kartına bağlanır (kart #126): kol üst emre döndüyse üst kart, değilse hedefin aynı lotla
 // açık kartı; o da yoksa hedefe aynı lotla kart açılır. Eski kart okutulunca birleştiği kart döner; iz iki kartı da gösterir.
+// 4620 D7c2: numaralı üretim lotu (kolda doğan -W) bu toplu birleşmeye girmez: kendi numarasıyla kalır, ana emir onu katılmış kolun lotu
+// olarak okutur; ana lota yalnız "Ana lota kat" (D6 yolu, stok transferiyle) geçer. Kendiliğinden birleşme -K'ye bağlanırdı (madde 7 a).
 export async function refakatKartlariniBirlestir(db: Db, kaynakEmirId: number, hedefEmirId: number, kisiId: number): Promise<void> {
   for (const k of await sorgular.emrinRefakatPartileri(db, kaynakEmirId)) {
-    if (k.durum !== 'acik' || k.birlestigiRefakatPartisiId !== null) continue;
+    if (k.durum !== 'acik' || k.birlestigiRefakatPartisiId !== null || k.uretimLotNo !== null) continue;
     const ust = k.ustRefakatPartisiId === null ? null : await sorgular.etkinRefakatPartisiBul(db, k.ustRefakatPartisiId);
     const lotId = k.partiId;
     // İstisna kartı hedefin aynı malzemedeki istisna kartına birleşir; yoksa hedefe lotsuz kart açılır (bağlanmamış düşümler kaynak kartta kalır).

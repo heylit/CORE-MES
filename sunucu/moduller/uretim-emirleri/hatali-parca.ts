@@ -40,6 +40,9 @@ export interface KarantinaKarariIstegi {
   hataliKaydiId: number; uretimEmriId: number; ustEmirId: number | null; adet: number; zaman: string; karar: HataliKarari; kisiId: number;
   // 4620 D7c: kararın yazıldığı emir (kol yolunda kol); -W orada doğar ve kolun sayımı onun kartıyla yapılır.
   hedefEmirId: number;
+  // 4620 D7c2: rework parçasının hatalı adımı yeniden geçtiği adım (kolda kolun aynı OP'si, emir yolunda tekrar adımı); -W bu adımın
+  // girdisi kadar payla doğar.
+  tekrarIsEmriId: number | null;
 }
 type LotOzeti = { id: number; lotNo: string };
 // kaynak: -K'nin ayrıldığı lot (hatalı parçanın lotu); hurda kararında hammadde ondan düşer.
@@ -189,6 +192,7 @@ export async function hataliKarariVer(
   const lot = karantinaKarariCozucusu === null ? null : await karantinaKarariCozucusu(db, {
     hataliKaydiId: kayit.id, uretimEmriId: kayit.uretimEmriId, ustEmirId: (await s.ustEmirBul(db, kayit.uretimEmriId))?.ustEmirId ?? null,
     adet: kayit.adet, zaman: kayit.zaman, karar: g.karar, kisiId, hedefEmirId: hedef.id,
+    tekrarIsEmriId: g.karar !== 'rework' ? null : await tekrarAdimi(db, kayit, hedef.id),
   });
   await s.isEmriBaslat(db, kalite.id, an);
   let uyari: string | null = null;
@@ -218,6 +222,13 @@ export async function hataliKarariVer(
   const [ozet] = await ozetle(db, [(await s.hataliKaydiBul(db, kayit.id))!]);
   const lotUyarisi = lot === null ? null : lot.uyari ?? (lot.lot !== null && g.karar === 'rework' ? `lot ${lot.lot.lotNo} kartı basılsın` : null);
   return { kayit: ozet!, uyari: [uyari, lotUyarisi].filter((u) => u !== null && u !== '').join(' · ') || null };
+}
+
+// Rework parçasının hatalı adımı yeniden geçtiği adım: emir yolunda tekrar adımı, kolda kolun hatalı adımla aynı OP'deki adımı.
+async function tekrarAdimi(db: Db, kayit: HataliKaydiSatiri, hedefId: number): Promise<number | null> {
+  if (hedefId === kayit.uretimEmriId) return kayit.tekrarIsEmriId;
+  const opNo = (await s.isEmriBul(db, kayit.isEmriId))?.opNo;
+  return (await s.isEmirleriGetir(db, [hedefId])).find((i) => i.opNo === opNo)?.id ?? null;
 }
 
 // Hurda, red, kabul ve şartlı kabul: kolda kalite adımından sonraki bekleyen adımlar, emirde rework ve tekrar adımları kalkar. durur:
