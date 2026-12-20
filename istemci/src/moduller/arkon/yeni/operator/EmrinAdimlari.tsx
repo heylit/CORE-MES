@@ -26,7 +26,6 @@ export function useEmrinAdimlari(emirId: number | null, yenidenSor: unknown): { 
 type Adim = AdimDurumuTerminalCevabi['adimlar'][number];
 const tamamSayisi = (l: readonly Adim[]): number => l.filter((a) => a.statu === 'bitti').length;
 const ilerlemeMetni = (l: readonly Adim[]): string => `${String(tamamSayisi(l))}/${String(l.length)} adım tamamlandı`;
-const kisaIlerleme = (l: readonly Adim[]): string => `${String(tamamSayisi(l))}/${String(l.length)}`;
 const OKUNAMADI = 'Rota adımları okunamadı';
 export const adimCizgisiKimligi = (isEmriId: number): string => `tc-ay1-emrin-adimi-${String(isEmriId)}`;
 
@@ -35,30 +34,6 @@ export const adimCizgisiKimligi = (isEmriId: number): string => `tc-ay1-emrin-ad
 // Terminal cevabındaki adımlar rota akışının satırları; ekrandaki işin iş emri "bu adım"dır.
 export function rotaAkisiAdimlari(v: AdimDurumuTerminalCevabi, isEmriId: number | null): RotaAkisiAdimi[] {
   return v.adimlar.map((a) => ({ anahtar: `${String(a.isEmriId)}-${String(a.opNo)}`, opNo: a.opNo, ad: a.ad, statu: a.statu, yuzde: a.yuzde, bu: a.isEmriId === isEmriId }));
-}
-
-export function RotaSeridi({ v, hata, isEmriId, ac }: { v: AdimDurumuTerminalCevabi | null; hata: boolean; isEmriId: number | null; ac: () => void }) {
-  if (hata) return <p className="tc-ay1-rota-seridi tc-ay1-soluk" role="status"><Simge ad="alert" boyut="k" />{OKUNAMADI}</p>;
-  if (v === null || v.adimlar.length === 0) return null;
-  const bu = v.adimlar.find((a) => a.isEmriId === isEmriId);
-  // 3126 Ek 2: dar ve alçak ekranda dilimde yalnız simge ve OP no kalır; ekrandaki adımın durum adı başlıkta yazar.
-  const buMetni = bu ? `Bu adım: ${ADIM_STATUSU[bu.statu].ad}` : null;
-  return (
-    <button type="button" className="tc-ay1-rota-seridi" onClick={ac} aria-label={`Rota: ${[ilerlemeMetni(v.adimlar), buMetni].filter(Boolean).join(' · ')} · adımları aç`}>
-      <span className="tc-ay1-rota-ust"><Simge ad="route" boyut="k" />Rota · {kisaIlerleme(v.adimlar)}{buMetni ? <b> · {buMetni}</b> : null}</span>
-      <ol>
-        {v.adimlar.map((a) => {
-          const g = ADIM_STATUSU[a.statu];
-          const bu = a.isEmriId === isEmriId;
-          return (
-            <li key={a.isEmriId} data-ton={g.ton} aria-current={bu ? 'step' : undefined} title={`OP ${String(a.opNo)} · ${a.ad} · ${g.ad}`}>
-              <Simge ad={g.simge} boyut="k" /><span><em>OP </em>{a.opNo}</span><small>{g.ad}</small>
-            </li>
-          );
-        })}
-      </ol>
-    </button>
-  );
 }
 
 export function EmrinAdimlari({ v, hata = false, isEmriId }: { v: AdimDurumuTerminalCevabi | null; hata?: boolean; isEmriId: number | null }) {

@@ -368,24 +368,25 @@ describe('operatör hazırlığı sayacı (4272-1, Test B2)', () => {
   });
 });
 
-// 4294 (sürüm 3 a): telefonda alt sekmeler sabit dört; Daha kalan görünümleri taşır, Üretim (tam ekran iş) ikisinde de yok.
+// 4637 F2: telefonda alt rıhtım Resim (varsa), Talimat, İşler, Rota, Daha; Bildirimler rıhtımda değil (zil); Daha kalanları taşır.
 describe('telefon sekmeleri', () => {
   const D: KontrolTakvimi = { due: [], next: null, who: {}, why: {} };
   const tum = (ozet: boolean, panel: boolean) => {
     const l = mobilGorunumler(is(), ozet, panel, 'Tur', 'gauge', D, 2);
-    l.splice(l.findIndex((x) => x.id === 'steps'), 0, { id: 'tl', l: 'Talimat', simge: 'flag', n: null });
+    l.splice(l.findIndex((x) => x.id === 'steps'), 0, { id: 'tl', l: 'Talimat', simge: 'flag', n: 3 });
     return l;
   };
   it.each([[false, false], [true, false], [false, true], [true, true]])('özetim %s, tur paneli %s', (ozet, panel) => {
-    const { sekmeler, daha } = telefonSekmeleri(tum(ozet, panel), 0);
-    expect(sekmeler.map((x) => x.l)).toEqual(['İşler', 'Rota', 'Bildirimler', 'Daha']);
-    expect(daha.map((x) => x.id)).toEqual([...(ozet ? ['ozet'] : []), ...(panel ? ['st'] : ['draw']), 'tl', 'ana']);
-    expect(daha.some((x) => x.id === 'prod' || x.id === 'queue' || x.id === 'steps')).toBe(false);
+    const { sekmeler, daha } = telefonSekmeleri(tum(ozet, panel));
+    expect(sekmeler.map((x) => x.l)).toEqual([...(panel ? [] : ['Resim']), 'Talimat', 'İşler', 'Rota', 'Daha']);
+    expect(daha.map((x) => x.id)).toEqual([...(ozet ? ['ozet'] : []), ...(panel ? ['st'] : []), 'ana']);
+    expect(daha.some((x) => ['prod', 'queue', 'steps', 'draw', 'tl'].includes(x.id))).toBe(false);
   });
-  it.each([[0, null], [2, 2]] as const)('bildirim sayısı %s -> rozet %s; İşler rozeti yeni iş sayısı', (n, rozet) => {
-    const { sekmeler } = telefonSekmeleri(tum(false, false), n);
-    expect(sekmeler.find((x) => x.id === 'bild')?.n).toBe(rozet);
+  it('rozetler: İşler yeni iş sayısı, Talimat talimat sayısı; Bildirimler rıhtımda yok', () => {
+    const { sekmeler } = telefonSekmeleri(tum(false, false));
     expect(sekmeler.find((x) => x.id === 'queue')?.n).toBe(2);
+    expect(sekmeler.find((x) => x.id === 'tl')?.n).toBe(3);
+    expect(sekmeler.some((x) => x.l === 'Bildirimler')).toBe(false);
   });
 });
 

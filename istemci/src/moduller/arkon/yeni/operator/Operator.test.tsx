@@ -1643,7 +1643,7 @@ describe('A1 Üretim Terminali iletileri Bildirimler satırında (4485)', () => 
       expect(within(serit).getByRole('button', { name: 'Geri al' })).toBeTruthy();
       expect(document.querySelectorAll('.tc-bildirimler .tc-bildirim')).toHaveLength(0);
       // Bildirimler sekmesinde ileti "İşlem" satırıdır, Geri al eylemiyle; sekmeye geçince köşeye düşmez.
-      fireEvent.click(within(screen.getByRole('navigation', { name: 'Terminal görünümleri' })).getByRole('button', { name: 'Bildirimler' }));
+      fireEvent.click(document.querySelector<HTMLElement>('.tc-ay1-kisi-serit-zil')!);
       const tablo = await screen.findByRole('table', { name: 'İşin bildirimleri' }, { timeout: 10000 });
       expect(within(tablo).getByText('İşlem')).toBeTruthy();
       expect(document.querySelectorAll('.tc-bildirimler .tc-bildirim')).toHaveLength(0);

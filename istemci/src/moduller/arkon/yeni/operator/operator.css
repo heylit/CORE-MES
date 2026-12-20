@@ -2013,7 +2013,6 @@ button.tc-ay1-makine-serit { cursor: pointer; }
 .tc-ay1-kabukta .tc-ay1-saat-buyuk > b { font-size: var(--yazi-2xl); line-height: 1; letter-spacing: 0.02em; }
 .tc-ay1-kabukta .tc-ay1-saat-buyuk small { display: inline; color: inherit; opacity: 0.85; font-size: var(--yazi-xs); font-weight: 700; white-space: nowrap; }
 /* Vardiya satırı saatten geniş olabilir: kutu satırın boyuna göre genişler, yazı kutunun kenarına yapışmaz. */
-.tc-ay1-kabukta .tc-ay1-saat-buyuk { padding-block: var(--pay-ince); }
 .tc-ay1-kabukta .tc-ay1-saat-buyuk .tc-ay1-saat-alt { min-inline-size: max-content; }
 @media (max-width: 1599px) { .tc-ay1-kabukta .tc-ay1-saat-buyuk .tc-ay1-saat-tarih { display: none; } }
 @media (max-width: 1439px) {
@@ -2149,7 +2148,8 @@ button.tc-ay1-makine-serit { cursor: pointer; }
   min-block-size: calc(var(--b-6) - var(--b-1)); margin-block-start: var(--b-1); padding: 0 var(--b-2); border: 0; border-radius: var(--yari-tam);
   background: color-mix(in srgb, var(--done) 12%, transparent); color: var(--done); font: inherit; font-size: var(--yazi-s); font-weight: 700; white-space: nowrap; cursor: pointer;
 }
-.tc-ay1-isaret::after { content: ""; position: absolute; inset: calc(var(--b-2) * -1) calc(var(--b-1) * -1); }
+/* Dokunma alanı yalnız dikeyde büyür: yatayda taşan alan satırı genişletip yanındaki işarete binerdi. */
+.tc-ay1-isaret::after { content: ""; position: absolute; inset: calc(var(--b-2) * -1) 0; }
 .tc-ay1-isaret:focus-visible { outline: var(--cizgi-ince) solid var(--done); outline-offset: var(--b-1); }
 .tc-ay1-isaret em { min-inline-size: var(--b-4); padding-inline: var(--b-1); border-radius: var(--yari-tam); background: var(--done); color: var(--panel-solid); font-style: normal; font-size: var(--yazi-xs); text-align: center; }
 .tc-ay1-bp-proje .tc-ay1-is-alanlari:has(.tc-ay1-isaret) {
@@ -2160,3 +2160,23 @@ button.tc-ay1-makine-serit { cursor: pointer; }
 .tc-ay1-bp-proje:has(.tc-ay1-isaret) .tc-ay1-bp-orta { justify-content: flex-start; }
 .tc-ay1-bp-satir.tc-ay1-bp-proje:has(.tc-ay1-isaret) { grid-template-columns: auto minmax(0, 1fr); }
 .tc-ay1-bp-proje:has(.tc-ay1-isaret) > .tc-ay1-bp-gez { display: none; }
+
+/* 4637 F2 (D3) telefon ve dik tablet: iş kartında rota şeridi yerine işaretler; işin bildirimleri saatin yanındaki zilde; sayım kartındaki
+   −1 ve Toplu giriş "Düzelt" başlıklı ayrı grup. */
+.tc-ay1-kimlik-alt.tc-ay1-isaretler { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
+.tc-ay1-kimlik-alt.tc-ay1-isaretler { flex-wrap: nowrap; font-family: var(--font-ana); }
+.tc-ay1-kimlik-alt.tc-ay1-isaretler > .tc-ay1-isaret { flex: 0 1 auto; min-inline-size: 0; margin-block-start: 0; padding-inline: var(--b-2); font-size: var(--yazi-s); }
+.tc-ay1-kimlik-alt.tc-ay1-isaretler > .tc-ay1-isaret > span { overflow: hidden; text-overflow: ellipsis; }
+
+.tc-ay1-kisi-serit-zil {
+  position: relative; display: inline-grid; place-items: center; flex: none; inline-size: var(--dokunma); block-size: var(--dokunma);
+  border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-2); background: var(--panel-solid); color: var(--ink); cursor: pointer;
+}
+.tc-ay1-kisi-serit-zil[aria-current='page'] { border-color: var(--done); color: var(--done); }
+.tc-ay1-kisi-serit-zil em {
+  position: absolute; inset-block-start: calc(var(--b-1) * -1); inset-inline-end: calc(var(--b-1) * -1); min-inline-size: var(--b-5); padding-inline: var(--b-1);
+  border-radius: var(--yari-tam); background: var(--stop); color: var(--panel-solid); font-style: normal; font-size: var(--yazi-xs); font-weight: 800; text-align: center;
+}
+/* Telefonda "Düzelt" başlığı satır yemesin (sayaç ve Toplu giriş ilk ekranda, M15): grup adı ekran okuyucuda, ayrım kesik çizgiyle. */
+.tc-ay1-dar[data-uygulama] .tc-ay1-uretim .tc-ay1-tuslar[data-grup] { padding-block-start: var(--cizgi-orta); border-block-start: var(--cizgi-ince) dashed var(--edge2); }
+.tc-ay1-dar[data-uygulama] .tc-ay1-uretim .tc-ay1-tuslar[data-grup] > .tc-ay1-tuslar-baslik { display: none; }

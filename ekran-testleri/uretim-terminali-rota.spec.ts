@@ -81,17 +81,12 @@ test.describe('rota şeridi elle kayar', () => {
     await expect(page.locator('.tc-ay1-isaret', { hasText: /^Rota 4\/9/ }).or(page.getByRole('button', { name: /^Rota: 4\/9 / })).first()).toBeVisible({ timeout: 15_000 });
     // 4637 F: geniş düzende rota iş kartındaki işarettir; şerit yalnız dar düzende.
     if (await page.locator('.tc-ay1-bp').isVisible()) { await genisPanel(page, bilgi.project.name); expect(ag.hatalar).toEqual([]); return; }
-    // 4294 (sürüm 3 a; 3136 a ve 3338-6 a yerine): telefon ve dik tablette tam ekranda rota tek satır düğmedir; dokuz adımın dilimi
-    // satırdan taşmaz, bu adım işaretli; sıra şeridi ve çark yok (işler İşler sekmesinde, adım kartları Rota sekmesinde).
-    const rota = page.getByRole('button', { name: /^Rota: 4\/9 adım tamamlandı · Bu adım: / });
-    await expect(rota).toBeVisible();
-    await expect(rota.locator('li')).toHaveCount(9);
-    await expect(rota.locator('li[aria-current="step"]')).toHaveAttribute('title', /^OP (50|60) · /);
-    const dilimTasmasi = await rota.locator('li').evaluateAll((l) => {
-      const r = l[0]!.closest('button')!.getBoundingClientRect();
-      return l.map((x) => x.getBoundingClientRect()).filter((k) => k.left < r.left - 1 || k.right > r.right + 1).length;
-    });
-    expect(dilimTasmasi, 'satırdan taşan adım dilimi').toBe(0);
+    // 4637 F2 (D3): telefon ve dik tablette rota şeridi yerine iş kartında "Rota b/t" işareti; dokununca Rota sekmesinde dokuz adım,
+    // bu adım işaretli; sıra şeridi ve çark yok (işler İşler sekmesinde, adım kartları Rota sekmesinde).
+    await expect(page.locator('.tc-ay1-rota-seridi')).toHaveCount(0);
+    const isaret = page.locator('.tc-ay1-isaretler .tc-ay1-isaret', { hasText: /^Rota 4\/9/ });
+    await expect(isaret).toBeVisible();
+    expect(await isaret.evaluate((e) => { const k = e.getBoundingClientRect(); return k.right <= document.documentElement.clientWidth + 1; })).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     await expect(page.getByRole('region', { name: 'Sıradaki işler' })).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'İş ve makine çarkı' })).toHaveCount(0);
@@ -109,12 +104,10 @@ test.describe('rota şeridi elle kayar', () => {
     await kur(page);
     await ac('/uretim-terminali');
     await expect(page.locator('.tc-ay1-isaret', { hasText: /^Rota 4\/9/ }).or(page.getByRole('button', { name: /^Rota: 4\/9 / })).first()).toBeVisible({ timeout: 15_000 });
-    // 4294: telefonda ve dik tablette Talimat Daha penceresinde.
-    const daha = page.getByRole('navigation', { name: 'Terminal görünümleri' }).getByRole('button', { name: 'Daha' });
-    if (await daha.isVisible()) {
-      await daha.click();
-      await page.getByRole('dialog', { name: 'Diğer görünümler' }).getByRole('button', { name: /Talimat/ }).click();
-    } else await page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: /^Talimatlar/ }).click();
+    // 4637 F2: telefonda ve dik tablette Talimat alttaki rıhtımda.
+    const talimat = page.getByRole('navigation', { name: 'Terminal görünümleri' }).getByRole('button', { name: /^Talimat/ });
+    if (await talimat.isVisible()) await talimat.click();
+    else await page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: /^Talimatlar/ }).click();
     const once = page.getByRole('button', { name: /^Başlamadan önce/ });
     await expect(once).toBeVisible();
     await expect(page.getByRole('button', { name: /^Üretim sırasında/ })).toBeVisible();
