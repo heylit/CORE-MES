@@ -18,7 +18,7 @@ const kaynak = (o: Partial<KaynakHedefi> = {}): KaynakHedefi => ({
   planlanan: 96, kesin: 84, yapilan: 2, planaGore: -4, doluluk: 100, makineler: [], isler: [is()], neden: null, ...o,
 });
 const CEVAP: GunlukHedefCevabi = {
-  tarih: '2026-12-21', an: '2026-12-21T07:00:00.000Z',
+  tarih: '2026-12-21', an: '2026-12-21T07:00:00.000Z', hesap: 'canli',
   kaynaklar: [
     kaynak(),
     kaynak({ id: 2, kod: 'ORN-M2', ad: 'ORN Makine 2', vardiya: null, vardiyaDk: null, planlanan: null, kesin: null, yapilan: 0, planaGore: null, doluluk: null, isler: [], neden: 'Vardiya tanımlı değil' }),
@@ -97,6 +97,27 @@ describe('Günlük hedef (4640)', () => {
     const ozet = b.querySelector<HTMLElement>('.tc-gh-ozet')!;
     expect(within(ozet).getByText('Planlanan').nextElementSibling?.textContent).toBe('—');
     expect(within(ozet).getByText('Kesin hedef').nextElementSibling?.textContent).toBe('—');
+  }, 20000);
+
+  it('geçmiş gün kayıttan gelir: ekran kaydın ne olduğunu yazar', async () => {
+    sunucuKur(YONETICI, { uclar: { 'GET /arkon/gunluk-hedefler': { ...CEVAP, hesap: 'kayit' } } });
+    arkonAc('/arkon/uretim?bolum=hedef');
+    const b = await bolum('Günlük hedef');
+    const t = await within(b).findByRole('table', { name: 'Makine hedefleri' }, { timeout: 10000 });
+    expect(within(b).getByText(/Kayıtlı gün: planlanan gün başındaki plandan, kesin hedef işin ilk başlamasındaki hedeftir/)).toBeTruthy();
+    // Geçmiş günde "şu an" sütunu ve canlı plan notu yok.
+    expect(within(t).queryByRole('columnheader', { name: /Şu an/ })).toBeNull();
+    expect(within(b).queryByText(/Planlanan: canlı plan/)).toBeNull();
+  }, 20000);
+
+  it('canlı günde "Şu an" sütunu ve canlı plan notu var, kayıt notu yok', async () => {
+    sunucuKur(YONETICI, { uclar: { 'GET /arkon/gunluk-hedefler': CEVAP } });
+    arkonAc('/arkon/uretim?bolum=hedef');
+    const b = await bolum('Günlük hedef');
+    const t = await within(b).findByRole('table', { name: 'Makine hedefleri' }, { timeout: 10000 });
+    expect(within(t).getByRole('columnheader', { name: /Şu an/ })).toBeTruthy();
+    expect(within(b).getByText(/Planlanan: canlı plan/)).toBeTruthy();
+    expect(within(b).queryByText(/Kayıtlı gün/)).toBeNull();
   }, 20000);
 
   it('okuma hatasında hata kutusu; sayı uydurulmaz', async () => {

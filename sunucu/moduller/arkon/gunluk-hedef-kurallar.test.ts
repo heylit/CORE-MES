@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { tesisGunBasi } from '#paylasilan/tesis-zamani.ts';
-import { gunlukHedefler, kaynakAnahtari, NEDEN, type Adim, type GunlukHedefGirdisi } from './gunluk-hedef-kurallar.ts';
+import { gunlukHedefler, kaynakAnahtari, kayitlariUret, kayittanSatirlar, NEDEN, type Adim, type GunlukHedefGirdisi } from './gunluk-hedef-kurallar.ts';
 
 const TARIH = '2026-12-21';
 const GUN = tesisGunBasi(TARIH);
@@ -126,5 +126,51 @@ describe('günlük hedef satırları (4640)', () => {
   test('doluluk: plandaki çalışma dakikası / vardiya dakikası', () => {
     const m = makine(gunlukHedefler(girdi({ planYerleri: [{ isEmriId: 11, kaynak: { tur: 'makine', id: 1 }, baslangic: s('08:00'), bitis: s('12:00'), adet: null }] })), 1);
     assert.equal(Math.round(m.doluluk ?? 0), 47);
+  });
+});
+
+describe('günlük hedef kaydı (4640 D5)', () => {
+  test('planlanan plan yerinin kaynağına, kesin başlayan işe tek satır', () => {
+    const g = girdi({ adimlar: new Map([[11, adim({ durum: 'calisiyor', baslama: s('09:00') })]]) });
+    const k = kayitlariUret(g, gunlukHedefler(g));
+    assert.deepEqual(k.map((x) => [x.tur, x.kaynakTur, x.kaynakId, x.isEmriId, x.hedef]), [['planlanan', 'makine', 1, 11, 96], ['kesin', 'makine', 1, 11, 84]]);
+  });
+
+  test('takvim yokken kesin yazılmaz; takvim gelince gerçek kesin yazılır (kayıt yalnız eklenir, ilk satır donar)', () => {
+    const yer = [{ isEmriId: 11, kaynak: { tur: 'makine' as const, id: 2 }, baslangic: s('08:00'), bitis: s('17:00'), adet: null }];
+    const adimlar = new Map([[11, adim({ durum: 'calisiyor', baslama: s('09:00'), kaynak: { tur: 'makine', id: 2 } })]]);
+    const takvimsiz = girdi({ planYerleri: yer, adimlar });
+    assert.equal(makine(gunlukHedefler(takvimsiz), 2).isler[0]?.neden, NEDEN.takvimYok);
+    assert.deepEqual(kayitlariUret(takvimsiz, gunlukHedefler(takvimsiz)).filter((x) => x.tur === 'kesin'), []);
+    const takvimli = girdi({ planYerleri: yer, adimlar, takvimler: new Map([[kaynakAnahtari({ tur: 'makine', id: 2 }), VARDIYA]]) });
+    const kesin = kayitlariUret(takvimli, gunlukHedefler(takvimli)).filter((x) => x.tur === 'kesin');
+    assert.deepEqual(kesin.map((x) => [x.kaynakId, x.isEmriId, x.neden]), [[2, 11, null]]);
+    assert.ok(kesin[0]!.hedef !== null && kesin[0]!.hedef > 0);
+  });
+
+  test('kişi satırındaki makine işi ayrıca yazılmaz', () => {
+    const g = girdi({ kisiMakineleri: new Map([[7, [1]]]) });
+    assert.equal(kayitlariUret(g, gunlukHedefler(g)).length, 1);
+  });
+
+  test('geçmiş gün: kayıttaki sayı canlı hesabın yerine geçer; iş başka kaynağa taşınsa da toplamda bir kez', () => {
+    // Kayıtta iş makine 1'de 96; bugünkü planda makine 2'ye taşınmış (makine 2 vardiyasız: canlı sayı da yok).
+    const g = girdi({ planYerleri: [{ isEmriId: 11, kaynak: { tur: 'makine', id: 2 }, baslangic: s('08:00'), bitis: s('17:00'), adet: null }] });
+    const kayit = [{ kaynakTur: 'makine' as const, kaynakId: 1, isEmriId: 11, tur: 'planlanan' as const, hedef: 96, neden: null }];
+    const r = kayittanSatirlar(g, gunlukHedefler(g), kayit, true);
+    assert.equal(makine(r, 1).planlanan, 96);
+    assert.deepEqual(makine(r, 1).isler.map((i) => [i.isEmriId, i.planlanan]), [[11, 96]]);
+    assert.equal(makine(r, 2).planlanan, null);
+    assert.equal(makine(r, 2).isler[0]?.neden, NEDEN.gunBasindaYok);
+    assert.equal(r.filter((x) => x.tur === 'makine').reduce((t, x) => t + (x.planlanan ?? 0), 0), 96);
+  });
+
+  test('geçmiş gün görüntüsü hiç alınmamışsa "Kayıt yok"; plana göre verilmez', () => {
+    const g = girdi({ adimlar: new Map([[11, adim({ durum: 'calisiyor', baslama: s('09:00') })]]) });
+    const r = kayittanSatirlar(g, gunlukHedefler(g), [], false);
+    assert.equal(makine(r, 1).planlanan, null);
+    assert.equal(makine(r, 1).kesin, null);
+    assert.equal(makine(r, 1).planaGore, null);
+    assert.equal(makine(r, 1).isler[0]?.neden, NEDEN.kayitYok);
   });
 });

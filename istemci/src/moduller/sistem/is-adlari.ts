@@ -6,6 +6,7 @@ const IS_ADLARI: Readonly<Record<string, string>> = {
   'arkon-yansima-yineleyici': 'Üretim: CORE yansımalarını yeniden deneme',
   'arkon-anomali-gunu': 'Üretim: günlük üretim anomalisi',
   'arkon-anomali-olaylari': 'Üretim: gecikme ve teslim riski olayları',
+  'arkon-gunluk-hedef-kaydi': 'Üretim: günlük hedef kaydı',
   'arkon-ileti-budama': 'Üretim: eski cihaz iletilerini silme',
   'arkon-km-karar-aynasi': 'Üretim: numune ve ilk parça kararı aktarımı',
   'ayarlar-gece-yedegi': 'Gece yedeği',
