@@ -25,14 +25,14 @@ import { bildirimGonder } from '../../bildirim/disari.ts';
 import { basladigiGunTakvimi } from '../../vardiya/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeAra, malzemeKesiti, malzemeKullanilabilirMi, malzemeNoKoddan, malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
-import { KOMUT_ISLEMI as URETIM_ISLEMI, acikIstasyon, adimliEmirAyrintisi, emirAdimlari, emirDilimi, emirMalzemeleri, uretimEmriOzeti, emirlerinAdimIstasyonlari } from '../../uretim-emirleri/disari.ts';
+import { KOMUT_ISLEMI as URETIM_ISLEMI, acikIstasyon, adimliEmirAyrintisi, emirAdimlari, emirDilimi, emirMalzemeleri, emrinBirlesmisKollari, uretimEmriOzeti, emirlerinAdimIstasyonlari } from '../../uretim-emirleri/disari.ts';
 import {
   binde, bindenMetin, cikisOnerisi, partiEtiketi, stoklanirMi, partiSec, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, buradakiIstasyon, istekAcilisDurumu, istekKapsamindanMuafMi, istekListeEngeli, serbestMiktarEngeli,
   istekKalani, istenenFazlaNotu, yoldaSureSonu, sonrakiIstasyon, type SepetAdimi, type SonrakiIstasyon, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN, katalogEtiketiStokKodu, geriDusmeKodlari,
   istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu, refakatEtiketi, refakatTeslimEngeli, refakatAnaEylemi, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, AYRILMIS_KONUM_TURLERI,
 } from '../kurallar.ts';
 import type { IstekGecisi } from '../kurallar.ts';
-import { kaliteLotuEngeli, uretimLotuSecenekleri } from '../uretim-lotu-kurallar.ts';
+import { hurdaLotuMu, kaliteLotuEngeli, uretimLotuSecenekleri } from '../uretim-lotu-kurallar.ts';
 import { lotTeslimPartisi } from './uretim-lotu.ts';
 import * as sorgular from '../sorgular.ts';
 import { hareketinAkisTeslimi } from '../sorgular/uretim-akisi/sorgular.ts';
@@ -1161,7 +1161,16 @@ export async function istasyonEtiketleri(db: Db, k: Kullanici, istasyonId: numbe
     })),
   ];
   etiketler.sort((x, y) => (x.zaman === y.zaman ? y.id - x.id : x.zaman < y.zaman ? 1 : -1));
-  return { etiketler: etiketler.slice(0, ISTASYON_ETIKETI_EN_COK) };
+  // 4620 D8: istasyondaki lot kartları (emrin ve ona katılmış kolların; -H kapalı, listede yok). Kol emri lot akışı kaydı taşımaz,
+  // ama rework lotu (-W) kolun emrindedir: lot varsa liste döner; lotsuz emrin cevabı bugünkü gibi kalır.
+  const lotlar = (await sorgular.istasyonLotKartlari(db, konumId, [uretimEmriId, ...await emrinBirlesmisKollari(db, uretimEmriId)], ISTASYON_ETIKETI_EN_COK))
+    .filter((l) => !hurdaLotuMu(l.lotNo));
+  if (lotlar.length === 0 && !(await sorgular.emirLotAkisinda(db, uretimEmriId))) return { etiketler: etiketler.slice(0, ISTASYON_ETIKETI_EN_COK) };
+  const acanlar = await kisiAdlari(db, [...new Set(lotlar.map((l) => l.kisiId))]);
+  return {
+    etiketler: etiketler.slice(0, ISTASYON_ETIKETI_EN_COK),
+    lotKartlari: lotlar.map((l) => ({ id: l.id, lotNo: l.lotNo, miktar: l.miktar, zaman: l.zaman, kisiAd: acanlar.get(l.kisiId) ?? null })),
+  };
 }
 // Teslim al ile çekme: çeken hem gönderen hem alan olur; teslim açılır ve aynı anda kapanır (kayıt ve hareket teslim etle aynıdır).
 export async function sepettenCek(db: Db, k: Kullanici, g: SepettenCekGovdesi): Promise<TeslimCevabi> {
