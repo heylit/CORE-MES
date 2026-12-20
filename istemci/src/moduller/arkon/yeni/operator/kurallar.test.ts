@@ -436,7 +436,7 @@ describe('4637 vardiya hedefi (ortak uretimHedefi)', () => {
   it('başlayan işte kalan vardiyadan (mola düşülür) ve çevrimden hedef; yapılan başlangıçtan beri iyi sayıdır', () => {
     const h = vardiyaHedefi({ vardiya, is, baslangic: { at: S + 3600e3, good: 40 }, an: S + 2 * 3600e3 });
     expect(h).toMatchObject({ hedef: 390, yapilan: 10 });
-    expect(vardiyaHedefiMetni(h!)).toBe('Vardiya hedefi 390 · 10 yapıldı · 50 geride');
+    expect(vardiyaHedefiMetni(h!)).toBe('Vardiya hedefi 10 / 390 · 50 geride');
   });
   it('hedef emrin kalanını aşmaz; hazırlıkta kalan ayar süresi düşülür', () => {
     expect(vardiyaHedefi({ vardiya, is: { ...is, target: 70 }, baslangic: { at: S, good: 50 }, an: S })?.hedef).toBe(20);

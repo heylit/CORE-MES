@@ -1799,6 +1799,9 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     vardiya, is: { ...o, setup: typeof hedefSetup === 'number' ? hedefSetup : null },
     baslangic: hedefBasi && hedefBasi.anahtar === siraAnahtari(o) && hedefBasi.vs === vardiya.s ? hedefBasi : null, an: simdi,
   });
+  const duzeltTuslari = tuslar.filter((t) => t.simge === 'minus' || t.simge === 'layers');
+  // 4637 D5c (F2): telefonda Düzelt (İyi −1, Toplu giriş) sayım kartının hemen altında, tüplerden önce; alttaki eylem çubuğunun arkasında kalmaz.
+  const darDuzelt = dar && uretir && duzeltTuslari.length ? <SayimTuslari tuslar={duzeltTuslari} etiket="Düzelt" /> : null;
   const sayiAlani = (
     <div className="tc-sp-alan">
       <SayiPaneli is={o} ust={vHedef === null ? null : (
@@ -1806,6 +1809,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
           <Simge ad="flag" boyut="k" /><span>{vardiyaHedefiMetni(vHedef)}</span>
         </p>
       )} etiket={kabulAdimi ? 'Kabul' : OT.cnt} birim={kabulAdimi ? 'adet' : OT.unit} cevrim={cevrim} {...(hataliSayisi === undefined ? {} : { hatali: hataliSayisi })} duzelt={eylemVar('sayim-duzelt') ? () => { if (iyiSayimOk('prod.fix')) ovYaz('num'); } : null} />
+      {darDuzelt}
       {o.empty || pv ? null : <SayacTupleri istasyon={MACHINE} emirId={tmiEmirId(o.pkg)} urunKodu={o.pkg?.partNo || null} hedef={o.target} />}
     </div>
   );
@@ -1819,13 +1823,12 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     <DevamTusu etiket={devamDugmesi.eylem === 'resume' ? 'Devam et' : 'Yeniden başlat'} simge={devamDugmesi.eylem === 'resume' ? 'play' : 'rotate'}
       kapali={!!o.empty || !!devamDugmesi.kapali} bas={() => act(devamDugmesi.eylem)} />
   );
-  const duzeltTuslari = tuslar.filter((t) => t.simge === 'minus' || t.simge === 'layers');
   const sayac = (
     <>
     <div className="tc-ay1-sayac">
       {sayiAlani}
-      {/* 693: telefonda İyi +1 ve Hurda +1 alttaki eylem çubuğunda; sayacın altında yalnız düzeltme (−1) tuşları kalır. */}
-      {dar && uretir ? <SayimTuslari tuslar={duzeltTuslari} etiket="Düzelt" /> : <SayimTuslari tuslar={tuslar} />}
+      {/* 693: telefonda İyi +1 ve Hurda +1 alttaki eylem çubuğunda; düzeltme tuşları sayım kartındadır (darDuzelt). */}
+      {dar && uretir ? null : <SayimTuslari tuslar={tuslar} />}
     </div>
     {/* 4152, 4485: kabul notu, bekleyen işlem çipi ve SmartES iletisi Bildirimler satırındadır (genişte üst panel, darda uyarı şeridi). */}
     </>

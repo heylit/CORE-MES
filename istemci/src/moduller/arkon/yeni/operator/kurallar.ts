@@ -801,9 +801,9 @@ export function vardiyaHedefi(g: VardiyaHedefiGirdisi): UretimHedefi | null {
     kalanAdet: g.is.target > 0 ? Math.max(0, g.is.target - g.is.good) : null, yapilan, an: g.an,
   });
 }
-// Hedef satırının metni: "Vardiya hedefi 42 · 12 yapıldı · 3 geride"; hedef yoksa nedeni.
+// Hedef satırının metni: "Vardiya hedefi 12 / 42 · 3 geride" (yapılan / hedef; büyük sayaçla karışmasın diye kesirli); hedef yoksa nedeni.
 export function vardiyaHedefiMetni(h: UretimHedefi): string {
   if (h.hedef === null) return h.iletisi;
   const plan = h.planaGore === null || h.planaGore === 0 ? '' : h.planaGore > 0 ? ` · ${sayi(h.planaGore)} önde` : ` · ${sayi(-h.planaGore)} geride`;
-  return `Vardiya hedefi ${sayi(h.hedef)} · ${sayi(h.yapilan)} yapıldı${plan}`;
+  return `Vardiya hedefi ${sayi(h.yapilan)} / ${sayi(h.hedef)}${plan}`;
 }

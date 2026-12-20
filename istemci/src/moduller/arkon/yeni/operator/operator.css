@@ -2233,6 +2233,11 @@ button.tc-ay1-makine-serit { cursor: pointer; }
 .tc-ay1-toplu .tc-ay1-nedenler .tc-ay1-neden { justify-content: flex-start; text-align: start; padding-block: var(--b-1); }
 .tc-ay1-toplu .tc-ay1-nedenler .tc-ay1-neden b { overflow-wrap: normal; font-size: var(--yazi-s); }
 .tc-ay1-toplu-kaydet { display: grid; }
+/* 4637 D5c: alçak pencerede (1280x800) tuş takımı ve neden listesi kısalır; Kaydet pencereye sığar. */
+@media (max-height: 900px) {
+  .tc-ay1-toplu-tuslar > button { min-block-size: var(--dokunma); }
+  .tc-ay1-toplu .tc-ay1-nedenler { max-block-size: calc(var(--dokunma) * 2.6); }
+}
 .tc-ay1-toplu-kaydet > button { inline-size: 100%; min-block-size: var(--dokunma-ana); justify-content: center; }
 .tc-ay1-toplu-alan input[data-aktif] { outline: var(--cizgi-orta) solid var(--done); outline-offset: var(--cizgi); }
 .tc-ay1-nedenler-kucuk .tc-ay1-neden[data-onerilen]:not([aria-checked="true"]) { border-style: dashed; }

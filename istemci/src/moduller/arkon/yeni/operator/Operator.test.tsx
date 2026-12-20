@@ -1701,6 +1701,26 @@ describe('A1 Üretim Terminali tuş sütunu (4637 F2)', () => {
   }, 40000);
 });
 
+// 4637 D5c (F2, Arayüz D3 notu): telefonda Düzelt sayım kartının içinde, tüplerden önce; alttaki eylem çubuğunun arkasında kalmaz.
+describe('A1 Üretim Terminali telefonda Düzelt (4637 D5c)', () => {
+  it('telefonda Düzelt grubu sayım alanında tüplerden önce; sayacın altında ayrıca çizilmez', async () => {
+    Object.defineProperty(window, 'innerWidth', { value: 360, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: 780, configurable: true });
+    try {
+      const pk = { ...PAKET, id: 'tmi-ie-78', no: 'UE-DENEME-78', tmi: { emirId: 78, isEmriId: 780 } };
+      sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: pk.id, surum: 1, govde: pk }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
+      arkonAc('/uretim-terminali');
+      const grup = await waitFor(() => { const e = document.querySelector<HTMLElement>('.tc-sp-alan > .tc-ay1-tuslar[data-grup]'); expect(e).not.toBeNull(); return e!; }, { timeout: 10000 });
+      expect(within(grup).getByRole('button', { name: /Toplu giriş/ })).toBeTruthy();
+      const tup = await waitFor(() => { const e = document.querySelector('.tc-sp-alan .tc-sp-tupler'); expect(e).not.toBeNull(); return e; }, { timeout: 10000 });
+      expect(grup.compareDocumentPosition(tup!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(document.querySelector('.tc-ay1-sayac > .tc-ay1-tuslar')).toBeNull();
+    } finally {
+      Reflect.deleteProperty(window, 'innerWidth'); Reflect.deleteProperty(window, 'innerHeight');
+    }
+  }, 40000);
+});
+
 describe('A1 Üretim Terminali vardiya hedefi (4637)', () => {
   it('bekleyen işte hedef satırı yok; iş başlayınca sayının üstünde hedef satırı (vardiya yoksa nedeni) çıkar', async () => {
     sunucuKur(ISTASYONLU, sunucu());
@@ -1710,7 +1730,7 @@ describe('A1 Üretim Terminali vardiya hedefi (4637)', () => {
     expect(document.querySelector('.tc-ay1-vardiya-hedefi')).toBeNull();
     fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
     const satir = await waitFor(() => { const e = document.querySelector<HTMLElement>('.tc-sp-alan .tc-ay1-vardiya-hedefi'); expect(e).not.toBeNull(); return e!; }, { timeout: 10000 });
-    expect(satir.textContent).toMatch(/^(Vardiya hedefi \d+ · \d+ yapıldı|Vardiya dışında hedef verilmez|Çevrim süresi yok)/);
+    expect(satir.textContent).toMatch(/^(Vardiya hedefi \d+ \/ \d+|Vardiya dışında hedef verilmez|Çevrim süresi yok)/);
   }, 40000);
 });
 
