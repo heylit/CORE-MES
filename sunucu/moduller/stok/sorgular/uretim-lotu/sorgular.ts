@@ -1,11 +1,13 @@
 import type { Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
+import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 
 // 4620: üretim lotu = numaralı refakat partisi (lot_no dolu). Eski kartlar (lot_no boş) bu listeye girmez.
 export interface UretimLotuHam {
   id: number; lotNo: string; kokLotNo: string | null; uretimEmriId: number; malzemeId: number; kaynakLotNo: string | null;
   mamulRevizyonu: string | null; adet: number | null; durum: 'acik' | 'iptal' | 'birlesti'; kayitZamani: string;
+  rotaRevizyonuId: number | null; atlananAdimlar: number[];
   // 4620 D5d: -K lotunun kalite kararı (kararsızken null).
   kaliteKarari: KaliteKarariLotu | null;
 }
@@ -14,13 +16,29 @@ export const uretimLotlariListe = (db: Db, sinir: number): Promise<UretimLotuHam
   db.sorgu(`SELECT r.id, r.lot_no AS "lotNo", k.lot_no AS "kokLotNo", r.uretim_emri_id AS "uretimEmriId", r.malzeme_id AS "malzemeId",
       p.lot_no AS "kaynakLotNo", r.mamul_revizyonu AS "mamulRevizyonu", r.adet,
       CASE WHEN r.durum = 'acik' AND r.birlestigi_refakat_partisi_id IS NOT NULL THEN 'birlesti' ELSE r.durum END AS durum, ${zamanMetni('r.kayit_zamani')} AS "kayitZamani",
-      r.kalite_karari AS "kaliteKarari"
+      r.kalite_karari AS "kaliteKarari", r.rota_revizyonu_id AS "rotaRevizyonuId", r.atlanan_adimlar AS "atlananAdimlar"
     FROM stok_refakat_partisi r
     LEFT JOIN stok_refakat_partisi k ON k.id = r.kok_refakat_partisi_id
     LEFT JOIN stok_parti p ON p.id = r.parti_id
     WHERE r.lot_no IS NOT NULL
     ORDER BY r.kayit_zamani DESC, r.id DESC
     LIMIT $1`, [sinir]);
+// 4620 D7e: listedeki lotların şimdiki hâli, lotun kendi partilerinin (T2) artı bakiyesinden: yer, statü (son OP), kalite. Tek sorgu.
+export interface UretimLotuStokHam { lotId: number; malzemeId: number; konumId: number; konumKod: string; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string }
+export const uretimLotlariStogu = (db: Db, lotIdler: readonly number[]): Promise<UretimLotuStokHam[]> =>
+  lotIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `SELECT p.refakat_partisi_id AS "lotId", b.malzeme_id AS "malzemeId", b.konum_id AS "konumId", k.kod AS "konumKod", b.statu_id AS "statuId",
+        b.kalite_durumu AS "kaliteDurumu", b.miktar::text AS miktar
+       FROM stok_parti p JOIN stok_bakiye b ON b.parti_id = p.id JOIN stok_konum k ON k.id = b.konum_id
+      WHERE p.refakat_partisi_id = ANY($1::int[]) AND b.miktar > 0
+      ORDER BY p.refakat_partisi_id, p.id, b.ilk_giris, b.id`, [lotIdler]);
+// Listedeki lotların yoldaki teslimi (lot yoldayken ikinci teslim açılmaz, T4: lot başına en çok bir).
+export const uretimLotlariYoldaki = (db: Db, lotIdler: readonly number[]): Promise<{ lotId: number; teslimNo: string; hedefKod: string | null }[]> =>
+  lotIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `SELECT DISTINCT ON (p.refakat_partisi_id) p.refakat_partisi_id AS "lotId", t.no AS "teslimNo", k.kod AS "hedefKod"
+       FROM stok_teslim t JOIN stok_parti p ON p.id = t.parti_id LEFT JOIN stok_konum k ON k.id = t.hedef_konum_id
+      WHERE p.refakat_partisi_id = ANY($1::int[]) AND t.durum = 'yolda'
+      ORDER BY p.refakat_partisi_id, t.id`, [lotIdler]);
 
 // ---- D2: emir akışı ve hazırlıkta doğum ----------------------------------------------------------------------------------------
 // T7: emir üretim lotu akışında mı (işareti ilk hazırlıkta yazılır, silinmez).

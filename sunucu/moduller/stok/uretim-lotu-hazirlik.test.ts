@@ -239,7 +239,8 @@ describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
     const ikinci = await rev('B', await kart('mamul'));
     await emriRevizeEt(ikinci, 'D', 2);
     assert.deepEqual(await okuUl(), { rota: ilk, mm: 'C' }, 'emir revize edilse de lot başladığı revizyonla kalır');
-    assert.equal((await lotlar()).find((x) => x.uretimEmriId === e)?.mamulRevizyonu, 'C', 'liste donmuş MM revizyonunu gösterir');
+    const satir = (await lotlar()).find((x) => x.uretimEmriId === e);
+    assert.deepEqual([satir?.mamulRevizyonu, satir?.rotaRevizyonu], ['C', 'A'], 'liste donmuş MM ve rota revizyonunu (harf) gösterir');
   });
 
   test('lotsuz hammadde (partisiz bakiye): UL doğar, kaynak lot boş, devir yazılmaz (varsayım 2)', async () => {
@@ -456,9 +457,17 @@ describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
     assert.equal(ikinci.durum, 409, JSON.stringify(ikinci.govde));
     assert.equal(ikinci.govde.mesaj, `Lot yolda (${g.govde.teslim.no}); önce alınsın ya da geri çekilsin.`);
     assert.equal((await istekOku(i.id)).durum, 'hazirlandi', 'yoldayken istek kapanmaz');
+    // 4620 D7e: liste lotun şimdiki hâlini kendi partisinden okur: yoldayken teslim ve hedef, alınınca istasyon.
+    const istKonum = await istasyonKonumu(a);
+    const istKod = (await o().vt.tek<{ kod: string }>('SELECT kod FROM stok_konum WHERE id = $1', [istKonum]))!.kod;
+    const yolda = (await lotlar()).find((x) => x.id === ul.id)!;
+    assert.deepEqual(yolda.yoldaki, { teslimNo: g.govde.teslim.no, hedefKod: istKod });
     const al = await teslimAl('operator', g.govde.teslim, '4');
     assert.equal(al.durum, 200, JSON.stringify(al.govde));
-    assert.equal(await bakiye(h, await istasyonKonumu(a), ulParti), 4);
+    const alindi = (await lotlar()).find((x) => x.id === ul.id)!;
+    assert.deepEqual([alindi.yoldaki, alindi.stok.map((b) => [b.konumId, b.konumKod, b.statuId, b.kaliteDurumu, Number(b.miktar), b.malzemeId]), alindi.sonAdim, alindi.atlananAdimlar],
+      [null, [[istKonum, istKod, null, 'serbest', 4, h]], null, []], 'alınan lot istasyonda, statüsüz, serbest; LT ve hazırlık yeri sayılmaz');
+    assert.equal(await bakiye(h, istKonum, ulParti), 4);
     assert.equal(await bakiye(h, hazirlikKonumu, ulParti), 0);
     assert.equal(await partiToplami(lt.partiId), ltOnce, 'LT\'nin stoğu değişmez');
     const ist = await istekOku(i.id);
@@ -1052,6 +1061,12 @@ describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
     assert.deepEqual(await defterFarki(h), []);
     const liste = await lotlar();
     assert.deepEqual([ul.id, ba.govde.yeni.id, bb.govde.yeni.id, c.govde.yeni.id].map((id) => liste.find((l) => l.id === id)?.durum), ['birlesti', 'birlesti', 'birlesti', 'acik']);
+    // 4620 D7e: listede birleşen eski lotların şimdiki hâli boş (sıfır satır uydurulmaz), yeni lot bütün stoğu tek yerde taşır.
+    assert.deepEqual([ul.id, ba.govde.yeni.id, bb.govde.yeni.id, c.govde.yeni.id].map((id) => liste.find((l) => l.id === id)?.stok.map((b) => [b.konumId, b.kaliteDurumu, Number(b.miktar)])),
+      [[], [], [], [[konum, 'serbest', 10]]]);
+    assert.equal(on.birim, null, 'birimsiz kartta birim uydurulmaz');
+    await o().sahip.sorgu(`UPDATE malzeme_katalog_karti SET kayit = jsonb_set(kayit::jsonb, '{com,birim}', '"kg"') WHERE no = $1`, [h]);
+    assert.equal((await birlesmeOku([c.govde.yeni.id, ul.id])).birim, 'kg', 'pencere özetinde kart malzemesinin birimi');
     const soy = uretimLotuSoyuCevabi.parse((await istek('depo', 'GET', `/stok/uretim-lotlari/${ul.id}/soy`)).govde);
     assert.deepEqual(soy.birlestigi, { id: c.govde.yeni.id, lotNo: c.govde.yeni.lotNo });
     assert.deepEqual(soy.satirlar.map((x) => [x.yon, x.lotNo, x.tur]), [['alt', ba.govde.yeni.lotNo, 'bolme'], ['alt', bb.govde.yeni.lotNo, 'bolme'], ['alt', c.govde.yeni.lotNo, 'birlesme']]);
