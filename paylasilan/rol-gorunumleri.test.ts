@@ -30,21 +30,13 @@ describe('rol görünümleri (1390 a)', () => {
     return etkinGorunum([rol]).sayfaSirasi.filter((yol) => gorur.has(yol));
   };
 
-  test('2893-5 a: Adım Durumu yetkili rolün ana menüsünde görünür, yetkisiz rolde görünmez', () => {
+  test('4626: Adım Durumu ana menüde ayrı sayfa değildir; okuyabilen rolün menüsünde Üretim Emirleri vardır (sekme orada)', () => {
     for (const rol of ROL_KODLARI) {
       if (rol === YONETICI_ROLU.kod || ROL_GORUNUMLERI[rol] === undefined) continue;
-      const yetkili = (rolunIslemleri(rol) as readonly string[]).includes('sayfa.adim-durumu');
-      assert.equal(menusu(rol).includes('/adim-durumu'), yetkili, rol);
+      assert.equal(menusu(rol).includes('/adim-durumu'), false, rol);
+      const islemler = rolunIslemleri(rol) as readonly string[];
+      if (islemler.includes('sayfa.adim-durumu') && islemler.includes('sayfa.uretim-emirleri')) assert.ok(menusu(rol).includes('/uretim-emirleri'), rol);
     }
-  });
-
-  test('2945 a: Adım Durumu Üretim Emirleri\'nin yanında; üretim müdüründe Vardiya\'dan sonra', () => {
-    for (const rol of ['mudur', 'planlama_proje', 'kalite', 'cam'] as const) {
-      const m = menusu(rol);
-      assert.equal(m.indexOf('/adim-durumu'), m.indexOf('/uretim-emirleri') + 1, rol);
-    }
-    const um = menusu('uretim_muduru');
-    assert.equal(um.indexOf('/adim-durumu'), um.indexOf('/vardiya') + 1);
   });
 
   test('operatör CNC Kurulum görmez (1393 c+); yönetici rol listesinde yoktur, tam görünümdedir', () => {

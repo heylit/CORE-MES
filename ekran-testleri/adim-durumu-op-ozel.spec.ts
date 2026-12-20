@@ -20,6 +20,8 @@ const hucreSec = async (page: Page, proje: string) => {
 const bolumAc = async (page: Page, ac: (yol: string) => Promise<void>, proje: string) => {
   await ac('/adim-durumu?mercek=hazirlik');
   const hucre = await hucreSec(page, proje);
+  // Soldaki sabit emir sütunu ve alttaki yapışık şerit hücreyi örtebilir; hücre dikeyde ortaya, yatayda sağ kenara getirilir.
+  await hucre.evaluate((e) => { e.scrollIntoView({ block: 'center', inline: 'end' }); });
   await hucre.click();
   const bolum = page.getByRole('complementary', { name: 'Adım ayrıntısı' }).getByRole('region', { name: "Bu OP'ye özel" });
   await expect(bolum).toBeVisible({ timeout: 15_000 });

@@ -841,6 +841,9 @@ export async function emirDilimi(db: Db, secim?: EmirDilimiSecimi): Promise<Emir
   }]));
 }
 
+const sayimOf = (x: { saglam: number; hurda: number; red: number; hatali: number } | undefined): IsEmri['sayim'] =>
+  (x === undefined ? null : { saglam: x.saglam, hurda: x.hurda, red: x.red, hatali: x.hatali });
+
 export async function adimliAyrinti(db: Db, id: number): Promise<AdimliEmirAyrintisi> {
   const e = await s.ustEmirBul(db, id);
   if (e === null || (e.malzemeNo === null && !e.arsiv)) throw bulunamadi(EMIR_YOK);
@@ -854,6 +857,7 @@ export async function adimliAyrinti(db: Db, id: number): Promise<AdimliEmirAyrin
   const dugumler = new Map(tumDugumler.filter((d) => d.dugum !== '0').map((d) => [d.isEmriId, d]));
   const dugumOf = new Map(tumDugumler.map((d) => [d.isEmriId, d.dugum]));
   const kararlar = new Map((await s.adimKararSayaclariGetir(db, [id])).flatMap((k) => (k.isEmriId === null ? [] : [[k.isEmriId, k.kararBekliyor]])));
+  const sayimlar = new Map((await s.adimSayaclariGetir(db, idler)).map((x) => [x.isEmriId, x]));
   const ad = await adlariAl(db, kendi, adaylar, [...bilesenler.map((b) => b.malzemeNo), ...[...dugumler.values()].map((d) => d.malzemeNo)]);
   const kisi = await kisiAdlari(db, [...hareketler.map((h) => h.kisiId), ...yerDegisimleri.map((d) => d.kisiId)]);
   const eski = e.arsiv ? await s.arsivSatiri(db, id) : null;
@@ -913,6 +917,7 @@ export async function adimliAyrinti(db: Db, id: number): Promise<AdimliEmirAyrin
         yer: sonYer.yeniFasonFirmaId === null ? 'ic' : 'fason', kisi: { id: sonYer.kisiId, ad: kisi.get(sonYer.kisiId) ?? `#${sonYer.kisiId}` }, zaman: sonYer.zaman,
       },
       kararBekliyor: kararlar.get(i.id) ?? 0,
+      sayim: sayimOf(sayimlar.get(i.id)),
       dal: dalOf(i.id),
       eksikAltParcalar: eksikAltParcalar(i),
       smartesSahibi: smartesAdimlari.has(i.id),
