@@ -1003,14 +1003,19 @@ export interface UretimSayimiYansimasi {
 // Sayımın refakat kartı (#126): kart emre ait ve açık olmalı, yoksa sayım reddedilir (ret sayımı geri alır). Kartın lotu ve kartla
 // sayılmış partiler önce kullanılır; kartsız sayımda liste boştur ve seçim bugünkü gibidir. Birleşmiş kolun kartı birleştiği karta
 // yönlenir; kart kendi emrine yazılmışsa (birleşmeden önceki sayımın geri alınması) yönlenmez.
-interface SayimKarti { id: number | null; partiler: readonly number[] }
-async function sayimKarti(db: Db, uretimEmriId: number, refakatPartisiId: number | null | undefined): Promise<SayimKarti> {
+// ustLotu (4620 D7c): kolda üst emrin numaralı lot kartı; yalnız kalite kararının iç yolu açar (Risk D7c kod koşul 1-2). Düşüm adayları
+// kolun kendi partilerine ek olarak yalnız bu kartın partileridir; üst emrin başka lotu aday olmaz.
+interface SayimKarti { id: number | null; partiler: readonly number[]; ustLotu?: true }
+async function sayimKarti(db: Db, uretimEmriId: number, refakatPartisiId: number | null | undefined, kaliteKarariLotu = false): Promise<SayimKarti> {
   if (refakatPartisiId === null || refakatPartisiId === undefined) return { id: null, partiler: [] };
   const kendi = await sorgular.refakatPartisiBul(db, refakatPartisiId);
   const r = kendi !== null && kendi.uretimEmriId === uretimEmriId ? kendi : await sorgular.etkinRefakatPartisiBul(db, refakatPartisiId);
-  const engel = refakatSayimEngeli(r, uretimEmriId, r === null ? null : (await uretimEmriOzeti(db, uretimEmriId))?.ustEmirId ?? null);
+  const ustEmirId = r === null ? null : (await uretimEmriOzeti(db, uretimEmriId))?.ustEmirId ?? null;
+  const ustLotu = kaliteKarariLotu && r !== null && r.uretimEmriId !== uretimEmriId && r.uretimEmriId === ustEmirId && r.uretimLotNo !== null;
+  const engel = ustLotu ? (r.durum === 'iptal' ? 'Refakat kartı iptal edilmiş; geçerli kartı okutun.' : null) : refakatSayimEngeli(r, uretimEmriId, ustEmirId);
   if (engel !== null || r === null) throw dogrulama(engel ?? 'Refakat kartı bulunamadı.', 'refakatPartisiId');
-  return { id: r.id, partiler: await sorgular.refakatStokPartileri(db, await sorgular.refakatSoyu(db, r.id)) };
+  const partiler = await sorgular.refakatStokPartileri(db, await sorgular.refakatSoyu(db, r.id));
+  return ustLotu ? { id: r.id, partiler, ustLotu: true } : { id: r.id, partiler };
 }
 // Soru 126 b: kartla sayımda malzeme kartın dışından düştüyse (kartın lotu istasyonda bitti) çıktı, malzemenin çoğunu veren partinin
 // kartına girer: mal kabul lotuysa emrin o lotla açık kartı, yoksa yeni kart açılır; başka kartın çıktısıysa o kart. Not hareketin
@@ -1389,6 +1394,7 @@ export async function smartesAcilisDevri(db: Db, g: { uretimEmriId: number; isEm
 // Parçanın HM'sinin arandığı statüler: önceki adımdan gelen statü, serbest, adım statüsü (ilk adımda önceki statü yoktur).
 export interface HurdaSayimiYansimasi {
   uretimEmriId: number; isEmriId: number | null; istasyonId: number; kisiId: number; hurdaNedeniId: number; fark: string; refakatPartisiId?: number | null;
+  kaliteKarariLotu?: true;
 }
 const HURDA_ACIKLAMASI = 'Hurda sayımı';
 
@@ -1400,7 +1406,7 @@ export async function hurdaSayimiYansit(db: Db, g: HurdaSayimiYansimasi): Promis
   await sorgular.emirFisiDegisti(db, g.uretimEmriId, 'uretim_girisi');
   if (g.isEmriId === null) return yok;
   const isEmriId = g.isEmriId;
-  const refakat = await sayimKarti(db, g.uretimEmriId, g.refakatPartisiId);
+  const refakat = await sayimKarti(db, g.uretimEmriId, g.refakatPartisiId, g.kaliteKarariLotu === true);
   const emir = await uretimEmriOzeti(db, g.uretimEmriId);
   if (!emir || emir.malzemeNo === null) return yok;
   const o = await malzemeOzeti(db, emir.malzemeNo);
@@ -1597,6 +1603,7 @@ async function dusumAdaylari(db: Db, y: UretimYazimi, malzemeId: number, statuId
   for (const konumId of [y.konumId, ...ek.konumlar]) {
     adaylar.push(...await konumAdaylari(db, ek, konumId, malzemeId, statuId, y.uretimEmriId, true, kollar));
   }
+  if (y.kart?.ustLotu === true) adaylar.push(...await sorgular.kartPartiKaynaklari(db, malzemeId, statuId, y.konumId, y.kart.partiler));
   return kartOnce(adaylar, y.kart);
 }
 // Önceki adımın parçası için istasyondan sonra bakılan yerler: önce rota yerleri (4248 R: adımın giriş yeri, öncüllerin çıkış yeri;

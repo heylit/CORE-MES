@@ -110,6 +110,8 @@ export interface HurdaSayimOlayi {
   fark: string;
   // Sayılan parçanın refakat partisi (kart #125); kartsız sayımda null. Geçerliliğini dinleyen stok denetler.
   refakatPartisiId: number | null;
+  // 4620 D7c: yalnız kalite kararının iç yolu verir; kolda üst emrin lot kartı geçer (hurdanın hammaddesi hatalı parçanın lotundan).
+  kaliteKarariLotu?: true;
 }
 
 // Dinleyici sağlamdaki gibi operatöre gidecek uyarı dönebilir (601 a: önceki adımın parçası istasyonda yoksa eksiye düşüldüğü).

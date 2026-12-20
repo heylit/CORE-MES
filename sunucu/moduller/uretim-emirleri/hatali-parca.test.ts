@@ -563,7 +563,7 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
       assert.equal(c.durum, 200, JSON.stringify(c.govde));
       const h = hataliCevabi.parse(c.govde);
       assert.ok(h.karantinaLotu);
-      return { kayitId: h.kayitId, k: h.karantinaLotu };
+      return { kayitId: h.kayitId, k: h.karantinaLotu, hedef: h.hedefEmir.id };
     };
     const karar = (kayitId: number, k: 'hurda' | 'red' | 'rework' | 'kabul' | 'sartli_kabul', kim = yonetici) =>
       tx((db) => hataliKarariVer(db, kim, kayitId, { karar: k, not: k === 'sartli_kabul' ? 'ölçü sınırda, kabul' : null, ncrKimlik: null }));
@@ -580,13 +580,13 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     await red(karar(h1.kayitId, 'rework'), HATALI_KARAR_VERILMIS);
     assert.equal((await altlar(h1.k.id)).length, 1, 'ikinci karar ikinci alt lot doğurmaz');
 
-    // Rework: -W1 (W sayacı H'den ayrı), -K'nin emri; uyarı kartı söyler; stoksuz.
+    // Rework: -W1 (W sayacı H'den ayrı), kararın emri (kol yolunda kol, D7c); uyarı kartı söyler; stoksuz.
     const r1 = await ayir(a.id, a.ul, 1);
     assert.equal(r1.k.lotNo, `${a.lotNo}-K2`);
     const rw = await karar(r1.kayitId, 'rework');
     assert.match(rw.uyari ?? '', new RegExp(`lot ${a.lotNo}-W1 kartı basılsın`));
     const [w1] = await altlar(r1.k.id);
-    assert.deepEqual(w1, { lot: `${a.lotNo}-W1`, tur: 'rework', miktar: '1.000', emir: a.id });
+    assert.deepEqual(w1, { lot: `${a.lotNo}-W1`, tur: 'rework', miktar: '1.000', emir: r1.hedef });
     const wId = (await o().sahip.tek<{ id: number }>('SELECT id FROM stok_refakat_partisi WHERE lot_no = $1', [w1!.lot]))!.id;
     assert.deepEqual([await partisi(wId), await partisi(h1.k.id)], [0, 0], '-W ve -K stok partisi taşımaz (D7)');
 
