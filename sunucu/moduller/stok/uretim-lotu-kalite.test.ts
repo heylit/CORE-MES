@@ -326,15 +326,22 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
     await bitir(x.h.kol, 1);
     await baslat(x.h.kol, w.id);
     await bitir(x.h.kol, 1);
-    assert.equal(await partiBakiyesi(wParti), '0.000', 'kol bitince -W hammaddesi 0 (Risk koşul 1)');
+    // 4641: statüsüz rotada kolun OP10 kopyası ilk adımdır; hammadde parçayla taşınır, ana emrin OP20'sinde bir kez düşer.
+    assert.equal(await partiBakiyesi(wParti), '1.000', 'kol bitince -W hammaddesi parçayla kalır');
     assert.equal(await partiBakiyesi(x.ulParti), '5.000', 'kol üst lottan düşmez');
-    assert.deepEqual(await rezerveler(x.hm), [{ emir: x.e, m: '5.000' }], 'kolun sarfı kendi rezervesinden; ana emrin rezervesi korunur');
     assert.equal((await o().vt.tek<{ d: string }>('SELECT durum AS d FROM uretim_emri WHERE id = $1', [x.h.kol]))!.d, 'iptal', 'kol ana emre katıldı');
     assert.equal((await wLotu(x.ul.lotNo)).birlestigi, null, 'katılmada -W kendiliğinden birleşmez (madde 7 a)');
+    const geri = await istek<{ teslim: { id: number; surum: number } } & Hata>('depo', 'POST', '/stok/teslimler/gonder', {
+      malzemeId: x.hm, miktar: '1', statuId: null, kaynak: { istasyonId: b.id }, hedef: { istasyonId: x.a.id }, refakatPartisiId: w.id, kaynakKimligi: randomUUID(),
+    });
+    assert.equal(geri.durum, 200, JSON.stringify(geri.govde));
+    assert.equal((await istek('operator', 'POST', `/stok/teslimler/${geri.govde.teslim.id}/teslim-al`, { surum: geri.govde.teslim.surum, alinan: '1' })).durum, 200);
     await bitir(x.e, 8);
     await baslat(x.e, x.ul.id);
     const s = await terminal(x.e, { tur: 'saglam', adet: 1, refakatPartisiId: w.id });
     assert.equal(s.durum, 200, s.mesaj ?? '');
+    assert.deepEqual([await partiBakiyesi(wParti), await partiBakiyesi(x.ulParti)], ['0.000', '5.000'], 'hatalı parçanın hammaddesi -W\'den bir kez düştü');
+    assert.deepEqual(await rezerveler(x.hm), [{ emir: x.e, m: '5.000' }], 'kolun rezervesi katılmada üste geçer ve -W düşümüyle kapanır; kalan üst lotla aynı');
     await o().sahip.sorgu('ALTER TABLE stok_refakat_partisi DISABLE TRIGGER USER');
     await o().sahip.sorgu("UPDATE stok_refakat_partisi SET durum = 'iptal', iptal_eden_kisi_id = acan_kisi_id, iptal_zamani = now() WHERE id = $1", [w.id]);
     await o().sahip.sorgu('ALTER TABLE stok_refakat_partisi ENABLE TRIGGER USER');
