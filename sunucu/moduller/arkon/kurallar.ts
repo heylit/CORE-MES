@@ -3575,3 +3575,21 @@ export function periyodikBakimPlanlari(belgeler: readonly { kimlik: string; govd
 
 // 3392 a: ortak cihazı istasyona ve makineye bağlayan, Arkon matrisinde "istasyon yönetimi" (prod.station) olan roldür.
 export const cihazBaglayabilir = (rol: ArkonRolu): boolean => rol === 'admin' || (yetkiMatrisi()[rol] ?? []).includes('prod.station');
+
+// 4633: iş emri maddesine talimat adımının medyası. Madde emir açılırken talimattan sırayla kopyalanır; aynı sırada aynı başlık
+// eşleşir. Sıra kaymışsa (araya madde girmiş) başlık talimatta tekse o adım alınır; belirsiz ya da eşsiz madde medyasızdır
+// (yanlış resim göstermektense hiç göstermemek).
+export function maddeMedyasiEsle<M>(
+  maddeler: readonly { id: number; sira: number; ad: string }[],
+  adimlar: readonly { sira: number; baslik: string; medya: readonly M[] }[],
+): { adimId: number; medya: M[] }[] {
+  const ad = (x: string) => x.trim().toLocaleLowerCase('tr');
+  const sonuc: { adimId: number; medya: M[] }[] = [];
+  for (const m of maddeler) {
+    const ayniSira = adimlar.find((a) => a.sira === m.sira && ad(a.baslik) === ad(m.ad));
+    const ayniAd = adimlar.filter((a) => ad(a.baslik) === ad(m.ad));
+    const adim = ayniSira ?? (ayniAd.length === 1 ? ayniAd[0] : undefined);
+    if (adim !== undefined && adim.medya.length > 0) sonuc.push({ adimId: m.id, medya: [...adim.medya] });
+  }
+  return sonuc;
+}

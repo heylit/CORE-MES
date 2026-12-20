@@ -271,7 +271,7 @@ describe('arkon (gerçek PostgreSQL)', () => {
 
   test('uç tanımı: okuma ve yazma uçları Arkon, Üretim Terminali ya da Kuyruk sayfasını ister (sayfası olmayan Arkon rollü kişi okuyamaz, yazamaz)', async () => {
     const okuma = uclar.filter((u) => u.yontem === 'GET' && !u.yol.startsWith('/arkon/tmi-yansimalari') && u.yol !== '/arkon/son-olaylar' && !u.yol.startsWith('/arkon/anomali') && u.yol !== '/arkon/eksik-isler' && !u.yol.startsWith('/arkon/hazirlik-maddeleri'));
-    assert.equal(okuma.length, 23);
+    assert.equal(okuma.length, 25);
     // Son olayları Fabrika Haritası da okur (#1122).
     assert.deepEqual(uclar.find((u) => u.yol === '/arkon/son-olaylar')?.yetki, { biri: ['sayfa.arkon', 'sayfa.uretim-terminali', 'sayfa.kuyruk', 'sayfa.atolye'] });
     for (const u of okuma) assert.deepEqual(u.yetki, { biri: ['sayfa.arkon', 'sayfa.uretim-terminali', 'sayfa.kuyruk'] }, u.yol);
@@ -1019,6 +1019,8 @@ describe('arkon (gerçek PostgreSQL)', () => {
     { yontem: 'POST', yol: '/arkon/saha-atamasi/plana-don', govde: { isEmriId: 999999999, kaynak: 'c9' } },
     { yontem: 'GET', yol: '/arkon/is-emirleri/999999999/sahne' },
     { yontem: 'GET', yol: '/arkon/is-emirleri/999999999/sahne-modeli' },
+    { yontem: 'GET', yol: '/arkon/is-emirleri/999999999/talimat-medyasi' },
+    { yontem: 'GET', yol: `/arkon/is-emirleri/999999999/talimat-medyasi/${'a'.repeat(64)}` },
     { yontem: 'GET', yol: '/arkon/operator-hazirligi?isEmriIdleri=999999999' },
   ];
 

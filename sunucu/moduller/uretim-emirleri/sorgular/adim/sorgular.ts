@@ -29,6 +29,14 @@ export async function adimEkle(
   );
 }
 
+// 4633: iş emrinin kaldırılmamış maddeleri (kimlik, sıra, ad); terminal medyası talimat adımıyla bunlardan eşlenir.
+export function isEmriMaddeleri(db: Db, isEmriId: number): Promise<{ id: number; sira: number; ad: string }[]> {
+  return db.sorgu<{ id: number; sira: number; ad: string }>(
+    `SELECT a.id, a.sira, a.ad FROM emir_adimi a WHERE a.is_emri_id = $1 AND ${KALDIRILMAMIS('a')} ORDER BY a.sira`,
+    [isEmriId],
+  );
+}
+
 // Güncel durum son olaydan türer; geri alınmış adımda tamamlayan ve zaman yoktur.
 export function adimlariGetir(db: Db, emirId: number): Promise<AdimSatiri[]> {
   return db.sorgu<AdimSatiri>(

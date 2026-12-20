@@ -511,3 +511,24 @@ uclar.push(
     isle: ({ db, kullanici, parametre }) => servis.isEmriSahneModeli(db, kullanici, parametre.isEmriId),
   }),
 );
+
+// 4633: terminalde talimat maddesinin resim ve videosu; iş görünürlüğü ve dosyanın bu işin talimatında olması serviste denetlenir.
+import { isEmriMedyaParametresi, isEmriTalimatMedyasiCevabi } from '#paylasilan/sozlesme/rota.ts';
+uclar.push(
+  uc({
+    yontem: 'GET',
+    yol: '/arkon/is-emirleri/:isEmriId/talimat-medyasi',
+    yetki: ARKON_SAYFASI,
+    parametre: isEmriSahneParametresi,
+    cevap: isEmriTalimatMedyasiCevabi,
+    isle: ({ db, kullanici, parametre }) => servis.isEmriTalimatMedyasi(db, kullanici, parametre.isEmriId),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/arkon/is-emirleri/:isEmriId/talimat-medyasi/:ozet',
+    yetki: ARKON_SAYFASI,
+    parametre: isEmriMedyaParametresi,
+    cevap: ikiliCevap,
+    isle: ({ db, kullanici, parametre }) => servis.isEmriTalimatMedyaDosyasi(db, kullanici, parametre.isEmriId, parametre.ozet),
+  }),
+);

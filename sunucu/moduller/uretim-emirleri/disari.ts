@@ -970,10 +970,15 @@ export async function makinelerdekiIsler(db: Db, makineIdleri: readonly number[]
 
 // Terminalin 3B montaj sahnesi (3209 a): iş emrinin rota adımı ve emir açılırken sabitlenen talimat sürümü (adımların talimat künyesiyle aynı
 // kaynak). Sürüm sabitlenmemişse ya da emir malzemesizse null. Yetki denetlemez; çağıran (arkon) işin görünürlüğünü denetler.
-import { isEmriOperasyonlari as isEmriOperasyonlariOku, notAnahtari as talimatKunyesiOku } from './sorgular.ts';
+import { isEmriMaddeleri as isEmriMaddeleriOku, isEmriOperasyonlari as isEmriOperasyonlariOku, notAnahtari as talimatKunyesiOku } from './sorgular.ts';
 export async function isEmriTalimatKunyesi(db: Db, isEmriId: number): Promise<{ malzemeNo: number; opNo: number; operasyonId: number | null; surum: number } | null> {
   const a = await talimatKunyesiOku(db, isEmriId);
   return a === null || a.talimatSurumu === null ? null : { malzemeNo: a.malzemeNo, opNo: a.opNo, operasyonId: a.operasyonId, surum: a.talimatSurumu };
+}
+
+// 4633: iş emrinin kaldırılmamış maddeleri (terminal medyasının eşlemesi için). Yetki denetlemez.
+export function isEmriMaddeleri(db: Db, isEmriId: number): Promise<{ id: number; sira: number; ad: string }[]> {
+  return isEmriMaddeleriOku(db, isEmriId);
 }
 
 // Ürün düzeyi veri (talimat, gerçekleşen süre) emirden operasyon kimliğiyle okunur; OP numarası rotada yeniden dizilse de iş emri aynı

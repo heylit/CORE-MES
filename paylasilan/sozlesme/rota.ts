@@ -1179,3 +1179,9 @@ export type TalimatSahnesiKaydetGovdesi = z.input<typeof talimatSahnesiKaydetGov
 export const isEmriSahneParametresi = z.object({ isEmriId: yolKimligi });
 export const isEmriSahnesiCevabi = z.object({ sahne: talimatSahnesiSemasi.nullable() });
 export type IsEmriSahnesiCevabi = z.output<typeof isEmriSahnesiCevabi>;
+
+// 4633: terminalde talimat maddesinin resim ve videosu. Liste işin sabitlenen talimat sürümündendir; eşleme sunucuda, madde kimliğiyle.
+// Dosya yalnız bu işin medyası olarak okunur (başka ürünün özeti 404).
+export const isEmriTalimatMedyasiCevabi = z.object({ adimlar: z.array(z.object({ adimId: KIMLIK, medya: z.array(medyaSemasi) })) });
+export const isEmriMedyaParametresi = z.object({ isEmriId: yolKimligi, ozet: z.string().regex(/^[0-9a-f]{64}$/) });
+export type IsEmriTalimatMedyasiCevabi = z.output<typeof isEmriTalimatMedyasiCevabi>;
