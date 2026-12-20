@@ -135,7 +135,7 @@ namespace LogoYardimcisi
                 Esit(15, SecimSutunu(sql), "belge içeriği satırı 15 sütun (s[0]..s[14]): " + sql);
             foreach (var sql in new[] { q.BelgeTalepSatirlari, q.BelgeTalepSatirlariAciklamasiz })
                 Esit(16, SecimSutunu(sql), "talep satırı 16 sütun (s[15] açıklama, 4552): " + sql);
-            Esit(16, SecimSutunu(new Sorgular(1, 1).SatisSiparisiSatirlari()), "satış siparişi satırı 16 sütun (s[0]..s[15])");
+            Esit(17, SecimSutunu(new Sorgular(1, 1).SatisSiparisiSatirlari()), "satış siparişi satırı 17 sütun (s[0]..s[16], 4635 D1 STATUS)");
         }
 
         static void T_4172_6_yalniz_get_ve_bilinen_tur()

@@ -2010,7 +2010,7 @@ namespace LogoYardimcisi
         {
             var q = new Sorgular(7, 3);
             var hepsi = q.Hepsi().ToList();
-            Esit(58, hepsi.Count, "sorgu sayısı");
+            Esit(60, hepsi.Count, "sorgu sayısı (4636 C: projeli teklif başlığı iki sorgu)");
             Icerir(q.BelgeAraSatisSiparisi, "FROM LG_007_03_ORFICHE H");
             Icerir(q.BelgeAraSatisSiparisi, "H.TRCODE = 1 AND H.DATE_ >= @baslangic");
             Icerir(q.BelgeAraSatinAlmaSiparisi, "H.TRCODE = 2 AND H.DATE_ >= @baslangic");

@@ -35,3 +35,8 @@ sql_baglanti=Server=<sunucu>;Database=<veritabani>;User Id=<salt-okunur-kullanic
 # Istege bagli (3315, 4634): Logo Objects proje karti veri turu numarasi. Yalniz --olc proje <nesne no> <logicalRef> ile dogrulanan numara
 # yazilir (kurulum/logo-yardimcisi.md "Proje karti nesne numarasi"); yazilmadan CORE projeleri Logo'ya acilmaz.
 # proje_nesnesi=<olculen-numara>
+# Istege bagli (4636): satis teklifi basliginda proje kodunu tasiyan Logo Objects alan adi. Gercek Logo'da olculmeden yazilmaz;
+# yazilmazsa teklif projesiz acilir ve CORE proje kodunu sonradan yazmaz.
+# teklif_proje_alani=<olculen-alan-adi>
+# Istege bagli, yalniz --deneme icin: Logo'da var olan bir proje kodu (teklife proje kodu adimi)
+# deneme_proje=<var-olan-proje-kodu>

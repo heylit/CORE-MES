@@ -13,7 +13,7 @@ namespace LogoYardimcisi
     public sealed partial class Sorgular
     {
         public readonly string MalzemeRef, Malzeme, MalzemeRefIle, HizmetRefIle, MalzemeKodlari, MalzemeKartlari, StokToplamlari, MalzemeKullanimlari, MalzemeAra, CariAra, Cari, BirimSetleri, Ambarlar, Cariler, CariRef, Proje, Hizmet, Siparis, SiparisRefIle, SiparisSatirlari,
-            MalKabul, Faturalar, Talep, TalepSatirlari, Karsilamalar, KarsilamaBul, SatisMusterisi, SatisMusterileri, Teklif, TeklifRefIle, TeklifSatirlari,
+            MalKabul, Faturalar, Talep, TalepSatirlari, Karsilamalar, KarsilamaBul, SatisMusterisi, SatisMusterileri, Teklif, TeklifRefIle, TeklifProjeli, TeklifRefIleProjeli, TeklifSatirlari,
             MalzemeFisi, MalzemeFisiSatirlari, IrsaliyeBasliklari, DegisenIrsaliyeler, IrsaliyeRefleriSorgusu, IrsaliyeSatirlari, MalzemeHareketleri, MalzemeHareketleriGeriye, SonAlisFiyatlari, TopluAlisFiyatlari, SiparisIcerikBasligi, SiparisIcerikSatirlari, SiparisSatirBirimleri,
             BelgeAraSatisSiparisi, BelgeAraSatinAlmaSiparisi, BelgeAraTeklif, BelgeAraTalep, BelgeAraProje, BelgeSatirSiparis, BelgeSatirTeklif, BelgeSatirTalep,
             FaturaSatis, FaturaAlis, FaturaSatisIade, FaturaAlisIade, DegisenFaturalar, CariHareketleri;
@@ -22,7 +22,7 @@ namespace LogoYardimcisi
         public static readonly string[] Dogrulanmadi =
         {
             "LG_<f>_SRVCARD.CARDTYPE (1 alınan, 2 verilen)", "LG_<f>_<d>_STLINE.IOCODE, LINETYPE, STOCKREF, UOMREF", "LG_<f>_<d>_DEMANDLINE.LOGICALREF ile satır okuma",
-            "LG_<f>_PURCHOFFER.CLIENTREF, NETTOTAL, TRCURR, TRRATE, CANCELLED", "LG_<f>_<d>_INVOICE.CANCELLED, TRCODE (3472 sipariş faturası)", "LG_<f>_PURCHOFFERLN.CANCELLED, ORDEREDAMOUNT (3469; EkoTigerAPI toOrder aynı kolonları okur)", "LG_<f>_PURCHOFFERLN.STOCKREF, LINETYPE, AMOUNT, PRICE, UOMREF",
+            "LG_<f>_PURCHOFFER.CLIENTREF, NETTOTAL, TRCURR, TRRATE, CANCELLED", "LG_<f>_PURCHOFFER.PROJECTREF -> PROJECT.CODE (4636 C; belge aramasında da okunur)", "LG_<f>_<d>_INVOICE.CANCELLED, TRCODE (3472 sipariş faturası)", "LG_<f>_PURCHOFFERLN.CANCELLED, ORDEREDAMOUNT (3469; EkoTigerAPI toOrder aynı kolonları okur)", "LG_<f>_PURCHOFFERLN.STOCKREF, LINETYPE, AMOUNT, PRICE, UOMREF",
             "LG_<f>_ITEMS.ACTIVE (0 kullanımda)", "LG_<f>_<d>_GNTOTST.STOCKREF, INVENNO (-1 bütün ambarların toplamı), ONHAND",
             "LG_<f>_CLCARD.CARDTYPE, TAXNR, TCKNO, TAXOFFICE, ADDR1, ADDR2, TOWN, CITY, POSTCODE, TELNRS1, EMAILADDR",
             "LG_<f>_SRVCARD.ACTIVE (0 kullanımda) ve Logo Objects RECORD_STATUS alanı (malzeme ve hizmet kartı) kart pasife almada",
@@ -69,6 +69,13 @@ namespace LogoYardimcisi
 
         // 4172: dilim dosyaları (Ek*.cs) kendi SQL metnini bu iki adla kurar: LG_<firma>_<tablo> ve LG_<firma>_<dönem>_<tablo>.
         public readonly Func<string, string> FirmaTablosu, DonemTablosu;
+
+        // 4636 C: teklif başlığı okumasında proje kodu (teklif_proje_alani ayarı doluyken).
+        public bool TeklifProjesi;
+        public string TeklifSorgusu(bool refIle)
+        {
+            return TeklifProjesi ? (refIle ? TeklifRefIleProjeli : TeklifProjeli) : (refIle ? TeklifRefIle : Teklif);
+        }
 
         public Sorgular(int firma, int donem)
         {
@@ -138,6 +145,11 @@ namespace LogoYardimcisi
                 + f("CLCARD") + " C ON C.LOGICALREF = T.CLIENTREF WHERE T.TRCODE = 1 AND ";
             Teklif = teklifBasligi + "T.FICHENO = @no";
             TeklifRefIle = teklifBasligi + "T.LOGICALREF = @ref";
+            // 4636 C: proje kodu yalnız teklif_proje_alani ayarı doluyken okunur; ayar boşken sorgu eskisi gibidir (PROJECTREF ölçülmedi).
+            var projeliBaslik = "SELECT T.LOGICALREF, T.FICHENO, T.STATUS, C.CODE, T.NETTOTAL, T.TRCURR, T.TRRATE, T.CANCELLED, PR.CODE FROM " + f("PURCHOFFER") + " T LEFT JOIN "
+                + f("CLCARD") + " C ON C.LOGICALREF = T.CLIENTREF LEFT JOIN " + f("PROJECT") + " PR ON PR.LOGICALREF = T.PROJECTREF WHERE T.TRCODE = 1 AND ";
+            TeklifProjeli = projeliBaslik + "T.FICHENO = @no";
+            TeklifRefIleProjeli = projeliBaslik + "T.LOGICALREF = @ref";
             TeklifSatirlari = "SELECT L.LOGICALREF, L.LINETYPE, " + satirKodu + ", L.AMOUNT, L.PRICE, L.VAT, L.DISCPER, U.CODE, L.ORDEREDAMOUNT, L.PRCURR, L.PRPRICE, L.CANCELLED FROM "
                 + f("PURCHOFFERLN") + " L" + kodBirlesimi + " LEFT JOIN " + f("UNITSETL") + " U ON U.LOGICALREF = L.UOMREF WHERE L.ORDFICHEREF = @ref ORDER BY L.LOGICALREF";
             MalzemeFisi = "SELECT LOGICALREF, FICHENO FROM " + d("STFICHE") + " WHERE FICHENO = @no AND TRCODE = @tr";
@@ -255,6 +267,8 @@ namespace LogoYardimcisi
         const int SureSn = 30;
         readonly string baglanti;
         readonly Sorgular q;
+        // Test için: teklif başlığı okumasının kullandığı sorgu (ayara göre projeli ya da bugünkü).
+        internal string TeklifBasligiSorgusu(bool refIle) { return q.TeklifSorgusu(refIle); }
         readonly int firma;
         readonly int acikDonem;
 
@@ -263,6 +277,7 @@ namespace LogoYardimcisi
             baglanti = ayar.SqlBaglanti;
             q = new Sorgular(ayar.FirmaNo, ayar.DonemNo);
             q.SistemVeritabani = ayar.SistemVeritabani;
+            q.TeklifProjesi = ayar.TeklifProjeAlani != null;
             firma = ayar.FirmaNo;
             acikDonem = ayar.DonemNo;
         }
@@ -991,11 +1006,12 @@ namespace LogoYardimcisi
             b.DovizTuru = Tam(s[5]);
             b.Kur = Ondalik(s[6]);
             b.Iptal = Tam(s[7]) != 0;
+            b.Proje = s.Length > 8 ? Metin(s[8]) : null;
             return b;
         }
 
-        public FisBasligi Teklif(string no) { return TeklifBasligi(Sorgula(q.Teklif, P("@no", no))); }
-        public FisBasligi TeklifRefIle(int kayit) { return TeklifBasligi(Sorgula(q.TeklifRefIle, P("@ref", kayit))); }
+        public FisBasligi Teklif(string no) { return TeklifBasligi(Sorgula(q.TeklifSorgusu(false), P("@no", no))); }
+        public FisBasligi TeklifRefIle(int kayit) { return TeklifBasligi(Sorgula(q.TeklifSorgusu(true), P("@ref", kayit))); }
 
         public List<TeklifSatiri> TeklifSatirlari(int teklifRef)
         {

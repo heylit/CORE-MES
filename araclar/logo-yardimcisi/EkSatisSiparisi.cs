@@ -43,6 +43,8 @@ namespace LogoYardimcisi
         // 4464: PRPRICE belge dövizindeki birim fiyat, PRCURR onun döviz türü; PRICE TL'dir (PRICE = PRPRICE x kur).
         public decimal? DovizFiyati, SatirKuru;
         public int? DovizTuru;
+        // 4635 D1: satırın onay durumu (ORFLINE.STATUS; 1 öneri, 2 sevkedilemez, 4 sevkedilebilir). Başlıktan ayrı değişebilir.
+        public int? Durum;
         public List<SatisSevkBagi> Sevkler = new List<SatisSevkBagi>();
     }
 
@@ -74,6 +76,7 @@ namespace LogoYardimcisi
             "LG_<f>_<d>_ORFICHE.DOCODE, CUSTORDNO, GROSSTOTAL, TOTALDISCOUNTS, TOTALVAT, NETTOTAL, TRNET, SOURCEINDEX, PAYDEFREF, PROJECTREF (4172-1; EK 1 adları, canlı karşılaştırma bekliyor)",
             "LG_<f>_<d>_ORFLINE.LINENO_, SHIPPEDAMOUNT, CANCELLED, TOTAL (4172-1)",
             "LG_<f>_<d>_ORFLINE.PRPRICE, PRCURR, TRRATE (4464; EkoTigerAPI SalesController aynı kolonları okur)",
+            "LG_<f>_<d>_ORFLINE.STATUS satır onay durumu 1, 2, 4 (4635 D1; kullanıcı tablosu, ölçülmedi)",
             "LG_<f>_<d>_STLINE.ORDTRANSREF satış siparişi satırına bağ; STFICHE.TRCODE 7, 8 satış irsaliyesi, 2, 3 iade (4172-1)",
         };
 
@@ -100,7 +103,7 @@ namespace LogoYardimcisi
         public string SatisSiparisiSatirlari()
         {
             return "SELECT L.LOGICALREF, L.LINENO_, L.LINETYPE, CASE WHEN L.LINETYPE = 4 THEN S.CODE ELSE I.CODE END, L.AMOUNT, L.SHIPPEDAMOUNT, L.CLOSED,"
-                + " L.CANCELLED, L.PRICE, L.TOTAL, L.VAT, L.DUEDATE, U.CODE, L.PRPRICE, L.PRCURR, L.TRRATE FROM " + DonemTablosu("ORFLINE") + " L LEFT JOIN " + FirmaTablosu("ITEMS")
+                + " L.CANCELLED, L.PRICE, L.TOTAL, L.VAT, L.DUEDATE, U.CODE, L.PRPRICE, L.PRCURR, L.TRRATE, L.STATUS FROM " + DonemTablosu("ORFLINE") + " L LEFT JOIN " + FirmaTablosu("ITEMS")
                 + " I ON I.LOGICALREF = L.STOCKREF LEFT JOIN " + FirmaTablosu("SRVCARD") + " S ON S.LOGICALREF = L.STOCKREF LEFT JOIN " + FirmaTablosu("UNITSETL")
                 + " U ON U.LOGICALREF = L.UOMREF WHERE L.ORDFICHEREF = @ref ORDER BY L.LINENO_, L.LOGICALREF";
         }
@@ -160,6 +163,7 @@ namespace LogoYardimcisi
                 r.DovizFiyati = OndalikYa(s[13]);
                 r.DovizTuru = s[14] == null ? (int?)null : Tam(s[14]);
                 r.SatirKuru = OndalikYa(s[15]);
+                r.Durum = s.Length > 16 && s[16] != null ? Tam(s[16]) : (int?)null;
                 x.Satirlar.Add(r);
                 satirlar[r.Ref] = r;
             }
@@ -295,6 +299,7 @@ namespace LogoYardimcisi
                 r["currencyPrice"] = s.DovizFiyati;
                 r["currencyType"] = s.DovizTuru;
                 r["lineRate"] = s.SatirKuru;
+                r["status"] = s.Durum;
                 r["total"] = s.Tutar;
                 r["vatRate"] = s.Kdv;
                 r["dueDate"] = TarihMetni(s.Termin);
