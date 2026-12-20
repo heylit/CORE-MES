@@ -38,6 +38,7 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('kalite kararı -> stok', uretimEmirleri.kaliteKarariDinle, stok.kaliteKarariYansit),
     // 4620 D5c: yeni akışta hatalı parça -K lotuyla ayrılır (hatalı kaydıyla aynı işlemde).
     bag('hatalı parça -> stok -K lotu', uretimEmirleri.karantinaCozucusuKaydet, stok.karantinaAyir),
+    bag('kalite kararı -> stok -K lotu (-H, -W)', uretimEmirleri.karantinaKarariCozucusuKaydet, stok.karantinaKarari),
     // 4620 D5c2: üretim lotunda hurda sayımı kural geçişidir; lotu stok bilir (salt okunur).
     bag('sayım üretim lotunda mı -> stok', uretimEmirleri.lotluSayimCozucusuKaydet, stok.lotluSayimMi),
     bag('emir bitti -> stok', uretimEmirleri.emirBittiDinle, stok.emirBittiYansit),

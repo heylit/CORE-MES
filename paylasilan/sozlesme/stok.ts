@@ -2464,6 +2464,8 @@ export const uretimLotuSatiri = z.object({
   durum: z.enum(URETIM_LOTU_DURUMLARI),
   // 4620 D5c: hatalı parçayla ayrılan -K lotu; kalite kararını bekler, teslim edilmez ve bölünmez.
   kaliteKarariBekliyor: z.boolean(),
+  // 4620 D5d: kalite eki lotunun durumu: kalitede (-K kararsız), kapandi (-K kararlı), hurda (-H), rework (-W); öteki lotlarda null.
+  kaliteLotu: z.enum(['kalitede', 'kapandi', 'hurda', 'rework']).nullable(),
   kayitZamani: zamanSemasi,
 });
 export type UretimLotuSatiri = z.output<typeof uretimLotuSatiri>;

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { kalipHatasi, numaraDonemi, numaraKur } from '#paylasilan/numara.ts';
 import { STOK_AYARLARI } from '#paylasilan/ayarlar/stok.ts';
-import { BOS_SAYACLAR, KARANTINA_BEKLER, KARANTINA_SECENEGI, karantinaLotuMu, LOT_HARF_SIRASI_EN_COK, harfEki, lotDagilimi, lotNoEkli, lotBolmeSatiri, lotGonderimi, sonrakiEk, uretimLotuSecenekleri, uretimLotuTeslimEngeli } from './uretim-lotu-kurallar.ts';
+import { BOS_SAYACLAR, HURDA_LOTU, KARANTINA_BEKLER, KARANTINA_SECENEGI, kaliteLotu, kaliteLotuEngeli, karantinaLotuMu, kararliKarantina, LOT_HARF_SIRASI_EN_COK, harfEki, lotDagilimi, lotNoEkli, lotBolmeSatiri, lotGonderimi, sonrakiEk, uretimLotuSecenekleri, uretimLotuTeslimEngeli } from './uretim-lotu-kurallar.ts';
 
 test('4620 harf eki: I, O, K, H, W atlanir; 21 harften sonra AA, AB', () => {
   const tek = Array.from({ length: 21 }, (_, i) => harfEki(i + 1));
@@ -155,7 +155,25 @@ test('4620 D5c -K lotu: yalnız -K<n> eki kalite kararı bekler; teslim engeli v
   const l = { durum: 'acik' as const, malzemeId: 7, uretimEmriId: 600, lotPartisi: null, yoldaki: null, uretimLotNo: 'UL-2600001-K1' };
   assert.deepEqual(uretimLotuTeslimEngeli(l, { malzemeId: 7, partiId: undefined, uretimEmriId: undefined }), { ileti: KARANTINA_BEKLER, cakisma: false });
   const temel = { kartAcik: true, gelen: null, yoldaki: null, yerVar: true, stoklu: true, istasyonda: true, baslamis: false, siradaki: null, anaEylem: 'isi-ac' as const };
-  const k = uretimLotuSecenekleri({ ...temel, karantina: true });
+  const k = uretimLotuSecenekleri({ ...temel, kaliteEngeli: KARANTINA_SECENEGI });
   assert.deepEqual([k.isEmri, k.teslimEt], [{ acik: false, metin: KARANTINA_SECENEGI }, { acik: false, metin: KARANTINA_SECENEGI }]);
   assert.equal(uretimLotuSecenekleri(temel).isEmri.acik, true);
+});
+
+test('4620 D5d kalite eki lotları: -K kararsız kalitede, kararlı kapandı; -H hurda; -W rework (engelsiz); engel ve Okut seçeneği nedenli', () => {
+  assert.deepEqual([
+    kaliteLotu('UL-2600001-K1', null), kaliteLotu('UL-2600001-K1', 'kabul'), kaliteLotu('UL-2600001-H1', null), kaliteLotu('UL-2600001-W2', null), kaliteLotu('UL-2600001-A', null), kaliteLotu(null, null),
+  ], ['kalitede', 'kapandi', 'hurda', 'rework', null, null]);
+  assert.deepEqual(kaliteLotuEngeli('UL-2600001-K1', 'sartli_kabul')?.ileti, 'Lot kalite kararıyla kapandı (şartlı kabul); teslim edilmez, bölünmez.');
+  assert.deepEqual([kaliteLotuEngeli('UL-2600001-H1', null)?.ileti, kaliteLotuEngeli('UL-2600001-W1', null)], [HURDA_LOTU, null]);
+  const l = { durum: 'acik' as const, malzemeId: 7, uretimEmriId: 600, lotPartisi: 5, yoldaki: null };
+  const g = { malzemeId: 7, partiId: undefined, uretimEmriId: undefined };
+  assert.deepEqual([
+    uretimLotuTeslimEngeli({ ...l, uretimLotNo: 'UL-2600001-K1', kaliteKarari: 'red' }, g)?.ileti, uretimLotuTeslimEngeli({ ...l, uretimLotNo: 'UL-2600001-H1' }, g)?.ileti,
+    uretimLotuTeslimEngeli({ ...l, uretimLotNo: 'UL-2600001-W1' }, g),
+  ], [kararliKarantina('red'), HURDA_LOTU, null]);
+  const temel = { kartAcik: true, gelen: null, yoldaki: null, yerVar: true, stoklu: true, istasyonda: true, baslamis: false, siradaki: null, anaEylem: 'isi-ac' as const };
+  const k = uretimLotuSecenekleri({ ...temel, kaliteEngeli: kaliteLotuEngeli('UL-2600001-H1', null)?.kisa ?? null });
+  assert.deepEqual([k.isEmri, k.teslimEt], [{ acik: false, metin: 'Hurda lotu.' }, { acik: false, metin: 'Hurda lotu.' }]);
+  assert.equal(uretimLotuSecenekleri({ ...temel, kaliteEngeli: kaliteLotuEngeli('UL-2600001-W1', null)?.kisa ?? null }).isEmri.acik, true);
 });

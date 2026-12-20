@@ -29,11 +29,20 @@ import type { HataliKaydiSatiri, IsEmriSatiri } from './sorgular.ts';
 // (kablolama). Çözücü aynı işlemde koşar: reddederse hatalı kaydı da geri alınır. Bağlanmamışsa (lotsuz kurulum) -K doğmaz.
 export interface KarantinaIstegi {
   uretimEmriId: number; ustEmirId: number | null; isEmriId: number; istasyonId: number; kisiId: number; adet: number;
-  refakatPartisiId: number | null; adimKartlari: number[];
+  refakatPartisiId: number | null; adimKartlari: number[]; hataliKaydiId: number;
 }
 export type KarantinaCozucusu = (db: Db, g: KarantinaIstegi) => Promise<{ lot: { id: number; lotNo: string } | null; uyari: string | null }>;
 let karantinaCozucusu: KarantinaCozucusu | null = null;
 export function karantinaCozucusuKaydet(c: KarantinaCozucusu | null): void { karantinaCozucusu = c; }
+// 4620 D5d: kalite kararı -K lotunu kapatır (hurda -H, rework -W doğar). Kalite sayımından önce aynı işlemde; reddederse karar da geri alınır.
+// Bağlanmamışsa ya da -K yoksa (lotsuz iş) karar bugünkü gibi yazılır.
+export interface KarantinaKarariIstegi {
+  hataliKaydiId: number; uretimEmriId: number; ustEmirId: number | null; adet: number; zaman: string; karar: HataliKarari; kisiId: number;
+}
+type LotOzeti = { id: number; lotNo: string };
+export type KarantinaKarariCozucusu = (db: Db, g: KarantinaKarariIstegi) => Promise<{ karantina: LotOzeti | null; lot: LotOzeti | null; uyari: string | null }>;
+let karantinaKarariCozucusu: KarantinaKarariCozucusu | null = null;
+export function karantinaKarariCozucusuKaydet(c: KarantinaKarariCozucusu | null): void { karantinaKarariCozucusu = c; }
 
 const KALITE_ADIMI = 'Kalite kararı';
 const REWORK_ADIMI = 'Rework (planlama seçecek)';
@@ -136,7 +145,7 @@ export async function hataliKaydet(db: Db, kisiId: number, emirId: number, g: Ha
   });
   const karantina = karantinaCozucusu === null ? { lot: null, uyari: null } : await karantinaCozucusu(db, {
     uretimEmriId: emirId, ustEmirId: e.ustEmirId, isEmriId: adim.id, istasyonId: adim.istasyonId, kisiId, adet: g.adet, refakatPartisiId: g.refakatPartisiId ?? null,
-    adimKartlari: await s.adimSayimKartlari(db, adim.id),
+    adimKartlari: await s.adimSayimKartlari(db, adim.id), hataliKaydiId: kayitId,
   });
   const hedef = await s.ustEmirBul(db, hedefEmirId);
   return {
@@ -174,6 +183,10 @@ export async function hataliKarariVer(
   const kisiId = kullanici.id;
   // 4219 D3: karar Kalite Merkezi'nde kişinin girdiğidir: sayım 'elle' kaynaklıdır.
   const sayim = { emirId: hedef.id, kisiId, istasyonId, adet: kayit.adet, duzeltme: false, an, refakatPartisiId: null, isEmriId: kalite.id, kaynak: 'elle' as const };
+  const lot = karantinaKarariCozucusu === null ? null : await karantinaKarariCozucusu(db, {
+    hataliKaydiId: kayit.id, uretimEmriId: kayit.uretimEmriId, ustEmirId: (await s.ustEmirBul(db, kayit.uretimEmriId))?.ustEmirId ?? null,
+    adet: kayit.adet, zaman: kayit.zaman, karar: g.karar, kisiId,
+  });
   await s.isEmriBaslat(db, kalite.id, an);
   let uyari: string | null = null;
   if (saglamGecer) {
@@ -197,7 +210,8 @@ export async function hataliKarariVer(
     uyari = [uyari, await ayrilaniKapat(db, kayit, hedef.id, kisiId, an, !saglamGecer)].filter((u) => u !== null).join(' ') || null;
   } else if (!arsivde) await siradakiIstasyonuYaz(db, hedef.id);
   const [ozet] = await ozetle(db, [(await s.hataliKaydiBul(db, kayit.id))!]);
-  return { kayit: ozet!, uyari };
+  const lotUyarisi = lot === null ? null : lot.uyari ?? (lot.lot !== null && g.karar === 'rework' ? `lot ${lot.lot.lotNo} kartı basılsın` : null);
+  return { kayit: ozet!, uyari: [uyari, lotUyarisi].filter((u) => u !== null && u !== '').join(' · ') || null };
 }
 
 // Hurda, red, kabul ve şartlı kabul: kolda kalite adımından sonraki bekleyen adımlar, emirde rework ve tekrar adımları kalkar. durur:
