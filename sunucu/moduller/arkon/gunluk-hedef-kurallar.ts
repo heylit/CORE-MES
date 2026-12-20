@@ -1,6 +1,6 @@
 import type { IsHedefi, KaynakHedefi } from '#paylasilan/sozlesme/gunluk-hedef.ts';
 import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
-import { uretimHedefi } from '#paylasilan/uretim-hedefi.ts';
+import { cevrimSuresiSn, uretimHedefi } from '#paylasilan/uretim-hedefi.ts';
 
 // 4640: günlük hedef satırları saf hesaptır; servis girdileri modüllerin disari.ts'inden toplar. Sayı ortak hesaptandır
 // (paylasilan/uretim-hedefi.ts), terminalin vardiya hedefiyle aynı iş için aynı sonucu verir.
@@ -45,7 +45,7 @@ interface Ms { baslangic: number; bitis: number }
 const kes = (a: readonly Ms[], b: number, s: number): Ms[] =>
   a.flatMap((x) => { const bb = Math.max(x.baslangic, b); const ss = Math.min(x.bitis, s); return ss > bb ? [{ baslangic: bb, bitis: ss }] : []; });
 const dakika = (a: readonly Ms[]): number => a.reduce((t, x) => t + (x.bitis - x.baslangic), 0) / 60000;
-const cevrimSn = (a: Adim): number | null => (a.birimDk === null ? null : a.birimDk * 60 * Math.max(1, a.cevrimdeParca));
+const cevrimSn = (a: Adim): number | null => cevrimSuresiSn(a.birimDk, a.cevrimdeParca);
 const topla = (v: readonly (number | null)[]): number | null => { const s = v.filter((x): x is number => x !== null); return s.length === 0 ? null : s.reduce((t, x) => t + x, 0); };
 
 interface IsSonucu { is: IsHedefi; planaGore: number | null; planDk: number }
