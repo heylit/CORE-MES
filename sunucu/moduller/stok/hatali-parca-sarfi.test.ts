@@ -293,6 +293,13 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
     await adimBitir(e, await ie(10), 9);
     await adimBaslat(e, await ie(20)); await adimBitir(e, await ie(20), 10);
     await bekleyenlereMakine(kol, x.a.makine);
+    // Kolun kopya adımının dal öncülü rework adımıdır (o da kalite adımına bağlı): dallı zincir ikisini atlar, kopya dalın ilk adımı olur.
+    const kopya = (await o().vt.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 10', [kol]))!.id;
+    const oncul = await o().vt.sorgu<{ op: number }>(
+      'SELECT p.op_no AS op FROM uretim_emirleri_is_emri_onculu o JOIN uretim_emirleri_is_emri p ON p.id = o.oncul_is_emri_id WHERE o.is_emri_id = $1', [kopya]);
+    assert.deepEqual(oncul, [{ op: 6 }], 'ölçüm ön koşulu: kopyanın kayıtlı öncülü rework adımı');
+    assert.deepEqual((await o().vt.tx((db) => adimUretimBilgisi(db, kopya)))?.onculOpNolari, [], 'tekli: dal öncülü boş');
+    assert.deepEqual((await o().vt.tx((db) => adimUretimBilgileri(db, [kopya]))).get(kopya)?.onculOpNolari, [], 'toplu: dal öncülü boş');
     await baslat(kol); await bitir(kol, 1);
     await baslat(kol); await bitir(kol, 1);
     await adimBaslat(e, await ie(30)); await adimBitir(e, await ie(30), 10);
