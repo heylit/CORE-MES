@@ -30,7 +30,7 @@ const mrp: MrpIhtiyaciCevabi = {
   hesaplanan: '2030-01-02T08:00:00Z', stokGorunur: false, satinAlmaGorunur: false, urunsuzEmir: 0,
   satirlar: [{
     malzeme: { id: 7, kod: 'ORN-HM-01', ad: 'Örnek çubuk', tur: 'hammadde', birim: 'adet' }, brut: 10, serbest: null, acikSiparis: null, net: null, emniyetPayi: null,
-    ihtiyacTarihi: '2030-01-05', eksikTarihi: null, emirler: ['ORN-E1'], acilanlar: [], acildi: false, revizyon: null,
+    ihtiyacTarihi: '2030-01-05', eksikTarihi: null, emirler: ['ORN-E1'], acilanlar: [], acildi: false, revizyon: null, hazirLotlar: [],
   }],
 };
 const ekran = (mrpGorur: boolean) => [{ yol: '/e/:id', ekran: () => <EmirFisleri emirId={3} emirNo="ORN-E1" mrpGorur={mrpGorur} /> }];
@@ -92,6 +92,18 @@ describe('Emrin fişleri (3175)', () => {
     expect(tablo.textContent).toContain('ORN-HM-01');
     expect(tablo.textContent).toContain('—');
     expect(istekler.some((i) => i.yol === '/plan/uretim-emirleri/3/mrp')).toBe(true);
+  });
+
+  it('4620 D7d2a: hazır lot notu brüt altında (plan MRP ile aynı metin)', async () => {
+    const lot = { lotNo: 'UL-ORN-1', emirId: 3, emirNo: 'ORN-E1', emirAdet: 20, opNo: 20, adet: 5, dusulen: 0, neden: 'sartli' as const };
+    sunucuKur(OKUYUCU, {
+      'GET /stok/uretim-emirleri/3/fisler': () => json(200, cevap(false)),
+      'GET /plan/uretim-emirleri/3/mrp': () => json(200, { ...mrp, stokGorunur: true, satirlar: [{ ...mrp.satirlar[0]!, hazirLotlar: [lot] }] }),
+    });
+    ac(ekran(true), '/e/3');
+    fireEvent.click(await screen.findByRole('button', { name: /MRP/ }));
+    const tablo = await screen.findByRole('table', { name: 'ORN-E1 MRP fişi' });
+    expect(tablo.textContent).toContain("UL-ORN-1 OP20'de 5 adet şartlı (ORN-E1); düşülmedi");
   });
 
   it('4620 D7d1: yarı mamulün serbest stoğu altında farklı revizyon "sayılmadı" yazar (plan MRP ile aynı metin)', async () => {

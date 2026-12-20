@@ -36,6 +36,52 @@ export interface MrpGirdisi {
   esdegerler?: ReadonlyMap<number, readonly number[]>;
   // 4498 D1: açık üretim emirlerinin kalan çıktısı (uretimArzlari); satın alma gelişiyle aynı gün kuralıyla düşer.
   uretimArzlari?: ReadonlyMap<number, readonly UretimArzi[]>;
+  // 4620 D7d2: sahipsiz üretim lotlarının açık emirlere ataması (lotAtamalari); dusulen > 0 olanlar emrin OP <= opNo satırlarından düşer.
+  hazirLotlar?: readonly HazirLot[];
+}
+
+// 4620 D7d2 (madde 9 a): emri kapanmış ya da iptal olmuş, ara adımda duran üretim lotu aynı ürün, rota revizyonu ve MM revizyonundaki
+// açık emrin ihtiyacından düşer. Tek kullanım: lot id sırasıyla, kalanı olan ilk emre (teslim günü, boş en son; sonra emir id); lot
+// kalanı başka emre geçmez. Şartlı kalite ve son adımı belirsiz lot düşmez, emirde görünür. Revizyonu boş olan eşit sayılmaz.
+export interface SahipsizLot {
+  id: number; lotNo: string; urunMalzemeNo: number | null; rotaRevizyonuId: number | null; mamulRevizyonu: string | null;
+  sonOpNo: number | null; belirsiz: boolean; adet: number | null; kalite: string | null;
+  // D7d3 devirEngeli'nin lota ait sonucu: null bağlanabilir; dolu (son adım, statüsüz vb.) düşmez.
+  engel: string | null;
+}
+export interface LotAdayEmri {
+  id: number; no: string; malzemeNo: number | null; adet: number; teslim: string | null;
+  rotaRevizyonuId: number | null; parcaRevizyonu: string | null; ustKayit: boolean;
+}
+export type HazirLotNedeni = 'sartli' | 'belirsiz';
+export interface HazirLot {
+  lotNo: string; emirId: number; emirNo: string; emirAdet: number; opNo: number | null; adet: number; dusulen: number; neden: HazirLotNedeni | null;
+}
+// Risk 1: D7d3'ün lota ait devir engeli aynen; statüsüz (son adımı geçmiş, serbest stokta) lot D7d3'te bağlanabilir ama D7d1 serbestinde
+// sayıldığı için MRP düşümüne girmez.
+export const lotMrpEngeli = (engel: string | null, statulu: boolean): string | null => engel ?? (statulu ? null : 'Statüsüz lot serbest stokta sayılır.');
+const tekdir = (a: string | null, b: string | null): boolean => a !== null && b !== null && a.trim().toLocaleUpperCase('tr-TR') === b.trim().toLocaleUpperCase('tr-TR');
+export function lotAtamalari(lotlar: readonly SahipsizLot[], emirler: readonly LotAdayEmri[]): HazirLot[] {
+  const sirali = [...emirler].filter((e) => !e.ustKayit && e.adet > 0 && e.malzemeNo !== null)
+    .sort((a, b) => (a.teslim ?? '9999-12-31').localeCompare(b.teslim ?? '9999-12-31') || a.id - b.id);
+  const kalan = new Map(sirali.map((e) => [e.id, e.adet]));
+  const sonuc: HazirLot[] = [];
+  for (const l of [...lotlar].sort((a, b) => a.id - b.id)) {
+    if (l.adet === null || !(l.adet > 0)) continue;
+    const uyan = sirali.filter((e) => e.malzemeNo === l.urunMalzemeNo && l.rotaRevizyonuId !== null && e.rotaRevizyonuId === l.rotaRevizyonuId
+      && tekdir(e.parcaRevizyonu, l.mamulRevizyonu));
+    if (uyan.length === 0) continue;
+    // Risk 1: son adımı bitmiş ya da statüsüz lot (D7d3 devirEngeli'nin lota ait kısmı) D7d1 serbestinde sayılır; düşüme girmez.
+    if (l.engel !== null) continue;
+    if (l.kalite !== 'serbest' && l.kalite !== 'sartli') continue;
+    const neden: HazirLotNedeni | null = l.belirsiz || l.sonOpNo === null ? 'belirsiz' : l.kalite === 'sartli' ? 'sartli' : null;
+    const e = neden === null ? uyan.find((x) => (kalan.get(x.id) ?? 0) > 0) : uyan[0];
+    if (e === undefined) continue;
+    const dusulen = neden === null ? Math.min(l.adet, kalan.get(e.id) ?? 0) : 0;
+    if (dusulen > 0) kalan.set(e.id, (kalan.get(e.id) ?? 0) - dusulen);
+    sonuc.push({ lotNo: l.lotNo, emirId: e.id, emirNo: e.no, emirAdet: e.adet, opNo: neden === 'belirsiz' ? null : l.sonOpNo, adet: l.adet, dusulen, neden });
+  }
+  return sonuc;
 }
 
 // 4498 D1: açık emrin kalan çıktısı o malzemenin arzıdır: kalan = adet - son kök adımın sağlamı (eksi olmaz). Gün: canlı planda son adımın
@@ -106,9 +152,11 @@ export interface MrpSatiri {
   acilanlar: number[];
   // Ürün ağacıyla açıldı: net miktar alt malzemelere dağıtıldı.
   acildi: boolean;
+  // 4620 D7d2: bu malzemenin emir satırlarına dokunan hazır (sahipsiz) lotlar; düşmeyen şartlı ve belirsiz olanlar da.
+  hazirLotlar: HazirLot[];
 }
 
-interface Talep { malzemeNo: number; miktar: number; zaman: number | null; emirNo: string; acilan: number | null }
+interface Talep { malzemeNo: number; miktar: number; zaman: number | null; emirNo: string; acilan: number | null; lotlar?: readonly HazirLot[] }
 interface Netleme { satir: MrpSatiri; acik: Talep[] }
 
 const sayi = (m: string): number => { const n = Number(m); return Number.isFinite(n) ? n : 0; };
@@ -147,10 +195,20 @@ function brutTalepler(g: MrpGirdisi): Talep[] {
       if (z !== null) m.zaman = Math.min(m.zaman ?? Infinity, z);
       malzeme.set(s.malzemeNo, m);
     }
+    // 4620 D7d2: hazır lotun düştüğü pay, emrin OP <= lotun son OP'si satırlarından (brüt x düşülen / emir adedi). Risk 2: düşüm aşağı
+    // yuvarlanır (ihtiyaç yukarı); kalan eksiye inmez.
+    const lotlar = (g.hazirLotlar ?? []).filter((h) => h.emirId === e.id);
+    const dusum = new Map<number, number>();
+    for (const h of lotlar) {
+      if (h.dusulen <= 0 || h.opNo === null) continue;
+      for (const s of satirlar) if (s.opNo <= h.opNo) dusum.set(s.malzemeNo, (dusum.get(s.malzemeNo) ?? 0) + sayi(s.brut) * h.dusulen / h.emirAdet);
+    }
     for (const [no, m] of malzeme) {
       const verilen = g.sarflar.filter((x) => x.emirId === e.id && x.malzemeId === no).reduce((t, x) => t + sayi(x.miktar), 0);
-      const kalan = m.brut - verilen;
-      if (kalan > ESIK) l.push({ malzemeNo: no, miktar: kalan, zaman: m.zaman, emirNo: e.no, acilan: null });
+      const kalan = m.brut - verilen - Math.floor((dusum.get(no) ?? 0) * 10_000 + ESIK) / 10_000;
+      const dokunan = lotlar.filter((h) => h.opNo === null || satirlar.some((s) => s.malzemeNo === no && s.opNo <= h.opNo!));
+      if (kalan > ESIK) l.push({ malzemeNo: no, miktar: kalan, zaman: m.zaman, emirNo: e.no, acilan: null, lotlar: dokunan });
+      else if (dokunan.length > 0) l.push({ malzemeNo: no, miktar: 0, zaman: m.zaman, emirNo: e.no, acilan: null, lotlar: dokunan });
     }
   }
   return l;
@@ -208,6 +266,7 @@ function netle(malzemeNo: number, talepler: readonly Talep[], g: MrpGirdisi, aci
       ihtiyacTarihi: ilk === null ? null : tesisGunu(ilk),
       eksikTarihi: !netBilinir || eksikZaman === undefined || eksikZaman === null ? null : tesisGunu(eksikZaman),
       emirler, acilanlar, acildi,
+      hazirLotlar: [...new Map(sirali.flatMap((t) => t.lotlar ?? []).map((h) => [`${h.lotNo}:${String(h.emirId)}`, h] as const)).values()],
     },
     acik,
   };
