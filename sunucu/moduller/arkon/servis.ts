@@ -3739,6 +3739,27 @@ export async function isEmriSahneModeli(db: Db, kullanici: Kullanici, isEmriId: 
   return modelDosyasi(db, sahne.modelRevizyonId);
 }
 
+// 4633: terminalde talimat maddesinin resim ve videosu. İş, 3B sahnedeki gibi terminalde görünen paketiyle denetlenir; liste emir açılırken
+// sabitlenen talimat sürümündendir. Dosya yalnız bu listede olan özetle okunur: başka ürünün ya da sürümün dosyası bu uçtan açılmaz.
+import type { IsEmriTalimatMedyasiCevabi } from '#paylasilan/sozlesme/rota.ts';
+import { talimatMedyasi, talimatSurumuAdimlari } from '../rota/disari.ts';
+import { isEmriMaddeleri } from '../uretim-emirleri/disari.ts';
+import { maddeMedyasiEsle } from './kurallar.ts';
+const MEDYA_YOK = 'Bu dosya işin talimatında yok.';
+export async function isEmriTalimatMedyasi(db: Db, kullanici: Kullanici, isEmriId: number): Promise<IsEmriTalimatMedyasiCevabi> {
+  if ((await belge(db, kullanici, 'pkgs', isEmriPaketKimligi(isEmriId))) === null) throw bulunamadi(SAHNE_ISI_YOK);
+  const kunye = await isEmriTalimatKunyesi(db, isEmriId);
+  if (kunye === null) return { adimlar: [] };
+  const adimlar = await talimatSurumuAdimlari(db, kunye.malzemeNo, kunye.opNo, kunye.surum, kunye.operasyonId);
+  if (adimlar === null) return { adimlar: [] };
+  return { adimlar: maddeMedyasiEsle(await isEmriMaddeleri(db, isEmriId), adimlar) };
+}
+export async function isEmriTalimatMedyaDosyasi(db: Db, kullanici: Kullanici, isEmriId: number, ozet: string): Promise<IkiliCevap> {
+  const { adimlar } = await isEmriTalimatMedyasi(db, kullanici, isEmriId);
+  if (!adimlar.some((a) => a.medya.some((m) => m.ozet === ozet))) throw bulunamadi(MEDYA_YOK);
+  return talimatMedyasi(db, ozet);
+}
+
 // 3392 a madde 11: cihaz bağının izi. Bağ cihazda saklanır ve oradan okunur; sunucu yalnız kimin ne zaman hangi yere bağladığını tutar.
 export async function cihazBagiYaz(db: Db, kullanici: Kullanici, g: CihazBagiGovdesi): Promise<{ tamam: true }> {
   const rol = await rolGerekli(db, kullanici);

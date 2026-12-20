@@ -34,6 +34,9 @@ const yazmalar = (l: Istek[]) => l.filter((i) => i.yontem !== 'GET' && i.yol !==
 const olaylar = (l: Istek[]) => l.filter((i) => i.yol === '/arkon/kayitlar/events/ekle').flatMap((i) => (i.govde as { satirlar?: { state?: string; orderNo?: string }[] }).satirlar ?? []);
 const sonuclar = (l: Istek[]) => l.filter((i) => i.yol === `/arkon/belgeler/results/${PAKET.id}/yaz`).map((i) => (i.govde as { govde: { state?: string } }).govde);
 const ekran = async () => screen.findByRole('region', { name: 'Aktif iş emri' }, { timeout: 10000 });
+// 4637: genişte iş ayrıntısı (panel, talimatlar, teknik resim) sağ kenardaki açılır sekmelerden pencerede açılır.
+const acilirDugme = async (ad: RegExp) => within(await screen.findByRole('navigation', { name: 'Açılır sekmeler' }, { timeout: 10000 })).findByRole('button', { name: ad }, { timeout: 10000 });
+const acilirAc = async (ad: RegExp) => { fireEvent.click(await acilirDugme(ad)); };
 
 describe('A1 Üretim Terminali', () => {
   it('3778: terminal başka sayfadayken refakat kartı yoklaması durur; terminale dönünce hemen okur', async () => {
@@ -200,6 +203,7 @@ describe('A1 Üretim Terminali', () => {
       sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: depo.id, surum: 1, govde: depo }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
       arkonAc('/uretim-terminali');
       await ekran();
+      fireEvent.click(within(await screen.findByRole('navigation', { name: 'Açılır sekmeler' }, { timeout: 10000 })).getAllByRole('button')[0]!);
       fireEvent.click(await screen.findByRole('button', { name: /QR/ }, { timeout: 10000 }));
       expect(await screen.findByRole('dialog', { name: 'Ürün kodunu okut' })).toBeTruthy();
       await waitFor(() => { expect(getUserMedia).toHaveBeenCalled(); });
@@ -214,6 +218,7 @@ describe('A1 Üretim Terminali', () => {
     sunucuKur(ISTASYONLU, sunucu());
     arkonAc('/uretim-terminali');
     await ekran();
+    await acilirAc(/^Teknik resim/);
     expect(await screen.findByRole('toolbar', { name: 'Teknik resim araçları' }, { timeout: 10000 })).toBeTruthy();
     expect(screen.getAllByText('Doküman yok').length).toBeGreaterThan(0);
     expect(screen.queryByText('Bu bölüm hazırlanıyor')).toBeNull();
@@ -255,6 +260,7 @@ describe('A1 Üretim Terminali', () => {
     const oteki = () => within(serit).getAllByRole('button', { pressed: false }).find((x) => /^IE-DENEME-(1|3)$/.test(x.getAttribute('aria-label') ?? ''))!;
     fireEvent.click(oteki());
     expect(within(serit).getByRole('group', { name: 'Önizleme · ekrandaki iş değişmez' })).toBeTruthy();
+    await acilirAc(/^Teknik resim/);
     expect(screen.getByText(/Önizleme · IE-DENEME-(1|3) · teknik resim ve adımlar salt okunur/)).toBeTruthy();
     expect(within(screen.getByRole('region', { name: 'Aktif iş emri' })).getByRole('heading').textContent).toBe(ilk);
     fireEvent.click(within(serit).getByRole('button', { name: 'Ekrandakine dön' }));
@@ -722,6 +728,8 @@ describe('A1 Üretim Terminali hazırlık listesi (2079-1 b)', () => {
     expect(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }).getAttribute('aria-disabled')).not.toBe('true');
     expect(screen.queryByRole('tab', { name: /^Hazırlık/ })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Hazırlık' })).toBeNull();
+    await acilirAc(/^Talimatlar/);
+    expect(screen.queryByRole('tab', { name: /^Hazırlık/ })).toBeNull();
     expect(screen.getByRole('tab', { name: /^Talimatlar/ })).toBeTruthy();
   }, 40000);
 
@@ -784,7 +792,7 @@ describe('3968 a: başlatmadan önce talimat tam sayfa ve "Okudum, anladım"', (
     expect(await screen.findByRole('dialog', { name: 'Malzeme etiketini okut' }, { timeout: 10000 })).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: 'Talimat · UE-DENEME-97' })).toBeNull();
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Malzeme etiketini okut' })).getAllByRole('button', { name: /Kapat|Vazgeç|İptal/ })[0]!);
-    fireEvent.click(screen.getByRole('tab', { name: /^Talimatlar/ }));
+    await acilirAc(/^Talimatlar/);
     fireEvent.click(await screen.findByRole('button', { name: 'Tam sayfa' }));
     const p = await screen.findByRole('dialog', { name: 'Talimat · UE-DENEME-97' });
     expect(within(p).queryByRole('button', { name: /Okudum, anladım/ })).toBeNull();
@@ -852,7 +860,7 @@ describe('A1 Üretim Terminali talimatları (3338-4 a)', () => {
     const { istekler, atlama } = talimatliIs([adim(1, 'ORN aparatı bağla', 'on_hazirlik', true, true), adim(2, 'Talaşı temizle', 'bitis', true)]);
     await ekran();
     const grup = () => within(screen.getByRole('group', { name: 'İş durumu' }));
-    await waitFor(() => { expect(screen.getByRole('tab', { name: /^Talimatlar/ })).toBeTruthy(); }, { timeout: 10000 });
+    expect(await acilirDugme(/^Talimatlar/)).toBeTruthy();
     await new Promise((r) => setTimeout(r, 300));
     fireEvent.click(grup().getByRole('button', { name: /Başlat/ }));
     expect(screen.queryByRole('dialog', { name: /zorunlu madde eksik/ })).toBeNull();
@@ -877,7 +885,7 @@ describe('A1 Üretim Terminali talimatları (3338-4 a)', () => {
     talimatliIs([adim(2, 'Talaşı temizle', 'bitis', true)], false);
     await ekran();
     const grup = () => within(screen.getByRole('group', { name: 'İş durumu' }));
-    await waitFor(() => { expect(screen.getByRole('tab', { name: /^Talimatlar/ })).toBeTruthy(); }, { timeout: 10000 });
+    expect(await acilirDugme(/^Talimatlar/)).toBeTruthy();
     await new Promise((r) => setTimeout(r, 300));
     fireEvent.click(grup().getByRole('button', { name: /Başlat/ }));
     kartlaBaslat();
@@ -893,7 +901,7 @@ describe('A1 Üretim Terminali talimatları (3338-4 a)', () => {
     talimatliIs([]);
     await ekran();
     const grup = () => within(screen.getByRole('group', { name: 'İş durumu' }));
-    await waitFor(() => { expect(screen.getByRole('tab', { name: /^Talimatlar/ })).toBeTruthy(); }, { timeout: 10000 });
+    expect(await acilirDugme(/^Talimatlar/)).toBeTruthy();
     await new Promise((r) => setTimeout(r, 300));
     fireEvent.click(grup().getByRole('button', { name: /Başlat/ }));
     kartlaBaslat();
@@ -922,7 +930,7 @@ describe('A1 Üretim Terminali talimatları (3338-4 a)', () => {
       ? (isaretler.push(JSON.parse(String(istek?.body))), new Promise<Response>((r) => { birak = r; }))
       : asil(adres, istek)));
     await ekran();
-    fireEvent.click(await screen.findByRole('tab', { name: /^Talimatlar/ }, { timeout: 10000 }));
+    await acilirAc(/^Talimatlar/);
     fireEvent.click(await screen.findByRole('button', { name: 'ORN aparatı bağla · zorunlu' }, { timeout: 10000 }));
     const isaretli = await screen.findByRole('button', { name: 'ORN aparatı bağla · zorunlu · işareti kaldır' });
     fireEvent.click(isaretli);
@@ -953,11 +961,13 @@ describe('A1 Üretim Terminali üst düzen (3338-6 a)', () => {
     expect(within(serit).getByText('Sıradaki')).toBeTruthy();
   }, 40000);
 
-  it('işsiz istasyonda sıra şeridi yerinde ("Sırada iş yok"), "İşler" düğmesi var (3583)', async () => {
+  it('işsiz istasyonda sıra şeridi yerinde ("Sırada iş yok"), iş tablosu şerit başlığından açılır (3583, 4637)', async () => {
     sunucuKur(ISTASYONLU, { belgeler: { pkgs: [], kv: [{ kimlik: 'plant', surum: 12, govde: { v: TESIS } }] } });
     arkonAc('/uretim-terminali');
-    expect(await screen.findByRole('button', { name: /^İşler · 0/ }, { timeout: 10000 })).toBeTruthy();
-    const serit = screen.getByRole('region', { name: 'Sıradaki işler' });
+    const serit = await screen.findByRole('region', { name: 'Sıradaki işler' }, { timeout: 10000 });
+    // 4637 madde 2: üstteki "İşler" düğmesi yok; iş tablosu sıra şeridinin başlığından açılır.
+    expect(await within(serit).findByRole('button', { name: 'Sıradaki işler · iş tablosunu aç' }, { timeout: 10000 })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^İşler · / })).toBeNull();
     expect(serit.hasAttribute('data-bos')).toBe(true);
     expect(within(serit).getByText('Sırada iş yok')).toBeTruthy();
     expect(within(serit).queryAllByRole('listitem')).toHaveLength(0);
@@ -1746,6 +1756,7 @@ describe('A1 Üretim Terminali sekme yarışı (3719)', () => {
     });
     arkonAc('/uretim-terminali');
     // 3883 madde 1: genişte Adımlar sekmesi yok; aynı kural Talimatlar sekmesinde ölçülür.
+    await acilirAc(/^Talimatlar/);
     const adimlar = await screen.findByRole('tab', { name: /^Talimatlar/ }, { timeout: 10000 });
     fireEvent.click(adimlar);
     await waitFor(() => { expect(adimlar.getAttribute('aria-selected')).toBe('true'); });
@@ -1780,7 +1791,7 @@ describe('4320 D4 önceki üretimden notlar şeridi', () => {
   it('terminalde Talimatlar sekmesinde işin adımına ait şerit ve Okudum düğmesi çizilir', async () => {
     const seritIstekleri = kur(ISTASYONLU, '/uretim-terminali');
     await ekran();
-    fireEvent.click(screen.getByRole('tab', { name: /^Talimatlar/ }));
+    await acilirAc(/^Talimatlar/);
     const serit = await screen.findByRole('region', { name: 'Önceki üretimden notlar' }, { timeout: 10000 });
     expect(within(serit).getByRole('button', { name: 'Okudum, uygulanacak' })).toBeTruthy();
     expect(seritIstekleri.some((a) => a.endsWith('/uretim-emirleri/98/is-emirleri/980/ders-seridi'))).toBe(true);
@@ -1789,7 +1800,7 @@ describe('4320 D4 önceki üretimden notlar şeridi', () => {
   it('önizlemede şerit çizilmez, şerit okunmaz ve onay yazılamaz', async () => {
     const seritIstekleri = kur(YONETICI, '/arkon/onizle/tmi-ie-98');
     await ekran();
-    fireEvent.click(screen.getByRole('tab', { name: /^Talimatlar/ }));
+    await acilirAc(/^Talimatlar/);
     expect(await screen.findByRole('button', { name: 'Tam sayfa' }, { timeout: 10000 })).toBeTruthy();
     await new Promise((r) => setTimeout(r, 700));
     expect(screen.queryByRole('region', { name: 'Önceki üretimden notlar' })).toBeNull();

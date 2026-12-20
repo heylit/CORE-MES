@@ -8,9 +8,12 @@ import { IsEmriDuzenle } from './IsEmriDuzenle.tsx';
 import { EmirDuzenle } from './EmirDuzenle.tsx';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { zamanMetni } from '../../ortak/veri/zaman-metni.ts';
+import { adimBekleyeni, adimHatalisi, adimHurdasi, adimSaglami, sureOzeti } from './is-emri-sayimi.ts';
 import './is-emirleri-acilimi.css';
 
 type IsEmri = AdimliEmirCevabi['emir']['isEmirleri'][number];
+const YOK = '—';
 
 // 4549: liste satırı açılınca emrin iş emirleri; numara SmartES'e gidenle aynıdır. Veri satır açılınca okunur (liste hızlı kalır).
 export function IsEmirleriAcilimi({ emirId, emirNo }: { emirId: number; emirNo: string }) {
@@ -44,6 +47,29 @@ export function IsEmirleriAcilimi({ emirId, emirNo }: { emirId: number; emirNo: 
     )) },
     { anahtar: 'istasyon', baslik: 'İstasyon', kartta: true, hucre: (i) => i.istasyon?.ad ?? null },
     { anahtar: 'durum', baslik: 'Durum', hucre: (i) => <Rozet ton={IS_EMRI_DURUMU[i.durum].ton}>{IS_EMRI_DURUMU[i.durum].etiket}</Rozet> },
+    // 4626: emir satırındaki gibi adım başına sayılar, zaman ve süre; değeri olmayan hücre çizgidir.
+    { anahtar: 'saglam', baslik: 'Sağlam', hizala: 'sag', mono: true, kartta: true, hucre: (i) => {
+      const n = adimSaglami(i);
+      const kb = i.kararBekliyor ?? 0;
+      return (
+        <span className="tc-ie-sayi">
+          {n ?? YOK}
+          {kb > 0 && <span title="İlk parça kararı bekleyen sağlam sayım"><Rozet ton="uyari" gorunum="cizgi">+{kb} karar</Rozet></span>}
+        </span>
+      );
+    } },
+    { anahtar: 'hurda', baslik: 'Hurda', hizala: 'sag', mono: true, kartta: true, hucre: (i) => {
+      const n = adimHurdasi(i);
+      return n === null ? YOK : n > 0 ? <span className="tc-emir-hurda-sayi">{n}</span> : n;
+    } },
+    { anahtar: 'hatali', baslik: 'Hatalı', hizala: 'sag', mono: true, hucre: (i) => adimHatalisi(i) ?? YOK },
+    { anahtar: 'bekleyen', baslik: 'Bekleyen', hizala: 'sag', mono: true, hucre: (i) => {
+      const n = adimBekleyeni(i);
+      return n === null ? YOK : <span title={n < 0 ? 'Önceki adımın teslim etmediği parça sayıldı' : 'Önceki adımdan gelmiş, işlenmemiş parça'}>{n}</span>;
+    } },
+    { anahtar: 'baslama', baslik: 'Başlama', kirilmaz: true, kartta: true, hucre: (i) => zamanMetni(i.baslama) },
+    { anahtar: 'bitis', baslik: 'Bitiş', kirilmaz: true, hucre: (i) => zamanMetni(i.bitis) },
+    { anahtar: 'sure', baslik: 'Süre (ayar + adet)', kirilmaz: true, hucre: (i) => sureOzeti(i) ?? YOK },
   ];
   const secili = d.data.emir.isEmirleri.find((i) => i.id === acik);
   const emirDuzenlenir = duzenler && !kilitli && ['taslak', 'planli', 'basladi'].includes(d.data.emir.durum) && !d.data.emir.arsiv;

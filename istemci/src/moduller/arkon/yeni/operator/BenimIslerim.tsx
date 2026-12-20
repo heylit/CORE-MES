@@ -24,16 +24,6 @@ export function useIslerim(oku: (() => Promise<IslerimSatiri[]>) | null, anahtar
 export const seritGerekir = (liste: readonly IslerimSatiri[], o: IsimOrtami): boolean =>
   liste.length > 1 || (liste.length === 1 && isimDurumu(liste[0]!, o) !== 'ekranda');
 
-export function BenimIslerimDugmesi({ liste, ortam, ac }: { liste: readonly IslerimSatiri[]; ortam: IsimOrtami; ac: () => void }) {
-  if (!seritGerekir(liste, ortam)) return null;
-  const ad = `Benim işlerim · ${String(liste.length)} çalışıyor`;
-  return (
-    <button type="button" className="tc-ay1-islerim-dugme" onClick={ac} title={ad} aria-label={ad}>
-      <Simge ad="layers" boyut="k" /><span className="tc-ay1-cagri-yazi">İşlerim</span><b>{liste.length}</b>
-    </button>
-  );
-}
-
 export function BenimIslerim({ liste, ortam, gec }: { liste: readonly IslerimSatiri[]; ortam: IsimOrtami; gec: (s: IslerimSatiri) => void }) {
   if (!liste.length) return <p className="tc-ay1-soluk">Çalışan işiniz yok.</p>;
   return (

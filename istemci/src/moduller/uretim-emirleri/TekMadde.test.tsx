@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { AdimMatrisiCevabi, HazirlikTopluGovdesi, StatuTopluCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { AdimDurumu } from './AdimDurumu.tsx';
+import { AdimDurumuSekmesi } from './AdimDurumu.tsx';
 import { OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
 
 // 3738 dilim 2: Tek madde merceği (hücrede tek dokunuş, geri al, toplu onay).
@@ -23,7 +23,7 @@ const VERI = (yazabilir = true): AdimMatrisiCevabi => ({
   ],
 });
 const OKU = { ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.adim-durumu' as const] };
-const ekran = [{ yol: '/adim-durumu', ekran: AdimDurumu }];
+const ekran = [{ yol: '/adim-durumu', ekran: AdimDurumuSekmesi }];
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 type Yaniti = (g: HazirlikTopluGovdesi) => StatuTopluCevabi;

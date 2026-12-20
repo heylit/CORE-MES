@@ -19,6 +19,7 @@ async function kur(page: Page): Promise<void> {
   await page.route('**/api/adimli-emirler/9905/hazirlik', (r) => r.fulfill({ json: { maddeler: [], muafiyetler: [], isEmirleri: [] } }));
   await page.route('**/api/uretim-emirleri/9905', (r) => r.fulfill({ json: { adimlar: [] } }));
   await page.route('**/api/arkon/is-emirleri/*/sahne', (r) => r.fulfill({ json: { sahne: null } }));
+  await page.route('**/api/arkon/is-emirleri/*/talimat-medyasi', (r) => r.fulfill({ json: { adimlar: [] } }));
 }
 
 test.describe('4212 eksikle gönderildi işareti', () => {

@@ -5,7 +5,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
-import { adimBittiDinle, emirBaslat, emirBitir, emirSayim, kararliSayimiSonuclandir, planlanacakIsEmirleri, uretimEmriAc } from './disari.ts';
+import { adimBittiDinle, adimliEmirAyrintisi, emirBaslat, emirBitir, emirSayim, kararliSayimiSonuclandir, planlanacakIsEmirleri, uretimEmriAc } from './disari.ts';
 import type { AdimBittiOlayi } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 
@@ -95,6 +95,25 @@ describe('uretim-emirleri karar bekleyen adet ve sonraki adım (gerçek PostgreS
     };
     assert.equal(await kur(3), 10, '10 parçanın hepsi onaylandı, kayıp yok');
     assert.equal(await kur(0), 7, '7 parça onaylandı, sayılmayan 3 kayıp düşer');
+  });
+  test('4626: emir ayrıntısı her iş emrinin net sayımını taşır; sayımı olmayan adımda null', async () => {
+    const neden = (await o().sahip.tek<{ id: number }>("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('KBA-H1', 'Deneme hurda', 971) RETURNING id"))!.id;
+    const r = await tx(async (db) => uretimEmriAc(db, planlama, {
+      malzemeNo: urunNo, adet: 10, teslim: null, kaynakRotaRevizyonId: rev, isEmirleri: [adim(1, await makine()), adim(2, await makine())], projeId,
+    }));
+    const [ie1, ie2] = r.isEmriIdleri as [number, number];
+    const id = r.uretimEmriId;
+    await tx((db) => emirBaslat(db, operator, id, undefined, undefined, ie1));
+    await tx((db) => emirSayim(db, operator, id, { tur: 'saglam', adet: 6 }, { isEmriId: ie1 }));
+    await tx((db) => emirSayim(db, operator, id, { tur: 'hurda', adet: 2, hurdaNedeniId: neden }, { isEmriId: ie1 }));
+    const once = await tx((db) => adimliEmirAyrintisi(db, id));
+    const ilk = once.isEmirleri.find((i) => i.id === ie1);
+    assert.deepEqual([ilk?.sayim, ilk?.kararBekliyor], [{ saglam: 0, hurda: 2, red: 0, hatali: 0 }, 6], 'ilk parça kapısında sağlam karar bekler, ayrı yazılır');
+    await tx((db) => kararliSayimiSonuclandir(db, yoneticiId, id, 'onay', ie1));
+    const a = await tx((db) => adimliEmirAyrintisi(db, id));
+    const sayim = (ie: number) => a.isEmirleri.find((i) => i.id === ie)?.sayim;
+    assert.deepEqual(sayim(ie1), { saglam: 6, hurda: 2, red: 0, hatali: 0 }, 'onaydan sonra net sağlam');
+    assert.equal(sayim(ie2), null, 'sayımı olmayan adımda sıfır uydurulmaz');
   });
   test('2520-5: terminalde biten her adım (emirle biten son adım dahil) adım bitti olayı verir; dinleyicinin reddi bitirmeyi geri alır', async () => {
     const r = await tx(async (db) => uretimEmriAc(db, planlama, {

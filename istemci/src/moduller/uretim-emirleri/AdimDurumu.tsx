@@ -26,22 +26,22 @@ function Cubuk({ yuzde, etiket }: { yuzde: number; etiket: string }) {
 
 // Adım Durumu (2893, tasarım 2955, 3581, 3738): bütün açık emirler tek matriste (satır emir, sütun OP; Durum ve Hazırlık mercekleri, hücre paneli).
 // Tek emrin adım tablosu ve emre özel fark `?emir=` adresiyle açılır (matristeki panelin "Emri aç"ı); statüyü sunucu türetir, elle işlemler
-// ayrıntıda ve yetkilidir. Eski `?gorunum=emir|matris|tablo` adresleri matrise düşer. 4627: hazırlık şablonu Üretim Emirleri › Hazırlık
-// listesi'nin Şablon sekmesine taşındı; eski `?gorunum=sablon` adresi oraya gider.
+// ayrıntıda ve yetkilidir. 4626: ayrı sayfa değil, Üretim Emirleri'nin "Adım durumu" sekmesidir; eski /adim-durumu adresi oraya gider.
+// 4627: hazırlık şablonu Üretim Emirleri › Hazırlık listesi'nin Şablon sekmesindedir; eski `?gorunum=sablon` adresi oraya gider.
 export const SABLON_ADRESI = '/uretim-emirleri/hazirlik-listesi?sekme=sablon';
-export function AdimDurumu() {
+export function AdimDurumuSekmesi() {
   const [adres, adresYaz] = useSearchParams();
   const emir = Number(adres.get('emir')) || null;
+  const geri = () => { adresYaz((a) => { const y = new URLSearchParams(a); y.delete('emir'); return y; }, { replace: true }); };
+  return <div className="tc-ad-kok">{emir === null ? <AdimMatrisi /> : <EmrinAdimDurumu id={emir} geri={geri} />}</div>;
+}
+
+export function AdimDurumu() {
+  const [adres] = useSearchParams();
   if (gorunumOku(adres.get('gorunum')) === 'sablon') return <Navigate replace to={SABLON_ADRESI} />;
-  const degistir = (yap: (y: URLSearchParams) => void) => {
-    adresYaz((a) => { const y = new URLSearchParams(a); yap(y); return y; }, { replace: true });
-  };
-  return (
-    <div className="tc-ad-kok">
-      {emir === null ? <AdimMatrisi />
-        : <EmrinAdimDurumu id={emir} geri={() => { degistir((y) => { y.delete('emir'); }); }} />}
-    </div>
-  );
+  const y = new URLSearchParams(adres);
+  y.set('gorunum', 'adim-durumu');
+  return <Navigate replace to={`/uretim-emirleri?${y.toString()}`} />;
 }
 
 function EmrinAdimDurumu({ id, geri }: { id: number; geri: () => void }) {

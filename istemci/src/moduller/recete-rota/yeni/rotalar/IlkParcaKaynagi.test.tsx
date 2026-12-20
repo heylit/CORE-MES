@@ -73,7 +73,7 @@ describe('Rota adımında AQL bilgi satırı (4367 D4)', () => {
   it('ürünün başka opunda AQL kuralı varken bu kalite adımında satır yok', async () => {
     kur(YONETICI, { operasyonlar: [{ opNo: 10, ad: 'Tornalama', plan: { ilkParca: null, surum: 2, aql: false } }, { opNo: 20, ad: 'Kontrol', plan: { ilkParca: null, surum: 1, aql: true } }] }, 'KAL');
     const panel = await opSekmesi();
-    expect(await within(panel).findByText('Süreler')).toBeTruthy();
+    expect(await within(panel).findByLabelText('Ayar / parti')).toBeTruthy();
     await new Promise((r) => { setTimeout(r, 50); });
     expect(within(panel).queryByText(AQL)).toBeNull();
   });
@@ -82,7 +82,7 @@ describe('Rota adımında AQL bilgi satırı (4367 D4)', () => {
     for (const [plan, grup] of [[{ ilkParca: null, surum: 2, aql: false }, 'KAL'], [{ ilkParca: null, surum: 2 }, 'KAL'], [null, 'KAL'], [{ ilkParca: null, surum: 2, aql: true }, undefined]] as const) {
       kur(YONETICI, { operasyonlar: [{ opNo: 10, ad: 'Tornalama', plan }] }, grup);
       const panel = await opSekmesi();
-      expect(await within(panel).findByText('Süreler')).toBeTruthy();
+      expect(await within(panel).findByLabelText('Ayar / parti')).toBeTruthy();
       await new Promise((r) => { setTimeout(r, 50); });
       expect(within(panel).queryByText(AQL), JSON.stringify([plan, grup])).toBeNull();
       cleanup(); vi.unstubAllGlobals();

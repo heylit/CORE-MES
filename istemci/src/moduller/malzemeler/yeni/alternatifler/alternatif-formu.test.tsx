@@ -168,7 +168,10 @@ describe('Alternatif formu ekranı (4629 D2)', () => {
     yeniEkranAc(ADRES);
     const p = await ekleAc();
     fireEvent.click([...p.querySelectorAll('summary')].find((x) => x.textContent?.startsWith('Başka malzemelere de'))!);
+    expect(within(p).getByLabelText('Malzeme ara').getAttribute('placeholder')).toBe('Kod ya da ad');
+    expect(within(p).queryByText(/\(ana kart için\)/)).toBeNull();
     fireEvent.click(within(within(p).getByRole('group', { name: 'Başka malzemeler' })).getByLabelText(/ORN-HM-0007/));
+    expect(await within(p).findByText(/(kart uyuyor|Uyan kart yok) \(ana kart için\)$/)).toBeTruthy();
     fireEvent.click([...p.querySelectorAll('summary')].find((x) => x.textContent?.startsWith('Koşullar'))!);
     fireEvent.click(within(p).getByLabelText('Müşteri onayı gerekir'));
     expect(within(p).getByText(/müşteri onayı şartı yok/)).toBeTruthy();

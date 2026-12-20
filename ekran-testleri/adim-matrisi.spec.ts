@@ -11,9 +11,8 @@ const sayfaTasmaz = async (page: Page): Promise<void> => {
 
 test('Matris: görünüm adreste, hücre seçilir, toplu şerit statüyü ister, onay sayımı gösterilir, yazma yapılmaz', async ({ page, ag, ac }) => {
   await ac('/adim-durumu');
-  // 4627: şablon Hazırlık listesi'ne taşındı; sayfada sekme seridi yok.
-  await expect(page.getByRole('region', { name: 'Adım matrisi' })).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'Hazırlık şablonu' })).toHaveCount(0);
+  // 4626: Adım Durumu Üretim Emirleri'nin sekmesidir; eski adres oraya gider.
+  await expect(page.getByRole('tab', { name: 'Adım durumu' })).toHaveAttribute('aria-selected', 'true');
   const genislik = page.viewportSize()?.width ?? 0;
   const hucre = page.getByRole('table').getByRole('button', { name: /^\S+, OP \d+/ }).first();
   await expect(hucre).toBeVisible();

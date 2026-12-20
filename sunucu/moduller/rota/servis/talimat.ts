@@ -1,7 +1,7 @@
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, cokBuyuk, dogrulama, eskiSurum } from '#cekirdek/hata.ts';
-import type { DenetimSecimi, IkiliCevap } from '#cekirdek/uc.ts';
+import { DENETIM_EKI_SATIR_SINIRI, type DenetimSecimi, type IkiliCevap } from '#cekirdek/uc.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { SablonSahneHareketi, TalimatEksikTipleriCevabi, TalimatOzetiCevabi, TalimatlarCevabi, TalimatAdimi, TalimatSablonKopyalariCevabi, TalimatSablonlariCevabi, TalimatSablonuCevabi, TaslakSahnesi } from '#paylasilan/sozlesme/rota.ts';
 import { MEDYA_SINIRI, sablonSahneHareketiSemasi, taslakSahnesiSemasi } from '#paylasilan/sozlesme/rota.ts';
@@ -104,6 +104,21 @@ const medyaKaydi = (ozet: string): string => `medya:${ozet}`;
 // Video yalnız disk deposu açıkken bağlanır (tutamak kapalıyken mp4'ü sınırdan düşürür).
 const MEDYA_DOSYA_TURLERI = ['png', 'jpeg', 'webp', 'mp4'] as const;
 
+// Uç denetim ekini komut başına bir kez kabul eder: bir kayıtta birden çok yeni dosya bağlanabildiğinden bağlar ve bırakılan dosyalar burada
+// toplanır, komutun sonunda tek çağrıyla yazılır. Sınırı aşan listede son satır yazılmayan satır sayısını söyler.
+function ekToplayici(denetimEki: DenetimEki): { ekle: DenetimEki; yaz: () => void } {
+  const satirlar: DenetimSecimi[] = [];
+  return {
+    ekle: (x) => { satirlar.push(...x); },
+    yaz: () => {
+      if (satirlar.length === 0) return;
+      if (satirlar.length <= DENETIM_EKI_SATIR_SINIRI) { denetimEki(satirlar); return; }
+      const kalan = satirlar.length - (DENETIM_EKI_SATIR_SINIRI - 1);
+      denetimEki([...satirlar.slice(0, DENETIM_EKI_SATIR_SINIRI - 1), { islem: 'dosya-bagi', kalanSatir: kalan }]);
+    },
+  };
+}
+
 async function medyaCoz(
   db: Db, kullanici: Kullanici, m: { ozet: string; ad: string }, denetimEki: DenetimEki,
 ): Promise<s.MedyaYazisi> {
@@ -170,8 +185,9 @@ export async function adimliTalimatYaz(
   govde: { opNo: number; revizyonId?: number | undefined; okunanSurum: number | null; adimlar: readonly TalimatAdimiYazisi[]; kaynakSablon?: KaynakSablon | null | undefined },
   denetimEki: DenetimEki,
 ): Promise<TalimatlarCevabi> {
+  const ek = ekToplayici(denetimEki);
   const op = await yazilacakOperasyon(db, urunId, govde.opNo, govde.revizyonId);
-  const yazilar = await adimYazilari(db, kullanici, govde.adimlar, denetimEki);
+  const yazilar = await adimYazilari(db, kullanici, govde.adimlar, ek.ekle);
   const toplam = urunMedyaToplami(await s.urunMedyalari(db, urunId), yazilar.flatMap((a) => a.medya));
   if (toplam > MEDYA_SINIRI.urunBayt) throw cokBuyuk('Ürünün talimat medyası 1 GB sınırını aşıyor.');
   const son = (await s.talimatlar(db, op))[0]?.surum ?? null;
@@ -180,6 +196,7 @@ export async function adimliTalimatYaz(
   const id = await s.talimatEkle(db, op, (son ?? 0) + 1, adimliTalimatMetni(govde.adimlar), kullanici.id);
   await s.talimatAdimlariniEkle(db, id, yazilar);
   if (koken) await s.talimatKokeniYaz(db, id, koken);
+  ek.yaz();
   return operasyonTalimatlari(db, op);
 }
 
@@ -207,13 +224,14 @@ export async function talimatTaslakKaydet(
   },
   denetimEki: DenetimEki,
 ): Promise<TalimatlarCevabi> {
+  const ek = ekToplayici(denetimEki);
   const op = await yazilacakOperasyon(db, urunId, govde.opNo, govde.revizyonId);
   const mevcut = await s.talimatTaslagi(db, op, true);
   if ((mevcut?.surum ?? null) !== govde.taslakSurum) throw eskiSurum();
   if ((await sonYayin(db, op)) !== govde.okunanSurum) throw eskiSurum();
   const koken = govde.kaynakSablon === undefined && mevcut ? undefined
     : await kokenCoz(db, govde.kaynakSablon, () => tabanKokeni(db, op, govde.okunanSurum));
-  const yazilar = await adimYazilari(db, kullanici, govde.adimlar, denetimEki);
+  const yazilar = await adimYazilari(db, kullanici, govde.adimlar, ek.ekle);
   const toplam = urunMedyaToplami(await s.urunMedyalari(db, urunId), yazilar.flatMap((a) => a.medya));
   if (toplam > MEDYA_SINIRI.urunBayt) throw cokBuyuk('Ürünün talimat medyası 1 GB sınırını aşıyor.');
   // Sahne verilmezse (talimat düzenleyicisi) eskisi korunur, kalmayan adımların hareketi düşer; verilirse taslak adımlarıyla denetlenir.
@@ -225,7 +243,8 @@ export async function talimatTaslakKaydet(
     operasyonId: op, tabanSurum: govde.okunanSurum, kisiId: kullanici.id, adimlar: yazilar, sahne,
   }, mevcut));
   if (koken !== undefined) await s.taslakKokeniYaz(db, taslakId, koken);
-  await kullanilmayanMedyayiBirak(db, onceki, denetimEki);
+  await kullanilmayanMedyayiBirak(db, onceki, ek.ekle);
+  ek.yaz();
   return operasyonTalimatlari(db, op);
 }
 
@@ -264,10 +283,12 @@ export async function talimatYayinla(
 export async function talimatTaslakSil(
   db: Db, urunId: number, govde: { opNo: number; taslakSurum: number; revizyonId?: number | undefined }, denetimEki: DenetimEki,
 ): Promise<TalimatlarCevabi> {
+  const ek = ekToplayici(denetimEki);
   const { t, op } = await taslakAl(db, urunId, govde.opNo, govde.taslakSurum, govde.revizyonId);
   const ozetler = (await s.taslakMedyalari(db, t.id)).map((m) => m.ozet);
   await s.talimatTaslagiSil(db, t.id);
-  await kullanilmayanMedyayiBirak(db, ozetler, denetimEki);
+  await kullanilmayanMedyayiBirak(db, ozetler, ek.ekle);
+  ek.yaz();
   return operasyonTalimatlari(db, op);
 }
 
@@ -372,12 +393,14 @@ export async function talimatSablonEkle(
   g: { kod: string; ad: string; sartnameId: number | null; adimlar: readonly TalimatAdimiYazisi[]; operasyonTipiId?: number | null | undefined; emreGelir?: boolean | undefined },
   denetimEki: DenetimEki,
 ): Promise<TalimatSablonuCevabi> {
+  const ek = ekToplayici(denetimEki);
   await sablonSartnamesiDenetle(db, g.sartnameId);
   const op = await sablonOperasyonu(db, g.operasyonTipiId ?? null, g.emreGelir ?? false);
-  const yazilar = await adimYazilari(db, kullanici, g.adimlar, denetimEki);
+  const yazilar = await adimYazilari(db, kullanici, g.adimlar, ek.ekle);
   const id = await kisitKorumali(TALIMAT_SABLON_KISITLARI, () => s.talimatSablonEkle(db, { ...g, ...op }));
   await s.talimatSablonAdimlariniYaz(db, id, yazilar);
   await s.talimatSablonHareketleriniYaz(db, id, sahneHareketleri(g.adimlar));
+  ek.yaz();
   return talimatSablonu(db, id);
 }
 
@@ -396,16 +419,18 @@ export async function talimatSablonKaydet(
   g: { surum: number; ad: string; sartnameId: number | null; adimlar: readonly TalimatAdimiYazisi[]; operasyonTipiId?: number | null | undefined; emreGelir?: boolean | undefined },
   denetimEki: DenetimEki,
 ): Promise<TalimatSablonuCevabi> {
+  const ek = ekToplayici(denetimEki);
   await sablonKomutIcinAl(db, id, g.surum);
   await sablonSartnamesiDenetle(db, g.sartnameId);
   const simdi = (await s.talimatSablonlari(db, [id]))[0];
   const op = await sablonOperasyonu(db, g.operasyonTipiId === undefined ? (simdi?.operasyonTipiId ?? null) : g.operasyonTipiId, g.emreGelir ?? simdi?.emreGelir ?? false);
-  const yazilar = await adimYazilari(db, kullanici, g.adimlar, denetimEki);
+  const yazilar = await adimYazilari(db, kullanici, g.adimlar, ek.ekle);
   const onceki = (await s.sablonMedyalari(db, id)).map((m) => m.ozet);
   await kisitKorumali(TALIMAT_SABLON_KISITLARI, () => s.talimatSablonGuncelle(db, id, { ...g, ...op }));
   await s.talimatSablonAdimlariniYaz(db, id, yazilar);
   await s.talimatSablonHareketleriniYaz(db, id, sahneHareketleri(g.adimlar));
-  await kullanilmayanMedyayiBirak(db, onceki, denetimEki);
+  await kullanilmayanMedyayiBirak(db, onceki, ek.ekle);
+  ek.yaz();
   return talimatSablonu(db, id);
 }
 

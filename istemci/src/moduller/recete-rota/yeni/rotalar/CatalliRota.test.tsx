@@ -94,14 +94,16 @@ describe('2542 çatallı rota: izinli', () => {
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
     const panel = await adimSec(bolge, 20);
-    fireEvent.click(within(panel).getByRole('button', { name: 'Yukarı taşı' }));
+    fireEvent.click(within(panel).getByRole('button', { name: 'Adım işlemleri' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Yukarı taşı' }));
     const pencere = await screen.findByRole('dialog', { name: 'Dalın yeri değişsin mi?' });
     expect(within(pencere).getByText('Dal A: OP 20 ardından başlar, OP 40 adımında birleşir.')).toBeTruthy();
     fireEvent.click(within(pencere).getByRole('button', { name: 'Vazgeç' }));
     await new Promise((r) => { setTimeout(r, 1000); });
     expect(k.govde).toBeNull();
 
-    fireEvent.click(within(panel).getByRole('button', { name: 'Yukarı taşı' }));
+    fireEvent.click(within(panel).getByRole('button', { name: 'Adım işlemleri' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Yukarı taşı' }));
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Dalın yeri değişsin mi?' })).getByRole('button', { name: 'Taşı' }));
     await waitFor(() => { expect(k.govde?.adimlar.map((a) => a.opNo)).toEqual([20, 10, 30, 40]); }, BEKLE);
   }, 30000);

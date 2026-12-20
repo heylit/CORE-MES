@@ -38,6 +38,7 @@ export interface TmiAdim {
   asama?: 'on_hazirlik' | 'hazirlik' | 'uretim' | 'bitis'; zorunlu?: boolean; kontrol?: TmiKontrol | null;
   kanit?: { olcum: number | null; secim: string | null; foto: string | null } | null;
 }
+export interface TmiMedya { ozet: string; ad: string; tur: 'resim' | 'video' }
 export interface TmiKanit { olcum?: number; secim?: string }
 
 export interface ArkonDeposu {

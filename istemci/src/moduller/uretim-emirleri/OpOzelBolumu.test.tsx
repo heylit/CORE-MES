@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { AdimDurumuCevabi, AdimMatrisiCevabi, HazirlikMaddeleriCevabi, HazirlikSablonuCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { AdimDurumu } from './AdimDurumu.tsx';
+import { AdimDurumuSekmesi } from './AdimDurumu.tsx';
 import { OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
 
 // 3741: hücre panelinde "Bu OP'ye özel". Adlar uydurmadır.
@@ -37,7 +37,7 @@ const MADDELER: HazirlikMaddeleriCevabi = {
 };
 const SABLON = (yazar: boolean): HazirlikSablonuCevabi => ({ turler: [], yazar, durduranAcabilir: false });
 const YAZAR = { ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.adim-durumu' as const, 'uretim-emirleri.adim-durumu-yaz' as const] };
-const ekran = [{ yol: '/adim-durumu', ekran: AdimDurumu }];
+const ekran = [{ yol: '/adim-durumu', ekran: AdimDurumuSekmesi }];
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 function kur(o: { fark?: number; sablonYazar?: boolean; durum?: AdimDurumuCevabi; bitti?: boolean } = {}) {
