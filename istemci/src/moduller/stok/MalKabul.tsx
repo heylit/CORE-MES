@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import type {
-  AcikSiparisSatiri, AcikSiparisSatirlariCevabi, AmbalajTuru, AraCevabi, DepoSevkSatiri, EmirTamamlamaCevabi, FasonIsleriCevabi, GozOnerisiCevabi, KonumAyrintiCevabi, KonumlarCevabi, MalKabulCevabi, MalKabulGovdesi, MalKabullerCevabi, MalKabulOzeti, MalzemeAyrintiCevabi, MalzemeTuru,
+  AcikSiparisSatiri, AcikSiparisSatirlariCevabi, AmbalajTuru, AraCevabi, DepoSevkSatiri, EmirTamamlamaCevabi, FasonIsleriCevabi, GozOnerisiCevabi, KonumAyrintiCevabi, KonumlarCevabi, MalKabulCevabi, MalKabulGovdesi, RezerveFisiOzeti, MalKabullerCevabi, MalKabulOzeti, MalzemeAyrintiCevabi, MalzemeTuru,
 } from '#paylasilan/sozlesme/stok.ts';
 import {
   AcilirBolum, Bant, Dugme, DurumKutusu, FormBolumu, FormHucre, FormIzgara, Girdi, IsaretKutusu, Kart, OnayPenceresi, Rozet, SabitEylem, Secim, Sekmeler, Simge, Tablo, useTelefon, ZorunluNotu, type Sutun,
@@ -756,8 +756,11 @@ export function MalKabul({ gomulu = false, siparisSatirId }: { gomulu?: boolean;
   const akisAcik = useRef(false);
   const okuma = useSayfaOkumalari(irsaliyeSayfalari);
   const [siparisAramasi, setSiparisAramasi] = useState('');
+  // 4638: mal kabulün emre ayırması numaralı Rezerve fişidir; kayıttan sonra numara ve emirler belge satırının altında.
+  const [rezerveFisi, setRezerveFisi] = useState<RezerveFisiOzeti | null>(null);
   const { komut, onayPenceresi } = useStokKomutu((g: MalKabulGovdesi) => korumaliPost<MalKabulCevabi>('/stok/mal-kabul', g).then(async (c) => {
     setEtiket({ id: c.belge.id, no: c.belge.no });
+    setRezerveFisi(c.rezerveFisi ?? null);
     setIrsaliyeHatasi(null);
     setIrsaliyeBekliyor(null);
     if (irsaliyeSayfalari.length > 0) {
@@ -852,6 +855,7 @@ export function MalKabul({ gomulu = false, siparisSatirId }: { gomulu?: boolean;
             </FormBolumu>
             <div className="tc-stok-sag">{taslak.durumYazisi}{kabulNedeni && <span id="tc-kabul-neden" className="tc-stok-bilgi tc-stok-bilgi-uyari">{kabulNedeni}</span>}<SabitEylem><Dugme tur="birincil" boyut="ana" type="submit" yukleniyor={komut.isPending} disabled={satirlar.length === 0 || satirlar.some((s) => s.sertifikaYukleniyor || farkliOnaysiz(s) || hasarFazlaMi(s) || aktarimdaMi(s) || fasonKutusuz(s))} {...(kabulNedeni ? { 'aria-describedby': 'tc-kabul-neden' } : {})}>Kabul et</Dugme></SabitEylem></div>
             {etiket && <p className="tc-stok-bilgi"><span>{etiket.no} kaydedildi.</span><EtiketMerkeziDugmesi tur="mal-kabul" idler={[etiket.id]}>Lot etiketlerini bas</EtiketMerkeziDugmesi></p>}
+            {etiket && rezerveFisi && <RezerveFisiSatiri fis={rezerveFisi} />}
             {etiket && irsaliyeBekliyor && (
               <p className="tc-stok-bilgi" role="status"><span>İrsaliye bu cihazda bekliyor; bağlantı gelince {irsaliyeBekliyor} numaralı mal kabule eklenecek.</span></p>
             )}
@@ -873,5 +877,15 @@ export function MalKabul({ gomulu = false, siparisSatirId }: { gomulu?: boolean;
       {sekme === 'yapilanlar' && <MalKabulYapilanlar />}
       {onayPenceresi}
     </section>
+  );
+}
+
+// 4638: Rezerve fişi; emir başına malzeme ve miktar. Fiş stok miktarını değiştirmez, Logo'ya gitmez.
+function RezerveFisiSatiri({ fis }: { fis: RezerveFisiOzeti }) {
+  return (
+    <p className="tc-stok-bilgi tc-stok-rz-fisi" role="status">
+      <Simge ad="lock" boyut="k" />
+      <span>Rezerve fişi <strong>{fis.no}</strong>: {fis.satirlar.map((x) => `${x.emirNo ?? 'Emir'} · ${x.malzemeAd ?? ''} ${miktarMetni(x.miktar)}${x.birim ? ` ${x.birim}` : ''}`).join('; ')}</span>
+    </p>
   );
 }

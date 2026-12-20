@@ -4,7 +4,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { malzemeIstekleriSorgusu, toplamalarSorgusu, type IslerCevabi, type IsSatiri, type IsTuru } from '#paylasilan/sozlesme/stok.ts';
 import {
-  IS_KAYNAK_TURLERI, defterIsi, fasonSatirlariniBirlestir, type FasonEsi, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri, sayimFarkiIsi, sayimIsi, sevkIsi, siparisIsi,
+  IS_KAYNAK_TURLERI, defterIsi, emirAltlariniBagla, fasonSatirlariniBirlestir, type FasonEsi, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri, sayimFarkiIsi, sayimIsi, sevkIsi, siparisIsi,
   teslimIsi, toplamaIsi, type IsKaynagi,
 } from '../kurallar.ts';
 import { emirMalzemeleri, emirNolari, emirlerinProjeleri } from '../../uretim-emirleri/disari.ts';
@@ -17,6 +17,7 @@ import { sayimFarklari } from './hareket.ts';
 import { isKutusu, sayimBekleyenler } from './pano.ts';
 import { rafaIsleri } from './rafa.ts';
 import { defterFarklari } from './refakat.ts';
+import { emirIsleri } from './emir-isleri.ts';
 import { malzemeIstekleriListesi, teslimKutusu } from './teslim.ts';
 import { toplamaListesi } from './toplama.ts';
 
@@ -30,7 +31,7 @@ type Okuyucu = (db: Db, k: Kullanici) => Promise<KaynakIsi[]>;
 // Kaynak sırası tablonun okuma sırasıdır; her kaynak var olan servisin okumasıdır (yetki ve kapsam süzgeci onun içinde).
 export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
   siparis: async (db) => (await acikSiparisSatirlari(db)).satirlar.map((a) => ({
-    ...siparisIsi({ ...a, isEmriId: a.isEmriId ?? null, emirNo: a.emirNo ?? null }, tesisGunu(Date.now())), projeId: a.projeId ?? null,
+    ...siparisIsi({ ...a, isEmriId: a.isEmriId ?? null, emirNo: a.emirNo ?? null, uretimEmriId: a.uretimEmriId ?? null }, tesisGunu(Date.now())), projeId: a.projeId ?? null,
     emirId: a.uretimEmriId ?? null, isEmriId: a.isEmriId ?? null,
   })),
   sevk: async (db) => (await depoSevkListesi(db)).satirlar.map((d) => ({
@@ -52,6 +53,7 @@ export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
   'sayim-farki': async (db) => (await sayimFarklari(db)).farklar.filter((f) => f.durum === 'bekliyor').map(sayimFarkiIsi),
   defter: async (db) => { const d = await defterFarklari(db); return d.karsilastirma === null ? [] : d.farklar.map((f) => defterIsi(f, d.karsilastirma!.zaman)); },
   pano: async (db, k) => panoIsleri(await isKutusu(db, k.islemler, k.id)),
+  uretim: (db) => emirIsleri(db),
 };
 
 // Okunamayan kaynak bütün ucu düşürmez: türü "okunamadı" listesine girer, öteki kaynakların satırları gelir; sıfır uydurulmaz.
@@ -128,7 +130,8 @@ export async function isler(db: Db, k: Kullanici, okuyucular: Record<IsKaynagi, 
     const b = s.fasonGidisi === true && s.isEmriId != null ? birlesen.get(s.isEmriId) : undefined;
     return b === undefined ? [] : [b];
   }));
-  const projeli = await projeleriYaz(db, parcali.flat(), gunluk);
+  // 4638 D3: emir satırı olan emrin işleri onun altına iner (emir no projeleriYaz'dan sonra bellidir).
+  const projeli = emirAltlariniBagla(await projeleriYaz(db, parcali.flat(), gunluk));
   let i = 0;
   for (const l of parcali) { parcalar.push({ satirlar: projeli.slice(i, i + l.length) }); i += l.length; }
   return isleriBirlestir(parcalar, okunamayanlar, k.islemler);

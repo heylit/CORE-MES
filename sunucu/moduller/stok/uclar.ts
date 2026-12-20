@@ -11,7 +11,7 @@ import {
   malKabulCevabi, malKabulDuzeltGovdesi, malKabulGovdesi, malKabullerCevabi, malKabullerSorgusu, malzemeAyarGovdesi, malzemeAyrintiCevabi, malzemeKartBilgileriCevabi, partiBelgeParametresi, siparisIrsaliyeleriCevabi, siparisIrsaliyeleriSorgusu, sonPartilerCevabi, sonPartilerSorgusu,
   malzemelerCevabi, malzemelerSorgusu, malzemeOzetiCevabi, sayfaSorgusu, partiIziCevabi, partilerCevabi, partilerSorgusu, rafAcGovdesi,
   rafCevabi, rafDuzenleCevabi, rafDuzenleGovdesi, raflarCevabi, raflarSorgusu, rafMatrisiCevabi, sayimCevabi, sayimEsigiGovdesi, sayimFarkiOnayGovdesi, sayimFarkiRedGovdesi, sayimFarklariCevabi, sayimGovdesi, surumGovdesi, statuDegistirGovdesi, tasimaGovdesi, uretimGirisiGovdesi,
-  emirFisleriCevabi, rezerveEtGovdesi, rezerveKaldirGovdesi, rezervelerCevabi, sahipsizStatuluCevabi, sktDuzeltCevabi, sktDuzeltGovdesi, turListesiCevabi, turListesiParametresi,
+  emirFisleriCevabi, emirMalzemeHazirlaCevabi, emirMalzemeHazirlaGovdesi, rezerveEtGovdesi, rezerveKaldirGovdesi, rezervelerCevabi, sahipsizStatuluCevabi, sktDuzeltCevabi, sktDuzeltGovdesi, turListesiCevabi, turListesiParametresi,
   sifirlamaAdaylariCevabi, sifirlamaCevabi, sifirlamaGovdesi, sonDuzeltmelerCevabi, sonDuzeltmelerSorgusu, topluSayimOnayCevabi, topluSayimOnayGovdesi,
 } from '#paylasilan/sozlesme/stok.ts';
 import { gozKalemiGovdesi, gozKalemiSemasi, gozKalemiSilGovdesi, kayitCevabi, rafKodlamaGovdesi, rafKodlamaOnizlemeCevabi, rafKodlamaOnizlemeSorgusu } from '#paylasilan/sozlesme/atolye.ts';
@@ -47,6 +47,7 @@ import {
 import * as s from './servis.ts';
 import * as mf from './malzeme-fisi.ts';
 import { emrinFisleri } from './emir-fisleri.ts';
+import { emirMalzemesiHazirla } from './servis/emir-isleri.ts';
 
 // ST5 a: stoğu stok sayfası ya da bir stok işlemi olan okur (ADR 0007). Menü sayacı kabuğundur, oturumla açık kalır.
 // Yazma komutları POST'tur ve kendi işlemini ister; yinelenince iki kez yazacak olanlar tekrar korumalıdır (ağ hatasından
@@ -345,6 +346,9 @@ export const uclar = [
   // Malzeme isteği: üretim (Arkon) stok/disari ile açar; depo hazırlar, teslim eder ya da iptal eder.
   uc({ yontem: 'GET', yol: '/stok/malzeme-istekleri', yetki: OKUMA, sorgu: malzemeIstekleriSorgusu, cevap: malzemeIstekleriCevabi, isle: ({ db, kullanici, sorgu }) => s.malzemeIstekleriListesi(db, kullanici, sorgu) }),
   uc({ yontem: 'GET', yol: '/stok/malzeme-istekleri/:id', yetki: OKUMA, parametre: kimlikParametresi, cevap: malzemeIstegiCevabi, isle: ({ db, kullanici, parametre }) => s.malzemeIstegiGor(db, kullanici, parametre.id) }),
+  // 4638 D3: depo emir satırından "Malzeme hazırla" (istek aç + hazırla tek işlemde); stok.istek servis içinde ayrıca denetlenir.
+  uc({ yontem: 'POST', tekrarKorumali: true, yol: '/stok/uretim-emirleri/:id/malzeme-hazirla', yetki: 'stok.transfer', parametre: kimlikParametresi, govde: emirMalzemeHazirlaGovdesi, cevap: emirMalzemeHazirlaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => emirMalzemesiHazirla(db, kullanici, parametre.id, govde) }),
   uc({ yontem: 'POST', yol: '/stok/malzeme-istekleri/:id/hazirla', yetki: 'stok.transfer', parametre: kimlikParametresi, govde: surumGovdesi, cevap: malzemeIstegiCevabi, isle: ({ db, kullanici, parametre, govde }) => s.malzemeIstegiGecir(db, kullanici, parametre.id, 'hazirla', govde) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, yol: '/stok/malzeme-istekleri/:id/teslim-et', yetki: 'stok.transfer', parametre: kimlikParametresi, govde: istekTeslimGovdesi, cevap: malzemeIstegiCevabi, isle: ({ db, kullanici, parametre, govde }) => s.istekTeslimEt(db, kullanici, parametre.id, govde) }),
   uc({ yontem: 'POST', yol: '/stok/malzeme-istekleri/:id/iptal-et', yetki: 'stok.transfer', parametre: kimlikParametresi, govde: surumGovdesi, cevap: malzemeIstegiCevabi, isle: ({ db, kullanici, parametre, govde }) => s.malzemeIstegiGecir(db, kullanici, parametre.id, 'iptal', govde) }),

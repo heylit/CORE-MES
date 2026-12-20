@@ -15,7 +15,7 @@ import type {
 } from '#paylasilan/sozlesme/stok.ts';
 import type { StatulerCevabi } from '#paylasilan/sozlesme/recete-rota.ts';
 import { istasyonGetir, istasyondakiKisiler, kisininIzinliIsMerkezleri } from '../../istasyonlar/disari.ts';
-import { sistemAyariOku } from '../../ayarlar/disari.ts';
+import { numaraAl, sistemAyariOku } from '../../ayarlar/disari.ts';
 import { bildirimGonder, bildirimKapat } from '../../bildirim/disari.ts';
 import { kisiAdlari, kisilerinIslemleri, rollerdekiKisiler, rollerVeBayraklari } from '../../kisiler/disari.ts';
 import { malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
@@ -2062,14 +2062,23 @@ async function emrinBekleyeni(db: Db, uretimEmriId: number, yalniz?: number): Pr
   }
   return sonuc;
 }
-async function serbesttenAyir(db: Db, kisiId: number, uretimEmriId: number, malzemeId: number, istenen: bigint, neden: string): Promise<bigint> {
+async function serbesttenAyir(db: Db, kisiId: number, uretimEmriId: number, malzemeId: number, istenen: bigint, neden: string, fis?: RezerveFisi): Promise<bigint> {
   await sorgular.rezerveKilidi(db, malzemeId);
   const bos = await kullanilabilirStatu(db, malzemeId, null, null, istenen);
   const miktar = bos < istenen ? bos : istenen;
   if (miktar <= 0n) return 0n;
+  const belgeNo = fis === undefined ? null : await fis.no();
   await sorgular.rezerveArtir(db, { malzemeId, statuId: null, uretimEmriId, miktar: bindenMetin(miktar) });
-  await sorgular.rezerveKaydiYaz(db, { malzemeId, statuId: null, uretimEmriId, tur: 'ayir', miktar: bindenMetin(miktar), neden, kisiId });
+  await sorgular.rezerveKaydiYaz(db, { malzemeId, statuId: null, uretimEmriId, tur: 'ayir', miktar: bindenMetin(miktar), neden, kisiId, belgeNo });
+  fis?.satirlar.push({ uretimEmriId, malzemeId, miktar: bindenMetin(miktar) });
   return miktar;
+}
+// 4638 (karar 4638 a, madde 6): mal kabulün emre ayırması Rezerve fişidir. Numara ilk ayırmada bir kez alınır; ayırma yoksa numara
+// harcanmaz. Fiş stok miktarını değiştirmez, Logo'ya gitmez (3179 a'nın özü).
+export interface RezerveFisi { no: () => Promise<string>; satirlar: { uretimEmriId: number; malzemeId: number; miktar: string }[] }
+export function rezerveFisiAc(db: Db): RezerveFisi {
+  let no: Promise<string> | null = null;
+  return { satirlar: [], no: () => (no ??= numaraAl(db, 'stok.rezerve-fisi-no', { varMi: (x) => sorgular.rezerveFisNoVarMi(db, x) })) };
 }
 async function emreRezerveEt(db: Db, kisiId: number, uretimEmriId: number): Promise<void> {
   // Kilitler malzeme sırasıyla alınır: iki işlem aynı malzemeleri ters sırada kilitleyip birbirini beklemez.
@@ -2088,10 +2097,10 @@ export async function bekleyenEmirler(db: Db, malzemeId: number, onde: ReadonlyS
   return adaylar.sort((a, b) => Number(onde.has(b.uretimEmriId)) - Number(onde.has(a.uretimEmriId)) || a.oncelik - b.oncelik
     || (a.teslim ?? '9999-12-31').localeCompare(b.teslim ?? '9999-12-31') || a.uretimEmriId - b.uretimEmriId);
 }
-export async function bekleyenlereDagit(db: Db, kisiId: number, malzemeIdler: readonly number[], onde: ReadonlyMap<number, ReadonlySet<number>> = new Map()): Promise<void> {
+export async function bekleyenlereDagit(db: Db, kisiId: number, malzemeIdler: readonly number[], onde: ReadonlyMap<number, ReadonlySet<number>> = new Map(), fis?: RezerveFisi): Promise<void> {
   for (const malzemeId of [...new Set(malzemeIdler)].sort((a, b) => a - b)) {
     for (const e of await bekleyenEmirler(db, malzemeId, onde.get(malzemeId))) {
-      if ((await serbesttenAyir(db, kisiId, e.uretimEmriId, malzemeId, e.bekleyen, 'Mal kabul')) < e.bekleyen) break;
+      if ((await serbesttenAyir(db, kisiId, e.uretimEmriId, malzemeId, e.bekleyen, 'Mal kabul', fis)) < e.bekleyen) break;
     }
   }
 }

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type {
-  AcikSiparisSatirlariCevabi, FasonIsleriCevabi, PartiIziCevabi, SonPartilerCevabi, BakiyeSatiri, EmirTamamlamaCevabi, KonumAyrintiCevabi, MalKabulAyrintiCevabi, HareketlerCevabi, IsKutusuCevabi, KonumlarCevabi, MalKabullerCevabi, MalzemeAyrintiCevabi, MalzemelerCevabi, MalzemeOzetiCevabi, MalzemeStokSatiri, PanelCevabi, StokDegeriCevabi, RafMatrisiCevabi, RaflarCevabi, ZeminCevabi,
+  AcikSiparisSatirlariCevabi, FasonIsleriCevabi, PartiIziCevabi, SonPartilerCevabi, BakiyeSatiri, EmirTamamlamaCevabi, KonumAyrintiCevabi, MalKabulAyrintiCevabi, MalKabulCevabi, HareketlerCevabi, IsKutusuCevabi, KonumlarCevabi, MalKabullerCevabi, MalzemeAyrintiCevabi, MalzemelerCevabi, MalzemeOzetiCevabi, MalzemeStokSatiri, PanelCevabi, StokDegeriCevabi, RafMatrisiCevabi, RaflarCevabi, ZeminCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
 import { HARITA_ALAN_TURLERI } from '#paylasilan/sozlesme/stok-harita-sabitleri.ts';
 import { KONUM_ETIKETI } from './gorunum.ts';
@@ -456,6 +456,36 @@ describe('Mal kabul', () => {
     const g = istekler.find((i) => i.yontem === 'POST' && i.yol === '/stok/mal-kabul')!.govde as { irsaliyeTarihi: string | null; satirlar: { malzemeId: number; miktar: string; parti: { dokumNo: string } | null }[] };
     expect(g.irsaliyeTarihi).toBe('2026-11-10');
     expect(g.satirlar[0]).toMatchObject({ malzemeId: 901, miktar: '12.5', konumId: 3, parti: { dokumNo: 'D-7' }, ambalaj: { tur: 'kasa', olcu: 'hop', adet: 5 } });
+  });
+
+  it('4638 D2: kayıttan sonra emre ayrılan miktar Rezerve fişi numarasıyla görünür; ayırma yoksa fiş satırı yok', async () => {
+    const ozet = { ozet: { id: 901, tur: 'hammadde', kod: 'HM-001', ad: 'Deneme sac', onayDurumu: 'aktif', kullanilabilir: true, birim: 'kg' } } satisfies MalzemeOzetiCevabi;
+    const ayrinti = { ...AYRINTI, ayar: { kritikSeviye: null, varsayilanAmbalaj: null, varsayilanKonum: null, ambalajlar: [], surum: null } };
+    const belge = { id: 1, no: 'MK-000001', tur: 'diger', irsaliyeNo: null, zaman: '2026-12-20T09:00:00+03:00', kisiAd: 'Deneme Depocu', satirSayisi: 1, farkSayisi: 0, duzeltilenId: null, duzeltenId: null };
+    let fis: MalKabulCevabi['rezerveFisi'] = { no: 'RZ-000007', satirlar: [{ uretimEmriId: 5, emirNo: 'ORN-UE-0005', malzemeId: 901, malzemeAd: 'Deneme sac', miktar: '3.000', birim: 'kg' }] };
+    sunucuKur(DEPOCU, {
+      'GET /stok/konumlar': () => json(200, bosListe satisfies KonumlarCevabi),
+      'GET /stok/mal-kabuller': () => json(200, bosListe satisfies MalKabullerCevabi),
+      'GET /stok/malzemeler/901/ozet': () => json(200, ozet),
+      'GET /stok/malzemeler/901': () => json(200, ayrinti),
+      'GET /stok/malzemeler/901/goz-onerisi': () => json(200, { oneri: { konumId: 3, kod: 'A-02-01' } }),
+      'POST /stok/mal-kabul': () => json(200, { belge, hareketIdler: [1], rezerveFisi: fis }),
+    });
+    ac('/stok/mal-kabul');
+    await digerSec();
+    const kabulEt = async (): Promise<void> => {
+      fireEvent.change(await screen.findByLabelText('Malzeme'), { target: { value: '901' } });
+      fireEvent.change(await screen.findByLabelText(/Sayılan miktar \(kg\)/), { target: { value: '3' } });
+      fireEvent.change(screen.getByLabelText('Döküm no'), { target: { value: 'D-7' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
+      expect(await screen.findByText('MK-000001 kaydedildi.')).toBeTruthy();
+    };
+    await kabulEt();
+    const satir = await screen.findByText(/Rezerve fişi/);
+    expect(satir.textContent).toBe('Rezerve fişi RZ-000007: ORN-UE-0005 · Deneme sac 3 kg');
+    fis = null;
+    await kabulEt();
+    await waitFor(() => expect(screen.queryByText(/Rezerve fişi/)).toBeNull());
   });
 
   it('4579: ambalaj, parti ve sertifika açılır bölümde; boş kalemde kapalı, kabul reddedilince açılır ve sonra kendiliğinden kapanmaz', async () => {

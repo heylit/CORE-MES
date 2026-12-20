@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { IS_EYLEMLERI, IS_TURLERI, type IsSatiri } from '#paylasilan/sozlesme/stok.ts';
 import {
   IS_KAYNAK_OKUMASI, IS_KAYNAK_SINIRI, defterIsi, isEylemiIslemleri, isEylemleriniSuz, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri,
-  fasonSatirlariniBirlestir, sayimFarkiIsi, sayimIsi, sevkIsi, siparisIsi, teslimIsi, toplamaIsi, rafaYerlestirIsi, rafaKaynakEngeli, rafaMiktarEngeli, RAFA_KABULDE_DEGIL, RAFA_KALITE_BEKLIYOR, RAFA_RED,
+  emirAltlariniBagla, emirIsi, emreVerilen, fasonSatirlariniBirlestir, ilkHmAdimi, sayimFarkiIsi, tedarikMetni, sayimIsi, sevkIsi, siparisIsi, teslimIsi, toplamaIsi, rafaYerlestirIsi, rafaKaynakEngeli, rafaMiktarEngeli, RAFA_KABULDE_DEGIL, RAFA_KALITE_BEKLIYOR, RAFA_RED,
 } from './kurallar.ts';
 
 // 4470 D2 (KURGU 6b, T4-T6): depo işleri satırı, kaynak okuma yetkisi ve eylem süzgeci saf kuraldır. Veriler uydurmadır (ORN-).
@@ -88,11 +88,11 @@ test('istek: yalnız açık ya da stok yok ve yolda teslimi olmayan depo işidir
 test('T6: kaynak okuma işlemi KURGU 6b tablosuyla aynı; yalnız sayfa.stok taşıyana kendi okumalı kaynak gelmez', () => {
   assert.deepEqual(IS_KAYNAK_OKUMASI, {
     siparis: ['stok.giris', 'plan.planlama-oku'], sevk: ['stok.cikis', 'stok.giris'], rafa: null, istek: null, toplama: null, teslim: ['stok.istek'], sayim: null,
-    'sayim-farki': ['stok.sayim-onayla', 'stok.sayim'], defter: ['stok.eksi-onayla'], pano: null,
+    'sayim-farki': ['stok.sayim-onayla', 'stok.sayim'], defter: ['stok.eksi-onayla'], pano: null, uretim: null,
   });
   const okunan = (islemler: string[]): string[] => Object.keys(IS_KAYNAK_OKUMASI).filter((k) => isKaynagiOkunurMu(k as never, islemler));
-  assert.deepEqual(okunan(['sayfa.stok']), ['rafa', 'istek', 'toplama', 'sayim', 'pano']);
-  assert.deepEqual(okunan(['sayfa.stok', 'plan.planlama-oku']), ['siparis', 'rafa', 'istek', 'toplama', 'sayim', 'pano']);
+  assert.deepEqual(okunan(['sayfa.stok']), ['rafa', 'istek', 'toplama', 'sayim', 'pano', 'uretim']);
+  assert.deepEqual(okunan(['sayfa.stok', 'plan.planlama-oku']), ['siparis', 'rafa', 'istek', 'toplama', 'sayim', 'pano', 'uretim']);
   assert.ok(okunan(['sayfa.stok', 'stok.eksi-onayla']).includes('defter'));
 });
 
@@ -102,10 +102,13 @@ test('T5: eylem işlemi tek tabloda; depocu kendi eylemini görür, yalnız sayf
     assert.deepEqual(tablo[`${t}/kabul-et`], t === 'fason' ? ['stok.giris', 'stok.fason-donus'] : ['stok.giris']);
     assert.deepEqual([tablo[`${t}/sevk-et`], tablo[`${t}/transfer-et`], tablo[`${t}/teslim-et`], tablo[`${t}/say`], tablo[`${t}/rafa-yerlestir`], tablo[`${t}/incele`]],
       [['stok.cikis'], ['stok.transfer'], ['stok.transfer'], ['stok.sayim'], ['stok.transfer'], null]);
+    assert.deepEqual(tablo[`${t}/malzeme-hazirla`], ['stok.transfer']);
   }
   const satir = (tur: IsSatiri['tur']): IsSatiri => ({ ...siparisIsi(siparis, '2026-12-14'), tur, eylemler: IS_EYLEMLERI.map((anahtar) => ({ anahtar, kayitId: 1 })) });
   const kalan = (tur: IsSatiri['tur'], islemler: string[]): string[] => isEylemleriniSuz(satir(tur), islemler).eylemler.map((e) => e.anahtar);
-  assert.deepEqual(kalan('mal_kabul', DEPOCU), [...IS_EYLEMLERI]);
+  // 4638 D3: Malzeme hazırla stok.istek de ister (DEPOCU listesinde yok).
+  assert.deepEqual(kalan('mal_kabul', DEPOCU), IS_EYLEMLERI.filter((e) => e !== 'malzeme-hazirla'));
+  assert.deepEqual(kalan('mal_kabul', [...DEPOCU, 'stok.istek']), [...IS_EYLEMLERI]);
   assert.deepEqual(kalan('mal_kabul', ['sayfa.stok']), ['incele']);
   assert.deepEqual(kalan('fason', ['sayfa.stok', 'stok.fason-donus']), ['kabul-et', 'incele']);
   assert.deepEqual(kalan('mal_kabul', ['sayfa.stok', 'stok.fason-donus']), ['incele']);
@@ -162,4 +165,64 @@ test('4638 D1-3: iki gidiş + bir dönüş ya da bir gidiş + iki dönüş birle
     assert.ok(!l.some((s) => s.anahtar.startsWith('fason:')));
     assert.deepEqual(l.map((s) => s.eylemler), girdi.map((s) => s.eylemler), 'her kalemin eylemi kalır');
   }
+});
+
+// 4638 D3 (V2, Risk 1): emir satırı ilk hammadde adımının malzemesini izler; verilen teslim alınan ile net sarfın büyüğüdür.
+test('4638 D3-3: ilk HM adımı en küçük hammadde OP; verilen max(teslim, sarf); satır eksik varken durur, hepsi verilince düşer', () => {
+  const hm = new Set([1, 2]);
+  const ilk = ilkHmAdimi([{ malzemeNo: 3, opNo: 5, brut: '1.0000' }, { malzemeNo: 2, opNo: 20, brut: '4.0000' }, { malzemeNo: 1, opNo: 10, brut: '2.5000' }, { malzemeNo: 1, opNo: 10, brut: '1.2504' }], (m) => hm.has(m));
+  assert.deepEqual(ilk, { opNo: 10, ihtiyac: new Map([[1, 3751n]]) }, 'tamamlamadaki gibi yukarı yuvarlanır');
+  assert.equal(ilkHmAdimi([{ malzemeNo: 3, opNo: 10, brut: '1' }], (m) => hm.has(m)), null, 'hammaddesiz emir');
+  assert.equal(emreVerilen(6000n, 6000n), 6000n, 'teslim edilip sarf edilen iki kez sayılmaz');
+  assert.equal(emreVerilen(2000n, 7000n), 7000n);
+  const girdi = { emirId: 9, emirNo: 'ORN-UE-9', acilma: Z, opNo: 10, istasyonAd: 'ORN Testere', istek: null, rezerveFisNo: null };
+  const m = { malzemeId: 1, ad: 'ORN Çubuk', birim: 'kg', ihtiyac: 10000n, verilen: emreVerilen(6000n, 6000n), rezerve: 0n };
+  const s = emirIsi({ ...girdi, malzemeler: [m] })!;
+  assert.deepEqual(Object.keys(s).sort(), [...ALANLAR].sort());
+  assert.equal(s.anahtar, 'emir:9');
+  assert.equal(s.tur, 'uretim');
+  assert.equal(s.durum, 'Malzeme bekliyor');
+  assert.equal(s.miktar, '10');
+  assert.deepEqual(s.eylemler, [{ anahtar: 'malzeme-hazirla', kayitId: 9 }]);
+  assert.equal(emirIsi({ ...girdi, malzemeler: [{ ...m, verilen: emreVerilen(10000n, 6000n) }] }), null, 'verildi: satır düşer');
+  assert.equal(emirIsi({ ...girdi, malzemeler: [{ ...m, rezerve: 4000n }], rezerveFisNo: 'RZ-000002' })!.durum, 'Rezerve var');
+  assert.match(emirIsi({ ...girdi, malzemeler: [{ ...m, rezerve: 4000n }], rezerveFisNo: 'RZ-000002' })!.aciklama, /Rezerve 4 kg \(RZ-000002\)/);
+  const istekli = emirIsi({ ...girdi, malzemeler: [m], istek: { id: 31, durum: 'hazirlandi' } })!;
+  assert.equal(istekli.durum, 'Hazırlandı');
+  assert.deepEqual(istekli.eylemler, [{ anahtar: 'teslim-et', kayitId: 31 }]);
+  const iki = emirIsi({ ...girdi, malzemeler: [m, { ...m, malzemeId: 2, ad: 'ORN Sac', verilen: 10000n }] })!;
+  assert.equal(iki.malzeme, '2 malzeme');
+  assert.equal(iki.miktar, null);
+});
+
+test('4638 D3-3: emrin işleri emir satırının altına iner; emirsiz iş tek satır; teslim düğmesi yalnız emir satırında; Malzeme hazırla iki yetki ister', () => {
+  const emir = { id: 9, no: 'ORN-UE-9', urun: null, opNo: null };
+  const ana: IsSatiri = { ...emirIsi({ emirId: 9, emirNo: 'ORN-UE-9', acilma: Z, opNo: 10, istasyonAd: null, rezerveFisNo: null, istek: { id: 31, durum: 'acik' },
+    malzemeler: [{ malzemeId: 1, ad: 'ORN', birim: null, ihtiyac: 1000n, verilen: 0n, rezerve: 0n }] })!, emir };
+  const istek31 = { ...istekIsi({ ...istek, id: 31 }), emir };
+  const istek32 = { ...istekIsi({ ...istek, id: 32 }), emir };
+  const emirsiz = { ...istekIsi({ ...istek, id: 33 }), emir: null };
+  const baskaEmir = { ...istekIsi({ ...istek, id: 34 }), emir: { ...emir, id: 10 } };
+  const l = emirAltlariniBagla([ana, istek31, istek32, emirsiz, baskaEmir]);
+  assert.deepEqual(l.map((s) => s.ust), [null, 'emir:9', 'emir:9', null, null]);
+  assert.deepEqual(l[1]!.eylemler, [], 'emir satırının teslim ettiği istek');
+  assert.deepEqual(l[2]!.eylemler, istek32.eylemler, 'emrin başka isteği kendi düğmesiyle');
+  const hazirla: IsSatiri = { ...ana, eylemler: [{ anahtar: 'malzeme-hazirla', kayitId: 9 }] };
+  assert.deepEqual(isEylemleriniSuz(hazirla, ['stok.transfer']).eylemler, []);
+  assert.deepEqual(isEylemleriniSuz(hazirla, ['stok.istek']).eylemler, []);
+  assert.deepEqual(isEylemleriniSuz(hazirla, ['stok.transfer', 'stok.istek']).eylemler, hazirla.eylemler);
+});
+
+test('4638 D4-6: tedarik metni talepte talep no ve durum, siparişte sipariş no ve termin, aynı belge bir kez; emirli siparişte talep no', () => {
+  assert.equal(tedarikMetni([
+    { asama: 'talep', talepNo: 'TL-1', talepDurumu: 'teklif_isteniyor', siparisNo: null, termin: null },
+    { asama: 'siparis', talepNo: 'TL-2', talepDurumu: 'siparis_verildi', siparisNo: 'SA-9', termin: '2026-12-24' },
+    { asama: 'siparis', talepNo: 'TL-2', talepDurumu: 'siparis_verildi', siparisNo: 'SA-9', termin: '2026-12-24' },
+  ]), 'Talep TL-1: teklif isteniyor · Sipariş SA-9, termin 2026-12-24');
+  const girdi = { emirId: 9, emirNo: 'ORN-UE-9', acilma: Z, opNo: 10, istasyonAd: null, istek: null, rezerveFisNo: null,
+    malzemeler: [{ malzemeId: 1, ad: 'ORN', birim: 'kg', ihtiyac: 1000n, verilen: 0n, rezerve: 0n }] };
+  assert.equal(emirIsi({ ...girdi, tedarik: [{ asama: 'talep', talepNo: 'TL-1', talepDurumu: 'degerlendirme', siparisNo: null, termin: null }] })!.aciklama,
+    'Verilen 0 · Talep TL-1: teklifler değerlendiriliyor.');
+  assert.equal(siparisIsi({ ...siparis, talepNo: 'TL-7', uretimEmriId: 9 }, '2026-11-01').aciklama.startsWith('Talep TL-7 · '), true);
+  assert.equal(siparisIsi({ ...siparis, talepNo: 'TL-7', uretimEmriId: null }, '2026-11-01').aciklama.includes('TL-7'), false, 'emirsiz siparişte yazılmaz');
 });

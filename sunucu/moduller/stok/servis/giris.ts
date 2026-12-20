@@ -27,7 +27,7 @@ import { kaynakPartisi, dusumDenetle, kaliteDegistir, partiKaliteDurumuYap, kara
 import { belgeNo, partiBulVeyaAc, yururluktekiRevizyonlar, korumali, adlar, emirNoDe, emirNoHaritasi, aktifKonum, varsayilanKonum, malKabulAlani, kabulKonumu, bakiyeDegistir, siraliKilitle, hareket } from './ortak.ts';
 import { karantinaEksigiNedeni } from './depo.ts';
 import { partiBelgeleri } from './pano.ts';
-import { emirVarDenetle, bekleyenlereDagit } from './uretim.ts';
+import { emirVarDenetle, bekleyenlereDagit, rezerveFisiAc, type RezerveFisi } from './uretim.ts';
 import { baslangicAyrintisi } from './baslangic.ts';
 
 // ---- Mal kabul (DEP-10, DEP-20, DEP-38, DEP-39) ---------------------------------------------------------------------------------
@@ -222,12 +222,22 @@ export async function malKabulYap(db: Db, k: Kullanici, g: MalKabulKomutu, denet
     const emirId = x.siparisSatirId === undefined ? undefined : satirEmri.get(Number(x.siparisSatirId));
     if (emirId !== undefined) onde.set(Number(x.malzemeId), (onde.get(Number(x.malzemeId)) ?? new Set()).add(emirId));
   }
-  await bekleyenlereDagit(db, k.id, serbest.map((x) => Number(x.malzemeId)), onde);
+  const fis = rezerveFisiAc(db);
+  await bekleyenlereDagit(db, k.id, serbest.map((x) => Number(x.malzemeId)), onde, fis);
   denetimiYaz(denetim, denetimEki);
   const belge = (await sorgular.malKabulBul(db, id))!;
   if (g.tur === 'satin_alma') await malKabulBildir(db, k.id, belge.no, girenler);
   await gkkBekliyorBildir(db, k.id, belge.no, girenler);
-  return { belge: await malKabulOzetiCevir(db, belge), hareketIdler };
+  return { belge: await malKabulOzetiCevir(db, belge), hareketIdler, rezerveFisi: await rezerveFisiOzeti(db, fis) };
+}
+// 4638: cevaptaki fiş; emir no ve malzeme adı birimiyle. Ayırma olmadıysa null.
+export async function rezerveFisiOzeti(db: Db, fis: RezerveFisi): Promise<MalKabulCevabi['rezerveFisi']> {
+  if (fis.satirlar.length === 0) return null;
+  const nolar = await emirNoHaritasi(db, fis.satirlar.map((x) => x.uretimEmriId));
+  const kartlar = await malzemeOzetleri(db, [...new Set(fis.satirlar.map((x) => x.malzemeId))]);
+  return { no: await fis.no(), satirlar: fis.satirlar.map((x) => ({
+    ...x, emirNo: emirNoDe(nolar, x.uretimEmriId), malzemeAd: kartlar.get(x.malzemeId)?.ad ?? null, birim: kartlar.get(x.malzemeId)?.birim ?? null,
+  })) };
 }
 // 3596: tek malzemeli belgede kod ve ad; çok malzemede "n kalem". Tedarikçi tek ise yazılır (siparişsiz satırda yok).
 const tekDeger = <T>(l: readonly T[]): T | null => (new Set(l).size === 1 ? l[0] ?? null : null);
@@ -463,7 +473,8 @@ export async function girisKontroluUygula(db: Db, kisiId: number, g: {
     const [s] = await sorgular.girisKontroluSatirlari(db, [g.malKabulSatirId]);
     if (s !== undefined) {
       const emir = s.siparisSatirId === null ? undefined : (await siparisSatirlarininEmri(db, [s.siparisSatirId])).get(s.siparisSatirId);
-      await bekleyenlereDagit(db, kisiId, [s.malzemeId], emir === undefined ? new Map() : new Map([[s.malzemeId, new Set([emir])]]));
+      // 4638: giriş kontrolünden serbest kalan lotun ayırması da numaralı Rezerve fişidir.
+      await bekleyenlereDagit(db, kisiId, [s.malzemeId], emir === undefined ? new Map() : new Map([[s.malzemeId, new Set([emir])]]), rezerveFisiAc(db));
     }
   }
   return [...tasinan.map((t) => t.hareketId), ...cevrilen.map((c) => c.hareketId)];
