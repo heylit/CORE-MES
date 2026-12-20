@@ -6,6 +6,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { UygulamaHatasi } from '#cekirdek/hata.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
+import { uretimEmirleriBaglari } from '../../kablolama/uretim-emirleri.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
@@ -17,7 +18,7 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { acikEmir, adimUretimBilgileri, adimUretimBilgisi, emirBaslat, emirBitir, emirDugumleri, emirSayim, kararliSayimiSonuclandir, planPaylariCozucusu, sahaAtamasiCozucusu, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
-import { hataliKarariVer } from './hatali-parca.ts';
+import { hataliKarariVer, karantinaCozucusuKaydet } from './hatali-parca.ts';
 import { adimlariKoy, birlesmePlani, isEmirleriniYenile, kilitliEmriBol, partileriBirlestir, partiyiBol, reworkAdimiYaz } from './is-emri-servis.ts';
 import { ustEmirBul } from './sorgular.ts';
 import {
@@ -379,6 +380,45 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     assert.equal(ilk.statusCode, 200, ilk.body);
     assert.deepEqual(ikinci.json(), ilk.json(), 'aynı istek kimliği ikinci kolu açmaz');
     assert.equal((await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM uretim_emri WHERE ust_emir_id = $1', [id]))?.n, 1);
+  });
+
+  // 4620 D5c (Test D5c bakışı): uç üzerinden uçtan uca. Kablolamadaki stok çözücüsü bağlı değilse -K doğmaz; bu test onu görür.
+  test('4620 D5c: üretim lotlu işte hatalı kaydı aynı işlemde -K1 doğurur; aynı istek kimliği tek -K; yetkisiz 403 ve -K yok', async (t) => {
+    // Gerçek kablolamadaki bağ kurulur (bağ silinirse test düşer); test sonunda çözücü kaldırılır, öteki testler stoksuz kalır.
+    const bagi = uretimEmirleriBaglari().find((x) => x.ad === 'hatalı parça -> stok -K lotu');
+    assert.ok(bagi && !bagi.eksik, 'kablolamada -K bağı yok');
+    bagi.kur();
+    t.after(() => { karantinaCozucusuKaydet(null); });
+    const [a, b] = [await istasyon(), await istasyon()];
+    const { id, adimlar: [, ie2] } = await ikinciAdimda(6, [a.makine, b.makine]);
+    await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: 3 }, { isEmriId: ie2 }));
+    const lotNo = `UL-26${String(90000 + id)}`;
+    const ul = (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, acan_kisi_id, lot_no, adet) VALUES ($1, 90, $2, $3, $4, 6) RETURNING id`,
+      [id, urunNo, yoneticiId, lotNo]))!.id;
+    const kLotlari = async () => (await o().sahip.sorgu<{ lot: string }>(
+      "SELECT r.lot_no AS lot FROM stok_uretim_lotu_soyu s JOIN stok_refakat_partisi r ON r.id = s.alt_refakat_partisi_id WHERE s.ust_refakat_partisi_id = $1 AND s.tur = 'karantina' ORDER BY r.id", [ul])).map((r) => r.lot);
+    const yetkisiz = await istek('planlama_proje', 'POST', `/uretim-emirleri/${id}/hatali`, { hurdaNedeniKodu: 'HP-TK', adet: 1, refakatPartisiId: ul });
+    assert.equal(yetkisiz.durum, 403);
+    assert.deepEqual(await kLotlari(), [], 'yetkisizde -K yok');
+    const kimlik = randomUUID();
+    const yolla = () => app.inject({
+      method: 'POST', url: `/api/uretim-emirleri/${id}/hatali`, headers: { cookie: cerezler.get('operator') ?? '', [ISTEK_KIMLIGI_BASLIGI]: kimlik },
+      payload: { hurdaNedeniKodu: 'HP-TK', adet: 2, refakatPartisiId: ul },
+    });
+    const ilk = await yolla();
+    assert.equal(ilk.statusCode, 200, ilk.body);
+    assert.deepEqual(hataliCevabi.parse(ilk.json()).karantinaLotu?.lotNo, `${lotNo}-K1`, ilk.body);
+    const ikinci = await yolla();
+    assert.deepEqual(ikinci.json(), ilk.json(), 'aynı istek kimliği ikinci -K açmaz');
+    assert.deepEqual(await kLotlari(), [`${lotNo}-K1`]);
+    const baska = (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, acan_kisi_id, lot_no) SELECT id, 91, $2, $3, $4 FROM uretim_emri WHERE id <> $1 ORDER BY id LIMIT 1 RETURNING id`,
+      [id, urunNo, yoneticiId, `${lotNo}9`]))!.id;
+    const kayitOnce = (await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM uretim_emirleri_hatali_kaydi WHERE uretim_emri_id = $1', [id]))!.n;
+    const red = await hatali(id, { hurdaNedeniKodu: 'HP-TK', adet: 1, refakatPartisiId: baska });
+    assert.equal(red.durum, 400, JSON.stringify(red.govde));
+    assert.equal((await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM uretim_emirleri_hatali_kaydi WHERE uretim_emri_id = $1', [id]))!.n, kayitOnce, 'kart reddinde hatalı kaydı da geri döner');
   });
 
   /* ---------------- 4019: hatalı kaydının makinesi ve kapsamı ---------------- */

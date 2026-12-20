@@ -14,7 +14,7 @@ import {
 import { dusumDenetle } from './hareket.ts';
 import { adlar, bakiyeDegistir, emirNoDe, emirNoHaritasi, hareket, partiRevizyonu, siraliKilitle } from './ortak.ts';
 import { kartAdedi } from './refakat.ts';
-import { istasyonKonumuBul, serbestDenetle } from './teslim.ts';
+import { serbestDenetle } from './teslim.ts';
 import { rezerveDegistir } from './uretim.ts';
 
 // 4620 D1: Stok Merkezi > Üretim lotları listesi. Sayfalama D6'da (birleştirme ve süzgeçle); şimdilik en yeni lotlar sınırla.
@@ -246,10 +246,12 @@ export async function karantinaAyir(db: Db, g: KarantinaIstegi): Promise<{ lot: 
     lotId = r.id;
   } else {
     // Aday: adımın sayımlarındaki kartlar ve adımın istasyonunda stoğu olan emir lotları (terminal kartı sayıma yazmayabilir).
-    const konumId = await istasyonKonumuBul(db, g.istasyonId, 'istasyonId');
+    // Salt okunur: hatalı kaydı konum açmaz, pasif istasyonu reddetmez (Risk D5c kod bakışı); konumsuz istasyonda stoklu lot yoktur.
+    const konumId = await sorgular.istasyonKonumu(db, g.istasyonId);
     const emirler = g.ustEmirId === null ? [g.uretimEmriId] : [g.uretimEmriId, g.ustEmirId];
+    const konumdakiler = konumId === null ? [] : await sorgular.konumdakiEmirLotlari(db, emirler, konumId);
     const adaylar: number[] = [];
-    for (const id of new Set([...g.adimKartlari, ...await sorgular.konumdakiEmirLotlari(db, emirler, konumId)])) {
+    for (const id of new Set([...g.adimKartlari, ...konumdakiler])) {
       const r = await sorgular.refakatPartisiBul(db, id);
       if (r !== null && r.uretimLotNo !== null && r.durum === 'acik' && emirdenMi(r) && !karantinaLotuMu(r.uretimLotNo)) adaylar.push(r.id);
     }

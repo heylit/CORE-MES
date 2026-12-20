@@ -871,8 +871,13 @@ describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
     const iki = await ayir({ uretimEmriId: e, istasyonId: a, adimKartlari: [ikinci] });
     assert.deepEqual([iki.lot, /birden çok üretim lotu/.test(iki.uyari ?? '')], [null, true]);
     assert.equal((await kLotlari(ul.id)).length, 1, 'yanlış üst lota -K yazılmaz');
+    const konumSayisi = async () => (await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_konum'))!.n;
+    const once = await konumSayisi();
     const bos = await istasyon();
     assert.deepEqual(await ayir({ uretimEmriId: e, istasyonId: bos }), { lot: null, uyari: null }, 'lot yoksa -K yok');
+    await o().sahip.sorgu('UPDATE istasyon SET aktif = false WHERE id = $1', [bos]);
+    assert.deepEqual(await ayir({ uretimEmriId: e, istasyonId: bos }), { lot: null, uyari: null }, 'pasif istasyonda hatalı reddedilmez');
+    assert.equal(await konumSayisi(), once, 'hatalı kaydı stok konumu açmaz (Risk D5c kod bakışı)');
   });
 
   test('D5c eşzamanlı: aynı kökün iki lotundan aynı anda hatalı; kök kilidiyle sıralanır, K numaraları farklı (Risk koşul 3)', async () => {
