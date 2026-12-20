@@ -377,12 +377,13 @@ export async function lotSonAdimlari(db: Db, lotIdler: readonly number[]): Promi
 export const sayimLotuSec = (nolar: readonly string[]): string =>
   `İstasyonda bu emrin birden çok üretim lotu var (${nolar.join(', ')}); sayımı lot kartını okutarak yapın.`;
 export const sayimLotuKendiliginden = (no: string): string => `Sayımın lotu bilinmiyordu; en eski lot ${no} seçildi, iz yazıldı.`;
-// Emir düzeyi (akışta mı, aday emirler: kendisi ve kolsa üst emri) ayrı okunur: Arkon toplu kaydında çağıran (uretim-emirleri komut önbelleği)
-// istek içinde bir kez okur. Aday lotlar her sayımda tazedir (stok sayımla değişir).
+// Emir düzeyi (akışta mı; kolda üst emir akıştaysa kol da) ayrı okunur: Arkon toplu kaydında çağıran (uretim-emirleri komut önbelleği)
+// istek içinde bir kez okur. Aday yalnız emrin kendi lotlarıdır: üst emrin kartı kolun sayımında geçmez (refakatSayimEngeli "Bu kart üst
+// partinin"); kolun kendi lotu yoksa sayım bugünkü gibi kartsız yazılır. Aday lotlar her sayımda tazedir (stok sayımla değişir).
 export interface SayimEmri { lotlu: boolean; emirler: number[] }
 export async function sayimEmri(db: Db, uretimEmriId: number): Promise<SayimEmri> {
   const ust = (await uretimEmriOzeti(db, uretimEmriId))?.ustEmirId ?? null;
-  return { lotlu: await lotluSayimMi(db, { uretimEmriId, ustEmirId: ust, refakatPartisiId: null }), emirler: ust === null ? [uretimEmriId] : [uretimEmriId, ust] };
+  return { lotlu: await lotluSayimMi(db, { uretimEmriId, ustEmirId: ust, refakatPartisiId: null }), emirler: [uretimEmriId] };
 }
 export interface SayimLotuIstegi { emir: SayimEmri; istasyonId: number; uretimEmriId: number; kisiId: number; refakatPartisiId: number | null; operator: boolean }
 export async function sayimLotu(db: Db, g: SayimLotuIstegi): Promise<{ refakatPartisiId: number | null; uyari: string | null }> {

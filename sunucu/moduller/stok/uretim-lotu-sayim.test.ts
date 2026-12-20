@@ -250,6 +250,18 @@ describe('stok: üretim lotunda sayım (gerçek PostgreSQL)', () => {
     assert.deepEqual((await sayimlar(x.e)).map((s) => s.refakat), [y.ul.id, y.ul.id]);
   });
 
+  test('kol emirde kartsız sayım: üst emrin lotu aday değildir (üst kartı kol sayımında geçmez), sayım bugünkü gibi kartsız', async () => {
+    const x = await istasyondaLot('6');
+    const kol = await emirAc(x.mm, x.hm, x.a.makine);
+    await o().sahip.sorgu('UPDATE uretim_emri SET ust_emir_id = $1, bolunme_sira = 1 WHERE id = $2', [x.e, kol]);
+    await baslat(kol, x.ul.id);
+    const kartla = await terminal(kol, { tur: 'saglam', adet: 1, refakatPartisiId: x.ul.id });
+    assert.deepEqual([kartla.durum, kartla.mesaj], [400, 'Bu kart üst partinin; bu alt parti için üst karttan alt parti kartı açın.'], 'üst kartı kolda reddedilir');
+    const r = await terminal(kol, { tur: 'saglam', adet: 1 });
+    assert.notEqual(r.mesaj, 'Bu kart üst partinin; bu alt parti için üst karttan alt parti kartı açın.', 'kartsız sayıma üst lot yazılmaz');
+    assert.ok((await sayimlar(kol)).every((s) => s.refakat === null));
+  });
+
   test('lotsuz emirde sayım değişmez: kart verilmez, lot seçilmez', async () => {
     const mm = await kart('mamul');
     const a = await istasyon();
