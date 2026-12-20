@@ -2445,8 +2445,8 @@ export type AcilisTekrarKararGovdesi = z.input<typeof acilisTekrarKararGovdesi>;
 export const acilisTekrarCevabi = z.object({ tekrarlar: z.array(acilisTekrari), esit: z.boolean().nullable(), farkHareketi: z.boolean().nullable() });
 export type AcilisTekrarCevabi = z.output<typeof acilisTekrarCevabi>;
 
-// 4620: üretim lotu (refakat partisinin numaralı, yeni akıştaki hâli). D1 iskeleti: liste yalnız lotun doğarken donan künyesini taşır;
-// operasyon, kalite, yer ve atlanan adımlar bakiyeden okunur ve sonraki dilimde (D7) eklenir.
+// 4620: üretim lotu (refakat partisinin numaralı, yeni akıştaki hâli). Liste lotun doğarken donan künyesini ve bakiyesinden okunan
+// şimdiki hâlini (operasyon, kalite, yer) taşır.
 // 4620 D6: birlesti = lot başka lota birleşti (stoğu orada); kartı okutulunca birleştiği lot açılır.
 export const URETIM_LOTU_DURUMLARI = ['acik', 'iptal', 'birlesti'] as const;
 
@@ -2468,6 +2468,17 @@ export const uretimLotuSatiri = z.object({
   // 4620 D5d: kalite eki lotunun durumu: kalitede (-K kararsız), kapandi (-K kararlı), hurda (-H), rework (-W); öteki lotlarda null.
   kaliteLotu: z.enum(['kalitede', 'kapandi', 'hurda', 'rework']).nullable(),
   kayitZamani: zamanSemasi,
+  // 4620 D7e: doğarken donan rota revizyonu (harf) ve atlanan adımlar (OP no).
+  rotaRevizyonu: z.string().nullable(),
+  atlananAdimlar: z.array(z.number().int()),
+  // Lotun şimdiki hâli: kendi partilerinin artı bakiye satırları (yer, statü = son OP, kalite). Stoksuz lotta (birleşmiş, kapanmış) boş.
+  stok: z.array(z.object({
+    malzemeId: z.number().int(), konumId: z.number().int(), konumKod: z.string(), statuId: z.number().int().nullable(),
+    kaliteDurumu: z.enum(KALITE_DURUMLARI), miktar: ondalikMetinSemasi,
+  })),
+  yoldaki: z.object({ teslimNo: z.string(), hedefKod: z.string().nullable() }).nullable(),
+  // Lotun son tamamlanan rota adımı (soydaki üst lotların sayımları dahil); sayım yoksa null.
+  sonAdim: z.object({ opNo: z.number().int(), ad: z.string() }).nullable(),
 });
 export type UretimLotuSatiri = z.output<typeof uretimLotuSatiri>;
 
@@ -2487,6 +2498,8 @@ export const uretimLotuBirlesmeSorgusu = z.object({
 export const uretimLotuBirlesmeCevabi = z.object({
   lotlar: z.array(z.object({ id: z.number().int(), lotNo: z.string(), adet: z.number().int().nullable(), miktar: ondalikMetinSemasi, konumKod: z.string().nullable() })),
   sonrakiNo: z.string().nullable(), miktar: ondalikMetinSemasi, adet: z.number().int().nullable(), engel: z.string().nullable(),
+  // 4620 D7e: miktarın birimi (kart malzemesinin); kartta birim yoksa null.
+  birim: z.string().nullable(),
 });
 export type UretimLotuBirlesmeCevabi = z.output<typeof uretimLotuBirlesmeCevabi>;
 export const uretimLotuBirlestirGovdesi = z.object({ lotIdler: birlesecekIdler });

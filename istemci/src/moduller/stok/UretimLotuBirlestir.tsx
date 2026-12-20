@@ -19,12 +19,15 @@ const LOT_SUTUNLARI: readonly Sutun<SeciliLot>[] = [
   { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', mono: true, kartta: true, hucre: (l) => miktarMetni(l.miktar) },
   { anahtar: 'adet', baslik: 'Adet', hizala: 'sag', mono: true, kartta: true, hucre: (l) => (l.adet === null ? YOK : l.adet) },
 ];
-export function UretimLotuBirlestirPenceresi({ lotIdler, kapat }: { lotIdler: readonly number[]; kapat: () => void }) {
+// Arayüz D6 notu 3: miktar birimiyle; adet bilinmiyorsa söylenir (satırlarda "—" iken toplamda sayı uydurulmaz).
+export const birlesmeOzeti = (v: Pick<UretimLotuBirlesmeCevabi, 'miktar' | 'birim' | 'adet'>): string =>
+  `${miktarMetni(v.miktar)}${v.birim === null ? '' : ` ${v.birim}`} · ${v.adet === null ? 'adet bilinmiyor' : `${String(v.adet)} adet`}`;
+export function UretimLotuBirlestirPenceresi({ lotIdler, kapat, birlesti }: { lotIdler: readonly number[]; kapat: () => void; birlesti?: () => void }) {
   const idler = lotIdler.join(',');
   const q = useQuery({ queryKey: [...anahtarlar.hepsi, 'uretim-lotu-birlesme', idler], queryFn: () => api.get<UretimLotuBirlesmeCevabi>(`/stok/uretim-lotlari/birlestirme?idler=${idler}`) });
   const [sonuc, setSonuc] = useState<UretimLotuBirlestirCevabi | null>(null);
   const [kart, setKart] = useState<number | null>(null);
-  const birlestir = useStokKomutu((g: UretimLotuBirlestirGovdesi) => korumaliPost<UretimLotuBirlestirCevabi>('/stok/uretim-lotlari/birlestir', g).then((c) => { setSonuc(c); return c; }), 'Lotlar birleşti.');
+  const birlestir = useStokKomutu((g: UretimLotuBirlestirGovdesi) => korumaliPost<UretimLotuBirlestirCevabi>('/stok/uretim-lotlari/birlestir', g).then((c) => { setSonuc(c); birlesti?.(); return c; }), 'Lotlar birleşti.');
   const v = q.data;
   if (kart !== null) return <RefakatKartPenceresi id={kart} kapat={() => setKart(null)} />;
   return (
@@ -45,10 +48,11 @@ export function UretimLotuBirlestirPenceresi({ lotIdler, kapat }: { lotIdler: re
         </div>
       ) : (
         <div className="tc-ulot-bol">
-          <Tablo etiket="Birleşecek lotlar" sutunlar={LOT_SUTUNLARI} satirlar={v.lotlar} satirAnahtari={(l) => l.id} bosMesaj="Lot seçilmedi" />
+          {/* Sonuç ya da engel tablonun üstünde: dar ekranda lot kartları uzar, altta kalan satır düğme çubuğunun arkasına düşüyordu. */}
           {v.engel !== null ? <p className="tc-stok-uyari" role="alert">{v.engel}</p> : (
-            <p role="status">{`${v.sonrakiNo ?? 'Yeni lot'} olur: ${miktarMetni(v.miktar)}${v.adet === null ? '' : `, ${String(v.adet)} adet`}, yeni kart. Seçilen kartlar "birleşti" olur.`}</p>
+            <p role="status">{`${v.sonrakiNo ?? 'Yeni lot'} olur: ${birlesmeOzeti(v)}, yeni kart. Seçilen kartlar "birleşti" olur.`}</p>
           )}
+          <Tablo etiket="Birleşecek lotlar" sutunlar={LOT_SUTUNLARI} satirlar={v.lotlar} satirAnahtari={(l) => l.id} bosMesaj="Lot seçilmedi" />
         </div>
       )}
       {birlestir.onayPenceresi}
