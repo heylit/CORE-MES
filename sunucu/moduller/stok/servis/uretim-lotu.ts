@@ -38,6 +38,7 @@ export async function uretimLotlari(db: Db): Promise<UretimLotlariCevabi> {
   const yoldaki = new Map((await sorgular.uretimLotlariYoldaki(db, idler)).map((y) => [y.lotId, y]));
   const revIdler = [...new Set(lotlar.flatMap((l) => (l.rotaRevizyonuId === null ? [] : [l.rotaRevizyonuId])))];
   const harf = new Map((revIdler.length === 0 ? [] : (await revizyonKunyeleri(db, revIdler)).revizyonlar).map((r) => [r.id, r.harf]));
+  const sonAdimlar = await lotSonAdimlari(db, idler);
   return {
     akisAcik,
     lotlar: lotlar.map(({ rotaRevizyonuId, ...l }) => {
@@ -47,7 +48,8 @@ export async function uretimLotlari(db: Db): Promise<UretimLotlariCevabi> {
         rotaRevizyonu: rotaRevizyonuId === null ? null : harf.get(rotaRevizyonuId) ?? null,
         stok: stok.get(l.id) ?? [],
         yoldaki: y === undefined ? null : { teslimNo: y.teslimNo, hedefKod: y.hedefKod },
-        sonAdim: null,
+        sonAdim: sonAdimlar.get(l.id)?.sonAdim ?? null,
+        sonAdimBelirsiz: sonAdimlar.get(l.id)?.belirsiz ?? false,
       };
     }),
     sinirda: satirlar.length > URETIM_LOTLARI_SINIRI,
