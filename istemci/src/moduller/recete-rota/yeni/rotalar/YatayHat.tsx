@@ -9,7 +9,8 @@ import { SURUKLE_TURU, surukleAdim, surukleCoz } from './AkisSemasi.tsx';
 import { yeniKimlik } from './useRotaDuzeni.ts';
 import { bagMetni, fasonAdi, renkSinifi, type RotaEkrani } from './ortak.tsx';
 import { SablonSecici } from './SablonSecici.tsx';
-import { HizliSatir } from './HizliSatir.tsx';
+import { OperasyonSeridi } from './OperasyonSeridi.tsx';
+import type { Operasyon } from './kurallar.ts';
 import { TalimatIsareti, useTalimatIsareti } from './AdimTalimati.tsx';
 import type { TalimatKaynagi } from '../sartnameler/kurallar.ts';
 import { SureSeridi, sureGirdisi, type YmSatiri } from './SureSeridi.tsx';
@@ -196,7 +197,7 @@ export function YatayHat({ r, kok }: { r: RotaEkrani; kok: Dugum }) {
   const s = r.secim;
   const seciliAdim = s?.tur === 'adim' && s.urunId === kok.id ? s.adimId : null;
   const sonId = liste.at(-1)?.id ?? null;
-  const hizliAdim = seciliAdim === null ? undefined : liste.find((x) => x.id === seciliAdim);
+  const seciliAdimi = seciliAdim === null ? undefined : liste.find((x) => x.id === seciliAdim);
   const sn = (a: Adim) => kok.adimlar.find((x) => x.a.id === a.id);
   const surukAdimi = suruklenen ? liste.find((x) => x.id === suruklenen) ?? null : null;
   // Açık yarı mamul akışları hattın üstünde birer satırdır; akış tükettiği adımın sütununda biter.
@@ -234,6 +235,18 @@ export function YatayHat({ r, kok }: { r: RotaEkrani; kok: Dugum }) {
     if (ileri) { birak(hedef.id, v); return; }
     const once = serit.filter((x) => x.id !== tasinan.id);
     birak(once[once.indexOf(hedef) - 1]?.id ?? null, v);
+  };
+
+  // 4631: paletten dokunulan operasyon seçili adımın ardına, seçim yoksa ana hattın son adımının ardına girer.
+  const paletYeri = seciliAdimi ?? [...liste].reverse().find((x) => adimDali(x) === null) ?? liste.at(-1);
+  const paletHedefi = paletYeri ? `${adimAdi(paletYeri)} ardına` : 'rotanın başına';
+  const paletEkle = (op: Operasyon) => {
+    const yeni = yeniAdim(op, yeniKimlik());
+    const l2 = kolaEkle(r.duzen.adimlar(kok.id), paletYeri?.id ?? null, yeni);
+    if (r.duzen.degistir(kok.id, () => l2, `${op.abbr ?? op.code} adımı eklendi`)) {
+      r.sec({ tur: 'adim', urunId: kok.id, adimId: yeni.id, seq: l2.find((x) => x.id === yeni.id)?.seq ?? 0, miktar: kok.miktar });
+      bildir('tamam', `${op.name} eklendi.`, { eylem: { etiket: 'Geri al', yap: () => { r.duzen.geriAl(kok.id, 'geri'); } } });
+    }
   };
 
   const sonImza = useRef('');
@@ -285,9 +298,9 @@ export function YatayHat({ r, kok }: { r: RotaEkrani; kok: Dugum }) {
       {liste.length > 0 && <SureSeridi r={r} d={kok} z={z} miktar={kok.miktar} ymler={ymSatirlari} />}
       {liste.length > 0 && !kok.dongu && (
         <div className="tc-rr1-hat-cubuk">
-          {/* 4523: düzenlerken seçili adımın istasyon ve süreleri ipucunun yerinde, hattın hemen üstünde yazılır. */}
-          {duzen && hizliAdim ? <HizliSatir r={r} urunId={kok.id} a={hizliAdim} miktar={kok.miktar} />
-            : duzen && <span className="tc-rr1-ipucu tc-rr1-hat-surukipucu"><Simge ad="sort" boyut="k" /> Adımı tutup kendi şeridinde bir adımın ya da artının üstüne bırak; yeni adım için artıya dokun. Seçili adımda Delete siler, Alt+ok gezer.</span>}
+          {/* 4631: seçili adımın hızlı satırı yerine tek şeritlik operasyon paleti; istasyon ve süre alttaki panelin temel satırındadır. */}
+          {duzen ? <OperasyonSeridi r={r} hedef={paletHedefi} ekle={paletEkle} />
+            : <span className="tc-rr1-ipucu tc-rr1-hat-surukipucu"><Simge ad="sort" boyut="k" /> Değiştirmek için Düzenle&apos;ye bas.</span>}
           <HatHaritasi hat={kap} hatId={hatId} kutular={haritaKutulari} kolon={Math.max(1, y.kolonSayisi)} satir={Math.max(1, ymBantlari.length + y.seritler.length)}
             imza={`${String(liste.length)}|${String(ymBantlari.length)}`} />
         </div>
@@ -380,7 +393,7 @@ export function YatayHat({ r, kok }: { r: RotaEkrani; kok: Dugum }) {
                       </span>
                     );
                   })}
-                  {duzen && (
+                  {duzen && seciliAdim === a.id && (
                     <button type="button" className="tc-rr1-add" onClick={() => { r.sec({ tur: 'girenEkle', urunId: kok.id, adimId: a.id, yerine: null }); }}>
                       <Simge ad="plus" boyut="k" /> Giren
                     </button>
@@ -389,13 +402,13 @@ export function YatayHat({ r, kok }: { r: RotaEkrani; kok: Dugum }) {
                 <div key={`k${a.id}`} className={`tc-rr1-hat-hucre tc-rr1-dalserit-${String(Math.min(seritNo(a), 7))}${birakYeri === `k${a.id}` ? ' tc-rr1-hat-hucre-ustunde' : ''}`}
                   data-k={sut(c)} data-s={sat(a, 1)}
                   // 3295: şeritteki bir adımın üstüne bırakılan adım onun yerini alır; ilk adımın yerine de böyle taşınır (artı yalnız "ardına" idi).
-                  onDragOver={surukAdimi && surukAdimi.id !== a.id && adimDali(surukAdimi) === dal ? (e) => {
+                  onDragOver={(surukAdimi && surukAdimi.id !== a.id && adimDali(surukAdimi) === dal) || (!surukAdimi && r.surukleniyor && duzen) ? (e) => {
                     e.preventDefault(); if (birakYeri !== `k${a.id}`) setBirakYeri(`k${a.id}`);
                   } : undefined}
                   onDragLeave={() => { if (birakYeri === `k${a.id}`) setBirakYeri(null); }}
                   onDrop={surukAdimi && surukAdimi.id !== a.id && adimDali(surukAdimi) === dal ? (e) => {
                     e.preventDefault(); yerineBirak(surukAdimi, a, e.dataTransfer.getData(SURUKLE_TURU));
-                  } : undefined}>
+                  } : !surukAdimi && r.surukleniyor && duzen ? (e) => { e.preventDefault(); birak(a.id, e.dataTransfer.getData(SURUKLE_TURU)); } : undefined}>
                   <HatKarti r={r} d={kok} a={a} t={z.zaman.get(a.id)} secili={seciliAdim === a.id} suruk={suruk} talimat={talimatIsareti(a, fasonMu(a))} />
                 </div>,
                 <div key={`c${a.id}`} className="tc-rr1-hat-alt" data-k={sut(c)} data-s={sat(a, 2)}>
@@ -422,7 +435,7 @@ export function YatayHat({ r, kok }: { r: RotaEkrani; kok: Dugum }) {
                       </button>
                     ) : null;
                   })}
-                  {duzen && (
+                  {duzen && seciliAdim === a.id && (
                     <button type="button" className="tc-rr1-add" onClick={() => { r.sec({ tur: 'yanEkle', urunId: kok.id, adimId: a.id, yerine: null }); }}>
                       <Simge ad="plus" boyut="k" /> Yan ürün
                     </button>

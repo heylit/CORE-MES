@@ -3,7 +3,8 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { rrAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
 import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
 
-// 4353: adım künyesi etiketli okunur; ana ürünün (mamul) kodu panel başlığında tekrar edilmez. Veri uydurmadır.
+// 4353: ana ürünün (mamul) kodu panel başlığında tekrar edilmez. 4631: künye yerine temel satır (operasyon, istasyon, hazırlık, işlem)
+// alanların kendisidir; atölye dışı adımda istasyon ve süre yerine yer özeti. Veri uydurmadır.
 beforeEach(() => { try { localStorage.setItem('tc-rr1-gorunum', 'dikey'); } catch { /* test ortamında depo yoksa */ } });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* test ortamında depo yoksa */ } });
 
@@ -13,18 +14,22 @@ const panelAc = async () => {
   fireEvent.click(await within(bolge).findByRole('button', { name: 'OP 10 Tornalama' }));
   return within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });
 };
-const kunyeOku = (panel: HTMLElement) => Object.fromEntries([...within(panel).getByLabelText('Adım künyesi').querySelectorAll('div')]
-  .map((d) => [d.querySelector('dt')?.textContent ?? '', d.querySelector('dd')?.textContent ?? '']));
+const temel = (panel: HTMLElement): HTMLElement => {
+  const t = panel.querySelector<HTMLElement>('[data-parca="temel-satir"]');
+  if (!t) throw new Error('temel satır yok');
+  return t;
+};
 
-describe('4353 adım künyesi ve başlık', () => {
-  it('künye her değeri adıyla verir: operasyon, yer, istasyon, hazırlık, işlem', async () => {
+describe('4353/4631 temel satır ve başlık', () => {
+  it('temel satır operasyon, istasyon, hazırlık ve işlemi alan olarak verir; künye yoktur', async () => {
     sunucuKur(YONETICI, { durum: rotaDurumu([revizyonOrnegi('72', 'B', 'taslak', 1, [adimOrnegi({ proc: 5 })])]) });
     rrAc('/recete-rota/schema');
     const panel = await panelAc();
-    const k = kunyeOku(panel);
-    expect(Object.keys(k).slice(0, 3)).toEqual(['Operasyon', 'Yer', 'İstasyon']);
-    expect(k['Yer']).toBe('İç üretim');
-    expect(k['İşlem']).toBe('5 dk/adet');
+    expect(within(panel).queryByLabelText('Adım künyesi')).toBeNull();
+    const t = temel(panel);
+    for (const ad of ['İstasyon', 'Hazırlık / parti', 'İşlem / adet']) expect(within(t).getByLabelText(ad)).toBeTruthy();
+    expect(t.textContent).toContain('Operasyon');
+    expect((within(t).getByLabelText('İşlem / adet') as HTMLInputElement).value).toBe('5');
   }, 30000);
 
   it('ana ürün adımında panel başlığı mamul kodunu tekrar etmez; miktar notu "ürün başına" der', async () => {
@@ -54,26 +59,24 @@ describe('4353 adım künyesi ve başlık', () => {
     expect(panel.querySelector('.tc-rr1-insp-hd .tc-rr1-tag')?.textContent).toBe('YM-0013');
   }, 30000);
 
-  it('künye yere göre değişir: fasonda Firma ve Termin, dış kontrolde Bekleme; iç üretimde bunlar yok', async () => {
+  it('temel satır yere göre değişir: fason ve dış kontrolde istasyon ve süre yok, yer özeti var', async () => {
     sunucuKur(YONETICI, { durum: rotaDurumu([revizyonOrnegi('72', 'B', 'taslak', 1, [
       adimOrnegi(),
       adimOrnegi({ id: 'o20', seq: 20, opNo: 20, stationId: null, fasonId: '7', setup: null, proc: null, cycle: null, terminGun: 3, ins: [] }),
       adimOrnegi({ id: 'o30', seq: 30, opNo: 30, stationId: null, kontrolDisi: true, setup: null, proc: null, cycle: null, terminGun: 2, ins: [] }),
     ])]) });
     rrAc('/recete-rota/schema');
-    const ic = kunyeOku(await panelAc());
-    for (const ad of ['Firma', 'Termin', 'Bekleme']) expect(ic[ad]).toBeUndefined();
+    const ic = temel(await panelAc());
+    expect(within(ic).getByLabelText('İstasyon')).toBeTruthy();
     const bolge = screen.getByRole('region', { name: 'Ürün ve rotalar' });
     fireEvent.click((await within(bolge).findAllByRole('button', { name: /^OP 20/ }))[0] as HTMLElement);
-    const fason = kunyeOku(within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' }));
-    expect(fason['Yer']).toBe('Fason');
-    expect(fason['Termin']).toBe('3 gün');
-    expect(fason['Firma']).toBeDefined();
-    expect(fason['İstasyon']).toBeUndefined();
+    const fason = temel(within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' }));
+    expect(within(fason).queryByLabelText('İstasyon')).toBeNull();
+    expect(within(fason).queryByLabelText('İşlem / adet')).toBeNull();
+    expect(fason.textContent).toMatch(/Fason.*termin 3 gün/);
     fireEvent.click((await within(bolge).findAllByRole('button', { name: /^OP 30/ }))[0] as HTMLElement);
-    const kontrol = kunyeOku(within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' }));
-    expect(kontrol['Yer']).toBe('Dış kontrol');
-    expect(kontrol['Bekleme']).toBe('2 gün');
-    expect(kontrol['Firma']).toBeUndefined();
+    const kontrol = temel(within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' }));
+    expect(kontrol.textContent).toMatch(/Dış kontrol.*bekleme 2 gün/);
+    expect(within(kontrol).queryByLabelText('İstasyon')).toBeNull();
   }, 30000);
 });
