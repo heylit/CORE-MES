@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { acilacakUrunler, arzliAgacYapraklari, mrpSatirlari, revizyonluSerbest, sonBitisler, uretimArzlari, type AgacDugumuOzeti, type MrpGirdisi } from './mrp-kurallar.ts';
+import { acilacakUrunler, arzliAgacYapraklari, lotAtamalari, lotMrpEngeli, mrpSatirlari, revizyonluSerbest, sonBitisler, uretimArzlari, type AgacDugumuOzeti, type MrpGirdisi } from './mrp-kurallar.ts';
 
 // 1472 M1: malzeme ihtiyacı (brüt, net) kuralı. Veriler uydurmadır.
 
@@ -264,6 +264,72 @@ describe('plan: MRP serbest stoğun revizyon ayrımı (4620 D7d1)', () => {
   });
   test('ondalık toplam kayan nokta artığı bırakmaz', () => {
     assert.equal(revizyonluSerbest('yarimamul', '0.3', r('C', '0.1', '0', '0.2')).serbest, '0.3');
+  });
+});
+
+// 4620 D7d2a (9 a; Risk 1-3, Test A1-A9): sahipsiz ara lot aynı ürün ve revizyondaki açık emrin OP <= son OP ihtiyacından düşer.
+describe('plan: MRP sahipsiz üretim lotu düşümü (4620 D7d2a)', () => {
+  const URUN = 50;
+  const lot = (id: number, ek: Partial<Parameters<typeof lotAtamalari>[0][number]> = {}) => ({
+    id, lotNo: `UL-ORN-${String(id)}`, urunMalzemeNo: URUN, rotaRevizyonuId: 7, mamulRevizyonu: 'C', sonOpNo: 20, belirsiz: false, adet: 4, kalite: 'serbest', engel: null, ...ek,
+  });
+  const emir = (id: number, ek: Partial<Parameters<typeof lotAtamalari>[1][number]> = {}) => ({
+    id, no: `E-${String(id)}`, malzemeNo: URUN, adet: 10, teslim: '2026-11-10', rotaRevizyonuId: 7, parcaRevizyonu: 'c ', ustKayit: false, ...ek,
+  });
+
+  test('A1/A3 tek kullanım: lot en erken teslimli emre, eşitte düşük emir id; kalan başka emre geçmez (Test c)', () => {
+    const l = lotAtamalari([lot(1, { adet: 12 })], [emir(3, { teslim: '2026-11-12' }), emir(5, { teslim: '2026-11-08' }), emir(4, { teslim: '2026-11-08' })]);
+    assert.deepEqual(l.map((x) => [x.lotNo, x.emirNo, x.dusulen, x.opNo, x.neden]), [['UL-ORN-1', 'E-4', 10, 20, null]]);
+  });
+  test('A2 iki lot tek emir: emir kalanı lotlar arasında tutulur; dolunca sonraki emre', () => {
+    const l = lotAtamalari([lot(2, { adet: 7 }), lot(1, { adet: 6 })], [emir(1), emir(2, { teslim: null })]);
+    assert.deepEqual(l.map((x) => [x.lotNo, x.emirNo, x.dusulen]), [['UL-ORN-1', 'E-1', 6], ['UL-ORN-2', 'E-1', 4]]);
+  });
+  test('eşleşme: ürün, rota rev ve MM rev (boşluk ve harf büyüklüğü gözetilmez); null eşit sayılmaz; üst kayıt aday değil', () => {
+    for (const [ad, l, e] of [
+      ['başka ürün', lot(1), emir(1, { malzemeNo: 99 })], ['rota rev', lot(1), emir(1, { rotaRevizyonuId: 8 })], ['MM rev', lot(1), emir(1, { parcaRevizyonu: 'B' })],
+      ['lot rota null', lot(1, { rotaRevizyonuId: null }), emir(1)], ['lot MM null', lot(1, { mamulRevizyonu: null }), emir(1)],
+      ['emir MM null', lot(1), emir(1, { parcaRevizyonu: null })], ['üst kayıt', lot(1), emir(1, { ustKayit: true })],
+      ['iki MM null', lot(1, { mamulRevizyonu: null }), emir(1, { parcaRevizyonu: null })], ['iki rota null', lot(1, { rotaRevizyonuId: null }), emir(1, { rotaRevizyonuId: null })],
+    ] as const) assert.deepEqual(lotAtamalari([l], [e]), [], ad);
+  });
+  test('Risk 1: engelli lot (son adım bitmiş, statüsüz) düşmez ve görünmez; karar bekleyen ve red yok', () => {
+    assert.deepEqual(lotAtamalari([lot(1, { engel: 'Lot son adımı bitirmiş' }), lot(2, { kalite: 'karar_bekliyor' }), lot(3, { kalite: 'red' })], [emir(1)]), []);
+  });
+  test('A5 şartlı ve belirsiz düşmez, emirde görünür; emrin kalanını tüketmez', () => {
+    const l = lotAtamalari([lot(1, { kalite: 'sartli' }), lot(2, { belirsiz: true }), lot(3, { adet: 10 })], [emir(1)]);
+    assert.deepEqual(l.map((x) => [x.lotNo, x.dusulen, x.neden, x.opNo]), [['UL-ORN-1', 0, 'sartli', 20], ['UL-ORN-2', 0, 'belirsiz', null], ['UL-ORN-3', 10, null, 20]]);
+  });
+
+  const girdi = (hazirLotlar: MrpGirdisi['hazirLotlar'], sarflar: MrpGirdisi['sarflar'] = []): MrpGirdisi => ({
+    ...temel, emirler: [{ id: 1, no: 'E-1', baslama: null }], ihtiyaclar: new Map([[1, [{ malzemeNo: HAM, opNo: 10, brut: '6' }, { malzemeNo: HAM, opNo: 20, brut: '2' }, { malzemeNo: HAM2, opNo: 30, brut: '3' }]]]),
+    serbest: new Map(), sarflar, hazirLotlar,
+  });
+  const h = (dusulen: number, opNo: number | null = 20, neden: 'sartli' | 'belirsiz' | null = null) => ({ lotNo: 'UL-ORN-1', emirId: 1, emirNo: 'E-1', emirAdet: 10, opNo, adet: 4, dusulen, neden });
+  test('A4 düşüm emrin OP <= son OP satırlarından, oranla; OP > son OP değişmez; satırda hazır lot', () => {
+    const l = mrpSatirlari(girdi([h(4)]));
+    assert.deepEqual([satir(l, HAM)!.brut, satir(l, HAM2)!.brut], [4.8, 3], 'HAM (6 + 2) x 6/10; HAM2 OP30 aynen');
+    assert.deepEqual(satir(l, HAM)!.hazirLotlar.map((x) => x.lotNo), ['UL-ORN-1']);
+    assert.deepEqual(satir(l, HAM2)!.hazirLotlar, [], 'OP30 satırına dokunmaz');
+  });
+  test('A4 düşüm kalan brütten büyükse eksiye inmez; satır hazır lotla brüt 0 görünür (stok bilinmiyor: net null)', () => {
+    const s = satir(mrpSatirlari(girdi([h(10)], [{ emirId: 1, malzemeId: HAM, miktar: '3' }])), HAM)!;
+    assert.deepEqual([s.brut, s.net, s.hazirLotlar.length], [0, null, 1]);
+  });
+  test('Risk 1 lotMrpEngeli: D7d3 engeli aynen; statüsüz lot engelli; statülü engelsiz lot düşebilir', () => {
+    assert.equal(lotMrpEngeli('Lot son adımı (OP20) bitirmiş.', true), 'Lot son adımı (OP20) bitirmiş.');
+    assert.match(lotMrpEngeli(null, false) ?? '', /Statüsüz/);
+    assert.equal(lotMrpEngeli(null, true), null);
+  });
+  test('Risk 2 yuvarlama: düşüm aşağı, ihtiyaç yukarı (dört hane)', () => {
+    const g = girdi([h(1)]);
+    const l = mrpSatirlari({ ...g, ihtiyaclar: new Map([[1, [{ malzemeNo: HAM, opNo: 10, brut: '1' }]]]), hazirLotlar: [{ ...h(1), emirAdet: 3 }] });
+    assert.equal(satir(l, HAM)!.brut, 0.6667, '1 - 0.3333 (0.33333 aşağı)');
+  });
+  test('A5 şartlı ve belirsiz lot satırda görünür, brüt değişmez', () => {
+    const l = mrpSatirlari(girdi([h(0, 20, 'sartli'), { ...h(0, null, 'belirsiz'), lotNo: 'UL-ORN-2' }]));
+    assert.deepEqual([satir(l, HAM)!.brut, satir(l, HAM)!.hazirLotlar.map((x) => x.neden)], [8, ['sartli', 'belirsiz']]);
+    assert.deepEqual(satir(l, HAM2)!.hazirLotlar.map((x) => x.neden), ['belirsiz'], 'belirsiz son adım bütün satırlarda görünür');
   });
 });
 

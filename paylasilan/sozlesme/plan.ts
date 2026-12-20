@@ -718,6 +718,13 @@ export const mrpIhtiyaciCevabi = z.object({
     revizyon: z.object({
       yururlukte: z.string().nullable(), farkli: z.number(), farkliRevizyonlar: z.array(z.string()), bilinmiyor: z.number(),
     }).strict().nullable(),
+    // 4620 D7d2a (9 a): bu satırın emirlerine atanan sahipsiz üretim lotları. dusulen: brütten düşen lot adedi (opNo'ya kadar olan
+    // adımların payı); neden 'sartli' (kalite şartlı) ya da 'belirsiz' (son adım bilinmiyor) ise yalnız görünür, düşmez (dusulen 0).
+    // Stok görünmeyende boş.
+    hazirLotlar: z.array(z.object({
+      lotNo: z.string(), emirId: KIMLIK, emirNo: z.string(), emirAdet: z.number(), opNo: z.number().int().nullable(),
+      adet: z.number(), dusulen: z.number(), neden: z.enum(['sartli', 'belirsiz']).nullable(),
+    }).strict()),
   })),
 });
 export type MrpIhtiyaciCevabi = z.output<typeof mrpIhtiyaciCevabi>;

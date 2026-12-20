@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { MrpIhtiyaciCevabi } from '#paylasilan/sozlesme/plan.ts';
-import { gunMetni, mrpOzeti, revizyonNotlari, sayiMetni, suz, turAdi, yetkiNotu, type MrpSatiri } from './kurallar.ts';
+import { gunMetni, lotNotlari, mrpOzeti, revizyonNotlari, sayiMetni, suz, turAdi, yetkiNotu, type MrpSatiri } from './kurallar.ts';
 
 // Malzeme ihtiyacı ekranının saf kuralları (1560). Veriler uydurmadır.
 
 const satir = (id: number, kod: string, ek: Partial<MrpSatiri> = {}): MrpSatiri => ({
   malzeme: { id, kod, ad: `Malzeme ${kod}`, tur: 'hammadde', birim: 'kg' }, brut: 10, serbest: 0, acikSiparis: 0, net: 0, emniyetPayi: null,
-  ihtiyacTarihi: '2026-11-03', eksikTarihi: null, emirler: ['E-1'], acilanlar: [], acildi: false, revizyon: null, ...ek,
+  ihtiyacTarihi: '2026-11-03', eksikTarihi: null, emirler: ['E-1'], acilanlar: [], acildi: false, revizyon: null, hazirLotlar: [], ...ek,
 });
 const RAPOR: MrpIhtiyaciCevabi = {
   hesaplanan: '2026-11-01T09:00:00.000Z', stokGorunur: true, satinAlmaGorunur: true, urunsuzEmir: 0,
@@ -51,6 +51,15 @@ describe('malzeme ihtiyacı kuralları', () => {
     expect(revizyonNotlari(r(0, 0))).toEqual([]);
     expect(revizyonNotlari(r(4, 2, null))).toEqual([]);
     expect(revizyonNotlari({ revizyon: null })).toEqual([]);
+  });
+
+  it('4620 D7d2a: hazır lot notu; düşülen OP ile, şartlı ve belirsiz "düşülmedi"; lot yoksa not yok', () => {
+    const h = { lotNo: 'UL-ORN-1', emirId: 1, emirNo: 'E-1', emirAdet: 100, opNo: 20, adet: 40, dusulen: 40, neden: null };
+    expect(lotNotlari({ hazirLotlar: [h] })).toEqual(["UL-ORN-1 OP20'de 40 adet hazır (E-1)"]);
+    expect(lotNotlari({ hazirLotlar: [{ ...h, adet: 40, dusulen: 25 }] })).toEqual(["UL-ORN-1 OP20'de 25 adet hazır (E-1)"]);
+    expect(lotNotlari({ hazirLotlar: [{ ...h, dusulen: 0, neden: 'sartli' }] })).toEqual(["UL-ORN-1 OP20'de 40 adet şartlı (E-1); düşülmedi"]);
+    expect(lotNotlari({ hazirLotlar: [{ ...h, opNo: null, dusulen: 0, neden: 'belirsiz' }] })).toEqual(['UL-ORN-1 40 adet, son adımı belirsiz (E-1); düşülmedi']);
+    expect(lotNotlari({ hazirLotlar: [] })).toEqual([]);
   });
 
   it('süzgeç: eksik, ağaçtan ve Türkçe büyük-küçük harfe duyarsız arama', () => {

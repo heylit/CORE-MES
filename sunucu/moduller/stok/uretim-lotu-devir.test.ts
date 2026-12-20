@@ -6,6 +6,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
+import { mrpIhtiyaciCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { malzemeIstegiCevabi, sahipsizUretimLotlariCevabi, URETIM_LOTU_YENIDEN_BASIM_NEDENLERI, toplamaAyrintiCevabi, uretimLotuEmreBaglaCevabi, uretimLotlariCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { ToplamaAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { denetimYaz } from '../denetim/disari.ts';
@@ -450,5 +451,43 @@ describe('stok: sahipsiz lotu emre bağlama (gerçek PostgreSQL)', () => {
     if (!cerezler.has('guvenlik_gorevlisi')) await kisiEkle('guvenlik_gorevlisi');
     assert.equal((await istek('guvenlik_gorevlisi', 'GET', '/stok/uretim-lotlari/sahipsiz')).durum, 403);
     assert.equal((await app.inject({ method: 'GET', url: '/api/stok/uretim-lotlari/sahipsiz' })).statusCode, 401);
+  });
+
+  // 4620 D7d2a (9 a; Test A1, A6, A7): sahipsiz lot aynı ürün/rev açık emrin MRP brütünden düşer; bağlandıktan sonra emrin zincirinde
+  // (S20 rezerve) bir kez sayılır, ikinci düşüm yok. Stok okuması olmayanda düşüm ve lot yok.
+  test('D7d2a MRP: sahipsiz lot düşer (10 - 6), bağlanınca zincirde bir kez (yine 4); stok görmeyende düşüm yok', async () => {
+    const x = await kurulum();
+    if (!cerezler.has('yonetici')) {
+      const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'yonetici', parola: PAROLA } });
+      cerezler.set('yonetici', String(g.headers['set-cookie']).split(';')[0] ?? '');
+    }
+    const satir = async (kim: string) => {
+      const c = await istek(kim, 'GET', '/plan/mrp-ihtiyaci');
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return mrpIhtiyaciCevabi.parse(c.govde).satirlar.find((s) => s.malzeme.id === x.hm);
+    };
+    const once = await satir('yonetici');
+    assert.deepEqual([once?.brut, once?.hazirLotlar.map((h) => [h.lotNo, h.opNo, h.adet, h.dusulen, h.neden])], [4, [[x.ul.lotNo, 20, 6, 6, null]]], 'A1: 10 - 6');
+    if (!cerezler.has('mrp_stoksuz')) {
+      const r = (await o().vt.tek<{ id: number }>("INSERT INTO rol (kod, ad) VALUES ('mrp_stoksuz', 'mrp_stoksuz') RETURNING id"))!.id;
+      await o().vt.sorgu("INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, 'plan.planlama-oku')", [r]);
+      await kisiEkle('mrp_stoksuz');
+    }
+    const stoksuz = await satir('mrp_stoksuz');
+    assert.deepEqual([stoksuz?.brut, stoksuz?.hazirLotlar.length], [10, 0], 'A7: stok görmeyende lot yok, brüt bugünkü gibi');
+    assert.equal((await bagla(x.ul.id, x.b)).durum, 200);
+    const sonra = await satir('yonetici');
+    assert.deepEqual([sonra?.brut, sonra?.hazirLotlar.length], [4, 0], 'A6: bağlı lot zincirde (S20 +6), ikinci düşüm yok');
+  });
+
+  test('D7d2a MRP Risk 1: son OP\'yi bitirmiş ya da statüsüz lot düşmez (D7d1 serbestinde sayılır)', async () => {
+    const x = await kurulum({ adimlar: 2 });
+    const c = await istek('yonetici', 'GET', '/plan/mrp-ihtiyaci');
+    const s = mrpIhtiyaciCevabi.parse(c.govde).satirlar.find((y) => y.malzeme.id === x.hm);
+    assert.deepEqual([s?.brut, s?.hazirLotlar.length], [10, 0]);
+    // Hiç adım görmemiş lot statüsüzdür (HM serbest stokta sayılır): D7d3 bağlayabilir, MRP'de ne düşer ne görünür.
+    const y = await kurulum({ sonOp: 0 });
+    const t = mrpIhtiyaciCevabi.parse((await istek('yonetici', 'GET', '/plan/mrp-ihtiyaci')).govde).satirlar.find((z) => z.malzeme.id === y.hm);
+    assert.deepEqual([t?.brut, t?.hazirLotlar.length], [10, 0], 'statüsüz lot');
   });
 });
