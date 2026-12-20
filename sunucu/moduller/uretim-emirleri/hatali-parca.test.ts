@@ -495,6 +495,23 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     await hurda(eski.id, eski.adimlar[1]!, 1, eskiKart);
     assert.deepEqual(await izler(eski.id), []);
 
+    // Kolda kartsız hurda: kolun kendisi lot akışında değil, üst emir akıştaysa kural işler (Test D5c2 kod bakışı, plan satırı "kolda hurda").
+    const [ka, kb, kc] = [await istasyon(), await istasyon(), await istasyon()];
+    const ana = await ikinciAdimda(10, [ka.makine, kb.makine, kc.makine]);
+    await tx((db) => emirSayim(db, op(), ana.id, { tur: 'saglam', adet: 3 }));
+    const kolu = hataliCevabi.parse((await hatali(ana.id, { hurdaNedeniKodu: 'HP-TK', adet: 2 })).govde);
+    assert.equal(kolu.kolAcildi, true);
+    await tx((db) => hataliKarariVer(db, yonetici, kolu.kayitId, { karar: 'rework', not: 'yeniden işlenir', ncrKimlik: null }));
+    const rwAdim = (await adimlari(kolu.hedefEmir.id)).find((x) => x.tur === 'rework')!;
+    const yazildi = await istek('planlama_proje', 'POST', `/adimli-emirler/${kolu.hedefEmir.id}/is-emirleri/${rwAdim.id}/rework-adimi`, rework((await ayrinti(kolu.hedefEmir.id)).surum, ka.makine));
+    assert.equal(yazildi.durum, 200, JSON.stringify(yazildi.govde));
+    await tx((db) => emirBaslat(db, op(), kolu.hedefEmir.id));
+    await hurda(kolu.hedefEmir.id, rwAdim.id, 1, undefined);
+    assert.deepEqual(await izler(kolu.hedefEmir.id), [], 'üst emir akışta değilken kolda iz yok');
+    await o().sahip.sorgu('INSERT INTO stok_uretim_lotu_emri (uretim_emri_id, kisi_id) VALUES ($1, $2)', [ana.id, yoneticiId]);
+    await hurda(kolu.hedefEmir.id, rwAdim.id, 1, undefined);
+    assert.deepEqual((await izler(kolu.hedefEmir.id)).map((x) => [x.kural, x.adim]), [['lotta-hurda', rwAdim.id]], 'üst emir akıştayken kolun kartsız hurdası iz yazar');
+
     // Yetkisiz kişinin sayımı reddedilir, iz kalmaz.
     const once = (await izler(e.id)).length;
     await assert.rejects(hurda(e.id, ie2, 1, ul, kim('planlama_proje')));
