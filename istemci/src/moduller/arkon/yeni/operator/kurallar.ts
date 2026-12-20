@@ -12,7 +12,7 @@ import { oeeHesapla, type DurumOlayi, type OeeOrtami, type OeeSonucu, type Sayim
 import type { AnlikVardiya } from '../cekirdek/vardiya.ts';
 import { istasyonPaketleri, planOnce, sahaAtamasi, yedekSira, yedekSirayaGore } from '../../../../../../arkon/web/src/data/tmi-plan.ts';
 import { SIMGELER, type SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
-import { sayi, sure } from '../cekirdek/bicim.ts';
+import { dakikaMetni, sayi, sure } from '../cekirdek/bicim.ts';
 import type { IstasyonSatiri } from '../cekirdek/tesis.ts';
 import { araNumuneSikligi, isKurallari, istasyonAyari, isTuru, numuneEtiketi, numuneOlculeri, numunePlani, siradakiOlcen } from '../hazirlik/index.tsx';
 import type { SeritAraligi } from '../../../../../../arkon/web/src/data/numune-seridi.ts';
@@ -550,6 +550,13 @@ export function isSekmeleri(
   if (isSayisi !== null) l.push({ id: 'isler', l: 'İşler', simge: 'layers', n: isSayisi || null });
   l.push({ id: 'ana', l: 'Analiz', simge: 'chart' });
   return l;
+}
+// 4637: genişte sağ kenardaki açılır sekmenin adı; resim sekmesi 3B modeli de açar (TeknikResim'in kendi 3B düğmesiyle).
+export const acilirSekmeAdi = (s: Pick<EkranSekmesi, 'id' | 'l'>): string => (s.id === 'draw' ? 'Teknik resim · 3B' : s.l);
+// 4637: saatin altındaki "bitişe kalan"; vardiya tanımsız ya da dışındaysa (ya da bitmişse) yok.
+export function vardiyaKalaniMetni(v: Pick<AnlikVardiya, 'tanimsiz' | 'name' | 'e'>, simdi: number): string | null {
+  if (v.tanimsiz || v.name === '—' || v.e <= simdi) return null;
+  return dakikaMetni(v.e - simdi);
 }
 // 3550 D: telefonun alt gezinmesi her istasyon türünde aynı sıradadır: Özetim · Üretim · İşler · [tür paneli] · Ölçüler · Talimat · Adımlar · Analiz.
 // Olmayan görünüm gizlenir, kalanların sırası kaymaz; İşler tür paneli olsun olmasın üretimin yanında kalır. Analiz her türde Bilgi gezinmesindedir.

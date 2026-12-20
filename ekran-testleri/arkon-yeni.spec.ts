@@ -381,7 +381,7 @@ test.describe('A1 Operatör', () => {
       });
     }
 
-    // 3353: geniş düzende sol sütun (Şimdi şeridi, sayaç, durum düğmeleri) ve sağda teknik resim (araç çubuğu dahil) kaymadan sığar;
+    // 3353, 4637: geniş düzende üretim alanı (Şimdi şeridi, sayaç, durum düğmeleri) ve sağdaki açılır sekmeler kaymadan sığar;
     // dizüstü tarayıcısı boyundan (657) tam ekrana, iş beklerken, sürerken ve bitince. Her koşu kendi paketini uydurur (durum sunucuda kalır).
     const kayanlar = (page: Page) => page.evaluate(() => [...document.querySelectorAll('.tc-ay1, .tc-ay1 *')]
       .filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1)
@@ -423,7 +423,8 @@ test.describe('A1 Operatör', () => {
             const grup = page.getByRole('group', { name: 'İş durumu' });
             await adim('açılış', async () => {
               await expect(grup).toBeVisible();
-              await expect(page.getByRole('tab', { name: /Teknik Resim/ })).toHaveAttribute('aria-selected', 'true');
+              // 4637: teknik resim sağ kenardaki açılır sekmededir; üretim alanı tam genişliktir.
+              await expect(page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: /^Teknik resim/ })).toHaveAttribute('aria-expanded', 'false');
               await expect.poll(() => kayanlar(page), 'beklerken').toEqual([]);
             });
             await adim('başlat', async () => {
@@ -444,14 +445,6 @@ test.describe('A1 Operatör', () => {
               await expect.poll(() => kayanlar(page), 'bitince').toEqual([]);
             });
             await expect(grup).toBeInViewport({ ratio: 1 });
-            await expect(page.locator('.tc-ay1-resim .tc-ay5-araclar')).toBeInViewport({ ratio: 1 });
-            // Resim kutusu taşanı keser (kaydırma görünmez): her araç kutunun içinde tam görünür.
-            const kesik = await page.evaluate(() => {
-              const k = document.querySelector('.tc-ay1-resim .tc-ay5-resim')!.getBoundingClientRect();
-              return [...document.querySelectorAll('.tc-ay1-resim .tc-ay5-arac')].map((e) => e.getBoundingClientRect())
-                .filter((r) => r.height > 0 && (r.top < k.top || r.bottom > k.bottom + 0.5)).length;
-            });
-            expect(kesik).toBe(0);
             // Basılı tutulmayan ana düğmede yazı simgeyle dikeyde ortalıdır, simge düğmeden taşmaz.
             const orb = await grup.getByRole('button', { name: /Sıradaki İş/ }).evaluate((d) => {
               const r = d.getBoundingClientRect();
@@ -462,6 +455,15 @@ test.describe('A1 Operatör', () => {
             expect(orb.tasan, JSON.stringify(orb)).toBeLessThanOrEqual(0);
             expect(orb.kayma, JSON.stringify(orb)).toBeLessThanOrEqual(2);
             expect(await tasma(page)).toBeLessThanOrEqual(0);
+            // 4637: teknik resim açılır sekmeden pencerede açılır; araç çubuğu ekranda, resim kutusu taşanı keser.
+            await page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: /^Teknik resim/ }).click();
+            await expect(page.locator('.tc-ay1-resim .tc-ay5-araclar')).toBeInViewport({ ratio: 1 });
+            const kesik = await page.evaluate(() => {
+              const k = document.querySelector('.tc-ay1-resim .tc-ay5-resim')!.getBoundingClientRect();
+              return [...document.querySelectorAll('.tc-ay1-resim .tc-ay5-arac')].map((e) => e.getBoundingClientRect())
+                .filter((r) => r.height > 0 && (r.top < k.top || r.bottom > k.bottom + 0.5)).length;
+            });
+            expect(kesik).toBe(0);
           });
         }
       });
