@@ -21,11 +21,11 @@ function goster(cevap: UretimLotlariCevabi, kim = DEPOCU, ek: Parameters<typeof 
 }
 
 describe('Üretim lotları (4620 D1)', () => {
-  it('4620 D5c: -K lotu kalite kararı bekliyor yazar, Böl göstermez', async () => {
+  it('4620 D5c: -K lotu Kalitede yazar (kalite kararı bekler), Böl göstermez', async () => {
     goster({ akisAcik: true, lotlar: [LOT, { ...LOT, id: 9, lotNo: 'UL-2600123-K1', kokLotNo: 'UL-2600123', adet: 3, kaliteKarariBekliyor: true }], sinirda: false });
     const tablo = within(await screen.findByRole('table', { name: 'Üretim lotları' }));
     const k = (await tablo.findByText('UL-2600123-K1')).closest('tr')!;
-    expect(within(k).getByText('Kalite kararı bekliyor')).toBeTruthy();
+    expect(within(k).getByText('Kalitede')).toBeTruthy();
     expect(within(k).queryByRole('button', { name: /lotunu böl/ })).toBeNull();
     const ana = tablo.getByText('UL-2600123').closest('tr')!;
     expect(within(ana).getByRole('button', { name: 'UL-2600123 lotunu böl' })).toBeTruthy();

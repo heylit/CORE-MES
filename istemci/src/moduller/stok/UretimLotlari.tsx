@@ -20,7 +20,7 @@ const SUTUNLAR: readonly Sutun<UretimLotuSatiri>[] = [
   { anahtar: 'kaynak', baslik: 'Malzeme lotu', mono: true, hucre: (l) => l.kaynakLotNo ?? YOK },
   { anahtar: 'adet', baslik: 'Adet', hizala: 'sag', mono: true, kartta: true, hucre: (l) => (l.adet === null ? YOK : l.adet) },
   { anahtar: 'durum', baslik: 'Durum', kartta: true, kartRozet: true, hucre: (l) => (l.durum === 'iptal' ? <Rozet ton="pasif">İptal</Rozet>
-    : l.kaliteKarariBekliyor ? <Rozet ton="uyari">Kalite kararı bekliyor</Rozet> : <Rozet ton="tamam">Açık</Rozet>) },
+    : l.kaliteKarariBekliyor ? <Rozet ton="uyari">Kalitede</Rozet> : <Rozet ton="tamam">Açık</Rozet>) },
 ];
 
 export function UretimLotlari() {
