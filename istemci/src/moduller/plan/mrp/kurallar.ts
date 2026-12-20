@@ -34,6 +34,16 @@ export function revizyonNotlari(s: Pick<MrpSatiri, 'revizyon'>): string[] {
   return l;
 }
 
+// 4620 D7d2a (9 a): emre atanan sahipsiz üretim lotu. Düşülen lot "OP20'de 40 adet hazır (E-1)"; şartlı ve belirsiz lot görünür, düşülmez.
+export function lotNotlari(s: Pick<MrpSatiri, 'hazirLotlar'>): string[] {
+  return s.hazirLotlar.map((h) => {
+    if (h.neden === 'belirsiz') return `${h.lotNo} ${sayiMetni(h.adet)} adet, son adımı belirsiz (${h.emirNo}); düşülmedi`;
+    const op = h.opNo === null ? '' : `OP${String(h.opNo)}'de `;
+    if (h.neden === 'sartli') return `${h.lotNo} ${op}${sayiMetni(h.adet)} adet şartlı (${h.emirNo}); düşülmedi`;
+    return `${h.lotNo} ${op}${sayiMetni(h.dusulen)} adet hazır (${h.emirNo})`;
+  });
+}
+
 // Satın alınacak eksik: ağaçla açılan yarı mamulün kalanı üretilir, eksik sayılmaz.
 const eksikMi = (s: MrpSatiri) => s.net !== null && s.net > 0 && !s.acildi;
 

@@ -8,7 +8,7 @@ import { SayiKarti } from '../../../ortak/arayuz/SayiKarti.tsx';
 import { Simge } from '../../../ortak/arayuz/Simge.tsx';
 import { Tablo, type Sutun, type TabloSuzgeci } from '../../../ortak/arayuz/Tablo.tsx';
 import { api } from '../../../ortak/veri/api.ts';
-import { gunMetni, mrpOzeti, netGorunur, revizyonNotlari, sayiMetni, suz, turAdi, yetkiNotu, zamanMetni, type MrpSatiri, type MrpSuzgeci } from './kurallar.ts';
+import { gunMetni, lotNotlari, mrpOzeti, netGorunur, revizyonNotlari, sayiMetni, suz, turAdi, yetkiNotu, zamanMetni, type MrpSatiri, type MrpSuzgeci } from './kurallar.ts';
 import './mrp.css';
 
 // Malzeme ihtiyacı (1472 M1, ekran 1560, 1564 a): açık emirlerin brüt ve net malzeme ihtiyacı. Ayrı sayfa değil, Malzeme ihtiyacı ve satın alma
@@ -86,7 +86,16 @@ function sutunlar(c: MrpIhtiyaciCevabi): Sutun<MrpSatiri>[] {
         )}
       </span>
     ) },
-    { anahtar: 'brut', baslik: 'Brüt', hizala: 'sag', csv: (s) => s.brut, hucre: (s) => miktar(s.brut, s) },
+    { anahtar: 'brut', baslik: 'Brüt', hizala: 'sag', csv: (s) => s.brut, hucre: (s) => {
+      const notlar = lotNotlari(s);
+      if (notlar.length === 0) return miktar(s.brut, s);
+      return (
+        <span className="tc-mrp-serbest">
+          {miktar(s.brut, s)}
+          {notlar.map((n) => <small key={n} className="tc-mrp-lot"><Simge ad="box" boyut="k" />{n}</small>)}
+        </span>
+      );
+    } },
     c.stokGorunur && { anahtar: 'serbest', baslik: 'Serbest stok', hizala: 'sag', csv: (s) => s.serbest, hucre: (s) => {
       const notlar = revizyonNotlari(s);
       if (notlar.length === 0) return miktar(s.serbest, s);

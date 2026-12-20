@@ -7,9 +7,9 @@ import type { MrpIhtiyaciCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { esdegerGruplari, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { urunAgaci } from '../rota/disari.ts';
 import { malzemeGelisTarihleri } from '../satin-alma/disari.ts';
-import { emirlerinNetSarfi, emirlerinZincirdekiMiktari, malzemeStokDurumlari, serbestRevizyonlari } from '../stok/disari.ts';
+import { emirlerinNetSarfi, emirlerinZincirdekiMiktari, malzemeStokDurumlari, sahipsizUretimLotlari, serbestRevizyonlari } from '../stok/disari.ts';
 import { acikEmirCiktilari, acikEmirler, emirlerinMalzemeIhtiyaci, isEmriPlanBilgileri, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
-import { acilacakUrunler, arzliAgacYapraklari, mrpSatirlari, revizyonluSerbest, revizyonluTurMu, sonBitisler, uretimArzlari, type AgacDugumuOzeti, type MrpGirdisi, type SerbestRevizyonOzeti } from './mrp-kurallar.ts';
+import { acilacakUrunler, arzliAgacYapraklari, lotAtamalari, lotMrpEngeli, mrpSatirlari, revizyonluSerbest, revizyonluTurMu, sonBitisler, uretimArzlari, type AgacDugumuOzeti, type HazirLot, type LotAdayEmri, type MrpGirdisi, type SerbestRevizyonOzeti } from './mrp-kurallar.ts';
 import { yerlesimler } from './sorgular.ts';
 
 // Stok ve satın almanın kendi okuma uçlarındaki işlemler (stok/uclar.ts OKUMA, satin-alma/uclar.ts).
@@ -45,6 +45,30 @@ export async function arzliAgaclar(
   return new Map([...agaclar].map(([urun, x]) => [urun, new Map([...arzliAgacYapraklari(x.dugumler, arzKalan)].map(([no, m]) => [no, m / x.miktar]))]));
 }
 
+// 4620 D7d2a (9 a): sahipsiz üretim lotu (kapalı emirden kalan ara lot) aynı ürün, rota revizyonu ve mamul revizyonundaki açık emre
+// atanır; lotun geçtiği adımların hammaddesi o emrin brütünden düşer. Liste stok okumasıdır: stok görmeyene düşüm yok (brüt bugünkü gibi).
+// Risk 3: tek kaynak sahipsizUretimLotlari; bağlı (rezerveli) lot listede yoktur, emrin zincirinde sayılır.
+export async function hazirLotlariOku(db: Db, emirIdler: readonly number[], stokGorunur: boolean): Promise<HazirLot[]> {
+  if (!stokGorunur) return [];
+  const { lotlar } = await sahipsizUretimLotlari(db);
+  if (lotlar.length === 0) return [];
+  const urunler = new Set(lotlar.map((l) => l.urunMalzemeNo));
+  const adaylar: LotAdayEmri[] = [];
+  for (const id of emirIdler) {
+    const e = await uretimEmriOzeti(db, id);
+    if (e === null || e.malzemeNo === null || !urunler.has(e.malzemeNo)) continue;
+    adaylar.push({
+      id: e.id, no: e.emirNo, malzemeNo: e.malzemeNo, adet: e.adet, teslim: e.teslim,
+      rotaRevizyonuId: e.kaynakRotaRevizyonId, parcaRevizyonu: e.parcaRevizyonKodu, ustKayit: e.ustKayit,
+    });
+  }
+  return lotAtamalari(lotlar.map((l) => ({
+    id: l.id, lotNo: l.lotNo, urunMalzemeNo: l.urunMalzemeNo, rotaRevizyonuId: l.rotaRevizyonuId, mamulRevizyonu: l.mamulRevizyonu,
+    sonOpNo: l.sonOpNo, belirsiz: l.belirsiz, adet: l.adet, kalite: l.kalite,
+    engel: lotMrpEngeli(l.engel, l.statulu),
+  })), adaylar);
+}
+
 // 1472 M1 (1522 a): açık emirlerin malzeme ihtiyacı, brüt ve net; yalnız okur, patlatma kaydı yazmaz (ürün ağacı bellekte açılır).
 // 1545 a: stok (serbest, kritik seviye) ve açık satın alma okuyanın kendi yetkisiyle okunur; göremeyene o alanlar ve net boş gelir.
 // Görünmeyen stok açılımda yok sayılır (yarı mamul tamamı üretilecek gibi açılır), görünmeyen sipariş düşülmez.
@@ -68,6 +92,7 @@ export async function mrpIhtiyaci(db: Db, kullanici: Kullanici, simdi = Date.now
     emirler: emirler.map((e) => ({ id: e.id, no: e.emirNo, baslama: e.baslama === null ? null : Date.parse(e.baslama) })),
     ihtiyaclar, sarflar: await emreVerilenler(db, emirler.map((e) => e.id)), baslangiclar, kartlar,
     uretimArzlari: await uretimArzlariOku(db, dogrudan, yerler),
+    hazirLotlar: await hazirLotlariOku(db, emirler.map((e) => e.id), stokGorunur),
   };
   // 4620 D7d1 (8 a, Risk 3): mamul ve yarı mamulün sayılan serbesti burada, tek yerde ayarlanır; açılım, netleme ve emniyet payı aynı sayıyı görür.
   const revizyonlar = new Map<number, SerbestRevizyonOzeti>();
