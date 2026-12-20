@@ -270,8 +270,12 @@ export async function bekleyenIsEmriniGuncelle(db: Db, id: number, y: IsEmriYazi
 }
 
 // Bekleyen iş emrinin işaretlenmemiş listesi onunla birlikte silinir; tetikleyici işaretliyi ve başlamışınkini reddeder.
-export async function bekleyenIsEmriniSil(db: Db, id: number): Promise<void> {
+// Adım satırı ayrı silinir: iş emri silinemezse ret yalnız gerçekten engelleyen kayıtları sayar (4632 a).
+export async function bekleyenIsEmrininAdiminiSil(db: Db, id: number): Promise<void> {
   await db.sorgu('DELETE FROM emir_adimi WHERE is_emri_id = $1', [id]);
+}
+
+export async function bekleyenIsEmriniSil(db: Db, id: number): Promise<void> {
   await db.sorgu(`DELETE FROM uretim_emirleri_is_emri WHERE id = $1 AND durum = 'bekliyor'`, [id]);
 }
 

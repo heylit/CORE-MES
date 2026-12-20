@@ -192,6 +192,12 @@ describe('siparisler satış RFQ GO\'dan teklif hazırlama (3829 dilim 4a; gerç
       firmaId: musteriId, baslik: 'Deneme RFQ\'suz', satirlar: [{ tanim: 'Deneme', miktar: '1' }],
     }));
     assert.equal(rfqsuz.rfqId, null);
+    // 4632 a: başka kayda bağlı teklif silinmez; ret bağlı yeri ve sayısını söyler, teklif ve satırları yerinde kalır.
+    await o().sahip.sorgu("INSERT INTO portal_siparis_bagi (belge_yol, teklif_id) VALUES ('requests/deneme-4632', $1)", [rfqsuz.id]);
+    const bagli = await gonder(yonetici, `/siparisler/teklifler/${rfqsuz.id}/sil`, { surum: rfqsuz.surum });
+    assert.deepEqual([bagli.statusCode, bagli.json().mesaj], [409, 'Teklif başka kayıtlarda kullanıldığı için silinemez. Kullanıldığı yerler: Portal sipariş bağları 1.']);
+    assert.equal((await tamam<TeklifAyrintisi>(oku(yonetici, `/siparisler/teklifler/${rfqsuz.id}`))).satirlar.length, 1);
+    await o().sahip.sorgu('DELETE FROM portal_siparis_bagi WHERE teklif_id = $1', [rfqsuz.id]);
     assert.equal((await gonder(yonetici, `/siparisler/teklifler/${rfqsuz.id}/sil`, { surum: rfqsuz.surum })).statusCode, 200);
     assert.equal((await tamam(oku(yonetici, `/siparisler/rfq/${r.id}`))).durum, 'teklife-dondu');
   });

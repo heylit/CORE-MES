@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, dogrulama, eskiSurum, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
+import { korumaliSil } from '#cekirdek/kullanim-yerleri.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { DenetimSecimi } from '#cekirdek/uc.ts';
@@ -456,6 +457,8 @@ export async function siparisUygula(
   return { teklif: await teklifAyrintisi(db, id), siparisId };
 }
 
+const TEKLIF_KULLANIMDA = 'Teklif başka kayıtlarda kullanıldığı için silinemez.';
+
 // 3419 a: yalnız sürümü olmayan teklif kalıcı silinir; açan ya da sipariş onay yetkilisi siler. Numara geri verilmez.
 // Denetim kaydı aynı transaction'da, uç kaydının ekinde: no, firma, başlık, kalem ve taslak sayısı (Risk K4).
 export async function teklifSil(
@@ -472,7 +475,10 @@ export async function teklifSil(
   // 3829 dilim 4a: RFQ'dan hazırlanmış teklif silinirse RFQ GO'ya döner; teklif yeniden hazırlanabilir.
   const rfq = await sorgular.rfqTeklifSilinince(db, id, kullanici.id);
   const projeler = await sorgular.teklifProjeleri(db, id);
-  if (!(await sorgular.teklifSil(db, id))) throw bulunamadi(TEKLIF_YOK);
+  // Silmeyi engelleyen kayıtlar yerleriyle ve sayılarıyla iletiye eklenir (4632 a); ret bütün transaction'ı geri alır.
+  // Ret yakalanıp aynı transaction'da sürdürülmez: satırlar önceden silindiği için kaybolurdu.
+  await sorgular.teklifBagliSatirlariniSil(db, id);
+  if (!(await korumaliSil(db, { tablo: 'siparisler_teklif', id, ileti: TEKLIF_KULLANIMDA, sil: () => sorgular.teklifSil(db, id) }))) throw bulunamadi(TEKLIF_YOK);
   // 4612 a (tur 2): silinen teklifin başka kayda bağlı olmayan projesi arşive gider; proje silinmez.
   await silinenTeklifProjeleri(db, projeler, kullanici.id);
   denetimEki([{
