@@ -28,6 +28,7 @@ test.describe('3606-2 Hazırlık tek liste', () => {
   test.use({ hesap: 'ornek.yonetici' });
   test('tek liste açılır; görünüm düğmesi yok; emir tek satır, eksik madde sütununda; operasyonlar açılır; hücre paketi açar; süzgeçler sayılı; sayfa yatay taşmaz; yazma gitmez', async ({ page, ag, ac }, bilgi) => {
     await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: ISLER.map((_, i) => ({ kimlik: paket(i).id, surum: 1, govde: paket(i) })) } }));
+    await page.route('**/api/uretim-emirleri/*/hatali-kayitlari/iptal-adayi*', (r) => r.fulfill({ json: { kayit: null, engel: null, bitis: null } }));
     await page.route('**/api/adimli-emirler/hazirlik-ozeti*', (r) => r.fulfill({ json: { emirler: ISLER.map((_, i) => ({ emirId: 9800 + i, hazirlik: hazirlik(i) })) } }));
     await page.route('**/api/adimli-emirler/98*/hazirlik', (r) => { const i = Number(/adimli-emirler\/(\d+)\//.exec(r.request().url())?.[1]) - 9800; return r.fulfill({ json: hazirlik(i) }); });
     // 4487: tablo sade sütunlarla açılır; bu ölçü madde sütunlarını kullanıcının açtığı (4487 öncesi varsayılan) seçimle yapar.
@@ -146,6 +147,7 @@ test.describe('4487 Hazırlık satır düğmesi yetkisiz', () => {
   test('kalite onayı bekleyen işte planlamacı Onayla görmez, Aç görür; Kalite onayı çipi sayılıdır', async ({ page, ag, ac }) => {
     const onayli = (i: number) => (i === 1 ? { ...paket(i), apReq: { at: 3, by: 'ORN-Hazırlık', version: 1 } } : paket(i));
     await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: ISLER.map((_, i) => ({ kimlik: paket(i).id, surum: 1, govde: onayli(i) })) } }));
+    await page.route('**/api/uretim-emirleri/*/hatali-kayitlari/iptal-adayi*', (r) => r.fulfill({ json: { kayit: null, engel: null, bitis: null } }));
     await page.route('**/api/adimli-emirler/hazirlik-ozeti*', (r) => r.fulfill({ json: { emirler: ISLER.map((_, i) => ({ emirId: 9800 + i, hazirlik: hazirlik(i) })) } }));
     await page.route('**/api/adimli-emirler/98*/hazirlik', (r) => { const i = Number(/adimli-emirler\/(\d+)\//.exec(r.request().url())?.[1]) - 9800; return r.fulfill({ json: hazirlik(i) }); });
     await ac('/arkon/hazirlik');

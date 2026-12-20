@@ -24,6 +24,7 @@ async function kur(page: Page, veri: Veri): Promise<void> {
   await page.route('**/api/uretim-emirleri/9904', (r) => r.fulfill({ json: { adimlar: [] } }));
   await page.route('**/api/arkon/is-emirleri/*/sahne', (r) => r.fulfill({ json: { sahne: null } }));
   await page.route('**/api/arkon/is-emirleri/*/talimat-medyasi', (r) => r.fulfill({ json: { adimlar: [] } }));
+  await page.route('**/api/uretim-emirleri/*/hatali-kayitlari/iptal-adayi*', (r) => r.fulfill({ json: { kayit: null, engel: null, bitis: null } }));
 }
 
 async function seritAc(page: Page, genislik: number, veri: Veri, buyuk: boolean, ac: (yol: string) => Promise<void>): Promise<Locator> {

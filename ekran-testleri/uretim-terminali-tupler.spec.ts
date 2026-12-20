@@ -29,6 +29,7 @@ async function kur(page: Page, malzemeli: boolean): Promise<void> {
   await page.route('**/api/uretim-emirleri/9903', (r) => r.fulfill({ json: { adimlar: [] } }));
   await page.route('**/api/arkon/is-emirleri/*/sahne', (r) => r.fulfill({ json: { sahne: null } }));
   await page.route('**/api/arkon/is-emirleri/*/talimat-medyasi', (r) => r.fulfill({ json: { adimlar: [] } }));
+  await page.route('**/api/uretim-emirleri/*/hatali-kayitlari/iptal-adayi*', (r) => r.fulfill({ json: { kayit: null, engel: null, bitis: null } }));
   await page.route('**/api/uretim-emirleri/9903/is-emirleri/*/sartnameler', (r) => r.fulfill({ json: { isEmriId: 0, sartnameler: [] } }));
   await page.route('**/api/stok/teslim-kutusu/is-malzemeleri*', (r) => r.fulfill({ json: { isler: malzemeli ? [{
     uretimEmriId: 9903, emirNo: 'UE-ORN-TUP', opNo: 10, adimAd: 'Tornalama', calisiyor: true, kalanAdet: 15,

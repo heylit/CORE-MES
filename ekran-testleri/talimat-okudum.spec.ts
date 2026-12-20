@@ -32,6 +32,7 @@ test.describe('3968 talimat okudum onayı', () => {
     let durum = 'eksik';
     const onaylar: unknown[] = [];
     await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: paket.id, surum: 1, govde: paket }] } }));
+    await page.route('**/api/uretim-emirleri/*/hatali-kayitlari/iptal-adayi*', (r) => r.fulfill({ json: { kayit: null, engel: null, bitis: null } }));
     await page.route('**/api/adimli-emirler/9902/hazirlik', (r) => r.fulfill({ json: hazirlik(durum) }));
     await page.route('**/api/uretim-emirleri/9902', (r) => r.fulfill({ json: { adimlar } }));
     await page.route('**/api/uretim-emirleri/9902/talimat-okundu', (r) => { onaylar.push(r.request().postDataJSON()); durum = 'tamam'; return r.fulfill({ json: { isEmriId: 99020, surum: 3 } }); });

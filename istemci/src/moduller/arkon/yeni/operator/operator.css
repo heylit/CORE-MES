@@ -2256,3 +2256,15 @@ button.tc-ay1-makine-serit { cursor: pointer; }
 }
 .tc-ay1-vardiya-hedefi > span { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tc-ay1-vardiya-hedefi[data-geride] { color: var(--hazard); }
+
+/* 4637 D6b: Hatalı −1 tuşunun altındaki kısa satır (geri alınacak kaydın nedeni ya da "Kaliteden düzeltilir"); tuş tek satırlıksa yanda. */
+.tc-ay1-tus-alt { overflow: hidden; max-inline-size: 100%; color: var(--muted); font-size: var(--yazi-xs); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.tc-ay1-tus:has(.tc-ay1-tus-alt) { flex-wrap: wrap; row-gap: 0; }
+.tc-ay1-tus:has(.tc-ay1-tus-alt) .tc-ay1-tus-alt { flex-basis: 100%; text-align: center; }
+/* 4637 D6b Arayüz: Düzelt tuşları eşit sütun; yazı tek satır, kısa alt satır ortak hizada (alt satırsız tuş da ortalanır). */
+.tc-ay1-genis .tc-ay1-f-sag > .tc-ay1-tuslar[data-grup] > .tc-ay1-tus { flex-direction: column; justify-content: center; white-space: nowrap; }
+.tc-ay1-tuslar[data-grup] > .tc-ay1-tus .tc-ay1-tus-alt { flex-basis: auto; inline-size: 100%; min-inline-size: 0; }
+.tc-ay1-tuslar[data-grup] > .tc-ay1-tus:has(.tc-ay1-tus-alt) { overflow: hidden; }
+.tc-ay1-dar[data-uygulama] .tc-ay1-uretim .tc-ay1-tuslar[data-grup] { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
+.tc-ay1-dar[data-uygulama] .tc-ay1-uretim .tc-ay1-tuslar[data-grup] > .tc-ay1-tus { min-inline-size: 0; padding-inline: var(--b-1); white-space: nowrap; font-size: var(--yazi-s); }
+.tc-ay1-dar[data-uygulama] .tc-ay1-uretim .tc-ay1-tuslar[data-grup] > .tc-ay1-tus > .tc-simge { display: none; }

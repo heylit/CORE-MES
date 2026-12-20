@@ -4,7 +4,7 @@ import { NumunePenceresi } from './Pencereler.tsx';
 import { vardiyaOzetiAcilabilirMi, vardiyaOzetiniAc } from './vardiya-ozeti-istegi.ts';
 import type * as KartDegistir from '../../../../ortak/veri/kart-degistir.ts';
 import { arkonAc, OPERATOR, sunucuKur, YONETICI, type Deneme, type Istek } from '../test-ortak.tsx';
-import type { HataliCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { HataliCevabi, HataliIptalAdayiCevabi, HataliIptalCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 
 // Üretim Terminali: açılışta yazma yok; üretim yetkisi olan başlatır; yetkisi olmayan yalnız görür; önizleme hiç yazmaz.
 // Paket ve kişi adları uydurmadır.
@@ -691,6 +691,78 @@ describe('A1 Üretim Terminali hatalı parça (1034)', () => {
     await new Promise((r) => setTimeout(r, 700));
     const sayimlar = istekler.filter((i) => i.yol === '/arkon/kayitlar/counts/ekle').flatMap((i) => (i.govde as { satirlar?: { kind?: string }[] }).satirlar ?? []);
     expect(sayimlar.some((c) => c.kind === 'scrap')).toBe(false);
+  }, 40000);
+});
+
+describe('A1 Üretim Terminali Hatalı −1 (4637 D6b)', () => {
+  const aday = (engel: string | null) => ({
+    kayit: { id: 31, adet: 2, hurdaNedeni: { kod: 'TK', ad: 'Takım kırılması' }, zaman: new Date().toISOString() }, engel,
+    bitis: engel === null ? new Date(Date.now() + 10 * 60_000).toISOString() : null,
+  } satisfies HataliIptalAdayiCevabi);
+  async function kur(cevap: HataliIptalAdayiCevabi, ret: string | null = null) {
+    const tmi = { ...PAKET, id: 'tmi-ie-90', no: 'UE-DENEME-9', state: 'running', tmi: { emirId: 9, isEmriId: 90, hatali: 3 } };
+    sunucuKur(ISTASYONLU, { belgeler: {
+      pkgs: [{ kimlik: tmi.id, surum: 1, govde: tmi }],
+      kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }],
+      results: [{ kimlik: tmi.id, surum: 1, govde: { id: tmi.id, no: tmi.no, state: 'running', good: 3, scrap: 0, meas: {}, pins: [], at: Date.now() } }],
+    } });
+    const asil = globalThis.fetch;
+    const iptaller: string[] = [];
+    let adayCevabi: HataliIptalAdayiCevabi = cevap;
+    vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
+      const yol = String(adres);
+      if (yol.includes('/uretim-emirleri/9/hatali-kayitlari/iptal-adayi?isEmriId=90')) return new Response(JSON.stringify(adayCevabi), { status: 200 });
+      if (yol.includes('/uretim-emirleri/9/hatali-kayitlari/31/iptal')) {
+        iptaller.push(new Headers(istek?.headers).get('istek-kimligi') ?? '');
+        if (ret !== null) return new Response(JSON.stringify({ kod: 'cakisma', mesaj: ret }), { status: 409 });
+        adayCevabi = { kayit: null, engel: null, bitis: null };
+        return new Response(JSON.stringify({ kayitId: 31, karantinaLotu: { id: 41, lotNo: 'UL-2600009-K1' } } satisfies HataliIptalCevabi), { status: 200 });
+      }
+      return asil(adres, istek);
+    });
+    arkonAc('/uretim-terminali');
+    expect(await within(await ekran()).findByRole('heading', { name: /UE-DENEME-9/ })).toBeTruthy();
+    return iptaller;
+  }
+  it('son kayıt geri alınabilirse tuş açık ve nedenini yazar; dokununca iptal gider, hatalı sayısı düşer, tuş kapanır', async () => {
+    const iptaller = await kur(aday(null));
+    const tus = await waitFor(() => { const b = screen.getByRole('button', { name: 'Hatalı eksi bir, Takım kırılması' }) as HTMLButtonElement; expect(b.disabled).toBe(false); return b; }, { timeout: 10000 });
+    expect(tus.textContent).toBe('Hatalı −1Takım kırılması');
+    expect(screen.queryByRole('button', { name: /Hurda eksi bir/ })).toBeNull();
+    expect(document.querySelector('.tc-sp-yan')?.textContent).toBe('Hatalı3');
+    fireEvent.click(tus);
+    await waitFor(() => { expect(iptaller).toHaveLength(1); });
+    expect(iptaller[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(await screen.findByText(/Hatalı −1 · 2 adet geri alındı \(Takım kırılması\) · lot UL-2600009-K1 iptal/)).toBeTruthy();
+    expect(document.querySelector('.tc-sp-yan')?.textContent).toBe('Hatalı1');
+    await waitFor(() => { expect((screen.getByRole('button', { name: 'Hatalı eksi bir, geri alınacak hatalı kaydı yok' }) as HTMLButtonElement).disabled).toBe(true); }, { timeout: 10000 });
+  }, 40000);
+  it('kalite karar verdiyse ya da kolda iş başladıysa tuş kapalı: "Kaliteden düzeltilir"', async () => {
+    const iptaller = await kur(aday('Bu hatalı kaydı kaliteden düzeltilir.'));
+    const tus = await waitFor(() => screen.getByRole('button', { name: 'Hatalı eksi bir, kaliteden düzeltilir' }) as HTMLButtonElement, { timeout: 10000 });
+    expect(tus.disabled).toBe(true);
+    expect(tus.textContent).toBe('Hatalı −1Kaliteden düzeltilir');
+    fireEvent.click(tus);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(iptaller).toEqual([]);
+  }, 40000);
+  // Test D6b: süresi geçmiş aday (bitiş geride) geri alınamaz; sunucu engel yazmasa da tuş kapalıdır.
+  it('adayın bitişi geçmişse tuş kapalı ve kaliteden düzeltilir der', async () => {
+    const iptaller = await kur({ ...aday(null), bitis: new Date(Date.now() - 60_000).toISOString() });
+    const tus = await waitFor(() => screen.getByRole('button', { name: 'Hatalı eksi bir, kaliteden düzeltilir' }) as HTMLButtonElement, { timeout: 10000 });
+    expect(tus.disabled).toBe(true);
+    fireEvent.click(tus);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(iptaller).toEqual([]);
+  }, 40000);
+  // Test D6b: uç reddederse (409) terminal nedeni söyler, hatalı sayısı değişmez.
+  it('iptal ucu reddederse "CORE kabul etmedi" iletisi çıkar, hatalı sayısı değişmez', async () => {
+    const iptaller = await kur(aday(null), 'Bu hatalı kaydı kaliteden düzeltilir.');
+    const tus = await waitFor(() => { const b = screen.getByRole('button', { name: 'Hatalı eksi bir, Takım kırılması' }) as HTMLButtonElement; expect(b.disabled).toBe(false); return b; }, { timeout: 10000 });
+    fireEvent.click(tus);
+    await waitFor(() => { expect(iptaller).toHaveLength(1); });
+    expect(await screen.findByText(/CORE kabul etmedi · Bu hatalı kaydı kaliteden düzeltilir\./)).toBeTruthy();
+    expect(document.querySelector('.tc-sp-yan')?.textContent).toBe('Hatalı3');
   }, 40000);
 });
 

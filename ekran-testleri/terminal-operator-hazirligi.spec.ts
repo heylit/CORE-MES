@@ -20,6 +20,7 @@ async function kur(page: Page, kimlik: string): Promise<Array<Record<string, unk
   const p = { ...paket, id: kimlik };
   await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
   await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [p, { ...sonraki, id: `${kimlik}-40` }].map((x) => ({ kimlik: x.id, surum: 1, govde: x })) } }));
+  await page.route('**/api/uretim-emirleri/*/hatali-kayitlari/iptal-adayi*', (r) => r.fulfill({ json: { kayit: null, engel: null, bitis: null } }));
   await page.route('**/api/arkon/operator-hazirligi/99400/isaretle', (r) => {
     const g = r.request().postDataJSON() as Record<string, unknown>;
     govdeler.push(g);

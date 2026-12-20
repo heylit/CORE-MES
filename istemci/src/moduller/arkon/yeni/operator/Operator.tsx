@@ -33,7 +33,7 @@ import { useNumuneYolu } from './numune-yolu.ts';
 import {
   KART_YENILEME_MS, girdiAdaylari, kartDoldu, kartEmirleri, kartOkutmaKarari, refakatIsi, sayimKartAlani, baslatmaKartAlani, type KartSecimNedeni, type RefakatKarti,
 } from '../../../../../../arkon/web/src/data/refakat-karti.ts';
-import type { AdimPaylariCevabi, HataliCevabi, TerminalKuraliAyari } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { AdimPaylariCevabi, HataliCevabi, HataliIptalAdayiCevabi, HataliIptalCevabi, TerminalKuraliAyari } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { tmiEmirId } from '../../../../../../arkon/web/src/data/tmi-adim.ts';
 import { hataliAdet } from '../../../../../../arkon/web/src/data/hatali-adet.ts';
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
@@ -94,7 +94,7 @@ import { SiraOnizleme } from './SiraOnizleme.tsx';
 import { durusOnerisi, durusSorulur, tezgahCagrisiAcilir, eylemGorunur, iyiDusReddi, sayimAdi, sayimArtiEtiketi, sayimArtiIletisi, sayimEksiAria, sayimEksiEtiketi, sayimEksiIletisi, type EylemKimligi } from './eylemler.ts';
 import { DurumSuresi } from './DurumSuresi.tsx';
 import {
-  CagriPenceresi, CagriTakibi, DurusPenceresi, GecisPenceresi, HataliPenceresi, HurdaPenceresi, NumunePenceresi, SonrakiHazirlik, VardiyaPenceresi, hataliIstegi,
+  CagriPenceresi, CagriTakibi, DurusPenceresi, GecisPenceresi, HataliPenceresi, HurdaPenceresi, NumunePenceresi, SonrakiHazirlik, VardiyaPenceresi, hataliIptalYeri, hataliIstegi,
   type HataliGirdisi,
 } from './Pencereler.tsx';
 import { KaliteGorunumu } from './KaliteGorunumu.tsx';
@@ -1068,6 +1068,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const scrapWhy = useRef<string | null>(null);
   const [hataliGidiyor, hataliGidiyorYaz] = useState(false);
   const [hataliEk, hataliEkYaz] = useState({ anahtar: '', adet: 0 });
+  const [hataliAday, hataliAdayYaz] = useState<{ anahtar: string; c: HataliIptalAdayiCevabi | null }>({ anahtar: '', c: null });
   const topluRef = useRef(false);
   const lastNoteRef = useRef<string | null>(null);
   const prevCnt = useRef<{ no: string; good: number; scrap: number } | null>(null);
@@ -1291,6 +1292,18 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const sunucuHatali = hataliAdet(o.pkg);
   const hataliAnahtari = `${siraAnahtari(o)}|${String(sunucuHatali)}`;
   const hataliSayisi = !hataliTmi ? undefined : sunucuHatali === null ? null : sunucuHatali + (hataliEk.anahtar === hataliAnahtari ? hataliEk.adet : 0);
+  // 4637 D6b (Hatalı −1, 20.12 a): operatörün son hatalı kaydı kalite karar vermeden geri alınır. Aday sunucudan okunur (sayfa yenilense de
+  // doğru); hatalı gönderilince ya da geri alınınca yeniden okunur. Koşul sunucunundur, tuş yalnız onu gösterir.
+  const iptalYeri = hataliTmi ? hataliIptalYeri(o.pkg) : null;
+  const adayAnahtari = iptalYeri === null ? '' : `${String(iptalYeri.emirId)}|${String(iptalYeri.isEmriId)}|${hataliAnahtari}|${String(hataliEk.adet)}`;
+  useEffect(() => {
+    if (iptalYeri === null) return undefined;
+    let bitti = false;
+    api.get<HataliIptalAdayiCevabi>(`/uretim-emirleri/${String(iptalYeri.emirId)}/hatali-kayitlari/iptal-adayi?isEmriId=${String(iptalYeri.isEmriId)}`)
+      .then((c) => { if (!bitti) hataliAdayYaz({ anahtar: adayAnahtari, c }); }, () => { if (!bitti) hataliAdayYaz({ anahtar: adayAnahtari, c: null }); });
+    return () => { bitti = true; };
+  }, [adayAnahtari]);
+  const hataliAdayi = adayAnahtari !== '' && hataliAday.anahtar === adayAnahtari ? hataliAday.c : null;
   const topluKaydet = (g: { saglam: number; hurda: number; neden: string | null }) => {
     if (!sayimOk('prod.run', g.saglam > 0 ? iyiArtiNedeni(g.saglam) ?? kapaliNedeni : kapaliNedeni)) return false;
     if (hataliTmi && g.hurda > 0 && g.neden) {
@@ -1491,6 +1504,21 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         say(`Hatalı · ${sayi(g.adet)} adet kaliteye ayrıldı${yer}${lot} · karar kalitede${c.uyari ? ` · ${c.uyari}` : ''}`, 'alert', 'hold',
           { action: { l: 'Kaliteyi çağır', fn: () => startCall(CAGRI_EKIPLERI.find((x) => x.k === 'kalite')!) } });
       }, (h: unknown) => { bip('nok'); say(`CORE kabul etmedi · ${hataIletisi(h, 'Hatalı kaydedilemedi.')}`, 'alert', 'stop'); })
+      .finally(() => { hataliGidiyorYaz(false); });
+  };
+  const hataliGeriAl = () => {
+    const k = hataliAdayi?.kayit;
+    if (iptalYeri === null || !k || hataliGidiyor || !ok('prod.fix')) return;
+    hataliGidiyorYaz(true);
+    void tekrarKorumaliGonder((d) => api.post<HataliIptalCevabi>(`/uretim-emirleri/${String(iptalYeri.emirId)}/hatali-kayitlari/${String(k.id)}/iptal`, undefined, {
+      istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}),
+    }))
+      .then((c) => {
+        hataliEkYaz((e) => ({ anahtar: hataliAnahtari, adet: (e.anahtar === hataliAnahtari ? e.adet : 0) - k.adet }));
+        shiftRef.current.hatali = Math.max(0, shiftRef.current.hatali - k.adet);
+        const lot = c.karantinaLotu ? ` · lot ${c.karantinaLotu.lotNo} iptal` : '';
+        say(`Hatalı −1 · ${sayi(k.adet)} adet geri alındı (${k.hurdaNedeni.ad})${lot}`, 'minus', 'idle');
+      }, (h: unknown) => { bip('nok'); say(`CORE kabul etmedi · ${hataIletisi(h, 'Hatalı kaydı geri alınamadı.')}`, 'alert', 'stop'); })
       .finally(() => { hataliGidiyorYaz(false); });
   };
   const doScrap = (why: string) => {
@@ -1782,7 +1810,17 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   if (eylemVar('sayim-arti')) tuslar.push({ etiket: kabulAdimi ? 'Kabul +1' : sayimArtiEtiketi(opT), simge: 'plus', ton: 'iyi', kapali: iyiArtiKapali || (hedefKipi === 'durdur' && o.good >= o.target), bas: () => { if (!sayimOk('prod.run', iyiArtiNedeni(1))) return; if (hedefAsimiSor()) return; iyiArti(); } });
   if (eylemVar('hatali')) tuslar.push(hataliTmi ? { etiket: 'Hatalı', simge: 'trash', ton: 'hurda', kapali: kapali || hataliGidiyor, bas: addScrap } : { etiket: 'Hurda +1', simge: 'trash', ton: 'hurda', kapali, bas: addScrap });
   if (eylemVar('sayim-eksi')) tuslar.push({ etiket: kabulAdimi ? 'Kabul −1' : sayimEksiEtiketi(opT), simge: 'minus', ton: 'duz', aria: sayimEksiAria(opT), kapali: iyiKapali || o.good <= 0, bas: () => { if (iyiSayimOk('prod.fix')) undoable(kabulAdimi ? `Kabul −1 · ${sayi(o.good - 1)}` : sayimEksiIletisi(opT, sayi(o.good - 1)), 'minus', 'idle', () => patch({ good: o.good - 1 })); } });
-  // 4637 D2: TMI Hatalı işte hatalı sayısı TMI'nindir; yerel "Hurda −1" onu düşürmez, aynı sayıya iki ad olmasın diye çizilmez (Hatalı −1: D6).
+  // 4637 D2: TMI Hatalı işte hatalı sayısı TMI'nindir; yerel "Hurda −1" onu düşürmez, aynı sayıya iki ad olmasın diye çizilmez.
+  // 4637 D6b: orada "Hatalı −1" son hatalı kaydını geri alır; kalite karar verdiyse, süre geçtiyse ya da kolda iş başladıysa kapalıdır.
+  if (eylemVar('sayim-eksi') && hataliTmi) {
+    const k = hataliAdayi?.kayit ?? null;
+    const acik = k !== null && hataliAdayi?.engel === null && (hataliAdayi.bitis === null || Date.parse(hataliAdayi.bitis) > simdi);
+    const neden = k === null ? 'geri alınacak hatalı kaydı yok' : acik ? k.hurdaNedeni.ad : 'kaliteden düzeltilir';
+    tuslar.push({
+      etiket: 'Hatalı −1', simge: 'minus', ton: 'hurda', aria: `Hatalı eksi bir, ${neden}`, kapali: kapali || hataliGidiyor || !acik,
+      ...(k === null ? {} : { alt: acik ? k.hurdaNedeni.ad : 'Kaliteden düzeltilir' }), bas: hataliGeriAl,
+    });
+  }
   if (eylemVar('sayim-eksi') && !hataliTmi) tuslar.push({ etiket: 'Hurda −1', simge: 'minus', ton: 'hurda', aria: 'Hurda eksi bir', kapali: kapali || o.scrap <= 0, bas: () => { if (sayimOk('prod.fix')) undoable(`Hurda −1 · toplam ${sayi(o.scrap - 1)}`, 'minus', 'idle', () => patch({ scrap: o.scrap - 1 })); } });
   // 702: toplu giriş ekranda yer kaplamasın diye tuştan açılan pencerededir.
   if (eylemVar('toplu')) tuslar.push({ etiket: 'Toplu giriş', simge: 'layers', ton: 'duz', kapali, bas: () => ovYaz('toplu') });
