@@ -38,9 +38,12 @@ export function karantinaCozucusuKaydet(c: KarantinaCozucusu | null): void { kar
 // Bağlanmamışsa ya da -K yoksa (lotsuz iş) karar bugünkü gibi yazılır.
 export interface KarantinaKarariIstegi {
   hataliKaydiId: number; uretimEmriId: number; ustEmirId: number | null; adet: number; zaman: string; karar: HataliKarari; kisiId: number;
+  // 4620 D7c: kararın yazıldığı emir (kol yolunda kol); -W orada doğar ve kolun sayımı onun kartıyla yapılır.
+  hedefEmirId: number;
 }
 type LotOzeti = { id: number; lotNo: string };
-export type KarantinaKarariCozucusu = (db: Db, g: KarantinaKarariIstegi) => Promise<{ karantina: LotOzeti | null; lot: LotOzeti | null; uyari: string | null }>;
+// kaynak: -K'nin ayrıldığı lot (hatalı parçanın lotu); hurda kararında hammadde ondan düşer.
+export type KarantinaKarariCozucusu = (db: Db, g: KarantinaKarariIstegi) => Promise<{ karantina: LotOzeti | null; lot: LotOzeti | null; kaynak: LotOzeti | null; uyari: string | null }>;
 let karantinaKarariCozucusu: KarantinaKarariCozucusu | null = null;
 export function karantinaKarariCozucusuKaydet(c: KarantinaKarariCozucusu | null): void { karantinaKarariCozucusu = c; }
 
@@ -185,7 +188,7 @@ export async function hataliKarariVer(
   const sayim = { emirId: hedef.id, kisiId, istasyonId, adet: kayit.adet, duzeltme: false, an, refakatPartisiId: null, isEmriId: kalite.id, kaynak: 'elle' as const };
   const lot = karantinaKarariCozucusu === null ? null : await karantinaKarariCozucusu(db, {
     hataliKaydiId: kayit.id, uretimEmriId: kayit.uretimEmriId, ustEmirId: (await s.ustEmirBul(db, kayit.uretimEmriId))?.ustEmirId ?? null,
-    adet: kayit.adet, zaman: kayit.zaman, karar: g.karar, kisiId,
+    adet: kayit.adet, zaman: kayit.zaman, karar: g.karar, kisiId, hedefEmirId: hedef.id,
   });
   await s.isEmriBaslat(db, kalite.id, an);
   let uyari: string | null = null;
@@ -197,8 +200,11 @@ export async function hataliKarariVer(
     });
   } else if (g.karar === 'hurda') {
     await s.sayimEkle(db, { ...sayim, tur: 'hurda', hurdaNedeniId: kayit.hurdaNedeniId });
+    // 4620 D7c (Risk D7c kod koşul 2): hurdanın hammaddesi hatalı parçanın lotundan düşer; kolda bu üst emrin lotudur ve kartı yalnız bu
+    // iç yolda geçer (terminal ve elle yolunda kolda üst kart reddedilir).
     uyari = await hurdaSayimiBildir(db, {
-      uretimEmriId: hedef.id, isEmriId: kalite.id, istasyonId, kisiId, hurdaNedeniId: kayit.hurdaNedeniId, fark: kayit.adet, refakatPartisiId: null,
+      uretimEmriId: hedef.id, isEmriId: kalite.id, istasyonId, kisiId, hurdaNedeniId: kayit.hurdaNedeniId, fark: kayit.adet, refakatPartisiId: lot?.kaynak?.id ?? null,
+      ...(lot?.kaynak == null ? {} : { kaliteKarariLotu: true as const }),
     });
   } else {
     await s.sayimEkle(db, { ...sayim, tur: 'red', hurdaNedeniId: null });

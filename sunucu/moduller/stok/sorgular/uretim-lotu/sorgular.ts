@@ -121,16 +121,17 @@ export const kokSayaclariKilitle = (db: Db, kokId: number, kilit = true): Promis
 export const kokSayaclariYaz = (db: Db, kokId: number, s: { harf: number; k: number; h: number; w: number }): Promise<unknown> =>
   db.sorgu('UPDATE stok_refakat_partisi SET son_harf_sira = $2, k_sira = $3, h_sira = $4, w_sira = $5, surum = surum + 1 WHERE id = $1',
     [kokId, s.harf, s.k, s.h, s.w]);
-// Çocuk lot üstün doğarken donan bilgisini taşır (emir, malzeme, kaynak LT, rota ve MM rev, atlanan adımlar); hazırlık adımı yalnız doğumda.
+// Çocuk lot üstün doğarken donan bilgisini taşır (malzeme, kaynak LT, rota ve MM rev, atlanan adımlar); emri verilendir (kolda -W kolun, D7c),
+// hazırlık adımı yalnız doğumda.
 export const cocukLotAc = async (db: Db, c: { ustId: number; kokId: number; ek: string; lotNo: string; kisiId: number; adet: number | null; uretimEmriId: number }): Promise<number> => {
   await islemKilidiAl(db, 'stok_refakat_partisi', c.uretimEmriId);
   return (await db.tek<{ id: number }>(
     `INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, parti_id, acan_kisi_id, adet, lot_no, kok_refakat_partisi_id, ek,
        rota_revizyonu_id, mamul_revizyonu, atlanan_adimlar)
-     SELECT u.uretim_emri_id, (SELECT COALESCE(max(sira), 0) + 1 FROM stok_refakat_partisi WHERE uretim_emri_id = u.uretim_emri_id), u.malzeme_id, u.parti_id,
+     SELECT $7::int, (SELECT COALESCE(max(sira), 0) + 1 FROM stok_refakat_partisi WHERE uretim_emri_id = $7::int), u.malzeme_id, u.parti_id,
        $2, $3, $4, $5, $6, u.rota_revizyonu_id, u.mamul_revizyonu, u.atlanan_adimlar
        FROM stok_refakat_partisi u WHERE u.id = $1 RETURNING id`,
-    [c.ustId, c.kisiId, c.adet, c.lotNo, c.kokId, c.ek]))!.id;
+    [c.ustId, c.kisiId, c.adet, c.lotNo, c.kokId, c.ek, c.uretimEmriId]))!.id;
 };
 export const soyYaz = (db: Db, s: { ustId: number; altId: number; tur: 'bolme' | 'birlesme' | 'karantina' | 'hurda' | 'rework'; miktar: string; kisiId: number }): Promise<unknown> =>
   db.sorgu('INSERT INTO stok_uretim_lotu_soyu (ust_refakat_partisi_id, alt_refakat_partisi_id, tur, miktar, kisi_id) VALUES ($1, $2, $3, $4, $5)',

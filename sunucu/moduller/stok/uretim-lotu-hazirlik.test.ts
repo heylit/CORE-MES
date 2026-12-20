@@ -939,13 +939,14 @@ describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
   const lotSatiri = (id: number) => o().vt.tek<{ karar: string | null; kayit: number | null; h: number; w: number }>(
     'SELECT r.kalite_karari AS karar, r.hatali_kaydi_id AS kayit, k.h_sira AS h, k.w_sira AS w FROM stok_refakat_partisi r JOIN stok_refakat_partisi k ON k.id = r.kok_refakat_partisi_id WHERE r.id = $1', [id]);
 
-  test('D5d: karar -K\'yi kapatır; hurda -H, rework -W (kökün ayrı sayaçları, stoksuz); ikinci karar ve adet farkı 409; kapalı -K ve -H teslim/bölme 400, -W\'de kalite engeli yok', async () => {
+  test('D5d: karar -K\'yi kapatır; hurda -H, rework -W (kökün ayrı sayaçları, stoksuz); ikinci karar 409, adet farkı uyarı; kapalı -K ve -H teslim/bölme 400, -W\'de kalite engeli yok', async () => {
     const { h, a, e, ul } = await istasyondaLot('10');
     const once = await malzemeToplami(h);
     const k1Kayit = await hataliKaydi(e, 2);
     const k1 = (await ayir({ uretimEmriId: e, istasyonId: a, refakatPartisiId: ul.id, adet: 2, hataliKaydiId: k1Kayit.id })).lot!;
     assert.equal((await lotSatiri(k1.id))?.kayit, k1Kayit.id, '-K hatalı kaydına bağlı doğar');
-    await assert.rejects(kararVer({ hataliKaydiId: k1Kayit.id, uretimEmriId: e, adet: 3, zaman: k1Kayit.zaman, karar: 'hurda' }), /adedi \(2\) hatalı kaydının adediyle \(3\)/);
+    // D7c (Risk D7c soru 3): adet farkı Uyarıyla geç; -K'ye karar yazılmaz, uyarı döner (iz uretim-lotu-kalite.test.ts'te).
+    assert.match((await kararVer({ hataliKaydiId: k1Kayit.id, uretimEmriId: e, adet: 3, zaman: k1Kayit.zaman, karar: 'hurda' })).uyari ?? '', /adedi \(2\) hatalı kaydının adediyle \(3\)/);
     assert.equal((await lotSatiri(k1.id))?.karar, null, 'adet farkında karar yazılmaz');
     const hurda = await kararVer({ hataliKaydiId: k1Kayit.id, uretimEmriId: e, adet: 2, zaman: k1Kayit.zaman, karar: 'hurda' });
     assert.deepEqual([hurda.karantina?.lotNo, hurda.lot?.lotNo, hurda.uyari], [k1.lotNo, `${ul.lotNo}-H1`, null]);
@@ -987,11 +988,11 @@ describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
     const k2 = (await ayir({ uretimEmriId: e, istasyonId: a, refakatPartisiId: ul.id, adet: 1 })).lot!;
     await o().vt.sorgu("UPDATE stok_refakat_partisi SET kayit_zamani = kayit_zamani - interval '5 minutes' WHERE id = $1", [k2.id]);
     const kayit2 = await hataliKaydi(e, 1);
-    assert.deepEqual(await kararVer({ hataliKaydiId: kayit2.id, uretimEmriId: e, adet: 1, zaman: kayit2.zaman, karar: 'hurda' }), { karantina: null, lot: null, uyari: KARANTINA_BAGSIZ });
+    assert.deepEqual(await kararVer({ hataliKaydiId: kayit2.id, uretimEmriId: e, adet: 1, zaman: kayit2.zaman, karar: 'hurda' }), { karantina: null, lot: null, kaynak: null, uyari: KARANTINA_BAGSIZ });
     assert.equal((await lotSatiri(k2.id))?.karar, null);
     const baska = await istasyondaLot('4');
     const kayit3 = await hataliKaydi(baska.e, 1);
-    assert.deepEqual(await kararVer({ hataliKaydiId: kayit3.id, uretimEmriId: baska.e, adet: 1, zaman: kayit3.zaman, karar: 'hurda' }), { karantina: null, lot: null, uyari: null });
+    assert.deepEqual(await kararVer({ hataliKaydiId: kayit3.id, uretimEmriId: baska.e, adet: 1, zaman: kayit3.zaman, karar: 'hurda' }), { karantina: null, lot: null, kaynak: null, uyari: null });
   });
 
   test('D5d eşzamanlı: aynı kökün iki -K\'sine aynı anda hurda kararı; kök kilidiyle sıralanır, H numaraları farklı (Risk koşul 4)', async () => {
