@@ -189,13 +189,20 @@ export const lotPartileri = (db: Db, lotId: number): Promise<{ partiId: number; 
   db.sorgu('SELECT p.id::int AS "partiId", p.malzeme_id AS "malzemeId" FROM stok_parti p WHERE p.refakat_partisi_id = $1 ORDER BY p.id', [lotId]);
 // Lotun soyu (Stok Merkezi > Üretim lotları alt kısmı): üst ve alt lotlar.
 export interface LotSoyuHam { yon: 'ust' | 'alt'; lotId: number; lotNo: string | null; tur: 'bolme' | 'birlesme' | 'karantina' | 'hurda' | 'rework' | 'tuketim' | 'devir'; miktar: string; kisiId: number | null; zaman: string }
+// Tüketim (D7b) bağ başına net toplamdır: geri alma eksi satırla kapanır, sıfıra inen bağ görünmez.
 export const lotSoyu = (db: Db, lotId: number): Promise<LotSoyuHam[]> =>
-  db.sorgu(`SELECT CASE WHEN s.alt_refakat_partisi_id = $1 THEN 'ust' ELSE 'alt' END AS yon,
-      r.id AS "lotId", r.lot_no AS "lotNo", s.tur, s.miktar::text, s.kisi_id AS "kisiId", ${zamanMetni('s.zaman')} AS zaman
-    FROM stok_uretim_lotu_soyu s
-    JOIN stok_refakat_partisi r ON r.id = CASE WHEN s.alt_refakat_partisi_id = $1 THEN s.ust_refakat_partisi_id ELSE s.alt_refakat_partisi_id END
-   WHERE s.alt_refakat_partisi_id = $1 OR s.ust_refakat_partisi_id = $1
-   ORDER BY s.zaman, s.id`, [lotId]);
+  db.sorgu(`WITH s AS (
+      SELECT CASE WHEN alt_refakat_partisi_id = $1 THEN 'ust' ELSE 'alt' END AS yon,
+             CASE WHEN alt_refakat_partisi_id = $1 THEN ust_refakat_partisi_id ELSE alt_refakat_partisi_id END AS diger, tur, miktar, kisi_id, zaman, id
+        FROM stok_uretim_lotu_soyu WHERE alt_refakat_partisi_id = $1 OR ust_refakat_partisi_id = $1),
+    t AS (
+      SELECT yon, diger, tur, miktar, kisi_id, zaman, id FROM s WHERE tur <> 'tuketim'
+      UNION ALL
+      SELECT yon, diger, 'tuketim', sum(miktar), (array_agg(kisi_id ORDER BY id DESC))[1], max(zaman), max(id) FROM s WHERE tur = 'tuketim'
+       GROUP BY yon, diger HAVING sum(miktar) > 0)
+    SELECT t.yon, r.id AS "lotId", r.lot_no AS "lotNo", t.tur, t.miktar::text, t.kisi_id AS "kisiId", ${zamanMetni('t.zaman')} AS zaman
+      FROM t JOIN stok_refakat_partisi r ON r.id = t.diger
+     ORDER BY t.zaman, t.id`, [lotId]);
 
 // ---- D7a: lotun son biten adımı için soy zinciri ---------------------------------------------------------------------------------
 // Lotların üst lotları ve kendi emirleri; zincir çağıranda kurulur. Tüketim soyu (alt parça montajda) ilerleme taşımaz.
@@ -204,3 +211,19 @@ export const lotUstleri = (db: Db, idler: readonly number[]): Promise<{ alt: num
      WHERE alt_refakat_partisi_id = ANY($1::int[]) AND tur <> 'tuketim' ORDER BY id`, [idler]);
 export const lotEmirleri = (db: Db, idler: readonly number[]): Promise<{ id: number; uretimEmriId: number }[]> =>
   db.sorgu('SELECT id, uretim_emri_id AS "uretimEmriId" FROM stok_refakat_partisi WHERE id = ANY($1::int[])', [idler]);
+
+// ---- D7b: montajda tüketim soyu (KURGU 19, Risk D7b koşul 1-3) -------------------------------------------------------------------
+// Partilerin numaralı üretim lotu (refakat partisi lot numaralı ve açık değilse de: sarf olmuş parça lotun kendisinden çıkar).
+export const partiLotlari = async (db: Db, partiIdler: readonly number[]): Promise<Map<number, number>> =>
+  new Map((partiIdler.length === 0 ? [] : await db.sorgu<{ partiId: number; lotId: number }>(
+    `SELECT p.id::int AS "partiId", r.id AS "lotId" FROM stok_parti p JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id
+      WHERE p.id = ANY($1::bigint[]) AND r.lot_no IS NOT NULL`, [[...new Set(partiIdler)]])).map((r) => [r.partiId, r.lotId]));
+export const tuketimSoyuYaz = (db: Db, t: { ustId: number; altId: number; miktar: string; kisiId: number; hareketId: number }): Promise<unknown> =>
+  db.sorgu(`INSERT INTO stok_uretim_lotu_soyu (ust_refakat_partisi_id, alt_refakat_partisi_id, tur, miktar, kisi_id, hareket_id)
+     VALUES ($1, $2, 'tuketim', $3, $4, $5)`, [t.ustId, t.altId, t.miktar, t.kisiId, t.hareketId]);
+// Geri alınan sarfın olumlu tüketim satırı aynı miktarla eksiye yazılır (miktar yeniden hesaplanmaz); satır yoksa yazılmaz.
+export const tuketimSoyuGeriAl = (db: Db, g: { sarfId: number; geriAlmaId: number; kisiId: number }): Promise<{ ustId: number; altId: number } | null> =>
+  db.tek(`INSERT INTO stok_uretim_lotu_soyu (ust_refakat_partisi_id, alt_refakat_partisi_id, tur, miktar, kisi_id, hareket_id)
+     SELECT ust_refakat_partisi_id, alt_refakat_partisi_id, 'tuketim', -miktar, $3, $2 FROM stok_uretim_lotu_soyu
+      WHERE hareket_id = $1 AND tur = 'tuketim' AND miktar > 0
+     RETURNING ust_refakat_partisi_id AS "ustId", alt_refakat_partisi_id AS "altId"`, [g.sarfId, g.geriAlmaId, g.kisiId]);
