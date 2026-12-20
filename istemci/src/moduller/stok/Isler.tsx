@@ -98,6 +98,9 @@ function IstekTeslimPenceresi({ id, kapat }: { id: number; kapat: () => void }) 
   );
 }
 
+// 4638: fason satırında depo sevk çıkışı "Gönder"dir (gidiş ve dönüş tek satır); eylem ve kayıt aynıdır.
+export const eylemEtiketi = (s: IsSatiri, e: IsEylemiAnahtari): string => (s.tur === 'fason' && e === 'sevk-et' ? 'Gönder' : EYLEM[e].etiket);
+
 // Özet satırının (pano:) "no"su kayıt sayısıdır ve özet metninde zaten yazar; belge no gibi gösterilmez.
 export const ozetSatiri = (s: IsSatiri): boolean => s.anahtar.startsWith('pano:');
 
@@ -220,8 +223,8 @@ function Bekleyenler({ c, tur, git }: { c: IslerCevabi; tur: IsTuru | ''; git: (
     return (
       <span className="tc-stok-eylem">
         {l.map((x) => (x === ana
-          ? <Dugme key={x.e.anahtar} tur={x.t.birincil ? 'birincil' : undefined} simge={x.t.simge} onClick={() => git(x.h)}>{x.t.etiket}</Dugme>
-          : <Dugme key={x.e.anahtar} simge={x.t.simge} aria-label={x.t.etiket} title={x.t.etiket} onClick={() => git(x.h)} />))}
+          ? <Dugme key={x.e.anahtar} tur={x.t.birincil ? 'birincil' : undefined} simge={x.t.simge} onClick={() => git(x.h)}>{eylemEtiketi(s, x.e.anahtar)}</Dugme>
+          : <Dugme key={x.e.anahtar} simge={x.t.simge} aria-label={eylemEtiketi(s, x.e.anahtar)} title={eylemEtiketi(s, x.e.anahtar)} onClick={() => git(x.h)} />))}
       </span>
     );
   };
@@ -233,6 +236,9 @@ function Bekleyenler({ c, tur, git }: { c: IslerCevabi; tur: IsTuru | ''; git: (
     // No'nun hemen yanında: 768'de ve 1280'in ilk ekranında görünsün diye.
     { anahtar: 'proje', baslik: 'Proje', kirilmaz: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => s.proje?.kod ?? null,
       hucre: (s) => (s.proje ? <span title={s.proje.ad}>{s.proje.kod}</span> : null) },
+    // 4638: işin üretim emri ve adımın OP'si; ipucunda ürün. Emirsiz işte boş, listede emirli iş yoksa sütun çizilmez.
+    { anahtar: 'emir', baslik: 'Üretim emri', mono: true, kirilmaz: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => s.emir?.no ?? null,
+      hucre: (s) => (s.emir ? <span title={s.emir.urun ?? undefined}>{s.emir.no}{s.emir.opNo === null ? null : <span className="tc-stok-alt"> · OP {s.emir.opNo}</span>}</span> : null) },
     { anahtar: 'tur', baslik: 'İş', kirilmaz: true, sirala: true, kartta: true, csv: (s) => TUR[s.tur].ad,
       hucre: (s) => <span className="tc-stok-is-tur"><Simge ad={TUR[s.tur].simge} boyut="k" />{TUR[s.tur].ad}</span> },
     { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, sirala: true, kartRozet: true, csv: (s) => s.durum, hucre: (s) => <Rozet ton={s.ton}>{s.durum}</Rozet> },
@@ -250,7 +256,7 @@ function Bekleyenler({ c, tur, git }: { c: IslerCevabi; tur: IsTuru | ''; git: (
     { anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag', csv: false, hucre: eylemDugmeleri },
   ];
   const izgara = useIzgaraListesi<IsSatiri>({ anahtar: 'stok-depo-isleri', sutunlar, satirlar, degerListesi: true, siraDegeri: SIRA_DEGERI,
-    arama: { yerTutucu: 'No, malzeme, proje, konum, açıklama' } });
+    arama: { yerTutucu: 'No, emir, malzeme, proje, konum, açıklama' } });
   const okunamadi = c.okunamayanlar.length > 0 && (
     <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">Okunamadı: {c.okunamayanlar.map((t) => TUR[t].ad).join(', ')}. Diğer işler aşağıda.</p>
   );

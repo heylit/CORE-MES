@@ -2480,6 +2480,35 @@ export function sevkIsi(d: DepoSevkSatiri): IsSatiri {
     etiket: null,
   };
 }
+// 4638: fason işin gidişi (depo sevk çıkışı) ve dönüşü (fason sipariş satırı) aynı iş emrindeyse tek satırdır. Yalnız görünüm: satırın
+// eylemi gidişin var olan eylemidir (aynı kalem kimliği); gidiş yapılınca sevk satırı düşer, dönüş bugünkü satırıyla kalır. İş emri
+// boş ya da eşi olmayan satır değişmez. Satırın emri ve projesi gidişinkidir (ikisi aynı iş emrinin emri).
+export interface FasonEsi { isEmriId?: number | null; fasonGidisi?: boolean }
+export function fasonSatirlariniBirlestir<T extends IsSatiri & FasonEsi>(satirlar: readonly T[]): T[] {
+  // Risk (D1 bakışı): parçalı gidiş ya da bölünmüş dönüşte (iş emrinde birden çok gidiş ya da dönüş) satırlar olduğu gibi kalır;
+  // birleşme yalnız tam bir gidiş ve tam bir dönüş olduğunda, ki hiçbir kalemin eylemi kaybolmasın.
+  const donusler = new Map<number, T[]>();
+  const gidisler = new Map<number, T[]>();
+  const ekle = (m: Map<number, T[]>, id: number, s: T): void => { m.set(id, [...m.get(id) ?? [], s]); };
+  for (const s of satirlar) {
+    if (s.isEmriId == null) continue;
+    if (s.tur === 'fason' && s.anahtar.startsWith('siparis:')) ekle(donusler, s.isEmriId, s);
+    else if (s.fasonGidisi === true) ekle(gidisler, s.isEmriId, s);
+  }
+  const tekEs = (id: number | null | undefined): boolean => id != null && donusler.get(id)?.length === 1 && gidisler.get(id)?.length === 1;
+  const l: T[] = [];
+  for (const s of satirlar) {
+    if (!tekEs(s.isEmriId)) { l.push(s); continue; }
+    if (s.fasonGidisi !== true) continue;
+    const d = donusler.get(s.isEmriId!)![0]!;
+    l.push({
+      ...s, anahtar: `fason:${String(s.isEmriId)}`, tur: 'fason', no: d.no, ozet: 'Fasona gidecek, dönüşü bu satırdan', malzeme: s.malzeme ?? d.malzeme,
+      nereden: 'Depo', nereye: d.nereden ?? s.nereye, aciklama: `Önce gönderilir; dönüş ${d.aciklama.charAt(0).toLocaleLowerCase('tr')}${d.aciklama.slice(1)}`,
+      durum: 'Gidecek', ton: s.ton,
+    });
+  }
+  return l;
+}
 // Depo işi olan istek: açık ya da stok yok ve yolda teslimi yok; iş kutusunun "teslim bekleyen istek" sayısıyla aynı koşul.
 export const istekDepoIsiMi = (i: Pick<MalzemeIstegi, 'durum' | 'yoldaTeslim'>): boolean =>
   (i.durum === 'acik' || i.durum === 'stok_yok') && (i.yoldaTeslim ?? null) === null;
