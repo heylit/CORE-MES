@@ -476,6 +476,7 @@ export async function teklifSil(
   const rfq = await sorgular.rfqTeklifSilinince(db, id, kullanici.id);
   const projeler = await sorgular.teklifProjeleri(db, id);
   // Silmeyi engelleyen kayıtlar yerleriyle ve sayılarıyla iletiye eklenir (4632 a); ret bütün transaction'ı geri alır.
+  // Ret yakalanıp aynı transaction'da sürdürülmez: satırlar önceden silindiği için kaybolurdu.
   await sorgular.teklifBagliSatirlariniSil(db, id);
   if (!(await korumaliSil(db, { tablo: 'siparisler_teklif', id, ileti: TEKLIF_KULLANIMDA, sil: () => sorgular.teklifSil(db, id) }))) throw bulunamadi(TEKLIF_YOK);
   // 4612 a (tur 2): silinen teklifin başka kayda bağlı olmayan projesi arşive gider; proje silinmez.

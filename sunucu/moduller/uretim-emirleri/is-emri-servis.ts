@@ -233,6 +233,7 @@ export const bekleyeniSil = async (db: Db, id: number): Promise<void> => {
   await listeIsaretsiz(db, id);
   await silinenBaginiDevret(db, id);
   // Adı bilinen bağ kendi iletisini verir; ötekiler yerleriyle ve sayılarıyla iletiye eklenir (4632 a). Ret bütün transaction'ı geri alır.
+  // Ret yakalanıp aynı transaction'da sürdürülmez: adım satırı önceden silindiği için kaybolurdu.
   await s.bekleyenIsEmrininAdiminiSil(db, id);
   const sil = async (): Promise<boolean> => { await kisitKorumali(BAGLI_IS_EMRI, () => s.bekleyenIsEmriniSil(db, id)); return true; };
   await korumaliSil(db, { tablo: 'uretim_emirleri_is_emri', id, ileti: IS_EMRI_BAGLI_KAYIT, sil });
