@@ -308,12 +308,12 @@ describe('Kabuk', () => {
     const { unmount: terminalKapat } = yeniCiz('/uretim-terminali');
     expect(baslik()).toBe('Üretim Terminali');
     expect(secili('Üretim Terminali')).toBe('page');
-    expect(secili('Üretim Hazırlık')).toBeNull();
+    expect(secili('Üretim')).toBeNull();
     terminalKapat();
     // Alt yolda önek kuralı sürer.
     yeniCiz('/arkon/pano');
-    expect(baslik()).toBe('Üretim Hazırlık');
-    expect(secili('Üretim Hazırlık')).toBe('page');
+    expect(baslik()).toBe('Üretim');
+    expect(secili('Üretim')).toBe('page');
   });
 
   it('yetkisi olmayan sayfanin adresinde baslik o sayfanin adini vermez', () => {

@@ -79,7 +79,7 @@ function ArsivEtkisi({ baglar }: { baglar: readonly Bag[] }) {
         </>
       )}
       <p className="tc-cz-uyari tc-cz-simgeli">
-        <Simge ad="alert" /><span>Arşivlenen çizim bağlı kayıtlarda görünmez. Üretim Hazırlık paketine alınmışsa o paketle iş başlatılamaz; paket yenilenmelidir.</span>
+        <Simge ad="alert" /><span>Arşivlenen çizim bağlı kayıtlarda görünmez. Üretim paketine alınmışsa o paketle iş başlatılamaz; paket yenilenmelidir.</span>
       </p>
     </>
   );
@@ -120,7 +120,7 @@ function BelgeSil({ belge, kapat }: { belge: BelgeAyrintisi; kapat: () => void }
       </ul>
       <p className="tc-cz-hata tc-cz-simgeli"><Simge ad="alert" /><span>Bu işlem geri alınamaz.</span></p>
       <p className="tc-cz-ipucu">
-        Belge hiç yayınlanmadığı için üretimde, Üretim Hazırlık'ta ve terminalde kullanılmamıştır. Kimin, ne zaman, hangi dosyayı sildiği denetim kaydında kalır.
+        Belge hiç yayınlanmadığı için üretimde, Üretim'de ve terminalde kullanılmamıştır. Kimin, ne zaman, hangi dosyayı sildiği denetim kaydında kalır.
       </p>
     </OnayPenceresi>
   );

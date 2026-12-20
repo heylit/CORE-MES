@@ -44,7 +44,7 @@ export const rehber: readonly SayfaRehberi[] = [
       'Kartlardaki "Acil", "Gecikecek", "Planlı duruşta" işaretlerine bakın.',
     ],
     sinirlar: [
-      'Sıra burada değiştirilemez; sıralama Üretim Hazırlık > Plan Kuyruğu\'nda plan yetkisiyle yapılır.',
+      'Sıra burada değiştirilemez; sıralama Üretim > Plan Kuyruğu\'nda plan yetkisiyle yapılır.',
       'Tahmin kalan adet ve çevrim süresinden hesaplanır; vardiya, mola ve planlı duruşlar dahildir.',
     ],
     sozcukler: ['sıra', 'iş sırası', 'plan', 'tahmini bitiş'],

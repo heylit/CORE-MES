@@ -17,7 +17,7 @@ import { SABIT_HURDA_KODLARI } from '../durus-nedenleri/disari.ts';
 
 // Rol retlerinde modül adı geçmez: Üretim Terminali'ndeki operatör "Üretim Hazırlık rolünüz" sözünü kendi rolünün adı sanar (G1).
 export const ILETILER = {
-  rolYok: 'Üretim Hazırlık için rolünüz yok.',
+  rolYok: 'Üretim için rolünüz yok.',
   cihazBagiYetkisi: 'Cihazı istasyona ve makineye yalnız istasyon yönetimi yetkisi olan bağlar.',
   cihazIstasyonuYok: 'Bu istasyon bulunamadı.',
   cihazMakinesiYok: 'Bu makine seçilen istasyonda değil.',
@@ -27,8 +27,8 @@ export const ILETILER = {
   tmiYonetir: 'Bu ayar CORE\'da yönetilir (İstasyonlar, Duruş ve Hurda Nedenleri).',
   aletTmide: 'Ölçü aletleri ve kalibrasyon CORE\'da Kalibrasyon sayfasında yönetilir.',
   yetkiTmide: 'Yetkiler CORE\'da yönetilir (Roller).',
-  gunlukOkuma: 'Değişiklik günlüğünü yalnız Üretim Hazırlık yöneticisi okur.',
-  yalnizYonetici: 'Bu ayarı yalnız Üretim Hazırlık yöneticisi değiştirir.',
+  gunlukOkuma: 'Değişiklik günlüğünü yalnız Üretim yöneticisi okur.',
+  yalnizYonetici: 'Bu ayarı yalnız Üretim yöneticisi değiştirir.',
   rolYetmez: 'Rolünüz bu belgeyi yazamaz ya da silemez.',
   okumaRolu: 'Rolünüz bu depoyu okuyamaz.',
   ilkParca: 'İlk parça kalitede: kalite kararına kadar ikinci sağlam parça sayılmaz.',
@@ -62,7 +62,7 @@ export const ILETILER = {
   yerelPaket: 'Yeni paket CORE\'da emir açılınca oluşur (Rota > Üretim emirleri); emir dışı paket açılmaz.',
   isEmriNo: 'Kaydın emir numarası paketin iş emrininki değil.',
   planCanliDegil: 'Plan canlıya alınmadı: bu iş canlı planda bu istasyona yerleşmeden başlatılamaz.',
-  paketYayinlanmadi: 'Terminale gönderilmedi: iş Üretim Hazırlık\'ta terminale gönderilmeden başlatılamaz.',
+  paketYayinlanmadi: 'Terminale gönderilmedi: iş Üretim\'de terminale gönderilmeden başlatılamaz.',
   planSiraYetki: 'İş sırasını değiştirme yetkiniz yok.',
   planSiraEski: 'Plan değişti: ekranı yenileyip yeniden sıralayın.',
   planSiraGecersiz: 'Yeni sıra aynı işlerden oluşmalı.',
@@ -2385,11 +2385,11 @@ export function istekKmPlani(istek: unknown, paket: unknown, kaynak?: boolean): 
 const pozitifTamSayi = (d: unknown): d is number => typeof d === 'number' && Number.isSafeInteger(d) && d > 0;
 
 export const KM_UYARILARI = {
-  bagsizPlanIlkParca: 'Ölçüler Kalite Merkezi\'ne bağlı değil: numune Kalite Merkezi\'ne açılmadı ve ilk parça numunesi karara bağlanamaz; Üretim Hazırlık\'ta resmi Kalite Merkezi\'nden alın.',
-  bagsizPlan: 'Ölçüler Kalite Merkezi\'ne bağlı değil: numune Kalite Merkezi\'ne açılmadı; Üretim Hazırlık\'ta resmi Kalite Merkezi\'nden alın.',
-  numuneAcilmadi: 'Numune Kalite Merkezi\'ne açılamadı: ölçüler Üretim Hazırlık\'ta kaldı.',
-  bagsizOlcu: (n: number) => `${String(n)} ölçünün Kalite Merkezi balonu yok: Üretim Hazırlık'ta kaldı.`,
-  olcumYazilmadi: (neden: string) => `Ölçüm Kalite Merkezi'ne yazılamadı (${neden}): Üretim Hazırlık'ta kaldı.`,
+  bagsizPlanIlkParca: 'Ölçüler Kalite Merkezi\'ne bağlı değil: numune Kalite Merkezi\'ne açılmadı ve ilk parça numunesi karara bağlanamaz; Üretim\'de resmi Kalite Merkezi\'nden alın.',
+  bagsizPlan: 'Ölçüler Kalite Merkezi\'ne bağlı değil: numune Kalite Merkezi\'ne açılmadı; Üretim\'de resmi Kalite Merkezi\'nden alın.',
+  numuneAcilmadi: 'Numune Kalite Merkezi\'ne açılamadı: ölçüler Üretim\'de kaldı.',
+  bagsizOlcu: (n: number) => `${String(n)} ölçünün Kalite Merkezi balonu yok: Üretim'de kaldı.`,
+  olcumYazilmadi: (neden: string) => `Ölçüm Kalite Merkezi'ne yazılamadı (${neden}): Üretim'de kaldı.`,
 } as const;
 
 // İsteğin kararı: durum karara girince ya da kararın kendisi değişince (ret sonra onay) doğar; aynı kararın yeniden yazılması karar değildir.

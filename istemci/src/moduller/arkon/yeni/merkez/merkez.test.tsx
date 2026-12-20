@@ -86,7 +86,8 @@ describe('Sekme görünürlüğü (T4, T5, T6)', () => {
 
   it('ekrandaki sekme listesi paylaşılan sekme listesiyle aynı sırada', () => {
     expect(HAZIRLIK_BOLUMLERI.map((b) => b.sayfa)).toEqual(SEKMELI_SAYFALAR['hazirlik']);
-    expect(URETIM_BOLUMLERI.map((b) => b.sayfa)).toEqual(SEKMELI_SAYFALAR['uretim']);
+    // Günlük hedef (4640) Pano'nun kapısı ve sayfa yetkisiyle açılır; listede kendi sekmesi yoktur.
+    expect([...new Set(URETIM_BOLUMLERI.map((b) => b.sayfa))]).toEqual(SEKMELI_SAYFALAR['uretim']);
     expect(RAPOR_BOLUMLERI.map((b) => b.sayfa)).toEqual(SEKMELI_SAYFALAR['raporlar']);
   });
 
@@ -97,7 +98,7 @@ describe('Sekme görünürlüğü (T4, T5, T6)', () => {
     const b = await bolum('Üretim');
     expect(await sekmesi(b)).toBe('pano');
     const serit = await within(b).findByRole('tablist', {}, { timeout: 10000 });
-    expect(within(serit).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Pano', 'Bakım']);
+    expect(within(serit).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Pano', 'Günlük hedef', 'Bakım']);
   }, 20000);
 
   // Arkon yetki matrisi Ayarlar'dan değişir: TMI işlemi dursa da sayfa yetkisi kapatılan sekme açılmaz (Test bakışı 4487 D1).
@@ -113,7 +114,7 @@ describe('Sekme görünürlüğü (T4, T5, T6)', () => {
     const b = await bolum('Üretim');
     expect(await sekmesi(b)).toBe('pano');
     const serit = await within(b).findByRole('tablist', {}, { timeout: 10000 });
-    expect(within(serit).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Pano', 'Kuyruk', 'Sapmalar']);
+    expect(within(serit).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Pano', 'Günlük hedef', 'Kuyruk', 'Sapmalar']);
   }, 20000);
 
   it('kalite rolü Hazırlık\'ı yalnız Kalite onayı görünümüyle açar; İşler sekmesi yok', async () => {
@@ -166,12 +167,13 @@ describe('Üretim ortak şeridi (T18, T19)', () => {
     expect(b.querySelector('.tc-ay-saat')).toBe(saat);
   }, 30000);
 
-  it('T18 tek sekme: yalnız Pano\'yu gören kalite rolünde sekme şeridi yok, ortak şerit (saat, bağlantı, tesis) yine bir kez', async () => {
-    const KALITECI: Deneme = { rol: 'quality', kullanici: { id: 12, ad: 'Deneme Kalite', islemler: ['sayfa.arkon', 'arkon.kalite', YENI_EKRAN_ISLEMI] } };
-    sunucuKur(KALITECI, { belgeler: tesisli });
+  // Pano'yu gören Günlük hedef'i de görür (4640); tek sekmeli kişi yalnız Kuyruk yetkisiyle girendir.
+  it('T18 tek sekme: yalnız Kuyruk\'u gören kişide sekme şeridi yok, ortak şerit (saat, bağlantı, tesis) yine bir kez', async () => {
+    const KUYRUKCU: Deneme = { rol: 'operator', kullanici: { id: 12, ad: 'Deneme Kuyrukcu', islemler: ['sayfa.kuyruk', YENI_EKRAN_ISLEMI] } };
+    sunucuKur(KUYRUKCU, { belgeler: tesisli });
     arkonAc('/arkon/uretim');
     const b = await bolum('Üretim');
-    expect(await sekmesi(b)).toBe('pano');
+    expect(await sekmesi(b)).toBe('kuyruk');
     expect(within(b).queryByRole('tablist')).toBeNull();
     await waitFor(() => { expect(b.querySelectorAll('.tc-ay-saat')).toHaveLength(1); }, { timeout: 10000 });
     expect(b.querySelector('.tc-ay-saat')?.closest('.tc-uh-merkez-saat')).not.toBeNull();

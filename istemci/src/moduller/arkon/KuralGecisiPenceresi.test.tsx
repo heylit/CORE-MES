@@ -6,9 +6,9 @@ import { KuralGecisiPenceresi } from './KuralGecisiPenceresi.tsx';
 
 // 4213-2: "Sorarak geç" kipli engele takılan başlatma; bütün engeller tek pencerede, gerekçe en az 10 karakter.
 const RED: KuralGecisiRedi = {
-  cid: 'c1', ileti: 'Üretim Hazırlık bu işi ORN-TEZGAH-5 için verdi; iş yalnız orada başlar ve sürer.', emirId: 12, eylem: 'baslat',
+  cid: 'c1', ileti: 'Üretim bu işi ORN-TEZGAH-5 için verdi; iş yalnız orada başlar ve sürer.', emirId: 12, eylem: 'baslat',
   engeller: [
-    { kural: 'atama-disi', metin: 'Üretim Hazırlık bu işi ORN-TEZGAH-5 için verdi; iş yalnız orada başlar ve sürer.' },
+    { kural: 'atama-disi', metin: 'Üretim bu işi ORN-TEZGAH-5 için verdi; iş yalnız orada başlar ve sürer.' },
     { kural: 'makine-ayrimi', metin: 'ORN-TEZGAH-3 bu saatte başka işe ayrılmış.' },
   ],
 };

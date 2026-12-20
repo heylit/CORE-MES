@@ -447,11 +447,11 @@ describe('Sistem Ayarları: modüllerin ayar ekranları', () => {
 describe('Sistem Ayarları: Arkon anomali ayarları (kart #1193)', () => {
   const GIRIS: Ayar = { anahtar: 'arkon.anomali-giris-yok-dk', baslik: 'Deneme giriş yok', aciklama: 'A', tur: 'sayi', deger: 60, enAz: 1, enCok: 480, ondalik: 0 };
   const ArkonAyari = () => <p>Arkon ayar ekranı</p>;
-  const ARKON: AyarEkrani = { anahtar: 'arkon', baslik: 'Üretim Hazırlık', sira: 50, islem: 'sayfa.arkon', ekran: ArkonAyari };
+  const ARKON: AyarEkrani = { anahtar: 'arkon', baslik: 'Üretim', sira: 50, islem: 'sayfa.arkon', ekran: ArkonAyari };
   const STOK: AyarEkrani = { anahtar: 'stok', baslik: 'Stok', sira: 30, islem: 'stok.tanim', ekran: () => <p>Stok ayar ekranı</p> };
   const liste = () => json(200, { ayarlar: [GIRIS, OTEKI] } satisfies AyarlarCevabi);
 
-  it('Arkon ekranını gören kişide Genel de değil, Modül ayarları > Üretim Hazırlık başında görünür', async () => {
+  it('Arkon ekranını gören kişide Genel de değil, Modül ayarları > Üretim başında görünür', async () => {
     sunucuKur({ liste });
     ac([ARKON], ['sayfa.arkon'], null);
     await waitFor(() => expect(screen.queryByText('Yükleniyor')).toBeNull());

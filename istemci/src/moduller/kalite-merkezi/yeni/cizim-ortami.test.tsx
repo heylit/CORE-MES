@@ -57,7 +57,7 @@ describe('Kalite Merkezi çizim ortamı (2032 a, kart 2033)', () => {
     expect(apiGet).not.toHaveBeenCalled();
   });
 
-  it('okuma ayarı Üretim Hazırlık ile aynı cihaz kaydındadır', () => {
+  it('okuma ayarı Üretim ile aynı cihaz kaydındadır', () => {
     window.localStorage.setItem('arkon:readCfg', JSON.stringify({ ocr: false }));
     expect(cihazKaydi.oku('readCfg')).toEqual({ ocr: false });
     cihazKaydi.yaz('balonAyari', { boy: 1.25 });

@@ -85,7 +85,7 @@ export function SahaRozeti({ s, planaDon }: { s: SahaAtamasi; planaDon: (() => v
   const neden = (NEDEN_ADLARI as Record<string, string>)[s.neden] ?? s.neden;
   return (
     <div className="tc-ay3-saha-iz">
-      <Cip renk="cmm" simge="user" baslik="Üretim Hazırlık planı ezerek verdi; plan değişmedi">
+      <Cip renk="cmm" simge="user" baslik="Üretim planı ezerek verdi; plan değişmedi">
         Hazırlık verdi: {s.hedef}{s.plan ? ` (plan: ${s.plan})` : ''}
       </Cip>
       <small className="tc-ay3-not">{s.kisi} · {gunAySaat(Date.parse(s.zaman))} · {neden}{s.aciklama ? `: ${s.aciklama}` : ''}</small>

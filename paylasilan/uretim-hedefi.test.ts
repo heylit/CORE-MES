@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { HEDEF_YOK_ILETISI, uretimHedefi, type UretimHedefiGirdisi } from './uretim-hedefi.ts';
+import { cevrimSuresiSn, HEDEF_YOK_ILETISI, uretimHedefi, type UretimHedefiGirdisi } from './uretim-hedefi.ts';
 
 const t = (ss: string): string => `2026-12-21T${ss}:00Z`;
 // 08:00-16:00 vardiya, 12:00-12:30 mola: 450 dk net.
@@ -92,5 +92,11 @@ describe('üretim hedefi (4640)', () => {
 
   test('yalnız mola kalan pencerede hedef yok', () => {
     assert.equal(uretimHedefi({ ...VARDIYA, baslama: t('12:00'), pencereler: [{ baslangic: t('12:00'), bitis: t('12:30') }] }).hedef, null);
+  });
+
+  test('çevrim süresi: birim süre parça başına, çevrimdeki parça ile çarpılır; süre yoksa null', () => {
+    assert.equal(cevrimSuresiSn(5, 4), 1200);
+    assert.equal(cevrimSuresiSn(5, 0), 300);
+    assert.equal(cevrimSuresiSn(null, 4), null);
   });
 });
