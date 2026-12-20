@@ -5,6 +5,7 @@ import type { IslerimSatiri, IsimOrtami } from '../../../../../../arkon/web/src/
 import { siraAnahtari } from '../../../../../../arkon/web/src/data/is-gecisi.ts';
 import { tmiEmirId } from '../../../../../../arkon/web/src/data/tmi-adim.ts';
 import { IS_DURUMLARI } from '../cekirdek/sabitler.ts';
+import { eksikleGonderildi } from '../hazirlik/kurallar.ts';
 import { AktifIs, type AktifIsBilgisi } from './AktifIs.tsx';
 import { RotaSekmesi } from './RotaSekmesi.tsx';
 import { BildirimSekmesi, type BildirimSekmesiBilgisi } from './BildirimSekmesi.tsx';
@@ -85,6 +86,8 @@ export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec
             <b className="tc-ay1-mono">{s.is.no}</b>
             {s.i === ekranda ? <span className="tc-ay1-etiket tc-ay1-tcark-ekranda">Ekranda</span> : k === siradaki ? <span className="tc-ay1-etiket">Sıradaki</span> : null}
             {s.is.urgent ? <span className="tc-ay1-etiket" data-durum="durdu">Acil</span> : null}
+            {/* 4212: sıra şeridi kalkınca (4637 F) eksikle gönderilen iş işaretini iş tablosunda taşır. */}
+            {s.is.state !== 'done' && eksikleGonderildi(s.is.pkg) ? <span className="tc-ay1-etiket" data-durum="ayar">Eksikle gönderildi</span> : null}
             {k === secili ? <span className="tc-gizli-etiket"> · seçili</span> : null}
           </span>
         );

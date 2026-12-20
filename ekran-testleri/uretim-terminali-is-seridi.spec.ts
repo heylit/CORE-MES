@@ -2,7 +2,7 @@ import { expect, test, yazi130 } from './ortak.ts';
 import type { Locator, Page } from '@playwright/test';
 
 // Geniş düzende proje bilgileri satırında (3883 A3; önceki iş şeridi) uzun değer kesilmez: yazı kendiliğinden küçülür, iki satıra iner; yine sığmazsa şerit ikinci sıraya
-// geçer. Etiketler (Proje, Op, Rev...) ve kodlar (emir no, malzeme kodu) kesilmez, bölünmez. Şeride dokununca tam değer açılır.
+// geçer. Etiketler (Proje, Op, Rev...) ve kodlar (emir no, malzeme kodu) kesilmez, bölünmez. 4637 F: emrin altında Sıradaki işler, Op altında Rota işareti.
 // Paket ve adım durumu tarayıcıda uydurulur (ORN- sentetik); yazma gitmez.
 type Veri = 'olagan' | 'uzun';
 const paket = (veri: Veri) => ({
@@ -78,29 +78,15 @@ test.describe('iş şeridi', () => {
       const satir = await emir.evaluate((v) => { const r = document.createRange(); r.selectNodeContents(v); return new Set([...r.getClientRects()].map((k) => Math.round(k.top))).size; });
       expect(satir, 'emir no bölünüyor').toBe(1);
       if (d.veri === 'uzun') await expect(serit).toContainText('Rev 01');
-      // 3883 Arayüz bakışı: sıra kartında uzun adda Rev rozeti kesilmez, kartın içinde kalır; kesilen yer adın sonudur.
-      if (d.veri === 'uzun') {
-        const kart = page.getByRole('region', { name: 'Sıradaki işler' }).locator('li[data-yer="bu"]');
-        const rev = await kart.evaluate((k) => {
-          const e = k.querySelector('.tc-ay1-bp-is-ust em') as HTMLElement; const r = e.getBoundingClientRect(); const c = k.getBoundingClientRect();
-          return { kesik: e.scrollWidth - e.clientWidth, disari: Math.ceil(r.right - c.right), yazi: e.textContent };
-        });
-        // 3940: paketteki "Rev 01" önekiyle gelir; rozet "Rev Rev 01" yazmaz.
-        expect(rev.yazi).toBe('Rev 01');
-        expect(rev.kesik, JSON.stringify(rev)).toBeLessThanOrEqual(0);
-        expect(rev.disari, JSON.stringify(rev)).toBeLessThanOrEqual(0);
-      }
     });
   }
 
-  test('şeride dokununca tam değer açılır, yeniden dokununca kısalır', async ({ page, ac }, bilgi) => {
+  // 4637 F: şeritte Sıradaki işler ve Rota işaretleri var; şerit kendisi düğme değildir (iç içe düğme olmaz), işaretler dokunulur.
+  test('işaretli şerit düğme değildir; işaretler İş ayrıntısını açar', async ({ page, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g1280', 'genişliği test kurar');
     const serit = await seritAc(page, 1280, 'olagan', false, ac);
-    await expect(serit).toHaveAttribute('aria-expanded', 'false');
-    await serit.click();
-    await expect(serit).toHaveAttribute('aria-expanded', 'true');
-    await kesilmez(serit);
-    await serit.press('Enter');
-    await expect(serit).toHaveAttribute('aria-expanded', 'false');
+    await expect(serit).not.toHaveAttribute('role', 'button');
+    await serit.locator('.tc-ay1-isaret', { hasText: /^Rota/ }).click();
+    await expect(page.getByRole('dialog', { name: /^İş ayrıntısı · / }).getByRole('tab', { name: /Rota/ })).toHaveAttribute('aria-selected', 'true');
   });
 });

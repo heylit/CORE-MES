@@ -80,8 +80,6 @@ export function useOnAyar() {
     onError: async (h) => { bildir('hata', hataIletisi(h, 'Ön ayar uygulanamadı.')); await istemci.invalidateQueries({ queryKey: ANAHTAR }); },
   });
 }
-// Risk y: terminal şeridi "N kural gevşek". Okunamazsa 0 (şerit görünmez; son söz sunucunun).
-export const gevsekKuralSayisi = (c: TerminalKurallariCevabi | undefined): number => c?.gevsek ?? 0;
 // 4273: madde etkisi (terminal ön gösterimi). Okunamazsa çağıranın verdiği kodlu davranış (uyaran madde Uyarır, öteki Durdurur); son söz sunucunun.
 export const maddeEtkisi = (c: TerminalKurallariCevabi | undefined, kod: string, yoksa: TerminalEtkisi = 'durdur'): TerminalEtkisi =>
   c?.maddeler.find((m) => m.kod === kod)?.etki ?? yoksa;

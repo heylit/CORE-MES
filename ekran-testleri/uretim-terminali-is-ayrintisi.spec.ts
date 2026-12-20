@@ -1,7 +1,7 @@
 import { expect, test } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
-// 4240 D1: Sıradaki işler başlığı İş ayrıntısı penceresini açar (İşler sekmesi); D2: Proje bilgileri başlığı Aktif iş sekmesini açar; D3: Rota satırı Rota sekmesini açar (D4: adımın yeri ve adedi); D5: Bildirimler sekmesi bugünkü Bilgiler penceresidir; İşler tablosunda satıra dokunmak yalnız seçer, ekrandaki iş
+// 4240 D1 (4637 F: rıhtımın İşler'i) İş ayrıntısı penceresini açar (İşler sekmesi); D2: Proje bilgileri başlığı Aktif iş sekmesini açar; D3: rıhtımın Rota'sı Rota sekmesini açar (D4: adımın yeri ve adedi); D5: Bildirimler sekmesi bugünkü Bilgiler penceresidir; İşler tablosunda satıra dokunmak yalnız seçer, ekrandaki iş
 // "Bu işe geç" ile değişir. Paketler ve rota tarayıcıda uydurulur (ORN- sentetik); sayfa ve pencere yatay taşmaz.
 const paket = (no: string, isEmriId: number, op: string, part: string) => ({
   id: `ekran-ia-${String(isEmriId)}`, no, opType: 'cnc', st: {}, partNo: `ORN-PRC-${String(isEmriId % 10)}`, part, proje: 'ORN-PRJ-07', rev: 'B', op,
@@ -32,17 +32,19 @@ async function kur(page: Page): Promise<void> {
 
 // 4294 (sürüm 3 a): telefon ve dik tablette sıra şeridi yoktur; pencere iş satırından açılır, sekmesi pencerede seçilir.
 const isSatiri = (page: Page) => page.getByRole('button', { name: /^Aktif iş: .* · bilgileri aç$/ });
+// 4637 F: genişte üst panelde Sıradaki işler ve Rota satırı yok; pencere alttaki rıhtımdan (İşler, Rota, Bildirim) açılır.
+const ritim = (page: Page, ad: RegExp) => page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: ad });
 const sekmeSec = (page: Page, ad: RegExp) => page.getByRole('dialog', { name: /^İş ayrıntısı · / }).getByRole('tab', { name: ad }).click();
 
 const yatayTasma = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
 test.describe('İş ayrıntısı penceresi (4240 D1)', () => {
   test.use({ hesap: 'ornek.operator1' });
-  test('Sıradaki işler başlığı tabloyu açar; satır yalnız seçer; Bu işe geç ekrandaki işi değiştirir', async ({ page, ag, ac }, bilgi) => {
+  test('İşler tabloyu açar; satır yalnız seçer; Bu işe geç ekrandaki işi değiştirir', async ({ page, ag, ac }, bilgi) => {
     await kur(page);
     await ac('/uretim-terminali');
     const dar = bilgi.project.name !== 'g1280';
-    const ac1 = dar ? isSatiri(page) : page.getByRole('button', { name: /^Sıradaki işler · .*iş tablosunu aç$/ });
+    const ac1 = dar ? isSatiri(page) : ritim(page, /^İşler/);
     const tabloyuAc = async () => { await ac1.click(); if (dar) await sekmeSec(page, /İşler/); };
     await expect(ac1).toBeVisible({ timeout: 15_000 });
     const kutu = await ac1.boundingBox();
@@ -89,7 +91,7 @@ test.describe('İş ayrıntısı penceresi (4240 D1)', () => {
     const proje = page.getByRole('button', { name: 'Proje bilgileri · aktif işin ayrıntısını aç' });
     const sira = isSatiri(page);
     await expect(proje.or(sira).first()).toBeVisible({ timeout: 15_000 });
-    // Genişte üst panelin Proje bilgileri başlığı açar; telefonda panel yoktur, pencere içi sekmeyle gelinir.
+    // Genişte üst panelin Proje bilgileri başlığı açar (4637 F'de de yerinde); telefonda panel yoktur, pencere içi sekmeyle gelinir.
     if (bilgi.project.name === 'g1280') await expect(proje).toBeVisible();
     if (await proje.isVisible()) await proje.click();
     else { await sira.click(); await sekmeSec(page, /Aktif iş/); }
@@ -118,10 +120,10 @@ test.describe('İş ayrıntısı penceresi (4240 D1)', () => {
   test('Bildirimler: işin bildirimleri tabloda (tür, bildirim, eylem), altında bilgiler; taşmaz (4240 D5)', async ({ page, ag, ac }, bilgi) => {
     await kur(page);
     await ac('/uretim-terminali');
-    const bas = page.getByRole('button', { name: 'Bildirimler · bildirim tablosunu aç' });
+    const bas = ritim(page, /^Bildirim/);
     const sira = isSatiri(page);
     await expect(bas.or(sira).first()).toBeVisible({ timeout: 15_000 });
-    // Genişte Bildirimler başlığı açar (1280'de zorunlu); telefonda sekmeyle gelinir.
+    // Genişte rıhtımdaki Bildirim açar (1280'de zorunlu); telefonda sekmeyle gelinir.
     if (bilgi.project.name === 'g1280') await expect(bas).toBeVisible();
     if (await bas.isVisible()) await bas.click();
     else { await sira.click(); await sekmeSec(page, /Bildirimler/); }
@@ -149,11 +151,11 @@ test.describe('İş ayrıntısı penceresi (4240 D1)', () => {
   test('Rota: emrin adımları tabloda, ekrandaki adım işaretli; başka iş seçilince onun adımı "Bu adım" olur; taşmaz (4240 D3)', async ({ page, ag, ac }, bilgi) => {
     await kur(page);
     await ac('/uretim-terminali');
-    const rotaBas = page.getByRole('button', { name: 'Rota · adım tablosunu aç' });
+    const rotaBas = ritim(page, /^Rota/);
     const sira = isSatiri(page);
     await expect(rotaBas.or(sira).first()).toBeVisible({ timeout: 15_000 });
-    // Genişte üst panelin Rota başlığı açar; telefonda sekmeyle gelinir (alt gezinmenin Adımlar görünümü değişmez).
-    // Genişte (1280) panel vardır; başlık düğmesi yoksa yedek yola düşülmez, test kırmızı olur.
+    // Genişte rıhtımdaki Rota açar (4637 F); telefonda sekmeyle gelinir (alt gezinmenin Adımlar görünümü değişmez).
+    // Genişte (1280) rıhtım vardır; düğme yoksa yedek yola düşülmez, test kırmızı olur.
     if (bilgi.project.name === 'g1280') await expect(rotaBas).toBeVisible();
     if (await rotaBas.isVisible()) await rotaBas.click();
     else { await sira.click(); await sekmeSec(page, /Rota/); }

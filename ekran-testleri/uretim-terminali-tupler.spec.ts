@@ -82,7 +82,7 @@ async function yaziTasmasi(page: Page): Promise<string[]> {
 // kaydirma false: sayfa kaydırılmadan bakılır (alçak pencerede sol sütun sığar); tuşlar da sayılır.
 async function ortulme(page: Page, kaydirma = true): Promise<string[]> {
   const hatalar: string[] = [];
-  const secici = kaydirma ? '.tc-sp, .tc-sp-tup' : '.tc-sp, .tc-sp-tup, .tc-ay1-sayac .tc-ay1-tus';
+  const secici = kaydirma ? '.tc-sp, .tc-sp-tup' : '.tc-sp, .tc-sp-tup, :is(.tc-ay1-sayac, .tc-ay1-f-sag) .tc-ay1-tus';
   for (const kutu of await page.locator(secici).all()) {
     if (kaydirma) await kutu.evaluate((el) => { el.scrollIntoView({ block: 'center', inline: 'nearest' }); });
     hatalar.push(...await kutu.evaluate((el) => {
@@ -158,30 +158,26 @@ test.describe('sayaç tüpleri ve teslim düğmeleri', () => {
     });
   });
 
-  // Geniş düzende sıra kartının satırları (etiket, parça adı, emir no, ayrıntı) %130 yazıda yarıdan kesilmez; kısa pencerede de.
+  // 4637 F: genişte sıra kartı yok; iş kartındaki Sıradaki işler ve Rota işaretleri %130 yazıda ve kısa pencerede kesilmez.
   for (const yukseklik of [900, 800, 700]) {
-    test(`1280x${String(yukseklik)} %130 yazıda sıradaki iş kartı satırları kesilmez`, async ({ page, ac }, bilgi) => {
+    test(`1280x${String(yukseklik)} %130 yazıda iş kartı işaretleri kesilmez`, async ({ page, ac }, bilgi) => {
       test.skip(bilgi.project.name !== 'g1280', 'geniş düzen');
       await page.setViewportSize({ width: 1280, height: yukseklik });
       await yazi130(page);
       await kur(page, true);
       await ac('/uretim-terminali');
-      // 3883 A3: sıradaki iş bilgi panelinin bir satırıdır; kart resim, ad ve Rev, emir ve op, etiket taşır.
-      const sira = page.getByRole('region', { name: 'Sıradaki işler' });
-      await expect(sira.locator('li[data-yer="bu"]')).toContainText('ORN gövde', { timeout: 15_000 });
+      await expect(page.getByRole('region', { name: 'Sıradaki işler' })).toHaveCount(0);
+      const isaretler = page.locator('.tc-ay1-bp-proje .tc-ay1-isaret');
+      await expect(isaretler.first()).toBeVisible({ timeout: 15_000 });
       await expect(async () => {
-        const satirlar = await sira.locator('li[data-yer="bu"]').evaluate((k) => {
-          const c = k.getBoundingClientRect();
-          return [...k.querySelectorAll(':scope .tc-ay1-bp-resim, :scope .tc-ay1-bp-is-yazi > *, :scope .tc-ay1-etiket')].filter((e) => e.clientHeight > 0).map((e) => {
-            const r = e.getBoundingClientRect();
-            return { ad: e.className || e.tagName, fark: e.scrollHeight - e.clientHeight, ust: c.top - r.top, alt: r.bottom - c.bottom };
-          });
-        });
-        expect(satirlar.length).toBeGreaterThanOrEqual(3);
-        for (const s of satirlar) {
-          expect(s.fark, `${s.ad} satırı kesiliyor`).toBeLessThanOrEqual(1);
-          expect(Math.max(s.ust, s.alt), `${s.ad} kartın dışına taşıyor`).toBeLessThanOrEqual(1);
-        }
+        // Dokunma alanını büyüten ::after kutudan taşar (scrollWidth onu sayar); yazı ve sayı kutunun içinde mi diye çocuklar ölçülür.
+        const olcu = await isaretler.evaluateAll((l) => l.map((e) => {
+          const k = e.getBoundingClientRect();
+          const c = [...e.querySelectorAll('span, em, svg')].map((x) => x.getBoundingClientRect()).filter((r) => r.width > 0);
+          return { ad: e.textContent, fark: Math.max(0, ...c.map((r) => r.right - k.right), ...c.map((r) => k.left - r.left)), dikey: Math.max(0, ...c.map((r) => r.bottom - k.bottom), ...c.map((r) => k.top - r.top)) };
+        }));
+        expect(olcu.length).toBeGreaterThanOrEqual(1);
+        for (const o of olcu) { expect(o.fark, `${o.ad ?? ''} kesiliyor`).toBeLessThanOrEqual(1); expect(o.dikey, `${o.ad ?? ''} kesiliyor`).toBeLessThanOrEqual(1); }
       }).toPass({ timeout: 10_000 });
     });
   }
@@ -206,7 +202,7 @@ test.describe('sayaç tüpleri ve teslim düğmeleri', () => {
         expect(await ortulme(page, false), 'kaydırmadan görünmüyor ya da başka öğenin altında').toEqual([]);
         // İçerik sayacın kutusundan taşmaz (ortalanmış taşma üstteki Şimdi satırına ve alttaki düğmelere biner).
         const tasan = await page.evaluate(() => {
-          const s = document.querySelector('.tc-ay1-sayac')!.getBoundingClientRect();
+          const s = document.querySelector(':is(.tc-ay1-sayac, .tc-ay1-f-sol > .tc-sp-alan)')!.getBoundingClientRect();
           return [...document.querySelectorAll('.tc-ay1-sayac > *, .tc-sp-alan > *')].map((e) => ({ ad: String(e.className), r: e.getBoundingClientRect() }))
             .filter(({ r }) => r.height > 0 && (r.top < s.top - 1 || r.bottom > s.bottom + 1)).map(({ ad, r }) => `${ad} ${String(Math.round(r.top))}-${String(Math.round(r.bottom))} / ${String(Math.round(s.top))}-${String(Math.round(s.bottom))}`);
         });
@@ -262,7 +258,7 @@ type Cesit = 'olagan' | 'alarm' | 'fazla' | 'durus' | 'surdur';
 const CALISIYOR = { ...SERIT, fark: 0, yazilabilir: false, durumSn: 95 };
 type Yer = { ad: string; x: number; y: number; width: number; height: number };
 async function yerler(page: Page): Promise<Yer[]> {
-  return page.getByRole('region', { name: 'Üretim Terminali' }).locator('.tc-sp-tup, .tc-ay1-sayac .tc-ay1-tus').evaluateAll(
+  return page.getByRole('region', { name: 'Üretim Terminali' }).locator('.tc-sp-tup, :is(.tc-ay1-sayac, .tc-ay1-f-sag) .tc-ay1-tus').evaluateAll(
     (l) => l.map((e) => { const r = e.getBoundingClientRect(); return { ad: (e.getAttribute('aria-label') ?? e.textContent ?? '').trim().slice(0, 30), x: r.x, y: r.y, width: r.width, height: r.height }; }),
   );
 }
@@ -373,7 +369,7 @@ for (const [hesap, duzeltmesiz] of [['ornek.operator1', false], ['ornek.operator
       await page.evaluate(() => { for (const e of document.querySelectorAll('*')) if (e.scrollTop) e.scrollTop = 0; });
       const olcum = await page.evaluate(() => {
         const kutu = (q: string) => document.querySelector(q)!.getBoundingClientRect();
-        const sayac = kutu('.tc-ay1-sayac'), serit = kutu('section[aria-label="Tezgâh"]');
+        const sayac = kutu(':is(.tc-ay1-sayac, .tc-ay1-f-sol > .tc-sp-alan)'), serit = kutu('section[aria-label="Tezgâh"]');
         const tasan = [...document.querySelectorAll('.tc-ay1-sayac > *, .tc-sp-alan > *')].map((e) => ({ ad: String(e.className), r: e.getBoundingClientRect() }))
           .filter(({ r }) => r.height > 0 && (r.top < sayac.top - 1 || r.bottom > sayac.bottom + 1 || r.top < serit.bottom - 1)).map(({ ad }) => ad);
         const sayi = kutu('.tc-sp-sayi'), yuzde = kutu('.tc-sp-alt');
