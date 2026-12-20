@@ -152,7 +152,9 @@ describe('stok: üretim lotu iskeleti (gerçek PostgreSQL)', () => {
     const alt = await kartAc(p, 41, { lot_no: 'UL-2600040-A', kok_refakat_partisi_id: ust, ek: 'A' });
     const soy = (tur: string, u = ust, a = alt, miktar = '5') => o().sahip.sorgu(
       'INSERT INTO stok_uretim_lotu_soyu (ust_refakat_partisi_id, alt_refakat_partisi_id, tur, miktar, kisi_id) VALUES ($1, $2, $3, $4, $5)', [u, a, tur, miktar, kisi()]);
-    for (const tur of ['bolme', 'birlesme', 'karantina', 'hurda', 'rework', 'tuketim', 'devir']) await soy(tur);
+    // Tüketim satırı sarf hareketine bağlıdır (D7b); kısıtları uretim-lotu-tuketim.test.ts'te.
+    for (const tur of ['bolme', 'birlesme', 'karantina', 'hurda', 'rework', 'devir']) await soy(tur);
+    assert.equal(await kisitAdi(() => soy('tuketim')), 'stok_uretim_lotu_soyu_tuketim_hareketli');
     assert.equal(await kisitAdi(() => soy('bolme')), 'stok_uretim_lotu_soyu_tek');
     assert.equal(await kisitAdi(() => soy('tasima')), 'stok_uretim_lotu_soyu_tur_degeri');
     assert.equal(await kisitAdi(() => soy('bolme', ust, ust)), 'stok_uretim_lotu_soyu_kendine_degil');
