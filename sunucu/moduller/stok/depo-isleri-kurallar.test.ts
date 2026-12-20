@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { IS_EYLEMLERI, IS_TURLERI, type IsSatiri } from '#paylasilan/sozlesme/stok.ts';
 import {
   IS_KAYNAK_OKUMASI, IS_KAYNAK_SINIRI, defterIsi, isEylemiIslemleri, isEylemleriniSuz, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri,
-  sayimFarkiIsi, sayimIsi, sevkIsi, siparisIsi, teslimIsi, toplamaIsi, rafaYerlestirIsi, rafaKaynakEngeli, rafaMiktarEngeli, RAFA_KABULDE_DEGIL, RAFA_KALITE_BEKLIYOR, RAFA_RED,
+  fasonSatirlariniBirlestir, sayimFarkiIsi, sayimIsi, sevkIsi, siparisIsi, teslimIsi, toplamaIsi, rafaYerlestirIsi, rafaKaynakEngeli, rafaMiktarEngeli, RAFA_KABULDE_DEGIL, RAFA_KALITE_BEKLIYOR, RAFA_RED,
 } from './kurallar.ts';
 
 // 4470 D2 (KURGU 6b, T4-T6): depo işleri satırı, kaynak okuma yetkisi ve eylem süzgeci saf kuraldır. Veriler uydurmadır (ORN-).
@@ -123,4 +123,43 @@ test('T8: çip sayısı kaynağın bütün satırlarını sayar, tablo kaynak ba
   const zamanlar = c.satirlar.slice(0, -1).map((s) => Date.parse(s.zaman!));
   assert.deepEqual(zamanlar, [...zamanlar].sort((a, b) => a - b));
   assert.deepEqual(c.okunamayanlar, ['sevk']);
+});
+
+// 4638 D1-2 (V4, Risk 5): aynı iş emrinin depo sevk çıkışı (gidiş) ve fason sipariş satırı (dönüş) tek satırdır; eylem gidişin var olan
+// eylemidir (aynı kalem kimliği). İş emri boş, eşi olmayan ya da gidiş olmayan (dönüş kabulü) satır değişmez.
+test('4638 D1-2: fason gidiş ve dönüşü aynı iş emrinde tek satır; eylem sevk kaleminin kimliğiyle; eşsiz ve iş emirsiz satır değişmez', () => {
+  const gidis = { ...sevkIsi({ kalemId: 55, is: 'cikis', kaynak: 'fason', uretimEmriId: 9, emirNo: 'ORN-UE-9', isEmriId: 77, opNo: 30, malzemeId: 1, malzemeAd: 'ORN Flanş',
+    adet: '40', kabulAdet: null, firmaId: 3, firmaAd: 'ORN Kaplama', tasima: 'firma', tetiklendi: Z, erken: false, siparisSatirId: 108 }), isEmriId: 77, fasonGidisi: true };
+  const donus = { ...siparisIsi({ ...siparis, id: 108, siparisNo: 'ORN-SA-108', tedarikciAdi: 'ORN Kaplama', isEmriId: 77, emirNo: 'ORN-UE-9' }, '2026-11-01'), isEmriId: 77 };
+  const esiz = { ...siparisIsi({ ...siparis, id: 109, siparisNo: 'ORN-SA-109', isEmriId: 78, emirNo: 'ORN-UE-9' }, '2026-11-01'), isEmriId: 78 };
+  const emirsiz = { ...siparisIsi(siparis, '2026-11-01'), isEmriId: null };
+  const l = fasonSatirlariniBirlestir([gidis, donus, esiz, emirsiz]);
+  assert.deepEqual(l.map((s) => s.anahtar), ['fason:77', 'siparis:109', 'siparis:7']);
+  const f = l[0]!;
+  assert.equal(f.tur, 'fason');
+  assert.equal(f.no, 'ORN-SA-108', 'satırın numarası fason siparişi');
+  assert.equal(f.durum, 'Gidecek');
+  assert.deepEqual(f.eylemler, [{ anahtar: 'sevk-et', kayitId: 55 }], 'eylem gidişin var olan ucu, aynı kalem kimliği');
+  assert.equal(f.nereye, 'ORN Kaplama');
+  assert.equal(l[1], esiz, 'eşi olmayan dönüş aynı nesne');
+  assert.equal(l[2], emirsiz);
+  // Gidiş yapılınca sevk satırı kaynakta düşer: dönüş bugünkü fason satırıyla kalır.
+  assert.deepEqual(fasonSatirlariniBirlestir([donus]).map((s) => [s.anahtar, s.eylemler]), [['siparis:108', [{ anahtar: 'kabul-et', kayitId: 108 }]]]);
+  // Dönüş kabulü (sevk giriş) gidiş değildir, birleşmez.
+  const kabul = { ...gidis, anahtar: 'sevk:56', fasonGidisi: false };
+  assert.deepEqual(fasonSatirlariniBirlestir([kabul, donus]).map((s) => s.anahtar), ['sevk:56', 'siparis:108']);
+});
+
+// Risk (D1 bakışı): parçalı gidiş ya da bölünmüş dönüşte birleşme olmaz; her kalem kendi satırı ve eylemiyle kalır, anahtar tekil.
+test('4638 D1-3: iki gidiş + bir dönüş ya da bir gidiş + iki dönüş birleşmez; satır, anahtar ve eylem kaybolmaz', () => {
+  const gidis = (kalemId: number) => ({ ...sevkIsi({ kalemId, is: 'cikis', kaynak: 'fason', uretimEmriId: 9, emirNo: 'ORN-UE-9', isEmriId: 77, opNo: 30, malzemeId: 1,
+    malzemeAd: 'ORN Flanş', adet: '20', kabulAdet: null, firmaId: 3, firmaAd: 'ORN Kaplama', tasima: 'firma', tetiklendi: Z, erken: false, siparisSatirId: 108 }), isEmriId: 77, fasonGidisi: true });
+  const donus = (id: number) => ({ ...siparisIsi({ ...siparis, id, siparisNo: `ORN-SA-${id}`, tedarikciAdi: 'ORN Kaplama', isEmriId: 77, emirNo: 'ORN-UE-9' }, '2026-11-01'), isEmriId: 77 });
+  for (const girdi of [[gidis(55), gidis(56), donus(108)], [gidis(55), donus(108), donus(109)]]) {
+    const l = fasonSatirlariniBirlestir(girdi);
+    assert.equal(l.length, girdi.length);
+    assert.equal(new Set(l.map((s) => s.anahtar)).size, l.length, 'anahtar tekil');
+    assert.ok(!l.some((s) => s.anahtar.startsWith('fason:')));
+    assert.deepEqual(l.map((s) => s.eylemler), girdi.map((s) => s.eylemler), 'her kalemin eylemi kalır');
+  }
 });

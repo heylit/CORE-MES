@@ -4,10 +4,11 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { malzemeIstekleriSorgusu, toplamalarSorgusu, type IslerCevabi, type IsSatiri, type IsTuru } from '#paylasilan/sozlesme/stok.ts';
 import {
-  IS_KAYNAK_TURLERI, defterIsi, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri, sayimFarkiIsi, sayimIsi, sevkIsi, siparisIsi,
+  IS_KAYNAK_TURLERI, defterIsi, fasonSatirlariniBirlestir, type FasonEsi, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri, sayimFarkiIsi, sayimIsi, sevkIsi, siparisIsi,
   teslimIsi, toplamaIsi, type IsKaynagi,
 } from '../kurallar.ts';
-import { emirlerinProjeleri } from '../../uretim-emirleri/disari.ts';
+import { emirMalzemeleri, emirNolari, emirlerinProjeleri } from '../../uretim-emirleri/disari.ts';
+import { malzemeAdlari } from '../../malzemeler/disari.ts';
 import { projeKodAdlari } from '../../projeler/disari.ts';
 import { kabulSiparisBaglari } from '../sorgular.ts';
 import { acikSiparisSatirlari, siparisSatiriProjeleri } from './giris.ts';
@@ -22,15 +23,19 @@ import { toplamaListesi } from './toplama.ts';
 // Kaynak listeden bir sayfada okunan en çok satır; çip sayısı bu kadarı aşarsa kaynağın kendi toplamına dayanmaz, sayılan kadardır.
 const OKUMA_SINIRI = 200;
 // 4615: satırın projesini bulduran bağ (proje, emir ya da mal kabul satırı); istemciye gitmez, `isler` projeyi yazıp siler.
-interface ProjeKaynagi { projeId?: number | null; emirId?: number | null; kabulSatirId?: number | null }
-type KaynakIsi = IsSatiri & ProjeKaynagi;
+// 4638: emir ve adımın OP'si de buradan; fason eşleşmesi (iş emri, gidiş mi) satırlar birleşince silinir.
+interface ProjeKaynagi { projeId?: number | null; emirId?: number | null; kabulSatirId?: number | null; opNo?: number | null }
+type KaynakIsi = IsSatiri & ProjeKaynagi & FasonEsi;
 type Okuyucu = (db: Db, k: Kullanici) => Promise<KaynakIsi[]>;
 // Kaynak sırası tablonun okuma sırasıdır; her kaynak var olan servisin okumasıdır (yetki ve kapsam süzgeci onun içinde).
 export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
   siparis: async (db) => (await acikSiparisSatirlari(db)).satirlar.map((a) => ({
     ...siparisIsi({ ...a, isEmriId: a.isEmriId ?? null, emirNo: a.emirNo ?? null }, tesisGunu(Date.now())), projeId: a.projeId ?? null,
+    emirId: a.uretimEmriId ?? null, isEmriId: a.isEmriId ?? null,
   })),
-  sevk: async (db) => (await depoSevkListesi(db)).satirlar.map((d) => ({ ...sevkIsi(d), emirId: d.uretimEmriId })),
+  sevk: async (db) => (await depoSevkListesi(db)).satirlar.map((d) => ({
+    ...sevkIsi(d), emirId: d.uretimEmriId, opNo: d.opNo, isEmriId: d.isEmriId, fasonGidisi: d.is === 'cikis' && d.kaynak === 'fason',
+  })),
   rafa: (db) => rafaIsleri(db),
   istek: async (db, k) => {
     const l: KaynakIsi[] = [];
@@ -54,7 +59,10 @@ export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
 // 4615: satırların projesi tek seferde: mal kabul satırı sipariş satırına, sipariş satırı emrine ya da talebine, emir projesine çıkar.
 // Proje okunamazsa satır projesiz gelir (iş listesi düşmez); proje uydurulmaz.
 async function projeleriYaz(db: Db, l: readonly KaynakIsi[], gunluk?: Gunluk): Promise<IsSatiri[]> {
-  const sade = l.map((x): IsSatiri => { const s = { ...x }; delete s.projeId; delete s.emirId; delete s.kabulSatirId; return s; });
+  const sade = l.map((x): IsSatiri => {
+    const s = { ...x }; delete s.projeId; delete s.emirId; delete s.kabulSatirId; delete s.opNo; delete s.isEmriId; delete s.fasonGidisi; return s;
+  });
+  const emirler = await emirBaglari(db, l, gunluk);
   try {
     const baglar = await kabulSiparisBaglari(db, [], l.flatMap((s) => (s.kabulSatirId == null ? [] : [s.kabulSatirId])));
     const kabulSiparisi = new Map(baglar.map((b) => [b.kabulSatirId, b.siparisSatirId]));
@@ -70,11 +78,31 @@ async function projeleriYaz(db: Db, l: readonly KaynakIsi[], gunluk?: Gunluk): P
     return sade.map((s, i) => {
       const id = projeIdleri[i] ?? null;
       const p = id === null ? undefined : projeler.get(id);
-      return { ...s, proje: p === undefined || id === null ? null : { id, ...p } };
+      return { ...s, proje: p === undefined || id === null ? null : { id, ...p }, emir: emirler[i] ?? null };
     });
   } catch (hata) {
     gunluk?.uyar('stok işleri: projeler okunamadı', hata);
-    return sade.map((s) => ({ ...s, proje: null }));
+    return sade.map((s, i) => ({ ...s, proje: null, emir: emirler[i] ?? null }));
+  }
+}
+// 4638: satırın üretim emri (no, ürün adı, adımın OP'si) tek seferde. Okunamazsa satırlar emirsiz gelir (iş listesi düşmez); numarası
+// bulunmayan emir yazılmaz, uydurulmaz.
+async function emirBaglari(db: Db, l: readonly KaynakIsi[], gunluk?: Gunluk): Promise<(NonNullable<IsSatiri['emir']> | null)[]> {
+  const idler = [...new Set(l.flatMap((s) => (s.emirId == null ? [] : [s.emirId])))];
+  if (idler.length === 0) return l.map(() => null);
+  try {
+    const nolar = await emirNolari(db, idler);
+    const malzemeler = await emirMalzemeleri(db, idler);
+    const adlar = await malzemeAdlari(db, [...new Set([...malzemeler.values()].flatMap((m) => (m.malzemeNo === null ? [] : [m.malzemeNo])))]);
+    return l.map((s) => {
+      const no = s.emirId == null ? undefined : nolar.get(s.emirId);
+      if (s.emirId == null || no === undefined) return null;
+      const m = malzemeler.get(s.emirId)?.malzemeNo ?? null;
+      return { id: s.emirId, no, urun: m === null ? null : adlar.get(m) ?? null, opNo: s.opNo ?? null };
+    });
+  } catch (hata) {
+    gunluk?.uyar('stok işleri: emirler okunamadı', hata);
+    return l.map(() => null);
   }
 }
 
@@ -91,8 +119,17 @@ export async function isler(db: Db, k: Kullanici, okuyucular: Record<IsKaynagi, 
       okunamayanlar.push(...IS_KAYNAK_TURLERI[kaynak]);
     }
   }
-  const projeli = await projeleriYaz(db, kaynaklar.flat(), gunluk);
+  // 4638: fason gidiş ve dönüşü kaynaklar arası birleşir; birleşen satır gidişin (sevk) kaynağında kalır, dönüş kendi kaynağından düşer.
+  const birlesik = fasonSatirlariniBirlestir(kaynaklar.flat());
+  const kalan = new Set(birlesik);
+  const birlesen = new Map(birlesik.filter((b) => b.anahtar.startsWith('fason:')).flatMap((b) => (b.isEmriId == null ? [] : [[b.isEmriId, b] as const])));
+  const parcali = kaynaklar.map((l) => l.flatMap((s) => {
+    if (kalan.has(s)) return [s];
+    const b = s.fasonGidisi === true && s.isEmriId != null ? birlesen.get(s.isEmriId) : undefined;
+    return b === undefined ? [] : [b];
+  }));
+  const projeli = await projeleriYaz(db, parcali.flat(), gunluk);
   let i = 0;
-  for (const l of kaynaklar) { parcalar.push({ satirlar: projeli.slice(i, i + l.length) }); i += l.length; }
+  for (const l of parcali) { parcalar.push({ satirlar: projeli.slice(i, i + l.length) }); i += l.length; }
   return isleriBirlestir(parcalar, okunamayanlar, k.islemler);
 }

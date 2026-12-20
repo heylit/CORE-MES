@@ -14,6 +14,24 @@ const ISTEK = isSatiri({ anahtar: 'istek:5', tur: 'istek', no: 'MI-000005', ozet
 const tablo = () => screen.getByRole('table', { name: 'Bekleyen depo işleri' });
 
 describe('Depo işleri tablosu (4470 D3, T9)', () => {
+  it('4638 D1: emirli işte Üretim emri sütunu no ve OP, ipucunda ürün; emirsiz işte boş; fason satırında sevk eylemi Gönder', async () => {
+    const EMIRLI = { ...KABUL, emir: { id: 9, no: 'ORN-UE-9', urun: 'ORN Flanş', opNo: null } };
+    const FASON = isSatiri({ anahtar: 'fason:77', tur: 'fason', no: 'SA-000108', ozet: 'ORN kaplama gidecek', eylemler: [{ anahtar: 'sevk-et', kayitId: 55 }],
+      emir: { id: 9, no: 'ORN-UE-9', urun: 'ORN Flanş', opNo: 30 } });
+    const BOS = isSatiri({ anahtar: 'siparis:8', tur: 'mal_kabul', no: 'SA-000008', ozet: 'ORN eldiven', eylemler: [] });
+    sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([EMIRLI, FASON, BOS])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
+    ac('/stok');
+    await screen.findByText('ORN sac kabul');
+    const basliklar = within(tablo()).getAllByRole('columnheader').map((h) => h.textContent?.trim());
+    expect(basliklar.slice(0, 2)).toEqual(['No', 'Üretim emri']);
+    const hucre = (no: string) => within(within(tablo()).getByText(no).closest('tr')!).getAllByRole('cell')[1]!;
+    expect(hucre('SA-000007').textContent).toBe('ORN-UE-9');
+    expect(hucre('SA-000007').querySelector('[title]')?.getAttribute('title')).toBe('ORN Flanş');
+    expect(hucre('SA-000108').textContent).toBe('ORN-UE-9 · OP 30');
+    expect(hucre('SA-000008').textContent).not.toContain('ORN-UE');
+    const fason = within(tablo()).getByText('SA-000108').closest('tr')!;
+    expect(within(fason).getByRole('button', { name: 'Gönder' })).toBeTruthy();
+  });
   it('4548: bilgi panosu tablonun üstünde; kart tür süzgecidir, yeniden basınca kalkar; ilk dört tür her zaman, öteki yalnız işi varken', async () => {
     const UYARI = isSatiri({ anahtar: 'pano:eksi', tur: 'uyari', no: '2', ozet: '2 malzeme eksi bakiyede', ton: 'hata' });
     sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([KABUL, ISTEK, UYARI])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
