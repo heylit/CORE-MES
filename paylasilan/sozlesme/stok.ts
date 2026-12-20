@@ -1469,6 +1469,12 @@ export const istekAcGovdesi = z.object({
   kaynakIstasyonId: kimlik.nullable().optional(),
 });
 export type IstekAcGovdesi = z.input<typeof istekAcGovdesi>;
+// 4638 D3: depo emir satırından "Malzeme hazırla": emrin ilk hammadde adımı için istek açılır ve hazırlanır (tek işlem). Kimlik istemcinin
+// her basışta ürettiği anahtardır; aynı anahtarla tekrar aynı istekleri döner, iptalden sonra yeni basış yeni istek açar.
+export const emirMalzemeHazirlaGovdesi = z.object({ kaynakKimligi: z.string().trim().min(3).max(80) });
+export type EmirMalzemeHazirlaGovdesi = z.input<typeof emirMalzemeHazirlaGovdesi>;
+export const emirMalzemeHazirlaCevabi = z.object({ istekler: z.array(z.object({ id: z.number().int(), no: z.string(), malzemeId: z.number().int() })) });
+export type EmirMalzemeHazirlaCevabi = z.output<typeof emirMalzemeHazirlaCevabi>;
 // İstasyondan istenen isteği o istasyonun yetkilisi kabul edip teslim gönderir (iki imza korunur: alan teslimi alır) ya da reddeder.
 export const istekKabulGovdesi = z.object({
   ...beklenenSurum, miktar: miktarSemasi, partiId: buyukKimlik.nullable().optional(), statuId: kimlik.nullable().optional(), kaynakKimligi: z.string().trim().min(3).max(120),
@@ -2395,9 +2401,10 @@ export type GozOzetleriCevabi = z.output<typeof gozOzetleriCevabi>;
 // Depo işleri (4470): bekleyen her iş tek satır. Satır yalnız kaynağının bugünkü okuma yetkisini taşıyana gelir; eylem yalnız
 // yapabilene gider (anahtar istemcide var olan pencereye ya da kayda bağlanır). Fiyat ve tutar yoktur. Okunamayan kaynak
 // "okunamadı" olarak döner, sayısı uydurulmaz.
-export const IS_TURLERI = ['mal_kabul', 'sevk', 'transfer', 'istek', 'teslim', 'fason', 'sayim', 'uyari'] as const;
+// 4638 D3: 'uretim' emrin ilk hammadde adımının malzeme işidir (emir satırı); emre bağlı istek, fason ve sipariş satırları altında durur.
+export const IS_TURLERI = ['mal_kabul', 'sevk', 'transfer', 'istek', 'teslim', 'fason', 'sayim', 'uyari', 'uretim'] as const;
 export type IsTuru = (typeof IS_TURLERI)[number];
-export const IS_EYLEMLERI = ['kabul-et', 'sevk-et', 'transfer-et', 'teslim-et', 'say', 'rafa-yerlestir', 'incele'] as const;
+export const IS_EYLEMLERI = ['kabul-et', 'sevk-et', 'transfer-et', 'teslim-et', 'say', 'rafa-yerlestir', 'incele', 'malzeme-hazirla'] as const;
 export type IsEylemiAnahtari = (typeof IS_EYLEMLERI)[number];
 export const IS_TONLARI = ['bilgi', 'uyari', 'hata', 'tamam', 'pasif'] as const;
 export const islerCevabi = z.object({
@@ -2414,6 +2421,8 @@ export const islerCevabi = z.object({
     proje: projeBagi.nullable().optional(),
     // 4638: işin üretim emri (no, ürünün adı, adımın OP'si); emirsiz işte ya da emir okunamazsa null.
     emir: z.object({ id: z.number().int(), no: z.string(), urun: z.string().nullable(), opNo: z.number().int().nullable() }).nullable().optional(),
+    // 4638 D3: emir satırının altında duran satırda o satırın anahtarı ("emir:<id>"); emir satırı olmayan işte null.
+    ust: z.string().nullable().optional(),
   })),
   sayilar: z.record(z.enum(IS_TURLERI), z.number().int()),
   okunamayanlar: z.array(z.enum(IS_TURLERI)),

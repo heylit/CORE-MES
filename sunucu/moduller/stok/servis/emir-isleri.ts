@@ -1,0 +1,95 @@
+import type { Db } from '#cekirdek/db.ts';
+import { cakisma, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
+import { islemKilidiAl } from '#cekirdek/kilit.ts';
+import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
+import type { EmirMalzemeHazirlaCevabi, EmirMalzemeHazirlaGovdesi, IsSatiri, MalzemeIstegiDurumu } from '#paylasilan/sozlesme/stok.ts';
+import { malzemeOzetleri } from '../../malzemeler/disari.ts';
+import { acikEmirKimlikleri, emirlerinAdimIstasyonlari, emirlerinMalzemeIhtiyaci, type AcikEmirKimligi } from '../../uretim-emirleri/disari.ts';
+import { binde, bindenMetin, emirIsi, emreVerilen, ilkHmAdimi, istekAcilisDurumu, type EmirIsiGirdisi } from '../kurallar.ts';
+import * as sorgular from '../sorgular.ts';
+import { belgeNo } from './ortak.ts';
+import { depodakiMiktar, malzemeIstegiGecir } from './teslim.ts';
+
+// 4638 D3: emir açıldığı anda depo işlerinde emir satırı doğar (karar 4638 a, madde 3). Satır emrin ilk hammadde adımının malzemesini
+// izler; malzeme adıma verilince (V2: teslim alınan ile net sarfın büyüğü ihtiyacı karşılayınca) düşer. Üst kayıt (partilere dağıtılmış
+// ana emir) satır açmaz; kolları kendi satırıdır.
+const ACIK_ISTEK: readonly MalzemeIstegiDurumu[] = ['acik', 'stok_yok', 'hazirlaniyor', 'hazirlandi'];
+
+interface IlkAdim { girdi: EmirIsiGirdisi; istasyonId: number | null; acikIstekler: { id: number; malzemeId: number; miktar: string }[] }
+async function ilkAdimlar(db: Db, emirler: readonly AcikEmirKimligi[]): Promise<IlkAdim[]> {
+  const uygun = emirler.filter((e) => e.malzemeNo !== null);
+  const ids = uygun.map((e) => e.id);
+  if (ids.length === 0) return [];
+  const ihtiyaclar = await emirlerinMalzemeIhtiyaci(db, ids);
+  const kartlar = await malzemeOzetleri(db, [...new Set([...ihtiyaclar.values()].flatMap((l) => (l ?? []).map((x) => x.malzemeNo)))]);
+  const adimlar = await emirlerinAdimIstasyonlari(db, ids);
+  const teslimler = await sorgular.emirlerinTeslimAlinani(db, ids);
+  const sarflar = await sorgular.emirlerinNetSarfi(db, ids);
+  const istekler = (await sorgular.emirIstekleri(db, ids)).filter((i) => ACIK_ISTEK.includes(i.durum));
+  const fisler = new Map((await sorgular.emirlerinSonRezerveFisi(db, ids)).map((f) => [f.emirId, f.belgeNo]));
+  const ilkler = uygun.flatMap((e) => { const ilk = ilkHmAdimi(ihtiyaclar.get(e.id) ?? [], (m) => kartlar.get(m)?.tur === 'hammadde'); return ilk === null ? [] : [{ e, ilk }]; });
+  const rezerveler = await sorgular.rezerveler(db, [...new Set(ilkler.flatMap((x) => [...x.ilk.ihtiyac.keys()]))]);
+  const sonuc: IlkAdim[] = [];
+  for (const { e, ilk } of ilkler) {
+    const malzemeler = [...ilk.ihtiyac].map(([malzemeId, ihtiyac]) => {
+      const teslim = teslimler.find((t) => t.emirId === e.id && t.malzemeId === malzemeId);
+      const sarf = sarflar.find((t) => t.emirId === e.id && t.malzemeId === malzemeId);
+      const rezerve = rezerveler.filter((r) => r.uretimEmriId === e.id && r.malzemeId === malzemeId).reduce((a, r) => a + binde(r.miktar), 0n);
+      const k = kartlar.get(malzemeId);
+      return { malzemeId, ad: k?.ad ?? k?.kod ?? null, birim: k?.birim ?? null, ihtiyac, verilen: emreVerilen(binde(teslim?.miktar ?? '0'), binde(sarf?.miktar ?? '0')), rezerve };
+    });
+    const acik = istekler.filter((i) => i.uretimEmriId === e.id && ilk.ihtiyac.has(i.malzemeId));
+    const istasyon = adimlar.get(e.id)?.adimlar.find((a) => a.opNo === ilk.opNo)?.istasyon ?? null;
+    sonuc.push({
+      girdi: {
+        emirId: e.id, emirNo: e.emirNo, acilma: e.acilma, opNo: ilk.opNo, istasyonAd: istasyon?.ad ?? null, malzemeler,
+        istek: acik[0] === undefined ? null : { id: acik[0].istekId, durum: acik[0].durum }, rezerveFisNo: fisler.get(e.id) ?? null,
+      },
+      istasyonId: istasyon?.id ?? null,
+      acikIstekler: acik.map((i) => ({ id: i.istekId, malzemeId: i.malzemeId, miktar: i.miktar })),
+    });
+  }
+  return sonuc;
+}
+
+// Depo işleri kaynağı: açık emirlerin emir satırları; satırın emri `emirId` ile, OP'si `opNo` ile yazılır.
+export async function emirIsleri(db: Db): Promise<(IsSatiri & { emirId: number; opNo: number })[]> {
+  return (await ilkAdimlar(db, await acikEmirKimlikleri(db))).flatMap((a) => {
+    const s = emirIsi(a.girdi);
+    return s === null ? [] : [{ ...s, emirId: a.girdi.emirId, opNo: a.girdi.opNo }];
+  });
+}
+
+// "Malzeme hazırla" (V3, Risk 2-3): ilk adımın eksik her malzemesi için istek depo kişisi adına açılır ve aynı işlemde hazırlanır; hazırlama
+// reddedilirse istekler de açılmaz (işlem geri döner). İki yetki ayrı denetlenir: uç stok.transfer'i, burada stok.istek. Kimlik basış
+// başınadır: aynı anahtar aynı istekleri döner; istek iptal edilip yeniden basılınca yeni anahtar yeni istek açar.
+export async function emirMalzemesiHazirla(db: Db, k: Kullanici, emirId: number, g: EmirMalzemeHazirlaGovdesi): Promise<EmirMalzemeHazirlaCevabi> {
+  if (!islemVarMi(k, 'stok.istek')) throw yetkiYok();
+  // Eksik, açık isteklerden hesaplanır; iki ayrı basış aynı anda okursa ikisi de aynı eksiği açar. Emir başına sıraya girer.
+  await islemKilidiAl(db, 'stok.emir-malzeme-hazirla', emirId);
+  const [e] = await acikEmirKimlikleri(db, emirId);
+  if (e === undefined) throw gecersiz('Emir açık değil; malzeme hazırlanmaz.');
+  const [a] = await ilkAdimlar(db, [e]);
+  if (a === undefined) throw gecersiz(`Emir ${e.emirNo}: hammadde bileşeni olan adım yok.`);
+  const kok = `emir:${emirId}:${g.kaynakKimligi.trim()}`;
+  const onceki = await sorgular.istekleriKoktan(db, `${kok}:`);
+  if (onceki.length > 0) return { istekler: onceki.map((i) => ({ id: i.id, no: i.no, malzemeId: i.malzemeId })).sort((x, y) => x.id - y.id) };
+  const acilan: EmirMalzemeHazirlaCevabi['istekler'] = [];
+  for (const m of a.girdi.malzemeler) {
+    const istenen = a.acikIstekler.filter((i) => i.malzemeId === m.malzemeId).reduce((t, i) => t + binde(i.miktar), 0n);
+    const eksik = m.ihtiyac - m.verilen - istenen;
+    if (eksik <= 0n) continue;
+    const miktar = bindenMetin(eksik);
+    const id = await sorgular.istekAc(db, {
+      no: await belgeNo(db, 'stok.malzeme-istegi-no', 'stok_malzeme_istegi'), kaynakKimligi: `${kok}:${m.malzemeId}`, malzemeId: m.malzemeId, miktar,
+      istasyonId: a.istasyonId, uretimEmriId: emirId, aciklama: `Depo hazırladı (emir ${e.emirNo}, OP ${a.girdi.opNo}).`, kisiId: k.id,
+      durum: istekAcilisDurumu(await depodakiMiktar(db, m.malzemeId), miktar),
+    });
+    if (id === null) continue;
+    const i = (await sorgular.istekBul(db, id))!;
+    await malzemeIstegiGecir(db, k, id, 'hazirla', { surum: i.surum });
+    acilan.push({ id, no: i.no, malzemeId: m.malzemeId });
+  }
+  if (acilan.length === 0) throw cakisma(`Emir ${e.emirNo}: ilk adımın malzemesi zaten istendi ya da verildi.`);
+  return { istekler: acilan };
+}

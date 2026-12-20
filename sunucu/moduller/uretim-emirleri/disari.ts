@@ -26,7 +26,7 @@ import {
   bitenEmirler as bitenEmirlerGetir, bitenIsEmirleriGetir, calismayaGecisAnlari as gecisAnlariGetir, istasyonDurusSureleri as istasyonDuruslariGetir, acikDuruslar as acikDuruslarGetir, kisininIsEmirleriGetir, makineIsAraliklariGetir, makineKullanimAraliklariGetir, makinelerdekiIslerGetir, makineSayimAnlariGetir, makineSureleriGetir, sonGirisleriGetir, standartSureleriGetir, isEmriMakineleriGetir,
 } from './sorgular.ts';
 import type {
-  AkisEmirSatiri, AkisFasonSatiri, AkisIsEmriSatiri, AkisOlaySatiri, AkisSayimSatiri, BitenIsEmriSatiri, EtkilenenEmirSatiri, AcikDurusSatiri, IsEmriZamanSatiri, KisiAcikIsSatiri, MakinedekiIsSatiri, KisiIsEmriSatiri, SayimKirilimi,
+  AkisEmirSatiri, AkisFasonSatiri, AkisIsEmriSatiri, AkisOlaySatiri, AkisSayimSatiri, BitenIsEmriSatiri, EmirSatiri, EtkilenenEmirSatiri, AcikDurusSatiri, IsEmriZamanSatiri, KisiAcikIsSatiri, MakinedekiIsSatiri, KisiIsEmriSatiri, SayimKirilimi,
 } from './sorgular.ts';
 import { hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import type { KayitAramaKaynagi } from '#paylasilan/kayit-aramasi.ts';
@@ -53,6 +53,18 @@ export async function talepEmirSecenekleri(db: Db): Promise<{ id: number; emirNo
     for (const e of await emirleriGetir(db, durum, false)) if (!e.ustKayit) l.push({ id: e.id, emirNo: e.emirNo, parcaNo: e.parcaNo, parcaAd: e.parcaAd });
   }
   return l;
+}
+
+// 4638: depo işlerinin emir satırı istasyonsuz açık emri de (ilk adımı fason ya da kaynaksız) görür; Emir biçimi istasyon ister,
+// bu yüzden yalnız kimlik alanları döner. Üst kayıt gelmez. `id` verilirse yalnız o emir (açık değilse boş).
+export interface AcikEmirKimligi { id: number; emirNo: string; malzemeNo: number | null; acilma: string }
+export async function acikEmirKimlikleri(db: Db, id?: number): Promise<AcikEmirKimligi[]> {
+  const satirlar: EmirSatiri[] = [];
+  if (id !== undefined) {
+    const e = await emirBul(db, id);
+    if (e !== null && (ACIK_EMIR_DURUMLARI as readonly string[]).includes(e.durum)) satirlar.push(e);
+  } else for (const durum of ACIK_EMIR_DURUMLARI) satirlar.push(...await emirleriGetir(db, durum, false));
+  return satirlar.filter((e) => !e.ustKayit).map((e) => ({ id: e.id, emirNo: e.emirNo, malzemeNo: e.malzemeNo, acilma: e.acilma }));
 }
 
 // Arkon tek paket okuması: bir emri, bütün açık emirleri kurmadan, acikEmirler'deki biçimiyle verir; açık değilse null.

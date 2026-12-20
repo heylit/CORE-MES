@@ -147,11 +147,20 @@ export const emirTeslimleri = (db: Db, uretimEmriIdler: readonly number[], isEmr
    WHERE t.uretim_emri_id = ANY($1::int[]) OR t.is_emri_id = ANY($2::int[]) ORDER BY t.gonderim, t.id`, [[...uretimEmriIdler], [...isEmriIdler]]);
 export interface EmirIstekSatiri {
   istekId: number; no: string; uretimEmriId: number; malzemeId: number; istasyonId: number | null; durum: MalzemeIstegiDurumu; acilis: string; kapanis: string | null;
+  miktar: string;
 }
 export const emirIstekleri = (db: Db, uretimEmriIdler: readonly number[]): Promise<EmirIstekSatiri[]> => db.sorgu(
-  `SELECT i.id AS "istekId", i.no, i.uretim_emri_id AS "uretimEmriId", i.malzeme_id AS "malzemeId", i.istasyon_id AS "istasyonId", i.durum,
+  `SELECT i.id AS "istekId", i.no, i.uretim_emri_id AS "uretimEmriId", i.malzeme_id AS "malzemeId", i.istasyon_id AS "istasyonId", i.durum, i.miktar::text AS miktar,
      ${zamanMetni('i.acilis')} AS acilis, CASE WHEN i.durum IN ('teslim', 'iptal') THEN ${zamanMetni('i.guncelleme')} END AS kapanis
    FROM stok_malzeme_istegi i WHERE i.uretim_emri_id = ANY($1::int[]) ORDER BY i.acilis, i.id`, [[...uretimEmriIdler]]);
+// 4638 D3: emre teslim alınan miktar (alınmış teslimler), emir ve malzeme başına.
+export const emirlerinTeslimAlinani = (db: Db, emirIdler: readonly number[]): Promise<{ emirId: number; malzemeId: number; miktar: string }[]> => db.sorgu(
+  `SELECT uretim_emri_id AS "emirId", malzeme_id AS "malzemeId", sum(alinan)::text AS miktar FROM stok_teslim
+    WHERE uretim_emri_id = ANY($1::int[]) AND durum = 'teslim' GROUP BY uretim_emri_id, malzeme_id`, [[...emirIdler]]);
+// 4638 D3: emirlerin mal kabul ayırmasından son Rezerve fişi numarası.
+export const emirlerinSonRezerveFisi = (db: Db, emirIdler: readonly number[]): Promise<{ emirId: number; belgeNo: string }[]> => db.sorgu(
+  `SELECT DISTINCT ON (uretim_emri_id) uretim_emri_id AS "emirId", belge_no AS "belgeNo" FROM stok_rezerve_kaydi
+    WHERE uretim_emri_id = ANY($1::int[]) AND belge_no IS NOT NULL ORDER BY uretim_emri_id, id DESC`, [[...emirIdler]]);
 // Partinin en eski mal kabul zamanı; mal kabulle girmemiş parti (üretim partisi) null taşır.
 export const partiGirisZamanlari = (db: Db, partiIdler: number[]): Promise<{ partiId: number; lotNo: string; malKabulZamani: string | null }[]> => db.sorgu(
   `SELECT p.id::int AS "partiId", p.lot_no AS "lotNo", ${zamanMetni('min(m.zaman)')} AS "malKabulZamani"

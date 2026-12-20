@@ -1235,3 +1235,5 @@ div.tc-stok-akis:has(> .tc-stok-hedef-karolari) { grid-template-columns: minmax(
 .tc-stok-acilis-malzeme > .tc-dugme { flex: none; }
 .tc-stok-acilis-kod { color: var(--muted); white-space: nowrap; }
 @media (max-width: 767px) { .tc-stok-acilis-eylem > .tc-dugme:first-child { flex: 1 1 100%; } }
+/* Emir satırının boş emir hücresi kartta etiketiyle de görünmez. */
+.tc-tablo-kap[data-kip="kart"] td:has(> .tc-stok-bos) { display: none; }
