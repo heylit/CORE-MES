@@ -306,6 +306,20 @@ export async function karantinaAyir(db: Db, g: KarantinaIstegi): Promise<{ lot: 
   return { lot: { id, lotNo }, uyari: null };
 }
 
+// ---- 4637 D6: hatalı kaydı iptalinde -K (Risk D6 koşul 2) ------------------------------------------------------------------------
+// -K stok taşımaz ve doğarken kaynağın adedinden düşmez: iptal yalnız -K'yi kapatır; kaynağa adet ve stok hareketi yazılmaz, soy kalır,
+// kökün K sayacı geri alınmaz (numara yeniden verilmez). Kararlı ya da izli -K reddedilir: bütün iptal geri alınır.
+export const KARANTINA_IPTAL_EDILEMEZ = (lotNo: string): string => `${lotNo} lotunda kalite kararı ya da hareket var; hatalı kaydı kaliteden düzeltilir.`;
+export async function karantinaIptal(db: Db, g: { hataliKaydiId: number; kisiId: number }): Promise<{ lot: { id: number; lotNo: string } | null }> {
+  const kId = await sorgular.karantinaLotuBul(db, g.hataliKaydiId);
+  if (kId === null) return { lot: null };
+  const k = await lotKilitle(db, kId);
+  if (k === null || k.uretimLotNo === null || !karantinaLotuMu(k.uretimLotNo)) return { lot: null };
+  if (k.kaliteKarari !== null || k.durum !== 'acik' || (await sorgular.karantinaIzVar(db, k.id))) throw cakisma(KARANTINA_IPTAL_EDILEMEZ(k.uretimLotNo));
+  if ((await sorgular.refakatPartisiIptal(db, k.id, k.surum, g.kisiId)) === null) throw cakisma(KARANTINA_IPTAL_EDILEMEZ(k.uretimLotNo));
+  return { lot: { id: k.id, lotNo: k.uretimLotNo } };
+}
+
 // ---- D5d: -K lotunda kalite kararı (KURGU 4620 madde 5, T5; Risk D5d koşul 4-5) ------------------------------------------------------
 // Kalite Merkezi kararıyla aynı işlemde, kalite sayımından önce. -K hatalı kaydı bağıyla bulunur; D5c'de bağsız doğmuş -K aynı anda doğan
 // tek adayla eşlenir. Karar -K'ye bir kez yazılır; hurda -H<n>, rework -W<n> doğurur (kökün H/W sayacı, soy -K -> alt). Kabul, şartlı kabul

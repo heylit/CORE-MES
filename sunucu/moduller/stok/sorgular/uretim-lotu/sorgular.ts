@@ -152,6 +152,12 @@ export const bagsizKarantinaLotlari = async (db: Db, emirler: readonly number[],
         AND r.adet = $2
         AND ($3::timestamptz IS NULL OR r.kayit_zamani BETWEEN $3::timestamptz - interval '30 seconds' AND $3::timestamptz)
       ORDER BY r.id`, [emirler, adet, zaman])).map((x) => x.id);
+// 4637 D6: -K'de iz (alt lot, stok partisi, birleşme) varsa hatalı kaydı iptal edilemez (kaliteden düzeltilir).
+export const karantinaIzVar = async (db: Db, lotId: number): Promise<boolean> =>
+  (await db.tek<{ var: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM stok_uretim_lotu_soyu WHERE ust_refakat_partisi_id = $1)
+         OR EXISTS (SELECT 1 FROM stok_parti WHERE refakat_partisi_id = $1)
+         OR EXISTS (SELECT 1 FROM stok_refakat_partisi WHERE id = $1 AND birlestigi_refakat_partisi_id IS NOT NULL) AS var`, [lotId]))!.var;
 // Karar bir kez yazılır: kararlı satırda yazmaz (çağıran 409 döner).
 export const kaliteKarariYaz = async (db: Db, lotId: number, karar: KaliteKarariLotu): Promise<boolean> =>
   (await db.tek<{ id: number }>(

@@ -25,7 +25,7 @@ export async function telafiSayimi(db: Db, kokId: number): Promise<TelafiSayimi>
      SELECT COALESCE(sum(h.adet) FILTER (WHERE h.karar = 'hurda'), 0)::int AS hurda,
             COALESCE(sum(h.adet) FILTER (WHERE h.karar = 'red'), 0)::int AS red,
             (SELECT COALESCE(sum(t.adet), 0)::int FROM uretim_emri t WHERE t.telafi_kaynak_emir_id = $1 AND t.durum <> 'iptal') AS onceki
-       FROM uretim_emirleri_hatali_kaydi h WHERE h.uretim_emri_id IN (SELECT id FROM agac)`, [kokId]);
+       FROM uretim_emirleri_hatali_kaydi h WHERE h.uretim_emri_id IN (SELECT id FROM agac) AND h.iptal_zamani IS NULL`, [kokId]);
   return r ?? { hurda: 0, red: 0, onceki: 0 };
 }
 

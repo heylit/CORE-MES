@@ -342,6 +342,13 @@ export function ustIptalYaz(db: Db, id: number, surum: number): Promise<{ id: nu
   return db.tek(`UPDATE uretim_emri SET durum = 'iptal', iptal = now(), surum = surum + 1 WHERE id = $1 AND surum = $2 RETURNING id`, [id, surum]);
 }
 
+// 4637 D6: hatalı kaydı iptal edilen kol kapanır; adedi üste döner (çağıran yazar), adımları bekler hâlde kalır (adimliIptal gibi).
+export function hataliKoluIptalYaz(db: Db, id: number, surum: number): Promise<{ id: number } | null> {
+  return db.tek(
+    `UPDATE uretim_emri SET durum = 'iptal', iptal = now(), istasyon_id = NULL, surum = surum + 1
+      WHERE id = $1 AND surum = $2 AND durum IN ('taslak', 'planli') RETURNING id`, [id, surum]);
+}
+
 // Birleşme adımının op numarası kaynakta kalır: hedef o adıma gelen sağlamı buradan sayar (UE-PB7).
 export function birlesenPartiyiKapat(db: Db, id: number, hedefId: number, surum: number, birlesmeOpNo: number): Promise<{ id: number } | null> {
   return db.tek(

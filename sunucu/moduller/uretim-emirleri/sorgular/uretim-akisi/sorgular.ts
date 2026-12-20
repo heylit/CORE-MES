@@ -178,11 +178,11 @@ export function uretimAkisiAsamaKayitlari(db: Db, p: UretimAkisiPenceresi): Prom
          UNION ALL
          (SELECT 'ha' || h.id, 'hatali_ayrildi', h.uretim_emri_id, h.is_emri_id, NULL, h.kisi_id, h.adet, NULL, h.hurda_nedeni_id, NULL,
                  h.aciklama, NULL, h.zaman
-            FROM uretim_emirleri_hatali_kaydi h WHERE ${AKIS_KOLU('h.zaman', "'ha' || h.id")})
+            FROM uretim_emirleri_hatali_kaydi h WHERE h.iptal_zamani IS NULL AND ${AKIS_KOLU('h.zaman', "'ha' || h.id")})
          UNION ALL
          (SELECT 'hk' || h.id, 'hatali_' || h.karar, h.uretim_emri_id, h.is_emri_id, NULL, h.karar_kisi_id, h.adet,
                  NULL, NULL, NULL, h.karar_notu, NULL, h.karar_zamani
-            FROM uretim_emirleri_hatali_kaydi h WHERE ${AKIS_KOLU('h.karar_zamani', "'hk' || h.id")})
+            FROM uretim_emirleri_hatali_kaydi h WHERE h.iptal_zamani IS NULL AND ${AKIS_KOLU('h.karar_zamani', "'hk' || h.id")})
        ) b
        JOIN uretim_emri e ON e.id = b.emir_id
        LEFT JOIN uretim_emirleri_is_emri i ON i.id = b.is_emri_id

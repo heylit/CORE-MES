@@ -124,6 +124,40 @@ describe('Hatalı parça (1034)', () => {
     expect(hataliIstegi(emirPaketi, g)?.govde).not.toHaveProperty('payNo');
   });
 
+  it('4637 F2 a: toplu girişte tuş takımı son dokunulan alana yazar; Sil son rakamı siler; hatalıda neden seçilmeden kaydedilmez, son neden yalnız işaretli', () => {
+    window.localStorage.clear();
+    const kayitlar: { saglam: number; hurda: number; neden: string | null }[] = [];
+    render(<TopluGiris kalan={100} kapali={false} nedenler={nedenler} hurdaEtiketi="Hatalı" kaydet={(g) => { kayitlar.push(g); return true; }} />);
+    const tus = (t: string) => { fireEvent.click(screen.getByRole('button', { name: t })); };
+    tus('1'); tus('2'); tus('3'); tus('Sil');
+    expect((screen.getByLabelText('Toplu sağlam') as HTMLInputElement).value).toBe('12');
+    fireEvent.focus(screen.getByLabelText('Toplu hatalı'));
+    tus('2');
+    expect((screen.getByLabelText('Toplu hatalı') as HTMLInputElement).value).toBe('2');
+    const kaydet = screen.getByRole('button', { name: /Kaydet/ }) as HTMLButtonElement;
+    expect(kaydet.disabled).toBe(true);
+    const ilk = screen.getAllByRole('radio')[0]!;
+    expect(ilk.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(ilk);
+    expect(kaydet.disabled).toBe(false);
+    fireEvent.click(kaydet);
+    expect(kayitlar).toEqual([{ saglam: 12, hurda: 2, neden: 'TK' }]);
+    cleanup();
+    render(<TopluGiris kalan={100} kapali={false} nedenler={nedenler} hurdaEtiketi="Hatalı" kaydet={() => true} />);
+    fireEvent.change(screen.getByLabelText('Toplu hatalı'), { target: { value: '1' } });
+    const isaretli = screen.getByRole('radio', { name: /Takım kırılması/ });
+    expect(isaretli.hasAttribute('data-onerilen')).toBe(true);
+    expect(isaretli.getAttribute('aria-checked')).toBe('false');
+    expect((screen.getByRole('button', { name: /Kaydet/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  // Test D5: tuş takımı en çok 6 hane yazar; 7. dokunuş alanı değiştirmez.
+  it('toplu tuş takımı 7. haneyi yazmaz', () => {
+    render(<TopluGiris kalan={null} kapali={false} nedenler={nedenler} hurdaEtiketi="Hatalı" kaydet={() => true} />);
+    for (const t of ['1', '2', '3', '4', '5', '6', '7']) fireEvent.click(screen.getByRole('button', { name: t }));
+    expect((screen.getByLabelText('Toplu sağlam') as HTMLInputElement).value).toBe('123456');
+  });
+
   it('toplu girişte CORE işinde ikinci alan Hatalı adını taşır (1044 a); öteki işte Hurda kalır', () => {
     const { unmount } = render(<TopluGiris kalan={10} kapali={false} nedenler={nedenler} hurdaEtiketi="Hatalı" kaydet={() => true} />);
     expect(screen.getByLabelText('Toplu hatalı')).toBeTruthy();

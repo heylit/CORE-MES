@@ -2206,6 +2206,37 @@ export const HATALI_KALITE_ADIMI = 'Bu adım kalite kararıyla kapanır; kararı
 export const HATALI_KAYIT_YOK = 'Hatalı parça kaydı bulunamadı.';
 export const HATALI_KARAR_VERILMIS = 'Bu hatalı parçanın kalite kararı verilmiş.';
 export const HATALI_KALITE_BASLAMIS = 'Kalite adımı başka yoldan başlamış ya da kalkmış; karar yazılamaz.';
+
+// 4637 D6 (Hatalı −1, 20.12 a): operatör kendi son hatalı kaydını kalite karar vermeden iptal eder. Yalnız kol yolu ("emir" yolu adımı
+// bitirir, geri açmak pahalı); kolda iş izi yoksa, üst emir ve hatalı adım açıksa, kayıt HATALI_IPTAL_SURESI_DK içindeyse. Başka her
+// durumda kayıt kaliteden düzeltilir.
+export const HATALI_IPTAL_SURESI_DK = 15;
+export const HATALI_IPTAL_EDILMIS = 'Bu hatalı kaydı iptal edilmiş.';
+export const HATALI_IPTAL_KALITEDEN = 'Bu hatalı kaydı kaliteden düzeltilir.';
+export interface HataliIptalDurumu {
+  kayit: { id: number; kisiId: number; zaman: string; karar: string | null; iptalZamani: string | null; uretimEmriId: number; hedefEmirId: number };
+  kisiId: number;
+  // Kişinin bu adımdaki iptalsiz son kaydı (sonHataliKaydi).
+  sonKayitId: number | null;
+  ust: { durum: EmirDurumu; arsiv: boolean } | null;
+  hataliAdimDurumu: IsEmriDurumu | null;
+  kol: { durum: EmirDurumu; arsiv: boolean; ustEmirId: number | null } | null;
+  kolAdimlari: readonly { durum: IsEmriDurumu }[];
+  koldaIz: boolean;
+  an: string;
+}
+export function hataliIptalIhlali(d: HataliIptalDurumu): string | null {
+  const k = d.kayit;
+  if (k.iptalZamani !== null) return HATALI_IPTAL_EDILMIS;
+  if (k.karar !== null || k.kisiId !== d.kisiId || d.sonKayitId !== k.id) return HATALI_IPTAL_KALITEDEN;
+  if (k.hedefEmirId === k.uretimEmriId || d.kol === null || d.kol.ustEmirId !== k.uretimEmriId) return HATALI_IPTAL_KALITEDEN;
+  if (Date.parse(d.an) - Date.parse(k.zaman) > HATALI_IPTAL_SURESI_DK * 60_000) return HATALI_IPTAL_KALITEDEN;
+  if (d.ust === null || acikEmirIhlali(d.ust.durum, d.ust.arsiv) !== null) return HATALI_IPTAL_KALITEDEN;
+  if (d.hataliAdimDurumu === null || d.hataliAdimDurumu === 'tamam' || d.hataliAdimDurumu === 'iptal') return HATALI_IPTAL_KALITEDEN;
+  if (d.kol.arsiv || (d.kol.durum !== 'planli' && d.kol.durum !== 'taslak')) return HATALI_IPTAL_KALITEDEN;
+  if (d.koldaIz || d.kolAdimlari.some((a) => a.durum !== 'bekliyor')) return HATALI_IPTAL_KALITEDEN;
+  return null;
+}
 export const SARTLI_KABUL_NOTSUZ = 'Şartlı kabulde şartı not olarak yazın.';
 // 1211: kabul ve şartlı kabul parçayı olduğu gibi ana partiye katar (rework ve tekrar adımları kalkar); şartlı kabulde şart notu zorunludur.
 export const kabulKarariMi = (karar: string): boolean => karar === 'kabul' || karar === 'sartli_kabul';
@@ -2294,10 +2325,11 @@ export const hataliYolu = (d: BolmeDurumu, adimSira: number, adet: number): Hata
 
 // arsivdeKarar: hedef 2721 arşivindedir (iptal, kapanışı açık); 2731 b ile yalnız rework kapalıdır.
 export function hataliKarariIhlali(
-  kayit: { karar: string | null }, kaliteAdimi: { durum: IsEmriDurumu } | null, hedef: { durum: EmirDurumu; arsiv: boolean } | null,
+  kayit: { karar: string | null; iptalZamani?: string | null }, kaliteAdimi: { durum: IsEmriDurumu } | null, hedef: { durum: EmirDurumu; arsiv: boolean } | null,
   arsivdeKarar: HataliKarari | null = null,
 ): string | null {
   if (kayit.karar !== null) return HATALI_KARAR_VERILMIS;
+  if (kayit.iptalZamani != null) return HATALI_IPTAL_EDILMIS;
   if (hedef === null || kaliteAdimi === null) return HATALI_KALITE_BASLAMIS;
   if (arsivdeKarar === 'rework') return HATALI_ARSIVDE_REWORK;
   const acik = arsivdeKarar === null ? acikEmirIhlali(hedef.durum, hedef.arsiv) : null;
