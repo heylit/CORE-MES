@@ -135,7 +135,7 @@ export function uretimLotuSecenekleri(k: {
   const teslimEt = !k.kartAcik ? kapali('Kart kapalı.') : k.yoldaki !== null ? kapali('Lot yolda; önce teslim alınsın.')
     : !k.stoklu ? kapali('Lotun stoğu yok.') : !k.yerVar ? kapali('Lot senin yerinde değil.')
     : { acik: true, metin: k.siradaki === null ? 'Nereye: istasyon ya da yer okut.' : `Sıradaki: ${k.siradaki}` };
-  const isEmri = !k.kartAcik ? kapali('Kart kapalı.') : k.yoldaki !== null ? kapali('Lot yolda; önce teslim al.')
+  const isEmri = !k.kartAcik ? kapali('Kart kapalı.') : k.yoldaki !== null ? kapali('Lot yolda; önce teslim alınsın.')
     : k.istasyonda ? { acik: true, metin: k.baslamis ? 'İşe geç' : 'İşi aç' }
     : kapali(k.stoklu ? 'Lot bir istasyonunda değil; önce istasyona teslim edilir.' : 'Lotun stoğu yok.');
   const onerilen = k.anaEylem === 'teslim-al' ? 'teslim-al' : k.anaEylem === 'teslim-et' ? 'teslim-et' : 'is-emri';

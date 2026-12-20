@@ -40,7 +40,7 @@ import {
   artikParcaCevabi, artikParcaGovdesi, artikParcaKapatGovdesi, artikParcaParametresi, artikParcalarCevabi, artikParcalarSorgusu, ayirmaCevabi, ayirmaIlerletGovdesi,
   ayirmaIptalGovdesi, ayirmaIstekleriCevabi, ayirmaIstekleriSorgusu, ayirmaParametresi, ihtiyaclarCevabi, olcuAramaCevabi, olcuAramaSorgusu, stoktanKarsilaGovdesi,
 } from '#paylasilan/sozlesme/stok-kontrol.ts';
-import { uretimLotlariCevabi, uretimLotuBolCevabi, uretimLotuBolGovdesi } from '#paylasilan/sozlesme/stok.ts';
+import { uretimLotlariCevabi, uretimLotuBolCevabi, uretimLotuBolGovdesi, uretimLotuBolmeCevabi } from '#paylasilan/sozlesme/stok.ts';
 import * as s from './servis.ts';
 import * as mf from './malzeme-fisi.ts';
 import { emrinFisleri } from './emir-fisleri.ts';
@@ -308,6 +308,8 @@ export const uclar = [
   uc({ yontem: 'GET', yol: '/stok/refakat-kartlari', yetki: OKUMA, sorgu: refakatKartlariSorgusu, cevap: refakatKartlariCevabi, isle: ({ db, sorgu }) => s.refakatKartlari(db, sorgu.durum, sorgu.malzemeId ?? null) }),
   // 4620: üretim lotları (numaralı refakat partileri); stoğu okuyan görür.
   uc({ yontem: 'GET', yol: '/stok/uretim-lotlari', yetki: OKUMA, cevap: uretimLotlariCevabi, isle: ({ db }) => s.uretimLotlari(db) }),
+  uc({ yontem: 'GET', yol: '/stok/uretim-lotlari/:id/bolme', yetki: 'stok.transfer', parametre: kimlikParametresi, cevap: uretimLotuBolmeCevabi,
+    isle: ({ db, parametre }) => s.bolmeOnizleme(db, parametre.id) }),
   // 4620 D5: elle bölme (Stok Merkezi > Üretim lotları); depo işlemi.
   uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/uretim-lotlari/:id/bol', yetki: 'stok.transfer', parametre: kimlikParametresi,
     govde: uretimLotuBolGovdesi, cevap: uretimLotuBolCevabi, isle: ({ db, kullanici, parametre, govde }) => s.elleBol(db, kullanici.id, parametre.id, govde) }),
