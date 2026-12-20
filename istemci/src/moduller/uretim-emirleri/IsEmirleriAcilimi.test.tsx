@@ -286,6 +286,23 @@ describe('4549 D3-D4 iş emri düzenleme penceresi', () => {
     expect(yazilar[0]!.govde).toEqual({ opNo: 20, kaynak: { tur: 'makine', id: 81 }, surum: 4 });
   });
 
+  it('4639: makinesiz fason ve istasyonsuz iş emrinde "Bütün istasyon" ve kalem yoktur', async () => {
+    const veri = { emir: { ...ayrinti.emir, isEmirleri: [
+      { ...isEmri(71, 20, 'Kaplama', null, 'bekliyor'), istasyon: null, fason: { firma: { id: 5, ad: 'Deneme Fason' } } },
+      { ...isEmri(72, 30, 'Frezeleme', null, 'bekliyor'), istasyon: null },
+      isEmri(73, 40, 'Taşlama', null, 'bekliyor'),
+    ] } };
+    sunucuKur(YAZAR, { 'GET /uretim-emirleri': () => json(200, { emirler: [EMIR] } satisfies EmirlerCevabi), 'GET /adimli-emirler/1': () => json(200, veri) });
+    ac([{ yol: '/uretim-emirleri', ekran: UretimEmirleri }], '/uretim-emirleri');
+    await screen.findByText('EM-1');
+    fireEvent.click(screen.getByRole('button', { name: /^Aç: / }));
+    const tablo = await screen.findByRole('table', { name: 'EM-1 iş emirleri' });
+    const satirlar = within(tablo).getAllByRole('row').slice(1);
+    const hucre = (r: HTMLElement) => r.querySelector('td[data-baslik="Makine / kişi"]')?.textContent;
+    expect(satirlar.map(hucre)).toEqual([expect.stringMatching(/^—/), expect.stringMatching(/^—/), 'Bütün istasyon']);
+    expect(within(tablo).getAllByRole('button', { name: /düzenle$/ }).map((d) => d.getAttribute('aria-label'))).toEqual(['EM-1-40 düzenle']);
+  });
+
   it('4639: ana makine "Seçilmedi" yapılınca adim-kaynagi null gider, öteki makineler boşalır ve kapanır; adim-adaylari gitmez', async () => {
     const adayli = { emir: { ...bekleyen.emir, isEmirleri: [bekleyen.emir.isEmirleri[0]!, { ...bekleyen.emir.isEmirleri[1]!, adaylar: ayrinti.emir.isEmirleri[0]!.adaylar }] } };
     const { istekler, pencere } = await pencereAc(YAZAR, adayli, { 'POST /adimli-emirler/1/adim-kaynagi': () => json(200, adayli) });
