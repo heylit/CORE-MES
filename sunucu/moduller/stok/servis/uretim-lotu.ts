@@ -6,12 +6,12 @@ import { denetimYaz } from '../../denetim/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzeti } from '../../malzemeler/disari.ts';
 import { revizyonKunyeleri } from '../../rota/disari.ts';
-import { lotlarinSonAdimi, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
+import { emrinBirlesmisKollari, lotBirlesmesiIcinEmirleriKilitle, lotlarinSonAdimi, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { IstekHam, RefakatPartisiHam } from '../sorgular.ts';
 import {
-  BIRLESMIS_LOT, birlesmeEngeli, birlesmeSoyMiktari, type BirlesecekLot, HURDA_LOTU, hurdaLotuMu, KALITE_KARARI_ADI, kaliteLotu, kaliteLotuEngeli, karantinaLotuMu, LOT_AKISI_ESKI_YOL, lotBolmeSatiri, lotDagilimi, lotGonderimi, lotNoEkli, sonrakiEk, uretimLotuTeslimEngeli, type LotAdimi, type LotBakiyesi, type LotIstegi,
+  BIRLESMIS_LOT, birlesmeEngeli, birlesmeSoyMiktari, birlesmeUstu, type BirlesecekLot, type ReworkKatilimi, HURDA_LOTU, hurdaLotuMu, KALITE_KARARI_ADI, kaliteLotu, kaliteLotuEngeli, karantinaLotuMu, LOT_AKISI_ESKI_YOL, lotBolmeSatiri, lotDagilimi, lotGonderimi, lotNoEkli, sonrakiEk, uretimLotuTeslimEngeli, type LotAdimi, type LotBakiyesi, type LotIstegi,
 } from '../uretim-lotu-kurallar.ts';
 import { dusumDenetle } from './hareket.ts';
 import { adlar, bakiyeDegistir, emirNoDe, emirNoHaritasi, hareket, partiRevizyonu, siraliKilitle } from './ortak.ts';
@@ -529,10 +529,11 @@ export async function hazirlikIstekleriniKapat(db: Db, kisiId: number, h: Hazirl
 }
 
 // ---- D6: elle birleştirme (KURGU 4620 madde 2 a, 6, T4, T9; Risk D6 plan koşul 1-4) -------------------------------------------------
-// Yeni lot en küçük kimlikli lotun kökünden yeni harf alır; her malzemede yeni parti, her eski lot partisinden aynı yer, statü ve
+// Yeni lot en küçük kimlikli lotun (-W varsa ana emrin en küçük lotunun) kökünden yeni harf alır; her malzemede yeni parti, her eski lot partisinden aynı yer, statü ve
 // kalitede tek transfer; eski lotlar "birleşti" (kart okutulunca birleştiği lot açılır), soyda lot başına bir 'birlesme' satırı.
-// Kilit sırası (T4, Risk K2): bütün kökler artan -> bütün lotlar artan -> seçilen kökün sayacı -> bakiye satırları -> emir işlem kilidi.
-interface BirlesmeDurumu { lotlar: BirlesecekLot[]; adetler: Map<number, number | null>; partiler: Map<number, { partiId: number; malzemeId: number }[]> }
+// Kilit sırası (T4, Risk K2; D7c2b): lotların emirleri artan (paylaşımlı) -> bütün kökler artan -> bütün lotlar artan -> seçilen kökün sayacı
+// -> bakiye satırları -> emir işlem kilidi.
+interface BirlesmeDurumu { lotlar: BirlesecekLot[]; adetler: Map<number, number | null>; partiler: Map<number, { partiId: number; malzemeId: number }[]>; rework: ReworkKatilimi | undefined }
 async function birlesmeDurumu(db: Db, idler: readonly number[]): Promise<BirlesmeDurumu> {
   const ham = await sorgular.birlesmeLotlari(db, idler);
   if (ham.length !== new Set(idler).size) throw bulunamadi('Üretim lotu bulunamadı.');
@@ -552,15 +553,33 @@ async function birlesmeDurumu(db: Db, idler: readonly number[]): Promise<Birlesm
       hazirlikta: hedef !== null && stok.some((s) => s.satirlar.some((b) => b.miktar > 0n && b.konumId === hedef)),
     });
   }
-  return { lotlar, adetler: new Map(ham.map((h) => [h.id, h.adet])), partiler };
+  return { lotlar, adetler: new Map(ham.map((h) => [h.id, h.adet])), partiler, rework: await reworkKatilimi(db, lotlar) };
 }
-const enKucuk = (lotlar: readonly BirlesecekLot[]): BirlesecekLot => lotlar.reduce((a, b) => (b.id < a.id ? b : a));
+// D7c2b: seçimde -W varsa ana emre katılmış kollar ve lotların son adımları (elleBirlestir'de kök ve lot kilitlerinden sonra okunur).
+// -W'nin son adımı yalnız kendi sağlam sayımıdır: üstünden (-K, ana lot) devralınmaz; hatalı parça o adımı yeniden yapmadan ana lotla
+// aynı yerde sayılmaz (devralınsa ana lot ilerledikçe -W de ilerlemiş görünürdü).
+async function reworkKatilimi(db: Db, lotlar: readonly BirlesecekLot[]): Promise<ReworkKatilimi | undefined> {
+  const rework = lotlar.filter((l) => kaliteLotu(l.lotNo, l.kaliteKarari) === 'rework');
+  if (rework.length === 0) return undefined;
+  const ana = birlesmeUstu(lotlar);
+  const katilan = await emrinBirlesmisKollari(db, ana.uretimEmriId);
+  const digerleri = await lotSonAdimlari(db, lotlar.filter((l) => !rework.includes(l)).map((l) => l.id));
+  const emirler = [...new Set([ana.uretimEmriId, ...katilan, ...rework.map((l) => l.uretimEmriId)])];
+  const kendi = new Map((await lotlarinSonAdimi(db, emirler, rework.map((l) => l.id))).map((a) => [a.refakatPartisiId, a.opNo]));
+  return {
+    katilanEmirler: new Set(katilan),
+    sonAdimlar: new Map([
+      ...[...digerleri].map(([id, a]) => [id, { opNo: a.sonAdim?.opNo ?? null, belirsiz: a.belirsiz }] as const),
+      ...rework.map((l) => [l.id, { opNo: kendi.get(l.id) ?? null, belirsiz: false }] as const),
+    ]),
+  };
+}
 const lotToplami = (l: BirlesecekLot, malzemeId: number): bigint =>
   l.stok.filter((s) => s.malzemeId === malzemeId).flatMap((s) => s.satirlar).reduce((t, b) => t + (b.miktar > 0n ? b.miktar : 0n), 0n);
 async function birlesikAdet(db: Db, d: BirlesmeDurumu): Promise<number | null> {
   const adetler = d.lotlar.map((l) => d.adetler.get(l.id) ?? null);
   if (adetler.every((a) => a !== null)) return adetler.reduce((t, a) => t + a!, 0);
-  const l = enKucuk(d.lotlar);
+  const l = birlesmeUstu(d.lotlar);
   const toplam = d.lotlar.reduce((t, x) => t + lotToplami(x, l.malzemeId), 0n);
   return kartAdedi(db, l.uretimEmriId, l.malzemeId, toplam > 0n ? bindenMetin(toplam) : null);
 }
@@ -572,8 +591,8 @@ const yerKodu = async (db: Db, l: BirlesecekLot): Promise<string | null> => {
 export async function birlesmeOnizleme(db: Db, idler: readonly number[]): Promise<UretimLotuBirlesmeCevabi> {
   if (new Set(idler).size !== idler.length) throw dogrulama('Aynı lot iki kez seçildi.', 'idler');
   const d = await birlesmeDurumu(db, idler);
-  const engel = birlesmeEngeli(d.lotlar);
-  const ilk = enKucuk(d.lotlar);
+  const engel = birlesmeEngeli(d.lotlar, d.rework);
+  const ilk = birlesmeUstu(d.lotlar);
   const kok = await sorgular.kokSayaclariKilitle(db, ilk.kokId, false);
   const ek = kok === null ? null : sonrakiEk(kok, 'birlesme');
   const lotlar = [];
@@ -587,15 +606,17 @@ export async function birlesmeOnizleme(db: Db, idler: readonly number[]): Promis
 }
 export async function elleBirlestir(db: Db, kisiId: number, idler: readonly number[]): Promise<{ yeni: { id: number; lotNo: string; adet: number | null }; birlesenler: string[] }> {
   if (new Set(idler).size !== idler.length) throw dogrulama('Aynı lot iki kez seçildi.', 'idler');
+  // 4620 D7c2b (Risk koşul 1): önce lotların emirleri (paylaşımlı); sayım emri FOR UPDATE kilitleyip lotu kilitler, aynı sıra.
+  await lotBirlesmesiIcinEmirleriKilitle(db, [...new Set((await sorgular.birlesmeLotlari(db, idler)).map((l) => l.uretimEmriId))]);
   const kokSet = new Set<number>();
   for (const id of idler) kokSet.add((await sorgular.lotunKoku(db, id)) ?? id);
   const kokler = [...kokSet].sort((a, b) => a - b);
   for (const k of kokler) await sorgular.refakatPartisiBul(db, k, true);
   for (const id of [...idler].sort((a, b) => a - b)) await sorgular.refakatPartisiBul(db, id, true);
   const d = await birlesmeDurumu(db, idler);
-  const engel = birlesmeEngeli(d.lotlar);
+  const engel = birlesmeEngeli(d.lotlar, d.rework);
   if (engel !== null) throw engel.cakisma ? cakisma(engel.ileti) : dogrulama(engel.ileti, 'idler');
-  const ust = enKucuk(d.lotlar);
+  const ust = birlesmeUstu(d.lotlar);
   const kok = await sorgular.kokSayaclariKilitle(db, ust.kokId);
   if (kok === null) throw dogrulama('Lotun kökü bulunamadı.', 'idler');
   const ek = sonrakiEk(kok, 'birlesme');
