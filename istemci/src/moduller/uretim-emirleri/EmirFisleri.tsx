@@ -5,6 +5,7 @@ import type { EmirFisKarti, EmirFisKartiCevabi, EmirFisleriCevabi, HareketYazani
 import { DurumKutusu, Rozet, Simge, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { revizyonNotlari } from '../plan/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { zamanMetni } from './gorunum.ts';
 
@@ -74,7 +75,13 @@ const MRP_SUTUNLARI: Sutun<MrpSatiri>[] = [
     csv: (m) => `${m.malzeme.kod ?? ''} ${m.malzeme.ad ?? ''}`.trim(),
   },
   { anahtar: 'brut', baslik: 'Brüt', hizala: 'sag', kirilmaz: true, hucre: (m) => miktarMetni(m.brut, m.malzeme.birim) },
-  { anahtar: 'serbest', baslik: 'Serbest stok', hizala: 'sag', kirilmaz: true, hucre: (m) => miktarMetni(m.serbest, m.malzeme.birim) },
+  {
+    anahtar: 'serbest', baslik: 'Serbest stok', hizala: 'sag', kirilmaz: true, hucre: (m) => {
+      const notlar = revizyonNotlari(m);
+      if (notlar.length === 0) return miktarMetni(m.serbest, m.malzeme.birim);
+      return <>{miktarMetni(m.serbest, m.malzeme.birim)}{notlar.map((n) => <span key={n} className="tc-emir-alt-satir">{n}</span>)}</>;
+    },
+  },
   { anahtar: 'siparis', baslik: 'Açık sipariş', hizala: 'sag', kirilmaz: true, hucre: (m) => miktarMetni(m.acikSiparis, m.malzeme.birim) },
   {
     anahtar: 'net', baslik: 'Net ihtiyaç', hizala: 'sag', kirilmaz: true,

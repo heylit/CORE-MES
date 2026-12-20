@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { MrpIhtiyaciCevabi } from '#paylasilan/sozlesme/plan.ts';
-import { gunMetni, mrpOzeti, sayiMetni, suz, turAdi, yetkiNotu, type MrpSatiri } from './kurallar.ts';
+import { gunMetni, mrpOzeti, revizyonNotlari, sayiMetni, suz, turAdi, yetkiNotu, type MrpSatiri } from './kurallar.ts';
 
 // Malzeme ihtiyacı ekranının saf kuralları (1560). Veriler uydurmadır.
 
 const satir = (id: number, kod: string, ek: Partial<MrpSatiri> = {}): MrpSatiri => ({
   malzeme: { id, kod, ad: `Malzeme ${kod}`, tur: 'hammadde', birim: 'kg' }, brut: 10, serbest: 0, acikSiparis: 0, net: 0, emniyetPayi: null,
-  ihtiyacTarihi: '2026-11-03', eksikTarihi: null, emirler: ['E-1'], acilanlar: [], acildi: false, ...ek,
+  ihtiyacTarihi: '2026-11-03', eksikTarihi: null, emirler: ['E-1'], acilanlar: [], acildi: false, revizyon: null, ...ek,
 });
 const RAPOR: MrpIhtiyaciCevabi = {
   hesaplanan: '2026-11-01T09:00:00.000Z', stokGorunur: true, satinAlmaGorunur: true, urunsuzEmir: 0,
@@ -42,6 +42,15 @@ describe('malzeme ihtiyacı kuralları', () => {
       baslik: 'Stok okuma yetkiniz yok.', metin: 'Serbest stok ve emniyet payı, net ihtiyaç ve eksik günü gösterilmez; brüt ihtiyaç ve günleri tam.' });
     expect(yetkiNotu({ stokGorunur: true, satinAlmaGorunur: false })?.metin).toBe('Açık sipariş, net ihtiyaç ve eksik günü gösterilmez; brüt ihtiyaç ve günleri tam.');
     expect(yetkiNotu({ stokGorunur: false, satinAlmaGorunur: false })?.baslik).toBe('Stok ve satın alma okuma yetkiniz yok.');
+  });
+
+  it('4620 D7d1: revizyon notu yalnız sıfır olmayan kalemde; yürürlükte revizyon yoksa ya da revizyon null ise not yok', () => {
+    const r = (farkli: number, bilinmiyor: number, yururlukte: string | null = 'C') => ({ revizyon: { yururlukte, farkli, farkliRevizyonlar: farkli ? ['A', 'B'] : [], bilinmiyor } });
+    expect(revizyonNotlari(r(4, 2.5))).toEqual(['Rev farklı (A, B) 4, sayılmadı', 'Rev bilinmiyor 2,5, sayıldı']);
+    expect(revizyonNotlari(r(0, 2))).toEqual(['Rev bilinmiyor 2, sayıldı']);
+    expect(revizyonNotlari(r(0, 0))).toEqual([]);
+    expect(revizyonNotlari(r(4, 2, null))).toEqual([]);
+    expect(revizyonNotlari({ revizyon: null })).toEqual([]);
   });
 
   it('süzgeç: eksik, ağaçtan ve Türkçe büyük-küçük harfe duyarsız arama', () => {

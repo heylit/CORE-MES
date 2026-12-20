@@ -23,6 +23,17 @@ export const zamanMetni = (iso: string) =>
 // 1545 a: net ve eksik günü ancak stok da satın alma da görünürken bilinir.
 export const netGorunur = (c: Pick<MrpIhtiyaciCevabi, 'stokGorunur' | 'satinAlmaGorunur'>) => c.stokGorunur && c.satinAlmaGorunur;
 
+// 4620 D7d1 (8 a, Risk 4): mamul ve yarı mamulde serbest stoğun revizyon notu. Farklı revizyon sayılmadığını, revizyonu bilinmeyen eski
+// stok sayıldığını açıkça söyler; sıfırda satır yoktur.
+export function revizyonNotlari(s: Pick<MrpSatiri, 'revizyon'>): string[] {
+  const r = s.revizyon;
+  if (r === null || r.yururlukte === null) return [];
+  const l: string[] = [];
+  if (r.farkli !== 0) l.push(`Rev farklı${r.farkliRevizyonlar.length > 0 ? ` (${r.farkliRevizyonlar.join(', ')})` : ''} ${sayiMetni(r.farkli)}, sayılmadı`);
+  if (r.bilinmiyor !== 0) l.push(`Rev bilinmiyor ${sayiMetni(r.bilinmiyor)}, sayıldı`);
+  return l;
+}
+
 // Satın alınacak eksik: ağaçla açılan yarı mamulün kalanı üretilir, eksik sayılmaz.
 const eksikMi = (s: MrpSatiri) => s.net !== null && s.net > 0 && !s.acildi;
 

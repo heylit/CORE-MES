@@ -13,18 +13,19 @@ const RAPOR: MrpIhtiyaciCevabi = {
   hesaplanan: '2026-11-01T09:00:00.000Z', stokGorunur: true, satinAlmaGorunur: true, urunsuzEmir: 1,
   satirlar: [
     { malzeme: { id: 1, kod: 'YM-1', ad: 'Gövde', tur: 'yarimamul', birim: 'adet' }, brut: 24, serbest: 8, acikSiparis: 0, net: 16, emniyetPayi: null,
-      ihtiyacTarihi: '2026-11-04', eksikTarihi: '2026-11-04', emirler: ['E-1', 'E-2'], acilanlar: [], acildi: true },
+      ihtiyacTarihi: '2026-11-04', eksikTarihi: '2026-11-04', emirler: ['E-1', 'E-2'], acilanlar: [], acildi: true,
+      revizyon: { yururlukte: 'C', farkli: 4, farkliRevizyonlar: ['B'], bilinmiyor: 2 } },
     { malzeme: { id: 2, kod: 'HM-1', ad: 'Çubuk', tur: 'hammadde', birim: 'kg' }, brut: 186.5, serbest: 42, acikSiparis: 100, net: 44.5, emniyetPayi: 0,
-      ihtiyacTarihi: '2026-11-03', eksikTarihi: '2026-11-05', emirler: ['E-1'], acilanlar: [{ id: 1, kod: 'YM-1' }], acildi: false },
+      ihtiyacTarihi: '2026-11-03', eksikTarihi: '2026-11-05', emirler: ['E-1'], acilanlar: [{ id: 1, kod: 'YM-1' }], acildi: false, revizyon: null },
     { malzeme: { id: 3, kod: 'TM-1', ad: 'Rulman', tur: 'ticari_mal', birim: 'adet' }, brut: 4, serbest: 10, acikSiparis: 0, net: 0, emniyetPayi: null,
-      ihtiyacTarihi: null, eksikTarihi: null, emirler: ['E-3'], acilanlar: [], acildi: false },
+      ihtiyacTarihi: null, eksikTarihi: null, emirler: ['E-3'], acilanlar: [], acildi: false, revizyon: null },
   ],
 };
 
 // 1545 a: sunucu görmeyene alanları null yollar.
 const gizle = (stok: boolean, sa: boolean): MrpIhtiyaciCevabi => ({ ...RAPOR, stokGorunur: stok, satinAlmaGorunur: sa, satirlar: RAPOR.satirlar.map((s) => ({
   ...s, serbest: stok ? s.serbest : null, emniyetPayi: stok ? s.emniyetPayi : null, acikSiparis: sa ? s.acikSiparis : null,
-  net: stok && sa ? s.net : null, eksikTarihi: stok && sa ? s.eksikTarihi : null,
+  net: stok && sa ? s.net : null, eksikTarihi: stok && sa ? s.eksikTarihi : null, revizyon: stok ? s.revizyon : null,
 })) });
 
 function ciz(cevap: MrpIhtiyaciCevabi | Error) {
@@ -52,6 +53,15 @@ describe('malzeme ihtiyacı ekranı', () => {
     expect(screen.getAllByText('05.11.2026').length).toBe(2); // ilk eksik günü kartı ve satır; ağaçla açılan yarı mamulün günü sayılmaz
     expect(screen.getByText(/1 açık emrin ürünü yok/)).toBeTruthy();
     expect(screen.queryByText(/okuma yetkiniz yok/)).toBeNull();
+  });
+
+  it('4620 D7d1: yarı mamulün serbest stoğu altında farklı revizyon "sayılmadı", bilinmeyen "sayıldı"; revizyonsuz satırda not yok', async () => {
+    ciz(RAPOR);
+    await ac();
+    await screen.findByText('HM-1');
+    expect(screen.getByText('Rev farklı (B) 4, sayılmadı')).toBeTruthy();
+    expect(screen.getByText('Rev bilinmiyor 2, sayıldı')).toBeTruthy();
+    expect(document.querySelectorAll('.tc-mrp-rev').length).toBe(2);
   });
 
   it('süzgeç ve arama listeyi daraltır', async () => {
