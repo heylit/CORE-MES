@@ -29,8 +29,9 @@ function CevrimDolgusu({ is, gecen, gec }: { is: Is; gecen: number; gec: boolean
   return <span className="tc-sp-cevrim" aria-hidden="true"><i ref={ayarla} data-gec={gec || undefined} /></span>;
 }
 
-export function SayiPaneli({ is, etiket, birim, duzelt, cevrim, hatali }: {
-  is: Is; etiket: string; birim: string; duzelt: (() => void) | null; cevrim: CevrimOlcer; hatali?: number | null;
+// ust: kartın sağ üst köşesinde etiketle aynı satırda kısa bilgi (4637 vardiya hedefi); kartı uzatmaz.
+export function SayiPaneli({ is, etiket, birim, duzelt, cevrim, hatali, ust = null }: {
+  is: Is; etiket: string; birim: string; duzelt: (() => void) | null; cevrim: CevrimOlcer; hatali?: number | null; ust?: ReactNode;
 }) {
   const yan = hatali === undefined ? { etiket: 'Hurda', adet: is.scrap as number | null } : { etiket: 'Hatalı', adet: hatali };
   const { iyi, hurda, hedef, kalan } = sayacGosterimi({ ...is, scrap: yan.adet ?? 0 });
@@ -49,6 +50,7 @@ export function SayiPaneli({ is, etiket, birim, duzelt, cevrim, hatali }: {
   );
   return (
     <div className="tc-sp" data-calisiyor={is.state === 'running' || undefined}>
+      {ust}
       {duzelt
         ? <button type="button" className="tc-sp-govde" onClick={duzelt} title="Dokun: sayıyı düzelt" aria-label={`${etiket} ${sayi(is.good)}, sayıyı düzelt`}>{govde}</button>
         : <div className="tc-sp-govde">{govde}</div>}

@@ -80,7 +80,7 @@ import {
   hataliNedenleri, hataliUstSiniri, sekmeKarari,
   isBasladiMi, basladiIletisi, BASLADI_ILETI_SURESI_MS, paketIletisiYenilemeIster, kayitIletisiYenilemeIster, KAYIT_ILETISI_BEKLEME_MS, GIZLI_SAAT_MS, sahaDevriIletisi,
   bildirimGorevi, bildirimSatiriVarMi, numuneBildirimi, pencereBildirimleri,
-  cubukDugmeleri, GERI_AL_TUS_MS, sabitDugmeler, simdiTekrariMi, tekTusDuzeni, telefonSekmeleri,
+  cubukDugmeleri, GERI_AL_TUS_MS, vardiyaHedefi, vardiyaHedefiMetni, sabitDugmeler, simdiTekrariMi, tekTusDuzeni, telefonSekmeleri,
 } from './kurallar.ts';
 import {
   BilgiCipi, CagriCipi, etiketSayisi, DurumDugmeleri, EtkinKart, GorevKarti, IsEtiketleri, IsSatiri, Konfeti, numuneBildirimleri, PlanBandi,
@@ -283,6 +283,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // 1337 a: özetin çıkan sepeti biten emrindir; terminal sıradaki işe geçse de değişmez.
   const [bitenEmir, bitenEmirYaz] = useState<number | null>(null);
   const shiftRef = useRef({ good: 0, scrap: 0, mOk: 0, mNok: 0, hatali: 0 });
+  const [hedefBasi, hedefBasiYaz] = useState<{ anahtar: string; vs: number; at: number; good: number } | null>(() => yerel.oku(`vardiyaHedefiBasi:${MACHINE}`));
   // 4637: genişte teknik resim, 3B ve talimatlar sağ kenardaki sekmeden büyük pencerede açılır; null kapalı.
   const [acilirSekme, acilirSekmeYaz] = useState<string | null>(null);
   const scrapLog = useRef<number[]>([]);
@@ -297,6 +298,14 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const SC = useMemo(() => vardiyaHesabi(SL, Date.now(), ortam), [SL, ortam, ceyrek]);
   const shiftNow = Math.min(480, 312 + (simdi - (since ?? simdi)) / 60000);
   const vardiya = anlikVardiya(simdi, ayarlar.vardiyalar, ayarlar.tatiller);
+  const hedefAnahtari = siraAnahtari(o);
+  const hedefBasliyor = !o.empty && !pv && isBasladiMi(o.state) && !(hedefBasi?.anahtar === hedefAnahtari && hedefBasi.vs === vardiya.s);
+  useEffect(() => {
+    if (!hedefBasliyor) return;
+    const b = { anahtar: hedefAnahtari, vs: vardiya.s, at: Date.now(), good: o.good };
+    yerel.yaz(`vardiyaHedefiBasi:${MACHINE}`, b);
+    hedefBasiYaz(b);
+  }, [hedefBasliyor, hedefAnahtari, vardiya.s]);
   const vardiyaBasiRef = useRef(vardiya.s);
   vardiyaBasiRef.current = vardiya.s;
 
@@ -1783,9 +1792,20 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const bkPencere = <BekleyenPenceresi acik={bkAcik} kapat={() => bkAcikYaz(false)} liste={bekleyen.liste} kopuk={bekleyen.kopuk} coz={bekleyenCoz} />;
   const bkSayi = bekleyenSayilari(bekleyen.liste);
   // 4052 a, 4564 a: sayı paneli; altında iki tüp (Giren, Çıkan), boş işte ve önizlemede çizilmez.
+  // 4637 (08:28Z): vardiya hedefi iş bu vardiyada başlayınca kalan vardiyadan ve çevrimden hesaplanır (ortak uretimHedefi); başlangıç ve
+  // o andaki iyi sayı cihazda saklanır, sayfa yenilense de hedef aynı kalır.
+  const hedefSetup = (o.pkg as { setup?: unknown } | undefined)?.setup;
+  const vHedef = pv ? null : vardiyaHedefi({
+    vardiya, is: { ...o, setup: typeof hedefSetup === 'number' ? hedefSetup : null },
+    baslangic: hedefBasi && hedefBasi.anahtar === siraAnahtari(o) && hedefBasi.vs === vardiya.s ? hedefBasi : null, an: simdi,
+  });
   const sayiAlani = (
     <div className="tc-sp-alan">
-      <SayiPaneli is={o} etiket={kabulAdimi ? 'Kabul' : OT.cnt} birim={kabulAdimi ? 'adet' : OT.unit} cevrim={cevrim} {...(hataliSayisi === undefined ? {} : { hatali: hataliSayisi })} duzelt={eylemVar('sayim-duzelt') ? () => { if (iyiSayimOk('prod.fix')) ovYaz('num'); } : null} />
+      <SayiPaneli is={o} ust={vHedef === null ? null : (
+        <p className="tc-ay1-vardiya-hedefi" role="status" data-geride={vHedef.hedef !== null && (vHedef.planaGore ?? 0) < 0 ? '' : undefined}>
+          <Simge ad="flag" boyut="k" /><span>{vardiyaHedefiMetni(vHedef)}</span>
+        </p>
+      )} etiket={kabulAdimi ? 'Kabul' : OT.cnt} birim={kabulAdimi ? 'adet' : OT.unit} cevrim={cevrim} {...(hataliSayisi === undefined ? {} : { hatali: hataliSayisi })} duzelt={eylemVar('sayim-duzelt') ? () => { if (iyiSayimOk('prod.fix')) ovYaz('num'); } : null} />
       {o.empty || pv ? null : <SayacTupleri istasyon={MACHINE} emirId={tmiEmirId(o.pkg)} urunKodu={o.pkg?.partNo || null} hedef={o.target} />}
     </div>
   );

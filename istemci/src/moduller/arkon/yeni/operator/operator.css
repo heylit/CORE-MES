@@ -2242,3 +2242,12 @@ button.tc-ay1-makine-serit { cursor: pointer; }
 .tc-ay1-bitir-ozet dd { margin: 0; font-size: var(--yazi-2xl); font-weight: 800; }
 .tc-ay1-bitir-ozet > [data-tur="hurda"] dd { color: var(--stop); }
 .tc-ay1-bitir-ozet > [data-tur="eksik"] { border-color: var(--hazard); }
+/* 4637: vardiya hedefi sayı panelinin üstünde tek satır; plana göre gerideyse uyarı renginde. */
+/* Sayım kartının sağ üst köşesinde, "İyi parça" etiketiyle aynı satırda: kartı ve telefonda sayacı aşağı itmez. */
+.tc-sp:has(> .tc-ay1-vardiya-hedefi) { position: relative; }
+.tc-sp > .tc-ay1-vardiya-hedefi {
+  position: absolute; inset-block-start: var(--b-2); inset-inline-end: var(--b-3); max-inline-size: 70%;
+  display: flex; align-items: center; gap: var(--b-1); margin: 0; font-size: var(--yazi-xs); font-weight: 700; color: var(--ink);
+}
+.tc-ay1-vardiya-hedefi > span { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-ay1-vardiya-hedefi[data-geride] { color: var(--hazard); }

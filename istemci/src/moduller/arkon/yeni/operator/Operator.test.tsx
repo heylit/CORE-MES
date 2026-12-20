@@ -1701,6 +1701,19 @@ describe('A1 Üretim Terminali tuş sütunu (4637 F2)', () => {
   }, 40000);
 });
 
+describe('A1 Üretim Terminali vardiya hedefi (4637)', () => {
+  it('bekleyen işte hedef satırı yok; iş başlayınca sayının üstünde hedef satırı (vardiya yoksa nedeni) çıkar', async () => {
+    sunucuKur(ISTASYONLU, sunucu());
+    arkonAc('/uretim-terminali');
+    expect(await within(await ekran()).findByRole('heading', { name: /IE-DENEME-1/ })).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 700));
+    expect(document.querySelector('.tc-ay1-vardiya-hedefi')).toBeNull();
+    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
+    const satir = await waitFor(() => { const e = document.querySelector<HTMLElement>('.tc-sp-alan .tc-ay1-vardiya-hedefi'); expect(e).not.toBeNull(); return e!; }, { timeout: 10000 });
+    expect(satir.textContent).toMatch(/^(Vardiya hedefi \d+ · \d+ yapıldı|Vardiya dışında hedef verilmez|Çevrim süresi yok)/);
+  }, 40000);
+});
+
 describe('A1 Üretim Terminali alçak telefonda ileti (4485)', () => {
   it('760 boy altında şerit çizilmez; ileti köşede yüzer', async () => {
     Object.defineProperty(window, 'innerWidth', { value: 360, configurable: true });

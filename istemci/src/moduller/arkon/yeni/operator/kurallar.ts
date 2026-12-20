@@ -10,6 +10,7 @@ import type { MakineDurumu } from '../../../../ortak/arayuz/index.ts';
 import type { OpType } from '../hazirlik/tipler.ts';
 import { oeeHesapla, type DurumOlayi, type OeeOrtami, type OeeSonucu, type SayimKaydi } from '../cekirdek/oee.ts';
 import type { AnlikVardiya } from '../cekirdek/vardiya.ts';
+import { cevrimSuresiSn, uretimHedefi, type UretimHedefi } from '#paylasilan/uretim-hedefi.ts';
 import { istasyonPaketleri, planOnce, sahaAtamasi, yedekSira, yedekSirayaGore } from '../../../../../../arkon/web/src/data/tmi-plan.ts';
 import { SIMGELER, type SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { dakikaMetni, sayi, sure } from '../cekirdek/bicim.ts';
@@ -774,4 +775,35 @@ export const numuneBildirimi = (o: { pendingReq?: unknown; pendingItems?: readon
 export function bildirimSatiriVarMi(g: { onizleme: boolean; dar: boolean; depo: boolean; uzak: boolean; gorunum: string; alcak: boolean }): boolean {
   if (g.onizleme || g.depo || g.uzak) return false;
   return !g.dar || g.gorunum === 'bild' || (g.gorunum === 'prod' && !g.alcak);
+}
+
+// 4637 (08:28Z kararı): vardiya hedefi yeni alan değildir; terminal iş başlayınca kalan vardiyadan ve çevrimden hesaplar. Hesap Üretim >
+// Günlük hedef ile aynı ortak işlevdir (paylasilan/uretim-hedefi.ts); çevrim dönüşümü yalnız cevrimSuresiSn'de. Paketin cycle'ı parça
+// başına saniyedir (birim süre x 60); çok gözlü bağlama pakette yoktur, çevrimde 1 parça sayılır. Başlamamış ya da boş işte hedef yoktur.
+export interface VardiyaHedefiGirdisi {
+  vardiya: Pick<AnlikVardiya, 's' | 'e' | 'breaks' | 'tanimsiz' | 'name'>;
+  is: Pick<Is, 'state' | 'cycle' | 'target' | 'good' | 'empty'> & { setup?: number | null };
+  // Bu işin bu vardiyada başladığı an ve o andaki iyi sayı (yerelde saklanır); bilinmiyorsa null: şimdi sayılır.
+  baslangic: { at: number; good: number } | null;
+  an: number;
+}
+export function vardiyaHedefi(g: VardiyaHedefiGirdisi): UretimHedefi | null {
+  if (g.is.empty || !isBasladiMi(g.is.state)) return null;
+  const v = g.vardiya;
+  const pencereler = v.tanimsiz || v.name === '—' ? [] : [{ baslangic: v.s, bitis: v.e }];
+  const basAn = g.baslangic === null ? g.an : Math.max(v.s, g.baslangic.at);
+  const yapilan = g.baslangic === null ? 0 : Math.max(0, g.is.good - g.baslangic.good);
+  const hazirlikta = g.is.state === 'setup';
+  return uretimHedefi({
+    pencereler, dusulenler: v.breaks.map((b) => ({ baslangic: b.s, bitis: b.e })), baslama: basAn,
+    kalanHazirlikDk: hazirlikta ? (g.is.setup ?? null) : 0,
+    cevrimSn: cevrimSuresiSn(g.is.cycle > 0 ? g.is.cycle / 60 : null, 1), cevrimdeParca: 1,
+    kalanAdet: g.is.target > 0 ? Math.max(0, g.is.target - g.is.good) : null, yapilan, an: g.an,
+  });
+}
+// Hedef satırının metni: "Vardiya hedefi 42 · 12 yapıldı · 3 geride"; hedef yoksa nedeni.
+export function vardiyaHedefiMetni(h: UretimHedefi): string {
+  if (h.hedef === null) return h.iletisi;
+  const plan = h.planaGore === null || h.planaGore === 0 ? '' : h.planaGore > 0 ? ` · ${sayi(h.planaGore)} önde` : ` · ${sayi(-h.planaGore)} geride`;
+  return `Vardiya hedefi ${sayi(h.hedef)} · ${sayi(h.yapilan)} yapıldı${plan}`;
 }
