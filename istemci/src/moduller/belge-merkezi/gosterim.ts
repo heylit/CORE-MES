@@ -31,7 +31,7 @@ export const BAG_ADI: Record<BagModulu, string> = {
   malzemeler: 'Malzeme kartı',
   istasyonlar: 'Makine',
   atolye: 'Fabrika haritası',
-  arkon: 'Üretim Hazırlık',
+  arkon: 'Üretim',
   kalibrasyon: 'Ölçü aleti',
   rota: 'Rota',
   'uretim-emirleri': 'Üretim emri',

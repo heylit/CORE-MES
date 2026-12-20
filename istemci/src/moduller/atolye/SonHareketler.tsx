@@ -21,7 +21,7 @@ export function SonHareketler({ secili, nesne, sec }: {
   );
   if (emir.isPending && arkon.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (emir.isError && arkon.isError) {
-    if (yetkisiz(emir.error) && yetkisiz(arkon.error)) return <p className="tc-atolye-ipucu">Son hareketleri görme yetkiniz yok (üretim emirleri ya da Üretim Hazırlık okuma yetkisi gerekir).</p>;
+    if (yetkisiz(emir.error) && yetkisiz(arkon.error)) return <p className="tc-atolye-ipucu">Son hareketleri görme yetkiniz yok (üretim emirleri ya da Üretim okuma yetkisi gerekir).</p>;
     return <DurumKutusu durum="hata" mesaj={hataIletisi(emir.error, 'Son hareketler alınamadı')} yenile={() => { void emir.refetch(); void arkon.refetch(); }} />;
   }
   const eksik = emir.isError ? 'Üretim emri olayları' : arkon.isError ? 'Terminal olayları' : null;

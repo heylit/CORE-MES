@@ -103,7 +103,7 @@ describe('4558 sırasız işlerin terminal sırası', () => {
     expect(paketleriBirlestir([], [disari, adim(11, 10, 1)], {}, 'ORN-IST', null).map((x) => x.pkg?.id)).toEqual(['11-10', 'arkon']);
     expect(paketleriBirlestir([], [adim(11, 10, 0), { ...disari, publishedAt: 1 } as P], {}, 'ORN-IST', null).map((x) => x.pkg?.id)).toEqual(['11-10', 'arkon']);
   });
-  it('Üretim Hazırlık kuyruğu ve canlı plan sırası yedek sıranın önündedir', () => {
+  it('Üretim kuyruğu ve canlı plan sırası yedek sıranın önündedir', () => {
     const kuyrukta = adim(12, 50, 9, { kuyruk: { sira: 1, kisi: 'ORN-K', zaman: '2026-01-01T00:00:00Z' } });
     const planda = adim(12, 40, 9, { plan: { canli: true, sira: 3, eslesiyor: true, zorunlu: false, kaynak: { tur: 'makine', id: 1 } } });
     const l = paketleriBirlestir([], [...toplu.filter((p) => p.id !== '12-50' && p.id !== '12-40'), kuyrukta, planda], {}, 'ORN-IST', null);

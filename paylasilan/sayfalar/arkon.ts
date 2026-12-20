@@ -4,7 +4,7 @@ import type { IkinciMenuTanimi, SayfaTanimi } from '../sayfa-tanimi.ts';
 // Arkon MES tek sayfadır; Arkon'un kendi sayfaları bu sayfanın ikinci menüsündedir (/arkon/<sayfa>).
 export const ARKON_SAYFALARI = [
   // Kuyruk yetkisi de açar (4082): sayfa.arkon'u olmayan (operatör) içinde yalnız salt okunur Plan Kuyruğu'nu görür.
-  { yol: '/arkon', islem: 'sayfa.arkon', veya: ['sayfa.kuyruk'], baslik: 'Üretim Hazırlık', simge: 'cube', grup: 'Üretim', sira: 30 },
+  { yol: '/arkon', islem: 'sayfa.arkon', veya: ['sayfa.kuyruk'], baslik: 'Üretim', simge: 'cube', grup: 'Üretim', sira: 30 },
   // Arkon'un operatör ekranı ana menüde kendi adıyla: operatör Arkon MES menüsünden geçmeden açar.
   { yol: '/uretim-terminali', islem: 'sayfa.uretim-terminali', baslik: 'Üretim Terminali', simge: 'gauge', grup: 'Üretim', sira: 25 },
 ] as const satisfies readonly SayfaTanimi[];
@@ -25,7 +25,7 @@ export const URETIM_TERMINALI_IKINCI_MENU = {
 
 export const ARKON_IKINCI_MENU = {
   kok: '/arkon',
-  baslik: 'Üretim Hazırlık',
+  baslik: 'Üretim',
   simge: 'cube',
   cerceveli: true,
   // 4487: Üretim Hazırlık dört sayfadır; eski sayfalar bu sayfaların sekmesidir (adresleri yönlenir, istemci arkon/rotalar.tsx).

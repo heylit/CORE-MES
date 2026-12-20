@@ -25,6 +25,12 @@ export interface UretimHedefiGirdisi {
   an?: An | null;
 }
 
+// Adımın birim süresi (dk) parça başınadır; çevrim süresi çevrimdeki parça sayısıyla çarpılır. Dönüşüm yalnız buradadır: terminal ve
+// Günlük hedef aynı iş için aynı sayıyı verir.
+export function cevrimSuresiSn(birimSureDk: number | null, cevrimdeParca: number): number | null {
+  return birimSureDk === null ? null : birimSureDk * 60 * Math.max(1, cevrimdeParca);
+}
+
 export type HedefYokNedeni = 'pencere-yok' | 'cevrim-yok';
 export const HEDEF_YOK_ILETISI: Readonly<Record<HedefYokNedeni, string>> = {
   'pencere-yok': 'Vardiya dışında hedef verilmez',

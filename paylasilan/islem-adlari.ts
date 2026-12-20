@@ -3,8 +3,8 @@ import { TUM_SAYFALAR, type SayfaIslemi } from './sayfalar.ts';
 
 // Yetki matrisi işlem kodunu değil ne izin verdiğini gösterir. Kayıt tamdır: yeni işlem adı yazılmadan derlenmez.
 export const ISLEM_ADLARI: Readonly<Record<VeriIslemi, string>> = {
-  'arkon.yonetici': 'Üretim Hazırlık yönetimi',
-  'arkon.planlama': 'Üretim Hazırlık planlama',
+  'arkon.yonetici': 'Üretim yönetimi',
+  'arkon.planlama': 'Üretim planlama',
   'arkon.hazirlik': 'Hazırlık işleri',
   'arkon.kalite': 'Kalite onayı',
   'arkon.bakim': 'Bakım işleri',
@@ -306,7 +306,7 @@ export const ISLEM_ADLARI: Readonly<Record<VeriIslemi, string>> = {
 
 // Grup modül önekidir; sayfanın görme işlemi o modülün grubunda durur.
 export const MODUL_ADLARI: Readonly<Record<string, string>> = {
-  arkon: 'Üretim Hazırlık',
+  arkon: 'Üretim',
   atolye: 'Fabrika haritası',
   ayarlar: 'Sistem ayarları',
   'belge-merkezi': 'Belge Merkezi',

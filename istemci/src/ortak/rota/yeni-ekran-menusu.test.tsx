@@ -35,7 +35,7 @@ describe('yeni ekran menü satırları', () => {
     // Eski ekranı kalkanların (1392 a) deneme satırı yoktur.
     for (const ad of ['Finans ve Muhasebe (yeni)', 'Denetim Hazırlığı (yeni)']) expect(within(menu).queryByRole('link', { name: ad }), ad).toBeNull();
     // Eski adresine geçenlerin (541) deneme satırı yoktur, ana menüdeki satır yeni ekranı açar.
-    for (const ad of ['Kuyruk (yeni)', 'Reçete ve Rota (yeni)', 'Planlama (yeni)', 'Üretim Terminali (yeni)', 'Üretim Hazırlık (yeni)']) {
+    for (const ad of ['Kuyruk (yeni)', 'Reçete ve Rota (yeni)', 'Planlama (yeni)', 'Üretim Terminali (yeni)', 'Üretim (yeni)']) {
       expect(within(menu).queryByRole('link', { name: ad }), ad).toBeNull();
     }
     // Ayrı Kuyruk sayfası kalktı (4071): ana menüde /kuyruk satırı yoktur.
@@ -116,7 +116,7 @@ describe('eski görünümü kalkan yeni ekran (541, 1392 a)', () => {
     return screen.getAllByRole('menuitem').map((m) => m.textContent);
   };
 
-  it('kabuğun şeridi Kuyruk, Üretim Terminali ve Üretim Hazırlık ekranlarında durur (553 1 a; tek maddelik şerit de çizilir)', () => {
+  it('kabuğun şeridi Kuyruk, Üretim Terminali ve Üretim ekranlarında durur (553 1 a; tek maddelik şerit de çizilir)', () => {
     for (const yol of ['/kuyruk', '/uretim-terminali', '/arkon', '/arkon/pano', '/arkon/tmi-yansimalari']) {
       expect(yeniEkranAdresiMi(yol), yol).toBe(false);
     }

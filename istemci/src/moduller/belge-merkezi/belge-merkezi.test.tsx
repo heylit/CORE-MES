@@ -573,7 +573,7 @@ describe('cizimler ekranları', () => {
       expect(screen.queryByRole('button', { name: 'Belgeyi sil' })).toBeNull();
     });
 
-    it('arşivle onayı kullanıldığı yerleri ve Üretim Hazırlık uyarısını gösterir', async () => {
+    it('arşivle onayı kullanıldığı yerleri ve Üretim uyarısını gösterir', async () => {
       sunucuKur(YAZAR);
       ac('/cizimler/belge/7');
       fireEvent.click(await screen.findByRole('button', { name: 'Arşivle' }));

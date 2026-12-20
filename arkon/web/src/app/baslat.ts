@@ -44,7 +44,7 @@ export function RailStatus() {
 }
 export function NavRail({ cur, nWait }: { cur: string; nWait: number }) {
   return html`<nav className="rail" aria-label="Sayfalar">
-    <a className="rlogo" href="#" onClick=${(e: MouseEvent) => navGo(e, '')} title="Üretim Hazırlık"><span className="mark"></span></a>
+    <a className="rlogo" href="#" onClick=${(e: MouseEvent) => navGo(e, '')} title="Üretim"><span className="mark"></span></a>
     ${NAV.filter(n => canSee(n.h)).map(n => html`<a key=${n.h} href=${'#' + n.h} className=${'ri ' + (cur === n.h ? 'on' : '')} onClick=${(e: MouseEvent) => navGo(e, n.h)} aria-current=${cur === n.h ? 'page' : null} title=${n.l + ' · ' + n.d}>
       <span className="rico"><${I} n=${n.i} s=${24} />${n.h === 'kalite' && nWait ? html`<b className="rbad">${nWait}</b>` : null}</span><span className="rl">${n.l}</span></a>`)}
     <div className="rsp"></div>
@@ -61,7 +61,7 @@ export function NavSheet({ cur, nWait, onClose }: { cur: string; nWait: number; 
     ${NAV.filter(n => canSee(n.h)).map(n => html`<a key=${n.h} href=${'#' + n.h} className=${'nsi ' + (cur === n.h ? 'on' : '')} onClick=${(e: MouseEvent) => { navGo(e, n.h); onClose(); }}><span className="rico"><${I} n=${n.i} s=${24} /></span><div><b>${n.l}</b><small>${n.d}</small></div>${n.h === 'kalite' && nWait ? html`<em className="rbad">${nWait}</em>` : null}</a>`)}
     <a href="#ayarlar" className=${'nsi ' + (cur === 'ayarlar' ? 'on' : '')} onClick=${(e: MouseEvent) => { navGo(e, 'ayarlar'); onClose(); }}><span className="rico"><${I} n="gear" s=${24} /></span><div><b>Ayarlar</b><small>Ekran modülleri, performans, tema</small></div></a>
     ${me && !gomuluMu() ? html`<button className="nsi" onClick=${() => { onClose(); window.dispatchEvent(new Event('arkon-switch')); }}><span className="rico"><${I} n="user" s=${24} /></span><div><b>Kişi değiştir</b><small>${me.name} · ${ROLE_L[me.role]}</small></div></button>` : null}
-    <small className="muted" style=${{ marginTop: 'auto', padding: '8px 4px' }}>Üretim Hazırlık v26 · internetsiz çalışır</small>
+    <small className="muted" style=${{ marginTop: 'auto', padding: '8px 4px' }}>Üretim v26 · internetsiz çalışır</small>
   </nav></div>`;
 }
 export function useFit() {

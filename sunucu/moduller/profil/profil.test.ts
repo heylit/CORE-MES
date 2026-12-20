@@ -298,7 +298,7 @@ describe('profil ve şikayet/istek/öneri kutusu (gerçek PostgreSQL, gerçek gi
     );
   });
   // 4082: Üretim Hazırlık'ı Kuyruk yetkisi de açar (sayfanın `veya` işlemi); sık kullanılanlar istemci menüsüyle aynı ölçüdedir.
-  test('4082: yalnız Kuyruk yetkisi olan Üretim Hazırlık\'ı sık kullanılanlara ekler; ikisi de olmayanda düşer', async () => {
+  test('4082: yalnız Kuyruk yetkisi olan Üretim\'i sık kullanılanlara ekler; ikisi de olmayanda düşer', async () => {
     await kisiEkle('kuyrukcu', 'operator');
     await kisiEkle('sevkiyatci', 'sevkiyat');
     const kuyrukcu = await menuSec('kuyrukcu', { sayfalar: ['/arkon'], surum: 0 });

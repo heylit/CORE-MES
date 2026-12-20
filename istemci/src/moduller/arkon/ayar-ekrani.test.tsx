@@ -13,7 +13,7 @@ import { sunucuKur, YONETICI } from './yeni/test-ortak.tsx';
 describe('Arkon ayar ekranı', () => {
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.localStorage.clear(); });
 
-  it('Üretim Hazırlık > Ayarlar maddesini gören görür', () => {
+  it('Üretim > Ayarlar maddesini gören görür', () => {
     const ekranlar = ayarEkranlariniTopla({ 'arkon/ayar-ekranlari.tsx': modul });
     const menu = IKINCI_MENULER.find((m) => m.kok === '/arkon')!;
     const maddeler = menu.gruplar.flatMap((g): readonly { anahtar: string; islem: string }[] => g.maddeler);

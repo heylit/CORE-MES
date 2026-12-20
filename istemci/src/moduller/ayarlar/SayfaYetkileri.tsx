@@ -50,7 +50,7 @@ const KOMUT_ILETISI = (k: Komut): string => (k.tur === 'kisit'
 
 // Bu iki sayfada kimin ne yapacağını asıl belirleyen, modülün kendi ekranıdır; burada yalnız sayfa ve kaba işlem görünür.
 const DIS_NOT: Record<string, string> = {
-  arkon: 'Bu sayfada kimin ne yapacağını ayrıca Üretim Hazırlık içindeki roller belirler; asıl ayar oradadır.',
+  arkon: 'Bu sayfada kimin ne yapacağını ayrıca Üretim içindeki roller belirler; asıl ayar oradadır.',
   'ortak-dosyalar': 'Bu sayfada klasör düzeyindeki yetki Ortak Dosyalar ekranından verilir; asıl ayar oradadır.',
 };
 const disNot = (grup: string): ReactNode => (DIS_NOT[grup] === undefined

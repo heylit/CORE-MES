@@ -36,7 +36,7 @@ describe('4474 adet değişimi kuralı (saf)', () => {
     assert.equal(adetDegisimIhlali({ ...bos, takvimli: true }), ADET_TAKVIM);
     assert.equal(adetDegisimIhlali({ ...bos, baslamis: true }), ADET_BASLAMIS);
     assert.equal(adetDegisimIhlali({ ...bos, durum: 'basladi' }), ADET_BASLAMIS);
-    assert.equal(adetDegisimIhlali({ ...bos, terminaldekiOp: 20 }), 'Op 20 terminalde; önce Üretim Hazırlık\'tan geri çekin.');
+    assert.equal(adetDegisimIhlali({ ...bos, terminaldekiOp: 20 }), 'Op 20 terminalde; önce Üretim\'den geri çekin.');
     assert.equal(adetDegisimIhlali({ ...bos, malzemeCikti: true }), ADET_MALZEME);
   });
 

@@ -88,8 +88,8 @@ function yeriYokUyarilari(motor: PlanMotoru | null, planlanacak: ReadonlySet<str
 const ilkUc = (l: readonly string[]) => `${l.slice(0, 3).join(', ')}${l.length > 3 ? '…' : ''}`;
 
 // Eski metin; motor önerisi canlıdan farklıyken "bu ekrandaki sıra" yanlış olur, o durumda canlı planın sırası denir.
-const ESKI_CANLI_METNI = 'Terminal ve Üretim Hazırlık bu ekrandaki sırayı kullanıyor.';
-const CANLI_METNI = 'Terminal ve Üretim Hazırlık canlı planın sırasını kullanıyor.';
+const ESKI_CANLI_METNI = 'Terminal ve Üretim bu ekrandaki sırayı kullanıyor.';
+const CANLI_METNI = 'Terminal ve Üretim canlı planın sırasını kullanıyor.';
 
 export type SeritTuru = 'canli' | 'bekliyor' | 'degisti';
 // motorFarki: plan canlıyken motor önerisinin canlıdan farklı iş sayısı (500 a); değişiklik sayısı değildir, yalnız bilgi.
@@ -135,7 +135,7 @@ export function seritDurumu(
     f.farkli ? `${String(f.farkli)} iş canlıda başka sırada, makinede ya da kişide` : '',
   ].filter(Boolean).join(', ');
   if (canliVar || n === 0) return { tur: 'canli', rozet: 'PLAN CANLI', degisiklik: 0, motorFarki: n, parca, uyarilar, metin: n === 0 ? ESKI_CANLI_METNI : CANLI_METNI };
-  return { tur: 'bekliyor', rozet: 'CANLIYA ALINMADI', degisiklik: n, motorFarki: 0, parca, uyarilar, metin: 'Onaylanıp canlıya alınana kadar terminal ve Üretim Hazırlık eski planı kullanır.' };
+  return { tur: 'bekliyor', rozet: 'CANLIYA ALINMADI', degisiklik: n, motorFarki: 0, parca, uyarilar, metin: 'Onaylanıp canlıya alınana kadar terminal ve Üretim eski planı kullanır.' };
 }
 
 function planZamani(z: string): string {
@@ -155,7 +155,7 @@ export type SeritTonu = 'guncel' | 'dun' | 'eski' | 'yok' | 'degisti';
 export interface SeritMaddesi { baslik: string | null; metin: string; uyari: boolean }
 export interface SeritOzeti { ton: SeritTonu; rozet: string; ana: string; ek: string | null; motor: string | null; planlamaBagi: boolean; maddeler: SeritMaddesi[] }
 
-const NEDIR = 'Terminal ve Üretim Hazırlık\'ın iş sırasıdır. Planlama\'da "Canlıya al" denince değişir; bu ekran planı değiştirmez.';
+const NEDIR = 'Terminal ve Üretim\'in iş sırasıdır. Planlama\'da "Canlıya al" denince değişir; bu ekran planı değiştirmez.';
 
 export function gunFarki(zaman: string, simdi: Date): number | null {
   const t = new Date(zaman);
@@ -179,7 +179,7 @@ export function seritOzeti(s: SeritDurumu, canli: PlanCanliOzeti, simdi: Date): 
   const nedir: SeritMaddesi = { baslik: 'Canlı plan nedir?', metin: `${NEDIR} ${sonCanliyaAlmaMetni(canli)}.`, uyari: false };
   if (s.tur === 'bekliyor') {
     return {
-      ton: 'yok', rozet: 'Canlı plan yok', ana: 'Plan hiç canlıya alınmadı; terminal ve Üretim Hazırlık iş sırası göstermez.', ek: null,
+      ton: 'yok', rozet: 'Canlı plan yok', ana: 'Plan hiç canlıya alınmadı; terminal ve Üretim iş sırası göstermez.', ek: null,
       motor: s.degisiklik > 0 ? `Motor ${String(s.degisiklik)} iş öneriyor` : null, planlamaBagi: s.degisiklik > 0,
       maddeler: [nedir, ...(s.parca ? [{ baslik: 'Motor önerisi', metin: `${s.parca}. Planlama'da canlıya alınınca terminale düşer.`, uyari: false }] : []), ...uyarilar],
     };

@@ -2,6 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { TD_DURUM_ADLARI, type TdDurumu } from '#paylasilan/sozlesme/kalite-merkezi-tedarikci-degerlendirmesi.ts';
 import { bulunamadi, cakisma, dogrulama, eskiSurum, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
+import { korumaliSil } from '#cekirdek/kullanim-yerleri.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
@@ -3052,9 +3053,10 @@ export async function malzemeSecenekleri(db: Db, ara: string, tur: TalepTuru = '
   }));
 }
 
+// Silmeyi engelleyen kayıtlar yerleriyle ve sayılarıyla iletiye eklenir (4632 a).
 export async function tedarikciSil(db: Db, firmaId: number): Promise<{ tamam: true }> {
-  const r = await bagliyken(() => s.tedarikciSil(db, firmaId));
-  if (r === null) throw bulunamadi(ILETILER.tedarikciYok);
+  const silindi = await korumaliSil(db, { tablo: 'satin_alma_tedarikci', id: firmaId, ileti: ILETILER.bagliKayit, sil: async () => (await s.tedarikciSil(db, firmaId)) !== null });
+  if (!silindi) throw bulunamadi(ILETILER.tedarikciYok);
   return { tamam: true };
 }
 
@@ -3081,7 +3083,11 @@ export async function katalogKaydet(db: Db, k: Kullanici, g: KatalogKaydetYazimi
 }
 
 export async function katalogSil(db: Db, id: string, surum: number): Promise<{ tamam: true }> {
-  await bagliyken(() => surumluGuncelle({ guncelle: () => s.katalogSil(db, id, surum), varMi: () => s.katalogVarMi(db, id), bulunamadiIletisi: ILETILER.katalogYok }));
+  const sil = async (): Promise<boolean> => {
+    await surumluGuncelle({ guncelle: () => s.katalogSil(db, id, surum), varMi: () => s.katalogVarMi(db, id), bulunamadiIletisi: ILETILER.katalogYok });
+    return true;
+  };
+  await korumaliSil(db, { tablo: 'satin_alma_katalog', id, ileti: ILETILER.bagliKayit, sil });
   return { tamam: true };
 }
 
