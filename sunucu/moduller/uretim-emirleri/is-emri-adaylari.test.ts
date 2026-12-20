@@ -282,6 +282,32 @@ describe('4549 iş emri adayları (gerçek PostgreSQL)', () => {
     assert.equal((await yaz(id, [{ tur: 'kisi', id: kullanicilar.get('operator')!.id }])).durum, 200);
   });
 
+  test('4639: ana makine kaldırılınca (kaynak null) istasyon kalır, makine adayları düşer, kişi adayı kalır; olay bir kez; başlamışta 409', async () => {
+    const [m1, m2] = [await makine(), await makine()];
+    const id = await ac(m1);
+    const kisi = kullanicilar.get('operator')!.id;
+    assert.equal((await yaz(id, [{ tur: 'makine', id: m2 }, { tur: 'kisi', id: kisi }])).durum, 200);
+    const kaldir = async () => istek<{ emir: AdimliEmirAyrintisi } & Hata>('planlama_proje', 'POST', `/adimli-emirler/${id}/adim-kaynagi`, { opNo: 10, kaynak: null, surum: await surum(id) });
+    const gelen: number[] = [];
+    const birak = isEmirleriDegistiDinle(async (_db, olay) => { gelen.push(olay.uretimEmriId); });
+    try {
+      const c = await kaldir();
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      const ie = c.govde.emir.isEmirleri[0];
+      assert.equal(ie?.kaynak, null);
+      assert.equal(ie?.istasyon?.id, ist, 'istasyon kalır: iş istasyonun bütün terminallerinde görünür');
+      assert.equal(c.govde.emir.siradaki?.istasyon?.id, ist);
+    } finally { birak(); }
+    assert.deepEqual(gelen, [id]);
+    assert.deepEqual((await adaylar(id)).map((a) => [a.makine, a.kisi]), [[null, kisi]]);
+    // Makinesiz iş istasyonun herhangi bir makinesinde başlar.
+    await o().vt.tx(async (db) => {
+      await db.sorgu("SELECT set_config('tmiv2.kisi_id', $1, true)", [String(kullanicilar.get('operator')!.id)]);
+      return emirBaslat(db, kullanicilar.get('operator')!, id, [m1]);
+    });
+    assert.equal((await kaldir()).durum, 409, 'başlamış iş emrinin kaynağı değişmez');
+  });
+
   test('yeni kilit deneme temizliğinde kapanan tetikler listesinde', async () => {
     const r = await o().sahip.tek<{ v: boolean }>("SELECT ayarlar_temizlik_kapanir_tetik('uretim_emirleri_is_emri_adayi_smartes_kilidi') AS v");
     assert.equal(r?.v, true);

@@ -1143,7 +1143,9 @@ async function kaynagiYaz(db: Db, e: UstEmirSatiri, isEmri: IsEmriSatiri, kaynak
   if (ihlal !== null) throw cakisma(ihlal);
   // 3607: kişi kaynağında rotadaki istasyon korunur; kişinin atamasından türetme yalnız adımın istasyonu yoksa yapılır. Boş istasyonlu emir
   // açık emir listesine (Hazırlık, Atölye, terminal) girmez.
-  const cozulen = await kaynakCoz(db, kaynak);
+  // 4639: null kaynak "makine seçilmedi"dir: istasyon kalır, iş istasyonun bütün terminallerinde sıradaki iştir; makine adayları düşer
+  // (adaysız ana makine yoksa aday anlamsızdır). İstasyonu boşaltmak iş emrini açık emir listelerinden düşürürdü.
+  const cozulen = kaynak === null ? { makineId: null, kisiId: null, fasonFirmaId: null, istasyonId: isEmri.istasyonId } : await kaynakCoz(db, kaynak);
   const k = kaynak?.tur === 'kisi' ? { ...cozulen, istasyonId: isEmri.istasyonId ?? cozulen.istasyonId } : cozulen;
   const takas = kaynakSuresi(isEmri, k, await s.adaylariGetir(db, [isEmri.id]));
   if ((await s.isEmriKaynagiYaz(db, isEmri.id, k, null, takas?.sure ?? null)) === null) throw cakisma(ihlal ?? 'Yalnız bekleyen iş emrinin kaynağı değişir.');
@@ -1151,18 +1153,21 @@ async function kaynagiYaz(db: Db, e: UstEmirSatiri, isEmri: IsEmriSatiri, kaynak
     await s.adaySil(db, isEmri.id, takas.cikanAday);
     if (takas.girenAday !== null) await s.adayEkle(db, isEmri.id, takas.girenAday);
   }
+  if (kaynak === null) for (const a of await s.adaylariGetir(db, [isEmri.id])) if (a.makineId !== null) await s.adaySil(db, isEmri.id, a);
   await siradakiIstasyonuYaz(db, e.id);
 }
 
 // UE-10: tezgahsız (ya da yanlış kaynaklı) bekleyen iş emrine makine ya da kişi atanır; iş emri sıradakiyse emir o istasyonun
 // terminaline düşer.
 export async function adimKaynagi(db: Db, kullanici: Kullanici, id: number, opNo: number, kaynak: AtanabilirKaynak | null, surum: number): Promise<void> {
-  islemDenetle(kullanici, ['uretim-emirleri.duzenle']);
+  const kisiId = islemDenetle(kullanici, ['uretim-emirleri.duzenle']);
   const e = await kilitliUstEmir(db, id);
   surumDenetle(e, surum);
   const isEmri = (await s.isEmirleriGetir(db, [id])).find((i) => i.opNo === opNo);
   if (isEmri === undefined) throw bulunamadi(IS_EMRI_YOK);
   await kaynagiYaz(db, e, isEmri, kaynak);
+  // 4639: terminal listesi (işin makinesi, adaylar) ve SmartES gönderimi yeni kaynağı görsün.
+  await isEmirleriDegistiBildir(db, { uretimEmriId: id, kisiId });
 }
 
 // 4549: aday kaynaklar bütün liste olarak yazılır; kalan adayın süresi korunur, yeni aday iş emrinin bugünkü süresiyle girer.
