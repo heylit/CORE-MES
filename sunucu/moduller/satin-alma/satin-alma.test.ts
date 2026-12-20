@@ -2832,8 +2832,10 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     await kararli();
     const r = await istek(c.sa, 'POST', `/satin-alma-tedarikcileri/${firmaA}/sil`);
     assert.equal(r.statusCode, 409);
-    // Modülün kendi iletisi döner (çekirdeğin genel "bağlı kayıt" iletisi değil).
-    assert.equal((r.json() as { mesaj: string }).mesaj, ILETILER.bagliKayit);
+    // Modülün kendi iletisi döner (çekirdeğin genel "bağlı kayıt" iletisi değil); arkasında kullanıldığı yerler ve sayıları (4632 a).
+    const g = r.json() as { mesaj: string; ayrinti: { kullanimYerleri: { yer: string; sayi: number }[] } };
+    assert.ok(g.mesaj.startsWith(`${ILETILER.bagliKayit} Kullanıldığı yerler: `), g.mesaj);
+    assert.ok(g.ayrinti.kullanimYerleri.some((y) => y.yer === 'Satın alma teklifleri' && y.sayi > 0), g.mesaj);
   });
 
   test('SAT-41 SA1: firma alanları finansın kaydından gelir; finansta pasifleşen firma açılışta pasif görünür', async () => {
@@ -2938,7 +2940,9 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     const taslak = await istek(c.sa, 'POST', '/satin-alma-katalogu/kaydet', { ...yeni, id: randomUUID(), malzemeNo: await kartNo('HM-SAT-00003', false) });
     assert.deepEqual([taslak.statusCode, taslak.json().mesaj], [400, 'Kataloğa yalnız aktif malzeme kartı bağlanır.']);
     tamam<Talep>(await istek(c.talep, 'POST', '/satin-alma-talepleri/ac', yeniTalep({ kalemler: [{ ...kalem('Deneme eldiven'), katalogId: k.id, birim: 'çift' }] })));
-    assert.equal((await istek(c.sa, 'POST', `/satin-alma-katalogu/${k.id}/sil`, { surum: d.surum })).statusCode, 409);
+    const kullanilan = await istek(c.sa, 'POST', `/satin-alma-katalogu/${k.id}/sil`, { surum: d.surum });
+    // 4632 a: ret, kalemin kullanıldığı yeri ve sayısını söyler.
+    assert.deepEqual([kullanilan.statusCode, kullanilan.json().mesaj], [409, `${ILETILER.bagliKayit} Kullanıldığı yerler: Satın alma talep kalemleri 1.`]);
     // Bağ zorunludur: sütun dolu ve malzeme kartına yabancı anahtarlı (SA2 b).
     const [sutun] = await ortam!.sahip.tx((db) => db.sorgu<{ tur: string; bos: string }>(
       "SELECT data_type AS tur, is_nullable AS bos FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'satin_alma_katalog' AND column_name = 'malzeme_no'"));

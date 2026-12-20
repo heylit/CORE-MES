@@ -807,9 +807,13 @@ export async function teklifSilinecekleri(db: Db, id: number): Promise<{ kalem: 
 }
 
 // Sürümü olmayan teklifin bağlı satırları yalnız talep kalemleri ve deneme taslaklarıdır (sürüm, fiyat ve Logo sırası sürüme bağlıdır).
-export async function teklifSil(db: Db, id: number): Promise<boolean> {
+// Bağlı satırlar ayrı silinir: teklif silinemezse ret yalnız gerçekten engelleyen kayıtları sayar (4632 a).
+export async function teklifBagliSatirlariniSil(db: Db, id: number): Promise<void> {
   await db.sorgu('DELETE FROM siparisler_teklif_plan_taslagi WHERE teklif_id = $1', [id]);
   await db.sorgu('DELETE FROM siparisler_teklif_satiri WHERE teklif_id = $1', [id]);
+}
+
+export async function teklifSil(db: Db, id: number): Promise<boolean> {
   return (await db.tek('DELETE FROM siparisler_teklif WHERE id = $1 RETURNING id', [id])) !== null;
 }
 

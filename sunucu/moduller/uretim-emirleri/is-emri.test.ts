@@ -1655,7 +1655,8 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
       assert.deepEqual([siparisli.durum, siparisli.govde.kod, siparisli.govde.mesaj], [409, 'BAGIMLI_KAYIT', IS_EMRI_SIPARISE_BAGLI]);
       await o().sahip.sorgu('UPDATE deneme_siparis_bagi SET is_emri_id = NULL, baska_is_emri_id = $1', [bagli]);
       const baskasi = await yaz(`${id}/adim-sil`, { opNo: 20, surum: await surum(id) });
-      assert.deepEqual([baskasi.durum, baskasi.govde.kod, baskasi.govde.mesaj], [409, 'BAGIMLI_KAYIT', IS_EMRI_BAGLI_KAYIT]);
+      // 4632 a: adı bilinmeyen bağda ret, bağlı yeri ve sayısını söyler (haritada olmayan tablo ham adıyla).
+      assert.deepEqual([baskasi.durum, baskasi.govde.kod, baskasi.govde.mesaj], [409, 'BAGIMLI_KAYIT', `${IS_EMRI_BAGLI_KAYIT} Kullanıldığı yerler: deneme siparis bagi 1.`]);
       // 192 a: stok hareketi yalnız eklenir, bağı boşaltılamaz; hareketi olan iş emri silinmez. Taklit, stoktaki gerçek kısıdın adını taşır.
       const stokBagi = await o().sahip.tek<{ conname: string }>(`SELECT conname FROM pg_constraint
         WHERE conrelid = 'stok_hareketi'::regclass AND confrelid = 'uretim_emirleri_is_emri'::regclass AND contype = 'f'`);

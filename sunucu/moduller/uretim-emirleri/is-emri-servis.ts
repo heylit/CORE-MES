@@ -1,5 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
+import { korumaliSil } from '#cekirdek/kullanim-yerleri.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
 import { bulunamadi, cakisma, dogrulama, eskiSurum, gecersiz, UygulamaHatasi, yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
@@ -231,7 +232,10 @@ const BAGLI_IS_EMRI = {
 export const bekleyeniSil = async (db: Db, id: number): Promise<void> => {
   await listeIsaretsiz(db, id);
   await silinenBaginiDevret(db, id);
-  await kisitKorumali(BAGLI_IS_EMRI, () => s.bekleyenIsEmriniSil(db, id), { BAGIMLI_KAYIT: IS_EMRI_BAGLI_KAYIT });
+  // Adı bilinen bağ kendi iletisini verir; ötekiler yerleriyle ve sayılarıyla iletiye eklenir (4632 a). Ret bütün transaction'ı geri alır.
+  await s.bekleyenIsEmrininAdiminiSil(db, id);
+  const sil = async (): Promise<boolean> => { await kisitKorumali(BAGLI_IS_EMRI, () => s.bekleyenIsEmriniSil(db, id)); return true; };
+  await korumaliSil(db, { tablo: 'uretim_emirleri_is_emri', id, ileti: IS_EMRI_BAGLI_KAYIT, sil });
 };
 const bekleyeniGuncelle = async (db: Db, id: number, y: IsEmriYazisi): Promise<void> => { await listeIsaretsiz(db, id); await s.bekleyenIsEmriniGuncelle(db, id, y); };
 
