@@ -85,7 +85,11 @@ function useYaziSigdir(kok: RefObject<HTMLElement | null>, anahtar: string): voi
 }
 
 /* ── işin başlığı (664, 673 a): etiketli alanlar, terminalin her boyutunda aynı sıra; geniş düzende emir no başlıktır ── */
-export function IsAlanlari({ is, baslik = false }: { is: Is; baslik?: boolean }) {
+// 4637: Proje bilgileri şeridi terminalin tek iş şerididir; emrin altında "Sıradaki işler", Op altında "Rota" işareti (kullanıcı 20.12 06:28Z).
+// İşaret çerçevesiz küçük bir etikettir; dokunma alanı görünenden büyüktür (44 px). Düğmeli şerit
+// dokununca açılmaz (iç içe düğme olmasın); sığmayan değer küçülür, tamamı ipucundadır.
+export interface IsAlaniDugmeleri { sira: { n: number; ac: () => void } | null; rota: { metin: string | null; ac: () => void } | null }
+export function IsAlanlari({ is, baslik = false, dugmeler = null }: { is: Is; baslik?: boolean; dugmeler?: IsAlaniDugmeleri | null }) {
   const pkg = is.pkg;
   const kok = useRef<HTMLSpanElement>(null);
   // Dokunmatikte ipucu görünmez: geniş düzendeki şeride dokununca bütün değerler tam açılır, yeniden dokununca kapanır. Telefon
@@ -94,14 +98,20 @@ export function IsAlanlari({ is, baslik = false }: { is: Is; baslik?: boolean })
   useYaziSigdir(kok, [pkg?.proje, is.no, is.op, pkg?.partNo, is.part, pkg?.rev, is.target, tam].join('|'));
   // İşsiz istasyonda alan yok: "atanmış iş yok" ve istasyon satırı eskisi gibi düz yazılır.
   if (is.empty) return baslik ? <><h2 className="tc-ay1-is-baslik">{is.no}</h2><p>{is.part} · {is.op}</p></> : <><b>{is.no}</b><small>{is.part} · {is.op}</small></>;
-  const alan = (etiket: string, deger: string | null | undefined, sinif?: string) => (
+  const alan = (etiket: string, deger: string | null | undefined, sinif?: string, ek?: ReactNode) => (
     <span className={sinif ? `tc-ay1-is-alan ${sinif}` : 'tc-ay1-is-alan'}>
       <span className="tc-ay1-ust-yazi">{etiket}</span>
       <b title={deger || undefined}>{deger || '—'}</b>
+      {ek}
     </span>
   );
+  const dugme = (ad: string, simge: SimgeAdi, ac: () => void, sayi?: number) => (
+    <button type="button" className="tc-ay1-isaret" onClick={(e) => { e.stopPropagation(); ac(); }} onKeyDown={(e) => e.stopPropagation()}>
+      <Simge ad={simge} boyut="k" /><span>{ad}</span>{sayi ? <em>{sayi}</em> : null}<Simge ad="chev-right" boyut="k" />
+    </button>
+  );
   return (
-    <span className="tc-ay1-is-alanlari" ref={kok} {...(baslik ? {
+    <span className="tc-ay1-is-alanlari" ref={kok} {...(baslik && !dugmeler ? {
       'data-tam': tam ? '' : undefined, role: 'button', tabIndex: 0, 'aria-expanded': tam, title: tam ? 'Kısalt' : 'Tamamını göster',
       onClick: () => setTam((x) => !x),
       onKeyDown: (e: KeyboardEvent<HTMLSpanElement>) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setTam((x) => !x); } },
@@ -110,13 +120,15 @@ export function IsAlanlari({ is, baslik = false }: { is: Is; baslik?: boolean })
       <span className="tc-ay1-is-alan tc-ay1-is-alan-emir tc-ay1-is-alan-kisa">
         <span className="tc-ay1-ust-yazi">Üretim emri</span>
         {baslik ? <h2 className="tc-ay1-is-baslik" title={is.no}>{is.no}</h2> : <b className="tc-ay1-mono" title={is.no}>{is.no}</b>}
+        {dugmeler?.sira ? dugme('Sıradaki işler', 'list', dugmeler.sira.ac, dugmeler.sira.n) : null}
       </span>
-      {alan('Op', is.op, 'tc-ay1-is-alan-ad')}
+      {alan('Op', is.op, 'tc-ay1-is-alan-ad', dugmeler?.rota ? dugme(dugmeler.rota.metin ? `Rota ${dugmeler.rota.metin}` : 'Rota', 'route', dugmeler.rota.ac) : null)}
       {/* 3126: emrin parça kodu ürünün malzeme kodudur (Adım Durumu'nda da ürün kodu); Rev rotanın revizyon harfidir. */}
       {alan('Malzeme', pkg?.partNo, 'tc-ay1-mono tc-ay1-is-alan-kisa')}
       {alan('Malzeme adı', is.part, 'tc-ay1-is-alan-ad')}
       {alan('Rev', pkg?.rev, 'tc-ay1-is-alan-kisa')}
       {alan('Hedef', is.target > 0 ? `${sayi(is.target)} adet` : null, 'tc-ay1-mono tc-ay1-is-alan-kisa')}
+
     </span>
   );
 }
@@ -449,10 +461,12 @@ export function SayacKadrani({ is, etiket, birim, duzelt, cevrim, hatali, yanEti
 }
 
 export interface SayimTusu { etiket: string; simge: 'plus' | 'minus' | 'trash' | 'layers'; ton: 'iyi' | 'hurda' | 'duz'; kapali: boolean; aria?: string; bas: () => void }
-export function SayimTuslari({ tuslar }: { tuslar: readonly SayimTusu[] }) {
+// 4637 F2: genişte tuşlar iki grupta; "Düzelt" grubunun başlığı görünür (−1 tuşları +1'lerden ayrı durur).
+export function SayimTuslari({ tuslar, etiket }: { tuslar: readonly SayimTusu[]; etiket?: string }) {
   if (!tuslar.length) return null;
   return (
-    <div className="tc-ay1-tuslar" role="group" aria-label="Sayaç">
+    <div className="tc-ay1-tuslar" role="group" aria-label={etiket ?? 'Sayaç'} data-grup={etiket ? 'duzelt' : undefined}>
+      {etiket ? <span className="tc-ay1-ust-yazi tc-ay1-tuslar-baslik">{etiket}</span> : null}
       {tuslar.map((t) => (
         <button key={t.etiket} type="button" className="tc-ay1-tus" data-tur={t.ton} data-duzeltme={t.simge === 'minus' || undefined} disabled={t.kapali} onClick={t.bas} aria-label={t.aria}>
           <Simge ad={t.simge} />{t.etiket}

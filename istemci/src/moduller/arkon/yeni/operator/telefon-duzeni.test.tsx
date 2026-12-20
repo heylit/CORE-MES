@@ -126,19 +126,15 @@ describe('4294 telefon uygulama düzeni', () => {
     expect(mini()).toBeNull();
   }, 40000);
 
-  it('gevşek kural varken tam ekranda "1 kural" çipi durum satırında, tam şerit yok; çipe dokununca açıklama', async () => {
+  // 4637 F2 madde 3 a: gevşek kural terminalde çip ya da şerit olarak görünmez.
+  it('gevşek kural varken tam ekranda kural çipi ve şerit yok', async () => {
     const ayar = { anahtar: 'uretim-emirleri.terminal-kisi-karti', tur: 'secim', deger: 'gec', baslik: 'B', aciklama: 'A', secenekler: [] };
     kur([paket(1)], [], { uclar: (a) => (a.endsWith('/uretim-emirleri/terminal-kurallari')
       ? new Response(JSON.stringify({ ayarlar: [{ ayar, guncelleyen: null, zaman: null }], maddeler: [], yazabilir: false, gevsek: 1, sonYediGunGecis: 0 }), { status: 200 })
       : null) });
-    const cip = await screen.findByRole('button', { name: '1 kural gevşek · geçişler kayda yazılır' }, { timeout: 10000 });
-    expect(cip.textContent).toBe('1 kural');
-    expect(cip.parentElement?.classList.contains('tc-ay1-c-durum')).toBe(true);
+    expect(await screen.findByRole('group', { name: 'Sayaç' }, { timeout: 10000 })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /kural gevşek/ })).toBeNull();
     expect(document.querySelector('.tc-ay1-alisma-serit')).toBeNull();
-    // Dokununca açıklama tam yazıyla bildirim olarak gelir.
-    expect(screen.queryByText('1 kural gevşek · geçişler kayda yazılır')).toBeNull();
-    fireEvent.click(cip);
-    expect(await screen.findByText('1 kural gevşek · geçişler kayda yazılır')).toBeTruthy();
   }, 40000);
 
   it('İşler rozeti açılmamış yeni iş sayısıdır; ekrandaki iş sayılmaz', async () => {

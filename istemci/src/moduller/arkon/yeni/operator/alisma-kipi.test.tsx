@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { arkonAc, OPERATOR, sunucuKur, type Deneme, type Istek } from '../test-ortak.tsx';
 
-// 4271 madde 1, 4273: kişi kartı satırı Uyarır iken ortak cihazda kişi kartı istenmez; geçiş CORE'a iz olarak yazılır ve üst şeritte
-// "1 kural gevşek" görünür. Kip kapalıyken kart bugünkü gibi istenir. Paket ve adlar uydurmadır.
+// 4271 madde 1, 4273: kişi kartı satırı Uyarır iken ortak cihazda kişi kartı istenmez; geçiş CORE'a iz olarak yazılır (4637: terminalde
+// "kural gevşek" işareti yok). Kip kapalıyken kart bugünkü gibi istenir. Paket ve adlar uydurmadır.
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); window.localStorage.clear(); window.sessionStorage.clear(); });
 
@@ -57,9 +57,11 @@ async function baslatVeBitir(istekler: Istek[]): Promise<void> {
 }
 
 describe('4271 alışma kipi: ortak cihazda kişi kartı', () => {
-  it('kip açık: Bitir kart istemez, iş biter, iz "bitir" CORE\'a gider; üst şeritte "1 kural gevşek"', async () => {
+  // 4637 F2 madde 3 a: "N kural gevşek" işareti terminalde yok (yalnız yönetici ekranında).
+  it('kip açık: Bitir kart istemez, iş biter, iz "bitir" CORE\'a gider; terminalde "kural gevşek" işareti yok', async () => {
     const { istekler, izler } = kur(true);
-    expect(await screen.findByText('1 kural gevşek', undefined, { timeout: 10000 })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: /UE-/ }, { timeout: 10000 })).toBeTruthy();
+    expect(screen.queryByText(/kural gevşek/)).toBeNull();
     await baslatVeBitir(istekler);
     await waitFor(() => { expect(izler).toContainEqual({ isEmriId: 810, eylem: 'bitir' }); }, { timeout: 10000 });
     await new Promise((r) => setTimeout(r, 500));
@@ -90,7 +92,6 @@ describe('4271 alışma kipi: ortak cihazda kişi kartı', () => {
     const { tmi: _tmi, ...tmisiz } = paket;
     const { izler } = kur(true, false, { ...tmisiz, id: 'yerel-82', no: 'UE-DENEME-82' });
     expect(await screen.findByRole('heading', { name: /UE-DENEME-82/ }, { timeout: 10000 })).toBeTruthy();
-    expect(await screen.findByText('1 kural gevşek', undefined, { timeout: 10000 })).toBeTruthy();
     await new Promise((r) => setTimeout(r, 300));
     fireEvent.click(grup().getByRole('button', { name: /Başlat/ }));
     const b = await waitFor(() => grup().getByRole('button', { name: /Bitir/ }), { timeout: 10000 });

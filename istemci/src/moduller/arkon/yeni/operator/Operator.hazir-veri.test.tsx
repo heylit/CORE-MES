@@ -27,14 +27,14 @@ const paket = (n: number) => ({
 const TESIS = { wcs: [{ id: 'TAL', name: 'Deneme merkez' }], sts: [{ id: 'IST-1', name: 'Deneme tezgah', wc: 'TAL', t: 'cnc' }], mcs: [] };
 const dolu = (k: TeknikResimKontrolu, id: string) => k.anahtar.includes(id) && !k.anahtar.endsWith(':bekliyor');
 
-// Genişte teknik resim sağ kenardaki açılır sekmeden açılır (4637); pencere kapanınca öteki işe sıradaki işler panelinden bakılır.
+// Genişte teknik resim sağ kenardaki açılır sekmeden açılır (4637); pencere kapanınca öteki işe İşler penceresinden geçilir (4637 F).
 const resmiAc = async () => {
   fireEvent.click(within(await screen.findByRole('navigation', { name: 'Açılır sekmeler' }, { timeout: 10000 })).getByRole('button', { name: /^Teknik resim/ }));
 };
 const pencereyiKapat = () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Kapat' })); };
 
 describe('terminal hazır çizim verisini tek belgeden alır (4214)', () => {
-  it('liste hazırsız gelir; ekrandaki ve önizlenen işin teknik resmine tek okumadaki hazır veri verilir', async () => {
+  it('liste hazırsız gelir; ekrandaki ve geçilen işin teknik resmine tek okumadaki hazır veri verilir', async () => {
     const p1 = paket(1), p2 = paket(2);
     const istekler = sunucuKur(ISTASYONLU, { belgeler: { pkgs: [p1, p2].map((p) => ({ kimlik: p.id, surum: 1, govde: p })), kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
     arkonAc('/uretim-terminali');
@@ -44,8 +44,11 @@ describe('terminal hazır çizim verisini tek belgeden alır (4214)', () => {
     expect(istekler.some((i) => i.yontem === 'GET' && i.yol === `/arkon/belgeler/pkgs/${p1.id}`)).toBe(true);
     expect(verilen.kontroller.filter((k) => dolu(k, p1.id)).at(-1)?.hazirVeri).toEqual(hazir(1));
     pencereyiKapat();
-    const isler = await screen.findByRole('region', { name: 'Sıradaki işler' });
-    fireEvent.click(within(isler).getByRole('button', { name: p2.no }));
+    // 4637 F: sıra şeridi yok; ikinci iş İşler penceresinde seçilip "Bu işe geç" ile ekrana alınır.
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Açılır sekmeler' })).getByRole('button', { name: /^İşler/ }));
+    const p = await screen.findByRole('dialog', { name: /^İş ayrıntısı/ });
+    fireEvent.click(within(p).getAllByText(p2.no).map((e) => e.closest('tr')).find((t) => t !== null)!);
+    fireEvent.click(within(p).getByRole('button', { name: 'Bu işe geç' }));
     await resmiAc();
     await waitFor(() => { expect(verilen.kontroller.some((k) => dolu(k, p2.id))).toBe(true); }, { timeout: 10000 });
     expect(verilen.kontroller.filter((k) => dolu(k, p2.id)).at(-1)?.hazirVeri).toEqual(hazir(2));

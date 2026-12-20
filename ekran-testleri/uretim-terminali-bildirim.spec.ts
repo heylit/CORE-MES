@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 
 // 4152: genişte sayacın çevresindeki uyarılar (numune planı "İlk parça · Sırası gelmedi", talimat eksiği, bekleyen ya da reddedilen
 // işlem) üstteki Bildirimler satırındadır; sol üretim sütunu uyarı gelip gidince uzamaz, kaydırma açılmaz. Satır simgeleri sayı gösterir.
+// 4637 F: Sıradaki işler ve Rota satırı yok (iş kartında işaret); Bildirimler satırı yalnız bildirim varken çizilir.
 // Paket, adımlar ve talimatlar tarayıcıda uydurulur (ORN- sentetik); yazma gitmez.
 const paket = {
   id: 'ekran-bildirim-99300', no: 'UE-ORN-BLD', opType: 'cnc', st: {}, partNo: 'ORN-PRC-2', part: 'ORN flanş', rev: 'A', op: 'Op 30 · Freze (CNC)',
@@ -53,10 +54,11 @@ test.describe('uyarılar Bildirimler satırında, sol sütun kaymaz (4152)', () 
       await expect.poll(() => bildirimler(page), { timeout: 15_000 }).toEqual(expect.arrayContaining(['İlk parça · Sırası gelmedi', '1 zorunlu madde eksik']));
       const sahne = page.locator('.tc-ay1-sahne');
       await expect(sahne.locator('.tc-ay1-numune-serit, .tc-ay1-tl-not, .tc-bk-cip')).toHaveCount(0);
-      // Rozetler: Bildirimler satırındaki sayı, sıradaki iş ve rota adımı.
-      await expect(page.locator('.tc-ay1-bp-isler .tc-ay1-bp-sayi')).toHaveText('3');
-      await expect(page.locator('.tc-ay1-bp-rota .tc-ay1-bp-sayi')).toHaveText('4');
+      // Rozet: Bildirimler satırındaki sayı. 4637 F: Sıradaki işler ve Rota satırı yok; iş kartında işaret (sıradaki iş sayısı, biten/toplam adım).
       await expect(page.locator('.tc-ay1-bp-bildirimler .tc-ay1-bp-sayi')).toHaveText(/^\d+$/);
+      await expect(page.getByRole('region', { name: 'Sıradaki işler' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: /^Sıradaki işler/ }).locator('em')).toHaveText('3');
+      await expect(page.locator('.tc-ay1-isaret', { hasText: /^Rota 2\/4/ })).toBeVisible();
       // Rozet satırın adına binmez; ad kesilmez.
       const binen = await page.locator('.tc-ay1-bp-bas').evaluateAll((l) => l.flatMap((bas) => {
         const r = bas.querySelector('.tc-ay1-bp-sayi')?.getBoundingClientRect(), ad = bas.querySelector('b');
@@ -65,28 +67,13 @@ test.describe('uyarılar Bildirimler satırında, sol sütun kaymaz (4152)', () 
         return r.right > a.left + 1 || ad.scrollWidth > ad.clientWidth + 1 ? [ad.textContent ?? ''] : [];
       }));
       expect(binen, 'rozet ada biniyor ya da ad kesiliyor').toEqual([]);
-      // E: büyük durum şeridi yok; durum ekrandaki işin kartında ve rotadaki adımında; rota başlığı emri yazar; aynı emrin işi "aynı rota".
+      // E: büyük durum şeridi yok.
       await expect(page.locator('.tc-ay1-ds')).toHaveCount(0);
-      await expect(page.locator('.tc-ay1-bp-is[data-ekranda] .tc-ay1-kd')).toBeVisible();
-      await expect(page.locator('.tc-ay1-bp-adim[data-ekranda] .tc-ay1-kd')).toBeVisible();
-      await expect(page.locator('.tc-ay1-bp-rota .tc-ay1-bp-alt')).toContainText('UE-ORN-BLD');
-      // Satır kuralı: panelde yatay kayma yok, satır yüksekliği bildirim ve rota noktalarıyla değişmez.
+      // Satır kuralı: panelde yatay kayma yok.
       const tasma = await page.locator('.tc-ay1-bp').evaluate((e) => [...e.querySelectorAll('.tc-ay1-bp-orta, .tc-ay1-bp-oge')].filter((o) => o.scrollWidth > o.clientWidth + 1 && getComputedStyle(o).overflowX !== 'hidden').length);
       expect(tasma, 'üst panelde yatay kayma').toBe(0);
-      // Arayüz bakışı 4152-2: satır açıkken (komşular görünür) kartın parçaları (simge, ad, durum, emir) kartından taşmaz; büyük yazıda da.
-      // Parça kendi içinde üç noktayla kısalabilir; kartın dışına çıkıp komşu karta binemez.
-      for (const satir of ['Sıradaki işler', 'Rota']) {
-        await page.getByRole('region', { name: satir, exact: true }).hover();
-        const tasan = await page.getByRole('region', { name: satir, exact: true }).evaluate((s) => [...s.querySelectorAll('.tc-ay1-bp-oge:not([data-bos])')].flatMap((o) => {
-          const k = o.getBoundingClientRect();
-          if (k.width === 0) return [];
-          return [...o.querySelectorAll(':scope > button > *, .tc-ay1-bp-is-ust > *, .tc-ay1-bp-is-alt > *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > k.right + 1 || r.left < k.left - 1); })
-            .map((e) => `${(o.textContent ?? '').slice(0, 30)} :: ${(e.textContent ?? '').slice(0, 20)}`);
-        }));
-        expect(tasan, `${satir}: kart yazısı kartından taşıyor`).toEqual([]);
-      }
       await page.mouse.move(0, 0);
-      const kayma = await page.locator('.tc-ay1-orta.tc-ay1-sutun').evaluate((e) => e.scrollHeight - e.clientHeight);
+      const kayma = await page.locator('.tc-ay1-f-sol').evaluate((e) => e.scrollHeight - e.clientHeight);
       expect(kayma, 'sol üretim sütunu kayıyor').toBeLessThanOrEqual(1);
       const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
       if (klasor) await page.screenshot({ path: `${klasor}/bildirim-${String(en)}x${String(boy)}${buyuk ? '-130' : ''}.png` });
@@ -99,7 +86,8 @@ test.describe('uyarılar Bildirimler satırında, sol sütun kaymaz (4152)', () 
     await kur(page);
     await ac('/uretim-terminali');
     await expect.poll(() => bildirimler(page), { timeout: 15_000 }).toContain('İlk parça · Sırası gelmedi');
-    await page.getByRole('button', { name: 'Bildirimler · bildirim tablosunu aç' }).click();
+    // 4637 F: Bildirimler satırının başlığı ya da rıhtımdaki Bildirim aynı pencereyi açar.
+    await page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: /^Bildirim/ }).click();
     const pencere = page.getByRole('dialog', { name: /^İş ayrıntısı · / });
     await expect(pencere.getByRole('tab', { name: /Bildirimler/ })).toHaveAttribute('aria-selected', 'true');
     const tablo = pencere.getByRole('table', { name: 'İşin bildirimleri' });
@@ -110,22 +98,18 @@ test.describe('uyarılar Bildirimler satırında, sol sütun kaymaz (4152)', () 
     if (klasor) await page.screenshot({ path: `${klasor}/bilgiler-${bilgi.project.name}.png` });
   });
 
-  // E: sıradaki işe dokununca Rota satırı o işin emrine geçer; başka istasyonda süren adım yüzdesiyle görünür.
+  // E (4637 F): üst panelde rota satırı yok; Rota penceresinde başka iş seçilince onun emrinin adımları, başka istasyonda süren adım yüzdesiyle.
   test('seçili işin rotası', async ({ page, ac }, bilgi) => {
-    test.skip(bilgi.project.name !== 'g1280', 'Bildirimler satırı geniş düzendedir');
+    test.skip(bilgi.project.name !== 'g1280', 'rıhtım geniş düzendedir');
     await kur(page);
     await ac('/uretim-terminali');
-    const isler = page.getByRole('region', { name: 'Sıradaki işler' });
-    await expect(isler.getByRole('button', { name: /UE-ORN-BLD · ekranda/ })).toBeVisible({ timeout: 15_000 });
-    await expect(page.locator('.tc-ay1-bp-is[data-ayni-rota]')).toHaveCount(1);
-    await isler.getByRole('button', { name: 'Sonraki iş' }).click();
-    await isler.hover();
-    await isler.getByRole('button', { name: 'UE-ORN-MIL' }).click();
-    const rota = page.getByRole('region', { name: 'Rota', exact: true });
-    await expect(rota.locator('.tc-ay1-bp-alt')).toContainText('UE-ORN-MIL · ORN mil');
-    await expect(rota.locator('[aria-current="step"]')).toContainText('Op 20');
-    await rota.hover();
-    await expect(rota.getByText(/%55/)).toBeVisible();
+    await page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: /^Rota/ }).click({ timeout: 15_000 });
+    const pencere = page.getByRole('dialog', { name: /^İş ayrıntısı · / });
+    await expect(pencere.getByRole('tab', { name: /Rota/ })).toHaveAttribute('aria-selected', 'true');
+    const secici = pencere.getByRole('combobox', { name: 'Rotası gösterilen iş' });
+    const secenekler = await secici.locator('option').allTextContents();
+    await secici.selectOption({ label: secenekler.find((o) => o.includes('UE-ORN-MIL'))! });
+    await expect(pencere.locator('tr', { hasText: 'Testere kesim' })).toContainText('%55');
     const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
     if (klasor) await page.screenshot({ path: `${klasor}/secili-rota-${bilgi.project.name}.png` });
   });

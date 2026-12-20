@@ -24,11 +24,13 @@ async function kur(page: Page): Promise<void> {
 
 test.describe('4212 eksikle gönderildi işareti', () => {
   test.use({ hesap: 'ornek.operator1' });
-  test('genişte Sıradaki işler satırında işaret tam görünür, yazısı kesilmez', async ({ page, ag, ac }, bilgi) => {
-    test.skip(bilgi.project.name !== 'g1280', 'bilgi paneli geniş düzende; dar düzende işaret İşler sekmesindeki listede (birim testi)');
+  // 4637 F: genişte sıra şeridi yok; işaret İşler penceresindeki iş tablosunda.
+  test('genişte İşler penceresinde işaret tam görünür, yazısı kesilmez', async ({ page, ag, ac }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g1280', 'rıhtım geniş düzende; dar düzende işaret İşler sekmesindeki listede (birim testi)');
     await kur(page);
     await ac('/uretim-terminali');
-    const isaret = page.getByRole('region', { name: 'Sıradaki işler' }).locator('.tc-ay1-cip', { hasText: 'Eksikle gönderildi' });
+    await page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: /^İşler/ }).click({ timeout: 15_000 });
+    const isaret = page.getByRole('dialog', { name: /^İş ayrıntısı/ }).locator('.tc-ay1-etiket', { hasText: 'Eksikle gönderildi' }).first();
     await expect(isaret).toBeVisible({ timeout: 15_000 });
     expect(await isaret.evaluate((x) => x.scrollWidth - x.clientWidth)).toBeLessThanOrEqual(0);
     const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();

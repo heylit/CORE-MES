@@ -7,7 +7,7 @@ import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { ADIM_STATUSU } from '../../../uretim-emirleri/disari.ts';
 import { KucukResimKutusu, useKucukResimler } from '../../../belge-merkezi/disari.ts';
 import { IS_DURUMLARI } from '../cekirdek/sabitler.ts';
-import { IletiDugmeleri, IsAlanlari, type TerminalUyarisi } from './Parcalar.tsx';
+import { IletiDugmeleri, IsAlanlari, type IsAlaniDugmeleri, type TerminalUyarisi } from './Parcalar.tsx';
 import type { Is, IsDurumu } from './tipler.ts';
 import { eksikleGonderildi } from '../hazirlik/kurallar.ts';
 import './bilgi-paneli.css';
@@ -224,17 +224,26 @@ function Rota({ x, v, hata, isEmriId, ekrandaIsEmriId, durum, tezgahta, ac }: {
   );
 }
 
+// 4637: Rota düğmesinin yazısı biten/toplam adım; rota okunmamışsa ya da ekrandaki adım rotada yoksa null.
+export function rotaKisaMetni(v: AdimDurumuTerminalCevabi | null, isEmriId: number | null): string | null {
+  const a = v?.adimlar ?? [];
+  const bu = a.find((x) => x.isEmriId === isEmriId);
+  return bu ? `${String(a.filter((x) => x.statu === 'bitti').length)}/${String(a.length)}` : null;
+}
+
 // Proje bilgileri terminalin önceki iş şeridiyle aynı alanlardır (IsAlanlari): değer kesilmez, sığmazsa küçülür, dokununca tam açılır.
-function Proje({ is, ac }: { is: Is; ac: (() => void) | null }) {
+function Proje({ is, ac, dugmeler = null }: { is: Is; ac: (() => void) | null; dugmeler?: IsAlaniDugmeleri | null }) {
   return (
     <Satir ad="Proje bilgileri" simge="clipboard-check" sinif="tc-ay1-bp-proje" gezinme={<span className="tc-ay1-bp-gez" />}
       {...(ac && !is.empty ? { basAc: ac, basEtiketi: 'Proje bilgileri · aktif işin ayrıntısını aç' } : {})}>
-      <IsAlanlari is={is} baslik />
+      <IsAlanlari is={is} baslik dugmeler={dugmeler} />
     </Satir>
   );
 }
 
-export function BilgiPaneli({ uyarilar, bilgiAc, isleriAc = null, projeAc = null, isler, ekranda, bakilan, siradakiMi, sec, onizleme, rota, durum, is }: {
+export function BilgiPaneli({ uyarilar, bilgiAc, isleriAc = null, projeAc = null, isler, ekranda, bakilan, siradakiMi, sec, onizleme, rota, durum, is, sade = false }: {
+  // 4637: sade panelde Sıradaki işler ve Rota satırı yoktur; ikisi Proje bilgileri şeridindeki düğmelerden İş ayrıntısında açılır.
+  sade?: boolean;
   uyarilar: readonly TerminalUyarisi[]; bilgiAc: () => void;
   // 4240 D1: Sıradaki işler başlığı İş ayrıntısı penceresini İşler sekmesinde açar.
   isleriAc?: (() => void) | null;
@@ -255,11 +264,17 @@ export function BilgiPaneli({ uyarilar, bilgiAc, isleriAc = null, projeAc = null
   const seciliEkranda = odak === ekranda || emirKimligi(x ?? undefined) === emirKimligi(ekrandaki);
   return (
     <section className="tc-ay1-bp" aria-label="Aktif iş emri" data-bos={is.empty || undefined}>
-      <Bildirimler uyarilar={uyarilar} ac={bilgiAc} />
+      {/* 4637 F: sade panelde Bildirimler satırı yalnız bildirim varken çizilir; hepsi rıhtımdaki Bildirim'den açılır. */}
+      {sade && !uyarilar.length ? null : <Bildirimler uyarilar={uyarilar} ac={bilgiAc} />}
+      {sade ? null : <>
       <Siradakiler isler={isler} ekranda={ekranda} bakilan={bakilan} siradakiMi={siradakiMi} sec={sec} onizleme={onizleme} durum={durum} rotasi={rotasi} ac={isleriAc} />
       <Rota x={x} v={rotasi(emirKimligi(x ?? undefined)) ?? (emirKimligi(x ?? undefined) === null ? null : undefined)} hata={seciliEkranda && rota.hata}
         isEmriId={isEmriKimligi(x ?? undefined)} ekrandaIsEmriId={isEmriKimligi(ekrandaki)} durum={durum} tezgahta={tezgahta} ac={() => rota.ac(odak)} />
-      <Proje is={is} ac={projeAc} />
+      </>}
+      <Proje is={is} ac={projeAc} dugmeler={sade && !is.empty ? {
+        sira: isleriAc ? { n: isler.filter((y) => !y.empty && y.state !== 'done').length, ac: isleriAc } : null,
+        rota: { metin: rotaKisaMetni(rota.v, isEmriKimligi(ekrandaki)), ac: () => rota.ac(ekranda) },
+      } : null} />
     </section>
   );
 }

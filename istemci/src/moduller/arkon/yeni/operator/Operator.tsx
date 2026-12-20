@@ -112,7 +112,7 @@ import { useBildirimSatiriYeri } from './terminal-bildirimleri.tsx';
 import { BekleyenPenceresi, bekleyenBildirimi, cipGorunur, SayacCipi, bekleyenSayilari, kesinlesmeOzeti, kuyruktakiSayim, useBekleyenIslemler, type Bekleyen, type CozumYolu } from './BekleyenIslemler.tsx';
 import { MalzemeCipi } from './MalzemeCipi.tsx';
 import {
-  alismaKisiKartiYaz, EKSIK_BITIRME_AYARI, gevsekKuralSayisi, HAZIRLIK_MADDE_BILGISI, HEDEF_ASIMI_AYARI, kisiKartiUyarir, MAKINE_AYRIMI_AYARI, maddeEtkisi, TALIMAT_EKSIGI_AYARI,
+  alismaKisiKartiYaz, EKSIK_BITIRME_AYARI, HAZIRLIK_MADDE_BILGISI, HEDEF_ASIMI_AYARI, kisiKartiUyarir, MAKINE_AYRIMI_AYARI, maddeEtkisi, TALIMAT_EKSIGI_AYARI,
   EmirDersSeridi, TALIMAT_OKUNDU_MADDESI, kartsizSorarakMi, terminalKipi, useTerminalKurallari, bekletmeBaslatmayiKapatir,
 } from '../../../uretim-emirleri/disari.ts';
 import { GerekceliOnay } from './GerekceliOnay.tsx';
@@ -370,8 +370,6 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // 4271, 4273: kişi kartı satırı Uyarır iken ortak cihazda kart istenmez; iz CORE'a yazılınca işlem sürer (kural 'kisi-karti'). İz
   // yazılamazsa ya da işin CORE emri yoksa kart bugünkü gibi istenir: kayıt izsiz olarak oturumdaki kişiye yazılmasın.
   const alismaAcik = !pv && kisiKartiUyarir(terminalKurallari);
-  const gevsek = pv ? 0 : gevsekKuralSayisi(terminalKurallari);
-  const gevsekYazi = `${gevsek} kural gevşek · geçişler kayda yazılır`;
   const alismaGecisi = useRef<GuvenceEylemi | null>(null);
   const alismaYaziliyor = useRef(false);
   const kisiKartiGerekir = (e: GuvenceEylemi): boolean => {
@@ -1763,7 +1761,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   if (eylemVar('sayim-arti')) tuslar.push({ etiket: kabulAdimi ? 'Kabul +1' : sayimArtiEtiketi(opT), simge: 'plus', ton: 'iyi', kapali: iyiArtiKapali || (hedefKipi === 'durdur' && o.good >= o.target), bas: () => { if (!sayimOk('prod.run', iyiArtiNedeni(1))) return; if (hedefAsimiSor()) return; iyiArti(); } });
   if (eylemVar('hatali')) tuslar.push(hataliTmi ? { etiket: 'Hatalı', simge: 'trash', ton: 'hurda', kapali: kapali || hataliGidiyor, bas: addScrap } : { etiket: 'Hurda +1', simge: 'trash', ton: 'hurda', kapali, bas: addScrap });
   if (eylemVar('sayim-eksi')) tuslar.push({ etiket: kabulAdimi ? 'Kabul −1' : sayimEksiEtiketi(opT), simge: 'minus', ton: 'duz', aria: sayimEksiAria(opT), kapali: iyiKapali || o.good <= 0, bas: () => { if (iyiSayimOk('prod.fix')) undoable(kabulAdimi ? `Kabul −1 · ${sayi(o.good - 1)}` : sayimEksiIletisi(opT, sayi(o.good - 1)), 'minus', 'idle', () => patch({ good: o.good - 1 })); } });
-  if (eylemVar('sayim-eksi')) tuslar.push({ etiket: 'Hurda −1', simge: 'minus', ton: 'hurda', aria: 'Hurda eksi bir', kapali: kapali || o.scrap <= 0, bas: () => { if (sayimOk('prod.fix')) undoable(`Hurda −1 · toplam ${sayi(o.scrap - 1)}`, 'minus', 'idle', () => patch({ scrap: o.scrap - 1 })); } });
+  // 4637 D2: TMI Hatalı işte hatalı sayısı TMI'nindir; yerel "Hurda −1" onu düşürmez, aynı sayıya iki ad olmasın diye çizilmez (Hatalı −1: D6).
+  if (eylemVar('sayim-eksi') && !hataliTmi) tuslar.push({ etiket: 'Hurda −1', simge: 'minus', ton: 'hurda', aria: 'Hurda eksi bir', kapali: kapali || o.scrap <= 0, bas: () => { if (sayimOk('prod.fix')) undoable(`Hurda −1 · toplam ${sayi(o.scrap - 1)}`, 'minus', 'idle', () => patch({ scrap: o.scrap - 1 })); } });
   // 702: toplu giriş ekranda yer kaplamasın diye tuştan açılan pencerededir.
   if (eylemVar('toplu')) tuslar.push({ etiket: 'Toplu giriş', simge: 'layers', ton: 'duz', kapali, bas: () => ovYaz('toplu') });
   const sonDurus = segs.slice().reverse().find((x) => x.s === 'stopped' && x.n);
@@ -1771,14 +1770,21 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const uyariVar = uyarilar.length > 0;
   const bkPencere = <BekleyenPenceresi acik={bkAcik} kapat={() => bkAcikYaz(false)} liste={bekleyen.liste} kopuk={bekleyen.kopuk} coz={bekleyenCoz} />;
   const bkSayi = bekleyenSayilari(bekleyen.liste);
+  // 4052 a, 4564 a: sayı paneli; altında iki tüp (Giren, Çıkan), boş işte ve önizlemede çizilmez.
+  const sayiAlani = (
+    <div className="tc-sp-alan">
+      <SayiPaneli is={o} etiket={kabulAdimi ? 'Kabul' : OT.cnt} birim={kabulAdimi ? 'adet' : OT.unit} cevrim={cevrim} {...(hataliSayisi === undefined ? {} : { hatali: hataliSayisi })} duzelt={eylemVar('sayim-duzelt') ? () => { if (iyiSayimOk('prod.fix')) ovYaz('num'); } : null} />
+      {o.empty || pv ? null : <SayacTupleri istasyon={MACHINE} emirId={tmiEmirId(o.pkg)} urunKodu={o.pkg?.partNo || null} hedef={o.target} />}
+    </div>
+  );
+  // 4637 F2: genişte sağ sütun: üstte sayım tuşları (İyi +1 en büyük, Hatalı ikinci), altında "Düzelt" grubu (−1 tuşları ve Toplu
+  // giriş, +1'lerden ayrı), en altta durum düğmeleri. Tuş sırası ve izinleri `tuslar` dizisinindir.
+  const anaTuslar = tuslar.filter((t) => t.simge === 'plus' || t.simge === 'trash');
+  const duzeltTuslari = tuslar.filter((t) => t.simge === 'minus' || t.simge === 'layers');
   const sayac = (
     <>
     <div className="tc-ay1-sayac">
-      {/* 4052 a, 4564 a: sayı paneli; altında iki tüp (Giren, Çıkan), boş işte ve önizlemede çizilmez. */}
-      <div className="tc-sp-alan">
-        <SayiPaneli is={o} etiket={kabulAdimi ? 'Kabul' : OT.cnt} birim={kabulAdimi ? 'adet' : OT.unit} cevrim={cevrim} {...(hataliSayisi === undefined ? {} : { hatali: hataliSayisi })} duzelt={eylemVar('sayim-duzelt') ? () => { if (iyiSayimOk('prod.fix')) ovYaz('num'); } : null} />
-        {o.empty || pv ? null : <SayacTupleri istasyon={MACHINE} emirId={tmiEmirId(o.pkg)} urunKodu={o.pkg?.partNo || null} hedef={o.target} />}
-      </div>
+      {sayiAlani}
       {/* 693: telefonda İyi +1 ve Hurda +1 alttaki eylem çubuğunda; sayacın altında yalnız düzeltme (−1) tuşları kalır. */}
       <SayimTuslari tuslar={dar && uretir ? tuslar.filter((t) => t.simge === 'minus' || t.simge === 'layers') : tuslar} />
     </div>
@@ -2269,7 +2275,6 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
               </div>
               <div className="tc-ay1-c-durum">
                 <DurumSeridi oz={oz} is={o} since={since} uyari={uyariVar && !o.empty ? bilgiAc : null} />
-                {gevsek > 0 ? <button type="button" className="tc-ay1-alisma-cip" onClick={() => say(gevsekYazi, 'alert', 'hold')} title={gevsekYazi} aria-label={gevsekYazi}><Simge ad="alert" boyut="k" />{gevsek}<span className="tc-ay1-alisma-cip-yazi"> kural</span></button> : null}
                 {uyariCipi(false)}{bilgiCipi}
               </div>
               {uyariSeridi}
@@ -2340,7 +2345,6 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         <span className="tc-ay1-yer tc-ay1-kisi-kalem" title="Operatör"><span className="tc-ay1-ust-yazi"><Simge ad="user" boyut="k" /><span className="tc-ay1-yer-etiket">Operatör</span></span><b>{oturum?.ad ?? ME}</b></span>
         <DurumSuresi durum={o.state} since={since} />
         {pv ? <Rozet ton="uyari">Önizleme · kayıt yapılmaz</Rozet> : null}
-        {gevsek > 0 ? <span className="tc-ay1-gevsek" title={gevsekYazi}><Rozet ton="uyari"><span data-uzun="">{gevsek} kural gevşek</span><span data-kisa="">{gevsek} kural</span></Rozet></span> : null}
         <span className="tc-ay1-bosluk" />
         <CagriCipi cagri={call} ac={() => ovYaz('calltrack')} />
         {ozetVar ? <button type="button" className="tc-ay1-simge-dugme" onClick={() => ovYaz('ozetim')} title="Özetim" aria-label="Özetim"><Simge ad="user" /></button> : null}
@@ -2355,25 +2359,31 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       {/* 3883 A3: üstte tek panel (Bildirimler, Sıradaki işler, Rota, Proje bilgileri). 4152 E: büyük durum şeridi yok; durum ekrandaki işin kartında ve rotadaki adımındadır. */}
       <BilgiPaneli uyarilar={genisBildirimler} bilgiAc={bilgiAc} isleriAc={isleriAc} isler={isler} ekranda={ai} bakilan={b ? bi : -1} sec={(i) => bakYaz(i)}
         siradakiMi={(i) => siraAnahtari(isler[i]!) === siradakiAnahtar} onizleme={b ? { don: () => bakilanYaz(null), gec: () => isSec(bi) } : null}
-        rota={{ v: emrinAdimlari, hata: emrinAdimHatasi, ac: rotaAc }} durum={<AnlikDurum oz={oz} since={since} uyari={false} />} is={o} projeAc={aktifAc} />
-      {/* 4637: üretim tam genişlikte; teknik resim, 3B ve talimatlar sağ kenardaki açılır sekmelerden büyük pencerede açılır. */}
-      <div className="tc-ay1-izgara tc-ay1-izgara-tek">
-        <div className="tc-ay1-orta tc-ay1-sutun">
-          <section className="tc-ay1-sahne" aria-label="Üretim">
-            {simdiSeridi(false)}
-            {tezgahSeridi}
-            {kaliteGorunumu ?? sayac}
-            {durumDugmeleri(false)}
-          </section>
-        </div>
-        <nav className="tc-ay1-acilir-sekmeler" aria-label="Açılır sekmeler">
-          {genisSekmeler.map((s) => (
-            <button key={s.id} type="button" aria-expanded={acilirSekme === s.id} onClick={() => { tabYaz(s.id); acilirSekmeYaz(s.id); }}>
-              <Simge ad={s.simge} /><span>{acilirSekmeAdi(s)}</span>{s.n ? <em>{s.n}</em> : null}
-            </button>
-          ))}
-        </nav>
+        rota={{ v: emrinAdimlari, hata: emrinAdimHatasi, ac: rotaAc }} durum={<AnlikDurum oz={oz} since={since} uyari={false} />} is={o} projeAc={aktifAc} sade />
+      {/* 4637 F (kart a 20.12): solda bilgi (Şimdi, tezgâh, sayı ve tüpler), sağda tuş sütunu; ayrıntılar alttaki rıhtımdan açılır.
+          Kalite istasyonunda kalite görünümü sol alanın tamamıdır, sayım tuşu yoktur. */}
+      <div className="tc-ay1-f" data-kalite={kaliteGorunumu ? '' : undefined}>
+        <section className="tc-ay1-sahne tc-ay1-f-sol" aria-label="Üretim">
+          {simdiSeridi(false)}
+          {tezgahSeridi}
+          {kaliteGorunumu ?? sayiAlani}
+        </section>
+        <section className="tc-ay1-f-sag" aria-label="Tuşlar">
+          {kaliteGorunumu ? null : <SayimTuslari tuslar={anaTuslar} />}
+          {kaliteGorunumu || !duzeltTuslari.length ? null : <SayimTuslari tuslar={duzeltTuslari} etiket="Düzelt" />}
+          {durumDugmeleri(false)}
+        </section>
       </div>
+      <nav className="tc-ay1-acilir-sekmeler tc-ay1-ritim" aria-label="Açılır sekmeler">
+        {genisSekmeler.map((s) => (
+          <button key={s.id} type="button" aria-expanded={acilirSekme === s.id} onClick={() => { tabYaz(s.id); acilirSekmeYaz(s.id); }}>
+            <Simge ad={s.simge} /><span>{acilirSekmeAdi(s)}</span>{s.n ? <em>{s.n}</em> : null}
+          </button>
+        ))}
+        <button type="button" onClick={isleriAc}><Simge ad="list" /><span>İşler</span>{isler.filter((x) => !x.empty && x.state !== 'done').length > 1 ? <em>{isler.filter((x) => !x.empty && x.state !== 'done').length}</em> : null}</button>
+        {o.empty ? null : <button type="button" onClick={() => rotaAc()}><Simge ad="route" /><span>Rota</span></button>}
+        <button type="button" onClick={bilgiAc}><Simge ad="bell" /><span>Bildirim</span>{genisBildirimler.length ? <em>{genisBildirimler.length}</em> : null}</button>
+      </nav>
       <Pencere acik={acilirSekme !== null} kapat={() => acilirSekmeYaz(null)} tur="yan" genis baslik={o.empty ? 'İş ayrıntısı' : `${o.no} · ${o.op}`}>
         <div className="tc-ay1-acilir-govde">
           <Sekmeler etiket="İş ayrıntısı" secili={gecerliSekme} sec={(a) => { tabYaz(a); acilirSekmeYaz(a); }}
