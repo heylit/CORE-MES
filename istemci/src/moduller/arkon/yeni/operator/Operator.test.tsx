@@ -181,10 +181,10 @@ describe('A1 Üretim Terminali', () => {
     for (const cid of ['orn-r1', 'orn-r2']) {
       fireEvent.click(screen.getAllByRole('button', { name: /İyi \+1/ })[0]!);
       await waitFor(() => { expect(sayi()).toBe('1'); });
-      expect(await screen.findByText(/İyi parça \+1/)).toBeTruthy();
+      expect(await screen.findAllByText(/İyi parça \+1/)).toHaveLength(2); // 4637 F2: Bildirimler satırı ve tuş sütunu
       window.dispatchEvent(new CustomEvent('arkon-rejected', { detail: { kind: 'counts', cid, row: satir, msg: ret } }));
       await waitFor(() => { expect(sayi()).toBe('0'); });
-      await waitFor(() => { expect(screen.queryByText(/İyi parça \+1/)).toBeNull(); });
+      await waitFor(() => { expect(screen.queryAllByText(/İyi parça \+1/)).toHaveLength(0); });
     }
     expect(screen.getAllByText(/Sayım işlenmedi, sayı geri alındı/)).toHaveLength(1);
     await waitFor(() => { expect(sonuclar(istekler).some((r) => (r as { good?: number }).good === 0)).toBe(true); }, { timeout: 10000 });
@@ -1653,6 +1653,51 @@ describe('A1 Üretim Terminali iletileri Bildirimler satırında (4485)', () => 
     } finally {
       Reflect.deleteProperty(window, 'innerWidth'); Reflect.deleteProperty(window, 'innerHeight');
     }
+  }, 40000);
+});
+
+// 4637 F2 a (D5): genişte son işlemin Geri al'ı tuş sütununda da durur; duraklamış işte sayım tuşlarının yerinde büyük Devam et.
+describe('A1 Üretim Terminali tuş sütunu (4637 F2)', () => {
+  const sag = () => document.querySelector<HTMLElement>('.tc-ay1-f-sag')!;
+  it('Başlat sonrası Geri al tuş sütununda; dokununca iş geri alınır ve ileti kalkar', async () => {
+    sunucuKur(ISTASYONLU, sunucu());
+    arkonAc('/uretim-terminali');
+    expect(await within(await ekran()).findByRole('heading', { name: /IE-DENEME-1/ })).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 700));
+    expect(sag().querySelector('.tc-ay1-geri-al')).toBeNull();
+    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
+    const ileti = await waitFor(() => { const e = sag().querySelector<HTMLElement>('.tc-ay1-geri-al'); expect(e).not.toBeNull(); return e!; }, { timeout: 10000 });
+    fireEvent.click(within(ileti).getByRole('button', { name: 'Geri al' }));
+    await waitFor(() => { expect(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ })).toBeTruthy(); }, { timeout: 10000 });
+    expect(sag().querySelector('.tc-ay1-geri-al')).toBeNull();
+  }, 40000);
+
+  it('duraklamış işte sayım tuşları yerine büyük Devam et; dokununca iş sürer ve İyi +1 döner', async () => {
+    const pk = { ...PAKET, id: 'pk-deneme-4637-devam' };
+    const sonuc = { id: pk.id, no: pk.no, state: 'paused', good: 3, scrap: 0, meas: {}, pins: [], at: Date.now() };
+    const istekler = sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: pk.id, surum: 1, govde: pk }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }], results: [{ kimlik: pk.id, surum: 1, govde: sonuc }] } });
+    arkonAc('/uretim-terminali');
+    await ekran();
+    const devam = await waitFor(() => within(sag()).getByRole('button', { name: 'Devam et' }), { timeout: 10000 });
+    expect(within(sag()).queryByRole('button', { name: /İyi \+1/ })).toBeNull();
+    await new Promise((r) => setTimeout(r, 700));
+    fireEvent.click(devam);
+    await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
+    await waitFor(() => { expect(within(sag()).getByRole('button', { name: /İyi \+1/ })).toBeTruthy(); }, { timeout: 10000 });
+    expect(within(sag()).queryByRole('button', { name: 'Devam et' })).toBeNull();
+  }, 40000);
+
+  // Test D5: SmartES işinde durum terminalden değişmez (3760); duraklamış olsa da büyük Devam et çıkmaz.
+  it('SmartES işi duraklamışken tuş sütununda Devam et yok', async () => {
+    const pk = { ...PAKET, id: 'tmi-ie-77', no: 'UE-DENEME-77', tmi: { emirId: 77, isEmriId: 770, sayimKaynagi: 'smartes', uretimKaynagi: 'smartes' } };
+    const sonuc = { id: pk.id, no: pk.no, state: 'paused', good: 3, scrap: 0, meas: {}, pins: [], at: Date.now() };
+    sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: pk.id, surum: 1, govde: pk }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }], results: [{ kimlik: pk.id, surum: 1, govde: sonuc }] } });
+    arkonAc('/uretim-terminali');
+    expect(await within(await ekran()).findByRole('heading', { name: /UE-DENEME-77/ })).toBeTruthy();
+    await waitFor(() => { expect(screen.getByText(/Bu makinede üretim SmartES’ten gelir/)).toBeTruthy(); }, { timeout: 10000 });
+    await new Promise((r) => setTimeout(r, 700));
+    expect(within(sag()).queryByRole('button', { name: 'Devam et' })).toBeNull();
+    expect(sag().querySelector('.tc-ay1-tus[data-tur="devam"]')).toBeNull();
   }, 40000);
 });
 

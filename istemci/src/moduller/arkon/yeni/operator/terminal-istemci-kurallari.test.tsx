@@ -85,6 +85,10 @@ describe('4213-3 B7 hedefe ulaşmadan bitirme', () => {
     await baslat(istekler);
     await bitir();
     const p = await screen.findByRole('dialog', { name: 'Hedefe ulaşılmadı' }, { timeout: 10000 });
+    // 4637 F2 a: Bitir özeti iyi, hatalı (hurda) ve eksik adedi ayrı yazar.
+    const ozet = Array.from(p.querySelectorAll('.tc-ay1-bitir-ozet > div')).map((d) => `${d.querySelector('dt')?.textContent ?? ''} ${d.querySelector('dd')?.textContent ?? ''}`);
+    // Hatalı sayısı sunucudan okunmadıysa "—" (sıfır uydurulmaz).
+    expect(ozet).toEqual(['İyi 0', 'Hatalı —', 'Eksik 20']);
     fireEvent.change(within(p).getByLabelText(/Gerekçe/), { target: { value: 'ORN parti yarıda kesildi' } });
     fireEvent.click(within(p).getByRole('button', { name: 'Gerekçeyle bitir' }));
     expect(await screen.findByText('İş emri tamamlandı', undefined, { timeout: 10000 })).toBeTruthy();

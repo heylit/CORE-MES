@@ -451,6 +451,8 @@ function durumDugmeleriHam(durum: string): DurumDugmesi[] {
   ];
   return [{ key: 'n', eylem: 'next', simge: 'next', etiket: 'Sıradaki İş', ton: 'hazard', ana: true }];
 }
+// 4637 F2 a: geri alınabilir son işlemin iletisi tuş sütununda bu kadar durur (Bildirimler satırındaki kendi süresindedir).
+export const GERI_AL_TUS_MS = 5000;
 // 3583 Y4: eylem satırı sabit üç yuvadır (Başlat ya da Durdur · Duraklat ya da Hazırlık · Bitir). Durumun düğmesi olmayan yuva yerinde
 // pasif kalır; yuva yer değiştirmez, çünkü düğme sayısı durumla oynayınca operatörün parmağı yanlış düğmeye düşüyordu.
 export type DugmeYuvasi = 'ana' | 'ara' | 'bitir';

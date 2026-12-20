@@ -88,12 +88,19 @@ describe('Sayaç kadranı kalan ve boş istasyon', () => {
     expect(adlar('stopped')).toEqual(['Yeniden Başlat', 'Duraklat*', 'Bitir']);
     expect(adlar('done')).toEqual(['Sıradaki İş', 'Duraklat*', 'Bitir*']);
   });
-  it('2000 b: çalışırken Durdur dokunuşla, Duraklat basılı tutularak', () => {
+  it('4637 F2 a: genişte Durdur da Duraklat gibi basılı tutulur; kısa dokunuş durdurmaz, basılı tutma iletisi verir', () => {
     const eylemler: string[] = [];
-    const calisan = render(<DurumDugmeleri durum="running" eylem={(d) => eylemler.push(d.eylem)} erken={() => {}} />);
-    fireEvent.click(calisan.getByRole('button', { name: /^Durdur/ }), { detail: 1 });
-    expect(eylemler).toEqual(['stop']);
+    const erken: string[] = [];
+    const calisan = render(<DurumDugmeleri durum="running" eylem={(d) => eylemler.push(d.eylem)} erken={(e) => erken.push(e)} />);
+    const durdur = calisan.getByRole('button', { name: 'Durdur, basılı tutun' });
+    fireEvent.pointerDown(durdur);
+    fireEvent.pointerUp(durdur);
+    fireEvent.click(durdur, { detail: 1 });
+    expect(eylemler).toEqual([]);
+    expect(erken).toEqual(['Durdur']);
     expect(calisan.getByRole('button', { name: /Duraklat, basılı tutun/ })).toBeTruthy();
+    cleanup();
+    expect(render(<DurumDugmeleri durum="paused" eylem={() => {}} erken={() => {}} />).getByRole('button', { name: 'Durdur, basılı tutun' })).toBeTruthy();
   });
 });
 

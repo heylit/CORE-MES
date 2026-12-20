@@ -480,6 +480,25 @@ export function SayimTuslari({ tuslar, etiket }: { tuslar: readonly SayimTusu[];
   );
 }
 
+// 4637 F2 a: duraklamış ya da durmuş işte sayım tuşlarının yerindeki büyük tuş; eylem durumun ana düğmesininkidir.
+export function DevamTusu({ etiket, simge, kapali, bas }: { etiket: string; simge: 'play' | 'rotate'; kapali: boolean; bas: () => void }) {
+  return (
+    <div className="tc-ay1-tuslar" role="group" aria-label="Sayaç">
+      <button type="button" className="tc-ay1-tus" data-tur="devam" disabled={kapali} onClick={bas}><Simge ad={simge} />{etiket}</button>
+    </div>
+  );
+}
+// 4637 F2 a: son sayımın Geri al'ı tuş sütununda, İyi +1'in altında (Bildirimler satırındakiyle aynı eylem).
+export function GeriAlIletisi({ metin, yap }: { metin: string; yap: () => void }) {
+  return (
+    <p className="tc-ay1-geri-al" role="status">
+      <span>{metin}</span>
+      <button type="button" onClick={yap}><Simge ad="rotate" boyut="k" />Geri al</button>
+    </p>
+  );
+}
+
+const TOPLU_EN_COK_HANE = 6;
 /* ── toplu giriş: sağlam ve hurda adedi bir seferde; hurda varsa nedeni seçilir; ekranda hep açıktır ── */
 // 1044 a: TMI işinde ikinci alan "Hatalı"dır (parça kaliteye ayrılır, hurdayı kalite yazar); öteki işte "Hurda".
 export function TopluGiris({ kalan, kapali, kaydet, nedenler, hurdaEtiketi = 'Hurda' }: {
@@ -488,7 +507,11 @@ export function TopluGiris({ kalan, kapali, kaydet, nedenler, hurdaEtiketi = 'Hu
 }) {
   const [sg, sgYaz] = useState('');
   const [hr, hrYaz] = useState('');
-  const [neden, nedenYaz] = useState<string | null>(() => yerel.oku<string>('lastScrap'));
+  // 4637 F2 a: hurda (hatalı) adedi girilince neden kaydetmeden önce seçilir; son neden önseçilmez, yalnız işaretlidir (Hatalı penceresi gibi).
+  const [neden, nedenYaz] = useState<string | null>(null);
+  const son = yerel.oku<string>('lastScrap');
+  // 4637 F2 a: tuş takımı son dokunulan alana yazar (başta Sağlam); klavyeyle yazmak da sürer.
+  const [aktif, aktifYaz] = useState<'iyi' | 'hurda'>('iyi');
   const n = topluGirisSayilari(sg, hr);
   const g = { saglam: n.saglam, hurda: n.hurda, neden: n.hurda > 0 ? neden : null };
   // kalan null: hedef aşımı "Direkt geç" (4213-3), üst sınır yok.
@@ -502,41 +525,54 @@ export function TopluGiris({ kalan, kapali, kaydet, nedenler, hurdaEtiketi = 'Hu
   const alan = (l: string, v: string, yaz: (s: string) => void, tur: 'iyi' | 'hurda') => (
     <label className="tc-ay1-toplu-alan" data-tur={tur}>
       <span className="tc-ay1-ust-yazi">{l}</span>
-      <input className="tc-ay1-mono" inputMode="numeric" pattern="[0-9]*" value={v} placeholder="0" disabled={kapali}
-        aria-label={`Toplu ${l.toLocaleLowerCase('tr-TR')}`} onChange={(e) => yaz(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') kaydi(); }} />
+      <input className="tc-ay1-mono" inputMode="numeric" pattern="[0-9]*" value={v} placeholder="0" disabled={kapali} data-aktif={aktif === tur || undefined}
+        aria-label={`Toplu ${l.toLocaleLowerCase('tr-TR')}`} onFocus={() => aktifYaz(tur)} onChange={(e) => yaz(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') kaydi(); }} />
     </label>
   );
   const L = nedenler.filter((r) => r.active !== false);
+  const tusla = (t: string) => {
+    const [v, yaz] = aktif === 'iyi' ? [sg, sgYaz] : [hr, hrYaz];
+    if (t === 'sil') yaz(v.slice(0, -1));
+    else if (v.length < TOPLU_EN_COK_HANE) yaz(v === '0' ? t : v + t);
+  };
   return (
     <div className="tc-ay1-toplu" role="group" aria-label="Toplu giriş">
       <div className="tc-ay1-toplu-ust"><Simge ad="layers" boyut="k" /><span className="tc-ay1-ust-yazi">Toplu giriş</span>{kalan === null ? null : <small className="tc-ay1-soluk">Sağlam en çok {sayi(Math.max(0, kalan))}</small>}</div>
       <div className="tc-ay1-toplu-satir">
         {alan('Sağlam', sg, sgYaz, 'iyi')}{alan(hurdaEtiketi, hr, hrYaz, 'hurda')}
-        <Dugme simge="check" disabled={kapali || bos || !!hata} onClick={kaydi}>Kaydet</Dugme>
+      </div>
+      <div className="tc-ay1-toplu-tuslar" role="group" aria-label="Tuş takımı">
+        {['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].map((t) => (
+          <button key={t} type="button" className="tc-ay1-mono" disabled={kapali} onClick={() => tusla(t)}>{t}</button>
+        ))}
+        <button type="button" disabled={kapali} onClick={() => tusla('sil')} aria-label="Sil"><Simge ad="backspace" boyut="k" /></button>
       </div>
       {hurdali ? (
         <div ref={nedenRef} className="tc-ay1-nedenler tc-ay1-nedenler-kucuk" role="radiogroup" aria-label={`${hurdaEtiketi} nedeni`}>
           {L.map((r) => (
-            <button key={r.code} type="button" role="radio" aria-checked={neden === r.code} className="tc-ay1-neden" data-durum="durdu" onClick={() => nedenYaz(r.code)}>
+            <button key={r.code} type="button" role="radio" aria-checked={neden === r.code} className="tc-ay1-neden" data-durum="durdu" data-onerilen={r.code === son || undefined} onClick={() => nedenYaz(r.code)}>
               <span className="tc-ay1-neden-simge"><Simge ad="trash" boyut="k" /></span><b>{r.l}</b>
             </button>
           ))}
         </div>
       ) : null}
       {hata && !bos ? <small className="tc-ay1-hata">{hata}</small> : null}
+      {/* 4637 D5 Arayüz: Kaydet tuş takımının (ve nedenin) altında tam genişlik; başparmak sırayla iner. */}
+      <div className="tc-ay1-toplu-kaydet"><Dugme simge="check" disabled={kapali || bos || !!hata} onClick={kaydi}>Kaydet</Dugme></div>
     </div>
   );
 }
 
-/* ── durum düğmeleri: nedensiz Duraklat ve Bitir 1,2 sn basılı tutulur; Durdur dokunuşla neden sorar (2000 b) ── */
+/* ── durum düğmeleri: Duraklat, Bitir ve (4637 F2 a) Durdur 1,2 sn basılı tutulur; Durdur sonra neden sorar (2000 b) ── */
 // 3583 Y4: üç sabit yuva; durumun düğmesi olmayan yuva pasif ve yerinde kalır. Darda üçü de alttaki eylem çubuğundadır (4160).
 export function DurumDugmeleri({ durum, eylem, erken, pasif = false, beklemede = false }: {
   durum: string; eylem: (d: DurumDugmesi) => void; erken: (etiket: string) => void; pasif?: boolean; beklemede?: boolean;
 }) {
   return (
     <OrbGrubu etiket="İş durumu">
+      {/* 4637 F2 a: genişte Durdur da basılı tutulur (sonra neden sorar); telefonun çubuğunda dokunuşladır. */}
       {sabitDugmeler(durum, beklemede).map((d) => (
-        <Orb key={d.key} simge={d.simge} etiket={d.etiket} ton={tonDurumu(d.ton)} ana={!!d.ana} disabled={pasif || !!d.kapali} {...(d.tut ? { basiliTutMs: 1200 } : {})}
+        <Orb key={d.key} simge={d.simge} etiket={d.etiket} ton={tonDurumu(d.ton)} ana={!!d.ana} disabled={pasif || !!d.kapali} {...(d.tut || d.eylem === 'stop' ? { basiliTutMs: 1200 } : {})}
           tetikle={() => eylem(d)} erkenBirakinca={() => erken(d.etiket)} />
       ))}
     </OrbGrubu>

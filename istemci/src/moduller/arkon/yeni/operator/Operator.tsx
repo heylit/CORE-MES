@@ -80,11 +80,11 @@ import {
   hataliNedenleri, hataliUstSiniri, sekmeKarari,
   isBasladiMi, basladiIletisi, BASLADI_ILETI_SURESI_MS, paketIletisiYenilemeIster, kayitIletisiYenilemeIster, KAYIT_ILETISI_BEKLEME_MS, GIZLI_SAAT_MS, sahaDevriIletisi,
   bildirimGorevi, bildirimSatiriVarMi, numuneBildirimi, pencereBildirimleri,
-  cubukDugmeleri, simdiTekrariMi, tekTusDuzeni, telefonSekmeleri,
+  cubukDugmeleri, GERI_AL_TUS_MS, sabitDugmeler, simdiTekrariMi, tekTusDuzeni, telefonSekmeleri,
 } from './kurallar.ts';
 import {
   BilgiCipi, CagriCipi, etiketSayisi, DurumDugmeleri, EtkinKart, GorevKarti, IsEtiketleri, IsSatiri, Konfeti, numuneBildirimleri, PlanBandi,
-  SayimTuslari, TopluGiris, UyariSeridi, type CevrimOlcer, type IsYeriBilgisi, type SayimTusu, type TerminalUyarisi,
+  DevamTusu, GeriAlIletisi, SayimTuslari, TopluGiris, UyariSeridi, type CevrimOlcer, type IsYeriBilgisi, type SayimTusu, type TerminalUyarisi,
   Isaret,
 } from './Parcalar.tsx';
 import {
@@ -306,15 +306,26 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const sonIyimser = useRef<number | null>(null);
   // sonIyimser'in bildirim sırası: arkasından başka bildirim gelmediyse reddedilen son işlemin bildirimidir.
   const sonIyimserSirasi = useRef(0);
+  // 4637 F2 a: geri alınabilir son işlemin iletisi genişte tuş sütununda da 5 sn durur (parmak tuştan ayrılmadan Geri al); sonraki ileti
+  // ya da süre kaldırır. Geri al'ın kuralı bildirimdekiyle aynıdır (yalnız son işlem).
+  const [tusGeriAl, tusGeriAlYaz] = useState<{ no: number; metin: string; yap: () => void } | null>(null);
+  useEffect(() => {
+    if (!tusGeriAl) return undefined;
+    const t = window.setTimeout(() => tusGeriAlYaz((g) => (g?.no === tusGeriAl.no ? null : g)), GERI_AL_TUS_MS);
+    return () => window.clearTimeout(t);
+  }, [tusGeriAl]);
   const say = useCallback((m: string, _simge: SimgeAdi = 'check', ton: Ton = 'run', ek?: Ek): number => {
     const no = ++sonBildirim.current;
     const tur: BildirimTonu = ek?.undo ? (ton === 'run' ? 'tamam' : 'bilgi') : ton === 'stop' ? 'hata' : ton === 'run' ? 'tamam' : 'bilgi';
     if (ek?.undo) {
       const geri = ek.undo;
       sonIyimserSirasi.current = no;
-      sonIyimser.current = bildir(tur, m, { eylem: { etiket: 'Geri al', yap: () => { if (no === sonBildirim.current) geri(); else bildir('bilgi', 'Bu işlem artık geri alınamaz; sonraki işlem kaydedildi.'); } } });
+      const yap = () => { tusGeriAlYaz(null); if (no === sonBildirim.current) geri(); else bildir('bilgi', 'Bu işlem artık geri alınamaz; sonraki işlem kaydedildi.'); };
+      tusGeriAlYaz({ no, metin: m, yap });
+      sonIyimser.current = bildir(tur, m, { eylem: { etiket: 'Geri al', yap } });
       return sonIyimser.current;
     }
+    tusGeriAlYaz(null);
     if (ek?.action) {
       const a = ek.action;
       return bildir(tur, m, { eylem: { etiket: a.l, yap: a.fn } });
@@ -333,7 +344,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const retSoyleRef = useRef<(ileti: string, msg: string | undefined, iyimserKalksin: boolean, bekledi: boolean) => void>(() => undefined);
   retSoyleRef.current = (ileti, msg, iyimserKalksin, bekledi) => {
     const sonIyimserinRetti = sonIyimser.current !== null && sonIyimserSirasi.current === sonBildirim.current;
-    if ((iyimserKalksin || sonIyimserinRetti) && sonIyimser.current !== null) { kaldir(sonIyimser.current); sonIyimser.current = null; }
+    if ((iyimserKalksin || sonIyimserinRetti) && sonIyimser.current !== null) { kaldir(sonIyimser.current); sonIyimser.current = null; tusGeriAlYaz(null); }
     if (msg) tmiRetiniUstlen(msg);
     if (bekledi) return;
     if (sonRet.current?.ileti === ileti) kaldir(sonRet.current.no);
@@ -1781,6 +1792,13 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // 4637 F2: genişte sağ sütun: üstte sayım tuşları (İyi +1 en büyük, Hatalı ikinci), altında "Düzelt" grubu (−1 tuşları ve Toplu
   // giriş, +1'lerden ayrı), en altta durum düğmeleri. Tuş sırası ve izinleri `tuslar` dizisinindir.
   const anaTuslar = tuslar.filter((t) => t.simge === 'plus' || t.simge === 'trash');
+  // 4637 F2 a: duraklamış ya da durmuş işte sayım tuşlarının yerinde büyük "Devam et" (durumun ana düğmesiyle aynı eylem, aynı izinler).
+  const devamDugmesi = !uretir || smartesIs || !eylemVar('durum') || (o.state !== 'paused' && o.state !== 'stopped') ? null
+    : sabitDugmeler(o.state, bekletmeKilitli).find((d) => d.eylem === 'resume' || d.eylem === 'restart') ?? null;
+  const devamTusu = devamDugmesi === null ? null : (
+    <DevamTusu etiket={devamDugmesi.eylem === 'resume' ? 'Devam et' : 'Yeniden başlat'} simge={devamDugmesi.eylem === 'resume' ? 'play' : 'rotate'}
+      kapali={!!o.empty || !!devamDugmesi.kapali} bas={() => act(devamDugmesi.eylem)} />
+  );
   const duzeltTuslari = tuslar.filter((t) => t.simge === 'minus' || t.simge === 'layers');
   const sayac = (
     <>
@@ -1799,8 +1817,9 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const kaliteGorunumu = kaliteIstasyonu && !pv ? (
     <KaliteGorunumu istasyon={MACHINE} is={o} izinli={yetkiVar('q.decide')} olcebilir={yetkiVar('q.meas')} okut={pv ? null : kartiKameraylaOkut} soyle={(m, t) => say(m, t === 'ok' ? 'check' : 'alert', t === 'ok' ? 'run' : 'stop')} />
   ) : null;
+  // 4637 D5 Arayüz: genişte büyük Devam et tuş sütunundayken Şimdi yuvası aynı düğmeyi tekrarlamaz; yalnız durumu yazar.
   const gorev = (mobil: boolean, ek?: ReactNode) => (
-    <GorevKarti gorev={task} izinli={izinli} ertele={ertele} ek={ek}
+    <GorevKarti gorev={!mobil && task && devamDugmesi !== null && task.act === devamDugmesi.eylem ? { ...task, act: null, btn: null } : task} izinli={izinli} ertele={ertele} ek={ek}
       eylem={(a, g) => { if (mobil && (a === 'measure' || a === 'drawing')) mvYaz('draw'); act(a, g); }} />
   );
   // 566: numune planı paketten (Hazırlık), ilerleme terminalin ölçümleri, kontrol takvimi ve kalitedeki numuneden.
@@ -2158,8 +2177,13 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         <GerekceliOnay baslik="Hedefe ulaşılmadı" kapat={() => ovYaz(null)} onayEtiketi="Bitir" simge="flag"
           gecis={!gerekceIster(EKSIK_BITIRME_AYARI) ? undefined : { emirId: tmiEmirId(o.pkg), isEmriId: tmiIsEmriId(o.pkg), kural: 'eksik-bitirme', eylem: 'bitir', ayrinti: `${sayi(o.good)} / ${sayi(o.target || 0)} adet · ${sayi(bitirmeEksigi(o, hataliSayisi))} adet eksik.` }}
           devam={() => { ovYaz(null); act('finish', undefined, true); }}>
-          <p>{`${sayi(o.good)} / ${sayi(o.target || 0)} adet · ${sayi(bitirmeEksigi(o, hataliSayisi))} adet eksik.`}</p>
-          <p>Bitirilen adımın eksiği sonraki adımda eksik adet olarak görünür.</p>
+          {/* 4637 F2 a: Bitir özeti (iyi, hatalı, eksik) eksik bitirmede; eksiksiz işte basılı tutma onaydır, özet bitince çıkar. */}
+          <dl className="tc-ay1-bitir-ozet">
+            <div><dt>İyi</dt><dd className="tc-ay1-mono">{sayi(o.good)}</dd></div>
+            <div data-tur="hurda"><dt>{hataliTmi ? 'Hatalı' : 'Hurda'}</dt><dd className="tc-ay1-mono">{hataliSayisi === null ? '—' : sayi(hataliSayisi ?? o.scrap)}</dd></div>
+            <div data-tur="eksik"><dt>Eksik</dt><dd className="tc-ay1-mono">{sayi(bitirmeEksigi(o, hataliSayisi))}</dd></div>
+          </dl>
+          <p>{`${sayi(o.good)} / ${sayi(o.target || 0)} adet · ${sayi(bitirmeEksigi(o, hataliSayisi))} adet eksik.`} Bitirilen adımın eksiği sonraki adımda eksik adet olarak görünür.</p>
         </GerekceliOnay>
       ) : null}
       {yerPenceresi}
@@ -2380,7 +2404,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
           {kaliteGorunumu || o.empty || pv ? null : <BekleyenMalzeme istasyon={MACHINE} emirId={tmiEmirId(o.pkg)} />}
         </section>
         <section className="tc-ay1-f-sag" aria-label="Tuşlar">
-          {kaliteGorunumu ? null : <SayimTuslari tuslar={anaTuslar} />}
+          {kaliteGorunumu ? null : devamTusu ?? <SayimTuslari tuslar={anaTuslar} />}
+          {kaliteGorunumu || !tusGeriAl ? null : <GeriAlIletisi metin={tusGeriAl.metin} yap={tusGeriAl.yap} />}
           {kaliteGorunumu || !duzeltTuslari.length ? null : <SayimTuslari tuslar={duzeltTuslari} etiket="Düzelt" />}
           {durumDugmeleri(false)}
         </section>
