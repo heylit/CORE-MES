@@ -968,6 +968,22 @@ describe('A1 Üretim Terminali üst düzen (3338-6 a)', () => {
     expect(within(p).getByText('Sıradaki')).toBeTruthy();
   }, 40000);
 
+  // 4637 D2 Test: işaret yalnız açık işleri sayar; bu vardiyada biten iş listede durur ama sayıya girmez.
+  it('4637 F: "Sıradaki işler" sayısı biten işi saymaz (listede üç iş, işarette 2)', async () => {
+    const bitti = { ...PAKET, id: 'pk-deneme-bitti', no: 'IE-DENEME-7', part: 'Deneme biten parça' };
+    sunucuKur(ISTASYONLU, { belgeler: {
+      pkgs: [PAKET, ikinci, bitti].map((p) => ({ kimlik: p.id, surum: 1, govde: p })), kv: [{ kimlik: 'plant', surum: 13, govde: { v: TESIS } }],
+      results: [{ kimlik: bitti.id, surum: 1, govde: { id: bitti.id, no: bitti.no, state: 'done', good: 20, scrap: 0, meas: {}, pins: [], at: Date.now() - 60_000 } }],
+    } });
+    arkonAc('/uretim-terminali');
+    await ekran();
+    await islerPenceresi();
+    await waitFor(() => { expect(document.querySelector('[role="dialog"]')?.textContent ?? '').toContain('Deneme biten parça'); }, { timeout: 10000 });
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    const isaret = await screen.findByRole('button', { name: /^Sıradaki işler/ }, { timeout: 10000 });
+    await waitFor(() => { expect(isaret.querySelector('em')?.textContent).toBe('2'); }, { timeout: 10000 });
+  }, 40000);
+
   it('işsiz istasyonda işaret ve Rota yok; iş tablosu rıhtımdaki İşler\'den açılır; yuvalar yerinde (3583, 4637 F)', async () => {
     sunucuKur(ISTASYONLU, { belgeler: { pkgs: [], kv: [{ kimlik: 'plant', surum: 12, govde: { v: TESIS } }] } });
     arkonAc('/uretim-terminali');
