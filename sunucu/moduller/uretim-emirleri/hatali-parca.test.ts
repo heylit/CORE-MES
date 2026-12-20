@@ -19,6 +19,8 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { acikEmir, adimUretimBilgileri, adimUretimBilgisi, emirBaslat, emirBitir, emirDugumleri, emirSayim, kararliSayimiSonuclandir, planPaylariCozucusu, sahaAtamasiCozucusu, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import { hataliKarariVer, karantinaCozucusuKaydet } from './hatali-parca.ts';
+import { hurdaSayimDinle, lotluSayimCozucusuKaydet } from './sayim-olayi.ts';
+import { hurdaSayimiYansitUyarili } from '../stok/disari.ts';
 import { adimlariKoy, birlesmePlani, isEmirleriniYenile, kilitliEmriBol, partileriBirlestir, partiyiBol, reworkAdimiYaz } from './is-emri-servis.ts';
 import { ustEmirBul } from './sorgular.ts';
 import {
@@ -419,6 +421,101 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     const red = await hatali(id, { hurdaNedeniKodu: 'HP-TK', adet: 1, refakatPartisiId: baska });
     assert.equal(red.durum, 400, JSON.stringify(red.govde));
     assert.equal((await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM uretim_emirleri_hatali_kaydi WHERE uretim_emri_id = $1', [id]))!.n, kayitOnce, 'kart reddinde hatalı kaydı da geri döner');
+  });
+
+  test('4620 D5c2: üretim lotunda hurda sayımı kural geçişidir: Uyarır yazar ve iz bırakır; Durdurur ne sayım ne iz; lotsuz işte kural yok; stok hareketi değişmez', async (t) => {
+    // Gerçek kablolamadaki bağ kurulur (bağ silinirse test düşer); çözücü ve hurda dinleyicisi test sonunda kaldırılır.
+    const bagi = uretimEmirleriBaglari().find((x) => x.ad === 'sayım üretim lotunda mı -> stok');
+    assert.ok(bagi && !bagi.eksik, 'kablolamada lotlu sayım bağı yok');
+    bagi.kur();
+    // Fire çıkışı yolu (hurda sayım -> stok) bugünkü gibi çağrılmalı; çağrılar sayılır.
+    const fireCagrilari: string[] = [];
+    const birak = hurdaSayimDinle(async (db, olay) => { fireCagrilari.push(olay.fark); return hurdaSayimiYansitUyarili(db, olay); });
+    t.after(async () => {
+      lotluSayimCozucusuKaydet(null); birak();
+      await o().sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'uretim-emirleri.terminal-lotta-hurda'");
+    });
+    const nedenId = (await o().sahip.tek<{ id: number }>("SELECT id FROM hurda_nedeni WHERE kod = 'HP-TK'"))!.id;
+    const kip = (deger: 'gec' | 'durdur') => o().sahip.sorgu(
+      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('uretim-emirleri.terminal-lotta-hurda', to_jsonb($1::text), $2)
+       ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`, [deger, yoneticiId]);
+    const izler = async (emir: number) => (await o().sahip.sorgu<{ kural: string; kip: string; eylem: string; adim: number | null }>(
+      'SELECT kural, kip, eylem, is_emri_id AS adim FROM emir_adimi_kural_gecisi WHERE uretim_emri_id = $1 ORDER BY id', [emir]));
+    const hurdalar = async (emir: number) => (await o().sahip.tek<{ n: number }>(
+      "SELECT coalesce(sum(adet), 0)::int AS n FROM uretim_sayimi WHERE emir_id = $1 AND tur = 'hurda'", [emir]))!.n;
+    const hareket = async () => (await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_hareketi'))!.n;
+    const hurda = (emir: number, adim: number, adet: number, kart: number | undefined, kisi = op()) =>
+      tx((db) => emirSayim(db, kisi, emir, { tur: 'hurda', adet, hurdaNedeniId: nedenId, ...(kart === undefined ? {} : { refakatPartisiId: kart }) }, { isEmriId: adim }));
+    const ulAc = async (emir: number, sira: number) => (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, acan_kisi_id, lot_no, adet) VALUES ($1, $2, $3, $4, $5, 6) RETURNING id`,
+      [emir, sira, urunNo, yoneticiId, `UL-26${String(80000 + emir * 10 + sira)}`]))!.id;
+    const iki = async () => [(await istasyon()).makine, (await istasyon()).makine];
+
+    // Lotsuz iş (bugünkü yol): kural yok, iz yok; stok hareketi farkı karşılaştırma tabanıdır.
+    const duz = await ikinciAdimda(6, await iki());
+    const h0 = await hareket();
+    const r0 = await hurda(duz.id, duz.adimlar[1]!, 1, undefined);
+    assert.doesNotMatch(r0.uyari ?? '', /Üretim lotunda/);
+    assert.deepEqual(await izler(duz.id), []);
+    const tabanFark = (await hareket()) - h0;
+
+    // Numaralı kartla Uyarır (varsayılan): sayım yazılır, iz 'lotta-hurda' kip 'gec', uyarı döner; stok hareketi farkı lotsuzla aynı.
+    const e = await ikinciAdimda(6, await iki());
+    const ie2 = e.adimlar[1]!;
+    const ul = await ulAc(e.id, 90);
+    const h1 = await hareket();
+    const r1 = await hurda(e.id, ie2, 1, ul);
+    assert.match(r1.uyari ?? '', /Üretim lotunda hurda yazıldı/);
+    assert.equal(await hurdalar(e.id), 1);
+    assert.deepEqual(await izler(e.id), [{ kural: 'lotta-hurda', kip: 'gec', eylem: 'sayim', adim: ie2 }]);
+    assert.equal((await hareket()) - h1, tabanFark, 'lot kuralı stok hareketi eklemez, çıkarmaz');
+    assert.deepEqual(fireCagrilari.map(Number), [1, 1], 'fire çıkışı yolu lotsuzda da lotluda da bir kez çağrılır');
+
+    // Düzeltme (eksi hurda) kural sormaz, iz eklemez.
+    await hurda(e.id, ie2, -1, ul);
+    assert.equal(await hurdalar(e.id), 0);
+    assert.equal((await izler(e.id)).length, 1);
+
+    // Durdurur: 409, sayım da iz de yazılmaz.
+    await kip('durdur');
+    const cagriOnce = fireCagrilari.length;
+    await assert.rejects(hurda(e.id, ie2, 1, ul), (h: unknown) => h instanceof UygulamaHatasi && /Üretim lotunda hurda sayılmaz/.test(h.message));
+    assert.equal(await hurdalar(e.id), 0);
+    assert.equal(fireCagrilari.length, cagriOnce, 'Durdurur fire çıkışına ulaşmaz');
+    assert.equal((await izler(e.id)).length, 1);
+
+    // Kartsız sayımda emir lot akışındaysa kural yine işler; eski (numarasız) kartla ve akış dışı emirde işlemez.
+    await kip('gec');
+    await o().sahip.sorgu('INSERT INTO stok_uretim_lotu_emri (uretim_emri_id, kisi_id) VALUES ($1, $2)', [e.id, yoneticiId]);
+    await hurda(e.id, ie2, 1, undefined);
+    assert.equal((await izler(e.id)).length, 2);
+    const eski = await ikinciAdimda(6, await iki());
+    const eskiKart = (await o().sahip.tek<{ id: number }>(
+      'INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, acan_kisi_id) VALUES ($1, 90, $2, $3) RETURNING id', [eski.id, urunNo, yoneticiId]))!.id;
+    await hurda(eski.id, eski.adimlar[1]!, 1, eskiKart);
+    assert.deepEqual(await izler(eski.id), []);
+
+    // Yetkisiz kişinin sayımı reddedilir, iz kalmaz.
+    const once = (await izler(e.id)).length;
+    await assert.rejects(hurda(e.id, ie2, 1, ul, kim('planlama_proje')));
+    assert.equal((await izler(e.id)).length, once);
+
+    // Bağ kaldırılınca kural uygulanmaz (çözücü yoksa lotlu sayılmaz).
+    lotluSayimCozucusuKaydet(null);
+    await hurda(e.id, ie2, 1, ul);
+    assert.equal((await izler(e.id)).length, once);
+  });
+
+  test('4620 D5c2 göç: iz kuralı lotta-hurda kabul eder, eski kuralların hepsi geçer, uydurma kural reddedilir', async () => {
+    const e = await ac(2, [(await istasyon()).makine]);
+    const ekle = (kural: string) => o().sahip.sorgu(
+      `INSERT INTO emir_adimi_kural_gecisi (uretim_emri_id, kisi_id, kural, kip, eylem, gerekce, ayrinti, makine_idleri, hazirlik_maddesi)
+       VALUES ($1, $2, $3::text, CASE WHEN $3 = ANY($4::text[]) THEN 'elle' ELSE 'gec' END, 'sayim', NULL, 'deneme', '{}', CASE WHEN $3 = 'hazirlik-maddesi' THEN 'cnc' END)`,
+      [e.id, yoneticiId, kural, ['ilk-parca', 'makine-dolu', 'istasyon-dolu', 'smartes-makinesi', 'malzeme-yok', 'fason-gidis-asimi']]);
+    for (const k of ['makine-ayrimi', 'atama-disi', 'cnc-kurulumu', 'hazirlik-maddesi', 'kapsam-disi', 'yetkinlik-yok', 'makine-yetkinligi-yok', 'makine-secilmeli',
+      'durusta-sayim', 'muayene-belgesi', 'kisi-karti', 'hedef-asimi', 'eksik-bitirme', 'talimat-eksigi', 'ilk-parca', 'makine-dolu', 'istasyon-dolu', 'smartes-makinesi',
+      'malzeme-yok', 'bekleme-bitmedi', 'emir-beklemede', 'ilk-parca-bitirme', 'fason-gidis-asimi', 'smartes-calisiyor', 'lotta-hurda']) await ekle(k);
+    await assert.rejects(ekle('lotta-uydurma'), /emir_adimi_kural_gecisi_kural_degeri/);
   });
 
   /* ---------------- 4019: hatalı kaydının makinesi ve kapsamı ---------------- */

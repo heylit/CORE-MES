@@ -20,7 +20,8 @@ export const KURAL_GECISI_GEREKCE_EN_COK = 500;
 
 // 4271 (karar 07.12 madde 1 ve 2): alışma kipinde veri bozmadan geçilen engeller. 4273'ten sonra her biri kendi satırıyla Uyarır/Durdurur
 // (ilk dördü Gerekçeyle geç de) olur; eski izler 'alisma' kipiyle kalır.
-export const ALISMA_KURALLARI = ['kapsam-disi', 'yetkinlik-yok', 'makine-yetkinligi-yok', 'makine-secilmeli', 'durusta-sayim', 'muayene-belgesi', 'kisi-karti'] as const;
+// 4620 D5c2 (karar madde 3 a, KURGU T8): üretim lotunda operatörün hurda sayımı; hurda -K ve kalite kararıyla ayrılır. İki etki, Uyarır.
+export const ALISMA_KURALLARI = ['kapsam-disi', 'yetkinlik-yok', 'makine-yetkinligi-yok', 'makine-secilmeli', 'durusta-sayim', 'muayene-belgesi', 'kisi-karti', 'lotta-hurda'] as const;
 export type AlismaKurali = (typeof ALISMA_KURALLARI)[number];
 
 // 4273 madde 6: terminalin kendi sorduğu engeller (sunucu denetlemez). Gerekçeyle geç'te gerekçe ve iz sunucuya yazılır; yazılamazsa iş durur.
@@ -79,6 +80,7 @@ export const GECIS_KURALI_ADI: Readonly<Record<GecisDefteriKurali, string>> = {
   'smartes-makinesi': 'SmartES makinesi', 'malzeme-yok': 'Malzeme istasyonda yok', 'bekleme-bitmedi': 'Bekleme bitmeden başlatma',
   'emir-beklemede': 'Emir beklemede', 'ilk-parca-bitirme': 'İlk parça kararı beklerken bitirme',
   'fason-gidis-asimi': 'Önceki adımda sayılmamış parça fasona gitti', 'smartes-calisiyor': 'SmartES\'te çalışıyor',
+  'lotta-hurda': 'Üretim lotunda hurda',
 };
 // 4273 (karar 07.12 madde 1, 2): etki satırları ve kurulum varsayılanı (4271 öncesi davranış, Risk z). Alışma ön ayarı yalnız 4271'in yedi
 // satırını Uyarır yapar; "Kurulum varsayılanları" her satırı buradaki değere döndürür.
@@ -96,6 +98,8 @@ export const TERMINAL_ETKI_KURULUMU = {
   'uretim-emirleri.terminal-ilk-parca-bitirme': 'durdur',
   // 4623 B (Risk k4; 08.12 engel varsayılanı): Uyarır.
   'uretim-emirleri.terminal-smartes-calisiyor': 'gec',
+  // 4620 D5c2 (08.12 engel varsayılanı): Uyarır; hurda yazılır, iz kalır.
+  'uretim-emirleri.terminal-lotta-hurda': 'gec',
 } as const;
 export type TerminalEtkiAyari = keyof typeof TERMINAL_ETKI_KURULUMU;
 export const ALISMA_ON_AYARI: readonly TerminalEtkiAyari[] = [
@@ -107,5 +111,5 @@ export const ALISMA_ON_AYARI: readonly TerminalEtkiAyari[] = [
 export const TERMINAL_URETIM_SIRASINDA: readonly TerminalEtkiAyari[] = [
   'uretim-emirleri.terminal-hedef-asimi', 'uretim-emirleri.terminal-eksik-bitirme', 'uretim-emirleri.terminal-talimat-eksigi',
   'uretim-emirleri.terminal-durusta-sayim', 'uretim-emirleri.terminal-muayene-belgesi', 'uretim-emirleri.terminal-kisi-karti',
-  'uretim-emirleri.terminal-malzeme-yok', 'uretim-emirleri.terminal-ilk-parca-bitirme',
+  'uretim-emirleri.terminal-malzeme-yok', 'uretim-emirleri.terminal-ilk-parca-bitirme', 'uretim-emirleri.terminal-lotta-hurda',
 ];
