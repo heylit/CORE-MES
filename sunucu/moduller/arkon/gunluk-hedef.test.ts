@@ -11,6 +11,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirBaslat, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { gunlukHedefKaydet, gunlukHedefleri } from './gunluk-hedef.ts';
 
 const PAROLA = 'dogru-parola-1';
 // Saate bağlı olmasın: sabit, geçmiş bir gün; plan yeri o günün 09:00-11:00'ı (tesis saati).
@@ -200,8 +201,9 @@ describe('arkon günlük hedef (gerçek PostgreSQL)', () => {
     await emirKur(vardiyasiz.id, { adet: 500, plan: ['08:00', '17:00'] });
     await sahip().sorgu("INSERT INTO makine_kisi (makine_id, kisi_id, baslangic, yuzde) VALUES ($1, $2, '2026-03-01', 100)", [molali.id, kisi]);
 
-    const r = await hedefler(yonetici);
-    assert.equal(r.durum, 200, JSON.stringify(r.govde));
+    // Gün içindeki canlı hesap: servis TARIH 18:00'de okunur (geçmiş gün kayıttan gelir, aşağıdaki D5 testi).
+    const r = { govde: await vt().tx((db) => gunlukHedefleri(db, { tarih: TARIH }, Date.parse(saat('18:00')))) };
+    assert.equal(r.govde.hesap, 'canli');
     assert.equal(gunlukHedefCevabi.safeParse(r.govde).success, true);
 
     const m = makineSatiri(r.govde, molali.id)!;
@@ -227,6 +229,59 @@ describe('arkon günlük hedef (gerçek PostgreSQL)', () => {
     assert.ok(k, 'makine ataması olan kişinin satırı gelir');
     assert.deepEqual(k.makineler, [molali.kod]);
     assert.deepEqual(k.isler.map((x) => [x.isEmriId, x.planlanan]), [[planli.isEmriId, 96]], 'kişi satırında makinenin işi aynı sayıyla');
+  });
+
+  // 4640 D5 (Risk koşulları): gün başı görüntüsü bir kez, kesin ilk değer, okuma yazmaz, tablo yalnız eklenir.
+  test('geçmiş gün kayıttan: plan taşınsa da gün başı sayısı ve iş bir kez; kesin ilk değer; okuma yazmaz; güncelleme ve silme yok', async () => {
+    const GUN = '2026-03-17';
+    const an = (ss: string) => Date.parse(saat(ss, GUN));
+    const kaydet = (ss: string) => vt().tx((db) => gunlukHedefKaydet(db, an(ss)));
+    // Önceki testlerin günlerce açık kalan işleri de o günün kesin satırını alır; sayım bu testin işleriyle sınırlıdır.
+    let isler: number[] = [];
+    const satirSayisi = async () => Number((await sahip().tek<{ n: string }>('SELECT count(*) AS n FROM arkon_gunluk_hedef WHERE tarih = $1 AND is_emri_id = ANY($2::int[])', [GUN, isler]))!.n);
+    const m1 = await makineKur(true);
+    const m2 = await makineKur(true);
+    const m3 = await makineKur(true);
+    const planli = await emirKur(m1.id, { adet: 500, plan: null });
+    await sahip().sorgu(
+      `INSERT INTO plan_yerlesimi (is_emri_id, makine_id, kisi_id, baslangic, bitis, yazan_kisi_id) VALUES ($1, $2, NULL, $3::timestamptz, $4::timestamptz, $5)`,
+      [planli.isEmriId, m1.id, saat('08:00', GUN), saat('17:00', GUN), yoneticiId],
+    );
+    const basla = await emirKur(m3.id, { adet: 100, plan: null });
+    isler = [planli.isEmriId, basla.isEmriId];
+
+    assert.equal((await kaydet('07:00')).planlanan, 1);
+    assert.equal((await kaydet('07:10')).planlanan, 0, 'gün başı görüntüsü bir kez alınır');
+    assert.equal(await satirSayisi(), 1);
+
+    // Plan gün içinde makine 2'ye taşınır: sonraki koşu planlananı yeniden yazmaz.
+    await sahip().sorgu('UPDATE plan_yerlesimi SET makine_id = $2 WHERE is_emri_id = $1', [planli.isEmriId, m2.id]);
+    await baslat(basla.emirId, m3.id, saat('09:00', GUN));
+    assert.equal((await kaydet('09:30')).planlanan, 0);
+    assert.equal(await satirSayisi(), 2, 'başlayan işin kesin satırı');
+    // Süre sonradan değişir: ilk kesin kalır (ilk başlamadaki hedef).
+    await sahip().sorgu("UPDATE uretim_emirleri_is_emri SET birim_sure_dk = 10 WHERE id = $1", [basla.isEmriId]);
+    await kaydet('15:00');
+    assert.equal(await satirSayisi(), 2);
+
+    const once = await satirSayisi();
+    const r = await hedefler(yonetici, GUN);
+    assert.equal(r.durum, 200, JSON.stringify(r.govde));
+    assert.equal(r.govde.hesap, 'kayit');
+    assert.equal(gunlukHedefCevabi.safeParse(r.govde).success, true);
+    assert.equal(await satirSayisi(), once, 'okuma yazmaz');
+    assert.equal(makineSatiri(r.govde, m1.id)!.planlanan, 96, 'gün başındaki sayı');
+    assert.deepEqual(makineSatiri(r.govde, m1.id)!.isler.map((i) => i.isEmriId), [planli.isEmriId]);
+    const tasinan = makineSatiri(r.govde, m2.id)!;
+    assert.equal(tasinan.planlanan, null);
+    assert.equal(tasinan.isler[0]?.neden, 'Gün başı planında yoktu');
+    // 09:00-17:00 net 450 dk, önceki sayım yok: 30 dk hazırlık düşülür, 420 / 5 = 84; emrin 100'ü sınır değil.
+    assert.equal(makineSatiri(r.govde, m3.id)!.kesin, 84);
+
+    await assert.rejects(vt().sorgu('UPDATE arkon_gunluk_hedef SET hedef = 1 WHERE tarih = $1', [GUN]));
+    await assert.rejects(vt().sorgu('DELETE FROM arkon_gunluk_hedef WHERE tarih = $1', [GUN]));
+    await assert.rejects(vt().sorgu('DELETE FROM arkon_gunluk_hedef_gunu WHERE tarih = $1', [GUN]));
+    assert.equal(await satirSayisi(), once);
   });
 
   test('reddedilen: Pano yetkisi olmayan 403; oturumsuz 401; geçersiz tarih 400', async () => {

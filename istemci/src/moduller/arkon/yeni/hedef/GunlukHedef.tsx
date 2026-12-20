@@ -44,6 +44,8 @@ function IsListesi({ k }: { k: KaynakHedefi }) {
   );
 }
 
+const simdiSutunu: Sutun<KaynakHedefi> = { anahtar: 'simdi', baslik: 'Şu an', hucre: (k) => { const c = k.isler.find((i) => i.durum === 'calisiyor') ?? k.isler.find((i) => i.durum === 'bekliyor'); return c === undefined ? YOK : <span className="tc-gh-kaynak"><span>{c.emirNo} · OP {String(c.opNo)}</span><small>{c.durum === 'calisiyor' ? `Başladı ${saat(c.baslama)}` : `Sıradaki ${saat(c.planBaslangic)}`}</small></span>; }, kes: true, csv: (k) => { const c = k.isler.find((i) => i.durum === 'calisiyor') ?? k.isler.find((i) => i.durum === 'bekliyor'); return c === undefined ? '' : `${c.emirNo} OP ${String(c.opNo)}`; } };
+
 export function GunlukHedef() {
   // Gün tesis saatiyle (Europe/Istanbul); tarayıcının saat dilimi değil.
   const bugun = tesisGunu(Date.now());
@@ -58,14 +60,16 @@ export function GunlukHedef() {
     placeholderData: keepPreviousData,
   });
   const satirlar = useMemo(() => (veri.data?.kaynaklar ?? []).filter((k) => k.tur === tur), [veri.data, tur]);
+  // Kayıtlı (geçmiş) günde "şu an" yoktur; sütun gösterilmez.
+  const kayitli = veri.data?.hesap === 'kayit';
   const sutunlar = useMemo((): Sutun<KaynakHedefi>[] => [
     { anahtar: 'kaynak', baslik: tur === 'makine' ? 'Makine' : 'Kişi', hucre: (k) => <span className="tc-gh-kaynak"><b>{k.tur === 'kisi' ? k.ad : k.kod}</b><small>{[k.tur === 'kisi' ? k.kod : k.ad, k.istasyon].filter(Boolean).join(' · ')}</small></span>, csv: (k) => `${k.kod} ${k.ad}`, sirala: true },
     { anahtar: 'hedef', baslik: 'Hedef', hucre: (k) => <span className="tc-gh-hedef"><b>{sayi(hedefi(k))}</b><small>{k.kesin !== null ? `Kesin · plan ${sayi(k.planlanan)}` : k.planlanan !== null ? 'Planlanan' : ''}</small></span>, csv: (k) => hedefi(k), hizala: 'sag', sirala: true, kartta: true },
     { anahtar: 'yapilan', baslik: 'Yapılan', hucre: (k) => { const h = hedefi(k); return <span className="tc-gh-yapilan">{sayi(k.yapilan)}{h === null ? null : <Ilerleme deger={k.yapilan} en={Math.max(h, 1)} etiket={`${String(k.yapilan)} / ${String(h)}`} ton={k.planaGore !== null && k.planaGore < 0 ? 'hata' : 'calisiyor'} ince />}</span>; }, csv: (k) => k.yapilan, hizala: 'sag', sirala: true, kartta: true },
     { anahtar: 'durum', baslik: 'Plana göre', hucre: (k) => <PlanaGore fark={k.planaGore} />, csv: (k) => k.planaGore, kartRozet: true },
-    { anahtar: 'simdi', baslik: 'Şu an', hucre: (k) => { const c = k.isler.find((i) => i.durum === 'calisiyor') ?? k.isler.find((i) => i.durum === 'bekliyor'); return c === undefined ? YOK : <span className="tc-gh-kaynak"><span>{c.emirNo} · OP {String(c.opNo)}</span><small>{c.durum === 'calisiyor' ? `Başladı ${saat(c.baslama)}` : `Sıradaki ${saat(c.planBaslangic)}`}</small></span>; }, kes: true, csv: (k) => { const c = k.isler.find((i) => i.durum === 'calisiyor') ?? k.isler.find((i) => i.durum === 'bekliyor'); return c === undefined ? '' : `${c.emirNo} OP ${String(c.opNo)}`; } },
+    ...(kayitli ? [] : [simdiSutunu]),
     { anahtar: 'vardiya', baslik: 'Vardiya', hucre: (k) => (k.vardiya === null ? <small className="tc-gh-yok">{k.neden ?? 'Vardiya yok'}</small> : <span className="tc-gh-kaynak">{k.vardiya}<small>{sure(k.vardiyaDk)} net{k.doluluk === null ? '' : ` · %${String(Math.round(k.doluluk))} dolu`}</small></span>), csv: (k) => k.vardiya ?? '', kartta: false },
-  ], [tur]);
+  ], [tur, kayitli]);
   const siraDegeri = useMemo(() => ({
     kaynak: (k: KaynakHedefi) => k.kod, hedef: (k: KaynakHedefi) => hedefi(k), yapilan: (k: KaynakHedefi) => k.yapilan,
   }), []);
@@ -95,6 +99,8 @@ export function GunlukHedef() {
         <div><dt>Yapılan</dt><dd>{bekliyor ? '…' : sayi(toplam((k) => k.yapilan))}</dd></div>
         <div data-ton={geride > 0 ? 'hata' : undefined}><dt>{tur === 'makine' ? 'Geride kalan makine' : 'Geride kalan kişi'}</dt><dd>{bekliyor ? '…' : sayi(geride)}</dd></div>
       </dl>
+      {kayitli ? <p className="tc-gh-ipucu tc-gh-kayit-uzun"><Simge ad="clock" boyut="k" />Kayıtlı gün: planlanan gün başındaki plandan, kesin hedef işin ilk başlamasındaki hedeftir; yapılan sayımdan.</p> : null}
+      {kayitli ? <details className="tc-gh-kayit-kisa"><summary className="tc-gh-ipucu"><Simge ad="clock" boyut="k" />Kayıtlı gün</summary><p className="tc-gh-ipucu">Planlanan gün başındaki plandan, kesin hedef işin ilk başlamasındaki hedeftir; yapılan sayımdan.</p></details> : null}
       {tur === 'kisi' ? <p className="tc-gh-ipucu"><Simge ad="cube" boyut="k" />Kişi toplamına atandığı makinelerin işleri de girer.</p> : null}
       {veri.isError ? <DurumKutusu durum="hata" mesaj="Günlük hedef okunamadı." /> : veri.isLoading ? <DurumKutusu durum="yukleniyor" /> : (
         <Tablo
@@ -106,7 +112,7 @@ export function GunlukHedef() {
           arac={{ sol: denetimler, gorunum: izgara.gorunum, csv: { ad: `gunluk-hedef-${tarih}`, satirlar: izgara.satirlar } }}
         />
       )}
-      <p className="tc-gh-ipucu"><Simge ad="clock" boyut="k" />Planlanan: canlı plan ve vardiyadan. Kesin hedef: iş başlayınca kalan vardiyadan, hazırlık dahil. Her gün yeniden hesaplanır.</p>
+      {kayitli ? null : <p className="tc-gh-ipucu"><Simge ad="clock" boyut="k" />Planlanan: canlı plan ve vardiyadan. Kesin hedef: iş başlayınca kalan vardiyadan, hazırlık dahil. Her gün yeniden hesaplanır.</p>}
     </section>
   );
 }
