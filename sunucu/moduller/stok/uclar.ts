@@ -41,7 +41,7 @@ import {
   ayirmaIptalGovdesi, ayirmaIstekleriCevabi, ayirmaIstekleriSorgusu, ayirmaParametresi, ihtiyaclarCevabi, olcuAramaCevabi, olcuAramaSorgusu, stoktanKarsilaGovdesi,
 } from '#paylasilan/sozlesme/stok-kontrol.ts';
 import {
-  uretimLotlariCevabi, uretimLotuBirlesmeCevabi, uretimLotuBirlesmeSorgusu, uretimLotuBirlestirCevabi, uretimLotuBirlestirGovdesi, uretimLotuBolCevabi, uretimLotuBolGovdesi,
+  uretimLotlariCevabi, uretimLotuBirlesmeCevabi, uretimLotuBirlesmeSorgusu, uretimLotuBirlestirCevabi, uretimLotuBirlestirGovdesi, uretimLotuBolCevabi, uretimLotuBolGovdesi, uretimLotuYenidenBasGovdesi,
   uretimLotuBolmeCevabi, uretimLotuSoyuCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
 import * as s from './servis.ts';
@@ -322,6 +322,9 @@ export const uclar = [
     isle: ({ db, sorgu }) => s.birlesmeOnizleme(db, sorgu.idler) }),
   uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/uretim-lotlari/birlestir', yetki: 'stok.transfer',
     govde: uretimLotuBirlestirGovdesi, cevap: uretimLotuBirlestirCevabi, isle: ({ db, kullanici, govde }) => s.elleBirlestir(db, kullanici.id, govde.lotIdler) }),
+  // 4620 D8: lot kartının yeniden basımı (Etiketler penceresi); kart aynı lotun, iz denetim kaydında.
+  uc({ yontem: 'POST', tekrarKorumali: true, yol: '/stok/uretim-lotlari/:id/yeniden-bas', yetki: 'stok.istek', parametre: kimlikParametresi,
+    govde: uretimLotuYenidenBasGovdesi, cevap: refakatPartisiKartiCevabi, isle: ({ db, parametre }) => s.lotKartiYenidenBas(db, parametre.id) }),
   uc({ yontem: 'GET', yol: '/stok/uretim-lotlari/:id/soy', yetki: OKUMA, parametre: kimlikParametresi, cevap: uretimLotuSoyuCevabi, isle: ({ db, parametre }) => s.uretimLotuSoyu(db, parametre.id) }),
   uc({ yontem: 'GET', yol: '/stok/lot-bekleyen-kartlar', yetki: OKUMA, cevap: lotBekleyenKartlarCevabi, isle: ({ db }) => s.lotBekleyenKartlar(db) }),
   uc({ yontem: 'POST', yol: '/stok/refakat-partileri/:id/iptal-et', yetki: 'stok.transfer', parametre: kimlikParametresi, govde: surumGovdesi, cevap: refakatPartisiCevabi, isle: ({ db, kullanici, parametre, govde }) => s.refakatPartisiIptal(db, kullanici.id, parametre.id, govde) }),

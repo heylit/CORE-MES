@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
-import type { KaliteDurumu, UretimLotlariCevabi, UretimLotuBirlesmeCevabi, UretimLotuBolmeCevabi, UretimLotuSoyuCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { KaliteDurumu, RefakatPartisiKartiCevabi, UretimLotlariCevabi, UretimLotuBirlesmeCevabi, UretimLotuBolmeCevabi, UretimLotuSoyuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { numaraAl, sistemAyariOku } from '../../ayarlar/disari.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
@@ -15,7 +15,7 @@ import {
 } from '../uretim-lotu-kurallar.ts';
 import { dusumDenetle } from './hareket.ts';
 import { adlar, bakiyeDegistir, emirNoDe, emirNoHaritasi, hareket, partiRevizyonu, siraliKilitle } from './ortak.ts';
-import { kartAdedi } from './refakat.ts';
+import { kartAdedi, refakatPartisiKarti } from './refakat.ts';
 import { serbestDenetle } from './teslim.ts';
 import { adimGirdiPayi, rezerveDegistir } from './uretim.ts';
 
@@ -636,3 +636,21 @@ export async function uretimLotuSoyu(db: Db, lotId: number): Promise<UretimLotuS
     satirlar: satirlar.map((s) => ({ yon: s.yon, lotId: s.lotId, lotNo: s.lotNo, tur: s.tur, miktar: s.miktar, kisiAd: s.kisiId === null ? null : kisiler.get(s.kisiId) ?? null, zaman: s.zaman })),
   };
 }
+
+// ---- D8: lot kartının yeniden basımı ve Kalite Merkezi lot numarası (KURGU 8, 164; Risk D8 koşul 2-3) ---------------------------------
+// Kart aynı lotun kartıdır (aynı numara ve QR); yeni lot ya da kayıt açılmaz, iz uç denetim kaydındadır. Birleşmiş lotun kartı basılmaz
+// (okutulunca birleştiği lot açılır), iptal lotunki de. Stoksuz açık lot (örn. payı olmayan -W) basılır: kart parçayla birlikte yürür.
+export async function lotKartiYenidenBas(db: Db, id: number): Promise<RefakatPartisiKartiCevabi> {
+  const l = await sorgular.refakatPartisiBul(db, id);
+  if (l === null || l.uretimLotNo === null) throw bulunamadi('Üretim lotu bulunamadı.');
+  if (l.durum === 'iptal') throw cakisma(`${l.uretimLotNo} iptal edilmiş; kartı basılmaz.`);
+  if (l.birlestigiRefakatPartisiId !== null) {
+    const b = await sorgular.refakatPartisiBul(db, l.birlestigiRefakatPartisiId);
+    throw cakisma(`${l.uretimLotNo} lotu ${b?.uretimLotNo ?? 'başka lota'} birleşti; onun kartını basın.`);
+  }
+  return refakatPartisiKarti(db, id);
+}
+export async function hataliKayitLotlari(db: Db, kayitIdler: readonly number[]): Promise<Map<number, { karantina: string | null; dogan: string | null }>> {
+  return new Map((await sorgular.hataliKayitLotlari(db, kayitIdler)).map((r) => [r.kayitId, { karantina: r.karantina, dogan: r.dogan }]));
+}
+
