@@ -172,3 +172,16 @@ let lotluSayimCozucusu: LotluSayimCozucusu | null = null;
 export function lotluSayimCozucusuKaydet(c: LotluSayimCozucusu | null): void { lotluSayimCozucusu = c; }
 export const lotluSayimMi = (db: Db, g: Parameters<LotluSayimCozucusu>[1]): Promise<boolean> =>
   lotluSayimCozucusu === null ? Promise.resolve(false) : lotluSayimCozucusu(db, g);
+
+// 4620 D7a (KURGU T2): sayım satırı lotu taşır. Kart verilmediyse lotu stok seçer (istasyondaki tek lot; operatörde birden çok lot 400,
+// öteki kanallarda en eski lot ve iz). Bağlı değilse (lotsuz kurulum) verilen kart aynen kalır.
+export interface SayimEmriLotu { lotlu: boolean; emirler: number[] }
+export type SayimEmriCozucusu = (db: Db, uretimEmriId: number) => Promise<SayimEmriLotu>;
+export type SayimLotuCozucusu = (db: Db, g: { emir: SayimEmriLotu; uretimEmriId: number; istasyonId: number; kisiId: number; refakatPartisiId: number | null; operator: boolean }) =>
+  Promise<{ refakatPartisiId: number | null; uyari: string | null }>;
+let sayimEmriCozucusu: SayimEmriCozucusu | null = null;
+let sayimLotuCozucusu: SayimLotuCozucusu | null = null;
+export function sayimEmriCozucusuKaydet(c: SayimEmriCozucusu | null): void { sayimEmriCozucusu = c; }
+export function sayimLotuCozucusuKaydet(c: SayimLotuCozucusu | null): void { sayimLotuCozucusu = c; }
+export const sayimLotuBagli = (): { emir: SayimEmriCozucusu; lot: SayimLotuCozucusu } | null =>
+  sayimEmriCozucusu === null || sayimLotuCozucusu === null ? null : { emir: sayimEmriCozucusu, lot: sayimLotuCozucusu };

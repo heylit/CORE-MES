@@ -178,3 +178,11 @@ export const lotSoyu = (db: Db, lotId: number): Promise<LotSoyuHam[]> =>
     JOIN stok_refakat_partisi r ON r.id = CASE WHEN s.alt_refakat_partisi_id = $1 THEN s.ust_refakat_partisi_id ELSE s.alt_refakat_partisi_id END
    WHERE s.alt_refakat_partisi_id = $1 OR s.ust_refakat_partisi_id = $1
    ORDER BY s.zaman, s.id`, [lotId]);
+
+// ---- D7a: lotun son biten adımı için soy zinciri ---------------------------------------------------------------------------------
+// Lotların üst lotları ve kendi emirleri; zincir çağıranda kurulur. Tüketim soyu (alt parça montajda) ilerleme taşımaz.
+export const lotUstleri = (db: Db, idler: readonly number[]): Promise<{ alt: number; ust: number }[]> =>
+  db.sorgu(`SELECT alt_refakat_partisi_id AS alt, ust_refakat_partisi_id AS ust FROM stok_uretim_lotu_soyu
+     WHERE alt_refakat_partisi_id = ANY($1::int[]) AND tur <> 'tuketim' ORDER BY id`, [idler]);
+export const lotEmirleri = (db: Db, idler: readonly number[]): Promise<{ id: number; uretimEmriId: number }[]> =>
+  db.sorgu('SELECT id, uretim_emri_id AS "uretimEmriId" FROM stok_refakat_partisi WHERE id = ANY($1::int[])', [idler]);
