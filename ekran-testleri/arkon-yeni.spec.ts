@@ -26,8 +26,8 @@ test.describe('A0 iskelet', () => {
     await expect(page).toHaveURL(/\/arkon\/hazirlik$/);
     // Sayfalar kabuğun ikinci menü şeridindedir, ekran kendi menü sekmesini çizmez (553 1 a); eski sayfalar Hazırlık, Üretim ve
     // Raporlar'ın sekmesidir (4487). Üretim Terminali ve Kuyruk eskisi gibi ayrı sayfa (497/5 a): şeritte yok. Her sayfada eski üst bant (497/4 a).
-    const serit = page.getByRole('navigation', { name: 'Üretim Hazırlık menüsü' });
-    await expect(page.getByRole('tablist', { name: 'Üretim Hazırlık' })).toHaveCount(0);
+    const serit = page.getByRole('navigation', { name: 'Üretim menüsü' });
+    await expect(page.getByRole('tablist', { name: 'Üretim', exact: true })).toHaveCount(0);
     await expect(serit.getByRole('link')).toHaveText([/^Hazırlık/, /^Üretim/, /^Raporlar/, /^Ayarlar/]);
     await expect(serit.getByRole('link', { name: /^Hazırlık/ })).toHaveAttribute('aria-current', 'page');
     await serit.getByRole('link', { name: /^Üretim/ }).click();
@@ -614,7 +614,7 @@ test.describe('541 Kuyruk eski adreste', () => {
     });
 
     // 4082: Kuyruk yetkisi Üretim Hazırlık'ı da açar; Üretim Hazırlık sayfası olmayan operatör içinde yalnız salt okunur Plan Kuyruğu'nu görür.
-    test('4082: operatör Üretim Hazırlık\'ta yalnız salt okunur Plan Kuyruğu\'nu görür', async ({ page, ag, ac }) => {
+    test('4082: operatör Üretim\'de yalnız salt okunur Plan Kuyruğu\'nu görür', async ({ page, ag, ac }) => {
       await ac('/arkon');
       await expect(page).toHaveURL(/\/arkon\/uretim$/);
       const bolum = page.getByRole('region', { name: 'Üretim' });
@@ -694,13 +694,13 @@ test.describe('A6 Ayarlar ve çağrı bandı', () => {
 
 // Üretim Hazırlık ve Üretim Terminali eski adresine geçti (541, 553 2). Eski çerçeve kalktı (1418, karar 1392 a): `/eski` adresi yer imi
 // için aynı yolun yeni adresine gider.
-test.describe('541 Üretim Hazırlık ve Üretim Terminali eski adreste', () => {
+test.describe('541 Üretim ve Üretim Terminali eski adreste', () => {
   test('Hazırlık: /arkon/eski/kalite Hazırlık > Kalite onayı\'na gider, çerçeve yok, şeritte Hazırlık seçilidir', async ({ page, ag, ac }) => {
     await ac('/arkon/eski/kalite');
     await expect(page).toHaveURL(/\/arkon\/hazirlik\?bolum=kalite$/);
     await expect(page.getByRole('region', { name: 'Hazırlık' }).locator('[data-bolum="kalite"]')).toBeVisible();
     await expect(page.locator('iframe')).toHaveCount(0);
-    const serit = page.getByRole('navigation', { name: 'Üretim Hazırlık menüsü' });
+    const serit = page.getByRole('navigation', { name: 'Üretim menüsü' });
     await expect(serit.locator('[aria-current="page"]')).toHaveText(/^Hazırlık/);
     expect(ag.hatalar).toEqual([]);
   });

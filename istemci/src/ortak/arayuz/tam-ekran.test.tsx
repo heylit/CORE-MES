@@ -74,7 +74,7 @@ describe('Tam ekran', () => {
       </MemoryRouter>,
     );
     fireEvent.click(dugme()!);
-    fireEvent.click(within(screen.getByRole('navigation', { name: 'Ana menü' })).getByRole('link', { name: 'Üretim Hazırlık' }));
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Ana menü' })).getByRole('link', { name: 'Üretim' }));
     expect(screen.getByRole('navigation', { name: 'Arkon Modül menüsü' })).toBeTruthy();
     expect(tamEkranMi()).toBe(false);
   });

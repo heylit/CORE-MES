@@ -50,7 +50,7 @@ for (const [yol, madde] of [['/recete-rota', 'Ürün ve rotalar'], ['/recete-rot
 // Üretim Hazırlık, Üretim Terminali, Malzemeler ve Kalite Merkezi de öyle (553 1 a, 2; 979 a). Eski `/eski` adreslerinin
 // yeni adrese gitmesi arkon, arkon-yeni ve uretim-terminali testlerinde sınanır (1392 a).
 const SERITLI = [
-  ['/arkon/uretim', 'Üretim Hazırlık', 'Üretim'], ['/arkon/hazirlik', 'Üretim Hazırlık', 'Hazırlık'],
+  ['/arkon/uretim', 'Üretim', 'Üretim'], ['/arkon/hazirlik', 'Üretim', 'Hazırlık'],
   ['/uretim-terminali', 'Üretim Terminali', 'Operatör'],
   ['/malzemeler', 'Malzeme Kataloğu', 'Katalog'], ['/malzemeler/ayarlar', 'Malzeme Kataloğu', 'Ayarlar'],
   ['/kalite-merkezi/dof', 'Kalite Merkezi', 'DÖF'],
@@ -66,6 +66,7 @@ for (const [yol, menuAdi, madde] of SERITLI) {
     if (TEK_MADDELI.has(menuAdi) && (en < 768 || menuAdi === 'Üretim Terminali')) await expect(menu, yol).toBeHidden();
     else await expect(menu, yol).toBeVisible();
     await expect(menu.locator('[aria-current="page"]'), yol).toHaveText(new RegExp(`^${madde}`));
-    await expect(page.getByRole('tablist', { name: 'Üretim Hazırlık' }), yol).toHaveCount(0);
+    // Ekran kabuk menüsünün kopyasını sekme olarak çizmez. Üretim sayfasının kendi bölüm sekmeleri (Pano, Günlük hedef...) aynı adı taşır.
+    await expect(page.getByRole('tablist', { name: 'Üretim', exact: true }), yol).toHaveCount(yol === '/arkon/uretim' ? 1 : 0);
   });
 }

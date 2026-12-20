@@ -141,8 +141,8 @@ function ArkonYeniEkrani({ sabitSayfa }: { sabitSayfa?: SabitSayfa }) {
     // Kişi değişmedikçe veri katmanı yeniden bağlanmaz; ben cevabının yenilenmesi aynı kişiyi verir.
   }, [kisiAnahtari]);
 
-  if (ben.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(ben.error, 'Üretim Hazırlık açılamadı.')} yenile={() => { void ben.refetch(); }} />;
-  if (depoHatasi !== null) return <DurumKutusu durum="hata" mesaj={hataIletisi(depoHatasi, 'Üretim Hazırlık verisi açılamadı.')} />;
+  if (ben.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(ben.error, 'Üretim açılamadı.')} yenile={() => { void ben.refetch(); }} />;
+  if (depoHatasi !== null) return <DurumKutusu durum="hata" mesaj={hataIletisi(depoHatasi, 'Üretim verisi açılamadı.')} />;
   if (kisi === undefined || depo === null) return <DurumKutusu durum="yukleniyor" />;
   return (
     <AcikEkran
@@ -299,7 +299,7 @@ function AcikEkran({
 
   if (adres === undefined) {
     const hedef = girisHedefi();
-    if (hedef === null) return <DurumKutusu durum="bos" mesaj="Üretim Hazırlık'ta size açık sayfa yok." />;
+    if (hedef === null) return <DurumKutusu durum="bos" mesaj="Üretim'de size açık sayfa yok." />;
     return <Navigate replace to={hedef} />;
   }
 

@@ -57,7 +57,7 @@ export function DrawLabApp() {
   const say = useCallback((m, i = 'check', c = 'var(--done)') => setToast({ m, i, c, k: Date.now() }), []);
   useEffect(() => { const f = (e: any) => say((e.detail && e.detail.msg) || CAKISMA_ILETISI, 'alert', 'var(--hold)'); window.addEventListener(CAKISMA_OLAYI, f); return () => window.removeEventListener(CAKISMA_OLAYI, f); }, [say]);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 2800); return () => clearTimeout(t); }, [toast]);
-  useEffect(() => { document.documentElement.setAttribute('data-theme', theme); document.documentElement.setAttribute('data-state', 'done'); document.title = 'Üretim Hazırlık · Çizim stüdyosu'; }, [theme]);
+  useEffect(() => { document.documentElement.setAttribute('data-theme', theme); document.documentElement.setAttribute('data-state', 'done'); document.title = 'Üretim · Çizim stüdyosu'; }, [theme]);
   const loadAll = async () => { await seedIfEmpty(); const ps = (await DB.all('pkgs')).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)); setPkgs(ps); setDraws((await DB.all('draws')).sort((a, b) => b.updatedAt - a.updatedAt)); return ps; };
   // Hazırlıktan "Çizim stüdyosunda düzenle" ile gelindiyse paketi aç
   useEffect(() => { loadAll().then(ps => { const j = LS.get('labOpen'); LS.set('labOpen', null); const p = j && ps.find(x => x.id === j.pkg); if (p) loadPkg(p); else if (ps[0]) setPkgId(ps[0].id); }); }, []);

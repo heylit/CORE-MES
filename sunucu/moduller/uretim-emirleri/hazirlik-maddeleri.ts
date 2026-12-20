@@ -16,8 +16,8 @@ export const MADDE_YOK = 'Hazırlık maddesi bulunamadı.';
 
 // Çözücünün kayıtlı olduğu modül (kablolama); kullanıcıya "durumu veren" olarak gösterilir.
 const SAHIP: Readonly<Record<string, string>> = {
-  cnc: 'CNC Kurulum', cizim: 'Kalite Merkezi', yayin: 'Üretim Hazırlık', rota: 'Reçete ve Rota', malzeme: 'Stok Merkezi', 'takim-omru': 'CNC Kurulum',
-  'takim-hazirla': 'Planlama', makine: 'İstasyonlar', talimat: 'Terminal', 'ek-madde': 'Üretim Hazırlık', aparat: 'Takımhane', 'olcu-aleti': 'Ölçü Aletleri',
+  cnc: 'CNC Kurulum', cizim: 'Kalite Merkezi', yayin: 'Üretim', rota: 'Reçete ve Rota', malzeme: 'Stok Merkezi', 'takim-omru': 'CNC Kurulum',
+  'takim-hazirla': 'Planlama', makine: 'İstasyonlar', talimat: 'Terminal', 'ek-madde': 'Üretim', aparat: 'Takımhane', 'olcu-aleti': 'Ölçü Aletleri',
   ...Object.fromEntries(OPERASYONA_OZGU_MADDELER.map((m) => [m, 'Elle onay'])),
   [TALIMAT_OKUNDU]: 'Terminal (okuma defteri)',
 };

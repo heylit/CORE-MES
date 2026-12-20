@@ -33,7 +33,7 @@ export async function putDoc(store, doc, msg?) { await AKStore.DB.put(store, doc
 export async function delDoc(store, id) { await AKStore.DB.del(store, id); Bus.send({ type: store, id, del: true }); }
 export function PageShell({ icon, title, color, extra, children, mainClass }) {
   const [theme, setTheme] = useTheme(), now = useNow(30000), d = new Date(now);
-  useEffect(() => { document.documentElement.setAttribute('data-theme', theme); document.documentElement.setAttribute('data-state', 'done'); document.title = 'Üretim Hazırlık · ' + title; }, [theme, title]);
+  useEffect(() => { document.documentElement.setAttribute('data-theme', theme); document.documentElement.setAttribute('data-state', 'done'); document.title = 'Üretim · ' + title; }, [theme, title]);
   return html`<${Fragment}>
     <div className="aura"></div><div className="gridbg"></div><div className="grain"></div>
     <div className="app">

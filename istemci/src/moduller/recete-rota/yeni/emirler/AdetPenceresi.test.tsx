@@ -76,9 +76,9 @@ describe('4474 adedi değiştir', () => {
   });
 
   it('engel gelince nedeni yazılı ve Kaydet kapalı', async () => {
-    const { istekler, pencere } = await ac({ ...ONIZLEME, engel: 'Op 20 terminalde; önce Üretim Hazırlık\'tan geri çekin.' });
+    const { istekler, pencere } = await ac({ ...ONIZLEME, engel: 'Op 20 terminalde; önce Üretim\'den geri çekin.' });
     doldur(pencere, '4', 'deneme');
-    await within(pencere).findByText('Op 20 terminalde; önce Üretim Hazırlık\'tan geri çekin.');
+    await within(pencere).findByText('Op 20 terminalde; önce Üretim\'den geri çekin.');
     expect(kaydetDugmesi(pencere).disabled).toBe(true);
     fireEvent.click(kaydetDugmesi(pencere));
     expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);

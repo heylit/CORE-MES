@@ -106,7 +106,7 @@ describe('4213-2 terminal kipleri (Üretim Terminali)', () => {
 
   // Ret -> pencere -> onay: CORE'un "Sorarak geç" reddi pencereyi açar; onay gövdesi reddedilen kaydın kimliği, engellerin kuralları ve
   // kırpılmış gerekçedir. Vazgeç'te işin başlatılmadığı söylenir.
-  const RET_METNI = 'Üretim Hazırlık bu işi ORN-TEZGAH-5 için verdi; iş yalnız orada başlar ve sürer.';
+  const RET_METNI = 'Üretim bu işi ORN-TEZGAH-5 için verdi; iş yalnız orada başlar ve sürer.';
   async function retliBaslat(onayCevabi: () => Response, kartla = false): Promise<{ onaylar: unknown[]; cid: () => string }> {
     const onaylar: unknown[] = [];
     let cid = '';

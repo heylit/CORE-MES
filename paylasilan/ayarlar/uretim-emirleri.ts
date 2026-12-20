@@ -65,7 +65,7 @@ export const URETIM_EMIRLERI_AYARLARI = {
     varsayilan: 'gec',
     secenekler: GECIS_KIPLERI,
     baslik: 'Üretim Terminali: iş başka kişiye ya da makineye atanmış',
-    aciklama: 'Durdurur: Üretim Hazırlık\'ın verdiği yer dışında iş başlamaz ve sürmez. Gerekçeyle geç: operatör gerekçe yazarak başlatır. Uyarır: sorulmadan başlar. Geçiş, kişi, an ve atama iş geçmişinde kalır.',
+    aciklama: 'Durdurur: Üretim\'in verdiği yer dışında iş başlamaz ve sürmez. Gerekçeyle geç: operatör gerekçe yazarak başlatır. Uyarır: sorulmadan başlar. Geçiş, kişi, an ve atama iş geçmişinde kalır.',
     degistirenEkran: TERMINAL_KURALLARI_EKRANI,
   },
   // 4213-3 (karar 4213 madde 1 ve 2; kullanıcı 07.12 "alışma süresince engellerle yavaşlatmak istemiyorum"): terminalin kendi sorduğu
@@ -264,7 +264,7 @@ export const URETIM_EMIRLERI_AYARLARI = {
   'uretim-emirleri.elle-engel-atama-disi': {
     modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'uyar', secenekler: ELLE_KIPLERI,
     baslik: 'Elle üretim girişi: iş başka kişiye ya da makineye atanmış',
-    aciklama: `Durdur: Üretim Hazırlık'ın verdiği yer dışında giriş yazılmaz. Uyarıyla geç: giriş yazılır.`,
+    aciklama: `Durdur: Üretim'in verdiği yer dışında giriş yazılmaz. Uyarıyla geç: giriş yazılır.`,
     degistirenEkran: ELLE_GIRISI_EKRANI,
   },
   'uretim-emirleri.elle-engel-makine-ayrimi': {

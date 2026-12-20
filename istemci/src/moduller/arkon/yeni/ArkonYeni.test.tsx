@@ -49,7 +49,10 @@ describe('Yeni Arkon ekranı (iskelet)', () => {
     arkonAc('/arkon/uretim');
     const pano = await bolum('Üretim');
     expect(await sekmesi(pano)).toBe('pano');
-    expect(screen.queryByRole('tablist', { name: 'Üretim Hazırlık' })).toBeNull();
+    // Menü adı da "Üretim"dir: tek "Üretim" sekme şeridi sayfanın bölüm sekmeleridir, menünün kopyası çizilmez.
+    const seritler = screen.getAllByRole('tablist', { name: 'Üretim' });
+    expect(seritler).toHaveLength(1);
+    expect(within(seritler[0]!).getByRole('tab', { name: /Pano/ })).toBeTruthy();
     // Testte cihaz ortak diye kayıtlı değildir: kişisel cihaz bilerek bellekte çalışır (karar 738 a); ortak şeritte saatin yanındaki
     // durum (soru 488 a) bunu kayıt riski saymaz.
     const durum = await within(pano).findByRole('status', { name: /Sunucuya bağlı/ }, { timeout: 10000 });
@@ -78,7 +81,7 @@ describe('Yeni Arkon ekranı (iskelet)', () => {
     arkonAc('/arkon');
     expect((await bolum('Üretim Terminali')).getAttribute('data-sayfa')).toBe('operator');
     expect(adres()).toBe('/uretim-terminali');
-    expect(screen.queryByRole('tablist', { name: 'Üretim Hazırlık' })).toBeNull();
+    expect(screen.queryByRole('tablist', { name: 'Üretim' })).toBeNull();
     cleanup();
     sunucuKur(OPERATOR);
     arkonAc('/arkon/pano');
@@ -162,7 +165,7 @@ describe('Yeni Arkon ekranı (iskelet)', () => {
     expect(within(b).queryByText('Salt okunur')).toBeNull();
   }, 20000);
 
-  it('Üretim Hazırlık sayfası olup Plan Kuyruğu sayfa yetkisi olmayan operatör, Kuyruk yetkisiyle salt okunur görür', async () => {
+  it('Üretim sayfası olup Plan Kuyruğu sayfa yetkisi olmayan operatör, Kuyruk yetkisiyle salt okunur görür', async () => {
     sunucuKur({ ...OPERATOR, kullanici: { ...OPERATOR.kullanici, islemler: [...OPERATOR.kullanici.islemler, 'sayfa.kuyruk'] } });
     arkonAc('/kuyruk');
     const b = await bolum('Üretim');
@@ -393,7 +396,7 @@ describe('Bağlantı özeti', () => {
 });
 
 // 4082: Kuyruk yetkisi Üretim Hazırlık'ı da açar; Üretim Hazırlık sayfası (sayfa.arkon) olmayan yalnız salt okunur Plan Kuyruğu'nu görür.
-describe('4082: Kuyruk yetkisiyle Üretim Hazırlık', () => {
+describe('4082: Kuyruk yetkisiyle Üretim', () => {
   const KUYRUKCU: Deneme = {
     rol: 'operator', kullanici: { id: 4, ad: 'Deneme Kuyrukcu', islemler: ['sayfa.uretim-terminali', 'sayfa.kuyruk', 'arkon.operator', YENI_EKRAN_ISLEMI] },
   };
@@ -446,7 +449,7 @@ describe('4082: Kuyruk yetkisiyle Üretim Hazırlık', () => {
     expect(await within(b).findByText('Salt okunur', {}, { timeout: 10000 })).toBeTruthy();
   }, 20000);
 
-  it('Üretim Hazırlık sayfası ve sıra yetkisi olan planlamacı düzenlenebilir Plan Kuyruğu\'nu görür', async () => {
+  it('Üretim sayfası ve sıra yetkisi olan planlamacı düzenlenebilir Plan Kuyruğu\'nu görür', async () => {
     sunucuKur(PLANLAMACI);
     arkonAc('/arkon/planlama');
     const b = await bolum('Üretim');

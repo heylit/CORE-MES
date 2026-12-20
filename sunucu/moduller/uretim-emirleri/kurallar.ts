@@ -209,7 +209,7 @@ export function tezgahKaynakReddi(etkin: EtkinUretimKaynagi, sahip: SayimKanali 
 }
 export const CALISAN_DEGIL_DURAKLAT = 'Yalnız çalışan iş duraklatılır.';
 // 3784: Üretim Hazırlık'ın saha ataması bağlayıcıdır; hedef dışında başlatma ve devam reddedilir.
-export const atamaDisiMetni = (hedef: string): string => `Üretim Hazırlık bu işi ${hedef} için verdi; iş yalnız orada başlar ve sürer.`;
+export const atamaDisiMetni = (hedef: string): string => `Üretim bu işi ${hedef} için verdi; iş yalnız orada başlar ve sürer.`;
 export const ATAMA_DURUSTA = 'İş duruşta; başka yere vermeden önce duruşu kapatın.';
 export const DURMUS_DURDUR = 'İş zaten durmuş.';
 export const CALISAN_DEVAM = 'İş zaten çalışıyor; devam edilecek bir duruş yok.';
@@ -2888,7 +2888,7 @@ export const ADET_KAPALI = 'Kapalı emrin adedi değişmez.';
 export const ADET_PARTI = 'Ana emre geri katıp yeniden bölün.';
 export const ADET_TAKVIM = 'Adet teslim takviminden gelir.';
 export const ADET_BASLAMIS = 'Üretim başladı; adet değişmez. Eksik için telafi, fazla için bölme kullanın.';
-export const adetTerminalde = (opNo: number): string => `Op ${String(opNo)} terminalde; önce Üretim Hazırlık'tan geri çekin.`;
+export const adetTerminalde = (opNo: number): string => `Op ${String(opNo)} terminalde; önce Üretim'den geri çekin.`;
 export const ADET_MALZEME = 'Emre malzeme çıkmış; önce geri alın.';
 export interface AdetDegisimDurumu {
   durum: EmirDurumu; arsiv: boolean;

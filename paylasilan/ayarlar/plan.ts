@@ -43,7 +43,7 @@ export const PLAN_AYARLARI = {
     tur: 'boolean',
     varsayilan: true,
     baslik: 'Periyodik bakım plana girsin',
-    aciklama: 'Açıkken (varsayılan) Üretim Hazırlık\'taki periyodik bakımlar, makinenin çalışma saatine denk gelen ilk dilimde plan duruşu olarak eklenir; planlamacı silebilir. Kapalıyken bakım plana girmez.',
+    aciklama: 'Açıkken (varsayılan) Üretim\'deki periyodik bakımlar, makinenin çalışma saatine denk gelen ilk dilimde plan duruşu olarak eklenir; planlamacı silebilir. Kapalıyken bakım plana girmez.',
   },
   // 4299 a: plan hesabının süre sınırı; Planı kur, Plan seçenekleri, Malzeme terminleri, sunucunun kuyruk turu ve teklif denemesi bu süreyi
   // paylaşır. Ekran sonucu bu süre ve 30 sn pay kadar bekler.
