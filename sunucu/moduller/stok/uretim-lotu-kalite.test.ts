@@ -215,6 +215,25 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
     assert.equal(await partiBakiyesi(x.ulParti), '3.000');
   });
 
+  test('iç bayrak yalnız üst emrin numaralı lot kartını açar: başka emrin lot kartı ve üst emrin numarasız kartı reddedilir (Risk D7c koşul 1-2)', async () => {
+    const x = await koldaHatali();
+    const baska = await istasyondaLot('6');
+    const numarasiz = (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, parti_id, acan_kisi_id, adet)
+       SELECT uretim_emri_id, (SELECT max(sira) + 1 FROM stok_refakat_partisi WHERE uretim_emri_id = $2), malzeme_id, parti_id, acan_kisi_id, 1
+         FROM stok_refakat_partisi WHERE id = $1 RETURNING id`, [x.ul.id, x.e]))!.id;
+    const k = (await o().vt.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira LIMIT 1', [x.h.kol]))!;
+    const hn = await neden();
+    const dene = (refakatPartisiId: number) => o().vt.tx((db) => hurdaSayimiYansit(db, {
+      uretimEmriId: x.h.kol, isEmriId: k.id, istasyonId: x.a.id, kisiId: kisiler.get('operator')!, hurdaNedeniId: hn, fark: '1', refakatPartisiId, kaliteKarariLotu: true,
+    }));
+    await assert.rejects(dene(baska.ul.id), /başka bir emrin/);
+    await assert.rejects(dene(numarasiz), /üst partinin/);
+    assert.equal(await partiBakiyesi(x.ulParti), '4.000');
+    assert.equal(await partiBakiyesi(baska.ulParti), '6.000');
+    assert.equal((await fireler(x.ulParti)).length + (await fireler(baska.ulParti)).length, 0);
+  });
+
   test('kolda rework kararı: -W kolun emrinde doğar; kabul alt lot doğurmaz ve stok yazmaz', async () => {
     const x = await koldaHatali();
     const r = await karar(x.h.kayit, 'rework');
