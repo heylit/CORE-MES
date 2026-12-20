@@ -20,7 +20,12 @@
 .tc-gh-ozet dt { font-size: var(--yazi-xs); color: var(--muted); }
 .tc-gh-ozet dd { margin: 0; font-size: var(--yazi-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
 .tc-gh-ozet > [data-ton='hata'] dd { color: var(--stop); }
+/* Kayıtlı gün notu telefonda tek satır; açıklama dokununca açılır. */
+.tc-gh-kayit-kisa { display: none; }
+.tc-gh-kayit-kisa > summary { cursor: pointer; }
 @media (max-width: 600px) {
+  .tc-gh-kayit-uzun { display: none; }
+  .tc-gh-kayit-kisa { display: block; }
   .tc-gh-ozet > div { padding: var(--b-1) var(--b-2); }
   .tc-gh-ozet dd { font-size: var(--yazi-l); }
 }

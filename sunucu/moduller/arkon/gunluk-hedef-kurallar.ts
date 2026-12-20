@@ -37,6 +37,8 @@ export interface GunlukHedefGirdisi {
 export const NEDEN = {
   takvimYok: 'Vardiya tanımlı değil',
   planYok: 'Bu gün için canlı planda iş yok',
+  kayitYok: 'Kayıt yok',
+  gunBasindaYok: 'Gün başı planında yoktu',
 } as const;
 
 const iso = (ms: number): string => new Date(ms).toISOString();
@@ -136,4 +138,80 @@ export function gunlukHedefler(g: GunlukHedefGirdisi): KaynakHedefi[] {
     return [s];
   });
   return [...makineSatirlari, ...kisiSatirlari];
+}
+
+// 4640 D5: geçmiş gün kaydı. Planlanan, plan yerinin kaynağına (bölünmüş işin aynı kaynaktaki parçaları toplanır); kesin, işin o gün
+// hesaplandığı kaynağa yazılır (plan yeri varsa onun, yoksa adımın kaynağı). Kişi satırındaki makine işi ayrıca yazılmaz.
+export interface GunlukHedefKaydi {
+  kaynakTur: KaynakTuru;
+  kaynakId: number;
+  isEmriId: number;
+  tur: 'planlanan' | 'kesin';
+  hedef: number | null;
+  neden: string | null;
+}
+
+const satirBul = (satirlar: readonly KaynakHedefi[], k: Kaynak) => satirlar.find((s) => s.tur === k.tur && s.id === k.id);
+
+export function kayitlariUret(g: GunlukHedefGirdisi, satirlar: readonly KaynakHedefi[]): GunlukHedefKaydi[] {
+  const gunYerleri = g.planYerleri.filter((y) => y.bitis > g.gunBasi && y.baslangic < g.gunSonu);
+  const planlanan = new Map<string, GunlukHedefKaydi>();
+  for (const y of gunYerleri) {
+    const is = satirBul(satirlar, y.kaynak)?.isler.find((i) => i.isEmriId === y.isEmriId && !i.planDisi);
+    if (is === undefined) continue;
+    const anahtar = `${kaynakAnahtari(y.kaynak)}:${String(y.isEmriId)}`;
+    if (planlanan.has(anahtar)) continue;
+    // Aynı kaynaktaki parçalar satırda ayrı iş olarak durur; kayıt tek satırdır, toplamı taşır.
+    const parcalar = satirBul(satirlar, y.kaynak)!.isler.filter((i) => i.isEmriId === y.isEmriId && !i.planDisi);
+    const hedef = topla(parcalar.map((i) => i.planlanan));
+    planlanan.set(anahtar, { kaynakTur: y.kaynak.tur, kaynakId: y.kaynak.id, isEmriId: y.isEmriId, tur: 'planlanan', hedef, neden: hedef === null ? (is.neden ?? NEDEN.kayitYok) : null });
+  }
+  const kesin = new Map<number, GunlukHedefKaydi>();
+  for (const [id, a] of g.adimlar) {
+    if (a.durum === 'bekliyor' || a.durum === 'iptal' || a.baslama === null || a.baslama >= g.gunSonu) continue;
+    const kaynak = gunYerleri.find((y) => y.isEmriId === id)?.kaynak ?? a.kaynak;
+    if (kaynak === null) continue;
+    const is = satirBul(satirlar, kaynak)?.isler.find((i) => i.isEmriId === id && (i.kesin !== null || i.neden !== null));
+    if (is === undefined || (is.kesin === null && is.neden === NEDEN.takvimYok)) continue;
+    kesin.set(id, { kaynakTur: kaynak.tur, kaynakId: kaynak.id, isEmriId: id, tur: 'kesin', hedef: is.kesin, neden: is.kesin === null ? is.neden : null });
+  }
+  return [...planlanan.values(), ...kesin.values()];
+}
+
+// Geçmiş gün: planlanan ve kesin kayıttan, yapılan sayımdan. Kayıtlı olup bugünkü planda o kaynakta olmayan iş de satıra girer.
+// Gün başı görüntüsü alınmışsa kaydı olmayan iş "Gün başı planında yoktu", hiç alınmamışsa "Kayıt yok" der; sayı uydurulmaz.
+export function kayittanSatirlar(
+  g: GunlukHedefGirdisi, satirlar: readonly KaynakHedefi[], kayitlar: readonly GunlukHedefKaydi[], gunAlindi: boolean,
+): KaynakHedefi[] {
+  return satirlar.map((s) => {
+    const ilgili = new Set([kaynakAnahtari(s), ...(s.tur === 'kisi' ? (g.kisiMakineleri.get(s.id) ?? []).map((m) => kaynakAnahtari({ tur: 'makine', id: m })) : [])]);
+    const kendi = kayitlar.filter((k) => ilgili.has(kaynakAnahtari({ tur: k.kaynakTur, id: k.kaynakId })));
+    const canli = new Map<number, IsHedefi>();
+    for (const i of s.isler) if (!canli.has(i.isEmriId)) canli.set(i.isEmriId, i);
+    const idler = [...new Set([...kendi.map((k) => k.isEmriId), ...canli.keys()])];
+    const isler = idler.flatMap((id): IsHedefi[] => {
+      const plan = kendi.filter((k) => k.isEmriId === id && k.tur === 'planlanan');
+      const kes = kendi.find((k) => k.isEmriId === id && k.tur === 'kesin');
+      const c = canli.get(id);
+      const a = g.adimlar.get(id);
+      if (c === undefined && (a === undefined || a.durum === 'iptal')) return [];
+      const temel: IsHedefi = c ?? {
+        isEmriId: id, emirNo: a!.emirNo, parcaNo: a!.parcaNo, parcaAd: a!.parcaAd, opNo: a!.opNo, opAd: a!.opAd, planBaslangic: null, planBitis: null,
+        durum: a!.durum as IsHedefi['durum'], baslama: a!.baslama === null ? null : iso(a!.baslama), planlanan: null, kesin: null,
+        yapilan: g.gunIyi.get(id) ?? 0, planDisi: plan.length === 0, neden: null,
+      };
+      const planlanan = topla(plan.map((k) => k.hedef));
+      const basladi = temel.durum !== 'bekliyor' && temel.baslama !== null && Date.parse(temel.baslama) < g.gunSonu;
+      const neden = planlanan === null && plan.length > 0 ? (plan[0]!.neden ?? NEDEN.kayitYok)
+        : kes !== undefined && kes.hedef === null ? kes.neden
+          : plan.length === 0 && !temel.planDisi ? (gunAlindi ? NEDEN.gunBasindaYok : NEDEN.kayitYok)
+            : basladi && kes === undefined ? NEDEN.kayitYok : null;
+      return [{ ...temel, planlanan, kesin: kes?.hedef ?? null, neden }];
+    });
+    return {
+      ...s, isler, planlanan: topla(isler.map((i) => i.planlanan)), kesin: topla(isler.map((i) => i.kesin)),
+      yapilan: isler.reduce((t, i) => t + i.yapilan, 0), planaGore: null,
+      neden: s.vardiya === null ? NEDEN.takvimYok : isler.length === 0 ? NEDEN.planYok : null,
+    };
+  });
 }

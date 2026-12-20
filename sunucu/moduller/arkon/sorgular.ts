@@ -4,6 +4,7 @@ import type { Dilim } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { AnomaliOlayTuru, ArkonDeposu, ArkonKayitTuru } from '#paylasilan/sozlesme/arkon.ts';
 import type { UretimAkisiPenceresi } from '#paylasilan/sozlesme/uretim-akisi.ts';
+import type { GunlukHedefKaydi } from './gunluk-hedef-kurallar.ts';
 import type { HazirVeriIslemi, IletiAraligi, KayitSutunlari, KonumKimlikleri } from './kurallar.ts';
 
 export interface BelgeSatiri {
@@ -931,4 +932,39 @@ export async function operatorHazirlikKilitle(db: Db, isEmriId: number): Promise
 }
 export async function operatorHazirlikOlayiEkle(db: Db, isEmriId: number, maddeId: number, olay: 'isaretle' | 'kaldir', kisiId: number): Promise<void> {
   await db.sorgu('INSERT INTO arkon_operator_hazirlik_olayi (is_emri_id, madde_id, olay, kisi_id) VALUES ($1, $2, $3, $4)', [isEmriId, maddeId, olay, kisiId]);
+}
+
+// 4640 D5: günlük hedef kaydı. Yalnız eklenir (tetikleyici); ikinci yazım ON CONFLICT ile sessizce düşer, ilk değer kalır.
+
+export async function gunlukHedefKilidi(db: Db, tarih: string): Promise<void> {
+  await islemKilidiAl(db, `arkon-gunluk-hedef-${tarih}`);
+}
+
+export async function gunlukHedefGunuVarMi(db: Db, tarih: string): Promise<boolean> {
+  return (await db.tek<{ var: boolean }>('SELECT EXISTS (SELECT 1 FROM arkon_gunluk_hedef_gunu WHERE tarih = $1::date) AS var', [tarih]))?.var ?? false;
+}
+
+export async function gunlukHedefGunuYaz(db: Db, tarih: string): Promise<void> {
+  await db.sorgu('INSERT INTO arkon_gunluk_hedef_gunu (tarih) VALUES ($1::date) ON CONFLICT DO NOTHING', [tarih]);
+}
+
+export async function gunlukHedefleriYaz(db: Db, tarih: string, satirlar: readonly GunlukHedefKaydi[]): Promise<void> {
+  if (satirlar.length === 0) return;
+  await db.sorgu(
+    `INSERT INTO arkon_gunluk_hedef (tarih, kaynak_tur, kaynak_id, is_emri_id, tur, hedef, neden)
+     SELECT $1::date, k.kaynak_tur, k.kaynak_id, k.is_emri_id, k.tur, k.hedef, k.neden
+       FROM jsonb_to_recordset($2::jsonb) AS k(kaynak_tur text, kaynak_id int, is_emri_id int, tur text, hedef int, neden text)
+     ON CONFLICT DO NOTHING`,
+    [tarih, JSON.stringify(satirlar.map((s) => ({
+      kaynak_tur: s.kaynakTur, kaynak_id: s.kaynakId, is_emri_id: s.isEmriId, tur: s.tur, hedef: s.hedef, neden: s.neden,
+    })))],
+  );
+}
+
+export function gunlukHedefKayitlari(db: Db, tarih: string): Promise<GunlukHedefKaydi[]> {
+  return db.sorgu<GunlukHedefKaydi>(
+    `SELECT kaynak_tur AS "kaynakTur", kaynak_id AS "kaynakId", is_emri_id AS "isEmriId", tur, hedef, neden
+       FROM arkon_gunluk_hedef WHERE tarih = $1::date ORDER BY id`,
+    [tarih],
+  );
 }

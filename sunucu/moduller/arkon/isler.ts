@@ -4,6 +4,7 @@ import { eksikIsleriYenile } from './eksik-is/servis.ts';
 import { anomaliGunuKaydet, bekleyenleriYinele, kmKararlariniAynala } from './servis.ts';
 import { eskiIletileriSil } from './sorgular.ts';
 import { goruntuTuru } from './pdf-goruntu/servis.ts';
+import { gunlukHedefKaydet } from './gunluk-hedef.ts';
 
 // Bekleyen TMI yansımaları yeni Arkon kaydı gelmese de yeniden denenir (UYUM-BORCU sınır f). Satır başına aralık ve sıra kuralları
 // kayıt isteğindeki süpürmeyle aynıdır; her deneme satırda zamanı ve sonucuyla iz bırakır.
@@ -16,6 +17,8 @@ export const isler = [
   // (açılış, güncelleme, kapanış).
   isTanimi({ ad: 'arkon-anomali-olaylari', aralikMs: 15 * 60_000, calis: (db) => zamanOlaylariniYenile(db) }),
   // Eksik iş olayları (kart 2421 c): plan gerisi, kayıtsız gün, yarım iş, plansız iş, geciken emir, bayat plan; iz arkon_eksik_is_olayi'ndadır.
+  // 4640 D5: Günlük hedefin geçmiş günü için bugünün planlananı (gün başı) ve başlayan işin kesin hedefi; iz arkon_gunluk_hedef'tedir.
+  isTanimi({ ad: 'arkon-gunluk-hedef-kaydi', aralikMs: 10 * 60_000, calis: async (db) => { await gunlukHedefKaydet(db); } }),
   isTanimi({ ad: 'arkon-eksik-is', aralikMs: 15 * 60_000, calis: (db) => eksikIsleriYenile(db) }),
   // 15 dakikadan eski cihaz iletileri dakikada bir silinir; kaçıran cihaz imleçten anlar ve yeniden yükler (servis.ts iletiler).
   isTanimi({ ad: 'arkon-ileti-budama', aralikMs: 60_000, calis: eskiIletileriSil }),

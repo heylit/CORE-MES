@@ -6,16 +6,16 @@ import { kisiSecenekleri } from '../kisiler/disari.ts';
 import { canliYerlerAraligi } from '../plan/disari.ts';
 import { aralikAdetleri, hedefAdimlari, makineIsAraliklari } from '../uretim-emirleri/disari.ts';
 import { calismaTakvimleri, takvimAnahtari } from '../vardiya/disari.ts';
-import { gunlukHedefler, kaynakAnahtari, type Adim, type KaynakBilgisi } from './gunluk-hedef-kurallar.ts';
+import { gunlukHedefler, kaynakAnahtari, kayitlariUret, kayittanSatirlar, type Adim, type GunlukHedefGirdisi, type GunlukHedefKaydi, type KaynakBilgisi } from './gunluk-hedef-kurallar.ts';
+import * as sorgular from './sorgular.ts';
 import { tarihEkle } from './kurallar.ts';
 
 // 4640: Üretim > Günlük hedef. Girdiler sahibi modüllerin disari.ts'inden okunur (plan yeri, takvim, adım, sayım, atama); hesap saf
-// kurallardadır. Hedef okumada hesaplanır, yazılmaz.
+// kurallardadır. Bugün ve ileri okumada hesaplanır; geçmiş gün kayıttan (D5). Okuma yazmaz; kaydı zamanlanmış iş yazar.
 const ms = (t: string | Date): number => (t instanceof Date ? t.getTime() : Date.parse(t));
 const sayi = (v: string | null): number | null => (v === null ? null : Number(v));
 
-export async function gunlukHedefleri(db: Db, sorgu: GunlukHedefSorgusu, simdi: number = Date.now()): Promise<GunlukHedefCevabi> {
-  const tarih = sorgu.tarih ?? tesisGunu(simdi);
+async function hesapla(db: Db, tarih: string, simdi: number, ekIsler: readonly number[]): Promise<{ g: GunlukHedefGirdisi; satirlar: GunlukHedefCevabi['kaynaklar'] }> {
   const gunBasi = tesisGunBasi(tarih);
   const gunSonu = tesisGunBasi(tarihEkle(tarih, 1));
   // Okumalar sırayla: tek bağlantıda (işlem içinde) eşzamanlı sorgu pg'de kullanımdan kalkıyor.
@@ -41,7 +41,7 @@ export async function gunlukHedefleri(db: Db, sorgu: GunlukHedefSorgusu, simdi: 
 
   // Plan dışı çalışan iş: o gün makinede kullanımı olan iş emri (plan yeri olmasa da satırda görünür).
   const kullanim = await makineIsAraliklari(db, [...makineler.keys()], new Date(gunBasi).toISOString(), new Date(gunSonu).toISOString());
-  const isIdleri = [...new Set([...yerler.map((y) => y.isEmriId), ...[...kullanim.values()].flat().flatMap((k) => (k.isEmriId === null ? [] : [k.isEmriId]))])];
+  const isIdleri = [...new Set([...ekIsler, ...yerler.map((y) => y.isEmriId), ...[...kullanim.values()].flat().flatMap((k) => (k.isEmriId === null ? [] : [k.isEmriId]))])];
   const adimSatirlari = await hedefAdimlari(db, isIdleri);
   const onceki = await aralikAdetleri(db, 'is_emri', isIdleri, '-infinity', new Date(gunBasi).toISOString());
   const gun = await aralikAdetleri(db, 'is_emri', isIdleri, new Date(gunBasi).toISOString(), new Date(gunSonu).toISOString());
@@ -58,10 +58,36 @@ export async function gunlukHedefleri(db: Db, sorgu: GunlukHedefSorgusu, simdi: 
     const t = takvim.get(takvimAnahtari(k)) ?? null;
     return [kaynakAnahtari(k), t === null || t.vardiyaTanimli === false ? null : t.araliklar.map((a) => ({ baslangic: ms(a.baslangic), bitis: ms(a.bitis) }))];
   }));
-  const satirlar = gunlukHedefler({
+  const g: GunlukHedefGirdisi = {
     tarih, gunBasi, gunSonu, an: simdi, makineler, kisiler, takvimler,
     planYerleri: yerler.map((y) => ({ isEmriId: y.isEmriId, kaynak: y.kaynak, baslangic: ms(y.baslangic), bitis: ms(y.bitis), adet: y.adet })),
     adimlar, oncekiIyi: new Map([...onceki].map(([id, a]) => [id, a.saglam])), gunIyi: new Map([...gun].map(([id, a]) => [id, a.saglam])), kisiMakineleri,
-  });
-  return { tarih, an: new Date(simdi).toISOString(), kaynaklar: satirlar };
+  };
+  return { g, satirlar: gunlukHedefler(g) };
+}
+
+export async function gunlukHedefleri(db: Db, sorgu: GunlukHedefSorgusu, simdi: number = Date.now()): Promise<GunlukHedefCevabi> {
+  const tarih = sorgu.tarih ?? tesisGunu(simdi);
+  if (tarih >= tesisGunu(simdi)) {
+    const { satirlar } = await hesapla(db, tarih, simdi, []);
+    return { tarih, an: new Date(simdi).toISOString(), hesap: 'canli', kaynaklar: satirlar };
+  }
+  const kayitlar = await sorgular.gunlukHedefKayitlari(db, tarih);
+  const gunAlindi = await sorgular.gunlukHedefGunuVarMi(db, tarih);
+  const { g, satirlar } = await hesapla(db, tarih, simdi, kayitlar.map((k) => k.isEmriId));
+  return { tarih, an: new Date(simdi).toISOString(), hesap: 'kayit', kaynaklar: kayittanSatirlar(g, satirlar, kayitlar, gunAlindi) };
+}
+
+// Zamanlanmış iş (arkon-gunluk-hedef-kaydi): bugünün planlananı günün ilk koşusunda tek işlemde (gün işareti, gün kilidi), başlayan
+// işin kesin hedefi ilk görüldüğünde yazılır. Sonraki koşu var olanı değiştirmez (ON CONFLICT DO NOTHING, tablo yalnız eklenir).
+export async function gunlukHedefKaydet(db: Db, simdi: number = Date.now()): Promise<{ planlanan: number; kesin: number }> {
+  const tarih = tesisGunu(simdi);
+  await sorgular.gunlukHedefKilidi(db, tarih);
+  const gunAlindi = await sorgular.gunlukHedefGunuVarMi(db, tarih);
+  const { g, satirlar } = await hesapla(db, tarih, simdi, []);
+  const kayitlar = kayitlariUret(g, satirlar);
+  const yazilacak: GunlukHedefKaydi[] = kayitlar.filter((k) => k.tur === 'kesin' || !gunAlindi);
+  await sorgular.gunlukHedefleriYaz(db, tarih, yazilacak);
+  if (!gunAlindi) await sorgular.gunlukHedefGunuYaz(db, tarih);
+  return { planlanan: yazilacak.filter((k) => k.tur === 'planlanan').length, kesin: yazilacak.filter((k) => k.tur === 'kesin').length };
 }

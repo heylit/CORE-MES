@@ -49,7 +49,9 @@ export const kaynakHedefiSemasi = z.object({
   neden: z.string().nullable(),
 });
 
-export const gunlukHedefCevabi = z.object({ tarih: tarihSemasi, an: zamanSemasi, kaynaklar: z.array(kaynakHedefiSemasi) });
+// canli: bugün ve ileri, okumada hesaplanır. kayit: geçmiş gün; planlanan gün başı görüntüsünden, kesin işin ilk başlamasındaki hedeften.
+export const GUNLUK_HEDEF_HESAPLARI = ['canli', 'kayit'] as const;
+export const gunlukHedefCevabi = z.object({ tarih: tarihSemasi, an: zamanSemasi, hesap: z.enum(GUNLUK_HEDEF_HESAPLARI), kaynaklar: z.array(kaynakHedefiSemasi) });
 
 export type GunlukHedefSorgusu = z.output<typeof gunlukHedefSorgusu>;
 export type IsHedefi = z.output<typeof isHedefiSemasi>;
