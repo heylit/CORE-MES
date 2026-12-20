@@ -240,6 +240,9 @@ test('4631 operasyon seridi tasmaz, hat haritasina yer birakir', async ({ page, 
   // 1024 altinda izgara iki sutundur; Ayar / parti alt satira iner, ayni satirda Makine yoktur.
   if (genislik >= 1024) expect(Math.abs(ayarUst - makineUst)).toBeLessThanOrEqual(2);
   await ayarci.click();
+  // Temel satir ve Ayrinti (ayarci kapali, uc alan) ayni sutun sayisindadir (auto-fit bos sutunu 0 px'e indirir; 0 px sutun sayilmaz): alanlar iki satirda alt alta hizalanir.
+  const sutun = (l: Locator) => l.evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').filter((x) => parseFloat(x) > 0).length);
+  expect(await sutun(panel.locator('[data-parca="ayrinti"]'))).toBe(await sutun(panel.locator('[data-parca="temel-satir"]')));
   const s = await kutu(serit);
   const kap = await kutu(sema.locator('.tc-rr1-hatli-kap'));
   expect(s.x + s.width).toBeLessThanOrEqual(kap.x + kap.width + 1);

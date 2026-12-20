@@ -1250,7 +1250,7 @@
 /* En çok dört sütun; dar panelde (Akış şeması yanı) sütun en az 5 x b-6 kalır, sığmayan alt satıra iner: alanlar üst üste binmez. */
 .tc-rr1-temel, .tc-rr1-ayr {
   display: grid; gap: var(--b-2) var(--b-3); align-items: start;
-  grid-template-columns: repeat(auto-fit, minmax(max(calc(var(--b-6) * 5), calc((100% - 3 * var(--b-3)) / 4)), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(max(calc(var(--b-6) * 5), calc((100% - 3 * var(--b-3)) / 4)), 1fr));
 }
 .tc-rr1-ayr { margin-top: var(--b-2); }
 :is(.tc-rr1-temel, .tc-rr1-ayr) > .tc-rr1-alan > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
