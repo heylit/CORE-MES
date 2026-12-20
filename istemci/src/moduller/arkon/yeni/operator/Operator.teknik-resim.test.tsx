@@ -22,14 +22,14 @@ const paket = (n: number) => ({
 });
 const TESIS = { wcs: [{ id: 'TAL', name: 'Deneme merkez' }], sts: [{ id: 'IST-1', name: 'Deneme tezgah', wc: 'TAL', t: 'cnc' }], mcs: [] };
 
-// Genişte teknik resim sağ kenardaki açılır sekmeden açılır (4637); pencere kapanınca öteki işe sıradaki işler panelinden bakılır.
+// Genişte teknik resim sağ kenardaki açılır sekmeden açılır (4637); pencere kapanınca öteki işe İşler penceresinden geçilir (4637 F).
 const resmiAc = async () => {
   fireEvent.click(within(await screen.findByRole('navigation', { name: 'Açılır sekmeler' }, { timeout: 10000 })).getByRole('button', { name: /^Teknik resim/ }));
 };
 const pencereyiKapat = () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Kapat' })); };
 
 describe('terminalde 3B modelden teknik resim yok (4152)', () => {
-  it('ekrandaki ve önizlenen işin teknik resmi modelden resim üretmez', async () => {
+  it('ekrandaki ve geçilen işin teknik resmi modelden resim üretmez', async () => {
     const p1 = paket(1), p2 = paket(2);
     sunucuKur(ISTASYONLU, { belgeler: { pkgs: [p1, p2].map((p) => ({ kimlik: p.id, surum: 1, govde: p })), kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
     arkonAc('/uretim-terminali');
@@ -37,8 +37,11 @@ describe('terminalde 3B modelden teknik resim yok (4152)', () => {
     await waitFor(() => { expect(verilen.kontroller.some((k) => k.anahtar.includes(p1.id))).toBe(true); }, { timeout: 10000 });
     expect(verilen.kontroller.filter((k) => k.anahtar.includes(p1.id)).every((k) => k.modeldenResimYok === true)).toBe(true);
     pencereyiKapat();
-    const isler = await screen.findByRole('region', { name: 'Sıradaki işler' });
-    fireEvent.click(within(isler).getByRole('button', { name: p2.no }));
+    // 4637 F: sıra şeridi yok; ikinci iş İşler penceresinde seçilip "Bu işe geç" ile ekrana alınır.
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Açılır sekmeler' })).getByRole('button', { name: /^İşler/ }));
+    const p = await screen.findByRole('dialog', { name: /^İş ayrıntısı/ });
+    fireEvent.click(within(p).getAllByText(p2.no).map((e) => e.closest('tr')).find((t) => t !== null)!);
+    fireEvent.click(within(p).getByRole('button', { name: 'Bu işe geç' }));
     await resmiAc();
     await waitFor(() => { expect(verilen.kontroller.some((k) => k.anahtar.includes(p2.id))).toBe(true); }, { timeout: 10000 });
     expect(verilen.kontroller.filter((k) => k.anahtar.includes(p2.id)).every((k) => k.modeldenResimYok === true)).toBe(true);

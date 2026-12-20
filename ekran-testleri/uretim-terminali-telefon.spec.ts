@@ -231,32 +231,27 @@ test.describe('tam ekran iş (sürüm 3)', () => {
     await expect(gezinme(page).getByRole('button', { name: 'Rota' })).toHaveAttribute('aria-current', 'page');
   });
 
-  // V1: durum, kural çipi ve işin öteki çipleri (hazırlık) tek satır; %130 yazıda da (durum yazısı kısalır, çip satır değiştirmez).
+  // V1: durum ve işin öteki çipleri (hazırlık) tek satır; %130 yazıda da (durum yazısı kısalır, çip satır değiştirmez).
+  // 4637 F2 madde 3 a: gevşek kural çipi terminalde yoktur (yalnız yönetici ekranında).
   for (const buyuk of [false, true]) test(`durum ve işin çipleri tek satır; durum şeridinde adet yazmaz${buyuk ? ' (%130 yazı)' : ''}`, async ({ page, ac: git }) => {
     await ac(page, git, buyuk);
     const durum = page.locator('.tc-ay1-c-durum');
     await expect(durum.locator('.tc-ay1-ds')).toBeVisible();
     await expect(page.locator('.tc-ay1-c-durum .tc-ay1-ds-adet')).toBeHidden();
     await expect(page.locator('.tc-ay1-alisma-serit')).toHaveCount(0);
-    // Örnek veride kural çipi ve hazırlık çipi vardır; ikisi de durumla aynı satırda.
-    await expect(durum.locator('.tc-ay1-alisma-cip')).toBeVisible();
+    // Örnek veride hazırlık çipi vardır; durumla aynı satırda.
+    await expect(durum.locator('.tc-ay1-alisma-cip')).toHaveCount(0);
     const kutular = await durum.locator(':scope > *').evaluateAll((l) => l.map((e) => e.getBoundingClientRect()).filter((k) => k.height > 0).map((k) => ({ y: k.y, sag: k.right })));
-    expect(kutular.length, 'durum + en az iki çip').toBeGreaterThanOrEqual(3);
+    expect(kutular.length, 'durum + en az bir çip').toBeGreaterThanOrEqual(2);
     for (const k of kutular) expect(Math.abs(k.y - kutular[0]!.y), JSON.stringify(kutular)).toBeLessThan(8);
     const satir = (await durum.boundingBox())!;
     for (const k of kutular) expect(k.sag).toBeLessThanOrEqual(satir.x + satir.width + 1);
   });
 
-  // V1 tur 3: %130 yazıda durum kelimesi kesilmez (en uzun kelimeler dahil); kural çipi dar satırda yalnız simge ve sayı, adı aynı.
-  test('%130 yazıda durum kelimesi kesilmez; kural çipi telefonda yalnız sayı, erişilebilir adı tam', async ({ page, ac: git }, bilgi) => {
+  // V1 tur 3: %130 yazıda durum kelimesi kesilmez (en uzun kelimeler dahil).
+  test('%130 yazıda durum kelimesi kesilmez', async ({ page, ac: git }) => {
     await ac(page, git, true);
     const durum = page.locator('.tc-ay1-c-durum');
-    const cip = durum.locator('.tc-ay1-alisma-cip');
-    await expect(cip).toBeVisible();
-    // Dik tablette satır geniştir, "kural" yazısı kalır.
-    if (bilgi.project.name === 'g360') await expect(cip.locator('.tc-ay1-alisma-cip-yazi')).toBeHidden();
-    else await expect(cip.locator('.tc-ay1-alisma-cip-yazi')).toBeVisible();
-    await expect(cip).toHaveAttribute('aria-label', /kural/);
     await expect(durum.locator('.tc-ay1-ds-durum b')).toHaveText('Başlamadı');
     const kesik = await durum.locator('.tc-ay1-ds-durum b').evaluate((b) => {
       const sonuc: string[] = [];
