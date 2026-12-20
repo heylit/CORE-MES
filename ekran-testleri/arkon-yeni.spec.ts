@@ -750,12 +750,12 @@ async function acikSekmeler(page: Page, sayfa: string): Promise<string[]> {
 
 // Operatör Plan Kuyruğu'nu Kuyruk yetkisiyle salt okunur açar (4082).
 const YENIDE_ACILAN: Readonly<Record<Hesap, readonly string[]>> = {
-  'ornek.yonetici': ['hazirlik', 'hazirlik:isler', 'hazirlik:kalite', 'uretim', 'uretim:pano', 'uretim:kuyruk', 'uretim:sapmalar', 'uretim:bakim', 'raporlar', 'raporlar:raporlar', 'raporlar:aktarim', 'cizim', 'ayarlar', 'operator'],
-  'ornek.mudur': ['uretim', 'uretim:pano', 'uretim:kuyruk', 'uretim:sapmalar', 'uretim:bakim', 'raporlar', 'raporlar:raporlar', 'raporlar:aktarim', 'ayarlar', 'operator'],
-  'ornek.planlama': ['hazirlik', 'hazirlik:isler', 'uretim', 'uretim:pano', 'uretim:kuyruk', 'uretim:sapmalar', 'raporlar', 'raporlar:raporlar', 'raporlar:aktarim', 'cizim', 'ayarlar'],
+  'ornek.yonetici': ['hazirlik', 'hazirlik:isler', 'hazirlik:kalite', 'uretim', 'uretim:pano', 'uretim:hedef', 'uretim:kuyruk', 'uretim:sapmalar', 'uretim:bakim', 'raporlar', 'raporlar:raporlar', 'raporlar:aktarim', 'cizim', 'ayarlar', 'operator'],
+  'ornek.mudur': ['uretim', 'uretim:pano', 'uretim:hedef', 'uretim:kuyruk', 'uretim:sapmalar', 'uretim:bakim', 'raporlar', 'raporlar:raporlar', 'raporlar:aktarim', 'ayarlar', 'operator'],
+  'ornek.planlama': ['hazirlik', 'hazirlik:isler', 'uretim', 'uretim:pano', 'uretim:hedef', 'uretim:kuyruk', 'uretim:sapmalar', 'raporlar', 'raporlar:raporlar', 'raporlar:aktarim', 'cizim', 'ayarlar'],
   'ornek.operator1': ['uretim', 'uretim:kuyruk', 'operator'],
   'ornek.operator2': ['uretim', 'uretim:kuyruk', 'operator'],
-  'ornek.kalite': ['hazirlik', 'hazirlik:kalite', 'uretim', 'uretim:pano', 'raporlar', 'raporlar:raporlar', 'ayarlar', 'operator'],
+  'ornek.kalite': ['hazirlik', 'hazirlik:kalite', 'uretim', 'uretim:pano', 'uretim:hedef', 'raporlar', 'raporlar:raporlar', 'ayarlar', 'operator'],
   'ornek.depo': ['operator'],
   'ornek.satis': [],
   'ornek.satinalma': [],

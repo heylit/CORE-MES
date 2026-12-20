@@ -6,7 +6,7 @@ import { arkonAc, sunucuKur, YONETICI, type Deneme } from '../test-ortak.tsx';
 
 // 4640: Üretim > Günlük hedef. Sayılar sunucudan gelir; ekran yalnız gösterir ve okur (yazmaz). Adlar uydurmadır (ORN-).
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.localStorage.clear(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); window.localStorage.clear(); });
 
 const is = (o: Partial<IsHedefi> = {}): IsHedefi => ({
   isEmriId: 11, emirNo: 'ORN-UE-1', parcaNo: 'ORN-P-1', parcaAd: 'ORN Parça', opNo: 10, opAd: 'Freze',
@@ -46,6 +46,35 @@ describe('Günlük hedef (4640)', () => {
     const hedefOkuma = istekler.filter((i) => i.yol === '/arkon/gunluk-hedefler');
     expect(hedefOkuma.length).toBeGreaterThan(0);
     expect(istekler.filter((i) => i.yontem === 'POST' && i.yol.startsWith('/arkon/gunluk'))).toEqual([]);
+  }, 20000);
+
+  // Test bakışı (D3): gün seçimi ucu yeni tarihle okur; plana göre 0 "Planda"dır, geride sayılmaz.
+  it('Bugün, Yarın ve tarih seçimi ucu o günün tarihiyle okur', async () => {
+    // Yalnız tarih sabit (tesis saatiyle 2026-12-21 10:00); zamanlayıcılar gerçek kalır, bekleyişler çalışır.
+    vi.useFakeTimers({ now: new Date('2026-12-21T07:00:00Z'), toFake: ['Date'] });
+    sunucuKur(YONETICI, { uclar: { 'GET /arkon/gunluk-hedefler': CEVAP } });
+    const tarihler = () => vi.mocked(fetch).mock.calls.map(([a]) => new URL(String(a), 'http://tmi.yerel'))
+      .filter((u) => u.pathname.endsWith('/arkon/gunluk-hedefler')).map((u) => u.searchParams.get('tarih'));
+    arkonAc('/arkon/uretim?bolum=hedef');
+    const b = await bolum('Günlük hedef');
+    await within(b).findByRole('table', { name: 'Makine hedefleri' }, { timeout: 10000 });
+    expect(tarihler()).toContain('2026-12-21');
+    fireEvent.click(within(b).getByRole('button', { name: /Yarın/ }));
+    await waitFor(() => { expect(tarihler()).toContain('2026-12-22'); });
+    fireEvent.change(within(b).getByLabelText('Tarih'), { target: { value: '2026-11-03' } });
+    await waitFor(() => { expect(tarihler()).toContain('2026-11-03'); });
+    expect(tarihler().every((t) => t !== null)).toBe(true);
+  }, 20000);
+
+  it('plana göre 0 olan satır "Planda" görünür ve geride sayılmaz', async () => {
+    const cevap = { ...CEVAP, kaynaklar: [...CEVAP.kaynaklar, kaynak({ id: 3, kod: 'ORN-M3', ad: 'ORN Makine 3', planaGore: 0 })] };
+    sunucuKur(YONETICI, { uclar: { 'GET /arkon/gunluk-hedefler': cevap } });
+    arkonAc('/arkon/uretim?bolum=hedef');
+    const b = await bolum('Günlük hedef');
+    const tablo = await within(b).findByRole('table', { name: 'Makine hedefleri' }, { timeout: 10000 });
+    expect(within(tablo).getByText('Planda')).toBeTruthy();
+    const ozet = b.querySelector<HTMLElement>('.tc-gh-ozet')!;
+    expect(within(ozet).getByText('Geride kalan makine').nextElementSibling?.textContent).toBe('1');
   }, 20000);
 
   it('Kişiler görünümü kişi satırını ve makine üzerinden notunu gösterir', async () => {

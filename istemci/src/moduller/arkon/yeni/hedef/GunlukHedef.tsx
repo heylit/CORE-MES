@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { DurumKutusu, FiltreCipleri, Ilerleme, Rozet, Simge, Tablo, useIzgaraListesi, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import type { GunlukHedefCevabi, IsHedefi, KaynakHedefi } from '#paylasilan/sozlesme/gunluk-hedef.ts';
@@ -54,6 +54,8 @@ export function GunlukHedef() {
     queryKey: ['arkon', 'gunluk-hedefler', tarih],
     queryFn: () => api.get<GunlukHedefCevabi>(`/arkon/gunluk-hedefler?tarih=${tarih}`),
     refetchInterval: 60_000,
+    // Gün değişirken tablo ve gün seçimi yerinde kalır; yeni gün gelince yerini alır.
+    placeholderData: keepPreviousData,
   });
   const satirlar = useMemo(() => (veri.data?.kaynaklar ?? []).filter((k) => k.tur === tur), [veri.data, tur]);
   const sutunlar = useMemo((): Sutun<KaynakHedefi>[] => [
@@ -72,6 +74,8 @@ export function GunlukHedef() {
     const v = satirlar.map(f).filter((x): x is number => x !== null);
     return v.length === 0 ? null : v.reduce((a, b) => a + b, 0);
   };
+  // Önceki gün yerinde dururken özet sayısı gösterilmez: seçili günün sayısı sanılmasın.
+  const bekliyor = veri.isLoading || veri.isPlaceholderData;
   const geride = satirlar.filter((k) => k.planaGore !== null && k.planaGore < 0).length;
   const denetimler = (
     <div className="tc-gh-ust">
@@ -86,10 +90,10 @@ export function GunlukHedef() {
   return (
     <section className="tc-gh" aria-label="Günlük hedef">
       <dl className="tc-gh-ozet" aria-label="Günün hedefi">
-        <div><dt>Planlanan</dt><dd>{veri.isLoading ? '…' : sayi(toplam((k) => k.planlanan))}</dd></div>
-        <div><dt>Kesin hedef</dt><dd>{veri.isLoading ? '…' : sayi(toplam((k) => k.kesin))}</dd></div>
-        <div><dt>Yapılan</dt><dd>{veri.isLoading ? '…' : sayi(toplam((k) => k.yapilan))}</dd></div>
-        <div data-ton={geride > 0 ? 'hata' : undefined}><dt>{tur === 'makine' ? 'Geride kalan makine' : 'Geride kalan kişi'}</dt><dd>{veri.isLoading ? '…' : sayi(geride)}</dd></div>
+        <div><dt>Planlanan</dt><dd>{bekliyor ? '…' : sayi(toplam((k) => k.planlanan))}</dd></div>
+        <div><dt>Kesin hedef</dt><dd>{bekliyor ? '…' : sayi(toplam((k) => k.kesin))}</dd></div>
+        <div><dt>Yapılan</dt><dd>{bekliyor ? '…' : sayi(toplam((k) => k.yapilan))}</dd></div>
+        <div data-ton={geride > 0 ? 'hata' : undefined}><dt>{tur === 'makine' ? 'Geride kalan makine' : 'Geride kalan kişi'}</dt><dd>{bekliyor ? '…' : sayi(geride)}</dd></div>
       </dl>
       {tur === 'kisi' ? <p className="tc-gh-ipucu"><Simge ad="cube" boyut="k" />Kişi toplamına atandığı makinelerin işleri de girer.</p> : null}
       {veri.isError ? <DurumKutusu durum="hata" mesaj="Günlük hedef okunamadı." /> : veri.isLoading ? <DurumKutusu durum="yukleniyor" /> : (
