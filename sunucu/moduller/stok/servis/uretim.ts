@@ -2038,7 +2038,7 @@ async function acikRezerveler(db: Db, malzemeId: number, statuId: number | null)
 }
 // Emrin bu statüden (null: serbest stoktan) kullanabileceği: toplamdan başka açık emirlere ayrılan düşülür. Emir verilmezse bütün ayrılan
 // düşülür.
-async function kullanilabilirStatu(db: Db, malzemeId: number, statuId: number | null, uretimEmriId: number | null, istenen: bigint): Promise<bigint> {
+export async function kullanilabilirStatu(db: Db, malzemeId: number, statuId: number | null, uretimEmriId: number | null, istenen: bigint): Promise<bigint> {
   const toplam = binde(await sorgular.statuToplami(db, malzemeId, statuId));
   let diger = 0n;
   for (const [emir, m] of await acikRezerveler(db, malzemeId, statuId)) if (emir !== uretimEmriId) diger += m;

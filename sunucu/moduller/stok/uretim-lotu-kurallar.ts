@@ -256,3 +256,59 @@ export function birlesmeSoyMiktari(l: Pick<BirlesecekLot, 'malzemeId' | 'stok'>)
   if (kart !== undefined && toplam(kart) > 0n) return toplam(kart);
   return l.stok.map(toplam).find((m) => m > 0n) ?? 0n;
 }
+
+// ---- D7d3: sahipsiz lotu yeni emre bağlama (KURGU 4620 madde 9 a; Risk D7d3 plan koşul 1-4) ---------------------------------------
+// Durdur (neden: yanlış emre bağlı lot sayımı, soyu ve rezerveyi kalıcı bozar, parça iki emirde sayılır). Lota ait koşullar (lotDevirEngeli)
+// sahipsiz listesinde de gösterilir (MRP aynı sonucu okur); hedefe ait koşullar (hedefDevirEngeli) yalnız bağlamada. Servis kilitlerden
+// sonra okunan durumla çağırır (Risk koşul 1).
+export interface DevredilecekLot {
+  lotNo: string; durum: 'acik' | 'iptal'; birlesti: boolean; kaliteKarari: string | null; yoldaki: string | null; rezerveli: boolean;
+  emirAcik: boolean | null; urunMalzemeNo: number | null; rotaRevizyonuId: number | null; mamulRevizyonu: string | null;
+  stok: readonly { malzemeId: number; satirlar: readonly LotBakiyesi[] }[];
+}
+export interface DevirAdimi { opNo: number | null; belirsiz: boolean }
+export interface DevirHedefi { acik: boolean; urunMalzemeNo: number | null; rotaRevizyonuId: number | null; mamulRevizyonu: string | null }
+export const LOT_EMRI_ACIK = 'Lotun emri açık; fazla üretim bu yoldan başka emre bağlanmaz.';
+export function lotDevirEngeli(l: DevredilecekLot, sonAdim: DevirAdimi, opNolari: readonly number[]): BirlesmeEngeli | null {
+  const red = (ileti: string): BirlesmeEngeli => ({ ileti, cakisma: false });
+  const cak = (ileti: string): BirlesmeEngeli => ({ ileti, cakisma: true });
+  if (l.durum === 'iptal') return red(`${l.lotNo}: refakat kartı iptal edilmiş.`);
+  if (l.birlesti) return cak(`${l.lotNo}: lot başka lota birleşti ya da devredildi; o lotu seçin.`);
+  if (kaliteLotu(l.lotNo, l.kaliteKarari) !== null) return red(`${l.lotNo}: kalite eki lotu (-K, -H, -W) başka emre bağlanmaz.`);
+  if (l.yoldaki !== null) return cak(`${l.lotNo}: lot yolda (${l.yoldaki}); önce alınsın ya da geri çekilsin.`);
+  const dolu = l.stok.map((s) => s.satirlar.filter((b) => b.miktar > 0n)).filter((s) => s.length > 0);
+  if (dolu.length === 0) return red(`${l.lotNo}: lotun stoğu yok.`);
+  const satirlar = dolu.flat();
+  if (dolu.some((s) => s.length > 1) || new Set(satirlar.map((b) => b.konumId)).size > 1) return red(`${l.lotNo}: lot birden çok yerde ya da durumda; önce tek yere toplansın.`);
+  const kalite = satirlar.find((b) => b.kaliteDurumu !== 'serbest');
+  if (kalite !== undefined) return cak(`${l.lotNo}: lotun kalitesi serbest değil (${KALITE_DURUMU_ADI[kalite.kaliteDurumu] ?? kalite.kaliteDurumu}); kalite kararından sonra bağlanır.`);
+  if (l.rezerveli) return cak(`${l.lotNo}: lotun stoğu teslim için ayrılmış; önce teslim sonuçlansın.`);
+  if (l.emirAcik === null) return red(`${l.lotNo}: lotun emri bulunamadı.`);
+  if (l.emirAcik) return cak(`${l.lotNo}: ${LOT_EMRI_ACIK}`);
+  if (sonAdim.belirsiz) return cak(`${l.lotNo}: lotun son adımı belirsiz (birden çok adımda sayılmış); bağlanmaz.`);
+  if (sonAdim.opNo !== null && !opNolari.some((op) => op > sonAdim.opNo!)) return cak(`${l.lotNo}: lot son adımı (OP${String(sonAdim.opNo)}) bitirmiş; mamul stoktan sevk edilir.`);
+  return null;
+}
+const KALITE_DURUMU_ADI: Readonly<Record<string, string>> = { karar_bekliyor: 'karar bekliyor', sartli: 'şartlı', red: 'red' };
+export function hedefDevirEngeli(l: DevredilecekLot, h: DevirHedefi): BirlesmeEngeli | null {
+  if (!h.acik) return { ileti: 'Hedef emir açık değil (bitti ya da iptal); lot bağlanmaz.', cakisma: true };
+  if (l.urunMalzemeNo === null || h.urunMalzemeNo === null || l.urunMalzemeNo !== h.urunMalzemeNo) return { ileti: `${l.lotNo}: lot başka ürünün; yalnız aynı ürünün emrine bağlanır.`, cakisma: false };
+  // Risk D7d3 koşul 2: bilinmeyen revizyon eşit sayılmaz.
+  if (l.rotaRevizyonuId === null || h.rotaRevizyonuId === null) return { ileti: `${l.lotNo}: rota revizyonu bilinmiyor; lot bu emre bağlanmaz.`, cakisma: true };
+  if (l.rotaRevizyonuId !== h.rotaRevizyonuId) return { ileti: `${l.lotNo}: lotun rota revizyonu emrinkinden farklı; lot bu emre bağlanmaz.`, cakisma: true };
+  if (l.mamulRevizyonu === null || h.mamulRevizyonu === null) return { ileti: `${l.lotNo}: mamul revizyonu bilinmiyor; lot bu emre bağlanmaz.`, cakisma: true };
+  if (l.mamulRevizyonu !== h.mamulRevizyonu) return { ileti: `${l.lotNo}: lotun mamul revizyonu (${l.mamulRevizyonu}) emrinkinden (${h.mamulRevizyonu}) farklı; lot bu emre bağlanmaz.`, cakisma: true };
+  return null;
+}
+// Uyarı (Uyarıyla geç): lot adedi emrin lotlarla karşılanmamış adedini aşarsa ve hammadde ayrımının kaydığı (Risk koşul 2-3).
+export function devirUyarisi(g: { lotAdedi: number | null; emirAdedi: number; emirLotAdedi: number; eksikPay: readonly { ad: string; miktar: bigint }[] }): string {
+  const parcalar: string[] = [];
+  if (g.lotAdedi !== null) {
+    const kalan = Math.max(g.emirAdedi - g.emirLotAdedi, 0);
+    if (g.lotAdedi > kalan) parcalar.push(`Lot ${String(g.lotAdedi)} adet, emrin lotsuz kalanı ${String(kalan)}; fazla ${String(g.lotAdedi - kalan)} adet emirde artar.`);
+  }
+  parcalar.push('Emrin hammadde ayrımı lotun bitirdiği adımlar kadar lotun statüsüne kaydı.');
+  if (g.eksikPay.length > 0) parcalar.push(`Statüsüz ayrım yetmedi: ${g.eksikPay.map((e) => `${e.ad} ${bindenMetin(e.miktar)}`).join(', ')} düşülemedi.`);
+  if (g.lotAdedi === null) parcalar.push('Lot adedi bilinmiyor; statüsüz ayrım düşülmedi.');
+  return parcalar.join(' ');
+}

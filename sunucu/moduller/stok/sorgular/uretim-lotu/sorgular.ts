@@ -133,7 +133,7 @@ export const cocukLotAc = async (db: Db, c: { ustId: number; kokId: number; ek: 
        FROM stok_refakat_partisi u WHERE u.id = $1 RETURNING id`,
     [c.ustId, c.kisiId, c.adet, c.lotNo, c.kokId, c.ek, c.uretimEmriId]))!.id;
 };
-export const soyYaz = (db: Db, s: { ustId: number; altId: number; tur: 'bolme' | 'birlesme' | 'karantina' | 'hurda' | 'rework'; miktar: string; kisiId: number }): Promise<unknown> =>
+export const soyYaz = (db: Db, s: { ustId: number; altId: number; tur: 'bolme' | 'birlesme' | 'karantina' | 'hurda' | 'rework' | 'devir'; miktar: string; kisiId: number }): Promise<unknown> =>
   db.sorgu('INSERT INTO stok_uretim_lotu_soyu (ust_refakat_partisi_id, alt_refakat_partisi_id, tur, miktar, kisi_id) VALUES ($1, $2, $3, $4, $5)',
     [s.ustId, s.altId, s.tur, s.miktar, s.kisiId]);
 // ---- D5d: -K lotunun hatalı kaydı ve kalite kararı ------------------------------------------------------------------------------
@@ -250,3 +250,18 @@ export const hataliKayitLotlari = (db: Db, kayitIdler: readonly number[]): Promi
               WHERE s.ust_refakat_partisi_id = k.id AND s.tur IN ('hurda', 'rework') ORDER BY s.id LIMIT 1) AS dogan
        FROM stok_refakat_partisi k WHERE k.hatali_kaydi_id = ANY($1::int[]) AND k.lot_no IS NOT NULL`, [kayitIdler]);
 
+
+// ---- D7d3: sahipsiz lotu yeni emre bağlama ----------------------------------------------------------------------------------------
+// Aday lotlar: numaralı, açık, birleşmemiş ve lotun bir partisinde artı bakiye var (emrin durumu çağıranda, uretim-emirleri disari'dan).
+export const sahipsizAdayLotlar = (db: Db, sinir: number): Promise<{ id: number }[]> =>
+  db.sorgu(`SELECT r.id FROM stok_refakat_partisi r
+     WHERE r.lot_no IS NOT NULL AND r.durum = 'acik' AND r.birlestigi_refakat_partisi_id IS NULL
+       AND EXISTS (SELECT 1 FROM stok_parti p JOIN stok_bakiye b ON b.parti_id = p.id WHERE p.refakat_partisi_id = r.id AND b.miktar > 0)
+     ORDER BY r.id LIMIT $1`, [sinir]);
+// Emrin lotlarla karşılanan adedi: kök lotlar (hazırlıkta doğan) ve devirle gelenler; iptal olanlar sayılmaz. Bölme ve birleşme kökün
+// adedini taşır, ayrıca sayılmaz.
+export const emrinLotAdedi = async (db: Db, uretimEmriId: number): Promise<number> =>
+  (await db.tek<{ n: number }>(`SELECT COALESCE(sum(r.adet), 0)::int AS n FROM stok_refakat_partisi r
+     WHERE r.uretim_emri_id = $1 AND r.lot_no IS NOT NULL AND r.durum <> 'iptal'
+       AND (r.kok_refakat_partisi_id IS NULL OR EXISTS (SELECT 1 FROM stok_uretim_lotu_soyu s WHERE s.alt_refakat_partisi_id = r.id AND s.tur = 'devir'))`,
+  [uretimEmriId]))!.n;

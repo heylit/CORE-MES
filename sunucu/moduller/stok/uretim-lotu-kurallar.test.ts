@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { kalipHatasi, numaraDonemi, numaraKur } from '#paylasilan/numara.ts';
 import { STOK_AYARLARI } from '#paylasilan/ayarlar/stok.ts';
-import { BIRLESMIS_LOT, birlesmeEngeli, birlesmeSoyMiktari, birlesmeUstu, type BirlesecekLot, REWORK_ADIMI_BELIRSIZ, REWORK_ANA_LOT_YOK, reworkAyriSurer, type ReworkKatilimi, BOS_SAYACLAR, HURDA_LOTU, KARANTINA_BEKLER, KARANTINA_SECENEGI, kaliteLotu, kaliteLotuEngeli, karantinaLotuMu, kararliKarantina, LOT_HARF_SIRASI_EN_COK, harfEki, lotDagilimi, lotNoEkli, lotBolmeSatiri, lotGonderimi, sonrakiEk, uretimLotuSecenekleri, uretimLotuTeslimEngeli } from './uretim-lotu-kurallar.ts';
+import { BIRLESMIS_LOT, birlesmeEngeli, birlesmeSoyMiktari, birlesmeUstu, type BirlesecekLot, REWORK_ADIMI_BELIRSIZ, REWORK_ANA_LOT_YOK, reworkAyriSurer, type ReworkKatilimi, BOS_SAYACLAR, HURDA_LOTU, KARANTINA_BEKLER, KARANTINA_SECENEGI, kaliteLotu, kaliteLotuEngeli, karantinaLotuMu, kararliKarantina, LOT_HARF_SIRASI_EN_COK, harfEki, lotDagilimi, lotNoEkli, lotBolmeSatiri, lotGonderimi, sonrakiEk, uretimLotuSecenekleri, uretimLotuTeslimEngeli , devirUyarisi, type DevirAdimi, type DevredilecekLot, hedefDevirEngeli, LOT_EMRI_ACIK, lotDevirEngeli } from './uretim-lotu-kurallar.ts';
 
 test('4620 harf eki: I, O, K, H, W atlanir; 21 harften sonra AA, AB', () => {
   const tek = Array.from({ length: 21 }, (_, i) => harfEki(i + 1));
@@ -250,4 +250,65 @@ test('4620 D6 soy miktarı kart malzemesindendir; orada stok yoksa ilk stoklu ma
   const lot = { durum: 'acik' as const, malzemeId: 1, uretimEmriId: 2, lotPartisi: 3, yoldaki: null, uretimLotNo: 'UL-2600001-A', kaliteKarari: null };
   assert.equal(uretimLotuTeslimEngeli({ ...lot, birlestigiRefakatPartisiId: 9 }, { malzemeId: 1, partiId: 3, uretimEmriId: 2 })?.ileti, BIRLESMIS_LOT);
   assert.equal(uretimLotuTeslimEngeli({ ...lot, birlestigiRefakatPartisiId: null }, { malzemeId: 1, partiId: 3, uretimEmriId: 2 }), null);
+});
+
+test('4620 D7d3 lota ait devir engeli (T6): ilk tutmayan koşul lot no ile döner; kalite, yolda, rezerve, emir açık, son adım cakisma', () => {
+  const satir = (x: Partial<{ konumId: number; statuId: number | null; kaliteDurumu: string; miktar: bigint }> = {}) => ({ konumId: 5, statuId: 20, kaliteDurumu: 'serbest', miktar: 6000n, ...x });
+  const lot = (x: Partial<DevredilecekLot> = {}): DevredilecekLot => ({
+    lotNo: 'UL-2600001-A', durum: 'acik', birlesti: false, kaliteKarari: null, yoldaki: null, rezerveli: false, emirAcik: false, urunMalzemeNo: 7,
+    rotaRevizyonuId: 3, mamulRevizyonu: 'B', stok: [{ malzemeId: 9, satirlar: [satir()] }], ...x,
+  });
+  const adim = { opNo: 20, belirsiz: false };
+  const op = [10, 20, 30];
+  const e = (l: DevredilecekLot, a: DevirAdimi = adim, o: readonly number[] = op) => lotDevirEngeli(l, a, o);
+  assert.equal(e(lot()), null);
+  assert.equal(e(lot(), { opNo: null, belirsiz: false }), null, 'hic adim bitirmemis lot kalan adimlarin hepsinden baslar');
+  const tablo: [DevredilecekLot, RegExp, boolean][] = [
+    [lot({ durum: 'iptal' }), /iptal/, false],
+    [lot({ birlesti: true }), /birleşti ya da devredildi/, true],
+    [lot({ lotNo: 'UL-2600001-K1' }), /kalite eki/, false],
+    [lot({ lotNo: 'UL-2600001-H1' }), /kalite eki/, false],
+    [lot({ lotNo: 'UL-2600001-W1' }), /kalite eki/, false],
+    [lot({ yoldaki: 'TS-1' }), /yolda \(TS-1\)/, true],
+    [lot({ stok: [{ malzemeId: 9, satirlar: [satir({ miktar: 0n })] }] }), /stoğu yok/, false],
+    [lot({ stok: [{ malzemeId: 9, satirlar: [satir(), satir({ konumId: 6 })] }] }), /birden çok yerde/, false],
+    [lot({ stok: [{ malzemeId: 9, satirlar: [satir()] }, { malzemeId: 10, satirlar: [satir({ konumId: 6 })] }] }), /birden çok yerde/, false],
+    [lot({ stok: [{ malzemeId: 9, satirlar: [satir({ kaliteDurumu: 'karar_bekliyor' })] }] }), /serbest değil \(karar bekliyor\)/, true],
+    [lot({ stok: [{ malzemeId: 9, satirlar: [satir({ kaliteDurumu: 'sartli' })] }] }), /serbest değil \(şartlı\)/, true],
+    [lot({ stok: [{ malzemeId: 9, satirlar: [satir({ kaliteDurumu: 'red' })] }] }), /serbest değil \(red\)/, true],
+    [lot({ rezerveli: true }), /teslim için ayrılmış/, true],
+    [lot({ emirAcik: null }), /emri bulunamadı/, false],
+    [lot({ emirAcik: true }), new RegExp(LOT_EMRI_ACIK.slice(0, 20)), true],
+  ];
+  for (const [l, ileti, cakisma] of tablo) {
+    const r = e(l);
+    assert.ok(r !== null && ileti.test(r.ileti) && r.ileti.startsWith(l.lotNo), `${l.lotNo}: ${JSON.stringify(r)}`);
+    assert.equal(r.cakisma, cakisma, r.ileti);
+  }
+  assert.match(e(lot(), { opNo: null, belirsiz: true })?.ileti ?? '', /belirsiz/);
+  assert.match(e(lot(), { opNo: 30, belirsiz: false })?.ileti ?? '', /son adımı \(OP30\) bitirmiş/);
+  assert.equal(e(lot(), { opNo: 20, belirsiz: false }, [10, 20])?.cakisma, true, 'son OP');
+});
+
+test('4620 D7d3 hedef devir engeli: açık değil, başka ürün 400, rev null eşit sayılmaz, rev farkı 409 (Risk koşul 2)', () => {
+  const l: DevredilecekLot = {
+    lotNo: 'UL-2600001-A', durum: 'acik', birlesti: false, kaliteKarari: null, yoldaki: null, rezerveli: false, emirAcik: false, urunMalzemeNo: 7,
+    rotaRevizyonuId: 3, mamulRevizyonu: 'B', stok: [],
+  };
+  const h = { acik: true, urunMalzemeNo: 7, rotaRevizyonuId: 3, mamulRevizyonu: 'B' };
+  assert.equal(hedefDevirEngeli(l, h), null);
+  assert.deepEqual(hedefDevirEngeli(l, { ...h, acik: false }), { ileti: 'Hedef emir açık değil (bitti ya da iptal); lot bağlanmaz.', cakisma: true });
+  assert.equal(hedefDevirEngeli(l, { ...h, urunMalzemeNo: 8 })?.cakisma, false);
+  assert.equal(hedefDevirEngeli({ ...l, urunMalzemeNo: null }, { ...h, urunMalzemeNo: null })?.cakisma, false, 'bilinmeyen ürün eşit değil');
+  assert.match(hedefDevirEngeli({ ...l, rotaRevizyonuId: null }, { ...h, rotaRevizyonuId: null })?.ileti ?? '', /rota revizyonu bilinmiyor/);
+  assert.match(hedefDevirEngeli(l, { ...h, rotaRevizyonuId: 4 })?.ileti ?? '', /rota revizyonu emrinkinden farklı/);
+  assert.match(hedefDevirEngeli({ ...l, mamulRevizyonu: null }, { ...h, mamulRevizyonu: null })?.ileti ?? '', /mamul revizyonu bilinmiyor/);
+  assert.match(hedefDevirEngeli(l, { ...h, mamulRevizyonu: 'C' })?.ileti ?? '', /mamul revizyonu \(B\) emrinkinden \(C\) farklı/);
+});
+
+test('4620 D7d3 devir uyarısı: fazla adet sayıyla, ayrım kayması her zaman, eksik pay malzeme adıyla', () => {
+  assert.equal(devirUyarisi({ lotAdedi: 6, emirAdedi: 10, emirLotAdedi: 0, eksikPay: [] }), 'Emrin hammadde ayrımı lotun bitirdiği adımlar kadar lotun statüsüne kaydı.');
+  assert.match(devirUyarisi({ lotAdedi: 6, emirAdedi: 10, emirLotAdedi: 6, eksikPay: [] }), /^Lot 6 adet, emrin lotsuz kalanı 4; fazla 2 adet emirde artar\./);
+  assert.match(devirUyarisi({ lotAdedi: 6, emirAdedi: 10, emirLotAdedi: 12, eksikPay: [{ ad: 'ORN çubuk', miktar: 1500n }] }), /kalanı 0; fazla 6 adet.*ORN çubuk 1\.5 düşülemedi/);
+  assert.match(devirUyarisi({ lotAdedi: null, emirAdedi: 10, emirLotAdedi: 0, eksikPay: [] }), /adedi bilinmiyor/);
 });

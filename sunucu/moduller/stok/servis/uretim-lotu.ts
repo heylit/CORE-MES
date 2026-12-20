@@ -1,23 +1,24 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
-import type { KaliteDurumu, RefakatPartisiKartiCevabi, UretimLotlariCevabi, UretimLotuBirlesmeCevabi, UretimLotuBolmeCevabi, UretimLotuSoyuCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { KaliteDurumu, RefakatPartisiKartiCevabi, SahipsizUretimLotlariCevabi, UretimLotlariCevabi, UretimLotuBirlesmeCevabi, UretimLotuBolmeCevabi, UretimLotuSoyuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { numaraAl, sistemAyariOku } from '../../ayarlar/disari.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzeti } from '../../malzemeler/disari.ts';
 import { revizyonKunyeleri } from '../../rota/disari.ts';
-import { emrinBirlesmisKollari, lotBirlesmesiIcinEmirleriKilitle, lotlarinSonAdimi, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
+import { emirAdimlari, emirDurumlari, emrinBirlesmisKollari, lotBirlesmesiIcinEmirleriKilitle, lotlarinSonAdimi, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
+import { EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { IstekHam, RefakatPartisiHam } from '../sorgular.ts';
 import {
-  BIRLESMIS_LOT, birlesmeEngeli, birlesmeSoyMiktari, birlesmeUstu, type BirlesecekLot, type ReworkKatilimi, HURDA_LOTU, hurdaLotuMu, KALITE_KARARI_ADI, kaliteLotu, kaliteLotuEngeli, karantinaLotuMu, LOT_AKISI_ESKI_YOL, lotBolmeSatiri, lotDagilimi, lotGonderimi, lotNoEkli, sonrakiEk, uretimLotuTeslimEngeli, type LotAdimi, type LotBakiyesi, type LotIstegi,
+  BIRLESMIS_LOT, birlesmeEngeli, devirUyarisi, type DevredilecekLot, hedefDevirEngeli, lotDevirEngeli, birlesmeSoyMiktari, birlesmeUstu, type BirlesecekLot, type ReworkKatilimi, HURDA_LOTU, hurdaLotuMu, KALITE_KARARI_ADI, kaliteLotu, kaliteLotuEngeli, karantinaLotuMu, LOT_AKISI_ESKI_YOL, lotBolmeSatiri, lotDagilimi, lotGonderimi, lotNoEkli, sonrakiEk, uretimLotuTeslimEngeli, type LotAdimi, type LotBakiyesi, type LotIstegi,
 } from '../uretim-lotu-kurallar.ts';
 import { dusumDenetle } from './hareket.ts';
 import { adlar, bakiyeDegistir, emirNoDe, emirNoHaritasi, hareket, partiRevizyonu, siraliKilitle } from './ortak.ts';
 import { kartAdedi, refakatPartisiKarti } from './refakat.ts';
 import { serbestDenetle } from './teslim.ts';
-import { adimGirdiPayi, rezerveDegistir } from './uretim.ts';
+import { adimGirdiPayi, kullanilabilirStatu, rezerveDegistir } from './uretim.ts';
 
 // 4620 D1: Stok Merkezi > Üretim lotları listesi. Sayfalama D6'da (birleştirme ve süzgeçle); şimdilik en yeni lotlar sınırla.
 export const URETIM_LOTLARI_SINIRI = 500;
@@ -675,3 +676,148 @@ export async function hataliKayitLotlari(db: Db, kayitIdler: readonly number[]):
   return new Map((await sorgular.hataliKayitLotlari(db, kayitIdler)).map((r) => [r.kayitId, { karantina: r.karantina, dogan: r.dogan }]));
 }
 
+
+// ---- D7d3: sahipsiz lotu yeni emre bağlama (KURGU 4620 madde 9 a; Risk D7d3 plan koşul 1-4, rezerve koşul 1-4) -------------------------
+// Emri biten ya da iptal olan lot, aynı ürün, rota ve mamul revizyonundaki açık emre devredilir: kökün harf sayacından yeni ek, hedef
+// emirde yeni kart ve partiler, aynı yerde tek transfer, soy 'devir', eski lot "birleşti" (eski kart yeni lota yönlenir). Eski parti ve
+// eski emrin kaydı yeniden yazılmaz. Hedef emrin önceki adımlarına sayım yazılmaz; ayrımı sayımla aynı biçimde kayar: lotun statülü stoğu
+// hedefe ayrılır, hedefin statüsüz ayrımı lot adedinin bitirdiği adımlardaki payı kadar (en çok mevcut kadar) düşer.
+// Kilit sırası (D6, D7c2b ile aynı): iki emir artan (paylaşımlı) -> kök -> lot -> kök sayacı -> bakiye satırları -> rezerve (malzeme artan)
+// -> emir işlem kilidi.
+const ACIK_DURUMLAR: readonly string[] = EMIR_DURUMLARI.filter((d) => d !== 'bitti' && d !== 'iptal');
+async function devirLotu(db: Db, lotId: number): Promise<{ ham: BirlesecekLot; lot: DevredilecekLot; adet: number | null; partiler: { partiId: number; malzemeId: number }[] } | null> {
+  const [h] = await sorgular.birlesmeLotlari(db, [lotId]);
+  if (h === undefined) return null;
+  const partiler = await sorgular.lotPartileri(db, h.id);
+  const stok = [];
+  let rezerveli = false;
+  for (const p of partiler) {
+    const satirlar = (await sorgular.lotBakiyeleri(db, p.partiId)).map((b) => ({ konumId: b.konumId, statuId: b.statuId, kaliteDurumu: b.kaliteDurumu, miktar: binde(b.miktar) }));
+    for (const b of satirlar.filter((x) => x.miktar > 0n)) {
+      if (binde(await sorgular.yoldaAyrilan(db, p.malzemeId, b.konumId, p.partiId, b.statuId, b.kaliteDurumu as KaliteDurumu)) > 0n) rezerveli = true;
+    }
+    stok.push({ malzemeId: p.malzemeId, satirlar });
+  }
+  const yoldaki = (await sorgular.uretimLotuYoldakiTeslimi(db, h.id))?.no ?? null;
+  const emir = await uretimEmriOzeti(db, h.uretimEmriId);
+  const durum = (await emirDurumlari(db, [h.uretimEmriId])).get(h.uretimEmriId);
+  const ham: BirlesecekLot = { ...h, yoldaki, stok, hazirlikta: false };
+  return {
+    ham, adet: h.adet, partiler,
+    lot: {
+      lotNo: h.lotNo, durum: h.durum, birlesti: h.birlesti, kaliteKarari: h.kaliteKarari, yoldaki, rezerveli, stok,
+      emirAcik: durum === undefined ? null : ACIK_DURUMLAR.includes(durum), urunMalzemeNo: emir?.malzemeNo ?? null,
+      rotaRevizyonuId: h.rotaRevizyonuId, mamulRevizyonu: h.mamulRevizyonu,
+    },
+  };
+}
+const opNolari = async (db: Db, emirId: number): Promise<number[]> => (await emirAdimlari(db, [emirId])).map((a) => a.opNo);
+const devirAdimi = async (db: Db, lotId: number) => {
+  const a = (await lotSonAdimlari(db, [lotId])).get(lotId);
+  return { opNo: a?.sonAdim?.opNo ?? null, belirsiz: a?.belirsiz ?? false };
+};
+
+// Sahipsiz lotlar (GET /stok/uretim-lotlari/sahipsiz; D7d2 MRP de okur): emri açık olmayan, stoklu numaralı lotlar ve lota ait bağlama
+// engeli (null: bağlanabilir). Emri açık lot sahipsiz değildir, listede yoktur (bağlanan lot hedef emirde açık olduğundan bir daha görünmez).
+export const SAHIPSIZ_LOT_SINIRI = 500;
+export async function sahipsizUretimLotlari(db: Db, urunMalzemeNo?: number | null): Promise<SahipsizUretimLotlariCevabi> {
+  const lotlar = [];
+  for (const { id } of await sorgular.sahipsizAdayLotlar(db, SAHIPSIZ_LOT_SINIRI)) {
+    const d = await devirLotu(db, id);
+    if (d === null || d.lot.emirAcik !== false) continue;
+    if (urunMalzemeNo != null && d.lot.urunMalzemeNo !== urunMalzemeNo) continue;
+    const adim = await devirAdimi(db, id);
+    const engel = lotDevirEngeli(d.lot, adim, await opNolari(db, d.ham.uretimEmriId));
+    const dolu = d.lot.stok.flatMap((s) => s.satirlar.filter((b) => b.miktar > 0n).map((b) => ({ ...b, malzemeId: s.malzemeId })));
+    const kart = dolu.filter((b) => b.malzemeId === d.ham.malzemeId);
+    const kaliteler = new Set(dolu.map((b) => b.kaliteDurumu));
+    lotlar.push({
+      id, lotNo: d.ham.lotNo, uretimEmriId: d.ham.uretimEmriId, urunMalzemeNo: d.lot.urunMalzemeNo, rotaRevizyonuId: d.ham.rotaRevizyonuId,
+      mamulRevizyonu: d.ham.mamulRevizyonu, sonOpNo: adim.opNo, belirsiz: adim.belirsiz, adet: d.adet,
+      malzemeId: d.ham.malzemeId, miktar: bindenMetin((kart.length > 0 ? kart : dolu).reduce((t, b) => t + b.miktar, 0n)),
+      statulu: dolu.length > 0 && dolu.every((b) => b.statuId !== null),
+      kalite: kaliteler.size === 1 ? [...kaliteler][0] as KaliteDurumu : null, engel: engel?.ileti ?? null,
+    });
+  }
+  return { lotlar };
+}
+
+export interface EmreBaglamaSonucu { yeni: { id: number; lotNo: string }; sonOpNo: number | null; uyari: string }
+export async function lotuEmreBagla(db: Db, kisiId: number, lotId: number, hedefId: number): Promise<EmreBaglamaSonucu> {
+  const on = (await sorgular.birlesmeLotlari(db, [lotId]))[0];
+  if (on === undefined) throw bulunamadi('Üretim lotu bulunamadı.');
+  const hedef = await uretimEmriOzeti(db, hedefId);
+  if (hedef === null) throw bulunamadi('Üretim emri bulunamadı.');
+  await lotBirlesmesiIcinEmirleriKilitle(db, [...new Set([on.uretimEmriId, hedefId])].sort((a, b) => a - b));
+  await lotKilitle(db, lotId);
+  const kok = await sorgular.kokSayaclariKilitle(db, on.kokId);
+  if (kok === null) throw dogrulama('Lotun kökü bulunamadı.', 'uretimEmriId');
+  // Bakiye satırları önce bulunur, sıralı kilitlenir; engel ve taşınan miktar kilitten sonra yeniden okunur (Risk koşul 1).
+  const ilk = await devirLotu(db, lotId);
+  if (ilk === null) throw bulunamadi('Üretim lotu bulunamadı.');
+  await siraliKilitle(db, ...ilk.partiler.flatMap((p) => (ilk.lot.stok.find((s) => s.malzemeId === p.malzemeId)?.satirlar ?? []).filter((b) => b.miktar > 0n)
+    .map((b) => ({ malzemeId: p.malzemeId, konumId: b.konumId, partiId: p.partiId, statuId: b.statuId, kaliteDurumu: b.kaliteDurumu as KaliteDurumu }))));
+  const d = (await devirLotu(db, lotId))!;
+  const adim = await devirAdimi(db, lotId);
+  const hedefDurum = (await emirDurumlari(db, [hedefId])).get(hedefId);
+  const hedefRev = hedef.parcaRevizyonKodu ?? (hedef.malzemeNo === null ? null : await partiRevizyonu(db, hedef.malzemeNo));
+  const engel = lotDevirEngeli(d.lot, adim, await opNolari(db, d.ham.uretimEmriId))
+    ?? hedefDevirEngeli(d.lot, { acik: hedefDurum !== undefined && ACIK_DURUMLAR.includes(hedefDurum), urunMalzemeNo: hedef.malzemeNo, rotaRevizyonuId: hedef.kaynakRotaRevizyonId, mamulRevizyonu: hedefRev });
+  if (engel !== null) throw engel.cakisma ? cakisma(engel.ileti) : dogrulama(engel.ileti, 'uretimEmriId');
+  const ek = sonrakiEk(kok, 'bolme');
+  if (!ek.tamam) throw dogrulama(ek.neden, 'uretimEmriId');
+  const kaynaklar = d.partiler.flatMap((p) => {
+    const b = d.lot.stok.find((s) => s.malzemeId === p.malzemeId)?.satirlar.find((x) => x.miktar > 0n);
+    return b === undefined ? [] : [{ malzemeId: p.malzemeId, partiId: p.partiId, konumId: b.konumId, statuId: b.statuId, kalite: b.kaliteDurumu as KaliteDurumu, miktar: b.miktar }];
+  });
+  // Rezerve (Risk rezerve koşul 1-4): malzemeler artan, bakiyeden sonra. Lotun statülü stoğu başka açık emre ayrılmışsa durur (çift sayım);
+  // kapalı eski emrin ayrımına dokunulmaz (açık emir ayrımı sayılmaz).
+  const statululer = kaynaklar.filter((k) => k.statuId !== null);
+  const pay = await statusuzPay(db, hedefId, adim.opNo, d.adet);
+  const rezerveMalzemeleri = [...new Set([...statululer.map((k) => k.malzemeId), ...pay.keys()])].sort((a, b) => a - b);
+  for (const m of rezerveMalzemeleri) await sorgular.rezerveKilidi(db, m);
+  const kayitlar: { malzemeId: number; statuId: number | null; uretimEmriId: number; tur: 'ayir' | 'kaldir'; miktar: bigint }[] = [];
+  for (const k of statululer) {
+    if (await kullanilabilirStatu(db, k.malzemeId, k.statuId, null, k.miktar) < k.miktar) {
+      throw cakisma(`${d.ham.lotNo}: lotun statüdeki stoğu başka emre ayrılmış; önce o ayrım kaldırılsın.`);
+    }
+  }
+  await sorgular.kokSayaclariYaz(db, on.kokId, ek.sayaclar);
+  const lotNo = lotNoEkli(kok.lotNo, ek.ek);
+  const id = await sorgular.cocukLotAc(db, { ustId: d.ham.id, kokId: on.kokId, ek: ek.ek, lotNo, kisiId, adet: d.adet, uretimEmriId: hedefId });
+  for (const k of kaynaklar) {
+    const yeniParti = await sorgular.lotPartisiAc(db, { malzemeId: k.malzemeId, uretimEmriId: hedefId, refakatPartisiId: id, kisiId, lotNo, parcaRevizyonu: await partiRevizyonu(db, k.malzemeId) });
+    await lotaDevret(db, kisiId, { malzemeId: k.malzemeId, konumId: k.konumId, kaynakParti: k.partiId, hedefParti: yeniParti, miktar: bindenMetin(k.miktar), uretimEmriId: hedefId, lotNo, statuId: k.statuId, kalite: k.kalite });
+  }
+  for (const k of statululer) {
+    await rezerveDegistir(db, { malzemeId: k.malzemeId, statuId: k.statuId, uretimEmriId: hedefId, fark: k.miktar });
+    kayitlar.push({ malzemeId: k.malzemeId, statuId: k.statuId, uretimEmriId: hedefId, tur: 'ayir', miktar: k.miktar });
+  }
+  const eksikPay: { malzemeId: number; miktar: bigint }[] = [];
+  for (const [malzemeId, miktar] of [...pay].sort(([a], [b]) => a - b)) {
+    const dusen = binde(await sorgular.rezerveAzalt(db, { malzemeId, statuId: null, uretimEmriId: hedefId, miktar: bindenMetin(miktar) }));
+    if (dusen > 0n) kayitlar.push({ malzemeId, statuId: null, uretimEmriId: hedefId, tur: 'kaldir', miktar: dusen });
+    if (dusen < miktar) eksikPay.push({ malzemeId, miktar: miktar - dusen });
+  }
+  for (const k of kayitlar) await sorgular.rezerveKaydiYaz(db, { ...k, miktar: bindenMetin(k.miktar), neden: `Devir: ${d.ham.lotNo} -> ${lotNo}`, kisiId });
+  await sorgular.soyYaz(db, { ustId: d.ham.id, altId: id, tur: 'devir', miktar: bindenMetin(birlesmeSoyMiktari(d.ham)), kisiId });
+  if (await sorgular.refakatBirlestir(db, d.ham.id, id) === null) throw cakisma(`${d.ham.lotNo}: lot az önce değişti; yeniden deneyin.`);
+  if (!(await sorgular.emirLotAkisinda(db, hedefId))) await sorgular.emirAkisiYaz(db, hedefId, kisiId);
+  const ad = await adlar(db, eksikPay.map((e) => e.malzemeId));
+  const emirLotAdedi = (await sorgular.emrinLotAdedi(db, hedefId)) - (d.adet ?? 0);
+  return {
+    yeni: { id, lotNo }, sonOpNo: adim.opNo,
+    uyari: devirUyarisi({ lotAdedi: d.adet, emirAdedi: hedef.adet, emirLotAdedi, eksikPay: eksikPay.map((e) => ({ ad: ad.get(e.malzemeId) ?? `#${String(e.malzemeId)}`, miktar: e.miktar })) }),
+  };
+}
+// Hedef emrin, lotun bitirdiği adımlarda (OP <= son adım) lot adedi için statüsüz düşeceği girdi; sayımla aynı plandan (adimGirdiPayi).
+async function statusuzPay(db: Db, hedefId: number, sonOpNo: number | null, adet: number | null): Promise<Map<number, bigint>> {
+  const pay = new Map<number, bigint>();
+  if (sonOpNo === null || adet === null || adet <= 0) return pay;
+  for (const a of (await emirAdimlari(db, [hedefId])).filter((x) => x.opNo <= sonOpNo)) {
+    for (const k of (await adimGirdiPayi(db, hedefId, a.isEmriId, adet)) ?? []) {
+      if (k.statuId === null && k.miktar > 0n) pay.set(k.malzemeId, (pay.get(k.malzemeId) ?? 0n) + k.miktar);
+    }
+  }
+  return pay;
+}
