@@ -3,8 +3,8 @@
 // yine görünmez (süzgeç işlem süzgecinden sonra uygulanır).
 // Listesi olmayan rol (yönetici, sonradan açılan özel rol) bugünkü tam görünümde kalır: yeni modül önce yöneticide görünür.
 
-// Menü en çok 8 sayfadır; Akış Süresi için müdür ve planlamada 9 (1851 a), Adım Durumu için bir fazlası (2945 a): kalitede 9,
-// müdür ve planlamada 10.
+// Menü en çok 8 sayfadır; Akış Süresi için müdür ve planlamada 9 (1851 a), bir fazlası (2945 a, Adım Durumu için verilmişti; 4626'dan beri
+// Adım Durumu Üretim Emirleri'nin sekmesidir, sınır kaldı): kalitede 9, müdür ve planlamada 10.
 export const MENU_SINIRI = 8;
 export const GENIS_MENU: Readonly<Record<string, number>> = {
   mudur: 10, planlama_proje: 10, genel_mudur: 10, genel_mudur_yardimcisi: 10, planlama_muduru: 10, kalite: 9,
@@ -29,8 +29,8 @@ const TEMEL_GORUNUMLER: Readonly<Record<string, RolGorunumu>> = {
     kaynaklar: ['uretim-emirleri-kuyrugum-is', 'istasyonlar-duran-is', 'arkon-gunum-olcu'],
   },
   vardiya_sorumlusu: {
-    // Adım Durumu'nun işlemi vardiya sorumlusunda yok; satır bu görünümü alan üretim müdüründe çizilir.
-    sayfalar: ['/uretim-terminali', '/arkon', '/vardiya', '/adim-durumu', '/istasyonlar', '/cnc-kurulum', KISISEL],
+    // 4626: Adım Durumu Üretim Emirleri'nin sekmesidir; Üretim Emirleri işlemi olmayan vardiya sorumlusunda satır görünmez, bu görünümü alan üretim müdüründe çizilir.
+    sayfalar: ['/uretim-terminali', '/arkon', '/vardiya', '/uretim-emirleri', '/istasyonlar', '/cnc-kurulum', KISISEL],
     kartlar: [
       'vardiya-secilmeyen', 'vardiya-bugun', 'vardiya-planli-durus',
       'istasyonlar-duran-makine', 'istasyonlar-calisan-makine', 'istasyonlar-personel', 'oee-tesis',
@@ -41,7 +41,7 @@ const TEMEL_GORUNUMLER: Readonly<Record<string, RolGorunumu>> = {
     ],
   },
   planlama_proje: {
-    sayfalar: ['/plan', '/recete-rota', '/uretim-emirleri', '/adim-durumu', '/arkon', '/siparisler', '/malzemeler', '/akis', KISISEL],
+    sayfalar: ['/plan', '/recete-rota', '/uretim-emirleri', '/arkon', '/siparisler', '/malzemeler', '/akis', KISISEL],
     kartlar: [
       'uretim-emirleri-planlanacak', 'uretim-emirleri-acik', 'plan-geciken-emir', 'plan-girmeyen-emir', 'plan-istasyon-dolulugu',
       'rota-acik-revizyon', 'rota-onay-bekleyen', 'siparisler-geciken', 'siparisler-yaklasan-termin', 'stok-eksik-emir',
@@ -55,7 +55,7 @@ const TEMEL_GORUNUMLER: Readonly<Record<string, RolGorunumu>> = {
     ],
   },
   kalite: {
-    sayfalar: ['/kalite-merkezi', '/kalibrasyon', '/denetim-hazirlik', '/cizimler', '/recete-rota', '/uretim-emirleri', '/adim-durumu', '/malzemeler', KISISEL],
+    sayfalar: ['/kalite-merkezi', '/kalibrasyon', '/denetim-hazirlik', '/cizimler', '/recete-rota', '/uretim-emirleri', '/malzemeler', KISISEL],
     kartlar: [
       'kalite-merkezi-ilk-parca', 'kalite-merkezi-uygunsuzluk', 'kalibrasyon-vadesi-gecen', 'arkon-kalite', 'rota-onay-bekleyen',
       'malzemeler-onay-bekleyen',
@@ -70,7 +70,7 @@ const TEMEL_GORUNUMLER: Readonly<Record<string, RolGorunumu>> = {
   },
   // Proses mühendisi (3277-4 a, 3290): parça dosyası başta, ardından halkaların sahip sayfaları.
   proses_muhendisi: {
-    sayfalar: ['/proses', '/recete-rota', '/cnc-kurulum', '/cizimler', '/kalite-merkezi', '/uretim-emirleri', '/adim-durumu', KISISEL],
+    sayfalar: ['/proses', '/recete-rota', '/cnc-kurulum', '/cizimler', '/kalite-merkezi', '/uretim-emirleri', KISISEL],
     kartlar: ['rota-acik-revizyon', 'rota-onay-bekleyen', 'kalite-merkezi-ilk-parca'],
     // 4594 D4: rota ve ilk parça işleri; üretim ve hurda gidişatı.
     kaynaklar: [
@@ -102,7 +102,7 @@ const TEMEL_GORUNUMLER: Readonly<Record<string, RolGorunumu>> = {
     ],
   },
   muhasebe_finans: {
-    sayfalar: ['/finans', '/musteri-tedarikci', '/satin-alma', '/siparisler', '/stok', '/adim-durumu', KISISEL],
+    sayfalar: ['/finans', '/musteri-tedarikci', '/satin-alma', '/siparisler', '/stok', '/uretim-emirleri', KISISEL],
     kartlar: [
       'finans-geciken-tahsilat', 'finans-yaklasan-odeme', 'finans-nakit', 'finans-portfoy-cek', 'finans-kur-usd', 'finans-kur-eur',
       'satin-alma-onay-bekleyen', 'siparisler-geciken',
@@ -129,7 +129,7 @@ const TEMEL_GORUNUMLER: Readonly<Record<string, RolGorunumu>> = {
     ],
   },
   cam: {
-    sayfalar: ['/cnc-kurulum', '/cizimler', '/recete-rota', '/malzemeler', '/arkon', '/uretim-emirleri', '/adim-durumu', KISISEL],
+    sayfalar: ['/cnc-kurulum', '/cizimler', '/recete-rota', '/malzemeler', '/arkon', '/uretim-emirleri', KISISEL],
     kartlar: [
       'rota-acik-revizyon', 'rota-onay-bekleyen', 'arkon-hazirlik', 'uretim-emirleri-acik', 'malzemeler-onay-bekleyen',
     ],
@@ -175,7 +175,7 @@ const TEMEL_GORUNUMLER: Readonly<Record<string, RolGorunumu>> = {
   // Müdür (kart 1773, 1772; düzen 4594 a): halkalar, Bugün dikkat, canlı atölye ve grafikler; ayrıntı Yönetim panosunda.
   // Kart süzgeci var (4594 a, 1390 a ve 1773'ü değiştirir): kişisel kartlar ana sayfaya gelmez; şirket özeti altta kapalı (1593 c).
   mudur: {
-    sayfalar: ['/uretim-emirleri', '/adim-durumu', '/plan', '/recete-rota', '/siparisler', '/satin-alma', '/stok', '/kalite-merkezi', '/finans', '/akis'],
+    sayfalar: ['/uretim-emirleri', '/plan', '/recete-rota', '/siparisler', '/satin-alma', '/stok', '/kalite-merkezi', '/finans', '/akis'],
     kartlar: [
       'kalite-merkezi-yonetim-uygunsuzluk', 'finans-yonetim-nakit', 'finans-yonetim-alacak', 'finans-yonetim-borc', 'finans-yonetim-kar',
       'finans-yonetim-aylik', 'ik-yonetim-izinli', 'uretim-emirleri-yonetim-gunluk', 'uretim-emirleri-yonetim-durus', 'satin-alma-yonetim-ozet',

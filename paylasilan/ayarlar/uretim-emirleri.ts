@@ -162,6 +162,13 @@ export const URETIM_EMIRLERI_AYARLARI = {
     aciklama: 'SmartES işin bu makinede çalıştığını bildiriyor ama CORE\'a henüz yazılmadı (örneğin SmartES kişisi eşlenmedi). Durdurur: terminalden başlamaz; SmartES hareketi yazılınca iş çalışıyor görünür. Gerekçeyle geç: gerekçe yazılır. Uyarır: başlar; SmartES\'in başlatması "iki yerde başlatıldı" olarak kalır. Geçiş, kişi ve an iş geçmişinde kalır.',
     degistirenEkran: TERMINAL_KURALLARI_EKRANI,
   },
+  // 4620 D5c2 (karar madde 3 a, KURGU T8; 08.12 engel varsayılanı Uyarıyla geç): hurda sayımı veriyi bozmaz, iz kalır.
+  'uretim-emirleri.terminal-lotta-hurda': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'gec', secenekler: IKI_ETKI,
+    baslik: 'Üretim Terminali: üretim lotunda hurda sayımı',
+    aciklama: 'Üretim lotunda hatalı parça -K lotuyla ayrılır, hurda ve rework kararını kalite verir. Durdurur: lotlu işte hurda sayılmaz. Uyarır: hurda yazılır, geçiş listeye yazılır. Hurda geri alma her etkide serbesttir.',
+    degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
   'uretim-emirleri.terminal-durusta-sayim': {
     modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'gec', secenekler: IKI_ETKI,
     baslik: 'Üretim Terminali: duruştaki işte sayım',

@@ -15,7 +15,7 @@ import {
 } from '../istasyonlar/disari.ts';
 import { kisiBayrakliMi, kisileriListele } from '../kisiler/disari.ts';
 import {
-  ADIM_YOK, DEVRAL_DEGISTI, DURUSTA_SAYIM, DEVRAL_DURUMU, EKIP_DISI, EMIR_YOK, IS_EMRI_YOK, ISTASYONDA_TEK, ISTASYONSUZ_ADIM, ISTASYON_DOLU, KAPSAM_DISI, KATILIM_ACIK, KATILIM_TEK_ACIK, KATILIM_YOK, MAKINEDE_AYNI_IS, MAKINEDE_TEK, MAKINE_DOLU, MAKINE_SECILEMEZ, MAKINE_SECILMELI, TERMINAL_FASON, acmaIstasyonIhlali, fasonMu,
+  ADIM_YOK, DEVRAL_DEGISTI, DURUSTA_SAYIM, LOTTA_HURDA, LOTTA_HURDA_UYARISI, DEVRAL_DURUMU, EKIP_DISI, EMIR_YOK, IS_EMRI_YOK, ISTASYONDA_TEK, ISTASYONSUZ_ADIM, ISTASYON_DOLU, KAPSAM_DISI, KATILIM_ACIK, KATILIM_TEK_ACIK, KATILIM_YOK, MAKINEDE_AYNI_IS, MAKINEDE_TEK, MAKINE_DOLU, MAKINE_SECILEMEZ, MAKINE_SECILMELI, TERMINAL_FASON, acmaIstasyonIhlali, fasonMu,
   adimDegisiyorMu, adimIhlali, adimNotuIhlali, NOT_ROTASIZ, ayarIhlali, baslatmaIhlali, baslatmaIstasyonIhlali, baslatmaYetkinlikIhlali, bitirmeIhlali, kendiligindenMakine, makineYetkinlikIhlali, calisilacakMakineler, calismaDurumu, devamIhlali,
   duraklatmaIhlali, durdurmaIhlali, durusNedeniIhlali, hurdaNedeniIhlali, hurdaToplamIhlali, HURDA_NEDENI_YOK, katilimUyarisi, katilmaIhlali, makineDoluIhlali, elleAralikCakismasi, saglamToplamIhlali,
   adimlardanGorunum, isEmriSureOzeti as sureOzetiHesapla, kayitAniIhlali, kaynakReddi, tezgahKaynakReddi, sayimIhlali, SMARTES_URETIMI, sayimYetkiIhlali, siradakiIsEmri, toplamAsimiIhlali,
@@ -31,7 +31,7 @@ import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { IstasyonDurumu, MakineAyrimi, OnculTuru, PlanPayi } from './kurallar.ts';
 import { adayMakinedeBaslarsaBirincilYap, adimaGiren, birlesmeAdimiBiterMi, dalBasiAdedi, kolAdimiBaslarMi, kolSonuysaKatil, muayeneBelgeKapisi, muayeneKarariniYaz, ustuOnceKilitle } from './is-emri-servis.ts';
-import { hurdaSayimiBildir, kaliteKarariBildir, saglamSayimiBildir, stokUzlastir } from './sayim-olayi.ts';
+import { hurdaSayimiBildir, kaliteKarariBildir, lotluSayimMi, saglamSayimiBildir, stokUzlastir } from './sayim-olayi.ts';
 import { baslatmaDenetimi } from './baslatma-denetimi.ts';
 import { talimatOkunduYaz } from './talimat-okuma.ts';
 import { isEmriTerminalSartnameleri } from './sartname-okuma.ts';
@@ -1373,6 +1373,12 @@ export async function emirSayim(
     hurdaNedeniId = govde.hurdaNedeniId;
     const asim = toplamAsimiIhlali((await sayaclar(db, id, adimId)).hurda, govde.adet);
     if (asim !== null) throw cakisma(asim);
+    // 4620 D5c2 (KURGU T8): üretim lotunda hurda -K ve kalite kararıyla ayrılır. Uyarır'da sayım yazılır ve iz kalır, Durdurur'da ikisi de
+    // yazılmaz (sayımdan önce atılır). SmartES ve elle kanal bu satırı okumaz (kendi kanal kuralları).
+    if (govde.adet > 0 && !kayitKaynaklari.has(db) && !elleKanalindaMi(db) && await lotluSayimMi(db, { uretimEmriId: id, ustEmirId: (await sorgular.ustEmirBul(db, id))?.ustEmirId ?? null, refakatPartisiId })) {
+      await kuralEtkisiyleGec(db, 'lotta-hurda', LOTTA_HURDA, cakisma(LOTTA_HURDA), { uretimEmriId: id, isEmriId: adimId, kisiId, eylem: 'sayim' });
+      asimUyarisi = LOTTA_HURDA_UYARISI;
+    }
   } else {
     const sayac = await sayaclar(db, id, adimId);
     const mevcut = kararBekliyor ? sayac.kararBekliyor : sayac.saglam;

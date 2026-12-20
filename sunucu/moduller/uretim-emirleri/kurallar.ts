@@ -2911,3 +2911,7 @@ export function adetDegisimIhlali(d: AdetDegisimDurumu): string | null {
   if (d.malzemeCikti) return ADET_MALZEME;
   return null;
 }
+
+// 4620 D5c2 (karar madde 3 a, KURGU T8): üretim lotunda hurda -K lotu ve kalite kararıyla ayrılır; operatörün hurda sayımı kural geçişidir.
+export const LOTTA_HURDA = 'Üretim lotunda hurda sayılmaz: hatalı parçayı Hatalı ile ayırın (-K lotu), kalite karar verir.';
+export const LOTTA_HURDA_UYARISI = 'Üretim lotunda hurda yazıldı; hatalı parça normalde Hatalı ile -K lotuna ayrılır. Geçiş iş geçmişine yazıldı.';

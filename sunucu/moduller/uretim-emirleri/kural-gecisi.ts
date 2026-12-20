@@ -28,6 +28,7 @@ const ETKI_AYARI = {
   'emir-beklemede': 'uretim-emirleri.terminal-emir-beklemede',
   'ilk-parca-bitirme': 'uretim-emirleri.terminal-ilk-parca-bitirme',
   'smartes-calisiyor': 'uretim-emirleri.terminal-smartes-calisiyor',
+  'lotta-hurda': 'uretim-emirleri.terminal-lotta-hurda',
 } as const satisfies Record<AyarliKural, TerminalEtkiAyari>;
 
 // Okunamayan değer Durdurur sayılır: satır kendiliğinden gevşemez.

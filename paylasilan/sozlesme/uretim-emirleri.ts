@@ -961,6 +961,9 @@ export const isEmriSemasi = z.object({
   uretimYeriDegisimi: z.object({ yer: z.enum(URETIM_YERLERI), kisi: adliKayit, zaman: zamanSemasi }).nullable().optional(),
   // İlk parça kararı beklenen sağlam sayım (327 a, 744 a); sağlama girmez, ayrı gösterilir. İsteğe bağlı: sunucu her zaman yazar.
   kararBekliyor: z.number().int().nonnegative().optional(),
+  // 4626: adımın net sayımı (düzeltme dahil) ve girilmiş hatalı kaydı toplamı; liste açılımı adım başına sağlam, hurda ve hatalı yazar.
+  // Sayımı ve hatalı kaydı olmayan adımda null (sıfır uydurulmaz). İsteğe bağlı: sunucu her zaman yazar.
+  sayim: z.object({ saglam: z.number().int(), hurda: z.number().int(), red: z.number().int(), hatali: z.number().int().nonnegative() }).nullable().optional(),
   // Çok katmanlı emirde alt parçanın adımı (1476): dal adı ("K1"), alt parça ve kendi rotasındaki op no; kök adımında ya da tek
   // katmanlı emirde null. İsteğe bağlı: sunucu her zaman yazar.
   dal: z.object({ ad: z.string(), malzeme: kodluKayit, kaynakOpNo: z.number().int() }).nullable().optional(),
@@ -1959,7 +1962,7 @@ export const TERMINAL_KURALI_AYARLARI = [
   'uretim-emirleri.terminal-talimat-eksigi', 'uretim-emirleri.terminal-durusta-sayim', 'uretim-emirleri.terminal-muayene-belgesi',
   'uretim-emirleri.terminal-kisi-karti', 'uretim-emirleri.terminal-otomatik-malzeme-istegi', 'uretim-emirleri.terminal-bekleme-bitmedi',
   'uretim-emirleri.terminal-malzeme-yok', 'uretim-emirleri.terminal-emir-beklemede', 'uretim-emirleri.terminal-ilk-parca-bitirme',
-  'uretim-emirleri.terminal-smartes-calisiyor',
+  'uretim-emirleri.terminal-smartes-calisiyor', 'uretim-emirleri.terminal-lotta-hurda',
   // 4514 b: fazla sağlam sayımın stoğa girişi (sunucu kuralı; terminal ve elle girişte aynı).
   'uretim-emirleri.fazla-sayim-stogu',
   // 4275 D2b: elle üretim girişinin engelleri aynı Arkon Ayarlar › Üretim bölümünde, aynı yazma kuralıyla (yalnız yönetici).
