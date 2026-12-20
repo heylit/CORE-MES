@@ -6,7 +6,7 @@ import type { SahneAdimi, TalimatlarCevabi, TaslakSahnesi } from '#paylasilan/so
 import { Dugme, DurumKutusu, IsaretKutusu, OnayPenceresi, Pencere, Secim, Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { dosyaYukle, girisVektoru, MontajOynatici as Sahne3B, type ParcaTasima, type SahneDenetimi } from '../../../belge-merkezi/disari.ts';
-import { AdimDuzenleyici } from '../sartnameler/AdimDuzenleyici.tsx';
+import { AdimDuzenleyici, onizlemeAdresi } from '../sartnameler/AdimDuzenleyici.tsx';
 import { adimEksikleri, AZAMI_ADIM_MEDYASI, girdiyeCevir, taslagaCevir, type AdimTaslagi } from '../sartnameler/kurallar.ts';
 import { useSablon, useTalimatKomutu, useTalimatlar } from '../sartnameler/veri.ts';
 import { StudyoHatasi, type ParcaKutusu } from './kurallar.ts';
@@ -17,6 +17,7 @@ import { ResimDuzenleyici } from './ResimDuzenleyici.tsx';
 import type { AcikResim } from './resim-tuval.ts';
 import { TeknikResimSekmesi } from './TeknikResim.tsx';
 import { VideoDuzenleyici } from './VideoDuzenleyici.tsx';
+import { OperatorOnizlemesi } from './OperatorOnizlemesi.tsx';
 import { medyaEkle, tuvalKaydet, tuvalResmi, videoDesteklenirMi } from './video.ts';
 import './sahne.css';
 
@@ -116,6 +117,8 @@ function StudyoGovdesi({
   const istemci = useQueryClient();
   const talimatKomutu = useTalimatKomutu(urunId, revizyonId);
   const [yayin, yayinYaz] = useState(false);
+  const [onizleme, onizlemeYaz] = useState(false);
+  const [yayinOnayi, yayinOnayiYaz] = useState(false);
   const dosya = useModelDosyasi(modelId);
   const seritRef = useRef<HTMLDivElement>(null);
   // Dar ekranda şerit yatay kayar; Önceki/Sonraki ile seçilen adım görünür kalsın.
@@ -241,19 +244,33 @@ function StudyoGovdesi({
   const metinEksikleri = adimEksikleri(taslakAdimlari);
   const kaydetNedeni = baskaTaslak !== undefined ? `Açık talimat taslağı ${baskaTaslak === null ? 'ilk' : `${String(baskaTaslak)}.`} sürümden açılmış; önce o taslağı talimat düzenleyicisinde yayınlayın ya da silin.`
     : eksik ?? metinEksikleri[0] ?? (taslakAdimlari.length === 0 ? 'Talimatta en az bir adım olmalı.' : null);
-  const taslagiKaydet = () => {
+  const kaydet = async (sessiz: boolean): Promise<number | null> => {
     hataYaz(null);
     const sahne = modelId !== null && kayda.length > 0 ? { modelRevizyonId: modelId, adimlar: kayda } : null;
-    talimatKomutu.mutateAsync({ ad: 'talimat-taslak-kaydet', govde: { opNo, okunanSurum: yayindaki, taslakSurum, adimlar: taslakAdimlari.map(girdiyeCevir), sahne } })
-      .then((c) => {
-        taslakSurumYaz(c.taslak?.surum ?? null);
-        kirliYaz(false);
-        kayitAniYaz(c.taslak?.yazma ?? null);
-        sonucYaz({ tamam: true, ileti: 'Taslak kaydedildi: metin, medya ve 3B hareketler birlikte. Emirlere yayınlanınca geçer.' });
-      })
-      .catch((h: unknown) => { hataYaz(hataIletisi(h, 'Taslak kaydedilemedi.')); });
+    const c = await talimatKomutu.mutateAsync({ ad: 'talimat-taslak-kaydet', govde: { opNo, okunanSurum: yayindaki, taslakSurum, adimlar: taslakAdimlari.map(girdiyeCevir), sahne } });
+    taslakSurumYaz(c.taslak?.surum ?? null);
+    kirliYaz(false);
+    kayitAniYaz(c.taslak?.yazma ?? null);
+    if (!sessiz) sonucYaz({ tamam: true, ileti: 'Taslak kaydedildi: metin, medya ve 3B hareketler birlikte. Emirlere yayınlanınca geçer.' });
+    return c.taslak?.surum ?? null;
   };
-  const yayinla = () => {
+  const taslagiKaydet = () => { kaydet(false).catch((h: unknown) => { hataYaz(hataIletisi(h, 'Taslak kaydedilemedi.')); }); };
+  // 4633: değişiklik varken 60 sn hareketsizlikte taslak kendiliğinden kaydedilir; kaydetme engeli ya da süren istek varsa beklenir.
+  const otomatikRef = useRef(kaydet);
+  otomatikRef.current = kaydet;
+  useEffect(() => {
+    if (!kirli || !yazabilir || kaydetNedeni !== null) return;
+    const z = window.setTimeout(() => { if (!talimatKomutu.isPending) otomatikRef.current(true).catch(() => { /* elle kayıtta hata gösterilir */ }); }, 60_000);
+    return () => { window.clearTimeout(z); };
+  }, [kirli, yazabilir, kaydetNedeni, taslakAdimlari, adimlar, talimatKomutu.isPending]);
+  const kaydetVeYayinla = () => {
+    yayinOnayiYaz(false);
+    yayinYaz(true);
+    (kirli || taslakSurum === null ? kaydet(true) : Promise.resolve(taslakSurum))
+      .then((s) => { if (s !== null) yayinla(s); else yayinYaz(false); })
+      .catch((h: unknown) => { yayinYaz(false); hataYaz(hataIletisi(h, 'Taslak kaydedilemedi; yayınlanmadı.')); });
+  };
+  const yayinla = (taslakSurum: number | null) => {
     if (taslakSurum === null) return;
     talimatKomutu.mutateAsync({ ad: 'talimat-yayinla', govde: { opNo, taslakSurum } })
       .then((c) => {
@@ -631,19 +648,28 @@ function StudyoGovdesi({
         {yazabilir && <p className="tc-sh-not tc-sh-dar">3B hareket telefonda yalnız izlenir; metin, kontrol ve medya burada da düzenlenir.</p>}
         {yazabilir && kayda.length === 0 && <p className="tc-sh-not tc-sh-duzen">3B hareketi olmayan taslak sahnesiz kaydedilir.</p>}
       </div>
+      <OnayPenceresi acik={yayinOnayi} baslik="Talimat yayınlansın mı?" onayMetni="Kaydet ve yayınla" onayla={kaydetVeYayinla} vazgec={() => { yayinOnayiYaz(false); }}>
+        <p>{`Taslak kaydedilir ve ${String((yayindaki ?? 0) + 1)}. sürüm olarak yayınlanır. Yeni açılan emirler bu sürümü alır; açık emirler kendi sürümünde kalır.`}</p>
+      </OnayPenceresi>
+      <Pencere acik={onizleme} tur="tam" kapat={() => { onizlemeYaz(false); }} baslik={`OP ${String(opNo)} · Operatör ne görecek`}
+        alt={<div className="tc-sh-araclar tc-sh-sag"><Dugme tur="birincil" simge="x" onClick={() => { onizlemeYaz(false); }}>Stüdyoya dön</Dugme></div>}>
+        <OperatorOnizlemesi adres={onizlemeAdresi} adimlar={taslakAdimlari.map((a) => ({ ...girdiyeCevir(a), medya: a.medya }))} />
+      </Pencere>
       {altYeri && createPortal(<>
         {hata !== null && <p className="tc-sh-hata" role="alert">{hata}</p>}
         {yazabilir && kaydetNedeni !== null && <p className="tc-sh-hata" role="alert">{kaydetNedeni}</p>}
         <div className="tc-sh-araclar tc-sh-sag">
+          {yazabilir && <span className="tc-sh-not tc-sh-otomatik" role="status">{kirli ? 'Değişiklik var · 1 dk içinde kendiliğinden kaydedilir' : kayitAni !== null ? `Taslak kaydedildi ${new Date(kayitAni).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}` : ''}</span>}
           <Dugme onClick={() => { if (kirli) hataYaz('Kaydedilmemiş değişiklik var: önce Taslağı kaydet ya da pencerenin kapatma düğmesiyle kaydetmeden çıkın.'); else kapat(); }}>Kapat</Dugme>
+          <Dugme simge="eye" disabled={taslakAdimlari.length === 0} onClick={() => { onizlemeYaz(true); }}>Operatör ne görecek</Dugme>
           {yazabilir && (
             <>
-              <Dugme simge="upload" disabled={taslakSurum === null || kirli || talimatKomutu.isPending} yukleniyor={yayin}
-                title={taslakSurum === null ? 'Önce taslağı kaydedin' : kirli ? 'Önce değişiklikleri kaydedin' : undefined} onClick={() => { yayinYaz(true); yayinla(); }}>
-                Yayınla
-              </Dugme>
-              <Dugme tur="birincil" simge="check" disabled={kaydetNedeni !== null || !kirli || talimatKomutu.isPending} yukleniyor={talimatKomutu.isPending && !yayin} onClick={taslagiKaydet}>
+              <Dugme simge="check" disabled={kaydetNedeni !== null || !kirli || talimatKomutu.isPending} yukleniyor={talimatKomutu.isPending && !yayin} onClick={taslagiKaydet}>
                 Taslağı kaydet
+              </Dugme>
+              <Dugme tur="birincil" simge="upload" disabled={kaydetNedeni !== null || (taslakSurum === null && !kirli) || talimatKomutu.isPending} yukleniyor={yayin}
+                onClick={() => { yayinOnayiYaz(true); }}>
+                Kaydet ve yayınla
               </Dugme>
             </>
           )}

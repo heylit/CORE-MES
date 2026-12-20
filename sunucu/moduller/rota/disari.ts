@@ -29,7 +29,7 @@ export { sureler } from './servis/sureler.ts';
 export { isEmriSartnameleri } from './servis.ts';
 export type { IsEmriSartnamesi } from '#paylasilan/sozlesme/rota.ts';
 // Emre sabitlenen talimat sürümünün adımları ve kontrol noktaları (989 a): terminal adım adım gösterir; tabloya yazmaz.
-export { talimatSurumuAdimlari } from './servis.ts';
+export { talimatMedyasi, talimatSurumuAdimlari } from './servis.ts';
 // 3249-2 a: Adım Durumu'nun "Şablona da ekle"si; bağı kablolama.ts kurar (uretim-emirleri rotayı ithal edemez). Yetki denetlemez.
 export { emreGelenSablonOzetleri, emreGelenSablonaAdimEkle } from './servis.ts';
 // 3957: parça SOP'si operasyonun talimat sürümlerini, taslağını ve varsayılan şablonun adımlarını okur; yetki denetlemez, yazmaz.
