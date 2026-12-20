@@ -41,6 +41,9 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('kalite kararı -> stok -K lotu (-H, -W)', uretimEmirleri.karantinaKarariCozucusuKaydet, stok.karantinaKarari),
     // 4620 D5c2: üretim lotunda hurda sayımı kural geçişidir; lotu stok bilir (salt okunur).
     bag('sayım üretim lotunda mı -> stok', uretimEmirleri.lotluSayimCozucusuKaydet, stok.lotluSayimMi),
+    // 4620 D7a: kartsız sayımın lotunu stok seçer (sayım satırı ve stok yansıması aynı lot).
+    bag('sayım emri lotlu mu -> stok', uretimEmirleri.sayimEmriCozucusuKaydet, stok.sayimEmri),
+    bag('sayımın lotu -> stok', uretimEmirleri.sayimLotuCozucusuKaydet, stok.sayimLotu),
     bag('emir bitti -> stok', uretimEmirleri.emirBittiDinle, stok.emirBittiYansit),
     bag('emir iptal -> stok', uretimEmirleri.emirIptalDinle, stok.emirIptalYansit),
     bag('emir birleşti -> stok', uretimEmirleri.emirBirlestiDinle, stok.emirBirlestiYansit),
