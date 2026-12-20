@@ -2406,6 +2406,8 @@ export const islerCevabi = z.object({
     etiket: z.object({ partiId: z.number().int(), no: z.string() }).nullable().optional(),
     // 4615: işin projesi (siparişin emri ya da talebi, emrin projesi); projesiz ya da emirsiz işte null.
     proje: projeBagi.nullable().optional(),
+    // 4638: işin üretim emri (no, ürünün adı, adımın OP'si); emirsiz işte ya da emir okunamazsa null.
+    emir: z.object({ id: z.number().int(), no: z.string(), urun: z.string().nullable(), opNo: z.number().int().nullable() }).nullable().optional(),
   })),
   sayilar: z.record(z.enum(IS_TURLERI), z.number().int()),
   okunamayanlar: z.array(z.enum(IS_TURLERI)),
