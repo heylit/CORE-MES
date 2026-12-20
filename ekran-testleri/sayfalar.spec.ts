@@ -109,18 +109,19 @@ for (const s of SAYFALAR) {
     });
 
     if (s.kabukBasligiGizli) {
-      test('1440 genişlikte kabuk başlığı görünür ve kesilmez (2137-3 a)', async ({ page, ac }, bilgi) => {
+      // 4637 (2137-3 a yerine): şeridi üst çubukta olan sayfada başlık her genişlikte görsel olarak gizlidir; ekran okuyucu için yerindedir.
+      test('1440 ve 1920 genişlikte kabuk başlığı görsel gizli, ekran okuyucuda kalır; üst çubukta çakışma yok', async ({ page, ac }, bilgi) => {
         test.skip(bilgi.project.name !== 'g1280', 'genişliği test kurar');
-        await page.setViewportSize({ width: 1440, height: 800 });
-        await ac(s.yol);
-        await expect(page.locator('h1.tc-kabuk-baslik')).toHaveText(s.baslik);
-        await expect(async () => {
-          const olcu = await page.locator('h1.tc-kabuk-baslik').evaluate((e) => ({ en: e.clientWidth, yatay: e.scrollWidth - e.clientWidth }));
-          expect(olcu.en, 'başlığın genişliği').toBeGreaterThan(1);
-          expect(olcu.yatay, 'başlık kesiliyor').toBeLessThanOrEqual(0);
-          expect(await kesilenBasliklar(page), 'kesilen başlıklar').toEqual([]);
-          expect(await ustCubukCakisanlar(page), 'üst çubukta üst üste binen düğmeler').toEqual([]);
-        }).toPass({ timeout: 10_000 });
+        for (const width of [1440, 1920]) {
+          await page.setViewportSize({ width, height: 800 });
+          await ac(s.yol);
+          await expect(page.locator('h1.tc-kabuk-baslik')).toHaveText(s.baslik);
+          await expect(async () => {
+            const en = await page.locator('h1.tc-kabuk-baslik').evaluate((e) => e.getBoundingClientRect().width);
+            expect(en, `${String(width)}: başlığın genişliği`).toBeLessThanOrEqual(1);
+            expect(await ustCubukCakisanlar(page), 'üst çubukta üst üste binen düğmeler').toEqual([]);
+          }).toPass({ timeout: 10_000 });
+        }
       });
     }
   });

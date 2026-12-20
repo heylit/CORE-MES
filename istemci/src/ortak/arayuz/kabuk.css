@@ -90,11 +90,10 @@
 .tc-kabuk[data-ust-yuva] .tc-kabuk-yuva ~ :not(.tc-kabuk-hesap) { display: none; }
 /* 2137-1 a: Okut ve Bildirimler şerit üst çubuktayken de görünür; aynı güçteki seçici sonra durduğu için üstteki gizlemeyi yener. */
 .tc-kabuk-seritte, .tc-kabuk[data-ust-yuva] .tc-kabuk-yuva ~ .tc-kabuk-seritte { display: contents; }
-/* 2137-2 c: 1440 altında şeritle iki simge başlığa yer bırakmaz; başlık gizlenir, sayfa sol menüde seçili kalır. Ekran okuyucu için başlık yerinde kalır. */
-@media (max-width: 1439px) {
-  .tc-kabuk[data-ust-yuva] .tc-kabuk-baslik {
-    position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
-  }
+/* 2137-2 c, 4637: sayfa şeridi üst çubuktayken başlık her genişlikte gizlenir (şerit yeri istasyon, makine, kişi ve saate kalır);
+   sayfa sol menüde seçili kalır, ekran okuyucu için başlık yerinde kalır. */
+.tc-kabuk[data-ust-yuva] .tc-kabuk-baslik {
+  position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
 .tc-kabuk[data-ust-yuva] .tc-kabuk-kisi-ad { display: none; }
 .tc-kabuk[data-ust-yuva] .tc-kabuk-ileri { display: none; }

@@ -47,7 +47,8 @@ async function talimatlaraGec(page: Page, telefon: boolean): Promise<void> {
     await gezinme.getByRole('button', { name: 'Daha' }).click();
     await page.getByRole('dialog', { name: 'Diğer görünümler' }).getByRole('button', { name: /^Talimat/ }).click();
   } else {
-    await page.getByRole('tablist', { name: 'İş ayrıntısı' }).getByRole('tab', { name: /^Talimatlar/ }).click();
+    // 4637: genişte iş ayrıntısı sağ kenardaki açılır sekmeden pencerede açılır.
+    await page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: /^Talimatlar/ }).click();
   }
 }
 
