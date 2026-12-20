@@ -56,12 +56,14 @@ test('urun ve rotalar ust alani tek satir, tek olcek ve hizali', async ({ page, 
   const tekRota = (await sema.getByRole('group', { name: 'Ürünün rotaları' }).locator('button[aria-pressed]').count()) === 0;
   if (genislik >= 1280 && tekRota) await tekSatir([urun, revSec, gorunumDugme, duzenle, menu]);
 
-  // Duzenleme kipinde ayni yerde tek birincil dugme (Bitir); satir yine tek ve tasmasiz.
+  // Duzenleme kipinde ayni yerde tek birincil dugme; satir yine tek ve tasmasiz. Dugmenin adi taslakta gonderilecek fark varsa
+  // "Onaya gönder", yoksa "Bitir"dir; ayni ORN urununu paralel koşan baska test taslak birakabildigi icin ada degil tekligine bakilir.
   await duzenle.click();
   const cubuk = sema.getByRole('toolbar', { name: 'Rota düzenleme' });
-  const bitir = cubuk.getByRole('button', { name: 'Bitir' });
+  const bitir = cubuk.locator('.tc-dugme-birincil');
+  await expect(bitir).toHaveCount(1);
   await expect(bitir).toBeVisible();
-  await expect(cubuk.locator('.tc-dugme-birincil')).toHaveCount(1);
+  await expect(bitir).toHaveText(/Bitir|Onaya gönder/);
   await tasma();
   if (genislik >= 1280 && tekRota) await tekSatir([urun, revSec, gorunumDugme, bitir, menu]);
 });
