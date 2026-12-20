@@ -11,6 +11,10 @@ const paket = (isEmriId: number, op: string) => ({
   status: 'published', version: 1, dirty: false, createdAt: 1, updatedAt: 2, publishedAt: 2, by: 'Ekran',
 });
 
+const sepetSatiri = (malzemeId: number, kod: string, miktar: string) => ({
+  malzemeId, kod, ad: null, partiId: null, partiEtiketi: null, statuId: null, miktar, yolda: '0', uretimEmriId: 9903, getiren: null, gelis: null,
+  koken: 'uretim', sonraki: null, sonrakiYok: 'son-adim',
+});
 async function kur(page: Page, malzemeli: boolean): Promise<void> {
   // Sahte iş belgesi önizleme veritabanına yazılmaz: sonuç ve kayıt yazıları yakalanır (test kendi yakalayıcısını sonra kurar).
   await page.route('**/api/arkon/belgeler/results/*/yaz', (r) => r.fulfill({ json: { sonuc: 'yazildi', surum: Date.now() } }));
@@ -32,11 +36,12 @@ async function kur(page: Page, malzemeli: boolean): Promise<void> {
   }] : [] } }));
   // Parça (ürün kodu ORN-PRC-1) adet sayılır; metre birimli çubuk satırı tüpe katılmaz (3742-2).
   await page.route('**/api/stok/teslim-kutusu/istasyon-sepetleri*', (r) => r.fulfill({ json: {
+    // 4637 D4: satırlar sözleşmedeki tam biçimde; uzun genişte bekleyen malzeme satırları da çizilir.
     gelen: { bekleyen: [
-      { istasyonId: 1, kaynakIstasyonId: 2, malzemeId: 8, kod: 'ORN-PRC-1', partiId: null, statuId: null, miktar: '6' },
-      { istasyonId: 1, kaynakIstasyonId: 2, malzemeId: 7, kod: 'ORN-CUBUK-40', partiId: null, statuId: null, miktar: '2.5' },
+      { ...sepetSatiri(8, 'ORN-PRC-1', '6'), kaynak: { id: 2, kod: 'ORN-TESTERE-1', ad: 'ORN Testere' } },
+      { ...sepetSatiri(7, 'ORN-CUBUK-40', '2.5'), kaynak: { id: 2, kod: 'ORN-TESTERE-1', ad: 'ORN Testere' } },
     ], yolda: [] },
-    cikan: [{ malzemeId: 8, kod: 'ORN-PRC-1', partiId: null, statuId: null, miktar: '4' }, { malzemeId: 7, kod: 'ORN-CUBUK-40', partiId: null, statuId: null, miktar: '1.2' }],
+    cikan: [sepetSatiri(8, 'ORN-PRC-1', '4'), sepetSatiri(7, 'ORN-CUBUK-40', '1.2')],
     edilen: [{ malzemeId: 8, kod: 'ORN-PRC-1', miktar: '3' }, { malzemeId: 7, kod: 'ORN-CUBUK-40', miktar: '0.5' }],
   } }));
 }
