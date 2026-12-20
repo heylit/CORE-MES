@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import type { AdimDurumuTerminalCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { EmrinAdimlari, RotaSeridi, rotaAkisiAdimlari } from './EmrinAdimlari.tsx';
+import { EmrinAdimlari, rotaAkisiAdimlari } from './EmrinAdimlari.tsx';
 
 // 2893-3 b: operatör emrin adımlarını statüyle okur; kendi adımı işaretli. 3338-2 a: elle işareti ve tedarik notu satırda yok. Veriler uydurmadır.
 const V: AdimDurumuTerminalCevabi = {
@@ -34,23 +34,6 @@ describe('Üretim Terminali emrin adımları (2893-3 b)', () => {
     expect(screen.getByRole('progressbar', { name: 'OP 20 ilerleme' }).getAttribute('value')).toBe('45');
     cleanup();
     render(<EmrinAdimlari v={null} hata isEmriId={52} />);
-    expect(screen.getByRole('status').textContent).toBe('Rota adımları okunamadı');
-  });
-
-  it('rota şeridi bütün adımları statüsüyle gösterir, bu adım işaretli, dokununca açar', () => {
-    let acildi = 0;
-    render(<RotaSeridi v={V} hata={false} isEmriId={52} ac={() => { acildi += 1; }} />);
-    const dugme = screen.getByRole('button', { name: /^Rota: 1\/3 adım tamamlandı · Bu adım: .+ · adımları aç$/ });
-    const l = within(dugme).getAllByRole('listitem');
-    expect(l.map((x) => x.textContent)).toEqual(['OP 10Bitti', 'OP 20Üretimde', 'OP 30Sipariş bekliyor']);
-    expect(l.map((x) => x.getAttribute('data-ton'))).toEqual(['tamam', 'bilgi', 'uyari']);
-    expect(l[1]?.getAttribute('aria-current')).toBe('step');
-    fireEvent.click(dugme);
-    expect(acildi).toBe(1);
-    cleanup();
-    expect(render(<RotaSeridi v={null} hata={false} isEmriId={52} ac={() => undefined} />).container.firstChild).toBeNull();
-    cleanup();
-    render(<RotaSeridi v={null} hata isEmriId={52} ac={() => undefined} />);
     expect(screen.getByRole('status').textContent).toBe('Rota adımları okunamadı');
   });
 

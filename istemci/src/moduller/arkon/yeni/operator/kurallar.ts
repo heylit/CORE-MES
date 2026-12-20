@@ -574,21 +574,20 @@ export function mobilGorunumler(
   return l;
 }
 
-// 4294 (sürüm 3 a): telefon ve dik tablette alt sekmeler İşler, Rota, Bildirimler, Daha. Tam ekran iş (Üretim) sekme değildir, şimdiki iş
-// çubuğundan açılır; Daha penceresi kalan görünümleri (Özetim, tur paneli, Resim ya da Ölçüler, Talimat, Analiz) gelen sırayla taşır.
-// Rozet yalnız sayı varken: İşler açılmamış yeni iş (ekrandaki iş hariç, çağıran sayar), Bildirimler işin bildirim satırı sayısı.
-export interface TelefonSekmesi { id: 'queue' | 'steps' | 'bild' | 'daha'; l: string; simge: SimgeAdi; n: number | null }
-export function telefonSekmeleri(tum: readonly EkranSekmesi[], bildirimSayisi: number): { sekmeler: TelefonSekmesi[]; daha: EkranSekmesi[] } {
-  const isler = tum.find((x) => x.id === 'queue');
-  return {
-    sekmeler: [
-      { id: 'queue', l: 'İşler', simge: 'list', n: isler?.n || null },
-      { id: 'steps', l: 'Rota', simge: 'route', n: null },
-      { id: 'bild', l: 'Bildirimler', simge: 'bell', n: bildirimSayisi > 0 ? bildirimSayisi : null },
-      { id: 'daha', l: 'Daha', simge: 'grid', n: null },
-    ],
-    daha: tum.filter((x) => x.id !== 'prod' && x.id !== 'queue' && x.id !== 'steps'),
-  };
+// 4637 F2 (kart a 20.12): telefon ve dik tablette alt rıhtım Resim (ya da Ölçüler), Talimat, İşler, Rota, Daha; Bildirimler makine
+// satırındaki zildedir (rıhtım 5 öğe). Tam ekran iş (Üretim) sekme değildir, şimdiki iş çubuğundan açılır; Daha penceresi kalan
+// görünümleri (Özetim, tur paneli, Adımlar dışı Analiz) gelen sırayla taşır. Rozet yalnız sayı varken: İşler açılmamış yeni iş, Resim
+// sırası gelen ölçü, Talimat talimat sayısı.
+export interface TelefonSekmesi { id: 'draw' | 'tl' | 'queue' | 'steps' | 'daha'; l: string; simge: SimgeAdi; n: number | null }
+const RITIM: ReadonlySet<string> = new Set(['prod', 'draw', 'tl', 'queue', 'steps']);
+export function telefonSekmeleri(tum: readonly EkranSekmesi[]): { sekmeler: TelefonSekmesi[]; daha: EkranSekmesi[] } {
+  const bul = (id: string) => tum.find((x) => x.id === id);
+  const resim = bul('draw'), talimat = bul('tl');
+  const sekmeler: TelefonSekmesi[] = [];
+  if (resim) sekmeler.push({ id: 'draw', l: resim.l, simge: resim.simge, n: resim.n || null });
+  if (talimat) sekmeler.push({ id: 'tl', l: talimat.l, simge: talimat.simge, n: talimat.n || null });
+  sekmeler.push({ id: 'queue', l: 'İşler', simge: 'list', n: bul('queue')?.n || null }, { id: 'steps', l: 'Rota', simge: 'route', n: null }, { id: 'daha', l: 'Daha', simge: 'grid', n: null });
+  return { sekmeler, daha: tum.filter((x) => !RITIM.has(x.id)) };
 }
 
 // Telefondaki ölçü listesi: operatörün ölçtüğü noktalar önce, onların içinde sırası gelenler (kontrol takvimi) önce; kalitenin ölçtüğü

@@ -55,7 +55,7 @@ async function emirliAc(page: Page, git: (yol: string) => Promise<void>, buyuk =
   await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
   if (buyuk) await yazi130(page);
   await git('/uretim-terminali');
-  await expect(page.getByRole('button', { name: /^Rota:/ })).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('.tc-ay1-isaretler .tc-ay1-isaret', { hasText: /^Rota/ })).toBeVisible({ timeout: 20_000 });
 }
 // Görünür ve görünüm içinde (kaydırmadan): üst ve alt kenar ekranda, alt bölgenin üstünde.
 async function ilkEkranda(page: Page, oge: ReturnType<Page['locator']>): Promise<void> {
@@ -217,16 +217,18 @@ test.describe('telefon ve dik tablet', () => {
 test.describe('tam ekran iş (sürüm 3)', () => {
   test.beforeEach(({}, bilgi) => { test.skip(bilgi.project.name === 'g1280', 'geniş ekran düzeni değişmez'); });
 
-  test('sıra şeridi, 1/2 iş ve İşlerim yok; rota tek satır, erişilebilir adı "Rota:", dokununca Rota sekmesi', async ({ page, ac: git }) => {
+  // 4637 F2 (D3): rota şeridi yerine iş kartında Sıradaki işler ve Rota işaretleri; dokunma alanı en az 44 px.
+  test('sıra şeridi, 1/2 iş ve İşlerim yok; iş kartında Sıradaki işler ve Rota işaretleri, Rota dokununca Rota sekmesi', async ({ page, ac: git }) => {
     await emirliAc(page, git);
     await expect(page.getByRole('region', { name: 'Sıradaki işler' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /İşlerim/ })).toHaveCount(0);
     await expect(page.locator('.tc-ay1-is-sayisi')).toHaveCount(0);
-    const rota = page.getByRole('button', { name: /^Rota:/ });
-    const k = (await rota.boundingBox())!;
-    expect(k.height).toBeGreaterThanOrEqual(44);
-    expect(k.height).toBeLessThanOrEqual(60);
-    await expect(page.locator('.tc-ay1-uretim .tc-ay1-rota-ust')).toBeHidden();
+    await expect(page.locator('.tc-ay1-rota-seridi')).toHaveCount(0);
+    await expect(page.locator('.tc-ay1-isaretler .tc-ay1-isaret', { hasText: /^Sıradaki işler/ })).toBeVisible();
+    const rota = page.locator('.tc-ay1-isaretler .tc-ay1-isaret', { hasText: /^Rota/ });
+    // Görünen etiket küçüktür; ::after dokunma alanını 44 px'e büyütür.
+    const alan = await rota.evaluate((e) => { const k = e.getBoundingClientRect(), a = getComputedStyle(e, '::after'); return k.height - parseFloat(a.top) - parseFloat(a.bottom); });
+    expect(alan).toBeGreaterThanOrEqual(43);
     await rota.click();
     await expect(gezinme(page).getByRole('button', { name: 'Rota' })).toHaveAttribute('aria-current', 'page');
   });
