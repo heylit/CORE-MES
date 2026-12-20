@@ -7,7 +7,7 @@ import {
   uzakKendiligindenAcilir, sekmeKarari,
   isBasladiMi, basladiIletisi, sahaDevriIletisi,
   numuneBildirimi, bildirimGorevi, pencereBildirimleri, hazirlikMetni, hazirlikYarimdanAz,
-  mobilGorunumler, telefonSekmeleri,
+  mobilGorunumler, telefonSekmeleri, acilirSekmeAdi, vardiyaKalaniMetni,
 } from './kurallar.ts';
 import type { Is, KontrolTakvimi } from './tipler.ts';
 import { bildirimSatiriVarMi } from './kurallar.ts';
@@ -410,5 +410,20 @@ describe('bildirimSatiriVarMi (4485)', () => {
     expect(bildirimSatiriVarMi({ ...d, gorunum: 'queue' })).toBe(false);
     expect(bildirimSatiriVarMi({ ...d, depo: true })).toBe(false);
     expect(bildirimSatiriVarMi({ ...d, uzak: true })).toBe(false);
+  });
+});
+
+describe('4637: açılır sekme adı ve vardiya bitişine kalan', () => {
+  it('teknik resim sekmesi 3B modeli de adında taşır; öteki sekmeler adını korur', () => {
+    expect(acilirSekmeAdi({ id: 'draw', l: 'Teknik Resim' })).toBe('Teknik resim · 3B');
+    expect(acilirSekmeAdi({ id: 'tl', l: 'Talimatlar' })).toBe('Talimatlar');
+  });
+  it('vardiya bitişine kalan dakika; tanımsız, vardiya dışı ya da bitmiş vardiyada yok', () => {
+    const simdi = Date.UTC(2026, 11, 19, 10, 0);
+    const v = { tanimsiz: false, name: 'Gündüz', e: simdi + 95 * 60_000 };
+    expect(vardiyaKalaniMetni(v, simdi)).toBe('1 sa 35 dk');
+    expect(vardiyaKalaniMetni({ ...v, tanimsiz: true }, simdi)).toBeNull();
+    expect(vardiyaKalaniMetni({ ...v, name: '—' }, simdi)).toBeNull();
+    expect(vardiyaKalaniMetni({ ...v, e: simdi }, simdi)).toBeNull();
   });
 });

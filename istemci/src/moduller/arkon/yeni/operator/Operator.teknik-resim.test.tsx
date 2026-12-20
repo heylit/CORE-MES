@@ -22,15 +22,24 @@ const paket = (n: number) => ({
 });
 const TESIS = { wcs: [{ id: 'TAL', name: 'Deneme merkez' }], sts: [{ id: 'IST-1', name: 'Deneme tezgah', wc: 'TAL', t: 'cnc' }], mcs: [] };
 
+// Genişte teknik resim sağ kenardaki açılır sekmeden açılır (4637); pencere kapanınca öteki işe sıradaki işler panelinden bakılır.
+const resmiAc = async () => {
+  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Açılır sekmeler' }, { timeout: 10000 })).getByRole('button', { name: /^Teknik resim/ }));
+};
+const pencereyiKapat = () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Kapat' })); };
+
 describe('terminalde 3B modelden teknik resim yok (4152)', () => {
   it('ekrandaki ve önizlenen işin teknik resmi modelden resim üretmez', async () => {
     const p1 = paket(1), p2 = paket(2);
     sunucuKur(ISTASYONLU, { belgeler: { pkgs: [p1, p2].map((p) => ({ kimlik: p.id, surum: 1, govde: p })), kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
     arkonAc('/uretim-terminali');
+    await resmiAc();
     await waitFor(() => { expect(verilen.kontroller.some((k) => k.anahtar.includes(p1.id))).toBe(true); }, { timeout: 10000 });
     expect(verilen.kontroller.filter((k) => k.anahtar.includes(p1.id)).every((k) => k.modeldenResimYok === true)).toBe(true);
+    pencereyiKapat();
     const isler = await screen.findByRole('region', { name: 'Sıradaki işler' });
     fireEvent.click(within(isler).getByRole('button', { name: p2.no }));
+    await resmiAc();
     await waitFor(() => { expect(verilen.kontroller.some((k) => k.anahtar.includes(p2.id))).toBe(true); }, { timeout: 10000 });
     expect(verilen.kontroller.filter((k) => k.anahtar.includes(p2.id)).every((k) => k.modeldenResimYok === true)).toBe(true);
   }, 40000);
