@@ -269,6 +269,7 @@ export const uretimSayimiYansit = async (db: Db, g: servis.UretimSayimiYansimasi
 export const uretimSayimiYansitUyarili = (db: Db, g: servis.UretimSayimiYansimasi): Promise<{ uyari: string | null }> => akistan(db, 'terminal', () => servis.uretimSayimiYansit(db, g));
 // 4531 D3c2: SmartES emrinin açılış devri (uretim-emirleri çözücüsü; kablolama bağlar).
 export const smartesAcilisDevri = (db: Db, g: Parameters<typeof servis.smartesAcilisDevri>[1]): Promise<boolean> => akistan(db, 'terminal', () => servis.smartesAcilisDevri(db, g));
+export const karantinaAyir = (db: Db, g: servis.KarantinaIstegi): ReturnType<typeof servis.karantinaAyir> => akistan(db, 'terminal', () => servis.karantinaAyir(db, g));
 // İlk parça kararı (131 b): emrin karar bekleyen parçası serbest ya da red olur.
 export const kaliteKarariYansit = (db: Db, g: servis.KaliteKarariYansimasi): Promise<void> => akistan(db, 'kalite', () => servis.kaliteKarariYansit(db, g));
 // Hurda sayımının girdisi: hurdaya ayrılan parçanın HM'si istasyondaki emrin stoğundan fire çıkışıyla düşer; eksi fark geri alır. Yetki denetlemez.

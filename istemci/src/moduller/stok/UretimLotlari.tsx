@@ -19,7 +19,8 @@ const SUTUNLAR: readonly Sutun<UretimLotuSatiri>[] = [
   { anahtar: 'rev', baslik: 'MM rev', mono: true, hucre: (l) => l.mamulRevizyonu ?? YOK },
   { anahtar: 'kaynak', baslik: 'Malzeme lotu', mono: true, hucre: (l) => l.kaynakLotNo ?? YOK },
   { anahtar: 'adet', baslik: 'Adet', hizala: 'sag', mono: true, kartta: true, hucre: (l) => (l.adet === null ? YOK : l.adet) },
-  { anahtar: 'durum', baslik: 'Durum', kartta: true, kartRozet: true, hucre: (l) => (l.durum === 'iptal' ? <Rozet ton="pasif">İptal</Rozet> : <Rozet ton="tamam">Açık</Rozet>) },
+  { anahtar: 'durum', baslik: 'Durum', kartta: true, kartRozet: true, hucre: (l) => (l.durum === 'iptal' ? <Rozet ton="pasif">İptal</Rozet>
+    : l.kaliteKarariBekliyor ? <Rozet ton="uyari">Kalite kararı bekliyor</Rozet> : <Rozet ton="tamam">Açık</Rozet>) },
 ];
 
 export function UretimLotlari() {
@@ -29,7 +30,7 @@ export function UretimLotlari() {
   const [bolunen, setBolunen] = useState<number | null>(null);
   const sutunlar: readonly Sutun<UretimLotuSatiri>[] = depocu ? [...SUTUNLAR, {
     anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag', csv: false,
-    hucre: (l) => (l.durum === 'acik' ? <Dugme simge="layers" aria-label={`${l.lotNo} lotunu böl`} onClick={() => setBolunen(l.id)}>Böl</Dugme> : null),
+    hucre: (l) => (l.durum === 'acik' && !l.kaliteKarariBekliyor ? <Dugme simge="layers" aria-label={`${l.lotNo} lotunu böl`} onClick={() => setBolunen(l.id)}>Böl</Dugme> : null),
   }] : SUTUNLAR;
   return (
     <section className="tc-stok tc-ulot">

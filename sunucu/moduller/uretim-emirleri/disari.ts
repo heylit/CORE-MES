@@ -771,6 +771,7 @@ export const kisininAcikIsleri = (db: Db, kisiId: number): Promise<KisiAcikIsSat
 // Sağlam ve hurda sayım olayı (kart #1289): sayım yazan her komut (terminal, Arkon) farkı sayımla aynı işlemde dinleyicilere verir.
 // Stok kendi dinleyicisini kaydeder; stok bu modülü okuduğu için çağrı bu yönde kurulur (modül döngüsü olmaz).
 export { hurdaSayimDinle, kaliteKarariDinle, saglamSayimDinle, stokYansimasiDinle } from './sayim-olayi.ts';
+export { karantinaCozucusuKaydet, type KarantinaCozucusu, type KarantinaIstegi } from './hatali-parca.ts';
 // 4514 b: adımların stoğa yansıyanı (dolu olanlar; boş = sayılan). Stok, öncülün ve kardeş dalın sayılanı yerine bunu okur.
 export { stogaYansiyanlariGetir as stogaYansiyanlari } from './sorgular.ts';
 // Başlatma denetimi (kart #1289, karar 110 b): stok, adımın girdisi istasyonda yoksa eksiği istek olarak açar ve uyarı döner; denetçisini

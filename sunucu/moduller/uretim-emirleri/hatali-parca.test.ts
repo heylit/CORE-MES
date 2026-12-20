@@ -189,6 +189,7 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     assert.equal(cevap.durum, 200, JSON.stringify(cevap.govde));
     const h = hataliCevabi.parse(cevap.govde);
     assert.equal(h.kolAcildi, true);
+    assert.equal(h.karantinaLotu, null, '4620 D5c: üretim lotu olmayan işte -K doğmaz');
     assert.notEqual(h.hedefEmir.id, id);
     const kol = await o().sahip.tek<{ adet: number; ust: number; birlesme: number; ist: number | null }>(
       'SELECT adet, ust_emir_id AS ust, birlesme_op_no AS birlesme, istasyon_id AS ist FROM uretim_emri WHERE id = $1', [h.hedefEmir.id]);

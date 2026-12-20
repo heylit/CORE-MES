@@ -1396,10 +1396,14 @@ export const hataliGovdesi = z.object({
   hurdaNedeniKodu: z.string().regex(NEDEN_KODU, 'Hatalı nedeni seçin.'),
   adet: z.number().int('Adet tam sayı olmalı.').min(1, 'Adet sıfırdan büyük olmalı.').max(AZAMI_SAYIM, `Tek seferde en çok ${AZAMI_SAYIM} adet girilir.`),
   aciklama: z.string().trim().max(300, 'Not en çok 300 karakter olur.').nullish().transform((d) => (d ? d : null)),
+  // 4620 D5c: hatalı parçanın üretim lotu kartı (terminalin etkin kartı); verilmezse adımın tek açık lot kartı aranır.
+  refakatPartisiId: KIMLIK.optional(),
 }).strict();
+// karantinaLotu (4620 D5c): yeni akışta hatalı parçanın ayrıldığı -K lotu; eski akışta ya da lot bilinmezse null.
 // uyari: emrin kendisine adım girdiğinde hatalı adımın bitişinden gelen uyarı (adım sağlamsız biter).
 export const hataliCevabi = z.object({
   kayitId: KIMLIK, hedefEmir: z.object({ id: KIMLIK, emirNo: z.string() }), kolAcildi: z.boolean(), uyari: z.string().nullable(),
+  karantinaLotu: z.object({ id: KIMLIK, lotNo: z.string() }).nullable(),
 });
 export const hataliKaydiSemasi = z.object({
   id: KIMLIK,
