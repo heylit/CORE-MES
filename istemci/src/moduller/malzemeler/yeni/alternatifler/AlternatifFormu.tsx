@@ -274,7 +274,9 @@ function Tanim({ ana, hammaddeler, muadiller, set, onaylar, genisEsik, kapat, ye
   const adaylar = hammaddeler.filter((k) => k.no !== ana.no && k.kayit.fam === ana.kayit.fam && k.kayit.form === ana.kayit.form);
   const ekSuz = ekAra.trim().toLocaleLowerCase('tr');
   const gorunenAdaylar = adaylar.filter((k) => ekler.includes(k.no) || ekSuz === '' || `${kodu(k)} ${k.kayit.com.ad}`.toLocaleLowerCase('tr').includes(ekSuz)).slice(0, 40);
-  const sayac = o === undefined ? null : o.uyanSayisi > 0 ? `${String(o.uyanSayisi)} kart uyuyor` : 'Uyan kart yok';
+  // Uyan kart sayısı yalnız ana kartın tanımıyla hesaplanır; başka malzeme seçiliyken bunu söyler.
+  const sayacTemel = o === undefined ? null : o.uyanSayisi > 0 ? `${String(o.uyanSayisi)} kart uyuyor` : 'Uyan kart yok';
+  const sayac = sayacTemel !== null && ekler.length > 0 ? `${sayacTemel} (ana kart için)` : sayacTemel;
   return (
     <>
       <div className="tc-altf-govde">
@@ -326,7 +328,7 @@ function Tanim({ ana, hammaddeler, muadiller, set, onaylar, genisEsik, kapat, ye
           {set === null && adaylar.length > 0 && (
             <AcilirBolum baslik="Başka malzemelere de" sayi={ekler.length || undefined} simge="layers">
               <p className="tc-alt-not">Aynı tanım seçilen malzemelerin her birine yazılır; Aynı seçilen alan her malzemenin kendi değerini izler, Aralık hepsinde aynıdır. Sonra Genel kurallar &gt; Ortak kartlar'dan birlikte değişir.</p>
-              <Girdi etiket="Malzeme ara" type="search" value={ekAra} onChange={(e) => ekAraYaz(e.target.value)} />
+              <Girdi etiket="Malzeme ara" type="search" placeholder="Kod ya da ad" value={ekAra} onChange={(e) => ekAraYaz(e.target.value)} />
               <div role="group" aria-label="Başka malzemeler" className="tc-altf-ekler">
                 {gorunenAdaylar.map((k) => (
                   <IsaretKutusu key={k.no} etiket={`${kodu(k)} · ${k.kayit.com.ad}`} checked={ekler.includes(k.no)}
