@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { IS_EYLEMLERI, IS_TURLERI, type IsSatiri } from '#paylasilan/sozlesme/stok.ts';
 import {
   IS_KAYNAK_OKUMASI, IS_KAYNAK_SINIRI, defterIsi, isEylemiIslemleri, isEylemleriniSuz, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri,
-  emirAltlariniBagla, emirIsi, emreVerilen, fasonSatirlariniBirlestir, ilkHmAdimi, sayimFarkiIsi, sayimIsi, sevkIsi, siparisIsi, teslimIsi, toplamaIsi, rafaYerlestirIsi, rafaKaynakEngeli, rafaMiktarEngeli, RAFA_KABULDE_DEGIL, RAFA_KALITE_BEKLIYOR, RAFA_RED,
+  emirAltlariniBagla, emirIsi, emreVerilen, fasonSatirlariniBirlestir, ilkHmAdimi, sayimFarkiIsi, tedarikMetni, sayimIsi, sevkIsi, siparisIsi, teslimIsi, toplamaIsi, rafaYerlestirIsi, rafaKaynakEngeli, rafaMiktarEngeli, RAFA_KABULDE_DEGIL, RAFA_KALITE_BEKLIYOR, RAFA_RED,
 } from './kurallar.ts';
 
 // 4470 D2 (KURGU 6b, T4-T6): depo işleri satırı, kaynak okuma yetkisi ve eylem süzgeci saf kuraldır. Veriler uydurmadır (ORN-).
@@ -211,4 +211,18 @@ test('4638 D3-3: emrin işleri emir satırının altına iner; emirsiz iş tek s
   assert.deepEqual(isEylemleriniSuz(hazirla, ['stok.transfer']).eylemler, []);
   assert.deepEqual(isEylemleriniSuz(hazirla, ['stok.istek']).eylemler, []);
   assert.deepEqual(isEylemleriniSuz(hazirla, ['stok.transfer', 'stok.istek']).eylemler, hazirla.eylemler);
+});
+
+test('4638 D4-6: tedarik metni talepte talep no ve durum, siparişte sipariş no ve termin, aynı belge bir kez; emirli siparişte talep no', () => {
+  assert.equal(tedarikMetni([
+    { asama: 'talep', talepNo: 'TL-1', talepDurumu: 'teklif_isteniyor', siparisNo: null, termin: null },
+    { asama: 'siparis', talepNo: 'TL-2', talepDurumu: 'siparis_verildi', siparisNo: 'SA-9', termin: '2026-12-24' },
+    { asama: 'siparis', talepNo: 'TL-2', talepDurumu: 'siparis_verildi', siparisNo: 'SA-9', termin: '2026-12-24' },
+  ]), 'Talep TL-1: teklif isteniyor · Sipariş SA-9, termin 2026-12-24');
+  const girdi = { emirId: 9, emirNo: 'ORN-UE-9', acilma: Z, opNo: 10, istasyonAd: null, istek: null, rezerveFisNo: null,
+    malzemeler: [{ malzemeId: 1, ad: 'ORN', birim: 'kg', ihtiyac: 1000n, verilen: 0n, rezerve: 0n }] };
+  assert.equal(emirIsi({ ...girdi, tedarik: [{ asama: 'talep', talepNo: 'TL-1', talepDurumu: 'degerlendirme', siparisNo: null, termin: null }] })!.aciklama,
+    'Verilen 0 · Talep TL-1: teklifler değerlendiriliyor.');
+  assert.equal(siparisIsi({ ...siparis, talepNo: 'TL-7', uretimEmriId: 9 }, '2026-11-01').aciklama.startsWith('Talep TL-7 · '), true);
+  assert.equal(siparisIsi({ ...siparis, talepNo: 'TL-7', uretimEmriId: null }, '2026-11-01').aciklama.includes('TL-7'), false, 'emirsiz siparişte yazılmaz');
 });

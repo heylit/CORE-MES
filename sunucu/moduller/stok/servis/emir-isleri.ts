@@ -4,6 +4,7 @@ import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import type { EmirMalzemeHazirlaCevabi, EmirMalzemeHazirlaGovdesi, IsSatiri, MalzemeIstegiDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
+import { emirTedarikDurumlari } from '../../satin-alma/disari.ts';
 import { acikEmirKimlikleri, emirlerinAdimIstasyonlari, emirlerinMalzemeIhtiyaci, type AcikEmirKimligi } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin, emirIsi, emreVerilen, ilkHmAdimi, istekAcilisDurumu, type EmirIsiGirdisi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -16,7 +17,8 @@ import { depodakiMiktar, malzemeIstegiGecir } from './teslim.ts';
 const ACIK_ISTEK: readonly MalzemeIstegiDurumu[] = ['acik', 'stok_yok', 'hazirlaniyor', 'hazirlandi'];
 
 interface IlkAdim { girdi: EmirIsiGirdisi; istasyonId: number | null; acikIstekler: { id: number; malzemeId: number; miktar: string }[] }
-async function ilkAdimlar(db: Db, emirler: readonly AcikEmirKimligi[]): Promise<IlkAdim[]> {
+type TedarikOku = typeof emirTedarikDurumlari;
+async function ilkAdimlar(db: Db, emirler: readonly AcikEmirKimligi[], tedarikOku: TedarikOku = emirTedarikDurumlari): Promise<IlkAdim[]> {
   const uygun = emirler.filter((e) => e.malzemeNo !== null);
   const ids = uygun.map((e) => e.id);
   if (ids.length === 0) return [];
@@ -27,6 +29,8 @@ async function ilkAdimlar(db: Db, emirler: readonly AcikEmirKimligi[]): Promise<
   const sarflar = await sorgular.emirlerinNetSarfi(db, ids);
   const istekler = (await sorgular.emirIstekleri(db, ids)).filter((i) => ACIK_ISTEK.includes(i.durum));
   const fisler = new Map((await sorgular.emirlerinSonRezerveFisi(db, ids)).map((f) => [f.emirId, f.belgeNo]));
+  // 4638 D4: satın alma okunamazsa kaynak düşer (okuma işleminde ara nokta yok); tedarik boş uydurulmaz, tür "okunamadı" olur.
+  const tedarikler = await tedarikOku(db, ids, []);
   const ilkler = uygun.flatMap((e) => { const ilk = ilkHmAdimi(ihtiyaclar.get(e.id) ?? [], (m) => kartlar.get(m)?.tur === 'hammadde'); return ilk === null ? [] : [{ e, ilk }]; });
   const rezerveler = await sorgular.rezerveler(db, [...new Set(ilkler.flatMap((x) => [...x.ilk.ihtiyac.keys()]))]);
   const sonuc: IlkAdim[] = [];
@@ -44,6 +48,8 @@ async function ilkAdimlar(db: Db, emirler: readonly AcikEmirKimligi[]): Promise<
       girdi: {
         emirId: e.id, emirNo: e.emirNo, acilma: e.acilma, opNo: ilk.opNo, istasyonAd: istasyon?.ad ?? null, malzemeler,
         istek: acik[0] === undefined ? null : { id: acik[0].istekId, durum: acik[0].durum }, rezerveFisNo: fisler.get(e.id) ?? null,
+        tedarik: tedarikler.filter((t) => t.uretimEmriId === e.id && t.malzemeNo !== null && ilk.ihtiyac.has(t.malzemeNo))
+          .map((t) => ({ asama: t.asama, talepNo: t.talepNo, talepDurumu: t.talepDurumu, siparisNo: t.siparisNo, termin: t.termin })),
       },
       istasyonId: istasyon?.id ?? null,
       acikIstekler: acik.map((i) => ({ id: i.istekId, malzemeId: i.malzemeId, miktar: i.miktar })),
@@ -53,8 +59,9 @@ async function ilkAdimlar(db: Db, emirler: readonly AcikEmirKimligi[]): Promise<
 }
 
 // Depo işleri kaynağı: açık emirlerin emir satırları; satırın emri `emirId` ile, OP'si `opNo` ile yazılır.
-export async function emirIsleri(db: Db): Promise<(IsSatiri & { emirId: number; opNo: number })[]> {
-  return (await ilkAdimlar(db, await acikEmirKimlikleri(db))).flatMap((a) => {
+// `tedarikOku` testte satın alma okumasının hatasını sınamak içindir.
+export async function emirIsleri(db: Db, tedarikOku: TedarikOku = emirTedarikDurumlari): Promise<(IsSatiri & { emirId: number; opNo: number })[]> {
+  return (await ilkAdimlar(db, await acikEmirKimlikleri(db), tedarikOku)).flatMap((a) => {
     const s = emirIsi(a.girdi);
     return s === null ? [] : [{ ...s, emirId: a.girdi.emirId, opNo: a.girdi.opNo }];
   });

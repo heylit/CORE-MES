@@ -2463,7 +2463,7 @@ export function isEylemleriniSuz(s: IsSatiri, islemler: readonly string[]): IsSa
   }) };
 }
 
-type IsSiparisi = Pick<AcikSiparisSatiri, 'id' | 'siparisNo' | 'tedarikciAdi' | 'kalemAdi' | 'kalanMiktar' | 'birim' | 'beklenenTeslim' | 'isEmriId' | 'emirNo'>;
+type IsSiparisi = Pick<AcikSiparisSatiri, 'id' | 'siparisNo' | 'tedarikciAdi' | 'kalemAdi' | 'kalanMiktar' | 'birim' | 'beklenenTeslim' | 'isEmriId' | 'emirNo'> & { talepNo?: string; uretimEmriId?: number | null };
 // Beklenen teslim günü geçtiyse gecikmiştir; gün tesis gününe göre karşılaştırılır (bugun: YYYY-AA-GG).
 export function siparisIsi(a: IsSiparisi, bugun: string): IsSatiri {
   const fason = a.isEmriId !== null && a.isEmriId !== undefined;
@@ -2471,7 +2471,8 @@ export function siparisIsi(a: IsSiparisi, bugun: string): IsSatiri {
   return {
     anahtar: `siparis:${a.id}`, tur: fason ? 'fason' : 'mal_kabul', no: a.siparisNo, ozet: fason ? `Fason dönüşü${a.emirNo ? ` · ${a.emirNo}` : ''}` : 'Siparişin malı gelecek',
     malzeme: a.kalemAdi, miktar: a.kalanMiktar, birim: a.birim, nereden: a.tedarikciAdi, nereye: 'Depo',
-    aciklama: a.beklenenTeslim === null ? 'Teslim tarihi yazılmamış.' : `Beklenen teslim ${a.beklenenTeslim}.`,
+    // 4638 D4: emir için açılmış siparişte talebi de yazar (emrin tedariki depo işinde izlenir).
+    aciklama: `${a.uretimEmriId != null && a.talepNo ? `Talep ${a.talepNo} · ` : ''}${a.beklenenTeslim === null ? 'Teslim tarihi yazılmamış.' : `Beklenen teslim ${a.beklenenTeslim}.`}`,
     durum: gecikti ? 'Gecikti' : 'Bekliyor', ton: gecikti ? 'hata' : 'bilgi', zaman: null,
     eylemler: [{ anahtar: 'kabul-et', kayitId: a.id }],
     etiket: null,
@@ -2797,6 +2798,18 @@ export interface EmirIsiGirdisi {
   // Emrin ilk adım malzemelerinden açık (teslim edilmemiş, iptal edilmemiş) ilk istek.
   istek: { id: number; durum: MalzemeIstegiDurumu } | null;
   rezerveFisNo: string | null;
+  // 4638 D4: ilk adım malzemelerinin satın alması (talep ya da açık sipariş); yoksa boş.
+  tedarik?: readonly EmirTedarigi[];
+}
+export interface EmirTedarigi { asama: 'talep' | 'siparis'; talepNo: string; talepDurumu: string; siparisNo: string | null; termin: string | null }
+const TALEP_ASAMASI: Readonly<Record<string, string>> = {
+  taslak: 'talep taslakta', talep_onayda: 'talep onayda', teklif_isteniyor: 'teklif isteniyor', degerlendirme: 'teklifler değerlendiriliyor', onayda: 'sipariş onayda',
+  siparis_verildi: 'sipariş verildi',
+};
+// Talep aşamasında talep no ve durumu, sipariş aşamasında sipariş no ve termini; aynı belge bir kez.
+export function tedarikMetni(l: readonly EmirTedarigi[]): string {
+  const parcalar = l.map((t) => (t.asama === 'siparis' ? `Sipariş ${t.siparisNo ?? t.talepNo}${t.termin === null ? '' : `, termin ${t.termin}`}` : `Talep ${t.talepNo}: ${TALEP_ASAMASI[t.talepDurumu] ?? t.talepDurumu}`));
+  return [...new Set(parcalar)].join(' · ');
 }
 const ISTEKLI_DURUM: Partial<Record<MalzemeIstegiDurumu, string>> = { acik: 'İstek açık', stok_yok: 'Stok yok', hazirlaniyor: 'Hazırlanıyor', hazirlandi: 'Hazırlandı' };
 // Satır, ilk adımın bir malzemesi bile verilmemişken durur; hepsi verilince düşer. İstek varsa sıradaki iş teslimdir, yoksa hazırlamak.
@@ -2812,7 +2825,7 @@ export function emirIsi(g: EmirIsiGirdisi): IsSatiri | null {
     anahtar: `emir:${g.emirId}`, tur: 'uretim', no: g.emirNo, ozet: `İlk HM adımı OP ${g.opNo}`,
     malzeme: tek === null ? `${g.malzemeler.length} malzeme` : tek.ad, miktar: tek === null ? null : bindenMetin(tek.ihtiyac), birim: tek?.birim ?? null,
     nereden: 'Depo', nereye: g.istasyonAd,
-    aciklama: `${verilenMetni}${rezerveMetni}${g.rezerveFisNo === null ? '' : ` (${g.rezerveFisNo})`}.`,
+    aciklama: `${verilenMetni}${rezerveMetni}${g.rezerveFisNo === null ? '' : ` (${g.rezerveFisNo})`}${(g.tedarik ?? []).length === 0 ? '' : ` · ${tedarikMetni(g.tedarik!)}`}.`,
     durum, ton: g.istek?.durum === 'stok_yok' ? 'uyari' : 'bilgi', zaman: g.acilma,
     eylemler: g.istek === null ? [{ anahtar: 'malzeme-hazirla', kayitId: g.emirId }] : [{ anahtar: 'teslim-et', kayitId: g.istek.id }],
     etiket: null,

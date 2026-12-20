@@ -31,7 +31,7 @@ type Okuyucu = (db: Db, k: Kullanici) => Promise<KaynakIsi[]>;
 // Kaynak sırası tablonun okuma sırasıdır; her kaynak var olan servisin okumasıdır (yetki ve kapsam süzgeci onun içinde).
 export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
   siparis: async (db) => (await acikSiparisSatirlari(db)).satirlar.map((a) => ({
-    ...siparisIsi({ ...a, isEmriId: a.isEmriId ?? null, emirNo: a.emirNo ?? null }, tesisGunu(Date.now())), projeId: a.projeId ?? null,
+    ...siparisIsi({ ...a, isEmriId: a.isEmriId ?? null, emirNo: a.emirNo ?? null, uretimEmriId: a.uretimEmriId ?? null }, tesisGunu(Date.now())), projeId: a.projeId ?? null,
     emirId: a.uretimEmriId ?? null, isEmriId: a.isEmriId ?? null,
   })),
   sevk: async (db) => (await depoSevkListesi(db)).satirlar.map((d) => ({

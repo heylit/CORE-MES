@@ -14,6 +14,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { acikEmirKimlikleri, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import * as servis from './servis.ts';
+import { emirIsleri } from './servis/emir-isleri.ts';
 import { emirAcildiYansit } from './servis.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { EmirMalzemeHazirlaCevabi, IslerCevabi } from '#paylasilan/sozlesme/stok.ts';
@@ -200,6 +201,20 @@ describe('4638 D3 stok: depo işlerinde emir satırı (gerçek PostgreSQL)', () 
     assert.deepEqual((await istekler(emir.id)).map((x) => [x.durum, x.istasyon_id]), [['hazirlaniyor', null]]);
   });
 
+  // Test bakışı (plan D4-6): satın alma okunamazsa emir kaynağı düşer, tür okunamadı listesine girer; boş tedarikle satır uydurulmaz.
+  test('4638 D4-6: satın alma okuması hata verirse Emir okunamadı, emir satırı uydurulmaz', async () => {
+    const hm = await kart('hammadde');
+    const ist = await istasyon();
+    const emir = await emirAc(await kart('yarimamul'), 2, ist.makine, [{ malzemeNo: hm, miktar: '1' }]);
+    const g = await app.inject({ method: 'GET', url: '/api/oturum', headers: { cookie: cerezler.get('depo') ?? '' } });
+    const depocu = (g.json() as { kullanici: Kullanici }).kullanici;
+    const bozuk = async (): Promise<never> => { throw new Error('deneme: satın alma okunamadı'); };
+    const c = await o().vt.tx((db) => servis.isler(db, depocu, { ...servis.IS_OKUYUCULARI, uretim: (d) => emirIsleri(d, bozuk) }));
+    assert.ok(c.okunamayanlar.includes('uretim'), JSON.stringify(c.okunamayanlar));
+    assert.ok(!c.satirlar.some((x) => x.tur === 'uretim'), 'emir satırı uydurulmaz');
+    assert.ok((await emirSatiri(emir.id)) !== undefined, 'gerçek okumada satır var');
+  });
+
   test('4638 D3-5: Malzeme hazırla tek işlemde istek açar ve hazırlar; aynı kimlik aynı isteği döner; satır teslime geçer; iptalden sonra yeni basış yeni istek', async () => {
     const hm = await kart('hammadde');
     const ist = await istasyon();
@@ -292,5 +307,35 @@ describe('4638 D3 stok: depo işlerinde emir satırı (gerçek PostgreSQL)', () 
     assert.equal(alt?.ust, `emir:${emir.id}`);
     assert.deepEqual(alt?.eylemler, [], 'düğme emir satırında');
     assert.equal(l.sayilar.uretim, l.satirlar.filter((s) => s.tur === 'uretim').length);
+  });
+
+  test('4638 D4-6: emir satırında ilk HM malzemesinin tedariki: talepte talep no ve durumu, siparişte sipariş no ve termin', async () => {
+    const hm = await kart('hammadde');
+    const hm2 = await kart('hammadde');
+    const ist = await istasyon();
+    const emir = await emirAc(await kart('yarimamul'), 2, ist.makine, [{ malzemeNo: hm, miktar: '1' }, { malzemeNo: hm2, miktar: '1' }]);
+    const s = o().sahip;
+    const talep = async (durum: string, malzeme: number, siparis?: { no: string; teslim: string }) => {
+      sira += 1;
+      const [t, kl, tk, katalog] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+      await s.sorgu(`INSERT INTO satin_alma_talep (id, yil, sira, baslik, talep_eden_kisi_id, acan_kisi_id, durum, iptal_nedeni, uretim_emri_id)
+                     VALUES ($1, 2099, $2, 'Deneme talep', $3, $3, $4, '', $5)`, [t, 90000 + sira, kisiler.get('yonetici'), durum, emir.id]);
+      await s.sorgu('INSERT INTO satin_alma_katalog (id, malzeme_no) VALUES ($1, $2)', [katalog, malzeme]);
+      await s.sorgu("INSERT INTO satin_alma_talep_kalemi (talep_id, id, sira, ad, katalog_id, miktar, birim) VALUES ($1, $2, 1, 'Deneme kalem', $3, 10, 'kg')", [t, kl, katalog]);
+      if (siparis) {
+        const ted = (await s.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, aktif, olusturan_id) VALUES ('Deneme Tedarik', 'tedarikci', true, $1) RETURNING id", [kisiler.get('yonetici')]))!.id;
+        await s.sorgu('INSERT INTO satin_alma_tedarikci (firma_id) VALUES ($1) ON CONFLICT DO NOTHING', [ted]);
+        await s.sorgu("INSERT INTO satin_alma_teklif (talep_id, id, firma_id, para_birimi, teklif_tarihi) VALUES ($1, $2, $3, 'TRY', current_date)", [t, tk, ted]);
+        await s.sorgu("INSERT INTO satin_alma_karar (talep_id, mod, karar_tarihi) VALUES ($1, 'bolunmus', current_date)", [t]);
+        await s.sorgu('INSERT INTO satin_alma_siparis (talep_id, teklif_id, no, beklenen_teslim) VALUES ($1, $2, $3, $4)', [t, tk, siparis.no, siparis.teslim]);
+        await s.sorgu("INSERT INTO satin_alma_siparis_satiri (talep_id, teklif_id, kalem_id, miktar, birim) VALUES ($1, $2, $3, 10, 'kg')", [t, tk, kl]);
+      }
+      return (await s.tek<{ no: string }>('SELECT no FROM satin_alma_talep WHERE id = $1', [t]))!.no;
+    };
+    const tl = await talep('teklif_isteniyor', hm);
+    await talep('siparis_verildi', hm2, { no: 'SP-2099-045', teslim: '2099-03-01' });
+    const a = (await emirSatiri(emir.id))?.aciklama ?? '';
+    assert.ok(a.includes(`Talep ${tl}: teklif isteniyor`), a);
+    assert.ok(a.includes('Sipariş SP-2099-045, termin 2099-03-01'), a);
   });
 });
