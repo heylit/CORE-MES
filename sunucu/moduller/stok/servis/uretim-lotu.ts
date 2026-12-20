@@ -27,9 +27,28 @@ export async function uretimLotlari(db: Db): Promise<UretimLotlariCevabi> {
   const ad = await adlar(db, lotlar.map((l) => l.malzemeId));
   const nolar = await emirNoHaritasi(db, lotlar.map((l) => l.uretimEmriId));
   const akisAcik = await sistemAyariOku(db, 'stok.uretim-lotu-akisi');
+  // 4620 D7e: şimdiki hâl lotun kendi partilerinden; satır başına sorgu yok.
+  const idler = lotlar.map((l) => l.id);
+  const stok = new Map<number, UretimLotlariCevabi['lotlar'][number]['stok']>();
+  for (const { lotId, ...b } of await sorgular.uretimLotlariStogu(db, idler)) {
+    const a = stok.get(lotId);
+    if (a === undefined) stok.set(lotId, [b]); else a.push(b);
+  }
+  const yoldaki = new Map((await sorgular.uretimLotlariYoldaki(db, idler)).map((y) => [y.lotId, y]));
+  const revIdler = [...new Set(lotlar.flatMap((l) => (l.rotaRevizyonuId === null ? [] : [l.rotaRevizyonuId])))];
+  const harf = new Map((revIdler.length === 0 ? [] : (await revizyonKunyeleri(db, revIdler)).revizyonlar).map((r) => [r.id, r.harf]));
   return {
     akisAcik,
-    lotlar: lotlar.map((l) => ({ ...l, emirNo: emirNoDe(nolar, l.uretimEmriId), malzemeAd: ad.get(l.malzemeId) ?? null, kaliteKarariBekliyor: kaliteLotu(l.lotNo, l.kaliteKarari) === 'kalitede', kaliteLotu: kaliteLotu(l.lotNo, l.kaliteKarari) })),
+    lotlar: lotlar.map(({ rotaRevizyonuId, ...l }) => {
+      const y = yoldaki.get(l.id);
+      return {
+        ...l, emirNo: emirNoDe(nolar, l.uretimEmriId), malzemeAd: ad.get(l.malzemeId) ?? null, kaliteKarariBekliyor: kaliteLotu(l.lotNo, l.kaliteKarari) === 'kalitede', kaliteLotu: kaliteLotu(l.lotNo, l.kaliteKarari),
+        rotaRevizyonu: rotaRevizyonuId === null ? null : harf.get(rotaRevizyonuId) ?? null,
+        stok: stok.get(l.id) ?? [],
+        yoldaki: y === undefined ? null : { teslimNo: y.teslimNo, hedefKod: y.hedefKod },
+        sonAdim: null,
+      };
+    }),
     sinirda: satirlar.length > URETIM_LOTLARI_SINIRI,
   };
 }
@@ -406,6 +425,7 @@ export async function birlesmeOnizleme(db: Db, idler: readonly number[]): Promis
     lotlar, sonrakiNo: ek?.tamam === true ? lotNoEkli(kok!.lotNo, ek.ek) : null,
     miktar: bindenMetin(d.lotlar.reduce((t, l) => t + lotToplami(l, ilk.malzemeId), 0n)), adet: await birlesikAdet(db, d),
     engel: engel?.ileti ?? (ek !== null && !ek.tamam ? ek.neden : null),
+    birim: (await malzemeOzeti(db, ilk.malzemeId))?.birim ?? null,
   };
 }
 export async function elleBirlestir(db: Db, kisiId: number, idler: readonly number[]): Promise<{ yeni: { id: number; lotNo: string; adet: number | null }; birlesenler: string[] }> {

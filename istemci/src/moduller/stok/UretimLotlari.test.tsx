@@ -14,6 +14,8 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const LOT: UretimLotuSatiri = {
   id: 7, lotNo: 'UL-2600123', kokLotNo: null, uretimEmriId: 120, emirNo: 'UE-000120', malzemeId: 901, malzemeAd: 'ORN-FLANS-001 Deneme flans',
   kaynakLotNo: 'LT-000310', mamulRevizyonu: 'C', adet: 40, durum: 'acik', kaliteKarariBekliyor: false, kaliteLotu: null, kayitZamani: '2026-12-19T08:10:00+03:00',
+  rotaRevizyonu: 'A', atlananAdimlar: [], yoldaki: null, sonAdim: null,
+  stok: [{ malzemeId: 901, konumId: 5, konumKod: 'ORN-IST1', statuId: null, kaliteDurumu: 'serbest', miktar: '10.000' }],
 };
 
 function goster(cevap: UretimLotlariCevabi, kim = DEPOCU, ek: Parameters<typeof sunucuKur>[1] = {}) {
@@ -46,7 +48,7 @@ describe('Üretim lotları (4620 D1)', () => {
     goster({ akisAcik: true, lotlar: [LOT, { ...LOT, id: 8, lotNo: 'UL-2600124', emirNo: null, kaynakLotNo: null, mamulRevizyonu: null, adet: null, durum: 'iptal' }], sinirda: false });
     const tablo = within(await screen.findByRole('table', { name: 'Üretim lotları' }));
     const satir = (await tablo.findByText('UL-2600123')).closest('tr')!;
-    for (const m of ['UE-000120', 'LT-000310', 'C', '40', 'Açık']) expect(within(satir).getByText(m)).toBeTruthy();
+    for (const m of ['UE-000120', 'LT-000310', 'A / C', '40', 'Açık']) expect(within(satir).getByText(m)).toBeTruthy();
     const bos = tablo.getByText('UL-2600124').closest('tr')!;
     expect(within(bos).getByText('İptal')).toBeTruthy();
     expect(within(bos).queryByText('0')).toBeNull();
@@ -102,7 +104,7 @@ describe('Üretim lotları: elle bölme (4620 D5b)', () => {
 const LOT_A: UretimLotuSatiri = { ...LOT, id: 8, lotNo: 'UL-2600123-A', kokLotNo: 'UL-2600123', adet: 3 };
 const BIRLESME: UretimLotuBirlesmeCevabi = {
   lotlar: [{ id: 7, lotNo: 'UL-2600123', adet: 7, miktar: '7.000', konumKod: 'ORN-IST1' }, { id: 8, lotNo: 'UL-2600123-A', adet: 3, miktar: '3.000', konumKod: 'ORN-IST1' }],
-  sonrakiNo: 'UL-2600123-B', miktar: '10.000', adet: 10, engel: null,
+  sonrakiNo: 'UL-2600123-B', miktar: '10.000', adet: 10, engel: null, birim: 'kg',
 };
 const BIRLESTI: UretimLotuBirlestirCevabi = { yeni: { id: 9, lotNo: 'UL-2600123-B', adet: 10 }, birlesenler: ['UL-2600123', 'UL-2600123-A'] };
 const SOY: UretimLotuSoyuCevabi = {
@@ -123,13 +125,16 @@ describe('Üretim lotları: elle birleştirme ve soy (4620 D6)', () => {
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Seç: UL-2600123' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Seç: UL-2600123-A' }));
     fireEvent.click(screen.getByRole('button', { name: 'Seçilenleri birleştir' }));
-    expect(await screen.findByText('UL-2600123-B olur: 10, 10 adet, yeni kart. Seçilen kartlar "birleşti" olur.')).toBeTruthy();
+    expect(await screen.findByText('UL-2600123-B olur: 10 kg · 10 adet, yeni kart. Seçilen kartlar "birleşti" olur.')).toBeTruthy();
     const lotlar = within(screen.getByRole('table', { name: 'Birleşecek lotlar' }));
     expect(lotlar.getByText('UL-2600123-A')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Birleştir' }));
     expect(await screen.findByText('UL-2600123-B doğdu; UL-2600123, UL-2600123-A birleşti. Yeni kartı basın.')).toBeTruthy();
     expect(giden).toEqual([{ lotIdler: [7, 8] }]);
     expect(screen.getByRole('button', { name: 'UL-2600123-B kartı' })).toBeTruthy();
+    // 4620 D7e (Arayüz D6 notu 2): başarıda seçim temizlenir; birleşen satırlar seçili kalmaz.
+    expect(screen.queryByRole('toolbar', { name: 'Üretim lotları: toplu işlem' })).toBeNull();
+    expect((screen.getByRole('checkbox', { name: 'Seç: UL-2600123' }) as HTMLInputElement).checked).toBe(false);
   });
   it('koşul tutmazsa neden yazılır, Birleştir kapalı; depo işlemi olmayana seçim yok; birleşen lot Birleşti yazar', async () => {
     goster({ akisAcik: true, lotlar: [LOT, { ...LOT_A, durum: 'birlesti' }], sinirda: false }, DEPOCU, {
@@ -153,5 +158,47 @@ describe('Üretim lotları: elle birleştirme ve soy (4620 D6)', () => {
     const b = soy.getByText('UL-2600123-B').closest('tr')!;
     for (const m of ['Doğan lot', 'Birleşme', '7', 'Deneme depo']) expect(within(b).getByText(m)).toBeTruthy();
     expect(screen.getByText('UL-2600123, UL-2600123-B lotuna birleşti; kartı okutulunca o lot açılır.')).toBeTruthy();
+  });
+});
+
+describe('Üretim lotları: şimdiki hâl sütunları (4620 D7e)', () => {
+  it('lotun durumu, operasyonu, kalitesi, yeri ve adedi künyeden önce; rev tek sütun', async () => {
+    goster({ akisAcik: true, lotlar: [LOT], sinirda: false });
+    const tablo = within(await screen.findByRole('table', { name: 'Üretim lotları' }));
+    const basliklar = tablo.getAllByRole('columnheader').map((b) => b.textContent?.trim()).filter((b) => b);
+    expect(basliklar).toEqual(['Ayrıntı', 'Üretim lotu', 'Durum', 'Operasyon', 'Kalite', 'Yer', 'Adet', 'Rev (rota / MM)', 'Malzeme', 'Üretim emri', 'Malzeme lotu', 'İşlem']);
+  });
+  it('sayılmamış stoklu lot Serbest; son adım, yol, kalite kararı, iki yer ve atlanan adım satırda; stoksuz lotta sıfır uydurulmaz', async () => {
+    const st = (konumKod: string, kaliteDurumu: 'serbest' | 'karar_bekliyor' | 'red') => ({ malzemeId: 901, konumId: 5, konumKod, statuId: 3, kaliteDurumu, miktar: '2.000' });
+    goster({ akisAcik: true, sinirda: false, lotlar: [
+      LOT,
+      { ...LOT, id: 21, lotNo: 'UL-2600124', sonAdim: { opNo: 20, ad: 'Tornalama' }, atlananAdimlar: [30], stok: [st('ORN-IST2', 'serbest'), st('ORN-IST3', 'red')] },
+      { ...LOT, id: 22, lotNo: 'UL-2600125', yoldaki: { teslimNo: 'TS-000004', hedefKod: 'ORN-IST2' } },
+      { ...LOT, id: 23, lotNo: 'UL-2600126-K1', kaliteLotu: 'kalitede', kaliteKarariBekliyor: true, stok: [st('ORN-KAL', 'karar_bekliyor')] },
+      { ...LOT, id: 24, lotNo: 'UL-2600127', durum: 'birlesti', rotaRevizyonu: null, mamulRevizyonu: null, stok: [] },
+    ] });
+    const tablo = within(await screen.findByRole('table', { name: 'Üretim lotları' }));
+    const satir = (no: string) => within(tablo.getByText(no).closest('tr')!);
+    expect(satir('UL-2600123').getAllByText('Serbest')).toHaveLength(2);
+    expect(satir('UL-2600123').getByText('ORN-IST1')).toBeTruthy();
+    expect(satir('UL-2600124').getByText('OP20 Tornalama')).toBeTruthy();
+    expect(satir('UL-2600124').getByText('Red')).toBeTruthy();
+    expect(satir('UL-2600124').getByTitle('ORN-IST2, ORN-IST3').textContent).toBe('ORN-IST2 +1');
+    expect(satir('UL-2600124').getByText('OP30')).toBeTruthy();
+    expect(satir('UL-2600125').getByText('Yolda › ORN-IST2')).toBeTruthy();
+    expect(satir('UL-2600126-K1').getByText('Karar bekliyor')).toBeTruthy();
+    const bos = satir('UL-2600127');
+    expect(bos.queryByText('Serbest')).toBeNull();
+    expect(bos.queryByText('0')).toBeNull();
+    expect(bos.getAllByText('—').length).toBeGreaterThanOrEqual(4);
+  });
+  it('birleştirme penceresinde adet bilinmiyorsa söylenir; birimsiz malzemede birim yazılmaz', async () => {
+    goster({ akisAcik: true, lotlar: [LOT, LOT_A], sinirda: false }, DEPOCU, {
+      'GET /stok/uretim-lotlari/birlestirme': () => json(200, { ...BIRLESME, adet: null, birim: null, miktar: '1.500' }),
+    });
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Seç: UL-2600123' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Seç: UL-2600123-A' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Seçilenleri birleştir' }));
+    expect(await screen.findByText('UL-2600123-B olur: 1,5 · adet bilinmiyor, yeni kart. Seçilen kartlar "birleşti" olur.')).toBeTruthy();
   });
 });
