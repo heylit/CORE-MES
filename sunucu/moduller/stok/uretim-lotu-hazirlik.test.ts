@@ -1217,4 +1217,20 @@ describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
     assert.deepEqual([await bakiye(h, konumId, lp), await bakiye(h, konumId, await lotParti(b.id))], [6, 3]);
     assert.deepEqual(await defterFarki(h), []);
   });
+
+  test('D7e: liste lotun statülü (OP) bakiyesini statüsüyle verir; statüsüz kalanı ayrı satırda (Test D7e)', async () => {
+    const { h, a, ul } = await istasyondaLot('10');
+    const konumId = (await o().vt.tek<{ id: number }>('SELECT id FROM stok_konum WHERE istasyon_id = $1', [a]))!.id;
+    const lp = await lotParti(ul.id);
+    const statu = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO recete_rota_statu (malzeme_no, ad, kaynak_adim, renk, tur) SELECT stok_kodu, 'OP 20', $2, '#2F6FDE', 'HM' FROM malzeme_katalog_karti WHERE no = $1 RETURNING id",
+      [h, `orn-d7e-${randomUUID().slice(0, 8)}`]))!.id;
+    // Lotun 4'ü OP 20 statüsüne geçer (aynı yer ve parti; statü değiştirme ucu, defterli).
+    const sd = await istek('depo', 'POST', '/stok/statu-degistir', { malzemeId: h, konumId, partiId: lp, kaynakStatuId: null, hedefStatuId: statu, miktar: '4', aciklama: null });
+    assert.equal(sd.durum, 200, JSON.stringify(sd.govde));
+    const satir = (await lotlar()).find((l) => l.id === ul.id)!;
+    assert.deepEqual(satir.stok.map((b) => [b.statuId, Number(b.miktar), b.konumId]).sort((x, y) => (x[0] ?? 0) - (y[0] ?? 0)),
+      [[null, 6, konumId], [statu, 4, konumId]], 'statülü bakiye statüsüyle, statüsüz kalan ayrı satır');
+    assert.deepEqual(await defterFarki(h), []);
+  });
 });
