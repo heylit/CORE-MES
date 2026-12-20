@@ -1,21 +1,22 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type * as Baglanti from '../../baglanti.ts';
 
 type Sayi = { gelen: number; cikan: number; gelenAdet?: number | null; cikanAdet?: number | null; edilenAdet?: number | null };
 type Yetme = { adetlik: number; kalanAdet: number; miktar: string; birim: string | null; kod: string | null; ad: string | null };
-const durum = vi.hoisted(() => ({ istasyonId: 7 as number | null, sayi: { gelen: 2, cikan: 1 } as Sayi | null, yetme: null as Yetme | null }));
+const durum = vi.hoisted(() => ({ istasyonId: 7 as number | null, sayi: { gelen: 2, cikan: 1 } as Sayi | null, yetme: null as Yetme | null, sepet: null as unknown }));
 vi.mock('../../baglanti.ts', async (asil) => ({
   ...(await asil<typeof Baglanti>()),
   useIsMalzemeDurumu: () => ({ durum: durum.yetme === null ? null : { girdi: 1, eksik: 0, istendi: 0, gelen: 0, yetme: durum.yetme }, istasyonId: durum.istasyonId }),
   useIstasyonSepetiSayilari: () => durum.sayi,
+  useIstasyonSepetleri: () => ({ data: durum.sepet ?? undefined }),
   IstasyonSepetleri: ({ istasyonId, uretimEmriId }: { istasyonId: number; uretimEmriId: number }) => <p>sepetler {istasyonId} {uretimEmriId}</p>,
   CikanSepet: ({ istasyonId, uretimEmriId }: { istasyonId: number; uretimEmriId: number }) => <p>cikan {istasyonId} {uretimEmriId}</p>,
   EtiketSatiri: ({ istasyonId, uretimEmriId }: { istasyonId: number; uretimEmriId: number }) => <p>etiket {istasyonId} {uretimEmriId}</p>,
 }));
-const { BitenSepet, SayacTupleri, Sepetler } = await import('./Sepetler.tsx');
+const { BekleyenMalzeme, BitenSepet, SayacTupleri, Sepetler } = await import('./Sepetler.tsx');
 
-afterEach(() => { cleanup(); durum.istasyonId = 7; durum.sayi = { gelen: 2, cikan: 1 }; durum.yetme = null; });
+afterEach(() => { cleanup(); durum.istasyonId = 7; durum.sayi = { gelen: 2, cikan: 1 }; durum.yetme = null; durum.sepet = null; });
 
 describe('terminalin iki sepeti (745)', () => {
   it('çip gelen ve çıkan sayısını söyler; dokununca sepetler bu istasyon ve emirle açılır', () => {
@@ -81,5 +82,43 @@ describe('4564 a: sayacın iki tüpü (Giren, Çıkan)', () => {
     render(<SayacTupleri istasyon="IST-1" emirId={42} urunKodu={null} hedef={400} />);
     expect(screen.queryByRole('button')).toBeNull();
     expect(screen.getAllByRole('group')).toHaveLength(2);
+  });
+});
+
+describe('4637 F (D4): bekleyen malzeme', () => {
+  const satir = (o: object) => ({ malzemeId: 8, kod: 'ORN-PRC-1', ad: 'ORN gövde', partiId: null, partiEtiketi: null, statuId: null, miktar: '6.000', yolda: '0', uretimEmriId: 42, getiren: null, gelis: null, sonraki: null, sonrakiYok: null, ...o });
+  const SEPET = {
+    istasyon: { id: 7, kod: 'IST-1', ad: 'Deneme' },
+    gelen: { bekleyen: [satir({ kaynak: { id: 2, kod: 'ORN-TES', ad: 'ORN Testere' }, partiEtiketi: 'ORN-L1' })], yolda: [] },
+    cikan: [satir({ miktar: '4.000', sonraki: { istasyonId: 3, kod: 'ORN-FRZ', ad: 'ORN Freze', opNo: 30 } })], edilen: [],
+  };
+  it('tablo: yön, etiket, malzeme kodu (adı tekrarlanmaz), miktar, nereden/nereye ve satırın Teslim al / Teslim et eylemi', () => {
+    durum.sepet = SEPET;
+    render(<BekleyenMalzeme istasyon="IST-1" emirId={42} />);
+    const bolum = screen.getByRole('region', { name: 'Bekleyen malzeme' });
+    const satirlar = within(bolum).getAllByRole('row').slice(1).map((r) => Array.from(r.querySelectorAll('td')).map((td) => td.textContent));
+    expect(satirlar).toEqual([['Gelen', 'ORN-L1', 'ORN-PRC-1', '6', 'ORN Testere', 'Teslim al'], ['Çıkan', '—', 'ORN-PRC-1', '4', 'OP 30 · ORN Freze', 'Teslim et']]);
+    expect(within(bolum).getByRole('button', { name: /Bekleyen malzeme.*Gelen 1 · Çıkan 1/ })).toBeTruthy();
+    fireEvent.click(within(bolum).getByRole('button', { name: 'Teslim et' }));
+    expect(screen.getByText('sepetler 7 42')).toBeTruthy();
+  });
+  it('yoldaki gelen de satırdır (Nereden "Yolda"); özet gelen ve çıkan satırlarını ayrı sayar', () => {
+    durum.sepet = { ...SEPET, gelen: { ...SEPET.gelen, yolda: [{ id: 5, no: 'T-ORN-5', malzemeId: 8, malzemeAd: 'ORN gövde', miktar: '3.000' }] } };
+    render(<BekleyenMalzeme istasyon="IST-1" emirId={42} />);
+    const bolum = screen.getByRole('region', { name: 'Bekleyen malzeme' });
+    const satirlar = within(bolum).getAllByRole('row').slice(1).map((r) => Array.from(r.querySelectorAll('td')).map((td) => td.textContent));
+    expect(satirlar).toEqual([
+      ['Gelen', 'T-ORN-5', 'ORN gövde', '3', 'Yolda', 'Teslim al'], ['Gelen', 'ORN-L1', 'ORN-PRC-1', '6', 'ORN Testere', 'Teslim al'],
+      ['Çıkan', '—', 'ORN-PRC-1', '4', 'OP 30 · ORN Freze', 'Teslim et'],
+    ]);
+    expect(within(bolum).getByRole('button', { name: /Bekleyen malzeme.*Gelen 2 · Çıkan 1/ })).toBeTruthy();
+  });
+  it('emir bağı, istasyon ya da bekleyen satır yoksa ya da sepet okunamadıysa çizilmez', () => {
+    for (const [ist, emir, sepet] of [[7, null, SEPET], [null, 42, SEPET], [7, 42, { ...SEPET, gelen: { bekleyen: [], yolda: [] }, cikan: [] }], [7, 42, null]] as const) {
+      durum.istasyonId = ist; durum.sepet = sepet;
+      render(<BekleyenMalzeme istasyon="IST-1" emirId={emir} />);
+      expect(screen.queryByRole('region')).toBeNull();
+      cleanup();
+    }
   });
 });

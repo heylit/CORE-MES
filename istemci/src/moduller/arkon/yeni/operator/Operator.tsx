@@ -123,7 +123,7 @@ import { lotEslesmesi } from './lot-eslesmesi.ts';
 import { okutulanKoduCoz, useIsGirdileri, useTerminalKartOkutmasi } from '../../../stok/disari.ts';
 import { KartSecimi } from './KartSecimi.tsx';
 import { buradakiKartlar, KARTSIZ_BASLATMA_ISLEMI, KartlaBaslat } from './KartlaBaslat.tsx';
-import { BitenSepet, SayacTupleri, Sepetler } from './Sepetler.tsx';
+import { BekleyenMalzeme, BitenSepet, SayacTupleri, Sepetler } from './Sepetler.tsx';
 import { UzakMod } from './UzakMod.tsx';
 import { baytiVar, hazirPdfGoruntusu, useCozulmus, useHazirVeri } from '../veri/dosyalar.ts';
 import { TezgahSeridi, ikiliOku, type SmartesEmirsiz } from '../../baglanti.ts';
@@ -2377,6 +2377,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
           {simdiSeridi(false)}
           {tezgahSeridi}
           {kaliteGorunumu ?? sayiAlani}
+          {kaliteGorunumu || o.empty || pv ? null : <BekleyenMalzeme istasyon={MACHINE} emirId={tmiEmirId(o.pkg)} />}
         </section>
         <section className="tc-ay1-f-sag" aria-label="Tuşlar">
           {kaliteGorunumu ? null : <SayimTuslari tuslar={anaTuslar} />}
