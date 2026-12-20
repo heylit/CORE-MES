@@ -5,6 +5,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { dogrulama, eskiSurum, yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import { kuyrukYazGovdesi, senaryoGovdesi, type KuyrukYazCevabi, type PlanAyari } from '#paylasilan/sozlesme/plan.ts';
+import type { Kaynak } from './kurallar.ts';
 import { ayarOku, bedelAyariOku, bekleyenSiralar as bekleyenSiraSatirlari, canliAraliktakiIsler, canliYerlesimleri, senaryo, senaryoAc as taslakAc, tabanOku, type TabanSatiri } from './sorgular.ts';
 import {
   malzemeMaliyetiCozucusuKaydet, planMotoruCozucusuKaydet, tahminiMaliyetCozucusuKaydet,
@@ -126,6 +127,18 @@ export { isEmriTakimHazirlaDurumlari } from './takim-hazirla.ts';
 // 3390-2: aralıkla kesişen canlı plan işleri (iş emri, makine, ilk başlangıç ISO). Yetki denetlemez; çağıran plan okumasıyla süzer.
 export const canliPlanAraligi = async (db: Db, baslangic: Date, bitis: Date): Promise<{ isEmriId: number; makineId: number | null; baslangic: string }[]> =>
   (await canliAraliktakiIsler(db, baslangic, bitis)).map((x) => ({ isEmriId: x.isEmriId, makineId: x.makineId, baslangic: x.baslangic.toISOString() }));
+
+// 4640: aralıkla kesişen canlı plan yerleri, bölünmüş işte her parça ayrı yer (adet parçanın adedi; bölünmemişte null). Yetki denetlemez;
+// çağıran (Arkon Günlük hedef) kendi uç yetkisiyle okur.
+export interface CanliYer { isEmriId: number; kaynak: Kaynak; baslangic: Date; bitis: Date; adet: number | null }
+export async function canliYerlerAraligi(db: Db, baslangic: Date, bitis: Date): Promise<CanliYer[]> {
+  const idler = [...new Set((await canliAraliktakiIsler(db, baslangic, bitis)).map((x) => x.isEmriId))];
+  if (idler.length === 0) return [];
+  return (await canliYerlesimleri(db, idler)).flatMap((y): CanliYer[] => (y.parcalar !== undefined && y.parcalar.length > 0
+    ? y.parcalar.map((p) => ({ isEmriId: y.isEmriId, kaynak: p.kaynak, baslangic: p.baslangic, bitis: p.bitis, adet: p.adet }))
+    : [{ isEmriId: y.isEmriId, kaynak: y.kaynak, baslangic: y.baslangic, bitis: y.bitis, adet: null }]))
+    .filter((y) => y.baslangic < bitis && y.bitis > baslangic);
+}
 
 // Sağlık izlemesi (3668-1): iş parçacığı hesaplarının sayaçları; bellekte, süreç yeniden açılınca sıfırlanır.
 export { planHesapDurumu, ISCI_BELLEK_SINIRI_MB } from './isci-izleme.ts';
