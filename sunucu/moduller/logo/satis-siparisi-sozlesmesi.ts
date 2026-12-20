@@ -49,6 +49,8 @@ export interface SatisSiparisiSatiri {
   sevkEdilen: string;
   kapali: boolean;
   iptal: boolean;
+  // 4635: satırın Logo onay durumu (ORFLINE.STATUS: 1 öneri, 2 sevk edilemez, 4 sevk edilebilir); eski yardımcıda alan yoktur, null.
+  onayDurumu?: number | null;
   fiyat: string | null;
   // 4464: belge dövizindeki birim fiyat (PRPRICE) ve türü (PRCURR); eski yardımcıda alan yoktur, null.
   dovizFiyati: string | null;
@@ -115,6 +117,7 @@ function satirAyikla(o: unknown): SatisSiparisiSatiri | null {
   return {
     logoKayitNo, siraNo: tamSayi(ilkSayi(k, ['lineNo'])), hizmet: ilkSayi(k, ['type']) === 4, kod: ilkMetin(k, ['code'], 64), birim: ilkMetin(k, ['unitCode'], 20),
     miktar: String(miktar), sevkEdilen: String(ilkSayi(k, ['shippedQuantity']) ?? 0), kapali: k['closed'] === true, iptal: k['cancelled'] === true,
+    onayDurumu: tamSayi(ilkSayi(k, ['status'])),
     fiyat: metinSayi(ilkSayi(k, ['price'])), dovizFiyati: metinSayi(ilkSayi(k, ['currencyPrice'])), dovizTuru: tamSayi(ilkSayi(k, ['currencyType'])), satirKuru: metinSayi(ilkSayi(k, ['lineRate'])), tutar: metinSayi(ilkSayi(k, ['total'])), kdvOrani: metinSayi(ilkSayi(k, ['vatRate'])),
     termin: tarihYa(k, 'dueDate'), sevkler: sevkler as SatisSevkBagi[],
   };

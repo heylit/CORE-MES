@@ -450,6 +450,33 @@ export function dortGozReddi(acik: boolean, surumuVeren: number, onaylayan: numb
   return acik && surumuVeren === onaylayan ? `Dört göz kuralı açık: kendi verdiğiniz sürümün ${konu === 'iskonto' ? 'iskontosunu' : 'terminini'} başka bir yetkili onaylamalı.` : null;
 }
 
+// 4636 A: Logo'ya gitmiş teklif sürümünün Logo'da olması gereken onay durumu (1 onay bekliyor, 2 onaylanmadı, 4 onaylandı; kodlar
+// yardımcının varsayımıdır, Logo'da ölçülmedi, 4635 D0). Siparişe dönmüş teklif geri çekilmez (null). Kabul edilen sürüm 4, ondan eski
+// sürüm 2; reddedilen teklifin bütün sürümleri 2; üstüne sürüm verilmiş eski sürüm 2; öteki 1.
+export type TeklifLogoDurumu = 1 | 2 | 4;
+export const LOGO_TEKLIF_ILK_DURUMU: TeklifLogoDurumu = 1;
+export function teklifLogoDurumu(t: { durum: TeklifDurumu; kabulSurumu: number | null; sonSurum: number }, surumNo: number): TeklifLogoDurumu | null {
+  if (t.durum === 'siparis') return null;
+  if (t.durum === 'red') return 2;
+  if (t.durum === 'kabul' && t.kabulSurumu !== null) return surumNo === t.kabulSurumu ? 4 : surumNo < t.kabulSurumu ? 2 : 1;
+  return surumNo < t.sonSurum ? 2 : 1;
+}
+
+// 4636 A (3a, Risk 2): eşikten (gönderimin ilk açıldığı an) önce reddedilen ya da eskiyen sürümün 2'si yazılmaz; kabulün 4'ü bir kez gider.
+// Nedenin zamanı: reddedilen ya da kabul edilen teklifte son güncelleme, eskiyen sürümde üstündeki sürümün verilme anı.
+export function teklifLogoDurumuGecmisMi(istenen: TeklifLogoDurumu, nedenZamani: Date | null, esik: Date): boolean {
+  return istenen === 2 && nedenZamani !== null && nedenZamani < esik;
+}
+
+// 4636 A: gönderilecek mi. Gönderimde (sonucu bilinmeyen) değer varken yinelenmez; Logo'daki değer (gönderilen, yoksa 1) zaten istenense gitmez.
+export function teklifLogoDurumuGider(
+  x: { istenen: TeklifLogoDurumu | null; gonderilen: TeklifLogoDurumu | null; gonderiliyor: TeklifLogoDurumu | null; nedenZamani: Date | null }, esik: Date,
+): x is typeof x & { istenen: TeklifLogoDurumu } {
+  if (x.istenen === null || x.gonderiliyor !== null) return false;
+  if (x.istenen === (x.gonderilen ?? LOGO_TEKLIF_ILK_DURUMU)) return false;
+  return !teklifLogoDurumuGecmisMi(x.istenen, x.nedenZamani, esik);
+}
+
 // 3637: kabul ya da sipariş durumundaki teklife verilen sürüm, onay ve yeni kabul teklif durumunu değiştirmez: kabul edilen sürüm ve
 // sipariş yerinde kalır, yeni sürüm yalnız kayıttır; siparişe ancak "Siparişe uygula" ile geçer.
 export function kabulSonrasiMi(durum: TeklifDurumu): boolean {

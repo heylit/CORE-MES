@@ -94,6 +94,12 @@ export interface SahteKopru {
   // 3391-2 a: yardımcı teklifte verilen CRM kodunu kullanır (yeni yardımcı); false: 3391 yardımcısı gibi bildirmez.
   crmSecimi: boolean;
   satisTeklifleri: Map<string, { ref: number; satirlar: number[] }>;
+  // 4636 C: true iken yardımcı teklif proje alanını tanır (projectCode yazılır ve yankılanır); false iken eski yardımcı gibi yok sayar, proje ucu 501.
+  teklifProjeAlani: boolean;
+  // 4636: teklif kaydı -> Logo'daki proje kodu (testte elle değiştirilebilir).
+  teklifProjeleri: Map<number, string | null>;
+  // 4636: Logo'da bulunmayan proje kodları; AddRich ve proje ucu bunları yardımcı gibi reddeder.
+  logodaOlmayanProjeler: Set<string>;
   satisTeklifAcilan: Map<string, number>;
   satisSiparisleri: Map<string, { ref: number; teklifRef: number | null; satirlar: number[]; govde: unknown }>;
   // 4153: eski yardımcı gibi teklifsiz satış siparişi ucunu tanımaz (404 Not found).
@@ -226,6 +232,9 @@ export async function sahteKopruAc(secenek: { anahtar?: string; port?: number } 
     crmKodlari: new Map(),
     crmSecimi: true,
     satisTeklifleri: new Map(),
+    teklifProjeAlani: false,
+    teklifProjeleri: new Map(),
+    logodaOlmayanProjeler: new Set(),
     satisTeklifAcilan: new Map(),
     satisSiparisleri: new Map(),
     teklifsizUcuYok: false,
@@ -662,13 +671,32 @@ export async function sahteKopruAc(secenek: { anahtar?: string; port?: number } 
       }
       if (istek.method === 'POST' && yol === '/api/SalesOffer/AddRich') {
         if (kopru.senaryo === 'dogrulama') { ret(); return; }
+        if (kopru.teklifProjeAlani && typeof nesne['projectCode'] === 'string' && kopru.logodaOlmayanProjeler.has(nesne['projectCode'])) {
+          json(cevap, 200, { success: false, logicalRef: 0, error: `Proje ${nesne['projectCode']} Logo'da yok; önce proje kartı açılmalı.`, validate: null });
+          return;
+        }
         const no = typeof nesne['number'] === 'string' ? nesne['number'] : '';
         const sayi = Array.isArray(nesne['lines']) ? nesne['lines'].length : 0;
         const k = { ref: (sonRef += 1), satirlar: Array.from({ length: sayi }, () => (sonRef += 1)) };
         kopru.satisTeklifleri.set(no, k);
         kopru.satisTeklifAcilan.set(no, (kopru.satisTeklifAcilan.get(no) ?? 0) + 1);
         if (kopru.senaryo === 'cevap-kayboldu') { istek.socket.destroy(); return; }
-        basari(k.ref);
+        const proje = kopru.teklifProjeAlani && typeof nesne['projectCode'] === 'string' ? nesne['projectCode'] : null;
+        kopru.teklifProjeleri.set(k.ref, proje);
+        basari(k.ref, proje === null ? {} : { projectCode: proje });
+        return;
+      }
+      const teklifProjesi = /^\/api\/SalesOffer\/(\d+)\/project$/.exec(yol);
+      if (istek.method === 'POST' && teklifProjesi) {
+        if (!kopru.teklifProjeAlani) { json(cevap, 501, { success: false, logicalRef: 0, error: 'ORN teklif proje alanı ölçülmedi', validate: null }); return; }
+        const ref = Number(teklifProjesi[1]);
+        if (![...kopru.satisTeklifleri.values()].some((x) => x.ref === ref)) { json(cevap, 404, { success: false, logicalRef: 0, error: 'Offer not found', validate: null }); return; }
+        const logodaki = kopru.teklifProjeleri.get(ref) ?? null;
+        const beklenen = typeof nesne['expectedProjectCode'] === 'string' ? nesne['expectedProjectCode'] : null;
+        const kod = String(nesne['projectCode']);
+        if (logodaki !== kod && logodaki !== beklenen) { json(cevap, 200, { success: false, logicalRef: 0, error: `Logo'da teklifin proje kodu ${logodaki ?? 'boş'}; elle değişmiş olabilir.`, validate: null }); return; }
+        kopru.teklifProjeleri.set(ref, kod);
+        basari(ref, { projectCode: kod });
         return;
       }
       const satisTeklifi = /^\/api\/SalesOffer\/(\d+)$/.exec(yol);

@@ -7,6 +7,8 @@ import { logoCariHazirlikCevabi, logoCariHazirlikSorgusu, logoCrmCevabi, logoCrm
 import { logoBelirsizKontrolCevabi, logoKontrolluGonderCevabi, logoKontrolluGonderGovdesi, logoBelirsizKontrolSorgusu } from '#paylasilan/sozlesme/logo.ts';
 import { logoTekKayitCevabi, logoTekKayitGovdesi, logoTekKayitSorgusu } from '#paylasilan/sozlesme/logo.ts';
 import { tekKayitYaz } from './tek-kayit.ts';
+import { logoTeklifDurumlariCevabi } from '#paylasilan/sozlesme/logo.ts';
+import { teklifDurumlariListesi } from './teklif-durumu.ts';
 import { irsaliyeGonderimDurumuCevabi, irsaliyeGonderimDurumuSorgusu, irsaliyeCevabi, irsaliyeListesiCevabi, irsaliyeListesiSorgusu, irsaliyeParametresi, siparisLogoOzetiCevabi, siparisLogoOzetiSorgusu } from '#paylasilan/sozlesme/logo.ts';
 import { irsaliyeGetir, irsaliyeListesi } from './irsaliye.ts';
 import { irsaliyeGonderimDurumlari } from './irsaliye-durumu.ts';
@@ -138,6 +140,14 @@ export const uclar = [
     sorgu: entegrasyonGunlukSorgusu,
     cevap: entegrasyonGunlukCevabi,
     isle: ({ db, sorgu }) => gunlukListesi(db, sorgu),
+  }),
+  // 4636 A (3a): anahtar açılmadan önce Logo'ya yazılacak teklif durumları görünür. Logo yönetimini gören görür (yeni işlem yok).
+  uc({
+    yontem: 'GET',
+    yol: '/logo/yonetim/teklif-durumlari',
+    yetki: { biri: ['sayfa.logo'] },
+    cevap: logoTeklifDurumlariCevabi,
+    isle: ({ db }) => teklifDurumlariListesi(db, new Date()),
   }),
   uc({
     yontem: 'POST',

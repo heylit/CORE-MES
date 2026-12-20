@@ -156,8 +156,9 @@ describe('4172-4: satış teklifi ve siparişi değişikliği', () => {
     assert.ok(!sahte.istekler.some((i) => i.yontem === 'DELETE'), 'silme isteği hiç çıkmaz');
   });
 
-  test('akışlar Hazırlık\'ta kod var, bağlanmadı (Siparişler ekranı ayrı iş)', () => {
-    for (const a of ['satis-degisiklik', 'teklif-kapatma', 'satis-siparisi-iptal']) assert.equal(LOGO_AKISLARI.find((x) => x.anahtar === a)?.kaynak, 'baglanmadi', a);
+  test('akışlar Hazırlık\'ta kod var, bağlanmadı (Siparişler ekranı ayrı iş); teklif durumu 4636 A ile bağlı', () => {
+    for (const a of ['satis-degisiklik', 'satis-siparisi-iptal']) assert.equal(LOGO_AKISLARI.find((x) => x.anahtar === a)?.kaynak, 'baglanmadi', a);
+    assert.equal(LOGO_AKISLARI.find((x) => x.anahtar === 'teklif-kapatma')?.kaynak, 'bagli');
   });
 });
 

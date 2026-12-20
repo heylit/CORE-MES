@@ -554,7 +554,7 @@ describe('Logo malzeme kartı gönderimi, sahte köprüyle uçtan uca (kart #207
   test('LGB-1 anahtar açık + değişken yok: istek çıkmaz, iş "bekliyor" döner; neden sağlık ayrıntısında görünür', async () => {
     const k = await aktifKart();
     assert.equal(process.env['TMIV2_LOGO_KOPRU_ADRESI'], undefined, 'test ortamında köprü değişkeni yok');
-    assert.deepEqual(isler.map((i) => i.ad), ['logo-malzeme-gonderimi', 'logo-satin-alma-gonderimi', 'logo-satis-gonderimi', 'logo-proje-gonderimi', 'logo-malzeme-fisi-gonderimi', 'logo-mal-kabul-okumasi', 'logo-liste-okumasi', 'logo-fatura-okumasi', 'logo-malzeme-kodu-okumasi', 'logo-malzeme-karti-okumasi', 'logo-stok-okumasi', 'logo-kullanim-okumasi', 'logo-irsaliye-okumasi', 'logo-son-alis-okumasi', 'logo-fatura-listesi-okumasi', 'logo-cari-hareket-okumasi', 'logo-sozluk-okumasi', 'logo-yardimci-surumu', 'logo-gonderim-nobeti', 'logo-senkron', 'logo-dis-siparis-duzeltme']);
+    assert.deepEqual(isler.map((i) => i.ad), ['logo-malzeme-gonderimi', 'logo-satin-alma-gonderimi', 'logo-satis-gonderimi', 'logo-proje-gonderimi', 'logo-malzeme-fisi-gonderimi', 'logo-mal-kabul-okumasi', 'logo-liste-okumasi', 'logo-fatura-okumasi', 'logo-malzeme-kodu-okumasi', 'logo-malzeme-karti-okumasi', 'logo-stok-okumasi', 'logo-kullanim-okumasi', 'logo-irsaliye-okumasi', 'logo-son-alis-okumasi', 'logo-fatura-listesi-okumasi', 'logo-cari-hareket-okumasi', 'logo-sozluk-okumasi', 'logo-yardimci-surumu', 'logo-gonderim-nobeti', 'logo-senkron', 'logo-teklif-durumu', 'logo-teklif-projesi', 'logo-dis-siparis-duzeltme']);
     const { cagri } = await agsiz(async () => {
       assert.deepEqual(await tur({ kopru: null, bellek: yeniSurecBellegi(), saat: () => new Date(simdi) }), { tur: 'ortam-degiskeni-yok' });
       assert.equal(await isiBirKezCalistir(vt(), isler[0]!), 'bekliyor');
@@ -563,6 +563,8 @@ describe('Logo malzeme kartı gönderimi, sahte köprüyle uçtan uca (kart #207
       assert.equal(await isiBirKezCalistir(vt(), isler[3]!), 'bekliyor', '3315: proje işi de istek atmadan bekler');
       assert.equal(await isiBirKezCalistir(vt(), isler.at(-1)!), 'bekliyor', 'D7 düzeltme işi anahtarı kapalıyken istek atmadan bekler');
       assert.equal(await isiBirKezCalistir(vt(), isler.find((i) => i.ad === 'logo-senkron')!), 'bekliyor', '4422: senkron işi de istek atmadan bekler');
+      assert.equal(await isiBirKezCalistir(vt(), isler.find((i) => i.ad === 'logo-teklif-durumu')!), 'bekliyor', '4636 A: teklif durumu işi de istek atmadan bekler');
+      assert.equal(await isiBirKezCalistir(vt(), isler.find((i) => i.ad === 'logo-teklif-projesi')!), 'bekliyor', '4636 B: teklif proje işi de istek atmadan bekler');
       // Asıl iş tanımı (ortam değişkenleri süreçten okunur) zamanlayıcıyla koşar; durum sağlık ayrıntısına düşer.
       const zamanlayici = zamanlayiciKur({
         vt: vt(), gunluk: { error: () => undefined, warn: () => undefined },
