@@ -1252,6 +1252,11 @@ export async function adimGirdiPayi(db: Db, uretimEmriId: number, isEmriId: numb
   if (plan === null) return null;
   const kalemler = plan.sarflar.map((x) => ({ malzemeId: x.malzemeId, statuId: x.statuId, miktar: x.miktar }));
   if (plan.cevirme !== null) kalemler.push({ malzemeId: plan.cevirme.malzemeId, statuId: plan.cevirme.kaynakStatuId, miktar: plan.cevirme.miktar });
+  // 4641: statüsüz ilk adım taşıdığı hammaddeyi ne düşer ne çevirir (parça sonraki adımda düşer); hatalı parçanın payı yine odur.
+  const tasinan = bilgi.oncekiOpNolari.length === 0 ? bilgi.girdiler.find((x) => x.malzemeNo === bilgi.tasinan?.malzemeNo) : undefined;
+  if (tasinan !== undefined && !kalemler.some((k) => k.malzemeId === tasinan.malzemeNo)) {
+    kalemler.push({ malzemeId: tasinan.malzemeNo, statuId: null, miktar: adetMiktari(BigInt(adet) * 1000n, tasinan.miktar, tasinan.bolen) });
+  }
   return kalemler;
 }
 
