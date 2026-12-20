@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { kalipHatasi, numaraDonemi, numaraKur } from '#paylasilan/numara.ts';
 import { STOK_AYARLARI } from '#paylasilan/ayarlar/stok.ts';
-import { BOS_SAYACLAR, LOT_HARF_SIRASI_EN_COK, harfEki, lotDagilimi, lotNoEkli, lotBolmeSatiri, lotGonderimi, sonrakiEk, uretimLotuSecenekleri, uretimLotuTeslimEngeli } from './uretim-lotu-kurallar.ts';
+import { BOS_SAYACLAR, KARANTINA_BEKLER, KARANTINA_SECENEGI, karantinaLotuMu, LOT_HARF_SIRASI_EN_COK, harfEki, lotDagilimi, lotNoEkli, lotBolmeSatiri, lotGonderimi, sonrakiEk, uretimLotuSecenekleri, uretimLotuTeslimEngeli } from './uretim-lotu-kurallar.ts';
 
 test('4620 harf eki: I, O, K, H, W atlanir; 21 harften sonra AA, AB', () => {
   const tek = Array.from({ length: 21 }, (_, i) => harfEki(i + 1));
@@ -147,4 +147,15 @@ test('4620 D4b Okut seçenekleri: yolda, depoda, istasyonda, stoksuz ve kapalı 
   assert.equal(uretimLotuSecenekleri({ ...temel, siradaki: null }).teslimEt.metin, 'Nereye: istasyon ya da yer okut.');
   const kapali = uretimLotuSecenekleri({ ...temel, kartAcik: false });
   assert.deepEqual([kapali.isEmri.acik, kapali.teslimEt.metin], [false, 'Kart kapalı.']);
+});
+
+test('4620 D5c -K lotu: yalnız -K<n> eki kalite kararı bekler; teslim engeli ve Okut seçenekleri nedeni yazar', () => {
+  assert.deepEqual(['UL-2600001-K1', 'UL-2600001-K12', 'UL-2600001', 'UL-2600001-A', 'UL-2600001-H1', 'UL-2600001-W1', null].map(karantinaLotuMu),
+    [true, true, false, false, false, false, false]);
+  const l = { durum: 'acik' as const, malzemeId: 7, uretimEmriId: 600, lotPartisi: null, yoldaki: null, uretimLotNo: 'UL-2600001-K1' };
+  assert.deepEqual(uretimLotuTeslimEngeli(l, { malzemeId: 7, partiId: undefined, uretimEmriId: undefined }), { ileti: KARANTINA_BEKLER, cakisma: false });
+  const temel = { kartAcik: true, gelen: null, yoldaki: null, yerVar: true, stoklu: true, istasyonda: true, baslamis: false, siradaki: null, anaEylem: 'isi-ac' as const };
+  const k = uretimLotuSecenekleri({ ...temel, karantina: true });
+  assert.deepEqual([k.isEmri, k.teslimEt], [{ acik: false, metin: KARANTINA_SECENEGI }, { acik: false, metin: KARANTINA_SECENEGI }]);
+  assert.equal(uretimLotuSecenekleri(temel).isEmri.acik, true);
 });

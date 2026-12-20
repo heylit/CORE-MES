@@ -2462,6 +2462,8 @@ export const uretimLotuSatiri = z.object({
   mamulRevizyonu: z.string().nullable(),
   adet: z.number().int().nullable(),
   durum: z.enum(URETIM_LOTU_DURUMLARI),
+  // 4620 D5c: hatalı parçayla ayrılan -K lotu; kalite kararını bekler, teslim edilmez ve bölünmez.
+  kaliteKarariBekliyor: z.boolean(),
   kayitZamani: zamanSemasi,
 });
 export type UretimLotuSatiri = z.output<typeof uretimLotuSatiri>;

@@ -296,6 +296,10 @@ export async function sayimEkle(db: Db, y: SayimYazisi): Promise<{ isEmriId: num
   return { isEmriId: satir?.isEmriId ?? null };
 }
 
+// 4620 D5c: adımın sayımlarında geçen refakat kartları (hatalı parçanın lotu kartsız girilince aranır; tek açık lot kartı varsa o).
+export const adimSayimKartlari = async (db: Db, isEmriId: number): Promise<number[]> =>
+  (await db.sorgu<{ id: number }>('SELECT DISTINCT refakat_partisi_id AS id FROM uretim_sayimi WHERE is_emri_id = $1 AND refakat_partisi_id IS NOT NULL ORDER BY 1', [isEmriId])).map((r) => r.id);
+
 // 327 a: emirde hiç sağlam satırı yoksa ilk parça onaylanmamıştır; ret sonrası sayılan da yeniden karar bekler (136 a).
 // 744 a: iş emri verilince bakılan o adımın sağlamıdır (ilk parça adım başınadır); verilmezse emrin.
 export async function ilkParcaOnaysiz(db: Db, emirId: number, isEmriId: number | null = null): Promise<boolean> {

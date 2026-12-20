@@ -32,7 +32,7 @@ import {
   istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu, refakatEtiketi, refakatTeslimEngeli, refakatAnaEylemi, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, AYRILMIS_KONUM_TURLERI,
 } from '../kurallar.ts';
 import type { IstekGecisi } from '../kurallar.ts';
-import { uretimLotuSecenekleri } from '../uretim-lotu-kurallar.ts';
+import { karantinaLotuMu, uretimLotuSecenekleri } from '../uretim-lotu-kurallar.ts';
 import { lotTeslimPartisi } from './uretim-lotu.ts';
 import * as sorgular from '../sorgular.ts';
 import { hareketinAkisTeslimi } from '../sorgular/uretim-akisi/sorgular.ts';
@@ -932,7 +932,7 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
           const buradakiler = kartSatirlari.flatMap((x) => (x.istasyonId !== null && istasyonlar.has(x.istasyonId) ? [x.istasyonId] : []));
           const oneri = m.yerler.length === 0 || yoldaki !== null ? null : await sepetHedefOnerisi(db, r.malzemeId, m.yerler[0]!.konumId, r, false);
           lotSecenekleri = uretimLotuSecenekleri({
-            kartAcik: refakat.durum === 'acik', anaEylem,
+            kartAcik: refakat.durum === 'acik', anaEylem, karantina: karantinaLotuMu(r.uretimLotNo),
             gelen: gelen === undefined ? null : { hedef: adlar.get(gelen.hedefKonumId)?.ad ?? null, miktar: bindenMetin(binde(gelen.miktar)) },
             yoldaki: yoldaki === null ? null : { hedef: adlar.get(yoldaki.hedefKonumId)?.ad ?? null },
             yerVar: m.yerler.length > 0, stoklu: lotId !== null && (await sorgular.lotBakiyeleri(db, lotId)).some((b) => binde(b.miktar) > 0n),
