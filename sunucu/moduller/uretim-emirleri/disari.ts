@@ -883,6 +883,7 @@ export async function emirDugumleri(db: Db, uretimEmriId: number): Promise<Map<n
 // 4335: stok, emrin sarfında ve fason dönüşünü almasında üste birleşmiş kolların partisini de emrinki sayar (kolun parçası birleşmede
 // üstte sürer). Yetki denetlemez.
 export { birlesmisKolKimlikleri as emrinBirlesmisKollari } from './sorgular.ts';
+export { emirleriPaylas as lotBirlesmesiIcinEmirleriKilitle } from './sorgular/ust-emir/sorgular.ts';
 // 1868: adimUretimBilgisi ve emirDugumleri'nin toplu biçimi (stok Teslim al, istasyondaki her adım için tek okuma).
 export const { adimUretimBilgileri, emirlerinDugumleri, emirlerinAdimIstasyonlari } = isEmri;
 

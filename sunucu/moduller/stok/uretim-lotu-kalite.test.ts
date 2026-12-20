@@ -18,7 +18,8 @@ import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { emirBaslat, emirBitir, emirSayim, hataliKarariVer, hataliKayitlari, hataliLotlariCozucusuKaydet, isEmriKaynagiYaz, operatorTerminaliyle, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 import { karantinaAdetFarki, reworkPayiYok } from './servis.ts';
-import { hataliKayitLotlari, hurdaSayimiYansit } from './disari.ts';
+import { reworkAyriSurer } from './uretim-lotu-kurallar.ts';
+import { emirBirlestiYansit, hataliKayitLotlari, hurdaSayimiYansit } from './disari.ts';
 
 // 4620 D7c: kalite kararıyla giren parça lota yazılır (KURGU T1, madde 5, 7 a; Risk D7c koşul 1-4): rework -W'ye, hurda -H'ye, kabul -K'ye.
 const PAROLA = 'dogru-parola-1';
@@ -574,5 +575,108 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
     const iki = await say();
     assert.ok(iki.kayit >= 3, String(iki.kayit));
     assert.equal(iki.lot, 1, 'tek toplu sorgu');
+  });
+  // 4620 D7c2b: -W ana lota katılır (D6 birleştirme; Risk D7c2b koşul 1-2, Test D7c2b tablosu). Kolun katılması burada doğrudan yazılır:
+  // statüsüz rotada kol bitince -W'nin hammaddesi biter (stoksuz lot birleşmez, T9); katılmanın stok yansıması gerçek yoldan (emirBirlestiYansit).
+  const kolKatildi = async (kol: number, ana: number): Promise<void> => {
+    await o().sahip.sorgu('ALTER TABLE uretim_emri DISABLE TRIGGER USER');
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now(), birlestigi_emir_id = $2 WHERE id = $1", [kol, ana]);
+    await o().sahip.sorgu('ALTER TABLE uretim_emri ENABLE TRIGGER USER');
+    await o().vt.tx((db) => emirBirlestiYansit(db, { uretimEmriId: kol, hedefEmirId: ana, kisiId: kisiler.get('yonetici')! }));
+  };
+  const birlestir = (idler: number[]) => istek<{ yeni: { id: number; lotNo: string }; birlesenler: string[] } & Hata>('depo', 'POST', '/stok/uretim-lotlari/birlestir', { lotIdler: idler });
+  const lotKaydi = async (id: number) => (await o().vt.tek<{ emir: number; birlestigi: number | null }>(
+    'SELECT uretim_emri_id AS emir, birlestigi_refakat_partisi_id AS birlestigi FROM stok_refakat_partisi WHERE id = $1', [id]))!;
+
+  test('D7c2b ana lota kat: katılmış kolun -W\'si aynı son adımdaki ana lotla birleşir; yeni harf ana emirde, soy iki birleşme, miktar ve rezerve korunur', async () => {
+    const x = await koldaHatali(2);
+    await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) VALUES ($1, NULL, $2, 6)', [x.hm, x.e]);
+    await karar(x.h.kayit, 'rework');
+    const w = await wLotu(x.ul.lotNo);
+    assert.deepEqual(await rezerveler(x.hm), [{ emir: x.e, m: '5.000' }, { emir: x.h.kol, m: '1.000' }]);
+    assert.match((await birlestir([x.ul.id, w.id])).govde.mesaj, /başka emrin lotu/, 'kol katılmadan -W ana lota katılmaz');
+    await kolKatildi(x.h.kol, x.e);
+    assert.deepEqual(await rezerveler(x.hm), [{ emir: x.e, m: '6.000' }], 'kolun rezervesi katılmada ana emre döner (Risk koşul 2)');
+    const ilk = await birlestir([x.ul.id, w.id]);
+    assert.deepEqual([ilk.durum, ilk.govde.mesaj], [409, reworkAyriSurer(10)], '-W adımı yeniden yapmadan katılmaz (son adımı üstünden devralınmaz)');
+    const s = await terminal(x.e, { tur: 'saglam', adet: 1, refakatPartisiId: w.id });
+    assert.equal(s.durum, 200, s.mesaj ?? '');
+    const k = await birlestir([x.ul.id, x.h.kLot.id]);
+    assert.equal(k.durum, 400);
+    assert.match(k.govde.mesaj, new RegExp(x.h.kLot.lotNo), '-K birleşmez');
+    const on = await istek<{ engel: string | null; sonrakiNo: string | null; miktar: string }>('depo', 'GET', `/stok/uretim-lotlari/birlestirme?idler=${w.id},${x.ul.id}`);
+    assert.deepEqual([on.durum, on.govde.engel, on.govde.sonrakiNo, on.govde.miktar], [200, null, `${x.ul.lotNo}-A`, '6']);
+    const once = { ul: await partiBakiyesi(x.ulParti), w: await partiBakiyesi((await lotPartisi(w.id, x.hm))!) };
+    assert.deepEqual(once, { ul: '5.000', w: '1.000' });
+    const b = await birlestir([w.id, x.ul.id]);
+    assert.equal(b.durum, 200, JSON.stringify(b.govde));
+    assert.equal(b.govde.yeni.lotNo, `${x.ul.lotNo}-A`, 'yeni harf ana lotun kökünden');
+    assert.deepEqual(await lotKaydi(b.govde.yeni.id), { emir: x.e, birlestigi: null }, 'yeni lot ana emirde');
+    assert.equal(await partiBakiyesi((await lotPartisi(b.govde.yeni.id, x.hm))!), '6.000', 'miktar korunur');
+    assert.deepEqual([await partiBakiyesi(x.ulParti), await partiBakiyesi((await lotPartisi(w.id, x.hm))!)], ['0.000', '0.000']);
+    assert.deepEqual((await lotKaydi(w.id)).birlestigi, b.govde.yeni.id);
+    const soy = await o().vt.sorgu<{ ust: number }>("SELECT ust_refakat_partisi_id::int AS ust FROM stok_uretim_lotu_soyu WHERE alt_refakat_partisi_id = $1 AND tur = 'birlesme' ORDER BY ust", [b.govde.yeni.id]);
+    assert.deepEqual(soy.map((r) => r.ust), [x.ul.id, w.id].sort((p, q) => p - q));
+    assert.deepEqual(await rezerveler(x.hm), [{ emir: x.e, m: '6.000' }], 'kol rezervesi 0, ana toplam korunur');
+  });
+
+  test('D7c2b ana lot ilerlediyse 409 ve yazma yok; -W ayrı sürer', async () => {
+    const x = await koldaHatali(3);
+    await karar(x.h.kayit, 'rework');
+    const w = await wLotu(x.ul.lotNo);
+    await kolKatildi(x.h.kol, x.e);
+    assert.equal((await terminal(x.e, { tur: 'saglam', adet: 1, refakatPartisiId: w.id })).durum, 200);
+    await bitir(x.e, 7);
+    await baslat(x.e, x.ul.id);
+    assert.equal((await terminal(x.e, { tur: 'saglam', adet: 1, refakatPartisiId: x.ul.id })).durum, 200);
+    const lotSayisi = async () => (await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_refakat_partisi WHERE kok_refakat_partisi_id = $1', [x.ul.id]))!.n;
+    const n = await lotSayisi();
+    const b = await birlestir([x.ul.id, w.id]);
+    assert.equal(b.durum, 409, JSON.stringify(b.govde));
+    assert.equal(b.govde.mesaj, reworkAyriSurer(20), '-W OP10\'da, ana lot OP20\'de');
+    assert.equal(await lotSayisi(), n, 'yeni lot açılmaz');
+    assert.deepEqual([(await lotKaydi(x.ul.id)).birlestigi, (await lotKaydi(w.id)).birlestigi], [null, null]);
+  });
+
+  test('D7c2b -W kartıyla hurda: kökün sayacıyla -K ve -H, hammadde -W partisinden (madde 7)', async () => {
+    const x = await koldaHatali();
+    await karar(x.h.kayit, 'rework');
+    const w = await wLotu(x.ul.lotNo);
+    const wParti = (await lotPartisi(w.id, x.hm))!;
+    const b = await kolaIstasyon(x.h.kol);
+    const g = await istek<{ teslim: { id: number; surum: number } } & Hata>('depo', 'POST', '/stok/teslimler/gonder', {
+      malzemeId: x.hm, miktar: '1', statuId: null, kaynak: { istasyonId: x.a.id }, hedef: { istasyonId: b.id }, refakatPartisiId: w.id, kaynakKimligi: randomUUID(),
+    });
+    assert.equal(g.durum, 200, JSON.stringify(g.govde));
+    assert.equal((await istek('operator', 'POST', `/stok/teslimler/${g.govde.teslim.id}/teslim-al`, { surum: g.govde.teslim.surum, alinan: '1' })).durum, 200);
+    await baslat(x.h.kol, w.id);
+    const ulOnce = await partiBakiyesi(x.ulParti);
+    const h = await hataliAyir(x.h.kol, w.id, 1);
+    assert.equal(h.kLot.lotNo, `${x.ul.lotNo}-K2`, 'kökün K sayacı');
+    await karar(h.kayit, 'hurda');
+    const hLot = (await o().vt.tek<{ id: number }>('SELECT id::int FROM stok_refakat_partisi WHERE lot_no = $1', [`${x.ul.lotNo}-H1`]));
+    assert.ok(hLot !== null, '-H kökün H sayacıyla');
+    const soy = await o().vt.sorgu<{ ust: number; tur: string }>('SELECT ust_refakat_partisi_id::int AS ust, tur FROM stok_uretim_lotu_soyu WHERE alt_refakat_partisi_id = ANY($1::int[]) ORDER BY id', [[h.kLot.id, hLot.id]]);
+    assert.deepEqual(soy, [{ ust: w.id, tur: 'karantina' }, { ust: h.kLot.id, tur: 'hurda' }], 'soy -W -> -K2 -> -H1');
+    assert.equal(await partiBakiyesi(wParti), '0.000', 'hammadde -W partisinden düşer');
+    assert.equal(await partiBakiyesi(x.ulParti), ulOnce, 'ana lot değişmez');
+  });
+
+  test('D7c2b eşzamanlı birleştirme ve ana lotun sonraki adım sayımı: ikisi birden geçmez; son adım kilit altında yeniden okunur (Risk koşul 1)', async () => {
+    const x = await koldaHatali(3);
+    await karar(x.h.kayit, 'rework');
+    const w = await wLotu(x.ul.lotNo);
+    await kolKatildi(x.h.kol, x.e);
+    assert.equal((await terminal(x.e, { tur: 'saglam', adet: 1, refakatPartisiId: w.id })).durum, 200);
+    await bitir(x.e, 7);
+    await baslat(x.e, x.ul.id);
+    const [b, s] = await Promise.all([birlestir([x.ul.id, w.id]), terminal(x.e, { tur: 'saglam', adet: 1, refakatPartisiId: x.ul.id })]);
+    assert.ok(!(b.durum === 200 && s.durum === 200), 'OP20\'ye geçen ana lot OP10\'daki -W ile birleşmez');
+    assert.ok(b.durum === 200 || s.durum === 200, `${JSON.stringify(b.govde)} ${s.mesaj ?? ''}`);
+    if (s.durum === 200) assert.equal(b.govde.mesaj, reworkAyriSurer(20));
+    const toplam = (await o().vt.tek<{ m: string }>(
+      `SELECT COALESCE(sum(b.miktar), 0)::numeric(18,3)::text AS m FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id
+        JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id WHERE p.malzeme_id = $1 AND (r.id = $2 OR r.kok_refakat_partisi_id = $2)`, [x.hm, x.ul.id]))!.m;
+    assert.equal(toplam, '6.000', 'hammadde toplamı korunur');
   });
 });
