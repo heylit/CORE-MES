@@ -256,7 +256,9 @@ describe('roller göçü var olan veritabanında (gerçek PostgreSQL)', () => {
         [sema],
       )).length > 0;
     let bekliyor = false;
-    for (let i = 0; i < 200 && !bitti && !bekliyor; i += 1) {
+    // Sınır sayı değil süre: eşzamanlı koşuda göç kilide 2 sn'den geç ulaşabilir; göç biterse döngü zaten çıkar.
+    const sonAn = Date.now() + 60_000;
+    while (!bitti && !bekliyor && Date.now() < sonAn) {
       bekliyor = await kilitBekleyen();
       if (!bekliyor) await new Promise((coz) => { setTimeout(coz, 10); });
     }
