@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
-import { eylemAdresi, talepEylemi } from './eylem-adresi.ts';
+import { eylemAdresi, talepEylemi, talepOnayiAdresi } from './eylem-adresi.ts';
 
 // Bütün durumlar; Record anahtarı sözleşmeye yeni durum eklenince tip hatası verir.
 const DURUM_SIRASI = { taslak: 1, talep_onayda: 2, teklif_isteniyor: 3, degerlendirme: 4, onayda: 5, siparis_verildi: 6, teslim_alindi: 7, iptal: 8 } satisfies Record<Talebim['durum'], number>;
@@ -25,7 +25,7 @@ describe('4417 T2: tuş matrisi (durum x karar onayı x işlem)', () => {
 
   it('onaycı (onayla, yaz yok): talep onayında Talebi onayla (4542), onaysız onayda Teklifi onayla; kararOnayli gelmemişse onaysız sayılır', () => {
     expect(TALEP_DURUMLARI.map((d) => [d, etiket(d, false, ONAY), etiket(d, true, ONAY)])).toEqual([
-      ['taslak', null, null], ['talep_onayda', 'Talebi onayla', 'Talebi onayla'], ['teklif_isteniyor', null, null], ['degerlendirme', null, null],
+      ['taslak', null, null], ['talep_onayda', 'İncele ve onayla', 'İncele ve onayla'], ['teklif_isteniyor', null, null], ['degerlendirme', null, null],
       ['onayda', 'Teklifi onayla', null], ['siparis_verildi', null, null], ['teslim_alindi', null, null], ['iptal', null, null],
     ]);
     expect(etiket('onayda', undefined, ONAY)).toBe('Teklifi onayla');
@@ -49,9 +49,10 @@ describe('4417 T2: tuş matrisi (durum x karar onayı x işlem)', () => {
 describe('4542 a: Talebi onayla', () => {
   const bekleyen = (ek: Partial<Pick<Talebim, 'talepOnayiReddi' | 'benim' | 'kendiOnaylayamaz'>> = {}) => ({ id: ID, durum: 'talep_onayda' as const, talepOnayiReddi: null, ...ek });
 
-  it('onay yetkisi olana pencere açan tuş; adresi Onaylar\'daki karşılığı', () => {
-    expect(talepEylemi(bekleyen(), ONAY)).toEqual({ etiket: 'Talebi onayla', simge: 'check', adres: `/satin-alma/onaylar?talep=${ID}`, pencere: 'talep-onayi' });
-    expect(talepEylemi(bekleyen({ benim: false }), IKISI)?.etiket).toBe('Talebi onayla');
+  it('4665 (T11): onay yetkisi olana tek tuş "İncele ve onayla"; talebin sayfasını açar (pencere yok, karar sayfadaki bantta)', () => {
+    expect(talepEylemi(bekleyen(), ONAY)).toEqual({ etiket: 'İncele ve onayla', simge: 'check', adres: `/satin-alma/talepler?talep=${ID}` });
+    expect(talepOnayiAdresi({ id: 'a&b' }, 'onaylar')).toBe('/satin-alma/talepler?talep=a%26b&donus=onaylar');
+    expect(talepEylemi(bekleyen({ benim: false }), IKISI)?.etiket).toBe('İncele ve onayla');
   });
 
   it('talebi açan ya da talep eden (benim), reddedilmiş talep, onay yetkisi olmayan tuş görmez', () => {
@@ -61,14 +62,14 @@ describe('4542 a: Talebi onayla', () => {
   });
 
   it('4577: dört göz kapalıyken (kendiOnaylayamaz false) açan da tuşu görür; açıkken görmez; eski sunucuda benim geçerli', () => {
-    expect(talepEylemi(bekleyen({ benim: true, kendiOnaylayamaz: false }), ONAY)?.etiket).toBe('Talebi onayla');
+    expect(talepEylemi(bekleyen({ benim: true, kendiOnaylayamaz: false }), ONAY)?.etiket).toBe('İncele ve onayla');
     expect(talepEylemi(bekleyen({ benim: true, kendiOnaylayamaz: true }), ONAY)).toBeNull();
     expect(talepEylemi(bekleyen({ benim: true }), ONAY)).toBeNull();
   });
 
   it('sıra: Talebi onayla > Teklif al > Teklifi onayla > Siparişe çevir', () => {
     expect([etiket('talep_onayda', false, IKISI), etiket('taslak', false, IKISI), etiket('onayda', false, IKISI), etiket('onayda', true, IKISI)])
-      .toEqual(['Talebi onayla', 'Teklif al', 'Teklifi onayla', 'Siparişe çevir']);
+      .toEqual(['İncele ve onayla', 'Teklif al', 'Teklifi onayla', 'Siparişe çevir']);
   });
 });
 

@@ -196,7 +196,7 @@ describe('satin-alma talep onayı 4420 E1 (gerçek PostgreSQL)', () => {
     assert.ok(alan.some((x) => x.k === 'vekil'), JSON.stringify(alan));
     assert.equal(new Set(alan.map((x) => x.k)).size, alan.length, 'kişi başına tek olay');
     assert.match(alan[0]!.baslik, /iş günüdür talep onayı bekliyor$/);
-    assert.equal(alan[0]!.yol, `/satin-alma/talepler?talep=${t.id}`);
+    assert.equal(alan[0]!.yol, `/satin-alma/talepler?talep=${t.id}&donus=onaylar`);
     // Okunsa da yinelenmez (2432).
     await sahip.sorgu("UPDATE bildirim_kaydi SET okundu = now() WHERE tur = 'satin-alma.hatirlatma-taslak-bekliyor'");
     await vt().tx((db) => servis.hatirlatmalariYenile(db));

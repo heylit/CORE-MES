@@ -223,6 +223,20 @@ describe('4421, 4436: Onaylar tablosu', () => {
     expect([hucre(satir('o:o1:k1'), 'firma'), hucre(satir('o:o1:k1'), 'tutar')]).toEqual(['Deneme Tedarikçi', '100 TL']);
   });
 
+  it('4665 (T11, Risk 1): bekleyen talep onayı satırında tek tuş İncele ve onayla; talebin sayfasını dönüşle açar, karar yazmaz', () => {
+    cleanup();
+    S.requests.e = { ...talep('e', 'reqApproval', []), award: null, acanKisiId: 4,
+      talepOnaylari: [{ id: 5, tur: 'gonder', zaman: '2026-12-01T08:00:00.000Z', kisiId: 4, kisiAdi: 'Deneme Talep Eden', notlar: '', vekaletenAdi: null }] };
+    bump();
+    render(<MemoryRouter initialEntries={['/satin-alma/onaylar']}><Adres /><Routes><Route path="/satin-alma/onaylar" element={<TumOnaylar />} /><Route path="*" element={null} /></Routes></MemoryRouter>);
+    const tr = satir('tb:e:k1')!;
+    expect(within(tr).queryByRole('button', { name: 'Onayla: T-e' })).toBeNull();
+    expect(within(tr).queryByRole('button', { name: 'Reddet: T-e' })).toBeNull();
+    fireEvent.click(within(tr).getByRole('button', { name: 'İncele ve onayla: T-e' }));
+    expect(screen.getByTestId('adres').textContent).toBe('/satin-alma/talepler?talep=e&donus=onaylar');
+    expect(satirKarari).not.toHaveBeenCalled();
+  });
+
   it('4661 D2: kararı verenin onayı "Kendi onayı" rozetli; bekleyen kendi kararında dört gözde Onayla yok, kapalıyken pencere uyarır', async () => {
     cleanup();
     S.requests.a = { ...S.requests.a!, award: { ...S.requests.a!.award!, kararVerenId: '8' } };

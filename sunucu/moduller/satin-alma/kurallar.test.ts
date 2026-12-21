@@ -853,7 +853,7 @@ test('4665 (T8, T9): onay bekleyen talep süre dolunca onaycılara "N iş günü
   const onayda = (x: Partial<HatirlatmaTalebi> = {}) => hTalep({ durum: 'talep_onayda', talepOnayiBekliyor: true, sonGonderim: { an: '2026-11-02T09:00:00.000Z', gun: '2026-11-02' }, ...x });
   assert.deepEqual(olay(onayda(), '2026-11-03'), [], '1 iş günü < 2');
   assert.deepEqual(olay(onayda(), '2026-11-04').map((x) => [x.baslik, x.kaynakKimlik, x.yol, x.onaycilara]),
-    [['ST-1: 2 iş günüdür talep onayı bekliyor', 't1:2026-11-02T09:00:00.000Z', '/satin-alma/talepler?talep=t1', true]], 'N = süre eşiği doldurur');
+    [['ST-1: 2 iş günüdür talep onayı bekliyor', 't1:2026-11-02T09:00:00.000Z', '/satin-alma/talepler?talep=t1&donus=onaylar', true]], 'N = süre eşiği doldurur');
   assert.equal(olay(onayda(), '2026-11-05')[0]!.kaynakKimlik, 't1:2026-11-02T09:00:00.000Z', 'ertesi gün aynı dönem (tek kayıt)');
   assert.deepEqual(olay(onayda({ sonGonderim: { an: '2026-11-04T09:00:00.000Z', gun: '2026-11-04' } }), '2026-11-05'), [], 'yeniden gönderim sayımı sıfırlar');
   assert.deepEqual(olay(onayda({ talepOnayiBekliyor: false }), '2026-11-05'), [], 'reddedilmiş, sahibinde');

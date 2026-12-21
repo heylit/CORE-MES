@@ -23,7 +23,7 @@ import { basamakEksigi, basamakYazabilir, reportCSV, unlinkedItems } from "./mem
 import { partileriUnut } from "./partiler.ts";
 import { kartEslesmesi, kategoriNotu, rehberRozetleri, talepRehberi } from "./onayli-ekran.ts";
 import { oneriPenceresiHTML } from "./onay-onerisi.ts";
-import { KENDI_ONAYI_METNI, KENDI_TALEBI_METNI, kararFirmalari, kararOnayiKaydi, kendiKarariMi } from "./karar-onayi.ts";
+import { KENDI_ONAYI_METNI, kararFirmalari, kararOnayiKaydi, kendiKarariMi } from "./karar-onayi.ts";
 import { rehberSirasi } from "./onayli.ts";
 import { ODEME_SEKLI, siparisTakibi, takibiUnut, takipGuncelle } from "./takip.ts";
 import { printDoc, siparisMetniGovdesi } from "./docs.ts";
@@ -1745,21 +1745,6 @@ const spOneriKarari = (sonuc: "onay" | "ret") => (_el: HTMLElement, r: PurchaseR
     toast(degisiklik ? (sonuc === "onay" ? "Değişiklik onaylandı, siparişe uygulandı" : "Değişiklik reddedildi") : sonuc === "onay" ? "Onaylandı, sipariş verildi" : "Sipariş önerisi reddedildi");
   });
 };
-// 4416 a: talebin kendi onayı; ret notu zorunlu (talep sahibine gider).
-const talepOnayiKarari = (sonuc: "onay" | "ret") => (_el: HTMLElement, r: PurchaseRequest | null) => {
-  if (!r || r.status !== "reqApproval" || !onaylayabilir()) return;
-  const alan = document.querySelector<HTMLInputElement>("#tap-note");
-  const not = alan?.value.trim() ?? "";
-  if (sonuc === "ret" && !not) { toast("Ret nedenini Not alanına yazın; talep sahibi görür."); alan?.focus(); return; }
-  const gonder = () => void backend.talepOnayiKarari(r.id, sonuc, not).then(ok => {
-    if (ok) toast(sonuc === "onay" ? "Talep onaylandı, satın almaya düştü" : "Talep reddedildi, sahibine döndü");
-  });
-  // 4661 D2: kendi talebini onaylayan ayrıca teyit eder; dört göz açıkken bu düğme ona hiç çıkmaz.
-  if (sonuc === "onay" && S.me?.id !== undefined && r.acanKisiId !== undefined && Number(S.me.id) === r.acanKisiId) { confirmModal(KENDI_TALEBI_METNI, gonder, "Onayla"); return; }
-  gonder();
-};
-ACTIONS["talep-onayla"] = talepOnayiKarari("onay");
-ACTIONS["talep-reddet"] = talepOnayiKarari("ret");
 ACTIONS["sp-oneri-onayla"] = spOneriKarari("onay");
 ACTIONS["sp-oneri-reddet"] = spOneriKarari("ret");
 document.addEventListener("change", (e) => {
