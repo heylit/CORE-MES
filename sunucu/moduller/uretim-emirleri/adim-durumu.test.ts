@@ -211,7 +211,9 @@ describe('uretim-emirleri adım durumu (2893, gerçek PostgreSQL)', () => {
       // Fason dönüşünün otomatik kontrol adımı: yeri atanmamış, "—" yazılır.
       [25, null, null, false, 0, 4],
     ]);
-    assert.equal(JSON.stringify(t.govde).includes('ORN Fasoncu D4'), false, 'fason firmasının adı terminale gitmez');
+    assert.equal(JSON.stringify(t.govde).includes('ORN Fasoncu D4'), false, 'fason firmasının adı terminale gitmez');    // 4646: adımın istasyon kimliği (Rota sekmesinde giren/çıkan malzeme okuması); fasonda ve yeri atanmamışta null.
+    const ilk = (await o().sahip.tek<{ istasyon_id: number }>('SELECT istasyon_id FROM makine WHERE id = $1', [m]))!.istasyon_id;
+    assert.deepEqual(terminal.adimlar.map((a) => a.istasyonId), [ilk, null, null]);
   });
 
   test('2893-2 b: elle onay durduran maddede gerekçeyle başlatmayı açar; sürüm değişince düşer; kaldırınca yeniden eksik', async () => {

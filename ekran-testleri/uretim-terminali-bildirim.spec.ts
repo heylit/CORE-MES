@@ -99,7 +99,7 @@ test.describe('uyarılar Bildirimler satırında, sol sütun kaymaz (4152)', () 
     if (klasor) await page.screenshot({ path: `${klasor}/bilgiler-${bilgi.project.name}.png` });
   });
 
-  // E (4637 F): üst panelde rota satırı yok; Rota penceresinde başka iş seçilince onun emrinin adımları, başka istasyonda süren adım yüzdesiyle.
+  // E (4637 F): üst panelde rota satırı yok; Rota penceresinde başka iş seçilince onun emrinin adımları, başka istasyonda süren adım durumuyla (4646: tüp gösterilince İlerleme sütunu yoktur).
   test('seçili işin rotası', async ({ page, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g1280', 'rıhtım geniş düzendedir');
     await kur(page);
@@ -110,7 +110,8 @@ test.describe('uyarılar Bildirimler satırında, sol sütun kaymaz (4152)', () 
     const secici = pencere.getByRole('combobox', { name: 'Rotası gösterilen iş' });
     const secenekler = await secici.locator('option').allTextContents();
     await secici.selectOption({ label: secenekler.find((o) => o.includes('UE-ORN-MIL'))! });
-    await expect(pencere.locator('tr', { hasText: 'Testere kesim' })).toContainText('%55');
+    await expect(pencere.locator('tr', { hasText: 'Testere kesim' })).toContainText('Başlayabilir');
+    await expect(pencere.locator('tr', { hasText: 'Testere kesim' })).not.toContainText('%55');
     const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
     if (klasor) await page.screenshot({ path: `${klasor}/secili-rota-${bilgi.project.name}.png` });
   });

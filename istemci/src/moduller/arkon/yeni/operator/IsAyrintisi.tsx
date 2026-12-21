@@ -45,7 +45,7 @@ export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec
   // Aktif iş formunun verisi ve alt çubuğun bugünkü pencereleri (teknik resim, talimatlar, rota); pencere önce kapanır.
   aktif: { bilgi: AktifIsBilgisi; resim: () => void; talimat: () => void };
   // 4240 D3: Rota sekmesinde rotası gösterilen iş (isler sırası) ve ekrandaki emrin rota okuma hatası.
-  rotaIsi: { secili: number; sec: (i: number) => void; ekranHatasi: boolean };
+  rotaIsi: { secili: number; sec: (i: number) => void; ekranHatasi: boolean; malzeme?: boolean };
   // 4240 D5: ekrandaki işin bildirimleri ve bugünkü Bilgiler penceresinin öteki parçaları.
   bildirim: BildirimSekmesiBilgisi;
   isler: readonly Is[];
@@ -170,7 +170,7 @@ export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec
           ]} />
         {sekme === 'aktif' ? <AktifIs bilgi={aktif.bilgi} /> : null}
         {sekme === 'bildirim' ? <BildirimSekmesi bilgi={bildirim} kapat={kapat} /> : null}
-        {sekme === 'rota' ? <RotaSekmesi bilgi={{ isler, ekranda, secili: rotaIsi.secili, sec: rotaIsi.sec, rotasi, ekranHatasi: rotaIsi.ekranHatasi }} /> : null}
+        {sekme === 'rota' ? <RotaSekmesi bilgi={{ isler, ekranda, secili: rotaIsi.secili, sec: rotaIsi.sec, rotasi, ekranHatasi: rotaIsi.ekranHatasi, malzeme: rotaIsi.malzeme }} /> : null}
         {sekme === 'isler' && suzgecVar ? (
           // İkinci düzey sekme değil süzgeç çipi (Arayüz ön bakışı 4240-D2): üst sekmeyle karışmaz, 360'ta kesilmez.
           <FiltreCipleri etiket="İş listesi süzgeci" secili={suzgec} sec={benim.suzgecYaz}
