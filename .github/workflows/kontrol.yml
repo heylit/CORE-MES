@@ -398,12 +398,9 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     # Parçanın dosyaları plandan; dosya süreleri bir sonraki planın bölmesi için yazılır (3310 a).
-    # Test dosyaları göçlü şablon veritabanından kopyalanır (4671): dosya başına göç kurulumu ~10 sn yerine ~0,2 sn.
     env:
       TMIV2_TEST_DOSYALARI: ci-plan/sunucu-${{ matrix.parca }}.txt
       TMIV2_TEST_SURE_DOSYASI: sure-sunucu-${{ matrix.parca }}.json
-      TMIV2_TEST_SABLON_KULLANICI: tmiv2_test_kurucu
-      TMIV2_TEST_SABLON_PAROLA: tmiv2-kurucu
     steps:
       - uses: actions/checkout@v4
       - id: node
@@ -441,14 +438,6 @@ jobs:
             psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d "$TMIV2_PG_TEST_DATABASE" \
               -v goc_parola="$TMIV2_PG_GOC_PASSWORD" -v uygulama_parola="$TMIV2_PG_PASSWORD" -f araclar/vt/kurulum.sql
           done
-      # Yalnız atılacak test sunucusunda: veritabanı açar ve atar, açık bağlantıyı kesebilir; tablo ve veri hakkı yoktur.
-      - name: Şablon kurucusu rolü
-        env:
-          PGPASSWORD: postgres
-        run: |
-          psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres \
-            -c "CREATE ROLE $TMIV2_TEST_SABLON_KULLANICI LOGIN CREATEDB PASSWORD '$TMIV2_TEST_SABLON_PAROLA'" \
-            -c "GRANT pg_signal_backend TO $TMIV2_TEST_SABLON_KULLANICI"
       - name: Taşıma denemesi (süper kullanıcının kurduğu veritabanında taşıma, doğrulama, geri alma)
         if: matrix.parca == 1
         env:
