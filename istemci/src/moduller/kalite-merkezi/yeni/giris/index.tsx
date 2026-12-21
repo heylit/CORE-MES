@@ -194,7 +194,7 @@ function KayitIslemi({ k, ac }: { k: KmGirisKaydi; ac: (id: number) => void }) {
 // 3117: giriş kalite kontrolü listesi. Satın alma lotları (kartı GKK isteyen) ve fason dönüşleri; görünüm tablonun durum çipleriyle
 // seçilir (4589, ortak tablo ilkesi 4547): Bekleyen, Karar bekleyen, Kaynağında muayene, Yapılan. Satır mal kabul satırına bağlı GKK
 // formunu açar. Liste ve form GKK uçlarının yetkisindedir (kalite-merkezi.onayla).
-export function GirisKontrolu({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikleri) {
+export function GirisKontrolu({ veri, yetki, gecis, gecisTamam }: EkranOzellikleri) {
   const [sekme, sekmeYaz] = useState<SekmeAdi>('bekleyen');
   const [baslangic, baslangicYaz] = useState(() => tesisGunu(Date.now() - (VARSAYILAN_GUN - 1) * GUN_MS));
   const [bitis, bitisYaz] = useState(() => tesisGunu(Date.now()));
@@ -266,19 +266,11 @@ export function GirisKontrolu({ veri, yetki, gecis, gecisTamam, git }: EkranOzel
     );
   }
 
-  const muayeneAc = yetki.yaz
-    ? (k: KmGirisKaydi) => {
-      git('muayeneler', {
-        ac: 'yeni',
-        on: { tur: 'Giriş', parcaNo: k.malzemeKod ?? '', parcaAdi: k.malzemeAd ?? '', lot: k.partiEtiketi ?? '', tedarikci: k.tedarikciAdi ?? '', miktar: Number(k.miktar) },
-      });
-    }
-    : null;
   if (acik !== null) {
     return (
       <div className="tc-km-gkk">
         <SayfaBasligi baslik="Giriş kontrolü (GKK)" simge="clipboard-check" />
-        <GkkFormu id={acik} ncrler={veri.ncr} sablonlar={veri.tpl} muayeneAc={muayeneAc} kapat={() => { acikYaz(null); }} />
+        <GkkFormu id={acik} ncrler={veri.ncr} sablonlar={veri.tpl} kapat={() => { acikYaz(null); }} />
       </div>
     );
   }

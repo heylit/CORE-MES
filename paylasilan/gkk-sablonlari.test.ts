@@ -41,6 +41,9 @@ test('kayıt şablonun şimdiki haliyle yazılır: revizyon, madde ve alan aynı
   assert.deepEqual(gkkSablonDenetle(s, bos), { tur: 'eksik', metin: '"Alet" alanı zorunlu.' });
   assert.deepEqual(gkkSablonDenetle(s, { ...k(), seriler: [{ no: 'S-1', hatali: false }] }), { tur: 'degisti' });
   assert.equal(gkkSablonDenetle(s, { ...k(), olcumler: [{ ad: 'Çap', istenen: '40 mm', olculen: null }] }), null, 'hammadde formunda ölçü açık');
+  // 4645: ölçüm her GKK formunun açılır bölümüdür; şablonda ölçü kapalı olsa da elle eklenen ölçüm reddedilmez.
+  const olcusuz = { ...s, gkk: { ...s.gkk, olcu: false } };
+  assert.equal(gkkSablonDenetle(olcusuz, { ...k(), olcumler: [{ ad: 'Sertlik', istenen: null, olculen: '30', sonuc: 'uygun' }] }), null, 'ölçü kapalı şablonda elle ölçüm');
 });
 
 test('standart GKK şablonlarında tablo yok ve her tür tek varsayılanla gelir', () => {

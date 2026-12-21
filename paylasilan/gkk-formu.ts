@@ -20,6 +20,9 @@ export interface GkkFormGirdisi {
   lot: { dokumNo: string | null; tedarikciPartiNo: string | null; sertifikaNo: string | null; sertifikaVar: boolean; istenenSertifikalar: readonly string[] };
   talep: { talepNo: string; talepEden: string | null; kalem: string; ozellik: string | null; aciklama: string | null; kabulSiniri: string | null } | null;
   kart: readonly { ad: string; deger: string }[];
+  // 4645: boş formda ölçüm satırları kartın ölçüleridir (ad, istenen); işlemler kartın operasyonları.
+  olculer: readonly { ad: string; deger: string }[];
+  islemler: readonly string[];
   // Boş formda şablonun bölümleri; dolu formda kayıttaki kontrol (sonuç ve alan değerleriyle).
   bolumler: readonly GkkFormBolumu[];
   kontrol: KmGkkKontrolu | null;
@@ -35,29 +38,38 @@ const zaman = (z: string | null): string => (z === null ? '' : belgeTarihi(z));
 
 export function gkkFormuKagidi(g: GkkFormGirdisi, bant: FormBandi, logo: BelgeLogosu | null): FormKagidi {
   const dolu = g.kontrol !== null;
-  const bolumler = dolu
+  const bolumler: { baslik: string; maddeler: readonly { metin: string; sonuc: MaddeSonucu | null }[]; alanlar: readonly { etiket: string; deger: string }[] }[] = dolu
     ? g.kontrol!.bolumler.map((b) => ({ baslik: b.baslik, maddeler: b.maddeler, alanlar: b.alanlar }))
     : g.bolumler.map((b) => ({ baslik: b.baslik, maddeler: b.maddeler.map((metin) => ({ metin, sonuc: null })), alanlar: b.alanlar.map((etiket) => ({ etiket, deger: '' })) }));
+  // 4645: ekrandaki sıra tek tabloda: kontrol listesi, ölçümler, işlemler. Ölçüm satırında İstenen ve Ölçülen dolar (sınır İstenen'in
+  // altında); kontrol maddesinde bu iki hücre boş kalır. Boş formda ölçüm satırları kartın ölçüleri ve elle yazılacak üç boş satırdır.
   let sira = 0;
-  const satirlar: KalemSatiri[] = bolumler.flatMap((b) => [
-    ...(b.baslik.trim() === '' ? [] : [{ hucreler: ['', { ad: b.baslik }, '', '', ''] } satisfies KalemSatiri]),
-    ...b.maddeler.map((m): KalemSatiri => {
-      sira += 1;
-      return { hucreler: [String(sira), m.metin, m.sonuc === 'uygun' ? X : '', m.sonuc === 'uygun_degil' ? X : '', m.sonuc === 'bakilmadi' ? X : ''] };
-    }),
+  const no = (): string => { sira += 1; return String(sira); };
+  const isaret = (s: MaddeSonucu | null | undefined): string[] => [s === 'uygun' ? X : '', s === 'uygun_degil' ? X : '', s === 'bakilmadi' ? X : ''];
+  const grup = (ad: string): KalemSatiri => ({ hucreler: ['', { ad }, '', '', '', '', ''] });
+  const k = g.kontrol;
+  const maddeSatirlari: KalemSatiri[] = bolumler.flatMap((b) => [
+    ...(b.baslik.trim() === '' ? [] : [grup(b.baslik)]),
+    ...b.maddeler.map((m): KalemSatiri => ({ hucreler: [no(), m.metin, '', '', ...isaret(m.sonuc)] })),
   ]);
+  const sinir = (alt: string | null | undefined, ust: string | null | undefined): string | null =>
+    (alt || ust ? `sınır ${alt || '—'} / ${ust || '—'}` : null);
+  const olcumSatirlari: KalemSatiri[] = dolu
+    ? k!.olcumler.map((o) => ({ hucreler: [no(), o.ad, o.istenen ?? '', o.olculen ?? '', ...isaret(o.sonuc)], altlar: [null, null, sinir(o.alt, o.ust), null, null, null, null] }))
+    : [...g.olculer.map((o): KalemSatiri => ({ hucreler: [no(), o.ad, o.deger, '', '', '', ''] })), ...[1, 2, 3].map((): KalemSatiri => ({ hucreler: [no(), '', '', '', '', '', ''] }))];
+  const islemSatirlari: KalemSatiri[] = dolu
+    ? k!.islemler.map((i) => ({ hucreler: [no(), i.ad, '', '', ...isaret(i.sonuc)] }))
+    : g.islem ? g.islemler.map((ad): KalemSatiri => ({ hucreler: [no(), ad, '', '', '', '', ''] })) : [];
+  const satirlar: KalemSatiri[] = [
+    ...(maddeSatirlari.length > 0 ? [grup('KONTROL LİSTESİ'), ...maddeSatirlari] : []),
+    ...(olcumSatirlari.length > 0 ? [grup('ÖLÇÜMLER'), ...olcumSatirlari] : []),
+    ...(islemSatirlari.length > 0 ? [grup('İŞLEMLER'), ...islemSatirlari] : []),
+  ];
   const alanKutulari: Kutu[] = bolumler.filter((b) => b.alanlar.length > 0).map((b) => ({
     baslik: b.baslik || 'Kayıt',
     ogeler: dolu ? [bilgi(b.alanlar.map((a) => [a.etiket, a.deger || '—'] as const))] : [{ tur: 'form', satirlar: b.alanlar.map((a) => ({ etiket: a.etiket })) }],
   }));
-  const k = g.kontrol;
   const ekKutular: Kutu[] = [
-    ...(g.olcu ? [{ baslik: 'Ölçümler', ogeler: k && k.olcumler.length > 0
-      ? [bilgi(k.olcumler.map((o) => [o.ad, `istenen ${o.istenen || '—'} · ölçülen ${o.olculen || '—'}`] as const))]
-      : [{ tur: 'form', satirlar: ['Ölçü 1', 'Ölçü 2', 'Ölçü 3'].map((etiket) => ({ etiket })) } as const] }] : []),
-    ...(g.islem ? [{ baslik: 'İşlemler', ogeler: k && k.islemler.length > 0
-      ? [bilgi(k.islemler.map((i) => [i.ad, SONUC_ADI[i.sonuc]] as const))]
-      : [{ tur: 'cerceve', yukseklik: 14 } as const] }] : []),
     ...(g.seri ? [{ baslik: 'Seri numaraları', ogeler: k && k.seriler.length > 0
       ? [{ tur: 'liste', maddeler: k.seriler.map((s) => `${s.no}${s.hatali ? ' (hatalı)' : ''}`), numarali: false } as const]
       : [{ tur: 'cerceve', yukseklik: 14 } as const] }] : []),
@@ -100,17 +112,18 @@ export function gkkFormuKagidi(g: GkkFormGirdisi, bant: FormBandi, logo: BelgeLo
       ] },
     ],
     sutunlar: [
-      { baslik: 'No', genislik: 5, hiza: 'orta' }, { baslik: `Kontrol maddesi (${g.sablon.kod} ${g.sablon.ad})`, genislik: 59 },
-      { baslik: 'Uygun', genislik: 12, hiza: 'orta', dolacak: !dolu }, { baslik: 'Uygun değil', genislik: 12, hiza: 'orta', dolacak: !dolu },
-      { baslik: 'Bakılmadı', genislik: 12, hiza: 'orta', dolacak: !dolu },
+      { baslik: 'No', genislik: 5, hiza: 'orta' }, { baslik: `Kontrol maddesi / karakteristik (${g.sablon.kod} ${g.sablon.ad})`.trim(), genislik: 38 },
+      { baslik: 'İstenen', genislik: 14 }, { baslik: 'Ölçülen', genislik: 13, hiza: 'orta', dolacak: !dolu },
+      { baslik: 'Uygun', genislik: 10, hiza: 'orta', dolacak: !dolu }, { baslik: 'Uygun değil', genislik: 10, hiza: 'orta', dolacak: !dolu },
+      { baslik: 'Bakılmadı', genislik: 10, hiza: 'orta', dolacak: !dolu },
     ],
     satirlar,
     toplamEtiketSutunu: 2,
     toplamlar: [],
-    ...(dolu ? {} : { tabloAlti: 'Her madde için tek sütunu işaretleyiniz.' }),
+    ...(dolu ? {} : { tabloAlti: 'Her satır için tek sonucu işaretleyiniz; ölçümlerde ölçülen değeri yazınız.' }),
     alt,
     devamAlt: 'Sonuç ve onay sonraki sayfada',
   };
 }
 
-const SONUC_ADI: Record<KmGkkKontrolu['islemler'][number]['sonuc'], string> = { uygun: 'Uygun', uygun_degil: 'Uygun değil', bakilmadi: 'Bakılmadı' };
+type MaddeSonucu = KmGkkKontrolu['islemler'][number]['sonuc'];

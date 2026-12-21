@@ -138,7 +138,8 @@ export function gkkIskeleti(dsl: string): DslBolumu[] {
 export type GkkSablonDenetimi = { tur: 'degisti' } | { tur: 'eksik'; metin: string } | null;
 
 // Kayıt şablonun şimdiki haliyle yazılır: revizyon, bölüm, madde ve alan sırası aynı olmalı; aksi "Form değişti". "*" alan boş olamaz;
-// kapalı bölümün (ölçü, işlem, seri) satırı yazılmaz.
+// kapalı bölümün (işlem, seri) satırı yazılmaz. Ölçüm 4645'ten beri her GKK formunun açılır bölümüdür: şablondaki ölçü ayarı yalnız
+// bölümün açık gelmesini ve kartın ölçülerinin kayda girmesini söyler, elle eklenen ölçümü engellemez.
 export function gkkSablonDenetle(s: GkkSablonu, k: KmGkkKontrolu): GkkSablonDenetimi {
   if (k.sablon.kod !== s.kod || k.sablon.rev !== s.rev) return { tur: 'degisti' };
   const iskelet = gkkIskeleti(s.dsl);
@@ -154,7 +155,6 @@ export function gkkSablonDenetle(s: GkkSablonu, k: KmGkkKontrolu): GkkSablonDene
     const bos = iskelet[i]!.alanlar.find((a, j) => a.zorunlu && (k.bolumler[i]!.alanlar[j]?.deger ?? '') === '');
     if (bos) return { tur: 'eksik', metin: `"${bos.etiket}" alanı zorunlu.` };
   }
-  if (!s.gkk.olcu && k.olcumler.length > 0) return { tur: 'degisti' };
   if (!s.gkk.islem && k.islemler.length > 0) return { tur: 'degisti' };
   if (!s.gkk.seri && k.seriler.length > 0) return { tur: 'degisti' };
   return null;

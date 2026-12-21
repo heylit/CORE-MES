@@ -696,9 +696,9 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     assert.equal(g.statusCode, 200, g.body);
     const gkkli = metinler(g.json() as KayitCiktiCevabi);
     assert.ok(gkkli.includes('MAL KABUL') && gkkli.includes('Bekliyor') && gkkli.includes('Deneme Tedarikçi'), gkkli.join(' | '));
-    // 4475 D6: ortak malzeme etiketi; GKK isteyen mal kabulde SONRAKİ GKK. 4592: GKK'ya girmeyen, kabul alanındaki kullanılabilir lot rafa gider.
+    // 4475 D6: ortak malzeme etiketi; GKK isteyen mal kabulde SONRAKİ GKK. 4645: GKK'ya girmeyen, kabul alanındaki kullanılabilir lot DEPO KABUL'e gider.
     assert.ok(gkkli.includes('MALZEME ETİKETİ') && gkkli.includes('SONRAKİ →') && gkkli.includes('GKK') && gkkli.some((m) => /^MAL KABUL · MK-/.test(m)), gkkli.join(' | '));
-    assert.ok(ilk.some((m) => m === 'RAFA YERLEŞTİR' || /^RAFA → /.test(m)), ilk.join(' | '));
+    assert.ok(ilk.includes('DEPO KABUL'), ilk.join(' | '));
     assert.equal((await al(yonetici, adres('malzeme-etiketi-100x50', 'kalite-durum', String(bekleyen)))).statusCode, 400, 'lot türündeki şablon bakiye basmaz');
     assert.equal((await al(yetkisiz, adres('malzeme-etiketi-100x50', 'mal-kabul', String(mkId)))).statusCode, 403);
 

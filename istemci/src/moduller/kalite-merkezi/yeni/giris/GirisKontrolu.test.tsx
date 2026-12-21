@@ -82,7 +82,8 @@ describe('GKK listesi ve formu (1246, 3117, 3118)', () => {
     expect(await screen.findByText('Kaydedince verilir')).toBeTruthy();
     expect(screen.getByText('örnek GKK-2026-0001')).toBeTruthy();
     expect((screen.getByLabelText('Kontrol formu') as HTMLSelectElement).value).toBe('GKK-01');
-    expect(screen.getByText('Kart: 40 mm')).toBeTruthy();
+    expect(within(screen.getByRole('table', { name: 'Ölçümler' })).getByText('40 mm')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Ölçümlü giriş muayenesi/ })).toBeNull();
     expect(screen.getByText('D-0001')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: /Seri numaraları/ })).toBeNull();
     fireEvent.click(within(screen.getByRole('group', { name: 'İrsaliye ve sipariş uyumlu' })).getByRole('button', { name: 'Uygun' }));
@@ -102,7 +103,7 @@ describe('GKK listesi ve formu (1246, 3117, 3118)', () => {
     expect(kontrol.bolumler[0]?.maddeler[0]).toEqual({ metin: 'İrsaliye ve sipariş uyumlu', sonuc: 'uygun' });
     expect(kontrol.bolumler.flatMap((b) => b.maddeler).slice(1).every((m) => m.sonuc === 'bakilmadi')).toBe(true);
     expect(kontrol.bolumler[1]?.alanlar).toEqual([{ etiket: 'Ölçüm aleti', deger: '' }]);
-    expect(kontrol.olcumler).toEqual([{ ad: 'Çap', istenen: '40 mm', olculen: '40,02' }]);
+    expect(kontrol.olcumler).toEqual([{ ad: 'Çap', istenen: '40 mm', olculen: '40,02', alt: null, ust: null, sonuc: 'bakilmadi' }]);
     expect(kontrol.islemler).toEqual([]);
     expect(kontrol.seriler).toEqual([]);
     const istek = s.fetch.mock.calls.find(([a]) => String(a).endsWith('/giris/11/gkk'));
@@ -226,6 +227,73 @@ describe('GKK listesi ve formu (1246, 3117, 3118)', () => {
     fireEvent.click(within(screen.getByRole('dialog', { name: "GKK'yı kaydet" })).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => { expect(s.yazmalar.some((y) => y.yol.endsWith('/gkk'))).toBe(true); });
     expect(s.yazmalar.find((y) => y.yol.endsWith('/gkk'))?.govde).toMatchObject({ kabul: '6', hatali: '4', karar: { karar: 'sartli_kabul', not: 'Yalnız deneme işinde' } });
+  });
+
+  // 4645: ölçüm ayrı muayene değil, formun açılır bölümüdür; sınırdan sonuç çıkar, eklenen karakteristik kayda gider.
+  it('ölçümler formun açılır bölümünde: sınır dışı ölçüm Uygun değil olur ve uyarı sayısına girer; eklenen karakteristik sınır ve sonuçla gider', async () => {
+    const s = ac(MUHENDIS, 'giris-kontrolu', [GKK]);
+    fireEvent.click(await screen.findByText('MK-0001'));
+    const bolum = (await screen.findByLabelText('Ölçümler', { selector: 'details' })) as HTMLDetailsElement;
+    expect(bolum.open).toBe(true);
+    fireEvent.change(screen.getByLabelText('Çap alt sınır'), { target: { value: '39,95' } });
+    fireEvent.change(screen.getByLabelText('Çap üst sınır'), { target: { value: '40,05' } });
+    fireEvent.change(screen.getByLabelText('Çap ölçülen'), { target: { value: '40,12' } });
+    const tablo = screen.getByRole('table', { name: 'Ölçümler' });
+    expect(within(tablo).getByText('Uygun değil')).toBeTruthy();
+    expect(within(tablo).queryByLabelText('Çap sonuç')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Karakteristik ekle' }));
+    fireEvent.change(screen.getByLabelText('Satır 2 karakteristik'), { target: { value: 'Sertlik' } });
+    fireEvent.change(screen.getByLabelText('Sertlik istenen'), { target: { value: '28-32 HRC' } });
+    fireEvent.change(screen.getByLabelText('Sertlik ölçülen'), { target: { value: '30' } });
+    fireEvent.change(screen.getByLabelText('Sertlik sonuç'), { target: { value: 'uygun' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Kabul/ }));
+    expect(screen.getByText(/1 madde uygun değil işaretli/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: "GKK'yı kaydet" }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: "GKK'yı kaydet" })).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(s.yazmalar.some((y) => y.yol.endsWith('/gkk'))).toBe(true); });
+    const kontrol = (s.yazmalar.find((y) => y.yol.endsWith('/gkk'))?.govde as { kontrol: KmGkkKontrolu }).kontrol;
+    expect(kontrol.olcumler).toEqual([
+      { ad: 'Çap', istenen: '40 mm', olculen: '40,12', alt: '39,95', ust: '40,05', sonuc: 'uygun_degil' },
+      { ad: 'Sertlik', istenen: '28-32 HRC', olculen: '30', alt: null, ust: null, sonuc: 'uygun' },
+    ]);
+  });
+
+  it('ölçümde ters sınır ya da adsız dolu satır varken GKK gönderilmez', async () => {
+    const s = ac(MUHENDIS, 'giris-kontrolu', [GKK]);
+    fireEvent.click(await screen.findByText('MK-0001'));
+    fireEvent.change(await screen.findByLabelText('Çap alt sınır'), { target: { value: '41' } });
+    fireEvent.change(screen.getByLabelText('Çap üst sınır'), { target: { value: '40' } });
+    expect(screen.getByText('Alt sınır üst sınırdan büyük.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Kabul/ }));
+    fireEvent.click(screen.getByRole('button', { name: "GKK'yı kaydet" }));
+    expect(screen.queryByRole('dialog', { name: "GKK'yı kaydet" })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Çap alt sınır'), { target: { value: '39' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Karakteristik ekle' }));
+    fireEvent.change(screen.getByLabelText('Satır 2 ölçülen'), { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: "GKK'yı kaydet" }));
+    expect(screen.queryByRole('dialog', { name: "GKK'yı kaydet" })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Satır 2 satırını çıkar' }));
+    fireEvent.click(screen.getByRole('button', { name: "GKK'yı kaydet" }));
+    expect(screen.getByRole('dialog', { name: "GKK'yı kaydet" })).toBeTruthy();
+    expect(s.yazmalar).toEqual([]);
+  });
+
+  it('kapanmış GKK ölçümleri salt okunur gösterir; sonucu saklanmamış eski ölçümde sonuç uydurulmaz', async () => {
+    const kontrol: KmGkkKontrolu = {
+      sablon: { kod: 'GKK-01', rev: '00', ad: 'Hammadde' }, bolumler: [],
+      olcumler: [{ ad: 'Çap', istenen: '40 mm', olculen: '40,02' }, { ad: 'Boy', istenen: '100', olculen: '101', alt: '99', ust: '100,5', sonuc: 'uygun_degil' }],
+      islemler: [], seriler: [],
+    };
+    ac(MUHENDIS, 'giris-kontrolu', [GKK], {}, { ayrinti: { ...AYRINTI, kontrol } });
+    fireEvent.click(await screen.findByRole('button', { name: /^Yapılan/ }));
+    fireEvent.click(await screen.findByText('MK-0003'));
+    const tablo = await screen.findByRole('table', { name: 'Ölçümler' });
+    const satir = (ad: string) => within(tablo).getByText(ad).closest('[role="row"]') as HTMLElement;
+    expect(within(satir('Çap')).getByText('40,02')).toBeTruthy();
+    expect(within(satir('Çap')).queryByText(/^Uygun/)).toBeNull();
+    expect(within(satir('Boy')).getByText('Uygun değil')).toBeTruthy();
+    expect(within(tablo).queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Karakteristik ekle' })).toBeNull();
   });
 
   it('kapanmış GKK kayıttaki formla okunur: şablon kodu, bölüm, madde sonucu ve alan değeri; düzenlenemez', async () => {
@@ -367,14 +435,15 @@ describe('GKK talep, sipariş ve kart föyü (4589, 4590)', () => {
     expect(basliklar.findIndex((b) => b.includes('Talep / sipariş'))).toBeLessThan(basliklar.findIndex((b) => b.includes('Malzeme')));
   });
 
-  it('formda Talep ve sipariş kartı ve kart föyü; kart siparişten sonra değiştiyse uyarı; daraltma yoksa kartın sınırı yazar', async () => {
+  it('formun giriş bölümünde Talep ve sipariş ile kart föyü açılır alan olarak; kart siparişten sonra değiştiyse uyarı; daraltma yoksa kartın sınırı yazar', async () => {
     ac(MUHENDIS, 'giris-kontrolu', [TALEPLI], {}, {
       tek: TALEPLI, ayrinti: { ...AYRINTI, talep: TALEP, kart: [{ ad: 'Kod', deger: 'HM-0001' }, { ad: 'Tolerans', deger: 'h9' }], kartSiparistenSonraDegisti: true },
     });
     fireEvent.click(await screen.findByRole('button', { name: 'GKK yap' }));
-    const talep = (await screen.findByRole('heading', { name: 'Talep ve sipariş' })).closest('section')!;
+    const talep = (await screen.findByText('Talep ve sipariş · ST-0001')).closest('details')!;
+    expect(talep.open).toBe(false);
     for (const m of ['Deneme talep', 'Deneme kalem', 'Islah', 'Çatlaksız', 'Acil', 'Kartın sınırı (daraltma yok)']) expect(within(talep).getByText(m)).toBeTruthy();
-    const kart = screen.getByRole('heading', { name: 'Malzeme kartı' }).closest('section')!;
+    const kart = screen.getByText('Malzeme kartı · Hammadde').closest('details')!;
     expect(within(kart).getByText('h9')).toBeTruthy();
     expect(within(kart).getByText(/siparişten sonra değişti/)).toBeTruthy();
     expect(screen.getByRole('link', { name: /Boş form yazdır/ }).getAttribute('href')).toBe('/api/kalite-merkezi/giris/11/pdf?bos=1');

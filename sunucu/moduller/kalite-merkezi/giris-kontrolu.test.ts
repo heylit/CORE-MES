@@ -390,7 +390,11 @@ describe('Kalite Merkezi giriş kontrolü (gerçek PostgreSQL)', () => {
       };
     };
     const yol = (id: number) => `/kalite-merkezi/giris/${id}/gkk`;
-    const kontrol = doldur('GKK-01', { olcumler: [{ ad: 'Çap', istenen: '40 mm', olculen: '40,3' }] });
+    // 4645: ölçüm satırı sınır ve sonuçla gider; kayıttan aynı döner (sözleşme alanı düşürürse ayrıntı eşitliği kırılır).
+    const kontrol = doldur('GKK-01', { olcumler: [
+      { ad: 'Çap', istenen: '40 mm', olculen: '40,3', alt: '39,95', ust: '40,05', sonuc: 'uygun_degil' },
+      { ad: 'Sertlik', istenen: '28-32 HRC', olculen: '30', alt: null, ust: null, sonuc: 'uygun' },
+    ] });
     kontrol.bolumler[1]!.maddeler[0]!.sonuc = 'uygun_degil';
     const karar = { karar: 'red', ncrKimlik: `ncr-gkk-${hm.malKabulSatirId}`, ncrNo: `NCR-GKK-${hm.malKabulSatirId}`, ciddiyet: 'Majör', not: 'Çap dışı' };
     const gonder = (id: number, g: Record<string, unknown>) => istek('kaliteci', 'POST', yol(id), { kabul: '3', hatali: '1', ...g });
@@ -447,5 +451,18 @@ describe('Kalite Merkezi giriş kontrolü (gerçek PostgreSQL)', () => {
     assert.equal(yc.kayit.durum, 'karar_bekliyor', 'karar sonraya kaldı');
     assert.deepEqual(yc.ayrinti.kontrol, ymKontrol);
     assert.equal((await gonder(ym.malKabulSatirId, { kabul: '1' })).statusCode, 409);
+
+    // 4645: ölçüm sınırı 40 satır; 41. satır 400 ve iz bırakmaz. Şablonda ölçü kapalı olsa da (deneme şablonu olcu: false) elle
+    // eklenen ölçüm yazılır: ölçüm formun her GKK'da açılabilen bölümüdür.
+    const olcum = (n: number) => Array.from({ length: n }, (_, i) => ({ ad: `K${String(i + 1)}`, istenen: null, olculen: '1', alt: '0', ust: '2', sonuc: 'uygun' as const }));
+    const hm3 = await kabulEt(await kart('hammadde'), '1');
+    const fazla = await gonder(hm3.malKabulSatirId, { kabul: '1', hatali: '0', kontrol: doldur('GKK-01', { olcumler: olcum(41) }, '01', dsl) });
+    assert.equal(fazla.statusCode, 400, fazla.body);
+    assert.equal((await sorgular.girisKararlari(s, [hm3.malKabulSatirId])).length, 0);
+    const kirk = doldur('GKK-01', { olcumler: olcum(40) }, '01', dsl);
+    kirk.bolumler[0]!.alanlar[0]!.deger = 'DNM-K-01';
+    const tam = await gonder(hm3.malKabulSatirId, { kabul: '1', hatali: '0', kontrol: kirk });
+    assert.equal(tam.statusCode, 200, tam.body);
+    assert.equal((await oku(hm3.malKabulSatirId)).ayrinti.kontrol?.olcumler.length, 40);
   });
 });
