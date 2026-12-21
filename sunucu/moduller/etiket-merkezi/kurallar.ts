@@ -944,6 +944,18 @@ export function teslimBekleyenleri(
   }]));
 }
 
+// 4652 D2: teslimsiz üretim etiketi kaydı açılıp hiç basılmadıysa (yazıcı yok, baskı düştü ya da "Çıkmadı") Basılacaklar'da bekler. Basılınca
+// ya da "Basılmayacak" işaretlenince düşer; kayıt değişmediği için geri gelmez. Satır: etiket no, parça, adet, emir ve sonraki adım.
+export function uretimEtiketiBekleyenleri(
+  etiketler: readonly { id: number; no: string; malzemeAd: string | null; miktar: string; emirNo: string | null; hedefOpNo: number; hedefAd: string | null; fason: boolean; zaman: string }[],
+  basimlar: ReadonlyMap<number, string>, atlamalar: ReadonlyMap<number, string> = new Map(),
+): Bekleyen[] {
+  return etiketler.flatMap((e) => (sonra(basimlar.get(e.id), e.zaman) || sonra(atlamalar.get(e.id), e.zaman) ? [] : [{
+    tur: 'uretim-etiketi' as const, id: e.id, baslik: e.no, zaman: e.zaman, etiketSayisi: 1,
+    ayrinti: birlestir([e.malzemeAd, `${miktarYazisi(e.miktar)} adet`, e.emirNo, `sonraki OP ${String(e.hedefOpNo)}${e.hedefAd ? ` ${e.hedefAd}` : ''}${e.fason ? ' (fason)' : ''}`]) ?? '',
+  }]));
+}
+
 // 4404 tur 3 a (Risk k6): Etiket Merkezi okuması olmayan kişi (operatör) yalnız malzeme etiketini (teslim kaydı) basar, indirir, yazdırır ve
 // atlar; 4570 üretim etiketi ve 4596 açılış sayımı satırı da sunucuda yazılmış kayıttır, aynı sınırdadır (sayan kendi paletini basar). Başka kayıt türü ve kayıtsız deneme etiketi değerleri okutmamak için reddedilir. Okuması olanın davranışı değişmez.
 export const DAR_BASMA_ILETISI = 'Yalnız malzeme etiketini basabilirsiniz; bu etiket için Etiket Merkezi izni gerekir.';

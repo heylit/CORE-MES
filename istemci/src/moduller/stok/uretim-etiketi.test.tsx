@@ -88,7 +88,7 @@ describe('4570 teslimsiz üretim etiketi', () => {
     ac(SATIR, false);
     await oturumOkundu();
     fireEvent.click(await screen.findByRole('button', { name: 'Etiket bas' }));
-    expect(await screen.findByText('Etiket kaydedildi · ET-000003; bu cihazda yazıcı seçili değil. Etiket basılamadı; sepetteki satırdan yeniden basın.')).toBeTruthy();
+    expect(await screen.findByText("Etiket kaydedildi · ET-000003; bu cihazda yazıcı seçili değil. Etiket Basılacaklar'da bekliyor; satırdan da yeniden basabilirsiniz.")).toBeTruthy();
   });
 
   it('kısmi etiket: Etiketli X / Y ve kalan varsayılan; kalan sıfırsa adet yok, Yeniden bas son etiketi ister', async () => {

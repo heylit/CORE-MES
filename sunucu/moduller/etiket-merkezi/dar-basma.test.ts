@@ -26,6 +26,7 @@ describe('etiket-merkezi: yalnız basma işlemi olan kişi (gerçek PostgreSQL)'
   let teslimId = 0;
   let yaziciId = 0;
   let uretimEtiketiId = 0;
+  let uretimEtiketiAc: (no: string, gunOnce?: number) => Promise<number> = () => Promise.reject(new Error('kurulmadı'));
 
   const yaz = (kim: string, url: string, payload: object) =>
     app.inject({ method: 'POST', url: `/api${url}`, headers: { cookie: cerez.get(kim) ?? '', [ISTEK_KIMLIGI_BASLIGI]: randomUUID() }, payload });
@@ -67,6 +68,10 @@ describe('etiket-merkezi: yalnız basma işlemi olan kişi (gerçek PostgreSQL)'
     uretimEtiketiId = (await ortam.sahip.tek<{ id: number }>(
       `INSERT INTO stok_uretim_etiketi (no, kaynak_kimligi, konum_id, malzeme_id, uretim_emri_id, cikis_op_no, hedef_op_no, hedef_ad, fason, miktar, kisi_id)
        VALUES ('ET-900001', 'orn-edb-ue-1', $1, $2, $3, 20, 30, 'ORN-Isıl işlem', true, 7, $4) RETURNING id`, [hedef, malzeme, emir, yoneticiId]))!.id;
+    // Tablo yalnız eklenir: eski etiket açılış zamanıyla eklenir.
+    uretimEtiketiAc = async (no: string, gunOnce = 0) => (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO stok_uretim_etiketi (no, kaynak_kimligi, konum_id, malzeme_id, uretim_emri_id, cikis_op_no, hedef_op_no, hedef_ad, fason, miktar, kisi_id, zaman)
+       VALUES ($1, $2, $3, $4, $5, 20, 30, 'ORN-Isıl işlem', true, 5, $6, now() - make_interval(days => $7)) RETURNING id`, [no, `orn-${no}`, hedef, malzeme, emir, yoneticiId, gunOnce]))!.id;
     yaziciId = (await ortam.sahip.tek<{ id: number }>(
       "INSERT INTO etiket_merkezi_yazici (ad, dil, dpi, baglanti, adres, degistiren_kisi_id) VALUES ('ORN-DOSYA', 'pplb', 203, 'dosya', NULL, $1) RETURNING id", [yoneticiId]))!.id;
   });
@@ -110,6 +115,37 @@ describe('etiket-merkezi: yalnız basma işlemi olan kişi (gerçek PostgreSQL)'
       assert.notEqual((await yaz('okur', yol, govde)).statusCode, 403, `okur ${yol}`);
     }
     assert.equal((await yaz('okur', '/etiket-merkezi/sablonlar/deneme-50x25/yazdir', { adet: 1 })).statusCode, 200);
+  });
+
+  test('4652 D2: basılmamış üretim etiketi Basılacaklar\'da bir kez; basılınca düşer, hatalı baskıda kalır, çıkmadı deyince döner, basılmayacak işareti düşürür', async () => {
+    const [a, b] = [await uretimEtiketiAc('ET-900002'), await uretimEtiketiAc('ET-900003')];
+    const bekleyen = async () => {
+      const c = await app.inject({ method: 'GET', url: '/api/etiket-merkezi/bekleyenler', headers: { cookie: cerez.get('okur') ?? '' } });
+      assert.equal(c.statusCode, 200, c.body);
+      return (c.json() as { bekleyenler: { tur: string; id: number; baslik: string; ayrinti: string; etiketSayisi: number }[] }).bekleyenler.filter((x) => x.tur === 'uretim-etiketi');
+    };
+    const ilk = await bekleyen();
+    assert.deepEqual(ilk.filter((x) => x.id === a), [{ tur: 'uretim-etiketi', id: a, baslik: 'ET-900002', ayrinti: 'Örnek çubuk · 5 adet · UE-000001 · sonraki OP 30 ORN-Isıl işlem (fason)', etiketSayisi: 1, zaman: (ilk.find((x) => x.id === a) as { zaman?: string } | undefined)?.zaman }]);
+    // Liste BEKLEYEN_GUN (30) geriye bakar: 31 gün önce açılmış basılmamış etiket görünmez, 29 gün önce açılmış görünür.
+    const [eski, sinirda] = [await uretimEtiketiAc('ET-900004', 31), await uretimEtiketiAc('ET-900005', 29)];
+    const pencere = await bekleyen();
+    assert.ok(!pencere.some((x) => x.id === eski), 'BEKLEYEN_GUN dışında kalan eski etiket listede yok');
+    assert.ok(pencere.some((x) => x.id === sinirda), 'pencere içindeki eski etiket listede');
+    // Hatalı baskı (yazıcıya ulaşmadı) basılmış sayılmaz.
+    const hata = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO etiket_merkezi_baski (yazici_id, sablon_anahtar, adet, kisi_id, sonuc, hata) VALUES ($1, 'teslim-100x50', 1, $2, 'hata', 'ORN yazıcıya ulaşılamadı') RETURNING id", [yaziciId, kisi.get('dar')]))!.id;
+    await o().sahip.sorgu("INSERT INTO etiket_merkezi_baski_kaydi (baski_id, kaynak_tur, kaynak_id) VALUES ($1, 'uretim-etiketi', $2)", [hata, a]);
+    assert.ok((await bekleyen()).some((x) => x.id === a), 'hatalı baskıda listede kalır');
+    const ind = await yaz('okur', '/etiket-merkezi/sablonlar/teslim-100x50/indir', { yaziciId, adet: 1, kayit: { tur: 'uretim-etiketi', idler: [a] } });
+    assert.equal(ind.statusCode, 200, ind.body);
+    assert.ok(!(await bekleyen()).some((x) => x.id === a), 'basılınca düşer');
+    const baski = (await o().sahip.tek<{ id: number }>("SELECT max(baski_id) AS id FROM etiket_merkezi_baski_kaydi WHERE kaynak_tur = 'uretim-etiketi' AND kaynak_id = $1", [a]))!.id;
+    const cik = await yaz('okur', `/etiket-merkezi/baskilar/${String(baski)}/cikmadi`, { neden: 'cikmadi' });
+    assert.equal(cik.statusCode, 200, cik.body);
+    assert.ok((await bekleyen()).some((x) => x.id === a), '"Çıkmadı" işaretlenen baskı listeye döner');
+    const at = await yaz('dar', '/etiket-merkezi/bekleyenler/atla', { tur: 'uretim-etiketi', idler: [b] });
+    assert.equal(at.statusCode, 200, at.body);
+    assert.ok(!(await bekleyen()).some((x) => x.id === b), 'basılmayacak işareti düşürür, geri gelmez');
   });
 
   test('çıkmadı: okuması olmayan kişi yalnız kendi baskısını işaretler', async () => {

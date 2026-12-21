@@ -9,8 +9,10 @@ import { korumaliPost, useStokKomutu } from './ortak.tsx';
 // 4570: sonraki adımı aynı istasyonda ya da fason olan üretim satırı teslim edilmez ama etiketlenir. Etiket teslim açmaz, sepet aynı kalır;
 // adet satırın etiketsiz kalanıyla sınırlıdır (varsayılan tamamı). Kalan sıfırsa "Yeniden bas" son etiketi aynı kayıtla yeniden basar.
 // Baskı bu cihazın teslim etiketi yazıcısıyla Etiket Merkezi'nden geçer (yetki ve defter orada); yazıcı yoksa ya da baskı düşerse kayıt
-// yine yazılmıştır, ileti satırdan yeniden basmayı söyler.
+// yine yazılmıştır ve Basılacaklar'da bekler (4652 D2); ileti bunu söyler.
 export const ETIKET_BASILAMADI = 'Etiket basılamadı; sepetteki satırdan yeniden basın.';
+// 4652 D2: yazıcısız cihazda açılan etiket Etiket Merkezi > Basılacaklar'da bekler; satırdaki Yeniden bas da kalır.
+export const BASILACAKLARDA = "Etiket Basılacaklar'da bekliyor; satırdan da yeniden basabilirsiniz.";
 // Satır başka yerde (terminalin Etiketler penceresi) çizilince yeniden basma yolu oranın diliyle söylenir.
 export const EtiketBasilamadiMetni = createContext(ETIKET_BASILAMADI);
 
@@ -39,7 +41,7 @@ export function UretimEtiketiEylemi({ istasyonId, x, kilitli = false }: { istasy
   const sinirDisi = girilen !== null && (!(Number(girilen) > 0) || binde(girilen) > binde(durum.etiketsiz));
   const bas = (c: UretimEtiketiCevabi) => {
     if (basim.yazici === null) {
-      bildir('uyari', `Etiket kaydedildi · ${c.etiket.no}; ${basim.eksik === 'yetki' ? 'basma izni yok' : 'bu cihazda yazıcı seçili değil'}. ${basilamadi}`);
+      bildir('uyari', `Etiket kaydedildi · ${c.etiket.no}; ${basim.eksik === 'yetki' ? 'basma izni yok' : 'bu cihazda yazıcı seçili değil'}. ${BASILACAKLARDA}`);
       return;
     }
     basim.bas([c.etiket.id], (gitti) => bildir(gitti ? 'tamam' : 'hata', gitti ? `Etiket basıldı · ${c.etiket.no}` : `${c.etiket.no}: ${basilamadi}`));
