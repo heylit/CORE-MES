@@ -363,6 +363,13 @@ export const FASON_FIRMA_BEKLENIYOR = 'Firma bekleniyor: bu fason adımın firma
 export const FASON_DEGIL = 'Bu iş emri fason değil; gidiş ve dönüş yalnız fason iş emrinde yazılır.';
 export const FASON_SIRASI_DEGIL = 'Önceki adım başlamadan fasona gönderilmez; önce sayılmış sağlam parça olmalı.';
 // 4668 D2: Üretim akışında sıra engelinin metni (Uyarıyla geç onayında görünür).
+// 4668 D3: firması seçilmemiş adımda gidiş ve dış işlem emri iletisi nedeni söyler: adım için verilmiş siparişin tedarikçisi kayıtlı firma
+// değilse adıyla. Üretim akışı satırdan seçtirir; öteki ekranlar (Okut, Dış operasyonlar, sevkiyat, dış işlem emri) emrin adımına ya da siparişe.
+export function firmaBekleniyorMetni(sp: { siparisNo: string | null; firmaId: number | null; tedarikciAdi: string | null } | null | undefined, yer: 'satir' | 'diger'): string {
+  const kayitsiz = sp === null || sp === undefined || sp.firmaId !== null ? ''
+    : ` ${sp.siparisNo ?? 'Siparişin'} tedarikçisi${sp.tedarikciAdi === null ? '' : ` '${sp.tedarikciAdi}'`} kayıtlı firma değil.`;
+  return `Bu adımın firması yok.${kayitsiz} ${yer === 'satir' ? 'Firmayı bu satırdan seçin.' : 'Firmayı emrin adımından ya da siparişten seçin.'}`;
+}
 // 4668 D1: Üretim akışında firması seçilmemiş fason adımının firması gidişle aynı işlemde yazılır.
 export const GIDIS_FIRMASI_DOLU = 'Bu adımın firması seçilmiş; farklı firma emir ekranındaki üretim yeriyle değiştirilir.';
 export const GIDIS_FIRMASI_ISARETSIZ = 'Seçilen firma fason olarak işaretli değil; "Fason olarak işaretle ve kullan" onayı gerekir.';
@@ -1927,12 +1934,14 @@ export function fasonaGidenAltinaIhlali(
 // 4657: Okut > Sevk iletisi gerçek nedeni yazar; gidiş yazılabiliyorsa null.
 export function siradakiFasonEngeli(f: {
   opNo: number; firmaBekleniyor: boolean; acik: boolean; gonderilen: number; gonderilebilir: number; onculOplari: readonly number[];
+  // 4668 D3: firma bekleyen adımın siparişi (kayıtsız tedarikçi adıyla yazılır).
+  siparis?: { siparisNo: string | null; firmaId: number | null; tedarikciAdi: string | null } | null;
 }): string | null {
   const op = `OP ${String(f.opNo)} fason`;
   // Ek (-da/-de) OP numarasının okunuşuna göre değişir; parantezle yazılır.
   const oplar = f.onculOplari.length === 0 ? '' : ` (${f.onculOplari.map((o) => `OP ${String(o)}`).join(', ')})`;
   const oncul = `önceki adımda${oplar}`;
-  if (f.firmaBekleniyor) return `${op}; firma bekleniyor. Firma emir ekranında "Firma seç" ile seçilir.`;
+  if (f.firmaBekleniyor) return `${op}. ${firmaBekleniyorMetni(f.siparis, 'diger')}`;
   if (!f.acik) return `${op}; önceki adım${oplar} henüz başlamadı.`;
   if (f.gonderilebilir - f.gonderilen > 0) return null;
   return f.gonderilen === 0 ? `${op}; ${oncul} sayılmış sağlam parça yok.` : `${op}; gönderilecek yeni sağlam parça yok (${String(f.gonderilen)} gitti).`;

@@ -690,7 +690,7 @@ export const olcuAletiHazirlikCozucusu = (c: HazirlikCozucusu | null): void => {
 // 2893 D2: Adım Durumu'nun açık tedarik okuması (satın alma verir).
 export { tedarikCozucusuKaydet as adimTedarikCozucusu } from './adim-durumu.ts';
 // 4668 D1: fason adımının verilmiş siparişi ve tedarikçisi (satın alma) -> Üretim akışı fason satırı önerisi.
-export { fasonSiparisCozucusuKaydet as fasonSiparisCozucusu } from './elle-hareket.ts';
+export { fasonSiparisCozucusuKaydet as fasonSiparisCozucusu } from './fason-siparis.ts';
 // 3249-2 a: Adım Durumu'nun "Şablona da ekle" hedefi (rota); bağı kablolama.ts kurar.
 export { sablonOzetleyiciKaydet, sablonaEkleyiciKaydet } from './adim-durumu.ts';
 export type { EmirTedarikSatiri, TedarikCozucusu } from './adim-durumu.ts';

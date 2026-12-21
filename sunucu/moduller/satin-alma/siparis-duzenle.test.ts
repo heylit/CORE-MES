@@ -291,13 +291,13 @@ describe('satin-alma siparişi verilmiş teklifi düzenlemeye aç 4658 D2 (gerç
       assert.deepEqual(degisim.at(-1), { eski: firmaA, yeni: null }, 'boşalma üretim yeri değişimi olarak kayda girer');
       const red = await gidis();
       assert.equal(red.statusCode, 409, red.body);
-      assert.match(ileti(red), /Firma bekleniyor/);
+      assert.match(ileti(red), /Bu adımın firması yok/);
 
       const yeni = tamam<Talep>(await siparisVer(c.sa, await yenidenOnayla(r.talep), [baslik(o.a)], [pay(o.k1, o.a, '10', '9'), pay(o.k2, o.a, '4', '5')]));
       assert.equal(yeni.durum, 'siparis_verildi');
       assert.deepEqual(await adim(), { firma: firmaA, firmasiz: false }, 'yeni sipariş firmayı yeniden yazar');
       const acik = await gidis();
-      assert.doesNotMatch(acik.body, /Firma bekleniyor/);
+      assert.doesNotMatch(acik.body, /Bu adımın firması yok/);
 
       // Parçası fasona gitmiş sipariş düzenlemeye açılmaz (kayıt parçayı geri getirmez).
       if (acik.statusCode !== 200) {

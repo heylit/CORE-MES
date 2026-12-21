@@ -15,6 +15,7 @@ import { adimTuketimi, adimUretenleri, EMIR_YOK, fasonMu, hurdaNedeniIhlali, IS_
 import { adimaGiren, adimliListe, dalBasiAdedi, fasonaGidenleKoru, fasonSayaclari, oncekiAdim } from './is-emri-servis.ts';
 import { siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import { firmaOzetleri } from '../musteri-tedarikci/disari.ts';
+import { fasonSiparisleri } from './fason-siparis.ts';
 import { elleEngelIzleri, elleEngelleriyle, elleEngelNoktasi, elleEylemi } from './kural-gecisi.ts';
 import { hurdaSayimiBildir, saglamSayimiBildir } from './sayim-olayi.ts';
 import { ELLE_ENGEL_ADI } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
@@ -145,15 +146,6 @@ async function uretenAdaylari(db: Db): Promise<{ id: number; ad: string }[]> {
 // okuyabilene (Kokpit sipariş bağı gibi; Risk k1); giren elle girişin aşım sınırıyla aynı hesaptır (adimaGiren, dal başında dalBasiAdedi; Risk k3).
 export const elleSiparisOkurMu = (kullanici: Kullanici): boolean => islemVarMi(kullanici, 'siparisler.oku');
 
-// 4668 D1: fason iş emrinin verilmiş siparişi ve tedarikçisi satın almadadır; satın alma bu modülü ithal ettiği için bağ kablolamada kurulur.
-export type FasonSiparisCozucusu = (db: Db, isEmriIdleri: readonly number[]) => Promise<ReadonlyMap<number, { siparisNo: string | null; firmaId: number | null; tedarikciAdi: string | null }>>;
-let fasonSiparisCozucusu: FasonSiparisCozucusu | null = null;
-export function fasonSiparisCozucusuKaydet(c: FasonSiparisCozucusu | null): FasonSiparisCozucusu | null {
-  const onceki = fasonSiparisCozucusu;
-  fasonSiparisCozucusu = c;
-  return onceki;
-}
-
 export async function elleHareketSecenekleri(db: Db, siparisOkur = false): Promise<ElleHareketSecenekleri> {
   const acikHam = (await adimliListe(db, false, null, false)).emirler.filter((e) => e.durum === 'planli' || e.durum === 'basladi');
   // 4282: üst kayda elle üretim girilmez; seçeneklerde yalnız partileri görünür.
@@ -171,8 +163,7 @@ export async function elleHareketSecenekleri(db: Db, siparisOkur = false): Promi
   const fasonAdimlari = uygun.filter((a) => turu(a) === 'fason');
   const firmalar = await firmaOzetleri(db, fasonAdimlari.flatMap((a) => (a.fasonFirmaId === null ? [] : [a.fasonFirmaId])));
   // 4668 D1 (kart 4): sipariş no ve tedarikçi adı satırda gösterilir (fiyat yok); Üretim akışını kullanan satın almayı okumasa da görür.
-  const siparisler = fasonSiparisCozucusu !== null && fasonAdimlari.length > 0
-    ? await fasonSiparisCozucusu(db, fasonAdimlari.map((a) => a.id)) : new Map<number, never>();
+  const siparisler = await fasonSiparisleri(db, fasonAdimlari.map((a) => a.id));
   const fasonFirmasi = (a: (typeof adimlar)[number]) => {
     if (turu(a) !== 'fason') return null;
     const sp = siparisler.get(a.id);

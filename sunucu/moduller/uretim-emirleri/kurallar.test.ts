@@ -9,7 +9,7 @@ import {
   acmaIstasyonIhlali, adimDegisiyorMu, adimIhlali, adimNotuIhlali, baslatmaIhlali, baslatmaIstasyonIhlali, bitirmeIhlali, calismaDurumu, devamIhlali, duraklatmaIhlali,
   durdurmaIhlali, durusNedeniIhlali, hurdaNedeniIhlali, calisilacakMakineler, makineDoluIhlali, saglamToplamIhlali, sayimIhlali, toplamAsimiIhlali,
   KAYIT_ANI_ESKI, KAYIT_ANI_GECERSIZ, KAYIT_ANI_ILERI, kayitAniIhlali, ADIM_GIRDI_ASIMI, adimGirdiAsimiIhlali, kartAdimi, kartDagilimi, kartSiniri,
-  SAYIM_KATILIMSIZ, sayimYetkiIhlali, kararAnlari, fasonSirasindaMi, fasonGidisAcikMi, fasonaGidenAltinaIhlali, siradakiFasonAdimi, siradakiFasonEngeli, ELLE_KAYNAK, TERMINAL_KAYNAK, kaynakReddi, sahipReddiMetni } from './kurallar.ts';
+  SAYIM_KATILIMSIZ, sayimYetkiIhlali, kararAnlari, fasonSirasindaMi, fasonGidisAcikMi, fasonaGidenAltinaIhlali, siradakiFasonAdimi, siradakiFasonEngeli, firmaBekleniyorMetni, ELLE_KAYNAK, TERMINAL_KAYNAK, kaynakReddi, sahipReddiMetni } from './kurallar.ts';
 import { terminKarariAnahtari, terminOnerisiVarMi } from './kurallar.ts';
 import { adimUretenleri, uretenAdaylariSec } from './kurallar.ts';
 import { DUGUM_GECERSIZ, dugumGirdisiIhlali, kaynakSuresi, kararBekleyenBitisIhlali, malzemeIhtiyaci } from './kurallar.ts';
@@ -321,7 +321,10 @@ describe('fason sırası (1346, 4657)', () => {
     assert.equal(siradakiFasonEngeli({ ...t, gonderilebilir: 5 }), null);
     assert.equal(siradakiFasonEngeli({ ...t, gonderilen: 5, gonderilebilir: 5 }), 'OP 20 fason; gönderilecek yeni sağlam parça yok (5 gitti).');
     assert.equal(siradakiFasonEngeli({ ...t, acik: false }), 'OP 20 fason; önceki adım (OP 10) henüz başlamadı.');
-    assert.equal(siradakiFasonEngeli({ ...t, firmaBekleniyor: true, gonderilebilir: 5 }), 'OP 20 fason; firma bekleniyor. Firma emir ekranında "Firma seç" ile seçilir.');
+    assert.equal(siradakiFasonEngeli({ ...t, firmaBekleniyor: true, gonderilebilir: 5 }), 'OP 20 fason. Bu adımın firması yok. Firmayı emrin adımından ya da siparişten seçin.');
+    assert.equal(siradakiFasonEngeli({ ...t, firmaBekleniyor: true, gonderilebilir: 5, siparis: { siparisNo: 'SP-1', firmaId: null, tedarikciAdi: 'ORN Tedarik' } }),
+      "OP 20 fason. Bu adımın firması yok. SP-1 tedarikçisi 'ORN Tedarik' kayıtlı firma değil. Firmayı emrin adımından ya da siparişten seçin.");
+    assert.equal(firmaBekleniyorMetni({ siparisNo: 'SP-1', firmaId: 8, tedarikciAdi: null }, 'satir'), 'Bu adımın firması yok. Firmayı bu satırdan seçin.', 'kayıtlı tedarikçide ad yazılmaz');
     assert.equal(siradakiFasonEngeli({ ...t, onculOplari: [10, 15] }), 'OP 20 fason; önceki adımda (OP 10, OP 15) sayılmış sağlam parça yok.');
   });
 
