@@ -4,7 +4,7 @@ import { arkonAc, OPERATOR, sunucuKur, YONETICI, type Deneme, type Istek } from 
 
 // 4294 (sürüm 3 a), 4637 F2: telefon ve dik tablette uygulama düzeni. Açılışta iş tam ekranda; alt rıhtım (Resim), Talimat, İşler, Rota,
 // Daha; Bildirimler üst şeritteki zilde; öteki
-// sekmelerde şimdiki iş çubuğu (dokununca tam ekran; Başlat/Duraklat/Devam ve iş sürerken +1); Daha penceresi kalan görünümleri ve
+// sekmelerde şimdiki iş çubuğu (dokununca tam ekran; Başlat/Devam/Durdur ve iş sürerken +1); Daha penceresi kalan görünümleri ve
 // "Refakat kartı okut"u taşır. Paketler ve adlar uydurmadır.
 
 beforeEach(() => {
@@ -82,7 +82,7 @@ describe('4294 telefon uygulama düzeni', () => {
     expect(mini()).toBeNull();
   }, 40000);
 
-  it('çubukta bekleyen işte Başlat, iş sürerken Duraklat ve +1; +1 sayar; Bitir çubukta yok', async () => {
+  it('çubukta bekleyen işte Başlat, iş sürerken Durdur (4649 a, Duraklat yok) ve +1; +1 sayar; Bitir çubukta yok', async () => {
     const istekler = kur([paket(1)]);
     await sekme('Rota');
     const baslat = await waitFor(() => within(mini()!).getByRole('button', { name: /Başlat/ }), { timeout: 10000 });
@@ -90,7 +90,8 @@ describe('4294 telefon uygulama düzeni', () => {
     fireEvent.click(baslat);
     await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
     const arti = await waitFor(() => within(mini()!).getByRole('button', { name: 'İyi +1' }), { timeout: 10000 });
-    expect(within(mini()!).getByRole('button', { name: /Duraklat/ })).toBeTruthy();
+    expect(within(mini()!).getByRole('button', { name: 'Durdur' })).toBeTruthy();
+    expect(within(mini()!).queryByRole('button', { name: /Duraklat/ })).toBeNull();
     expect(within(mini()!).queryByRole('button', { name: /Bitir/ })).toBeNull();
     fireEvent.click(arti);
     await waitFor(() => { expect(within(mini()!).getByText(/^1 \/ 10/)).toBeTruthy(); }, { timeout: 10000 });
@@ -219,8 +220,10 @@ describe('4294 telefon uygulama düzeni', () => {
     await waitFor(() => { expect(sayimlar(istekler).map((x) => x.pkgId)).toEqual([p1.id]); }, { timeout: 10000 });
     fireEvent.click(within(mini()!).getByRole('button', { name: 'Şimdiki işi aç' }));
     fireEvent.click(await screen.findByRole('button', { name: /Bu işe geç/ }, { timeout: 10000 }));
-    // Çalışan işten geçerken ne olacağı sorulur (bugünkü kural); duraklatıp geçilir.
-    fireEvent.click(await screen.findByRole('button', { name: 'Duraklat ve geç' }, { timeout: 10000 }));
+    // Çalışan işten geçerken ne olacağı sorulur (bugünkü kural); 4649 2a: durdurup geçilir, neden "İş değişimi" (CORE kodu).
+    fireEvent.click(await screen.findByRole('button', { name: 'Durdur ve geç' }, { timeout: 10000 }));
+    await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'stopped' && (e as { reason?: string }).reason === 'IS-DEGISIMI')).toBe(true); }, { timeout: 10000 });
+    expect(olaylar(istekler).some((e) => e.state === 'paused')).toBe(false);
     await sekme('Rota');
     await waitFor(() => { expect(within(mini()!).getByText('Op 20 · Torna')).toBeTruthy(); }, { timeout: 10000 });
   }, 40000);

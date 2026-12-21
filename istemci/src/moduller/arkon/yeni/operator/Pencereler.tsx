@@ -316,10 +316,10 @@ export function NumunePenceresi({ istasyon, numune, kapat }: { istasyon: string;
   return <Suspense fallback={null}><KaliteNumunesi st={istasyon} numune={numune} kapat={kapat} /></Suspense>;
 }
 
-// 684: başka işe geçerken çalışan iş kendiliğinden duraklatılmaz, operatöre sorulur. Devam ederse istasyonda birden çok iş açık
-// kalır; sayaç ve eylemler ekrandaki işe gider.
-export function GecisPenceresi({ calisanlar, hedef, kapat, devam, duraklat }: {
-  calisanlar: readonly string[]; hedef: string; kapat: () => void; devam: () => void; duraklat: () => void;
+// 684: başka işe geçerken çalışan iş kendiliğinden durmaz, operatöre sorulur. Devam ederse istasyonda birden çok iş açık
+// kalır; sayaç ve eylemler ekrandaki işe gider. 4649 2a: durdurursa neden hazır "İş değişimi"dir (duraklatma yok).
+export function GecisPenceresi({ calisanlar, hedef, kapat, devam, durdur }: {
+  calisanlar: readonly string[]; hedef: string; kapat: () => void; devam: () => void; durdur: () => void;
 }) {
   return (
     <Pencere
@@ -327,13 +327,13 @@ export function GecisPenceresi({ calisanlar, hedef, kapat, devam, duraklat }: {
       alt={(
         <>
           <Dugme tur="ikincil" onClick={kapat}>Vazgeç</Dugme>
-          <Dugme tur="ikincil" simge="pause" onClick={duraklat}>Duraklat ve geç</Dugme>
+          <Dugme tur="ikincil" simge="stop" onClick={durdur}>Durdur ve geç</Dugme>
           <Dugme simge="play" onClick={devam}>Devam etsin, geç</Dugme>
         </>
       )}
     >
       <p>{calisanlar.join(', ')} çalışıyor; {hedef} işine geçiyorsun.</p>
-      <p className="tc-ay1-soluk">Devam ederse iki iş birlikte açık kalır. Sayaç ve düğmeler ekrandaki işe gider; öteki işe çarktan ya da İşler'den dönülür.</p>
+      <p className="tc-ay1-soluk">Durdurursan duruş nedeni "İş değişimi" yazılır. Devam ederse iki iş birlikte açık kalır. Sayaç ve düğmeler ekrandaki işe gider; öteki işe çarktan ya da İşler'den dönülür.</p>
     </Pencere>
   );
 }

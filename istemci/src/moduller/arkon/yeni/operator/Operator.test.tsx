@@ -450,7 +450,7 @@ describe('A1 Üretim Terminali telefonda (618, 615-1 b)', () => {
   };
   afterEach(() => { Reflect.deleteProperty(window, 'innerWidth'); Reflect.deleteProperty(window, 'innerHeight'); });
 
-  it('operatör işle açılır (Özetim değil); alt bölgedeki Başlat durum kaydı yazar, sonra Durdur, Duraklat, İyi +1, Hurda +1 ve Bitir çıkar', async () => {
+  it('operatör işle açılır (Özetim değil); alt bölgedeki Başlat durum kaydı yazar, sonra Durdur, İyi +1, Hurda +1 ve Bitir çıkar (4649 a: Duraklat yok)', async () => {
     telefon();
     const istekler = sunucuKur(ISTASYONLU, sunucu());
     arkonAc('/uretim-terminali');
@@ -465,7 +465,7 @@ describe('A1 Üretim Terminali telefonda (618, 615-1 b)', () => {
     await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running' && e.orderNo === 'IE-DENEME-1')).toBe(true); }, { timeout: 10000 });
     const sonra = screen.getByRole('group', { name: 'İş eylemleri' });
     expect(within(sonra).getByRole('button', { name: /Durdur/ })).toBeTruthy();
-    expect(within(sonra).getByRole('button', { name: /Duraklat/ })).toBeTruthy();
+    expect(within(sonra).queryByRole('button', { name: /Duraklat/ })).toBeNull();
     expect(within(sonra).getByRole('button', { name: 'Bitir, basılı tutun' })).toHaveProperty('disabled', false);
     expect(within(sonra).getByRole('button', { name: /İyi \+1/ })).toBeTruthy();
     expect(within(sonra).getByRole('button', { name: /Hurda \+1/ })).toBeTruthy();

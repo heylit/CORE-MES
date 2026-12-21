@@ -229,15 +229,16 @@ test.describe('telefon ve dik tablet', () => {
     expect(dar).toEqual([]);
   });
 
-  // T4 (U8): şimdiki iş çubuğunda +1 ile Duraklat arasında yanlış dokunuşu önleyen boşluk.
-  test('iş sürerken çubukta +1 ile Duraklat arası en az 20 px', async ({ page, ac: git }) => {
+  // T4 (U8): şimdiki iş çubuğunda +1 ile ana düğme (4649 a: Durdur; Duraklat yok) arasında yanlış dokunuşu önleyen boşluk.
+  test('iş sürerken çubukta +1 ile Durdur arası en az 20 px; Duraklat yok', async ({ page, ac: git }) => {
     await ac(page, git);
     await page.getByRole('button', { name: 'Küçült, işlere dön' }).click();
     const mini = page.getByRole('group', { name: 'Şimdiki iş' });
     await mini.getByRole('button', { name: /Başlat/ }).click();
     const arti = mini.getByRole('button', { name: 'İyi +1' });
     await expect(arti).toBeVisible({ timeout: 15_000 });
-    const ana = mini.getByRole('button', { name: /Duraklat/ });
+    await expect(mini.getByRole('button', { name: /Duraklat/ })).toHaveCount(0);
+    const ana = mini.getByRole('button', { name: 'Durdur' });
     const [a, d] = [(await arti.boundingBox())!, (await ana.boundingBox())!];
     expect(d.x - (a.x + a.width)).toBeGreaterThanOrEqual(20);
   });
@@ -614,7 +615,7 @@ test.describe('tam ekran iş (sürüm 3)', () => {
   });
 });
 
-// 4294 (M14) tek tuş: üst sırada geniş tuş (iş sürerken yanında yuvarlak Duraklat), altında ikincil küçük düğmeler; çalışmayan düğme yok.
+// 4294 (M14) tek tuş: üst sırada geniş tuş (4649 a: yuvarlak Duraklat yok), altında ikincil küçük düğmeler; çalışmayan düğme yok.
 test.describe('tek tuş (M14)', () => {
   test.beforeEach(({}, bilgi) => { test.skip(bilgi.project.name === 'g1280', 'geniş ekran düzeni değişmez'); });
   const grup = (page: Page) => page.locator('.tc-ay1-alt').getByRole('group', { name: 'İş eylemleri' });
@@ -633,25 +634,17 @@ test.describe('tek tuş (M14)', () => {
     expect(genis.y + genis.height).toBeLessThanOrEqual(ikincil.y);
   });
 
-  for (const buyuk of [false, true]) test(`iş sürerken geniş İyi +1, sağında yuvarlak Duraklat, altta Hurda +1, Bitir, Durdur; taşma yok${buyuk ? ' (%130 yazı)' : ''}`, async ({ page, ac: git }) => {
+  for (const buyuk of [false, true]) test(`iş sürerken geniş İyi +1 (Duraklat yok, 4649 a), altta Hurda +1, Bitir, Durdur; taşma yok${buyuk ? ' (%130 yazı)' : ''}`, async ({ page, ac: git }) => {
     await ac(page, git, buyuk);
     await grup(page).getByRole('button', { name: 'İşi Başlat' }).click();
     const iyi = grup(page).locator('.tc-ay1-tektus-genis').getByRole('button', { name: 'İyi +1' });
     await expect(iyi).toBeVisible({ timeout: 10_000 });
-    expect(await adlar(page, '.tc-ay1-tektus-yuvarlak')).toEqual(['Duraklat']);
+    expect(await adlar(page, '.tc-ay1-tektus-yuvarlak')).toEqual([]);
+    await expect(grup(page).getByRole('button', { name: /Duraklat/ })).toHaveCount(0);
     expect(await adlar(page, '.tc-ay1-tektus-alt')).toEqual(['Hurda +1', 'Bitir, basılı tutun', 'Durdur']);
-    const i = (await iyi.boundingBox())!, d = (await grup(page).getByRole('button', { name: 'Duraklat' }).boundingBox())!;
-    expect(d.x, 'Duraklat İyi +1\'in sağında').toBeGreaterThanOrEqual(i.x + i.width);
-    expect(i.width, 'geniş tuş Duraklat\'tan geniş').toBeGreaterThan(d.width);
-    // Yuvarlak tuşun yazısı kenara değmez (%130'da tuş genişler).
-    const yp = await grup(page).locator('.tc-ay1-tektus-yuvarlak button').evaluate((b) => {
-      const r = document.createRange(); r.selectNodeContents(b); const y = r.getBoundingClientRect(), k = b.getBoundingClientRect();
-      return Math.min(y.left - k.left, k.right - y.right);
-    });
-    expect(yp, 'Duraklat yazısının iç payı').toBeGreaterThanOrEqual(4);
-    // Geniş tuş ile yuvarlak Duraklat üst satırı doldurur: Duraklat satırın sağ ucunda.
-    const ust = (await grup(page).locator('.tc-ay1-tektus-ust').boundingBox())!;
-    expect(ust.x + ust.width - (d.x + d.width), 'Duraklat sağ uçta').toBeLessThanOrEqual(2);
+    // Geniş İyi +1 üst satırı tek başına doldurur.
+    const i = (await iyi.boundingBox())!, ust = (await grup(page).locator('.tc-ay1-tektus-ust').boundingBox())!;
+    expect(ust.x + ust.width - (i.x + i.width), 'İyi +1 sağ uçta').toBeLessThanOrEqual(2);
     // Etiketler düğmeden taşmaz (%130'da iki satıra iner), düğmeler ekranın içinde.
     const tasan = await grup(page).locator('button').evaluateAll((l) => l.filter((b) => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1).map((b) => b.textContent));
     expect(tasan).toEqual([]);
@@ -688,13 +681,15 @@ test.describe('tek tuş (M14)', () => {
     expect(satirlar).toEqual(['Hurda +1:1', 'Durdur:1']);
   });
 
-  test('duraklamış işte geniş Devam Et; Duraklat dokunuşla duraklatır', async ({ page, ac: git }) => {
-    await ac(page, git);
-    await grup(page).getByRole('button', { name: 'İşi Başlat' }).click();
-    await grup(page).getByRole('button', { name: 'Duraklat' }).click();
+  // 4649 1a: Duraklat tuşu yok; eskiden duraklatılmış açık işte bir kez geniş Devam Et görünür.
+  test('eskiden duraklatılmış işte geniş Devam Et, yanında Bitir', async ({ page, ac: git }) => {
+    await ac(page, git, false, { sonuc: { state: 'paused', good: 3 } });
     await expect(grup(page).locator('.tc-ay1-tektus-genis').getByRole('button', { name: 'Devam Et' })).toBeVisible({ timeout: 10_000 });
     expect(await adlar(page, '.tc-ay1-tektus-yuvarlak')).toEqual([]);
-    await expect(grup(page).getByRole('button', { name: 'İyi +1' })).toHaveCount(0);
+    const alt = await adlar(page, '.tc-ay1-tektus-alt');
+    expect(alt).toContain('Bitir, basılı tutun');
+    expect(alt).not.toContain('Durdur');
+    await expect(grup(page).getByRole('button', { name: /^(İyi \+1|Duraklat)$/ })).toHaveCount(0);
     // Şimdi bandı "Devam et"i ikinci kez söylemez (geniş tuşta var).
     await expect(page.locator('.tc-ay1-uretim .tc-ay1-simdi:visible')).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^Devam [Ee]t$/ })).toHaveCount(1);

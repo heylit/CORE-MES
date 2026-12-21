@@ -4,7 +4,7 @@ import { TekTus } from './TekTus.tsx';
 import { simdiTekrariMi, tekTusDuzeni } from './kurallar.ts';
 import type { SayimTusu } from './Parcalar.tsx';
 
-// 4294 (M14): telefonda tek tuş. Üst sıra geniş tuş (+ iş sürerken yuvarlak Duraklat), alt sıra ikincil; çalışmayan düğme çizilmez;
+// 4294 (M14): telefonda tek tuş. Üst sıra geniş tuş (4649 a: yuvarlak Duraklat yok), alt sıra ikincil; çalışmayan düğme çizilmez;
 // Bitir basılı tutulur (4160).
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
@@ -25,8 +25,8 @@ function ciz({ durum, hedefDolu = false, hedefKipi = 'durdur', smartesSayim = fa
 describe('tek tuş: üst sıra (M14)', () => {
   it.each([
     ['queued', 'İşi Başlat', [], ['Hazırlık']],
-    ['paused', 'Devam Et', [], ['Hurda +1', 'Bitir, basılı tutun', 'Durdur']],
-    ['running', 'İyi +1', ['Duraklat'], ['Hurda +1', 'Bitir, basılı tutun', 'Durdur']],
+    ['paused', 'Devam Et', [], ['Hurda +1', 'Bitir, basılı tutun']],
+    ['running', 'İyi +1', [], ['Hurda +1', 'Bitir, basılı tutun', 'Durdur']],
     ['setup', 'Üretime Geç', [], ['Hurda +1']],
     ['stopped', 'Yeniden Başlat', [], ['Bitir, basılı tutun']],
     ['done', 'Sıradaki İş', [], []],
@@ -36,16 +36,16 @@ describe('tek tuş: üst sıra (M14)', () => {
     expect(c.yuvarlak).toEqual(yuvarlak);
     expect(c.alt).toEqual(alt);
   });
-  it('geniş tuş durumun eylemini, İyi +1 sayımı, Duraklat dokunuşla duraklatır', () => {
+  it('geniş tuş durumun eylemini, İyi +1 sayımı; iş sürerken Duraklat yok (4649 a)', () => {
     const b = ciz({ durum: 'queued' });
     fireEvent.click(within(b.grup!).getByRole('button', { name: 'İşi Başlat' }));
     expect(b.eylemler).toEqual(['start']);
     cleanup();
     const c = ciz({ durum: 'running' });
     fireEvent.click(within(c.grup!).getByRole('button', { name: 'İyi +1' }));
-    fireEvent.click(within(c.grup!).getByRole('button', { name: 'Duraklat' }));
+    expect(within(c.grup!).queryByRole('button', { name: 'Duraklat' })).toBeNull();
     expect(c.sayimlar).toEqual(['iyi']);
-    expect(c.eylemler).toEqual(['pause']);
+    expect(c.eylemler).toEqual([]);
   });
   it('bekleyen işte Bitir, İyi +1 ve Hurda +1 çizilmez (soluk düğme yok)', () => {
     const c = ciz({ durum: 'queued' });
@@ -65,7 +65,7 @@ describe('tek tuş: hedef dolunca (T5)', () => {
   ] as const)('hedef kipi %s: geniş tuş Bitir, alt sıra %j', (hedefKipi, alt) => {
     const c = ciz({ durum: 'running', hedefDolu: true, hedefKipi });
     expect(c.ust).toEqual(['Bitir, basılı tutun']);
-    expect(c.yuvarlak).toEqual(['Duraklat']);
+    expect(c.yuvarlak).toEqual([]);
     expect(c.alt).toEqual(alt);
   });
   it('geniş Bitir tek dokunuşla bitirmez; erken bırakınca uyarır, 1,2 sn basılı tutunca bitirir', () => {
@@ -101,7 +101,7 @@ describe('tek tuş: SmartES ve yetki', () => {
       const c = ciz({ durum: 'running', smartesSayim: true, iyi: false, hedefDolu });
       expect(c.ust).toEqual([]);
       expect(within(c.grup!.querySelector<HTMLElement>('.tc-ay1-tektus-genis')!).getByRole('status').textContent).toBe('Sayım SmartES’ten');
-      expect(c.yuvarlak).toEqual(['Duraklat']);
+      expect(c.yuvarlak).toEqual([]);
       expect(c.alt).toEqual(['Hurda +1', 'Bitir, basılı tutun', 'Durdur']);
       cleanup();
     }
@@ -114,7 +114,7 @@ describe('tek tuş: SmartES ve yetki', () => {
   it('İyi +1 tuşu olmayan rolde (sayım yetkisi yok) iş sürerken geniş tuş yok, Bitir alt sırada', () => {
     const c = ciz({ durum: 'running', iyi: false });
     expect(c.ust).toEqual([]);
-    expect(c.yuvarlak).toEqual(['Duraklat']);
+    expect(c.yuvarlak).toEqual([]);
     expect(c.alt).toEqual(['Hurda +1', 'Bitir, basılı tutun', 'Durdur']);
   });
   it('emir bağlı işte Hatalı düğmesinin ipucu kaydın emre yazıldığını söyler (Arayüz 2b b2)', () => {
