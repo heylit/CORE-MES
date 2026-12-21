@@ -2438,6 +2438,8 @@ export const islerCevabi = z.object({
     olcu: z.string().nullable().optional(),
     // 4643 b: işin lotunun kalite durumu (serbest, şartlı, karar bekliyor = karantina, red); lotu belli olmayan işte null.
     lotKalite: z.enum(KALITE_DURUMLARI).nullable().optional(),
+    // 4661 D3: fason (hizmet) satırında işlenen malzemenin kodu ve adı (Mal kabul'deki "İşlenen malzeme" ile aynı kaynak); öbür işte null.
+    islenen: z.string().nullable().optional(),
   })),
   sayilar: z.record(z.enum(IS_TURLERI), z.number().int()),
   okunamayanlar: z.array(z.enum(IS_TURLERI)),
@@ -2589,3 +2591,37 @@ export const uretimLotuBolmeCevabi = z.object({
   })),
 });
 export type UretimLotuBolmeCevabi = z.output<typeof uretimLotuBolmeCevabi>;
+
+// 4655: Üretim emri işleri. Her açık emir tek satır, altında operasyon operasyon iş emirleri: emrin depo yolu (ilk adımın malzemesi,
+// fason, ürün sevki), firma, hazır adet ve adetlerin durduğu yerler. Eylemler var olan uçlardır; kayıt Depo işleriyle aynıdır. Fiyat yoktur.
+const emirYoluTonu = z.enum(['bilgi', 'tamam', 'uyari', 'hata', 'pasif']);
+export const emirYoluEylemi = z.object({ anahtar: z.enum(['malzeme-hazirla', 'teslim-et']), kayitId: z.number().int() });
+export type EmirYoluEylemi = z.output<typeof emirYoluEylemi>;
+const emirYoluKonumu = z.object({ yer: z.string(), adet: z.number().int() });
+export const emirYoluSatiri = z.object({
+  emirId: z.number().int(), emirNo: z.string(), urun: z.string().nullable(), firma: z.string().nullable(),
+  adet: z.number().int(), uretilen: z.number().int().nullable(),
+  // Sıradaki aşama: malzeme verilmeden malzeme, sonra fason, biten emirde sevk; hiçbiri beklemiyorsa üretimde.
+  asama: z.object({ tur: z.enum(['malzeme', 'fason', 'sevk', 'uretim']), metin: z.string(), ton: emirYoluTonu }),
+  siradaki: emirYoluEylemi.nullable(),
+  konumlar: z.array(emirYoluKonumu),
+  // İlk hammadde adımının malzemesi; reçetesi tanımsız emirde null.
+  malzeme: z.object({
+    opNo: z.number().int(), istasyon: z.string().nullable(), durum: z.string(), ton: emirYoluTonu,
+    kalemler: z.array(z.object({ ad: z.string().nullable(), birim: z.string().nullable(), ihtiyac: ondalikMetinSemasi, verilen: ondalikMetinSemasi, rezerve: ondalikMetinSemasi })),
+    rezerveFisNo: z.string().nullable(),
+    istek: z.object({ id: z.number().int(), no: z.string(), durum: z.string() }).nullable(),
+    siparis: z.object({ no: z.string().nullable(), durum: z.string(), termin: z.string().nullable() }).nullable(),
+  }).nullable(),
+  sevk: z.object({ durum: z.string(), ton: emirYoluTonu, tarih: z.string().nullable(), adet: z.number().int().nullable(), nokta: z.string().nullable() }).nullable(),
+  operasyonlar: z.array(z.object({
+    isEmriId: z.number().int(), opNo: z.number().int(), ad: z.string(), fason: z.boolean(), yer: z.string().nullable(),
+    durum: z.string(), ton: emirYoluTonu,
+    hazir: z.number().int().nullable(), hurda: z.number().int().nullable(),
+    konumlar: z.array(emirYoluKonumu),
+    malzeme: z.string().nullable(),
+  })),
+});
+export type EmirYoluSatiri = z.output<typeof emirYoluSatiri>;
+export const uretimEmriIsleriCevabi = z.object({ satirlar: z.array(emirYoluSatiri), okunamayanlar: z.array(z.enum(['malzeme', 'siparis', 'sevk', 'konum'])) });
+export type UretimEmriIsleriCevabi = z.output<typeof uretimEmriIsleriCevabi>;

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import type { AdimDurumuTerminalCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { EmrinAdimlari, rotaAkisiAdimlari } from './EmrinAdimlari.tsx';
@@ -19,10 +19,10 @@ const V: AdimDurumuTerminalCevabi = {
 afterEach(cleanup);
 
 describe('Üretim Terminali emrin adımları (2893-3 b)', () => {
-  it('ilk adım üstte; kendi adımı işaretli; satır yalnız OP, ad, statü ve yüzde (elle ve tedarik yok); yazma düğmesi yok', () => {
+  it('ilk adım üstte; kendi adımı işaretli; satır yalnız OP, ad, statü ve (bitmemişse) yüzde (elle ve tedarik yok); yazma düğmesi yok', () => {
     render(<EmrinAdimlari v={V} isEmriId={52} />);
     const l = within(screen.getByRole('region', { name: 'Emrin adımları' })).getAllByRole('listitem');
-    expect(l.map((x) => x.textContent)).toEqual(['OP 10Testere kesimBitti%100', 'OP 20CNC torna · bu adımÜretimde%45', 'OP 30KaplamaSipariş bekliyor%0']);
+    expect(l.map((x) => x.textContent)).toEqual(['OP 10Testere kesimBitti', 'OP 20CNC torna · bu adımÜretimde%45', 'OP 30KaplamaSipariş bekliyor%0']);
     expect(l[1]?.getAttribute('aria-current')).toBe('step');
     expect(screen.queryByRole('button')).toBeNull();
   });
@@ -37,6 +37,21 @@ describe('Üretim Terminali emrin adımları (2893-3 b)', () => {
     expect(screen.getByRole('status').textContent).toBe('Rota adımları okunamadı');
   });
 
+  it('4646: liste okununca ekrandaki adım görünür alana kaydırılır; aynı adımda yenileme yeniden kaydırmaz', () => {
+    const kaydir = vi.fn();
+    Element.prototype.scrollIntoView = kaydir;
+    try {
+      const r = render(<EmrinAdimlari v={null} isEmriId={52} />);
+      expect(kaydir).not.toHaveBeenCalled();
+      r.rerender(<EmrinAdimlari v={V} isEmriId={52} />);
+      expect(kaydir).toHaveBeenCalledTimes(1);
+      expect(kaydir.mock.contexts[0]).toBe(document.getElementById('tc-ay1-emrin-adimi-52'));
+      r.rerender(<EmrinAdimlari v={{ ...V }} isEmriId={52} />);
+      expect(kaydir).toHaveBeenCalledTimes(1);
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+  });
   it('veri yoksa bölüm çizilmez', () => {
     render(<EmrinAdimlari v={null} isEmriId={52} />);
     expect(screen.queryByRole('region', { name: 'Emrin adımları' })).toBeNull();

@@ -2852,3 +2852,50 @@ export function emirAltlariniBagla<T extends IsSatiri>(satirlar: readonly T[]): 
     return { ...s, ust, eylemler: s.tur === 'istek' && ustIstegi !== null && s.anahtar === `istek:${ustIstegi}` ? [] : s.eylemler };
   });
 }
+
+// ---- 4655: Üretim emri işleri ------------------------------------------------------------------------------------------------------
+export type EmirYoluTonu = 'bilgi' | 'tamam' | 'uyari' | 'hata' | 'pasif';
+export interface EmirYoluAdimGirdisi {
+  durum: 'bekliyor' | 'calisiyor' | 'tamam'; fason: boolean; gonderilen: number; donenSaglam: number; donenHurda: number;
+  // Fason adımı sırada ve gönderilecek parçası var (uretim-emirleri fasonGonderimleri; kural orada, burada kopyalanmaz).
+  gidecek: boolean;
+}
+// Operasyon satırının durumu. Fasonda dönmeyen parça varken "Fasonda"; hepsi döndü ama kalanı yine gidecekse (kısmi gidiş) "Gidecek".
+export function emirYoluAdimDurumu(a: EmirYoluAdimGirdisi): { durum: string; ton: EmirYoluTonu } {
+  if (!a.fason) {
+    if (a.durum === 'tamam') return { durum: 'Bitti', ton: 'tamam' };
+    return a.durum === 'calisiyor' ? { durum: 'Çalışıyor', ton: 'bilgi' } : { durum: 'Bekliyor', ton: 'pasif' };
+  }
+  if (a.durum === 'tamam') return { durum: 'Döndü', ton: 'tamam' };
+  if (a.gonderilen > a.donenSaglam + a.donenHurda) return { durum: 'Fasonda', ton: 'uyari' };
+  if (a.gidecek) return { durum: 'Gidecek', ton: 'bilgi' };
+  return a.gonderilen > 0 ? { durum: 'Döndü', ton: 'tamam' } : { durum: 'Bekliyor', ton: 'pasif' };
+}
+// Ürün sevkinin durumu (sevkiyat bekleme listesi ve işi); listeye düşmemiş emirde null.
+export interface EmirSevkGirdisi { kaldirildi: string | null; isDurumu: 'havuzda' | 'planlandi' | 'yolda' | 'tamamlandi' | null; isIptalEdildi: boolean }
+const SEVK_DURUMU: Record<NonNullable<EmirSevkGirdisi['isDurumu']>, { durum: string; ton: EmirYoluTonu }> = {
+  havuzda: { durum: 'Havuzda', ton: 'bilgi' }, planlandi: { durum: 'Planlandı', ton: 'bilgi' }, yolda: { durum: 'Yolda', ton: 'uyari' }, tamamlandi: { durum: 'Tamamlandı', ton: 'tamam' },
+};
+export function emirSevkDurumu(d: EmirSevkGirdisi | undefined): { durum: string; ton: EmirYoluTonu } | null {
+  if (d === undefined || d.kaldirildi !== null) return null;
+  if (d.isDurumu === null || d.isIptalEdildi) return { durum: 'Sevk bekliyor', ton: 'bilgi' };
+  return SEVK_DURUMU[d.isDurumu];
+}
+// Emir satırının aşaması: malzeme verilmeden malzeme, sonra fason (gidecek ya da fasonda adım), sonra açık sevk; yoksa üretimde.
+export function emirYoluAsamasi(g: {
+  malzeme: { bekliyor: boolean; durum: string; ton: EmirYoluTonu } | null;
+  adimlar: readonly { fason: boolean; durum: string; ton: EmirYoluTonu }[];
+  sevk: { durum: string; ton: EmirYoluTonu } | null;
+}): { tur: 'malzeme' | 'fason' | 'sevk' | 'uretim'; metin: string; ton: EmirYoluTonu } {
+  if (g.malzeme?.bekliyor) return { tur: 'malzeme', metin: `Malzeme: ${g.malzeme.durum}`, ton: g.malzeme.ton };
+  const f = g.adimlar.find((a) => a.fason && (a.durum === 'Fasonda' || a.durum === 'Gidecek'));
+  if (f !== undefined) return { tur: 'fason', metin: `Fason: ${f.durum}`, ton: f.ton };
+  if (g.sevk !== null && g.sevk.durum !== 'Tamamlandı') return { tur: 'sevk', metin: `Sevk: ${g.sevk.durum}`, ton: g.sevk.ton };
+  return { tur: 'uretim', metin: 'Üretimde', ton: 'bilgi' };
+}
+// Aynı yerdeki adetler toplanır, ilk görülme sırasıyla; sıfır adet yazılmaz.
+export function konumlariTopla(l: readonly { yer: string; adet: number }[]): { yer: string; adet: number }[] {
+  const m = new Map<string, number>();
+  for (const k of l) m.set(k.yer, (m.get(k.yer) ?? 0) + k.adet);
+  return [...m].filter(([, adet]) => adet !== 0).map(([yer, adet]) => ({ yer, adet }));
+}

@@ -276,7 +276,8 @@ describe('4294 telefon uygulama düzeni', () => {
     const bolge = await screen.findByRole('region', { name: 'Emrin adımları' }, { timeout: 10000 });
     await waitFor(() => { expect(within(bolge).getAllByRole('listitem')).toHaveLength(2); }, { timeout: 10000 });
     const l = within(bolge).getAllByRole('listitem');
-    expect(l.map((x) => x.textContent)).toEqual(['OP 10Testere kesimBitti%100', 'OP 20CNC torna · bu adımÜretimde%40']);
+    // 4646: istasyonu bilinmeyen adımın Giren ve Çıkan tüpü "—" yazar (sıfır uydurulmaz).
+    expect(l.map((x) => x.textContent)).toEqual(['OP 10Testere kesimBittiGiren —Çıkan —', 'OP 20CNC torna · bu adımÜretimde%40Giren —Çıkan —']);
     expect(l[1]!.getAttribute('aria-current')).toBe('step');
   }, 40000);
 

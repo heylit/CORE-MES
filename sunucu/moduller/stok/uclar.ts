@@ -2,7 +2,7 @@ import { ikiliCevap, uc } from '#cekirdek/uc.ts';
 import { yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import { FASON_DONUS_YETKI_DISI, yalnizFasonDonusuMu } from './kurallar.ts';
-import { islerCevabi, rafKodGecisiListesiCevabi, rafKodlamaDurumuCevabi, uretimEtiketiCevabi, uretimEtiketiGovdesi } from '#paylasilan/sozlesme/stok.ts';
+import { islerCevabi, uretimEmriIsleriCevabi, rafKodGecisiListesiCevabi, rafKodlamaDurumuCevabi, uretimEtiketiCevabi, uretimEtiketiGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import { acilisAcGovdesi, acilisKonumSorgusu, acilisYerSorgusu, acilisYerleriCevabi, acilisTekrarCevabi, acilisTekrarKararGovdesi, acilisTekrarSayGovdesi, acilisTekrarlariCevabi, acilisBirlestirCevabi, acilisBirlestirGovdesi, acilisTaslakKartlariCevabi, acilisBitirCevabi, acilisBitirOzetiCevabi, acilisIptalCevabi, acilisIptalOzetiCevabi, acilisKartlariCevabi, acilisLogoFarkiCevabi, acilisKartSorgusu, acilisSatirCevabi, acilisSatirGovdesi, acilisSatirSorgusu, acilisSayimiCevabi, acilisSayimlariCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { baslangicDenetleCevabi, baslangicDenetleGovdesi, baslangicGeriAlmaDurumu, baslangicYukleCevabi, baslangicYukleGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import {
@@ -84,6 +84,8 @@ export const uclar = [
 
   // 4470: depo işleri tablosu; stok okuma kümesi. Satırlar kaynak başına kendi okuma yetkisiyle süzülür (D2).
   uc({ yontem: 'GET', yol: '/stok/isler', yetki: OKUMA, cevap: islerCevabi, isle: ({ db, kullanici, gunluk }) => s.isler(db, kullanici, s.IS_OKUYUCULARI, gunluk) }),
+  // 4655: Üretim emri işleri (açık emirler, adımları, malzeme, konum, sevk). Eylemleri Depo işleriyle aynı uçlardır.
+  uc({ yontem: 'GET', yol: '/stok/uretim-emri-isleri', yetki: OKUMA, cevap: uretimEmriIsleriCevabi, isle: ({ db, gunluk }) => s.uretimEmriIsleri(db, gunluk) }),
   uc({ yontem: 'GET', yol: '/stok/konumlar', yetki: OKUMA, sorgu: konumlarSorgusu, cevap: konumlarCevabi, isle: ({ db, sorgu }) => s.konumListesi(db, sorgu) }),
   // 3582: alternatif kartların stok miktarı; yeni işlem yok, stok okuma kümesi.
   uc({ yontem: 'GET', yol: '/stok/malzeme-miktarlari', yetki: OKUMA, sorgu: malzemeMiktarlariSorgusu, cevap: malzemeMiktarlariCevabi, isle: ({ db, sorgu }) => s.malzemeMiktarlari(db, sorgu.idler) }),

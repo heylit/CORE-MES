@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import { kurumIciMi, smartesAyariOku, VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { faultMetni, skalerCevapMetni, tabloCevapMetni } from './sahte-smartes.ts';
 import {
-  cocuk, mantiksal, metinAlani, skalerSonucuOku, smartesTarihi, soapIstegiKur, tabloSatirlariniOku, tamSayi, tarihAlani, xmlAyristir, XmlHatasi, xmlKacir,
+  BOS_DEGER, cocuk, mantiksal, metinAlani, skalerSonucuOku, smartesTarihi, soapIstegiKur, tabloSatirlariniOku, tamSayi, tarihAlani, xmlAyristir, XmlHatasi, xmlKacir,
 } from './soap.ts';
 
 describe('SmartES ayarı (kart #778)', () => {
@@ -60,6 +60,16 @@ describe('SOAP zarfı (kart #778)', () => {
     // Kendi ayrıştırıcımız zarfı geri okur.
     const kok = xmlAyristir(r.govde);
     assert.equal(kok.ad, 'Envelope');
+  });
+
+  test('4664: BOS_DEGER xsi:nil olarak gider; null boş öğe kalır; zarf xsi ad alanını tanımlar', () => {
+    const r = soapIstegiKur('X', 'http://tempuri.org/', [['EstimatedRunTime', BOS_DEGER], ['DeliveryDatetime', null], ['EstimatedResetTime', 0]]);
+    assert.match(r.govde, /<EstimatedRunTime xsi:nil="true" \/>/);
+    assert.match(r.govde, /<DeliveryDatetime><\/DeliveryDatetime>/);
+    assert.match(r.govde, /<EstimatedResetTime>0<\/EstimatedResetTime>/);
+    assert.match(r.govde, /xmlns:xsi="http:\/\/www.w3.org\/2001\/XMLSchema-instance"/);
+    const oge = cocuk(cocuk(xmlAyristir(r.govde), 'Body')!, 'X')!;
+    assert.equal(cocuk(oge, 'EstimatedRunTime')?.nitelikler['xsi:nil'], 'true');
   });
 
   test('SME-3 (ret): metot ve parametre adı XML enjeksiyonu taşıyamaz; sonsuz sayı yazılmaz; denetim karakteri atılır', () => {
@@ -149,6 +159,16 @@ describe('SOAP cevabı (kart #778)', () => {
     assert.deepEqual(tabloSatirlariniOku(tabloCevapMetni('L', []), 'L'), { tur: 'basarili', deger: [] });
     const diffgramsiz = '<soap:Envelope xmlns:soap="x"><soap:Body><LResponse><LResult/></LResponse></soap:Body></soap:Envelope>';
     assert.deepEqual(tabloSatirlariniOku(diffgramsiz, 'L'), { tur: 'basarili', deger: [] });
+  });
+
+  test('4664: DataSet şemasındaki sütunlar okunur (satırda yazılmayan boş sütun da); şemasız cevapta yok', () => {
+    const r = tabloSatirlariniOku(tabloCevapMetni('WorkordersList', [{ WORKORDER_NO: 'A-10' }], ['WORKORDER_NO', 'ESTIMATED_RUN_TIME']), 'WorkordersList');
+    assert.ok(r.tur === 'basarili');
+    assert.deepEqual(r.deger.semaSutunlari, ['WORKORDER_NO', 'ESTIMATED_RUN_TIME']);
+    assert.deepEqual([...r.deger], [{ WORKORDER_NO: 'A-10' }]);
+    const s = tabloSatirlariniOku(tabloCevapMetni('L', [{ A: '1' }]), 'L');
+    assert.ok(s.tur === 'basarili');
+    assert.equal(s.deger.semaSutunlari, undefined);
   });
 
   test('SME-7: sayı ve mantıksal dönüştürücüler bozuk değerde null verir (sıfır uydurulmaz)', () => {

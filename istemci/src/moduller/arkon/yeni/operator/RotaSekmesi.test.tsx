@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { AdimDurumuTerminalCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { RotaSekmesi, type RotaSekmesiBilgisi } from './RotaSekmesi.tsx';
+// 4646: adımın tüpü stok okumasıdır; burada yalnız hangi istasyon ve OP ile çizildiği ölçülür.
+vi.mock('./Sepetler.tsx', () => ({
+  AdimTupu: ({ yon, istasyonId, opNo, hedef }: { yon: string; istasyonId: number | null; opNo: number; hedef: number }) => <i>{`tup ${yon} ${String(istasyonId)} ${String(opNo)} ${String(hedef)}`}</i>,
+}));
+const { RotaSekmesi } = await import('./RotaSekmesi.tsx');
+import type { RotaSekmesiBilgisi } from './RotaSekmesi.tsx';
 import type { Is } from './tipler.ts';
 
 // 4240 D3: İş ayrıntısı Rota sekmesi. Rotalar sahte verilir (uç okunmaz); adlar uydurmadır (ORN-).
@@ -130,5 +135,22 @@ describe('İş ayrıntısı · Rota (4240 D3)', () => {
     const cip = within(satir('Freze')).getByText('Bekleme sürüyor').closest('.tc-ay1-hz-cip')!;
     expect(cip.getAttribute('data-ton')).toBe('uyari');
     expect(within(satir('Freze')).queryByText('Başlayabilir')).toBeNull();
+  });
+});
+
+describe('4646: Rota satırında giren ve çıkan malzeme', () => {
+  it('her adımda Giren ve Çıkan tüpü adımın istasyonu ve hedefiyle; fasonda ve istasyonsuz adımda istasyon yok', () => {
+    const rota: AdimDurumuTerminalCevabi = { emirId: 9907, adimlar: ROTA_70.adimlar.map((a, i) => ({ ...a, istasyonId: a.istasyon ? 50 + i : null })) };
+    ciz({ malzeme: true }, { 9907: rota, 9908: ROTA_71 });
+    expect(screen.getByRole('columnheader', { name: 'Giren' })).toBeTruthy();
+    expect(within(satir('Torna')).getByText('tup gelen 51 20 40')).toBeTruthy();
+    expect(within(satir('Torna')).getByText('tup cikan 51 20 40')).toBeTruthy();
+    expect(within(satir('Freze')).getByText('tup gelen null 30 0')).toBeTruthy();
+    expect(within(satir('Kontrol')).getByText('tup gelen null 40 38'), 'fason: istasyon okunmaz').toBeTruthy();
+  });
+  it('malzeme verilmezse (önizleme) sütun yok', () => {
+    ciz();
+    expect(screen.queryByRole('columnheader', { name: 'Giren' })).toBeNull();
+    expect(screen.queryByText(/^tup /)).toBeNull();
   });
 });

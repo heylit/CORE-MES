@@ -239,6 +239,8 @@
 }
 .tc-gd-ac .mono { font-weight: 700; }
 .tc-gd-deneme { display: flex; flex-direction: column; gap: var(--b-1); width: 22ch; max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
+/* 4664: uzun durum adı (Güncelleme bekliyor) sütunu taşmaz, kendi içinde alta iner. */
+.tc-gd-deneme > .tc-rozet { max-width: 100%; white-space: normal; align-self: flex-start; }
 .tc-gd-yigin { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--b-1); min-width: 0; }
 .tc-gd-islem { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--b-2); min-width: 0; }
 .tc-sg-ham-satir dt { overflow-wrap: normal; word-break: keep-all; }

@@ -4,6 +4,13 @@ import type { Emir, EmirlerCevabi } from '#paylasilan/sozlesme/uretim-emirleri.t
 import { UretimEmirleri } from './UretimEmirleri.tsx';
 import { OKUYUCU, YAZAR, ac, json, sunucuKur } from './test-ortak.tsx';
 
+// 4659: iş emirleri emir tablosunun alt satırlarıdır (aynı sütunlar, ortak başlık).
+async function isSatirlari(): Promise<HTMLElement[]> {
+  const tablo = await screen.findByRole('table', { name: 'Üretim emirleri' });
+  await waitFor(() => { expect(tablo.querySelectorAll('tr[data-tur~="is-emri"]').length).toBeGreaterThan(0); });
+  return [...tablo.querySelectorAll<HTMLElement>('tr[data-tur~="is-emri"]')];
+}
+
 const EMIR = {
   id: 1, emirNo: 'EM-1', durum: 'planli', parcaNo: 'DNM-001', parcaAd: 'Deneme mil', adet: 10, istasyon: { id: 3, ad: 'Deneme Tezgah 1' },
   acan: { id: 7, ad: 'Deneme Planlamaci' }, acilma: '2026-10-06T08:00:00+00:00', baslama: null, bitis: null, iptal: null, saglamAdet: null,
@@ -16,7 +23,7 @@ const isEmri = (id: number, opNo: number, ad: string, kaynak: string | null, dur
 const ayrinti = { emir: { id: 1, no: 'EM-1', surum: 4, isEmirleri: [isEmri(70, 10, 'Tornalama', 'Deneme Tezgah 1', 'calisiyor', [{ id: 82, ad: 'Deneme Tezgah 3' }]), isEmri(71, 20, 'Frezeleme', null, 'bekliyor')] } };
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('4549 liste satırında iş emirleri', () => {
+describe('4549/4659 liste satırının altında iş emirleri', () => {
   it('satır açılınca iş emirleri SmartES numarasıyla (emir no + op) gelir; veri yalnız açılınca okunur', async () => {
     const istekler = sunucuKur(OKUYUCU, {
       'GET /uretim-emirleri': () => json(200, { emirler: [EMIR] } satisfies EmirlerCevabi),
@@ -26,13 +33,13 @@ describe('4549 liste satırında iş emirleri', () => {
     await screen.findByText('EM-1');
     expect(istekler.some((i) => i.yol === '/adimli-emirler/1')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: /^Aç: / }));
-    const tablo = await screen.findByRole('table', { name: 'EM-1 iş emirleri' });
-    const satirlar = within(tablo).getAllByRole('row').slice(1);
+    const satirlar = await isSatirlari();
     const hucre = (r: HTMLElement, b: string) => r.querySelector(`td[data-baslik="${b}"]`)?.textContent;
-    expect(satirlar.map((r) => hucre(r, 'İş emri no'))).toEqual(['EM-1-10', 'EM-1-20']);
-    expect([hucre(satirlar[0]!, 'Makine / kişi'), hucre(satirlar[0]!, 'Durum')]).toEqual(['Deneme Tezgah 1+1', 'Çalışıyor']);
-    expect(hucre(satirlar[1]!, 'Makine / kişi')).toBe('Bütün istasyon');
-    expect(within(tablo).queryByRole('columnheader', { name: 'Sayım' })).toBeNull();
+    expect(satirlar.map((r) => hucre(r, 'Emir / iş emri no'))).toEqual(['EM-1-10', 'EM-1-20']);
+    expect(satirlar.map((r) => hucre(r, 'Malzeme / operasyon'))).toEqual(['OP 10TRN Tornalama', 'OP 20TRN Frezeleme']);
+    expect([hucre(satirlar[0]!, 'Seçilen makine / kişi'), hucre(satirlar[0]!, 'Durum')]).toEqual(['Deneme Tezgah 1, Deneme Tezgah 3', 'Çalışıyor']);
+    expect(hucre(satirlar[1]!, 'Seçilen makine / kişi')).toBe('Bütün istasyon');
+    expect(screen.queryByText(/^Sayım /)).toBeNull();
   });
 
   it('4626: her iş emri satırı sağlam, hurda, hatalı, bekleyen, başlama, bitiş ve süreyi yazar; değeri olmayan hücre çizgidir', async () => {
@@ -48,18 +55,40 @@ describe('4549 liste satırında iş emirleri', () => {
     ac([{ yol: '/uretim-emirleri', ekran: UretimEmirleri }], '/uretim-emirleri');
     await screen.findByText('EM-1');
     fireEvent.click(screen.getByRole('button', { name: /^Aç: / }));
-    const tablo = await screen.findByRole('table', { name: 'EM-1 iş emirleri' });
-    const [ilk, ikinci] = within(tablo).getAllByRole('row').slice(1);
+    const [ilk, ikinci] = await isSatirlari();
     // "+" içeren başlık seçicide sorun çıkarır; hücre başlığıyla aranır.
     const hucre = (r: HTMLElement | undefined, b: string) => [...(r?.querySelectorAll('td') ?? [])].find((t) => t.dataset['baslik'] === b)?.textContent;
     const basliklar = ['Sağlam', 'Hurda', 'Hatalı', 'Bekleyen', 'Süre (ayar + adet)'];
     expect(basliklar.map((b) => hucre(ilk, b))).toEqual(['6+2 karar', '1', '2', '3', '30 dk + 4,5 dk/adet']);
-    expect(hucre(ilk, 'Başlama')).not.toBe('—');
-    expect(hucre(ilk, 'Bitiş')).toBe('—');
+    expect(hucre(ilk, 'Üretim başlangıcı')).not.toBe('—');
+    expect(hucre(ilk, 'Üretim bitişi')).toBe('—');
     expect(basliklar.map((b) => hucre(ikinci, b))).toEqual(['—', '—', '—', '—', '—']);
   });
 
-  it('4607: SmartES emrinde Sayım sütunu adımın SmartES satırına bağlı olup olmadığını yazar; CORE emrinde sütun yok', async () => {
+  it('4659: Planlanan plandan salt okunur yazılır, Seçilen ondan farklıysa işaretlenir; emir satırında iki sütun boştur', async () => {
+    const plan = (id: number, ad: string) => ({ tur: 'makine', id, kod: null, ad });
+    const veri = { emir: { ...ayrinti.emir, isEmirleri: [
+      { ...ayrinti.emir.isEmirleri[0]!, planlanan: plan(70, 'Deneme Tezgah 1') },
+      { ...ayrinti.emir.isEmirleri[1]!, planlanan: plan(81, 'Deneme Tezgah 2') },
+      { ...isEmri(73, 30, 'Taşlama', 'Deneme Tezgah 3', 'bekliyor'), planlanan: null },
+      isEmri(74, 40, 'Kontrol', 'Deneme Tezgah 4', 'bekliyor'),
+    ] } };
+    sunucuKur(OKUYUCU, {
+      'GET /uretim-emirleri': () => json(200, { emirler: [EMIR] } satisfies EmirlerCevabi),
+      'GET /adimli-emirler/1': () => json(200, veri),
+    });
+    ac([{ yol: '/uretim-emirleri', ekran: UretimEmirleri }], '/uretim-emirleri');
+    await screen.findByText('EM-1');
+    fireEvent.click(screen.getByRole('button', { name: /^Aç: / }));
+    const satirlar = await isSatirlari();
+    const hucre = (r: HTMLElement, b: string) => [...r.querySelectorAll('td')].find((t) => t.dataset['baslik'] === b)?.textContent;
+    expect(satirlar.map((r) => hucre(r, 'Planlanan makine / kişi'))).toEqual(['Deneme Tezgah 1', 'Deneme Tezgah 2', 'Planlanmadı', '—']);
+    expect(satirlar.map((r) => hucre(r, 'Seçilen makine / kişi'))).toEqual(['Deneme Tezgah 1, Deneme Tezgah 3', 'Bütün istasyonplandan farklı', 'Deneme Tezgah 3', 'Deneme Tezgah 4']);
+    const emirSatiri = screen.getByText('EM-1').closest('tr')!;
+    expect(['Planlanan makine / kişi', 'Seçilen makine / kişi'].map((b) => hucre(emirSatiri, b))).toEqual(['', '']);
+  });
+
+  it('4607: SmartES emrinde durumun yanında sayımın SmartES satırına bağlı olup olmadığı yazılır; CORE emrinde yazılmaz', async () => {
     const veri = { emir: { ...ayrinti.emir, smartesKaynakli: true, isEmirleri: [{ ...ayrinti.emir.isEmirleri[0]!, smartesBagli: true }, { ...ayrinti.emir.isEmirleri[1]!, smartesBagli: false }] } };
     sunucuKur(OKUYUCU, {
       'GET /uretim-emirleri': () => json(200, { emirler: [EMIR] } satisfies EmirlerCevabi),
@@ -68,9 +97,8 @@ describe('4549 liste satırında iş emirleri', () => {
     ac([{ yol: '/uretim-emirleri', ekran: UretimEmirleri }], '/uretim-emirleri');
     await screen.findByText('EM-1');
     fireEvent.click(screen.getByRole('button', { name: /^Aç: / }));
-    const tablo = await screen.findByRole('table', { name: 'EM-1 iş emirleri' });
-    const satirlar = within(tablo).getAllByRole('row').slice(1);
-    expect(satirlar.map((r) => r.querySelector('td[data-baslik="Sayım"]')?.textContent)).toEqual(['SmartES', 'CORE']);
+    const satirlar = await isSatirlari();
+    expect(satirlar.map((r) => r.querySelector('td[data-baslik="Durum"]')?.textContent)).toEqual(['ÇalışıyorSayım SmartES', 'BekliyorSayım CORE']);
   });
 });
 
@@ -91,7 +119,7 @@ async function pencereAc(kullanici: Parameters<typeof sunucuKur>[0], veri: unkno
   ac([{ yol: '/uretim-emirleri', ekran: UretimEmirleri }], '/uretim-emirleri');
   await screen.findByText('EM-1');
   fireEvent.click(screen.getByRole('button', { name: /^Aç: / }));
-  await screen.findByRole('table', { name: 'EM-1 iş emirleri' });
+  await isSatirlari();
   fireEvent.click(screen.getByRole('button', { name: `${no} düzenle` }));
   const pencere = await screen.findByRole('dialog');
   await within(pencere).findByLabelText('DNM-T2 · Deneme Tezgah 2');
@@ -99,14 +127,14 @@ async function pencereAc(kullanici: Parameters<typeof sunucuKur>[0], veri: unkno
 }
 
 describe('4549 D3-D4 iş emri düzenleme penceresi', () => {
-  it('okuyucu kalemi görmez; aday sayısı makinenin yanında +N', async () => {
+  it('okuyucu kalemi görmez; adaylar ana makinenin ardından yazılır', async () => {
     sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, { emirler: [EMIR] } satisfies EmirlerCevabi), 'GET /adimli-emirler/1': () => json(200, ayrinti) });
     ac([{ yol: '/uretim-emirleri', ekran: UretimEmirleri }], '/uretim-emirleri');
     await screen.findByText('EM-1');
     fireEvent.click(screen.getByRole('button', { name: /^Aç: / }));
-    const tablo = await screen.findByRole('table', { name: 'EM-1 iş emirleri' });
-    expect(within(tablo).getByText('+1')).toBeTruthy();
-    expect(within(tablo).queryByRole('button', { name: /düzenle$/ })).toBeNull();
+    const [ilk] = await isSatirlari();
+    expect(within(ilk!).getByText('Deneme Tezgah 1, Deneme Tezgah 3')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /düzenle$/ })).toBeNull();
   });
 
   it('bekleyen iş emrinde aday seçilip kaydedilir: yalnız adim-adaylari, istek kimliğiyle; ana makine değişmeyince adim-kaynagi gitmez', async () => {
@@ -170,8 +198,8 @@ describe('4549 D3-D4 iş emri düzenleme penceresi', () => {
     ac([{ yol: '/uretim-emirleri', ekran: UretimEmirleri }], '/uretim-emirleri');
     await screen.findByText('EM-1');
     fireEvent.click(screen.getByRole('button', { name: /^Aç: / }));
-    const tablo = await screen.findByRole('table', { name: 'EM-1 iş emirleri' });
-    expect(within(tablo).getAllByRole('button', { name: /düzenle$/ }).map((d) => d.getAttribute('aria-label'))).toEqual(['EM-1-30 düzenle']);
+    await isSatirlari();
+    expect(screen.getAllByRole('button', { name: /^EM-1-\d+ düzenle$/ }).map((d) => d.getAttribute('aria-label'))).toEqual(['EM-1-30 düzenle']);
   });
 
   it('bekleyen iş emrinde yalnız değişen iş alanları is-emri-duzenle ile gider; adaylar onun sürümüyle', async () => {
@@ -266,8 +294,8 @@ describe('4549 D3-D4 iş emri düzenleme penceresi', () => {
     ac([{ yol: '/uretim-emirleri', ekran: UretimEmirleri }], '/uretim-emirleri');
     await screen.findByText('EM-1');
     fireEvent.click(screen.getByRole('button', { name: /^Aç: / }));
-    const tablo = await screen.findByRole('table', { name: 'EM-1 iş emirleri' });
-    expect(within(tablo).queryByRole('button', { name: /düzenle$/ })).toBeNull();
+    await isSatirlari();
+    expect(screen.queryByRole('button', { name: /düzenle$/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Emri düzenle' })).toBeNull();
   });
 
@@ -286,7 +314,7 @@ describe('4549 D3-D4 iş emri düzenleme penceresi', () => {
     expect(yazilar[0]!.govde).toEqual({ opNo: 20, kaynak: { tur: 'makine', id: 81 }, surum: 4 });
   });
 
-  it('4639: makinesiz fason ve istasyonsuz iş emrinde "Bütün istasyon" ve kalem yoktur', async () => {
+  it('4639: makinesiz fason ve istasyonsuz iş emrinde "Bütün istasyon" ve kalem yoktur; fason yazılır', async () => {
     const veri = { emir: { ...ayrinti.emir, isEmirleri: [
       { ...isEmri(71, 20, 'Kaplama', null, 'bekliyor'), istasyon: null, fason: { firma: { id: 5, ad: 'Deneme Fason' } } },
       { ...isEmri(72, 30, 'Frezeleme', null, 'bekliyor'), istasyon: null },
@@ -296,11 +324,10 @@ describe('4549 D3-D4 iş emri düzenleme penceresi', () => {
     ac([{ yol: '/uretim-emirleri', ekran: UretimEmirleri }], '/uretim-emirleri');
     await screen.findByText('EM-1');
     fireEvent.click(screen.getByRole('button', { name: /^Aç: / }));
-    const tablo = await screen.findByRole('table', { name: 'EM-1 iş emirleri' });
-    const satirlar = within(tablo).getAllByRole('row').slice(1);
-    const hucre = (r: HTMLElement) => r.querySelector('td[data-baslik="Makine / kişi"]')?.textContent;
-    expect(satirlar.map(hucre)).toEqual([expect.stringMatching(/^—/), expect.stringMatching(/^—/), 'Bütün istasyon']);
-    expect(within(tablo).getAllByRole('button', { name: /düzenle$/ }).map((d) => d.getAttribute('aria-label'))).toEqual(['EM-1-40 düzenle']);
+    const satirlar = await isSatirlari();
+    const hucre = (r: HTMLElement) => r.querySelector('td[data-baslik="Seçilen makine / kişi"]')?.textContent;
+    expect(satirlar.map(hucre)).toEqual(['Fason', '', 'Bütün istasyon']);
+    expect(screen.getAllByRole('button', { name: /^EM-1-\d+ düzenle$/ }).map((d) => d.getAttribute('aria-label'))).toEqual(['EM-1-40 düzenle']);
   });
 
   it('4639: ana makine "Seçilmedi" yapılınca adim-kaynagi null gider, öteki makineler boşalır ve kapanır; adim-adaylari gitmez', async () => {
@@ -358,7 +385,7 @@ describe('4549 D4 emri düzenle', () => {
       ac([{ yol: '/uretim-emirleri', ekran: UretimEmirleri }], '/uretim-emirleri');
       await screen.findByText('EM-1');
       fireEvent.click(screen.getByRole('button', { name: /^Aç: / }));
-      await screen.findByRole('table', { name: 'EM-1 iş emirleri' });
+      await isSatirlari();
       expect(screen.queryByRole('button', { name: 'Emri düzenle' })).toBeNull();
       cleanup(); vi.unstubAllGlobals();
     }

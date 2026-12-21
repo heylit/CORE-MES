@@ -11,7 +11,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { emirBaslat, isEmirleriDegistiDinle, isEmriAdayMakineleri, uretimEmriAc } from './disari.ts';
+import { emirBaslat, isEmirleriDegistiDinle, isEmriAdayMakineleri, planlananKaynakCozucusu, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import { ADAY_BIRINCIL, ADAY_FASON, ADAY_KAPALI, ADIM_BASLAMIS, adayListesiIhlali } from './kurallar.ts';
 import { smartesYazariyla } from './smartes-kaynagi.ts';
@@ -306,6 +306,34 @@ describe('4549 iş emri adayları (gerçek PostgreSQL)', () => {
       return emirBaslat(db, kullanicilar.get('operator')!, id, [m1]);
     });
     assert.equal((await kaldir()).durum, 409, 'başlamış iş emrinin kaynağı değişmez');
+  });
+
+  test('4659: planlanan kaynak canlı plandan salt okunur gelir; plansız null, çözücüsüz alan yok; seçilen ondan bağımsız', async () => {
+    const [m1, m2] = [await makine(), await makine()];
+    const [planli, kisili, plansiz] = [await ac(m1), await ac(m1), await ac(m1)];
+    const isEmriIdsi = async (e: number) => (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1', [e]))!.id;
+    const kisi = kullanicilar.get('operator')!.id;
+    await o().sahip.sorgu(
+      "INSERT INTO plan_yerlesimi (is_emri_id, makine_id, kisi_id, baslangic, bitis, yazan_kisi_id) VALUES ($1, $2, NULL, now(), now() + interval '1 hour', $4), ($3, NULL, $5, now(), now() + interval '1 hour', $4)",
+      [await isEmriIdsi(planli), m2, await isEmriIdsi(kisili), yoneticiId, kisi]);
+    const oku = async (e: number) => {
+      const c = await istek<{ emir: AdimliEmirAyrintisi }>('planlama_proje', 'GET', `/adimli-emirler/${e}`);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return c.govde.emir.isEmirleri[0]!;
+    };
+    const p = await oku(planli);
+    assert.deepEqual([p.planlanan?.tur, p.planlanan?.id, p.kaynak?.id], ['makine', m2, m1], 'planlanan plandaki makine, seçilen iş emrindeki');
+    const k = await oku(kisili);
+    assert.deepEqual([k.planlanan?.tur, k.planlanan?.id], ['kisi', kisi]);
+    // Ad plandaki kaynağın gerçek adıdır (iş emrinde geçmeyen makine ve kişi de adıyla gelir).
+    const makineAdi = (await o().sahip.tek<{ ad: string }>('SELECT ad FROM makine WHERE id = $1', [m2]))!.ad;
+    assert.equal(p.planlanan?.ad, makineAdi);
+    assert.equal(k.planlanan?.ad, (await o().sahip.tek<{ ad: string }>('SELECT ad FROM kisi WHERE id = $1', [kisi]))!.ad);
+    assert.equal((await oku(plansiz)).planlanan, null, 'plansız iş emri');
+    const onceki = planlananKaynakCozucusu(null);
+    try {
+      assert.equal('planlanan' in (await oku(planli)), false, 'plan okunamazsa alan yazılmaz, "plansız" uydurulmaz');
+    } finally { planlananKaynakCozucusu(onceki); }
   });
 
   test('yeni kilit deneme temizliğinde kapanan tetikler listesinde', async () => {

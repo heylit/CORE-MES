@@ -258,6 +258,25 @@ describe('4615: depo işlerinde ve yapılanlarda proje (gerçek PostgreSQL)', ()
     assert.equal(c.sayilar.fason, c.satirlar.filter((x) => x.tur === 'fason').length, 'fason kartında bir kez sayılır');
   });
 
+  test('4661 D3: fason (hizmet) dönüş satırı işlenen malzemenin kodunu ve adını, kalite ve ölçüsünü taşır; hizmetsiz satırda null', async () => {
+    const e = await emir(null);
+    const is = await fasonIsi(e);
+    const hizmet = await kart('hizmet');
+    const parca = await kart('hammadde');
+    await o().sahip.sorgu(`UPDATE malzeme_katalog_karti SET kalite_adi = 'S235 deneme', kayit = kayit || '{"form":"cubuk","dims":{"d":40,"l":1000}}' WHERE no = $1`, [parca]);
+    const donus = await siparisSatiri({ kalem: 'Deneme ısıl işlem', tedarikci: 'Deneme Fasoncu', isEmri: is, malzemeNo: hizmet, uygulanan: parca });
+    const duz = await siparisSatiri({ kalem: 'Deneme sac', tedarikci: 'Deneme Tedarikci' });
+    const g = await app.inject({ method: 'GET', url: '/api/oturum', headers: { cookie: cerezler.get('depo') ?? '' } });
+    const depocu = (g.json() as { kullanici: Kullanici }).kullanici;
+    const c = await o().vt.tx((db) => servis.isler(db, depocu));
+    const f = c.satirlar.find((x) => x.anahtar === `siparis:${donus}`)!;
+    assert.match(f.islenen ?? '', /^ASA-DNM-\S+ · Deneme hammadde \d+$/);
+    assert.equal(f.malzeme, 'Deneme ısıl işlem');
+    assert.deepEqual([f.kalite, f.olcu], ['S235 deneme', 'Ø40×1000 mm']);
+    const d = c.satirlar.find((x) => x.anahtar === `siparis:${duz}`)!;
+    assert.equal(d.islenen ?? null, null);
+  });
+
   // Risk (D1 bakışı): iki gidiş + bir dönüş ve bir gidiş + iki dönüşte birleşme yok; her kalem kendi satırı, anahtar tekil, sayılar tutarlı.
   test('4638 D1-3: parçalı gidiş ya da bölünmüş dönüşte satırlar olduğu gibi kalır', async () => {
     const g = await app.inject({ method: 'GET', url: '/api/oturum', headers: { cookie: cerezler.get('depo') ?? '' } });

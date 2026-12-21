@@ -624,14 +624,17 @@ interface Adlar {
   malzeme: Map<number, { id: number; kod: string | null; ad: string }>;
 }
 
-async function adlariAl(db: Db, isEmirleri: readonly IsEmriSatiri[], adaylar: readonly s.AdaySatiri[], malzemeNolari: readonly number[]): Promise<Adlar> {
-  const makineIdleri = new Set([...isEmirleri.map((i) => i.makineId), ...adaylar.map((a) => a.makineId)].filter((x): x is number => x !== null));
+async function adlariAl(
+  db: Db, isEmirleri: readonly IsEmriSatiri[], adaylar: readonly s.AdaySatiri[], malzemeNolari: readonly number[],
+  ek: readonly { makineId: number | null; kisiId: number | null }[] = [],
+): Promise<Adlar> {
+  const makineIdleri = new Set([...isEmirleri.map((i) => i.makineId), ...adaylar.map((a) => a.makineId), ...ek.map((a) => a.makineId)].filter((x): x is number => x !== null));
   const makine = new Map<number, { kod: string; ad: string }>();
   for (const id of makineIdleri) {
     const m = await makineGetir(db, id);
     if (m !== null) makine.set(id, { kod: m.kod, ad: m.ad });
   }
-  const kisiIdleri = [...isEmirleri.map((i) => i.kisiId), ...adaylar.map((a) => a.kisiId)].filter((x): x is number => x !== null);
+  const kisiIdleri = [...isEmirleri.map((i) => i.kisiId), ...adaylar.map((a) => a.kisiId), ...ek.map((a) => a.kisiId)].filter((x): x is number => x !== null);
   const firmaIdleri = isEmirleri.map((i) => i.fasonFirmaId).filter((x): x is number => x !== null);
   return {
     istasyon: new Map((await istasyonlar(db, { pasiflerDahil: true })).map((i) => [i.id, { id: i.id, kod: i.kod, ad: i.ad }])),
@@ -659,7 +662,7 @@ function kaynakAdi(ad: Adlar, k: { makineId: number | null; kisiId: number | nul
 
 const istasyonAdi = (ad: Adlar, id: number | null) => (id === null ? null : ad.istasyon.get(id) ?? { id, kod: null, ad: `#${id}` });
 
-function fasonOzeti(hareketler: readonly FasonHareketiSatiri[]) {
+export function fasonOzeti(hareketler: readonly FasonHareketiSatiri[]) {
   let gonderilen = 0;
   let donenSaglam = 0;
   let donenHurda = 0;
@@ -863,7 +866,9 @@ export async function adimliAyrinti(db: Db, id: number): Promise<AdimliEmirAyrin
   const dugumOf = new Map(tumDugumler.map((d) => [d.isEmriId, d.dugum]));
   const kararlar = new Map((await s.adimKararSayaclariGetir(db, [id])).flatMap((k) => (k.isEmriId === null ? [] : [[k.isEmriId, k.kararBekliyor]])));
   const sayimlar = new Map((await s.adimSayaclariGetir(db, idler)).map((x) => [x.isEmriId, x]));
-  const ad = await adlariAl(db, kendi, adaylar, [...bilesenler.map((b) => b.malzemeNo), ...[...dugumler.values()].map((d) => d.malzemeNo)]);
+  // 4659: canlı plandaki yerleşimin kaynağı (salt okunur). Çözücü yoksa ya da okunamazsa alan yazılmaz (null "plansız" demektir, uydurulmaz).
+  const planlanan = await planlananKaynaklar(db, idler);
+  const ad = await adlariAl(db, kendi, adaylar, [...bilesenler.map((b) => b.malzemeNo), ...[...dugumler.values()].map((d) => d.malzemeNo)], planlanan === null ? [] : [...planlanan.values()]);
   const kisi = await kisiAdlari(db, [...hareketler.map((h) => h.kisiId), ...yerDegisimleri.map((d) => d.kisiId)]);
   const eski = e.arsiv ? await s.arsivSatiri(db, id) : null;
   const eksikler = await adimEksikHaritasi(db, id, kendi);
@@ -911,6 +916,7 @@ export async function adimliAyrinti(db: Db, id: number): Promise<AdimliEmirAyrin
         const k = kaynakAdi(ad, a);
         return k === null ? [] : [{ kaynak: k, ayarSuresiDk: a.ayarSuresiDk, birimSureDk: a.birimSureDk }];
       }),
+      ...(planlanan === null ? {} : { planlanan: kaynakAdi(ad, planlanan.get(i.id) ?? { makineId: null, kisiId: null }) }),
       fason: !fasonMu(i) ? null : {
         ...fasonOzeti(kendiHareketleri),
         hareketler: kendiHareketleri.map((h) => ({
@@ -2689,6 +2695,18 @@ export type FasonTahmini = (sorgular: readonly { malzemeNo: number; operasyonTip
 // 3257 a: bitmemiş fason adımların açık siparişindeki teslim tarihi (iş emri kimliğinden 'GGGG-AA-GG'; tarihsiz ya da siparişsiz adım haritada
 // yok). Plan satın almadan verir; tarih termin gününün ve tahminin önüne geçer (fasonBeklemesi).
 export type FasonSiparisTermini = (isEmriIdleri: readonly number[]) => Promise<ReadonlyMap<number, string>>;
+
+// 4659: iş emrinin canlı plandaki kaynağı plan modülündedir; plan bu modülü okuduğu için çözücü kablolama'da kaydedilir. Yerleşimi olmayan
+// iş emri haritada yoktur.
+export type PlanlananKaynakCozucusu = (db: Db, isEmriIdleri: readonly number[]) => Promise<ReadonlyMap<number, { makineId: number | null; kisiId: number | null }>>;
+let planlananKaynakCozucusu: PlanlananKaynakCozucusu | null = null;
+export function planlananKaynakCozucusuKaydet(c: PlanlananKaynakCozucusu | null): PlanlananKaynakCozucusu | null {
+  const onceki = planlananKaynakCozucusu;
+  planlananKaynakCozucusu = c;
+  return onceki;
+}
+const planlananKaynaklar = async (db: Db, idler: readonly number[]) =>
+  (planlananKaynakCozucusu === null || idler.length === 0 ? null : planlananKaynakCozucusu(db, idler));
 
 // Operasyon kodu rotanın kuralıdır; rota bu modülü okuduğu için çözücü kablolama.ts'te kaydedilir (kapanış kalıbı). Sonuç girdiyle aynı sırada.
 export type OperasyonKoduCozucusu = (

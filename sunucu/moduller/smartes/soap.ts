@@ -214,7 +214,10 @@ export const wsdlMetotlari = (metin: string): string[] => wsdlOku(metin).metotla
 
 // --- Gönderim ---------------------------------------------------------------
 
-export type ParametreDegeri = string | number | boolean | Date | null;
+// 4664: BOS_DEGER xsi:nil olarak gider (servis tanımında nillable alan, ör. süreler); null ise bugünkü gibi boş öğe yazılır.
+export const BOS_DEGER: Readonly<{ bos: true }> = Object.freeze({ bos: true });
+export type ParametreDegeri = string | number | boolean | Date | null | typeof BOS_DEGER;
+export const bosDegerMi = (d: ParametreDegeri): d is typeof BOS_DEGER => d === BOS_DEGER;
 export type Parametreler = readonly (readonly [string, ParametreDegeri])[];
 
 // SmartES ofsetsiz yerel saat bekler (yyyy-MM-ddTHH:mm:ss); Z ya da +03:00 yazılmaz (brief tuzak 4).
@@ -227,7 +230,7 @@ export function smartesTarihi(an: Date, saatDilimi: string = VARSAYILAN_SAAT_DIL
   return `${p('year')}-${p('month')}-${p('day')}T${p('hour')}:${p('minute')}:${p('second')}`;
 }
 
-function parametreMetni(deger: ParametreDegeri, saatDilimi: string): string {
+function parametreMetni(deger: Exclude<ParametreDegeri, typeof BOS_DEGER>, saatDilimi: string): string {
   if (deger === null) return '';
   if (typeof deger === 'boolean') return deger ? 'true' : 'false';
   if (typeof deger === 'number') {
@@ -248,6 +251,7 @@ export function soapIstegiKur(metot: string, adAlani: string, parametreler: Para
   if (!PARAMETRE_ADI.test(metot)) throw new RangeError('Geçersiz metot adı.');
   const satirlar = parametreler.map(([ad, deger]) => {
     if (!PARAMETRE_ADI.test(ad)) throw new RangeError(`Geçersiz parametre adı: ${ad}`);
+    if (bosDegerMi(deger)) return `      <${ad} xsi:nil="true" />`;
     return `      <${ad}>${parametreMetni(deger, saatDilimi)}</${ad}>`;
   });
   const govde = [
@@ -316,17 +320,35 @@ export function skalerSonucuOku(metin: string, metot: string): CevapYorumu<Skale
 
 // Satır alanları SmartES'teki adlarıyla (BÜYÜK_HARF_SNAKE_CASE); boş ya da gelmeyen alan satırda yoktur.
 export type TabloSatiri = Readonly<Record<string, string>>;
+// 4664: DataSet boş sütunu satırda hiç yazmaz; sütunun var olduğu cevabın satır içi şemasından (xs:schema) okunur. Şema yoksa undefined.
+export type TabloCevabi = TabloSatiri[] & { semaSutunlari?: readonly string[] };
+
+function semaSutunlari(oge: XmlOgesi): string[] {
+  const sonuc: string[] = [];
+  const gez = (o: XmlOgesi): void => {
+    for (const c of o.cocuklar) {
+      // Sütunlar tablo öğesinin sequence'ındadır; DataSet ve tablo öğeleri complexType taşır.
+      if (o.ad === 'sequence' && c.ad === 'element' && c.nitelikler['name'] !== undefined && !c.cocuklar.some((x) => x.ad === 'complexType')) sonuc.push(c.nitelikler['name']);
+      gez(c);
+    }
+  };
+  gez(oge);
+  return sonuc;
+}
 
 const DIFFGRAM_YAN_OGELERI = new Set(['before', 'errors']);
 
 // DataSet cevabı: diffgram/NewDataSet/Table satırları. Diffgram yoksa ya da boşsa liste boştur.
-export function tabloSatirlariniOku(metin: string, metot: string): CevapYorumu<TabloSatiri[]> {
+export function tabloSatirlariniOku(metin: string, metot: string): CevapYorumu<TabloCevabi> {
   const s = sonucOgesi(metin, metot);
   if (s.tur !== 'basarili') return s;
+  const sema = torunBul(s.deger, 'schema');
+  const sutunlar = sema === undefined ? [] : semaSutunlari(sema);
+  const ekle = (satirlar: TabloSatiri[]): TabloCevabi => (sutunlar.length > 0 ? Object.assign(satirlar, { semaSutunlari: sutunlar }) : satirlar);
   const diffgram = torunBul(s.deger, 'diffgram');
-  if (!diffgram) return { tur: 'basarili', deger: [] };
+  if (!diffgram) return { tur: 'basarili', deger: ekle([]) };
   const veri = diffgram.cocuklar.find((c) => !DIFFGRAM_YAN_OGELERI.has(c.ad));
-  if (!veri) return { tur: 'basarili', deger: [] };
+  if (!veri) return { tur: 'basarili', deger: ekle([]) };
   const satirlar = veri.cocuklar.map((satir) => {
     const alanlar: Record<string, string> = {};
     for (const alan of satir.cocuklar) {
@@ -334,7 +356,7 @@ export function tabloSatirlariniOku(metin: string, metot: string): CevapYorumu<T
     }
     return alanlar;
   });
-  return { tur: 'basarili', deger: satirlar };
+  return { tur: 'basarili', deger: ekle(satirlar) };
 }
 
 // --- Alan dönüştürücüler (satırdan tipli değere; yoksa ya da bozuksa null) ----

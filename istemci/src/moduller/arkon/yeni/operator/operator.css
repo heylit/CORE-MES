@@ -1902,12 +1902,13 @@ body:has(.tc-ay1-dar) .tc-bildirim-mesaj { display: -webkit-box; -webkit-box-ori
 .tc-ay1-bos-not { display: grid; justify-items: center; gap: var(--b-2); margin: var(--b-5) var(--b-3); padding: var(--b-5) var(--b-3); border: var(--cizgi-ince) dashed var(--edge2); border-radius: var(--yari-3); color: var(--muted); text-align: center; }
 .tc-ay1-bos-not b { color: var(--ink); font-size: var(--yazi-l); }
 /* Rota sekmesi: adım adı tam satır (harf harf kırılmaz), statü altında düz etiket. */
-.tc-ay1-dar[data-uygulama] .tc-ay1-adim-durumu li { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "op ad" ". durum" "yuzde yuzde"; column-gap: var(--b-2); row-gap: var(--b-1); padding-block: var(--b-2); }
+.tc-ay1-dar[data-uygulama] .tc-ay1-adim-durumu li { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "op ad" ". durum" "yuzde yuzde" "malzeme malzeme"; column-gap: var(--b-2); row-gap: var(--b-1); padding-block: var(--b-2); }
 .tc-ay1-dar[data-uygulama] .tc-ay1-adim-op { grid-area: op; }
 .tc-ay1-dar[data-uygulama] .tc-ay1-adim-ad { grid-area: ad; font-weight: 700; overflow-wrap: normal; }
 .tc-ay1-dar[data-uygulama] .tc-ay1-adim-durumu .tc-ay1-hz-cip { grid-area: durum; justify-self: start; min-block-size: 0; padding: 0; border: 0; background: none; font-size: var(--yazi-s); font-weight: 600; color: var(--ink2, var(--ink)); }
 .tc-ay1-dar[data-uygulama] .tc-ay1-adim-durumu .tc-ay1-bekleme-bitisi { grid-column: 2; }
 .tc-ay1-dar[data-uygulama] .tc-ay1-adim-yuzde { grid-area: yuzde; }
+.tc-ay1-dar[data-uygulama] .tc-ay1-adim-malzeme { grid-area: malzeme; }
 /* 4294 (sürüm 3 a) tam ekran iş: tek kenar boşluğu ve tek ara boşluk; iş adı tek satır; rota tek satır (44 px, başlık yazısı erişilebilir adda);
    durum ve işin çipleri tek satır; boş uyarı ve Şimdi yer tutmaz; sayaç ölçülü, tüpler tek sıra (verisi olmayan yer tutmaz, %130 yazıda 2x2);
    düzeltme ve Toplu giriş sayacın altında tek sıra. Dik tablette sayaç kalan boyu doldurur. */
@@ -2281,3 +2282,10 @@ button.tc-ay1-makine-serit { cursor: pointer; }
 .tc-ay1-dar[data-uygulama] .tc-ay1-uretim .tc-ay1-tuslar[data-grup] { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
 .tc-ay1-dar[data-uygulama] .tc-ay1-uretim .tc-ay1-tuslar[data-grup] > .tc-ay1-tus { min-inline-size: 0; padding-inline: var(--b-1); white-space: nowrap; font-size: var(--yazi-s); }
 .tc-ay1-dar[data-uygulama] .tc-ay1-uretim .tc-ay1-tuslar[data-grup] > .tc-ay1-tus > .tc-simge { display: none; }
+
+/* 4646: telefonun adım listesinde her adımın altında iki ince tüp (Giren, Çıkan) yan yana; kutusuz, adı tüpün başında. */
+.tc-ay1-adim-malzeme { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: var(--b-3); flex-basis: 100%; padding-block-end: var(--b-2); }
+.tc-ay1-adim-malzeme .tc-sp-tup[data-ince] { min-block-size: 0; padding: 0; border: 0; background: none; }
+.tc-ay1-adim-malzeme .tc-sp-tup[data-ince] .tc-sp-tup-lejant { display: flex; flex-wrap: wrap; gap: var(--b-1) var(--b-2); }
+.tc-ay1-adim-malzeme .tc-sp-tup[data-ince] .tc-sp-tup-lejant b { margin-inline-start: var(--b-1); }
+.tc-ay1-adim-malzeme .tc-ay1-rs-tup-yok { color: var(--muted); font-size: var(--yazi-xs); }

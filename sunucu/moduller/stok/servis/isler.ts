@@ -33,7 +33,9 @@ type Okuyucu = (db: Db, k: Kullanici) => Promise<KaynakIsi[]>;
 export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
   siparis: async (db) => (await acikSiparisSatirlari(db)).satirlar.map((a) => ({
     ...siparisIsi({ ...a, isEmriId: a.isEmriId ?? null, emirNo: a.emirNo ?? null, uretimEmriId: a.uretimEmriId ?? null }, tesisGunu(Date.now())), projeId: a.projeId ?? null,
-    emirId: a.uretimEmriId ?? null, isEmriId: a.isEmriId ?? null, malzemeId: a.malzemeId,
+    // 4661 D3: hizmet satırında işlenen malzeme yazılır; kalite ve ölçü de onun kartından (hizmet kartının kalitesi yoktur).
+    emirId: a.uretimEmriId ?? null, isEmriId: a.isEmriId ?? null, malzemeId: a.uygulananMalzeme?.no ?? a.malzemeId,
+    islenen: a.uygulananMalzeme ? [a.uygulananMalzeme.kod, a.uygulananMalzeme.ad].filter(Boolean).join(' · ') : null,
   })),
   sevk: async (db) => (await depoSevkListesi(db)).satirlar.map((d) => ({
     ...sevkIsi(d), emirId: d.uretimEmriId, opNo: d.opNo, malzemeId: d.malzemeId, isEmriId: d.isEmriId, fasonGidisi: d.is === 'cikis' && d.kaynak === 'fason',

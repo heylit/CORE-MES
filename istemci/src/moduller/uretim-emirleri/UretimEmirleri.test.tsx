@@ -48,7 +48,7 @@ describe('UretimEmirleri liste', () => {
     const tablo = screen.getByRole('table', { name: 'Üretim emirleri' });
     expect(tablo.closest('.tc-tablo-kap')?.hasAttribute('data-kaydir')).toBe(true);
     // 4549: ilk sütun satırı açan "Ayrıntı" düğmesidir; Emir no ondan sonra gelir ve sabit kalır.
-    const ilkBaslik = within(tablo).getAllByRole('columnheader').find((b) => b.textContent === 'Emir no')!;
+    const ilkBaslik = within(tablo).getAllByRole('columnheader').find((b) => b.textContent === 'Emir / iş emri no')!;
     expect(ilkBaslik.classList.contains('tc-tablo-sabit-sol')).toBe(true);
   });
 
@@ -119,7 +119,7 @@ describe('UretimEmirleri liste', () => {
     expect([hucre('EM-1', 'Rota'), hucre('EM-2', 'Rota'), hucre('EM-3', 'Rota')]).toEqual(['Standart · Rev AYürürlükte Rev B', 'FAI · Rev C', 'Rotasız']);
     expect([hucre('EM-1', 'Parça rev.'), hucre('EM-2', 'Parça rev.'), hucre('EM-3', 'Parça rev.')]).toEqual(['Rev 01', 'Rev 02', 'Rev —']);
     // Revizyon malzeme adının altında tekrar yazılmaz.
-    expect(hucre('EM-1', 'Malzeme adı')).toBe('Deneme mil');
+    expect(hucre('EM-1', 'Malzeme / operasyon')).toBe('DNM-001Deneme mil');
   });
 
   it('bos liste ve sunucu hatasi gosterilir', async () => {
@@ -389,9 +389,11 @@ describe('UretimEmirleri SmartES sütunu (3346)', () => {
     const ALINAN = { ...PLANLI, id: 5, emirNo: 'EM-5' };
     const ALINAN_FARKSIZ = { ...PLANLI, id: 6, emirNo: 'EM-6' };
     const PROJELI = { ...PLANLI, id: 7, emirNo: 'EM-7' };
+    const GUNCELLENEN = { ...PLANLI, id: 8, emirNo: 'EM-8' };
+    const guncelleme = 'İş emri SmartES’te var, son değişiklik gitmedi: SmartES yanıt vermedi';
     const fark = 'Sayım farkı: 6 adet (SmartES 6, CORE 0)';
     const istekler = sunucuKur(OKUYUCU, {
-      'GET /uretim-emirleri': () => json(200, liste([PLANLI, BASLAMIS, UCUNCU, ALINAN, ALINAN_FARKSIZ, PROJELI])),
+      'GET /uretim-emirleri': () => json(200, liste([PLANLI, BASLAMIS, UCUNCU, ALINAN, ALINAN_FARKSIZ, PROJELI, GUNCELLENEN])),
       'GET /smartes/emir-durumlari': () => json(200, {
         emirler: [...smartes.emirler, { emirId: 4, toplam: { durum: null, gonderilmez: 'esleme-yok', gonderilen: 0, toplam: 0, opNo: null, neden: null }, adimlar: [] },
           {
@@ -402,6 +404,10 @@ describe('UretimEmirleri SmartES sütunu (3346)', () => {
           {
             emirId: 7, toplam: { durum: 'proje-bekliyor', gonderilmez: null, gonderilen: 0, toplam: 1, opNo: 10, neden: 'SmartES’te ORN projesinin açılması bekleniyor' },
             adimlar: [{ isEmriId: 71, opNo: 10, ad: 'Torna', durum: 'proje-bekliyor', gonderilmez: null, smartesNo: null, neden: 'SmartES’te ORN projesinin açılması bekleniyor' }],
+          },
+          {
+            emirId: 8, toplam: { durum: 'guncelleme-bekliyor', gonderilmez: null, gonderilen: 0, toplam: 1, opNo: 10, neden: guncelleme },
+            adimlar: [{ isEmriId: 81, opNo: 10, ad: 'Torna', durum: 'guncelleme-bekliyor', gonderilmez: null, smartesNo: 'ORN-8-10', neden: guncelleme }],
           }],
       } satisfies SmartesEmirDurumlariCevabi),
     });
@@ -415,8 +421,10 @@ describe('UretimEmirleri SmartES sütunu (3346)', () => {
     expect(hucre('EM-6').textContent).toBe("SmartES'ten");
     // 4651: projesi SmartES'te açılmamış emir hata değil, "Proje açılıyor" ve öne çıkan adımla.
     expect(hucre('EM-7').textContent).toBe('Proje açılıyorOP 10 Torna · SmartES’te ORN projesinin açılması bekleniyor');
+    // 4664: gönderilmiş iş emrinin son değişikliği gitmedi.
+    expect(hucre('EM-8').textContent).toBe(`Güncelleme bekliyorOP 10 Torna · ${guncelleme}`);
     expect(within(hucre('EM-4') as HTMLElement).getByLabelText(/eşlemesi yok/)).toBeTruthy();
-    expect(istekler.filter((i) => i.yol.startsWith('/smartes/emir-durumlari')).map((i) => i.yol)).toEqual(['/smartes/emir-durumlari?emir=1,2,4,5,6,7']);
+    expect(istekler.filter((i) => i.yol.startsWith('/smartes/emir-durumlari')).map((i) => i.yol)).toEqual(['/smartes/emir-durumlari?emir=1,2,4,5,6,7,8']);
   });
   it('okunamazsa "Okunamadı"; Bitenler görünümünde sütun yok', async () => {
     sunucuKur(OKUYUCU, {
