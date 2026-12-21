@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { isEmriNumarasi } from '#paylasilan/sozlesme/emir-durumu.ts';
@@ -144,8 +144,12 @@ export function Isler() {
   const pencereAdi = p.get('pencere') ?? ESKI_LISTE[p.get('liste') ?? ''] ?? null;
   const pencere = PENCERELER.find((x) => x === pencereAdi) ?? null;
   const sayi = (ad: string): number | null => { const n = Number(p.get(ad)); return Number.isInteger(n) && n > 0 ? n : null; };
-  const hazirla = useStokKomutu((g: { emirId: number }) => korumaliPost<EmirMalzemeHazirlaCevabi>(`/stok/uretim-emirleri/${g.emirId}/malzeme-hazirla`, { kaynakKimligi: yeniIstekKimligi() }),
-    'Malzeme isteği açıldı ve hazırlanıyor.');
+  // 4643 D2: "Malzeme hazırla" ara adımı açar: istek açılır açılmaz hazırlık (teslim) penceresi gelir; raf ve lot seçilir, refakat kartı
+  // basılır. Pencere kapatılırsa istek hazırlanıyor kalır, satır "Malzeme teslim et" ile aynı pencereye döner. Çok malzemede ilki açılır.
+  const hazirlanan = useRef<number | null>(null);
+  const hazirla = useStokKomutu((g: { emirId: number }) => korumaliPost<EmirMalzemeHazirlaCevabi>(`/stok/uretim-emirleri/${g.emirId}/malzeme-hazirla`, { kaynakKimligi: yeniIstekKimligi() })
+    .then((c) => { hazirlanan.current = c.istekler[0]?.id ?? null; return c; }),
+  null, () => { if (hazirlanan.current !== null) yaz({ pencere: 'teslim', istek: String(hazirlanan.current) }); });
   const hedefeGit = (h: IsHedefi) => {
     if ('hazirla' in h) hazirla.komut.mutate({ emirId: h.hazirla });
     else if ('pencere' in h) yaz({ pencere: h.pencere, ...h.ek });
