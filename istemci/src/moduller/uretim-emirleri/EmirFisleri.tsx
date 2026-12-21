@@ -5,7 +5,7 @@ import type { EmirFisKarti, EmirFisKartiCevabi, EmirFisleriCevabi, HareketYazani
 import { DurumKutusu, Rozet, Simge, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
-import { lotNotlari, revizyonNotlari } from '../plan/disari.ts';
+import { lotNotlari, MrpNotlu, revizyonNotlari } from '../plan/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { zamanMetni } from './gorunum.ts';
 
@@ -74,19 +74,10 @@ const MRP_SUTUNLARI: Sutun<MrpSatiri>[] = [
     hucre: (m) => <><span className="tc-emir-kod tc-emir-fis-kod">{m.malzeme.kod ?? '—'}</span><span className="tc-emir-alt-satir">{m.malzeme.ad ?? ''}</span></>,
     csv: (m) => `${m.malzeme.kod ?? ''} ${m.malzeme.ad ?? ''}`.trim(),
   },
+  { anahtar: 'brut', baslik: 'Brüt', hizala: 'sag', kirilmaz: true, hucre: (m) => <MrpNotlu deger={miktarMetni(m.brut, m.malzeme.birim)} notlar={lotNotlari(m)} /> },
   {
-    anahtar: 'brut', baslik: 'Brüt', hizala: 'sag', kirilmaz: true, hucre: (m) => {
-      const notlar = lotNotlari(m);
-      if (notlar.length === 0) return miktarMetni(m.brut, m.malzeme.birim);
-      return <>{miktarMetni(m.brut, m.malzeme.birim)}{notlar.map((n) => <span key={n} className="tc-emir-alt-satir tc-emir-sarar">{n}</span>)}</>;
-    },
-  },
-  {
-    anahtar: 'serbest', baslik: 'Serbest stok', hizala: 'sag', kirilmaz: true, hucre: (m) => {
-      const notlar = revizyonNotlari(m);
-      if (notlar.length === 0) return miktarMetni(m.serbest, m.malzeme.birim);
-      return <>{miktarMetni(m.serbest, m.malzeme.birim)}{notlar.map((n) => <span key={n} className="tc-emir-alt-satir">{n}</span>)}</>;
-    },
+    anahtar: 'serbest', baslik: 'Serbest stok', hizala: 'sag', kirilmaz: true,
+    hucre: (m) => <MrpNotlu deger={miktarMetni(m.serbest, m.malzeme.birim)} notlar={revizyonNotlari(m)} />,
   },
   { anahtar: 'siparis', baslik: 'Açık sipariş', hizala: 'sag', kirilmaz: true, hucre: (m) => miktarMetni(m.acikSiparis, m.malzeme.birim) },
   {

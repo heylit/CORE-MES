@@ -34,13 +34,18 @@ export function revizyonNotlari(s: Pick<MrpSatiri, 'revizyon'>): string[] {
   return l;
 }
 
-// 4620 D7d2a (9 a): emre atanan sahipsiz üretim lotu. Düşülen lot "OP20'de 40 adet hazır (E-1)"; şartlı ve belirsiz lot görünür, düşülmez.
-export function lotNotlari(s: Pick<MrpSatiri, 'hazirLotlar'>): string[] {
+// MRP sayısının altındaki kısa not; ek (emir no) ayrı satırda kırılmadan durur.
+export interface MrpNotu { metin: string; ek: string | null }
+
+// 4620 D7d2a (9 a): emre atanan sahipsiz üretim lotu. Düşülen lot "OP20'de 40 adet hazır, brütten düşüldü"; şartlı ve belirsiz lot görünür,
+// düşülmez. Emir no ekte (dar ekranda ayrı satır).
+export function lotNotlari(s: Pick<MrpSatiri, 'hazirLotlar'>): MrpNotu[] {
   return s.hazirLotlar.map((h) => {
-    if (h.neden === 'belirsiz') return `${h.lotNo} ${sayiMetni(h.adet)} adet, son adımı belirsiz (${h.emirNo}); düşülmedi`;
+    const ek = h.emirNo;
+    if (h.neden === 'belirsiz') return { metin: `${h.lotNo} ${sayiMetni(h.adet)} adet, son adımı belirsiz, düşülmedi`, ek };
     const op = h.opNo === null ? '' : `OP${String(h.opNo)}'de `;
-    if (h.neden === 'sartli') return `${h.lotNo} ${op}${sayiMetni(h.adet)} adet şartlı (${h.emirNo}); düşülmedi`;
-    return `${h.lotNo} ${op}${sayiMetni(h.dusulen)} adet hazır (${h.emirNo})`;
+    if (h.neden === 'sartli') return { metin: `${h.lotNo} ${op}${sayiMetni(h.adet)} adet şartlı, düşülmedi`, ek };
+    return { metin: `${h.lotNo} ${op}${sayiMetni(h.dusulen)} adet hazır, brütten düşüldü`, ek };
   });
 }
 

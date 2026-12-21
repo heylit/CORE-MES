@@ -103,7 +103,8 @@ describe('Emrin fişleri (3175)', () => {
     ac(ekran(true), '/e/3');
     fireEvent.click(await screen.findByRole('button', { name: /MRP/ }));
     const tablo = await screen.findByRole('table', { name: 'ORN-E1 MRP fişi' });
-    expect(tablo.textContent).toContain("UL-ORN-1 OP20'de 5 adet şartlı (ORN-E1); düşülmedi");
+    expect(tablo.textContent).toContain("UL-ORN-1 OP20'de 5 adet şartlı, düşülmediORN-E1");
+    expect(tablo.querySelector('.tc-mrp-sayi-not .tc-mrp-sayi-not-ek')?.textContent).toBe('ORN-E1');
   });
 
   it('4620 D7d1: yarı mamulün serbest stoğu altında farklı revizyon "sayılmadı" yazar (plan MRP ile aynı metin)', async () => {

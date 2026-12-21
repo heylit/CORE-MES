@@ -60,8 +60,10 @@ describe('malzeme ihtiyacı ekranı', () => {
     ciz({ ...RAPOR, satirlar: RAPOR.satirlar.map((s, i) => (i === 1 ? { ...s, hazirLotlar: [lot] } : s)) });
     await ac();
     await screen.findByText('HM-1');
-    expect(screen.getByText("UL-ORN-1 OP20'de 40 adet hazır (E-1)")).toBeTruthy();
+    const not = screen.getByText(/UL-ORN-1 OP20'de 40 adet hazır, brütten düşüldü/).closest('.tc-mrp-sayi-not')!;
+    expect(not.querySelector('.tc-mrp-sayi-not-ek')?.textContent).toBe('E-1');
     expect(screen.getAllByText(/UL-ORN-1/).length).toBe(1);
+    expect(document.querySelectorAll('.tc-mrp-sayi-not').length).toBe(3);
   });
 
   it('4620 D7d1: yarı mamulün serbest stoğu altında farklı revizyon "sayılmadı", bilinmeyen "sayıldı"; revizyonsuz satırda not yok', async () => {
@@ -70,7 +72,7 @@ describe('malzeme ihtiyacı ekranı', () => {
     await screen.findByText('HM-1');
     expect(screen.getByText('Rev farklı (B) 4, sayılmadı')).toBeTruthy();
     expect(screen.getByText('Rev bilinmiyor 2, sayıldı')).toBeTruthy();
-    expect(document.querySelectorAll('.tc-mrp-rev').length).toBe(2);
+    expect(document.querySelectorAll('.tc-mrp-sayi-not').length).toBe(2);
   });
 
   it('süzgeç ve arama listeyi daraltır', async () => {
