@@ -11,7 +11,8 @@ import { IS_EMRI_METODU, IS_EMRI_PROJE_METODU, kodParametreleri, NUMARA_METODU }
 
 export type SahteCevap =
   | { tur: 'skaler'; etkilenen: number; hata?: string }
-  | { tur: 'tablo'; satirlar: TabloSatiri[] }
+  // sutunlar: cevabın satır içi şemasındaki sütunlar (canlı DataSet gibi); verilmezse şema boş.
+  | { tur: 'tablo'; satirlar: TabloSatiri[]; sutunlar?: readonly string[] }
   | { tur: 'fault'; ileti: string }
   | { tur: 'http'; durum: number; govde: string }
   // Cevap verilmez; istemci zaman aşımına düşer.
@@ -24,6 +25,8 @@ export interface SahteCagri {
   soapAction: string | null;
   icerikTuru: string | null;
   parametreler: Record<string, string>;
+  // xsi:nil="true" ile gelen parametreler (parametreler'de boş metinle de durur).
+  bos: string[];
 }
 
 export type SahteIsleyici = (parametreler: Record<string, string>, cagri: SahteCagri) => SahteCevap;
@@ -71,12 +74,18 @@ export function skalerCevapMetni(metot: string, etkilenen: number, hata = ''): s
     `<ErrorMessage>${xmlKacir(hata)}</ErrorMessage></${metot}Result></${metot}Response>`);
 }
 
-export function tabloCevapMetni(metot: string, satirlar: readonly TabloSatiri[]): string {
+// WorkordersList şemasındaki sütunlar (sahte satırın yazdıkları); boş süre sütunu satırda yoksa da şemada vardır.
+export const IS_EMRI_LISTESI_SUTUNLARI = ['ID', 'WORKORDER_NO', 'TRACKING_NO', 'STOCK_ID', 'STOCK_INFORMATION', 'PROJECT_ID', 'PROJECT_INFORMATION',
+  'WORKSTATION_INFORMATION', 'OPERATION_INFORMATION', 'ESTIMATED_PREPARATION_TIME', 'ESTIMATED_RUN_TIME', 'ESTIMATED_RESET_TIME'] as const;
+export function tabloCevapMetni(metot: string, satirlar: readonly TabloSatiri[], sutunlar: readonly string[] = []): string {
   const govde = satirlar.map((s, i) =>
     `<Table diffgr:id="Table${i + 1}" msdata:rowOrder="${i}">${Object.entries(s).map(([a, d]) => `<${a}>${xmlKacir(d)}</${a}>`).join('')}</Table>`).join('');
   return zarf(`<${metot}Response xmlns="http://tempuri.org/"><${metot}Result>` +
     '<xs:schema id="NewDataSet" xmlns="" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">' +
-    '<xs:element name="NewDataSet" msdata:IsDataSet="true"/></xs:schema>' +
+    (sutunlar.length === 0 ? '<xs:element name="NewDataSet" msdata:IsDataSet="true"/>'
+      : '<xs:element name="NewDataSet" msdata:IsDataSet="true"><xs:complexType><xs:choice minOccurs="0" maxOccurs="unbounded"><xs:element name="Table"><xs:complexType><xs:sequence>'
+        + sutunlar.map((a) => `<xs:element name="${xmlKacir(a)}" type="xs:string" minOccurs="0"/>`).join('')
+        + '</xs:sequence></xs:complexType></xs:element></xs:choice></xs:complexType></xs:element>') + '</xs:schema>' +
     '<diffgr:diffgram xmlns:msdata="urn:schemas-microsoft-com:xml-msdata" xmlns:diffgr="urn:schemas-microsoft-com:xml-diffgram-v1">' +
     `<NewDataSet xmlns="">${govde}</NewDataSet></diffgr:diffgram></${metot}Result></${metot}Response>`);
 }
@@ -161,12 +170,16 @@ export async function sahteSmartesAc(): Promise<SahteSmartes> {
       const metin = await govdeOku(istek);
       let metot = '';
       const parametreler: Record<string, string> = {};
+      const bos: string[] = [];
       try {
         const kok = xmlAyristir(metin);
         const oge = cocuk(kok, 'Body')?.cocuklar[0];
         if (oge) {
           metot = oge.ad;
-          for (const c of oge.cocuklar) parametreler[c.ad] = c.metin;
+          for (const c of oge.cocuklar) {
+            parametreler[c.ad] = c.metin;
+            if (c.nitelikler['xsi:nil'] === 'true') bos.push(c.ad);
+          }
         }
       } catch {
         cevap.writeHead(400, { 'Content-Type': 'text/xml; charset=utf-8' });
@@ -174,7 +187,7 @@ export async function sahteSmartesAc(): Promise<SahteSmartes> {
         return;
       }
       const cagri: SahteCagri = {
-        metot, soapAction: istek.headers['soapaction']?.toString() ?? null, icerikTuru: istek.headers['content-type'] ?? null, parametreler,
+        metot, soapAction: istek.headers['soapaction']?.toString() ?? null, icerikTuru: istek.headers['content-type'] ?? null, parametreler, bos,
       };
       sahte.cagrilar.push(cagri);
       if (sahte.cagriOncesi !== null) await sahte.cagriOncesi(cagri);
@@ -190,6 +203,7 @@ export async function sahteSmartesAc(): Promise<SahteSmartes> {
         const p = sahte.projeler.get(kod);
         return p === undefined ? {} : { PROJECT_ID: String(p.id), PROJECT_INFORMATION: `${kod} - ${p.ad}` };
       };
+      const doluysa = (a: string, d: string | undefined): Record<string, string> => (d === undefined ? {} : { [a]: d });
       const isleyici = sahte.isleyiciler.get(metot);
       // 4651: canlı ASMX gibi WSDL'de olmayan metot reddedilir (bugüne dek her ad kabul edildiği için yanlış ad testte görünmedi).
       const tanimsiz = isleyici === undefined && sahte.wsdlMetotlari !== null && !sahte.wsdlMetotlari.includes(metot);
@@ -198,8 +212,10 @@ export async function sahteSmartesAc(): Promise<SahteSmartes> {
           ? { tur: 'tablo' as const, satirlar: [...sahte.isEmirleri.entries()].map(([no, p]) => ({
             ID: p['ID'] ?? '', WORKORDER_NO: no, TRACKING_NO: p['TrackingNo'] ?? '', ...stokBilgisi(p['StockNo'] ?? ''), ...projeBilgisi(p['ProjectCode'] ?? ''),
             WORKSTATION_INFORMATION: p['WorkstationCode'] ?? '', OPERATION_INFORMATION: p['OperationCode'] ?? '',
-            ESTIMATED_PREPARATION_TIME: p['EstimatedPreparationTime'] ?? '', ESTIMATED_RUN_TIME: p['EstimatedRunTime'] ?? '',
-            ESTIMATED_RESET_TIME: p['EstimatedResetTime'] ?? '' })) }
+            // Canlı DataSet gibi boş (nil) süre sütunu satırda hiç yazılmaz.
+            ...doluysa('ESTIMATED_PREPARATION_TIME', p['EstimatedPreparationTime']), ...doluysa('ESTIMATED_RUN_TIME', p['EstimatedRunTime']),
+            ...doluysa('ESTIMATED_RESET_TIME', p['EstimatedResetTime']) })),
+            sutunlar: IS_EMRI_LISTESI_SUTUNLARI }
           : metot === 'StocksList'
             ? { tur: 'tablo' as const, satirlar: [...sahte.stoklar.entries()].map(([no, s]) => ({ ID: String(s.id), STOCK_NO: no, STOCK_DESCRIPTION: s.aciklama })) }
             : metot === 'ProjectList'
@@ -219,7 +235,7 @@ export async function sahteSmartesAc(): Promise<SahteSmartes> {
         }
       }
       if ((metot === 'WorkOrdersCreateUpdate' || metot === IS_EMRI_PROJE_METODU) && sonuc.tur === 'skaler' && !sonuc.hata && parametreler['WorkOrdersNo']) {
-        sahte.isEmirleri.set(parametreler['WorkOrdersNo'], { ...parametreler });
+        sahte.isEmirleri.set(parametreler['WorkOrdersNo'], Object.fromEntries(Object.entries(parametreler).filter(([a]) => !bos.includes(a))));
       }
       const yaz = (durum: number, govde: string): void => {
         cevap.writeHead(durum, { 'Content-Type': 'text/xml; charset=utf-8' });
@@ -227,7 +243,7 @@ export async function sahteSmartesAc(): Promise<SahteSmartes> {
       };
       switch (sonuc.tur) {
         case 'skaler': return yaz(200, skalerCevapMetni(metot, sonuc.etkilenen, sonuc.hata));
-        case 'tablo': return yaz(200, tabloCevapMetni(metot, sonuc.satirlar));
+        case 'tablo': return yaz(200, tabloCevapMetni(metot, sonuc.satirlar, sonuc.sutunlar));
         case 'fault': return yaz(500, faultMetni(sonuc.ileti));
         case 'http': return yaz(sonuc.durum, sonuc.govde);
         case 'cevapsiz': bekleyenler.add(cevap); return;

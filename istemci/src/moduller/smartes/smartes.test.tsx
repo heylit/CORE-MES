@@ -467,6 +467,25 @@ describe('SmartES listeleri', () => {
     await waitFor(() => { expect(cagrilar.filter((c) => c.yol === '/smartes/giden/yeniden-gonder').map((c) => c.govde)).toEqual([{ isEmirleri: [2] }, { isEmirleri: [2, 4] }]); });
   });
 
+  it('4664: gönderilmiş iş emrinin gidemeyen güncellemesi "Güncelleme bekliyor"; açıklama SmartES\'te olduğunu söyler, yeniden gönder var', async () => {
+    const neden = 'İş emri SmartES’te var, son değişiklik gitmedi: SmartES yanıt vermedi';
+    const cevap: GidenEmirleriCevabi = {
+      toplam: 1, sayfa: 1, sayfaBoyu: 20, sorunlu: 1,
+      emirler: [{ emirId: 9, emirNo: 'E-9', sorunlu: true, gonderilen: 0, adimSayisi: 1, adimlar: [{
+        isEmriId: 91, opNo: 10, ad: 'ORN Tornalama', durum: 'guncelleme-bekliyor', gonderilmez: null, kapandi: false, smartesIsEmriNo: 'E-9-10', coreIstasyonKodu: 'IST-01',
+        smartesIstasyonKodu: 'S-01', istasyonEslemesi: 'istasyon', operasyonTipi: 'TRN', operasyonOneki: 'TRN', operasyonKodu: 'TRN10', kodKaynagi: 'onek', makineKodu: 'M-1',
+        adet: 5, denemeSayisi: 2, sonDeneme: '2026-11-24T08:00:00.000Z', sonrakiDeneme: '2026-11-24T09:00:00.000Z', neden, alanlar: [],
+        gidecekKod: 'TRN10', gidecekNedenKodu: null, gidecekNeden: null, eskiKural: false,
+      }] }],
+    };
+    sunucuKur(YONETICI, (yol) => (yol.startsWith('/smartes/giden/emirler') ? json(200, cevap) : null));
+    ac(<MemoryRouter><Giden /></MemoryRouter>);
+    expect(await screen.findByText('E-9')).toBeTruthy();
+    expect(screen.getAllByText('Güncelleme bekliyor').length).toBeGreaterThan(0);
+    expect(screen.getByText(neden)).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: 'Yeniden gönder' })).toHaveLength(1);
+  });
+
   it('4529 D2: numarası çevrilecek adımlar giden sayfasının üstünde; Çevir yalnız tek kayıtla eşleşenleri, görülen SmartES numarasıyla gönderir', async () => {
     const onizleme: SmartesNumaraOnizlemesiCevabi = {
       hazir: true, ileti: null,

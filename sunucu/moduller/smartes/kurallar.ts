@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { SMARTES_LISTE_TURLERI, SMARTES_OKUMA_KAYNAKLARI } from '#paylasilan/sozlesme/smartes.ts';
 import type { SMARTES_KOD_NEDENLERI, SmartesEslemeTuru, SmartesMakineDurumu } from '#paylasilan/sozlesme/smartes.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { mantiksal, metinAlani, tamSayi, tarihAlani } from './soap.ts';
+import { BOS_DEGER, mantiksal, metinAlani, tamSayi, tarihAlani } from './soap.ts';
 import type { ParametreDegeri, Parametreler, TabloSatiri } from './soap.ts';
 
 export type EslemeTuru = SmartesEslemeTuru;
@@ -450,8 +450,12 @@ export function operasyonOnekleri(kodlar: readonly string[]): string[] {
 const gunBasi = (t: string): Date => tarihAlani({ T: `${t.slice(0, 10)}T00:00:00` }, 'T') ?? new Date(Number.NaN);
 
 // 4529: iş emrinin SmartES süreleri saniye, parça başı (SmartES iş emri süresini adet x (üretim + yenileme) / çarpan hesaplar).
-export interface SmartesSureleri { hazirlik: number; uretim: number; yenileme: number }
+// 4664 (kullanıcı kararı 21.12): null boş süredir, 0 sayılmaz; xsi:nil gider ve SmartES kendi süresini kullanır. Üç alan bağımsızdır.
+export interface SmartesSureleri { hazirlik: number | null; uretim: number | null; yenileme: number | null }
+export const BOS_SURELER: SmartesSureleri = { hazirlik: null, uretim: null, yenileme: null };
+// Yalnız 16.12 numara düzeltmesi: o gün dakika x adet giden yanlış süreler 0 ile ezilir.
 export const SIFIR_SURELER: SmartesSureleri = { hazirlik: 0, uretim: 0, yenileme: 0 };
+const sureDegeri = (s: number | null): ParametreDegeri => s ?? BOS_DEGER;
 
 const saniye = (dk: string | number | null): number | null => {
   if (dk === null) return null;
@@ -469,7 +473,7 @@ export function acikSureler(ayarSuresiDk: string | null, birimSureDk: string | n
 
 // Parametre adları servisin (WSDL) adlarıdır: belgenin yazımı (WorkOrderNo, WorkOrderDate, Multipler, QuantityUpdate) canlı serviste
 // yoktu, ASMX bilmediği adı yok sayar ve numarasız iş emrine kendi SMRT numarasını verir (4529, 16.12 hazırlık kontrolü).
-export function isEmriParametreleri(i: GidecekIsEmri, kapanis: 'yok' | 'bitti' | 'pasif', bugun: string, sureler: SmartesSureleri = SIFIR_SURELER): Parametreler {
+export function isEmriParametreleri(i: GidecekIsEmri, kapanis: 'yok' | 'bitti' | 'pasif', bugun: string, sureler: SmartesSureleri = BOS_SURELER): Parametreler {
   return [
     ['WorkOrdersNo', smartesIsEmriNo(i.emirNo, i.opNo)],
     ['WorkstationCode', i.istasyonKodu],
@@ -479,9 +483,9 @@ export function isEmriParametreleri(i: GidecekIsEmri, kapanis: 'yok' | 'bitti' |
     ['StockNo', i.stokNo],
     ['Quantity', i.adet],
     ['Multiplier', 1],
-    ['EstimatedPreparationTime', sureler.hazirlik],
-    ['EstimatedRunTime', sureler.uretim],
-    ['EstimatedResetTime', sureler.yenileme],
+    ['EstimatedPreparationTime', sureDegeri(sureler.hazirlik)],
+    ['EstimatedRunTime', sureDegeri(sureler.uretim)],
+    ['EstimatedResetTime', sureDegeri(sureler.yenileme)],
     ['Description', `${i.emirNo} / ${i.opNo} ${i.ad}`.slice(0, 200)],
     ['Priority', i.oncelik],
     ['IsPassive', kapanis === 'pasif'],
@@ -505,7 +509,7 @@ export const SURE_PARAMETRELERI = ['EstimatedPreparationTime', 'EstimatedRunTime
 // kez yeniden gider.
 export function gonderimOzeti(p: Parametreler, sureOzette = false): string {
   const disarida = new Set<string>(sureOzette ? [] : SURE_PARAMETRELERI);
-  return JSON.stringify(p.filter(([a]) => !disarida.has(a)).map(([a, d]) => [a, d instanceof Date ? d.toISOString() : d]));
+  return JSON.stringify(p.filter(([a]) => !disarida.has(a)).map(([a, d]) => [a, d instanceof Date ? d.toISOString() : d === BOS_DEGER ? null : d]));
 }
 
 // 16.12'de belgenin adlarıyla gönderilmiş iş emri: SmartES'te numarası CORE'unki değil (SMRT…). Bir kerelik numara düzeltmesi eşleyene
@@ -536,28 +540,50 @@ export function servisSirasinaDiz(p: Parametreler, sira: readonly string[]): Par
 }
 
 // Süre gönderimi kapalıyken var olan iş emrinin süreleri SmartES'teki değeriyle geri gider (elle girilen süre ezilmez). Alan adları
-// WorkordersList için belgede yok (BİLMİYORUM): adaylar aranır; "ss:dd:sn" ya da düz saniye okunur. Bulunamazsa null: gönderim bekler.
+// WorkordersList için belgede yok (BİLMİYORUM): adaylar aranır; "ss:dd:sn" ya da düz saniye okunur.
+// 4664: DataSet boş sütunu satırda hiç yazmaz. Alan cevabın en az bir satırında varsa bilinir; o alanı taşımayan satırda süre boştur (null,
+// boş gider); cevabın şemasındaki sütun da bilinir. Hiçbir satırda ve şemada yoksa (servisin alan adı değişmiş olabilir) ya da değer tanınmazsa süre korunamaz: ileti döner, gönderim bekler.
 export const MEVCUT_SURE_ALANLARI = {
   hazirlik: ['ESTIMATED_PREPARATION_TIME', 'ESTIMATEDPREPARATIONTIME', 'IDEAL_PREPARATION_TIME'],
   uretim: ['ESTIMATED_RUN_TIME', 'ESTIMATEDRUNTIME', 'IDEAL_RUN_TIME'],
   yenileme: ['ESTIMATED_RESET_TIME', 'ESTIMATEDRESETTIME', 'IDEAL_RESET_TIME'],
 } as const;
+const SURE_ADLARI = { hazirlik: 'hazırlık', uretim: 'üretim', yenileme: 'yenileme' } as const;
 
-function sureSaniyesi(m: string | null): number | null {
-  if (m === null) return null;
+function sureSaniyesi(m: string): number | null {
   const t = m.trim();
   if (/^\d+$/.test(t)) return Number(t);
   const s = cevrimSaniyesi(t);
   return s === null ? null : Math.round(s);
 }
 
-export function mevcutSureOku(s: TabloSatiri): { isEmriNo: string; sureler: SmartesSureleri | null } | null {
-  const isEmriNo = metin(s, ['WORKORDER_NO'])?.trim();
-  if (isEmriNo === undefined || isEmriNo === '') return null;
-  const h = sureSaniyesi(metin(s, MEVCUT_SURE_ALANLARI.hazirlik));
-  const u = sureSaniyesi(metin(s, MEVCUT_SURE_ALANLARI.uretim));
-  const y = sureSaniyesi(metin(s, MEVCUT_SURE_ALANLARI.yenileme));
-  return { isEmriNo, sureler: h === null || u === null || y === null ? null : { hazirlik: h, uretim: u, yenileme: y } };
+export function mevcutSureleriOku(satirlar: readonly TabloSatiri[], semaSutunlari: readonly string[] = []): Map<string, SmartesSureleri | string> {
+  const turler = ['hazirlik', 'uretim', 'yenileme'] as const;
+  const bilinen = (adlar: readonly string[]): boolean => adlar.some((a) => semaSutunlari.includes(a)) || satirlar.some((s) => adlar.some((a) => s[a] !== undefined));
+  const bilinmeyen = turler.filter((tur) => !bilinen(MEVCUT_SURE_ALANLARI[tur]));
+  const sonuc = new Map<string, SmartesSureleri | string>();
+  for (const s of satirlar) {
+    const no = metin(s, ['WORKORDER_NO'])?.trim();
+    if (no === undefined || no === '') continue;
+    if (bilinmeyen.length > 0) {
+      sonuc.set(no, `SmartES'te ${no} iş emrinin ${bilinmeyen.map((x) => SURE_ADLARI[x]).join(', ')} süre alanı WorkordersList cevabında yok; süresi korunamadığı için gönderilmedi`);
+      continue;
+    }
+    const sureler: { -readonly [K in keyof SmartesSureleri]: number | null } = { ...BOS_SURELER };
+    let okunamayan: string | null = null;
+    for (const tur of turler) {
+      const d = metin(s, MEVCUT_SURE_ALANLARI[tur]);
+      if (d === null) continue;
+      const sn = sureSaniyesi(d);
+      if (sn === null) {
+        okunamayan = `SmartES'te ${no} iş emrinin ${SURE_ADLARI[tur]} süresi okunamadı ("${d.slice(0, 20)}"); süresi ezilmesin diye gönderilmedi`;
+        break;
+      }
+      sureler[tur] = sn;
+    }
+    sonuc.set(no, okunamayan ?? sureler);
+  }
+  return sonuc;
 }
 
 export type GonderimEylemi = 'gonder' | 'bekle' | 'atla';
@@ -597,7 +623,10 @@ export function gonderimEylemi(
 
 // 3346: üretim emrinde SmartES gönderim rozeti. Adım SmartES'e gidiyorsa izi (smartes_giden) durumunu verir; izi yoksa gidecek mi bakılır.
 // "—" (durum null) nedenini taşır: istasyonun SmartES eşlemesi yok, adım gönderilecek durumda değil (taslak, bitmiş, fason) ya da bağlantı kapalı.
-export type SmartesRozetDurumu = 'gonderildi' | 'sirada' | 'yeniden-denenecek' | 'proje-bekliyor' | 'durdu';
+export type SmartesRozetDurumu = 'gonderildi' | 'sirada' | 'yeniden-denenecek' | 'guncelleme-bekliyor' | 'proje-bekliyor' | 'durdu';
+// 4664: daha önce kabul edilmiş (özeti olan) iş emri SmartES'te vardır; gidemeyen yalnız son değişikliktir. Kendiliğinden yinelenen adım
+// "Güncelleme bekliyor" olur; duran adım "Durdu" kalır (eylem ister), ikisinde de açıklama bu önekle başlar.
+export const GUNCELLEME_ONEKI = 'İş emri SmartES\'te var, son değişiklik gitmedi: ';
 // 4651: SmartES'te projesi açılmamış iş emrinin beklemesi hata değildir: deneme sayılmaz, rozet "Proje açılıyor". Ayrı durum değeri göç
 // isteyeceği için bekleme hata satırında bu önekle yazılır.
 export const PROJE_BEKLEME_IMI = 'Proje açılıyor: ';
@@ -616,7 +645,10 @@ export function adimRozeti(a: {
     if (!gonderimDurduMu(g) && g.sonHata?.startsWith(PROJE_BEKLEME_IMI) === true) {
       return { durum: 'proje-bekliyor', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: rozetNedeni(g.sonHata.slice(PROJE_BEKLEME_IMI.length)) };
     }
-    return { durum: gonderimDurduMu(g) ? 'durdu' : 'yeniden-denenecek', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: rozetNedeni(g.sonHata) };
+    const kabulEdilmis = g.ozet != null;
+    const neden = rozetNedeni(kabulEdilmis ? `${GUNCELLEME_ONEKI}${g.sonHata ?? ''}` : g.sonHata);
+    const durum = gonderimDurduMu(g) ? 'durdu' : kabulEdilmis ? 'guncelleme-bekliyor' : 'yeniden-denenecek';
+    return { durum, gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden };
   }
   // Gönderilecek durumda olmayan adım (taslak, bitmiş, fason) eşlemesinden bağımsız gitmez; fason adımın istasyonu da yoktur.
   const gonderilmez: GonderilmezNedeni | null = !a.gidecek ? 'adim-disi' : !a.eslemeli ? 'esleme-yok' : !a.baglantiAcik ? 'baglanti-kapali' : null;
@@ -631,9 +663,9 @@ export function rozetNedeni(m: string | null): string | null {
   return tek.length > ROZET_NEDENI_AZAMI ? `${tek.slice(0, ROZET_NEDENI_AZAMI - 1)}…` : tek;
 }
 
-// Emrin rozeti adımlarının toplamıdır; öncelik Durdu > Yeniden denenecek > Proje açılıyor > Sırada > Gönderildi. Neden ve OP ilk öne çıkan adımdandır.
+// Emrin rozeti adımlarının toplamıdır; öncelik Durdu > Yeniden denenecek > Güncelleme bekliyor > Proje açılıyor > Sırada > Gönderildi. Neden ve OP ilk öne çıkan adımdandır.
 // Hiç adımı SmartES'e gitmeyen emirde durum null; neden bağlantı kapalı > eşleme yok (hepsi eşlemesiz) > adım dışı.
-const ROZET_ONCELIGI: readonly SmartesRozetDurumu[] = ['durdu', 'yeniden-denenecek', 'proje-bekliyor', 'sirada', 'gonderildi'];
+const ROZET_ONCELIGI: readonly SmartesRozetDurumu[] = ['durdu', 'yeniden-denenecek', 'guncelleme-bekliyor', 'proje-bekliyor', 'sirada', 'gonderildi'];
 export function emirRozeti(adimlar: readonly (AdimRozeti & { opNo: number })[]): {
   durum: SmartesRozetDurumu | null; gonderilmez: GonderilmezNedeni | null; gonderilen: number; toplam: number; opNo: number | null; neden: string | null;
 } {
@@ -681,7 +713,7 @@ export function kapanisParametreleri(ozet: string, kapanis: 'bitti' | 'pasif' | 
     if (sureler === null) return null;
     const yer = sonuc.findIndex(([a]) => a === 'Multiplier');
     sonuc.splice(yer < 0 ? sonuc.length : yer + 1, 0,
-      ['EstimatedPreparationTime', sureler.hazirlik], ['EstimatedRunTime', sureler.uretim], ['EstimatedResetTime', sureler.yenileme]);
+      ['EstimatedPreparationTime', sureDegeri(sureler.hazirlik)], ['EstimatedRunTime', sureDegeri(sureler.uretim)], ['EstimatedResetTime', sureDegeri(sureler.yenileme)]);
   }
   return sonuc;
 }

@@ -33,6 +33,7 @@ function adimDurumu(a: Adim): { metin: string; ton: RozetTonu } {
   if (a.durum === 'gonderildi') return a.kapandi ? { metin: 'Kapatıldı', ton: 'pasif' } : { metin: 'Gönderildi', ton: 'tamam' };
   if (a.durum === 'sirada') return { metin: 'Sırada', ton: 'bilgi' };
   if (a.durum === 'yeniden-denenecek') return { metin: 'Yeniden denenecek', ton: 'uyari' };
+  if (a.durum === 'guncelleme-bekliyor') return { metin: 'Güncelleme bekliyor', ton: 'uyari' };
   if (a.durum === 'proje-bekliyor') return { metin: 'Proje açılıyor', ton: 'bilgi' };
   if (a.durum === 'durdu') return { metin: 'Eylem gerekli', ton: 'hata' };
   if (a.durum === 'smartesten') return { metin: 'SmartES\'ten', ton: 'bilgi' };
@@ -43,6 +44,7 @@ function adimDurumu(a: Adim): { metin: string; ton: RozetTonu } {
 function emirDurumu(e: Emir): { metin: string; ton: RozetTonu } {
   if (e.adimlar.some((a) => a.durum === 'durdu')) return { metin: 'Eylem gerekli', ton: 'hata' };
   if (e.adimlar.some((a) => a.durum === 'yeniden-denenecek')) return { metin: 'Yeniden denenecek', ton: 'uyari' };
+  if (e.adimlar.some((a) => a.durum === 'guncelleme-bekliyor')) return { metin: 'Güncelleme bekliyor', ton: 'uyari' };
   if (e.adimlar.some((a) => a.durum === 'proje-bekliyor')) return { metin: 'Proje açılıyor', ton: 'bilgi' };
   if (e.adimlar.some((a) => a.durum === 'sirada')) return { metin: 'Sırada', ton: 'bilgi' };
   return e.gonderilen > 0 ? { metin: 'Gönderildi', ton: 'tamam' } : { metin: 'Gönderilmez', ton: 'pasif' };
@@ -66,7 +68,7 @@ function GonderilenAlanlar({ adim, kapat }: { adim: Adim; kapat: () => void }) {
 
 // Her düğmenin kendi komutu ve kimliği vardır: çift tık tek istek, başarıya ya da sunucu retine dek tek kimlik (useKorumaliKomut).
 // 4651: duran ve yeniden denenecek adım beklemeden sıraya girer; emir başlığındaki düğme emrin takılan bütün adımlarını gönderir.
-const takildiMi = (a: { durum: Adim['durum'] }): boolean => a.durum === 'durdu' || a.durum === 'yeniden-denenecek';
+const takildiMi = (a: { durum: Adim['durum'] }): boolean => a.durum === 'durdu' || a.durum === 'yeniden-denenecek' || a.durum === 'guncelleme-bekliyor';
 function YenidenGonder({ isEmirleri, etiket = 'Yeniden gönder' }: { isEmirleri: readonly number[]; etiket?: string }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
@@ -106,7 +108,7 @@ function EmirGrubu({ e, gonderir }: { e: Emir; gonderir: boolean }) {
     },
     {
       anahtar: 'operasyon', baslik: 'Operasyon kodu', kartTamSatir: true, hucre: (a) => {
-        const takildi = a.durum === 'durdu' || a.durum === 'yeniden-denenecek';
+        const takildi = takildiMi(a);
         return (
           <span className="tc-gd-yigin">
             {takildi
@@ -140,7 +142,7 @@ function EmirGrubu({ e, gonderir }: { e: Emir; gonderir: boolean }) {
     },
     {
       anahtar: 'eylem', baslik: 'İşlem', kartTamSatir: true, csv: false, sabit: 'sag', hucre: (a) => {
-        const takildi = a.durum === 'durdu' || a.durum === 'yeniden-denenecek';
+        const takildi = takildiMi(a);
         const eslemeNedeni = a.gidecekNedenKodu === 'onek-yok' || a.gidecekNedenKodu === 'smartes-kodu-yok';
         return (
           <span className="tc-gd-islem">

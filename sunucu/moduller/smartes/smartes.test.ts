@@ -15,7 +15,7 @@ import { KAYNAK_BOS } from '../istasyonlar/disari.ts';
 import { emirBaslat, emirBitir, emirDevam, emirDuraklat, emirIptalEt, emirSayim, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { smartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
-import { ESLESMEMIS_ILETISI, IS_EMRI_PROJE_METODU, KALITE_AMBAR_KAYNAKLARI, ONAY_ILETILERI, TANIM_LISTE_METOTLARI, TANIM_METOTLARI, yasakMetotMu } from './kurallar.ts';
+import { ESLESMEMIS_ILETISI, IS_EMRI_PROJE_METODU, KALITE_AMBAR_KAYNAKLARI, ONAY_ILETILERI, SURE_PARAMETRELERI, TANIM_LISTE_METOTLARI, TANIM_METOTLARI, yasakMetotMu } from './kurallar.ts';
 import type { IsEmriDurumuKaydi } from './kurallar.ts';
 import { aynayiBastanOku } from './yonetim.ts';
 import { kapiDurumu, gonderimTetigiDinleyicisi, gonderimTetiginiSifirla, gonderimTiki, isler } from './isler.ts';
@@ -26,6 +26,8 @@ import { uretimEmirleriBaglari } from '../../kablolama/uretim-emirleri.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
 import { sahteSmartesAc, SERVIS_IS_EMRI_ADLARI, SERVIS_NUMARA_ADLARI, SERVIS_OKUMA_ADLARI, tabloCevapMetni } from './sahte-smartes.ts';
 import type { SahteCevap, SahteSmartes } from './sahte-smartes.ts';
+const SURE_ADLARI_SERVIS = SURE_PARAMETRELERI;
+const MEVCUT_SURE_SUTUNLARI = ['ESTIMATED_PREPARATION_TIME', 'ESTIMATED_RUN_TIME', 'ESTIMATED_RESET_TIME'];
 import { adetOnayinaAl, aynaTuru, hesapTuru, hesaplar, emirDurumlari, numaraOnizlemesi, rotaSureCozucusuKaydet, ESLENMEMIS_DURUS, gonderimTuru, hareketleriAl, hareketleriYaz, hurdaOnayinaAl, kaliteAmbarTuru, okumaTuru, sayimGecerliligi, tanimTuru, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
 import type { TurOrtami } from './servis.ts';
 
@@ -566,6 +568,60 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     await temizle(uretimEmriId);
   });
 
+  test('4664: süre gönderimi kapalıyken gönderilmiş iş emri güncellenir; SmartES\'te boş süre boş (xsi:nil), dolu süre ve 0 aynen gider', async () => {
+    const onceki = simdi;
+    const { uretimEmriId, ilk } = await emirKur();
+    const isEmriCagrisi = () => sahte.cagrilar.filter((c) => c.metot === 'WorkOrdersCreateUpdate' && c.parametreler['ErpID'] === String(ilk)).at(-1);
+    const sonHata = async () => (await ortam!.sahip.tek<{ son_hata: string | null }>('SELECT son_hata FROM smartes_giden WHERE is_emri_id = $1', [ilk]))?.son_hata;
+    const degistir = () => ortam!.sahip.sorgu('UPDATE uretim_emri SET adet = adet + 1 WHERE id = $1', [uretimEmriId]);
+    try {
+      assert.deepEqual(await gonderimTuru(vt(), turOrtami()), { tur: 'islendi', gonderilen: 1, kapanan: 0, hatali: 0 });
+      const no = isEmriCagrisi()!.parametreler['WorkOrdersNo']!;
+      // SmartES'teki kayıtta üç süre boş: WorkordersList satırında sütunlar hiç yazılmaz, yalnız şemada durur (sahte, canlı biçim).
+      assert.equal(Object.keys(sahte.isEmirleri.get(no)!).some((a) => a.startsWith('Estimated')), false);
+      await degistir();
+      sahte.cagrilar.length = 0;
+      assert.deepEqual(await gonderimTuru(vt(), turOrtami()), { tur: 'islendi', gonderilen: 1, kapanan: 0, hatali: 0 });
+      assert.deepEqual(isEmriCagrisi()?.bos, [...SURE_ADLARI_SERVIS]);
+      assert.equal(SURE_ADLARI_SERVIS.some((a) => isEmriCagrisi()?.parametreler[a] === '0'), false, 'istekte 0 yok');
+
+      // Hazırlık 00:05:00, üretim 00:00:00, yenileme boş: 300, 0 ve boş gider.
+      const kayit = { ...sahte.isEmirleri.get(no)!, EstimatedPreparationTime: '00:05:00', EstimatedRunTime: '00:00:00' };
+      sahte.isEmirleri.set(no, kayit);
+      await degistir();
+      sahte.cagrilar.length = 0;
+      assert.deepEqual(await gonderimTuru(vt(), turOrtami()), { tur: 'islendi', gonderilen: 1, kapanan: 0, hatali: 0 });
+      const p = isEmriCagrisi()!;
+      assert.deepEqual([p.parametreler['EstimatedPreparationTime'], p.parametreler['EstimatedRunTime'], p.bos], ['300', '0', ['EstimatedResetTime']]);
+
+      // Hiçbir satırda ve şemada süre alanı yok: gönderilmez, neden yazılır.
+      sahte.isleyiciler.set('WorkordersList', () => ({ tur: 'tablo', satirlar: [{ WORKORDER_NO: no }] }));
+      await degistir();
+      sahte.cagrilar.length = 0;
+      assert.deepEqual(await gonderimTuru(vt(), turOrtami()), { tur: 'islendi', gonderilen: 0, kapanan: 0, hatali: 1 });
+      assert.equal(isEmriCagrisi(), undefined);
+      assert.equal(await sonHata(), `SmartES'te ${no} iş emrinin hazırlık, üretim, yenileme süre alanı WorkordersList cevabında yok; süresi korunamadığı için gönderilmedi`);
+
+      // Süre metni tanınmıyor: gönderilmez, SmartES'teki süre ezilmez.
+      sahte.isleyiciler.set('WorkordersList', () => ({ tur: 'tablo', satirlar: [{ WORKORDER_NO: no, ESTIMATED_PREPARATION_TIME: 'abc' }], sutunlar: ['WORKORDER_NO', ...MEVCUT_SURE_SUTUNLARI] }));
+      simdi += 3_600_000;
+      sahte.cagrilar.length = 0;
+      assert.deepEqual(await gonderimTuru(vt(), turOrtami()), { tur: 'islendi', gonderilen: 0, kapanan: 0, hatali: 1 });
+      assert.equal(isEmriCagrisi(), undefined);
+      assert.equal(await sonHata(), `SmartES'te ${no} iş emrinin hazırlık süresi okunamadı ("abc"); süresi ezilmesin diye gönderilmedi`);
+      assert.equal(sahte.isEmirleri.get(no)?.['EstimatedPreparationTime'], '300', 'son kabul edilen süre ezilmedi');
+
+      // Bu hatayla bekleyen adım, servis düzelince sonraki denemede kendiliğinden gider (elle işlem yok).
+      sahte.isleyiciler.delete('WorkordersList');
+      simdi += 3_600_000;
+      assert.deepEqual(await gonderimTuru(vt(), turOrtami()), { tur: 'islendi', gonderilen: 1, kapanan: 0, hatali: 0 });
+    } finally {
+      simdi = onceki;
+      sahte.isleyiciler.delete('WorkordersList');
+      await temizle(uretimEmriId);
+    }
+  });
+
   test('4549 D5: aday makineler MachineCode alanında ana makineden sonra virgülle gider; eşlemesiz aday atlanır, aday eklenince yeniden gider', async () => {
     const { uretimEmriId, ilk, istasyonlar } = await emirKur();
     const sahip = ortam!.sahip;
@@ -609,8 +665,9 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     assert.equal(p['OperationCode'], `${tipKodu}10`);
     assert.equal(p['ErpID'], String(ilk));
     assert.equal(p['Quantity'], '20');
-    // Süre gönderimi kapalı (varsayılan): rotada süre olsa da yeni iş emrinde 0 gider.
-    assert.deepEqual([p['EstimatedPreparationTime'], p['EstimatedRunTime'], p['EstimatedResetTime']], ['0', '0', '0']);
+    // Süre gönderimi kapalı (varsayılan): rotada süre olsa da yeni iş emrinde süreler boş (xsi:nil) gider, 0 gitmez (4664).
+    assert.deepEqual(sahte.cagrilar[1]!.bos, ['EstimatedPreparationTime', 'EstimatedRunTime', 'EstimatedResetTime']);
+    assert.deepEqual([p['EstimatedPreparationTime'], p['EstimatedRunTime'], p['EstimatedResetTime']], ['', '', '']);
     assert.equal(p['StockDescription'], 'Halka & flanş');
     assert.equal(p['DeliveryDatetime'], '2026-12-01T00:00:00');
     assert.equal(p['IsPassive'], 'false');
@@ -713,7 +770,7 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     const sure = (p: Record<string, string>) => [p['EstimatedPreparationTime'], p['EstimatedRunTime'], p['EstimatedResetTime']];
     const giden = () => sahte.cagrilar.filter((c) => c.metot === 'WorkOrdersCreateUpdate').map((c) => c.parametreler);
     assert.deepEqual((await gonderimTuru(vt(), turOrtami())).tur, 'islendi');
-    assert.deepEqual(sure(giden()[0]!), ['0', '0', '0']);
+    assert.deepEqual(sure(giden()[0]!), ['', '', '']);
     // Kapalıyken iş emrinin süresi değişir: gönderim tetiklenmez.
     await ortam!.sahip.sorgu('UPDATE uretim_emirleri_is_emri SET ayar_suresi_dk = 40 WHERE id = $1', [ilk]);
     sahte.cagrilar.length = 0;
@@ -932,6 +989,8 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
       assert.equal(cagri('WorkOrdersCreateUpdate').length, 0);
       assert.equal(cagri(IS_EMRI_PROJE_METODU)[0]?.['ProjectCode'], projeKodu);
       assert.equal(cagri(IS_EMRI_PROJE_METODU)[0]?.['ErpID'], String(ilk));
+      // 4664: gönderilmiş iş emri (süreleri SmartES'te boş) proje açılınca da güncellenir; süreler boş gider, 0 gitmez.
+      assert.deepEqual(sahte.cagrilar.find((c) => c.metot === IS_EMRI_PROJE_METODU)?.bos, [...SURE_ADLARI_SERVIS]);
       // 4651: canlı servisin SOAPAction'ı (gerçek ad; aşırı yükün operation adı değil).
       assert.equal(sahte.cagrilar.find((c) => c.metot === IS_EMRI_PROJE_METODU)?.soapAction, '"http://tempuri.org/WorkOrdersCreateUpdateWithExtraDescriptionAndProjectCode"');
       sahte.cagrilar.length = 0;
@@ -952,6 +1011,7 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
       const kapanis = cagri(IS_EMRI_PROJE_METODU).find((p) => p['ErpID'] === String(ilk));
       assert.equal(kapanis?.['IsPassive'], 'true');
       assert.equal(kapanis?.['ProjectCode'], projeKodu);
+      assert.deepEqual(sahte.cagrilar.find((c) => c.metot === IS_EMRI_PROJE_METODU && c.parametreler['ErpID'] === String(ilk))?.bos, [...SURE_ADLARI_SERVIS]);
       assert.equal(cagri('WorkOrdersCreateUpdate').some((p) => p['ErpID'] === String(ilk)), false);
     } finally {
       simdi = onceki;
@@ -1531,19 +1591,25 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     assert.deepEqual(e.toplam, { durum: 'gonderildi', gonderilmez: null, gonderilen: 1, toplam: 1, opNo: null, neden: null });
     assert.notEqual(adim(e, ilk).smartesNo, null);
 
-    // SmartES reddeder: Durdu, neden ve OP emrin rozetinde.
+    // SmartES güncellemeyi reddeder: Durdu (eylem ister); iş emri SmartES'te olduğu için açıklama bunu söyler (4664).
     await ortam!.sahip.sorgu('UPDATE uretim_emri SET adet = adet + 1 WHERE id = $1', [uretimEmriId]);
     sahte.isleyiciler.set('WorkOrdersCreateUpdate', () => ({ tur: 'skaler', etkilenen: 0, hata: 'Kilitli' }));
     await gonderimTuru(vt(), turOrtami());
     e = await oku();
-    assert.deepEqual(e.toplam, { durum: 'durdu', gonderilmez: null, gonderilen: 0, toplam: 1, opNo: 10, neden: 'SmartES reddetti: Kilitli' });
+    assert.deepEqual(e.toplam, { durum: 'durdu', gonderilmez: null, gonderilen: 0, toplam: 1, opNo: 10,
+      neden: "İş emri SmartES'te var, son değişiklik gitmedi: SmartES reddetti: Kilitli" });
 
-    // Geçici hata (Fault): Yeniden denenecek.
+    // Gönderilmiş iş emrinin güncellemesinde geçici hata (Fault): Güncelleme bekliyor (4664); başarılı denemeden sonra SmartES'te.
     await ortam!.sahip.sorgu('UPDATE uretim_emri SET adet = adet + 1 WHERE id = $1', [uretimEmriId]);
     sahte.isleyiciler.set('WorkOrdersCreateUpdate', () => ({ tur: 'fault', ileti: 'Sunucu istisnası' }));
     await gonderimTuru(vt(), turOrtami());
-    assert.equal((await oku()).toplam['durum'], 'yeniden-denenecek');
+    e = await oku();
+    assert.equal(e.toplam['durum'], 'guncelleme-bekliyor');
+    assert.match(String(adim(e, ilk).neden), /^İş emri SmartES'te var, son değişiklik gitmedi: /);
     sahte.isleyiciler.delete('WorkOrdersCreateUpdate');
+    simdi += 3_600_000;
+    await gonderimTuru(vt(), turOrtami());
+    assert.equal((await oku()).toplam['durum'], 'gonderildi');
 
     // İptal edilen emir: kapanış bildirimi takılınca rozet kalır (SmartES'te iş emri açık); kapanış gidince rozet yok, iz ayrıntıda.
     await iptalEt(uretimEmriId);

@@ -43,7 +43,7 @@ import {
   sayimYazilamamaTuru, type SayimYazilamamaTuru,
   onayaGirerMi, koddanTekKayit, parametreAdlariniUydur, aktarimPlani, HAREKET_ILETILERI, yeniHareketler, hurdaOnayTuru, hamMakineOrnegi, hamOrnekEkle,
   type HamMakineOrnegi,
-  acikSureler, SURE_PARAMETRELERI, eskiGonderimOku, NUMARA_METODU, numaraEslesmesi, numaraParametreleri, smartesIsEmriSatiriOku, ESKI_BICIM_IMI, eskiBicimOzetMi, kodParametreleri, SURE_AYARI, gonderimAdDenetimi, mevcutSureOku, ozetteSureVarMi, servisSirasinaDiz, SIFIR_SURELER,
+  acikSureler, SURE_PARAMETRELERI, eskiGonderimOku, NUMARA_METODU, numaraEslesmesi, numaraParametreleri, smartesIsEmriSatiriOku, ESKI_BICIM_IMI, eskiBicimOzetMi, kodParametreleri, SURE_AYARI, gonderimAdDenetimi, mevcutSureleriOku, ozetteSureVarMi, servisSirasinaDiz, SIFIR_SURELER, BOS_SURELER,
 } from './kurallar.ts';
 import type { AlimOrtami, AlimSatiri, AynaSatiri } from './kurallar.ts';
 import { type AlimKarari, ALIM_EKSIKLERI, AYRI_IS_GEREKCE_EN_AZ, EKSIK_KUMELERI, aramadaVar, eksikKumesi, eksikSuzgeci, grupProjeKodu, alimKarari, aynaStokAdi, elleBagDenetimi, onektenTip } from './kurallar.ts';
@@ -54,7 +54,7 @@ import type {
   CizelgeParcasi, HesapTuru, IsEmriDurumuKaydi, RedKaydi,
 } from './kurallar.ts';
 import { smartesTarihi } from './soap.ts';
-import type { Parametreler, TabloSatiri, WsdlParametresi, WsdlTanimi } from './soap.ts';
+import type { Parametreler, TabloCevabi, TabloSatiri, WsdlParametresi, WsdlTanimi } from './soap.ts';
 import * as s from './sorgular.ts';
 import { tanimKaynagi } from './tanim-kaynagi.ts';
 import type { TanimKaynagi } from './tanim-kaynagi.ts';
@@ -145,7 +145,7 @@ async function servisTanimi(istemci: SmartesIstemcisi, metot: string, simdi: Dat
 const TARIH_TASMASI = /SqlDateTime|1753/i;
 
 // Okuma çağrısı: adlar servise uydurulur; tarih taşması hatasında iletiye gönderilen ve beklenen adlar eklenir (kullanıcı ayarda hangi ad tutmadı görür).
-async function okumaCagrisi(istemci: SmartesIstemcisi, metot: string, p: Parametreler, simdi: Date): Promise<IstemciSonucu<TabloSatiri[]>> {
+async function okumaCagrisi(istemci: SmartesIstemcisi, metot: string, p: Parametreler, simdi: Date): Promise<IstemciSonucu<TabloCevabi>> {
   const servis = await servisParametreleri(istemci, metot, simdi);
   const u = servis === null ? null : parametreAdlariniUydur(p, servis);
   const r = await istemci.liste(metot, u?.parametreler ?? p);
@@ -626,18 +626,18 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
   let kalan = GONDERIM_TUR_SINIRI;
 
   // Süre gönderimi kapalıyken var olan iş emrinin süresi SmartES'teki değerdir; WorkordersList tur başına en çok bir kez okunur.
-  let mevcut: Map<string, SmartesSureleri | null> | IstemciHatasi | null = null;
+  let mevcut: Map<string, SmartesSureleri | string> | IstemciHatasi | null = null;
   const mevcutSureler = async (no: string): Promise<SmartesSureleri | string> => {
     if (mevcut === null) {
       const r = await okumaCagrisi(istemci, ILERLEME_METODU, ilerlemeParametreleri(o.saat()), o.saat());
       mevcut = r.tur === 'basarili'
-        ? new Map(r.deger.map(mevcutSureOku).filter((x) => x !== null).map((x) => [x.isEmriNo, x.sureler]))
+        ? mevcutSureleriOku(r.deger, r.deger.semaSutunlari)
         : r;
     }
     if ('tur' in mevcut) return `SmartES'teki süre okunamadı: ${hataMetni(mevcut)}`;
     const m = mevcut.get(no);
     if (m === undefined) return `SmartES'te ${no} iş emri ${ILERLEME_METODU} içinde bulunamadı; süresi korunamadığı için gönderilmedi`;
-    return m ?? `SmartES'te ${no} iş emrinin süre alanları okunamadı; süresi korunamadığı için gönderilmedi`;
+    return m;
   };
 
   // Çağıran metodun ad denetimini geçmiş olmalıdır (sıra o metodun servis sırası).
@@ -686,8 +686,8 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
       hatali++;
     };
     const { operasyonTipi, numara, degisimSuresiDk, projeId, ...cekirdek } = a;
-    // Açıkken süreler CORE'dan; kapalıyken özete girmez, yeni iş emrinde 0, var olanda gönderimden hemen önce SmartES'ten okunur.
-    const sureler = sureAcik ? acikSureler(a.ayarSuresiDk, a.birimSureDk, degisimSuresiDk) : SIFIR_SURELER;
+    // Açıkken süreler CORE'dan; kapalıyken özete girmez, yeni iş emrinde boş (4664), var olanda gönderimden hemen önce SmartES'ten okunur.
+    const sureler = sureAcik ? acikSureler(a.ayarSuresiDk, a.birimSureDk, degisimSuresiDk) : BOS_SURELER;
     // 4528 b: gönderilmiş iş emri gönderdiği kodla kalır; liste yeniden aranmaz (SmartES o kodu kabul etmişti).
     const korunan = korunanKod(ozetAlanlari(g?.ozet ?? null).get('OperationCode'), operasyonTipi);
     // Tip yoksa kod yoktur: özet boş kodla kurulur, tip sonradan konunca özet değişir ve adım hemen yeniden denenir.
@@ -973,7 +973,7 @@ export async function emirDurumlari(db: Db, emirIdleri: readonly number[], istem
       if (liste === undefined) return [];
       // Bitmiş ve iptal emrin rozeti yalnız kapanış bildirimi takıldıysa vardır (durdu ya da yeniden denenecek): SmartES'te iş emri
       // açık kalır (3346 Risk N1). Gerisi rozetsiz; adımlar ayrıntıda izi gösterir.
-      const takilan = liste.filter((a) => a.durum === 'durdu' || a.durum === 'yeniden-denenecek');
+      const takilan = liste.filter((a) => a.durum === 'durdu' || a.durum === 'yeniden-denenecek' || a.durum === 'guncelleme-bekliyor');
       const toplam = acik.has(emirDurumu.get(id) ?? '') ? emirRozeti(liste)
         : takilan.length > 0 ? emirRozeti(takilan) : { ...emirRozeti([]), gonderilmez: 'adim-disi' as const };
       return [{ emirId: id, toplam, adimlar: liste }];
@@ -1035,7 +1035,7 @@ export async function gidenEmirleri(db: Db, q: { sayfa: number; sayfaBoyu?: numb
       const numara = numaralar.get(a.isEmriId) ?? a.opNo;
       const korunan = korunanKod(ozetAlanlari(g?.ozet ?? null).get('OperationCode'), tip);
       const gk = korunan !== null ? { kod: korunan, nedenKodu: null, neden: null } : operasyonKoduKur(numara, tip, listedekiler);
-      const takildi = r.durum === 'durdu' || r.durum === 'yeniden-denenecek';
+      const takildi = r.durum === 'durdu' || r.durum === 'yeniden-denenecek' || r.durum === 'guncelleme-bekliyor';
       // Gönderim listesinde olmayan (bitmiş, taslak, fason) adım yeniden gönderilse de gitmez: kod hesabı yerine bu neden yazılır.
       const listeDisi = takildi && !gidecek;
       // Önbellekteki liste eski olabilir: kod listede yok diye kurulmamış sayılmaz, yalnız not düşülür; gönderim turu listeyi taze okur.
