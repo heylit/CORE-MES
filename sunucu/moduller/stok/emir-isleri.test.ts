@@ -14,17 +14,19 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { acikEmirKimlikleri, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import * as servis from './servis.ts';
-import { emirIsleri } from './servis/emir-isleri.ts';
+import { ilkAdimlar } from './servis/emir-isleri.ts';
+import { emirIsi, isEylemleriniSuz } from './kurallar.ts';
 import { emirAcildiYansit } from './servis.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
-import type { EmirMalzemeHazirlaCevabi, IslerCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { EmirMalzemeHazirlaCevabi, IslerCevabi, UretimEmriIsleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
-// 4638 D3 (karar 4638 a, madde 3-4): emir açılınca depo işlerinde emir satırı; Malzeme hazırla istek açar ve hazırlar (tek işlem). Veriler uydurmadır.
+// 4638 D3 (karar 4638 a, madde 3-4): emir açılınca emrin ilk adım malzemesi izlenir; Malzeme hazırla istek açar ve hazırlar (tek işlem).
+// 4655 D5: emir satırı Depo işlerinden kalktı (Üretim emri işleri sayfasında); satırın kuralı aynıdır. Veriler uydurmadır.
 const PAROLA = 'dogru-parola-1';
 const ROL_ISLEMLERI: Record<string, string[]> = { depo: ['stok.giris', 'stok.transfer', 'stok.istek', 'stok.toplama'], operator: ['stok.istek'], sevkiyat: ['stok.transfer'] };
 
-describe('4638 D3 stok: depo işlerinde emir satırı (gerçek PostgreSQL)', () => {
+describe('4638 D3 stok: emrin ilk adım malzemesi ve Malzeme hazırla (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;
   let app: FastifyInstance;
   const cerezler = new Map<string, string>();
@@ -101,7 +103,18 @@ describe('4638 D3 stok: depo işlerinde emir satırı (gerçek PostgreSQL)', () 
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     return c.govde;
   };
-  const emirSatiri = async (e: number, kim = 'depo') => (await isler(kim)).satirlar.find((s) => s.anahtar === `emir:${e}`);
+  // Emrin ilk adım satırı (durum, açıklama, yetkiye göre düğme): Üretim emri işlerindeki malzeme özetinin kuralı.
+  const emirSatiri = async (e: number, kim = 'depo') => {
+    const k = (await o().vt.tx((db) => kullaniciYukle(db, kisiler.get(kim)!)))!;
+    const [a] = await o().vt.tx(async (db) => ilkAdimlar(db, await acikEmirKimlikleri(db, e)));
+    const s = a === undefined ? null : emirIsi(a.girdi);
+    return s === null ? undefined : isEylemleriniSuz(s, k.islemler);
+  };
+  const ueIsleri = async (kim = 'depo'): Promise<UretimEmriIsleriCevabi> => {
+    const c = await istek<UretimEmriIsleriCevabi>(kim, 'GET', '/stok/uretim-emri-isleri');
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    return c.govde;
+  };
   const hazirla = (e: number, kimlik: string, kim = 'depo') => istek<EmirMalzemeHazirlaCevabi>(kim, 'POST', `/stok/uretim-emirleri/${e}/malzeme-hazirla`, { kaynakKimligi: kimlik });
   const istekler = (e: number) => o().sahip.sorgu<{ id: number; durum: string; miktar: string; uretim_emri_id: number; istasyon_id: number | null }>(
     'SELECT id, durum, miktar::text, uretim_emri_id, istasyon_id FROM stok_malzeme_istegi WHERE uretim_emri_id = $1 ORDER BY id', [e]);
@@ -139,8 +152,6 @@ describe('4638 D3 stok: depo işlerinde emir satırı (gerçek PostgreSQL)', () 
     assert.equal(s.durum, 'Malzeme bekliyor');
     assert.match(s.nereye ?? '', /^Deneme istasyon /);
     assert.deepEqual(s.eylemler, [{ anahtar: 'malzeme-hazirla', kayitId: emir.id }]);
-    assert.equal(s.emir?.id, emir.id);
-    assert.equal(s.ust, null);
     const yalnizYm = await emirAc(await kart('yarimamul'), 1, ist.makine, [{ malzemeNo: ym, miktar: '1' }]);
     assert.equal(await emirSatiri(yalnizYm.id), undefined, 'hammaddesiz emir satır açmaz');
   });
@@ -173,7 +184,7 @@ describe('4638 D3 stok: depo işlerinde emir satırı (gerçek PostgreSQL)', () 
   });
 
   // Test bakışı (b): ilk hammadde adımı fasonda olan emir de satır açar; fason gidişi emrin altında kendi eylemiyle (Gönder) durur.
-  test('4638 D3-3 (Test b): ilk HM adımı fason olan emirde satır ve Malzeme hazırla; fason gidişi emrin altında', async () => {
+  test('4638 D3-3 (Test b): ilk HM adımı fason olan emirde satır ve Malzeme hazırla; 4655 D5: fason gidişi Depo işlerinde kendi satırında', async () => {
     const firma = (await o().sahip.tek<{ id: number }>(
       "INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, fason) VALUES ('Deneme Fasoncu', 'tedarikci', $1, true) RETURNING id", [kisiler.get('yonetici')]))!.id;
     const hm = await kart('hammadde');
@@ -190,10 +201,10 @@ describe('4638 D3 stok: depo işlerinde emir satırı (gerçek PostgreSQL)', () 
       ...{ emirId: emir.id, opNo: 10, isEmriId: emir.adim, fasonGidisi: true },
     }];
     const c = await o().vt.tx((db) => servis.isler(db, depocu, { ...servis.IS_OKUYUCULARI, sevk }));
-    assert.ok(c.satirlar.some((x) => x.anahtar === `emir:${emir.id}`));
-    const f = c.satirlar.filter((x) => x.tur !== 'uretim' && x.emir?.id === emir.id);
+    assert.ok(!c.satirlar.some((x) => x.anahtar === `emir:${emir.id}`), 'emir satırı yok');
+    const f = c.satirlar.filter((x) => x.emir?.id === emir.id);
     assert.equal(f.length, 1, c.satirlar.map((x) => x.anahtar).join(', '));
-    assert.equal(f[0]!.ust, `emir:${emir.id}`);
+    assert.equal(f[0]!.ust ?? null, null);
     assert.deepEqual(f[0]!.eylemler, [{ anahtar: 'sevk-et', kayitId: 9101 }]);
     // İstasyonsuz emirde de hazırlanır; istek istasyonsuz açılır.
     const h = await hazirla(emir.id, randomUUID());
@@ -201,29 +212,20 @@ describe('4638 D3 stok: depo işlerinde emir satırı (gerçek PostgreSQL)', () 
     assert.deepEqual((await istekler(emir.id)).map((x) => [x.durum, x.istasyon_id]), [['hazirlaniyor', null]]);
   });
 
-  // Test bakışı (plan D4-6): satın alma okunamazsa emir kaynağı düşer, tür okunamadı listesine girer; boş tedarikle satır uydurulmaz.
-  test('4638 D4-6: satın alma okuması hata verirse Emir okunamadı, emir satırı uydurulmaz', async () => {
-    const hm = await kart('hammadde');
-    const ist = await istasyon();
-    const emir = await emirAc(await kart('yarimamul'), 2, ist.makine, [{ malzemeNo: hm, miktar: '1' }]);
-    const g = await app.inject({ method: 'GET', url: '/api/oturum', headers: { cookie: cerezler.get('depo') ?? '' } });
-    const depocu = (g.json() as { kullanici: Kullanici }).kullanici;
-    const bozuk = async (): Promise<never> => { throw new Error('deneme: satın alma okunamadı'); };
-    const c = await o().vt.tx((db) => servis.isler(db, depocu, { ...servis.IS_OKUYUCULARI, uretim: (d) => emirIsleri(d, bozuk) }));
-    assert.ok(c.okunamayanlar.includes('uretim'), JSON.stringify(c.okunamayanlar));
-    assert.ok(!c.satirlar.some((x) => x.tur === 'uretim'), 'emir satırı uydurulmaz');
-    assert.ok((await emirSatiri(emir.id)) !== undefined, 'gerçek okumada satır var');
-  });
-
-  // 4643: emir satırında malzemenin kalitesi ve ölçüsü karttan; kartta yoksa null.
+  // 4643: emre bağlı iş satırında malzemenin kalitesi ve ölçüsü karttan; kartta yoksa null (4655 D5: emir satırı yerine istek satırı).
   test('4643: iş satırında malzeme kalitesi ve ölçüsü', async () => {
     const hm = await kart('hammadde');
     const ist = await istasyon();
     const emir = await emirAc(await kart('yarimamul'), 2, ist.makine, [{ malzemeNo: hm, miktar: '1' }]);
-    assert.deepEqual([(await emirSatiri(emir.id))?.kalite, (await emirSatiri(emir.id))?.olcu], [null, null]);
+    await malKabul(hm, '5');
+    const c = await istek<{ istek: { id: number } }>('operator', 'POST', '/stok/malzeme-istekleri/ac',
+      { malzemeId: hm, miktar: '2', istasyonId: ist.id, uretimEmriId: emir.id, not: null, kaynakKimligi: randomUUID() });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const satir = async () => (await isler()).satirlar.find((x) => x.anahtar === `istek:${c.govde.istek.id}`);
+    assert.deepEqual([(await satir())?.kalite, (await satir())?.olcu], [null, null]);
     await o().sahip.sorgu(`UPDATE malzeme_katalog_karti SET kalite_adi = 'S235 deneme', kayit = kayit || '{"form":"cubuk","dims":{"d":50,"l":3000}}'::jsonb
       WHERE no = $1`, [hm]);
-    const s = await emirSatiri(emir.id);
+    const s = await satir();
     assert.deepEqual([s?.kalite, s?.olcu], ['S235 deneme', 'Ø50×3000 mm']);
   });
 
@@ -301,9 +303,15 @@ describe('4638 D3 stok: depo işlerinde emir satırı (gerçek PostgreSQL)', () 
     assert.deepEqual(await istekler(emir.id), []);
     assert.deepEqual((await emirSatiri(emir.id, 'sevkiyat'))?.eylemler, [], 'sevkiyatta Malzeme hazırla düğmesi yok');
     assert.deepEqual((await emirSatiri(emir.id))?.eylemler, [{ anahtar: 'malzeme-hazirla', kayitId: emir.id }]);
+    // 4655 D5: Üretim emri işlerinde de düğme yalnız iki yetkiyi taşıyana (sayfayı stok.transfer ile okuyan sevkiyat görmez).
+    const sevkiyatci = (await o().vt.tx((db) => kullaniciYukle(db, kisiler.get('sevkiyat')!)))!;
+    const ue = await o().vt.tx((db) => servis.uretimEmriIsleri(db, sevkiyatci));
+    assert.equal(ue.satirlar.find((x) => x.emirId === emir.id)?.siradaki, null);
+    assert.equal(ue.satirlar.find((x) => x.emirId === emir.id)?.malzeme?.durum, 'Malzeme bekliyor');
+    assert.deepEqual((await ueIsleri()).satirlar.find((x) => x.emirId === emir.id)?.siradaki, { anahtar: 'malzeme-hazirla', kayitId: emir.id });
   });
 
-  test('4638 D3-3: emre bağlı açık istek emir satırının altında; emir satırı teslim ettiği isteğin düğmesini taşır', async () => {
+  test('4655 D5: Depo işlerinde emir satırı yok; emre bağlı açık istek kendi satırında kendi Teslim düğmesiyle; Üretim emri işlerinde aynı istek', async () => {
     const hm = await kart('hammadde');
     const ist = await istasyon();
     const emir = await emirAc(await kart('yarimamul'), 2, ist.makine, [{ malzemeNo: hm, miktar: '1' }]);
@@ -312,13 +320,16 @@ describe('4638 D3 stok: depo işlerinde emir satırı (gerçek PostgreSQL)', () 
       { malzemeId: hm, miktar: '2', istasyonId: ist.id, uretimEmriId: emir.id, not: null, kaynakKimligi: randomUUID() });
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     const l = await isler();
-    const ana = l.satirlar.find((s) => s.anahtar === `emir:${emir.id}`);
+    assert.ok(!l.satirlar.some((s) => s.tur === 'uretim' || s.anahtar.startsWith('emir:')), l.satirlar.map((s) => s.anahtar).join(', '));
+    assert.equal(l.sayilar.uretim, 0);
+    assert.ok(!l.okunamayanlar.includes('uretim'));
     const alt = l.satirlar.find((s) => s.anahtar === `istek:${c.govde.istek.id}`);
-    assert.equal(ana?.durum, 'İstek açık');
-    assert.deepEqual(ana?.eylemler, [{ anahtar: 'teslim-et', kayitId: c.govde.istek.id }]);
-    assert.equal(alt?.ust, `emir:${emir.id}`);
-    assert.deepEqual(alt?.eylemler, [], 'düğme emir satırında');
-    assert.equal(l.sayilar.uretim, l.satirlar.filter((s) => s.tur === 'uretim').length);
+    assert.equal(alt?.ust ?? null, null);
+    assert.equal(alt?.emir?.id, emir.id);
+    assert.deepEqual(alt?.eylemler, [{ anahtar: 'teslim-et', kayitId: c.govde.istek.id }], 'düğme kendi satırında');
+    const ue = (await ueIsleri()).satirlar.find((x) => x.emirId === emir.id);
+    assert.equal(ue?.malzeme?.durum, 'İstek açık');
+    assert.deepEqual(ue?.siradaki, { anahtar: 'teslim-et', kayitId: c.govde.istek.id });
   });
 
   test('4638 D4-6: emir satırında ilk HM malzemesinin tedariki: talepte talep no ve durumu, siparişte sipariş no ve termin', async () => {

@@ -38,62 +38,29 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     const fason = within(tablo()).getByText('SA-000108').closest('tr')!;
     expect(within(fason).getByRole('button', { name: 'Gönder' })).toBeTruthy();
   });
-  it('4638 D3: emir satırı Malzeme hazırla ile; emrin işleri açılınca altında (emir hücresinde yalnız OP); Malzeme hazırla komutu kimlikle gider', async () => {
-    const E = { id: 9, no: 'ORN-UE-9', urun: 'ORN Flanş', opNo: 10 };
-    const EMIR = isSatiri({ anahtar: 'emir:9', tur: 'uretim', no: 'ORN-UE-9', ozet: 'İlk HM adımı OP 10', malzeme: 'ORN çubuk', miktar: '10', birim: 'kg',
-      durum: 'Malzeme bekliyor', eylemler: [{ anahtar: 'malzeme-hazirla', kayitId: 9 }], emir: E, ust: null });
-    const ALT = { ...ISTEK, emir: { ...E, opNo: 20 }, ust: 'emir:9' };
-    const istekler = sunucuKur(DEPOCU, {
-      'GET /stok/isler': () => json(200, islerCevabi([EMIR, ALT, KABUL])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU),
-      'POST /stok/uretim-emirleri/9/malzeme-hazirla': () => json(200, { istekler: [{ id: 41, no: 'ORN-MI-41', malzemeId: 3 }] }),
-    });
+  it('4655 D5: emir satırı ve Üretim emri kartı yok; emre bağlı iş düz satırda kendi düğmesiyle', async () => {
+    const ALT = { ...ISTEK, emir: { id: 9, no: 'ORN-UE-9', urun: 'ORN Flanş', opNo: 20 } };
+    sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([ALT, KABUL])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
     ac('/stok');
-    const ana = (await screen.findByText('İlk HM adımı OP 10')).closest('tr')!;
-    expect(within(ana).getByText('Emir')).toBeTruthy();
-    // 4643: emir satırında da Üretim emri ve İş emri dolu (kullanıcı: "üretim emrinde bir şey yazmıyor").
-    expect(ana.querySelector('td[data-sutun="emir"]')?.textContent).toBe('ORN-UE-9');
-    expect(ana.querySelector('td[data-sutun="isEmri"]')?.textContent).toBe('ORN-UE-9-10');
-    // 4643: açılır satır yok; emre bağlı iş emir satırının hemen ardında, düz satır.
-    expect(within(ana).queryByRole('button', { name: /^Aç: / })).toBeNull();
+    await screen.findByText('ORN mil isteği');
     const alt = within(tablo()).getByText('ORN mil isteği').closest('tr')!;
     expect(alt.hasAttribute('data-alt-satir')).toBe(false);
-    expect(ana.nextElementSibling).toBe(alt);
+    expect(alt.querySelector('td[data-sutun="emir"]')?.textContent).toBe('ORN-UE-9');
     expect(alt.querySelector('td[data-sutun="isEmri"]')?.textContent).toBe('ORN-UE-9-20');
-    fireEvent.click(within(ana).getByRole('button', { name: 'Malzeme hazırla' }));
-    await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST' && i.yol === '/stok/uretim-emirleri/9/malzeme-hazirla')).toBe(true));
-    const g = istekler.find((i) => i.yol === '/stok/uretim-emirleri/9/malzeme-hazirla')!.govde as { kaynakKimligi: string };
-    expect(g.kaynakKimligi.length).toBeGreaterThan(8);
-    // 4643 D2: hazırla ara adımı açar: açılan isteğin hazırlık (teslim) penceresi hemen gelir (raf, lot, refakat kartı orada).
-    await waitFor(() => expect(istekler.some((i) => i.yontem === 'GET' && i.yol === '/stok/malzeme-istekleri/41')).toBe(true));
-  });
-  it('4638 D3: emir satırında istek teslimi Malzeme teslim et; tür süzgecinde liste düz', async () => {
-    const EMIR = isSatiri({ anahtar: 'emir:9', tur: 'uretim', no: 'ORN-UE-9', ozet: 'İlk HM adımı OP 10', durum: 'Hazırlandı',
-      eylemler: [{ anahtar: 'teslim-et', kayitId: 31 }], emir: { id: 9, no: 'ORN-UE-9', urun: null, opNo: 10 }, ust: null });
-    const ALT = { ...ISTEK, emir: { id: 9, no: 'ORN-UE-9', urun: null, opNo: null }, ust: 'emir:9' };
-    sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([EMIR, ALT])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
-    ac('/stok');
-    const ana = (await screen.findByText('İlk HM adımı OP 10')).closest('tr')!;
-    expect(within(ana).getByRole('button', { name: 'Malzeme teslim et' })).toBeTruthy();
-    fireEvent.click(within(screen.getByRole('group', { name: 'Depo işleri özeti' })).getAllByRole('button')[0]!);
-    const satir = (await within(tablo()).findByText('ORN mil isteği')).closest('tr')!;
-    expect(satir.hasAttribute('data-alt-satir')).toBe(false);
+    expect(within(alt).getByRole('button', { name: 'Teslim et' })).toBeTruthy();
+    expect(within(screen.getByRole('group', { name: 'Depo işleri özeti' })).queryByText('Üretim emri')).toBeNull();
   });
   it('4643: liste düz; emre bağlı iş aramayla ve iş emri numarasıyla bulunur', async () => {
-    const EMIR = isSatiri({ anahtar: 'emir:9', tur: 'uretim', no: 'ORN-UE-9', ozet: 'İlk HM adımı OP 10', durum: 'Malzeme bekliyor',
-      eylemler: [{ anahtar: 'malzeme-hazirla', kayitId: 9 }], emir: { id: 9, no: 'ORN-UE-9', urun: null, opNo: 10 }, ust: null });
-    const ALT = { ...ISTEK, emir: { id: 9, no: 'ORN-UE-9', urun: null, opNo: 20 }, ust: 'emir:9' };
-    sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([ALT, KABUL, EMIR])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
+    const ALT = { ...ISTEK, emir: { id: 9, no: 'ORN-UE-9', urun: null, opNo: 20 } };
+    sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([ALT, KABUL])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
     ac('/stok');
-    await screen.findByText('İlk HM adımı OP 10');
-    // Emre bağlı iş, sunucu sırası ne olursa olsun emir satırının ardında.
-    const govde = within(tablo()).getAllByRole('row').slice(1).map((r) => r.textContent ?? '');
-    expect(govde.findIndex((t) => t.includes('ORN mil isteği'))).toBe(govde.findIndex((t) => t.includes('İlk HM adımı OP 10')) + 1);
+    await screen.findByText('ORN mil isteği');
     const kutu = screen.getByRole('searchbox');
     fireEvent.change(kutu, { target: { value: 'mil isteği' } });
     await waitFor(() => expect(within(tablo()).queryByText('ORN sac kabul')).toBeNull());
     expect(within(tablo()).getByText('ORN mil isteği')).toBeTruthy();
     fireEvent.change(kutu, { target: { value: 'ORN-UE-9-20' } });
-    await waitFor(() => expect(within(tablo()).queryByText('İlk HM adımı OP 10')).toBeNull());
+    await waitFor(() => expect(within(tablo()).queryByText('ORN sac kabul')).toBeNull());
     expect(within(tablo()).getByText('ORN mil isteği')).toBeTruthy();
   });
   it('4643: Kalite, Ölçü ve Lot kalitesi sütunları malzemenin yanında; hiçbir işte yoksa çizilmez', async () => {

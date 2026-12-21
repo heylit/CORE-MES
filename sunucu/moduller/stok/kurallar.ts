@@ -2419,7 +2419,7 @@ export function kartLotuSec(lotlar: readonly { id: number; uretimEmriId: number 
 export const bosIsler = (): IslerCevabi => ({
   satirlar: [], sayilar: Object.fromEntries(IS_TURLERI.map((t) => [t, 0])) as IslerCevabi['sayilar'], okunamayanlar: [],
 });
-export const IS_KAYNAKLARI = ['siparis', 'sevk', 'rafa', 'istek', 'toplama', 'teslim', 'sayim', 'sayim-farki', 'defter', 'pano', 'uretim'] as const;
+export const IS_KAYNAKLARI = ['siparis', 'sevk', 'rafa', 'istek', 'toplama', 'teslim', 'sayim', 'sayim-farki', 'defter', 'pano'] as const;
 export type IsKaynagi = (typeof IS_KAYNAKLARI)[number];
 // Kaynağın okuma işlemi; null: /stok/isler'in kendi okuma yetkisi yeter (kaynak ucu da OKUMA ister).
 export const IS_KAYNAK_OKUMASI: Record<IsKaynagi, readonly string[] | null> = {
@@ -2433,12 +2433,11 @@ export const IS_KAYNAK_OKUMASI: Record<IsKaynagi, readonly string[] | null> = {
   'sayim-farki': ['stok.sayim-onayla', 'stok.sayim'],
   defter: ['stok.eksi-onayla'],
   pano: null,
-  uretim: null,
 };
 // Kaynak okunamazsa "okunamadı" diye gösterilecek türler.
 export const IS_KAYNAK_TURLERI: Record<IsKaynagi, readonly IsTuru[]> = {
   siparis: ['mal_kabul', 'fason'], sevk: ['sevk'], rafa: ['mal_kabul'], istek: ['istek'], toplama: ['transfer'], teslim: ['teslim'], sayim: ['sayim'],
-  'sayim-farki': ['sayim'], defter: ['uyari'], pano: ['fason', 'uyari'], uretim: ['uretim'],
+  'sayim-farki': ['sayim'], defter: ['uyari'], pano: ['fason', 'uyari'],
 };
 export const isKaynagiOkunurMu = (k: IsKaynagi, islemler: readonly string[]): boolean => {
   const gerek = IS_KAYNAK_OKUMASI[k];
@@ -2834,18 +2833,6 @@ export function emirIsi(g: EmirIsiGirdisi): IsSatiri | null {
     etiket: null,
   };
 }
-// Emir satırı olan emrin istek, fason ve sipariş satırları onun altına iner. Emir satırının teslim ettiği isteğin düğmesi yalnız emir
-// satırındadır (satırda tek düğme); emrin başka istekleri kendi düğmesiyle kalır.
-export function emirAltlariniBagla<T extends IsSatiri>(satirlar: readonly T[]): T[] {
-  const ustler = new Map(satirlar.filter((s) => s.tur === 'uretim').map((s) => [s.anahtar, s.eylemler.find((e) => e.anahtar === 'teslim-et')?.kayitId ?? null]));
-  return satirlar.map((s) => {
-    const ust = s.tur !== 'uretim' && s.emir != null && ustler.has(`emir:${s.emir.id}`) ? `emir:${s.emir.id}` : null;
-    if (ust === null) return { ...s, ust: null };
-    const ustIstegi = ustler.get(ust) ?? null;
-    return { ...s, ust, eylemler: s.tur === 'istek' && ustIstegi !== null && s.anahtar === `istek:${ustIstegi}` ? [] : s.eylemler };
-  });
-}
-
 // ---- 4655: Üretim emri işleri ------------------------------------------------------------------------------------------------------
 export type EmirYoluTonu = 'bilgi' | 'tamam' | 'uyari' | 'hata' | 'pasif';
 export interface EmirYoluAdimGirdisi {

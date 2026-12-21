@@ -2,23 +2,22 @@ import type { Db } from '#cekirdek/db.ts';
 import { cakisma, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
-import type { EmirMalzemeHazirlaCevabi, EmirMalzemeHazirlaGovdesi, IsSatiri, MalzemeIstegiDurumu } from '#paylasilan/sozlesme/stok.ts';
+import type { EmirMalzemeHazirlaCevabi, EmirMalzemeHazirlaGovdesi, MalzemeIstegiDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { emirTedarikDurumlari } from '../../satin-alma/disari.ts';
 import { acikEmirKimlikleri, emirlerinAdimIstasyonlari, emirlerinMalzemeIhtiyaci, type AcikEmirKimligi } from '../../uretim-emirleri/disari.ts';
-import { binde, bindenMetin, emirIsi, emreVerilen, ilkHmAdimi, istekAcilisDurumu, type EmirIsiGirdisi } from '../kurallar.ts';
+import { binde, bindenMetin, emreVerilen, ilkHmAdimi, istekAcilisDurumu, type EmirIsiGirdisi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { belgeNo } from './ortak.ts';
 import { depodakiMiktar, malzemeIstegiGecir } from './teslim.ts';
 
-// 4638 D3: emir açıldığı anda depo işlerinde emir satırı doğar (karar 4638 a, madde 3). Satır emrin ilk hammadde adımının malzemesini
-// izler; malzeme adıma verilince (V2: teslim alınan ile net sarfın büyüğü ihtiyacı karşılayınca) düşer. Üst kayıt (partilere dağıtılmış
-// ana emir) satır açmaz; kolları kendi satırıdır.
+// 4638 D3: emrin ilk hammadde adımının malzemesi; malzeme adıma verilince (V2: teslim alınan ile net sarfın büyüğü ihtiyacı karşılayınca)
+// verilmiş sayılır. Üst kayıt (partilere dağıtılmış ana emir) okunmaz; kolları kendi emridir. 4655 D5: emir satırı yalnız Üretim emri
+// işleri sayfasındadır (Depo işlerinden kalktı, karar 4655 a madde 3).
 const ACIK_ISTEK: readonly MalzemeIstegiDurumu[] = ['acik', 'stok_yok', 'hazirlaniyor', 'hazirlandi'];
 
 export interface IlkAdim { girdi: EmirIsiGirdisi; istasyonId: number | null; acikIstekler: { id: number; no: string; malzemeId: number; miktar: string }[] }
 type TedarikOku = typeof emirTedarikDurumlari;
-// 4655: Üretim emri işleri aynı okumayı kullanır (emir satırıyla aynı aşama ve eylem).
 export async function ilkAdimlar(db: Db, emirler: readonly AcikEmirKimligi[], tedarikOku: TedarikOku = emirTedarikDurumlari): Promise<IlkAdim[]> {
   const uygun = emirler.filter((e) => e.malzemeNo !== null);
   const ids = uygun.map((e) => e.id);
@@ -57,16 +56,6 @@ export async function ilkAdimlar(db: Db, emirler: readonly AcikEmirKimligi[], te
     });
   }
   return sonuc;
-}
-
-// Depo işleri kaynağı: açık emirlerin emir satırları; satırın emri `emirId` ile, OP'si `opNo` ile yazılır.
-// `tedarikOku` testte satın alma okumasının hatasını sınamak içindir.
-export async function emirIsleri(db: Db, tedarikOku: TedarikOku = emirTedarikDurumlari): Promise<(IsSatiri & { emirId: number; opNo: number; malzemeId: number | null })[]> {
-  return (await ilkAdimlar(db, await acikEmirKimlikleri(db), tedarikOku)).flatMap((a) => {
-    const s = emirIsi(a.girdi);
-    const tek = a.girdi.malzemeler.length === 1 ? a.girdi.malzemeler[0]!.malzemeId : null;
-    return s === null ? [] : [{ ...s, emirId: a.girdi.emirId, opNo: a.girdi.opNo, malzemeId: tek }];
-  });
 }
 
 // "Malzeme hazırla" (V3, Risk 2-3): ilk adımın eksik her malzemesi için istek depo kişisi adına açılır ve aynı işlemde hazırlanır; hazırlama

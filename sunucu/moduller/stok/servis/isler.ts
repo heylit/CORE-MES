@@ -4,7 +4,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { malzemeIstekleriSorgusu, toplamalarSorgusu, type IslerCevabi, type IsSatiri, type IsTuru } from '#paylasilan/sozlesme/stok.ts';
 import {
-  IS_KAYNAK_TURLERI, defterIsi, emirAltlariniBagla, fasonSatirlariniBirlestir, type FasonEsi, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri, sayimFarkiIsi, sayimIsi, sevkIsi, siparisIsi,
+  IS_KAYNAK_TURLERI, defterIsi, fasonSatirlariniBirlestir, type FasonEsi, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri, sayimFarkiIsi, sayimIsi, sevkIsi, siparisIsi,
   teslimIsi, toplamaIsi, type IsKaynagi,
 } from '../kurallar.ts';
 import { emirMalzemeleri, emirNolari, emirlerinProjeleri } from '../../uretim-emirleri/disari.ts';
@@ -17,7 +17,6 @@ import { sayimFarklari } from './hareket.ts';
 import { isKutusu, sayimBekleyenler } from './pano.ts';
 import { rafaIsleri } from './rafa.ts';
 import { defterFarklari } from './refakat.ts';
-import { emirIsleri } from './emir-isleri.ts';
 import { malzemeIstekleriListesi, yoldakiTeslimIsleri } from './teslim.ts';
 import { toplamaListesi } from './toplama.ts';
 
@@ -54,7 +53,6 @@ export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
   'sayim-farki': async (db) => (await sayimFarklari(db)).farklar.filter((f) => f.durum === 'bekliyor').map(sayimFarkiIsi),
   defter: async (db) => { const d = await defterFarklari(db); return d.karsilastirma === null ? [] : d.farklar.map((f) => defterIsi(f, d.karsilastirma!.zaman)); },
   pano: async (db, k) => panoIsleri(await isKutusu(db, k.islemler, k.id)),
-  uretim: (db) => emirIsleri(db),
 };
 
 // Okunamayan kaynak bütün ucu düşürmez: türü "okunamadı" listesine girer, öteki kaynakların satırları gelir; sıfır uydurulmaz.
@@ -145,8 +143,8 @@ export async function isler(db: Db, k: Kullanici, okuyucular: Record<IsKaynagi, 
     const b = s.fasonGidisi === true && s.isEmriId != null ? birlesen.get(s.isEmriId) : undefined;
     return b === undefined ? [] : [b];
   }));
-  // 4638 D3: emir satırı olan emrin işleri onun altına iner (emir no projeleriYaz'dan sonra bellidir).
-  const projeli = emirAltlariniBagla(await projeleriYaz(db, parcali.flat(), gunluk));
+  // 4655 D5: emir satırı Depo işlerinde yoktur (Üretim emri işleri sayfasında); emre bağlı işler kendi satırında, düz listede.
+  const projeli = await projeleriYaz(db, parcali.flat(), gunluk);
   let i = 0;
   for (const l of parcali) { parcalar.push({ satirlar: projeli.slice(i, i + l.length) }); i += l.length; }
   return isleriBirlestir(parcalar, okunamayanlar, k.islemler);
