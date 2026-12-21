@@ -1,0 +1,137 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { useQueries } from '@tanstack/react-query';
+import type { AdimliEmirAyrintisi, AdimliEmirCevabi, IzlemeEmri } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { IS_EMRI_DURUMU, isEmriNumarasi } from '#paylasilan/sozlesme/emir-durumu.ts';
+import { DurumKutusu, Dugme, Rozet, type Sutun } from '../../ortak/arayuz/index.ts';
+import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { zamanMetni } from '../../ortak/veri/zaman-metni.ts';
+import { anahtarlar } from './anahtarlar.ts';
+import './is-emirleri-acilimi.css';
+import { adimBekleyeni, adimHatalisi, adimHurdasi, adimSaglami, sureOzeti } from './is-emri-sayimi.ts';
+
+export type IsEmri = AdimliEmirAyrintisi['isEmirleri'][number];
+// 4659: emir satırının alt satırı iş emridir; aynı sütunlarda çizilir. `ie` yalnız alt satırda vardır.
+export type EmirSatiri = IzlemeEmri & { ie?: { i: IsEmri; emir: AdimliEmirAyrintisi } };
+const YOK = '—';
+// Emir satırında iş emrine ait sütun boş kalır (çizgi "değer yok" demektir, burada değer bu satırın değildir).
+const BOS = <span className="tc-ie-emirde-bos" />;
+
+// Emir satırı açılınca iş emirleri okunur (liste hızlı kalır); açılan emirler bu oturumda bellekte kalır.
+export function useIsEmriAltSatirlari() {
+  const [acilan, setAcilan] = useState<readonly number[]>([]);
+  const sorgular = useQueries({
+    queries: acilan.map((id) => ({ queryKey: anahtarlar.adimli(id), queryFn: () => api.get<AdimliEmirCevabi>(`/adimli-emirler/${String(id)}`) })),
+  });
+  const veri = new Map(acilan.flatMap((id, k) => { const d = sorgular[k]?.data; return d ? [[id, d.emir] as const] : []; }));
+  const hata = new Map(acilan.flatMap((id, k) => { const s = sorgular[k]; return s?.isError ? [[id, s.error] as const] : []; }));
+  const ac = (id: number) => { setAcilan((l) => (l.includes(id) ? l : [...l, id])); };
+  const altSatirlar = (e: EmirSatiri): EmirSatiri[] | null => {
+    if (e.ie) return null;
+    const d = veri.get(e.id);
+    return d ? d.isEmirleri.map((i) => ({ ...e, ie: { i, emir: d } })) : null;
+  };
+  // Veri gelene kadar açılan satırın altında yükleniyor; gelince yalnız emir düğmesi (varsa) kalır.
+  const ayrinti = (e: EmirSatiri, ust: (emir: AdimliEmirAyrintisi) => ReactNode): ReactNode => {
+    if (e.ie) return null;
+    const d = veri.get(e.id);
+    if (d) return d.isEmirleri.length === 0 ? <p className="tc-ie-acilim-bos">Bu emrin iş emri yok.</p> : ust(d);
+    const h = hata.get(e.id);
+    return h !== undefined ? <DurumKutusu durum="hata" mesaj={hataIletisi(h, 'İş emirleri alınamadı.')} /> : <Yukleyici ac={() => { ac(e.id); }} />;
+  };
+  // Pencereler kimlikle tutulur: kayıttan sonra okunan güncel emir gösterilir.
+  return { altSatirlar, ayrinti, emir: (id: number) => veri.get(id) ?? null };
+}
+
+function Yukleyici({ ac }: { ac: () => void }) {
+  useEffect(ac, [ac]);
+  return <DurumKutusu durum="yukleniyor" />;
+}
+
+function kaynakMetni(i: IsEmri): string | null {
+  if (i.kaynak === null) return null;
+  return [i.kaynak.ad, ...i.adaylar.map((a) => a.kaynak.ad)].join(', ');
+}
+
+// Emir sütunlarına iş emri hücresi yazar; sütunu olmayan değer boş kalır. Sıralama, süzgeç ve CSV emir satırınındır.
+export function isEmriSutunlari(
+  emirSutunlari: Sutun<IzlemeEmri>[], duzenle: ((s: { i: IsEmri; emir: AdimliEmirAyrintisi; emirNo: string }) => void) | null,
+): Sutun<EmirSatiri>[] {
+  const isHucresi: Record<string, (x: { i: IsEmri; emir: AdimliEmirAyrintisi }, e: EmirSatiri) => ReactNode> = {
+    emirNo: ({ i }, e) => <span className="tc-emir-kod tc-emir-no">{isEmriNumarasi(e.emirNo, i.opNo)}</span>,
+    // Malzeme sütununun iki satırı iş emrinde operasyon numarası ve operasyondur.
+    parca: ({ i }) => <span className="tc-emir-yigin"><span className="tc-emir-kod">OP {i.opNo}</span><span>{`${i.tip.kod} ${i.ad}`}</span></span>,
+    // 4607 a: SmartES emrinde adımın sayımı SmartES'ten mi CORE terminalinden mi gelir; durumun yanında yazılır.
+    durum: ({ i, emir }) => (
+      <span className="tc-ie-durum">
+        <Rozet ton={IS_EMRI_DURUMU[i.durum].ton}>{IS_EMRI_DURUMU[i.durum].etiket}</Rozet>
+        {emir.smartesKaynakli === true && (i.smartesBagli === true
+          ? <span title="Sayım SmartES'ten gelir"><Rozet ton="bilgi" gorunum="cizgi">Sayım SmartES</Rozet></span>
+          : <span title="Sayım CORE terminalinden girilir"><Rozet ton="tamam" gorunum="cizgi">Sayım CORE</Rozet></span>)}
+      </span>
+    ),
+    saglam: ({ i }) => {
+      const kb = i.kararBekliyor ?? 0;
+      return <span className="tc-ie-sayi">{adimSaglami(i) ?? YOK}{kb > 0 && <span title="İlk parça kararı bekleyen sağlam sayım"><Rozet ton="uyari" gorunum="cizgi">+{kb} karar</Rozet></span>}</span>;
+    },
+    hurda: ({ i }) => { const n = adimHurdasi(i); return n === null ? YOK : n > 0 ? <span className="tc-emir-hurda-sayi">{n}</span> : n; },
+    hatali: ({ i }) => adimHatalisi(i) ?? YOK,
+    istasyon: ({ i }) => i.istasyon?.ad ?? null,
+    baslama: ({ i }) => zamanMetni(i.baslama),
+    bitis: ({ i }) => zamanMetni(i.bitis),
+  };
+  // Başlık iki satır türünü birlikte adlandırır (emir ve iş emri aynı sütunda).
+  const ortakBaslik: Record<string, string> = { emirNo: 'Emir / iş emri no', parca: 'Malzeme / operasyon' };
+  const sarili = emirSutunlari.map((s): Sutun<EmirSatiri> => {
+    const is = isHucresi[s.anahtar];
+    return { ...s, baslik: ortakBaslik[s.anahtar] ?? s.baslik, ...(s.anahtar === 'durum' ? { kirilmaz: true } : {}), hucre: (e: EmirSatiri) => (e.ie ? (is ? is(e.ie, e) : null) : s.hucre(e)) };
+  });
+  const secilen = (x: { i: IsEmri; emir: AdimliEmirAyrintisi }, emirNo: string): ReactNode => {
+    const { i } = x;
+    const yazi = kaynakMetni(i);
+    const kalem = duzenle !== null && x.emir.smartesKaynakli !== true && (i.durum === 'bekliyor' || i.durum === 'calisiyor') && i.fason === null
+      && (i.kaynak !== null || i.istasyon !== null);
+    if (i.fason !== null) return <span className="tc-ie-kaynak-bos">Fason</span>;
+    // Makinesi seçilmemiş iş istasyonun bütün makinelerinde görünür; istasyonsuz işte yazacak kaynak yoktur.
+    if (yazi === null && i.istasyon === null) return null;
+    const farkli = i.planlanan != null && (i.planlanan.tur !== i.kaynak?.tur || i.planlanan.id !== i.kaynak.id);
+    return (
+      <span className="tc-ie-kaynaklar">
+        <span className="tc-emir-yigin">
+          {yazi === null ? <span className="tc-ie-kaynak-bos" title="Makine seçilmedi; istasyonun bütün makinelerinde görünür">Bütün istasyon</span> : <span>{yazi}</span>}
+          {farkli && <Rozet ton="uyari" gorunum="cizgi">plandan farklı</Rozet>}
+        </span>
+        {/* Satıra basmak emri açar; kalem yalnız pencereyi açar. */}
+        {kalem && <Dugme simge="edit" className="tc-ie-kaynak-dugme" onClick={(o) => { o.stopPropagation(); duzenle({ ...x, emirNo }); }} aria-label={`${isEmriNumarasi(emirNo, i.opNo)} düzenle`} title="İş emrini düzenle" />}
+      </span>
+    );
+  };
+  const planlanan: Sutun<EmirSatiri> = {
+    anahtar: 'planlanan', baslik: 'Planlanan makine / kişi', kartta: true, kartTamSatir: true, suzgecsiz: true, csv: false,
+    hucre: (e) => (e.ie ? (e.ie.i.fason !== null ? <span className="tc-ie-kaynak-bos">Fason</span> : e.ie.i.planlanan === undefined ? YOK
+      : e.ie.i.planlanan === null ? <span className="tc-ie-kaynak-bos">Planlanmadı</span> : e.ie.i.planlanan.ad) : BOS),
+  };
+  const secilenSutun: Sutun<EmirSatiri> = {
+    anahtar: 'secilen', baslik: 'Seçilen makine / kişi', kirilmaz: true, kartta: true, kartTamSatir: true, suzgecsiz: true, csv: false, hucre: (e) => (e.ie ? secilen(e.ie, e.emirNo) : BOS),
+  };
+  const ekler: Sutun<EmirSatiri>[] = [planlanan, secilenSutun];
+  const isEk: Sutun<EmirSatiri>[] = [
+    { anahtar: 'bekleyen', baslik: 'Bekleyen', hizala: 'sag', mono: true, suzgecsiz: true, csv: false, hucre: (e) => {
+      if (!e.ie) return BOS;
+      const n = adimBekleyeni(e.ie.i);
+      return n === null ? YOK : <span title={n < 0 ? 'Önceki adımın teslim etmediği parça sayıldı' : 'Önceki adımdan gelmiş, işlenmemiş parça'}>{n}</span>;
+    } },
+    { anahtar: 'sure', baslik: 'Süre (ayar + adet)', kirilmaz: true, suzgecsiz: true, csv: false, hucre: (e) => (e.ie ? sureOzeti(e.ie.i) ?? YOK : BOS) },
+  ];
+  const sonra = (anahtar: string, yeni: Sutun<EmirSatiri>[], l: Sutun<EmirSatiri>[]) => {
+    const k = l.findIndex((s) => s.anahtar === anahtar);
+    return k < 0 ? [...l, ...yeni] : [...l.slice(0, k + 1), ...yeni, ...l.slice(k + 1)];
+  };
+  // Arayüz 4659: kimlik, malzeme/operasyon, Durum, Planlanan, Seçilen ilk ekranda; Rota ve Parça rev. onlardan sonra.
+  const al = (l: Sutun<EmirSatiri>[], a: string) => l.filter((x) => x.anahtar === a);
+  const sira = (l: Sutun<EmirSatiri>[]) => {
+    const tasinan = ['rota', 'parcaRev', 'durum'];
+    const kalan = l.filter((x) => !tasinan.includes(x.anahtar));
+    return sonra('parca', [...al(l, 'durum'), ...ekler, ...al(l, 'rota'), ...al(l, 'parcaRev')], kalan);
+  };
+  return sonra('hatali', isEk.slice(0, 1), sonra('bitis', isEk.slice(1), sira(sarili)));
+}
