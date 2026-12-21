@@ -413,6 +413,10 @@ export const KALEM_SAHIBI: Record<KalemKaynagi, Islem> = {
   siparis: 'sevkiyat.is-yaz',
 };
 export const SERBEST_BIRAKMA_ISLEMLERI = ['sevkiyat.is-yaz', 'uretim-emirleri.duzenle', 'uretim-emirleri.fason', 'satin-alma.yaz'] as const satisfies readonly Islem[];
+// 4655 (kart sürüm 3 a, dar yol): depo üretim emrine bağlı ürün ve fason gidiş kalemini sevkiyatı beklemeden bırakır. Yalnız bırakma
+// komutu açılır; Tüm işler okuması, sipariş, alım, elle ve fason dönüş kalemi bu işlemle açılmaz, erken çıkış yine sevkiyat.onayla.
+export const DEPO_SERBEST_ISLEMI = 'stok.transfer' satisfies Islem;
+export const DEPO_SERBEST_KAYNAKLARI: readonly KalemKaynagi[] = ['urun', 'fason'];
 // Erken çıkışı yalnız sevkiyat sorumlusu ya da yönetici zorlar (956 b, 963 a): planı onaylayan işlem.
 export const ERKEN_CIKIS_ISLEMI = 'sevkiyat.onayla' satisfies Islem;
 export const KAYNAK_YONU: Record<Exclude<KalemKaynagi, 'elle'>, KalemYonu> = { urun: 'gidis', fason: 'gidis', 'fason-donus': 'gelis', alim: 'gelis', siparis: 'gidis' };
@@ -438,7 +442,8 @@ export type SerbestBirakmaIhlali = { tur: 'yetki' | 'durum'; ileti: string };
 export function serbestBirakmaIhlali(
   k: { kaynak: KalemKaynagi; asama: TumIsAsamasi }, erkenGerekce: string | null, yetkili: (islem: Islem) => boolean,
 ): SerbestBirakmaIhlali | null {
-  if (!yetkili('sevkiyat.is-yaz') && !yetkili(KALEM_SAHIBI[k.kaynak])) return { tur: 'yetki', ileti: 'Bu kalemi serbest bırakma yetkiniz yok.' };
+  const depo = DEPO_SERBEST_KAYNAKLARI.includes(k.kaynak) && yetkili(DEPO_SERBEST_ISLEMI);
+  if (!yetkili('sevkiyat.is-yaz') && !yetkili(KALEM_SAHIBI[k.kaynak]) && !depo) return { tur: 'yetki', ileti: 'Bu kalemi serbest bırakma yetkiniz yok.' };
   if (k.asama === 'bekliyor' && erkenGerekce !== null) {
     return yetkili(ERKEN_CIKIS_ISLEMI) ? null : { tur: 'yetki', ileti: ERKEN_YETKISIZ };
   }

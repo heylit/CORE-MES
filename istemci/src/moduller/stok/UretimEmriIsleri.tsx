@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { EmirMalzemeHazirlaCevabi, EmirYoluEylemi, EmirYoluSatiri, IsSatiri, UretimEmriIsleriCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, DurumKutusu, FiltreCipleri, Rozet, Tablo, useIzgaraListesi, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, FiltreCipleri, Pencere, Rozet, Tablo, useIzgaraListesi, type Sutun } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
@@ -47,8 +47,13 @@ export function UretimEmriIsleri() {
   const hazirla = useStokKomutu((g: { emirId: number }) => korumaliPost<EmirMalzemeHazirlaCevabi>(`/stok/uretim-emirleri/${g.emirId}/malzeme-hazirla`, { kaynakKimligi: yeniIstekKimligi() })
     .then((c) => { hazirlanan.current = c.istekler[0]?.id ?? null; return c; }),
   null, () => { if (hazirlanan.current !== null) yaz({ pencere: 'teslim', istek: String(hazirlanan.current) }); });
-  const git = (h: IsHedefi) => {
-    if ('hazirla' in h) hazirla.komut.mutate({ emirId: h.hazirla });
+  // D4: depo emre bağlı ürün ve fason gidişini sevkiyatı beklemeden bırakır (Tüm işlerdeki komut, taşıma seçilir).
+  const [birak, setBirak] = useState<BirakHedefi['birak'] | null>(null);
+  const birakKomutu = useStokKomutu((g: { anahtar: string; tasima: 'biz' | 'firma' }) => korumaliPost('/sevkiyat/tum-isler/serbest-birak', { anahtarlar: [g.anahtar], tasima: g.tasima }),
+    'Sevkiyata bırakıldı.', () => { setBirak(null); void istemci.invalidateQueries({ queryKey: anahtarlar.liste('uretim-emri-isleri', {}) }); });
+  const git = (h: Hedef) => {
+    if ('birak' in h) setBirak(h.birak);
+    else if ('hazirla' in h) hazirla.komut.mutate({ emirId: h.hazirla });
     else if ('pencere' in h) yaz({ pencere: h.pencere, ...h.ek });
     else if ('panel' in h) paneliAc(h.panel);
     else void yonlendir(h.yol);
@@ -73,13 +78,33 @@ export function UretimEmriIsleri() {
         : c === undefined ? <DurumKutusu durum="yukleniyor" />
         : <Liste satirlar={suzgec ? c.satirlar.filter(SUZGEC[suzgec]) : c.satirlar} suzuluyor={suzgec !== ''} git={git} />}
       {hazirla.onayPenceresi}
+      {birakKomutu.onayPenceresi}
+      {birak && (
+        <Pencere acik kapat={() => setBirak(null)} baslik="Sevkiyata bırak">
+          <p className="tc-stok-bilgi">{birak.baslik}: sevkiyat planlamayı beklemeden bırakılır. Taşımayı seçin.</p>
+          <div className="tc-stok-eylem">
+            {/* Taşımanın varsayılanı yok: iki seçenek eşit ağırlıkta (yanlış seçim sevkiyatı yanıltır). */}
+            <Dugme simge="truck" yukleniyor={birakKomutu.komut.isPending && birakKomutu.komut.variables?.tasima === 'biz'}
+              onClick={() => birakKomutu.komut.mutate({ anahtar: birak.anahtar, tasima: 'biz' })}>Biz götürürüz</Dugme>
+            <Dugme simge="building" yukleniyor={birakKomutu.komut.isPending && birakKomutu.komut.variables?.tasima === 'firma'}
+              onClick={() => birakKomutu.komut.mutate({ anahtar: birak.anahtar, tasima: 'firma' })}>Firma alır</Dugme>
+          </div>
+        </Pencere>
+      )}
       {pencere && <IsPenceresiAc pencere={pencere} kabulSatiri={sayi('kabulSatiri')} istek={sayi('istek')} bakiye={sayi('bakiye')} kapat={pencereyiKapat} />}
     </section>
   );
 }
 
-// Satırdaki bir eylem: malzeme eylemi (emrin kendi okuması) ya da Depo işleri satırının eylemi (aynı EYLEM tanımı, aynı hedef).
-interface Eylem { anahtar: string; etiket: string; simge: SimgeAdi; birincil: boolean; hedef: IsHedefi }
+// Satırdaki bir eylem: malzeme eylemi (emrin kendi okuması), Depo işleri satırının eylemi (aynı EYLEM tanımı, aynı hedef) ya da
+// sevkiyata bırakma (D4, taşıma penceresi).
+type BirakHedefi = { birak: { anahtar: string; baslik: string } };
+type Hedef = IsHedefi | BirakHedefi;
+interface Eylem { anahtar: string; etiket: string; simge: SimgeAdi; birincil: boolean; hedef: Hedef }
+const birakEylemi = (anahtar: string | null, baslik: string): Eylem[] => (anahtar === null ? []
+  : [{ anahtar: `birak:${anahtar}`, etiket: 'Sevkiyata bırak', simge: 'route', birincil: true, hedef: { birak: { anahtar, baslik } } }]);
+const opBasligi = (s: EmirYoluSatiri, o: Op) => `${s.emirNo} OP ${o.opNo} · ${o.ad}${o.yer ? ` → ${o.yer}` : ''}`;
+const emirBasligi = (s: EmirYoluSatiri) => `${s.emirNo}${s.urun ? ` · ${s.urun}` : ''}${s.firma ? ` → ${s.firma}` : ''}`;
 const EYLEM_ADI: Record<EmirYoluEylemi['anahtar'], string> = { 'malzeme-hazirla': 'Malzeme hazırla', 'teslim-et': 'Malzeme teslim et' };
 const malzemeEylemi = (e: EmirYoluEylemi): Eylem => ({
   anahtar: `malzeme:${e.anahtar}:${e.kayitId}`, etiket: EYLEM_ADI[e.anahtar], simge: 'box', birincil: true,
@@ -90,12 +115,15 @@ const isEylemleri = (l: readonly IsSatiri[]): Eylem[] => l.flatMap((s) => s.eyle
   const h = t.hedef(s, e.kayitId);
   return h === null ? [] : [{ anahtar: `${s.anahtar}:${e.anahtar}:${e.kayitId ?? ''}`, etiket: eylemEtiketi(s, e.anahtar), simge: t.simge, birincil: t.birincil === true, hedef: h }];
 }));
-// Emrin sıradaki işi: önce malzeme, sonra OP sırasıyla ilk adım işi (fason Gönder ya da Kabul et), en son ürün sevki. Emir satırında
-// tek yazılı düğme (Arayüz notu); ürün sevki sıradaki değilse yanında yalnız simge. OP satırı emir satırındaki eylemi tekrar yazmaz.
+// Emrin sıradaki işi: önce malzeme, sonra OP sırasıyla ilk adım işi (fason Gönder ya da Kabul et, yoksa Sevkiyata bırak), en son ürün
+// sevki (Sevk et, yoksa Sevkiyata bırak). Emir satırında tek yazılı düğme (Arayüz notu); ürün sevki sıradaki değilse yanında yalnız simge.
+// OP satırı emir satırındaki eylemi tekrar yazmaz.
+const opEylemleri = (s: EmirYoluSatiri, o: Op): Eylem[] => [...isEylemleri(o.isler), ...birakEylemi(o.birak, opBasligi(s, o))];
+const emirEylemleri = (s: EmirYoluSatiri): Eylem[] => [...isEylemleri(s.isler), ...birakEylemi(s.birak, emirBasligi(s))];
 const siradaki = (s: EmirYoluSatiri, malzemeYetkisi: boolean): Eylem | null =>
-  [...(malzemeYetkisi && s.siradaki ? [malzemeEylemi(s.siradaki)] : []), ...s.operasyonlar.flatMap((o) => isEylemleri(o.isler)), ...isEylemleri(s.isler)]
+  [...(malzemeYetkisi && s.siradaki ? [malzemeEylemi(s.siradaki)] : []), ...s.operasyonlar.flatMap((o) => opEylemleri(s, o)), ...emirEylemleri(s)]
     .find((e) => e.birincil) ?? null;
-function Dugmeler({ l, ana, git }: { l: readonly Eylem[]; ana: Eylem | null; git: (h: IsHedefi) => void }) {
+function Dugmeler({ l, ana, git }: { l: readonly Eylem[]; ana: Eylem | null; git: (h: Hedef) => void }) {
   if (l.length === 0) return null;
   return (
     <span className="tc-stok-eylem">
@@ -113,7 +141,7 @@ const konumMetni = (l: readonly { yer: string; adet: number }[]) => l.map((k) =>
 const opHurdasi = (s: EmirYoluSatiri): number | null => (s.operasyonlar.some((o) => o.hurda !== null) ? s.operasyonlar.reduce((t, o) => t + (o.hurda ?? 0), 0) : null);
 const kalemMetni = (k: NonNullable<EmirYoluSatiri['malzeme']>['kalemler'][number], f: (x: typeof k) => string) => `${sayi(f(k))}${k.birim ? ` ${k.birim}` : ''}`;
 
-function Liste({ satirlar, suzuluyor, git }: { satirlar: readonly EmirYoluSatiri[]; suzuluyor: boolean; git: (h: IsHedefi) => void }) {
+function Liste({ satirlar, suzuluyor, git }: { satirlar: readonly EmirYoluSatiri[]; suzuluyor: boolean; git: (h: Hedef) => void }) {
   const transfer = useIslem('stok.transfer');
   const ana = satirlar.map((s): Satir => ({ tur: 'emir', s }));
   // Malzeme bilgisi ilk hammadde adımınındır: emir satırında ve o OP'nin satırında yazar, öteki OP'lerde boş (tekrar yok).
@@ -127,8 +155,8 @@ function Liste({ satirlar, suzuluyor, git }: { satirlar: readonly EmirYoluSatiri
     { anahtar: 'islem', baslik: 'Sıradaki iş', eylem: true, kartta: true, kartTamSatir: true, csv: false,
       hucre: (x) => {
         const ana = siradaki(x.s, transfer);
-        if (x.tur === 'emir') return <Dugmeler l={[...(ana ? [ana] : []), ...isEylemleri(x.s.isler).filter((e) => e.anahtar !== ana?.anahtar)]} ana={ana} git={git} />;
-        const l = isEylemleri(x.o.isler).filter((e) => e.anahtar !== ana?.anahtar);
+        if (x.tur === 'emir') return <Dugmeler l={[...(ana ? [ana] : []), ...emirEylemleri(x.s).filter((e) => e.anahtar !== ana?.anahtar)]} ana={ana} git={git} />;
+        const l = opEylemleri(x.s, x.o).filter((e) => e.anahtar !== ana?.anahtar);
         return <Dugmeler l={l} ana={l.find((e) => e.birincil) ?? null} git={git} />;
       } },
     { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, kartRozet: true, csv: (x) => (x.tur === 'op' ? x.o.durum : x.s.asama.metin),

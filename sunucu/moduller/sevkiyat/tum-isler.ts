@@ -203,6 +203,28 @@ export async function tumIsler(db: Db, aralik: { baslangic: string; bitis: strin
   return [...await kalemSatirlari(db, await sorgu.tumIsKalemleri(db, aralik), fasonlar), ...await adaylar(db, aralik.bitis, fasonlar)];
 }
 
+// 4655: Üretim emri işlerinde depo emre bağlı ürün ve fason gidişini bırakır; yalnız hazır olan (erken çıkış sevkiyat.onayla'dır).
+// Serbest bırakılmamış hazır kalem "kalem:<id>", kalemi olmayan sırası gelmiş fason adımı "fason:<isEmriId>" (Tüm işler ile aynı anahtar).
+export interface DepoBirakilacak { uretimEmriId: number; isEmriId: number | null; anahtar: string }
+export async function depoBirakilacaklari(db: Db, emirIdleri: readonly number[]): Promise<DepoBirakilacak[]> {
+  if (emirIdleri.length === 0) return [];
+  const kalemler = (await sorgu.emirlerinKalemleri(db, emirIdleri, 10000))
+    .filter((k) => (k.kaynak === 'urun' || k.kaynak === 'fason') && k.serbestZamani === null && k.depoZamani === null);
+  const h = await hazirliklar(db, kalemler);
+  const sonuc: DepoBirakilacak[] = kalemler.filter((k) => asamaOf(k, h.get(k.id)!) === 'hazir')
+    .map((k) => ({ uretimEmriId: k.uretimEmriId!, isEmriId: k.kaynak === 'fason' ? k.isEmriId : null, anahtar: `kalem:${String(k.id)}` }));
+  const emirler = new Set(emirIdleri);
+  const kalemli = await sorgu.kalemliKaynaklar(db);
+  const fasonlar = await fasonIsEmirleri(db);
+  const aday = fasonlar.filter((f) => emirler.has(f.uretimEmriId) && f.firmaId !== null && !kalemli.fason.has(f.isEmriId));
+  const gonderim = await fasonGonderimiOku(db, aday.map((f) => f.isEmriId), fasonlar);
+  for (const f of aday) {
+    const g = gonderim.get(f.isEmriId);
+    if (g !== undefined && fasonAdayiHazir(g) && g.gonderilebilir > g.gonderilen) sonuc.push({ uretimEmriId: f.uretimEmriId, isEmriId: f.isEmriId, anahtar: `fason:${String(f.isEmriId)}` });
+  }
+  return sonuc;
+}
+
 // Üst çubuktaki genel aramanın sevkiyat kaynağı (932 a): emir numarası yazınca o emrin sevk kalemleri çıkar.
 export async function emirSevkAramasi(db: Db, q: string, sinir: number): Promise<TumIsSatiri[]> {
   const aranan = q.trim().toLocaleLowerCase('tr-TR');
