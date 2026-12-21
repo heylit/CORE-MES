@@ -294,7 +294,7 @@ function gkkOzetleri(db: Db, idler: readonly number[]): Promise<ReadonlyMap<numb
   return gkkOzetiCozucusu(db, idler);
 }
 // 3124 a: malzeme etiketinin değerleri sahiplerinden okunur: stok (lot, bakiye, mal kabul ve GKK'ya girişi), malzemeler (kart özellikleri),
-// Kalite Merkezi (GKK özeti) ve satın alma (yalnız tedarikçi adı; fiyat okunmaz). Sorgular sırayla gider.
+// Kalite Merkezi (GKK özeti) ve satın alma (yalnız tedarikçi adı ve sipariş no; fiyat okunmaz). Sorgular sırayla gider.
 async function malzemeEtiketiDegerleriOku(db: Db, a: Parameters<typeof malzemeEtiketleri>[1]): Promise<{ e: MalzemeEtiketi; degerler: AlanDegerleri }[]> {
   const satirlar = await malzemeEtiketleri(db, a);
   if (satirlar.length === 0) return [];
@@ -302,14 +302,15 @@ async function malzemeEtiketiDegerleriOku(db: Db, a: Parameters<typeof malzemeEt
   const ozellikler = await malzemeOzellikleri(db, kartlar);
   const girisler = await gkkOzetleri(db, [...new Set(satirlar.flatMap((e) => (e.malKabulSatirId === null ? [] : [e.malKabulSatirId])))]);
   const siparisIdleri = [...new Set(satirlar.flatMap((e) => (e.siparisSatirId === null ? [] : [e.siparisSatirId])))];
-  const tedarikciler = new Map((await siparisSatirlari(db, siparisIdleri)).map((r) => [r.id, r.tedarikciAdi]));
+  const siparisler = new Map((await siparisSatirlari(db, siparisIdleri)).map((r) => [r.id, r]));
   const basim = new Date();
   return satirlar.map((e) => ({
     e,
     degerler: malzemeEtiketiDegerleri({
       ...e, ozellik: ozellikler.get(e.malzemeId) ?? null,
       gkk: e.malKabulSatirId === null ? null : girisler.get(e.malKabulSatirId) ?? null,
-      tedarikci: e.siparisSatirId === null ? null : tedarikciler.get(e.siparisSatirId) ?? null,
+      tedarikci: e.siparisSatirId === null ? null : siparisler.get(e.siparisSatirId)?.tedarikciAdi ?? null,
+      siparisNo: e.siparisSatirId === null ? null : siparisler.get(e.siparisSatirId)?.siparisNo ?? null,
     }, basim),
   }));
 }

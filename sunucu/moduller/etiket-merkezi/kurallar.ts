@@ -699,6 +699,8 @@ export interface MalzemeEtiketiGirdisi {
   ozellik: { kalite: string | null; durum: string | null; islem: string | null; olcu: string | null } | null;
   // gkkyeGirdi: mal kabul bu satırı GKK'ya gönderdi mi (girişte olan; ilk mal kabul satırı yoksa null).
   tedarikci: string | null; gkkyeGirdi: boolean | null; gkk: MalzemeGirisOzeti | null;
+  // 4647: rafa konan malzemenin etiketi nereden geldiğini sipariş numarasıyla söyler (siparişsiz girişte null).
+  siparisNo?: string | null;
 }
 type Bant = { ad: string; alt: string; simge: string; cerceve: boolean };
 const KULLANILAMAZ = 'kullanılamaz';
@@ -741,6 +743,7 @@ export function malzemeEtiketiDegerleri(e: MalzemeEtiketiGirdisi, basim: Date): 
     tedarikci: e.tedarikci,
     sertifika: birlestir([e.sertifikaNo, e.dokumNo && `Döküm ${e.dokumNo}`, e.tedarikciPartiNo && `Parti ${e.tedarikciPartiNo}`]),
     girisSatiri: birlestir([gunAyYil(tesisGunu(new Date(e.giris))), miktar(e.girisMiktar), e.belgeNo]),
+    girisKaynagi: birlestir([gunAyYil(tesisGunu(new Date(e.giris))), e.belgeNo, e.siparisNo ? `Sip. ${e.siparisNo}` : null]),
     gkk,
     gkkOzet,
     ...lotRotasi(e),

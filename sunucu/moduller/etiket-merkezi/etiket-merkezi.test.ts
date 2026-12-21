@@ -688,7 +688,7 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     await sahip.sorgu("INSERT INTO satin_alma_talep_kalemi (talep_id, id, sira, ad) VALUES ($1, $2, 1, 'Deneme kalem')", [t, kl]);
     await sahip.sorgu("INSERT INTO satin_alma_teklif (talep_id, id, para_birimi, teklif_tarihi, tedarikci_adi) VALUES ($1, $2, 'TRY', current_date, 'Deneme Tedarikçi')", [t, tk]);
     await sahip.sorgu("INSERT INTO satin_alma_karar (talep_id, mod, karar_tarihi) VALUES ($1, 'bolunmus', current_date)", [t]);
-    await sahip.sorgu('INSERT INTO satin_alma_siparis (talep_id, teklif_id) VALUES ($1, $2)', [t, tk]);
+    await sahip.sorgu("INSERT INTO satin_alma_siparis (talep_id, teklif_id, no) VALUES ($1, $2, 'SP-2099-083')", [t, tk]);
     const siparisSatiri = (await sahip.tek<{ id: number }>("INSERT INTO satin_alma_siparis_satiri (talep_id, teklif_id, kalem_id, miktar, birim) VALUES ($1, $2, $3, 5, 'adet') RETURNING id", [t, tk, kl]))!.id;
     const alis = await yaz(yonetici, '/stok/mal-kabul', { tur: 'satin_alma', satirlar: [{ malzemeId: kart, miktar: '5', siparisSatirId: siparisSatiri, parti: { tedarikciPartiNo: 'ME-B' } }] });
     assert.equal(alis.statusCode, 200, alis.body);
@@ -699,6 +699,10 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     // 4475 D6: ortak malzeme etiketi; GKK isteyen mal kabulde SONRAKİ GKK. 4645: GKK'ya girmeyen, kabul alanındaki kullanılabilir lot DEPO KABUL'e gider.
     assert.ok(gkkli.includes('MALZEME ETİKETİ') && gkkli.includes('SONRAKİ →') && gkkli.includes('GKK') && gkkli.some((m) => /^MAL KABUL · MK-/.test(m)), gkkli.join(' | '));
     assert.ok(ilk.includes('DEPO KABUL'), ilk.join(' | '));
+    // 4647: 100x100 nereden geldiğini siparişin numarasıyla basar (GİRİŞ: gün · mal kabul · sipariş no); 100x50'de bu satır yok.
+    const kareGkkli = metinler((await al(yonetici, adres('malzeme-etiketi-100x100', 'mal-kabul', String((alis.json() as { belge: { id: number } }).belge.id)))).json() as KayitCiktiCevabi);
+    assert.ok(kareGkkli.includes('GİRİŞ') && kareGkkli.some((m) => /^\d{2}\.\d{2}\.\d{4} · MK-\d+ · Sip\. SP-2099-083$/.test(m)) && kareGkkli.includes('Deneme Tedarikçi'), kareGkkli.join(' | '));
+    assert.ok(!gkkli.includes('GİRİŞ'), gkkli.join(' | '));
     assert.equal((await al(yonetici, adres('malzeme-etiketi-100x50', 'kalite-durum', String(bekleyen)))).statusCode, 400, 'lot türündeki şablon bakiye basmaz');
     assert.equal((await al(yetkisiz, adres('malzeme-etiketi-100x50', 'mal-kabul', String(mkId)))).statusCode, 403);
 
