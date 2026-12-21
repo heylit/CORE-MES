@@ -14,7 +14,9 @@ import { SmartesEmirHucresi, useSmartesRozetleri } from './SmartesRozeti.tsx';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { beklemeNedeniKisa, beklemeSuresi } from './Bekletme.tsx';
 import { UretimAkisi } from './UretimAkisi.tsx';
-import { IsEmirleriAcilimi } from './IsEmirleriAcilimi.tsx';
+import { isEmriSutunlari, useIsEmriAltSatirlari, type EmirSatiri } from './is-emri-alt-satirlari.tsx';
+import { IsEmriDuzenle } from './IsEmriDuzenle.tsx';
+import { EmirDuzenle } from './EmirDuzenle.tsx';
 import { AdimDurumuSekmesi } from './AdimDurumu.tsx';
 import { STATU } from './adim-durumu.ts';
 import { adimOzeti } from './adim-ozeti.ts';
@@ -69,7 +71,7 @@ const zamanSutunu = (anahtar: string, baslik: string, al: (e: IzlemeEmri) => str
 const SIRA_DEGERLERI: Readonly<Record<string, (e: IzlemeEmri) => string | number | null>> = {
   acilma: (e) => e.acilma, baslama: (e) => e.baslama, bitis: (e) => e.bitis, iptal: (e) => e.iptal,
   planBaslangic: (e) => e.planBaslangic ?? null, planBitis: (e) => e.planBitis ?? null, termin: (e) => e.termin ?? null, kapanis: (e) => e.kapanis ?? null,
-  saglam: saglamSayisi, hurda: hurdaSayisi, hatali: hataliSayisi, durum: (e) => durumGosterimi(e).etiket,
+  saglam: saglamSayisi, hurda: hurdaSayisi, hatali: hataliSayisi, durum: (e) => durumGosterimi(e).etiket, parca: (e) => e.parcaNo,
 };
 type MatrisEmri = AdimMatrisiCevabi['emirler'][number];
 // 4626: açık emirde "Adım durumu" (ilk bitmemiş adım ve statüsü, biten / toplam) ve "Son durum" notu; ikisi Adım Durumu matrisinden okunur.
@@ -99,11 +101,11 @@ const adimDurumuMetni = (m: MatrisEmri | undefined): string | null => {
 const sutunlar = (resimler: ReadonlyMap<number, KucukResim>, smartes: SmartesSutunu | null, acik: boolean, matris: ReadonlyMap<number, MatrisEmri> | null = null): Sutun<IzlemeEmri>[] => [
   { anahtar: 'emirNo', baslik: 'Emir no', sabit: 'sol', kirilmaz: true, sirala: true, csv: (e) => e.emirNo,
     hucre: (e) => <Link to={`/uretim-emirleri/${e.id}`} className="tc-emir-kod tc-emir-no">{e.emirNo}</Link> },
-  { anahtar: 'malzemeNo', kartta: true, baslik: 'Malzeme no', mono: true, kirilmaz: true, sirala: true, hucre: (e) => e.parcaNo },
-  { anahtar: 'parca', kartta: true, kartTamSatir: true, baslik: 'Malzeme adı', sirala: true, csv: (e) => e.parcaAd, hucre: (e) => (
+  // 4659 a: malzeme no ve adı tek sütunda iki satırdır (iş emri satırında OP ve operasyon); seçilen makine ilk ekranda kalır.
+  { anahtar: 'parca', kartta: true, kartTamSatir: true, baslik: 'Malzeme', sirala: true, csv: (e) => `${e.parcaNo} ${e.parcaAd}`, hucre: (e) => (
     <span className="tc-emir-parca">
       {e.malzemeNo != null && <KucukResimKutusu resim={resimler.get(e.malzemeNo)} ad={e.parcaAd} />}
-      <span>{e.parcaAd}</span>
+      <span className="tc-emir-yigin"><span className="tc-emir-kod">{e.parcaNo}</span><span>{e.parcaAd}</span></span>
     </span>
   ) },
   // 4484: emrin açıldığı rota ve parça (çizim) revizyonu ayrı sütunlardır; aynı rotada daha yeni revizyon yürürlükteyse alt satırda yazılır.
@@ -189,6 +191,8 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
   const adresGorunumu = adres.get('gorunum');
   const islemler = (useOturum().data?.islemler ?? []) as readonly string[];
   const adimliOkur = ADIMLI_OKUMA_ISLEMLERI.some((i) => islemler.includes(i));
+  const duzenler = islemler.includes('uretim-emirleri.duzenle');
+  const adimYazar = islemler.includes('uretim-emirleri.adim-yaz');
   const smartesEksik = smartesEksikSayisi(useSmartesEksik(1, adimliOkur).data);
   const adimDurumuOkur = adimliOkur || islemler.includes('sayfa.adim-durumu');
   const gorunum: Gorunum = adresGorunumu === 'bitenler' || adresGorunumu === 'akis' ? adresGorunumu
@@ -260,6 +264,13 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
   });
   const matris = adimDurumuOkur ? new Map((matrisOkuma.data?.emirler ?? []).map((m) => [m.emirId, m])) : null;
   const acikSutunlari = sutunlar(resimler, smartesGorur ? smartes : null, true, matris);
+  const isEmirleri = useIsEmriAltSatirlari();
+  const [duzenlenen, setDuzenlenen] = useState<{ emirId: number; isEmriId: number; emirNo: string } | null>(null);
+  const [emirDuzenlenen, setEmirDuzenlenen] = useState<number | null>(null);
+  const altSutunlar = isEmriSutunlari(acikSutunlari, duzenler ? (x) => { setDuzenlenen({ emirId: x.emir.id, isEmriId: x.i.id, emirNo: x.emirNo }); } : null);
+  const duzenEmri = duzenlenen === null ? null : isEmirleri.emir(duzenlenen.emirId);
+  const duzenIsEmri = duzenEmri?.isEmirleri.find((i) => i.id === duzenlenen?.isEmriId);
+  const emirDuzenEmri = emirDuzenlenen === null ? null : isEmirleri.emir(emirDuzenlenen);
   const izgara = useIzgaraListesi({
     anahtar: IZGARA, sutunlar: acikSutunlari, satirlar: emirler, siraDegeri: SIRA_DEGERLERI, degerListesi: true,
     arama: { deger: araGirdi, degistir: araYaz, etiket: 'Emirlerde ara', yerTutucu: 'Emir, malzeme, durum, istasyon' },
@@ -319,9 +330,13 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
       {(gorunum === 'acik' || gorunum === 'bitenler') && sorgu.isError && !sorgu.data && <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Emirler alınamadı.')} yenile={() => { void sorgu.refetch(); }} />}
       {gorunum === 'acik' && liste.data && (
         <>
-          <Tablo etiket="Üretim emirleri" kip="kayit" serit={seritTonu} sutunlar={acikSutunlari} satirlar={izgara.satirlar} satirAnahtari={(e) => e.id}
+          <Tablo<EmirSatiri> etiket="Üretim emirleri" kip="kayit" serit={(e) => (e.ie ? undefined : seritTonu(e))} sutunlar={altSutunlar} satirlar={izgara.satirlar}
+            satirAnahtari={(e) => (e.ie ? `ie${String(e.ie.i.id)}` : e.id)}
             satirSec={(e) => { void yonlendir(`/uretim-emirleri/${e.id}`); }}
-            ayrinti={(e) => <IsEmirleriAcilimi emirId={e.id} emirNo={e.emirNo} />}
+            satirTuru={(e) => (e.ie ? 'is-emri' : undefined)}
+            altSatirlar={isEmirleri.altSatirlar}
+            ayrinti={(e) => isEmirleri.ayrinti(e, (d) => (duzenler && d.smartesKaynakli !== true && ['taslak', 'planli', 'basladi'].includes(d.durum) && !d.arsiv
+              ? <div className="tc-ie-acilim-ust"><Dugme simge="edit" onClick={() => { setEmirDuzenlenen(d.id); }}>Emri düzenle</Dugme></div> : null))}
             bosMesaj={izgara.suzuluyor ? 'Sütun süzgeciyle eşleşen emir yok' : 'Açık emir yok'}
             bosEylem={izgara.suzuluyor ? <Dugme simge="x" onClick={izgara.suzgeciTemizle}>Süzgeci temizle</Dugme> : undefined}
             siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} izgara={izgara.izgara}
@@ -334,6 +349,10 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
               ),
               gorunum: izgara.gorunum, csv: { ad: 'uretim-emirleri', satirlar: izgara.satirlar }, arama: izgara.arama,
             }} />
+          {duzenlenen !== null && duzenEmri && duzenIsEmri && (
+            <IsEmriDuzenle emir={duzenEmri} isEmri={duzenIsEmri} emirNo={duzenlenen.emirNo} bolum={adimYazar ? 'hepsi' : 'makineler'} kapat={() => { setDuzenlenen(null); }} />
+          )}
+          {emirDuzenEmri && <EmirDuzenle emir={emirDuzenEmri} kapat={() => { setEmirDuzenlenen(null); }} />}
           {araHam !== '' && izgara.satirlar.length === 0 && (
             <Dugme simge="search" onClick={() => gorunumSec('bitenler')}>Bitenlerde ara</Dugme>
           )}

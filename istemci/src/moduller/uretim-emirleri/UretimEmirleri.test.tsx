@@ -48,7 +48,7 @@ describe('UretimEmirleri liste', () => {
     const tablo = screen.getByRole('table', { name: 'Üretim emirleri' });
     expect(tablo.closest('.tc-tablo-kap')?.hasAttribute('data-kaydir')).toBe(true);
     // 4549: ilk sütun satırı açan "Ayrıntı" düğmesidir; Emir no ondan sonra gelir ve sabit kalır.
-    const ilkBaslik = within(tablo).getAllByRole('columnheader').find((b) => b.textContent === 'Emir no')!;
+    const ilkBaslik = within(tablo).getAllByRole('columnheader').find((b) => b.textContent === 'Emir / iş emri no')!;
     expect(ilkBaslik.classList.contains('tc-tablo-sabit-sol')).toBe(true);
   });
 
@@ -119,7 +119,7 @@ describe('UretimEmirleri liste', () => {
     expect([hucre('EM-1', 'Rota'), hucre('EM-2', 'Rota'), hucre('EM-3', 'Rota')]).toEqual(['Standart · Rev AYürürlükte Rev B', 'FAI · Rev C', 'Rotasız']);
     expect([hucre('EM-1', 'Parça rev.'), hucre('EM-2', 'Parça rev.'), hucre('EM-3', 'Parça rev.')]).toEqual(['Rev 01', 'Rev 02', 'Rev —']);
     // Revizyon malzeme adının altında tekrar yazılmaz.
-    expect(hucre('EM-1', 'Malzeme adı')).toBe('Deneme mil');
+    expect(hucre('EM-1', 'Malzeme / operasyon')).toBe('DNM-001Deneme mil');
   });
 
   it('bos liste ve sunucu hatasi gosterilir', async () => {

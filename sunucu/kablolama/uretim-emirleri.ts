@@ -1,7 +1,7 @@
 import * as arkon from '../moduller/arkon/disari.ts';
 import * as cncKurulum from '../moduller/cnc-kurulum/disari.ts';
 import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
-import { isEmriTakimHazirlaDurumlari, bayatAdimBittiYansit, bayatEmirBittiYansit, bayatEmirIptalYansit, bayatFasonHareketiYansit, bayatFasonGidisiDuzeltildiYansit, bayatIsEmirleriDegistiYansit, canliMakineAyrimlari, canliPaylar, canliPlan } from '../moduller/plan/disari.ts';
+import { isEmriTakimHazirlaDurumlari, bayatAdimBittiYansit, bayatEmirBittiYansit, bayatEmirIptalYansit, bayatFasonHareketiYansit, bayatFasonGidisiDuzeltildiYansit, bayatIsEmirleriDegistiYansit, canliKaynaklar, canliMakineAyrimlari, canliPaylar, canliPlan } from '../moduller/plan/disari.ts';
 import * as projeler from '../moduller/projeler/disari.ts';
 import { emreKopyala as rotaEmreKopyala, siparisAcilisiRotasi as rotaSiparisAcilisiRotasi, revizyonunRotasi as rotaRevizyonunRotasi, emreGelenSablonOzetleri, emreGelenSablonaAdimEkle, emirBittiYansit as rotaEmirBittiYansit, adimBittiYansit as rotaAdimBittiYansit, emirRotaHazirliklari, isEmriAparatHazirliklari, isEmriOperasyonKodlari, isEmriKopyalandiYansit, isEmriOlcuAletiHazirliklari, revizyonYururlukleri as rotaRevizyonYururlukleri, emirRotaKunyeleri as rotaEmirRotaKunyeleri, isEmriSartnameleri as rotaIsEmriSartnameleri, talimatOkumaDurumlari as rotaTalimatOkumaDurumlari, talimatOkunduYaz as rotaTalimatOkunduYaz, type TalimatKunyesi as RotaTalimatKunyesi } from '../moduller/rota/disari.ts';
 import { emirTedarikDurumlari, emrinAlternatifSiparisleri } from '../moduller/satin-alma/disari.ts';
@@ -71,6 +71,7 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('fason hareketi -> stok', uretimEmirleri.fasonHareketiDinle, stok.fasonHareketiYansit),
     bag('fason tamamlandı -> kalite merkezi GKK adımı', uretimEmirleri.fasonTamamlandiDinle, kaliteMerkezi.fasonTamamlandiYansit),
     bag('rota operasyon kodu -> plan iş emri satırı', uretimEmirleri.operasyonKoduCozucusu, isEmriOperasyonKodlari),
+    bag('plan canlı kaynak -> üretim emrinde planlanan makine/kişi', uretimEmirleri.planlananKaynakCozucusu, canliKaynaklar),
     bag('emir bitti -> sevkiyat', uretimEmirleri.emirBittiDinle, sevkiyat.emirBittiYansit),
     // 4389: dağıtılan emrin serbest bırakılmış ürün kalemi partilere aynı işlemde geçer (stok dinleyicisinden bağımsız).
     bag('emir partilere dağıtıldı -> sevkiyat', uretimEmirleri.emirDagitildiDinle, sevkiyat.emirDagitildiYansit),

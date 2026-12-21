@@ -24,7 +24,7 @@ const BITMIS = {
 
 const ekran = [{ yol: '/uretim-emirleri', ekran: UretimEmirleri }];
 const emirSirasi = () => within(screen.getByRole('table', { name: 'Üretim emirleri' })).getAllByRole('row').slice(1)
-  .map((r) => r.querySelector('td[data-baslik="Emir no"]')?.textContent).filter(Boolean);
+  .map((r) => r.querySelector('td[data-baslik="Emir / iş emri no"]')?.textContent).filter(Boolean);
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); tabloTercihleriniSifirla(); });
 
 describe('4070 Üretim emirleri ızgarası', () => {
@@ -34,10 +34,10 @@ describe('4070 Üretim emirleri ızgarası', () => {
     await screen.findByText('UE-1');
     const tablo = screen.getByRole('table', { name: 'Üretim emirleri' });
     const basliklar = within(tablo).getAllByRole('columnheader').map((b) => b.getAttribute('aria-label') ?? b.textContent);
-    expect(basliklar).toEqual(['Ayrıntı', 'Emir no', 'Malzeme no', 'Malzeme adı', 'Rota', 'Parça rev.', 'Durum', 'Termin', 'Planlanan başlangıç', 'Planlanan bitiş', 'Emir adedi', 'Sağlam', 'Hurda', 'Hatalı', 'Şu an', 'Adım durumu', 'Son durum', 'İstasyon', 'SmartES', 'Açan', 'Açılma', 'Üretim başlangıcı', 'Üretim bitişi']);
+    expect(basliklar).toEqual(['Ayrıntı', 'Emir / iş emri no', 'Malzeme / operasyon', 'Durum', 'Planlanan makine / kişi', 'Seçilen makine / kişi', 'Rota', 'Parça rev.', 'Termin', 'Planlanan başlangıç', 'Planlanan bitiş', 'Emir adedi', 'Sağlam', 'Hurda', 'Hatalı', 'Bekleyen', 'Şu an', 'Adım durumu', 'Son durum', 'İstasyon', 'SmartES', 'Açan', 'Açılma', 'Üretim başlangıcı', 'Üretim bitişi', 'Süre (ayar + adet)']);
     const satir = screen.getByText('UE-2').closest('tr')!;
     const h = (b: string) => satir.querySelector(`td[data-baslik="${b}"]`)?.textContent;
-    expect([h('Malzeme no'), h('Malzeme adı'), h('Emir adedi'), h('Sağlam'), h('Hurda'), h('Açan')]).toEqual(['ORN-100', 'ORN mil', '10', '4', '1', 'ORN Planlamaci']);
+    expect([h('Malzeme / operasyon'), h('Emir adedi'), h('Sağlam'), h('Hurda'), h('Açan')]).toEqual(['ORN-100ORN mil', '10', '4', '1', 'ORN Planlamaci']);
     expect(h('Üretim başlangıcı')).toBe(new Date(KASIM.baslama).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }));
     expect(h('Üretim bitişi')).toBe('—');
     // 4081: termin gündür (saat dilimine çevrilmez); planlanan zamanlar ve hatalı adet sunucudan, yoksa çizgi.
@@ -112,8 +112,8 @@ describe('4070 Üretim emirleri ızgarası', () => {
     const arac = document.querySelector('.tc-tablo-arac');
     expect(arac?.contains(screen.getByRole('group', { name: 'Duruma göre süz' }))).toBe(true);
     expect(arac?.contains(screen.getByRole('status'))).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Malzeme no sütunu' }));
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Malzeme no süzgeci' }), { target: { value: 'orn-1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Malzeme / operasyon sütunu' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Malzeme / operasyon süzgeci' }), { target: { value: 'orn-1' } });
     expect(emirSirasi()).toEqual(['UE-2']);
     expect(screen.getByRole('status').textContent).toBe('1 / 2 açık emir');
     fireEvent.click(screen.getByRole('menuitem', { name: 'Süzgeci temizle' }));
@@ -191,8 +191,8 @@ describe('4284 Üretim emirleri süzgeç ve arama', () => {
     fireEvent.change(ara, { target: { value: '10.11.2026' } });
     expect(emirSirasi(), 'Termin gün metni').toEqual(['UE-2']);
     fireEvent.change(ara, { target: { value: 'orn-' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Malzeme no sütunu' }));
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Malzeme no süzgeci' }), { target: { value: '200' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Malzeme / operasyon sütunu' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Malzeme / operasyon süzgeci' }), { target: { value: '200' } });
     expect(emirSirasi()).toEqual(['UE-1']);
   });
 
@@ -233,6 +233,6 @@ describe('4284 Üretim emirleri süzgeç ve arama', () => {
     const suAn = screen.getByText('UE-2').closest('tr')!.querySelector('td[data-baslik="Şu an"]')?.textContent ?? '';
     expect(suAn.trim()).not.toBe('');
     fireEvent.change(screen.getByRole('searchbox', { name: 'Emirlerde ara' }), { target: { value: suAn.trim() } });
-    expect(screen.queryByRole('table', { name: 'Üretim emirleri' })?.querySelectorAll('td[data-baslik="Emir no"]').length ?? 0).toBe(0);
+    expect(screen.queryByRole('table', { name: 'Üretim emirleri' })?.querySelectorAll('td[data-baslik="Emir / iş emri no"]').length ?? 0).toBe(0);
   });
 });
