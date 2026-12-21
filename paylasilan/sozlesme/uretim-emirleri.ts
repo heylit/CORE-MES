@@ -948,6 +948,8 @@ export const isEmriSemasi = z.object({
   adaylar: z.array(z.object({ kaynak: isEmriKaynagi, ayarSuresiDk: ondalikMetinSemasi.nullable(), birimSureDk: ondalikMetinSemasi.nullable() })),
   // 4659: canlı plandaki yerleşimin makinesi ya da kişisi (salt okunur); null plana yerleşmemiş. Alan yoksa plan okunamadı.
   planlanan: isEmriKaynagi.nullable().optional(),
+  // 4669: planda bölünmüş işin payları (en az iki; salt okunur, düzenleme planda). Alan yoksa iş bölünmemiş ya da plan okunamadı.
+  planPaylari: z.array(z.object({ kaynak: isEmriKaynagi, adet: z.number().int().positive() })).min(2).optional(),
   // Yalnız fason iş emrinde; gidiş ve dönüşler sırayla.
   fason: z.object({
     gonderilen: z.number().int().nonnegative(),
