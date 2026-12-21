@@ -240,7 +240,9 @@ async function sablondanKur(onek: string, k: Kurucu): Promise<TestVeritabani> {
     const sablon = sablonAdi();
     await sablonuHazirla(temel, k, sablon);
     await artikVeritabanlariniSil(kurucu);
-    await kurucu.sorgu(`CREATE DATABASE ${vtAdi} TEMPLATE ${sablon} STRATEGY FILE_COPY`);
+    // WAL_LOG (varsayılan): FILE_COPY her kopyada iki zorunlu checkpoint açar; CI'da yüzlerce checkpoint eşzamanlı büyük veri
+    // testlerini sorgu sınırına itti (tezgah-baglantisi 100.000 satır). WAL_LOG kopyası ~0,1 sn daha yavaştır.
+    await kurucu.sorgu(`CREATE DATABASE ${vtAdi} TEMPLATE ${sablon} STRATEGY WAL_LOG`);
     // Veritabanı düzeyindeki haklar şablondan kopyalanmaz (pg_database ortak katalogdadır): klona yeniden verilir.
     // Göç kullanıcısının CREATE hakkı şema adı değiştiren testler (ALTER SCHEMA ... RENAME) için gereklidir.
     await kurucu.sorgu(`REVOKE ALL ON DATABASE ${vtAdi} FROM PUBLIC`);

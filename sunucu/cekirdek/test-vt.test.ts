@@ -320,8 +320,21 @@ describe('şablondan test veritabanı (4671)', () => {
     }
   });
 
-  test('her dosya kendi kopyasını alır: göçler uygulanmış, uygulama kullanıcısı şemayı değiştiremez, kaldırınca kopya silinir (gerçek PostgreSQL)',
-    { skip: kurucuOku() === null ? 'TMIV2_TEST_SABLON_KULLANICI tanımsız: eski yol' : false, timeout: 120_000 }, async () => {
+  // Atlanan test Windows işinde kırmızıdır: kurucu yoksa aynı test eski yolu denetler.
+  test('kurucu varsa her dosya kendi kopyasını alır (göçler uygulanmış, uygulama kullanıcısı şemayı değiştiremez, kaldırınca kopya silinir); yoksa eski yolla kendi şemasını alır (gerçek PostgreSQL)',
+    { timeout: 120_000 }, async () => {
+      if (kurucuOku() === null) {
+        const o = await testVeritabaniKur('eski_yol');
+        try {
+          const satir = await o.vt.tek<{ veritabani: string; sema: string }>('SELECT current_database() AS veritabani, current_schema() AS sema');
+          assert.equal(satir?.veritabani, ayarOku().pgTestVeritabani);
+          assert.match(satir?.sema ?? '', /^t_eski_yol_/);
+          assert.equal(o.sema, satir?.sema);
+        } finally {
+          await o.kaldir();
+        }
+        return;
+      }
       const [a, b] = await Promise.all([testVeritabaniKur('sablon_a'), testVeritabaniKur('sablon_b')]);
       try {
         assert.notEqual(a.ayar.pg.veritabani, b.ayar.pg.veritabani);
