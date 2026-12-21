@@ -68,7 +68,7 @@ describe('degisiklikler (3317 a)', () => {
     expect(saha.map((d) => [d.ne, d.emirId])).toEqual([['Duruş: ORN-T1', null], ['Malzemenin geliş tarihi değişti: ORN-UE-2', '2'], ['Emir iptal edildi: ORN-UE-8', null]]);
     expect(saha[1]?.alt).toBe(`Satın alma · A${String(Date.parse('2026-10-20T08:00:00Z'))} · emrin başlangıcı etkilenebilir`);
     expect(saha[0]?.alt.startsWith('Saha · ')).toBe(true);
-    expect(degisiklikDokumu(l)).toBe('1 veri · 3 saha · 2 geride');
+    expect(degisiklikDokumu(l)).toBe('1 veri · 3 saha · 2 başlamadı');
   });
 
   // 3349: fason hizmet siparişinin firma tarihi girilince ya da değişince; kaynak satın almadır, emre bağlanır.
@@ -80,7 +80,7 @@ describe('degisiklikler (3317 a)', () => {
   });
 
   it('dökümde sıfır olan tür yazılmaz; boş listede döküm boştur', () => {
-    expect(degisiklikDokumu(degisiklikler({ m: M, bekleyen: [], olaylar: [], zaman, an }))).toBe('2 geride');
+    expect(degisiklikDokumu(degisiklikler({ m: M, bekleyen: [], olaylar: [], zaman, an }))).toBe('2 başlamadı');
     expect(degisiklikDokumu([])).toBe('');
   });
 });

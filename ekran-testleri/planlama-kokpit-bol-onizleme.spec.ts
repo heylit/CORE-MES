@@ -1,5 +1,6 @@
 import type { Page, Route } from '@playwright/test';
 import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
+import { bakisSec } from './kokpit-gorunum.ts';
 
 // Kart 3792: Planda böl > Etkisini gör, bölünmüş planı tahtada taslak olarak gösterir (altta onay çubuğu, üstte tek şerit); Vazgeç komutu geri alır ve
 // girilen adetler panelde durur, Uygula dizmeyi taslağa yazar, canlı plan yazılmaz. 1280 ve 768: işin sağ tık menüsünden Planda böl. 360: telefonda tahta
@@ -79,7 +80,7 @@ for (const buyuk of [false, true]) test(`Kokpit 3792${buyuk ? ' (%130 yazı)' : 
 
   // Paneli aç.
   if (telefon) {
-    await kokpit.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Tezgâhlar' }).click();
+    await bakisSec(kokpit, 'İstasyonlar');
     await kokpit.locator(`[data-liste-satir="${ADIM}~2"] button`).first().click();
     await page.locator('.tc-pyq-pano[data-kip="sayfa"]').locator('[data-bol-kart]').click();
   } else {
@@ -98,7 +99,7 @@ for (const buyuk of [false, true]) test(`Kokpit 3792${buyuk ? ' (%130 yazı)' : 
   const durum = () => page.evaluate(() => ({
     olcek: document.querySelector('.tc-pyq-tahta')?.getAttribute('data-olcek') ?? null,
     yakin: document.querySelector<HTMLInputElement>('.tc-pyq-yakin')?.value ?? null,
-    gorunum: [...document.querySelectorAll('[data-ld-gorunum]')].map((b) => `${b.getAttribute('data-ld-gorunum')}:${b.getAttribute('aria-pressed')}`),
+    gorunum: [...document.querySelectorAll('.tc-pyq-kg .tc-pyq-acilir > button > span')].map((b) => b.textContent),
     kaydirma: document.querySelector('.tc-pyq-tahta')?.scrollLeft ?? 0,
   }));
   const eskiDurum = await durum();

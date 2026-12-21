@@ -13,11 +13,14 @@ import type { PlanlamaDeposu } from '../veri.ts';
 import { yetkiKur } from '../yetki.ts';
 import { Kokpit } from './index.tsx';
 import { IKI_KILITLI, payBirlesmesi, type KokpitIsi, type KokpitModeli } from './kurallar.ts';
+import { GORUNUM_ANAHTARI } from './kokpit-gorunum.ts';
+import { bakisSec } from './kokpit-test-gorunum.ts';
 
 // Kart 3751: bölünmüş adımın payları sağ tık menüsünden, telefondaki alt sayfadan ve Emirler görünümünde sürükleyip kardeşe bırakarak birleşir.
 // Veri uydurmadır (ORN-); sunucu çağrısı yoktur, taslak komutu sahte api'de yakalanır.
 saatiSabitle(ornekCalisma);
-beforeEach(() => { localStorage.clear(); });
+// 4662: bu dosya Gantt tahtasını sınar; açılış görünümü Emirler · Gantt olarak saklanır (varsayılan Emirler · Tablo).
+beforeEach(() => { localStorage.clear(); localStorage.setItem(GORUNUM_ANAHTARI, JSON.stringify({ bakis: 'emir', kip: 'gantt' })); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear(); });
 
 // --- kural ---
@@ -270,7 +273,7 @@ describe('Kokpit: pay birleştirme (3751)', () => {
     const geri = imlecOlayiKur();
     try {
       ac(3);
-      fireEvent.click(within(screen.getByRole('group', { name: 'Görünüm' })).getByRole('button', { name: 'Tezgâhlar' }));
+      bakisSec('İstasyonlar');
       const bolum = document.body;
       const kaynak = bolum.querySelector<HTMLElement>('.tc-pyq-tahta [data-is="2.20~3"]');
       expect(kaynak).not.toBeNull();
@@ -290,7 +293,7 @@ describe('Kokpit: pay birleştirme (3751)', () => {
     const geri = imlecOlayiKur();
     try {
       const post = ac(3);
-      fireEvent.click(within(screen.getByRole('group', { name: 'Görünüm' })).getByRole('button', { name: 'Tezgâhlar' }));
+      bakisSec('İstasyonlar');
       const kaynak = document.body.querySelector<HTMLElement>('.tc-pyq-tahta [data-is="2.20~3"]')!;
       // Hedef: adımın ilk payının tezgâh satırı (adımın aday tezgâhı).
       const alan = document.body.querySelector<HTMLElement>('.tc-pyq-tahta [data-is="2.20"]')!.closest<HTMLElement>('[data-satir]')!.querySelector<HTMLElement>('.tc-pyq-alan')!;

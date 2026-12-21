@@ -1,5 +1,6 @@
 import type { Page, Route } from '@playwright/test';
 import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
+import { bakisSec } from './kokpit-gorunum.ts';
 
 // Kart 3751: Kokpit'te bölünmüş adımın payları birleşir. 1280 ve 768: Emirler görünümünde pay kardeşinin (çubuğu ya da sol listedeki satırı)
 // üstüne bırakılır, sağ tık menüsünde "Şununla birleştir" vardır; bırakınca ya da seçince onay çubuğu açılır, Esc vazgeçer, Uygula taslağa yazar.
@@ -109,7 +110,7 @@ for (const buyukYazi of [false, true]) {
     if (proje === 'g360') {
       // Telefon: pay kartından Birleştir alt sayfası; pay ve kardeşi seçilir, onay bölümünde Uygula taslağa yazar.
       // Telefonda tahta yoktur: Tezgâhlar listesinde payın satırına basılır, pay kartı alttan açılır.
-      await kokpit.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Tezgâhlar' }).click();
+      await bakisSec(kokpit, 'İstasyonlar');
       await kokpit.locator('[data-liste-satir="S1.a1~2"] button').first().click();
       const kart = page.locator('.tc-pyq-pano[data-kip="sayfa"]');
       await expect(kart).toBeVisible();
@@ -143,7 +144,7 @@ for (const buyukYazi of [false, true]) {
     }
 
     // Emirler görünümü: S1 açılır, adımın payları satır satır görünür.
-    await kokpit.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Emirler' }).click();
+    await bakisSec(kokpit, 'Emirler');
     const bolum = kokpit.getByRole('region', { name: 'Emirler' });
     await bolum.locator('button[data-agac="S1"]').click();
     await bolum.locator(`[data-adim-satiri="${ADIM}"]`).click();
@@ -245,7 +246,7 @@ for (const buyukYazi of [false, true]) {
     expect(s.komutlar).toHaveLength(1);
 
     // Tezgâhlar görünümü: pay başka tezgâh satırına sürüklenir; taşıma onayı açılır, Uygula tasi komutunu yazar.
-    await kokpit.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Tezgâhlar' }).click();
+    await bakisSec(kokpit, 'İstasyonlar');
     const tz = kokpit.getByRole('region', { name: 'Tezgâhlar' });
     const t2 = tz.locator(`.tc-pyq-is[data-is="${ADIM}~2"]`);
     await t2.scrollIntoViewIfNeeded();
@@ -295,7 +296,7 @@ for (const buyukYazi of [false, true]) {
     await expect(kokpit).toBeVisible({ timeout: 20_000 });
     const karsilama = page.getByRole('button', { name: 'Başlayalım' });
     if (await karsilama.isVisible()) await karsilama.click();
-    await kokpit.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Tezgâhlar' }).click();
+    await bakisSec(kokpit, 'İstasyonlar');
     const satir = kokpit.locator('[data-liste-satir="S1.a1~2"]');
     await satir.scrollIntoViewIfNeeded();
     await satir.locator('button').first().click();

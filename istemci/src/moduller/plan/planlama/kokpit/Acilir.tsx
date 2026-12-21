@@ -17,8 +17,8 @@ const solaYasla = (el: HTMLDivElement | null): void => {
 };
 
 // Üst şeritte açılır menü (3297): az kullanılan araçlar ve planın yönü tek düğmenin altında durur. Dışarı tıklamak, Esc ve seçim kapatır.
-export function Acilir({ ad, etiket, simge, sinif, etkin, disabled, children }: {
-  ad: string; etiket: string; simge: SimgeAdi; sinif?: string; etkin?: boolean; disabled?: boolean; children: (kapat: () => void) => ReactNode;
+export function Acilir({ ad, etiket, simge, sinif, etkin, disabled, ek, children }: {
+  ad: string; etiket: string; simge: SimgeAdi; sinif?: string; etkin?: boolean; disabled?: boolean; ek?: ReactNode; children: (kapat: () => void) => ReactNode;
 }) {
   const [acik, setAcik] = useState(false);
   const kok = useRef<HTMLSpanElement | null>(null);
@@ -41,7 +41,7 @@ export function Acilir({ ad, etiket, simge, sinif, etkin, disabled, children }: 
   return (
     <span className={`tc-pyq-acilir${sinif ? ` ${sinif}` : ''}`} ref={kok}>
       <button type="button" className="tc-pyq-ok" aria-haspopup="menu" aria-expanded={acik} data-etkin={etkin ? '' : undefined} disabled={disabled} title={etiket} onClick={() => { setAcik(!acik); }}>
-        <Simge ad={simge} boyut="k" /><span>{ad}</span><Simge ad="down" boyut="k" />
+        <Simge ad={simge} boyut="k" /><span>{ad}</span>{ek}<Simge ad="down" boyut="k" />
       </button>
       {acik && <div className="tc-pyq-acilir-menu" role="menu" aria-label={etiket} ref={solaYasla}>{children(() => { setAcik(false); })}</div>}
     </span>
