@@ -17,7 +17,7 @@ import {
   adimUretimBilgileri, adimUretimBilgisi, emirBaslat, emirBitir, emirSayim, hataliKarariVer, isEmriKaynagiYaz, operatorTerminaliyle, uretimEmriAc,
 } from '../uretim-emirleri/disari.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
-import { emirlerinNetSarfi } from './disari.ts';
+import { emirIptalYansit, emirlerinNetSarfi } from './disari.ts';
 import { adimStatusuCozucusuKaydet } from './servis.ts';
 
 // 4641 (Risk ve Test plan bakışı 20.12): hatalı parça kola ayrılıp rework'le ana emre katılınca parçanın hammaddesi bir kez düşer. Kolun
@@ -325,6 +325,23 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
     assert.deepEqual(await ayrilan(x, [h.kol]), [], 'kolda ayrılan kalmaz');
     assert.deepEqual(await ayrilan(x, [x.e]), once, 'üstün ayrılanı hatalı kayıttan önceki gibi');
     assert.deepEqual(await nedenler(x, h.kol), ['ayir Kola ayrıldı', 'kaldir Kol iptal']);
+  });
+
+  test('D2 üst emir kapalıyken (iptal ya da bitti) kol iptal olursa ayrılan üste geçmez; kolun ayrılanı bugünkü gibi bırakılır (Risk D2 soru 1)', async () => {
+    for (const kapat of ["durum = 'iptal', iptal = now()", "durum = 'bitti', baslama = now(), bitis = now(), saglam_adet = 7"]) {
+      const x = await hazirla({ adim: 3, statulu: [10, 20] });
+      const s10 = await statuOf(10);
+      await baslat(x.e); await bitir(x.e, 10);
+      const kol = await bol(x.e, 2, 3, 30);
+      const ustOnce = await ayrilan(x, [x.e]);
+      assert.equal(await toplamAyrilan(x, [kol], s10), 3);
+      // Üstün kolu açıkken kapanması uygulamada yoktur; stok kuralı doğrudan sınanır.
+      await o().sahip.sorgu(`UPDATE uretim_emri SET ${kapat} WHERE id = $1`, [x.e]);
+      await o().vt.tx((db) => emirIptalYansit(db, { uretimEmriId: kol, kisiId: kisiler.get('yonetici')! }));
+      assert.deepEqual(await ayrilan(x, [x.e]), ustOnce, `${kapat}: üstün ayrılanı artmaz`);
+      assert.deepEqual(await ayrilan(x, [kol]), [], `${kapat}: kolun ayrılanı bırakılır`);
+      assert.deepEqual(await nedenler(x, kol), ['ayir Kola ayrıldı', 'kaldir Emir iptal edildi'], `${kapat}: "Kol iptal" kaydı yok`);
+    }
   });
 
   test('D2 eşzamanlı sayım ve bölme: ikisi de biter, OP10 parçasının ayrılanı korunur (Risk D2 koşul 2)', async () => {
