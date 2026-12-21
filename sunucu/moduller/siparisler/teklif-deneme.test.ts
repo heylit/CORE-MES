@@ -345,7 +345,7 @@ describe('siparisler teklif termin ve fiyat denemesi (gerçek PostgreSQL, gerçe
     const yol = `/siparisler/teklifler/${t.id}`;
     const veren = (await o().sahip.tek<{ id: number }>('SELECT olusturan_id AS id FROM siparisler_teklif_surumu WHERE teklif_id = $1 ORDER BY surum_no DESC LIMIT 1', [t.id]))?.id;
     const bildirim = (tur: string) => o().sahip.sorgu<{ kisi_id: number; acik: boolean }>(
-      'SELECT kisi_id, okundu IS NULL AS acik FROM bildirim_kaydi WHERE tur = $1 AND yol = $2 ORDER BY kisi_id', [tur, yol]);
+      'SELECT kisi_id, okundu IS NULL AS acik FROM bildirim_kaydi WHERE NOT kendi_gonderdi AND tur = $1 AND yol = $2 ORDER BY kisi_id', [tur, yol]);
     assert.deepEqual(await bildirim('siparisler.iskonto-onay-bekliyor'), [{ kisi_id: planlama.id, acik: false }], 'iskonto onay işi kapandı');
     assert.deepEqual(await bildirim('siparisler.iskonto-onaylandi'), [], 'kararı veren sürümü verdiyse sonuç gitmez');
     assert.deepEqual((await bildirim('siparisler.termin-onaylandi')).map((b) => b.kisi_id), [veren]);

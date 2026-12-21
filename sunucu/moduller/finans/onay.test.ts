@@ -406,7 +406,7 @@ describe('finans ikinci kişi onayı (3673, gerçek PostgreSQL)', () => {
     const kim = async (ad: string): Promise<number> => (await vt().tek<{ id: number }>('SELECT id FROM kisi WHERE kullanici_adi = $1', [ad]))!.id;
     const bildirimler = (tur: string, id: number) => sahip().sorgu<Satir>(
       `SELECT kisi_id AS "kisiId", baslik, metin, yapildi IS NOT NULL AS yapildi FROM bildirim_kaydi
-        WHERE tur = $1 AND (tekil_anahtar = $1 || ':' || $2 OR tekil_anahtar LIKE $1 || ':' || $2 || ':%') ORDER BY kisi_id, id`, [tur, String(id)]);
+        WHERE NOT kendi_gonderdi AND tur = $1 AND (tekil_anahtar = $1 || ':' || $2 OR tekil_anahtar LIKE $1 || ':' || $2 || ':%') ORDER BY kisi_id, id`, [tur, String(id)]);
     const kuyruk = (tur: string) => sahip().sorgu<{ kayitNo: string | null; baslik: string }>(
       'SELECT kayit_no AS "kayitNo", baslik FROM bildirim_eposta_kuyrugu WHERE tur = $1 ORDER BY id', [tur]);
     const temizMi = (b: Satir): boolean => !/4\.?000|Tedarikçi ödemesi|gizli/.test(`${b.baslik} ${b.metin ?? ''}`);
