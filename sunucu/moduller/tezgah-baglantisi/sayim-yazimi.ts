@@ -4,7 +4,7 @@ import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { kullaniciYukle } from '../kisiler/disari.ts';
-import { asimlar, dalBasiKalani, emirSayim, KOMUT_ISLEMI, makineAdimKullanimi, makinelerdekiIsler, SMARTES_URETIMI } from '../uretim-emirleri/disari.ts';
+import { asimlar, dalBasiKalani, emirSayim, hedefAsimiReddiMi, KOMUT_ISLEMI, makineAdimKullanimi, makinelerdekiIsler, SMARTES_URETIMI } from '../uretim-emirleri/disari.ts';
 import {
   artislar, DOGRUDAN_BEKLEMELERI, denemeBeklemesiMs, dogrudanKarari, OKUMA_ESKILIGI_ARALIK, sayimYazimiKipi,
 } from './deneme-kurallar.ts';
@@ -154,7 +154,8 @@ export async function dogrudanTuru(vt: Veritabani, simdi: Date): Promise<Dogruda
       if (r === 'yazildi') sonuc.yazilan += 1;
       else if (r === 'bekledi') sonuc.bekleyen += 1;
     } catch (e) {
-      const bekleme: DogrudanBekleme = e instanceof AsimVar ? 'asim'
+      // 4672 D5: "hedefi aşan sayım" Durdurur reddi de aşımdır (Sayımı onayla bekler).
+      const bekleme: DogrudanBekleme = e instanceof AsimVar || (e instanceof UygulamaHatasi && hedefAsimiReddiMi(e.message)) ? 'asim'
         : e instanceof UygulamaHatasi && e.message === SMARTES_URETIMI ? 'smartes' : 'hata';
       await vt.tx(async (db) => {
         const im = await s.imlecKilitle(db, m.makineId);
