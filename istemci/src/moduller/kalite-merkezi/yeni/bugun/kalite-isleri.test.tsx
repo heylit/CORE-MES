@@ -23,12 +23,17 @@ const MUAYENE: KmKaynaktaMuayeneSatiri = {
 const CIHAZ = { _id: 'd1', kod: 'CH-1', ad: 'Kumpas', sonKal: ayEkle(bugun(), -24), periyot: 12 };
 const FORM = { _id: 'f1', kod: 'KF-05', ad: 'Deneme formu', durum: 'Onay bekliyor', tarih: bugun() };
 
-function ac() {
+function ac(tek = false) {
   const s = kmAc('', MUHENDIS, { dev: [CIHAZ], frm: [FORM] });
   const asil = s.fetch.getMockImplementation();
   s.fetch.mockImplementation(async (adres: string, istek?: RequestInit) => {
     const yol = adres.replace(/^\/api/, '');
-    if (yol === '/kalite-merkezi/giris/bekleyenler') return json(200, { kayitlar: [], fason: [FASON], kaynakta: [MUAYENE] });
+    const verildi = s.yazmalar.some((y) => y.yol === '/kalite-merkezi/giris/fason/71/karar');
+    if (yol === '/kalite-merkezi/giris/bekleyenler') return json(200, { kayitlar: [], fason: verildi ? [] : [FASON], kaynakta: tek ? [] : [MUAYENE] });
+    if (yol === '/kalite-merkezi/giris/fason/71/karar') {
+      s.yazmalar.push({ yol, govde: JSON.parse(String(istek?.body)) });
+      return json(200, { bekleyenAdet: 0, adimKapandi: true });
+    }
     if (yol === '/adimli-emirler/8/is-emirleri/82/muayene-belgeleri') return json(200, { zorunlu: ['Test raporu'], eksik: [], belgeler: [] });
     return asil ? asil(adres, istek) : json(404, {});
   });
@@ -50,6 +55,9 @@ describe('Kalite işleri tek tablo (4644)', () => {
     const tablo = await screen.findByRole('table', { name: 'Kalite işleri' });
     await within(tablo).findByText('ORN-UE-0007 · Op 30');
     expect(screen.getAllByRole('table')).toHaveLength(1);
+    // Tek doğru sayı (Arayüz 4644): özetteki karar bekleyen, tablonun karar satırlarıdır (burada iki GKK satırı; kalibrasyon ve form sayılmaz).
+    const karar = within(screen.getByRole('region', { name: 'Özet' })).getByText('Kalite kararı bekleyen').closest('button')!;
+    expect(within(karar).getByText('2')).toBeTruthy();
     expect(within(satir(tablo, 'CH-1 Kumpas')).getByText('Kalibrasyon')).toBeTruthy();
     expect(within(satir(tablo, 'CH-1 Kumpas')).getAllByText('Geçersiz').length).toBeGreaterThan(0);
     expect(within(satir(tablo, 'KF-05 Deneme formu')).getByText('Form onayı')).toBeTruthy();
@@ -80,5 +88,21 @@ describe('Kalite işleri tek tablo (4644)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
     fireEvent.click(within(satir(tablo, 'ORN-UE-0008 · Op 20')).getByRole('button', { name: 'Muayene' }));
     expect(await screen.findByRole('button', { name: 'Muayeneyi onayla' })).toBeTruthy();
+  });
+
+  it('seçili kategorinin son işi bitince çip kalkar ve tablo Tümü satırlarını gösterir (boş süzgeçte kalmaz)', async () => {
+    const s = ac(true);
+    const tablo = await screen.findByRole('table', { name: 'Kalite işleri' });
+    await within(tablo).findByText('ORN-UE-0007 · Op 30');
+    fireEvent.click(screen.getByRole('button', { name: 'GKK 1' }));
+    await waitFor(() => { expect(within(tablo).queryByText('CH-1 Kumpas')).toBeNull(); });
+    fireEvent.click(within(satir(tablo, 'ORN-UE-0007 · Op 30')).getByRole('button', { name: 'Karar ver' }));
+    fireEvent.change(await screen.findByLabelText('Serbest'), { target: { value: '10' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kararı yaz (10 adet)' }));
+    await waitFor(() => { expect(s.yazmalar.some((y) => y.yol === '/kalite-merkezi/giris/fason/71/karar')).toBe(true); });
+    await waitFor(() => { expect(screen.queryByRole('button', { name: /^GKK \d/ })).toBeNull(); });
+    expect(within(tablo).getByText('CH-1 Kumpas')).toBeTruthy();
+    expect(within(tablo).getByText('KF-05 Deneme formu')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Tümü/ }).getAttribute('aria-pressed')).toBe('true');
   });
 });

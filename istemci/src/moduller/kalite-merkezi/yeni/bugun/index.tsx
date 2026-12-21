@@ -55,6 +55,7 @@ interface BugunSatiri {
 const ONCELIK: Record<number, { ad: string; ton: RozetTonu }> = {
   0: { ad: 'Acil', ton: 'hata' }, 1: { ad: 'Bugün', ton: 'uyari' }, 2: { ad: 'Normal', ton: 'bilgi' }, 3: { ad: 'Normal', ton: 'bilgi' }, 4: { ad: 'Hazırlık', ton: 'bilgi' },
 };
+const KARAR_KATEGORILERI: ReadonlySet<KategoriAnahtari> = new Set(['ilk-parca', 'hatali', 'gkk', 'urun-karari']);
 const oncelikOf = (o: number) => ONCELIK[o] ?? ONCELIK[4]!;
 const bos = (v: string | null | undefined): string | null => (v === undefined || v === null || v.trim() === '' ? null : v);
 const gunFarki = (zaman: string): number => Math.max(0, Math.floor((Date.now() - Date.parse(zaman)) / 86_400_000));
@@ -72,7 +73,6 @@ const SUTUNLAR: Sutun<BugunSatiri>[] = [
     ) },
   { anahtar: 'baslik', baslik: 'Konu', sirala: true, kartta: true, csv: (s) => s.baslik,
     hucre: (s) => <span className="tc-km1-konu"><b>{s.baslik}</b>{s.uyari}</span> },
-  { anahtar: 'kayit', baslik: 'Kayıt no', mono: true, kirilmaz: true, sirala: true, hucre: (s) => s.kayit },
   { anahtar: 'parca', baslik: 'Parça / malzeme', sirala: true, kartta: true, kes: true, hucre: (s) => s.parca },
   { anahtar: 'lot', baslik: 'Lot', mono: true, kirilmaz: true, sirala: true, hucre: (s) => s.lot },
   { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, sirala: true, kartta: true, hucre: (s) => s.miktar },
@@ -160,6 +160,8 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
   // 4644 (kullanıcı 21.12, 4591 karar B'nin ayrı tablolarının yerine): bütün işler tek tabloda; kategori çipleri süzer, sıra öncelik.
   const sutunlar = useMemo(() => [...SUTUNLAR, { anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag' as const, csv: false as const, hucre: (s: BugunSatiri) => s.islem }], []);
   const cipler = kategoriCipleri(satirlar);
+  // Özetteki "Kalite kararı bekleyen" tablonun karar satırlarını sayar (tek doğru sayı): ilk parça, hatalı parça, GKK, ürün kararı.
+  const kararBekleyen = satirlar.filter((x) => KARAR_KATEGORILERI.has(x.kategori)).length;
   // Seçili kategorinin işi kalmayınca (son karar verildi) çip kaybolur; tablo Tümü'ne döner, boş süzgeçte kalmaz.
   const etkinKategori = cipler.some((c) => c.deger === kategoriSecimi) ? kategoriSecimi : TUMU;
   const suzulmus = useMemo(() => (etkinKategori === TUMU ? satirlar : satirlar.filter((x) => x.kategori === etkinKategori)), [satirlar, etkinKategori]);
@@ -196,7 +198,7 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
           ))}
         </section>
       )}
-      {!atolye && <OzetSeridi ozet={ozet} git={git} />}
+      {!atolye && <OzetSeridi ozet={{ ...ozet, karantinada: kararBekleyen }} git={git} />}
       {satirlar.length === 0
         ? <p className="tc-km1-bos">Bekleyen iş yok: karar bekleyen ürün, GKK, kalibrasyon, geciken DÖF, yarım ölçüm ya da onay bekleyen form bulunmuyor.</p>
         : (
