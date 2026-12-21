@@ -83,13 +83,22 @@ export function tabloCevapMetni(metot: string, satirlar: readonly TabloSatiri[])
 
 // En küçük WSDL: portType/operation adları ve verilirse metot başına parametre şeması (kontrol bunları okur). Gerçek servisin WSDL'i
 // çok daha geniştir. Parametre adının sonundaki "!" zorunlu (minOccurs 1) demektir.
+// 4651: canlı servis gibi aşırı yüklü metot operation adını ana metotla paylaşır, kendi adı input öğesinin name niteliğindedir.
+export const ASIRI_YUKLER: Readonly<Record<string, string>> = { [IS_EMRI_PROJE_METODU]: IS_EMRI_METODU };
 export function wsdlMetni(metotlar: readonly string[], parametreler: Readonly<Record<string, readonly string[]>> = {}): string {
   const sema = Object.entries(parametreler).map(([metot, adlar]) =>
     `<s:element name="${xmlKacir(metot)}"><s:complexType><s:sequence>${adlar.map((a) =>
       `<s:element minOccurs="${a.endsWith('!') ? 1 : 0}" maxOccurs="1" name="${xmlKacir(a.replace(/!$/, ''))}" type="s:string"/>`).join('')}</s:sequence></s:complexType></s:element>`).join('');
-  return '<?xml version="1.0" encoding="utf-8"?><wsdl:definitions xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/" xmlns:s="http://www.w3.org/2001/XMLSchema" targetNamespace="http://tempuri.org/">' +
+  const operasyon = (m: string): string => {
+    const ana = ASIRI_YUKLER[m];
+    const ad = xmlKacir(m);
+    return ana === undefined
+      ? `<wsdl:operation name="${ad}"><wsdl:input message="tns:${ad}SoapIn"/><wsdl:output message="tns:${ad}SoapOut"/></wsdl:operation>`
+      : `<wsdl:operation name="${xmlKacir(ana)}"><wsdl:input name="${ad}" message="tns:${ad}SoapIn"/><wsdl:output name="${ad}" message="tns:${ad}SoapOut"/></wsdl:operation>`;
+  };
+  return '<?xml version="1.0" encoding="utf-8"?><wsdl:definitions xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/" xmlns:s="http://www.w3.org/2001/XMLSchema" xmlns:tns="http://tempuri.org/" targetNamespace="http://tempuri.org/">' +
     `<wsdl:types><s:schema elementFormDefault="qualified" targetNamespace="http://tempuri.org/">${sema}</s:schema></wsdl:types>` +
-    `<wsdl:portType name="SmartFactoryWebServiceSoap">${metotlar.map((m) => `<wsdl:operation name="${xmlKacir(m)}"/>`).join('')}</wsdl:portType>` +
+    `<wsdl:portType name="SmartFactoryWebServiceSoap">${metotlar.map(operasyon).join('')}</wsdl:portType>` +
     '</wsdl:definitions>';
 }
 
@@ -101,7 +110,7 @@ export const SERVIS_IS_EMRI_ADLARI: readonly string[] = [
   'StockDescription', 'ErpID', 'DeliveryDatetime', 'Priority2', 'TrackingNo', 'RouteCode',
 ];
 
-// 4584: WorkOrdersCreateUpdate1 = temel adlar + ExtraDescription, ProjectCode (belge md. 39 not 2; canlı WSDL'de doğrulanmadı, VARSAYIM).
+// 4584, 4651: proje metodu = temel adlar aynı sırada + ExtraDescription, ProjectCode (canlı WSDL, 21.12).
 export const SERVIS_IS_EMRI_PROJE_ADLARI: readonly string[] = [...SERVIS_IS_EMRI_ADLARI, 'ExtraDescription', 'ProjectCode'];
 
 // 4529 D2: numara çevirme metodunun adları belgede doğrulanmadı (md. 73); sahte servis SmartES kimliği, yeni numara ve ERP kimliği alır.
@@ -130,8 +139,8 @@ export async function sahteSmartesAc(): Promise<SahteSmartes> {
       ...Object.fromEntries(kodParametreleri()), ...SERVIS_OKUMA_ADLARI, [IS_EMRI_METODU]: SERVIS_IS_EMRI_ADLARI, [IS_EMRI_PROJE_METODU]: SERVIS_IS_EMRI_PROJE_ADLARI, [NUMARA_METODU]: SERVIS_NUMARA_ADLARI,
     },
     wsdlMetotlari: [
-      'ActiveMachinesList', 'AlarmsList', 'DownTimeStatusListWithoutWorkOrder', 'OperationList', 'SetErpOkRed', 'WorkOrdersCreateUpdate', 'WorkOrdersCreateUpdate1', NUMARA_METODU,
-      'WorkOrdersStatusList',
+      'ActiveMachinesList', 'AlarmsList', 'DownTimeStatusListWithoutWorkOrder', 'OperationList', 'SetErpOkRed', IS_EMRI_METODU, IS_EMRI_PROJE_METODU, NUMARA_METODU,
+      'WorkOrdersStatusList', 'WorkordersList', 'UsersList',
       // İsteğe bağlı akışlar: hesaplar (4566, canlı adlarla şema).
       'OEEReport', 'PartsCycleTimesList',
       // İsteğe bağlı akışların metotları (kalite/ambar okuması, tanım gönderimi).
@@ -170,7 +179,7 @@ export async function sahteSmartesAc(): Promise<SahteSmartes> {
       sahte.cagrilar.push(cagri);
       if (sahte.cagriOncesi !== null) await sahte.cagriOncesi(cagri);
       const stokNo = parametreler['StockNo'];
-      if ((metot === 'WorkOrdersCreateUpdate' || metot === 'WorkOrdersCreateUpdate1' || metot === 'StockCreateUpdate') && stokNo && !sahte.stoklar.has(stokNo)) {
+      if ((metot === 'WorkOrdersCreateUpdate' || metot === IS_EMRI_PROJE_METODU || metot === 'StockCreateUpdate') && stokNo && !sahte.stoklar.has(stokNo)) {
         sahte.stoklar.set(stokNo, { id: sahte.stoklar.size + 1, aciklama: parametreler['StockDescription'] ?? '' });
       }
       const stokBilgisi = (no: string): Record<string, string> => {
@@ -182,7 +191,9 @@ export async function sahteSmartesAc(): Promise<SahteSmartes> {
         return p === undefined ? {} : { PROJECT_ID: String(p.id), PROJECT_INFORMATION: `${kod} - ${p.ad}` };
       };
       const isleyici = sahte.isleyiciler.get(metot);
-      const sonuc = isleyici?.(parametreler, cagri)
+      // 4651: canlı ASMX gibi WSDL'de olmayan metot reddedilir (bugüne dek her ad kabul edildiği için yanlış ad testte görünmedi).
+      const tanimsiz = isleyici === undefined && sahte.wsdlMetotlari !== null && !sahte.wsdlMetotlari.includes(metot);
+      const sonuc = tanimsiz ? { tur: 'fault' as const, ileti: `Server did not recognize the value of HTTP Header SOAPAction: ${cagri.soapAction ?? ''}.` } : isleyici?.(parametreler, cagri)
         ?? (metot === 'WorkordersList'
           ? { tur: 'tablo' as const, satirlar: [...sahte.isEmirleri.entries()].map(([no, p]) => ({
             ID: p['ID'] ?? '', WORKORDER_NO: no, TRACKING_NO: p['TrackingNo'] ?? '', ...stokBilgisi(p['StockNo'] ?? ''), ...projeBilgisi(p['ProjectCode'] ?? ''),
@@ -207,7 +218,7 @@ export async function sahteSmartesAc(): Promise<SahteSmartes> {
           sahte.isEmirleri.set(yeniNo, { ...eski, WorkOrdersNo: yeniNo, ErpID: parametreler['ErpID'] ?? '' });
         }
       }
-      if ((metot === 'WorkOrdersCreateUpdate' || metot === 'WorkOrdersCreateUpdate1') && sonuc.tur === 'skaler' && !sonuc.hata && parametreler['WorkOrdersNo']) {
+      if ((metot === 'WorkOrdersCreateUpdate' || metot === IS_EMRI_PROJE_METODU) && sonuc.tur === 'skaler' && !sonuc.hata && parametreler['WorkOrdersNo']) {
         sahte.isEmirleri.set(parametreler['WorkOrdersNo'], { ...parametreler });
       }
       const yaz = (durum: number, govde: string): void => {

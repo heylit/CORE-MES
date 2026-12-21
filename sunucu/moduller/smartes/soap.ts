@@ -178,7 +178,7 @@ export interface WsdlParametresi {
 }
 
 export interface WsdlTanimi {
-  // portType altındaki operation adları (SOAP 1.1 ve 1.2 portType'ı aynı adları taşır).
+  // portType altındaki metot adları: input öğesinin adı, yoksa operation adı (SOAP 1.1 ve 1.2 portType'ı aynı adları taşır).
   metotlar: string[];
   // types > schema altında metotla aynı adlı öğenin sequence'ındaki parametreler; şeması olmayan metot burada yoktur.
   parametreler: Map<string, WsdlParametresi[]>;
@@ -188,8 +188,13 @@ export function wsdlOku(metin: string): WsdlTanimi {
   const kok = xmlAyristir(metin);
   if (kok.ad !== 'definitions') throw new XmlHatasi('WSDL değil: kök öğe definitions değil.');
   const adlar = new Set<string>();
+  // 4651: aşırı yüklü metotlar aynı operation adını taşır; SOAP adı (gövde öğesi, SOAPAction, şema öğesi) input'un name niteliğindedir.
   for (const p of kok.cocuklar.filter((c) => c.ad === 'portType')) {
-    for (const o of p.cocuklar) if (o.ad === 'operation' && o.nitelikler['name']) adlar.add(o.nitelikler['name']);
+    for (const o of p.cocuklar) {
+      if (o.ad !== 'operation') continue;
+      const ad = cocuk(o, 'input')?.nitelikler['name'] ?? o.nitelikler['name'];
+      if (ad) adlar.add(ad);
+    }
   }
   const parametreler = new Map<string, WsdlParametresi[]>();
   for (const sema of kok.cocuklar.filter((c) => c.ad === 'types').flatMap((t) => t.cocuklar.filter((c) => c.ad === 'schema'))) {
