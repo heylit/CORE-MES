@@ -650,6 +650,8 @@ export const emirDuzenleGovdesi = z.object({
 export const URETIM_YERLERI = ['ic', 'fason'] as const;
 export const uretimYeriGovdesi = z.object({
   opNo: KIMLIK, yer: z.enum(URETIM_YERLERI), firmaId: KIMLIK.nullable(), terminGun: z.number().int().min(1).max(365).nullable(), surum: surumSemasi,
+  // 4668: işaretsiz etkin tedarikçi seçildiyse aynı işlemde fason işaretlenir (müşteri-tedarikçi yetkisiyle).
+  fasonIsaretle: z.boolean().optional(),
 }).strict();
 // Adımı fasona alırken seçilecek aktif fason firmalar (emir ekranı müşteri ve tedarikçi yetkisi istemeden seçer).
 // 4668 D1: ara verilirse adla ya da kodla eşleşen, fason işaretli olmayan etkin tedarikçiler de gelir (fason: false); seçilirse gidişte işaretlenir.

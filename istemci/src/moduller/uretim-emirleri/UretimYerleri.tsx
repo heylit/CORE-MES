@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AdimliEmirCevabi, FasonFirmalariCevabi, IsEmri, UretimYeri, UretimYeriGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { AdimliEmirCevabi, IsEmri, UretimYeri, UretimYeriGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { FASON_TURU_ADLARI, donusGkkdaMetni } from '#paylasilan/fason-kontrol.ts';
 import type { KmFasonGkkOzetiCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { Dugme, DurumKutusu, Girdi, Pencere, Rozet, Secim, Simge, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
@@ -8,6 +8,8 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { IS_EMRI_DURUMU } from '#paylasilan/sozlesme/emir-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { FasonFirmaSecici, useFasonFirmalari } from './FasonFirmaAlani.tsx';
+import type { FasonFirmaSecimi } from './fason-satiri.ts';
 import { ADIMLI_OKUMA_ISLEMLERI, zamanMetni } from './gorunum.ts';
 import './uretim-emirleri.css';
 
@@ -158,21 +160,20 @@ export function YerPenceresi({ emirId, surum, adim, kapat }: { emirId: number; s
   const { bildir } = useBildirim();
   const fasonda = fasonMu(adim);
   const [yer, yerYaz] = useState<UretimYeri>(fasonda ? 'fason' : 'ic');
-  const [firma, firmaYaz] = useState(adim.kaynak?.tur === 'fason' ? String(adim.kaynak.id) : '');
+  // 4668: aramada işaretsiz tedarikçi de seçilir; "Fason olarak işaretle ve kullan" onayıyla firma aynı işlemde işaretlenir.
+  const [firma, firmaYaz] = useState<FasonFirmaSecimi | null>(adim.kaynak?.tur === 'fason' ? { id: String(adim.kaynak.id), ad: '', fason: true, isaretle: false } : null);
   const [termin, terminYaz] = useState(adim.terminGun === null ? '' : String(adim.terminGun));
-  const firmalar = useQuery({
-    queryKey: anahtarlar.fasonFirmalari,
-    queryFn: () => api.get<FasonFirmalariCevabi>('/adimli-emirler/fason-firmalari'),
-  });
+  const firmalar = useFasonFirmalari(true);
   const gun = Number(termin);
   // Termin isteğe bağlı: boşsa plan süreyi geçmiş teslimattan ya da varsayılandan alır.
   const terminli = termin.trim() !== '';
-  const gecerli = yer === 'ic' || (firma !== '' && (!terminli || (Number.isInteger(gun) && gun >= 1 && gun <= 365)));
+  const firmaTamam = firma !== null && (firma.fason || firma.isaretle);
+  const gecerli = yer === 'ic' || (firmaTamam && (!terminli || (Number.isInteger(gun) && gun >= 1 && gun <= 365)));
   const yaz = useMutation({
     mutationFn: () => {
       const govde: UretimYeriGovdesi = yer === 'ic'
         ? { opNo: adim.opNo, yer, firmaId: null, terminGun: null, surum }
-        : { opNo: adim.opNo, yer, firmaId: Number(firma), terminGun: terminli ? gun : null, surum };
+        : { opNo: adim.opNo, yer, firmaId: Number(firma!.id), terminGun: terminli ? gun : null, surum, ...(firma!.fason ? {} : { fasonIsaretle: true }) };
       return api.post<AdimliEmirCevabi>(`/adimli-emirler/${emirId}/uretim-yeri`, govde);
     },
     onSuccess: async () => {
@@ -196,10 +197,9 @@ export function YerPenceresi({ emirId, surum, adim, kapat }: { emirId: number; s
           <>
             {firmalar.isError && <p className="tc-emir-hata">{hataIletisi(firmalar.error, 'Fason firmalar okunamadı.')}</p>}
             {firmalar.data && firmalar.data.firmalar.length === 0 && (
-              <p className="tc-emir-not">Fason işaretli firma yok. Müşteri ve Tedarikçi sayfasında firmayı fason işaretleyin.</p>
+              <p className="tc-emir-not">Fason işaretli firma yok. Tedarikçiyi aramada bulup "Fason olarak işaretle ve kullan" ile seçin.</p>
             )}
-            <Secim etiket="Fason firma" required value={firma} onChange={(o) => firmaYaz(o.target.value)} bosSecenek="Firma seç"
-              secenekler={(firmalar.data?.firmalar ?? []).map((f) => ({ deger: String(f.id), baslik: `${f.kod ? `${f.kod} ` : ''}${f.ad}` }))} />
+            <FasonFirmaSecici etiket="Fason firma" gorunurEtiket secim={firma} sec={firmaYaz} />
             <Girdi etiket="Termin (gün)" inputMode="numeric" value={termin} onChange={(o) => terminYaz(o.target.value)}
               ipucu="Firmanın teslim süresi; plan bu kadar gün bekler, atölye kapasitesi kullanılmaz. Boşsa geçmiş teslimatlardan, o da yoksa 1 haftadan alınır." />
           </>
