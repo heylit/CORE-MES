@@ -494,6 +494,34 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
       "SELECT alanlar FROM denetim_degisiklik WHERE tablo = 'musteri_tedarikci_firma' AND anahtar = $1::jsonb AND islem = 'guncelle'", [JSON.stringify({ id: t })]);
     assert.equal(defter.length, 1, 'işaretleme firma defterinde tek satır');
     assert.ok(JSON.stringify(defter[0]!.alanlar).includes('fason'));
+    const ek = await o().sahip.tek<{ ek: unknown }>("SELECT govde->'_ek' AS ek FROM denetim_kaydi WHERE yol = $1 ORDER BY id DESC LIMIT 1",
+      ['/adimli-emirler/:id/is-emirleri/:isEmriId/fason-gidis']);
+    assert.ok(JSON.stringify(ek?.ek ?? null).includes(`firma:${String(t)}`), 'işaretleme isteğin denetim ekinde');
+  });
+
+  // 4668 (kart 10, KURGU D1 madde 3): emir ekranındaki "nerede yapılsın?" penceresi aynı listeyi kullanır; işaretsiz tedarikçi onayla ve
+  // müşteri-tedarikçi yetkisiyle aynı işlemde işaretlenir. Onaysız istek bugünkü gibi reddedilir, yetkisizde hiçbir şey yazılmaz.
+  test('4668: üretim yeri penceresinde işaretsiz tedarikçi onayla işaretlenip adımın firması olur', async () => {
+    if (!kullanicilar.has('mudur4668')) await kisiEkle('mudur4668', 'uretim_muduru');
+    const t = await tedarikciKur({ fason: false });
+    const { id, fasonIs } = await firmasizEmir();
+    const surum = async () => (await istek<{ emir: { surum: number } }>('planlama_proje', 'GET', `/adimli-emirler/${String(id)}`)).govde.emir.surum;
+    const yer = async (ad: string, ek: object) => istek<{ mesaj?: string }>(ad, 'POST', `/adimli-emirler/${String(id)}/uretim-yeri`,
+      { opNo: 20, yer: 'fason', firmaId: t, terminGun: null, surum: await surum(), ...ek });
+    assert.notEqual((await yer('planlama_proje', {})).durum, 200, 'onaysız işaretsiz firma reddedilir');
+    const yetkisiz = await yer('mudur4668', { fasonIsaretle: true });
+    assert.deepEqual([yetkisiz.durum, yetkisiz.govde.mesaj], [403, GIDIS_FIRMASI_ISARET_YETKISI]);
+    assert.deepEqual([await adimFirmasi(fasonIs), await firmaIsaretli(t), await degisimSayisi(fasonIs)], [{ f: null, bos: true }, false, 0]);
+    const tamam = await yer('planlama_proje', { fasonIsaretle: true });
+    assert.equal(tamam.durum, 200, JSON.stringify(tamam.govde));
+    assert.deepEqual([await adimFirmasi(fasonIs), await firmaIsaretli(t), await degisimSayisi(fasonIs)], [{ f: t, bos: false }, true, 1]);
+    const defter = await o().sahip.sorgu<{ alanlar: Record<string, unknown> }>(
+      "SELECT alanlar FROM denetim_degisiklik WHERE tablo = 'musteri_tedarikci_firma' AND anahtar = $1::jsonb AND islem = 'guncelle'", [JSON.stringify({ id: t })]);
+    assert.equal(defter.length, 1, 'işaretleme firma defterinde tek satır');
+    assert.ok(JSON.stringify(defter[0]!.alanlar).includes('fason'));
+    const ek = await o().sahip.tek<{ ek: unknown }>("SELECT govde->'_ek' AS ek FROM denetim_kaydi WHERE yol = $1 ORDER BY id DESC LIMIT 1",
+      ['/adimli-emirler/:id/uretim-yeri']);
+    assert.ok(JSON.stringify(ek?.ek ?? null).includes(`firma:${String(t)}`), 'işaretleme isteğin denetim ekinde');
   });
 
   // 4668 D1 (kabul 5; Test T13-T15): Üretim akışı seçenekleri fason adımın firmasını ve verilmiş siparişin tedarikçisini taşır; kayıtsız
