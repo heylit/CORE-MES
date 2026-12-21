@@ -292,6 +292,40 @@ describe('4655 D1 stok: üretim emri işleri (gerçek PostgreSQL)', () => {
     assert.equal(s?.malzeme?.siparis, null);
   });
 
+  test('T11 (D3): biten emir ürünü sevk bekledikçe satırda (Sevk bekliyor), iş tamamlanınca düşer; iptal emir gelmez', async () => {
+    const ist = await istasyon();
+    const urun = await kart('yarimamul');
+    const bitir = (id: number) => o().sahip.sorgu("UPDATE uretim_emri SET durum = 'bitti', baslama = now(), bitis = now(), saglam_adet = 2 WHERE id = $1", [id]);
+    const bekleyen = (id: number) => o().sahip.tek<{ id: number }>("INSERT INTO sevkiyat_bekleyen (kaynak, yon, uretim_emri_id, adet) VALUES ('urun', 'gidis', $1, 2) RETURNING id", [id]);
+    const biten = await emirAc(urun, 2, ist.makine, []);
+    const sevksiz = await emirAc(urun, 2, ist.makine, []);
+    const iptal = await emirAc(urun, 2, ist.makine, []);
+    await bitir(biten.id);
+    await bitir(sevksiz.id);
+    const b = (await bekleyen(biten.id))!.id;
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [iptal.id]);
+    await bekleyen(iptal.id);
+    const l = await ueIsleri();
+    const s = l.satirlar.find((x) => x.emirId === biten.id);
+    assert.deepEqual(s?.asama, { tur: 'sevk', metin: 'Sevk: Sevk bekliyor', ton: 'bilgi' });
+    assert.equal(s?.sevk?.durum, 'Sevk bekliyor');
+    assert.ok(!l.satirlar.some((x) => x.emirId === sevksiz.id), 'sevk kalemi olmayan biten emir gelmez');
+    assert.ok(!l.satirlar.some((x) => x.emirId === iptal.id), 'iptal emir gelmez');
+    // Açık emirler önce, biten emir sonra.
+    const sira = l.satirlar.map((x) => x.emirId);
+    const acikIlk = sira.findIndex((id) => id !== biten.id);
+    assert.ok(acikIlk < sira.indexOf(biten.id));
+    // Kalem işe çevrilip iş tamamlanınca satır düşer.
+    const nokta = (await o().sahip.tek<{ id: number }>("INSERT INTO sevkiyat_noktasi (ad, tur, enlem, boylam) VALUES ('Deneme D3 Noktası', 'musteri', 39.9, 32.7) RETURNING id"))!.id;
+    const is = (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO sevkiyat_isi (tarih, tur, birakis_noktasi_id, agirlik_kilogram, palet_sayisi, istenen_tarih, durum)
+       VALUES (current_date, 'teslimat', $1, 10, 1, current_date, 'yolda') RETURNING id`, [nokta]))!.id;
+    await o().sahip.sorgu('UPDATE sevkiyat_bekleyen SET is_id = $2 WHERE id = $1', [b, is]);
+    assert.equal((await ueSatiri(biten.id))?.sevk?.durum, 'Yolda');
+    await o().sahip.sorgu("UPDATE sevkiyat_isi SET durum = 'tamamlandi' WHERE id = $1", [is]);
+    assert.equal(await ueSatiri(biten.id), undefined);
+  });
+
   test('T7 (V7): sayfa.stok ve stok işlemi olmayan 403; stok.transfer olan okur', async () => {
     // Güvenlik görevlisi rolünde stok okuma işlemi yoktur (seed); varsa test kendini düşürür.
     const r = await o().vt.tek<{ n: number }>(`SELECT count(*)::int AS n FROM rol_islemi i JOIN rol r ON r.id = i.rol_id

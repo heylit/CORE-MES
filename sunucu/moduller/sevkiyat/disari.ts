@@ -19,6 +19,9 @@ export async function acikUrunSevkliEmirler(db: Db, emirIdleri: readonly number[
   return new Set(emirIdleri.length === 0 ? [] : await sorgu.acikUrunSevkliEmirler(db, emirIdleri));
 }
 
+// 4655: ürünü sevkiyatta tamamlanmamış emirler (biten emir de); Üretim emri işleri açık emirlere ekler.
+export const sevkiTamamlanmamisUrunEmirleri = (db: Db): Promise<number[]> => sorgu.sevkiTamamlanmamisUrunEmirleri(db);
+
 export type EmirSevki = Omit<sorgu.EmirSevkiSatiri, 'uretimEmriId'> & { firmaAdi: string | null };
 
 // İleri izlenebilirlik (E-12): lot -> emir (stok) -> sevk -> müşteri. Emrin ürününü taşıyan iptal edilmemiş işler; müşteri işin bırakış

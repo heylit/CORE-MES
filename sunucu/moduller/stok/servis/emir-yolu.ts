@@ -6,7 +6,7 @@ import { istasyonAdlari } from '../../istasyonlar/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { emirTedarikDurumlari } from '../../satin-alma/disari.ts';
-import { emirlerinSevkDurumu, emirlerinSevkleri } from '../../sevkiyat/disari.ts';
+import { emirlerinSevkDurumu, emirlerinSevkleri, sevkiTamamlanmamisUrunEmirleri } from '../../sevkiyat/disari.ts';
 import { siparisSatiriOzetleri } from '../../siparisler/disari.ts';
 import { acikEmirKimlikleri, emirlerinMalzemeIhtiyaci, emirYoluEmirleri, fasonGonderimleri, type EmirYoluEmri } from '../../uretim-emirleri/disari.ts';
 import { bindenMetin, emirIsi, emirSevkDurumu, emirYoluAdimDurumu, emirYoluAsamasi, fasonSatirlariniBirlestir, isEylemleriniSuz, isKaynagiOkunurMu, konumlariTopla, type FasonEsi } from '../kurallar.ts';
@@ -18,21 +18,13 @@ import { lotSonAdimlari } from './uretim-lotu.ts';
 type Okunamayan = UretimEmriIsleriCevabi['okunamayanlar'][number];
 type Konum = { yer: string; adet: number };
 
-// 4655: Stok Merkezi > Üretim emri işleri. Satır açık emirdir (üst kayıt değil, kolları kendi satırı); altında iptal olmayan adımları.
+// 4655: Stok Merkezi > Üretim emri işleri. Satır açık emirdir (üst kayıt değil, kolları kendi satırı) ya da ürünü sevkiyatta
+// tamamlanmamış biten emir; altında iptal olmayan adımları.
 // Emir ve adım okuması zorunludur, düşerse uç düşer. Malzeme, konum, sipariş (firma) ve sevk kaynakları ayrı okunur: biri düşerse
 // "okunamadı" listesine girer, sütunu boş gelir, sıfır uydurulmaz. Okuma işleminde ara nokta açılamaz (kayitNoktasi okumada yasak):
 // zorunlu okumalar önce, isteğe bağlılar sonra koşar; veritabanı hatası işlemi iptal ederse sonraki kaynaklar da okunamadı diye gelir.
 // Cevapta fiyat ve tutar yoktur (sipariş satırının yalnız firması okunur).
 export async function uretimEmriIsleri(db: Db, k: Kullanici, gunluk?: Gunluk, tedarikOku: typeof emirTedarikDurumlari = emirTedarikDurumlari, okuyucular: Pick<typeof IS_OKUYUCULARI, DepoKaynagi> = IS_OKUYUCULARI): Promise<UretimEmriIsleriCevabi> {
-  const kimlikler = await acikEmirKimlikleri(db);
-  const emirler = await emirYoluEmirleri(db, kimlikler.map((e) => e.id));
-  const adimlar = emirler.flatMap((e) => e.adimlar.map((a) => ({ e, a })));
-  const istasyonlar = await istasyonAdlari(db, adimlar.flatMap(({ a }) => (a.istasyonId === null ? [] : [a.istasyonId])));
-  const fasonFirmalari = await firmaAdlari(db, adimlar.flatMap(({ a }) => (a.fasonFirmaId === null ? [] : [a.fasonFirmaId])));
-  const gonderimler = await fasonGonderimleri(db, adimlar.filter(({ a }) => a.fason && a.durum !== 'tamam').map(({ e, a }) => ({ isEmriId: a.isEmriId, uretimEmriId: e.id, adet: e.adet })));
-  const ihtiyaclar = await emirlerinMalzemeIhtiyaci(db, emirler.map((e) => e.id));
-  const malzemeAdi = await malzemeOzetleri(db, [...new Set([...ihtiyaclar.values()].flatMap((l) => (l ?? []).map((m) => m.malzemeNo)))]);
-
   const okunamayanlar: Okunamayan[] = [];
   const oku = async <T>(tur: Okunamayan, is: () => Promise<T>, bos: T): Promise<T> => {
     try { return await is(); } catch (hata) {
@@ -41,6 +33,18 @@ export async function uretimEmriIsleri(db: Db, k: Kullanici, gunluk?: Gunluk, te
       return bos;
     }
   };
+  const kimlikler = await acikEmirKimlikleri(db);
+  // Biten emir ürünü sevkiyatta tamamlanana kadar satırda kalır (açıklardan sonra); iptal emir gelmez.
+  const sevkBekleyen = await oku('sevk', () => sevkiTamamlanmamisUrunEmirleri(db), []);
+  const sira = new Map([...kimlikler.map((e) => e.id), ...sevkBekleyen].map((id, i) => [id, i] as const));
+  const emirler = (await emirYoluEmirleri(db, [...sira.keys()])).filter((e) => e.durum !== 'iptal').sort((a, b) => sira.get(a.id)! - sira.get(b.id)!);
+  const adimlar = emirler.flatMap((e) => e.adimlar.map((a) => ({ e, a })));
+  const istasyonlar = await istasyonAdlari(db, adimlar.flatMap(({ a }) => (a.istasyonId === null ? [] : [a.istasyonId])));
+  const fasonFirmalari = await firmaAdlari(db, adimlar.flatMap(({ a }) => (a.fasonFirmaId === null ? [] : [a.fasonFirmaId])));
+  const gonderimler = await fasonGonderimleri(db, adimlar.filter(({ a }) => a.fason && a.durum !== 'tamam').map(({ e, a }) => ({ isEmriId: a.isEmriId, uretimEmriId: e.id, adet: e.adet })));
+  const ihtiyaclar = await emirlerinMalzemeIhtiyaci(db, emirler.map((e) => e.id));
+  const malzemeAdi = await malzemeOzetleri(db, [...new Set([...ihtiyaclar.values()].flatMap((l) => (l ?? []).map((m) => m.malzemeNo)))]);
+
   // Satın alma okunamazsa malzeme aşaması yine gelir, yalnız sipariş bilgisi düşer (4638 D4 ile aynı).
   const tedarik: typeof emirTedarikDurumlari = (d, u, i) => oku('siparis', () => tedarikOku(d, u, i), []);
   const ilkler = await oku('malzeme', async () => new Map((await ilkAdimlar(db, kimlikler.filter((k) => emirler.some((e) => e.id === k.id)), tedarik)).map((x) => [x.girdi.emirId, x])), new Map<number, IlkAdim>());
