@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { acilacakUrunler, arzliAgacYapraklari, lotAtamalari, lotMrpEngeli, mrpSatirlari, revizyonluSerbest, sonBitisler, uretimArzlari, type AgacDugumuOzeti, type MrpGirdisi } from './mrp-kurallar.ts';
+import { acilacakUrunler, agacLotAdaylari, agacLotKayitlari, arzliAgacYapraklari, lotAtamalari, lotluAgacYapraklari, lotMrpEngeli, mrpSatirlari, revizyonluSerbest, sonBitisler, uretimArzlari, type AgacDugumuOzeti, type MrpGirdisi } from './mrp-kurallar.ts';
 
 // 1472 M1: malzeme ihtiyacı (brüt, net) kuralı. Veriler uydurmadır.
 
@@ -305,7 +305,7 @@ describe('plan: MRP sahipsiz üretim lotu düşümü (4620 D7d2a)', () => {
     ...temel, emirler: [{ id: 1, no: 'E-1', baslama: null }], ihtiyaclar: new Map([[1, [{ malzemeNo: HAM, opNo: 10, brut: '6' }, { malzemeNo: HAM, opNo: 20, brut: '2' }, { malzemeNo: HAM2, opNo: 30, brut: '3' }]]]),
     serbest: new Map(), sarflar, hazirLotlar,
   });
-  const h = (dusulen: number, opNo: number | null = 20, neden: 'sartli' | 'belirsiz' | null = null) => ({ lotNo: 'UL-ORN-1', emirId: 1, emirNo: 'E-1', emirAdet: 10, opNo, adet: 4, dusulen, neden });
+  const h = (dusulen: number, opNo: number | null = 20, neden: 'sartli' | 'belirsiz' | null = null) => ({ lotNo: 'UL-ORN-1', emirId: 1, emirNo: 'E-1', emirAdet: 10, opNo, adet: 4, dusulen, neden, dugumMalzemeId: null });
   test('A4 düşüm emrin OP <= son OP satırlarından, oranla; OP > son OP değişmez; satırda hazır lot', () => {
     const l = mrpSatirlari(girdi([h(4)]));
     assert.deepEqual([satir(l, HAM)!.brut, satir(l, HAM2)!.brut], [4.8, 3], 'HAM (6 + 2) x 6/10; HAM2 OP30 aynen');
@@ -333,3 +333,108 @@ describe('plan: MRP sahipsiz üretim lotu düşümü (4620 D7d2a)', () => {
   });
 });
 
+
+// 4620 D7d2b (9 a; Test T2b-1..12): emri olmayan açılan ürünün ya da ara YM düğümünün sahipsiz lotu ağaçta düşer.
+describe('plan: MRP sahipsiz lot ağaçta (4620 D7d2b)', () => {
+  const R = 60; const Y = 61; const H1 = 70; const H2 = 71; const H3 = 72;
+  const lotu = (ek: Partial<Parameters<typeof lotluAgacYapraklari>[2] extends infer G ? G extends { lotlar: readonly (infer L)[] } ? L : never : never> = {}) => ({
+    id: 1, lotNo: 'UL-ORN-1', urunMalzemeNo: R, rotaRevizyonuId: 7, mamulRevizyonu: 'C', sonOpNo: 20, adet: 6, ...ek,
+  });
+  const girdi = (lotlar: ReturnType<typeof lotu>[], ek: { kalan?: Map<number, number>; rev?: Map<number, string>; kok?: { malzemeId: number; revizyonId: number | null; miktar: number } } = {}) => ({
+    lotlar, lotKalan: ek.kalan ?? new Map(lotlar.map((l) => [l.id, l.adet])), yururlukteRev: ek.rev ?? new Map([[R, 'c'], [Y, 'B']]),
+    kok: ek.kok ?? { malzemeId: R, revizyonId: 7, miktar: 10 },
+  });
+  // Kök R 10 adet: H1 OP10 (1/adet), H2 OP30 (2/adet).
+  const duz: AgacDugumuOzeti[] = [
+    { ust: null, malzemeId: H1, toplamMiktar: 10, acilir: false, opNo: 10 },
+    { ust: null, malzemeId: H2, toplamMiktar: 20, acilir: false, opNo: 30 },
+  ];
+  // Kök R 10 adet: Y OP10 (1/adet, rota 8) altında H1 OP10, H2 OP30; kökte H3 OP20 (0,5/adet).
+  const ara: AgacDugumuOzeti[] = [
+    { ust: null, malzemeId: Y, toplamMiktar: 10, acilir: true, opNo: 10, revizyonId: 8 },
+    { ust: 0, malzemeId: H1, toplamMiktar: 10, acilir: false, opNo: 10 },
+    { ust: 0, malzemeId: H2, toplamMiktar: 20, acilir: false, opNo: 30 },
+    { ust: null, malzemeId: H3, toplamMiktar: 5, acilir: false, opNo: 20 },
+  ];
+  const yap = (d: AgacDugumuOzeti[], g?: ReturnType<typeof girdi>, arz = new Map<number, number>()) => lotluAgacYapraklari(d, arz, g);
+
+  test('T2b-1 emri olmayan açılan ürün: 6 adet OP20 lotu OP<=20 çocuğu 4 adetlik, OP30 çocuğu 10 adetlik açar', () => {
+    const r = yap(duz, girdi([lotu()]));
+    assert.deepEqual([...r.yapraklar], [[H1, 4], [H2, 20]]);
+    assert.deepEqual(r.kullanimlar.map((k) => [k.lot.lotNo, k.dugumMalzemeId, k.adet, k.yapraklar]), [['UL-ORN-1', R, 6, [H1]]]);
+  });
+  test('T2b-2 ara YM düğümü: aynı oran düğümde; üst ürünün öteki çocuğu değişmez', () => {
+    const r = yap(ara, girdi([lotu({ urunMalzemeNo: Y, rotaRevizyonuId: 8, mamulRevizyonu: 'b' })]));
+    assert.deepEqual([...r.yapraklar], [[H1, 4], [H2, 20], [H3, 5]]);
+    assert.deepEqual(r.kullanimlar.map((k) => [k.dugumMalzemeId, k.yapraklar]), [[Y, [H1]]]);
+  });
+  test('T2b-3 birim pay > 1 ve aşağı yuvarlama: 2/adet çocuk 2 x k azalır; kesirli düşüm dört haneye aşağı', () => {
+    assert.equal(yap([{ ust: null, malzemeId: H1, toplamMiktar: 20, acilir: false, opNo: 10 }], girdi([lotu()])).yapraklar.get(H1), 8);
+    const r = yap([{ ust: null, malzemeId: H1, toplamMiktar: 3, acilir: false, opNo: 10 }], girdi([lotu({ adet: 1 })], { kok: { malzemeId: R, revizyonId: 7, miktar: 3 } }));
+    assert.equal(r.yapraklar.get(H1), 2);
+    const k = yap([{ ust: null, malzemeId: H1, toplamMiktar: 1, acilir: false, opNo: 10 }], girdi([lotu({ adet: 1 })], { kalan: new Map([[1, 1 / 3]]), kok: { malzemeId: R, revizyonId: 7, miktar: 1 } }));
+    assert.equal(Math.round(k.yapraklar.get(H1)! * 10_000) / 10_000, 0.6667, '1 - 0.3333 (0.33333 aşağı; satır dört haneye yuvarlar)');
+  });
+  test('T2b-4 D7d2a\'da emre atanan (düşülen, şartlı, belirsiz) lot ağaca girmez', () => {
+    const l = (lotNo: string, ek = {}) => ({ id: 1, lotNo, urunMalzemeNo: R, rotaRevizyonuId: 7, mamulRevizyonu: 'C', sonOpNo: 20, belirsiz: false, adet: 6, kalite: 'serbest', engel: null, ...ek });
+    const atanan = { lotNo: 'UL-A', emirId: 1, emirNo: 'E-1', emirAdet: 10, opNo: 20, adet: 6, dusulen: 0, neden: 'sartli' as const, dugumMalzemeId: null };
+    assert.deepEqual(agacLotAdaylari([l('UL-A'), l('UL-B')], [atanan]).map((x) => x.lotNo), ['UL-B']);
+  });
+  test('T2b-5 revizyon: rota farklı, MM farklı, iki MM null, iki rota null düşmez (her biri ayrı)', () => {
+    for (const [ad, g] of [
+      ['rota farklı', girdi([lotu({ rotaRevizyonuId: 9 })])],
+      ['MM farklı', girdi([lotu({ mamulRevizyonu: 'B' })])],
+      ['iki MM null', girdi([lotu({ mamulRevizyonu: null })], { rev: new Map() })],
+      ['iki rota null', girdi([lotu({ rotaRevizyonuId: null })], { kok: { malzemeId: R, revizyonId: null, miktar: 10 } })],
+    ] as const) assert.deepEqual([...yap(duz, g).yapraklar], [[H1, 10], [H2, 20]], ad);
+  });
+  test('T2b-6 lot düğüm ihtiyacından büyük: düğüm kadar; kalan sonraki ağaca; toplam lot adedini geçmez; sıra lot id', () => {
+    const g = girdi([lotu({ id: 2, lotNo: 'UL-ORN-2', adet: 15 }), lotu({ id: 1, adet: 3 })]);
+    const r = yap(duz, g);
+    assert.deepEqual([...r.yapraklar], [[H1, 0], [H2, 20]]);
+    assert.deepEqual(r.kullanimlar.map((k) => [k.lot.lotNo, k.adet]), [['UL-ORN-1', 3], ['UL-ORN-2', 7]]);
+    const ikinci = yap(duz, g);
+    assert.deepEqual([[...ikinci.yapraklar], ikinci.kullanimlar.map((k) => k.adet)], [[[H1, 2], [H2, 20]], [8]], 'kalan 8 ikinci ağaçta');
+    assert.deepEqual([...g.lotKalan.values()], [0, 0]);
+  });
+  test('T2b-7 YM açık emir arzı ihtiyacı karşılıyorsa lot kullanılmaz, kalanı başka ağaca geçer', () => {
+    const g = girdi([lotu({ urunMalzemeNo: Y, rotaRevizyonuId: 8, mamulRevizyonu: 'B' })]);
+    const r = yap(ara, g, new Map([[Y, 10]]));
+    assert.deepEqual([[...r.yapraklar], r.kullanimlar.length, g.lotKalan.get(1)], [[[H1, 0], [H2, 0], [H3, 5]], 0, 6]);
+  });
+  test('T2b-8 şartlı, belirsiz, engelli, son OP bilinmeyen ve adetsiz lot aday değil', () => {
+    const l = (id: number, ek = {}) => ({ id, lotNo: `UL-${String(id)}`, urunMalzemeNo: R, rotaRevizyonuId: 7, mamulRevizyonu: 'C', sonOpNo: 20, belirsiz: false, adet: 6, kalite: 'serbest', engel: null, ...ek });
+    assert.deepEqual(agacLotAdaylari([l(1, { kalite: 'sartli' }), l(2, { belirsiz: true }), l(3, { engel: 'Son OP' }), l(4, { sonOpNo: null }), l(5, { adet: null }), l(6)], []).map((x) => x.id), [6]);
+  });
+  test('T2b-10 satırlar: açılan ürün satırında emirsiz kayıt, yaprak satırında azalttığı lot; arzliAgacYapraklari lotsuz aynı', () => {
+    const r = yap(ara, girdi([lotu({ urunMalzemeNo: Y, rotaRevizyonuId: 8, mamulRevizyonu: 'B' })]));
+    const k = agacLotKayitlari(r.kullanimlar);
+    const beklenen = { lotNo: 'UL-ORN-1', emirId: null, emirNo: null, emirAdet: null, opNo: 20, adet: 6, dusulen: 6, neden: null, dugumMalzemeId: Y };
+    assert.deepEqual([k.kok, [...k.yaprak]], [[beklenen], [[H1, [beklenen]]]]);
+    assert.deepEqual([...arzliAgacYapraklari(ara, new Map())], [[H1, 10], [H2, 20], [H3, 5]]);
+  });
+  test('T2b-11 lotun son OP\'sindeki çocuk da k adetlik azalır (OP <= sonOp; OP20 lotu, OP20 çocuğu)', () => {
+    const r = yap([{ ust: null, malzemeId: H3, toplamMiktar: 5, acilir: false, opNo: 20 }, { ust: null, malzemeId: H2, toplamMiktar: 20, acilir: false, opNo: 30 }], girdi([lotu()]));
+    assert.deepEqual([...r.yapraklar], [[H3, 2], [H2, 20]], 'H3 0,5/adet: 5 - 6 x 0,5');
+  });
+  test('T2b-12 aynı düğüme eşleşen iki lot: önce küçük id; büyük id\'nin kalanı sonraki ağaca geçer', () => {
+    const g = girdi([lotu({ id: 9, lotNo: 'UL-ORN-9', adet: 6 }), lotu({ id: 4, lotNo: 'UL-ORN-4', adet: 6 })]);
+    assert.deepEqual(yap(duz, g).kullanimlar.map((k) => [k.lot.lotNo, k.adet]), [['UL-ORN-4', 6], ['UL-ORN-9', 4]]);
+    assert.deepEqual(yap(duz, g).kullanimlar.map((k) => [k.lot.lotNo, k.adet]), [['UL-ORN-9', 2]], 'ikinci ağaçta yalnız 9\'un kalanı');
+    assert.deepEqual([g.lotKalan.get(4), g.lotKalan.get(9)], [0, 0]);
+  });
+  test('T2b-13 (Risk K2) emniyet payı açılan ürünün netini büyütür ama ağaca açılmaz: düşüm lot payını aşmaz (yaprak = açılan x birim - lot payı)', () => {
+    // YARI brüt 10, stok 0: açılan 10; kritik 5 ile net 15 olur, ağaç yine 10 açılır. HAM OP10 0,4/adet; 6 adetlik OP20 lotu 6 x 0,4 = 2,4 düşer.
+    const g: MrpGirdisi = { ...temel, emirler: [{ id: 1, no: 'E-1', baslama: null }], ihtiyaclar: new Map([[1, [{ malzemeNo: YARI, opNo: 20, brut: '10' }]]]),
+      baslangiclar: new Map(), serbest: new Map([[YARI, '0'], [HAM, '0']]) };
+    assert.deepEqual([...acilacakUrunler(g)], [[YARI, 10]]);
+    const r = lotluAgacYapraklari([{ ust: null, malzemeId: HAM, toplamMiktar: 4, acilir: false, opNo: 10 }], new Map(), {
+      lotlar: [lotu({ urunMalzemeNo: YARI })], lotKalan: new Map([[1, 6]]), yururlukteRev: new Map([[YARI, 'C']]), kok: { malzemeId: YARI, revizyonId: 7, miktar: 10 } });
+    const ek = { agaclar: new Map([[YARI, new Map([...r.yapraklar].map(([no, m]) => [no, m / 10]))]]), agacLotlari: new Map([[YARI, agacLotKayitlari(r.kullanimlar)]]) };
+    const yuvarla = (x: number | undefined) => Math.round((x ?? NaN) * 10_000) / 10_000;
+    const emniyetli = mrpSatirlari({ ...g, ...ek, kritik: new Map([[YARI, '5']]) });
+    assert.deepEqual([satir(emniyetli, YARI)!.net, satir(emniyetli, YARI)!.emniyetPayi], [15, 5]);
+    assert.equal(yuvarla(satir(emniyetli, HAM)!.brut), 1.6, '10 x 0,4 - 2,4; emniyet ağaca açılsaydı oran 15 x 0,16 = 2,4 olurdu');
+    assert.equal(yuvarla(satir(mrpSatirlari({ ...g, ...ek }), HAM)!.brut), 1.6, 'emniyetsiz aynı');
+  });
+});

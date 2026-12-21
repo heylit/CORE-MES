@@ -582,6 +582,14 @@ export { acilisLogoAynaCozucusuKaydet as acilisLogoAynaCozucusu } from './servis
 // 4596 M10: açılış paletinin etiketi basıldı mı (Etiket Merkezi defteri), kablolamayla.
 export { acilisBasimCozucusuKaydet as acilisBasimCozucusu, type AcilisBasimCozucusu } from './servis/acilis.ts';
 
+// 4620 D7d2b: kartların yürürlükteki parça (MM) revizyonu, serbestRevizyonlari ile aynı çözücüden; çözücü bağlı değil ya da hata verirse
+// boş harita (eşleşme yok). Yetki denetlemez.
+export async function yururlukteParcaRevizyonlari(db: Db, malzemeIdler: readonly number[]): Promise<Map<number, string>> {
+  const tekil = [...new Set(malzemeIdler)];
+  if (tekil.length === 0) return new Map();
+  try { return await yururluktekiRevizyonlar(db, tekil); } catch { return new Map(); }
+}
+
 // 4620 D7d1 (8 a): kartın serbest stoğu yürürlükteki parça revizyonuna göre: aynı, farklı ve revizyonu bilinmeyen (boş revizyonlu ya da
 // partisiz). Üçünün toplamı malzemeStokDurumlari'nın serbestidir. Yürürlükteki revizyon değişiklik yönetiminin kayıtlı çözücüsünden bir kez
 // okunur ve mal kabuldeki gibi boşluk ve büyük-küçük harf gözetmeden karşılaştırılır; çözücü bağlı değilse ya da hata verirse (Risk 2) yururlukte null ve bütün serbest "aynı" sayılır (bugünkü sayı). Serbest bakiyesi
