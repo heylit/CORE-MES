@@ -526,6 +526,22 @@ const backend: Backend = {
       }
     });
   },
+  teklifFirmasiBagla(id, teklifId, firmaId) {
+    return sirayla(id, async () => {
+      const sun = talepSunucu.get(id);
+      if (sun === undefined) return 'Talep bulunamadı.';
+      try {
+        const t = await uc.post('/satin-alma-talepleri/:id/teklifler/:teklifId/firma-bagla', { parametre: { id, teklifId }, govde: { firmaId, surum: sun.surum }, ...sure });
+        applyLocal('requests', id, talepEkrana(t));
+        return null;
+      } catch (h) {
+        // Kural reddi pencerede satırın altında yazılır; sürüm çakışması ve bağlantı hatası ortak bildirimle.
+        if (h instanceof ApiHatasi && h.durum < 500 && !eskiSurumMu(h.govde)) return h.message;
+        await hata(h);
+        return 'Firma bağlanamadı.';
+      }
+    });
+  },
   parcaliOnayaGonder(id, kalanKalemIdleri, talep) {
     return sirayla(id, async () => {
       const sun = talepSunucu.get(id);

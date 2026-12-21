@@ -13,6 +13,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { DEGISIKLIK_ILETILERI } from './siparis-kurallar.ts';
+import { ILETILER } from './kurallar.ts';
 
 // 3574-2a: siparişi değiştir (onaysız sınıf, onaya düşen öneri, dört göz, ret, geri alma, kilitler, geçmiş ve fiyat görünürlüğü).
 const PAROLA = 'dogru-parola-1';
@@ -290,5 +291,13 @@ describe('satin-alma sipariş değişikliği 3574-2a (gerçek PostgreSQL)', () =
       teklifId: a, satirlar: m.satirlar.filter((x) => x.kalemId === k1), baslik: m.baslik, gerekce: 'ORN', teyitKisi: '', teyitTarihi: null, surum: t.surum,
     });
     assert.equal(eksik.statusCode, 422, eksik.body);
+  });
+
+  test('4661 D1: firması kayıtsız siparişte değişiklik yapılmaz; önce firmaya bağlanır', async () => {
+    const { t, k2, a } = await siparisli();
+    await vt().tx((db) => db.sorgu("UPDATE satin_alma_teklif SET firma_id = NULL, tedarikci_adi = 'ORN Kayitsiz' WHERE talep_id = $1 AND id = $2", [t.id, a]));
+    const yerel = { ...t, teklifler: t.teklifler.map((q) => (q.id === a ? { ...q, firmaId: null, tedarikciAdi: 'ORN Kayitsiz' } : q)) };
+    const r = await degistir(c.sa, yerel, a, (x) => (x.kalemId === k2 ? { ...x, birimFiyat: '4' } : x));
+    assert.deepEqual([r.statusCode, (r.json() as { mesaj?: string }).mesaj], [422, ILETILER.kayitsizSiparisDegismez]);
   });
 });

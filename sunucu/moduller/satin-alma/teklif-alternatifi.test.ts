@@ -158,6 +158,7 @@ describe('3437-3a: teklifte alternatif (gerçek PostgreSQL)', () => {
       [kimlik, tur, sira, JSON.stringify({ id: kimlik, com: { ad: `Örnek ${kimlik}`, birim: 'adet' }, fam: 'metal', cls: 'aluminyum', ...kayit }), yoneticiId]))!.no;
   };
   let kart = 0;
+  let firmaId = 0;
   let sarf = 0;
 
   before(async () => {
@@ -172,6 +173,10 @@ describe('3437-3a: teklifte alternatif (gerçek PostgreSQL)', () => {
     c.operator = await rolluKisi('operator', 'operator');
     c.sa = await rolluKisi('satinalma', 'satin_alma');
     c.mudur = await rolluKisi('mudur', 'mudur');
+    // 4661: kayıtlı olmayan firmanın teklifi onaya gitmez; alternatif kuralları kayıtlı firmanın teklifiyle denenir.
+    const f = await post(c.yonetici, '/musteri-tedarikci/firmalar/ekle', { ad: 'Deneme Tedarik', tur: 'tedarikci' });
+    assert.equal(f.statusCode, 200, f.body);
+    firmaId = (f.json() as { firma: { id: number } }).firma.id;
     await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('HM-ALT-', 100) ON CONFLICT (onek) DO NOTHING");
     kart = await kartAc({ grade: '6082', form: 'cubuk', dims: { d: 50, l: 3000 }, opts: { durum: 'T6', yuzey: 'Ham' } });
     sarf = await kartAc({ com: { ad: 'Örnek eldiven', birim: 'çift' } }, 'sarf');
@@ -193,7 +198,7 @@ describe('3437-3a: teklifte alternatif (gerçek PostgreSQL)', () => {
   const satinAlmaGorur = async (id: string) => ((await get(c.sa, '/satin-alma-acilis')).json() as AcilisCevabi).talepler.find((x) => x.id === id)!;
   const kaydet = (t: Record<string, unknown> & { id: string }) => post(c.sa, `/satin-alma-talepleri/${t.id}/kaydet`, t);
   const teklif = (fiyatlar: Record<string, unknown>[]) => ({
-    id: randomUUID(), firmaId: null, tedarikciAdi: 'Deneme Tedarik', teklifTarihi: '2026-11-19', gecerlilik: null,
+    id: randomUUID(), firmaId, tedarikciAdi: 'Deneme Tedarik', teklifTarihi: '2026-11-19', gecerlilik: null,
     paraBirimi: 'TRY' as const, kur: null, iskontoYuzdesi: '0', nakliye: '0', digerMasraf: '0', teslimSekli: '', nakliyeDahil: true, terminGun: 7,
     vadeGun: 30, avansYuzdesi: '0', garantiAy: null, teknikUygun: true, notlar: '', ilkToplam: null, revizyon: 0, fiyatlar,
   });

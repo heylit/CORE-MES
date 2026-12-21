@@ -8,6 +8,7 @@ import type { Award, PurchaseRequest, RequestItem } from "./tipler.ts";
 import { OPEN } from "./constants.ts";
 import { SIMGELER } from "../../../ortak/tasarim/simgeler.ts";
 import { S, V, backend, canWrite, saveRequest } from "./store.ts";
+import { kayitsizsaDurdur } from "./kayitsiz-firma-kopru.ts";
 import {
   approvalState, awardTotals, evaluate, vsLast, itemCost, itemLineCost, optimalSplit, payText, terminMetni, planCost, requiredApprover, supName, supplierStats, validity,
   type EvalRow, type Evaluation,
@@ -326,6 +327,8 @@ function gonder(r: PurchaseRequest, kesin: boolean): void {
   const ev = evaluate(r), t = taslak(r, ev), k = taslakKarari(r, ev);
   if (!k.award) { toast("Karara dahil her kaleme bir tedarikçi seçin."); return; }
   if (gerekceGerekir(r, ev, k) && !t.gerekce.trim()) { toast("Önerilen seçim değiştirildi; kısa bir gerekçe yazın."); $<HTMLTextAreaElement>("[data-kr-gerekce], .sa-teklif-toplama .sa-tt-karar:not(.sa-tt-onay) textarea")?.focus(); return; }
+  // 4661 a: seçili kayıtlı olmayan tedarikçi önce firmaya bağlanır; pencerede hepsi bağlanınca aynı gönderim sürer.
+  if (kayitsizsaDurdur(r, k.kullanilan, { etiket: k.kalan.length ? "Seçilenleri onaya gönder" : "Onaya gönder", yap: () => { const g = S.requests[r.id]; if (g) gonder(g, kesin); } })) return;
   const n: PurchaseRequest = JSON.parse(JSON.stringify(r)) as PurchaseRequest;
   const eski: Partial<Award> = r.award ?? {};
   const ayni = eski.mode === k.award.mode && eski.quoteId === k.award.quoteId && JSON.stringify(eski.splits ?? {}) === JSON.stringify(k.award.splits ?? {});

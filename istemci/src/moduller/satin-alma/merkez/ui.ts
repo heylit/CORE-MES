@@ -49,6 +49,7 @@ import "../../../ortak/arayuz/simge.css";
 // 4418 D5: teklif isteme formu kağıdı eski form düzenindeki belge stilini kullanır.
 import "../ekran/belge.css";
 import { belgeEpostasiAc, belgePenceresiAc } from "./belge-epostasi-kopru.ts";
+import { kayitsizsaDurdur } from "./kayitsiz-firma-kopru.ts";
 import { basamakHatasi, basamakTemiz, fiyatYapistir, kayitHatasi, sutunTeklifi, tekliftenSutun, topluBos, topluKayit, type TopluSutun } from "./toplu-teklif.ts";
 import { siparisDuzenleAc } from "./siparis-penceresi.ts";
 import { teklifFirmasi } from "./teklif-listesi.ts";
@@ -1305,6 +1306,7 @@ const ACTIONS: Record<string, Action> = {
       if (!plan.ok) { toast("Her kaleme bir tedarikçi atayın."); return; }
       if (plan.total > ev.split.plan.total + 0.5 && !reason) { toast("En uygun dağılım seçilmedi; kısa bir gerekçe yazın."); $(gerekceAlani).focus(); return; }
     }
+    if (OPEN.includes(r.status) && kayitsizsaDurdur(r, mode === "split" && plan ? plan.groups.map((g) => g.x.q.id) : [qid])) return;
     const n = clone(r); const old: Partial<Award> = n.award || {};
     const award: Award = Object.assign({ mode, quoteId: null, reason: "", by: "", decidedAt: todayStr() } as Award, old, { mode, quoteId: mode === "single" ? qid : null, reason, by: $("#d-by").value.trim(), decidedAt: old.decidedAt || todayStr() });
     if (mode === "split" && plan) award.splits = Object.assign({}, plan.assign); else delete award.splits;
