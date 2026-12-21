@@ -27,6 +27,7 @@ import { siparisVerAc } from '../merkez/siparis-penceresi.ts';
 import { onaylayabilir } from '../merkez/roles.ts';
 import { YeniRfqPenceresi } from './YeniRfqPenceresi.tsx';
 import { KalemleriDuzenlePenceresi } from './KalemleriDuzenlePenceresi.tsx';
+import { SiparisDuzenlemePenceresi } from './SiparisDuzenlemePenceresi.tsx';
 import './teklif-toplama.css';
 
 // Teklif toplama (4418): talebin teklif adımları tek sayfada: aşama şeridi ve tek ortak teklif tablosu (D9, kullanıcı 06:17 "b"):
@@ -104,6 +105,7 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
   const [, gerekceDegisti] = useReducer((n: number) => n + 1, 0);
   const [ekleAcik, ekleYaz] = useState(false);
   const [duzenleAcik, duzenleYaz] = useState(false);
+  const [siparisDuzenleAcik, siparisDuzenleYaz] = useState(false);
   const [taslakFirma, taslakFirmaYaz] = useState<string | null>(null);
   const [kaldirFirma, kaldirFirmaYaz] = useState<string | null>(null);
   const [kalemFirma, kalemFirmaYaz] = useState<string | null>(null);
@@ -407,6 +409,8 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
   const onayVerir = yazar && !iptal && r.status === 'approval' && approvalState(r).state === 'pending' && onaylayabilir();
   // 4658: onaydaki (onaylı ya da onay bekleyen) karar değerlendirmeye döner; değişir ve yeniden onaya gider, önceki onay sayılmaz.
   const duzenlenir = yazar && !iptal && r.status === 'approval' && !!r.award;
+  // 4658 D2: siparişi verilmiş teklif de düzenlemeye açılır; engelleri (mal kabul, fatura, Logo) sunucu söyler, pencere gösterir.
+  const siparisDuzenlenir = yazar && !iptal && (r.status === 'ordered' || r.status === 'received') && !!r.award;
   return (
     <div className={baslikli ? 'sa-ekran sa-teklif-toplama' : 'sa-teklif-toplama'}>
       {baslikli && <SayfaBasligi baslik={`${rfqNo} · ${r.title}`} simge="tag" geri={{ etiket: 'Tekliflere dön', yap: ayrintidanDon }}
@@ -415,8 +419,9 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
       {iptal ? <p className="sa-tt-not">Talep iptal edildi; teklifler salt okunur.</p> : (
         <div className="sa-tt-ust">
           {!seritsiz && <AsamaSeridi etiket="Teklif toplama aşaması" asamalar={[...TOPLAMA_ASAMALARI]} sira={asama} bilgi={bilgi} />}
-          {((yazar && asama === 5) || asama === 4) && (
+          {((yazar && asama === 5) || asama === 4 || siparisDuzenlenir) && (
             <div className="sa-tt-eylem">
+              {siparisDuzenlenir && <Dugme simge="edit" onClick={() => { siparisDuzenleYaz(true); }}>Düzenlemeye aç</Dugme>}
               {yazar && asama === 5 && <Dugme tur="birincil" simge="cart" onClick={() => { siparisVerAc(r.id); }}>Siparişi ver</Dugme>}
               {duzenlenir && <Dugme simge="edit" onClick={() => { duzenleYaz(true); }}>Düzenle</Dugme>}
               {asama === 4 && <span className="sa-tt-not">{`Onayda: fiyat ve seçim kilitli.${r.status === 'approval' && approvalState(r).state === 'pending' && !onaylayabilir() ? ' Onay, onay yetkisi olan kişide; Onaylar sayfasından verilir.' : ''}`}</span>}
@@ -424,6 +429,7 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
           )}
         </div>
       )}
+      {r.siparisIptalUyarisi && <p className="sa-tt-uyari" role="alert"><Rozet ton="uyari">Logo</Rozet> {r.siparisIptalUyarisi}</p>}
       {kilit && <KilitliSutunNotu ne="Fiyatlar" yetki={YETKI_ADI.satinAlmaFiyati} />}
       {firmalar.length === 0 && (
         <p className="sa-tt-not sa-tt-bos-tablo">Henüz tedarikçi eklenmedi.{tedarikciDegisir && <Dugme tur="birincil" simge="user-plus" onClick={() => { ekleYaz(true); }}>Tedarikçi ekle</Dugme>}
@@ -484,10 +490,22 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
           <ul className="sa-tt-liste">{siparisler.map((o) => <li key={o.qid}><b>{o.orderNo}</b> · {S.suppliers[o.supplierId]?.name ?? ''} · {o.deliveredDate ? 'Geldi' : `beklenen ${fmtDate(o.expectedDate)}`}</li>)}</ul>
         </AcilirBolum>
       )}
+      {(r.iptalEdilenSiparisler ?? []).length > 0 && (
+        <AcilirBolum baslik="İptal edilen siparişler" sayi={(r.iptalEdilenSiparisler ?? []).length} simge="x">
+          <ul className="sa-tt-liste">{(r.iptalEdilenSiparisler ?? []).map((x) => (
+            <li key={`${x.no ?? ''}${x.zaman}`}>
+              <strong>{x.no ?? '-'}</strong> {x.tedarikciAdi}{x.tutar === null ? '' : ` · ${money(Number(x.tutar), x.paraBirimi)}`} · {`${String(x.satirSayisi)} satır`}
+              {' '}<Rozet ton={x.logoIptalDurumu === 'hata' ? 'hata' : x.logoIptalDurumu === 'bekliyor' ? 'uyari' : 'pasif'}>{IPTAL_LOGO_ADI[x.logoIptalDurumu ?? 'yok']}</Rozet>
+              <br /><small>{`${new Date(x.zaman).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })} · ${x.kisiAdi ?? ''} · ${x.gerekce}`}</small>
+            </li>
+          ))}</ul>
+        </AcilirBolum>
+      )}
       <AcilirBolum baslik="Geçmiş" sayi={(r.log ?? []).length} simge="clock">
         <ul className="sa-tt-liste">{[...(r.log ?? [])].reverse().map((l) => <li key={l.id}><small>{new Date(l.at).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })}</small> {l.t}</li>)}</ul>
       </AcilirBolum>
       <input ref={proformaKutusu} type="file" hidden accept="application/pdf,image/*" aria-label="Proforma dosyası" onChange={(e) => { proformaYukle(e.target.files?.[0]); }} />
+      {siparisDuzenlenir && <SiparisDuzenlemePenceresi talepId={r.id} acik={siparisDuzenleAcik} kapat={() => { siparisDuzenleYaz(false); }} />}
       <OnayPenceresi acik={duzenleAcik} baslik="Kararı düzenle" onayMetni="Düzenle"
         onayla={() => { duzenleYaz(false); kararDuzenlemeyeAc(r); }} vazgec={() => { duzenleYaz(false); }}>
         <p>Karar değerlendirmeye döner; fiyat ve seçim değiştirilebilir. Yeniden onaya gönderilince önceki onay sayılmaz, sipariş yeni onayla verilir.</p>
@@ -512,6 +530,8 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
     </div>
   );
 }
+
+const IPTAL_LOGO_ADI = { bekliyor: "Logo'da iptal bekliyor", gonderildi: "Logo'da iptal edildi", hata: 'Logo iptali başarısız', yok: "Logo'ya gitmemişti" } as const;
 
 // 4658: onaydaki karar ve onay geçmişi kalır; durum değerlendirmeye döner (sunucuda kur kilidi kalkar, yeniden gönderimde yenilenir).
 export function kararDuzenlemeyeAc(r: PurchaseRequest): void {

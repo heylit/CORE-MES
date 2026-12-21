@@ -8,6 +8,7 @@ import type { AppUser, ExportFile, LogEntry, MalzemeSecenegi, Material, SiparisF
 import type { KalemZarflariCevabi, SiparisBelgesi, SiparisBelgesiYazimi, TeklifEki, TeklifEkiYazimi, TeklifIstekFormuCevabi, OnayFormuBandi } from "#paylasilan/sozlesme/satin-alma.ts";
 import type { SiparisIrsaliyesi, SonParti } from "#paylasilan/sozlesme/stok.ts";
 import type { OdemePlaniSatiri, SiparisGrubu, SiparisTakibiCevabi, SiparisDegistirGovdesi, SiparisVerGovdesi } from "#paylasilan/sozlesme/satin-alma.ts";
+import type { SiparisDuzenlemesiCevabi } from "#paylasilan/sozlesme/satin-alma.ts";
 import type { SiparisDegerlendirYazimi } from "#paylasilan/sozlesme/satin-alma-siparis-degerlendirmesi.ts";
 import { DEFAULT_SETTINGS } from "./constants.ts";
 import { clone, uid } from "./util.ts";
@@ -233,6 +234,10 @@ export interface Backend {
   /** 2413 a: iptal edilen talep gerekçeyle iptal öncesi durumuna döner; elle durum değiştirmenin tek yolu budur. Sunucu dönüşü
    * genel kayıt kurallarından geçirir ve hareket yazar. turetildi: önceki durum kayıtlı değildi, veriden bulundu. Başarısızsa ileti gösterilir, null döner. */
   iptaliGeriAl(talepId: string, gerekce: string): Promise<{ durum: RequestStatus; turetildi: boolean } | null>;
+  /** 4658 D2: siparişi verilmiş talebin "Düzenlemeye aç" ön bakışı (engel ve uyarılar). Başarısızsa ileti gösterilir, null döner. */
+  siparisDuzenlemesi(talepId: string): Promise<SiparisDuzenlemesiCevabi | null>;
+  /** 4658 D2: siparişler iptal izine geçer, talep değerlendirmeye döner (yeniden onay gerekir). Başarısızsa ileti gösterilir, null döner. */
+  duzenlemeyeAc(talepId: string, gerekce: string): Promise<{ uyarilar: string[] } | null>;
   /** Kart #1310: teslim yöntemi; "biz alacağız" siparişi sevkiyatta alım olarak bekletir. Başarısızsa ileti gösterilir, false döner. */
   teslimYontemi(talepId: string, teslimYontemi: 'firma_getirir' | 'biz_alacagiz' | null): Promise<boolean>;
   /** D6 b: siparişin tedarikçisinin alış faturaları (fatura finansta girilir). Başarısızsa ileti gösterilir, null döner. */

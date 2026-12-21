@@ -126,6 +126,8 @@ export function talepEkrana(t: Talep): PurchaseRequest {
     ...(t.ayrilma ? { ayrilma: t.ayrilma } : {}),
     ...(t.birlesme ? { birlesme: { id: t.birlesme.talepId, no: t.birlesme.no, status: DURUM_T[t.birlesme.durum] } } : {}),
     ...(t.kaynaklar?.length ? { kaynaklar: t.kaynaklar.map((x) => ({ id: x.talepId, no: x.no, kalemIdleri: x.kalemIdleri })) } : {}),
+    ...(t.iptalEdilenSiparisler?.length ? { iptalEdilenSiparisler: t.iptalEdilenSiparisler } : {}),
+    ...(t.siparisIptalUyarisi ? { siparisIptalUyarisi: t.siparisIptalUyarisi } : {}),
     weights: t.agirliklar === null ? null : { cost: t.agirliklar.maliyet, lead: t.agirliklar.termin, supplier: t.agirliklar.tedarikci, warranty: t.agirliklar.garanti },
     items: t.kalemler.map((i) => {
       const bag = t.kalemBaglari?.find((b) => b.kalemId === i.id);
@@ -659,6 +661,28 @@ const backend: Backend = {
       } catch (h) {
         await hata(h);
         return false;
+      }
+    });
+  },
+  async siparisDuzenlemesi(id) {
+    try {
+      return await uc.get('/satin-alma-talepleri/:id/siparis-duzenlemesi', { parametre: { id }, ...sure });
+    } catch (h) {
+      await hata(h);
+      return null;
+    }
+  },
+  duzenlemeyeAc(id, gerekce) {
+    return sirayla(id, async () => {
+      const sun = talepSunucu.get(id);
+      if (sun === undefined) return null;
+      try {
+        const c = await uc.post('/satin-alma-talepleri/:id/duzenlemeye-ac', { parametre: { id }, govde: { gerekce, surum: sun.surum }, ...sure });
+        applyLocal('requests', id, talepEkrana(c.talep));
+        return { uyarilar: c.uyarilar };
+      } catch (h) {
+        await hata(h);
+        return null;
       }
     });
   },
