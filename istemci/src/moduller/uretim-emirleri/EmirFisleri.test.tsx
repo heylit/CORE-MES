@@ -95,7 +95,7 @@ describe('Emrin fişleri (3175)', () => {
   });
 
   it('4620 D7d2a: hazır lot notu brüt altında (plan MRP ile aynı metin)', async () => {
-    const lot = { lotNo: 'UL-ORN-1', emirId: 3, emirNo: 'ORN-E1', emirAdet: 20, opNo: 20, adet: 5, dusulen: 0, neden: 'sartli' as const };
+    const lot = { lotNo: 'UL-ORN-1', emirId: 3, emirNo: 'ORN-E1', emirAdet: 20, opNo: 20, adet: 5, dusulen: 0, neden: 'sartli' as const, dugum: null };
     sunucuKur(OKUYUCU, {
       'GET /stok/uretim-emirleri/3/fisler': () => json(200, cevap(false)),
       'GET /plan/uretim-emirleri/3/mrp': () => json(200, { ...mrp, stokGorunur: true, satirlar: [{ ...mrp.satirlar[0]!, hazirLotlar: [lot] }] }),

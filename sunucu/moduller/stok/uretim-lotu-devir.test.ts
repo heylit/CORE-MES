@@ -18,7 +18,7 @@ import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { emirBaslat, emirBitir, emirSayim, operatorTerminaliyle, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 import { adimStatusuCozucusuKaydet } from './servis.ts';
-import { sahipsizUretimLotlari } from './disari.ts';
+import { parcaRevizyonuCozucusu, sahipsizUretimLotlari } from './disari.ts';
 
 // 4620 D7d3: sahipsiz üretim lotu (emri iptal ya da bitmiş) aynı ürün ve revizyondaki açık emre bağlanır (KURGU madde 9 a; Risk D7d3 plan
 // koşul 1-4 ve rezerve koşul 1-4; Test plan bakışı T1-T14).
@@ -489,5 +489,71 @@ describe('stok: sahipsiz lotu emre bağlama (gerçek PostgreSQL)', () => {
     const y = await kurulum({ sonOp: 0 });
     const t = mrpIhtiyaciCevabi.parse((await istek('yonetici', 'GET', '/plan/mrp-ihtiyaci')).govde).satirlar.find((z) => z.malzeme.id === y.hm);
     assert.deepEqual([t?.brut, t?.hazirLotlar.length], [10, 0], 'statüsüz lot');
+  });
+
+  // 4620 D7d2b (Test T2b-9, T2b-12): emri olmayan, MRP'nin ağaçla açtığı ürünün sahipsiz lotu ağaçta düşer. P'nin açık emri mm'den 10
+  // ister; mm'nin açık emri yok, stoğu yok: mm yürürlükteki rotasıyla açılır (OP10 HA 1/adet, OP20 boş, OP30 HC 1/adet). Lot 6 adet OP20'de.
+  test('D7d2b MRP ağaç: emri olmayan ürünün lotu OP<=20 hammaddesini 6 adetlik azaltır; OP30 tam; stok görmeyende bugünkü açılım', async () => {
+    const x = await kurulum();
+    await emirDurumu(x.b, 'iptal');
+    if (!cerezler.has('yonetici')) {
+      const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'yonetici', parola: PAROLA } });
+      cerezler.set('yonetici', String(g.headers['set-cookie']).split(';')[0] ?? '');
+    }
+    const adim = (opNo: number, bilesenler: { malzemeId: number; miktar: number; fireYuzde: number }[]) => ({
+      opNo: null, operasyonTipiId: tip, ad: `Adım ${String(opNo)}`, kaynak: { tur: 'makine', id: x.a.makine }, ayarSuresiDk: 10, birimSureDk: 1,
+      bagimlilik: 'bekleyen', devirAdedi: null, firePayiYuzde: 0, makineKullanimi: 'tek', enKucukParca: null, yenidenAyar: true,
+      adaylar: [], bilesenler, yanUrunler: [],
+    });
+    const rota = async (urun: number, adimlar: unknown[]): Promise<number> => {
+      const ac = await istek<{ id: number; surum: number }>('yonetici', 'POST', `/rota/urunler/${String(urun)}/taslak-ac`, { kaynak: { tur: 'bos' } });
+      assert.equal(ac.durum, 200, JSON.stringify(ac.govde));
+      const k = await istek<{ surum: number }>('yonetici', 'POST', `/rota/revizyonlar/${String(ac.govde.id)}/kaydet`, { surum: 1, aciklama: null, adimlar });
+      assert.equal(k.durum, 200, JSON.stringify(k.govde));
+      const g = await istek<{ surum: number }>('yonetici', 'POST', `/rota/revizyonlar/${String(ac.govde.id)}/onaya-gonder`, { surum: k.govde.surum });
+      assert.equal(g.durum, 200, JSON.stringify(g.govde));
+      const o = await istek('yonetici', 'POST', `/rota/revizyonlar/${String(ac.govde.id)}/onayla`, { surum: g.govde.surum, yururlugeAl: true });
+      assert.equal(o.durum, 200, JSON.stringify(o.govde));
+      return ac.govde.id;
+    };
+    // Fikstürün elle açtığı revizyon son harfte (ZZ); yeni taslak harf bulabilsin.
+    await o().sahip.sorgu('ALTER TABLE rota_revizyonu DISABLE TRIGGER USER');
+    await o().sahip.sorgu("UPDATE rota_revizyonu SET harf = 'A' WHERE id = $1", [revizyonlar.get(x.mm)]);
+    await o().sahip.sorgu('ALTER TABLE rota_revizyonu ENABLE TRIGGER USER');
+    const ha = await kart('hammadde');
+    const hc = await kart('hammadde');
+    const mmRota = await rota(x.mm, [adim(10, [{ malzemeId: ha, miktar: 1, fireYuzde: 0 }]), adim(20, []), adim(30, [{ malzemeId: hc, miktar: 1, fireYuzde: 0 }])]);
+    const p = await kart('mamul');
+    const pRota = await rota(p, [adim(10, [{ malzemeId: x.mm, miktar: 1, fireYuzde: 0 }])]);
+    const e = await istek<Hata>('yonetici', 'POST', `/rota/revizyonlar/${String(pRota)}/emre-kopyala`, { projeId, adet: 10, teslim: null });
+    assert.equal(e.durum, 200, JSON.stringify(e.govde));
+    // Lot, mm'nin yürürlükteki rotasında doğmuş gibi (fikstürdeki emir rotası elle açılmış iptal revizyondu).
+    await o().sahip.sorgu('UPDATE stok_refakat_partisi SET rota_revizyonu_id = $2 WHERE id = $1', [x.ul.id, mmRota]);
+    parcaRevizyonuCozucusu(async (_db, idler) => new Map(idler.filter((id) => id === x.mm).map((id) => [id, 'orn-a'] as const)));
+    try {
+      const oku = async (kim: string) => {
+        const c = await istek(kim, 'GET', '/plan/mrp-ihtiyaci');
+        assert.equal(c.durum, 200, JSON.stringify(c.govde));
+        return mrpIhtiyaciCevabi.parse(c.govde).satirlar;
+      };
+      const l = await oku('yonetici');
+      const brut = (no: number) => l.find((s) => s.malzeme.id === no)?.brut;
+      assert.deepEqual([brut(ha), brut(hc)], [4, 10], 'OP10 hammaddesi 10 - 6; OP30 tam');
+      const mmSatiri = l.find((s) => s.malzeme.id === x.mm);
+      assert.deepEqual([mmSatiri?.brut, mmSatiri?.serbest, mmSatiri?.acildi], [10, null, true], 'Risk 3: ürünün kendi brütü değişmez (stok kaydı yok: serbest ve net null)');
+      assert.deepEqual(l.find((s) => s.malzeme.id === x.mm)?.hazirLotlar.map((h) => [h.lotNo, h.emirNo, h.opNo, h.dusulen, h.dugum?.id]), [[x.ul.lotNo, null, 20, 6, x.mm]]);
+      assert.deepEqual(l.find((s) => s.malzeme.id === ha)?.hazirLotlar.map((h) => h.lotNo), [x.ul.lotNo], 'yaprak satırı lotu gösterir');
+      assert.deepEqual(l.find((s) => s.malzeme.id === hc)?.hazirLotlar, []);
+      if (!cerezler.has('mrp_stoksuz')) {
+        const r = (await o().vt.tek<{ id: number }>("INSERT INTO rol (kod, ad) VALUES ('mrp_stoksuz', 'mrp_stoksuz') RETURNING id"))!.id;
+        await o().vt.sorgu("INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, 'plan.planlama-oku')", [r]);
+        await kisiEkle('mrp_stoksuz');
+      }
+      const s = await oku('mrp_stoksuz');
+      assert.deepEqual([s.find((y) => y.malzeme.id === ha)?.brut, s.find((y) => y.malzeme.id === x.mm)?.hazirLotlar.length], [10, 0], 'T2b-9');
+      // Lot yokken eski değer: lot başka revizyonda.
+      await o().sahip.sorgu('UPDATE stok_refakat_partisi SET rota_revizyonu_id = $2 WHERE id = $1', [x.ul.id, revizyonlar.get(x.mm)]);
+      assert.equal((await oku('yonetici')).find((y) => y.malzeme.id === ha)?.brut, 10, 'rota revizyonu farklı lot düşmez');
+    } finally { parcaRevizyonuCozucusu(async () => new Map()); }
   });
 });

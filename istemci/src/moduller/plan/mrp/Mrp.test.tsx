@@ -56,7 +56,7 @@ describe('malzeme ihtiyacı ekranı', () => {
   });
 
   it('4620 D7d2a: hazır lot notu brüt altında, yalnız lotlu satırda', async () => {
-    const lot = { lotNo: 'UL-ORN-1', emirId: 1, emirNo: 'E-1', emirAdet: 100, opNo: 20, adet: 40, dusulen: 40, neden: null };
+    const lot = { lotNo: 'UL-ORN-1', emirId: 1, emirNo: 'E-1', emirAdet: 100, opNo: 20, adet: 40, dusulen: 40, neden: null, dugum: null };
     ciz({ ...RAPOR, satirlar: RAPOR.satirlar.map((s, i) => (i === 1 ? { ...s, hazirLotlar: [lot] } : s)) });
     await ac();
     await screen.findByText('HM-1');
@@ -64,6 +64,16 @@ describe('malzeme ihtiyacı ekranı', () => {
     expect(not.querySelector('.tc-mrp-sayi-not-ek')?.textContent).toBe('E-1');
     expect(screen.getAllByText(/UL-ORN-1/).length).toBe(1);
     expect(document.querySelectorAll('.tc-mrp-sayi-not').length).toBe(3);
+  });
+
+  it('4620 D7d2b: ağaçta düşen (emirsiz) lot notu "ağaçta (YM)" der; emir no ya da bağlantı uydurmaz', async () => {
+    const lot = { lotNo: 'UL-ORN-5', emirId: null, emirNo: null, emirAdet: null, opNo: 20, adet: 6, dusulen: 6, neden: null, dugum: { id: 1, kod: 'YM-1' } };
+    ciz({ ...RAPOR, satirlar: RAPOR.satirlar.map((s, i) => (i === 0 ? { ...s, hazirLotlar: [lot] } : s)) });
+    await ac();
+    await screen.findByText('HM-1');
+    const not = screen.getByText(/UL-ORN-5 OP20'de 6 adet hazır, brütten düşüldü/).closest('.tc-mrp-sayi-not')!;
+    expect(not.querySelector('.tc-mrp-sayi-not-ek')?.textContent).toBe('ağaçta (YM-1)');
+    expect(not.querySelector('a')).toBeNull();
   });
 
   it('4620 D7d1: yarı mamulün serbest stoğu altında farklı revizyon "sayılmadı", bilinmeyen "sayıldı"; revizyonsuz satırda not yok', async () => {
