@@ -770,6 +770,14 @@ async function teslimZemini(db: Db, konumIdleri: ReadonlySet<number>): Promise<T
 // Kendi gönderdiğim gelen sayılmaz; başka kişiye yazılan teslim (STK-T8) o kişinindir.
 // Soru 133: kişiye teslim istasyona teslimdir; alıcı adı yalnız bilgi, istasyondaki herkes görür (kapsamı çağıran süzer).
 export const banaGelen = (t: TeslimHam, kisiId: number): boolean => t.gonderenKisiId !== kisiId;
+// 4656 (kart c): Depo işlerinde yolda gelen bütün teslimler görünür, kişinin kendi gönderdiği dahil (Teslim kutusundaki "gelenler"den
+// farkı yalnız budur; kapsam aynı).
+export async function yoldakiTeslimIsleri(db: Db, k: Kullanici): Promise<Teslim[]> {
+  const kapsam = await kapsamOku(db, k.id);
+  const sinirsiz = kapsamSuzgeci(kapsam) === null;
+  const istasyonlar = sinirsiz ? null : (await kapsamdakiIstasyonlar(db, kapsam)).map((i) => i.id);
+  return teslimleriAdlandir(db, await sorgular.yoldakiGelenler(db, istasyonlar, islemVarMi(k, 'stok.transfer')));
+}
 export async function teslimKutusu(db: Db, k: Kullanici): Promise<TeslimKutusuCevabi> {
   const kapsam = await kapsamOku(db, k.id);
   const istasyonlar = await kapsamdakiIstasyonlar(db, kapsam);
