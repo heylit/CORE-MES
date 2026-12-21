@@ -9,7 +9,7 @@ import { api } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { durumMetni, isMalzemeDurumu, isMalzemeleriAnahtari, TESLIM_KUTUSU } from './is-malzeme-durumu.ts';
-import { teslimAlIstasyonu } from './teslim-yeri.ts';
+import { teslimAlIstasyonu, terminalIstasyonKodu } from './teslim-yeri.ts';
 import { BilgiOkut, OkutAlani } from './OkutPaneli.tsx';
 import { OkutarakSayim } from './OkutarakSayim.tsx';
 import { AcilisOkut } from './AcilisOkut.tsx';
@@ -163,7 +163,7 @@ function TeslimPaneli({ odak, istek, kapat }: { odak: MalzemeTeslimOdagi | null;
   const [istasyonSecimi, setIstasyonSecimi] = useState<number | null>(null);
   const son = kisiId === null ? null : sonKonum(kisiId);
   const secim = istasyonSecimi ?? (son === 0 && odak === null ? 0 : null);
-  const istasyonId = secim === 0 ? null : secim ?? (kutu.data ? teslimAlIstasyonu(kutu.data, odak?.istasyonId ?? null, son) : null);
+  const istasyonId = secim === 0 ? null : secim ?? (kutu.data ? teslimAlIstasyonu(kutu.data, odak?.istasyonId ?? null, son, terminalIstasyonKodu()) : null);
   const istasyonSec = (id: number | null) => { setIstasyonSecimi(id ?? 0); if (kisiId !== null) sonKonumYaz(kisiId, id ?? 0); };
   const depocu = islemler.includes('stok.transfer');
   const sonIslemler = useSonIslemlerim();
@@ -267,7 +267,8 @@ function Kutucuklar({ kutu, gorunum, sayimda, git, istasyonId, sec, sepetSayi, s
   kutu: TeslimKutusuCevabi; gorunum: Gorunum; sayimda: boolean; git: (g: Gorunum) => void; istasyonId: number | null; sec: (id: number) => void; sepetSayi: number | null; sepetAc: () => void;
 }) {
   const depocu = useIslem('stok.transfer');
-  const alIstasyonu = teslimAlIstasyonu(kutu, null, null);
+  // 4653: Gelen, Elimde, İste ve Teslim et paneldeki tek istasyonu kullanır.
+  const alIstasyonu = istasyonId;
   const sepetIstasyonu = istasyonId;
   const digerleri = kutu.istasyonlar.length > DIGER_SEPET_SINIRI ? [] : kutu.istasyonlar.filter((i) => i.id !== sepetIstasyonu);
   const digerSepetler = useQueries({

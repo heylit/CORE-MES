@@ -939,10 +939,17 @@ export function istekliTeslimEngeli(
 }
 // STK-T7: "nereden" kendiliğinden dolar: kişinin açık işinin istasyonu kapsamındaysa o; açık işi yoksa kapsamında tek istasyon
 // varsa o; ikisi de değilse kişi seçer.
-export function buradakiIstasyon(acikIstasyonId: number | null, kapsamdakiler: readonly number[]): number | null {
+// 4653: açık işten sonra kişinin bugün geçerli ataması (istasyon ya da makinesinin istasyonu) tek istasyonu gösteriyorsa o gelir; kapsam
+// dışındaki atama sayılmaz (yetki değişmez). Atamalar istasyonlar modülünden okunur; ekip üyeliği sayılmaz.
+export function buradakiIstasyon(acikIstasyonId: number | null, kapsamdakiler: readonly number[], atananlar: readonly number[] = []): number | null {
   if (acikIstasyonId !== null && kapsamdakiler.includes(acikIstasyonId)) return acikIstasyonId;
+  const kendi = kapsamdakiAtananlar(kapsamdakiler, atananlar);
+  if (kendi.length === 1) return kendi[0]!;
   return kapsamdakiler.length === 1 ? kapsamdakiler[0]! : null;
 }
+// Kişinin kapsamındaki atandığı istasyonlar, tekrarsız ve atama sırasıyla; seçim listesinde bunlar önce gelir.
+export const kapsamdakiAtananlar = (kapsamdakiler: readonly number[], atananlar: readonly number[]): number[] =>
+  [...new Set(atananlar)].filter((id) => kapsamdakiler.includes(id));
 // İstenenden fazla teslim edilebilir (kullanıcı kararı "Uyarıyla izin", kart #1413); kayda yazılacak not, fazla değilse null.
 export function istenenFazlaNotu(istenen: string, verilen: string): string | null {
   return binde(verilen) > binde(istenen) ? `istenenden fazla (istenen ${bindenMetin(binde(istenen))})` : null;
