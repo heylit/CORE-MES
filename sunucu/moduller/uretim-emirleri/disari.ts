@@ -1068,7 +1068,7 @@ export { uretimAkisiAsamaKayitlari, uretimAkisiEmirleri, uretimAkisiKayitlari } 
 export { KAPANIS_OKUMA_ISLEMLERI } from './kurallar.ts';
 export type { AkisKaynakSatiri, AkisKaynakTuru, AsamaKaynakSatiri, AsamaKaynakTuru } from './sorgular/uretim-akisi/sorgular.ts';
 // 4219 D4: SmartES makinesinde terminal ya da elle gelen komutun reddi (akış listesinde "sahip SmartES").
-export { SMARTES_URETIMI } from './kurallar.ts';
+export { SMARTES_URETIMI, hedefAsimiReddiMi } from './kurallar.ts';
 // 4623 A: tezgâh bağlantısının yazabilmesi kaynağa ve çalışmanın sahibine göre (null açık; değilse nedeni).
 export { tezgahSayimReddi } from './servis.ts';
 export { ADIM_BASLAMIS, TERMINAL_KAYNAK, TEZGAH_SAHIP_BILINMIYOR, TEZGAH_SMARTES_BASLATTI, sahipReddiMetni } from './kurallar.ts';

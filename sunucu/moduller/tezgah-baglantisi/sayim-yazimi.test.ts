@@ -515,6 +515,42 @@ describe('Doğrudan kip yazımı (kart 4289 D3, gerçek PostgreSQL)', () => {
     }
   });
 
+  // 4672 D5 (Risk notu): "hedefi aşan sayım" Durdurur iken sunucu reddi hata değil aşım beklemesidir; sayaç imleci ilerlemez, sayım kaybolmaz.
+  test('4672: hedef aşımı Durdurur iken Doğrudan yazım reddi asim bekler (hata değil); sayım yazılmaz', async () => {
+    const SATIR = 'uretim-emirleri.terminal-hedef-asimi';
+    await o().sahip.sorgu(
+      "INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, '\"durdur\"', $2) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger", [SATIR, yoneticiId]);
+    try {
+      await kip('dogrudan');
+      sira += 1;
+      const onceki = await yeniMakine(`ORN-MD-${String(sira)}`);
+      const cihaz = `ORN-D${String(sira).padStart(2, '0')}`;
+      const makineId = await yeniMakine(`ORN-MD-${String(sira)}B`);
+      const acilan = await emirAc([adim(onceki, 1), adim(makineId, 2, 'akisli')]);
+      const [a1, a2] = acilan.isEmriIdleri as [number, number];
+      const emirId = acilan.uretimEmriId;
+      // Sayım kendi anını (şimdi) taşır; ikinci adım ondan önce başlar (kayıt anı emrin son olayından önce olamaz).
+      await o().vt.tx((db) => emirBaslat(db, yonetici, emirId, [onceki], z('08:00').toISOString(), a1));
+      await o().vt.tx((db) => emirBaslat(db, yonetici, emirId, [makineId], z('08:01').toISOString(), a2));
+      await o().vt.tx((db) => emirSayim(db, yonetici, emirId, { tur: 'saglam', adet: 2, makineId: onceki }, { isEmriId: a1 }));
+      await o().vt.tx((db) => kararliSayimiSonuclandir(db, yoneticiId, emirId, 'onay', a1));
+      const m: Makine = { cihaz, makineId, emirId, isEmriId: a2, sayac: 100 };
+      await o().vt.tx(async (db) => {
+        await eslemeYaz(db, cihaz, { makineId, cevrimdeParca: 1, durusEsigiDk: 5 }, yoneticiId);
+        await sayacDegisimiYaz(db, cihaz, z('07:59'), null, m.sayac, BICIM);
+      });
+      await tazeTur('09:50');
+      await artir(m, '09:51', 3);
+      await tazeTur('09:52');
+      assert.equal(await toplam(m), 0);
+      const im = await imlec(m);
+      assert.equal(im?.bekleme, 'asim', JSON.stringify(im));
+      assert.equal(im?.hata ?? null, null);
+    } finally {
+      await o().sahip.sorgu('DELETE FROM ayar WHERE anahtar = $1', [SATIR]);
+    }
+  });
+
   test('aşım: adıma girenden fazla sayım kendiliğinden yazılmaz, asim bekler; onay uyarıyla yazar', async () => {
     await kip('dogrudan');
     sira += 1;

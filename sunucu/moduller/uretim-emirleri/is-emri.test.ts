@@ -23,7 +23,7 @@ import {
   isEmriSureOzeti,
   acikIsEmirleri, acikIsEmri, bitenEmirler, bitenIsEmirleri, calismayaGecisAnlari, emirDilimi, istasyonDurusSureleri, fasonDonusuKaydet, isEmriPlanBilgileri, kirilimStandartSureleri, kisininHurdaNedenleri, kisininIsEmirleri, partiKomutuReddi, refakatKarti, standartSureler, planlanacakIsEmirleri, rotasizIsEmirleri, saglamSayimDinle, kaliteKarariDinle, hazirlikTamamlandiDinle, sonGirisler, uretimEmriAc, uretimEmriOzeti,
 } from './disari.ts';
-import { emirIptalDinle, fasonGidisYaz, fasonGonderimleri, fasonHareketiDinle, fasonIsEmriBelgesi, isEmriKontrolListesi, refakatKartiSayimlari, testAcilisKontrolModeli } from './disari.ts';
+import { emirIptalDinle, smartesSayimi, fasonGidisYaz, fasonGonderimleri, fasonHareketiDinle, fasonIsEmriBelgesi, isEmriKontrolListesi, refakatKartiSayimlari, testAcilisKontrolModeli } from './disari.ts';
 import type { EmirIptalOlayi, FasonHareketiOlayi, IsEmriGirdisi, SayimKirilimi } from './disari.ts';
 import {
   ADIM_BASLAMAMIS, ADIM_YOK, KAPSAM_DISI, ADIMLI_IPTAL_DURUMU, ADIMLI_IPTAL_KOLLU, HAZIRLIK_AYARSIZ, AYAR_PLANLI_DEGIL, AYAR_YINELENDI, BIRLESTIRME_ALT_PARTILI, BIRLESTIRME_KOK, BIRLESME_BEKLENIYOR, BIRLESME_GELMEDI, BIRLESTIRME_EK_ADIM, BOLME_ADET, BOLME_BASLAMIS, BOLME_URETILMIS, PARTI_BOL_KAPALI, EK_ADIM_KALDIR_BASLAMIS, EK_ADIM_ROTA, KOL_ALT_PARTILI,
@@ -32,6 +32,8 @@ import {
   BILESEN_GECERSIZ, IS_EMRI_BAGLI_KAYIT, IS_EMRI_MALIYETI_DONDURULMUS, IS_EMRI_SIPARISE_BAGLI, IS_EMRI_STOK_HAREKETLI, IS_EMRI_YOK, ROTALI_EMIR_ADIMI, ROTASIZ_ADIM_BASLAMIS, ROTASIZ_EMIR_KAPALI,
 } from './kurallar.ts';
 import { hazirlikCozucusuKaydet } from './hazirlik.ts';
+import { elleEngelleriyle } from './kural-gecisi.ts';
+import { emirSayim as servisEmirSayim } from './servis.ts';
 import type { HazirlikCozucusu } from './hazirlik.ts';
 import { eskiPartiBol } from './test-eski-parti.ts';
 
@@ -818,7 +820,10 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     const ist2 = await istasyonKur();
     const { uretimEmriId: id } = await ac([adim(1, { tur: 'makine', id: await makineKur(ist1) }), adim(2, { tur: 'makine', id: await makineKur(ist2) })], { adet: 10 });
     assert.equal((await terminal(`/${id}/baslat`)).durum, 200);
-    assert.equal((await terminal(`/${id}/sayim`, { tur: 'saglam', adet: 12 })).durum, 200, 'ilk adım emir adedini aşabilir');
+    const ilk = await terminal(`/${id}/sayim`, { tur: 'saglam', adet: 12 });
+    assert.equal(ilk.durum, 200, 'ilk adım emir adedini aşabilir (hedef aşımı kurulumda Uyarır)');
+    // 4672 madde 1 a: öncülsüz adımda hedef emir adedidir; aşım uyarıyla döner.
+    assert.match((ilk.govde as { uyari?: string | null }).uyari ?? '', /sayılan 12, hedef 10; 2 fazla \(OP 10\)/);
     await ilkParcaOnay(id);
     assert.equal((await terminal(`/${id}/sayim`, { tur: 'saglam', adet: -8 })).durum, 200);
     assert.equal((await terminal(`/${id}/bitir`, {})).durum, 200);
@@ -835,6 +840,54 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     const bitir = await terminal(`/${id}/bitir`, { saglamAdet: 4 });
     assert.equal(bitir.durum, 200);
     assert.deepEqual((await ayrinti(id)).isEmirleri.map((i) => i.saglamAdet), [4, 4]);
+  });
+
+  // 4672 (karar 21.12 madde 1 a): "Hedefi aşan sağlam sayım" Durdurur iken terminal ekranı dışındaki yoldan gelen sayım da reddedilir.
+  test('4672: hedef aşımı Durdurur iken ilk adımda emir adedini, sonraki adımda adıma gireni aşan sağlam reddedilir; hedefe kadar yazılır', async () => {
+    const SATIR = 'uretim-emirleri.terminal-hedef-asimi';
+    const kip = (d: string) => o().sahip.sorgu(
+      "INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, $2, (SELECT min(id) FROM kisi)) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger",
+      [SATIR, JSON.stringify(d)]);
+    const ist1 = await istasyonKur();
+    const ist2 = await istasyonKur();
+    const { uretimEmriId: id } = await ac([adim(1, { tur: 'makine', id: await makineKur(ist1) }), adim(2, { tur: 'makine', id: await makineKur(ist2) })], { adet: 10 });
+    await kip('durdur');
+    try {
+      assert.equal((await terminal(`/${id}/baslat`)).durum, 200);
+      const red = await terminal(`/${id}/sayim`, { tur: 'saglam', adet: 11 });
+      assert.equal(red.durum, 409);
+      assert.match((red.govde as { mesaj?: string }).mesaj ?? '', /Hedef 10 adet \(OP 10\); bu sayımla 11 olur/);
+      assert.equal((await terminal(`/${id}/sayim`, { tur: 'saglam', adet: 10 })).durum, 200, 'hedefe kadar yazılır');
+      assert.equal((await terminal(`/${id}/sayim`, { tur: 'saglam', adet: 1 })).durum, 409, 'karar bekleyen 10 da hedefe sayılır');
+      const ilkAdim = (await ayrinti(id)).isEmirleri[0]!.id;
+      // SmartES ve Üretim akışı elle girişi kendi kurallarıyla geçer: hedef reddi yok.
+      await o().vt.tx((db) => smartesSayimi(db, yoneticiId, id, { tur: 'saglam', adet: 1 }, { onayKimligi: 946721, isEmriId: ilkAdim }));
+      await o().vt.tx((db) => elleEngelleriyle(db, () => servisEmirSayim(db, yoneticiId, id, { tur: 'saglam', adet: 1 }, { isEmriId: ilkAdim })));
+      await kip('sor');
+      assert.equal((await terminal(`/${id}/sayim`, { tur: 'saglam', adet: 1 })).durum, 200, 'Gerekçeyle geç sunucuda reddetmez (gerekçeyi terminal sorar)');
+      await kip('durdur');
+      assert.equal((await terminal(`/${id}/sayim`, { tur: 'saglam', adet: -3 })).durum, 200);
+      await ilkParcaOnay(id);
+      assert.equal((await terminal(`/${id}/sayim`, { tur: 'saglam', adet: -6 })).durum, 200, 'düşürmek serbest');
+      assert.equal((await terminal(`/${id}/bitir`, {})).durum, 200);
+      assert.equal((await terminal(`/${id}/baslat`)).durum, 200);
+      assert.equal((await terminal(`/${id}/sayim`, { tur: 'saglam', adet: 5 })).durum, 409, 'OP1 4 verdi; OP2 5 sayamaz');
+      assert.equal((await terminal(`/${id}/sayim`, { tur: 'saglam', adet: 4 })).durum, 200);
+      await kip('gec');
+      assert.equal((await terminal(`/${id}/sayim`, { tur: 'saglam', adet: 1 })).durum, 200, 'Uyarır: aşım yazılır');
+      // Dal çarpanı: öncülsüz dal adımının hedefi emir adedi x çarpan (4 x 2 = 8).
+      await kip('durdur');
+      const ist3 = await istasyonKur();
+      const { uretimEmriId: dalli } = await ac([
+        adim(1, { tur: 'makine', id: await makineKur(ist3) }, { opNo: 1010, dal: 'K1', adetCarpani: 2, onculler: [] }),
+        adim(2, { tur: 'makine', id: await makineKur(await istasyonKur()) }, { opNo: 10, onculler: [{ opNo: 1010, tur: 'bekleyen', devirAdedi: null }] }),
+      ], { adet: 4 });
+      assert.equal((await terminal(`/${dalli}/baslat`)).durum, 200);
+      assert.equal((await terminal(`/${dalli}/sayim`, { tur: 'saglam', adet: 8 })).durum, 200, 'çarpanlı hedefe kadar');
+      assert.equal((await terminal(`/${dalli}/sayim`, { tur: 'saglam', adet: 1 })).durum, 409, 'çarpanlı hedef aşılınca');
+    } finally {
+      await o().sahip.sorgu('DELETE FROM ayar WHERE anahtar = $1', [SATIR]);
+    }
   });
 
   test('#1185: kaynağı atanmamış adımlı emir salt okunur listede ve ayrıntıda görünür; istasyonsuz=1 verilmezse listeye girmez', async () => {

@@ -2157,6 +2157,21 @@ export function oncekiBitmediIhlali<T extends SiraAdimi>(adimlar: readonly T[], 
 export const adimEksigi = (giren: number | null, sayilan: number): number | null => (giren === null ? null : giren - sayilan);
 
 // 647 a: sayım sınırı reddetmez, uyarır ve iz bırakır (aşan satır sayım defterinden okunur).
+// 4672 (karar 21.12 madde 1 a): "hedefi aşan sağlam sayım" satırı sunucuda da geçerlidir, yalnız ekranda değil. Hedef adıma giren,
+// öncülsüz adımda emrin (dalda çarpanlı) adedidir. Durdurur reddeder; Gerekçeyle geç'in gerekçesini terminal sorar, sunucu Uyarır gibi geçer.
+export const HEDEF_ASIMI_AYARI = 'uretim-emirleri.terminal-hedef-asimi';
+const HEDEF_ASIMI_RET = 'Hedefi aşan sağlam sayılmaz (ayar Durdurur).';
+export const hedefAsimiIhlali = (hedef: number, toplam: number, opNo: number | null): string =>
+  `Hedef ${hedef} adet${opNo === null ? '' : ` (OP ${opNo})`}; bu sayımla ${toplam} olur. ${HEDEF_ASIMI_RET}`;
+// Tezgâhın Doğrudan yazımı bu reddi aşım beklemesi sayar (hata değil): sayaç imleci ilerlemez, sayım kaybolmaz.
+export const hedefAsimiReddiMi = (ileti: string): boolean => ileti.endsWith(HEDEF_ASIMI_RET);
+export function hedefAsimiUyarisi(hedef: number | null, mevcut: number, fark: number, opNo: number | null): string | null {
+  if (hedef === null || fark <= 0 || mevcut + fark <= hedef) return null;
+  return `Bu adımda sayılan ${mevcut + fark}, hedef ${hedef}; ${mevcut + fark - hedef} fazla${opNo === null ? '' : ` (OP ${opNo})`}.`;
+}
+export const hedefAsimiDurdurur = (kip: unknown, hedef: number | null, mevcut: number, fark: number): boolean =>
+  kip === 'durdur' && hedef !== null && fark > 0 && mevcut + fark > hedef;
+
 export function sayimAsimiUyarisi(giren: number | null, mevcut: number, fark: number, opNo: number | null): string | null {
   if (giren === null || fark <= 0 || mevcut + fark <= giren) return null;
   return `Bu adımda sayılan ${mevcut + fark}, önceki adımdan gelen ${giren}; ${mevcut + fark - giren} fazla${opNo === null ? '' : ` (OP ${opNo})`}. Önceki adımın sayımı eksik girilmiş olabilir.`;
