@@ -16,6 +16,18 @@ const YOK = '—';
 // Emir satırında iş emrine ait sütun boş kalır (çizgi "değer yok" demektir, burada değer bu satırın değildir).
 const BOS = <span className="tc-ie-emirde-bos" />;
 
+// 4669: planda bölünmüş iş salt okunur gösterilir (pay başına kaynak ve adet); bölme ve düzenleme planda.
+function planPaylari(paylar: NonNullable<IsEmri['planPaylari']>): ReactNode {
+  // Kaynak adı sayıyla bitebilir; adet ayrı satırda ve birimiyle yazılır.
+  const satirlar = paylar.map((p) => `${p.kaynak.ad}: ${String(p.adet)} adet`);
+  return (
+    <span className="tc-emir-yigin" title={`Planda ${String(paylar.length)} paya bölündü: ${satirlar.join(', ')}`}>
+      <span className="tc-ie-kaynak-bos">Planda {paylar.length} paya bölündü</span>
+      {satirlar.map((x, n) => <span key={n}>{x}</span>)}
+    </span>
+  );
+}
+
 // Emir satırı açılınca iş emirleri okunur (liste hızlı kalır); açılan emirler bu oturumda bellekte kalır.
 export function useIsEmriAltSatirlari() {
   const [acilan, setAcilan] = useState<readonly number[]>([]);
@@ -93,7 +105,9 @@ export function isEmriSutunlari(
     if (i.fason !== null) return <span className="tc-ie-kaynak-bos">Fason</span>;
     // Makinesi seçilmemiş iş istasyonun bütün makinelerinde görünür; istasyonsuz işte yazacak kaynak yoktur.
     if (yazi === null && i.istasyon === null) return null;
-    const farkli = i.planlanan != null && (i.planlanan.tur !== i.kaynak?.tur || i.planlanan.id !== i.kaynak.id);
+    // Bölünmüş işte seçilen paylardan biriyse plana uyar.
+    const plandaki = i.planPaylari?.map((p) => p.kaynak) ?? (i.planlanan == null ? [] : [i.planlanan]);
+    const farkli = plandaki.length > 0 && !plandaki.some((k) => k.tur === i.kaynak?.tur && k.id === i.kaynak.id);
     return (
       <span className="tc-ie-kaynaklar">
         <span className="tc-emir-yigin">
@@ -107,8 +121,8 @@ export function isEmriSutunlari(
   };
   const planlanan: Sutun<EmirSatiri> = {
     anahtar: 'planlanan', baslik: 'Planlanan makine / kişi', kartta: true, kartTamSatir: true, suzgecsiz: true, csv: false,
-    hucre: (e) => (e.ie ? (e.ie.i.fason !== null ? <span className="tc-ie-kaynak-bos">Fason</span> : e.ie.i.planlanan === undefined ? YOK
-      : e.ie.i.planlanan === null ? <span className="tc-ie-kaynak-bos">Planlanmadı</span> : e.ie.i.planlanan.ad) : BOS),
+    hucre: (e) => (e.ie ? (e.ie.i.fason !== null ? <span className="tc-ie-kaynak-bos">Fason</span> : e.ie.i.planPaylari !== undefined ? planPaylari(e.ie.i.planPaylari)
+      : e.ie.i.planlanan === undefined ? YOK : e.ie.i.planlanan === null ? <span className="tc-ie-kaynak-bos">Planlanmadı</span> : e.ie.i.planlanan.ad) : BOS),
   };
   const secilenSutun: Sutun<EmirSatiri> = {
     anahtar: 'secilen', baslik: 'Seçilen makine / kişi', kirilmaz: true, kartta: true, kartTamSatir: true, suzgecsiz: true, csv: false, hucre: (e) => (e.ie ? secilen(e.ie, e.emirNo) : BOS),

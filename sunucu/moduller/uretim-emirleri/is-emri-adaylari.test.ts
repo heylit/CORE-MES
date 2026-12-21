@@ -336,6 +336,30 @@ describe('4549 iş emri adayları (gerçek PostgreSQL)', () => {
     } finally { planlananKaynakCozucusu(onceki); }
   });
 
+  test('4669: planda bölünmüş işin payları salt okunur gelir; tek parçada ve bölünmemişte alan yok', async () => {
+    const m1 = await makine();
+    const [bolunmus, tekParca, butun] = [await ac(m1), await ac(m1), await ac(m1)];
+    const isEmriIdsi = async (e: number) => (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1', [e]))!.id;
+    const kisi = kullanicilar.get('operator')!.id;
+    const [b, t, u] = [await isEmriIdsi(bolunmus), await isEmriIdsi(tekParca), await isEmriIdsi(butun)];
+    await o().sahip.sorgu(
+      "INSERT INTO plan_yerlesimi (is_emri_id, makine_id, kisi_id, baslangic, bitis, yazan_kisi_id) VALUES ($1, $4, NULL, now(), now() + interval '2 hour', $5), ($2, $4, NULL, now(), now() + interval '1 hour', $5), ($3, $4, NULL, now(), now() + interval '1 hour', $5)",
+      [b, t, u, m1, yoneticiId]);
+    await o().sahip.sorgu(
+      "INSERT INTO plan_yerlesim_parcasi (is_emri_id, parca_no, adet, makine_id, kisi_id, baslangic, bitis) VALUES ($1, 1, 6, $3, NULL, now(), now() + interval '1 hour'), ($1, 2, 4, NULL, $4, now(), now() + interval '2 hour'), ($2, 1, 10, $3, NULL, now(), now() + interval '1 hour')",
+      [b, t, m1, kisi]);
+    const oku = async (e: number) => {
+      const c = await istek<{ emir: AdimliEmirAyrintisi }>('planlama_proje', 'GET', `/adimli-emirler/${e}`);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return c.govde.emir.isEmirleri[0]!;
+    };
+    const p = await oku(bolunmus);
+    assert.deepEqual(p.planPaylari?.map((x) => [x.kaynak.tur, x.kaynak.id, x.adet]), [['makine', m1, 6], ['kisi', kisi, 4]]);
+    assert.equal(p.planPaylari?.[1]?.kaynak.ad, (await o().sahip.tek<{ ad: string }>('SELECT ad FROM kisi WHERE id = $1', [kisi]))!.ad, 'payın adı gerçek ad');
+    assert.equal('planPaylari' in (await oku(tekParca)), false, 'tek parça bölme değildir');
+    assert.equal('planPaylari' in (await oku(butun)), false, 'bölünmemiş iş');
+  });
+
   test('yeni kilit deneme temizliğinde kapanan tetikler listesinde', async () => {
     const r = await o().sahip.tek<{ v: boolean }>("SELECT ayarlar_temizlik_kapanir_tetik('uretim_emirleri_is_emri_adayi_smartes_kilidi') AS v");
     assert.equal(r?.v, true);
