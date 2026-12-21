@@ -21,7 +21,7 @@ import { logoYeriOku } from './logo-yeri.ts';
 import { donemYazimi, gorulmemisDonemMi, ilkDonemBaslangici, type LogoDonemi } from './logodan-alma-kurallari.ts';
 import { donemBaslangiclari } from './otomatik-alma/sorgular.ts';
 import {
-  BELIRSIZ_BEKLEME_MS, ANAHTAR_REDDI_NE_YAPMALI, BEKLEYEN_ELLE_NE_YAPMALI, elleOneAlinabilirMi, SONUCU_BILINMIYOR, bekletmeGovdesi, denemeZamaniMi, durduMu, durduNeYapmali, GIDEN_NE_YAPMALI, gidenBelgeAdi, gidenIzlemeDurumu, kontrolEdilebilirMi, KONTROL_NE_YAPMALI, kartBekliyorMetni, logodaOlmayanKartlar, TALEP_HIZMET_ILETISI, eklemeGovdesi, kodCakismasiMetni, guncellemeEslemesi, HIZMET_ALANLARI, kapatmaGovdesi, karsilamaGovdesi, karsilamaKaydiBul, malzemeGuncellemeGovdesi, siparisGuncellemeGovdesi, talepGovdesi, satirEslemesi, siparisGovdesi, gecerliBirimSetleri, geriCekilmeMs, kopruBeklemesi, siparisDurumuAyardan, SIPARIS_DURUM_AYARI, hizmetGovdesi, HIZMET_AYARI, MALZEME_GONDERIM_AYARI, kartEylemi, kirp, KUYRUK_SINIRI,
+  BELIRSIZ_BEKLEME_MS, ANAHTAR_REDDI_NE_YAPMALI, BEKLEYEN_ELLE_NE_YAPMALI, elleOneAlinabilirMi, SONUCU_BILINMIYOR, bekletmeGovdesi, denemeZamaniMi, durduMu, durduNeYapmali, GIDEN_NE_YAPMALI, gidenBelgeAdi, gidenIzlemeDurumu, kontrolEdilebilirMi, KONTROL_NE_YAPMALI, kartBekliyorMetni, logodaOlmayanKartlar, TALEP_HIZMET_ILETISI, TALEP_HIZMET_DENETIM_YOLU, talepHizmetDenetiminiAyikla, hizmetDenetimKarari, talepHizmetliMi, hizmetTalebiOncusu, ilkHizmetTalebiBekleniyor, HIZMET_KARSILAMA_ILETISI, eklemeGovdesi, kodCakismasiMetni, guncellemeEslemesi, HIZMET_ALANLARI, kapatmaGovdesi, karsilamaGovdesi, karsilamaKaydiBul, malzemeGuncellemeGovdesi, siparisGuncellemeGovdesi, talepGovdesi, satirEslemesi, siparisGovdesi, gecerliBirimSetleri, geriCekilmeMs, kopruBeklemesi, siparisDurumuAyardan, SIPARIS_DURUM_AYARI, hizmetGovdesi, HIZMET_AYARI, MALZEME_GONDERIM_AYARI, kartEylemi, kirp, KUYRUK_SINIRI,
   FATURA_TUR_SINIRI, FATURA_YENIDEN_OKUMA_MS, FIS_GONDERIM_AYARI, gonderimSekli, LOGO_FIS_TURLERI, logoFisDurumu, STOK_FISI_LOGO_TURU, stokFisindenLogoFisi, kontrolAdiminiYorumla, listeOkunmaliMi, malzemeFisiGovdesi, malzemeFisiOzeti, eskiEmirFisiNo, FIS_NO_EN_COK, logoFisNumarasi, OKUMA_HATA_BEKLEME_MS, LOGO_AKISLARI, LOGO_KONTROL_ADIMLARI, logoAkisDurumu, satisSiparisiGovdesi, satisTeklifiGovdesi, teklifsizSatisSiparisiGovdesi, TEKLIFSIZ_SIPARIS_KAPALI, TEKLIF_GONDERILMEYECEK_NEDENI,
   belgeStokKodlari, CARI_ARAMA_EN_AZ, CARI_ARAMA_EN_COK, logoKodlarinaCevir, sayfaliOkumaSirasi,
 } from './kurallar.ts';
@@ -51,6 +51,8 @@ export interface SurecBellegi {
   irsaliyeHatasi: { sayi: number; son: Date } | null;
   // 3313: "Kart bekliyor" iletisi sahibine bir kez yazılır (belge anahtarı -> ileti); ileti değişince yeniden.
   kartBekleyenler: Map<number, string>;
+  // 4667: bu süreçte hizmetli bir talep Logo'da açıldı; hizmetli talepler artık tek tek beklemez. Süreç yeniden başlayınca yine tek tek gider.
+  hizmetTalebiTuttu?: boolean;
 }
 
 export const yeniSurecBellegi = (): SurecBellegi => ({ niyetler: new Map(), acmaIstekleri: new Map(), sonListeDenemesi: null, okumaDenemeleri: new Map(), irsaliyeHatasi: null, kartBekleyenler: new Map() });
@@ -762,7 +764,12 @@ async function niyetliAcmaTuru<T extends { id: number; satirlar: readonly { sati
   db: Db, o: TurOrtami, a: {
     belge: NiyetliBelge; kuyruk: readonly T[];
     govde: (t: T) => Promise<{ govde: Record<string, unknown> } | { hata: string }>;
-    onKosul?: (t: T) => Promise<{ hata: string; sonuc: GidenSonucu } | null>;
+    // 4667: gitmedi true ise istek Logo'ya hiç gitmemiştir; niyet silinir, bekleme verilmişse o kadar sonra yeniden denenir.
+    onKosul?: (t: T) => Promise<{ hata: string; sonuc: GidenSonucu; gitmedi?: true; bekleme?: number } | null>;
+    // 4667 D4: bu duran satır kendiliğinden yeniden açılır (CORE'un eski kuralıyla duran belge).
+    kendiligindenAcilir?: (g: GidenSatiri) => boolean;
+    // 4667 D2 madde 8: belge gönderilmeden bekler (deneme sayılmaz); ileti sahibine bir kez yazılır. satirlar kuyruğun giden satırlarıdır.
+    bekletme?: (t: T, satirlar: ReadonlyMap<number, GidenSatiri>) => Promise<string | null>;
     ekle: (t: T, govde: Record<string, unknown>) => Promise<SatirliSonuc>;
     bildir: (db: Db, t: T, x: SiparisLogoSonucu) => Promise<void>;
     // 3315: belgenin CORE projesi (yoksa null); verilmezse belge projesiz gider.
@@ -782,6 +789,13 @@ async function niyetliAcmaTuru<T extends { id: number; satirlar: readonly { sati
   const satirlar = new Map<number, GidenSatiri>();
   for (const g of await s.gidenSatirlari(db, a.belge, a.kuyruk.map((k) => k.id))) satirlar.set(g.belgeNo, g);
   await yenidenVerilenleriAc(db, o.saat(), a.belge, a.kuyruk as readonly { id: number; durum?: string }[], satirlar);
+  if (a.kendiligindenAcilir) {
+    for (const [no, g] of satirlar) {
+      if (!durduMu(g) || !a.kendiligindenAcilir(g) || !(await s.duraniYenidenAc(db, a.belge, no, o.saat()))) continue;
+      const yeni = await s.gidenSatiri(db, a.belge, no);
+      if (yeni) satirlar.set(no, yeni); else satirlar.delete(no);
+    }
+  }
   for (const t of a.kuyruk) {
     const g = satirlar.get(t.id) ?? null;
     const { anahtar, taze, eylem } = await kalkanEylemi(o, a.belge, t.id, g);
@@ -794,8 +808,9 @@ async function niyetliAcmaTuru<T extends { id: number; satirlar: readonly { sati
     if (elle !== null) return basarisiz('reddedildi', elle, null)(db);
     if (eylem === 'niyet-yaz') {
       const k = await satirKartlari(db, t as Parameters<typeof belgeStokKodlari>[0]);
-      if (a.belge === 'talep' && k.hizmet.length > 0) return basarisiz('reddedildi', TALEP_HIZMET_ILETISI, undefined)(db);
       if (k.eksik.length > 0) { await kartBekliyor(db, o, a.belge, t.id, anahtar, k.eksik, bildir); continue; }
+      const bekle = a.bekletme ? await a.bekletme(t, satirlar) : null;
+      if (bekle !== null) { await bekleyeniBildir(db, o, anahtar, bekle, bildir); continue; }
     }
     const projeId = a.projeId ? await a.projeId(t) : null;
     let pj = await belgeProjesi(db, projeId);
@@ -825,7 +840,7 @@ async function niyetliAcmaTuru<T extends { id: number; satirlar: readonly { sati
         if (v.tur === 'farkli') return basarisiz('reddedildi', kirp(`${TALEP_FARKLI_ILETISI} ${v.neden}`), undefined);
       }
       const engel = a.onKosul ? await a.onKosul(t) : null;
-      if (engel !== null) return basarisiz(engel.sonuc, engel.hata, engel.sonuc === 'reddedildi' ? null : undefined);
+      if (engel !== null) return basarisiz(engel.sonuc, engel.hata, engel.sonuc === 'reddedildi' || engel.gitmedi ? null : undefined, engel.bekleme);
       o.bellek.acmaIstekleri.set(anahtar, o.saat());
       const ekle = await a.ekle(t, r.govde);
       if (ekle.tur === 'basarili') {
@@ -846,15 +861,41 @@ async function niyetliAcmaTuru<T extends { id: number; satirlar: readonly { sati
 
 async function talepTuru(db: Db, o: SatinAlmaTurOrtami, kopru: KopruIstemcisi): Promise<TurSonucu | KopruAdimi | null> {
   const varMiAcik = await talepOkumaAcik(db);
+  const kuyruk = await o.kaynak.talepGidecekler(db, KUYRUK_SINIRI);
   return niyetliAcmaTuru(db, o, {
     ...(varMiAcik ? { varMi: (t: GonderilecekTalep, govde: Record<string, unknown>) => talepVarMiOku(kopru, t.no.trim(), govde) } : {}),
-    belge: 'talep', kuyruk: await o.kaynak.talepGidecekler(db, KUYRUK_SINIRI),
+    belge: 'talep', kuyruk,
     logoYeri: () => logoYeriOku(kopru, 'siparis'),
     govde: async (t) => talepGovdesi(await logoKoduyla(db, t)),
     projeId: (t) => Promise.resolve(t.projeId ?? null),
+    kendiligindenAcilir: (g) => g.sonHata === TALEP_HIZMET_ILETISI,
+    bekletme: (t, satirlar) => Promise.resolve(hizmetTalebiBeklemesi(o, kuyruk, t, satirlar)),
+    onKosul: async (t) => {
+      if (!talepHizmetliMi(t)) return null;
+      const k = hizmetDenetimKarari(await kopru.ekOku(TALEP_HIZMET_DENETIM_YOLU, talepHizmetDenetiminiAyikla));
+      if (k.tur === 'gider') return null;
+      if (k.tur === 'durur') return { sonuc: 'reddedildi', hata: k.ileti };
+      return { sonuc: 'ulasilamadi', hata: k.ileti, gitmedi: true, ...(k.beklemeMs === undefined ? {} : { bekleme: k.beklemeMs }) };
+    },
     ekle: (_t, govde) => kopru.talepEkle(govde),
-    bildir: (yazDb, t, x) => o.kaynak.talepSonucu(yazDb, t.id, x),
+    bildir: async (yazDb, t, x) => {
+      if ('kayitNo' in x && talepHizmetliMi(t)) o.bellek.hizmetTalebiTuttu = true;
+      await o.kaynak.talepSonucu(yazDb, t.id, x);
+    },
   });
+}
+// 4667 D2 madde 8: hizmetli talep öncü değilse bekler. Öncü kuyruktaki sırayla belirlenir; bu süreçte bir hizmetli talep tuttuysa kapı yoktur.
+function hizmetTalebiBeklemesi(
+  o: TurOrtami, kuyruk: readonly GonderilecekTalep[], t: GonderilecekTalep, satirlar: ReadonlyMap<number, GidenSatiri>,
+): string | null {
+  if (!talepHizmetliMi(t) || o.bellek.hizmetTalebiTuttu === true) return null;
+  const denendi = (id: number): boolean => {
+    const g = satirlar.get(id);
+    return g !== undefined && (g.niyetZamani !== null || g.sonSonuc !== null);
+  };
+  const oncu = hizmetTalebiOncusu(kuyruk.map((k) => ({ id: k.id, hizmetli: talepHizmetliMi(k) })), denendi);
+  if (oncu === null || oncu === t.id) return null;
+  return ilkHizmetTalebiBekleniyor(kuyruk.find((k) => k.id === oncu)?.no.trim() ?? String(oncu));
 }
 
 // Bekleme süresi dolmamış adım atlanır.
@@ -1010,9 +1051,11 @@ async function karsilamaTuru(db: Db, o: SatinAlmaTurOrtami, kopru: KopruIstemcis
   const cariKodu = (await firmaOzeti(db, k.firmaId))?.logoCariKodu ?? null;
   const logodaki = await logoKoduyla(db, k);
   const donem = await donemKapisi(db, o, kopru, [damga(k), { firma: k.talepLogoFirma, donem: k.talepLogoDonem, zaman: k.talepLogoZamani }]);
+  const hizmetSatiri = (await logoKartDurumlari(db, [k.stokKodu])).get(k.stokKodu)?.hizmet === true;
   const adim = tekAdim<{ karsilamaRef: string }>(o, g, {
     belge: 'karsilama', id: k.id,
     calis: async () => {
+      if (hizmetSatiri) return { sonuc: 'reddedildi', hata: HIZMET_KARSILAMA_ILETISI };
       const r = karsilamaGovdesi(logodaki, cariKodu);
       if ('hata' in r) return { sonuc: 'reddedildi', hata: r.hata };
       const siparisRef = Number(k.siparisKayitNo);

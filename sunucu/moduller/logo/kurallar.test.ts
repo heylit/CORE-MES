@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import { LOGO_AYARLARI } from '#paylasilan/ayarlar/logo.ts';
 import { logoAyariOku, yerelMi } from './ayar.ts';
 import {
-  agHatasiniYorumla, baglantiHatasiAciklamasi, baglantiHatasiniAyikla, kontrolEdilebilirMi, kopruBeklemesi, BELIRSIZ_BEKLEME_MS, denemeZamaniMi, durduMu, durduNeYapmali, GIDEN_NE_YAPMALI, TALEP_HIZMET_ILETISI, GIDEN_SONUCLARI, gidenIzlemeDurumu, SONUC_SINIFI, sonrakiDenemeYazilir, cevabiYorumla, dogrulamaMetni, ESKI_YARDIMCI_ILETISI, eklemeGovdesi, gecerliBirimSetleri, geriCekilmeMs, kartEylemi,
+  agHatasiniYorumla, baglantiHatasiAciklamasi, baglantiHatasiniAyikla, kontrolEdilebilirMi, kopruBeklemesi, BELIRSIZ_BEKLEME_MS, denemeZamaniMi, durduMu, durduNeYapmali, GIDEN_NE_YAPMALI, TALEP_HIZMET_ILETISI, hizmetDenetimiYokIletisi, GIDEN_SONUCLARI, gidenIzlemeDurumu, SONUC_SINIFI, sonrakiDenemeYazilir, cevabiYorumla, dogrulamaMetni, ESKI_YARDIMCI_ILETISI, eklemeGovdesi, gecerliBirimSetleri, geriCekilmeMs, kartEylemi,
   HIZMET_ALANLARI, HIZMET_AYARI, hizmetGovdesi, kodCakismasiMetni, LISTE_DENEME_ARALIGI_MS, LISTE_TAZELEME_MS, listeOkunmaliMi, malzemeGuncellemeGovdesi, malzemeKodlariniAyikla, OZEL_KOD, varMiAdi,
 } from './kurallar.ts';
 
@@ -343,7 +343,9 @@ describe('3313 kalıcı ret durur', () => {
     assert.doesNotMatch(GIDEN_NE_YAPMALI['yeniden-denenecek'], /Yeniden gönder/);
     // Arayüz 2c: duran belgede adım nedene göre; tanınmayan nedende genel adım.
     assert.match(durduNeYapmali('Firmanın Logo cari kodu boş.'), /Firma kartında Logo cari kodunu/);
-    assert.match(durduNeYapmali(TALEP_HIZMET_ILETISI), /hizmet satırını çıkarın/);
+    assert.doesNotMatch(durduNeYapmali(TALEP_HIZMET_ILETISI), /hizmet satırını çıkarın/, '4667 D5 madde 17: öneri kalktı');
+    assert.match(durduNeYapmali(hizmetDenetimiYokIletisi({ bulundu: false, gorulenTurler: [0] })), /hizmet satırlı bir talep/);
+    assert.equal(durduNeYapmali('Gönderilmedi: bilinmeyen neden'), 'Gönderilmedi (Logo\'ya sorulmadı). Nedeni düzeltin, sonra "Yeniden gönder".');
     assert.match(durduNeYapmali('Birim seti 99 Logo\'da yok.'), /birim karşılığını/);
     assert.match(durduNeYapmali('Malzeme kartı Logo\'da bulunamadı: ORN-HM-1'), /canlı arayıp eşleyin/);
     assert.equal(durduNeYapmali('Beklenmeyen Logo hatası'), GIDEN_NE_YAPMALI.durdu);

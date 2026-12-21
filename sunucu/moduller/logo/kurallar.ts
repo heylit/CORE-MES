@@ -425,7 +425,9 @@ export const GIDEN_NE_YAPMALI: Readonly<Record<GidenIzlemeDurumu, string>> = Obj
 // 3313 (Arayüz kod bakışı 2c): duran belgede "Ne yapmalı" nedene göre kısa adımdır. Neden CORE'un kendi ret iletisi ya da Logo'nun hata
 // metnidir; tanınmayan nedende genel adım kalır. Sıra önemlidir: daha özel kalıp önce.
 const DURDU_ADIMLARI: readonly (readonly [RegExp, string])[] = [
-  [/hizmet satırı/i, 'Talep fişinden hizmet satırını çıkarın (hizmet satın alma siparişiyle gider), sonra "Yeniden gönder".'],
+  [/Logo yardımcısı güncellenmeli/i, 'Logo bilgisayarındaki yardımcı programı güncelleyin (CORE paketiyle yenilenir); talep kendiliğinden gider.'],
+  [/hizmet türünde/i, 'Logo\'da hizmet satırlı bir talep olduğunu ve yardımcının güncel olduğunu denetleyin, sonra "Yeniden gönder".'],
+  [/karşılama.*hizmet|hizmet satırının talep karşılaması/i, 'Hizmet satırının siparişle bağı Logo\'da elle kurulur; CORE bu sürümde yazmaz.'],
   [/hizmet kartının yönü/i, 'Hizmet kartında yönü (alış ya da satış) seçin, sonra "Yeniden gönder".'],
   [/cari/i, 'Firma kartında Logo cari kodunu doldurun ya da cariyi Logo\'da tanımlayın, sonra "Yeniden gönder".'],
   [/birim/i, 'Malzeme kartının birimini ya da Sistem Ayarları\'ndaki birim karşılığını düzeltin, sonra "Yeniden gönder".'],
@@ -435,6 +437,7 @@ const DURDU_ADIMLARI: readonly (readonly [RegExp, string])[] = [
 ];
 export function durduNeYapmali(neden: string | null): string {
   const bulunan = neden === null ? undefined : DURDU_ADIMLARI.find(([kalip]) => kalip.test(neden));
+  if (bulunan === undefined && gonderilmediMi(neden)) return 'Gönderilmedi (Logo\'ya sorulmadı). Nedeni düzeltin, sonra "Yeniden gönder".';
   return bulunan?.[1] ?? GIDEN_NE_YAPMALI.durdu;
 }
 export const GIDEN_BELGE_ADLARI: Readonly<Record<string, string>> = Object.freeze({
@@ -475,7 +478,55 @@ export function projeliGovde<G extends Record<string, unknown>>(r: { govde: G } 
   if ('hata' in r || projeKodu === null) return r;
   return { govde: { ...r.govde, projectCode: projeKodu } };
 }
+// 4667 öncesi CORE'un hizmetli talebi durdurduğu ileti. Bu iletiyle duran talep kendiliğinden yeniden denenir (D4); yeni yazılmaz.
 export const TALEP_HIZMET_ILETISI = 'Talep fişine hizmet satırı yazılamaz; hizmet satırını talepten çıkarın ya da satın alma siparişiyle gönderin.';
+
+// 4667 D5: CORE'un Logo'ya hiç sormadan durdurduğu belgenin iletisi bu önekle başlar; başlık "Logo reddetti" değil "Gönderilmedi" olur.
+export const GONDERILMEDI_BASLIGI = 'Gönderilmedi';
+export const gonderilmedi = (neden: string): string => kirp(`${GONDERILMEDI_BASLIGI}: ${neden}`);
+export const gonderilmediMi = (ileti: string | null | undefined): boolean => (ileti ?? '').trim().startsWith(`${GONDERILMEDI_BASLIGI}:`);
+
+// 4667 D1: hizmetli talep göndermeden önce yardımcıya sorulur (GET, yalnız okur): yardımcı hizmet satırı yazabiliyor mu ve Logo'daki talep
+// satırlarında türü 4 olup bir hizmet kartına denk gelen satır var mı. Eski yardımcı bu yolu tanımaz (404).
+export const TALEP_HIZMET_DENETIM_YOLU = '/api/DemandFiche/serviceLineCheck';
+export const HIZMET_TALEBI_ESKI_YARDIMCI = gonderilmedi('Logo yardımcısı güncellenmeli; hizmet satırlı talep eski yardımcıyla gönderilmez. Yardımcı güncellenince kendiliğinden gider.');
+export const HIZMET_TALEBI_ESKI_BEKLEME_MS = 10 * 60_000;
+export interface TalepHizmetDenetimi { bulundu: boolean; gorulenTurler: number[] }
+export function talepHizmetDenetiminiAyikla(g: unknown): TalepHizmetDenetimi | null {
+  if (g === null || typeof g !== 'object' || Array.isArray(g)) return null;
+  const o = g as Record<string, unknown>;
+  if (typeof o['found'] !== 'boolean' || !Array.isArray(o['seenTypes'])) return null;
+  const turler = (o['seenTypes'] as unknown[]).filter((x): x is number => typeof x === 'number' && Number.isSafeInteger(x));
+  return { bulundu: o['found'], gorulenTurler: [...new Set(turler)].sort((x, y) => x - y) };
+}
+export function hizmetDenetimiYokIletisi(d: TalepHizmetDenetimi): string {
+  const gorulen = d.gorulenTurler.length === 0 ? 'talep satırı türü okunamadı' : `görülen türler: ${d.gorulenTurler.join(', ')}`;
+  return gonderilmedi(`Logo'daki talep satırlarında hizmet türünde (${TALEP_SATIR_TURU.hizmet}) ve bir hizmet kartına denk gelen satır bulunamadı (${gorulen}); tür değeri doğrulanmadan hizmet satırı yazılmaz.`);
+}
+// Denetim cevabının anlamı: gider; bekler (istek gitmedi, kendiliğinden yeniden denenir); durur (kişi "Yeniden gönder" der).
+export type HizmetDenetimKarari = { tur: 'gider' } | { tur: 'bekler'; ileti: string; beklemeMs?: number } | { tur: 'durur'; ileti: string };
+export function hizmetDenetimKarari(r: { tur: 'basarili'; veri: TalepHizmetDenetimi } | { tur: string; ileti: string }): HizmetDenetimKarari {
+  if (r.tur === 'basarili' && 'veri' in r) return r.veri.bulundu ? { tur: 'gider' } : { tur: 'durur', ileti: hizmetDenetimiYokIletisi(r.veri) };
+  const ileti = 'ileti' in r ? r.ileti : '';
+  if (r.tur === 'reddedildi' && (ileti === ESKI_YARDIMCI_OKUMA_ILETISI || ileti === YARDIMCIDA_YOK_ILETISI || ileti === ESKI_YARDIMCI_ILETISI)) {
+    return { tur: 'bekler', ileti: HIZMET_TALEBI_ESKI_YARDIMCI, beklemeMs: HIZMET_TALEBI_ESKI_BEKLEME_MS };
+  }
+  return { tur: 'bekler', ileti: gonderilmedi(`hizmet satırı denetimi okunamadı (${ileti}); kendiliğinden yeniden denenir.`) };
+}
+
+// 4667 D2 madde 8: aynı anda en çok bir hizmetli talep Logo'ya gider. Sıradaki hizmetli taleplerden önce denenmiş olan (niyeti ya da sonucu
+// yazılı, başarıyla gitmemiş) ilki, yoksa ilki öncüdür; öteki hizmetliler öncü sonuçlanana kadar bekler. Öncü durursa kişi "Yeniden gönder"
+// diyene ya da talebi geri çekene kadar ötekiler bekler. Bu süreçte bir hizmetli talep Logo'da doğrulanınca kapı kalkar.
+export function hizmetTalebiOncusu(
+  kuyruk: readonly { id: number; hizmetli: boolean }[], denendi: (id: number) => boolean,
+): number | null {
+  const hizmetliler = kuyruk.filter((k) => k.hizmetli);
+  return (hizmetliler.find((k) => denendi(k.id)) ?? hizmetliler[0])?.id ?? null;
+}
+export const ilkHizmetTalebiBekleniyor = (oncuNo: string): string =>
+  kirp(`İlk hizmet talebinin sonucu bekleniyor (${oncuNo}); o talep Logo'da doğrulanınca bu talep kendiliğinden gider.`);
+// 4667 D2 madde 10: talep karşılaması (siparişe bağlama) hizmet satırında bu sürümde yazılmaz.
+export const HIZMET_KARSILAMA_ILETISI = gonderilmedi('hizmet satırının talep karşılaması (siparişe bağlama) bu sürümde Logo\'ya yazılmaz; ilk hizmet talebi görüldükten sonra ayrı ele alınacak.');
 
 export interface GidenDurumu {
   // Dolu iken bu kart için Logo'da kart açılmış olabilir (niyet yazılı ve kalıcı; açma isteği ondan sonra gider).
@@ -762,8 +813,10 @@ export function kapatmaGovdesi(satirRefleri: readonly string[]): { govde: { line
 // Talep fişi (not 2.4, 3b). DOĞRULANMADI: JSON adları notta yalnız logoStatus için var; gerisi XML etiketlerinden (NUMBER, DATE, DO_CODE;
 // satırda ITEM_CODE, AMOUNT, UNIT_CODE, PROCURE_DATE) camelCase VARSAYILDI. logoStatus 1: onaylı açılır, karşılama ancak onaylı fişe yazılır (not 3b).
 export const TALEP_ALANLARI = Object.freeze({
-  no: 'number', tarih: 'date', durum: 'logoStatus', satirlar: 'lines', kod: 'itemCode', miktar: 'amount', birim: 'unitCode', ihtiyac: 'procureDate',
+  no: 'number', tarih: 'date', durum: 'logoStatus', satirlar: 'lines', kod: 'itemCode', miktar: 'amount', birim: 'unitCode', ihtiyac: 'procureDate', tur: 'lineType',
 });
+// 4667: Logo talep satırı türü (VARSAYIM, siparişle aynı: 0 malzeme, 4 hizmet; gerçek Logo'da ilk hizmetli talepte görülür).
+export const TALEP_SATIR_TURU = Object.freeze({ malzeme: 0, hizmet: 4 });
 export const TALEP_LOGO_DURUMU = 1;
 
 export interface GonderilecekTalep {
@@ -771,10 +824,12 @@ export interface GonderilecekTalep {
   no: string;
   tarih: string;
   ihtiyacTarihi: string | null;
-  satirlar: readonly { satirId: number; stokKodu: string | null; miktar: string; birim: string }[];
+  // 4667: hizmet true ise kalem alınan hizmet kartıdır; Logo'da hizmet satırı olarak yazılır.
+  satirlar: readonly { satirId: number; stokKodu: string | null; hizmet?: boolean; miktar: string; birim: string }[];
   // 3315: talebin CORE projesi (2611 a); yoksa null.
   projeId?: number | null;
 }
+export const talepHizmetliMi = (t: Pick<GonderilecekTalep, 'satirlar'>): boolean => t.satirlar.some((x) => x.hizmet === true);
 
 export function talepGovdesi(t: GonderilecekTalep): { govde: Record<string, unknown> } | { hata: string } {
   const a = TALEP_ALANLARI;
@@ -784,14 +839,17 @@ export function talepGovdesi(t: GonderilecekTalep): { govde: Record<string, unkn
   if (tarih === null) return { hata: 'Talep tarihi yok.' };
   if (t.satirlar.length === 0) return { hata: 'Talebin kalemi yok.' };
   const ihtiyac = t.ihtiyacTarihi === null ? null : logoTarihi(t.ihtiyacTarihi);
+  // 4667: yalnız malzemeli talebin gövdesi eskisiyle aynıdır (tür alanı yok); hizmetli talepte her satır türünü taşır.
+  const hizmetli = talepHizmetliMi(t);
   const satirlar: Record<string, unknown>[] = [];
   for (const [i, x] of t.satirlar.entries()) {
     const kod = x.stokKodu?.trim() ?? '';
-    if (kod === '') return { hata: `Kalem ${i + 1}: malzeme kartına bağlı değil.` };
+    if (kod === '') return { hata: `Kalem ${i + 1}: karta bağlı değil.` };
     if (kod.length > STOK_KODU_EN_COK) return { hata: `Kalem ${i + 1}: stok kodu ${STOK_KODU_EN_COK} karakteri aşıyor.` };
     if (!ONDALIK.test(x.miktar) || olcekli(x.miktar) === 0n) return { hata: `Kalem ${i + 1}: miktar sıfırdan büyük olmalı.` };
     if (x.birim.trim() === '') return { hata: `Kalem ${i + 1}: birim yok.` };
     const satir: Record<string, unknown> = { [a.kod]: kod, [a.miktar]: Number(x.miktar), [a.birim]: logoBirimKodu(x.birim) };
+    if (hizmetli) satir[a.tur] = x.hizmet === true ? TALEP_SATIR_TURU.hizmet : TALEP_SATIR_TURU.malzeme;
     if (ihtiyac !== null) satir[a.ihtiyac] = ihtiyac;
     satirlar.push(satir);
   }
@@ -2682,6 +2740,7 @@ const SONUC_ADI: Readonly<Record<string, string>> = {
 export const OTURUM_ACILAMADI_BASLIGI = 'Logo oturumu açılamadı';
 export function sonucBasligi(sonuc: string | undefined, ileti: string | null | undefined): string | undefined {
   const m = ileti?.trim() ?? '';
+  if (gonderilmediMi(m)) return GONDERILMEDI_BASLIGI;
   if (sonuc === 'ulasilamadi' && (m.startsWith(LISANS_DOLU_BASLIGI) || lisansDoluMetniMi(m))) return LISANS_DOLU_BASLIGI;
   if (sonuc === 'ulasilamadi' && (m.startsWith(OTURUM_ACILAMADI_BASLIGI) || /^Köprü 503 verdi/u.test(m))) return OTURUM_ACILAMADI_BASLIGI;
   return SONUC_ADI[sonuc ?? ''];
