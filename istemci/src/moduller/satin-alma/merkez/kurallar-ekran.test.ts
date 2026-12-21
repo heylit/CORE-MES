@@ -235,10 +235,10 @@ describe('#544 demo bulguları', () => {
 });
 
 describe('#544 durum etiketi', () => {
-  it('onaylanıp sipariş bekleyen talep "Onaylandı, sipariş bekliyor" görünür; onay bekleyen ve öteki durumlar kendi adıyla', () => {
+  it('onaylanıp sipariş bekleyen talep "Teklif onaylandı" görünür; onay bekleyen ve öteki durumlar kendi adıyla', () => {
     const onay = { id: 'o1', at: 1, by: 'u1', name: 'Deneme Müdür', decision: 'approved' as const, note: '' };
-    expect(durumEtiketi(talep('t1', 'approval', [], { approvals: [onay] }))).toBe('Onaylandı, sipariş bekliyor');
-    expect(durumEtiketi(talep('t2', 'approval', [], { approvals: [] }))).toBe('Onay');
+    expect(durumEtiketi(talep('t1', 'approval', [], { approvals: [onay] }))).toBe('Teklif onaylandı');
+    expect(durumEtiketi(talep('t2', 'approval', [], { approvals: [] }))).toBe('Teklif onayında');
     expect(durumEtiketi(talep('t3', 'ordered', [], { approvals: [onay] }))).toBe('Sipariş verildi');
   });
 });

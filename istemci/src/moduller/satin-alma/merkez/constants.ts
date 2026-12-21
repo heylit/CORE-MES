@@ -11,8 +11,8 @@ const YENI_KART_YOLU: Extract<Madde, { anahtar: "new" }>["yol"] = "/malzemeler/y
 export const KART_SAYFASI = `<a href="${YENI_KART_YOLU}" target="_blank" rel="noopener">${kartSayfasi.baslik}</a>`;
 
 export const STATUSES: { k: RequestStatus; l: string }[] = [
-  { k: "reqApproval", l: "Onay bekliyor" }, { k: "draft", l: "Satın almada" }, { k: "rfq", l: "Teklif toplanıyor" }, { k: "eval", l: "Değerlendirme" },
-  { k: "approval", l: "Onay" }, { k: "ordered", l: "Sipariş verildi" }, { k: "received", l: "Teslim alındı" },
+  { k: "reqApproval", l: "Talep onayı bekliyor" }, { k: "draft", l: "Satın almada" }, { k: "rfq", l: "Teklif toplanıyor" }, { k: "eval", l: "Değerlendirme" },
+  { k: "approval", l: "Teklif onayında" }, { k: "ordered", l: "Sipariş verildi" }, { k: "received", l: "Teslim alındı" },
   { k: "cancelled", l: "İptal" },
 ];
 export const FLOW: RequestStatus[] = ["draft", "rfq", "eval", "approval", "ordered", "received"];

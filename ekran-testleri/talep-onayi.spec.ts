@@ -77,7 +77,7 @@ test.describe('4420 Talep onayı', () => {
       await page.route('**/api/satin-alma-taleplerim*', (r) => r.fulfill({ json: { talepler: TALEPLER, toplam: TALEPLER.length } satisfies TaleplerimCevabi }));
       await ac('/taleplerim');
       await expect(page.getByText('Reddedildi, sahibinde').first()).toBeVisible({ timeout: 20_000 });
-      await expect(page.getByText('Onay bekliyor').first()).toBeVisible();
+      await expect(page.getByText('Talep onayı bekliyor').first()).toBeVisible();
       await expect(page.getByText('Satın almada').first()).toBeVisible();
       expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
       await page.getByText('ORN-ST-2026-4421').first().click();

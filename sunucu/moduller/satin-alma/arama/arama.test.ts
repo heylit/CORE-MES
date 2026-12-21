@@ -59,7 +59,7 @@ describe('satın alma Ctrl K kaynakları (1237, gerçek PostgreSQL)', () => {
     assert.deepEqual((await ara('talep', 'CİVATA', talepEden, ['satin-alma.oku'])).map((x) => x.anahtar), [talep.baska]);
     assert.deepEqual((await ara('talep', 'kesici uc', talepEden, ['satin-alma.oku'])).map((x) => x.anahtar), [talep.siparisli]);
     const tam = await ara('talep', 'ST-2026-902', talepEden, ['satin-alma.oku']);
-    assert.deepEqual(tam, [{ anahtar: talep.baska, baslik: 'ST-2026-902', aciklama: 'Arama civata · Onay', yol: `/satin-alma/talepler?talep=${talep.baska}` }]);
+    assert.deepEqual(tam, [{ anahtar: talep.baska, baslik: 'ST-2026-902', aciklama: 'Arama civata · Teklif onayında', yol: `/satin-alma/talepler?talep=${talep.baska}` }]);
   });
 
   test('izinli: yalnız onaylayan Onaylar\'da, yalnız talep açan kendi talebini Taleplerim\'de açar', async () => {

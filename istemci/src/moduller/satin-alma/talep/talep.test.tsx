@@ -603,7 +603,7 @@ describe('4414: Talepler tek sayfa (eski Taleplerim bölümleri)', () => {
     onListe = { onTalepler: [PLAN_TALEBI], yoksayilanlar: [] };
     sunucuKur();
     sar(<TaleplerimSayfasi />);
-    fireEvent.click(await screen.findByRole('button', { name: 'ST-2026-001 talebini aç, durum Onayda' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'ST-2026-001 talebini aç, durum Teklif onayında' }));
     expect(await screen.findByText('ST-2026-001 · Deneme talep 1')).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
   });

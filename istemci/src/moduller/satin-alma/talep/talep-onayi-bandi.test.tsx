@@ -22,7 +22,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('4420 talep edenin ekranı', () => {
   it('rozet sunucunun statüsüdür; reddedilen talep "Reddedildi, sahibinde"; statü yoksa durumun adı', () => {
-    expect(statuMetni(talep())).toBe('Onay bekliyor');
+    expect(statuMetni(talep())).toBe('Talep onayı bekliyor');
     expect(statuMetni(talep({ talepOnayiReddi: 'birim yok' }))).toBe('Reddedildi, sahibinde');
     expect(statuMetni(talep({ durum: 'siparis_verildi', statu: 'kismi_geldi' }))).toBe('Kısmi geldi');
     expect(statuMetni({ durum: 'teklif_isteniyor' })).toBe('Teklif toplanıyor');
@@ -32,6 +32,15 @@ describe('4420 talep edenin ekranı', () => {
     vi.stubGlobal('fetch', vi.fn(async () => json(401, {})));
     sar(<MemoryRouter><TalepListesi talepler={[talep({ talepOnayiReddi: 'birim yok' })]} onTalepler={[]} yukleniyor={false} sec={() => undefined} cevir={null} yoksay={null} birlestir={null} /></MemoryRouter>);
     await waitFor(() => expect(screen.getAllByText('Reddedildi, sahibinde').length).toBeGreaterThan(0));
+  });
+
+  it('4642: Teklif onaylandı rozeti tamamlanmış adım tonunda; Teklif onayında uyarı tonunda kalır', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(401, {})));
+    const t2 = talep({ id: '00000000-0000-4000-8000-000000000002', no: 'ST-2026-002', durum: 'onayda', statu: 'secim_onayinda' });
+    sar(<MemoryRouter><TalepListesi talepler={[talep({ durum: 'onayda', statu: 'teklif_onaylandi' }), t2]} onTalepler={[]} yukleniyor={false} sec={() => undefined} cevir={null} yoksay={null} birlestir={null} /></MemoryRouter>);
+    await waitFor(() => expect(screen.getAllByText('Teklif onaylandı').length).toBeGreaterThan(0));
+    expect(screen.getAllByText('Teklif onaylandı')[0]!.closest('.tc-rozet')?.className).toContain('tc-rozet-tamam');
+    expect(screen.getAllByText('Teklif onayında')[0]!.closest('.tc-rozet')?.className).toContain('tc-rozet-uyari');
   });
 
   it('bekleyen talepte yalnız bilgi, düğme yok', () => {
