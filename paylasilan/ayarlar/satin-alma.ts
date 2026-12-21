@@ -14,8 +14,9 @@ const SATIN_ALMA_HATIRLATMA_AYARLARI = {
   'satin-alma.hatirlatma-ihtiyac-yaklasiyor': hatirlatma(7, 0, 'ihtiyaç tarihi yaklaşıyor (gün)',
     'Sipariş verilmemiş talebin ihtiyaç tarihine bu kadar gün ya da daha az kaldığında satın almaya hatırlatılır.'),
   // 4507: aynı anahtar ve değer; talep listesindeki "İşleme alınmadı" rozeti de bu süreyi okur.
-  'satin-alma.hatirlatma-taslak-bekliyor': hatirlatma(2, 1, 'talep işleme alınma süresi (iş günü)',
-    'Taslak talep bu kadar iş günü satın almada işleme alınmazsa "İşleme alınmadı" olur ve satın almaya hatırlatılır.'),
+  // 4665: anahtar ve kayıtlı değer aynı; anlamı talep onayının bekleme süresi.
+  'satin-alma.hatirlatma-taslak-bekliyor': hatirlatma(2, 1, 'talep onayı bekleme süresi (iş günü)',
+    'Onaya gönderilen talep bu kadar iş günü onaylanmazsa "İşleme alınmadı" olur ve onay yetkisi olanlara hatırlatılır. Onaylanmış talepte gecikme yazılmaz.'),
   'satin-alma.hatirlatma-teklif-gecerlilik': hatirlatma(3, 0, 'teklif geçerliliği bitiyor (gün)',
     'Karar verilmemiş talepte teklifin geçerliliğinin bitmesine bu kadar gün ya da daha az kaldığında satın almaya hatırlatılır.'),
   'satin-alma.hatirlatma-degerlendirme-bekliyor': hatirlatma(3, 1, 'değerlendirmede bekleyen talep (iş günü)',

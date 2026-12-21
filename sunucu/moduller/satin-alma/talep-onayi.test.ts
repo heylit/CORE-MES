@@ -167,6 +167,63 @@ describe('satin-alma talep onayı 4420 E1 (gerçek PostgreSQL)', () => {
     assert.equal(tamam<Talep>(await karar('mudur', g, 'onay')).durum, 'taslak');
   });
 
+  test('4665 (T4, T5, T9, T10): onay bekleyen talep süre dolunca İşleme alınmadı ve N; ret sahibinde, yeniden gönderim sayımı sıfırlar; kaydı yoksa durum zamanı; hatırlatma onaycılara', async () => {
+    await ayar(true);
+    const sahip = ortam!.sahip;
+    // Onay defteri yalnız eklemelidir (tetikleyici); geçmiş günü kurmak için sınama içinde kapatılır.
+    const geriAl = async (talepId: string, gun: number) => {
+      await sahip.sorgu('ALTER TABLE satin_alma_talep_onayi DISABLE TRIGGER satin_alma_talep_onayi_yalniz_ekleme');
+      try { await sahip.sorgu(`UPDATE satin_alma_talep_onayi SET zaman = zaman - make_interval(days => $2) WHERE talep_id = $1`, [talepId, gun]); }
+      finally { await sahip.sorgu('ALTER TABLE satin_alma_talep_onayi ENABLE TRIGGER satin_alma_talep_onayi_yalniz_ekleme'); }
+    };
+    const inceleme = async (id: string) => tamam<{ talepler: Talebim[] }>(await istek(c.mudur!, 'GET', '/satin-alma-taleplerim?kapsam=hepsi&sinir=500')).talepler.find((x) => x.id === id)?.inceleme ?? null;
+    const t = await ac('talep');
+    assert.equal(await inceleme(t.id), null, 'bugün gönderildi: Talep onayı bekliyor');
+    await geriAl(t.id, 20);
+    const gun = (await sahip.tek<{ g: string }>("SELECT to_char(zaman AT TIME ZONE 'Europe/Istanbul', 'YYYY-MM-DD') AS g FROM satin_alma_talep_onayi WHERE talep_id = $1 ORDER BY id DESC LIMIT 1", [t.id]))!.g;
+    const i = await inceleme(t.id);
+    assert.deepEqual([i?.durum, i?.baslangic, i?.sure], ['isleme_alinmadi', gun, 2]);
+    assert.ok((i?.bekleyenGun ?? 0) >= 10, JSON.stringify(i));
+    await sahip.sorgu("INSERT INTO bildirim_olay_acik (tur, acik) VALUES ('satin-alma.hatirlatma-taslak-bekliyor', true) ON CONFLICT (tur) DO UPDATE SET acik = true");
+    // Hatırlatma: onaycılara (talep sahibine değil) tek olay; ikinci tur yeni olay açmaz.
+    await vt().tx((db) => servis.hatirlatmalariYenile(db));
+    await vt().tx((db) => servis.hatirlatmalariYenile(db));
+    const alan = await sahip.sorgu<{ k: string; baslik: string; yol: string }>(
+      `SELECT k.kullanici_adi AS k, b.baslik, b.yol FROM bildirim_kaydi b JOIN kisi k ON k.id = b.kisi_id WHERE b.tur = 'satin-alma.hatirlatma-taslak-bekliyor' AND b.tekil_anahtar LIKE $1 ORDER BY 1`, [`satin-alma.hatirlatma-taslak-bekliyor:${t.id}:%`]);
+    assert.ok(alan.some((x) => x.k === 'mudur') && !alan.some((x) => x.k === 'talep' || x.k === 'satinalma'), JSON.stringify(alan));
+    // Etkin vekaleti olan, kendi onay yetkisi olmayan kişi de alır (madde 6; Test 3).
+    assert.equal((await sahip.sorgu("SELECT 1 FROM kisi k JOIN kisi_rolu kr ON kr.kisi_id = k.id JOIN rol_islemi ri ON ri.rol_id = kr.rol_id WHERE k.kullanici_adi = 'vekil' AND ri.islem = 'satin-alma.onayla'")).length, 0);
+    assert.ok(alan.some((x) => x.k === 'vekil'), JSON.stringify(alan));
+    assert.equal(new Set(alan.map((x) => x.k)).size, alan.length, 'kişi başına tek olay');
+    assert.match(alan[0]!.baslik, /iş günüdür talep onayı bekliyor$/);
+    assert.equal(alan[0]!.yol, `/satin-alma/talepler?talep=${t.id}`);
+    // Okunsa da yinelenmez (2432).
+    await sahip.sorgu("UPDATE bildirim_kaydi SET okundu = now() WHERE tur = 'satin-alma.hatirlatma-taslak-bekliyor'");
+    await vt().tx((db) => servis.hatirlatmalariYenile(db));
+    const hatirlatmaKaydi = () => sahip.sorgu<{ acik: boolean }>(
+      "SELECT kapandi IS NULL AS acik FROM satin_alma_hatirlatma WHERE talep_id = $1 AND tur = 'satin-alma.hatirlatma-taslak-bekliyor'", [t.id]);
+    assert.deepEqual(await hatirlatmaKaydi(), [{ acik: true }]);
+    const bildirimler = () => sahip.sorgu<{ yapildi: boolean }>(
+      'SELECT yapildi IS NOT NULL AS yapildi FROM bildirim_kaydi WHERE tekil_anahtar LIKE $1', [`satin-alma.hatirlatma-taslak-bekliyor:${t.id}:%`]);
+    assert.equal((await bildirimler()).length, alan.length);
+    // Ret: sahibinde, onay bekliyor sayılmaz; hatırlatma kaydı ve bildirimi kapanır; yeniden gönderim sayımı bugünden başlatır.
+    const r = tamam<Talep>(await karar('mudur', t, 'ret', 'ORN eksik'));
+    assert.equal(await inceleme(t.id), null);
+    await vt().tx((db) => servis.hatirlatmalariYenile(db));
+    assert.deepEqual(await hatirlatmaKaydi(), [{ acik: false }]);
+    assert.ok((await bildirimler()).every((b) => b.yapildi));
+    const d = tamam<Talep>(await kaydet(c.talep!, { ...govde(r), baslik: 'ORN düzeltildi' }));
+    tamam<Talep>(await gonder('talep', d));
+    assert.equal(await inceleme(t.id), null, 'yeniden gönderildi, süre yeniden başladı');
+    // Onay kaydı olmayan (onay özelliğinden önce) onaydaki talep durum zamanından sayılır.
+    const eski = await ac('talep');
+    await sahip.sorgu('ALTER TABLE satin_alma_talep_onayi DISABLE TRIGGER satin_alma_talep_onayi_yalniz_ekleme');
+    try { await sahip.sorgu('DELETE FROM satin_alma_talep_onayi WHERE talep_id = $1', [eski.id]); }
+    finally { await sahip.sorgu('ALTER TABLE satin_alma_talep_onayi ENABLE TRIGGER satin_alma_talep_onayi_yalniz_ekleme'); }
+    await sahip.sorgu("UPDATE satin_alma_talep SET durum_zamani = durum_zamani - interval '20 days' WHERE id = $1", [eski.id]);
+    assert.equal((await inceleme(eski.id))?.durum, 'isleme_alinmadi');
+  });
+
   test('sürüm: eski sürümle karar 409; ikinci karar yazılmaz', async () => {
     await ayar(true);
     const t = await ac('talep');

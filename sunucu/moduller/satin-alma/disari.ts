@@ -174,6 +174,8 @@ export const onayliListeCozucusu = (cozucu: servis.OnayliListeCozucusu): void =>
 export const fasonKonumuCozucusu = (cozucu: servis.FasonKonumuCozucusu): void => servis.fasonKonumuCozucusuKaydet(cozucu);
 export const planlananGidisCozucusu = (cozucu: servis.PlanlananGidisCozucusu): void => servis.planlananGidisCozucusuKaydet(cozucu);
 export const fasonDonenKartCozucusu = (cozucu: servis.FasonDonenKartCozucusu): void => servis.fasonDonenKartCozucusuKaydet(cozucu);
+// 4658 D2: fason parçası tedarikçiye gönderilmiş siparişin iş emirleri (Düzenlemeye aç durur).
+export const fasonGidisiCozucusu = (cozucu: servis.FasonGidisiCozucusu): void => servis.fasonGidisiCozucusuKaydet(cozucu);
 // 3429-3 F3: satış siparişinin "Satın al" kalemleri ön talep kaynağıdır; bağlı kalemler siparişte kilitlidir ve açık talep iptali durdurur
 // (siparişler satın almayı ithal etmez; bağlar kablolamada).
 export type { SatisSiparisiKalemi, SatisSiparisiKalemCozucusu } from './servis.ts';

@@ -375,7 +375,8 @@ export const GECISLER: Readonly<Record<TalepDurumu, readonly TalepDurumu[]>> = {
   teklif_isteniyor: ['degerlendirme', 'onayda', 'iptal'],
   degerlendirme: ['onayda', 'iptal'],
   onayda: ['degerlendirme', 'siparis_verildi', 'iptal'],
-  siparis_verildi: ['iptal'],
+  // 4658 D2: "Düzenlemeye aç" komutuyla (siparisiDuzenlemeyeAc); genel kayıt bu geçişi yapamaz.
+  siparis_verildi: ['degerlendirme', 'iptal'],
   teslim_alindi: [],
   iptal: [],
 };
@@ -2477,6 +2478,9 @@ export interface HatirlatmaTalebi {
   durumGunu: string;
   // 4507: satın almada işleme alındı mı (inceleme_zamani dolu).
   incelendi: boolean;
+  // 4665: talep onayında son kayıt gönderim mi (ret değil) ve son gönderim anı (ISO) ile günü; kaydı olmayan eski talepte null.
+  talepOnayiBekliyor: boolean;
+  sonGonderim: { an: string; gun: string } | null;
   // Gönderimi dolu (sorulmuş) en az bir teklif isteği; istekler de yalnız sorulmuş olanlardır (4450).
   teklifIstegiVar: boolean;
   kararVar: boolean;
@@ -2495,21 +2499,25 @@ export interface HatirlatmaOlayi {
   kaynakKimlik: string;
   talepId: string | null;
   baslik: string;
-  yol: '/satin-alma/talepler' | '/satin-alma/onaylar' | '/satin-alma/kg-fiyatlari';
+  yol: '/satin-alma/talepler' | '/satin-alma/onaylar' | '/satin-alma/kg-fiyatlari' | `/satin-alma/talepler?talep=${string}`;
+  // 4665: alıcı onay yetkisi olanlar ve vekilleri (talep onayı bildirimiyle aynı yol).
+  onaycilara?: true;
 }
 
 const gunSayisi = (tarih: string): number => Date.UTC(Number(tarih.slice(0, 4)), Number(tarih.slice(5, 7)) - 1, Number(tarih.slice(8, 10))) / GUN_MS;
 // b - a, takvim günü.
 export const gunFarki = (a: string, b: string): number => gunSayisi(b) - gunSayisi(a);
 // Başlangıç gününden sonra bugüne kadar (bugün dahil) geçen iş günleri.
-// 4507 (madde 6): taslak talepte işleme alınma durumu. Süre (iş günü) taslağa girişten sayılır; süre dolunca İşleme alınmadı ve
-// gecikme 1'den başlar, her iş günü artar. Taslak olmayan talepte yoktur (bugünkü statü geçerlidir).
-export function incelemeDurumu(t: { durum: string; incelendi: boolean; durumGunu: string }, bugun: string, sure: number | null, isGunleri: ReadonlySet<string>):
-  { durum: TalepIncelemeDurumu; gecikmeGun: number | null } | null {
-  if (t.durum !== 'taslak') return null;
-  if (t.incelendi) return { durum: 'islemde', gecikmeGun: null };
-  const gecen = isGunuFarki(t.durumGunu, bugun, isGunleri);
-  return sure !== null && gecen >= sure ? { durum: 'isleme_alinmadi', gecikmeGun: gecen - sure + 1 } : { durum: 'talepte', gecikmeGun: null };
+// 4665: "İşleme alınmadı" yalnız onay bekleyen talepte. Süre (iş günü) son onaya gönderim gününden sayılır; dolunca (N >= süre)
+// İşleme alınmadı ve N. Süre dolmadıysa ya da talep reddedilip sahibindeyse yok (statü yazar). Taslak talep (onaylanmış, talep onayı
+// kapalı ya da onay özelliğinden önce açılmış) her zaman İşlemde; teklif ne kadar geç istenirse istensin gecikme yazmaz.
+export interface IncelemeHali { durum: TalepIncelemeDurumu; bekleyenGun: number | null; baslangic: string | null; sure: number | null }
+export function incelemeDurumu(t: { durum: string; onayBekliyor: boolean; gonderGunu: string }, bugun: string, sure: number | null, isGunleri: ReadonlySet<string>):
+  IncelemeHali | null {
+  if (t.durum === 'taslak') return { durum: 'islemde', bekleyenGun: null, baslangic: null, sure: null };
+  if (t.durum !== 'talep_onayda' || !t.onayBekliyor || sure === null || sure <= 0) return null;
+  const n = isGunuFarki(t.gonderGunu, bugun, isGunleri);
+  return n >= sure ? { durum: 'isleme_alinmadi', bekleyenGun: n, baslangic: t.gonderGunu, sure } : null;
 }
 
 export function isGunuFarki(baslangic: string, bugun: string, isGunleri: ReadonlySet<string>): number {
@@ -2534,13 +2542,17 @@ export function hatirlatmalar(
       const kalan = gunFarki(bugun, t.ihtiyacTarihi);
       if (kalan <= n) ekle('ihtiyac-yaklasiyor', t, t.ihtiyacTarihi, kalan < 0 ? `ihtiyaç tarihi ${-kalan} gün geçti, sipariş yok` : `ihtiyaç tarihine ${kalan} gün kaldı, sipariş yok`);
     }
-    // 4507 (6.1): işleme alınmamış taslak talep "N iş günüdür işleme alınmadı"; işleme alınmış ama teklif istenmemiş talep bugünkü metin. Tek kayıt, çift uyarı yok.
-    if (t.durum === 'taslak' && !t.incelendi && bekledi(t, ayar['taslak-bekliyor'])) {
-      ekle('taslak-bekliyor', t, t.durumAni, `${isGunuFarki(t.durumGunu, bugun, isGunleri)} iş günüdür işleme alınmadı`);
-    } else if (t.durum === 'taslak' && !t.teklifIstegiVar && bekledi(t, ayar['taslak-bekliyor'])) ekle('taslak-bekliyor', t, t.durumAni, 'taslakta bekliyor, teklif istenmedi');
-    // 4450 (Risk U2): tedarikçi eklenince talep teklif aşamasına geçer; hiçbirine form ya da e-posta gitmediyse sessiz kalmasın.
-    if (t.durum === 'teklif_isteniyor' && !t.teklifIstegiVar && t.teklifler.length === 0 && bekledi(t, ayar['taslak-bekliyor'])) {
-      ekle('taslak-bekliyor', t, t.durumAni, 'tedarikçi eklendi, teklif istenmedi');
+    // 4665: yalnız onay bekleyen talep, süre (iş günü) son onaya gönderimden dolunca onaycılara "N iş günüdür talep onayı bekliyor".
+    // Dönem son gönderim anıdır: yeniden gönderilen talep yeni hatırlatma alır. Onaylanmış talepte teklif ne kadar geç istenirse
+    // istensin "işleme alınmadı" ya da "teklif istenmedi" hatırlatması yoktur.
+    const st = ayar['taslak-bekliyor'];
+    if (t.durum === 'talep_onayda' && t.talepOnayiBekliyor && st !== null) {
+      const g = t.sonGonderim ?? { an: t.durumAni, gun: t.durumGunu };
+      const n = isGunuFarki(g.gun, bugun, isGunleri);
+      if (n >= st) {
+        sonuc.push({ tur: 'satin-alma.hatirlatma-taslak-bekliyor', kaynakKimlik: `${t.talepId}:${g.an}`, talepId: t.talepId, baslik: `${t.no}: ${n} iş günüdür talep onayı bekliyor`,
+          yol: `/satin-alma/talepler?talep=${encodeURIComponent(t.talepId)}`, onaycilara: true });
+      }
     }
     if (t.durum === 'teklif_isteniyor' || t.durum === 'degerlendirme') {
       const ni = ayar['teklif-cevapsiz'];
@@ -3043,4 +3055,61 @@ export function kabulSiniriMetni(k: KabulSiniri | null): string | null {
     y.sartliKabul ? 'şartlı muadil kabul' : null,
   ].filter((x): x is string => x !== null);
   return parca.length === 0 ? null : parca.join(' · ');
+}
+
+// ---- 4658 D2 (kart b, Risk TAMAM 7 + 6 koşul): siparişi verilmiş teklif "Düzenlemeye aç" ile değerlendirmeye döner. Eski siparişler
+// iptal izine kopyalanıp kalkar, karar yeniden onaya gider, yeni sipariş yeni numarayla verilir. Durduranlardan ilki ileti olarak döner;
+// uyarılar geçişi durdurmaz, pencerede gösterilir ve harekete yazılır.
+export const SIPARIS_DUZENLEME_ILETILERI = {
+  durum: 'Yalnız siparişi verilmiş talep düzenlemeye açılır.',
+  komut: 'Siparişi verilmiş talep yalnız "Düzenlemeye aç" ile değerlendirmeye döner.',
+  teslim: (no: string) => `${no} siparişine mal kabul yapılmış; düzenlemeye açılmaz. Kalanı için sipariş değişikliği ya da "Kalanı kapat" kullanın.`,
+  fatura: (no: string) => `${no} siparişine fatura bağlı ya da eşlenmiş; düzenlemeye açılmaz.`,
+  alacak: (no: string) => `${no} siparişinin ödemesi ya da avansı var; düzenlemeye açılmaz.`,
+  degerlendirme: (no: string) => `${no} siparişi değerlendirildi; düzenlemeye açılmaz.`,
+  logodan: (no: string) => `${no} siparişi Logo'dan alındı; değişiklik Logo'da yapılır.`,
+  grup: (no: string) => `${no} siparişi bir sipariş grubunda; önce grup ayrılır.`,
+  kapatma: (no: string) => `${no} siparişinin kalanı kapatıldı ya da Logo'da bekletildi; düzenlemeye açılmaz.`,
+  logoBelirsiz: (no: string) => `${no} siparişinin Logo'ya gönderimi sürüyor ya da sonucu belirsiz; Logo'da kontrol edilmeden düzenlemeye açılmaz.`,
+  fason: (no: string) => `${no} siparişinin fason parçası tedarikçiye gönderildi; düzenlemeye açılmaz (kayıt parçayı geri getirmez).`,
+  fasonFirmaBosaldi: (adet: number) => `${String(adet)} fason adımının firması boşaldı (firma bekleniyor); parça yeni sipariş verilene kadar gönderilmez.`,
+  logoIptali: (nolar: readonly string[]) => `Logo'daki sipariş iptal kuyruğuna girer: ${nolar.join(', ')}. Yeni sipariş, iptal Logo'da işlenmeden Logo'ya gitmez.`,
+  eposta: (nolar: readonly string[]) => `Sipariş Emri tedarikçiye e-postayla gönderildi: ${nolar.join(', ')}. Tedarikçiye iptali bildirin.`,
+  iptalBekleniyor: (nolar: readonly string[]) => `Önceki siparişin Logo iptali bekleniyor: ${nolar.join(', ')}. Yeni sipariş iptal işlenince Logo'ya gider.`,
+  iptalHatasi: (no: string, hata: string) => `Önceki siparişin (${no}) Logo iptali başarısız: ${hata}. Yeni sipariş Logo'ya gitmez; Logo'da kontrol edin.`,
+  hareket: (nolar: readonly string[], gerekce: string) => `Sipariş düzenlemeye açıldı (${nolar.join(', ')} iptal edildi, karar yeniden onaya gider): ${gerekce}`.slice(0, 1000),
+} as const;
+
+export interface SiparisDuzenlemeOlgusu {
+  no: string; teslimVar: boolean; faturaVar: boolean; alacakVar: boolean; degerlendirildi: boolean; logodanAlindi: boolean; grupta: boolean;
+  kapatmaVeyaBekletme: boolean; logoBelirsiz: boolean; fasonGitti: boolean; logoKayitli: boolean; epostaGitti: boolean;
+}
+export function siparisDuzenlemeReddi(durum: TalepDurumu, olgular: readonly SiparisDuzenlemeOlgusu[]): string | null {
+  const I = SIPARIS_DUZENLEME_ILETILERI;
+  // Kalanı kapatılmış ya da bütünü teslim alınmış sipariş "teslim alındı" görünür; nedeni aşağıdaki sıra söyler.
+  if ((durum !== 'siparis_verildi' && durum !== 'teslim_alindi') || olgular.length === 0) return I.durum;
+  const sira: readonly [keyof SiparisDuzenlemeOlgusu, (no: string) => string][] = [
+    ['logodanAlindi', I.logodan], ['teslimVar', I.teslim], ['faturaVar', I.fatura], ['alacakVar', I.alacak], ['degerlendirildi', I.degerlendirme],
+    ['grupta', I.grup], ['kapatmaVeyaBekletme', I.kapatma], ['fasonGitti', I.fason], ['logoBelirsiz', I.logoBelirsiz],
+  ];
+  for (const [alan, ileti] of sira) {
+    const o = olgular.find((x) => x[alan] === true);
+    if (o !== undefined) return ileti(o.no);
+  }
+  return null;
+}
+export function siparisDuzenlemeUyarilari(olgular: readonly SiparisDuzenlemeOlgusu[]): string[] {
+  const logoda = olgular.filter((x) => x.logoKayitli).map((x) => x.no);
+  const eposta = olgular.filter((x) => x.epostaGitti).map((x) => x.no);
+  return [
+    ...(logoda.length === 0 ? [] : [SIPARIS_DUZENLEME_ILETILERI.logoIptali(logoda)]),
+    ...(eposta.length === 0 ? [] : [SIPARIS_DUZENLEME_ILETILERI.eposta(eposta)]),
+  ];
+}
+// Talep ekranındaki uyarı: iptal izi kuyrukta ya da hatadaysa yeni sipariş Logo'ya gitmez.
+export function iptalIziUyarisi(izler: readonly { no: string | null; logoIptalDurumu: 'bekliyor' | 'gonderildi' | 'hata' | null; logoIptalHata: string | null }[]): string | null {
+  const hatali = izler.find((x) => x.logoIptalDurumu === 'hata');
+  if (hatali !== undefined) return SIPARIS_DUZENLEME_ILETILERI.iptalHatasi(hatali.no ?? '-', hatali.logoIptalHata ?? '');
+  const bekleyen = izler.filter((x) => x.logoIptalDurumu === 'bekliyor').map((x) => x.no ?? '-');
+  return bekleyen.length === 0 ? null : SIPARIS_DUZENLEME_ILETILERI.iptalBekleniyor(bekleyen);
 }

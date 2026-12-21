@@ -41,7 +41,7 @@ export {
   type IsEmriSatiri, isEmirleriGetir, isEmirleriBul, isEmriBul, isEmriAyrimBilgileri, isEmriVarliklari, type AcikIsEmri, acikIsEmirleri, acikIsEmri, type PlanEmriBilgisi,
   planlanacakIsEmirleriGetir, type IsEmriYazisi, isEmriEkle, onculleriSil, onculleriYaz, isaretliListeVar, bekleyenIsEmriniGuncelle, bekleyenIsEmriniSil, bekleyenIsEmrininAdiminiSil,
   isEmriEkAciklamasiYaz, isEmriSirasiYaz, adayEkle, bilesenEkle, type BilesenIkamesi, type IkameKarti, bilesenIkameleri, ikameAdayBilesenleri, bilesenIkamesiYaz, bilesenIkamesiKaldir, emirSurumuArttir, type AdaySatiri, adaylariGetir, bilesenleriGetir, isEmriKaynagiYaz, adaySil,
-  type UretimYeriYazisi, uretimYeriYaz, type UretimYeriDegisimiSatiri, uretimYeriDegisimleriGetir, uretimYeriDegisimiEkle, kisiAdimiIstasyonunuYaz,
+  type UretimYeriYazisi, uretimYeriYaz, type UretimYeriDegisimiSatiri, uretimYeriDegisimleriGetir, uretimYeriDegisimiEkle, fasonFirmasiniBosalt, kisiAdimiIstasyonunuYaz,
   isEmriBaslat, isEmriBitir, emrinSurenIsEmirleriniIptalEt, acikKontrolAdimlari, acikDisKontrolAdimlari, type FasonHareketiSatiri, fasonHareketleriGetir, fasonAktarimiEkle, fasonIsEmirleri, type FasonIsEmri, fasonHareketiBul, fasonHareketiEkle,
 } from './sorgular/is-emri/sorgular.ts';
 export {

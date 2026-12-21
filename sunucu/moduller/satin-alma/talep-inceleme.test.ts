@@ -69,9 +69,9 @@ describe('satin-alma talep işleme alınma (4507 madde 6, gerçek PostgreSQL)', 
   });
   after(async () => { await ortam?.kaldir(); });
 
-  test('yeni talep Talepte; satın almacı açınca İşlemde ve Geçmiş satırı; ikinci kişi ve ikinci açılış ilkini bozmaz', async () => {
+  test('4665: yeni talep İşlemde (Talepte yok), işleme alan boş; satın almacı açınca işleme alan ve Geçmiş satırı; ikinci kişi ve ikinci açılış ilkini bozmaz', async () => {
     const t = await talepAc(c.talep);
-    assert.deepEqual(await inceleme(t.id), { durum: 'talepte', gecikmeGun: null, inceleyenAdi: null, zaman: null });
+    assert.deepEqual(await inceleme(t.id), { durum: 'islemde', bekleyenGun: null, baslangic: null, sure: null, inceleyenAdi: null, zaman: null });
     const ilk = await incele(c.sa, t.id);
     assert.deepEqual([ilk.statusCode, ilk.json()], [200, { islendi: true }]);
     const i = await inceleme(t.id);
@@ -92,19 +92,14 @@ describe('satin-alma talep işleme alınma (4507 madde 6, gerçek PostgreSQL)', 
     const t = await talepAc(c.talep);
     for (const cerez of [c.okur, c.talep]) assert.equal((await incele(cerez, t.id)).statusCode, 403);
     assert.deepEqual((await incele(c.yonetici, t.id)).json(), { islendi: false });
-    assert.equal((await inceleme(t.id))?.durum, 'talepte');
+    assert.deepEqual(await inceleme(t.id), { durum: 'islemde', bekleyenGun: null, baslangic: null, sure: null, inceleyenAdi: null, zaman: null });
     assert.equal((await incele(c.sa, crypto.randomUUID())).statusCode, 404);
   });
 
-  test('süre (ayar, iş günü) dolunca İşleme alınmadı ve gecikme günü; süre uzayınca Talepte; satın almacının açtığı talep İşlemde başlar', async () => {
+  test('4665 (T3): onaylanmış ya da onaysız açılmış taslak talep ne kadar beklerse beklesin İşlemde, gecikme yok; satın almacının açtığı talep işleme alınmış başlar', async () => {
     const t = await talepAc(c.talep);
     await ortam!.sahip.sorgu("UPDATE satin_alma_talep SET durum_zamani = durum_zamani - interval '20 days' WHERE id = $1", [t.id]);
-    const gec = await inceleme(t.id);
-    assert.equal(gec?.durum, 'isleme_alinmadi');
-    assert.ok((gec?.gecikmeGun ?? 0) >= 1, JSON.stringify(gec));
-    await ortam!.sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('satin-alma.hatirlatma-taslak-bekliyor', '60'::jsonb, $1) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger", [yoneticiId]);
-    assert.deepEqual(await inceleme(t.id), { durum: 'talepte', gecikmeGun: null, inceleyenAdi: null, zaman: null });
-    await ortam!.sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'satin-alma.hatirlatma-taslak-bekliyor'");
+    assert.deepEqual(await inceleme(t.id), { durum: 'islemde', bekleyenGun: null, baslangic: null, sure: null, inceleyenAdi: null, zaman: null });
     const kendi = await talepAc(c.sa);
     assert.deepEqual([(await inceleme(kendi.id))?.durum, (await inceleme(kendi.id))?.inceleyenAdi], ['islemde', 'Deneme satinalma']);
   });

@@ -17,7 +17,7 @@ import { TALEP_STATULERI } from './talep-statu-sabitleri.ts';
 
 // 4416 a: görünen talep statüsü zodsuz dosyadadır (istemci değer olarak ithal eder).
 export { TALEP_STATULERI, TALEP_STATU_ADLARI, type TalepStatusu } from './talep-statu-sabitleri.ts';
-export const TALEP_INCELEME_DURUMLARI = ['talepte', 'islemde', 'isleme_alinmadi'] as const;
+export const TALEP_INCELEME_DURUMLARI = ['islemde', 'isleme_alinmadi'] as const;
 export type TalepIncelemeDurumu = (typeof TALEP_INCELEME_DURUMLARI)[number];
 export const TALEP_DURUMLARI = ['taslak', 'talep_onayda', 'teklif_isteniyor', 'degerlendirme', 'onayda', 'siparis_verildi', 'teslim_alindi', 'iptal'] as const;
 export const ONCELIKLER = ['dusuk', 'normal', 'acil'] as const;
@@ -658,8 +658,18 @@ export const talepKaynagiSemasi = z.object({
   uretimEmriNo: z.string().nullable(),
 });
 export type TalepKaynagi = z.output<typeof talepKaynagiSemasi>;
+// 4658 D2: "Düzenlemeye aç" ile kalkan siparişin izi; Logo'daki kaydın iptali bu satırdan gider. Tutar fiyat görmeyen okuyucuya gelmez (null).
+export const iptalEdilenSiparisSemasi = z.object({
+  no: z.string().nullable(), tedarikciAdi: z.string(), paraBirimi: z.string(), tutar: z.string().nullable(), satirSayisi: z.number().int().nonnegative(),
+  logoKayitNo: z.string().nullable(), logoIptalDurumu: z.enum(['bekliyor', 'gonderildi', 'hata']).nullable(), logoIptalHata: z.string().nullable(),
+  gerekce: z.string(), kisiAdi: z.string().nullable(), zaman: z.string(),
+});
+export type IptalEdilenSiparis = z.output<typeof iptalEdilenSiparisSemasi>;
 export const talepSemasi = z.object({
   ...talepAlanlari,
+  // 4658 D2: yalnız çıkışta; uyarı, önceki siparişin Logo iptali beklerken ya da hatadayken dolar (yeni sipariş Logo'ya gitmez).
+  iptalEdilenSiparisler: z.array(iptalEdilenSiparisSemasi).optional(),
+  siparisIptalUyarisi: z.string().nullable().optional(),
   teklifler: z.array(teklifCikisSemasi).max(30),
   talepOnaylari: z.array(talepOnayiSemasi).max(500).optional(),
   // 4420 E2: hesaplanan statü (TALEP_STATULERI). Yalnız çıkışta.
@@ -1165,8 +1175,12 @@ export const talebimSemasi = z.object({
   durum: z.enum(TALEP_DURUMLARI),
   // 4420 E2: hesaplanan statü; talep onayı reddedildiyse ret notu (sahibinde düzeltilir).
   statu: z.enum(TALEP_STATULERI).optional(),
-  // 4507 (madde 6): taslak talepte satın almanın işleme alıp almadığı; gecikme gün sayısı yalnız İşleme alınmadı'da.
-  inceleme: z.object({ durum: z.enum(TALEP_INCELEME_DURUMLARI), gecikmeGun: z.number().int().positive().nullable(), inceleyenAdi: z.string().nullable(), zaman: z.string().nullable() }).nullable().optional(),
+  // 4665: taslak talep İşlemde; onay bekleyen talep süre dolunca İşleme alınmadı (bekleyenGun iş günü, baslangic son onaya gönderim günü,
+  // sure ayar). inceleyenAdi ve zaman satın almanın talebi işleme alma kaydıdır (4507 madde 6), rozeti etkilemez.
+  inceleme: z.object({
+    durum: z.enum(TALEP_INCELEME_DURUMLARI), bekleyenGun: z.number().int().positive().nullable(), baslangic: z.string().nullable(), sure: z.number().int().positive().nullable(),
+    inceleyenAdi: z.string().nullable(), zaman: z.string().nullable(),
+  }).nullable().optional(),
   talepOnayiReddi: z.string().nullable().optional(),
   ihtiyacTarihi: z.string().nullable(),
   olusturma: z.string(),
@@ -1429,6 +1443,8 @@ export interface SatinAlmaUclari {
   'POST /satin-alma-talepleri/:id/talebimi-duzenle': { govde: z.input<typeof talebimiDuzenleGovdesi>; cevap: Talebim };
   'POST /satin-alma-talepleri/:id/guncelleme-ac': { govde: z.input<typeof talebimGuncellemeGovdesi>; cevap: Talebim };
   'POST /satin-alma-talepleri/:id/iptali-geri-al': { govde: z.input<typeof iptaliGeriAlGovdesi>; cevap: IptaliGeriAlCevabi };
+  'GET /satin-alma-talepleri/:id/siparis-duzenlemesi': { cevap: SiparisDuzenlemesiCevabi };
+  'POST /satin-alma-talepleri/:id/duzenlemeye-ac': { govde: z.input<typeof duzenlemeyeAcGovdesi>; cevap: DuzenlemeyeAcCevabi };
   'POST /satin-alma-siparis-gruplari': { govde: z.input<typeof siparisGrubuBirlestirGovdesi>; cevap: SiparisGrubu };
   'POST /satin-alma-siparis-gruplari/:id/ayir': { govde: z.input<typeof siparisGrubuAyirGovdesi>; cevap: SiparisGrubu };
   'POST /satin-alma-siparis-gruplari/:id/ayirma-geri-al': { govde: Record<string, never>; cevap: SiparisGrubu };
@@ -1871,6 +1887,13 @@ export type TedarikTerminiKaydetCevabi = z.output<typeof tedarikTerminiKaydetCev
 
 // 2413 a: iptalden önceki durum kayıtlı değilse (2413'ten önceki iptal) veriden türetilir; ekran bunu kullanıcıya söyler.
 export const iptaliGeriAlCevabi = z.object({ talep: talepSemasi, durum: z.enum(TALEP_DURUMLARI), turetildi: z.boolean() });
+// 4658 D2: "Düzenlemeye aç" ön bakışı (pencere) ve komutu. Engel varsa komut aynı iletiyle reddedilir; uyarılar harekete de yazılır.
+export const siparisDuzenlemesiCevabi = z.object({ engel: z.string().nullable(), uyarilar: z.array(z.string()) });
+export type SiparisDuzenlemesiCevabi = z.infer<typeof siparisDuzenlemesiCevabi>;
+export const duzenlemeyeAcGovdesi = z.object({ gerekce: z.string().trim().min(1, 'Gerekçe zorunlu.').max(500), ...beklenenSurum });
+export type DuzenlemeyeAcYazimi = z.infer<typeof duzenlemeyeAcGovdesi>;
+export const duzenlemeyeAcCevabi = z.object({ talep: talepSemasi, uyarilar: z.array(z.string()) });
+export type DuzenlemeyeAcCevabi = z.infer<typeof duzenlemeyeAcCevabi>;
 export type IptaliGeriAlCevabi = z.infer<typeof iptaliGeriAlCevabi>;
 export type IptaliGeriAlYazimi = z.infer<typeof iptaliGeriAlGovdesi>;
 export type TalepBirlestirYazimi = z.output<typeof talepBirlestirGovdesi>;

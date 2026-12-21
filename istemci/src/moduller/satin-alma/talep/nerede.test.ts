@@ -17,6 +17,10 @@ describe('K1: talep durumundan nokta ve grup', () => {
     expect(nerede(talep(durum))).toMatchObject({ sira, grup });
   });
 
+  it('4665: onay bekleyen talepte kalem talep onayındadır (teklif toplanmıyor)', () => {
+    expect(nerede(talep('talep_onayda'))).toMatchObject({ sira: 0, metin: 'Talep onayında', grup: 'satin' });
+  });
+
   it('iptal: nokta yok, kapalı grup', () => {
     expect(nerede(talep('iptal'))).toMatchObject({ sira: null, metin: 'İptal', grup: 'iptal' });
   });

@@ -460,25 +460,11 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     assert.notEqual(await zaman(t.id), once);
   });
 
-  test('2432: hatırlatma bir kez açılır, okunsa da yinelenmez; koşul kalkınca kayıt ve bildirim kapanır', async () => {
+  test('4665 (T9): taslak talep ne kadar beklerse beklesin hatırlatma açmaz (açılıp kapanma talep-onayi.test.ts içinde)', async () => {
     const t = tamam<Talep>(await istek(c.sa, 'POST', '/satin-alma-talepleri/ac', yeniTalep({ ihtiyacTarihi: null })));
     await ortam!.sahip.sorgu("UPDATE satin_alma_talep SET durum_zamani = now() - interval '10 days' WHERE id = $1", [t.id]);
-    const tur = 'satin-alma.hatirlatma-taslak-bekliyor';
-    const kayitlar = () => ortam!.sahip.sorgu<{ acik: boolean }>('SELECT kapandi IS NULL AS acik FROM satin_alma_hatirlatma WHERE talep_id = $1 AND tur = $2', [t.id, tur]);
-    const bildirimler = () => ortam!.sahip.sorgu<{ kisi: number; yapildi: boolean }>(
-      "SELECT kisi_id AS kisi, yapildi IS NOT NULL AS yapildi FROM bildirim_kaydi WHERE tur = $1 AND tekil_anahtar LIKE $2", [tur, `${tur}:${t.id}:%`]);
     await vt().tx((db) => servis.hatirlatmalariYenile(db));
-    assert.deepEqual(await kayitlar(), [{ acik: true }]);
-    const ilk = await bildirimler();
-    assert.ok(ilk.some((b) => b.kisi === kisi.sa), 'satın alma alır');
-    assert.ok(!ilk.some((b) => b.kisi === kisi.talep), 'talep eden almaz');
-    await ortam!.sahip.sorgu('UPDATE bildirim_kaydi SET okundu = now() WHERE tur = $1', [tur]);
-    await vt().tx((db) => servis.hatirlatmalariYenile(db));
-    assert.equal((await bildirimler()).length, ilk.length);
-    tamam<Talep>(await kaydet(c.sa, { ...govde(t), durum: 'degerlendirme' }));
-    await vt().tx((db) => servis.hatirlatmalariYenile(db));
-    assert.deepEqual(await kayitlar(), [{ acik: false }]);
-    assert.ok((await bildirimler()).every((b) => b.yapildi));
+    assert.deepEqual(await ortam!.sahip.sorgu('SELECT tur FROM satin_alma_hatirlatma WHERE talep_id = $1', [t.id]), []);
   });
 
   test('3405: dört kademe okuyucusu açık kaydı verir, kapanma koşulundaki kaydı vermez; onay kaynağının yapanı onaylayandır', async () => {

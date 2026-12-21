@@ -844,16 +844,24 @@ const H_AYAR: HatirlatmaAyarlari = {
 };
 const hTalep = (x: Partial<HatirlatmaTalebi>): HatirlatmaTalebi => ({
   talepId: 't1', talepEdenId: null, no: 'ST-1', durum: 'taslak', ihtiyacTarihi: null, durumAni: '2026-11-02T08:00:00.000Z', durumGunu: '2026-11-02', incelendi: true,
-  teklifIstegiVar: false, kararVar: false, kararOnayli: false, sonOnay: null, kurKilidiBitisi: null, istekler: [], teklifler: [], siparisler: [], ...x,
+  talepOnayiBekliyor: false, sonGonderim: null, teklifIstegiVar: false, kararVar: false, kararOnayli: false, sonOnay: null, kurKilidiBitisi: null, istekler: [], teklifler: [], siparisler: [], ...x,
 });
-test('4507 (6.1): işleme alınmamış taslak talep "N iş günüdür işleme alınmadı"; işleme alınmış ve teklifsiz talep bugünkü metin; tek kayıt', () => {
+test('4665 (T8, T9): onay bekleyen talep süre dolunca onaycılara "N iş günüdür talep onayı bekliyor"; dönem son gönderim; taslakta hiç yok', () => {
   const ayar = { 'taslak-bekliyor': 2 } as HatirlatmaAyarlari;
   const gunler = new Set(['2026-11-03', '2026-11-04', '2026-11-05']);
-  const bas = (t: HatirlatmaTalebi, bugun: string) => hatirlatmalar([t], ayar, bugun, gunler).filter((x) => x.tur === 'satin-alma.hatirlatma-taslak-bekliyor').map((x) => [x.baslik, x.kaynakKimlik]);
-  assert.deepEqual(bas(hTalep({ incelendi: false }), '2026-11-03'), []);
-  assert.deepEqual(bas(hTalep({ incelendi: false }), '2026-11-05'), [['ST-1: 3 iş günüdür işleme alınmadı', 't1:2026-11-02T08:00:00.000Z']]);
-  assert.deepEqual(bas(hTalep({ incelendi: true }), '2026-11-05'), [['ST-1: taslakta bekliyor, teklif istenmedi', 't1:2026-11-02T08:00:00.000Z']]);
-  assert.deepEqual(bas(hTalep({ incelendi: false, teklifIstegiVar: true }), '2026-11-05').length, 1, 'işleme alınmamışsa teklif isteği olsa da tek hatırlatma');
+  const olay = (t: HatirlatmaTalebi, bugun: string) => hatirlatmalar([t], ayar, bugun, gunler).filter((x) => x.tur === 'satin-alma.hatirlatma-taslak-bekliyor');
+  const onayda = (x: Partial<HatirlatmaTalebi> = {}) => hTalep({ durum: 'talep_onayda', talepOnayiBekliyor: true, sonGonderim: { an: '2026-11-02T09:00:00.000Z', gun: '2026-11-02' }, ...x });
+  assert.deepEqual(olay(onayda(), '2026-11-03'), [], '1 iş günü < 2');
+  assert.deepEqual(olay(onayda(), '2026-11-04').map((x) => [x.baslik, x.kaynakKimlik, x.yol, x.onaycilara]),
+    [['ST-1: 2 iş günüdür talep onayı bekliyor', 't1:2026-11-02T09:00:00.000Z', '/satin-alma/talepler?talep=t1', true]], 'N = süre eşiği doldurur');
+  assert.equal(olay(onayda(), '2026-11-05')[0]!.kaynakKimlik, 't1:2026-11-02T09:00:00.000Z', 'ertesi gün aynı dönem (tek kayıt)');
+  assert.deepEqual(olay(onayda({ sonGonderim: { an: '2026-11-04T09:00:00.000Z', gun: '2026-11-04' } }), '2026-11-05'), [], 'yeniden gönderim sayımı sıfırlar');
+  assert.deepEqual(olay(onayda({ talepOnayiBekliyor: false }), '2026-11-05'), [], 'reddedilmiş, sahibinde');
+  assert.equal(olay(onayda({ sonGonderim: null }), '2026-11-05')[0]!.kaynakKimlik, 't1:2026-11-02T08:00:00.000Z', 'gönderim kaydı yoksa durum anı');
+  for (const incelendi of [true, false]) {
+    assert.deepEqual(olay(hTalep({ incelendi }), '2026-11-05'), [], 'taslak (onaylı ya da onaysız eski) hatırlatma almaz');
+  }
+  assert.deepEqual(hatirlatmalar([onayda()], { 'taslak-bekliyor': null } as HatirlatmaAyarlari, '2026-11-05', gunler), [], 'süre boşsa yok');
 });
 // 2026-11-09 Pazartesi.
 const H_BUGUN = '2026-11-09';
@@ -875,24 +883,19 @@ test('2432-2 a: ihtiyaç tarihine N gün ya da daha az kalan, sipariş öncesi t
   assert.deepEqual(turler({ ihtiyacTarihi: '2026-11-10', teklifIstegiVar: true }, { ...H_AYAR, 'ihtiyac-yaklasiyor': null }), []);
 });
 
-test('2432: bekleme maddeleri iş günü sayar; teklif istenmiş taslak taslak hatırlatması almaz', () => {
-  // Cuma başlayan taslak Pazartesi 1 iş günüdür: 2 iş günü dolmadı.
-  assert.deepEqual(turler({ durumGunu: '2026-11-06' }), []);
-  assert.deepEqual(turler({ durumGunu: '2026-11-05' }), ['taslak-bekliyor']);
-  assert.deepEqual(turler({ durumGunu: '2026-11-05', teklifIstegiVar: true }), []);
+test('2432: bekleme maddeleri iş günü sayar; 4665: taslak talep (teklif istensin istenmesin) taslak hatırlatması almaz', () => {
+  // Cuma onaya giden talep Pazartesi 1 iş günüdür: 2 iş günü dolmadı.
+  assert.deepEqual(turler({ durum: 'talep_onayda', talepOnayiBekliyor: true, durumGunu: '2026-11-06' }), []);
+  assert.deepEqual(turler({ durum: 'talep_onayda', talepOnayiBekliyor: true, durumGunu: '2026-11-05' }), ['taslak-bekliyor']);
+  assert.deepEqual(turler({ durumGunu: '2026-10-01' }), []);
+  assert.deepEqual(turler({ durumGunu: '2026-10-01', teklifIstegiVar: true }), []);
   assert.deepEqual(turler({ durum: 'degerlendirme', durumGunu: '2026-11-04' }), ['degerlendirme-bekliyor']);
   assert.deepEqual(turler({ durum: 'onayda', durumGunu: '2026-11-05', kararVar: true }), ['onay-bekliyor']);
   assert.deepEqual(turler({ durum: 'onayda', durumGunu: '2026-11-05', kararVar: true, kararOnayli: true, sonOnay: { id: 'o1', gun: H_BUGUN } }), []);
 });
 
-test('4450 (Risk U2): tedarikçi eklenip hiçbirine sorulmayan talep "teklif istenmedi" hatırlatması alır; sorulan ya da teklifi girilen almaz', () => {
-  const eklendi = { durum: 'teklif_isteniyor' as const, durumGunu: '2026-11-05', teklifIstegiVar: false };
-  assert.deepEqual(turler({ ...eklendi, durumGunu: '2026-11-06' }), []);
-  const o = hatirlatmalar([hTalep(eklendi)], H_AYAR, H_BUGUN, H_ISGUNLERI);
-  assert.deepEqual(o.map((x) => [x.tur, x.baslik]), [['satin-alma.hatirlatma-taslak-bekliyor', 'ST-1: tedarikçi eklendi, teklif istenmedi']]);
-  assert.deepEqual(turler({ ...eklendi, teklifIstegiVar: true }), []);
-  assert.deepEqual(turler({ ...eklendi, teklifler: [{ teklifId: 'q1', tedarikci: 'A', gecerlilik: null }] }), []);
-  assert.deepEqual(turler({ ...eklendi }, { ...H_AYAR, 'taslak-bekliyor': null }), []);
+test('4665 (T8): tedarikçi eklenip sorulmayan, teklif aşamasındaki talep "teklif istenmedi" hatırlatması almaz (onaylanmış talep)', () => {
+  assert.deepEqual(turler({ durum: 'teklif_isteniyor', durumGunu: '2026-10-01', teklifIstegiVar: false }), []);
 });
 
 test('2432: cevapsız teklif isteği firma başına; teklif gelen firma düşer. Geçerlilik yalnız karar yokken', () => {
@@ -932,7 +935,7 @@ test('2432: her ayar boşken hiçbir hatırlatma yok', () => {
 });
 
 test('2432: fark yalnız kayıtta olmayanı açar, koşulu kalkan açığı kapatır; kapanmış anahtar yeniden açılmaz', () => {
-  const istenen = hatirlatmalar([hTalep({ durumGunu: '2026-11-05' })], H_AYAR, H_BUGUN, H_ISGUNLERI);
+  const istenen = hatirlatmalar([hTalep({ durum: 'talep_onayda', talepOnayiBekliyor: true, durumGunu: '2026-11-05' })], H_AYAR, H_BUGUN, H_ISGUNLERI);
   const anahtar = `satin-alma.hatirlatma-taslak-bekliyor:t1:${hTalep({}).durumAni}`;
   assert.deepEqual(hatirlatmaFarki(istenen, new Set(), []).acilacak.length, 1);
   assert.deepEqual(hatirlatmaFarki(istenen, new Set([anahtar]), []).acilacak, []);
@@ -1159,18 +1162,21 @@ test('4541 a: ön talebi yalnız satin-alma.on-talep taşıyan görür (satın a
   assert.equal(onTalepBagiVar([{ satisSiparisSatiriId: 9 }]), true);
 });
 
-test('4507 madde 6: taslak talep Talepte; süre (iş günü) dolunca İşleme alınmadı, gecikme 1\'den her iş günü artar; hafta sonu ve tatil sayılmaz', () => {
-  // 2026-12-11 cuma taslağa girdi; 12-13 hafta sonu, 12-15 tatil sayılır.
-  const gunler = haftaIciGunleri('2026-12-11', '2026-12-31', new Set(['2026-12-15']));
-  const t = { durum: 'taslak', incelendi: false, durumGunu: '2026-12-11' };
-  assert.deepEqual(incelemeDurumu(t, '2026-12-11', 2, gunler), { durum: 'talepte', gecikmeGun: null });
-  assert.deepEqual(incelemeDurumu(t, '2026-12-14', 2, gunler), { durum: 'talepte', gecikmeGun: null });
-  assert.deepEqual(incelemeDurumu(t, '2026-12-16', 2, gunler), { durum: 'isleme_alinmadi', gecikmeGun: 1 });
-  assert.deepEqual(incelemeDurumu(t, '2026-12-17', 2, gunler), { durum: 'isleme_alinmadi', gecikmeGun: 2 });
-  assert.deepEqual(incelemeDurumu(t, '2026-12-17', 5, gunler), { durum: 'talepte', gecikmeGun: null });
-  assert.deepEqual(incelemeDurumu(t, '2026-12-17', null, gunler), { durum: 'talepte', gecikmeGun: null }, 'ayar kapalıysa gecikme yok');
-  assert.deepEqual(incelemeDurumu({ ...t, incelendi: true }, '2026-12-17', 2, gunler), { durum: 'islemde', gecikmeGun: null });
-  assert.equal(incelemeDurumu({ ...t, durum: 'teklif_isteniyor' }, '2026-12-17', 2, gunler), null);
+test('4665 (T1-T3, T6): onay bekleyen talep süre dolunca İşleme alınmadı ve N iş günü; taslak her zaman İşlemde; hafta sonu ve tatil sayılmaz', () => {
+  // 2026-12-09 çarşamba onaya gönderildi; 12-12/13 hafta sonu.
+  const gunler = haftaIciGunleri('2026-12-09', '2026-12-31', new Set(['2026-12-15']));
+  const t = { durum: 'talep_onayda', onayBekliyor: true, gonderGunu: '2026-12-09' };
+  assert.equal(incelemeDurumu(t, '2026-12-10', 2, gunler), null, 'perşembe 1 iş günü: Talep onayı bekliyor');
+  assert.deepEqual(incelemeDurumu(t, '2026-12-11', 2, gunler), { durum: 'isleme_alinmadi', bekleyenGun: 2, baslangic: '2026-12-09', sure: 2 }, 'cuma N = süre: doldu');
+  assert.deepEqual(incelemeDurumu(t, '2026-12-14', 2, gunler), { durum: 'isleme_alinmadi', bekleyenGun: 3, baslangic: '2026-12-09', sure: 2 }, 'pazartesi 3 (kabul 1)');
+  assert.deepEqual(incelemeDurumu(t, '2026-12-16', 2, gunler)?.bekleyenGun, 4, '12-15 tatil sayılmaz');
+  assert.deepEqual(incelemeDurumu({ ...t, gonderGunu: '2026-12-11' }, '2026-12-14', 1, gunler)?.bekleyenGun, 1, 'cuma gönder, pazartesi 1');
+  assert.equal(incelemeDurumu(t, '2026-12-14', 5, gunler), null);
+  assert.equal(incelemeDurumu(t, '2026-12-31', null, gunler), null, 'süre boşsa hiç yazmaz');
+  assert.equal(incelemeDurumu({ ...t, onayBekliyor: false }, '2026-12-31', 2, gunler), null, 'reddedildi, sahibinde');
+  for (const durum of ['teklif_isteniyor', 'degerlendirme', 'onayda']) assert.equal(incelemeDurumu({ ...t, durum }, '2026-12-31', 2, gunler), null, durum);
+  assert.deepEqual(incelemeDurumu({ durum: 'taslak', onayBekliyor: false, gonderGunu: '2026-10-01' }, '2026-12-31', 2, gunler),
+    { durum: 'islemde', bekleyenGun: null, baslangic: null, sure: null }, 'taslak (onaylı ya da onay kaydı yok) her zaman İşlemde');
 });
 
 test('4508: seçimli teklif isteği boş olamaz (422), talepte hiç olmamış kalem bozuktur (400); null seçim, aynı kayıtta silinen kalem ve okunduğu gibi gelen boş seçim geçer', () => {
