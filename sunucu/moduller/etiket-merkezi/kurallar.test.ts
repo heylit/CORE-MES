@@ -904,10 +904,10 @@ describe('EM-41 (3124 a): malzeme etiketi', () => {
   test('4592 D6: kabul alanındaki kullanılabilir lot SONRAKİ\'de rafa gider (önerilen gözle); rafa kalkmış lot konum kodu; kalite önce', () => {
     const sonraki = (x: Partial<MalzemeEtiketiGirdisi>) => malzemeEtiketiDegerleri(girdi(x), basim).sonraki;
     const kabulde = { konumKod: 'KABUL', konumTur: 'kabul' };
-    assert.equal(sonraki({ ...kabulde, gkk: gkk({ karar: 'kabul' }), kaliteDurumu: 'serbest', rafOnerisi: 'ORN-A-01-02' }), 'RAFA → ORN-A-01-02');
-    assert.equal(sonraki({ ...kabulde, gkk: gkk({ karar: 'kabul' }), kaliteDurumu: 'serbest', rafOnerisi: null }), 'RAFA YERLEŞTİR');
-    assert.equal(sonraki({ ...kabulde, gkk: gkk({ karar: 'sartli_kabul' }), kaliteDurumu: 'sartli', rafOnerisi: 'ORN-A-01-02' }), 'RAFA → ORN-A-01-02');
-    assert.equal(sonraki({ ...kabulde, gkkyeGirdi: false, kaliteDurumu: 'serbest', rafOnerisi: 'ORN-A-01-02' }), 'RAFA → ORN-A-01-02', 'GKK\'sız kart');
+    assert.equal(sonraki({ ...kabulde, gkk: gkk({ karar: 'kabul' }), kaliteDurumu: 'serbest', rafOnerisi: 'ORN-A-01-02' }), 'DEPO KABUL');
+    assert.equal(sonraki({ ...kabulde, gkk: gkk({ karar: 'kabul' }), kaliteDurumu: 'serbest', rafOnerisi: null }), 'DEPO KABUL');
+    assert.equal(sonraki({ ...kabulde, gkk: gkk({ karar: 'sartli_kabul' }), kaliteDurumu: 'sartli', rafOnerisi: 'ORN-A-01-02' }), 'DEPO KABUL');
+    assert.equal(sonraki({ ...kabulde, gkkyeGirdi: false, kaliteDurumu: 'serbest', rafOnerisi: 'ORN-A-01-02' }), 'DEPO KABUL', 'GKK\'sız kart');
     // Rafa kalkmış lot: bugünkü gibi konumu; kabulde ama kalite bekleyen ya da red: kalite önce (Risk U1).
     assert.equal(sonraki({ konumKod: 'ORN-A-01-02', konumTur: 'raf_gozu', gkk: gkk({ karar: 'kabul' }), kaliteDurumu: 'serbest', rafOnerisi: null }), 'DEPO · ORN-A-01-02');
     assert.equal(sonraki({ ...kabulde, gkk: null, gkkyeGirdi: true, kaliteDurumu: 'karar_bekliyor', rafOnerisi: null }), 'GKK');

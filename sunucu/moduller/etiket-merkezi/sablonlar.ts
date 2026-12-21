@@ -25,7 +25,7 @@ const ALANLAR_TEMEL: Record<SablonTuru, { anahtar: string; ad: string }[]> = {
     { anahtar: 'bakiye', ad: 'Bu etiketin miktarı ve konumu' }, { anahtar: 'basimZamani', ad: 'Basım zamanı' }, { anahtar: 'tur', ad: 'Malzeme türü' },
     { anahtar: 'olcu', ad: 'Ölçü' }, { anahtar: 'kalite', ad: 'Kalite' }, { anahtar: 'temper', ad: 'Durum (ısıl işlem / temper)' }, { anahtar: 'islem', ad: 'İşlem' },
     { anahtar: 'tedarikci', ad: 'Tedarikçi' }, { anahtar: 'sertifika', ad: 'Sertifika, döküm, parti' }, { anahtar: 'girisSatiri', ad: 'Giriş, miktar, mal kabul' }, { anahtar: 'gkk', ad: 'GKK no ve sonucu' }, { anahtar: 'gkkOzet', ad: 'GKK tarihi ve sonucu' },
-    { anahtar: 'turEtiketi', ad: 'Tür (MAL KABUL, GKK, DEPO)' }, { anahtar: 'yapildigi', ad: 'Çıktığı yer (mal kabul, GKK)' }, { anahtar: 'sonraki', ad: 'Sonraki yer (GKK, rafa yerleştir, depo konumu)' },
+    { anahtar: 'turEtiketi', ad: 'Tür (MAL KABUL, GKK, DEPO)' }, { anahtar: 'yapildigi', ad: 'Çıktığı yer (mal kabul, GKK)' }, { anahtar: 'sonraki', ad: 'Sonraki yer (GKK, depo kabul, depo konumu)' },
     { anahtar: 'adet', ad: 'Bu etiketin miktarı' }, { anahtar: 'statu', ad: 'Kalite durumu (statü)' }, { anahtar: 'olcuKalite', ad: 'Ölçü, kalite, durum' },
   ],
   refakat: [
@@ -46,7 +46,7 @@ const ALANLAR_TEMEL: Record<SablonTuru, { anahtar: string; ad: string }[]> = {
     { anahtar: 'bakiye', ad: 'Bu etiketin miktarı ve konumu' }, { anahtar: 'basimZamani', ad: 'Basım zamanı' }, { anahtar: 'tur', ad: 'Malzeme türü' },
     { anahtar: 'olcu', ad: 'Ölçü' }, { anahtar: 'kalite', ad: 'Kalite' }, { anahtar: 'temper', ad: 'Durum (ısıl işlem / temper)' }, { anahtar: 'islem', ad: 'İşlem' },
     { anahtar: 'tedarikci', ad: 'Tedarikçi' }, { anahtar: 'sertifika', ad: 'Sertifika, döküm, parti' }, { anahtar: 'girisSatiri', ad: 'Giriş, miktar, mal kabul' }, { anahtar: 'gkk', ad: 'GKK no ve sonucu' }, { anahtar: 'gkkOzet', ad: 'GKK tarihi ve sonucu' },
-    { anahtar: 'turEtiketi', ad: 'Tür (MAL KABUL, GKK, DEPO)' }, { anahtar: 'yapildigi', ad: 'Çıktığı yer (mal kabul, GKK)' }, { anahtar: 'sonraki', ad: 'Sonraki yer (GKK, rafa yerleştir, depo konumu)' },
+    { anahtar: 'turEtiketi', ad: 'Tür (MAL KABUL, GKK, DEPO)' }, { anahtar: 'yapildigi', ad: 'Çıktığı yer (mal kabul, GKK)' }, { anahtar: 'sonraki', ad: 'Sonraki yer (GKK, depo kabul, depo konumu)' },
     { anahtar: 'adet', ad: 'Bu etiketin miktarı' }, { anahtar: 'statu', ad: 'Kalite durumu (statü)' }, { anahtar: 'olcuKalite', ad: 'Ölçü, kalite, durum' },
   ],
   'hatali-parca': [
