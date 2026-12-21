@@ -84,6 +84,8 @@ namespace LogoYardimcisi
         public sealed class Satir
         {
             public int Ref, Tur, Durum, TeklifSatirRef, DovizTuru;
+            // 4667: talep satırının ITEMREF'i (malzemede ITEMS, hizmette SRVCARD kaydı).
+            public int KartRef;
             public string Kod, Birim, Aciklama;
             public decimal Miktar, Fiyat, Kdv, Iskonto, Karsilanan, SipariseDonen, DovizFiyati;
             public DateTime? Termin;
@@ -296,6 +298,8 @@ namespace LogoYardimcisi
                     var x = new Satir();
                     x.Ref = YeniRef();
                     x.Kod = s["ITEM_CODE"];
+                    string tur;
+                    TalepSatirTuruYaz(x, s.TryGetValue("LINE_TYPE", out tur) ? I(tur) : 0);
                     x.Miktar = D(s["AMOUNT"]);
                     x.Durum = I(s["STATUS"]);
                     x.Ust = f;

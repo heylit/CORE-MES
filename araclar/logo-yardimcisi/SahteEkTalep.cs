@@ -6,7 +6,7 @@ namespace LogoYardimcisi
 {
     // YALNIZ TEST: 4172-3 talep fişi okuması ve doDemand güncellemesi. Alan adları EkTalep.cs'teki varsayımdır (DOĞRULANMADI);
     // listede olmayan alan gerçek Logo gibi "[code=14]" verir. Karşılanmış satıra miktar yazılırsa Logo gibi reddeder.
-    public sealed partial class SahteLogo : ITalepOkuma, ITalepYazici
+    public sealed partial class SahteLogo : ITalepOkuma, ITalepYazici, ITalepHizmetOkuma
     {
         static readonly HashSet<string> TalepBaslikAlanlari = K(Islemler.TalepTarihAlani, Islemler.TalepDurumAlani);
         static readonly HashSet<string> TalepSatirAlanlari = K("ITEM_CODE", Islemler.TalepMiktarAlani, "UNIT_CODE", "UNIT_CONV1", "UNIT_CONV2", "MEET_TYPE", "LINE_TYPE",
@@ -15,6 +15,50 @@ namespace LogoYardimcisi
         public int TalepGuncellemeSayisi;
         // Post true ama kayıt değişmedi: geri okumanın yakaladığını sınar.
         public bool TalepYazilmasin;
+        // 4667: Logo LINE_TYPE'ı yok sayar, satırı malzeme sanar (ITEMREF malzeme kartı ya da 0): yazma sonrası denetimin yakaladığını sınar.
+        public bool TalepTuruYokSayilir;
+        // 4667: DEMANDLINE'da LINETYPE sütunu yok (SQL 207): tür okunmaz.
+        public bool TalepTuruSutunuYok;
+        // 4667: Logo'da görülen başka satır türleri (denetim iletisi için).
+        public List<int> TalepSatirTurleriEk = new List<int>();
+
+        void TalepSatirTuruYaz(Satir x, int tur)
+        {
+            x.Tur = TalepTuruYokSayilir ? 0 : tur;
+            if (x.Tur == Islemler.TalepHizmetSatiri)
+            {
+                var h = Hizmetler.FirstOrDefault(y => y.Item1.Kod == x.Kod && y.Item2 == 1);
+                x.KartRef = h == null ? 0 : h.Item1.Ref;
+            }
+            else x.KartRef = MalzemeRef(x.Kod);
+        }
+
+        IEnumerable<Satir> TalepSatirlariHepsi() { return TalepFisleri().SelectMany(x => x.Satirlar); }
+
+        public TalepHizmetDenetimi TalepHizmetSatiriAra()
+        {
+            var d = new TalepHizmetDenetimi();
+            if (TalepTuruSutunuYok) return d;
+            d.Turler = TalepSatirlariHepsi().Select(x => x.Tur).Concat(TalepSatirTurleriEk).Distinct().OrderBy(x => x).Take(20).ToList();
+            d.Bulundu = TalepSatirlariHepsi().Any(x => x.Tur == Islemler.TalepHizmetSatiri && Hizmetler.Any(y => y.Item1.Ref == x.KartRef));
+            return d;
+        }
+
+        public List<TalepSatirKarti> TalepSatirKartlari(List<int> satirRefleri)
+        {
+            var l = new List<TalepSatirKarti>();
+            foreach (var r in satirRefleri)
+            {
+                var s = TalepSatirlariHepsi().FirstOrDefault(x => x.Ref == r);
+                if (s == null) continue;
+                var k = new TalepSatirKarti();
+                k.Ref = s.Ref;
+                k.Tur = TalepTuruSutunuYok ? (int?)null : s.Tur;
+                k.KartRef = s.KartRef;
+                l.Add(k);
+            }
+            return l;
+        }
 
         IEnumerable<Fis> TalepFisleri() { return Fisler.Where(x => x.Nesne == Nesne.TalepFisi); }
 
@@ -55,6 +99,7 @@ namespace LogoYardimcisi
                 x.Miktar = s.Miktar;
                 x.Karsilanan = s.Karsilanan;
                 x.Durum = s.Durum;
+                x.Tur = TalepTuruSutunuYok ? (int?)null : s.Tur;
                 return x;
             }).ToList();
         }
@@ -102,6 +147,7 @@ namespace LogoYardimcisi
                 var x = new Satir();
                 x.Ref = YeniRef();
                 x.Kod = (string)a.Deger("ITEM_CODE");
+                TalepSatirTuruYaz(x, a.Var("LINE_TYPE") ? I(a.Deger("LINE_TYPE")) : 0);
                 x.Miktar = D(a.Deger(Islemler.TalepMiktarAlani));
                 x.Durum = I(a.Deger(Islemler.TalepDurumAlani));
                 x.Ust = f;

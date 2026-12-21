@@ -290,6 +290,13 @@ yalnız bu koşuda açılan ve numarası SQL'den yeniden okunup önekle başlad�
 - Onaylı talep Logo talep fişi olur (`POST /api/DemandFiche/AddRich`, onaylı açılır); siparişe bağlanan talep kalemi karşılama olur
   (`POST /api/DemandFiche/peg`, önce `GET peg/byOrder/{ref}` ile okunur). Talep fişini numarayla bulma ucu yok (TMI tarafında): sonucu bilinmeyen gönderim
   kendiliğinden yinelenmez, "Logo'da kontrol edin" hatası görünür.
+- Hizmetli talep (4667): satır gövdesinde `lineType` 0 malzeme (yazılmazsa), 4 hizmet; hizmet satırı `ITEM_CODE` + `LINE_TYPE` 4 ile yazılır ve
+  kodu alınan hizmet kartında aranır (aynı kodlu malzeme kartı kullanılmaz). Hizmet satırı yazılmadan önce Logo'daki talep satırlarında türü 4
+  olup bir hizmet kartına (`SRVCARD`) denk gelen satır aranır; yoksa yazılmaz, ret iletisi görülen türleri sayar. Aynı denetim
+  `GET /api/DemandFiche/serviceLineCheck` (`{found, seenTypes}`, yalnız okur) ile CORE'a da açıktır. Yazdıktan sonra her satırın türü
+  (`LINETYPE`) ve kart kaydı (`ITEMREF`) geri okunur; tutmazsa başarı dönmez, fiş Logo'da kalır (yardımcı silmez). Talep okumaları (bulma,
+  içerik, belge araması) kodu ve adı satır türüne göre `ITEMS` ya da `SRVCARD`'dan alır; `LINETYPE` sütunu yoksa (SQL 207) eski türsüz
+  okumaya döner ve içerik başlığında `lineTypeKnown` false olur.
 - Sipariş içeriği (kart 2987, yalnız okuma): `GET /api/PurchaseOrder/{no}/content` başlığı (kayıt no, tarih, cari, döviz, kur, durum, iptal) ve
   satırları (kayıt no, tür, kod, ad, miktar, birim, fiyat, döviz fiyatı, KDV, termin, açıklama, kapalı) döner. Yalnız satın alma siparişi
   (TRCODE 2, sorguda sabit); ayar `siparis_icerigi=acik` olmadan 404. Aynı numarada birden çok satın alma siparişi varsa 409 (hangisi olduğu bilinmez). Logo'da TMI dışında açılmış siparişi düzeltme ekranı (D7) bunu kullanır;
@@ -368,7 +375,7 @@ Hepsi yalnız `GET` ve yalnız SQL `SELECT`; Logo'ya hiç yazmaz, COM oturumu ku
   T.C. kimlik numarasında (tam) aranır; en az 3, en çok 100 karakter, en çok 20 sonuç.
 - `GET /api/Document/search?type={project|salesOrder|purchaseOrder|salesOffer|demand}&q={metin}&days={gün}`: belge araması (3360 a). Başlıkta
   (fiş no, belge no, cari kodu ve ünvanı, açıklama, proje kodu ve adı) ve satırda (malzeme ya da hizmet kodu ve adı, satır açıklaması; talepte
-  malzeme kodu ve adı) içinde arar; `q` 3-100 karakter, `days` 1-3650 (varsayılan 365; projede yok sayılır), en çok 50 belge, belge başına en çok
+  satır türüne göre malzeme ya da hizmet kodu ve adı) içinde arar; `q` 3-100 karakter, `days` 1-3650 (varsayılan 365; projede yok sayılır), en çok 50 belge, belge başına en çok
   5 eşleşen satır. Yalnız okur. Kolon adları EkoTigerAPI'nin canlıdaki aramalarıyla aynıdır (DEMANDLINE.ITEMREF ve DEMANDFICHEREF).
 - `GET /api/Arp/card/{kod}`: tek carinin alanları (`logicalRef, code, name, cardType, taxNr, tckNo, taxOffice, address1, address2, town, city,
   postCode, phone, email, active`); yoksa 404.
@@ -405,6 +412,8 @@ ile doğrulanır; fark çıkarsa yalnız yardımcı değişir:
    ölçülmedi (Logo bilgisayarında ölçüm şimdilik yok). Anlam, Logo ekranındaki siparişle okunanın karşılaştırılmasıyla doğrulanır.
 10. Talep satırı açıklaması (4552): `DEMANDLINE.LINEEXP` ölçülmedi. Sütun yoksa SQL 207 hatasında içerik açıklamasız okunur; açıklama
     Logo ekranındaki talep satırıyla karşılaştırılarak doğrulanır.
+11. Talep satırı türü (4667, `Sorgular.TalepHizmetDogrulanmadi`): `DEMANDLINE.LINETYPE` 0 malzeme, 4 hizmet ve Logo Objects talep satırında
+    `LINE_TYPE` 4 ölçülmedi. İlk hizmetli talepte yazma öncesi ve sonrası denetimle sınanır; tutmazsa talep durur, kişi Logo'da bakar.
 
 TMI tarafındaki eski varsayımlar (cevap zarfı, 60 saniye, 5 dakika bekleme, kart türleri, sipariş alanları) yardımcının sözleşmesiyle aynıdır;
 yardımcı bunları `kopru.ts`'in beklediği biçimde döner (`Islemler.cs`).

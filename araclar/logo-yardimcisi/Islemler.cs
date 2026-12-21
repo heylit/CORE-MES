@@ -1402,6 +1402,7 @@ namespace LogoYardimcisi
             foreach (var s in satirlar)
             {
                 var k = new SiparisSatiri();
+                k.Tur = TalepSatirTuru(s);
                 k.Kod = Kod(s, "itemCode", StokKoduEnCok);
                 k.Miktar = Pozitif(s, "amount");
                 k.Birim = Json.Metin(s, "unitCode", true);
@@ -1410,10 +1411,20 @@ namespace LogoYardimcisi
             }
             var varolan = oku.Talep(no);
             if (varolan != null) return Cevap.Ret("Bu numarada talep fişi zaten var (logicalRef " + varolan.Ref + ").");
+            // 4667: hizmet satırı alınan hizmet kartında aranır (aynı kodlu malzeme kartı kullanılmaz); kart kayıtları yazma sonrası denetim içindir.
+            var hizmetli = false;
+            var kartlar = new List<int>();
             for (var i = 0; i < kalemler.Count; i++)
             {
-                var yok = KodYoksa(0, kalemler[i].Kod, true, i + 1);
+                var yok = KodYoksa(kalemler[i].Tur, kalemler[i].Kod, true, i + 1);
                 if (yok != null) return Cevap.Ret(yok);
+                if (kalemler[i].Tur == TalepHizmetSatiri) { hizmetli = true; kartlar.Add(oku.Hizmet(kalemler[i].Kod, HizmetKartTuru(true)).Ref); }
+                else kartlar.Add(oku.MalzemeRef(kalemler[i].Kod));
+            }
+            if (hizmetli)
+            {
+                var engel = TalepHizmetEngeli();
+                if (engel != null) return Cevap.Ret(engel);
             }
 
             var simdi = saat();
@@ -1428,7 +1439,7 @@ namespace LogoYardimcisi
                 x.Ac("TRANSACTION").Alan("ITEM_CODE", k.Kod).Alan("AMOUNT", k.Miktar).Alan("MEET_AMOUNT", 0m);
                 x.Alan("UNIT_CODE", k.Birim).Alan("UNIT_CONV1", 1).Alan("UNIT_CONV2", 1).Alan("MEET_TYPE", 0);
                 if (k.Termin != null) x.Alan("PROCURE_DATE", k.Termin);
-                x.Alan("STATUS", durum).Alan("LINE_TYPE", 0).Alan("LINE_NO", i + 1).Alan("USER_NAME", TalepKullanicisi);
+                x.Alan("STATUS", durum).Alan("LINE_TYPE", k.Tur).Alan("LINE_NO", i + 1).Alan("USER_NAME", TalepKullanicisi);
                 x.Kapat();
             }
             var h = yaz.XmlEkle(Nesne.TalepFisi, "DEMAND_FICHES", x.Bitir());
@@ -1448,6 +1459,7 @@ namespace LogoYardimcisi
                     Esit(f, "satır " + (i + 1) + " AMOUNT", kalemler[i].Miktar, okunan[i].Miktar);
                     Esit(f, "satır " + (i + 1) + " STATUS", durum, okunan[i].Durum);
                 }
+            if (hizmetli && okunan.Count == kalemler.Count) TalepSatirKartlariniDenetle(f, refler, kalemler.ConvertAll(s => s.Tur), kartlar);
             if (f.Count > 0) return DogrulamaTutmadi("Talep fişi", b.Ref, f);
             return Cevap.Basari(b.Ref, "fiche", Kap(b.Ref, no, refler));
         }

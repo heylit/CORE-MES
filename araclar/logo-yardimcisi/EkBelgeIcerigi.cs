@@ -17,11 +17,15 @@ namespace LogoYardimcisi
         public bool Iptal;
         public decimal? Kur, Brut, Iskonto, Kdv, Net;
         public List<BelgeIcerikSatiri> Satirlar = new List<BelgeIcerikSatiri>();
+        // 4667: talepte satır türü (LINETYPE) okundu; okunamadıysa (eski sorgu) satır türü bilinmez.
+        public bool TurOkundu;
     }
 
     public sealed class BelgeIcerikSatiri
     {
-        public int Ref, SatirTuru;
+        public int Ref;
+        // Talepte tür okunamadıysa null.
+        public int? SatirTuru;
         public int? Durum;
         public string Kod, Ad, Birim, SiparisNo;
         // 4552: yalnız talep satırında; satırın açıklaması (DEMANDLINE.LINEEXP). Sütun yoksa null.
@@ -76,6 +80,7 @@ namespace LogoYardimcisi
             o["paymentPlanCode"] = b.OdemePlani;
             o["projectCode"] = b.ProjeKod;
             if (b.Tur == "talep") o["createdBy"] = b.Olusturan;
+            if (b.Tur == "talep") o["lineTypeKnown"] = b.TurOkundu;
             o["currencyType"] = b.DovizTuru;
             o["rate"] = b.Kur;
             o["grossTotal"] = b.Brut;
@@ -156,10 +161,26 @@ namespace LogoYardimcisi
         // okuma açıklamasız sorguyla tekrarlanır, talep içeriği açıklama yüzünden düşmez.
         public string BelgeTalepSatirlari { get { return TalepSatirSorgusu("L.LINEEXP"); } }
         public string BelgeTalepSatirlariAciklamasiz { get { return TalepSatirSorgusu("NULL"); } }
+        // 4667: satır türüyle (LINETYPE): malzeme (0 ya da boş) ITEMS, hizmet (4) SRVCARD; başka türde kod ve ad boş (malzeme tahmin edilmez).
+        public string BelgeTalepSatirlariTurlu { get { return TalepSatirSorgusuTurlu("L.LINEEXP"); } }
+        public string BelgeTalepSatirlariTurluAciklamasiz { get { return TalepSatirSorgusuTurlu("NULL"); } }
+        // Sütun yoksa (207) sıradaki denenir: türlü açıklamalı, türlü açıklamasız, türsüz açıklamalı, türsüz açıklamasız.
+        public string[] BelgeTalepSatirSiralari
+        {
+            get { return new[] { BelgeTalepSatirlariTurlu, BelgeTalepSatirlariTurluAciklamasiz, BelgeTalepSatirlari, BelgeTalepSatirlariAciklamasiz }; }
+        }
         string TalepSatirSorgusu(string aciklama)
         {
-            return "SELECT L.LOGICALREF, 0, I.CODE, I.NAME, L.AMOUNT, NULL, NULL, NULL, NULL, L.MEETAMNT, L.STATUS, NULL, NULL, NULL, NULL, " + aciklama + " FROM " + DonemTablosu("DEMANDLINE")
+            return "SELECT L.LOGICALREF, NULL, I.CODE, I.NAME, L.AMOUNT, NULL, NULL, NULL, NULL, L.MEETAMNT, L.STATUS, NULL, NULL, NULL, NULL, " + aciklama + " FROM " + DonemTablosu("DEMANDLINE")
                 + " L LEFT JOIN " + FirmaTablosu("ITEMS") + " I ON I.LOGICALREF = L.ITEMREF WHERE L.DEMANDFICHEREF = @ref ORDER BY L.LOGICALREF";
+        }
+        string TalepSatirSorgusuTurlu(string aciklama)
+        {
+            const string malzeme = "(L.LINETYPE = 0 OR L.LINETYPE IS NULL)";
+            return "SELECT L.LOGICALREF, L.LINETYPE, CASE WHEN L.LINETYPE = 4 THEN S.CODE ELSE I.CODE END, CASE WHEN L.LINETYPE = 4 THEN S.DEFINITION_ ELSE I.NAME END,"
+                + " L.AMOUNT, NULL, NULL, NULL, NULL, L.MEETAMNT, L.STATUS, NULL, NULL, NULL, NULL, " + aciklama + " FROM " + DonemTablosu("DEMANDLINE")
+                + " L LEFT JOIN " + FirmaTablosu("ITEMS") + " I ON I.LOGICALREF = L.ITEMREF AND " + malzeme + " LEFT JOIN " + FirmaTablosu("SRVCARD")
+                + " S ON S.LOGICALREF = L.ITEMREF AND L.LINETYPE = 4 WHERE L.DEMANDFICHEREF = @ref ORDER BY L.LOGICALREF";
         }
         public string BelgeIrsaliyeBasligi
         {
@@ -208,6 +229,8 @@ namespace LogoYardimcisi
             yield return BelgeTalepBasligi;
             yield return BelgeTalepSatirlari;
             yield return BelgeTalepSatirlariAciklamasiz;
+            yield return BelgeTalepSatirlariTurlu;
+            yield return BelgeTalepSatirlariTurluAciklamasiz;
             yield return BelgeIrsaliyeBasligi;
             yield return BelgeIrsaliyeSatirlari;
             yield return BelgeFaturaBasligi;
@@ -252,18 +275,29 @@ namespace LogoYardimcisi
             b.Kdv = OndalikYa(h[15]);
             b.Net = OndalikYa(h[16]);
             if (h.Length > 17) b.Olusturan = Metin(h[17]);
-            List<object[]> satirlar;
-            try { satirlar = Sorgula(satir, P("@ref", kayit)); }
-            catch (System.Data.SqlClient.SqlException sqlHata)
+            List<object[]> satirlar = null;
+            if (tur != "talep") satirlar = Sorgula(satir, P("@ref", kayit));
+            else
             {
-                if (tur != "talep" || sqlHata.Number != 207) throw;
-                satirlar = Sorgula(q.BelgeTalepSatirlariAciklamasiz, P("@ref", kayit));
+                var siralar = q.BelgeTalepSatirSiralari;
+                for (var i = 0; satirlar == null; i++)
+                {
+                    try
+                    {
+                        satirlar = Sorgula(siralar[i], P("@ref", kayit));
+                        b.TurOkundu = i < 2;
+                    }
+                    catch (System.Data.SqlClient.SqlException sqlHata)
+                    {
+                        if (sqlHata.Number != 207 || i == siralar.Length - 1) throw;
+                    }
+                }
             }
             foreach (var s in satirlar)
             {
                 var x = new BelgeIcerikSatiri();
                 x.Ref = Tam(s[0]);
-                x.SatirTuru = Tam(s[1]);
+                x.SatirTuru = s[1] == null ? (int?)null : Tam(s[1]);
                 x.Kod = Metin(s[2]);
                 x.Ad = Metin(s[3]);
                 x.Miktar = Ondalik(s[4]);
