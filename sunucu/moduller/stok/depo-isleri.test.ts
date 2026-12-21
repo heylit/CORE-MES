@@ -221,7 +221,7 @@ describe('stok depo işleri satırları (gerçek PostgreSQL, örnek veri)', { ti
     assert.ok(secilen, 'depoda karşılığı olan istek yok');
     const { satir: istekSatiri, istek, yer } = secilen;
     const id = istek.id;
-    // Gönderen müdür: depocu kendi gönderdiğini "gelen" diye görmez (teslim kutusu banaGelen).
+    // Gönderen müdür (4656'dan beri depocu kendi gönderdiğini de görür; bu test başkasının gönderdiğini sınar).
     const gm = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'ornek.mudur', parola: 'ornek-parola-1' } });
     const mudurK = ((await app.inject({ method: 'GET', url: '/api/oturum', headers: { cookie: String(gm.headers['set-cookie']).split(';')[0] ?? '' } })).json() as { kullanici: Kullanici }).kullanici;
     const c = await vt().tx((db) => servis.teslimGonder(db, mudurK, {

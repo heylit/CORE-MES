@@ -197,4 +197,74 @@ describe('stok rafa yerleştir (gerçek PostgreSQL)', { timeout: 120_000 }, () =
     const sonra = islerCevabi.parse((await istek('depo', 'GET', '/stok/isler')).govde);
     assert.ok(!sonra.satirlar.some((x) => x.anahtar === `rafa:${String(id)}`));
   });
+
+  test('4656 (kart c): depocunun kendi gönderdiği yoldaki teslim iştir; depo zeminine teslimle gelen lot rafa konana kadar Rafa yerleştir, başka yoldan zemine gelen iş değil', async () => {
+    const kart3 = (await o().sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ('orn-ry-3', 'hammadde', 'ORN-RY-', 3, 'aktif', $1, $2, $2) RETURNING no`, [JSON.stringify({ id: 'orn-ry-3', com: { ad: 'ORN Boru', birim: 'adet' } }), yoneticiId]))!.no;
+    assert.equal((await istek('yonetici', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: kart3, miktar: '6' }] })).durum, 200);
+    const kabul = await konumId('KABUL');
+    const zemin2 = (await o().vt.tx((db) => servis.konumAc(db, { tur: 'depo_zemini', kod: 'ORN-ZEMIN-T' }))).konum.id;
+    const yonetici = ((await app.inject({ method: 'GET', url: '/api/oturum', headers: { cookie: cerezler.get('yonetici')! } })).json() as { kullanici: Kullanici }).kullanici;
+    const c = await o().vt.tx((db) => servis.teslimGonder(db, depocu, {
+      malzemeId: kart3, miktar: '4', statuId: null, kaynak: { konumId: kabul }, hedef: { konumId: zemin2 }, not: null, kaynakKimligi: 'orn-ry-4656',
+    }));
+    const isler = async () => islerCevabi.parse((await istek('depo', 'GET', '/stok/isler')).govde).satirlar;
+    assert.ok((await isler()).some((x) => x.anahtar === `teslim:${String(c.teslim.id)}`), 'kendi gönderdiği yoldaki teslim listede değil');
+    await o().vt.tx((db) => servis.teslimAl(db, yonetici, c.teslim.id, { surum: c.teslim.surum, alinan: c.teslim.miktar }));
+    const zid = await bakiyeId(kart3, 'ORN-ZEMIN-T', 'serbest');
+    const satir = (await isler()).find((x) => x.anahtar === `rafa:${String(zid)}`);
+    assert.ok(satir, 'zemine teslimle gelen lot Rafa yerleştir değil');
+    assert.deepEqual([satir.ozet, satir.miktar, satir.nereden], ['Rafa yerleştir', '4', 'ORN-ZEMIN-T']);
+    assert.match(satir.aciklama, /ile depoya teslim edildi\./);
+    assert.ok(!(await isler()).some((x) => x.anahtar === `teslim:${String(c.teslim.id)}`), 'alınmış teslim listede');
+    // Zeminden rafa (başka zemine) konunca satır düşer; oraya taşımayla gelen bakiye iş olmaz.
+    const y = await istek('depo', 'POST', '/stok/rafa-yerlestir', { bakiyeId: zid, hedefKonumId: zemin, miktar: '4' });
+    assert.equal(y.durum, 200, JSON.stringify(y.govde));
+    const sonra = await isler();
+    assert.ok(!sonra.some((x) => x.anahtar === `rafa:${String(zid)}`), 'yerleşen lot listede');
+    const tasinan = await bakiyeId(kart3, 'ORN-ZEMIN', 'serbest');
+    assert.ok(!sonra.some((x) => x.anahtar === `rafa:${String(tasinan)}`), 'taşımayla zemine gelen bakiye iş oldu');
+    // Test 4656: aynı zemine önce teslimle gelip rafa konan malzeme sonra taşımayla gelirse iş olmaz (eski teslim yeni gelişten önce).
+    const kabuldeki = await bakiyeId(kart3, 'KABUL', 'serbest');
+    assert.equal((await istek('depo', 'POST', '/stok/rafa-yerlestir', { bakiyeId: kabuldeki, hedefKonumId: zemin2, miktar: '2' })).durum, 200);
+    const yeniden = await bakiyeId(kart3, 'ORN-ZEMIN-T', 'serbest');
+    assert.ok(!(await isler()).some((x) => x.anahtar === `rafa:${String(yeniden)}`), 'taşımayla aynı zemine gelen bakiye eski teslim yüzünden iş oldu');
+    // Reddedilmiş (kapanmış ama alınmamış) ve yoldaki teslim de bakiyeyi iş yapmaz.
+    const partiId = (await o().vt.tek<{ p: number }>('SELECT parti_id AS p FROM stok_bakiye WHERE id = $1', [yeniden]))!.p;
+    await o().sahip.sorgu(
+      `INSERT INTO stok_teslim (no, kaynak_kimligi, malzeme_id, miktar, parti_id, kaynak_konum_id, hedef_konum_id, gonderen_kisi_id, durum, red_nedeni, kapanis, gonderim)
+       VALUES ('ORN-TS-RY-RED', 'orn-ry-red-1', $1, 1, $2, $3, $4, $5, 'red', 'ORN red', now() + interval '1 minute', now())`, [kart3, partiId, kabul, zemin2, yoneticiId]);
+    await o().sahip.sorgu(
+      `INSERT INTO stok_teslim (no, kaynak_kimligi, malzeme_id, miktar, parti_id, kaynak_konum_id, hedef_konum_id, gonderen_kisi_id)
+       VALUES ('ORN-TS-RY-YOL', 'orn-ry-yol-1', $1, 1, $2, $3, $4, $5)`, [kart3, partiId, kabul, zemin2, yoneticiId]);
+    assert.ok(!(await isler()).some((x) => x.anahtar === `rafa:${String(yeniden)}`), 'alınmamış teslim bakiyeyi iş yaptı');
+  });
+
+  test('4656 (Test): kapsamı tek istasyonla sınırlı depocu, kapsamı dışındaki istasyona yoldaki teslimi Depo işlerinde görmez', async () => {
+    const yeni = async (kod: string) => {
+      const im = (await o().sahip.tek<{ id: number }>('INSERT INTO is_merkezi (kod, ad) VALUES ($1, $2) RETURNING id', [`IM-${kod}`, 'Deneme merkez']))!.id;
+      const ist = (await o().sahip.tek<{ id: number }>('INSERT INTO istasyon (kod, ad, is_merkezi_id, aktif) VALUES ($1, $2, $3, true) RETURNING id', [kod, `Deneme ${kod}`, im]))!.id;
+      const konum = (await o().sahip.tek<{ id: number }>(
+        "INSERT INTO stok_konum (depo_id, tur, kod, istasyon_id) SELECT depo_id, 'istasyon', $1, $2 FROM stok_konum WHERE kod = 'KABUL' RETURNING id", [`K-${kod}`, ist]))!.id;
+      return { im, konum };
+    };
+    const a = await yeni('ORN-IST-A');
+    const b = await yeni('ORN-IST-B');
+    const kabul = await konumId('KABUL');
+    const ekle = (no: string, hedef: number) => o().sahip.sorgu(
+      `INSERT INTO stok_teslim (no, kaynak_kimligi, malzeme_id, miktar, kaynak_konum_id, hedef_konum_id, gonderen_kisi_id) VALUES ($1, $2, $3, 1, $4, $5, $6)`,
+      [no, `k-${no}`, kart, kabul, hedef, yoneticiId]);
+    await ekle('ORN-TS-A', a.konum);
+    await ekle('ORN-TS-B', b.konum);
+    const nolar = async () => islerCevabi.parse((await istek('depo', 'GET', '/stok/isler')).govde).satirlar.filter((x) => x.tur === 'teslim').map((x) => x.no);
+    assert.deepEqual((await nolar()).filter((n) => n.startsWith('ORN-TS-') && n.length === 8).sort(), ['ORN-TS-A', 'ORN-TS-B'], 'kapsamsız depocu ikisini de görür');
+    await o().sahip.sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) VALUES ($1, $2)', [depocu.id, a.im]);
+    try {
+      assert.deepEqual((await nolar()).filter((n) => n.startsWith('ORN-TS-') && n.length === 8), ['ORN-TS-A']);
+    } finally {
+      await o().sahip.sorgu('DELETE FROM kisi_is_merkezi WHERE kisi_id = $1', [depocu.id]);
+      await o().sahip.sorgu("UPDATE stok_teslim SET durum = 'iptal', kapanis = now() WHERE no IN ('ORN-TS-A', 'ORN-TS-B')");
+    }
+  });
 });

@@ -72,6 +72,9 @@ test('4592 T-D6-2: kaynak engeli kalite önce; yalnız kabul alanındaki serbest
   assert.equal(rafaKaynakEngeli('kabul', 'karar_bekliyor'), RAFA_KALITE_BEKLIYOR);
   assert.equal(rafaKaynakEngeli('kabul', 'red'), RAFA_RED);
   assert.equal(rafaKaynakEngeli('raf_gozu', 'serbest'), RAFA_KABULDE_DEGIL);
+  // 4656: depo zeminine teslimle gelen lot da rafa buradan yerleşir.
+  assert.equal(rafaKaynakEngeli('depo_zemini', 'serbest'), null);
+  assert.equal(rafaKaynakEngeli('depo_zemini', 'red'), RAFA_RED);
   assert.equal(rafaMiktarEngeli(8000n, 8000n), null);
   assert.equal(rafaMiktarEngeli(8000n, 8001n), 'Kabul alanında bu lottan 8 var; fazlası yerleştirilmez.');
   assert.equal(rafaMiktarEngeli(0n, 1000n), RAFA_KABULDE_DEGIL);

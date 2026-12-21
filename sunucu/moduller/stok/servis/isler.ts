@@ -18,7 +18,7 @@ import { isKutusu, sayimBekleyenler } from './pano.ts';
 import { rafaIsleri } from './rafa.ts';
 import { defterFarklari } from './refakat.ts';
 import { emirIsleri } from './emir-isleri.ts';
-import { malzemeIstekleriListesi, teslimKutusu } from './teslim.ts';
+import { malzemeIstekleriListesi, yoldakiTeslimIsleri } from './teslim.ts';
 import { toplamaListesi } from './toplama.ts';
 
 // Kaynak listeden bir sayfada okunan en çok satır; çip sayısı bu kadarı aşarsa kaynağın kendi toplamına dayanmaz, sayılan kadardır.
@@ -48,8 +48,8 @@ export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
     return l;
   },
   toplama: async (db, k) => (await toplamaListesi(db, k, toplamalarSorgusu.parse({ durum: 'topluyor', sayfaBoyu: OKUMA_SINIRI }))).satirlar.map(toplamaIsi),
-  // Gelenler yalnız yoldaki teslimdir (sorgu durum = 'yolda'); alınan teslim kaynakta düşer.
-  teslim: async (db, k) => (await teslimKutusu(db, k)).gelenler.map((t) => ({ ...teslimIsi(t), emirId: t.uretimEmriId, malzemeId: t.malzemeId })),
+  // Gelenler yalnız yoldaki teslimdir (sorgu durum = 'yolda'); alınan teslim kaynakta düşer. 4656: kişinin kendi gönderdiği de.
+  teslim: async (db, k) => (await yoldakiTeslimIsleri(db, k)).map((t) => ({ ...teslimIsi(t), emirId: t.uretimEmriId, malzemeId: t.malzemeId })),
   sayim: async (db) => { const s = await sayimBekleyenler(db); return s.gozler.map((g) => sayimIsi(g, s.gun)); },
   'sayim-farki': async (db) => (await sayimFarklari(db)).farklar.filter((f) => f.durum === 'bekliyor').map(sayimFarkiIsi),
   defter: async (db) => { const d = await defterFarklari(db); return d.karsilastirma === null ? [] : d.farklar.map((f) => defterIsi(f, d.karsilastirma!.zaman)); },
