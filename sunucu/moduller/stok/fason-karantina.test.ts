@@ -291,6 +291,57 @@ describe('stok fason dönüşü karantina modelinde (4477 D2c; gerçek PostgreSQ
     assert.deepEqual(await satir(r.adimlar[1]!), { durum: 'tamam', saglam: 10, kabul: null });
   });
 
+  // 4657 (kullanıcı kararı 21.12): OP10 sürerken sayılmış sağlam fasona gider; GKK kabulü öncül bitmeden ve gönderilebilir kalmışken adımı
+  // kapatmaz. Kabul 3 ve Risk k3 (öncül aynı sağlamla bitince elle tamamlama açılır). Test T4.
+  async function surenEmir(firmaId: number, saglam: number): Promise<{ id: number; adimlar: number[]; konum: number }> {
+    const m1 = await makineKur();
+    const m3 = await makineKur();
+    const { uretimEmriId: id, isEmriIdleri } = await o().vt.tx(async (db) => uretimEmriAc(db, kullanici('planlama_proje'), {
+      projeId: denemeProjeId, malzemeNo: urunNo, adet: 10, teslim: null, kaynakRotaRevizyonId: await revizyon(urunNo),
+      isEmirleri: [adim(1, { tur: 'makine', id: m1 }), { ...adim(2, { tur: 'fason', id: firmaId }), kontrolBeklemeGun: 2 }, adim(3, { tur: 'makine', id: m3 })],
+    }));
+    assert.equal((await terminal(id, 'baslat')).durum, 200);
+    assert.equal((await terminal(id, 'sayim', { tur: 'saglam', adet: saglam })).durum, 200);
+    await ilkParcaOnay(id);
+    const konum = (await o().sahip.tek<{ id: number }>('SELECT k.id FROM stok_konum k JOIN makine m ON m.istasyon_id = k.istasyon_id WHERE m.id = $1', [m1]))!.id;
+    await o().vt.tx((db) => uretimGirisi(db, yoneticiId, { uretimEmriId: id, malzemeId: urunNo, miktar: String(saglam), konumId: konum }));
+    return { id, adimlar: isEmriIdleri, konum };
+  }
+
+  test('4657 kabul 3: OP10 sürerken 5 gider; ilk 5 kabulde adım açık; OP10 biter, kalan 5 gider; ikinci 5 kabulde kendiliğinden biter', async () => {
+    const a = await firmaAc();
+    const e = await surenEmir(a, 5);
+    assert.equal((await gidis(e.id, e.adimlar[1]!, 6)).durum, 409, '6 reddedilir');
+    assert.equal((await gidis(e.id, e.adimlar[1]!, 5)).durum, 200);
+    assert.equal((await kabul(a, e.adimlar[1]!, 5)).durum, 200);
+    const k1 = await karar(e.adimlar[1]!, { serbest: 5 });
+    assert.deepEqual([k1.durum, k1.govde.bekleyenAdet, k1.govde.adimKapandi], [200, 0, false], JSON.stringify(k1.govde));
+    assert.deepEqual(await satir(e.adimlar[1]!), { durum: 'calisiyor', saglam: null, kabul: 5 });
+    assert.equal((await terminal(e.id, 'bitir', { saglamAdet: 10 })).durum, 200);
+    await o().vt.tx((db) => uretimGirisi(db, yoneticiId, { uretimEmriId: e.id, malzemeId: urunNo, miktar: '5', konumId: e.konum }));
+    const t = await tamamla(e.id, e.adimlar[1]!);
+    assert.deepEqual([t.durum, t.govde.mesaj], [409, 'Fasona gönderilecek 5 parça var; hepsi gidip dönmeden fason adımı tamamlanmaz.'], 'kabul 4');
+    assert.equal((await gidis(e.id, e.adimlar[1]!, 5)).durum, 200);
+    assert.equal((await kabul(a, e.adimlar[1]!, 5)).durum, 200);
+    const k2 = await karar(e.adimlar[1]!, { serbest: 5 });
+    assert.deepEqual([k2.durum, k2.govde.bekleyenAdet, k2.govde.adimKapandi], [200, 0, true], JSON.stringify(k2.govde));
+    assert.deepEqual(await satir(e.adimlar[1]!), { durum: 'tamam', saglam: 10, kabul: 10 });
+  });
+
+  test('4657 Risk k3: gönderilenin hepsi kabul edildikten sonra öncül aynı sağlamla biterse adım elle tamamlanır', async () => {
+    const a = await firmaAc();
+    const e = await surenEmir(a, 5);
+    assert.equal((await gidis(e.id, e.adimlar[1]!, 5)).durum, 200);
+    assert.equal((await kabul(a, e.adimlar[1]!, 5)).durum, 200);
+    assert.equal((await karar(e.adimlar[1]!, { serbest: 5 })).govde.adimKapandi, false);
+    const once = await tamamla(e.id, e.adimlar[1]!);
+    assert.deepEqual([once.durum, once.govde.mesaj], [409, 'Önceki adım bitmeden fason adımı tamamlanmaz; kalan parça da fasona gidecek.']);
+    assert.equal((await terminal(e.id, 'bitir', { saglamAdet: 5 })).durum, 200);
+    const t = await tamamla(e.id, e.adimlar[1]!);
+    assert.equal(t.durum, 200, JSON.stringify(t.govde));
+    assert.deepEqual(await satir(e.adimlar[1]!), { durum: 'tamam', saglam: 5, kabul: 5 });
+  });
+
   async function hizmetSiparisi(firmaId: number): Promise<{ siparisSatirId: number; kutu: number }> {
     sayac += 1;
     const sh = o().sahip;

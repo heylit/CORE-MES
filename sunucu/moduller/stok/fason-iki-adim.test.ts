@@ -1010,21 +1010,22 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
     const firmada = async (firmaId: number): Promise<number> => Number((await o().sahip.tek<{ m: string }>(
       `SELECT COALESCE(sum(b.miktar), 0)::text AS m FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id JOIN stok_parti p ON p.id = b.parti_id
         WHERE k.kod = ANY($1::text[]) AND p.uretim_emri_id = $2`, [[`YLD-${firmaId}`, `FSN-${firmaId}`], e.id]))!.m);
-    assert.equal((await fason(e.id, e.fasonIsEmriId, 'fason-gidis', { adet: 6 })).durum, 200);
-    assert.equal(await firmada(f1.firmaId), 6);
-    const a = await istek('depo', 'POST', '/stok/fason-aktarimi', { isEmriId: e.fasonIsEmriId, saglamAdet: 5, hurdaAdet: 1 });
+    // 4657: önceki adımın 9 sağlamının hepsi gider; kalan varken fason adımı tamamlanmaz.
+    assert.equal((await fason(e.id, e.fasonIsEmriId, 'fason-gidis', { adet: 9 })).durum, 200);
+    assert.equal(await firmada(f1.firmaId), 9);
+    const a = await istek('depo', 'POST', '/stok/fason-aktarimi', { isEmriId: e.fasonIsEmriId, saglamAdet: 8, hurdaAdet: 1 });
     assert.equal(a.durum, 200, JSON.stringify(a.govde));
-    assert.deepEqual([await firmada(f1.firmaId), await firmada(f2.firmaId)], [0, 5], 'sağlam ikinci firmaya geçer, hurda ilk firmadan düşer');
+    assert.deepEqual([await firmada(f1.firmaId), await firmada(f2.firmaId)], [0, 8], 'sağlam ikinci firmaya geçer, hurda ilk firmadan düşer');
     const ayrinti = await istek<{ emir: { isEmirleri: { id: number; fason: { hareketler: { id: number; kaynak?: string; yon: string }[] } | null }[] } }>('depo', 'GET', `/adimli-emirler/${String(e.id)}`);
     assert.equal(ayrinti.durum, 200, JSON.stringify(ayrinti.govde));
     const h = ayrinti.govde.emir.isEmirleri.find((i) => i.id === e.fasonIsEmriId)?.fason?.hareketler.find((x) => x.kaynak === 'aktarim');
     assert.ok(h !== undefined && h.id > 0 && h.yon === 'donus', 'aktarım satırı pozitif kimlikle gelir');
     assert.equal((await fason(e.id, e.fasonIsEmriId, 'fason-tamamla')).durum, 200);
-    await muayeneOnayla(e.id, 5, 1);
-    assert.equal((await fason(e.id, e.ikinciIsEmriId, 'fason-gidis', { adet: 5 })).durum, 200);
-    assert.equal(await firmada(f2.firmaId), 5, 'ikinci gidiş stoğu çiftlemez');
+    await muayeneOnayla(e.id, 8, 1);
+    assert.equal((await fason(e.id, e.ikinciIsEmriId, 'fason-gidis', { adet: 8 })).durum, 200);
+    assert.equal(await firmada(f2.firmaId), 8, 'ikinci gidiş stoğu çiftlemez');
     const sip2 = await hizmetSiparisi(f2.firmaId);
-    const d = await fasonKabulu(sip2.siparisSatirId, urunNo, 5, e.ikinciIsEmriId);
+    const d = await fasonKabulu(sip2.siparisSatirId, urunNo, 8, e.ikinciIsEmriId);
     assert.equal(d.durum, 200, JSON.stringify(d.govde));
   });
 

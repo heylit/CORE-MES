@@ -361,7 +361,10 @@ export const KAYNAK_YOK = 'Kaynak bulunamadı ya da pasif.';
 export const fasonMu = (a: { fasonFirmaId: number | null; fasonFirmasiz?: boolean }): boolean => a.fasonFirmaId !== null || a.fasonFirmasiz === true;
 export const FASON_FIRMA_BEKLENIYOR = 'Firma bekleniyor: bu fason adımın firması seçilmeden gidiş, dönüş ve dış işlem emri yazılmaz.';
 export const FASON_DEGIL = 'Bu iş emri fason değil; gidiş ve dönüş yalnız fason iş emrinde yazılır.';
-export const FASON_SIRASI_DEGIL = 'Önceki iş emirleri bitmeden fasona gönderilmez.';
+export const FASON_SIRASI_DEGIL = 'Önceki adım başlamadan fasona gönderilmez; önce sayılmış sağlam parça olmalı.';
+export const FASON_ONCUL_SURUYOR = 'Önceki adım bitmeden fason adımı tamamlanmaz; kalan parça da fasona gidecek.';
+export const fasonGonderilecekVar = (kalan: number): string =>
+  `Fasona gönderilecek ${String(kalan)} parça var; hepsi gidip dönmeden fason adımı tamamlanmaz.`;
 export const FASON_BITTI = 'Bu fason iş emri tamamlandı; gidiş ve dönüş yazılmaz.';
 export const FASON_GIDIS_ASIMI = 'Gönderilen toplam, fasona gönderilebilecek adedi aşar.';
 export const FASON_DONUS_ASIMI = 'Dönen toplam, gönderilen adedi aşar.';
@@ -783,6 +786,8 @@ export interface FasonDurumu {
   firmadaHatali?: number;
   // 2874: fason ama firması seçilmedi.
   firmaBekleniyor?: boolean;
+  // 4657: öncüllerin hepsi bitti (1346 sırası). Gidiş öncül sürerken de açıktır (siradaki); tamamlama bunu ister. Verilmezse bitti sayılır.
+  onculBitti?: boolean;
 }
 
 function fasonOrtak(f: FasonDurumu): string | null {
@@ -814,9 +819,12 @@ export function fasonDonusIhlali(f: FasonDurumu, saglam: number, hurda: number):
 
 // Fason iş emri, gönderilenin hepsinin hesabı kapanınca tamamlanır: dönen ya da GKK'da Firmada hurda veya Firmadan gelmedi sayılan
 // (1207 c). Sağlam adedi dönen sağlamdır.
+// 4657 (kullanıcı kararı 21.12): kısmi gidişte adım erken kapanmaz; öncüller bitmeli ve gönderilebilir parçanın hepsi gitmiş olmalı.
 export function fasonTamamIhlali(f: FasonDurumu): string | null {
   const ortak = fasonOrtak(f);
   if (ortak !== null) return ortak;
+  if (f.onculBitti === false) return FASON_ONCUL_SURUYOR;
+  if (f.gonderilen < f.gonderilebilir) return fasonGonderilecekVar(f.gonderilebilir - f.gonderilen);
   if (hesabiKapanan(f) === 0) return FASON_DONUSSUZ;
   return hesabiKapanan(f) < f.gonderilen ? FASON_DISARIDA : null;
 }
@@ -1890,9 +1898,43 @@ export function fasonSirasindaMi<T extends OnculluAdim & { durum: IsEmriDurumu }
   return adim.durum !== 'tamam' && adimOnculleri(adimlar, adim).every((o) => o.adim.durum === 'tamam');
 }
 
-// Okutulan emrin gidişe sırası gelmiş ilk fason adımı (sıra numarasıyla); yoksa null.
+// 4657 (kullanıcı kararı 21.12, 1346'yı yalnız gidiş için değiştirir): fason gidişi öncül sürerken de açıktır; adet sınırı öncülün sayılmış
+// sağlamıdır (adimaGiren). Öncüllerden biri hiç başlamadıysa kapalıdır. Tamamlama 1346 sırasını (fasonSirasindaMi) ister.
+export function fasonGidisAcikMi<T extends OnculluAdim & { durum: IsEmriDurumu }>(adimlar: readonly T[], adim: T): boolean {
+  if (adim.durum === 'tamam') return false;
+  const onculler = adim.onculler == null
+    ? adimlar.filter((a) => a.sira < adim.sira).sort((a, b) => b.sira - a.sira).slice(0, 1)
+    : adimOnculleri(adimlar, adim).map((o) => o.adim);
+  return onculler.every((o) => o.durum !== 'bekliyor');
+}
+
+// 4657 (kart madde 5): öncülün sağlamı fasona gönderilenin altına inmez. Önce ve sonra: fason adımı başına gönderilenin girenden fazlası.
+export function fasonaGidenAltinaIhlali(
+  once: ReadonlyMap<number, { asim: number }>, sonra: ReadonlyMap<number, { opNo: number; gonderilen: number; asim: number }>,
+): string | null {
+  for (const [id, f] of sonra) {
+    if (f.asim > (once.get(id)?.asim ?? 0)) return `OP ${String(f.opNo)} fasonuna ${String(f.gonderilen)} parça gitti; önceki adımın sağlamı ${String(f.gonderilen)} adedin altına inemez.`;
+  }
+  return null;
+}
+
+// 4657: Okut > Sevk iletisi gerçek nedeni yazar; gidiş yazılabiliyorsa null.
+export function siradakiFasonEngeli(f: {
+  opNo: number; firmaBekleniyor: boolean; acik: boolean; gonderilen: number; gonderilebilir: number; onculOplari: readonly number[];
+}): string | null {
+  const op = `OP ${String(f.opNo)} fason`;
+  // Ek (-da/-de) OP numarasının okunuşuna göre değişir; parantezle yazılır.
+  const oplar = f.onculOplari.length === 0 ? '' : ` (${f.onculOplari.map((o) => `OP ${String(o)}`).join(', ')})`;
+  const oncul = `önceki adımda${oplar}`;
+  if (f.firmaBekleniyor) return `${op}; firma bekleniyor. Firma emir ekranında "Firma seç" ile seçilir.`;
+  if (!f.acik) return `${op}; önceki adım${oplar} henüz başlamadı.`;
+  if (f.gonderilebilir - f.gonderilen > 0) return null;
+  return f.gonderilen === 0 ? `${op}; ${oncul} sayılmış sağlam parça yok.` : `${op}; gönderilecek yeni sağlam parça yok (${String(f.gonderilen)} gitti).`;
+}
+
+// Okutulan emrin gidişi açık ilk fason adımı (sıra numarasıyla); yoksa null.
 export function siradakiFasonAdimi<T extends OnculluAdim & { durum: IsEmriDurumu; fasonFirmaId: number | null; fasonFirmasiz?: boolean }>(adimlar: readonly T[]): T | null {
-  return [...adimlar].sort((a, b) => a.sira - b.sira).find((a) => fasonMu(a) && fasonSirasindaMi(adimlar, a)) ?? null;
+  return [...adimlar].sort((a, b) => a.sira - b.sira).find((a) => fasonMu(a) && fasonGidisAcikMi(adimlar, a)) ?? null;
 }
 
 export const ONCUL_GECERSIZ = 'Öncül adım aynı emirde, kendinden önce gelen bir op olmalı; akışlı öncülün devir adedi artı, bekleyenin boş olur.';

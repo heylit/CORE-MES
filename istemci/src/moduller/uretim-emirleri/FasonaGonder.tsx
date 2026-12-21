@@ -69,5 +69,7 @@ export function FasonaGonder({ uretimEmriId }: { uretimEmriId: number }) {
   if (q.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (q.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(q.error, 'Fason adımı okunamadı.')} yenile={() => { void q.refetch(); }} />;
   if (q.data.fason === null) return <DurumKutusu durum="bos" mesaj="Bu emrin sıradaki adımı fason değil." />;
+  // 4657: gidiş açılmıyorsa sunucunun yazdığı gerçek neden (öncül başlamadı, sayılmış sağlam yok, firma bekleniyor).
+  if (q.data.fason.engel != null) return <DurumKutusu durum="bos" mesaj={q.data.fason.engel} />;
   return <Gonderim key={q.data.fason.isEmriId} f={q.data.fason} />;
 }

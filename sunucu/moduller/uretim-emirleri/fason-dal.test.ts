@@ -6,12 +6,12 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
-import { emirBaslat, emirBitir, fasonDonusuKaydet, uretimEmriAc } from './disari.ts';
+import { emirBaslat, emirBitir, emirSayim, fasonDonusuKaydet, fasonGonderimleri, kararliSayimiSonuclandir, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import { hazirlikCozucusuKaydet, operasyonaOzguCozuculeriKaldir } from './hazirlik.ts';
 import type { HazirlikCozucusu } from './hazirlik.ts';
 import { fasonGidis, fasonTamamla, siradakiFason } from './is-emri-servis.ts';
-import { FASON_SIRASI_DEGIL } from './kurallar.ts';
+import { FASON_GIDIS_ASIMI, FASON_ONCUL_SURUYOR, FASON_SIRASI_DEGIL, fasonGonderilecekVar } from './kurallar.ts';
 
 // 1345: sıradaki adım fasondayken sonraki tezgâh adımı başlatılınca emir istasyonsuz başlamaya çalışıyordu (ham 500).
 // 1346: dallı emirde fason dalı, paralel dal bitmeden gidişe açılmıyordu; kural öncüllere değil sıraya bakıyordu.
@@ -130,7 +130,8 @@ describe('uretim-emirleri fason ve dallı rota (1345, 1346; gerçek PostgreSQL)'
       adim(4, { tur: 'makine', id: c.makine }, { onculler: [bekle(20), bekle(30)] }),
     ]) as { id: number; ie: [number, number, number, number] };
 
-    assert.equal(await tx((db) => siradakiFason(db, id)), null, 'OP10 bitmeden fason sırada değil');
+    // 4657: öncül başlamadan gidiş kapalı; Okut adımı ve nedeni gösterir.
+    assert.equal((await tx((db) => siradakiFason(db, id)))?.engel, 'OP 30 fason; önceki adım (OP 10) henüz başlamadı.', 'OP10 başlamadan fason gidişi kapalı');
     await assert.rejects(tx((db) => fasonGidis(db, yonetici, id, ie3, 4)), (h: unknown) => h instanceof UygulamaHatasi && h.message === FASON_SIRASI_DEGIL);
     await tx((db) => emirBaslat(db, operator, id, undefined, undefined, ie1));
     await bitir(id, ie1);
@@ -155,7 +156,9 @@ describe('uretim-emirleri fason ve dallı rota (1345, 1346; gerçek PostgreSQL)'
     assert.equal((await emirSatiri(id))?.durum, 'bitti');
   });
 
-  test('1346 tek hat: öncül listesiz emirde önceki adım bitmeden fason gidişi 409 kalır', async () => {
+  // 4657 (kullanıcı kararı 21.12, 1346'yı yalnız gidiş için değiştirir): öncül sürerken gidiş açık, sınır sayılmış sağlam; sağlam 0 iken
+  // gönderilebilir aşımı (FASON_GIDIS_ASIMI) ve Okut'ta neden. Eski iddia "önceki adım bitmeden 409 SIRASI_DEGIL" bu karara göre değişti.
+  test('1346 + 4657 tek hat: öncül listesiz emirde önceki adım sürerken sağlam 0 ise gidiş reddedilir, nedeni Okut yazar', async () => {
     const a = await tezgah();
     const b = await tezgah();
     const { id, ie: [ie1, ie2, ie3] } = await ac([adim(1, { tur: 'makine', id: a.makine }), adim(2, { tur: 'makine', id: b.makine }), fason(3)]) as
@@ -163,10 +166,61 @@ describe('uretim-emirleri fason ve dallı rota (1345, 1346; gerçek PostgreSQL)'
     await tx((db) => emirBaslat(db, operator, id, undefined, undefined, ie1));
     await bitir(id, ie1);
     await tx((db) => emirBaslat(db, operator, id, undefined, undefined, ie2));
-    assert.equal(await tx((db) => siradakiFason(db, id)), null);
-    await assert.rejects(tx((db) => fasonGidis(db, yonetici, id, ie3, 4)), (h: unknown) => h instanceof UygulamaHatasi && h.message === FASON_SIRASI_DEGIL);
+    const okut = await tx((db) => siradakiFason(db, id));
+    assert.equal(okut?.isEmriId, ie3);
+    assert.equal(okut?.gonderilebilir, 0);
+    assert.equal(okut?.engel, 'OP 30 fason; önceki adımda (OP 20) sayılmış sağlam parça yok.');
+    await assert.rejects(tx((db) => fasonGidis(db, yonetici, id, ie3, 4)), (h: unknown) => h instanceof UygulamaHatasi && h.message === FASON_GIDIS_ASIMI);
     await bitir(id, ie2);
-    assert.equal((await tx((db) => siradakiFason(db, id)))?.isEmriId, ie3);
+    assert.equal((await tx((db) => siradakiFason(db, id)))?.engel, null);
     await tx((db) => fasonGidis(db, yonetici, id, ie3, 10));
+  });
+  // 4657 (kullanıcı kararı 21.12): OP10 sürerken sayılmış sağlam kadar parça fasona gider; adım öncül bitmeden ve gönderilebilir kalmışken
+  // kapanmaz; öncülün sağlamı fasona gidenin altına inmez (terminal eksi sayımı). Kabul 1, 2, 4, 5, 6; Test T1, T2, T3 (Okut ve sevkiyat
+  // okuması), T5, T6, T7 (terminal yolu), T8.
+  const hata = (mesaj: string) => (h: unknown) => h instanceof UygulamaHatasi && h.message === mesaj;
+  test('4657 kısmi gidiş: 5 sağlamla 5 gider, 6. reddedilir; öncül bitince kalan 5; erken tamamlama ve sağlam düşürme reddedilir', async () => {
+    const a = await tezgah();
+    const b = await tezgah();
+    const { id, ie: [ie1, ie2] } = await ac([adim(1, { tur: 'makine', id: a.makine }), fason(2), adim(3, { tur: 'makine', id: b.makine })]) as
+      { id: number; ie: [number, number, number] };
+    await tx((db) => emirBaslat(db, operator, id, undefined, undefined, ie1));
+    assert.equal((await tx((db) => siradakiFason(db, id)))?.engel, 'OP 20 fason; önceki adımda (OP 10) sayılmış sağlam parça yok.', 'kabul 6: sağlam 0');
+    await assert.rejects(tx((db) => fasonGidis(db, yonetici, id, ie2, 1)), hata(FASON_GIDIS_ASIMI), 'kabul 6: sağlam 0 iken gidiş yok');
+    await tx((db) => emirSayim(db, operator, id, { tur: 'saglam', adet: 5 }, { isEmriId: ie1 }));
+    await tx((db) => kararliSayimiSonuclandir(db, yoneticiId, id, 'onay'));
+    const okut = await tx((db) => siradakiFason(db, id));
+    assert.deepEqual([okut?.isEmriId, okut?.gonderilebilir, okut?.gonderilen, okut?.engel], [ie2, 5, 0, null], 'Okut: OP10 sürerken 5 gönderilebilir');
+    assert.deepEqual((await tx((db) => fasonGonderimleri(db, [{ isEmriId: ie2, uretimEmriId: id, adet: 10 }]))).get(ie2),
+      { siradaki: true, gonderilebilir: 5, gonderilen: 0 }, 'sevkiyat adayı ve depo çıkışı aynı okumadan');
+    await tx((db) => fasonGidis(db, yonetici, id, ie2, 5));
+    await assert.rejects(tx((db) => fasonGidis(db, yonetici, id, ie2, 1)), hata(FASON_GIDIS_ASIMI), 'kabul 1: 6. parça reddedilir');
+    assert.equal((await tx((db) => siradakiFason(db, id)))?.engel, 'OP 20 fason; gönderilecek yeni sağlam parça yok (5 gitti).');
+    // Kabul 5 (terminal yolu): 5 gittikten sonra OP10 sağlamı 4'e düşmez; işlem bütün olarak geri alınır.
+    await assert.rejects(tx((db) => emirSayim(db, yonetici, id, { tur: 'saglam', adet: -1 }, { isEmriId: ie1 })),
+      hata('OP 20 fasonuna 5 parça gitti; önceki adımın sağlamı 5 adedin altına inemez.'));
+    await tx((db) => fasonDonusuKaydet(db, yoneticiId, id, ie2, 5, 0));
+    await assert.rejects(tx((db) => fasonTamamla(db, yonetici, id, ie2)), hata(FASON_ONCUL_SURUYOR), 'öncül sürüyor: gönderilenin hepsi dönse de kapanmaz');
+    await bitir(id, ie1, 10);
+    await assert.rejects(tx((db) => fasonTamamla(db, yonetici, id, ie2)), hata(fasonGonderilecekVar(5)), 'kabul 4: 5/10 dönmüş, adım kapanmaz');
+    await tx((db) => fasonGidis(db, yonetici, id, ie2, 5));
+    await assert.rejects(tx((db) => fasonGidis(db, yonetici, id, ie2, 1)), hata(FASON_GIDIS_ASIMI), 'kabul 2: toplam 10');
+    await fasonuKapat(id, ie2, 5);
+    assert.deepEqual(await adimDurumu(id), [[10, 'tamam'], [20, 'tamam'], [30, 'bekliyor']]);
+  });
+  // 4657 Risk k2: gidiş ve öncül sağlamını düşüren sayım aynı emir kilidinde sıralanır; ikisi aynı anda gelse de gönderilen sağlamı geçmez.
+  test('4657 eşzamanlı: 5 sağlamda 5 gidiş ve -1 sayım birlikte gelir; ikisinden yalnız biri yazılır', async () => {
+    const a = await tezgah();
+    const { id, ie: [ie1, ie2] } = await ac([adim(1, { tur: 'makine', id: a.makine }), fason(2)]) as { id: number; ie: [number, number] };
+    await tx((db) => emirBaslat(db, operator, id, undefined, undefined, ie1));
+    await tx((db) => emirSayim(db, operator, id, { tur: 'saglam', adet: 5 }, { isEmriId: ie1 }));
+    await tx((db) => kararliSayimiSonuclandir(db, yoneticiId, id, 'onay'));
+    const sonuc = await Promise.allSettled([
+      tx((db) => fasonGidis(db, yonetici, id, ie2, 5)),
+      tx((db) => emirSayim(db, yonetici, id, { tur: 'saglam', adet: -1 }, { isEmriId: ie1 })),
+    ]);
+    assert.equal(sonuc.filter((x) => x.status === 'fulfilled').length, 1, JSON.stringify(sonuc.map((x) => x.status)));
+    const okut = await tx((db) => siradakiFason(db, id));
+    assert.ok((okut?.gonderilen ?? 0) <= (okut?.gonderilebilir ?? 0), `gönderilen ${String(okut?.gonderilen)} sağlamı ${String(okut?.gonderilebilir)} geçmez`);
   });
 });
