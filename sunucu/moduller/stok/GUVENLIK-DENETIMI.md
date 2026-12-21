@@ -39,6 +39,7 @@ Eksiye düşüm onayı (1387 a, kart #1414): `eksiOnay: true` taşıyan yazma u�
 | `GET /stok/ara` | bilinmeyen sonuç uydurulmaz | stok içi arama | YOK |
 | Genel arama kaynakları `parti`, `konum` (`disari.ts` `kayitAramaKaynaklari`, kart 1234) | çekirdek `/arama` kişide `sayfa.stok` ya da bir stok işlemi yoksa kaynağı çağırmaz; yalnız okur; joker karakter kaçırılır; pasif konum ve raf gelmez | `kayit-aramasi.test.ts` (gerçek PostgreSQL) | `kayit-aramasi.test.ts`: stok işlemi olmayan (ör. yalnız `uretim-emirleri.ara-istasyon`) ve işlemsiz kişi için kaynak çağrılmaz |
 | `GET /stok/sayim-bekleyenler` | süre deponun yerleşiminden (DEP-15) | DEP-15 | YOK |
+| `GET /stok/refakat-partileri/:id/akis` (stok okuması ya da `stok.istek`, 4652 D1) | kartın teslim zinciri: yer, miktar, durum, gönderen ve alan adı; fiyat ve tutar yok; iş merkezi kapsamı süzülmez (`/satirlar` gibi); `/iz` ve `/kart` stok okumasında kalır | `teslim-zinciri.test.ts` (operatör 200, cevap depoyla aynı) | aynı test: işlemsiz rol 403, oturumsuz 401, operatör `/iz` ve `/kart` 403 |
 | `GET /stok/ozet` (oturum) | her alan kendi işlemiyle; yetkisize null, hesaplanmaz | stok özeti | stok özeti (girişsiz 401, operatörde hepsi null, satın almada istek ve sayım null) |
 | `GET /stok/malzeme-istekleri`, `/:id` | karşılanan teslimden önce null; kapsam: kapsam dışı istasyonun isteği listede yok, tekil 403; istasyonsuz istek süzülmez; `stok.transfer` olan süzülmez (3094 a), istasyondan istenen yine görünmez | malzeme isteği, STK-K1 | STK-K1 (toplama izniyle kapsam dışı 403, depocu hepsi, sayaç) |
 

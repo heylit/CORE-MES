@@ -64,6 +64,7 @@ const ESLEME = { biri: STOK_ESLEME_ISLEMLERI } as const;
 // olarak satın almacıya ve planlayıcıya açıktır. Artığı depo keserken kaydeder (stok.cikis; VARSAYIM, yeni işlem yok).
 const KONTROL_OKUMA = { biri: [...OKUMA.biri, 'satin-alma.yaz', 'plan.yaz'] } as const;
 const ACIK_SIPARIS_OKUMA = { biri: ['stok.giris', 'plan.planlama-oku'] } as const;
+const AKIS_OKUMA = { biri: [...OKUMA.biri, 'stok.istek'] } as const;
 // 4394 yetki kartı a: fason dönüşü Üretim akışından da yazılır; dar yetki yalnız fason işine bağlı dönüş satırını yazar (yalnizFasonDonusuMu).
 // Açık sipariş satırlarını bu roller (planlama, üretim müdürü) plan okumasıyla zaten okur.
 const FASON_DONUS_YAZMA = { biri: ['stok.giris', 'stok.fason-donus'] } as const;
@@ -305,7 +306,8 @@ export const uclar = [
   // Serbest Al (Soru 133): kaynak onayı yok, kaynak taraf itiraz eder; alan kendi istasyonuna alır.
   uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/refakat-partileri/:id/serbest-al', yetki: 'stok.istek', parametre: kimlikParametresi, govde: kartlaAlGovdesi, cevap: teslimCevabi, isle: ({ db, kullanici, parametre, govde }) => s.kartlaAl(db, kullanici, parametre.id, govde) }),
   // 4404 D6: kartın malzeme akışı (teslim zinciri); /iz ile aynı okuma yetkisi.
-  uc({ yontem: 'GET', yol: '/stok/refakat-partileri/:id/akis', yetki: OKUMA, parametre: kimlikParametresi, cevap: teslimZinciriCevabi, isle: ({ db, parametre }) => s.refakatTeslimZinciri(db, parametre.id) }),
+  // 4652 D1: kartı okutan operatör (stok.istek) kartın teslim zincirini görür; cevap fiyat ve tutar taşımaz. /iz ve /kart stok okumasında kalır.
+  uc({ yontem: 'GET', yol: '/stok/refakat-partileri/:id/akis', yetki: AKIS_OKUMA, parametre: kimlikParametresi, cevap: teslimZinciriCevabi, isle: ({ db, parametre }) => s.refakatTeslimZinciri(db, parametre.id) }),
   uc({ yontem: 'GET', yol: '/stok/refakat-partileri/:id/iz', yetki: OKUMA, parametre: kimlikParametresi, cevap: refakatIziCevabi, isle: ({ db, parametre }) => s.refakatIzi(db, parametre.id) }),
   uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/refakat-partileri/:id/kol-ac', yetki: 'stok.transfer', parametre: kimlikParametresi, govde: refakatKolAcGovdesi, cevap: refakatPartisiCevabi, isle: ({ db, kullanici, parametre, govde }) => s.refakatKolKartiAc(db, kullanici.id, parametre.id, govde) }),
   uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/refakat-partileri/:id/lota-bagla', yetki: 'stok.transfer', parametre: kimlikParametresi, govde: refakatLotaBaglaGovdesi, cevap: refakatLotaBaglaCevabi, isle: ({ db, kullanici, parametre, govde }) => s.refakatLotaBagla(db, kullanici.id, parametre.id, govde) }),

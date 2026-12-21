@@ -6,7 +6,7 @@ import { api } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { KONUM_ETIKETI, miktarMetni } from './gorunum.ts';
-import { korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
+import { korumaliPost, useIslem, useStokKomutu, useStokOkur } from './ortak.tsx';
 import { istasyonSepetleriAnahtari } from './IstasyonSepetleri.tsx';
 import { useStatuAdi } from './statu.ts';
 import { useEmirAdimlari } from '../uretim-emirleri/disari.ts';
@@ -35,6 +35,8 @@ export function KartMalzemeAkisi({ r, satirlar, gelenVar, gelenEylemi, bekleyenE
   });
   const adimlar = useEmirAdimlari(r.uretimEmriId);
   const gonderebilir = useIslem('stok.istek');
+  // 4652 D1: zincir stok okuması ya da stok.istek ister (sunucuyla aynı); ikisi de yoksa bölüm çizilmez, yetki iletisi çıkmaz.
+  const zinciriOkur = useStokOkur() || gonderebilir;
   const [depo, setDepo] = useState('');
   const [kimlik, setKimlik] = useState(yeniIstekKimligi);
   const etiketle = useTeslimEtiketi();
@@ -108,7 +110,7 @@ export function KartMalzemeAkisi({ r, satirlar, gelenVar, gelenEylemi, bekleyenE
       <p className="tc-stok-akis-cumle" role="status"><Simge ad={eylem ? 'bolt' : 'eye'} boyut="k" /> <span>{cumle}</span></p>
       {eylem && <div className="tc-stok-eylem tc-stok-al-ac">{eylem}</div>}
       <div><h4>Malzeme nerede</h4>{yerler || <p className="tc-stok-not">Stokta görünmüyor.</p>}</div>
-      <div><h4>Teslim zinciri</h4><TeslimZinciri id={r.id} lotlu={r.partiId !== null} /></div>
+      {zinciriOkur && <div><h4>Teslim zinciri</h4><TeslimZinciri id={r.id} lotlu={r.partiId !== null} /></div>}
       {gonder.onayPenceresi}
     </section>
   );
