@@ -101,17 +101,22 @@ export const bakiyeKimlikle = (db: Db, id: number): Promise<BakiyeHam | null> =>
 // Mal kabul satırı lotun son mal kabul satırıdır (GKK özeti o satıra bağlıdır); lotsuz satırda null.
 export interface KabuldekiLotHam {
   bakiyeId: number; malzemeId: number; partiId: number | null; lotNo: string | null; konumKod: string; kaliteDurumu: KaliteDurumu;
-  miktar: string; konumaGelis: string | null; malKabulSatirId: number | null; belgeNo: string | null;
+  miktar: string; konumaGelis: string | null; malKabulSatirId: number | null; belgeNo: string | null; teslimNo: string | null;
 }
+// 4656: depo zeminindeki bakiye, oraya teslimle geldiyse (teslim, bakiyenin konuma gelişinden sonra ya da aynı anda alınmış) rafa
+// konana kadar iştir; zeminde başka yoldan duran (bilerek yerleştirilmiş) stok iş olmaz.
 export const kabuldekiLotlar = (db: Db, sinir: number): Promise<KabuldekiLotHam[]> => db.sorgu(
   `SELECT b.id::int AS "bakiyeId", b.malzeme_id AS "malzemeId", b.parti_id AS "partiId", p.lot_no AS "lotNo", k.kod AS "konumKod", b.kalite_durumu AS "kaliteDurumu",
-          (b.miktar - COALESCE(y.m, 0))::text AS miktar, ${zamanMetni('b.konuma_gelis')} AS "konumaGelis", s.id::int AS "malKabulSatirId", s.no AS "belgeNo"
+          (b.miktar - COALESCE(y.m, 0))::text AS miktar, ${zamanMetni('b.konuma_gelis')} AS "konumaGelis", s.id::int AS "malKabulSatirId", s.no AS "belgeNo", tz.no AS "teslimNo"
      FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id LEFT JOIN stok_parti p ON p.id = b.parti_id
      LEFT JOIN LATERAL (SELECT sum(t.miktar) AS m FROM stok_teslim t WHERE t.durum = 'yolda' AND t.kaynak_konum_id = b.konum_id AND t.malzeme_id = b.malzeme_id
                           AND t.parti_id IS NOT DISTINCT FROM b.parti_id AND t.statu_id IS NOT DISTINCT FROM b.statu_id AND t.kalite_durumu = b.kalite_durumu) y ON true
      LEFT JOIN LATERAL (SELECT ms.id, mk.no FROM stok_mal_kabul_satiri ms JOIN stok_mal_kabul mk ON mk.id = ms.mal_kabul_id
                          WHERE b.parti_id IS NOT NULL AND ms.parti_id = b.parti_id ORDER BY ms.id DESC LIMIT 1) s ON true
-    WHERE k.tur = 'kabul' AND b.kalite_durumu IN ('serbest', 'sartli') AND b.miktar - COALESCE(y.m, 0) > 0
+     LEFT JOIN LATERAL (SELECT t.no FROM stok_teslim t WHERE k.tur = 'depo_zemini' AND t.durum = 'teslim' AND t.hedef_konum_id = b.konum_id
+                          AND t.malzeme_id = b.malzeme_id AND t.parti_id IS NOT DISTINCT FROM b.parti_id AND t.statu_id IS NOT DISTINCT FROM b.statu_id
+                          AND t.kapanis >= b.konuma_gelis ORDER BY t.kapanis DESC, t.id DESC LIMIT 1) tz ON true
+    WHERE (k.tur = 'kabul' OR tz.no IS NOT NULL) AND b.kalite_durumu IN ('serbest', 'sartli') AND b.miktar - COALESCE(y.m, 0) > 0
     ORDER BY b.konuma_gelis NULLS LAST, b.id LIMIT $1`, [sinir]);
 export const konumBakiyeleri = (db: Db, konumId: number): Promise<BakiyeHam[]> => db.sorgu(`${BAKIYE_SECIMI} WHERE b.konum_id = $1 ORDER BY b.ilk_giris, b.id`, [konumId]);
 export const malzemeBakiyeleri = (db: Db, malzemeId: number): Promise<BakiyeHam[]> =>
