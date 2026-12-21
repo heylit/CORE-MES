@@ -28,6 +28,8 @@
 .tc-ayna-satirlar th, .tc-ayna-satirlar td { text-align: start; padding: var(--b-1) var(--b-2); border-block-end: var(--cizgi-ince) solid var(--edge); }
 .tc-ayna-satirlar td:first-child { white-space: nowrap; }
 .tc-ayna-satirlar .tc-ayna-sag { text-align: end; }
+/* 4667: satır türü rozeti koddan sonra; dar ekranda sığmazsa alta iner. */
+.tc-ayna-kod { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); }
 /* 4515: durum ve yenile tek kutu; iki düğme tek çerçevede, aralarında ince çizgi. */
 .tc-oa-kutu { display: inline-flex; align-items: stretch; border: 1px solid var(--edge); border-radius: var(--yari-2); }
 .tc-oa-kutu > .tc-oa-dugme, .tc-oa-kutu > .tc-oa-yenile { border: 0; border-radius: 0; background: transparent; }
@@ -51,6 +53,7 @@
   .tc-ayna-satirlar td { align-items: center; }
   .tc-ayna-satirlar td::before { content: attr(data-baslik); flex: none; color: var(--muted); font-size: var(--yazi-s); white-space: nowrap; }
   .tc-ayna-satirlar .tc-ayna-kalem-eksik { justify-content: flex-end; }
+  .tc-ayna-kod { justify-content: flex-end; min-inline-size: 0; }
 }
 /* 4540 (4): alma onayındaki kalem listesi; uzun listede pencere içinde kayar. */
 .tc-ayna-alma-kalemleri { margin: var(--b-2) 0; padding-inline-start: var(--b-4); max-block-size: 12rem; overflow-y: auto; }

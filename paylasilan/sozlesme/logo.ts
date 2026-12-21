@@ -871,7 +871,8 @@ export type LogodanProjeCevabi = z.output<typeof logodanProjeCevabi>;
 
 // 4268 (karar a): Satın alma > Talepler > Logo'dan al. Logo talep fişi CORE satın alma talebi (taslak) olarak açılır ve Logo kaydına bağlanır;
 // CORE onu Logo'ya yeniden göndermez. Logo'ya yazılmaz. Kalem miktarı Logo miktarından karşılanan düşülerek gelir; kalanı olmayan satır alınmaz.
-export const LOGODAN_TALEP_SATIR_DURUMLARI = ['eslesti', 'kart-yok', 'kart-uygun-degil', 'birim-farkli', 'kodsuz', 'karsilandi'] as const;
+// 4667: 'tur-okunamadi' satır türü okunamadı (eski yardımcı), 'tur-disi' malzeme ya da hizmet olmayan Logo satırı; ikisi de alınmaz.
+export const LOGODAN_TALEP_SATIR_DURUMLARI = ['eslesti', 'kart-yok', 'kart-uygun-degil', 'birim-farkli', 'kodsuz', 'karsilandi', 'tur-okunamadi', 'tur-disi'] as const;
 export const LOGODAN_TALEP_DURUMLARI = ['alinabilir', 'eksikli', 'core', 'iptal'] as const;
 export type LogodanTalepDurumu = (typeof LOGODAN_TALEP_DURUMLARI)[number];
 export const logodanTalepAlmaSorgusu = z.object({ q: z.string().trim().min(LOGO_BELGE_ARAMA_EN_AZ, `En az ${String(LOGO_BELGE_ARAMA_EN_AZ)} karakter yazın.`).max(80) });
@@ -888,6 +889,8 @@ export const logodanTalepSatiri = z.object({
   kalan: z.string(),
   birim: z.string().nullable(),
   durum: z.enum(LOGODAN_TALEP_SATIR_DURUMLARI),
+  // 4667: Logo satır türü (0 malzeme, 4 hizmet); okunamadıysa null.
+  satirTuru: z.number().int().nullable(),
 });
 export const logodanTalepKaydi = z.object({
   logoKayitNo: z.number().int().positive(),
@@ -936,6 +939,8 @@ export const logoAynaKalemi = z.object({
   tutar: ondalikMetinSemasi.nullable(),
   // 4552: Logo satır açıklaması; okunmayan türde ve eski kayıtta yok.
   aciklama: z.string().nullable().optional(),
+  // 4667: yalnız talepte, Logo satır türü (0 malzeme, 4 hizmet); null tür okunamadı. Eski kayıtta yok.
+  satirTuru: z.number().int().nullable().optional(),
   // Kalem CORE'da yoksa nedeni (kartı açınca sonraki turda alınır).
   eksik: z.string().nullable(),
 });

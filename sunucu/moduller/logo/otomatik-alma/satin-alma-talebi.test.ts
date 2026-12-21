@@ -23,8 +23,9 @@ const SIMDI = new Date('2026-12-12T09:00:00.000Z');
 const ACILMA = new Date('2026-11-01T06:00:00.000Z');
 const sonra = (dk: number): Date => new Date(SIMDI.getTime() + dk * 60_000);
 
-interface Satir { ref: number; kod: string | null; miktar?: number; birim?: string; karsilanan?: number; aciklama?: string }
-interface Fis { ref: number; no: string; satirlar: Satir[]; tarih?: string; iptal?: boolean; acan?: string }
+interface Satir { ref: number; kod: string | null; miktar?: number; birim?: string; karsilanan?: number; aciklama?: string; tur?: number }
+// eskiYardimci: içerikte satır türü yok (lineTypeKnown gelmez; 4667).
+interface Fis { ref: number; no: string; satirlar: Satir[]; tarih?: string; iptal?: boolean; acan?: string; eskiYardimci?: boolean }
 
 describe('4419 S3: Logo satın alma talebi otomatik alma, sahte köprüyle (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani;
@@ -39,7 +40,7 @@ describe('4419 S3: Logo satın alma talebi otomatik alma, sahte köprüyle (ger�
   const istemci = () => kopruIstemcisiKur({ adres: kopru.adres, anahtar: kopru.anahtar }, { sureMs: 5000 });
   const tur = (kisiId: number, simdi: Date) => turuCalistir(ortam.vt, istemci(), SATIN_ALMA_TALEBI_TURU, kisiId, ACILMA, simdi);
   const yazmalar = (): string[] => kopru.istekler.filter((i) => i.yontem !== 'GET').map((i) => i.yol);
-  const ayna = (ref: number) => ortam.sahip.tek<{ durum: string; nedenler: string[]; core_id: number | null; core_no: string | null; satirlar: { eksik: string | null }[] }>(
+  const ayna = (ref: number) => ortam.sahip.tek<{ durum: string; nedenler: string[]; core_id: number | null; core_no: string | null; satirlar: { eksik: string | null; satirTuru?: number | null }[] }>(
     "SELECT durum, nedenler, core_id, core_no, satirlar FROM logo_ayna WHERE tur = 'satin-alma-talebi' AND logo_kayit_no = $1", [ref]);
   const talep = (sayiId: number) => ortam.sahip.tek<{
     id: string; no: string; durum: string; baslik: string; notlar: string; logo_kayit_no: string; logo_gonderim_durumu: string; talep_eden: number;
@@ -55,9 +56,10 @@ describe('4419 S3: Logo satın alma talebi otomatik alma, sahte köprüyle (ger�
     liste.push({ logicalRef: f.ref, number: f.no, date: tarih, status: 1, projectCode: null, lineCount: f.satirlar.length, totalAmount: 10 });
     belge.belgeler.push({
       type: 'talep', logicalRef: f.ref, number: f.no, date: tarih, cancelled: f.iptal === true, projectCode: null, ...(f.acan === undefined ? {} : { createdBy: f.acan }),
+      ...(f.eskiYardimci === true ? {} : { lineTypeKnown: true }),
       lines: f.satirlar.map((x) => ({
         logicalRef: x.ref, code: x.kod, name: x.kod === null ? 'ORN kodsuz' : `ORN ${x.kod}`, amount: x.miktar ?? 10, unitCode: x.birim ?? 'ADET', meetAmount: x.karsilanan ?? 0,
-        ...(x.aciklama === undefined ? {} : { description: x.aciklama }),
+        ...(x.aciklama === undefined ? {} : { description: x.aciklama }), lineType: x.tur ?? 0,
       })),
     });
   }
@@ -373,5 +375,46 @@ describe('4419 S3: Logo satın alma talebi otomatik alma, sahte köprüyle (ger�
     assert.deepEqual(await ortam.vt.tx((db) => gecmisIcerikleriOku(db, istemci(), 'satin-alma-talebi', [993])), { okunan: 0, okunamayan: 0 });
     assert.equal(logoOkumasi(), alinmisOkuma, 'alınmış fiş için Logo\'ya gidilmez');
     assert.deepEqual((await ayna(993))?.satirlar, [], 'alınmış fişin kalemleri değişmez');
+  });
+
+  // 4667: eski yardımcının içeriğinde satır türü yok; satır alınmaz ("Logo yardımcısı güncellenmeli"), içerik her denemede yeniden okunur.
+  // Yeni yardımcı türü verince aynı fiş alınır; satır kendi türünün kartıyla değerlendirilir.
+  test('TA-12 (4667) türü okunmamış içerik alınmaz ve yeniden okunur; yeni yardımcıdan sonra alınır', async () => {
+    const I = LOGODAN_TALEP_ILETILERI_KURAL;
+    fisEkle({ ref: 1520, no: 'ORN-LT-TUR', satirlar: [{ ref: 15201, kod: kartKodu, miktar: 77 }], eskiYardimci: true });
+    const okuma = () => kopru.istekler.filter((i) => i.yol === '/api/Document/talep/1520').length;
+    await tur(acanId, sonra(60 * 50));
+    const a = await ayna(1520);
+    assert.deepEqual([a?.durum, a?.nedenler, a?.satirlar.map((k) => [k.eksik, k.satirTuru])], ['salt', [I.turOkunamadi(1)], [['Logo yardımcısı güncellenmeli', null]]]);
+    assert.equal(await talepSayisi(1520), 0);
+    const once = okuma();
+    const f = belge.belgeler.find((x) => x['logicalRef'] === 1520)!;
+    f['lineTypeKnown'] = true;
+    await tur(acanId, sonra(60 * 50 + 31));
+    assert.equal(okuma(), once + 1, 'içerik Logo\'dan yeniden okundu');
+    assert.deepEqual([(await ayna(1520))?.durum, (await ayna(1520))?.satirlar.map((k) => k.satirTuru)], ['alindi', [0]]);
+    assert.equal(await talepSayisi(1520), 1);
+    await tur(acanId, sonra(60 * 50 + 62));
+    assert.equal(okuma(), once + 1, 'alınan fiş yeniden okunmaz');
+  });
+
+  // 4667: geçmiş fişin içeriği istekle okunur; eski yardımcıdan okunmuşsa (tür yok) sonraki istek Logo'dan yeniden okur, tür gelince bir daha okumaz.
+  test('TA-13 (4667) geçmiş fişte türü okunmamış içerik istekle yeniden okunur; türü okunmuşta Logo\'ya gidilmez', async () => {
+    fisEkle({ ref: 1530, no: 'ORN-LT-GTUR', satirlar: [{ ref: 15301, kod: kartKodu, miktar: 3 }], tarih: '2026-10-07', eskiYardimci: true });
+    const okuma = () => kopru.istekler.filter((i) => i.yol === '/api/Document/talep/1530').length;
+    await tur(acanId, sonra(60 * 55));
+    assert.deepEqual([(await ayna(1530))?.durum, (await ayna(1530))?.satirlar], ['salt', []]);
+    const oku = () => ortam.vt.tx((db) => gecmisIcerikleriOku(db, istemci(), 'satin-alma-talebi', [1530]));
+    assert.deepEqual(await oku(), { okunan: 1, okunamayan: 0 });
+    assert.deepEqual((await ayna(1530))?.satirlar.map((k) => k.satirTuru), [null], 'eski yardımcı türü vermez');
+    const once = okuma();
+    const f = belge.belgeler.find((x) => x['logicalRef'] === 1530)!;
+    f['lineTypeKnown'] = true;
+    assert.deepEqual(await oku(), { okunan: 1, okunamayan: 0 }, 'türü okunmamış içerik Logo\'dan yeniden okunur');
+    assert.equal(okuma(), once + 1);
+    assert.deepEqual([(await ayna(1530))?.durum, (await ayna(1530))?.satirlar.map((k) => k.satirTuru)], ['salt', [0]], 'geçmiş fiş alınmaz');
+    assert.deepEqual(await oku(), { okunan: 0, okunamayan: 0 });
+    assert.equal(okuma(), once + 1, 'türü okunmuş geçmiş fişte ikinci okuma yok');
+    assert.equal(await talepSayisi(1530), 0);
   });
 });

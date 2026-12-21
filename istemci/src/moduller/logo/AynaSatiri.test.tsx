@@ -7,6 +7,7 @@ import type { LogoOtomatikAlmaCevabi, LogoOtomatikAlmaTuru } from '#paylasilan/s
 import { AynaAyrintisi, AynaNo, AynaTutar, LogoSenkronDugmesi, aynaParaMetni, type LogoAynaSatiri } from './disari.ts';
 import { SENKRON_GECIKME_MS, senkronOzeti } from './LogoSenkronDugmesi.tsx';
 import { GECMIS_FIS_ILETISI } from './AynaSatiri.tsx';
+import { malzemeLogoParcalariniKur } from '../../ortak/arayuz/malzeme-logo-yuvasi.tsx';
 
 // SENKRON S0: değerler uydurma deneme değerleridir (ORN-).
 const SALT: LogoAynaSatiri = {
@@ -54,6 +55,30 @@ describe('Logo ayna satırı (SENKRON S0)', () => {
       ['ORN-K-1', 'ORN kalem', '2 adet', '50,00 TL', 'Var'],
       ['ORN-K-2', 'ORN kalem 2', '1', '—', 'CORE\'da yok'],
     ]);
+  });
+
+  // 4667: talep kaleminde hizmet satırı "Hizmet" rozetiyle; Logo'dan malzeme kartı alma eylemi hizmet satırında çizilmez. Başka tür numarasıyla.
+  it('talep kalemi türü: Hizmet rozeti, hizmette malzeme alma eylemi yok, başka tür numarası', () => {
+    malzemeLogoParcalariniKur({ KalemEylemleri: ({ kod }: { kod: string }) => <button type="button">{`CORE'a al ${kod}`}</button> } as never);
+    const talep: LogoAynaSatiri = {
+      ...SALT, logoNo: 'ORN-TF-7', cariKodu: null, net: null, paraBirimi: null,
+      satirlar: [
+        { kod: 'ORN-M-1', ad: 'ORN malzeme', miktar: '2', birim: 'adet', birimFiyat: null, tutar: null, eksik: 'CORE\'da yok', satirTuru: 0 },
+        { kod: 'ORN-H-1', ad: 'ORN hizmet', miktar: '1', birim: 'adet', birimFiyat: null, tutar: null, eksik: 'CORE\'da yok', satirTuru: 4 },
+        { kod: null, ad: null, miktar: '1', birim: null, birimFiyat: null, tutar: null, eksik: 'Malzeme ya da hizmet değil', satirTuru: 3 },
+      ],
+    };
+    try {
+      sar(<AynaAyrintisi tur="satin-alma-talebi" a={talep} />);
+      const satirlar = within(screen.getByRole('table')).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell').map((h) => h.textContent));
+      expect(satirlar).toEqual([
+        ['ORN-M-1', 'ORN malzeme', '2 adet', 'CORE\'da yok' + 'CORE\'a al ORN-M-1'],
+        ['ORN-H-1Hizmet', 'ORN hizmet', '1 adet', 'CORE\'da yok'],
+        ['—Tür 3', '—', '1', 'Malzeme ya da hizmet değil'],
+      ]);
+    } finally {
+      malzemeLogoParcalariniKur(null);
+    }
   });
 
   it('bekleyen ve okunamayan satırın başlığı ve sonrası kendi metniyle', () => {

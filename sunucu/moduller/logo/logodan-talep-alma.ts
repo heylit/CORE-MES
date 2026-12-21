@@ -40,7 +40,9 @@ export const talepDevirSatirlari = (x: LogoBelgeIcerigi, kartHaritasi: ReadonlyM
 
 export async function baglamlar(db: Db, fisler: readonly LogoBelgeIcerigi[], yer: LogoDonemi | null, an: Date): Promise<TalepAlmaBaglami[]> {
   const kartHaritasi = await kartlar(db, fisler.flatMap((x) => x.satirlar.flatMap((r) => (r.kod === null ? [] : [r.kod]))));
-  const kartReddi = await logoTalepKartReddleri(db, [...kartHaritasi.values()].map((k) => k.no));
+  const kartNolari = [...kartHaritasi.values()].map((k) => k.no);
+  const kartReddi = await logoTalepKartReddleri(db, kartNolari);
+  const hizmetKartReddi = await logoTalepKartReddleri(db, kartNolari, 'hizmet');
   const core = await logoKaydinaBagliTalepler(db, fisler.map((x) => x.logoKayitNo));
   const projeler = new Map<string, TalepAlmaBaglami['proje']>();
   for (const kod of new Set(fisler.flatMap((x) => (x.projeKodu === null ? [] : [x.projeKodu])))) {
@@ -58,7 +60,7 @@ export async function baglamlar(db: Db, fisler: readonly LogoBelgeIcerigi[], yer
     devirler.set(x.logoKayitNo, await devirOlabilir(db, 'satin-alma-talebi', { no: x.no, satirlar: talepDevirSatirlari(x, kartHaritasi), ilkGorulme: an }, yer, adaylar));
   }
   return fisler.map((x) => ({
-    kartlar: kartHaritasi, kartReddi, core: donemde.get(x.logoKayitNo) ?? null, proje: x.projeKodu === null ? null : projeler.get(x.projeKodu) ?? null,
+    kartlar: kartHaritasi, kartReddi, hizmetKartReddi, core: donemde.get(x.logoKayitNo) ?? null, proje: x.projeKodu === null ? null : projeler.get(x.projeKodu) ?? null,
     devir: devirler.get(x.logoKayitNo) ?? null,
   }));
 }
