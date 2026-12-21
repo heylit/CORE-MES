@@ -11,10 +11,13 @@ import type { PlanlamaDeposu } from '../veri.ts';
 import { yetkiKur } from '../yetki.ts';
 import { Kokpit } from './index.tsx';
 import { AYAR_ANAHTARI } from './tablo.ts';
+import { GORUNUM_ANAHTARI } from './kokpit-gorunum.ts';
+import { bakisSec } from './kokpit-test-gorunum.ts';
 
 // Kart 3533: Emirler ve Tezgâhlar gözünün sol tablosu. Veri uydurmadır (ORN-); sunucu çağrısı yoktur.
 saatiSabitle(ornekCalisma);
-beforeEach(() => { localStorage.clear(); });
+// 4662: bu dosya Gantt tahtasını sınar; açılış görünümü Emirler · Gantt olarak saklanır (varsayılan Emirler · Tablo).
+beforeEach(() => { localStorage.clear(); localStorage.setItem(GORUNUM_ANAHTARI, JSON.stringify({ bakis: 'emir', kip: 'gantt' })); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 const DEPO = { durum: null, planSurumu: null, senaryolar: null, calismaSurumu: 4, receteRotaKaydi: null } as unknown as PlanlamaDeposu;
@@ -154,7 +157,7 @@ describe('Kokpit sol tablo (3533)', () => {
 
   it('Tezgâhlar gözü aynı tablo dilidir: Tezgâh ve Yük (4233 D1; ad ve şu an kodun ipucunda, durum noktası kodun önünde); Sıralama ve Sütunlar yoktur (V7)', () => {
     ac();
-    fireEvent.click(within(screen.getByRole('group', { name: 'Görünüm' })).getByRole('button', { name: 'Tezgâhlar' }));
+    bakisSec('İstasyonlar');
     const bolum = screen.getByRole('region', { name: 'Tezgâhlar' });
     expect(within(bolum).getByRole('table', { name: 'Tezgâhlar' })).toBeTruthy();
     expect(basliklar(bolum)).toEqual(['Tezgâh', 'Yük']);
@@ -188,7 +191,7 @@ describe('Kokpit sol tablo (3533)', () => {
 
   it('telefonda Tezgâhlar listesi her tezgâhın şu an durumunu yazar (Arayüz Z1) ve gantt alanı tablo rolünde sunum sayılır (O6)', () => {
     ac();
-    fireEvent.click(within(screen.getByRole('group', { name: 'Görünüm' })).getByRole('button', { name: 'Tezgâhlar' }));
+    bakisSec('İstasyonlar');
     const bolum = screen.getByRole('region', { name: 'Tezgâhlar' });
     const durumlar = [...bolum.querySelectorAll('.tc-pyq-liste h3 i[data-su-an]')].map((x) => x.textContent);
     expect(durumlar.length).toBeGreaterThan(0);

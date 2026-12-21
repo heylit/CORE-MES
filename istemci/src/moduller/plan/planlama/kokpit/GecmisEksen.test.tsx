@@ -11,6 +11,7 @@ import type { PlanlamaCalismasi } from '../tipler.ts';
 import type { PlanlamaDeposu } from '../veri.ts';
 import { yetkiKur } from '../yetki.ts';
 import { Kokpit } from './index.tsx';
+import { GORUNUM_ANAHTARI } from './kokpit-gorunum.ts';
 
 // Kart 3729: tahtada bugünden önce başlamış iş görünür, tahta geçmişe kaydırılabilir; açılış yine şimdidedir. Veri uydurmadır (ORN-).
 // Şimdi planın 7. günü 08:00; süren 2.20 adımı 6. gün 06:00'da başlamış.
@@ -25,7 +26,8 @@ function gecmisliCalisma(): PlanlamaCalismasi {
 saatiSabitle(gecmisliCalisma);
 const kaydirma = vi.fn();
 const eskiKaydir = Element.prototype.scrollTo;
-beforeEach(() => { localStorage.clear(); kaydirma.mockClear(); Element.prototype.scrollTo = kaydirma as unknown as typeof Element.prototype.scrollTo; });
+// 4662: bu dosya Gantt tahtasını sınar; açılış görünümü Emirler · Gantt olarak saklanır (varsayılan Emirler · Tablo).
+beforeEach(() => { localStorage.clear(); localStorage.setItem(GORUNUM_ANAHTARI, JSON.stringify({ bakis: 'emir', kip: 'gantt' })); kaydirma.mockClear(); Element.prototype.scrollTo = kaydirma as unknown as typeof Element.prototype.scrollTo; });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear(); Element.prototype.scrollTo = eskiKaydir; });
 
 const DEPO = { durum: null, planSurumu: null, senaryolar: null, calismaSurumu: 4, receteRotaKaydi: null } as unknown as PlanlamaDeposu;

@@ -1547,3 +1547,66 @@
 /* 3792: onay çubuğu sabit durur; gövdenin son satırları çubuğun altında kalmasın. */
 .tc-pyq[data-bol-onizleme] .tc-pyq-govde { padding-bottom: var(--bol-onay-yuk, calc(var(--b-6) * 4)); }
 .tc-pyq[data-bol-onizleme] .tc-pyq-tahta [data-is] { scroll-margin-block: var(--b-5) var(--bol-onay-yuk, calc(var(--b-6) * 4)); }
+
+/* 4662: tek seçici (Bakış | Kip) araç satırının başında; iki grup arasında küçük boşluk. */
+.tc-pyq-kg { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); }
+/* 4662: Tam sayfa: Kokpit pencereyi örter, kabuğun menüleri ve plan nabzı altta kalır; yalnız araç satırı ve seçili görünüm. Esc ya da Küçült döner. */
+.tc-pyq[data-tam] { position: fixed; inset: 0; z-index: var(--z-katman); display: flex; flex-direction: column; gap: var(--b-2); padding: var(--b-2) var(--b-3); overflow: auto; background: var(--bg); }
+.tc-pyq[data-tam] > .tc-pyq-govde { flex: 1 1 auto; min-height: 0; }
+/* 4662: personel kısıtı uyarısı tek satır: ne kapalı ve kısayol; büyük bant yerine. */
+.tc-pyq-personel-satir { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); padding: var(--b-1) var(--b-2); border: var(--cizgi-ince) solid color-mix(in oklab, var(--hold) 45%, var(--edge2)); border-radius: var(--yari-1); background: color-mix(in oklab, var(--hold) 10%, var(--panel-solid)); font-size: var(--yazi-s); }
+.tc-pyq-personel-satir > svg { flex: none; color: var(--hold); }
+.tc-pyq-personel-satir > small { flex: 1 1 12rem; min-width: 0; color: var(--muted); }
+/* 4662: araç satırı iki sıra: üstte görünüm (bakış, kip) ve eylemler (Geri al, Plan, Diğer, Tam sayfa, Canlıya al); altta süzgeç ve arama. */
+.tc-pyq-ust-sade > .tc-pyq-ust-bosluk { flex: 1 1 0; min-width: 0; }
+.tc-pyq-ust-sade > .tc-pyq-ust-kir { flex: 0 0 100%; height: 0; }
+.tc-pyq-ust-sade .tc-pyq-ara { flex: 1 1 calc(var(--b-6) * 4); min-width: calc(var(--b-6) * 4); }
+/* 4662 (kart a 12:07): Bakış, Kip ve Süz açılır menü; menüde sayı sağda, süzgeç düğmeleri menü içinde satır. */
+.tc-pyq-menu-say { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; font-weight: 600; }
+.tc-pyq-suz-say { padding: 0 var(--b-1); border-radius: var(--yari-tam); background: color-mix(in oklab, var(--run) 14%, var(--panel-solid)); color: var(--run); font-size: var(--yazi-xs); white-space: nowrap; }
+.tc-pyq-suz-say[data-d="gec"] { background: color-mix(in oklab, var(--d-gec) 14%, var(--panel-solid)); color: var(--d-gec); }
+.tc-pyq-suz-menu .tc-pyq-acilir-menu .tc-pyq-suzgec { display: flex; flex-direction: column; gap: 0; padding: 0; border: 0; background: none; }
+.tc-pyq-suz-menu .tc-pyq-acilir-menu .tc-pyq-suzgec button { justify-content: flex-start; }
+.tc-pyq-suz-menu .tc-pyq-acilir-menu .tc-pyq-suzgec button[aria-pressed="true"] { box-shadow: inset var(--kayma) 0 0 var(--run); font-weight: 700; }
+.tc-pyq-ust-sade > .tc-pyq-ust-bosluk { flex: 1 1 0; min-width: 0; }
+@media (max-width: 767px) {
+  .tc-pyq-ust-sade > .tc-pyq-ust-bosluk { display: none; }
+  /* Telefon (4662): Bakış, Kip, Süz ve Plan (simge) ilk satırda; arama, sonra Canlıya al ve personel uyarısı. */
+  .tc-pyq .tc-pyq-ust-sade > .tc-pyq-kg { order: 0; flex: 0 1 auto; }
+  .tc-pyq .tc-pyq-ust-sade .tc-pyq-acilir > .tc-pyq-ok > .tc-simge:last-child { display: none; }
+  /* Bakış ve Kip düğmesinde adın kendisi yeter: baştaki simge düşer, Plan büyük yazıda da ilk satırda kalır. */
+  .tc-pyq .tc-pyq-ust-sade > .tc-pyq-kg .tc-pyq-ok > .tc-simge:first-child { display: none; }
+  .tc-pyq-suz-ad { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .tc-pyq .tc-pyq-ust-sade > .tc-pyq-suz-menu { order: 1; }
+  .tc-pyq .tc-pyq-ust-sade > .tc-pyq-acilir.tc-pyq-planla { order: 2; }
+  .tc-pyq .tc-pyq-ust-sade > .tc-pyq-ara { flex: 1 1 100%; order: 10; }
+  .tc-pyq .tc-pyq-ust-sade > .tc-pyq-gonder { order: 11; }
+  .tc-pyq .tc-pyq-ust-sade > .tc-pyq-personel-cip { order: 12; }
+  .tc-pyq-ust-sade .tc-pyq-planla > button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+/* Telefonda görünüm zaten tam ekrandır: Tam sayfa düğmesi yok. */
+@media (max-width: 767px) { .tc-pyq-ust-sade > .tc-pyq-tam-dugme { display: none; } }
+/* 4662: personel kısıtı araç satırında tek çip (ayrıntı ipucunda) ve kısayol. */
+.tc-pyq-personel-cip { display: inline-flex; align-items: center; gap: var(--b-1); min-height: var(--dokunma); padding: 0 var(--b-1) 0 var(--b-2); border: var(--cizgi-ince) solid color-mix(in oklab, var(--hold) 45%, var(--edge2)); border-radius: var(--yari-1); background: color-mix(in oklab, var(--hold) 10%, var(--panel-solid)); font-size: var(--yazi-s); }
+.tc-pyq-personel-cip > svg { flex: none; color: var(--hold); }
+.tc-pyq-personel-cip > b { white-space: nowrap; }
+/* 4662: kısayol çipin içinde bağlantı görünümlü "· Aç"; ikinci çerçeve yok. */
+.tc-pyq-personel-ac { min-height: var(--dokunma); padding: 0 var(--b-1); border: 0; background: transparent; color: var(--run); font: inherit; font-weight: 700; cursor: pointer; }
+.tc-pyq-personel-ac::before { content: "· "; color: var(--muted); font-weight: 400; }
+.tc-pyq-personel-ac:disabled { color: var(--muted); cursor: default; }
+/* 4662: 1024 altında geride ve hazırlık rozetlerinde yalnız sayı ve simge (ad ipucunda); süzgeç ve arama tek satıra sığar. */
+@media (max-width: 1023px) {
+  .tc-pyq .tc-pyq-ust-sade > .tc-pyq-ok:is(.tc-pyq-geride-rozet, .tc-pyq-hazirlik-rozet) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+@media (max-width: 1023px) {
+  .tc-pyq .tc-pyq-ust-sade > .tc-pyq-ok:is(.tc-pyq-geride-rozet, .tc-pyq-hazirlik-rozet) > .tc-pyq-ok-kisa { display: none; }
+  .tc-pyq-ust-sade .tc-pyq-ara { flex: 1 1 calc(var(--b-6) * 3); min-width: calc(var(--b-6) * 3); }
+}
+/* Telefonda süzgeç çipleri ve kısayollar sıkı: ad ipucunda, sayı ve simge görünür. */
+@media (max-width: 767px) {
+  .tc-pyq-ust-sade .tc-pyq-suzgec button { padding: 0 var(--b-1); }
+}
+/* 4662: Gantt kipinde iç araçlar tek satır (Sıralama, Sütunlar, Genel bakış, ölçek); yol izi yalnız bir siparişe ya da emre inilince. */
+.tc-pyq-gantt-ust { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-3); }
+.tc-pyq-gantt-ust > .tc-pyq-genel-kap { flex: 1 1 auto; min-width: 0; padding: 0; }
+.tc-pyq-gantt-ust > .tc-pyq-genel-kap[data-acik] { flex-basis: 100%; }

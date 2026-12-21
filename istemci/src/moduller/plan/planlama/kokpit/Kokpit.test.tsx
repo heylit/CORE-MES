@@ -26,6 +26,8 @@ import { onayAcIste } from './istek.ts';
 import * as gonder from '../motor/atolye/gonder.ts';
 import { etkiCumlesi, gecikenler, onayCumlesi } from './Tahta.tsx';
 import type { KokpitEmri, KokpitIsi } from './kurallar.ts';
+import { GORUNUM_ANAHTARI } from './kokpit-gorunum.ts';
+import { bakisSec, kipMenusu } from './kokpit-test-gorunum.ts';
 
 vi.mock('./dikey-gorunum.ts', async (gercek) => {
   const m = await gercek<typeof dikeyGorunumModulu>();
@@ -41,6 +43,8 @@ function okKipiSec(ad: string): void {
 // Örnek çalışma uydurmadır (iki emir: biri geç, biri riskli). Sunucu çağrısı yapılmaz; taşıma ve tur ekran testindedir
 // (ekran-testleri/planlama-kokpit.spec.ts).
 saatiSabitle(ornekCalisma);
+// 4662: bu dosya Gantt tahtasını sınar; açılış görünümü Emirler · Gantt olarak saklanır (varsayılan Emirler · Tablo).
+beforeEach(() => { localStorage.setItem(GORUNUM_ANAHTARI, JSON.stringify({ bakis: 'emir', kip: 'gantt' })); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); otomatikUygulaSifirla(); planKurSifirla(); });
 
 const DEPO = { durum: null, planSurumu: null, senaryolar: null, calismaSurumu: 4, receteRotaKaydi: null } as unknown as PlanlamaDeposu;
@@ -1063,7 +1067,7 @@ describe('Kokpit', () => {
           />
         </Yuvali></BildirimSaglayici></MemoryRouter>,
       );
-      fireEvent.click(within(screen.getByRole('group', { name: 'Görünüm' })).getByRole('button', { name: 'Siparişler' }));
+      bakisSec('Siparişler');
       return document.querySelector<HTMLElement>('.tc-pyq-ld-kart[data-acik]')!;
     };
     const kart = kur(true);
@@ -1089,7 +1093,7 @@ describe('Kokpit', () => {
     fireEvent.click(document.querySelector<HTMLElement>('[data-kart="2"] button[aria-expanded="false"]')!);
     sorunAc();
     expect(panelVar()).toBe(true);
-    fireEvent.click(within(screen.getByRole('group', { name: 'Görünüm' })).getByRole('button', { name: 'Emirler' }));
+    bakisSec('Emirler');
     expect(panelVar()).toBe(false);
     cleanup();
     const okur = kur(false);
@@ -1122,7 +1126,7 @@ describe('Kokpit', () => {
       </Yuvali></BildirimSaglayici></MemoryRouter>,
     );
     expect(document.querySelector('[data-adim-bekle], [data-adim-ek]')).toBeNull();
-    fireEvent.click(within(screen.getByRole('group', { name: 'Görünüm' })).getByRole('button', { name: 'Siparişler' }));
+    bakisSec('Siparişler');
     const kart = document.querySelector<HTMLElement>('.tc-pyq-ld-kart[data-acik]')!;
     expect([...kart.querySelectorAll('[data-adim-bekle]')].map((y) => [y.getAttribute('data-adim-bekle'), y.textContent])).toEqual([['2.40', `bekliyor: malzeme yok, ${saatYaz(c.D, 9000)}'e kadar`]]);
     expect([...kart.querySelectorAll('[data-adim-ek]')].map((y) => [y.getAttribute('data-adim-ek'), y.textContent])).toEqual([['2.20', 'uzadı +1,5 sa']]);
@@ -1179,7 +1183,7 @@ describe('Kokpit', () => {
   it('adım ortasından bölünen partinin notları ve geç üst emrin nedeni açılıştaki düzende Siparişler satırında, eski düzende Yol şeridinde yazar', () => {
     const NEDEN = /adım \(.+\) .+ bekledi: katılan partinin \(ORN-0002\/1\) son adımı bitince başladı\.$/;
     const x = partiliAc('/');
-    fireEvent.click(within(screen.getByRole('group', { name: 'Görünüm' })).getByRole('button', { name: 'Siparişler' }));
+    bakisSec('Siparişler');
     const kart = document.querySelector<HTMLElement>('.tc-pyq-ld-kart[data-acik]')!;
     expect(kart.querySelector('[data-kart]')?.getAttribute('data-kart')).toBe('2');
     const ad = (i: number) => x.rota[i]!.ad ?? x.rota[i]!.k;
@@ -1454,6 +1458,7 @@ describe('Kokpit', () => {
   it('bitişi çalışmadaki duruş okuma gününden sonra olan emrin notu Emirler ağacında ve Siparişler görünümünde yazar; gün ilerideyse ya da yoksa yazmaz', () => {
     const NOT = 'Bitiş bir yıldan ileride; o tarihlerdeki planlı duruşlar hesaba katılmadı, bitiş daha geç olabilir.';
     const notlar = (gun: string | undefined): [string[], (string | null | undefined)[]] => {
+      localStorage.setItem(GORUNUM_ANAHTARI, JSON.stringify({ bakis: 'emir', kip: 'gantt' }));
       const c = ornekCalisma();
       if (gun !== undefined) c.durusOkumaSonu = gun;
       render(
@@ -1467,7 +1472,7 @@ describe('Kokpit', () => {
       const bolum = screen.getByRole('region', { name: 'Emirler' });
       for (const id of ['2', '3']) fireEvent.click(bolum.querySelector<HTMLElement>(`button[data-agac="${id}"]`)!);
       const agac = [...bolum.querySelectorAll<HTMLElement>('[data-agac-not]')].flatMap((r) => [...r.querySelectorAll('.tc-pyq-not')].map((y) => `${r.getAttribute('data-satir') ?? ''}: ${y.textContent}`));
-      fireEvent.click(within(screen.getByRole('group', { name: 'Görünüm' })).getByRole('button', { name: 'Siparişler' }));
+      bakisSec('Siparişler');
       const siparis = [...document.querySelectorAll('.tc-pyq-ld-kart[data-acik] [data-durus-okunmadi]')].map((y) => y.textContent);
       cleanup();
       return [agac, siparis];
@@ -2688,11 +2693,15 @@ describe('Kokpit tek görünüm', () => {
   // Açılış Emirler ağacıdır (3493 b); bu testler sipariş tablosunu Siparişler görünümünde dener.
   const sadeAc = (): void => {
     render(<MemoryRouter initialEntries={['/']}><BildirimSaglayici><Yuvali><SadeKokpit /></Yuvali></BildirimSaglayici></MemoryRouter>);
-    fireEvent.click(within(screen.getByRole('group', { name: 'Görünüm' })).getByRole('button', { name: 'Siparişler' }));
+    bakisSec('Siparişler');
   };
+  // 4662: "Diğer" menüsü yoktur; çizimler ve görünüm seçenekleri Kip menüsünde, Duruş ve mesai Plan menüsündedir.
   const diger = (ad: string): HTMLElement => {
-    if (!screen.queryByRole('menu', { name: 'Diğer' })) fireEvent.click(screen.getByRole('button', { name: 'Diğer' }));
-    return within(screen.getByRole('menu', { name: 'Diğer' })).getByText(ad).closest('button')!;
+    if (ad === 'Duruş ve mesai') {
+      if (!screen.queryByRole('menu', { name: 'Plan' })) fireEvent.click(document.querySelector<HTMLButtonElement>('.tc-pyq-planla > button')!);
+      return within(screen.getByRole('menu', { name: 'Plan' })).getByText(ad).closest('button')!;
+    }
+    return within(kipMenusu()).getByText(ad).closest('button')!;
   };
 
   it('ölçek şeridi genel bakışın satırındadır: Bugün, ölçekler ve sürgü; seçilen ölçek basılı görünür; emir farkı kısa yazılır', () => {
@@ -2714,21 +2723,17 @@ describe('Kokpit tek görünüm', () => {
     for (const f of ozet) expect(f.hasAttribute('data-kisa')).toBe(true);
   });
 
-  it('"Diğer" menüsünde ayrıntılı Kokpit yoktur; Ayarlar sayfaya gider, Duruş ve mesai liste düzeninde panel olarak açılır', () => {
+  it('"Diğer" menüsü yoktur (4662): Ayarlar üstteki sekmededir; Duruş ve mesai Plan menüsünden liste düzeninde panel olarak açılır', () => {
     sadeAc();
-    fireEvent.click(screen.getByRole('button', { name: 'Diğer' }));
-    expect(screen.getByRole('menu', { name: 'Diğer' }).textContent).not.toContain('Ayrıntılı Kokpit');
-    fireEvent.click(diger('Ayarlar'));
-    expect(gitSade).toHaveBeenCalledWith('ayarlar');
-    expect(screen.queryByRole('complementary', { name: 'Plan ayarları' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Diğer' })).toBeNull();
+    expect(within(kipMenusu()).queryByText('Ayarlar')).toBeNull();
     expect(screen.getByRole('table', { name: 'Siparişler' })).toBeTruthy();
-    expect(document.querySelector('.tc-pyq')?.getAttribute('data-duzen')).toBe('liste');
     fireEvent.click(diger('Duruş ve mesai'));
     expect(screen.getByRole('complementary', { name: 'Duruş ve mesai' })).toBeTruthy();
     expect(document.querySelector('.tc-pyq')?.getAttribute('data-duzen')).toBe('liste');
   });
 
-  it("Motor menüde değildir; Diğer'deki Motor tahtası Motor'u açar (4246)", () => {
+  it("Motor menüde değildir; Kip menüsündeki Motor tahtası Motor'u açar (4246, 4662)", () => {
     sadeAc();
     gitSade.mockClear();
     fireEvent.click(diger('Motor tahtası'));
@@ -2860,7 +2865,7 @@ describe('Kokpit emir satırlı ağaç (3493 b)', () => {
   it('açılışta Emirler: her satır bir emir, adımlar kapalı; açınca adımlar alt satır olur, emir satırında özet çubuğu kalır; Tezgâhlar ve Siparişler ayrı sekme', () => {
     acListe();
     const gorunum = screen.getByRole('group', { name: 'Görünüm' });
-    expect(within(gorunum).getAllByRole('button').map((x) => [x.textContent, x.getAttribute('aria-pressed')])).toEqual([['Emirler', 'true'], ['Tezgâhlar', 'false'], ['Siparişler', 'false']]);
+    expect(within(gorunum).getAllByRole('button').map((x) => x.textContent)).toEqual(['Emirler', 'Gantt']);
     const bolum = screen.getByRole('region', { name: 'Emirler' });
     const emirler = [...bolum.querySelectorAll<HTMLButtonElement>('button[data-agac]')];
     expect(emirler.length).toBeGreaterThan(0);
@@ -2881,10 +2886,10 @@ describe('Kokpit emir satırlı ağaç (3493 b)', () => {
     expect(satir.querySelector(`[data-ozet="${id}"]`)).not.toBeNull();
     fireEvent.click(ilk);
     expect(bolum.querySelectorAll('[data-agac-adim]').length).toBe(0);
-    fireEvent.click(within(gorunum).getByRole('button', { name: 'Tezgâhlar' }));
+    bakisSec('İstasyonlar');
     expect(screen.getByRole('region', { name: 'Tezgâhlar' })).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Emirler' })).toBeNull();
-    fireEvent.click(within(gorunum).getByRole('button', { name: 'Siparişler' }));
+    bakisSec('Siparişler');
     expect(screen.getByRole('table', { name: 'Siparişler' })).toBeTruthy();
   });
 
