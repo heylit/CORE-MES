@@ -188,8 +188,10 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
   const fireler = (partiId: number) => o().vt.sorgu<{ emir: number; m: string }>(
     "SELECT uretim_emri_id AS emir, miktar::text AS m FROM stok_hareketi WHERE tur = 'cikis' AND cikis_nedeni = 'fire' AND parti_id = $1 ORDER BY id", [partiId]);
   // Lotlu emir, OP10 çalışırken 6'dan 2 sağlam, 1 hatalı: kol açılır (kalite ve rework adımları kolda), -K hatalı parçanın lotundan.
-  async function koldaHatali(adimSayisi = 1) {
+  // rezerve: emrin hammaddesinde hatalı kayıttan önce ayrılan (4641 D2: kolun payı bölmede kola geçer).
+  async function koldaHatali(adimSayisi = 1, rezerve?: string) {
     const x = await istasyondaLot('6', undefined, adimSayisi);
+    if (rezerve !== undefined) await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) VALUES ($1, NULL, $2, $3)', [x.hm, x.e, rezerve]);
     await baslat(x.e, x.ul.id);
     assert.equal((await terminal(x.e, { tur: 'saglam', adet: 2, refakatPartisiId: x.ul.id })).durum, 200);
     const h = await hataliAyir(x.e, x.ul.id, 1);
@@ -299,8 +301,7 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
   }
 
   test('D7c2 kol yolu: -W hatalı parçanın payıyla doğar, kol uçtan uca biter ve katılır; -W birleşmez, ana emrin sonraki adımında kartı geçer; rezerve doğru emirde', async () => {
-    const x = await koldaHatali(2);
-    await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) VALUES ($1, NULL, $2, 6)', [x.hm, x.e]);
+    const x = await koldaHatali(2, '6');
     assert.equal(await partiBakiyesi(x.ulParti), '6.000');
     const r = await karar(x.h.kayit, 'rework');
     assert.match(r.uyari ?? '', /W1 kartı basılsın/);
@@ -314,7 +315,7 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
     assert.deepEqual(yer[0], yer[1], 'aynı yer, statü ve kalite');
     const tr = await o().vt.sorgu<{ m: string; emir: number }>("SELECT miktar::text AS m, uretim_emri_id AS emir FROM stok_hareketi WHERE tur = 'transfer' AND parti_id = $1 AND hedef_parti_id = $2", [x.ulParti, wParti]);
     assert.deepEqual(tr, [{ m: '1.000', emir: x.h.kol }], 'tek transfer');
-    assert.deepEqual(await rezerveler(x.hm), [{ emir: x.e, m: '5.000' }, { emir: x.h.kol, m: '1.000' }], 'rezerve -W ile kola geçer (Risk koşul 3)');
+    assert.deepEqual(await rezerveler(x.hm), [{ emir: x.e, m: '5.000' }, { emir: x.h.kol, m: '1.000' }], 'kolun payı bölmede kola geçti; -W kararı ayrılana dokunmaz, iki kez geçmez (4641 Risk D2 koşul 3)');
     assert.equal((await terminal(x.e, { tur: 'saglam', adet: 1, refakatPartisiId: w.id })).mesaj, 'Bu refakat kartı başka bir emrin; işin kartını okutun.', 'kol katılmadan ana emirde -W geçmez');
     // -W kartıyla kolun istasyonuna gider; kolun rework ve OP10 adımları -W'nin kendi partisinden biter.
     const b = await kolaIstasyon(x.h.kol);
@@ -596,8 +597,7 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
     'SELECT uretim_emri_id AS emir, birlestigi_refakat_partisi_id AS birlestigi FROM stok_refakat_partisi WHERE id = $1', [id]))!;
 
   test('D7c2b ana lota kat: katılmış kolun -W\'si aynı son adımdaki ana lotla birleşir; yeni harf ana emirde, soy iki birleşme, miktar ve rezerve korunur', async () => {
-    const x = await koldaHatali(2);
-    await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) VALUES ($1, NULL, $2, 6)', [x.hm, x.e]);
+    const x = await koldaHatali(2, '6');
     await karar(x.h.kayit, 'rework');
     const w = await wLotu(x.ul.lotNo);
     assert.deepEqual(await rezerveler(x.hm), [{ emir: x.e, m: '5.000' }, { emir: x.h.kol, m: '1.000' }]);
