@@ -116,6 +116,11 @@
 /* Pasif giriş düğmesi soluk sarı değil gridir: sarı yalnız basılabilir eylemdir. */
 .tc-giris-kart .tc-dugme-birincil:disabled { background: var(--panel2); color: var(--muted); border-color: var(--edge2); opacity: 1; }
 
+.tc-giris-tus-ac {
+  display: inline-flex; align-items: center; gap: var(--b-2); align-self: flex-start; min-height: var(--dokunma);
+  padding: 0 var(--b-3); border: 0; border-radius: var(--yari-2); background: none; color: var(--muted); font-weight: 700; cursor: pointer;
+}
+.tc-giris-tus-ac:hover, .tc-giris-tus-ac[aria-expanded='true'] { color: var(--ink); }
 .tc-giris-tuslar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--b-2); }
 .tc-giris-tus {
   display: grid; place-items: center; min-height: var(--dokunma-ana);
