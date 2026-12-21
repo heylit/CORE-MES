@@ -51,7 +51,7 @@ import { projeGetir, projeSecenekleri } from '../projeler/disari.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import { fasonYolu } from '#paylasilan/fason-kontrol.ts';
 import {
-  ILETILER, ISLEM, type KurKilidiIsi, emirAcikMi, kilitliDurum, formKalemiKilitliMi, basamakEsigiReddi, teklifIstegiKalemReddi, basamakKilidiReddi, tedarikciyeGidenAyrinti, kalemAyrintisiniKoru, kilittenSonraOnayliMi, oneriReddi, kurKilidiIsi, kurKilidiReddi, degisiklikReddi, gecikmeGunu, fasonKalani, sonDonusGecikmesi, agirlikliGecikme, degisiklikTuru, dortGozSonucu, onayKademesiReddi, talepOnayiHali, talepOnayindaKayitReddi, talepOnayiDortGozu, talepOnayiVekaletDortGozu, talepStatusu, tamTalepStatusu, onayKisisiIzleri, onayLimitRolleri, onayLimitleriDegistiMi, onayLimitiReddi, terminsizSiparisReddi, terminTakibi, fazlaTeslim, finanstanEklenenKurlar, aylikFaiz, fiyatIzleri, kullanilanParaBirimleri, gecisVarMi, gorunenDurum, kararDegistiMi, kararOnayliMi, talepFisiGiderMi,
+  ILETILER, ISLEM, type KurKilidiIsi, emirAcikMi, kilitliDurum, formKalemiKilitliMi, basamakEsigiReddi, teklifIstegiKalemReddi, basamakKilidiReddi, tedarikciyeGidenAyrinti, kalemAyrintisiniKoru, kilittenSonraOnayliMi, oneriReddi, kurKilidiIsi, kurKilidiReddi, degisiklikReddi, gecikmeGunu, fasonKalani, sonDonusGecikmesi, agirlikliGecikme, degisiklikTuru, dortGozSonucu, onayKademesiReddi, talepOnayiHali, talepOnayindaKayitReddi, talepOnayiDortGozu, talepOnayiVekaletDortGozu, talepStatusu, tamTalepStatusu, onayKisisiIzleri, onayLimitRolleri, onayLimitleriDegistiMi, onayLimitiReddi, terminsizSiparisReddi, terminTakibi, fazlaTeslim, finanstanEklenenKurlar, aylikFaiz, fiyatIzleri, kullanilanParaBirimleri, gecisVarMi, gorunenDurum, kararDegistiMi, kararGecerliOnayliMi, kararOnayliMi, talepFisiGiderMi,
   KARTSIZ_KATEGORI, TALEP_TURU_KARTLARI, logoTaslakKartReddi, satinAlinabilirKartReddi, satinAlmaAdimiDegisti, kartBirimiReddi, hizliBaslik, hizliKalemReddi, kartKopyasi, kartsizSiparisReddi, katalogKartiReddi, logoGuncellenecekSiparisler, logoIptalGeriAlmaReddi, logodanAlinanKayitReddi, logodanAlinanSiparisReddi, logoSiparisDegisikligiReddi, siparisliKalemReddi, siparisFaturaFirmasi, faturaEslesmeUyarilari, siparisKalemiDegisikligiReddi, siparisKapatmaReddi, siparisBekletmeReddi, talebinAlimlari, ondalikKiyas, siparisReddi, talebim, kalemSiparisTerminleri, kalemKarsiligi, talebimDuzenlenirMi, talebimKalemReddi, guncellemeReddi, guncellemeIptalleri, ikinciAlimRiski,
   fasonGidisi, fasonKalemReddi, fasonOnTalepAdaylari, hizliBagReddi, planOnTalepAdaylari, uygulananKartReddi, type KalemBagi, baskasininTalebi, kalemGeleni, surecIzni, talepOlaylari, talepSebebi, teklifOzeti,
   fasonKirilimlari, fasonSureOrnekleri, fasonSuresiTahmini, fasonTerminUyumu, talepEdenDurumu, talepEdenGovdeDurumu, talepEdenGorunumu, avansAsimi, gerceklesenKosul, planGerceklesenFarki, talepKartiReddi, tamGorurMu, fiyatGorurMu, fiyatsizGorunum, talasFiyatiGorurMu, teklifKuru, teslimDurumu, gkkKalitesi, gkkSonucu, odemePlaniHedefi, varsayilanOdemePlani,
@@ -745,7 +745,7 @@ function talepEkAlanlari(
     // 4577: dört göz açıkken açan ya da talep eden "Talebi onayla" görmez (sunucu talep eden geçmişini de reddeder).
     kendiOnaylayamaz: dortGoz && (t.acanKisiId === k.id || t.talepEdenKisiId === k.id),
     sebep: talepSebebi(gorunen, (id) => baglar.get(id)), teklifOzeti: teklifOzeti(kaynak), rfqNo: t.rfqNo ?? birlesen?.rfqNo ?? null,
-    kararOnayli: t.durum === 'onayda' && kararOnayliMi(t.onaylar),
+    kararOnayli: t.durum === 'onayda' && kararGecerliOnayliMi(t),
     siparisler: siparisler.map((x) => ({ no: x.no, teslimDurumu: x.teslimDurumu })),
   };
 }
@@ -1818,7 +1818,8 @@ export async function talepKaydet(db: Db, k: Kullanici, id: string, g: TalepKayd
   }
   const oneriRed = oneriReddi(yeniOnaylar, k.islemler.includes(ISLEM.oneriGonder), new Set(temel.kalemler.map((x) => x.id)), new Set(temel.teklifler.map((x) => x.id)));
   if (oneriRed !== null) throw oneriRed.yetki ? yetkiYok(oneriRed.ileti) : gecersiz(oneriRed.ileti);
-  if (siparisDuzeni === undefined && kararDegistiMi(eski.karar, temel.karar) && kararOnayliMi(eski.onaylar)) throw gecersiz(ILETILER.onayliKararDegismez);
+  // 4658: onaylı karar onayda ya da siparişteyken değişmez; değerlendirmeye alınınca (Düzenle) değişir ve yeniden onay ister.
+  if (siparisDuzeni === undefined && kararDegistiMi(eski.karar, temel.karar) && kilitliDurum(eski.durum) && kararGecerliOnayliMi(eski)) throw gecersiz(ILETILER.onayliKararDegismez);
   // 3574-1 R4: onay bekleyen sipariş varken sipariş kaydetle verilmez (öneri ya onaylanır ya reddedilir).
   if (siparisDuzeni === undefined && eski.siparisOnerisi != null && temel.durum === 'siparis_verildi' && eski.durum !== 'siparis_verildi') throw gecersiz(SIPARIS_ILETILERI.bekleyenVar);
   const basamakRed = basamakKilidiReddi(eski.durum, eski, temel) ?? basamakEsigiReddi(temel);
@@ -2403,7 +2404,7 @@ export async function kararOnayiVer(db: Db, k: Kullanici, id: string, g: TalepOn
   if (g.sonuc === 'ret' && notlar === '') throw dogrulama(ILETILER.retNotu, 'notlar');
   const t = await talepOku(db, id);
   if (t === null) throw bulunamadi(ILETILER.talepYok);
-  if (t.durum !== 'onayda' || t.karar === null || kararOnayliMi(t.onaylar)) throw gecersiz(ILETILER.kararOnayiSirasi);
+  if (t.durum !== 'onayda' || t.karar === null || kararGecerliOnayliMi(t)) throw gecersiz(ILETILER.kararOnayiSirasi);
   const ret = g.sonuc === 'ret';
   const govde = talepKaydetGovdesi.parse({
     ...t, surum: g.surum, durum: ret ? 'degerlendirme' : t.durum,

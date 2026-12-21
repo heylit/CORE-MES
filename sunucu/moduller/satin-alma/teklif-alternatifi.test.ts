@@ -119,6 +119,10 @@ describe('3437-3b-1: talep edenin sonradan şartlı izni (saf)', () => {
     assert.equal(alternatifIzniReddi(t({}, { izin: 'talep' }), g), ILETILER.alternatifIzniYok);
     assert.equal(alternatifIzniReddi(t({}, { sonuc: 'icinde' }), g), ILETILER.alternatifIzniYok);
     assert.equal(alternatifIzniReddi(t({ karar: { mod: 'tek', teklifId: 'q', bolunme: [] } }), g), ILETILER.alternatifIzniKararda);
+    // 4658: Düzenle ile değerlendirmeye alınıp yeniden onaya gönderilen kararda eski onay sayılmaz (kilitten önce); izin verilir.
+    const kilitli = (zaman: string) => t({ durum: 'onayda', onaylar: [{ sonuc: 'onay', zaman }], karar: { mod: 'tek', teklifId: 'q2', bolunme: [], kurKilidi: '2026-12-21T10:00:00.000Z' } });
+    assert.equal(alternatifIzniReddi(kilitli('2026-12-21T09:00:00.000Z'), g), null);
+    assert.equal(alternatifIzniReddi(kilitli('2026-12-21T11:00:00.000Z'), g), ILETILER.alternatifIzniAsamasi);
   });
 });
 

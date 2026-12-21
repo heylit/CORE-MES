@@ -149,6 +149,26 @@ describe('TeklifToplama (4418 D4, D9 tek tablo)', () => {
     expect(satiri('Seçim')[0]!.textContent).toBe('Seçili');
   });
 
+  it('4658: onaylı kararda yazara Düzenle; onaylayınca karar ve onay geçmişi kalır, durum değerlendirmeye döner; okuyana düğme yok', () => {
+    vi.spyOn(transport, 'canWrite').mockReturnValue(true);
+    vi.spyOn(gorunum, 'render').mockImplementation(() => undefined);
+    const yaz = vi.spyOn(transport, 'write').mockImplementation(() => undefined);
+    const onay = { id: 'a1', decision: 'approved', by: 'u', name: 'ORN Onaylayan', at: 1, note: '' };
+    kur(talep({ status: 'approval', quotes: [teklif('q1', 'f1', { k1: 10 })], award: { mode: 'single', quoteId: 'q1', reason: '', by: '', decidedAt: '', approvals: [onay] } as unknown as PurchaseRequest['award'] }));
+    ciz();
+    // Başlık rozeti statünün adıdır ("Teklif onayında, onaylandı" yazmaz).
+    expect(screen.getAllByText('Teklif onaylandı').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Düzenle' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Düzenle' }));
+    const yazilan = yaz.mock.calls.at(-1)![2] as PurchaseRequest;
+    expect([yazilan.status, yazilan.award!.quoteId, yazilan.award!.approvals!.length]).toEqual(['eval', 'q1', 1]);
+    expect(yazilan.log.at(-1)!.t).toBe('Karar düzenlemeye açıldı; yeniden onay gerekir');
+    cleanup();
+    yetki.yazar = false; ciz();
+    expect(screen.queryByRole('button', { name: 'Düzenle' })).toBeNull();
+    yetki.yazar = true;
+  });
+
   it('4467 D4a: notla Onayla kayda onay notuyla ve "Onaylandı: <not>" hareketiyle yazılır', () => {
     vi.spyOn(transport, 'canWrite').mockReturnValue(true);
     vi.spyOn(gorunum, 'render').mockImplementation(() => undefined);

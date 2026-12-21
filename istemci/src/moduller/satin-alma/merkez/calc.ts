@@ -697,7 +697,9 @@ export function approvalState(r: PurchaseRequest): { state: "none" | "pending" |
   const a = r.award;
   if (!a) return { state: "none", last: null, resubmitted: false };
   const last = (a.approvals ?? []).slice(-1)[0] ?? null;
-  if (last?.decision === "approved" && ["approval", "ordered", "received"].includes(r.status)) return { state: "approved", last, resubmitted: false };
+  // 4658: düzenlenip yeniden onaya gönderilen kararda kur kilidinden önceki onay sayılmaz (sunucu kararGecerliOnayliMi ile aynı).
+  const kilittenOnce = r.status === "approval" && !!a.kurKilidi && !!last && last.at < Date.parse(a.kurKilidi);
+  if (last?.decision === "approved" && ["approval", "ordered", "received"].includes(r.status) && !kilittenOnce) return { state: "approved", last, resubmitted: false };
   if (last?.decision === "rejected" && r.status === "eval") return { state: "rejected", last, resubmitted: false };
   return { state: "pending", last, resubmitted: last?.decision === "rejected" };
 }
