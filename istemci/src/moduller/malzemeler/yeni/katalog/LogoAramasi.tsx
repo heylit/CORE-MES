@@ -33,13 +33,18 @@ const kodsuz = (ileti: string): string => ileti.replace(/\s*\(([A-Z][A-Z0-9_]{2,
 
 const KOD_CAKISMASI_ACIKLAMASI = "Bu kod CORE'da başka bir Logo kaydına bağlı kartta";
 
-export function useKatalogLogoAramasi({ metin, yazabilir, kartAc }: { metin: string; yazabilir: boolean; kartAc: (kimlik: string) => void }): {
+// 4654: `katalogdaVar` verilirse (katalog sayfası) katalogda eşleşen kart varken şerit tek satır gelir, liste aşağı itilmez;
+// yoksa açık gelir. Yeni malzeme ilk adımı bunu vermez, şerit bugünkü gibi açık durur.
+export function useKatalogLogoAramasi({ metin, yazabilir, kartAc, katalogdaVar }: {
+  metin: string; yazabilir: boolean; kartAc: (kimlik: string) => void; katalogdaVar?: boolean;
+}): {
   dugme: ReactNode; serit: ReactNode; neden: string | null;
 } {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const [sonuc, sonucYaz] = useState<Sonuc | null>(null);
-  const [gizli, gizliYaz] = useState(false);
+  // null: kendiliğinden (katalogda kart varsa kapalı); true/false: kişinin "Gizle" ya da "Göster" seçimi.
+  const [gizli, gizliYaz] = useState<boolean | null>(null);
   const [baslangic, baslangicYaz] = useState<number | null>(null);
   const [gecen, gecenYaz] = useState(0);
   const [alinan, alinanYaz] = useState<Satir | null>(null);
@@ -69,7 +74,7 @@ export function useKatalogLogoAramasi({ metin, yazabilir, kartAc }: { metin: str
     onSuccess: (_c, o) => {
       bitti();
       sonucYaz({ tur: 'bulundu', metin: o.metin, zaman: new Date(), kayitlar: o.kartlar, dolu: o.kartlar.length >= LOGO_MALZEME_ARAMA_SONUCU });
-      gizliYaz(false);
+      gizliYaz(null);
     },
     onError: (e, o) => { bitti(); sonucYaz({ tur: 'hata', metin: o.metin, ileti: hataIletisi(e, 'Logo\'da bulunan kartlar okunamadı') }); },
   });
@@ -95,11 +100,19 @@ export function useKatalogLogoAramasi({ metin, yazabilir, kartAc }: { metin: str
     sonAranan.current = q;
     baslangicYaz(Date.now());
     gecenYaz(0);
-    gizliYaz(false);
+    gizliYaz(null);
     ara.mutate(q);
   };
 
   const logoAcik = durum.data?.acik === true;
+  // 4654: metin silinir ya da 3 karakterin altına inerse eski sonuç kalkar; aynı metin yeniden yazılınca yeniden aranır.
+  const kisa = aranan.length < LOGO_MALZEME_ARAMA_EN_AZ;
+  useEffect(() => {
+    if (!kisa || bekliyor) return;
+    sonAranan.current = null;
+    sonucYaz(null);
+    gizliYaz(null);
+  }, [kisa, bekliyor]);
   useEffect(() => {
     if (!yazabilir || !logoAcik || aranan.length < LOGO_MALZEME_ARAMA_EN_AZ) return undefined;
     if (bekliyor || sonAranan.current === aranan) return undefined;
@@ -226,13 +239,37 @@ export function useKatalogLogoAramasi({ metin, yazabilir, kartAc }: { metin: str
     );
   }
 
+  // 4654: kapalı şerit tek satırdır; hangi metin için arandığını yazar.
+  const kapali = gizli ?? katalogdaVar === true;
+  let tekSatir: ReactNode = null;
+  if (bekliyor && katalogdaVar === true && gizli !== false) {
+    tekSatir = <><span>Logo'da aranıyor… <span aria-hidden="true">{sureMetni(gecen)}</span></span></>;
+  } else if (!bekliyor && sonuc?.tur === 'bulundu' && kapali) {
+    tekSatir = (
+      <>
+        <span>Logo'da {sonuc.dolu ? 'en az ' : ''}{sonuc.kayitlar.length} kart bulundu <span className="tc-mk-logo-not">· "{sonuc.metin}" için</span></span>
+        <Dugme aria-label={`Logo'da bulunanları göster (${sonuc.kayitlar.length})`} onClick={() => gizliYaz(false)}>Göster</Dugme>
+      </>
+    );
+  } else if (!bekliyor && sonuc?.tur === 'yok' && kapali) {
+    tekSatir = <span className="tc-mk-logo-not">Logo'da "{sonuc.metin}" için kart yok.</span>;
+  } else if (!bekliyor && sonuc?.tur === 'hata' && katalogdaVar === true && gizli !== false) {
+    tekSatir = (
+      <>
+        <strong>Aranamadı</strong>
+        <span className="tc-mk-logo-not" role="alert">{kodsuz(sonuc.ileti)}</span>
+        <Dugme simge="rotate" onClick={() => basla(sonuc.metin)}>Tekrar dene</Dugme>
+      </>
+    );
+  }
+
   const serit = (
     <>
       <div className="tc-mk-logo-durum" aria-live="polite">
         {bekliyor ? 'Logo\'da aranıyor.' : sonuc?.tur === 'bulundu' ? `Logo'da ${sonuc.kayitlar.length} kart bulundu.` : sonuc?.tur === 'yok' ? 'Logo\'da da bulunamadı.' : ''}
       </div>
-      {govde !== null && (gizli && sonuc?.tur === 'bulundu' && !bekliyor
-        ? <div className="tc-mk-logo-serit"><Dugme onClick={() => gizliYaz(false)}>Logo'da bulunanları göster ({sonuc.kayitlar.length})</Dugme></div>
+      {govde !== null && (tekSatir !== null
+        ? <div className="tc-mk-logo-serit tc-mk-logo-tek" aria-busy={bekliyor}>{tekSatir}</div>
         : <section className="tc-mk-logo-serit" aria-label="Logo'da bulunanlar" aria-busy={bekliyor}>{govde}</section>)}
       {alinan && (
         <TekAlmaPenceresi
@@ -253,6 +290,6 @@ export function useKatalogLogoAramasi({ metin, yazabilir, kartAc }: { metin: str
     </>
   );
   // 4520 a: yeni malzeme ilk adımı Logo kapalıyken nedeni yazar (karakter sınırı değil, kapalılık).
-  const kapali = durum.data && !durum.data.acik ? durum.data.neden ?? 'Logo\'da arama kapalı.' : null;
-  return { dugme, serit, neden: kapali };
+  const kapaliNeden = durum.data && !durum.data.acik ? durum.data.neden ?? 'Logo\'da arama kapalı.' : null;
+  return { dugme, serit, neden: kapaliNeden };
 }

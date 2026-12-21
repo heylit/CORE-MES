@@ -88,7 +88,8 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('M2 Katalog: liste ve arama', () => {
-  test('4520 a: üst kısım tek satır: başlık ve sayaç, arama, birim, QR, Dışa aktar, Yeni malzeme; açıklama, kayıt yeri notu ve Logo araması yok', async () => {
+  // 4654: Logo araması kendiliğindendir (aşağıda); başlıkta ayrı "Logo'da da ara" düğmesi yoktur.
+  test('4520 a: üst kısım tek satır: başlık ve sayaç, arama, birim, QR, Dışa aktar, Yeni malzeme; açıklama, kayıt yeri notu ve Logo düğmesi yok', async () => {
     kur(YAZAN);
     yeniEkranAc(KOK);
     await screen.findByText('HM-MET-C45-0001');
@@ -153,7 +154,8 @@ describe('M2 Katalog: liste ve arama', () => {
     expect(screen.queryByText('HM-MET-C45-0001')).toBeNull();
     expect(screen.getByText('SF-GEN-00001')).toBeTruthy();
     fireEvent.change(screen.getByRole('searchbox', { name: 'Katalogda ara' }), { target: { value: 'yok-boyle-bir-sey' } });
-    expect(screen.getByText('Arama ve süzgeçlerle eşleşen kart yok.')).toBeTruthy();
+    // 4654: metne uyan kart yoksa ileti metni anar ("katalogda yok"); Logo sonucu şeritte ayrıca gelir.
+    expect(screen.getByText('"yok-boyle-bir-sey" katalogda yok.')).toBeTruthy();
   });
 
   // Bölüm geçişi kabuğun şeridindedir (553 1 a); "Yeni kart" maddesinin görünürlüğü şeritte (malzemeler.yaz), burada adresi sınanır.
@@ -958,5 +960,112 @@ describe('4350: tek satırlı katalog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sütun düzenini sıfırla' }));
     expect(within(tablo()).getByRole('columnheader', { name: 'Kalite' })).toBeTruthy();
     expect(within(tablo()).queryByRole('columnheader', { name: 'Değişiklik sayısı' })).toBeNull();
+  });
+});
+
+// 4654: katalogda yazılan metin Logo'da da kendiliğinden aranır (yazma bitince, düğmesiz); katalog beklemez.
+describe('4654 Katalog: Logo\'da kendiliğinden arama', () => {
+  const LOGO_KARTLARI = [40, 41, 42, 43, 44, 45].map((no) => ({ logoKayitNo: no, kod: `ORN-LG-${String(no)}`, ad: `Deneme ${String(no)}` }));
+  const logoSatiri = (no: number) => ({
+    logoKayitNo: no, kod: `ORN-LG-${String(no)}`, ad: `Deneme ${String(no)}`, durum: 'yeni', aktif: true, tmi: null,
+    birimSeti: 'ADET', kartTuru: '13', stok: null, sonHareket: null, kullanimNedenleri: null, farklar: [], kararNedeni: null,
+    topluBaglanir: false, topluAlinir: false, koduUyar: true, logoyaGonder: { gonderilebilir: false, durum: null, hata: null },
+  });
+  const logoYollari = (ek: Record<string, Yanit> = {}): Record<string, Yanit> => ({
+    'GET /logo-gecisi/malzeme-arama-durumu': () => json(200, { acik: true, neden: null }),
+    'GET /logo-gecisi/malzeme-ara': () => json(200, { durum: 'tamam', ileti: null, kartlar: LOGO_KARTLARI.slice(0, 5) }),
+    'POST /logo-gecisi/malzeme-ekle': () => json(200, { eklenen: 5 }),
+    'GET /malzeme-logo-gecisi': () => json(200, {
+      baglanti: true, okuma: { acik: false, suruyor: false, okunan: 5, sonTamam: null },
+      sayilar: { toplam: 5, stoklu: 0, yeni: 5, bagsiz: 0, bagli: 0, kodCakismasi: 0, kullanimDisi: 0, kullanilan: null, kararBekleyen: 0 },
+      suzgec: 'tumu', kullanim: false, canliArama: true, uyan: 5, kartlar: [40, 41, 42, 43, 44].map(logoSatiri), sayfa: 0, sonrakiSayfa: null,
+      logoyaGonderim: { acik: true, neden: null },
+    }),
+    'GET /malzeme-logo-durumu': () => json(200, { kartlar: [], karsiliklar: [], kartTuruSecenekleri: [], karsilikYazabilir: false }),
+    ...ek,
+  });
+  const aramalar = (istekler: { yol: string }[]) => istekler.filter((i) => i.yol.startsWith('/logo-gecisi/malzeme-ara?')).map((i) => i.yol);
+  const kutu = () => screen.getByRole('searchbox', { name: 'Katalogda ara' });
+  const yaz = (metin: string) => fireEvent.change(kutu(), { target: { value: metin } });
+  const bekle = (ms: number) => new Promise((c) => setTimeout(c, ms));
+
+  test('katalogda eşleşen kart varken yazma bitince tek istek gider; şerit kapalı tek satırdır, liste yerinde kalır; Göster açar', async () => {
+    const istekler = kur(YAZAN, logoYollari());
+    yeniEkranAc(KOK);
+    await screen.findByText('HM-MET-C45-0001');
+    expect(screen.queryByRole('button', { name: "Logo'da da ara" })).toBeNull();
+    yaz('C4');
+    await bekle(1000);
+    expect(aramalar(istekler), '2 karakterde gitmez').toEqual([]);
+    yaz('C45');
+    await bekle(300);
+    yaz('C45 ');
+    await bekle(300);
+    expect(aramalar(istekler), 'yazarken her tuşta gitmez').toEqual([]);
+    await waitFor(() => expect(aramalar(istekler)).toEqual(['/logo-gecisi/malzeme-ara?q=C45']), { timeout: 2500 });
+    const goster = await screen.findByRole('button', { name: "Logo'da bulunanları göster (5)" });
+    expect(goster.closest('.tc-mk-logo-tek')?.textContent).toContain('Logo\'da 5 kart bulundu');
+    expect(goster.closest('.tc-mk-logo-tek')?.textContent).toContain('"C45" için');
+    expect(screen.queryByRole('region', { name: "Logo'da bulunanlar" })).toBeNull();
+    expect(screen.getByText('HM-MET-C45-0001')).toBeTruthy();
+    fireEvent.click(goster);
+    const serit = await screen.findByRole('region', { name: "Logo'da bulunanlar" });
+    expect(await within(serit).findByText('ORN-LG-40')).toBeTruthy();
+    expect(within(serit).getByRole('button', { name: "ORN-LG-40 CORE'a al" })).toBeTruthy();
+    // Gruplama ve birim değişince Logo'ya yeni istek gitmez.
+    fireEvent.change(screen.getByRole('combobox', { name: 'Grupla' }), { target: { value: 'tur' } });
+    fireEvent.click(screen.getByRole('button', { name: 'in, lb' }));
+    await bekle(1200);
+    expect(aramalar(istekler)).toEqual(['/logo-gecisi/malzeme-ara?q=C45']);
+    // Metin 3 karakterin altına inince şerit kalkar.
+    yaz('C4');
+    await waitFor(() => expect(screen.queryByRole('region', { name: "Logo'da bulunanlar" })).toBeNull());
+    expect(screen.queryByRole('button', { name: /Logo'da bulunanları göster/ })).toBeNull();
+  });
+
+  test('katalogda karşılığı olmayan metinde liste "katalogda yok" der ve Logo sonuçları açık gelir', async () => {
+    const istekler = kur(YAZAN, logoYollari());
+    yeniEkranAc(KOK);
+    await screen.findByText('HM-MET-C45-0001');
+    yaz('6061');
+    expect(await screen.findByText('"6061" katalogda yok.')).toBeTruthy();
+    const serit = await screen.findByRole('region', { name: "Logo'da bulunanlar" }, { timeout: 2500 });
+    expect(await within(serit).findByText('ORN-LG-40')).toBeTruthy();
+    expect(within(serit).getByText(/"6061" için/)).toBeTruthy();
+    expect(aramalar(istekler)).toEqual(['/logo-gecisi/malzeme-ara?q=6061']);
+  });
+
+  test('Logo hata verince katalog aramayı ve kartı açmayı sürdürür; şeritte "Aranamadı" ve "Tekrar dene"', async () => {
+    const istekler = kur(YAZAN, logoYollari({ 'GET /logo-gecisi/malzeme-ara': () => json(200, { durum: 'hata', ileti: 'Logo yardımcısına ulaşılamadı.', kartlar: [] }) }));
+    yeniEkranAc(KOK);
+    await screen.findByText('HM-MET-C45-0001');
+    yaz('C45');
+    expect(await screen.findByText('Aranamadı', {}, { timeout: 2500 })).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toBe('Logo yardımcısına ulaşılamadı.');
+    fireEvent.click(screen.getByRole('button', { name: 'Tekrar dene' }));
+    await waitFor(() => expect(aramalar(istekler)).toEqual(['/logo-gecisi/malzeme-ara?q=C45', '/logo-gecisi/malzeme-ara?q=C45']));
+    expect(await kartiAc('HM-MET-C45-0001')).toBeTruthy();
+  });
+
+  test('Logo araması kapalıyken istek gitmez, kısa neden yazar', async () => {
+    const istekler = kur(YAZAN, logoYollari({ 'GET /logo-gecisi/malzeme-arama-durumu': () => json(200, { acik: false, neden: 'Logo bağlantısı kapalı (Sistem Ayarları).' }) }));
+    yeniEkranAc(KOK);
+    await screen.findByText('HM-MET-C45-0001');
+    yaz('C45');
+    expect(await screen.findByText("Logo'da aranmadı: Logo bağlantısı kapalı (Sistem Ayarları).")).toBeTruthy();
+    await bekle(1200);
+    expect(aramalar(istekler)).toEqual([]);
+    expect(screen.getByText('HM-MET-C45-0001')).toBeTruthy();
+  });
+
+  test('malzemeler.yaz taşımayan kişide Logo\'ya istek gitmez, şerit yoktur', async () => {
+    const istekler = kur(OKUYAN, logoYollari());
+    yeniEkranAc(KOK);
+    await screen.findByText('HM-MET-C45-0001');
+    yaz('6061');
+    await bekle(1200);
+    expect(istekler.filter((i) => i.yol.startsWith('/logo-gecisi/'))).toEqual([]);
+    expect(screen.queryByRole('region', { name: "Logo'da bulunanlar" })).toBeNull();
+    expect(screen.queryByText(/Logo'da aranmadı/)).toBeNull();
   });
 });
