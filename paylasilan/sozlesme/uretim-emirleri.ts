@@ -803,6 +803,8 @@ export const siradakiFasonCevabi = z.object({
     firmaBekleniyor: z.boolean().optional(),
     gonderilen: z.number().int().nonnegative(), donenSaglam: z.number().int().nonnegative(), donenHurda: z.number().int().nonnegative(),
     gonderilebilir: z.number().int(),
+    // 4657: gidiş açılmıyorsa nedeni (öncül başlamadı, sayılmış sağlam yok, firma bekleniyor); açıksa null. İsteğe bağlı: eski sunucu yazmaz.
+    engel: z.string().nullable().optional(),
   }).nullable(),
 });
 // 4560: engelOnayi taşıyan gidiş (Üretim akışı fason satırı) gönderilebilir adedi Uyarıyla geç'te aşabilir: false'ta 409 `elleEngelleri`,

@@ -638,6 +638,20 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     assert.equal(await defterSayisi(id), defter);
   });
 
+  // 4657 (kart madde 5, Test T7 elle yolu): fasona giden adımın öncül sağlamı Düzelt ile gidenin altına inmez; eşitliğe iner.
+  test('4657 düzelt: 40 fasona gittikten sonra öncül sağlamı 39 olamaz, 40 olur', async () => {
+    const { id } = await emirAc(102, true);
+    const [a1, a2] = (await ayrinti(id)).isEmirleri;
+    assert.equal((await gir(id, govde(a1!.id))).durum, 200);
+    assert.equal((await istek('yonetici', 'POST', `/adimli-emirler/${id}/is-emirleri/${a2!.id}/fason-gidis`, { adet: 40 })).durum, 200);
+    const saglam = (await sayimlar(a1!.id)).find((x) => x.tur === 'saglam')!;
+    const red = await duzelt(id, { sayimId: saglam.id, adet: 39, hurdaNedeniId: null, neden: 'ORN- sayım hatası' });
+    assert.deepEqual([red.durum, red.govde.mesaj], [409, 'OP 20 fasonuna 40 parça gitti; önceki adımın sağlamı 40 adedin altına inemez.']);
+    assert.equal(await saglamAdedi(id, a1!.id), 100, 'reddedilen düzeltme hiçbir şey yazmaz');
+    assert.equal((await duzelt(id, { sayimId: saglam.id, adet: 40, hurdaNedeniId: null, neden: 'ORN- sayım hatası' })).durum, 200);
+    assert.equal(await saglamAdedi(id, a1!.id), 40);
+  });
+
   test('defter yalnız eklenir: satır değiştirilemez', async () => {
     const { id } = await emirAc();
     const a1 = (await ayrinti(id)).isEmirleri[0]!.id;
@@ -903,6 +917,21 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     assert.equal((await gir(id, govde(a1!.id, { saglam: adet, hurda: 0, hurdaNedeniId: null }))).durum, 200);
     return { id, a1: a1!.id, a2: a2!.id, saglam: (await sayimlar(a1!.id)).find((x) => x.tur === 'saglam')! };
   };
+
+  // 4657 (Test isteği): kaydı yeniden yazmak da öncül sağlamı fasona gidenin altına indiremez; eşit adet geçer.
+  test('4657 yeniden yaz: 40 fasona gittikten sonra öncül kaydı 39 sağlamla yeniden yazılamaz, 40 ile yazılır', async () => {
+    const { id } = await emirAc(102, true);
+    const [a1, a2] = (await ayrinti(id)).isEmirleri;
+    assert.equal((await gir(id, govde(a1!.id, { saglam: 100, hurda: 0, hurdaNedeniId: null }))).durum, 200);
+    assert.equal((await istek('yonetici', 'POST', `/adimli-emirler/${id}/is-emirleri/${a2!.id}/fason-gidis`, { adet: 40 })).durum, 200);
+    const saglam = (await sayimlar(a1!.id)).find((x) => x.tur === 'saglam')!;
+    const red = await yenidenYaz(id, saglam.id, dogru(id, a1!.id, { saglam: 39 }));
+    assert.deepEqual([red.durum, red.govde.mesaj], [409, 'OP 20 fasonuna 40 parça gitti; önceki adımın sağlamı 40 adedin altına inemez.']);
+    assert.equal(await saglamToplami(id, a1!.id), 100, 'reddedilen yeniden yazma hiçbir şey yazmaz');
+    const r = await yenidenYaz(id, saglam.id, dogru(id, a1!.id, { saglam: 40 }));
+    assert.equal(r.durum, 200, JSON.stringify(r.govde));
+    assert.equal(await saglamToplami(id, a1!.id), 40);
+  });
 
   test('4401 D2 kişi düzeltmesi aynı adımda: önce doğru giriş (+n) sonra nötr (-n); sayaç aynı, defterde iki satır; hurda kalınca süre ikinci kez yazılmaz', async () => {
     const { id, a1, saglam, hurda } = await elleAdimi(50);

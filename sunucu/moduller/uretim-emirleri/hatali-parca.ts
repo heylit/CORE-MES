@@ -13,7 +13,7 @@ import { kisiAdlari } from '../kisiler/disari.ts';
 import { baslatmaDenetle } from './baslatma-denetimi.ts';
 import { emirBittiBildir, isEmirleriDegistiBildir } from './emir-olaylari.ts';
 import {
-  adimlariKoy, bekleyeniSil, bolmeDurumu, gkkHesabi, kilitliEmriBol, kolSonuysaKatil, siradakiIstasyonuYaz, ustuOnceKilitle,
+  adimlariKoy, bekleyeniSil, bolmeDurumu, fasonaGidenleKoru, gkkHesabi, kilitliEmriBol, kolSonuysaKatil, siradakiIstasyonuYaz, ustuOnceKilitle,
 } from './is-emri-servis.ts';
 import type { EklenenAdim } from './is-emri-servis.ts';
 import {
@@ -94,7 +94,13 @@ function hataliAdim(hepsi: readonly IsEmriSatiri[], isEmriId: number | undefined
 // kol sonraki adımda ana partiye katılır). Adımdaki bütün parça hatalıysa emir bölünemez: aynı adımlar ve tekrar hatalı adımın arkasına
 // girer, hatalı adım sağlamsız biter. 1188: hatalı giriş adımda üretimdir ve adımın girdisini tüketir (adimTuketimi); sağlam sayılmaz,
 // kaydı hatalı parça kaydındadır. 1207 c: Firmada hurda ve Firmadan gelmedi yalnız GKK adımında, dönmeyen adet kadar girer.
+// 4657 (Risk k1): hatalı parça kaydı öncülün sağlamını fasona gidenin altına indiremez; ölçüm emir kilidi altında.
 export async function hataliKaydet(db: Db, kisiId: number, emirId: number, g: HataliKaydi): Promise<HataliCevabi> {
+  await ustuOnceKilitle(db, emirId);
+  if ((await s.ustEmirBul(db, emirId, true)) === null) throw bulunamadi(EMIR_YOK);
+  return fasonaGidenleKoru(db, emirId, () => hataliKaydetYaz(db, kisiId, emirId, g));
+}
+async function hataliKaydetYaz(db: Db, kisiId: number, emirId: number, g: HataliKaydi): Promise<HataliCevabi> {
   await ustuOnceKilitle(db, emirId);
   const e = await s.ustEmirBul(db, emirId, true);
   if (e === null) throw bulunamadi(EMIR_YOK);
