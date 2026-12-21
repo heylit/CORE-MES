@@ -21,4 +21,10 @@ describe('teslimAlIstasyonu (Akış A provası D2)', () => {
     expect(teslimAlIstasyonu(kutu({ buradakiIstasyonId: 1 }), null, 2)).toBe(1);
     expect(teslimAlIstasyonu(kutu({}), null, 9)).toBeNull();
   });
+  it('4653: terminalde açık istasyon odaktan sonra, kişinin bulunduğu istasyondan ve son seçimden önce gelir; kapsam dışıysa atlanır', () => {
+    expect(teslimAlIstasyonu(kutu({ buradakiIstasyonId: 1 }), null, 1, 'T1')).toBe(2);
+    expect(teslimAlIstasyonu(kutu({ buradakiIstasyonId: 1 }), 1, null, 'T1')).toBe(1);
+    expect(teslimAlIstasyonu(kutu({ buradakiIstasyonId: 1 }), null, 2, 'X9')).toBe(1);
+    expect(teslimAlIstasyonu(kutu({}), null, null, 'X9')).toBeNull();
+  });
 });

@@ -1630,6 +1630,8 @@ export const teslimKutusuCevabi = z.object({
   araAlanlar: z.array(z.object({ id: z.number().int(), kod: z.string(), ad: z.string().nullable() })),
   // Kişinin şu an bulunduğu istasyon (açık işi ya da kapsamındaki tek istasyon); bilinmiyorsa null (STK-T7).
   buradakiIstasyonId: z.number().int().nullable(),
+  // 4653: kişinin kapsamındaki atandığı istasyonlar (istasyon ya da makine ataması, bugün geçerli); konum seçiminde önce bunlar gelir.
+  atananIstasyonIdler: z.array(z.number().int()).optional(),
   // Teslim et'teki harita: depo zemini dama tahtası (harfler ön kenar boyunca, numaralar içeri); kare konumu "D-<kare>" kodlu
   // depo konumudur. Yerleşim yoksa null.
   harita: z.object({

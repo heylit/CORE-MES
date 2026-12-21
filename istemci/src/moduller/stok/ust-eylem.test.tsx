@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { GelecekSepetCevabi, IsMalzemeleriCevabi, IstasyonSepetiCevabi, IstekMalzemeleriCevabi, MalzemeIstegi, Teslim, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { json, sec, secimDegeri, secimDugmesiBekle, secimMetinleri, secimSecenekleri, secimYok, sunucuKur } from './test-ortak.tsx';
-import { MALZEME_TESLIM_AC } from './disari.ts';
+import { MALZEME_TESLIM_AC, useTerminalIstasyonu } from './disari.ts';
 import { rotadaGidenler } from './sepet-satirlari.tsx';
 import { ustEylemler } from './ust-eylem.tsx';
 import { paneliAc } from './panel-olayi.ts';
@@ -1062,6 +1062,57 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
       expect(await screen.findByRole('button', { name: /^Elimdekiler · Istasyon 3, 2$/ })).toBeTruthy();
       expect(screen.queryByText('Başka istasyonunuzda da malzeme var:')).toBeNull();
       expect([...new Set(istekler.filter((i) => i.yol.startsWith('/stok/teslim-kutusu/sepet?')).map((i) => i.yol))]).toEqual(['/stok/teslim-kutusu/sepet?istasyonId=3']);
+    });
+
+    // 4653: bulunduğum istasyon terminalden, sunucunun buradaki istasyonundan (açık iş, tek atama, tek istasyon) ya da son seçimden gelir.
+    it('4653: terminalde istasyon açıkken Okut o istasyonla açılır, seçim sorulmaz; terminal kapanınca bilgi silinir', async () => {
+      const { unmount } = renderHook(() => useTerminalIstasyonu('T3'));
+      ciz(yollar, IKI_ISTASYON);
+      fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
+      expect(await screen.findByRole('button', { name: 'Elimdekiler · Torna 3, 2' })).toBeTruthy();
+      expect(screen.queryByText('Önce konumu seçin.')).toBeNull();
+      expect(screen.getByText('Torna 3', { selector: 'strong' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Değiştir' })).toBeTruthy();
+      unmount();
+      cleanup();
+      ciz(yollar, IKI_ISTASYON);
+      fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
+      expect(await screen.findByText('Önce konumu seçin.')).toBeTruthy();
+    });
+
+    it('4653: terminalle açılan panelde Gelen ve Elimde seçili istasyonu sorar (sunucu istasyon bilmese de)', async () => {
+      const { unmount } = renderHook(() => useTerminalIstasyonu('T3'));
+      const istekler = ciz({ ...yollar, 'GET /stok/teslim-kutusu/sepet/gelecek?istasyonId=3': () => json(200, { satirlar: [] }) }, IKI_ISTASYON);
+      fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
+      expect(await screen.findByRole('button', { name: 'Elimdekiler · Torna 3, 2' })).toBeTruthy();
+      await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/teslim-kutusu/sepet/gelecek?istasyonId=3')).toBe(true));
+      expect(istekler.some((i) => i.yol === '/stok/teslim-kutusu/sepet?istasyonId=3')).toBe(true);
+      unmount();
+    });
+
+    it('4653: terminal istasyonu kişinin kapsamında değilse kullanılmaz; sunucunun bulduğu istasyon gelir', async () => {
+      const { unmount } = renderHook(() => useTerminalIstasyonu('X9'));
+      ciz(yollar, { ...IKI_ISTASYON, buradakiIstasyonId: 3 });
+      fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
+      expect(await screen.findByRole('button', { name: 'Elimdekiler · Torna 3, 2' })).toBeTruthy();
+      unmount();
+    });
+
+    it('4653: atanmış istasyonlar seçim listesinde önce gelir; depocunun Depo seçimi atamayla ezilmez', async () => {
+      const UC: TeslimKutusuCevabi = { ...IKI_ISTASYON, istasyonlar: [{ id: 2, kod: 'F2', ad: 'Freze 2' }, { id: 3, kod: 'T3', ad: 'Torna 3' }, { id: 4, kod: 'T4', ad: 'Torna 4' }], atananIstasyonIdler: [4, 3] };
+      ciz({ ...yollar, 'GET /stok/teslim-kutusu/sepet?istasyonId=4': () => json(200, { istasyon: { id: 4, kod: 'T4', ad: 'Torna 4' }, emirler: [], satirlar: [] }) }, UC);
+      fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
+      expect(await screen.findByText('Önce konumu seçin.')).toBeTruthy();
+      fireEvent.click(await secimDugmesiBekle('Konum'));
+      expect(secimSecenekleri('Konum')).toEqual(['3', '4', '2']);
+      expect(secimMetinleri('Konum')[0]).toMatch(/^İstasyonlarım/);
+      expect(secimMetinleri('Konum')[2]).toMatch(/^Öteki istasyonlar/);
+      cleanup();
+      const DEPO: Kullanici = { id: 11, ad: 'Deneme Depo', islemler: ['stok.istek', 'stok.transfer'] };
+      localStorage.setItem('coremes.okut.konum', JSON.stringify({ 11: 0 }));
+      ciz(yollar, { ...IKI_ISTASYON, buradakiIstasyonId: 3, atananIstasyonIdler: [3] }, DEPO);
+      fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
+      expect(await screen.findByText('Depo', { selector: 'strong' })).toBeTruthy();
     });
 
     it('secim yoksa son calisilan istasyon acilir; oteki bos istasyon gosterilmez', async () => {

@@ -179,7 +179,12 @@ export function KonumSatiri({ kutu, istasyonId, sec, depocu }: { kutu: TeslimKut
       </p>
     );
   }
-  const secenekler = [...(depocu ? [{ deger: '0', baslik: 'Depo', grup: 'Depo' }] : []), ...kutu.istasyonlar.map((x) => ({ deger: String(x.id), baslik: x.ad, alt: x.kod, grup: 'İstasyon' }))];
+  // 4653: birden çok istasyona atanmış kişide önce kendi istasyonları, sonra kapsamındaki ötekiler.
+  const kendi = new Set(kutu.atananIstasyonIdler ?? []);
+  const istasyonlar = [...kutu.istasyonlar.filter((x) => kendi.has(x.id)), ...kutu.istasyonlar.filter((x) => !kendi.has(x.id))];
+  const secenekler = [...(depocu ? [{ deger: '0', baslik: 'Depo', grup: 'Depo' }] : []), ...istasyonlar.map((x) => ({
+    deger: String(x.id), baslik: x.ad, alt: x.kod, grup: kendi.size === 0 ? 'İstasyon' : kendi.has(x.id) ? 'İstasyonlarım' : 'Öteki istasyonlar',
+  }))];
   return (
     <div className="tc-stok-konum-satiri">
       <OkutSecici etiket="Konum" bos="Konumu seçin" secenekler={secenekler} deger={String(istasyonId ?? (depocu && metin !== null ? 0 : ''))}

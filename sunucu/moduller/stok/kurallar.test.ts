@@ -5,7 +5,7 @@ import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, KARTSIZ_BASLATMA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
   sonrakiIstasyon, etiketsizKalan, uretimEtiketiAdedi, etiketPayiDagit, statuAramasi, statuKodlari, stoksuzStatuler,
-  baslatmaEksikleri, buradakiIstasyon, eksikGirdiEngeli, geriCevirmeKaliteleri, istekGecisEngeli, enKotuKalite, girdiSec, sayimArtisPlani, sayimAzalisPlani, istekAcilisDurumu, istekKapsamindanMuafMi, istekliTeslimEngeli, teslimAlimMiktariEngeli, teslimFazlasi, teslimAlmaEngeli, teslimKapanisEngeli, yoldaSureSonu, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN,
+  baslatmaEksikleri, buradakiIstasyon, kapsamdakiAtananlar, eksikGirdiEngeli, geriCevirmeKaliteleri, istekGecisEngeli, enKotuKalite, girdiSec, sayimArtisPlani, sayimAzalisPlani, istekAcilisDurumu, istekKapsamindanMuafMi, istekliTeslimEngeli, teslimAlimMiktariEngeli, teslimFazlasi, teslimAlmaEngeli, teslimKapanisEngeli, yoldaSureSonu, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN,
   binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, geriAlmaEngeli, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
   logoEslesmeDurumu, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
   ihtiyacToplami, kalanSarf, stokDegeri, alisFiyatlari, tamamlamaEngeli, depoKoduOner, haritaPlani, istekListeEngeli, adimMiktarEngeli, istekKarsilamalari,
@@ -84,6 +84,15 @@ describe('stok kuralları (saf)', () => {
     assert.equal(buradakiIstasyon(9, [3, 4]), null, 'kapsam dışı açık iş seçilmez');
     assert.equal(buradakiIstasyon(null, [3]), 3, 'tek istasyon');
     assert.equal(buradakiIstasyon(null, []), null);
+    // 4653: açık iş, sonra kapsamdaki tek atama, sonra kapsamdaki tek istasyon.
+    assert.equal(buradakiIstasyon(null, [3, 4, 5], [4]), 4, 'üç istasyonlu kapsamda tek atama');
+    assert.equal(buradakiIstasyon(null, [3, 4, 5], [4, 4]), 4, 'istasyon ve makine ataması aynı istasyon: tek sayılır');
+    assert.equal(buradakiIstasyon(null, [3, 4, 5], [3, 4]), null, 'iki istasyona atanmış kişi seçer');
+    assert.equal(buradakiIstasyon(5, [3, 4, 5], [4]), 5, 'açık iş atamadan önce');
+    assert.equal(buradakiIstasyon(null, [3, 4], [9]), null, 'kapsam dışı atama kullanılmaz');
+    assert.equal(buradakiIstasyon(null, [3], [9]), 3, 'kapsam dışı atama sıradaki kurala geçer');
+    assert.equal(buradakiIstasyon(null, [3, 4, 5], [9, 4]), 4, 'kapsam dışı atama sayıya girmez');
+    assert.deepEqual(kapsamdakiAtananlar([3, 4, 5], [5, 9, 3, 5]), [5, 3]);
   });
 
   test('DEP-42 toplama rotası: önce rafsız konum, raflar sırayla, koridorda yılan, gözde kat yukarı', () => {
