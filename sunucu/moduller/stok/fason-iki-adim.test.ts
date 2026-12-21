@@ -589,8 +589,9 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
     assert.equal(await sayi(), bas + 1, 'eksik giden gönderim uyarı sayısını artırır');
     const kutu = (await istek<Record<string, number | null>>('depo', 'GET', '/stok/is-kutusu')).govde;
     assert.equal(kutu['fasonEksikGonderimi'], bas + 1, 'iş kutusu ucu sayıyı verir');
-    const satir = ['kabuldeBekleyen', 'eksiBakiye', 'kritik', 'logoFarki', 'logoHatasi', 'sayimBekleyen', 'fasondaEksik', 'fasonEksikGonderimi'].filter((a) => (kutu[a] ?? 0) > 0).length;
-    assert.equal((await istek<Record<string, number | null>>('depo', 'GET', '/stok/menu-sayaclari')).govde['is-kutusu'], satir, 'menü sayacı eksik gönderimi de kat');
+    // 4670: rozet Bekleyen işler satır sayısıdır; eksik gönderim Depo işlerinde tablonun altındaki uyarı satırıdır, rozete girmez.
+    const satir = (await istek<{ satirlar: unknown[] }>('depo', 'GET', '/stok/isler')).govde.satirlar.length;
+    assert.equal((await istek<Record<string, number | null>>('depo', 'GET', '/stok/menu-sayaclari')).govde['is-kutusu'], satir, 'rozet Bekleyen işlerle aynı');
 
     const g = await fasonFirmaKur(false);
     const m2 = await makineKur();

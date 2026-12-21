@@ -3,9 +3,7 @@ import { bulunamadi } from '#cekirdek/hata.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
 import type { IkiliCevap } from '#cekirdek/uc.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
-import { STOK_ESLEME_ISLEMLERI } from '#paylasilan/islemler.ts';
 import { STOK_ISLEMLERI } from '#paylasilan/islemler/stok.ts';
-import type { IkinciMenuSayaclari } from '#paylasilan/sayfa-tanimi.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { Hareket, HareketlerListesi, IsKutusuCevabi, AylikStokDegeriCevabi, StokDegeriCevabi, DegerlemeYontemi, AraCevabi, StokOzetiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { type PartiBelgesi, type SiparisIrsaliyeleriCevabi, type SonParti } from '#paylasilan/sozlesme/stok.ts';
@@ -16,7 +14,7 @@ import { acikEmirler, emirDurumlari, emirlerinMalzemeIhtiyaci, emirlerinProjeler
 import { projeKodAdlari } from '../../projeler/disari.ts';
 import { YAPILAN_GORUNUM_ISLERI, binde, bindenMetin, partiEtiketi, stokDegeri, alisFiyatlari, emirsizCikisTutari as cikisTutari, DEGER_GRUPLARI, stoklanirMi, ihtiyacToplami, adetMiktari, fasonGonderimiEksikMi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { haritaOzeti, anaDepo } from './depo.ts';
+import { anaDepo } from './depo.ts';
 import { fasonYariParcasi } from './dis-akis.ts';
 import { siparisSatiriProjeleri } from './giris.ts';
 import { malKabullerinIrsaliyeleri } from './irsaliye.ts';
@@ -115,16 +113,6 @@ async function eksikEmirSayisi(db: Db): Promise<number> {
     if ((await kalanIhtiyacPlani(db, ihtiyac, verilen, ozet, onbellek)).bilesenler.some((b) => binde(b.eksik) > 0n)) n += 1;
   }
   return n;
-}
-// Sayaç ucu: madde anahtarı -> sayı. Yetkisi olmayan maddenin sayısı null (kabuk göstermez); sayılamayan madde null.
-export async function menuSayaclari(db: Db, islemler: readonly string[], kisiId: number): Promise<IkinciMenuSayaclari> {
-  const k = await isKutusu(db, islemler, kisiId);
-  // İş kutusu ekranındaki satır sayısı: sıfır olmayan her iş türü bir satırdır (ekranla aynı sayı). Ekran eşlemeyi koşabilene eşlenmemiş
-  // harita yerini de iş olarak gösterir; sayaç da sayar.
-  const eslenmemis = STOK_ESLEME_ISLEMLERI.some((i) => islemler.includes(i)) ? (await haritaOzeti(db)).eslenmemis : 0;
-  const isler = [k.kabuldeBekleyen, k.eksiBakiye, k.kritik, k.logoFarki, k.logoHatasi, k.sayimBekleyen ?? 0, k.fasondaEksik, k.fasonEksikGonderimi, k.teslimBekleyenIstek ?? 0, k.depoyaGelenTeslim ?? 0, eslenmemis, k.defterFarki ?? 0].filter((n) => n > 0).length;
-  // 4470: İşler rozeti iş satırı sayısıdır; Malzemeler, Depo ve konumlar, Üretim lotları ve 4655 Üretim emri işleri sayaç taşımaz.
-  return { 'is-kutusu': islemler.includes('sayfa.stok') ? isler : null, 'uretim-emri-isleri': null, malzemeler: null, depo: null, 'uretim-lotlari': null };
 }
 
 // ---- Stok değeri (1382 d): üç yöntemin tek hesabı ---------------------------------------------------------------------------
