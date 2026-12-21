@@ -42,6 +42,10 @@ const RESTRICT_ANAHTARLARI = [
   // 3574-2a: sipariş değişikliği geçmişini yapan ve onaylayan kişi silinmez; silinse geçmiş satırı sahipsiz kalır, dört göz izi kaybolurdu.
   'satin_alma_siparis_degisikligi.onaylayan_kisi_id -> kisi',
   'satin_alma_siparis_degisikligi.yapan_kisi_id -> kisi',
+  // 4658 D2: iptal izi olan talep ve izi yazan kişi silinmez; silinse Logo iptali ve eski siparişin tek kopyası sessizce kaybolurdu.
+  // Gerçek ihlal testi satın almada: `siparis-duzenle.test.ts` göç 1 izli talebin silinmesini kısıt adıyla sınar.
+  'satin_alma_siparis_iptal_izi.kisi_id -> kisi',
+  'satin_alma_siparis_iptal_izi.talep_id -> satin_alma_talep',
   'satin_alma_siparis_onerisi.oneren_kisi_id -> kisi',
   // 2414 a: birleşmiş kaynak ve kalemi kaynakta olan talep silinmez; silinse birleşik talep kaynağını, kalem geri döneceği yeri yitirirdi.
   // 3590: kısmi onayda kalanı ayrılan talep silinmez; silinse ayrılan talep kaynağını yitirirdi.

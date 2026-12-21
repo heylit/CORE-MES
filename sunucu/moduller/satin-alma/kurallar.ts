@@ -375,7 +375,8 @@ export const GECISLER: Readonly<Record<TalepDurumu, readonly TalepDurumu[]>> = {
   teklif_isteniyor: ['degerlendirme', 'onayda', 'iptal'],
   degerlendirme: ['onayda', 'iptal'],
   onayda: ['degerlendirme', 'siparis_verildi', 'iptal'],
-  siparis_verildi: ['iptal'],
+  // 4658 D2: "Düzenlemeye aç" komutuyla (siparisiDuzenlemeyeAc); genel kayıt bu geçişi yapamaz.
+  siparis_verildi: ['degerlendirme', 'iptal'],
   teslim_alindi: [],
   iptal: [],
 };
@@ -3043,4 +3044,61 @@ export function kabulSiniriMetni(k: KabulSiniri | null): string | null {
     y.sartliKabul ? 'şartlı muadil kabul' : null,
   ].filter((x): x is string => x !== null);
   return parca.length === 0 ? null : parca.join(' · ');
+}
+
+// ---- 4658 D2 (kart b, Risk TAMAM 7 + 6 koşul): siparişi verilmiş teklif "Düzenlemeye aç" ile değerlendirmeye döner. Eski siparişler
+// iptal izine kopyalanıp kalkar, karar yeniden onaya gider, yeni sipariş yeni numarayla verilir. Durduranlardan ilki ileti olarak döner;
+// uyarılar geçişi durdurmaz, pencerede gösterilir ve harekete yazılır.
+export const SIPARIS_DUZENLEME_ILETILERI = {
+  durum: 'Yalnız siparişi verilmiş talep düzenlemeye açılır.',
+  komut: 'Siparişi verilmiş talep yalnız "Düzenlemeye aç" ile değerlendirmeye döner.',
+  teslim: (no: string) => `${no} siparişine mal kabul yapılmış; düzenlemeye açılmaz. Kalanı için sipariş değişikliği ya da "Kalanı kapat" kullanın.`,
+  fatura: (no: string) => `${no} siparişine fatura bağlı ya da eşlenmiş; düzenlemeye açılmaz.`,
+  alacak: (no: string) => `${no} siparişinin ödemesi ya da avansı var; düzenlemeye açılmaz.`,
+  degerlendirme: (no: string) => `${no} siparişi değerlendirildi; düzenlemeye açılmaz.`,
+  logodan: (no: string) => `${no} siparişi Logo'dan alındı; değişiklik Logo'da yapılır.`,
+  grup: (no: string) => `${no} siparişi bir sipariş grubunda; önce grup ayrılır.`,
+  kapatma: (no: string) => `${no} siparişinin kalanı kapatıldı ya da Logo'da bekletildi; düzenlemeye açılmaz.`,
+  logoBelirsiz: (no: string) => `${no} siparişinin Logo'ya gönderimi sürüyor ya da sonucu belirsiz; Logo'da kontrol edilmeden düzenlemeye açılmaz.`,
+  fason: (no: string) => `${no} siparişinin fason parçası tedarikçiye gönderildi; düzenlemeye açılmaz (kayıt parçayı geri getirmez).`,
+  fasonFirmaBosaldi: (adet: number) => `${String(adet)} fason adımının firması boşaldı (firma bekleniyor); parça yeni sipariş verilene kadar gönderilmez.`,
+  logoIptali: (nolar: readonly string[]) => `Logo'daki sipariş iptal kuyruğuna girer: ${nolar.join(', ')}. Yeni sipariş, iptal Logo'da işlenmeden Logo'ya gitmez.`,
+  eposta: (nolar: readonly string[]) => `Sipariş Emri tedarikçiye e-postayla gönderildi: ${nolar.join(', ')}. Tedarikçiye iptali bildirin.`,
+  iptalBekleniyor: (nolar: readonly string[]) => `Önceki siparişin Logo iptali bekleniyor: ${nolar.join(', ')}. Yeni sipariş iptal işlenince Logo'ya gider.`,
+  iptalHatasi: (no: string, hata: string) => `Önceki siparişin (${no}) Logo iptali başarısız: ${hata}. Yeni sipariş Logo'ya gitmez; Logo'da kontrol edin.`,
+  hareket: (nolar: readonly string[], gerekce: string) => `Sipariş düzenlemeye açıldı (${nolar.join(', ')} iptal edildi, karar yeniden onaya gider): ${gerekce}`.slice(0, 1000),
+} as const;
+
+export interface SiparisDuzenlemeOlgusu {
+  no: string; teslimVar: boolean; faturaVar: boolean; alacakVar: boolean; degerlendirildi: boolean; logodanAlindi: boolean; grupta: boolean;
+  kapatmaVeyaBekletme: boolean; logoBelirsiz: boolean; fasonGitti: boolean; logoKayitli: boolean; epostaGitti: boolean;
+}
+export function siparisDuzenlemeReddi(durum: TalepDurumu, olgular: readonly SiparisDuzenlemeOlgusu[]): string | null {
+  const I = SIPARIS_DUZENLEME_ILETILERI;
+  // Kalanı kapatılmış ya da bütünü teslim alınmış sipariş "teslim alındı" görünür; nedeni aşağıdaki sıra söyler.
+  if ((durum !== 'siparis_verildi' && durum !== 'teslim_alindi') || olgular.length === 0) return I.durum;
+  const sira: readonly [keyof SiparisDuzenlemeOlgusu, (no: string) => string][] = [
+    ['logodanAlindi', I.logodan], ['teslimVar', I.teslim], ['faturaVar', I.fatura], ['alacakVar', I.alacak], ['degerlendirildi', I.degerlendirme],
+    ['grupta', I.grup], ['kapatmaVeyaBekletme', I.kapatma], ['fasonGitti', I.fason], ['logoBelirsiz', I.logoBelirsiz],
+  ];
+  for (const [alan, ileti] of sira) {
+    const o = olgular.find((x) => x[alan] === true);
+    if (o !== undefined) return ileti(o.no);
+  }
+  return null;
+}
+export function siparisDuzenlemeUyarilari(olgular: readonly SiparisDuzenlemeOlgusu[]): string[] {
+  const logoda = olgular.filter((x) => x.logoKayitli).map((x) => x.no);
+  const eposta = olgular.filter((x) => x.epostaGitti).map((x) => x.no);
+  return [
+    ...(logoda.length === 0 ? [] : [SIPARIS_DUZENLEME_ILETILERI.logoIptali(logoda)]),
+    ...(eposta.length === 0 ? [] : [SIPARIS_DUZENLEME_ILETILERI.eposta(eposta)]),
+  ];
+}
+// Talep ekranındaki uyarı: iptal izi kuyrukta ya da hatadaysa yeni sipariş Logo'ya gitmez.
+export function iptalIziUyarisi(izler: readonly { no: string | null; logoIptalDurumu: 'bekliyor' | 'gonderildi' | 'hata' | null; logoIptalHata: string | null }[]): string | null {
+  const hatali = izler.find((x) => x.logoIptalDurumu === 'hata');
+  if (hatali !== undefined) return SIPARIS_DUZENLEME_ILETILERI.iptalHatasi(hatali.no ?? '-', hatali.logoIptalHata ?? '');
+  const bekleyen = izler.filter((x) => x.logoIptalDurumu === 'bekliyor').map((x) => x.no ?? '-');
+  return bekleyen.length === 0 ? null : SIPARIS_DUZENLEME_ILETILERI.iptalBekleniyor(bekleyen);
 }

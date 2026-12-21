@@ -3301,3 +3301,23 @@ export async function takvimKayitlari(db: Db, baslangic: string, bitis: string):
   }
   return sonuc;
 }
+
+// 4658 D2 (Risk): fasonFirmasiniSiparistenYaz'ın tersi. Siparişi düzenlemeye açılan fason adımın firması (siparişin tedarikçisi) boşalır,
+// adım "firma bekleniyor" olur: gidiş, depo çıkışı ve doğrudan sevk firmasız adımda durur (FASON_FIRMA_BEKLENIYOR); yeni sipariş firmayı
+// yeniden yazar. Başlamış, gönderilmiş, başka firmalı ya da kapalı emrin adımına dokunulmaz (false). Yetki denetlemez: çağıran satın almadır.
+export async function fasonFirmasiniSiparisIptalindeBosalt(db: Db, kisiId: number, isEmriId: number, firmaId: number): Promise<boolean> {
+  const ilk = await s.isEmriBul(db, isEmriId);
+  if (ilk === null || ilk.fasonFirmaId !== firmaId) return false;
+  const e = await kilitliUstEmir(db, ilk.uretimEmriId);
+  const isEmri = await s.isEmriBul(db, isEmriId, true);
+  if (isEmri === null || isEmri.fasonFirmaId !== firmaId || isEmri.durum !== 'bekliyor' || acikEmirIhlali(e.durum, e.arsiv) !== null) return false;
+  if ((await s.fasonFirmasiniBosalt(db, isEmri.id, firmaId)) === null) return false;
+  const eski: s.UretimYeriYazisi = {
+    makineId: null, kisiId: null, fasonFirmaId: firmaId, istasyonId: null, ayarSuresiDk: null, birimSureDk: null, terminGun: isEmri.terminGun,
+  };
+  // Kayıtta yeni termin yalnız firmalı yerde durur (tablo kısıtı); adımın termini firmasız adımda kalır.
+  await s.uretimYeriDegisimiEkle(db, isEmri.id, eski, { fasonFirmaId: null, terminGun: null }, kisiId, await s.anAl(db));
+  await s.emirSurumunuArtir(db, e.id);
+  await isEmirleriDegistiBildir(db, { uretimEmriId: e.id, kisiId });
+  return true;
+}
