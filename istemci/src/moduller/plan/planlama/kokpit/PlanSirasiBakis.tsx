@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from 'react';
 import { Rozet, Simge, Tablo, useIzgaraListesi, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { kisaGecikme } from './gecikme-kuyrugu.ts';
 import { sureYaz, type EmirDurumu, type KokpitModeli } from './kurallar.ts';
 import type { IsSatiri } from './is-gorunumu.ts';
 import {
@@ -26,13 +27,17 @@ export interface BakisOzellikleri {
   // Siparişi planlı siparişler arasında verilen yere taşır (0 başta); sıra değişemezse null (neden üstte yazar).
   siparisTasi: ((kart: string, hedef: number) => void) | null;
   planliSiparis: number;
+  // 4662: tablonun araç satırının solu (ipucu, Elle sırayı kaldır).
+  aracSol?: ReactNode;
 }
 
 const DURUM_TONU: Readonly<Record<EmirDurumu, RozetTonu | null>> = { gec: 'hata', risk: 'uyari', plansiz: 'uyari', iyi: null };
 const durumYazisi = (d: EmirDurumu, gecikme: number | null): string => (d === 'gec' ? (gecikme !== null && gecikme > 0 ? `${sureYaz(gecikme)} geç` : 'Geç') : d === 'risk' ? 'Riskli' : d === 'plansiz' ? 'Plansız' : 'Zamanında');
 const DurumRozeti = ({ d, gecikme, hep = false }: { d: EmirDurumu; gecikme: number | null; hep?: boolean }) => {
   const ton = DURUM_TONU[d] ?? (hep ? 'tamam' : null);
-  return ton ? <Rozet ton={ton} gorunum="cizgi">{durumYazisi(d, gecikme)}</Rozet> : null;
+  // Rozette yalnız en büyük birim ("4 gün geç"); tam süre ipucunda ve CSV'de (Plan sırası Emirler tablosuyla aynı).
+  const kisa = d === 'gec' && gecikme !== null && gecikme > 0 ? kisaGecikme(gecikme) : durumYazisi(d, gecikme);
+  return ton ? <span title={durumYazisi(d, gecikme)}><Rozet ton={ton} gorunum="cizgi">{kisa}</Rozet></span> : null;
 };
 const ASAMA_SIMGE: Readonly<Record<SiraAsamasi, 'alert' | 'list' | 'play' | 'truck' | 'check'>> = { plansiz: 'alert', sirada: 'list', uretimde: 'play', fason: 'truck', bitti: 'check' };
 const AsamaCipi = ({ a }: { a: SiraAsamasi }) => <span className="tc-pyq-psb-asama" data-asama={a}><Simge ad={ASAMA_SIMGE[a]} boyut="k" />{SIRA_ASAMA_ADI[a]}</span>;
@@ -138,7 +143,7 @@ function SiparisTablosu({ o }: { o: BakisOzellikleri }) {
     <div className="tc-pyq-ps-liste tc-pyq-psb-tablo">
       <Tablo etiket="Plan sırası: siparişler" kip="kayit" sutunlar={sutunlar} satirlar={izgara.satirlar} satirAnahtari={(s) => s.anahtar}
         siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} izgara={izgara.izgara}
-        arac={{ gorunum: izgara.gorunum, csv: { ad: 'kokpit-plan-sirasi-siparis', satirlar: izgara.satirlar } }}
+        arac={{ gorunum: izgara.gorunum, csv: { ad: 'kokpit-plan-sirasi-siparis', satirlar: izgara.satirlar }, sol: o.aracSol }}
         bosMesaj="Sipariş yok"
         ayrinti={(s) => (s.satirlar.length === 0 ? null : (
           <ul className="tc-pyq-psb-emirler" aria-label={`${s.no} emirleri`}>
@@ -196,7 +201,7 @@ function IstasyonTablosu({ o }: { o: BakisOzellikleri }) {
     <div className="tc-pyq-ps-liste tc-pyq-psb-tablo">
       <Tablo etiket="Plan sırası: istasyonlar" kip="kayit" sutunlar={sutunlar} satirlar={izgara.satirlar} satirAnahtari={(x) => x.anahtar}
         siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} izgara={izgara.izgara}
-        arac={{ gorunum: izgara.gorunum, csv: { ad: 'kokpit-plan-sirasi-istasyon', satirlar: izgara.satirlar } }}
+        arac={{ gorunum: izgara.gorunum, csv: { ad: 'kokpit-plan-sirasi-istasyon', satirlar: izgara.satirlar }, sol: o.aracSol }}
         grup={{
           yol: (x) => [x.istasyon],
           baslik: (y) => { const s = adlar.get(y[0] ?? ''); return <span className="tc-pyq-ig-grup-bas"><b>{s?.ad ?? y[0]}</b>{s?.alt && <small>{s.alt}</small>}</span>; },

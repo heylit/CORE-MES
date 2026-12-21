@@ -53,6 +53,8 @@ export interface OtomatikAlmaTurKaydi {
   icerikOku: (kopru: KopruIstemcisi, b: LogoBasligi) => Promise<AynaIcerigi>;
   // Yeniden değerlendirmeden önce içerik Logo'dan yeniden okunsun mu (ör. Logo'da öneri durumundaki sipariş); okunamayan satır her zaman okunur.
   yenidenOkunur?: (a: AynaKaydi) => boolean;
+  // 4667: aynadaki içerik eski yardımcının okumasıyla eksik (ör. talepte satır türü yok); turda ve geçmiş içerik okumasında Logo'dan yeniden okunur.
+  icerikEski?: (a: AynaKaydi) => boolean;
   // CORE'un Logo'ya gönderdiği ya da elle bağlanan fiş geri gelmez (SENKRON kesin cevaplar 2): aynı firma ve dönemde bağlıysa CORE kaydı
   // döner, fiş aynada "bagli" satırı olur (4428).
   coreBagi: (db: Db, b: LogoBasligi) => Promise<{ coreId: number; coreNo: string } | null>;
@@ -197,7 +199,7 @@ export async function turuCalistir(vt: TxAcan, kopru: KopruIstemcisi, k: Otomati
   }
   for (const a of await vt.tx((db) => s.alinmamislar(db, k.tur))) {
     if (yenidenDegerlendirilen.has(a.id) || gecmisFisMi(a.tarih, ilkGun) || !yenidenDenenirMi(a, simdi)) continue;
-    if (a.durum === 'hata' || k.yenidenOkunur?.(a) === true) {
+    if (a.durum === 'hata' || k.yenidenOkunur?.(a) === true || k.icerikEski?.(a) === true) {
       try {
         const icerik = await k.icerikOku(kopru, a);
         await vt.tx((db) => s.icerikYaz(db, a.id, icerik));
@@ -341,7 +343,7 @@ export async function gecmisIcerikleriOku(
     const kayit = await s.aynaKaydi(db, satir.id);
     if (kayit === null) continue;
     // İçeriği okunmuş fişte Logo'ya gidilmez; kalem eksikleri CORE'dan yeniden hesaplanır (kart alındı ya da eşlendiyse düşer).
-    if (kayit.satirlar.length > 0) {
+    if (kayit.satirlar.length > 0 && k.icerikEski?.(kayit) !== true) {
       if (k.kalemEksikleri && kayit.ek['icerik'] !== undefined) await s.icerikYaz(db, satir.id, { satirlar: await k.kalemEksikleri(db, kayit) });
       continue;
     }

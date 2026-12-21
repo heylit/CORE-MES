@@ -15,7 +15,8 @@ import { hataMetni, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
 import { TESLIM_KUTUSU } from './is-malzeme-durumu.ts';
 import { cevaptakiTeslimler, useTeslimEtiketi } from './teslim-etiketi.tsx';
 import { useAcilanKartBildirimi } from './kart-bildirimi.tsx';
-import { useStatuAdi } from './statu.ts';
+import { urunSatiri, useAraStok } from './statu.ts';
+import { AraStokRozeti, StatuGosterimi } from './ara-stok.tsx';
 import { TeslimSatiri } from './TeslimSatiri.tsx';
 import { teslimsizEtiketlenir, UretimEtiketiEylemi } from './uretim-etiketi.tsx';
 
@@ -71,7 +72,6 @@ export function GelenTeslim({ t, bitti, sade = false }: { t: Teslim; bitti?: () 
 
 // 1338 a (madde 4): gelen teslimle aynı kalıp; tek dokunuş tamamını alır, "Eksik geldi" miktar alanını açar.
 export function OncekiSepetSatiri({ istasyonId, x, sade = false }: { istasyonId: number; x: GelecekSepetCevabi['satirlar'][number]; sade?: boolean }) {
-  const statuAdi = useStatuAdi();
   const [kimlik, setKimlik] = useState(yeniKimlik);
   const [miktar, setMiktar] = useState(() => miktarMetni(x.miktar).replace(/\./g, ''));
   const [eksikAcik, setEksikAcik] = useState(false);
@@ -116,7 +116,7 @@ export function OncekiSepetSatiri({ istasyonId, x, sade = false }: { istasyonId:
     <li className="tc-stok-is tc-stok-teslim-satir">
       <div>
         <strong>{x.ad ?? x.kod ?? `Malzeme #${x.malzemeId}`} · {miktarMetni(x.miktar)}</strong>
-        <span>{x.kaynak.ad} ({x.kaynak.kod}) · {statuAdi(x.statuId)}{x.partiEtiketi ? ` · ${x.partiEtiketi}` : ''}</span>
+        <span>{x.kaynak.ad} ({x.kaynak.kod}) · <StatuGosterimi statuId={x.statuId} />{x.partiEtiketi ? ` · ${x.partiEtiketi}` : ''}</span>
         {x.getiren && <span>{x.getiren}{x.gelis ? ` · ${zamanMetni(x.gelis)}` : ''}</span>}
         <div className="tc-stok-dugmeler">
           <Dugme tur="birincil" simge="check" yukleniyor={cek.komut.isPending && !eksikAcik} disabled={cek.komut.isPending}
@@ -153,15 +153,19 @@ export function sonrakiYokIletisi(x: Pick<IstasyonSepetiSatiri, 'sonrakiYok' | '
 // kilitli: toplu gönderim sürerken satır düğmesi kapalıdır; aynı satır ikinci kimlikle iki kez gönderilmesin.
 // 4404 (kart a, 15:18Z): "Etiket bas ve teslim et" tek dokunuştur: teslim yolda açılır ve malzeme etiketi bu cihazda basılır. Adet kasa
 // kasa bölünebilir (varsayılan tamamı, değişmezse satırın miktarı aynen gider); "Teslim yeri" rotadaki sonraki istasyonla gelir, kişi teslim kutusunun hedeflerinden başkasını seçebilir.
-// 4652 D3: ara adımdaki parça ham malzeme kartında durur; emirli satırın başlığı emrin ürünüdür, ham malzeme, emir no ve adım durumu altında.
-// Emirsiz satır ve zaten ürün kartındaki satır (urunAd gelmez) bugünkü gibi malzemenin adıyla yazılır.
+// 4652 D3: statüsüz emirli satırın başlığı emrin ürünüdür, ham malzeme ve emir no altında. 4660 (kart 2, b): ara stok (statülü) satırı
+// ham malzemenin adıyla başlar; rozet biten adımı, sönük satır hangi ürün ve emir için olduğunu söyler. Emirsiz serbest satır bugünkü gibi.
 const malzemeAdi = (x: IstasyonSepetiSatiri): string => x.ad ?? x.kod ?? `Malzeme #${x.malzemeId}`;
-// Statü etiketi "malzeme no (ürün · Rota · adım)"; satırın altında yalnız parantez içi (KartMalzemeAkisi ile aynı).
-const kisaStatu = (s: string): string => (/\(([^)]+)\)\s*$/.exec(s)?.[1] ?? s);
 export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false, sade = false }: {
   istasyonId: number; x: IstasyonSepetiSatiri; emirler: IstasyonSepetiCevabi['emirler']; emirli?: boolean; kilitli?: boolean; sade?: boolean;
 }) {
-  const statuAdi = useStatuAdi();
+  const a = useAraStok()(x.statuId);
+  // Ara stok (statülü): başlık ham malzeme, rozet biten adım, altta "<ürün> için · emir" (4660 kart 2, b). Statüsüz emirli satır
+  // 4652 D3 gibi ürünle başlar, ham malzeme ve emir altta.
+  const baslik = a === null ? x.urunAd ?? malzemeAdi(x) : malzemeAdi(x);
+  const urunAlti = a !== null
+    ? <AraStokRozeti a={a} alt={urunSatiri(a, x.urunAd ?? a.urun, x.emirNo)} />
+    : x.urunAd !== undefined && <span className="tc-stok-kart-alt">{`ham: ${[malzemeAdi(x), x.emirNo].filter(Boolean).join(' · ')}`}</span>;
   const [kimlik, setKimlik] = useState(yeniKimlik);
   const kartiSoyle = useAcilanKartBildirimi('gidiyor');
   const etiketle = useTeslimEtiketi();
@@ -192,9 +196,9 @@ export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false, sa
     return (
       <li className="tc-stok-is tc-stok-teslim-satir">
         <div>
-          <strong>{x.urunAd ?? malzemeAdi(x)} · {miktarMetni(x.miktar)}</strong>
-          {x.urunAd !== undefined && <span>{[malzemeAdi(x), x.emirNo].filter(Boolean).join(' · ')}</span>}
-          <span>{statuAdi(x.statuId)}{x.partiEtiketi ? ` · ${x.partiEtiketi}` : ''}</span>
+          <strong>{baslik} · {miktarMetni(x.miktar)}</strong>
+          {urunAlti}
+          {a === null ? <span><StatuGosterimi statuId={x.statuId} />{x.partiEtiketi ? ` · ${x.partiEtiketi}` : ''}</span> : x.partiEtiketi && <span className="tc-stok-mono">{x.partiEtiketi}</span>}
           {Number(x.yolda) > 0 && <span>{miktarMetni(x.yolda)} yolda; alan onaylayınca düşer</span>}
           {x.getiren && <span>{x.getiren}{x.gelis ? ` · ${zamanMetni(x.gelis)}` : ''}</span>}
           {(x.sonraki || sonAdim) && serbestVar && x.koken === 'uretim' && (
@@ -217,11 +221,10 @@ export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false, sa
   // 4489: kartta ne, kaç, sonraki yer ve tek eylem; adet ya da yer değiştirmek ve ayrıntı katlıdır. Varsayılan tüm adet ve rotadaki sonraki yer.
   const ust = (
     <span className="tc-stok-kart-ust">
-      <strong className="tc-stok-kart-ad">{x.urunAd ?? malzemeAdi(x)}</strong>
+      <strong className="tc-stok-kart-ad">{baslik}</strong>
       <span className="tc-stok-kart-adet">{miktarMetni(x.miktar)}</span>
     </span>
   );
-  const urunAlti = x.urunAd !== undefined && <span className="tc-stok-kart-alt">{[malzemeAdi(x), x.emirNo, kisaStatu(statuAdi(x.statuId))].filter(Boolean).join(' · ')}</span>;
   const durum = (
     <span className="tc-stok-kart-durum">
       {x.sonraki ? <span>Sonraki: {x.sonraki.ad}{x.koken !== 'uretim' && serbestVar ? ' · burada işlenince gönderilir' : ''}</span> : <span>{not ?? 'Rota dışı: Başka yere teslim et ile gönderin.'}</span>}
@@ -230,7 +233,7 @@ export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false, sa
   );
   const ayrinti = (
     <div className="tc-stok-kart-ayrinti-ic">
-      <span>{statuAdi(x.statuId)}{x.partiEtiketi ? ` · ${x.partiEtiketi}` : ''}</span>
+      {a === null ? <span><StatuGosterimi statuId={x.statuId} />{x.partiEtiketi ? ` · ${x.partiEtiketi}` : ''}</span> : x.partiEtiketi && <span>{x.partiEtiketi}</span>}
       {x.getiren && <span>{x.getiren}{x.gelis ? ` · ${zamanMetni(x.gelis)}` : ''}</span>}
       {x.sonraki && not && <span>{not}</span>}
     </div>

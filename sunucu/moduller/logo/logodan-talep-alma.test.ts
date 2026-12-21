@@ -27,10 +27,10 @@ import type { SahteKopru } from './sahte-kopru.ts';
 const PAROLA = 'dogru-parola-1';
 
 const satir = (ref: number, code: string | null, amount: number, ek: object = {}) => ({
-  logicalRef: ref, code, name: code === null ? 'ORN kodsuz satır' : `ORN ${code}`, amount, unitCode: 'ADET', meetAmount: 0, ...ek,
+  logicalRef: ref, code, name: code === null ? 'ORN kodsuz satır' : `ORN ${code}`, amount, unitCode: 'ADET', meetAmount: 0, lineType: 0, ...ek,
 });
 const fis = (ref: number, number: string, lines: object[], ek: object = {}) => ({
-  type: 'talep', logicalRef: ref, number, date: '2026-12-04', cancelled: false, projectCode: null, lines, ...ek,
+  type: 'talep', logicalRef: ref, number, date: '2026-12-04', cancelled: false, projectCode: null, lineTypeKnown: true, lines, ...ek,
 });
 
 describe('4268: Logo talep fişini CORE satın alma talebine alma, sahte köprüyle (gerçek PostgreSQL)', () => {
@@ -237,5 +237,30 @@ describe('4268: Logo talep fişini CORE satın alma talebine alma, sahte köprü
     const r = (await onizle('ORN-LD-2')).kayitlar;
     assert.deepEqual(r.map((x) => [x.durum, x.bilgiler]), [['alinabilir', [SATIN_ALMA_TALEBI_ILETILERI.devir(ilk.talepNo)]]]);
     await al(211);
+  });
+
+  // 4667: hizmet satırı (Logo tür 4) CORE hizmet kartına bağlanır, kalem hizmet kartıyla açılır; tür okunmayan eski yardımcı içeriği alınmaz.
+  test('4667 LH-1 hizmet satırı hizmet kartıyla alınır; aynı fişteki malzeme satırı malzeme kartıyla', async () => {
+    fisEkle(fis(212, 'ORN-LH-1', [satir(2121, kartA, 2), satir(2122, hizmetKodu, 1, { lineType: 4 })]));
+    const r = await onizle('ORN-LH-1');
+    assert.deepEqual(r.kayitlar.map((x) => [x.durum, x.satirlar.map((s) => [s.durum, s.satirTuru, s.malzemeKodu])]),
+      [['alinabilir', [['eslesti', 0, kartA], ['eslesti', 4, hizmetKodu]]]]);
+    const c = await al(212);
+    assert.equal(c.kalemSayisi, 2);
+    assert.deepEqual((await kalemler(c.talepId)).map((x) => [x.logo_satir_ref, x.ad]), [['2121', 'ORN lt-1'], ['2122', 'ORN lt-2']]);
+    assert.deepEqual(yazmalar(), []);
+  });
+  test('4667 LH-2 hizmet satırı malzeme kartına, satır türü okunmayan içerik hiçbir karta bağlanmaz', async () => {
+    fisEkle(fis(213, 'ORN-LH-2', [satir(2131, kartA, 1, { lineType: 4 })]));
+    const eski = fis(214, 'ORN-LH-3', [satir(2141, kartA, 1)]);
+    delete (eski as { lineTypeKnown?: boolean }).lineTypeKnown;
+    fisEkle(eski);
+    const r = await onizle('ORN-LH');
+    const durumlar = new Map(r.kayitlar.map((x) => [x.no, [x.durum, x.satirlar.map((s) => s.durum), x.eksikler]]));
+    assert.deepEqual(durumlar.get('ORN-LH-2')?.slice(0, 2), ['eksikli', ['kart-uygun-degil']]);
+    assert.match(String(durumlar.get('ORN-LH-2')?.[2]), new RegExp(`Hizmet ${kartA}: `));
+    assert.deepEqual(durumlar.get('ORN-LH-3'), ['eksikli', ['tur-okunamadi'], ['1. satırın Logo satır türü okunamadı; Logo yardımcısı güncellenmeli.']]);
+    await assert.rejects(al(214), /Logo yardımcısı güncellenmeli/);
+    await assert.rejects(al(213), new RegExp(`Hizmet ${kartA}`));
   });
 });

@@ -37,6 +37,8 @@ export const ELLE_ENGELLERI = [
   'ilk-parca', 'makine-dolu', 'istasyon-dolu', 'yetkinlik', 'kapsam', 'smartes-makinesi', 'hazirlik', 'cizim', 'malzeme-yok', 'atama-disi', 'makine-ayrimi',
   // 4560 (karar 17.12 madde 3): Üretim akışından fasona gidiş, önceki adımda sayılmamış parçayı da gönderebilir.
   'fason-gidis-asimi',
+  // 4668 D2 (kullanıcı 21.12): Üretim akışından fasona gidiş, önceki adım başlamadan da onayla yazılır.
+  'fason-sira',
 ] as const;
 export type ElleEngeli = (typeof ELLE_ENGELLERI)[number];
 export const ELLE_ENGEL_KILITLI: readonly ElleEngeli[] = [];
@@ -51,10 +53,11 @@ export const ELLE_ENGEL_ADI: Readonly<Record<ElleEngeli, string>> = {
   yetkinlik: 'Yetkinlik yok', kapsam: 'İstasyon kapsamı dışında', 'smartes-makinesi': 'SmartES makinesi', hazirlik: 'Hazırlık eksik',
   cizim: 'Çizim revizyonu', 'malzeme-yok': 'Malzeme istasyonda yok',
   'atama-disi': 'İş başka yere atanmış', 'makine-ayrimi': 'Makine başka işe ayrılmış', 'fason-gidis-asimi': 'Önceki adımda sayılmamış parça fasona gidiyor',
+  'fason-sira': 'Önceki adım başlamadı',
 };
 // Elle girişin geçiş defterine yazdığı, terminalde karşılığı olmayan kurallar (öteki elle engelleri terminal kuralının adıyla yazılır).
 // 4390: malzeme-yok terminalden de 'gec' kipiyle yazılır.
-export const ELLE_GECIS_KURALLARI = ['ilk-parca', 'makine-dolu', 'istasyon-dolu', 'smartes-makinesi', 'malzeme-yok', 'fason-gidis-asimi'] as const;
+export const ELLE_GECIS_KURALLARI = ['ilk-parca', 'makine-dolu', 'istasyon-dolu', 'smartes-makinesi', 'malzeme-yok', 'fason-gidis-asimi', 'fason-sira'] as const;
 export type ElleGecisKurali = (typeof ELLE_GECIS_KURALLARI)[number];
 
 // Geçiş defterinin bütün kuralları (Geçilen kurallar listesi).
@@ -80,7 +83,7 @@ export const GECIS_KURALI_ADI: Readonly<Record<GecisDefteriKurali, string>> = {
   'smartes-makinesi': 'SmartES makinesi', 'malzeme-yok': 'Malzeme istasyonda yok', 'bekleme-bitmedi': 'Bekleme bitmeden başlatma',
   'emir-beklemede': 'Emir beklemede', 'ilk-parca-bitirme': 'İlk parça kararı beklerken bitirme',
   'fason-gidis-asimi': 'Önceki adımda sayılmamış parça fasona gitti', 'smartes-calisiyor': 'SmartES\'te çalışıyor',
-  'lotta-hurda': 'Üretim lotunda hurda',
+  'lotta-hurda': 'Üretim lotunda hurda', 'fason-sira': 'Önceki adım başlamadan fasona gidiş',
 };
 // 4273 (karar 07.12 madde 1, 2): etki satırları ve kurulum varsayılanı (4271 öncesi davranış, Risk z). Alışma ön ayarı yalnız 4271'in yedi
 // satırını Uyarır yapar; "Kurulum varsayılanları" her satırı buradaki değere döndürür.

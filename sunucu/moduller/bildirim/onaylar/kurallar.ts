@@ -1,5 +1,6 @@
 import { BILDIRIM_TURLERI, KADEME_TURLERI, type BildirimTuruTanimi } from '#paylasilan/sozlesme/bildirim.ts';
-import { ONAY_ISLEMLERI } from '#paylasilan/sozlesme/bildirim-onaylar.ts';
+import type { AyarAnahtari } from '#paylasilan/ayarlar.ts';
+import { ONAY_ISLEMLERI, type KendiGonderdi } from '#paylasilan/sozlesme/bildirim-onaylar.ts';
 
 // 4455 varsayım 7: Onaylar sayfasına giren görev türleri kuraldan türer: sınıf görev ve alıcı işlemi onay işlemlerinden biri.
 // Görev olup onay olmayan türler adıyla dışarıdadır; yeni görev türü iki listeden birine girmeden eklenirse test kırılır.
@@ -45,3 +46,50 @@ export function bugunGorurMu(tur: string, islemler: readonly string[]): boolean 
 }
 
 export const turunModulu = (tur: string): string => tur.slice(0, tur.indexOf('.'));
+
+// 4663 D1: onay görevinde gönderen (olayın `haric` kişisi) türü alacak biriyse kendi satırını alır; satır haber değildir.
+export const kendiSatiriAlirMi = (tur: string, gonderen: number | null | undefined, haricsizAlicilar: readonly number[]): gonderen is number =>
+  gonderen !== null && gonderen !== undefined && ONAY_TURLERI.includes(tur) && haricsizAlicilar.includes(gonderen);
+
+// 4663 D3: gönderen kendi kaydına kararı verebilir mi. Yasak modülün kendi kuralındadır (sunucu reddeder); burası yalnız satırın yazısı ve
+// bekleyen sayısı içindir. 'yasak': modül gönderenin kararını hiç kabul etmez; ayar anahtarı: dört göz ayarı açıkken yasak.
+type KendiOnayi = 'serbest' | 'yasak' | AyarAnahtari;
+export const KENDI_ONAYI: Readonly<Record<string, KendiOnayi>> = {
+  'satin-alma.talep-onay-bekliyor': 'satin-alma.dort-goz',
+  'malzemeler.kart-onay-bekliyor': 'malzemeler.dort-goz',
+  'malzemeler.degisiklik-talebi-bekliyor': 'malzemeler.dort-goz',
+  'siparisler.onay-bekliyor': 'serbest',
+  'siparisler.iskonto-onay-bekliyor': 'siparisler.iskonto-dort-goz',
+  'siparisler.termin-onay-bekliyor': 'siparisler.termin-dort-goz',
+  // IK-7: kimse kendi izin talebine karar veremez.
+  'ik.izin-onay-bekliyor': 'yasak',
+  'stok.gkk-bekliyor': 'serbest',
+  'stok.fason-gkk-bekliyor': 'serbest',
+  'uretim-emirleri.kaynakta-muayene-bekliyor': 'serbest',
+  // İşi bitiren kontrol edemez.
+  'projeler.gorev-kontrol-bekliyor': 'yasak',
+  'plan.taslak-onay-bekliyor': 'plan.dort-goz',
+  'rota.revizyon-onay-bekliyor': 'rota.dort-goz',
+  // Hazırlayan kendi formunu onaylayamaz.
+  'formlar.kayit-onay-bekliyor': 'yasak',
+  // Talep eden kendi finans talebine karar veremez.
+  'finans.onay-bekliyor': 'yasak',
+  // Sayan kendi farkını onaylayamaz.
+  'stok.sayim-farki-onay-bekliyor': 'yasak',
+};
+
+export const kendiOnayAyari = (tur: string): AyarAnahtari | null => {
+  const k = KENDI_ONAYI[tur];
+  return k === undefined || k === 'serbest' || k === 'yasak' ? null : k;
+};
+
+// Bilinmeyen tür yasak sayılır: yanlışlıkla "onaylayabilirsiniz" demek sayıyı şişirir, tersi yalnız yazıdır.
+export function kendiGonderdiDurumu(tur: string, ayarAcik: boolean): KendiGonderdi {
+  const k = KENDI_ONAYI[tur];
+  if (k === 'serbest') return 'onaylayabilir';
+  if (k === undefined || k === 'yasak') return 'baskasi-onaylar';
+  return ayarAcik ? 'baskasi-onaylar' : 'onaylayabilir';
+}
+
+// Bekleyen sayısına yalnız kişinin bugün karar verebildiği satır girer.
+export const sayilirMi = (kendi: KendiGonderdi | null): boolean => kendi !== 'baskasi-onaylar';

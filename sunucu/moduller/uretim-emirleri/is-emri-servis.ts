@@ -41,7 +41,7 @@ import {
   ekAdimKaldirIhlali, kartAdimi, kartDagilimi, type KartDagilimi, kartSiniri, kolBaslamaIhlali, kolEmirNo, refakatIhlali, refakatQrMetni,
   BILESEN_GECERSIZ, IS_EMRI_BAGLI_KAYIT, IS_EMRI_MALIYETI_DONDURULMUS, IS_EMRI_SIPARISE_BAGLI, IS_EMRI_STOK_HAREKETLI, ROTASIZ_EMIR_KAPALI, PROJE_GECERSIZ, PROJE_ZORUNLU, adaySatirlar, bilesenOlabilirMi, kendiligindenSatir, projeZorunluMu, rotasizAdimDegisimIhlali, rotasizAdimEkleIhlali, URETIM_YERI_BASLAMIS, uretimYeriIhlali, fasonBeklemesi, motorFasonBeklemesi, beklemeKalaniSaat, beklemeBitisi, muayeneBeklemesi, disKontrolGecenGun, adimAdetleri,
   adimEksigi, adimTuketimi, reworkAdimiIhlali, reworkTermini, adimOnculleri, fasonSirasindaMi, fasonGidisAcikMi, siradakiFasonEngeli, fasonaGidenAltinaIhlali, kolAdimlari, onculdenGelen, onculGirdisiIhlali, dugumGirdisiIhlali,
-  SIPARIS_ONAYI_GERI_ALINDI, TESLIM_KALEMSIZ, emirEskiRevizyonIhlali, FASON_FIRMA_BEKLENIYOR, GKK_TIPI, OTOMATIK_GKK, OTOMATIK_GKK_ADI, fasonKarneOlayi, fasonMu, talimatKontrolu, gkkFasonu, gkkTipiSec, kontrolIstasyonuSec, kontrolAdimiUyarilari, eskiKontrolAyariUyarilari, gkkAdimiMi, girisliFasonOnculu, disKontrolunFasonu, otomatikGkkMi, otomatikGkkYerleri, otomatikKontrolMu, otomatikMuayeneYerleri, muayeneTipiSec, OTOMATIK_MUAYENE, OTOMATIK_MUAYENE_ADI, aktarimIhlali, donusYoluIhlali, fasonDonusPayiMs, AKTARIM_HEDEFI_SONRAKI_FIRMA_DEGIL, otomatikMuayeneMi, KAYNAKTA_MUAYENE_TIPI, muayeneAdimiMi, disKontrolArdili, karantinaGkkFasonu, FASON_KARARLA_BITTI, fasonGkkKabulAsimi, URETIM_YERI_DIS_KONTROL, URETIM_YERI_DIS_KONTROL_ONCULU, onculsuzDisKontroller, muayeneDonusIhlali, muayeneOnayIhlali, parcaRevizyonuMetni,
+  SIPARIS_ONAYI_GERI_ALINDI, TESLIM_KALEMSIZ, emirEskiRevizyonIhlali, FASON_FIRMA_BEKLENIYOR, FASON_SIRA_ENGELI, FASON_SIRASI_DEGIL, GKK_TIPI, OTOMATIK_GKK, OTOMATIK_GKK_ADI, fasonKarneOlayi, fasonMu, talimatKontrolu, gkkFasonu, gkkTipiSec, kontrolIstasyonuSec, kontrolAdimiUyarilari, eskiKontrolAyariUyarilari, gkkAdimiMi, girisliFasonOnculu, disKontrolunFasonu, otomatikGkkMi, otomatikGkkYerleri, otomatikKontrolMu, otomatikMuayeneYerleri, muayeneTipiSec, OTOMATIK_MUAYENE, OTOMATIK_MUAYENE_ADI, aktarimIhlali, donusYoluIhlali, fasonDonusPayiMs, AKTARIM_HEDEFI_SONRAKI_FIRMA_DEGIL, otomatikMuayeneMi, KAYNAKTA_MUAYENE_TIPI, muayeneAdimiMi, disKontrolArdili, karantinaGkkFasonu, FASON_KARARLA_BITTI, fasonGkkKabulAsimi, URETIM_YERI_DIS_KONTROL, URETIM_YERI_DIS_KONTROL_ONCULU, onculsuzDisKontroller, muayeneDonusIhlali, muayeneOnayIhlali, parcaRevizyonuMetni,
 } from './kurallar.ts';
 import { emirAcildiBildir, emirBirlestiBildir, emirBittiBildir, emirBolunduBildir, emirDagitildiBildir, emirIptalBildir, fasonHareketiBildir, fasonTamamlandiBildir, isEmirleriDegistiBildir, isEmriKopyalandiBildir } from './emir-olaylari.ts';
 import type { FasonHareketiOlayi } from './emir-olaylari.ts';
@@ -1559,13 +1559,21 @@ async function fasonGidisiKaydet(
   elle?: { engelOnayi: boolean },
 ): Promise<{ hareketId: number; tasinamayan: number | null }> {
   const { e, isEmri, hepsi, durum, oncekiIsEmriId } = await fasonBaglami(db, emirId, isEmriId);
-  const ihlal = fasonGidisIhlali(durum, adet);
-  // 4560: yalnız gönderilebilir aşımı elle engeldir; ayar Durdur'sa ya da yol elle değilse bugünkü ret sürer. Onaysız istek tek 409 ile
-  // engeli döner (elle girişle aynı biçim), hiçbir şey yazılmaz.
-  const asim = ihlal === FASON_GIDIS_ASIMI && elle !== undefined && (await elleEngelKipleri(db)).get('fason-gidis-asimi') === 'uyar' ? fasonGidisAsimi(durum, adet) : 0;
+  const kipler = elle === undefined ? null : await elleEngelKipleri(db);
+  // 4668 D2: Üretim akışında (elle yol) önceki adım başlamadan gidiş de elle engeldir; ayar Uyarıyla geç'se sıra geçilmiş sayılır ve gidiş
+  // gönderilebilir sınırıyla yeniden denetlenir (önceki adımın sağlamı 0'dır: giden parça 4560 aşımı olarak da onay ister).
+  const sira = fasonGidisIhlali(durum, adet) === FASON_SIRASI_DEGIL && kipler?.get('fason-sira') === 'uyar';
+  const ihlal = fasonGidisIhlali(sira ? { ...durum, siradaki: true } : durum, adet);
+  // 4560: gönderilebilir aşımı elle engeldir; ayar Durdur'sa ya da yol elle değilse bugünkü ret sürer. Onaysız istek tek 409 ile
+  // engelleri döner (elle girişle aynı biçim), hiçbir şey yazılmaz.
+  const asim = ihlal === FASON_GIDIS_ASIMI && kipler?.get('fason-gidis-asimi') === 'uyar' ? fasonGidisAsimi(durum, adet) : 0;
   const asimMetni = asim > 0 ? fasonGidisAsimMetni(durum, adet) : '';
-  if (asim > 0 && elle?.engelOnayi !== true) throw cakisma(elleEngelOnayiMetni(1), { elleEngelleri: [{ kod: 'fason-gidis-asimi', metin: asimMetni }] });
   if (ihlal !== null && asim === 0) throw cakisma(ihlal);
+  const engeller = [
+    ...(sira ? [{ kod: 'fason-sira' as const, metin: FASON_SIRA_ENGELI }] : []),
+    ...(asim > 0 ? [{ kod: 'fason-gidis-asimi' as const, metin: asimMetni }] : []),
+  ];
+  if (engeller.length > 0 && elle?.engelOnayi !== true) throw cakisma(elleEngelOnayiMetni(engeller.length), { elleEngelleri: engeller });
   // 1208: GKK'sız açılmış emir ilk gidişte otomatik GKK'sını alır (adım bitmemiş, arkası başlamamış).
   await otomatikGkkKoy(db, kisiId, emirId);
   if (isEmri.durum === 'bekliyor') await kolAdimiBaslarMi(db, e, isEmri);
@@ -1582,10 +1590,8 @@ async function fasonGidisiKaydet(
     ...(asim > 0 ? { asimEksi: asim } : {}),
   };
   await fasonHareketiBildir(db, olay);
-  if (asim > 0) {
-    await s.kuralGecisiEkle(db, {
-      uretimEmriId: emirId, isEmriId, kisiId, kural: 'fason-gidis-asimi', kip: 'elle', eylem: 'sayim', gerekce: null, ayrinti: asimMetni.slice(0, 1000), makineIdleri: [],
-    });
+  for (const g of engeller) {
+    await s.kuralGecisiEkle(db, { uretimEmriId: emirId, isEmriId, kisiId, kural: g.kod, kip: 'elle', eylem: 'sayim', gerekce: null, ayrinti: g.metin.slice(0, 1000), makineIdleri: [] });
   }
   return { hareketId, tasinamayan: olay.tasinamayan ?? null };
 }

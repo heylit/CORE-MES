@@ -193,3 +193,46 @@ button.tc-pyq-psb-kart:focus-visible { outline: var(--cizgi) solid var(--ink); o
   .tc-pyq-ps[data-ps-tam] .tc-pyq-ps-ust > small { display: none; }
   .tc-pyq-ps-denetim .tc-pyq-ps-bakis button { padding-inline: calc(var(--b-1) / 2); font-size: var(--yazi-s); }
 }
+
+/* 4662: Kokpit'in tek seçicisinden açılan liste pencerenin kalanını doldurur (--ps-kalan ölçülür); yalnız tablo gövdesi ve kanban sütunları
+   kayar. Başlık satırı yalnız ipucu ve "Elle sırayı kaldır" taşır. Telefonda sayfa kayar (ölçü yok). */
+.tc-pyq-ps[data-ps-dolu] > .tc-pyq-ps-ust { min-height: 0; padding-block: var(--b-1); }
+@media (min-width: 768px) {
+  .tc-pyq-ps[data-ps-dolu] { display: flex; flex-direction: column; height: var(--ps-kalan, var(--ekran-boy-70)); min-height: 0; }
+  .tc-pyq-ps[data-ps-dolu] > .tc-pyq-ps-icerik { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+  .tc-pyq-ps[data-ps-dolu] .tc-pyq-ps-liste { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+  .tc-pyq-ps[data-ps-dolu] .tc-pyq-ps-liste > .tc-tablo-kap { flex: 1 1 auto; min-height: 0; max-height: none; }
+  .tc-pyq-ps[data-ps-dolu] .tc-pyq-psb-kanban { flex: 1 1 auto; min-height: 0; }
+  .tc-pyq-ps[data-ps-dolu] .tc-pyq-psb-sutun { max-height: none; }
+}
+/* 4662: tablo başlıkları geniş: ad kısaltılmaz, iki satıra sarar; sıralama ve süzgeç simgesi yalnız üstüne gelince ya da etkinken görünür, adı daraltmaz. */
+.tc-pyq-ps[data-ps-dolu] .tc-tablo-arac { align-items: center; padding-block: var(--b-1); }
+.tc-pyq-ps-arac-sol { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-3); min-width: 0; }
+.tc-pyq-ps-arac-sol > small { flex: 1 1 18rem; min-width: 0; color: var(--muted); font-size: var(--yazi-xs); }
+.tc-pyq-ps[data-ps-dolu] thead th { vertical-align: bottom; background: var(--panel2); color: var(--ink); font-size: var(--yazi-s); font-weight: 700; }
+.tc-pyq-ps[data-ps-dolu] thead th .tc-tablo-sirala { white-space: normal; text-align: start; }
+@media (hover: hover) {
+  .tc-pyq-ps[data-ps-dolu] thead th[aria-sort="none"] .tc-tablo-sirasiz { opacity: 0; }
+  .tc-pyq-ps[data-ps-dolu] thead th:not([data-suzuluyor]) .tc-tablo-sutun-menu .tc-menu-dugme[aria-expanded="false"] { opacity: 0; }
+  .tc-pyq-ps[data-ps-dolu] thead th:is(:hover, :focus-within) :is(.tc-tablo-sirasiz, .tc-tablo-sutun-menu .tc-menu-dugme) { opacity: 1; }
+}
+/* 4662: sık satır: tablo hücreleri ince, ikinci satır (ürün adı, müşteri) aynı satıra yanaşır; 1280x800'de ilk ekranda en az 8 emir. */
+.tc-pyq-ps[data-ps-dolu] .tc-pyq-ps-liste tbody > tr > td { padding-block: var(--b-1); }
+.tc-pyq-ps[data-ps-dolu] .tc-pyq-ps-liste .tc-tablo-kap:not([data-kip="kart"]) .tc-pyq-ps-ad { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 var(--b-1); }
+.tc-pyq-ps[data-ps-dolu] .tc-pyq-ps-liste td[data-sutun="kaynak"] { min-width: calc(var(--b-6) * 5); }
+.tc-pyq-ps-bilgi { display: inline-flex; align-items: center; color: var(--muted); cursor: help; }
+.tc-pyq-ps[data-ps-dolu] .tc-tablo-arac { padding-block: 0; }
+/* 4662: Emirler tablosunda araç satırı (yardım, tablo seçenekleri) ayrı satır açmaz: başlığın boş sol hücrelerinin (aç, tutamak, seçim) üstüne oturur.
+   Sıranın neden değişmediği yazarken satır yerinde kalır (yazı başlığı örtmesin). */
+@media (min-width: 768px) {
+  .tc-pyq-ps[data-ps-arac-ust] .tc-pyq-ps-liste { position: relative; }
+  .tc-pyq-ps[data-ps-arac-ust] .tc-pyq-ps-liste > .tc-tablo-arac { position: absolute; top: 0; left: 0; z-index: 6; flex-wrap: nowrap; justify-content: flex-start; width: auto; min-height: var(--dokunma); margin: 0; padding: 0 var(--b-1); background: none; border: 0; }
+  .tc-pyq-ps[data-ps-arac-ust] .tc-pyq-ps-liste > .tc-tablo-arac > .tc-tablo-arac-sag { margin: 0; }
+  .tc-pyq-ps[data-ps-arac-ust] .tc-pyq-ps-arac-sol { flex: none; }
+  /* Başlığa oturan araç düğmesi (dokunma boyu) ilk satırın üstüne taşmasın: başlık satırı en az onun boyundadır. */
+  .tc-pyq-ps[data-ps-arac-ust] thead th { height: var(--dokunma); }
+}
+/* 4662: sık satırda süren iş notu tek satır (tam yazı ipucunda): satır gizli sütun yüzünden uzamaz. */
+.tc-pyq-ps[data-ps-dolu] .tc-pyq-ps-suren { min-width: 0; max-width: calc(var(--b-6) * 10); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-pyq-ps[data-ps-dolu] .tc-pyq-ps-kaynak:has(.tc-pyq-ps-suren) { flex-wrap: nowrap; }
+.tc-pyq-ps[data-ps-dolu] .tc-pyq-ps-kaynak > .tc-pyq-ps-suren { flex: 0 1 auto; }

@@ -10,7 +10,7 @@ import { BOS_DEGISEN_SAYFASI, degisenOku } from '../degisen-sozlesmesi.ts';
 import type { KopruIstemcisi } from '../kopru.ts';
 import { donemdekiBaglar } from '../logodan-alma.ts';
 import { baglamlar, talepDevirAdaylari, talepDevirSatirlari } from '../logodan-talep-alma.ts';
-import { logodanTalepDegerlendir, SATIN_ALMA_TALEBI_ILETILERI, talepBekler } from '../logodan-talep-alma-kurallari.ts';
+import { logodanTalepDegerlendir, SATIN_ALMA_TALEBI_ILETILERI, talepBekler, talepTuruOkunmamisMi } from '../logodan-talep-alma-kurallari.ts';
 import { talepBasliklariniAyikla } from '../talep-fisi.ts';
 import { DEVIR_BAGI_ILETILERI, devirBagla } from './devir-bagi.ts';
 import { LogoOkumaHatasi, OTOMATIK_ALMA_DENETIM_YOLU, OTOMATIK_ALMA_KAYNAGI, degisenImleci, logoDegismesi } from './kurallar.ts';
@@ -64,7 +64,9 @@ async function icerikOku(kopru: KopruIstemcisi, b: LogoBasligi): Promise<AynaIce
   const r = await kopru.ekOku<LogoBelgeIcerigi | null>(`/api/Document/talep/${String(b.logoKayitNo)}`, (g) => belgeIceriginiAyikla(g, 'talep', false), null);
   if (r.tur !== 'basarili') throw new LogoOkumaHatasi(r.ileti);
   if (r.veri === null) throw new LogoOkumaHatasi(SATIN_ALMA_TALEBI_ILETILERI.logodaYok);
-  const satirlar: LogoAynaKalemi[] = r.veri.satirlar.map((x) => ({ kod: x.kod, ad: x.ad, miktar: x.miktar, birim: x.birim, birimFiyat: null, tutar: null, eksik: null, aciklama: x.aciklama ?? null }));
+  const satirlar: LogoAynaKalemi[] = r.veri.satirlar.map((x) => ({ kod: x.kod, ad: x.ad, miktar: x.miktar, birim: x.birim, birimFiyat: null, tutar: null, eksik: null, aciklama: x.aciklama ?? null,
+    satirTuru: x.satirTuru ?? null,
+  }));
   return { satirlar, ek: { icerik: r.veri }, logoDurumu: b.logoDurumu };
 }
 
@@ -139,6 +141,12 @@ export const SATIN_ALMA_TALEBI_TURU: OtomatikAlmaTurKaydi = {
   },
   degerlendir,
   ac,
+  // 4667: eski yardımcının okuduğu içerikte satır türü yok (hizmet satırı yanlış malzemeyle görünebilir); yeni yardımcı gelene kadar yeniden
+  // okunur, türler gelince durur. Aynada kalan içerik yanlış malzeme adıyla kalmaz.
+  icerikEski: (a) => {
+    const i = a.ek['icerik'];
+    return i !== null && typeof i === 'object' && talepTuruOkunmamisMi(i as LogoBelgeIcerigi);
+  },
   // 4515: geçmiş talep "CORE'a al" ile taslak talep olur (hareket yok); çift sayım koruması devir bağıdır (bagli/bekliyor).
   gecmisAlinir: true,
   degisenleriOku,

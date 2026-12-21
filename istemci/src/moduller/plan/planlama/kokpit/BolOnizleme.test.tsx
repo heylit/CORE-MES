@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { BildirimSaglayici } from '../../../../ortak/arayuz/index.ts';
@@ -12,10 +12,14 @@ import { saatiSabitle } from '../test-saati.ts';
 import type { PlanlamaDeposu } from '../veri.ts';
 import { yetkiKur } from '../yetki.ts';
 import { Kokpit } from './index.tsx';
+import { GORUNUM_ANAHTARI } from './kokpit-gorunum.ts';
+import { bakisSec, kipSec } from './kokpit-test-gorunum.ts';
 
 // Kart 3792: Planda böl > Etkisini gör bölünmüş planı tahtada taslak olarak gösterir. Veri uydurmadır (ORN-); sunucu sahtedir:
 // komut taslak satırı olur, değerlendirme bölünmüş planı döner.
 saatiSabitle(ornekCalisma);
+// 4662: bölme Gantt tahtasında sınanır; açılış görünümü Emirler · Gantt saklanır.
+beforeEach(() => { localStorage.clear(); localStorage.setItem(GORUNUM_ANAHTARI, JSON.stringify({ bakis: 'emir', kip: 'gantt' })); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); planKurSifirla(); });
 
 const DEPO = { durum: null, planSurumu: null, senaryolar: null, calismaSurumu: 4, receteRotaKaydi: null } as unknown as PlanlamaDeposu;
@@ -132,23 +136,28 @@ describe('Kokpit: bölmenin etkisi tahtada taslak olarak görünür (3792)', () 
   });
 
   it('4288: önizlemede (salt okunur) Plan sırasındaki adım seçicileri kapalıdır; önizleme yokken açıktır', async () => {
-    localStorage.setItem('coremes.kokpit-plan-sirasi', 'acik');
-    try {
-      // Plan sırası liste düzeninin Emirler görünümündedir.
-      ac(BOS_SECIM, '/');
-      await waitFor(() => { expect(api.get).toHaveBeenCalledWith('/plan/taslagim'); });
-      fireEvent.click(within(screen.getByRole('group', { name: 'Görünüm' })).getByRole('button', { name: 'Emirler' }));
-      const liste = await screen.findByRole('region', { name: 'Plan sırası' });
-      // Emir 2'nin 2.20 adımı iki tezgâhlıdır (ikiAdayli): seçici önizleme yokken açıktır.
+    // 4662: Plan sırası tek seçicinin Tablo kipidir; bölme Gantt'ta açılır, önizlemedeyken Emirler · Tablo'ya dönülürse sıra salt okunurdur.
+    const kip = (ad: 'Tablo' | 'Gantt') => { kipSec(ad); };
+    const seciciler = () => {
+      const liste = screen.getByRole('region', { name: 'Plan sırası' });
+      // Emir 2'nin 2.20 adımı iki tezgâhlıdır (ikiAdayli).
       const satir = liste.querySelector<HTMLElement>('tr[data-ps-satir="k:2"]')!;
-      fireEvent.click(satir.querySelector('.tc-tablo-ac-dugme')!);
-      const seciciler = () => [...liste.querySelectorAll<HTMLSelectElement>('.tc-pyq-ps-adimlar select')];
-      expect(seciciler().some((x) => !x.disabled)).toBe(true);
-      await etkisiniGor();
-      expect(seciciler().length).toBeGreaterThan(0);
-      // Önizlemede Plan sırası salt okunurdur: her seçici kapalı, nedeni yazar.
-      expect(seciciler().map((x) => [x.disabled, x.title])).toEqual(seciciler().map(() => [true, 'Planı yalnız yazabilen kişi değiştirir']));
-    } finally { localStorage.removeItem('coremes.kokpit-plan-sirasi'); }
+      if (satir.querySelector('.tc-tablo-ac-dugme')?.getAttribute('aria-expanded') !== 'true') fireEvent.click(satir.querySelector('.tc-tablo-ac-dugme')!);
+      return [...liste.querySelectorAll<HTMLSelectElement>('.tc-pyq-ps-adimlar select')];
+    };
+    ac(BOS_SECIM, '/');
+    await waitFor(() => { expect(api.get).toHaveBeenCalledWith('/plan/taslagim'); });
+    kip('Tablo');
+    await screen.findByRole('region', { name: 'Plan sırası' });
+    expect(seciciler().some((x) => !x.disabled)).toBe(true);
+    kip('Gantt');
+    await etkisiniGor();
+    // Önizleme İstasyonlar · Gantt'ta açılır; Emirler · Tablo'ya dönülür.
+    bakisSec('Emirler');
+    kip('Tablo');
+    await screen.findByRole('region', { name: 'Plan sırası' });
+    expect(seciciler().length).toBeGreaterThan(0);
+    expect(seciciler().map((x) => [x.disabled, x.title])).toEqual(seciciler().map(() => [true, 'Planı yalnız yazabilen kişi değiştirir']));
   });
 
   it('önizlemede tahta salt okunurdur: çift tık işi tutmaz, sağ tık menü açmaz', async () => {
@@ -199,7 +208,7 @@ describe('Kokpit: bölmenin etkisi tahtada taslak olarak görünür (3792)', () 
     const durum = () => ({
       olcek: document.querySelector('.tc-pyq-tahta')?.getAttribute('data-olcek'),
       yakin: document.querySelector<HTMLInputElement>('.tc-pyq-yakin')?.value,
-      gorunum: [...document.querySelectorAll('[data-ld-gorunum]')].map((b) => `${b.getAttribute('data-ld-gorunum')}:${b.getAttribute('aria-pressed')}`),
+      gorunum: [...document.querySelectorAll('.tc-pyq-kg .tc-pyq-acilir > button > span')].map((b) => b.textContent),
     });
     const once = durum();
     const girilen = await etkisiniGor();

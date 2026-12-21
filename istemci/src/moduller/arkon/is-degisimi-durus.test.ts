@@ -36,8 +36,18 @@ describe('İş değişiminde makine boşta kalırsa', () => {
     expect(c.stopMs).toBe(20 * DK);
     expect(c.pauseMs).toBe(0);
     expect(c.stops).toBe(1);
-    expect(c.topReason).toBe('is-degisimi');
-    expect(c.byR).toEqual({ 'is-degisimi': { ms: 20 * DK, n: 1 } });
+    // 4649 a: eski olayın nedeni yeni CORE koduyla aynı satırda.
+    expect(c.topReason).toBe('IS-DEGISIMI');
+    expect(c.byR).toEqual({ 'IS-DEGISIMI': { ms: 20 * DK, n: 1 } });
+  });
+
+  it('4649 a: yeni terminalin nedenli "İş değişimi" durdurması da aynı plansız duruştur', () => {
+    const c = hesap([
+      { at: an(0), state: 'running', orderNo: 'A' },
+      { at: an(60), state: 'stopped', reason: 'IS-DEGISIMI', orderNo: 'A' },
+      { at: an(80), state: 'running', orderNo: 'B' },
+    ]);
+    expect([c.stopMs, c.pauseMs, c.stops, c.topReason]).toEqual([20 * DK, 0, 1, 'IS-DEGISIMI']);
   });
 
   it('makinede yeni iş hemen sürerse duruş sayılmaz; elle duraklatma duraklatma kalır', () => {

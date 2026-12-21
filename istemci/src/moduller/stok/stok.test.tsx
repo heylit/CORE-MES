@@ -404,10 +404,10 @@ describe('Çıkış ve onaylı eksi', () => {
     ac('/stok/malzemeler/901');
     const kirilim = await screen.findByRole('table', { name: 'Statü kırılımı' });
     expect(within(kirilim).getByText('Serbest')).toBeTruthy();
-    expect(await within(kirilim).findByText('MM-950 · OP 10 Tornalama')).toBeTruthy();
+    expect(await within(kirilim).findByText('OP 10 ✓ Tornalama bitti · MM-950 için')).toBeTruthy();
     const bakiye = screen.getByRole('table', { name: 'Bakiye satırları' });
     const satir = within(bakiye).getByText('C-01-01').closest('tr')!;
-    expect(within(satir).getByText('YM-900 (MM-950 · Rota B · OP 10 Tornalama)')).toBeTruthy();
+    expect(within(satir).getByText('OP 10 ✓ Tornalama bitti · MM-950 için')).toBeTruthy();
     expect(within(bakiye).getAllByRole('button', { name: 'Çıkış' })).toHaveLength(1);
     expect(within(bakiye).getAllByRole('button', { name: 'Taşı' })).toHaveLength(1);
     // Statüye geçen malzeme emre ayrılır: kırılımda rezerve toplamı, Rezerve kartında emir no ile; müdür kaldırabilir ve ayırabilir.

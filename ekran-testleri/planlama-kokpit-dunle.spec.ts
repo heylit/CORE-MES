@@ -1,9 +1,10 @@
 import type { Page, Route } from '@playwright/test';
 import { expect, tasmaOlc, test } from './ortak.ts';
+import { bakisSec, kipMenusu } from './kokpit-gorunum.ts';
 import { durumCevabi, type DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import type { DunkuPlanCevabi } from '#paylasilan/sozlesme/plan-dunle.ts';
 
-// Kart 4236 K4: Kokpit "Dünle karşılaştır". Diğer menüsünden açılır, tahtanın üstünde panel; seçilen anı (tesis saati) sunucuya ISO an
+// Kart 4236 K4: Kokpit "Dünle karşılaştır". Kip menüsünden (4662) açılır, tahtanın üstünde panel; seçilen anı (tesis saati) sunucuya ISO an
 // olarak sorar; kayıt yoksa söyler; Kapat kapatır. Çalışma, kaynak ve dünkü plan ağ katmanında uydurmadır (page.route, ORN- veri).
 // Sayfa hiçbir adımda yatay taşmaz.
 test.use({ hesap: 'ornek.yonetici' });
@@ -82,7 +83,7 @@ for (const buyukYazi of [false, true]) {
     const ad = `${proje}${buyukYazi ? '-yazi130' : ''}`;
     const tasma = async () => { expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0); };
 
-    await kokpit.getByRole('button', { name: 'Diğer' }).click();
+    await kipMenusu(kokpit);
     await page.screenshot({ path: `/tmp/tmiv2-ekran/4236-k4-d1-menu-${ad}.png` });
     await page.getByRole('menuitemcheckbox', { name: /Dünle karşılaştır/ }).click();
     const panel = kokpit.getByRole('region', { name: 'Dünle karşılaştır' });
@@ -149,7 +150,7 @@ for (const buyukYazi of [false, true]) {
     await expect(kokpit).toBeVisible({ timeout: 20_000 });
     const karsilama = page.getByRole('button', { name: 'Başlayalım' });
     if (await karsilama.isVisible()) await karsilama.click();
-    await kokpit.getByRole('button', { name: 'Diğer' }).click();
+    await kipMenusu(kokpit);
     await page.getByRole('menuitemcheckbox', { name: /Dünle karşılaştır/ }).click();
     const panel = kokpit.getByRole('region', { name: 'Dünle karşılaştır' });
 
@@ -196,7 +197,7 @@ for (const buyukYazi of [false, true]) {
 
     // D4: tahtada yeri değişen işin seçilen andaki onaylı yeri kesik hayalettir ("dünkü yer"); yerinde kalan ve yeni işte hayalet yok.
     // Tezgâhlar gözünde Göster'den sonra hayalet (ORN-T1) ve işin bugünkü çubuğu (ORN-T2) aynı görünümdedir (Arayüz D4 2).
-    await kokpit.getByRole('button', { name: 'Tezgâhlar' }).first().click();
+    await bakisSec(kokpit, 'İstasyonlar');
     const hayalet = kokpit.locator('[data-eski-is="S2.a1"]');
     await expect(hayalet).toHaveCount(1);
     await expect(hayalet).toHaveAttribute('title', /itibarıyla onaylı yeri/);

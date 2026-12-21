@@ -75,7 +75,7 @@ describe('stok (gerçek PostgreSQL): sayım farkı onay bildirimi (4445)', () =>
   type Satir = { kisiId: number; baslik: string; metin: string | null; yapildi: boolean };
   const bildirimler = (tur: string, sayan = 'sayici') => o().sahip.sorgu<Satir>(
     `SELECT kisi_id AS "kisiId", baslik, metin, yapildi IS NOT NULL AS yapildi FROM bildirim_kaydi
-      WHERE tur = $1 AND tekil_anahtar LIKE $1 || ':sayan-' || $2 || '%' ORDER BY kisi_id, id`, [tur, String(kim(sayan))]);
+      WHERE NOT kendi_gonderdi AND tur = $1 AND tekil_anahtar LIKE $1 || ':sayan-' || $2 || '%' ORDER BY kisi_id, id`, [tur, String(kim(sayan))]);
   const kuyruk = (tur: string) => o().sahip.sorgu<{ kisiId: number; baslik: string }>(
     'SELECT kisi_id AS "kisiId", baslik FROM bildirim_eposta_kuyrugu WHERE tur = $1 ORDER BY id', [tur]);
   const sifirla = async () => {

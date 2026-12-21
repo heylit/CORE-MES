@@ -52,6 +52,9 @@ export const test = temel.extend<TestFixture>({
         // Karşılama kişiyle birlikte tesis gününü saklar (istemci/src/ortak/veri/karsilama.ts); gün bu sayfanın saatiyle hesaplanır.
         const gun = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(Date.now());
         localStorage.setItem('tmi.karsilama', `${String(id)}|${gun}`);
+        // 4662: Kokpit'in ilk görünümü Emirler · Tablo'dur; var olan ekran testleri Gantt tahtasını sınar. Kayıt yoksa Gantt yazılır,
+        // test içinde seçilen görünüm yeniden yüklemede korunur.
+        if (localStorage.getItem('coremes.kokpit-gorunum') === null) localStorage.setItem('coremes.kokpit-gorunum', JSON.stringify({ bakis: 'emir', kip: 'gantt' }));
       } catch { /* depo kapalıysa ekran yine açılır; örten pencereyi test görür */ }
     }, kisiId);
     // Playwright'ın istek havuzu boşta soketi süresiz tutar, sunucu 5 sn sonra kapatır: kapanan sokete giden ilk istek ECONNRESET alır.

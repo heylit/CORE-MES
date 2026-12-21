@@ -55,7 +55,7 @@ describe('Statü değiştir (3999 b, 4105 a)', () => {
     fireEvent.click(within(statulu).getByRole('button', { name: 'Statü değiştir' }));
     const pencere = await screen.findByRole('dialog');
     expect([...(within(pencere).getByLabelText(/^Nereye/) as HTMLSelectElement).options].map((o) => o.textContent)).toEqual(['Serbest']);
-    expect(pencere.querySelector('.tc-stok-not')?.textContent).toMatch(/OP 10 Torna\) statüsünde 3 adet · parti LT-4/);
+    expect(pencere.querySelector('.tc-stok-not')?.textContent).toMatch(/^OP 10 ✓ Torna bitti · MM-950 için statüsünde 3 adet · parti LT-4/);
     expect((within(pencere).getByLabelText(/^Miktar/) as HTMLInputElement).value).toBe('3');
     fireEvent.click(within(pencere).getByRole('button', { name: 'Statü değiştir' }));
     await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST' && i.yol === '/stok/statu-degistir')).toBe(true));

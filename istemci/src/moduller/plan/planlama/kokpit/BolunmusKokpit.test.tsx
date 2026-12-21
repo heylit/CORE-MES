@@ -11,10 +11,13 @@ import type { PlanlamaCalismasi } from '../tipler.ts';
 import type { PlanlamaDeposu } from '../veri.ts';
 import { yetkiKur } from '../yetki.ts';
 import { Kokpit } from './index.tsx';
+import { GORUNUM_ANAHTARI } from './kokpit-gorunum.ts';
+import { bakisSec } from './kokpit-test-gorunum.ts';
 
 // Kart 3681: bölünmüş adımın payları Kokpit tahtasında görünür (A). Veri uydurmadır (ORN-); sunucu çağrısı yoktur.
 saatiSabitle(ornekCalisma);
-beforeEach(() => { localStorage.clear(); });
+// 4662: bu dosya Gantt tahtasını sınar; açılış görünümü Emirler · Gantt olarak saklanır (varsayılan Emirler · Tablo).
+beforeEach(() => { localStorage.clear(); localStorage.setItem(GORUNUM_ANAHTARI, JSON.stringify({ bakis: 'emir', kip: 'gantt' })); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear(); });
 
 const DEPO = { durum: null, planSurumu: null, senaryolar: null, calismaSurumu: 4, receteRotaKaydi: null } as unknown as PlanlamaDeposu;
@@ -78,7 +81,7 @@ describe('Kokpit tahtası: bölünmüş adım payları (3681 A)', () => {
 
   it('telefon listesinde tezgâhtaki pay satırı pay yazısını ve sayılanı taşır; bölünmemiş satırda yoktur', () => {
     ac();
-    fireEvent.click(within(screen.getByRole('group', { name: 'Görünüm' })).getByRole('button', { name: 'Tezgâhlar' }));
+    bakisSec('İstasyonlar');
     const pay = [...document.querySelectorAll<HTMLElement>('.tc-pyq-liste [data-liste-pay]')];
     expect(pay.map((x) => [x.dataset['listePay'], x.textContent])).toEqual(expect.arrayContaining([['2.20', ' · 1/2 · 15 adet'], ['2.20~2', ' · 2/2 · 15 adet']]));
     const satir1 = document.querySelector<HTMLElement>('.tc-pyq-liste [data-liste-satir="2.20"]')!;

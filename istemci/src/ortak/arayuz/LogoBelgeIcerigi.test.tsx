@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import type { LogoBelgeAramaCevabi, LogoBelgeBulgusu } from '#paylasilan/sozlesme/logo.ts';
 import type { LogoBelgeIcerigiCevabi } from '#paylasilan/sozlesme/logo-belge-icerigi.ts';
 import { LogoBelgeAramasi } from './LogoBelgeAramasi.tsx';
+import { LogoBelgeIcerigi } from './LogoBelgeIcerigi.tsx';
 
 // 4172-6 (madde 1 B, madde 2 a): "İçeriği gör" pencerede ayrıntıya geçer, "Sonuçlara dön" listeyi aramayı tekrarlamadan getirir. Veri uydurmadır (ORN-).
 const BELGE: LogoBelgeBulgusu = {
@@ -86,5 +87,26 @@ describe('Logo belge içeriği (4172-6)', () => {
     const proje = await ara('proje');
     expect(within(proje).queryByRole('button', { name: 'İçeriği gör' })).toBeNull();
     expect(istekler).not.toContain('/logo/belge-icerigi-durumu');
+  });
+
+  // 4667: talep satırında hizmet "Hizmet" rozetiyle, malzeme ya da hizmet olmayan satır tür numarasıyla; malzeme ve türü okunmamış satır rozetsiz.
+  it('talep satırı türü: hizmet rozeti, başka tür numarası, malzemede rozet yok', async () => {
+    const satir = (ref: number, kod: string | null, satirTuru: number | null) => ({
+      logoKayitNo: ref, kod, ad: kod === null ? null : `ORN ${kod}`, miktar: '1', birim: 'ADET', fiyat: null, tutar: null, kdvOrani: null, karsilanan: '0', siparisNo: null, satirTuru,
+    });
+    const cevap: LogoBelgeIcerigiCevabi = {
+      durum: 'tamam', ileti: null, fiyatGorunur: false,
+      belge: {
+        tur: 'talep', logoKayitNo: 51, no: 'ORN-TF-51', belgeNo: null, tarih: '2026-12-04', iptal: false, cariKodu: null, cariAdi: null, odemePlani: null,
+        projeKodu: null, dovizTuru: null, kur: null, brut: null, iskonto: null, kdv: null, net: null,
+        satirlar: [satir(511, 'ORN-MLZ-1', 0), satir(512, 'ORN-HZM-1', 4), satir(513, null, 3), satir(514, 'ORN-MLZ-2', null)],
+      },
+    };
+    vi.stubGlobal('fetch', vi.fn(async () => json(cevap)));
+    const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={istemci}><LogoBelgeIcerigi tur="talep" logoKayitNo={51} don={() => undefined} /></QueryClientProvider>);
+    const tablo = await screen.findByRole('table', { name: 'Belge satırları' });
+    const satirlar = within(tablo).getAllByRole('row').slice(1);
+    expect(satirlar.map((r) => within(r).getAllByRole('cell')[0]!.textContent)).toEqual(['ORN-MLZ-1ORN ORN-MLZ-1', 'ORN-HZM-1HizmetORN ORN-HZM-1', '—Tür 3', 'ORN-MLZ-2ORN ORN-MLZ-2']);
   });
 });

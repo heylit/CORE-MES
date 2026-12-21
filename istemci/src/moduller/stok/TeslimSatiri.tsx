@@ -3,7 +3,8 @@ import type { Teslim } from '#paylasilan/sozlesme/stok.ts';
 import { Rozet, type RozetTonu } from '../../ortak/arayuz/index.ts';
 import { miktarMetni, TESLIM_DURUMU, zamanMetni } from './gorunum.ts';
 import { KaliteRozeti } from './ortak.tsx';
-import { useStatuAdi } from './statu.ts';
+import { useAraStok } from './statu.ts';
+import { AraStokRozeti, StatuGosterimi } from './ara-stok.tsx';
 
 export const ucMetni = (u: Teslim['kaynak']): string => (u.ad ? `${u.ad} (${u.kod})` : u.kod);
 
@@ -18,14 +19,14 @@ export function teslimRozeti(t: Teslim, simdi = Date.now()): { etiket: string; t
 // sade (4489): Okut > Elimdekiler kartı; öteki listeler (Bana gelen, terminal, okutma sonucu) bugünkü satırı kullanır.
 // gelen (4562): Okut > Bana gelen terminal kartı; sade kartla aynı kalıp, durum satırı nereden geldiğini yazar.
 export function TeslimSatiri({ t, children, sade = false, gelen = false }: { t: Teslim; children?: ReactNode; sade?: boolean; gelen?: boolean }) {
-  const statuAdi = useStatuAdi();
+  const a = useAraStok()(t.statuId);
   const d = teslimRozeti(t);
   if (!sade && !gelen) {
     return (
       <li className="tc-stok-is tc-stok-teslim-satir">
         <div>
           <strong>{t.malzemeAd ?? `Malzeme #${t.malzemeId}`} · {miktarMetni(t.miktar)}</strong>
-          <span>{ucMetni(t.kaynak)} → {ucMetni(t.hedef)} · {statuAdi(t.statuId)} <KaliteRozeti durum={t.kaliteDurumu} /></span>
+          <span>{ucMetni(t.kaynak)} → {ucMetni(t.hedef)} · <StatuGosterimi statuId={t.statuId} /> <KaliteRozeti durum={t.kaliteDurumu} /></span>
           <span className="tc-stok-mono">{t.no} · {t.gonderenAd ?? '—'} · {zamanMetni(t.gonderim)}</span>
           {t.aliciAd && <span>Alıcı: {t.aliciAd}</span>}
           {t.aciklama && <span>{t.aciklama}</span>}
@@ -42,7 +43,7 @@ export function TeslimSatiri({ t, children, sade = false, gelen = false }: { t: 
   const ayrinti = (
     <>
       <span>{ucMetni(t.kaynak)} → {ucMetni(t.hedef)}</span>
-      <span>{statuAdi(t.statuId)} <KaliteRozeti durum={t.kaliteDurumu} /></span>
+      <span><StatuGosterimi statuId={t.statuId} /> <KaliteRozeti durum={t.kaliteDurumu} /></span>
       <span className="tc-stok-mono">{t.no} · {t.gonderenAd ?? '—'} · {zamanMetni(t.gonderim)}</span>
       {t.aliciAd && <span>Alıcı: {t.aliciAd}</span>}
       {t.aciklama && <span>{t.aciklama}</span>}
@@ -64,6 +65,7 @@ export function TeslimSatiri({ t, children, sade = false, gelen = false }: { t: 
   return (
     <li className="tc-stok-kart">
       {ust}
+      {a !== null && <AraStokRozeti a={a} />}
       {durum}
       {t.redNedeni && <span className="tc-stok-kart-uyari">Red: {t.redNedeni}</span>}
       <details className="tc-stok-kart-ayrinti"><summary>Ayrıntı</summary><div className="tc-stok-kart-ayrinti-ic">{ayrinti}</div></details>

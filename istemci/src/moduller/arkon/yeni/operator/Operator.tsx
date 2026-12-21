@@ -15,7 +15,8 @@ import { CAKISMA_ILETISI, CAKISMA_OLAYI } from '../../../../../../arkon/web/src/
 import { eskiCizim, eskiCizimGorevi, type MerkezDosyasi } from '../../../../ortak/cizim/cekirdek/cizim-merkezi.ts';
 import { hazirlikUyarisi } from '../../../../../../arkon/web/src/data/cnc-hazirlik.ts';
 import { BOS_SURE, durumBaslangici, durumKaydiGerekir, sunucuSuresiniAl, sureBaslangiciOku, type SureBaslangici } from '../../../../../../arkon/web/src/data/durum-kaydi.ts';
-import { IS_DEGISIMI, nedenAdi as nedenAdiYaz } from '../../../../../../arkon/web/src/data/durus-nedeni.ts';
+import { nedenAdi as nedenAdiYaz } from '../../../../../../arkon/web/src/data/durus-nedeni.ts';
+import { IS_DEGISIMI_KODU } from '#paylasilan/sozlesme/durus-nedenleri-sabitleri.ts';
 import { EMIR_SEC_OLAYI, emirSeciminiAl, emirSirasi, kartSeciminiAl, type EmirSecimiPenceresi } from '../../../../../../arkon/web/src/data/emir-secimi.ts';
 import { ILETI_GITMEDI } from '../../../../../../arkon/web/src/data/gonderim-hatasi.ts';
 import {
@@ -518,7 +519,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     const a = live.current.o;
     if (a && a.no === ds.orderNo && (!ds.pkgId || !a.pkg || a.pkg.id === ds.pkgId) && a.state !== ds.state) {
       autoRef.current.state = true;
-      if (a.state === 'running' && ds.state === 'paused') say('Makine başka işe devredildi · iş duraklatıldı', 'alert', 'hazard');
+      // 4649 3a: devredilen iş CORE'da "Başka cihaza devredildi" nedeniyle durur (neden pasifse eski duraklatma gelir).
+      if (a.state === 'running' && (ds.state === 'stopped' || ds.state === 'paused')) say(`Makine başka cihaza devredildi · iş ${ds.state === 'stopped' ? 'durduruldu' : 'duraklatıldı'}`, 'alert', 'hazard');
     }
     islerYaz((l) => durumEsitle(l, ds));
   };
@@ -596,19 +598,19 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     if (onceki !== iz) saveResult(o);
   }, [o.good, o.scrap, o.state, o.acks, o.toolsAt, o.sr, o.kart, o.pkg]);
 
-  /* iş değiştirme (684): çalışan iş yalnız operatör "duraklat" derse duraklatılır ve olayı yeni işin olaylarından önce gönderilir;
-     "devam" derse istasyonda birden çok iş açık kalır. */
+  /* iş değiştirme (684): çalışan iş yalnız operatör "durdur" derse durur (4649 2a: CORE'da "İş değişimi" nedenli duruş) ve olayı yeni
+     işin olaylarından önce gönderilir; "devam" derse istasyonda birden çok iş açık kalır. */
   const isGec = (i: number, duraklatilsin = false) => {
     const duraklat = duraklatilsin ? gecisteDuraklatilacaklar(isler, i) : [];
     for (const j of duraklat) {
       const x = isler[j]!;
-      const eski: Is = { ...x, state: 'paused' };
+      const eski: Is = { ...x, state: 'stopped' };
       if (!pv && istasyonTableti()) {
-        void depo.Log.add('events', { machine: MACHINE, wc: ist.wc || null, mc: (x.pkg && x.pkg.mc) || curMc(), orderNo: x.no, pkgId: x.pkg ? x.pkg.id : null, state: 'paused', reason: IS_DEGISIMI, planned: null });
+        void depo.Log.add('events', { machine: MACHINE, wc: ist.wc || null, mc: (x.pkg && x.pkg.mc) || curMc(), orderNo: x.no, pkgId: x.pkg ? x.pkg.id : null, state: 'stopped', reason: IS_DEGISIMI_KODU, planned: planliMi(IS_DEGISIMI_KODU) });
       }
       saveResult(eski, 'result');
     }
-    if (duraklat.length) islerYaz((l) => l.map((x, j) => (duraklat.includes(j) ? { ...x, state: 'paused' } : x)));
+    if (duraklat.length) islerYaz((l) => l.map((x, j) => (duraklat.includes(j) ? { ...x, state: 'stopped' } : x)));
     aiYaz(i);
   };
 
@@ -2193,7 +2195,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       ) : null}
       {ov === 'gecis' && gecis ? (
         <GecisPenceresi calisanlar={gecisteDuraklatilacaklar(isler, gecis.i).map((j) => isler[j]!.no)} hedef={isler[gecis.i]?.no ?? ''}
-          kapat={() => { ovYaz(null); gecisYaz(null); }} devam={() => gecisiBitir(false)} duraklat={() => gecisiBitir(true)} />
+          kapat={() => { ovYaz(null); gecisYaz(null); }} devam={() => gecisiBitir(false)} durdur={() => gecisiBitir(true)} />
       ) : null}
       {ov === 'call' ? <CagriPenceresi kapat={() => ovYaz(null)} cagir={(c) => { ovYaz(null); startCall(c); }} /> : null}
       {ov === 'calltrack' && call ? <CagriTakibi cagri={call} kapat={() => ovYaz(null)} yanitla={replyCall} bitir={endCall} /> : null}
@@ -2270,11 +2272,11 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     const gor: Gorunum = mv === 'bild' || tumMV.some((x) => x.id === mv) ? mv : 'prod';
     const dahaSecili = dahaMV.find((x) => x.id === gor) ?? null;
     const acikIsSayisi = isler.filter((x) => !x.empty && x.state !== 'done').length;
-    // 4294 (M11): şimdiki iş çubuğu her zaman ekrandaki (aktif) işi gösterir; ana düğme durumuna göre Başlat, Duraklat ya da Devam;
+    // 4294 (M11): şimdiki iş çubuğu her zaman ekrandaki (aktif) işi gösterir; ana düğme durumuna göre Başlat, Devam ya da (4649 a) Durdur;
     // +1 yalnız iş sürerken ve sayım yetkisinde (SmartES sayımlı işte yok). Bitir burada yoktur (yanlış dokunuşla bitmesin; tam ekranda basılı tut).
     const simdikiIs = (() => {
       const dl = cubukDugmeleri(o.state, bekletmeKilitli).filter((d) => !d.tut);
-      const ana = ['pause', 'resume', 'start'].map((e) => dl.find((d) => d.eylem === e)).find((d) => d !== undefined) ?? null;
+      const ana = ['resume', 'start', 'stop'].map((e) => dl.find((d) => d.eylem === e)).find((d) => d !== undefined) ?? null;
       const iyi = o.state === 'running' && uretir && !smartesIs && !smartesSayimi(o) ? tuslar.find((t) => t.ton === 'iyi') ?? null : null;
       const oran = o.target ? Math.min(100, Math.round(o.good * 100 / o.target)) : 0;
       return (

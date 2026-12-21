@@ -22,7 +22,7 @@ import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet, fasonEksikGonderi
 import { FASON_GONDERIMI } from './sorgular.ts';
 import { FASON_DONUS_KARANTINA, FASON_ISI_SIPARISTEN_FARKLI, FASON_DONUS_PARCA_GITMEDI, FASON_DONUS_HEPSI_DONDU, FASON_DONUS_YETKI_DISI, SIPARIS_BAGI_BEKLEMIYOR, SIPARIS_BAGI_FIRMA_FARKLI, SIPARIS_BAGI_HIZMET_DEGIL } from './kurallar.ts';
 import { testAcilisKontrolModeli } from '../uretim-emirleri/disari.ts';
-import { FASON_GIDIS_ASIMI } from '../uretim-emirleri/disari.ts';
+import { FASON_GIDIS_ASIMI, FASON_SIRASI_DEGIL } from '../uretim-emirleri/disari.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 4298: bu dosya geçiş öncesi (eski kontrol modelli) emrin davranışını sınar; yeni emir 'rota' açılır.
@@ -329,6 +329,49 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
     await o().sahip.sorgu("INSERT INTO uretim_emirleri_fason_hareketi (is_emri_id, yon, adet, hurda_adet, kisi_id, zaman) VALUES ($1, 'donus', 4, 0, $2, now())", [e.fasonIsEmriId, yoneticiId]);
     const dondu = await fasonKabulu(sip.siparisSatirId, urunNo, 3, e.fasonIsEmriId, undefined, krn);
     assert.deepEqual([dondu.durum, dondu.govde.mesaj], [400, FASON_DONUS_HEPSI_DONDU]);
+  });
+
+  // 4668 D2 (Risk k4, Test T9-T11): Üretim akışında önceki adım başlamadan gidiş 'fason-sira' elle engelidir; parça önceki adımda sayılmadığı
+  // için 4560 aşımı da birlikte çıkar: tek onay, iki defter satırı. Alanı taşımayan istek (Okut, Dış operasyonlar) bugünkü gibi durur; Durdur'da
+  // onaylı istek de durur. Sonra önceki adım başlar ve sayılır: 4657 bekçisi sağlamın gidenin altına inmesini reddeder.
+  test('4668 D2: önceki adım başlamadan Üretim akışından gidiş uyarıyla geçer; öteki yollar ve Durdur bugünkü gibi; defterde iki satır', async () => {
+    const f = await fasonFirmaKur(false);
+    const m1 = await makineKur();
+    const m3 = await makineKur();
+    const { uretimEmriId: id, isEmriIdleri } = await o().vt.tx(async (db) => uretimEmriAc(db, kullanici('planlama_proje'), {
+      projeId: denemeProjeId, malzemeNo: urunNo, adet: 10, teslim: null, kaynakRotaRevizyonId: await revizyon(urunNo),
+      isEmirleri: [adim(1, { tur: 'makine', id: m1 }), adim(2, { tur: 'fason', id: f.firmaId }), adim(3, { tur: 'makine', id: m3 })],
+    }));
+    const fasonIs = isEmriIdleri[1]!;
+    const gidis = (govde: object) => istek<{ mesaj?: string; ayrinti?: { elleEngelleri?: { kod: string; metin: string }[] } }>(
+      'depo', 'POST', `/adimli-emirler/${String(id)}/is-emirleri/${String(fasonIs)}/fason-gidis`, govde);
+    const kip = (deger: 'durdur' | 'uyar') => o().sahip.sorgu(
+      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('uretim-emirleri.elle-engel-fason-sira', $1, $2)
+       ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`, [JSON.stringify(deger), yoneticiId]);
+    const giden = async () => Number((await o().sahip.tek<{ n: string }>("SELECT COALESCE(sum(adet), 0)::text AS n FROM uretim_emirleri_fason_hareketi WHERE is_emri_id = $1 AND yon = 'gidis'", [fasonIs]))!.n);
+    const izler = () => o().sahip.sorgu<{ kural: string; kip: string }>('SELECT kural, kip FROM emir_adimi_kural_gecisi WHERE is_emri_id = $1 ORDER BY id', [fasonIs]);
+
+    const alansiz = await gidis({ adet: 3 });
+    assert.deepEqual([alansiz.durum, alansiz.govde.mesaj], [409, FASON_SIRASI_DEGIL], 'Okut ve Dış operasyonlar (alansız) bugünkü gibi durur');
+    const sor = await gidis({ adet: 3, engelOnayi: false });
+    assert.equal(sor.durum, 409);
+    assert.deepEqual(sor.govde.ayrinti?.elleEngelleri?.map((x) => x.kod), ['fason-sira', 'fason-gidis-asimi']);
+    assert.deepEqual([await giden(), (await izler()).length], [0, 0], 'onaysız istek hiçbir şey yazmaz');
+    await kip('durdur');
+    const durdur = await gidis({ adet: 3, engelOnayi: true });
+    assert.deepEqual([durdur.durum, durdur.govde.mesaj], [409, FASON_SIRASI_DEGIL], 'Durdur onaylı istekte de durur');
+    await kip('uyar');
+    const onayli = await gidis({ adet: 3, engelOnayi: true });
+    assert.equal(onayli.durum, 200, JSON.stringify(onayli.govde));
+    // Önceki adım hiç başlamadığı için istasyonunun stok konumu yoktur: gidiş yazılır, parça stokta taşınamaz (4000, eksik sayılır).
+    assert.deepEqual([await giden(), (onayli.govde as { tasinamayan?: number }).tasinamayan], [3, 3], 'gidiş yazılır, taşınamayan cevapta');
+    assert.deepEqual(await izler(), [{ kural: 'fason-sira', kip: 'elle' }, { kural: 'fason-gidis-asimi', kip: 'elle' }], 'tek onay, iki defter satırı');
+    // 4657 k1 bu yolla: önceki adım başlar, 5 sayılır; sağlam gidenin (3) altına inemez.
+    assert.equal((await terminal(id, 'baslat')).durum, 200);
+    assert.equal((await terminal(id, 'sayim', { tur: 'saglam', adet: 5 })).durum, 200);
+    await ilkParcaOnay(id);
+    const dus = await terminal(id, 'sayim', { tur: 'saglam', adet: -3 });
+    assert.deepEqual([dus.durum, dus.govde.mesaj], [409, 'OP 20 fasonuna 3 parça gitti; önceki adımın sağlamı 3 adedin altına inemez.']);
   });
 
   // 4560 D2 (karar 17.12 madde 3, Risk tur 2): Üretim akışının fason satırı gönderilebilir adedi aşabilir. Alanı taşımayan istek (Fasona

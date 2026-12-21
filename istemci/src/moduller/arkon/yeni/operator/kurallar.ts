@@ -439,13 +439,13 @@ function durumDugmeleriHam(durum: string): DurumDugmesi[] {
   ];
   if (durum === 'setup') return [{ key: 's', eylem: 'start', simge: 'play', etiket: 'Üretime Geç', ton: 'run', ana: true }];
   if (durum === 'running') return [
-    // 2000 b: ana düğme Durdur; dokununca neden penceresi açılır, kayıt bildirimden geri alınır. Nedensiz Duraklat basılı tutulur.
+    // 2000 b: ana düğme Durdur; dokununca neden penceresi açılır, kayıt bildirimden geri alınır. 4649 a: nedensiz Duraklat yoktur,
+    // duruşun tek yolu nedenli Durdur (duraklatılmış eski iş yalnız Devam Et ile sürer).
     { key: 'x', eylem: 'stop', simge: 'stop', etiket: 'Durdur', ton: 'stop', ana: true },
-    { key: 'p', eylem: 'pause', simge: 'pause', etiket: 'Duraklat', ton: 'hold', tut: true },
     { key: 'f', eylem: 'finish', simge: 'flag', etiket: 'Bitir', ton: 'done', tut: true },
   ];
+  // 4649 1a: eski duraklatılmış iş yalnız Devam Et ile sürer (CORE duraklamış işi durdurmaz: DURAKLI_DURDUR) ya da bitirilir.
   if (durum === 'paused') return [
-    { key: 'x', eylem: 'stop', simge: 'stop', etiket: 'Durdur', ton: 'stop' },
     { key: 'r', eylem: 'resume', simge: 'play', etiket: 'Devam Et', ton: 'run', ana: true },
     { key: 'f', eylem: 'finish', simge: 'flag', etiket: 'Bitir', ton: 'done', tut: true },
   ];
@@ -457,11 +457,11 @@ function durumDugmeleriHam(durum: string): DurumDugmesi[] {
 }
 // 4637 F2 a: geri alınabilir son işlemin iletisi tuş sütununda bu kadar durur (Bildirimler satırındaki kendi süresindedir).
 export const GERI_AL_TUS_MS = 5000;
-// 3583 Y4: eylem satırı sabit üç yuvadır (Başlat ya da Durdur · Duraklat ya da Hazırlık · Bitir). Durumun düğmesi olmayan yuva yerinde
+// 3583 Y4: eylem satırı sabit üç yuvadır (Başlat ya da Durdur · Durdur ya da Hazırlık · Bitir). Durumun düğmesi olmayan yuva yerinde
 // pasif kalır; yuva yer değiştirmez, çünkü düğme sayısı durumla oynayınca operatörün parmağı yanlış düğmeye düşüyordu.
 export type DugmeYuvasi = 'ana' | 'ara' | 'bitir';
 export interface SabitDugme extends DurumDugmesi { yuva: DugmeYuvasi }
-const YEDEK_ARA: DurumDugmesi = { key: 'ara', eylem: 'pause', simge: 'pause', etiket: 'Duraklat', ton: 'hold', tut: true, kapali: true };
+const YEDEK_ARA: DurumDugmesi = { key: 'ara', eylem: 'setup', simge: 'wrench', etiket: 'Hazırlık', ton: 'hazard', kapali: true };
 const YEDEK_BITIR: DurumDugmesi = { key: 'bitir', eylem: 'finish', simge: 'flag', etiket: 'Bitir', ton: 'done', tut: true, kapali: true };
 export function sabitDugmeler(durum: string, beklemede = false): SabitDugme[] {
   const l = durumDugmeleri(durum, beklemede);
@@ -471,14 +471,13 @@ export function sabitDugmeler(durum: string, beklemede = false): SabitDugme[] {
   return [{ ...ana, key: 'ana', yuva: 'ana' }, { ...ara, key: 'ara', yuva: 'ara' }, { ...bitir, key: 'bitir', yuva: 'bitir' }];
 }
 // Telefonun alt eylem çubuğu (618, 615-1 b): üç yuva da çubuktadır. Durdur dokunuşla duruş nedeni penceresini açar, orada onaylanır;
-// Duraklat çubukta dokunuşla çalışır. Bitir basılı tutulur ve dar ekranda ilk bakışta görünsün diye kaydırılan sayfada değil çubuktadır (4160).
+// Bitir basılı tutulur ve dar ekranda ilk bakışta görünsün diye kaydırılan sayfada değil çubuktadır (4160).
 export function cubukDugmeleri(durum: string, beklemede = false): SabitDugme[] {
   return sabitDugmeler(durum, beklemede).map((d) => (d.yuva === 'bitir' ? d : (({ tut: _tut, ...g }) => g)(d)));
 }
 // 4294 (M14, sürüm 2b): telefonda tek tuş. Üst sıra "şimdi ne yapılır": geniş tuş (bekleyen işte Başlat, duraklamışta Devam, iş sürerken
-// İyi +1 ve yanında yuvarlak Duraklat, hedef dolunca Bitir); alt sıra ikincil küçük düğmeler (Hurda +1, Bitir, Durdur, Hazırlık). O durumda
-// çalışmayan düğme çizilmez; koşulla kapalı olan (beklemede, sayım kapalı) kapalı çizilir. Bitir her yerde basılı tutulur (4160), Duraklat
-// dokunuşla ve geri alınabilir. Hedef dolunca İyi +1 kaybolmaz: hedef aşımı "Uyarıyla geç"te alt sıraya iner, "Durdur"da çizilmez (T5).
+// İyi +1, hedef dolunca Bitir; 4649 a: yuvarlak Duraklat kalktı); alt sıra ikincil küçük düğmeler (Hurda +1, Bitir, Durdur, Hazırlık). O durumda
+// çalışmayan düğme çizilmez; koşulla kapalı olan (beklemede, sayım kapalı) kapalı çizilir. Bitir her yerde basılı tutulur (4160). Hedef dolunca İyi +1 kaybolmaz: hedef aşımı "Uyarıyla geç"te alt sıraya iner, "Durdur"da çizilmez (T5).
 // SmartES sayımlı işte geniş tuş yoktur, bilgi yazar; Bitir alt sırada kalır (B2).
 export type TekTusOgesi = { tur: 'durum'; d: DurumDugmesi } | { tur: 'iyi' } | { tur: 'hurda' } | { tur: 'bilgi' };
 export interface TekTusDuzeni { genis: TekTusOgesi | null; yuvarlak: DurumDugmesi | null; alt: TekTusOgesi[] }
@@ -493,8 +492,7 @@ export function tekTusDuzeni(durum: string, s: {
   const hurda: TekTusOgesi[] = s.hurdaVar && HURDA_SAYILIR.has(durum) ? [{ tur: 'hurda' }] : [];
   const bitir = bul('finish'), durdur = bul('stop');
   if (durum === 'running') {
-    const ara = bul('pause');
-    const yuvarlak = ara === null ? null : (({ tut: _tut, ...g }) => g)(ara);
+    const yuvarlak = null;
     if (s.smartesSayim) return { genis: { tur: 'bilgi' }, yuvarlak, alt: [...hurda, ...ogeler(bitir, durdur)] };
     if (s.hedefDolu && bitir) {
       const iyi: TekTusOgesi[] = s.iyiVar && s.hedefKipi !== 'durdur' ? [{ tur: 'iyi' }] : [];

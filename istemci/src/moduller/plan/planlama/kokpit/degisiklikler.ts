@@ -129,8 +129,9 @@ export function degisiklikler({ m, bekleyen, olaylar, zaman, an }: DegisiklikGir
   return [...veri, ...saha, ...geride];
 }
 
-const PARCA: Record<DegisiklikBasligi, string> = { veri: 'veri', saha: 'saha', geride: 'geride' };
-// Şeridin kapalı satırındaki döküm: "2 veri · 1 saha · 2 geride" (başlıkların kısa adlarıyla); sıfır olan tür yazılmaz.
+// 4662: "geride" çipteki adet geriliğiyle (sayım) karışmasın: burada sayılan, başlama saati geçip başlamamış iştir.
+const PARCA: Record<DegisiklikBasligi, string> = { veri: 'veri', saha: 'saha', geride: 'başlamadı' };
+// Şeridin kapalı satırındaki döküm: "2 veri · 1 saha · 2 başlamadı" (başlıkların kısa adlarıyla); sıfır olan tür yazılmaz.
 export function degisiklikDokumu(l: readonly Degisiklik[]): string {
   return BASLIKLAR.map((b) => [b, l.filter((x) => x.baslik === b).length] as const).filter(([, n]) => n > 0).map(([b, n]) => `${String(n)} ${PARCA[b]}`).join(' · ');
 }

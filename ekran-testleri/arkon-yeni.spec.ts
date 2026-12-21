@@ -346,7 +346,7 @@ test.describe('A1 Operatör', () => {
       }
     });
 
-    // 1070 ve 3353: kabuk menüleri açıkken sol sütun kaymaz; şerit, iş kartı, Şimdi şeridi, sayaç ve Durdur, Duraklat, Bitir tek
+    // 1070 ve 3353: kabuk menüleri açıkken sol sütun kaymaz; şerit, iş kartı, Şimdi şeridi, sayaç ve durum düğmeleri (Durdur, Bitir) tek
     // ekrandadır. 1063: sütun yine de kayarsa düğmeler sütunun altında görünür kalır, sayaç tuşlarının üstüne binmez.
     for (const hesap of ['ornek.yonetici', 'ornek.operator1'] as const) {
       test.describe(`durum düğmeleri · ${hesap}`, () => {

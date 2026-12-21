@@ -150,7 +150,7 @@ describe('stok (gerçek PostgreSQL)', () => {
     const bos = await depo('GET', '/stok/statuler');
     assert.equal(bos.durum, 200);
     assert.deepEqual(bos.govde, { statuler: [] });
-    const statu: Statu = { id: 7, malzemeNo: 'YM-900', ad: 'OP 10 Tornalama', kaynakAdim: '12-o10', urunKodu: 'MM-950', revizyon: 'B', renk: 'x', tur: 'YM', zaman: '2026-10-05T08:00:00+03:00' };
+    const statu: Statu = { id: 7, malzemeNo: 'YM-900', ad: 'OP 10 Tornalama', kaynakAdim: '12-o10', urunKodu: 'MM-950', urunAd: 'Deneme mamul', revizyon: 'B', renk: 'x', tur: 'YM', zaman: '2026-10-05T08:00:00+03:00' };
     statuListesiCozucusu(async () => [statu]);
     try {
       const c = await depo('GET', '/stok/statuler');

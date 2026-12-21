@@ -409,6 +409,8 @@ export const statuSemasi = z.object({
   kaynakAdim: z.string(),
   // Statü hangi mamülün adımıdır: kaynak adımın ürününün stok kodu (aynı HM farklı mamüllerde ayrı statü olur). Eski biçimli adımda null.
   urunKodu: z.string().nullable(),
+  // Aynı ürünün adı: ara stok ekranda ham malzemeyle değil ürünle başlar (4660). Ürün kartı okunamazsa null.
+  urunAd: z.string().nullable(),
   // Statünün açıldığı rota revizyonunun harfi (her revizyon kendi statüsünü açar); revizyonsuz rotada null.
   revizyon: z.string().nullable(),
   renk: z.string(),

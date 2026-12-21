@@ -280,6 +280,13 @@ export const URETIM_EMIRLERI_AYARLARI = {
     aciklama: `Durdur: fasona en çok önceki adımın sağlam sayılanı gider. Uyarıyla geç: gidiş onayla yazılır; istasyonda olmayan parça orada eksiye düşer, firmaya tam adet gider. Önceki adım sonradan sayılınca eksi kapanır.`,
     degistirenEkran: ELLE_GIRISI_EKRANI,
   },
+  // 4668 D2 (kullanıcı 21.12): Üretim akışı düzeltme noktasıdır; önceki adım başlamadan da fasona gidiş onayla yazılır.
+  'uretim-emirleri.elle-engel-fason-sira': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'uyar', secenekler: ELLE_KIPLERI,
+    baslik: 'Elle üretim girişi: önceki adım başlamadan fasona gidiş',
+    aciklama: `Durdur: önceki adım başlamadan fasona gidiş yazılmaz. Uyarıyla geç: gidiş onayla yazılır ve geçiş defterine girer. Okut, Dış operasyonlar ve sevkiyatta kural değişmez.`,
+    degistirenEkran: ELLE_GIRISI_EKRANI,
+  },
   // 4471 (kullanıcı 14.12): Üretim Hazırlık'tan gönderirken eksik bilgi. Kurulumda Uyarır; hangi türde gerektiğini Hazırlık şablonu söyler.
   // İstasyon ve rota girdisi bu satırlardan bağımsız her etkide durdurur (#1257, #1372).
   'uretim-emirleri.gonderme-adim': {

@@ -56,12 +56,13 @@ test('Kokpit 4302: personel kısıtı kapalıyken uyarı ve Kısıtları aç; a�
   await kokpitAc(page, ac);
   const kutu = page.locator('[data-personel-uyari]');
   await expect(kutu).toBeVisible();
-  await expect(kutu).toContainText(UYARI);
-  await expect(kutu).toContainText('Kapalı: Operatör sayısı, Operatör yetkinliği (tezgâh grubu).');
+  // 4662: sade düzende araç satırında tek çip; uyarının tam metni ve kapalı kısıtlar ipucundadır.
+  await expect(kutu).toContainText('Personel kısıtı kapalı');
+  await expect(kutu).toHaveAttribute('title', `${UYARI} Kapalı: Operatör sayısı, Operatör yetkinliği (tezgâh grubu).`);
   const dugme = kutu.getByRole('button', { name: 'Kısıtları aç' });
   await expect(dugme).toBeInViewport();
   // Okunur: başlık kesilmez (kutusundan taşmaz), sayfa yatay taşmaz.
-  const baslik = kutu.locator('.tc-bant-baslik');
+  const baslik = kutu.locator('b');
   expect(await baslik.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   await page.screenshot({ path: `/tmp/tmiv2-ekran/4302-uyari-${bilgi.project.name}.png` });
@@ -81,11 +82,12 @@ test('Kokpit 4302: %130 yazıda uyarı okunur, taşma yok', async ({ page, ac, a
   await sunucu(page, ['personel']);
   await kokpitAc(page, ac);
   const kutu = page.locator('[data-personel-uyari]');
-  await expect(kutu).toContainText(UYARI);
+  await expect(kutu).toContainText('Personel kısıtı kapalı');
+  await expect(kutu).toHaveAttribute('title', new RegExp(`^${UYARI.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
   const dugme = kutu.getByRole('button', { name: 'Kısıtı aç' });
   await dugme.scrollIntoViewIfNeeded();
   await expect(dugme).toBeInViewport();
-  expect(await kutu.locator('.tc-bant-baslik').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  expect(await kutu.locator('b').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   expect(ag.hatalar).toEqual([]);
 });

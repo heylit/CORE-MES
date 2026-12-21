@@ -4577,15 +4577,16 @@ export async function belgeGenelGiderOranlari(db: Db, belgeIdler: readonly numbe
 // talep açılınca Logo kaydına ve satırlarına bağlanır, Logo'ya gönderilmez. Uygunluk önizlemede logo modülünde de bu işlevle sorulur.
 export interface LogodanTalep {
   logoKayitNo: number; logoNo: string; logoTarihi: string | null; projeId: number | null;
-  kalemler: readonly { malzemeNo: number; miktar: string; logoSatirRef: number }[];
+  // 4667: hizmet true ise kalem Logo'nun hizmet satırıdır; kart alınan hizmet kartı olmalıdır (yoksa malzeme talebine uygun kart).
+  kalemler: readonly { malzemeNo: number; miktar: string; logoSatirRef: number; hizmet?: boolean }[];
   // 4419 S3: otomatik almada harekete ve nota yazılır (ör. "Logo otomatik alma (anahtarı açan)"); elle almada yok.
   kaynak?: string;
   // 4429: Logo kaydının firma ve dönemi (bağ damgası); bilinmiyorsa boş.
   yer?: s.LogoYeri;
 }
-export async function logoTalepKartReddleri(db: Db, nolar: readonly number[]): Promise<Map<number, string | null>> {
+export async function logoTalepKartReddleri(db: Db, nolar: readonly number[], tur: 'malzeme' | 'hizmet' = 'malzeme'): Promise<Map<number, string | null>> {
   const kartlar = await malzemeOzetleri(db, [...new Set(nolar)]);
-  return new Map([...new Set(nolar)].map((no) => [no, talepKartiReddi(kartlar.get(no), 'malzeme')]));
+  return new Map([...new Set(nolar)].map((no) => [no, talepKartiReddi(kartlar.get(no), tur)]));
 }
 export interface LogoTalepBagi { talepId: string; sayiId: number; no: string; firma: number | null; donem: number | null; zaman: Date | null }
 // 4429: aynı kayıt numarası farklı dönemlerde birden çok talebe bağlı olabilir; çağıran dönemle süzer.
@@ -4605,8 +4606,8 @@ export async function logodanTalepAc(
   if (g.kalemler.length === 0) throw gecersiz('Logo fişinde alınacak satır yok.');
   const nolar = [...new Set(g.kalemler.map((x) => x.malzemeNo))];
   const kartlar = await malzemeOzetleri(db, nolar);
-  for (const no of nolar) {
-    const red = talepKartiReddi(kartlar.get(no), 'malzeme');
+  for (const x of g.kalemler) {
+    const red = talepKartiReddi(kartlar.get(x.malzemeNo), x.hizmet === true ? 'hizmet' : 'malzeme');
     if (red !== null) throw dogrulama(red, 'kalemler');
   }
   await s.katalogEklemeKilidi(db);

@@ -8,7 +8,8 @@ import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { miktarMetni } from './gorunum.ts';
 import { hataMetni, KaliteRozeti } from './ortak.tsx';
-import { useStatuAdi } from './statu.ts';
+import { useAraStok, useStatuAdi } from './statu.ts';
+import { AraStokRozeti } from './ara-stok.tsx';
 import { StokIzgarasi, type StokGorunumleri } from './StokIzgarasi.tsx';
 import './stok.css';
 
@@ -17,6 +18,7 @@ type Satir = SahipsizStatuluCevabi['satirlar'][number];
 // 4470: ayrı sayfa değil, Malzemeler'in görünümü; görünüm cipleri tablonun araç çubuğundadır.
 export function SahipsizStatulu({ gorunumler }: { gorunumler: StokGorunumleri }) {
   const statuAdi = useStatuAdi();
+  const araStok = useAraStok();
   const liste = useQuery({ queryKey: anahtarlar.liste('sahipsiz-statulu', {}), queryFn: () => api.get<SahipsizStatuluCevabi>('/stok/sahipsiz-statulu') });
   if (liste.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (liste.isError) return <DurumKutusu durum="hata" mesaj={hataMetni(liste.error)} yenile={() => void liste.refetch()} />;
@@ -24,7 +26,7 @@ export function SahipsizStatulu({ gorunumler }: { gorunumler: StokGorunumleri })
   const sutunlar: Sutun<Satir>[] = [
     { anahtar: 'malzeme', baslik: 'Malzeme', sabit: 'sol', kes: true, hucre: (s) => <Link to={`/stok/malzemeler/${s.malzemeId}`}>{s.malzemeAd ?? `Kart ${s.malzemeId}`}</Link>, csv: (s) => s.malzemeAd ?? `Kart ${s.malzemeId}` },
     { anahtar: 'kod', baslik: 'Stok kodu', mono: true, hucre: (s) => s.malzemeKod ?? '—' },
-    { anahtar: 'statu', baslik: 'Statü', hucre: (s) => <><Rozet ton="bilgi">{statuAdi(s.statuId)}</Rozet> <KaliteRozeti durum={s.kaliteDurumu} /></>, csv: (s) => statuAdi(s.statuId) },
+    { anahtar: 'statu', baslik: 'Statü', hucre: (s) => { const a = araStok(s.statuId); return <>{a === null ? <Rozet ton="bilgi">{statuAdi(s.statuId)}</Rozet> : <AraStokRozeti a={a} />} <KaliteRozeti durum={s.kaliteDurumu} /></>; }, csv: (s) => statuAdi(s.statuId) },
     { anahtar: 'konum', baslik: 'Konum', kes: true, hucre: (s) => (s.konumlar.length === 0 ? '—' : s.konumlar.join(', ')) },
     { anahtar: 'miktar', baslik: 'Statüde', hizala: 'sag', hucre: (s) => miktarMetni(s.miktar) },
     { anahtar: 'ayrilan', baslik: 'Emre ayrılan', hizala: 'sag', hucre: (s) => miktarMetni(s.ayrilan) },

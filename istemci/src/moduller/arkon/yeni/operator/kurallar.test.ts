@@ -21,13 +21,16 @@ const ortam = { planliMi: () => false, durusPencereleri: () => [] };
 const girdi: VardiyaOzetGirdisi = { kisi: 'Deneme Operator', istasyon: 'IST-1', cevrim: 30, olcumUygun: 2, olcumRed: 1, cagriSureleri: [], cagriAcik: false, nedenAdi: (k) => k };
 
 describe('A1 operatör kuralları', () => {
-  it('durum düğmeleri (2000 b): Durdur dokunuşla neden sorar, nedensiz Duraklat ve Bitir basılı tutulur, her durumda bir ana düğme vardır', () => {
+  it('durum düğmeleri (2000 b, 4649 a): Durdur dokunuşla neden sorar, Bitir basılı tutulur, nedensiz Duraklat hiçbir durumda yok, her durumda bir ana düğme vardır', () => {
     for (const d of ['queued', 'setup', 'running', 'paused', 'stopped', 'done']) {
       const l = durumDugmeleri(d);
       expect(l.filter((x) => x.ana).length).toBe(1);
-      for (const x of l) expect(!!x.tut).toBe(x.eylem === 'pause' || x.eylem === 'finish');
+      for (const x of l) expect(!!x.tut).toBe(x.eylem === 'finish');
+      expect(l.some((x) => x.eylem === 'pause')).toBe(false);
     }
-    expect(durumDugmeleri('running').map((x) => x.eylem)).toEqual(['stop', 'pause', 'finish']);
+    expect(durumDugmeleri('running').map((x) => x.eylem)).toEqual(['stop', 'finish']);
+    // 4649 1a: duraklatılmış eski iş bir kez Devam Et ile sürer; yeniden duraklatılamaz.
+    expect(durumDugmeleri('paused').map((x) => x.eylem)).toEqual(['resume', 'finish']);
     expect(durumDugmeleri('running').find((x) => x.ana)?.eylem).toBe('stop');
   });
 
@@ -102,20 +105,20 @@ describe('600 a: kalite istasyonu', () => {
 });
 
 describe('telefon eylem çubuğu (618, 3583)', () => {
-  it('üç yuva her durumda çubuktadır: ana eylem, Duraklat, Durdur ya da Hazırlık, ve Bitir (4160)', () => {
+  it('üç yuva her durumda çubuktadır: ana eylem, Durdur ya da Hazırlık (yoksa kapalı Hazırlık), ve Bitir (4160, 4649 a)', () => {
     const etiketler = (d: string) => cubukDugmeleri(d).map((x) => x.etiket);
     expect(etiketler('queued')).toEqual(['İşi Başlat', 'Hazırlık', 'Bitir']);
-    expect(etiketler('setup')).toEqual(['Üretime Geç', 'Duraklat', 'Bitir']);
-    expect(etiketler('running')).toEqual(['Durdur', 'Duraklat', 'Bitir']);
-    expect(etiketler('paused')).toEqual(['Devam Et', 'Durdur', 'Bitir']);
-    expect(etiketler('stopped')).toEqual(['Yeniden Başlat', 'Duraklat', 'Bitir']);
-    expect(etiketler('done')).toEqual(['Sıradaki İş', 'Duraklat', 'Bitir']);
+    expect(etiketler('setup')).toEqual(['Üretime Geç', 'Hazırlık', 'Bitir']);
+    expect(etiketler('running')).toEqual(['Durdur', 'Hazırlık', 'Bitir']);
+    expect(etiketler('paused')).toEqual(['Devam Et', 'Hazırlık', 'Bitir']);
+    expect(etiketler('stopped')).toEqual(['Yeniden Başlat', 'Hazırlık', 'Bitir']);
+    expect(etiketler('done')).toEqual(['Sıradaki İş', 'Hazırlık', 'Bitir']);
     // 4160: çubukta yalnız Bitir basılı tutulur; öteki yuvalar dokunuşla çalışır.
     for (const d of ['queued', 'setup', 'running', 'paused', 'stopped', 'done']) expect(cubukDugmeleri(d).map((x) => !!x.tut)).toEqual([false, false, true]);
   });
   it('3583: sabit yuvalar hep üç tanedir, sırası ana, ara, bitir; durumun düğmesi olmayan yuva kapalıdır', () => {
     for (const d of ['queued', 'setup', 'running', 'paused', 'stopped', 'done']) expect(sabitDugmeler(d).map((x) => x.yuva)).toEqual(['ana', 'ara', 'bitir']);
-    expect(sabitDugmeler('running').some((x) => x.kapali)).toBe(false);
+    expect(sabitDugmeler('running').map((x) => !!x.kapali)).toEqual([false, true, false]);
     expect(sabitDugmeler('queued').map((x) => !!x.kapali)).toEqual([false, false, true]);
     expect(sabitDugmeler('done').map((x) => !!x.kapali)).toEqual([false, true, true]);
   });
@@ -233,7 +236,7 @@ describe('CORE ilk parça kapısı ve eksik adette bitirme', () => {
 });
 
 describe('3050 a: beklemedeki emir terminalde', () => {
-  it('başlatan, hazırlığa geçiren ve devam ettiren düğmeler kapalı; çalışan işte Durdur, Duraklat, Bitir açık', () => {
+  it('başlatan, hazırlığa geçiren ve devam ettiren düğmeler kapalı; çalışan işte Durdur ve Bitir açık', () => {
     const kapali = (d: string) => durumDugmeleri(d, true).filter((x) => x.kapali).map((x) => x.eylem);
     expect(kapali('queued')).toEqual(['setup', 'start']);
     expect(kapali('paused')).toEqual(['resume']);

@@ -17,8 +17,8 @@ const PANEL = {
 } satisfies PanelCevabi;
 const liste = (satirlar: MalzemeStokSatiri[]): MalzemelerCevabi => ({ satirlar, toplam: satirlar.length, sayfa: 1, sayfaBoyu: 50 });
 const STATULER: Statu[] = [
-  { id: 7, malzemeNo: 'YM-001', ad: 'OP 10 Torna', kaynakAdim: '901-o10', urunKodu: 'MM-950', revizyon: 'A', renk: '#336699', tur: 'YM', zaman: '2026-10-05T08:00:00+03:00' },
-  { id: 8, malzemeNo: 'YM-001', ad: 'OP 20 Delik', kaynakAdim: '901-o20', urunKodu: 'MM-950', revizyon: 'A', renk: '#336699', tur: 'YM', zaman: '2026-10-05T08:00:00+03:00' },
+  { id: 7, malzemeNo: 'YM-001', ad: 'OP 10 Torna', kaynakAdim: '901-o10', urunKodu: 'MM-950', urunAd: null, revizyon: 'A', renk: '#336699', tur: 'YM', zaman: '2026-10-05T08:00:00+03:00' },
+  { id: 8, malzemeNo: 'YM-001', ad: 'OP 20 Delik', kaynakAdim: '901-o20', urunKodu: 'MM-950', urunAd: null, revizyon: 'A', renk: '#336699', tur: 'YM', zaman: '2026-10-05T08:00:00+03:00' },
 ];
 
 describe('Statü görünürlüğü', () => {
@@ -63,10 +63,10 @@ describe('Statü görünürlüğü', () => {
     });
     ac('/stok/malzemeler/901');
     const kirilim = await screen.findByRole('table', { name: 'Statü kırılımı' });
-    const satir = (await within(kirilim).findByText('MM-950 · OP 20 Delik')).closest('tr')!;
+    const satir = (await within(kirilim).findByText('OP 20 ✓ Delik bitti · MM-950 için')).closest('tr')!;
     expect(within(satir).getByText('Tanımlı, stok yok')).toBeTruthy();
     expect(within(satir).queryByRole('button')).toBeNull();
-    expect(within(kirilim).getByText('MM-950 · OP 10 Torna')).toBeTruthy();
+    expect(within(kirilim).getByText('OP 10 ✓ Torna bitti · MM-950 için')).toBeTruthy();
   });
   it('3877: başlıkta toplamın yanında kullanılabilir yazar; kalite kararı bekleyen statüsüz satır "Serbest" görünmez', async () => {
     const bakiye = (id: number, x: Partial<BakiyeSatiri>): BakiyeSatiri => ({
@@ -99,7 +99,7 @@ describe('Statü görünürlüğü', () => {
     ac('/stok/malzemeler/901');
     for (const ad of ['Statü kırılımı', 'Rezerve']) {
       const tablo = await screen.findByRole('table', { name: ad });
-      const hucre = (await within(tablo).findByText('MM-950 · OP 10 Torna')).closest('td')!;
+      const hucre = (await within(tablo).findByText('OP 10 ✓ Torna bitti · MM-950 için')).closest('td')!;
       expect(hucre.querySelector('small')?.textContent).toBe('Rota A');
       expect(hucre.textContent).not.toContain('YM-001');
       expect(hucre.querySelector('.tc-rozet')).toBeNull();

@@ -2,7 +2,7 @@ import { Orb, Simge } from '../../../../ortak/arayuz/index.ts';
 import { tonDurumu, type DurumDugmesi, type TekTusDuzeni, type TekTusOgesi } from './kurallar.ts';
 import type { SayimTusu } from './Parcalar.tsx';
 
-// 4294 (M14): telefonda tam ekran işin alt bölgesi. Üstte "şimdi ne yapılır" geniş tuşu (iş sürerken yanında yuvarlak Duraklat), altında
+// 4294 (M14): telefonda tam ekran işin alt bölgesi. Üstte "şimdi ne yapılır" geniş tuşu (4649 a: yuvarlak Duraklat yok), altında
 // ikincil küçük düğmeler; düzeni tekTusDuzeni verir. Bitir basılı tutulur (4160); erken bırakınca "basılı tut" söylenir.
 // Üretim SmartES'ten yapılıyorsa (pasif) düğme yoktur, nedeni yazar.
 export function TekTus({ duzen, pasif, iyi, hurda, bilgi, not = null, eylem, erken }: {
