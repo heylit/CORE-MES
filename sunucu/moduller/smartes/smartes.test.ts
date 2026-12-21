@@ -15,7 +15,7 @@ import { KAYNAK_BOS } from '../istasyonlar/disari.ts';
 import { emirBaslat, emirBitir, emirDevam, emirDuraklat, emirIptalEt, emirSayim, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { smartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
-import { ESLESMEMIS_ILETISI, IS_EMRI_PROJE_METODU, KALITE_AMBAR_KAYNAKLARI, ONAY_ILETILERI, yasakMetotMu } from './kurallar.ts';
+import { ESLESMEMIS_ILETISI, IS_EMRI_PROJE_METODU, KALITE_AMBAR_KAYNAKLARI, ONAY_ILETILERI, TANIM_LISTE_METOTLARI, TANIM_METOTLARI, yasakMetotMu } from './kurallar.ts';
 import type { IsEmriDurumuKaydi } from './kurallar.ts';
 import { aynayiBastanOku } from './yonetim.ts';
 import { kapiDurumu, gonderimTetigiDinleyicisi, gonderimTetiginiSifirla, gonderimTiki, isler } from './isler.ts';
@@ -985,11 +985,15 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
       assert.equal((await gonderimTiki(vt(), saat, projeOrtami())), undefined);
       assert.equal((await satir())?.durum, 'gonderildi');
       sahte.isleyiciler.set('ProjectList', () => ({ tur: 'fault', ileti: 'ORN liste hatası' }));
+      // İstasyon ve stok tanım anahtarı da açık: gönderim turu yine yalnız proje tanımını açtırır.
+      assert.equal((await istek('POST', '/ayarlar/smartes.tanim-gonderimi/degistir', { deger: true })).statusCode, 200);
       assert.equal((await istek('POST', '/ayarlar/smartes.proje-gonderimi/degistir', { deger: true })).statusCode, 200);
+      const istasyonStok = (['istasyon', 'stok'] as const).flatMap((t) => [TANIM_METOTLARI[t], TANIM_LISTE_METOTLARI[t]]);
       sahte.cagrilar.length = 0;
       simdi += 6_000;
       await gonderimTiki(vt(), saat, projeOrtami());
       assert.ok(sahte.cagrilar.some((c) => c.metot === 'ProjectList'), 'ayar değişti olayı turu 5 dk beklemeden çalıştırır; tur projeyi açmayı dener');
+      assert.deepEqual(sahte.cagrilar.filter((c) => istasyonStok.includes(c.metot)).map((c) => c.metot), [], 'gönderim turu istasyon ve stok tanımı göndermez');
       assert.equal(sahte.cagrilar.filter((c) => c.metot.startsWith('WorkOrdersCreateUpdate')).length, 0);
       const bekleyen = await satir();
       assert.equal(bekleyen?.son_hata, `Proje açılıyor: SmartES'te ${projeKodu} projesinin açılması bekleniyor`);
@@ -1007,11 +1011,14 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
       simdi += 60_000;
       assert.deepEqual(await gonderimTuru(vt(), projeOrtami()), { tur: 'islendi', gonderilen: 1, kapanan: 0, hatali: 0 });
       assert.equal(sahte.cagrilar.filter((c) => c.metot === IS_EMRI_PROJE_METODU).at(-1)?.parametreler['ProjectCode'], projeKodu);
+      assert.ok(sahte.cagrilar.some((c) => c.metot === 'ProjectCreateUpdate'));
+      assert.deepEqual(sahte.cagrilar.filter((c) => istasyonStok.includes(c.metot)).map((c) => c.metot), []);
       assert.equal((await rozet())?.durum, 'gonderildi');
     } finally {
       simdi = onceki;
       gonderimTetiginiSifirla();
       sahte.isleyiciler.delete('ProjectList');
+      await istek('POST', '/ayarlar/smartes.tanim-gonderimi/degistir', { deger: false });
       await istek('POST', '/ayarlar/smartes.proje-gonderimi/degistir', { deger: false });
       await ortam!.sahip.sorgu("DELETE FROM smartes_tanim_giden WHERE tur = 'proje'");
       sahte.projeler.clear();
