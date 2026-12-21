@@ -218,3 +218,6 @@
   .sa-ekran-siparis .tc-sbaslik { flex-wrap: wrap; }
   .sa-ekran-siparis .tc-sbaslik-eylem { flex: 1 1 100%; justify-content: flex-start; }
 }
+/* 4661: kesilen Tedarikçi hücresinde "Firma kayıtlı değil" rozeti "…" ile yarım kalmaz, alt satıra kırılır. */
+.sa-sp-kayitsiz { white-space: normal; }
+.sa-sp-kayitsiz .tc-rozet { white-space: normal; max-inline-size: 100%; }

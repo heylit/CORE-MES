@@ -12,6 +12,8 @@ import { MerkezEkrani } from './ekran/MerkezEkrani.tsx';
 import { BelgeEpostasiPenceresi, useBelgeEpostasiAcik, type BelgeEpostasiIstegi } from './ekran/BelgeEpostasiPenceresi.tsx';
 import { KopruBelgePenceresi } from './ekran/KopruBelgePenceresi.tsx';
 import type { BelgePenceresiAcilisi } from './merkez/belge-epostasi-kopru.ts';
+import { KayitsizFirmaPenceresi } from './ekran/KayitsizFirmaPenceresi.tsx';
+import { kayitsizFirmaKur, type KayitsizFirmaAcilisi } from './merkez/kayitsiz-firma-kopru.ts';
 import { OnayliListe } from './tedarikciler/OnayliListe.tsx';
 import { TedarikciDegerlendirme } from './tedarikciler/degerlendirme/index.tsx';
 import { DisOperasyonlar } from './dis-operasyon/DisOperasyonlar.tsx';
@@ -41,6 +43,9 @@ function Merkez({ rol, sayfa, yol }: { rol: Role; sayfa: MerkezSayfasi; yol: str
   const [eposta, epostaYaz] = useState<BelgeEpostasiIstegi | null>(null);
   // 4441: merkezin ekranları belge penceresini (Teklif Talep Formu, Sipariş Emri) köprüyle açar.
   const [belge, belgeYaz] = useState<BelgePenceresiAcilisi | null>(null);
+  // 4661 a: kayıtlı olmayan firmaya sipariş verilmez; merkezin karar ve sipariş düğmeleri firmaya bağlama penceresini köprüyle açar.
+  const [kayitsiz, kayitsizYaz] = useState<KayitsizFirmaAcilisi | null>(null);
+  useEffect(() => { if (!yazar) return undefined; kayitsizFirmaKur(kayitsizYaz); return () => { kayitsizFirmaKur(null); }; }, [yazar]);
   useEffect(() => {
     const k = kok.current;
     if (!k) return undefined;
@@ -58,6 +63,7 @@ function Merkez({ rol, sayfa, yol }: { rol: Role; sayfa: MerkezSayfasi; yol: str
       <div ref={kok} className="sa-kok" />{ekranYeri && createPortal(<MerkezEkrani />, ekranYeri)}
       <KopruBelgePenceresi istek={belge} kapat={() => { belgeYaz(null); }} eposta={epostaGorunur ? epostaYaz : undefined} />
       <BelgeEpostasiPenceresi istek={eposta} kapat={() => { epostaYaz(null); }} />
+      {yazar && <KayitsizFirmaPenceresi acilis={kayitsiz} kapat={() => { kayitsizYaz(null); }} />}
     </>
   );
 }

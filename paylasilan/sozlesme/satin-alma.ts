@@ -368,6 +368,9 @@ export const kalemFormBilgileriGovdesi = z.object({
 });
 export type KalemFormBilgileriYazimi = z.output<typeof kalemFormBilgileriGovdesi>;
 export type TalepOnayiKararYazimi = z.output<typeof talepOnayiKararGovdesi>;
+// 4661 a: kayıtlı olmayan tedarikçinin teklifi kayıtlı firmaya bağlanır (teklifin fiyatı, vadesi ve eki aynı kalır).
+export const teklifFirmasiBaglaGovdesi = z.object({ firmaId: z.number().int().positive(), ...beklenenSurum });
+export type TeklifFirmasiBaglaYazimi = z.output<typeof teklifFirmasiBaglaGovdesi>;
 export const onayaGonderGovdesi = z.object({ ...beklenenSurum });
 export const hareketSemasi = z.object({
   id: uuid,
@@ -1435,6 +1438,7 @@ export interface SatinAlmaUclari {
   'POST /satin-alma-talepleri/:id/sil': { govde: z.input<typeof talepSilGovdesi>; cevap: { tamam: true } };
   'POST /satin-alma-talepleri/:id/siparis-kalemi-degistir': { govde: z.input<typeof siparisKalemiDegistirGovdesi>; cevap: Talep };
   'POST /satin-alma-talepleri/:id/siparis-ver': { govde: z.input<typeof siparisVerGovdesi>; cevap: Talep };
+  'POST /satin-alma-talepleri/:id/teklifler/:teklifId/firma-bagla': { govde: z.input<typeof teklifFirmasiBaglaGovdesi>; cevap: Talep };
   'POST /satin-alma-talepleri/:id/parcali-onaya-gonder': { govde: z.input<typeof parcaliOnayaGonderGovdesi>; cevap: ParcaliOnayaGonderCevabi };
   'POST /satin-alma-talepleri/:id/siparis-onerisi-karari': { govde: z.input<typeof siparisOnerisiKararGovdesi>; cevap: Talep };
   'POST /satin-alma-talepleri/:id/talep-onayi': { govde: z.input<typeof talepOnayiKararGovdesi>; cevap: Talep };

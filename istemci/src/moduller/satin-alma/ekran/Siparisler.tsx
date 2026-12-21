@@ -24,6 +24,7 @@ import { BelgePenceresi } from './BelgePenceresi.tsx';
 import { bosBantAyarlari, type HazirBelge } from '../merkez/belge-pdf.ts';
 import { YeniSiparisPenceresi } from './YeniSiparisPenceresi.tsx';
 import { siparisVerAc } from '../merkez/siparis-penceresi.ts';
+import { kayitsizFirmaAc } from '../merkez/kayitsiz-firma-kopru.ts';
 import { SiparisDegerlendirPenceresi } from './SiparisDegerlendirPenceresi.tsx';
 import './siparis-grubu.css';
 
@@ -250,7 +251,9 @@ export function Siparisler() {
         </span>
       )),
     },
-    { anahtar: 'ted', baslik: 'Tedarikçi', sirala: true, kartta: true, kes: true, hucre: (s) => <b>{s.tedarikci}</b>, csv: (s) => s.tedarikci },
+    // 4661 a madde 8: kayıtlı olmayan firmaya verilmiş (kart öncesi) sipariş rozetle görünür; "Firmaya bağla" İşlem sütunundadır.
+    { anahtar: 'ted', baslik: 'Tedarikçi', sirala: true, kartta: true, kes: true, csv: (s) => (s.supplierId ? s.tedarikci : `${s.tedarikci} (firma kayıtlı değil)`),
+      hucre: (s) => (s.supplierId ? <b>{s.tedarikci}</b> : <span className="sa-ekran-govde sa-sp-kayitsiz"><b>{s.tedarikci}</b><span><Rozet ton="uyari" gorunum="cizgi">Firma kayıtlı değil</Rozet></span></span>) },
     { anahtar: 'talep', baslik: 'Talep', mono: true, kirilmaz: true, csv: (s) => s.talepNo, hucre: (s) => <span className="sa-sp-nowrap">{s.talepNo}<CizimSayisi sayi={s.cizimSayisi} /></span> },
     { anahtar: 'konu', baslik: 'Konu', kes: true, kartta: true, csv: (s) => s.talepAdi, hucre: (s) => s.talepAdi },
     // 4615: talepteki proje siparişte de görünür (Talepler ve Teklifler'deki sütunla aynı); yalnız listede projeli sipariş varken çizilir.
@@ -304,6 +307,7 @@ export function Siparisler() {
     // 4509 değerlendirmesi (bekleyen Değerlendir, değerlendirilmiş Düzelt, bekleme dışı teslimli Değerlendir).
     islemSutunu<SiparisSatiri>((s) => [
       yazar && s.onaylandi && { etiket: 'Siparişi ver', simge: 'cart', yap: () => { siparisVerAc(s.talepId); } },
+      yazar && !s.onaylandi && !s.supplierId && { etiket: 'Firmaya bağla', simge: 'user', yap: () => { kayitsizFirmaAc({ talepId: s.talepId, teklifIdler: [s.anahtar.slice(s.talepId.length + 1)] }); } },
       yazar && s.degerlendirme && s.siparisId !== null && (s.degerlendirme.bekliyor || !!s.degerlendirme.kayit || !!s.teslim)
         && { etiket: s.degerlendirme.kayit && !s.degerlendirme.bekliyor ? 'Düzelt' : 'Değerlendir', simge: 'edit', yap: () => { degerlendirYaz(s); } },
     ]),

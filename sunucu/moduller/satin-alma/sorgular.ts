@@ -637,6 +637,17 @@ export async function siparisleriLogoyaIsaretle(db: Db, talepId: string, kayitsi
     [talepId, kayitsizIletisi],
   );
 }
+// 4661 a: firmasız teklif kayıtlı firmaya bağlanır; teklifin fiyat, vade ve eki değişmez. Firması dolu teklif değişmez (null döner).
+export function teklifFirmasiniBagla(db: Db, talepId: string, teklifId: string, firmaId: number, ad: string): Promise<{ id: string } | null> {
+  return db.tek<{ id: string }>(`UPDATE satin_alma_teklif SET firma_id = $3, tedarikci_adi = $4 WHERE talep_id = $1 AND id = $2 AND firma_id IS NULL RETURNING id`,
+    [talepId, teklifId, firmaId, ad.slice(0, 160)]);
+}
+// 4661 a madde 8: kayıtsız tedarikçi yüzünden Logo'ya gönderilemeyen sipariş, firma bağlanınca kuyruğa bir kez girer (başka hata yeniden denenmez).
+export async function kayitsizSiparisiLogoyaIsaretle(db: Db, talepId: string, teklifId: string, kayitsizIletisi: string): Promise<void> {
+  await db.sorgu(`UPDATE satin_alma_siparis SET logo_gonderim_durumu = 'bekliyor', logo_hata = NULL, logo_gonderim_zamani = NULL
+    WHERE talep_id = $1 AND teklif_id = $2 AND logo_kayit_no IS NULL AND logo_gonderim_durumu = 'hata' AND logo_hata = $3 AND logo_iptal_durumu IS NULL`,
+  [talepId, teklifId, kayitsizIletisi]);
+}
 // S2 b: içeriği değişen, Logo'da kaydı olan ve iptali kuyrukta olmayan sipariş düzenleme kuyruğuna girer (hata da yeniden denenir).
 export async function siparisGuncellemesiniIsaretle(db: Db, talepId: string, teklifIdler: readonly string[]): Promise<void> {
   if (teklifIdler.length === 0) return;

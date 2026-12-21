@@ -4,7 +4,7 @@ import type { TalepKaydi as Talep, TalepYazimi } from '#paylasilan/sozlesme/sati
 import {
   VARSAYILAN_ONAY_LIMITLERI, talebinAlimlari,
   FIYAT_IZI_SINIRI, GECISLER, ISLEM, degisiklikReddi, degisiklikTuru, dortGozSonucu, fazlaTeslim, finanstanEklenenKurlar, fiyatIzleri, kullanilanParaBirimleri, gecisVarMi, gkkKalitesi, gkkSonucu, gorunenDurum, izi,
-  ILETILER, askidakiTedarikciReddi, kaliteSiparisReddi, kartBirimiReddi, yeniSiparisFirmalari, gecikmeGunu, satinAlinabilirKartReddi, hizliBaslik, hizliKalemReddi, kararDegistiMi, kartsizSiparisReddi, talepKartiReddi, kararOnayliMi, talepFisiGiderMi, ondalikKiyas, ondalikTopla, siparisFaturaFirmasi, faturaEslesmeUyarilari, siparisReddi, terminsizSiparisReddi, terminDurumu, erkenGunu, ihtiyacKaymasi, terminTakibi, type TerminKalemi, talepEdenGorunumu, birlesikTalep, tamGorurMu, teklifKuru, teslimDurumu,
+  ILETILER, kayitsizFirmaReddi, firmaBaglamaReddi, askidakiTedarikciReddi, kaliteSiparisReddi, kartBirimiReddi, yeniSiparisFirmalari, gecikmeGunu, satinAlinabilirKartReddi, hizliBaslik, hizliKalemReddi, kararDegistiMi, kartsizSiparisReddi, talepKartiReddi, kararOnayliMi, talepFisiGiderMi, ondalikKiyas, ondalikTopla, siparisFaturaFirmasi, faturaEslesmeUyarilari, siparisReddi, terminsizSiparisReddi, terminDurumu, erkenGunu, ihtiyacKaymasi, terminTakibi, type TerminKalemi, talepEdenGorunumu, birlesikTalep, tamGorurMu, teklifKuru, teslimDurumu,
 } from './kurallar.ts';
 import { birimFiyati, ondalikCarp, stokTutari, uygulananKgFiyati } from './kurallar.ts';
 import { bilinmeyenKgSatirlari, kgEskimeHatirlatmalari, kgFiyatiEskiMi, kgFiyatiKartta, kgFiyatiYasi, kgSapanMi, kgSapmasi, kgSonAlislari, ondalikBol, sonAlisKgFiyati } from './kurallar.ts';
@@ -1233,3 +1233,33 @@ test('4508 (Risk D5): eski istemcinin null ya da gelmeyen seçimi satın alma i�
   assert.equal(degisiklikTuru(eski, { ...T, teklifIstekleri: [{ ...istek, kalemIdleri: ['k2'] }] }).satinAlma, true);
   assert.equal(degisiklikTuru(eski, { ...T, teklifIstekleri: [eski.teklifIstekleri[0]!, { firmaId: 2, gonderim: null, sonTarih: null }] }).satinAlma, true);
 });
+
+test('4661 a: kayıtsız firma onaya girişte, onayda ve yeni siparişte reddedilir; eski kayıtsız siparişin yeniden kaydı serbesttir', () => {
+  const teklifler = [{ id: 'a', firmaId: 1, tedarikciAdi: 'ORN A' }, { id: 'q', firmaId: null, tedarikciAdi: 'ORN Kayitsiz' }];
+  const karar = (teklifId: string, siparisler: string[] = []) => ({ mod: 'tek' as const, teklifId, bolunme: [], siparisler: siparisler.map((x) => ({ teklifId: x })) });
+  const bol = { mod: 'bolunmus' as const, teklifId: null, bolunme: [{ teklifId: 'a' }, { teklifId: 'q' }], siparisler: [] };
+  const red = ILETILER.kayitsizFirma(['ORN Kayitsiz']);
+  assert.equal(kayitsizFirmaReddi({ durum: 'degerlendirme', teklifler, karar: null }, { durum: 'degerlendirme', teklifler, karar: karar('q') }, false), null);
+  assert.equal(kayitsizFirmaReddi({ durum: 'degerlendirme', teklifler, karar: null }, { durum: 'onayda', teklifler, karar: karar('q') }, false), red);
+  assert.equal(kayitsizFirmaReddi({ durum: 'degerlendirme', teklifler, karar: null }, { durum: 'onayda', teklifler, karar: bol }, false), red);
+  assert.equal(kayitsizFirmaReddi({ durum: 'degerlendirme', teklifler, karar: null }, { durum: 'onayda', teklifler, karar: karar('a') }, false), null);
+  assert.equal(kayitsizFirmaReddi({ durum: 'onayda', teklifler, karar: karar('q') }, { durum: 'onayda', teklifler, karar: karar('q') }, true), red);
+  assert.equal(kayitsizFirmaReddi({ durum: 'onayda', teklifler, karar: karar('q') }, { durum: 'onayda', teklifler, karar: karar('q') }, false), null);
+  assert.equal(kayitsizFirmaReddi({ durum: 'onayda', teklifler, karar: karar('q') }, { durum: 'siparis_verildi', teklifler, karar: karar('q', ['q']) }, false), red);
+  assert.equal(kayitsizFirmaReddi({ durum: 'siparis_verildi', teklifler, karar: karar('q', ['q']) }, { durum: 'siparis_verildi', teklifler, karar: karar('q', ['q']) }, false), null);
+  assert.equal(kayitsizFirmaReddi({ durum: 'siparis_verildi', teklifler, karar: karar('q', ['q']) }, { durum: 'iptal', teklifler, karar: karar('q', ['q']) }, false), null);
+});
+
+test('4661 a: firmaya bağlama yalnız firmasız teklifte; aynı firmanın ikinci teklifi ve fason kalemde fason olmayan firma reddedilir', () => {
+  const t = { durum: 'degerlendirme' as const, teklifler: [
+    { id: 'a', firmaId: 1, fiyatlar: [{ kalemId: 'k1' }] }, { id: 'q', firmaId: null, fiyatlar: [{ kalemId: 'k1' }, { kalemId: 'k2' }] },
+  ] };
+  const f = (id: number, fason: boolean) => ({ id, ad: `ORN ${String(id)}`, fason });
+  assert.equal(firmaBaglamaReddi(t, 'q', f(2, false), new Set()), null);
+  assert.equal(firmaBaglamaReddi(t, 'a', f(2, false), new Set()), ILETILER.firmaBaglanamaz);
+  assert.equal(firmaBaglamaReddi(t, 'q', f(1, false), new Set()), ILETILER.firmaBagliTeklifVar('ORN 1'));
+  assert.equal(firmaBaglamaReddi(t, 'q', f(2, false), new Set(['k2'])), ILETILER.fasonFirmaDegil('ORN 2'));
+  assert.equal(firmaBaglamaReddi(t, 'q', f(2, true), new Set(['k2'])), null);
+  assert.equal(firmaBaglamaReddi({ ...t, durum: 'iptal' }, 'q', f(2, true), new Set()), ILETILER.firmaBaglaIptal);
+});
+

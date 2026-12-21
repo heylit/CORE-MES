@@ -15,6 +15,7 @@ import { setFiyatKilidi, todayStr } from '../merkez/util.ts';
 import * as karar from '../merkez/karar-matrisi.ts';
 import { transport } from '../merkez/tasiyici.ts';
 import { belgeEpostasiKur } from '../merkez/belge-epostasi-kopru.ts';
+import { kayitsizFirmaKur, type KayitsizFirmaAcilisi } from '../merkez/kayitsiz-firma-kopru.ts';
 import * as gorunum from '../merkez/views.ts';
 import { awardTotals, evaluate } from '../merkez/calc.ts';
 import * as docs from '../merkez/docs.ts';
@@ -370,6 +371,25 @@ describe('TeklifToplama seçim ve onay (4418 D9)', () => {
     fireEvent.click(onayaGonder());
     expect(yaz).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(yaz.mock.calls[0])).toContain('ORN gerekçe');
+  });
+
+  it('4661 a: kayıtsız tedarikçi seçiliyken Onaya gönder kaydetmez, firmaya bağlama penceresini açar; bağlanınca aynı düğme gönderir', () => {
+    const ac = vi.fn();
+    kayitsizFirmaKur(ac);
+    kur(iki({ quotes: [{ ...teklif('q1', '', { k1: 10, k2: 20 }), supplierName: 'ORN Kayitsiz' }, { ...teklif('q2', 'f2', { k1: 0.2, k2: 1 }), currency: 'EUR', fxRate: 40 }] }));
+    ciz();
+    const yaz = vi.spyOn(transport, 'write').mockImplementation(() => undefined);
+    fireEvent.click(onayaGonder());
+    expect(yaz).not.toHaveBeenCalled();
+    expect(S.requests.t1!.status).toBe('eval');
+    expect(ac).toHaveBeenCalledTimes(1);
+    const acilis = ac.mock.calls[0]![0] as KayitsizFirmaAcilisi;
+    expect([acilis.talepId, acilis.teklifIdler, acilis.devam?.etiket]).toEqual(['t1', ['q1'], 'Onaya gönder']);
+    // Pencerede bağlandı: teklifin firması doldu; devam aynı gönderimi yapar.
+    S.requests.t1!.quotes[0]!.supplierId = 'f1';
+    acilis.devam!.yap();
+    expect(yaz).toHaveBeenCalledTimes(1);
+    kayitsizFirmaKur(null);
   });
 
   it('parçalı olmayan talep (kaynağa bağlı kalem): Onaya dahil kutusu yok, dahil etme etkisiz, düğme "Onaya gönder"', () => {

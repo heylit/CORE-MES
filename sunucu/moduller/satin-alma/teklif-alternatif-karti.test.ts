@@ -75,6 +75,7 @@ describe('3593 dilim 3: alternatif kartıyla teklif ve onayda kart açma (gerçe
     assert.equal(r.statusCode, 200, r.body);
     return String(r.headers['set-cookie']).split(';')[0] ?? '';
   };
+  let tedarikFirmaId = 0;
   const post = (cerez: string, url: string, payload: unknown) =>
     app.inject({ method: 'POST', url: `/api${url}`, payload: payload as object, headers: { cookie: cerez, 'istek-kimligi': randomUUID() } });
   const get = (cerez: string, url: string) => app.inject({ method: 'GET', url: `/api${url}`, headers: { cookie: cerez } });
@@ -107,6 +108,10 @@ describe('3593 dilim 3: alternatif kartıyla teklif ve onayda kart açma (gerçe
     c.talep = await rolluKisi('cam', 'cam');
     c.sa = await rolluKisi('satinalma', 'satin_alma');
     c.mudur = await rolluKisi('mudur', 'mudur');
+    // 4661: kayıtlı olmayan firmanın teklifi onaya ve siparişe gitmez; teklifler kayıtlı firmayla kurulur.
+    const tf = await post(c.yonetici, '/musteri-tedarikci/firmalar/ekle', { ad: 'Deneme Tedarik', tur: 'tedarikci' });
+    assert.equal(tf.statusCode, 200, tf.body);
+    tedarikFirmaId = (tf.json() as { firma: { id: number } }).firma.id;
     await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('HM-TAK-', 100) ON CONFLICT (onek) DO NOTHING");
     kart = (await ortam.sahip.tek<{ no: number }>(
       `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
@@ -128,7 +133,7 @@ describe('3593 dilim 3: alternatif kartıyla teklif ve onayda kart açma (gerçe
   };
   const kaydet = (t: Record<string, unknown> & { id: string }, cerez = c.sa) => post(cerez, `/satin-alma-talepleri/${t.id}/kaydet`, t);
   const teklif = (fiyatlar: Record<string, unknown>[]) => ({
-    id: randomUUID(), firmaId: null, tedarikciAdi: 'Deneme Tedarik', teklifTarihi: '2026-11-23', gecerlilik: null,
+    id: randomUUID(), firmaId: tedarikFirmaId, tedarikciAdi: 'Deneme Tedarik', teklifTarihi: '2026-11-23', gecerlilik: null,
     paraBirimi: 'TRY' as const, kur: null, iskontoYuzdesi: '0', nakliye: '0', digerMasraf: '0', teslimSekli: '', nakliyeDahil: true, terminGun: 7,
     vadeGun: 30, avansYuzdesi: '0', garantiAy: null, teknikUygun: true, notlar: '', ilkToplam: null, revizyon: 0, fiyatlar,
   });
