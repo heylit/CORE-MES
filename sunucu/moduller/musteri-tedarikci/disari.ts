@@ -7,7 +7,9 @@ import { firmaKayitKaynagi } from './servis.ts';
 export {
   fasonFirmalari, firmaAdlari, firmaKisaltmasi, firmaLogoKodlari, firmaAra, logoCarisiOlanFirmalar, firmaDurumuDegistir, firmaKonumlari, firmaNoKoddan, firmaOzeti, firmaOzetleri, firmaVarMi, musteriSiniflari, tumFirmalar,
 } from './servis.ts';
-export type { FirmaKonumu, FirmaOzeti } from './servis.ts';
+export type { DefterEki, FirmaKonumu, FirmaOzeti } from './servis.ts';
+// 4668: Üretim akışında seçilen işaretsiz tedarikçiyi fason işaretler; yetki (musteri-tedarikci.yaz) çağıranın ucunda.
+export { firmayiFasonIsaretle } from './servis.ts';
 // 2133-1 b: firma ya da adresi yazılınca sevkiyat noktasını açar ya da günceller; bağ sunucu/kablolama.ts'te.
 export { firmaDegistiDinle } from './firma-olaylari.ts';
 export type { FirmaDegistiDinleyicisi, FirmaDegistiOlayi } from './firma-olaylari.ts';

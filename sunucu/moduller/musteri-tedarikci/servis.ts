@@ -34,7 +34,7 @@ import type {
 import type { KategoriAgaciDugumu as KategoriDugumu } from '#paylasilan/sozlesme/kategori-agaci-sabitleri.ts';
 import type { z } from 'zod';
 import {
-  FASON_SECIM_SINIRI, LOGO_KILIDI_ILETISI, adresSiniriHatasi, gecikmeOzetleri, agirlikSurumHatasi, karneDonemi, karneHesapla, karneYazmaHatasi, zamanindaMi, aramaSiniri, defterFarki, durumGecisiHatasi, firmaAramaSonucu, firmaKaydiHatasi, koordinatHatasi, logoKilidiIhlali, logoKoduCakismasi, musteriSinifiTuru, turKapsami,
+  FASON_SECIM_SINIRI, FASON_TUR_ILETISI, LOGO_KILIDI_ILETISI, tedarikciOlabilirMi, adresSiniriHatasi, gecikmeOzetleri, agirlikSurumHatasi, karneDonemi, karneHesapla, karneYazmaHatasi, zamanindaMi, aramaSiniri, defterFarki, durumGecisiHatasi, firmaAramaSonucu, firmaKaydiHatasi, koordinatHatasi, logoKilidiIhlali, logoKoduCakismasi, musteriSinifiTuru, turKapsami,
 } from './kurallar.ts';
 import type { DefterSatiri, FirmaDurumu, GecikmeOrnegi, GecikmeOzeti, KarneSayilari, LogoCariBilgisi } from './kurallar.ts';
 import { faaliyetTurleriHatasi, faaliyetZorunluMu, siniflandirmaFarki, siniflandirmaHatasi } from './kurallar.ts';
@@ -252,6 +252,20 @@ export async function firmaDurumuDegistir(
   });
   await firmaDegistiBildir(db, { firmaId: id, kaldirilanAdresId: null, kisiId });
   return yeni;
+}
+
+// 4668: Üretim akışında fason adımına seçilen işaretsiz tedarikçi, gidişle aynı işlemde fason işaretlenir. Yetkiyi (musteri-tedarikci.yaz)
+// çağıranın ucu denetler; değişiklik firma defterine yazılır. Pasif ya da müşteri türündeki firma işaretlenmez; zaten işaretliyse yazılmaz.
+export async function firmayiFasonIsaretle(db: Db, kisiId: number, id: number, ek: DefterEki): Promise<void> {
+  const eski = await sorgular.firmaGetir(db, id, true);
+  if (!eski) throw bulunamadi('Firma bulunamadı.');
+  if (eski.fason) return;
+  if (!eski.aktif) throw gecersiz('Pasif firma fason olarak işaretlenmez.');
+  if (!tedarikciOlabilirMi(eski.tur)) throw gecersiz(FASON_TUR_ILETISI);
+  const yeni = await sorgular.firmaFasonIsaretle(db, id, kisiId);
+  if (yeni === null) throw bulunamadi('Firma bulunamadı.');
+  farkYaz(ek, `firma:${id}`, eski, yeni);
+  await firmaDegistiBildir(db, { firmaId: id, kaldirilanAdresId: null, kisiId });
 }
 
 // ---- Adresler (MT-9, MT-10, MT-11) ----

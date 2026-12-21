@@ -4,7 +4,7 @@ import {
   ADIMLI_OKUMA_ISLEMLERI, adimCevabi, bekletGovdesi, adimNotuGovdesi, talimatAtlamaGovdesi, talimatAtlamaCevabi, adimParametresi, adimTamamlaGovdesi, emirAyrintiCevabi, emirCevabi,
   emirParametresi, izlemeListeCevabi, bitenEmirlerCevabi, bitenEmirlerSorgusu, adimliBitenlerCevabi, adimliBitenlerSorgusu,
   emirlerSorgusu, emirTopluGuncelleCevabi, emirTopluGuncelleGovdesi,
-  adimKaynagiGovdesi, adimAdaylariGovdesi, isEmriDuzenleGovdesi, emirDuzenleGovdesi, uretimYeriGovdesi, fasonFirmalariCevabi, adimliEmirCevabi, adimliIptalGovdesi, iptalOnizlemeCevabi, adimliListeCevabi, adimliListeSorgusu, adimliOzetCevabi, fasonGidisGovdesi, fasonGidisDuzeltCevabi, fasonGidisDuzeltGovdesi, fasonGidisDuzeltParametresi, siradakiFasonCevabi,
+  adimKaynagiGovdesi, adimAdaylariGovdesi, isEmriDuzenleGovdesi, emirDuzenleGovdesi, uretimYeriGovdesi, fasonFirmalariCevabi, fasonFirmalariSorgusu, adimliEmirCevabi, adimliIptalGovdesi, iptalOnizlemeCevabi, adimliListeCevabi, adimliListeSorgusu, adimliOzetCevabi, fasonGidisGovdesi, fasonGidisDuzeltCevabi, fasonGidisDuzeltGovdesi, fasonGidisDuzeltParametresi, siradakiFasonCevabi,
   asimlarCevabi, emirTuruGovdesi, teslimBaglaGovdesi, terminOnerisiCevabi, terminOnerileriSorgusu, terminOnerileriCevabi, terminKarariGovdesi, fasonHareketiCevabi, isEmriParametresi, oncelikGovdesi, adetGovdesi, adetOnizlemeSorgusu, adetOnizlemeCevabi, ozetCevabi, partiBirlestirGovdesi, partiBolCevabi, partiBolGovdesi, partilereDagitCevabi, partilereDagitGovdesi, takvimPartileriCevabi, planaAlGovdesi,
   birlesmePlaniGovdesi, ekAdimGovdesi, ekAdimKaldirGovdesi, hazirlikCevabi, hazirlikMaddeleriCevabi, hazirlikMaddeParametresi, hazirlikMaddesiDegistirGovdesi, hazirlikMaddesiEkleGovdesi, hazirlikProjesiCevabi, hazirlikProjesiGovdesi, hazirlikProjesiSecenekleri, hazirlikMatrisiSorgusu, hazirlikMatrisiCevabi, talimatOkunduCevabi, talimatOkunduGovdesi, terminalSartnameleriCevabi, hazirlikDagitGovdesi, hazirlikDagitCevabi, hazirlikMuafiyetiGovdesi, hazirlikGerekmezCevabi, hazirlikGerekmezGovdesi, hazirlikGerekmezKaldirGovdesi, hazirlikOzetiCevabi, hazirlikOzetiSorgusu, refakatKartiCevabi, katilimCevabi, rotasizAdimDuzenleGovdesi, rotasizAdimEkleGovdesi, rotasizAdimSilGovdesi, rotasizEmirCevabi, rotasizEmirGovdesi, acilisSecenekleriCevabi, acilisSecenekleriSorgusu, makineDevralGovdesi, makineEkleGovdesi, adimPaylariCevabi, durusDagilimiCevabi, sonOlaylarCevabi, sonOlaylarSorgusu, gunlukUretimCevabi, panelSorgusu, sureOzetiCevabi,
   hataliCevabi, hataliGovdesi, hataliIptalAdayiCevabi, hataliIptalAdayiSorgusu, hataliIptalCevabi, hataliIptalParametresi, hataliListeCevabi, hataliListeSorgusu, reworkAdimiGovdesi,
@@ -346,8 +346,9 @@ const adimliUclar = [
     yontem: 'GET',
     yol: '/adimli-emirler/fason-firmalari',
     yetki: { biri: ['uretim-emirleri.duzenle', 'uretim-emirleri.adim-yaz'] },
+    sorgu: fasonFirmalariSorgusu,
     cevap: fasonFirmalariCevabi,
-    isle: async ({ db }) => ({ firmalar: await isEmri.fasonFirmalari(db) }),
+    isle: async ({ db, sorgu }) => ({ firmalar: await isEmri.fasonFirmalari(db, sorgu.ara) }),
   }),
   // 3755: emir açma, seçim penceresi ve "Kartta yeni revizyon var" uyarısının parça (çizim) revizyonu listesi; emri okuyan ya da açabilen okur.
   uc({
@@ -1265,8 +1266,9 @@ const adimliUclar = [
     parametre: isEmriParametresi,
     govde: fasonGidisGovdesi,
     cevap: fasonHareketiCevabi,
-    isle: async ({ db, kullanici, parametre, govde }) => {
-      const { hareketId, tasinamayan } = await isEmri.fasonGidis(db, kullanici, parametre.id, parametre.isEmriId, govde.adet, govde.engelOnayi);
+    isle: async ({ db, kullanici, parametre, govde, denetimEki }) => {
+      const firma = govde.firmaId === undefined ? undefined : { firmaId: govde.firmaId, fasonIsaretle: govde.fasonIsaretle === true, ek: denetimEki };
+      const { hareketId, tasinamayan } = await isEmri.fasonGidis(db, kullanici, parametre.id, parametre.isEmriId, govde.adet, govde.engelOnayi, firma);
       return { emir: await isEmri.adimliAyrinti(db, parametre.id), hareketId, tasinamayan };
     },
   }),

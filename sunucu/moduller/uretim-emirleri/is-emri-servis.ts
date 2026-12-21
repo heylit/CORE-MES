@@ -20,7 +20,8 @@ import type {
   ReworkAdimiGovdesi, RotasizAdimDuzenle, RotasizAdimEkle,
 } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { SABIT_HURDA_KODLARI, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
-import { firmaAra, firmaOzetleri, karneOlayiYaz } from '../musteri-tedarikci/disari.ts';
+import { firmaAra, firmaOzetleri, firmayiFasonIsaretle, karneOlayiYaz } from '../musteri-tedarikci/disari.ts';
+import type { DefterEki } from '../musteri-tedarikci/disari.ts';
 import { aktifIstasyonlar, istasyonAdlari, istasyonKisiAtamalari, istasyonlar, makineGetir, operasyonTipleri } from '../istasyonlar/disari.ts';
 import { EMIR_TURU_ADLARI, PARTI_ROTASI_GECERSIZ } from '#paylasilan/sozlesme/emir-turleri.ts';
 import { kisiAdlari, kisiSecenekleri } from '../kisiler/disari.ts';
@@ -41,7 +42,7 @@ import {
   ekAdimKaldirIhlali, kartAdimi, kartDagilimi, type KartDagilimi, kartSiniri, kolBaslamaIhlali, kolEmirNo, refakatIhlali, refakatQrMetni,
   BILESEN_GECERSIZ, IS_EMRI_BAGLI_KAYIT, IS_EMRI_MALIYETI_DONDURULMUS, IS_EMRI_SIPARISE_BAGLI, IS_EMRI_STOK_HAREKETLI, ROTASIZ_EMIR_KAPALI, PROJE_GECERSIZ, PROJE_ZORUNLU, adaySatirlar, bilesenOlabilirMi, kendiligindenSatir, projeZorunluMu, rotasizAdimDegisimIhlali, rotasizAdimEkleIhlali, URETIM_YERI_BASLAMIS, uretimYeriIhlali, fasonBeklemesi, motorFasonBeklemesi, beklemeKalaniSaat, beklemeBitisi, muayeneBeklemesi, disKontrolGecenGun, adimAdetleri,
   adimEksigi, adimTuketimi, reworkAdimiIhlali, reworkTermini, adimOnculleri, fasonSirasindaMi, fasonGidisAcikMi, siradakiFasonEngeli, fasonaGidenAltinaIhlali, kolAdimlari, onculdenGelen, onculGirdisiIhlali, dugumGirdisiIhlali,
-  SIPARIS_ONAYI_GERI_ALINDI, TESLIM_KALEMSIZ, emirEskiRevizyonIhlali, FASON_FIRMA_BEKLENIYOR, FASON_SIRA_ENGELI, FASON_SIRASI_DEGIL, GKK_TIPI, OTOMATIK_GKK, OTOMATIK_GKK_ADI, fasonKarneOlayi, fasonMu, talimatKontrolu, gkkFasonu, gkkTipiSec, kontrolIstasyonuSec, kontrolAdimiUyarilari, eskiKontrolAyariUyarilari, gkkAdimiMi, girisliFasonOnculu, disKontrolunFasonu, otomatikGkkMi, otomatikGkkYerleri, otomatikKontrolMu, otomatikMuayeneYerleri, muayeneTipiSec, OTOMATIK_MUAYENE, OTOMATIK_MUAYENE_ADI, aktarimIhlali, donusYoluIhlali, fasonDonusPayiMs, AKTARIM_HEDEFI_SONRAKI_FIRMA_DEGIL, otomatikMuayeneMi, KAYNAKTA_MUAYENE_TIPI, muayeneAdimiMi, disKontrolArdili, karantinaGkkFasonu, FASON_KARARLA_BITTI, fasonGkkKabulAsimi, URETIM_YERI_DIS_KONTROL, URETIM_YERI_DIS_KONTROL_ONCULU, onculsuzDisKontroller, muayeneDonusIhlali, muayeneOnayIhlali, parcaRevizyonuMetni,
+  SIPARIS_ONAYI_GERI_ALINDI, TESLIM_KALEMSIZ, emirEskiRevizyonIhlali, FASON_FIRMA_BEKLENIYOR, FASON_SIRA_ENGELI, FASON_SIRASI_DEGIL, FASON_DEGIL, GIDIS_FIRMASI_DOLU, GIDIS_FIRMASI_ISARETSIZ, GIDIS_FIRMASI_ISARET_YETKISI, GKK_TIPI, OTOMATIK_GKK, OTOMATIK_GKK_ADI, fasonKarneOlayi, fasonMu, talimatKontrolu, gkkFasonu, gkkTipiSec, kontrolIstasyonuSec, kontrolAdimiUyarilari, eskiKontrolAyariUyarilari, gkkAdimiMi, girisliFasonOnculu, disKontrolunFasonu, otomatikGkkMi, otomatikGkkYerleri, otomatikKontrolMu, otomatikMuayeneYerleri, muayeneTipiSec, OTOMATIK_MUAYENE, OTOMATIK_MUAYENE_ADI, aktarimIhlali, donusYoluIhlali, fasonDonusPayiMs, AKTARIM_HEDEFI_SONRAKI_FIRMA_DEGIL, otomatikMuayeneMi, KAYNAKTA_MUAYENE_TIPI, muayeneAdimiMi, disKontrolArdili, karantinaGkkFasonu, FASON_KARARLA_BITTI, fasonGkkKabulAsimi, URETIM_YERI_DIS_KONTROL, URETIM_YERI_DIS_KONTROL_ONCULU, onculsuzDisKontroller, muayeneDonusIhlali, muayeneOnayIhlali, parcaRevizyonuMetni,
 } from './kurallar.ts';
 import { emirAcildiBildir, emirBirlestiBildir, emirBittiBildir, emirBolunduBildir, emirDagitildiBildir, emirIptalBildir, fasonHareketiBildir, fasonTamamlandiBildir, isEmirleriDegistiBildir, isEmriKopyalandiBildir } from './emir-olaylari.ts';
 import type { FasonHareketiOlayi } from './emir-olaylari.ts';
@@ -1305,8 +1306,12 @@ export async function isEmriKaynagiYaz(db: Db, kullanici: Kullanici, isEmriId: n
 // Kayıt yoksa (adım rotadan fason geldiyse) operasyon tipinin varsayılan istasyonu ve süreleri yazılır; kaynak planda atanır.
 // Rota modülünün fason seçicisiyle aynı sınır; yalnız aktif fason firmalar.
 const FASON_FIRMA_SINIRI = 200;
-export async function fasonFirmalari(db: Db): Promise<{ id: number; kod: string | null; ad: string }[]> {
-  return (await firmaAra(db, { metin: '', sinir: FASON_FIRMA_SINIRI, fason: true })).map((f) => ({ id: f.id, kod: f.kod, ad: f.ad }));
+// 4668 D1: ara verilirse eşleşen işaretsiz etkin tedarikçiler (tedarikçi ya da ikisi) de, fason: false ile listenin sonunda gelir.
+export async function fasonFirmalari(db: Db, ara?: string): Promise<{ id: number; kod: string | null; ad: string; fason: boolean }[]> {
+  const fason = (await firmaAra(db, { metin: '', sinir: FASON_FIRMA_SINIRI, fason: true })).map((f) => ({ id: f.id, kod: f.kod, ad: f.ad, fason: true }));
+  if (ara === undefined || ara.trim() === '') return fason;
+  const isaretsiz = await firmaAra(db, { metin: ara, sinir: FASON_FIRMA_SINIRI, tur: 'tedarikci', fason: false });
+  return [...fason, ...isaretsiz.map((f) => ({ id: f.id, kod: f.kod, ad: f.ad, fason: false }))];
 }
 
 async function icHali(db: Db, isEmri: IsEmriSatiri): Promise<s.UretimYeriYazisi> {
@@ -1530,11 +1535,48 @@ export async function siradakiFason(db: Db, emirId: number): Promise<SiradakiFas
 
 // 4560 (karar 17.12 madde 3): engelOnayi taşıyan elle gidiş (Üretim akışı fason satırı) gönderilebilir adedi Uyarıyla geç'te aşabilir.
 // Alanı taşımayan gidiş (Fasona gönder penceresi), sevkiyat ve doğrudan sevk bu yolu almaz; aşımda bugünkü gibi durur.
+// 4668 D1: firma verilirse (Üretim akışı fason satırı) firması seçilmemiş adımın firması gidişten önce aynı işlemde yazılır; gidiş reddedilirse
+// uç işlemi geri döner, firma da yazılmamış olur.
 export async function fasonGidis(
   db: Db, kullanici: Kullanici, emirId: number, isEmriId: number, adet: number, engelOnayi?: boolean,
+  firma?: { firmaId: number; fasonIsaretle: boolean; ek: DefterEki },
 ): Promise<{ hareketId: number; tasinamayan: number | null }> {
   const kisiId = islemDenetle(kullanici, ['uretim-emirleri.fason']);
+  if (firma !== undefined) await gidisFirmasiniYaz(db, kullanici, emirId, isEmriId, firma);
   return fasonGidisiKaydet(db, kisiId, emirId, isEmriId, adet, null, undefined, engelOnayi === undefined ? undefined : { engelOnayi });
+}
+
+// Firma yazımı üretim yeri değişimidir (uretim-emirleri.duzenle); işaretsiz tedarikçinin işaretlenmesi müşteri-tedarikçi yazısıdır. İki yetki de
+// yazıdan önce denetlenir. Adımın firması doluysa aynı firma geçer, farklısı reddedilir (eşzamanlı iki seçimde ikincisi kilitten sonra burada durur).
+async function gidisFirmasiniYaz(
+  db: Db, kullanici: Kullanici, emirId: number, isEmriId: number, g: { firmaId: number; fasonIsaretle: boolean; ek: DefterEki },
+): Promise<void> {
+  const kisiId = islemDenetle(kullanici, ['uretim-emirleri.duzenle']);
+  const e = await kilitliUstEmir(db, emirId);
+  const acik = acikEmirIhlali(e.durum, e.arsiv);
+  if (acik !== null) throw cakisma(acik);
+  const isEmri = await s.isEmriBul(db, isEmriId, true);
+  if (isEmri === null || isEmri.uretimEmriId !== emirId) throw bulunamadi(IS_EMRI_YOK);
+  if (!fasonMu(isEmri)) throw cakisma(FASON_DEGIL);
+  if (!isEmri.fasonFirmasiz) {
+    if (isEmri.fasonFirmaId === g.firmaId) return;
+    throw cakisma(GIDIS_FIRMASI_DOLU);
+  }
+  const f = (await firmaOzetleri(db, [g.firmaId])).get(g.firmaId);
+  if (f === undefined || !f.aktif) throw dogrulama(FASON_FIRMA_YOK, 'firmaId');
+  if (!f.fason) {
+    if (!g.fasonIsaretle) throw cakisma(GIDIS_FIRMASI_ISARETSIZ);
+    if (!islemVarMi(kullanici, 'musteri-tedarikci.yaz')) throw yetkiYok(GIDIS_FIRMASI_ISARET_YETKISI);
+    await firmayiFasonIsaretle(db, kisiId, g.firmaId, g.ek);
+  }
+  const k = await kaynakCoz(db, { tur: 'fason', id: g.firmaId });
+  const eski: s.UretimYeriYazisi = {
+    makineId: null, kisiId: null, fasonFirmaId: null, istasyonId: null, ayarSuresiDk: null, birimSureDk: null, terminGun: isEmri.terminGun,
+  };
+  if ((await s.uretimYeriYaz(db, isEmri.id, { ...k, ayarSuresiDk: null, birimSureDk: null, terminGun: isEmri.terminGun })) === null) throw cakisma(URETIM_YERI_BASLAMIS);
+  await s.uretimYeriDegisimiEkle(db, isEmri.id, eski, { fasonFirmaId: k.fasonFirmaId, terminGun: isEmri.terminGun }, kisiId, await s.anAl(db), true);
+  await s.emirSurumunuArtir(db, emirId);
+  await isEmirleriDegistiBildir(db, { uretimEmriId: emirId, kisiId });
 }
 
 // Sevkiyat Tüm işler (960): depo çıkışı fason gidişini bu yoldan yazar; yetki çağıranın ucunda, kurallar elle gidişle aynı.

@@ -652,7 +652,9 @@ export const uretimYeriGovdesi = z.object({
   opNo: KIMLIK, yer: z.enum(URETIM_YERLERI), firmaId: KIMLIK.nullable(), terminGun: z.number().int().min(1).max(365).nullable(), surum: surumSemasi,
 }).strict();
 // Adımı fasona alırken seçilecek aktif fason firmalar (emir ekranı müşteri ve tedarikçi yetkisi istemeden seçer).
-export const fasonFirmalariCevabi = z.object({ firmalar: z.array(z.object({ id: KIMLIK, kod: z.string().nullable(), ad: z.string() })) });
+// 4668 D1: ara verilirse adla ya da kodla eşleşen, fason işaretli olmayan etkin tedarikçiler de gelir (fason: false); seçilirse gidişte işaretlenir.
+export const fasonFirmalariSorgusu = z.object({ ara: z.string().trim().max(100).optional() }).strict();
+export const fasonFirmalariCevabi = z.object({ firmalar: z.array(z.object({ id: KIMLIK, kod: z.string().nullable(), ad: z.string(), fason: z.boolean() })) });
 
 // Kola konan adım: rotada yoktur; operasyon tipi, kaynak ve süre elle verilir. Op numarası emirde tekildir ve komşularının arasındadır.
 // oncekiOpNo: hangi adımdan sonra girdiği (null: kolun başı).
@@ -811,6 +813,8 @@ export const siradakiFasonCevabi = z.object({
 // true'da yazılır. Alanı taşımayan istek (Fasona gönder penceresi) bugünkü gibi aşımda durur.
 export const fasonGidisGovdesi = z.object({
   adet: fasonAdedi('Gönderilen adet').positive('Gönderilen adet sıfırdan büyük olmalı.'), engelOnayi: z.boolean().optional(),
+  // 4668 D1: Üretim akışında firması seçilmemiş adımın firması gidişle aynı işlemde yazılır; işaretsiz tedarikçi fasonIsaretle ile işaretlenir.
+  firmaId: KIMLIK.optional(), fasonIsaretle: z.boolean().optional(),
 }).strict();
 // 4410: fazla yazılmış fason gidişinin ters kaydı. dogruAdet kayıtlı (net) adetten küçüktür (0 = gidişin tamamı); fark ters satırdır.
 // hedefKonumId fazla parçanın döneceği stok konumu; verilmezse önceki adımın istasyonu. eksiOnay firmada parça yoksa stok eksi onayıdır.

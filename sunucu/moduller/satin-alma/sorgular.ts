@@ -3621,3 +3621,21 @@ export function siparisIsEmirleri(db: Db, talepId: string): Promise<{ teklifId: 
        FROM satin_alma_siparis_satiri s JOIN satin_alma_talep_kalemi k ON k.talep_id = s.talep_id AND k.id = s.kalem_id
       WHERE s.talep_id = $1 AND coalesce(s.is_emri_id, k.is_emri_id) IS NOT NULL`, [talepId]);
 }
+// 4668: fason iş emrinin verilmiş siparişi ve tedarikçisi (Üretim akışı fason satırında öneri). Birden çok siparişte en yenisi; kayıtsız
+// tedarikçide firma boştur, ad teklifte kalır. İptal, birleşen ve Logo'da kapanan sipariş dönmez.
+export interface FasonSiparisTedarikcisi { isEmriId: number; siparisNo: string | null; firmaId: number | null; tedarikciAdi: string | null }
+export function fasonSiparisTedarikcileriOku(db: Db, isEmriIdleri: readonly number[]): Promise<FasonSiparisTedarikcisi[]> {
+  return db.sorgu<FasonSiparisTedarikcisi>(
+    `SELECT DISTINCT ON (coalesce(s.is_emri_id, k.is_emri_id)) coalesce(s.is_emri_id, k.is_emri_id) AS "isEmriId",
+            coalesce(p.no, nullif(p.siparis_no, '')) AS "siparisNo", tk.firma_id AS "firmaId", nullif(tk.tedarikci_adi, '') AS "tedarikciAdi"
+       FROM satin_alma_siparis_satiri s
+       JOIN satin_alma_talep_kalemi k ON k.talep_id = s.talep_id AND k.id = s.kalem_id
+       JOIN satin_alma_talep t ON t.id = s.talep_id
+       JOIN satin_alma_siparis p ON p.talep_id = s.talep_id AND p.teklif_id = s.teklif_id
+       JOIN satin_alma_teklif tk ON tk.talep_id = p.talep_id AND tk.id = p.teklif_id
+      WHERE t.durum <> 'iptal' AND t.birlesen_talep_id IS NULL AND p.logo_kapatma_durumu IS NULL
+        AND coalesce(s.is_emri_id, k.is_emri_id) = ANY($1::int[])
+      ORDER BY coalesce(s.is_emri_id, k.is_emri_id), t.yil DESC, t.sira DESC, s.id DESC`,
+    [isEmriIdleri],
+  );
+}
