@@ -14,10 +14,10 @@ type Gonderilmez = SmartesAdimBilgisi['gonderilmez'];
 const PAKET = 200;
 
 export const SMARTES_DURUM_ADI: Record<SmartesRozetDurumu, string> = {
-  gonderildi: 'SmartES\'te', sirada: 'Sırada', 'yeniden-denenecek': 'Yeniden denenecek', durdu: 'Durdu', smartesten: 'SmartES\'ten',
+  gonderildi: 'SmartES\'te', sirada: 'Sırada', 'yeniden-denenecek': 'Yeniden denenecek', 'proje-bekliyor': 'Proje açılıyor', durdu: 'Durdu', smartesten: 'SmartES\'ten',
 };
 export const SMARTES_DURUM_TONU: Record<SmartesRozetDurumu, RozetTonu> = {
-  gonderildi: 'tamam', sirada: 'pasif', 'yeniden-denenecek': 'uyari', durdu: 'hata', smartesten: 'bilgi',
+  gonderildi: 'tamam', sirada: 'pasif', 'yeniden-denenecek': 'uyari', 'proje-bekliyor': 'bilgi', durdu: 'hata', smartesten: 'bilgi',
 };
 // "—" tek başına üç ayrı şey diyebilir; ipucu ve ekran okuyucu hangisi olduğunu söyler.
 export function gonderilmezMetni(g: Gonderilmez): string {
@@ -63,7 +63,7 @@ export function SmartesRozeti({ durum, gonderilmez, ipucu, hata = false, baslik 
         {durum === 'gonderildi' && <Simge ad="check" boyut="k" />}
         {durum === 'durdu' && <Simge ad="alert" boyut="k" />}
         {durum === 'yeniden-denenecek' && <Simge ad="rotate" boyut="k" />}
-        {durum === 'sirada' && <Simge ad="clock" boyut="k" />}
+        {(durum === 'sirada' || durum === 'proje-bekliyor') && <Simge ad="clock" boyut="k" />}
         {durum === 'smartesten' && <Simge ad="download" boyut="k" />}
         {baslik && durum !== 'gonderildi' && durum !== 'smartesten' ? `SmartES: ${ad}` : ad}
       </Rozet>
@@ -71,7 +71,7 @@ export function SmartesRozeti({ durum, gonderilmez, ipucu, hata = false, baslik 
   );
 }
 
-const onePlan = (d: SmartesRozetDurumu | null) => d === 'durdu' || d === 'yeniden-denenecek' || d === 'sirada';
+const onePlan = (d: SmartesRozetDurumu | null) => d === 'durdu' || d === 'yeniden-denenecek' || d === 'proje-bekliyor' || d === 'sirada';
 
 // Liste hücresi: emrin toplam rozeti; altında öne çıkan adım ("OP 20 Freze") ve kısa neden, ya da "2/2 adım" (dokunmatikte ipucu okunmaz).
 export function SmartesEmirHucresi({ bilgi, hata }: { bilgi: SmartesEmirBilgisi | null; hata: boolean }) {

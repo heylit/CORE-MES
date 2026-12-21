@@ -234,6 +234,17 @@ export async function gidenDenemesiYaz(db: Db, d: GidenDenemesi): Promise<void> 
   );
 }
 
+// 4651: proje beklemesi deneme değildir: deneme ve ardışık hata sayısı artmaz, sonraki tur yeniden bakılır. Satır yoksa sayılar 0 açılır.
+export async function projeBeklemesiYaz(db: Db, d: { isEmriId: number; smartesIsEmriNo: string; zaman: Date; ileti: string; denenen: string }): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO smartes_giden AS g (is_emri_id, smartes_is_emri_no, ozet, durum, deneme_sayisi, ardisik_hata, son_deneme, son_hata, sonraki_deneme, denenen_ozet)
+     VALUES ($1, $2, NULL, 'hata', 0, 0, $3, $4, $3, $5)
+     ON CONFLICT (is_emri_id) DO UPDATE SET smartes_is_emri_no = EXCLUDED.smartes_is_emri_no, durum = 'hata', son_hata = EXCLUDED.son_hata,
+       sonraki_deneme = EXCLUDED.sonraki_deneme, denenen_ozet = EXCLUDED.denenen_ozet`,
+    [d.isEmriId, d.smartesIsEmriNo, d.zaman, d.ileti, d.denenen],
+  );
+}
+
 /* ---------------- ekran listeleri ---------------- */
 
 export interface Sayilar {
@@ -329,12 +340,12 @@ export function gidenHataSatirlari<T>(db: Db, sinir: number): Promise<T[]> {
   );
 }
 
-// Yalnız duran iş emri sıraya girer (koşullu yazma); deneme geçmişi kalır. Sonraki deneme son denemedir: ilk turda vakti gelmiştir.
+// Duran ya da yeniden denenecek (hatalı) iş emri sıraya girer (koşullu yazma; 4651); deneme geçmişi kalır. Sonraki deneme son denemedir: ilk turda vakti gelmiştir.
 // Ardışık hata sıfırlanır: Fault sınırı ve bekleme yeniden sayılır.
 export async function gidenYenidenGonder(db: Db, isEmriId: number): Promise<boolean> {
   const r = await db.sorgu<{ isEmriId: number }>(
     `UPDATE smartes_giden SET sonraki_deneme = son_deneme, ardisik_hata = 0
-     WHERE is_emri_id = $1 AND durum = 'hata' AND sonraki_deneme IS NULL RETURNING is_emri_id AS "isEmriId"`,
+     WHERE is_emri_id = $1 AND durum = 'hata' RETURNING is_emri_id AS "isEmriId"`,
     [isEmriId],
   );
   return r.length > 0;

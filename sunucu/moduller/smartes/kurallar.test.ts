@@ -15,7 +15,7 @@ import {
   adBenzerligi, adDurumu, adNormali, BENZERLIK_ESIGI, kodOnerileri, LISTE_METOTLARI, LISTE_TURLERI, listeKaydiOku, listeKayitlari, listeOkunmaliMi,
   listeParametreleri, nedenOnerisi, cevrimOku, cevrimSaniyesi, gelenKalemleri, hamAlanlari, HESAP_METOTLARI, HESAP_TURLERI, hesapOkunmaliMi,
   hesapParametreleri, oeeOku, oeeYuzdeleri, tanimliAnahtari, tanimliSaniyeler, adetOnayFarklari, onayaGirerMi, FAULT_SINIRI, gonderimEylemi, kesinRetMi,
-  adimRozeti, emirRozeti, rozetNedeni, ROZET_NEDENI_AZAMI,
+  adimRozeti, emirRozeti, PROJE_BEKLEME_IMI, rozetNedeni, ROZET_NEDENI_AZAMI,
   isEmriMetodu, IS_EMRI_METODU, IS_EMRI_PROJE_METODU, kodParametreleri, tanimParametreleri, TANIM_LISTE_METOTLARI, TANIM_LISTE_PARAMETRELERI, TANIM_TUR_AYARLARI,
   smartesOperasyonKodu, korunanKod, turIciNumaralar, rotaSmartesKodlari, operasyonKoduKur, operasyonListesiKodlari, operasyonOnekleri, parametreAdlariniUydur, aktarimPlani,
   aramadaVar, eksikKumesi, eksikSuzgeci, acikEmirlerMetni,
@@ -619,6 +619,20 @@ describe('SmartES gönderiminde kesin ret ve durma', () => {
     const bekleyen = { ozet: null, denenenOzet: 'A', durum: 'hata' as const, sonrakiDeneme: new Date('2026-11-16T10:05:00Z') };
     assert.equal(gonderimEylemi(bekleyen, 'A', simdi), 'bekle');
     assert.equal(gonderimEylemi(bekleyen, 'A', new Date('2026-11-16T10:05:00Z')), 'gonder');
+    // 4651: ayar ya da kayıt değişince (özet farklı) bekleme süresi beklenmez; denenen özeti olmayan eski satır süreyi bekler.
+    assert.equal(gonderimEylemi(bekleyen, 'B', simdi), 'gonder');
+    assert.equal(gonderimEylemi({ ...bekleyen, denenenOzet: null }, 'B', simdi), 'bekle');
+  });
+
+  test('4651: proje beklemesi rozette "proje-bekliyor", neden öneksiz; emir rozetinde yeniden denenecekten sonra, sıradadan önce', () => {
+    const g = (sonHata: string, sonrakiDeneme: Date | null = new Date('2026-12-21T08:00:00Z')) => ({ durum: 'hata' as const, sonrakiDeneme, sonHata, smartesIsEmriNo: 'UE-1-10' });
+    const r = adimRozeti({ eslemeli: true, gidecek: true, baglantiAcik: true, giden: g(`${PROJE_BEKLEME_IMI}SmartES'te ORN projesinin açılması bekleniyor`) });
+    assert.deepEqual(r, { durum: 'proje-bekliyor', gonderilmez: null, smartesNo: 'UE-1-10', neden: 'SmartES\'te ORN projesinin açılması bekleniyor' });
+    assert.equal(adimRozeti({ eslemeli: true, gidecek: true, baglantiAcik: true, giden: g(`${PROJE_BEKLEME_IMI}x`, null) }).durum, 'durdu', 'durmuş satır durdu kalır');
+    assert.equal(adimRozeti({ eslemeli: true, gidecek: true, baglantiAcik: true, giden: g('SmartES ORN projesini açmadı') }).durum, 'yeniden-denenecek');
+    const adim = (durum: 'proje-bekliyor' | 'yeniden-denenecek' | 'sirada', opNo: number) => ({ durum, gonderilmez: null, smartesNo: null, neden: durum, opNo });
+    assert.equal(emirRozeti([adim('sirada', 10), adim('proje-bekliyor', 20)]).durum, 'proje-bekliyor');
+    assert.equal(emirRozeti([adim('proje-bekliyor', 10), adim('yeniden-denenecek', 20)]).durum, 'yeniden-denenecek');
   });
 });
 

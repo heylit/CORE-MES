@@ -105,6 +105,11 @@ export function gonderimiTetikle(): void {
 }
 // Üretim emri olaylarının dinleyicisi (kablolama): olayın içeriği gerekmez, yalnız işaret; istek atmaz, transaction'a dokunmaz.
 export const gonderimTetigiDinleyicisi = async (): Promise<void> => { gonderimiTetikle(); };
+// 4651: SmartES ayarı değişince (proje gönderimi, süre gönderimi) bekleyen adımlar 5 dk yedek turu beklemez. Özeti değişen hatalı adım
+// bekleme süresini de beklemez (gonderimEylemi).
+export const ayarGonderimTetigi = async (_db: unknown, olay: { anahtar: string }): Promise<void> => {
+  if (olay.anahtar.startsWith('smartes.')) gonderimiTetikle();
+};
 // Testler işareti ve saati sıfırlar (tik ile aynı saat).
 export function gonderimTetiginiSifirla(saat: () => Date = () => new Date()): void {
   gonderimTetigi = null;
