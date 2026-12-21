@@ -241,6 +241,43 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.equal((await kutu('operator_yerde')).buradakiIstasyonId, b.id, 'açık katılımın istasyonu');
   });
 
+  test('4653 nereden: açık iş yoksa bugün geçerli tek atama (istasyon ya da makinenin istasyonu); kapsam dışı, bitmiş ve başlamamış atama sayılmaz', async () => {
+    await kisiEkle('operator_atama', 'operator');
+    const kisi = kisiler.get('operator_atama')!;
+    const [a, b, c, disarida] = [await istasyon(), await istasyon(), await istasyon(), await istasyon()];
+    for (const x of [a, b, c]) await o().sahip.sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) VALUES ($1, $2)', [kisi, x.isMerkeziId]);
+    const ata = (tablo: 'istasyon_kisi' | 'makine_kisi', hedef: number, gun: string, yuzde: string | null = '100') => o().sahip.sorgu(
+      `INSERT INTO ${tablo} (${tablo === 'istasyon_kisi' ? 'istasyon_id' : 'makine_id'}, kisi_id, baslangic, yuzde) VALUES ($1, $2, current_date + $3::int, $4)`, [hedef, kisi, gun, yuzde]);
+    const yer = async () => { const k = await kutu('operator_atama'); return [k.buradakiIstasyonId, k.atananIstasyonIdler]; };
+    assert.deepEqual(await yer(), [null, []], 'üç istasyon, atama yok: kişi seçer');
+    await ata('istasyon_kisi', b.id, '1');
+    assert.deepEqual(await yer(), [null, []], 'yarın başlayan atama sayılmaz');
+    await ata('istasyon_kisi', b.id, '-3');
+    assert.deepEqual(await yer(), [b.id, [b.id]], 'üç istasyonlu kapsamda tek atama: seçim sorulmaz');
+    const makine = (await o().sahip.tek<{ id: number }>('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`TM-${sira}`, 'ORN tezgah', b.id]))!.id;
+    await ata('makine_kisi', makine, '-2');
+    assert.deepEqual(await yer(), [b.id, [b.id]], 'makine ataması aynı istasyonu gösterir: tek sayılır');
+    const dismakine = (await o().sahip.tek<{ id: number }>('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`TMD-${sira}`, 'ORN tezgah', disarida.id]))!.id;
+    await ata('makine_kisi', dismakine, '-2');
+    assert.deepEqual(await yer(), [b.id, [b.id]], 'kapsam dışı istasyonun makinesi kullanılmaz, hata çıkmaz');
+    await ata('istasyon_kisi', c.id, '-1');
+    assert.deepEqual(await yer(), [null, [b.id, c.id]], 'iki istasyona atanmış kişi seçer; listede önce kendi istasyonları');
+    await ata('istasyon_kisi', c.id, '0', null);
+    assert.deepEqual(await yer(), [b.id, [b.id]], 'bugün biten atama sayılmaz');
+    const e = await o().sahip.tek<{ id: number }>(
+      "INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id) VALUES ('P-4653', 'Deneme', 5, $1, $2) RETURNING id", [a.id, kisiler.get('yonetici')]);
+    await o().sahip.sorgu('INSERT INTO uretim_emirleri_katilim (emir_id, kisi_id, istasyon_id, giris) VALUES ($1, $2, $3, now())', [e!.id, kisi, a.id]);
+    assert.deepEqual(await yer(), [a.id, [b.id]], 'başka istasyonda açık işi olan atanmış operatörde açık işin istasyonu');
+    // Yalnız makineye atanmış kişi: buradaki istasyon makinenin istasyonudur.
+    await kisiEkle('operator_makine', 'operator');
+    const mk = kisiler.get('operator_makine')!;
+    for (const x of [a, b, c]) await o().sahip.sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) VALUES ($1, $2)', [mk, x.isMerkeziId]);
+    const cMakine = (await o().sahip.tek<{ id: number }>('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`TMC-${sira}`, 'ORN tezgah', c.id]))!.id;
+    await o().sahip.sorgu("INSERT INTO makine_kisi (makine_id, kisi_id, baslangic, yuzde) VALUES ($1, $2, current_date - 1, '100')", [cMakine, mk]);
+    const km = await kutu('operator_makine');
+    assert.deepEqual([km.buradakiIstasyonId, km.atananIstasyonIdler], [c.id, [c.id]], 'makine ataması makinenin istasyonunu verir');
+  });
+
   test('STK-T2/T4 teslim: gönderince stok yerinde kalır; alan taraf alınca transfer yazılır, kapanan değişmez', async () => {
     const h = await kart('hammadde');
     await malKabul(h, '10');
@@ -2777,6 +2814,16 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.equal(await bakiye(h, (await istasyonKonumu(a.id))!), '3.000', 'kapsamındaki tek istasyona');
     assert.equal(await bakiye(h, kabul), '7.000');
 
+    // 4653: iki istasyonlu kapsamda bugün geçerli tek ataması olan kişi: malzeme atandığı istasyona gider, depo seçmez.
+    await kisiEkle('operator_atanan', 'operator');
+    const c = await istasyon();
+    for (const x of [a, c]) await o().sahip.sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [kisiler.get('operator_atanan'), x.isMerkeziId]);
+    await o().sahip.sorgu("INSERT INTO istasyon_kisi (istasyon_id, kisi_id, baslangic, yuzde) VALUES ($1, $2, current_date - 1, '100')", [c.id, kisiler.get('operator_atanan')]);
+    const atanan = await teslimEt(await iste('operator_atanan'), { kaynakKonumId: kabul });
+    assert.equal(atanan.durum, 200, JSON.stringify(atanan.govde));
+    assert.equal(await bakiye(h, (await istasyonKonumu(c.id))!), '3.000', 'atandığı istasyona');
+    assert.equal(await bakiye(h, kabul), '4.000');
+
     // Kapsamı sınırsız ve açık işi olmayan kişinin istasyonu bilinmez: depo seçer.
     const kalite = await iste('kalite');
     const sor = await teslimEt(kalite, { kaynakKonumId: kabul });
@@ -2785,7 +2832,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     const b = await istasyon();
     assert.equal((await teslimEt(kalite, { kaynakKonumId: kabul, istasyonId: b.id })).durum, 200);
     assert.equal(await bakiye(h, (await istasyonKonumu(b.id))!), '3.000');
-    assert.equal(await bakiye(h, kabul), '4.000');
+    assert.equal(await bakiye(h, kabul), '1.000');
   });
 
   test('STK-T8 kişiye teslim (299 b, 537 a): imzalı kısa süreli kişi kodu kişinin istasyonuna çözülür; elden teslim hemen kapanır, alıcı taraf itiraz eder', async () => {

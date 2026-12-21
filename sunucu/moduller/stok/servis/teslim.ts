@@ -20,14 +20,14 @@ import { ISTASYON_ETIKETI_EN_COK, TESLIM_ZINCIRI_SINIRI, malzemeIstegiAcGirdisi,
 import { kodTuru, type KodTuru } from '#paylasilan/kod-sozlugu.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { sistemAyariOku } from '../../ayarlar/disari.ts';
-import { aktifIstasyonlar, istasyonAdlari, istasyonGetir, istasyondakiKisiler, istasyonlar as tumIstasyonlar, kisininIzinliIsMerkezleri } from '../../istasyonlar/disari.ts';
+import { aktifIstasyonlar, istasyonAdlari, istasyonGetir, istasyonKisiAtamalari, istasyondakiKisiler, istasyonlar as tumIstasyonlar, kisininIzinliIsMerkezleri, makineGetir, makineKisiAtamalari } from '../../istasyonlar/disari.ts';
 import { bildirimGonder } from '../../bildirim/disari.ts';
 import { basladigiGunTakvimi } from '../../vardiya/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeAra, malzemeKesiti, malzemeKullanilabilirMi, malzemeNoKoddan, malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { KOMUT_ISLEMI as URETIM_ISLEMI, acikIstasyon, adimliEmirAyrintisi, emirAdimlari, emirDilimi, emirMalzemeleri, emrinBirlesmisKollari, uretimEmriOzeti, emirlerinAdimIstasyonlari } from '../../uretim-emirleri/disari.ts';
 import {
-  binde, bindenMetin, cikisOnerisi, partiEtiketi, stoklanirMi, partiSec, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, buradakiIstasyon, istekAcilisDurumu, istekKapsamindanMuafMi, istekListeEngeli, serbestMiktarEngeli,
+  binde, bindenMetin, cikisOnerisi, partiEtiketi, stoklanirMi, partiSec, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, buradakiIstasyon, kapsamdakiAtananlar, istekAcilisDurumu, istekKapsamindanMuafMi, istekListeEngeli, serbestMiktarEngeli,
   istekKalani, istenenFazlaNotu, yoldaSureSonu, sonrakiIstasyon, type SepetAdimi, type SonrakiIstasyon, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN, katalogEtiketiStokKodu, geriDusmeKodlari,
   istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu, refakatEtiketi, refakatTeslimEngeli, refakatAnaEylemi, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, AYRILMIS_KONUM_TURLERI,
 } from '../kurallar.ts';
@@ -524,7 +524,7 @@ export async function istekTeslimEt(db: Db, k: Kullanici, id: number, g: IstekTe
     let istasyonId = g.istasyonId === undefined || g.istasyonId === null ? null : Number(g.istasyonId);
     if (istasyonId === null) {
       const kapsamdakiler = await kapsamdakiIstasyonlar(db, await kapsamOku(db, i.kisiId));
-      istasyonId = buradakiIstasyon(await acikIstasyon(db, i.kisiId), kapsamdakiler.map((x) => x.id));
+      istasyonId = buradakiIstasyon(await acikIstasyon(db, i.kisiId), kapsamdakiler.map((x) => x.id), await atananIstasyonlar(db, i.kisiId));
     }
     if (istasyonId === null) throw dogrulama('Kişinin bulunduğu istasyon bilinmiyor; istasyonu seçin.', 'istasyonId');
     const hedef = await istasyonKonumuBul(db, istasyonId, 'istasyonId');
@@ -778,6 +778,7 @@ export async function teslimKutusu(db: Db, k: Kullanici): Promise<TeslimKutusuCe
   const gelen = await sorgular.yoldakiGelenler(db, sinirsiz ? null : istasyonlar.map((i) => i.id), islemVarMi(k, 'stok.transfer'));
   const depoKonumlari = await sorgular.teslimDepoKonumlari(db);
   const araAlanlar = await sorgular.teslimAraAlanlari(db);
+  const atananlar = await atananIstasyonlar(db, k.id);
   return {
     gelenler: await teslimleriAdlandir(db, gelen.filter((t) => banaGelen(t, k.id))),
     gonderdiklerim: await teslimleriAdlandir(db, await sorgular.gonderdiklerim(db, k.id)),
@@ -788,7 +789,8 @@ export async function teslimKutusu(db: Db, k: Kullanici): Promise<TeslimKutusuCe
     hedefIstasyonlar: (await aktifIstasyonlar(db)).map((i) => ({ id: i.id, kod: i.kod, ad: i.ad })),
     depoKonumlari,
     araAlanlar,
-    buradakiIstasyonId: buradakiIstasyon(await acikIstasyon(db, k.id), istasyonlar.map((i) => i.id)),
+    buradakiIstasyonId: buradakiIstasyon(await acikIstasyon(db, k.id), istasyonlar.map((i) => i.id), atananlar),
+    atananIstasyonIdler: kapsamdakiAtananlar(istasyonlar.map((i) => i.id), atananlar),
     harita: await teslimHaritasi(db),
     zemin: await teslimZemini(db, new Set([...depoKonumlari, ...araAlanlar].map((x) => x.id))),
   };
@@ -825,6 +827,17 @@ export async function yerdekiStok(db: Db, k: Kullanici, yer: TeslimYeri): Promis
     }),
   };
 }
+// 4653: kişinin bugün geçerli istasyon atamaları ve makine atamalarının istasyonları (istasyonlar modülünden; tekrar olabilir, kural tekler).
+// Bitmiş ya da henüz başlamamış atama gelmez (geçerli atama sorgusu). İstasyonsuz makine sayılmaz.
+async function atananIstasyonlar(db: Db, kisiId: number): Promise<number[]> {
+  const istasyonlar = (await istasyonKisiAtamalari(db, { kisiId })).map((a) => a.istasyonId);
+  const makineler: number[] = [];
+  for (const a of await makineKisiAtamalari(db, { kisiId })) {
+    const m = await makineGetir(db, a.makineId);
+    if (m?.istasyonId != null) makineler.push(m.istasyonId);
+  }
+  return [...istasyonlar, ...makineler];
+}
 // Kişi kodu anahtarı süreç başına üretilir ve hiçbir yere yazılmaz: kod kısa ömürlüdür, sunucu yeniden başlayınca ekran yeni kodu alır.
 const KISI_KODU_ANAHTARI = randomBytes(32);
 const kisiKoduImzasi = (govde: string): string => createHmac('sha256', KISI_KODU_ANAHTARI).update(govde).digest('hex').slice(0, 32);
@@ -842,7 +855,7 @@ export async function kisiKoduCoz(db: Db, ham: string, alan = 'kod'): Promise<{ 
   if (engel) throw dogrulama(engel, alan);
   const ad = (await kisiAdlari(db, [p.kisiId])).get(p.kisiId) ?? null;
   const istasyonlar = await kapsamdakiIstasyonlar(db, await kapsamOku(db, p.kisiId));
-  const buradaki = buradakiIstasyon(await acikIstasyon(db, p.kisiId), istasyonlar.map((i) => i.id));
+  const buradaki = buradakiIstasyon(await acikIstasyon(db, p.kisiId), istasyonlar.map((i) => i.id), await atananIstasyonlar(db, p.kisiId));
   const ist = istasyonlar.find((i) => i.id === buradaki);
   if (!ist) throw dogrulama(`${ad ?? 'Kişi'} şu an bir istasyonda görünmüyor; teslim yerinin etiketini okutun.`, alan);
   return { kisiId: p.kisiId, ad, istasyon: { id: ist.id, kod: ist.kod, ad: ist.ad } };

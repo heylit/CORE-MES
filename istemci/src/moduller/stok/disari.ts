@@ -16,6 +16,8 @@ export function isMalzemesiniAc(odak: MalzemeTeslimOdagi): void {
 export { durumMetni, useIsMalzemeDurumu, type IsMalzemeDurumu, type MalzemeYetmesi } from './is-malzeme-durumu.ts';
 export { CikanSepet, IstasyonSepetleri, useIstasyonSepetiSayilari, useIstasyonSepetleri } from './IstasyonSepetleri.tsx';
 export { EtiketSatiri } from './IstasyonEtiketleri.tsx';
+// 4653: terminal açık istasyonunu Okut paneline bildirir (panel bulunduğum istasyonu önce bundan alır).
+export { useTerminalIstasyonu } from './teslim-yeri.ts';
 
 // 1908 a: terminal okutulan lot ya da malzeme etiketini çalışan işin rota girdisiyle karşılaştırır. Girdiler malzeme çipinin okuduğu
 // veridir (aynı anahtarlar, tek istek); kodun çözümü panelin okutmasıyla aynıdır. Yetki ve kapsam da çipinkidir: stok.istek yoksa null.
