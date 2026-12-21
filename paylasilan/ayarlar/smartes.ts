@@ -11,13 +11,13 @@ export const SMARTES_AYARLARI = {
     baslik: 'SmartES bağlantısı',
     aciklama: 'Açıkken makine gerçekleşenleri SmartES\'ten okunur ve SmartES karşılığı olan istasyonların iş emirleri SmartES\'e gönderilir; CORE "ERP\'ye aktarıldı" işaretini koymaz. Servis adresi sunucunun ortam değişkeninde yoksa açık olsa da istek çıkmaz.',
   },
-  // 4529 (kullanıcı kararı 16.12): CORE süresini kendi hareketlerinden hesaplar; SmartES'e süre yazmak isteğe bağlıdır.
+  // 4529 (kullanıcı kararı 16.12), 4664 (21.12, boş süre 0 sayılmaz): CORE süresini kendi hareketlerinden hesaplar; SmartES'e süre yazmak isteğe bağlıdır.
   'smartes.sure-gonderimi': {
     modul: 'smartes',
     tur: 'boolean',
     varsayilan: false,
     baslik: 'SmartES: süre gönderimi',
-    aciklama: 'Kapalıyken yeni iş emrinin hazırlık, üretim ve yenileme süreleri SmartES\'e 0 gider; var olan iş emrinde SmartES\'teki süre aynen korunur ve rotada süre değişmesi gönderim tetiklemez. Açıkken parça başı saniye olarak gider: hazırlık = rotadaki hazırlık + ayar, üretim = birim süre - değişim, yenileme = değişim süresi. Ayar değişince açık iş emirleri bir kez yeniden gönderilir.',
+    aciklama: 'Kapalıyken yeni iş emrinin hazırlık, üretim ve yenileme süreleri SmartES\'e boş gider (SmartES kendi süresini kullanır); var olan iş emrinde SmartES\'teki süre aynen korunur, boşsa boş kalır ve rotada süre değişmesi gönderim tetiklemez. Açıkken parça başı saniye olarak gider: hazırlık = rotadaki hazırlık + ayar, üretim = birim süre - değişim, yenileme = değişim süresi. Ayar değişince açık iş emirleri bir kez yeniden gönderilir.',
   },
   // 4531 (kullanıcı kararı 16.12): SmartES'teki bütün iş emirleri CORE'da bir tabloya alınır; açıkken yalnız okur.
   'smartes.is-emri-senkronu': {

@@ -7,7 +7,7 @@ import {
   alimGrubu, alimKarari, elleBagDenetimi, onektenTip, operasyonKoduCoz,
   aynaDurumu, aynaSatiriOku, grupProjeKodu, projeListesiOku, aynaSiradakiIs, AYNA_SAYFA_GUN, aynaStokAdi, smartesIsEmriSatiriOku, stokListesiOku, stokListesiAdimi, stokListesiDenemeAdi, stokListesiEksigi, STOK_LISTESI_PARAMETRELERI, STOK_LISTESI_YEDEK_PARAMETRELERI,
   hareketDurumu, hedefDurum, isEmriDurumuOku, yeniHareketler,
-  acikSureler, eskiGonderimOku, numaraEslesmesi, numaraParametreleri, ESLESMEMIS_ILETISI, eskiBicimOzetMi, gonderimAdDenetimi, mevcutSureOku, servisSirasinaDiz, SIFIR_SURELER, SURE_PARAMETRELERI,
+  acikSureler, eskiGonderimOku, numaraEslesmesi, numaraParametreleri, ESLESMEMIS_ILETISI, eskiBicimOzetMi, gonderimAdDenetimi, mevcutSureleriOku, servisSirasinaDiz, SIFIR_SURELER, SURE_PARAMETRELERI,
   alarmTekrarTonu, birikimliSayac, cizelgeParcalari, nedensizDuruslar, sayimKarsilastir, terminAsimi, alarmKimligi, alarmOku, alarmSatiri,
   ambarOku, ASGARI_PENCERE_MS, ATLAMA_ESIGI, durusOku, gonderimOzeti, isEmriParametreleri, kapanisParametreleri, kaliteOku, listedekiKodlar, okumaPenceresi,
   ORTUSME_MS, pencereAtlanmaliMi, redOku, smartesAkisDurumu, smartesMakineleri, sonucBilinmiyorMu, tanimEylemi, tanimKoduUygunMu, bugunDilimleri,
@@ -15,12 +15,13 @@ import {
   adBenzerligi, adDurumu, adNormali, BENZERLIK_ESIGI, kodOnerileri, LISTE_METOTLARI, LISTE_TURLERI, listeKaydiOku, listeKayitlari, listeOkunmaliMi,
   listeParametreleri, nedenOnerisi, cevrimOku, cevrimSaniyesi, gelenKalemleri, hamAlanlari, HESAP_METOTLARI, HESAP_TURLERI, hesapOkunmaliMi,
   hesapParametreleri, oeeOku, oeeYuzdeleri, tanimliAnahtari, tanimliSaniyeler, adetOnayFarklari, onayaGirerMi, FAULT_SINIRI, gonderimEylemi, kesinRetMi,
-  adimRozeti, emirRozeti, PROJE_BEKLEME_IMI, rozetNedeni, ROZET_NEDENI_AZAMI,
+  adimRozeti, emirRozeti, GUNCELLEME_ONEKI, PROJE_BEKLEME_IMI, rozetNedeni, ROZET_NEDENI_AZAMI,
   isEmriMetodu, IS_EMRI_METODU, IS_EMRI_PROJE_METODU, kodParametreleri, tanimParametreleri, TANIM_LISTE_METOTLARI, TANIM_LISTE_PARAMETRELERI, TANIM_TUR_AYARLARI,
   smartesOperasyonKodu, korunanKod, turIciNumaralar, rotaSmartesKodlari, operasyonKoduKur, operasyonListesiKodlari, operasyonOnekleri, parametreAdlariniUydur, aktarimPlani,
   aramadaVar, eksikKumesi, eksikSuzgeci, acikEmirlerMetni,
 } from './kurallar.ts';
 import type { GidecekIsEmri } from './kurallar.ts';
+import { BOS_DEGER } from './soap.ts';
 
 const DK = 60_000;
 
@@ -204,11 +205,48 @@ describe('İş emri gönderimi (belge md. 39)', () => {
     assert.equal(r.neden, ESLESMEMIS_ILETISI);
   });
 
-  test('4529: SmartES\'teki süre okunur (ss:dd:sn ya da düz saniye); alan yoksa null', () => {
-    assert.deepEqual(mevcutSureOku({ WORKORDER_NO: 'UE-1-10', ESTIMATED_PREPARATION_TIME: '00:05:00', ESTIMATED_RUN_TIME: '66', ESTIMATED_RESET_TIME: '0' }),
-      { isEmriNo: 'UE-1-10', sureler: { hazirlik: 300, uretim: 66, yenileme: 0 } });
-    assert.deepEqual(mevcutSureOku({ WORKORDER_NO: 'UE-1-10' }), { isEmriNo: 'UE-1-10', sureler: null });
-    assert.equal(mevcutSureOku({ WORKORDER_NO: ' ' }), null);
+  test('4529: SmartES\'teki süre okunur (ss:dd:sn ya da düz saniye); numarasız satır atlanır', () => {
+    const m = mevcutSureleriOku([
+      { WORKORDER_NO: 'UE-1-10', ESTIMATED_PREPARATION_TIME: '00:05:00', ESTIMATED_RUN_TIME: '66', ESTIMATED_RESET_TIME: '0' },
+      { WORKORDER_NO: ' ' },
+    ]);
+    assert.deepEqual(m.get('UE-1-10'), { hazirlik: 300, uretim: 66, yenileme: 0 });
+    assert.equal(m.size, 1);
+  });
+
+  // DataSet boş sütunu satırda hiç yazmaz (servisin gerçek biçimi): alan başka satırda varsa bu satırda boştur.
+  test('4664: boş süre null okunur, 0 sayılmaz; 00:00:00 0 kalır; üç alan bağımsız', () => {
+    const m = mevcutSureleriOku([
+      { WORKORDER_NO: 'UE-1-10', ESTIMATED_PREPARATION_TIME: '00:05:00' },
+      { WORKORDER_NO: 'UE-1-20' },
+      { WORKORDER_NO: 'UE-1-30', ESTIMATED_PREPARATION_TIME: '00:00:00', ESTIMATED_RUN_TIME: '00:00:00', ESTIMATED_RESET_TIME: '00:00:00' },
+    ]);
+    assert.deepEqual(m.get('UE-1-10'), { hazirlik: 300, uretim: null, yenileme: null });
+    assert.deepEqual(m.get('UE-1-20'), { hazirlik: null, uretim: null, yenileme: null });
+    assert.deepEqual(m.get('UE-1-30'), { hazirlik: 0, uretim: 0, yenileme: 0 });
+  });
+
+  test('4664: süre alanı hiçbir satırda yoksa ya da değer tanınmazsa ileti döner (gönderilmez)', () => {
+    const yok = mevcutSureleriOku([{ WORKORDER_NO: 'UE-1-10' }, { WORKORDER_NO: 'UE-1-20', ESTIMATED_RUN_TIME: '00:01:00' }]);
+    assert.equal(yok.get('UE-1-10'), "SmartES'te UE-1-10 iş emrinin hazırlık, yenileme süre alanı WorkordersList cevabında yok; süresi korunamadığı için gönderilmedi");
+    assert.equal(typeof yok.get('UE-1-20'), 'string');
+    // Bütün süreler boşsa satırlarda hiç yoktur; şemadaki sütun alanı bilinir kılar.
+    assert.deepEqual(mevcutSureleriOku([{ WORKORDER_NO: 'UE-1-10' }], ['WORKORDER_NO', 'ESTIMATED_PREPARATION_TIME', 'ESTIMATED_RUN_TIME', 'ESTIMATED_RESET_TIME']).get('UE-1-10'),
+      { hazirlik: null, uretim: null, yenileme: null });
+    const tanimsiz = mevcutSureleriOku([{ WORKORDER_NO: 'UE-1-10', ESTIMATED_PREPARATION_TIME: 'abc', ESTIMATED_RUN_TIME: '', ESTIMATED_RESET_TIME: '' }]);
+    assert.equal(tanimsiz.get('UE-1-10'), 'SmartES\'te UE-1-10 iş emrinin hazırlık süresi okunamadı ("abc"); süresi ezilmesin diye gönderilmedi');
+  });
+
+  test('4664: boş süre parametresi BOS_DEGER (xsi:nil) gider, özette null; dolu süre ve 0 aynen', () => {
+    const p = isEmriParametreleri(i, 'yok', '2026-10-15', { hazirlik: 300, uretim: null, yenileme: 0 });
+    const d = (ad: string) => p.find(([a]) => a === ad)?.[1];
+    assert.equal(d('EstimatedPreparationTime'), 300);
+    assert.equal(d('EstimatedRunTime'), BOS_DEGER);
+    assert.equal(d('EstimatedResetTime'), 0);
+    assert.deepEqual(isEmriParametreleri(i, 'yok', '2026-10-15').filter(([a]) => a.startsWith('Estimated')).map(([, x]) => x), [BOS_DEGER, BOS_DEGER, BOS_DEGER]);
+    assert.ok(gonderimOzeti(p, true).includes('["EstimatedRunTime",null]'));
+    const k = kapanisParametreleri(gonderimOzeti(p), 'bitti', { hazirlik: null, uretim: 5, yenileme: null })!;
+    assert.deepEqual(k.filter(([a]) => a.startsWith('Estimated')).map(([, x]) => x), [BOS_DEGER, 5, BOS_DEGER]);
   });
 });
 
@@ -633,6 +671,20 @@ describe('SmartES gönderiminde kesin ret ve durma', () => {
     const adim = (durum: 'proje-bekliyor' | 'yeniden-denenecek' | 'sirada', opNo: number) => ({ durum, gonderilmez: null, smartesNo: null, neden: durum, opNo });
     assert.equal(emirRozeti([adim('sirada', 10), adim('proje-bekliyor', 20)]).durum, 'proje-bekliyor');
     assert.equal(emirRozeti([adim('proje-bekliyor', 10), adim('yeniden-denenecek', 20)]).durum, 'yeniden-denenecek');
+  });
+
+  test('4664: önceden kabul edilmiş (özeti olan) adımın gidemeyen güncellemesi "guncelleme-bekliyor"; duran adım durdu kalır, açıklama önekli', () => {
+    const g = (ozet: string | null, sonrakiDeneme: Date | null) => ({ durum: 'hata' as const, sonrakiDeneme, sonHata: 'SmartES yanıt vermedi', smartesIsEmriNo: 'UE-1-10', ozet });
+    const acik = { eslemeli: true, gidecek: true, baglantiAcik: true };
+    const zaman = new Date('2026-12-21T08:00:00Z');
+    assert.deepEqual(adimRozeti({ ...acik, giden: g('[]', zaman) }),
+      { durum: 'guncelleme-bekliyor', gonderilmez: null, smartesNo: 'UE-1-10', neden: `${GUNCELLEME_ONEKI}SmartES yanıt vermedi` });
+    assert.equal(GUNCELLEME_ONEKI, "İş emri SmartES'te var, son değişiklik gitmedi: ");
+    assert.deepEqual([adimRozeti({ ...acik, giden: g('[]', null) }).durum, adimRozeti({ ...acik, giden: g('[]', null) }).neden], ['durdu', `${GUNCELLEME_ONEKI}SmartES yanıt vermedi`]);
+    assert.deepEqual([adimRozeti({ ...acik, giden: g(null, zaman) }).durum, adimRozeti({ ...acik, giden: g(null, zaman) }).neden], ['yeniden-denenecek', 'SmartES yanıt vermedi'], 'hiç gitmemiş adım bugünkü gibi');
+    const adim = (durum: 'guncelleme-bekliyor' | 'yeniden-denenecek' | 'proje-bekliyor', opNo: number) => ({ durum, gonderilmez: null, smartesNo: null, neden: durum, opNo });
+    assert.equal(emirRozeti([adim('proje-bekliyor', 10), adim('guncelleme-bekliyor', 20)]).durum, 'guncelleme-bekliyor');
+    assert.equal(emirRozeti([adim('guncelleme-bekliyor', 10), adim('yeniden-denenecek', 20)]).durum, 'yeniden-denenecek');
   });
 });
 

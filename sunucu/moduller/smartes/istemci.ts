@@ -1,6 +1,6 @@
 import type { SmartesAyari } from './ayar.ts';
 import { AZAMI_CEVAP_UZUNLUGU, skalerSonucuOku, soapIstegiKur, tabloSatirlariniOku, VARSAYILAN_SAAT_DILIMI, wsdlOku } from './soap.ts';
-import type { CevapYorumu, Parametreler, SkalerSonuc, TabloSatiri, WsdlTanimi } from './soap.ts';
+import type { CevapYorumu, Parametreler, SkalerSonuc, TabloCevabi, WsdlTanimi } from './soap.ts';
 
 // SmartES ile yalnız bu dosya konuşur (kart #778). Adres ayardan gelir; hata metnine ve günlüğe girmez.
 // İstemci `baglanti.ts`'te ortam değişkeninden bir kez kurulur; adres yoksa kurulmaz ve hiçbir iş istek atmaz.
@@ -38,9 +38,9 @@ export interface SmartesIstemcisi {
   // Create/Update/Delete: AffectedRows + ErrorMessage.
   skaler(metot: string, parametreler: Parametreler, secenek: CagriSecenegi): Promise<IstemciSonucu<SkalerSonuc>>;
   // List metotları: DataSet satırları. Okuma olduğundan her zaman yinelenebilir.
-  liste(metot: string, parametreler: Parametreler): Promise<IstemciSonucu<TabloSatiri[]>>;
+  liste(metot: string, parametreler: Parametreler): Promise<IstemciSonucu<TabloCevabi>>;
   // Sık yinelenen anlık okuma: kısa zaman aşımı, yineleme yok.
-  anlik(metot: string, parametreler: Parametreler): Promise<IstemciSonucu<TabloSatiri[]>>;
+  anlik(metot: string, parametreler: Parametreler): Promise<IstemciSonucu<TabloCevabi>>;
   // Bağlantı kontrolü: `?WSDL` okunur, metot adları ve parametreleri döner. Yalnız GET, yinelenmez.
   wsdl(): Promise<IstemciSonucu<WsdlTanimi>>;
 }

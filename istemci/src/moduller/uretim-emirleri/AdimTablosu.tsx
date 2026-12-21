@@ -156,7 +156,7 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKayit
     const acikMi = !ustKayit && a !== null && acik.has(s.opNo);
     const statu = a === null ? null : gecerliStatu(a);
     const sm = bilgi.smartes;
-    const smartesDar = sm !== null && (sm.durum === 'durdu' || sm.durum === 'yeniden-denenecek');
+    const smartesDar = sm !== null && (sm.durum === 'durdu' || sm.durum === 'yeniden-denenecek' || sm.durum === 'guncelleme-bekliyor');
     const ekleYeri = s.ekle;
     return (
       <Fragment key={`${String(i)}-${String(s.opNo)}`}>
