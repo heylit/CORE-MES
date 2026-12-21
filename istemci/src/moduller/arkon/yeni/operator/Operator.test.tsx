@@ -1773,6 +1773,33 @@ describe('A1 Üretim Terminali tuş sütunu (4637 F2)', () => {
   }, 40000);
 });
 
+// 4637 telefonda tek zil (21.12 a): işin zili üst çubukta (kabuk zilinin yerinde); sistem bildirimleri Daha'dan açılır.
+describe('A1 Üretim Terminali telefonda tek zil (4637)', () => {
+  it('işin zili üst şeritte, kişi şeridinde değil; Daha > Sistem bildirimleri çekmece olayını gönderir', async () => {
+    Object.defineProperty(window, 'innerWidth', { value: 360, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: 780, configurable: true });
+    const olay = vi.fn();
+    window.addEventListener('tc:bildirim-cekmecesi-ac', olay);
+    try {
+      sunucuKur(ISTASYONLU, sunucu());
+      arkonAc('/uretim-terminali');
+      const zil = await waitFor(() => { const e = document.querySelector<HTMLElement>('.tc-ay1-mobil-ust .tc-ay1-kisi-serit-zil'); expect(e).not.toBeNull(); return e!; }, { timeout: 10000 });
+      expect(zil.getAttribute('aria-label')).toMatch(/^Bildirimler/);
+      expect(document.querySelectorAll('.tc-ay1-kisi-serit-zil')).toHaveLength(1);
+      expect(document.querySelector('.tc-ay1-kisi-serit .tc-ay1-kisi-serit-zil')).toBeNull();
+      fireEvent.click(await screen.findByRole('button', { name: 'Daha' }));
+      const daha = within(await screen.findByRole('dialog', { name: 'Diğer görünümler' }));
+      // Uzun adlı satır tam genişlikte (iki satıra kırılmaz; Arayüz bakışı 21.12).
+      expect(daha.getByRole('button', { name: 'Sistem bildirimleri' }).hasAttribute('data-genis')).toBe(true);
+      fireEvent.click(daha.getByRole('button', { name: 'Sistem bildirimleri' }));
+      expect(olay).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener('tc:bildirim-cekmecesi-ac', olay);
+      Reflect.deleteProperty(window, 'innerWidth'); Reflect.deleteProperty(window, 'innerHeight');
+    }
+  }, 40000);
+});
+
 // 4637 D5c (F2, Arayüz D3 notu): telefonda Düzelt sayım kartının içinde, tüplerden önce; alttaki eylem çubuğunun arkasında kalmaz.
 describe('A1 Üretim Terminali telefonda Düzelt (4637 D5c)', () => {
   it('telefonda Düzelt grubu sayım alanında tüplerden önce; sayacın altında ayrıca çizilmez', async () => {

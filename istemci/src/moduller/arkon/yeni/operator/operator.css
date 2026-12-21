@@ -1876,6 +1876,8 @@ body:has(.tc-ay1-dar) .tc-bildirim-mesaj { display: -webkit-box; -webkit-box-ori
   border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-3); background: var(--panel2); color: var(--ink); font: inherit; font-weight: 700;
 }
 .tc-ay1-daha em { margin-inline-start: auto; font-style: normal; }
+/* Uzun adlı satırlar (kart okut, sistem bildirimleri) iki satıra kırılmasın: tam genişlik. */
+.tc-ay1-daha button[data-genis] { grid-column: 1 / -1; white-space: nowrap; }
 .tc-ay1-mini {
   position: relative; display: flex; align-items: center; gap: var(--b-2); margin: var(--b-2) var(--b-2) 0; padding: var(--b-1) var(--b-2) var(--b-2);
   border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-3); background: var(--panel-solid); box-shadow: var(--golge-2, none); overflow: hidden;
@@ -2170,12 +2172,14 @@ button.tc-ay1-makine-serit { cursor: pointer; }
 
 .tc-ay1-kisi-serit-zil {
   position: relative; display: inline-grid; place-items: center; flex: none; inline-size: var(--dokunma); block-size: var(--dokunma);
-  border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-2); background: var(--panel-solid); color: var(--ink); cursor: pointer;
+  border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-2); background: var(--panel2); color: var(--ink); cursor: pointer;
 }
+/* 4637 telefonda tek zil: terminal şeridi üst çubuktayken kabuğun sistem zili gizlenir (kurulu kalır, Daha > Sistem bildirimleri açar). */
+.tc-kabuk:has(.tc-ay1-kabukta.tc-ay1-dar) .tc-bildirim-zil { display: none; }
 .tc-ay1-kisi-serit-zil[aria-current='page'] { border-color: var(--done); color: var(--done); }
 .tc-ay1-kisi-serit-zil em {
   position: absolute; inset-block-start: calc(var(--b-1) * -1); inset-inline-end: calc(var(--b-1) * -1); min-inline-size: var(--b-5); padding-inline: var(--b-1);
-  border-radius: var(--yari-tam); background: var(--stop); color: var(--panel-solid); font-style: normal; font-size: var(--yazi-xs); font-weight: 800; text-align: center;
+  border-radius: var(--yari-tam); box-shadow: 0 0 0 var(--cizgi-orta) var(--panel2); background: var(--stop); color: var(--panel-solid); font-style: normal; font-size: var(--yazi-xs); font-weight: 800; text-align: center;
 }
 /* Telefonda "Düzelt" başlığı satır yemesin (sayaç ve Toplu giriş ilk ekranda, M15): grup adı ekran okuyucuda, ayrım kesik çizgiyle. */
 .tc-ay1-dar[data-uygulama] .tc-ay1-uretim .tc-ay1-tuslar[data-grup] { padding-block-start: var(--cizgi-orta); border-block-start: var(--cizgi-ince) dashed var(--edge2); }

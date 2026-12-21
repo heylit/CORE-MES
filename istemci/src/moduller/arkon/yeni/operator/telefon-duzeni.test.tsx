@@ -3,7 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { arkonAc, OPERATOR, sunucuKur, YONETICI, type Deneme, type Istek } from '../test-ortak.tsx';
 
 // 4294 (sürüm 3 a), 4637 F2: telefon ve dik tablette uygulama düzeni. Açılışta iş tam ekranda; alt rıhtım (Resim), Talimat, İşler, Rota,
-// Daha; Bildirimler saatin yanındaki zilde; öteki
+// Daha; Bildirimler üst şeritteki zilde; öteki
 // sekmelerde şimdiki iş çubuğu (dokununca tam ekran; Başlat/Duraklat/Devam ve iş sürerken +1); Daha penceresi kalan görünümleri ve
 // "Refakat kartı okut"u taşır. Paketler ve adlar uydurmadır.
 
@@ -126,11 +126,11 @@ describe('4294 telefon uygulama düzeni', () => {
     expect(mini()).not.toBeNull();
   }, 40000);
 
-  // 4637 F2: Bildirimler rıhtımda değil, saatin yanındaki zilde.
-  it('Bildirimler: zil saatin yanında; bildirim yokken rozet yok, görünümde boş kutu', async () => {
+  // 4637 F2: Bildirimler rıhtımda değil, zilde; telefonda tek zil (21.12 a): zil üst şeritte, kabuk zilinin yerinde.
+  it('Bildirimler: zil üst şeritte; bildirim yokken rozet yok, görünümde boş kutu', async () => {
     kur([paket(1)]);
     const zil = await screen.findByRole('button', { name: 'Bildirimler' }, { timeout: 10000 });
-    expect(zil.closest('.tc-ay1-kisi-serit')).not.toBeNull();
+    expect(zil.closest('.tc-ay1-mobil-ust')).not.toBeNull();
     expect(gezinme().queryByRole('button', { name: 'Bildirimler' })).toBeNull();
     fireEvent.click(zil);
     expect(await screen.findByText('Bu iş için uyarı ya da not yok', undefined, { timeout: 10000 })).toBeTruthy();
@@ -145,7 +145,7 @@ describe('4294 telefon uygulama düzeni', () => {
     fireEvent.click(within(cubuk).getByRole('button', { name: /İşi Başlat/ }));
     const zil = await screen.findByRole('button', { name: 'Bildirimler · 1' }, { timeout: 10000 });
     expect(zil.querySelector('em')?.textContent).toBe('1');
-    expect(zil.closest('.tc-ay1-kisi-serit')).not.toBeNull();
+    expect(zil.closest('.tc-ay1-mobil-ust')).not.toBeNull();
   }, 40000);
 
   it('istasyonda iş yokken İşler "Bu istasyonda iş yok" der, şimdiki iş çubuğu yok', async () => {
