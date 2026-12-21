@@ -76,7 +76,7 @@ export const URETIM_EMIRLERI_AYARLARI = {
     varsayilan: 'gec',
     secenekler: GECIS_KIPLERI,
     baslik: 'Üretim Terminali: hedefi aşan sağlam sayım',
-    aciklama: 'Durdurur: hedefe varınca sağlam +1 kapanır. Gerekçeyle geç: hedef aşılırken operatör bir kez gerekçe yazar. Uyarır: sayım sorulmadan sürer, fazla adet sayıma girer. Malzeme istasyonda yoksa "Malzeme istasyonda yok" satırı geçerlidir.',
+    aciklama: 'Hedef adıma giren adettir; ilk adımda emrin adedi. Durdurur: hedefe varınca sağlam +1 kapanır, terminal dışından (toplu giriş, bağlı sistem) gelen fazla sayım da reddedilir. Gerekçeyle geç: hedef aşılırken operatör bir kez gerekçe yazar. Uyarır: sayım sorulmadan sürer, fazla adet sayıma girer ve uyarı döner. SmartES ve Üretim akışından elle giriş kendi satırlarına bağlıdır. Malzeme istasyonda yoksa "Malzeme istasyonda yok" satırı geçerlidir.',
     degistirenEkran: TERMINAL_KURALLARI_EKRANI,
   },
   // 4514 b (kullanıcı 15.12 "ayarlara ekle, üretim hazırlık, varsayılan uyarı olsun"): adıma girenden fazla sayılan sağlamın stoğa

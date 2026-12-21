@@ -27,7 +27,7 @@ import {
   MAKINE_ZATEN_ADIMDA, PAYI_YOK_MAKINE, hataliMakinesi, payIlerlemesi, payIstasyonu, payiVarMi, sayimMakinesi,
   bekletmeBaslatmaIhlali, bekletmeIhlali, bekletmeKaldirmaIhlali, listeKontrolu, atlamaIhlali,
 } from './kurallar.ts';
-import { ATAMA_DURUSTA, UST_KAYIT_ISLEM, KARTSIZ_BASLATMA_ISLEMI, KONTROL_ADIMI_KALITEDEN, atamaDisiMetni, emirBeklemedeMetni, kartsizBaslatmaIhlali, kontrolAdimiMi, otomatikKontrolMu, ustKaydinGorunenDurumu, ustKaydinOzeti } from './kurallar.ts';
+import { ATAMA_DURUSTA, HEDEF_ASIMI_AYARI, hedefAsimiDurdurur, hedefAsimiIhlali, hedefAsimiUyarisi, UST_KAYIT_ISLEM, KARTSIZ_BASLATMA_ISLEMI, KONTROL_ADIMI_KALITEDEN, atamaDisiMetni, emirBeklemedeMetni, kartsizBaslatmaIhlali, kontrolAdimiMi, otomatikKontrolMu, ustKaydinGorunenDurumu, ustKaydinOzeti } from './kurallar.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { IstasyonDurumu, MakineAyrimi, OnculTuru, PlanPayi } from './kurallar.ts';
@@ -641,6 +641,18 @@ async function adimGirdisiUyarisi(db: Db, emir: EmirSatiri, hepsi: readonly IsEm
     return bolunmusAdetAsimiUyarisi(dalBasiAdedi(emir.adet, adim), sayac.saglam + sayac.kararBekliyor, fark, adim.opNo);
   }
   return sayimAsimiUyarisi(giren, sayac.saglam + sayac.kararBekliyor, fark, adim.opNo);
+}
+
+// 4672 madde 1 a: hedef aşımı her sayım yolunda (SmartES ve Üretim akışı elle girişi kendi kurallarıyla hariç). Öncüllü adımın girdi
+// aşımı adimGirdisiUyarisi'ndadır; burada yalnız Durdurur reddi ve öncülsüz adımın uyarısı eklenir.
+async function hedefAsiminiDenetle(db: Db, emir: EmirSatiri, hepsi: readonly IsEmriSatiri[], adim: IsEmriSatiri | null, fark: number): Promise<string | null> {
+  if (fark <= 0 || adim === null || kayitKaynaklari.has(db) || elleKanalindaMi(db)) return null;
+  const sayac = await sayaclar(db, emir.id, adim.id);
+  const mevcut = sayac.saglam + sayac.kararBekliyor;
+  const giren = await adimGirisi(db, emir, hepsi, adim);
+  const hedef = giren ?? dalBasiAdedi(emir.adet, adim);
+  if (hedefAsimiDurdurur(await sistemAyariOku(db, HEDEF_ASIMI_AYARI), hedef, mevcut, fark)) throw cakisma(hedefAsimiIhlali(hedef, mevcut + fark, adim.opNo));
+  return giren === null ? hedefAsimiUyarisi(hedef, mevcut, fark, adim.opNo) : null;
 }
 
 // 654 a: adım, sonraki adımın saydığından az sağlamla biterse uyarır. Sonraki adım bağımsızsa bu adıma bağlı değildir.
@@ -1403,7 +1415,8 @@ async function emirSayimYaz(db: Db, kisiId: number, id: number, govde: SayimKayd
     const mevcut = kararBekliyor ? sayac.kararBekliyor : sayac.saglam;
     const ihlalEksi = saglamToplamIhlali(mevcut, govde.adet) ?? toplamAsimiIhlali(mevcut, govde.adet);
     if (ihlalEksi !== null) throw cakisma(ihlalEksi);
-    asimUyarisi = await adimGirdisiUyarisi(db, emir, hepsi, adim, govde.adet);
+    const hedefUyarisi = await hedefAsiminiDenetle(db, emir, hepsi, adim, govde.adet);
+    asimUyarisi = (await adimGirdisiUyarisi(db, emir, hepsi, adim, govde.adet)) ?? hedefUyarisi;
   }
   const makineId = await sayimMakinesiSec(db, adimId, kisiId, govde.makineId ?? null);
   let uyari: string | null = null;

@@ -818,7 +818,10 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     const ist2 = await istasyonKur();
     const { uretimEmriId: id } = await ac([adim(1, { tur: 'makine', id: await makineKur(ist1) }), adim(2, { tur: 'makine', id: await makineKur(ist2) })], { adet: 10 });
     assert.equal((await terminal(`/${id}/baslat`)).durum, 200);
-    assert.equal((await terminal(`/${id}/sayim`, { tur: 'saglam', adet: 12 })).durum, 200, 'ilk adım emir adedini aşabilir');
+    const ilk = await terminal(`/${id}/sayim`, { tur: 'saglam', adet: 12 });
+    assert.equal(ilk.durum, 200, 'ilk adım emir adedini aşabilir (hedef aşımı kurulumda Uyarır)');
+    // 4672 madde 1 a: öncülsüz adımda hedef emir adedidir; aşım uyarıyla döner.
+    assert.match((ilk.govde as { uyari?: string | null }).uyari ?? '', /sayılan 12, hedef 10; 2 fazla \(OP 10\)/);
     await ilkParcaOnay(id);
     assert.equal((await terminal(`/${id}/sayim`, { tur: 'saglam', adet: -8 })).durum, 200);
     assert.equal((await terminal(`/${id}/bitir`, {})).durum, 200);
@@ -835,6 +838,35 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     const bitir = await terminal(`/${id}/bitir`, { saglamAdet: 4 });
     assert.equal(bitir.durum, 200);
     assert.deepEqual((await ayrinti(id)).isEmirleri.map((i) => i.saglamAdet), [4, 4]);
+  });
+
+  // 4672 (karar 21.12 madde 1 a): "Hedefi aşan sağlam sayım" Durdurur iken terminal ekranı dışındaki yoldan gelen sayım da reddedilir.
+  test('4672: hedef aşımı Durdurur iken ilk adımda emir adedini, sonraki adımda adıma gireni aşan sağlam reddedilir; hedefe kadar yazılır', async () => {
+    const SATIR = 'uretim-emirleri.terminal-hedef-asimi';
+    const kip = (d: string) => o().sahip.sorgu(
+      "INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, $2, (SELECT min(id) FROM kisi)) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger",
+      [SATIR, JSON.stringify(d)]);
+    const ist1 = await istasyonKur();
+    const ist2 = await istasyonKur();
+    const { uretimEmriId: id } = await ac([adim(1, { tur: 'makine', id: await makineKur(ist1) }), adim(2, { tur: 'makine', id: await makineKur(ist2) })], { adet: 10 });
+    await kip('durdur');
+    try {
+      assert.equal((await terminal(`/${id}/baslat`)).durum, 200);
+      const red = await terminal(`/${id}/sayim`, { tur: 'saglam', adet: 11 });
+      assert.equal(red.durum, 409);
+      assert.match((red.govde as { mesaj?: string }).mesaj ?? '', /Hedef 10 adet \(OP 10\); bu sayımla 11 olur/);
+      assert.equal((await terminal(`/${id}/sayim`, { tur: 'saglam', adet: 10 })).durum, 200, 'hedefe kadar yazılır');
+      await ilkParcaOnay(id);
+      assert.equal((await terminal(`/${id}/sayim`, { tur: 'saglam', adet: -6 })).durum, 200, 'düşürmek serbest');
+      assert.equal((await terminal(`/${id}/bitir`, {})).durum, 200);
+      assert.equal((await terminal(`/${id}/baslat`)).durum, 200);
+      assert.equal((await terminal(`/${id}/sayim`, { tur: 'saglam', adet: 5 })).durum, 409, 'OP1 4 verdi; OP2 5 sayamaz');
+      assert.equal((await terminal(`/${id}/sayim`, { tur: 'saglam', adet: 4 })).durum, 200);
+      await kip('gec');
+      assert.equal((await terminal(`/${id}/sayim`, { tur: 'saglam', adet: 1 })).durum, 200, 'Uyarır: aşım yazılır');
+    } finally {
+      await o().sahip.sorgu('DELETE FROM ayar WHERE anahtar = $1', [SATIR]);
+    }
   });
 
   test('#1185: kaynağı atanmamış adımlı emir salt okunur listede ve ayrıntıda görünür; istasyonsuz=1 verilmezse listeye girmez', async () => {
