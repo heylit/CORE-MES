@@ -182,6 +182,25 @@ describe('Kartla malzeme akışı (3162 a)', () => {
     expect(k3).toBe(k2);
   });
 
+  it('4652 D1: stok.istek taşıyan operatör teslim zincirini görür; iki yetkisi de olmayanda bölüm yok, akış okunmaz', async () => {
+    const yollar = {
+      'GET /stok/refakat-partileri/12/akis': () => json(200, { teslimler: [{ ...GELEN, gonderenAd: 'Deneme Gönderen' }], ortakIdler: [], sinirda: false }),
+      'GET /stok/teslim-kutusu': () => json(200, kutu(3)),
+      'GET /stok/teslim-kutusu/istasyon-sepetleri': () => json(200, sepetler({ cikan: [cikan({})] })),
+    };
+    sunucuKur(OPERATOR, yollar);
+    ciz(cevap());
+    const zincir = await within(await blok()).findByRole('list', { name: 'Teslim zinciri' });
+    expect(zincir.textContent).toMatch(/TS-000501 · Torna 1 → Freze 2/);
+    expect(within(await blok()).queryByText(/yetkiniz yok/)).toBeNull();
+    cleanup();
+    const istekler = sunucuKur({ id: 11, ad: 'Deneme İzleyici', islemler: ['terminal.uret'] }, yollar);
+    ciz(cevap());
+    await waitFor(async () => expect(await cumle()).toMatch(/Sırada Freze 2 \(OP 30\)/));
+    expect(within(await blok()).queryByRole('heading', { name: 'Teslim zinciri' })).toBeNull();
+    expect(istekler.some((i) => i.yol.includes('/akis'))).toBe(false);
+  });
+
   it('iptal kartta blok yok', () => {
     sunucuKur(OPERATOR, { ...AKIS,});
     ciz(cevap({ refakat: { ...KART, durum: 'iptal' } }));

@@ -177,6 +177,13 @@ describe('4404 malzeme akışı teslim zinciri (gerçek PostgreSQL)', () => {
     assert.ok(!(await zincir(r1)).teslimler.some((t) => t.id === baskaTeslim.id));
     // Yetki: stok okuması yoksa 403, oturumsuz 401, bilinmeyen kart 404.
     assert.equal((await akis(r1, 'yetkisiz')).durum, 403);
+    // 4652 D1: yalnız stok.istek taşıyan operatör kartın zincirini okur (aynı cevap); /iz stok okumasında kalır. Cevapta fiyat ya da tutar yok.
+    const op = await akis(r1, 'operator');
+    assert.equal(op.durum, 200, JSON.stringify(op.govde));
+    assert.deepEqual(teslimZinciriCevabi.parse(op.govde), z);
+    assert.ok(!/fiyat|tutar|maliyet|deger/i.test(JSON.stringify(Object.keys(op.govde as object)) + JSON.stringify((op.govde as { teslimler: object[] }).teslimler.flatMap((t) => Object.keys(t)))));
+    assert.equal((await istek('operator', 'GET', `/stok/refakat-partileri/${String(r1)}/iz`)).durum, 403);
+    assert.equal((await istek('operator', 'GET', `/stok/refakat-partileri/${String(r1)}/kart`)).durum, 403);
     assert.equal((await akis(r1, 'oturumsuz')).durum, 401);
     assert.equal((await akis(999999)).durum, 404);
   });
