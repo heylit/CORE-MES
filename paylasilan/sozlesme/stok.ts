@@ -2438,6 +2438,8 @@ export const islerCevabi = z.object({
     olcu: z.string().nullable().optional(),
     // 4643 b: işin lotunun kalite durumu (serbest, şartlı, karar bekliyor = karantina, red); lotu belli olmayan işte null.
     lotKalite: z.enum(KALITE_DURUMLARI).nullable().optional(),
+    // 4661 D3: fason (hizmet) satırında işlenen malzemenin kodu ve adı (Mal kabul'deki "İşlenen malzeme" ile aynı kaynak); öbür işte null.
+    islenen: z.string().nullable().optional(),
   })),
   sayilar: z.record(z.enum(IS_TURLERI), z.number().int()),
   okunamayanlar: z.array(z.enum(IS_TURLERI)),
