@@ -204,6 +204,24 @@ describe('Okutma sonucu', () => {
     expect([...serit.querySelectorAll('li')].map((l) => [l.querySelector('b')?.textContent, l.getAttribute('data-ton')])).toEqual([['UE:7', 'uyari'], ['LOC:A1-02-01', 'hata'], ['RAF:A1', 'tamam']]);
   });
 
+  // 4666 (Arayüz): adıma bağlanmamış malzeme etiketi işi açmaz; ışık yeşil onay değil uyarıdır.
+  it('adıma bağlanmamış alınmış malzeme etiketi "bekliyor" uyarı tonunda', async () => {
+    const teslim: Teslim = {
+      id: 912, no: 'TS-000912', malzemeId: 901, malzemeAd: 'Deneme mil', miktar: '5.000', partiId: null, statuId: null,
+      kaynak: { konumId: 41, kod: 'IST-1', ad: 'Torna 1', istasyonId: 1 }, hedef: { konumId: 49, kod: 'IST-9', ad: 'Depo istasyonu', istasyonId: 9 },
+      uretimEmriId: 3, istekId: null, aciklama: null, durum: 'teslim', alinan: '5.000', redNedeni: null, gonderenAd: 'Deneme', kapatanAd: 'Deneme', aliciAd: null,
+      gonderim: '2026-12-21T09:10:00Z', kapanis: '2026-12-21T09:20:00Z', surum: 2,
+    };
+    ciz(DEPO, { 'GET /stok/teslim-kutusu/kod-coz': panelKodu({
+      'TS:912': { tur: 'teslim', kod: 'TS:912', teslim, eylem: 'bekliyor', guncel: null, adim: null, siradaki: { opNo: 20, ad: 'Isıl işlem' } },
+    }) });
+    const panel = await panelAc();
+    await okut(panel, 'TS:912');
+    await waitFor(() => expect(within(panel).getAllByText(/sıradaki adım OP 20 Isıl işlem/).length).toBeGreaterThan(0));
+    const son = within(within(panel).getByRole('list', { name: 'Son okutmalar' })).getAllByRole('listitem');
+    expect(son.map((l) => l.getAttribute('data-ton'))).toEqual(['uyari']);
+  });
+
   it('tanınmayan kodu söyler, sonuç kartı açmaz', async () => {
     ciz(DEPO, { 'GET /stok/teslim-kutusu/kod-coz': panelKodu({}) });
     const panel = await panelAc();

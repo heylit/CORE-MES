@@ -24,10 +24,12 @@ namespace LogoYardimcisi
             string p;
             b.ProjeKod = TalepProjeleri.TryGetValue(f.Ref, out p) ? p : null;
             b.Olusturan = TalepAcanlar.TryGetValue(f.Ref, out p) ? p : null;
+            b.TurOkundu = !TalepTuruSutunuYok;
             foreach (var s in f.Satirlar.OrderBy(x => x.Ref))
             {
                 var x = new BelgeIcerikSatiri();
                 x.Ref = s.Ref;
+                x.SatirTuru = TalepTuruSutunuYok ? (int?)null : s.Tur;
                 x.Kod = s.Kod;
                 x.Miktar = s.Miktar;
                 x.Karsilanan = s.Karsilanan;

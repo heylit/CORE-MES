@@ -51,7 +51,7 @@ export {
   kodDenetiminiAc, konumAra, rafAra, partiAra, type PartiKaydi, partiKayitAra, type KonumKaydi, konumKayitAra, sayimBekleyenGozler, siparisIrsaliyeleri, type EtiketTeslimiHam, etiketTeslimleri, konumdanEmirTeslimleri, konumdanEmirTeslimListesi,
 } from './sorgular/teslim/sorgular.ts';
 export {
-  istasyondakiEmirBakiyeleri, kabuldekiEmirBakiyeleri, emrinKabuldekiNeti, emrinKararBekleyeni, emrinFasonParcalari, alinabilirDonenler, alinmisDonenler, DONEN_ALINDI, DONEN_GERI, konumFirmasi, konumdakiParcaBakiyeleri, netStatuDonusumleri, konumdanTeslimEdilen, geriAlinmamisUretimGirisleri, firmaKonumu,
+  istasyondakiEmirBakiyeleri, kabuldekiEmirBakiyeleri, emrinKabuldekiNeti, emrinKararBekleyeni, emrinFasonParcalari, alinabilirDonenler, alinmisDonenler, DONEN_ALINDI, DONEN_GERI, konumFirmasi, konumdakiParcaBakiyeleri, emrinDepodakiKonumlari, netStatuDonusumleri, konumdanTeslimEdilen, geriAlinmamisUretimGirisleri, firmaKonumu,
   firmaKonumuAc, firmadakiEmirler, emrinSevkBakiyeleri, geriAlinmamisSevkHareketleri, malzemeninSevkBakiyeleri, geriAlinmamisEmirsizSevkHareketleri, uretimGirdiKaynaklari, kartPartiKaynaklari, gozdekiKullanilamazKalite,
   konumKaliteToplamlari, kaliteBekleyenIstasyonKonumu, kaliteBakiyeleri, emrinIstasyonEksileri, emrinIstasyonArtilari, emrinKonumdakiNeti, emrinStatuCevirmeleri, emrinEksiCevirmesi, type GeriAlinacakCikis, geriAlinmamisSarflar, emrinStatusuzSarfi, emrinHavuzAkisi,
   geriAlinmamisHurdaCikislari, type RezerveSatiri, rezerveKilidi, rezerveArtir, rezerveAzalt, eksiliStatuAyrilani, rezerveler, tumRezerveler, statuToplami, emrinRezerveleriniSil,

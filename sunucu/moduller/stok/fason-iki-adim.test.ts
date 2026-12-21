@@ -19,6 +19,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirBaslat, emirBitir, emirSayim, kararliSayimiSonuclandir, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet, fasonEksikGonderimSayisi, uretimGirisi } from './servis.ts';
+import { FASON_GONDERIMI } from './sorgular.ts';
 import { FASON_DONUS_KARANTINA, FASON_ISI_SIPARISTEN_FARKLI, FASON_DONUS_PARCA_GITMEDI, FASON_DONUS_HEPSI_DONDU, FASON_DONUS_YETKI_DISI, SIPARIS_BAGI_BEKLEMIYOR, SIPARIS_BAGI_FIRMA_FARKLI, SIPARIS_BAGI_HIZMET_DEGIL } from './kurallar.ts';
 import { testAcilisKontrolModeli } from '../uretim-emirleri/disari.ts';
 import { FASON_GIDIS_ASIMI } from '../uretim-emirleri/disari.ts';
@@ -260,6 +261,54 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
   });
 
   // 4000: gönderim istasyonda parça yokken stok taşımadan yazılır (#440); mal kabul dönüşü reddeder ve hangi durum olduğunu söyler.
+  // 4657 D4 (Risk k4): istasyonda yetmeyen parça aynı emrin depodaki serbest parçasından alınır; karar bekleyen, başka emrin ve yoldaki teslime
+  // ayrılmış parça alınmaz; bulunamayan bugünkü gibi taşınamayan döner. Hareketin kaynağı depo konumudur.
+  test('4657 D4: gidiş istasyonda yetmeyeni emrin depodaki serbest parçasından alır; karar bekleyen ve başka emrin parçası kalır', async () => {
+    const f = await fasonFirmaKur(true);
+    const e = await fasonluEmir(f.firmaId);
+    const e2 = await fasonluEmir(f.firmaId);
+    const zemin = async (kod: string): Promise<number> => (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, $1, 'depo_zemini' FROM stok_depo WHERE kod = 'ANA' RETURNING id", [kod]))!.id;
+    const a = await zemin(`D4A-${String(e.id)}`);
+    const b = await zemin(`D4B-${String(e.id)}`);
+    // Emrin 9 parçası: istasyonda 4, A'da 2 karar bekliyor, B'de 3 serbest; ikinci emrin 5 serbest parçası da B'de.
+    const parti = async (emirId: number): Promise<number> => (await o().sahip.tek<{ id: number }>(
+      `SELECT b.parti_id AS id FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id JOIN stok_parti p ON p.id = b.parti_id
+        WHERE k.tur = 'istasyon' AND p.uretim_emri_id = $1 AND b.miktar > 0`, [emirId]))!.id;
+    const p1 = await parti(e.id);
+    const p2 = await parti(e2.id);
+    await o().sahip.sorgu("UPDATE stok_bakiye b SET miktar = 4 FROM stok_konum k WHERE k.id = b.konum_id AND k.tur = 'istasyon' AND b.parti_id = $1", [p1]);
+    await o().sahip.sorgu("UPDATE stok_bakiye b SET miktar = 4 FROM stok_konum k WHERE k.id = b.konum_id AND k.tur = 'istasyon' AND b.parti_id = $1", [p2]);
+    const koy = (konum: number, partiId: number, miktar: number, kalite: string) => o().sahip.sorgu(
+      'INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, miktar, ilk_giris, statu_id, kalite_durumu) VALUES ($1, $2, $3, $4, now(), NULL, $5)', [urunNo, konum, partiId, miktar, kalite]);
+    await koy(a, p1, 2, 'karar_bekliyor');
+    await koy(b, p1, 3, 'serbest');
+    await koy(b, p2, 5, 'serbest');
+    // Test T20: aynı emrin depodaki başka statüdeki parçası ve başka karttaki parçası (emrin partisi) da alınmaz.
+    const baskaStatu = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO recete_rota_statu (malzeme_no, ad, kaynak_adim, renk, tur) VALUES ('SF-D4', 'OP 90', 'sf-d4-90', '#2F6FDE', 'HM') RETURNING id"))!.id;
+    await o().sahip.sorgu(
+      "INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, miktar, ilk_giris, statu_id, kalite_durumu) VALUES ($1, $2, $3, 4, now(), $4, 'serbest')", [urunNo, b, p1, baskaStatu]);
+    const baskaKart = (await o().sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ('sf-dnm-d4', 'yarimamul', 'SF-DNM-', 90, 'aktif', $1, $2, $2) RETURNING no`, [JSON.stringify({ id: 'sf-dnm-d4', com: { ad: 'Deneme yarı' } }), yoneticiId]))!.no;
+    const baskaKartPartisi = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO stok_parti (malzeme_id, uretim_emri_id, acan_kisi_id, lot_no) VALUES ($1, $2, $3, 'ORN-D4-YM') RETURNING id", [baskaKart, e.id, yoneticiId]))!.id;
+    await o().sahip.sorgu(
+      "INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, miktar, ilk_giris, statu_id, kalite_durumu) VALUES ($1, $2, $3, 4, now(), NULL, 'serbest')", [baskaKart, b, baskaKartPartisi]);
+    const g = await istek<{ tasinamayan?: number | null }>('depo', 'POST', `/adimli-emirler/${String(e.id)}/is-emirleri/${String(e.fasonIsEmriId)}/fason-gidis`, { adet: 9 });
+    assert.deepEqual([g.durum, g.govde.tasinamayan], [200, 2], JSON.stringify(g.govde));
+    assert.equal(await bakiye('k.kod', `YLD-${String(f.firmaId)}`, e.id), 7, 'istasyondan 4, depodan 3');
+    assert.deepEqual([await bakiye('k.tur', 'istasyon', e.id), await bakiye('k.id', b, e.id), await bakiye('k.id', a, e.id)], [0, 8, 2], 'B\'de yalnız başka statü ve başka kart (4 + 4) kalır; karar bekleyen depoda kalır');
+    assert.equal(await bakiye('k.id', b, e2.id), 5, 'başka emrin parçası alınmaz');
+    const kalan = async (malzemeId: number, statuId: number | null): Promise<number> => Number((await o().sahip.tek<{ m: string }>(
+      'SELECT COALESCE(sum(miktar), 0)::text AS m FROM stok_bakiye WHERE konum_id = $1 AND malzeme_id = $2 AND statu_id IS NOT DISTINCT FROM $3', [b, malzemeId, statuId]))!.m);
+    assert.deepEqual([await kalan(urunNo, baskaStatu), await kalan(baskaKart, null)], [4, 4], 'başka statü ve başka kart depoda kalır');
+    const h = await o().sahip.tek<{ m: string }>(
+      "SELECT sum(miktar)::text AS m FROM stok_hareketi WHERE kaynak_konum_id = $1 AND uretim_emri_id = $2 AND aciklama LIKE $3", [b, e.id, `${FASON_GONDERIMI}%`]);
+    assert.equal(Number(h?.m), 3, 'hareketin kaynağı depo konumu');
+  });
+
   test('parça taşımadan yazılan gönderimin dönüşü nedeniyle reddedilir; hepsi dönmüş işte ayrı ileti', async () => {
     const f = await fasonFirmaKur(true);
     const e = await fasonluEmir(f.firmaId);

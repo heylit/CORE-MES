@@ -2010,14 +2010,20 @@ namespace LogoYardimcisi
         {
             var q = new Sorgular(7, 3);
             var hepsi = q.Hepsi().ToList();
-            Esit(60, hepsi.Count, "sorgu sayısı (4636 C: projeli teklif başlığı iki sorgu)");
+            Esit(62, hepsi.Count, "sorgu sayısı (4667: talep araması ve satırı türsüz yedekleriyle)");
             Icerir(q.BelgeAraSatisSiparisi, "FROM LG_007_03_ORFICHE H");
             Icerir(q.BelgeAraSatisSiparisi, "H.TRCODE = 1 AND H.DATE_ >= @baslangic");
             Icerir(q.BelgeAraSatinAlmaSiparisi, "H.TRCODE = 2 AND H.DATE_ >= @baslangic");
             Icerir(q.BelgeAraSatisSiparisi, "EXISTS (SELECT 1 FROM LG_007_03_ORFLINE L");
             Icerir(q.BelgeAraTeklif, "FROM LG_007_PURCHOFFER H");
             Icerir(q.BelgeAraTeklif, "LG_007_PURCHOFFERLN L");
-            Icerir(q.BelgeAraTalep, "LG_007_03_DEMANDLINE L LEFT JOIN LG_007_ITEMS I ON I.LOGICALREF = L.ITEMREF WHERE L.DEMANDFICHEREF = H.LOGICALREF");
+            // 4667: talep satırı türüyle aranır; malzeme ITEMS'ta, hizmet SRVCARD'da. LINETYPE yoksa türsüz yedek eski aramadır.
+            Icerir(q.BelgeAraTalep, "LG_007_03_DEMANDLINE L LEFT JOIN LG_007_ITEMS I ON I.LOGICALREF = L.ITEMREF AND (L.LINETYPE = 0 OR L.LINETYPE IS NULL)");
+            Icerir(q.BelgeAraTalep, "LEFT JOIN LG_007_SRVCARD S ON S.LOGICALREF = L.ITEMREF AND L.LINETYPE = 4");
+            Icerir(q.BelgeSatirTalep, "LG_007_SRVCARD");
+            Icerir(q.BelgeAraTalepTursuz, "LG_007_03_DEMANDLINE L LEFT JOIN LG_007_ITEMS I ON I.LOGICALREF = L.ITEMREF WHERE L.DEMANDFICHEREF = H.LOGICALREF");
+            Icermez(q.BelgeAraTalepTursuz, "LINETYPE");
+            Icermez(q.BelgeSatirTalepTursuz, "LINETYPE");
             Icermez(q.BelgeAraTalep, "STOCKREF");
             Icermez(q.BelgeSatirTalep, "STOCKREF");
             Icerir(q.BelgeAraProje, "FROM LG_007_PROJECT P WHERE");

@@ -24,6 +24,8 @@ namespace LogoYardimcisi
         public decimal Miktar;
         public decimal Karsilanan;
         public int Durum;
+        // 4667: LINETYPE (0 malzeme, 4 hizmet); sütun okunamadıysa null.
+        public int? Tur;
     }
 
     public interface ITalepOkuma
@@ -95,6 +97,7 @@ namespace LogoYardimcisi
             o["logicalRef"] = s.Ref;
             o["lineNo"] = sira;
             o["itemCode"] = s.Kod;
+            o["lineType"] = s.Tur;
             o["amount"] = s.Miktar;
             o["meetAmount"] = s.Karsilanan;
             o["status"] = s.Durum;
@@ -171,12 +174,12 @@ namespace LogoYardimcisi
             for (var i = 0; i < istenen.Count; i++)
             {
                 var k = istenen[i];
-                var yok = KodYoksa(0, k.Kod, true, i + 1);
+                var yok = KodYoksa(k.Tur, k.Kod, true, i + 1);
                 if (yok != null) return Cevap.Ret(yok);
                 if (k.Ref == null)
                 {
                     var a = new AlanListesi().Ekle("ITEM_CODE", k.Kod).Ekle(TalepMiktarAlani, k.Miktar).Ekle("UNIT_CODE", k.Birim).Ekle("UNIT_CONV1", 1).Ekle("UNIT_CONV2", 1)
-                        .Ekle("MEET_TYPE", 0).Ekle("LINE_TYPE", 0).Ekle(TalepDurumAlani, b.Durum).Ekle("USER_NAME", TalepKullanicisi);
+                        .Ekle("MEET_TYPE", 0).Ekle("LINE_TYPE", k.Tur).Ekle(TalepDurumAlani, b.Durum).Ekle("USER_NAME", TalepKullanicisi);
                     if (k.Termin != null) a.Ekle(TalepTerminAlani, k.Termin);
                     yeniler.Add(a);
                     yeniKalemler.Add(k);
@@ -201,6 +204,13 @@ namespace LogoYardimcisi
             var baslik = new AlanListesi();
             if (tarih != null) baslik.Ekle(TalepTarihAlani, tarih);
             if (baslik.Count == 0 && degisen.Count == 0 && yeniler.Count == 0) return Cevap.Basari(kayit);
+            // 4667: yeni hizmet satırı AddRich'teki gibi önce Logo'da türü 4 olan hizmet satırı görülmeden yazılmaz.
+            var yeniHizmet = yeniKalemler.Exists(x => x.Tur == TalepHizmetSatiri);
+            if (yeniHizmet)
+            {
+                var engel = TalepHizmetEngeli();
+                if (engel != null) return Cevap.Ret(engel);
+            }
             var h = TalepYaz().TalepGuncelle(kayit, baslik, degisen, yeniler);
             if (h != null) return Cevap.Ret(h);
 
@@ -224,6 +234,9 @@ namespace LogoYardimcisi
                     Esit(f, "yeni satır " + (i + 1) + " kod", yeniKalemler[i].Kod, eklenen[i].Kod);
                     Esit(f, "yeni satır " + (i + 1) + " AMOUNT", yeniKalemler[i].Miktar, eklenen[i].Miktar);
                 }
+            if (yeniHizmet && eklenen.Count == yeniKalemler.Count)
+                TalepSatirKartlariniDenetle(f, eklenen.ConvertAll(x => x.Ref), yeniKalemler.ConvertAll(x => x.Tur),
+                    yeniKalemler.ConvertAll(x => x.Tur == TalepHizmetSatiri ? oku.Hizmet(x.Kod, HizmetKartTuru(true)).Ref : oku.MalzemeRef(x.Kod)));
             if (f.Count > 0) return DogrulamaTutmadi("Talep güncellemesi", kayit, f);
             var refler = new List<int>();
             foreach (var s in sonra) refler.Add(s.Ref);
@@ -266,6 +279,7 @@ namespace LogoYardimcisi
         sealed class TalepKalemi
         {
             public int? Ref;
+            public int Tur;
             public string Kod, Birim, Termin;
             public decimal Miktar;
         }
@@ -275,6 +289,7 @@ namespace LogoYardimcisi
             var k = new TalepKalemi();
             k.Ref = Json.Tam(s, "logicalRef", false);
             if (k.Ref != null && k.Ref.Value <= 0) throw new GecersizIstek("logicalRef geçersiz.");
+            k.Tur = TalepSatirTuru(s);
             k.Kod = Kod(s, "itemCode", StokKoduEnCok);
             k.Miktar = Pozitif(s, "amount");
             k.Birim = Json.Metin(s, "unitCode", k.Ref == null);

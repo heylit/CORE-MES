@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
-import type { SevkBakiyesi } from '../../kurallar.ts';
+import { RAFA_HEDEF_TURLERI, type SevkBakiyesi } from '../../kurallar.ts';
 import { FASON_GKK_ACIKLAMASI } from '../fason-gkk/sorgular.ts';
 import { AYRILMIS_SQL, KULLANILABILIR_SQL } from '../ortak/sorgular.ts';
 
@@ -122,6 +122,15 @@ export const konumdakiParcaBakiyeleri = (db: Db, konumId: number, malzemeId: num
        FROM stok_bakiye b LEFT JOIN stok_parti p ON p.id = b.parti_id
       WHERE b.konum_id = $1 AND b.malzeme_id = $2 AND b.statu_id IS NOT DISTINCT FROM $3 AND b.kalite_durumu = 'serbest' AND b.miktar > 0 AND ($4::bigint IS NULL OR p.uretim_emri_id = $4)
       ORDER BY b.ilk_giris, b.id`, [konumId, malzemeId, statuId, uretimEmriId]);
+// 4657 D4 (Risk k4): fason gidişinin istasyonda bulamadığı parçanın aranacağı depo konumları: emrin kendi partisinde, aynı statüde, serbest
+// kalitede ve yoldaki teslime ayrılmamış bakiye taşıyan raf ve zemin konumları (en eski giriş önce). Partisiz ve başka emrin partisi girmez.
+export const emrinDepodakiKonumlari = async (db: Db, malzemeId: number, statuId: number | null, uretimEmriId: number): Promise<number[]> =>
+  (await db.sorgu<{ k: number }>(
+    `SELECT b.konum_id AS k
+       FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id JOIN stok_parti p ON p.id = b.parti_id
+      WHERE b.malzeme_id = $1 AND b.statu_id IS NOT DISTINCT FROM $2 AND p.uretim_emri_id = $3 AND b.kalite_durumu = 'serbest' AND b.miktar > 0
+        AND k.tur = ANY($4::text[])
+      GROUP BY b.konum_id ORDER BY min(b.ilk_giris), b.konum_id`, [malzemeId, statuId, uretimEmriId, [...RAFA_HEDEF_TURLERI]])).map((x) => x.k);
 // Bu konumda emrin partisinde önceki statülerden hedef statüye net dönüşüm (geri dönüşler düşülmüş); düzeltme önce bunları geri çevirir.
 export const netStatuDonusumleri = (db: Db, konumId: number, malzemeId: number, emirler: number | readonly number[], hedefStatuId: number | null): Promise<{ partiId: number; oncekiStatuId: number | null; miktar: string }[]> =>
   db.sorgu(

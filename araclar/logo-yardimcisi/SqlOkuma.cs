@@ -15,7 +15,7 @@ namespace LogoYardimcisi
         public readonly string MalzemeRef, Malzeme, MalzemeRefIle, HizmetRefIle, MalzemeKodlari, MalzemeKartlari, StokToplamlari, MalzemeKullanimlari, MalzemeAra, CariAra, Cari, BirimSetleri, Ambarlar, Cariler, CariRef, Proje, Hizmet, Siparis, SiparisRefIle, SiparisSatirlari,
             MalKabul, Faturalar, Talep, TalepSatirlari, Karsilamalar, KarsilamaBul, SatisMusterisi, SatisMusterileri, Teklif, TeklifRefIle, TeklifProjeli, TeklifRefIleProjeli, TeklifSatirlari,
             MalzemeFisi, MalzemeFisiSatirlari, IrsaliyeBasliklari, DegisenIrsaliyeler, IrsaliyeRefleriSorgusu, IrsaliyeSatirlari, MalzemeHareketleri, MalzemeHareketleriGeriye, SonAlisFiyatlari, TopluAlisFiyatlari, SiparisIcerikBasligi, SiparisIcerikSatirlari, SiparisSatirBirimleri,
-            BelgeAraSatisSiparisi, BelgeAraSatinAlmaSiparisi, BelgeAraTeklif, BelgeAraTalep, BelgeAraProje, BelgeSatirSiparis, BelgeSatirTeklif, BelgeSatirTalep,
+            BelgeAraSatisSiparisi, BelgeAraSatinAlmaSiparisi, BelgeAraTeklif, BelgeAraTalep, BelgeAraProje, BelgeSatirSiparis, BelgeSatirTeklif, BelgeSatirTalep, BelgeAraTalepTursuz, BelgeSatirTalepTursuz,
             FaturaSatis, FaturaAlis, FaturaSatisIade, FaturaAlisIade, DegisenFaturalar, CariHareketleri;
 
         // Rehberde kolon olarak geçmeyen, Logo'nun genel adlandırmasından alınanlar (VARSAYIM).
@@ -177,8 +177,15 @@ namespace LogoYardimcisi
             Func<string, string> benzer = a => a + " LIKE @desen" + es;
             var siparisSatiri = "(L.LINETYPE <> 4 AND (" + benzer("I.CODE") + " OR " + benzer("I.NAME") + ")) OR (L.LINETYPE = 4 AND (" + benzer("S.CODE") + " OR "
                 + benzer("S.DEFINITION_") + ")) OR " + benzer("L.LINEEXP");
-            var talepSatiri = benzer("I.CODE") + " OR " + benzer("I.NAME");
-            var talepBirlesimi = " LEFT JOIN " + f("ITEMS") + " I ON I.LOGICALREF = L.ITEMREF";
+            // 4667: talep satırı türüyle okunur: malzeme (0; tür boşsa da) ITEMS'tan, hizmet (4) SRVCARD'dan; başka türde kart aranmaz. ITEMREF hizmet
+            // satırında hizmet kartının kaydıdır; türsüz okuma aynı numaralı alakasız malzemeyi gösterirdi. LINETYPE yoksa (207) türsüz sorgu.
+            var talepMalzeme = "(L.LINETYPE = 0 OR L.LINETYPE IS NULL)";
+            var talepSatiri = "(" + talepMalzeme + " AND (" + benzer("I.CODE") + " OR " + benzer("I.NAME") + ")) OR (L.LINETYPE = 4 AND (" + benzer("S.CODE") + " OR "
+                + benzer("S.DEFINITION_") + "))";
+            var talepBirlesimi = " LEFT JOIN " + f("ITEMS") + " I ON I.LOGICALREF = L.ITEMREF AND " + talepMalzeme + " LEFT JOIN " + f("SRVCARD")
+                + " S ON S.LOGICALREF = L.ITEMREF AND L.LINETYPE = 4";
+            var talepSatiriTursuz = benzer("I.CODE") + " OR " + benzer("I.NAME");
+            var talepBirlesimiTursuz = " LEFT JOIN " + f("ITEMS") + " I ON I.LOGICALREF = L.ITEMREF";
             Func<string, string, string, string, string, string> baslikAramasi = (baslik, tabloSatir, birlesim, fisRef, satirKosulu) =>
                 " AND H.DATE_ >= @baslangic AND (" + benzer("H.FICHENO") + " OR " + benzer("H.DOCODE") + " OR " + benzer("PR.CODE") + " OR " + benzer("PR.NAME")
                 + baslik + " OR EXISTS (SELECT 1 FROM " + tabloSatir + " L" + birlesim + " WHERE L." + fisRef + " = H.LOGICALREF AND (" + satirKosulu + ")))"
@@ -192,9 +199,10 @@ namespace LogoYardimcisi
             BelgeAraSatinAlmaSiparisi = siparisAramasi(2);
             BelgeAraTeklif = siparisAlanlari + f("PURCHOFFER") + cariProje
                 + " WHERE H.TRCODE = 1" + baslikAramasi(cariBasligi, f("PURCHOFFERLN"), kodBirlesimi, "ORDFICHEREF", siparisSatiri);
-            BelgeAraTalep = "SELECT TOP (@enCok) H.LOGICALREF, H.FICHENO, H.DOCODE, H.DATE_, NULL, NULL, PR.CODE, PR.NAME, NULL, NULL, NULL, 0 FROM " + d("DEMANDFICHE")
-                + " H LEFT JOIN " + f("PROJECT") + " PR ON PR.LOGICALREF = H.PROJECTREF"
-                + " WHERE 1 = 1" + baslikAramasi("", d("DEMANDLINE"), talepBirlesimi, "DEMANDFICHEREF", talepSatiri);
+            var talepAramasi = "SELECT TOP (@enCok) H.LOGICALREF, H.FICHENO, H.DOCODE, H.DATE_, NULL, NULL, PR.CODE, PR.NAME, NULL, NULL, NULL, 0 FROM " + d("DEMANDFICHE")
+                + " H LEFT JOIN " + f("PROJECT") + " PR ON PR.LOGICALREF = H.PROJECTREF WHERE 1 = 1";
+            BelgeAraTalep = talepAramasi + baslikAramasi("", d("DEMANDLINE"), talepBirlesimi, "DEMANDFICHEREF", talepSatiri);
+            BelgeAraTalepTursuz = talepAramasi + baslikAramasi("", d("DEMANDLINE"), talepBirlesimiTursuz, "DEMANDFICHEREF", talepSatiriTursuz);
             // 4290: aynı kod iki kez seçilir (belge no ve proje kodu sütunu); ikincisi takma adlı, sütunlar önekli. Takma adsız tekrar ORDER BY'da
             // SQL Server'da "Ambiguous column name" (209) verir; Testler T_sorgu_secim_listesinde_takma_adsiz_ayni_sutun_yok bunu tutar.
             BelgeAraProje = "SELECT TOP (@enCok) P.LOGICALREF, P.CODE, NULL, NULL, NULL, NULL, P.CODE AS PROJE_KODU, P.NAME, NULL, NULL, NULL, P.ACTIVE FROM " + f("PROJECT")
@@ -205,7 +213,10 @@ namespace LogoYardimcisi
                 + " WHERE L.ORDFICHEREF IN ({0}) AND (" + siparisSatiri + ") ORDER BY L.ORDFICHEREF, L.LOGICALREF";
             BelgeSatirTeklif = string.Format(CultureInfo.InvariantCulture, satirAlanlari, "ORDFICHEREF") + f("PURCHOFFERLN") + " L" + kodBirlesimi + birimBirlesimi
                 + " WHERE L.ORDFICHEREF IN ({0}) AND (" + siparisSatiri + ") ORDER BY L.ORDFICHEREF, L.LOGICALREF";
-            BelgeSatirTalep = "SELECT L.DEMANDFICHEREF, L.LOGICALREF, I.CODE, I.NAME, L.AMOUNT, NULL, NULL FROM " + d("DEMANDLINE") + " L" + talepBirlesimi + " WHERE L.DEMANDFICHEREF IN ({0}) AND (" + talepSatiri + ") ORDER BY L.DEMANDFICHEREF, L.LOGICALREF";
+            BelgeSatirTalep = "SELECT L.DEMANDFICHEREF, L.LOGICALREF, CASE WHEN L.LINETYPE = 4 THEN S.CODE ELSE I.CODE END, CASE WHEN L.LINETYPE = 4 THEN S.DEFINITION_ ELSE I.NAME END,"
+                + " L.AMOUNT, NULL, NULL FROM " + d("DEMANDLINE") + " L" + talepBirlesimi + " WHERE L.DEMANDFICHEREF IN ({0}) AND (" + talepSatiri + ") ORDER BY L.DEMANDFICHEREF, L.LOGICALREF";
+            BelgeSatirTalepTursuz = "SELECT L.DEMANDFICHEREF, L.LOGICALREF, I.CODE, I.NAME, L.AMOUNT, NULL, NULL FROM " + d("DEMANDLINE") + " L" + talepBirlesimiTursuz
+                + " WHERE L.DEMANDFICHEREF IN ({0}) AND (" + talepSatiriTursuz + ") ORDER BY L.DEMANDFICHEREF, L.LOGICALREF";
             SiparisIcerikBasligi = "SELECT O.LOGICALREF, O.FICHENO, O.DATE_, C.CODE, O.TRCURR, O.TRRATE, O.STATUS, O.CANCELLED FROM " + d("ORFICHE")
                 + " O LEFT JOIN " + f("CLCARD") + " C ON C.LOGICALREF = O.CLIENTREF WHERE O.TRCODE = 2 AND O.FICHENO = @no";
             SiparisIcerikSatirlari = "SELECT L.LOGICALREF, L.LINETYPE, " + satirKodu + ", CASE WHEN L.LINETYPE = 4 THEN S.DEFINITION_ ELSE I.NAME END, L.AMOUNT, U.CODE,"
@@ -561,11 +572,23 @@ namespace LogoYardimcisi
         // 3360 a: başlık sorgusu belgeleri, ikinci sorgu yalnız bulunan belgelerin eşleşen satırlarını getirir (belge başına tekil).
         public List<BelgeBulgusu> BelgeAra(string tur, string metin, DateTime baslangic, int enCok)
         {
+            if (tur != BelgeTurleri.Talep) return BelgeAra(tur, metin, baslangic, enCok, false);
+            try { return BelgeAra(tur, metin, baslangic, enCok, false); }
+            catch (SqlException h)
+            {
+                // 4667: LINETYPE sütunu yoksa talep satırı türsüz aranır (eski davranış).
+                if (h.Number != 207) throw;
+                return BelgeAra(tur, metin, baslangic, enCok, true);
+            }
+        }
+
+        List<BelgeBulgusu> BelgeAra(string tur, string metin, DateTime baslangic, int enCok, bool tursuz)
+        {
             string baslik, satir;
             if (tur == BelgeTurleri.SatisSiparisi) { baslik = q.BelgeAraSatisSiparisi; satir = q.BelgeSatirSiparis; }
             else if (tur == BelgeTurleri.SatinAlmaSiparisi) { baslik = q.BelgeAraSatinAlmaSiparisi; satir = q.BelgeSatirSiparis; }
             else if (tur == BelgeTurleri.Teklif) { baslik = q.BelgeAraTeklif; satir = q.BelgeSatirTeklif; }
-            else if (tur == BelgeTurleri.Talep) { baslik = q.BelgeAraTalep; satir = q.BelgeSatirTalep; }
+            else if (tur == BelgeTurleri.Talep) { baslik = tursuz ? q.BelgeAraTalepTursuz : q.BelgeAraTalep; satir = tursuz ? q.BelgeSatirTalepTursuz : q.BelgeSatirTalep; }
             else if (tur == BelgeTurleri.Proje) { baslik = q.BelgeAraProje; satir = null; }
             else throw new ArgumentException("Bilinmeyen belge türü: " + tur);
             var desen = Desen(metin);

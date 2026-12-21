@@ -28,11 +28,21 @@ namespace LogoYardimcisi
         {
             get { return TalepBasligi().Replace("SELECT H.", "SELECT TOP (@enCok) H.") + "WHERE H.LOGICALREF > @son AND H.DATE_ >= @baslangic ORDER BY H.LOGICALREF"; }
         }
+        // 4667: kod satır türüyle okunur (malzeme ITEMS, hizmet SRVCARD, başka türde kod boş); LINETYPE yoksa (207) türsüz eski sorgu.
         public string TalepFisiSatirlari
         {
             get
             {
-                return "SELECT L.LOGICALREF, I.CODE, L.AMOUNT, L.MEETAMNT, L.STATUS FROM " + DonemTablosu("DEMANDLINE") + " L LEFT JOIN " + FirmaTablosu("ITEMS")
+                return "SELECT L.LOGICALREF, CASE WHEN L.LINETYPE = 4 THEN S.CODE WHEN L.LINETYPE = 0 OR L.LINETYPE IS NULL THEN I.CODE END, L.AMOUNT, L.MEETAMNT, L.STATUS,"
+                    + " L.LINETYPE FROM " + DonemTablosu("DEMANDLINE") + " L LEFT JOIN " + FirmaTablosu("ITEMS") + " I ON I.LOGICALREF = L.ITEMREF LEFT JOIN "
+                    + FirmaTablosu("SRVCARD") + " S ON S.LOGICALREF = L.ITEMREF WHERE L.DEMANDFICHEREF = @ref ORDER BY L.LOGICALREF";
+            }
+        }
+        public string TalepFisiSatirlariTursuz
+        {
+            get
+            {
+                return "SELECT L.LOGICALREF, I.CODE, L.AMOUNT, L.MEETAMNT, L.STATUS, NULL FROM " + DonemTablosu("DEMANDLINE") + " L LEFT JOIN " + FirmaTablosu("ITEMS")
                     + " I ON I.LOGICALREF = L.ITEMREF WHERE L.DEMANDFICHEREF = @ref ORDER BY L.LOGICALREF";
             }
         }
@@ -43,6 +53,7 @@ namespace LogoYardimcisi
             yield return TalepKayitla;
             yield return TalepBasliklari;
             yield return TalepFisiSatirlari;
+            yield return TalepFisiSatirlariTursuz;
         }
     }
 
@@ -77,7 +88,14 @@ namespace LogoYardimcisi
         public List<TalepSatirKaydi> TalepFisiSatirlari(int fisRef)
         {
             var l = new List<TalepSatirKaydi>();
-            foreach (var s in Sorgula(q.TalepFisiSatirlari, P("@ref", fisRef)))
+            List<object[]> satirlar;
+            try { satirlar = Sorgula(q.TalepFisiSatirlari, P("@ref", fisRef)); }
+            catch (SqlException h)
+            {
+                if (h.Number != 207) throw;
+                satirlar = Sorgula(q.TalepFisiSatirlariTursuz, P("@ref", fisRef));
+            }
+            foreach (var s in satirlar)
             {
                 var x = new TalepSatirKaydi();
                 x.Ref = Tam(s[0]);
@@ -85,6 +103,7 @@ namespace LogoYardimcisi
                 x.Miktar = Ondalik(s[2]);
                 x.Karsilanan = Ondalik(s[3]);
                 x.Durum = Tam(s[4]);
+                x.Tur = s[5] == null ? (int?)null : Tam(s[5]);
                 l.Add(x);
             }
             return l;
