@@ -4,6 +4,8 @@
 .tc-uk-bag { display: inline-flex; align-items: center; gap: var(--b-1); color: var(--done); font-size: var(--yazi-s); font-weight: 600; }
 .tc-uk-sonuc { display: inline-flex; align-items: center; gap: var(--b-1); color: var(--hold); }
 .tc-uk-yok { color: var(--muted); font-size: var(--yazi-s); }
+.tc-uk-uyarilar { display: grid; gap: var(--b-2); }
+.tc-uk-uyarilar b span { margin-inline-start: var(--b-2); color: var(--muted); font-size: var(--yazi-s); font-weight: 400; }
 .tc-uk-secim {
   width: 100%; min-height: var(--dokunma); font: inherit; font-size: var(--yazi-s); padding-inline: var(--b-2);
   border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); background: var(--panel); color: var(--ink);

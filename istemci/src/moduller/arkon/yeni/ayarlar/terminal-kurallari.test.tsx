@@ -52,7 +52,7 @@ const MADDELER = [
   madde('aparat', 'Aparat', 'gec', 'gec', { acik: false }), madde('orn-ozel', 'ORN özel madde', 'gec', 'gec', { sistem: false }),
 ];
 
-function sahteSunucu(yazabilir: boolean, etkiler = etkiAyarlari()) {
+function sahteSunucu(yazabilir: boolean, etkiler: readonly unknown[] = etkiAyarlari()) {
   sunucuKur(YONETICI);
   const asil = globalThis.fetch;
   const yazilan: { yol: string; govde: unknown }[] = [];
@@ -330,3 +330,35 @@ describe('4273 geçilen kurallar', () => {
   }, 40000);
 });
 
+
+// 4672 (karar 21.12 madde 3 a): bilgi uyarıları ayrı bölümde açık/kapalı; yazma terminal kuralı ucundan, ekranın gördüğü değerle.
+describe('4672 operatöre gösterilen uyarılar', () => {
+  const uyariSatiri = (u: string, baslik: string, deger: boolean) => ({
+    ayar: { anahtar: `uretim-emirleri.uyari-${u}`, tur: 'boolean', deger, baslik: `Operatöre uyarı: ${baslik}`, aciklama: 'ORN açıklama.', degistirenEkran: 'Arkon' },
+    guncelleyen: null, zaman: null,
+  });
+  const ile = () => [...etkiAyarlari(), uyariSatiri('girdi-teslim', 'Girdi istasyona teslim edilmedi', false), uyariSatiri('sira-disi-baslatma', 'Önceki adım bitmeden başlatıldı', true)];
+
+  it('bölümde açık sayısı ve satır başına anahtar; kapalı uyarı açılınca doğru anahtarla yazılır', async () => {
+    const yazilan = sahteSunucu(true, ile());
+    const k = await kart();
+    const bolum = within(k).getByRole('region', { name: 'Operatöre gösterilen uyarılar' });
+    expect(within(bolum).getByText('1 / 2 açık')).toBeTruthy();
+    const teslim = within(bolum).getByRole('switch', { name: 'Girdi istasyona teslim edilmedi' });
+    expect(teslim.getAttribute('aria-checked')).toBe('false');
+    expect(within(bolum).getByRole('switch', { name: 'Önceki adım bitmeden başlatıldı' }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(teslim);
+    await waitFor(() => {
+      expect(yazilan).toEqual([{ yol: '/uretim-emirleri/terminal-kurallari/uretim-emirleri.uyari-girdi-teslim/degistir', govde: { deger: true, beklenen: false } }]);
+    }, { timeout: 10000 });
+  }, 30000);
+
+  it('yetkisiz kişi anahtarları kilitli görür, yazamaz', async () => {
+    const yazilan = sahteSunucu(false, ile());
+    const k = await kart();
+    const anahtar = within(within(k).getByRole('region', { name: 'Operatöre gösterilen uyarılar' })).getByRole('switch', { name: 'Girdi istasyona teslim edilmedi' });
+    expect(anahtar.hasAttribute('disabled')).toBe(true);
+    fireEvent.click(anahtar);
+    expect(yazilan).toEqual([]);
+  }, 30000);
+});

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { OPERATOR_UYARILARI } from '#paylasilan/sozlesme/operator-uyarilari.ts';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import { ZodError } from 'zod';
@@ -186,6 +187,9 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     // Fason dönüşü burada stoksuz (fasonDonusuKaydet) yazılır; karantina modelinin GKK kararı stok yolundan gelir (stok/fason-karantina.test.ts).
     testAcilisKontrolModeli('rota');
     ortam = await testVeritabaniKur('uretim_is_emri');
+    // 4672: bilgi uyarıları kurulumda kapalı; bu dosya uyarı metinlerini sınar, hepsi açık.
+    await ortam.sahip.sorgu(`WITH k AS (INSERT INTO kisi (ad) VALUES ('Deneme uyarı ayarı') RETURNING id)
+      INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'uretim-emirleri.uyari-' || u, 'true', id FROM k, unnest($1::text[]) u`, [OPERATOR_UYARILARI]);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     denemeProjeId = (await ortam.sahip.tek<{ id: number }>(
@@ -840,6 +844,34 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     const bitir = await terminal(`/${id}/bitir`, { saglamAdet: 4 });
     assert.equal(bitir.durum, 200);
     assert.deepEqual((await ayrinti(id)).isEmirleri.map((i) => i.saglamAdet), [4, 4]);
+  });
+
+  // 4672 (karar 21.12 madde 3 a): bilgi uyarısı ayardan kapanır; sayım aynı yazılır. Kural satırına bağlı hedef uyarısı ayara bakmaz.
+  test('4672 D2: "sayılan önceki adımdan gelenden fazla" kapalıyken uyarı dönmez, sayım aynı yazılır; ilk adımın hedef uyarısı kendi satırıyla kalır', async () => {
+    const ac_ = (u: string, d: boolean) => o().sahip.sorgu(
+      "INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, $2, (SELECT min(id) FROM kisi)) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger",
+      [`uretim-emirleri.uyari-${u}`, JSON.stringify(d)]);
+    const uyari = (c: { govde: unknown }) => (c.govde as { uyari?: string | null }).uyari ?? null;
+    const ist1 = await istasyonKur();
+    const ist2 = await istasyonKur();
+    const { uretimEmriId: id } = await ac([adim(1, { tur: 'makine', id: await makineKur(ist1) }), adim(2, { tur: 'makine', id: await makineKur(ist2) })], { adet: 10 });
+    await ac_('girenden-fazla', false);
+    try {
+      assert.equal((await terminal(`/${id}/baslat`)).durum, 200);
+      assert.match(uyari(await terminal(`/${id}/sayim`, { tur: 'saglam', adet: 12 })) ?? '', /hedef 10; 2 fazla/, 'hedef uyarısı "Hedefi aşan sağlam sayım" satırına bağlı');
+      await ilkParcaOnay(id);
+      assert.equal((await terminal(`/${id}/sayim`, { tur: 'saglam', adet: -8 })).durum, 200);
+      assert.equal((await terminal(`/${id}/bitir`, {})).durum, 200);
+      assert.equal((await terminal(`/${id}/baslat`)).durum, 200);
+      const asim = await terminal(`/${id}/sayim`, { tur: 'saglam', adet: 5 });
+      assert.equal(asim.durum, 200);
+      assert.equal(uyari(asim), null, 'kapalı uyarı metni dönmez');
+      assert.equal((await ayrinti(id)).isEmirleri[1]?.eksik, -1, 'sayım ve eksi bakiye aynı yazılır');
+      await ac_('girenden-fazla', true);
+      assert.match(uyari(await terminal(`/${id}/sayim`, { tur: 'saglam', adet: 1 })) ?? '', /önceki adımdan gelen 4; 2 fazla \(OP 20\)/, 'açılınca yine söylenir');
+    } finally {
+      await ac_('girenden-fazla', true);
+    }
   });
 
   // 4672 (karar 21.12 madde 1 a): "Hedefi aşan sağlam sayım" Durdurur iken terminal ekranı dışındaki yoldan gelen sayım da reddedilir.

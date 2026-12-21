@@ -6,6 +6,7 @@ import {
   ALISMA_ON_AYARI, GECIS_KURALI_ADI, TERMINAL_ETKI_ADI, TERMINAL_ETKI_KURULUMU, type TerminalEtkiAyari,
 } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import { GONDERME_KURULUM, GONDERME_MADDELERI, gondermeAyari } from '#paylasilan/sozlesme/gonderme-kurallari.ts';
+import { OPERATOR_UYARILARI, operatorUyariAyari } from '#paylasilan/sozlesme/operator-uyarilari.ts';
 import { AcKapa, Dugme, DurumKutusu, Pencere, Simge } from '../../../../ortak/arayuz/index.ts';
 import { gunAySaat } from '../cekirdek/bicim.ts';
 import {
@@ -52,8 +53,29 @@ export function UretimKurallari() {
       <div className="tc-uk-kap"><Matris gruplar={kuralMatrisi(c)} kilitli={kilitli} yetkisiz={!yazabilir} degistir={degistir} /></div>
       {kapali > 0 ? <p className="tc-tk-bos">Kapalı hazırlık maddesi {String(kapali)}: terminalde sorulmaz; Hazırlık maddeleri ekranında açılır.</p> : null}
       <p className="tc-tk-bos">Girişi yapanın kendi istasyon kapsamı, makinede elle girişin kapalı olması ve Hazırlık&apos;ta elle &quot;eksik&quot; işareti her zaman durdurur. İstasyon ve rota girdisi eksik iş gönderilmez.</p>
+      <OperatorUyarilari c={c} kilitli={kilitli} yetkisiz={!yazabilir} degistir={(s, d) => { yaz.mutate({ satir: s, deger: d }); }} />
       <GecilenKurallar />
     </div>
+  );
+}
+
+// 4672 (karar 21.12 madde 3 a): bilgi uyarıları satır satır açılıp kapanır; kapalı uyarı terminal ve elle giriş cevabında görünmez.
+function OperatorUyarilari({ c, kilitli, yetkisiz, degistir }: {
+  c: TerminalKurallariCevabi; kilitli: boolean; yetkisiz: boolean; degistir: (s: TerminalKuraliSatiri, d: boolean | string) => void;
+}) {
+  const satirlar = OPERATOR_UYARILARI.flatMap((u) => { const s = c.ayarlar.find((x) => x.ayar.anahtar === operatorUyariAyari(u)); return s ? [s] : []; });
+  if (satirlar.length === 0) return null;
+  const acik = satirlar.filter((s) => s.ayar.deger === true).length;
+  return (
+    <section className="tc-uk-uyarilar" aria-label="Operatöre gösterilen uyarılar">
+      <div className="tc-ay6-satir">
+        <div className="tc-ay6-metin">
+          <b>Operatöre gösterilen uyarılar <span>{String(acik)} / {String(satirlar.length)} açık</span></b>
+          <small>Kapalı uyarı terminalde ve elle girişte görünmez; iş, stok ve istek aynı yürür. Kural satırının Uyarır&apos;ı ve Durdurur reddi her zaman görünür.</small>
+        </div>
+      </div>
+      {satirlar.map((s) => <KuralSatiri key={s.ayar.anahtar} satir={s} kilitli={kilitli} yetkisiz={yetkisiz} degistir={(d) => { degistir(s, d); }} />)}
+    </section>
   );
 }
 

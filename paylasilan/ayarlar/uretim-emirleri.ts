@@ -4,6 +4,7 @@ import type { AyarTanimi } from '../ayar-tanimi.ts';
 const ELLE_KIPLERI = [{ deger: 'durdur', etiket: 'Durdur' }, { deger: 'uyar', etiket: 'Uyarıyla geç' }];
 const ELLE_GIRISI_EKRANI = 'Arkon › Ayarlar › Üretim › Elle üretim girişi';
 const TERMINAL_KURALLARI_EKRANI = 'Arkon › Ayarlar › Üretim › Üretim Terminali';
+const UYARILAR_EKRANI = 'Arkon › Ayarlar › Üretim › Operatöre gösterilen uyarılar';
 // 4273 (karar 07.12 madde 1): satır etkisi Durdurur / Gerekçeyle geç / Uyarır; saklanan değerler 4213 kipleriyle aynıdır.
 const GECIS_KIPLERI = [{ deger: 'durdur', etiket: 'Durdurur' }, { deger: 'sor', etiket: 'Gerekçeyle geç' }, { deger: 'gec', etiket: 'Uyarır' }];
 // Gerekçe penceresi olmayan komutlardaki engeller (sayım, muayene onayı, ortak cihaz kişi kartı) yalnız iki etkilidir.
@@ -324,5 +325,72 @@ export const URETIM_EMIRLERI_AYARLARI = {
     baslik: 'Gönderirken: seri numarası şablonu eksik',
     aciklama: 'Markalama işinde seri numarası şablonunda {SEQ} yoksa. Durdurur: iş gönderilmez. Gerekçeyle geç: gerekçe yayın geçmişine yazılır. Uyarır: iş gider, eksik madde yayın geçmişine yazılır.',
     degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
+  // 4672 (karar 21.12 madde 3 a): operatöre dönen bilgi uyarıları; kurulum OPERATOR_UYARISI_KURULUMU ile aynı (test denetler).
+  'uretim-emirleri.uyari-girdi-teslim': {
+    modul: 'uretim-emirleri', tur: 'boolean', varsayilan: false,
+    baslik: 'Operatöre uyarı: Girdi istasyona teslim edilmedi',
+    aciklama: 'Başlatmada ve sağlam sayımda, adımın girdisi depoda ya da başka yerde dururken. Kapalıyken söylenmez; "Malzeme istasyonda yok" satırının etkisi değişmez. Açıkken terminal ve elle giriş cevabında görünür.',
+    degistirenEkran: UYARILAR_EKRANI,
+  },
+  'uretim-emirleri.uyari-girdi-stokta-yok': {
+    modul: 'uretim-emirleri', tur: 'boolean', varsayilan: false,
+    baslik: 'Operatöre uyarı: Girdi stokta yok',
+    aciklama: 'Başlatmada ve sağlam sayımda, adımın girdisi hiçbir yerde serbest değilken. Kapalıyken söylenmez; "Malzeme istasyonda yok" satırının etkisi değişmez. Açıkken terminal ve elle giriş cevabında görünür.',
+    degistirenEkran: UYARILAR_EKRANI,
+  },
+  'uretim-emirleri.uyari-parca-teslim': {
+    modul: 'uretim-emirleri', tur: 'boolean', varsayilan: false,
+    baslik: 'Operatöre uyarı: Önceki adımın parçası teslim edilmedi',
+    aciklama: 'Önceki adımın parçası bu istasyona teslim edilmeden başlatma ya da sayım yapılınca. Açıkken terminal ve elle giriş cevabında görünür.',
+    degistirenEkran: UYARILAR_EKRANI,
+  },
+  'uretim-emirleri.uyari-rotada-girdi-yok': {
+    modul: 'uretim-emirleri', tur: 'boolean', varsayilan: false,
+    baslik: 'Operatöre uyarı: Rotada girdi tanımlı değil',
+    aciklama: 'Adımlı ürün emrinde ilk adımda girdi tanımlı değilken başlatılınca; sayım stoktan malzeme düşmez. Açıkken terminal ve elle giriş cevabında görünür.',
+    degistirenEkran: UYARILAR_EKRANI,
+  },
+  'uretim-emirleri.uyari-istasyonda-red': {
+    modul: 'uretim-emirleri', tur: 'boolean', varsayilan: false,
+    baslik: 'Operatöre uyarı: İstasyonda red ya da karar bekleyen parça',
+    aciklama: 'İstasyonda adımın parçasından red ya da kalite kararı bekleyen varken her komutta. Açıkken terminal ve elle giriş cevabında görünür.',
+    degistirenEkran: UYARILAR_EKRANI,
+  },
+  'uretim-emirleri.uyari-girenden-fazla': {
+    modul: 'uretim-emirleri', tur: 'boolean', varsayilan: false,
+    baslik: 'Operatöre uyarı: Sayılan önceki adımdan gelenden fazla',
+    aciklama: 'Adımda sayılan önceki adımdan gelenden ya da bölünmüş emrin adedinden fazla olunca. İlk adımın hedef aşımı "Hedefi aşan sağlam sayım" satırına bağlıdır. Açıkken terminal ve elle giriş cevabında görünür.',
+    degistirenEkran: UYARILAR_EKRANI,
+  },
+  'uretim-emirleri.uyari-parca-baska-kart': {
+    modul: 'uretim-emirleri', tur: 'boolean', varsayilan: false,
+    baslik: 'Operatöre uyarı: Parça başka karta girdi',
+    aciklama: 'Sağlam sayılan parça ürünün statülü kartına girince (yeni kartı teslim alın). Açıkken terminal ve elle giriş cevabında görünür.',
+    degistirenEkran: UYARILAR_EKRANI,
+  },
+  'uretim-emirleri.uyari-baslatma-malzeme-eksik': {
+    modul: 'uretim-emirleri', tur: 'boolean', varsayilan: true,
+    baslik: 'Operatöre uyarı: Malzeme eksikken iş başladı',
+    aciklama: 'Başlatmada girdi eksikse; açılan malzeme isteğinin numarası söylenir. Kapalıyken istek yine açılır. Açıkken terminal ve elle giriş cevabında görünür.',
+    degistirenEkran: UYARILAR_EKRANI,
+  },
+  'uretim-emirleri.uyari-sira-disi-baslatma': {
+    modul: 'uretim-emirleri', tur: 'boolean', varsayilan: true,
+    baslik: 'Operatöre uyarı: Önceki adım bitmeden başlatıldı',
+    aciklama: 'Sıradaki adım önceki adım bitmeden ya da devir adedi gelmeden başlatılınca. Açıkken terminal ve elle giriş cevabında görünür.',
+    degistirenEkran: UYARILAR_EKRANI,
+  },
+  'uretim-emirleri.uyari-eksi-bakiye': {
+    modul: 'uretim-emirleri', tur: 'boolean', varsayilan: true,
+    baslik: 'Operatöre uyarı: Adım ya da emir eksi bakiyeyle bitti',
+    aciklama: 'Adım sonraki adımın saydığından az kapanınca ya da emir eksi bakiyeyle bitince. Açıkken terminal ve elle giriş cevabında görünür.',
+    degistirenEkran: UYARILAR_EKRANI,
+  },
+  'uretim-emirleri.uyari-sayim-bekliyor': {
+    modul: 'uretim-emirleri', tur: 'boolean', varsayilan: true,
+    baslik: 'Operatöre uyarı: İş başlamadan gelen sayım bekliyor',
+    aciklama: 'Terminal iş başlamadan sayım gönderince; sayım iş başlayınca yazılır. Açıkken terminal ve elle giriş cevabında görünür.',
+    degistirenEkran: UYARILAR_EKRANI,
   },
 } as const satisfies Record<string, AyarTanimi>;
