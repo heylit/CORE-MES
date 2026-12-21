@@ -9,6 +9,7 @@ import { Simge } from '../../../ortak/arayuz/Simge.tsx';
 import { Tablo, type Sutun, type TabloSuzgeci } from '../../../ortak/arayuz/Tablo.tsx';
 import { api } from '../../../ortak/veri/api.ts';
 import { gunMetni, lotNotlari, mrpOzeti, netGorunur, revizyonNotlari, sayiMetni, suz, turAdi, yetkiNotu, zamanMetni, type MrpSatiri, type MrpSuzgeci } from './kurallar.ts';
+import { MrpNotlu } from './MrpNotlu.tsx';
 import './mrp.css';
 
 // Malzeme ihtiyacı (1472 M1, ekran 1560, 1564 a): açık emirlerin brüt ve net malzeme ihtiyacı. Ayrı sayfa değil, Malzeme ihtiyacı ve satın alma
@@ -86,26 +87,8 @@ function sutunlar(c: MrpIhtiyaciCevabi): Sutun<MrpSatiri>[] {
         )}
       </span>
     ) },
-    { anahtar: 'brut', baslik: 'Brüt', hizala: 'sag', csv: (s) => s.brut, hucre: (s) => {
-      const notlar = lotNotlari(s);
-      if (notlar.length === 0) return miktar(s.brut, s);
-      return (
-        <span className="tc-mrp-serbest">
-          {miktar(s.brut, s)}
-          {notlar.map((n) => <small key={n} className="tc-mrp-lot"><Simge ad="box" boyut="k" />{n}</small>)}
-        </span>
-      );
-    } },
-    c.stokGorunur && { anahtar: 'serbest', baslik: 'Serbest stok', hizala: 'sag', csv: (s) => s.serbest, hucre: (s) => {
-      const notlar = revizyonNotlari(s);
-      if (notlar.length === 0) return miktar(s.serbest, s);
-      return (
-        <span className="tc-mrp-serbest">
-          {miktar(s.serbest, s)}
-          {notlar.map((n) => <small key={n} className="tc-mrp-rev"><Simge ad="alert" boyut="k" />{n}</small>)}
-        </span>
-      );
-    } },
+    { anahtar: 'brut', baslik: 'Brüt', hizala: 'sag', csv: (s) => s.brut, hucre: (s) => <MrpNotlu deger={miktar(s.brut, s)} notlar={lotNotlari(s)} /> },
+    c.stokGorunur && { anahtar: 'serbest', baslik: 'Serbest stok', hizala: 'sag', csv: (s) => s.serbest, hucre: (s) => <MrpNotlu deger={miktar(s.serbest, s)} notlar={revizyonNotlari(s)} /> },
     c.stokGorunur && { anahtar: 'revFarkli', baslik: 'Rev farklı (sayılmadı)', csv: (s) => s.revizyon?.farkli ?? null, hucre: () => null, bossaGizle: true },
     c.stokGorunur && { anahtar: 'revBilinmiyor', baslik: 'Rev bilinmiyor', csv: (s) => s.revizyon?.bilinmiyor ?? null, hucre: () => null, bossaGizle: true },
     c.satinAlmaGorunur && { anahtar: 'siparis', baslik: 'Açık sipariş', hizala: 'sag', csv: (s) => s.acikSiparis, hucre: (s) => miktar(s.acikSiparis, s) },
