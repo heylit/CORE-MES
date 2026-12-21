@@ -619,6 +619,8 @@ export type { EmirDilimiSatiri } from './is-emri-servis.ts';
 export const planlanacakIsEmirleri = isEmri.planlanacakIsEmirleri;
 // Önceki çözücüyü döner (test geri yükler).
 export const operasyonKoduCozucusu = isEmri.operasyonKoduCozucusuKaydet;
+export const planlananKaynakCozucusu = isEmri.planlananKaynakCozucusuKaydet;
+export type { PlanlananKaynakCozucusu } from './is-emri-servis.ts';
 export type { OperasyonKoduCozucusu } from './is-emri-servis.ts';
 // 4549 D3: iş emirlerinin aday makineleri tek okuma (terminal paketi aday makinede de görünür). Boş dizide sorgu atılmaz.
 export async function isEmriAdayMakineleri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, number[]>> {
