@@ -9,6 +9,7 @@ import { faizUyarisi } from "./views.ts";
 import { simge } from "./onay-karsilastirma.ts";
 import { kararVeren } from "./onaylayan.ts";
 import { nameOf } from "./store.ts";
+import { BASKA_ONAY_BEKLENIYOR } from "./karar-onayi.ts";
 
 export interface OnayIciGirdisi {
   r: PurchaseRequest;
@@ -16,6 +17,8 @@ export interface OnayIciGirdisi {
   toplamTL: number;
   netTL: number;
   bekliyor: boolean;
+  /** 4661 D2: dört göz açık ve kararı bu kişi verdi; Onayla yerine bekleme yazısı çıkar. */
+  baskaOnayBekler?: boolean;
   gerekenOnay: string;
   onaylayanlar: string | null;
   onerilenSecildi: boolean;
@@ -76,11 +79,11 @@ export function onayIciHTML(g: OnayIciGirdisi): string {
     <p class="xs muted">Hücrede birim fiyat ve altında kalem tutarı; KDV hariç TL. Teklif toplamı tedarikçinin bütün kalemleri aldığındaki tutardır (nakliye, masraf dahil); bu kararın tutarı "Bu karar" satırındadır.</p>`;
   const karar = g.bekliyor ? `<div class="sa-oi-karar">
       <label class="f sa-oi-not"><span>Not <small>ret için zorunlu</small></span><input type="text" id="ap-note" placeholder="Örn. vade kısa" data-onay-eylemi="reddet"></label>
-      <div class="row sa-oy-dugmeler" data-sa-y="14"><button class="btn good" id="ap-onayla" data-act="approve" data-onay-eylemi="onayla">${simge("check")} Onayla</button><button class="btn bad" data-act="reject">Reddet</button><button class="btn" data-act="oneri-penceresi">${simge("route")} Öneriyle geri gönder</button></div>
+      ${g.baskaOnayBekler ? `<p class="small muted" role="status">${esc(BASKA_ONAY_BEKLENIYOR)}</p>` : `<div class="row sa-oy-dugmeler" data-sa-y="14"><button class="btn good" id="ap-onayla" data-act="approve" data-onay-eylemi="onayla">${simge("check")} Onayla</button><button class="btn bad" data-act="reject">Reddet</button><button class="btn" data-act="oneri-penceresi">${simge("route")} Öneriyle geri gönder</button></div>`}
       ${(r.award?.approvals ?? []).length ? `<div class="sa-oi-gecmis">${gecmisHTML(r)}</div>` : ""}
     </div>` : g.sonOnayUstte && (r.award?.approvals ?? []).length <= 1 ? "" : `<div class="sa-oi-karar sa-oi-gecmis">${gecmisHTML(r, g.sonOnayUstte)}</div>`;
   const disarida = ev.all.filter((x) => !ev.elig.includes(x));
-  const altCubuk = g.bekliyor ? `<div class="sa-oy-alt" role="group" aria-label="Onay"><button class="btn good" data-act="approve">${simge("check")} Onayla</button><button class="btn bad" data-act="ret-penceresi">Reddet</button><button class="btn" data-act="oneri-penceresi" aria-label="Öneriyle geri gönder">${simge("route")} Geri gönder</button></div>` : "";
+  const altCubuk = g.bekliyor && !g.baskaOnayBekler ? `<div class="sa-oy-alt" role="group" aria-label="Onay"><button class="btn good" data-act="approve">${simge("check")} Onayla</button><button class="btn bad" data-act="ret-penceresi">Reddet</button><button class="btn" data-act="oneri-penceresi" aria-label="Öneriyle geri gönder">${simge("route")} Geri gönder</button></div>` : "";
   const firmalar = r.award?.mode === "split" ? [...new Set((r.items ?? []).map((it) => kalemTeklifi(r, ev, it)).filter((x): x is EvalRow => !!x).map((x) => supName(x.q)))] : [];
   const bilgi = (k: string, v: string) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`;
   const sol = [

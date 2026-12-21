@@ -13,6 +13,7 @@ import { S, V, backend, bump } from '../merkez/store.ts';
 import * as ui from '../merkez/ui.ts';
 import { setFiyatKilidi, todayStr } from '../merkez/util.ts';
 import * as karar from '../merkez/karar-matrisi.ts';
+import { onayaGonderilenleriUnut } from '../merkez/karar-onayi.ts';
 import { transport } from '../merkez/tasiyici.ts';
 import { belgeEpostasiKur } from '../merkez/belge-epostasi-kopru.ts';
 import { kayitsizFirmaKur, type KayitsizFirmaAcilisi } from '../merkez/kayitsiz-firma-kopru.ts';
@@ -64,7 +65,7 @@ beforeEach(() => {
   eylem = vi.spyOn(ui, 'eylemCalistir').mockImplementation(() => undefined);
   belgeEpostasiKur(() => undefined);
 });
-afterEach(() => { tabloOturumu.diger = false; tabloOturumu.gorunum = 'yan'; tabloOturumu.hedef = 'TRY'; belgeEpostasiKur(null); cleanup(); setFiyatKilidi(false); vi.restoreAllMocks(); S.istekFormu = null; karar.taslagiBirak(); });
+afterEach(() => { tabloOturumu.diger = false; tabloOturumu.gorunum = 'yan'; tabloOturumu.hedef = 'TRY'; belgeEpostasiKur(null); cleanup(); setFiyatKilidi(false); vi.restoreAllMocks(); S.istekFormu = null; karar.taslagiBirak(); onayaGonderilenleriUnut(); });
 
 // Tek ortak tablo (D9 ikinci tur): satır, Ölçüt sütunundaki adla bulunur; dönen hücreler tedarikçi sütunlarıdır.
 const tablo = () => screen.getByRole('table', { name: 'Teklif tablosu' });
@@ -186,6 +187,36 @@ describe('TeklifToplama (4418 D4, D9 tek tablo)', () => {
       expect(yazilan.award!.approvals!.at(-1)).toMatchObject({ decision: 'approved', note: 'ORN termin uygun', name: 'ORN Onaylayan' });
       expect(yazilan.log.at(-1)!.t).toBe('Onaylandı: ORN termin uygun');
     } finally { setOnaylayabilir(false); S.me = null; }
+  });
+
+  it('4661 D2: kararı veren onaylarken ayrı pencere görür; dört göz açıkken Onayla yerine bekleme yazısı', () => {
+    vi.spyOn(transport, 'canWrite').mockReturnValue(true);
+    vi.spyOn(gorunum, 'render').mockImplementation(() => undefined);
+    const yaz = vi.spyOn(transport, 'write').mockImplementation(() => undefined);
+    const award = { mode: 'single', quoteId: 'q1', reason: '', by: '', decidedAt: '', approvals: [], kararVerenId: 'u7' } as unknown as PurchaseRequest['award'];
+    kur(talep({ status: 'approval', quotes: [teklif('q1', 'f1', { k1: 10 })], award }));
+    S.me = { id: 'u7', email: 'orn@orn.example', name: 'ORN Karar Veren' };
+    setOnaylayabilir(true);
+    try {
+      S.settings = { ...DEFAULT_SETTINGS, dortGoz: true };
+      const ilk = ciz();
+      const b1 = screen.getByRole('region', { name: 'Onay' });
+      expect(within(b1).queryByRole('button', { name: 'Onayla' })).toBeNull();
+      expect(within(b1).getByText('Başka bir yetkilinin onayı bekleniyor.')).toBeTruthy();
+      expect(within(b1).getByText('Karar başka bir yetkilinin onayını bekliyor')).toBeTruthy();
+      expect(within(b1).getByRole('button', { name: 'Reddet' }).getAttribute('title')).toContain('geri çekmek');
+      ilk.unmount();
+      S.settings = { ...DEFAULT_SETTINGS, dortGoz: false };
+      ciz();
+      const b = screen.getByRole('region', { name: 'Onay' });
+      fireEvent.click(within(b).getByRole('button', { name: 'Onayla' }));
+      expect(yaz).not.toHaveBeenCalled();
+      const p = screen.getByRole('dialog', { name: 'Kendi kararınızı onaylıyor musunuz?' });
+      expect(within(p).getByText('Bu kararı siz verdiniz. Onaylayınca sipariş verilebilir.')).toBeTruthy();
+      expect(p.textContent).toContain('ORN');
+      fireEvent.click(within(p).getByRole('button', { name: 'Onayla' }));
+      expect((yaz.mock.calls.at(-1)![2] as PurchaseRequest).award!.approvals!.at(-1)).toMatchObject({ decision: 'approved', by: 'u7' });
+    } finally { setOnaylayabilir(false); S.me = null; S.settings = { ...DEFAULT_SETTINGS }; }
   });
 
   it('4467 D4a: ayrıntılı karşılaştırma ve kalem bölme katlı ve kapalı gelir; fiyat görmeyene yok', () => {

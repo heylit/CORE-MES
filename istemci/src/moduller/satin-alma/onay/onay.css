@@ -12,6 +12,8 @@
 @media (max-width: 599px) { .sa-onay-suzgec { display: grid; grid-template-columns: 1fr 1fr; } .sa-onay-isaret { grid-column: 1 / -1; } }
 .sa-onay-pencere { display: flex; flex-direction: column; gap: var(--b-3); }
 .sa-onay-pencere-ozet { margin: 0; }
+/* 4661 D2: kendi kararını (talebini) onaylayana uyarı. */
+.sa-onay-kendi { margin: 0; font-weight: 600; color: var(--uyari-ink); }
 /* 4454: aynı onayın kalem satırları ardışık; yeni onay kalın çizgiyle başlar. */
 .sa-onay-bolum tbody tr[data-tur~="sa-onay-ilk"] > td { border-block-start: var(--cizgi-kalin) solid var(--edge2); }
 /* Kalem adı yalnız telefon kartının başlığında; tabloda kendi sütunu var. */

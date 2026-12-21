@@ -253,6 +253,8 @@ export interface Award {
   splits?: Record<string, string>;
   reason: string;
   by: string;
+  /** 4661 D2: kararı verenin kişi kimliği (sunucudan); kendi kararını onaylayana ayrı onay penceresi açılır. */
+  kararVerenId?: string | null;
   decidedAt: DateStr;
   approvals?: Approval[];
   orderNo?: string;

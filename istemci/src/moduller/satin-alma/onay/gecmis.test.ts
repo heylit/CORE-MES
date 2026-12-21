@@ -119,3 +119,16 @@ describe('4420: Tüm onaylarda talep onayı', () => {
     expect(gecmisSuz(s, { durum: 'hepsi', tur: 'talep', bas: '', son: '', yalnizVekaleten: true }).map((x) => x.anahtar)).toEqual(['t:2']);
   });
 });
+
+describe('4661 D2: kendi kararını onaylama geçmişte işaretlenir', () => {
+  it('kararı verenin onayı "kendi", başkasınınki ve ret değil', () => {
+    const r = talep({ award: { ...award([
+      { id: 'o1', at: T0 + SAAT, by: '5', name: 'ORN Alıcı', decision: 'rejected', note: 'ORN geri' },
+      { id: 'o2', at: T0 + 2 * SAAT, by: '5', name: 'ORN Alıcı', decision: 'approved', note: '' },
+      { id: 'o3', at: T0 + 3 * SAAT, by: '6', name: 'ORN Müdür', decision: 'approved', note: '' },
+    ]), kararVerenId: '5' } });
+    expect(onayGecmisi([r], ortam()).map((x) => [x.kararVerenAdi, x.durum, x.kendi ?? false])).toEqual([
+      ['ORN Müdür', 'onaylandi', false], ['ORN Alıcı', 'onaylandi', true], ['ORN Alıcı', 'reddedildi', false],
+    ]);
+  });
+});

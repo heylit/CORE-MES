@@ -6,7 +6,8 @@ import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { useKurumLogosu } from '../../../ortak/veri/kurum-logosu.ts';
 import { AcilirBolum, AsamaSeridi, CokSatir, Dugme, IsaretKutusu, KilitliSutunNotu, Girdi, Menu, OnayPenceresi, Pencere, Rozet, SayfaBasligi, Sekmeler, Simge, Tablo, YETKI_ADI, type Sutun, type TabloGrubu } from '../../../ortak/arayuz/index.ts';
 import { ayrintidanDon } from '../merkez/bagla.ts';
-import { approvalState, awardOrders, hedefKuru, hedefKurYokNedeni } from '../merkez/calc.ts';
+import { approvalState, awardOrders, awardTotals, hedefKuru, hedefKurYokNedeni } from '../merkez/calc.ts';
+import { BASKA_ONAY_BEKLENIYOR, KENDI_ONAYI_METNI, kararFirmalari, kendiKarariMi } from '../merkez/karar-onayi.ts';
 import { gerekceyiYaz, kalemiAta, kalemiDahilEt, kararaDahil, parcaliSecilir, secilemezNedeni, seciliTeklif, secimDurumu, secimFormu, secimiOnayaGonder } from '../merkez/karar-matrisi.ts';
 import { backend, FIRMA_KARTLARI, S, saveRequest, settings, V } from '../merkez/store.ts';
 import { ayrintiliKararHTML, cizimeAboneOl } from '../merkez/views.ts';
@@ -104,6 +105,7 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
   const [, gerekceDegisti] = useReducer((n: number) => n + 1, 0);
   const [ekleAcik, ekleYaz] = useState(false);
   const [duzenleAcik, duzenleYaz] = useState(false);
+  const [kendiOnay, kendiOnayYaz] = useState(false);
   const [taslakFirma, taslakFirmaYaz] = useState<string | null>(null);
   const [kaldirFirma, kaldirFirmaYaz] = useState<string | null>(null);
   const [kalemFirma, kalemFirmaYaz] = useState<string | null>(null);
@@ -405,6 +407,9 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
   const secim = secimAcik ? secimDurumu(r) : null;
   // 4467 D4a: eski talep sayfasındaki Onayla/Reddet; yalnız onay bekleyen kararda ve onay yetkisinde.
   const onayVerir = yazar && !iptal && r.status === 'approval' && approvalState(r).state === 'pending' && onaylayabilir();
+  // 4661 D2: kararı veren onaylarken ayrı pencere (çift basış onaya dönüşmez); dört göz açıkken kararı verene Onayla çıkmaz.
+  const kendi = onayVerir && kendiKarariMi(r, S.me?.id);
+  const dortGozBekler = kendi && settings().dortGoz !== false;
   // 4658: onaydaki (onaylı ya da onay bekleyen) karar değerlendirmeye döner; değişir ve yeniden onaya gider, önceki onay sayılmaz.
   const duzenlenir = yazar && !iptal && r.status === 'approval' && !!r.award;
   return (
@@ -462,13 +467,17 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
       )}
       {onayVerir && (
         <section className="sa-tt-karar sa-tt-onay" aria-label="Onay">
-          <div className="sa-ekran-govde"><b>Karar onayınızı bekliyor</b><small>Seçim ve fiyatlar yukarıdaki tabloda; ayrıntı için Onay formu.</small></div>
+          <div className="sa-ekran-govde"><b>{dortGozBekler ? 'Karar başka bir yetkilinin onayını bekliyor' : 'Karar onayınızı bekliyor'}</b><small>Seçim ve fiyatlar yukarıdaki tabloda; ayrıntı için Onay formu.</small></div>
           <CokSatir etiket="Not (reddederken zorunlu)" rows={2} maxLength={500} value={onayNotu} data-onay-eylemi="reddet" hata={onayHatasi ? 'Ret gerekçesini yazın.' : undefined}
             onChange={(e) => { onayNotuYaz(e.target.value); onayHatasiYaz(false); }} />
           <span className="sa-tt-eylem">
             <Dugme simge="file" onClick={() => { eylemCalistir('approval-form'); }}>Onay formu</Dugme>
-            <Dugme onClick={() => { if (!onayNotu.trim()) { onayHatasiYaz(true); return; } kararaOnayVer(r, 'ret', onayNotu); onayNotuYaz(''); }}>Reddet</Dugme>
-            <Dugme tur="birincil" simge="check" id="ap-onayla" data-onay-eylemi="onayla" onClick={() => { kararaOnayVer(r, 'onay', onayNotu); onayNotuYaz(''); }}>Onayla</Dugme>
+            <Dugme title={dortGozBekler ? 'Kendi kararınızı geri çekmek için reddedebilirsiniz; karar değerlendirmeye döner.' : undefined}
+              onClick={() => { if (!onayNotu.trim()) { onayHatasiYaz(true); return; } kararaOnayVer(r, 'ret', onayNotu); onayNotuYaz(''); }}>Reddet</Dugme>
+            {dortGozBekler ? <span className="sa-tt-not" role="status">{BASKA_ONAY_BEKLENIYOR}</span> : (
+              <Dugme tur="birincil" simge="check" id="ap-onayla" data-onay-eylemi="onayla"
+                onClick={() => { if (kendi) { kendiOnayYaz(true); return; } kararaOnayVer(r, 'onay', onayNotu); onayNotuYaz(''); }}>Onayla</Dugme>
+            )}
           </span>
         </section>
       )}
@@ -488,6 +497,11 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
         <ul className="sa-tt-liste">{[...(r.log ?? [])].reverse().map((l) => <li key={l.id}><small>{new Date(l.at).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })}</small> {l.t}</li>)}</ul>
       </AcilirBolum>
       <input ref={proformaKutusu} type="file" hidden accept="application/pdf,image/*" aria-label="Proforma dosyası" onChange={(e) => { proformaYukle(e.target.files?.[0]); }} />
+      <OnayPenceresi acik={kendiOnay} baslik="Kendi kararınızı onaylıyor musunuz?" onayMetni="Onayla"
+        onayla={() => { kendiOnayYaz(false); kararaOnayVer(r, 'onay', onayNotu); onayNotuYaz(''); }} vazgec={() => { kendiOnayYaz(false); }}>
+        <p>{KENDI_ONAYI_METNI}</p>
+        <p><b>{kararFirmalari(r)}</b>{(() => { const tt = awardTotals(r); return tt ? ` · ${money(tt.totalTRY, 'TRY', 0)}` : ''; })()}</p>
+      </OnayPenceresi>
       <OnayPenceresi acik={duzenleAcik} baslik="Kararı düzenle" onayMetni="Düzenle"
         onayla={() => { duzenleYaz(false); kararDuzenlemeyeAc(r); }} vazgec={() => { duzenleYaz(false); }}>
         <p>Karar değerlendirmeye döner; fiyat ve seçim değiştirilebilir. Yeniden onaya gönderilince önceki onay sayılmaz, sipariş yeni onayla verilir.</p>
