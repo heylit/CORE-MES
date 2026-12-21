@@ -139,6 +139,8 @@ describe('Malzeme kataloğu onay bağlamaları (gerçek PostgreSQL, gerçek giri
     const ikili = await girisYap('o-tanim-onay', bos, ilk.id);
     await ortam.vt.tx(async (db) => rolAta(db, ilk.id, ikili.id, (await db.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'kalite'"))!.id));
     tanimOnayci = ikili.cerez;
+    // Bu dosya dört göz açıkken davranışı sınar; ayar kodda varsayılan kapalıdır (4663, kullanıcı 21.12 a).
+    await tamam(onayci, '/ayarlar/malzemeler.dort-goz/degistir', { deger: true });
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
 

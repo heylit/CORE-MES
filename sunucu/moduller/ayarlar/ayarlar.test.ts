@@ -131,8 +131,8 @@ describe('ayarlar (gerçek PostgreSQL)', () => {
     });
     assert.equal(await disaridanOku(), VARSAYILAN);
     assert.deepEqual(await satirlar(), []);
-    // Kullanıcı kararı: dört göz kuralı kimse dokunmadıkça açıktır.
-    assert.equal(await disaridanOku(), true);
+    // Kullanıcı kararı (4663, 21.12 a): dört göz kuralı kimse dokunmadıkça kapalıdır, satın almadaki gibi.
+    assert.equal(await disaridanOku(), false);
   });
 
   test('yazılan değer listeden ve dışa açık okumadan geri okunur; ilk yazma satırı açar, sonraki aynı satırı günceller', async () => {

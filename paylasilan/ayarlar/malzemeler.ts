@@ -4,7 +4,8 @@ export const MALZEMELER_AYARLARI = {
   'malzemeler.dort-goz': {
     modul: 'malzemeler',
     tur: 'boolean',
-    varsayilan: true,
+    // 4663 (kullanıcı 21.12, a): varsayılan kapalı, satın almadaki gibi; kaydedilmiş değer değişmez.
+    varsayilan: false,
     baslik: 'Malzeme kartlarında dört göz kuralı',
     aciklama: 'Açıkken malzeme kartlarının onayında dört göz kısıtları uygulanır (gönderen, açan, düzenleyenler). Kapalıyken bu kısıtların hepsi kalkar.',
   },

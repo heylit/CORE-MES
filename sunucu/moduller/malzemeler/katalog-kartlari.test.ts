@@ -89,6 +89,8 @@ describe('Malzeme Kataloğu kartları (gerçek PostgreSQL, gerçek giriş)', () 
     await vt().sorgu("INSERT INTO rol (kod, ad) VALUES ('okuyucu', 'Okuyucu')");
     await vt().sorgu("INSERT INTO rol_islemi (rol_id, islem) SELECT id, 'sayfa.malzemeler' FROM rol WHERE kod = 'okuyucu'");
     okuyucu = (await girisYap('k-okuyucu', 'okuyucu', ilk.id)).cerez;
+    // Bu dosya dört göz açıkken davranışı sınar; ayar kodda varsayılan kapalıdır (4663, kullanıcı 21.12 a).
+    await tamam(onayci, 'POST', '/ayarlar/malzemeler.dort-goz/degistir', { deger: true });
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
 
