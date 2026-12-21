@@ -133,7 +133,7 @@ function talepIslemi(t: Talebim, islemler: readonly string[], git: (adres: strin
 
 export function TalepDurumu({ t }: { t: Talebim }) {
   const i = incelemeRozeti(t);
-  if (!i) return <Rozet ton={DURUM[t.durum].ton}>{statuMetni(t)}</Rozet>;
+  if (!i) return <Rozet ton={t.statu === 'teklif_onaylandi' ? 'tamam' : DURUM[t.durum].ton}>{statuMetni(t)}</Rozet>;
   return <span className="sa-tl-durum"><Rozet ton={i.ton}>{i.metin}</Rozet>{i.gecikme !== null && <span className="sa-talep-not">{i.gecikme} gün gecikti</span>}</span>;
 }
 

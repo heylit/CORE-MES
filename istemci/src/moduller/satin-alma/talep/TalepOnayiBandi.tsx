@@ -22,7 +22,7 @@ export function TalepOnayiBandi({ t }: { t: Talebim }) {
     onError: (h) => { bildir('hata', hataIletisi(h, 'Talep onaya gönderilemedi.')); },
   });
   if (t.talepOnayiReddi === null || t.talepOnayiReddi === undefined) {
-    return <Bant ton="bilgi" baslik="Onay bekliyor">Talep onaylanınca satın almaya düşer; o zamana kadar teklif istenmez ve talep değişmez.</Bant>;
+    return <Bant ton="bilgi" baslik="Talep onayı bekliyor">Talep onaylanınca satın almaya düşer; o zamana kadar teklif istenmez ve talep değişmez.</Bant>;
   }
   return (
     <Bant ton="uyari" baslik="Talep onayında reddedildi"
