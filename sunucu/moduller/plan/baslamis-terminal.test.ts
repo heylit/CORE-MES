@@ -54,8 +54,10 @@ for (const ayni of [false, true]) describe(`3600 R3/R4: terminalde calisan is ($
     // 3793 (istek 5): sahada süren adım baştan dizmede durdurulmuş sayılmaz; "durdurulmayı bekliyor" uyarısı da çıkmaz.
     assert.doesNotMatch(r.body, /terminalde durdurulmayı bekliyor/);
     const sonra = await yerOf(isler[0]);
-    assert.equal(sonra.baslangic, once.baslangic);
-    assert.equal(sonra.bitis, once.bitis);
+    // Plan dakikaya yuvarlı yazılır (planAni): terminalin saniyeli başlangıcı yeniden dizmede dakikaya iner; yer dakika çözünürlüğünde aynıdır.
+    const dk = (iso: string): number => Math.round(Date.parse(iso) / 60_000);
+    assert.equal(dk(sonra.baslangic), dk(once.baslangic), `${sonra.baslangic} ~ ${once.baslangic}`);
+    assert.equal(dk(sonra.bitis), dk(once.bitis), `${sonra.bitis} ~ ${once.bitis}`);
     const ardil = await yerOf(isler[1]);
     assert.ok(new Date(ardil.baslangic).getTime() >= new Date(sonra.bitis).getTime(), `ardil ${ardil.baslangic} oncul bitisinden ${sonra.bitis} once`);
     await isEmriDurumu(isler[0], 'bekliyor');
