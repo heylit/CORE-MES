@@ -679,3 +679,15 @@ export function bekleyenIsEmriIceriginiYaz(db: Db, id: number, y: { ad: string; 
     [id, y.ad, y.operasyonTipiId, y.ayarSuresiDk, y.birimSureDk],
   );
 }
+
+// 4658 D2 (Risk): siparişi düzenlemeye açılan fason adımın firması boşalır ve adım "firma bekleniyor" olur; gidiş firmasız adımda durur.
+// Yalnız firması o siparişin tedarikçisi olan, başlamamış, gidişi olmayan ve başka kaynağı olmayan adım.
+export function fasonFirmasiniBosalt(db: Db, id: number, firmaId: number): Promise<{ id: number } | null> {
+  return db.tek(
+    `UPDATE uretim_emirleri_is_emri i SET fason_firma_id = NULL, fason_firmasiz = true, surum = surum + 1
+      WHERE i.id = $1 AND i.fason_firma_id = $2 AND i.durum = 'bekliyor' AND num_nonnulls(i.makine_id, i.kisi_id, i.istasyon_id) = 0
+        AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_fason_hareketi f WHERE f.is_emri_id = i.id)
+      RETURNING i.id`,
+    [id, firmaId],
+  );
+}

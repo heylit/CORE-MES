@@ -1,4 +1,4 @@
-import type { SiparisDegisikligi, SiparisGrubuOzeti, SiparisOnerisi, AlternatifSonucu, SiparisLogo, TalepOnayi, TalepStatusu, TeklifAlternatifi, VadeBaslangici } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { IptalEdilenSiparis, SiparisDegisikligi, SiparisGrubuOzeti, SiparisOnerisi, AlternatifSonucu, SiparisLogo, TalepOnayi, TalepStatusu, TeklifAlternatifi, VadeBaslangici } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { SiparisOdemeYontemi } from '#paylasilan/sozlesme/finans.ts';
 import type { SiparisDegerlendirmesi } from '#paylasilan/sozlesme/satin-alma-siparis-degerlendirmesi.ts';
 /**
@@ -339,6 +339,9 @@ export interface PurchaseRequest {
   guncellemeGrubu?: { id: string; no: string; status: RequestStatus; kok: boolean }[];
   /** 3590: talebin ayrıldığı talep ve ondan ayrılanlar (kararın bir kısmı onaya gidince kalan kalemler); sunucu yazar. */
   ayrilma?: { ayrildigi: { id: string; no: string } | null; ayrilanlar: { id: string; no: string; kalemSayisi: number }[] };
+  /** 4658 D2: "Düzenlemeye aç" ile iptal edilen siparişlerin izi ve Logo iptali bekliyorsa ya da hatadaysa uyarı; sunucu yazar, yalnız okunur. */
+  iptalEdilenSiparisler?: IptalEdilenSiparis[];
+  siparisIptalUyarisi?: string | null;
   /** 2414 a: bu talep başka bir talepte birleştirildiyse o birleşik talep; sunucu yazar, yalnız okunur. */
   birlesme?: { id: string; no: string; status: RequestStatus } | null;
   /** 2414 a: birleşik talebin kaynak talepleri (boş ya da yok: birleşik değil); sunucu yazar, yalnız okunur. */
