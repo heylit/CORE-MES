@@ -99,10 +99,24 @@ describe('stok rafa yerleştir (gerçek PostgreSQL)', { timeout: 120_000 }, () =
     ]);
     assert.ok(rafa.every((s) => s.eylemler.length === 1 && s.eylemler[0]!.anahtar === 'rafa-yerlestir'));
     assert.ok(!g.satirlar.some((s) => s.anahtar === 'pano:kabulde'));
+    // 4643: kartta kalite ve ölçü yazmıyorsa null (uydurulmaz); lotun kalite durumu satırda.
+    assert.deepEqual(rafa.map((s) => [s.kalite, s.olcu, s.lotKalite]).sort(), [[null, null, 'sartli'], [null, null, 'serbest']]);
     // İş kutusu "rafa yerleşecek" sayısı yalnız kullanılabilir kabul bakiyesini sayar (malzeme başına).
     assert.equal((await o().vt.tx((db) => servis.isKutusu(db, depocu.islemler, depocu.id))).kabuldeBekleyen, 1);
     // Okuma yetkisi olmayan eylemi görmez: operatörün Depo işleri okuması yok.
     assert.equal((await istek('operator', 'GET', '/stok/isler')).durum, 403);
+  });
+
+  test('4643: emre bağlı olmayan rafa satırı malzeme kartının kalitesini ve ölçüsünü taşır', async () => {
+    await o().sahip.sorgu(`UPDATE malzeme_katalog_karti SET kalite_adi = 'S235 deneme', kayit = kayit || '{"form":"cubuk","dims":{"d":50,"l":3000}}' WHERE no = $1`, [kart]);
+    try {
+      const g = islerCevabi.parse((await istek('depo', 'GET', '/stok/isler')).govde);
+      const rafa = g.satirlar.filter((s) => s.anahtar.startsWith('rafa:'));
+      assert.equal(rafa.length, 2);
+      assert.deepEqual(rafa.map((s) => [s.emir ?? null, s.kalite, s.olcu]), [[null, 'S235 deneme', 'Ø50×3000 mm'], [null, 'S235 deneme', 'Ø50×3000 mm']]);
+    } finally {
+      await o().sahip.sorgu(`UPDATE malzeme_katalog_karti SET kalite_adi = NULL, kayit = kayit - 'form' - 'dims' WHERE no = $1`, [kart]);
+    }
   });
 
   test('T-D6-4: pencere bilgisi: serbest lot önerisiyle, karar bekleyen engelle; yetkisiz 403', async () => {

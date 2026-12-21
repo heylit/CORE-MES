@@ -1,8 +1,9 @@
 import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import type { EmirMalzemeHazirlaCevabi, HaritaOzetiCevabi, IsEylemiAnahtari, IsKutusuCevabi, IslerCevabi, IsSatiri, IsTuru, MalzemeIstegiCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, DurumKutusu, Menu, OzetSeridi, Pencere, Rozet, SayiKarti, Sekmeler, Simge, Tablo, useIzgaraListesi, type SayiTonu, type Sekme, type Sutun } from '../../ortak/arayuz/index.ts';
+import { isEmriNumarasi } from '#paylasilan/sozlesme/emir-durumu.ts';
+import type { EmirMalzemeHazirlaCevabi, KaliteDurumu, HaritaOzetiCevabi, IsEylemiAnahtari, IsKutusuCevabi, IslerCevabi, IsSatiri, IsTuru, MalzemeIstegiCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { Dugme, DurumKutusu, Menu, OzetSeridi, Pencere, Rozet, SayiKarti, Sekmeler, Simge, Tablo, useIzgaraListesi, type RozetTonu, type SayiTonu, type Sekme, type Sutun } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
@@ -31,6 +32,13 @@ const PENCERELER: readonly IsPenceresi[] = ['mal-kabul', 'transfer', 'rafa', 'se
 // Pencerenin adres parametreleri; pencere kapanınca hepsi silinir.
 const PENCERE_PARAMETRELERI = ['pencere', 'liste', 'kart', 'kabulSatiri', 'sevkKalemi', 'istek', 'bakiye', 'sekme', 'logoDurumu', 'malzeme'];
 // 4638 D3: "Malzeme hazırla" pencere açmaz, emrin ilk adımı için istek açıp hazırlar (komut).
+// Karar bekleyen lot karantinadadır (kabul ya da karantina alanında, kullanılamaz); kullanıcı dilinde "Karantina".
+const LOT_KALITESI: Record<KaliteDurumu, { ad: string; ton: RozetTonu; ipucu: string }> = {
+  serbest: { ad: 'Serbest', ton: 'tamam', ipucu: 'Kullanılabilir' },
+  sartli: { ad: 'Şartlı', ton: 'uyari', ipucu: 'Şartlı kabul: kullanılabilir, şartı izlenir' },
+  karar_bekliyor: { ad: 'Karantina', ton: 'hata', ipucu: 'Kalite kararı bekliyor; kullanılamaz' },
+  red: { ad: 'Red', ton: 'hata', ipucu: 'Reddedildi; kullanılamaz' },
+};
 export type IsHedefi = { pencere: IsPenceresi; ek?: Record<string, string> } | { yol: string } | { panel: PanelIstegi } | { hazirla: number };
 interface EylemTanimi { etiket: string; simge: SimgeAdi; birincil?: boolean; hedef: (s: IsSatiri, id: number | null) => IsHedefi | null }
 // "Aç" satırın kaynağına göre: kaydın sayfası ya da bugünkü listesi (anahtar öneki sunucudaki kaynağın adıdır).
@@ -213,19 +221,22 @@ function BilgiPanosu({ c, hata, tur, turSec }: { c: IslerCevabi | undefined; hat
 
 const miktarMetni = (s: IsSatiri): string | null => (s.miktar === null ? null : `${s.miktar.replace('.', ',')}${s.birim ? ` ${s.birim}` : ''}`);
 // Bekleme süresi uzun olan büyük sayıdır; zamanı olmayan (özet, sipariş) sonda kalır.
+const isEmriMetni = (s: IsSatiri): string | null => (s.emir && s.emir.opNo !== null ? isEmriNumarasi(s.emir.no, s.emir.opNo) : null);
+
 const SIRA_DEGERI = {
   bekleme: (s: IsSatiri) => (s.zaman === null ? null : -Date.parse(s.zaman)),
   miktar: (s: IsSatiri) => (s.miktar === null ? null : Number(s.miktar)),
 };
 
 function Bekleyenler({ c, tur, git }: { c: IslerCevabi; tur: IsTuru | ''; git: (h: IsHedefi) => void }) {
-  // 4638 D3: emir satırı olan emrin işleri onun altında açılır (A); tür süzgecinde liste düzdür.
-  const { satirlar, altlar } = useMemo(() => {
-    if (tur) return { satirlar: c.satirlar.filter((s) => s.tur === tur), altlar: new Map<string, IsSatiri[]>() };
+  // 4643: liste düzdür (açılır satır yok, aramada ve süzgeçte her iş görünür). Emre bağlı işler emir satırının hemen ardından gelir;
+  // tür süzgecinde yalnız o tür.
+  const satirlar = useMemo(() => {
+    if (tur) return c.satirlar.filter((s) => s.tur === tur);
     const ustler = new Set(c.satirlar.filter((s) => s.tur === 'uretim').map((s) => s.anahtar));
-    const m = new Map<string, IsSatiri[]>();
-    for (const s of c.satirlar) if (s.ust != null && ustler.has(s.ust)) m.set(s.ust, [...m.get(s.ust) ?? [], s]);
-    return { satirlar: c.satirlar.filter((s) => s.ust == null || !ustler.has(s.ust)), altlar: m };
+    const altlar = new Map<string, IsSatiri[]>();
+    for (const s of c.satirlar) if (s.ust != null && ustler.has(s.ust)) altlar.set(s.ust, [...altlar.get(s.ust) ?? [], s]);
+    return c.satirlar.filter((s) => s.ust == null || !ustler.has(s.ust)).flatMap((s) => [s, ...altlar.get(s.anahtar) ?? []]);
   }, [c, tur]);
   // Fason gönderiminde eksik giden parça tablodaki bir işe bağlı değildir; yalnız varken tek satır uyarı (eski "Diğer bekleyenler").
   const kutu = useQuery({ queryKey: anahtarlar.isKutusu, queryFn: () => api.get<IsKutusuCevabi>('/stok/is-kutusu') });
@@ -238,6 +249,8 @@ function Bekleyenler({ c, tur, git }: { c: IslerCevabi; tur: IsTuru | ''; git: (
   const eylemDugmeleri = (s: IsSatiri) => {
     const l = s.eylemler.flatMap((e) => { const t = EYLEM[e.anahtar]; const h = t.hedef(s, e.kayitId); return h === null ? [] : [{ e, t, h }]; });
     const ana = l.find((x) => x.t.birincil) ?? l[0];
+    // Depodan yapılacak bir şey yoksa (or. istek hazırlanıyor, toplama listesinde) boş hücre yerine çizgi.
+    if (ana === undefined) return <span className="tc-stok-alt" title="Bu işte depodan yapılacak adım yok">—</span>;
     return (
       <span className="tc-stok-eylem">
         {l.map((x) => (x === ana
@@ -246,7 +259,6 @@ function Bekleyenler({ c, tur, git }: { c: IslerCevabi; tur: IsTuru | ''; git: (
       </span>
     );
   };
-  const yalnizOp = altlar.size > 0 && satirlar.every((s) => s.tur === 'uretim' || !s.emir);
   const sutunlar: Sutun<IsSatiri>[] = [
     // Özet satırının (pano:) "no"su kayıt sayısıdır, belge no gibi gösterilmez.
     { anahtar: 'no', baslik: 'No', mono: true, kirilmaz: true, sabit: 'sol', sirala: true, csv: (s) => (ozetSatiri(s) ? null : s.no),
@@ -255,19 +267,25 @@ function Bekleyenler({ c, tur, git }: { c: IslerCevabi; tur: IsTuru | ''; git: (
     // No'nun hemen yanında: 768'de ve 1280'in ilk ekranında görünsün diye.
     { anahtar: 'proje', baslik: 'Proje', kirilmaz: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => s.proje?.kod ?? null,
       hucre: (s) => (s.proje ? <span title={s.proje.ad}>{s.proje.kod}</span> : null) },
-    // 4638: işin üretim emri ve adımın OP'si; ipucunda ürün. Emirsiz işte boş, listede emirli iş yoksa sütun çizilmez.
-    // Emir satırının altı varken sütun durur: alt satırların OP'si yalnız burada yazar (boşluk denetimi üst satırlara bakar).
-    // Gruplu listede emir numarası üst satırın No'sudur; altta kalan yalnız OP olunca başlık da kısalır ki Konu ve Malzeme 1280'de ilk ekranda kalsın.
-    { anahtar: 'emir', baslik: yalnizOp ? 'OP' : 'Üretim emri', mono: true, kirilmaz: true, sirala: true, kartta: true, bossaGizle: altlar.size === 0, csv: (s) => s.emir?.no ?? null,
-      // Emir satırında hücre boştur ("—" veri yok gibi okunur); altındaki satırda yalnız OP.
-      hucre: (s) => (s.tur === 'uretim' ? <span className="tc-stok-bos" /> : !s.emir ? null : s.ust != null ? (s.emir.opNo === null ? null : <span className="tc-stok-alt">OP {s.emir.opNo}</span>)
-        : <span title={s.emir.urun ?? undefined}>{s.emir.no}{s.emir.opNo === null ? null : <span className="tc-stok-alt"> · OP {s.emir.opNo}</span>}</span>) },
     { anahtar: 'tur', baslik: 'İş', kirilmaz: true, sirala: true, kartta: true, csv: (s) => TUR[s.tur].ad,
       hucre: (s) => <span className="tc-stok-is-tur"><Simge ad={TUR[s.tur].simge} boyut="k" />{TUR[s.tur].ad}</span> },
     { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, sirala: true, kartRozet: true, csv: (s) => s.durum, hucre: (s) => <Rozet ton={s.ton}>{s.durum}</Rozet> },
     // Depocunun ilk baktığı ne ve ne kadar: 1280'de Malzeme ve Miktar ilk ekranda, uzun Konu kesilerek sonra.
     { anahtar: 'malzeme', baslik: 'Malzeme', kes: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => s.malzeme, hucre: (s) => s.malzeme },
+    // 4643: malzemenin kalitesi ve ölçüsü (karttan); hiçbir işte yoksa sütun çizilmez.
+    { anahtar: 'kalite', baslik: 'Kalite', kirilmaz: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => s.kalite ?? null, hucre: (s) => s.kalite ?? null },
+    { anahtar: 'olcu', baslik: 'Ölçü', kirilmaz: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => s.olcu ?? null, hucre: (s) => s.olcu ?? null },
+    // 4643 b: lotun kalite durumu; lotu belli olmayan işte boş, hiçbir işte yoksa sütun çizilmez.
+    { anahtar: 'lotKalite', baslik: 'Lot kalitesi', kirilmaz: true, sirala: true, kartta: true, bossaGizle: true,
+      csv: (s) => (s.lotKalite == null ? null : LOT_KALITESI[s.lotKalite].ad),
+      hucre: (s) => (s.lotKalite == null ? null : <span title={LOT_KALITESI[s.lotKalite].ipucu}><Rozet ton={LOT_KALITESI[s.lotKalite].ton} gorunum="cizgi">{LOT_KALITESI[s.lotKalite].ad}</Rozet></span>) },
     { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, sirala: true, kartta: true, bossaGizle: true, csv: miktarMetni, hucre: miktarMetni },
+    // Malzeme, kalite, ölçü ve miktardan sonra: 1280'de bunlar ilk ekranda kalsın, 768'de İş ve Durum görünsün (aramada ikisi de bulunur).
+    // 4638/4643: işin üretim emri (emir satırında da) ve adımın iş emri numarası (emir no-OP); ipucunda ürün. Emirsiz işte boş,
+    // listede emirli iş yoksa sütunlar çizilmez.
+    { anahtar: 'emir', baslik: 'Üretim emri', mono: true, kirilmaz: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => s.emir?.no ?? null,
+      hucre: (s) => (s.emir ? <span title={s.emir.urun ?? undefined}>{s.emir.no}</span> : null) },
+    { anahtar: 'isEmri', baslik: 'İş emri', mono: true, kirilmaz: true, sirala: true, kartta: true, bossaGizle: true, csv: isEmriMetni, hucre: isEmriMetni },
     { anahtar: 'ozet', baslik: 'Konu', kes: true, sirala: true, kartta: true, csv: (s) => s.ozet, hucre: (s) => <strong>{s.ozet}</strong> },
     { anahtar: 'nereden', baslik: 'Nereden', kes: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => s.nereden, hucre: (s) => s.nereden },
     { anahtar: 'nereye', baslik: 'Nereye', kes: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => s.nereye, hucre: (s) => s.nereye },
@@ -280,7 +298,7 @@ function Bekleyenler({ c, tur, git }: { c: IslerCevabi; tur: IsTuru | ''; git: (
     { anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag', csv: false, hucre: eylemDugmeleri },
   ];
   const izgara = useIzgaraListesi<IsSatiri>({ anahtar: 'stok-depo-isleri', sutunlar, satirlar, degerListesi: true, siraDegeri: SIRA_DEGERI,
-    arama: { yerTutucu: 'No, emir, malzeme, proje, konum, açıklama' } });
+    arama: { yerTutucu: 'No, emir, iş emri, malzeme, proje, konum, açıklama' } });
   const okunamadi = c.okunamayanlar.length > 0 && (
     <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">Okunamadı: {c.okunamayanlar.map((t) => TUR[t].ad).join(', ')}. Diğer işler aşağıda.</p>
   );
@@ -294,7 +312,6 @@ function Bekleyenler({ c, tur, git }: { c: IslerCevabi; tur: IsTuru | ''; git: (
         <p className="tc-stok-bilgi">{eslenmemis} harita yeri stok konumu değil; Sistem Ayarları &gt; Stok'ta "Eksik konumları tamamla" ile eklenir. <Link to="/ayarlar?sekme=moduller&modul=stok">Sistem Ayarları</Link></p>
       )}
       <Tablo etiket="Bekleyen depo işleri" kip="kayit" sutunlar={sutunlar} satirlar={izgara.satirlar} satirAnahtari={(s) => s.anahtar} izgara={izgara.izgara}
-        {...(altlar.size === 0 ? {} : { altSatirlar: (s: IsSatiri) => altlar.get(s.anahtar) ?? null })}
         siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir}
         bosMesaj={izgara.suzuluyor ? 'Aramaya ya da süzgece uyan iş yok.' : tur ? 'Bu türde bekleyen iş yok.' : 'Bekleyen depo işi yok.'}
         arac={{ ...(izgara.arama ? { arama: izgara.arama } : {}), csv: { ad: 'depo-isleri' }, gorunum: izgara.gorunum }} />
