@@ -41,7 +41,9 @@ test('gruplu tablo: sorunlu emirler açık, adım ayrıntıları ve neden görü
   await expect(page.getByText('SmartES reddetti: Operasyon kodu tanımsız (FRZ20)')).toBeVisible();
   // Bağlantı sunucudan gelen neden koduyla çıkar (smartes-kodu-yok) ve Operasyon tipi sekmesini açar.
   await expect(page.getByRole('link', { name: 'Eşlemeyi aç' })).toHaveAttribute('href', '/smartes/eslemeler?tur=operasyon-tipi');
-  await expect(page.getByRole('button', { name: 'Yeniden gönder' })).toBeVisible();
+  // Duran ve yeniden denenecek her adımda satır düğmesi; iki takılan adımlı emrin başlığında toplu düğme (4651).
+  await expect(page.getByRole('button', { name: 'Yeniden gönder' })).toHaveCount(3);
+  await expect(page.getByRole('button', { name: 'Takılan 2 adımı gönder' })).toBeVisible();
   await expect(page.getByRole('table', { name: 'ORN-E-3 adımları' })).toHaveCount(0);
   await resim(page, 'giden-gruplu');
   await page.getByRole('button', { name: 'Alanlar' }).first().click();

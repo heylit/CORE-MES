@@ -12,6 +12,7 @@ import {
 import { ortamIstemcisi, ortamOzeti } from './baglanti.ts';
 import { ADIMLI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import * as servis from './servis.ts';
+import { gonderimiTetikle } from './isler.ts';
 import { entegrasyonAkisParametresi, entegrasyonGunlukCevabi, entegrasyonGunlukSorgusu, entegrasyonKomutCevabi, entegrasyonYonetimiCevabi } from '#paylasilan/sozlesme/entegrasyon.ts';
 import { aynayiBastanOku, baglantiTesti, gunlukListesi, simdiOku, yonetimOzeti } from './yonetim.ts';
 
@@ -312,7 +313,7 @@ export const uclar = [
     cevap: smartesGidenIzlemeCevabi,
     isle: ({ db }) => servis.gidenIzleme(db),
   }),
-  // Duran iş emrini yeniden gönderme; Logo'daki gibi Sistem Ayarları'nın yazma yetkisiyle (yeni yetki yok), denetim kaydında.
+  // Duran ya da yeniden denenecek iş emrini yeniden gönderme (4651); Logo'daki gibi Sistem Ayarları'nın yazma yetkisiyle (yeni yetki yok), denetim kaydında.
   uc({
     yontem: 'POST',
     yol: '/smartes/giden/yeniden-gonder',
@@ -320,7 +321,12 @@ export const uclar = [
     tekrarKorumali: true,
     govde: smartesYenidenGonderGovdesi,
     cevap: smartesYenidenGonderCevabi,
-    isle: ({ db, govde }) => servis.duranlariYenidenGonder(db, govde.isEmirleri),
+    isle: async ({ db, govde }) => {
+      const r = await servis.duranlariYenidenGonder(db, govde.isEmirleri);
+      // 4651: sıraya giren adım 5 dk yedek turu beklemez (işaret yalnız bayraktır; tur commit'ten sonraki tikte).
+      if (r.sirada > 0) gonderimiTetikle();
+      return r;
+    },
   }),
   // 4529 D2: bir kerelik numara düzeltmesi. Önizleme SmartES'ten yalnız okur, istek sürerken transaction açık kalmasın diye dışında koşar.
   // Çevirme isteği sıraya alır (yeniden göndermeyle aynı yetki, denetim kaydında adım ve numaralar); çevirme gönderim işinde yürür.

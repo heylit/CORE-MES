@@ -588,7 +588,8 @@ export function gonderimEylemi(
 ): GonderimEylemi {
   if (g === null) return 'gonder';
   if (gonderimDurduMu(g)) return g.denenenOzet != null && g.denenenOzet !== ozet ? 'gonder' : 'bekle';
-  if (g.durum === 'hata') return g.sonrakiDeneme !== null && g.sonrakiDeneme > simdi ? 'bekle' : 'gonder';
+  // 4651: ayar ya da kayıt değişince (denenen özet farklı) bekleme süresi beklenmez.
+  if (g.durum === 'hata') return (g.denenenOzet != null && g.denenenOzet !== ozet) || g.sonrakiDeneme === null || g.sonrakiDeneme <= simdi ? 'gonder' : 'bekle';
   // Kapatılmış iş emri listeye geri döndüyse (iptal geri alındı) SmartES'te yeniden açılır.
   if (g.durum === 'kapandi') return 'gonder';
   return g.ozet === ozet ? 'atla' : 'gonder';
@@ -596,7 +597,10 @@ export function gonderimEylemi(
 
 // 3346: üretim emrinde SmartES gönderim rozeti. Adım SmartES'e gidiyorsa izi (smartes_giden) durumunu verir; izi yoksa gidecek mi bakılır.
 // "—" (durum null) nedenini taşır: istasyonun SmartES eşlemesi yok, adım gönderilecek durumda değil (taslak, bitmiş, fason) ya da bağlantı kapalı.
-export type SmartesRozetDurumu = 'gonderildi' | 'sirada' | 'yeniden-denenecek' | 'durdu';
+export type SmartesRozetDurumu = 'gonderildi' | 'sirada' | 'yeniden-denenecek' | 'proje-bekliyor' | 'durdu';
+// 4651: SmartES'te projesi açılmamış iş emrinin beklemesi hata değildir: deneme sayılmaz, rozet "Proje açılıyor". Ayrı durum değeri göç
+// isteyeceği için bekleme hata satırında bu önekle yazılır.
+export const PROJE_BEKLEME_IMI = 'Proje açılıyor: ';
 export type GonderilmezNedeni = 'esleme-yok' | 'adim-disi' | 'baglanti-kapali';
 export interface AdimRozeti { durum: SmartesRozetDurumu | null; gonderilmez: GonderilmezNedeni | null; smartesNo: string | null; neden: string | null }
 export function adimRozeti(a: {
@@ -609,6 +613,9 @@ export function adimRozeti(a: {
   }
   if (g !== null) {
     if (g.durum !== 'hata') return { durum: 'gonderildi', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: null };
+    if (!gonderimDurduMu(g) && g.sonHata?.startsWith(PROJE_BEKLEME_IMI) === true) {
+      return { durum: 'proje-bekliyor', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: rozetNedeni(g.sonHata.slice(PROJE_BEKLEME_IMI.length)) };
+    }
     return { durum: gonderimDurduMu(g) ? 'durdu' : 'yeniden-denenecek', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: rozetNedeni(g.sonHata) };
   }
   // Gönderilecek durumda olmayan adım (taslak, bitmiş, fason) eşlemesinden bağımsız gitmez; fason adımın istasyonu da yoktur.
@@ -624,9 +631,9 @@ export function rozetNedeni(m: string | null): string | null {
   return tek.length > ROZET_NEDENI_AZAMI ? `${tek.slice(0, ROZET_NEDENI_AZAMI - 1)}…` : tek;
 }
 
-// Emrin rozeti adımlarının toplamıdır; öncelik Durdu > Yeniden denenecek > Sırada > Gönderildi. Neden ve OP ilk öne çıkan adımdandır.
+// Emrin rozeti adımlarının toplamıdır; öncelik Durdu > Yeniden denenecek > Proje açılıyor > Sırada > Gönderildi. Neden ve OP ilk öne çıkan adımdandır.
 // Hiç adımı SmartES'e gitmeyen emirde durum null; neden bağlantı kapalı > eşleme yok (hepsi eşlemesiz) > adım dışı.
-const ROZET_ONCELIGI: readonly SmartesRozetDurumu[] = ['durdu', 'yeniden-denenecek', 'sirada', 'gonderildi'];
+const ROZET_ONCELIGI: readonly SmartesRozetDurumu[] = ['durdu', 'yeniden-denenecek', 'proje-bekliyor', 'sirada', 'gonderildi'];
 export function emirRozeti(adimlar: readonly (AdimRozeti & { opNo: number })[]): {
   durum: SmartesRozetDurumu | null; gonderilmez: GonderilmezNedeni | null; gonderilen: number; toplam: number; opNo: number | null; neden: string | null;
 } {
