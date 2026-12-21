@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { baslatmaEksikUyarisi, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, teslimEtiketAdimlari } from './kurallar.ts';
+import { baslatmaEksikUyarisi, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, rotadaHemenSonrakiler } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, KARTSIZ_BASLATMA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
@@ -853,11 +853,13 @@ describe('DEP-55 geri düşme kodları', () => {
       { isEmriId: 1, opNo: 10, istasyonId: 5, durum: 'tamam' }, { isEmriId: 2, opNo: 20, istasyonId: 5, durum: 'bekliyor' },
       { isEmriId: 3, opNo: 30, istasyonId: 6, durum: 'iptal' }, { isEmriId: 4, opNo: 40, istasyonId: 5, durum: 'bekliyor' },
     ];
-    assert.equal(teslimHedefAdimi(adimlar, 4, 5)?.opNo, 40, 'kayıttaki adım kazanır');
-    assert.equal(teslimHedefAdimi(adimlar, null, 5)?.opNo, 20, 'istasyondaki bitmemiş ilk adım');
-    assert.equal(teslimHedefAdimi(adimlar, null, 6), null, 'iptal adım hedef olmaz');
-    assert.equal(teslimHedefAdimi(adimlar, null, null), null);
-    assert.equal(teslimHedefAdimi(adimlar, 99, 5), null);
+    assert.equal(teslimHedefAdimi(adimlar, 4)?.opNo, 40, 'kayıttaki adım');
+    assert.equal(teslimHedefAdimi(adimlar, null), null, '4666: kayıtta adım yoksa tahmin edilmez');
+    assert.equal(teslimHedefAdimi(adimlar, 99), null);
+    // 4666: adıma bağlanmamış alınmış teslim parça ilerlemediyse "bekliyor"dur (iş açılmaz), eski etiket değil.
+    assert.equal(teslimOkutEylemi({ ...alinmis, adimDurumu: null, siradakiVar: true }), 'bekliyor');
+    assert.equal(teslimOkutEylemi({ ...alinmis, burada: false, adimDurumu: null, siradakiVar: true }), 'bekliyor');
+    assert.equal(teslimOkutEylemi({ ...alinmis, adimDurumu: null, siradakiVar: true, sonrakiVar: true }), 'kapandi', 'parça ilerledi');
     assert.equal(teslimOkutEylemi({ durum: 'yolda', gonderenBenim: false, alabilir: false }), 'yolda');
     for (const durum of ['teslim', 'red', 'iptal'] as const) {
       assert.equal(teslimOkutEylemi({ durum, gonderenBenim: false, alabilir: true }), 'kapandi', durum);
@@ -1291,26 +1293,74 @@ test('4390 başlatma eksik malzeme uyarısı satırın etkisine göre', () => {
 });
 
 describe('4404 malzeme etiketi adım numaraları', () => {
-  const rota = [
-    { opNo: 10, sira: 1, istasyonId: 1, tamam: true }, { opNo: 20, sira: 2, istasyonId: 2, tamam: false },
-    { opNo: 30, sira: 3, istasyonId: 1, tamam: false }, { opNo: 40, sira: 4, istasyonId: 3, tamam: false },
-  ];
-  test('sonraki hedef istasyonun bitmemiş ilk adımı, yapıldığı kaynakta ondan önceki son adım', () => {
-    assert.deepEqual(teslimEtiketAdimlari(rota, 1, 2), { kaynak: 10, hedef: 20 });
-    assert.deepEqual(teslimEtiketAdimlari(rota, 1, 3), { kaynak: 30, hedef: 40 });
+  const a = (id: number, opNo: number, istasyonId: number | null, statuId: number | null, durum = 'bekliyor', onculOpNolari: number[] | null = null) =>
+    ({ id, sira: opNo / 10, opNo, ad: `Adım ${String(opNo)}`, istasyonId, durum, statuId, onculOpNolari });
+  // OP 10 torna (1), OP 20 dış işlem (istasyonsuz), OP 90 paketleme depo istasyonunda (9).
+  const rota = [a(1, 10, 1, 101), a(2, 20, null, 102), a(9, 90, 9, null)];
+  test('4666 adım çıktısı parçada yapıldığı çıktığı adım; adımsız teslimde sonraki rotadaki sıradaki adım', () => {
+    const op = teslimEtiketAdimlari(rota, 1, null, 101);
+    assert.deepEqual([op.kaynak?.opNo, op.hedef?.opNo, op.bagli], [10, 20, false], 'OP 90 değil OP 20');
+    const bagli = teslimEtiketAdimlari(rota, 1, 9, 102);
+    assert.deepEqual([bagli.kaynak?.opNo, bagli.hedef?.opNo, bagli.bagli], [20, 90, true]);
   });
-  test('istasyon dışı uç ya da rotada karşılığı olmayan istasyon boş kalır', () => {
-    assert.deepEqual(teslimEtiketAdimlari(rota, null, 2), { kaynak: null, hedef: 20 });
-    assert.deepEqual(teslimEtiketAdimlari(rota, 2, null), { kaynak: 20, hedef: null });
-    assert.deepEqual(teslimEtiketAdimlari(rota, 9, 8), { kaynak: null, hedef: null });
-    assert.deepEqual(teslimEtiketAdimlari([], 1, 2), { kaynak: null, hedef: null });
+  test('statüsüz parçada sonraki yalnız kayıttaki adım, yapıldığı kaynak istasyonda ondan önceki son adım', () => {
+    const iki = [a(1, 10, 1, null, 'tamam'), a(2, 20, 2, null), a(3, 30, 1, null), a(4, 40, 3, null), a(5, 50, 1, null)];
+    const op = (k: number | null, h: number | null) => { const r = teslimEtiketAdimlari(iki, k, h, null); return [r.kaynak?.opNo ?? null, r.hedef?.opNo ?? null]; };
+    assert.deepEqual(op(1, 2), [10, 20]);
+    assert.deepEqual(op(1, 4), [30, 40]);
+    assert.deepEqual(op(null, 5), [null, 50]);
+    assert.deepEqual(op(2, null), [20, null], 'kayıtta adım yok: tahmin edilmez');
+    assert.deepEqual(op(9, 999), [null, null], 'rotada olmayan kayıt');
+    assert.deepEqual(teslimEtiketAdimlari([], 1, 2, null).hedef, null);
   });
-  // 4475: kayıttaki adım tahminin önüne geçer; aynı istasyonda iki bitmemiş adımda (OP 30 ve OP 50) seçilen OP 50 yazılır.
-  test('4475 kayıttaki adım: aynı istasyonda iki adımda seçilen yazılır; kayıtta olmayan adımda tahmine dönülür', () => {
-    const iki = [...rota.map((a, i) => ({ ...a, id: 100 + i })), { id: 105, opNo: 50, sira: 5, istasyonId: 1, tamam: false }];
-    assert.deepEqual(teslimEtiketAdimlari(iki, null, 1), { kaynak: null, hedef: 30 }, 'tahmin ilk bitmemiş');
-    assert.deepEqual(teslimEtiketAdimlari(iki, null, 1, 105), { kaynak: null, hedef: 50 });
-    assert.deepEqual(teslimEtiketAdimlari(iki, null, 1, 999), { kaynak: null, hedef: 30 }, 'rotada olmayan kayıt tahmine düşer');
+});
+
+describe('4666 teslimin adımı parçanın rotadaki yerinden', () => {
+  const a = (id: number, opNo: number, istasyonId: number | null, statuId: number | null, durum = 'bekliyor', onculOpNolari: number[] | null = null) =>
+    ({ id, sira: opNo / 10, opNo, ad: `Adım ${String(opNo)}`, istasyonId, durum, statuId, onculOpNolari });
+  const DEPO = 9;
+  const dogrusal = [a(1, 10, 1, 101, 'tamam'), a(2, 20, null, 102), a(3, 30, 3, 103), a(8, 80, 4, 108), a(9, 90, DEPO, null)];
+  test('kabul 1: OP 10 parçası depo istasyonuna gider, OP 20 dış işlem: teslim adımsız, OP 90 yazılmaz', () => {
+    assert.equal(teslimAdimiBul(dogrusal, 101, DEPO), null);
+    assert.equal(parcaninCiktigiAdim(dogrusal, 101)?.opNo, 10);
+    assert.equal(parcaninSiradakiAdimi(dogrusal, 101)?.opNo, 20);
+  });
+  test('kabul 2: OP 80 parçası aynı istasyona gider: OP 90', () => {
+    assert.equal(teslimAdimiBul(dogrusal, 108, DEPO)?.opNo, 90);
+  });
+  test('kabul 3: OP 10 ve OP 30 aynı istasyonda, OP 20 parçası OP 30a bağlanır; OP 10 açık olsa da yazılmaz', () => {
+    const r = [a(1, 10, 5, 101), a(2, 20, 6, 102), a(3, 30, 5, 103)];
+    assert.equal(teslimAdimiBul(r, 102, 5)?.opNo, 30);
+    assert.equal(teslimAdimiBul(r, 101, 5), null, 'OP 10 parçası OP 20 istasyonunda değil');
+  });
+  test('kabul 4: statüsüz hammadde ilk adımın istasyonuna gider: bugünkü kural (bitmemiş ilk adım, iptal ve tamam atlanır)', () => {
+    const r = [a(1, 10, 5, 101, 'tamam'), a(2, 20, 5, 102, 'iptal'), a(3, 30, 5, 103), a(4, 40, 5, null)];
+    assert.equal(teslimAdimiBul(r, null, 5)?.opNo, 30);
+    assert.equal(teslimAdimiBul(r, null, 7), null);
+    assert.equal(teslimAdimiBul(r, null, null), null);
+  });
+  test('kabul 7: iptal edilmiş ara adım atlanır', () => {
+    const r = [a(1, 10, 1, 101), a(2, 20, 2, 102, 'iptal'), a(3, 30, 3, 103)];
+    assert.equal(teslimAdimiBul(r, 101, 3)?.opNo, 30);
+    assert.equal(teslimAdimiBul(r, 101, 2), null, 'iptal adıma bağlanmaz');
+    assert.equal(parcaninSiradakiAdimi(r, 101)?.opNo, 30);
+  });
+  test('kabul 7: dallı rotada hemen sonraki öncül bağıyla; aynı istasyonda iki aday varsa sırası küçük olan', () => {
+    // OP 10 -> (OP 20 | OP 30) -> OP 40; OP 30 ve OP 40 istasyon 7'de, OP 20 istasyon 6'da.
+    const r = [a(1, 10, 5, 101, 'bekliyor', []), a(2, 20, 6, 102, 'bekliyor', [10]), a(3, 30, 7, 103, 'bekliyor', [10]), a(4, 40, 7, null, 'bekliyor', [20, 30])];
+    assert.equal(teslimAdimiBul(r, 101, 7)?.opNo, 30, 'OP 40 OP 10un ardılı değil');
+    assert.equal(teslimAdimiBul(r, 102, 7)?.opNo, 40);
+    assert.equal(teslimAdimiBul(r, 101, 6)?.opNo, 20);
+    assert.deepEqual(rotadaHemenSonrakiler(r, r[0]!).map((x) => x.opNo), [20, 30]);
+    const ikiAday = [a(1, 10, 5, 101, 'bekliyor', []), a(3, 30, 7, 103, 'bekliyor', [10]), a(2, 20, 7, 102, 'bekliyor', [10])];
+    assert.equal(teslimAdimiBul(ikiAday, 101, 7)?.opNo, 20);
+    const iptalDal = [a(1, 10, 5, 101, 'bekliyor', []), a(2, 20, 6, 102, 'iptal', [10]), a(3, 30, 7, 103, 'bekliyor', [20])];
+    assert.equal(teslimAdimiBul(iptalDal, 101, 7)?.opNo, 30, 'iptal dalın ardılı');
+  });
+  test('statüsü rotada olmayan parça adımsızdır; son adımın ardılı yoktur', () => {
+    assert.equal(teslimAdimiBul(dogrusal, 999, DEPO), null);
+    assert.equal(parcaninSiradakiAdimi(dogrusal, 999), null);
+    assert.deepEqual(rotadaHemenSonrakiler(dogrusal, dogrusal[4]!), []);
   });
   test('4475 adıma teslim engeli: adım emrin olmalı, yer adımın istasyonu olmalı; istasyonsuz adımda yer denetlenmez', () => {
     assert.equal(hedefAdimEngeli(undefined, 1), 'Seçilen adım bu emrin adımı değil.');

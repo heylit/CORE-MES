@@ -29,7 +29,7 @@ import { KOMUT_ISLEMI as URETIM_ISLEMI, acikIstasyon, adimliEmirAyrintisi, emirA
 import {
   binde, bindenMetin, cikisOnerisi, partiEtiketi, stoklanirMi, partiSec, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, buradakiIstasyon, kapsamdakiAtananlar, istekAcilisDurumu, istekKapsamindanMuafMi, istekListeEngeli, serbestMiktarEngeli,
   istekKalani, istenenFazlaNotu, yoldaSureSonu, sonrakiIstasyon, type SepetAdimi, type SonrakiIstasyon, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN, katalogEtiketiStokKodu, geriDusmeKodlari,
-  istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu, refakatEtiketi, refakatTeslimEngeli, refakatAnaEylemi, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, AYRILMIS_KONUM_TURLERI,
+  istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu, refakatEtiketi, refakatTeslimEngeli, refakatAnaEylemi, teslimOkutEylemi, teslimHedefAdimi, parcaninSiradakiAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, AYRILMIS_KONUM_TURLERI,
 } from '../kurallar.ts';
 import type { IstekGecisi } from '../kurallar.ts';
 import { hurdaLotuMu, kaliteLotuEngeli, uretimLotuSecenekleri } from '../uretim-lotu-kurallar.ts';
@@ -42,6 +42,7 @@ import { zeminDurumu, say, anaDepo } from './depo.ts';
 import { kaynakPartisi, sevkCikisiniDenetle, eksiKaliteDenetle, tersCevir } from './hareket.ts';
 import { STOKLANIR_TURLER } from './malzeme.ts';
 import { belgeNo, korumali, adlar, emirNoDe, emirNoHaritasi, bakiyeSatiri, hareketleriCevir, aktifKonum, kabulKonumu, bakiyeDegistir, siraliKilitle, hareket, teslimYaz, sktBugun } from './ortak.ts';
+import { teslimRotasi } from './teslim-rotasi.ts';
 import { refakatPartileriCevir, refakatPartisiAc } from './refakat.ts';
 import { emirsizSatirlariBol, konumdakiSerbest, ucHane } from './rezerv-emri.ts';
 import {
@@ -979,15 +980,21 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
       if (ts) {
         // 4475 D4: alan adım ve parçanın ilerleyip ilerlemediği; alınmış etiket alan istasyonda işi açar (başlatmaz).
         const hedefIstasyonu = await sorgular.konumIstasyonu(db, ts.hedefKonumId);
-        const adim = ts.uretimEmriId === null ? null : teslimHedefAdimi(await emirAdimlari(db, [ts.uretimEmriId]), ts.isEmriId, hedefIstasyonu);
+        const adim = ts.uretimEmriId === null ? null : teslimHedefAdimi(await emirAdimlari(db, [ts.uretimEmriId]), ts.isEmriId);
         const sonraki = ts.durum !== 'yolda' && ts.uretimEmriId !== null
           ? await sorgular.sonrakiTeslim(db, { id: ts.id, uretimEmriId: ts.uretimEmriId, malzemeId: ts.malzemeId, partiId: ts.partiId }) : null;
+        // 4666: adıma bağlanmamış alınmış teslimde parça bırakıldığı yerde rotadaki sıradaki adımını bekler; iş açılmaz.
+        const siradaki = adim !== null || ts.durum !== 'teslim' || sonraki !== null || ts.uretimEmriId === null || ts.statuId === null
+          ? null : parcaninSiradakiAdimi(await teslimRotasi(db, ts.uretimEmriId), ts.statuId);
         const eylem = teslimOkutEylemi({
           durum: ts.durum, gonderenBenim: ts.gonderenKisiId === k.id, alabilir: ts.durum === 'yolda' && banaGelen(ts, k.id) && await teslimAlabilir(db, k, ts),
-          burada: hedefIstasyonu !== null && istasyonlar.has(hedefIstasyonu), adimDurumu: adim?.durum ?? null, sonrakiVar: sonraki !== null,
+          burada: hedefIstasyonu !== null && istasyonlar.has(hedefIstasyonu), adimDurumu: adim?.durum ?? null, sonrakiVar: sonraki !== null, siradakiVar: siradaki !== null,
         });
         const [adli, guncel] = await teslimleriAdlandir(db, sonraki === null || eylem !== 'kapandi' ? [ts] : [ts, sonraki]);
-        return { tur: 'teslim', kod: ham.trim(), teslim: adli!, eylem, guncel: guncel ?? null, adim: adim === null ? null : { opNo: adim.opNo, isEmriId: adim.isEmriId } };
+        return {
+          tur: 'teslim', kod: ham.trim(), teslim: adli!, eylem, guncel: guncel ?? null, adim: adim === null ? null : { opNo: adim.opNo, isEmriId: adim.isEmriId },
+          ...(siradaki === null ? {} : { siradaki: { opNo: siradaki.opNo, ad: siradaki.ad } }),
+        };
       }
     } else if (t.tur === 'uretim-emri' && t.bicim === 'kimlik') {
       return { tur: 'eski-kart', kod: ham.trim(), uretimEmriId: Number(t.deger) };

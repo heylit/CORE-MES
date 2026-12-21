@@ -1,5 +1,5 @@
 import { type Db } from '#cekirdek/db.ts';
-import { UygulamaHatasi, cakisma, dogrulama, gecersiz } from '#cekirdek/hata.ts';
+import { cakisma, dogrulama, gecersiz } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import type { KisitEslemesi } from '#cekirdek/kisit.ts';
 import type { NumaraAnahtari } from '#paylasilan/ayarlar.ts';
@@ -8,8 +8,9 @@ import type { BakiyeSatiri, KaliteDurumu, Hareket } from '#paylasilan/sozlesme/s
 import { numaraAl } from '../../ayarlar/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeAdlari, malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
-import { adimliEmirAyrintisi, emirNolari } from '../../uretim-emirleri/disari.ts';
-import { MAL_KABUL_ALANI_YOK, binde, bindenMetin, etiketPayiDagit, ilkGirisBirlesik, kalanAmbalajAdedi, partiEtiketi, stoklanirMi } from '../kurallar.ts';
+import { emirNolari } from '../../uretim-emirleri/disari.ts';
+import { MAL_KABUL_ALANI_YOK, binde, bindenMetin, etiketPayiDagit, ilkGirisBirlesik, kalanAmbalajAdedi, partiEtiketi, stoklanirMi, teslimAdimiBul } from '../kurallar.ts';
+import { teslimRotasi } from './teslim-rotasi.ts';
 import * as sorgular from '../sorgular.ts';
 import type { BakiyeHam, BelgeTablosu, HareketHam, HareketYeni } from '../sorgular.ts';
 
@@ -194,20 +195,20 @@ export const hareket = (h: Partial<HareketYeni> & Pick<HareketYeni, 'tur' | 'mal
   partiId: null, partiSecimi: null, kaynakKonumId: null, hedefKonumId: null, onayliEksi: false, girisKaynagi: null, cikisNedeni: null,
   uretimEmriId: null, geriAlinanId: null, aciklama: null, kaynakStatuId: null, hedefStatuId: null, kaynakKaliteDurumu: null, hedefKaliteDurumu: null, isEmriId: null, ...h,
 });
-// 142 a: emre yapılan teslim, emrin hedef istasyondaki bitmemiş ilk adımına bağlanır; istasyon dışı hedefte ya da adım yoksa yalnız emre.
-async function teslimAdimi(db: Db, uretimEmriId: number | null, hedefKonumId: number): Promise<number | null> {
+// 142 a, 4666: kişi adım seçmediyse emre yapılan teslimin adımı parçanın rotadaki yerinden bulunur (teslimAdimiBul); istasyon dışı
+// hedefte, adım çıktısı parçanın hemen sonraki adımı başka yerdeyse ya da adım yoksa teslim yalnız emre bağlıdır.
+async function teslimAdimi(db: Db, uretimEmriId: number | null, hedefKonumId: number, statuId: number | null): Promise<number | null> {
   if (uretimEmriId === null) return null;
   const istasyonId = await sorgular.konumIstasyonu(db, hedefKonumId);
   if (istasyonId === null) return null;
-  const e = await adimliEmirAyrintisi(db, uretimEmriId).catch((h: unknown) => { if (h instanceof UygulamaHatasi) return null; throw h; });
-  return e?.isEmirleri.filter((i) => i.istasyon?.id === istasyonId && i.durum !== 'tamam').sort((a, b) => a.sira - b.sira)[0]?.id ?? null;
+  return teslimAdimiBul(await teslimRotasi(db, uretimEmriId, statuId !== null), statuId, istasyonId)?.id ?? null;
 }
 type TeslimYenisi = Omit<Parameters<typeof sorgular.teslimAc>[1], 'isEmriId'> & { isEmriId?: number | null };
 // 4570: her teslim (gönderim, çekme, alma, fason) önce kaynak satırın teslimsiz etiketli payını tüketir (eski etiket önce); bağ yazılır,
 // etiketin açık payı düşer. Satır anahtarı etiket basımındaki kilitle kilitlenir (Risk D1 not 2): eşzamanlı iki teslim ya da basımla
 // teslim aynı payı iki kez saymaz. Emirsiz teslimin etiketli payı yoktur (etiket emre bağlıdır).
 export async function teslimYaz(db: Db, t: TeslimYenisi): Promise<number | null> {
-  const id = await sorgular.teslimAc(db, { ...t, isEmriId: t.isEmriId !== undefined ? t.isEmriId : await teslimAdimi(db, t.uretimEmriId, t.hedefKonumId) });
+  const id = await sorgular.teslimAc(db, { ...t, isEmriId: t.isEmriId !== undefined ? t.isEmriId : await teslimAdimi(db, t.uretimEmriId, t.hedefKonumId, t.statuId) });
   if (id === null || t.uretimEmriId === null) return id;
   const anahtar = { konumId: t.kaynakKonumId, malzemeId: t.malzemeId, partiId: t.partiId, statuId: t.statuId, uretimEmriId: t.uretimEmriId };
   await sorgular.uretimEtiketiSatiriniKilitle(db, anahtar);

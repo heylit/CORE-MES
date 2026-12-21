@@ -151,3 +151,20 @@ describe('4475 D4 ortak malzeme etiketi işi açar (refakat kartı gibi, başlat
     expect(screen.queryByRole('button', { name: /İşi aç/ })).toBeNull();
   });
 });
+
+// 4666: adıma bağlanmamış teslim (parçanın rotada hemen sonraki adımı bırakıldığı yerde değil) iş açmaz; alınmış etiket eski sayılmaz,
+// parçanın burada beklediği ve rotadaki sıradaki adımı yazılır.
+describe('4666 adıma bağlanmamış malzeme etiketi', () => {
+  it('yoldaki etiket: "Teslim al ve işi aç" yok, yalnız teslim al', () => {
+    ac(okutma({ adim: null }));
+    expect(screen.queryByRole('button', { name: /işi aç/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Teslim al, 40' })).toBeTruthy();
+  });
+  it('alınmış etiket: parça burada bekler, sıradaki adım rotadan; iş açılmaz, uyarı tonu yok', () => {
+    ac(okutma({ eylem: 'bekliyor', teslim: { ...TESLIM, durum: 'teslim', alinan: '40.000' }, adim: null, siradaki: { opNo: 20, ad: 'Isıl işlem' } }));
+    const ileti = screen.getByRole('status');
+    expect(ileti.textContent).toBe('TS-000124: parça bırakıldığı yerde bekliyor (Taşlama 3); sıradaki adım OP 20 Isıl işlem. Burada iş açılmaz.');
+    expect(ileti.classList.contains('tc-stok-bilgi-uyari')).toBe(false);
+    expect(screen.queryByRole('button', { name: /İşi aç|İşe git|işi aç/ })).toBeNull();
+  });
+});

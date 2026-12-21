@@ -55,6 +55,7 @@ export function teslimOkutIletisi(c: TeslimOkutmasi): string {
     case 'ise-git': return `${t.no}: iş bu istasyonda sürüyor; işe gidin.`;
     case 'gonderdin': return `${t.no}: bu teslimi siz gönderdiniz; ${ucAdi(t.hedef)} alınca kapanır.`;
     case 'yolda': return `${t.no}: yolda, hedef ${ucAdi(t.hedef)}; orada teslim alınır.`;
+    case 'bekliyor': return `${t.no}: parça bırakıldığı yerde bekliyor (${ucAdi(t.hedef)}); sıradaki adım ${c.siradaki ? `OP ${String(c.siradaki.opNo)} ${c.siradaki.ad}` : 'bilinmiyor'}. Burada iş açılmaz.`;
     case 'kapandi': return c.guncel
       ? `Bu etiket eski (${t.no} kapandı). Parça şimdi: ${parcaYeri(c.guncel)}; güncel etiket ${c.guncel.no}.`
       : `Bu etiket eski (${t.no} kapandı). Parça şimdi: ${parcaYeri(t)}.`;
