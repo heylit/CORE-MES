@@ -44,6 +44,8 @@ function kur() {
 }
 
 const tuslaraBas = (rakamlar: string) => {
+  const ac = screen.queryByRole('button', { name: 'Tuş takımını göster' });
+  if (ac !== null) fireEvent.click(ac);
   for (const r of rakamlar) fireEvent.click(screen.getByRole('button', { name: r }));
 };
 const kullaniciAdiYaz = () => fireEvent.change(screen.getByLabelText(/Kullanıcı adı/), { target: { value: 'operator1' } });
@@ -97,6 +99,31 @@ describe('Giris', () => {
 
     await waitFor(() => expect(istemci.getQueryData(anahtarlar.oturum)).toEqual(OPERATOR));
     expect(cagrilar).toEqual([{ yol: '/oturum/giris', govde: { kullaniciAdi: 'operator1', pin: '730514' } }]);
+  });
+
+  it('4648: rakam tuslari varsayilan kapali; acan cihazda acik kalir, kapatinca tercih silinir', () => {
+    sunucuKur();
+    const { unmount } = render(<QueryClientProvider client={new QueryClient()}><Giris /></QueryClientProvider>);
+    const dugme = () => screen.getByRole('button', { name: /^Tuş takımını/ });
+    expect(screen.queryByRole('group', { name: 'Rakam tuşları' })).toBeNull();
+    expect(dugme().getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(dugme());
+    expect(screen.getByRole('group', { name: 'Rakam tuşları' })).toBeTruthy();
+    expect(dugme().getAttribute('aria-expanded')).toBe('true');
+    unmount();
+
+    render(<QueryClientProvider client={new QueryClient()}><Giris /></QueryClientProvider>);
+    expect(screen.getByRole('group', { name: 'Rakam tuşları' })).toBeTruthy();
+    fireEvent.click(dugme());
+    expect(screen.queryByRole('group', { name: 'Rakam tuşları' })).toBeNull();
+    expect(window.localStorage.getItem('core.giris.tuslar')).toBeNull();
+  });
+
+  it('parola ile giriste tus takimi ve acma dugmesi yok', () => {
+    sunucuKur();
+    kur();
+    fireEvent.click(screen.getByRole('button', { name: 'Parola ile gir' }));
+    expect(screen.queryByRole('button', { name: /^Tuş takımını/ })).toBeNull();
   });
 
   it('klavyeden rakam disi karakter PIN alanina girmez', () => {
@@ -162,11 +189,11 @@ describe('Giris', () => {
     expect(cagrilar[0]?.govde).toEqual({ kullaniciAdi: 'operator1', parola: 'dogru' });
 
     fireEvent.click(screen.getByRole('button', { name: 'PIN ile gir' }));
-    expect(screen.getByRole('group', { name: 'Rakam tuşları' })).toBeTruthy();
+    expect(screen.getByLabelText(/^PIN/)).toBeTruthy();
 
     cleanup();
     kur();
-    expect(screen.getByRole('group', { name: 'Rakam tuşları' })).toBeTruthy();
+    expect(screen.getByLabelText(/^PIN/)).toBeTruthy();
     expect(screen.queryByLabelText(/^Parola/)).toBeNull();
     expect(window.localStorage.getItem('tmi.giris.yontem')).not.toBe('parola');
   });
@@ -175,7 +202,7 @@ describe('Giris', () => {
     sunucuKur();
     window.localStorage.setItem('tmi.giris.yontem', 'parola');
     kur();
-    expect(screen.getByRole('group', { name: 'Rakam tuşları' })).toBeTruthy();
+    expect(screen.getByLabelText(/^PIN/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Parola ile gir' })).toBeTruthy();
   });
 
@@ -189,7 +216,7 @@ describe('Giris', () => {
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByLabelText(/^Kart/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Giriş yap' })).toBeNull();
-    expect(screen.queryByRole('group', { name: 'Rakam tuşları' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Tuş takımını/ })).toBeNull();
     expect(screen.getByRole('button', { name: 'PIN ile gir' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Parola ile gir' })).toBeTruthy();
     okut(document.body, '0004123456');

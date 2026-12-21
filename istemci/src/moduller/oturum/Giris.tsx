@@ -157,6 +157,27 @@ function kipiSakla(kip: SakliKip): void {
   }
 }
 
+// Rakam tuşları varsayılan kapalıdır (4648): dokunmatik cihaz kendi rakam klavyesini açar, ekran tuşları yer kaplar. Açan cihazda
+// açık kalır; tercih cihaza yazılır, kişiye değil.
+const TUSLAR_ANAHTARI = 'core.giris.tuslar';
+
+function tuslarKayitliAcik(): boolean {
+  try {
+    return window.localStorage.getItem(TUSLAR_ANAHTARI) === 'acik';
+  } catch {
+    return false;
+  }
+}
+
+function tuslarSakla(acik: boolean): void {
+  try {
+    if (acik) window.localStorage.setItem(TUSLAR_ANAHTARI, 'acik');
+    else window.localStorage.removeItem(TUSLAR_ANAHTARI);
+  } catch {
+    // Saklanamazsa tercih yalnız bu açılışta geçerlidir.
+  }
+}
+
 const rakamlar = (metin: string): string => metin.replace(/\D/g, '').slice(0, PIN_HANE);
 
 export function Giris() {
@@ -171,6 +192,11 @@ export function Giris() {
   const [etkin, etkinYaz] = useState<PinAlani>('pin');
   const [geciciPin, geciciPinYaz] = useState('');
   const [uyusmazlik, uyusmazlikYaz] = useState(false);
+  const [tuslarAcik, tuslarAcikYaz] = useState(tuslarKayitliAcik);
+  const tuslariDegistir = () => {
+    tuslarSakla(!tuslarAcik);
+    tuslarAcikYaz(!tuslarAcik);
+  };
 
   useEffect(() => {
     try { localStorage.setItem(ACILIS_ANAHTARI, '1'); } catch { /* depolama kapalı olabilir */ }
@@ -423,7 +449,18 @@ export function Giris() {
         )}
 
         {pinKipi && (
-          <div className="tc-giris-tuslar" role="group" aria-label="Rakam tuşları">
+          <button
+            type="button"
+            className="tc-giris-tus-ac"
+            aria-expanded={tuslarAcik}
+            aria-controls="tc-giris-tuslar"
+            onClick={tuslariDegistir}
+          >
+            <Simge ad="grid" boyut="k" /><span>{tuslarAcik ? 'Tuş takımını gizle' : 'Tuş takımını göster'}</span>
+          </button>
+        )}
+        {pinKipi && tuslarAcik && (
+          <div id="tc-giris-tuslar" className="tc-giris-tuslar" role="group" aria-label="Rakam tuşları">
             {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((r) => (
               <button key={r} type="button" className="tc-giris-tus mono" onClick={() => tus(r)}>{r}</button>
             ))}
