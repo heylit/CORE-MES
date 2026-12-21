@@ -32,7 +32,7 @@ import {
   kapanisDenetimi, ozettekiAdet, belgeKapanisNotu, KALITE_AMBAR_KAYNAKLARI, geriCekilmeMs, PARAMETRE_ADIMI_ADI, parametreAdimi, KALITE_AMBAR_METOTLARI, KALITE_AMBAR_AYARI, kaliteAmbarParametreleri, kaliteOku,
   KONTROL_PENCERESI_MS, SMARTES_AKISLARI, smartesAkisDurumu, GONDERIM_TUR_SINIRI, gonderimEylemi, gonderimOzeti, IS_EMRI_METODU, isEmriDurumuOku,
   isEmriParametreleri, kapanisParametreleri, kesinRetMi, kirp, listedekiKodlar, OKUMA_METOTLARI, okumaParametreleri, okumaPenceresi, OPERASYON_LISTE_METODU, pencereAtlanmaliMi,
-  korunanKod, operasyonKoduKur, operasyonListesiKodlari, operasyonOnekleri, redOku, skalerBasariliMi, smartesIsEmriNo, smartesOperasyonKodu, rotaSmartesKodlari, sonucBilinmiyorMu, turIciNumaralar, TANIM_TUR_AYARLARI, TANIM_LISTE_METOTLARI, TANIM_LISTE_PARAMETRELERI, PROJE_AYARI, isEmriMetodu, IS_EMRI_PROJE_METODU, type AdDenetimi,
+  korunanKod, operasyonKoduKur, operasyonListesiKodlari, operasyonOnekleri, redOku, skalerBasariliMi, smartesIsEmriNo, smartesOperasyonKodu, rotaSmartesKodlari, sonucBilinmiyorMu, turIciNumaralar, TANIM_TUR_AYARLARI, TANIM_LISTE_METOTLARI, TANIM_LISTE_PARAMETRELERI, PROJE_AYARI, isEmriMetodu, IS_EMRI_PROJE_METODU, type AdDenetimi, type ServisTanimi,
   TANIM_METOTLARI, TANIM_NIYET_SINIRI, TANIM_TUR_SINIRI, TANIM_TURLERI, tanimEylemi, tanimKoduUygunMu, tanimParametreleri, yasakMetotMu, alarmTekrarTonu,
   birikimliSayac, cizelgeParcalari, nedensizDuruslar, sayimKarsilastir, terminAsimi, bugunDilimleri, ILERLEME_ARALIGI_MS, ILERLEME_METODU, ilerlemeOku,
   ilerlemeParametreleri, MAKINE_AYARI, MAKINE_BILGI_METODU, MAKINE_LISTESI_YENILEME_MS, MAKINE_OKUMA_ARALIGI_MS, MAKINE_TUR_TAVANI_MS,
@@ -54,7 +54,7 @@ import type {
   CizelgeParcasi, HesapTuru, IsEmriDurumuKaydi, RedKaydi,
 } from './kurallar.ts';
 import { smartesTarihi } from './soap.ts';
-import type { Parametreler, TabloSatiri, WsdlParametresi } from './soap.ts';
+import type { Parametreler, TabloSatiri, WsdlParametresi, WsdlTanimi } from './soap.ts';
 import * as s from './sorgular.ts';
 import { tanimKaynagi } from './tanim-kaynagi.ts';
 import type { TanimKaynagi } from './tanim-kaynagi.ts';
@@ -118,18 +118,28 @@ const hataMetni = (h: IstemciHatasi): string => kirp(h.tur === 'fault' ? `SmartE
 // SmartES "SqlDateTime overflow" döner). WSDL süreç belleğinde bir saat tutulur; okunamazsa kodun adları olduğu gibi gider.
 const WSDL_GECERLILIK_MS = 3_600_000;
 const WSDL_HATA_BEKLEME_MS = 300_000;
-const wsdlOnbellegi = new WeakMap<SmartesIstemcisi, { zaman: number; parametreler: Map<string, WsdlParametresi[]> | null }>();
-
-async function servisParametreleri(istemci: SmartesIstemcisi, metot: string, simdi: Date): Promise<WsdlParametresi[] | null> {
+const wsdlOnbellegi = new WeakMap<SmartesIstemcisi, { zaman: number; tanim: WsdlTanimi | null }>();
+async function wsdlTanimi(istemci: SmartesIstemcisi, simdi: Date): Promise<WsdlTanimi | null> {
   const onceki = wsdlOnbellegi.get(istemci);
-  const sure = onceki?.parametreler == null ? WSDL_HATA_BEKLEME_MS : WSDL_GECERLILIK_MS;
+  const sure = onceki?.tanim == null ? WSDL_HATA_BEKLEME_MS : WSDL_GECERLILIK_MS;
   let kayit = onceki;
   if (kayit === undefined || simdi.getTime() - kayit.zaman >= sure) {
     const r = await istemci.wsdl();
-    kayit = { zaman: simdi.getTime(), parametreler: r.tur === 'basarili' ? r.deger.parametreler : null };
+    kayit = { zaman: simdi.getTime(), tanim: r.tur === 'basarili' ? r.deger : null };
     wsdlOnbellegi.set(istemci, kayit);
   }
-  return kayit.parametreler?.get(metot) ?? null;
+  return kayit.tanim;
+}
+async function servisParametreleri(istemci: SmartesIstemcisi, metot: string, simdi: Date): Promise<WsdlParametresi[] | null> {
+  return (await wsdlTanimi(istemci, simdi))?.parametreler.get(metot) ?? null;
+}
+// 4651: gönderim denetimi için tanımın neden eksik olduğu da döner (okunamadı, metot yok, şema yok).
+async function servisTanimi(istemci: SmartesIstemcisi, metot: string, simdi: Date): Promise<ServisTanimi> {
+  const t = await wsdlTanimi(istemci, simdi);
+  if (t === null) return 'okunamadi';
+  const p = t.parametreler.get(metot);
+  if (p !== undefined) return p;
+  return t.metotlar.includes(metot) ? 'sema-yok' : 'metot-yok';
 }
 
 const TARIH_TASMASI = /SqlDateTime|1753/i;
@@ -594,7 +604,7 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
   const denetle = async (metot: string): Promise<AdDenetimi> => {
     const onceki = denetimler.get(metot);
     if (onceki !== undefined) return onceki;
-    const d = gonderimAdDenetimi(kodParametreleri().get(metot) ?? [], await servisParametreleri(istemci, metot, o.saat()), metot);
+    const d = gonderimAdDenetimi(kodParametreleri().get(metot) ?? [], await servisTanimi(istemci, metot, o.saat()), metot);
     denetimler.set(metot, d);
     return d;
   };
@@ -2260,8 +2270,9 @@ export async function hazirlik(db: Db, istemci: SmartesIstemcisi | null, ortam: 
 // SME-H2: kontrol "SmartES bağlantısı" anahtarına bakmaz (açmadan önce denensin diye) ve yalnız okur: WSDL (metot ve parametre adları)
 // ve son bir saatin üretim listesi. Okunan satır kaydedilmez, işaretlenmez.
 // İsteğe bağlı (sonradan eklenen akışların) metotları eksikse bildirilir; sonucu kırmızı yapmaz.
-const isteBagliNotu = (wsdldekiler: readonly string[]): string => {
-  const eksik = eksikIstegeBagliMetotlar(wsdldekiler);
+// 4651: proje gönderimi açıkken proje metodu isteğe bağlı değildir: yokluğu adımı kırmızı yapar.
+const isteBagliNotu = (wsdldekiler: readonly string[], projeAcik: boolean): string => {
+  const eksik = eksikIstegeBagliMetotlar(wsdldekiler).filter((m) => !(projeAcik && m === IS_EMRI_PROJE_METODU));
   return eksik.length === 0 ? '' : ` İsteğe bağlı akışların metotları yok: ${eksik.join(', ')}.`;
 };
 
@@ -2290,12 +2301,13 @@ export async function kontrol(db: Db, istemci: SmartesIstemcisi | null, saat: ()
   if (w.tur === 'basarili') {
     const { metotlar, parametreler } = w.deger;
     // Taze tanım okuma çağrılarının ad uydurmasına da verilir: denetim okumaları WSDL'i yeniden istemez.
-    wsdlOnbellegi.set(istemci, { zaman: simdi.getTime(), parametreler });
-    const eksik = eksikMetotlar(metotlar);
+    wsdlOnbellegi.set(istemci, { zaman: simdi.getTime(), tanim: w.deger });
+    const projeAcik = (await sistemAyariOku(db, PROJE_AYARI)) === true;
+    const eksik = [...eksikMetotlar(metotlar), ...(projeAcik && !metotlar.includes(IS_EMRI_PROJE_METODU) ? [IS_EMRI_PROJE_METODU] : [])];
     adimlar.push({
       ad: adlar[0] ?? '', sonuc: eksik.length === 0 ? 'tamam' : 'hata', sureMs: Date.now() - bas,
       ileti: eksik.length === 0
-        ? `${metotlar.length} metot var; gerekenlerin hepsi bulundu.${isteBagliNotu(metotlar)}`
+        ? `${metotlar.length} metot var; gerekenlerin hepsi bulundu.${isteBagliNotu(metotlar, projeAcik)}`
         : `Servis cevap verdi, ama şu metotlar yok: ${eksik.join(', ')}.`,
     });
     adimlar.push({ ad: adlar[1] ?? '', sureMs: null, ...parametreAdimi(parametreler) });

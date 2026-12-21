@@ -338,12 +338,14 @@ export interface GidecekIsEmri {
   // SmartES OperationCode: operasyon tipinden kurulur (`smartesOperasyonKodu`); tip yoksa boş (gönderilmez).
   operasyonKodu: string;
   // 4584: CORE emrinin proje kodu; yalnız proje gönderimi açıkken ve emrin projesi varken dolu. Doluyken ProjectCode gider ve çağrı
-  // WorkOrdersCreateUpdate1'e döner (belge md. 39 not 2); yoksa parametre listesi ve özet eskisi gibidir (projesiz emir yeniden gitmez).
+  // proje metoduna döner (IS_EMRI_PROJE_METODU); yoksa parametre listesi ve özet eskisi gibidir (projesiz emir yeniden gitmez).
   projeKodu?: string | null;
 }
 
 export const IS_EMRI_METODU = 'WorkOrdersCreateUpdate';
-export const IS_EMRI_PROJE_METODU = 'WorkOrdersCreateUpdate1';
+// 4651: canlı WSDL'deki ad. Servis bunu WorkOrdersCreateUpdate'in aşırı yüklemesi olarak verir (portType'ta operation adı aynı, gerçek ad
+// input öğesinin name niteliğinde); belgenin "WorkOrdersCreateUpdate1" adı .NET istemci üretecinin adıdır, SOAP adı değildir.
+export const IS_EMRI_PROJE_METODU = 'WorkOrdersCreateUpdateWithExtraDescriptionAndProjectCode';
 // Parametrelerde ProjectCode varsa (özetten kurulan kapanış dahil) çağrı proje metoduna gider.
 export const isEmriMetodu = (p: Parametreler): string => (p.some(([a]) => a === 'ProjectCode') ? IS_EMRI_PROJE_METODU : IS_EMRI_METODU);
 export const OPERASYON_LISTE_METODU = 'OperationList';
@@ -514,9 +516,13 @@ export const ESLESMEMIS_ILETISI = 'SmartES numarası CORE numarasıyla eşleşme
 
 // Gönderim öncesi ad denetimi: kodun gönderdiği her ad serviste olmalı; yoksa o tur iş emri gönderilmez (ad farkı sessizce yanlış
 // kayıt açmasın). Servis tanımı okunamazsa ya da metodun şeması yoksa da gönderilmez. Adlar servis sırasına dizilir.
+// 4651: tanım hiç okunamadıysa, okundu ama metot yoksa ve metot var ama şeması yoksa iletiler ayrıdır (nerede bakılacağı farklı).
 export type AdDenetimi = { tur: 'tamam'; sira: readonly string[] } | { tur: 'fark'; ileti: string };
-export function gonderimAdDenetimi(kodAdlari: readonly string[], servis: readonly { ad: string }[] | null, metot: string = IS_EMRI_METODU): AdDenetimi {
-  if (servis === null) return { tur: 'fark', ileti: `${metot} için servis tanımı (WSDL) okunamadı; adlar doğrulanana kadar iş emri gönderilmez` };
+export type ServisTanimi = readonly { ad: string }[] | 'okunamadi' | 'metot-yok' | 'sema-yok';
+export function gonderimAdDenetimi(kodAdlari: readonly string[], servis: ServisTanimi | null, metot: string = IS_EMRI_METODU): AdDenetimi {
+  if (servis === null || servis === 'okunamadi') return { tur: 'fark', ileti: `${metot} için servis tanımı (WSDL) okunamadı; adlar doğrulanana kadar iş emri gönderilmez` };
+  if (servis === 'metot-yok') return { tur: 'fark', ileti: `Serviste ${metot} metodu yok; iş emri gönderilmez (Hazırlık kontrolü > Servis tanımı)` };
+  if (servis === 'sema-yok') return { tur: 'fark', ileti: `Serviste ${metot} metodunun parametre tanımı yok; iş emri gönderilmez (Hazırlık kontrolü > Parametre adları)` };
   const servisAdlari = servis.map((x) => x.ad);
   const yok = kodAdlari.filter((a) => !servisAdlari.includes(a));
   if (yok.length > 0) return { tur: 'fark', ileti: `${metot}: serviste olmayan ad ${yok.join(', ')}; iş emri gönderilmez (Hazırlık kontrolü > Parametre adları)` };
@@ -1122,7 +1128,7 @@ export const SMARTES_AKISLARI: readonly SmartesAkisTanimi[] = [
     aciklama: 'Ayrı anahtar: "SmartES tanım gönderimi". SmartES\'te kodu olmayan aktif istasyon ve stok kartı tanım olarak gider '
       + '(WorkStationCreateUpdate, StockCreateUpdate); var olan kod gönderilmez, sonucu bilinmeyen gönderim yinelenmez. Kod eşlemesi kendiliğinden yazılmaz; rota tanımı yok.' },
   { anahtar: 'proje', yon: 'tmi-smartes', baslik: 'Proje kodu ve proje tanımı', kaynak: 'bagli', ayar: PROJE_AYARI,
-    aciklama: 'Ayrı anahtar: "SmartES: proje gönderimi". Projesi olan emrin iş emri proje koduyla gider (WorkOrdersCreateUpdate1, ProjectCode); '
+    aciklama: 'Ayrı anahtar: "SmartES: proje gönderimi". Projesi olan emrin iş emri proje koduyla gider (WorkOrdersCreateUpdateWithExtraDescriptionAndProjectCode, ProjectCode); '
       + 'SmartES\'te olmayan proje önce açılır (ProjectList, ProjectCreateUpdate). Projesiz emir eskisi gibi gider.' },
   { anahtar: 'is-emri-durumu', yon: 'smartes-tmi', baslik: 'Üretim sayıları (sağlam, red)', kaynak: 'bagli',
     aciklama: 'WorkOrdersStatusList beş dakikada bir, tarih aralığıyla okunur. CORE bu işareti koymaz; işareti mevcut program koyar (346 a).' },
