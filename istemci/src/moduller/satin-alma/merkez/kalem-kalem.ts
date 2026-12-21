@@ -34,7 +34,7 @@ export async function kabulReddi(talepId: string, kalemIdleri: readonly string[]
 /** Talep bölmeye açık mı; değilse nedeni. */
 export function bolmeKapaliNedeni(r: PurchaseRequest): string | null {
   if (COMMITTED.includes(r.status)) return "Sipariş verildi; miktar sipariş adımında \"Değiştir\" ile güncellenir.";
-  if (approvalState(r).state === "approved") return "Onaylanmış karar değişmez; bölmek için karar önce reddedilmeli.";
+  if (approvalState(r).state === "approved") return "Onaylanmış karar değişmez; bölmek için önce Düzenle ile değerlendirmeye alın.";
   if (!OPEN.includes(r.status)) return "Talep açık değil.";
   return null;
 }
