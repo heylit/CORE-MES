@@ -187,7 +187,7 @@ describe('SA-HESAP H3: kalem bazlı bölme', () => {
     expect(t.totalTRY).toBeCloseTo(1683, 2);
     expect(t.pvTRY).toBeCloseTo(1673.78, 2);
     expect(t.suppliers).toEqual(['s2']);
-    expect(durumEtiketi(r)).toBe('Onaylandı, sipariş bekliyor');
+    expect(durumEtiketi(r)).toBe('Teklif onaylandı');
     expect(approvalState(r).state).toBe('approved');
   });
 

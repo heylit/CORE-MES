@@ -1782,7 +1782,7 @@ export const talebimDuzenlenirMi = (t: Pick<Talep, 'durum' | 'birlesme' | 'talep
 // 4416 a: görünen statü. Sipariş öncesi durumdan; siparişte kalemlerin sipariş ve teslim hâlinden: bütün kalemler tam geldiyse Karşılandı,
 // bir teslim varsa Kısmi geldi, bütün kalemlerin sipariş satırı miktarı karşılıyorsa Siparişte, değilse Kısmi siparişte. Kalem birimi
 // sipariş biriminden farklıysa miktar karşılaştırılmaz: satırın varlığı sipariş, siparişin teslim durumu teslim sayılır.
-type StatuTalebi = Pick<TalepCikisi, 'durum' | 'kalemler'> & { karar: { siparisler: readonly {
+type StatuTalebi = Pick<TalepCikisi, 'durum' | 'kalemler'> & { onaylar: readonly Pick<Onay, 'sonuc'>[] } & { karar: { siparisler: readonly {
   teslimDurumu: TeslimDurumu; satirlar: readonly { kalemId: string; miktar: string; birim: string; teslimAlinan: string | null }[] }[] } | null };
 export function talepStatusu(t: StatuTalebi): TalepStatusu {
   switch (t.durum) {
@@ -1790,7 +1790,8 @@ export function talepStatusu(t: StatuTalebi): TalepStatusu {
     case 'talep_onayda': return 'onay_bekliyor';
     case 'taslak': return 'satin_almada';
     case 'teklif_isteniyor': case 'degerlendirme': return 'teklifte';
-    case 'onayda': return 'secim_onayinda';
+    // 4642: onaylanan karar siparişe çevrilene kadar "onayda" kalır; statü onayı ayrı gösterir.
+    case 'onayda': return kararOnayliMi(t.onaylar) ? 'teklif_onaylandi' : 'secim_onayinda';
     case 'siparis_verildi': case 'teslim_alindi': break;
   }
   const satirlar = (t.karar?.siparisler ?? []).flatMap((s) => s.satirlar.map((r) => ({ ...r, tamam: s.teslimDurumu === 'tamam' })));
@@ -1814,7 +1815,7 @@ export function talepStatusu(t: StatuTalebi): TalepStatusu {
 export function tamTalepStatusu(t: StatuTalebi & Pick<Talep, 'id'>, birlesen?: StatuTalebi & Pick<Talep, 'kaynaklar'>): TalepStatusu {
   if (birlesen === undefined || t.durum === 'iptal') return talepStatusu(t);
   const kendi = new Set(birlesen.kaynaklar?.find((x) => x.talepId === t.id)?.kalemIdleri ?? []);
-  return talepStatusu({ durum: birlesen.durum, kalemler: birlesen.kalemler.filter((k) => kendi.has(k.id)), karar: birlesen.karar });
+  return talepStatusu({ durum: birlesen.durum, kalemler: birlesen.kalemler.filter((k) => kendi.has(k.id)), karar: birlesen.karar, onaylar: birlesen.onaylar });
 }
 
 // 3442-2: talebin çizimi. Satın almayı okuyan, yazan ya da onaylayan görür; talep eden (açan ya da adına açılan) kendi talebini görür.

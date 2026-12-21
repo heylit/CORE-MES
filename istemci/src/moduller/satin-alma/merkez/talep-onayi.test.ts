@@ -121,10 +121,10 @@ describe('4420 talep onayı: Onaylar ekranı', () => {
 describe('4420 statü ve satın almanın ekranı', () => {
   it('etiket sunucunun statüsüdür; reddedilen talep "Reddedildi, sahibinde"; statü yoksa merkezin durumu', () => {
     expect(durumEtiketi(talep('a', { status: 'ordered', statu: 'kismi_sipariste' }))).toBe('Kısmi siparişte');
-    expect(durumEtiketi(talep('a', { statu: 'onay_bekliyor' }))).toBe('Onay bekliyor');
+    expect(durumEtiketi(talep('a', { statu: 'onay_bekliyor' }))).toBe('Talep onayı bekliyor');
     expect(durumEtiketi(talep('a', { statu: 'onay_bekliyor', talepOnaylari: [kayit(1, 'gonder', 3), kayit(2, 'ret', 7, 'x')] }))).toBe('Reddedildi, sahibinde');
     expect(durumEtiketi(talep('a', { status: 'rfq' }))).toBe('Teklif toplanıyor');
-    expect(durumEtiketi(talep('a'))).toBe('Onay bekliyor');
+    expect(durumEtiketi(talep('a'))).toBe('Talep onayı bekliyor');
   });
 
   it('satın almada onaydaki talep için düğme yok: bekliyor ya da reddedildi bilgisi', () => {

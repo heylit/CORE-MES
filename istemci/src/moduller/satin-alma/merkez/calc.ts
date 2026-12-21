@@ -711,7 +711,7 @@ export function birimReddi(birim: string, liste: readonly string[]): string | nu
 /** Talebin görünen durumu: onaylanıp sipariş bekleyen talep kayıtta hâlâ "onay"dadır; başlık bunu ayırır. */
 // 4416 a: etiket sunucunun hesapladığı statüdür (kalemlerin sipariş ve teslim hâli dahil); gelmezse merkezin durumu.
 export function durumEtiketi(r: PurchaseRequest): string {
-  if (r.status === "approval" && approvalState(r).state === "approved") return "Onaylandı, sipariş bekliyor";
+  if (r.status === "approval" && approvalState(r).state === "approved") return TALEP_STATU_ADLARI.teklif_onaylandi;
   if (r.status === "reqApproval" && r.talepOnaylari?.at(-1)?.tur === "ret") return "Reddedildi, sahibinde";
   return r.statu ? TALEP_STATU_ADLARI[r.statu] : stLabel(r.status);
 }

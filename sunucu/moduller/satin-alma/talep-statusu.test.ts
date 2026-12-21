@@ -10,7 +10,7 @@ const satir = (kalemId: string, miktar: string, teslimAlinan: string | null = nu
 const siparis = (satirlar: ReturnType<typeof satir>[], teslimDurumu: 'bekleniyor' | 'kismi' | 'tamam' = 'bekleniyor') =>
   ({ teslimDurumu, satirlar }) as unknown as NonNullable<Girdi['karar']>['siparisler'][number];
 const t = (durum: Girdi['durum'], kalemler: Girdi['kalemler'] = [], siparisler: NonNullable<Girdi['karar']>['siparisler'] | null = null): Girdi =>
-  ({ durum, kalemler, karar: siparisler === null ? null : { siparisler } });
+  ({ durum, kalemler, karar: siparisler === null ? null : { siparisler }, onaylar: [] });
 
 test('saklanan durumdan gelen statüler: onay bekliyor, satın almada, teklifte, seçim onayında, iptal', () => {
   assert.equal(talepStatusu(t('talep_onayda')), 'onay_bekliyor');
@@ -18,6 +18,12 @@ test('saklanan durumdan gelen statüler: onay bekliyor, satın almada, teklifte,
   assert.equal(talepStatusu(t('teklif_isteniyor')), 'teklifte');
   assert.equal(talepStatusu(t('degerlendirme')), 'teklifte');
   assert.equal(talepStatusu(t('onayda')), 'secim_onayinda');
+  // 4642: onaylı karar siparişe çevrilene kadar Teklif onaylandı; son kayıt ret ise yine Teklif onayında.
+  assert.equal(talepStatusu({ ...t('onayda'), onaylar: [{ sonuc: 'onay' }] }), 'teklif_onaylandi');
+  assert.equal(talepStatusu({ ...t('onayda'), onaylar: [{ sonuc: 'onay' }, { sonuc: 'ret' }] }), 'secim_onayinda');
+  assert.equal(TALEP_STATU_ADLARI.onay_bekliyor, 'Talep onayı bekliyor');
+  assert.equal(TALEP_STATU_ADLARI.secim_onayinda, 'Teklif onayında');
+  assert.equal(TALEP_STATU_ADLARI.teklif_onaylandi, 'Teklif onaylandı');
   assert.equal(talepStatusu(t('iptal', [kalem('k1', '10')], [siparis([satir('k1', '10', '10')], 'tamam')])), 'iptal');
 });
 
@@ -68,8 +74,8 @@ test('4582: birleştirilmiş kaynak talep statüsünü birleşik talebin durumu 
   assert.equal(tamTalepStatusu({ ...t('iptal'), id: 'kaynak' }, birlesik), 'iptal');
 });
 
-test('statü listesi ve adları: on statü, her birinin Türkçe adı var', () => {
-  assert.equal(TALEP_STATULERI.length, 10);
+test('statü listesi ve adları: on bir statü (4642: Teklif onaylandı), her birinin Türkçe adı var', () => {
+  assert.equal(TALEP_STATULERI.length, 11);
   for (const s of TALEP_STATULERI) assert.ok(TALEP_STATU_ADLARI[s].length > 0, s);
   assert.equal(TALEP_STATU_ADLARI.on_talep, 'Ön talep');
   assert.equal(TALEP_STATU_ADLARI.kismi_sipariste, 'Kısmi siparişte');

@@ -22,7 +22,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('4420 talep edenin ekranı', () => {
   it('rozet sunucunun statüsüdür; reddedilen talep "Reddedildi, sahibinde"; statü yoksa durumun adı', () => {
-    expect(statuMetni(talep())).toBe('Onay bekliyor');
+    expect(statuMetni(talep())).toBe('Talep onayı bekliyor');
     expect(statuMetni(talep({ talepOnayiReddi: 'birim yok' }))).toBe('Reddedildi, sahibinde');
     expect(statuMetni(talep({ durum: 'siparis_verildi', statu: 'kismi_geldi' }))).toBe('Kısmi geldi');
     expect(statuMetni({ durum: 'teklif_isteniyor' })).toBe('Teklif toplanıyor');
