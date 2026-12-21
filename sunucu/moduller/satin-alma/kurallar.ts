@@ -1782,7 +1782,7 @@ export const talebimDuzenlenirMi = (t: Pick<Talep, 'durum' | 'birlesme' | 'talep
 // 4416 a: görünen statü. Sipariş öncesi durumdan; siparişte kalemlerin sipariş ve teslim hâlinden: bütün kalemler tam geldiyse Karşılandı,
 // bir teslim varsa Kısmi geldi, bütün kalemlerin sipariş satırı miktarı karşılıyorsa Siparişte, değilse Kısmi siparişte. Kalem birimi
 // sipariş biriminden farklıysa miktar karşılaştırılmaz: satırın varlığı sipariş, siparişin teslim durumu teslim sayılır.
-type StatuTalebi = Pick<TalepCikisi, 'durum' | 'kalemler'> & { onaylar: readonly Pick<Onay, 'sonuc'>[] } & { karar: { siparisler: readonly {
+type StatuTalebi = Pick<TalepCikisi, 'durum' | 'kalemler'> & { onaylar: readonly Pick<Onay, 'sonuc' | 'zaman'>[] } & { karar: { kurKilidi?: string | null; siparisler: readonly {
   teslimDurumu: TeslimDurumu; satirlar: readonly { kalemId: string; miktar: string; birim: string; teslimAlinan: string | null }[] }[] } | null };
 export function talepStatusu(t: StatuTalebi): TalepStatusu {
   switch (t.durum) {
@@ -1790,8 +1790,9 @@ export function talepStatusu(t: StatuTalebi): TalepStatusu {
     case 'talep_onayda': return 'onay_bekliyor';
     case 'taslak': return 'satin_almada';
     case 'teklif_isteniyor': case 'degerlendirme': return 'teklifte';
-    // 4642: onaylanan karar siparişe çevrilene kadar "onayda" kalır; statü onayı ayrı gösterir.
-    case 'onayda': return kararOnayliMi(t.onaylar) ? 'teklif_onaylandi' : 'secim_onayinda';
+    // 4642: onaylanan karar siparişe çevrilene kadar "onayda" kalır; statü onayı ayrı gösterir. Ölçü sipariş kapısıyla aynıdır:
+    // kur kilidinden önceki onay sayılmaz (kilittenSonraOnayliMi), yoksa statü "onaylandı" derken sipariş reddedilirdi.
+    case 'onayda': return kararOnayliMi(t.onaylar) && kilittenSonraOnayliMi(t.karar?.kurKilidi ?? null, t.onaylar, []) ? 'teklif_onaylandi' : 'secim_onayinda';
     case 'siparis_verildi': case 'teslim_alindi': break;
   }
   const satirlar = (t.karar?.siparisler ?? []).flatMap((s) => s.satirlar.map((r) => ({ ...r, tamam: s.teslimDurumu === 'tamam' })));

@@ -19,8 +19,13 @@ test('saklanan durumdan gelen statüler: onay bekliyor, satın almada, teklifte,
   assert.equal(talepStatusu(t('degerlendirme')), 'teklifte');
   assert.equal(talepStatusu(t('onayda')), 'secim_onayinda');
   // 4642: onaylı karar siparişe çevrilene kadar Teklif onaylandı; son kayıt ret ise yine Teklif onayında.
-  assert.equal(talepStatusu({ ...t('onayda'), onaylar: [{ sonuc: 'onay' }] }), 'teklif_onaylandi');
-  assert.equal(talepStatusu({ ...t('onayda'), onaylar: [{ sonuc: 'onay' }, { sonuc: 'ret' }] }), 'secim_onayinda');
+  const onay = (sonuc: 'onay' | 'ret', zaman = '2026-12-20T10:00:00.000Z') => ({ sonuc, zaman });
+  assert.equal(talepStatusu({ ...t('onayda'), onaylar: [onay('onay')] }), 'teklif_onaylandi');
+  assert.equal(talepStatusu({ ...t('onayda'), onaylar: [onay('onay'), onay('ret')] }), 'secim_onayinda');
+  // Sipariş kapısıyla aynı ölçü: kur kilidinden önceki onay sayılmaz, sonraki sayılır.
+  const kilitli = (zaman: string): Girdi => ({ ...t('onayda'), karar: { kurKilidi: '2026-12-20T12:00:00.000Z', siparisler: [] }, onaylar: [onay('onay', zaman)] });
+  assert.equal(talepStatusu(kilitli('2026-12-20T11:00:00.000Z')), 'secim_onayinda');
+  assert.equal(talepStatusu(kilitli('2026-12-20T13:00:00.000Z')), 'teklif_onaylandi');
   assert.equal(TALEP_STATU_ADLARI.onay_bekliyor, 'Talep onayı bekliyor');
   assert.equal(TALEP_STATU_ADLARI.secim_onayinda, 'Teklif onayında');
   assert.equal(TALEP_STATU_ADLARI.teklif_onaylandi, 'Teklif onaylandı');
@@ -72,6 +77,11 @@ test('4582: birleştirilmiş kaynak talep statüsünü birleşik talebin durumu 
   assert.equal(tamTalepStatusu(kaynak, birlesik), 'sipariste');
   assert.equal(tamTalepStatusu({ ...kaynak, id: 'diger' }, birlesik), 'kismi_sipariste');
   assert.equal(tamTalepStatusu({ ...t('iptal'), id: 'kaynak' }, birlesik), 'iptal');
+  // 4642: birleştirilmiş kaynak talep birleşik talebin onayını okur.
+  const birlesikOnayda = (sonuclar: readonly ('onay' | 'ret')[]) => ({ ...birlesik, durum: 'onayda', karar: null,
+    onaylar: sonuclar.map((sonuc, i) => ({ sonuc, zaman: `2026-12-20T1${i}:00:00.000Z` })) }) as unknown as Parameters<typeof tamTalepStatusu>[1];
+  assert.equal(tamTalepStatusu(kaynak, birlesikOnayda(['onay'])), 'teklif_onaylandi');
+  assert.equal(tamTalepStatusu(kaynak, birlesikOnayda(['onay', 'ret'])), 'secim_onayinda');
 });
 
 test('statü listesi ve adları: on bir statü (4642: Teklif onaylandı), her birinin Türkçe adı var', () => {
