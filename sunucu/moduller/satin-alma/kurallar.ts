@@ -205,6 +205,12 @@ export const ILETILER = {
   oneriSonuc: 'Öneri yalnız ret kaydına eklenir; onay kararı değişmez.',
   oneriGecersiz: 'Önerideki kalem ya da teklif bu talepte yok, ya da bir kalem birden çok kez geçiyor.',
   onaysizSiparis: 'Sipariş için kararın onaylanmış olması gerekir.',
+  kayitsizFirma: (adlar: readonly string[]) => `${adlar.join(', ')} kayıtlı değil. Sipariş verebilmek için önce firmayı kaydedin ya da kayıtlı firmaya bağlayın.`,
+  kayitsizSiparisDegismez: 'Bu siparişin firması kayıtlı değil; değiştirmeden önce firmaya bağlayın.',
+  firmaBaglanamaz: 'Bu teklifin firması zaten kayıtlı.',
+  firmaBagliTeklifVar: (ad: string) => `${ad} firmasının bu talepte zaten teklifi var; ikinci teklif olarak bağlanmaz. Teklifleri birleştirin ya da birini silin.`,
+  fasonFirmaDegil: (ad: string) => `${ad} fason firması olarak işaretli değil. Bu teklif fason adımı içeriyor; firmayı Müşteri ve Tedarikçi sayfasında fason işaretleyin ya da fason firması seçin.`,
+  firmaBaglaIptal: 'İptal edilmiş talebin teklifi firmaya bağlanmaz.',
   terminsizSiparis: 'Siparişin beklenen teslim tarihini girin: teslim tarihi olmayan sipariş oluşturulmaz.',
   kurKilidiEski: (gun: number): string => `Onay ${gun} günden eski: kur ve faiz yeniden sabitlensin diye talebi değerlendirmeye alıp yeniden onaya gönderin.`,
   kurKaydi: (paraBirimi: string, yuzde: string): string => `${paraBirimi} kuru onaydan bu yana %${yuzde} değişti: talebi değerlendirmeye alıp yeniden onaya gönderin.`,
@@ -465,6 +471,41 @@ export function siparisReddi(eski: TalepDurumu, yeni: TalepDurumu, kararVar: boo
   const siparis = (d: TalepDurumu) => d === 'siparis_verildi' || d === 'teslim_alindi';
   if (!siparis(yeni) || siparis(eski)) return null;
   return kararVar && kararOnayliMi(onaylar) ? null : ILETILER.onaysizSiparis;
+}
+
+// 4661 a: kayıtlı olmayan firmaya (teklifte firmaId boş) sipariş verilmez; karar da onaya gönderilmez ve onaylanmaz. Firma önce
+// kayıtlı firmaya bağlanır. Bu kayıtta eklenen sipariş satırı ölçülür: eski kayıtsız sipariş (kart öncesi) teslim ve iptal için yine kaydedilir.
+type KayitsizKaynagi = {
+  durum: TalepDurumu; teklifler: readonly { id: string; firmaId: number | null; tedarikciAdi: string }[];
+  karar: { mod: 'tek' | 'bolunmus'; teklifId: string | null; bolunme: readonly { teklifId: string }[]; siparisler: readonly { teklifId: string }[] } | null;
+};
+export const kararTeklifIdleri = (k: KayitsizKaynagi['karar']): string[] =>
+  k === null ? [] : [...new Set(k.mod === 'tek' ? (k.teklifId === null ? [] : [k.teklifId]) : k.bolunme.map((b) => b.teklifId))];
+export function kayitsizTeklifler(t: Pick<KayitsizKaynagi, 'teklifler'>, teklifIdleri: readonly string[]): { id: string; ad: string }[] {
+  return teklifIdleri.flatMap((id) => {
+    const q = t.teklifler.find((x) => x.id === id);
+    return q !== undefined && q.firmaId === null ? [{ id, ad: q.tedarikciAdi.trim() || 'Adsız tedarikçi' }] : [];
+  });
+}
+export function kayitsizFirmaReddi(eski: KayitsizKaynagi, yeni: KayitsizKaynagi, onayEklendi: boolean): string | null {
+  const eskiSiparis = new Set((eski.karar?.siparisler ?? []).map((x) => x.teklifId));
+  const yeniSiparis = (yeni.karar?.siparisler ?? []).map((x) => x.teklifId).filter((id) => !eskiSiparis.has(id));
+  const onayaGiris = yeni.durum === 'onayda' && eski.durum !== 'onayda';
+  const ids = [...new Set([...(onayaGiris || onayEklendi ? kararTeklifIdleri(yeni.karar) : []), ...yeniSiparis])];
+  const kayitsiz = kayitsizTeklifler(yeni, ids);
+  return kayitsiz.length === 0 ? null : ILETILER.kayitsizFirma([...new Set(kayitsiz.map((x) => x.ad))]);
+}
+// 4661 a madde 5, 4: firmaya bağlama yalnız firmasız teklifte; aynı firmanın ikinci teklifi olmaz; fason adımlı kalemi taşıyan teklif fason firmaya bağlanır.
+export function firmaBaglamaReddi(
+  t: { durum: TalepDurumu; teklifler: readonly { id: string; firmaId: number | null; fiyatlar: readonly { kalemId: string }[] }[] },
+  teklifId: string, firma: { id: number; ad: string; fason: boolean }, fasonKalemler: ReadonlySet<string>,
+): string | null {
+  if (t.durum === 'iptal') return ILETILER.firmaBaglaIptal;
+  const q = t.teklifler.find((x) => x.id === teklifId);
+  if (q === undefined || q.firmaId !== null) return ILETILER.firmaBaglanamaz;
+  if (t.teklifler.some((x) => x.firmaId === firma.id)) return ILETILER.firmaBagliTeklifVar(firma.ad);
+  if (!firma.fason && q.fiyatlar.some((f) => fasonKalemler.has(f.kalemId))) return ILETILER.fasonFirmaDegil(firma.ad);
+  return null;
 }
 
 // 2433-4 a, 2433-6 a: teslim tarihi girilmemiş sipariş oluşmaz; siparişin tarihi de boşaltılamaz. Bugün tarihsiz kayıtlı eski

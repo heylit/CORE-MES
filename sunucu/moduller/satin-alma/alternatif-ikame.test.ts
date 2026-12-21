@@ -58,6 +58,7 @@ describe('3437-3b-3b: alternatifli sipariş emrin bileşenini ikame eder (gerçe
     assert.equal(r.statusCode, 200, r.body);
     return String(r.headers['set-cookie']).split(';')[0] ?? '';
   };
+  let tedarikFirmaId = 0;
   const post = (cerez: string, url: string, payload: unknown) =>
     app.inject({ method: 'POST', url: `/api${url}`, payload: payload as object, headers: { cookie: cerez, 'istek-kimligi': randomUUID() } });
   const get = (cerez: string, url: string) => app.inject({ method: 'GET', url: `/api${url}`, headers: { cookie: cerez } });
@@ -124,6 +125,10 @@ describe('3437-3b-3b: alternatifli sipariş emrin bileşenini ikame eder (gerçe
     c.talep = await rolluKisi('cam', 'cam');
     c.sa = await rolluKisi('satinalma', 'satin_alma');
     c.mudur = await rolluKisi('mudur', 'mudur');
+    // 4661: kayıtlı olmayan firmanın teklifi onaya ve siparişe gitmez; teklifler kayıtlı firmayla kurulur.
+    const tf = await post(c.yonetici, '/musteri-tedarikci/firmalar/ekle', { ad: 'Deneme Tedarik', tur: 'tedarikci' });
+    assert.equal(tf.statusCode, 200, tf.body);
+    tedarikFirmaId = (tf.json() as { firma: { id: number } }).firma.id;
     await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('HM-AIK-', 100) ON CONFLICT (onek) DO NOTHING");
     ana = await kartAc({ grade: '6082', form: 'cubuk', dims: { d: 50, l: 3000 }, opts: { durum: 'T6', yuzey: 'Ham' } });
     urun = await kartAc({ com: { ad: 'Örnek mamul', birim: 'adet' } }, 'mamul');
@@ -146,7 +151,7 @@ describe('3437-3b-3b: alternatifli sipariş emrin bileşenini ikame eder (gerçe
   const satinAlmaGorur = async (id: string) => ((await get(c.sa, '/satin-alma-acilis')).json() as AcilisCevabi).talepler.find((x) => x.id === id)!;
   const kaydet = (t: Record<string, unknown> & { id: string }) => post(c.sa, `/satin-alma-talepleri/${t.id}/kaydet`, t);
   const teklif = (fiyatlar: Record<string, unknown>[]) => ({
-    id: randomUUID(), firmaId: null, tedarikciAdi: 'Deneme Tedarik', teklifTarihi: '2026-11-19', gecerlilik: null,
+    id: randomUUID(), firmaId: tedarikFirmaId, tedarikciAdi: 'Deneme Tedarik', teklifTarihi: '2026-11-19', gecerlilik: null,
     paraBirimi: 'TRY' as const, kur: null, iskontoYuzdesi: '0', nakliye: '0', digerMasraf: '0', teslimSekli: '', nakliyeDahil: true, terminGun: 7,
     vadeGun: 30, avansYuzdesi: '0', garantiAy: null, teknikUygun: true, notlar: '', ilkToplam: null, revizyon: 0, fiyatlar,
   });

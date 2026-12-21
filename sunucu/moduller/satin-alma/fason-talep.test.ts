@@ -276,7 +276,9 @@ describe('satin-alma fason talebi ve dış işlem emri (2428, gerçek PostgreSQL
     const s = ortam!.sahip;
     const kalemler = (await s.sorgu<{ id: string }>('SELECT id FROM satin_alma_talep_kalemi WHERE talep_id = $1 ORDER BY sira', [sipli.id])).map((x) => x.id);
     const teklif = crypto.randomUUID();
-    await s.sorgu("INSERT INTO satin_alma_teklif (talep_id, id, tedarikci_adi, teklif_tarihi, para_birimi, kur) VALUES ($1, $2, 'Deneme fasoncu', current_date, 'TRY', 1)", [sipli.id, teklif]);
+    // 4661: kayıtsız firmanın siparişi değiştirilmez; sipariş kayıtlı firmayla kurulur.
+    await s.sorgu('INSERT INTO satin_alma_tedarikci (firma_id) VALUES ($1) ON CONFLICT DO NOTHING', [firmaId]);
+    await s.sorgu("INSERT INTO satin_alma_teklif (talep_id, id, tedarikci_adi, firma_id, teklif_tarihi, para_birimi, kur) VALUES ($1, $2, 'Deneme fasoncu', $3, current_date, 'TRY', 1)", [sipli.id, teklif, firmaId]);
     await s.sorgu("INSERT INTO satin_alma_karar (talep_id, mod, teklif_id, karar_tarihi) VALUES ($1, 'tek', $2, current_date)", [sipli.id, teklif]);
     await s.sorgu("INSERT INTO satin_alma_siparis (talep_id, teklif_id, no, siparis_no, siparis_tarihi) VALUES ($1, $2, 'SA-FT-7', 'SA-FT-7', current_date)", [sipli.id, teklif]);
     for (const k of kalemler) {
@@ -354,6 +356,49 @@ describe('satin-alma fason talebi ve dış işlem emri (2428, gerçek PostgreSQL
     const b = await istek(cerezYonetici, 'POST', `/satin-alma-talepleri/${t.id}/teslim-yontemi`, { teslimYontemi: null, surum: await surum() });
     assert.equal(b.statusCode, 200, b.body);
     assert.deepEqual(await alimlar(), []);
+  });
+
+  // 4661 a (Test): eski kayıtsız fason siparişi firmaya bağlanınca firma fason işaretli olmalı; bağlanınca ilk siparişin yan işleri kurulur.
+  test('4661 D1: kayıtsız fason siparişi fason işaretsiz firmaya bağlanmaz; fason firmaya bağlanınca ödeme planı, adım firması ve alım satırı kurulur', async () => {
+    const { isEmriId, emirId } = await fasonIsEmri();
+    const s = ortam!.sahip;
+    const r = await istek(cerezTalep, 'POST', '/satin-alma-talepleri/hizli-ac', fasonTalebi([emirKalemi(isEmriId, { miktar: '12' })]));
+    assert.equal(r.statusCode, 200, r.body);
+    const t = r.json() as Talebim;
+    // Adım firması seçilmemiş (fason, firmasız); kayıtsız teklifin siparişi verilmiş eski veri.
+    await s.sorgu('UPDATE uretim_emirleri_is_emri SET fason_firma_id = NULL, fason_firmasiz = true WHERE id = $1', [isEmriId]);
+    const kalemId = (await s.tek<{ id: string }>('SELECT id FROM satin_alma_talep_kalemi WHERE talep_id = $1', [t.id]))!.id;
+    const teklif = crypto.randomUUID();
+    await s.sorgu("INSERT INTO satin_alma_teklif (talep_id, id, tedarikci_adi, firma_id, teklif_tarihi, para_birimi, kur) VALUES ($1, $2, 'ORN Kayitsiz', NULL, '2026-12-01', 'TRY', 1)", [t.id, teklif]);
+    await s.sorgu('INSERT INTO satin_alma_teklif_satiri (talep_id, teklif_id, kalem_id, birim_fiyat) VALUES ($1, $2, $3, 10)', [t.id, teklif, kalemId]);
+    await s.sorgu("INSERT INTO satin_alma_karar (talep_id, mod, teklif_id, karar_tarihi) VALUES ($1, 'tek', $2, '2026-12-01')", [t.id, teklif]);
+    await s.sorgu(`INSERT INTO satin_alma_siparis (talep_id, teklif_id, no, siparis_no, siparis_tarihi, beklenen_teslim, logo_gonderim_durumu, logo_hata, logo_gonderim_zamani)
+      VALUES ($1, $2, 'SA-FT-K', 'SA-FT-K', '2026-12-01', '2026-12-10', 'hata', $3, now())`, [t.id, teklif, ILETILER.logoKayitsizTedarikci]);
+    const satir = (await s.tek<{ id: number }>(
+      "INSERT INTO satin_alma_siparis_satiri (talep_id, teklif_id, kalem_id, miktar, birim, beklenen_teslim) VALUES ($1, $2, $3, 12, 'adet', '2026-12-08') RETURNING id", [t.id, teklif, kalemId]))!.id;
+    await s.sorgu("UPDATE satin_alma_talep SET durum = 'siparis_verildi', teslim_yontemi = 'biz_alacagiz' WHERE id = $1", [t.id]);
+    const fasonFirma = await istek(cerezYonetici, 'POST', '/musteri-tedarikci/firmalar/ekle', { ad: 'Deneme Fason K', tur: 'tedarikci', fason: true });
+    assert.equal(fasonFirma.statusCode, 200, fasonFirma.body);
+    const fasonId = (fasonFirma.json() as { firma: { id: number } }).firma.id;
+    const surum = async () => (await s.tek<{ surum: number }>('SELECT surum FROM satin_alma_talep WHERE id = $1', [t.id]))!.surum;
+    const bagla = async (firma: number) => istek(cerezYonetici, 'POST', `/satin-alma-talepleri/${t.id}/teklifler/${teklif}/firma-bagla`, { firmaId: firma, surum: await surum() });
+    const planlar = async () => Number((await s.tek<{ n: string }>('SELECT count(*) AS n FROM finans_siparis_odemesi WHERE satin_alma_talep_id = $1 AND satin_alma_teklif_id = $2', [t.id, teklif]))!.n);
+    const adimFirmasi = async () => (await s.tek<{ f: number | null }>('SELECT fason_firma_id AS f FROM uretim_emirleri_is_emri WHERE id = $1', [isEmriId]))!.f;
+    const alimlar = async () => s.sorgu<{ firma: number; satir: number | null; emir: number | null }>(
+      "SELECT firma_id AS firma, siparis_satiri_id AS satir, uretim_emri_id AS emir FROM sevkiyat_bekleyen WHERE kaynak = 'alim' AND talep_id = $1 AND kaldirildi IS NULL ORDER BY id", [t.id]);
+    assert.deepEqual([await planlar(), await adimFirmasi(), await alimlar()], [0, null, []]);
+
+    const red = await bagla(firmaId);
+    assert.equal(red.statusCode, 422, red.body);
+    assert.equal((red.json() as { mesaj: string }).mesaj, ILETILER.fasonFirmaDegil('Deneme Fason A'));
+    assert.deepEqual([await planlar(), await adimFirmasi()], [0, null]);
+
+    const ok = await bagla(fasonId);
+    assert.equal(ok.statusCode, 200, ok.body);
+    assert.ok((await planlar()) > 0);
+    assert.equal(await adimFirmasi(), fasonId);
+    assert.deepEqual(await alimlar(), [{ firma: fasonId, satir, emir: emirId }]);
+    assert.equal((await s.tek<{ d: string }>('SELECT logo_gonderim_durumu AS d FROM satin_alma_siparis WHERE talep_id = $1', [t.id]))!.d, 'bekliyor');
   });
 
   test('3712: talebim kalemi işlenen parçanın kodunu, adını ve revizyonunu taşır; parçasız kalemde alan yok', async () => {

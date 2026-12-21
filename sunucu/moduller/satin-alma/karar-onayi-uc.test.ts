@@ -25,6 +25,7 @@ describe('satın alma karar onayı ucu (gerçek PostgreSQL)', () => {
   let yoneticiId = 0;
   let firmaA = 0;
   let firmaB = 0;
+  let firmaK = 0;
   const c: Record<'yonetici' | 'sa' | 'mudur' | 'vekil', string> = { yonetici: '', sa: '', mudur: '', vekil: '' };
   const kisi: Record<string, number> = {};
   const vt = () => ortam!.vt;
@@ -110,6 +111,7 @@ describe('satın alma karar onayı ucu (gerçek PostgreSQL)', () => {
     };
     firmaA = await firmaAc('ORN Tedarik A');
     firmaB = await firmaAc('ORN Tedarik B');
+    firmaK = await firmaAc('ORN Kayıtsız Tedarik');
   });
   after(async () => { await ortam?.kaldir(); });
 
@@ -170,12 +172,16 @@ describe('satın alma karar onayı ucu (gerçek PostgreSQL)', () => {
   });
 
   test('bölünmüş kararda değerlendirme kararın bütün tedarikçilerini, kayıtsız tedarikçiyi yazılı adıyla verir', async () => {
+    let kayitsiz = '';
     const t = await onaydaTalep(c.sa, (k) => {
       const a = teklif(k, firmaA, 'ORN Tedarik A');
       const b = teklif(k, firmaB, 'ORN Tedarik B', '11');
-      const x = teklif(k, null, 'ORN Kayıtsız Tedarik', '13');
+      const x = teklif(k, firmaK, 'ORN Kayıtsız Tedarik', '13');
+      kayitsiz = x.id;
       return { teklifler: [a, b, x], karar: { mod: 'bolunmus', teklifId: null, bolunme: [{ kalemId: k[0]!.id, teklifId: b.id }, { kalemId: k[1]!.id, teklifId: x.id }] } };
     });
+    // 4661: kayıtsız teklif artık onaya gitmez; kart öncesi kalmış karar firması boşaltılarak kurulur.
+    await ortam!.sahip.sorgu('UPDATE satin_alma_teklif SET firma_id = NULL WHERE id = $1', [kayitsiz]);
     const d = tamam<DegerlendirmeCevabi>(await istek(c.mudur, 'GET', `/satin-alma-talepleri/${t.id}/degerlendirme`));
     assert.deepEqual([...(d.karar?.firmalar ?? [])].sort(), ['ORN Kayıtsız Tedarik', 'ORN Tedarik B']);
   });

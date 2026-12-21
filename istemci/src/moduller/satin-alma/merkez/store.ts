@@ -200,6 +200,8 @@ export interface Backend {
   siparisVer(talepId: string, govde: Omit<SiparisVerGovdesi, 'surum'>): Promise<'verildi' | 'onayda' | null>;
   /** 3590 (P1): taslağın kararıyla seçilen kalemler onaya, kalanlar yeni talebe (tek komut). */
   parcaliOnayaGonder(talepId: string, kalanKalemIdleri: readonly string[], talep: PurchaseRequest): Promise<{ ayrilanId: string; ayrilanNo: string } | null>;
+  /** 4661 a: kayıtlı olmayan tedarikçinin teklifi kayıtlı firmaya bağlanır; hata iletisi döner, başarıda null. */
+  teklifFirmasiBagla(talepId: string, teklifId: string, firmaId: number): Promise<string | null>;
   /** 2414 a: seçilen talepler tek birleşik talepte toplanır; kaynak talepler sunucudan yeniden okunur. Başarısızsa ileti gösterilir, null döner. */
   talepleriBirlestir(talepIdleri: readonly string[]): Promise<{ id: string; no: string } | null>;
   /** 2414 a: birleşik talebin bütün kaynakları kalemleriyle geri döner (birleşik talep iptal edilir). Başarısızsa ileti gösterilir, false döner. */

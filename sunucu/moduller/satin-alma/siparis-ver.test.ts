@@ -297,4 +297,95 @@ describe('satin-alma sipariş satırları 3574-1 (gerçek PostgreSQL)', () => {
     const eski = await oneriKarari(c.mudur, oneri2, 'onay');
     assert.deepEqual([eski.statusCode, (eski.json() as { mesaj?: string }).mesaj], [422, SIPARIS_ILETILERI.oneriKosulDegisti]);
   });
+
+  // 4661 a: kayıtlı olmayan tedarikçinin teklifi girilir ve karşılaştırılır; firma bağlanmadan karar onaya gitmez, onaylanmaz, sipariş verilmez.
+  const kayitsizYap = async (t: Talep, teklifId: string): Promise<Talep> => {
+    await vt().tx((db) => db.sorgu("UPDATE satin_alma_teklif SET firma_id = NULL, tedarikci_adi = 'ORN Kayitsiz' WHERE talep_id = $1 AND id = $2", [t.id, teklifId]));
+    return { ...t, teklifler: t.teklifler.map((q) => (q.id === teklifId ? { ...q, firmaId: null, tedarikciAdi: 'ORN Kayitsiz' } : q)) };
+  };
+  const bagla = (kim: string, t: Talep, teklifId: string, firmaId: number) =>
+    istek(kim, 'POST', `/satin-alma-talepleri/${t.id}/teklifler/${teklifId}/firma-bagla`, { firmaId, surum: t.surum });
+  const kayitsizMesaj = ILETILER.kayitsizFirma(['ORN Kayitsiz']);
+  const red = (r: { statusCode: number; json: () => unknown }) => [r.statusCode, (r.json() as { mesaj?: string }).mesaj];
+
+  test('4661 D1: kayıtsız teklif girilir; tek ya da bölünmüş kararla onaya gitmez; kayıtlı firmaya bağlanınca fiyat aynı kalır ve onaya gider', async () => {
+    const g: TalepGovdesi = {
+      id: randomUUID(), baslik: 'ORN kayıtsız talep', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
+      iptalNedeni: '', agirliklar: null, kalemler: [kalem('ORN-MIL-20', '10'), kalem('ORN-PUL-8', '4')], teklifIstekleri: [], teklifler: [], karar: null, onaylar: [],
+      hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }], senaryolar: [],
+    } as unknown as TalepGovdesi;
+    const t = tamam<Talep>(await istek(c.talep, 'POST', '/satin-alma-talepleri/ac', g));
+    const [k1, k2] = t.kalemler.map((k) => k.id) as [string, string];
+    const a = teklif(firmaA, 'ORN Tedarik A', [[k1, '12'], [k2, '6']]);
+    const q = { ...teklif(firmaA, 'ORN Kayitsiz', [[k1, '10'], [k2, '5']]), firmaId: null };
+    const deg = tamam<Talep>(await kaydet(c.sa, { ...govde(t), durum: 'degerlendirme', teklifler: [a, q] }));
+    assert.deepEqual(deg.teklifler.map((x) => [x.tedarikciAdi, x.firmaId, x.ilkToplam]), [['ORN Tedarik A', firmaA, '144'], ['ORN Kayitsiz', null, '120']]);
+    const karar = { bolunme: [], gerekce: '', kararVerenKisiId: kisi.satinalma!, kararTarihi: '2026-11-07', ogrenilenler: '', sabitKurlar: [], siparisler: [] };
+    assert.deepEqual(red(await kaydet(c.sa, { ...govde(deg), durum: 'onayda', karar: { ...karar, mod: 'tek', teklifId: q.id } })), [422, kayitsizMesaj]);
+    assert.deepEqual(red(await kaydet(c.sa, { ...govde(deg), durum: 'onayda',
+      karar: { ...karar, mod: 'bolunmus', teklifId: null, bolunme: [{ kalemId: k1, teklifId: a.id }, { kalemId: k2, teklifId: q.id }] } })), [422, kayitsizMesaj]);
+    // Bağlama: firmasının teklifi olan firmaya bağlanmaz; başka kayıtlı firmaya bağlanınca fiyat ve vade aynı kalır, geçmişe yazılır.
+    assert.deepEqual(red(await bagla(c.sa, deg, q.id, firmaA)), [422, ILETILER.firmaBagliTeklifVar('ORN Tedarik A')]);
+    assert.equal((await bagla(c.talep, deg, q.id, firmaY)).statusCode, 403);
+    const bagli = tamam<Talep>(await bagla(c.sa, deg, q.id, firmaY));
+    const bq = bagli.teklifler.find((x) => x.id === q.id)!;
+    assert.deepEqual([bq.firmaId, bq.tedarikciAdi, bq.ilkToplam, bq.vadeGun, bq.fiyatlar.map((f) => f.birimFiyat)], [firmaY, 'ORN Tedarik Y', '120', 30, ['10', '5']]);
+    assert.equal(bagli.hareketler.at(-1)!.metin, 'ORN Kayitsiz, ORN Tedarik Y firmasına bağlandı');
+    assert.deepEqual(red(await bagla(c.sa, bagli, q.id, firmaB)), [422, ILETILER.firmaBaglanamaz]);
+    const ond = tamam<Talep>(await kaydet(c.sa, { ...govde(bagli), durum: 'onayda', karar: { ...karar, mod: 'tek', teklifId: q.id } }));
+    assert.equal(ond.durum, 'onayda');
+  });
+
+  test('4661 D1: sunucu kayıtsız firmaya hiçbir yoldan sipariş vermez (doğrudan kaydet, sipariş ver, öneri onayı, karar onayı); onaylı kararda bağlanınca onay düşmez', async () => {
+    // Kart öncesi onaylanmış, siparişe dönmemiş karar: teklif sonradan kayıtsız (veri) yapılır.
+    const o = await onayli();
+    const t = await kayitsizYap(o.t, o.a);
+    const sip = [{ teklifId: o.a, siparisNo: '', siparisTarihi: '2026-11-22', beklenenTeslim: '2026-12-05' }];
+    assert.deepEqual(red(await kaydet(c.sa, { ...govde(t), durum: 'siparis_verildi', karar: { ...t.karar!, siparisler: sip } })), [422, kayitsizMesaj]);
+    assert.deepEqual(red(await siparisVer(c.sa, t, [baslik(o.a)], [pay(o.k1, o.a, '10', '10'), pay(o.k2, o.a, '4', '5')])), [422, kayitsizMesaj]);
+    // Firma sipariş verilirken bağlanır: onay düşmez, sipariş verilir.
+    const bagli = tamam<Talep>(await bagla(c.sa, t, o.a, firmaY));
+    assert.deepEqual([bagli.statu, bagli.onaylar.length, bagli.karar?.teklifId], ['teklif_onaylandi', 1, o.a]);
+    assert.equal(tamam<Talep>(await siparisVer(c.sa, bagli, [baslik(o.a)], [pay(o.k1, o.a, '10', '10'), pay(o.k2, o.a, '4', '5')])).durum, 'siparis_verildi');
+    // Öneri onayı: öneri kayıtlı firmayla kurulmuş, onaydan önce firma kayıtsız kalmışsa uygulanmaz.
+    const u = await onayli();
+    const oneri = tamam<Talep>(await siparisVer(c.sa, u.t, [baslik(u.a, { kosul: { avansYuzdesi: '0', vadeGun: 60, iskontoYuzdesi: '0', nakliye: '0', nakliyeDahil: true, teslimSekli: '' } })],
+      [pay(u.k1, u.a, '10', '10'), pay(u.k2, u.a, '4', '5')], 'ORN uzun vade'));
+    assert.ok(oneri.siparisOnerisi);
+    assert.deepEqual(red(await oneriKarari(c.mudur, await kayitsizYap(oneri, u.a), 'onay')), [422, kayitsizMesaj]);
+    // Karar onayı: onaydaki kararın teklifi kayıtsızsa onaylanmaz.
+    const v = await onayli();
+    const geri = tamam<Talep>(await kaydet(c.sa, { ...govde(v.t), durum: 'degerlendirme' }));
+    const ond = await kayitsizYap(tamam<Talep>(await kaydet(c.sa, { ...govde(geri), durum: 'onayda' })), v.a);
+    const onay = await istek(c.mudur, 'POST', `/satin-alma-talepleri/${ond.id}/karar-onayi`, { sonuc: 'onay', notlar: '', surum: ond.surum });
+    assert.deepEqual(red(onay), [422, kayitsizMesaj]);
+    // Ret serbesttir (karar değerlendirmeye döner).
+    assert.equal(tamam<Talep>(await istek(c.mudur, 'POST', `/satin-alma-talepleri/${ond.id}/karar-onayi`, { sonuc: 'ret', notlar: 'ORN firma kayıtsız', surum: ond.surum })).durum, 'degerlendirme');
+  });
+
+  test('4661 D1: eski kayıtsız sipariş firmaya bağlanınca Logo kuyruğuna bir kez girer; ikinci bağlama yok', async () => {
+    const o = await onayli();
+    const s = tamam<Talep>(await siparisVer(c.sa, o.t, [baslik(o.a)], [pay(o.k1, o.a, '10', '10'), pay(o.k2, o.a, '4', '5')]));
+    const t = await kayitsizYap(s, o.a);
+    await vt().tx((db) => db.sorgu("UPDATE satin_alma_siparis SET logo_gonderim_durumu = 'hata', logo_hata = $3, logo_gonderim_zamani = now() WHERE talep_id = $1 AND teklif_id = $2",
+      [t.id, o.a, ILETILER.logoKayitsizTedarikci]));
+    const logo = () => vt().tx((db) => db.sorgu<{ d: string | null; h: string | null }>('SELECT logo_gonderim_durumu AS d, logo_hata AS h FROM satin_alma_siparis WHERE talep_id = $1', [t.id]));
+    const bagli = tamam<Talep>(await bagla(c.sa, t, o.a, firmaY));
+    assert.deepEqual(await logo(), [{ d: 'bekliyor', h: null }]);
+    assert.deepEqual([bagli.durum, bagli.teklifler.find((x) => x.id === o.a)!.firmaId], ['siparis_verildi', firmaY]);
+    assert.deepEqual(red(await bagla(c.sa, bagli, o.a, firmaB)), [422, ILETILER.firmaBaglanamaz]);
+    assert.deepEqual(await logo(), [{ d: 'bekliyor', h: null }]);
+  });
+
+  test('4661 D1: başka Logo hatasıyla duran kayıtsız sipariş firmaya bağlanınca hatada kalır (yeniden denenmez)', async () => {
+    const o = await onayli();
+    const s = tamam<Talep>(await siparisVer(c.sa, o.t, [baslik(o.a)], [pay(o.k1, o.a, '10', '10'), pay(o.k2, o.a, '4', '5')]));
+    const t = await kayitsizYap(s, o.a);
+    await vt().tx((db) => db.sorgu("UPDATE satin_alma_siparis SET logo_gonderim_durumu = 'hata', logo_hata = 'ORN baska Logo hatasi', logo_gonderim_zamani = now() WHERE talep_id = $1 AND teklif_id = $2",
+      [t.id, o.a]));
+    const bagli = tamam<Talep>(await bagla(c.sa, t, o.a, firmaY));
+    assert.equal(bagli.teklifler.find((x) => x.id === o.a)!.firmaId, firmaY);
+    assert.deepEqual(await vt().tx((db) => db.sorgu<{ d: string | null; h: string | null }>('SELECT logo_gonderim_durumu AS d, logo_hata AS h FROM satin_alma_siparis WHERE talep_id = $1', [t.id])),
+      [{ d: 'hata', h: 'ORN baska Logo hatasi' }]);
+  });
 });
