@@ -256,7 +256,7 @@ describe('recete_rota_statu göçü ve akışı (gerçek PostgreSQL)', () => {
     assert.equal(await sayim(), 3);
     const liste = await receteRotaStatuleri(vt());
     assert.equal(liste.length, 3);
-    assert.ok(liste.every((x) => x.urunKodu === null), 'eski biçimli adım kimliğinde mamül kodu yok');
+    assert.ok(liste.every((x) => x.urunKodu === null && x.urunAd === null), 'eski biçimli adım kimliğinde mamül kodu ve adı yok');
   });
 
   test('renk yalnız ilk açılışta yazılır: sonraki kayıtta adım sırası değişse de renk değişmez', async () => {
@@ -399,6 +399,8 @@ describe('recete_rota_statu göçü ve akışı (gerçek PostgreSQL)', () => {
     assert.ok(eski20 !== null, 'eski revizyonun emri yeni revizyonda kalkmış adımda da statü alır');
     const satirlar = new Map((await receteRotaStatuleri(vt())).map((x) => [x.id, x]));
     assert.deepEqual([satirlar.get(yururlukte)?.revizyon, satirlar.get(eski10!)?.revizyon, satirlar.get(eski20!)?.revizyon], ['B', 'A', 'A']);
+    // 4660: ara stok ekranda ürünün adıyla başlar; ad ürün kartından gelir.
+    assert.equal(satirlar.get(yururlukte)?.urunAd, 'Revizyon deneme');
     assert.equal(await vt().tek<{ n: number }>('SELECT count(*)::int AS n FROM recete_rota_statu WHERE rota_revizyonu_id = $1', [b]).then((x) => x?.n), 1, 'B\'de yalnız OP 10 ara adımdır');
   });
   test('okuma yazmaz: satırı olmayan statü salt okunur işlemde açılmaz, acilmamis döner; yazma işleminde açılır', async () => {

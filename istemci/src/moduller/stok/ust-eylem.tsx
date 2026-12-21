@@ -35,7 +35,7 @@ import { KonumSatiri, SesDugmesi, SonYaptiklarim, useSonIslemlerim } from './Oku
 import { DepoSepeti } from './Sepet.tsx';
 import { GelenTeslim, OncekiSepetSatiri, RotayaGoreGonder, SepetSatiri } from './sepet-satirlari.tsx';
 import { TeslimSatiri } from './TeslimSatiri.tsx';
-import { useStatuAdi } from './statu.ts';
+import { urunSatiri, useAraStok } from './statu.ts';
 import { TasimaYolu, tasimaYolu } from './TasimaYolu.tsx';
 import { sutunAdi } from './yerlesim.ts';
 import './stok.css';
@@ -680,7 +680,7 @@ function TeslimEt(o: { kutu: TeslimKutusuCevabi; baslangic: OkutulanHedef | null
 }
 
 function MalzemeTeslimEt({ kutu, baslangic, buradaki, teslim }: { kutu: TeslimKutusuCevabi; baslangic: OkutulanHedef | null; buradaki: number | null; teslim: PanelTeslimi | null }) {
-  const statuAdi = useStatuAdi();
+  const araStok = useAraStok();
   // Depodan gönderim depo işlemidir (stok.transfer); sunucu da denetler.
   const depocu = useIslem('stok.transfer');
   // 4475 D3b: malzeme sayfasından gelince kaynak o konumdur, satır yüklenince o malzeme ve parti seçilir.
@@ -782,8 +782,9 @@ function MalzemeTeslimEt({ kutu, baslangic, buradaki, teslim }: { kutu: TeslimKu
               bos="Malzeme seçin"
               secenekler={satirlar.map((s, i) => ({
                 deger: String(i),
+                // 4660 (kart 2, b): başlık malzeme; altta biten adım ve hangi ürün için.
                 baslik: s.ad ?? s.kod ?? `#${s.malzemeId}`,
-                alt: [statuAdi(s.statuId), s.partiEtiketi, s.emirNo].filter(Boolean).join(' · ') || null,
+                alt: [araStok(s.statuId)?.rozet ?? 'Serbest', ...(araStok(s.statuId) ? [urunSatiri(araStok(s.statuId)!)] : []), s.partiEtiketi, s.emirNo].filter(Boolean).join(' · ') || null,
                 sag: miktarMetni(s.miktar),
               }))}
               deger={satir}
@@ -977,7 +978,8 @@ function HaritaSecici({ kutu, haritasi, kapat, sec }: { kutu: TeslimKutusuCevabi
 // Malzeme başka birindeyse Okutarak al bölümü onay beklemeden alır.
 // 1338 a (madde 2): okutulan malzeme seçili gelir, teslim yeri paneldeki istasyondur (yoksa Bana), kaynak dokunulan karttır.
 function MalzemeIste({ kutu, okunan, istasyonId }: { kutu: TeslimKutusuCevabi; okunan: Okunan | null; istasyonId: number | null }) {
-  const statuAdi = useStatuAdi();
+  const araStok = useAraStok();
+  const statuMetni = (id: number): string => { const a = araStok(id); return a === null ? `Statü #${id}` : [a.rozet, urunSatiri(a)].filter(Boolean).join(' · '); };
   const okunanMalzeme = okunan?.cevap.tur === 'malzeme' ? okunan.cevap.malzeme : null;
   const [kaynak, setKaynak] = useState('');
   const [ara, setAra] = useState(() => okunanMalzeme?.kod ?? '');
@@ -1035,7 +1037,7 @@ function MalzemeIste({ kutu, okunan, istasyonId }: { kutu: TeslimKutusuCevabi; o
                         <div>
                           <strong>{m.ad ?? m.kod}</strong>
                           <span className="tc-stok-mono">{m.kod}</span>
-                          {m.statuler.map((s) => <span key={s.statuId}>{statuAdi(s.statuId)}: {birimliMiktar(s.miktar, m.birim)}</span>)}
+                          {m.statuler.map((s) => <span key={s.statuId}>{statuMetni(s.statuId)}: {birimliMiktar(s.miktar, m.birim)}</span>)}
                         </div>
                         {yok ? <Rozet ton="hata">Stokta yok</Rozet> : <Rozet ton="tamam">{birimliMiktar(m.kullanilabilir, m.birim)}</Rozet>}
                       </button>

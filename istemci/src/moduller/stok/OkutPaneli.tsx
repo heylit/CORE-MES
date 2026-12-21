@@ -17,7 +17,7 @@ import { okutulanSatirlar } from './birakma-secimi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { OkutmaSonucu, stokKodCozAnahtari, type Okunan } from './OkutmaSonucu.tsx';
 import { hataMetni, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
-import { useStatuAdi } from './statu.ts';
+import { StatuGosterimi } from './ara-stok.tsx';
 import './stok.css';
 import { cevaptakiTeslimler, useTeslimEtiketi } from './teslim-etiketi.tsx';
 
@@ -349,11 +349,10 @@ function OkutmaIsigi({ son }: { son: OkutmaKaydi | undefined }) {
 }
 
 function KaynakSatiri({ k }: { k: OkutKaynagi }) {
-  const statuAdi = useStatuAdi();
   return (
     <>
       <strong>{k.malzemeAd} · {miktarMetni(k.miktar)}{k.birim ? ` ${k.birim}` : ''}</strong>
-      <span>{yerMetni(k.yer)} · {statuAdi(k.statuId)}{k.partiEtiketi ? ` · ${k.partiEtiketi}` : ''}</span>
+      <span>{yerMetni(k.yer)} · <StatuGosterimi statuId={k.statuId} />{k.partiEtiketi ? ` · ${k.partiEtiketi}` : ''}</span>
     </>
   );
 }
@@ -366,7 +365,6 @@ const birakmaAnahtari = (h: OkutHedefi): string => (kisiHedefiMi(h) ? `k:${h.ali
 function RafIcerigi({ raf, goz: tekGoz = false, gozSec, bekliyor, at, teslimEt }: {
   raf: Extract<OkutCozCevabi, { tur: 'raf' }>; goz?: boolean; gozSec: (kod: string) => void; bekliyor: boolean; at: (k: OkutKaynagi) => void; teslimEt?: (k: OkutKaynagi) => void;
 }) {
-  const statuAdi = useStatuAdi();
   return (
     <div className="tc-stok-raf-icerik" aria-label={tekGoz ? `Göz ${raf.raf.kod} içeriği` : `Raf ${raf.raf.kod}`}>
       {raf.gozler.map(({ satirlar, ...goz }) => (
@@ -382,7 +380,7 @@ function RafIcerigi({ raf, goz: tekGoz = false, gozSec, bekliyor, at, teslimEt }
                 const k: OkutKaynagi = { malzemeId: x.malzemeId, malzemeAd: x.ad ?? x.kod ?? `Malzeme #${x.malzemeId}`, birim: null, yer: goz, partiId: x.partiId, partiEtiketi: x.partiEtiketi, statuId: x.statuId, miktar: x.miktar };
                 return (
                   <li key={`${x.malzemeId}-${x.partiId ?? 0}-${x.statuId ?? 0}`}>
-                    <span><strong>{k.malzemeAd}</strong> <span className="tc-stok-mono">{[x.partiEtiketi, statuAdi(x.statuId)].filter(Boolean).join(' · ')} · {miktarMetni(x.miktar)}</span></span>
+                    <span><strong>{k.malzemeAd}</strong> <StatuGosterimi statuId={x.statuId} /> <span className="tc-stok-mono">{[x.partiEtiketi, miktarMetni(x.miktar)].filter(Boolean).join(' · ')}</span></span>
                     {sepeteAtilir(k) ? <Dugme simge="plus" onClick={() => at(k)}>Al</Dugme> : tekGoz && teslimEt && <Dugme simge="truck" onClick={() => teslimEt(k)}>Teslim et</Dugme>}
                   </li>
                 );
