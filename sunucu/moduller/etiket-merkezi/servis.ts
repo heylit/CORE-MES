@@ -14,13 +14,13 @@ import { bolumAdlari, gozler, raflar } from '../atolye/disari.ts';
 import { malzemeOzellikleri, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { siparisSatirlari } from '../satin-alma/disari.ts';
 import { istasyonAdlari } from '../istasyonlar/disari.ts';
-import { acilisEtiketleri, etiketKaliteDegisimleri, etiketMalKabulleri, etiketRefakatVerilisleri, etiketTeslimleri, teslimEtiketleri, uretimEtiketleri, istasyonKonumlari, konumAdlari, lotEtiketleri, malzemeEtiketleri, refakatPartisi, type MalzemeEtiketi } from '../stok/disari.ts';
+import { acilisEtiketleri, etiketKaliteDegisimleri, etiketMalKabulleri, etiketRefakatVerilisleri, etiketTeslimleri, etiketUretimEtiketleri, teslimEtiketleri, uretimEtiketleri, istasyonKonumlari, konumAdlari, lotEtiketleri, malzemeEtiketleri, refakatPartisi, type MalzemeEtiketi } from '../stok/disari.ts';
 import { koliKalemleri } from '../sevkiyat/disari.ts';
 import { emirNolari, hataliKaydi, hataliKayitlari, refakatKarti, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import { yaziciAgiOku } from './ag.ts';
 import { tcpGonder, type Gonderici } from './gonderici.ts';
 import {
-  BEKLEYEN_GUN, cikmadiIsaretlenebilir, darBasmaEngeli, darCikmadiEngeli, defterKayitTuru, defterTuru, kodHazirla, baskiEngeli, enKucukOlcu, okunurluk, olcekle, bekleyenBaslangici, bekleyenSirasi, dogrudanBaskiDurumu, hataliBekleyenleri, kaliteBekleyenleri, malKabulBekleyenleri, refakatBekleyenleri, hataliParcaDegerleri, kaliteDurumDegerleri, koliHatasi, kopyaDegerleri, olculuAd, olcusuDegisirMi, sevkKoliDegerleri, indirmeEngeli, istasyonDegerleri, kayitUyumHatasi, konumDegerleri, lotDegerleri, malzemeDegerleri, malzemeEtiketiDegerleri, acilisSatiriDegerleri, rafDegerleri, refakatPartisiDegerleri, sablonHatalari, teslimBekleyenleri, teslimDegerleri, uretimEtiketiDegerleri, toplamEtiketHatasi, yaziciAdresHatasi, yerlesim, type AlanDegerleri, type MalzemeGirisOzeti,
+  BEKLEYEN_GUN, cikmadiIsaretlenebilir, darBasmaEngeli, darCikmadiEngeli, defterKayitTuru, defterTuru, kodHazirla, baskiEngeli, enKucukOlcu, okunurluk, olcekle, bekleyenBaslangici, bekleyenSirasi, dogrudanBaskiDurumu, hataliBekleyenleri, kaliteBekleyenleri, malKabulBekleyenleri, refakatBekleyenleri, hataliParcaDegerleri, kaliteDurumDegerleri, koliHatasi, kopyaDegerleri, olculuAd, olcusuDegisirMi, sevkKoliDegerleri, indirmeEngeli, istasyonDegerleri, kayitUyumHatasi, konumDegerleri, lotDegerleri, malzemeDegerleri, malzemeEtiketiDegerleri, acilisSatiriDegerleri, rafDegerleri, refakatPartisiDegerleri, sablonHatalari, teslimBekleyenleri, teslimDegerleri, uretimEtiketiBekleyenleri, uretimEtiketiDegerleri, toplamEtiketHatasi, yaziciAdresHatasi, yerlesim, type AlanDegerleri, type MalzemeGirisOzeti,
 } from './kurallar.ts';
 import { ALANLAR, HAZIR_SABLONLAR, ORNEK_DEGERLER } from './sablonlar.ts';
 import {
@@ -594,6 +594,11 @@ export async function bekleyenler(db: Db, simdi: Date = new Date()): Promise<Bek
   const teslimAtlamalari = await sonAtlamalar(db, 'teslim', teslimler.map((t) => t.id));
   const teslimAdlari = await malzemeOzetleri(db, [...new Set(teslimler.map((t) => t.malzemeId))]);
   const teslimEmirNolari = await emirNolari(db, [...new Set(teslimler.flatMap((t) => (t.uretimEmriId === null ? [] : [t.uretimEmriId])))]);
+  const uretimler = await etiketUretimEtiketleri(db, baslangic);
+  const uretimBasimlari = await sonBasimlar(db, 'uretim-etiketi', uretimler.map((e) => e.id));
+  const uretimAtlamalari = await sonAtlamalar(db, 'uretim-etiketi', uretimler.map((e) => e.id));
+  const uretimAdlari = await malzemeOzetleri(db, [...new Set(uretimler.map((e) => e.malzemeId))]);
+  const uretimEmirNolari = await emirNolari(db, [...new Set(uretimler.map((e) => e.uretimEmriId))]);
   return {
     gun: BEKLEYEN_GUN,
     bekleyenler: [
@@ -608,6 +613,9 @@ export async function bekleyenler(db: Db, simdi: Date = new Date()): Promise<Bek
       ...teslimBekleyenleri(teslimler.map((t) => ({
         ...t, malzemeAd: teslimAdlari.get(t.malzemeId)?.ad ?? null, emirNo: t.uretimEmriId === null ? null : teslimEmirNolari.get(t.uretimEmriId) ?? null,
       })), teslimBasimlari, teslimAtlamalari),
+      ...uretimEtiketiBekleyenleri(uretimler.map((e) => ({
+        ...e, malzemeAd: uretimAdlari.get(e.malzemeId)?.ad ?? null, emirNo: uretimEmirNolari.get(e.uretimEmriId) ?? null,
+      })), uretimBasimlari, uretimAtlamalari),
     ].sort(bekleyenSirasi),
   };
 }

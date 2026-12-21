@@ -21,6 +21,10 @@ export const uretimEtiketiSatiriniKilitle = async (db: Db, a: UretimEtiketiAnaht
   await islemKilidiAl(db, `stok_uretim_etiketi:${a.konumId}:${a.malzemeId}:${a.partiId ?? ''}:${a.statuId ?? ''}:${a.uretimEmriId}`);
 };
 
+// 4652 D2: Basılacaklar'da bekleyebilecek üretim etiketleri: `baslangic`tan sonra açılanlar (basılıp basılmadığına Etiket Merkezi bakar).
+export const etiketUretimEtiketleri = (db: Db, baslangic: string): Promise<UretimEtiketiHam[]> =>
+  db.sorgu(`${SECIM} WHERE e.zaman >= $1::timestamptz ORDER BY e.zaman, e.id`, [baslangic]);
+
 export const uretimEtiketiKaynaktan = (db: Db, kaynakKimligi: string): Promise<UretimEtiketiHam | null> =>
   db.tek(`${SECIM} WHERE e.kaynak_kimligi = $1`, [kaynakKimligi]);
 
