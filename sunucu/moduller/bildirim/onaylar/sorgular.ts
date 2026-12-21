@@ -11,9 +11,10 @@ export interface OnayGorevSatiri {
   yol: string | null;
   geldi: string;
   kapandi: string | null;
+  kendi: boolean;
 }
 
-const SECIM = `id, tur, baslik, metin, yol, ${zamanMetni('olusturuldu')} AS geldi, ${zamanMetni('yapildi')} AS kapandi`;
+const SECIM = `id, tur, baslik, metin, yol, ${zamanMetni('olusturuldu')} AS geldi, ${zamanMetni('yapildi')} AS kapandi, kendi_gonderdi AS kendi`;
 const GECMIS_EN_COK = 500;
 
 export function bekleyenGorevler(db: Db, kisiId: number, turler: readonly string[]): Promise<OnayGorevSatiri[]> {
@@ -36,10 +37,10 @@ export function kapananGorevler(db: Db, kisiId: number, turler: readonly string[
   );
 }
 
-export function bekleyenTurSayilari(db: Db, kisiId: number, turler: readonly string[]): Promise<{ tur: string; sayi: number }[]> {
-  return db.sorgu<{ tur: string; sayi: number }>(
-    `SELECT tur, count(*)::int AS sayi FROM bildirim_kaydi
-      WHERE kisi_id = $1 AND sinif = 'gorev' AND yapildi IS NULL AND tur = ANY($2::text[]) GROUP BY tur`,
+export function bekleyenTurSayilari(db: Db, kisiId: number, turler: readonly string[]): Promise<{ tur: string; kendi: boolean; sayi: number }[]> {
+  return db.sorgu<{ tur: string; kendi: boolean; sayi: number }>(
+    `SELECT tur, kendi_gonderdi AS kendi, count(*)::int AS sayi FROM bildirim_kaydi
+      WHERE kisi_id = $1 AND sinif = 'gorev' AND yapildi IS NULL AND tur = ANY($2::text[]) GROUP BY tur, kendi_gonderdi`,
     [kisiId, turler],
   );
 }

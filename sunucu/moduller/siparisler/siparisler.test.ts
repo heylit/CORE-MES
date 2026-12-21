@@ -246,7 +246,7 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal(c.statusCode, 200, c.body);
     const s = c.json<SiparisAyrintisi>();
     const bildirimler = (kisiId: number) => o().sahip.sorgu<{ baslik: string; yol: string }>(
-      "SELECT baslik, yol FROM bildirim_kaydi WHERE kisi_id = $1 AND tur = 'siparisler.onay-bekliyor' AND yol = $2", [kisiId, `/siparisler/${s.id}`]);
+      "SELECT baslik, yol FROM bildirim_kaydi WHERE NOT kendi_gonderdi AND kisi_id = $1 AND tur = 'siparisler.onay-bekliyor' AND yol = $2", [kisiId, `/siparisler/${s.id}`]);
     assert.deepEqual(await bildirimler(onaylayan.id), [{ baslik: `Onay bekleyen sipariş: ${s.no}`, yol: `/siparisler/${s.id}` }]);
     assert.deepEqual(await bildirimler(acan.id), []);
     // 3478: onaylanınca onay işi kapanır.

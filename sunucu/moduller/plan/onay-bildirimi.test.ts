@@ -21,7 +21,7 @@ describe('plan (gerçek PostgreSQL): taslak onay bildirimi (4445)', () => {
   type Satir = { kisiId: number; tur: string; baslik: string; metin: string | null; yapildi: boolean; tekil: string | null };
   const bildirimler = (tur: string, id: number) => vt().tx((db) => db.sorgu<Satir>(
     `SELECT kisi_id AS "kisiId", tur, baslik, metin, yapildi IS NOT NULL AS yapildi, tekil_anahtar AS tekil FROM bildirim_kaydi
-      WHERE tur = $1 AND (tekil_anahtar = $1 || ':' || $2 OR tekil_anahtar LIKE $1 || ':' || $2 || ':%') ORDER BY kisi_id, id`, [tur, String(id)]));
+      WHERE NOT kendi_gonderdi AND tur = $1 AND (tekil_anahtar = $1 || ':' || $2 OR tekil_anahtar LIKE $1 || ':' || $2 || ':%') ORDER BY kisi_id, id`, [tur, String(id)]));
   const kuyruk = (tur: string) => ortamAl().sahip.sorgu<{ kisiId: number; kayitNo: string | null; baslik: string }>(
     'SELECT kisi_id AS "kisiId", kayit_no AS "kayitNo", baslik FROM bildirim_eposta_kuyrugu WHERE tur = $1 ORDER BY id', [tur]);
   const olay = (acik: boolean) => ortamAl().sahip.sorgu(
