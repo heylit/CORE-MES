@@ -85,6 +85,8 @@ export interface SahteKopru {
   kapananSatirlar: Map<string, number[]>;
   talepler: Map<string, { ref: number; satirlar: number[] }>;
   talepAcilan: Map<string, number>;
+  // 4667: GET /api/DemandFiche/serviceLineCheck cevabı; null iken eski yardımcı gibi 404 "Not found".
+  talepHizmetDenetimi: { found: boolean; seenTypes: number[] } | null;
   karsilamalar: { ref: number; siparisRef: number; orderLineRef: number; demandLineRef: number; amount: number }[];
   adGuncellemeleri: Map<string, string>;
   // CRM satış müşterisi olan cari kodları; satış teklifleri (numara -> kayıt), açılan sayısı; tekliften açılan siparişler.
@@ -226,6 +228,7 @@ export async function sahteKopruAc(secenek: { anahtar?: string; port?: number } 
     kapananSatirlar: new Map(),
     talepler: new Map(),
     talepAcilan: new Map(),
+    talepHizmetDenetimi: null,
     karsilamalar: [],
     adGuncellemeleri: new Map(),
     satisMusterileri: new Set(),
@@ -625,6 +628,10 @@ export async function sahteKopruAc(secenek: { anahtar?: string; port?: number } 
         const refler = Array.isArray(nesne['lineRefs']) ? (nesne['lineRefs'] as number[]) : [];
         kopru.kapananSatirlar.set(no, [...(kopru.kapananSatirlar.get(no) ?? []), ...refler]);
         basari(kayit.ref);
+        return;
+      }
+      if (istek.method === 'GET' && yol === '/api/DemandFiche/serviceLineCheck' && kopru.talepHizmetDenetimi !== null) {
+        json(cevap, 200, kopru.talepHizmetDenetimi);
         return;
       }
       if (istek.method === 'POST' && yol === '/api/DemandFiche/AddRich') {

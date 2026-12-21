@@ -3719,7 +3719,8 @@ export interface LogoyaGidecekTalep {
   id: number; no: string; tarih: string; ihtiyacTarihi: string | null; durum: 'bekliyor' | 'hata';
   // 3315: talebin projesi; Logo'ya proje koduyla gider.
   projeId: number | null;
-  satirlar: { satirId: number; stokKodu: string | null; miktar: string; birim: string }[];
+  // 4667: kalemin kartı hizmet kartıysa true; Logo'da talep satırı hizmet türüyle yazılır.
+  satirlar: { satirId: number; stokKodu: string | null; hizmet: boolean; miktar: string; birim: string }[];
 }
 // 4540 (6): Logo rozeti için talebin Logo kayıt numarası (sayı kimliğiyle).
 export function talepLogoKayitNolari(db: Db, sayilar: readonly number[]): Promise<Map<number, string>> {
@@ -3731,9 +3732,10 @@ export async function logoyaGidecekTalepler(db: Db, sinir: number): Promise<Logo
   const kartlar = await malzemeOzetleri(db, kalemler.flatMap((k) => (k.malzemeNo === null ? [] : [k.malzemeNo])));
   return talepler.map((x) => ({
     ...x,
-    satirlar: kalemler.filter((k) => k.talepId === x.id).map((k) => ({
-      satirId: k.satirId, stokKodu: (k.malzemeNo === null ? undefined : kartlar.get(k.malzemeNo))?.kod ?? null, miktar: sade(k.miktar), birim: k.birim,
-    })),
+    satirlar: kalemler.filter((k) => k.talepId === x.id).map((k) => {
+      const kart = k.malzemeNo === null ? undefined : kartlar.get(k.malzemeNo);
+      return { satirId: k.satirId, stokKodu: kart?.kod ?? null, hizmet: kart?.tur === 'hizmet', miktar: sade(k.miktar), birim: k.birim };
+    }),
   }));
 }
 export async function talepLogoSonucu(db: Db, id: number, sonuc: { kayitNo: string; satirlar: { satirId: number; logoSatirRef: string }[]; yer?: s.LogoYeri } | { hata: string }): Promise<void> {
