@@ -224,8 +224,27 @@ describe('4294 telefon uygulama düzeni', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Durdur ve geç' }, { timeout: 10000 }));
     await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'stopped' && (e as { reason?: string }).reason === 'IS-DEGISIMI')).toBe(true); }, { timeout: 10000 });
     expect(olaylar(istekler).some((e) => e.state === 'paused')).toBe(false);
+    // Test 4649 D2: planlı mı nedenin kategorisinden (İş değişimi plansız: false, boş değil); eski işin kaydı durdu.
+    expect(olaylar(istekler).find((e) => (e as { reason?: string }).reason === 'IS-DEGISIMI')).toMatchObject({ pkgId: p1.id, planned: false });
+    const eskiKayit = istekler.filter((i) => i.yol === `/arkon/belgeler/results/${p1.id}/yaz`).map((i) => (i.govde as { govde: { state?: string } }).govde.state);
+    expect(eskiKayit.at(-1)).toBe('stopped');
     await sekme('Rota');
     await waitFor(() => { expect(within(mini()!).getByText('Op 20 · Torna')).toBeTruthy(); }, { timeout: 10000 });
+  }, 40000);
+
+  // Test 4649 D2 (3a): makine başka cihaza devredilince CORE işi durdurur; terminal "iş durduruldu" der (eski sunucuda duraklatıldı).
+  it.each([['stopped', 'durduruldu'], ['paused', 'duraklatıldı']] as const)('makine devredilince (%s) uyarı "iş %s"', async (durum, metin) => {
+    const p = paket(1);
+    kur([p], [], { results: [sonuc(p, 'running', 1)] });
+    await sekme('Rota');
+    await waitFor(() => { expect(within(mini()!).getByText(/^1 \/ 10/)).toBeTruthy(); }, { timeout: 10000 });
+    const kanal = new BroadcastChannel('arkon-mes');
+    try {
+      kanal.postMessage({ type: '$durum', machine: 'IST-1', orderNo: p.no, state: durum, mid: `devir-${durum}` });
+      expect(await screen.findByText(`Makine başka cihaza devredildi · iş ${metin}`, undefined, { timeout: 10000 })).toBeTruthy();
+    } finally {
+      kanal.close();
+    }
   }, 40000);
 
   // U7: Daha bir penceredir; açıkken arkadaki sekme değişmez, kapatınca o sekmede kalınır.
