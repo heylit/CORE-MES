@@ -8,7 +8,7 @@ import { alimAra, talepAra } from './sorgular.ts';
 
 // Satın Alma Merkezi'nin durum adları (istemci merkez/constants.ts STATUSES): sonuç açılan ekranla aynı adı yazar.
 const DURUM_ADI: Record<TalepDurumu, string> = {
-  taslak: 'Satın almada', talep_onayda: 'Onay bekliyor', teklif_isteniyor: 'Teklif toplanıyor', degerlendirme: 'Değerlendirme', onayda: 'Onay',
+  taslak: 'Satın almada', talep_onayda: 'Talep onayı bekliyor', teklif_isteniyor: 'Teklif toplanıyor', degerlendirme: 'Değerlendirme', onayda: 'Teklif onayında',
   siparis_verildi: 'Sipariş verildi', teslim_alindi: 'Teslim alındı', iptal: 'İptal',
 };
 const MERKEZ: readonly Islem[] = ['satin-alma.oku', 'satin-alma.yaz'];

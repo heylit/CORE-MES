@@ -45,7 +45,7 @@ export const SATIN_ALMA_AYARLARI = {
     tur: 'boolean',
     varsayilan: true,
     baslik: 'Talep onayı',
-    aciklama: 'Açıkken yeni talep "Onay bekliyor" ile açılır; satın alma onay yetkisi olan biri onaylamadan teklif istenemez. Dört göz kuralı açıksa talebi açan ya da talep eden onu onaylayamaz. Kapatılınca bekleyen talepler yine karar bekler.',
+    aciklama: 'Açıkken yeni talep "Talep onayı bekliyor" ile açılır; satın alma onay yetkisi olan biri onaylamadan teklif istenemez. Dört göz kuralı açıksa talebi açan ya da talep eden onu onaylayamaz. Kapatılınca bekleyen talepler yine karar bekler.',
   },
   'satin-alma.talep-no': {
     modul: 'satin-alma', tur: 'numara', varsayilan: 'ST-{YYYY}-{SAYAC:3}', alanlar: [], baslik: 'Satın alma talebi numarası',

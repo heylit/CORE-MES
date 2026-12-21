@@ -31,10 +31,10 @@ export const ALTERNATIF_SAYFASI = { yol: '/malzemeler/alternatifler', baslik: '�
 // Talep edenin gördüğü sade durum: satın almanın iç aşamaları (teklif, değerlendirme) ayrılmaz.
 export const DURUM: Record<Talebim['durum'], { metin: string; ton: RozetTonu }> = {
   taslak: { metin: 'Satın almada', ton: 'bilgi' },
-  talep_onayda: { metin: 'Onay bekliyor', ton: 'uyari' },
+  talep_onayda: { metin: 'Talep onayı bekliyor', ton: 'uyari' },
   teklif_isteniyor: { metin: 'Teklif toplanıyor', ton: 'bilgi' },
   degerlendirme: { metin: 'Teklif toplanıyor', ton: 'bilgi' },
-  onayda: { metin: 'Onayda', ton: 'uyari' },
+  onayda: { metin: 'Teklif onayında', ton: 'uyari' },
   siparis_verildi: { metin: 'Sipariş verildi', ton: 'tamam' },
   teslim_alindi: { metin: 'Teslim alındı', ton: 'tamam' },
   iptal: { metin: 'İptal', ton: 'pasif' },
