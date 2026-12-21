@@ -275,7 +275,10 @@ function Bekleyenler({ c, tur, git }: { c: IslerCevabi; tur: IsTuru | ''; git: (
       hucre: (s) => <span className="tc-stok-is-tur"><Simge ad={TUR[s.tur].simge} boyut="k" />{TUR[s.tur].ad}</span> },
     { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, sirala: true, kartRozet: true, csv: (s) => s.durum, hucre: (s) => <Rozet ton={s.ton}>{s.durum}</Rozet> },
     // Depocunun ilk baktığı ne ve ne kadar: 1280'de Malzeme ve Miktar ilk ekranda, uzun Konu kesilerek sonra.
-    { anahtar: 'malzeme', baslik: 'Malzeme', kes: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => s.malzeme, hucre: (s) => s.malzeme },
+    // 4661 D3: fason satırında hizmetin altında işlenen malzeme (Mal kabul'deki alanla aynı).
+    { anahtar: 'malzeme', baslik: 'Malzeme', kes: true, sirala: true, kartta: true, bossaGizle: true,
+      csv: (s) => (s.islenen ? `${s.malzeme ?? ''} · İşlenen: ${s.islenen}` : s.malzeme),
+      hucre: (s) => (s.islenen ? <span className="tc-stok-islenen-hucre">{s.malzeme}<small title={`İşlenen malzeme: ${s.islenen}`}>İşlenen: {s.islenen}</small></span> : s.malzeme) },
     // 4643: malzemenin kalitesi ve ölçüsü (karttan); hiçbir işte yoksa sütun çizilmez.
     { anahtar: 'kalite', baslik: 'Kalite', kirilmaz: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => s.kalite ?? null, hucre: (s) => s.kalite ?? null },
     { anahtar: 'olcu', baslik: 'Ölçü', kirilmaz: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => s.olcu ?? null, hucre: (s) => s.olcu ?? null },

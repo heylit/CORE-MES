@@ -1235,3 +1235,7 @@ div.tc-stok-akis:has(> .tc-stok-hedef-karolari) { grid-template-columns: minmax(
 .tc-stok-acilis-malzeme > .tc-dugme { flex: none; }
 .tc-stok-acilis-kod { color: var(--muted); white-space: nowrap; }
 @media (max-width: 767px) { .tc-stok-acilis-eylem > .tc-dugme:first-child { flex: 1 1 100%; } }
+/* 4661 D3: fason satırında hizmet adının altında işlenen malzeme. */
+.tc-stok-islenen-hucre { display: flex; flex-direction: column; gap: var(--b-1); min-width: 0; }
+.tc-stok-islenen-hucre small { color: var(--muted); font-size: var(--yazi-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 767px) { .tc-stok-islenen-hucre small { white-space: normal; overflow-wrap: anywhere; } }

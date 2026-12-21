@@ -116,6 +116,18 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     expect(within(tablo()).getAllByRole('columnheader').map((h) => h.textContent?.trim())).not.toContain('Kalite');
     expect(within(tablo()).getAllByRole('columnheader').map((h) => h.textContent?.trim())).not.toContain('Lot kalitesi');
   });
+  it('4661 D3: fason dönüş satırında Malzeme hücresinin altında işlenen malzeme; işlenen yoksa ikinci satır yok', async () => {
+    const DONUS = { ...KABUL, anahtar: 'siparis:9', no: 'SA-000009', ozet: 'ORN ısıl işlem dönüş', malzeme: 'Deneme ısıl işlem', islenen: 'ORN-HM-1 · Deneme hammadde' };
+    sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([DONUS, { ...KABUL, malzeme: 'ORN çubuk' }])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
+    ac('/stok');
+    await screen.findByText('ORN ısıl işlem dönüş');
+    const hucre = within(tablo()).getByText('ORN ısıl işlem dönüş').closest('tr')!.querySelector('td[data-sutun="malzeme"]')!;
+    expect(hucre.textContent).toBe('Deneme ısıl işlemİşlenen: ORN-HM-1 · Deneme hammadde');
+    expect(hucre.querySelector('small')?.getAttribute('title')).toBe('İşlenen malzeme: ORN-HM-1 · Deneme hammadde');
+    const duz = within(tablo()).getByText('ORN sac kabul').closest('tr')!.querySelector('td[data-sutun="malzeme"]')!;
+    expect(duz.textContent).toBe('ORN çubuk');
+    expect(duz.querySelector('small')).toBeNull();
+  });
   it('4643: depodan yapılacak adımı olmayan işte İşlem hücresi boş değil çizgi', async () => {
     const BEKLER = { ...ISTEK, eylemler: [] };
     sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([BEKLER, KABUL])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
