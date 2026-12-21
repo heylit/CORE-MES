@@ -40,6 +40,8 @@ describe('4655 T1: emir yolu kuralları', () => {
     assert.deepEqual(emirYoluAsamasi({ malzeme: null, adimlar: [{ fason: true, durum: 'Döndü', ton: 'tamam' }], sevk }), { tur: 'sevk', metin: 'Sevk: Yolda', ton: 'uyari' });
     assert.equal(emirYoluAsamasi({ malzeme: null, adimlar: [{ fason: false, durum: 'Fasonda', ton: 'uyari' }], sevk: null }).tur, 'uretim', 'içerideki adım fason sayılmaz');
     assert.equal(emirYoluAsamasi({ malzeme: null, adimlar: [], sevk: { durum: 'Tamamlandı', ton: 'tamam' } }).metin, 'Üretimde');
+    // D2 Arayüz: Sevk et düğmesi olan emir (depodan çıkacak ürün sevki) sevk aşamasındadır, sevk durumu okunamasa da.
+    assert.deepEqual(emirYoluAsamasi({ malzeme: null, adimlar: [], sevk: null, sevkIsi: true }), { tur: 'sevk', metin: 'Sevk: Depodan çıkacak', ton: 'bilgi' });
   });
   test('adetlerin yeri: aynı yer toplanır, sıra korunur, sıfır yazılmaz', () => {
     assert.deepEqual(konumlariTopla([{ yer: 'IST-1', adet: 2 }, { yer: 'DEPO', adet: 3 }, { yer: 'IST-1', adet: 4 }, { yer: 'YOL', adet: 0 }]),

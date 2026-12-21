@@ -16,12 +16,13 @@ import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import * as servis from './servis.ts';
 import { emirAcildiYansit } from './servis.ts';
 import type { EmirMalzemeHazirlaCevabi, IslerCevabi, UretimEmriIsleriCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 4655 D1 (karar 4655 sürüm 3 a): Stok Merkezi > Üretim emri işleri okuması. Emir satırı, operasyonları, ilk adımın malzemesi ve eylemi Depo
 // işleriyle aynı kayıttan. Veriler uydurmadır.
 const PAROLA = 'dogru-parola-1';
-const ROL_ISLEMLERI: Record<string, string[]> = { depo: ['sayfa.stok', 'stok.giris', 'stok.transfer', 'stok.istek', 'stok.toplama'], operator: ['stok.istek'], sevkiyat: ['stok.transfer'] };
+const ROL_ISLEMLERI: Record<string, string[]> = { depo: ['sayfa.stok', 'stok.giris', 'stok.cikis', 'stok.transfer', 'stok.istek', 'stok.toplama'], operator: ['stok.istek'], sevkiyat: ['stok.transfer'] };
 
 describe('4655 D1 stok: üretim emri işleri (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;
@@ -127,6 +128,8 @@ describe('4655 D1 stok: üretim emri işleri (gerçek PostgreSQL)', () => {
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
 
+  const oturumKisisi = async (kim: string): Promise<Kullanici> =>
+    ((await app.inject({ method: 'GET', url: '/api/oturum', headers: { cookie: cerezler.get(kim) ?? '' } })).json() as { kullanici: Kullanici }).kullanici;
   const ueIsleri = async (kim = 'depo'): Promise<UretimEmriIsleriCevabi> => {
     const c = await istek<UretimEmriIsleriCevabi>(kim, 'GET', '/stok/uretim-emri-isleri');
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
@@ -281,7 +284,8 @@ describe('4655 D1 stok: üretim emri işleri (gerçek PostgreSQL)', () => {
     const ist = await istasyon();
     const emir = await emirAc(await kart('yarimamul'), 2, ist.makine, [{ malzemeNo: hm, miktar: '1' }]);
     const bozuk = async (): Promise<never> => { throw new Error('deneme: satın alma okunamadı'); };
-    const c = await o().vt.okumaTx((db) => servis.uretimEmriIsleri(db, undefined, bozuk));
+    const depocu = await oturumKisisi('depo');
+    const c = await o().vt.okumaTx((db) => servis.uretimEmriIsleri(db, depocu, undefined, bozuk));
     assert.deepEqual(c.okunamayanlar, ['siparis']);
     const s = c.satirlar.find((x) => x.emirId === emir.id);
     assert.equal(s?.asama.tur, 'malzeme');
@@ -296,5 +300,51 @@ describe('4655 D1 stok: üretim emri işleri (gerçek PostgreSQL)', () => {
     await kisiEkle('guvenlik_gorevlisi');
     assert.equal((await istek('guvenlik_gorevlisi', 'GET', '/stok/uretim-emri-isleri')).durum, 403);
     assert.equal((await istek('sevkiyat', 'GET', '/stok/uretim-emri-isleri')).durum, 200);
+  });
+
+  // D2 (T9): fason adımının Depo işleri satırı (gidiş ve dönüş birleşik) OP'nin altında, eylemi aynı; ürün sevki emir satırında.
+  // Okuyucular Depo işlerininkiyle aynı imzada sahte (4638 D3 Test b ile aynı yol); süzgeç ve birleştirme gerçek.
+  test('T9 (D2): fason gidiş + dönüş OP satırında tek satır (Gidecek, Gönder), ürün sevki emirde; yetkisiz eylem süzülür', async () => {
+    const firma = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, fason) VALUES ('Deneme Fasoncu D2', 'tedarikci', $1, true) RETURNING id", [kisiler.get('yonetici')]))!.id;
+    const hm = await kart('hammadde');
+    const ist = await istasyon();
+    const emir = await emirAc(await kart('yarimamul'), 2, ist.makine, [{ malzemeNo: hm, miktar: '1' }], { kaynak: { tur: 'fason', id: firma } });
+    const ortak = { birim: null, zaman: null, etiket: null, malzemeId: null };
+    const sevk: typeof servis.IS_OKUYUCULARI.sevk = async () => [
+      { ...ortak, anahtar: 'sevk:9201', tur: 'sevk', no: 'ORN-DS-1', ozet: 'Depodan çıkacak', malzeme: 'Deneme', miktar: '2', nereden: 'Depo', nereye: 'Deneme Fasoncu D2',
+        aciklama: 'ORN', durum: 'Bekliyor', ton: 'bilgi', eylemler: [{ anahtar: 'sevk-et', kayitId: 9201 }], emirId: emir.id, opNo: 10, isEmriId: emir.adim, fasonGidisi: true },
+      { ...ortak, anahtar: 'sevk:9202', tur: 'sevk', no: 'ORN-DS-2', ozet: 'Ürün sevki', malzeme: 'Deneme', miktar: '2', nereden: 'Depo', nereye: 'ORN Müşteri',
+        aciklama: 'ORN', durum: 'Bekliyor', ton: 'bilgi', eylemler: [{ anahtar: 'sevk-et', kayitId: 9202 }], emirId: emir.id, opNo: null, isEmriId: null, fasonGidisi: false },
+    ];
+    const siparis: typeof servis.IS_OKUYUCULARI.siparis = async () => [
+      { ...ortak, anahtar: 'siparis:9301', tur: 'fason', no: 'ORN-SA-9', ozet: 'Fason dönüşü', malzeme: 'Deneme', miktar: '2', nereden: 'Deneme Fasoncu D2', nereye: 'Depo',
+        aciklama: 'Firmadan gelecek.', durum: 'Bekliyor', ton: 'bilgi', eylemler: [{ anahtar: 'kabul-et', kayitId: 9301 }], emirId: emir.id, isEmriId: emir.adim, projeId: null },
+    ];
+    const oku = async (kim: string) => (await o().vt.okumaTx(async (db) => servis.uretimEmriIsleri(db, await oturumKisisi(kim), undefined, undefined, { sevk, siparis })))
+      .satirlar.find((x) => x.emirId === emir.id);
+    const s = await oku('depo');
+    const op = s?.operasyonlar[0];
+    assert.deepEqual(op?.isler.map((x) => [x.anahtar, x.tur, x.durum, x.eylemler]), [[`fason:${emir.adim}`, 'fason', 'Gidecek', [{ anahtar: 'sevk-et', kayitId: 9201 }]]]);
+    assert.deepEqual(op?.isler[0]?.emir, { id: emir.id, no: s?.emirNo, urun: s?.urun, opNo: 10 });
+    assert.deepEqual(s?.isler.map((x) => [x.anahtar, x.eylemler.map((e) => e.anahtar)]), [['sevk:9202', ['sevk-et']]]);
+    assert.ok(!('isEmriId' in op!.isler[0]!) && !('fasonGidisi' in op!.isler[0]!), 'iç alanlar silinir');
+    // Birleşik satırda önce gidiş (Gönder); dönüş kabulü gidişten sonra kendi satırında (Depo işleriyle aynı). Çıkış yetkisi yoksa Gönder süzülür.
+    await o().sahip.sorgu("DELETE FROM rol_islemi WHERE islem = 'stok.cikis' AND rol_id = (SELECT id FROM rol WHERE kod = 'depo')");
+    try {
+      const k = (await oku('depo'))?.operasyonlar[0]?.isler[0];
+      assert.deepEqual(k?.eylemler, []);
+    } finally {
+      await o().sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) SELECT id, 'stok.cikis' FROM rol WHERE kod = 'depo' ON CONFLICT DO NOTHING");
+    }
+    // Sevk ve sipariş kaynağını okuyamayan (operatör: yalnız stok.istek) satır görmez, okunamadı da demez.
+    const sv = await o().vt.okumaTx(async (db) => servis.uretimEmriIsleri(db, await oturumKisisi('operator'), undefined, undefined, { sevk, siparis }));
+    assert.deepEqual(sv.satirlar.find((x) => x.emirId === emir.id)?.operasyonlar[0]?.isler, []);
+    assert.ok(!sv.okunamayanlar.includes('depo'));
+    // Kaynak hata verirse "depo" okunamadı; emirler yine gelir.
+    const bozuk = async (): Promise<never> => { throw new Error('deneme: sevk okunamadı'); };
+    const b = await o().vt.okumaTx(async (db) => servis.uretimEmriIsleri(db, await oturumKisisi('depo'), undefined, undefined, { sevk: bozuk, siparis }));
+    assert.deepEqual(b.okunamayanlar, ['depo']);
+    assert.ok(b.satirlar.some((x) => x.emirId === emir.id));
   });
 });

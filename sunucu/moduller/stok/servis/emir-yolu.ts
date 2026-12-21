@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { Gunluk } from '#cekirdek/gunluk.ts';
-import type { EmirYoluSatiri, UretimEmriIsleriCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { Kullanici } from '#cekirdek/yetki.ts';
+import type { EmirYoluSatiri, IsSatiri, UretimEmriIsleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { istasyonAdlari } from '../../istasyonlar/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
@@ -8,9 +9,10 @@ import { emirTedarikDurumlari } from '../../satin-alma/disari.ts';
 import { emirlerinSevkDurumu, emirlerinSevkleri } from '../../sevkiyat/disari.ts';
 import { siparisSatiriOzetleri } from '../../siparisler/disari.ts';
 import { acikEmirKimlikleri, emirlerinMalzemeIhtiyaci, emirYoluEmirleri, fasonGonderimleri, type EmirYoluEmri } from '../../uretim-emirleri/disari.ts';
-import { bindenMetin, emirIsi, emirSevkDurumu, emirYoluAdimDurumu, emirYoluAsamasi, konumlariTopla } from '../kurallar.ts';
+import { bindenMetin, emirIsi, emirSevkDurumu, emirYoluAdimDurumu, emirYoluAsamasi, fasonSatirlariniBirlestir, isEylemleriniSuz, isKaynagiOkunurMu, konumlariTopla, type FasonEsi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { ilkAdimlar, type IlkAdim } from './emir-isleri.ts';
+import { IS_OKUYUCULARI } from './isler.ts';
 import { lotSonAdimlari } from './uretim-lotu.ts';
 
 type Okunamayan = UretimEmriIsleriCevabi['okunamayanlar'][number];
@@ -21,7 +23,7 @@ type Konum = { yer: string; adet: number };
 // "okunamadı" listesine girer, sütunu boş gelir, sıfır uydurulmaz. Okuma işleminde ara nokta açılamaz (kayitNoktasi okumada yasak):
 // zorunlu okumalar önce, isteğe bağlılar sonra koşar; veritabanı hatası işlemi iptal ederse sonraki kaynaklar da okunamadı diye gelir.
 // Cevapta fiyat ve tutar yoktur (sipariş satırının yalnız firması okunur).
-export async function uretimEmriIsleri(db: Db, gunluk?: Gunluk, tedarikOku: typeof emirTedarikDurumlari = emirTedarikDurumlari): Promise<UretimEmriIsleriCevabi> {
+export async function uretimEmriIsleri(db: Db, k: Kullanici, gunluk?: Gunluk, tedarikOku: typeof emirTedarikDurumlari = emirTedarikDurumlari, okuyucular: Pick<typeof IS_OKUYUCULARI, DepoKaynagi> = IS_OKUYUCULARI): Promise<UretimEmriIsleriCevabi> {
   const kimlikler = await acikEmirKimlikleri(db);
   const emirler = await emirYoluEmirleri(db, kimlikler.map((e) => e.id));
   const adimlar = emirler.flatMap((e) => e.adimlar.map((a) => ({ e, a })));
@@ -46,6 +48,7 @@ export async function uretimEmriIsleri(db: Db, gunluk?: Gunluk, tedarikOku: type
   const firmalar = await oku('siparis', () => siparisFirmalari(db, emirler), new Map<number, string>());
   const sevkDurumu = await oku('sevk', () => emirlerinSevkDurumu(db, emirler.map((e) => e.id)), null);
   const sevkler = sevkDurumu === null ? null : await oku('sevk', () => emirlerinSevkleri(db, emirler.map((e) => e.id)), null);
+  const depo = await emreBagliIsler(db, k, okuyucular, (t) => { if (!okunamayanlar.includes(t)) okunamayanlar.push(t); }, gunluk);
 
   return {
     okunamayanlar,
@@ -56,7 +59,7 @@ export async function uretimEmriIsleri(db: Db, gunluk?: Gunluk, tedarikOku: type
         const g = gonderimler.get(a.isEmriId);
         const d = emirYoluAdimDurumu({ ...a, gidecek: g !== undefined && g.siradaki && g.gonderilebilir > g.gonderilen });
         const ihtiyac = (ihtiyaclar.get(e.id) ?? []).find((m) => m.opNo === a.opNo);
-        const k = ihtiyac === undefined ? undefined : malzemeAdi.get(ihtiyac.malzemeNo);
+        const kart = ihtiyac === undefined ? undefined : malzemeAdi.get(ihtiyac.malzemeNo);
         return {
           isEmriId: a.isEmriId, opNo: a.opNo, ad: a.ad, fason: a.fason,
           yer: a.fason ? (a.fasonFirmaId === null ? null : fasonFirmalari.get(a.fasonFirmaId) ?? null) : a.istasyonId === null ? null : istasyonlar.get(a.istasyonId) ?? null,
@@ -65,17 +68,19 @@ export async function uretimEmriIsleri(db: Db, gunluk?: Gunluk, tedarikOku: type
           hazir: a.fason ? (a.gonderilen > 0 ? a.donenSaglam : null) : a.saglam,
           hurda: a.fason ? (a.gonderilen > 0 ? a.donenHurda : null) : a.hurda,
           konumlar: konumlar.get(e.id)?.op.get(a.opNo) ?? [],
-          malzeme: k === undefined ? null : k.ad ?? k.kod,
+          malzeme: kart === undefined ? null : kart.ad ?? kart.kod,
+          isler: depo.filter((x) => x.isEmriId === a.isEmriId).map((x) => isSatiri(x, e)),
         };
       });
       const sevk = sevkDurumu === null ? null : emirSevkDurumu(sevkDurumu.get(e.id));
+      const urunSevkleri = depo.filter((x) => x.emirId === e.id && x.isEmriId == null && x.tur === 'sevk');
       const sonSevk = sevkler?.get(e.id)?.at(-1);
       const son = operasyonlar.at(-1);
       return {
         emirId: e.id, emirNo: e.emirNo, urun: e.parcaAd || null,
         firma: firmalar.get(e.id) ?? sonSevk?.firmaAdi ?? null,
         adet: e.adet, uretilen: son?.hazir ?? null,
-        asama: emirYoluAsamasi({ malzeme, adimlar: operasyonlar, sevk }),
+        asama: emirYoluAsamasi({ malzeme, adimlar: operasyonlar, sevk, sevkIsi: urunSevkleri.length > 0 }),
         siradaki: malzeme?.eylem ?? null,
         konumlar: konumlar.get(e.id)?.emir ?? [],
         malzeme: malzeme === null ? null : { ...malzeme.ozet },
@@ -83,9 +88,33 @@ export async function uretimEmriIsleri(db: Db, gunluk?: Gunluk, tedarikOku: type
           ...sevk, tarih: sonSevk?.tarih ?? null, adet: sonSevk?.adet == null ? null : Math.round(Number(sonSevk.adet)), nokta: sonSevk?.noktaAdi ?? null,
         },
         operasyonlar,
+        isler: urunSevkleri.map((x) => isSatiri(x, e)),
       };
     }),
   };
+}
+
+// D2: emre bağlı depo işleri Depo işlerinin kendi okuyucularından (fason dönüşü sipariş, gidiş ve ürün sevki depo sevk listesi); fason
+// gidişi ile dönüşü orada olduğu gibi birleşir, eylemler aynı yetki süzgecinden geçer. Okuma yetkisi olmayan kaynak okunmaz (satır yok);
+// okunamayan kaynak "depo" olarak bildirilir.
+type DepoKaynagi = 'siparis' | 'sevk';
+type DepoIsi = IsSatiri & FasonEsi & { emirId?: number | null; opNo?: number | null };
+async function emreBagliIsler(db: Db, k: Kullanici, okuyucular: Pick<typeof IS_OKUYUCULARI, DepoKaynagi>, okunamadi: (t: Okunamayan) => void, gunluk?: Gunluk): Promise<DepoIsi[]> {
+  const l: DepoIsi[] = [];
+  for (const kaynak of ['siparis', 'sevk'] as const) {
+    if (!isKaynagiOkunurMu(kaynak, k.islemler)) continue;
+    try { l.push(...(await okuyucular[kaynak](db, k)) as DepoIsi[]); } catch (hata) {
+      gunluk?.uyar(`üretim emri işleri: depo ${kaynak} okunamadı`, hata);
+      okunamadi('depo');
+    }
+  }
+  return fasonSatirlariniBirlestir(l.filter((x) => x.emirId != null)).map((x) => ({ ...isEylemleriniSuz(x, k.islemler), emirId: x.emirId ?? null, isEmriId: x.isEmriId ?? null }));
+}
+// Satır istemciye Depo işlerindeki biçimiyle gider; okuyucunun iç alanları (eşleşme ve proje bağları) silinir.
+function isSatiri(x: DepoIsi, e: EmirYoluEmri): IsSatiri {
+  const s: DepoIsi & { projeId?: unknown; kabulSatirId?: unknown; malzemeId?: unknown } = { ...x };
+  delete s.emirId; delete s.opNo; delete s.isEmriId; delete s.fasonGidisi; delete s.projeId; delete s.kabulSatirId; delete s.malzemeId;
+  return { ...s, emir: { id: e.id, no: e.emirNo, urun: e.parcaAd || null, opNo: x.opNo ?? null }, ust: null };
 }
 
 // İlk hammadde adımının özeti: durum ve eylem Depo işlerindeki emir satırıyla aynı kuraldan (emirIsi); hepsi verilince "Verildi".
