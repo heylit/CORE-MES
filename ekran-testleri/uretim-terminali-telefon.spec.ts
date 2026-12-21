@@ -764,6 +764,24 @@ test('geniş ekranda uygulama düzeni yok (bugünkü terminal)', async ({ page, 
   await expect(page.locator('.tc-kabuk .tc-bildirim-zil')).toBeVisible();
 });
 
+// 21.12 kullanıcı: genişte üst çubuktaki saat kutusu beyaz ve hizasızdı. Kutu öteki üst kutularla aynı zeminde, aynı boyda ve aynı hizada.
+test('geniş ekranda saat kutusu üst çubuğun öteki kutularıyla aynı zemin, boy ve hizada', async ({ page, ac: git }, bilgi) => {
+  test.skip(bilgi.project.name !== 'g1280', 'yalnız geniş');
+  const t = String(Date.now());
+  await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: t, surum: 1, govde: { ...paket(1), id: t } }] } }));
+  await page.route('**/api/uretim-emirleri/*/hatali-kayitlari/iptal-adayi*', (r) => r.fulfill({ json: { kayit: null, engel: null, bitis: null } }));
+  await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
+  await git('/uretim-terminali');
+  const saat = page.locator('.tc-kabuk-ust .tc-ay1-saat-buyuk');
+  const yer = page.locator('.tc-kabuk-ust .tc-ay1-yer').first();
+  await expect(saat).toBeVisible({ timeout: 20_000 });
+  const [s, y] = [(await saat.boundingBox())!, (await yer.boundingBox())!];
+  expect(Math.abs(s.height - y.height)).toBeLessThanOrEqual(1);
+  expect(Math.abs(s.y - y.y)).toBeLessThanOrEqual(1);
+  const zemin = (l: typeof saat) => l.evaluate((d) => getComputedStyle(d).backgroundColor);
+  expect(await zemin(saat)).toBe(await zemin(yer));
+});
+
 // Gözden geçirme 09.12: genişte "Sıradaki işe hazırlan" şeridinde (numune şeridi yokken) "Hazırla" düğmesi daralıp yazısı kapat düğmesine biniyordu.
 test('geniş ekranda Şimdi şeridinin düğmeleri üst üste binmez, yazıları taşmaz', async ({ page, ac: git }, bilgi) => {
   test.skip(bilgi.project.name !== 'g1280', 'yalnız geniş');
