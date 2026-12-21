@@ -60,7 +60,7 @@ export async function uretimEmriIsleri(db: Db, k: Kullanici, gunluk?: Gunluk, te
     okunamayanlar,
     satirlar: emirler.map((e): EmirYoluSatiri => {
       const ilk = ilkler.get(e.id);
-      const malzeme = ilk === undefined ? null : malzemeOzeti(ilk);
+      const malzeme = ilk === undefined ? null : malzemeOzeti(ilk, k.islemler);
       const operasyonlar = e.adimlar.map((a) => {
         const g = gonderimler.get(a.isEmriId);
         const d = emirYoluAdimDurumu({ ...a, gidecek: g !== undefined && g.siradaki && g.gonderilebilir > g.gonderilen });
@@ -125,10 +125,12 @@ function isSatiri(x: DepoIsi, e: EmirYoluEmri): IsSatiri {
   return { ...s, emir: { id: e.id, no: e.emirNo, urun: e.parcaAd || null, opNo: x.opNo ?? null }, ust: null };
 }
 
-// İlk hammadde adımının özeti: durum ve eylem Depo işlerindeki emir satırıyla aynı kuraldan (emirIsi); hepsi verilince "Verildi".
-function malzemeOzeti(ilk: IlkAdim): { bekliyor: boolean; durum: string; ton: EmirYoluSatiri['asama']['ton']; eylem: EmirYoluSatiri['siradaki']; ozet: NonNullable<EmirYoluSatiri['malzeme']> } {
+// İlk hammadde adımının özeti: durum ve eylem tek kuraldan (emirIsi); hepsi verilince "Verildi".
+function malzemeOzeti(ilk: IlkAdim, islemler: readonly string[]): { bekliyor: boolean; durum: string; ton: EmirYoluSatiri['asama']['ton']; eylem: EmirYoluSatiri['siradaki']; ozet: NonNullable<EmirYoluSatiri['malzeme']> } {
   const g = ilk.girdi;
-  const is = emirIsi(g);
+  const ham = emirIsi(g);
+  // Düğme yalnız yetkisi olana (Depo işlerindeki süzgeç): Malzeme hazırla stok.transfer ile stok.istek, teslim stok.transfer ister.
+  const is = ham === null ? null : isEylemleriniSuz(ham, islemler);
   const durum = is === null ? 'Verildi' : is.durum;
   const ton = is === null ? 'tamam' : is.ton === 'uyari' ? 'uyari' : 'bilgi';
   const e = is?.eylemler.find((x) => x.anahtar === 'malzeme-hazirla' || x.anahtar === 'teslim-et');
