@@ -14,7 +14,7 @@ const ISTEK = isSatiri({ anahtar: 'istek:5', tur: 'istek', no: 'MI-000005', ozet
 const tablo = () => screen.getByRole('table', { name: 'Bekleyen depo işleri' });
 
 describe('Depo işleri tablosu (4470 D3, T9)', () => {
-  it('4638 D1: emirli işte Üretim emri sütunu no ve OP, ipucunda ürün; emirsiz işte boş; fason satırında sevk eylemi Gönder', async () => {
+  it('4638 D1, 4643: emirli işte Üretim emri sütunu no, İş emri sütunu no-OP, ipucunda ürün; emirsiz işte boş; fason satırında sevk eylemi Gönder', async () => {
     const EMIRLI = { ...KABUL, emir: { id: 9, no: 'ORN-UE-9', urun: 'ORN Flanş', opNo: null } };
     const FASON = isSatiri({ anahtar: 'fason:77', tur: 'fason', no: 'SA-000108', ozet: 'ORN kaplama gidecek', eylemler: [{ anahtar: 'sevk-et', kayitId: 55 }],
       emir: { id: 9, no: 'ORN-UE-9', urun: 'ORN Flanş', opNo: 30 } });
@@ -23,11 +23,17 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     ac('/stok');
     await screen.findByText('ORN sac kabul');
     const basliklar = within(tablo()).getAllByRole('columnheader').map((h) => h.textContent?.trim());
-    expect(basliklar.slice(0, 2)).toEqual(['No', 'Üretim emri']);
-    const hucre = (no: string) => within(within(tablo()).getByText(no).closest('tr')!).getAllByRole('cell')[1]!;
+    // 4643 Arayüz: emir sütunları Malzeme/Kalite/Ölçü/Miktar'dan sonra; 768'de İş ve Durum, 1280'de malzeme bilgisi ilk ekranda.
+    expect(basliklar.slice(0, 3)).toEqual(['No', 'İş', 'Durum']);
+    expect(basliklar.indexOf('Üretim emri')).toBeGreaterThan(basliklar.indexOf('Malzeme'));
+    expect(basliklar[basliklar.indexOf('Üretim emri') + 1]).toBe('İş emri');
+    const sutun = (no: string, ad: string) => within(tablo()).getByText(no).closest('tr')!.querySelector(`td[data-sutun="${ad}"]`)!;
+    const hucre = (no: string) => sutun(no, 'emir');
     expect(hucre('SA-000007').textContent).toBe('ORN-UE-9');
     expect(hucre('SA-000007').querySelector('[title]')?.getAttribute('title')).toBe('ORN Flanş');
-    expect(hucre('SA-000108').textContent).toBe('ORN-UE-9 · OP 30');
+    expect(hucre('SA-000108').textContent).toBe('ORN-UE-9');
+    expect(sutun('SA-000108', 'isEmri').textContent).toBe('ORN-UE-9-30');
+    expect(sutun('SA-000007', 'isEmri').textContent).toContain('—');
     expect(hucre('SA-000008').textContent).not.toContain('ORN-UE');
     const fason = within(tablo()).getByText('SA-000108').closest('tr')!;
     expect(within(fason).getByRole('button', { name: 'Gönder' })).toBeTruthy();
@@ -44,22 +50,21 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     ac('/stok');
     const ana = (await screen.findByText('İlk HM adımı OP 10')).closest('tr')!;
     expect(within(ana).getByText('Emir')).toBeTruthy();
-    expect(within(ana).getAllByRole('cell').filter((c) => c.textContent?.includes('ORN-UE-9'))).toHaveLength(1);
-    // Arayüz D3: gruplu listede sütun yalnız OP taşır, başlık kısa; emir satırındaki hücre "—" değil boş.
-    const basliklar = within(tablo()).getAllByRole('columnheader').map((h) => h.textContent ?? '');
-    expect(basliklar.some((b) => b.startsWith('OP'))).toBe(true);
-    expect(basliklar.some((b) => b.includes('Üretim emri'))).toBe(false);
-    expect(ana.querySelector('td[data-sutun="emir"]')?.textContent).toBe('');
-    expect(within(tablo()).queryByText('ORN mil isteği')).toBeNull();
-    fireEvent.click(within(ana).getByRole('button', { name: /^Aç: / }));
-    const alt = (await within(tablo()).findByText('ORN mil isteği')).closest('tr')!;
-    expect(alt.hasAttribute('data-alt-satir')).toBe(true);
-    expect(within(alt).getAllByRole('cell').map((c) => c.textContent)).toContain('OP 20');
-    expect(alt.textContent).not.toContain('ORN-UE-9');
+    // 4643: emir satırında da Üretim emri ve İş emri dolu (kullanıcı: "üretim emrinde bir şey yazmıyor").
+    expect(ana.querySelector('td[data-sutun="emir"]')?.textContent).toBe('ORN-UE-9');
+    expect(ana.querySelector('td[data-sutun="isEmri"]')?.textContent).toBe('ORN-UE-9-10');
+    // 4643: açılır satır yok; emre bağlı iş emir satırının hemen ardında, düz satır.
+    expect(within(ana).queryByRole('button', { name: /^Aç: / })).toBeNull();
+    const alt = within(tablo()).getByText('ORN mil isteği').closest('tr')!;
+    expect(alt.hasAttribute('data-alt-satir')).toBe(false);
+    expect(ana.nextElementSibling).toBe(alt);
+    expect(alt.querySelector('td[data-sutun="isEmri"]')?.textContent).toBe('ORN-UE-9-20');
     fireEvent.click(within(ana).getByRole('button', { name: 'Malzeme hazırla' }));
     await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST' && i.yol === '/stok/uretim-emirleri/9/malzeme-hazirla')).toBe(true));
     const g = istekler.find((i) => i.yol === '/stok/uretim-emirleri/9/malzeme-hazirla')!.govde as { kaynakKimligi: string };
     expect(g.kaynakKimligi.length).toBeGreaterThan(8);
+    // 4643 D2: hazırla ara adımı açar: açılan isteğin hazırlık (teslim) penceresi hemen gelir (raf, lot, refakat kartı orada).
+    await waitFor(() => expect(istekler.some((i) => i.yontem === 'GET' && i.yol === '/stok/malzeme-istekleri/41')).toBe(true));
   });
   it('4638 D3: emir satırında istek teslimi Malzeme teslim et; tür süzgecinde liste düz', async () => {
     const EMIR = isSatiri({ anahtar: 'emir:9', tur: 'uretim', no: 'ORN-UE-9', ozet: 'İlk HM adımı OP 10', durum: 'Hazırlandı',
@@ -72,6 +77,53 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     fireEvent.click(within(screen.getByRole('group', { name: 'Depo işleri özeti' })).getAllByRole('button')[0]!);
     const satir = (await within(tablo()).findByText('ORN mil isteği')).closest('tr')!;
     expect(satir.hasAttribute('data-alt-satir')).toBe(false);
+  });
+  it('4643: liste düz; emre bağlı iş aramayla ve iş emri numarasıyla bulunur', async () => {
+    const EMIR = isSatiri({ anahtar: 'emir:9', tur: 'uretim', no: 'ORN-UE-9', ozet: 'İlk HM adımı OP 10', durum: 'Malzeme bekliyor',
+      eylemler: [{ anahtar: 'malzeme-hazirla', kayitId: 9 }], emir: { id: 9, no: 'ORN-UE-9', urun: null, opNo: 10 }, ust: null });
+    const ALT = { ...ISTEK, emir: { id: 9, no: 'ORN-UE-9', urun: null, opNo: 20 }, ust: 'emir:9' };
+    sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([ALT, KABUL, EMIR])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
+    ac('/stok');
+    await screen.findByText('İlk HM adımı OP 10');
+    // Emre bağlı iş, sunucu sırası ne olursa olsun emir satırının ardında.
+    const govde = within(tablo()).getAllByRole('row').slice(1).map((r) => r.textContent ?? '');
+    expect(govde.findIndex((t) => t.includes('ORN mil isteği'))).toBe(govde.findIndex((t) => t.includes('İlk HM adımı OP 10')) + 1);
+    const kutu = screen.getByRole('searchbox');
+    fireEvent.change(kutu, { target: { value: 'mil isteği' } });
+    await waitFor(() => expect(within(tablo()).queryByText('ORN sac kabul')).toBeNull());
+    expect(within(tablo()).getByText('ORN mil isteği')).toBeTruthy();
+    fireEvent.change(kutu, { target: { value: 'ORN-UE-9-20' } });
+    await waitFor(() => expect(within(tablo()).queryByText('İlk HM adımı OP 10')).toBeNull());
+    expect(within(tablo()).getByText('ORN mil isteği')).toBeTruthy();
+  });
+  it('4643: Kalite, Ölçü ve Lot kalitesi sütunları malzemenin yanında; hiçbir işte yoksa çizilmez', async () => {
+    const DOLU = { ...KABUL, malzeme: 'ORN çubuk', kalite: 'S235 deneme', olcu: 'Ø50×3000 mm', lotKalite: 'karar_bekliyor' as const };
+    sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([DOLU, ISTEK])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
+    ac('/stok');
+    await screen.findByText('ORN sac kabul');
+    const basliklar = within(tablo()).getAllByRole('columnheader').map((h) => h.textContent?.trim());
+    expect(basliklar.slice(basliklar.indexOf('Malzeme'), basliklar.indexOf('Malzeme') + 4)).toEqual(['Malzeme', 'Kalite', 'Ölçü', 'Lot kalitesi']);
+    const satir = within(tablo()).getByText('ORN sac kabul').closest('tr')!;
+    expect(satir.querySelector('td[data-sutun="kalite"]')?.textContent).toBe('S235 deneme');
+    expect(satir.querySelector('td[data-sutun="olcu"]')?.textContent).toBe('Ø50×3000 mm');
+    // 4643 b: karar bekleyen lot kullanıcı dilinde Karantina; lotu olmayan işte boş.
+    expect(satir.querySelector('td[data-sutun="lotKalite"]')?.textContent).toBe('Karantina');
+    expect(within(tablo()).getByText('ORN mil isteği').closest('tr')!.querySelector('td[data-sutun="lotKalite"]')?.textContent).not.toContain('Karantina');
+    cleanup();
+    sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([KABUL])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
+    ac('/stok');
+    await screen.findByText('ORN sac kabul');
+    expect(within(tablo()).getAllByRole('columnheader').map((h) => h.textContent?.trim())).not.toContain('Kalite');
+    expect(within(tablo()).getAllByRole('columnheader').map((h) => h.textContent?.trim())).not.toContain('Lot kalitesi');
+  });
+  it('4643: depodan yapılacak adımı olmayan işte İşlem hücresi boş değil çizgi', async () => {
+    const BEKLER = { ...ISTEK, eylemler: [] };
+    sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([BEKLER, KABUL])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
+    ac('/stok');
+    await screen.findByText('ORN sac kabul');
+    const islem = within(tablo()).getByText(BEKLER.no).closest('tr')!.querySelector('td[data-sutun="islem"]')!;
+    expect(islem.textContent).toBe('—');
+    expect(islem.querySelector('[title]')?.getAttribute('title')).toBe('Bu işte depodan yapılacak adım yok');
   });
   it('4548: bilgi panosu tablonun üstünde; kart tür süzgecidir, yeniden basınca kalkar; ilk dört tür her zaman, öteki yalnız işi varken', async () => {
     const UYARI = isSatiri({ anahtar: 'pano:eksi', tur: 'uyari', no: '2', ozet: '2 malzeme eksi bakiyede', ton: 'hata' });

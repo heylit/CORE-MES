@@ -32,6 +32,8 @@ import { onayAdi, OnayRozeti } from './paneller.tsx';
 import { QrPenceresi, SahaGorunumu } from './Saha.tsx';
 import { AktifSuzgecler } from './Suzgecler.tsx';
 import { UstSuzgecler } from './UstSuzgecler.tsx';
+import { useKatalogLogoAramasi } from './LogoAramasi.tsx';
+import { LOGO_ARAMA_EN_AZ } from '../../logo-secim.ts';
 import {
   dogrusalAgirlik, erpKodu, formMetni, GRUPLAMALAR, grupSayilari, grupYolu, gruplamaMi, kaliteMetni, kategoriAdi, KATEGORISIZ, musteriKodu, resimNo,
   resimRevizyonu, tabloSirasi, turAdi, turKisa, turOf,
@@ -245,6 +247,9 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   const sayfaNolari = useMemo(() => sayfaSatirlari.map((k) => k.no), [sayfaSatirlari]);
   const logoRozet = useLogoRozetleri('malzeme', sayfaNolari);
   const metinTabani = useMemo(() => metinListesi(kartlar, ara, standartAdlari(ortam.malzemeAyari)).map((k) => k.kayit), [kartlar, ara, ortam.malzemeAyari]);
+  // 4654: arama metni Logo'da da kendiliğinden aranır (yalnız metin; süzgeç ve gruplama Logo'ya gitmez). Liste beklemez.
+  const logoyaGiden = ara.trim().length >= LOGO_ARAMA_EN_AZ;
+  const logo = useKatalogLogoAramasi({ metin: ara, yazabilir: yetki.yaz, kartAc: (kimlik) => git.katalog(kimlik), katalogdaVar: liste.length > 0 });
 
   useEffect(() => { seciliYaz((s) => secimiBuda(s, kartlar)); }, [kartlar]);
   // İlk çizimde sayfa sıfırlanmaz: geri dönüşte saklanan sayfa korunur.
@@ -406,6 +411,7 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
               </details>
             </div>
             <AktifSuzgecler sec={sec} adet={liste.length} degistir={secYaz} b={b} />
+            {yetki.yaz && logoyaGiden && (logo.neden !== null ? <p className="tc-mk-logo-not">Logo'da aranmadı: {logo.neden}</p> : logo.serit)}
             {secili.size > 0 && (
               <div className="tc-mk-secim" role="region" aria-label="Seçili kartlar">
                 <span>{secili.size} kayıt seçili</span>
@@ -447,7 +453,7 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
               satirlar={sayfaSatirlari}
               satirAnahtari={(k) => k.kimlik}
               satirSec={(k) => kartAc(k.kimlik)}
-              bosMesaj="Arama ve süzgeçlerle eşleşen kart yok."
+              bosMesaj={logoyaGiden && metinTabani.length === 0 ? `"${ara.trim()}" katalogda yok.` : 'Arama ve süzgeçlerle eşleşen kart yok.'}
               sayfalama={{ sayfa, sayfaBoyu: SAYFA_BOYU, toplam: liste.length, degistir: sayfaYaz }}
             />
           </div>
