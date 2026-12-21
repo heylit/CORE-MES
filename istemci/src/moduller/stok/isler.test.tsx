@@ -63,6 +63,8 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST' && i.yol === '/stok/uretim-emirleri/9/malzeme-hazirla')).toBe(true));
     const g = istekler.find((i) => i.yol === '/stok/uretim-emirleri/9/malzeme-hazirla')!.govde as { kaynakKimligi: string };
     expect(g.kaynakKimligi.length).toBeGreaterThan(8);
+    // 4643 D2: hazırla ara adımı açar: açılan isteğin hazırlık (teslim) penceresi hemen gelir (raf, lot, refakat kartı orada).
+    await waitFor(() => expect(istekler.some((i) => i.yontem === 'GET' && i.yol === '/stok/malzeme-istekleri/41')).toBe(true));
   });
   it('4638 D3: emir satırında istek teslimi Malzeme teslim et; tür süzgecinde liste düz', async () => {
     const EMIR = isSatiri({ anahtar: 'emir:9', tur: 'uretim', no: 'ORN-UE-9', ozet: 'İlk HM adımı OP 10', durum: 'Hazırlandı',
