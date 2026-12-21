@@ -2011,14 +2011,23 @@ button.tc-ay1-makine-serit { cursor: pointer; }
 .tc-ay1-kabukta .tc-ay1-kisi-kalem { flex: 0 1 auto; min-inline-size: 11rem; }
 .tc-ay1-kabukta .tc-ay1-kisi-kalem b { min-width: 0; }
 .tc-ay1-kabukta .tc-ay1-kisi-kalem b { font-family: var(--font-ana); font-weight: 800; }
-.tc-ay1-kabukta .tc-ay1-saat-buyuk { display: grid; justify-items: end; padding-inline: var(--b-3); border-radius: var(--yari-2); background: var(--hazard); color: var(--on-hazard); }
+/* Saat kutusu öteki üst kutularla aynı: kuşak zemini, aynı boy ve çizgi; saat solda, vardiya ve bağlantı sağında iki satır (21.12 kullanıcı:
+   beyaz ve hizasızdı). */
+.tc-ay1-kabukta .tc-ay1-saat-buyuk {
+  display: flex; align-items: center; gap: var(--b-3); block-size: var(--dokunma); padding-inline: var(--b-3);
+  border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); background: var(--panel2); color: var(--ink);
+}
+.tc-ay1-kabukta .tc-ay1-saat-buyuk .tc-ay1-saat-alt { flex-direction: column; align-items: flex-start; justify-content: center; gap: var(--b-1); }
 .tc-ay1-kabukta .tc-ay1-saat-buyuk > b { font-size: var(--yazi-2xl); line-height: 1; letter-spacing: 0.02em; }
 .tc-ay1-kabukta .tc-ay1-saat-buyuk small { display: inline; color: inherit; opacity: 0.85; font-size: var(--yazi-xs); font-weight: 700; white-space: nowrap; }
 /* Vardiya satırı saatten geniş olabilir: kutu satırın boyuna göre genişler, yazı kutunun kenarına yapışmaz. */
 .tc-ay1-kabukta .tc-ay1-saat-buyuk .tc-ay1-saat-alt { min-inline-size: max-content; }
 @media (max-width: 1599px) { .tc-ay1-kabukta .tc-ay1-saat-buyuk .tc-ay1-saat-tarih { display: none; } }
 @media (max-width: 1439px) {
-  .tc-ay1-kabukta .tc-ay1-saat-buyuk { padding-inline: var(--b-1); }
+  /* Dar genişte saat ve vardiya alt alta, ortalı (kutu boyu öteki kutularla aynı kalır). */
+  .tc-ay1-kabukta .tc-ay1-saat-buyuk { flex-direction: column; justify-content: center; gap: 0; padding-inline: var(--b-2); }
+  .tc-ay1-kabukta .tc-ay1-saat-buyuk > b { font-size: var(--yazi-xl); }
+  .tc-ay1-kabukta .tc-ay1-saat-buyuk .tc-ay1-saat-alt { align-items: center; }
   .tc-ay1-kabukta .tc-ay1-saat-buyuk .tc-ay1-saat-uzun, .tc-ay1-kabukta .tc-ay1-saat-buyuk .tc-rozet { display: none; }
   .tc-ay1-kabukta .tc-ay1-yer b small { display: none; }
   /* Kabuk menüsü açıkken 1280'de istasyon ve makine kodu hiç kısalmaz (3392); yer daralınca yalnız kişinin adı kısalır, tamamı title'da. */
