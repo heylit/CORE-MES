@@ -2,9 +2,10 @@ import type { Db } from '#cekirdek/db.ts';
 import type { UretimAkisiPenceresi } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { emrinBirlesmisKollari, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
-import { akisDuzeltBilgisi, binde, bindenMetin } from './kurallar.ts';
+import { akisDuzeltBilgisi, binde, bindenMetin, parcaninCiktigiAdim } from './kurallar.ts';
 import type { AkisDuzeltBilgisi } from './kurallar.ts';
 import { adimRotaYerleri } from './servis/rota-yeri.ts';
+import { teslimRotasi } from './servis/teslim-rotasi.ts';
 import * as servis from './servis/uretim.ts';
 import * as sorgular from './sorgular.ts';
 import * as s from './sorgular/uretim-akisi/sorgular.ts';
@@ -30,9 +31,27 @@ function satirDuzeltmesi(s: StokAkisKaynakSatiri): AkisDuzeltBilgisi | null {
   });
 }
 
+// 4666: adıma bağlanmamış emirli teslim satırında Adım parçanın çıktığı adımdır (statüsünden; statüsüz parçada boş kalır). Nereden ve
+// Nereye değişmez; kayıt değişmez, yalnız gösterilen adım.
+async function ciktigiAdimlar(db: Db, satirlar: StokAkisKaynakSatiri[]): Promise<StokAkisKaynakSatiri[]> {
+  const adimsiz = satirlar.filter((x) => x.teslimId !== null && x.isEmriId === null && x.emirId !== null && (x.tur === 'teslim_gonderildi' || x.tur === 'teslim_kapandi'));
+  if (adimsiz.length === 0) return satirlar;
+  const statu = new Map((await s.teslimStatuleri(db, [...new Set(adimsiz.map((x) => x.teslimId!))])).map((t) => [t.id, t.statuId]));
+  const rotalar = new Map<number, Awaited<ReturnType<typeof teslimRotasi>>>();
+  const adimi = new Map<number, number | null>();
+  for (const x of adimsiz) {
+    const st = statu.get(x.teslimId!) ?? null;
+    if (st === null || adimi.has(x.teslimId!)) continue;
+    let rota = rotalar.get(x.emirId!);
+    if (rota === undefined) { rota = await teslimRotasi(db, x.emirId!); rotalar.set(x.emirId!, rota); }
+    adimi.set(x.teslimId!, parcaninCiktigiAdim(rota, st)?.id ?? null);
+  }
+  return satirlar.map((x) => (adimsiz.includes(x) && adimi.get(x.teslimId!) != null ? { ...x, isEmriId: adimi.get(x.teslimId!)! } : x));
+}
+
 // 4248 G2: üretim akışının Malzeme ve Stok satırları; malzemenin adı katalogdan (kod, yoksa ad) okunur.
 export async function stokAkisKayitlari(db: Db, p: UretimAkisiPenceresi): Promise<StokAkisSatiri[]> {
-  const satirlar = await uretimAkisiStokKayitlari(db, p);
+  const satirlar = await ciktigiAdimlar(db, await uretimAkisiStokKayitlari(db, p));
   const kartlar = await malzemeOzetleri(db, satirlar.map((s) => s.malzemeId));
   return satirlar.map((s) => {
     const k = kartlar.get(s.malzemeId);

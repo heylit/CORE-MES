@@ -1731,9 +1731,11 @@ export const okutCozCevabi = z.discriminatedUnion('tur', [
   // 4404 D4: malzeme etiketi (TS). eylem okutana göredir (teslim-al, gonderdin, yolda, kapandi); kapanmış etikette `guncel` aynı emrin
   // malzemesiyle açılan en son teslimdir (parça şimdi orada ya da oraya yolda), yoksa null. Etiket okutma yetkisi olan herkese gelir.
   // 4475 D4: isi-ac / ise-git alınmış etiketin alan istasyonda işi açması (refakat kartı gibi, başlatmaz); adim etiketin alan adımı (yoksa null).
+  // 4666: bekliyor: adıma bağlanmamış alınmış teslimin parçası ilerlemedi, bırakıldığı yerde rotadaki sıradaki adımını (siradaki) bekler.
   z.object({
-    tur: z.literal('teslim'), kod: z.string(), teslim, eylem: z.enum(['teslim-al', 'isi-ac', 'ise-git', 'gonderdin', 'yolda', 'kapandi']), guncel: teslim.nullable(),
+    tur: z.literal('teslim'), kod: z.string(), teslim, eylem: z.enum(['teslim-al', 'isi-ac', 'ise-git', 'gonderdin', 'yolda', 'bekliyor', 'kapandi']), guncel: teslim.nullable(),
     adim: z.object({ opNo: z.number().int(), isEmriId: z.number().int() }).nullable().optional(),
+    siradaki: z.object({ opNo: z.number().int(), ad: z.string() }).optional(),
   }),
   // Eski refakat kartı (UE:<emir>, 614 3a): teslimde geçmez; depodan refakat kartı istenir.
   z.object({ tur: z.literal('eski-kart'), kod: z.string(), uretimEmriId: z.number().int() }),

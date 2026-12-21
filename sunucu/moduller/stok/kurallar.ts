@@ -1699,26 +1699,66 @@ export function refakatAnaEylemi(k: {
 // kişi başka istasyona yoldakinde yalnız bilgi görür. Kapanmış etiket eskidir (R1): onunla teslim alınmaz, parçanın şimdiki yeri gösterilir.
 // 4475 D4 (kart a, 4): ortak malzeme etiketi refakat kartı gibi işi odaklar ve açar, başlatmaz (2928 a). Alınmış etiket, okutanın kapsamındaki
 // alan istasyonda ve parça oradan ilerlememişse (sonraki teslim yok): adım başlamadıysa "İşi aç", çalışıyorsa "İşe git"; değilse eskidir.
-export type TeslimOkutEylemi = 'teslim-al' | 'isi-ac' | 'ise-git' | 'gonderdin' | 'yolda' | 'kapandi';
+export type TeslimOkutEylemi = 'teslim-al' | 'isi-ac' | 'ise-git' | 'gonderdin' | 'yolda' | 'bekliyor' | 'kapandi';
+// 4666: adıma bağlanmamış alınmış teslimin parçası ilerlemediyse etiket eski değildir: parça bırakıldığı yerde rotadaki sıradaki adımını
+// bekler (siradakiVar); hiçbir adımın işi açılmaz.
 export function teslimOkutEylemi(t: {
-  durum: TeslimDurumu; gonderenBenim: boolean; alabilir: boolean; burada?: boolean; adimDurumu?: string | null; sonrakiVar?: boolean;
+  durum: TeslimDurumu; gonderenBenim: boolean; alabilir: boolean; burada?: boolean; adimDurumu?: string | null; sonrakiVar?: boolean; siradakiVar?: boolean;
 }): TeslimOkutEylemi {
   if (t.durum === 'teslim' && t.burada === true && t.sonrakiVar !== true) {
     if (t.adimDurumu === 'bekliyor') return 'isi-ac';
     if (t.adimDurumu === 'calisiyor') return 'ise-git';
   }
+  if (t.durum === 'teslim' && t.sonrakiVar !== true && t.adimDurumu == null && t.siradakiVar === true) return 'bekliyor';
   if (t.durum !== 'yolda') return 'kapandi';
   if (t.gonderenBenim) return 'gonderdin';
   return t.alabilir ? 'teslim-al' : 'yolda';
 }
 
-// 4475 D4: okutulan etiketin alan adımı: kayıttaki adım (D1), yoksa hedef istasyondaki bitmemiş ilk adım (etiketin tahminiyle aynı).
-export function teslimHedefAdimi<A extends { isEmriId: number; opNo: number; istasyonId: number | null; durum: string }>(
-  adimlar: readonly A[], isEmriId: number | null, hedefIstasyonId: number | null,
-): A | null {
-  if (isEmriId !== null) return adimlar.find((a) => a.isEmriId === isEmriId) ?? null;
+// 4475 D4: okutulan etiketin alan adımı yalnız kayıttaki adımdır (D1). 4666: kayıtta adım yoksa yeniden tahmin edilmez; teslim anında
+// kural (teslimAdimiBul) adım bulmadıysa parça hiçbir adımın girdisi değildir.
+export function teslimHedefAdimi<A extends { isEmriId: number }>(adimlar: readonly A[], isEmriId: number | null): A | null {
+  return isEmriId === null ? null : adimlar.find((a) => a.isEmriId === isEmriId) ?? null;
+}
+
+// ---- 4666: teslimin adımı parçanın rotadaki yerinden ------------------------------------------------------------------------------
+// statuId adımın çıktı statüsüdür (son adımda ve statü açmayan adımda null). onculOpNolari dallı rotanın öncül bağıdır; null ise rotada
+// sırayla önceki adım öncüldür.
+export interface TeslimRotaAdimi { id: number; sira: number; opNo: number; ad: string; istasyonId: number | null; durum: string; statuId: number | null; onculOpNolari: number[] | null }
+const rotaSirasi = <A extends TeslimRotaAdimi>(adimlar: readonly A[]): A[] => [...adimlar].sort((a, b) => a.sira - b.sira || a.opNo - b.opNo);
+// Parçanın çıktısı olduğu adım: statüsü parçanınkiyle eşleşen ilk adım. Statüsüz parça hiçbir adımın çıktısı sayılmaz.
+export function parcaninCiktigiAdim<A extends TeslimRotaAdimi>(adimlar: readonly A[], parcaStatuId: number | null): A | null {
+  return parcaStatuId === null ? null : rotaSirasi(adimlar).find((a) => a.statuId === parcaStatuId) ?? null;
+}
+// Rotada adımın hemen ardından gelen adımlar (dallıda birden çok), sıra küçükten. İptal edilmiş ardıl atlanır, onun ardılları sayılır.
+export function rotadaHemenSonrakiler<A extends TeslimRotaAdimi>(adimlar: readonly A[], adim: A): A[] {
+  const sirali = rotaSirasi(adimlar);
+  const onculleri = (a: A, i: number): number[] => a.onculOpNolari ?? (i > 0 ? [sirali[i - 1]!.opNo] : []);
+  const gorulen = new Set<number>();
+  const sonuc: A[] = [];
+  const yuru = (k: A): void => {
+    sirali.forEach((a, i) => {
+      if (a.sira <= k.sira || gorulen.has(a.id) || !onculleri(a, i).includes(k.opNo)) return;
+      gorulen.add(a.id);
+      if (a.durum === 'iptal') yuru(a); else sonuc.push(a);
+    });
+  };
+  yuru(adim);
+  return rotaSirasi(sonuc);
+}
+// Teslimin bağlandığı adım (kişi adım seçmediyse). Adım çıktısı parça yalnız rotada hemen sonraki adıma bağlanır ve o adım hedef
+// istasyonda olmalıdır; değilse (başka yer, dış işlem) teslim adımsızdır, ileri adım yazılmaz. Statüsüz parçada (hammadde) hedef
+// istasyonun bitmemiş ilk adımı (142 a). Statüsü rotada bulunmayan parça adımsızdır.
+export function teslimAdimiBul<A extends TeslimRotaAdimi>(adimlar: readonly A[], parcaStatuId: number | null, hedefIstasyonId: number | null): A | null {
   if (hedefIstasyonId === null) return null;
-  return [...adimlar].sort((a, b) => a.opNo - b.opNo).find((a) => a.istasyonId === hedefIstasyonId && a.durum !== 'tamam' && a.durum !== 'iptal') ?? null;
+  if (parcaStatuId === null) return rotaSirasi(adimlar).find((a) => a.istasyonId === hedefIstasyonId && a.durum !== 'tamam' && a.durum !== 'iptal') ?? null;
+  const cikti = parcaninCiktigiAdim(adimlar, parcaStatuId);
+  return cikti === null ? null : rotadaHemenSonrakiler(adimlar, cikti).find((a) => a.istasyonId === hedefIstasyonId) ?? null;
+}
+// Adıma bağlanmamış teslimde parçanın rotada sıradaki adımı (etiket ve okutma gösterir, iş açmaz); adım çıktısı olmayan parçada null.
+export function parcaninSiradakiAdimi<A extends TeslimRotaAdimi>(adimlar: readonly A[], parcaStatuId: number | null): A | null {
+  const cikti = parcaninCiktigiAdim(adimlar, parcaStatuId);
+  return cikti === null ? null : rotadaHemenSonrakiler(adimlar, cikti)[0] ?? null;
 }
 
 // 4404 D5 (Risk k3): iş malzeme etiketiyle (TS) başlar; terminal etiketi emrin refakat kartına çevirtir, başlatma kartla gider. Etiket alınmış
@@ -2346,18 +2386,19 @@ export function rezervePaylari(miktar: bigint, agirliklar: readonly number[], ta
 // 4359: malzemenin stok ayrıntısını açan ucun yetkisi (uclar.ts GET /stok/malzemeler/:id; testle eşit tutulur).
 export const STOK_OKUMA_ISLEMLERI = ['sayfa.stok', ...STOK_ISLEMLERI] as const;
 
-// 4404: malzeme etiketindeki adım numaraları. Sonraki: hedef istasyondaki bitmemiş ilk adım (teslimin bağlandığı adım, 142 a).
-// Yapıldığı: kaynak istasyonda sonrakinden önceki son adım; sonraki yoksa kaynak istasyonun son adımı. İstasyon dışı uçta ya da
-// rotada karşılığı yoksa null (uydurulmaz). 4475: teslim kaydında adım varsa (hedefIsEmriId) sonraki odur, tahmin edilmez.
-export function teslimEtiketAdimlari(
-  adimlar: readonly { id?: number; opNo: number; sira: number; istasyonId: number | null; tamam: boolean }[], kaynakIstasyonId: number | null, hedefIstasyonId: number | null,
-  hedefIsEmriId: number | null = null,
-): { kaynak: number | null; hedef: number | null } {
-  const sirali = [...adimlar].sort((a, b) => a.sira - b.sira);
-  const kayitli = hedefIsEmriId === null ? undefined : sirali.find((a) => a.id === hedefIsEmriId);
-  const hedef = kayitli ?? (hedefIstasyonId === null ? undefined : sirali.find((a) => a.istasyonId === hedefIstasyonId && !a.tamam));
-  const kaynaktakiler = kaynakIstasyonId === null ? [] : sirali.filter((a) => a.istasyonId === kaynakIstasyonId && (hedef === undefined || a.sira < hedef.sira));
-  return { kaynak: kaynaktakiler.at(-1)?.opNo ?? null, hedef: hedef?.opNo ?? null };
+// 4404: malzeme etiketindeki adımlar. 4666: sonraki teslim kaydındaki adımdır (hedefIsEmriId; teslim anında teslimAdimiBul ya da kişinin
+// seçimi), etiket tahmin etmez. Adım çıktısı parçada yapıldığı parçanın çıktığı adım; kayıtta adım yoksa sonraki rotadaki sıradaki adımdır
+// (bağlı değil: rotadan, bırakılan yerden değil). Statüsüz parçada yapıldığı kaynak istasyonda sonrakinden önceki son adım; sonraki yoksa
+// kaynak istasyonun son adımı. Karşılığı yoksa null (uydurulmaz).
+export function teslimEtiketAdimlari<A extends TeslimRotaAdimi>(
+  adimlar: readonly A[], kaynakIstasyonId: number | null, hedefIsEmriId: number | null, parcaStatuId: number | null,
+): { kaynak: A | null; hedef: A | null; bagli: boolean } {
+  const sirali = rotaSirasi(adimlar);
+  const kayitli = hedefIsEmriId === null ? null : sirali.find((a) => a.id === hedefIsEmriId) ?? null;
+  const cikti = parcaninCiktigiAdim(sirali, parcaStatuId);
+  if (cikti !== null) return { kaynak: cikti, hedef: kayitli ?? parcaninSiradakiAdimi(sirali, parcaStatuId), bagli: kayitli !== null };
+  const kaynaktakiler = kaynakIstasyonId === null ? [] : sirali.filter((a) => a.istasyonId === kaynakIstasyonId && (kayitli === null || a.sira < kayitli.sira));
+  return { kaynak: kaynaktakiler.at(-1) ?? null, hedef: kayitli, bagli: kayitli !== null };
 }
 
 // 4492: sayım düzeltmesi önce emrin eksiden çevirdiği partisiz payı geri çevirir; istasyondaki açık eksi kapanır, partili parça adım

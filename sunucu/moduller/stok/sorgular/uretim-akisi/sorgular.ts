@@ -121,6 +121,11 @@ export function uretimAkisiStokKayitlari(db: Db, p: UretimAkisiPenceresi): Promi
   );
 }
 
+// 4666: adıma bağlanmamış teslimlerin parça statüsü (akış Adım sütunu parçanın çıktığı adımı yazar).
+export function teslimStatuleri(db: Db, idler: readonly number[]): Promise<{ id: number; statuId: number | null }[]> {
+  return db.sorgu<{ id: number; statuId: number | null }>(`SELECT id, statu_id AS "statuId" FROM stok_teslim WHERE id = ANY($1::int[])`, [idler]);
+}
+
 // ---- 4248 G5: adım düzeyinde Giren/Nereden/Nereye ---------------------------------------------------------------------------
 // Adımın üretime sarfı (geri alınmamış): malzeme başına net miktar ve son düşüldüğü konum.
 export function adimSarflari(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; malzemeId: number; miktar: string; sonKonumId: number }[]> {

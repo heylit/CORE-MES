@@ -11,6 +11,7 @@ import { TeslimSatiri } from './TeslimSatiri.tsx';
 // alınca ya da reddedince sonuç kapanır. Öteki durumlarda (gönderen, başka istasyon, eski etiket) yalnız bilgi.
 // 4475 D4 (kart a, 2A ve 4): ortak malzeme etiketi refakat kartı gibi işi odaklar ve açar, başlatmaz (2928 a): emirli yoldaki etikette üstte
 // büyük "Teslim al ve işi aç · OP n" (teslimi gönderilen miktarla alır, emri terminalde açar); alınmış etikette "İşi aç" ya da "İşe git".
+// 4666: adıma bağlanmamış teslimde iş açılmaz; yalnız teslim al (aşağıdaki satır).
 export function TeslimOkutmaSonucu({ c, salt, kapat }: { c: Extract<OkutCozCevabi, { tur: 'teslim' }>; salt: boolean; kapat: () => void }) {
   const t = c.teslim;
   const eski = c.eylem === 'kapandi';
@@ -29,7 +30,7 @@ export function TeslimOkutmaSonucu({ c, salt, kapat }: { c: Extract<OkutCozCevab
           <Dugme simge="x" aria-label="Okutma sonucunu kapat" onClick={kapat} />
         </div>
         <p className={eski ? 'tc-stok-bilgi tc-stok-bilgi-uyari' : 'tc-stok-bilgi'} role="status">{teslimOkutIletisi(c)}</p>
-        {emirli && c.eylem === 'teslim-al' && (
+        {emirli && c.adim && c.eylem === 'teslim-al' && (
           <>
             <Dugme tur="birincil" simge="next" boyut="ana" yukleniyor={alVeAc.komut.isPending} onClick={() => alVeAc.komut.mutate({ surum: t.surum, alinan: t.miktar })}>
               Teslim al ve işi aç · {adimMetni}

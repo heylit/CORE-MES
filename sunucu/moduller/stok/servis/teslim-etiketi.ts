@@ -1,12 +1,11 @@
-import { UygulamaHatasi } from '#cekirdek/hata.ts';
 import type { Db } from '#cekirdek/db.ts';
 import type { TeslimDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
-import { adimliEmirAyrintisi } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin, KULLANILABILIR_KONUM_TURLERI, teslimEtiketAdimlari } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { emirNoHaritasi } from './ortak.ts';
+import { teslimRotasi } from './teslim-rotasi.ts';
 import { statuler } from './uretim.ts';
 
 // 4404: teslimde basılan malzeme etiketinin değerleri. Yapıldığı kaynak, sonraki hedef yerdir; adım no emrin rotasından gelir.
@@ -40,23 +39,22 @@ export async function teslimEtiketleri(db: Db, idler: readonly number[]): Promis
   for (const t of satirlar) {
     const k = uclar.get(t.kaynakKonumId);
     const h = uclar.get(t.hedefKonumId);
-    const adimlar = t.uretimEmriId === null ? [] : await emirAdimlariOku(db, t.uretimEmriId);
-    const op = teslimEtiketAdimlari(adimlar, k?.istasyonId ?? null, h?.istasyonId ?? null, t.isEmriId);
+    const adimlar = t.uretimEmriId === null ? [] : await teslimRotasi(db, t.uretimEmriId, t.statuId !== null);
+    const op = teslimEtiketAdimlari(adimlar, k?.istasyonId ?? null, t.isEmriId, t.statuId);
+    // 4666: adıma bağlanmamış teslimde sonraki rotadaki adımdır, bırakılan yer değil: etiket "OP 20 Isıl işlem" yazar.
+    const hedef = op.hedef !== null && !op.bagli
+      ? { ad: op.hedef.ad, opNo: op.hedef.opNo, depo: false, sevk: false }
+      : { ad: h?.ad ?? h?.kod ?? '', opNo: op.hedef?.opNo ?? null, depo: depoMu(h), sevk: h?.tur === 'sevkiyat' };
     const m = malzemeler.get(t.malzemeId);
     sonuc.push({
       id: t.id, no: t.no, durum: t.durum, malzemeKod: m?.kod ?? null, malzemeAd: m?.ad ?? null, miktar: etiketsiz(t), birim: m?.birim ?? null,
       statuAd: t.statuId === null ? null : statuAdlari.get(t.statuId) ?? null,
-      kaynak: { ad: k?.ad ?? k?.kod ?? '', opNo: op.kaynak, depo: depoMu(k) }, hedef: { ad: h?.ad ?? h?.kod ?? '', opNo: op.hedef, depo: depoMu(h), sevk: h?.tur === 'sevkiyat' },
+      kaynak: { ad: k?.ad ?? k?.kod ?? '', opNo: op.kaynak?.opNo ?? null, depo: depoMu(k) }, hedef,
       uretimEmriId: t.uretimEmriId, emirNo: t.uretimEmriId === null ? null : nolar.get(t.uretimEmriId) ?? null,
       lotNo: await teslimLotu(db, t), gonderenAd: kisiler.get(t.gonderenKisiId) ?? null, gonderim: t.gonderim,
     });
   }
   return sonuc;
-}
-
-async function emirAdimlariOku(db: Db, uretimEmriId: number): Promise<{ id: number; opNo: number; sira: number; istasyonId: number | null; tamam: boolean }[]> {
-  const e = await adimliEmirAyrintisi(db, uretimEmriId).catch((h: unknown) => { if (h instanceof UygulamaHatasi) return null; throw h; });
-  return (e?.isEmirleri ?? []).map((i) => ({ id: i.id, opNo: i.opNo, sira: i.sira, istasyonId: i.istasyon?.id ?? null, tamam: i.durum === 'tamam' }));
 }
 
 async function teslimLotu(db: Db, t: Pick<sorgular.TeslimHam, 'partiId' | 'uretimEmriId'>): Promise<string | null> {
