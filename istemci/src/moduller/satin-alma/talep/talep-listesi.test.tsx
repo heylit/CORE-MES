@@ -55,6 +55,8 @@ const BOS_SUREC = (t: Talebim): TalepSureci => ({ talepId: t.id, satinAlmaGorur:
 interface Cagri { yol: string; govde: unknown }
 let liste: Talebim[] = [];
 let surec: (t: Talebim) => TalepSureci = BOS_SUREC;
+// 4665 D3: talebin süreci tutulunca sayfa "yükleniyor" kalır; bırakılınca cevap gelir.
+let surecBekle: Promise<void> | null = null;
 function sunucuKur(): Cagri[] {
   const cagrilar: Cagri[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
@@ -62,7 +64,9 @@ function sunucuKur(): Cagri[] {
     cagrilar.push({ yol, govde: istek?.body ? JSON.parse(String(istek.body)) : null });
     if (yol.startsWith('/satin-alma-taleplerim?')) return json(200, { talepler: liste, toplam: liste.length } satisfies TaleplerimCevabi);
     const s = /^\/satin-alma-taleplerim\/([^/]+)\/surec$/.exec(yol);
-    if (s) return json(200, surec(liste.find((t) => t.id === s[1])!));
+    if (s) { if (surecBekle) await surecBekle; return json(200, surec(liste.find((t) => t.id === s[1])!)); }
+    const k = /^\/satin-alma-talepleri\/([^/]+)\/talep-onayi$/.exec(yol);
+    if (k) return json(200, liste.find((t) => t.id === k[1])!);
     if (yol === '/satin-alma-on-talepleri') return json(200, { onTalepler: [PLAN], yoksayilanlar: [] });
     if (yol === '/satin-alma-acik-emirler') return json(200, { emirler: [] });
     if (yol.startsWith('/satin-alma-malzeme-secenekleri?')) return json(200, { malzemeler: [] });
@@ -97,7 +101,7 @@ const talebiAc = async (no: string) => {
 };
 const bolum = (ad: RegExp) => fireEvent.click(screen.getByRole('tab', { name: ad }));
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); liste = []; surec = BOS_SUREC; merkez.yazar = null; merkez.bagli = null; });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); liste = []; surec = BOS_SUREC; surecBekle = null; merkez.yazar = null; merkez.bagli = null; });
 
 describe('4532 Genel teklif formu sütunu', () => {
   it('4551 a: satın almacı talep satırından firmasız formu düzenleme paneliyle açar, PDF alır (Genel- adıyla); iptal talepte yok; sunucu iletisi bildirilir', async () => {
@@ -806,5 +810,79 @@ describe('4441 D9: merkezin e-posta düğmesi', () => {
     sar(<TekliflerSayfasi />, ['sayfa.satin-alma', 'satin-alma.oku'], '/satin-alma/teklifler');
     await waitFor(() => { expect(merkez.bagli).not.toBeNull(); });
     expect(merkez.bagli?.eposta).toBe(false);
+  });
+});
+
+// 4665 D3 (Test T12, T15): onay bandı talebin sayfasında, sayfa üzerinden: yetkisize bant yok, süreç gelmeden karar kapalı,
+// Onaylar'dan (donus=onaylar) açılan talep geri ve karar sonrası Onaylar'a, dönüşsüz açılan Talepler'e döner.
+describe('4665 D3 talebin sayfasında talep onayı', () => {
+  const ONAYCI = [...SATIN_ALMA, 'satin-alma.onayla'];
+  const onayda = () => talep(1, { durum: 'talep_onayda', benim: false, surum: 2 });
+  function Yer() { const l = useLocation(); return <p data-yer="">{l.pathname}</p>; }
+  const yer = () => document.querySelector('[data-yer]')?.textContent;
+  const ac = (islemler: readonly string[], donus: boolean) =>
+    sar(<><TaleplerimSayfasi /><Yer /></>, islemler, `/satin-alma/talepler?talep=${onayda().id}${donus ? '&donus=onaylar' : ''}`);
+  const bant = () => screen.findByRole('region', { name: 'Talep onayı' });
+  const acikBekle = async (d: HTMLElement) => { await waitFor(() => expect((d as HTMLButtonElement).disabled).toBe(false)); };
+
+  it('T15: donus=onaylar ile açılan talepte "Onaylara dön"; geri Onaylar\'a gider', async () => {
+    liste = [onayda()];
+    sunucuKur();
+    ac(ONAYCI, true);
+    fireEvent.click(await screen.findByRole('button', { name: /Onaylara dön/ }));
+    expect(screen.queryByRole('button', { name: /Taleplere dön/ })).toBeNull();
+    await waitFor(() => expect(yer()).toBe('/satin-alma/onaylar'));
+  });
+
+  it('T15: donus=onaylar ile açılan talepte karar sonrası Onaylar\'a dönülür', async () => {
+    liste = [onayda()];
+    const cagrilar = sunucuKur();
+    ac(ONAYCI, true);
+    const onayla = within(await bant()).getByRole('button', { name: 'Onayla' });
+    await acikBekle(onayla);
+    fireEvent.click(onayla);
+    await waitFor(() => expect(cagrilar.filter((c) => c.yol.endsWith('/talep-onayi'))).toHaveLength(1));
+    await waitFor(() => expect(yer()).toBe('/satin-alma/onaylar'));
+  });
+
+  it('T15: dönüşsüz açılan talepte "Taleplere dön"; karar sonrası Talepler tablosunda kalınır', async () => {
+    liste = [onayda()];
+    const cagrilar = sunucuKur();
+    ac(ONAYCI, false);
+    expect(await screen.findByRole('button', { name: /Taleplere dön/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Onaylara dön/ })).toBeNull();
+    const onayla = within(await bant()).getByRole('button', { name: 'Onayla' });
+    await acikBekle(onayla);
+    fireEvent.click(onayla);
+    await waitFor(() => expect(cagrilar.filter((c) => c.yol.endsWith('/talep-onayi'))).toHaveLength(1));
+    expect(await screen.findByRole('table', { name: 'Talepler' })).toBeTruthy();
+    expect(yer()).toBe('/satin-alma/talepler');
+  });
+
+  it('T12: onay yetkisi olmayan talebin sayfasında karar bandı yok, Onayla ve Reddet yok', async () => {
+    liste = [onayda()];
+    sunucuKur();
+    ac(SATIN_ALMA, false);
+    expect(await screen.findByRole('list', { name: 'ST-2026-001 adımları' })).toBeTruthy();
+    expect(screen.getByText('Talep onaylanınca satın almaya düşer; o zamana kadar teklif istenmez ve talep değişmez.')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Talep onayı' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Onayla' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reddet' })).toBeNull();
+  });
+
+  it('T12: süreç gelmeden Onayla ve Reddet kapalı, neden yazılı; gelince açılır', async () => {
+    liste = [onayda()];
+    let birak = () => {};
+    surecBekle = new Promise<void>((r) => { birak = r; });
+    sunucuKur();
+    ac(ONAYCI, false);
+    const b = await bant();
+    expect((within(b).getByRole('button', { name: 'Onayla' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(b).getByRole('button', { name: 'Reddet' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(within(b).getByRole('status').textContent).toBe('Talep yükleniyor; yüklenince karar verilir.');
+    birak();
+    await acikBekle(within(b).getByRole('button', { name: 'Onayla' }));
+    expect((within(b).getByRole('button', { name: 'Reddet' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(within(b).queryByRole('status')).toBeNull();
   });
 });

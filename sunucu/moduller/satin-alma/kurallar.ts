@@ -2512,6 +2512,10 @@ export const gunFarki = (a: string, b: string): number => gunSayisi(b) - gunSayi
 // İşleme alınmadı ve N. Süre dolmadıysa ya da talep reddedilip sahibindeyse yok (statü yazar). Taslak talep (onaylanmış, talep onayı
 // kapalı ya da onay özelliğinden önce açılmış) her zaman İşlemde; teklif ne kadar geç istenirse istensin gecikme yazmaz.
 export interface IncelemeHali { durum: TalepIncelemeDurumu; bekleyenGun: number | null; baslangic: string | null; sure: number | null }
+// 4665: talep onayı talebin sayfasında verilir; onaycıya giden bildirim, e-posta ve hatırlatma oraya gider, karar sonrası Onaylar'a döner.
+export const talepOnayiYolu = (talepId: string): `/satin-alma/talepler?talep=${string}` =>
+  `/satin-alma/talepler?talep=${encodeURIComponent(talepId)}&donus=onaylar`;
+
 export function incelemeDurumu(t: { durum: string; onayBekliyor: boolean; gonderGunu: string }, bugun: string, sure: number | null, isGunleri: ReadonlySet<string>):
   IncelemeHali | null {
   if (t.durum === 'taslak') return { durum: 'islemde', bekleyenGun: null, baslangic: null, sure: null };
@@ -2551,7 +2555,7 @@ export function hatirlatmalar(
       const n = isGunuFarki(g.gun, bugun, isGunleri);
       if (n >= st) {
         sonuc.push({ tur: 'satin-alma.hatirlatma-taslak-bekliyor', kaynakKimlik: `${t.talepId}:${g.an}`, talepId: t.talepId, baslik: `${t.no}: ${n} iş günüdür talep onayı bekliyor`,
-          yol: `/satin-alma/talepler?talep=${encodeURIComponent(t.talepId)}`, onaycilara: true });
+          yol: talepOnayiYolu(t.talepId), onaycilara: true });
       }
     }
     if (t.durum === 'teklif_isteniyor' || t.durum === 'degerlendirme') {

@@ -45,9 +45,11 @@ describe('4436: satırdan karar', () => {
     expect([ret.status, ret.award?.approvals?.at(-1)?.note]).toEqual(['eval', 'vade kısa']);
     expect(m.talepOnayiKarari).not.toHaveBeenCalled();
   });
-  it('talep onayı ve sipariş önerisi kendi uçlarına gider', async () => {
-    await satirKarari(satir({ anahtar: 'tb:t1', tur: 'talep' }), 'ret', 'stokta var');
-    expect(m.talepOnayiKarari).toHaveBeenCalledWith('t1', 'ret', 'stokta var');
+  // 4665: talep onayı satırdan verilmez (talebin sayfasında); sipariş önerisi kendi ucuna gider.
+  it('talep onayı satırdan yazılmaz; sipariş önerisi kendi ucuna gider', async () => {
+    expect(await satirKarari(satir({ anahtar: 'tb:t1', tur: 'talep' }), 'onay', '')).toBe(false);
+    expect(await satirKarari(satir({ anahtar: 'tb:t1', tur: 'talep' }), 'ret', 'stokta var')).toBe(false);
+    expect(m.talepOnayiKarari).not.toHaveBeenCalled();
     await satirKarari(satir({ anahtar: 's:t1', tur: 'siparis' }), 'onay', '');
     expect(m.siparisOnerisiKarari).toHaveBeenCalledWith('t1', 'onay', '');
     expect(m.saveRequest).not.toHaveBeenCalled();
@@ -67,8 +69,8 @@ describe('4436: satırdan karar', () => {
     expect(m.yazimSonucu).not.toHaveBeenCalled();
   });
   it('sunucu reddederse false döner, başarı bildirimi çıkmaz', async () => {
-    m.talepOnayiKarari.mockResolvedValueOnce(false);
-    expect(await satirKarari(satir({ anahtar: 'tb:t1', tur: 'talep' }), 'onay', '')).toBe(false);
+    m.siparisOnerisiKarari.mockResolvedValueOnce(false);
+    expect(await satirKarari(satir({ anahtar: 's:t1', tur: 'siparis' }), 'onay', '')).toBe(false);
     expect(m.toast).not.toHaveBeenCalled();
   });
 });

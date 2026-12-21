@@ -12,7 +12,7 @@ import { DURUM, beklemeIpucu, beklemeMetni, incelemeRozeti } from './ortak.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { talepEylemi } from './eylem-adresi.ts';
 import { islemSutunu, type SatirIslemi } from '../ekran/islem-sutunu.tsx';
-import { statuMetni, useTalepOnayiPenceresi, type OnayTuru } from './TalepOnayiBandi.tsx';
+import { statuMetni, useFiyatOnayiPenceresi } from './TalepOnayiBandi.tsx';
 import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import { tarihMetni } from '../../../ortak/veri/zaman-metni.ts';
 import type { HazirBelge } from '../merkez/belge-pdf.ts';
@@ -115,17 +115,15 @@ function GenelFormHucresi({ t }: { t: Talebim }) {
 }
 
 // 4417: talebin o anki adımının tuşu Talep hücresinin altında; basmak talebin sayfasını açmaz, yalnız hedefe gider.
-// 4542 a: "Talebi onayla" sayfaya gitmez, tablonun tek onay penceresini açar.
-// 4557: onay adımında (talep onayı ve teklif fiyat onayı) satırda iki düğme: Onayla ve Reddet; ikisi de karar penceresini açar.
-function talepIslemi(t: Talebim, islemler: readonly string[], git: (adres: string) => void, onayAc: (t: Talebim, tur: OnayTuru, odak: 'onay' | 'ret') => void): SatirIslemi[] {
+// 4557: teklif fiyat onayında satırda iki düğme: Onayla ve Reddet; ikisi de karar penceresini açar.
+// 4665: talep onayında tek düğme "İncele ve onayla" talebin sayfasını açar; karar sayfadaki bantta verilir, satırdan karar yazılmaz.
+function talepIslemi(t: Talebim, islemler: readonly string[], git: (adres: string) => void, onayAc: (t: Talebim, odak: 'onay' | 'ret') => void): SatirIslemi[] {
   const e = talepEylemi(t, islemler);
   if (!e) return [];
-  const tur: OnayTuru | null = e.pencere === 'talep-onayi' ? 'talep' : e.etiket === 'Teklifi onayla' ? 'fiyat' : null;
-  if (tur) {
-    const ad = tur === 'fiyat' ? 'fiyatı' : 'talebi';
+  if (e.etiket === 'Teklifi onayla') {
     return [
-      { etiket: 'Onayla', simge: 'check', ad: `${t.no} ${ad} onayla`, yap: () => { onayAc(t, tur, 'onay'); } },
-      { etiket: 'Reddet', simge: 'x', ton: 'ret', ad: `${t.no} ${ad} reddet`, yap: () => { onayAc(t, tur, 'ret'); } },
+      { etiket: 'Onayla', simge: 'check', ad: `${t.no} fiyatı onayla`, yap: () => { onayAc(t, 'onay'); } },
+      { etiket: 'Reddet', simge: 'x', ton: 'ret', ad: `${t.no} fiyatı reddet`, yap: () => { onayAc(t, 'ret'); } },
     ];
   }
   return [{ etiket: e.etiket, simge: e.simge, yap: () => { git(e.adres); } }];
@@ -148,7 +146,7 @@ export function TalepListesi({ talepler, onTalepler, yukleniyor, sec, cevir, yok
   const islemler = useOturum().data?.islemler ?? [];
   const git = useNavigate();
   const { bildir } = useBildirim();
-  const onay = useTalepOnayiPenceresi();
+  const onay = useFiyatOnayiPenceresi();
   const [kapsam, kapsamYaz] = useState<Kapsam>('herkes');
   const [durum, durumYaz] = useState<Durum>('acik');
   const [ara, araYaz] = useState('');

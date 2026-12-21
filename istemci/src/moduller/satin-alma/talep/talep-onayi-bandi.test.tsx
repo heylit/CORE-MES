@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
-import { TalepOnayiBandi, statuMetni, useTalepOnayiPenceresi } from './TalepOnayiBandi.tsx';
+import { TalepOnayKarari, TalepOnayiBandi, statuMetni } from './TalepOnayiBandi.tsx';
 import { TalepListesi } from './TalepListesi.tsx';
 import { TalepSayfasi } from './TalepSayfasi.tsx';
 
@@ -64,43 +64,62 @@ describe('4420 talep edenin ekranı', () => {
   });
 });
 
-// 4542 a: "Talebi onayla" penceresi; tablo ve talep sayfası aynı kancayı kullanır.
-function PencereDenemesi({ t }: { t: Talebim }) {
-  const onay = useTalepOnayiPenceresi();
-  return <><button type="button" onClick={() => onay.ac(t)}>Aç</button>{onay.pencere}</>;
-}
-
-describe('4542 Talebi onayla penceresi', () => {
-  it('kalemleri gösterir; Onayla talep-onayi ucuna sonuç, not ve sürümle gider, pencere kapanır', async () => {
-    const gonderilen: { adres: string; govde: unknown }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (adres: string, i?: RequestInit) => {
-      gonderilen.push({ adres, govde: JSON.parse(String(i?.body ?? 'null')) });
-      return json(200, {});
-    }));
-    sar(<PencereDenemesi t={talep()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Aç' }));
-    const pencere = await screen.findByRole('dialog');
-    expect(pencere.textContent).toContain('Deneme kalem');
-    expect(pencere.textContent).toContain('4 adet');
+// 4665: talep onayı talebin sayfasındaki bantta (Not, Onayla, Reddet). Bant yüklenmeden ve dört gözde kendi talebinde kapalıdır.
+const bant = (t: Talebim, hazir = true) => { const bitti = vi.fn(); sar(<TalepOnayKarari t={t} hazir={hazir} bitti={bitti} />); return bitti; };
+const yazilan = () => {
+  const l: { adres: string; govde: unknown }[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (adres: string, i?: RequestInit) => { l.push({ adres, govde: JSON.parse(String(i?.body ?? 'null')) }); return json(200, {}); }));
+  return l;
+};
+describe('4665 talep onayı bandı', () => {
+  it('Onayla talep-onayi ucuna sonuç, not ve sürümle gider; karar sonrası dönülür', async () => {
+    const l = yazilan();
+    const bitti = bant(talep({ benim: false }));
+    expect(screen.getByRole('region', { name: 'Talep onayı' }).textContent).toContain('Talep onayı bekliyor');
     fireEvent.click(screen.getByRole('button', { name: 'Onayla' }));
-    await waitFor(() => expect(gonderilen).toHaveLength(1));
-    expect(gonderilen[0]!.adres).toContain('/satin-alma-talepleri/00000000-0000-4000-8000-000000000001/talep-onayi');
-    expect(gonderilen[0]!.govde).toEqual({ sonuc: 'onay', notlar: '', surum: 4 });
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(l).toHaveLength(1));
+    expect(l[0]!.adres).toContain('/satin-alma-talepleri/00000000-0000-4000-8000-000000000001/talep-onayi');
+    expect(l[0]!.govde).toEqual({ sonuc: 'onay', notlar: '', surum: 4 });
+    await waitFor(() => expect(bitti).toHaveBeenCalledTimes(1));
   });
 
-  it('Reddet notsuz gönderilmez; notla ret gider', async () => {
-    const gonderilen: unknown[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_a: string, i?: RequestInit) => { gonderilen.push(JSON.parse(String(i?.body ?? 'null'))); return json(200, {}); }));
-    sar(<PencereDenemesi t={talep()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Aç' }));
-    await screen.findByRole('dialog');
+  it('Reddet notsuz gönderilmez, hata yazılır; notla ret gider', async () => {
+    const l = yazilan();
+    bant(talep({ benim: false }));
     fireEvent.click(screen.getByRole('button', { name: 'Reddet' }));
     expect((await screen.findByRole('alert')).textContent).toContain('Ret nedenini');
-    expect(gonderilen).toEqual([]);
+    expect(l).toEqual([]);
     fireEvent.change(screen.getByLabelText(/Not/), { target: { value: 'Miktar yanlış' } });
     fireEvent.click(screen.getByRole('button', { name: 'Reddet' }));
-    await waitFor(() => expect(gonderilen).toEqual([{ sonuc: 'ret', notlar: 'Miktar yanlış', surum: 4 }]));
+    await waitFor(() => expect(l.map((x) => x.govde)).toEqual([{ sonuc: 'ret', notlar: 'Miktar yanlış', surum: 4 }]));
+  });
+
+  it('T12: sayfa yüklenmeden Onayla ve Reddet kapalı, neden yazılı; yüklenince açık', () => {
+    const l = yazilan();
+    bant(talep({ benim: false }), false);
+    const kapali = () => [screen.getByRole('button', { name: 'Onayla' }), screen.getByRole('button', { name: 'Reddet' })].map((d) => (d as HTMLButtonElement).disabled);
+    expect(kapali()).toEqual([true, true]);
+    expect(screen.getByRole('status').textContent).toContain('yükleniyor');
+    fireEvent.click(screen.getByRole('button', { name: 'Onayla' }));
+    expect(l).toEqual([]);
+    cleanup();
+    bant(talep({ benim: false }));
+    expect(kapali()).toEqual([false, false]);
+  });
+
+  it('T13: dört göz açıkken kendi talebinde düğmeler kapalı ve neden yazılı; kapalıyken kendi talebi ayrıca sorulur (4661 D2)', async () => {
+    const l = yazilan();
+    bant(talep({ benim: true, kendiOnaylayamaz: true }));
+    expect((screen.getByRole('button', { name: 'Onayla' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('status').textContent).toContain('Dört göz açık');
+    cleanup();
+    bant(talep({ benim: true, kendiOnaylayamaz: false }));
+    fireEvent.click(screen.getByRole('button', { name: 'Onayla' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Kendi talebinizi onaylıyor musunuz?' });
+    expect(pencere.textContent).toContain('Bu talebi siz açtınız');
+    expect(l).toEqual([]);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Onayla' }));
+    await waitFor(() => expect(l.map((x) => x.govde)).toEqual([{ sonuc: 'onay', notlar: '', surum: 4 }]));
   });
 });
 
@@ -112,21 +131,24 @@ const onayciIle = (cocuk: React.ReactNode) => {
   return render(<MemoryRouter initialEntries={['/satin-alma/talepler']}><QueryClientProvider client={q}><BildirimSaglayici>{cocuk}<Adres /></BildirimSaglayici></QueryClientProvider></MemoryRouter>);
 };
 
-describe('4542 Talebi onayla tuşu', () => {
-  it('Talepler tablosunda tuş pencereyi açar, adres değişmez', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => json(404, {})));
+describe('4665 (T11, Risk 1) İncele ve onayla', () => {
+  it('Talepler tablosunda tek tuş talebin sayfasına gider; satırda Onayla ve Reddet yok, karar yazılmaz', async () => {
+    const l = yazilan();
     onayciIle(<TalepListesi talepler={[talep({ benim: false })]} onTalepler={[]} yukleniyor={false} sec={() => undefined} cevir={null} yoksay={null} birlestir={null} />);
-    fireEvent.click((await screen.findAllByRole('button', { name: 'ST-2026-001 talebi onayla' }))[0]!);
-    expect((await screen.findByRole('dialog')).textContent).toContain('Deneme kalem');
-    expect(screen.getByTestId('adres').textContent).toBe('/satin-alma/talepler');
+    fireEvent.click((await screen.findAllByRole('button', { name: 'İncele ve onayla' }))[0]!);
+    expect(screen.getByTestId('adres').textContent).toBe('/satin-alma/talepler?talep=00000000-0000-4000-8000-000000000001');
+    expect(screen.queryAllByRole('button', { name: /talebi (onayla|reddet)/ })).toEqual([]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(l.filter((x) => x.adres.includes('talep-onayi'))).toEqual([]);
   });
 
-  it('talep sayfasında birincil tuş pencereyi açar, adres değişmez', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => json(404, {})));
+  it('talep sayfasında başlıkta onay tuşu yok; bant süreç yüklenince açılır', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (adres: string) => (adres.includes('/surec')
+      ? json(200, { talepId: talep().id, satinAlmaGorur: false, fiyatGorur: false, teklifler: null, siparisler: [], gecmis: [] }) : json(404, {}))));
     onayciIle(<TalepSayfasi t={talep({ benim: false })} geri={() => undefined} duzenle={() => undefined} />);
-    fireEvent.click((await screen.findAllByRole('button', { name: /Talebi onayla/ }))[0]!);
-    expect((await screen.findByRole('dialog')).textContent).toContain('Deneme kalem');
-    expect(screen.getByTestId('adres').textContent).toBe('/satin-alma/talepler');
+    expect(screen.queryByRole('button', { name: /Talebi onayla|İncele ve onayla/ })).toBeNull();
+    const onayla = within(screen.getByRole('region', { name: 'Talep onayı' })).getByRole('button', { name: 'Onayla' }) as HTMLButtonElement;
+    await waitFor(() => expect(onayla.disabled).toBe(false));
   });
 });
 
@@ -142,22 +164,11 @@ const degerlendirme = {
   sira: [], oneri: null, bolme: null, karar: { tlToplam: '120', bugunkuDeger: '120', basamak: 'Deneme müdürü', firmalar: ['Deneme Tedarik A'] },
 };
 describe('4557 Talepler tablosunda Onayla ve Reddet', () => {
-  it('talep onayında iki düğme; Reddet kırmızı ve pencereyi not alanında açar', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => json(404, {})));
-    onayciIle(<TalepListesi talepler={[talep({ benim: false })]} onTalepler={[]} yukleniyor={false} sec={() => undefined} cevir={null} yoksay={null} birlestir={null} />);
-    const onayla = (await screen.findAllByRole('button', { name: 'ST-2026-001 talebi onayla' }))[0]!;
-    const reddet = screen.getAllByRole('button', { name: 'ST-2026-001 talebi reddet' })[0]!;
-    expect([onayla.textContent, reddet.textContent, onayla.dataset['ton'], reddet.dataset['ton']]).toEqual(['Onayla', 'Reddet', undefined, 'ret']);
-    fireEvent.click(reddet);
-    await screen.findByRole('dialog');
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(/Not/)));
-  });
-
   it('kendi talebinde düğme yok; onay işlemi olmayan görmez', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json(404, {})));
     onayciIle(<TalepListesi talepler={[talep({ benim: true })]} onTalepler={[]} yukleniyor={false} sec={() => undefined} cevir={null} yoksay={null} birlestir={null} />);
     await screen.findAllByText('ST-2026-001');
-    expect(screen.queryAllByRole('button', { name: /talebi (onayla|reddet)/ })).toEqual([]);
+    expect(screen.queryAllByRole('button', { name: /talebi (onayla|reddet)|İncele ve onayla/ })).toEqual([]);
   });
 
   it('fiyat onayında pencere kararın tedarikçisini, tutarını ve en düşük teklifi gösterir; Reddet notla karar-onayi ucuna gider', async () => {

@@ -140,3 +140,22 @@ describe('3431 a: onay yetkili satın almacıda e-postadaki eylem teklif toplama
 
 // 4417: merkezin Talepler süzgeci (TMI Ç3 "Onayda" sayısı) kalktı; onaylı kararlı talep Talepler tek tablosunda "Siparişe çevir" tuşuyla
 // ayrılır (talep/eylem-adresi.test T2, sunucuda talep-sureci.test "4417 kararOnayli").
+
+describe('4665 (T14, Risk 1): eski Onaylar bağlantısı talep onayında talebin sayfasına yönlenir', () => {
+  afterEach(() => { window.history.replaceState(null, '', '/'); });
+  it('onaycı ?talep=&eylem=onayla ile gelince talebin sayfası dönüşle açılır; karar yazılmaz, merkezin onay gövdesi çizilmez', async () => {
+    const bekleyen: Talep = { ...t, id: '00000000-0000-4000-8000-000000000302', no: 'ST-2026-002', durum: 'talep_onayda', karar: null,
+      talepOnaylari: [{ id: 1, tur: 'gonder', zaman: '2026-10-01T08:00:00.000Z', kisiId: 5, kisiAdi: 'Deneme Kişi', notlar: '', vekaletenAdi: null }] };
+    const fetch = vi.fn(async (_yol: string, _secenek?: RequestInit) => new Response(JSON.stringify({ ...acilis, talepler: [bekleyen] }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetch);
+    window.history.replaceState(null, '', `/satin-alma/onaylar?talep=${bekleyen.id}&eylem=onayla`);
+    const kok = document.createElement('div');
+    document.body.append(kok);
+    const git = vi.fn();
+    const kapat = ekranliBagla(kok, { rol: 'approver', sayfa: 'dash', yol: '/satin-alma/onaylar', git, onaylayabilir: true });
+    await vi.waitFor(() => expect(git.mock.calls.map((c) => c[0])).toContain(`/satin-alma/talepler?talep=${bekleyen.id}&donus=onaylar`));
+    expect(fetch.mock.calls.some((c) => c[1]?.method === 'POST')).toBe(false);
+    expect(kok.querySelector('#tap-note')).toBeNull();
+    kapat();
+  });
+});

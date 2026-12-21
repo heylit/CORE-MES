@@ -10,6 +10,7 @@ import { gecmisSuz, onayGecmisi, type OnayDurumu, type OnayGecmisiSatiri, type O
 import { kendiSatiri, onaylaGorunur, satirKarari, satirKarariVerilir, type SatirSonucu } from './satir-karari.ts';
 import { KENDI_ONAYI_METNI, KENDI_TALEBI_METNI, kararFirmalari } from '../merkez/karar-onayi.ts';
 import { islemSutunu } from '../ekran/islem-sutunu.tsx';
+import { talepOnayiAdresi } from '../talep/eylem-adresi.ts';
 import './onay.css';
 
 const TUR_ADI: Record<OnayTuru, string> = { talep: 'Talep onayı', karar: 'Karar onayı', siparis: 'Sipariş onayı', degisiklik: 'Sipariş değişikliği' };
@@ -88,7 +89,7 @@ function karsHucresi(k: KalemBilgisi) {
 
 // 4539: her bilgi kendi sütununda, hücre tek satır (kalemin altında miktar yazılmaz). Sık bakılanlar önde: talep, kalem, miktar,
 // firma, tutar, durum, karşılaştırma; ötekiler sağda, İşlem sonda (4547).
-function sutunlar(simdi: number, kararAc: (s: OnayGecmisiSatiri, sonuc: SatirSonucu) => void, ilkMi: (s: Satir) => boolean): Sutun<Satir>[] {
+function sutunlar(simdi: number, kararAc: (s: OnayGecmisiSatiri, sonuc: SatirSonucu) => void, ilkMi: (s: Satir) => boolean, ac: (s: OnayGecmisiSatiri) => void): Sutun<Satir>[] {
   return [
     // Telefon kartının başlığı bu hücredir: hangi kalemin satırı olduğu başlıkta görünür.
     { anahtar: 'no', baslik: 'Talep', sirala: true, mono: true, kirilmaz: true, sabit: 'sol', csv: (s) => s.talepNo, suzgecMetni: (s) => `${s.talepNo} ${talebi(s)?.rfqNo ?? ''} ${s.baslik}`,
@@ -120,10 +121,13 @@ function sutunlar(simdi: number, kararAc: (s: OnayGecmisiSatiri, sonuc: SatirSon
     { anahtar: 'karar', baslik: 'Tarih', mono: true, kirilmaz: true, sirala: true, csv: (s) => (s.karar === null ? null : new Date(s.karar).toISOString()), hucre: (s) => kararMetni(s, simdi) },
     { anahtar: 'not', baslik: 'Not', kes: true, bossaGizle: true, hucre: (s) => s.not || null },
     // 4547: son sütun ortak İşlem; onay talebin bütünüdür, düğmeler yalnız onayın görünen ilk kalem satırında (4557 Talepler gibi).
-    islemSutunu<Satir>((s) => (ilkMi(s) && satirKarariVerilir(s) ? [
-      ...(onaylaGorunur(s) ? [{ etiket: 'Onayla', simge: 'check' as const, ad: `Onayla: ${s.talepNo}`, yap: () => { kararAc(s, 'onay'); } }] : []),
-      { etiket: 'Reddet', simge: 'x', ton: 'ret', ad: `Reddet: ${s.talepNo}`, yap: () => { kararAc(s, 'ret'); } },
-    ] : [])),
+    // 4665: talep onayı satırdan verilmez; "İncele ve onayla" talebin sayfasını açar (karar oradaki bantta, dönüş Onaylar).
+    islemSutunu<Satir>((s) => (!ilkMi(s) || !satirKarariVerilir(s) ? []
+      : s.tur === 'talep' ? [{ etiket: 'İncele ve onayla', simge: 'check' as const, ad: `İncele ve onayla: ${s.talepNo}`, yap: () => { ac(s); } }]
+        : [
+          ...(onaylaGorunur(s) ? [{ etiket: 'Onayla', simge: 'check' as const, ad: `Onayla: ${s.talepNo}`, yap: () => { kararAc(s, 'onay'); } }] : []),
+          { etiket: 'Reddet', simge: 'x', ton: 'ret', ad: `Reddet: ${s.talepNo}`, yap: () => { kararAc(s, 'ret'); } },
+        ])),
   ];
 }
 // Tutar sıralaması onayın toplamına göredir: aynı onayın kalemleri ayrılmaz.
@@ -162,7 +166,11 @@ export function TumOnaylar() {
   };
   // Düğmeler onayın görünen ilk kalem satırında: süzme ilk kalemi gizlerse sonraki satıra geçer. Küme, hücreler çizilirken doludur.
   const ilkler = new Set<string>();
-  const sut = sutunlar(Date.now(), kararAc, (s) => ilkler.has(s.satir));
+  // Talep onayı talebin sayfasında (4665); öteki onaylar merkezin onay ayrıntısında.
+  const ac = (s: OnayGecmisiSatiri) => {
+    void git(s.tur === 'talep' ? talepOnayiAdresi({ id: s.talepId }, 'onaylar') : `/satin-alma/onaylar?talep=${encodeURIComponent(s.talepId)}`);
+  };
+  const sut = sutunlar(Date.now(), kararAc, (s) => ilkler.has(s.satir), ac);
   const izgara = useIzgaraListesi<Satir>({ anahtar: 'sa-onaylar', sutunlar: sut, satirlar, siraDegeri: SIRA, degerListesi: true });
   const gorulen = new Set<string>();
   for (const s of izgara.satirlar) if (!gorulen.has(s.anahtar)) { gorulen.add(s.anahtar); ilkler.add(s.satir); }
@@ -172,7 +180,7 @@ export function TumOnaylar() {
       <Tablo etiket="Onaylar" kip="kayit" izgara={izgara.izgara} sutunlar={sut} satirlar={izgara.satirlar} satirAnahtari={(s) => s.satir}
         siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} bosMesaj="Bu süzgeçle onay yok."
         satirTuru={(s) => (ilkler.has(s.satir) ? 'sa-onay-ilk' : undefined)}
-        satirSec={(s) => { void git(`/satin-alma/onaylar?talep=${encodeURIComponent(s.talepId)}`); }}
+        satirSec={ac}
         arac={{ gorunum: izgara.gorunum, csv: { ad: 'onaylar' },
           sol: <FiltreCipleri etiket="Dönem" secenekler={DONEMLER} secili={donem} sec={donemYaz} />,
           sag: <IsaretKutusu etiket="Yalnız vekaleten" checked={vekaleten} onChange={(e) => { vekaletenYaz(e.target.checked); }} />,

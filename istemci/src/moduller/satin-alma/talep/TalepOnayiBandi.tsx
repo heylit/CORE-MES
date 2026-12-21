@@ -2,10 +2,11 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
 import { TALEP_STATU_ADLARI } from '#paylasilan/sozlesme/talep-statu-sabitleri.ts';
-import { Bant, Dugme, Girdi, Pencere, Tablo, useBildirim, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { Bant, Dugme, Girdi, OnayPenceresi, Pencere, Tablo, useBildirim, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { Link } from 'react-router-dom';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { eylemAdresi } from './eylem-adresi.ts';
+import { KENDI_TALEBI_METNI } from '../merkez/karar-onayi.ts';
 import { DURUM, SURE, anahtarlar, cagri } from './ortak.ts';
 
 // 4416 a: rozet sunucunun hesapladığı statüdür; reddedilen talep sahibindedir (ret notu yalnız sahibine gelir). Statü gelmezse saklanan durumun adı.
@@ -32,26 +33,80 @@ export function TalepOnayiBandi({ t }: { t: Talebim }) {
   );
 }
 
-// 4542 a: onaycı talebi Talepler tablosundan ya da talep sayfasından küçük pencerede onaylar: kalemler, not, Onayla ve Reddet (ret notu
-// zorunlu). Karar Onaylar sayfasındakiyle aynı uçtur; dört göz, vekalet ve sürüm sunucudadır.
+// 4665: talep onayı talebin sayfasında verilir; liste düğmesi, bildirim ve e-posta yalnız bu sayfayı açar, kendiliğinden karar yazmaz (Risk 1).
+// Onayla ve Reddet talep ve süreci yüklenmeden etkin değildir. Dört göz açıkken açan ya da adına açılan karar veremez (sunucu da reddeder);
+// kapalıyken kendi talebini onaylayan ayrıca sorulur (4661 D2). `yer`: üst bant ya da alt yapışkan çubuk (ön izlemede ikisi).
+export type OnayKarariYeri = 'ust' | 'alt';
+export const ONAY_KARARI_YERI: OnayKarariYeri = 'ust';
+export function TalepOnayKarari({ t, hazir, yer = ONAY_KARARI_YERI, bitti }: { t: Talebim; hazir: boolean; yer?: OnayKarariYeri; bitti: () => void }) {
+  const qc = useQueryClient();
+  const { bildir } = useBildirim();
+  const [not, notYaz] = useState('');
+  const [hata, hataYaz] = useState<string | null>(null);
+  const [kendiSor, kendiSorYaz] = useState(false);
+  const karar = useMutation({
+    mutationFn: (sonuc: 'onay' | 'ret') => cagri.post('/satin-alma-talepleri/:id/talep-onayi', {
+      parametre: { id: t.id }, govde: { sonuc, notlar: not.trim(), surum: t.surum ?? 0 }, ...SURE,
+    }),
+    onSuccess: (_c, sonuc) => {
+      void qc.invalidateQueries({ queryKey: anahtarlar.taleplerimHepsi });
+      bildir('tamam', sonuc === 'onay' ? `${t.no} onaylandı; satın almaya düştü.` : `${t.no} reddedildi; talep sahibine döndü.`);
+      bitti();
+    },
+    onError: (h) => { hataYaz(hataIletisi(h, 'Karar kaydedilemedi.')); },
+  });
+  const engel = t.kendiOnaylayamaz === true ? 'Dört göz açık: kendi talebinizi başka bir yetkili onaylar.' : !hazir ? 'Talep yükleniyor; yüklenince karar verilir.' : null;
+  const ver = (sonuc: 'onay' | 'ret') => {
+    if (engel !== null || karar.isPending) return;
+    if (sonuc === 'ret' && !not.trim()) { hataYaz('Ret nedenini Not alanına yazın; talep sahibi görür.'); return; }
+    hataYaz(null);
+    if (sonuc === 'onay' && t.benim === true) { kendiSorYaz(true); return; }
+    karar.mutate(sonuc);
+  };
+  return (
+    <section className={`sa-onay-karari sa-onay-karari-${yer}`} aria-label="Talep onayı" aria-busy={!hazir}>
+      <div className="sa-onay-karari-metin">
+        <b>Talep onayı bekliyor</b>
+        <span className="sa-talep-not">Onaylanınca satın almaya düşer ve teklif istenir. Reddedilirse not talep sahibine gider.</span>
+      </div>
+      <div className="sa-onay-karari-giris">
+        <Girdi etiket="Not (ret için zorunlu)" value={not} maxLength={1000} disabled={engel !== null} data-onay-notu=""
+          onChange={(e) => { notYaz(e.target.value); }} />
+        <div className="sa-onay-karari-dugmeler">
+          <Dugme simge="x" disabled={engel !== null || karar.isPending} yukleniyor={karar.isPending && karar.variables === 'ret'} onClick={() => { ver('ret'); }}>Reddet</Dugme>
+          <Dugme tur="birincil" simge="check" disabled={engel !== null || karar.isPending} yukleniyor={karar.isPending && karar.variables === 'onay'} onClick={() => { ver('onay'); }}>Onayla</Dugme>
+        </div>
+      </div>
+      {engel !== null && <p className="sa-talep-not" role="status">{engel}</p>}
+      {hata !== null && <p className="sa-talep-hata" role="alert">{hata}</p>}
+      <OnayPenceresi acik={kendiSor} baslik="Kendi talebinizi onaylıyor musunuz?" onayMetni="Onayla"
+        onayla={() => { kendiSorYaz(false); karar.mutate('onay'); }} vazgec={() => { kendiSorYaz(false); }}>
+        <p>{KENDI_TALEBI_METNI}</p>
+        <p><b>{t.no}</b> · {t.baslik}</p>
+      </OnayPenceresi>
+    </section>
+  );
+}
+
+// 4557: onaycı teklif fiyatını Talepler tablosundan küçük pencerede onaylar: kararın özeti, kalemler, not, Onayla ve Reddet (ret notu
+// zorunlu). Karar Onaylar sayfasındakiyle aynı uçtur; dört göz, vekalet ve sürüm sunucudadır. Talep onayı pencerede değil, talebin
+// sayfasındaki bantta verilir (4665, TalepOnayKarari).
 type Kalem = Talebim['kalemler'][number];
 const KALEM_SUTUNLARI: Sutun<Kalem>[] = [
   { anahtar: 'ad', baslik: 'Kalem', hucre: (k) => k.ad },
   { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, hucre: (k) => `${k.miktar ?? '–'} ${k.birim}` },
 ];
 
-// 4557: Talepler tablosundaki Onayla ve Reddet aynı pencereyi açar; Reddet not alanından başlar. Fiyat onayında pencere kararın
-// tedarikçisini ve tutarını gösterir (fiyat gören uç); tablo cevabı fiyat taşımaz.
-export type OnayTuru = 'talep' | 'fiyat';
+// Onayla ve Reddet aynı pencereyi açar; Reddet not alanından başlar. Pencere kararın tedarikçisini ve tutarını gösterir (fiyat gören uç);
+// tablo cevabı fiyat taşımaz.
 const TL = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', maximumFractionDigits: 2 });
 const tl = (x: string | null | undefined) => (x === null || x === undefined ? '–' : TL.format(Number(x)));
-export function useTalepOnayiPenceresi(): { ac: (t: Talebim, tur?: OnayTuru, odak?: 'onay' | 'ret') => void; pencere: ReactNode } {
+export function useFiyatOnayiPenceresi(): { ac: (t: Talebim, odak?: 'onay' | 'ret') => void; pencere: ReactNode } {
   const qc = useQueryClient();
   const { bildir } = useBildirim();
   const [t, tYaz] = useState<Talebim | null>(null);
-  const [tur, turYaz] = useState<OnayTuru>('talep');
   const [odak, odakYaz] = useState<'onay' | 'ret'>('onay');
-  const fiyat = tur === 'fiyat' && t !== null;
+  const fiyat = t !== null;
   // Reddet ile açılan pencerede yazılacak ilk şey ret notudur; pencere kendi odağını verdikten sonra not alanına geçilir.
   useEffect(() => {
     if (t === null || odak !== 'ret') return undefined;
@@ -66,15 +121,11 @@ export function useTalepOnayiPenceresi(): { ac: (t: Talebim, tur?: OnayTuru, oda
   const [not, notYaz] = useState('');
   const [hata, hataYaz] = useState<string | null>(null);
   const karar = useMutation({
-    mutationFn: ({ talep, sonuc, fiyat: f }: { talep: Talebim; sonuc: 'onay' | 'ret'; fiyat: boolean }) => {
-      const istek = { parametre: { id: talep.id }, govde: { sonuc, notlar: not.trim(), surum: talep.surum ?? 0 }, ...SURE };
-      return f ? cagri.post('/satin-alma-talepleri/:id/karar-onayi', istek) : cagri.post('/satin-alma-talepleri/:id/talep-onayi', istek);
-    },
-    onSuccess: (_c, { talep, sonuc, fiyat: f }) => {
+    mutationFn: ({ talep, sonuc }: { talep: Talebim; sonuc: 'onay' | 'ret' }) =>
+      cagri.post('/satin-alma-talepleri/:id/karar-onayi', { parametre: { id: talep.id }, govde: { sonuc, notlar: not.trim(), surum: talep.surum ?? 0 }, ...SURE }),
+    onSuccess: (_c, { talep, sonuc }) => {
       void qc.invalidateQueries({ queryKey: anahtarlar.taleplerimHepsi });
-      bildir('tamam', f
-        ? (sonuc === 'onay' ? `${talep.no} fiyatı onaylandı; sipariş verilebilir.` : `${talep.no} fiyatı reddedildi; değerlendirmeye döndü.`)
-        : (sonuc === 'onay' ? `${talep.no} onaylandı; satın almaya düştü.` : `${talep.no} reddedildi; talep sahibine döndü.`));
+      bildir('tamam', sonuc === 'onay' ? `${talep.no} fiyatı onaylandı; sipariş verilebilir.` : `${talep.no} fiyatı reddedildi; değerlendirmeye döndü.`);
       tYaz(null);
     },
     onError: (h) => { hataYaz(hataIletisi(h, 'Karar kaydedilemedi.')); },
@@ -83,29 +134,27 @@ export function useTalepOnayiPenceresi(): { ac: (t: Talebim, tur?: OnayTuru, oda
     if (!t) return;
     if (sonuc === 'ret' && !not.trim()) { hataYaz('Ret nedenini Not alanına yazın; talep sahibi görür.'); return; }
     hataYaz(null);
-    karar.mutate({ talep: t, sonuc, fiyat: tur === 'fiyat' });
+    karar.mutate({ talep: t, sonuc });
   };
   const kalemler = t?.kalemler ?? [];
   const pencere = (
-    <Pencere acik={t !== null} kapat={() => tYaz(null)} baslik={t ? `${tur === 'fiyat' ? 'Fiyatı onayla' : 'Talebi onayla'}: ${t.no.replaceAll('-', '\u2011')}` : 'Talebi onayla'}
+    <Pencere acik={t !== null} kapat={() => tYaz(null)} baslik={t ? `Fiyatı onayla: ${t.no.replaceAll('-', '\u2011')}` : 'Fiyatı onayla'}
       alt={<>
         <Dugme onClick={() => tYaz(null)}>Vazgeç</Dugme>
         <Dugme simge="x" disabled={karar.isPending} onClick={() => ver('ret')}>Reddet</Dugme>
         <Dugme tur="birincil" simge="check" yukleniyor={karar.isPending && karar.variables?.sonuc === 'onay'} onClick={() => ver('onay')}>Onayla</Dugme>
       </>}>
       <div className="sa-talep">
-        <p className="sa-talep-not">{tur === 'fiyat'
-          ? 'Onaylanınca seçilen teklif siparişe hazır olur. Reddedilirse karar değerlendirmeye döner; not satın almacıya gider.'
-          : 'Onaylanınca talep satın almaya düşer ve teklif istenir. Reddedilirse not talep sahibine gider.'}</p>
+        <p className="sa-talep-not">Onaylanınca seçilen teklif siparişe hazır olur. Reddedilirse karar değerlendirmeye döner; not satın almacıya gider.</p>
         {t && <p><b>{t.baslik}</b>{t.talepEdenAdi ? ` · ${t.talepEdenAdi}` : ''}</p>}
-        {fiyat && <FiyatOzeti yukleniyor={ozet.isPending} veri={ozet.data ?? null} talep={t} />}
+        {t && <FiyatOzeti yukleniyor={ozet.isPending} veri={ozet.data ?? null} talep={t} />}
         <Tablo etiket="Talep kalemleri" kip="kayit" sutunlar={KALEM_SUTUNLARI} satirlar={kalemler} satirAnahtari={(k) => k.id ?? k.ad} bosMesaj="Kalem yok." />
         <Girdi etiket="Not (ret için zorunlu)" value={not} maxLength={1000} data-onay-notu="" onChange={(e) => notYaz(e.target.value)} />
         {hata && <p className="sa-talep-hata" role="alert">{hata}</p>}
       </div>
     </Pencere>
   );
-  return { ac: (x, y = 'talep', o = 'onay') => { tYaz(x); turYaz(y); odakYaz(o); notYaz(''); hataYaz(null); }, pencere };
+  return { ac: (x, o = 'onay') => { tYaz(x); odakYaz(o); notYaz(''); hataYaz(null); }, pencere };
 }
 
 type Degerlendirme = Awaited<ReturnType<typeof cagri.get<'/satin-alma-talepleri/:id/degerlendirme'>>>;

@@ -106,7 +106,8 @@ describe('Onaylar: kendi gönderdiğim (4663, gerçek PostgreSQL)', () => {
     const a = await bekleyen('alici.a');
     const satir = a.kayitlar.find((s) => s.baslik === 'ORN-T1 onay bekliyor');
     assert.equal(satir?.kendiGonderdi, 'onaylayabilir');
-    assert.equal(satir?.yol, '/satin-alma/onaylar', 'satırdan kaydın onay ekranı açılır');
+    // 4665: tür kökü /satin-alma (talep onayı talebin sayfasında, karar onayı Onaylar'da); satır gönderilen yolu taşır.
+    assert.equal(satir?.yol, '/satin-alma', 'satır bildirimin yolunu taşır');
     assert.equal(a.sayaclar.bekleyen, 1);
     assert.deepEqual(await menuSayisi('alici.a'), { bekleyen: 1 });
     assert.deepEqual(await zil('alici.a'), zilOnce, 'gönderenin zili ve bildirim listesi değişmez');

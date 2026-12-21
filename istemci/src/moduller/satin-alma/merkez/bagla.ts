@@ -16,6 +16,7 @@ import { SIPARIS_PENCERESI, siparisVerAc, siparisVerilecekMi } from "./siparis-p
 import { setBasamakYazar, setOnayKisileri, setRoller } from "./memory.ts";
 import { setFiyatKilidi } from "./util.ts";
 import { belgeEpostasiKur, belgePenceresiKur, type BelgeEpostasiAcilisi, type BelgePenceresiAcilisi } from "./belge-epostasi-kopru.ts";
+import { talepOnayiAdresi } from "../talep/eylem-adresi.ts";
 import { api } from "../../../ortak/veri/api.ts";
 import { adrestekiOnayEylemi, ONAY_EYLEMI_PARAMETRESI, type OnayEylemi } from "#paylasilan/sozlesme/eposta-sabitleri.ts";
 
@@ -116,7 +117,8 @@ function kancalariKur(): void {
     // 4467 D4: talep, veri gelmeden açıldıysa (adres, yer imi) veri gelince aşamasının sayfasına yönlenir.
     if (V.page !== "request" || V.id !== adrestenYonlenen) adrestenYonlenen = null;
     // Bir kez: pencere yönünde sayfa değişmez, ikinci çizimde pencere yeniden açılmasın.
-    if (V.page === "request" && V.id && V.id !== adrestenYonlenen && !V.siparis && S.requests[V.id] && etkin.rol === "buyer" && gidilecekYon(S.requests[V.id]!, V.tab) !== null) {
+    if (V.page === "request" && V.id && V.id !== adrestenYonlenen && !V.siparis && S.requests[V.id]
+      && ((etkin.rol === "buyer" && gidilecekYon(S.requests[V.id]!, V.tab) !== null) || talepOnayiYonu(S.requests[V.id]!))) {
       const id = V.id, tab = V.tab;
       adrestenYonlenen = id;
       queueMicrotask(() => { if (V.page === "request" && V.id === id && !V.siparis) go("request", id, tab); });
@@ -228,6 +230,7 @@ export function talepYonu(r: PurchaseRequest, tab: string | null, toplamada: boo
   if (r.status === "approval") return siparisVerilecekMi(r) ? "pencere" : "toplama";
   return "talep";
 }
+const talepOnayiYonu = (r: PurchaseRequest): boolean => r.status === "reqApproval" && r.talepOnaylari?.at(-1)?.tur !== "ret";
 /** Talep bulunulan sayfada kalmayıp başka yere gidecek mi (yönlendirme ile aynı koşullar; veri gelince yönlendirmede döngü olmasın). */
 function gidilecekYon(r: PurchaseRequest, tab: string | null): ReturnType<typeof talepYonu> {
   const yon = talepYonu(r, tab, teklifToplamaMi());
@@ -236,9 +239,12 @@ function gidilecekYon(r: PurchaseRequest, tab: string | null): ReturnType<typeof
   return yon;
 }
 function talepYonlendir(id: string, tab: string | null): boolean {
-  if (!etkin || etkin.rol !== "buyer") return false;
+  if (!etkin) return false;
   const r = S.requests[id];
   if (!r) return false;
+  // 4665: talep onayı talebin sayfasında verilir (Not, Onayla, Reddet); eski Onaylar bağlantısı, bildirim ve e-posta oraya yönlenir.
+  if (talepOnayiYonu(r)) { etkin.git(talepOnayiAdresi(r, etkin.rol === "approver" ? "onaylar" : "talepler")); return true; }
+  if (etkin.rol !== "buyer") return false;
   const yon = gidilecekYon(r, tab);
   const q = encodeURIComponent(id);
   if (yon === null) return false;

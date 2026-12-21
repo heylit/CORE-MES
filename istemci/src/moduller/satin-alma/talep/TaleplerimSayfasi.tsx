@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { SayfaBasligi, Sekmeler, useBildirim, type Sekme } from '../../../ortak/arayuz/index.ts';
 import { yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
@@ -22,13 +22,22 @@ const logoSekmeleri = (n: number): readonly Sekme<'talepler' | 'logo'>[] => [
 
 export function TaleplerimSayfasi() {
   const [secili, seciliYaz] = useState<string | null>(null);
+  // 4665: Onaylar'dan, bildirimden ya da e-postadan gelinen talep sayfası kararla ya da geri tuşuyla Onaylar'a döner.
+  // Adresteki e-posta eylemi (?eylem=) yalnız sayfayı açar; karar sayfadaki bantta verilir (Risk 1).
+  const [donus, donusYaz] = useState<'onaylar' | null>(null);
   const form = useTalepFormu();
   const [adres, adresYaz] = useSearchParams();
+  const git = useNavigate();
   useEffect(() => {
     const talep = adres.get('talep');
     if (talep === null) return;
     seciliYaz(talep);
-    adresYaz((eski) => { const y = new URLSearchParams(eski); y.delete('talep'); y.delete('bolum'); return y; }, { replace: true });
+    donusYaz(adres.get('donus') === 'onaylar' ? 'onaylar' : null);
+    adresYaz((eski) => {
+      const y = new URLSearchParams(eski);
+      for (const a of ['talep', 'bolum', 'donus', 'eylem']) y.delete(a);
+      return y;
+    }, { replace: true });
   }, [adres, adresYaz]);
   const talepler = useQuery({
     queryKey: [...anahtarlar.taleplerim(HEPSI), 'hepsi'],
@@ -70,7 +79,8 @@ export function TaleplerimSayfasi() {
   if (acik) {
     return (
       <div className="sa-talep">
-        <TalepSayfasi t={acik} geri={() => seciliYaz(null)} duzenle={form.duzenle} />
+        <TalepSayfasi t={acik} duzenle={form.duzenle} geriEtiketi={donus === 'onaylar' ? 'Onaylara dön' : 'Taleplere dön'}
+          geri={() => { seciliYaz(null); if (donus === 'onaylar') void git('/satin-alma/onaylar'); }} />
         {form.pencere}
       </div>
     );

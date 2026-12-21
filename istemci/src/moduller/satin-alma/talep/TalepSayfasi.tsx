@@ -16,7 +16,7 @@ import { SartliAlternatifler } from './SartliAlternatifler.tsx';
 import { Beklenen, Noktalar } from './KalemHucreleri.tsx';
 import { KALEM_BAG_SUTUNLARI, KALEM_EK_SUTUNLARI, KARSILIK_SUTUNU, KartAyrintisi, type Duzenleme } from './KalemSutunlari.tsx';
 import { SATIN_ALMA_OKUR, TalepDurumu, kalemOzeti } from './TalepListesi.tsx';
-import { TalepOnayiBandi, useTalepOnayiPenceresi } from './TalepOnayiBandi.tsx';
+import { ONAY_KARARI_YERI, TalepOnayKarari, TalepOnayiBandi } from './TalepOnayiBandi.tsx';
 
 type Bolum = 'kalemler' | 'teklifler' | 'siparisler' | 'gecmis';
 type Kalem = Talebim['kalemler'][number];
@@ -142,7 +142,8 @@ function Gecmis({ t, s }: { t: Talebim; s: Surec }) {
   return <Tablo etiket={`${t.no} geçmişi`} kip="kayit" sutunlar={sutunlar} satirlar={s.gecmis} satirAnahtari={(g) => `${g.zaman}:${g.olay}`} bosMesaj="Kayıt yok." />;
 }
 
-export function TalepSayfasi({ t, geri, duzenle }: { t: Talebim; geri: () => void; duzenle: (t: Talebim, kip: Duzenleme) => void }) {
+// 4665: `geriEtiketi` sayfaya gelinen listeyi söyler (Onaylar'dan gelen "Onaylara dön"); talep onayı kararından sonra da `geri` çağrılır.
+export function TalepSayfasi({ t, geri, duzenle, geriEtiketi = 'Taleplere dön' }: { t: Talebim; geri: () => void; duzenle: (t: Talebim, kip: Duzenleme) => void; geriEtiketi?: string }) {
   const satinAlma = useYetkiVarMi(SATIN_ALMA_OKUR) === true;
   const [bolum, bolumYaz] = useState<Bolum>('kalemler');
   const surec = useQuery({ queryKey: ['satin-alma', 'talep-sureci', t.id], queryFn: () => cagri.get('/satin-alma-taleplerim/:id/surec', { parametre: { id: t.id }, ...SURE }) });
@@ -167,18 +168,20 @@ export function TalepSayfasi({ t, geri, duzenle }: { t: Talebim; geri: () => voi
       // Ağ hatasında kayıt yazılmaz; talep bir sonraki açılışta yeniden işleme alınır.
       .catch(() => undefined);
   }, [incelenecek, t.id, istemci]);
-  const is = talepEylemi(t, islemler);
-  const onay = useTalepOnayiPenceresi();
+  // 4665: talep onayının kararı sayfanın onay bandındadır; başlıkta ikinci bir onay tuşu yoktur.
+  const kararVerir = t.durum === 'talep_onayda' && !t.talepOnayiReddi && islemler.includes('satin-alma.onayla');
+  const is = t.durum === 'talep_onayda' ? null : talepEylemi(t, islemler);
+  const kararBandi = kararVerir ? <TalepOnayKarari t={t} hazir={surec.isSuccess} bitti={geri} /> : null;
   // 4417: adımın iş tuşu birincildir; kendi talebinde Düzenle ya da Güncelleme talebi ikinci sırada. 4469 (kullanıcı 14.12): ikinciler
   // sayfanın altında değil başlıkta, birincilin yanında durur.
   const eylemler = [
-    ...(is ? [{ etiket: is.etiket, simge: is.simge, yap: () => { if (is.pencere) onay.ac(t); else void git(is.adres); } }] : []),
+    ...(is ? [{ etiket: is.etiket, simge: is.simge, yap: () => { void git(is.adres); } }] : []),
     ...(t.benim && t.duzenlenebilir ? [{ etiket: 'Düzenle', simge: 'edit' as const, yap: () => duzenle(t, 'duzenle') }] : []),
     ...(t.benim && t.guncellenebilir ? [{ etiket: 'Güncelleme talebi aç', simge: 'layers' as const, yap: () => duzenle(t, 'guncelle') }] : []),
   ];
   return (
     <div className="sa-ts">
-      <SayfaBasligi baslik={`${t.no} · ${t.baslik}`} geri={{ etiket: 'Taleplere dön', yap: geri }}
+      <SayfaBasligi baslik={`${t.no} · ${t.baslik}`} geri={{ etiket: geriEtiketi, yap: geri }}
         alt={<TalepDurumu t={t} />}
         {...(eylemler[0] ? { birincil: eylemler[0] } : {})}
         {...(eylemler.length > 1 ? { ek: eylemler.slice(1).map((e) => <Dugme key={e.etiket} simge={e.simge} onClick={e.yap}>{e.etiket}</Dugme>) } : {})} />
@@ -201,8 +204,7 @@ export function TalepSayfasi({ t, geri, duzenle }: { t: Talebim; geri: () => voi
         ['Sipariş no', siparisNolari.length ? <span key="s" className="mono">{siparisNolari.join(', ')}</span> : null],
       ]} />
       </div>
-      {t.durum === 'talep_onayda' && <TalepOnayiBandi t={t} />}
-      {onay.pencere}
+      {t.durum === 'talep_onayda' && (kararBandi === null ? <TalepOnayiBandi t={t} /> : ONAY_KARARI_YERI === 'ust' ? kararBandi : null)}
       {t.guncellemeGrubu && (
         <p className="sa-talep-not sa-ts-kilit">
           <Simge ad="layers" boyut="k" /> {t.guncellemeGrubu.find((x) => x.kok)?.id === t.id ? 'Güncellemeleri' : 'Güncelleme grubu'}:{' '}
@@ -219,6 +221,7 @@ export function TalepSayfasi({ t, geri, duzenle }: { t: Talebim; geri: () => voi
           : bolum === 'teklifler' ? <Teklifler t={t} s={s} satinAlma={satinAlma} />
             : bolum === 'siparisler' ? <Siparisler t={t} s={s} satinAlma={satinAlma} />
               : <Gecmis t={t} s={s} />)}
+      {ONAY_KARARI_YERI === 'alt' && kararBandi}
     </div>
   );
 }
