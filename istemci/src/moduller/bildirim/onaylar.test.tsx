@@ -11,17 +11,17 @@ const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govd
 const once = (gun: number) => new Date(Date.now() - gun * 86_400_000).toISOString(); // saat-serbest: göreli gün farkı; ekran aynı şimdiyle sayar, tarih değeri sınanmaz
 
 const satir = (id: number, modul: string, baslik: string, gelisGun: number, yol: string | null = `/${modul}`): OnaySatiri => ({
-  id, tur: `${modul}.ornek-onay-bekliyor`, modul, baslik, metin: null, yol, geldi: once(gelisGun), kapandi: null, sonuc: null, kararVerenAdi: null, vekaletenAdi: null,
+  id, tur: `${modul}.ornek-onay-bekliyor`, modul, baslik, metin: null, yol, geldi: once(gelisGun), kapandi: null, sonuc: null, kararVerenAdi: null, vekaletenAdi: null, kendiGonderdi: null,
 });
 
-function kur(oge: React.ReactNode, cevaplar: { bekleyen?: OnaySatiri[]; gecmis?: OnaySatiri[]; islemler?: string[] }) {
+function kur(oge: React.ReactNode, cevaplar: { bekleyen?: OnaySatiri[]; gecmis?: OnaySatiri[]; islemler?: string[]; sayi?: number }) {
   const cagrilar: string[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
     const yol = adres.replace('/api', '');
     cagrilar.push(yol);
     if (yol === '/oturum') return json(200, { kullanici: { id: 1, ad: 'ORN Onaycı', islemler: cevaplar.islemler ?? ['malzemeler.onayla', 'sayfa.onaylar'] } });
     const bekleyen = cevaplar.bekleyen ?? [];
-    if (yol.startsWith('/bildirimler/onaylar?durum=bekleyen')) return json(200, { kayitlar: bekleyen, sayaclar: { bekleyen: bekleyen.length } } satisfies OnaylarCevabi);
+    if (yol.startsWith('/bildirimler/onaylar?durum=bekleyen')) return json(200, { kayitlar: bekleyen, sayaclar: { bekleyen: cevaplar.sayi ?? bekleyen.length } } satisfies OnaylarCevabi);
     if (yol.startsWith('/bildirimler/onaylar?durum=gecmis')) return json(200, { kayitlar: cevaplar.gecmis ?? [], sayaclar: { bekleyen: bekleyen.length } } satisfies OnaylarCevabi);
     if (yol === '/kisiler/vekaletler') return json(200, { vekaletler: [], yeniVerebilir: true, herkesAdina: false, benId: 1 });
     return json(404, {});
@@ -68,6 +68,31 @@ describe('Onaylar ve Vekaletler, Bekleyen (4455 B Pano)', () => {
     expect(await screen.findByText('Bekleyen onayın yok.')).toBeTruthy();
     expect(screen.queryByRole('group', { name: 'Modüllere göre bekleyen' })).toBeNull();
     expect(screen.getByText('0 bekliyor')).toBeTruthy();
+  });
+
+  // 4663 D1-D3: kendi gönderdiği kayıt rozetle görünür; kararı başkası verecekse yazı ayrıdır ve başlıktaki sayı sunucunun sayısıdır.
+  it('kendi gönderdiği satırda "Siz gönderdiniz" rozeti; başkası onaylayacaksa ayrı yazı; başlık sayısı sunucudan', async () => {
+    kur(<BekleyenOnaylar />, {
+      bekleyen: [
+        { ...satir(6, 'satin-alma', 'ORN-ST-3 talebi', 0, '/satin-alma/onaylar?talep=6'), kendiGonderdi: 'onaylayabilir' },
+        { ...satir(7, 'finans', 'ORN-FN-1 işlemi', 0), kendiGonderdi: 'baskasi-onaylar' },
+        satir(8, 'malzemeler', 'ORN-MK-9 kartı', 0),
+      ],
+      sayi: 2,
+    });
+    expect((await screen.findAllByText('Siz gönderdiniz')).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Siz gönderdiniz, başka biri onaylamalı').length).toBeGreaterThan(0);
+    expect(screen.getByText('2 bekliyor · 1 başkasında')).toBeTruthy();
+    // Arayüz bakışı: kutuların toplamı başlıktaki sayıyla aynı; başkasındaki satır kutuda ayrıca yazılır.
+    const kutular = within(screen.getByRole('group', { name: 'Modüllere göre bekleyen' })).getAllByRole('button');
+    const toplam = kutular.reduce((t, k) => t + Number(k.querySelector('b')?.textContent ?? 'NaN'), 0);
+    expect(toplam).toBe(2);
+    const finans = kutular.find((k) => k.textContent.includes('Finans'))!;
+    expect(finans.querySelector('b')?.textContent).toBe('0');
+    expect(within(finans).getByText('1 başkasında')).toBeTruthy();
+    expect(screen.getAllByText('Siz gönderdiniz, başka biri onaylamalı')[0]!.closest('[title]')?.getAttribute('title')).toContain('Bekleyen sayınıza girmez');
+    fireEvent.click(screen.getAllByText('ORN-ST-3 talebi')[0]!);
+    expect(await screen.findByText('Satın alma onay ekranı')).toBeTruthy();
   });
 
   it('satın alma onayı olmayan onaycıda vekalet listesi istenmez', async () => {

@@ -47,7 +47,9 @@ describe('bildirim sınıfı göçü (gerçek PostgreSQL)', () => {
     assert.deepEqual(await gocleriUygula(ayar, GERCEK_KLASOR, { sema }), hepsi.slice(sira));
     const sonra = await sahip.sorgu<Record<string, unknown>>('SELECT * FROM bildirim_kaydi ORDER BY id');
     assert.deepEqual(sonra.map((r) => [r['sinif'], r['yapildi']]), [['bilgi', null], ['bilgi', null]]);
-    assert.deepEqual(sonra.map(({ sinif: _s, yapildi: _y, ...r }) => r), once);
+    // 4663: sonraki göçün sütunu var olan satırda false (kimse kendi gönderdiği satıra dönmez).
+    assert.deepEqual(sonra.map((r) => r['kendi_gonderdi']), [false, false]);
+    assert.deepEqual(sonra.map(({ sinif: _s, yapildi: _y, kendi_gonderdi: _k, ...r }) => r), once);
 
     await assert.rejects(sahip.sorgu("UPDATE bildirim_kaydi SET sinif = 'duyuru'"));
     await assert.rejects(sahip.sorgu('UPDATE bildirim_kaydi SET yapildi = now()'));

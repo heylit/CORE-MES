@@ -23,6 +23,11 @@ export const onaylarSorgusu = z.object({
 });
 export type OnaylarSorgusu = z.infer<typeof onaylarSorgusu>;
 
+// 4663: kişinin kendi gönderdiği kayıt. Onaylayabilir: dört göz kapalı; başka biri onaylar: dört göz açık ya da modül gönderenin
+// kararını hiç kabul etmez. Bu satır bekleyen sayısına girmez.
+export const KENDI_GONDERDI = ['onaylayabilir', 'baskasi-onaylar'] as const;
+export type KendiGonderdi = (typeof KENDI_GONDERDI)[number];
+
 export const onaySatiri = z.object({
   id: z.number().int().positive(),
   tur: z.string(),
@@ -36,6 +41,8 @@ export const onaySatiri = z.object({
   sonuc: z.enum(ONAY_SONUCLARI).nullable(),
   kararVerenAdi: z.string().nullable(),
   vekaletenAdi: z.string().nullable(),
+  // Başkasının gönderdiği kayıtta null.
+  kendiGonderdi: z.enum(KENDI_GONDERDI).nullable(),
 });
 export type OnaySatiri = z.infer<typeof onaySatiri>;
 

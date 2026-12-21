@@ -44,6 +44,36 @@ export async function bildirimYaz(db: Db, b: YeniBildirim): Promise<{ id: number
   return r;
 }
 
+// 4663: gönderenin kendi onay satırı haber değildir; yalnız Onaylar'da görünür. Okunmuş yazılır (okunmamış tekil dizinine girmez,
+// zil sayısını artırmaz); aynı kayıtta kişinin açık satırı varsa (kendi ya da başkasının gönderdiği) yenisi açılmaz.
+export async function kendiSatiriYaz(db: Db, b: YeniBildirim & { tekilAnahtar: string }): Promise<boolean> {
+  const r = await db.tek<{ id: number }>(
+    `INSERT INTO bildirim_kaydi (kisi_id, tur, onem, baslik, metin, yol, kaynak_modul, tekil_anahtar, sinif, okundu, kendi_gonderdi)
+     SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, now(), true
+      WHERE NOT EXISTS (SELECT 1 FROM bildirim_kaydi WHERE kisi_id = $1 AND tekil_anahtar = $8 AND yapildi IS NULL AND arsivlendi IS NULL)
+     ON CONFLICT (kisi_id, tekil_anahtar) WHERE kendi_gonderdi AND yapildi IS NULL AND arsivlendi IS NULL AND tekil_anahtar IS NOT NULL
+     DO NOTHING RETURNING id`,
+    [b.kisiId, b.tur, b.onem, b.baslik, b.metin, b.yol, b.kaynakModul, b.tekilAnahtar, b.sinif ?? 'bilgi'],
+  );
+  return r !== null;
+}
+
+// 4663: kayıt başkası tarafından yeniden gönderilince önceki gönderenin açık kendi satırı olağan satıra döner (haberi bu kez alır);
+// ardından gelen yazma aynı satırı tazeler. Dönen kişiler yeni haber sayılır.
+export async function kendiSatirlariniAc(db: Db, kisiler: readonly number[], tekilAnahtar: string): Promise<number[]> {
+  if (kisiler.length === 0) return [];
+  const r = await db.sorgu<{ kisiId: number }>(
+    `UPDATE bildirim_kaydi SET kendi_gonderdi = false, okundu = NULL
+      WHERE kisi_id = ANY($1::int[]) AND tekil_anahtar = $2 AND kendi_gonderdi AND yapildi IS NULL AND arsivlendi IS NULL
+      RETURNING kisi_id AS "kisiId"`,
+    [kisiler, tekilAnahtar],
+  );
+  return r.map((x) => x.kisiId);
+}
+
+// 4663: zil, sayısı ve listesi kişinin haber satırlarıdır; kendi onay satırı yalnız Onaylar'dadır.
+const ZIL_SATIRI = 'kisi_id = $1 AND NOT kendi_gonderdi';
+
 const DURUM_KOSULU: Record<BildirimListeDurumu, string> = {
   gelen: 'arsivlendi IS NULL',
   okunmamis: 'arsivlendi IS NULL AND okundu IS NULL',
@@ -59,7 +89,7 @@ const DURUM_KOSULU: Record<BildirimListeDurumu, string> = {
 
 export async function kisininBildirimSayisi(db: Db, kisiId: number, durum: BildirimListeDurumu): Promise<number> {
   const r = await db.tek<{ toplam: number }>(
-    `SELECT count(*)::int AS toplam FROM bildirim_kaydi WHERE kisi_id = $1 AND ${DURUM_KOSULU[durum]}`,
+    `SELECT count(*)::int AS toplam FROM bildirim_kaydi WHERE ${ZIL_SATIRI} AND ${DURUM_KOSULU[durum]}`,
     [kisiId],
   );
   return r?.toplam ?? 0;
@@ -68,7 +98,7 @@ export async function kisininBildirimSayisi(db: Db, kisiId: number, durum: Bildi
 export function kisininBildirimleri(db: Db, kisiId: number, durum: BildirimListeDurumu, dilim: Dilim): Promise<BildirimSatiri[]> {
   const sira = durum === 'arsiv' ? 'arsivlendi DESC, id DESC' : 'olusturuldu DESC, id DESC';
   return db.sorgu<BildirimSatiri>(
-    `SELECT ${SECIM} FROM bildirim_kaydi WHERE kisi_id = $1 AND ${DURUM_KOSULU[durum]} ORDER BY ${sira} LIMIT $2 OFFSET $3`,
+    `SELECT ${SECIM} FROM bildirim_kaydi WHERE ${ZIL_SATIRI} AND ${DURUM_KOSULU[durum]} ORDER BY ${sira} LIMIT $2 OFFSET $3`,
     [kisiId, dilim.sinir, dilim.atla],
   );
 }
@@ -76,7 +106,7 @@ export function kisininBildirimleri(db: Db, kisiId: number, durum: BildirimListe
 export async function kisininSayaci(db: Db, kisiId: number): Promise<{ okunmamis: number; acilVar: boolean }> {
   const r = await db.tek<{ okunmamis: number; acilVar: boolean }>(
     `SELECT count(*)::int AS okunmamis, coalesce(bool_or(onem = 'acil'), false) AS "acilVar"
-       FROM bildirim_kaydi WHERE kisi_id = $1 AND okundu IS NULL AND arsivlendi IS NULL`,
+       FROM bildirim_kaydi WHERE ${ZIL_SATIRI} AND okundu IS NULL AND arsivlendi IS NULL`,
     [kisiId],
   );
   return r ?? { okunmamis: 0, acilVar: false };

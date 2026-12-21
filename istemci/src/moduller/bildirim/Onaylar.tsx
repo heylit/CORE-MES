@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import type { ONAY_DONEMLERI, OnaylarCevabi, OnaySatiri, OnaySonucu } from '#paylasilan/sozlesme/bildirim-onaylar.ts';
+import type { KendiGonderdi, ONAY_DONEMLERI, OnaylarCevabi, OnaySatiri, OnaySonucu } from '#paylasilan/sozlesme/bildirim-onaylar.ts';
 import type { VekaletlerCevabi } from '#paylasilan/sozlesme/kisiler.ts';
 import { Dugme, DurumKutusu, FiltreCipleri, Kart, Rozet, Simge, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
@@ -34,15 +34,27 @@ const beklemeMetni = (iso: string, simdi: number): string => {
 const kararVeren = (s: OnaySatiri): string | null =>
   s.kararVerenAdi === null ? null : s.vekaletenAdi === null ? s.kararVerenAdi : `${s.kararVerenAdi} (vekaleten, ${s.vekaletenAdi} adına)`;
 
+// 4663: kişinin kendi gönderdiği kayıt. Kararı başkası verecekse satır sayıya girmez (sunucu sayar).
+const KENDI: Record<KendiGonderdi, { ad: string; ton: RozetTonu; aciklama: string }> = {
+  onaylayabilir: { ad: 'Siz gönderdiniz', ton: 'bilgi', aciklama: 'Bu kaydı siz gönderdiniz; onay yetkiniz olduğu için kararı siz de verebilirsiniz.' },
+  'baskasi-onaylar': {
+    ad: 'Siz gönderdiniz, başka biri onaylamalı', ton: 'pasif',
+    aciklama: 'Bu kaydı siz gönderdiniz; kararı başka bir onaycı verir. Bekleyen sayınıza girmez.',
+  },
+};
+// Sayaç, kutular ve modül çipleri aynı kuralı izler: başkasının karar vereceği kendi satırı sayılmaz.
+const sayilir = (s: OnaySatiri): boolean => s.kendiGonderdi !== 'baskasi-onaylar';
+
 const KAYIT: Sutun<OnaySatiri> = {
   anahtar: 'kayit', baslik: 'Onay', kartTamSatir: true,
   hucre: (s) => (
     <span className="tc-onay-kayit">
       <b>{s.baslik}</b>
       {s.metin !== null && <span className="tc-onay-not">{s.metin}</span>}
+      {s.kendiGonderdi !== null && <span className="tc-onay-kendi" title={KENDI[s.kendiGonderdi].aciklama}><Rozet ton={KENDI[s.kendiGonderdi].ton}>{KENDI[s.kendiGonderdi].ad}</Rozet></span>}
     </span>
   ),
-  csv: (s) => s.baslik,
+  csv: (s) => (s.kendiGonderdi === null ? s.baslik : `${s.baslik} (${KENDI[s.kendiGonderdi].ad})`),
 };
 const MODUL: Sutun<OnaySatiri> = {
   anahtar: 'modul', baslik: 'Modül', kirilmaz: true, kartRozet: true,
@@ -87,13 +99,16 @@ function ModulKutulari({ satirlar, secili, sec, simdi }: { satirlar: readonly On
     <div className="tc-onay-ozet" role="group" aria-label="Modüllere göre bekleyen">
       {moduller.map((m) => {
         const bu = satirlar.filter((s) => s.modul === m);
-        const enEski = Math.max(...bu.map((s) => gunFarki(s.geldi, simdi)));
+        const sayilan = bu.filter(sayilir);
+        const baskasinda = bu.length - sayilan.length;
+        const enEski = sayilan.length === 0 ? null : Math.max(...sayilan.map((s) => gunFarki(s.geldi, simdi)));
         return (
           <button key={m} type="button" className="tc-onay-ozet-kutu" aria-pressed={secili === m} onClick={() => sec(secili === m ? '' : m)}>
             <Simge ad={modulSimgesi(m)} />
             <span className="tc-onay-ozet-ad">{modulAdi(m)}</span>
-            <b className="mono">{String(bu.length)}</b>
-            <span className="tc-onay-not tc-onay-ozet-eski">{enEski === 0 ? 'en eski bugün' : `en eski ${String(enEski)} gün`}</span>
+            <b className="mono">{String(sayilan.length)}</b>
+            {enEski !== null && <span className="tc-onay-not tc-onay-ozet-eski">{enEski === 0 ? 'en eski bugün' : `en eski ${String(enEski)} gün`}</span>}
+            {baskasinda > 0 && <span className="tc-onay-not">{`${String(baskasinda)} başkasında`}</span>}
           </button>
         );
       })}
@@ -173,9 +188,12 @@ export function BekleyenOnaylar() {
   const simdi = Date.now();
   const hepsi = enEskiOnce(d.data?.kayitlar ?? []);
   const satirlar = hepsi.filter((s) => modul === '' || s.modul === modul);
+  const bekleyen = d.data?.sayaclar.bekleyen ?? 0;
+  const baskasinda = hepsi.filter((s) => !sayilir(s)).length;
+  const sayacMetni = baskasinda === 0 ? `${String(bekleyen)} bekliyor` : `${String(bekleyen)} bekliyor · ${String(baskasinda)} başkasında`;
   return (
     <Sayfa>
-      <Kart baslik="Bekleyen onaylar" sag={<Rozet ton={hepsi.length === 0 ? 'pasif' : 'uyari'}>{`${String(hepsi.length)} bekliyor`}</Rozet>}>
+      <Kart baslik="Bekleyen onaylar" sag={<Rozet ton={bekleyen === 0 ? 'pasif' : 'uyari'}>{sayacMetni}</Rozet>}>
         {d.isError ? <DurumKutusu durum="hata" yenile={() => { void d.refetch(); }} /> : (
           <>
             <ModulKutulari satirlar={hepsi} secili={modul} sec={modulYaz} simdi={simdi} />

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BILDIRIM_TURLERI, KADEME_TURLERI, type BildirimTuruTanimi } from '#paylasilan/sozlesme/bildirim.ts';
-import { bugunGorurMu, ONAY_DISI_GOREV_TURLERI, ONAY_TURLERI, turunModulu } from './kurallar.ts';
+import { bugunGorurMu, kendiGonderdiDurumu, kendiSatiriAlirMi, KENDI_ONAYI, ONAY_DISI_GOREV_TURLERI, ONAY_TURLERI, sayilirMi, turunModulu } from './kurallar.ts';
 
 // T1 (4455): onay türleri listesi kilitlidir. Yeni bir görev türü ya bu listeye girer ya da ONAY_DISI_GOREV_TURLERI'ne adıyla yazılır.
 const BEKLENEN = [
@@ -43,4 +43,25 @@ test('ONY-2 bugün görür mü: onay işlemi yoksa görev görünmez', () => {
 
 test('modül adı türün önekidir', () => {
   assert.equal(turunModulu('satin-alma.talep-onay-bekliyor'), 'satin-alma');
+});
+
+// 4663 D3: her onay türünde gönderenin kararı tek yerde yazılıdır; yeni onay türü eklenince bu test onu ister.
+test('4663 kendi onayı: her onay türü tek kez, fazlası yok', () => {
+  assert.deepEqual(Object.keys(KENDI_ONAYI).sort(), [...ONAY_TURLERI].sort());
+});
+
+test('4663 kendi onayı: serbest her zaman, yasak hiçbir zaman, dört gözlü ayara göre; bilinmeyen tür yasak', () => {
+  assert.equal(kendiGonderdiDurumu('siparisler.onay-bekliyor', true), 'onaylayabilir');
+  assert.equal(kendiGonderdiDurumu('finans.onay-bekliyor', false), 'baskasi-onaylar');
+  assert.equal(kendiGonderdiDurumu('satin-alma.talep-onay-bekliyor', false), 'onaylayabilir');
+  assert.equal(kendiGonderdiDurumu('satin-alma.talep-onay-bekliyor', true), 'baskasi-onaylar');
+  assert.equal(kendiGonderdiDurumu('bilinmeyen.tur', false), 'baskasi-onaylar');
+  assert.deepEqual([sayilirMi(null), sayilirMi('onaylayabilir'), sayilirMi('baskasi-onaylar')], [true, true, false]);
+});
+
+test('4663 kendi satırı: yalnız onay türünde ve gönderen türü alacak biriyse', () => {
+  assert.equal(kendiSatiriAlirMi('satin-alma.talep-onay-bekliyor', 5, [3, 5]), true);
+  assert.equal(kendiSatiriAlirMi('satin-alma.talep-onay-bekliyor', 5, [3]), false);
+  assert.equal(kendiSatiriAlirMi('satin-alma.talep-onay-bekliyor', null, [3, 5]), false);
+  assert.equal(kendiSatiriAlirMi('satin-alma.talep-onaylandi', 5, [5]), false);
 });

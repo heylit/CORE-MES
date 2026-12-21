@@ -17,6 +17,7 @@ import {
 } from './kurallar.ts';
 import { epostaKuyrugaAl, kuralEpostasiKuyrugaAl, type EpostaEki } from './eposta.ts';
 import { grupKazanir, grupKisileri, kuralHedefleri, kurallariUygula } from './kural.ts';
+import { kendiSatiriAlirMi, ONAY_TURLERI } from './onaylar/kurallar.ts';
 import { izinliUcNoktaMi, ortamPushAyari } from './push.ts';
 import * as s from './sorgular.ts';
 import * as so from './sorgular/olay/sorgular.ts';
@@ -77,19 +78,35 @@ export async function bildirimGonder(db: Db, olay: BildirimOlayi): Promise<numbe
     kisiler: olay.kisiler, haric: olay.haric, ayarli: gorme === null ? ayarli : null, yalnizKisiler: olay.yalnizKisiler,
   });
   const ekliAlicilar = gorme !== null && ayarli !== null ? ekAlicilariEkle(asil, ayarli, islemler, gorme) : asil;
+  const anahtar = tekilAnahtar(olay.tur, olay.kaynakKimlik);
+  // 4663 D1: gönderen onayın alıcısı olacak biriyse kendi satırını alır (yalnız Onaylar'da; D2: zil, e-posta, telefon, kural yok).
+  // Kimliksiz olay kapatılamaz; satırı açılmaz.
+  const gonderen = olay.haric;
+  if (anahtar !== null && gonderen !== null && gonderen !== undefined && ONAY_TURLERI.includes(olay.tur)) {
+    const haricsiz = alicilariSec(olay.tur, islemler, {
+      kisiler: olay.kisiler, ayarli: gorme === null ? ayarli : null, yalnizKisiler: olay.yalnizKisiler,
+    });
+    if (kendiSatiriAlirMi(olay.tur, gonderen, haricsiz)) {
+      await s.kendiSatiriYaz(db, {
+        kisiId: gonderen, tur: olay.tur, onem: tanim.onem, baslik, metin, yol: olay.yol ?? null, kaynakModul: kaynakModulu(olay.tur), tekilAnahtar: anahtar,
+        sinif: turSinifi(olay.tur),
+      });
+    }
+  }
   // 3639: alıcı grubu varsa grubun kişisi ana bildirimi almaz, grubun metniyle alır (grup, 3597 ek alıcısından önce gelir).
   const kuralDegerleri = kuralliTurMu(olay.tur) ? kuralDegerleriniAyikla(olay.tur, olay.alanlar) : {};
   const hedefler = yazim === 'tam' ? await kuralHedefleri(db, { tur: olay.tur, haric: olay.haric, degerler: kuralDegerleri }, islemler) : [];
   const grup = grupKazanir(olay.tur) ? grupKisileri(hedefler) : new Set<number>();
   const alicilar = ekliAlicilar.filter((k) => !grup.has(k));
-  const anahtar = tekilAnahtar(olay.tur, olay.kaynakKimlik);
   const gosterim = otomatikGosterim(tanim, alicilar.length === 0 ? null : await s.turGosterimi(db, olay.tur));
   const yazilan: { kisiId: number; id: number; yeni: boolean }[] = [];
+  const kendidenDonen = new Set(anahtar === null ? [] : await s.kendiSatirlariniAc(db, alicilar, anahtar));
   for (const kisiId of alicilar) {
-    yazilan.push({ kisiId, ...await s.bildirimYaz(db, {
+    const y = await s.bildirimYaz(db, {
       kisiId, tur: olay.tur, onem: tanim.onem, baslik, metin, yol: olay.yol ?? null, kaynakModul: kaynakModulu(olay.tur), tekilAnahtar: anahtar,
       ortada: yazim === 'tam' && gosterim.ortada, onayIstenir: gosterim.onayIstenir, sinif: turSinifi(olay.tur),
-    }) });
+    });
+    yazilan.push({ kisiId, ...y, yeni: y.yeni || kendidenDonen.has(kisiId) });
   }
   if (yazim !== 'tam') return alicilar.length;
   await epostaKuyrugaAl(db, { tur: olay.tur, baslik, yol: olay.yol ?? null, eposta: olay.eposta, epostaYok: olay.epostaYok }, yazilan, islemler);
