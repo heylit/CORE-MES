@@ -9,7 +9,7 @@ import {
   acmaIstasyonIhlali, adimDegisiyorMu, adimIhlali, adimNotuIhlali, baslatmaIhlali, baslatmaIstasyonIhlali, bitirmeIhlali, calismaDurumu, devamIhlali, duraklatmaIhlali,
   durdurmaIhlali, durusNedeniIhlali, hurdaNedeniIhlali, calisilacakMakineler, makineDoluIhlali, saglamToplamIhlali, sayimIhlali, toplamAsimiIhlali,
   KAYIT_ANI_ESKI, KAYIT_ANI_GECERSIZ, KAYIT_ANI_ILERI, kayitAniIhlali, ADIM_GIRDI_ASIMI, adimGirdiAsimiIhlali, kartAdimi, kartDagilimi, kartSiniri,
-  SAYIM_KATILIMSIZ, sayimYetkiIhlali, kararAnlari, fasonSirasindaMi, siradakiFasonAdimi, ELLE_KAYNAK, TERMINAL_KAYNAK, kaynakReddi, sahipReddiMetni } from './kurallar.ts';
+  SAYIM_KATILIMSIZ, sayimYetkiIhlali, kararAnlari, fasonSirasindaMi, fasonGidisAcikMi, fasonaGidenAltinaIhlali, siradakiFasonAdimi, siradakiFasonEngeli, ELLE_KAYNAK, TERMINAL_KAYNAK, kaynakReddi, sahipReddiMetni } from './kurallar.ts';
 import { terminKarariAnahtari, terminOnerisiVarMi } from './kurallar.ts';
 import { adimUretenleri, uretenAdaylariSec } from './kurallar.ts';
 import { DUGUM_GECERSIZ, dugumGirdisiIhlali, kaynakSuresi, kararBekleyenBitisIhlali, malzemeIhtiyaci } from './kurallar.ts';
@@ -268,33 +268,70 @@ describe('refakat kartı sınırı (Soru 132, 136 a)', () => {
   });
 });
 
-// 1346: dallı emirde fason adımı öncülleri bitince gidişe açılır; öncül listesiz eski emirde sıradaki iş emri kuralı sürer.
-describe('fason sırası (1346)', () => {
-  type A = { id: number; sira: number; bagimlilik: 'bekleyen'; durum: 'bekliyor' | 'calisiyor' | 'tamam'; fasonFirmaId: number | null;
+// 1346: dallı emirde fason adımı öncülleri bitince tamamlanabilir (fasonSirasindaMi). 4657 (kullanıcı kararı 21.12): gidiş öncül sürerken de
+// açıktır (fasonGidisAcikMi, siradakiFasonAdimi); öncül hiç başlamadıysa kapalı.
+describe('fason sırası (1346, 4657)', () => {
+  type A = { id: number; sira: number; opNo: number; bagimlilik: 'bekleyen'; durum: 'bekliyor' | 'calisiyor' | 'tamam'; fasonFirmaId: number | null;
     onculler: { id: number; tur: 'bekleyen'; devirAdedi: null }[] | null };
   const a = (id: number, durum: A['durum'], fason: boolean, onculler: number[] | null): A => ({
-    id, sira: id, bagimlilik: 'bekleyen', durum, fasonFirmaId: fason ? 7 : null, onculler: onculler?.map((o) => ({ id: o, tur: 'bekleyen', devirAdedi: null })) ?? null,
+    id, sira: id, opNo: id * 10, bagimlilik: 'bekleyen', durum, fasonFirmaId: fason ? 7 : null, onculler: onculler?.map((o) => ({ id: o, tur: 'bekleyen', devirAdedi: null })) ?? null,
   });
 
-  test('dallı: paralel dal çalışırken fason dalı sıradadır; öncülü bitmemiş fason değildir', () => {
+  test('dallı: paralel dal çalışırken fason dalı sıradadır; öncülü bitmemiş fasonun gidişi açık, tamamlaması kapalı', () => {
     // OP1 ana; OP2 A dalı tezgah; OP3 B dalı fason; OP4 birleştirir.
     const dalli = [a(1, 'tamam', false, []), a(2, 'calisiyor', false, [1]), a(3, 'bekliyor', true, [1]), a(4, 'bekliyor', false, [2, 3])];
     assert.equal(fasonSirasindaMi(dalli, dalli[2]!), true);
     assert.equal(siradakiFasonAdimi(dalli)?.id, 3);
     const basta = [a(1, 'calisiyor', false, []), a(2, 'bekliyor', false, [1]), a(3, 'bekliyor', true, [1])];
-    assert.equal(fasonSirasindaMi(basta, basta[2]!), false);
-    assert.equal(siradakiFasonAdimi(basta), null);
+    assert.equal(fasonSirasindaMi(basta, basta[2]!), false, 'öncül sürüyor: tamamlanmaz (1346)');
+    assert.equal(fasonGidisAcikMi(basta, basta[2]!), true, '4657: öncül sürüyor, gidiş açık');
+    assert.equal(siradakiFasonAdimi(basta)?.id, 3);
+    const baslamadi = [a(1, 'bekliyor', false, []), a(2, 'bekliyor', true, [1])];
+    assert.equal(fasonGidisAcikMi(baslamadi, baslamadi[1]!), false, 'öncül başlamadı: gidiş kapalı');
+    assert.equal(siradakiFasonAdimi(baslamadi), null);
     const bitmis = [a(1, 'tamam', false, []), a(2, 'tamam', true, [1])];
     assert.equal(fasonSirasindaMi(bitmis, bitmis[1]!), false, 'bitmiş fason sırada değildir');
+    assert.equal(fasonGidisAcikMi(bitmis, bitmis[1]!), false, 'bitmiş fasonun gidişi kapalı');
   });
 
-  test('öncül listesiz eski emir: önceki adımların hepsi bitmeden fason sırada değildir', () => {
+  test('4657 fasonGidisAcikMi: iki öncülden biri başlamadıysa kapalı; ikisi sürerken açık; dal başı fason açıktır', () => {
+    const iki = [a(1, 'calisiyor', false, []), a(2, 'bekliyor', false, []), a(3, 'bekliyor', true, [1, 2])];
+    assert.equal(fasonGidisAcikMi(iki, iki[2]!), false);
+    const ikiSurer = [a(1, 'calisiyor', false, []), a(2, 'calisiyor', false, []), a(3, 'bekliyor', true, [1, 2])];
+    assert.equal(fasonGidisAcikMi(ikiSurer, ikiSurer[2]!), true);
+    const dalBasi = [a(1, 'bekliyor', true, [])];
+    assert.equal(fasonGidisAcikMi(dalBasi, dalBasi[0]!), true, 'öncülsüz fason (ilk adım) emir adediyle açık');
+  });
+
+  test('öncül listesiz eski emir: tamamlama önceki adımların hepsini bekler; gidiş en yakın önceki adım başlayınca açılır', () => {
     const eski = [a(1, 'tamam', false, null), a(2, 'calisiyor', false, null), a(3, 'bekliyor', true, null)];
     assert.equal(fasonSirasindaMi(eski, eski[2]!), false);
-    assert.equal(siradakiFasonAdimi(eski), null);
+    assert.equal(fasonGidisAcikMi(eski, eski[2]!), true);
+    assert.equal(siradakiFasonAdimi(eski)?.id, 3);
+    const onceki = [a(1, 'calisiyor', false, null), a(2, 'bekliyor', false, null), a(3, 'bekliyor', true, null)];
+    assert.equal(fasonGidisAcikMi(onceki, onceki[2]!), false, 'en yakın önceki adım (OP2) başlamadı');
     const sirada = [a(1, 'tamam', false, null), a(2, 'tamam', false, null), a(3, 'bekliyor', true, null)];
     assert.equal(fasonSirasindaMi(sirada, sirada[2]!), true);
     assert.equal(siradakiFasonAdimi(sirada)?.id, 3);
+  });
+
+  test('4657 siradakiFasonEngeli: nedenin tam metni; gidiş açıksa null', () => {
+    const t = { opNo: 20, firmaBekleniyor: false, acik: true, gonderilen: 0, gonderilebilir: 0, onculOplari: [10] };
+    assert.equal(siradakiFasonEngeli(t), 'OP 20 fason; önceki adımda (OP 10) sayılmış sağlam parça yok.');
+    assert.equal(siradakiFasonEngeli({ ...t, gonderilebilir: 5 }), null);
+    assert.equal(siradakiFasonEngeli({ ...t, gonderilen: 5, gonderilebilir: 5 }), 'OP 20 fason; gönderilecek yeni sağlam parça yok (5 gitti).');
+    assert.equal(siradakiFasonEngeli({ ...t, acik: false }), 'OP 20 fason; önceki adım (OP 10) henüz başlamadı.');
+    assert.equal(siradakiFasonEngeli({ ...t, firmaBekleniyor: true, gonderilebilir: 5 }), 'OP 20 fason; firma bekleniyor. Firma emir ekranında "Firma seç" ile seçilir.');
+    assert.equal(siradakiFasonEngeli({ ...t, onculOplari: [10, 15] }), 'OP 20 fason; önceki adımda (OP 10, OP 15) sayılmış sağlam parça yok.');
+  });
+
+  test('4657 fasonaGidenAltinaIhlali: aşım artarsa ret; önceden aşan (4560) artmadıkça geçer; eşitlik geçer', () => {
+    const f = (asim: number) => new Map([[3, { opNo: 20, gonderilen: 5, asim }]]);
+    assert.equal(fasonaGidenAltinaIhlali(f(0), f(0)), null, 'sağlam gönderilene eşit: geçer');
+    assert.equal(fasonaGidenAltinaIhlali(f(0), f(1)), 'OP 20 fasonuna 5 parça gitti; önceki adımın sağlamı 5 adedin altına inemez.');
+    assert.equal(fasonaGidenAltinaIhlali(f(2), f(2)), null, 'onaylı aşım (4560) aynı kaldıkça engel değil');
+    assert.equal(fasonaGidenAltinaIhlali(f(2), f(3)), 'OP 20 fasonuna 5 parça gitti; önceki adımın sağlamı 5 adedin altına inemez.', 'onaylı aşım sağlamın düşmesine izin vermez');
+    assert.equal(fasonaGidenAltinaIhlali(new Map(), f(1)), 'OP 20 fasonuna 5 parça gitti; önceki adımın sağlamı 5 adedin altına inemez.');
   });
 });
 

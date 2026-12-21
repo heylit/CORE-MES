@@ -60,6 +60,19 @@ describe('Fasona gönder bölümü', () => {
     expect(await screen.findByText('Gönderilen adet adıma girenden fazla.')).toBeTruthy();
   });
 
+  // 4657: gidiş açılmıyorsa sunucunun yazdığı gerçek neden görünür, form çıkmaz; engel null ya da yoksa (eski sunucu) form çıkar.
+  it('4657: engel varsa nedeni yazılır ve gönderim formu çıkmaz', async () => {
+    sunucuKur(FASONCU, siradaki({ ...FASON, gonderilen: 0, gonderilebilir: 0, engel: 'OP 20 fason; önceki adımda (OP 10) sayılmış sağlam parça yok.' }));
+    ac(ekran, '/');
+    expect(await screen.findByText('OP 20 fason; önceki adımda (OP 10) sayılmış sağlam parça yok.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Fasona gönder' })).toBeNull();
+  });
+  it('4657: engel null iken form çıkar', async () => {
+    sunucuKur(FASONCU, siradaki({ ...FASON, engel: null }));
+    ac(ekran, '/');
+    expect(await screen.findByLabelText(/Gönderilen adet/)).toBeTruthy();
+  });
+
   it('sıradaki adım fason değilse gönderim formu çıkmaz', async () => {
     sunucuKur(FASONCU, siradaki(null));
     ac(ekran, '/');

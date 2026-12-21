@@ -177,6 +177,30 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     }
   });
 
+  // 4649 a: iş değişiminde çalışan iş "İş değişimi" nedeniyle durur (göçle gelen sabit neden). Risk 3: neden pasifse durdurma
+  // reddedilip operatör iş değiştiremez olmasın diye eski nedensiz duraklatma yazılır.
+  test('4649: iş değişimi durdurması CORE\'da nedenli duruştur; neden pasifse duraklatmaya düşer', async () => {
+    await yeniIstasyon();
+    const emir = await emirAc();
+    const yaz = async (satir: Record<string, unknown>) => {
+      const c = await ekle(operator, 'events', satir);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      assert.deepEqual(await yansima(String(satir['cid'])), { sonuc: 'yazildi', neden: null, emir_id: emir });
+      return (await emirOku(emir)).canli;
+    };
+    await yaz(olay(emir, 'running'));
+    const durdu = await yaz(olay(emir, 'stopped', { reason: 'IS-DEGISIMI' }));
+    assert.deepEqual([durdu?.calisma, durdu?.durusNedeni?.ad], ['durdu', 'İş değişimi']);
+    await yaz(olay(emir, 'running'));
+    await vt().sorgu("UPDATE durus_nedeni SET aktif = false WHERE kod = 'IS-DEGISIMI'");
+    try {
+      const durakli = await yaz(olay(emir, 'stopped', { reason: 'IS-DEGISIMI' }));
+      assert.deepEqual([durakli?.calisma, durakli?.durusNedeni ?? null], ['durakli', null]);
+    } finally {
+      await vt().sorgu("UPDATE durus_nedeni SET aktif = true WHERE kod = 'IS-DEGISIMI'");
+    }
+  });
+
   // Kart #156: terminalde "Aç" ile seçilen refakat kartı sayımla TMI'ye gider; başka emrin kartı reddedilir (denetim stokta).
   test('kart #156: sayım satırındaki refakat kartı CORE sayımına yazılır; başka emrin kartıyla sayım reddedilir', async () => {
     await yeniIstasyon();
@@ -3459,7 +3483,8 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     assert.equal((await emirOku(ilk)).canli?.calisma, 'calisiyor', 'reddedilen devralma öteki işe dokunmaz');
     const ok = await devral(op2, { emirId: ikinci, kullanimId });
     assert.equal(ok.durum, 200, JSON.stringify(ok.govde));
-    assert.equal((await emirOku(ilk)).canli?.calisma, 'durakli', 'devralınan iş duraklar');
+    // 4649 3a: devralınan iş nedensiz duraklamaz, "Başka cihaza devredildi" nedeniyle durur.
+    assert.deepEqual([(await emirOku(ilk)).canli?.calisma, (await emirOku(ilk)).canli?.durusNedeni?.ad], ['durdu', 'Başka cihaza devredildi'], 'devralınan iş nedenli durur');
     assert.deepEqual([(await emirOku(ikinci)).durum, (await emirOku(ikinci)).canli?.calisma], ['basladi', 'calisiyor']);
     assert.deepEqual((await acikKullanimlar(ikinci)).map((k) => [k.makine_id, k.kisi_id]), [[m.id, await kisiKimligi('mk3')]]);
     assert.deepEqual(await acikKullanimlar(ilk), []);
@@ -3512,7 +3537,7 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     assert.equal(ok.durum, 200, JSON.stringify(ok.govde));
     assert.deepEqual((await durumIletileri()).slice(once), [
       { type: '$durum', machine: istasyonKodu, orderNo: (await emirOku(ikinci)).emirNo, state: 'running' },
-      { type: '$durum', machine: istasyonKodu, orderNo: (await emirOku(ilk)).emirNo, state: 'paused' },
+      { type: '$durum', machine: istasyonKodu, orderNo: (await emirOku(ilk)).emirNo, state: 'stopped' },
     ]);
     // Gövdedeki durdurulan emir başka istasyondaysa onun hâli duyurulmaz.
     await yeniIstasyon();

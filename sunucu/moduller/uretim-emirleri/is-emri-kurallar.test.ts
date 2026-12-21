@@ -4,7 +4,7 @@ import { EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import {
   kolEmirNo,
   ACIK_DEGIL, ADIMLI_IPTAL_DURUMU, ADIMLI_IPTAL_KOLLU, DEVIR_TUTARSIZ, FASON_BITTI, FASON_DEGIL, FASON_DISARIDA, FASON_DONUSSUZ, FASON_DONUS_ASIMI, FASON_GIDIS_ASIMI,
-  FASON_KAYNAGI_SABIT, FASON_SIRASI_DEGIL, FASON_TERMINSIZ, IS_EMIRSIZ, KAYNAK_BEKLEYENDE, OP_YINELENDI, PLANA_AL_DURUMU, SIRA_YINELENDI,
+  FASON_KAYNAGI_SABIT, FASON_ONCUL_SURUYOR, FASON_SIRASI_DEGIL, fasonGonderilecekVar, FASON_TERMINSIZ, IS_EMIRSIZ, KAYNAK_BEKLEYENDE, OP_YINELENDI, PLANA_AL_DURUMU, SIRA_YINELENDI,
   KONTROL_DISI_KAYNAKLI, KONTROL_DISI_ONCULSUZ, TERMIN_FASON_DISI, TESLIM_ONCE, acikEmirIhlali, adimliIptalIhlali, fasonDonusIhlali, fasonGidisIhlali, fasonTamamIhlali, gorunenDurum,
   guvenliUygula, rotayiEmreCevir, isEmriFarki, oneDusenYeniAdimlar, isEmirleriIhlali, kaynakDegisimIhlali, kisininIstasyonu, malzemeIhtiyaci, planaAlIhlali, siradakiIsEmri, teslimIhlali,
   BIRLESTIRME_ADIM, BIRLESTIRME_ADIMLAR_FARKLI, BIRLESTIRME_AKRABA_DEGIL, BIRLESTIRME_ALT_PARTILI, BIRLESTIRME_KENDISI, BIRLESTIRME_KOK,
@@ -148,11 +148,22 @@ describe('uretim-emirleri iş emri kuralları', () => {
     assert.equal(fasonDonusIhlali(fason({ fason: false, gonderilen: 5 }), 1, 0), FASON_DEGIL);
   });
 
+  // 4657: gönderilebilirin hepsi gitmiş durumda (gonderilebilir 5) bugünkü dönüş kuralları aynen.
   test('fason tamamlama: en az bir dönüş ve dışarıda parça kalmamış olmalı', () => {
-    assert.equal(fasonTamamIhlali(fason({ gonderilen: 5, donenSaglam: 4, donenHurda: 1 })), null);
-    assert.equal(fasonTamamIhlali(fason({ gonderilen: 5 })), FASON_DONUSSUZ);
-    assert.equal(fasonTamamIhlali(fason({ gonderilen: 5, donenSaglam: 4 })), FASON_DISARIDA);
+    assert.equal(fasonTamamIhlali(fason({ gonderilebilir: 5, gonderilen: 5, donenSaglam: 4, donenHurda: 1 })), null);
+    assert.equal(fasonTamamIhlali(fason({ gonderilebilir: 5, gonderilen: 5 })), FASON_DONUSSUZ);
+    assert.equal(fasonTamamIhlali(fason({ gonderilebilir: 5, gonderilen: 5, donenSaglam: 4 })), FASON_DISARIDA);
     assert.equal(fasonTamamIhlali(fason({ durum: 'tamam', gonderilen: 5, donenSaglam: 5 })), FASON_BITTI);
+  });
+
+  test('4657 fason tamamlama erken kapanmaz: öncül sürerken ya da gönderilebilir kalmışken ret; sıra öncül, kalan, dönüş', () => {
+    const hepsiDondu = { gonderilen: 5, donenSaglam: 5 };
+    assert.equal(fasonTamamIhlali(fason({ ...hepsiDondu, onculBitti: false })), FASON_ONCUL_SURUYOR);
+    assert.equal(fasonTamamIhlali(fason({ ...hepsiDondu, onculBitti: true })), fasonGonderilecekVar(5));
+    assert.equal(fasonGonderilecekVar(5), 'Fasona gönderilecek 5 parça var; hepsi gidip dönmeden fason adımı tamamlanmaz.');
+    assert.equal(fasonTamamIhlali(fason({ gonderilen: 5, onculBitti: false })), FASON_ONCUL_SURUYOR, 'öncül önce');
+    assert.equal(fasonTamamIhlali(fason({ gonderilen: 10, donenSaglam: 4, donenHurda: 6, onculBitti: true })), null, 'hurda dönüş hesabı kapatır');
+    assert.equal(fasonTamamIhlali(fason({ gonderilen: 12, donenSaglam: 12, onculBitti: true })), null, '4560 onaylı aşımda gönderilen gönderilebiliri geçebilir');
   });
 
   test('güvenli uygulama: başlamış korunur ve önde kalır; bekleyen güncellenir ya da çıkar; yeni eklenir', () => {

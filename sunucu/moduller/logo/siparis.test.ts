@@ -15,7 +15,7 @@ import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { satinAlmaIsi } from './isler.ts';
 import { kopruIstemcisiKur } from './kopru.ts';
-import { BELIRSIZ_BEKLEME_MS } from './kurallar.ts';
+import { BELIRSIZ_BEKLEME_MS, TALEP_HIZMET_ILETISI } from './kurallar.ts';
 import { sahteKopruAc } from './sahte-kopru.ts';
 import { sahteSatisSiparisiKur } from './sahte-satis-siparisi.ts';
 import { sahteTalepFisiKur } from './sahte-talep-fisi.ts';
@@ -738,7 +738,10 @@ describe('Logo satın alma gönderimi (sipariş, talep, karşılama), sahte köp
     kaynak.siparisler.delete(s.id);
   });
 
-  test('LGS-27 (3313 T8) talepte hizmet satırı: istek gitmeden durur, neden kaynağa yazılır; yalnız malzeme satırlı talep gider', async () => {
+  // 4667: hizmet kartı (alınan) CORE'da ve Logo kopyasında; kalemi bu karta bağlı hizmetli talep.
+  let hizmetKodu: string | null = null;
+  async function hizmetKartiKur(): Promise<string> {
+    if (hizmetKodu !== null) return hizmetKodu;
     const sahip = ortam!.sahip;
     await sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('HZ-LGS-', 0) ON CONFLICT (onek) DO NOTHING");
     await sahip.sorgu(
@@ -748,14 +751,123 @@ describe('Logo satın alma gönderimi (sipariş, talep, karşılama), sahte köp
     );
     const kod = (await sahip.tek<{ kod: string }>("SELECT stok_kodu AS kod FROM malzeme_katalog_karti WHERE kimlik = 'hz-lgs-1'"))!.kod;
     await vt().sorgu('INSERT INTO logo_malzeme_karti (logical_ref, kod, aktif, son_okuma) VALUES (889201, $1, true, now())', [kod]);
-    const karma = talepEkle(1);
-    kaynak.talepler.set(karma.id, { ...kaynak.talepler.get(karma.id)!, satirlar: [...karma.satirlar, { satirId: karma.id * 10 + 9, stokKodu: kod, miktar: '1', birim: 'adet' }] });
-    const once = kopru.istekler.length;
-    assert.deepEqual(await tur(ortami()), { tur: 'talep', no: karma.id, sonuc: 'reddedildi' });
-    assert.equal(kopru.istekler.length, once, 'köprüye istek yok');
-    assert.match(kaynak.talepler.get(karma.id)?.hata ?? '', /Talep fişine hizmet satırı yazılamaz/);
-    simdi += 24 * 3600_000;
-    assert.deepEqual(await tur(ortami()), { tur: 'bos' }, 'durur');
+    hizmetKodu = kod;
+    return kod;
+  }
+  async function hizmetliTalepEkle(malzemeSatiri = 0): Promise<GonderilecekTalep> {
+    const kod = await hizmetKartiKur();
+    const t = talepEkle(malzemeSatiri);
+    const satirlar = [...t.satirlar, { satirId: t.id * 10 + 9, stokKodu: kod, hizmet: true, miktar: '1', birim: 'adet' }];
+    kaynak.talepler.set(t.id, { ...kaynak.talepler.get(t.id)!, satirlar });
+    return { ...t, satirlar };
+  }
+  const talepGovdeleri = (no: string): Record<string, unknown>[] => kopru.istekler
+    .filter((i) => i.yol === '/api/DemandFiche/AddRich' && (i.govde as { number?: unknown }).number === no).map((i) => i.govde as Record<string, unknown>);
+  const satirTurleri = (g: Record<string, unknown>): unknown[] => (g['lines'] as Record<string, unknown>[]).map((x) => x['lineType']);
+  const talepleriKaldir = (...idler: number[]): void => { for (const id of idler) kaynak.talepler.delete(id); };
+
+  test('LGS-27 (4667 kabul 4, 8) eski yardımcı: hizmetli talep gitmez, neden "Logo yardımcısı güncellenmeli"; malzemeli talep bugünkü gövdeyle gider; yardımcı güncellenince hizmetli kendiliğinden gider, tek fiş', async () => {
+    kopru.talepHizmetDenetimi = null;
+    const karma = await hizmetliTalepEkle(2);
+    const malzemeli = talepEkle(1);
+    const bellek = yeniSurecBellegi();
+    try {
+      assert.deepEqual(await tur(ortami(bellek)), { tur: 'talep-niyet', no: karma.id });
+      assert.deepEqual(await tur(ortami(bellek)), { tur: 'talep', no: karma.id, sonuc: 'ulasilamadi' });
+      assert.equal(talepGovdeleri(karma.no).length, 0, 'eski yardımcıda yazma isteği yok');
+      assert.ok(kopru.istekler.some((i) => i.yontem === 'GET' && i.yol === '/api/DemandFiche/serviceLineCheck'), 'önce denetim sorulur');
+      assert.match(kaynak.talepler.get(karma.id)?.hata ?? '', /^Gönderilmedi: Logo yardımcısı güncellenmeli/);
+      assert.doesNotMatch(kaynak.talepler.get(karma.id)?.hata ?? '', /Logo reddetti/);
+      assert.deepEqual(await tur(ortami(bellek)), { tur: 'talep-niyet', no: malzemeli.id });
+      assert.deepEqual(await tur(ortami(bellek)), { tur: 'talep', no: malzemeli.id, sonuc: 'gonderildi' });
+      const [mg] = talepGovdeleri(malzemeli.no);
+      assert.deepEqual(Object.keys((mg!['lines'] as Record<string, unknown>[])[0]!).sort(), ['amount', 'itemCode', 'procureDate', 'unitCode'], 'yalnız malzemeli gövdede tür alanı yok (kabul 8)');
+      simdi += 60_000;
+      assert.deepEqual(await tur(ortami(bellek)), { tur: 'bos' }, 'bekleme dolmadan yeniden sorulmaz');
+      kopru.talepHizmetDenetimi = { found: true, seenTypes: [0, 4] };
+      simdi += 10 * 60_000;
+      assert.deepEqual(await tur(ortami(bellek)), { tur: 'talep-niyet', no: karma.id });
+      assert.deepEqual(await tur(ortami(bellek)), { tur: 'talep', no: karma.id, sonuc: 'gonderildi' }, 'yardımcı güncellenince elle işlem istemeden gider');
+      const g = talepGovdeleri(karma.no);
+      assert.equal(g.length, 1, 'tek fiş');
+      assert.deepEqual(satirTurleri(g[0]!), [0, 0, 4], 'tek fiş, satırlar kendi türüyle (kabul 2)');
+      assert.equal((g[0]!['lines'] as Record<string, unknown>[])[2]!['itemCode'], hizmetKodu);
+    } finally {
+      kopru.talepHizmetDenetimi = null;
+      talepleriKaldir(karma.id, malzemeli.id);
+    }
+  });
+
+  test('LGS-27a (4667 kabul 9) Logo\'da türü 4 olan hizmet satırı yoksa yazma çağrısı yapılmaz, talep durur ve ileti görülen türleri yazar', async () => {
+    kopru.talepHizmetDenetimi = { found: false, seenTypes: [0, 0, 1] };
+    const t = await hizmetliTalepEkle();
+    const bellek = yeniSurecBellegi();
+    try {
+      assert.deepEqual(await tur(ortami(bellek)), { tur: 'talep-niyet', no: t.id });
+      assert.deepEqual(await tur(ortami(bellek)), { tur: 'talep', no: t.id, sonuc: 'reddedildi' });
+      assert.equal(talepGovdeleri(t.no).length, 0);
+      assert.match(kaynak.talepler.get(t.id)?.hata ?? '', /^Gönderilmedi: .*görülen türler: 0, 1\)/);
+      simdi += 24 * 3600_000;
+      assert.deepEqual(await tur(ortami(bellek)), { tur: 'bos' }, 'durur; kişinin düğmesini bekler');
+    } finally {
+      kopru.talepHizmetDenetimi = null;
+      talepleriKaldir(t.id);
+    }
+  });
+
+  test('LGS-27b (4667 kabul 10) üç hizmetli talepten yalnız biri gider; o durursa ötekiler bekler ve yazılmaz; tutunca ötekiler kendiliğinden gider', async () => {
+    kopru.talepHizmetDenetimi = { found: true, seenTypes: [4] };
+    const [a, b, c] = [await hizmetliTalepEkle(), await hizmetliTalepEkle(), await hizmetliTalepEkle()];
+    const malzemeli = talepEkle(1);
+    const bellek = yeniSurecBellegi();
+    try {
+      kopru.senaryo = 'dogrulama';
+      assert.deepEqual(await tur(ortami(bellek)), { tur: 'talep-niyet', no: a!.id });
+      assert.deepEqual(await tur(ortami(bellek)), { tur: 'talep', no: a!.id, sonuc: 'reddedildi' });
+      assert.match(kaynak.talepler.get(a!.id)?.hata ?? '', /Logo reddetti/, 'Logo\'nun ret iletisi');
+      kopru.senaryo = 'basari';
+      assert.deepEqual(await tur(ortami(bellek)), { tur: 'talep-niyet', no: malzemeli.id }, 'malzemeli talep etkilenmez');
+      assert.deepEqual(await tur(ortami(bellek)), { tur: 'talep', no: malzemeli.id, sonuc: 'gonderildi' });
+      simdi += 24 * 3600_000;
+      assert.deepEqual(await tur(ortami(bellek)), { tur: 'bos' }, 'ilk hizmetli durdu: ötekiler bekler');
+      for (const x of [b!, c!]) {
+        assert.equal(talepGovdeleri(x.no).length, 0);
+        assert.match(kaynak.talepler.get(x.id)?.hata ?? '', new RegExp(`^İlk hizmet talebinin sonucu bekleniyor \\(${a!.no}\\)`));
+      }
+      // Kişinin "Yeniden gönder"i: talep yeniden bekliyor olur, Logo fişi açar ve denetimi tutar.
+      await vt().sorgu("UPDATE logo_giden SET sonraki_deneme = $3 WHERE belge_turu = $1 AND belge_no = $2", ['talep', a!.id, new Date(simdi)]);
+      assert.deepEqual(await tur(ortami(bellek)), { tur: 'talep-niyet', no: a!.id });
+      assert.deepEqual(await tur(ortami(bellek)), { tur: 'talep', no: a!.id, sonuc: 'gonderildi' });
+      assert.deepEqual(await tur(ortami(bellek)), { tur: 'talep-niyet', no: b!.id });
+      assert.deepEqual(await tur(ortami(bellek)), { tur: 'talep', no: b!.id, sonuc: 'gonderildi' });
+      assert.deepEqual(await tur(ortami(bellek)), { tur: 'talep-niyet', no: c!.id });
+      assert.deepEqual(await tur(ortami(bellek)), { tur: 'talep', no: c!.id, sonuc: 'gonderildi' });
+      for (const x of [a!, b!, c!]) assert.equal(kopru.talepAcilan.get(x.no), 1, `${x.no} tek fiş`);
+    } finally {
+      kopru.senaryo = 'basari';
+      kopru.talepHizmetDenetimi = null;
+      talepleriKaldir(a!.id, b!.id, c!.id, malzemeli.id);
+    }
+  });
+
+  test('LGS-27c (4667 kabul 6, D4) eski kuralla ("hizmet satırı yazılamaz") duran talep yayından sonra elle işlem istemeden gider, tek fiş', async () => {
+    kopru.talepHizmetDenetimi = { found: true, seenTypes: [0, 4] };
+    const t = await hizmetliTalepEkle(1);
+    kaynak.talepler.get(t.id)!.hata = TALEP_HIZMET_ILETISI;
+    await vt().sorgu(
+      `INSERT INTO logo_giden (belge_turu, belge_no, deneme_sayisi, ardisik_hata, son_deneme, son_sonuc, son_hata) VALUES ('talep', $1, 1, 1, now(), 'reddedildi', $2)`,
+      [t.id, TALEP_HIZMET_ILETISI],
+    );
+    const bellek = yeniSurecBellegi();
+    try {
+      assert.deepEqual(await tur(ortami(bellek)), { tur: 'talep-niyet', no: t.id });
+      assert.deepEqual(await tur(ortami(bellek)), { tur: 'talep', no: t.id, sonuc: 'gonderildi' });
+      assert.equal(kopru.talepAcilan.get(t.no), 1);
+      assert.deepEqual(satirTurleri(talepGovdeleri(t.no)[0]!), [0, 4]);
+    } finally {
+      kopru.talepHizmetDenetimi = null;
+      talepleriKaldir(t.id);
+    }
   });
 
   test('LGS-16 talep kalkanı (ret): cevap kaybolursa talep yeniden açılmaz; 5 dk sonra "Logo\'da kontrol edin" hatası, yeni süreçte de', async () => {
@@ -972,6 +1084,23 @@ describe('Logo satın alma gönderimi (sipariş, talep, karşılama), sahte köp
       'GET /api/SalesOrder/list', `DELETE /api/DemandFiche/peg/byOrder/${logo.ref}`, `POST /api/PurchaseOrder/${no}/cancel`,
     ]);
     assert.equal(kopru.karsilamalar.length, 0);
+  });
+
+  test('LGS-19a (4667 madde 10) hizmet satırının talep karşılaması yazılmaz: istek yok, "Gönderilmedi" ve neden', async () => {
+    const kod = await hizmetKartiKur();
+    const logo = logodakiSiparis('SP-2026-911', [912]);
+    kaynak.karsilamalar.set(9121, {
+      siparisSatirId: 9121, siparisKayitNo: String(logo.ref), talepSatirRef: '556', siparisSatirRef: '912', miktar: '1', stokKodu: kod,
+      birim: 'adet', firmaId, durum: 'bekliyor', hata: null, ref: null,
+    });
+    try {
+      const once = kopru.istekler.length;
+      assert.deepEqual(await tur(ortami()), { tur: 'karsilama', no: 9121, sonuc: 'reddedildi' });
+      assert.equal(kopru.istekler.slice(once).filter((i) => i.yol.startsWith('/api/DemandFiche/peg')).length, 0, 'karşılama isteği yok');
+      assert.match(kaynak.karsilamalar.get(9121)?.hata ?? '', /^Gönderilmedi: hizmet satırının talep karşılaması/);
+    } finally {
+      kaynak.karsilamalar.delete(9121);
+    }
   });
 
   // 4431 D1: kayıt numarasıyla yazan istek yalnız bağı yardımcının o anki dönemindeyse gider. Dönem başlangıcı başka türün imlecinden de gelir.

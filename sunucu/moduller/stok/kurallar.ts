@@ -2886,11 +2886,14 @@ export function emirYoluAsamasi(g: {
   malzeme: { bekliyor: boolean; durum: string; ton: EmirYoluTonu } | null;
   adimlar: readonly { fason: boolean; durum: string; ton: EmirYoluTonu }[];
   sevk: { durum: string; ton: EmirYoluTonu } | null;
+  // Emrin depodan çıkacak ürün sevki işi var (Depo işleri satırı); sevk durumu okunamasa da aşama sevktir (Sevk et düğmesiyle tutarlı).
+  sevkIsi?: boolean;
 }): { tur: 'malzeme' | 'fason' | 'sevk' | 'uretim'; metin: string; ton: EmirYoluTonu } {
   if (g.malzeme?.bekliyor) return { tur: 'malzeme', metin: `Malzeme: ${g.malzeme.durum}`, ton: g.malzeme.ton };
   const f = g.adimlar.find((a) => a.fason && (a.durum === 'Fasonda' || a.durum === 'Gidecek'));
   if (f !== undefined) return { tur: 'fason', metin: `Fason: ${f.durum}`, ton: f.ton };
   if (g.sevk !== null && g.sevk.durum !== 'Tamamlandı') return { tur: 'sevk', metin: `Sevk: ${g.sevk.durum}`, ton: g.sevk.ton };
+  if (g.sevkIsi === true) return { tur: 'sevk', metin: 'Sevk: Depodan çıkacak', ton: 'bilgi' };
   return { tur: 'uretim', metin: 'Üretimde', ton: 'bilgi' };
 }
 // Aynı yerdeki adetler toplanır, ilk görülme sırasıyla; sıfır adet yazılmaz.

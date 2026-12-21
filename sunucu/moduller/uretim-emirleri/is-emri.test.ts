@@ -324,7 +324,7 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     assert.equal(s0.durum, 200, JSON.stringify(s0.govde));
     assert.deepEqual(siradakiFasonCevabi.parse(s0.govde).fason, {
       uretimEmriId: id, emirNo: e.emirNo, isEmriId: ie2, opNo: 20, ad: e.isEmirleri[1]!.ad, firma: s0.govde.fason!.firma,
-      gonderilen: 0, donenSaglam: 0, donenHurda: 0, gonderilebilir: 9,
+      gonderilen: 0, donenSaglam: 0, donenHurda: 0, gonderilebilir: 9, engel: null,
     });
     assert.ok(s0.govde.fason!.firma, 'fason firmasının adı okunur');
     assert.equal((await istek('depo', 'GET', '/adimli-emirler/2147483647/siradaki-fason')).durum, 404);

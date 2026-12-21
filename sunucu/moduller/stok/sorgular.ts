@@ -103,7 +103,7 @@ export {
   FASON_DONUSU_ONEKI, FASON_GKK_ACIKLAMASI, type FasonGkkAnahtari, fasonGkkAnahtarlari, fasonGkkAdimKararlari, fasonGkkKararlari,
 } from './sorgular/fason-gkk/sorgular.ts';
 export {
-  type UretimEtiketiAnahtari, type UretimEtiketiHam, type AcikEtiketPayi, type UretimEtiketiYeni, uretimEtiketiSatiriniKilitle, uretimEtiketiKaynaktan,
+  type UretimEtiketiAnahtari, type UretimEtiketiHam, type AcikEtiketPayi, type UretimEtiketiYeni, uretimEtiketiSatiriniKilitle, uretimEtiketiKaynaktan, etiketUretimEtiketleri,
   uretimEtiketleriBul, sonUretimEtiketi, satirinAcikEtiketPaylari, konumunAcikEtiketPaylari, konumEmirUretimEtiketleri, type KonumEmirEtiketi, uretimEtiketiYaz, uretimEtiketiTeslimeBagla, teslimEtiketBaglari,
 } from './sorgular/uretim-etiketi/sorgular.ts';
 export {

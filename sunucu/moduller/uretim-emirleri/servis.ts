@@ -4,6 +4,7 @@ import { sayfaliListe } from '#cekirdek/liste.ts';
 import { bulunamadi, cakisma, dogrulama, yetkiYok } from '#cekirdek/hata.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
 import { ACIK_EMIR_DURUMLARI, type KuralGecisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { CIHAZ_DEVRI_KODU } from '#paylasilan/sozlesme/durus-nedenleri-sabitleri.ts';
 import { tesisSaati } from '#paylasilan/zaman.ts';
 import type {
   AcikAdim, AdimCevabi, BekletGovdesi, Bekletme, AdimKanitiGirdisi, AdimPaylariCevabi, AsimlarCevabi, Canli, KatilimCevabi, MakineDoluAyrintisi, DurusDagilimiCevabi, Emir, EmirAdimi, EmirAyrintiCevabi, EmirDurumu, EmirKaydi, GunlukUretimCevabi, IzlemeEmri, KaliteKarari, OzetCevabi, SayimKaydi, SonOlaylarCevabi, SureOzetiCevabi, TalimatOkunduCevabi, TerminalSartnameleriCevabi, UretimKaydi,
@@ -30,7 +31,7 @@ import { ATAMA_DURUSTA, UST_KAYIT_ISLEM, KARTSIZ_BASLATMA_ISLEMI, KONTROL_ADIMI_
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { IstasyonDurumu, MakineAyrimi, OnculTuru, PlanPayi } from './kurallar.ts';
-import { adayMakinedeBaslarsaBirincilYap, adimaGiren, birlesmeAdimiBiterMi, dalBasiAdedi, kolAdimiBaslarMi, kolSonuysaKatil, muayeneBelgeKapisi, muayeneKarariniYaz, ustuOnceKilitle } from './is-emri-servis.ts';
+import { adayMakinedeBaslarsaBirincilYap, adimaGiren, birlesmeAdimiBiterMi, dalBasiAdedi, kolAdimiBaslarMi, kolSonuysaKatil, fasonaGidenleKoru, muayeneBelgeKapisi, muayeneKarariniYaz, ustuOnceKilitle } from './is-emri-servis.ts';
 import { hurdaSayimiBildir, kaliteKarariBildir, lotluSayimMi, saglamSayimiBildir, sayimLotuBagli, stokUzlastir } from './sayim-olayi.ts';
 import { baslatmaDenetimi } from './baslatma-denetimi.ts';
 import { talimatOkunduYaz } from './talimat-okuma.ts';
@@ -1351,10 +1352,16 @@ export type IlkParcaGereksinimi = 'gerekli' | 'gerekmez';
 // ya da katılmış olmasını, değilse düzeltme işlemini ister (185 a). Artı sayım Arkon'un kendi cihaz ve ekibinden gelir.
 // ilkParca (744 a): adımın ilk parça isteyip istemediğini çağıran bilir (rota seçimi, iş türü). "gerekli" adımın ilk parçası o
 // adımın sağlamıyla, "gerekmez" adım kilitsiz sayılır; verilmezse eski davranış: emrin ilk sağlamı.
-export async function emirSayim(
-  db: Db, kisiId: number, id: number, govde: SayimKaydi,
-  secenek: { kararBekliyor?: boolean; duzeltebilir?: boolean; isEmriId?: number; ilkParca?: IlkParcaGereksinimi } = {},
-): Promise<{ emir: Emir; uyari: string | null }> {
+type SayimSecenegi = { kararBekliyor?: boolean; duzeltebilir?: boolean; isEmriId?: number; ilkParca?: IlkParcaGereksinimi };
+// 4657 (kart madde 5, Risk k1-k2): eksi sağlam (terminal, SmartES, elle) öncülün sağlamını fasona gidenin altına indiremez. Ölçüm emir
+// kilidi altında, gidişle aynı kilit.
+export async function emirSayim(db: Db, kisiId: number, id: number, govde: SayimKaydi, secenek: SayimSecenegi = {}): Promise<{ emir: Emir; uyari: string | null }> {
+  if (govde.tur !== 'saglam' || govde.adet >= 0) return emirSayimYaz(db, kisiId, id, govde, secenek);
+  await ustuOnceKilitle(db, id);
+  await sorgular.emirKilitle(db, id);
+  return fasonaGidenleKoru(db, id, () => emirSayimYaz(db, kisiId, id, govde, secenek));
+}
+async function emirSayimYaz(db: Db, kisiId: number, id: number, govde: SayimKaydi, secenek: SayimSecenegi): Promise<{ emir: Emir; uyari: string | null }> {
   // 3760: SmartES makinesinde CORE'da kalan tek düzeltme yolu: sayım düzeltme yetkisi olanın eksi sayımı kilide takılmaz.
   const duzeltme = secenek.duzeltebilir === true && govde.adet < 0;
   const { emir, hepsi, adim, istasyonId, calisma } = await komutBaglami(db, kisiId, id, secenek.isEmriId, undefined, duzeltme, true);
@@ -1551,8 +1558,8 @@ export async function durusNedeniniDuzelt(db: Db, yazanKisiId: number, olayId: n
 
 // Yerdeki (makine ya da makinesiz istasyon yeri) işi durdurup bu işi orada başlatır ya da devam ettirir, tek işlemde.
 // Kapatılan kullanımın kimliği dolu cevabında gösterilenle aynı olmalı: arada orada başka iş açıldıysa kişi neyi durdurduğunu
-// bilmeden devralmaz. Öteki işin (adımın) başka açık kullanımı kalmazsa iş duraklatılır (duraklatma neden istemez); kalırsa orada sürer.
-// Paralel adım (639): yer aynı emrin öteki adımındaysa da devralınır; duraklayan o adımdır.
+// bilmeden devralmaz. Öteki işin (adımın) başka açık kullanımı kalmazsa iş "Başka cihaza devredildi" nedeniyle durur; kalırsa orada sürer.
+// Paralel adım (639): yer aynı emrin öteki adımındaysa da devralınır; duran o adımdır.
 export async function makineDevral(
   db: Db, kisiId: number, id: number, kullanimId: number, isEmriId?: number, kart?: BaslatmaKarti, kuralGecisi?: KuralGecisi,
 ): Promise<{ emir: Emir }> {
@@ -1587,7 +1594,9 @@ export async function makineDevral(
       ? calismaDurumu(((await sorgular.sonOlaylariGetir(db, [oteki.id]))[0] ?? null)?.olay ?? null)
       : calismaDurumu((await sorgular.adimSonOlayi(db, oteki.id, acik.isEmriId))?.olay ?? null);
     if (oteki.durum === 'basladi' && otekiCalisma === 'calisiyor') {
-      await sorgular.olayEkle(db, oteki.id, kisiId, oteki.istasyonId ?? istasyonId, 'duraklat', null, an, acik.isEmriId);
+      // 4649 a: devredilen iş nedenli durur ("Başka cihaza devredildi"); neden yoksa ya da pasifse eski nedensiz duraklatma (Risk 3).
+      const devir = (await durusNedenleriniListele(db, { yalnizAktif: true })).find((n) => n.kod === CIHAZ_DEVRI_KODU) ?? null;
+      await sorgular.olayEkle(db, oteki.id, kisiId, oteki.istasyonId ?? istasyonId, devir === null ? 'duraklat' : 'durdur', devir?.id ?? null, an, acik.isEmriId);
       await sorgular.emrinKatilimlariniKapat(db, oteki.id, an, acik.isEmriId);
     }
   }

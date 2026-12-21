@@ -1200,6 +1200,47 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ malzemeId: 901, miktar: '4', istasyonId: null, not: null }));
   });
 
+  // 4646 D2 (kart a, madde 2-3): terminal rotasındaki adımdan açılınca girdi seçili, teslim yeri adımın istasyonu; adet parça sayısı,
+  // miktar = adet x bir adetlik (görünür, elle değişir). Adet tutuyorsa nota "N adet için" yazılır; miktar elle değişince yazılmaz.
+  it('4646: rotadan Malzeme iste adimin girdisi ve istasyonuyla, adet miktara cevrilir', async () => {
+    const malzemeler: IstekMalzemeleriCevabi = { malzemeler: [{ id: 904, kod: 'HM-4', ad: 'Deneme cubuk', birim: 'kg', kullanilabilir: '50', statuler: [] }] };
+    const istekler = ciz({
+      'GET /stok/istek-malzemeleri': () => json(200, malzemeler),
+      'POST /stok/malzeme-istekleri/ac': () => json(200, {}),
+    }, { ...KUTU, istasyonlar: [{ id: 2, kod: 'F2', ad: 'Freze 2' }, { id: 3, kod: 'T3', ad: 'Torna 3' }] });
+    paneliAc({ sekme: 'iste', iste: { malzemeId: 904, kod: 'HM-4', istasyonId: 3, birAdet: '0.500', birim: 'kg', adet: 7, etiket: 'ORN-UE-1 · OP 30' } });
+    expect(await screen.findByLabelText('Adet')).toBeTruthy();
+    expect((screen.getByLabelText('Adet') as HTMLInputElement).value).toBe('7');
+    expect((screen.getByLabelText(/Miktar/) as HTMLInputElement).value).toBe('3,5');
+    expect(screen.getByText('Teslim yeri: Torna 3')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Adet'), { target: { value: '12' } });
+    expect((screen.getByLabelText(/Miktar/) as HTMLInputElement).value).toBe('6');
+    fireEvent.click(screen.getByRole('button', { name: 'İste' }));
+    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ malzemeId: 904, miktar: '6', istasyonId: 3, not: '12 adet için (ORN-UE-1 · OP 30)' }));
+  });
+
+  it('4646: miktar elle degisince nota adet yazilmaz; baska malzeme secilince Adet alani yok', async () => {
+    const malzemeler: IstekMalzemeleriCevabi = { malzemeler: [
+      { id: 904, kod: 'HM-4', ad: 'Deneme cubuk', birim: 'kg', kullanilabilir: '50', statuler: [] },
+      { id: 905, kod: 'HM-45', ad: 'Deneme boru', birim: 'm', kullanilabilir: '50', statuler: [] },
+    ] };
+    const istekler = ciz({
+      'GET /stok/istek-malzemeleri': () => json(200, malzemeler),
+      'POST /stok/malzeme-istekleri/ac': () => json(200, {}),
+    });
+    paneliAc({ sekme: 'iste', iste: { malzemeId: 904, kod: 'HM-4', istasyonId: 2, birAdet: '0.500', birim: 'kg', adet: null, etiket: 'ORN-UE-1 · OP 30' } });
+    expect(((await screen.findByLabelText('Adet')) as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText(/Miktar/) as HTMLInputElement).value).toBe('');
+    fireEvent.change(screen.getByLabelText('Adet'), { target: { value: '4' } });
+    fireEvent.change(screen.getByLabelText(/Miktar/), { target: { value: '2,5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'İste' }));
+    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ malzemeId: 904, miktar: '2.5', istasyonId: 2, not: null }));
+    // İstek gidince seçim boşalır; başka malzeme seçilince Adet yoktur (bir adetliği bilinmez).
+    fireEvent.click(await screen.findByRole('button', { name: /Deneme boru/ }));
+    expect(await screen.findByLabelText(/Miktar/)).toBeTruthy();
+    expect(screen.queryByLabelText('Adet')).toBeNull();
+  });
+
   it('isteklerim: kapanan istek karsilanan / istenen ile gorunur, acik istek istenen miktarla', async () => {
     const istek = (id: number, durum: MalzemeIstegi['durum'], karsilanan: string | null): MalzemeIstegi => ({
       id, no: `MI-00000${id}`, kaynakKimligi: `k${id}`, malzemeId: 901, malzemeAd: 'Deneme sac', miktar: '30.000', karsilanan, istasyonId: 2, istasyonAd: 'Freze 2',

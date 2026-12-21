@@ -2289,3 +2289,9 @@ button.tc-ay1-makine-serit { cursor: pointer; }
 .tc-ay1-adim-malzeme .tc-sp-tup[data-ince] .tc-sp-tup-lejant { display: flex; flex-wrap: wrap; gap: var(--b-1) var(--b-2); }
 .tc-ay1-adim-malzeme .tc-sp-tup[data-ince] .tc-sp-tup-lejant b { margin-inline-start: var(--b-1); }
 .tc-ay1-adim-malzeme .tc-ay1-rs-tup-yok { color: var(--muted); font-size: var(--yazi-xs); }
+/* 4646 D2: adımın Malzeme iste düğmesi; bitmiş adımda kapalı, nedeni yanında. */
+.tc-ay1-rs-iste { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); }
+.tc-ay1-rs-iste small { color: var(--muted); font-size: var(--yazi-xs); }
+.tc-ay1-rs-iste .tc-dugme { white-space: nowrap; }
+/* Telefonda tüplerin altında tek satır; düğme tüp hücresine sıkışıp kırılmasın. */
+.tc-ay1-adim-malzeme .tc-ay1-rs-iste { grid-column: 1 / -1; }

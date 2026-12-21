@@ -51,9 +51,10 @@ export const OTOMATIK_ISLER: readonly OtomatikIs[] = [
       { ad: 'Stok · Hazırlık (teslim)', yol: '/stok/hazirlik' }, { ad: 'Malzeme · Teslim et', yol: '/stok' },
     ],
   },
-  // 4570: sonraki adımı aynı istasyonda ya da fason olan üretim satırı teslimsiz etiketlenir; yazıcı yoksa satırdan yeniden basılır.
+  // 4570: sonraki adımı aynı istasyonda ya da fason olan üretim satırı teslimsiz etiketlenir. 4652 D2: yazıcı yoksa ya da baskı düşerse
+  // etiket Basılacaklar'da bekler; satırdaki Yeniden bas da kalır.
   {
-    anahtar: 'uretim-etiketi', olay: 'Sepetteki satırda Etiket bas (teslimsiz)', tur: 'uretim-etiketi', kopya: 'Etiket başına 1', basilacaklar: false, tekDokunus: 'evet',
+    anahtar: 'uretim-etiketi', olay: 'Sepetteki satırda Etiket bas (teslimsiz)', tur: 'uretim-etiketi', kopya: 'Etiket başına 1', basilacaklar: true, tekDokunus: 'evet',
     ekranlar: [{ ad: 'Üretim Terminali · Çıkan sepet', yol: '/arkon' }, { ad: 'Okut · Elimdekiler sepeti', yol: '/stok' }],
   },
   // 4596: açılış sayımında her palet kaydedilince cihazın yazıcısına basılır; yazıcı yoksa satırdaki Bas Etiket Merkezi'ni açar.

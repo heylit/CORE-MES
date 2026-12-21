@@ -6,7 +6,7 @@ import { tmiEmirId } from '../../../../../../arkon/web/src/data/tmi-adim.ts';
 import { zamanMetni } from '../../../../ortak/veri/zaman-metni.ts';
 import { ADIM_STATUSU } from '../../../uretim-emirleri/disari.ts';
 import { isEmriKimligi } from './BilgiPaneli.tsx';
-import { AdimTupu } from './Sepetler.tsx';
+import { AdimMalzemeIste, AdimTupu } from './Sepetler.tsx';
 import type { Is } from './tipler.ts';
 
 // 4240 D3: İş ayrıntısı penceresinin Rota sekmesi. Seçilen işin emrinin bütün adımları tabloda, salt okunur. Satır yalnız OP, adım,
@@ -112,6 +112,13 @@ export function RotaSekmesi({ bilgi }: { bilgi: RotaSekmesiBilgisi }) {
       ...(malzeme && emirId !== null ? [
         { anahtar: 'giren', baslik: 'Giren', hucre: (a: Adim) => <AdimTupu yon="gelen" istasyonId={a.fason ? null : a.istasyonId ?? null} emirId={emirId} opNo={a.opNo} urunKodu={urunKodu} hedef={a.hedef ?? 0} /> },
         { anahtar: 'cikan', baslik: 'Çıkan', hucre: (a: Adim) => <AdimTupu yon="cikan" istasyonId={a.fason ? null : a.istasyonId ?? null} emirId={emirId} opNo={a.opNo} urunKodu={urunKodu} hedef={a.hedef ?? 0} /> },
+        // 4646 D2: adımın girdisi Okut panelinden istenir; teslim yeri adımın istasyonu.
+        {
+          anahtar: 'iste', baslik: 'Malzeme', kirilmaz: true, hucre: (a: Adim) => (
+            <AdimMalzemeIste istasyonId={a.fason ? null : a.istasyonId ?? null} emirId={emirId} opNo={a.opNo} urunKodu={urunKodu} bitti={a.statu === 'bitti'}
+              etiket={`${x?.no ?? ''} · OP ${String(a.opNo)}`} />
+          ),
+        },
       ] satisfies Sutun<Adim>[] : []),
       // 4646: tüpler varken İlerleme sütunu düşer (Adet ve Durum aynı bilgiyi verir; satır sığsın).
       ...(malzeme && emirId !== null ? [] : [

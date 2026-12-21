@@ -348,7 +348,8 @@ export type EtiketlerCevabi = z.infer<typeof etiketlerCevabi>;
 
 // Bekleyen etiketler (2223-1 a): görevden doğan ve henüz basılmamış etiketler kaynak kayıtlardan türetilir; tablo yoktur.
 // Kayıt seçimi Etiket Merkezi adresidir: /etiket-merkezi?tur=<tur>&id=<id>. Son basımdan sonra değişen kayıt yeniden bekler.
-export const BEKLEYEN_TURLERI = ['mal-kabul', 'kalite-durum', 'refakat-partisi', 'hatali-parca', 'teslim'] as const satisfies readonly (typeof KAYIT_TURLERI)[number][];
+// 4652 D2: teslimsiz üretim etiketi (4570) de basılana kadar bekler.
+export const BEKLEYEN_TURLERI = ['mal-kabul', 'kalite-durum', 'refakat-partisi', 'hatali-parca', 'teslim', 'uretim-etiketi'] as const satisfies readonly (typeof KAYIT_TURLERI)[number][];
 export const bekleyenSemasi = z.object({
   tur: z.enum(BEKLEYEN_TURLERI),
   id: z.number().int(),
