@@ -48,6 +48,14 @@ describe('4172-6 belge içeriği: ayıklama', () => {
     assert.ok(eski !== null, 'eski yardımcı cevabı okunur');
     assert.deepEqual([eski.satirlar[0]?.dovizFiyati, eski.satirlar[0]?.dovizTuru, eski.satirlar[0]?.satirKuru], [null, null, null]);
   });
+  test('4667: talep satır türü yalnız yardımcı okuduğunu söylerse (lineTypeKnown) alınır; eski yardımcının 0\'ı tür sayılmaz; öteki türlerde alan yok', () => {
+    const talep = { ...FATURA, type: 'talep', lineTypeKnown: true, lines: [{ ...FATURA.lines[0], lineType: 4 }, { ...FATURA.lines[0], logicalRef: 63, lineType: 0 }] };
+    assert.deepEqual(belgeIceriginiAyikla(talep, 'talep', false)?.satirlar.map((x) => x.satirTuru), [4, 0]);
+    const eski = { ...talep, lineTypeKnown: undefined };
+    assert.deepEqual(belgeIceriginiAyikla(eski, 'talep', false)?.satirlar.map((x) => x.satirTuru), [null, null]);
+    assert.deepEqual(belgeIceriginiAyikla({ ...talep, lineTypeKnown: false }, 'talep', false)?.satirlar.map((x) => x.satirTuru), [null, null]);
+    assert.equal(belgeIceriginiAyikla(FATURA, 'fatura', false)?.satirlar[0] !== undefined && 'satirTuru' in belgeIceriginiAyikla(FATURA, 'fatura', false)!.satirlar[0]!, false);
+  });
 });
 
 describe('4172-6 belge içeriği: anahtar, yetki ve sahte köprü (gerçek PostgreSQL)', () => {

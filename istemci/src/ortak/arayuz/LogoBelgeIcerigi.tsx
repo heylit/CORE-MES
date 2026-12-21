@@ -11,6 +11,12 @@ import './logo-rozeti.css';
 // 4172-6 (madde 1 B): "İçeriği gör" pencerenin içinde belgenin ayrıntısına geçer; "Sonuçlara dön" listeyi aramayı tekrarlamadan geri getirir.
 // Yalnız okur. Tutarlar sunucudan yalnız fiyat yetkisi olana gelir; gelmeyen tutar satırı ve sütunu çizilmez.
 type Satir = Icerik['satirlar'][number];
+// 4667: talep satırının Logo türü; malzeme (0) ve türü okunmamış satır rozetsiz, hizmet "Hizmet", başkası tür numarasıyla (kodu boş gelir).
+function SatirTuruRozeti({ tur }: { tur: number | null | undefined }) {
+  if (tur === 4) return <Rozet ton="bilgi">Hizmet</Rozet>;
+  if (tur == null || tur === 0) return null;
+  return <Rozet ton="pasif">{`Tür ${String(tur)}`}</Rozet>;
+}
 
 export function LogoBelgeIcerigi({ tur, logoKayitNo, don }: { tur: LogoBelgeIcerikTuru; logoKayitNo: number; don: () => void }) {
   const sonuc = useQuery({
@@ -32,6 +38,7 @@ export function LogoBelgeIcerigi({ tur, logoKayitNo, don }: { tur: LogoBelgeIcer
       hucre: (x) => (
         <span className="tc-logo-ara-no">
           <span className="mono">{x.kod ?? '—'}</span>
+          <SatirTuruRozeti tur={x.satirTuru} />
           {x.ad !== null && <span className="tc-logo-rozet-neden">{x.ad}</span>}
         </span>
       ),

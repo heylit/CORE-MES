@@ -37,7 +37,8 @@ export function belgeIceriginiAyikla(g: unknown, tur: LogoBelgeIcerikTuru, fiyat
     satirlar.push({
       logoKayitNo: r, kod: metin(s['code']), ad: metin(s['name']), miktar, birim: metin(s['unitCode']),
       fiyat: f(s['price']), dovizFiyati: f(s['currencyPrice']), dovizTuru: tam(s['currencyType']), satirKuru: f(s['lineRate']), tutar: f(s['total']), kdvOrani: sayiMetni(s['vatRate']), karsilanan: sayiMetni(s['meetAmount']), siparisNo: metin(s['orderNo']),
-      ...(tur === 'talep' ? { aciklama: metin(s['description']) } : {}),
+      // 4667: tür yalnız yardımcı okuduğunu söylerse (lineTypeKnown) alınır; eski yardımcının sabit 0'ı malzeme sayılmaz.
+      ...(tur === 'talep' ? { aciklama: metin(s['description']), satirTuru: g['lineTypeKnown'] === true ? tam(s['lineType']) : null } : {}),
     });
   }
   return {

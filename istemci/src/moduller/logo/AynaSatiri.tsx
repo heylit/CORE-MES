@@ -184,6 +184,8 @@ export function AynaAyrintisi({ tur, a, kalemDegisti, firmaDegisti }: {
   );
 }
 
+// 4667: Logo talep satırı türü 4 hizmettir; hizmet satırında malzeme kartı Logo'dan alınmaz (Logo malzeme geçişi yalnız malzeme kartı açar).
+const LOGO_HIZMET_SATIRI = 4;
 // 4552: fişin kalemleri (tablodaki açılır satır ve yan pencere aynı): Logo kodu, ad, açıklama, miktar, birim fiyat ve CORE kartı.
 // Kartı CORE'da olmayan kalemde CORE'a al ve Eşleştir (malzemeler.yaz); açıklama ve fiyat hiç yoksa sütun çizilmez.
 export function AynaKalemTablosu({ a, kalemDegisti }: { a: LogoAynaSatiri; kalemDegisti?: () => void }) {
@@ -200,14 +202,20 @@ export function AynaKalemTablosu({ a, kalemDegisti }: { a: LogoAynaSatiri; kalem
         </thead>
         <tbody>{a.satirlar.map((s, i) => (
           <tr key={`${s.kod ?? ''}-${String(i)}`}>
-            <td data-baslik="Logo kodu">{s.kod ?? '—'}</td><td data-baslik="Ad">{s.ad ?? '—'}</td>
+            <td data-baslik="Logo kodu">
+              <span className="tc-ayna-kod">
+                <span>{s.kod ?? '—'}</span>
+                {s.satirTuru === LOGO_HIZMET_SATIRI && <Rozet ton="bilgi">Hizmet</Rozet>}
+                {s.satirTuru != null && s.satirTuru !== 0 && s.satirTuru !== LOGO_HIZMET_SATIRI && <Rozet ton="pasif">{`Tür ${String(s.satirTuru)}`}</Rozet>}
+              </span>
+            </td><td data-baslik="Ad">{s.ad ?? '—'}</td>
             {aciklama && <td data-baslik="Açıklama">{s.aciklama ?? '—'}</td>}
             <td className="tc-ayna-sag" data-baslik="Miktar">{s.miktar === null ? '—' : `${s.miktar}${s.birim === null ? '' : ` ${s.birim}`}`}</td>
             {fiyat && <td className="tc-ayna-sag" data-baslik="Birim fiyat">{aynaParaMetni(s.birimFiyat, a.paraBirimi)}</td>}
             <td data-baslik="CORE kartı">
               <span className="tc-ayna-kalem-eksik">
                 <KalemKarti k={s} />
-                {kartYokMu(s.eksik) && s.kod !== null && <MalzemeLogoKalemEylemleri kod={s.kod} {...(kalemDegisti ? { bitti: kalemDegisti } : {})} />}
+                {kartYokMu(s.eksik) && s.kod !== null && s.satirTuru !== LOGO_HIZMET_SATIRI && <MalzemeLogoKalemEylemleri kod={s.kod} {...(kalemDegisti ? { bitti: kalemDegisti } : {})} />}
               </span>
             </td>
           </tr>

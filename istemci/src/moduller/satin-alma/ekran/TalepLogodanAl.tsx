@@ -33,6 +33,8 @@ const SATIR_ROZETI: Record<LogodanTalepKaydi['satirlar'][number]['durum'], { ton
   'birim-farkli': { ton: 'hata', metin: 'Birim farklı' },
   kodsuz: { ton: 'hata', metin: 'Kodsuz' },
   karsilandi: { ton: 'pasif', metin: 'Karşılanmış, alınmaz' },
+  'tur-okunamadi': { ton: 'hata', metin: 'Yardımcı güncellenmeli' },
+  'tur-disi': { ton: 'hata', metin: 'Malzeme ya da hizmet değil' },
 };
 const tarihMetni = (t: string | null): string => (t === null ? '—' : t.split('-').reverse().join('.'));
 const talepYolu = (id: string): string => `/satin-alma/talepler?talep=${encodeURIComponent(id)}`;
@@ -41,7 +43,12 @@ type Sonuc = { no: string; tur: 'alindi'; cevap: LogodanTalepAlCevabi } | { no: 
 
 export function TalepOnizlemesi({ k }: { k: LogodanTalepKaydi }) {
   const satirSutunlari: Sutun<LogodanTalepKaydi['satirlar'][number]>[] = [
-    { anahtar: 'kod', baslik: 'Logo kodu', mono: true, kirilmaz: true, hucre: (s) => s.logoKodu ?? '—' },
+    {
+      anahtar: 'kod', baslik: 'Logo kodu', mono: true, kirilmaz: true,
+      // 4667: hizmet satırı "Hizmet", malzeme ya da hizmet olmayan satır tür numarasıyla işaretlenir.
+      hucre: (s) => (s.satirTuru === 4 ? <>{s.logoKodu ?? '—'} <Rozet ton="bilgi">Hizmet</Rozet></>
+        : s.satirTuru !== null && s.satirTuru !== 0 ? <>{s.logoKodu ?? '—'} <Rozet ton="pasif">{`Tür ${String(s.satirTuru)}`}</Rozet></> : (s.logoKodu ?? '—')),
+    },
     { anahtar: 'kart', baslik: 'CORE kartı', hucre: (s) => (s.malzemeNo === null ? (s.logoAdi ?? '—') : [s.malzemeKodu, s.malzemeAdi].filter((x) => x !== null).join(' · ')) },
     { anahtar: 'miktar', baslik: 'Logo miktarı', hizala: 'sag', kirilmaz: true, hucre: (s) => `${s.miktar}${s.birim === null ? '' : ` ${s.birim}`}` },
     { anahtar: 'karsilanan', baslik: 'Karşılanan', hizala: 'sag', kirilmaz: true, hucre: (s) => (Number(s.karsilanan) === 0 ? '—' : s.karsilanan) },

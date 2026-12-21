@@ -30,6 +30,8 @@ export const logoBelgeIcerikSatiri = z.object({
   siparisNo: z.string().nullable(),
   // 4552: yalnız talep satırında, satırın açıklaması; eski yardımcıda yok.
   aciklama: z.string().nullable().optional(),
+  // 4667: yalnız talep satırında, Logo satır türü (0 malzeme, 4 hizmet; başkası kodsuz gelir). null: tür okunamadı (eski yardımcı).
+  satirTuru: z.number().int().nullable().optional(),
 });
 export const logoBelgeIcerigi = z.object({
   tur: z.enum(LOGO_BELGE_ICERIK_TURLERI),

@@ -8,7 +8,7 @@ import { api, ApiHatasi } from '../../../ortak/veri/api.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { DEFAULT_SETTINGS } from '../merkez/constants.ts';
 import { S, V, bump } from '../merkez/store.ts';
-import { TalepAlmaPaneli } from './TalepLogodanAl.tsx';
+import { TalepAlmaPaneli, TalepOnizlemesi } from './TalepLogodanAl.tsx';
 import { TaleplerimSayfasi } from '../talep/TaleplerimSayfasi.tsx';
 
 // 4268 (karar a) + 4291 (karar a): Logo talep alma paneli (Logo'dan al sayfası); alabilen durum, satırın yanında Al ve toplu alma görür.
@@ -16,7 +16,7 @@ import { TaleplerimSayfasi } from '../talep/TaleplerimSayfasi.tsx';
 // Sunucu cevapları sahte (ORN-); alma her fiş için ayrı komut, ardından arama yeniden okunur.
 const satir = (ref: number, durum: LogodanTalepKaydi['satirlar'][number]['durum'], ek: Partial<LogodanTalepKaydi['satirlar'][number]> = {}) => ({
   logoKayitNo: ref, logoKodu: `ORN-M-${String(ref)}`, logoAdi: null, malzemeNo: durum === 'kart-yok' ? null : ref, malzemeKodu: `ORN-M-${String(ref)}`, malzemeAdi: 'ORN kart',
-  miktar: '4', karsilanan: '0', kalan: '4', birim: 'ADET', durum, ...ek,
+  miktar: '4', karsilanan: '0', kalan: '4', birim: 'ADET', durum, satirTuru: 0, ...ek,
 });
 const kayit = (ref: number, durum: LogodanTalepKaydi['durum'], ek: Partial<LogodanTalepKaydi> = {}): LogodanTalepKaydi => ({
   logoKayitNo: ref, no: `ORN-TF-${String(ref)}`, tarih: '2026-12-04', projeKodu: null, proje: null, durum, core: null, eksikler: [], bilgiler: [],
@@ -136,5 +136,18 @@ describe('4268/4291 Talepler > Logo\'da ara ve al', () => {
     cevap = { durum: 'kapali', ileti: 'ORN okuma kapalı.', kayitlar: [] };
     panel(['satin-alma.oku', 'satin-alma.yaz']);
     expect((await screen.findByRole('alert')).textContent).toBe('ORN okuma kapalı.');
+  });
+
+  // 4667: hizmet satırı "Hizmet" rozetiyle; türü okunmamış ve malzeme/hizmet olmayan satır kendi durumuyla.
+  it('önizlemede satır türü: Hizmet rozeti, "Yardımcı güncellenmeli", tür numarası', () => {
+    ciz(<TalepOnizlemesi k={kayit(5, 'eksikli', {
+      eksikler: ['1. satırın Logo satır türü okunamadı; Logo yardımcısı güncellenmeli.'],
+      satirlar: [satir(51, 'eslesti', { satirTuru: 4 }), satir(52, 'tur-okunamadi', { satirTuru: null }), satir(53, 'tur-disi', { satirTuru: 3, logoKodu: null })],
+    })} />, ['satin-alma.oku', 'satin-alma.yaz']);
+    const tablo = screen.getByRole('table', { name: 'ORN-TF-5 satırları' });
+    const satirlar = within(tablo).getAllByRole('row').slice(1);
+    expect(satirlar.map((r) => within(r).getAllByRole('cell')[0]!.textContent)).toEqual(['ORN-M-51 Hizmet', 'ORN-M-52', '— Tür 3']);
+    expect(within(satirlar[1]!).getByText('Yardımcı güncellenmeli')).toBeTruthy();
+    expect(within(satirlar[2]!).getByText('Malzeme ya da hizmet değil')).toBeTruthy();
   });
 });
