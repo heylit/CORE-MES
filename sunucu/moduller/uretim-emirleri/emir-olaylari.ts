@@ -41,6 +41,14 @@ export interface EmirBolunduOlayi {
   kisiId: number;
 }
 
+// 4641 D2 (Risk D2 kod): hatalı kaydı geri alınınca (Hatalı -1, 4637 D6) kol iptal yazılır ama emir iptal olayı verilmez (D6 koşul 5).
+// Bölmede kola geçen ayrılan üst emre döner; aynı işlemdedir.
+export interface KolGeriAlindiOlayi {
+  uretimEmriId: number;
+  hedefEmirId: number;
+  kisiId: number;
+}
+
 // Emir açıldı: stok, istendiyse emrin girdilerini serbest stoktan ayırır (rezerve); yetmeyen kısım gelen malzemeyi bekler.
 export interface EmirAcildiOlayi {
   uretimEmriId: number;
@@ -177,6 +185,7 @@ const acildi = kayit<EmirAcildiOlayi>();
 const birlesti = kayit<EmirBirlestiOlayi>();
 const dagitildi = kayit<EmirDagitildiOlayi>();
 const bolundu = kayit<EmirBolunduOlayi>();
+const kolGeri = kayit<KolGeriAlindiOlayi>();
 const hazirlik = kayit<HazirlikTamamlandiOlayi>();
 const kopyalandi = kayit<IsEmriKopyalandiOlayi>();
 const degisti = kayit<IsEmirleriDegistiOlayi>();
@@ -200,6 +209,8 @@ export const emirDagitildiDinle = dagitildi.dinle;
 export const emirDagitildiBildir = dagitildi.bildir;
 export const emirBolunduDinle = bolundu.dinle;
 export const emirBolunduBildir = bolundu.bildir;
+export const kolGeriAlindiDinle = kolGeri.dinle;
+export const kolGeriAlindiBildir = kolGeri.bildir;
 export const hazirlikTamamlandiDinle = hazirlik.dinle;
 export const hazirlikTamamlandiBildir = hazirlik.bildir;
 export const isEmriKopyalandiDinle = kopyalandi.dinle;

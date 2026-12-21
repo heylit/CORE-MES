@@ -2339,6 +2339,9 @@ export async function emirIptalYansit(db: Db, olay: { uretimEmriId: number; kisi
   await emirKapandi(db, olay.uretimEmriId, olay.kisiId, 'Emir iptal edildi');
   await sorgular.emrinAcikRefakatPartileriniKapat(db, olay.uretimEmriId, olay.kisiId);
 }
+// 4641 D2 (Risk D2 kod): Hatalı -1 kolu iptal yazar (emir iptal olayı yok); bölmede kola geçen ayrılan üste döner.
+export const kolGeriAlindiYansit = (db: Db, olay: { uretimEmriId: number; hedefEmirId: number; kisiId: number }): Promise<void> =>
+  ayrilaniTasi(db, olay.uretimEmriId, olay.hedefEmirId, olay.kisiId, 'Kol iptal');
 // Birleşen partinin ayrılanı üretimin sürdüğü üst emre geçer: malzeme başka emre kaymaz. Kaynağın bekleme isteği ve refakat kartları da hedefe geçer.
 export async function emirBirlestiYansit(db: Db, olay: { uretimEmriId: number; hedefEmirId: number; kisiId: number }): Promise<void> {
   await refakatKartlariniBirlestir(db, olay.uretimEmriId, olay.hedefEmirId, olay.kisiId);

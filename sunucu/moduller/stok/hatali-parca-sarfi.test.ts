@@ -311,6 +311,22 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
     assert.deepEqual(await nedenler(x, kol), ['ayir Kola ayrıldı', 'kaldir Kol iptal']);
   });
 
+  test('D2 Hatalı -1: hatalı kayıt geri alınınca kola geçen ayrılan üste döner; toplam aynı, kolda 0 (Risk D2 kod)', async () => {
+    const x = await hazirla({ adim: 3, statulu: [10, 20] });
+    const s10 = await statuOf(10);
+    await baslat(x.e); await bitir(x.e, 10);
+    await baslat(x.e);
+    assert.equal((await terminal(x.e, { tur: 'saglam', adet: 5 })).durum, 200);
+    const once = await ayrilan(x, [x.e]);
+    const h = await hatali(x.e, 1);
+    assert.equal(await toplamAyrilan(x, [h.kol], s10), 1, 'ön koşul: devir yapıldı');
+    const i = await istek<Hata>('operator', 'POST', `/uretim-emirleri/${String(x.e)}/hatali-kayitlari/${String(h.kayit)}/iptal`);
+    assert.equal(i.durum, 200, JSON.stringify(i.govde));
+    assert.deepEqual(await ayrilan(x, [h.kol]), [], 'kolda ayrılan kalmaz');
+    assert.deepEqual(await ayrilan(x, [x.e]), once, 'üstün ayrılanı hatalı kayıttan önceki gibi');
+    assert.deepEqual(await nedenler(x, h.kol), ['ayir Kola ayrıldı', 'kaldir Kol iptal']);
+  });
+
   test('D2 eşzamanlı sayım ve bölme: ikisi de biter, OP10 parçasının ayrılanı korunur (Risk D2 koşul 2)', async () => {
     const x = await hazirla({ adim: 3, statulu: [10, 20] });
     const s10 = await statuOf(10);

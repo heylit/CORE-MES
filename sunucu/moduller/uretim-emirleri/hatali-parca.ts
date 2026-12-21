@@ -11,7 +11,7 @@ import { SABIT_HURDA_KODLARI, hurdaNedenleriniListele } from '../durus-nedenleri
 import { aktifIstasyonlar, makineler, operasyonTipleri } from '../istasyonlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { baslatmaDenetle } from './baslatma-denetimi.ts';
-import { emirBittiBildir, isEmirleriDegistiBildir } from './emir-olaylari.ts';
+import { emirBittiBildir, isEmirleriDegistiBildir, kolGeriAlindiBildir } from './emir-olaylari.ts';
 import {
   adimlariKoy, bekleyeniSil, bolmeDurumu, gkkHesabi, kilitliEmriBol, kolSonuysaKatil, siradakiIstasyonuYaz, ustuOnceKilitle,
 } from './is-emri-servis.ts';
@@ -363,6 +363,7 @@ export async function hataliKaydiIptal(
   if (engel !== null || ust === null || kol === null) throw cakisma(engel ?? HATALI_IPTAL_KALITEDEN);
   if ((await s.adetYaz(db, ust.id, ust.adet + kol.adet, ust.surum)) === null) throw eskiSurum();
   if ((await s.hataliKoluIptalYaz(db, kol.id, kol.surum)) === null) throw eskiSurum();
+  await kolGeriAlindiBildir(db, { uretimEmriId: kol.id, hedefEmirId: ust.id, kisiId });
   if (!(await s.hataliKaydiIptalYaz(db, kayit.id, kisiId, an))) throw cakisma(HATALI_IPTAL_EDILMIS);
   const lot = karantinaIptalCozucusu === null ? null : (await karantinaIptalCozucusu(db, { hataliKaydiId: kayit.id, kisiId })).lot;
   await isEmirleriDegistiBildir(db, { uretimEmriId: ust.id, kisiId });

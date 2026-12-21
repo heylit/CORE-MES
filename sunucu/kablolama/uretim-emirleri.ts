@@ -52,6 +52,7 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('emir birleşti -> stok', uretimEmirleri.emirBirlestiDinle, stok.emirBirlestiYansit),
     // 4641 D2 (Risk D2 koşul 2): kolun ilk adımının payı bölmeyle aynı işlemde üstün ayrılanından kola geçer.
     bag('emir bölündü -> stok', uretimEmirleri.emirBolunduDinle, stok.emirBolunduYansit),
+    bag('hatalı kol geri alındı -> stok', uretimEmirleri.kolGeriAlindiDinle, stok.kolGeriAlindiYansit),
     // 4282 (Risk p6): dağıtılan emrin ayrılanı partilere aynı işlemde geçer.
     bag('emir partilere dağıtıldı -> stok', uretimEmirleri.emirDagitildiDinle, stok.emirDagitildiYansit),
     // 4391: üst kaydın açık hazırlık görevleri partilere aynı işlemde geçer (eşleme OP numarasıyla).
