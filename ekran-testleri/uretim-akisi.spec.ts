@@ -1800,3 +1800,85 @@ test('Üretim akışı 4560: Hurda hasarAdet olarak gider, taşınamayan uyarıs
     ['donus', { tur: 'satin_alma', satirlar: [{ malzemeId: 77, miktar: '3', parti: null, siparisSatirId: 501, fasonIsi: { isEmriId: 32, hasarAdet: 2 }, ambalaj: null }] }],
   ]);
 });
+
+// 4668 D1 (kabul 1, 3, 4, 5): firması seçilmemiş fason adımında Firma satırda seçilir. Kayıtsız sipariş tedarikçisi adıyla yazılır, seçim
+// boş kalır; işaretsiz tedarikçi aramada gelir ve onay kutusu olmadan Kaydet istek göndermez. Firma ve gidiş tek komutta gider.
+const firmasizAdim = (siparis: { no: string; firmaId: number | null; tedarikciAdi: string | null } | null, id: number | null = null) => ({
+  ...SECENEKLER_D3, emirler: [{ ...SECENEKLER_D3.emirler[0]!, adimlar: [
+    { ...fasonAdimi(32, 40, 'ORN Kaplama', { gonderilebilir: 40, gonderilen: 0, donen: 0 }), fasonFirma: { id, ad: id === null ? null : 'ORN Fason Kaplama', siparis } },
+  ] }],
+});
+const FASON_LISTESI = { firmalar: [{ id: 8, kod: 'ORN-F8', ad: 'ORN Fason Kaplama', fason: true }] };
+
+test('Üretim akışı 4668: kayıtsız tedarikçi adıyla; işaretsiz tedarikçi aramada, onaysız Kaydet gitmez; firma gidişle tek komut', async ({ page, ac }) => {
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
+  await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: firmasizAdim({ no: 'SP-ORN-1', firmaId: null, tedarikciAdi: 'ORN Kayıtsız' }) }));
+  await page.route('**/api/stok/acik-siparis-satirlari', (r) => r.fulfill({ json: { satirlar: [] } }));
+  await page.route('**/api/adimli-emirler/fason-firmalari*', (r) => r.fulfill({
+    json: new URL(r.request().url()).searchParams.has('ara') ? { firmalar: [...FASON_LISTESI.firmalar, { id: 61, kod: null, ad: 'ORN Tedarik', fason: false }] } : FASON_LISTESI,
+  }));
+  const gidisler: unknown[] = [];
+  await page.route('**/api/adimli-emirler/7/is-emirleri/32/fason-gidis', (r) => { gidisler.push(r.request().postDataJSON()); return r.fulfill({ json: { emir: null, hareketId: 1, tasinamayan: 0 } }); });
+  await ac('/uretim-emirleri?gorunum=akis');
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+  await page.getByRole('button', { name: 'Üretim ekle' }).click();
+  await hucreYaz(page, 'ORN-UE-7 · ORN Flanş · 40 adet', 'Tab');
+  await hucreYaz(page, 'OP 40 ORN Kaplama · fason', 'Tab');
+  // 4668: giden kutusu adıyla yazılır (firmasız fason satırında Adım hücresinde Firma alanı da var).
+  await tablo.getByRole('textbox', { name: 'Yeni üretim Giden' }).fill('5');
+  await expect(tablo.getByText("SP-ORN-1 tedarikçisi 'ORN Kayıtsız' kayıtlı firma değil.")).toBeVisible();
+  await expect(tablo.getByRole('button', { name: 'Firma' })).toContainText('Firma seçin');
+  await expect(tablo.getByText('Firma seçin', { exact: true }).last()).toBeVisible();
+  await page.getByRole('button', { name: /^Kaydet/ }).click();
+  expect(gidisler).toEqual([]);
+  await tablo.getByRole('button', { name: 'Firma' }).click();
+  await page.getByRole('combobox', { name: 'Firma ara' }).fill('ORN Ted');
+  await page.getByRole('option', { name: /ORN Tedarik/ }).click();
+  await expect(tablo.getByText('Fason olarak işaretleme onayı gerekir')).toBeVisible();
+  await page.getByRole('button', { name: /^Kaydet/ }).click();
+  expect(gidisler).toEqual([]);
+  await sayfaTasmaz(page);
+  await tablo.getByLabel('Fason olarak işaretle ve kullan').check();
+  await page.getByRole('button', { name: 'Kaydet (1)' }).click();
+  await expect(page.getByText('0 taslak', { exact: true }).or(page.getByRole('button', { name: 'Üretim ekle' }))).toBeVisible();
+  expect(gidisler).toEqual([{ adet: 5, engelOnayi: false, firmaId: 61, fasonIsaretle: true }]);
+});
+
+test('Üretim akışı 4668: siparişin kayıtlı tedarikçisi öneri olarak seçili, farklı seçimde uyarı; dolu firma salt okunur', async ({ page, ac }) => {
+  let secenek: unknown = firmasizAdim({ no: 'SP-ORN-2', firmaId: 8, tedarikciAdi: null });
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
+  await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: secenek }));
+  await page.route('**/api/stok/acik-siparis-satirlari', (r) => r.fulfill({ json: { satirlar: [] } }));
+  await page.route('**/api/adimli-emirler/fason-firmalari*', (r) => r.fulfill({ json: { firmalar: [...FASON_LISTESI.firmalar, { id: 9, kod: 'ORN-F9', ad: 'ORN Fason Boya', fason: true }] } }));
+  const gidisler: unknown[] = [];
+  await page.route('**/api/adimli-emirler/7/is-emirleri/32/fason-gidis', (r) => { gidisler.push(r.request().postDataJSON()); return r.fulfill({ json: { emir: null, hareketId: 1, tasinamayan: 0 } }); });
+  await ac('/uretim-emirleri?gorunum=akis');
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+  await page.getByRole('button', { name: 'Üretim ekle' }).click();
+  await hucreYaz(page, 'ORN-UE-7 · ORN Flanş · 40 adet', 'Tab');
+  await hucreYaz(page, 'OP 40 ORN Kaplama · fason', 'Tab');
+  // 4668: giden kutusu adıyla yazılır (firmasız fason satırında Adım hücresinde Firma alanı da var).
+  await tablo.getByRole('textbox', { name: 'Yeni üretim Giden' }).fill('3');
+  await page.keyboard.press('Enter');
+  await expect(tablo.getByRole('button', { name: 'Firma' })).toContainText('ORN Fason Kaplama');
+  await tablo.getByRole('button', { name: 'Firma' }).click();
+  await page.getByRole('option', { name: /ORN Fason Boya/ }).click();
+  await expect(tablo.getByText('Seçilen firma SP-ORN-2 tedarikçisinden farklı.')).toBeVisible();
+  await page.getByRole('button', { name: 'Kaydet (1)' }).click();
+  await expect(page.getByText('0 taslak', { exact: true }).or(page.getByRole('button', { name: 'Üretim ekle' }))).toBeVisible();
+  expect(gidisler).toEqual([{ adet: 3, engelOnayi: false, firmaId: 9 }]);
+
+  secenek = firmasizAdim(null, 8);
+  await page.reload();
+  await page.getByRole('button', { name: 'Üretim ekle' }).click();
+  await hucreYaz(page, 'ORN-UE-7 · ORN Flanş · 40 adet', 'Tab');
+  await hucreYaz(page, 'OP 40 ORN Kaplama · fason', 'Tab');
+  // 4668: giden kutusu adıyla yazılır (firmasız fason satırında Adım hücresinde Firma alanı da var).
+  await tablo.getByRole('textbox', { name: 'Yeni üretim Giden' }).fill('2');
+  await page.keyboard.press('Enter');
+  await expect(tablo.getByText('Firma: ORN Fason Kaplama')).toBeVisible();
+  await expect(tablo.getByRole('button', { name: 'Firma' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Kaydet (1)' }).click();
+  await expect(page.getByText('0 taslak', { exact: true }).or(page.getByRole('button', { name: 'Üretim ekle' }))).toBeVisible();
+  expect(gidisler.at(-1)).toEqual({ adet: 2, engelOnayi: false });
+});

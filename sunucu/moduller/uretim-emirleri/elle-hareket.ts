@@ -14,6 +14,7 @@ import {
 import { adimTuketimi, adimUretenleri, EMIR_YOK, fasonMu, hurdaNedeniIhlali, IS_EMRI_YOK, KAPANIS_KILITLI, UST_KAYIT_ISLEM, uretenAdaylariSec } from './kurallar.ts';
 import { adimaGiren, adimliListe, dalBasiAdedi, fasonaGidenleKoru, fasonSayaclari, oncekiAdim } from './is-emri-servis.ts';
 import { siparisSatiriOzetleri } from '../siparisler/disari.ts';
+import { firmaOzetleri } from '../musteri-tedarikci/disari.ts';
 import { elleEngelIzleri, elleEngelleriyle, elleEngelNoktasi, elleEylemi } from './kural-gecisi.ts';
 import { hurdaSayimiBildir, saglamSayimiBildir } from './sayim-olayi.ts';
 import { ELLE_ENGEL_ADI } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
@@ -143,6 +144,16 @@ async function uretenAdaylari(db: Db): Promise<{ id: number; ad: string }[]> {
 // 4394 madde 1-2: emir adedi ve sipariş satırı (no, sıra, miktar; fiyat yok) emirle, giren/girilen adımla gelir. Sipariş yalnız siparişi
 // okuyabilene (Kokpit sipariş bağı gibi; Risk k1); giren elle girişin aşım sınırıyla aynı hesaptır (adimaGiren, dal başında dalBasiAdedi; Risk k3).
 export const elleSiparisOkurMu = (kullanici: Kullanici): boolean => islemVarMi(kullanici, 'siparisler.oku');
+
+// 4668 D1: fason iş emrinin verilmiş siparişi ve tedarikçisi satın almadadır; satın alma bu modülü ithal ettiği için bağ kablolamada kurulur.
+export type FasonSiparisCozucusu = (db: Db, isEmriIdleri: readonly number[]) => Promise<ReadonlyMap<number, { siparisNo: string | null; firmaId: number | null; tedarikciAdi: string | null }>>;
+let fasonSiparisCozucusu: FasonSiparisCozucusu | null = null;
+export function fasonSiparisCozucusuKaydet(c: FasonSiparisCozucusu | null): FasonSiparisCozucusu | null {
+  const onceki = fasonSiparisCozucusu;
+  fasonSiparisCozucusu = c;
+  return onceki;
+}
+
 export async function elleHareketSecenekleri(db: Db, siparisOkur = false): Promise<ElleHareketSecenekleri> {
   const acikHam = (await adimliListe(db, false, null, false)).emirler.filter((e) => e.durum === 'planli' || e.durum === 'basladi');
   // 4282: üst kayda elle üretim girilmez; seçeneklerde yalnız partileri görünür.
@@ -157,6 +168,19 @@ export async function elleHareketSecenekleri(db: Db, siparisOkur = false): Promi
   const fasonlar = await fasonSayaclari(db, uygun.filter((a) => turu(a) === 'fason').map((a) => ({
     isEmriId: a.id, uretimEmriId: a.uretimEmriId, adet: acik.find((e) => e.id === a.uretimEmriId)!.adet,
   })));
+  const fasonAdimlari = uygun.filter((a) => turu(a) === 'fason');
+  const firmalar = await firmaOzetleri(db, fasonAdimlari.flatMap((a) => (a.fasonFirmaId === null ? [] : [a.fasonFirmaId])));
+  // 4668 D1 (kart 4): sipariş no ve tedarikçi adı satırda gösterilir (fiyat yok); Üretim akışını kullanan satın almayı okumasa da görür.
+  const siparisler = fasonSiparisCozucusu !== null && fasonAdimlari.length > 0
+    ? await fasonSiparisCozucusu(db, fasonAdimlari.map((a) => a.id)) : new Map<number, never>();
+  const fasonFirmasi = (a: (typeof adimlar)[number]) => {
+    if (turu(a) !== 'fason') return null;
+    const sp = siparisler.get(a.id);
+    return {
+      id: a.fasonFirmaId, ad: a.fasonFirmaId === null ? null : (firmalar.get(a.fasonFirmaId)?.ad ?? null),
+      siparis: sp === undefined ? null : { no: sp.siparisNo, firmaId: sp.firmaId, tedarikciAdi: sp.tedarikciAdi },
+    };
+  };
   const operatorler = await uretenAdaylari(db);
   const izinler = new Map<number, number[]>();
   for (const k of operatorler) izinler.set(k.id, await kisininIzinliIsMerkezleri(db, k.id));
@@ -181,7 +205,7 @@ export async function elleHareketSecenekleri(db: Db, siparisOkur = false): Promi
     const girilebilir = uygun.filter((a) => a.uretimEmriId === e.id).sort((a, b) => a.sira - b.sira).map((a) => ({
       id: a.id, opNo: a.opNo, ad: a.ad, makineId: a.makineId, makineler: a.istasyonId === null ? [] : (istasyonMakineleri.get(a.istasyonId) ?? []),
       operatorIdleri: (a.istasyonId === null ? undefined : istasyonOperatorleri.get(a.istasyonId)) ?? adimUretenleri(operatorler, null, () => true),
-      ...adetler.get(a.id)!, tur: turu(a)!, fason: fasonlar.get(a.id) ?? null,
+      ...adetler.get(a.id)!, tur: turu(a)!, fason: fasonlar.get(a.id) ?? null, fasonFirma: fasonFirmasi(a),
     }));
     const satir = siparisli === null || e.siparisSatiriId == null ? undefined : siparisli.get(e.siparisSatiriId);
     const siparis = satir === undefined ? null : { no: satir.siparisNo, satirNo: satir.sira, adet: satir.miktar };

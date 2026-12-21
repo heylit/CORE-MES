@@ -363,6 +363,10 @@ export const FASON_FIRMA_BEKLENIYOR = 'Firma bekleniyor: bu fason adımın firma
 export const FASON_DEGIL = 'Bu iş emri fason değil; gidiş ve dönüş yalnız fason iş emrinde yazılır.';
 export const FASON_SIRASI_DEGIL = 'Önceki adım başlamadan fasona gönderilmez; önce sayılmış sağlam parça olmalı.';
 // 4668 D2: Üretim akışında sıra engelinin metni (Uyarıyla geç onayında görünür).
+// 4668 D1: Üretim akışında firması seçilmemiş fason adımının firması gidişle aynı işlemde yazılır.
+export const GIDIS_FIRMASI_DOLU = 'Bu adımın firması seçilmiş; farklı firma emir ekranındaki üretim yeriyle değiştirilir.';
+export const GIDIS_FIRMASI_ISARETSIZ = 'Seçilen firma fason olarak işaretli değil; "Fason olarak işaretle ve kullan" onayı gerekir.';
+export const GIDIS_FIRMASI_ISARET_YETKISI = 'Firmayı fason olarak işaretlemek için müşteri-tedarikçi yetkisi gerekir; Müşteri ve Tedarikçi sorumlusundan isteyin.';
 export const FASON_SIRA_ENGELI = 'Önceki adım başlamadı; parça önceki adımda sayılmadan fasona gider, önceki adımın istasyonunda eksiye düşer.';
 export const FASON_ONCUL_SURUYOR = 'Önceki adım bitmeden fason adımı tamamlanmaz; kalan parça da fasona gidecek.';
 export const fasonGonderilecekVar = (kalan: number): string =>

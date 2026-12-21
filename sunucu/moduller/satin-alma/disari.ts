@@ -297,3 +297,10 @@ export async function gkkTalepBilgileri(db: Db, siparisSatirIdleri: readonly num
 
 // 4612 a: projeye bağlı satın alma kaydı var mı (silinen teklifin projesinin arşiv kararı); yetki denetlemez.
 export { projeyeBagliSatinAlmaVarMi } from './sorgular.ts';
+
+// 4668: fason iş emirlerinin verilmiş siparişi ve tedarikçisi (kayıtsızda firma boş, ad teklifte); yetki denetlemez. Boş dizide sorgu atılmaz.
+export type { FasonSiparisTedarikcisi } from './sorgular.ts';
+export async function fasonSiparisTedarikcileri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, sorgu.FasonSiparisTedarikcisi>> {
+  if (isEmriIdleri.length === 0) return new Map();
+  return new Map((await sorgu.fasonSiparisTedarikcileriOku(db, isEmriIdleri)).map((x) => [x.isEmriId, x]));
+}

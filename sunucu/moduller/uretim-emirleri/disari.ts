@@ -150,6 +150,8 @@ export { ADIM_ACIK_DEGIL, KAPANIS_KILITLI, MAKINE_ADIMDA_ACIK_DEGIL } from './ku
 export { UST_KAYIT_ISLEM } from './kurallar.ts';
 // 4560: Fasona gönder penceresinin aşım iletisi (stok testleri yolun ayrımını sınar).
 export { FASON_GIDIS_ASIMI, FASON_SIRASI_DEGIL } from './kurallar.ts';
+// 4668 D1: Üretim akışında fason satırından firma seçiminin iletileri.
+export { FASON_FIRMA_BEKLENIYOR, GIDIS_FIRMASI_DOLU, GIDIS_FIRMASI_ISARET_YETKISI, GIDIS_FIRMASI_ISARETSIZ } from './kurallar.ts';
 // 4391: dağıtımda üst kaydın iş emirlerinin partilerdeki eşi (aynı OP numarası); eşi olmayan iş emri haritada yoktur. Yetki denetlemez.
 export async function partiAdimEsleri(db: Db, ustEmirId: number, partiIdleri: readonly number[]): Promise<Map<number, Map<number, number>>> {
   const ust = await isEmirleriGetir(db, [ustEmirId]);
@@ -687,6 +689,8 @@ export const aparatHazirlikCozucusu = (c: HazirlikCozucusu | null): void => { ha
 export const olcuAletiHazirlikCozucusu = (c: HazirlikCozucusu | null): void => { hazirlikCozucusuKaydet('olcu-aleti', c); };
 // 2893 D2: Adım Durumu'nun açık tedarik okuması (satın alma verir).
 export { tedarikCozucusuKaydet as adimTedarikCozucusu } from './adim-durumu.ts';
+// 4668 D1: fason adımının verilmiş siparişi ve tedarikçisi (satın alma) -> Üretim akışı fason satırı önerisi.
+export { fasonSiparisCozucusuKaydet as fasonSiparisCozucusu } from './elle-hareket.ts';
 // 3249-2 a: Adım Durumu'nun "Şablona da ekle" hedefi (rota); bağı kablolama.ts kurar.
 export { sablonOzetleyiciKaydet, sablonaEkleyiciKaydet } from './adim-durumu.ts';
 export type { EmirTedarikSatiri, TedarikCozucusu } from './adim-durumu.ts';

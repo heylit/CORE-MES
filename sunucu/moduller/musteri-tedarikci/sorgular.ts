@@ -115,6 +115,15 @@ export function firmaAktiflikYaz(db: Db, id: number, surum: number, aktif: boole
   );
 }
 
+// 4668: Üretim akışında fason adımına seçilen işaretsiz etkin tedarikçi işaretlenir; kart sürümü artar (eşzamanlı düzenleme eski sürüm alır).
+export function firmaFasonIsaretle(db: Db, id: number, kisiId: number): Promise<Firma | null> {
+  return db.tek<Firma>(
+    `UPDATE musteri_tedarikci_firma SET fason = true, guncelleyen_id = $2, guncelleme = now(), surum = surum + 1
+     WHERE id = $1 RETURNING ${FIRMA}`,
+    [id, kisiId],
+  );
+}
+
 // Adres yazması kartın sürümünü artırır: iki kişi aynı kartın adreslerini aynı anda değiştiremez (MT-11).
 export function firmaSurumuArtir(db: Db, id: number, surum: number, kisiId: number): Promise<Firma | null> {
   return db.tek<Firma>(

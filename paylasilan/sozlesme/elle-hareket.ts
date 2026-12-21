@@ -55,6 +55,12 @@ export const elleHareketSecenekleriCevabi = z.object({
       // 4394 D3: fason ve dış kontrol adımı da listelenir; elle sayılmaz (komut 409), satır işini gösterir. fason: yalnız fason adımda.
       tur: z.enum(['uretim', 'fason', 'dis-kontrol']),
       fason: z.object({ gonderilebilir: z.number().int(), gonderilen: z.number().int(), donen: z.number().int() }).nullable(),
+      // 4668 D1: fason adımın firması (seçilmemişse id null) ve adım için verilmiş siparişin tedarikçisi (fiyatsız;
+      // kayıtsız tedarikçide firmaId null, ad teklifteki). Fason olmayan adımda null.
+      fasonFirma: z.object({
+        id: KIMLIK.nullable(), ad: z.string().nullable(),
+        siparis: z.object({ no: z.string().nullable(), firmaId: KIMLIK.nullable(), tedarikciAdi: z.string().nullable() }).nullable(),
+      }).nullable(),
     })),
   })),
   // operatorler: üretim yapan kişiler (Arkon operatörü); 4270.

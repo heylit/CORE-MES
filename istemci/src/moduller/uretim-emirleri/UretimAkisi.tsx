@@ -29,7 +29,8 @@ import { UretimAkisiYerHucresi, type YerYetkisi } from './UretimAkisiYerHucresi.
 import { UretimAkisiAdimIsi, adimSayilmaz, fasonYetkileri } from './UretimAkisiAdimIsi.tsx';
 import { tasinamayanUyarisi } from './fason-uyari.ts';
 import { UretimAkisiKayitDuzelt } from './UretimAkisiKayitDuzelt.tsx';
-import { fasonAdetleri, fasonSatiriHatalari } from './fason-satiri.ts';
+import { fasonAdetleri, fasonFirmaHatasi, fasonSatiriHatalari, type FasonFirmaSecimi } from './fason-satiri.ts';
+import { FasonFirmaAlani } from './FasonFirmaAlani.tsx';
 import { StokDuzeltMenusu } from './UretimAkisiStokDuzelt.tsx';
 import {
   BOS_TASLAK, adimBasligi, duzeltmeAdayi, emirSecenekBasligi, duzeltmeGovdesi, duzeltmeHatalari, elleEngelleri, elleKomutGonder, hatadanSonraKimlik, taslakGovdesi, taslakHatalari,
@@ -55,7 +56,8 @@ interface Duzeltme { sayimId: number; emirId: number; tur: 'saglam' | 'hurda'; e
 // engeller: 4275 Uyarıyla geç'li engeller (onay bekleyen giriş).
 // fason: 4560 fason satırının iki komutu (gidiş, dönüş) ayrı istek kimliğiyle; gidiş yazıldıysa ikinci Kaydet onu yeniden yazmaz.
 // hizmet: işin birden çok açık hizmet sipariş satırı varsa seçilen.
-interface FasonDurumu { gidisKimligi: string; donusKimligi: string; gidisYazildi: boolean; hizmet: string }
+// firma (4668 D1): firması seçilmemiş adımda satırda seçilen firma; undefined iken siparişin kayıtlı tedarikçisi öneri olarak gelir.
+interface FasonDurumu { gidisKimligi: string; donusKimligi: string; gidisYazildi: boolean; hizmet: string; firma?: FasonFirmaSecimi | null }
 interface Taslak {
   anahtar: string; d: GirisTaslagi; sunucu: string | null; kimlik: string; duzelt?: Duzeltme; engeller?: readonly ElleEngelSatiri[] | null; fason?: FasonDurumu;
 }
@@ -190,6 +192,8 @@ export function UretimAkisi({ ara }: { ara: string }) {
   const yetki = useYetki();
   const girebilir = yetki.var('uretim-emirleri.uretim-ekle');
   const sayimDuzeltebilir = yetki.var('uretim-emirleri.sayim-duzelt');
+  // 4668 D1: fason satırında firma seçimi üretim yeri değişimidir.
+  const firmaSecebilir = yetki.var('uretim-emirleri.duzenle');
   const yerYetkisi: YerYetkisi = {
     istek: yetki.var('stok.istek'), fason: yetki.var('uretim-emirleri.fason'), geriAl: yetki.var('stok.geri-al'), istekIptal: yetki.var('stok.transfer'),
   };
@@ -381,7 +385,12 @@ export function UretimAkisi({ ara }: { ara: string }) {
     const uygun = hizmetSatirlari(adimBul(t.d.emir, t.d.adim)?.id);
     return n !== null && n.saglam + n.hurda > 0 && uygun.length > 1 && !uygun.some((x) => String(x.id) === t.fason?.hizmet);
   };
-  const hataSayisi = taslaklar.reduce((n, t) => n + Object.keys(hatalar(t)).length + (hizmetEksik(t) ? 1 : 0), 0);
+  // 4668 D1: firması seçilmemiş adıma gidiş firmayla yazılır.
+  const firmaEksik = (t: Taslak): string | null => {
+    if (!fasonSatiri(t) || adimBul(t.d.emir, t.d.adim)?.fasonFirma?.id !== null) return null;
+    return fasonFirmaHatasi(fasonAdetleri(t.d)?.giden ?? 0, t.fason?.firma ?? null);
+  };
+  const hataSayisi = taslaklar.reduce((n, t) => n + Object.keys(hatalar(t)).length + (hizmetEksik(t) ? 1 : 0) + (firmaEksik(t) === null ? 0 : 1), 0);
   const kaydedilecek = taslaklar.filter((t) => !sayilmaz(t) || fasonSatiri(t)).length;
   // Taslaklar sırayla gönderilir; reddedilen taslak sunucunun iletisiyle kalır, yazılanlar listeden çıkar. onayli: engel listesi
   // onaylanan taslak (4275), yalnız o engelOnayi ile gider.
@@ -397,7 +406,10 @@ export function UretimAkisi({ ara }: { ara: string }) {
     const yaz = (x: FasonDurumu) => { f = x; setTaslaklar((l) => l.map((y) => (y.anahtar === t.anahtar ? { ...y, fason: x } : y))); };
     const yol = `/adimli-emirler/${String(e.id)}/is-emirleri/${String(a.id)}`;
     if (n.giden > 0 && !f.gidisYazildi) {
-      const c = await tekrarKorumaliGonder((d) => api.post<FasonHareketiCevabi>(`${yol}/fason-gidis`, { adet: n.giden, engelOnayi: onay }, d), { istekKimligi: f.gidisKimligi })
+      // 4668 D1: firması seçilmemiş adımda firma gidişle aynı işlemde yazılır (işaretsiz tedarikçi onayla işaretlenir).
+      const secilen = f.firma ?? null;
+      const firma = a.fasonFirma?.id === null && secilen !== null ? { firmaId: Number(secilen.id), ...(secilen.fason ? {} : { fasonIsaretle: secilen.isaretle }) } : {};
+      const c = await tekrarKorumaliGonder((d) => api.post<FasonHareketiCevabi>(`${yol}/fason-gidis`, { adet: n.giden, engelOnayi: onay, ...firma }, d), { istekKimligi: f.gidisKimligi })
         .catch((h: unknown) => { yaz({ ...f, gidisKimligi: hatadanSonraKimlik(h, f.gidisKimligi) }); throw h; });
       yaz({ ...f, gidisYazildi: true });
       if ((c.tasinamayan ?? 0) > 0) bildirim.bildir('hata', tasinamayanUyarisi(e.no, c.tasinamayan!));
@@ -668,7 +680,12 @@ export function UretimAkisi({ ara }: { ara: string }) {
           secenekler={uygun.map((x) => ({ deger: String(x.id), baslik: `${x.siparisNo} · ${x.tedarikciAdi} · kalan ${x.kalanMiktar} ${x.birim}` }))}
           onChange={(o) => { const v = o.target.value; setTaslaklar((l) => l.map((y) => (y.anahtar === t.anahtar ? { ...y, fason: { ...(y.fason ?? yeniFasonDurumu()), hizmet: v } } : y))); }} />
       );
-      return <span className="tc-ua-hucre" data-sutun={d.anahtar} onClick={durdur} onKeyDown={durdur}>{duzen.hucre(r, satirSutunu, { hata: hatalar(t)[d.anahtar as GirisAlani] })}{is}{hizmetSecimi}</span>;
+      const fasonFirma = d.anahtar === 'adim' && fasonSatiri(t) ? adimBul(t.d.emir, t.d.adim)?.fasonFirma ?? null : null;
+      const firmaAlani = fasonFirma === null ? null : (
+        <FasonFirmaAlani f={fasonFirma} secim={t.fason?.firma} yazabilir={firmaSecebilir} hata={firmaEksik(t) ?? undefined}
+          sec={(x) => { setTaslaklar((l) => l.map((y) => (y.anahtar === t.anahtar ? { ...y, fason: { ...(y.fason ?? yeniFasonDurumu()), firma: x } } : y))); }} />
+      );
+      return <span className="tc-ua-hucre" data-sutun={d.anahtar} onClick={durdur} onKeyDown={durdur}>{duzen.hucre(r, satirSutunu, { hata: hatalar(t)[d.anahtar as GirisAlani] })}{is}{firmaAlani}{hizmetSecimi}</span>;
     } };
   });
   // 4394 (kart "b": adetler tablo sütunu): taslak varken Adım'dan sonra Kalan (yazılacak Sağlam'ın sınırı), Hurda'dan sonra Sipariş adedi ve

@@ -183,9 +183,8 @@ describe('stok (gerçek PostgreSQL)', () => {
     assert.deepEqual(Object.keys(c.govde).sort(), maddeler.map((m) => m.anahtar).sort());
     // 4470: Malzemeler ve Depo ve konumlar sayaç taşımaz; 4620 Üretim lotları ve 4655 Üretim emri işleri de.
     assert.deepEqual([c.govde['malzemeler'], c.govde['depo'], c.govde['uretim-lotlari'], c.govde['uretim-emri-isleri']], [null, null, null, null]);
-    // İş kutusu sayısı ekrandaki satır sayısıdır: sıfır olmayan iş türü sayısı, adetlerin toplamı değil.
-    const kutu = (await depo<Record<string, number>>('GET', '/stok/is-kutusu')).govde;
-    const satir = ['kabuldeBekleyen', 'eksiBakiye', 'kritik', 'logoFarki', 'logoHatasi'].filter((a) => (kutu[a] ?? 0) > 0).length;
+    // 4670: İşler rozeti Bekleyen işler sekmesiyle aynı sayıdır (Depo işleri satır sayısı); stok sayfası olmayana null.
+    const satir = (await depo<{ satirlar: unknown[] }>('GET', '/stok/isler')).govde.satirlar.length;
     assert.equal((await depo<Record<string, number | null>>('GET', '/stok/menu-sayaclari')).govde['is-kutusu'], satir);
   });
 
@@ -2625,13 +2624,14 @@ describe('stok (gerçek PostgreSQL)', () => {
       { kod: 'H1-02-1-1', tur: 'raf_gozu', aktif: true, depoKod: 'HB1', alanId: null },
     ]);
     assert.deepEqual((await mudur('POST', '/stok/konumlar/haritadan-esle')).govde, { eklenen: 0, guncellenen: 0, kapatilan: 0, atlanan: [], koduDegisenler: [] });
-    // 1784c: eşlenmemiş harita yeri ekranda iş satırıdır; tanım yetkilisinin menü sayacı da onu sayar, tanımsız kişininki saymaz.
+    // 1784c: eşlenmemiş harita yeri Depo işlerinde tablonun altındaki bilgi satırıdır (tanım yetkilisine). 4670: rozet Bekleyen işler
+    // satır sayısıdır; bilgi satırı iş satırı değildir, rozet değişmez.
     const sayac = async (kim: string) => (await istek<Record<string, number | null>>(kim, 'GET', '/stok/menu-sayaclari')).govde['is-kutusu'];
     const onceDepo = await sayac('depo'), onceSatin = await sayac('satin_alma');
     const yeniAlan = (await alan('kabul', 'Eşlenmemiş kabul'))!.id;
     assert.equal((await mudur<HaritaOzetiCevabi>('GET', '/stok/harita-ozeti')).govde.eslenmemis, 1);
-    assert.equal(await sayac('depo'), onceDepo! + 1, 'tanım yetkilisi eşlenmemiş yeri iş sayar');
-    assert.equal(await sayac('satin_alma'), onceSatin, 'tanım yetkisi olmayanın ekranında bu iş yok');
+    assert.equal(await sayac('depo'), onceDepo, 'bilgi satırı rozete girmez');
+    assert.equal(await sayac('satin_alma'), onceSatin);
     await vt.sorgu('DELETE FROM atolye_alan WHERE id = $1', [yeniAlan]);
 
     // Stoklu göz haritada silinebilir (kullanıcı kararı 12.10, #711): konum bağsız kalır, eşleme kapatmaz, özette listelenir.
