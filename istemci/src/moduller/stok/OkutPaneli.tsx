@@ -153,8 +153,9 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
       } else if (d.adim === 'ne') okundu?.(kod, c);
       const p = panelOkutuldu(d, c);
       const ileti = p.tur === 'akis' && 'ileti' in p.durum ? p.durum.ileti : null;
-      // Raf okutması göz seçtirir: iletisi bir sonraki adımı söyler, yanlış değildir. Malzeme etiketinde (4404) yalnız eski etiket uyarıdır.
-      const ton = c.tur === 'bilinmiyor' ? 'hata' : c.tur === 'teslim' ? (c.eylem === 'kapandi' ? 'uyari' : 'tamam') : ileti && c.tur !== 'raf' ? 'uyari' : 'tamam';
+      // Raf okutması göz seçtirir: iletisi bir sonraki adımı söyler, yanlış değildir. Malzeme etiketinde (4404) eski etiket uyarıdır; 4666:
+      // adıma bağlanmamış "bekliyor" da uyarıdır (iş açılmadı, yeşil onay "açıldı" sanılır).
+      const ton = c.tur === 'bilinmiyor' ? 'hata' : c.tur === 'teslim' ? (c.eylem === 'kapandi' || c.eylem === 'bekliyor' ? 'uyari' : 'tamam') : ileti && c.tur !== 'raf' ? 'uyari' : 'tamam';
       gecmis.bildir(kod, ton, ileti ?? ad);
       if (p.tur === 'teslim-et') { setDurum(OKUT_BASI); teslimEteGec(p.hedef); } else setDurum(p.durum);
     },
