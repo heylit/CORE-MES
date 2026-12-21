@@ -20,7 +20,8 @@ export { MALZEME_TESLIM_AC } from '../stok/disari.ts';
 // Terminalin malzeme çipi (618): işin malzeme durumu ve paneli işle açma stok modülündedir.
 export { durumMetni, isMalzemesiniAc, useIsMalzemeDurumu } from '../stok/disari.ts';
 // Terminalin iki sepeti (745, 758 a): gelen ve çıkan, seçili emir için; okuma ve düğmeler stok modülündedir.
-export { CikanSepet, EtiketSatiri, IstasyonSepetleri, useAdimMalzemeSayilari, useIstasyonSepetiSayilari, useIstasyonSepetleri } from '../stok/disari.ts';
+// 4646 D2: rotadaki adımdan Malzeme iste (panel stok modülünde).
+export { adimMalzemesiniIste, CikanSepet, EtiketSatiri, IstasyonSepetleri, useAdimMalzemeSayilari, useIstasyonSepetiSayilari, useIstasyonSepetleri } from '../stok/disari.ts';
 
 // Terminalin tezgâh şeridi (4399): okuma ve çizim tezgâh bağlantısı modülündedir.
 export { TezgahSeridi, type SmartesEmirsiz } from '../tezgah-baglantisi/disari.ts';

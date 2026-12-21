@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AdimTupu } from './Sepetler.tsx';
+import { AdimMalzemeIste, AdimTupu } from './Sepetler.tsx';
 import type { AdimDurumuTerminalCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { Simge } from '../../../../ortak/arayuz/index.ts';
 import { api } from '../../../../ortak/veri/api.ts';
@@ -38,7 +38,8 @@ export function rotaAkisiAdimlari(v: AdimDurumuTerminalCevabi, isEmriId: number 
 }
 
 // 4646: malzeme verilince her adımın altında Giren ve Çıkan tüpü (İş ayrıntısı › Rota'daki sütunlarla aynı). Önizlemede verilmez.
-export interface AdimMalzemesi { emirId: number; urunKodu: string | null }
+// emirNo (4646 D2): Malzeme iste notunda adımın emri.
+export interface AdimMalzemesi { emirId: number; urunKodu: string | null; emirNo?: string | null }
 export function EmrinAdimlari({ v, hata = false, isEmriId, malzeme = null }: { v: AdimDurumuTerminalCevabi | null; hata?: boolean; isEmriId: number | null; malzeme?: AdimMalzemesi | null }) {
   // 4646 Arayüz: tüplerle satırlar uzadı; liste ilk okununca ekrandaki adım görünür alana gelir (büyük yazıda ilk ekranın altına düşmesin).
   // Her emir adımı için bir kez: yenileme operatörün kaydırdığı yeri bozmaz.
@@ -80,6 +81,8 @@ export function EmrinAdimlari({ v, hata = false, isEmriId, malzeme = null }: { v
                   {(['gelen', 'cikan'] as const).map((yon) => (
                     <AdimTupu key={yon} yon={yon} istasyonId={a.fason ? null : a.istasyonId ?? null} emirId={malzeme.emirId} opNo={a.opNo} urunKodu={malzeme.urunKodu} hedef={a.hedef ?? 0} etiketli />
                   ))}
+                  <AdimMalzemeIste istasyonId={a.fason ? null : a.istasyonId ?? null} emirId={malzeme.emirId} opNo={a.opNo} urunKodu={malzeme.urunKodu} bitti={a.statu === 'bitti'}
+                    etiket={`${malzeme.emirNo ?? ''} · OP ${String(a.opNo)}`} />
                 </span>
               ) : null}
             </li>

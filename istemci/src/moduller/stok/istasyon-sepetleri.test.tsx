@@ -203,10 +203,12 @@ describe('sepet adetleri (3742-2)', () => {
       ...is([{ ...girdi(901, 'adet'), birAdet: '1.000', istasyonda: '3.000' }]),
       { ...is([{ ...girdi(904, 'kg'), birAdet: '0.500', istasyonda: '1.000' }])[0]!, opNo: 30, kalanAdet: 9 },
     ];
-    expect(adimMalzemeSayilari(KARISIK, iki, 30, 20, null)).toEqual({ elde: 3, eksik: 2, gelecek: 4, edildi: 6, bekliyor: 2 });
-    expect(adimMalzemeSayilari(KARISIK, iki, 30, 30, null), 'OP 30: 1 kg / 0,5 kg = 2 adetlik, kalan 9').toEqual({ elde: 2, eksik: 7, gelecek: 4, edildi: 6, bekliyor: 2 });
-    expect(adimMalzemeSayilari(KARISIK, iki, 30, 40, null), 'girdisi olmayan adımda elde bilinmez').toMatchObject({ elde: null, eksik: null });
-    expect(adimMalzemeSayilari(KARISIK, null, 30, 20, 'YM-1'), 'girdiler okunamadı: sıfır uydurulmaz').toEqual({ elde: null, eksik: null, gelecek: null, edildi: null, bekliyor: null });
+    expect(adimMalzemeSayilari(KARISIK, iki, 30, 20, null)).toMatchObject({ elde: 3, eksik: 2, gelecek: 4, edildi: 6, bekliyor: 2 });
+    expect(adimMalzemeSayilari(KARISIK, iki, 30, 30, null), 'OP 30: 1 kg / 0,5 kg = 2 adetlik, kalan 9').toEqual({
+      elde: 2, eksik: 7, gelecek: 4, edildi: 6, bekliyor: 2, girdi: { malzemeId: 904, kod: null, ad: null, birim: 'kg', birAdet: '0.500' },
+    });
+    expect(adimMalzemeSayilari(KARISIK, iki, 30, 40, null), 'girdisi olmayan adımda elde bilinmez').toMatchObject({ elde: null, eksik: null, girdi: null });
+    expect(adimMalzemeSayilari(KARISIK, null, 30, 20, 'YM-1'), 'girdiler okunamadı: sıfır uydurulmaz').toEqual({ elde: null, eksik: null, gelecek: null, edildi: null, bekliyor: null, girdi: null });
   });
   // Test 4646 D1: sepet okunamazsa (kapsam dışı istasyon 403 dahil) adım "okunamadı" (null) olur; "okunuyor"da (undefined) kalmaz, sıfır uydurulmaz.
   it('4646: istasyonun sepeti okunamazsa adımın sayıları null; okunuyor da sıfır da değil', async () => {

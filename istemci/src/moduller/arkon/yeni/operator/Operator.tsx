@@ -1716,7 +1716,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const adimlar = b
     ? <p className="tc-ay1-soluk">Rota adımları ekrandaki iş için gösterilir.</p>
     : pv || tmiEmirId(o.pkg) === null ? <p className="tc-ay1-soluk">Bu işin rota adımı yok.</p>
-      : <EmrinAdimlari v={emrinAdimlari} hata={emrinAdimHatasi} isEmriId={tmiIsEmriId(o.pkg)} malzeme={{ emirId: tmiEmirId(o.pkg)!, urunKodu: o.pkg?.partNo || null }} />;
+      : <EmrinAdimlari v={emrinAdimlari} hata={emrinAdimHatasi} isEmriId={tmiIsEmriId(o.pkg)} malzeme={{ emirId: tmiEmirId(o.pkg)!, urunKodu: o.pkg?.partNo || null, emirNo: o.no ?? null }} />;
   // 3126: rota şeridine dokununca Adımlar görünümü açılır ve liste ekrandaki işin adımına gelir.
   // 4240 D3: genişte rota satırı ve şeridi İş ayrıntısı penceresini Rota sekmesinde açar (i: rotası gösterilecek iş; yoksa ekrandaki).
   // Dar düzende Adımlar görünümü kalır.

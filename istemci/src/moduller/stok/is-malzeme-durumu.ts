@@ -21,7 +21,10 @@ export interface IsMalzemeDurumu {
   // bunu kalan adetle oranlar. Hesaplanacak girdi yoksa null; sıfır uydurulmaz.
   yetme: MalzemeYetmesi | null;
 }
-export interface MalzemeYetmesi { adetlik: number; kalanAdet: number; miktar: string; birim: string | null; kod: string | null; ad: string | null }
+// malzemeId ve birAdet (4646): rotadaki Malzeme iste en kısıtlı girdiyi adetle ister.
+export interface MalzemeYetmesi {
+  adetlik: number; kalanAdet: number; miktar: string; birim: string | null; kod: string | null; ad: string | null; malzemeId: number; birAdet: string;
+}
 
 const acikIstek = (d: string): boolean => d !== 'teslim' && d !== 'iptal';
 
@@ -49,7 +52,7 @@ export function malzemeYetmesi(isler: IsMalzemeleriCevabi['isler']): MalzemeYetm
     const var_ = Number(m.istasyonda);
     if (!Number.isFinite(bir) || bir <= 0 || !Number.isFinite(var_)) continue;
     const adetlik = Math.max(0, Math.floor(var_ / bir + 1e-9));
-    if (en === null || adetlik < en.adetlik) en = { adetlik, kalanAdet: is.kalanAdet, miktar: m.istasyonda, birim: m.birim, kod: m.kod, ad: m.ad };
+    if (en === null || adetlik < en.adetlik) en = { adetlik, kalanAdet: is.kalanAdet, miktar: m.istasyonda, birim: m.birim, kod: m.kod, ad: m.ad, malzemeId: m.malzemeId, birAdet: m.birAdet };
   }
   return en;
 }

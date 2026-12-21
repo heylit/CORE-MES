@@ -7,7 +7,9 @@ export type PanelSekmesi = 'okut' | 'al' | 'sepet' | 'et' | 'iste';
 // `mod` paneli o okutma modunda açar (2022 b: okutarak yapılan iş yalnız paneldedir; eski sayfa adresi panele döner).
 // `teslim` (4475 D3b): malzeme sayfasındaki bakiye satırından gelir; Elimdekiler'in teslim formu o yer ve satırla açılır.
 export interface PanelTeslimi { konumId: number; malzemeId: number; partiId: number | null; statuId: number | null }
-export interface PanelIstegi { sekme: PanelSekmesi; depoSepeti?: boolean; mod?: OkutModu; teslim?: PanelTeslimi }
+// `iste` (4646): terminal rotasındaki adımdan Malzeme iste; girdi seçili, teslim yeri adımın istasyonu, Adet alanı bir adetlik miktarla.
+export interface PanelIstemi { malzemeId: number; kod: string | null; istasyonId: number; birAdet: string; birim: string | null; adet: number | null; etiket: string }
+export interface PanelIstegi { sekme: PanelSekmesi; depoSepeti?: boolean; mod?: OkutModu; teslim?: PanelTeslimi; iste?: PanelIstemi }
 export const MALZEME_PANELI_AC = 'tmi:malzeme-paneli-ac';
 
 let bekleyen: PanelIstegi | null = null;

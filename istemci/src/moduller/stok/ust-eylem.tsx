@@ -26,7 +26,8 @@ import { OkutarakAl } from './OkutarakAl.tsx';
 import { OkutmaSonucu, type Okunan, type SonucEylemi } from './OkutmaSonucu.tsx';
 import { hataMetni, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
 import { useAcilanKartBildirimi } from './kart-bildirimi.tsx';
-import { bekleyenPanelIstegi, MALZEME_PANELI_AC, paneliAc, type PanelIstegi, type PanelTeslimi } from './panel-olayi.ts';
+import { bekleyenPanelIstegi, MALZEME_PANELI_AC, paneliAc, type PanelIstegi, type PanelIstemi, type PanelTeslimi } from './panel-olayi.ts';
+import { adetMiktari } from './adet-miktari.ts';
 import { PanelMalKabul } from './PanelMalKabul.tsx';
 import { PanelSevk } from './PanelSevk.tsx';
 import { SepetBolmesi, SepetIkonu, useTasimaSepeti } from './TasimaSepeti.tsx';
@@ -100,7 +101,7 @@ function TeslimDugmesi() {
         <Simge ad="scan" />
         {gelen > 0 && <span className="tc-stok-teslim-sayac" aria-hidden="true">{gelen > 99 ? '99+' : gelen}</span>}
       </button>
-      {acik && <TeslimPaneli key={istek ? `${istek.sekme}-${istek.depoSepeti ?? false}-${istek.teslim ? `${istek.teslim.konumId}-${istek.teslim.malzemeId}-${istek.teslim.partiId ?? 0}` : ''}` : 'olagan'} odak={odak} istek={istek} kapat={() => { setAcik(false); setOdak(null); setIstek(null); }} />}
+      {acik && <TeslimPaneli key={istek ? `${istek.sekme}-${istek.depoSepeti ?? false}-${istek.teslim ? `${istek.teslim.konumId}-${istek.teslim.malzemeId}-${istek.teslim.partiId ?? 0}` : ''}-${istek.iste ? `${istek.iste.istasyonId}-${istek.iste.malzemeId}` : ''}` : 'olagan'} odak={odak} istek={istek} kapat={() => { setAcik(false); setOdak(null); setIstek(null); }} />}
     </>
   );
 }
@@ -160,7 +161,8 @@ function TeslimPaneli({ odak, istek, kapat }: { odak: MalzemeTeslimOdagi | null;
   const [modSecimi, setModSecimi] = useState<OkutModu>(() => istek?.mod ?? (odak || istek ? 'otomatik' : kayitliMod()));
   const mod = acilisModu(modSecimi, modlar);
   // 0: depocu "Depo"yu seçti (istasyon yok); null: bu açılışta seçilmedi.
-  const [istasyonSecimi, setIstasyonSecimi] = useState<number | null>(null);
+  // 4646 D2 (kart a, madde 3): rotadaki adımdan istenen malzemenin teslim yeri o adımın istasyonudur.
+  const [istasyonSecimi, setIstasyonSecimi] = useState<number | null>(istek?.iste?.istasyonId ?? null);
   const son = kisiId === null ? null : sonKonum(kisiId);
   const secim = istasyonSecimi ?? (son === 0 && odak === null ? 0 : null);
   const istasyonId = secim === 0 ? null : secim ?? (kutu.data ? teslimAlIstasyonu(kutu.data, odak?.istasyonId ?? null, son) : null);
@@ -196,7 +198,7 @@ function TeslimPaneli({ odak, istek, kapat }: { odak: MalzemeTeslimOdagi | null;
     : gorunum === 'al' ? <TeslimAl kutu={kutu.data} odak={odak} okunan={baglam} istasyonId={istasyonId ?? 0} sepeteGec={() => git('et')} />
     : gorunum === 'et' ? <TeslimEt key={`${kisiHedefi?.sira ?? 0}-${istasyonId ?? 0}`} kutu={kutu.data} baslangic={kisiHedefi?.hedef ?? null} okunan={baglam} buradaki={istasyonId} depoSepeti={istek?.depoSepeti ?? false} teslim={istek?.teslim ?? null} />
     : gorunum === 'istenen' ? <IstasyonIstekleri istenenler={kutu.data.bendenIstenenler ?? []} alinanlar={(kutu.data.okutarakAlinanlar ?? []).filter((t) => !hedefTarafi(kutu.data, t))} />
-    : <MalzemeIste key={baglam?.sira ?? 0} kutu={kutu.data} okunan={baglam} istasyonId={istasyonId} />;
+    : <MalzemeIste key={baglam?.sira ?? 0} kutu={kutu.data} okunan={baglam} istasyonId={istasyonId} istem={baglam ? null : istek?.iste ?? null} />;
   const yer = kutu.data ? <KonumSatiri kutu={kutu.data} istasyonId={istasyonId} sec={istasyonSec} depocu={depocu} /> : null;
   const sepetBolmesi = <SepetBolmesi satirlar={tasimaSepeti.data?.satirlar} acik={cekmece} degistir={setCekmece} birakmaYeri={setBirakmaYeri} />;
   // 3339 a: okuyucu ve sepet ayrı bölmeler. Genişte sol sütun okuyucu, sağ sütun gelen teslim ve hep açık sepet, altta kutucuklar ve
@@ -975,13 +977,17 @@ function HaritaSecici({ kutu, haritasi, kapat, sec }: { kutu: TeslimKutusuCevabi
 // Malzeme iste (soru 89, 96): depodan ya da malzemenin bulunduğu istasyondan istenir; istasyondan istenen o istasyonun yetkilisine düşer.
 // Malzeme başka birindeyse Okutarak al bölümü onay beklemeden alır.
 // 1338 a (madde 2): okutulan malzeme seçili gelir, teslim yeri paneldeki istasyondur (yoksa Bana), kaynak dokunulan karttır.
-function MalzemeIste({ kutu, okunan, istasyonId }: { kutu: TeslimKutusuCevabi; okunan: Okunan | null; istasyonId: number | null }) {
+// 4646 D2 (kart a): terminal rotasındaki adımdan açılınca (istem) adımın girdisi seçili gelir ve Adet alanı çıkar: adet parça sayısı,
+// miktar = adet x bir adetlik; hesaplanan miktar görünür ve elle değiştirilebilir. İstek notuna "N adet için" yazılır (uç değişmez).
+function MalzemeIste({ kutu, okunan, istasyonId, istem = null }: { kutu: TeslimKutusuCevabi; okunan: Okunan | null; istasyonId: number | null; istem?: PanelIstemi | null }) {
   const statuAdi = useStatuAdi();
   const okunanMalzeme = okunan?.cevap.tur === 'malzeme' ? okunan.cevap.malzeme : null;
   const [kaynak, setKaynak] = useState('');
-  const [ara, setAra] = useState(() => okunanMalzeme?.kod ?? '');
-  const [malzemeId, setMalzemeId] = useState<number | null>(() => okunanMalzeme?.id ?? null);
-  const [miktar, setMiktar] = useState('');
+  const [ara, setAra] = useState(() => istem?.kod ?? okunanMalzeme?.kod ?? '');
+  const [malzemeId, setMalzemeId] = useState<number | null>(() => istem?.malzemeId ?? okunanMalzeme?.id ?? null);
+  const [adet, setAdet] = useState(() => (istem?.adet ? String(istem.adet) : ''));
+  const [miktar, setMiktar] = useState(() => (istem?.adet ? adetMiktari(String(istem.adet), istem.birAdet) ?? '' : ''));
+  const adetDegisti = (a: string) => { setAdet(a); const m = istem ? adetMiktari(a, istem.birAdet) : null; if (m !== null) setMiktar(m); };
   const istasyon = istasyonId === null ? '' : String(istasyonId);
   const [notAcik, setNotAcik] = useState(false);
   const [not, setNot] = useState('');
@@ -1001,9 +1007,12 @@ function MalzemeIste({ kutu, okunan, istasyonId }: { kutu: TeslimKutusuCevabi; o
   const kaynakIstasyonlar = [...new Map((yerler.data?.istasyonlar ?? []).filter((y) => String(y.istasyonId) !== istasyon).map((y) => [y.istasyonId, y])).values()];
   const kaynakAd = kaynakIstasyonlar.find((y) => String(y.istasyonId) === kaynak)?.ad;
   const iste = useStokKomutu((g: IstekAcGovdesi) => korumaliPost('/stok/malzeme-istekleri/ac', g), kaynakAd ? `İstek ${kaynakAd} istasyonuna gönderildi.` : 'İstek depoya gönderildi.', () => {
-    setMalzemeId(null); setMiktar(''); setNot(''); setNotAcik(false); setKaynak(''); setKimlik(yeniKimlik());
+    setMalzemeId(null); setMiktar(''); setAdet(''); setNot(''); setNotAcik(false); setKaynak(''); setKimlik(yeniKimlik());
   });
   const secili = malzemeler.data?.malzemeler.find((m) => m.id === malzemeId);
+  // Adet yalnız adımın girdisi seçiliyken anlamlıdır; elle değişen miktar adetle tutmuyorsa nota adet yazılmaz.
+  const adetli = istem !== null && secili?.id === istem.malzemeId && adetMiktari('1', istem.birAdet) !== null;
+  const adetNotu = adetli && adet !== '' && adetMiktari(adet, istem.birAdet) === miktar.trim() ? `${adet} adet için (${istem.etiket})` : null;
   // İstasyondan istenen istek bir istasyona teslim edilir; sunucu da denetler.
   const istasyondan = kaynak !== '' && kaynakAd !== undefined;
   const gonder = (o: FormEvent) => {
@@ -1011,7 +1020,7 @@ function MalzemeIste({ kutu, okunan, istasyonId }: { kutu: TeslimKutusuCevabi; o
     if (secili === undefined || miktar.trim() === '' || (istasyondan && istasyon === '')) return;
     iste.komut.mutate({
       malzemeId: secili.id, miktar: miktarGirdisi(miktar), istasyonId: istasyon === '' ? null : Number(istasyon),
-      not: not.trim() === '' ? null : not, kaynakKimligi: kimlik, ...(istasyondan ? { kaynakIstasyonId: Number(kaynak) } : {}),
+      not: [adetNotu, not.trim()].filter((x) => x !== null && x !== '').join(' · ') || null, kaynakKimligi: kimlik, ...(istasyondan ? { kaynakIstasyonId: Number(kaynak) } : {}),
     });
   };
   const okutulan = okunan?.cevap.tur === 'malzeme' ? { kod: okunan.kod } : okunan?.cevap.tur === 'yer' ? { yerKodu: okunan.kod } : {};
@@ -1060,6 +1069,10 @@ function MalzemeIste({ kutu, okunan, istasyonId }: { kutu: TeslimKutusuCevabi; o
             </div>
             {istasyondan && <p className="tc-stok-not">İstek o istasyonun yetkilisine düşer; kabul edince teslim gelir.</p>}
             {istasyondan && istasyon === '' && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">İstasyondan istemek için üstten bulunduğun istasyonu seç.</p>}
+            {adetli && (
+              <Girdi etiket="Adet" inputMode="numeric" value={adet} onChange={(o) => adetDegisti(o.target.value)}
+                ipucu={`Kaç parça için · 1 adet = ${birimliMiktar(istem.birAdet, secili.birim)}`} />
+            )}
             <Girdi etiket={`Miktar${secili.birim ? ` (${secili.birim})` : ''}`} inputMode="decimal" value={miktar} onChange={(o) => setMiktar(o.target.value)} required
               ipucu={`Teslim yeri: ${kutu.istasyonlar.find((i) => String(i.id) === istasyon)?.ad ?? 'Bana (istasyonsuz)'}`} />
             {notAcik || not !== ''

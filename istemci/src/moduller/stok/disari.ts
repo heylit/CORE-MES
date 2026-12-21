@@ -6,6 +6,7 @@ import { useOturum } from '../../ortak/veri/oturum.ts';
 import { TESLIM_KUTUSU, isMalzemeleriAnahtari } from './is-malzeme-durumu.ts';
 import { birimliMiktar } from './gorunum.ts';
 import { hataMetni } from './ortak.tsx';
+import { paneliAc, type PanelIstemi } from './panel-olayi.ts';
 // Başlatırken girdi eksikse operatör ekranı Malzeme · Teslim panelini o malzemeyle açtırır (kart #1289); panel bu modüldedir.
 export const MALZEME_TESLIM_AC = 'tmi:malzeme-teslim-ac';
 // malzemeId null: işin bütün malzemesi ("Bu iş" bölümü, terminalin malzeme çipi; 618).
@@ -16,6 +17,12 @@ export function isMalzemesiniAc(odak: MalzemeTeslimOdagi): void {
 export { durumMetni, useIsMalzemeDurumu, type IsMalzemeDurumu, type MalzemeYetmesi } from './is-malzeme-durumu.ts';
 export { CikanSepet, IstasyonSepetleri, useAdimMalzemeSayilari, useIstasyonSepetiSayilari, useIstasyonSepetleri, type AdimMalzemeSayilari } from './IstasyonSepetleri.tsx';
 export { EtiketSatiri } from './IstasyonEtiketleri.tsx';
+// 4646 D2: terminal rotasındaki adımdan Malzeme iste; Malzeme · Teslim paneli Malzeme iste bölümünde, girdi ve teslim yeri seçili açılır.
+export type { AdimGirdisi } from './IstasyonSepetleri.tsx';
+export type { PanelIstemi } from './panel-olayi.ts';
+export function adimMalzemesiniIste(iste: PanelIstemi): void {
+  paneliAc({ sekme: 'iste', iste });
+}
 
 // 1908 a: terminal okutulan lot ya da malzeme etiketini çalışan işin rota girdisiyle karşılaştırır. Girdiler malzeme çipinin okuduğu
 // veridir (aynı anahtarlar, tek istek); kodun çözümü panelin okutmasıyla aynıdır. Yetki ve kapsam da çipinkidir: stok.istek yoksa null.
