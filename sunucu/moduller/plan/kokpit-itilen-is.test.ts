@@ -3,7 +3,7 @@ import { describe, mock, test } from 'node:test';
 import type { PlanCevabi } from '#paylasilan/sozlesme/plan.ts';
 import type { IsTasiOnizlemesiCevabi } from '#paylasilan/sozlesme/planlama-atolye.ts';
 import type { CalismaTaslagiCevabi, DegerlendirmeDurumuCevabi, PlanlamaCalismasiCevabi } from '#paylasilan/sozlesme/planlama.ts';
-import { tesisGunBasi, tesisGunu } from '#paylasilan/zaman.ts';
+import { tesisGunBasi } from '#paylasilan/zaman.ts';
 import { PLANLAMA_ANAHTARI } from './disari.ts';
 import { planTestOrtami } from './plan-ortak.test.ts';
 
@@ -47,7 +47,9 @@ describe('plan (gerçek PostgreSQL): Kokpit\'te itilen iş', () => {
     await planiKurVeKaydet();
     const ops = Object.entries((await calismaOku()).calisma.plan!.ops).filter(([, r]) => r.m === String(mk)).sort((a, b) => a[1].S - b[1].S).map(([k]) => k);
     assert.equal(ops.length, 2, 'iki adım makinede');
-    const yarin = tesisGunBasi(tesisGunu(Date.now())) + 24 * 3_600_000;
+    // Saat ekseninin 0'ı planın başlangıç günüdür (meta.baslangic); Date.now()'dan değil: koşu tesis gece yarısını geçerse gün kayar.
+    const gun0 = tesisGunBasi(((await calismaOku()).calisma['D'] as { meta: { baslangic: string } }).meta.baslangic);
+    const yarin = gun0 + 24 * 3_600_000;
     // Ekranın itme sırası: önizleme, taşıma, planı kilitlerle yeniden kur.
     const it = async (saat: number) => {
       const { surum } = await calismaOku();
@@ -64,17 +66,17 @@ describe('plan (gerçek PostgreSQL): Kokpit\'te itilen iş', () => {
       await tamam(c.planlama, 'POST', `/plan/senaryolar/${String(taslak)}/canliya-al`, { surum: await g(), cakismalariKabul: true });
       return tamam<PlanCevabi>(c.planlama, 'GET', '/plan');
     };
-    return { sahip, vardiya, i1, i2, it, saatte, canliyaAl, ops, mk };
+    return { sahip, vardiya, i1, i2, it, saatte, canliyaAl, ops, mk, gun0 };
   }
 
   test('KI-01: itilen adım öncülünün bittiği anda yerleşir; taslak ve canlı önizlemedeki saattedir, farklı saat paylarında da', async () => {
-    const { i1, i2, it, saatte, canliyaAl } = await hazirla('KA');
+    const { i1, i2, it, saatte, canliyaAl, gun0 } = await hazirla('KA');
     const { tasinan, itilen } = await it(9);
     assert.equal(itilen.S, tasinan.C, 'itilen adım öncülünün bittiği anda başlar');
     // Kayan nokta payı (sabit işin saati ms'e yuvarlı ISO'dan, öncülün bitişi hesaptan) kurallar.test.ts'te sabitYeri ile sınanır; burada
     // gerçek saatin farklı salise paylarında da aynı sonuç beklenir.
     const { surum } = await calismaOku();
-    const an0 = tesisGunBasi(tesisGunu(Date.now())) + 16 * 3_600_000 + 20 * 60_000;
+    const an0 = gun0 + 16 * 3_600_000 + 20 * 60_000;
     let son = 0;
     try {
       for (let k = 0; k < 12; k += 1) {
