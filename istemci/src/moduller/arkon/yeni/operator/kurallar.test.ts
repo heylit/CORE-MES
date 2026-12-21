@@ -10,7 +10,7 @@ import {
   mobilGorunumler, telefonSekmeleri, acilirSekmeAdi, vardiyaKalaniMetni,
 } from './kurallar.ts';
 import type { Is, KontrolTakvimi } from './tipler.ts';
-import { bildirimSatiriVarMi } from './kurallar.ts';
+import { bildirimSatiriVarMi, vardiyaHedefi, vardiyaHedefiMetni } from './kurallar.ts';
 
 // Operatör ekranının yeni yazılan saf hesapları. Değerler uydurmadır.
 
@@ -426,5 +426,26 @@ describe('4637: açılır sekme adı ve vardiya bitişine kalan', () => {
     expect(vardiyaKalaniMetni({ ...v, tanimsiz: true }, simdi)).toBeNull();
     expect(vardiyaKalaniMetni({ ...v, name: '—' }, simdi)).toBeNull();
     expect(vardiyaKalaniMetni({ ...v, e: simdi }, simdi)).toBeNull();
+  });
+});
+
+describe('4637 vardiya hedefi (ortak uretimHedefi)', () => {
+  const S = Date.UTC(2026, 11, 20, 5, 0);
+  const vardiya = { s: S, e: S + 8 * 3600e3, breaks: [{ s: S + 4 * 3600e3, e: S + 4.5 * 3600e3 }], tanimsiz: false, name: 'Sabah' };
+  const is = { state: 'running', cycle: 60, target: 1000, good: 50, empty: false } as const;
+  it('başlayan işte kalan vardiyadan (mola düşülür) ve çevrimden hedef; yapılan başlangıçtan beri iyi sayıdır', () => {
+    const h = vardiyaHedefi({ vardiya, is, baslangic: { at: S + 3600e3, good: 40 }, an: S + 2 * 3600e3 });
+    expect(h).toMatchObject({ hedef: 390, yapilan: 10 });
+    expect(vardiyaHedefiMetni(h!)).toBe('Vardiya hedefi 10 / 390 · 50 geride');
+  });
+  it('hedef emrin kalanını aşmaz; hazırlıkta kalan ayar süresi düşülür', () => {
+    expect(vardiyaHedefi({ vardiya, is: { ...is, target: 70 }, baslangic: { at: S, good: 50 }, an: S })?.hedef).toBe(20);
+    expect(vardiyaHedefi({ vardiya, is: { ...is, state: 'setup', setup: 30 }, baslangic: { at: S, good: 50 }, an: S })?.hedef).toBe(420);
+  });
+  it('başlamamış ya da boş işte hedef yok; vardiya dışında ve çevrimsiz işte nedeni yazar', () => {
+    expect(vardiyaHedefi({ vardiya, is: { ...is, state: 'queued' }, baslangic: null, an: S })).toBeNull();
+    expect(vardiyaHedefi({ vardiya, is: { ...is, empty: true }, baslangic: null, an: S })).toBeNull();
+    expect(vardiyaHedefiMetni(vardiyaHedefi({ vardiya: { ...vardiya, name: '—' }, is, baslangic: null, an: S })!)).toBe('Vardiya dışında hedef verilmez');
+    expect(vardiyaHedefiMetni(vardiyaHedefi({ vardiya, is: { ...is, cycle: 0 }, baslangic: null, an: S })!)).toBe('Çevrim süresi yok');
   });
 });
