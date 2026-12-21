@@ -811,7 +811,7 @@ export type {
 
 // Emir bitti ve fason hareketi olayları (kart #1310): sevkiyat bekleme listesine ve sevkiyat işine, stok fason konumlarına yazar.
 // Dinleyiciler kendini kaydeder; çağrı sayım olayıyla aynı yönde kurulur (modül döngüsü olmaz).
-export { emirAcildiDinle, emirBirlestiDinle, emirBittiDinle, emirDagitildiDinle, emirIptalDinle, fasonHareketiDinle, hazirlikTamamlandiDinle, isEmirleriDegistiDinle, isEmriKopyalandiDinle } from './emir-olaylari.ts';
+export { emirAcildiDinle, emirBirlestiDinle, emirBittiDinle, emirBolunduDinle, emirDagitildiDinle, emirIptalDinle, fasonHareketiDinle, hazirlikTamamlandiDinle, isEmirleriDegistiDinle, isEmriKopyalandiDinle } from './emir-olaylari.ts';
 // Adım bitti (2497): terminalde çalışan iş emri bitince aynı işlemde; dinleyicinin reddi bitirmeyi geri alır.
 export { adimBittiDinle, fasonTamamlandiDinle } from './emir-olaylari.ts';
 // 4410: fason gidişinin ters kaydı; stok, sevkiyat ve plan aynı işlemde yansıtır, reddi düzeltmeyi geri alır.
@@ -860,6 +860,8 @@ export interface AdimUretimBilgisi {
   // adetCarpani: 1257 a dal çarpanı (boş: 1); birleştirmede gelen parça adedi adimAdetleri'ndeki oranla.
   emirAdimlari: { opNo: number; dal: string | null; adetCarpani: number | null; onculOpNolari: number[] | null; girdiler: { malzemeNo: number; miktar: string }[] }[];
   sonAdim: boolean;
+  // 4641 D3: hatalı parçanın kalite ya da rework adımı; sağlam sayımı stok yazmaz (parçanın hâli değişmez), hurdası yazar.
+  zincirDisi: boolean;
   girdiler: { malzemeNo: number; miktar: string }[];
   tasinan: { malzemeNo: number; miktar: string } | null;
   // 1205: adım fason adımının arkasındaki GKK ise o fason iş emri (girdisi karantinadaki fason dönüşü), değilse null.
@@ -871,8 +873,9 @@ export async function adimUretimBilgisi(db: Db, isEmriId: number): Promise<AdimU
   const hepsi = await isEmirleriGetir(db, [a.uretimEmriId]);
   const adim = hepsi.find((i) => i.id === isEmriId);
   const fason = adim === undefined ? null : await isEmri.gkkFasonuBul(db, hepsi, adim);
+  const { girdiIsEmriId, ...b } = a;
   return {
-    ...a, girdiler: await adimGirdileriGetir(db, isEmriId), tasinan: await tasinanGirdiGetir(db, a.uretimEmriId), gkkFasonIsEmriId: fason?.id ?? null,
+    ...b, girdiler: await adimGirdileriGetir(db, girdiIsEmriId), tasinan: await tasinanGirdiGetir(db, a.uretimEmriId), gkkFasonIsEmriId: fason?.id ?? null,
     emirAdimlari: await emirAdimZinciriGetir(db, a.uretimEmriId),
   };
 }

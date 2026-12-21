@@ -383,7 +383,7 @@ export async function karantinaKarari(db: Db, g: KarantinaKarariIstegi): Promise
 // D7c2 (Risk D7c2 madde 8 koşul 1-4): rework parçası fiziksel olarak -W kartıyla rework istasyonuna gider; payı karar anında üst lottan
 // -W'nin yeni partisine aynı yer, statü ve kalitede taşınır. Pay, tekrar adımının sayımda düşeceği girdidir (adimGirdiPayi, sayımla aynı
 // plan). Üst lotta olmayan malzeme (lot dışı girdi) taşınmaz, sayım onu bugünkü gibi istasyondan alır. Bir kalem yetmezse hiçbiri taşınmaz:
-// -W stoksuz doğar, uyarı ve kalıcı iz kalır (Uyarıyla geç). Emrin bu girdideki rezervesi -W'nin emrine geçer (kolun sarfı oradan düşer).
+// -W stoksuz doğar, uyarı ve kalıcı iz kalır (Uyarıyla geç). Ayrılana dokunmaz: kolun payı bölmede kola geçmiştir (4641 D2, Risk D2 koşul 3).
 // Kilit sırası: emir (çağıran) -> kök -> -K (lotKilitle) -> üst lot (karantinaKarari) -> kök sayacı -> emir işlem kilidi (cocukLotAc) -> bakiye.
 export const reworkPayiYok = (wNo: string, ustNo: string): string => `${wNo} stoksuz doğdu: ${ustNo} lotunda hatalı parçanın payı yok; parçayı elle taşıyın.`;
 async function reworkPayiTasi(db: Db, g: KarantinaKarariIstegi, l: { ustId: number; ustNo: string; wId: number; wNo: string; wEmirId: number; tekrarIsEmriId: number }): Promise<string | null> {
@@ -420,10 +420,6 @@ async function reworkPayiTasi(db: Db, g: KarantinaKarariIstegi, l: { ustId: numb
     const hedefParti = hedefler.get(t.malzemeId) ?? await sorgular.lotPartisiAc(db, { malzemeId: t.malzemeId, uretimEmriId: l.wEmirId, refakatPartisiId: l.wId, kisiId: g.kisiId, lotNo: l.wNo, parcaRevizyonu: await partiRevizyonu(db, t.malzemeId) });
     hedefler.set(t.malzemeId, hedefParti);
     await lotaDevret(db, g.kisiId, { malzemeId: t.malzemeId, konumId: t.konumId, kaynakParti: t.partiId, hedefParti, miktar: bindenMetin(t.miktar), uretimEmriId: l.wEmirId, lotNo: l.wNo, statuId: t.statuId, kalite: t.kalite });
-    if (ust.uretimEmriId !== l.wEmirId) {
-      const alinan = binde(await sorgular.rezerveAzalt(db, { malzemeId: t.malzemeId, statuId: t.statuId, uretimEmriId: ust.uretimEmriId, miktar: bindenMetin(t.miktar) }));
-      await rezerveDegistir(db, { malzemeId: t.malzemeId, statuId: t.statuId, uretimEmriId: l.wEmirId, fark: alinan });
-    }
   }
   return null;
 }

@@ -43,7 +43,7 @@ import {
   adimEksigi, adimTuketimi, reworkAdimiIhlali, reworkTermini, adimOnculleri, fasonSirasindaMi, kolAdimlari, onculdenGelen, onculGirdisiIhlali, dugumGirdisiIhlali,
   SIPARIS_ONAYI_GERI_ALINDI, TESLIM_KALEMSIZ, emirEskiRevizyonIhlali, FASON_FIRMA_BEKLENIYOR, GKK_TIPI, OTOMATIK_GKK, OTOMATIK_GKK_ADI, fasonKarneOlayi, fasonMu, talimatKontrolu, gkkFasonu, gkkTipiSec, kontrolIstasyonuSec, kontrolAdimiUyarilari, eskiKontrolAyariUyarilari, gkkAdimiMi, girisliFasonOnculu, disKontrolunFasonu, otomatikGkkMi, otomatikGkkYerleri, otomatikKontrolMu, otomatikMuayeneYerleri, muayeneTipiSec, OTOMATIK_MUAYENE, OTOMATIK_MUAYENE_ADI, aktarimIhlali, donusYoluIhlali, fasonDonusPayiMs, AKTARIM_HEDEFI_SONRAKI_FIRMA_DEGIL, otomatikMuayeneMi, KAYNAKTA_MUAYENE_TIPI, muayeneAdimiMi, disKontrolArdili, karantinaGkkFasonu, FASON_KARARLA_BITTI, fasonGkkKabulAsimi, URETIM_YERI_DIS_KONTROL, URETIM_YERI_DIS_KONTROL_ONCULU, onculsuzDisKontroller, muayeneDonusIhlali, muayeneOnayIhlali, parcaRevizyonuMetni,
 } from './kurallar.ts';
-import { emirAcildiBildir, emirBirlestiBildir, emirBittiBildir, emirDagitildiBildir, emirIptalBildir, fasonHareketiBildir, fasonTamamlandiBildir, isEmirleriDegistiBildir, isEmriKopyalandiBildir } from './emir-olaylari.ts';
+import { emirAcildiBildir, emirBirlestiBildir, emirBittiBildir, emirBolunduBildir, emirDagitildiBildir, emirIptalBildir, fasonHareketiBildir, fasonTamamlandiBildir, isEmirleriDegistiBildir, isEmriKopyalandiBildir } from './emir-olaylari.ts';
 import type { FasonHareketiOlayi } from './emir-olaylari.ts';
 import { stokUzlastir } from './sayim-olayi.ts';
 import type { AdimOnculu, BolmeDurumu, FasonDurumu, IsEmriKaynakTuru, KolDurumu, OnculTuru, UretimYeri } from './kurallar.ts';
@@ -2119,6 +2119,7 @@ export async function kilitliEmriBol(
   if (ihlal !== null) throw cakisma(ihlal);
   const altEmirId = await altPartiyiAc(db, acanId, e, kendi, { ...g, birlesmeOpNo });
   if ((await s.adetYaz(db, id, e.adet - g.adet, e.surum)) === null) throw eskiSurum();
+  await emirBolunduBildir(db, { uretimEmriId: id, kolEmirId: altEmirId, adet: g.adet, kisiId: acanId });
   return altEmirId;
 }
 
@@ -2266,12 +2267,12 @@ export async function adimUretimBilgileri(db: Db, isEmriIdleri: readonly number[
   if (satirlar.length === 0) return new Map();
   const emirIdleri = [...new Set(satirlar.map((a) => a.uretimEmriId))];
   const hepsi = await s.isEmirleriGetir(db, emirIdleri);
-  const girdiler = await s.adimGirdileriTopluGetir(db, satirlar.map((a) => a.isEmriId));
+  const girdiler = await s.adimGirdileriTopluGetir(db, satirlar.map((a) => a.girdiIsEmriId));
   const tasinanlar = new Map((await s.tasinanGirdileriGetir(db, emirIdleri)).map((t) => [t.uretimEmriId, { malzemeNo: t.malzemeNo, miktar: t.miktar }]));
   const zincirler = await s.emirAdimZincirleriGetir(db, emirIdleri);
   let gkkTipi: number | null | undefined;
   const sonuc = new Map<number, AdimUretimBilgisi>();
-  for (const { isEmriId, ...a } of satirlar) {
+  for (const { isEmriId, girdiIsEmriId, ...a } of satirlar) {
     const emrin = hepsi.filter((i) => i.uretimEmriId === a.uretimEmriId);
     const adim = emrin.find((i) => i.id === isEmriId);
     let fason: IsEmriSatiri | null = null;
@@ -2280,7 +2281,7 @@ export async function adimUretimBilgileri(db: Db, isEmriIdleri: readonly number[
       fason = gkkFasonu(emrin, adim, gkkTipi);
     }
     sonuc.set(isEmriId, {
-      ...a, girdiler: girdiler.filter((g) => g.isEmriId === isEmriId).map((g) => ({ malzemeNo: g.malzemeNo, miktar: g.miktar })),
+      ...a, girdiler: girdiler.filter((g) => g.isEmriId === girdiIsEmriId).map((g) => ({ malzemeNo: g.malzemeNo, miktar: g.miktar })),
       tasinan: tasinanlar.get(a.uretimEmriId) ?? null, gkkFasonIsEmriId: fason?.id ?? null,
       emirAdimlari: zincirler.filter((z) => z.uretimEmriId === a.uretimEmriId).map(({ uretimEmriId: _e, ...z }) => z),
     });

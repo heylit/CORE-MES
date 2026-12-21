@@ -32,6 +32,15 @@ export interface EmirDagitildiOlayi {
   kisiId: number;
 }
 
+// 4641 D2: emir bölündü (planlamanın bölmesi ya da hatalı parça kolu; kilitliEmriBol). Kola giden parçalar üst emrin bölünmeden önceki
+// adımlarından geçmiştir: stok, kolun ilk adımının girdi payını üstün ayrılanından kola taşır. Bölmeyle aynı işlemdedir.
+export interface EmirBolunduOlayi {
+  uretimEmriId: number;
+  kolEmirId: number;
+  adet: number;
+  kisiId: number;
+}
+
 // Emir açıldı: stok, istendiyse emrin girdilerini serbest stoktan ayırır (rezerve); yetmeyen kısım gelen malzemeyi bekler.
 export interface EmirAcildiOlayi {
   uretimEmriId: number;
@@ -167,6 +176,7 @@ const iptal = kayit<EmirIptalOlayi>();
 const acildi = kayit<EmirAcildiOlayi>();
 const birlesti = kayit<EmirBirlestiOlayi>();
 const dagitildi = kayit<EmirDagitildiOlayi>();
+const bolundu = kayit<EmirBolunduOlayi>();
 const hazirlik = kayit<HazirlikTamamlandiOlayi>();
 const kopyalandi = kayit<IsEmriKopyalandiOlayi>();
 const degisti = kayit<IsEmirleriDegistiOlayi>();
@@ -188,6 +198,8 @@ export const emirBirlestiDinle = birlesti.dinle;
 export const emirBirlestiBildir = birlesti.bildir;
 export const emirDagitildiDinle = dagitildi.dinle;
 export const emirDagitildiBildir = dagitildi.bildir;
+export const emirBolunduDinle = bolundu.dinle;
+export const emirBolunduBildir = bolundu.bildir;
 export const hazirlikTamamlandiDinle = hazirlik.dinle;
 export const hazirlikTamamlandiBildir = hazirlik.bildir;
 export const isEmriKopyalandiDinle = kopyalandi.dinle;
