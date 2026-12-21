@@ -1826,6 +1826,8 @@ export const adimDurumuTerminalCevabi = z.object({
     // 4240 D4: adımın yeri ve adedi (İş ayrıntısı Rota sekmesi). Fason adımda firma adı gitmez (terminalde tedarikçi yok), yalnız fason işareti.
     // İsteğe bağlı: alanı bilmeyen eski cevap ve sahte veri geçerli kalır; ekran yoksa "—" yazar.
     istasyon: z.string().nullable().optional(),
+    // 4646: adımın istasyon kimliği (Rota sekmesinde adımın giren ve çıkan malzemesini okumak için). İsteğe bağlı: eski cevap geçerli kalır.
+    istasyonId: z.number().int().nullable().optional(),
     makine: z.string().nullable().optional(),
     fason: z.boolean().optional(),
     hedef: z.number().int().nonnegative().optional(),

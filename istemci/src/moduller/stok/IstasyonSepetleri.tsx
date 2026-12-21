@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { IsMalzemeleriCevabi, IstasyonSepetleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { DurumKutusu, Rozet, Simge } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
-import { TESLIM_KUTUSU, useIsMalzemeleri } from './is-malzeme-durumu.ts';
+import { malzemeYetmesi, TESLIM_KUTUSU, useIsMalzemeleri } from './is-malzeme-durumu.ts';
 import { hataMetni } from './ortak.tsx';
 import { GelenTeslim, OncekiSepetSatiri, SepetSatiri } from './sepet-satirlari.tsx';
 import './stok.css';
@@ -45,6 +45,29 @@ export function useIstasyonSepetiSayilari(istasyonId: number | null, uretimEmriI
   const d = s.data;
   const adet = girdiler.data ? sepetAdetleri(d, girdiler.data.isler, uretimEmriId, urunKodu) : null;
   return { gelen: d.gelen.bekleyen.length + d.gelen.yolda.length, cikan: d.cikan.length, gelenAdet: adet?.gelenAdet ?? null, cikanAdet: adet?.cikanAdet ?? null, edilenAdet: adet?.edilenAdet ?? null, etiketliAdet: adet?.etiketliAdet ?? null };
+}
+
+// 4646: Rota sekmesinde adımın giren ve çıkan malzemesi; tüplerle aynı tanım ve aynı okumalar, adımın istasyonu için. Elde, o istasyondaki
+// girdinin adımın kalan işine kaç adet yettiğidir (bir adetliği bilinen en kısıtlı girdi); hesaplanacak girdi yoksa null. Okunamayan
+// (kapsam dışı istasyon dahil) ya da istasyonu olmayan adımda null döner; sıfır uydurulmaz. Okunurken undefined.
+export interface AdimMalzemeSayilari { elde: number | null; eksik: number | null; gelecek: number | null; edildi: number | null; bekliyor: number | null }
+export function useAdimMalzemeSayilari(istasyonId: number | null, uretimEmriId: number | null, opNo: number, urunKodu: string | null): AdimMalzemeSayilari | null | undefined {
+  const s = useIstasyonSepetleri(istasyonId, uretimEmriId);
+  const girdiler = useIsMalzemeleri(istasyonId, uretimEmriId);
+  if (istasyonId === null || uretimEmriId === null) return null;
+  if (s.isError) return null;
+  if (!s.data || girdiler.isPending) return undefined;
+  return adimMalzemeSayilari(s.data, girdiler.data?.isler ?? null, uretimEmriId, opNo, urunKodu);
+}
+// Girdiler okunamadıysa adet ve elde bilinmez (null); sepet satırları yine okunmuştur ama birimleri bilinmeden adete katılmaz.
+export function adimMalzemeSayilari(d: IstasyonSepetleriCevabi, tumIsler: IsMalzemeleriCevabi['isler'] | null, uretimEmriId: number, opNo: number, urunKodu: string | null): AdimMalzemeSayilari {
+  const isler = tumIsler?.filter((x) => x.uretimEmriId === uretimEmriId) ?? null;
+  const adet = isler ? sepetAdetleri(d, isler, uretimEmriId, urunKodu) : null;
+  const y = isler ? malzemeYetmesi(isler.filter((x) => x.opNo === opNo)) : null;
+  return {
+    elde: y?.adetlik ?? null, eksik: y && y.adetlik < y.kalanAdet ? y.kalanAdet - y.adetlik : null,
+    gelecek: adet?.gelenAdet ?? null, edildi: adet?.edilenAdet ?? null, bekliyor: adet?.cikanAdet ?? null,
+  };
 }
 
 export function IstasyonSepetleri({ istasyonId, uretimEmriId }: { istasyonId: number; uretimEmriId: number }) {

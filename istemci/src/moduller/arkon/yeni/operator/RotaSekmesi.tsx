@@ -6,6 +6,7 @@ import { tmiEmirId } from '../../../../../../arkon/web/src/data/tmi-adim.ts';
 import { zamanMetni } from '../../../../ortak/veri/zaman-metni.ts';
 import { ADIM_STATUSU } from '../../../uretim-emirleri/disari.ts';
 import { isEmriKimligi } from './BilgiPaneli.tsx';
+import { AdimTupu } from './Sepetler.tsx';
 import type { Is } from './tipler.ts';
 
 // 4240 D3: İş ayrıntısı penceresinin Rota sekmesi. Seçilen işin emrinin bütün adımları tabloda, salt okunur. Satır yalnız OP, adım,
@@ -24,6 +25,8 @@ export interface RotaSekmesiBilgisi {
   rotasi: (emirId: number | null) => RotaCevabi | null | undefined;
   // Ekrandaki emrin okuma hatası (terminal ucundan).
   ekranHatasi: boolean;
+  // 4646: adım satırında giren ve çıkan malzeme tüpleri (stok okuması). Önizlemede ve verilmezse yok.
+  malzeme?: boolean;
 }
 
 // Çubuk rengi durum çipinin tonuyla aynı (Bitti ve Üretimde yeşil, bekleyen sarı, duran kırmızı, öteki soluk).
@@ -36,11 +39,12 @@ const adetMetni = (a: Adim): string => (a.hedef === undefined || a.hedef === 0 ?
 const makineMetni = (a: Adim): string => (a.fason ? 'Fason' : a.makine ?? YOK);
 
 export function RotaSekmesi({ bilgi }: { bilgi: RotaSekmesiBilgisi }) {
-  const { isler, ekranda, secili, sec, rotasi, ekranHatasi } = bilgi;
+  const { isler, ekranda, secili, sec, rotasi, ekranHatasi, malzeme = false } = bilgi;
   const adaylar = isler.map((is, i) => ({ is, i })).filter((x) => !x.is.empty && tmiEmirId(x.is.pkg) !== null);
   const x = isler[secili];
   const emirId = x && !x.empty ? tmiEmirId(x.pkg) : null;
   const isEmriId = isEmriKimligi(x);
+  const urunKodu = x && !x.empty ? x.pkg?.partNo || null : null;
   const ekrandaIsEmriId = isEmriKimligi(isler[ekranda]);
   const tezgahta = new Set(isler.filter((y) => !y.empty && y.state !== 'done').map(isEmriKimligi).filter((e): e is number => e !== null));
   const v = rotasi(emirId);
@@ -104,6 +108,13 @@ export function RotaSekmesi({ bilgi }: { bilgi: RotaSekmesiBilgisi }) {
           );
         },
       },
+      // 4646: adımın giren (elde, gelecek) ve çıkan (edildi, bekliyor) malzemesi, sayacın tüpleriyle aynı tanım; adımın hedef ölçeğinde.
+      ...(malzeme && emirId !== null ? [
+        { anahtar: 'giren', baslik: 'Giren', hucre: (a: Adim) => <AdimTupu yon="gelen" istasyonId={a.fason ? null : a.istasyonId ?? null} emirId={emirId} opNo={a.opNo} urunKodu={urunKodu} hedef={a.hedef ?? 0} /> },
+        { anahtar: 'cikan', baslik: 'Çıkan', hucre: (a: Adim) => <AdimTupu yon="cikan" istasyonId={a.fason ? null : a.istasyonId ?? null} emirId={emirId} opNo={a.opNo} urunKodu={urunKodu} hedef={a.hedef ?? 0} /> },
+      ] satisfies Sutun<Adim>[] : []),
+      // 4646: tüpler varken İlerleme sütunu düşer (Adet ve Durum aynı bilgiyi verir; satır sığsın).
+      ...(malzeme && emirId !== null ? [] : [
       {
         // Kartta düşer: Durum ve Adet aynı bilgiyi verir, telefonda kart kısalır (Arayüz bakışı 4240-D4 tercihi).
         anahtar: 'ilerleme', baslik: 'İlerleme', kartta: false, hucre: (a) => (
@@ -113,6 +124,7 @@ export function RotaSekmesi({ bilgi }: { bilgi: RotaSekmesiBilgisi }) {
           </span>
         ),
       },
+      ] satisfies Sutun<Adim>[]),
     ];
     govde = (
       <Tablo<Adim> etiket={`${x?.no ?? ''} rotası`} sutunlar={sutunlar} satirlar={v.adimlar} satirAnahtari={(a) => String(a.isEmriId)}

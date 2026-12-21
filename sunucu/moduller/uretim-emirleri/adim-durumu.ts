@@ -226,7 +226,7 @@ export async function adimDurumuTerminal(db: Db, emirId: number): Promise<AdimDu
     adimlar: d.adimlar.map((a) => ({
       isEmriId: a.isEmriId, opNo: a.opNo, ad: a.ad, statu: a.elle?.statu ?? a.sistemStatusu, elle: a.elle !== null, yuzde: a.yuzde, nedenler: a.nedenler,
       tedarik: TEDARIK_GORUNEN.has(a.elle?.statu ?? a.sistemStatusu) ? a.tedarik : [],
-      istasyon: yer.get(a.isEmriId)?.istasyon ?? null, makine: a.fason ? null : yer.get(a.isEmriId)?.makine ?? null, fason: a.fason,
+      istasyon: yer.get(a.isEmriId)?.istasyon ?? null, istasyonId: yer.get(a.isEmriId)?.istasyonId ?? null, makine: a.fason ? null : yer.get(a.isEmriId)?.makine ?? null, fason: a.fason,
       hedef: a.hedef, yapilan: a.yapilan, beklemeBitisi: yer.get(a.isEmriId)?.beklemeBitisi ?? null,
     })),
   };
@@ -234,7 +234,7 @@ export async function adimDurumuTerminal(db: Db, emirId: number): Promise<AdimDu
 
 // 4240 D4: adımın atanmış istasyonu ve makinesi (adla). Kaydı silinmiş ya da atanmamış yer null kalır; ad uydurulmaz. Fason firması okunmaz.
 // 4366 a: bekleyen adımın sürmekte olan öncül beklemesinin bitişi aynı satırlardan (yoksa null).
-async function adimYerleri(db: Db, emirId: number): Promise<Map<number, { istasyon: string | null; makine: string | null; beklemeBitisi: string | null }>> {
+async function adimYerleri(db: Db, emirId: number): Promise<Map<number, { istasyon: string | null; istasyonId: number | null; makine: string | null; beklemeBitisi: string | null }>> {
   const isEmirleri = await s.isEmirleriGetir(db, [emirId]);
   const istasyon = await istasyonAdlari(db, isEmirleri.flatMap((i) => (i.istasyonId === null ? [] : [i.istasyonId])));
   const makine = new Map<number, string>();
@@ -249,6 +249,7 @@ async function adimYerleri(db: Db, emirId: number): Promise<Map<number, { istasy
   };
   return new Map(isEmirleri.map((i) => [i.id, {
     istasyon: i.istasyonId === null ? null : istasyon.get(i.istasyonId) ?? null,
+    istasyonId: i.istasyonId,
     makine: i.makineId === null ? null : makine.get(i.makineId) ?? null,
     beklemeBitisi: bekleme(i),
   }]));

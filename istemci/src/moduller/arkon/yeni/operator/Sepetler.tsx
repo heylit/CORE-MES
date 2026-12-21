@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pencere, Simge } from '../../../../ortak/arayuz/index.ts';
 import { sayi as sayiYaz } from '../cekirdek/bicim.ts';
 import type { IstasyonSepetleriCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { CikanSepet, EtiketSatiri, IstasyonSepetleri, useIsMalzemeDurumu, useIstasyonSepetiSayilari, useIstasyonSepetleri } from '../../baglanti.ts';
+import { CikanSepet, EtiketSatiri, IstasyonSepetleri, useAdimMalzemeSayilari, useIsMalzemeDurumu, useIstasyonSepetiSayilari, useIstasyonSepetleri } from '../../baglanti.ts';
 
 // Terminalin iki sepeti (745, karar 758 a; 317 b'nin yerine): gelen önceki istasyonun ürettiğidir (teslim al, çekme), çıkan burada
 // üretilendir (sonraki istasyona, itme). Çip iki sayıyı söyler, dokununca sepetler açılır.
@@ -44,7 +44,7 @@ export const TUP_YONU = {
   cikan: { ad: 'Çıkan', eylem: 'Teslim et', simge: 'upload' },
 } as const;
 
-function Tup({ yon, hedef, parcalar, ac }: { yon: 'gelen' | 'cikan'; hedef: number; parcalar: Parca[]; ac: (() => void) | null }) {
+function Tup({ yon, hedef, parcalar, ac, kucuk = false, ince = false }: { yon: 'gelen' | 'cikan'; hedef: number; parcalar: Parca[]; ac: (() => void) | null; kucuk?: boolean; ince?: boolean }) {
   const t = TUP_YONU[yon];
   let x = 0;
   const dolgu = parcalar.map((p) => {
@@ -60,9 +60,10 @@ function Tup({ yon, hedef, parcalar, ac }: { yon: 'gelen' | 'cikan'; hedef: numb
       <span className="tc-sp-tup-cubuk" aria-hidden="true"><svg viewBox="0 0 100 10" preserveAspectRatio="none">{dolgu}</svg></span>
       <span className="tc-sp-tup-lejant">
         {parcalar.map((p) => (
-          <span key={p.c} data-c={p.c} data-eksik={p.eksik ? '' : undefined} title={p.eksik ? `Kalan işe ${sayiYaz(p.eksik)} adet eksik` : undefined}>
+          <span key={p.c} data-c={p.c} data-eksik={p.eksik ? '' : undefined} title={p.eksik ? `Kalan işe ${sayiYaz(p.eksik)} adet eksik (gelecek hariç)` : undefined}>
             <i aria-hidden="true" />{p.ad}
             <b className="tc-ay1-mono">{p.n === null ? '—' : sayiYaz(p.n)}</b>
+            {p.eksik && (kucuk || ince) ? <small className="tc-sp-tup-eksik">{sayiYaz(p.eksik)} eksik</small> : null}
           </span>
         ))}
       </span>
@@ -70,7 +71,7 @@ function Tup({ yon, hedef, parcalar, ac }: { yon: 'gelen' | 'cikan'; hedef: numb
   );
   return ac
     ? <button type="button" className="tc-sp-tup tc-ay1-tup" data-yon={yon} aria-label={`${t.eylem}: ${t.ad.toLocaleLowerCase('tr-TR')}, ${ozet}`} onClick={ac}>{govde}</button>
-    : <div className="tc-sp-tup tc-ay1-tup" data-yon={yon} role="group" aria-label={`${t.ad}: ${ozet}`}>{govde}</div>;
+    : <div className="tc-sp-tup tc-ay1-tup" data-yon={yon} data-kucuk={kucuk || undefined} data-ince={ince || undefined} role="group" aria-label={`${t.ad}: ${ozet}`}>{govde}</div>;
 }
 
 export function SayacTupleri({ istasyon, emirId, urunKodu, hedef }: { istasyon: string; emirId: number | null; urunKodu: string | null; hedef: number }) {
@@ -100,6 +101,21 @@ export function SayacTupleri({ istasyon, emirId, urunKodu, hedef }: { istasyon: 
       ) : null}
     </div>
   );
+}
+
+// 4646: Rota sekmesinde adımın satırındaki küçük tüp (Giren: Elde, Gelecek; Çıkan: Edildi, Bekliyor); sayacın altındaki tüplerle aynı
+// tanım ve okuma, adımın istasyonu için. Okunamayan (kapsam dışı istasyon dahil) ya da istasyonu olmayan adımda "—" yazar, çizilmez.
+// `etiketli`: tüpün adı (Giren, Çıkan) yazılır; tabloda başlık sütundadır, telefonun adım listesinde tüpün kendisindedir.
+export function AdimTupu({ yon, istasyonId, emirId, opNo, urunKodu, hedef, etiketli = false }: { yon: 'gelen' | 'cikan'; istasyonId: number | null; emirId: number; opNo: number; urunKodu: string | null; hedef: number; etiketli?: boolean }) {
+  const s = useAdimMalzemeSayilari(istasyonId, emirId, opNo, urunKodu);
+  const t = TUP_YONU[yon];
+  const on = etiketli ? `${t.ad} ` : '';
+  if (s === undefined) return <span className="tc-ay1-rs-tup-yok" aria-label={`${t.ad}: okunuyor`}>{on}…</span>;
+  if (s === null) return <span className="tc-ay1-rs-tup-yok" aria-label={`${t.ad}: okunamadı`} title="Okunamadı ya da kapsamınız dışında">{on}—</span>;
+  const parcalar: Parca[] = yon === 'gelen'
+    ? [{ c: 'elde', ad: 'Elde', n: s.elde, eksik: s.eksik }, { c: 'gelecek', ad: 'Gelecek', n: s.gelecek }]
+    : [{ c: 'edilen', ad: 'Edildi', n: s.edildi }, { c: 'bekleyen', ad: 'Bekliyor', n: s.bekliyor }];
+  return <Tup yon={yon} hedef={hedef} parcalar={parcalar} ac={null} kucuk={!etiketli} ince={etiketli} />;
 }
 
 // 4637 F (D4): genişte sayaç ve tüplerin altında işin bekleyen malzemesi tek tabloda (F2): yön, etiket, malzeme, miktar, nereden ya da

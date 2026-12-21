@@ -4,19 +4,21 @@ import type * as Baglanti from '../../baglanti.ts';
 
 type Sayi = { gelen: number; cikan: number; gelenAdet?: number | null; cikanAdet?: number | null; edilenAdet?: number | null };
 type Yetme = { adetlik: number; kalanAdet: number; miktar: string; birim: string | null; kod: string | null; ad: string | null };
-const durum = vi.hoisted(() => ({ istasyonId: 7 as number | null, sayi: { gelen: 2, cikan: 1 } as Sayi | null, yetme: null as Yetme | null, sepet: null as unknown }));
+type AdimSayi = { elde: number | null; eksik: number | null; gelecek: number | null; edildi: number | null; bekliyor: number | null };
+const durum = vi.hoisted(() => ({ istasyonId: 7 as number | null, sayi: { gelen: 2, cikan: 1 } as Sayi | null, yetme: null as Yetme | null, sepet: null as unknown, adim: undefined as AdimSayi | null | undefined, adimCagri: [] as unknown[][] }));
 vi.mock('../../baglanti.ts', async (asil) => ({
   ...(await asil<typeof Baglanti>()),
   useIsMalzemeDurumu: () => ({ durum: durum.yetme === null ? null : { girdi: 1, eksik: 0, istendi: 0, gelen: 0, yetme: durum.yetme }, istasyonId: durum.istasyonId }),
   useIstasyonSepetiSayilari: () => durum.sayi,
+  useAdimMalzemeSayilari: (...a: unknown[]) => { durum.adimCagri.push(a); return durum.adim; },
   useIstasyonSepetleri: () => ({ data: durum.sepet ?? undefined }),
   IstasyonSepetleri: ({ istasyonId, uretimEmriId }: { istasyonId: number; uretimEmriId: number }) => <p>sepetler {istasyonId} {uretimEmriId}</p>,
   CikanSepet: ({ istasyonId, uretimEmriId }: { istasyonId: number; uretimEmriId: number }) => <p>cikan {istasyonId} {uretimEmriId}</p>,
   EtiketSatiri: ({ istasyonId, uretimEmriId }: { istasyonId: number; uretimEmriId: number }) => <p>etiket {istasyonId} {uretimEmriId}</p>,
 }));
-const { BekleyenMalzeme, BitenSepet, SayacTupleri, Sepetler } = await import('./Sepetler.tsx');
+const { AdimTupu, BekleyenMalzeme, BitenSepet, SayacTupleri, Sepetler } = await import('./Sepetler.tsx');
 
-afterEach(() => { cleanup(); durum.istasyonId = 7; durum.sayi = { gelen: 2, cikan: 1 }; durum.yetme = null; durum.sepet = null; });
+afterEach(() => { cleanup(); durum.istasyonId = 7; durum.sayi = { gelen: 2, cikan: 1 }; durum.yetme = null; durum.sepet = null; durum.adim = undefined; durum.adimCagri = []; });
 
 describe('terminalin iki sepeti (745)', () => {
   it('çip gelen ve çıkan sayısını söyler; dokununca sepetler bu istasyon ve emirle açılır', () => {
@@ -52,7 +54,7 @@ describe('4564 a: sayacın iki tüpü (Giren, Çıkan)', () => {
     render(<SayacTupleri istasyon="IST-1" emirId={42} urunKodu="ORN-PRC" hedef={400} />);
     const giren = screen.getByRole('button', { name: 'Teslim al: giren, elde 80 (200 eksik), gelecek 150' });
     expect(screen.getByRole('button', { name: 'Teslim et: çıkan, edildi 80, bekliyor 40' })).toBeTruthy();
-    expect(screen.getByTitle('Kalan işe 200 adet eksik').textContent).toContain('80');
+    expect(screen.getByTitle('Kalan işe 200 adet eksik (gelecek hariç)').textContent).toContain('80');
     expect(screen.getByText('etiket 7 42'), '4569: tüplerin altında etiket satırı').toBeTruthy();
     fireEvent.click(giren);
     expect(screen.getByText('sepetler 7 42')).toBeTruthy();
@@ -120,5 +122,27 @@ describe('4637 F (D4): bekleyen malzeme', () => {
       expect(screen.queryByRole('region')).toBeNull();
       cleanup();
     }
+  });
+});
+
+describe('4646: Rota satırında adımın tüpü', () => {
+  it('Giren elde (eksikle) ve gelecek, Çıkan edildi ve bekliyor; dokunulmaz, adımın istasyonu ve OP ile okunur', () => {
+    durum.adim = { elde: 78, eksik: 42, gelecek: 20, edildi: 12, bekliyor: 4 };
+    render(<><AdimTupu yon="gelen" istasyonId={5} emirId={42} opNo={30} urunKodu="ORN-PRC" hedef={120} /><AdimTupu yon="cikan" istasyonId={5} emirId={42} opNo={30} urunKodu="ORN-PRC" hedef={120} /></>);
+    expect(screen.getByRole('group', { name: 'Giren: elde 78 (42 eksik), gelecek 20' })).toBeTruthy();
+    // Arayüz bakışı: renk tek başına anlam taşımaz, eksik yazıyla da görünür.
+    expect(screen.getByRole('group', { name: 'Giren: elde 78 (42 eksik), gelecek 20' }).textContent).toContain('42 eksik');
+    expect(screen.getByRole('group', { name: 'Çıkan: edildi 12, bekliyor 4' })).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(durum.adimCagri[0]).toEqual([5, 42, 30, 'ORN-PRC']);
+  });
+  it('okunamayan ya da kapsam dışı adımda "—", okunurken "…"; sıfır uydurulmaz', () => {
+    durum.adim = null;
+    render(<AdimTupu yon="gelen" istasyonId={5} emirId={42} opNo={20} urunKodu={null} hedef={120} />);
+    expect(screen.getByLabelText('Giren: okunamadı').textContent).toBe('—');
+    cleanup();
+    durum.adim = undefined;
+    render(<AdimTupu yon="cikan" istasyonId={5} emirId={42} opNo={20} urunKodu={null} hedef={120} />);
+    expect(screen.getByLabelText('Çıkan: okunuyor').textContent).toBe('…');
   });
 });

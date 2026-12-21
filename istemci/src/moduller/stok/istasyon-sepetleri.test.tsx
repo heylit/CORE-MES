@@ -5,8 +5,8 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { IstasyonSepetiSatiri, IstasyonSepetleriCevabi, Teslim } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { json, sec, secimDugmesiBekle, secimMetinleri, secimYok, sunucuKur } from './test-ortak.tsx';
-import { CikanSepet, IstasyonSepetleri, useIstasyonSepetiSayilari } from './disari.ts';
-import { sepetAdetleri } from './IstasyonSepetleri.tsx';
+import { CikanSepet, IstasyonSepetleri, useAdimMalzemeSayilari, useIstasyonSepetiSayilari } from './disari.ts';
+import { adimMalzemeSayilari, sepetAdetleri } from './IstasyonSepetleri.tsx';
 
 // Terminalin iki sepeti (745): gelen önceki istasyonun parçasını ve yoldaki teslimi, çıkan burada duran parçayı sonraki istasyonla gösterir.
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -196,5 +196,29 @@ describe('sepet adetleri (3742-2)', () => {
   it('birimi bilinmeyen girdi ve başka emrin girdisi toplamaya girmez', () => {
     expect(sepetAdetleri(KARISIK, is([girdi(901, null)]), 30, 'YM-1')).toEqual({ gelenAdet: 0, cikanAdet: 0, edilenAdet: 0, etiketliAdet: 0 });
     expect(sepetAdetleri(KARISIK, is([girdi(901, 'kg')]).map((x) => ({ ...x, uretimEmriId: 31 })), 30, 'YM-1')).toEqual({ gelenAdet: 4, cikanAdet: 2, edilenAdet: 6, etiketliAdet: 0 });
+  });
+  // 4646: Rota sekmesinde adımın satırı. Elde adımın kendi girdisinden (opNo), adetler emrin girdileriyle; girdiler okunamadıysa null.
+  it('4646: adımın elde, gelecek, edildi ve bekliyor adedi; elde yalnız o adımın girdisinden, eksik kalan işe göre', () => {
+    const iki = [
+      ...is([{ ...girdi(901, 'adet'), birAdet: '1.000', istasyonda: '3.000' }]),
+      { ...is([{ ...girdi(904, 'kg'), birAdet: '0.500', istasyonda: '1.000' }])[0]!, opNo: 30, kalanAdet: 9 },
+    ];
+    expect(adimMalzemeSayilari(KARISIK, iki, 30, 20, null)).toEqual({ elde: 3, eksik: 2, gelecek: 4, edildi: 6, bekliyor: 2 });
+    expect(adimMalzemeSayilari(KARISIK, iki, 30, 30, null), 'OP 30: 1 kg / 0,5 kg = 2 adetlik, kalan 9').toEqual({ elde: 2, eksik: 7, gelecek: 4, edildi: 6, bekliyor: 2 });
+    expect(adimMalzemeSayilari(KARISIK, iki, 30, 40, null), 'girdisi olmayan adımda elde bilinmez').toMatchObject({ elde: null, eksik: null });
+    expect(adimMalzemeSayilari(KARISIK, null, 30, 20, 'YM-1'), 'girdiler okunamadı: sıfır uydurulmaz').toEqual({ elde: null, eksik: null, gelecek: null, edildi: null, bekliyor: null });
+  });
+  // Test 4646 D1: sepet okunamazsa (kapsam dışı istasyon 403 dahil) adım "okunamadı" (null) olur; "okunuyor"da (undefined) kalmaz, sıfır uydurulmaz.
+  it('4646: istasyonun sepeti okunamazsa adımın sayıları null; okunuyor da sıfır da değil', async () => {
+    sunucuKur(OPERATOR, {
+      'GET /stok/teslim-kutusu/istasyon-sepetleri': () => json(403, { kod: 'YETKI_YOK', mesaj: 'Bu istasyon kapsamınızda değil.' }),
+      'GET /stok/teslim-kutusu/is-malzemeleri': () => json(200, { isler: [] }),
+    });
+    function Adim() {
+      const s = useAdimMalzemeSayilari(2, 30, 20, null);
+      return <p>{s === undefined ? 'okunuyor' : s === null ? 'okunamadı' : `elde ${String(s.elde)} gelecek ${String(s.gelecek)}`}</p>;
+    }
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Adim /></QueryClientProvider>);
+    expect(await screen.findByText('okunamadı')).toBeTruthy();
   });
 });
