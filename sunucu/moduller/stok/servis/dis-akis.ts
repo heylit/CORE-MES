@@ -435,13 +435,24 @@ export async function fasonHareketiYansit(db: Db, olay: FasonHareketiOlayi): Pro
       olay.tasinamayan = h.adet - tasinanAdet(t, h.adet, yari ? yari.birim : '1');
       return;
     }
-    // 4000: önceki adımın stok konumu yoksa (hiç açılmamış ya da istasyonsuz) hiçbir parça taşınmaz; pano da bunu eksik sayar.
-    if (kaynak === null) { olay.tasinamayan = h.adet; return; }
-    const tasinan = await korumali(() => (yari
+    // 4000: önceki adımın stok konumu yoksa (hiç açılmamış ya da istasyonsuz) istasyondan parça taşınmaz; 4657 D4 depoya bakar, kalan eksik sayılır.
+    const tasinan = kaynak === null ? 0n : await korumali(() => (yari
       ? yariParcayiTasi(db, olay.kisiId, yari, { uretimEmriId: h.uretimEmriId, kaynaklar: [kaynak], hedef, miktar: adetMiktari(BigInt(h.adet) * 1000n, yari.birim), aciklama }).then((x) => x.tasinan)
       : emirParcasiniTasi(db, olay.kisiId, { malzemeId, uretimEmriId: h.uretimEmriId, kaynak, hedef, miktar: BigInt(h.adet) * 1000n, aciklama })));
     // 4000: taşınan stok miktarı adede çevrilir; eksik adet gidişi yazan uca döner.
     olay.tasinamayan = h.adet - tasinanAdet(tasinan, h.adet, yari ? yari.birim : '1');
+    // 4657 D4 (Risk k4): istasyonda yetmeyen parça aynı emrin depodaki parçasından alınır: emrin partisi, önceki adımın çıkış statüsü, serbest
+    // kalite, yoldaki teslime ayrılmamış. Emri kesin olmayan parça (tedarikçi partili yarı parça) alınmaz; bulunamayan bugünkü gibi eksik kalır.
+    if (olay.tasinamayan > 0 && (yari === null || yari.emirPartisi)) {
+      const p = yari ?? { malzemeId, statuId: null, emirPartisi: true, birim: '1' };
+      const depolar = await sorgular.emrinDepodakiKonumlari(db, p.malzemeId, p.statuId, h.uretimEmriId);
+      if (depolar.length > 0) {
+        const kalan = adetMiktari(BigInt(olay.tasinamayan) * 1000n, p.birim);
+        const depodan = await korumali(() => yariParcayiTasi(db, olay.kisiId, p, { uretimEmriId: h.uretimEmriId, kaynaklar: depolar, hedef, miktar: kalan, aciklama }).then((x) => x.tasinan));
+        olay.tasinamayan -= tasinanAdet(depodan, olay.tasinamayan, p.birim);
+      }
+    }
+    if (kaynak === null) return;
     // 4560 (karar 17.12 madde 3, Risk tur 1): onaylı aşımda önceki adımda sayılmamış parça istasyonda onaylı eksiye düşer, firmaya tam adet
     // gider. Anahtar dönüşün ve önceki adımın kartsız sayımının okuduğu anahtardır (emrin partisi; tedarikçi partili yarı parçada partisiz):
     // önceki adım sonradan sayılınca giriş eksiyi kapatır, dönüş firmada parçayı bulur.
