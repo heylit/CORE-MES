@@ -71,7 +71,7 @@ const FASON_DONUS_YAZMA = { biri: ['stok.giris', 'stok.fason-donus'] } as const;
 export const uclar = [
   uc({ yontem: 'GET', yol: '/stok/is-kutusu', yetki: OKUMA, cevap: isKutusuCevabi, isle: ({ db, kullanici }) => s.isKutusu(db, kullanici.islemler, kullanici.id) }),
   uc({ yontem: 'GET', yol: '/stok/ozet', yetki: 'oturum', sahiplik: 'yok', cevap: stokOzetiCevabi, isle: ({ db, kullanici }) => s.stokOzeti(db, kullanici.islemler) }),
-  uc({ yontem: 'GET', yol: '/stok/menu-sayaclari', yetki: 'oturum', sahiplik: 'yok', cevap: ikinciMenuSayacSemasi, isle: ({ db, kullanici }) => s.menuSayaclari(db, kullanici.islemler, kullanici.id) }),
+  uc({ yontem: 'GET', yol: '/stok/menu-sayaclari', yetki: 'oturum', sahiplik: 'yok', cevap: ikinciMenuSayacSemasi, isle: ({ db, kullanici, gunluk }) => s.menuSayaclari(db, kullanici, gunluk) }),
   uc({ yontem: 'GET', yol: '/stok/panel', yetki: OKUMA, cevap: panelCevabi, isle: ({ db, kullanici }) => s.panel(db, kullanici.islemler) }),
   // 1382 d: değer finans rakamıdır (#680); stoğu okuyan uca ulaşır, değeri yalnız finans.oku olan görür.
   uc({ yontem: 'GET', yol: '/stok/deger', yetki: OKUMA, sorgu: stokDegeriSorgusu, cevap: stokDegeriCevabi, isle: ({ db, kullanici, sorgu }) => s.stokDegeriOku(db, kullanici.islemler, sorgu.yontem) }),

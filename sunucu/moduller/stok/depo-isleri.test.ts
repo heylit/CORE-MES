@@ -262,5 +262,15 @@ describe('stok depo işleri satırları (gerçek PostgreSQL, örnek veri)', { ti
     assert.deepEqual(c.okunamayanlar, ['sevk']);
     assert.ok(c.satirlar.some((s) => s.tur === 'istek'));
     assert.equal(c.sayilar.sevk, 0);
+    // 4670: Isler rozeti okunamayan kaynakta sayı uydurmaz (null); okunurken Bekleyen işler satır sayısıdır.
+    assert.equal((await vt().tx((db) => servis.menuSayaclari(db, depocu, undefined, okuyucular)))['is-kutusu'], null);
+    assert.equal((await vt().tx((db) => servis.menuSayaclari(db, depocu)))['is-kutusu'], (await iste()).satirlar.length);
+  });
+
+  test('4670: stok sayfası olmayan kişide Isler rozeti yok (null); öteki maddeler sayaç taşımaz', async () => {
+    const sayfasiz = { ...depocu, islemler: depocu.islemler.filter((i) => i !== 'sayfa.stok') } as Kullanici;
+    assert.deepEqual(await vt().tx((db) => servis.menuSayaclari(db, sayfasiz)),
+      { 'is-kutusu': null, 'uretim-emri-isleri': null, malzemeler: null, depo: null, 'uretim-lotlari': null });
+    assert.equal(typeof (await vt().tx((db) => servis.menuSayaclari(db, depocu)))['is-kutusu'], 'number');
   });
 });

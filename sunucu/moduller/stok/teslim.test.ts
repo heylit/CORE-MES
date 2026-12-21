@@ -3227,7 +3227,10 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.ok([ia.id, ib.id, isiz.id].every((x) => depocu.includes(x)), 'depocu kapsam dışı istasyonun isteğini görür (3094 a)');
     assert.ok(!depocu.includes(istasyondan.id), 'istasyondan istenen istek depoya düşmez (soru 96 a)');
     assert.equal((await istek('depo_kisitli', 'GET', `/stok/malzeme-istekleri/${ib.id}`)).durum, 200);
-    assert.equal(await sayac('depo_kisitli'), await sayac('depo'), 'menü sayacı da süzülmez');
+    // 4670: rozet kişinin Bekleyen işler satır sayısıdır; istek satırları kapsamla süzülmez.
+    const isler = async (kim: string) => (await istek<{ satirlar: { tur: string }[] }>(kim, 'GET', '/stok/isler')).govde.satirlar;
+    assert.equal(await sayac('depo_kisitli'), (await isler('depo_kisitli')).length, 'rozet Bekleyen işlerle aynı');
+    assert.equal((await isler('depo_kisitli')).filter((x) => x.tur === 'istek').length, (await isler('depo')).filter((x) => x.tur === 'istek').length, 'istek satırları süzülmez');
     const bekleyen = async (kim: string) => (await istek<{ teslimBekleyenIstek: number | null }>(kim, 'GET', '/stok/is-kutusu')).govde.teslimBekleyenIstek;
     assert.equal(await bekleyen('depo_kisitli'), await bekleyen('depo'), 'iş kutusu kapsam dışı istasyonun teslim bekleyen isteğini de sayar');
     const toplayici = idler((await istek('toplayici_kisitli', 'GET', '/stok/malzeme-istekleri')).govde);

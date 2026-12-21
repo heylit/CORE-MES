@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { Gunluk } from '#cekirdek/gunluk.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
+import type { IkinciMenuSayaclari } from '#paylasilan/sayfa-tanimi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { malzemeIstekleriSorgusu, toplamalarSorgusu, type IslerCevabi, type IsSatiri, type IsTuru } from '#paylasilan/sozlesme/stok.ts';
 import {
@@ -148,4 +149,13 @@ export async function isler(db: Db, k: Kullanici, okuyucular: Record<IsKaynagi, 
   let i = 0;
   for (const l of parcali) { parcalar.push({ satirlar: projeli.slice(i, i + l.length) }); i += l.length; }
   return isleriBirlestir(parcalar, okunamayanlar, k.islemler);
+}
+
+// Sayaç ucu: madde anahtarı -> sayı. Yetkisi olmayan maddenin sayısı null (kabuk göstermez); sayılamayan madde null.
+// 4670: İşler rozeti Bekleyen işler sekmesiyle aynı sayıdır: aynı liste ve aynı yetki süzgeci. Bir kaynak okunamazsa sayı uydurulmaz (null).
+// Malzemeler, Depo ve konumlar, Üretim lotları ve Üretim emri işleri sayaç taşımaz.
+export async function menuSayaclari(db: Db, k: Kullanici, gunluk?: Gunluk, okuyucular: Record<IsKaynagi, Okuyucu> = IS_OKUYUCULARI): Promise<IkinciMenuSayaclari> {
+  const c = k.islemler.includes('sayfa.stok') ? await isler(db, k, okuyucular, gunluk) : null;
+  const sayi = c === null || c.okunamayanlar.length > 0 ? null : c.satirlar.length;
+  return { 'is-kutusu': sayi, 'uretim-emri-isleri': null, malzemeler: null, depo: null, 'uretim-lotlari': null };
 }
