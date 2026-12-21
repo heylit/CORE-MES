@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { BILDIRIM_CEKMECESI_AC } from '../../../bildirim/disari.ts';
 import {
   Dugme, KodOkuyucu, OzetKatmani, Pencere, Rozet, Sekmeler, Simge, TusTakimi, useBildirim, useYerindeBildirimler, type BildirimKaydi, type BildirimTonu,
 } from '../../../../ortak/arayuz/index.ts';
@@ -2318,6 +2319,11 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
             : <BaglantiDurumu />}
           {/* 4294: kabuğun Bildirimler zili yanında karışmasın diye çağrı soru simgesiyle; refakat kartı okutma Daha penceresinde. */}
           {!call && !pv ? <button type="button" className="tc-ay1-simge-dugme" onClick={() => ovYaz('call')} aria-label="Çağrı" title="Çağrı: bakım, kalite, amir"><Simge ad="help" /></button> : null}
+          {/* 4637 telefonda tek zil (21.12 a): üst çubukta işin zili, kabuğun sistem zilinin yerinde (o gizlenir, Daha'dan açılır). */}
+          <button type="button" className="tc-ay1-kisi-serit-zil" aria-current={gor === 'bild' ? 'page' : undefined} onClick={() => mvYaz('bild')}
+            aria-label={`Bildirimler${bildirimSatirlari.length ? ` · ${String(bildirimSatirlari.length)}` : ''}`} title="İşin bildirimleri">
+            <Simge ad="bell" />{bildirimSatirlari.length ? <em>{bildirimSatirlari.length}</em> : null}
+          </button>
         </header>);
           // 4294 (M1): terminal şeridi kabuğun üst çubuğunda (tek çubuk; geniş ekranda 2052-1 a ile aynı); ön izlemede çerçevenin içinde kalır.
           return pv ? ust : <KabukUstYuvasi><div className="tc-ay1 tc-ay1-dar tc-ay1-kabukta" data-uygulama="" data-durum={IS_DURUM_RENGI(o.state)}>{ust}</div></KabukUstYuvasi>; })()}
@@ -2344,11 +2350,6 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
             <span className="tc-ay1-kisi-serit-saat" role="timer" aria-label={`Saat ${iki(new Date(simdi).getHours())}:${iki(new Date(simdi).getMinutes())} · ${vardiyaMetni}`}>
               <b>{iki(new Date(simdi).getHours())}:{iki(new Date(simdi).getMinutes())}</b><small>{vardiyaKisa}{vardiyaKalan ? ` · ${vardiyaKalan}` : ''}</small>
             </span>
-            {/* 4637 F2: işin bildirimleri saatin yanındaki zilde (rıhtım 5 öğe); kabuğun sistem zili ayrıdır. */}
-            <button type="button" className="tc-ay1-kisi-serit-zil" aria-current={gor === 'bild' ? 'page' : undefined} onClick={() => mvYaz('bild')}
-              aria-label={`Bildirimler${bildirimSatirlari.length ? ` · ${String(bildirimSatirlari.length)}` : ''}`} title="Bildirimler">
-              <Simge ad="bell" />{bildirimSatirlari.length ? <em>{bildirimSatirlari.length}</em> : null}
-            </button>
           </div>
         </div>}
         {depoSekmeleri}
@@ -2393,7 +2394,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
           <Pencere acik kapat={() => dahaAcikYaz(false)} baslik="Diğer görünümler">
             <div className="tc-ay1-daha">
               {dahaMV.map((t) => <button key={t.id} type="button" onClick={() => { dahaAcikYaz(false); suzgecYaz('istasyon'); mvYaz(t.id); }}><Simge ad={t.simge} /><span>{t.l}</span>{t.n ? <em>{t.n}</em> : null}</button>)}
-              {!pv ? <button type="button" onClick={() => { dahaAcikYaz(false); kartiKameraylaOkut(); }} title={KART_OKUT_IPUCU}><Simge ad="file" /><span>Refakat kartı okut</span></button> : null}
+              {!pv ? <button type="button" data-genis onClick={() => { dahaAcikYaz(false); kartiKameraylaOkut(); }} title={KART_OKUT_IPUCU}><Simge ad="file" /><span>Refakat kartı okut</span></button> : null}
+              {!pv ? <button type="button" data-genis onClick={() => { dahaAcikYaz(false); window.dispatchEvent(new Event(BILDIRIM_CEKMECESI_AC)); }}><Simge ad="bell" /><span>Sistem bildirimleri</span></button> : null}
             </div>
           </Pencere>
         ) : null}
