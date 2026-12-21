@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { OPERATOR_UYARILARI } from '#paylasilan/sozlesme/operator-uyarilari.ts';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
@@ -84,6 +85,10 @@ describe('stok: üretim akışından teslim (4248 G5, gerçek PostgreSQL)', () =
     await ortam.sahip.sorgu('ALTER TABLE malzeme_katalog_karti ALTER COLUMN gkk_gerekli SET DEFAULT false');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     kisiler.set('yonetici', await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'ORN yönetici', kullaniciAdi: 'yonetici', parola: PAROLA })));
+    // 4672: bilgi uyarıları kurulumda kapalı; bu dosya uyarı metinlerini sınar, hepsi açık.
+    await ortam.sahip.sorgu(
+      "INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'uretim-emirleri.uyari-' || k, 'true', $2 FROM unnest($1::text[]) k",
+      [OPERATOR_UYARILARI, kisiler.get('yonetici')]);
     const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'yonetici', parola: PAROLA } });
     cerezler.set('yonetici', String(g.headers['set-cookie']).split(';')[0] ?? '');
     projeId = (await ortam.sahip.tek<{ id: number }>("INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('ORN.UAT', 'ORN proje', $1) RETURNING id", [kisiler.get('yonetici')]))!.id;

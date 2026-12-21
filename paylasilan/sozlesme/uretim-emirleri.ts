@@ -12,6 +12,7 @@ import { TOPLU_EN_COK_SATIR } from '../toplu.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { TALIMAT_ASAMALARI } from './talimat-asamasi.ts';
 import { type GondermeAyari, gondermeMaddesiMi } from './gonderme-kurallari.ts';
+import type { OperatorUyariAyari } from './operator-uyarilari.ts';
 import { SON_DURUM_EN_COK, TOPLU_EN_COK_KALEM } from './adim-matrisi-kurali.ts';
 import { KOD_DESENI as NEDEN_KODU } from './durus-nedenleri.ts';
 import { ayarSemasi } from './ayarlar.ts';
@@ -2010,6 +2011,11 @@ export const TERMINAL_KURALI_AYARLARI = [
   // 4471: gönderirken eksik bilgi satırları aynı tek kartta, aynı yazma kuralıyla (yalnız yönetici).
   'uretim-emirleri.gonderme-adim', 'uretim-emirleri.gonderme-bilgi', 'uretim-emirleri.gonderme-resim', 'uretim-emirleri.gonderme-plan',
   'uretim-emirleri.gonderme-liste', 'uretim-emirleri.gonderme-seri',
+  // 4672: operatöre gösterilen bilgi uyarıları (OPERATOR_UYARILARI), aynı kartta, aynı yazma kuralıyla.
+  'uretim-emirleri.uyari-girdi-teslim', 'uretim-emirleri.uyari-girdi-stokta-yok', 'uretim-emirleri.uyari-parca-teslim',
+  'uretim-emirleri.uyari-rotada-girdi-yok', 'uretim-emirleri.uyari-istasyonda-red', 'uretim-emirleri.uyari-girenden-fazla',
+  'uretim-emirleri.uyari-parca-baska-kart', 'uretim-emirleri.uyari-baslatma-malzeme-eksik', 'uretim-emirleri.uyari-sira-disi-baslatma',
+  'uretim-emirleri.uyari-eksi-bakiye', 'uretim-emirleri.uyari-sayim-bekliyor',
 ] as const;
 export type TerminalKuraliAyari = (typeof TERMINAL_KURALI_AYARLARI)[number];
 // 4273: etki satırlarının kurulum varsayılanı ve bölümleri istemci de okur diye sabitler dosyasındadır.
@@ -2018,6 +2024,7 @@ type AyarKuralda<T extends TerminalKuraliAyari> = T;
 export type TerminalEtkiAyariKuralda = AyarKuralda<TerminalEtkiAyari>;
 export type ElleEngelAyariKuralda = AyarKuralda<ElleEngelAyari>;
 export type GondermeAyariKuralda = AyarKuralda<GondermeAyari>;
+export type OperatorUyariAyariKuralda = AyarKuralda<OperatorUyariAyari>;
 // 4273 (FARK 4, G1): hazırlık maddesinin etkisi madde tablosundadır. Çizim ve yayın hep Durdurur (121 a; kilitli). Kurulum varsayılanı
 // 4271 öncesi davranıştır: çizim, yayın, talimat okundu Durdurur; CNC Uyarır (4213-2 Direkt geç); öteki ve özel maddeler Uyarır.
 export const KILITLI_HAZIRLIK_ETKISI: readonly string[] = ['cizim', 'yayin'];
