@@ -164,10 +164,11 @@ describe('stok (gerçek PostgreSQL)', () => {
   test('menü: her madde kayıtlı bir işlem ister, oturum yazılmaz; sayaç ucu anahtarlarla eşler (K6)', async () => {
     const maddeler: readonly { anahtar: string; islem: string }[] = STOK_IKINCI_MENU.gruplar.flatMap((g): readonly { anahtar: string; islem: string }[] => g.maddeler);
     for (const m of maddeler) assert.ok(islemMi(m.islem), `${m.anahtar}: ${m.islem}`);
-    // 4470 T1: üç madde (4620 ile dört), her biri plandaki işlemle; satın alma ve plan Malzemeler'e (ölçüyle ara) girer.
+    // 4470 T1: üç madde (4620 ile dört, 4655 ile beş), her biri plandaki işlemle; satın alma ve plan Malzemeler'e (ölçüyle ara) girer.
     const tablo = STOK_IKINCI_MENU.gruplar.flatMap((g) => g.maddeler).map((m) => ({ anahtar: m.anahtar, yol: m.yol, islem: m.islem, veya: 'veya' in m ? m.veya : [] }));
     assert.deepEqual(tablo, [
       { anahtar: 'is-kutusu', yol: '/stok', islem: 'sayfa.stok', veya: [] },
+      { anahtar: 'uretim-emri-isleri', yol: '/stok/uretim-emri-isleri', islem: 'sayfa.stok', veya: [] },
       { anahtar: 'malzemeler', yol: '/stok/malzemeler', islem: 'sayfa.stok', veya: ['satin-alma.yaz', 'plan.yaz'] },
       { anahtar: 'depo', yol: '/stok/depo', islem: 'sayfa.stok', veya: [] },
       { anahtar: 'uretim-lotlari', yol: '/stok/uretim-lotlari', islem: 'sayfa.stok', veya: [] },
@@ -180,8 +181,8 @@ describe('stok (gerçek PostgreSQL)', () => {
     assert.equal(c.durum, 200);
     ikinciMenuSayacSemasi.parse(c.govde);
     assert.deepEqual(Object.keys(c.govde).sort(), maddeler.map((m) => m.anahtar).sort());
-    // 4470: Malzemeler ve Depo ve konumlar sayaç taşımaz; 4620 Üretim lotları da.
-    assert.deepEqual([c.govde['malzemeler'], c.govde['depo'], c.govde['uretim-lotlari']], [null, null, null]);
+    // 4470: Malzemeler ve Depo ve konumlar sayaç taşımaz; 4620 Üretim lotları ve 4655 Üretim emri işleri de.
+    assert.deepEqual([c.govde['malzemeler'], c.govde['depo'], c.govde['uretim-lotlari'], c.govde['uretim-emri-isleri']], [null, null, null, null]);
     // İş kutusu sayısı ekrandaki satır sayısıdır: sıfır olmayan iş türü sayısı, adetlerin toplamı değil.
     const kutu = (await depo<Record<string, number>>('GET', '/stok/is-kutusu')).govde;
     const satir = ['kabuldeBekleyen', 'eksiBakiye', 'kritik', 'logoFarki', 'logoHatasi'].filter((a) => (kutu[a] ?? 0) > 0).length;

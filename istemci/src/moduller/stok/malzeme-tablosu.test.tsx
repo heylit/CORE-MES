@@ -141,14 +141,14 @@ describe('Stok listelerinde miktar önce (3026)', () => {
     expect(basliklar.at(-1)).toBe('İşlemler');
   });
 
-  it('alt kısayol çubuğu yoktur (3089); ikinci menü dört sayfadır (4470, 4620 Üretim lotları), Transfer ve Malzeme istekleri İşler sayfasından açılır', async () => {
+  it('alt kısayol çubuğu yoktur (3089); ikinci menü beş sayfadır (4470, 4620 Üretim lotları, 4655 Üretim emri işleri), Transfer ve Malzeme istekleri İşler sayfasından açılır', async () => {
     sunucuKur(DEPOCU, { 'GET /stok/malzemeler': () => json(200, cevap([SATIR])), 'GET /stok/panel': () => json(200, PANEL) });
     ac('/stok/malzemeler');
     await screen.findByRole('table', { name: 'Malzeme stokları' });
     expect(screen.queryByRole('navigation', { name: 'Depocu kısayolları' })).toBeNull();
     const gruplar: readonly IkinciMenuGrubu[] = IKINCI_MENULER.find((m) => m.kok === '/stok')!.gruplar;
     const maddeler = gruplar.flatMap((g) => g.maddeler).map((m) => [m.baslik, m.yol, m.islem]);
-    expect(maddeler).toEqual([['İşler', '/stok', 'sayfa.stok'], ['Malzemeler', '/stok/malzemeler', 'sayfa.stok'], ['Depo ve konumlar', '/stok/depo', 'sayfa.stok'],
+    expect(maddeler).toEqual([['İşler', '/stok', 'sayfa.stok'], ['Üretim emri işleri', '/stok/uretim-emri-isleri', 'sayfa.stok'], ['Malzemeler', '/stok/malzemeler', 'sayfa.stok'], ['Depo ve konumlar', '/stok/depo', 'sayfa.stok'],
       ['Üretim lotları', '/stok/uretim-lotlari', 'sayfa.stok']]);
   });
 });
