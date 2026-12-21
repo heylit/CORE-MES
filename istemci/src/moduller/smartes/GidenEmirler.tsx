@@ -33,6 +33,7 @@ function adimDurumu(a: Adim): { metin: string; ton: RozetTonu } {
   if (a.durum === 'gonderildi') return a.kapandi ? { metin: 'Kapatıldı', ton: 'pasif' } : { metin: 'Gönderildi', ton: 'tamam' };
   if (a.durum === 'sirada') return { metin: 'Sırada', ton: 'bilgi' };
   if (a.durum === 'yeniden-denenecek') return { metin: 'Yeniden denenecek', ton: 'uyari' };
+  if (a.durum === 'proje-bekliyor') return { metin: 'Proje açılıyor', ton: 'bilgi' };
   if (a.durum === 'durdu') return { metin: 'Eylem gerekli', ton: 'hata' };
   if (a.durum === 'smartesten') return { metin: 'SmartES\'ten', ton: 'bilgi' };
   return { metin: a.gonderilmez === null ? YOK : GONDERILMEZ[a.gonderilmez], ton: 'pasif' };
@@ -42,6 +43,7 @@ function adimDurumu(a: Adim): { metin: string; ton: RozetTonu } {
 function emirDurumu(e: Emir): { metin: string; ton: RozetTonu } {
   if (e.adimlar.some((a) => a.durum === 'durdu')) return { metin: 'Eylem gerekli', ton: 'hata' };
   if (e.adimlar.some((a) => a.durum === 'yeniden-denenecek')) return { metin: 'Yeniden denenecek', ton: 'uyari' };
+  if (e.adimlar.some((a) => a.durum === 'proje-bekliyor')) return { metin: 'Proje açılıyor', ton: 'bilgi' };
   if (e.adimlar.some((a) => a.durum === 'sirada')) return { metin: 'Sırada', ton: 'bilgi' };
   return e.gonderilen > 0 ? { metin: 'Gönderildi', ton: 'tamam' } : { metin: 'Gönderilmez', ton: 'pasif' };
 }
@@ -62,19 +64,21 @@ function GonderilenAlanlar({ adim, kapat }: { adim: Adim; kapat: () => void }) {
   );
 }
 
-// Her adımın kendi komutu ve kimliği vardır: çift tık tek istek, başarıya ya da sunucu retine dek tek kimlik (useKorumaliKomut).
-function YenidenGonder({ isEmriId }: { isEmriId: number }) {
+// Her düğmenin kendi komutu ve kimliği vardır: çift tık tek istek, başarıya ya da sunucu retine dek tek kimlik (useKorumaliKomut).
+// 4651: duran ve yeniden denenecek adım beklemeden sıraya girer; emir başlığındaki düğme emrin takılan bütün adımlarını gönderir.
+const takildiMi = (a: { durum: Adim['durum'] }): boolean => a.durum === 'durdu' || a.durum === 'yeniden-denenecek';
+function YenidenGonder({ isEmirleri, etiket = 'Yeniden gönder' }: { isEmirleri: readonly number[]; etiket?: string }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
-  const yeniden = useKorumaliKomut<number, SmartesYenidenGonderCevabi>({
-    gonder: (id, d) => api.post<SmartesYenidenGonderCevabi>('/smartes/giden/yeniden-gonder', { isEmirleri: [id] }, d),
+  const yeniden = useKorumaliKomut<readonly number[], SmartesYenidenGonderCevabi>({
+    gonder: (idler, d) => api.post<SmartesYenidenGonderCevabi>('/smartes/giden/yeniden-gonder', { isEmirleri: idler }, d),
     onSuccess: async (c) => {
       await istemci.invalidateQueries({ queryKey: anahtarlar.kok });
-      bildir(c.sirada > 0 ? 'tamam' : 'bilgi', c.sirada > 0 ? 'Yeniden gönderilmek üzere sıraya alındı.' : 'Bu adım durmuş değil; sıraya alınmadı.');
+      bildir(c.sirada > 0 ? 'tamam' : 'bilgi', c.sirada > 0 ? `${sayiMetni(c.sirada)} adım beklemeden gönderilecek.` : 'Bekleyen adım yok; sıraya alınmadı.');
     },
     onError: (x) => { bildir('hata', hataIletisi(x, 'Yeniden gönderilemedi')); },
   });
-  return <Dugme simge="rotate" yukleniyor={yeniden.isPending} onClick={() => { yeniden.mutate(isEmriId); }}>Yeniden gönder</Dugme>;
+  return <Dugme simge="rotate" yukleniyor={yeniden.isPending} onClick={() => { yeniden.mutate(isEmirleri); }}>{etiket}</Dugme>;
 }
 
 function EmirGrubu({ e, gonderir }: { e: Emir; gonderir: boolean }) {
@@ -82,6 +86,7 @@ function EmirGrubu({ e, gonderir }: { e: Emir; gonderir: boolean }) {
   const [alanlar, alanlarYaz] = useState<Adim | null>(null);
   const genis = useGenis();
   const d = emirDurumu(e);
+  const takilanlar = e.adimlar.filter((a) => takildiMi(a) && a.gidecekNedenKodu !== 'liste-disi').map((a) => a.isEmriId);
   const sutunlar: Sutun<Adim>[] = [
     {
       anahtar: 'op', baslik: 'Adım · makine · adet', sabit: 'sol', kartTamSatir: true, csv: (a) => `OP ${a.opNo} ${a.ad} ${a.makineKodu ?? ''} ${a.adet ?? ''}`, hucre: (a) => (
@@ -123,7 +128,7 @@ function EmirGrubu({ e, gonderir }: { e: Emir; gonderir: boolean }) {
       anahtar: 'durum', baslik: 'Durum ve neden', kartTamSatir: true, csv: (a) => `${adimDurumu(a).metin} ${a.neden ?? ''}`, hucre: (a) => (
         <span className="tc-gd-deneme">
           <Rozet ton={adimDurumu(a).ton}>{adimDurumu(a).metin}</Rozet>
-          {a.denemeSayisi !== null && (
+          {a.denemeSayisi !== null && a.denemeSayisi > 0 && (
             <span className="tc-sm-not">
               {`${sayiMetni(a.denemeSayisi)}. deneme, son ${zamanMetni(a.sonDeneme)}${a.sonrakiDeneme === null ? '' : `, sonraki ${zamanMetni(a.sonrakiDeneme)}`}`}
             </span>
@@ -140,7 +145,7 @@ function EmirGrubu({ e, gonderir }: { e: Emir; gonderir: boolean }) {
         return (
           <span className="tc-gd-islem">
             <Dugme simge="list" onClick={() => { alanlarYaz(a); }}>Alanlar</Dugme>
-            {a.durum === 'durdu' && gonderir && a.gidecekNedenKodu !== 'liste-disi' && <YenidenGonder isEmriId={a.isEmriId} />}
+            {takildiMi(a) && gonderir && a.gidecekNedenKodu !== 'liste-disi' && <YenidenGonder isEmirleri={[a.isEmriId]} />}
             {takildi && <Link className="tc-sg-baglanti" to={`/uretim-emirleri/${String(e.emirId)}`}>Rota adımını aç</Link>}
             {takildi && eslemeNedeni && <Link className="tc-sg-baglanti" to="/smartes/eslemeler?tur=operasyon-tipi">Eşlemeyi aç</Link>}
           </span>
@@ -158,6 +163,7 @@ function EmirGrubu({ e, gonderir }: { e: Emir; gonderir: boolean }) {
           <span className="tc-sm-not">{`${e.gonderilen} / ${e.adimSayisi} adım gönderildi`}</span>
         </button>
         <Link className="tc-sg-baglanti" to={`/uretim-emirleri/${String(e.emirId)}`}>Üretim emrine git</Link>
+        {gonderir && takilanlar.length > 1 && <YenidenGonder isEmirleri={takilanlar} etiket={`Takılan ${sayiMetni(takilanlar.length)} adımı gönder`} />}
       </h3>
       {acik && <Tablo etiket={`${e.emirNo} adımları`} kip={genis ? 'kaydir' : 'uyarlanir'} sutunlar={sutunlar} satirlar={e.adimlar} satirAnahtari={(a) => a.isEmriId} bosMesaj="Adım yok." />}
       {alanlar !== null && <GonderilenAlanlar adim={alanlar} kapat={() => { alanlarYaz(null); }} />}

@@ -422,6 +422,7 @@ describe('SmartES listeleri', () => {
           adim({ isEmriId: 4, opNo: 30, durum: 'yeniden-denenecek', operasyonKodu: null, operasyonTipi: 'TRN30', operasyonOneki: null, kodKaynagi: 'tip-kodu', gidecekKod: null,
             gidecekNedenKodu: 'onek-yok', gidecekNeden: 'Operasyon tipi TRN30’nin SmartES öneki yok; Eşlemeler > Operasyon tipi’nden önek verin', neden: 'Operasyon tipi TRN30’nin SmartES öneki yok' }),
           adim({ isEmriId: 5, opNo: 40, durum: 'durdu', operasyonKodu: '40', gidecekKod: null, gidecekNedenKodu: 'liste-disi', gidecekNeden: 'Adım gönderim listesinde değil', neden: 'x' }),
+          adim({ isEmriId: 6, opNo: 50, durum: 'proje-bekliyor', denemeSayisi: 0, neden: 'SmartES’te ORN projesinin açılması bekleniyor' }),
         ] },
         { emirId: 8, emirNo: 'E-2', sorunlu: false, gonderilen: 1, adimSayisi: 1, adimlar: [adim({ isEmriId: 3 })] },
       ],
@@ -440,7 +441,11 @@ describe('SmartES listeleri', () => {
     expect(screen.getAllByText('yok', { selector: '.mono' }).length).toBe(2);
     expect(screen.getByText('Operasyon tipi TRN30’nin SmartES öneki yok; Eşlemeler > Operasyon tipi’nden önek verin', { selector: '.tc-sm-not' })).toBeTruthy();
     expect(screen.getAllByRole('link', { name: 'Eşlemeyi aç' }).map((a) => a.getAttribute('href'))).toEqual(['/smartes/eslemeler?tur=operasyon-tipi']);
-    expect(screen.getAllByRole('button', { name: 'Yeniden gönder' })).toHaveLength(1);
+    // 4651: duran ve yeniden denenecek adımda düğme var (liste dışı ve proje bekleyen adımda yok); emir başlığında takılan bütün adımlar.
+    expect(screen.getAllByRole('button', { name: 'Yeniden gönder' })).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Takılan 2 adımı gönder' })).toBeTruthy();
+    expect(screen.getByText('Proje açılıyor')).toBeTruthy();
+    expect(screen.queryByText(/^0\. deneme/)).toBeNull();
     expect(screen.getByText('IST-01 → FRZ-ORN')).toBeTruthy();
     expect(screen.getByText('iş merkezinden')).toBeTruthy();
     expect(screen.getByText('SmartES reddetti: Operasyon kodu tanımsız')).toBeTruthy();
@@ -458,6 +463,8 @@ describe('SmartES listeleri', () => {
     expect(cagrilar.filter((c) => c.yol === '/smartes/giden/yeniden-gonder')).toHaveLength(1);
     // 3700: tekrar korumalı komut istek kimliğiyle gider.
     expect(cagrilar.find((c) => c.yol === '/smartes/giden/yeniden-gonder')?.kimlik).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    fireEvent.click(screen.getByRole('button', { name: 'Takılan 2 adımı gönder' }));
+    await waitFor(() => { expect(cagrilar.filter((c) => c.yol === '/smartes/giden/yeniden-gonder').map((c) => c.govde)).toEqual([{ isEmirleri: [2] }, { isEmirleri: [2, 4] }]); });
   });
 
   it('4529 D2: numarası çevrilecek adımlar giden sayfasının üstünde; Çevir yalnız tek kayıtla eşleşenleri, görülen SmartES numarasıyla gönderir', async () => {

@@ -32,7 +32,7 @@ import {
   kapanisDenetimi, ozettekiAdet, belgeKapanisNotu, KALITE_AMBAR_KAYNAKLARI, geriCekilmeMs, PARAMETRE_ADIMI_ADI, parametreAdimi, KALITE_AMBAR_METOTLARI, KALITE_AMBAR_AYARI, kaliteAmbarParametreleri, kaliteOku,
   KONTROL_PENCERESI_MS, SMARTES_AKISLARI, smartesAkisDurumu, GONDERIM_TUR_SINIRI, gonderimEylemi, gonderimOzeti, IS_EMRI_METODU, isEmriDurumuOku,
   isEmriParametreleri, kapanisParametreleri, kesinRetMi, kirp, listedekiKodlar, OKUMA_METOTLARI, okumaParametreleri, okumaPenceresi, OPERASYON_LISTE_METODU, pencereAtlanmaliMi,
-  korunanKod, operasyonKoduKur, operasyonListesiKodlari, operasyonOnekleri, redOku, skalerBasariliMi, smartesIsEmriNo, smartesOperasyonKodu, rotaSmartesKodlari, sonucBilinmiyorMu, turIciNumaralar, TANIM_TUR_AYARLARI, TANIM_LISTE_METOTLARI, TANIM_LISTE_PARAMETRELERI, PROJE_AYARI, isEmriMetodu, IS_EMRI_PROJE_METODU, type AdDenetimi, type ServisTanimi,
+  korunanKod, operasyonKoduKur, operasyonListesiKodlari, operasyonOnekleri, redOku, skalerBasariliMi, smartesIsEmriNo, smartesOperasyonKodu, rotaSmartesKodlari, sonucBilinmiyorMu, turIciNumaralar, TANIM_TUR_AYARLARI, TANIM_LISTE_METOTLARI, TANIM_LISTE_PARAMETRELERI, PROJE_AYARI, PROJE_BEKLEME_IMI, isEmriMetodu, IS_EMRI_PROJE_METODU, type AdDenetimi, type ServisTanimi,
   TANIM_METOTLARI, TANIM_NIYET_SINIRI, TANIM_TUR_SINIRI, TANIM_TURLERI, tanimEylemi, tanimKoduUygunMu, tanimParametreleri, yasakMetotMu, alarmTekrarTonu,
   birikimliSayac, cizelgeParcalari, nedensizDuruslar, sayimKarsilastir, terminAsimi, bugunDilimleri, ILERLEME_ARALIGI_MS, ILERLEME_METODU, ilerlemeOku,
   ilerlemeParametreleri, MAKINE_AYARI, MAKINE_BILGI_METODU, MAKINE_LISTESI_YENILEME_MS, MAKINE_OKUMA_ARALIGI_MS, MAKINE_TUR_TAVANI_MS,
@@ -573,11 +573,12 @@ function projeAlani(projeId: number | undefined, kodlar: ReadonlyMap<number, { k
 }
 
 // 4584: proje tanımı açılmadan projeli iş emri gitmez (SmartES bilmediği proje koduyla ne yapar, BİLMİYORUM); neden adımda görünür.
-function projeBeklemesi(iz: { durum: string } | undefined, kod: string): string | null {
+// 4651: proje henüz açılmadıysa (izi yok ya da niyet) bekleme hata değildir (aciliyor); reddedilen ya da belirsiz proje bugünkü gibi hatadır.
+function projeBeklemesi(iz: { durum: string } | undefined, kod: string): { ileti: string; aciliyor: boolean } | null {
   if (iz?.durum === 'gonderildi' || iz?.durum === 'zaten-var') return null;
-  if (iz?.durum === 'belirsiz') return `SmartES'te ${kod} projesinin açılışı belirsiz; SmartES'te kontrol edin (Hazırlık kontrolü > Proje kodu ve proje tanımı)`;
-  if (iz?.durum === 'hata') return `SmartES ${kod} projesini açmadı; proje tanımı yeniden denenecek`;
-  return `SmartES'te ${kod} projesinin açılması bekleniyor`;
+  if (iz?.durum === 'belirsiz') return { ileti: `SmartES'te ${kod} projesinin açılışı belirsiz; SmartES'te kontrol edin (Hazırlık kontrolü > Proje kodu ve proje tanımı)`, aciliyor: false };
+  if (iz?.durum === 'hata') return { ileti: `SmartES ${kod} projesini açmadı; proje tanımı yeniden denenecek`, aciliyor: false };
+  return { ileti: `${PROJE_BEKLEME_IMI}SmartES'te ${kod} projesinin açılması bekleniyor`, aciliyor: true };
 }
 
 // Bir tur: değişmiş ya da hiç gönderilmemiş iş emirleri gönderilir, listeden çıkanlar kapatılır. Turda en çok GONDERIM_TUR_SINIRI
@@ -597,7 +598,13 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
   if (bas.tur !== 'hazir') return bas;
   const istemci = o.istemci;
   if (istemci === null) return { tur: 'ortam-degiskeni-yok' };
-  const { bugun, sureAcik, liste, gidenler, projeIzleri } = bas;
+  const { bugun, sureAcik, liste, gidenler } = bas;
+  let { projeIzleri } = bas;
+  // 4651: SmartES'te açılmamış (izi yok ya da niyette) projesi olan emir varsa proje tanımı 15 dakikalık turu beklemez: bu turda açılır, iş emri hemen ardından gider.
+  if (liste.some((a) => a.projeId !== null && a.projeKodu != null && projeBeklemesi(projeIzleri.get(a.projeId), a.projeKodu)?.aciliyor === true)) {
+    await tanimTuru(vt, o, 'proje');
+    projeIzleri = new Map((await vt.tx((db) => s.tanimIzleri(db, 'proje'))).map((i) => [i.tmiId, i]));
+  }
   // 4529: kodun adlarından biri serviste yoksa tur iş emri göndermez; neden günlüğe "atlandı" olarak düşer. Proje metodu (4584) tur başına
   // gerekince bir kez denetlenir; farkı yalnız projeli iş emrini bekletir.
   const denetimler = new Map<string, AdDenetimi>();
@@ -719,7 +726,12 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
     if (projeId !== null && i.projeKodu != null) {
       const beklet = projeBeklemesi(projeIzleri.get(projeId), i.projeKodu);
       if (beklet !== null) {
-        await bekle(beklet, ozet);
+        if (beklet.aciliyor) {
+          const zaman = o.saat();
+          await sonucYaz(vt, o, 'gonderim', { yaz: (db) => s.projeBeklemesiYaz(db, { isEmriId: a.isEmriId, smartesIsEmriNo: no, zaman, ileti: beklet.ileti, denenen: ozet }) });
+        } else {
+          await bekle(beklet.ileti, ozet);
+        }
         continue;
       }
       const pd = await denetle(IS_EMRI_PROJE_METODU);
@@ -1109,13 +1121,14 @@ async function stokKoduYaz(db: Db, k: TanimKaydi): Promise<void> {
 // Bir tur: yeni kayıt için önce niyet yazılır (istek yok); niyeti önceki turda bu süreçte yazılmış kayıt, SmartES listesinde yoksa gönderilir.
 // Niyeti başka süreçten kalmış ya da sonucu bilinmeyen kayıt 'belirsiz' olur ve kendiliğinden yinelenmez. Liste okunamazsa hiçbir şey gitmez.
 // Hiçbir silme, işaretleme ya da güncelleme metodu çağrılmaz; yalnız SmartES'te kodu olmayan kayda tanım gider.
-export async function tanimTuru(vt: Veritabani, o: TurOrtami): Promise<TanimSonucuTur> {
+// yalniz: gönderim turu (4651) yalnız proje tanımını açtırır; tanım anahtarı açık olsa da istasyon ve stok bu çağrıda gitmez.
+export async function tanimTuru(vt: Veritabani, o: TurOrtami, yalniz?: TanimTuru): Promise<TanimSonucuTur> {
   // Tur başına anahtar: istasyon ve stok TANIM_AYARI, proje PROJE_AYARI (4584). İkisi de kapalıysa tur akış kapalı döner.
   const e = await turBasi(vt, o, 'tanim', async (db): Promise<Engel | Set<TanimTuru>> => {
     const temel = await engel(db, o.istemci);
     if (temel !== null) return temel;
     const acik = new Set<TanimTuru>();
-    for (const tur of TANIM_TURLERI) if (await sistemAyariOku(db, TANIM_TUR_AYARLARI[tur])) acik.add(tur);
+    for (const tur of TANIM_TURLERI) if ((yalniz === undefined || yalniz === tur) && await sistemAyariOku(db, TANIM_TUR_AYARLARI[tur])) acik.add(tur);
     return acik.size === 0 ? { tur: 'akis-kapali' } : acik;
   });
   if (!(e instanceof Set)) return e;
@@ -1892,7 +1905,7 @@ export async function gidenIzleme(db: Db): Promise<SmartesGidenIzlemeCevabi> {
   return { belgeler: satirlar.slice(0, IZLEME_SINIRI), kesildi: satirlar.length > IZLEME_SINIRI };
 }
 
-// Duran iş emrini yeniden gönderme: yalnız sıraya koyar, SmartES'e istek atmaz; gönderim işi ilk turda gönderir.
+// Duran ya da yeniden denenecek iş emrini yeniden gönderme (4651): yalnız sıraya koyar, SmartES'e istek atmaz; gönderim işi ilk turda gönderir.
 export async function duranlariYenidenGonder(db: Db, isEmirleri: readonly number[]): Promise<{ sirada: number; durmayan: number; listeDisi: number }> {
   const tekil = [...new Set(isEmirleri)];
   // Hiç kabul edilmemiş (özet yok) durmuş adım gönderim listesinde değilse (bitmiş, taslak, fason) yeniden gönderilse de gitmez. Tek adımlı
