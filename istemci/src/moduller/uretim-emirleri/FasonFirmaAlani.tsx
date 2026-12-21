@@ -13,9 +13,54 @@ type FasonFirma = NonNullable<ElleAdimi['fasonFirma']>;
 
 const ISARETSIZ = 'fason işaretli değil';
 
-// 4668 D1: Üretim akışının fason satırında adımın firması. Doluysa salt okunur yazı; boşsa fason işaretli etkin firmalardan seçilir, aramada
-// işaretsiz etkin tedarikçiler de "fason işaretli değil" notuyla gelir. İşaretsiz seçimde "Fason olarak işaretle ve kullan" onayı istenir;
-// firma ve gidiş Kaydet'te tek işlemde yazılır. Siparişin kayıtlı tedarikçisi öneridir; kayıtsızsa adıyla yazılır, ad benzerliğiyle seçim yoktur.
+// 4668: fason firma seçicisi. Fason işaretli etkin firmalar listelenir; aramada işaretsiz etkin tedarikçiler de "fason işaretli değil" notuyla
+// gelir ve seçilince "Fason olarak işaretle ve kullan" onayı istenir (işaretlemeyi sunucu müşteri-tedarikçi yetkisiyle yazar).
+// gorunurEtiket: pencere formunda öteki alanlar gibi etiket üstte yazılır; tablo hücresinde sütun başlığı yeter.
+export function FasonFirmaSecici({ etiket, secim, sec, hata, gorunurEtiket = false }: {
+  etiket: string; secim: FasonFirmaSecimi | null; sec: (s: FasonFirmaSecimi | null) => void; hata?: string; gorunurEtiket?: boolean;
+}) {
+  const [ara, araYaz] = useState('');
+  const firmalar = useFasonFirmalari(true);
+  const aranan = ara.trim();
+  const isaretsizler = useQuery({
+    queryKey: [...anahtarlar.fasonFirmalari, 'ara', aranan] as const,
+    queryFn: () => api.get<FasonFirmalariCevabi>(`/adimli-emirler/fason-firmalari?ara=${encodeURIComponent(aranan)}`),
+    enabled: aranan.length >= 2,
+  });
+  const secenekler = new Map<string, AramaliSecenek & { fason: boolean }>();
+  for (const x of firmalar.data?.firmalar ?? []) if (x.fason) secenekler.set(String(x.id), { deger: String(x.id), baslik: x.ad, ...(x.kod === null ? {} : { alt: x.kod }), fason: true });
+  for (const x of isaretsizler.data?.firmalar ?? []) {
+    if (!x.fason && !secenekler.has(String(x.id))) secenekler.set(String(x.id), { deger: String(x.id), baslik: x.ad, alt: x.kod === null ? ISARETSIZ : `${x.kod} · ${ISARETSIZ}`, fason: false });
+  }
+  // Seçilen işaretsiz firma arama kapanınca listeden düşmesin.
+  if (secim !== null && !secenekler.has(secim.id)) secenekler.set(secim.id, { deger: secim.id, baslik: secim.ad, alt: ISARETSIZ, fason: secim.fason });
+  const secici = (
+    <AramaliSecim
+      etiket={etiket} secenekler={[...secenekler.values()]} deger={secim?.id ?? ''} yerTutucu="Firma seçin"
+      sec={(d) => { const x = secenekler.get(d); sec(x === undefined ? null : { id: x.deger, ad: x.baslik, fason: x.fason, isaretle: false }); }}
+      araDegisti={araYaz}
+      ek={aranan.length >= 2 && isaretsizler.isFetching ? <small className="tc-ua-ipucu-hucre">Tedarikçiler aranıyor</small> : undefined}
+    />
+  );
+  return (
+    <>
+      {gorunurEtiket ? <div className="tc-alan"><span className="tc-alan-etiket">{etiket}</span>{secici}</div> : secici}
+      {hata !== undefined && <small className="tc-ua-ipucu-hucre" data-bos="" role="alert">{hata}</small>}
+      {secim !== null && !secim.fason && (
+        <IsaretKutusu etiket="Fason olarak işaretle ve kullan" checked={secim.isaretle} onChange={(o) => { sec({ ...secim, isaretle: o.target.checked }); }} />
+      )}
+    </>
+  );
+}
+
+export const useFasonFirmalari = (acik: boolean) => useQuery({
+  queryKey: anahtarlar.fasonFirmalari,
+  queryFn: () => api.get<FasonFirmalariCevabi>('/adimli-emirler/fason-firmalari'),
+  enabled: acik,
+});
+
+// 4668 D1: Üretim akışının fason satırında adımın firması. Doluysa salt okunur yazı; boşsa FasonFirmaSecici; firma ve gidiş Kaydet'te tek
+// işlemde yazılır. Siparişin kayıtlı tedarikçisi öneridir; kayıtsızsa adıyla yazılır, ad benzerliğiyle seçim yoktur.
 export function FasonFirmaAlani({ f, secim, sec, yazabilir, hata }: {
   f: FasonFirma;
   // undefined: kişi henüz seçmedi; siparişin kayıtlı ve fason işaretli tedarikçisi öneri olarak seçilir.
@@ -25,36 +70,18 @@ export function FasonFirmaAlani({ f, secim, sec, yazabilir, hata }: {
   yazabilir: boolean;
   hata?: string;
 }) {
-  const [ara, araYaz] = useState('');
-  const firmalar = useQuery({
-    queryKey: anahtarlar.fasonFirmalari,
-    queryFn: () => api.get<FasonFirmalariCevabi>('/adimli-emirler/fason-firmalari'),
-    enabled: yazabilir && f.id === null,
-  });
-  const aranan = ara.trim();
-  const isaretsizler = useQuery({
-    queryKey: [...anahtarlar.fasonFirmalari, 'ara', aranan] as const,
-    queryFn: () => api.get<FasonFirmalariCevabi>(`/adimli-emirler/fason-firmalari?ara=${encodeURIComponent(aranan)}`),
-    enabled: yazabilir && f.id === null && aranan.length >= 2,
-  });
+  const firmalar = useFasonFirmalari(yazabilir && f.id === null);
   const siparisFirmasi = f.siparis?.firmaId ?? null;
   const oneri = siparisFirmasi === null ? undefined : firmalar.data?.firmalar.find((x) => x.id === siparisFirmasi);
   useEffect(() => {
     if (secim === undefined && oneri !== undefined) sec({ id: String(oneri.id), ad: oneri.ad, fason: true, isaretle: false });
   }, [secim, oneri, sec]);
-  if (f.id !== null) return <span className="tc-ua-ipucu-hucre" data-firma="">Firma: {f.ad ?? `#${String(f.id)}`}</span>;
+  if (f.id !== null) return <span className="tc-ua-firma"><span className="tc-ua-ipucu-hucre" data-firma="">Firma: {f.ad ?? `#${String(f.id)}`}</span></span>;
   const not = siparisFirmaNotu(f.siparis);
   if (!yazabilir) {
-    return <span className="tc-ua-ipucu-hucre" data-bos="">Bu adımın firması yok.{not === null ? '' : ` ${not}`} Firmayı emrin adımından seçin.</span>;
+    return <span className="tc-ua-firma"><span className="tc-ua-ipucu-hucre" data-bos="">Bu adımın firması yok.{not === null ? '' : ` ${not}`} Firmayı emrin adımından seçin.</span></span>;
   }
-  const secenekler = new Map<string, AramaliSecenek & { fason: boolean }>();
-  for (const x of firmalar.data?.firmalar ?? []) secenekler.set(String(x.id), { deger: String(x.id), baslik: x.ad, ...(x.kod === null ? {} : { alt: x.kod }), fason: true });
-  for (const x of isaretsizler.data?.firmalar ?? []) {
-    if (!x.fason && !secenekler.has(String(x.id))) secenekler.set(String(x.id), { deger: String(x.id), baslik: x.ad, alt: x.kod === null ? ISARETSIZ : `${x.kod} · ${ISARETSIZ}`, fason: false });
-  }
-  // Seçilen işaretsiz firma arama kapanınca listeden düşmesin.
   const secili = secim ?? null;
-  if (secili !== null && !secenekler.has(secili.id)) secenekler.set(secili.id, { deger: secili.id, baslik: secili.ad, alt: ISARETSIZ, fason: secili.fason });
   const farkli = secili !== null && siparisFirmasi !== null && secili.id !== String(siparisFirmasi);
   return (
     <span className="tc-ua-firma">
@@ -63,17 +90,8 @@ export function FasonFirmaAlani({ f, secim, sec, yazabilir, hata }: {
       {siparisFirmasi !== null && firmalar.data !== undefined && oneri === undefined && (
         <span className="tc-ua-ipucu-hucre" data-bos="">{f.siparis?.no ?? 'Sipariş'} tedarikçisi fason işaretli değil; aramadan seçip işaretleyin.</span>
       )}
-      <AramaliSecim
-        etiket="Firma" secenekler={[...secenekler.values()]} deger={secili?.id ?? ''} yerTutucu="Firma seçin"
-        sec={(d) => { const s = secenekler.get(d); sec(s === undefined ? null : { id: s.deger, ad: s.baslik, fason: s.fason, isaretle: false }); }}
-        araDegisti={araYaz}
-        ek={aranan.length >= 2 && isaretsizler.isFetching ? <small className="tc-ua-ipucu-hucre">Tedarikçiler aranıyor</small> : undefined}
-      />
-      {hata !== undefined && <small className="tc-ua-ipucu-hucre" data-bos="" role="alert">{hata}</small>}
+      <FasonFirmaSecici etiket="Firma" secim={secili} sec={sec} {...(hata === undefined ? {} : { hata })} />
       {farkli && f.siparis !== null && <small className="tc-ua-ipucu-hucre" data-bos="">Seçilen firma {f.siparis.no ?? 'siparişin'} tedarikçisinden farklı.</small>}
-      {secili !== null && !secili.fason && (
-        <IsaretKutusu etiket="Fason olarak işaretle ve kullan" checked={secili.isaretle} onChange={(o) => { sec({ ...secili, isaretle: o.target.checked }); }} />
-      )}
     </span>
   );
 }

@@ -1331,7 +1331,8 @@ async function icHali(db: Db, isEmri: IsEmriSatiri): Promise<s.UretimYeriYazisi>
 }
 
 export async function uretimYeriDegistir(
-  db: Db, kullanici: Kullanici, id: number, g: { opNo: number; yer: UretimYeri; firmaId: number | null; terminGun: number | null; surum: number },
+  db: Db, kullanici: Kullanici, id: number, g: { opNo: number; yer: UretimYeri; firmaId: number | null; terminGun: number | null; surum: number; fasonIsaretle?: boolean },
+  ek: DefterEki = () => undefined,
 ): Promise<void> {
   const kisiId = islemDenetle(kullanici, ['uretim-emirleri.duzenle']);
   const e = await kilitliUstEmir(db, id);
@@ -1351,6 +1352,7 @@ export async function uretimYeriDegistir(
   };
   let yeni: s.UretimYeriYazisi;
   if (g.yer === 'fason') {
+    if (g.firmaId !== null && g.fasonIsaretle === true) await firmayiFasonaHazirla(db, kullanici, g.firmaId, true, ek);
     const k = await kaynakCoz(db, { tur: 'fason', id: g.firmaId ?? 0 });
     yeni = { ...k, ayarSuresiDk: null, birimSureDk: null, terminGun: g.terminGun };
     if (eski.fasonFirmaId === yeni.fasonFirmaId && eski.terminGun === yeni.terminGun) return;
@@ -1566,13 +1568,7 @@ async function gidisFirmasiniYaz(
     if (isEmri.fasonFirmaId === g.firmaId) return;
     throw cakisma(GIDIS_FIRMASI_DOLU);
   }
-  const f = (await firmaOzetleri(db, [g.firmaId])).get(g.firmaId);
-  if (f === undefined || !f.aktif) throw dogrulama(FASON_FIRMA_YOK, 'firmaId');
-  if (!f.fason) {
-    if (!g.fasonIsaretle) throw cakisma(GIDIS_FIRMASI_ISARETSIZ);
-    if (!islemVarMi(kullanici, 'musteri-tedarikci.yaz')) throw yetkiYok(GIDIS_FIRMASI_ISARET_YETKISI);
-    await firmayiFasonIsaretle(db, kisiId, g.firmaId, g.ek);
-  }
+  await firmayiFasonaHazirla(db, kullanici, g.firmaId, g.fasonIsaretle, g.ek);
   const k = await kaynakCoz(db, { tur: 'fason', id: g.firmaId });
   const eski: s.UretimYeriYazisi = {
     makineId: null, kisiId: null, fasonFirmaId: null, istasyonId: null, ayarSuresiDk: null, birimSureDk: null, terminGun: isEmri.terminGun,
@@ -1581,6 +1577,16 @@ async function gidisFirmasiniYaz(
   await s.uretimYeriDegisimiEkle(db, isEmri.id, eski, { fasonFirmaId: k.fasonFirmaId, terminGun: isEmri.terminGun }, kisiId, await s.anAl(db), true);
   await s.emirSurumunuArtir(db, emirId);
   await isEmirleriDegistiBildir(db, { uretimEmriId: emirId, kisiId });
+}
+
+// Seçilen firma etkin olmalı; fason işaretli değilse açık onayla ve müşteri-tedarikçi yetkisiyle işaretlenir (yazıdan önce denetlenir).
+async function firmayiFasonaHazirla(db: Db, kullanici: Kullanici, firmaId: number, isaretle: boolean, ek: DefterEki): Promise<void> {
+  const f = (await firmaOzetleri(db, [firmaId])).get(firmaId);
+  if (f === undefined || !f.aktif) throw dogrulama(FASON_FIRMA_YOK, 'firmaId');
+  if (f.fason) return;
+  if (!isaretle) throw cakisma(GIDIS_FIRMASI_ISARETSIZ);
+  if (!islemVarMi(kullanici, 'musteri-tedarikci.yaz')) throw yetkiYok(GIDIS_FIRMASI_ISARET_YETKISI);
+  await firmayiFasonIsaretle(db, kullanici.id, firmaId, ek);
 }
 
 // Sevkiyat Tüm işler (960): depo çıkışı fason gidişini bu yoldan yazar; yetki çağıranın ucunda, kurallar elle gidişle aynı.

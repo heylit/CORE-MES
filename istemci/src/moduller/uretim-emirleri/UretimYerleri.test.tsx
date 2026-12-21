@@ -42,7 +42,7 @@ const yollar = (isEmirleri: IsEmri[], ek: Record<string, (g: unknown) => Respons
   'GET /adimli-emirler/3/adim-durumu': () => json(200, durumDan(isEmirleri)),
   'GET /uretim-emirleri/3': () => json(200, { emir: EMIR, kayitlar: [] } satisfies EmirAyrintiCevabi),
   'GET /adimli-emirler/3': () => json(200, { emir: ayrinti(isEmirleri) }),
-  'GET /adimli-emirler/fason-firmalari': () => json(200, { firmalar: [{ id: 41, kod: 'F-01', ad: 'Deneme kaplama' }] }),
+  'GET /adimli-emirler/fason-firmalari': () => json(200, { firmalar: [{ id: 41, kod: 'F-01', ad: 'Deneme kaplama', fason: true }] }),
   ...ek,
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -61,8 +61,8 @@ describe('Emirde iç ve dış üretim', () => {
     fireEvent.change(within(pencere).getByLabelText('Nerede yapılır'), { target: { value: 'fason' } });
     const kaydet = within(pencere).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement;
     expect(kaydet.disabled).toBe(true);
-    await waitFor(() => { expect(within(pencere).getAllByRole('option').map((o) => o.textContent)).toContain('F-01 Deneme kaplama'); });
-    fireEvent.change(within(pencere).getByLabelText(/Fason firma/), { target: { value: '41' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Fason firma' }));
+    fireEvent.click(await screen.findByRole('option', { name: /Deneme kaplama/ }));
     // Termin isteğe bağlı (kullanıcı kararı): boşken kaydedilebilir; girilirse 1-365 olmalı.
     expect(kaydet.disabled).toBe(false);
     fireEvent.change(within(pencere).getByLabelText(/Termin/), { target: { value: '0' } });
@@ -71,6 +71,33 @@ describe('Emirde iç ve dış üretim', () => {
     fireEvent.click(kaydet);
     await waitFor(() => { expect(istekler.some((i) => i.yontem === 'POST')).toBe(true); });
     expect(istekler.find((i) => i.yontem === 'POST')).toMatchObject({ yol: '/adimli-emirler/3/uretim-yeri', govde: { opNo: 20, yer: 'fason', firmaId: 41, terminGun: 5, surum: 4 } });
+  });
+
+  it('4668: aramada işaretsiz tedarikçi gelir; onay kutusu işaretlenmeden Kaydet kapalı, onaylı istek fasonIsaretle taşır', async () => {
+    let cagri = 0;
+    const istekler = sunucuKur(YAZAR, yollar([adim(10), adim(20)], {
+      'GET /adimli-emirler/fason-firmalari': () => {
+        cagri += 1;
+        return json(200, { firmalar: [{ id: 41, kod: 'F-01', ad: 'Deneme kaplama', fason: true }, ...(cagri > 1 ? [{ id: 61, kod: null, ad: 'Deneme tedarik', fason: false }] : [])] });
+      },
+      'POST /adimli-emirler/3/uretim-yeri': () => json(200, { emir: ayrinti([adim(10), FASONDA]) }),
+    }));
+    ac(ev, '/ev/3');
+    const tablo = await screen.findByRole('table', { name: 'Operasyon adımları' });
+    fireEvent.click(within(tablo).getAllByRole('button', { name: 'Fasona al' })[1]!);
+    const pencere = await screen.findByRole('dialog');
+    fireEvent.change(within(pencere).getByLabelText('Nerede yapılır'), { target: { value: 'fason' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Fason firma' }));
+    await screen.findByRole('option', { name: /Deneme kaplama/ });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Fason firma ara' }), { target: { value: 'Deneme ted' } });
+    fireEvent.click(await screen.findByRole('option', { name: /Deneme tedarik/ }));
+    const kaydet = within(pencere).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement;
+    expect(kaydet.disabled).toBe(true);
+    fireEvent.click(within(pencere).getByLabelText('Fason olarak işaretle ve kullan'));
+    expect(kaydet.disabled).toBe(false);
+    fireEvent.click(kaydet);
+    await waitFor(() => { expect(istekler.some((i) => i.yontem === 'POST')).toBe(true); });
+    expect(istekler.find((i) => i.yontem === 'POST')).toMatchObject({ govde: { opNo: 20, yer: 'fason', firmaId: 61, fasonIsaretle: true } });
   });
 
   it('3207 a: adımın yerini değiştirme düzenleme eylemine bakar; yalnız adım ya da bölme eylemi olan "Fasona al" görmez', async () => {

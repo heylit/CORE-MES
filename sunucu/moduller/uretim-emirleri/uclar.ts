@@ -906,8 +906,8 @@ const adimliUclar = [
     parametre: emirParametresi,
     govde: uretimYeriGovdesi,
     cevap: adimliEmirCevabi,
-    isle: async ({ db, kullanici, parametre, govde }) => {
-      await isEmri.uretimYeriDegistir(db, kullanici, parametre.id, govde);
+    isle: async ({ db, kullanici, parametre, govde, denetimEki }) => {
+      await isEmri.uretimYeriDegistir(db, kullanici, parametre.id, govde, denetimEki);
       return { emir: await isEmri.adimliAyrinti(db, parametre.id) };
     },
   }),

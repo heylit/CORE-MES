@@ -109,4 +109,6 @@
 .tc-ua-fason-sayac { display: flex; flex-wrap: wrap; column-gap: var(--b-2); }
 .tc-ua-fason-cift { white-space: nowrap; }
 /* 4668 D1: fason satırında firma seçimi (adım hücresinin altında, dar ekranda tam satır). */
-.tc-ua-firma { display: flex; flex-direction: column; gap: var(--b-1); margin-top: var(--b-1); min-width: 0; }
+.tc-ua-firma { display: flex; flex-direction: column; gap: var(--b-1); margin-top: var(--b-1); min-width: 0; max-width: var(--acilir-enaz); }
+/* 4668: firma uyarısı Adım sütununu genişletmez, öteki ipuçları gibi sarar (Arayüz); kartta tam satır. */
+[data-kip="kart"] .tc-ua-firma { max-width: none; }
