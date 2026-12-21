@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fasonAdetleri, fasonSatiriHatalari, firmada, gidisKalani } from './fason-satiri.ts';
+import { fasonAdetleri, fasonFirmaHatasi, fasonSatiriHatalari, firmada, gidisKalani, siparisFirmaNotu } from './fason-satiri.ts';
 
 const F = { gonderilebilir: 40, gonderilen: 10, donen: 2 };
 const d = (giden: string, saglam: string, hurda: string) => ({ giden, saglam, hurda });
@@ -20,5 +20,22 @@ describe('Üretim akışı fason satırı (4560)', () => {
     expect(fasonSatiriHatalari(d('31', '', ''), F)).toEqual({});
     expect(fasonSatiriHatalari(d('', '7', '2'), F)).toEqual({ saglam: 'Dönen en çok 8 (firmada 8)' });
     expect(fasonSatiriHatalari(d('5', '12', '2'), F)).toEqual({ saglam: 'Dönen en çok 13 (firmada 8 + giden 5)' });
+  });
+});
+
+describe('Üretim akışı fason satırında firma (4668 D1)', () => {
+  it('kayıtsız sipariş tedarikçisi adıyla söylenir; kayıtlıda ve siparişsizde not yok', () => {
+    expect(siparisFirmaNotu({ no: 'SP-1', firmaId: null, tedarikciAdi: 'ORN Tedarik' })).toBe("SP-1 tedarikçisi 'ORN Tedarik' kayıtlı firma değil.");
+    expect(siparisFirmaNotu({ no: null, firmaId: null, tedarikciAdi: null })).toBe('Sipariş tedarikçisi kayıtlı firma değil.');
+    expect(siparisFirmaNotu({ no: 'SP-1', firmaId: 8, tedarikciAdi: null })).toBeNull();
+    expect(siparisFirmaNotu(null)).toBeNull();
+  });
+  it('gidiş firma ister; işaretsiz firma onay ister; gidişsiz satır sormaz', () => {
+    const isaretsiz = { id: '61', ad: 'ORN', fason: false, isaretle: false };
+    expect(fasonFirmaHatasi(5, null)).toBe('Firma seçin');
+    expect(fasonFirmaHatasi(5, isaretsiz)).toBe('Fason olarak işaretleme onayı gerekir');
+    expect(fasonFirmaHatasi(5, { ...isaretsiz, isaretle: true })).toBeNull();
+    expect(fasonFirmaHatasi(5, { ...isaretsiz, fason: true })).toBeNull();
+    expect(fasonFirmaHatasi(0, null)).toBeNull();
   });
 });

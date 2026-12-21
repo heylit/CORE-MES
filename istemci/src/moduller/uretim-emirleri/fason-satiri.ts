@@ -28,3 +28,21 @@ export function fasonSatiriHatalari(d: Readonly<Record<Alan, string>>, f: FasonS
   if (n.saglam + n.hurda > donebilir) h.saglam = `Dönen en çok ${String(donebilir)} (firmada ${String(firmada(f))}${n.giden > 0 ? ` + giden ${String(n.giden)}` : ''})`;
   return h;
 }
+
+// 4668 D1: firması seçilmemiş fason adımında satırda seçilen firma. fason false ise firma işaretsiz tedarikçidir; isaretle onayı olmadan gidiş yazılmaz.
+export interface FasonFirmaSecimi { id: string; ad: string; fason: boolean; isaretle: boolean }
+export interface FasonSiparisi { no: string | null; firmaId: number | null; tedarikciAdi: string | null }
+
+// Siparişin tedarikçisi kayıtlı firma değilse satır adıyla söyler; kayıtlıysa öneri olarak seçili gelir (not yok).
+export function siparisFirmaNotu(s: FasonSiparisi | null): string | null {
+  if (s === null || s.firmaId !== null) return null;
+  const no = s.no ?? 'Sipariş';
+  return s.tedarikciAdi === null ? `${no} tedarikçisi kayıtlı firma değil.` : `${no} tedarikçisi '${s.tedarikciAdi}' kayıtlı firma değil.`;
+}
+
+// Gidiş yazılacaksa firma gerekir; işaretsiz firmada onay kutusu işaretli olmalıdır. Gidişsiz (yalnız dönüş) satırda firma sorulmaz.
+export function fasonFirmaHatasi(giden: number, secim: FasonFirmaSecimi | null): string | null {
+  if (giden === 0) return null;
+  if (secim === null) return 'Firma seçin';
+  return secim.fason || secim.isaretle ? null : 'Fason olarak işaretleme onayı gerekir';
+}
