@@ -1047,6 +1047,31 @@ describe('4654 Katalog: Logo\'da kendiliğinden arama', () => {
     expect(await kartiAc('HM-MET-C45-0001')).toBeTruthy();
   });
 
+  test('metin silinip aynı metin yeniden yazılınca Logo\'da yeniden aranır', async () => {
+    const istekler = kur(YAZAN, logoYollari());
+    yeniEkranAc(KOK);
+    await screen.findByText('HM-MET-C45-0001');
+    yaz('C45');
+    await waitFor(() => expect(aramalar(istekler)).toEqual(['/logo-gecisi/malzeme-ara?q=C45']), { timeout: 2500 });
+    await screen.findByRole('button', { name: "Logo'da bulunanları göster (5)" });
+    yaz('');
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Logo'da bulunanları göster/ })).toBeNull());
+    yaz('C45');
+    await waitFor(() => expect(aramalar(istekler)).toEqual(['/logo-gecisi/malzeme-ara?q=C45', '/logo-gecisi/malzeme-ara?q=C45']), { timeout: 2500 });
+    expect(await screen.findByRole('button', { name: "Logo'da bulunanları göster (5)" })).toBeTruthy();
+  });
+
+  test('katalogda kart varken Logo boş dönerse tek satır "için kart yok" yazar; liste yerinde kalır', async () => {
+    kur(YAZAN, logoYollari({ 'GET /logo-gecisi/malzeme-ara': () => json(200, { durum: 'tamam', ileti: null, kartlar: [] }) }));
+    yeniEkranAc(KOK);
+    await screen.findByText('HM-MET-C45-0001');
+    yaz('C45');
+    const satirYok = await screen.findByText('Logo\'da "C45" için kart yok.', {}, { timeout: 2500 });
+    expect(satirYok.closest('.tc-mk-logo-tek')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: "Logo'da bulunanlar" })).toBeNull();
+    expect(screen.getByText('HM-MET-C45-0001')).toBeTruthy();
+  });
+
   test('Logo araması kapalıyken istek gitmez, kısa neden yazar', async () => {
     const istekler = kur(YAZAN, logoYollari({ 'GET /logo-gecisi/malzeme-arama-durumu': () => json(200, { acik: false, neden: 'Logo bağlantısı kapalı (Sistem Ayarları).' }) }));
     yeniEkranAc(KOK);
