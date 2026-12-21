@@ -38,10 +38,12 @@ export function revizyonNotlari(s: Pick<MrpSatiri, 'revizyon'>): string[] {
 export interface MrpNotu { metin: string; ek: string | null }
 
 // 4620 D7d2a (9 a): emre atanan sahipsiz üretim lotu. Düşülen lot "OP20'de 40 adet hazır, brütten düşüldü"; şartlı ve belirsiz lot görünür,
-// düşülmez. Emir no ekte (dar ekranda ayrı satır). D7d2b: emri olmayan, ağaçta düşen lotta ek "ağaçta (YM kodu)".
-export function lotNotlari(s: Pick<MrpSatiri, 'hazirLotlar'>): MrpNotu[] {
+// düşülmez. Emir no ekte (dar ekranda ayrı satır). D7d2b: emri olmayan, ağaçta düşen lotta ek "ağaçta (YM kodu)"; düğüm satırın kendisiyse
+// kod yazılmaz (kendine atıf).
+export function lotNotlari(s: Pick<MrpSatiri, 'hazirLotlar'> & { malzeme?: { id: number } }): MrpNotu[] {
   return s.hazirLotlar.map((h) => {
-    const ek = h.emirNo ?? `ağaçta${h.dugum?.kod ? ` (${h.dugum.kod})` : ''}`;
+    const kod = h.dugum?.id === s.malzeme?.id ? null : h.dugum?.kod;
+    const ek = h.emirNo ?? `ağaçta${kod ? ` (${kod})` : ''}`;
     if (h.neden === 'belirsiz') return { metin: `${h.lotNo} ${sayiMetni(h.adet)} adet, son adımı belirsiz, düşülmedi`, ek };
     const op = h.opNo === null ? '' : `OP${String(h.opNo)}'de `;
     if (h.neden === 'sartli') return { metin: `${h.lotNo} ${op}${sayiMetni(h.adet)} adet şartlı, düşülmedi`, ek };

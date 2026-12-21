@@ -63,6 +63,8 @@ describe('malzeme ihtiyacı kuralları', () => {
     const agacta = { ...h, emirId: null, emirNo: null, emirAdet: null, dusulen: 6, adet: 6, dugum: { id: 9, kod: 'YM-1' } };
     expect(lotNotlari({ hazirLotlar: [agacta] })).toEqual([{ metin: "UL-ORN-1 OP20'de 6 adet hazır, brütten düşüldü", ek: 'ağaçta (YM-1)' }]);
     expect(lotNotlari({ hazirLotlar: [{ ...agacta, dugum: { id: 9, kod: null } }] })[0]?.ek).toBe('ağaçta');
+    expect(lotNotlari({ malzeme: { id: 9 }, hazirLotlar: [agacta] })[0]?.ek, 'düğümün kendi satırında kendine atıf yok').toBe('ağaçta');
+    expect(lotNotlari({ malzeme: { id: 10 }, hazirLotlar: [agacta] })[0]?.ek, 'yaprak satırında YM kodu kalır').toBe('ağaçta (YM-1)');
   });
 
   it('süzgeç: eksik, ağaçtan ve Türkçe büyük-küçük harfe duyarsız arama', () => {
