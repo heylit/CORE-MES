@@ -153,6 +153,11 @@ export function sonrakiYokIletisi(x: Pick<IstasyonSepetiSatiri, 'sonrakiYok' | '
 // kilitli: toplu gönderim sürerken satır düğmesi kapalıdır; aynı satır ikinci kimlikle iki kez gönderilmesin.
 // 4404 (kart a, 15:18Z): "Etiket bas ve teslim et" tek dokunuştur: teslim yolda açılır ve malzeme etiketi bu cihazda basılır. Adet kasa
 // kasa bölünebilir (varsayılan tamamı, değişmezse satırın miktarı aynen gider); "Teslim yeri" rotadaki sonraki istasyonla gelir, kişi teslim kutusunun hedeflerinden başkasını seçebilir.
+// 4652 D3: ara adımdaki parça ham malzeme kartında durur; emirli satırın başlığı emrin ürünüdür, ham malzeme, emir no ve adım durumu altında.
+// Emirsiz satır ve zaten ürün kartındaki satır (urunAd gelmez) bugünkü gibi malzemenin adıyla yazılır.
+const malzemeAdi = (x: IstasyonSepetiSatiri): string => x.ad ?? x.kod ?? `Malzeme #${x.malzemeId}`;
+// Statü etiketi "malzeme no (ürün · Rota · adım)"; satırın altında yalnız parantez içi (KartMalzemeAkisi ile aynı).
+const kisaStatu = (s: string): string => (/\(([^)]+)\)\s*$/.exec(s)?.[1] ?? s);
 export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false, sade = false }: {
   istasyonId: number; x: IstasyonSepetiSatiri; emirler: IstasyonSepetiCevabi['emirler']; emirli?: boolean; kilitli?: boolean; sade?: boolean;
 }) {
@@ -187,7 +192,8 @@ export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false, sa
     return (
       <li className="tc-stok-is tc-stok-teslim-satir">
         <div>
-          <strong>{x.ad ?? x.kod ?? `Malzeme #${x.malzemeId}`} · {miktarMetni(x.miktar)}</strong>
+          <strong>{x.urunAd ?? malzemeAdi(x)} · {miktarMetni(x.miktar)}</strong>
+          {x.urunAd !== undefined && <span>{[malzemeAdi(x), x.emirNo].filter(Boolean).join(' · ')}</span>}
           <span>{statuAdi(x.statuId)}{x.partiEtiketi ? ` · ${x.partiEtiketi}` : ''}</span>
           {Number(x.yolda) > 0 && <span>{miktarMetni(x.yolda)} yolda; alan onaylayınca düşer</span>}
           {x.getiren && <span>{x.getiren}{x.gelis ? ` · ${zamanMetni(x.gelis)}` : ''}</span>}
@@ -211,10 +217,11 @@ export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false, sa
   // 4489: kartta ne, kaç, sonraki yer ve tek eylem; adet ya da yer değiştirmek ve ayrıntı katlıdır. Varsayılan tüm adet ve rotadaki sonraki yer.
   const ust = (
     <span className="tc-stok-kart-ust">
-      <strong className="tc-stok-kart-ad">{x.ad ?? x.kod ?? `Malzeme #${x.malzemeId}`}</strong>
+      <strong className="tc-stok-kart-ad">{x.urunAd ?? malzemeAdi(x)}</strong>
       <span className="tc-stok-kart-adet">{miktarMetni(x.miktar)}</span>
     </span>
   );
+  const urunAlti = x.urunAd !== undefined && <span className="tc-stok-kart-alt">{[malzemeAdi(x), x.emirNo, kisaStatu(statuAdi(x.statuId))].filter(Boolean).join(' · ')}</span>;
   const durum = (
     <span className="tc-stok-kart-durum">
       {x.sonraki ? <span>Sonraki: {x.sonraki.ad}{x.koken !== 'uretim' && serbestVar ? ' · burada işlenince gönderilir' : ''}</span> : <span>{not ?? 'Rota dışı: Başka yere teslim et ile gönderin.'}</span>}
@@ -247,6 +254,7 @@ export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false, sa
   return (
     <li className="tc-stok-kart">
       {ust}
+      {urunAlti}
       {durum}
       {eylem}
       {teslimsizEtiketlenir(x) && <div className="tc-stok-kart-eylem"><UretimEtiketiEylemi istasyonId={istasyonId} x={x} kilitli={kilitli} /></div>}

@@ -1778,6 +1778,8 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.equal(satir(h, null).getiren, 'Deneme kalite', 'teslim alan kişi');
     // Sepet süzgeci (soru 89): üretim sayımıyla giren "üretilen", başka yerden teslim alınan "teslim alınan".
     assert.deepEqual([satir(ym, s10).koken, satir(h, null).koken], ['uretim', 'teslim']);
+    // 4652 D3: satır zaten emrin ürünüyse ad iki kez yazılmaz; emirsiz satırda ürün adı uydurulmaz.
+    assert.deepEqual([satir(ym, s10).urunAd, satir(h, null).urunAd], [undefined, undefined]);
     assert.deepEqual([satir(h, null).sonraki, satir(h, null).sonrakiYok], [null, 'rota-disi']);
 
     // Sonraki istasyona tek dokunuş: sepet satırı olduğu gibi gönderilir.
@@ -2418,6 +2420,9 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     const ade = await sepetler(a.id, e1);
     assert.deepEqual(ade.cikan.map((x) => [x.malzemeId, x.miktar, x.statuId, x.sonraki?.istasyonId, x.rezervPayi]), [[hm, '5.000', s10, b.id, true]],
       'emirsiz partinin statülü parçası emrin rezervi kadar çıkanda, sonraki istasyon emrin rotasından; statüsüz hammadde yok');
+    // 4652 D3: ham malzeme kartındaki ara adım parçası emrin ürün adını taşır; sepet okuması satır başına istek atmaz.
+    const urunAdi = (await o().sahip.tek<{ ad: string }>("SELECT kayit->'com'->>'ad' AS ad FROM malzeme_katalog_karti WHERE no = $1", [urun]))!.ad;
+    assert.equal(ade.cikan[0]!.urunAd, urunAdi);
     const bde = await sepetler(b.id, e1);
     assert.deepEqual(bde.gelen.bekleyen.map((x) => [x.kaynak.id, x.miktar]), [[a.id, '5.000']], 'sonraki istasyonun geleninde');
 

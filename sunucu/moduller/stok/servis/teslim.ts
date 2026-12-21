@@ -1059,15 +1059,17 @@ async function sepetiOkuHam(db: Db, ist: { id: number; kod: string; ad: string }
   if (konumId === null) return { cevap: { istasyon, emirler, satirlar: [] }, sonuclar: [], konumId };
   const b = await emirsizSatirlariBol(db, await konumdakiSerbest(db, konumId));
   const etiketler = await sorgular.konumunAcikEtiketPaylari(db, konumId);
-  const kartlar = await malzemeOzetleri(db, [...new Set(b.map((x) => x.malzemeId))]);
+  const nolar = await emirNoHaritasi(db, b.map((x) => x.uretimEmriId));
+  const sepettekiEmirler = [...new Set(b.flatMap((x) => (x.uretimEmriId === null ? [] : [x.uretimEmriId])))];
+  await bellektenEmirAdimlari(db, sepettekiEmirler, bellek);
+  // 4652 D3: emrin ürün adı satır malzemeleriyle tek okumada gelir (satır başına istek yok).
+  const urunler = sepettekiEmirler.flatMap((id) => { const e = bellek.adimlar.get(id); return e ? [e.urunId] : []; });
+  const kartlar = await malzemeOzetleri(db, [...new Set([...b.map((x) => x.malzemeId), ...urunler])]);
   const girisler = await sorgular.konumaSonGirisler(db, konumId);
   const giris = (x: BakiyeHam) => girisler.find((g) => g.malzemeId === x.malzemeId && g.partiId === x.partiId && g.statuId === x.statuId);
   const kisiler = await kisiAdlari(db, [...new Set(girisler.map((g) => g.kisiId))]);
   const adimlar = new Map<number, SepetAdimi[]>();
   const adlar = new Map<number, { kod: string | null; ad: string }>();
-  const nolar = await emirNoHaritasi(db, b.map((x) => x.uretimEmriId));
-  const sepettekiEmirler = [...new Set(b.flatMap((x) => (x.uretimEmriId === null ? [] : [x.uretimEmriId])))];
-  await bellektenEmirAdimlari(db, sepettekiEmirler, bellek);
   for (const emirId of sepettekiEmirler) {
     const e = bellek.adimlar.get(emirId) ?? null;
     if (e === null) continue;
@@ -1089,10 +1091,13 @@ async function sepetiOkuHam(db: Db, ist: { id: number; kod: string; ad: string }
       const s: SonrakiIstasyon = rota === undefined ? { yok: 'rota-disi' } : sonrakiIstasyon(rota, ist.id, x.statuId);
       sonuclar.push(s);
       const ad = 'yok' in s ? undefined : adlar.get(s.istasyonId);
+      // Ara adımdaki parça ham malzeme kartında durur; operatör onu emrin ürünüyle tanır. Satır zaten ürün kartındaysa ad tekrar edilmez.
+      const urunId = x.uretimEmriId === null ? null : bellek.adimlar.get(x.uretimEmriId)?.urunId ?? null;
+      const urunAd = urunId === null || urunId === x.malzemeId ? null : kartlar.get(urunId)?.ad ?? null;
       const etiket = x.uretimEmriId === null ? [] : etiketler.filter((e) => e.malzemeId === x.malzemeId && e.partiId === x.partiId && e.statuId === x.statuId && e.uretimEmriId === x.uretimEmriId);
       return {
         malzemeId: x.malzemeId, kod: m?.kod ?? null, ad: m?.ad ?? null, partiId: x.partiId, partiEtiketi: partiEtiketi(x.partiId === null ? null : x, emirNoDe(nolar, x.uretimEmriId)), statuId: x.statuId,
-        miktar: x.miktar, yolda: x.yolda, uretimEmriId: x.uretimEmriId, emirNo: emirNoDe(nolar, x.uretimEmriId), getiren: g === undefined ? null : kisiler.get(g.kisiId) ?? null, gelis: g?.zaman ?? null, koken: g?.koken ?? null,
+        miktar: x.miktar, yolda: x.yolda, uretimEmriId: x.uretimEmriId, emirNo: emirNoDe(nolar, x.uretimEmriId), ...(urunAd === null ? {} : { urunAd }), getiren: g === undefined ? null : kisiler.get(g.kisiId) ?? null, gelis: g?.zaman ?? null, koken: g?.koken ?? null,
         sonraki: 'yok' in s ? null : { istasyonId: s.istasyonId, kod: ad?.kod ?? null, ad: ad?.ad ?? `#${s.istasyonId}`, opNo: s.opNo },
         sonrakiYok: 'yok' in s ? s.yok : null,
         sonrakiAdim: 'adim' in s ? s.adim : null,

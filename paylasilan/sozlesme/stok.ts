@@ -1762,6 +1762,8 @@ export const istasyonSepetiCevabi = z.object({
     statuId: z.number().int().nullable(), miktar: ondalikMetinSemasi, yolda: ondalikMetinSemasi, uretimEmriId: z.number().int().nullable(),
     // 4494 D1: satırın emrinin numarası (Okut > Teslim et seçeneğinde yazılır); emirsiz satırda null.
     emirNo: z.string().nullable().optional(),
+    // 4652 D3: emrin ürününün adı; satır emirsizse ya da satırın malzemesi zaten ürünse gelmez.
+    urunAd: z.string().optional(),
     getiren: z.string().nullable(), gelis: zamanSemasi.nullable(),
     // Sepet süzgeci (soru 89): satıra son giren hareket üretim (giriş, aynı yerde statü dönüşümü) mi, başka yerden teslim mi; giriş yoksa null.
     koken: z.enum(['uretim', 'teslim']).nullable().optional(),
