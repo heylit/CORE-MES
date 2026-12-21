@@ -8,7 +8,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import { KONUM_ETIKETI, miktarMetni } from './gorunum.ts';
 import { korumaliPost, useIslem, useStokKomutu, useStokOkur } from './ortak.tsx';
 import { istasyonSepetleriAnahtari } from './IstasyonSepetleri.tsx';
-import { useStatuAdi } from './statu.ts';
+import { useAraStok } from './statu.ts';
 import { useEmirAdimlari } from '../uretim-emirleri/disari.ts';
 import { sonrakiYokIletisi } from './sepet-satirlari.tsx';
 import { cevaptakiTeslimler, useTeslimEtiketi } from './teslim-etiketi.tsx';
@@ -19,13 +19,13 @@ import { TeslimZinciri } from './TeslimZinciri.tsx';
 const TESLIM_KUTUSU = ['stok', 'teslim-kutusu'] as const;
 const adet = (m: string, birim: string | null): string => `${miktarMetni(m)} ${birim ?? ''}`.trim();
 const yoldaMetni = (x: RefakatKartSatiri): string => (Number(x.yolda) <= 0 ? '' : Number(x.yolda) >= Number(x.miktar) ? ' · tamamı yolda' : ` · ${miktarMetni(x.yolda)} yolda`);
-// Statü etiketi "malzeme no (ürün · Rev · ad)"; satırda malzeme no tekrar etmesin diye yalnız parantez içi.
-const kisaStatu = (s: string): string => (/\(([^)]+)\)\s*$/.exec(s)?.[1] ?? s);
 
 export function KartMalzemeAkisi({ r, satirlar, gelenVar, gelenEylemi, bekleyenEylemi, salt }: {
   r: RefakatPartisi; satirlar: RefakatKartSatiri[]; gelenVar: boolean; gelenEylemi: ReactNode; bekleyenEylemi: ReactNode; salt: boolean;
 }) {
-  const statuAdi = useStatuAdi();
+  // Kartın başlığı ürünü söyler; satırda yalnız hangi adımdan sonra olduğu (4660 a).
+  const araStok = useAraStok();
+  const kisaStatu = (id: number | null): string => araStok(id)?.rozet ?? (id === null ? 'Serbest' : `Statü #${id}`);
   const kutu = useQuery({ queryKey: TESLIM_KUTUSU, queryFn: () => api.get<TeslimKutusuCevabi>('/stok/teslim-kutusu') });
   const istasyonId = kutu.data ? kutu.data.buradakiIstasyonId ?? (kutu.data.istasyonlar.length === 1 ? kutu.data.istasyonlar[0]!.id : null) : null;
   const sepet = useQuery({
@@ -63,10 +63,10 @@ export function KartMalzemeAkisi({ r, satirlar, gelenVar, gelenEylemi, bekleyenE
     cumle = 'Bu kartın malzemesi sana yolda.';
     eylem = gelenEylemi;
   } else if (bekleyen) {
-    cumle = `Malzeme ${bekleyen.kaynak.ad} istasyonunda bekliyor: ${adet(bekleyen.miktar, r.birim)}, ${kisaStatu(statuAdi(bekleyen.statuId))}. Sıra sende.`;
+    cumle = `Malzeme ${bekleyen.kaynak.ad} istasyonunda bekliyor: ${adet(bekleyen.miktar, r.birim)}, ${kisaStatu(bekleyen.statuId)}. Sıra sende.`;
     eylem = bekleyenEylemi;
   } else if (benim?.sonraki) {
-    cumle = `Malzeme sende: ${adet(benim.miktar, r.birim)}, ${kisaStatu(statuAdi(benim.statuId))}. Sırada ${benim.sonraki.ad} (OP ${benim.sonraki.opNo}).`;
+    cumle = `Malzeme sende: ${adet(benim.miktar, r.birim)}, ${kisaStatu(benim.statuId)}. Sırada ${benim.sonraki.ad} (OP ${benim.sonraki.opNo}).`;
     eylem = <Dugme tur="birincil" simge="upload" yukleniyor={gonder.komut.isPending} onClick={() => gonder.komut.mutate(govde({ istasyonId: benim.sonraki!.istasyonId }))}>Sonraki istasyona gönder: {benim.sonraki.ad}</Dugme>;
   } else if (benim?.sonrakiYok === 'son-adim') {
     cumle = `Malzeme sende: ${adet(benim.miktar, r.birim)}, rotanın son adımı bitti. Depoya teslim edilir.`;
@@ -99,7 +99,7 @@ export function KartMalzemeAkisi({ r, satirlar, gelenVar, gelenEylemi, bekleyenE
     <ul className="tc-stok-akis-liste" aria-label="Malzeme nerede">
       {satirlar.map((x) => (
         <li key={`${x.konumId}-${x.partiId}-${x.statuId ?? 0}`}>
-          <span>{x.konumAd ?? x.konumKod} · {KONUM_ETIKETI[x.konumTur]}<small>{kisaStatu(statuAdi(x.statuId))}{yoldaMetni(x)}</small></span>
+          <span>{x.konumAd ?? x.konumKod} · {KONUM_ETIKETI[x.konumTur]}<small>{kisaStatu(x.statuId)}{yoldaMetni(x)}</small></span>
           <strong>{adet(x.miktar, x.birim)}</strong>
         </li>
       ))}

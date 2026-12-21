@@ -7,7 +7,7 @@ import { api } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { birimliMiktar, KONUM_ETIKETI, miktarGirdisi, miktarMetni } from './gorunum.ts';
 import { hataMetni, KaliteRozeti, korumaliPost, useStokKomutu } from './ortak.tsx';
-import { useStatuAdi } from './statu.ts';
+import { StatuGosterimi } from './ara-stok.tsx';
 import { cevaptakiTeslimler, useTeslimEtiketi } from './teslim-etiketi.tsx';
 
 const satirAnahtari = (x: RefakatKartSatiri): string => `${x.konumId}:${x.partiId}:${x.statuId ?? 0}:${x.kaliteDurumu}`;
@@ -28,7 +28,6 @@ export function IsEmriniAc({ r, basladi = false }: { r: RefakatPartisi; basladi?
 // Kartın satırları (Soru 128): malzeme rota boyunca nerede. Satır seçilince miktarla Serbest Al (kendi istasyonuna, kaynak onayı yok,
 // kaynak taraf itiraz eder) ya da Sepete ekle. Yalnız serbest ve yoldaki düşülünce kalan alınır.
 export function KartSatirlari({ r, satirlar }: { r: RefakatPartisi; satirlar: RefakatKartSatiri[] }) {
-  const statuAdi = useStatuAdi();
   const [secili, setSecili] = useState<string | null>(null);
   const s = satirlar.find((x) => satirAnahtari(x) === secili) ?? null;
   if (satirlar.length === 0) return <p className="tc-stok-not">Kartın malzemesi stokta görünmüyor.</p>;
@@ -39,7 +38,7 @@ export function KartSatirlari({ r, satirlar }: { r: RefakatPartisi; satirlar: Re
           <li key={satirAnahtari(x)} className="tc-stok-is tc-stok-teslim-satir">
             <div>
               <strong>{x.malzemeAd ?? x.malzemeKod ?? `Malzeme #${x.malzemeId}`} · {birimliMiktar(x.miktar, x.birim)}</strong>
-              <span>{yerMetni(x)} · {statuAdi(x.statuId)} <KaliteRozeti durum={x.kaliteDurumu} /></span>
+              <span>{yerMetni(x)} · <StatuGosterimi statuId={x.statuId} /> <KaliteRozeti durum={x.kaliteDurumu} /></span>
               <span className="tc-stok-mono">{x.partiEtiketi}{Number(x.yolda) > 0 ? ` · yolda ${miktarMetni(x.yolda)}` : ''}</span>
             </div>
             {Number(x.alinabilir) > 0 && r.durum === 'acik' && (

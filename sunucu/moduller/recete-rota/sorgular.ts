@@ -86,7 +86,7 @@ export async function revizyonBaglariniDiz(db: Db, revizyonId: number, esle: Rea
   }
 }
 
-export async function statuler(db: Db): Promise<(Omit<Statu, 'urunKodu' | 'revizyon'> & { rotaRevizyonuId: number | null })[]> {
+export async function statuler(db: Db): Promise<(Omit<Statu, 'urunKodu' | 'urunAd' | 'revizyon'> & { rotaRevizyonuId: number | null })[]> {
   return db.sorgu(
     `SELECT id, malzeme_no AS "malzemeNo", ad, kaynak_adim AS "kaynakAdim", renk, tur, rota_revizyonu_id AS "rotaRevizyonuId", ${zamanMetni('zaman')} AS zaman
        FROM recete_rota_statu ORDER BY id`,

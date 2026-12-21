@@ -183,7 +183,8 @@ export async function statuListesi(db: Db): Promise<Statu[]> {
   const harf = new Map((revizyonIdleri.length === 0 ? [] : (await revizyonKunyeleri(db, revizyonIdleri)).revizyonlar).map((r) => [r.id, r.harf]));
   return liste.map(({ rotaRevizyonuId, ...s }) => {
     const no = urunu(s);
-    return { ...s, urunKodu: no === null ? null : ozet.get(no)?.kod ?? null, revizyon: rotaRevizyonuId === null ? null : harf.get(rotaRevizyonuId) ?? null };
+    const urun = no === null ? undefined : ozet.get(no);
+    return { ...s, urunKodu: urun?.kod ?? null, urunAd: urun?.ad ?? null, revizyon: rotaRevizyonuId === null ? null : harf.get(rotaRevizyonuId) ?? null };
   });
 }
 // Çerçevenin yazdığı statüler ürünün yürürlükteki revizyonuna açılır; eski revizyonun statüsü (ve ondaki stok) olduğu gibi kalır.
