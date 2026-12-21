@@ -13,7 +13,8 @@ vi.mock('../merkez/store.ts', async (asil) => {
 });
 const { S } = await import('../merkez/store.ts');
 const { setOnaylayabilir } = await import('../merkez/roles.ts');
-const { satirKarari, satirKarariVerilir } = await import('./satir-karari.ts');
+const { kendiSatiri, onaylaGorunur, satirKarari, satirKarariVerilir } = await import('./satir-karari.ts');
+const { DEFAULT_SETTINGS } = await import('../merkez/constants.ts');
 
 const talep = (ek: Partial<PurchaseRequest> = {}): PurchaseRequest => ({
   id: 't1', no: 'T-1', title: 'Deneme', department: '', requester: '', priority: 'normal', needDate: '', notes: '', status: 'approval',
@@ -69,5 +70,25 @@ describe('4436: satırdan karar', () => {
     m.talepOnayiKarari.mockResolvedValueOnce(false);
     expect(await satirKarari(satir({ anahtar: 'tb:t1', tur: 'talep' }), 'onay', '')).toBe(false);
     expect(m.toast).not.toHaveBeenCalled();
+  });
+});
+
+describe('4661 D2: kendi kararı ya da talebi', () => {
+  it('kararı veren ve talebi açan "kendi"; dört göz açıkken Onayla gizli, kapalıyken görünür', () => {
+    S.requests = { t1: talep({ award: { mode: 'single', quoteId: 'q1', reason: '', by: '', decidedAt: '2026-09-02', approvals: [], kararVerenId: '7' } }) };
+    const k = satir({});
+    expect(kendiSatiri(k)).toBe(true);
+    S.settings = { ...DEFAULT_SETTINGS, dortGoz: true };
+    expect(onaylaGorunur(k)).toBe(false);
+    S.settings = { ...DEFAULT_SETTINGS, dortGoz: false };
+    expect(onaylaGorunur(k)).toBe(true);
+    S.requests = { t1: talep({ status: 'reqApproval', acanKisiId: 7, award: undefined }) };
+    expect(kendiSatiri(satir({ tur: 'talep' }))).toBe(true);
+    S.requests = { t1: talep({ status: 'reqApproval', acanKisiId: 8, award: undefined }) };
+    expect(kendiSatiri(satir({ tur: 'talep' }))).toBe(false);
+    S.requests = { t1: talep({ award: { mode: 'single', quoteId: 'q1', reason: '', by: '', decidedAt: '2026-09-02', approvals: [], kararVerenId: '8' } }) };
+    expect(kendiSatiri(satir({}))).toBe(false);
+    S.settings = { ...DEFAULT_SETTINGS, dortGoz: true };
+    expect(onaylaGorunur(satir({}))).toBe(true);
   });
 });

@@ -7,7 +7,8 @@ import { S, nameOf } from '../merkez/store.ts';
 import type { RequestItem } from '../merkez/tipler.ts';
 import { addDays, todayStr } from '../merkez/util.ts';
 import { gecmisSuz, onayGecmisi, type OnayDurumu, type OnayGecmisiSatiri, type OnayTuru } from './gecmis.ts';
-import { satirKarari, satirKarariVerilir, type SatirSonucu } from './satir-karari.ts';
+import { kendiSatiri, onaylaGorunur, satirKarari, satirKarariVerilir, type SatirSonucu } from './satir-karari.ts';
+import { KENDI_ONAYI_METNI, KENDI_TALEBI_METNI, kararFirmalari } from '../merkez/karar-onayi.ts';
 import { islemSutunu } from '../ekran/islem-sutunu.tsx';
 import './onay.css';
 
@@ -23,7 +24,7 @@ const tl = (t: number | null) => (t === null ? null : `${t.toLocaleString('tr-TR
 const zaman = (ms: number) => new Date(ms).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const gunFarki = (a: number, b: number) => Math.max(0, Math.round((b - a) / 86_400_000));
 
-const durumMetni = (s: Pick<OnayGecmisiSatiri, 'durum' | 'dortGozsuz'>): string => `${DURUM[s.durum].ad}${s.dortGozsuz === true ? ' (dört gözsüz)' : ''}`;
+const durumMetni = (s: Pick<OnayGecmisiSatiri, 'durum' | 'dortGozsuz' | 'kendi'>): string => `${DURUM[s.durum].ad}${s.dortGozsuz === true ? ' (dört gözsüz)' : ''}${s.kendi === true ? ' (kendi onayı)' : ''}`;
 const kararKisisi = (s: Pick<OnayGecmisiSatiri, 'kararVerenAdi' | 'vekaletenAdi'>): string | null =>
   (s.kararVerenAdi === null ? null : kararVeren({ name: s.kararVerenAdi, vekaleten: s.vekaletenAdi }));
 
@@ -106,7 +107,7 @@ function sutunlar(simdi: number, kararAc: (s: OnayGecmisiSatiri, sonuc: SatirSon
     { anahtar: 'tutar', baslik: 'Tutar', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, sirala: true, csv: (s) => (s.k.tutar === null ? null : String(Math.round(s.k.tutar))), hucre: (s) => (s.k.tutar === null ? null : <span title="KDV hariç">{tl(s.k.tutar)}</span>) },
     // 4585: Durum Karşılaştırma'dan önce; 1280'de sağa yapışık İşlem sütununun altında kalmasın. İkinci rozet (4577) alt satıra iner.
     { anahtar: 'durum', baslik: 'Durum', kartRozet: true, suzgecMetni: (s) => DURUM[s.durum].ad, csv: (s) => durumMetni(s),
-      hucre: (s) => <span className="sa-onay-durum">{<Rozet ton={DURUM[s.durum].ton}>{DURUM[s.durum].ad}</Rozet>}{s.dortGozsuz === true && <Rozet ton="uyari">Dört gözsüz</Rozet>}</span> },
+      hucre: (s) => <span className="sa-onay-durum">{<Rozet ton={DURUM[s.durum].ton}>{DURUM[s.durum].ad}</Rozet>}{s.dortGozsuz === true && <Rozet ton="uyari">Dört gözsüz</Rozet>}{s.kendi === true && <Rozet ton="uyari">Kendi onayı</Rozet>}</span> },
     { anahtar: 'kars', baslik: 'Karşılaştırma', kirilmaz: true, kartta: true, csv: (s) => karsMetni(s.k), hucre: (s) => karsHucresi(s.k) },
     { anahtar: 'birim-fiyat', baslik: 'Birim fiyat', hizala: 'sag', mono: true, kirilmaz: true, kartta: false, csv: (s) => (s.k.birimTL === null ? null : s.k.birimTL.toFixed(2)),
       hucre: (s) => (s.k.birimTL === null ? null : `${tl2(s.k.birimTL) ?? ''} / ${s.k.kalem?.unit || 'birim'}`) },
@@ -120,7 +121,7 @@ function sutunlar(simdi: number, kararAc: (s: OnayGecmisiSatiri, sonuc: SatirSon
     { anahtar: 'not', baslik: 'Not', kes: true, bossaGizle: true, hucre: (s) => s.not || null },
     // 4547: son sütun ortak İşlem; onay talebin bütünüdür, düğmeler yalnız onayın görünen ilk kalem satırında (4557 Talepler gibi).
     islemSutunu<Satir>((s) => (ilkMi(s) && satirKarariVerilir(s) ? [
-      { etiket: 'Onayla', simge: 'check', ad: `Onayla: ${s.talepNo}`, yap: () => { kararAc(s, 'onay'); } },
+      ...(onaylaGorunur(s) ? [{ etiket: 'Onayla', simge: 'check' as const, ad: `Onayla: ${s.talepNo}`, yap: () => { kararAc(s, 'onay'); } }] : []),
       { etiket: 'Reddet', simge: 'x', ton: 'ret', ad: `Reddet: ${s.talepNo}`, yap: () => { kararAc(s, 'ret'); } },
     ] : [])),
   ];
@@ -184,6 +185,9 @@ export function TumOnaylar() {
         {karar && (
           <div className="sa-onay-pencere">
             <p className="sa-onay-pencere-ozet"><b>{karar.s.talepNo}</b> {karar.s.baslik}{karar.s.tutar !== null ? `, ${tl(karar.s.tutar) ?? ''}` : ''}</p>
+            {karar.sonuc === 'onay' && kendiSatiri(karar.s) && (
+              <p className="sa-onay-kendi" role="note">{karar.s.tur === 'talep' ? KENDI_TALEBI_METNI : `${KENDI_ONAYI_METNI} ${kararFirmalari(S.requests[karar.s.talepId] ?? { award: null, quotes: [] })}`.trim()}</p>
+            )}
             <CokSatir etiket={karar.sonuc === 'ret' ? 'Ret nedeni' : 'Not'} required={karar.sonuc === 'ret'} rows={3} value={not}
               ipucu={karar.sonuc === 'ret' ? 'Gönderen görür.' : 'İsteğe bağlı.'} hata={notHatasi}
               onChange={(e) => { notYaz(e.target.value); notHatasiYaz(undefined); }} />

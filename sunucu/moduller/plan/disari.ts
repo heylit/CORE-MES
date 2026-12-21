@@ -67,9 +67,16 @@ export const canliPlan = async (db: Db, isEmriIdleri: readonly number[]): Promis
     .map((y) => ({ isEmriId: y.isEmriId, baslangic: y.baslangic.toISOString(), bitis: y.bitis.toISOString() })));
 
 // 4659: iş emirlerinin canlı plandaki kaynağı (bölünmüş işte ana satırın, yani ilk parçanın kaynağı); yerleşimi olmayan iş emri haritada yok.
-export const canliKaynaklar = async (db: Db, isEmriIdleri: readonly number[]): Promise<ReadonlyMap<number, { makineId: number | null; kisiId: number | null }>> =>
-  new Map((isEmriIdleri.length === 0 ? [] : await canliYerlesimleri(db, isEmriIdleri))
-    .map((y) => [y.isEmriId, { makineId: y.kaynak.tur === 'makine' ? y.kaynak.id : null, kisiId: y.kaynak.tur === 'kisi' ? y.kaynak.id : null }]));
+// 4669: bölünmüş işte paylar da gelir (iki ya da daha çok parça); üretim emri ekranı bunları salt okunur gösterir, düzenleme planda kalır.
+export const canliKaynaklar = async (db: Db, isEmriIdleri: readonly number[]): Promise<ReadonlyMap<number, {
+  makineId: number | null; kisiId: number | null; paylar?: { makineId: number | null; kisiId: number | null; adet: number }[];
+}>> => {
+  const kaynakOf = (k: Kaynak) => ({ makineId: k.tur === 'makine' ? k.id : null, kisiId: k.tur === 'kisi' ? k.id : null });
+  return new Map((isEmriIdleri.length === 0 ? [] : await canliYerlesimleri(db, isEmriIdleri)).map((y) => [y.isEmriId, {
+    ...kaynakOf(y.kaynak),
+    ...((y.parcalar?.length ?? 0) >= 2 ? { paylar: y.parcalar!.map((p) => ({ ...kaynakOf(p.kaynak), adet: p.adet })) } : {}),
+  }]));
+};
 
 // 147 a: Arkon'un kuyruk sırası taslağa düşer ve onayla canlıya geçer. İş emrini içeren, kaldırılmamış sıralama değişikliği olan açık ya da
 // onaydaki taslaklar; Arkon operatöre "sıra onay bekliyor" gösterir. Yalnız tabanı güncel canlı sürüm olan taslak sayılır: başka bir taslak

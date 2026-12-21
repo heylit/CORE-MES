@@ -223,6 +223,26 @@ describe('4421, 4436: Onaylar tablosu', () => {
     expect([hucre(satir('o:o1:k1'), 'firma'), hucre(satir('o:o1:k1'), 'tutar')]).toEqual(['Deneme Tedarikçi', '100 TL']);
   });
 
+  it('4661 D2: kararı verenin onayı "Kendi onayı" rozetli; bekleyen kendi kararında dört gözde Onayla yok, kapalıyken pencere uyarır', async () => {
+    cleanup();
+    S.requests.a = { ...S.requests.a!, award: { ...S.requests.a!.award!, kararVerenId: '8' } };
+    S.requests.c = { ...S.requests.c!, award: { ...S.requests.c!.award!, kararVerenId: '7' } };
+    bump();
+    const { unmount } = render(<MemoryRouter><TumOnaylar /></MemoryRouter>);
+    expect(screen.getAllByText('Kendi onayı')).toHaveLength(1);
+    expect(tablo().queryByRole('button', { name: 'Onayla: T-c' })).toBeNull();
+    expect(tablo().getByRole('button', { name: 'Reddet: T-c' })).toBeTruthy();
+    unmount();
+    S.settings = { ...S.settings!, dortGoz: false };
+    bump();
+    render(<MemoryRouter><TumOnaylar /></MemoryRouter>);
+    fireEvent.click(tablo().getByRole('button', { name: 'Onayla: T-c' }));
+    const pencere = within(screen.getByRole('dialog', { name: 'Karar onayı: onayla' }));
+    expect(pencere.getByRole('note').textContent).toContain('Bu kararı siz verdiniz. Onaylayınca sipariş verilebilir.');
+    fireEvent.click(pencere.getByRole('button', { name: 'Onayla' }));
+    await waitFor(() => expect(satirKarari).toHaveBeenCalledTimes(1));
+  });
+
   it('4577: dört gözsüz talep onayı Durum hücresinde rozetle görünür, olağan onayda rozet yok', () => {
     cleanup();
     const gun = new Date(Date.now() - GUN).toISOString(); // saat-serbest: kayıt her zaman dünkü

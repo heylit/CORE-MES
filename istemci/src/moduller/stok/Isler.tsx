@@ -111,9 +111,7 @@ export function IstekTeslimPenceresi({ id, kapat }: { id: number; kapat: () => v
 }
 
 // 4638: fason satırında depo sevk çıkışı "Gönder"dir (gidiş ve dönüş tek satır); eylem ve kayıt aynıdır.
-// Emir satırında istek teslimi "Malzeme teslim et"tir (aynı teslim penceresi).
-export const eylemEtiketi = (s: IsSatiri, e: IsEylemiAnahtari): string =>
-  (s.tur === 'fason' && e === 'sevk-et' ? 'Gönder' : s.tur === 'uretim' && e === 'teslim-et' ? 'Malzeme teslim et' : EYLEM[e].etiket);
+export const eylemEtiketi = (s: IsSatiri, e: IsEylemiAnahtari): string => (s.tur === 'fason' && e === 'sevk-et' ? 'Gönder' : EYLEM[e].etiket);
 
 // Özet satırının (pano:) "no"su kayıt sayısıdır ve özet metninde zaten yazar; belge no gibi gösterilmez.
 export const ozetSatiri = (s: IsSatiri): boolean => s.anahtar.startsWith('pano:');
@@ -208,7 +206,6 @@ const PANO: readonly { tur: IsTuru; baslik: string; alt: string; hep?: boolean; 
   { tur: 'sayim', baslik: 'Sayım', alt: 'Sayım ya da fark onayı', ton: 'uyari' },
   { tur: 'fason', baslik: 'Fason', alt: 'Fasonda bekleyen', ton: 'uyari' },
   { tur: 'uyari', baslik: 'Uyarı', alt: 'Eksi, kritik, Logo', ton: 'hata' },
-  { tur: 'uretim', baslik: 'Üretim emri', alt: 'İlk adımın malzemesi' },
 ];
 function BilgiPanosu({ c, hata, tur, turSec }: { c: IslerCevabi | undefined; hata: boolean; tur: IsTuru | ''; turSec: (t: IsTuru | '') => void }) {
   const kartlar = PANO.filter((k) => k.hep || (c?.sayilar[k.tur] ?? 0) > 0 || tur === k.tur);
@@ -233,15 +230,9 @@ const SIRA_DEGERI = {
 };
 
 function Bekleyenler({ c, tur, git }: { c: IslerCevabi; tur: IsTuru | ''; git: (h: IsHedefi) => void }) {
-  // 4643: liste düzdür (açılır satır yok, aramada ve süzgeçte her iş görünür). Emre bağlı işler emir satırının hemen ardından gelir;
-  // tür süzgecinde yalnız o tür.
-  const satirlar = useMemo(() => {
-    if (tur) return c.satirlar.filter((s) => s.tur === tur);
-    const ustler = new Set(c.satirlar.filter((s) => s.tur === 'uretim').map((s) => s.anahtar));
-    const altlar = new Map<string, IsSatiri[]>();
-    for (const s of c.satirlar) if (s.ust != null && ustler.has(s.ust)) altlar.set(s.ust, [...altlar.get(s.ust) ?? [], s]);
-    return c.satirlar.filter((s) => s.ust == null || !ustler.has(s.ust)).flatMap((s) => [s, ...altlar.get(s.anahtar) ?? []]);
-  }, [c, tur]);
+  // 4643: liste düzdür (açılır satır yok, aramada ve süzgeçte her iş görünür); tür süzgecinde yalnız o tür. 4655 D5: emir satırı
+  // Üretim emri işleri sayfasındadır, burada yoktur.
+  const satirlar = useMemo(() => (tur ? c.satirlar.filter((s) => s.tur === tur) : c.satirlar), [c, tur]);
   // Fason gönderiminde eksik giden parça tablodaki bir işe bağlı değildir; yalnız varken tek satır uyarı (eski "Diğer bekleyenler").
   const kutu = useQuery({ queryKey: anahtarlar.isKutusu, queryFn: () => api.get<IsKutusuCevabi>('/stok/is-kutusu') });
   const fasonEksik = kutu.data?.fasonEksikGonderimi ?? 0;

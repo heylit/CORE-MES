@@ -23,7 +23,7 @@ import { basamakEksigi, basamakYazabilir, reportCSV, unlinkedItems } from "./mem
 import { partileriUnut } from "./partiler.ts";
 import { kartEslesmesi, kategoriNotu, rehberRozetleri, talepRehberi } from "./onayli-ekran.ts";
 import { oneriPenceresiHTML } from "./onay-onerisi.ts";
-import { kararOnayiKaydi } from "./karar-onayi.ts";
+import { KENDI_ONAYI_METNI, KENDI_TALEBI_METNI, kararFirmalari, kararOnayiKaydi, kendiKarariMi } from "./karar-onayi.ts";
 import { rehberSirasi } from "./onayli.ts";
 import { ODEME_SEKLI, siparisTakibi, takibiUnut, takipGuncelle } from "./takip.ts";
 import { printDoc, siparisMetniGovdesi } from "./docs.ts";
@@ -1321,7 +1321,12 @@ const ACTIONS: Record<string, Action> = {
     toast("Karar kaydedildi, onay bekliyor");
   },
   "clear-decision": (el, r) => { if (!canWrite() || !r) return; const n = clone(r); delete n.award; if (["approval", "ordered", "received"].includes(n.status)) n.status = "eval"; saveRequestUndoable(n, "Karar kaldırıldı", "Karar ve onaylar kaldırıldı"); },
-  "approve": (el, r) => { if (r) kararaOnayVer(r, "onay", $("#ap-note").value); },
+  "approve": (el, r) => {
+    if (!r) return;
+    const not = $("#ap-note")?.value ?? "";
+    if (kendiKarariMi(r, S.me?.id)) { confirmModal(KENDI_ONAYI_METNI, () => { kararaOnayVer(r, "onay", not); }, "Onayla", `<p>${esc(kararFirmalari(r))}${(() => { const tt = awardTotals(r); return tt ? `, ${money(tt.totalTRY, "TRY", 0)}` : ""; })()}</p>`); return; }
+    kararaOnayVer(r, "onay", not);
+  },
   "reject": (el, r) => {
     if (!canWrite() || !onaylayabilir() || !r || !r.award) return;
     // Telefondaki ret penceresi (3466-1) kendi not alanını data-not ile söyler; sayfadaki not alanı varsayılandır.
@@ -1746,9 +1751,12 @@ const talepOnayiKarari = (sonuc: "onay" | "ret") => (_el: HTMLElement, r: Purcha
   const alan = document.querySelector<HTMLInputElement>("#tap-note");
   const not = alan?.value.trim() ?? "";
   if (sonuc === "ret" && !not) { toast("Ret nedenini Not alanına yazın; talep sahibi görür."); alan?.focus(); return; }
-  void backend.talepOnayiKarari(r.id, sonuc, not).then(ok => {
+  const gonder = () => void backend.talepOnayiKarari(r.id, sonuc, not).then(ok => {
     if (ok) toast(sonuc === "onay" ? "Talep onaylandı, satın almaya düştü" : "Talep reddedildi, sahibine döndü");
   });
+  // 4661 D2: kendi talebini onaylayan ayrıca teyit eder; dört göz açıkken bu düğme ona hiç çıkmaz.
+  if (sonuc === "onay" && S.me?.id !== undefined && r.acanKisiId !== undefined && Number(S.me.id) === r.acanKisiId) { confirmModal(KENDI_TALEBI_METNI, gonder, "Onayla"); return; }
+  gonder();
 };
 ACTIONS["talep-onayla"] = talepOnayiKarari("onay");
 ACTIONS["talep-reddet"] = talepOnayiKarari("ret");

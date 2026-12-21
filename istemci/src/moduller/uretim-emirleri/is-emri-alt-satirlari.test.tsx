@@ -88,6 +88,30 @@ describe('4549/4659 liste satırının altında iş emirleri', () => {
     expect(['Planlanan makine / kişi', 'Seçilen makine / kişi'].map((b) => hucre(emirSatiri, b))).toEqual(['', '']);
   });
 
+  it('4669: planda bölünmüş iş payları salt okunur yazılır; seçilen paylardan biriyse plandan farklı sayılmaz; bölünmemişte pay satırı yok', async () => {
+    const k = (id: number, ad: string) => ({ tur: 'makine' as const, id, kod: null, ad });
+    const paylar = [{ kaynak: k(70, 'Deneme Tezgah 1'), adet: 60 }, { kaynak: k(81, 'Deneme Tezgah 2'), adet: 40 }];
+    const veri = { emir: { ...ayrinti.emir, isEmirleri: [
+      { ...ayrinti.emir.isEmirleri[0]!, planlanan: k(70, 'Deneme Tezgah 1'), planPaylari: paylar },
+      { ...isEmri(81, 30, 'Taşlama', 'Deneme Tezgah 2', 'bekliyor'), planlanan: k(70, 'Deneme Tezgah 1'), planPaylari: paylar },
+      { ...isEmri(74, 40, 'Kontrol', 'Deneme Tezgah 4', 'bekliyor'), planlanan: k(70, 'Deneme Tezgah 1') },
+    ] } };
+    sunucuKur(OKUYUCU, {
+      'GET /uretim-emirleri': () => json(200, { emirler: [EMIR] } satisfies EmirlerCevabi),
+      'GET /adimli-emirler/1': () => json(200, veri),
+    });
+    ac([{ yol: '/uretim-emirleri', ekran: UretimEmirleri }], '/uretim-emirleri');
+    await screen.findByText('EM-1');
+    fireEvent.click(screen.getByRole('button', { name: /^Aç: / }));
+    const satirlar = await isSatirlari();
+    const hucre = (r: HTMLElement, b: string) => [...r.querySelectorAll('td')].find((t) => t.dataset['baslik'] === b)?.textContent;
+    expect(satirlar.map((r) => hucre(r, 'Planlanan makine / kişi'))).toEqual([
+      'Planda 2 paya bölündüDeneme Tezgah 1: 60 adetDeneme Tezgah 2: 40 adet', 'Planda 2 paya bölündüDeneme Tezgah 1: 60 adetDeneme Tezgah 2: 40 adet', 'Deneme Tezgah 1',
+    ]);
+    expect(satirlar.map((r) => hucre(r, 'Seçilen makine / kişi')?.includes('plandan farklı'))).toEqual([false, false, true]);
+    expect(screen.queryByRole('button', { name: /pay|böl/i })).toBeNull();
+  });
+
   it('4607: SmartES emrinde durumun yanında sayımın SmartES satırına bağlı olup olmadığı yazılır; CORE emrinde yazılmaz', async () => {
     const veri = { emir: { ...ayrinti.emir, smartesKaynakli: true, isEmirleri: [{ ...ayrinti.emir.isEmirleri[0]!, smartesBagli: true }, { ...ayrinti.emir.isEmirleri[1]!, smartesBagli: false }] } };
     sunucuKur(OKUYUCU, {

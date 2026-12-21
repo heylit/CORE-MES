@@ -156,7 +156,7 @@ describe('dört göz raporu (gerçek PostgreSQL)', () => {
 
   test('açık ayarda sunucu reddeder; kayıt yoksa varsayılan; açık-kapalı olmayan kayıt okunamadı; ayarı olmayan kural kodda açık', () => {
     assert.match(bolum('Plan canlıya alma'), /plan\.dort-goz açık \(ayarlanmış\)[\s\S]*\(2\): sunucu aynı kişinin kendi açtığını onaylamasını reddeder[\s\S]*orn\.plan/);
-    assert.match(bolum('Malzeme kartı onayı'), /malzemeler\.dort-goz açık \(varsayılan\)/);
+    assert.match(bolum('Malzeme kartı onayı'), /malzemeler\.dort-goz kapalı \(varsayılan\)/);
     assert.match(bolum('Satın alma onayı'), /iki tarafı birlikte veren rol \(bayraklı yönetici hariç\): [^\n]*\bsatin_alma_muduru\b/);
     assert.doesNotMatch(bolum('Satın alma onayı').split('\n')[2] ?? '', /\b(?:yonetici|operator)\b/, 'bayraklı rol ve tek taraflı rol girmez');
     assert.match(bolum('Rota onayı'), /rota\.dort-goz okunamadı/);
@@ -165,7 +165,7 @@ describe('dört göz raporu (gerçek PostgreSQL)', () => {
   });
 
   test('özet kapalı ayarları, yönetici dışı açık kişiyi ve okunamayanı sayar', () => {
-    assert.match(metin, /# Kapalı dört göz ayarı: 4 \(satin-alma\.dort-goz siparisler\.iskonto-dort-goz siparisler\.termin-dort-goz ortak-dosyalar\.silme-dort-goz\)/);
+    assert.match(metin, /# Kapalı dört göz ayarı: 5 \(malzemeler\.dort-goz satin-alma\.dort-goz siparisler\.iskonto-dort-goz siparisler\.termin-dort-goz ortak-dosyalar\.silme-dort-goz\)/);
     assert.match(metin, /# Kapalı ayarda kendi açtığını onaylayabilen kişi \(bayraklı yönetici hariç\): 2/);
     assert.match(metin, /# Okunamayan ayar: 1/);
   });

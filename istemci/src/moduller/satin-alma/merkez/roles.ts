@@ -18,6 +18,7 @@ import { nameOf } from "./store.ts";
 import { geriDugmesiHTML } from "./ui.ts";
 import { gelisGunu, kalemOzeti } from "./kimlik.ts";
 import { onayIciHTML } from "./onay-ici.ts";
+import { kendiKarariMi } from "./karar-onayi.ts";
 import { siparisOnerisiHTML } from "./siparis-satirlari.ts";
 import { degisiklikOnerisiHTML } from "./siparis-degistir.ts";
 
@@ -294,6 +295,6 @@ export function viewApproval(r: PurchaseRequest): string {
   const oneri = !r.siparisOnerisi ? "" : r.siparisOnerisi.tur === "siparis-degistir" ? degisiklikOnerisiHTML(r, onaylayabilir(), r.siparisOnerisi.onerenId === S.me?.id)
     : siparisOnerisiHTML(r, onaylayabilir(), r.siparisOnerisi.onerenId === S.me?.id);
   return back + baslikKisa + oneri + status + yeniden + (uyarilar.length ? `<div class="flags sa-oy-uyari" role="note">${uyarilar.join("")}</div>` : "")
-    + onayIciHTML({ r, ev, toplamTL: tt.totalTRY, netTL: tt.pvTRY, bekliyor, gerekenOnay: req?.role || "Limit tanımlı değil",
+    + onayIciHTML({ r, ev, toplamTL: tt.totalTRY, netTL: tt.pvTRY, bekliyor, baskaOnayBekler: bekliyor && settings().dortGoz !== false && kendiKarariMi(r, S.me?.id), gerekenOnay: req?.role || "Limit tanımlı değil",
       onaylayanlar: req ? onaylayabilecekler(settings(), req) : null, onerilenSecildi: chosenIsTop, gelis, sonOnayUstte: aps.state === "approved" });
 }

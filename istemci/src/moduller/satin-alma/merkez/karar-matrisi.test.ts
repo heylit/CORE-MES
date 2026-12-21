@@ -3,6 +3,7 @@ import type { AcilisCevabi, Talep, Teklif } from '#paylasilan/sozlesme/satin-alm
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import { S } from './store.ts';
 import { YAZAN_OTURUM, ekranliBagla, kartGerekcesi, kartGonder, reactYaz, sekme, talebiAc, talepYuklendi, testOturumuYaz } from './test-ekrani.ts';
+import { kendiKarariMi, onayaGonderilenleriUnut } from './karar-onayi.ts';
 import { gerekceyiYaz, kalemiAta, kalemiDahilEt, kararaDahil, secilemezNedeni, seciliTeklif, secimDurumu, secimiOnayaGonder, taslagiBirak } from './karar-matrisi.ts';
 
 // 4418 D9 ikinci tur: teklif tablosundaki seçim ve onaya gönderme karar adımının taslağı ve gönderme işlemidir (Test plan bakışı tur 2, 1).
@@ -32,12 +33,12 @@ const acilis = (t: Talep): AcilisCevabi => ({
 });
 type Istek = { yol: string; yontem: string; govde: unknown };
 
-afterEach(() => { vi.unstubAllGlobals(); testOturumuYaz(null); document.body.innerHTML = ''; taslagiBirak(); });
+afterEach(() => { vi.unstubAllGlobals(); testOturumuYaz(null); document.body.innerHTML = ''; taslagiBirak(); onayaGonderilenleriUnut(); });
 
-async function ac(t: Talep, istekler: Istek[], matris = true): Promise<{ kok: HTMLElement; kapat: () => void }> {
+async function ac(t: Talep, istekler: Istek[], matris = true, cevap?: (yol: string) => unknown): Promise<{ kok: HTMLElement; kapat: () => void }> {
   vi.stubGlobal('fetch', vi.fn(async (yol: string, init?: RequestInit) => {
     istekler.push({ yol: String(yol), yontem: init?.method ?? 'GET', govde: typeof init?.body === 'string' ? JSON.parse(init.body) : null });
-    return new Response(JSON.stringify(acilis(t)), { status: 200, headers: { 'content-type': 'application/json' } });
+    return new Response(JSON.stringify(cevap?.(String(yol)) ?? acilis(t)), { status: 200, headers: { 'content-type': 'application/json' } });
   }));
   testOturumuYaz(YAZAN_OTURUM);
   const kok = document.createElement('div');
@@ -102,6 +103,27 @@ describe('teklif tablosundan seçim karar adımıyla aynı (4418 D9)', () => {
     await vi.waitFor(() => expect(l.some((y) => y.yol.includes('/parcali-onaya-gonder'))).toBe(true));
     expect((l.find((y) => y.yol.includes('/parcali-onaya-gonder'))!.govde as { kalanKalemIdleri: string[] }).kalanKalemIdleri).toEqual([K2]);
     k.kapat();
+  });
+
+  // 4661 D2 madde 5: kararı başkası vermiş görünse de (ya da boş) bu oturumda Onaya gönder'e basan kişi için karar "kendi kararı"dır;
+  // Onayla kendi penceresini açar, dört gözde hiç çıkmaz. Tek ve parçalı gönderim ikisi de işaretler (sunucu cevabı kararVerenId taşımaz).
+  it('4661 D2: bu oturumda onaya gönderen için karar kendi kararıdır (tek ve parçalı gönderim)', async () => {
+    for (const [id, parcali] of [['00000000-0000-4000-8000-000000000911', false], ['00000000-0000-4000-8000-000000000912', true]] as const) {
+      const l: Istek[] = [];
+      const t = talep({ id, karar: null });
+      const ayrilan = { ...t, id: '00000000-0000-4000-8000-000000000913', no: 'ST-ORN-913' };
+      const k = await ac(t, l, true, (yol) => (yol.includes('/parcali-onaya-gonder') ? { kaynak: { ...t, durum: 'onayda' }, ayrilan } : undefined));
+      const r = S.requests[id]!;
+      expect(kendiKarariMi({ ...r, award: { ...(r.award ?? {}), kararVerenId: 'u9' } } as typeof r, '7')).toBe(false);
+      if (parcali) kalemiDahilEt(r, K2, false);
+      secimiOnayaGonder(r);
+      if (parcali) document.querySelector<HTMLElement>('[data-act="kr-gonder-evet"]')!.click();
+      await vi.waitFor(() => expect(l.some((y) => y.yontem !== 'GET' && (!parcali || y.yol.includes('/parcali-onaya-gonder')))).toBe(true));
+      await vi.waitFor(() => expect(kendiKarariMi({ ...S.requests[id]!, award: { ...(S.requests[id]!.award ?? {}), kararVerenId: 'u9' } } as typeof r, '7')).toBe(true));
+      // İşaret gönderen kişiye bağlıdır; aynı sekmede başka kişi için kendi kararı sayılmaz.
+      expect(kendiKarariMi({ ...S.requests[id]!, award: { ...(S.requests[id]!.award ?? {}), kararVerenId: 'u9' } } as typeof r, '8')).toBe(false);
+      k.kapat(); document.body.innerHTML = ''; taslagiBirak();
+    }
   });
 
   it('seçilemeyen hücrede neden yazar ve atama yapılmaz; karar adımında yapılan seçim tabloda da görünür', async () => {

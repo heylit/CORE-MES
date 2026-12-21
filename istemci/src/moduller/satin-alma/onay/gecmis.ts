@@ -16,6 +16,8 @@ export interface OnayGecmisiSatiri {
   durum: OnayDurumu; kararVerenAdi: string | null; vekaletenAdi: string | null;
   /** Dört göz kapalıyken talep edenin kendi talep onayı (4577). */
   dortGozsuz?: boolean;
+  /** 4661 D2: kararı verenin kendi kararını onayladığı kayıt. */
+  kendi?: boolean;
   /** Karar anı (ms); bekleyende null. */
   karar: number | null;
   not: string;
@@ -72,6 +74,7 @@ export function onayGecmisi(talepler: readonly PurchaseRequest[], o: GecmisOrtam
         gonderenAdi: siparis ? null : a?.by || null, gonderim: null, durum: x.decision === 'approved' ? 'onaylandi' : 'reddedildi',
         kararVerenAdi: x.name || o.ad(x.by) || null, vekaletenAdi: x.vekaleten ?? null, karar: x.at,
         not: siparis ? notSonrasi(x.note, SIPARIS_ONAY_NOTU) : x.note,
+        ...(!siparis && x.decision === 'approved' && !!a?.kararVerenId && x.by === a.kararVerenId ? { kendi: true } : {}),
       });
     }
     for (const h of r.log) {

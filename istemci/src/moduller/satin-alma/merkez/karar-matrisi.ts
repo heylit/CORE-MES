@@ -9,6 +9,7 @@ import { OPEN } from "./constants.ts";
 import { SIMGELER } from "../../../ortak/tasarim/simgeler.ts";
 import { S, V, backend, canWrite, saveRequest } from "./store.ts";
 import { kayitsizsaDurdur } from "./kayitsiz-firma-kopru.ts";
+import { onayaGonderildiIsaretle } from "./karar-onayi.ts";
 import {
   approvalState, awardTotals, evaluate, vsLast, itemCost, itemLineCost, optimalSplit, payText, terminMetni, planCost, requiredApprover, supName, supplierStats, validity,
   type EvalRow, type Evaluation,
@@ -340,6 +341,7 @@ function gonder(r: PurchaseRequest, kesin: boolean): void {
     closeModal();
     void backend.parcaliOnayaGonder(r.id, k.kalan.map((x) => x.id), n).then((s) => {
       if (!s) return;
+      onayaGonderildiIsaretle(r.id, S.me?.id);
       taslagiBirak();
       toast(`${k.secilen.length} kalem onaya gönderildi; ${k.kalan.length} kalem ${s.ayrilanNo} talebine ayrıldı`);
     });
@@ -347,6 +349,7 @@ function gonder(r: PurchaseRequest, kesin: boolean): void {
   }
   n.status = "approval";
   V.tab = "decision";
+  onayaGonderildiIsaretle(r.id, S.me?.id);
   taslagiBirak();
   saveRequest(n, k.award.mode === "split"
     ? `Kalem bazlı karar: ${k.kullanilan.map(ad).join(", ")}, ${tt ? money(tt.totalTRY, "TRY", 0) : ""}. Onaya gönderildi.`

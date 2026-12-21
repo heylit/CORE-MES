@@ -204,3 +204,19 @@ describe('4454: onay içi ön tablo ve karşılaştırma', () => {
     expect(k.querySelector('table.sa-oi-kars')).not.toBeNull();
   });
 });
+
+describe('4661 D2: kararı veren onay içinde', () => {
+  it('dört göz açıkken Onayla yok, bekleme yazısı var; kapalıyken Onayla durur', () => {
+    const r = talep({ award: { mode: 'single', quoteId: 'q1', reason: 'En uygun fiyat', by: '', decidedAt: '2026-09-02', approvals: [], kararVerenId: '7' } });
+    let k = kur(r);
+    expect(k.querySelector('[data-act="approve"]')).toBeNull();
+    expect(k.querySelector('[role="status"]')!.textContent).toBe('Başka bir yetkilinin onayı bekleniyor.');
+    S.settings = { ...DEFAULT_SETTINGS, approvalLimits: [{ max: null, role: 'Genel müdür' }], dortGoz: false };
+    bump();
+    k = document.createElement('div'); k.innerHTML = viewApproval(r);
+    expect(k.querySelectorAll('[data-act="approve"]').length).toBe(2);
+    const b = talep();
+    k = kur(b);
+    expect(k.querySelectorAll('[data-act="approve"]').length).toBe(2);
+  });
+});

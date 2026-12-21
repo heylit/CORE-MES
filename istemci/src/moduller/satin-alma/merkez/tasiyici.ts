@@ -83,6 +83,7 @@ export function talepEkrana(t: Talep): PurchaseRequest {
     splits: Object.fromEntries(k.bolunme.map((b) => [b.kalemId, b.teklifId])),
     reason: k.gerekce,
     by: k.kararVerenAdi ?? '',
+    kararVerenId: k.kararVerenKisiId === null ? null : String(k.kararVerenKisiId),
     decidedAt: k.kararTarihi,
     approvals: t.onaylar.map((o): Approval => ({
       id: o.id, at: ms(o.zaman), by: kullaniciEkle(o.kisiId, o.kisiAdi), name: o.kisiAdi ?? '', decision: o.sonuc === 'onay' ? 'approved' : 'rejected', note: o.notlar, vekaleten: o.vekaletenAdi ?? null,

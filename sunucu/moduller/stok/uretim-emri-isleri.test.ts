@@ -109,7 +109,6 @@ describe('4655 D1 stok: üretim emri işleri (gerçek PostgreSQL)', () => {
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     return c.govde;
   };
-  const emirSatiri = async (e: number, kim = 'depo') => (await isler(kim)).satirlar.find((s) => s.anahtar === `emir:${e}`);
   const hazirla = (e: number, kimlik: string, kim = 'depo') => istek<EmirMalzemeHazirlaCevabi>(kim, 'POST', `/stok/uretim-emirleri/${e}/malzeme-hazirla`, { kaynakKimligi: kimlik });
   const istekler = (e: number) => o().sahip.sorgu<{ id: number; durum: string; miktar: string; uretim_emri_id: number; istasyon_id: number | null }>(
     'SELECT id, durum, miktar::text, uretim_emri_id, istasyon_id FROM stok_malzeme_istegi WHERE uretim_emri_id = $1 ORDER BY id', [e]);
@@ -199,7 +198,7 @@ describe('4655 D1 stok: üretim emri işleri (gerçek PostgreSQL)', () => {
     assert.deepEqual(d.govde.altEmirIdleri.map((k) => l.satirlar.find((s) => s.emirId === k)?.adet), [1, 3]);
   });
 
-  test('T5: Malzeme hazırla burada ve Depo işlerinde aynı kayıt; satır Malzeme teslim et olur, istek no ve durumu yazar', async () => {
+  test('T5: Malzeme hazırla burada, istek Depo işlerinde aynı kayıt; satır Malzeme teslim et olur, istek no ve durumu yazar', async () => {
     const hm = await kart('hammadde');
     const ist = await istasyon();
     const emir = await emirAc(await kart('yarimamul'), 2, ist.makine, [{ malzemeNo: hm, miktar: '1' }]);
@@ -209,8 +208,9 @@ describe('4655 D1 stok: üretim emri işleri (gerçek PostgreSQL)', () => {
     assert.deepEqual(s?.siradaki, { anahtar: 'teslim-et', kayitId: h.govde.istekler[0]!.id });
     assert.deepEqual(s?.malzeme?.istek, { id: h.govde.istekler[0]!.id, no: h.govde.istekler[0]!.no, durum: 'Hazırlanıyor' });
     assert.equal(s?.asama.metin, 'Malzeme: Hazırlanıyor');
-    // Depo işlerindeki emir satırı aynı isteği teslim eder (tek kayıt).
-    assert.deepEqual((await emirSatiri(emir.id))?.eylemler, [{ anahtar: 'teslim-et', kayitId: h.govde.istekler[0]!.id }]);
+    // 4655 D5: Depo işlerinde emir satırı yok; hazırlanan istek orada satır açmaz (hazırlanıyor durumu depo işi sayılmaz), teslim buradan.
+    const d = await isler();
+    assert.ok(!d.satirlar.some((x) => x.anahtar === `emir:${emir.id}` || x.anahtar === `istek:${h.govde.istekler[0]!.id}`));
   });
 
   // Risk 3 / Test b: iki sayfadan aynı anda ayrı basış: biri 200, öbürü 409; istek bir kez açılır.

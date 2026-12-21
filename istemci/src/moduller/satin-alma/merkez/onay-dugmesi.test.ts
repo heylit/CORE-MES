@@ -6,7 +6,7 @@ import { YAZAN_OTURUM, ekranliBagla, talebiAc, talepYuklendi, sekme, testOturumu
 
 const K1 = '00000000-0000-4000-8000-0000000000c1';
 const QA = '00000000-0000-4000-8000-0000000000a1';
-// Kişi ve tedarikçi uydurmadır.
+// Kişi ve tedarikçi uydurmadır. Kararı başkası verdi (8): dört gözde kararı verenin Onayla'sı yoktur (4661 D2).
 const t: Talep = {
   id: '00000000-0000-4000-8000-000000000301', no: 'ST-2026-001', baslik: 'Deneme talep', birim: null, talepEdenKisiId: 5, talepEdenAdi: 'Deneme Kişi', teslimYontemi: null, uretimEmriId: null, uretimEmriNo: null, acanKisiId: 5,
   oncelik: 'normal', ihtiyacTarihi: null, notlar: '', durum: 'onayda', iptalNedeni: '', agirliklar: null,
@@ -15,7 +15,7 @@ const t: Talep = {
   teklifler: [{ id: QA, firmaId: 3, tedarikciAdi: 'Deneme A', teklifTarihi: '2026-10-05', gecerlilik: null, paraBirimi: 'TRY', kur: null, iskontoYuzdesi: '0',
     nakliye: '0', digerMasraf: '0', teslimSekli: '', nakliyeDahil: true, terminGun: 7, vadeGun: 30, avansYuzdesi: '0', garantiAy: null,
     teknikUygun: true, notlar: '', ilkToplam: null, revizyon: 0, fiyatlar: [{ kalemId: K1, birimFiyat: '100' }] }],
-  karar: { mod: 'tek', teklifId: QA, bolunme: [], gerekce: '', kararVerenKisiId: 7, kararVerenAdi: 'Deneme Alıcı', kararTarihi: '2026-10-06', ogrenilenler: '', sabitKurlar: [], siparisler: [] },
+  karar: { mod: 'tek', teklifId: QA, bolunme: [], gerekce: '', kararVerenKisiId: 8, kararVerenAdi: 'Deneme Karar', kararTarihi: '2026-10-06', ogrenilenler: '', sabitKurlar: [], siparisler: [] },
   onaylar: [], hareketler: [], senaryolar: [], surum: 2, olusturma: '2026-10-01T08:00:00.000Z', guncelleme: '2026-10-06T08:00:00.000Z',
 };
 const acilis: AcilisCevabi = {

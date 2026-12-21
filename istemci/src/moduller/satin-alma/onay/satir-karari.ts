@@ -1,6 +1,6 @@
-import { kararOnayiKaydi } from '../merkez/karar-onayi.ts';
+import { kararOnayiKaydi, kendiKarariMi } from '../merkez/karar-onayi.ts';
 import { onaylayabilir } from '../merkez/roles.ts';
-import { S, backend, canWrite, saveRequest, yazimSonucu } from '../merkez/store.ts';
+import { S, backend, canWrite, saveRequest, settings, yazimSonucu } from '../merkez/store.ts';
 import { toast } from '../merkez/ui.ts';
 import type { OnayGecmisiSatiri } from './gecmis.ts';
 
@@ -12,6 +12,15 @@ export type SatirSonucu = 'onay' | 'ret';
 export function satirKarariVerilir(s: OnayGecmisiSatiri): boolean {
   return s.durum === 'bekliyor' && onaylayabilir();
 }
+// 4661 D2: bekleyen karar onayını kararı veren mi veriyor (pencere uyarır); talep onayında talebi açan ya da talep eden.
+export function kendiSatiri(s: OnayGecmisiSatiri): boolean {
+  const r = S.requests[s.talepId];
+  if (!r || s.durum !== 'bekliyor') return false;
+  if (s.tur === 'karar') return kendiKarariMi(r, S.me?.id);
+  return s.tur === 'talep' && S.me?.id !== undefined && r.acanKisiId !== undefined && String(r.acanKisiId) === S.me.id;
+}
+// Dört göz açıkken kendi kararına (talebine) Onayla çıkmaz; sunucu da reddeder. Ret serbesttir.
+export const onaylaGorunur = (s: OnayGecmisiSatiri): boolean => !(kendiSatiri(s) && settings().dortGoz !== false);
 
 export async function satirKarari(s: OnayGecmisiSatiri, sonuc: SatirSonucu, not: string): Promise<boolean> {
   const r = S.requests[s.talepId];
