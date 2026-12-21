@@ -325,6 +325,10 @@ describe('4549 iş emri adayları (gerçek PostgreSQL)', () => {
     assert.deepEqual([p.planlanan?.tur, p.planlanan?.id, p.kaynak?.id], ['makine', m2, m1], 'planlanan plandaki makine, seçilen iş emrindeki');
     const k = await oku(kisili);
     assert.deepEqual([k.planlanan?.tur, k.planlanan?.id], ['kisi', kisi]);
+    // Ad plandaki kaynağın gerçek adıdır (iş emrinde geçmeyen makine ve kişi de adıyla gelir).
+    const makineAdi = (await o().sahip.tek<{ ad: string }>('SELECT ad FROM makine WHERE id = $1', [m2]))!.ad;
+    assert.equal(p.planlanan?.ad, makineAdi);
+    assert.equal(k.planlanan?.ad, (await o().sahip.tek<{ ad: string }>('SELECT ad FROM kisi WHERE id = $1', [kisi]))!.ad);
     assert.equal((await oku(plansiz)).planlanan, null, 'plansız iş emri');
     const onceki = planlananKaynakCozucusu(null);
     try {
