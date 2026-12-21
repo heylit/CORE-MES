@@ -20,7 +20,7 @@ import { BIRLESMIS_LOT, HURDA_LOTU, KARANTINA_BEKLER, LOT_AKISI_ESKI_YOL, LOT_HE
 import { binde } from './kurallar.ts';
 import { bakiyeDegistir, hareket } from './servis/ortak.ts';
 import { hareketYaz } from './sorgular.ts';
-import { ISTEK_HAZIRLANDI } from './servis/teslim.ts';
+import { ISTEK_HAZIRLANDI, istasyonKonumuBul } from './servis/teslim.ts';
 import { teslimAl as teslimAlServisi, teslimGonder } from './servis/uretim.ts';
 import { KARANTINA_BAGSIZ, karantinaAyir, karantinaKarari, type KarantinaIstegi, type KarantinaKarariIstegi } from './servis/uretim-lotu.ts';
 
@@ -536,6 +536,9 @@ describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
     assert.equal((await toplaVeBitir(t)).durum, 200);
     const ul = (await lotlar()).find((x) => x.uretimEmriId === e)!;
     const yol = { h, miktar: '4', kaynak: { konumId: hazirlikKonumu }, hedef: { istasyonId: a }, ul: ul.id };
+    // İstasyonun stok konumu yarıştan önce açılır: gönderim konumu lot kilidinden önce açar; test lotu elle önce kilitlediği için konum
+    // burada açılmasa iki gönderim konum satırında ve lot satırında çapraz bekler (40P01; kurban sırası işletim sistemine göre değişir).
+    await o().vt.tx((d) => istasyonKonumuBul(d, a, 'hedef'));
     // Lot satırı kilitliyken (öteki gönderen) gelen gönderim bekler; kilit bırakılınca yoldaki lotu görür ve 409 döner (T4).
     let bekleyen: Promise<Cevap<Teslim>> | undefined;
     const ts = await o().vt.tx(async (d) => {
