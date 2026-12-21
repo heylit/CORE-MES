@@ -464,7 +464,8 @@ export function SayacKadrani({ is, etiket, birim, duzelt, cevrim, hatali, yanEti
   );
 }
 
-export interface SayimTusu { etiket: string; simge: 'plus' | 'minus' | 'trash' | 'layers'; ton: 'iyi' | 'hurda' | 'duz'; kapali: boolean; aria?: string; bas: () => void }
+// alt: tuşun altındaki kısa satır (Hatalı −1'de silinecek kaydın nedeni ya da "Kaliteden düzeltilir").
+export interface SayimTusu { etiket: string; simge: 'plus' | 'minus' | 'trash' | 'layers'; ton: 'iyi' | 'hurda' | 'duz'; kapali: boolean; aria?: string; alt?: string; bas: () => void }
 // 4637 F2: genişte tuşlar iki grupta; "Düzelt" grubunun başlığı görünür (−1 tuşları +1'lerden ayrı durur).
 export function SayimTuslari({ tuslar, etiket }: { tuslar: readonly SayimTusu[]; etiket?: string }) {
   if (!tuslar.length) return null;
@@ -474,6 +475,7 @@ export function SayimTuslari({ tuslar, etiket }: { tuslar: readonly SayimTusu[];
       {tuslar.map((t) => (
         <button key={t.etiket} type="button" className="tc-ay1-tus" data-tur={t.ton} data-duzeltme={t.simge === 'minus' || undefined} disabled={t.kapali} onClick={t.bas} aria-label={t.aria}>
           <Simge ad={t.simge} />{t.etiket}
+          {t.alt ? <span className="tc-ay1-tus-alt">{t.alt}</span> : null}
         </button>
       ))}
     </div>

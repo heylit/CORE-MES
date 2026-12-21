@@ -114,7 +114,7 @@ describe('4271 alışma kipi: ortak cihazda kişi kartı', () => {
     // Hurda kartı ancak cihaz 20 dakika boş kaldıysa ister (KisiGuvencesi); saat 21 dakika ileri alınır, dokunuş boşluğu işler.
     const asil = Date.now.bind(Date);
     vi.spyOn(Date, 'now').mockImplementation(() => asil() + 21 * 60 * 1000);
-    const hatali = await screen.findByRole('button', { name: /^Hatalı/ }, { timeout: 10000 });
+    const hatali = await screen.findByRole('button', { name: /^Hatalı$/ }, { timeout: 10000 });
     fireEvent.pointerDown(hatali);
     fireEvent.click(hatali);
     await waitFor(() => { expect(izler).toContainEqual({ isEmriId: 810, eylem: 'hurda' }); }, { timeout: 10000 });

@@ -74,6 +74,13 @@ export function hataliIstegi(pkg: TmiPaketi | null | undefined, g: HataliGirdisi
   };
 }
 
+// 4637 D6b (Hatalı −1): son hatalı kaydının adresi emir ve adımdır; adımı paketten bilinmeyen emir paketinde tuş kapalı kalır.
+export function hataliIptalYeri(pkg: TmiPaketi | null | undefined): { emirId: number; isEmriId: number } | null {
+  const emirId = tmiEmirId(pkg);
+  const isEmriId = paketAdimi(pkg);
+  return emirId === null || isEmriId === null ? null : { emirId, isEmriId };
+}
+
 /* ── hatalı parça (1034): operatör yalnız nedeni ve adedi seçer; rework, hurda ya da red kararını kalite verir ── */
 // enCok: adımda henüz sayılmamış adet (TMI üst sınırı); bilinmiyorsa null, ekran sınır koymaz, sunucu denetler.
 export function HataliPenceresi({ nedenler, yukleniyor, kapat, kaydet, enCok = null }: {

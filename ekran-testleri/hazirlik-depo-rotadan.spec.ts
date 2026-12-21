@@ -19,6 +19,7 @@ test.describe('3702 Depo paketi rotadan', () => {
   test('boş depo paketi açılınca dolar; kaynak satırı, elle değişiklik ve eksik kalem işareti sayfayı taşırmaz', async ({ page, ac }, bilgi) => {
     const yazilanlar: unknown[] = [];
     await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: 'depo-1', surum: 1, govde: paket('depo-1') }] } }));
+    await page.route('**/api/uretim-emirleri/*/hatali-kayitlari/iptal-adayi*', (r) => r.fulfill({ json: { kayit: null, engel: null, bitis: null } }));
     await page.route('**/api/arkon/belgeler/pkgs/depo-1/yaz', (r) => { yazilanlar.push(r.request().postDataJSON()); return r.fulfill({ json: { sonuc: 'yazildi', surum: 2 } }); });
     await ac('/arkon/hazirlik');
     // 4487 B: iş paketi geniş ekranda tablonun yanında, dar ekranda listenin yerinde açılan bölgedir.

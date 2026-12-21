@@ -27,6 +27,7 @@ async function terminaliAc(page: Page, git: (yol: string) => Promise<void>, onay
   const cevap = () => ({ malzemeNo: 31, bilgiSayisi: 1, onaylayabilir,
     uygulanmali: NOTLAR.map((n) => ({ ...n, onay: onayli.has(n.id) ? { kisi: 'Deneme Operatör', zaman: '2026-12-09T09:30:00.000Z' } : null })) });
   await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: paket.id, surum: 1, govde: paket }] } }));
+  await page.route('**/api/uretim-emirleri/*/hatali-kayitlari/iptal-adayi*', (r) => r.fulfill({ json: { kayit: null, engel: null, bitis: null } }));
   await page.route(`**/api/adimli-emirler/${String(EMIR)}/hazirlik`, (r) => r.fulfill({ json: { maddeler: [], muafiyetler: [], isEmirleri: [] } }));
   await page.route(`**/api/uretim-emirleri/${String(EMIR)}`, (r) => r.fulfill({ json: { adimlar: [] } }));
   await page.route(`**/api/uretim-emirleri/${String(EMIR)}/is-emirleri/${String(IS_EMRI)}/ders-seridi`, (r) => r.fulfill({ json: cevap() }));

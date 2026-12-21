@@ -34,6 +34,7 @@ async function kur(page: Page, genislik: number, yukseklik: number, buyuk: boole
   await page.route('**/api/uretim-emirleri/9905', (r) => r.fulfill({ json: { adimlar: [] } }));
   await page.route('**/api/arkon/is-emirleri/*/sahne', (r) => r.fulfill({ json: { sahne: null } }));
   await page.route('**/api/arkon/is-emirleri/*/talimat-medyasi', (r) => r.fulfill({ json: { adimlar: [] } }));
+  await page.route('**/api/uretim-emirleri/*/hatali-kayitlari/iptal-adayi*', (r) => r.fulfill({ json: { kayit: null, engel: null, bitis: null } }));
   if (buyuk) await yazi130(page);
   await ac('/uretim-terminali');
   // 4637: sekmeler sağ kenardaki açılır sekmeden açılan pencerededir; Teknik resim sekmesiyle açılır.
