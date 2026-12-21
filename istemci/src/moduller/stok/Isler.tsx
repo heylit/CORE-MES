@@ -100,7 +100,7 @@ function IsPenceresiAc({ pencere, kabulSatiri, istek, bakiye, kapat }: { pencere
   );
 }
 // Malzeme isteğinin satırdaki teslimi İstekler listesindeki teslim penceresidir (adıma teslim dahil, 4475).
-function IstekTeslimPenceresi({ id, kapat }: { id: number; kapat: () => void }) {
+export function IstekTeslimPenceresi({ id, kapat }: { id: number; kapat: () => void }) {
   const i = useQuery({ queryKey: anahtarlar.ayrinti('malzeme-istegi', id), queryFn: () => api.get<MalzemeIstegiCevabi>(`/stok/malzeme-istekleri/${id}`) });
   if (i.data) return <IstekTeslimi istek={i.data.istek} kapat={kapat} />;
   return (

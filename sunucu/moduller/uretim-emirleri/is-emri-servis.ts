@@ -662,7 +662,7 @@ function kaynakAdi(ad: Adlar, k: { makineId: number | null; kisiId: number | nul
 
 const istasyonAdi = (ad: Adlar, id: number | null) => (id === null ? null : ad.istasyon.get(id) ?? { id, kod: null, ad: `#${id}` });
 
-function fasonOzeti(hareketler: readonly FasonHareketiSatiri[]) {
+export function fasonOzeti(hareketler: readonly FasonHareketiSatiri[]) {
   let gonderilen = 0;
   let donenSaglam = 0;
   let donenHurda = 0;

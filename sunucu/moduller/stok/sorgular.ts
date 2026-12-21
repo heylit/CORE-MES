@@ -121,7 +121,7 @@ export { type UretimLotuHam, uretimLotlariListe, emirLotAkisinda, emirAkisiYaz, 
   lotunKoku, type KokSayacHam, kokSayaclariKilitle, kokSayaclariYaz, cocukLotAc, soyYaz, lotunStokluPartileri, konumdakiEmirLotlari,
   type KaliteKarariLotu, karantinaBagla, karantinaLotuBul, bagsizKarantinaLotlari, kaliteKarariYaz, karantinaIzVar,
   type BirlesmeLotuHam, birlesmeLotlari, lotPartileri, lotSoyu, type LotSoyuHam } from './sorgular/uretim-lotu/sorgular.ts';
-export { type UretimLotuStokHam, uretimLotlariStogu, uretimLotlariYoldaki } from './sorgular/uretim-lotu/sorgular.ts';
+export { type UretimLotuStokHam, emirlerinAcikLotlari, uretimLotlariStogu, uretimLotlariYoldaki } from './sorgular/uretim-lotu/sorgular.ts';
 // 4620 D7a
 export { emrinLotAdedi, sahipsizAdayLotlar } from './sorgular/uretim-lotu/sorgular.ts';
 export { lotEmirleri, lotUstleri, partiLotlari, tuketimSoyuGeriAl, tuketimSoyuYaz } from './sorgular/uretim-lotu/sorgular.ts';

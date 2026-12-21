@@ -32,6 +32,12 @@ export const uretimLotlariStogu = (db: Db, lotIdler: readonly number[]): Promise
        FROM stok_parti p JOIN stok_bakiye b ON b.parti_id = p.id JOIN stok_konum k ON k.id = b.konum_id
       WHERE p.refakat_partisi_id = ANY($1::int[]) AND b.miktar > 0
       ORDER BY p.refakat_partisi_id, p.id, b.ilk_giris, b.id`, [lotIdler]);
+// 4655: emirlerin açık (iptal ve birleşmiş olmayan) üretim lotları; Üretim emri işleri adetlerin yerini bunlardan okur.
+export const emirlerinAcikLotlari = (db: Db, emirIdler: readonly number[]): Promise<{ id: number; uretimEmriId: number }[]> =>
+  emirIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `SELECT id, uretim_emri_id AS "uretimEmriId" FROM stok_refakat_partisi
+      WHERE uretim_emri_id = ANY($1::int[]) AND lot_no IS NOT NULL AND durum = 'acik' AND birlestigi_refakat_partisi_id IS NULL
+      ORDER BY uretim_emri_id, id`, [[...new Set(emirIdler)]]);
 // Listedeki lotların yoldaki teslimi (lot yoldayken ikinci teslim açılmaz, T4: lot başına en çok bir).
 export const uretimLotlariYoldaki = (db: Db, lotIdler: readonly number[]): Promise<{ lotId: number; teslimNo: string; hedefKod: string | null }[]> =>
   lotIdler.length === 0 ? Promise.resolve([]) : db.sorgu(

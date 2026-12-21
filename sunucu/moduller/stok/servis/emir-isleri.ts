@@ -16,9 +16,10 @@ import { depodakiMiktar, malzemeIstegiGecir } from './teslim.ts';
 // ana emir) satır açmaz; kolları kendi satırıdır.
 const ACIK_ISTEK: readonly MalzemeIstegiDurumu[] = ['acik', 'stok_yok', 'hazirlaniyor', 'hazirlandi'];
 
-interface IlkAdim { girdi: EmirIsiGirdisi; istasyonId: number | null; acikIstekler: { id: number; malzemeId: number; miktar: string }[] }
+export interface IlkAdim { girdi: EmirIsiGirdisi; istasyonId: number | null; acikIstekler: { id: number; no: string; malzemeId: number; miktar: string }[] }
 type TedarikOku = typeof emirTedarikDurumlari;
-async function ilkAdimlar(db: Db, emirler: readonly AcikEmirKimligi[], tedarikOku: TedarikOku = emirTedarikDurumlari): Promise<IlkAdim[]> {
+// 4655: Üretim emri işleri aynı okumayı kullanır (emir satırıyla aynı aşama ve eylem).
+export async function ilkAdimlar(db: Db, emirler: readonly AcikEmirKimligi[], tedarikOku: TedarikOku = emirTedarikDurumlari): Promise<IlkAdim[]> {
   const uygun = emirler.filter((e) => e.malzemeNo !== null);
   const ids = uygun.map((e) => e.id);
   if (ids.length === 0) return [];
@@ -52,7 +53,7 @@ async function ilkAdimlar(db: Db, emirler: readonly AcikEmirKimligi[], tedarikOk
           .map((t) => ({ asama: t.asama, talepNo: t.talepNo, talepDurumu: t.talepDurumu, siparisNo: t.siparisNo, termin: t.termin })),
       },
       istasyonId: istasyon?.id ?? null,
-      acikIstekler: acik.map((i) => ({ id: i.istekId, malzemeId: i.malzemeId, miktar: i.miktar })),
+      acikIstekler: acik.map((i) => ({ id: i.istekId, no: i.no, malzemeId: i.malzemeId, miktar: i.miktar })),
     });
   }
   return sonuc;
