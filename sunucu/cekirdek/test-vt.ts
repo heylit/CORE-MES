@@ -1,4 +1,6 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ayarOku, gocKimligiOku, testAyari } from './ayar.ts';
 import type { Ayar, GocAyari } from './ayar.ts';
@@ -143,8 +145,129 @@ export async function testSemasiAc(onek: string): Promise<TestVeritabani> {
   };
 }
 
+// Şablon kipi (4671): her dosya bütün göçleri kendi şemasına yeniden uygulamak yerine, göçleri bir kez uygulanmış
+// şablon veritabanından CREATE DATABASE ... TEMPLATE ile kendi veritabanını alır (dosya başına ~10 sn yerine ~0,2 sn).
+// Kurucu kimliği yalnız test kümesinde vardır (CREATEDB, pg_signal_backend); tanımlı değilse eski yol (şema + göç) kalır.
+// Göç sırasının kendisi bu yoldan denenmez: boş veritabanına bütün göçler CI'da ve teslim denemesinde ayrı adımdır.
+export const SABLON_SEMASI = 't_sablon';
+const SABLON_KILIDI = 7402100003;
+
+interface Kurucu { kullanici: string; parola: string }
+export function kurucuOku(env: NodeJS.ProcessEnv = process.env): Kurucu | null {
+  const kullanici = env['TMIV2_TEST_SABLON_KULLANICI']?.trim();
+  const parola = env['TMIV2_TEST_SABLON_PAROLA'] ?? '';
+  return kullanici ? { kullanici, parola } : null;
+}
+
+// Şablonun adı göç klasörünün içeriğinden türer: göç eklenince ya da değişince yeni şablon kurulur, eskisi kullanılmaz.
+export function sablonAdi(klasor: string = GOC_KLASORU): string {
+  const h = createHash('sha256');
+  for (const ad of readdirSync(klasor).filter((a) => a.endsWith('.sql')).sort()) h.update(ad).update('\0').update(readFileSync(join(klasor, ad))).update('\0');
+  return `tmiv2_sablon_${h.digest('hex').slice(0, 12)}`;
+}
+
+async function sablonuHazirla(ayar: Ayar & GocAyari, kurucu: Kurucu, ad: string): Promise<void> {
+  const hazirMi = async (db: Pick<Veritabani, 'tek'>): Promise<boolean> =>
+    (await db.tek<{ hazir: boolean }>('SELECT datistemplate AS hazir FROM pg_database WHERE datname = $1', [ad]))?.hazir === true;
+  const pgKurucu = (veritabani: string): Veritabani => veritabaniAc({ pg: { ...ayar.pg, ...kurucu, veritabani } });
+  const kilit = pgKurucu('postgres');
+  try {
+    if (await hazirMi(kilit)) return;
+    // Aynı anda açılan dosyalardan yalnız biri kurar; ötekiler oturum kilidini bekler, sonra hazır şablonu bulur.
+    // CREATE DATABASE transaction içinde koşamaz: kilit oturum düzeyindedir ve tek bağlantılı havuzda tutulur.
+    await kilit.tx(async (db) => {
+      await db.sorgu('SET LOCAL statement_timeout = 0');
+      await db.sorgu('SELECT pg_advisory_xact_lock($1)', [SABLON_KILIDI]);
+      if (await hazirMi(db)) return;
+      const yarim = `${ad}_yarim`;
+      const ayri = pgKurucu('postgres');
+      try {
+        await ayri.sorgu(`DROP DATABASE IF EXISTS ${yarim} WITH (FORCE)`);
+        await ayri.sorgu(`CREATE DATABASE ${yarim} TEMPLATE template0`);
+      } finally { await ayri.kapat(); }
+      // kurulum.sql'in veritabanına özel kısmı: veritabanının sahibi (kurucu) hakları verir, göç kullanıcısı kendi varsayılan
+      // yetkilerini yazar. public şemasının sahibi değişmez (kurucu göç kullanıcısının üyesi değildir); göç CREATE hakkıyla kurar.
+      const sahibi = pgKurucu(yarim);
+      try {
+        for (const komut of [
+          `REVOKE ALL ON DATABASE ${yarim} FROM PUBLIC`,
+          `GRANT CONNECT ON DATABASE ${yarim} TO ${ayar.pg.kullanici}`,
+          `GRANT CONNECT, CREATE ON DATABASE ${yarim} TO ${ayar.goc.kullanici}`,
+          'REVOKE ALL ON SCHEMA public FROM PUBLIC',
+          `GRANT USAGE, CREATE ON SCHEMA public TO ${ayar.goc.kullanici}`,
+          `GRANT USAGE ON SCHEMA public TO ${ayar.pg.kullanici}`,
+        ]) await sahibi.sorgu(komut);
+      } finally { await sahibi.kapat(); }
+      const sahip = sahipHavuzuAc({ ...ayar, pg: { ...ayar.pg, veritabani: yarim } }, {});
+      try {
+        for (const komut of [
+          `ALTER DEFAULT PRIVILEGES GRANT USAGE ON SCHEMAS TO ${ayar.pg.kullanici}`,
+          `ALTER DEFAULT PRIVILEGES GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${ayar.pg.kullanici}`,
+          `ALTER DEFAULT PRIVILEGES GRANT USAGE, SELECT ON SEQUENCES TO ${ayar.pg.kullanici}`,
+          'ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC',
+          `ALTER DEFAULT PRIVILEGES GRANT EXECUTE ON FUNCTIONS TO ${ayar.pg.kullanici}`,
+          `CREATE SCHEMA ${SABLON_SEMASI}`,
+        ]) await sahip.sorgu(komut);
+      } finally { await sahip.kapat(); }
+      await gocleriUygula({ ...ayar, pg: { ...ayar.pg, veritabani: yarim } }, GOC_KLASORU, { sema: SABLON_SEMASI });
+      const son = pgKurucu('postgres');
+      try {
+        await son.sorgu(`ALTER DATABASE ${yarim} RENAME TO ${ad}`);
+        await son.sorgu(`ALTER DATABASE ${ad} WITH IS_TEMPLATE true`);
+      } finally { await son.kapat(); }
+    });
+  } finally {
+    await kilit.kapat();
+  }
+}
+
+async function artikVeritabanlariniSil(kurucu: Veritabani): Promise<void> {
+  const simdiSn = Math.floor(Date.now() / 1000);
+  const vtler = await kurucu.sorgu<{ ad: string }>("SELECT datname::text AS ad FROM pg_database WHERE left(datname, 2) = 't_'");
+  for (const { ad } of vtler) if (artikMi(ad, simdiSn)) await kurucu.sorgu(`DROP DATABASE IF EXISTS ${tirnakla(ad)} WITH (FORCE)`).catch(() => undefined);
+}
+
+async function sablondanKur(onek: string, k: Kurucu): Promise<TestVeritabani> {
+  const temel = { ...testAyari(ayarOku()), goc: gocKimligiOku() };
+  const kurucu = veritabaniAc({ pg: { ...temel.pg, ...k, veritabani: 'postgres' } });
+  const vtAdi = testSemaAdi(onek);
+  try {
+    const sablon = sablonAdi();
+    await sablonuHazirla(temel, k, sablon);
+    await artikVeritabanlariniSil(kurucu);
+    await kurucu.sorgu(`CREATE DATABASE ${vtAdi} TEMPLATE ${sablon} STRATEGY FILE_COPY`);
+    // Veritabanı düzeyindeki haklar şablondan kopyalanmaz (pg_database ortak katalogdadır): klona yeniden verilir.
+    // Göç kullanıcısının CREATE hakkı şema adı değiştiren testler (ALTER SCHEMA ... RENAME) için gereklidir.
+    await kurucu.sorgu(`REVOKE ALL ON DATABASE ${vtAdi} FROM PUBLIC`);
+    await kurucu.sorgu(`GRANT CONNECT ON DATABASE ${vtAdi} TO ${temel.pg.kullanici}`);
+    await kurucu.sorgu(`GRANT CONNECT, CREATE ON DATABASE ${vtAdi} TO ${temel.goc.kullanici}`);
+  } finally {
+    await kurucu.kapat();
+  }
+  const ayar = { ...temel, pg: { ...temel.pg, veritabani: vtAdi } };
+  const sahip = sahipHavuzuAc(ayar, { sema: SABLON_SEMASI });
+  const vt = veritabaniAc(ayar, { sema: SABLON_SEMASI });
+  return {
+    vt,
+    sahip,
+    ayar,
+    sema: SABLON_SEMASI,
+    async kaldir(): Promise<void> {
+      try {
+        await vt.kapat();
+      } finally {
+        await sahip.kapat();
+        const silici = veritabaniAc({ pg: { ...temel.pg, ...k, veritabani: 'postgres' } });
+        try { await silici.sorgu(`DROP DATABASE IF EXISTS ${vtAdi} WITH (FORCE)`); } finally { await silici.kapat(); }
+      }
+    },
+  };
+}
+
 // Her test dosyası kendi şemasında, bütün göçler uygulanmış boş bir veritabanıyla çalışır.
 export async function testVeritabaniKur(onek: string): Promise<TestVeritabani> {
+  const kurucu = kurucuOku();
+  if (kurucu) return sablondanKur(onek, kurucu);
   const ortam = await testSemasiAc(onek);
   await gocleriUygula(ortam.ayar, GOC_KLASORU, { sema: ortam.sema });
   return ortam;

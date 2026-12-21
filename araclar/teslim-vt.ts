@@ -264,6 +264,14 @@ export function tipPlani(dosyalar: readonly string[], projeler: readonly string[
     .map((p) => ({ ad: `tip denetimi (${p})`, argv: ['node', TSC, '-p', p, '--singleThreaded'] }));
 }
 
+// Şablonla dosya kurulumu ucuzlayınca darboğaz testlerin kendisidir; 4 çekirdekli kapta 6 eşzamanlı dosya, node varsayılanından
+// (çekirdek - 1) hızlıydı (4671 ölçümü: stok 5:18 -> 3:58 dk). Komut kendi değerini verdiyse dokunulmaz.
+export const VT_ESZAMANLI = 6;
+export const eszamanliEkle = (argv: readonly string[]): string[] =>
+  argv.includes('--test') && !argv.some((x) => x.startsWith('--test-concurrency'))
+    ? argv.flatMap((x) => (x === '--test' ? [x, `--test-concurrency=${String(VT_ESZAMANLI)}`] : [x]))
+    : [...argv];
+
 const NODE_TEST = ['node', '--import', './araclar/ortam-yukle-goc.ts', '--import', './araclar/kablolama-yukle.ts', '--test'];
 
 // Değişen dosyalardan koşulacak testler: modül klasörü o modülün testleri (test:modul ile aynı tanım), çekirdek ve
@@ -358,6 +366,9 @@ export function denemeOrtami(port: number, temel: NodeJS.ProcessEnv = process.en
     TMIV2_PG_HAVUZ: '10',
     TMIV2_PG_KILIT_SURE_MS: '5000',
     TMIV2_PG_BOS_TX_SURE_MS: '30000',
+    // Test dosyaları göçlü şablondan kopyalanır (4671); kurucu rolünü kümeye vtDenemesi açar.
+    TMIV2_TEST_SABLON_KULLANICI: 'tmiv2_test_kurucu',
+    TMIV2_TEST_SABLON_PAROLA: 'tmiv2-kurucu',
   };
 }
 
@@ -591,11 +602,13 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
       // CI sunucu test işindeki gibi yalnız test veritabanı vardır; asıl veritabanına dayanan test burada düşer.
       psql('postgres', ['-c', 'CREATE DATABASE tmiv2_test']);
       psql('tmiv2_test', ['-v', 'goc_parola=tmiv2-goc', '-v', 'uygulama_parola=tmiv2-uygulama', '-f', join(agac, 'araclar', 'vt', 'kurulum.sql')]);
+      // Şablon kurucusu (4671): test veritabanlarını göçlü şablondan kopyalar ve atar; açık bağlantıyı kesebilmesi için pg_signal_backend.
+      psql('postgres', ['-c', "CREATE ROLE tmiv2_test_kurucu LOGIN CREATEDB PASSWORD 'tmiv2-kurucu'", '-c', 'GRANT pg_signal_backend TO tmiv2_test_kurucu']);
       yaz(`Temiz küme açıldı (port ${String(port)}, yalnız tmiv2_test).`);
     }
 
     const calistir = (argv: string[], env: NodeJS.ProcessEnv = ortam): { tamam: boolean; bos: boolean; cikti: string } => {
-      const [komut = '', ...a] = kabuksuzArgv(sarmalayiciyaYonelt(argv), agac);
+      const [komut = '', ...a] = kabuksuzArgv(sarmalayiciyaYonelt(eszamanliEkle(argv)), agac);
       const r = spawnSync(komut, a, { cwd: agac, env, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024 });
       const cikti = `${r.stdout ?? ''}${r.stderr ?? ''}${r.error ? String(r.error) : ''}`;
       // Node eşleşmeyen deseni hata saymaz, sıfır testle yeşil biter (test-modul.ts ile aynı gerekçe).
