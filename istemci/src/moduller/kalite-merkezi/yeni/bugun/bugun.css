@@ -63,3 +63,13 @@
 .tc-km1-grup-baslik { margin: 0; font-size: var(--yazi-m); font-weight: 600; }
 .tc-km1-grup-baslik span { color: var(--muted); font-weight: 500; }
 .tc-km1-bos { margin: 0; color: var(--muted); }
+/* 4644: kategori hücresi simge ve ad; altında kategorinin iş türü (Fason dönüşü, Geçersiz ...). */
+.tc-km1-kategori { display: grid; gap: var(--b-1); min-width: 0; }
+.tc-km1-kategori > span { display: inline-flex; align-items: center; gap: var(--b-1); white-space: nowrap; }
+.tc-km1-kategori small { color: var(--muted); font-size: var(--yazi-xs); }
+/* 4644 (Arayüz): telefon ve tablette iş listesi ilk ekranda görünsün; kısayollar tek satır, yatay kaydırılan kompakt düğmelerdir. */
+@media (max-width: 1023px) {
+  .tc-km1-kisayollar { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: max-content; overflow-x: auto; }
+  .tc-km1-kisayol { flex-direction: row; align-items: center; min-height: var(--dokunma); padding: var(--b-2) var(--b-3); }
+  .tc-km1-kisayol small { display: none; }
+}

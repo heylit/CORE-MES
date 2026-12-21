@@ -49,10 +49,10 @@ test.describe('yönetici', () => {
     expect(govde.y - (ust.y + ust.height), 'üst şerit ile gövde arası').toBeLessThan(40);
   });
 
-  test.describe('K1 Bugün, Parçalar, Teknik kütüphane, Terimler', () => {
+  test.describe('K1 Kalite işleri, Parçalar, Teknik kütüphane, Terimler', () => {
     // Rol ayrımı (muayeneci, mühendis, okuyan) birim testlerindedir; rol başına görünürlük aşağıdaki eşitlik testindedir.
     const K1 = [
-      ['/kalite-merkezi', /^(Merhaba .+|Bugün)$/],
+      ['/kalite-merkezi', 'Kalite işleri'],
       ['/kalite-merkezi/parcalar', 'Parçalar'],
       ['/kalite-merkezi/kutuphane', 'Teknik kütüphane'],
       ['/kalite-merkezi/terimler', 'Terimler'],

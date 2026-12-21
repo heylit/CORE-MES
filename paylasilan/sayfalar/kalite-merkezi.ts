@@ -14,7 +14,7 @@ export const KALITE_MERKEZI_IKINCI_MENU = {
   cerceveli: true,
   gruplar: [
     { maddeler: [
-      { anahtar: 'today', baslik: 'Bugün', yol: '/kalite-merkezi', simge: 'bell', islem: 'kalite-merkezi.oku' },
+      { anahtar: 'today', baslik: 'Kalite işleri', yol: '/kalite-merkezi', simge: 'bell', islem: 'kalite-merkezi.oku' },
       { anahtar: 'parts', baslik: 'Parçalar', yol: '/kalite-merkezi/parcalar', simge: 'box', islem: 'kalite-merkezi.oku' },
       // 3975-1: parça revizyonu başına PPAP dosyası (1 b Klasör, 2 a).
       { anahtar: 'ppap', baslik: 'PPAP dosyaları', yol: '/kalite-merkezi/ppap', simge: 'file', islem: 'kalite-merkezi.oku' },
