@@ -215,6 +215,18 @@ describe('4638 D3 stok: depo işlerinde emir satırı (gerçek PostgreSQL)', () 
     assert.ok((await emirSatiri(emir.id)) !== undefined, 'gerçek okumada satır var');
   });
 
+  // 4643: emir satırında malzemenin kalitesi ve ölçüsü karttan; kartta yoksa null.
+  test('4643: iş satırında malzeme kalitesi ve ölçüsü', async () => {
+    const hm = await kart('hammadde');
+    const ist = await istasyon();
+    const emir = await emirAc(await kart('yarimamul'), 2, ist.makine, [{ malzemeNo: hm, miktar: '1' }]);
+    assert.deepEqual([(await emirSatiri(emir.id))?.kalite, (await emirSatiri(emir.id))?.olcu], [null, null]);
+    await o().sahip.sorgu(`UPDATE malzeme_katalog_karti SET kalite_adi = 'S235 deneme', kayit = kayit || '{"form":"cubuk","dims":{"d":50,"l":3000}}'::jsonb
+      WHERE no = $1`, [hm]);
+    const s = await emirSatiri(emir.id);
+    assert.deepEqual([s?.kalite, s?.olcu], ['S235 deneme', 'Ø50×3000 mm']);
+  });
+
   test('4638 D3-5: Malzeme hazırla tek işlemde istek açar ve hazırlar; aynı kimlik aynı isteği döner; satır teslime geçer; iptalden sonra yeni basış yeni istek', async () => {
     const hm = await kart('hammadde');
     const ist = await istasyon();

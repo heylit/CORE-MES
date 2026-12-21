@@ -2428,6 +2428,12 @@ export const islerCevabi = z.object({
     emir: z.object({ id: z.number().int(), no: z.string(), urun: z.string().nullable(), opNo: z.number().int().nullable() }).nullable().optional(),
     // 4638 D3: emir satırının altında duran satırda o satırın anahtarı ("emir:<id>"); emir satırı olmayan işte null.
     ust: z.string().nullable().optional(),
+    // 4643: işin malzemesinin kalitesi (ör. S235) ve ölçüsü (hammaddede biçim ve boyut, ör. Ø130), malzeme kartından; malzemesiz
+    // ya da kartta yazmayan işte null.
+    kalite: z.string().nullable().optional(),
+    olcu: z.string().nullable().optional(),
+    // 4643 b: işin lotunun kalite durumu (serbest, şartlı, karar bekliyor = karantina, red); lotu belli olmayan işte null.
+    lotKalite: z.enum(KALITE_DURUMLARI).nullable().optional(),
   })),
   sayilar: z.record(z.enum(IS_TURLERI), z.number().int()),
   okunamayanlar: z.array(z.enum(IS_TURLERI)),

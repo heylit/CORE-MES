@@ -60,10 +60,11 @@ async function ilkAdimlar(db: Db, emirler: readonly AcikEmirKimligi[], tedarikOk
 
 // Depo işleri kaynağı: açık emirlerin emir satırları; satırın emri `emirId` ile, OP'si `opNo` ile yazılır.
 // `tedarikOku` testte satın alma okumasının hatasını sınamak içindir.
-export async function emirIsleri(db: Db, tedarikOku: TedarikOku = emirTedarikDurumlari): Promise<(IsSatiri & { emirId: number; opNo: number })[]> {
+export async function emirIsleri(db: Db, tedarikOku: TedarikOku = emirTedarikDurumlari): Promise<(IsSatiri & { emirId: number; opNo: number; malzemeId: number | null })[]> {
   return (await ilkAdimlar(db, await acikEmirKimlikleri(db), tedarikOku)).flatMap((a) => {
     const s = emirIsi(a.girdi);
-    return s === null ? [] : [{ ...s, emirId: a.girdi.emirId, opNo: a.girdi.opNo }];
+    const tek = a.girdi.malzemeler.length === 1 ? a.girdi.malzemeler[0]!.malzemeId : null;
+    return s === null ? [] : [{ ...s, emirId: a.girdi.emirId, opNo: a.girdi.opNo, malzemeId: tek }];
   });
 }
 
