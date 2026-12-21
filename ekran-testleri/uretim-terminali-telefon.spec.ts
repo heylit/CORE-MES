@@ -80,6 +80,32 @@ test.describe('telefon ve dik tablet', () => {
     expect((await page.locator('.tc-kabuk-ust').boundingBox())!.height).toBeLessThanOrEqual(72);
   });
 
+  // 4637 telefonda tek zil (21.12 a): üst çubukta yalnız işin zili; kabuğun sistem zili gizli (Daha > Sistem bildirimleri açar).
+  test('üst çubukta tek zil: işin zili görünür ve zemininden ayrılır, kabuğun zili gizli', async ({ page, ac: git }) => {
+    await ac(page, git);
+    const isZili = page.locator('.tc-kabuk-ust .tc-ay1-mobil-ust .tc-ay1-kisi-serit-zil');
+    await expect(isZili).toBeVisible();
+    await expect(page.locator('.tc-kabuk .tc-bildirim-zil')).toBeHidden();
+    const zilSayisi = await page.locator('.tc-bildirim-zil, .tc-ay1-kisi-serit-zil').evaluateAll((d) => d.filter((b) => (b as HTMLElement).offsetParent !== null).length);
+    expect(zilSayisi).toBe(1);
+    // Koyu üst çubukta açık zeminli düğmede açık ikon görünmüyordu (Arayüz 21.12): ikon rengi zeminden ayrı.
+    // Yarı saydam zemin üst çubuğun rengi üstüne bindirilir; ikonla bindirilmiş zemin arasındaki karşıtlık en az 3.
+    const karsitlik = await isZili.evaluate((d) => {
+      const oku = (r: string): number[] => { const [k = 0, y = 0, m = 0, a = 1] = (r.match(/[\d.]+/g) ?? []).map(Number); return [k, y, m, a]; };
+      const bindir = (ust: number[], alt: number[]): number[] => [0, 1, 2].map((i) => ust[i]! * ust[3]! + alt[i]! * (1 - ust[3]!));
+      const isik = (c: number[]): number => {
+        const [k, y, m] = c.map((v) => { const n = v / 255; return n <= 0.03928 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4; });
+        return 0.2126 * k! + 0.7152 * y! + 0.0722 * m!;
+      };
+      const cubuk = oku(getComputedStyle(d.closest('.tc-kabuk-ust')!).backgroundColor);
+      const c = getComputedStyle(d);
+      const zemin = bindir(oku(c.backgroundColor), cubuk);
+      const [a, b] = [isik(bindir(oku(c.color), zemin)), isik(zemin)].sort((x, z) => z - x);
+      return (a! + 0.05) / (b! + 0.05);
+    });
+    expect(karsitlik).toBeGreaterThanOrEqual(3);
+  });
+
   test('başka sayfaya geçince terminal şeridi üst çubuktan kalkar', async ({ page, ac: git }) => {
     await ac(page, git);
     await page.evaluate(() => { history.pushState(null, '', '/'); dispatchEvent(new PopStateEvent('popstate')); });
@@ -734,6 +760,8 @@ test('geniş ekranda uygulama düzeni yok (bugünkü terminal)', async ({ page, 
   await expect(page.getByText('Op 60 · Tornalama ve delik delme').first()).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('.tc-ay1-dar[data-uygulama]')).toHaveCount(0);
   await expect(page.getByRole('group', { name: 'Şimdiki iş' })).toHaveCount(0);
+  // Tek zil yalnız telefonda: genişte kabuğun sistem zili yerinde.
+  await expect(page.locator('.tc-kabuk .tc-bildirim-zil')).toBeVisible();
 });
 
 // Gözden geçirme 09.12: genişte "Sıradaki işe hazırlan" şeridinde (numune şeridi yokken) "Hazırla" düğmesi daralıp yazısı kapat düğmesine biniyordu.

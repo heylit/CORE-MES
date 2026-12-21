@@ -93,8 +93,17 @@ export function useCihazBildirimi(okunmamis: number | undefined, ortam: CihazOrt
   }, [okunmamis, ortam, izin]);
 }
 
+// 4637 (telefonda tek zil, a): Üretim Terminali telefonda kabuk zilinin yerine işin zilini koyar; sistem bildirimleri
+// çekmecesi Daha penceresinden bu olayla açılır (zil gizli olsa da kurulu kalır).
+export const BILDIRIM_CEKMECESI_AC = 'tc:bildirim-cekmecesi-ac';
+
 export function ZilDugmesi({ cihaz }: UstEylemOzellikleri & { cihaz?: CihazOrtami }) {
   const [acik, acikYaz] = useState(false);
+  useEffect(() => {
+    const ac = () => { acikYaz(true); };
+    window.addEventListener(BILDIRIM_CEKMECESI_AC, ac);
+    return () => { window.removeEventListener(BILDIRIM_CEKMECESI_AC, ac); };
+  }, []);
   const ortam = useMemo(() => cihaz ?? tarayiciCihazOrtami(), [cihaz]);
   const [izin, izinYaz] = useState(() => ortam.izin());
   const sayac = useQuery({

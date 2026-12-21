@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { renderHook } from '@testing-library/react';
@@ -8,7 +8,7 @@ import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { gorunenUstEylemler } from '../../ortak/rota/ust-eylemler.ts';
 import type { CihazIzni, CihazOrtami } from './cihaz.ts';
 import { rotalar } from './rotalar.tsx';
-import { ZilDugmesi, useCihazBildirimi, ustEylemler } from './ust-eylem.tsx';
+import { BILDIRIM_CEKMECESI_AC, ZilDugmesi, useCihazBildirimi, ustEylemler } from './ust-eylem.tsx';
 
 // Saat sabit (4155): tarih, "bugün" ve "x dakika önce" beklentileri gece yarısı, ay ya da yıl başında kaymaz. Yalnız Date sahtedir.
 const SABIT_AN = Date.parse('2026-03-04T10:00:00+03:00');
@@ -307,6 +307,20 @@ describe('Cihaz bildirimi (342 a)', () => {
     h.rerender({ n: 1 });
     await waitFor(() => expect(gosterilen).toHaveLength(1));
     expect(gosterilen[0]?.secenek).toEqual({ body: 'Tezgah 4 arızada', tag: 'tmi-bildirim-9', data: { yol: '/bildirim-merkezi' } });
+  });
+
+  // 4637 telefonda tek zil: terminal kabuk zilini gizler; çekmece Daha penceresinden bu olayla açılır.
+  it('BILDIRIM_CEKMECESI_AC olayı çekmeceyi açar', async () => {
+    sunucuKur({
+      'GET /bildirimler/sayac': () => json(200, { okunmamis: 0, acilVar: false }),
+      'GET /bildirimler': () => json(200, liste([])),
+      'GET /oturum/cihaz': () => json(200, { ortak: false }),
+    });
+    ac('/', <ZilDugmesi cihaz={cihazSahte('default').ortam} />);
+    await screen.findByRole('button', { name: 'Bildirimler' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    act(() => { window.dispatchEvent(new Event(BILDIRIM_CEKMECESI_AC)); });
+    expect(await screen.findByRole('dialog')).toBeTruthy();
   });
 
   it('izin yalnız çekmecedeki düğmeyle istenir; verilince düğme kalkar, reddedilmiş ya da desteksizse düğme çıkmaz', async () => {

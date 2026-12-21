@@ -7,3 +7,4 @@ export const KADEME_AYAR_ANAHTARI = anahtarlar.kademeKaynaklari;
 export { KademeAyarPenceresi, KademeliUyari, kademeGovdesi } from './Kademe.tsx';
 export { MiniMerdiven } from './Merdiven.tsx';
 export { modulAdi } from './gorunum.ts';
+export { BILDIRIM_CEKMECESI_AC } from './ust-eylem.tsx';
