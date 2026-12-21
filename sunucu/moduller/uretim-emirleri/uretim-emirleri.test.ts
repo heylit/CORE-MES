@@ -557,7 +557,7 @@ describe('uretim-emirleri (gerçek PostgreSQL)', () => {
     assert.deepEqual([ayrinti.makine, ayrinti.emir.id], [null, ilk.id]);
     const devral = await komut(ikinci.id, 'makine-devral', 'operator2', { kullanimId: ayrinti.kullanimId });
     assert.equal(devral.govde.emir.durum, 'basladi');
-    assert.equal((await canliAl(ilk.id))?.calisma, 'durakli');
+    assert.equal((await canliAl(ilk.id))?.calisma, 'durdu', '4649 a: devredilen iş nedenli durur');
     assert.equal((await komut(ilk.id, 'devam')).govde.mesaj, ISTASYON_DOLU);
   });
 
@@ -616,7 +616,20 @@ describe('uretim-emirleri (gerçek PostgreSQL)', () => {
     assert.equal((await acikKullanim(makineId))[0]?.emirId, calisan.id);
   });
 
-  test('makine devralma: öteki iş duraklar, bu iş o makinede başlar; gösterilen kullanım değiştiyse reddedilir', async () => {
+  test('4649 Risk 3: "Başka cihaza devredildi" nedeni pasifse devralma eski nedensiz duraklatmaya düşer', async () => {
+    await sahip().sorgu("UPDATE durus_nedeni SET aktif = false WHERE kod = 'CIHAZ-DEVRI'");
+    try {
+      const { duraklamis, calisan } = await ikiliKur();
+      const ayrinti = makineDoluAyrintisi.parse(((await komut(duraklamis.id, 'devam', 'operator2')).govde as unknown as { ayrinti: unknown }).ayrinti);
+      assert.equal((await komut(duraklamis.id, 'makine-devral', 'operator2', { kullanimId: ayrinti.kullanimId })).durum, 200);
+      const c = await canliAl(calisan.id);
+      assert.deepEqual([c?.calisma, c?.durusNedeni ?? null], ['durakli', null]);
+    } finally {
+      await sahip().sorgu("UPDATE durus_nedeni SET aktif = true WHERE kod = 'CIHAZ-DEVRI'");
+    }
+  });
+
+  test('makine devralma: öteki iş nedenli durur, bu iş o makinede başlar; gösterilen kullanım değiştiyse reddedilir', async () => {
     const { istasyonId, makineId, duraklamis, calisan } = await ikiliKur();
     const red = await komut(duraklamis.id, 'devam', 'operator2');
     const ayrinti = makineDoluAyrintisi.parse((red.govde as unknown as { ayrinti: unknown }).ayrinti);
@@ -628,7 +641,10 @@ describe('uretim-emirleri (gerçek PostgreSQL)', () => {
     const tamam = await komut(duraklamis.id, 'makine-devral', 'operator2', { kullanimId: ayrinti.kullanimId });
     assert.equal(tamam.durum, 200, JSON.stringify(tamam.govde));
     assert.equal(tamam.govde.emir.canli?.calisma, 'calisiyor');
-    assert.equal((await canliAl(calisan.id))?.calisma, 'durakli', 'öteki iş duraklatıldı');
+    // 4649 a: öteki iş nedensiz duraklamaz, "Başka cihaza devredildi" nedeniyle durur; geç gelen sayımı reddedilir, sessizce kaybolmaz (Risk 2).
+    const durdu = await canliAl(calisan.id);
+    assert.deepEqual([durdu?.calisma, durdu?.durusNedeni?.ad], ['durdu', 'Başka cihaza devredildi'], 'öteki iş nedenli durdu');
+    assert.equal((await sayimYap(calisan.id, 1)).durum, 409, 'devredilen işe geç sayım reddedilir');
     assert.deepEqual(await acikKullanim(makineId), [{ emirId: duraklamis.id, kisiId: await kisiId('operator2') }]);
     const kapanan = await vt().tek<{ kapatan: number }>(
       'SELECT kapatan_id AS kapatan FROM uretim_emirleri_makine_kullanimi WHERE id = $1', [ayrinti.kullanimId]);

@@ -3,3 +3,7 @@
 export const FIRMADA_HURDA_KODU = 'FSN-HURDA';
 export const FIRMADAN_GELMEDI_KODU = 'FSN-GELMEDI';
 export const SABIT_HURDA_KODLARI: readonly string[] = [FIRMADA_HURDA_KODU, FIRMADAN_GELMEDI_KODU];
+// 4649 a: terminalde duraklatma yok; iş değişimi ve makinenin başka cihaza devri nedenli duruştur (göç 20261221090000). Kod yoksa ya da
+// pasifse yazan taraf eski nedensiz duraklatmaya düşer (Risk 3: operatör iş değiştirebilsin).
+export const IS_DEGISIMI_KODU = 'IS-DEGISIMI';
+export const CIHAZ_DEVRI_KODU = 'CIHAZ-DEVRI';
