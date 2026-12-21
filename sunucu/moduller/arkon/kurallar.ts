@@ -2204,6 +2204,8 @@ export function tmidekiDurum(emirDurumu: string, calisma: string | null, benim: 
 // Ekran olay ve sayımı ayrı isteklerle yollar: sayım, emri başlatan olaydan önce varabilir. Planlı emre gelen sayım reddedilmez, bu nedenle
 // bekletilir (yanlış sayı olmasın diye); emrin başlama kaydı geldiğinde öne alınır, sayım ardından yazılır.
 export const SAYIM_ERTELEME = 'Emir başlamadı: başlama kaydı bekleniyor.';
+// Bekletilen sayım operatöre "eklendi" gibi görünmesin: yazılmadığını ve ne zaman yazılacağını aynı istekte söyler (4672 madde 2).
+export const SAYIM_BEKLIYOR_UYARISI = 'İş başlamadı: sayım bekliyor; işi başlatınca yazılır.';
 export const GECICI_BEKLEME = 'Geçici hata; yeniden denenecek.';
 export const KUYRUK_DEGISIKLIK_YOK = 'Emir çalışmıyordu; kuyruğa alma CORE\'da değişiklik yapmadı.';
 export const BITMIS_BITIR = 'Emir zaten bitmiş; bitirme CORE\'da değişiklik yapmadı.';

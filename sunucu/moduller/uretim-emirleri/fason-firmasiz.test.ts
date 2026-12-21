@@ -215,9 +215,12 @@ describe('2874 firmasız fason iş emri (gerçek PostgreSQL)', () => {
     const { uretimEmriId: id, isEmriIdleri } = await ac([firmasizAdim(1)]);
     const ie = isEmriIdleri[0]!;
     const g = await istek<Hata>('depo', 'POST', `/adimli-emirler/${id}/is-emirleri/${ie}/fason-gidis`, { adet: 1 });
-    assert.deepEqual([g.durum, g.govde.mesaj], [409, FASON_FIRMA_BEKLENIYOR]);
+    // 4668 D3: gidiş ve dış işlem emri iletisi firmayı nereden seçeceğini söyler (sipariş yok: ilk ve son cümle).
+    const yonlendir = 'Bu adımın firması yok. Firmayı emrin adımından ya da siparişten seçin.';
+    assert.deepEqual([g.durum, g.govde.mesaj], [409, yonlendir]);
     const firmaYok = (h: unknown) => h instanceof UygulamaHatasi && h.message === FASON_FIRMA_BEKLENIYOR;
-    await assert.rejects(o().vt.tx((db) => dieAc(db, yoneticiId, { kaynak: 'emir', isEmriId: ie, aciklama: null }, { acilis: 'elle' })), firmaYok);
+    await assert.rejects(o().vt.tx((db) => dieAc(db, yoneticiId, { kaynak: 'emir', isEmriId: ie, aciklama: null }, { acilis: 'elle' })),
+      (h: unknown) => h instanceof UygulamaHatasi && h.message === yonlendir);
     await assert.rejects(o().vt.tx((db) => fasonIsEmriBelgesi(db, ie)), firmaYok);
     const e = await ayrinti(id);
     const k = await istek<Hata>('planlama_proje', 'POST', `/adimli-emirler/${id}/adim-kaynagi`, { opNo: 10, kaynak: { tur: 'makine', id: await makineKur() }, surum: e.surum });

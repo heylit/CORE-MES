@@ -1,9 +1,10 @@
-import { acilisCevabi, type Talep, type TalepOnayi } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { Page } from '@playwright/test';
+import { acilisCevabi, type Talebim, type TaleplerimCevabi, type Talep, type TalepOnayi, type TalepSureci } from '#paylasilan/sozlesme/satin-alma.ts';
 import { expect, tasmaOlc, test } from './ortak.ts';
 
-// 4436 a: Onaylar tek tablo; bekleyen satırda Onayla ve Reddet, ikisi küçük pencere açar. 4547, 4539: düğmeler son (İşlem) sütunda;
+// 4436 a: Onaylar tek tablo; talep onayı satırında tek "İncele ve onayla" talebin sayfasını açar (4665). 4547, 4539: düğmeler son (İşlem) sütunda;
 // 1280'de ilk ekranda, 768-1023'te sütun satırla akar (ortak kural, Talepler gibi), telefonda kartın altında: kaydırınca görünür.
-// Talep ağ katmanında uydurmadır (page.route, ORN- veri); karar gönderilmez (Vazgeç, notsuz ret), veritabanına yazılmaz.
+// Talep ağ katmanında uydurmadır (page.route, ORN- veri); karar gönderilmez (notsuz ret), veritabanına yazılmaz.
 test.use({ hesap: 'ornek.mudur' });
 const ID = '00000000-0000-4000-8000-000000443601';
 const kayit = (id: number, tur: TalepOnayi['tur']): TalepOnayi => ({
@@ -26,17 +27,28 @@ const ACILIS = acilisCevabi.parse({
   },
 });
 
+// 4665: talebin sayfası (Talepler) talebi ve sürecini kendi uçlarından okur; ikisi de uydurmadır.
+const talepSayfasiniUydur = async (page: Page): Promise<void> => {
+  const talebim: Talebim = {
+    id: ID, no: 'ORN-ST-2026-4436', baslik: 'ORN-Deneme satır onayı', durum: 'talep_onayda', statu: 'onay_bekliyor', talepOnayiReddi: null, benim: false,
+    ihtiyacTarihi: null, olusturma: '2026-12-12T08:00:00Z', uretimEmriNo: null, kaynak: 'elle', surum: 1, talepEdenAdi: 'ORN-Deneme Talep Eden',
+    kalemler: [{ ad: 'ORN-Rulman 6205', miktar: '4', birim: 'adet', kartBekliyor: false, uygulanan: null, fasonAdim: null }],
+  };
+  const surec: TalepSureci = { talepId: ID, satinAlmaGorur: false, fiyatGorur: false, teklifler: null, siparisler: [], gecmis: [] };
+  const liste: TaleplerimCevabi = { talepler: [talebim], toplam: 1 };
+  await page.route('**/api/satin-alma-taleplerim**', (r) => r.fulfill({ json: r.request().url().includes('/surec') ? surec : liste }));
+};
+
 test.describe('4436 Onaylar tek tablo', () => {
-  test('bekleyen satırda Onayla ve Reddet görünür; pencereler açılır, notsuz ret gitmez; taşma yok', async ({ page, ag, ac }) => {
+  // 4665: talep onayı satırdan verilmez; tek "İncele ve onayla" talebin sayfasını açar, karar oradaki bantta (dönüş Onaylar).
+  test('bekleyen talep satırında tek İncele ve onayla; talebin sayfasında bant, notsuz ret gitmez; taşma yok', async ({ page, ag, ac }) => {
     await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: ACILIS }));
+    await talepSayfasiniUydur(page);
     await ac('/satin-alma/onaylar');
-    const onayla = page.getByRole('button', { name: 'Onayla: ORN-ST-2026-4436', exact: true });
-    const reddet = page.getByRole('button', { name: 'Reddet: ORN-ST-2026-4436', exact: true });
-    await expect(onayla).toBeVisible({ timeout: 20_000 });
-    if ((page.viewportSize()?.width ?? 0) >= 1024) await expect(onayla).toBeInViewport();
-    await onayla.scrollIntoViewIfNeeded();
-    await expect(onayla).toBeInViewport();
-    await expect(reddet).toBeInViewport();
+    const incele = page.getByRole('button', { name: 'İncele ve onayla: ORN-ST-2026-4436', exact: true });
+    await expect(incele).toBeVisible({ timeout: 20_000 });
+    if ((page.viewportSize()?.width ?? 0) >= 1024) await expect(incele).toBeInViewport();
+    await expect(page.getByRole('button', { name: /^(Onayla|Reddet): ORN-ST-2026-4436$/ })).toHaveCount(0);
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     // 4585: 1280'de Durum rozeti sağa yapışık İşlem sütununun altında kalmaz (tablo kaydırılmadan tam görünür).
     if ((page.viewportSize()?.width ?? 0) >= 1280) {
@@ -46,19 +58,14 @@ test.describe('4436 Onaylar tek tablo', () => {
       expect((d?.x ?? 0) + (d?.width ?? 0)).toBeLessThanOrEqual(i?.x ?? 0);
     }
 
-    await onayla.click();
-    const onayPenceresi = page.getByRole('dialog', { name: 'Talep onayı: onayla' });
-    await expect(onayPenceresi.getByText('ORN-ST-2026-4436')).toBeVisible();
-    await expect(onayPenceresi.getByRole('button', { name: 'Onayla', exact: true })).toBeVisible();
+    await incele.scrollIntoViewIfNeeded();
+    await incele.click();
+    const bant = page.getByRole('region', { name: 'Talep onayı' });
+    await expect(bant.getByRole('button', { name: 'Onayla', exact: true })).toBeEnabled({ timeout: 20_000 });
+    await expect(page.getByRole('button', { name: 'Onaylara dön' })).toBeVisible();
+    await bant.getByRole('button', { name: 'Reddet', exact: true }).click();
+    await expect(bant.getByRole('alert')).toContainText('Ret nedenini Not alanına yazın');
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
-    await onayPenceresi.getByRole('button', { name: 'Vazgeç' }).click();
-    await expect(onayPenceresi).toHaveCount(0);
-
-    await reddet.click();
-    const retPenceresi = page.getByRole('dialog', { name: 'Talep onayı: reddet' });
-    await retPenceresi.getByRole('button', { name: 'Reddet', exact: true }).click();
-    await expect(retPenceresi.getByText('Ret nedeni zorunlu.')).toBeVisible();
-    await retPenceresi.getByRole('button', { name: 'Vazgeç' }).click();
     expect(ag.yazmalar).toEqual([]);
   });
 
@@ -67,10 +74,10 @@ test.describe('4436 Onaylar tek tablo', () => {
   test('her kalem ayrı satır; düğmeler yalnız ilk satırda; telefonda kart başlığında kalem adı; taşma yok', async ({ page, ac }) => {
     await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: ACILIS }));
     await ac('/satin-alma/onaylar');
-    await expect(page.getByRole('button', { name: 'Onayla: ORN-ST-2026-4436', exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('button', { name: 'İncele ve onayla: ORN-ST-2026-4436', exact: true })).toBeVisible({ timeout: 20_000 });
     const satirlar = page.locator('tr[data-satir]').filter({ hasText: 'ORN-ST-2026-4436' });
     await expect(satirlar).toHaveCount(2);
-    await expect(page.getByRole('button', { name: /^Onayla: / })).toHaveCount(1);
+    await expect(page.getByRole('button', { name: /^İncele ve onayla: / })).toHaveCount(1);
     await expect(satirlar.nth(1).getByRole('button')).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^Aç: / })).toHaveCount(0);
     const kart = (await page.locator('.tc-tablo-kap[data-kip="kart"]').count()) > 0;

@@ -16,13 +16,13 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { emirBaslat, emirBitir, emirSayim, kararliSayimiSonuclandir, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { dieAc, emirBaslat, emirBitir, emirSayim, kararliSayimiSonuclandir, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet, fasonEksikGonderimSayisi, uretimGirisi } from './servis.ts';
 import { FASON_GONDERIMI } from './sorgular.ts';
 import { FASON_DONUS_KARANTINA, FASON_ISI_SIPARISTEN_FARKLI, FASON_DONUS_PARCA_GITMEDI, FASON_DONUS_HEPSI_DONDU, FASON_DONUS_YETKI_DISI, SIPARIS_BAGI_BEKLEMIYOR, SIPARIS_BAGI_FIRMA_FARKLI, SIPARIS_BAGI_HIZMET_DEGIL } from './kurallar.ts';
 import { testAcilisKontrolModeli } from '../uretim-emirleri/disari.ts';
-import { FASON_FIRMA_BEKLENIYOR, FASON_GIDIS_ASIMI, FASON_SIRASI_DEGIL, GIDIS_FIRMASI_DOLU, GIDIS_FIRMASI_ISARET_YETKISI, GIDIS_FIRMASI_ISARETSIZ } from '../uretim-emirleri/disari.ts';
+import { FASON_GIDIS_ASIMI, FASON_SIRASI_DEGIL, GIDIS_FIRMASI_DOLU, GIDIS_FIRMASI_ISARET_YETKISI, GIDIS_FIRMASI_ISARETSIZ } from '../uretim-emirleri/disari.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 4298: bu dosya geçiş öncesi (eski kontrol modelli) emrin davranışını sınar; yeni emir 'rota' açılır.
@@ -417,7 +417,7 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
     const { id, fasonIs } = await firmasizEmir();
 
     const alansiz = await firmaGidisi('planlama_proje', id, fasonIs, { adet: 3, engelOnayi: false });
-    assert.deepEqual([alansiz.durum, alansiz.govde.mesaj], [409, FASON_FIRMA_BEKLENIYOR], 'firmasız gidiş bugünkü gibi durur');
+    assert.deepEqual([alansiz.durum, alansiz.govde.mesaj], [409, 'Bu adımın firması yok. Firmayı bu satırdan seçin.'], 'firmasız gidiş durur, satırdan seçtirir');
     // T5: firma yazımı üretim yeri değişimidir; uretim-emirleri.duzenle olmayan (depo) firma veremez, hiçbir şey yazılmaz.
     assert.equal((await firmaGidisi('depo', id, fasonIs, { adet: 3, engelOnayi: false, firmaId: f.firmaId })).durum, 403);
     // T2: gidiş reddedilirse (gönderilebilir 5 aşılır, onaysız) firma da yazılmaz.
@@ -520,6 +520,18 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
     const bul = (isEmriId: number) => c.govde.emirler.flatMap((e) => e.adimlar).find((x) => x.id === isEmriId)?.fasonFirma;
     assert.deepEqual(bul(a.fasonIs), { id: null, ad: null, siparis: { no: 'SP-4668-1', firmaId: null, tedarikciAdi: 'Kayitsiz Deneme' } });
     assert.deepEqual(bul(b.fasonIs), { id: null, ad: null, siparis: { no: 'SP-4668-2', firmaId: kayitli.firmaId, tedarikciAdi: null } });
+    // 4668 D3: firmasız gidiş ve Okut iletisi siparişin kayıtsız tedarikçisini adıyla söyler; Üretim akışı satırdan, öteki yollar adımdan ya da siparişten seçtirir.
+    const ad = "SP-4668-1 tedarikçisi 'Kayitsiz Deneme' kayıtlı firma değil.";
+    const yol = `/adimli-emirler/${String(a.id)}/is-emirleri/${String(a.fasonIs)}/fason-gidis`;
+    assert.equal((await istek<{ mesaj: string }>('depo', 'POST', yol, { adet: 1 })).govde.mesaj, `Bu adımın firması yok. ${ad} Firmayı emrin adımından ya da siparişten seçin.`);
+    assert.equal((await istek<{ mesaj: string }>('depo', 'POST', yol, { adet: 1, engelOnayi: false })).govde.mesaj, `Bu adımın firması yok. ${ad} Firmayı bu satırdan seçin.`);
+    assert.equal((await istek<{ mesaj: string }>('depo', 'POST', `/adimli-emirler/${String(b.id)}/is-emirleri/${String(b.fasonIs)}/fason-gidis`, { adet: 1 })).govde.mesaj,
+      'Bu adımın firması yok. Firmayı emrin adımından ya da siparişten seçin.', 'kayıtlı tedarikçide ad yazılmaz');
+    const sira = await istek<{ fason: { engel: string | null } | null }>('depo', 'GET', `/adimli-emirler/${String(a.id)}/siradaki-fason`);
+    assert.equal(sira.govde.fason?.engel, `OP 20 fason. Bu adımın firması yok. ${ad} Firmayı emrin adımından ya da siparişten seçin.`);
+    // Dış işlem emri de siparişin kayıtsız tedarikçisini adıyla söyler (Test bakışı: sipariş okuması bu yolda da sınanır).
+    await assert.rejects(o().vt.tx((db) => dieAc(db, yoneticiId, { kaynak: 'emir', isEmriId: a.fasonIs, aciklama: null }, { acilis: 'elle' })),
+      (h: unknown) => h instanceof UygulamaHatasi && h.message === `Bu adımın firması yok. ${ad} Firmayı emrin adımından ya da siparişten seçin.`);
     // İç adımda alan boştur.
     const ic = c.govde.emirler.flatMap((e) => e.adimlar).find((x) => x.id !== a.fasonIs && x.id !== b.fasonIs && x.fasonFirma !== null && (x as { tur?: string }).tur !== 'fason');
     assert.equal(ic, undefined);

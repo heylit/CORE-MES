@@ -64,7 +64,8 @@ const ELLE_TANIMLI_TURLER = {
   },
   'satin-alma.talep-onay-bekliyor': {
     // 2432: karar verilince (onay, ret, iptal ya da onaydan çıkış) satın alma kendi transaction'ında kapatır.
-    baslik: 'Satın alma talebi onay bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['satin-alma.onayla'], yol: '/satin-alma/onaylar', varsayilan: { mesaj: false, eposta: true },
+    // 4665: talep onayı talebin sayfasını (/satin-alma/talepler), karar ve sipariş değişikliği onayı Onaylar'ı açar; kök ikisini kapsar.
+    baslik: 'Satın alma talebi onay bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['satin-alma.onayla'], yol: '/satin-alma', varsayilan: { mesaj: false, eposta: true },
   },
   // TMI A2: onay ve ret, talebi açana ve talep edene gider (kayda bağlı kişi, alan işlemi yok); onaylayan kendisi almaz.
   'satin-alma.talep-onaylandi': {

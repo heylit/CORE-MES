@@ -19,7 +19,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { PLANLAMA_ANAHTARI } from '../plan/disari.ts';
 import { isler } from './isler.ts';
 import { belgeSil, belgeYaz, belgeler } from './servis.ts';
-import { ALET_ONEKI, BITMIS_BITIR, KARTSIZ_GEREKCE_ALANI, PAKET_ADIM_SIRASI, ROTALI_EMIR_PAKETI, GIZLI_YANSIMA_TURLERI, gizliYansimaTuru, ISTEK_KILIT_BUTCESI_MS, KUYRUK_DEGISIKLIK_YOK, HAZIRLIK_DEGISIKLIK_YOK, SAYIM_ERTELEME, ZATEN_CALISIYOR, PARCA_OTEKI_CALISIYOR, PARCA_OTEKILER_BITMEDI } from './kurallar.ts';
+import { ALET_ONEKI, BITMIS_BITIR, KARTSIZ_GEREKCE_ALANI, PAKET_ADIM_SIRASI, ROTALI_EMIR_PAKETI, GIZLI_YANSIMA_TURLERI, gizliYansimaTuru, ISTEK_KILIT_BUTCESI_MS, KUYRUK_DEGISIKLIK_YOK, HAZIRLIK_DEGISIKLIK_YOK, SAYIM_BEKLIYOR_UYARISI, SAYIM_ERTELEME, ZATEN_CALISIYOR, PARCA_OTEKI_CALISIYOR, PARCA_OTEKILER_BITMEDI } from './kurallar.ts';
 import { BEKLEYEN_EMIRLER_SQL, BEKLEYEN_YANSIMALAR_SQL, KAYITLAR_SQL, PARCA_SAGLAMI_SQL, YANSIMA_SAYIM_SQL, bekleyenlereNedenYaz, yansimaSayimParametreleri } from './sorgular.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -510,7 +510,10 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     const emir = await emirAc();
     const s1 = sayim(emir, 'good', 3);
     const s2 = sayim(emir, 'scrap', 1, { reason: hurdaKodu });
-    assert.equal((await ekle(operator, 'counts', s1)).durum, 200);
+    const c1 = await ekle(operator, 'counts', s1);
+    assert.equal(c1.durum, 200);
+    // 4672 madde 2: operatör "eklendi" sanmasın; bekleyen sayım cevapta uyarıyla döner.
+    assert.deepEqual((c1.govde as { uyarilar?: unknown }).uyarilar, [{ cid: s1['cid'], ileti: SAYIM_BEKLIYOR_UYARISI }]);
     assert.equal((await ekle(operator, 'counts', s2)).durum, 200);
     assert.equal(await kayitSayisi(String(s1['cid'])), 1);
     assert.deepEqual(await yansima(String(s1['cid'])), { sonuc: 'bekliyor', neden: null, emir_id: emir });

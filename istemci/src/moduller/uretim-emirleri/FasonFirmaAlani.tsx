@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { ElleHareketSecenekleri } from '#paylasilan/sozlesme/elle-hareket.ts';
 import type { FasonFirmalariCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { AramaliSecim, IsaretKutusu, type AramaliSecenek } from '../../ortak/arayuz/index.ts';
+import { AramaliSecim, GitBaglantisi, IsaretKutusu, type AramaliSecenek } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { TEDARIKCILER } from './FasonaGonder.tsx';
 import { siparisFirmaNotu, type FasonFirmaSecimi } from './fason-satiri.ts';
 
 type ElleAdimi = ElleHareketSecenekleri['emirler'][number]['adimlar'][number];
@@ -58,6 +59,7 @@ export function FasonFirmaAlani({ f, secim, sec, yazabilir, hata }: {
   return (
     <span className="tc-ua-firma">
       {not !== null && <span className="tc-ua-ipucu-hucre" data-bos="">{not}</span>}
+      {not !== null && <GitBaglantisi to={TEDARIKCILER}>Müşteri ve Tedarikçi'de açın</GitBaglantisi>}
       {siparisFirmasi !== null && firmalar.data !== undefined && oneri === undefined && (
         <span className="tc-ua-ipucu-hucre" data-bos="">{f.siparis?.no ?? 'Sipariş'} tedarikçisi fason işaretli değil; aramadan seçip işaretleyin.</span>
       )}

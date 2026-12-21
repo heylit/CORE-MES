@@ -3,7 +3,7 @@ import type { TalepOnayi } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { PurchaseRequest, Supplier } from './tipler.ts';
 import { DEFAULT_SETTINGS } from './constants.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
-import { S, V, backend, bump } from './store.ts';
+import { S, bump } from './store.ts';
 import './ui.ts';
 import { setOnaylayabilir, viewApproval, viewApprovals } from './roles.ts';
 import { durumEtiketi } from './calc.ts';
@@ -52,10 +52,10 @@ describe('4420 talep onayı: hâl ve yetki', () => {
     expect(talepiOnaylayabilir(talep('a', { talepOnaylari: [kayit(1, 'gonder', 3), kayit(2, 'ret', 7, 'x')] }), '3', false)).toBe(false);
   });
 
-  it('4577: dört gözsüz onay geçmişte rozetle görünür, olağan onayda rozet yok', () => {
-    const r = talep('a', { talepOnaylari: [kayit(1, 'gonder', 3), { ...kayit(2, 'onay', 3), dortGozsuz: true }] });
+  it('4577: dört gözsüz onay geçmişte rozetle görünür (reddedilmiş talebin merkez ekranında geçmiş)', () => {
+    const r = talep('a', { talepOnaylari: [kayit(1, 'gonder', 3), { ...kayit(2, 'onay', 3), dortGozsuz: true }, kayit(3, 'gonder', 3), kayit(4, 'ret', 7, 'x')] });
     expect(ciz(viewApproval(r)).querySelector('.sa-oy-gecmis')?.textContent).toContain('dört gözsüz');
-    const o = talep('b', { talepOnaylari: [kayit(1, 'gonder', 3), kayit(2, 'onay', 7)] });
+    const o = talep('b', { talepOnaylari: [kayit(1, 'gonder', 3), kayit(2, 'onay', 7), kayit(3, 'gonder', 3), kayit(4, 'ret', 7, 'x')] });
     expect(ciz(viewApproval(o)).querySelector('.sa-oy-gecmis')?.textContent).not.toContain('dört gözsüz');
   });
 });
@@ -68,53 +68,23 @@ describe('4420 talep onayı: Onaylar ekranı', () => {
     expect(k.querySelector('.sa-oy-liste')?.textContent).toContain('Talep onayı');
   });
 
-  it('onaycıya Onayla ve Reddet; açana düğme yok; reddedilmişte yalnız bilgi; geçmişte vekaleten eki', () => {
-    const r = talep('a', { talepOnaylari: [kayit(1, 'gonder', 3), kayit(2, 'ret', 9, 'birim yok', 'Deneme Müdür'), kayit(3, 'gonder', 3)] });
+  // 4665: bekleyen talep onayı merkezde verilmez (talebin sayfasına yönlenir); reddedilmişte yalnız bilgi ve geçmiş.
+  it('4665: bekleyen talepte merkezde karar düğmesi yok, yönlenme notu var; reddedilmişte bilgi ve vekaleten eki', () => {
+    const r = talep('a');
     kur([r]);
-    const k = ciz(viewApproval(r));
-    expect(k.querySelector('[data-act="talep-onayla"]')).not.toBeNull();
-    expect(k.querySelector('[data-act="talep-reddet"]')).not.toBeNull();
-    expect(k.querySelector('.sa-oy-gecmis')?.textContent).toContain('Deneme 9 (vekaleten Deneme Müdür adına), ');
-    expect(k.querySelector('.sa-oy-gecmis')?.textContent).toContain('birim yok');
-    kur([r], '3');
-    const acan = ciz(viewApproval(r));
-    expect(acan.querySelector('[data-act="talep-onayla"]')).toBeNull();
-    expect(acan.textContent).toContain('Talebi siz açtınız');
-    const ret = talep('b', { talepOnaylari: [kayit(1, 'gonder', 3), kayit(2, 'ret', 7, 'x')] });
+    for (const ben of ['7', '3']) {
+      kur([r], ben);
+      const k = ciz(viewApproval(r));
+      expect(k.querySelector('[data-act="talep-onayla"], [data-act="talep-reddet"], #tap-note')).toBeNull();
+      expect(k.querySelector('[role="status"]')?.textContent).toBe('Talep onayı talebin sayfasında verilir; sayfa açılıyor.');
+    }
+    const ret = talep('b', { talepOnaylari: [kayit(1, 'gonder', 3), kayit(2, 'ret', 9, 'birim yok', 'Deneme Müdür')] });
     kur([ret]);
     const rk = ciz(viewApproval(ret));
     expect(rk.querySelector('[data-act="talep-onayla"]')).toBeNull();
     expect(rk.textContent).toContain('talep sahibinde düzeltiliyor');
-  });
-
-  it('4577: onay ekranı ayarı izler: dört göz kapalıyken açan kendi talebinde Onayla görür, açıkken görmez', () => {
-    const r = talep('a');
-    kur([r], '3');
-    S.settings = { ...DEFAULT_SETTINGS, approvalLimits: [{ max: null, role: 'Genel müdür' }], dortGoz: false };
-    bump();
-    expect(ciz(viewApproval(r)).querySelector('[data-act="talep-onayla"]')).not.toBeNull();
-    S.settings = { ...DEFAULT_SETTINGS, approvalLimits: [{ max: null, role: 'Genel müdür' }], dortGoz: true };
-    bump();
-    expect(ciz(viewApproval(r)).querySelector('[data-act="talep-onayla"]')).toBeNull();
-  });
-
-  it('Reddet notsuz gönderilmez; notla ve Onayla uca sonuçla gider; onay işlemi yoksa hiç gitmez', () => {
-    const r = talep('a');
-    kur([r]);
-    V.page = 'request'; V.id = r.id;
-    const karar = vi.spyOn(backend, 'talepOnayiKarari').mockResolvedValue(true);
-    document.body.innerHTML = `<div data-sa-merkez><div id="gres"></div><div id="toast"></div><div id="undo"></div>${viewApproval(r)}</div>`;
-    setOnaylayabilir(false);
-    document.querySelector<HTMLButtonElement>('[data-act="talep-onayla"]')!.click();
-    expect(karar).not.toHaveBeenCalled();
-    setOnaylayabilir(true);
-    document.querySelector<HTMLButtonElement>('[data-act="talep-reddet"]')!.click();
-    expect(karar).not.toHaveBeenCalled();
-    document.querySelector<HTMLInputElement>('#tap-note')!.value = 'miktar eksik';
-    document.querySelector<HTMLButtonElement>('[data-act="talep-reddet"]')!.click();
-    document.querySelector<HTMLInputElement>('#tap-note')!.value = '';
-    document.querySelector<HTMLButtonElement>('[data-act="talep-onayla"]')!.click();
-    expect(karar.mock.calls).toEqual([['a', 'ret', 'miktar eksik'], ['a', 'onay', '']]);
+    expect(rk.querySelector('.sa-oy-gecmis')?.textContent).toContain('Deneme 9 (vekaleten Deneme Müdür adına), ');
+    expect(rk.querySelector('.sa-oy-gecmis')?.textContent).toContain('birim yok');
   });
 });
 

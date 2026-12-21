@@ -4,11 +4,14 @@
 import type { Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
 
-// pencere: tuş sayfaya gitmez, adımın penceresini açar (4542 a: talep onayı); adres yine Onaylar'daki karşılığıdır.
-export interface TalepEylemi { etiket: string; simge: SimgeAdi; adres: string; pencere?: 'talep-onayi' }
+export interface TalepEylemi { etiket: string; simge: SimgeAdi; adres: string }
 
 const TEKLIF_ADIMI = ['taslak', 'teklif_isteniyor', 'degerlendirme'] as const;
 const kimlik = (t: Pick<Talebim, 'id'>) => encodeURIComponent(t.id);
+
+// 4665: talep onayı talebin sayfasında verilir; `donus` kararın ve geri tuşunun döneceği liste.
+export const talepOnayiAdresi = (t: Pick<Talebim, 'id'>, donus: 'talepler' | 'onaylar'): string =>
+  `/satin-alma/talepler?talep=${kimlik(t)}${donus === 'onaylar' ? '&donus=onaylar' : ''}`;
 
 export function eylemAdresi(t: Pick<Talebim, 'id'>, tur: 'teklif' | 'onay' | 'siparis'): string {
   if (tur === 'onay') return `/satin-alma/onaylar?talep=${kimlik(t)}`;
@@ -17,8 +20,8 @@ export function eylemAdresi(t: Pick<Talebim, 'id'>, tur: 'teklif' | 'onay' | 'si
 }
 
 // Teklif ve sipariş adımı yazma (satin-alma.yaz), onay adımları onay işlemi (satin-alma.onayla) ister; işi olmayan tuş görmez.
-// 4542 a: sıra Talebi onayla > Teklif al > Teklifi onayla > Siparişe çevir. Talep onayındaki talep (4416) teklife geçemez; onaycı
-// "Talebi onayla" ile pencerede karar verir. Reddedilen talep sahibindedir. 4577: dört göz açıkken talebi açan ya da talep eden kendi
+// 4542 a: sıra İncele ve onayla > Teklif al > Teklifi onayla > Siparişe çevir. Talep onayındaki talep (4416) teklife geçemez; onaycı
+// "İncele ve onayla" ile talebin sayfasını açar, kararı oradaki bantta verir (4665). Reddedilen talep sahibindedir. 4577: dört göz açıkken talebi açan ya da talep eden kendi
 // talebinde tuş görmez (sunucu da reddeder); kapalıyken görür, onayı dört gözsüz yazılır.
 // Onayda ve karar onaysızken hem yazan hem onaylayan "Teklifi onayla" görür; yalnız yazan görmez (onay başkasında).
 export function talepEylemi(t: Pick<Talebim, 'id' | 'durum' | 'kararOnayli' | 'talepOnayiReddi' | 'benim' | 'kendiOnaylayamaz'>, islemler: readonly string[]): TalepEylemi | null {
@@ -26,7 +29,7 @@ export function talepEylemi(t: Pick<Talebim, 'id' | 'durum' | 'kararOnayli' | 't
   if (t.durum === 'talep_onayda') {
     const bekliyor = t.talepOnayiReddi === null || t.talepOnayiReddi === undefined;
     return bekliyor && (t.kendiOnaylayamaz ?? t.benim) !== true && islemler.includes('satin-alma.onayla')
-      ? { etiket: 'Talebi onayla', simge: 'check', adres: eylemAdresi(t, 'onay'), pencere: 'talep-onayi' } : null;
+      ? { etiket: 'İncele ve onayla', simge: 'check', adres: talepOnayiAdresi(t, 'talepler') } : null;
   }
   if ((TEKLIF_ADIMI as readonly string[]).includes(t.durum)) return yaz ? { etiket: 'Teklif al', simge: 'tag', adres: eylemAdresi(t, 'teklif') } : null;
   if (t.durum !== 'onayda') return null;

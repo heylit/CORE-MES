@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FasonGidisGovdesi, FasonHareketiCevabi, SiradakiFasonCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { tasinamayanUyarisi } from './fason-uyari.ts';
-import { Dugme, DurumKutusu, Girdi } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, GitBaglantisi } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -58,6 +58,8 @@ function Gonderim({ f }: { f: NonNullable<SiradakiFasonCevabi['fason']> }) {
   );
 }
 
+export const TEDARIKCILER = '/musteri-tedarikci/tedarikciler';
+
 // Fason yetkisi olmayan kişide bölüm hiç görünmez ve sunucu sorulmaz.
 export function FasonaGonder({ uretimEmriId }: { uretimEmriId: number }) {
   const yetkili = (useOturum().data?.islemler ?? []).includes('uretim-emirleri.fason');
@@ -70,6 +72,13 @@ export function FasonaGonder({ uretimEmriId }: { uretimEmriId: number }) {
   if (q.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(q.error, 'Fason adımı okunamadı.')} yenile={() => { void q.refetch(); }} />;
   if (q.data.fason === null) return <DurumKutusu durum="bos" mesaj="Bu emrin sıradaki adımı fason değil." />;
   // 4657: gidiş açılmıyorsa sunucunun yazdığı gerçek neden (öncül başlamadı, sayılmış sağlam yok, firma bekleniyor).
-  if (q.data.fason.engel != null) return <DurumKutusu durum="bos" mesaj={q.data.fason.engel} />;
+  // 4657 madde 8 (4668 D3): firma bekleyen adımda firma Müşteri ve Tedarikçi'de açılır, sonra emrin adımından seçilir.
+  if (q.data.fason.engel != null) {
+    return (
+      <DurumKutusu durum="bos" mesaj={q.data.fason.engel}>
+        {q.data.fason.firmaBekleniyor === true && <GitBaglantisi to={TEDARIKCILER}>Firmayı Müşteri ve Tedarikçi'de açın</GitBaglantisi>}
+      </DurumKutusu>
+    );
+  }
   return <Gonderim key={q.data.fason.isEmriId} f={q.data.fason} />;
 }

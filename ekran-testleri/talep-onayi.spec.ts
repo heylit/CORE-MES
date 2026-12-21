@@ -1,9 +1,9 @@
 import type { Page } from '@playwright/test';
-import { acilisCevabi, type Talebim, type TaleplerimCevabi, type Talep, type TalepOnayi } from '#paylasilan/sozlesme/satin-alma.ts';
+import { acilisCevabi, type Talebim, type TaleplerimCevabi, type Talep, type TalepOnayi, type TalepSureci } from '#paylasilan/sozlesme/satin-alma.ts';
 import { expect, tasmaOlc, test } from './ortak.ts';
 
-// 4416 a (4420 E3): talep onayı 360, 768 ve 1280'de. Onaycı Onaylar'da bekleyen talebi açar, Onayla ve Reddet yalnız ona çıkar; talebi
-// açan aynı ekranda düğme görmez. Talep eden Talepler'de ret notunu ve Yeniden gönder'i görür. Ayar anahtarı Sistem Ayarları'ndadır.
+// 4416 a (4420 E3): talep onayı 360, 768 ve 1280'de. Onaycı Onaylar'dan talebin sayfasını açar, Onayla ve Reddet oradaki bantta (4665);
+// dört göz açıkken talebi açanda düğmeler kapalı. Talep eden Talepler'de ret notunu ve Yeniden gönder'i görür. Ayar anahtarı Sistem Ayarları'ndadır.
 // Talepler ağ katmanında uydurmadır (page.route, ORN- veri); veritabanına yazılmaz.
 const BEN = 3;
 const ID = '00000000-0000-4000-8000-000000442001';
@@ -25,37 +25,48 @@ const acilis = (t: Talep) => acilisCevabi.parse({
   },
 });
 
-async function onaylardaAc(page: Page, git: (yol: string) => Promise<void>, t: Talep): Promise<void> {
-  await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: acilis(t) }));
-  await page.route(`**/api/satin-alma-talepleri/${ID}/**`, (r) => r.fulfill({ json: { cizimler: [], kaldirilanlar: [] } }));
-  await git('/satin-alma/onaylar');
-  const satir = page.getByRole('row').filter({ hasText: 'ORN-ST-2026-4420' });
-  await expect(satir).toBeVisible({ timeout: 20_000 });
-  await expect(satir).toContainText('Talep onayı');
-  // 4436: satırda Onayla/Reddet de var; ayrıntı talep numarasına tıklanınca açılır.
-  await satir.getByText('ORN-ST-2026-4420').click();
+// 4665: onaycı Onaylar'da "İncele ve onayla" ile talebin sayfasını açar; karar sayfanın üst bandında. Talebin sayfası talebi ve
+// sürecini kendi uçlarından okur; ikisi de uydurmadır.
+const sayfaTalebi = (ek: Partial<Talebim>): Talebim => ({
+  id: ID, no: 'ORN-ST-2026-4420', baslik: 'ORN-Deneme onay talebi', durum: 'talep_onayda', statu: 'onay_bekliyor', talepOnayiReddi: null, benim: false,
+  ihtiyacTarihi: null, olusturma: '2026-12-12T08:00:00Z', uretimEmriNo: null, kaynak: 'elle', surum: 1, talepEdenAdi: 'ORN-Deneme Talep Eden',
+  kalemler: [{ ad: 'ORN-Deneme kalem', miktar: '4', birim: 'adet', kartBekliyor: false, uygulanan: null, fasonAdim: null }], ...ek,
+});
+async function talepSayfasiniUydur(page: Page, t: Talebim): Promise<void> {
+  const surec: TalepSureci = { talepId: ID, satinAlmaGorur: false, fiyatGorur: false, teklifler: null, siparisler: [], gecmis: [] };
+  const liste: TaleplerimCevabi = { talepler: [t], toplam: 1 };
+  await page.route('**/api/satin-alma-taleplerim**', (r) => r.fulfill({ json: r.request().url().includes('/surec') ? surec : liste }));
 }
 
 test.describe('4420 Talep onayı', () => {
   test.describe('onaycı', () => {
     test.use({ hesap: 'ornek.mudur' });
 
-    test('Onaylar: bekleyen talep açılır, Onayla ve Reddet görünür; taşma yok', async ({ page, ag, ac }) => {
-      await onaylardaAc(page, ac, talep({}));
-      const kutu = page.locator('aside').filter({ hasText: 'Talep onayı' });
-      await expect(kutu.getByRole('button', { name: 'Onayla' })).toBeVisible();
-      await expect(kutu.getByRole('button', { name: 'Reddet' })).toBeVisible();
-      await expect(kutu).toContainText('Onaya gönderildi');
+    test('Onaylar: İncele ve onayla talebin sayfasını açar; bantta Not, Onayla ve Reddet; taşma yok', async ({ page, ag, ac }) => {
+      await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: acilis(talep({})) }));
+      await talepSayfasiniUydur(page, sayfaTalebi({}));
+      await ac('/satin-alma/onaylar');
+      const incele = page.getByRole('button', { name: 'İncele ve onayla: ORN-ST-2026-4420', exact: true });
+      await expect(incele).toBeVisible({ timeout: 20_000 });
+      await incele.scrollIntoViewIfNeeded();
+      await incele.click();
+      const bant = page.getByRole('region', { name: 'Talep onayı' });
+      await expect(bant.getByRole('button', { name: 'Onayla', exact: true })).toBeEnabled({ timeout: 20_000 });
+      await expect(bant.getByRole('button', { name: 'Reddet', exact: true })).toBeEnabled();
+      await expect(bant.getByLabel('Not (ret için zorunlu)')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Onaylara dön' })).toBeVisible();
       expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
       expect(ag.yazmalar).toEqual([]);
     });
 
-    test('talebi açan onaycı kendi talebinde düğme görmez', async ({ page, ag, ac }) => {
-      await onaylardaAc(page, ac, talep({ acanKisiId: BEN, talepOnaylari: [kayit(1, 'gonder', BEN)] }));
-      const kutu = page.locator('aside').filter({ hasText: 'Talep onayı' });
-      await expect(kutu).toContainText('Talebi siz açtınız');
-      await expect(kutu.getByRole('button', { name: 'Onayla' })).toHaveCount(0);
-      await expect(kutu.getByRole('button', { name: 'Reddet' })).toHaveCount(0);
+    test('dört göz açıkken talebi açan onaycı kendi talebinde karar veremez, neden yazılı', async ({ page, ag, ac }) => {
+      await talepSayfasiniUydur(page, sayfaTalebi({ benim: true, kendiOnaylayamaz: true }));
+      await ac(`/satin-alma/talepler?talep=${ID}&donus=onaylar`);
+      const bant = page.getByRole('region', { name: 'Talep onayı' });
+      await expect(bant).toContainText('Dört göz açık: kendi talebinizi başka bir yetkili onaylar.', { timeout: 20_000 });
+      await expect(bant.getByRole('button', { name: 'Onayla', exact: true })).toBeDisabled();
+      await expect(bant.getByRole('button', { name: 'Reddet', exact: true })).toBeDisabled();
+      expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
       expect(ag.yazmalar).toEqual([]);
     });
   });

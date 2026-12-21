@@ -80,3 +80,18 @@ describe('Fasona gönder bölümü', () => {
     expect(screen.queryByRole('button', { name: 'Fasona gönder' })).toBeNull();
   });
 });
+
+describe('4668 D3: firma bekleyen adım', () => {
+  it('engelin altında Müşteri ve Tedarikçi bağlantısı; başka engelde yok', async () => {
+    const metin = "OP 20 fason. Bu adımın firması yok. SP-1 tedarikçisi 'ORN Tedarik' kayıtlı firma değil. Firmayı emrin adımından ya da siparişten seçin.";
+    sunucuKur(FASONCU, siradaki({ ...FASON, firmaBekleniyor: true, engel: metin }));
+    ac(ekran, '/');
+    expect(await screen.findByText(metin)).toBeTruthy();
+    expect(screen.getByRole('link', { name: "Firmayı Müşteri ve Tedarikçi'de açın" }).getAttribute('href')).toBe('/musteri-tedarikci/tedarikciler');
+    cleanup();
+    sunucuKur(FASONCU, siradaki({ ...FASON, engel: 'OP 20 fason; önceki adım (OP 10) henüz başlamadı.' }));
+    ac(ekran, '/');
+    expect(await screen.findByText('OP 20 fason; önceki adım (OP 10) henüz başlamadı.')).toBeTruthy();
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+});
