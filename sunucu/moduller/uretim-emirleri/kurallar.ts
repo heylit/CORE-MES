@@ -362,6 +362,8 @@ export const fasonMu = (a: { fasonFirmaId: number | null; fasonFirmasiz?: boolea
 export const FASON_FIRMA_BEKLENIYOR = 'Firma bekleniyor: bu fason adımın firması seçilmeden gidiş, dönüş ve dış işlem emri yazılmaz.';
 export const FASON_DEGIL = 'Bu iş emri fason değil; gidiş ve dönüş yalnız fason iş emrinde yazılır.';
 export const FASON_SIRASI_DEGIL = 'Önceki adım başlamadan fasona gönderilmez; önce sayılmış sağlam parça olmalı.';
+// 4668 D2: Üretim akışında sıra engelinin metni (Uyarıyla geç onayında görünür).
+export const FASON_SIRA_ENGELI = 'Önceki adım başlamadı; parça önceki adımda sayılmadan fasona gider, önceki adımın istasyonunda eksiye düşer.';
 export const FASON_ONCUL_SURUYOR = 'Önceki adım bitmeden fason adımı tamamlanmaz; kalan parça da fasona gidecek.';
 export const fasonGonderilecekVar = (kalan: number): string =>
   `Fasona gönderilecek ${String(kalan)} parça var; hepsi gidip dönmeden fason adımı tamamlanmaz.`;

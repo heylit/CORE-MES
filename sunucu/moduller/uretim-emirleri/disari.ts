@@ -149,7 +149,7 @@ export { ADIM_ACIK_DEGIL, KAPANIS_KILITLI, MAKINE_ADIMDA_ACIK_DEGIL } from './ku
 // 4391: üst kayda iş yaratan bağ kuran modül (satın alma talebi, stok elle rezervi) aynı iletiyle 409 verir.
 export { UST_KAYIT_ISLEM } from './kurallar.ts';
 // 4560: Fasona gönder penceresinin aşım iletisi (stok testleri yolun ayrımını sınar).
-export { FASON_GIDIS_ASIMI } from './kurallar.ts';
+export { FASON_GIDIS_ASIMI, FASON_SIRASI_DEGIL } from './kurallar.ts';
 // 4391: dağıtımda üst kaydın iş emirlerinin partilerdeki eşi (aynı OP numarası); eşi olmayan iş emri haritada yoktur. Yetki denetlemez.
 export async function partiAdimEsleri(db: Db, ustEmirId: number, partiIdleri: readonly number[]): Promise<Map<number, Map<number, number>>> {
   const ust = await isEmirleriGetir(db, [ustEmirId]);
