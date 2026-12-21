@@ -67,7 +67,7 @@ describe('malzeme ihtiyacı ekranı', () => {
   });
 
   it('4620 D7d2b: ağaçta düşen (emirsiz) lot notu "ağaçta (YM)" der; emir no ya da bağlantı uydurmaz', async () => {
-    const lot = { lotNo: 'UL-ORN-5', emirId: null, emirNo: null, emirAdet: null, opNo: 20, adet: 6, dusulen: 6, neden: null, dugum: { id: 1, kod: 'YM-1' } };
+    const lot = { lotNo: 'UL-ORN-5', emirId: null, emirNo: null, emirAdet: null, opNo: 20, adet: 6, dusulen: 6, neden: null, dugum: { id: 99, kod: 'YM-1' } };
     ciz({ ...RAPOR, satirlar: RAPOR.satirlar.map((s, i) => (i === 0 ? { ...s, hazirLotlar: [lot] } : s)) });
     await ac();
     await screen.findByText('HM-1');
