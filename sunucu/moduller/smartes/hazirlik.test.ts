@@ -12,7 +12,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
 import type { SmartesIstemcisi } from './istemci.ts';
 import {
-  CEVAP_DENETIMLERI, cevapAlanAdimi, cevapAlanlari, eksikMetotlar, GEREKLI_METOTLAR, ISTEGE_BAGLI_METOTLAR, kapanisDenetimi, kodParametreleri, ozettekiAdet,
+  CEVAP_DENETIMLERI, cevapAlanAdimi, cevapAlanlari, eksikMetotlar, GEREKLI_METOTLAR, IS_EMRI_METODU, IS_EMRI_PROJE_METODU, ISTEGE_BAGLI_METOTLAR, kapanisDenetimi, kodParametreleri, ozettekiAdet,
   parametreAdimi, parametreFarklari, smartesAkisDurumu, yasakMetotMu,
 } from './kurallar.ts';
 import type { CevapDenetimi } from './kurallar.ts';
@@ -84,6 +84,24 @@ describe('3368 parametre adları WSDL ile karşılaştırılır', () => {
     assert.deepEqual(t.parametreler.get('ActiveMachinesList'), []);
   });
 
+  test('4651: aşırı yüklü metodun adı input öğesinin name niteliğinden okunur; şeması o adla eşlenir, ana metot da kalır', () => {
+    const metin = '<wsdl:definitions xmlns:wsdl="w" xmlns:s="s"><wsdl:types><s:schema>'
+      + '<s:element name="WorkOrdersCreateUpdate"><s:complexType><s:sequence><s:element minOccurs="0" name="WorkOrdersNo" type="s:string"/></s:sequence></s:complexType></s:element>'
+      + '<s:element name="WorkOrdersCreateUpdateWithExtraDescriptionAndProjectCode"><s:complexType><s:sequence>'
+      + '<s:element minOccurs="0" name="WorkOrdersNo" type="s:string"/><s:element minOccurs="0" name="ProjectCode" type="s:string"/></s:sequence></s:complexType></s:element>'
+      + '</s:schema></wsdl:types><wsdl:portType name="A">'
+      + '<wsdl:operation name="WorkOrdersCreateUpdate"><wsdl:input message="tns:WorkOrdersCreateUpdateSoapIn"/><wsdl:output message="tns:WorkOrdersCreateUpdateSoapOut"/></wsdl:operation>'
+      + '<wsdl:operation name="WorkOrdersCreateUpdate"><wsdl:input name="WorkOrdersCreateUpdateWithExtraDescriptionAndProjectCode" message="tns:X"/>'
+      + '<wsdl:output name="WorkOrdersCreateUpdateWithExtraDescriptionAndProjectCode" message="tns:Y"/></wsdl:operation>'
+      + '</wsdl:portType></wsdl:definitions>';
+    const t = wsdlOku(metin);
+    assert.deepEqual(t.metotlar, ['WorkOrdersCreateUpdate', IS_EMRI_PROJE_METODU]);
+    assert.deepEqual(t.parametreler.get(IS_EMRI_PROJE_METODU)?.map((p) => p.ad), ['WorkOrdersNo', 'ProjectCode']);
+    // Sahte servisin WSDL'i aynı biçimdedir: proje metodu ana metodun operation adıyla gelir.
+    assert.match(wsdlMetni([IS_EMRI_METODU, IS_EMRI_PROJE_METODU]), /<wsdl:operation name="WorkOrdersCreateUpdate"><wsdl:input name="WorkOrdersCreateUpdateWithExtraDescriptionAndProjectCode"/);
+    assert.deepEqual(wsdlOku(wsdlMetni([IS_EMRI_METODU, IS_EMRI_PROJE_METODU])).metotlar, [IS_EMRI_METODU, IS_EMRI_PROJE_METODU]);
+  });
+
   test('kodun çağırdığı bütün gerekli ve isteğe bağlı metotlar denetime girer', () => {
     const adlar = [...kodParametreleri().keys()];
     for (const m of [...GEREKLI_METOTLAR, ...ISTEGE_BAGLI_METOTLAR]) assert.ok(adlar.includes(m), m);
@@ -153,6 +171,8 @@ describe('SME-H2 canlı kontrol yalnız okur', () => {
     const s = await sahteSmartesAc();
     try {
       okumaCevaplari(s);
+      // İsteğe bağlı metot yokken kontrolün davranışı (aşağıda adım 4) sınanır.
+      s.wsdlMetotlari = (s.wsdlMetotlari ?? []).filter((m) => m !== 'WorkordersList');
       s.stoklar.set('ORN-123876', { id: 12, aciklama: 'ORN mil' });
       const r = await kontrol(bosDb, kur(s), () => new Date('2026-10-15T10:00:00Z'));
       assert.equal(r.ulasildi, true);
@@ -199,6 +219,23 @@ describe('SME-H2 canlı kontrol yalnız okur', () => {
       assert.equal(r.adimlar[0]?.sonuc, 'tamam');
       assert.match(r.adimlar[0]?.ileti ?? '', /İsteğe bağlı akışların metotları yok: .*WsWorkordersRejectStatusList.*WorkStationCreateUpdate/);
       assert.deepEqual(GEREKLI_METOTLAR.filter((m) => ISTEGE_BAGLI_METOTLAR.includes(m)), [], 'yeni metotlar gerekli listesine girmedi');
+    } finally {
+      await s.kapat();
+    }
+  });
+
+  test('4651: proje gönderimi açıkken proje metodu yoksa adım hata; kapalıyken yalnız isteğe bağlı bilgi', async () => {
+    const s = await sahteSmartesAc();
+    try {
+      s.wsdlMetotlari = [...GEREKLI_METOTLAR];
+      s.isleyiciler.set('WorkOrdersStatusList', () => ({ tur: 'tablo', satirlar: [] }));
+      const projeAcikDb = (acik: boolean): Db => ({ sorgu: async () => [], tek: async <T>(sql: string) => (/FROM ayar/.test(sql) && acik ? { deger: true } as T : null) });
+      const acik = await kontrol(projeAcikDb(true), kur(s));
+      assert.equal(acik.adimlar[0]?.sonuc, 'hata');
+      assert.equal(acik.adimlar[0]?.ileti, `Servis cevap verdi, ama şu metotlar yok: ${IS_EMRI_PROJE_METODU}.`);
+      const kapali = await kontrol(projeAcikDb(false), kur(s));
+      assert.equal(kapali.adimlar[0]?.sonuc, 'tamam');
+      assert.match(kapali.adimlar[0]?.ileti ?? '', new RegExp(`İsteğe bağlı akışların metotları yok: .*${IS_EMRI_PROJE_METODU}`));
     } finally {
       await s.kapat();
     }

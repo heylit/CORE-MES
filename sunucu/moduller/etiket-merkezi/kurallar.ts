@@ -699,6 +699,8 @@ export interface MalzemeEtiketiGirdisi {
   ozellik: { kalite: string | null; durum: string | null; islem: string | null; olcu: string | null } | null;
   // gkkyeGirdi: mal kabul bu satırı GKK'ya gönderdi mi (girişte olan; ilk mal kabul satırı yoksa null).
   tedarikci: string | null; gkkyeGirdi: boolean | null; gkk: MalzemeGirisOzeti | null;
+  // 4647: rafa konan malzemenin etiketi nereden geldiğini sipariş numarasıyla söyler (siparişsiz girişte null).
+  siparisNo?: string | null;
 }
 type Bant = { ad: string; alt: string; simge: string; cerceve: boolean };
 const KULLANILAMAZ = 'kullanılamaz';
@@ -741,6 +743,7 @@ export function malzemeEtiketiDegerleri(e: MalzemeEtiketiGirdisi, basim: Date): 
     tedarikci: e.tedarikci,
     sertifika: birlestir([e.sertifikaNo, e.dokumNo && `Döküm ${e.dokumNo}`, e.tedarikciPartiNo && `Parti ${e.tedarikciPartiNo}`]),
     girisSatiri: birlestir([gunAyYil(tesisGunu(new Date(e.giris))), miktar(e.girisMiktar), e.belgeNo]),
+    girisKaynagi: birlestir([gunAyYil(tesisGunu(new Date(e.giris))), e.belgeNo, e.siparisNo ? `Sip. ${e.siparisNo}` : null]),
     gkk,
     gkkOzet,
     ...lotRotasi(e),
@@ -753,15 +756,15 @@ export function malzemeEtiketiDegerleri(e: MalzemeEtiketiGirdisi, basim: Date): 
 
 // 4475 D6 (kart a, 3A): mal kabul ve GKK etiketi ortak malzeme etiketidir; üst köşede tür, ÇIKTIĞI ve SONRAKİ yer.
 // SONRAKİ önce kaliteye bakar (Risk U1): reddedilen iade, karar bekleyen kalite kararı bekler; yalnız mal kabulde GKK'ya giren ve henüz
-// GKK kaydı olmayan lot GKK'ya gider. Kullanılabilir lot depodaki konumuna gider; 4592 (kart a, madde 5): kabul alanındaki kullanılabilir
-// lot rafa yerleşecektir ("RAFA → göz"; öneri yoksa "RAFA YERLEŞTİR"), Depo işleri'ndeki satırla aynı iş. "DEPO ·" öneki yazılmaz: köşe
-// alanında göz kodu tek satıra sığsın (rafa yerleşmek depo işidir).
-export function lotRotasi(e: Pick<MalzemeEtiketiGirdisi, 'gkk' | 'gkkyeGirdi' | 'kaliteDurumu' | 'malKabulSatirId' | 'belgeNo' | 'konumKod' | 'konumTur' | 'rafOnerisi'>): { turEtiketi: string; yapildigi: string | null; sonraki: string | null } {
+// GKK kaydı olmayan lot GKK'ya gider. Kullanılabilir lot depodaki konumuna gider; kabul alanındaki kullanılabilir lot "DEPO KABUL"a gider
+// (4645, kullanıcı 21.12: önerilen göz etikette hangi raf olduğunu söylemiyordu; yeri depo kabulde Depo işleri'ndeki rafa yerleştir satırı verir).
+export const DEPO_KABUL = 'DEPO KABUL';
+export function lotRotasi(e: Pick<MalzemeEtiketiGirdisi, 'gkk' | 'gkkyeGirdi' | 'kaliteDurumu' | 'malKabulSatirId' | 'belgeNo' | 'konumKod' | 'konumTur'>): { turEtiketi: string; yapildigi: string | null; sonraki: string | null } {
   const nereden = e.gkk !== null ? { turEtiketi: 'GKK', yapildigi: birlestir(['GKK', e.gkk.gkkNo]) }
     : e.malKabulSatirId !== null ? { turEtiketi: 'MAL KABUL', yapildigi: birlestir(['MAL KABUL', e.belgeNo]) }
     : { turEtiketi: 'DEPO', yapildigi: birlestir(['GİRİŞ', e.belgeNo]) };
   const gkkBekler = e.gkk === null && e.gkkyeGirdi === true && e.kaliteDurumu === 'karar_bekliyor';
-  const rafa = e.konumTur === 'kabul' ? (e.rafOnerisi ? `RAFA → ${e.rafOnerisi}` : 'RAFA YERLEŞTİR') : null;
+  const rafa = e.konumTur === 'kabul' ? DEPO_KABUL : null;
   const sonraki = e.kaliteDurumu === 'red' ? 'İADE' : gkkBekler ? 'GKK' : e.kaliteDurumu === 'karar_bekliyor' ? 'KALİTE KARARI' : rafa ?? birlestir(['DEPO', e.konumKod]);
   return { ...nereden, sonraki };
 }

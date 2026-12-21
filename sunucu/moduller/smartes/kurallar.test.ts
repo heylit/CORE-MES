@@ -113,7 +113,7 @@ describe('İş emri gönderimi (belge md. 39)', () => {
     assert.equal((p.find(([a]) => a === 'StockDescription')?.[1] as string).length, 150);
   });
 
-  test('4584 md4: proje kodu yalnız doluyken ProjectCode olarak sona eklenir ve çağrı WorkOrdersCreateUpdate1\'e döner; kapanış özetten aynı metodu seçer', () => {
+  test('4584 md4: proje kodu yalnız doluyken ProjectCode olarak sona eklenir ve çağrı proje metoduna döner; kapanış özetten aynı metodu seçer', () => {
     const projesiz = isEmriParametreleri(i, 'yok', '2026-10-15');
     assert.equal(ad(projesiz).includes('ProjectCode'), false);
     assert.equal(isEmriMetodu(projesiz), IS_EMRI_METODU);
@@ -170,6 +170,15 @@ describe('İş emri gönderimi (belge md. 39)', () => {
     const eksik = gonderimAdDenetimi(kod, servis.filter((x) => x.ad !== 'WorkOrdersNo'));
     assert.equal(eksik.tur, 'fark');
     if (eksik.tur === 'fark') assert.match(eksik.ileti, /WorkOrdersNo/);
+  });
+
+  test('4651: tanım okunamadı, metot yok ve şema yok ayrı iletidir', () => {
+    const ileti = (s: Parameters<typeof gonderimAdDenetimi>[1]): string => { const d = gonderimAdDenetimi(['ProjectCode'], s, IS_EMRI_PROJE_METODU); return d.tur === 'fark' ? d.ileti : ''; };
+    assert.equal(ileti('okunamadi'), `${IS_EMRI_PROJE_METODU} için servis tanımı (WSDL) okunamadı; adlar doğrulanana kadar iş emri gönderilmez`);
+    assert.equal(ileti(null), ileti('okunamadi'));
+    assert.equal(ileti('metot-yok'), `Serviste ${IS_EMRI_PROJE_METODU} metodu yok; iş emri gönderilmez (Hazırlık kontrolü > Servis tanımı)`);
+    assert.equal(ileti('sema-yok'), `Serviste ${IS_EMRI_PROJE_METODU} metodunun parametre tanımı yok; iş emri gönderilmez (Hazırlık kontrolü > Parametre adları)`);
+    assert.equal(IS_EMRI_PROJE_METODU, 'WorkOrdersCreateUpdateWithExtraDescriptionAndProjectCode');
   });
 
   test('kapanış gönderim sırasında gider; eski özetteki adlar servisin adına çevrilir, QuantityUpdate düşer; süre özette yoksa verilen değer eklenir', () => {

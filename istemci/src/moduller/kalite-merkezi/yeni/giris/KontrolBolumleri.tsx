@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import type { KmGirisAyrintisi, KmGkkKontrolu, KmGkkTalepBilgisi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { DslAlani } from '#paylasilan/form-dsl.ts';
-import { CokSatir, Dugme, Girdi, IsaretKutusu, Kart, Rozet, Secim } from '../../../../ortak/arayuz/index.ts';
+import { AcilirBolum, CokSatir, Dugme, FormHucre, FormIzgara, Girdi, IsaretKutusu, Rozet, Secim } from '../../../../ortak/arayuz/index.ts';
 import { YOK, trd } from '../bicim.ts';
-import { miktarMetni } from './ortak.ts';
+import { miktarMetni, olcumSinirHatasi, olcumSinirSonucu } from './ortak.ts';
 
 export type MaddeSonucu = KmGkkKontrolu['islemler'][number]['sonuc'];
 export interface Seri { no: string; hatali: boolean }
@@ -37,9 +37,9 @@ export const Bilgi = ({ ad, deger, mono = false }: { ad: string; deger: string |
 const liste = (d: readonly string[]): string | null => (d.length === 0 ? null : d.join(', '));
 
 // Malzeme kartının GKK'da bakılan ayrıntısı; kartta olmayan alan çizgiyle görünür, uydurulmaz.
-export function MalzemeKarti({ a, parca }: { a: KmGirisAyrintisi; parca: boolean }) {
+function MalzemeOzeti({ a, parca }: { a: KmGirisAyrintisi; parca: boolean }) {
   return (
-    <Kart baslik="Malzeme" simge="layers">
+    <AcilirBolum baslik="Malzeme" simge="layers">
       <dl className="tc-km-gkk-bilgi">
         <Bilgi ad="Tür" deger={a.kartTuru} />
         <Bilgi ad="Cinsi" deger={a.cinsi} />
@@ -54,7 +54,7 @@ export function MalzemeKarti({ a, parca }: { a: KmGirisAyrintisi; parca: boolean
         {parca && <Bilgi ad="Resim no" deger={a.resimNo} mono />}
         {parca && <Bilgi ad="Revizyon" deger={a.revizyon} mono />}
       </dl>
-    </Kart>
+    </AcilirBolum>
   );
 }
 
@@ -63,11 +63,11 @@ const tarih = (t: string | null): string | null => (t === null ? null : trd(t));
 const miktar = (m: string | null, b: string | null): string | null => (m === null ? null : `${miktarMetni(m)} ${b ?? ''}`.trim());
 
 // 4590: talep ve siparişin GKK'da bakılan bilgisi (fiyatsız). Talepteki açıklama ve kabul sınırı malın neye göre kabul edileceğini söyler;
-// siparişsiz girişte talep yoktur.
-export function TalepKarti({ t, siparissiz }: { t: KmGkkTalepBilgisi | null | undefined; siparissiz: boolean }) {
+// siparişsiz girişte talep yoktur. 4645: formun giriş bölümünde açılır alan; kapalı gelir.
+export function TalepBolumu({ t, siparissiz }: { t: KmGkkTalepBilgisi | null | undefined; siparissiz: boolean }) {
   if (t === undefined) return null;
   return (
-    <Kart baslik="Talep ve sipariş" simge="file" baslikEki={t ? <b className="tc-km-gkk-mono">{t.talepNo}</b> : undefined}>
+    <AcilirBolum baslik={t ? `Talep ve sipariş · ${t.talepNo}` : 'Talep ve sipariş'} simge="file">
       {t === null
         ? <p className="tc-km-gkk-soluk">{siparissiz ? 'Siparişsiz giriş: talep ve sipariş bağı yok.' : 'Siparişe bağlı talep bulunamadı.'}</p>
         : (
@@ -102,53 +102,114 @@ export function TalepKarti({ t, siparissiz }: { t: KmGkkTalepBilgisi | null | un
             </dl>
           </>
         )}
-    </Kart>
+    </AcilirBolum>
   );
 }
 
 // 4590: kartın dolu bütün alanları, satın almadaki kart ayrıntısı düzeninde (ad solda, değer sağda). Sipariş anındaki kopya
 // gösterilir; kart sonra değiştiyse uyarı. Eski sunucu föy göndermezse kısa Malzeme kartı kalır.
-export function KartFoyu({ a, parca }: { a: KmGirisAyrintisi; parca: boolean }) {
-  if (a.kart === undefined) return <MalzemeKarti a={a} parca={parca} />;
+export function KartBolumu({ a, parca }: { a: KmGirisAyrintisi; parca: boolean }) {
+  if (a.kart === undefined) return <MalzemeOzeti a={a} parca={parca} />;
   return (
-    <Kart baslik="Malzeme kartı" simge="layers" baslikEki={a.kartTuru ? <Rozet ton="bilgi">{a.kartTuru}</Rozet> : undefined}>
+    <AcilirBolum baslik={a.kartTuru ? `Malzeme kartı · ${a.kartTuru}` : 'Malzeme kartı'} simge="layers" sayi={a.kart.length}>
       {a.kartSiparistenSonraDegisti && (
         <p className="tc-km-gkk-satir"><Rozet ton="uyari">Kart siparişten sonra değişti</Rozet> Aşağıdaki değerler siparişteki kopyadandır; bugünkü kart farklıdır.</p>
       )}
       {a.kart.length === 0
         ? <p className="tc-km-gkk-soluk">Kartta dolu alan yok.</p>
         : <dl className="tc-km-gkk-foy">{a.kart.map((x) => <div key={x.ad}><dt>{x.ad}</dt><dd>{x.deger}</dd></div>)}</dl>}
-    </Kart>
+    </AcilirBolum>
   );
 }
 
-interface Olcumler { olculer: KmGirisAyrintisi['olculer']; olculen: Record<string, string>; yaz: (ad: string, d: string) => void; kilitli: boolean }
-export function OlcuKarti({ olculer, olculen, yaz, kilitli }: Olcumler) {
+// 4645: ölçüm formun açılır alanıdır (ayrı "ölçümlü muayene" açılmaz). Satır: kartın ölçüsü (ad ve istenen karttan) ya da elle eklenen
+// karakteristik. Alt/üst sınır ve ölçülen sayıysa sonuç sınırdan çıkar; değilse üç düğmeyle elle seçilir.
+// sonuc null: 4645'ten önceki kayıt sonucu saklamadı; uydurulmaz, çizgi görünür.
+export interface OlcumSatiri { anahtar: string; ad: string; istenen: string; alt: string; ust: string; olculen: string; sonuc: MaddeSonucu | null; kart: boolean }
+export const olcumSonucu = (o: OlcumSatiri): MaddeSonucu | null => olcumSinirSonucu(o) ?? o.sonuc;
+interface Olcumler { satirlar: readonly OlcumSatiri[]; yaz: (s: OlcumSatiri[]) => void; ekle: () => void; kilitli: boolean; sinir: number }
+export function OlcumTablosu({ satirlar, yaz, ekle, kilitli, sinir }: Olcumler) {
+  const degistir = (anahtar: string, d: Partial<OlcumSatiri>) => { yaz(satirlar.map((x) => (x.anahtar === anahtar ? { ...x, ...d } : x))); };
+  const degil = satirlar.filter((o) => olcumSonucu(o) === 'uygun_degil').length;
+  if (kilitli && satirlar.length === 0) return <p className="tc-km-gkk-soluk">Ölçüm girilmedi.</p>;
   return (
-    <Kart baslik="Ölçüler" simge="ruler">
-      {olculer.length === 0
-        ? <p className="tc-km-gkk-soluk">Kartta ölçü yazılı değil.</p>
+    <div className="tc-km-gkk-olcum">
+      {satirlar.length === 0
+        ? <p className="tc-km-gkk-soluk">Kartta ölçü yazılı değil. Ölçülecek karakteristiği ekleyin.</p>
         : (
-          <div className="tc-km-gkk-olculer">
-            {olculer.map((o) => (
-              <div key={o.ad} className="tc-km-gkk-olcu">
-                <span className="tc-km-gkk-hucre"><b>{o.ad}</b><small>Kart: {o.deger}</small></span>
-                {kilitli
-                  ? <span className="tc-km-gkk-mono">{olculen[o.ad] ?? YOK}</span>
-                  : <Girdi etiket={`${o.ad} ölçülen`} inputMode="decimal" value={olculen[o.ad] ?? ''} onChange={(e) => { yaz(o.ad, e.target.value); }} />}
-              </div>
-            ))}
+          <div className="tc-km-gkk-olcum-tablo" role="table" aria-label="Ölçümler">
+            <div className="tc-km-gkk-olcum-satir tc-km-gkk-olcum-baslik" role="row">
+              <span role="columnheader">Karakteristik</span><span role="columnheader">İstenen</span><span role="columnheader">Alt sınır</span>
+              <span role="columnheader">Üst sınır</span><span role="columnheader">Ölçülen</span><span role="columnheader">Sonuç</span>
+              <span role="columnheader"><span className="tc-gizli-etiket">Çıkar</span></span>
+            </div>
+            {satirlar.map((o, i) => {
+              const ad = o.ad.trim() || `Satır ${String(i + 1)}`;
+              const otomatik = olcumSinirSonucu(o);
+              const hata = kilitli ? null : olcumSinirHatasi(o);
+              return (
+                <div key={o.anahtar} className={`tc-km-gkk-olcum-satir${olcumSonucu(o) === 'uygun_degil' ? ' tc-km-gkk-olcum-dis' : ''}`} role="row">
+                  <span role="cell" className="tc-km-gkk-olcum-ad">
+                    {o.kart || kilitli
+                      ? <span className="tc-km-gkk-hucre"><b>{o.ad}</b>{o.kart && !kilitli && <small>Kart ölçüsü</small>}</span>
+                      : <input className="tc-alan-kutu" aria-label={`Satır ${String(i + 1)} karakteristik`} maxLength={40} value={o.ad} onChange={(e) => { degistir(o.anahtar, { ad: e.target.value }); }} />}
+                  </span>
+                  <OlcumHucresi baslik="İstenen" deger={o.istenen} kilitli={kilitli || o.kart} etiket={`${ad} istenen`} en={40} yaz={(d) => { degistir(o.anahtar, { istenen: d }); }} />
+                  <OlcumHucresi baslik="Alt sınır" deger={o.alt} kilitli={kilitli} etiket={`${ad} alt sınır`} en={20} sayi yaz={(d) => { degistir(o.anahtar, { alt: d }); }} />
+                  <OlcumHucresi baslik="Üst sınır" deger={o.ust} kilitli={kilitli} etiket={`${ad} üst sınır`} en={20} sayi yaz={(d) => { degistir(o.anahtar, { ust: d }); }} />
+                  <OlcumHucresi baslik="Ölçülen" deger={o.olculen} kilitli={kilitli} etiket={`${ad} ölçülen`} en={40} sayi yaz={(d) => { degistir(o.anahtar, { olculen: d }); }} />
+                  <span role="cell" className="tc-km-gkk-olcum-sonuc">
+                    <OlcumSonucHucresi sonuc={olcumSonucu(o)} otomatik={otomatik !== null || kilitli} etiket={`${ad} sonuç`} sec={(d) => { degistir(o.anahtar, { sonuc: d }); }} />
+                  </span>
+                  <span role="cell" className="tc-km-gkk-olcum-cikar">
+                    {!kilitli && !o.kart && <Dugme tur="ikincil" simge="x" aria-label={`${ad} satırını çıkar`} onClick={() => { yaz(satirlar.filter((x) => x.anahtar !== o.anahtar)); }} />}
+                  </span>
+                  {hata !== null && <p className="tc-km-gkk-hata tc-km-gkk-olcum-uyari" role="alert">{hata}</p>}
+                </div>
+              );
+            })}
           </div>
         )}
-    </Kart>
+      {!kilitli && (
+        <div className="tc-km-gkk-satir">
+          <Dugme tur="ikincil" simge="plus" onClick={ekle} disabled={satirlar.length >= sinir}>Karakteristik ekle</Dugme>
+          <span className="tc-km-gkk-soluk">Sınır girilirse sonuç kendiliğinden çıkar; girilmezse elle seçilir.</span>
+        </div>
+      )}
+      {degil > 0 && <p className="tc-km-gkk-soluk">{String(degil)} ölçüm uygun değil.</p>}
+    </div>
   );
 }
 
-interface Maddeler { baslik: string; simge: 'list' | 'wrench'; anahtarlar: readonly string[]; baslikOf: (a: string) => string; secim: Record<string, MaddeSonucu>; sec: (a: string, d: MaddeSonucu) => void; kilitli: boolean; bos?: string }
-export function MaddeKarti({ baslik, simge, anahtarlar, baslikOf, secim, sec, kilitli, bos }: Maddeler) {
+// Tablo satırında üç düğme sütunu taşırdı; elle sonuç kısa seçimle girilir (sınır girilince seçim kalkar, rozet gelir).
+function OlcumSonucHucresi({ sonuc, otomatik, etiket, sec }: { sonuc: MaddeSonucu | null; otomatik: boolean; etiket: string; sec: (d: MaddeSonucu) => void }) {
+  if (!otomatik) {
+    return (
+      <select className="tc-alan-kutu" aria-label={etiket} value={sonuc ?? 'bakilmadi'} onChange={(e) => { sec(e.target.value as MaddeSonucu); }}>
+        {UCLU.map((x) => <option key={x.deger} value={x.deger}>{x.baslik}</option>)}
+      </select>
+    );
+  }
+  return sonuc === null ? <span>{YOK}</span> : <Rozet ton={SONUC_TONU[sonuc]}>{SONUC_ADI[sonuc]}</Rozet>;
+}
+
+function OlcumHucresi({ baslik, deger, kilitli, etiket, en, sayi = false, yaz }: {
+  baslik: string; deger: string; kilitli: boolean; etiket: string; en: number; sayi?: boolean; yaz: (d: string) => void;
+}) {
+  return (
+    <span role="cell" className="tc-km-gkk-olcum-hucre" data-baslik={baslik}>
+      {kilitli
+        ? <span className={sayi ? 'tc-km-gkk-mono' : undefined}>{deger.trim() === '' ? YOK : deger}</span>
+        : <input className="tc-alan-kutu" aria-label={etiket} maxLength={en} value={deger} {...(sayi ? { inputMode: 'decimal' as const } : {})} onChange={(e) => { yaz(e.target.value); }} />}
+    </span>
+  );
+}
+
+interface Maddeler { anahtarlar: readonly string[]; baslikOf: (a: string) => string; secim: Record<string, MaddeSonucu>; sec: (a: string, d: MaddeSonucu) => void; kilitli: boolean; bos?: string }
+export function MaddeListesi({ anahtarlar, baslikOf, secim, sec, kilitli, bos }: Maddeler) {
   const degil = anahtarlar.filter((a) => secim[a] === 'uygun_degil').length;
   return (
-    <Kart baslik={baslik} simge={simge}>
+    <div className="tc-km-gkk-alanlar">
       {anahtarlar.length === 0 && bos ? <p className="tc-km-gkk-soluk">{bos}</p> : (
         <ul className="tc-km-gkk-maddeler">
           {anahtarlar.map((a) => (
@@ -160,7 +221,7 @@ export function MaddeKarti({ baslik, simge, anahtarlar, baslikOf, secim, sec, ki
         </ul>
       )}
       {degil > 0 && <p className="tc-km-gkk-soluk">{String(degil)} madde uygun değil.</p>}
-    </Kart>
+    </div>
   );
 }
 
@@ -181,7 +242,8 @@ interface BolumOzellikleri {
 export function SablonBolumu({ b, kilitli, madde, alan, eksik }: BolumOzellikleri) {
   const degil = b.maddeler.filter((m) => m.sonuc === 'uygun_degil').length;
   return (
-    <Kart baslik={b.baslik || 'Kontrol maddeleri'} simge="list">
+    <div className="tc-km-gkk-alanlar">
+      {b.baslik.trim() !== '' && <h4 className="tc-km-gkk-alt-baslik">{b.baslik}</h4>}
       {b.maddeler.length > 0 && (
         <ul className="tc-km-gkk-maddeler">
           {b.maddeler.map((m, i) => (
@@ -195,12 +257,16 @@ export function SablonBolumu({ b, kilitli, madde, alan, eksik }: BolumOzellikler
       {b.alanlar.length > 0 && (kilitli
         ? <dl className="tc-km-gkk-bilgi">{b.alanlar.map((x) => <div key={x.etiket}><dt>{x.etiket}</dt><dd>{x.deger || YOK}</dd></div>)}</dl>
         : (
-          <div className="tc-km-gkk-alanlar">
-            {b.alanlar.map((x, i) => <SablonAlani key={x.etiket} x={x} yaz={(d) => { alan(i, d); }} eksik={eksik(i)} />)}
-          </div>
+          <FormIzgara>
+            {b.alanlar.map((x, i) => (
+              <FormHucre key={x.etiket} genislik={x.tanim?.tur === 'cokSatir' || x.tanim?.tur === 'isaretler' ? 'tam' : 'yarim'}>
+                <SablonAlani x={x} yaz={(d) => { alan(i, d); }} eksik={eksik(i)} />
+              </FormHucre>
+            ))}
+          </FormIzgara>
         ))}
       {degil > 0 && <p className="tc-km-gkk-soluk">{String(degil)} madde uygun değil.</p>}
-    </Kart>
+    </div>
   );
 }
 
@@ -235,7 +301,7 @@ function SablonAlani({ x, yaz, eksik }: { x: GorunenBolum['alanlar'][number]; ya
 }
 
 // Seri listesi: okutucu ya da elle; yapıştırılan çok satır ayrı seri olur, tekrar eden eklenmez.
-export function SeriKarti({ seriler, yaz, kilitli }: { seriler: Seri[]; yaz: (s: Seri[]) => void; kilitli: boolean }) {
+export function SeriListesi({ seriler, yaz, kilitli }: { seriler: Seri[]; yaz: (s: Seri[]) => void; kilitli: boolean }) {
   const [metin, metinYaz] = useState('');
   const ekle = () => {
     const yeni = metin.split(/[\s,;]+/).map((x) => x.trim()).filter((x) => x !== '' && !seriler.some((s) => s.no === x));
@@ -244,7 +310,7 @@ export function SeriKarti({ seriler, yaz, kilitli }: { seriler: Seri[]; yaz: (s:
   };
   const hatali = seriler.filter((s) => s.hatali).length;
   return (
-    <Kart baslik={`Seri numaraları (${String(seriler.length)})`} simge="list">
+    <div className="tc-km-gkk-alanlar">
       {!kilitli && (
         <div className="tc-km-gkk-seri-ekle">
           <Girdi
@@ -277,6 +343,6 @@ export function SeriKarti({ seriler, yaz, kilitli }: { seriler: Seri[]; yaz: (s:
           </ul>
         )}
       {hatali > 0 && <p className="tc-km-gkk-soluk">{String(hatali)} seri hatalı; sonuçta hatalı miktar olarak önerilir.</p>}
-    </Kart>
+    </div>
   );
 }

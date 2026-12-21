@@ -845,6 +845,20 @@ describe('EM-41 (3124 a): malzeme etiketi', () => {
     assert.equal(malzemeEtiketiDegerleri(girdi({ gkk: gkk({ gkkNo: null, kabulMiktar: '120.000', hataliMiktar: '0.000' }), kaliteDurumu: 'serbest' }), basim).gkk, '12.11.2026 · kabul 120 kg');
   });
 
+  test('4647: rafa konan malzeme nereden ve ne zaman geldiğini söyler: GİRİŞ giriş günü, mal kabul ve sipariş no; 100x100 bütün satırları basar, GKK no ÇIKTIĞI\'nda', () => {
+    assert.equal(malzemeEtiketiDegerleri(girdi({ siparisNo: 'SA-2471' }), basim).girisKaynagi, '12.11.2026 · MK-000045 · Sip. SA-2471');
+    assert.equal(malzemeEtiketiDegerleri(girdi(), basim).girisKaynagi, '12.11.2026 · MK-000045');
+    assert.equal(malzemeEtiketiDegerleri(girdi({ belgeNo: null, siparisNo: null }), basim).girisKaynagi, '12.11.2026');
+    const d = malzemeEtiketiDegerleri(girdi({ siparisNo: 'SA-2471', gkk: gkk({ kabulMiktar: '120.000', hataliMiktar: '0.000', karar: 'kabul' }), kaliteDurumu: 'serbest' }), basim);
+    for (const anahtar of ['malzeme-etiketi-100x100', 'malzeme-durum-100x100']) {
+      const s = HAZIR_SABLONLAR.find((x) => x.anahtar === anahtar)!;
+      const yazilar = yerlesim(s, d, false).flatMap((x) => (x.tur === 'metin' ? [x.satirlar.join(' ')] : []));
+      for (const y of ['GİRİŞ', '12.11.2026 · MK-000045 · Sip. SA-2471', 'TEDARİKÇİ', 'Örnek Çelik A.Ş.', 'GKK', '12.11.2026 · kabul 120 kg', 'GKK · GKK-2026-0007', 'ÖLÇÜ · KALİTE', 'SERTİFİKA', 'S-01 · Döküm D-01 · Parti P-01']) {
+        assert.ok(yazilar.includes(y), `${anahtar}: ${y} yok (${yazilar.join(' | ')})`);
+      }
+    }
+  });
+
   test('stoğu kalmamış lot: durum bandı, miktar ve basım saati basılmaz; boş özellik satırları basılmaz', () => {
     const d = malzemeEtiketiDegerleri(girdi({ kaliteDurumu: null, konumKod: null, miktar: null, ozellik: null, tedarikci: null }), basim);
     assert.deepEqual([d.durumBant, d.bantSimge, d.bakiye, d.basimZamani, d.olcu, d.tedarikci], [null, null, null, null, null, null]);
@@ -904,10 +918,10 @@ describe('EM-41 (3124 a): malzeme etiketi', () => {
   test('4592 D6: kabul alanındaki kullanılabilir lot SONRAKİ\'de rafa gider (önerilen gözle); rafa kalkmış lot konum kodu; kalite önce', () => {
     const sonraki = (x: Partial<MalzemeEtiketiGirdisi>) => malzemeEtiketiDegerleri(girdi(x), basim).sonraki;
     const kabulde = { konumKod: 'KABUL', konumTur: 'kabul' };
-    assert.equal(sonraki({ ...kabulde, gkk: gkk({ karar: 'kabul' }), kaliteDurumu: 'serbest', rafOnerisi: 'ORN-A-01-02' }), 'RAFA → ORN-A-01-02');
-    assert.equal(sonraki({ ...kabulde, gkk: gkk({ karar: 'kabul' }), kaliteDurumu: 'serbest', rafOnerisi: null }), 'RAFA YERLEŞTİR');
-    assert.equal(sonraki({ ...kabulde, gkk: gkk({ karar: 'sartli_kabul' }), kaliteDurumu: 'sartli', rafOnerisi: 'ORN-A-01-02' }), 'RAFA → ORN-A-01-02');
-    assert.equal(sonraki({ ...kabulde, gkkyeGirdi: false, kaliteDurumu: 'serbest', rafOnerisi: 'ORN-A-01-02' }), 'RAFA → ORN-A-01-02', 'GKK\'sız kart');
+    assert.equal(sonraki({ ...kabulde, gkk: gkk({ karar: 'kabul' }), kaliteDurumu: 'serbest', rafOnerisi: 'ORN-A-01-02' }), 'DEPO KABUL');
+    assert.equal(sonraki({ ...kabulde, gkk: gkk({ karar: 'kabul' }), kaliteDurumu: 'serbest', rafOnerisi: null }), 'DEPO KABUL');
+    assert.equal(sonraki({ ...kabulde, gkk: gkk({ karar: 'sartli_kabul' }), kaliteDurumu: 'sartli', rafOnerisi: 'ORN-A-01-02' }), 'DEPO KABUL');
+    assert.equal(sonraki({ ...kabulde, gkkyeGirdi: false, kaliteDurumu: 'serbest', rafOnerisi: 'ORN-A-01-02' }), 'DEPO KABUL', 'GKK\'sız kart');
     // Rafa kalkmış lot: bugünkü gibi konumu; kabulde ama kalite bekleyen ya da red: kalite önce (Risk U1).
     assert.equal(sonraki({ konumKod: 'ORN-A-01-02', konumTur: 'raf_gozu', gkk: gkk({ karar: 'kabul' }), kaliteDurumu: 'serbest', rafOnerisi: null }), 'DEPO · ORN-A-01-02');
     assert.equal(sonraki({ ...kabulde, gkk: null, gkkyeGirdi: true, kaliteDurumu: 'karar_bekliyor', rafOnerisi: null }), 'GKK');

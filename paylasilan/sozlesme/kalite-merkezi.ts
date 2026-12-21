@@ -216,6 +216,7 @@ export const KM_GKK_TURLERI = ['hammadde', 'yari_mamul', 'mamul', 'sarf'] as con
 export type KmGkkTuru = (typeof KM_GKK_TURLERI)[number];
 export const KM_GKK_MADDE_SONUCLARI = ['uygun', 'uygun_degil', 'bakilmadi'] as const;
 export const KM_GKK_SERI_SINIRI = 500;
+export const KM_GKK_OLCUM_SINIRI = 40;
 const kisaMetin = (en: number) => z.string().trim().max(en).nullish().transform((d) => (d ? d : null));
 const maddeSonucu = z.enum(KM_GKK_MADDE_SONUCLARI);
 // 3118 v3: kontrol listesi Formlar'daki düzenlenebilir GKK şablonundan gelir; kayıt şablonun o anki halini (kod, revizyon, bölüm,
@@ -228,7 +229,12 @@ export const kmGkkKontrolu = z.object({
     maddeler: z.array(z.object({ metin: z.string().trim().min(1).max(200), sonuc: maddeSonucu }).strict()).max(40),
     alanlar: z.array(z.object({ etiket: z.string().trim().min(1).max(120), deger: z.string().trim().max(2000) }).strict()).max(40),
   }).strict()).max(20),
-  olcumler: z.array(z.object({ ad: z.string().trim().min(1).max(40), istenen: kisaMetin(40), olculen: kisaMetin(40) })).max(20),
+  // 4645: ölçüm formun içindedir (ayrı muayene açılmaz). Kartın ölçüleri ve elle eklenen karakteristikler; alt/üst sınır sayıysa sonuç
+  // istemcide sınırdan çıkar, değilse elle seçilir. alt, üst ve sonuç 4645'ten önceki kayıtta yoktur (sonuç yoksa okunmaz, uydurulmaz).
+  olcumler: z.array(z.object({
+    ad: z.string().trim().min(1).max(40), istenen: kisaMetin(40), olculen: kisaMetin(40),
+    alt: kisaMetin(20).optional(), ust: kisaMetin(20).optional(), sonuc: maddeSonucu.optional(),
+  })).max(KM_GKK_OLCUM_SINIRI),
   islemler: z.array(z.object({ ad: z.string().trim().min(1).max(80), sonuc: maddeSonucu })).max(40),
   seriler: z.array(z.object({ no: z.string().trim().min(1).max(40), hatali: z.boolean() })).max(KM_GKK_SERI_SINIRI),
 }).strict();

@@ -1,8 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { KmGirisCevabi, KmGirisGkkGovdesi, KmGirisKaydi, KmGirisKararGovdesi, KmGkkKontrolu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import type { KmGirisCevabi, KmGirisGkkGovdesi, KmGirisKararGovdesi, KmGkkKontrolu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { gkkIskeleti, gkkSablonlari, varsayilanGkkSablonu, type GkkSablonu } from '#paylasilan/gkk-sablonlari.ts';
-import { CokSatir, DurumKutusu, Dugme, Girdi, GrupluSecim, IsaretKutusu, Kart, OnayPenceresi, Rozet, Secim, Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
+import {
+  CokSatir, DurumKutusu, Dugme, FormBolumu, FormEylemleri, FormHucre, FormIzgara, Girdi, GrupluSecim, IsaretKutusu, OnayPenceresi, Rozet, Secim, Simge, useBildirim,
+} from '../../../../ortak/arayuz/index.ts';
 import { Kopyala } from '../../../../ortak/arayuz/Kopyala.tsx';
 import { ApiHatasi, api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
@@ -11,9 +13,11 @@ import { siradakiNo, yeniKimlik } from '../veri.ts';
 import { GIRIS_ANAHTARI } from '../bugun/GirisKarari.tsx';
 import type { Sablon } from '../tipler.ts';
 import { LotEtiketiDugmesi } from './LotEtiketiDugmesi.tsx';
-import { Bilgi, KartFoyu, MaddeKarti, OlcuKarti, SablonBolumu, SeriKarti, TalepKarti, type GorunenBolum, type MaddeSonucu, type Seri } from './KontrolBolumleri.tsx';
 import {
-  DURUM_ADI, DURUM_TONU, GIRIS_KAYITLARI_ANAHTARI, GKK_TURU_ADI, KARAR_ADI, SONUC_ADI, girisKaydiAnahtari, gkkSonucu, miktarMetni, sonucMetni,
+  Bilgi, KartBolumu, MaddeListesi, OlcumTablosu, SablonBolumu, SeriListesi, TalepBolumu, olcumSonucu, type GorunenBolum, type MaddeSonucu, type OlcumSatiri, type Seri,
+} from './KontrolBolumleri.tsx';
+import {
+  DURUM_ADI, DURUM_TONU, GIRIS_KAYITLARI_ANAHTARI, GKK_TURU_ADI, KARAR_ADI, SONUC_ADI, girisKaydiAnahtari, gkkSonucu, miktarMetni, olcumSinirHatasi, sonucMetni,
   type GkkSonucu,
 } from './ortak.ts';
 
@@ -35,6 +39,8 @@ const SONUC_SECENEKLERI = [
   { deger: 'ret', baslik: 'Ret', alt: 'Lotun tamamı iade', simge: 'x' },
 ] as const;
 const SONUC_TONU = { kabul: 'tamam', kismi: 'uyari', sartli: 'uyari', ret: 'hata' } as const;
+// Sözleşmedeki KM_GKK_OLCUM_SINIRI (istemci paylaşılanı yalnız tip olarak ithal eder).
+const OLCUM_SINIRI = 40;
 const MIKTAR = /^\d+(?:[.,]\d{1,3})?$/;
 const sade = (m: string): string => m.trim().replace(',', '.');
 const sayiMi = (m: string): boolean => MIKTAR.test(m.trim());
@@ -47,16 +53,30 @@ interface Ozellikler {
   ncrler: readonly { no?: unknown }[];
   // Formlar'daki şablon kayıtları (tpl); GKK şablonu bunlardan ve standart dört şablondan seçilir.
   sablonlar: readonly Sablon[];
-  // Ölçümlü muayene yalnız muayene yazabilen kişide açılır; GKK kaydına bağlanmaz, yalnız alanları dolu gelir.
-  muayeneAc: ((k: KmGirisKaydi) => void) | null;
   kapat: () => void;
+}
+
+// 4645: form tek sütunlu kâğıt düzenindedir; bölümler numaralıdır ve PDF aynı sırayı izler. Ölçüm ayrı muayene değildir, formun açılır
+// alanıdır (şablonda ölçü varsa açık gelir).
+function AcilirFormBolumu({ no, baslik, aciklama, ilkAcik, children }: { no: number; baslik: string; aciklama: string; ilkAcik: boolean; children: ReactNode }) {
+  return (
+    <details className="tc-fbolum tc-km-gkk-acilir" open={ilkAcik} aria-label={baslik}>
+      <summary className="tc-fbolum-ust">
+        <span className="tc-fbolum-ad">
+          <span className="tc-fbolum-baslik"><span className="tc-fbolum-no" aria-hidden="true">{no}</span>{baslik}<span className="tc-km-gkk-acilir-ok"><Simge ad="chev-right" boyut="k" /></span></span>
+          <span className="tc-fbolum-aciklama">{aciklama}</span>
+        </span>
+      </summary>
+      {children}
+    </details>
+  );
 }
 
 // 3117, 3118: GKK mal kabul satırına bağlı tam formdur. Kontrol listesi Formlar'daki GKK şablonundan gelir (kartın türünün
 // varsayılanı, kayıttan önce başkası seçilebilir); kayıt şablonun o anki halini saklar. Sonuç (Kabul,
 // Kısmi kabul, Şartlı kabul, Ret) miktar ve hatalının kararı olarak tek istekte yazılır; karar sonraya bırakılırsa hatalı Karar
 // bekleyen'e düşer. Numara kayıtta verilir. Kapanan kayıt aynı formda salt okunur açılır. Başkası önce yazdıysa (409) form yenilenir.
-export function GkkFormu({ id, ncrler, sablonlar, muayeneAc, kapat }: Ozellikler) {
+export function GkkFormu({ id, ncrler, sablonlar, kapat }: Ozellikler) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const anahtar = girisKaydiAnahtari(id);
@@ -66,7 +86,8 @@ export function GkkFormu({ id, ncrler, sablonlar, muayeneAc, kapat }: Ozellikler
   const [maddeler, maddelerYaz] = useState<Record<string, MaddeSonucu>>({});
   const [alanlar, alanlarYaz] = useState<Record<string, string>>({});
   const [eksikAlanlar, eksikAlanlarYaz] = useState<ReadonlySet<string>>(new Set());
-  const [olculen, olculenYaz] = useState<Record<string, string>>({});
+  const [kartOlcum, kartOlcumYaz] = useState<Record<string, OlcumSatiri>>({});
+  const [ekOlcum, ekOlcumYaz] = useState<OlcumSatiri[]>([]);
   const [islemler, islemlerYaz] = useState<Record<string, MaddeSonucu>>({});
   const [seriler, serilerYaz] = useState<Seri[]>([]);
   // 2754 a/a: sonuç ve karar seçimsiz açılır; seçilmeden yazılmaz (yanlış varsayılan dalgınlıkla onaylanmasın).
@@ -134,20 +155,42 @@ export function GkkFormu({ id, ncrler, sablonlar, muayeneAc, kapat }: Ozellikler
       alanlar: b.alanlar.map((x, ai) => ({ etiket: x.etiket, deger: alanlar[anahtarOf(bi, ai)] ?? '', tanim: x })),
     }))
     : (kayitli?.bolumler ?? []).map((b) => ({ ...b, alanlar: b.alanlar.map((x) => ({ ...x, tanim: null })) }));
-  const bolumAcik = (ad: 'olcu' | 'islem' | 'seri'): boolean => (acik
+  const bolumAcik = (ad: 'islem' | 'seri'): boolean => (acik
     ? sablon?.gkk[ad] ?? false
-    : (ad === 'olcu' ? (kayitli?.olcumler.length ?? 0) : ad === 'islem' ? (kayitli?.islemler.length ?? 0) : (kayitli?.seriler.length ?? 0)) > 0);
+    : (ad === 'islem' ? (kayitli?.islemler.length ?? 0) : (kayitli?.seriler.length ?? 0)) > 0);
   const sablonSec = (kod: string) => { sablonKoduYaz(kod); maddelerYaz({}); alanlarYaz({}); eksikAlanlarYaz(new Set()); };
   const lot = binde(k.miktar);
   const lotMiktari = miktarMetni(k.miktar);
   const birim = k.birim ?? '';
   const bekliyor = gkk.isPending || kararVer.isPending;
 
+
   const islemSecimi: Record<string, MaddeSonucu> = acik ? islemler : Object.fromEntries((kayitli?.islemler ?? []).map((m) => [m.ad, m.sonuc]));
-  const olcuDegeri: Record<string, string> = acik ? olculen : Object.fromEntries((kayitli?.olcumler ?? []).flatMap((o) => (o.olculen === null ? [] : [[o.ad, o.olculen]])));
   const seriListesi = acik ? seriler : (kayitli?.seriler ?? []);
   const islemAdlari = acik ? a.islemler : (kayitli?.islemler ?? []).map((x) => x.ad);
-  const uygunDegil = bolumler.reduce((t, b) => t + b.maddeler.filter((m) => m.sonuc === 'uygun_degil').length, 0) + Object.values(islemSecimi).filter((d) => d === 'uygun_degil').length;
+  const kartSatiri = (o: { ad: string; deger: string }): OlcumSatiri => kartOlcum[`k:${o.ad}`]
+    ?? { anahtar: `k:${o.ad}`, ad: o.ad, istenen: o.deger, alt: '', ust: '', olculen: '', sonuc: 'bakilmadi', kart: true };
+  const olcumSatirlari: OlcumSatiri[] = acik
+    ? [...a.olculer.map(kartSatiri), ...ekOlcum]
+    : (kayitli?.olcumler ?? []).map((o, i) => ({
+      anahtar: String(i), ad: o.ad, istenen: o.istenen ?? '', alt: o.alt ?? '', ust: o.ust ?? '', olculen: o.olculen ?? '', sonuc: o.sonuc ?? null, kart: false,
+    }));
+  const olcumYaz = (l: OlcumSatiri[]) => {
+    kartOlcumYaz(Object.fromEntries(l.filter((x) => x.kart).map((x) => [x.anahtar, x])));
+    ekOlcumYaz(l.filter((x) => !x.kart));
+  };
+  const olcumEkle = () => {
+    ekOlcumYaz((l) => [...l, { anahtar: `e:${String(Date.now())}:${String(l.length)}`, ad: '', istenen: '', alt: '', ust: '', olculen: '', sonuc: 'bakilmadi', kart: false }]);
+  };
+  const doluOlcum = (o: OlcumSatiri) => [o.alt, o.ust, o.olculen].some((x) => x.trim() !== '');
+  // Kart ölçüleri şablon ölçü istiyorsa ya da biri girildiyse kayda gider; eklenen satır adıyla gider.
+  const yazilacakOlcumler = (s: GkkSablonu | undefined): OlcumSatiri[] => {
+    const kartlar = olcumSatirlari.filter((o) => o.kart);
+    return [...(s?.gkk.olcu || kartlar.some(doluOlcum) ? kartlar : []), ...olcumSatirlari.filter((o) => !o.kart && o.ad.trim() !== '')];
+  };
+  const olcumDisi = olcumSatirlari.filter((o) => olcumSonucu(o) === 'uygun_degil').length;
+  const uygunDegil = bolumler.reduce((t, b) => t + b.maddeler.filter((m) => m.sonuc === 'uygun_degil').length, 0)
+    + Object.values(islemSecimi).filter((d) => d === 'uygun_degil').length + olcumDisi;
   const hataliSeri = sablon?.gkk.seri ? seriler.filter((s) => s.hatali).length : 0;
 
   // Hatalı (ret ya da şartlı) miktar: kişi yazana kadar hatalı seri sayısı, yoksa şartlıda lotun tamamı.
@@ -163,11 +206,14 @@ export function GkkFormu({ id, ncrler, sablonlar, muayeneAc, kapat }: Ozellikler
       : undefined;
   const kararli = sonuc !== null && sonuc !== 'kabul' && !(sonuc === 'kismi' && sonraKarar);
   const gerekceZorunlu = sonuc === 'sartli';
+  const metinYa = (m: string): string | null => m.trim() || null;
 
   const kontrolGovdesi = (s: GkkSablonu): KmGkkKontrolu => ({
     sablon: { kod: s.kod, rev: s.rev, ad: s.ad },
     bolumler: bolumler.map((b) => ({ baslik: b.baslik, maddeler: b.maddeler, alanlar: b.alanlar.map((x) => ({ etiket: x.etiket, deger: x.deger.trim() })) })),
-    olcumler: s.gkk.olcu ? a.olculer.map((o) => ({ ad: o.ad, istenen: o.deger, olculen: olculen[o.ad]?.trim() || null })) : [],
+    olcumler: yazilacakOlcumler(s).map((o) => ({
+      ad: o.ad.trim(), istenen: metinYa(o.istenen), olculen: metinYa(o.olculen), alt: metinYa(o.alt), ust: metinYa(o.ust), sonuc: olcumSonucu(o) ?? 'bakilmadi',
+    })),
     islemler: s.gkk.islem ? a.islemler.map((x) => ({ ad: x, sonuc: islemler[x] ?? 'bakilmadi' })) : [],
     seriler: s.gkk.seri ? seriler : [],
   });
@@ -175,6 +221,8 @@ export function GkkFormu({ id, ncrler, sablonlar, muayeneAc, kapat }: Ozellikler
     const eksik = new Set(iskelet.flatMap((b, bi) => b.alanlar.flatMap((x, ai) => (x.zorunlu && (alanlar[anahtarOf(bi, ai)] ?? '').trim() === '' ? [anahtarOf(bi, ai)] : []))));
     eksikAlanlarYaz(eksik);
     if (eksik.size > 0) { bildir('hata', eksik.size === 1 ? 'Formdaki zorunlu alanı doldurun.' : `Formda ${String(eksik.size)} zorunlu alan boş.`); return; }
+    if (olcumSatirlari.some((o) => !o.kart && o.ad.trim() === '' && (doluOlcum(o) || o.istenen.trim() !== ''))) { bildir('hata', 'Ölçümlerde karakteristik adı boş satır var.'); return; }
+    if (olcumSatirlari.some((o) => olcumSinirHatasi(o) !== null)) { bildir('hata', 'Ölçümlerde sınırı hatalı satır var.'); return; }
     if (sonuc === null) { sonucEksikYaz(true); return; }
     if (miktarHatasi) { bildir('hata', miktarHatasi); return; }
     if (kararli && gerekceZorunlu && gerekce.trim() === '') { bildir('hata', 'Şartlı kabulde şart yazılır.'); return; }
@@ -197,6 +245,11 @@ export function GkkFormu({ id, ncrler, sablonlar, muayeneAc, kapat }: Ozellikler
     ? `${lotMiktari} ${birim} kabul`
     : `${miktarMetni(bindenMetin(kabulB))} ${birim} kabul, ${miktarMetni(bindenMetin(hataliB))} ${birim} ${sonuc === 'sartli' ? 'şartlı kabul' : kararli ? 'ret (iade)' : 'hatalı, karar sonra'}`;
   const kayitliSonuc = gkkSonucu(k);
+  let no = 0;
+  const sira = () => { no += 1; return no; };
+  const olcumAciklama = acik
+    ? `${String(olcumSatirlari.length)} satır${olcumDisi > 0 ? `, ${String(olcumDisi)} uygun değil` : ''}. Kartın ölçüleri ve eklenen karakteristikler.`
+    : olcumSatirlari.length === 0 ? 'Ölçüm girilmedi.' : `${String(olcumSatirlari.length)} ölçüm${olcumDisi > 0 ? `, ${String(olcumDisi)} uygun değil` : ''}.`;
 
   return (
     <div className="tc-km-gkk-form">
@@ -220,65 +273,83 @@ export function GkkFormu({ id, ncrler, sablonlar, muayeneAc, kapat }: Ozellikler
         </div>
       </div>
 
-      <div className="tc-km-gkk-sutun">
-        <Kart baslik={k.malKabulNo} baslikEki={<b className="tc-km-gkk-mono tc-km-gkk-kod">{k.malzemeKod ?? `#${String(k.malzemeId)}`}</b>} simge="box">
+      <div className="tc-km-gkk-kagit">
+        <header className="tc-km-gkk-kagit-ust">
+          <h2 className="tc-km-gkk-kagit-baslik">Giriş Kalite Kontrol Formu</h2>
+          <p className="tc-km-gkk-soluk">Mal kabul {k.malKabulNo} · {zamanKisa(k.zaman)}</p>
+        </header>
+
+        <FormBolumu no={sira()} baslik="Giriş bilgileri">
           <dl className="tc-km-gkk-bilgi">
-            <div><dt>Malzeme</dt><dd>{k.malzemeAd ?? YOK}</dd></div>
+            <div className="tc-km-gkk-bilgi-genis"><dt>Malzeme</dt><dd><b className="tc-km-gkk-mono tc-km-gkk-kod">{k.malzemeKod ?? `#${String(k.malzemeId)}`}</b> {k.malzemeAd ?? YOK}</dd></div>
             <div><dt>Miktar</dt><dd>{lotMiktari} {birim}</dd></div>
             <div><dt>Lot</dt><dd className="tc-km-gkk-mono">{k.partiEtiketi ?? YOK}</dd></div>
+            <div><dt>Tedarikçi</dt><dd>{k.tedarikciAdi ?? YOK}</dd></div>
+            <div><dt>Sipariş</dt><dd className="tc-km-gkk-mono">{k.siparisNo ?? YOK}</dd></div>
             <Bilgi ad="Döküm no" deger={a.dokumNo} mono />
             <Bilgi ad="Tedarikçi parti no" deger={a.tedarikciPartiNo} mono />
             <Bilgi ad="Sertifika no" deger={a.sertifikaNo} mono />
-            <div><dt>Tedarikçi</dt><dd>{k.tedarikciAdi ?? YOK}</dd></div>
-            <div><dt>Sipariş</dt><dd className="tc-km-gkk-mono">{k.siparisNo ?? YOK}</dd></div>
-            <div><dt>Mal kabul</dt><dd>{zamanKisa(k.zaman)}</dd></div>
+            <div><dt>Sertifika</dt><dd>{k.sertifikaVar ? <Rozet ton="tamam">Eklenmiş</Rozet> : <Rozet ton="uyari">Eklenmemiş</Rozet>}</dd></div>
           </dl>
-          <p className="tc-km-gkk-satir">
-            {k.sertifikaVar ? <Rozet ton="tamam">Sertifika eklenmiş</Rozet> : <Rozet ton="uyari">Sertifika eklenmemiş</Rozet>}
-            {muayeneAc && <Dugme tur="ikincil" simge="ruler" onClick={() => { muayeneAc(k); }}>Ölçümlü giriş muayenesi aç</Dugme>}
-          </p>
-        </Kart>
-        <TalepKarti t={a.talep} siparissiz={k.siparisNo === null} />
-        <KartFoyu a={a} parca={parca} />
-        {bolumAcik('olcu') && <OlcuKarti olculer={a.olculer} olculen={olcuDegeri} yaz={(ad, d) => { olculenYaz((o) => ({ ...o, [ad]: d })); }} kilitli={!acik} />}
-      </div>
+          <div className="tc-km-gkk-acilirlar">
+            <TalepBolumu t={a.talep} siparissiz={k.siparisNo === null} />
+            <KartBolumu a={a} parca={parca} />
+          </div>
+        </FormBolumu>
 
-      <div className="tc-km-gkk-sutun">
-        <Kart baslik="Kontrol formu" simge="file">
+        <FormBolumu
+          no={sira()} baslik="Kontrol listesi"
+          aciklama={acik ? 'Her madde için Uygun, Uygun değil ya da Bakılmadı seçin.' : undefined}
+        >
           {acik
             ? (
-              <div className="tc-km-gkk-alanlar">
-                <Secim
-                  etiket="Kontrol formu" value={sablon?.kod ?? ''} onChange={(e) => { sablonSec(e.target.value); }}
-                  secenekler={sablonListesi.map((x) => ({ deger: x.kod, baslik: `${x.kod} ${x.ad} (rev ${x.rev})` }))}
-                />
-                <p className="tc-km-gkk-soluk">
-                  {sablon !== undefined && sablon.kod === varsayilan?.kod ? `${GKK_TURU_ADI[k.gkkTuru]} için varsayılan form. ` : ''}
-                  Formlar Kalite Merkezi'nde Formlar sayfasında, Giriş kontrolü altında düzenlenir.
-                </p>
-              </div>
+              <FormIzgara>
+                <FormHucre genislik="yarim">
+                  <Secim
+                    etiket="Kontrol formu" value={sablon?.kod ?? ''} onChange={(e) => { sablonSec(e.target.value); }}
+                    secenekler={sablonListesi.map((x) => ({ deger: x.kod, baslik: `${x.kod} ${x.ad} (rev ${x.rev})` }))}
+                  />
+                </FormHucre>
+                <FormHucre genislik="yarim">
+                  <p className="tc-km-gkk-soluk tc-km-gkk-hizali">
+                    {sablon !== undefined && sablon.kod === varsayilan?.kod ? `${GKK_TURU_ADI[k.gkkTuru]} için varsayılan form. ` : ''}
+                    Formlar Kalite Merkezi'nde Formlar sayfasında, Giriş kontrolü altında düzenlenir.
+                  </p>
+                </FormHucre>
+              </FormIzgara>
             )
             : kayitli === null
               ? <p className="tc-km-gkk-soluk">Kontrol maddeleri girilmedi.</p>
               : <p><b className="tc-km-gkk-mono">{kayitli.sablon.kod}</b> rev {kayitli.sablon.rev || '00'} · {kayitli.sablon.ad}</p>}
-        </Kart>
-        {bolumler.map((b, bi) => (
-          <SablonBolumu
-            key={`${String(bi)}-${b.baslik}`} b={b} kilitli={!acik}
-            madde={(i, d) => { maddelerYaz((x) => ({ ...x, [anahtarOf(bi, i)]: d })); }}
-            alan={(i, d) => { alanlarYaz((x) => ({ ...x, [anahtarOf(bi, i)]: d })); }}
-            eksik={(i) => eksikAlanlar.has(anahtarOf(bi, i)) && (alanlar[anahtarOf(bi, i)] ?? '').trim() === ''}
-          />
-        ))}
-        {bolumAcik('islem') && (
-          <MaddeKarti
-            baslik="İşlemler" simge="wrench" anahtarlar={islemAdlari} baslikOf={(x) => x} bos="Kartta işlem (operasyon) yazılı değil."
-            secim={islemSecimi} sec={(x, d) => { islemlerYaz((y) => ({ ...y, [x]: d })); }} kilitli={!acik}
-          />
-        )}
-        {bolumAcik('seri') && <SeriKarti seriler={seriListesi} yaz={serilerYaz} kilitli={!acik} />}
+          {bolumler.map((b, bi) => (
+            <SablonBolumu
+              key={`${String(bi)}-${b.baslik}`} b={b} kilitli={!acik}
+              madde={(i, d) => { maddelerYaz((x) => ({ ...x, [anahtarOf(bi, i)]: d })); }}
+              alan={(i, d) => { alanlarYaz((x) => ({ ...x, [anahtarOf(bi, i)]: d })); }}
+              eksik={(i) => eksikAlanlar.has(anahtarOf(bi, i)) && (alanlar[anahtarOf(bi, i)] ?? '').trim() === ''}
+            />
+          ))}
+        </FormBolumu>
 
-        <Kart baslik="Sonuç" simge="clipboard-check">
+        <AcilirFormBolumu no={sira()} baslik="Ölçümler" aciklama={olcumAciklama} ilkAcik={acik ? (sablon?.gkk.olcu ?? false) : olcumSatirlari.length > 0}>
+          <OlcumTablosu satirlar={olcumSatirlari} yaz={olcumYaz} ekle={olcumEkle} kilitli={!acik} sinir={OLCUM_SINIRI} />
+        </AcilirFormBolumu>
+
+        {bolumAcik('islem') && (
+          <FormBolumu no={sira()} baslik="İşlemler" aciklama="Kartta yazılı operasyonların kontrolü.">
+            <MaddeListesi
+              anahtarlar={islemAdlari} baslikOf={(x) => x} bos="Kartta işlem (operasyon) yazılı değil."
+              secim={islemSecimi} sec={(x, d) => { islemlerYaz((y) => ({ ...y, [x]: d })); }} kilitli={!acik}
+            />
+          </FormBolumu>
+        )}
+        {bolumAcik('seri') && (
+          <FormBolumu no={sira()} baslik={`Seri numaraları (${String(seriListesi.length)})`}>
+            <SeriListesi seriler={seriListesi} yaz={serilerYaz} kilitli={!acik} />
+          </FormBolumu>
+        )}
+
+        <FormBolumu no={sira()} baslik="Sonuç">
           {acik
             ? (
               <div className="tc-km-gkk-alanlar">
@@ -304,19 +375,20 @@ export function GkkFormu({ id, ncrler, sablonlar, muayeneAc, kapat }: Ozellikler
                   <IsaretKutusu etiket="Hatalının kararını sonra ver (Karar bekleyen)" checked={sonraKarar} onChange={(e) => { sonraKararYaz(e.target.checked); }} />
                 )}
                 {kararli && (
-                  <>
-                    <Secim etiket="Ciddiyet" value={ciddiyet} onChange={(e) => { ciddiyetYaz(e.target.value as Ciddiyet); }} secenekler={CIDDIYETLER.map((c) => ({ deger: c, baslik: c }))} />
-                    <CokSatir
-                      etiket={gerekceZorunlu ? 'Şart' : 'Gerekçe'} value={gerekce} maxLength={500} required={gerekceZorunlu}
-                      onChange={(e) => { gerekceYaz(e.target.value); }}
-                    />
-                    <p className="tc-km-gkk-soluk">Hatalı kısım için aynı işlemde NCR açılır.</p>
-                  </>
+                  <FormIzgara>
+                    <FormHucre genislik="orta">
+                      <Secim etiket="Ciddiyet" value={ciddiyet} onChange={(e) => { ciddiyetYaz(e.target.value as Ciddiyet); }} secenekler={CIDDIYETLER.map((c) => ({ deger: c, baslik: c }))} />
+                    </FormHucre>
+                    <FormHucre genislik="tam">
+                      <CokSatir
+                        etiket={gerekceZorunlu ? 'Şart' : 'Gerekçe'} value={gerekce} maxLength={500} required={gerekceZorunlu}
+                        onChange={(e) => { gerekceYaz(e.target.value); }}
+                      />
+                      <p className="tc-km-gkk-soluk">Hatalı kısım için aynı işlemde NCR açılır.</p>
+                    </FormHucre>
+                  </FormIzgara>
                 )}
                 <CokSatir etiket="GKK notu" value={gkkNotu} maxLength={500} onChange={(e) => { gkkNotuYaz(e.target.value); }} />
-                <div className="tc-km-gkk-eylem">
-                  <Dugme tur={sonuc === 'ret' ? 'tehlike' : 'birincil'} simge="check" disabled={bekliyor} yukleniyor={gkk.isPending} onClick={gkkKaydet}>GKK'yı kaydet</Dugme>
-                </div>
               </div>
             )
             : (
@@ -334,38 +406,50 @@ export function GkkFormu({ id, ncrler, sablonlar, muayeneAc, kapat }: Ozellikler
             </div>
           )}
           {k.durum === 'karar_bekliyor' && <p className="tc-km-gkk-soluk">Etiket, hatalı lot için kalite kararı verilince basılır.</p>}
-        </Kart>
+        </FormBolumu>
 
         {k.durum === 'karar_bekliyor' && (
-          <Kart baslik="Hatalı için kalite kararı" simge="alert">
-            <div className="tc-km-gkk-alanlar">
-              <p className="tc-km-gkk-soluk">{miktarMetni(k.hataliMiktar)} {birim} hatalı. Karar geri alınamaz; aynı işlemde NCR açılır.</p>
-              <Secim
-                etiket="Karar" value={karar} required bosSecenek="Seçiniz" hata={kararEksik && karar === '' ? 'Karar seçin.' : undefined}
-                onChange={(e) => { kararYaz(e.target.value as Karar | ''); }} secenekler={kararSecenekleri(k.siparisNo)}
-              />
-              <Secim etiket="Ciddiyet" value={ciddiyet} onChange={(e) => { ciddiyetYaz(e.target.value as Ciddiyet); }} secenekler={CIDDIYETLER.map((c) => ({ deger: c, baslik: c }))} />
-              <CokSatir
-                etiket={karar === 'sartli_kabul' ? 'Şart' : 'Gerekçe'} value={gerekce} maxLength={500} required={karar === 'sartli_kabul'}
-                onChange={(e) => { gerekceYaz(e.target.value); }}
-              />
-              {karar === 'red' && <p className="tc-km-gkk-soluk">{k.siparisNo === null ? 'Red, hatalı miktarı malı getirene iade çıkışıyla stoktan düşer.' : 'Red, hatalı miktarı tedarikçiye iade çıkışıyla stoktan düşer.'}</p>}
-              <div className="tc-km-gkk-eylem">
-                <Dugme tur={karar === 'red' ? 'tehlike' : 'birincil'} disabled={bekliyor} yukleniyor={kararVer.isPending} onClick={kararYazdir}>Kararı yaz</Dugme>
-              </div>
-            </div>
-          </Kart>
+          <FormBolumu no={sira()} baslik="Hatalı için kalite kararı" aciklama={`${miktarMetni(k.hataliMiktar)} ${birim} hatalı. Karar geri alınamaz; aynı işlemde NCR açılır.`}>
+            <FormIzgara>
+              <FormHucre genislik="orta">
+                <Secim
+                  etiket="Karar" value={karar} required bosSecenek="Seçiniz" hata={kararEksik && karar === '' ? 'Karar seçin.' : undefined}
+                  onChange={(e) => { kararYaz(e.target.value as Karar | ''); }} secenekler={kararSecenekleri(k.siparisNo)}
+                />
+              </FormHucre>
+              <FormHucre genislik="orta">
+                <Secim etiket="Ciddiyet" value={ciddiyet} onChange={(e) => { ciddiyetYaz(e.target.value as Ciddiyet); }} secenekler={CIDDIYETLER.map((c) => ({ deger: c, baslik: c }))} />
+              </FormHucre>
+              <FormHucre genislik="tam">
+                <CokSatir
+                  etiket={karar === 'sartli_kabul' ? 'Şart' : 'Gerekçe'} value={gerekce} maxLength={500} required={karar === 'sartli_kabul'}
+                  onChange={(e) => { gerekceYaz(e.target.value); }}
+                />
+              </FormHucre>
+            </FormIzgara>
+            {karar === 'red' && <p className="tc-km-gkk-soluk">{k.siparisNo === null ? 'Red, hatalı miktarı malı getirene iade çıkışıyla stoktan düşer.' : 'Red, hatalı miktarı tedarikçiye iade çıkışıyla stoktan düşer.'}</p>}
+            <FormEylemleri>
+              <Dugme tur={karar === 'red' ? 'tehlike' : 'birincil'} disabled={bekliyor} yukleniyor={kararVer.isPending} onClick={kararYazdir}>Kararı yaz</Dugme>
+            </FormEylemleri>
+          </FormBolumu>
         )}
 
         {k.durum === 'kapandi' && k.karar !== null && (
-          <Kart baslik="Kalite kararı" simge="alert">
+          <FormBolumu no={sira()} baslik="Kalite kararı">
             <dl className="tc-km-gkk-bilgi">
               <div><dt>Karar</dt><dd>{KARAR_ADI[k.karar]}</dd></div>
               <div><dt>NCR</dt><dd className="tc-km-gkk-mono">{k.ncrNo ?? YOK}</dd></div>
               <div><dt>Veren</dt><dd>{k.kararKisiAd ?? YOK}, {zamanKisa(k.kararZaman)}</dd></div>
               {k.not && <div><dt>{k.karar === 'sartli_kabul' ? 'Şart' : 'Gerekçe'}</dt><dd>{k.not}</dd></div>}
             </dl>
-          </Kart>
+          </FormBolumu>
+        )}
+
+        {acik && (
+          <FormEylemleri>
+            <Dugme tur="ikincil" onClick={kapat}>Vazgeç</Dugme>
+            <Dugme tur={sonuc === 'ret' ? 'tehlike' : 'birincil'} simge="check" disabled={bekliyor} yukleniyor={gkk.isPending} onClick={gkkKaydet}>GKK'yı kaydet</Dugme>
+          </FormEylemleri>
         )}
       </div>
 

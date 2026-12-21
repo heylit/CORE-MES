@@ -76,3 +76,24 @@ export function muayeneAraniyor(m: KmKaynaktaMuayeneSatiri, q: string): boolean 
   if (!s) return true;
   return [m.emirNo, `OP ${String(m.opNo)}`, m.parcaNo, m.parcaAd, m.firmaAdi].some((d) => d !== null && sadeles(d).includes(s));
 }
+
+// 4645: ölçüm satırının sınırdan sonucu. Ölçülen ve en az bir sınır sayıysa sınır dahil uygun, dışı uygun değil; biri sayı değilse
+// null (kişi elle seçer). Virgül ondalık ayıracı kabul edilir.
+const ondalik = (m: string | null | undefined): number | null => {
+  const t = (m ?? '').trim().replace(',', '.');
+  return /^[-+]?\d+(?:\.\d+)?$/.test(t) ? Number(t) : null;
+};
+export function olcumSinirSonucu(o: { alt: string; ust: string; olculen: string }): 'uygun' | 'uygun_degil' | null {
+  const v = ondalik(o.olculen);
+  const a = ondalik(o.alt);
+  const u = ondalik(o.ust);
+  if (v === null || (a === null && u === null)) return null;
+  return (a !== null && v < a) || (u !== null && v > u) ? 'uygun_degil' : 'uygun';
+}
+// Alt sınır üst sınırdan büyükse satır yazılmaz (ters girilmiş sınır her ölçümü "uygun değil" yapardı).
+export function olcumSinirHatasi(o: { alt: string; ust: string }): string | null {
+  const a = ondalik(o.alt);
+  const u = ondalik(o.ust);
+  if ((o.alt.trim() !== '' && a === null) || (o.ust.trim() !== '' && u === null)) return 'Sınır sayı olmalı.';
+  return a !== null && u !== null && a > u ? 'Alt sınır üst sınırdan büyük.' : null;
+}
