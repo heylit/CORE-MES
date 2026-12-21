@@ -1,7 +1,7 @@
 // 3574-1: sipariş satırları. Sipariş verilirken her kalem bir ya da birden çok firmaya pay olarak gider; firma, miktar, birim fiyat
 // ve satır termini siparişte girilir. Saf kurallar: talebin yeni hâlini kurar, onay gerekip gerekmediğini söyler (S1 a).
 import type { SiparisDegisikligiOgesi, SiparisDegistirYazimi, SiparisVerYazimi, Talep, TalepYazimi } from '#paylasilan/sozlesme/satin-alma.ts';
-import { kararOnayliMi } from './kurallar.ts';
+import { kararGecerliOnayliMi } from './kurallar.ts';
 
 export const SIPARIS_ILETILERI = {
   // SAT-3574-1 K1
@@ -106,7 +106,7 @@ export function kararKapsami(t: Pick<Talep, 'karar' | 'kalemler' | 'teklifler'>)
 
 // SAT-3574-1: talebin sipariş verilmiş hâli. Kural ihlalinde ileti döner, hiçbir şey kısmen kurulmaz.
 export function siparisDuzeniKur(eski: Talep, g: Govde, o: SiparisOrtami): SiparisDuzeni | string {
-  if (eski.durum !== 'onayda' || eski.karar === null || !kararOnayliMi(eski.onaylar)) return SIPARIS_ILETILERI.onaysiz;
+  if (eski.durum !== 'onayda' || eski.karar === null || !kararGecerliOnayliMi(eski)) return SIPARIS_ILETILERI.onaysiz;
   const kapsam = kararKapsami(eski);
   const kalemAdi = (id: string) => eski.kalemler.find((x) => x.id === id)?.ad ?? id;
   const teklifler = new Map(eski.teklifler.map((q) => [q.id, q]));

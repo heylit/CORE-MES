@@ -4456,6 +4456,25 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     assert.equal(tamam<Talep>(await siparisVer(yeniOnay, a.id)).durum, 'siparis_verildi');
   });
 
+  test('4658: onaylı karar onaydayken değişmez; değerlendirmeye alınınca değişir, yeniden onaya gider ve yeniden onaylanır (önceki onay sayılmaz)', async () => {
+    const { t } = await onaydaEuro();
+    const onayli = tamam<Talep>(await kaydet(c.mudur, { ...govde(t), onaylar: [onayKaydi()] }));
+    assert.deepEqual([onayli.statu, onayli.durum], ['teklif_onaylandi', 'onayda']);
+    const kilitli = await kaydet(c.sa, { ...govde(onayli), karar: { ...onayli.karar!, gerekce: 'ORN düzeltme' } });
+    assert.deepEqual([kilitli.statusCode, kilitli.json().mesaj], [422, ILETILER.onayliKararDegismez]);
+    const acik = tamam<Talep>(await kaydet(c.sa, { ...govde(onayli), durum: 'degerlendirme' }));
+    const degisti = tamam<Talep>(await kaydet(c.sa, { ...govde(acik), karar: { ...acik.karar!, gerekce: 'ORN düzeltme' } }));
+    assert.equal(degisti.karar?.gerekce, 'ORN düzeltme');
+    const yine = tamam<Talep>(await kaydet(c.sa, { ...govde(degisti), durum: 'onayda' }));
+    assert.deepEqual([yine.statu, yine.onaylar.length], ['secim_onayinda', 1]);
+    // Ekranın "karar onaylı" alanı da eski onayı saymaz (Onaylar ve talep listesi buna bakar).
+    const kararOnayli = async () => tamam<TaleplerimCevabi>(await istek(c.sa, 'GET', '/satin-alma-taleplerim?sinir=500&kapsam=hepsi')).talepler.find((x) => x.id === t.id)?.kararOnayli;
+    assert.equal(await kararOnayli(), false);
+    const yeniden = tamam<Talep>(await istek(c.mudur, 'POST', `/satin-alma-talepleri/${t.id}/karar-onayi`, { sonuc: 'onay', notlar: '', surum: yine.surum }));
+    assert.deepEqual([yeniden.statu, yeniden.onaylar.length], ['teklif_onaylandi', 2]);
+    assert.equal(await kararOnayli(), true);
+  });
+
   test('1096 a: onaydan sonra kur %3ten fazla kayınca sipariş verilmez; değerlendirme sabit kuru ve uyarıyı gösterir', async () => {
     const { t, a } = await onaydaEuro();
     const onayli = tamam<Talep>(await kaydet(c.mudur, { ...govde(t), onaylar: [onayKaydi()] }));

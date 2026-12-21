@@ -240,6 +240,10 @@ describe('#544 durum etiketi', () => {
     expect(durumEtiketi(talep('t1', 'approval', [], { approvals: [onay] }))).toBe('Teklif onaylandı');
     expect(durumEtiketi(talep('t2', 'approval', [], { approvals: [] }))).toBe('Teklif onayında');
     expect(durumEtiketi(talep('t3', 'ordered', [], { approvals: [onay] }))).toBe('Sipariş verildi');
+    // 4658: düzenlenip yeniden onaya gönderilen kararda kur kilidinden önceki onay sayılmaz.
+    const kilit = '2026-12-20T12:00:00.000Z';
+    expect(durumEtiketi(talep('t4', 'approval', [], { approvals: [{ ...onay, at: Date.parse(kilit) - 1 }], kurKilidi: kilit }))).toBe('Teklif onayında');
+    expect(durumEtiketi(talep('t5', 'approval', [], { approvals: [{ ...onay, at: Date.parse(kilit) + 1 }], kurKilidi: kilit }))).toBe('Teklif onaylandı');
   });
 });
 

@@ -210,7 +210,7 @@ export const ILETILER = {
   kurKaydi: (paraBirimi: string, yuzde: string): string => `${paraBirimi} kuru onaydan bu yana %${yuzde} değişti: talebi değerlendirmeye alıp yeniden onaya gönderin.`,
   kilittenOnceOnay: 'Karar yeniden onaya gönderildi; sipariş için yeni onay gerekir.',
   askidakiTedarikci: (adlar: readonly string[]): string => `Tedarikçi değerlendirmesinde Askıda, Uygun değil ya da Listeden çıkarıldı olan tedarikçiye sipariş verilmez: ${adlar.join(', ')}. Değerlendirmeyi güncelleyin ya da başka teklife karar verin.`,
-  onayliKararDegismez: 'Onaylanmış karar değişmez; değişmesi için önce reddedilmelidir.',
+  onayliKararDegismez: 'Onaylanmış karar değişmez; değiştirmek için önce Düzenle ile değerlendirmeye alın, sonra yeniden onaya gönderin.',
   kilitliBasamak: 'Onaydaki ya da siparişi verilmiş talepte kademeli fiyat değişmez.',
   formKalemiKilitli: 'Onaydaki, siparişi verilmiş ya da iptal edilmiş talepte teklif formunun kalem bilgisi değişmez.',
   formKalemiYok: 'Formdaki kalemlerden biri bu talepte yok; sayfayı yenileyip yeniden deneyin.',
@@ -451,6 +451,10 @@ export function oneriReddi(
   return null;
 }
 export const kararOnayliMi = (onaylar: readonly Pick<Onay, 'sonuc'>[]): boolean => onaylar.at(-1)?.sonuc === 'onay';
+// 4658: geçerli onay sipariş kapısının ölçüsüdür: son kayıt onay ve kur kilidinden sonra. Onaylı karar düzenlemeye açılıp yeniden
+// onaya gönderilince kilit yenilenir; önceki onay sayılmaz, karar yeniden onay ister.
+export const kararGecerliOnayliMi = (t: { onaylar: readonly Pick<Onay, 'sonuc' | 'zaman'>[]; karar: { kurKilidi?: string | null | undefined } | null }): boolean =>
+  kararOnayliMi(t.onaylar) && kilittenSonraOnayliMi(t.karar?.kurKilidi ?? null, t.onaylar, []);
 // #205 S3 b: karar bu kayıtta onaylanınca talep fişi Logo'ya gider; iptal edilen talebin fişi gitmez. 4416 a: talep onayındaki talep
 // satın alma adımına geçmemiştir, fişi gitmez.
 export const talepFisiGiderMi = (eskiOnaylar: readonly Pick<Onay, 'sonuc'>[], yeniOnaylar: readonly Pick<Onay, 'sonuc'>[], durum: TalepDurumu): boolean =>
@@ -1117,7 +1121,7 @@ export function alternatifKararReddi(t: Pick<TalepYazimi, 'teklifler' | 'karar' 
 export function alternatifIzniReddi(
   t: Pick<TalepYazimi, 'teklifler' | 'karar' | 'durum' | 'onaylar'>, g: { teklifId: string; kalemId: string; alternatif: TeklifAlternatifi },
 ): string | null {
-  if (!['teklif_isteniyor', 'degerlendirme', 'onayda'].includes(t.durum) || kararOnayliMi(t.onaylar)) return ILETILER.alternatifIzniAsamasi;
+  if (!['teklif_isteniyor', 'degerlendirme', 'onayda'].includes(t.durum) || (t.durum === 'onayda' && kararGecerliOnayliMi(t))) return ILETILER.alternatifIzniAsamasi;
   const f = t.teklifler.find((q) => q.id === g.teklifId)?.fiyatlar.find((x) => x.kalemId === g.kalemId);
   if (!f?.alternatif || f.alternatifSonucu?.sonuc !== 'sartli' || f.alternatifSonucu.izin === 'talep') return ILETILER.alternatifIzniYok;
   if (alternatifIzi(f.alternatif) !== alternatifIzi(g.alternatif)) return ILETILER.alternatifIzniYok;
@@ -1792,7 +1796,7 @@ export function talepStatusu(t: StatuTalebi): TalepStatusu {
     case 'teklif_isteniyor': case 'degerlendirme': return 'teklifte';
     // 4642: onaylanan karar siparişe çevrilene kadar "onayda" kalır; statü onayı ayrı gösterir. Ölçü sipariş kapısıyla aynıdır:
     // kur kilidinden önceki onay sayılmaz (kilittenSonraOnayliMi), yoksa statü "onaylandı" derken sipariş reddedilirdi.
-    case 'onayda': return kararOnayliMi(t.onaylar) && kilittenSonraOnayliMi(t.karar?.kurKilidi ?? null, t.onaylar, []) ? 'teklif_onaylandi' : 'secim_onayinda';
+    case 'onayda': return kararGecerliOnayliMi(t) ? 'teklif_onaylandi' : 'secim_onayinda';
     case 'siparis_verildi': case 'teslim_alindi': break;
   }
   const satirlar = (t.karar?.siparisler ?? []).flatMap((s) => s.satirlar.map((r) => ({ ...r, tamam: s.teslimDurumu === 'tamam' })));

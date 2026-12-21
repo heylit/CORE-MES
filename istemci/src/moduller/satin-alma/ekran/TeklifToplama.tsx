@@ -1,13 +1,14 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { CURRENCIES, type Currency, type PurchaseRequest, type RequestItem } from '../merkez/tipler.ts';
 import type { TeklifEki } from '#paylasilan/sozlesme/satin-alma.ts';
+import { TALEP_STATU_ADLARI } from '#paylasilan/sozlesme/talep-statu-sabitleri.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { useKurumLogosu } from '../../../ortak/veri/kurum-logosu.ts';
 import { AcilirBolum, AsamaSeridi, CokSatir, Dugme, IsaretKutusu, KilitliSutunNotu, Girdi, Menu, OnayPenceresi, Pencere, Rozet, SayfaBasligi, Sekmeler, Simge, Tablo, YETKI_ADI, type Sutun, type TabloGrubu } from '../../../ortak/arayuz/index.ts';
 import { ayrintidanDon } from '../merkez/bagla.ts';
 import { approvalState, awardOrders, hedefKuru, hedefKurYokNedeni } from '../merkez/calc.ts';
 import { gerekceyiYaz, kalemiAta, kalemiDahilEt, kararaDahil, parcaliSecilir, secilemezNedeni, seciliTeklif, secimDurumu, secimFormu, secimiOnayaGonder } from '../merkez/karar-matrisi.ts';
-import { backend, FIRMA_KARTLARI, S, settings, V } from '../merkez/store.ts';
+import { backend, FIRMA_KARTLARI, S, saveRequest, settings, V } from '../merkez/store.ts';
 import { ayrintiliKararHTML, cizimeAboneOl } from '../merkez/views.ts';
 import { kayitsizAnahtar, kayitsizMi, kisaFirmaAdi, teklifFirmasi, teklifSatiri, type FirmaSatiri } from '../merkez/teklif-listesi.ts';
 import { TOPLAMA_ASAMALARI, teklifMatrisi, toplamaAsamasi, type MatrisHucresi } from '../merkez/teklif-matrisi.ts';
@@ -16,7 +17,7 @@ import { teklifSartlari, type SartSatiri } from '../merkez/teklif-sartlari.ts';
 import { teklifTalepBelgesi } from '../merkez/teklif-talep-belgesi.ts';
 import { belgeEpostasiVar } from '../merkez/belge-epostasi-kopru.ts';
 import { eylemCalistir, kararaOnayVer, tedarikciyiKaldir, teklifIstendiIsaretle, toast } from '../merkez/ui.ts';
-import { fiyatKilitli, fmtDate, money, norm, numIn, todayStr, uid } from '../merkez/util.ts';
+import { clone, fiyatKilitli, fmtDate, money, norm, numIn, todayStr, uid } from '../merkez/util.ts';
 import { faizsizNotu, PARA_ADI } from '../merkez/teklif-matrisi.ts';
 import { DosyaHatasi, dosyaYukle } from '../../belge-merkezi/disari.ts';
 import { BelgePenceresi } from './BelgePenceresi.tsx';
@@ -102,6 +103,7 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
   // Gerekçe modüldeki karar taslağına yazılır; Onaya gönder düğmesinin durumu için sayfa yeniden çizilir.
   const [, gerekceDegisti] = useReducer((n: number) => n + 1, 0);
   const [ekleAcik, ekleYaz] = useState(false);
+  const [duzenleAcik, duzenleYaz] = useState(false);
   const [taslakFirma, taslakFirmaYaz] = useState<string | null>(null);
   const [kaldirFirma, kaldirFirmaYaz] = useState<string | null>(null);
   const [kalemFirma, kalemFirmaYaz] = useState<string | null>(null);
@@ -403,17 +405,20 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
   const secim = secimAcik ? secimDurumu(r) : null;
   // 4467 D4a: eski talep sayfasındaki Onayla/Reddet; yalnız onay bekleyen kararda ve onay yetkisinde.
   const onayVerir = yazar && !iptal && r.status === 'approval' && approvalState(r).state === 'pending' && onaylayabilir();
+  // 4658: onaydaki (onaylı ya da onay bekleyen) karar değerlendirmeye döner; değişir ve yeniden onaya gider, önceki onay sayılmaz.
+  const duzenlenir = yazar && !iptal && r.status === 'approval' && !!r.award;
   return (
     <div className={baslikli ? 'sa-ekran sa-teklif-toplama' : 'sa-teklif-toplama'}>
       {baslikli && <SayfaBasligi baslik={`${rfqNo} · ${r.title}`} simge="tag" geri={{ etiket: 'Tekliflere dön', yap: ayrintidanDon }}
         alt={`${r.no} · ${String((r.items ?? []).length)} kalem${r.needDate ? ` · istenen ${fmtDate(r.needDate)}` : ''}`}
-        ek={satir ? <Rozet ton={iptal ? 'pasif' : onaylandi ? 'tamam' : 'bilgi'}>{satir.durumAdi}{onaylandi && r.status === 'approval' ? ', onaylandı' : ''}</Rozet> : undefined} />}
+        ek={satir ? <Rozet ton={iptal ? 'pasif' : onaylandi ? 'tamam' : 'bilgi'}>{onaylandi && r.status === 'approval' ? TALEP_STATU_ADLARI.teklif_onaylandi : satir.durumAdi}</Rozet> : undefined} />}
       {iptal ? <p className="sa-tt-not">Talep iptal edildi; teklifler salt okunur.</p> : (
         <div className="sa-tt-ust">
           {!seritsiz && <AsamaSeridi etiket="Teklif toplama aşaması" asamalar={[...TOPLAMA_ASAMALARI]} sira={asama} bilgi={bilgi} />}
           {((yazar && asama === 5) || asama === 4) && (
             <div className="sa-tt-eylem">
               {yazar && asama === 5 && <Dugme tur="birincil" simge="cart" onClick={() => { siparisVerAc(r.id); }}>Siparişi ver</Dugme>}
+              {duzenlenir && <Dugme simge="edit" onClick={() => { duzenleYaz(true); }}>Düzenle</Dugme>}
               {asama === 4 && <span className="sa-tt-not">{`Onayda: fiyat ve seçim kilitli.${r.status === 'approval' && approvalState(r).state === 'pending' && !onaylayabilir() ? ' Onay, onay yetkisi olan kişide; Onaylar sayfasından verilir.' : ''}`}</span>}
             </div>
           )}
@@ -483,6 +488,10 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
         <ul className="sa-tt-liste">{[...(r.log ?? [])].reverse().map((l) => <li key={l.id}><small>{new Date(l.at).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })}</small> {l.t}</li>)}</ul>
       </AcilirBolum>
       <input ref={proformaKutusu} type="file" hidden accept="application/pdf,image/*" aria-label="Proforma dosyası" onChange={(e) => { proformaYukle(e.target.files?.[0]); }} />
+      <OnayPenceresi acik={duzenleAcik} baslik="Kararı düzenle" onayMetni="Düzenle"
+        onayla={() => { duzenleYaz(false); kararDuzenlemeyeAc(r); }} vazgec={() => { duzenleYaz(false); }}>
+        <p>Karar değerlendirmeye döner; fiyat ve seçim değiştirilebilir. Yeniden onaya gönderilince önceki onay sayılmaz, sipariş yeni onayla verilir.</p>
+      </OnayPenceresi>
       <OnayPenceresi acik={kaldirilan !== undefined} baslik="Tedarikçiyi kaldır" onayMetni="Kaldır" tehlikeli
         onayla={() => { if (kaldirFirma) tedarikciyiKaldir(r.id, kaldirFirma); kaldirFirmaYaz(null); }} vazgec={() => { kaldirFirmaYaz(null); }}>
         <p>{`${kaldirilan?.ad ?? ''} tablodan çıkar; girilmiş teklifi de silinir. "Geri al" ile geri getirilebilir.`}</p>
@@ -502,4 +511,11 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
         yazdirildi={() => { if (formFirma !== null) teklifIstendiIsaretle(r.id, formFirma, 'form'); }} />
     </div>
   );
+}
+
+// 4658: onaydaki karar ve onay geçmişi kalır; durum değerlendirmeye döner (sunucuda kur kilidi kalkar, yeniden gönderimde yenilenir).
+export function kararDuzenlemeyeAc(r: PurchaseRequest): void {
+  const n = clone(r);
+  n.status = 'eval';
+  saveRequest(n, 'Karar düzenlemeye açıldı; yeniden onay gerekir');
 }
