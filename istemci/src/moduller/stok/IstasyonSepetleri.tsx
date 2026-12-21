@@ -50,7 +50,11 @@ export function useIstasyonSepetiSayilari(istasyonId: number | null, uretimEmriI
 // 4646: Rota sekmesinde adımın giren ve çıkan malzemesi; tüplerle aynı tanım ve aynı okumalar, adımın istasyonu için. Elde, o istasyondaki
 // girdinin adımın kalan işine kaç adet yettiğidir (bir adetliği bilinen en kısıtlı girdi); hesaplanacak girdi yoksa null. Okunamayan
 // (kapsam dışı istasyon dahil) ya da istasyonu olmayan adımda null döner; sıfır uydurulmaz. Okunurken undefined.
-export interface AdimMalzemeSayilari { elde: number | null; eksik: number | null; gelecek: number | null; edildi: number | null; bekliyor: number | null }
+// girdi (4646 D2): adımın en kısıtlı girdisi; rotadaki Malzeme iste bunu ister. Bir adetliği bilinen girdi yoksa null.
+export interface AdimGirdisi { malzemeId: number; kod: string | null; ad: string | null; birim: string | null; birAdet: string }
+export interface AdimMalzemeSayilari {
+  elde: number | null; eksik: number | null; gelecek: number | null; edildi: number | null; bekliyor: number | null; girdi: AdimGirdisi | null;
+}
 export function useAdimMalzemeSayilari(istasyonId: number | null, uretimEmriId: number | null, opNo: number, urunKodu: string | null): AdimMalzemeSayilari | null | undefined {
   const s = useIstasyonSepetleri(istasyonId, uretimEmriId);
   const girdiler = useIsMalzemeleri(istasyonId, uretimEmriId);
@@ -67,6 +71,7 @@ export function adimMalzemeSayilari(d: IstasyonSepetleriCevabi, tumIsler: IsMalz
   return {
     elde: y?.adetlik ?? null, eksik: y && y.adetlik < y.kalanAdet ? y.kalanAdet - y.adetlik : null,
     gelecek: adet?.gelenAdet ?? null, edildi: adet?.edilenAdet ?? null, bekliyor: adet?.cikanAdet ?? null,
+    girdi: y && { malzemeId: y.malzemeId, kod: y.kod, ad: y.ad, birim: y.birim, birAdet: y.birAdet },
   };
 }
 

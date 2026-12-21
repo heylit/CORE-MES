@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Pencere, Simge } from '../../../../ortak/arayuz/index.ts';
+import { Dugme, Pencere, Simge } from '../../../../ortak/arayuz/index.ts';
 import { sayi as sayiYaz } from '../cekirdek/bicim.ts';
 import type { IstasyonSepetleriCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { CikanSepet, EtiketSatiri, IstasyonSepetleri, useAdimMalzemeSayilari, useIsMalzemeDurumu, useIstasyonSepetiSayilari, useIstasyonSepetleri } from '../../baglanti.ts';
+import { adimMalzemesiniIste, CikanSepet, EtiketSatiri, IstasyonSepetleri, useAdimMalzemeSayilari, useIsMalzemeDurumu, useIstasyonSepetiSayilari, useIstasyonSepetleri } from '../../baglanti.ts';
 
 // Terminalin iki sepeti (745, karar 758 a; 317 b'nin yerine): gelen önceki istasyonun ürettiğidir (teslim al, çekme), çıkan burada
 // üretilendir (sonraki istasyona, itme). Çip iki sayıyı söyler, dokununca sepetler açılır.
@@ -116,6 +116,31 @@ export function AdimTupu({ yon, istasyonId, emirId, opNo, urunKodu, hedef, etike
     ? [{ c: 'elde', ad: 'Elde', n: s.elde, eksik: s.eksik }, { c: 'gelecek', ad: 'Gelecek', n: s.gelecek }]
     : [{ c: 'edilen', ad: 'Edildi', n: s.edildi }, { c: 'bekleyen', ad: 'Bekliyor', n: s.bekliyor }];
   return <Tup yon={yon} hedef={hedef} parcalar={parcalar} ac={null} kucuk={!etiketli} ince={etiketli} />;
+}
+
+// 4646 D2 (kart a): rotadaki adımdan Malzeme iste. Okut paneli Malzeme iste bölümünde açılır: adımın en kısıtlı girdisi seçili, teslim yeri
+// adımın istasyonu, Adet ilk değeri kalan iş için eksik adet. Girdisi bilinmeyen ya da okunamayan (kapsam dışı) adımda düğme yoktur;
+// bitmiş adımda kapalıdır ve nedenini yazar (Arayüz ön bakışı). Sayılar tüplerle aynı okumadan gelir.
+export function AdimMalzemeIste({ istasyonId, emirId, opNo, urunKodu, bitti, etiket }: { istasyonId: number | null; emirId: number; opNo: number; urunKodu: string | null; bitti: boolean; etiket: string }) {
+  const s = useAdimMalzemeSayilari(istasyonId, emirId, opNo, urunKodu);
+  const g = s?.girdi ?? null;
+  if (istasyonId === null || g === null) return null;
+  const ad = `OP ${String(opNo)} için malzeme iste`;
+  if (bitti) {
+    return (
+      <span className="tc-ay1-rs-iste">
+        <Dugme simge="plus" disabled aria-label={`${ad}: adım bitti`}>Malzeme iste</Dugme><small>Adım bitti</small>
+      </span>
+    );
+  }
+  return (
+    <span className="tc-ay1-rs-iste">
+      <Dugme simge="plus" aria-label={ad} title={`${g.kod ?? g.ad ?? 'Girdi'} · adımın istasyonuna`}
+        onClick={() => adimMalzemesiniIste({ malzemeId: g.malzemeId, kod: g.kod, istasyonId, birAdet: g.birAdet, birim: g.birim, adet: s?.eksik ?? null, etiket })}>
+        Malzeme iste
+      </Dugme>
+    </span>
+  );
 }
 
 // 4637 F (D4): genişte sayaç ve tüplerin altında işin bekleyen malzemesi tek tabloda (F2): yön, etiket, malzeme, miktar, nereden ya da

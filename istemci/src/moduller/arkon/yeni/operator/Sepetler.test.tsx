@@ -4,19 +4,21 @@ import type * as Baglanti from '../../baglanti.ts';
 
 type Sayi = { gelen: number; cikan: number; gelenAdet?: number | null; cikanAdet?: number | null; edilenAdet?: number | null };
 type Yetme = { adetlik: number; kalanAdet: number; miktar: string; birim: string | null; kod: string | null; ad: string | null };
-type AdimSayi = { elde: number | null; eksik: number | null; gelecek: number | null; edildi: number | null; bekliyor: number | null };
-const durum = vi.hoisted(() => ({ istasyonId: 7 as number | null, sayi: { gelen: 2, cikan: 1 } as Sayi | null, yetme: null as Yetme | null, sepet: null as unknown, adim: undefined as AdimSayi | null | undefined, adimCagri: [] as unknown[][] }));
+type Girdi = { malzemeId: number; kod: string | null; ad: string | null; birim: string | null; birAdet: string };
+type AdimSayi = { elde: number | null; eksik: number | null; gelecek: number | null; edildi: number | null; bekliyor: number | null; girdi?: Girdi | null };
+const durum = vi.hoisted(() => ({ istasyonId: 7 as number | null, sayi: { gelen: 2, cikan: 1 } as Sayi | null, yetme: null as Yetme | null, sepet: null as unknown, adim: undefined as AdimSayi | null | undefined, adimCagri: [] as unknown[][], iste: [] as unknown[] }));
 vi.mock('../../baglanti.ts', async (asil) => ({
   ...(await asil<typeof Baglanti>()),
   useIsMalzemeDurumu: () => ({ durum: durum.yetme === null ? null : { girdi: 1, eksik: 0, istendi: 0, gelen: 0, yetme: durum.yetme }, istasyonId: durum.istasyonId }),
   useIstasyonSepetiSayilari: () => durum.sayi,
   useAdimMalzemeSayilari: (...a: unknown[]) => { durum.adimCagri.push(a); return durum.adim; },
+  adimMalzemesiniIste: (i: unknown) => { durum.iste.push(i); },
   useIstasyonSepetleri: () => ({ data: durum.sepet ?? undefined }),
   IstasyonSepetleri: ({ istasyonId, uretimEmriId }: { istasyonId: number; uretimEmriId: number }) => <p>sepetler {istasyonId} {uretimEmriId}</p>,
   CikanSepet: ({ istasyonId, uretimEmriId }: { istasyonId: number; uretimEmriId: number }) => <p>cikan {istasyonId} {uretimEmriId}</p>,
   EtiketSatiri: ({ istasyonId, uretimEmriId }: { istasyonId: number; uretimEmriId: number }) => <p>etiket {istasyonId} {uretimEmriId}</p>,
 }));
-const { AdimTupu, BekleyenMalzeme, BitenSepet, SayacTupleri, Sepetler } = await import('./Sepetler.tsx');
+const { AdimMalzemeIste, AdimTupu, BekleyenMalzeme, BitenSepet, SayacTupleri, Sepetler } = await import('./Sepetler.tsx');
 
 afterEach(() => { cleanup(); durum.istasyonId = 7; durum.sayi = { gelen: 2, cikan: 1 }; durum.yetme = null; durum.sepet = null; durum.adim = undefined; durum.adimCagri = []; });
 
@@ -144,5 +146,41 @@ describe('4646: Rota satırında adımın tüpü', () => {
     durum.adim = undefined;
     render(<AdimTupu yon="cikan" istasyonId={5} emirId={42} opNo={20} urunKodu={null} hedef={120} />);
     expect(screen.getByLabelText('Çıkan: okunuyor').textContent).toBe('…');
+  });
+});
+
+// 4646 D2 (kart a): rotadaki adımdan Malzeme iste. Panel adımın en kısıtlı girdisiyle, adımın istasyonuna, eksik adetle açılır.
+describe('4646 D2: adımın Malzeme iste düğmesi', () => {
+  const girdi = { malzemeId: 904, kod: 'ORN-HM-4', ad: null, birim: 'kg', birAdet: '0.500' };
+  it('girdisi olan adımda panel girdi, istasyon, bir adetlik ve eksik adetle açılır', () => {
+    durum.iste = [];
+    durum.adim = { elde: 2, eksik: 7, gelecek: 0, edildi: 0, bekliyor: 0, girdi };
+    render(<AdimMalzemeIste istasyonId={5} emirId={42} opNo={30} urunKodu={null} bitti={false} etiket="ORN-UE-1 · OP 30" />);
+    fireEvent.click(screen.getByRole('button', { name: 'OP 30 için malzeme iste' }));
+    expect(durum.iste).toEqual([{ malzemeId: 904, kod: 'ORN-HM-4', istasyonId: 5, birAdet: '0.500', birim: 'kg', adet: 7, etiket: 'ORN-UE-1 · OP 30' }]);
+  });
+  it('yeten girdide adet boş gelir (sıfır uydurulmaz)', () => {
+    durum.iste = [];
+    durum.adim = { elde: 20, eksik: null, gelecek: 0, edildi: 0, bekliyor: 0, girdi };
+    render(<AdimMalzemeIste istasyonId={5} emirId={42} opNo={30} urunKodu={null} bitti={false} etiket="ORN-UE-1 · OP 30" />);
+    fireEvent.click(screen.getByRole('button', { name: 'OP 30 için malzeme iste' }));
+    expect(durum.iste).toEqual([expect.objectContaining({ adet: null })]);
+  });
+  it('bitmiş adımda kapalı ve nedeni yazar; girdisi bilinmeyen, okunamayan ya da istasyonsuz adımda düğme yok', () => {
+    durum.iste = [];
+    durum.adim = { elde: 2, eksik: 7, gelecek: 0, edildi: 0, bekliyor: 0, girdi };
+    render(<AdimMalzemeIste istasyonId={5} emirId={42} opNo={10} urunKodu={null} bitti etiket="x" />);
+    const d = screen.getByRole('button', { name: 'OP 10 için malzeme iste: adım bitti' });
+    expect((d as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('Adım bitti')).toBeTruthy();
+    fireEvent.click(d);
+    expect(durum.iste).toEqual([]);
+    cleanup();
+    for (const [adim, istasyonId] of [[{ elde: null, eksik: null, gelecek: 0, edildi: 0, bekliyor: 0, girdi: null }, 5], [null, 5], [undefined, 5], [durum.adim, null]] as const) {
+      durum.adim = adim;
+      render(<AdimMalzemeIste istasyonId={istasyonId} emirId={42} opNo={20} urunKodu={null} bitti={false} etiket="x" />);
+      expect(screen.queryByRole('button'), JSON.stringify([adim, istasyonId])).toBeNull();
+      cleanup();
+    }
   });
 });

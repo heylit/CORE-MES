@@ -4,6 +4,7 @@ import type { AdimDurumuTerminalCevabi } from '#paylasilan/sozlesme/uretim-emirl
 // 4646: adımın tüpü stok okumasıdır; burada yalnız hangi istasyon ve OP ile çizildiği ölçülür.
 vi.mock('./Sepetler.tsx', () => ({
   AdimTupu: ({ yon, istasyonId, opNo, hedef }: { yon: string; istasyonId: number | null; opNo: number; hedef: number }) => <i>{`tup ${yon} ${String(istasyonId)} ${String(opNo)} ${String(hedef)}`}</i>,
+  AdimMalzemeIste: ({ istasyonId, opNo, bitti, etiket }: { istasyonId: number | null; opNo: number; bitti: boolean; etiket: string }) => <b>{`iste ${String(istasyonId)} ${String(opNo)} ${String(bitti)} ${etiket}`}</b>,
 }));
 const { RotaSekmesi } = await import('./RotaSekmesi.tsx');
 import type { RotaSekmesiBilgisi } from './RotaSekmesi.tsx';
@@ -148,9 +149,19 @@ describe('4646: Rota satırında giren ve çıkan malzeme', () => {
     expect(within(satir('Freze')).getByText('tup gelen null 30 0')).toBeTruthy();
     expect(within(satir('Kontrol')).getByText('tup gelen null 40 38'), 'fason: istasyon okunmaz').toBeTruthy();
   });
+  // 4646 D2 (kart a, madde 3): satırın Malzeme iste'si adımın istasyonuna ister; bitmiş adımda kapalı (bileşen nedenini yazar).
+  it('her adımda Malzeme iste adımın istasyonu, OP ve emir no ile; bitmiş adım bitti işaretli, fasonda istasyon yok', () => {
+    const rota: AdimDurumuTerminalCevabi = { emirId: 9907, adimlar: ROTA_70.adimlar.map((a, i) => ({ ...a, istasyonId: a.istasyon ? 50 + i : null })) };
+    ciz({ malzeme: true }, { 9907: rota, 9908: ROTA_71 });
+    expect(screen.getByRole('columnheader', { name: 'Malzeme' })).toBeTruthy();
+    expect(within(satir('Testere')).getByText(/^iste 50 10 true .* · OP 10$/)).toBeTruthy();
+    expect(within(satir('Torna')).getByText(/^iste 51 20 false .* · OP 20$/)).toBeTruthy();
+    expect(within(satir('Kontrol')).getByText(/^iste null 40 false/), 'fason: istasyona istenmez').toBeTruthy();
+  });
   it('malzeme verilmezse (önizleme) sütun yok', () => {
     ciz();
     expect(screen.queryByRole('columnheader', { name: 'Giren' })).toBeNull();
     expect(screen.queryByText(/^tup /)).toBeNull();
+    expect(screen.queryByText(/^iste /)).toBeNull();
   });
 });
