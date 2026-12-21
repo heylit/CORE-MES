@@ -342,9 +342,12 @@ export function siradakiGorev(o: GorevIsi | null | undefined, D: KontrolTakvimi,
       : { tone: 'run', icon: 'play', t: 'İşi başlat', d: o.pkg ? `Paket hazır · Rev ${o.pkg.rev}` : 'Hazır olduğunda başlat', act: 'start', btn: 'Başlat' };
   }
   if (o.state === 'setup') {
-    return ilkKapi.length
-      ? { tone: 'hazard', icon: 'wrench', t: 'Hazırlık yapılıyor', d: 'İlk parçayı işle, sonra kaliteye gönder', act: 'sample', btn: 'İlk parçayı gönder' }
-      : { tone: 'run', icon: 'check', t: 'İlk parça onaylandı', d: 'Kalite onayı geldi · üretime geçebilirsin', act: 'start', btn: 'Üretime geç' };
+    if (ilkKapi.length) return { tone: 'hazard', icon: 'wrench', t: 'Hazırlık yapılıyor', d: 'İlk parçayı işle, sonra kaliteye gönder', act: 'sample', btn: 'İlk parçayı gönder' };
+    // 4650: "onaylandı" yalnız kayıtlı Kalite Merkezi onayıyla (yeniden ilk parça istenmemişse) yazılır; ölçü listesinin boş olması onay
+    // değildir (planda ilk parça ölçüsü yok ya da karar CORE'da bekleniyor olabilir).
+    if (ilkParcaKarari(o.pkg) === 'onay' && !yenidenIlkParcaAcik(o.pkg)) return { tone: 'run', icon: 'check', t: 'İlk parça onaylandı', d: 'Kalite onayı geldi · üretime geçebilirsin', act: 'start', btn: 'Üretime geç' };
+    if (ilk && (ilk.acik || ilk.tmi)) return { tone: 'hazard', icon: 'wrench', t: 'Hazırlık yapılıyor', d: 'Hazırlık bitince başlat · ilk parçayı say, kalite kararını bekle', act: 'start', btn: 'Başlat' };
+    return { tone: 'hazard', icon: 'wrench', t: 'Hazırlık yapılıyor', d: 'Hazırlık bitince üretime geç', act: 'start', btn: 'Üretime geç' };
   }
   if (siradaki && kalanDk < 45) return { tone: 'done', icon: 'layers', t: 'Sıradaki işe hazırlan', d: `${siradaki.no} · ${siradaki.part} · ${Math.round(kalanDk)} dk sonra${hazirlikEki(siradaki)}`, act: 'prepnext', btn: 'Hazırla', dismiss: true, key: 'prep' };
   return { tone: 'run', icon: 'gauge', t: 'Üretim sürüyor', d: nx || 'Planlı kontrol yok', act: siradaki ? 'prepnext' : null, btn: siradaki ? 'Sonraki iş' : null, quiet: true };

@@ -193,6 +193,30 @@ describe('CORE ilk parça kapısı ve eksik adette bitirme', () => {
     expect(g?.d).toMatch(/3/);
     expect(siradakiGorev(o, kontrolTakvimi(o, 0, 0), null, { acik: false, sayilan: 3, kararBekleyen: 0 }, 0)?.key).not.toBe('kbt');
   });
+  // 4650: hazırlıkta "İlk parça onaylandı" yalnız kayıtlı Kalite Merkezi onayıyla; ölçü listesinin boş olması onay değildir.
+  describe('4650: hazırlıkta ilk parça metni gerçek duruma göre', () => {
+    const hazirlik = (pkg: Is['pkg'], ilk?: { acik: boolean; sayilan: number; tmi?: boolean }) => {
+      const o = is({ pkg, state: 'setup', good: 0 });
+      return siradakiGorev(o, kontrolTakvimi(o, 0, 0), null, ilk, 0);
+    };
+    it('kontrol planı ve ilk parça kapısı yokken "onaylandı" yazmaz, hazırlık bitince üretime geçer', () => {
+      const g = hazirlik({ opType: 'cnc', plan: [] } as unknown as Is['pkg']);
+      expect(g).toMatchObject({ t: 'Hazırlık yapılıyor', d: 'Hazırlık bitince üretime geç', act: 'start', btn: 'Üretime geç' });
+    });
+    it('plansız ama CORE kalite kararı isteyen adımda kararın bekleneceğini söyler', () => {
+      expect(hazirlik(cnc, { acik: true, sayilan: 0, tmi: true })).toMatchObject({ t: 'Hazırlık yapılıyor', d: 'Hazırlık bitince başlat · ilk parçayı say, kalite kararını bekle', act: 'start', btn: 'Başlat' });
+      expect(hazirlik(cnc, { acik: false, sayilan: 0, tmi: true })?.t).not.toMatch(/onaylandı/);
+      expect(hazirlik(cnc, { acik: false, sayilan: 0, tmi: true })).toMatchObject({ d: 'Hazırlık bitince başlat · ilk parçayı say, kalite kararını bekle', btn: 'Başlat' });
+    });
+    it('Kalite Merkezi onayladıktan sonra "İlk parça onaylandı" yazar', () => {
+      const onayli = { ...cnc, tmi: { ilkParcaGerekli: true, ilkParca: { karar: 'onay', zaman: '2026-12-21T07:00:00Z' } } } as unknown as Is['pkg'];
+      expect(hazirlik(onayli, { acik: false, sayilan: 1, tmi: true })).toMatchObject({ t: 'İlk parça onaylandı', d: 'Kalite onayı geldi · üretime geçebilirsin', btn: 'Üretime geç' });
+    });
+    it('onaydan sonra yeniden ilk parça istendiyse eski onay "onaylandı" diye gösterilmez', () => {
+      const yeniden = { ...cnc, fpRe: { on: true, at: Date.parse('2026-12-21T08:00:00Z') }, tmi: { ilkParcaGerekli: true, ilkParca: { karar: 'onay', zaman: '2026-12-21T07:00:00Z' } } } as unknown as Is['pkg'];
+      expect(hazirlik(yeniden, { acik: true, sayilan: 0, yeniden: true, tmi: true } as never)).toMatchObject({ t: 'Hazırlık yapılıyor', btn: 'Başlat' });
+    });
+  });
   it('bitiş özetinde karar bekleyen iyi parçanın yanında yazılır', () => {
     expect(bitisOzeti({ good: 3, scrap: 0 }, 0, sayi, 3)[0]).toEqual({ etiket: 'İyi parça', deger: '3 (3 karar bekliyor)' });
     expect(bitisOzeti({ good: 3, scrap: 0 }, 0, sayi)[0]).toEqual({ etiket: 'İyi parça', deger: '3' });
