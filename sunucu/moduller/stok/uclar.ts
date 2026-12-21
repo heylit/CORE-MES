@@ -85,7 +85,7 @@ export const uclar = [
   // 4470: depo işleri tablosu; stok okuma kümesi. Satırlar kaynak başına kendi okuma yetkisiyle süzülür (D2).
   uc({ yontem: 'GET', yol: '/stok/isler', yetki: OKUMA, cevap: islerCevabi, isle: ({ db, kullanici, gunluk }) => s.isler(db, kullanici, s.IS_OKUYUCULARI, gunluk) }),
   // 4655: Üretim emri işleri (açık emirler, adımları, malzeme, konum, sevk). Eylemleri Depo işleriyle aynı uçlardır.
-  uc({ yontem: 'GET', yol: '/stok/uretim-emri-isleri', yetki: OKUMA, cevap: uretimEmriIsleriCevabi, isle: ({ db, gunluk }) => s.uretimEmriIsleri(db, gunluk) }),
+  uc({ yontem: 'GET', yol: '/stok/uretim-emri-isleri', yetki: OKUMA, cevap: uretimEmriIsleriCevabi, isle: ({ db, kullanici, gunluk }) => s.uretimEmriIsleri(db, kullanici, gunluk) }),
   uc({ yontem: 'GET', yol: '/stok/konumlar', yetki: OKUMA, sorgu: konumlarSorgusu, cevap: konumlarCevabi, isle: ({ db, sorgu }) => s.konumListesi(db, sorgu) }),
   // 3582: alternatif kartların stok miktarı; yeni işlem yok, stok okuma kümesi.
   uc({ yontem: 'GET', yol: '/stok/malzeme-miktarlari', yetki: OKUMA, sorgu: malzemeMiktarlariSorgusu, cevap: malzemeMiktarlariCevabi, isle: ({ db, sorgu }) => s.malzemeMiktarlari(db, sorgu.idler) }),

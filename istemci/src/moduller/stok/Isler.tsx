@@ -27,10 +27,10 @@ import './stok.css';
 
 // Depo işleri tek tabloda (4470): her satır bir bekleyen iştir; eylem düğmesi var olan pencereyi ya da kaydı açar.
 // Pencere verilen eylemde iş bu sayfada yan pencerede yürür (seçim adreste durur); yoksa kaydın kendi sayfası ya da Okut paneli açılır.
-type IsPenceresi = 'mal-kabul' | 'transfer' | 'rafa' | 'sevk' | 'teslim' | 'komut-karti' | 'sayim' | 'seri-listeler' | 'istekler' | 'deger' | 'belgeler' | 'akis';
-const PENCERELER: readonly IsPenceresi[] = ['mal-kabul', 'transfer', 'rafa', 'sevk', 'teslim', 'komut-karti', 'sayim', 'seri-listeler', 'istekler', 'deger', 'belgeler', 'akis'];
+export type IsPenceresi = 'mal-kabul' | 'transfer' | 'rafa' | 'sevk' | 'teslim' | 'komut-karti' | 'sayim' | 'seri-listeler' | 'istekler' | 'deger' | 'belgeler' | 'akis';
+export const PENCERELER: readonly IsPenceresi[] = ['mal-kabul', 'transfer', 'rafa', 'sevk', 'teslim', 'komut-karti', 'sayim', 'seri-listeler', 'istekler', 'deger', 'belgeler', 'akis'];
 // Pencerenin adres parametreleri; pencere kapanınca hepsi silinir.
-const PENCERE_PARAMETRELERI = ['pencere', 'liste', 'kart', 'kabulSatiri', 'sevkKalemi', 'istek', 'bakiye', 'sekme', 'logoDurumu', 'malzeme'];
+export const PENCERE_PARAMETRELERI = ['pencere', 'liste', 'kart', 'kabulSatiri', 'sevkKalemi', 'istek', 'bakiye', 'sekme', 'logoDurumu', 'malzeme'];
 // 4638 D3: "Malzeme hazırla" pencere açmaz, emrin ilk adımı için istek açıp hazırlar (komut).
 // Karar bekleyen lot karantinadadır (kabul ya da karantina alanında, kullanılamaz); kullanıcı dilinde "Karantina".
 const LOT_KALITESI: Record<KaliteDurumu, { ad: string; ton: RozetTonu; ipucu: string }> = {
@@ -88,7 +88,7 @@ const IS_TURLERI = Object.keys(TUR) as IsTuru[];
 
 const PENCERE_BASLIGI: Record<Exclude<IsPenceresi, 'teslim' | 'rafa'>, string> = { 'mal-kabul': 'Mal kabul', transfer: 'Transfer', sevk: 'Depo sevk', 'komut-karti': 'Komut kartı',
   sayim: 'Sayım ve düzeltme', 'seri-listeler': 'Seri listeler', istekler: 'Malzeme istekleri', deger: 'Stok değeri', belgeler: 'Malzeme fişleri ve Logo', akis: 'Malzeme akışı (refakat kartları)' };
-function IsPenceresiAc({ pencere, kabulSatiri, istek, bakiye, kapat }: { pencere: IsPenceresi; kabulSatiri: number | null; istek: number | null; bakiye: number | null; kapat: () => void }) {
+export function IsPenceresiAc({ pencere, kabulSatiri, istek, bakiye, kapat }: { pencere: IsPenceresi; kabulSatiri: number | null; istek: number | null; bakiye: number | null; kapat: () => void }) {
   if (pencere === 'teslim') return istek === null ? null : <IstekTeslimPenceresi id={istek} kapat={kapat} />;
   if (pencere === 'rafa') return bakiye === null ? null : <RafaYerlestirPenceresi bakiyeId={bakiye} kapat={kapat} />;
   return (

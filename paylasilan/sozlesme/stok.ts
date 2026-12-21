@@ -2616,8 +2616,12 @@ export const emirYoluSatiri = z.object({
     hazir: z.number().int().nullable(), hurda: z.number().int().nullable(),
     konumlar: z.array(emirYoluKonumu),
     malzeme: z.string().nullable(),
+    // D2: adımın Depo işlerindeki satırları (fason gidişi ve dönüşü); eylemleri ve kaydı Depo işleriyle aynıdır, yetkiye göre süzülür.
+    isler: islerCevabi.shape.satirlar,
   })),
+  // D2: emrin adıma bağlı olmayan depo işleri (ürün sevki); yetkiye göre süzülür.
+  isler: islerCevabi.shape.satirlar,
 });
 export type EmirYoluSatiri = z.output<typeof emirYoluSatiri>;
-export const uretimEmriIsleriCevabi = z.object({ satirlar: z.array(emirYoluSatiri), okunamayanlar: z.array(z.enum(['malzeme', 'siparis', 'sevk', 'konum'])) });
+export const uretimEmriIsleriCevabi = z.object({ satirlar: z.array(emirYoluSatiri), okunamayanlar: z.array(z.enum(['malzeme', 'siparis', 'sevk', 'konum', 'depo'])) });
 export type UretimEmriIsleriCevabi = z.output<typeof uretimEmriIsleriCevabi>;
