@@ -151,8 +151,13 @@ export async function testSemasiAc(onek: string): Promise<TestVeritabani> {
 // Göç sırasının kendisi bu yoldan denenmez: boş veritabanına bütün göçler CI'da ve teslim denemesinde ayrı adımdır.
 export const SABLON_SEMASI = 't_sablon';
 const SABLON_KILIDI = 7402100003;
+// Kurucunun işleri (şablonu kuran dosyayı kilitte beklemek, CREATE DATABASE) uygulama sorgu sınırına sığmaz: CI'da şablon
+// kurulumu 15 sn'yi aşınca bekleyen dosyalar istemci süre sınırıyla düştü. Kilidi tutan bağlantı kurulum boyunca boşta durur.
+const KURUCU_SURE_MS = 30 * 60 * 1000;
 
 interface Kurucu { kullanici: string; parola: string }
+const kurucuHavuzu = (pg: Ayar['pg'], k: Kurucu, veritabani: string): Veritabani =>
+  veritabaniAc({ pg: { ...pg, ...k, veritabani, sorguSureMs: KURUCU_SURE_MS, okumaSureMs: KURUCU_SURE_MS, bosTxSureMs: KURUCU_SURE_MS } });
 export function kurucuOku(env: NodeJS.ProcessEnv = process.env): Kurucu | null {
   const kullanici = env['TMIV2_TEST_SABLON_KULLANICI']?.trim();
   const parola = env['TMIV2_TEST_SABLON_PAROLA'] ?? '';
@@ -169,7 +174,7 @@ export function sablonAdi(klasor: string = GOC_KLASORU): string {
 async function sablonuHazirla(ayar: Ayar & GocAyari, kurucu: Kurucu, ad: string): Promise<void> {
   const hazirMi = async (db: Pick<Veritabani, 'tek'>): Promise<boolean> =>
     (await db.tek<{ hazir: boolean }>('SELECT datistemplate AS hazir FROM pg_database WHERE datname = $1', [ad]))?.hazir === true;
-  const pgKurucu = (veritabani: string): Veritabani => veritabaniAc({ pg: { ...ayar.pg, ...kurucu, veritabani } });
+  const pgKurucu = (veritabani: string): Veritabani => kurucuHavuzu(ayar.pg, kurucu, veritabani);
   const kilit = pgKurucu('postgres');
   try {
     if (await hazirMi(kilit)) return;
@@ -229,7 +234,7 @@ async function artikVeritabanlariniSil(kurucu: Veritabani): Promise<void> {
 
 async function sablondanKur(onek: string, k: Kurucu): Promise<TestVeritabani> {
   const temel = { ...testAyari(ayarOku()), goc: gocKimligiOku() };
-  const kurucu = veritabaniAc({ pg: { ...temel.pg, ...k, veritabani: 'postgres' } });
+  const kurucu = kurucuHavuzu(temel.pg, k, 'postgres');
   const vtAdi = testSemaAdi(onek);
   try {
     const sablon = sablonAdi();
@@ -257,7 +262,7 @@ async function sablondanKur(onek: string, k: Kurucu): Promise<TestVeritabani> {
         await vt.kapat();
       } finally {
         await sahip.kapat();
-        const silici = veritabaniAc({ pg: { ...temel.pg, ...k, veritabani: 'postgres' } });
+        const silici = kurucuHavuzu(temel.pg, k, 'postgres');
         try { await silici.sorgu(`DROP DATABASE IF EXISTS ${vtAdi} WITH (FORCE)`); } finally { await silici.kapat(); }
       }
     },
