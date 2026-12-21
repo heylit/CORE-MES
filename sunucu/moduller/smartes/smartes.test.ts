@@ -1618,6 +1618,15 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     await gonderimTuru(vt(), turOrtami());
     e = await oku();
     assert.deepEqual([e.toplam['durum'], e.toplam['opNo']], ['durdu', 10], 'kapanışı duran iptal emri');
+    // 4664: kapanışı geçici hatayla bekleyen iptal emri "Güncelleme bekliyor" rozetini taşır ("—" olmaz); Giden emirlerde adım gönderim
+    // listesinde olmadığı için liste dışı notu çıkar (yeniden gönder kod hesabı yerine).
+    sahte.isleyiciler.set('WorkOrdersCreateUpdate', () => ({ tur: 'fault', ileti: 'Sunucu istisnası' }));
+    assert.equal((await yenidenGonder([ilk])).statusCode, 200);
+    await gonderimTuru(vt(), turOrtami());
+    e = await oku();
+    assert.deepEqual([e.toplam['durum'], e.toplam['opNo']], ['guncelleme-bekliyor', 10], 'kapanışı bekleyen iptal emri');
+    const gidenAdim = (await adimlari()).find((a) => a.isEmriId === ilk);
+    assert.deepEqual([gidenAdim?.durum, gidenAdim?.gidecekNedenKodu], ['guncelleme-bekliyor', 'liste-disi']);
     sahte.isleyiciler.delete('WorkOrdersCreateUpdate');
     assert.equal((await yenidenGonder([ilk])).statusCode, 200);
     await gonderimTuru(vt(), turOrtami());
