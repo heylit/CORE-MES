@@ -65,7 +65,7 @@ export interface KmGorunumTanimi {
 }
 
 export const BOLUMLER: readonly { anahtar: KmBolumu; baslik: string; simge: SimgeAdi }[] = [
-  { anahtar: 'bugun', baslik: 'Bugün', simge: 'home' },
+  { anahtar: 'bugun', baslik: 'Kalite işleri', simge: 'home' },
   { anahtar: 'parca', baslik: 'Parçalar', simge: 'box' },
   { anahtar: 'resim', baslik: 'Resim ve modeller', simge: 'file' },
   { anahtar: 'muayene', baslik: 'Muayene', simge: 'clipboard-check' },
@@ -76,7 +76,7 @@ export const BOLUMLER: readonly { anahtar: KmBolumu; baslik: string; simge: Simg
 
 // Sıra uygulamanın bölüm ve alt sekme sırasıdır (SECTIONS).
 export const GORUNUMLER: readonly KmGorunumTanimi[] = [
-  { anahtar: 'bugun', baslik: 'Bugün', bolum: 'bugun', ekran: Bugun, sayac: BugunSayaci },
+  { anahtar: 'bugun', baslik: 'Kalite işleri', bolum: 'bugun', ekran: Bugun, sayac: BugunSayaci },
   { anahtar: 'parcalar', baslik: 'Parçalar', bolum: 'parca', ekran: Parcalar, sayac: ParcalarSayaci },
   { anahtar: 'ppap', baslik: 'PPAP dosyaları', bolum: 'parca', ekran: PpapDosyalari, sayac: PpapDosyalariSayaci },
   { anahtar: 'resimler', baslik: 'Resim ve modeller', bolum: 'resim', ekran: ResimVeModellerSayfasi, sayac: ResimVeModellerSayaci, kendiUstu: true },

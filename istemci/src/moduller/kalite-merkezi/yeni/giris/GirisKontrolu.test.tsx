@@ -327,7 +327,7 @@ describe('GKK listesi ve formu (1246, 3117, 3118)', () => {
 
   it('Bugün: bekleyen satırın GKK düğmesi ve kısayol GKK sayfasına gider; Tümü listeyi açar', async () => {
     ac(MUHENDIS, '', [GKK]);
-    const bolum = await screen.findByRole('region', { name: 'Giriş kontrolü (GKK)' });
+    const bolum = await screen.findByRole('region', { name: 'Kalite işleri' });
     expect(within(bolum).getByText('Sertifika yok')).toBeTruthy();
     fireEvent.click(within(bolum).getByRole('button', { name: 'GKK yap' }));
     expect(await screen.findByRole('button', { name: "GKK'yı kaydet" })).toBeTruthy();
@@ -336,8 +336,8 @@ describe('GKK listesi ve formu (1246, 3117, 3118)', () => {
 
   it('onay yetkisi olmayan kişide liste istenmez; kısayol bugünkü boş giriş muayenesini açar', async () => {
     const s = ac(MUAYENECI, '', [GKK]);
-    await screen.findByRole('heading', { level: 2, name: 'Merhaba Deneme' });
-    expect(screen.queryByRole('region', { name: 'Giriş kontrolü (GKK)' })).toBeNull();
+    await screen.findByRole('heading', { level: 2, name: 'Kalite işleri' });
+    expect(screen.queryByText('MK-0001')).toBeNull();
     expect(s.fetch.mock.calls.some(([a]) => String(a).includes('/giris/'))).toBe(false);
     cleanup();
     const t = ac(MUAYENECI, 'giris-kontrolu', [GKK]);
