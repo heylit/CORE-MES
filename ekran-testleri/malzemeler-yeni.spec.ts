@@ -613,7 +613,7 @@ test.describe('M-3321 3B modelden öner', () => {
   });
 });
 
-// 3319 a, 4463 B, 4520 a: Logo araması katalogda değil. Köprü ekran ortamında yoktur; Logo uçları sahte cevapla döner.
+// 3319 a, 4463 B, 4520 a, 4654: katalogda ve yeni malzemede Logo araması. Köprü ekran ortamında yoktur; Logo uçları sahte cevapla döner.
 test.describe('M-3319 katalogda Logo araması', () => {
   const satir = (no: number, kod: string, ad: string, durum: 'yeni' | 'bagli' | 'bagsiz', aktif: boolean, kartTuru: string, tmi: unknown = null) => ({
     logoKayitNo: no, kod, ad, birimSeti: 'ADET', kartTuru, aktif, stok: null, sonHareket: null, kullanimNedenleri: null, durum, koduUyar: true,
@@ -639,13 +639,32 @@ test.describe('M-3319 katalogda Logo araması', () => {
     }));
   }
 
-  // 4520 a: Logo araması katalogdan kalktı; yeni malzemenin ilk adımında katalogla birlikte aranır (D6).
-  test('katalogda Logo düğmesi ve şeridi yok; arama yalnız katalogu süzer', async ({ page, ag, ac }) => {
+  // 4654: katalogdaki arama metni Logo'da da kendiliğinden aranır; katalogda kart varsa şerit tek satır, yoksa açık.
+  test('katalogda kart yoksa Logo sonuçları açık gelir, liste "katalogda yok" der; sayfa taşmaz', async ({ page, ag, ac }, bilgi) => {
     await sahteLogo(page);
     await ac('/malzemeler');
-    await page.getByRole('searchbox', { name: 'Katalogda ara' }).fill('mil');
+    await page.getByRole('searchbox', { name: 'Katalogda ara' }).fill('ORN-YOK-4654');
+    await expect(page.getByText('"ORN-YOK-4654" katalogda yok.')).toBeVisible();
+    const serit = page.getByRole('region', { name: "Logo'da bulunanlar" });
+    await expect(serit.getByRole('button', { name: /CORE'a al$/ }).first()).toBeVisible({ timeout: 10_000 });
     await expect(page.getByRole('button', { name: "Logo'da da ara" })).toHaveCount(0);
+    expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+    await page.screenshot({ path: bilgi.outputPath(`4654-katalogda-yok-${String(page.viewportSize()?.width ?? 0)}.png`) });
+    expect(ag.hatalar).toEqual([]);
+  });
+
+  test('katalogda kart varsa Logo sonucu tek satırdır, liste yerinde kalır; Göster açar; sayfa taşmaz', async ({ page, ag, ac }, bilgi) => {
+    await sahteLogo(page);
+    await ac('/malzemeler');
+    await page.getByRole('searchbox', { name: 'Katalogda ara' }).fill('ORNEK Yuvarlak');
+    const goster = page.getByRole('button', { name: /^Logo'da bulunanları göster/ });
+    await expect(goster).toBeVisible({ timeout: 10_000 });
     await expect(page.getByRole('region', { name: "Logo'da bulunanlar" })).toHaveCount(0);
+    await expect(page.getByRole('table', { name: 'Malzeme kataloğu' })).toBeVisible();
+    expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+    await page.screenshot({ path: bilgi.outputPath(`4654-katalogda-var-${String(page.viewportSize()?.width ?? 0)}.png`) });
+    await goster.click();
+    await expect(page.getByRole('region', { name: "Logo'da bulunanlar" }).getByRole('button', { name: /CORE'a al$/ }).first()).toBeVisible();
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
     expect(ag.hatalar).toEqual([]);
   });

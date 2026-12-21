@@ -266,3 +266,5 @@
   .tc-mk-ust-sag .tc-mk-ara { flex: 1 1 8rem; inline-size: auto; min-inline-size: 0; }
   .tc-mk-ust-sag > .tc-myeni-araclar { flex-wrap: nowrap; }
 }
+/* 4654: katalogda eşleşen kart varken Logo sonucu tek satırdır; liste aşağı itilmez. */
+.tc-mk-logo-serit.tc-mk-logo-tek { flex-direction: row; flex-wrap: wrap; align-items: center; padding: var(--b-2) var(--b-3); }
