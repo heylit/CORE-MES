@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  IS_DEGISIMI, durusToplamlari, enCokPlansiz, isDegisiminiDurusSay, nedenAdi, nedenToplamlari, nedenToplamlariniBirlestir, paretoSatirlari, type DurusParcasi,
+  DURAKLATMA_ESKI, IS_DEGISIMI, durusToplamlari, enCokPlansiz, isDegisiminiDurusSay, nedenAdi, nedenToplamlari, nedenToplamlariniBirlestir, paretoSatirlari, type DurusParcasi,
 } from '../../../arkon/web/src/data/durus-nedeni.ts';
 
 const DK = 60_000;
@@ -22,14 +22,15 @@ describe('Arkon duruş nedeni dağılımı: nedeni belirsiz ayrı görünür', (
     });
   });
 
-  it('nedensiz duraklatma da nedensiz satıra girer; çalışan parça girmez', () => {
+  it('4649 4a: nedensiz eski duraklatma "Duraklatma (eski)" satırına girer, nedeni belirsiz duruşa karışmaz; çalışan parça girmez', () => {
     const parcalar: DurusParcasi[] = [
       { f: 0, t: 5 * DK, s: 'paused', n: null },
       { f: 5 * DK, t: 6 * DK, s: 'running', n: null },
       { f: 6 * DK, t: 8 * DK, s: 'stopped', n: 'ARIZA' },
       { f: 8 * DK, t: 9 * DK, s: 'stopped', n: null },
     ];
-    assert.deepEqual(nedenToplamlari(parcalar), { '—': { ms: 6 * DK, n: 2 }, ARIZA: { ms: 2 * DK, n: 1 } });
+    assert.deepEqual(nedenToplamlari(parcalar), { [DURAKLATMA_ESKI]: { ms: 5 * DK, n: 1 }, '—': { ms: DK, n: 1 }, ARIZA: { ms: 2 * DK, n: 1 } });
+    assert.equal(nedenAdi(DURAKLATMA_ESKI, adi), 'Duraklatma (eski)');
   });
 
   it('nedeni olan duraklatma kendi nedeninde kalır', () => {
@@ -79,8 +80,10 @@ describe('Arkon iş değişimi duraklatması', () => {
     ];
     const sonuc = isDegisiminiDurusSay(parcalar);
     assert.deepEqual(sonuc.map((x) => x.s), ['running', 'stopped', 'running', 'paused']);
-    assert.deepEqual(durusToplamlari(sonuc), { [IS_DEGISIMI]: { ms: 15 * DK, n: 1 } });
-    assert.equal(enCokPlansiz(durusToplamlari(sonuc), planliMi), IS_DEGISIMI);
+    // 4649 a: eski "is-degisimi" duraklatması yeni CORE nedeni IS-DEGISIMI ile aynı satırda toplanır.
+    assert.deepEqual(durusToplamlari(sonuc), { 'IS-DEGISIMI': { ms: 15 * DK, n: 1 } });
+    assert.deepEqual(durusToplamlari([{ f: 0, t: DK, s: 'stopped', n: 'IS-DEGISIMI' }, { f: DK, t: 3 * DK, s: 'stopped', n: IS_DEGISIMI }]), { 'IS-DEGISIMI': { ms: 3 * DK, n: 2 } });
+    assert.equal(enCokPlansiz(durusToplamlari(sonuc), planliMi), 'IS-DEGISIMI');
     assert.equal(nedenAdi(IS_DEGISIMI, adi), 'İş değişimi');
   });
 

@@ -565,7 +565,7 @@ export function TopluGiris({ kalan, kapali, kaydet, nedenler, hurdaEtiketi = 'Hu
   );
 }
 
-/* ── durum düğmeleri: Duraklat, Bitir ve (4637 F2 a) Durdur 1,2 sn basılı tutulur; Durdur sonra neden sorar (2000 b) ── */
+/* ── durum düğmeleri: Bitir ve (4637 F2 a) Durdur 1,2 sn basılı tutulur; Durdur sonra neden sorar (2000 b) ── */
 // 3583 Y4: üç sabit yuva; durumun düğmesi olmayan yuva pasif ve yerinde kalır. Darda üçü de alttaki eylem çubuğundadır (4160).
 export function DurumDugmeleri({ durum, eylem, erken, pasif = false, beklemede = false }: {
   durum: string; eylem: (d: DurumDugmesi) => void; erken: (etiket: string) => void; pasif?: boolean; beklemede?: boolean;
