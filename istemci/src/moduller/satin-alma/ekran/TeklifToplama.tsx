@@ -1,6 +1,7 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { CURRENCIES, type Currency, type PurchaseRequest, type RequestItem } from '../merkez/tipler.ts';
 import type { TeklifEki } from '#paylasilan/sozlesme/satin-alma.ts';
+import { TALEP_STATU_ADLARI } from '#paylasilan/sozlesme/talep-statu-sabitleri.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { useKurumLogosu } from '../../../ortak/veri/kurum-logosu.ts';
 import { AcilirBolum, AsamaSeridi, CokSatir, Dugme, IsaretKutusu, KilitliSutunNotu, Girdi, Menu, OnayPenceresi, Pencere, Rozet, SayfaBasligi, Sekmeler, Simge, Tablo, YETKI_ADI, type Sutun, type TabloGrubu } from '../../../ortak/arayuz/index.ts';
@@ -410,7 +411,7 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
     <div className={baslikli ? 'sa-ekran sa-teklif-toplama' : 'sa-teklif-toplama'}>
       {baslikli && <SayfaBasligi baslik={`${rfqNo} · ${r.title}`} simge="tag" geri={{ etiket: 'Tekliflere dön', yap: ayrintidanDon }}
         alt={`${r.no} · ${String((r.items ?? []).length)} kalem${r.needDate ? ` · istenen ${fmtDate(r.needDate)}` : ''}`}
-        ek={satir ? <Rozet ton={iptal ? 'pasif' : onaylandi ? 'tamam' : 'bilgi'}>{satir.durumAdi}{onaylandi && r.status === 'approval' ? ', onaylandı' : ''}</Rozet> : undefined} />}
+        ek={satir ? <Rozet ton={iptal ? 'pasif' : onaylandi ? 'tamam' : 'bilgi'}>{onaylandi && r.status === 'approval' ? TALEP_STATU_ADLARI.teklif_onaylandi : satir.durumAdi}</Rozet> : undefined} />}
       {iptal ? <p className="sa-tt-not">Talep iptal edildi; teklifler salt okunur.</p> : (
         <div className="sa-tt-ust">
           {!seritsiz && <AsamaSeridi etiket="Teklif toplama aşaması" asamalar={[...TOPLAMA_ASAMALARI]} sira={asama} bilgi={bilgi} />}

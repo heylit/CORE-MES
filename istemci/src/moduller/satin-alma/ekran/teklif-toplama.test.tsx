@@ -156,6 +156,8 @@ describe('TeklifToplama (4418 D4, D9 tek tablo)', () => {
     const onay = { id: 'a1', decision: 'approved', by: 'u', name: 'ORN Onaylayan', at: 1, note: '' };
     kur(talep({ status: 'approval', quotes: [teklif('q1', 'f1', { k1: 10 })], award: { mode: 'single', quoteId: 'q1', reason: '', by: '', decidedAt: '', approvals: [onay] } as unknown as PurchaseRequest['award'] }));
     ciz();
+    // Başlık rozeti statünün adıdır ("Teklif onayında, onaylandı" yazmaz).
+    expect(screen.getAllByText('Teklif onaylandı').length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('button', { name: 'Düzenle' }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Düzenle' }));
     const yazilan = yaz.mock.calls.at(-1)![2] as PurchaseRequest;
