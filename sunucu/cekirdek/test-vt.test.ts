@@ -3,7 +3,10 @@ import { randomBytes } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import { ayarOku } from './ayar.ts';
 import type { Db } from './db.ts';
-import { ARTIK_SEMA_YASI_SN, TEMIZLIK_KILIDI, semayiSil, sifirlamaHazirla, testSemaAdi, testSemasiAc, testVeritabaniKur } from './test-vt.ts';
+import { ARTIK_SEMA_YASI_SN, SABLON_SEMASI, TEMIZLIK_KILIDI, kurucuOku, sablonAdi, semayiSil, sifirlamaHazirla, testSemaAdi, testSemasiAc, testVeritabaniKur } from './test-vt.ts';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { TestVeritabani } from './test-vt.ts';
 
 describe('test şeması temizliği (gerçek PostgreSQL)', () => {
@@ -289,4 +292,72 @@ describe('test şemasını göç sonrası duruma döndürme (gerçek PostgreSQL)
     assert.equal(olcer.sonuc.islem > 1, true, JSON.stringify(olcer.sonuc));
     assert.equal(olcer.sonuc.enCok < ISLEM_KILIT_SINIRI, true, JSON.stringify(olcer.sonuc));
   });
+});
+
+describe('şablondan test veritabanı (4671)', () => {
+  test('kurucu kimliği yalnız kullanıcı adı verilince okunur; boşsa eski yol', () => {
+    assert.equal(kurucuOku({}), null);
+    assert.equal(kurucuOku({ TMIV2_TEST_SABLON_KULLANICI: '  ' }), null);
+    assert.deepEqual(kurucuOku({ TMIV2_TEST_SABLON_KULLANICI: 'k', TMIV2_TEST_SABLON_PAROLA: 'p' }), { kullanici: 'k', parola: 'p' });
+  });
+
+  test('şablon adı göç dosyalarının adından ve içeriğinden türer: göç değişince ad değişir', () => {
+    const klasor = mkdtempSync(join(tmpdir(), 'sablon-adi-'));
+    try {
+      writeFileSync(join(klasor, '20260101000000_a.sql'), 'SELECT 1;');
+      writeFileSync(join(klasor, 'BENIOKU.md'), 'göç değil');
+      const ilk = sablonAdi(klasor);
+      assert.match(ilk, /^tmiv2_sablon_[0-9a-f]{12}$/);
+      writeFileSync(join(klasor, 'BENIOKU.md'), 'değişti');
+      assert.equal(sablonAdi(klasor), ilk);
+      writeFileSync(join(klasor, '20260101000000_a.sql'), 'SELECT 2;');
+      const ikinci = sablonAdi(klasor);
+      assert.notEqual(ikinci, ilk);
+      writeFileSync(join(klasor, '20260102000000_b.sql'), 'SELECT 2;');
+      assert.notEqual(sablonAdi(klasor), ikinci);
+    } finally {
+      rmSync(klasor, { recursive: true, force: true });
+    }
+  });
+
+  // Atlanan test Windows işinde kırmızıdır: kurucu yoksa aynı test eski yolu denetler.
+  test('kurucu varsa her dosya kendi kopyasını alır (göçler uygulanmış, uygulama kullanıcısı şemayı değiştiremez, kaldırınca kopya silinir); yoksa eski yolla kendi şemasını alır (gerçek PostgreSQL)',
+    { timeout: 120_000 }, async () => {
+      if (kurucuOku() === null) {
+        const o = await testVeritabaniKur('eski_yol');
+        try {
+          const satir = await o.vt.tek<{ veritabani: string; sema: string }>('SELECT current_database() AS veritabani, current_schema() AS sema');
+          assert.equal(satir?.veritabani, ayarOku().pgTestVeritabani);
+          assert.match(satir?.sema ?? '', /^t_eski_yol_/);
+          assert.equal(o.sema, satir?.sema);
+        } finally {
+          await o.kaldir();
+        }
+        return;
+      }
+      const [a, b] = await Promise.all([testVeritabaniKur('sablon_a'), testVeritabaniKur('sablon_b')]);
+      try {
+        assert.notEqual(a.ayar.pg.veritabani, b.ayar.pg.veritabani);
+        assert.equal(a.sema, SABLON_SEMASI);
+        const gocSayisi = async (o: TestVeritabani): Promise<number> => Number((await o.vt.tek<{ n: string }>('SELECT count(*)::text AS n FROM goc_kaydi'))?.n);
+        assert.ok(await gocSayisi(a) > 0);
+        assert.equal(await gocSayisi(a), await gocSayisi(b));
+        await a.sahip.sorgu('CREATE TABLE yalniz_a (x int)');
+        assert.equal((await b.vt.tek<{ var: boolean }>("SELECT to_regclass('yalniz_a') IS NOT NULL AS var"))?.var, false);
+        await assert.rejects(a.vt.sorgu('CREATE TABLE olmamali (x int)'), (h: unknown) => (h as { code?: string }).code === '42501');
+        // Şema adı değiştiren testler (yedek geri yükleme) göç kullanıcısının veritabanında CREATE hakkını ister.
+        await a.sahip.sorgu(`ALTER SCHEMA ${SABLON_SEMASI} RENAME TO t_gecici`);
+        await a.sahip.sorgu(`ALTER SCHEMA t_gecici RENAME TO ${SABLON_SEMASI}`);
+      } finally {
+        await a.kaldir();
+        await b.kaldir();
+      }
+      const yoklayici = await testSemasiAc('sablon_yokla');
+      try {
+        const kalan = await yoklayici.sahip.tek<{ n: string }>('SELECT count(*)::text AS n FROM pg_database WHERE datname = ANY($1)', [[a.ayar.pg.veritabani, b.ayar.pg.veritabani]]);
+        assert.equal(kalan?.n, '0');
+      } finally {
+        await yoklayici.kaldir();
+      }
+    });
 });
