@@ -269,7 +269,7 @@ describe('uretim-emirleri paralel adım (kart 639, gerçek PostgreSQL)', () => {
     assert.equal((await istek('operator', 'POST', adimYolu(baska.id, ie1, 'duraklat'))).durum, 404, 'adım başka emrin');
   });
 
-  test('aynı makinede emrin öteki adımı yeri doldurur; devralma öteki adımı duraklatır', async () => {
+  test('aynı makinede emrin öteki adımı yeri doldurur; devralma öteki adımı nedenli durdurur (4649 a)', async () => {
     const a = await makineliIstasyon();
     const { id, adimlar: [ie1, ie2] } = await ac([adim(1, a.makine), adim(2, a.makine, { bagimlilik: 'bagimsiz' })]) as { id: number; adimlar: [number, number] };
     await tx((db) => emirBaslat(db, op(), id));
@@ -278,7 +278,11 @@ describe('uretim-emirleri paralel adım (kart 639, gerçek PostgreSQL)', () => {
     const devral = await istek<Emir>('operator', 'POST', adimYolu(id, ie2, 'makine-devral'), { kullanimId: kullanim });
     assert.equal(devral.durum, 200, JSON.stringify(devral.govde));
     const e = (await tx((db) => acikEmir(db, id)))!;
-    assert.deepEqual(e.acikAdimlar?.map((x) => [x.isEmriId, x.calisma, x.eksik]), [[ie1, 'durakli', null], [ie2, 'calisiyor', null]], 'bağımsız adımda eksik yok');
+    assert.deepEqual(e.acikAdimlar?.map((x) => [x.isEmriId, x.calisma, x.eksik]), [[ie1, 'durdu', null], [ie2, 'calisiyor', null]], 'bağımsız adımda eksik yok');
+    // 4649 Risk 1: durdurma yalnız devredilen adımdadır. Emir özeti bugünkü kuralla sırası küçük açık adımı (OP 10) okur: önce "durakli",
+    // şimdi nedenli "durdu". Yeni adımın sayımı geçer (aşağıda). Devredilen adıma geç sayım katı kipte 409'dur (uretim-emirleri.test
+    // "makine devralma"); bu dosyanın alışma kipinde 4271 gereği izle yazılır, kaybolmaz.
+    assert.deepEqual([e.canli?.calisma, e.canli?.durusNedeni?.ad], ['durdu', 'Başka cihaza devredildi']);
 
     // Bağımsız adım önce biter; emrin sağlamı en büyük sıralı adımın sağlamıdır.
     await sayim(id, 1, ie2);

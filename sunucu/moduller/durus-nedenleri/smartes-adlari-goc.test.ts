@@ -6,6 +6,9 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 const GOC = '20261125125000';
 
 // SmartES'ten gelen 41 duruş ve (rework hariç) 18 fire adı; göç adları aynen taşır.
+// Sonraki göçün (4649, 20261221090000) sabit nedenleri bu göçün ölçüsüne girmez; satır sayıları yalnız SmartES adlarınındır.
+const SONRAKI_SABITLER: readonly string[] = ['IS-DEGISIMI', 'CIHAZ-DEVRI'];
+
 describe('3692: duruş ve hata nedenleri SmartES adlarıyla eşit (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;
   const vt = () => { if (!ortam) throw new Error('Test veritabanı kurulmadı.'); return ortam.vt; };
@@ -14,7 +17,8 @@ describe('3692: duruş ve hata nedenleri SmartES adlarıyla eşit (gerçek Postg
   after(async () => { await ortam?.kaldir(); });
 
   test('SG-1: aktif ve pasif 41 SmartES duruş adı tam bir kez bulunur, kategorileri SmartES grubuyla aynıdır', async () => {
-    const satirlar = await vt().sorgu<{ ad: string; kategori: string; aktif: boolean }>('SELECT ad, kategori, aktif FROM durus_nedeni');
+    const satirlar = (await vt().sorgu<{ kod: string; ad: string; kategori: string; aktif: boolean }>('SELECT kod, ad, kategori, aktif FROM durus_nedeni'))
+      .filter((s) => !SONRAKI_SABITLER.includes(s.kod));
     const bakim = satirlar.find((s) => s.ad === 'Bakım');
     assert.equal(bakim?.kategori, 'planli');
     assert.equal(satirlar.find((s) => s.ad === 'Makine Arızası')?.kategori, 'plansiz');
@@ -53,7 +57,7 @@ describe('3692: duruş ve hata nedenleri SmartES adlarıyla eşit (gerçek Postg
            FROM durus_nedeni_goc_yedek y WHERE y.goc = $1 AND y.neden_id = d.id AND NOT y.eklendi`, [GOC]);
       await db.sorgu(
         `UPDATE durus_nedeni d SET aktif = false FROM durus_nedeni_goc_yedek y WHERE y.goc = $1 AND y.neden_id = d.id AND y.eklendi`, [GOC]);
-      return db.sorgu<{ kod: string; ad: string; aktif: boolean }>('SELECT kod, ad, aktif FROM durus_nedeni ORDER BY sira');
+      return (await db.sorgu<{ kod: string; ad: string; aktif: boolean }>('SELECT kod, ad, aktif FROM durus_nedeni ORDER BY sira')).filter((s) => !SONRAKI_SABITLER.includes(s.kod));
     });
     assert.equal(sonuc.length, 12 + 31);
     assert.deepEqual(sonuc.slice(0, 3).map((s) => s.ad), ['Malzeme bekleniyor', 'Mekanik arıza', 'Elektrik / kontrol arızası']);

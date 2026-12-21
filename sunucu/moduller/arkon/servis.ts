@@ -78,6 +78,7 @@ import {
 } from './kurallar.ts';
 import { GONDERME_EKSIGI_OLAYI, paketYayinGecisi, SAYIM_YAZILAMADI } from './kurallar.ts';
 import { gondermeAdlari } from '#paylasilan/sozlesme/gonderme-kurallari.ts';
+import { IS_DEGISIMI_KODU } from '#paylasilan/sozlesme/durus-nedenleri-sabitleri.ts';
 import type { AdimGireni, DepoBaglami, AnomaliDonemi, YoklamaDenetimi, DonemSatiri, IsEmriPaketGirdisi, DonemToplami, RotaAnahtari, NetAralik, OzetGunu, SahaAtamasiIzi, TmiPlanDurumu } from './kurallar.ts';
 import type { ArkonDurumu, BelgeEylemi, DurusKimlikleri, DurusKodlari, GunlukSatiri, KatilimDurumu, KatilimYolu, KayitSutunlari, Konum, KonumKimlikleri, NumuneTeslimGirdisi, PaketYayini, StokIstegiGirdisi, TmiAyari, YansimaKarari } from './kurallar.ts';
 import { paketKayitIletisi } from './kurallar.ts';
@@ -1455,6 +1456,14 @@ async function kayitAniyla<T>(db: Db, an: string, is: (an: string | undefined) =
   throw ilk.hata;
 }
 
+// 4649 Risk 3: iş değişiminin nedeni CORE'da yoksa ya da pasifse durdurma reddedilir ve operatör işi değiştiremezdi; o durumda eski
+// nedensiz duraklatma yazılır.
+async function isDegisimiDususu(db: Db, komut: NonNullable<YansimaKarari['komut']>, onbellek: OkumaOnbellegi): Promise<NonNullable<YansimaKarari['komut']>> {
+  if (komut.komut !== 'durdur' || komut.nedenKodu !== IS_DEGISIMI_KODU) return komut;
+  const neden = (await onbellek.oku('durusNedenleri', () => durusNedenleriniListele(db, { yalnizAktif: false }))).find((n) => n.kod === komut.nedenKodu);
+  return neden?.aktif === true ? komut : { komut: 'duraklat' };
+}
+
 async function tmiKomutuYurut(db: Db, kullanici: Kullanici, karar: YansimaKarari, emirId: number, kayitAni: string, onbellek: OkumaOnbellegi): Promise<NonNullable<YansimaSonucu>> {
   if (karar.komut === null) return { sonuc: 'eslenemedi', neden: karar.neden ?? 'Karşılığı yok.' };
   const emirSatiri = await emirOzetiOku(db, onbellek, emirId);
@@ -1467,7 +1476,7 @@ async function tmiKomutuYurut(db: Db, kullanici: Kullanici, karar: YansimaKarari
   // Ertelemeden önce: başka adımın ya da istasyonun paketinden gelen sayım bekletilirse sonraki adım başlayınca ona yazılırdı.
   const ret = karar.isEmriId === null ? await emirPaketiReddi(db, emirId, emir.istasyonId, onbellek) : await adimSirasiReddi(db, karar.isEmriId, karar.komut, onbellek);
   if (ret !== null) return { sonuc: 'eslenemedi', neden: ret };
-  const komut = karar.komut;
+  const komut = await isDegisimiDususu(db, karar.komut, onbellek);
   if ((komut.komut === 'saglam' || komut.komut === 'hurda') && emir.durum === 'planli') return { sonuc: 'ertelendi', neden: null };
   // Aynı işte birden çok kişi: kişi yalnız kendi çalışmasını duraklatır ve bitirir; insanlı istasyonda çalışan işe başlatma katılımdır.
   let yol: KatilimYolu = { yol: 'emir' };

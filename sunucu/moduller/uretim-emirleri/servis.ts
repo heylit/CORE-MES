@@ -4,6 +4,7 @@ import { sayfaliListe } from '#cekirdek/liste.ts';
 import { bulunamadi, cakisma, dogrulama, yetkiYok } from '#cekirdek/hata.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
 import { ACIK_EMIR_DURUMLARI, type KuralGecisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { CIHAZ_DEVRI_KODU } from '#paylasilan/sozlesme/durus-nedenleri-sabitleri.ts';
 import { tesisSaati } from '#paylasilan/zaman.ts';
 import type {
   AcikAdim, AdimCevabi, BekletGovdesi, Bekletme, AdimKanitiGirdisi, AdimPaylariCevabi, AsimlarCevabi, Canli, KatilimCevabi, MakineDoluAyrintisi, DurusDagilimiCevabi, Emir, EmirAdimi, EmirAyrintiCevabi, EmirDurumu, EmirKaydi, GunlukUretimCevabi, IzlemeEmri, KaliteKarari, OzetCevabi, SayimKaydi, SonOlaylarCevabi, SureOzetiCevabi, TalimatOkunduCevabi, TerminalSartnameleriCevabi, UretimKaydi,
@@ -1551,8 +1552,8 @@ export async function durusNedeniniDuzelt(db: Db, yazanKisiId: number, olayId: n
 
 // Yerdeki (makine ya da makinesiz istasyon yeri) işi durdurup bu işi orada başlatır ya da devam ettirir, tek işlemde.
 // Kapatılan kullanımın kimliği dolu cevabında gösterilenle aynı olmalı: arada orada başka iş açıldıysa kişi neyi durdurduğunu
-// bilmeden devralmaz. Öteki işin (adımın) başka açık kullanımı kalmazsa iş duraklatılır (duraklatma neden istemez); kalırsa orada sürer.
-// Paralel adım (639): yer aynı emrin öteki adımındaysa da devralınır; duraklayan o adımdır.
+// bilmeden devralmaz. Öteki işin (adımın) başka açık kullanımı kalmazsa iş "Başka cihaza devredildi" nedeniyle durur; kalırsa orada sürer.
+// Paralel adım (639): yer aynı emrin öteki adımındaysa da devralınır; duran o adımdır.
 export async function makineDevral(
   db: Db, kisiId: number, id: number, kullanimId: number, isEmriId?: number, kart?: BaslatmaKarti, kuralGecisi?: KuralGecisi,
 ): Promise<{ emir: Emir }> {
@@ -1587,7 +1588,9 @@ export async function makineDevral(
       ? calismaDurumu(((await sorgular.sonOlaylariGetir(db, [oteki.id]))[0] ?? null)?.olay ?? null)
       : calismaDurumu((await sorgular.adimSonOlayi(db, oteki.id, acik.isEmriId))?.olay ?? null);
     if (oteki.durum === 'basladi' && otekiCalisma === 'calisiyor') {
-      await sorgular.olayEkle(db, oteki.id, kisiId, oteki.istasyonId ?? istasyonId, 'duraklat', null, an, acik.isEmriId);
+      // 4649 a: devredilen iş nedenli durur ("Başka cihaza devredildi"); neden yoksa ya da pasifse eski nedensiz duraklatma (Risk 3).
+      const devir = (await durusNedenleriniListele(db, { yalnizAktif: true })).find((n) => n.kod === CIHAZ_DEVRI_KODU) ?? null;
+      await sorgular.olayEkle(db, oteki.id, kisiId, oteki.istasyonId ?? istasyonId, devir === null ? 'duraklat' : 'durdur', devir?.id ?? null, an, acik.isEmriId);
       await sorgular.emrinKatilimlariniKapat(db, oteki.id, an, acik.isEmriId);
     }
   }
