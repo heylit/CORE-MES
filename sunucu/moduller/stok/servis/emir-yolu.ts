@@ -1,12 +1,12 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { Gunluk } from '#cekirdek/gunluk.ts';
-import type { Kullanici } from '#cekirdek/yetki.ts';
+import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import type { EmirYoluSatiri, IsSatiri, UretimEmriIsleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { istasyonAdlari } from '../../istasyonlar/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { emirTedarikDurumlari } from '../../satin-alma/disari.ts';
-import { emirlerinSevkDurumu, emirlerinSevkleri, sevkiTamamlanmamisUrunEmirleri } from '../../sevkiyat/disari.ts';
+import { depoBirakilacaklari, emirlerinSevkDurumu, emirlerinSevkleri, sevkiTamamlanmamisUrunEmirleri, type DepoBirakilacak } from '../../sevkiyat/disari.ts';
 import { siparisSatiriOzetleri } from '../../siparisler/disari.ts';
 import { acikEmirKimlikleri, emirlerinMalzemeIhtiyaci, emirYoluEmirleri, fasonGonderimleri, type EmirYoluEmri } from '../../uretim-emirleri/disari.ts';
 import { bindenMetin, emirIsi, emirSevkDurumu, emirYoluAdimDurumu, emirYoluAsamasi, fasonSatirlariniBirlestir, isEylemleriniSuz, isKaynagiOkunurMu, konumlariTopla, type FasonEsi } from '../kurallar.ts';
@@ -53,6 +53,8 @@ export async function uretimEmriIsleri(db: Db, k: Kullanici, gunluk?: Gunluk, te
   const sevkDurumu = await oku('sevk', () => emirlerinSevkDurumu(db, emirler.map((e) => e.id)), null);
   const sevkler = sevkDurumu === null ? null : await oku('sevk', () => emirlerinSevkleri(db, emirler.map((e) => e.id)), null);
   const depo = await emreBagliIsler(db, k, okuyucular, (t) => { if (!okunamayanlar.includes(t)) okunamayanlar.push(t); }, gunluk);
+  // D4: bırakma düğmesi yalnız depoya (stok.transfer); komut kalem başına yeniden denetler.
+  const birakilacak = islemVarMi(k, 'stok.transfer') ? await oku('sevk', () => depoBirakilacaklari(db, emirler.map((e) => e.id)), [] as DepoBirakilacak[]) : [];
 
   return {
     okunamayanlar,
@@ -74,6 +76,7 @@ export async function uretimEmriIsleri(db: Db, k: Kullanici, gunluk?: Gunluk, te
           konumlar: konumlar.get(e.id)?.op.get(a.opNo) ?? [],
           malzeme: kart === undefined ? null : kart.ad ?? kart.kod,
           isler: depo.filter((x) => x.isEmriId === a.isEmriId).map((x) => isSatiri(x, e)),
+          birak: birakilacak.find((b) => b.isEmriId === a.isEmriId)?.anahtar ?? null,
         };
       });
       const sevk = sevkDurumu === null ? null : emirSevkDurumu(sevkDurumu.get(e.id));
@@ -93,6 +96,7 @@ export async function uretimEmriIsleri(db: Db, k: Kullanici, gunluk?: Gunluk, te
         },
         operasyonlar,
         isler: urunSevkleri.map((x) => isSatiri(x, e)),
+        birak: birakilacak.find((b) => b.uretimEmriId === e.id && b.isEmriId === null)?.anahtar ?? null,
       };
     }),
   };

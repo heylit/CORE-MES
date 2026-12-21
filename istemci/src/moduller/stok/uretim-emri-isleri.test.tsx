@@ -7,11 +7,11 @@ import { DEPOCU, OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const op = (x: Partial<EmirYoluSatiri['operasyonlar'][number]> & { opNo: number }): EmirYoluSatiri['operasyonlar'][number] => ({
-  isEmriId: x.opNo * 10, ad: `ORN adım ${x.opNo}`, fason: false, yer: 'ORN-IST-1', durum: 'Bekliyor', ton: 'pasif', hazir: null, hurda: null, konumlar: [], malzeme: null, isler: [], ...x,
+  isEmriId: x.opNo * 10, ad: `ORN adım ${x.opNo}`, fason: false, yer: 'ORN-IST-1', durum: 'Bekliyor', ton: 'pasif', hazir: null, hurda: null, konumlar: [], malzeme: null, isler: [], birak: null, ...x,
 });
 const satir = (x: Partial<EmirYoluSatiri> & { emirId: number }): EmirYoluSatiri => ({
   emirNo: `ORN-UE-${x.emirId}`, urun: 'ORN Flanş', firma: null, adet: 10, uretilen: null,
-  asama: { tur: 'uretim', metin: 'Üretimde', ton: 'bilgi' }, siradaki: null, konumlar: [], malzeme: null, sevk: null, operasyonlar: [], isler: [], ...x,
+  asama: { tur: 'uretim', metin: 'Üretimde', ton: 'bilgi' }, siradaki: null, konumlar: [], malzeme: null, sevk: null, operasyonlar: [], isler: [], birak: null, ...x,
 });
 const MALZEMELI = satir({
   emirId: 101, firma: 'ORN Müşteri', asama: { tur: 'malzeme', metin: 'Malzeme: Malzeme bekliyor', ton: 'bilgi' }, siradaki: { anahtar: 'malzeme-hazirla', kayitId: 101 },
@@ -142,5 +142,26 @@ describe('4655 Üretim emri işleri ekranı', () => {
     const op30 = (await within(tablo()).findByText('OP 30 · ORN adım 30')).closest('tr')!;
     fireEvent.click(within(op30).getByRole('button', { name: 'Kabul et' }));
     expect(await screen.findByRole('dialog', { name: 'Mal kabul' })).toBeTruthy();
+  });
+  it('D4: Sevkiyata bırak: hazır fason gidişi emir satırında sıradaki iş, taşıma seçilir, Tüm işlerin bırakma komutu gider', async () => {
+    const BIRAKILACAK = satir({ emirId: 106, asama: { tur: 'fason', metin: 'Fason: Gidecek', ton: 'bilgi' },
+      operasyonlar: [op({ opNo: 10, fason: true, yer: 'ORN Kaplama', durum: 'Gidecek', ton: 'bilgi', birak: 'fason:1061' })] });
+    const istekler = sunucuKur(DEPOCU, {
+      'GET /stok/uretim-emri-isleri': () => json(200, cevap([BIRAKILACAK])),
+      'POST /sevkiyat/tum-isler/serbest-birak': () => json(200, { kalemIdleri: [77] }),
+    });
+    ac('/stok/uretim-emri-isleri');
+    const ana = (await screen.findByText('ORN-UE-106')).closest('tr')!;
+    fireEvent.click(within(ana).getByRole('button', { name: 'Sevkiyata bırak' }));
+    const p = await screen.findByRole('dialog', { name: 'Sevkiyata bırak' });
+    expect(p.textContent).toContain('ORN-UE-106 OP 10');
+    // Taşımanın varsayılanı yok: iki seçenek eşit ağırlıkta (Arayüz D4).
+    const secenekler = ['Biz götürürüz', 'Firma alır'].map((ad) => within(p).getByRole('button', { name: ad }).className);
+    expect(secenekler[0]).toBe(secenekler[1]);
+    expect(secenekler[0]).not.toContain('tc-dugme-birincil');
+    fireEvent.click(within(p).getByRole('button', { name: 'Firma alır' }));
+    await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST' && i.yol === '/sevkiyat/tum-isler/serbest-birak')).toBe(true));
+    expect(istekler.find((i) => i.yol === '/sevkiyat/tum-isler/serbest-birak')!.govde).toEqual({ anahtarlar: ['fason:1061'], tasima: 'firma' });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Sevkiyata bırak' })).toBeNull());
   });
 });

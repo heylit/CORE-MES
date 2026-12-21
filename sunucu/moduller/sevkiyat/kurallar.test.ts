@@ -234,6 +234,13 @@ test('serbest bırakma: sahibin işlemi ya da sevkiyat.is-yaz; erken çıkış y
   assert.equal(serbestBirakmaIhlali({ kaynak: 'urun', asama: 'havuzda' }, null, yetki('sevkiyat.is-yaz'))?.tur, 'durum');
   // Hazır kaleme gerekçe toplu seçimde gelebilir; yok sayılır.
   assert.equal(serbestBirakmaIhlali({ kaynak: 'urun', asama: 'hazir' }, 'Toplu seçim gerekçesi', yetki('sevkiyat.is-yaz')), null);
+  // 4655 dar yol: depo (stok.transfer) yalnız emre bağlı ürün ve fason gidişini, yalnız hazırsa bırakır; erken çıkış yine sevkiyat.onayla.
+  const depo = yetki('stok.transfer');
+  assert.equal(serbestBirakmaIhlali({ kaynak: 'urun', asama: 'hazir' }, null, depo), null);
+  assert.equal(serbestBirakmaIhlali({ kaynak: 'fason', asama: 'hazir' }, null, depo), null);
+  for (const kaynak of ['siparis', 'alim', 'elle', 'fason-donus'] as const) assert.equal(serbestBirakmaIhlali({ kaynak, asama: 'hazir' }, null, depo)?.tur, 'yetki', kaynak);
+  assert.equal(serbestBirakmaIhlali({ kaynak: 'urun', asama: 'hazir-degil' }, 'Müşteri hattı duruyor', depo)?.tur, 'yetki');
+  assert.equal(serbestBirakmaIhlali({ kaynak: 'fason', asama: 'hazir-degil' }, null, depo)?.tur, 'durum');
 });
 
 test('tetik: kalemler çıkabilir olmalı, dönüş gidiş çıkmadan alınmaz; depo yaptıktan sonra geri alınmaz', () => {

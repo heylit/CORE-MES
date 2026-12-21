@@ -76,7 +76,7 @@ describe('4655 D1 stok: üretim emri işleri (gerçek PostgreSQL)', () => {
   let tipId = 0;
   // Emrin kaynak rotası gerçek bir revizyondur; ürün başına bir kez, iptal durumunda açılır.
   async function emirAc(urun: number, adet: number, makine: number, bilesenler: { malzemeNo: number; miktar: string }[], ek: {
-    oncelik?: number; besledigiEmirId?: number; besledigiDugum?: string; kaynak?: IsEmriGirdisi['kaynak']; adimSayisi?: number;
+    oncelik?: number; besledigiEmirId?: number; besledigiDugum?: string; kaynak?: IsEmriGirdisi['kaynak']; adimSayisi?: number; sonAdimFason?: number;
   } = {}): Promise<{ id: number; adim: number; adimlar: number[] }> {
     if (tipId === 0) tipId = (await o().sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('BSL-T', 'Deneme tipi', 'TAL') RETURNING id"))!.id;
     const rev = revizyonlar.get(urun) ?? (await o().sahip.tek<{ id: number }>(
@@ -88,9 +88,14 @@ describe('4655 D1 stok: üretim emri işleri (gerçek PostgreSQL)', () => {
       terminGun: ek.kaynak ? 3 : null, bagimlilik: 'bekleyen', devirAdedi: null, talimatSurumu: null, kontrolListesi: [], bilesenler,
     };
     const planlamaci = (await o().vt.tx((db) => kullaniciYukle(db, kisiler.get('planlama_proje')!)))!;
-    const isEmirleri = Array.from({ length: ek.adimSayisi ?? 1 }, (_, i) => (i === 0 ? adim : { ...adim, sira: i + 1, opNo: 10 * (i + 1), ad: `Adım ${String(i + 1)}`, bilesenler: [] }));
+    const n = ek.adimSayisi ?? 1;
+    const isEmirleri = Array.from({ length: n }, (_, i): IsEmriGirdisi => {
+      const a = i === 0 ? adim : { ...adim, sira: i + 1, opNo: 10 * (i + 1), ad: `Adım ${String(i + 1)}`, bilesenler: [] };
+      return i === n - 1 && i > 0 && ek.sonAdimFason !== undefined
+        ? { ...a, kaynak: { tur: 'fason', id: ek.sonAdimFason }, ayarSuresiDk: null, birimSureDk: null, terminGun: 3 } : a;
+    });
     const r = await o().vt.tx((db) => uretimEmriAc(db, planlamaci, {
-      projeId, malzemeNo: urun, adet, teslim: null, kaynakRotaRevizyonId: rev, isEmirleri, ...(({ kaynak: _k, adimSayisi: _s, ...geri }) => geri)(ek),
+      projeId, malzemeNo: urun, adet, teslim: null, kaynakRotaRevizyonId: rev, isEmirleri, ...(({ kaynak: _k, adimSayisi: _s, sonAdimFason: _f, ...geri }) => geri)(ek),
     }));
     return { id: r.uretimEmriId, adim: r.isEmriIdleri[0]!, adimlar: r.isEmriIdleri };
   }
@@ -324,6 +329,54 @@ describe('4655 D1 stok: üretim emri işleri (gerçek PostgreSQL)', () => {
     assert.equal((await ueSatiri(biten.id))?.sevk?.durum, 'Yolda');
     await o().sahip.sorgu("UPDATE sevkiyat_isi SET durum = 'tamamlandi' WHERE id = $1", [is]);
     assert.equal(await ueSatiri(biten.id), undefined);
+  });
+
+  // D4 (kart sürüm 3 a madde 2, Risk koşul 1): yalnız stok.transfer taşıyan rol (seed'de böyle rol yok; özel rol kurulur) emre bağlı
+  // hazır fason gidişini ve biten emrin ürün kalemini bırakır; Tüm işler okuması ve emirsiz kalem 403 kalır.
+  test('T12 (D4): depo dar yolu: hazır fason gidişi ve ürün kalemi Sevkiyata bırak; başka kalem ve Tüm işler 403; yetkisizde düğme yok', async () => {
+    await o().sahip.sorgu("INSERT INTO rol (kod, ad) VALUES ('depo_dar', 'Deneme dar depo') ON CONFLICT (kod) DO NOTHING");
+    for (const i of ['sayfa.stok', 'stok.transfer']) {
+      await o().sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) SELECT id, $1 FROM rol WHERE kod = 'depo_dar' ON CONFLICT DO NOTHING", [i]);
+    }
+    if (!cerezler.has('depo_dar')) await kisiEkle('depo_dar');
+    const firma = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, fason) VALUES ('Deneme Fasoncu D4', 'tedarikci', $1, true) RETURNING id", [kisiler.get('yonetici')]))!.id;
+    const ist = await istasyon();
+    const emir = await emirAc(await kart('yarimamul'), 3, ist.makine, [], { kaynak: { tur: 'fason', id: firma } });
+    const op = async (kim: string) => (await ueSatiri(emir.id, kim))?.operasyonlar[0];
+    assert.equal((await op('depo_dar'))?.birak, `fason:${String(emir.adim)}`);
+    const okuyucu = await o().vt.okumaTx(async (db) => servis.uretimEmriIsleri(db, await oturumKisisi('operator')));
+    assert.equal(okuyucu.satirlar.find((x) => x.emirId === emir.id)?.operasyonlar[0]?.birak, null, 'stok.transfer yoksa bırakma anahtarı yok');
+    // Tüm işler okuması ve emirsiz (sipariş) kalem bu yolla açılmaz.
+    assert.equal((await istek('depo_dar', 'GET', '/sevkiyat/tum-isler?baslangic=2026-01-01&bitis=2026-01-07')).durum, 403);
+    assert.equal((await istek('depo_dar', 'POST', '/sevkiyat/tum-isler/serbest-birak', { anahtarlar: ['alim:2147483647'], tasima: 'biz' })).durum, 404);
+    const b = await istek<{ kalemIdleri: number[] }>('depo_dar', 'POST', '/sevkiyat/tum-isler/serbest-birak', { anahtarlar: [`fason:${String(emir.adim)}`], tasima: 'firma' });
+    assert.equal(b.durum, 200, JSON.stringify(b.govde));
+    const sonra = await op('depo_dar');
+    assert.equal(sonra?.birak, null, 'bırakılan kalem yeniden önerilmez');
+    // Biten emrin ürün kalemi (hazır): kalem anahtarıyla bırakılır.
+    const biten = await emirAc(await kart('yarimamul'), 2, ist.makine, []);
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'bitti', baslama = now(), bitis = now(), saglam_adet = 2 WHERE id = $1", [biten.id]);
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now(), bitis = now(), saglam_adet = 2 WHERE id = $1", [biten.adim]);
+    const kalem = (await o().sahip.tek<{ id: number }>("INSERT INTO sevkiyat_bekleyen (kaynak, yon, uretim_emri_id, adet) VALUES ('urun', 'gidis', $1, 2) RETURNING id", [biten.id]))!.id;
+    assert.equal((await ueSatiri(biten.id, 'depo_dar'))?.birak, `kalem:${String(kalem)}`);
+    const u = await istek('depo_dar', 'POST', '/sevkiyat/tum-isler/serbest-birak', { anahtarlar: [`kalem:${String(kalem)}`], tasima: 'biz' });
+    assert.equal(u.durum, 200, JSON.stringify(u.govde));
+    assert.equal((await ueSatiri(biten.id, 'depo_dar'))?.birak, null);
+    // Hazır olmayan kalem (emir sürüyor, ürün adedi henüz yok: hazır = adet yazılı); anahtar çıkmaz; dar yolla gerekçesiz bırakma 409 (hazır değil), gerekçeli 403 (erken çıkış
+    // sevkiyat.onayla ister). Fason adımı sırası gelmemişse (önceki adım bitmedi) fason anahtarı da çıkmaz.
+    const suren = await emirAc(await kart('yarimamul'), 2, ist.makine, []);
+    const hazirDegil = (await o().sahip.tek<{ id: number }>("INSERT INTO sevkiyat_bekleyen (kaynak, yon, uretim_emri_id, adet) VALUES ('urun', 'gidis', $1, NULL) RETURNING id", [suren.id]))!.id;
+    assert.equal((await ueSatiri(suren.id, 'depo_dar'))?.birak, null, 'hazır olmayan ürün kalemi');
+    assert.equal((await istek('depo_dar', 'POST', '/sevkiyat/tum-isler/serbest-birak', { anahtarlar: [`kalem:${String(hazirDegil)}`], tasima: 'biz' })).durum, 409);
+    assert.equal((await istek('depo_dar', 'POST', '/sevkiyat/tum-isler/serbest-birak',
+      { anahtarlar: [`kalem:${String(hazirDegil)}`], tasima: 'biz', erkenGerekce: 'Deneme erken çıkış gerekçesi' })).durum, 403);
+    const ikiAdim = await emirAc(await kart('yarimamul'), 3, ist.makine, [], { adimSayisi: 2, sonAdimFason: firma });
+    assert.deepEqual((await ueSatiri(ikiAdim.id, 'depo_dar'))?.operasyonlar.map((x) => x.birak), [null, null], 'sırası gelmemiş fason adımı');
+    // Elle (emirsiz) kalem dar yolla bırakılmaz.
+    const elle = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO sevkiyat_bekleyen (kaynak, yon, elle_turu, firma_id, aciklama, adet) VALUES ('elle', 'gidis', 'numune', $1, 'Deneme', 1) RETURNING id", [firma]))!.id;
+    assert.equal((await istek('depo_dar', 'POST', '/sevkiyat/tum-isler/serbest-birak', { anahtarlar: [`kalem:${String(elle)}`], tasima: 'biz' })).durum, 403);
   });
 
   test('T7 (V7): sayfa.stok ve stok işlemi olmayan 403; stok.transfer olan okur', async () => {
