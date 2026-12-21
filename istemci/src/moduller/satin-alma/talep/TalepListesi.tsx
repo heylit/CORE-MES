@@ -8,7 +8,7 @@ import { FiltreCipleri, LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, Simge, Tablo, u
 import { useYetkiVarMi } from '../fiyat-yetkisi.ts';
 import { kalemNerede } from './nerede.ts';
 import { OnTalepAyrintisi, Yoksayilanlar, onTalepAnahtari, onTalepTuru } from './OnTalepler.tsx';
-import { DURUM, incelemeRozeti } from './ortak.ts';
+import { DURUM, beklemeIpucu, beklemeMetni, incelemeRozeti } from './ortak.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { talepEylemi } from './eylem-adresi.ts';
 import { islemSutunu, type SatirIslemi } from '../ekran/islem-sutunu.tsx';
@@ -134,7 +134,7 @@ function talepIslemi(t: Talebim, islemler: readonly string[], git: (adres: strin
 export function TalepDurumu({ t }: { t: Talebim }) {
   const i = incelemeRozeti(t);
   if (!i) return <Rozet ton={t.statu === 'teklif_onaylandi' ? 'tamam' : DURUM[t.durum].ton}>{statuMetni(t)}</Rozet>;
-  return <span className="sa-tl-durum"><Rozet ton={i.ton}>{i.metin}</Rozet>{i.gecikme !== null && <span className="sa-talep-not">{i.gecikme} gün gecikti</span>}</span>;
+  return <span className="sa-tl-durum" title={beklemeIpucu(i)}><Rozet ton={i.ton}>{i.metin}</Rozet>{i.bekleyenGun !== null && <span className="sa-talep-not">{beklemeMetni(i.bekleyenGun)}</span>}</span>;
 }
 
 export function TalepListesi({ talepler, onTalepler, yukleniyor, sec, cevir, yoksay, birlestir }: {
@@ -188,8 +188,11 @@ export function TalepListesi({ talepler, onTalepler, yukleniyor, sec, cevir, yok
     { anahtar: 'no', baslik: 'Talep no', sirala: true, mono: true, kirilmaz: true, sabit: 'sol', hucre: talepte<ReactNode>((t) => t.no, () => <span className="sa-talep-not">—</span>), csv: talepte((t) => t.no, onBaslik) },
     { anahtar: 'tarih', baslik: 'Talep tarihi', sirala: true, kirilmaz: true, kartta: true, csv: talepte((t) => talepGunu(t), () => null), suzgecMetni: talepte((t) => talepGunu(t), () => null),
       hucre: talepte<ReactNode>((t) => <time dateTime={t.olusturma}>{talepGunu(t)}</time>, () => null) },
-    // 4507 (madde 6): taslak talepte Talepte, İşlemde ya da İşleme alınmadı ve gecikme günü.
-    { anahtar: 'durum', baslik: 'Durum', sirala: true, kirilmaz: true, kartRozet: true, csv: talepte((t) => incelemeRozeti(t)?.metin ?? statuMetni(t), () => 'Ön talep'),
+    // 4507 (madde 6), 4665: taslak talep İşlemde; onayda bekleyen talep süre dolunca İşleme alınmadı ve bekleme günü (CSV'de aynı metin).
+    { anahtar: 'durum', baslik: 'Durum', sirala: true, kirilmaz: true, kartRozet: true, csv: talepte((t) => {
+      const i = incelemeRozeti(t);
+      return i === null ? statuMetni(t) : i.bekleyenGun === null ? i.metin : `${i.metin} (${beklemeMetni(i.bekleyenGun)})`;
+    }, () => 'Ön talep'),
       hucre: talepte((t) => <TalepDurumu t={t} />, () => <Rozet ton="pasif" gorunum="cizgi">Ön talep</Rozet>) },
     // 4433: her bilgi kendi sütununda; hücre tek satırdır. Sığmayan sütunlar kayar (Talep no solda, İşlem sağda sabit), dar ekranda gizlenmez.
     { anahtar: 'talep', baslik: 'Talep', sirala: true, kes: true, kartta: true, csv: talepte((t) => t.baslik, onBaslik), hucre: talepte<ReactNode>((t) => (

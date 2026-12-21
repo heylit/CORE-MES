@@ -17,7 +17,7 @@ import { TALEP_STATULERI } from './talep-statu-sabitleri.ts';
 
 // 4416 a: görünen talep statüsü zodsuz dosyadadır (istemci değer olarak ithal eder).
 export { TALEP_STATULERI, TALEP_STATU_ADLARI, type TalepStatusu } from './talep-statu-sabitleri.ts';
-export const TALEP_INCELEME_DURUMLARI = ['talepte', 'islemde', 'isleme_alinmadi'] as const;
+export const TALEP_INCELEME_DURUMLARI = ['islemde', 'isleme_alinmadi'] as const;
 export type TalepIncelemeDurumu = (typeof TALEP_INCELEME_DURUMLARI)[number];
 export const TALEP_DURUMLARI = ['taslak', 'talep_onayda', 'teklif_isteniyor', 'degerlendirme', 'onayda', 'siparis_verildi', 'teslim_alindi', 'iptal'] as const;
 export const ONCELIKLER = ['dusuk', 'normal', 'acil'] as const;
@@ -1165,8 +1165,12 @@ export const talebimSemasi = z.object({
   durum: z.enum(TALEP_DURUMLARI),
   // 4420 E2: hesaplanan statü; talep onayı reddedildiyse ret notu (sahibinde düzeltilir).
   statu: z.enum(TALEP_STATULERI).optional(),
-  // 4507 (madde 6): taslak talepte satın almanın işleme alıp almadığı; gecikme gün sayısı yalnız İşleme alınmadı'da.
-  inceleme: z.object({ durum: z.enum(TALEP_INCELEME_DURUMLARI), gecikmeGun: z.number().int().positive().nullable(), inceleyenAdi: z.string().nullable(), zaman: z.string().nullable() }).nullable().optional(),
+  // 4665: taslak talep İşlemde; onay bekleyen talep süre dolunca İşleme alınmadı (bekleyenGun iş günü, baslangic son onaya gönderim günü,
+  // sure ayar). inceleyenAdi ve zaman satın almanın talebi işleme alma kaydıdır (4507 madde 6), rozeti etkilemez.
+  inceleme: z.object({
+    durum: z.enum(TALEP_INCELEME_DURUMLARI), bekleyenGun: z.number().int().positive().nullable(), baslangic: z.string().nullable(), sure: z.number().int().positive().nullable(),
+    inceleyenAdi: z.string().nullable(), zaman: z.string().nullable(),
+  }).nullable().optional(),
   talepOnayiReddi: z.string().nullable().optional(),
   ihtiyacTarihi: z.string().nullable(),
   olusturma: z.string(),

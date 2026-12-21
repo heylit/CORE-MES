@@ -2477,6 +2477,9 @@ export interface HatirlatmaTalebi {
   durumGunu: string;
   // 4507: satın almada işleme alındı mı (inceleme_zamani dolu).
   incelendi: boolean;
+  // 4665: talep onayında son kayıt gönderim mi (ret değil) ve son gönderim anı (ISO) ile günü; kaydı olmayan eski talepte null.
+  talepOnayiBekliyor: boolean;
+  sonGonderim: { an: string; gun: string } | null;
   // Gönderimi dolu (sorulmuş) en az bir teklif isteği; istekler de yalnız sorulmuş olanlardır (4450).
   teklifIstegiVar: boolean;
   kararVar: boolean;
@@ -2495,21 +2498,25 @@ export interface HatirlatmaOlayi {
   kaynakKimlik: string;
   talepId: string | null;
   baslik: string;
-  yol: '/satin-alma/talepler' | '/satin-alma/onaylar' | '/satin-alma/kg-fiyatlari';
+  yol: '/satin-alma/talepler' | '/satin-alma/onaylar' | '/satin-alma/kg-fiyatlari' | `/satin-alma/talepler?talep=${string}`;
+  // 4665: alıcı onay yetkisi olanlar ve vekilleri (talep onayı bildirimiyle aynı yol).
+  onaycilara?: true;
 }
 
 const gunSayisi = (tarih: string): number => Date.UTC(Number(tarih.slice(0, 4)), Number(tarih.slice(5, 7)) - 1, Number(tarih.slice(8, 10))) / GUN_MS;
 // b - a, takvim günü.
 export const gunFarki = (a: string, b: string): number => gunSayisi(b) - gunSayisi(a);
 // Başlangıç gününden sonra bugüne kadar (bugün dahil) geçen iş günleri.
-// 4507 (madde 6): taslak talepte işleme alınma durumu. Süre (iş günü) taslağa girişten sayılır; süre dolunca İşleme alınmadı ve
-// gecikme 1'den başlar, her iş günü artar. Taslak olmayan talepte yoktur (bugünkü statü geçerlidir).
-export function incelemeDurumu(t: { durum: string; incelendi: boolean; durumGunu: string }, bugun: string, sure: number | null, isGunleri: ReadonlySet<string>):
-  { durum: TalepIncelemeDurumu; gecikmeGun: number | null } | null {
-  if (t.durum !== 'taslak') return null;
-  if (t.incelendi) return { durum: 'islemde', gecikmeGun: null };
-  const gecen = isGunuFarki(t.durumGunu, bugun, isGunleri);
-  return sure !== null && gecen >= sure ? { durum: 'isleme_alinmadi', gecikmeGun: gecen - sure + 1 } : { durum: 'talepte', gecikmeGun: null };
+// 4665: "İşleme alınmadı" yalnız onay bekleyen talepte. Süre (iş günü) son onaya gönderim gününden sayılır; dolunca (N >= süre)
+// İşleme alınmadı ve N. Süre dolmadıysa ya da talep reddedilip sahibindeyse yok (statü yazar). Taslak talep (onaylanmış, talep onayı
+// kapalı ya da onay özelliğinden önce açılmış) her zaman İşlemde; teklif ne kadar geç istenirse istensin gecikme yazmaz.
+export interface IncelemeHali { durum: TalepIncelemeDurumu; bekleyenGun: number | null; baslangic: string | null; sure: number | null }
+export function incelemeDurumu(t: { durum: string; onayBekliyor: boolean; gonderGunu: string }, bugun: string, sure: number | null, isGunleri: ReadonlySet<string>):
+  IncelemeHali | null {
+  if (t.durum === 'taslak') return { durum: 'islemde', bekleyenGun: null, baslangic: null, sure: null };
+  if (t.durum !== 'talep_onayda' || !t.onayBekliyor || sure === null || sure <= 0) return null;
+  const n = isGunuFarki(t.gonderGunu, bugun, isGunleri);
+  return n >= sure ? { durum: 'isleme_alinmadi', bekleyenGun: n, baslangic: t.gonderGunu, sure } : null;
 }
 
 export function isGunuFarki(baslangic: string, bugun: string, isGunleri: ReadonlySet<string>): number {
@@ -2534,13 +2541,17 @@ export function hatirlatmalar(
       const kalan = gunFarki(bugun, t.ihtiyacTarihi);
       if (kalan <= n) ekle('ihtiyac-yaklasiyor', t, t.ihtiyacTarihi, kalan < 0 ? `ihtiyaç tarihi ${-kalan} gün geçti, sipariş yok` : `ihtiyaç tarihine ${kalan} gün kaldı, sipariş yok`);
     }
-    // 4507 (6.1): işleme alınmamış taslak talep "N iş günüdür işleme alınmadı"; işleme alınmış ama teklif istenmemiş talep bugünkü metin. Tek kayıt, çift uyarı yok.
-    if (t.durum === 'taslak' && !t.incelendi && bekledi(t, ayar['taslak-bekliyor'])) {
-      ekle('taslak-bekliyor', t, t.durumAni, `${isGunuFarki(t.durumGunu, bugun, isGunleri)} iş günüdür işleme alınmadı`);
-    } else if (t.durum === 'taslak' && !t.teklifIstegiVar && bekledi(t, ayar['taslak-bekliyor'])) ekle('taslak-bekliyor', t, t.durumAni, 'taslakta bekliyor, teklif istenmedi');
-    // 4450 (Risk U2): tedarikçi eklenince talep teklif aşamasına geçer; hiçbirine form ya da e-posta gitmediyse sessiz kalmasın.
-    if (t.durum === 'teklif_isteniyor' && !t.teklifIstegiVar && t.teklifler.length === 0 && bekledi(t, ayar['taslak-bekliyor'])) {
-      ekle('taslak-bekliyor', t, t.durumAni, 'tedarikçi eklendi, teklif istenmedi');
+    // 4665: yalnız onay bekleyen talep, süre (iş günü) son onaya gönderimden dolunca onaycılara "N iş günüdür talep onayı bekliyor".
+    // Dönem son gönderim anıdır: yeniden gönderilen talep yeni hatırlatma alır. Onaylanmış talepte teklif ne kadar geç istenirse
+    // istensin "işleme alınmadı" ya da "teklif istenmedi" hatırlatması yoktur.
+    const st = ayar['taslak-bekliyor'];
+    if (t.durum === 'talep_onayda' && t.talepOnayiBekliyor && st !== null) {
+      const g = t.sonGonderim ?? { an: t.durumAni, gun: t.durumGunu };
+      const n = isGunuFarki(g.gun, bugun, isGunleri);
+      if (n >= st) {
+        sonuc.push({ tur: 'satin-alma.hatirlatma-taslak-bekliyor', kaynakKimlik: `${t.talepId}:${g.an}`, talepId: t.talepId, baslik: `${t.no}: ${n} iş günüdür talep onayı bekliyor`,
+          yol: `/satin-alma/talepler?talep=${encodeURIComponent(t.talepId)}`, onaycilara: true });
+      }
     }
     if (t.durum === 'teklif_isteniyor' || t.durum === 'degerlendirme') {
       const ni = ayar['teklif-cevapsiz'];

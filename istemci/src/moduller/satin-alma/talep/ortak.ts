@@ -83,10 +83,20 @@ export function kartKarsiligi(kart: { birim: string | null; stokBirimi?: string 
   return miktar === null || !ayni ? birim : `${yaklasik(Number(miktar) * kart.birimKg)} kg (${birim})`;
 }
 
-// 4507 (madde 6): taslak talebin işleme alınma durumu sunucudan gelir; burada yalnız metin ve renk.
+// 4507 (madde 6), 4665: taslak talep İşlemde; onayda bekleyen talep süre dolunca İşleme alınmadı. Durum ve gün sunucudan gelir; burada yalnız metin ve renk.
 const INCELEME: Record<NonNullable<Talebim['inceleme']>['durum'], { metin: string; ton: RozetTonu }> = {
-  talepte: { metin: 'Talepte', ton: 'uyari' }, islemde: { metin: 'İşlemde', ton: 'bilgi' }, isleme_alinmadi: { metin: 'İşleme alınmadı', ton: 'hata' },
+  islemde: { metin: 'İşlemde', ton: 'bilgi' }, isleme_alinmadi: { metin: 'İşleme alınmadı', ton: 'hata' },
 };
-export function incelemeRozeti(t: Pick<Talebim, 'inceleme'>): { metin: string; ton: RozetTonu; gecikme: number | null } | null {
-  return t.inceleme ? { ...INCELEME[t.inceleme.durum], gecikme: t.inceleme.gecikmeGun } : null;
+export interface IncelemeRozeti { metin: string; ton: RozetTonu; bekleyenGun: number | null; sure: number | null; baslangic: string | null }
+export function incelemeRozeti(t: Pick<Talebim, 'inceleme'>): IncelemeRozeti | null {
+  if (!t.inceleme) return null;
+  const { durum, bekleyenGun, sure, baslangic } = t.inceleme;
+  return { ...INCELEME[durum], bekleyenGun, sure, baslangic };
+}
+export const beklemeMetni = (gun: number): string => `${String(gun)} iş günüdür onay bekliyor`;
+// Süre ve başlangıç yalnız ipucunda: "Süre: 2 iş günü. 09.12.2026'dan beri bekliyor."
+export function beklemeIpucu(i: Pick<IncelemeRozeti, 'sure' | 'baslangic'>): string | undefined {
+  if (i.sure === null || i.baslangic === null) return undefined;
+  const [y, a, g] = i.baslangic.split('-');
+  return `Süre: ${String(i.sure)} iş günü. ${g ?? ''}.${a ?? ''}.${y ?? ''} tarihinden beri bekliyor.`;
 }

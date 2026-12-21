@@ -2350,6 +2350,8 @@ export interface HatirlatmaTalebiOkuma {
   kararVar: boolean;
   kurKilidi: Date | null;
   sonOnay: { id: string; sonuc: 'onay' | 'ret'; zaman: string } | null;
+  // 4665: talep onayı defterinin son kaydı (gönder, onay, ret); kaydı yoksa null.
+  sonTalepOnayi: { tur: 'gonder' | 'onay' | 'ret'; zaman: string } | null;
   istekler: { firmaId: number; tedarikci: string; gonderim: string; teklifVar: boolean }[];
   teklifler: { teklifId: string; tedarikci: string; gecerlilik: string | null }[];
   siparisler: { teklifId: string; siparisNo: string | null; beklenenTeslim: string | null }[];
@@ -2361,6 +2363,7 @@ export function hatirlatmaTalepleriOku(db: Db): Promise<HatirlatmaTalebiOkuma[]>
         EXISTS (SELECT 1 FROM satin_alma_teklif_istegi r WHERE r.talep_id = t.id AND r.gonderim IS NOT NULL) AS "teklifIstegiVar",
         (k.talep_id IS NOT NULL) AS "kararVar", k.kur_kilidi AS "kurKilidi",
         (SELECT json_build_object('id', o.id, 'sonuc', o.sonuc, 'zaman', o.zaman) FROM satin_alma_onay o WHERE o.talep_id = t.id ORDER BY o.zaman DESC, o.id DESC LIMIT 1) AS "sonOnay",
+        (SELECT json_build_object('tur', o.tur, 'zaman', o.zaman) FROM satin_alma_talep_onayi o WHERE o.talep_id = t.id ORDER BY o.id DESC LIMIT 1) AS "sonTalepOnayi",
         coalesce((SELECT json_agg(json_build_object('firmaId', r.firma_id, 'tedarikci', coalesce(q1.tedarikci_adi, ''), 'gonderim', to_char(r.gonderim, 'YYYY-MM-DD'),
             'teklifVar', q1.id IS NOT NULL) ORDER BY r.firma_id)
           FROM satin_alma_teklif_istegi r

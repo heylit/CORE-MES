@@ -44,6 +44,8 @@ const satirTeslimi = (r: { miktar: string; gelen: string | null }): Surec['sipar
 const adres = (t: Talebim, bolum: 'quotes' | 'order') => `/satin-alma/talepler?talep=${encodeURIComponent(t.id)}&bolum=${bolum}`;
 
 // Adımların altındaki sayılar: kalem, teklif, onay, sipariş ve teslim (gelen kalem) sayısı.
+// 4665: onay bekleyen talepte ilk adım talep onayıdır (satın alma henüz almadı, teklif istenmez).
+const ONAY_BEKLEYEN_ADIMLAR = ['Talep onayı', ...ADIMLAR.slice(1)];
 function adimBilgisi(t: Talebim, s: Surec | undefined): (string | null)[] {
   const n = t.kalemler.length;
   const tam = t.kalemler.filter((k) => k.miktar !== null && sayi(k.gelenMiktar) >= sayi(k.miktar)).length;
@@ -157,7 +159,7 @@ export function TalepSayfasi({ t, geri, duzenle }: { t: Talebim; geri: () => voi
   const git = useNavigate();
   // 4507 (madde 6): satın almayı yazan taslak talebi açınca işleme alınır; kimin sayılacağını sunucu belirler, ilk kayıt kalır.
   const istemci = useQueryClient();
-  const incelenecek = t.inceleme != null && t.inceleme.durum !== 'islemde' && islemler.includes('satin-alma.yaz');
+  const incelenecek = t.durum === 'taslak' && t.inceleme != null && t.inceleme.zaman === null && islemler.includes('satin-alma.yaz');
   useEffect(() => {
     if (!incelenecek) return;
     void cagri.post('/satin-alma-talepleri/:id/incele', { parametre: { id: t.id }, ...SURE })
@@ -190,7 +192,7 @@ export function TalepSayfasi({ t, geri, duzenle }: { t: Talebim; geri: () => voi
         // 4507: emirli talepte proje emirden gelir; etiket kaynağını söyler (değer tek satırda kalsın).
         ...(t.proje ? [[t.uretimEmriNo ? 'Proje (emirden)' : 'Proje', <span key="p" title={t.proje.ad}>{t.proje.kod} · {t.proje.ad}</span>] as const] : []),
         ['Kategori', t.kategori ?? null],
-        ...(t.inceleme ? [['İşleme alan', t.inceleme.inceleyenAdi
+        ...(t.durum === 'taslak' && t.inceleme ? [['İşleme alan', t.inceleme.inceleyenAdi
           ? `${t.inceleme.inceleyenAdi} · ${tarihSaatMetni(t.inceleme.zaman)}` : <span key="i" className="sa-talep-not">Henüz açılmadı</span>] as const] : []),
       ]} />
       <BilgiListesi satirlar={[
@@ -209,7 +211,7 @@ export function TalepSayfasi({ t, geri, duzenle }: { t: Talebim; geri: () => voi
       )}
       {sira === null
         ? <p className="sa-talep-not"><Rozet ton="pasif">İptal</Rozet> Talep iptal edildi.</p>
-        : <AsamaSeridi etiket={`${t.no} adımları`} asamalar={ADIMLAR} sira={sira} bilgi={adimBilgisi(t, s)} />}
+        : <AsamaSeridi etiket={`${t.no} adımları`} asamalar={t.durum === 'talep_onayda' ? ONAY_BEKLEYEN_ADIMLAR : ADIMLAR} sira={sira} bilgi={adimBilgisi(t, s)} />}
       <Sekmeler etiket={`${t.no} bölümleri`} sekmeler={sekmeler} secili={bolum} sec={bolumYaz} />
       {bolum === 'kalemler' && <Kalemler t={t} />}
       {bolum !== 'kalemler' && (surec.isPending ? <DurumKutusu durum="yukleniyor" />

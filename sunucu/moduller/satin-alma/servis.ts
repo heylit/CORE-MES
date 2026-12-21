@@ -694,18 +694,29 @@ export async function taleplerim(db: Db, k: Kullanici, sinir: number, kapsam: 'b
     toplam: satirlar.length,
   };
 }
-// 4507 (madde 6): taslak talebin işleme alınma durumu. Süre "talep işleme alınma süresi" ayarından (iş günü; hatırlatmayla aynı değer).
+// 4665: taslak talep İşlemde; onay bekleyen talep süre dolunca İşleme alınmadı. Süre "talep onayı bekleme süresi" ayarından (iş günü),
+// sayım son onaya gönderimden (gönder kaydı; kaydı olmayan eski talepte durum zamanından). İşleme alan kaydı (4507) ayrıca taşınır.
 async function talepIncelemeleri(db: Db, talepler: readonly Pick<Talep, 'id' | 'durum'>[]): Promise<Map<string, NonNullable<Talebim['inceleme']>>> {
-  const taslaklar = talepler.filter((t) => t.durum === 'taslak');
-  if (taslaklar.length === 0) return new Map();
-  const satirlar = await s.talepIncelemeleriOku(db, taslaklar.map((t) => t.id));
+  const ilgili = talepler.filter((t) => t.durum === 'taslak' || t.durum === 'talep_onayda');
+  if (ilgili.length === 0) return new Map();
+  const satirlar = await s.talepIncelemeleriOku(db, ilgili.map((t) => t.id));
+  const onayda = ilgili.filter((t) => t.durum === 'talep_onayda').map((t) => t.id);
+  const sonKayit = new Map<string, { tur: string; zaman: string }>();
+  for (const o of await s.talepOnaylariOku(db, onayda)) sonKayit.set(o.talepId, o);
+  const durumu = new Map(ilgili.map((t) => [t.id, t.durum]));
+  const gonderGunu = (r: (typeof satirlar)[number]) => {
+    const o = sonKayit.get(r.talepId);
+    return tesisGunu(o?.tur === 'gonder' ? new Date(o.zaman) : r.durumZamani);
+  };
   const bugun = await s.bugun(db);
-  const ilk = satirlar.map((r) => tesisGunu(r.durumZamani)).reduce((a, b) => (b < a ? b : a), bugun);
+  const ilk = satirlar.map(gonderGunu).reduce((a, b) => (b < a ? b : a), bugun);
   const isGunleri = haftaIciGunleri(ilk, bugun, new Set((await resmiTatilGunleri(db, ilk, bugun)).map((x) => x.tarih)));
   const sure = await sistemAyariOku(db, 'satin-alma.hatirlatma-taslak-bekliyor');
   const adlar = await kisiAdlari(db, satirlar.flatMap((r) => (r.inceleyenKisiId === null ? [] : [r.inceleyenKisiId])));
   return new Map(satirlar.flatMap((r) => {
-    const d = incelemeDurumu({ durum: 'taslak', incelendi: r.incelemeZamani !== null, durumGunu: tesisGunu(r.durumZamani) }, bugun, sure, isGunleri);
+    const durum = durumu.get(r.talepId)!;
+    const o = sonKayit.get(r.talepId);
+    const d = incelemeDurumu({ durum, onayBekliyor: o === undefined || o.tur === 'gonder', gonderGunu: gonderGunu(r) }, bugun, sure, isGunleri);
     return d === null ? [] : [[r.talepId, { ...d, inceleyenAdi: r.inceleyenKisiId === null ? null : (adlar.get(r.inceleyenKisiId) ?? null), zaman: r.incelemeZamani?.toISOString() ?? null }]];
   }));
 }
@@ -4161,6 +4172,8 @@ const tasinanTurMu = (tur: string): boolean => TASINAN_HATIRLATMALAR.has(tur.rep
 async function hatirlatmaTalepleri(db: Db): Promise<HatirlatmaTalebi[]> {
   return (await s.hatirlatmaTalepleriOku(db)).map((r) => ({
     talepId: r.talepId, talepEdenId: r.talepEdenId, no: r.no, durum: r.durum, ihtiyacTarihi: r.ihtiyacTarihi, durumAni: r.durumZamani.toISOString(), durumGunu: tesisGunu(r.durumZamani), incelendi: r.incelendi,
+    talepOnayiBekliyor: r.sonTalepOnayi === null || r.sonTalepOnayi.tur === 'gonder',
+    sonGonderim: r.sonTalepOnayi?.tur === 'gonder' ? { an: new Date(r.sonTalepOnayi.zaman).toISOString(), gun: tesisGunu(new Date(r.sonTalepOnayi.zaman)) } : null,
     teklifIstegiVar: r.teklifIstegiVar, kararVar: r.kararVar, kararOnayli: r.kararVar && r.sonOnay?.sonuc === 'onay',
     sonOnay: r.sonOnay === null ? null : { id: r.sonOnay.id, gun: tesisGunu(new Date(r.sonOnay.zaman)) },
     kurKilidiBitisi: r.kurKilidi === null ? null : tesisGunu(new Date(r.kurKilidi.getTime() + KUR_KILIDI.gun * 86_400_000)),
@@ -4175,7 +4188,7 @@ export async function hatirlatmalariYenile(db: Db, simdi: Date = new Date()): Pr
   for (const a of KALAN_HATIRLATMALAR) ayar[a] = await sistemAyariOku(db, `satin-alma.hatirlatma-${a}`);
   const talepler = await hatirlatmaTalepleri(db);
   const enGeri = tesisGunu(new Date(simdi.getTime() - ISGUNU_GERI_EN_COK * 86_400_000));
-  const baslangic = [...talepler.map((t) => t.durumGunu), ...talepler.flatMap((t) => t.istekler.map((r) => r.gonderim))]
+  const baslangic = [...talepler.map((t) => t.durumGunu), ...talepler.flatMap((t) => (t.sonGonderim === null ? [] : [t.sonGonderim.gun])), ...talepler.flatMap((t) => t.istekler.map((r) => r.gonderim))]
     .reduce((a, b) => (b < a ? b : a), bugun);
   const ilk = baslangic < enGeri ? enGeri : baslangic;
   const tatiller = new Set((await resmiTatilGunleri(db, ilk, bugun)).map((t) => t.tarih));
@@ -4192,7 +4205,7 @@ export async function hatirlatmalariYenile(db: Db, simdi: Date = new Date()): Pr
   let acilan = 0;
   for (const o of acilacak) {
     if (!await s.hatirlatmaEkle(db, hatirlatmaAnahtari(o), o.tur, o.talepId)) continue;
-    await bildirimGonder(db, { tur: o.tur, baslik: o.baslik, yol: o.yol, kaynakKimlik: o.kaynakKimlik });
+    await bildirimGonder(db, { tur: o.tur, baslik: o.baslik, yol: o.yol, kaynakKimlik: o.kaynakKimlik, ...(o.onaycilara ? { kisiler: await etkinVekiller(db, ISLEM.onayla) } : {}) });
     acilan += 1;
   }
   return { acilan, kapanan: kapanacak.length };

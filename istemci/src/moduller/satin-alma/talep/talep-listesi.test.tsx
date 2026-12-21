@@ -529,17 +529,37 @@ describe('4417 iş tuşları', () => {
     expect(screen.queryByRole('button', { name: /Düzenle/ })).toBeNull();
   });
 
-  it('4507 madde 6: taslak talepte Durum İşleme alınmadı ve gecikme günü; satın almayı yazan açınca incele bir kez çağrılır, okuyan açınca çağrılmaz', async () => {
-    liste = [talep(1, { inceleme: { durum: 'isleme_alinmadi', gecikmeGun: 3, inceleyenAdi: null, zaman: null } }), talep(2, { inceleme: { durum: 'islemde', gecikmeGun: null, inceleyenAdi: 'Deneme Alıcı', zaman: '2026-12-15T07:42:00Z' } })];
+  it('4507 madde 6, 4665 (T6, T7): onayda bekleyen talepte İşleme alınmadı ve iş günü (ipucunda süre ve başlangıç); taslak İşlemde; satın almayı yazan açılmamış taslağı açınca incele bir kez çağrılır, okuyan açınca çağrılmaz', async () => {
+    const yok = { inceleyenAdi: null, zaman: null };
+    liste = [
+      talep(1, { durum: 'talep_onayda', inceleme: { durum: 'isleme_alinmadi', bekleyenGun: 3, baslangic: '2026-12-09', sure: 2, ...yok } }),
+      talep(2, { inceleme: { durum: 'islemde', bekleyenGun: null, baslangic: null, sure: null, inceleyenAdi: 'Deneme Alıcı', zaman: '2026-12-15T07:42:00Z' } }),
+      talep(3, { inceleme: { durum: 'islemde', bekleyenGun: null, baslangic: null, sure: null, ...yok } }),
+    ];
     const cagrilar = sunucuKur();
     sayfa(YAZAN);
     const tablo = await screen.findByRole('table', { name: 'Talepler' });
-    const durum = (no: string) => [...tablo.querySelectorAll('tbody tr')].find((r) => r.textContent?.includes(no))?.querySelector('td[data-sutun="durum"]')?.textContent;
-    await waitFor(() => expect(durum('ST-2026-001')).toBe('İşleme alınmadı3 gün gecikti'));
-    expect(durum('ST-2026-002')).toBe('İşlemde');
+    const hucre = (no: string) => [...tablo.querySelectorAll('tbody tr')].find((r) => r.textContent?.includes(no))?.querySelector('td[data-sutun="durum"]');
+    await waitFor(() => expect(hucre('ST-2026-001')?.textContent).toBe('İşleme alınmadı3 iş günüdür onay bekliyor'));
+    expect(hucre('ST-2026-001')?.querySelector('[title]')?.getAttribute('title')).toBe('Süre: 2 iş günü. 09.12.2026 tarihinden beri bekliyor.');
+    expect(hucre('ST-2026-002')?.textContent).toBe('İşlemde');
+    expect(hucre('ST-2026-003')?.textContent).toBe('İşlemde');
+    expect(screen.queryByText('Talepte')).toBeNull();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Tablo seçenekleri' })).getByRole('button', { name: 'CSV dışa aktar' }));
+    const [, basliklar, satirlar] = vi.mocked(csvIndir).mock.lastCall!;
+    expect(satirlar.map((r) => r[basliklar.indexOf('Durum')])).toEqual(['İşleme alınmadı (3 iş günüdür onay bekliyor)', 'İşlemde', 'İşlemde']);
     const incele = () => cagrilar.filter((c) => c.yol.endsWith('/incele')).map((c) => c.yol);
     await talebiAc('ST-2026-001');
-    await waitFor(() => expect(incele()).toEqual([`/satin-alma-talepleri/${talep(1).id}/incele`]));
+    await screen.findByRole('table', { name: 'ST-2026-001 kalemleri' });
+    expect(screen.getByText('3 iş günüdür onay bekliyor').closest('[title]')?.getAttribute('title')).toBe('Süre: 2 iş günü. 09.12.2026 tarihinden beri bekliyor.');
+    expect(screen.queryByText('İşleme alan')).toBeNull();
+    // Arayüz 4665 D1: onay bekleyen talepte şeridin ilk adımı talep onayı, kalem "Talep onayında" (teklif toplanmıyor).
+    expect(within(screen.getByRole('list', { name: 'ST-2026-001 adımları' })).getByText('Talep onayı')).toBeTruthy();
+    expect(within(screen.getByRole('table', { name: 'ST-2026-001 kalemleri' })).queryByText('Teklif toplanıyor')).toBeNull();
+    expect(within(screen.getByRole('table', { name: 'ST-2026-001 kalemleri' })).getAllByText('Talep onayında').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Taleplere dön' }));
+    await talebiAc('ST-2026-003');
+    await waitFor(() => expect(incele()).toEqual([`/satin-alma-talepleri/${talep(3).id}/incele`]));
     expect(screen.getByText('Henüz açılmadı')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Taleplere dön' }));
     await talebiAc('ST-2026-002');
@@ -548,8 +568,8 @@ describe('4417 iş tuşları', () => {
     cleanup();
     const okuyan = sunucuKur();
     sayfa(OKUYAN);
-    await talebiAc('ST-2026-001');
-    await screen.findByRole('table', { name: 'ST-2026-001 kalemleri' });
+    await talebiAc('ST-2026-003');
+    await screen.findByRole('table', { name: 'ST-2026-003 kalemleri' });
     expect(okuyan.some((c) => c.yol.endsWith('/incele'))).toBe(false);
   });
 
