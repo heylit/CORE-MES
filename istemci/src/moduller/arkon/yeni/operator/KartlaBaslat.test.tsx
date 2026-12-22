@@ -54,6 +54,14 @@ describe('4595 a: burada teslim alınmış malzeme', () => {
     expect(buradakiKartlar(l, 7).map((k) => k.id)).toEqual([1, 5]);
     expect(buradakiKartlar(l, null)).toEqual([]);
   });
+  it('4736: aynı malzemenin üretim lotlarının hepsi doluysa iş yine başlar ya da lot sorulur; dolmamışı varsa yalnız o sayılır', () => {
+    const dolu = (id: number, ek: Partial<RefakatKarti> = {}) => kart(id, { malzemeKod: 'ORN-A', uretimLotu: true, sayilan: 0, sinir: 0, ...ek });
+    expect(baslatmaKarari(buradakiKartlar([dolu(1), dolu(2)], 7), true)).toEqual({ tur: 'sor' });
+    expect(baslatmaKarari(buradakiKartlar([dolu(1)], 7), false)).toEqual({ tur: 'kart', kartId: 1 });
+    expect(buradakiKartlar([dolu(1), dolu(2, { sinir: 4 })], 7).map((k) => k.id)).toEqual([2]);
+    expect(buradakiKartlar([dolu(1), dolu(2), dolu(3, { malzemeKod: 'ORN-B', sinir: 4 })], 7).map((k) => k.id), 'yan malzemenin lotu taşınanınkini gizlemez').toEqual([1, 2, 3]);
+    expect(buradakiKartlar([dolu(1, { uretimLotu: false })], 7), 'numarasız kartın lotu başka emrin de olabilir').toEqual([]);
+  });
   it('4706: tek kart sorulmaz; ayrı malzemelerin birer lotunu sunucu bağlar; aynı malzemenin iki lotu sorulur, tek lotlu malzeme listede yoktur', () => {
     const [a, b, b2] = [kart(1, { malzemeKod: 'ORN-A' }), kart(2, { malzemeKod: 'ORN-B' }), kart(3, { malzemeKod: 'ORN-B' })];
     for (const gorunmezGecer of [false, true]) {

@@ -1992,17 +1992,18 @@ export function kayitAniIhlali(an: string, sonAn: string | null, simdi: string):
 // Kartın bir adımdaki sınırı. Adımın girdisi kartın malzemesiyse sınır kartla verilen malzemeden çıkan parçadır; değilse önceki adımda
 // bu kartla sayılan sağlamdır (karar bekleyen ve red sonraki adıma geçmez). Sarf tanımsız ilk adımda ve dal başında sınır yoktur (null).
 // Öncül adetOnculleri'ndendir; birden çok öncülde en az gelen, dal çarpanıyla bu adımın birimine çevrilir.
-// Sınır yumuşaktır: dolunca ekran uyarır, sayım durmaz.
+// verilen null: kartla verilen miktar bilinmiyor (adetsiz üretim lotu), sınır da bilinmez. Sınır yumuşaktır: dolunca ekran uyarır, sayım durmaz.
 export function kartSiniri(
   adimlar: readonly { id: number; sira: number; onculler?: readonly { id: number }[] | null; adetCarpani?: number | null }[],
   adimId: number,
   girdiler: readonly { isEmriId: number; malzemeNo: number; miktar: number }[],
-  kart: { malzemeNo: number | null; verilen: number },
+  kart: { malzemeNo: number | null; verilen: number | null },
   oncekiSaglam: (isEmriId: number) => number,
 ): number | null {
   const girdi = kart.malzemeNo === null ? undefined : girdiler.find((g) => g.isEmriId === adimId && g.malzemeNo === kart.malzemeNo);
   // Ondalık bölmede 2,5 / 0,5 gibi tam sonuç 4,9999... çıkmasın: kuruşun altı yuvarlanır.
-  if (girdi !== undefined && girdi.miktar > 0) return Math.max(0, Math.floor(kart.verilen / girdi.miktar + 1e-9));
+  if (girdi !== undefined && kart.verilen === null) return null;
+  if (girdi !== undefined && kart.verilen !== null && girdi.miktar > 0) return Math.max(0, Math.floor(kart.verilen / girdi.miktar + 1e-9));
   const adim = adimlar.find((a) => a.id === adimId);
   const onculler = adim === undefined ? [] : adetOnculleri(adimlar, adim);
   return adim === undefined || onculler.length === 0 ? null : Math.min(...onculler.map((o) => onculdenGelen(oncekiSaglam(o.id), o, adim)));

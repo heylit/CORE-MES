@@ -616,6 +616,8 @@ export const refakatKartiSemasi = z.object({
   // 3337-3 a: kartın sabit adedi ve bu adımdaki dağılımı (toplam = adet); eski kartta null.
   adet: z.number().int().nullable(),
   dagilim: z.object({ adet: z.number().int(), saglam: z.number().int(), hurda: z.number().int(), kolda: z.number().int(), islemde: z.number().int() }).nullable(),
+  // Numaralı üretim lotunun kartı: malzemesi yalnız kendi lotundadır, istasyondaki satır başka emrin olamaz.
+  uretimLotu: z.boolean(),
 });
 export const refakatKartlariCevabi = z.object({ kartlar: z.array(refakatKartiSemasi) });
 export type ArkonRefakatKarti = z.infer<typeof refakatKartiSemasi>;

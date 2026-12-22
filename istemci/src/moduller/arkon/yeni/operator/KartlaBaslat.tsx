@@ -16,9 +16,6 @@ export const ETIKET_BAGLANTISIZ = 'Bağlantı yok; malzeme etiketi çözülemiyo
 export const ETIKET_BU_ISTE_YOK = 'Malzeme etiketi bu işte kullanılamıyor; malzeme kartı varsa onu okutun.';
 type Kart = Pick<RefakatKarti, 'id' | 'etiket'> & Partial<Pick<RefakatKarti, 'uretimEmriId' | 'lotNo' | 'istasyondaSatirVar' | 'malzemeKod' | 'malzemeAd' | 'adet'>>;
 
-// 4595 a: emrin, malzemesi bu istasyonda teslim alınmış (bakiyesi burada) ve sınırı dolmamış kayıtları; okutmasız başlatma bunlarla olur.
-export const buradakiKartlar = (kartlar: readonly RefakatKarti[], emirId: number | null): RefakatKarti[] =>
-  istasyondakiKartlar(kartlar, emirId).filter((k) => !kartDoldu(k));
 
 // Malzemesi istasyonda görünmeyen iş okutulmadan başlar mı. Öncülü olan adımda (`tmi.oncullu`) teslim alınmamış parça kendi ayarındadır
 // (4697), ötekilerde kartsız başlatma kuralı Uyarır iken (4706). Uyarıyı ve izi sunucu yazar.
@@ -30,6 +27,14 @@ export function gorunmezBaslar(pkg: { tmi?: object | null } | null | undefined, 
 // kartsız gider; vermiyorsa pencere sorar. Son söz sunucunundur.
 export type BaslatmaKarari = { tur: 'kart'; kartId: number } | { tur: 'gec' } | { tur: 'sor' };
 const malzemesi = (k: Pick<Kart, 'malzemeKod' | 'malzemeAd'>): string => k.malzemeKod ?? k.malzemeAd ?? '';
+// 4595 a: emrin, malzemesi bu istasyonda teslim alınmış (bakiyesi burada) kayıtları; okutmasız başlatma bunlarla olur. Sınırı dolan kart
+// aynı malzemenin dolmamışı varken önerilmez. 4736: üretim lotlarının hepsi doluysa yine sayılırlar: sınır yumuşaktır, malzeme buradadır ve
+// sunucu da lotu onlardan seçer; elenirse sunucu lot sorar, ekran soracak pencereyi açmazdı.
+export const buradakiKartlar = (kartlar: readonly RefakatKarti[], emirId: number | null): RefakatKarti[] => {
+  const burada = istasyondakiKartlar(kartlar, emirId);
+  const acik = burada.filter((k) => !kartDoldu(k));
+  return burada.filter((k) => acik.includes(k) || (k.uretimLotu === true && !acik.some((x) => malzemesi(x) === malzemesi(k))));
+};
 export const belirsizKartlar = <T extends Pick<Kart, 'malzemeKod' | 'malzemeAd'>>(burada: readonly T[]): T[] =>
   burada.filter((k) => burada.filter((x) => malzemesi(x) === malzemesi(k)).length > 1);
 export function baslatmaKarari(burada: readonly RefakatKarti[], gorunmezGecer: boolean): BaslatmaKarari {

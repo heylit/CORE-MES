@@ -3286,7 +3286,7 @@ export async function emirlerinMalzemeIhtiyaci(db: Db, emirIdleri: readonly numb
 export interface KartSayimi { sayilan: number; sinir: number | null; dagilim: KartDagilimi | null }
 export type { KartDagilimi };
 export async function refakatKartiSayimlari(
-  db: Db, uretimEmriId: number, istasyonId: number | null, kartlar: readonly { id: number; malzemeNo: number | null; verilen: string; adet?: number | null; kolda?: number }[],
+  db: Db, uretimEmriId: number, istasyonId: number | null, kartlar: readonly { id: number; malzemeNo: number | null; verilen: string | null; adet?: number | null; kolda?: number }[],
 ): Promise<Map<number, KartSayimi>> {
   const sonuc = new Map<number, KartSayimi>();
   if (kartlar.length === 0) return sonuc;
@@ -3304,7 +3304,7 @@ export async function refakatKartiSayimlari(
     }
     sonuc.set(k.id, {
       sayilan, dagilim: null,
-      sinir: kartSiniri(adimlar, adim.id, girdiler, { malzemeNo: k.malzemeNo, verilen: Number(k.verilen) }, (i) => sayim(k.id, i)?.saglam ?? 0),
+      sinir: kartSiniri(adimlar, adim.id, girdiler, { malzemeNo: k.malzemeNo, verilen: k.verilen === null ? null : Number(k.verilen) }, (i) => sayim(k.id, i)?.saglam ?? 0),
     });
   }
   return sonuc;
