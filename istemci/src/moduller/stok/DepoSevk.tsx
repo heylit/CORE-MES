@@ -32,7 +32,7 @@ export function DepoSevk({ gomulu = false }: { gomulu?: boolean } = {}) {
   const { bildir } = useBildirim();
   const yonlendir = useNavigate();
   const cikisYap = (s: DepoSevkSatiri) => {
-    cikis.mutate(s.kalemId, {
+    cikis.mutate({ kalemId: s.kalemId, ...(s.kaynak === 'fason' && s.adet !== null ? { adet: Number(s.adet) } : {}) }, {
       onSuccess: (c) => {
         bildir('tamam', `Son çıkış yapıldı${s.firmaAd ? ` · ${s.firmaAd}` : ''}.`);
         for (const u of c.uyarilar ?? []) bildir('bilgi', u);
@@ -62,7 +62,7 @@ export function DepoSevk({ gomulu = false }: { gomulu?: boolean } = {}) {
     {
       anahtar: 'eylem', baslik: '', hizala: 'sag', sabit: 'sag',
       hucre: (s) => (tur === 'cikis'
-        ? cikisYapar && <Dugme tur="birincil" simge="upload" yukleniyor={cikis.isPending && cikis.variables === s.kalemId} onClick={() => cikisYap(s)}>Çıkışı yap</Dugme>
+        ? cikisYapar && <Dugme tur="birincil" simge="upload" yukleniyor={cikis.isPending && cikis.variables.kalemId === s.kalemId} onClick={() => cikisYap(s)}>Çıkışı yap</Dugme>
         : kabulYapar && <Dugme tur="birincil" simge="download" onClick={() => { void yonlendir(kabulYolu(s.kalemId)); }}>Kabul et</Dugme>),
     },
   ];

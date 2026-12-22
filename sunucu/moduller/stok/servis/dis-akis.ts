@@ -7,9 +7,9 @@ import { type DepoCikisCevabi, type DepoSevkCevabi } from '#paylasilan/sozlesme/
 import { malzemeAdlari, malzemeOzeti } from '../../malzemeler/disari.ts';
 import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { sevkEdilecekKalemler } from '../../siparisler/disari.ts';
-import { acikUrunSevkliEmirler, depoBekleyenleri, depoCikisiniGeriAl, depoCikisiYaz, depoKabuluYaz, depoKalemiAl } from '../../sevkiyat/disari.ts';
+import { acikUrunSevkliEmirler, depoBekleyenleri, depoCikisiniGeriAl, depoCikisiYaz, depoKabuluYaz, depoKalemiAl, hareketsizFasonAdimi } from '../../sevkiyat/disari.ts';
 import type { DepoKalemi, FasonSevkiOlayi, UrunSevkiOlayi, UrunSevkSatiri } from '../../sevkiyat/disari.ts';
-import { dogrudanSevkHedefi, emirDurumlari, fasonAktarimiKaydet, fasonDonusuKaydet, fasonGidisiDogrudan, fasonYoluOku, fasonHareketiOzeti, fasonIsEmirleri, isEmriOzeti, isEmriOzetleri, uretimEmriOzeti, emirNolari } from '../../uretim-emirleri/disari.ts';
+import { dogrudanSevkHedefi, emirDurumlari, fasonAktarimiKaydet, fasonDonusuKaydet, fasonGidisiDogrudan, fasonYoluOku, fasonEmriniKilitle, fasonHareketiOzeti, fasonIsEmirleri, isEmriOzeti, isEmriOzetleri, uretimEmriOzeti, emirNolari } from '../../uretim-emirleri/disari.ts';
 import type { FasonGidisiDuzeltildiOlayi, FasonHareketiOlayi } from '../../uretim-emirleri/disari.ts';
 import { bildirimGonder } from '../../bildirim/disari.ts';
 import { binde, bindenMetin, stoklanirMi, kaynaklardanAl, adetMiktari, sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, sevkAciklamasi, FASON_GKK_GOREVI, fasonGkkKaynagi, FASON_DONUS_PARCA_GITMEDI, FASON_DONUS_HEPSI_DONDU, tasinanAdet, DOGRUDAN_SEVK_GKK, DOGRUDAN_SEVK_HEDEF_YOK, DOGRUDAN_SEVK_EKSIK } from '../kurallar.ts';
@@ -911,7 +911,12 @@ export async function depoSevkListesi(db: Db): Promise<DepoSevkCevabi> {
   };
 }
 
-export async function depoCikisiYap(db: Db, kisiId: number, kalemId: number): Promise<DepoCikisCevabi> {
+// 4699: fason gidişinde ekranda görülen adet yazılır; arada üretilen parça sonraki gidişe kalır. Kilit sırası emir, kalem, stok: gidecek
+// adet emrin kilidi altında yeniden okunur, eşzamanlı ikinci çıkış kalemi depoda bulamaz.
+const FASON_CIKIS_AZALDI = (gorulen: string, simdi: string): string => `Gidecek adet değişti: ekranda ${gorulen}, şimdi ${simdi}. Listeyi yenileyin.`;
+export async function depoCikisiYap(db: Db, kisiId: number, kalemId: number, gorulenAdet?: number): Promise<DepoCikisCevabi> {
+  const fasonAdimi = await hareketsizFasonAdimi(db, kalemId);
+  if (fasonAdimi !== null) await fasonEmriniKilitle(db, fasonAdimi);
   const k = await depoKalemiAl(db, kalemId, 'cikis');
   const sonuc: { hareketIdler: number[]; uyarilar: string[] } = { hareketIdler: [], uyarilar: [] };
   if (k.kaynak === 'urun') Object.assign(sonuc, await urunDepoCikisi(db, kisiId, k));
@@ -920,7 +925,9 @@ export async function depoCikisiYap(db: Db, kisiId: number, kalemId: number): Pr
     let hareketId = k.fasonHareketId;
     if (hareketId === null) {
       if (fasonGidisYazici === null || k.uretimEmriId === null || k.isEmriId === null || k.adet === null) throw gecersiz('Fason gidişi bu kalemden yazılamıyor; Dış operasyonlardan gönderin.');
-      hareketId = (await fasonGidisYazici(db, kisiId, { uretimEmriId: k.uretimEmriId, isEmriId: k.isEmriId, adet: Number(k.adet), sevkKalemiId: k.kalemId })).hareketId;
+      const adet = gorulenAdet ?? Number(k.adet);
+      if (adet > Number(k.adet)) throw cakisma(FASON_CIKIS_AZALDI(String(adet), String(Number(k.adet))));
+      hareketId = (await fasonGidisYazici(db, kisiId, { uretimEmriId: k.uretimEmriId, isEmriId: k.isEmriId, adet, sevkKalemiId: k.kalemId })).hareketId;
     }
     await fasonGidisiniTasi(db, kisiId, hareketId, true, 'Depo çıkışı, fasona');
   }

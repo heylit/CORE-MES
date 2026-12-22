@@ -5,7 +5,7 @@ import type { IkinciMenuSayaclari } from '#paylasilan/sayfa-tanimi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { malzemeIstekleriSorgusu, toplamalarSorgusu, type IslerCevabi, type IsSatiri, type IsTuru } from '#paylasilan/sozlesme/stok.ts';
 import {
-  IS_KAYNAK_TURLERI, defterIsi, fasonSatirlariniBirlestir, type FasonEsi, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri, sayimFarkiIsi, sayimIsi, sevkIsi, siparisIsi,
+  IS_KAYNAK_TURLERI, defterIsi, fasonaIsi, fasonSatirlariniBirlestir, fasonSevkIsi, type FasonEsi, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri, sayimFarkiIsi, sayimIsi, sevkIsi, siparisIsi,
   teslimIsi, toplamaIsi, type IsKaynagi,
 } from '../kurallar.ts';
 import { emirMalzemeleri, emirNolari, emirlerinProjeleri } from '../../uretim-emirleri/disari.ts';
@@ -14,6 +14,7 @@ import { projeKodAdlari } from '../../projeler/disari.ts';
 import { kabulSiparisBaglari } from '../sorgular.ts';
 import { acikSiparisSatirlari, siparisSatiriProjeleri } from './giris.ts';
 import { depoSevkListesi } from './dis-akis.ts';
+import { fasonGidisleri } from './fason-gidis.ts';
 import { sayimFarklari } from './hareket.ts';
 import { isKutusu, sayimBekleyenler } from './pano.ts';
 import { rafaIsleri } from './rafa.ts';
@@ -37,9 +38,21 @@ export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
     emirId: a.uretimEmriId ?? null, isEmriId: a.isEmriId ?? null, malzemeId: a.uygulananMalzeme?.no ?? a.malzemeId,
     islenen: a.uygulananMalzeme ? [a.uygulananMalzeme.kod, a.uygulananMalzeme.ad].filter(Boolean).join(' · ') : null,
   })),
-  sevk: async (db) => (await depoSevkListesi(db)).satirlar.map((d) => ({
-    ...sevkIsi(d), emirId: d.uretimEmriId, opNo: d.opNo, malzemeId: d.malzemeId, isEmriId: d.isEmriId, fasonGidisi: d.is === 'cikis' && d.kaynak === 'fason',
-  })),
+  sevk: async (db) => {
+    const { satirlar } = await depoSevkListesi(db);
+    const fasonGidisi = (d: (typeof satirlar)[number]): boolean => d.is === 'cikis' && d.kaynak === 'fason';
+    const adimlar = new Map(satirlar.some(fasonGidisi) ? (await fasonGidisleri(db)).map((g) => [g.isEmriId, g] as const) : []);
+    return satirlar.map((d) => {
+      const g = fasonGidisi(d) && d.isEmriId !== null ? adimlar.get(d.isEmriId) : undefined;
+      const s = sevkIsi(d);
+      return { ...(g === undefined ? s : fasonSevkIsi(s, g)), emirId: d.uretimEmriId, opNo: d.opNo, malzemeId: d.malzemeId, isEmriId: d.isEmriId, fasonGidisi: fasonGidisi(d) };
+    });
+  },
+  // 4699: önceki adım ürettikçe fasona gidecek parça; bırakılınca ve depoya düşünce yerini sevk satırına bırakır.
+  fasona: async (db) => (await fasonGidisleri(db)).flatMap((g) => {
+    const s = fasonaIsi(g);
+    return s === null ? [] : [{ ...s, emirId: g.uretimEmriId, opNo: g.opNo, malzemeId: g.malzemeNo }];
+  }),
   rafa: (db) => rafaIsleri(db),
   istek: async (db, k) => {
     const l: KaynakIsi[] = [];
@@ -64,7 +77,7 @@ export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
 // Proje okunamazsa satır projesiz gelir (iş listesi düşmez); proje uydurulmaz.
 async function projeleriYaz(db: Db, l: readonly KaynakIsi[], gunluk?: Gunluk): Promise<IsSatiri[]> {
   const sade = l.map((x): IsSatiri => {
-    const s = { ...x }; delete s.projeId; delete s.emirId; delete s.kabulSatirId; delete s.opNo; delete s.isEmriId; delete s.fasonGidisi; delete s.malzemeId; return s;
+    const s = { ...x }; delete s.projeId; delete s.emirId; delete s.kabulSatirId; delete s.opNo; delete s.isEmriId; delete s.fasonGidisi; delete s.fasonda; delete s.fasonBekliyor; delete s.malzemeId; return s;
   });
   const emirler = await emirBaglari(db, l, gunluk);
   const ozellikler = await malzemeOzellikleriOku(db, l, gunluk);
@@ -141,15 +154,10 @@ export async function isler(db: Db, k: Kullanici, okuyucular: Record<IsKaynagi, 
       okunamayanlar.push(...IS_KAYNAK_TURLERI[kaynak]);
     }
   }
-  // 4638: fason gidiş ve dönüşü kaynaklar arası birleşir; birleşen satır gidişin (sevk) kaynağında kalır, dönüş kendi kaynağından düşer.
-  const birlesik = fasonSatirlariniBirlestir(kaynaklar.flat());
-  const kalan = new Set(birlesik);
-  const birlesen = new Map(birlesik.filter((b) => b.anahtar.startsWith('fason:')).flatMap((b) => (b.isEmriId == null ? [] : [[b.isEmriId, b] as const])));
-  const parcali = kaynaklar.map((l) => l.flatMap((s) => {
-    if (kalan.has(s)) return [s];
-    const b = s.fasonGidisi === true && s.isEmriId != null ? birlesen.get(s.isEmriId) : undefined;
-    return b === undefined ? [] : [b];
-  }));
+  // 4638: fason gidiş ve dönüşü kaynaklar arası birleşir; birleşen satır gidişin kaynağında kalır, dönüş kendi kaynağından düşer.
+  const kaynagi = new Map(kaynaklar.flatMap((l, i) => l.flatMap((s) => [[s.anahtar, i] as const, ...(s.fasonGidisi === true && s.isEmriId != null ? [[`fason:${String(s.isEmriId)}`, i] as const] : [])])));
+  const parcali = kaynaklar.map((): KaynakIsi[] => []);
+  for (const s of fasonSatirlariniBirlestir(kaynaklar.flat())) parcali[kaynagi.get(s.anahtar)!]!.push(s);
   // 4655 D5: emir satırı Depo işlerinde yoktur (Üretim emri işleri sayfasında); emre bağlı işler kendi satırında, düz listede.
   const projeli = await projeleriYaz(db, parcali.flat(), gunluk);
   let i = 0;

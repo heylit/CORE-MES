@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { isEmriNumarasi } from '#paylasilan/sozlesme/emir-durumu.ts';
+import { FASON_SIPARISI_YOK, isEmriNumarasi } from '#paylasilan/sozlesme/emir-durumu.ts';
 import type { EmirMalzemeHazirlaCevabi, KaliteDurumu, HaritaOzetiCevabi, IsEylemiAnahtari, IsKutusuCevabi, IslerCevabi, IsSatiri, IsTuru, MalzemeIstegiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, DurumKutusu, Menu, OzetSeridi, Pencere, Rozet, SayiKarti, Sekmeler, Simge, Tablo, useIzgaraListesi, type RozetTonu, type SayiTonu, type Sekme, type Sutun } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
@@ -25,6 +25,7 @@ import { RafaYerlestirPenceresi } from './RafaYerlestir.tsx';
 import { UretimeVerPenceresi } from './UretimeVer.tsx';
 import type { HazirLot } from './teslim-plani.ts';
 import { Sepet } from './Sepet.tsx';
+import { fasonBirakIstegi, useSevkiyataBirak, type BirakIstegi } from './SevkiyataBirak.tsx';
 import './stok.css';
 
 // Depo işleri tek tabloda (4470): her satır bir bekleyen iştir; eylem düğmesi var olan pencereyi ya da kaydı açar.
@@ -41,7 +42,7 @@ const LOT_KALITESI: Record<KaliteDurumu, { ad: string; ton: RozetTonu; ipucu: st
   karar_bekliyor: { ad: 'Karantina', ton: 'hata', ipucu: 'Kalite kararı bekliyor; kullanılamaz' },
   red: { ad: 'Red', ton: 'hata', ipucu: 'Reddedildi; kullanılamaz' },
 };
-export type IsHedefi = { pencere: IsPenceresi; ek?: Record<string, string> } | { yol: string } | { panel: PanelIstegi } | { hazirla: number };
+export type IsHedefi = { pencere: IsPenceresi; ek?: Record<string, string> } | { yol: string } | { panel: PanelIstegi } | { hazirla: number } | { birak: BirakIstegi };
 interface EylemTanimi { etiket: string; simge: SimgeAdi; birincil?: boolean; hedef: (s: IsSatiri, id: number | null) => IsHedefi | null }
 // "Aç" satırın kaynağına göre: kaydın sayfası ya da bugünkü listesi (anahtar öneki sunucudaki kaynağın adıdır).
 export function inceleHedefi(s: IsSatiri, id: number | null): IsHedefi | null {
@@ -73,6 +74,8 @@ export const EYLEM: Record<IsEylemiAnahtari, EylemTanimi> = {
   'malzeme-hazirla': { etiket: 'Malzeme hazırla', simge: 'box', birincil: true, hedef: (_s, id) => (id === null ? null : { hazirla: id }) },
   // 4682: aynı lot rafa konmadan üretime; "Rafa yerleştir"in yanında ikinci düğmedir.
   'uretime-ver': { etiket: 'Üretime ver', simge: 'box', hedef: (_s, id) => (id === null ? null : { pencere: 'uretime', ek: { bakiye: String(id) } }) },
+  // 4699: önceki adımın ürettiği fasona bırakılır; taşıma seçilir (Üretim emri işleriyle aynı pencere).
+  'fasona-gonder': { etiket: 'Fasona gönder', simge: 'building', birincil: true, hedef: (s) => { const b = fasonBirakIstegi(s); return b === null ? null : { birak: b }; } },
 };
 
 const TUR: Record<IsTuru, { ad: string; simge: SimgeAdi }> = {
@@ -157,8 +160,10 @@ export function Isler() {
   const hazirla = useStokKomutu((g: { emirId: number }) => korumaliPost<EmirMalzemeHazirlaCevabi>(`/stok/uretim-emirleri/${g.emirId}/malzeme-hazirla`, { kaynakKimligi: yeniIstekKimligi() })
     .then((c) => { hazirlanan.current = c.istekler[0]?.id ?? null; return c; }),
   null, () => { if (hazirlanan.current !== null) yaz({ pencere: 'teslim', istek: String(hazirlanan.current) }); });
+  const sevkiyataBirak = useSevkiyataBirak(() => yaz({ pencere: 'sevk' }));
   const hedefeGit = (h: IsHedefi) => {
-    if ('hazirla' in h) hazirla.komut.mutate({ emirId: h.hazirla });
+    if ('birak' in h) sevkiyataBirak.ac(h.birak);
+    else if ('hazirla' in h) hazirla.komut.mutate({ emirId: h.hazirla });
     else if ('pencere' in h) yaz({ pencere: h.pencere, ...h.ek });
     else if ('panel' in h) paneliAc(h.panel);
     else void yonlendir(h.yol);
@@ -199,6 +204,7 @@ export function Isler() {
           : <Bekleyenler c={l.data} tur={tur} git={hedefeGit} />}
       </>}
       {hazirla.onayPenceresi}
+      {sevkiyataBirak.pencere}
       {pencere && <IsPenceresiAc pencere={pencere} kabulSatiri={sayi('kabulSatiri')} istek={sayi('istek')} bakiye={sayi('bakiye')} verilecek={p.get('verilecek')} kapat={pencereyiKapat} ac={hedefeGit} />}
     </section>
   );
@@ -213,7 +219,7 @@ const PANO: readonly { tur: IsTuru; baslik: string; alt: string; hep?: boolean; 
   { tur: 'transfer', baslik: 'Transfer', alt: 'Toplama ve taşıma', hep: true },
   { tur: 'teslim', baslik: 'Teslim', alt: 'Depoya geliyor' },
   { tur: 'sayim', baslik: 'Sayım', alt: 'Sayım ya da fark onayı', ton: 'uyari' },
-  { tur: 'fason', baslik: 'Fason', alt: 'Fasonda bekleyen', ton: 'uyari' },
+  { tur: 'fason', baslik: 'Fason', alt: 'Gidecek ve dönecek', ton: 'uyari' },
   { tur: 'uyari', baslik: 'Uyarı', alt: 'Eksi, kritik, Logo', ton: 'hata' },
 ];
 function BilgiPanosu({ c, hata, tur, turSec }: { c: IslerCevabi | undefined; hata: boolean; tur: IsTuru | ''; turSec: (t: IsTuru | '') => void }) {
@@ -231,7 +237,14 @@ function BilgiPanosu({ c, hata, tur, turSec }: { c: IslerCevabi | undefined; hat
 
 // Malzeme adının altındaki soluk satır: fason satırında işlenen malzeme (4661 D3; kodu içindedir), öbür işte malzemenin kodu (4690).
 // Aramada ve CSV'de de bu metin geçer: kodla bulunan satırda kod görünür. Kartın adı yoksa malzeme zaten koddur, yinelenmez.
-const malzemeAltYazisi = (s: IsSatiri): { metin: string; ipucu: string } | null =>
+// 4699: fasona gidecek satırda önce firma (ve siparişi yoksa o): Nereye sütunu 1280'in ilk ekranına sığmaz.
+const malzemeAltYazisi = (s: IsSatiri): { metin: string; ipucu: string } | null => {
+  const alt = malzemeKimligi(s);
+  if (s.tur !== 'fason' || s.nereden !== 'Depo') return alt;
+  const firma = `${s.nereye ?? 'Firma seçilmedi'}${s.aciklama === FASON_SIPARISI_YOK ? ' · sipariş yok' : ''}`;
+  return { metin: [firma, alt?.metin].filter(Boolean).join(' · '), ipucu: [`Fason firması: ${firma}`, alt?.ipucu].filter(Boolean).join(' · ') };
+};
+const malzemeKimligi = (s: IsSatiri): { metin: string; ipucu: string } | null =>
   s.islenen ? { metin: `İşlenen: ${s.islenen}`, ipucu: `İşlenen malzeme: ${s.islenen}` }
     : s.malzemeKod && s.malzemeKod !== s.malzeme ? { metin: s.malzemeKod, ipucu: `Malzeme kodu: ${s.malzemeKod}` } : null;
 

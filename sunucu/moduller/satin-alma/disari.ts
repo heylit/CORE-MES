@@ -310,3 +310,7 @@ export async function fasonSiparisTedarikcileri(db: Db, isEmriIdleri: readonly n
   if (isEmriIdleri.length === 0) return new Map();
   return new Map((await sorgu.fasonSiparisTedarikcileriOku(db, isEmriIdleri)).map((x) => [x.isEmriId, x]));
 }
+// 4699: fason iş emirlerinin verilmiş bütün siparişleri (Depo işleri ve Üretim emri işleri; fiyatsız); yetki denetlemez.
+export type { FasonIsEmriSiparisi } from './sorgular.ts';
+export const fasonIsEmriSiparisleri = (db: Db, isEmriIdleri: readonly number[]): Promise<sorgu.FasonIsEmriSiparisi[]> =>
+  isEmriIdleri.length === 0 ? Promise.resolve([]) : sorgu.fasonIsEmriSiparisleriOku(db, isEmriIdleri);

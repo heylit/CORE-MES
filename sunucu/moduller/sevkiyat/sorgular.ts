@@ -980,8 +980,24 @@ export function depoKabulunuDus(db: Db, id: number, kabulAdet: string | null, ac
       WHERE id = $1`, [id, kabulAdet, acik],
   );
 }
-export function fasonHareketiBagla(db: Db, id: number, hareketId: number): Promise<unknown> {
-  return db.sorgu("UPDATE sevkiyat_bekleyen SET fason_hareket_id = $2 WHERE id = $1 AND kaynak = 'fason' AND fason_hareket_id IS NULL", [id, hareketId]);
+// 4699: çıkışta kalemin adedi giden adet olur (kalem açılırken üretilen adet farklı olabilir), bağlı fason dönüşü uyar.
+export async function fasonHareketiBagla(db: Db, id: number, hareketId: number, adet: number, kisiId: number): Promise<void> {
+  const k = await db.tek<{ id: number }>("SELECT id FROM sevkiyat_bekleyen WHERE id = $1 AND kaynak = 'fason' AND fason_hareket_id IS NULL FOR UPDATE", [id]);
+  if (k === null) return;
+  await fasonDonusuUydur(db, id, adet, kisiId);
+  await db.sorgu('UPDATE sevkiyat_bekleyen SET fason_hareket_id = $2, adet = $3::numeric WHERE id = $1', [id, hareketId, String(adet)]);
+}
+// 4699: adımın gidiş kalemi tek tek açılır; açık kalem denetimi bu kilidin altında yapılır.
+export const fasonAdimiKilidi = (db: Db, isEmriId: number): Promise<void> => islemKilidiAl(db, 'sevkiyat-fason-adimi', isEmriId);
+// 4699: adımın dönüşü beklenen toplamı (siparişin alımı ve fason dönüşü kalemleri, kapananlar dahil).
+export async function fasonDonusBeklenen(db: Db, isEmriId: number): Promise<number> {
+  return Number((await db.tek<{ n: string }>(
+    "SELECT COALESCE(sum(adet), 0)::text AS n FROM sevkiyat_bekleyen WHERE is_emri_id = $1 AND kaynak IN ('alim', 'fason-donus') AND kaldirildi IS NULL", [isEmriId]))!.n);
+}
+// 4699: çıkış yazılmamış fason gidiş kaleminin adımı (kilitsiz okuma; depo çıkışı önce emri kilitler). Başka kalemde null.
+export async function hareketsizFasonAdimi(db: Db, id: number): Promise<number | null> {
+  return (await db.tek<{ isEmriId: number | null }>(
+    `SELECT is_emri_id AS "isEmriId" FROM sevkiyat_bekleyen WHERE id = $1 AND kaynak = 'fason' AND fason_hareket_id IS NULL`, [id]))?.isEmriId ?? null;
 }
 // 4410 (Risk k2): gidişin fason kalemleri, satır kilitli; çıkmış (depodan çıkmış ya da işi yola çıkmış) kalem işaretli döner.
 export function gidisKalemleriKilitle(db: Db, hareketId: number): Promise<{ id: number; cikmis: boolean }[]> {
@@ -990,8 +1006,19 @@ export function gidisKalemleriKilitle(db: Db, hareketId: number): Promise<{ id: 
        FROM sevkiyat_bekleyen b LEFT JOIN sevkiyat_isi i ON i.id = b.is_id
       WHERE b.fason_hareket_id = $1 AND b.kaynak = 'fason' AND b.kaldirildi IS NULL ORDER BY b.id FOR UPDATE OF b`, [hareketId]);
 }
+// 4699: gidişin adedi değişince ona bağlı fason dönüşü aynı fark kadar değişir, sıfıra inerse kalkar: beklenen dönüş giden toplamıyla eşit
+// kalır. Kabulü başlamış ya da işe alınmış dönüşe ve siparişin alımına dokunulmaz.
+function fasonDonusuUydur(db: Db, gidisId: number, adet: number, kisiId: number): Promise<unknown> {
+  return db.sorgu(
+    `UPDATE sevkiyat_bekleyen d SET adet = CASE WHEN d.adet + $2::numeric - g.adet > 0 THEN d.adet + $2::numeric - g.adet ELSE d.adet END,
+       kaldirildi = CASE WHEN d.adet + $2::numeric - g.adet > 0 THEN NULL ELSE now() END, kaldiran_kisi_id = CASE WHEN d.adet + $2::numeric - g.adet > 0 THEN NULL ELSE $3::int END
+      FROM sevkiyat_bekleyen g
+      WHERE g.id = $1 AND d.gidis_bekleyen_id = g.id AND d.kaynak = 'fason-donus' AND d.kaldirildi IS NULL AND d.is_id IS NULL AND d.depo_zamani IS NULL AND d.kabul_adet IS NULL`,
+    [gidisId, String(adet), kisiId]);
+}
 // Çıkmamış gidiş kaleminin adedi net adede iner; net sıfırsa kalem kalkar (işe alınmışsa işten de çıkar).
-export function gidisKalemiDuzelt(db: Db, id: number, net: number, kisiId: number): Promise<unknown> {
+export async function gidisKalemiDuzelt(db: Db, id: number, net: number, kisiId: number): Promise<unknown> {
+  await fasonDonusuUydur(db, id, net, kisiId);
   return net > 0
     ? db.sorgu('UPDATE sevkiyat_bekleyen SET adet = $2::numeric WHERE id = $1', [id, String(net)])
     : db.sorgu('UPDATE sevkiyat_bekleyen SET kaldirildi = now(), kaldiran_kisi_id = $2, is_id = NULL WHERE id = $1', [id, kisiId]);

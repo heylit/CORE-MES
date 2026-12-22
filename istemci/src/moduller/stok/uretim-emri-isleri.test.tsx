@@ -7,7 +7,7 @@ import { DEPOCU, OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const op = (x: Partial<EmirYoluSatiri['operasyonlar'][number]> & { opNo: number }): EmirYoluSatiri['operasyonlar'][number] => ({
-  isEmriId: x.opNo * 10, ad: `ORN adım ${x.opNo}`, fason: false, yer: 'ORN-IST-1', durum: 'Bekliyor', ton: 'pasif', hazir: null, hurda: null, konumlar: [], malzeme: null, isler: [], birak: null, ...x,
+  isEmriId: x.opNo * 10, ad: `ORN adım ${x.opNo}`, fason: false, yer: 'ORN-IST-1', durum: 'Bekliyor', ton: 'pasif', hazir: null, hurda: null, konumlar: [], malzeme: null, isler: [], siparisler: x.fason ? [] : null, durumMetni: x.durum ?? 'Bekliyor', ...x,
 });
 const satir = (x: Partial<EmirYoluSatiri> & { emirId: number }): EmirYoluSatiri => ({
   emirNo: `ORN-UE-${x.emirId}`, urun: 'ORN Flanş', firma: null, adet: 10, uretilen: null,
@@ -143,25 +143,52 @@ describe('4655 Üretim emri işleri ekranı', () => {
     fireEvent.click(within(op30).getByRole('button', { name: 'Kabul et' }));
     expect(await screen.findByRole('dialog', { name: 'Mal kabul' })).toBeTruthy();
   });
-  it('D4: Sevkiyata bırak: hazır fason gidişi emir satırında sıradaki iş, taşıma seçilir, Tüm işlerin bırakma komutu gider', async () => {
-    const BIRAKILACAK = satir({ emirId: 106, asama: { tur: 'fason', metin: 'Fason: Gidecek', ton: 'bilgi' },
-      operasyonlar: [op({ opNo: 10, fason: true, yer: 'ORN Kaplama', durum: 'Gidecek', ton: 'bilgi', birak: 'fason:1061' })] });
+  it('4699: Fasona gönder emir satırında sıradaki iş; adet, sipariş ve firma OP satırında; taşıma seçilir, firma alırsa son çıkış listesi açılır', async () => {
+    const GIDER = satir({ emirId: 106, asama: { tur: 'fason', metin: 'Fason: Gidecek 5', ton: 'bilgi' },
+      operasyonlar: [op({ opNo: 10, durum: 'Çalışıyor' }), op({ opNo: 20, fason: true, yer: 'ORN Kaplama', durum: 'Gidecek', durumMetni: 'Gidecek 5', ton: 'bilgi',
+        siparisler: [{ no: 'ORN-SA-1', firma: 'ORN Kaplama', miktar: '6', birim: 'adet' }, { no: 'ORN-SA-2', firma: 'ORN Isıl', miktar: '4', birim: null }],
+        isler: [isSatiri({ anahtar: 'fason:1062', tur: 'fason', malzeme: 'ORN Flanş', miktar: '5', birim: 'adet', birak: 'fason:1062', eylemler: [{ anahtar: 'fasona-gonder', kayitId: null }],
+          emir: { id: 106, no: 'ORN-UE-106', urun: null, opNo: 20 } })] }), op({ opNo: 30, fason: true, durum: 'Bekliyor' })] });
     const istekler = sunucuKur(DEPOCU, {
-      'GET /stok/uretim-emri-isleri': () => json(200, cevap([BIRAKILACAK])),
+      'GET /stok/uretim-emri-isleri': () => json(200, cevap([GIDER])),
+      'GET /stok/depo-sevk': () => json(200, { satirlar: [] }),
       'POST /sevkiyat/tum-isler/serbest-birak': () => json(200, { kalemIdleri: [77] }),
     });
     ac('/stok/uretim-emri-isleri');
     const ana = (await screen.findByText('ORN-UE-106')).closest('tr')!;
-    fireEvent.click(within(ana).getByRole('button', { name: 'Sevkiyata bırak' }));
-    const p = await screen.findByRole('dialog', { name: 'Sevkiyata bırak' });
-    expect(p.textContent).toContain('ORN-UE-106 OP 10');
+    expect(ana.querySelector('td[data-sutun="ad"] small')?.textContent, 'OP satırı kapalıyken firma ve sipariş').toBe('ORN Kaplama · ORN-SA-1, ORN-SA-2');
+    fireEvent.click(within(ana).getByRole('button', { name: /^Aç: / }));
+    const op20 = (await within(tablo()).findByText('OP 20 · ORN adım 20')).closest('tr')!;
+    expect(op20.querySelector('td[data-sutun="durum"]')?.textContent).toBe('Gidecek 5');
+    expect(op20.querySelector('td[data-sutun="siparis"]')?.textContent).toBe('ORN-SA-1 · ORN Kaplama · 6 adet; ORN-SA-2 · ORN Isıl · 4 adet');
+    expect(within(tablo()).getByText('OP 30 · ORN adım 30').closest('tr')!.querySelector('td[data-sutun="siparis"]')?.textContent).toBe('Sipariş yok');
+    fireEvent.click(within(ana).getByRole('button', { name: 'Fasona gönder' }));
+    const p = await screen.findByRole('dialog', { name: 'Fasona gönder' });
+    expect(p.textContent).toContain('ORN-UE-106-20 · ORN Flanş · 5 adet · ORN Kaplama');
     // Taşımanın varsayılanı yok: iki seçenek eşit ağırlıkta (Arayüz D4).
     const secenekler = ['Biz götürürüz', 'Firma alır'].map((ad) => within(p).getByRole('button', { name: ad }).className);
     expect(secenekler[0]).toBe(secenekler[1]);
     expect(secenekler[0]).not.toContain('tc-dugme-birincil');
     fireEvent.click(within(p).getByRole('button', { name: 'Firma alır' }));
     await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST' && i.yol === '/sevkiyat/tum-isler/serbest-birak')).toBe(true));
-    expect(istekler.find((i) => i.yol === '/sevkiyat/tum-isler/serbest-birak')!.govde).toEqual({ anahtarlar: ['fason:1061'], tasima: 'firma' });
+    expect(istekler.find((i) => i.yol === '/sevkiyat/tum-isler/serbest-birak')!.govde).toEqual({ anahtarlar: ['fason:1062'], tasima: 'firma' });
+    expect(await screen.findByRole('dialog', { name: 'Depo sevk' })).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Fasona gönder' })).toBeNull();
+  });
+  it('D4: Sevkiyata bırak: hazır ürün kalemi; bırakınca pencere kapanır, son çıkış listesi açılmaz', async () => {
+    const BIRAKILACAK = satir({ emirId: 107, urun: 'ORN Flanş', birak: 'kalem:71' });
+    const istekler = sunucuKur(DEPOCU, {
+      'GET /stok/uretim-emri-isleri': () => json(200, cevap([BIRAKILACAK])),
+      'POST /sevkiyat/tum-isler/serbest-birak': () => json(200, { kalemIdleri: [71] }),
+    });
+    ac('/stok/uretim-emri-isleri');
+    const ana = (await screen.findByText('ORN-UE-107')).closest('tr')!;
+    fireEvent.click(within(ana).getByRole('button', { name: 'Sevkiyata bırak' }));
+    const p = await screen.findByRole('dialog', { name: 'Sevkiyata bırak' });
+    expect(p.textContent).toContain('ORN-UE-107 · ORN Flanş');
+    fireEvent.click(within(p).getByRole('button', { name: 'Firma alır' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Sevkiyata bırak' })).toBeNull());
+    expect(istekler.find((i) => i.yol === '/sevkiyat/tum-isler/serbest-birak')!.govde).toEqual({ anahtarlar: ['kalem:71'], tasima: 'firma' });
+    expect(screen.queryByRole('dialog', { name: 'Depo sevk' })).toBeNull();
   });
 });

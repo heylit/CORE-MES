@@ -765,6 +765,45 @@ describe('sevkiyat bekleme listesi (gerçek PostgreSQL)', () => {
     assert.equal((await alimKalemi(e2.fasonIsEmriId)).gidis, null, 'gidişin dönüşü varken alım bağlanmaz');
   });
 
+  // 4699: gidiş kalemi üretimden önce emir adediyle açılır; giden, o an üretilendir. Kalan ayrı gidişle gider, siparişin alımı değişmez.
+  test('4699: siparişin gidişi üretildiği kadar gider (10 yerine 5), kalan yeniden aday olur; alımın ve siparişin adedi değişmez, ikinci dönüş açılmaz', async () => {
+    const f = await fasonFirmaKur(true);
+    const m1 = await makineKur();
+    const { uretimEmriId: id, isEmriIdleri } = await o().vt.tx((db) => uretimEmriAc(db, kullanici('planlama_proje'), {
+      projeId: denemeProjeId, malzemeNo: urunNo, adet: 9, teslim: null, kaynakRotaRevizyonId: revizyonId,
+      isEmirleri: [adim(1, { tur: 'makine', id: m1 }), adim(2, { tur: 'fason', id: f.firmaId })],
+    }));
+    const isEmriId = isEmriIdleri[1]!;
+    const sip = await fasonSiparisi(f.firmaId, isEmriId, id);
+    const gidis = (await acikGidisler(isEmriId))[0]!;
+    assert.equal(gidis.adet, '9.0000', 'gidiş emir adediyle açıldı');
+    assert.equal((await terminal(id, 'baslat')).durum, 200);
+    assert.equal((await terminal(id, 'sayim', { tur: 'saglam', adet: 5 })).durum, 200);
+    await ilkParcaOnay(id);
+    assert.deepEqual([(await satir(`kalem:${gidis.id}`))?.asama, (await satir(`kalem:${gidis.id}`))?.adet], ['havuzda', '5']);
+    const sevkEt = async (kalemId: number): Promise<void> => {
+      const is = await istek<{ is: Is }>('planlama_proje', 'POST', `/sevkiyat/bekleyenler/${kalemId}/ise-cevir`, isGovdesi(await bugun(), f.noktaId!));
+      assert.equal(is.durum, 200, JSON.stringify(is.govde));
+      assert.equal((await istek('planlama_proje', 'POST', `/sevkiyat/isler/${isCevabi.parse(is.govde).is.id}/tetikle`)).durum, 200);
+      const c = await istek('depo', 'POST', `/stok/depo-sevk/${kalemId}/cikis`);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    };
+    await sevkEt(gidis.id);
+    const giden = async () => (await o().sahip.sorgu<{ adet: number }>("SELECT adet FROM uretim_emirleri_fason_hareketi WHERE is_emri_id = $1 AND yon = 'gidis' ORDER BY id", [isEmriId])).map((h) => h.adet);
+    assert.deepEqual([await giden(), (await fasonKalemleri(isEmriId)).map((k) => [k.kaynak, k.adet])], [[5], [['fason', '5.0000'], ['alim', '9.0000']]]);
+    // Gidiş çıkmışken yeni üretilen parça yeniden adaydır; önceki gidiş kilitlemez.
+    assert.equal((await terminal(id, 'sayim', { tur: 'saglam', adet: 4 })).durum, 200);
+    assert.equal((await satir(`fason:${isEmriId}`))?.asama, 'hazir');
+    const c = await birak('planlama_proje', [`fason:${isEmriId}`]);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.equal((await birak('planlama_proje', [`fason:${isEmriId}`])).durum, 409, 'açık gidiş varken ikincisi açılmaz');
+    await sevkEt(serbestBirakCevabi.parse(c.govde).kalemIdleri[0]!);
+    assert.deepEqual(await giden(), [5, 4]);
+    assert.deepEqual((await fasonKalemleri(isEmriId)).filter((k) => k.kaynak !== 'fason').map((k) => [k.kaynak, k.adet]), [['alim', '9.0000']], 'dönüş beklenen giden toplamı');
+    const siparis = await o().sahip.tek<{ m: string }>('SELECT miktar::text AS m FROM satin_alma_siparis_satiri WHERE talep_id = $1', [sip.talepId]);
+    assert.equal(Number(siparis!.m), 9, 'sipariş satırına dokunulmaz');
+  });
+
   for (const noktali of [true, false]) {
     test(`4315: gidiş Dış operasyonlardan yazılınca alımın gidişi kalkar, tek gidiş kalır, alım beklemez (${noktali ? 'noktalı' : 'noktasız'} firma)`, async () => {
       const f = await fasonFirmaKur(noktali);

@@ -48,3 +48,6 @@ export const parcaRevMetni = (kod: string | null | undefined): string => `Rev ${
 
 // 4549: iş emri numarası SmartES'e giden numaradır (emir no + op no); ekran ve SmartES aynı işlevi kullanır.
 export const isEmriNumarasi = (emirNo: string, opNo: number): string => `${emirNo}-${String(opNo)}`;
+
+// 4699: verilmiş siparişi olmayan fason adımının sipariş metni (Depo işlerinde açıklama, Üretim emri işlerinde sipariş).
+export const FASON_SIPARISI_YOK = 'Sipariş yok';

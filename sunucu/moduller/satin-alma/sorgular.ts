@@ -3631,6 +3631,23 @@ export function iptalIzineLogoBasarisiYaz(db: Db, eskiSiparisId: number, kayitNo
     [eskiSiparisId, kayitNo, ...yerParametreleri(yer)],
   );
 }
+// 4699: fason iş emirlerinin verilmiş siparişlerinin hepsi (no, tedarikçi, sipariş adedi; fiyat yok). Koşul fasonSiparisTedarikcileriOku ile aynıdır.
+export interface FasonIsEmriSiparisi extends FasonSiparisTedarikcisi { miktar: string | null; birim: string | null }
+export function fasonIsEmriSiparisleriOku(db: Db, isEmriIdleri: readonly number[]): Promise<FasonIsEmriSiparisi[]> {
+  return db.sorgu<FasonIsEmriSiparisi>(
+    `SELECT coalesce(s.is_emri_id, k.is_emri_id) AS "isEmriId", coalesce(p.no, nullif(p.siparis_no, '')) AS "siparisNo", tk.firma_id AS "firmaId",
+            nullif(tk.tedarikci_adi, '') AS "tedarikciAdi", trim_scale(sum(s.miktar))::text AS miktar, s.birim
+       FROM satin_alma_siparis_satiri s
+       JOIN satin_alma_talep_kalemi k ON k.talep_id = s.talep_id AND k.id = s.kalem_id
+       JOIN satin_alma_talep t ON t.id = s.talep_id
+       JOIN satin_alma_siparis p ON p.talep_id = s.talep_id AND p.teklif_id = s.teklif_id
+       JOIN satin_alma_teklif tk ON tk.talep_id = p.talep_id AND tk.id = p.teklif_id
+      WHERE t.durum <> 'iptal' AND t.birlesen_talep_id IS NULL AND p.logo_kapatma_durumu IS NULL
+        AND coalesce(s.is_emri_id, k.is_emri_id) = ANY($1::int[])
+      GROUP BY 1, 2, 3, 4, s.birim ORDER BY 1, min(s.id)`,
+    [isEmriIdleri],
+  );
+}
 // Sipariş satırlarının fason iş emirleri (satırın ya da kalemin bağı).
 export function siparisIsEmirleri(db: Db, talepId: string): Promise<{ teklifId: string; isEmriId: number }[]> {
   return db.sorgu(

@@ -492,6 +492,15 @@ export function elleKalemIhlalleri(g: { tur: ElleTuru; yon: KalemYonu; istenenTa
 // Aday (kalemi olmayan kaynak). Fason adımı sırası gelmiş ve gidecek parça varsa hazırdır; emir bitince ürün kalemi kendiliğinden açılır,
 // bitmemiş emir hazır değildir. Tarihsiz aday ve günü aralığın sonundan önce olan (gecikmiş dahil) listede kalır.
 export const fasonAdayiHazir = (g: { siradaki: boolean; gonderilebilir: number; gonderilen: number }): boolean => g.siradaki && g.gonderilebilir > g.gonderilen;
+export const FASON_GIDISI_ACIK = 'Bu fason adımının gidişi zaten bırakılmış; listeyi yenileyin.';
+// 4699: gidecek adedi olan fason adımının yeri ve bırakma anahtarı. kalem: hareketi yazılmamış açık gidiş kalemi; yoksa adım adaydır ve
+// gidişi adım anahtarıyla açılır. Firması seçilmemiş adım bırakılmaz (gidiş firmasız yazılmaz).
+export function gidisYeri(f: { isEmriId: number; firmaId: number | null }, kalem: { id: number; asama: TumIsAsamasi } | null): { asama: 'birakilir' | 'depoda' | 'sevkiyatta' | 'firma-yok'; birak: string | null } {
+  if (f.firmaId === null) return { asama: 'firma-yok', birak: null };
+  if (kalem === null) return { asama: 'birakilir', birak: `fason:${String(f.isEmriId)}` };
+  if (kalem.asama === 'hazir') return { asama: 'birakilir', birak: `kalem:${String(kalem.id)}` };
+  return { asama: kalem.asama === 'depoda' ? 'depoda' : 'sevkiyatta', birak: null };
+}
 export const adayListede = (hazirTarihi: string | null, bitis: string): boolean => hazirTarihi === null || hazirTarihi <= bitis;
 export function emirIlerlemesi(tamam: number, toplam: number, siradakiOp: number | null): string | null {
   if (toplam === 0) return null;
