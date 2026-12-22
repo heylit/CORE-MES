@@ -1842,6 +1842,9 @@ export function teslimAdimiBul<A extends TeslimRotaAdimi>(adimlar: readonly A[],
   const cikti = parcaninCiktigiAdim(adimlar, parcaStatuId);
   return cikti === null ? null : rotadaHemenSonrakiler(adimlar, cikti).find((a) => a.istasyonId === hedefIstasyonId) ?? null;
 }
+// 4706: depoda duran, hangi istasyona gideceği bilinmeyen hammaddenin kartındaki sonraki adım: rotanın bitmemiş ilk adımı.
+export const ilkAcikAdim = <A extends TeslimRotaAdimi>(adimlar: readonly A[]): A | null =>
+  rotaSirasi(adimlar).find((a) => a.durum !== 'tamam' && a.durum !== 'iptal') ?? null;
 // Adıma bağlanmamış teslimde parçanın rotada sıradaki adımı (etiket ve okutma gösterir, iş açmaz); adım çıktısı olmayan parçada null.
 export function parcaninSiradakiAdimi<A extends TeslimRotaAdimi>(adimlar: readonly A[], parcaStatuId: number | null): A | null {
   const cikti = parcaninCiktigiAdim(adimlar, parcaStatuId);

@@ -10,4 +10,6 @@ export { gkkOzetiCozucusuKaydet } from './servis.ts';
 
 // 4596 M10: açılış paletinin etiketi basıldı mı; stok kablolamayla bağlar.
 export { acilisBasilmisSatirlar } from './servis.ts';
+// 4706: üretim lotunun malzeme kartı basıldı mı; stok kablolamayla bağlar.
+export { kartiBasilmisLotlar } from './servis.ts';
 export type { GkkOzetiCozucusu } from './servis.ts';

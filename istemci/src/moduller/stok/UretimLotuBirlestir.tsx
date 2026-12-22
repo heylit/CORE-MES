@@ -1,16 +1,17 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
 import type { UretimLotuBirlesmeCevabi, UretimLotuBirlestirCevabi, UretimLotuBirlestirGovdesi, UretimLotuSoyuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { DurumKutusu, Dugme, Pencere, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { miktarMetni, zamanMetni } from './gorunum.ts';
-import { korumaliPost, useStokKomutu } from './ortak.tsx';
-import { RefakatKartPenceresi } from './RefakatKarti.tsx';
+import { korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
+import { malzemeKartiAdresi, useKartDurumu } from './teslim-etiketi.tsx';
 
 // 4620 D6: elle birleştirme penceresi (Stok Merkezi > Üretim lotları). Aynı emrin, aynı malzeme lotundan (döküm), aynı yerde, aynı
 // son operasyon ve kalitedeki lotları yeni harfli tek lota toplar; eski kartlar "birleşti" olur. Koşul tutmazsa neden yazılır, Birleştir
-// kapalıdır. Kayıttan sonra yeni kart basılır.
+// kapalıdır. Kayıttan sonra yeni lotun malzeme kartı bu cihazın yazıcısına gider; yazıcı yoksa Basılacaklar'da bekler.
 type SeciliLot = UretimLotuBirlesmeCevabi['lotlar'][number];
 const YOK = '—';
 const LOT_SUTUNLARI: readonly Sutun<SeciliLot>[] = [
@@ -26,10 +27,16 @@ export function UretimLotuBirlestirPenceresi({ lotIdler, kapat, birlesti }: { lo
   const idler = lotIdler.join(',');
   const q = useQuery({ queryKey: [...anahtarlar.hepsi, 'uretim-lotu-birlesme', idler], queryFn: () => api.get<UretimLotuBirlesmeCevabi>(`/stok/uretim-lotlari/birlestirme?idler=${idler}`) });
   const [sonuc, setSonuc] = useState<UretimLotuBirlestirCevabi | null>(null);
-  const [kart, setKart] = useState<number | null>(null);
-  const birlestir = useStokKomutu((g: UretimLotuBirlestirGovdesi) => korumaliPost<UretimLotuBirlestirCevabi>('/stok/uretim-lotlari/birlestir', g).then((c) => { setSonuc(c); birlesti?.(); return c; }), 'Lotlar birleşti.');
+  const git = useNavigate();
+  const merkez = useIslem('sayfa.etiket-merkezi');
+  const kart = useKartDurumu();
+  const birlestir = useStokKomutu((g: UretimLotuBirlestirGovdesi) => korumaliPost<UretimLotuBirlestirCevabi>('/stok/uretim-lotlari/birlestir', g).then((c) => {
+    setSonuc(c);
+    birlesti?.();
+    kart.bas([c.yeni.id]);
+    return c;
+  }), 'Lotlar birleşti.');
   const v = q.data;
-  if (kart !== null) return <RefakatKartPenceresi id={kart} kapat={() => setKart(null)} />;
   return (
     <Pencere acik kapat={kapat} baslik="Lotları birleştir" tur="yan"
       alt={sonuc ? <Dugme onClick={kapat}>Kapat</Dugme> : (
@@ -41,10 +48,13 @@ export function UretimLotuBirlestirPenceresi({ lotIdler, kapat, birlesti }: { lo
       )}>
       {v === undefined ? <DurumKutusu durum={q.isError ? 'hata' : 'yukleniyor'} hata={q.error} yenile={() => void q.refetch()} /> : sonuc ? (
         <div className="tc-ulot-bol">
-          <p role="status">{`${sonuc.yeni.lotNo} doğdu; ${sonuc.birlesenler.join(', ')} birleşti. Yeni kartı basın.`}</p>
-          <div className="tc-ulot-bol-kartlar">
-            <Dugme simge="printer" onClick={() => setKart(sonuc.yeni.id)}>{`${sonuc.yeni.lotNo} kartı`}</Dugme>
-          </div>
+          <p role="status">{`${sonuc.yeni.lotNo} doğdu; ${sonuc.birlesenler.join(', ')} birleşti. Eski kartların yerine yeni kartı takın.`}</p>
+          <p role="status">{kart.metin('Kart')}</p>
+          {merkez && (
+            <div className="tc-ulot-bol-kartlar">
+              <Dugme simge="printer" onClick={() => { void git(malzemeKartiAdresi([sonuc.yeni.id])); }}>{`${sonuc.yeni.lotNo} kartı`}</Dugme>
+            </div>
+          )}
         </div>
       ) : (
         <div className="tc-ulot-bol">

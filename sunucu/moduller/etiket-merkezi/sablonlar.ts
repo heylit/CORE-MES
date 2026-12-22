@@ -63,6 +63,9 @@ const ALANLAR_TEMEL: Record<SablonTuru, { anahtar: string; ad: string }[]> = {
     { anahtar: 'qr', ad: 'Kod (TS)' }, { anahtar: 'turEtiketi', ad: 'Tür (DEPO, OP ÇIKIŞI)' }, { anahtar: 'tsNo', ad: 'Teslim no' }, { anahtar: 'parca', ad: 'Parça no ve adı' }, { anahtar: 'adet', ad: 'Adet' },
     { anahtar: 'statu', ad: 'Statü (adım sonrası)' }, { anahtar: 'yapildigi', ad: 'Çıktığı yer ve adım' }, { anahtar: 'sonraki', ad: 'Sonraki adım' },
     { anahtar: 'emirNo', ad: 'Emir no' }, { anahtar: 'lot', ad: 'Lot' }, { anahtar: 'gonderen', ad: 'Gönderen ve zaman' },
+    { anahtar: 'kartAdi', ad: 'Etiketin adı (malzeme kartı ya da etiketi)' }, { anahtar: 'kartNo', ad: 'Üretim lotu no, yoksa teslim no' }, { anahtar: 'altNo', ad: 'Teslim no ya da lot, küçük' },
+    { anahtar: 'cikanOp', ad: 'Çıktığı adım (OP) ya da DEPO' }, { anahtar: 'cikanYer', ad: 'Çıktığı yerin adı' }, { anahtar: 'sonrakiOp', ad: 'Sonraki adım (OP) ya da DEPO, SEVK' }, { anahtar: 'sonrakiYer', ad: 'Sonraki yerin adı' },
+    { anahtar: 'statuUst', ad: 'Statü, ilk satır' }, { anahtar: 'statuAlt', ad: 'Statü, ikinci satır (sonrası)' }, { anahtar: 'gonderenKisi', ad: 'Gönderen' }, { anahtar: 'gonderenZaman', ad: 'Gönderme zamanı' },
   ],
   deneme: [{ anahtar: 'qr', ad: 'Kod (DataMatrix)' }, { anahtar: 'kimlik', ad: 'Kod (QR, yalnız kimlik)' }, { anahtar: 'yazici', ad: 'Dil ve çözünürlük' }],
 };
@@ -70,7 +73,7 @@ export const ALANLAR: Record<SablonTuru, { anahtar: string; ad: string }[]> = Ob
   Object.entries(ALANLAR_TEMEL).map(([tur, liste]) => [tur, tur === 'deneme' ? liste : [...liste, ...KOD_ALANLARI]]),
 ) as Record<SablonTuru, { anahtar: string; ad: string }[]>;
 
-type Ek = { ters?: boolean; kosul?: string; mono?: boolean; ortala?: boolean };
+type Ek = { ters?: boolean; kosul?: string; mono?: boolean; ortala?: boolean; saga?: boolean };
 // Kod yeri: DataMatrix (varsayılan) ya da QR; alan özet kodu (CM1) taşır, yazıcı denemesinde ikinci kod yalnız kimliği.
 const kodOge = (x: number, y: number, boyut: number, alan = 'qr', simge?: 'dm' | 'qr') => ({ tur: 'kod' as const, x, y, boyut, alan, ...(simge === undefined ? {} : { simge }) });
 const metin = (x: number, y: number, genislik: number, yukseklik: number, yaziMm: number, alan: string, kalin = false, ek: Ek = {}) =>
@@ -192,6 +195,25 @@ const denemeBloklari = [
   ozel('piktogram yazısı', 3.2, (y, yer) => [metin(yer.bx, y, yer.bw, 2.8, 2.2, '=Piktogram 5,6 mm')]),
 ];
 
+// 4706 (karar A): malzeme kartı ve teslim etiketi çizgili form tablosudur. Hücrede küçük başlık üstte, değer altta; sonraki adım
+// siyah zeminde uzaktan okunur, kod sağ üstte kendi hücresindedir.
+const formHucresi = (x: number, y: number, genislik: number, yukseklik: number, ad: string, alan: string, yaziMm: number) =>
+  [metin(x + 2, y + 1.6, genislik - 4, 2.8, 2.3, `=${ad}`), metin(x + 2, y + 5.2, genislik - 3, yukseklik - 5.8, yaziMm, alan, true)];
+const malzemeFormu = [
+  kutu(3, 3, 94, 94, 0.6),
+  bandKutusu(3, 3, 94, 12), metin(5, 6.1, 48, 7, 4.8, 'kartAdi', true, { ters: true }), metin(53, 6.1, 42, 7, 4.8, 'kartNo', true, { ters: true, saga: true }),
+  ...formHucresi(3, 15, 62, 19, 'PARÇA', 'parca', 5), kutu(3, 34, 62, 0.3),
+  ...formHucresi(3, 34, 62, 15, 'EMİR NO', 'emirNo', 5), metin(20, 35.2, 43.5, 3.6, 2.8, 'altNo', true, { saga: true }),
+  kutu(65, 15, 0.3, 34), kodOge(67.5, 17, 27),
+  kutu(3, 49, 94, 0.6, 0.6),
+  metin(5, 50.6, 30, 2.8, 2.3, '=ÇIKTIĞI'), metin(5, 54.4, 31, 7, 5.8, 'cikanOp', true), metin(5, 63, 31, 15, 3.6, 'cikanYer', true),
+  bandKutusu(37, 49, 60, 31), metin(40, 50.6, 40, 2.8, 2.3, '=SONRAKİ', false, { ters: true }),
+  metin(40, 54, 55, 13, 10.6, 'sonrakiOp', true, { ters: true }), metin(40, 68, 55, 11.4, 5, 'sonrakiYer', true, { ters: true }),
+  kutu(3, 80, 94, 0.6, 0.6),
+  ...formHucresi(3, 80, 34, 17, 'ADET', 'adet', 6), kutu(37, 80, 0.3, 17), ...formHucresi(37, 80, 28, 17, 'STATÜ', 'statuUst', 3.8), metin(39, 89.9, 25, 4.8, 3.8, 'statuAlt', true), kutu(65, 80, 0.3, 17),
+  metin(67, 81.6, 28, 2.8, 2.3, '=GÖNDEREN'), metin(67, 85.2, 29, 7.3, 3, 'gonderenKisi', true), metin(67, 92.7, 29, 3.8, 2.8, 'gonderenZaman', true),
+];
+
 // 4602 (kullanıcı 18.12: bütün etiketler standart 100x100): her türün ilk şablonu 100x100'dür, böylece türün varsayılanı olur.
 // Refakat kartı (15 satırlık işlem tablosu) ve yazıcı denemesi kendi ölçüsünde kalır.
 const KARE_SABLONLARI = (): Sablon[] => [
@@ -199,14 +221,7 @@ const KARE_SABLONLARI = (): Sablon[] => [
   buyukKodKare('malzeme-100x100', 'Malzeme 100x100', 'malzeme', 'MALZEME', 'malzeme', 'kod', 10, 'kart'),
   buyukKodKare('istasyon-100x100', 'Yer 100x100 · Teslim yeri', 'istasyon', 'TESLİM YERİ', 'tezgah', 'kod', 12, 'ad'),
   kare('malzeme-etiketi-100x100', 'Lot etiketi 100x100', 'lot', { turAdi: 'MALZEME', simge: 'bantSimge', simgeAlani: true, cerceve: 'cerceve', bloklar: malzemeKareBloklari }),
-  kare('teslim-100x100', 'Malzeme etiketi · teslim 100x100', 'teslim', {
-    turAdi: 'MALZEME', simge: 'siyah:refakat', bloklar: [
-      ortakBaslik('tsNo'), ana('parca', 4.4), rotaBandi,
-      yanSatir([['ADET', 'adet', 0.35], ['STATÜ', 'statu', 0.65]], 2.8),
-      yanSatir([['EMİR', 'emirNo', 0.5], ['LOT', 'lot', 0.5]]),
-      yanSatir([['GÖNDEREN', 'gonderen', 1]]),
-    ],
-  }),
+  { anahtar: 'teslim-100x100', ad: 'Malzeme kartı ve etiketi 100x100', tur: 'teslim', genislik: 100, yukseklik: 100, ogeler: malzemeFormu },
   kare('malzeme-durum-100x100', 'Malzeme etiketi 100x100', 'kalite-durum', { turAdi: 'MALZEME', simge: 'bantSimge', simgeAlani: true, cerceve: 'cerceve', bloklar: malzemeKareBloklari }),
   kare('hatali-parca-100x100', 'Hatalı parça 100x100', 'hatali-parca', {
     turAdi: 'HATALI PARÇA', simge: 'kararSimge', simgeAlani: true, cerceve: 'redCerceve',
@@ -369,9 +384,11 @@ export const ORNEK_DEGERLER: Record<SablonTuru, AlanDegerleri> = {
     kararSimge: 'cizgili:bekliyor', redCerceve: null,
   },
   teslim: {
-    qr: ozetOrnegi('TS:124', { UE: '4512', ADT: '40', OP: '20', LOT: 'LT-000123' }), tsNo: 'TS-000124', parca: 'ORN-FL-01 · Örnek flanş',
+    qr: ozetOrnegi('TS:124', { UE: '4512', ADT: '40', OP: '30', LOT: 'UL-2600001' }), tsNo: 'TS-000124', parca: 'ORN-FL-01 · Örnek flanş',
     adet: '40 adet', statu: 'OP 20 sonrası', yapildigi: 'OP 20 Örnek Freze 1', sonraki: 'OP 30 Örnek Kontrol', emirNo: 'UE-004512',
-    lot: 'LT-000123', gonderen: 'Örnek Operatör · 11.12.2026 14:05', turEtiketi: 'OP ÇIKIŞI',
+    lot: 'UL-2600001', gonderen: 'Örnek Operatör · 11.12.2026 14:05', turEtiketi: 'OP ÇIKIŞI',
+    kartAdi: 'MALZEME KARTI', kartNo: 'UL-2600001', altNo: 'Teslim TS-000124', cikanOp: 'OP 20', cikanYer: 'Örnek Freze 1', sonrakiOp: 'OP 30', sonrakiYer: 'Örnek Kontrol',
+    statuUst: 'OP 20', statuAlt: 'sonrası', gonderenKisi: 'Örnek Operatör', gonderenZaman: '11.12.2026 14:05',
   },
   // Deneme kodu genişletilmiş setin en uzunu kadardır (ORN- veri): yazıcı ve okuyucu en kötü durumda sınanır; ikinci kod eski QR'dır.
   deneme: {

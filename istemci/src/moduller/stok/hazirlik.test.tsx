@@ -208,6 +208,59 @@ describe('Hazırlık: malzeme istekleri', () => {
     expect(istekler.find((i) => i.yol === '/stok/toplamalar' && i.yontem === 'POST')!.govde).toEqual({ ad: 'Torna 1 hazırlığı', istekIdler: [31, 34], hedef: { istasyonId: 4 } });
   });
 
+  // 4706: kart, lotu doğuran ekranda basılır (hazırlığın bitişi ve kişiye teslim); numarasız refakat kaydı basılmaz.
+  const KART_BASAN: Kullanici = { ...DEPOCU, islemler: [...DEPOCU.islemler, 'etiket-merkezi.bas'] };
+  const KART_YOLU = '/etiket-merkezi/sablonlar/teslim-100x100/bas';
+  const DOGAN = [{ id: 80, etiket: 'UL-2600001', uretimLotu: true }, { id: 81, etiket: 'UL-2600002', uretimLotu: true }, { id: 70, etiket: 'ORN-UE-7-P70' }];
+  const teslimYazicisi = () => cihazYazicisiKaydet('teslim', { yaziciId: 3, yaziciAd: 'Depo yazıcısı', sablonAnahtar: 'teslim-100x100', sablonAd: 'Malzeme kartı 100x100' });
+  const kartlar = (istekler: { yol: string; govde?: unknown }[]) => istekler.filter((i) => i.yol === KART_YOLU).map((i) => i.govde);
+  const listeAyrintisi = async () => {
+    const AYRINTI = {
+      toplama: { id: 3, no: 'TL-000003', ad: 'Torna 1 hazırlığı', durum: 'topluyor', acilis: '2026-10-14T09:00:00+03:00', kapanis: null, kisiAd: 'D', kapatanKisiAd: null, adimSayisi: 0, toplanan: 0, eksikVar: false, surum: 1 },
+      kalemler: [], adimlar: [], hedef: { konumId: 20, kod: 'HZR', ad: 'Hazırlık', istasyonId: null }, istekler: [],
+    };
+    const istekler = sunucuKur(KART_BASAN, {
+      'GET /stok/malzeme-istekleri': () => json(200, liste([])), 'GET /stok/toplamalar': () => json(200, BOS_LISTELER),
+      'GET /stok/toplamalar/3': () => json(200, AYRINTI),
+      'POST /stok/toplamalar/3/kapat': () => json(200, { ...AYRINTI, toplama: { ...AYRINTI.toplama, durum: 'bitti' }, acilanKartlar: DOGAN }),
+      [`POST ${KART_YOLU}`]: () => json(200, { baskiId: 1, sonuc: 'gonderildi', ileti: null }),
+    });
+    ac('/stok/hazirlik/3');
+    fireEvent.click(await screen.findByRole('button', { name: 'Bitir' }));
+    return istekler;
+  };
+  it('4706: hazırlık bitince doğan lotların malzeme kartı bu cihazda basılır', async () => {
+    teslimYazicisi();
+    const istekler = await listeAyrintisi();
+    expect(await screen.findByText('Liste kapatıldı. Malzeme kartı basıldı · UL-2600001, UL-2600002')).toBeTruthy();
+    await waitFor(() => expect(kartlar(istekler)).toEqual([{ yaziciId: 3, adet: 1, kayit: { tur: 'malzeme-karti', idler: [80, 81] } }]));
+  });
+
+  it('4706: yazıcı yoksa kartlar Basılacaklar\'da bekler, liste yine kapanır', async () => {
+    const istekler = await listeAyrintisi();
+    expect(await screen.findByText("Liste kapatıldı. Malzeme kartı (UL-2600001, UL-2600002) Basılacaklar'da (bu cihazda yazıcı seçili değil).")).toBeTruthy();
+    expect(kartlar(istekler)).toEqual([]);
+  });
+
+  it('4706: kişiye teslimde doğan lotun kartı basılır', async () => {
+    teslimYazicisi();
+    const istekler = sunucuKur(KART_BASAN, {
+      'GET /stok/malzeme-istekleri': () => json(200, liste([KISIYE])), 'GET /stok/toplamalar': () => json(200, BOS_LISTELER), 'GET /stok/ara': KABUL_ARA,
+      'GET /stok/teslim-kutusu': () => json(200, KUTU),
+      'GET /stok/teslim-kutusu/yerdeki-stok': () => json(200, { satirlar: [{ malzemeId: 901, kod: 'HM-1', ad: 'Deneme sac', partiId: 8, partiEtiketi: 'TP-8', statuId: null, miktar: '5' }] }),
+      'POST /stok/malzeme-istekleri/32/teslim-et': () => json(200, { istek: KISIYE, acilanKartlar: [DOGAN[0]] }),
+      [`POST ${KART_YOLU}`]: () => json(200, { baskiId: 1, sonuc: 'gonderildi', ileti: null }),
+    });
+    ac('/stok/hazirlik');
+    fireEvent.click(within((await screen.findByText('MI-000032')).closest('tr')!).getByRole('button', { name: 'Teslim et' }));
+    const pencere = await elleAc();
+    await konumSec(pencere, 'Hangi konumdan', 'KAB', 'KABUL');
+    fireEvent.change(await within(pencere).findByRole('combobox', { name: /Parti ve statü/ }), { target: { value: '8:-' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Teslim edildi' }));
+    expect(await screen.findByText('MI-000032 teslim edildi; malzeme istasyona taşındı. Malzeme kartı basıldı · UL-2600001')).toBeTruthy();
+    await waitFor(() => expect(kartlar(istekler)).toEqual([{ yaziciId: 3, adet: 1, kayit: { tur: 'malzeme-karti', idler: [80] } }]));
+  });
+
   it('depo işlemi olmayan listeyi görür, düğme ve seçim görmez', async () => {
     sunucuKur(OKUYUCU, { 'GET /stok/malzeme-istekleri': () => json(200, liste([ISTEK])), 'GET /stok/toplamalar': () => json(200, BOS_LISTELER) });
     ac('/stok/hazirlik');

@@ -2,8 +2,8 @@ import type { KayitTuru } from '#paylasilan/sozlesme/etiket-merkezi.ts';
 
 // Olaydan doğan etiket işleri: hangi olayda, hangi ekranda düğme çıkar, hangi etiket, kaç kopya, Basılacaklar'a düşer mi ve olay
 // ekranındaki düğme tek dokunuşla basabilir mi (2916 a). Sunucu hiçbir etiketi kendiliğinden basmaz; kişi düğmeye basar. İstisna malzeme
-// etiketidir (4404: "Etiket bas ve teslim et" teslimin etiketini bu cihazın varsayılan yazıcısına basar). Refakat kartı 4404 D5'ten beri
-// açılınca basılmaz; 4595 a'dan beri kâğıdı isteğe bağlıdır, emrin ayrıntısından ya da Etiket Merkezi'nden basılır.
+// etiketidir (4404: "Etiket bas ve teslim et" teslimin etiketini bu cihazın varsayılan yazıcısına basar). Üretim lotunun
+// malzeme kartı da (4706) lotu doğuran ekranda basılır. Refakat kartının kâğıdı isteğe bağlıdır (4595 a), emrin ayrıntısından basılır.
 // Liste depodaki düğmelerden çıkarılmıştır (EtiketMerkeziDugmesi ve `/etiket-merkezi?tur=` bağlantıları); yeni düğme eklenince buraya da
 // satır eklenir, test her kayıt türünün listede olduğunu bekler.
 export interface OtomatikIs {
@@ -36,12 +36,16 @@ export const OTOMATIK_ISLER: readonly OtomatikIs[] = [
     anahtar: 'malzeme', olay: 'Malzeme kodu etiketi (raf, kutu)', tur: 'malzeme', kopya: '1', basilacaklar: false, tekDokunus: 'evet',
     ekranlar: [{ ad: 'Stok · Malzemeler', yol: '/stok/malzemeler' }, { ad: 'Hızlı işlem', yol: '/stok' }],
   },
-  // 4404 D5, 4595 a: sahada malzeme etiketi dolaşır; refakat kaydı teslimle açılır, kâğıdı basılmaz, Basılacaklar'da bekler. Kâğıt
-  // isteğe bağlıdır: emrin Refakat kartları bölümündeki düğme ve kart listeleri Etiket Merkezi'ni açar.
+  // 4706: üretim lotunun kâğıdı malzeme kartıdır. Lotu doğuran ekran basar; yazıcı yoksa ya da hata verirse Basılacaklar'da kalır.
   {
-    anahtar: 'refakat', olay: 'Refakat kartı açılınca (emre lot verilince)', tur: 'refakat-partisi', kopya: '2 (Kopya 1/2, 2/2)', basilacaklar: true, tekDokunus: 'basilacaklarda',
-    ekranlar: [{ ad: 'Üretim emri · Refakat kartları, Bas', yol: '/uretim-emirleri' }, { ad: 'Stok · Üretim lotları, Böl', yol: '/stok/uretim-lotlari' }, { ad: 'Üretim Terminali · Hatalı', yol: '/arkon' }],
-    neden: 'Kart kendiliğinden basılmaz (sahada malzeme etiketi dolaşır); kâğıt isteğe bağlıdır, Basılacaklar\'dan ya da emrin ayrıntısından basılır. Üretim lotu bölününce iki lotun, hatalı ayrılınca kalan sağlamların kartı cihazın yazıcısına basılır.',
+    anahtar: 'malzeme-karti', olay: 'Üretim lotu doğunca (hazırlık, teslim, bölme, hatalı ayırma)', tur: 'malzeme-karti', kopya: 'Lot başına 1', basilacaklar: true, tekDokunus: 'evet',
+    ekranlar: [{ ad: 'Stok · Hazırlık, Bitir ve Teslim et', yol: '/stok/hazirlik' }, { ad: 'Stok · Üretim lotları, Böl', yol: '/stok/uretim-lotlari' }, { ad: 'Üretim Terminali · Hatalı', yol: '/arkon' }],
+  },
+  // 4595 a, 4706: refakat kartının kâğıdı isteğe bağlıdır; işler malzeme kartıyla ilerler.
+  {
+    anahtar: 'refakat', olay: 'Refakat kartı istenince (elle)', tur: 'refakat-partisi', kopya: '2 (Kopya 1/2, 2/2)', basilacaklar: true, tekDokunus: 'basilacaklarda',
+    ekranlar: [{ ad: 'Üretim emri · Refakat kartları, Bas', yol: '/uretim-emirleri' }],
+    neden: 'Kart kendiliğinden basılmaz; kâğıt isteğe bağlıdır, Basılacaklar\'dan ya da emrin ayrıntısından basılır.',
   },
   // 4404: istasyona yolda açılan her teslim malzeme etiketidir; yazıcı yoksa ya da hata verirse Basılacaklar'da kalır.
   {

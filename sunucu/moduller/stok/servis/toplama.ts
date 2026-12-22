@@ -199,7 +199,8 @@ export async function toplamaKapat(db: Db, k: IstekKisisi, id: number, g: { suru
       const hedef = await sorgular.toplamaHedefi(db, id);
       if (hedef === null) throw cakisma('Üretim lotu hazırlığı bir depo konumunda biter; listenin teslim yeri yok.');
       const adimlar = (await sorgular.toplamaAdimlari(db, id)).flatMap((a) => (a.toplanan === null ? [] : [{ adimId: a.id, malzemeId: a.malzemeId, partiId: a.partiId, toplanan: binde(a.toplanan) }]));
-      await hazirliktaDogur(db, kisiId, { konumId: hedef.konumId, adimlar, istekler: lotIstekleri });
+      const doganlar = await hazirliktaDogur(db, kisiId, { konumId: hedef.konumId, adimlar, istekler: lotIstekleri });
+      return { ...await toplamaAyrintisi(db, id), acilanKartlar: doganlar.map((l) => ({ id: l.id, etiket: l.lotNo, uretimLotu: true as const })) };
     }
   }
   return toplamaAyrintisi(db, id);

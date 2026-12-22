@@ -270,20 +270,20 @@ describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
     assert.equal(Number((await o().vt.tek<{ m: string }>('SELECT COALESCE(sum(miktar), 0)::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND parti_id IS NULL',
       [h, hazirlikKonumu]))!.m), 3, 'HM partisiz bakiyede hazırlık konumunda bekler');
     const b = await istek<{ bekleyenler: { tur: string; id: number; baslik: string }[] }>('depo', 'GET', '/etiket-merkezi/bekleyenler');
-    assert.equal(b.govde.bekleyenler.find((x) => x.tur === 'refakat-partisi' && x.id === l[0]!.id)?.baslik, l[0]!.lotNo, 'lotsuz kaynaklı lotun kartı da basılacaklarda (D2b)');
+    assert.equal(b.govde.bekleyenler.find((x) => x.tur === 'malzeme-karti' && x.id === l[0]!.id)?.baslik, l[0]!.lotNo, 'lotsuz kaynaklı lotun kartı da basılacaklarda (D2b)');
   });
 
-  test('D2b: doğan lotun refakat kartı ayar kapalıyken de Basılacaklar\'da; kart UL numarasını ve kaynak lotu basar', async () => {
+  test('D2b, 4706: doğan lotun malzeme kartı refakat kâğıdı ayarı kapalıyken de Basılacaklar\'da; istenirse refakat kartı UL numarasını ve kaynak lotu basar', async () => {
     const { lt, i, e } = await hazirlik('2');
     const t = toplamaAyrintiCevabi.parse((await listeAc([i.id], { konumId: hazirlikKonumu })).govde);
     assert.equal((await toplaVeBitir(t)).durum, 200);
     const ul = (await lotlar()).find((x) => x.uretimEmriId === e)!;
     const b = await istek<{ bekleyenler: { tur: string; id: number; baslik: string; ayrinti: string }[] }>('depo', 'GET', '/etiket-merkezi/bekleyenler');
     assert.equal(b.durum, 200, JSON.stringify(b.govde));
-    const satir = b.govde.bekleyenler.find((x) => x.tur === 'refakat-partisi' && x.id === ul.id);
+    const satir = b.govde.bekleyenler.find((x) => x.tur === 'malzeme-karti' && x.id === ul.id);
     assert.ok(satir, 'refakat kâğıdı ayarı kapalı (varsayılan) iken UL kartı bekler (E2)');
+    assert.ok(!b.govde.bekleyenler.some((x) => x.tur === 'refakat-partisi' && x.id === ul.id), 'refakat kartı ayrıca istenmez');
     assert.equal(satir.baslik, ul.lotNo);
-    assert.match(satir.ayrinti, new RegExp(`Lot ${lt.lotNo}`));
     // Refakat kartı yalnız malzemeli (ürünü belli) emre basılır.
     await o().sahip.sorgu('UPDATE uretim_emri SET malzeme_no = $2 WHERE id = $1', [e, await kart('mamul')]);
     const c = await istek<{ kayitlar: { id: number; baslik: string }[]; eksikler: number[]; onizleme: { tur: string; satirlar?: string[]; veri?: string }[] }>(

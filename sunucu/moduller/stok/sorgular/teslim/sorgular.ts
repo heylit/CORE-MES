@@ -4,6 +4,7 @@ import { aramaSade, basDeseni, icindeDeseni } from '#paylasilan/kayit-aramasi.ts
 import type { KaliteDurumu, KonumTuru, TeslimDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { SAYIM_DISI_KONUMLAR } from '../../kurallar.ts';
 import { KULLANILABILIR_SQL, S, TESLIM_SECIMI } from '../ortak/sorgular.ts';
+import { KARTLA_GIDER } from '../uretim-lotu/sorgular.ts';
 
 // ---- Malzeme · Teslim (kart #1208) ----------------------------------------------------------------------------------------
 // İstasyonun stok konumu: istasyondan kendiliğinden açılır; aynı istasyona eşzamanlı ikinci açılış satır döndürmez, çağıran okur.
@@ -287,12 +288,12 @@ export const istasyonlardanEmirTeslimleri = (db: Db, emirIdleri: readonly number
 export const konumdanEmirTeslimListesi = (db: Db, konumId: number, uretimEmriId: number, sinir: number): Promise<TeslimHam[]> =>
   db.sorgu(`${TESLIM_SECIMI} WHERE t.kaynak_konum_id = $1 AND t.uretim_emri_id = $2 AND t.durum IN ('yolda', 'teslim') ORDER BY t.id DESC LIMIT $3`, [konumId, uretimEmriId, sinir]);
 // 4404: malzeme etiketi bekleyen teslimler: istasyona giden, yoldaki ve aralık içinde gönderilen (alınan teslimin etiketi beklemez).
-// 4570: tamamı teslimsiz üretim etiketiyle etiketli teslim beklemez (etiketi zaten basılı).
+// 4570: tamamı teslimsiz üretim etiketiyle etiketli teslim beklemez (etiketi zaten basılı). 4706: lotun kartıyla giden teslim de beklemez.
 export interface EtiketTeslimiHam { id: number; no: string; malzemeId: number; miktar: string; uretimEmriId: number | null; gonderim: string }
 export const etiketTeslimleri = (db: Db, baslangic: string): Promise<EtiketTeslimiHam[]> =>
   db.sorgu(
     `SELECT t.id, t.no, t.malzeme_id AS "malzemeId", t.miktar::text AS miktar, t.uretim_emri_id AS "uretimEmriId", ${zamanMetni('t.gonderim')} AS gonderim
        FROM stok_teslim t JOIN stok_konum h ON h.id = t.hedef_konum_id
-      WHERE t.durum = 'yolda' AND h.tur = 'istasyon' AND t.gonderim >= $1::timestamptz
+      WHERE t.durum = 'yolda' AND h.tur = 'istasyon' AND t.gonderim >= $1::timestamptz AND NOT ${KARTLA_GIDER}
         AND t.miktar > COALESCE((SELECT sum(b.miktar) FROM stok_uretim_etiketi_teslim b WHERE b.teslim_id = t.id), 0)
       ORDER BY t.gonderim, t.id`, [baslangic]);

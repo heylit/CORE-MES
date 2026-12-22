@@ -41,6 +41,8 @@ export const etiketKaliteDegisimleri = (db: Db, baslangic: string): Promise<Etik
 export interface EtiketRefakatVerilisi {
   // 4620 D2b: üretim lotunun numarası (eski kartta null); lotsuz hammaddeden doğan lotun kaynak lotu boştur.
   refakatPartisiId: number; uretimEmriId: number; sira: number; lotNo: string | null; uretimLotNo: string | null; malzemeId: number; verilis: string;
+  // 4706: lotun verilişten sonraki geçerli teslimleri; birinin etiketi lotun kâğıdı yerine geçer.
+  sonrakiTeslimler: number[];
 }
 
 // Depodan emre lot verilişi (2223-2 a): depo lotu emre ayırınca refakat partisi doğar ve kartı basılır. Lotsuz açılan kart lota
@@ -51,7 +53,9 @@ export const etiketRefakatVerilisleri = (db: Db, baslangic: string): Promise<Eti
   `WITH RECURSIVE ${NUMARA_ZINCIRI(`SELECT r.id, r.id, 0 FROM stok_refakat_partisi r WHERE r.durum = 'acik' AND r.birlestigi_refakat_partisi_id IS NULL
           AND EXISTS (SELECT 1 FROM stok_uretim_lotu_soyu b WHERE b.alt_refakat_partisi_id = r.id AND b.tur = 'birlesme')`)}
    SELECT r.id AS "refakatPartisiId", r.uretim_emri_id AS "uretimEmriId", r.sira, p.lot_no AS "lotNo", r.lot_no AS "uretimLotNo", r.malzeme_id AS "malzemeId",
-          ${zamanMetni('o.zaman')} AS verilis
+          ${zamanMetni('o.zaman')} AS verilis,
+          ARRAY(SELECT t.id::int FROM stok_teslim t JOIN stok_parti tp ON tp.id = t.parti_id
+                 WHERE r.lot_no IS NOT NULL AND tp.refakat_partisi_id = r.id AND t.gonderim >= o.zaman AND t.durum IN ('yolda', 'teslim') ORDER BY t.id) AS "sonrakiTeslimler"
      FROM stok_refakat_partisi r LEFT JOIN stok_parti p ON p.id = r.parti_id
      CROSS JOIN LATERAL (
        SELECT greatest(coalesce(r.lota_baglanma_zamani, r.kayit_zamani), max(s.zaman),

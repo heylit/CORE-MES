@@ -15,7 +15,7 @@ import { IstekAdimiSecimi, useIstekAdimi } from './adima-teslim.tsx';
 import { hataMetni, korumaliPost, useIslem } from './ortak.tsx';
 import { adim, binde, bindenMetin, lotPlani, miktarAyarla, okutulanSatir, planaEkle, planToplami, type HazirLot, type Onay, type PlanSatiri, type TeslimLotu } from './teslim-plani.ts';
 import './teslim-penceresi.css';
-import { cevaptakiTeslimler, useTeslimEtiketi } from './teslim-etiketi.tsx';
+import { cevaptakiTeslimler, malzemeKartiAdresi, useTeslimEtiketi } from './teslim-etiketi.tsx';
 
 // Teslim penceresi (3187 a, 3191 a): öneri hazır gelir, lot okutularak ya da dokunarak onaylanır, istek birden çok lottan gönderilir.
 // İki düzen aynı planı gösterir: Öneri kartları (az okuma) ve Hızlı liste (bütün lotlar); seçilen düzen cihazda hatırlanır.
@@ -38,7 +38,7 @@ function Parcali({ parcalar, mono = false }: { parcalar: string[]; mono?: boolea
 const yaz = (b: number): string => miktarMetni(bindenMetin(b));
 
 type Ileti = { ton: 'tamam' | 'uyari' | 'hata'; metin: string } | null;
-type Kart = { id: number; etiket: string };
+type Kart = { id: number; etiket: string; uretimLotu?: true | undefined };
 // 4404 D5: kart kendiliğinden basılmaz; düğme malzemeyle giden kartları Etiket Merkezi'nde açar (kâğıt gerekirse).
 interface Sonuc { tur: 'teslim' | 'sepet'; teslimler: TeslimCevabi['teslim'][]; satirlar: { lot: TeslimLotu; miktar: number; onay: Onay }[]; kartlar: Kart[]; uyarilar: string[] }
 
@@ -145,7 +145,10 @@ function useTeslim(istek: MalzemeIstegi, hazirLot: HazirLot | undefined) {
       // kaynak lottan önce verilmiş üretim lotları bu teslimin kartı değildir. Okunamazsa teslim yine geçerlidir.
       const acik = istek.uretimEmriId === null ? [] : await api.get<RefakatPartileriCevabi>(`/stok/uretim-emirleri/${String(istek.uretimEmriId)}/refakat-partileri`)
         .then((r) => r.partiler.filter((p) => p.durum === 'acik' && p.birlestigi === null && cevaptakiTeslimler(c).some((t) => t.partiId === p.partiId))).catch(() => []);
-      const kartlar = new Map<number, Kart>([...(c.acilanKartlar ?? []), ...acik.map((p) => ({ id: p.id, etiket: p.etiket }))].map((k) => [k.id, k]));
+      const kartlar = new Map<number, Kart>([
+        ...acik.map((p) => ({ id: p.id, etiket: p.etiket })), ...(c.acilanKartlar ?? []),
+        ...cevaptakiTeslimler(c).flatMap((t) => (t.malzemeKarti === undefined ? [] : [{ id: t.malzemeKarti.id, etiket: t.malzemeKarti.lotNo, uretimLotu: true as const }])),
+      ].map((k) => [k.id, k]));
       return { tur: 'teslim', teslimler: [c.teslim, ...(c.ekTeslimler ?? [])], satirlar: dolu, kartlar: [...kartlar.values()],
         uyarilar: (c.acilanKartlar ?? []).flatMap((k) => (k.uyari === undefined ? [] : [k.uyari])) };
     },
@@ -284,6 +287,13 @@ function OneriKarti({ t, s, l }: { t: T; s: PlanSatiri; l: TeslimLotu }) {
   );
 }
 
+// 4706: üretim lotu malzeme kartıyla gider; numarasız kayıt yalnız emir bağıdır, kâğıdı isteğe bağlıdır.
+function gidenKartYazisi(kartlar: readonly Kart[]): string {
+  const adlar = (l: readonly Kart[]) => l.map((k) => k.etiket).join(', ');
+  const lotlar = kartlar.filter((k) => k.uretimLotu === true);
+  const kayitlar = kartlar.filter((k) => k.uretimLotu !== true);
+  return `${lotlar.length > 0 ? ` Malzemeyle giden malzeme kartı: ${adlar(lotlar)}.` : ''}${kayitlar.length > 0 ? ` Refakat kaydı: ${adlar(kayitlar)}.` : ''}`;
+}
 function Sonucu({ t, s }: { t: T; s: Sonuc }) {
   return (
     <div className="tc-stok-tp-sonuc" role="status">
@@ -299,7 +309,7 @@ function Sonucu({ t, s }: { t: T; s: Sonuc }) {
           ))}
         </ul>
         <p className="tc-stok-not">{s.tur === 'teslim'
-          ? `${t.istek.istasyonAd ?? 'İstasyon'} "Teslim al" deyince stok taşınır ve istek kapanır.${s.kartlar.length > 0 ? ` Malzemeyle giden refakat kartı: ${s.kartlar.map((k) => k.etiket).join(', ')}.` : ''}`
+          ? `${t.istek.istasyonAd ?? 'İstasyon'} "Teslim al" deyince stok taşınır ve istek kapanır.${gidenKartYazisi(s.kartlar)}`
           : `Sepetteki satırlar bu istekle ilişkilendirildi. ${t.istek.istasyonAd ? `Sepeti şu istasyona teslim edin: ${t.istek.istasyonAd}` : 'Sepeti istasyona teslim edin'}; istasyon alınca istek kapanır.`}</p>
         {s.uyarilar.length > 0 && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{s.uyarilar.join(' ')}</p>}
       </div>
@@ -317,14 +327,15 @@ export function TeslimPenceresi({ istek, kapat, elle, hazirLot }: { istek: Malze
   const pencere = { acik: true, kapat, baslik, ...(liste ? { tur: 'yan' as const, genis: true } : {}) };
 
   if (t.sonuc !== null) {
-    const kartlar = t.sonuc.kartlar;
+    // 4706: düğme yalnız üretim lotunun malzeme kartı içindir; numarasız refakat kaydının kâğıdı isteğe bağlıdır, emirden basılır.
+    const kartlar = t.sonuc.kartlar.filter((k) => k.uretimLotu === true);
     return (
       <Pencere {...pencere} alt={(
         <>
           <Dugme tur="ikincil" onClick={kapat}>Kapat</Dugme>
           {kartlar.length > 0 && etiketMerkezi && (
-            <Dugme tur="birincil" boyut="ana" simge="printer" onClick={() => { void git(`/etiket-merkezi?tur=refakat-partisi&id=${kartlar.map((k) => String(k.id)).join(',')}`); }}>
-              Refakat kartını bas · {kartlar.length} kart
+            <Dugme tur="birincil" boyut="ana" simge="printer" onClick={() => { void git(malzemeKartiAdresi(kartlar.map((k) => k.id))); }}>
+              Malzeme kartını bas · {kartlar.length} kart
             </Dugme>
           )}
         </>

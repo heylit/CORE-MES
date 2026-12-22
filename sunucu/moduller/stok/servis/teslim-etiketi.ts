@@ -14,10 +14,12 @@ export interface TeslimEtiketi {
   id: number; no: string; durum: TeslimDurumu; malzemeKod: string | null; malzemeAd: string | null; miktar: string; birim: string | null; statuAd: string | null;
   kaynak: { ad: string; opNo: number | null; depo: boolean }; hedef: { ad: string; opNo: number | null; depo: boolean; sevk: boolean };
   uretimEmriId: number | null; emirNo: string | null; lotNo: string | null; gonderenAd: string | null; gonderim: string;
+  // 4706: parça bir üretim lotunun; etiket o lotun malzeme kartıdır.
+  uretimLotu: boolean;
 }
 
 // 4475: depo rafı, kabul alanı ya da zemini etikette "DEPO" yazar; istasyon, ara alan ve kalite alanı yazmaz.
-const depoMu = (u: { tur: string } | undefined): boolean => u !== undefined && (KULLANILABILIR_KONUM_TURLERI as readonly string[]).includes(u.tur);
+export const depoMu = (u: { tur: string } | undefined): boolean => u !== undefined && (KULLANILABILIR_KONUM_TURLERI as readonly string[]).includes(u.tur);
 
 // Sorgular sırayla gider (aynı istemciye eşzamanlı sorgu verilmez). Olmayan kimlik sonuçta yoktur.
 export async function teslimEtiketleri(db: Db, idler: readonly number[]): Promise<TeslimEtiketi[]> {
@@ -35,6 +37,7 @@ export async function teslimEtiketleri(db: Db, idler: readonly number[]): Promis
     const bagli = baglar.filter((b) => b.teslimId === t.id).reduce((s, b) => s + binde(b.miktar), 0n);
     return bagli === 0n ? t.miktar : bindenMetin(binde(t.miktar) - bagli);
   };
+  const lotlu = await sorgular.partiLotlari(db, satirlar.flatMap((t) => (t.partiId === null ? [] : [t.partiId])));
   const sonuc: TeslimEtiketi[] = [];
   for (const t of satirlar) {
     const k = uclar.get(t.kaynakKonumId);
@@ -51,7 +54,7 @@ export async function teslimEtiketleri(db: Db, idler: readonly number[]): Promis
       statuAd: t.statuId === null ? null : statuAdlari.get(t.statuId) ?? null,
       kaynak: { ad: k?.ad ?? k?.kod ?? '', opNo: op.kaynak?.opNo ?? null, depo: depoMu(k) }, hedef,
       uretimEmriId: t.uretimEmriId, emirNo: t.uretimEmriId === null ? null : nolar.get(t.uretimEmriId) ?? null,
-      lotNo: await teslimLotu(db, t), gonderenAd: kisiler.get(t.gonderenKisiId) ?? null, gonderim: t.gonderim,
+      lotNo: await teslimLotu(db, t), gonderenAd: kisiler.get(t.gonderenKisiId) ?? null, gonderim: t.gonderim, uretimLotu: t.partiId !== null && lotlu.has(t.partiId),
     });
   }
   return sonuc;
@@ -76,6 +79,7 @@ export async function uretimEtiketleri(db: Db, idler: readonly number[]): Promis
   const kisiler = await kisiAdlari(db, [...new Set(satirlar.map((t) => t.kisiId))]);
   const nolar = await emirNoHaritasi(db, satirlar.map((t) => t.uretimEmriId));
   const statuAdlari = new Map((await statuler(db)).statuler.map((s) => [s.id, s.ad]));
+  const lotlu = await sorgular.partiLotlari(db, satirlar.flatMap((t) => (t.partiId === null ? [] : [t.partiId])));
   const sonuc: UretimEtiketi[] = [];
   for (const e of satirlar) {
     const k = uclar.get(e.konumId);
@@ -86,7 +90,7 @@ export async function uretimEtiketleri(db: Db, idler: readonly number[]): Promis
       kaynak: { ad: k?.ad ?? k?.kod ?? '', opNo: e.cikisOpNo, depo: false },
       hedef: { ad: e.hedefAd ?? '', opNo: e.hedefOpNo, depo: false, sevk: false, fason: e.fason },
       uretimEmriId: e.uretimEmriId, emirNo: nolar.get(e.uretimEmriId) ?? null,
-      lotNo: await teslimLotu(db, { partiId: e.partiId, uretimEmriId: e.uretimEmriId }), gonderenAd: kisiler.get(e.kisiId) ?? null, gonderim: e.zaman,
+      lotNo: await teslimLotu(db, { partiId: e.partiId, uretimEmriId: e.uretimEmriId }), gonderenAd: kisiler.get(e.kisiId) ?? null, gonderim: e.zaman, uretimLotu: e.partiId !== null && lotlu.has(e.partiId),
     });
   }
   return sonuc;

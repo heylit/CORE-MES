@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
 import type { UretimLotuBolCevabi, UretimLotuBolGovdesi, UretimLotuBolmeCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { DurumKutusu, Dugme, Girdi, Pencere } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { BELIRSIZ_MIKTAR, miktarGirdisi, miktarMetni } from './gorunum.ts';
 import { binde, bindenMetin } from './teslim-plani.ts';
-import { useDogrudanBasim } from '../etiket-merkezi/disari.ts';
-import { korumaliPost, useStokKomutu } from './ortak.tsx';
-import { RefakatKartPenceresi } from './RefakatKarti.tsx';
+import { korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
+import { malzemeKartiAdresi, useKartDurumu } from './teslim-etiketi.tsx';
 
 // 4620 D5b: elle bölme penceresi (Stok Merkezi > Üretim lotları). Giden kısım yeni lot ve yeni kart olur, kalan üst kartta yerinde
 // kalır; numara kökün harf sayacından gelir. Bölünemeyen lotta neden yazılır, Böl kapalıdır. Kayıttan sonra iki kart basılır:
@@ -18,16 +18,14 @@ export function UretimLotuBolPenceresi({ lotId, kapat }: { lotId: number; kapat:
   const [malzemeId, setMalzemeId] = useState<number | null>(null);
   const [miktar, setMiktar] = useState('');
   const [sonuc, setSonuc] = useState<UretimLotuBolCevabi | null>(null);
-  const [kart, setKart] = useState<number | null>(null);
-  const basim = useDogrudanBasim('refakat-partisi', { sessiz: true });
-  const [basildi, setBasildi] = useState<boolean | null>(null);
+  const git = useNavigate();
+  const merkez = useIslem('sayfa.etiket-merkezi');
+  const kart = useKartDurumu();
   const bol = useStokKomutu((g: UretimLotuBolGovdesi) => korumaliPost<UretimLotuBolCevabi>(`/stok/uretim-lotlari/${String(lotId)}/bol`, g).then((c) => {
     setSonuc(c);
-    basim.bas([c.yeni.id, lotId], setBasildi);
+    kart.bas([c.yeni.id, lotId]);
     return c;
   }), 'Lot bölündü.');
-  const kartDurumu = basim.yazici === null ? `İki kart Basılacaklar'da (${basim.eksik === 'yetki' ? 'basma izni yok' : 'bu cihazda yazıcı seçili değil'}).`
-    : basildi === null ? 'İki kart yazıcıya gönderiliyor.' : basildi ? `İki kart basıldı: ${basim.yazici.yaziciAd}.` : "Kartlar basılamadı; Basılacaklar'da bekliyor.";
   const v = q.data;
   const secili = v?.malzemeler.find((m) => m.malzemeId === malzemeId) ?? (v?.malzemeler.length === 1 ? v.malzemeler[0] : undefined);
   const yazilan = miktarGirdisi(miktar);
@@ -35,7 +33,6 @@ export function UretimLotuBolPenceresi({ lotId, kapat }: { lotId: number; kapat:
   const toplam = secili === undefined ? null : binde(secili.miktar);
   const gecerli = girilen !== null && toplam !== null && girilen > 0 && girilen < toplam;
   const engel = v?.engel ?? secili?.engel ?? null;
-  if (kart !== null) return <RefakatKartPenceresi id={kart} kapat={() => setKart(null)} />;
   return (
     <Pencere acik kapat={kapat} baslik={v ? `Lotu böl: ${v.lotNo}` : 'Lotu böl'} tur="yan"
       alt={sonuc ? <Dugme onClick={kapat}>Kapat</Dugme> : (
@@ -48,11 +45,13 @@ export function UretimLotuBolPenceresi({ lotId, kapat }: { lotId: number; kapat:
       {v === undefined ? <DurumKutusu durum={q.isError ? 'hata' : 'yukleniyor'} hata={q.error} yenile={() => void q.refetch()} /> : sonuc ? (
         <div className="tc-ulot-bol">
           <p role="status">{`${sonuc.yeni.lotNo} doğdu (${miktarMetni(sonuc.yeni.miktar)}); ${v.lotNo} yerinde ${miktarMetni(sonuc.ustKalan)} kaldı.`}</p>
-          <p role="status">{kartDurumu}</p>
-          <div className="tc-ulot-bol-kartlar">
-            <Dugme simge="printer" onClick={() => setKart(sonuc.yeni.id)}>{`${sonuc.yeni.lotNo} kartı`}</Dugme>
-            <Dugme simge="printer" onClick={() => setKart(lotId)}>{`${v.lotNo} kartı`}</Dugme>
-          </div>
+          <p role="status">{kart.metin('İki kart')}</p>
+          {merkez && (
+            <div className="tc-ulot-bol-kartlar">
+              <Dugme simge="printer" onClick={() => { void git(malzemeKartiAdresi([sonuc.yeni.id])); }}>{`${sonuc.yeni.lotNo} kartı`}</Dugme>
+              <Dugme simge="printer" onClick={() => { void git(malzemeKartiAdresi([lotId])); }}>{`${v.lotNo} kartı`}</Dugme>
+            </div>
+          )}
         </div>
       ) : (
         <div className="tc-ulot-bol">

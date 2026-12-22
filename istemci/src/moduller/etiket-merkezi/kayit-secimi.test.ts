@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { kayitSecimiOku, kayitSecimiYaz } from './kayit-secimi.ts';
+import { kayitSablonTuru, kayitSecimiOku, kayitSecimiYaz } from './kayit-secimi.ts';
 
 const oku = (s: string) => kayitSecimiOku(new URLSearchParams(s));
 
@@ -11,8 +11,13 @@ describe('kayitSecimiOku', () => {
     expect(oku('tur=lot&id=7')).toEqual({ tur: 'lot', idler: [7] });
     expect(oku('tur=istasyon&id=8,9')).toEqual({ tur: 'istasyon', idler: [8, 9] });
     expect(oku('tur=refakat-partisi&id=12')).toEqual({ tur: 'refakat-partisi', idler: [12] });
+    expect(oku('tur=malzeme-karti&id=12,13')).toEqual({ tur: 'malzeme-karti', idler: [12, 13] });
     expect(oku('tur=malzeme&id=1001')).toEqual({ tur: 'malzeme', idler: [1001] });
     expect(oku('tur=mal-kabul&id=7')).toEqual({ tur: 'mal-kabul', idler: [7] });
+  });
+
+  it('4706: malzeme kartı malzeme etiketinin (teslim) şablonuyla ve yazıcısıyla basılır', () => {
+    expect([kayitSablonTuru('malzeme-karti'), kayitSablonTuru('refakat-partisi')]).toEqual(['teslim', 'refakat']);
   });
 
   it('bilinmeyen tür, boş, sayı olmayan, sıfır, sınır dışı ya da 200 üstü kimlik seçim değildir', () => {

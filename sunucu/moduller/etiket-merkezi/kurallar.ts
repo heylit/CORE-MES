@@ -274,8 +274,8 @@ export function kodAltiYeri(s: Sablon, qrOgesi: SablonOgesi): number {
   return Math.max(0, alt - ust - KOD_ALTI_ARALIK);
 }
 // 4602: uzaktan okutulan yer etiketleri (raf, yer, teslim yeri, malzeme kodu) 100x100'de büyük kodludur; kodun altında kimlik
-// şerit kimliği gibi değil büyük kodun yazısıyla basılır.
-export const BUYUK_KODLU_TABANLAR: ReadonlySet<string> = new Set(['raf-100x100', 'konum-100x100', 'istasyon-100x100', 'malzeme-100x100']);
+// şerit kimliği gibi değil büyük kodun yazısıyla basılır. 4706: malzeme kartı da şeritsiz form tablosudur; kod kendi hücresindedir.
+export const BUYUK_KODLU_TABANLAR: ReadonlySet<string> = new Set(['raf-100x100', 'konum-100x100', 'istasyon-100x100', 'malzeme-100x100', 'teslim-100x100']);
 type QrYerlesimi = Extract<OnizlemeOgesi, { tur: 'kod' }>;
 function qrVeKodu(s: Sablon, o: SablonOgesi, qr: QrYerlesimi): OnizlemeOgesi[] {
   if (o.tur !== 'kod' || qr.veri === '') return [qr];
@@ -339,10 +339,11 @@ function ogeYerlesimi(o: SablonOgesi, veri: AlanDegerleri, sade: boolean): Onizl
   const metin = tekSatir(sade ? sadelestir(ham) : ham);
   const yaziMm = sigdirilmisYazi(metin, o.genislik, o.yukseklik, o.yaziMm, o.kalin);
   const satirlar = satirlaraBol(metin, o.genislik, o.yukseklik, yaziMm, o.kalin);
-  // Yazıcının yerleşik yazı tipi ortalama komutu bilmez; ortalanan yazı en geniş satırın ölçülen genişliğiyle kaydırılır.
-  const genislik = o.ortala ? Math.min(o.genislik, Math.ceil(Math.max(...satirlar.map((m) => metinGenisligi(m, yaziMm, o.kalin))) * 100) / 100) : o.genislik;
+  // Yazıcının yerleşik yazı tipi ortalama komutu bilmez; ortalanan ve sağa yaslanan yazı en geniş satırın ölçülen genişliğiyle kaydırılır.
+  const kaydir = o.ortala ? 0.5 : o.saga ? 1 : 0;
+  const genislik = kaydir > 0 ? Math.min(o.genislik, Math.ceil(Math.max(...satirlar.map((m) => metinGenisligi(m, yaziMm, o.kalin))) * 100) / 100) : o.genislik;
   return {
-    tur: 'metin', x: o.ortala ? yuvarla2(o.x + (o.genislik - genislik) / 2) : o.x, y: o.y, genislik, yaziMm, kalin: o.kalin, satirlar, ...(o.ters ? { ters: true } : {}), ...(o.mono ? { mono: true } : {}),
+    tur: 'metin', x: kaydir > 0 ? yuvarla2(o.x + (o.genislik - genislik) * kaydir) : o.x, y: o.y, genislik, yaziMm, kalin: o.kalin, satirlar, ...(o.ters ? { ters: true } : {}), ...(o.mono ? { mono: true } : {}),
   };
 }
 
@@ -420,7 +421,7 @@ export function kayitUyumHatasi(sablonTuru: string, kayitTuru: KayitTuru | null)
 // Refakat partisi refakat şablonuyla basılır, deftere emrin refakat kartı olarak yazılır (kart #127).
 export function kayitSablonTuru(kayitTuru: KayitTuru): SablonTuru {
   if (kayitTuru === 'mal-kabul') return 'lot';
-  if (kayitTuru === 'uretim-etiketi') return 'teslim';
+  if (kayitTuru === 'uretim-etiketi' || kayitTuru === 'malzeme-karti') return 'teslim';
   if (kayitTuru === 'acilis-satiri') return 'lot';
   return kayitTuru === 'refakat-partisi' ? 'refakat' : kayitTuru;
 }
@@ -429,10 +430,12 @@ export function kayitSablonTuru(kayitTuru: KayitTuru): SablonTuru {
 // basımı aynı emrin ötekilerini düşürmesin); eski satırlar emir kimliğiyle 'refakat' kalır.
 // 4570: üretim etiketi teslim şablonuyla basılır ama kimliği teslim değildir; deftere kendi türüyle yazılır.
 // 4596: açılış sayımı satırı lot şablonuyla basılır; kimliği satırdır (bekleyen satırın partisi yoktur), deftere kendi türüyle yazılır.
-export const defterTuru = (kayitTuru: KayitTuru): string => (kayitTuru === 'refakat-partisi' || kayitTuru === 'uretim-etiketi' || kayitTuru === 'acilis-satiri' ? kayitTuru : kayitSablonTuru(kayitTuru));
+// 4706: malzeme kartı da teslim şablonuyla basılır; kimliği üretim lotunun kart kaydıdır.
+const KENDI_TURUYLE_YAZILAN: ReadonlySet<KayitTuru> = new Set(['refakat-partisi', 'uretim-etiketi', 'acilis-satiri', 'malzeme-karti']);
+export const defterTuru = (kayitTuru: KayitTuru): string => (KENDI_TURUYLE_YAZILAN.has(kayitTuru) ? kayitTuru : kayitSablonTuru(kayitTuru));
 
 // Defterdeki tür, baskı geçmişinden yeniden basmanın kayıt türüdür; eski emir düzeyli refakat satırında kimlik parti değil emirdir (null).
-const DEFTER_KAYIT_TURLERI: ReadonlySet<string> = new Set(['konum', 'raf', 'lot', 'istasyon', 'refakat-partisi', 'malzeme', 'kalite-durum', 'hatali-parca', 'sevk-koli', 'teslim', 'uretim-etiketi', 'acilis-satiri']);
+const DEFTER_KAYIT_TURLERI: ReadonlySet<string> = new Set(['konum', 'raf', 'lot', 'istasyon', 'refakat-partisi', 'malzeme', 'kalite-durum', 'hatali-parca', 'sevk-koli', 'teslim', 'uretim-etiketi', 'acilis-satiri', 'malzeme-karti']);
 export const defterKayitTuru = (defter: string | null): KayitTuru | null => (defter !== null && DEFTER_KAYIT_TURLERI.has(defter) ? defter as KayitTuru : null);
 
 // "Çıkmadı" yalnız başarılı sayılan, kayıtlı ve Basılacaklar penceresindeki baskıda ve henüz işaretlenmemişse anlamlıdır (3598).
@@ -859,6 +862,21 @@ export function refakatBekleyenleri(
   }]));
 }
 
+// 4706: üretim lotunun malzeme kartı. Lotun kâğıdı bu kart, isteyen için refakat kartı ya da lotun sonraki teslim etiketidir: biri verilişten
+// sonra basıldıysa kart beklemez. Lotun teslim etiketi zaten bekliyorsa kart ikinci kez istenmez.
+export function malzemeKartiBekleyenleri(
+  verilisler: readonly { refakatPartisiId: number; uretimLotNo: string | null; malzemeAd: string | null; emirNo: string | null; verilis: string; sonrakiTeslimler: readonly number[] }[],
+  basimlar: { kart: ReadonlyMap<number, string>; refakat: ReadonlyMap<number, string>; teslim: ReadonlyMap<number, string> },
+  atlamalar: readonly ReadonlyMap<number, string>[], bekleyenTeslimler: ReadonlySet<number>,
+): Bekleyen[] {
+  return verilisler.flatMap((v) => {
+    const id = v.refakatPartisiId;
+    const basildi = [basimlar.kart.get(id), basimlar.refakat.get(id), ...atlamalar.map((a) => a.get(id)), ...v.sonrakiTeslimler.map((t) => basimlar.teslim.get(t))].some((z) => sonra(z, v.verilis));
+    if (v.uretimLotNo === null || basildi || v.sonrakiTeslimler.some((t) => bekleyenTeslimler.has(t))) return [];
+    return [{ tur: 'malzeme-karti' as const, id, baslik: v.uretimLotNo, ayrinti: birlestir([v.emirNo, v.malzemeAd]) ?? '', zaman: v.verilis, etiketSayisi: 1 }];
+  });
+}
+
 // EM-33 (2223-2 a): hatalı parça etiketi terminalde ayrılınca ve kalite rework, hurda ya da red deyince basılır. Kabul ve şartlı kabul
 // parçayı hattına döndürür; etiket beklemez. Olay zamanı karar varsa karar anı, yoksa ayrılma anıdır.
 const HATALI_ETIKETLI_KARAR: ReadonlySet<string> = new Set(['rework', 'hurda', 'red']);
@@ -894,19 +912,33 @@ export const olcusuDegisirMi = (tur: string): boolean => tur !== 'deneme';
 // 4404: teslimde basılan malzeme etiketi. Kod teslimin kendisidir (TS); emir, adet, sonraki adım ve lot kodun ek alanlarıdır.
 // Değeri olmayan alan basılmaz (EM-4): rotasız teslimde adım no, iki lotlu emirde lot boş kalır.
 export interface TeslimEtiketiGirdisi {
-  id: number; no: string; malzemeKod: string | null; malzemeAd: string | null; miktar: string; birim: string | null; statuAd: string | null;
+  id: number; no: string; malzemeKod: string | null; malzemeAd: string | null; miktar: string | null; birim: string | null; statuAd: string | null;
   // depo: uç bir depo konumudur (istasyon değil); etikette "DEPO" diye yazılır (4475).
   // sevk: uç sevkiyat alanıdır; son adımdan çıkan parça etikette "SEVK" yazar (4475 D7).
   kaynak: { ad: string; opNo: number | null; depo?: boolean }; hedef: { ad: string; opNo: number | null; depo?: boolean; sevk?: boolean; fason?: boolean };
   uretimEmriId: number | null; emirNo: string | null; lotNo: string | null; gonderenAd: string | null; gonderim: string;
+  // 4706: lot bir üretim lotudur; başlığın sağında o yazar, teslim no küçük kalır.
+  uretimLotu?: boolean;
 }
+type TeslimUcu = TeslimEtiketiGirdisi['hedef'];
+// 4706: 100x100'de adım uzaktan okunur diye ayrı ve büyük basılır; adımı olmayan uçta yerin cinsi (DEPO, SEVK, FASON) onun yerine geçer.
+const yerCinsi = (u: TeslimUcu): string | null => (u.depo === true ? 'DEPO' : u.sevk === true ? 'SEVK' : u.fason === true ? 'FASON' : null);
+const ucAdimi = (u: TeslimUcu): string | null => (u.opNo === null ? yerCinsi(u) : `OP ${u.opNo}`);
+const ucYeri = (u: TeslimUcu): string | null => birlestir([u.opNo === null ? null : yerCinsi(u), u.ad || null]);
+// Dar STATÜ hücresinde "OP 10 sonrası" iki satırdır: adım numarası bölünmez, "sonrası" alta iner.
+const ADIM_STATUSU = /^(OP \d+) (sonrası)$/;
+const statuSatirlari = (statu: string | null): { statuUst: string | null; statuAlt: string | null } => {
+  const m = statu === null ? null : ADIM_STATUSU.exec(statu);
+  return m === null ? { statuUst: statu, statuAlt: null } : { statuUst: m[1]!, statuAlt: m[2]! };
+};
 const adimYazisi = (u: { ad: string; opNo: number | null; depo?: boolean; sevk?: boolean; fason?: boolean }): string | null =>
   birlestir([u.depo === true ? 'DEPO' : u.sevk === true ? 'SEVK' : u.fason === true ? 'FASON' : null, u.opNo === null ? null : `OP ${u.opNo}`, u.ad || null]);
 // 4475 (ortak malzeme etiketi): üst köşedeki tür, etiketin nereden çıktığını söyler. Depodan çıkan DEPO, adımdan çıkan OP ÇIKIŞI;
 // adımı bilinmeyen istasyon teslimi TESLİM. Mal kabul ve GKK aynı yerleşimi kendi türüyle kullanır (D6).
 export const teslimTuru = (k: { opNo: number | null; depo?: boolean }): string => (k.depo === true ? 'DEPO' : k.opNo !== null ? 'OP ÇIKIŞI' : 'TESLİM');
 export function teslimDegerleri(t: TeslimEtiketiGirdisi, basim: Date): AlanDegerleri {
-  const adet = miktarYazisi(t.miktar);
+  const adet = t.miktar === null ? null : miktarYazisi(t.miktar);
+  const lotlu = t.uretimLotu === true && t.lotNo !== null;
   return {
     qr: ozetKod(`${KOD_ONEKI.teslim}:${t.id}`, {
       UE: t.uretimEmriId === null ? null : String(t.uretimEmriId), ADT: adet, OP: t.hedef.opNo === null ? null : String(t.hedef.opNo), LOT: t.lotNo,
@@ -914,20 +946,40 @@ export function teslimDegerleri(t: TeslimEtiketiGirdisi, basim: Date): AlanDeger
     tsNo: t.no,
     turEtiketi: teslimTuru(t.kaynak),
     parca: birlestir([t.malzemeKod, t.malzemeAd]),
-    adet: [adet, t.birim].filter(Boolean).join(' '),
-    statu: t.statuAd ?? 'Serbest',
+    adet: adet === null ? null : [adet, t.birim].filter(Boolean).join(' '),
+    statu: t.statuAd ?? 'Serbest', ...statuSatirlari(t.statuAd ?? 'Serbest'),
     yapildigi: adimYazisi(t.kaynak),
     sonraki: adimYazisi(t.hedef),
     emirNo: t.emirNo,
     lot: t.lotNo,
     gonderen: birlestir([t.gonderenAd, anYazisi(t.gonderim)]),
+    gonderenKisi: t.gonderenAd, gonderenZaman: anYazisi(t.gonderim),
+    cikanOp: ucAdimi(t.kaynak), cikanYer: ucYeri(t.kaynak), sonrakiOp: ucAdimi(t.hedef), sonrakiYer: ucYeri(t.hedef),
+    kartAdi: lotlu ? 'MALZEME KARTI' : 'MALZEME ETİKETİ', kartNo: lotlu ? t.lotNo : t.no,
+    altNo: lotlu ? `Teslim ${t.no}` : t.lotNo === null ? null : `Lot ${t.lotNo}`,
   };
 }
+
+// 4706: üretim lotunun malzeme kartı. Kod lotun kart kaydıdır (RP): okutulunca lotun güncel yeri ve işi açılır, kâğıttaki yer eskise de.
+// Statü taşımayan malzemede STATÜ'ye malzemenin türü yazılır.
+export function malzemeKartiDegerleri(k: TeslimEtiketiGirdisi & { malzemeTuru: KatalogTuru | null }, basim: Date): AlanDegerleri {
+  const temel = teslimDegerleri({ ...k, uretimLotu: true }, basim);
+  const statu = k.statuAd ?? (k.malzemeTuru === null ? null : MALZEME_TURU_ADLARI[k.malzemeTuru]);
+  return {
+    ...temel,
+    qr: ozetKod(`${KOD_ONEKI['refakat-partisi']}:${k.id}`, {
+      UE: k.uretimEmriId === null ? null : String(k.uretimEmriId), ADT: k.miktar === null ? null : miktarYazisi(k.miktar), OP: k.hedef.opNo === null ? null : String(k.hedef.opNo), LOT: k.lotNo,
+    }, MALZEME_KARTI_KOD_SIRASI, basim),
+    statu, ...statuSatirlari(statu),
+    altNo: null,
+  };
+}
+const MALZEME_KARTI_KOD_SIRASI = [KOD_ONEKI['refakat-partisi'], 'UE', 'ADT', 'OP', 'LOT', 'BT'] as const;
 
 // 4570: teslimsiz üretim etiketi teslim etiketinin alanlarını taşır. QR teslim kimliği değildir (TS önekiyle başka teslim okunmasın):
 // malzeme önekiyle karttır, emir, adet, sonraki OP ve lot özet alanlarındadır. Belge no alanı etiket numarasıdır.
 export function uretimEtiketiDegerleri(t: TeslimEtiketiGirdisi & { malzemeId: number }, basim: Date): AlanDegerleri {
-  const adet = miktarYazisi(t.miktar);
+  const adet = t.miktar === null ? null : miktarYazisi(t.miktar);
   return {
     ...teslimDegerleri(t, basim),
     qr: ozetKod(`${KOD_ONEKI.malzeme}:${t.malzemeId}`, {
@@ -962,8 +1014,10 @@ export function uretimEtiketiBekleyenleri(
 // 4404 tur 3 a (Risk k6): Etiket Merkezi okuması olmayan kişi (operatör) yalnız malzeme etiketini (teslim kaydı) basar, indirir, yazdırır ve
 // atlar; 4570 üretim etiketi ve 4596 açılış sayımı satırı da sunucuda yazılmış kayıttır, aynı sınırdadır (sayan kendi paletini basar). Başka kayıt türü ve kayıtsız deneme etiketi değerleri okutmamak için reddedilir. Okuması olanın davranışı değişmez.
 export const DAR_BASMA_ILETISI = 'Yalnız malzeme etiketini basabilirsiniz; bu etiket için Etiket Merkezi izni gerekir.';
+// 4706: malzeme kartı lotla birlikte gezer; işi yapan kişi yırtılan ya da çıkmayan kartı kendisi yeniden basar.
+const DAR_BASILAN: ReadonlySet<KayitTuru> = new Set(['teslim', 'uretim-etiketi', 'acilis-satiri', 'malzeme-karti']);
 export function darBasmaEngeli(okur: boolean, kayitTuru: KayitTuru | null): string | null {
-  return okur || kayitTuru === 'teslim' || kayitTuru === 'uretim-etiketi' || kayitTuru === 'acilis-satiri' ? null : DAR_BASMA_ILETISI;
+  return okur || (kayitTuru !== null && DAR_BASILAN.has(kayitTuru)) ? null : DAR_BASMA_ILETISI;
 }
 // "Çıkmadı" işareti okuması olmayan kişide yalnız kendi baskısındadır.
 export function darCikmadiEngeli(okur: boolean, baskiKisiId: number, kisiId: number): string | null {

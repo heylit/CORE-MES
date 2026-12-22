@@ -99,6 +99,35 @@ describe('4404 Etiket bas ve teslim et', () => {
     expect(basimlar(istekler)[0]!.govde).toMatchObject({ kayit: { tur: 'teslim', idler: [124, 125] } });
   });
 
+  // 4706: üretim lotunun ilk çıkışında kâğıt lotun malzeme kartıdır; bir hareketten iki kâğıt çıkmaz.
+  const LOTLU = (basili: boolean): Teslim => ({ ...TESLIM, malzemeKarti: { id: 80, lotNo: 'UL-2600001', basili } });
+  it('4706: lotun kartıyla giden teslimde teslim etiketi değil malzeme kartı basılır, yinelemede bir kez', async () => {
+    yazicisiVar();
+    const istekler = ac(BASAN, () => json(200, { teslim: LOTLU(false), ekTeslimler: [{ ...TESLIM, id: 125, no: 'TS-000125' }] }));
+    fireEvent.click(await dugme());
+    expect(await screen.findByText('Etiket basıldı · TS-000124, TS-000125 · malzeme kartı UL-2600001')).toBeTruthy();
+    await waitFor(() => expect(basimlar(istekler)).toHaveLength(2));
+    expect(basimlar(istekler).map((i) => (i.govde as { kayit: unknown }).kayit)).toEqual([{ tur: 'teslim', idler: [125] }, { tur: 'malzeme-karti', idler: [80] }]);
+    fireEvent.click(await dugme());
+    expect(await screen.findByText('Teslim açıldı · TS-000124, TS-000125')).toBeTruthy();
+    expect(basimlar(istekler)).toHaveLength(2);
+  });
+
+  it('4706: kartı hazırlıkta basılmış lot giderken kâğıt çıkmaz, ileti kartı söyler', async () => {
+    yazicisiVar();
+    const istekler = ac(BASAN, () => json(200, { teslim: LOTLU(true) }));
+    fireEvent.click(await dugme());
+    expect(await screen.findByText('Teslim açıldı · TS-000124; malzeme kartı basılı (UL-2600001), yeni etiket gerekmez.')).toBeTruthy();
+    expect(basimlar(istekler)).toHaveLength(0);
+  });
+
+  it('4706: yazıcı yoksa lotun kartı Basılacaklar\'da bekler', async () => {
+    const istekler = ac(BASAN, () => json(200, { teslim: LOTLU(false) }));
+    fireEvent.click(await dugme());
+    expect(await screen.findByText("Teslim açıldı · TS-000124; malzeme kartı (UL-2600001) Basılacaklar'da (bu cihazda yazıcı seçili değil).")).toBeTruthy();
+    expect(basimlar(istekler)).toHaveLength(0);
+  });
+
   it('yazıcı seçili değilse teslim yine açılır, baskı gitmez, etiket Basılacaklar\'da bekler', async () => {
     const istekler = ac(BASAN);
     fireEvent.click(await dugme());

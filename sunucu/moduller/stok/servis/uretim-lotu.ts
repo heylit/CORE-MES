@@ -152,7 +152,7 @@ export async function veristeDogur(db: Db, kisiId: number, v: Veris): Promise<{ 
   if (recete !== null && recete.kip === 'durdur') throw dogrulama(`${recete.metin} Ayar Durdurur: kart açılmaz, teslim yapılmadı.`, 'malzemeId');
   const l = await lotDogur(db, kisiId, { adimId: null, konumId: v.konumId, malzemeId: v.malzemeId, partiId: v.partiId, uretimEmriId, miktar: v.miktar });
   if (recete !== null) await receteDisiIzi(db, kisiId, { yol: 'teslim', uretimEmriId, malzemeId: v.malzemeId, partiId: v.partiId, refakatPartisiId: l.id, metin: recete.metin });
-  return { partiId: l.lotPartisi, kart: { id: l.id, etiket: l.lotNo, ...(recete === null ? {} : { uyari: recete.metin }) } };
+  return { partiId: l.lotPartisi, kart: { id: l.id, etiket: l.lotNo, uretimLotu: true, ...(recete === null ? {} : { uyari: recete.metin }) } };
 }
 // Kart okutulmadan lotun kendi hammadde partisi seçilmişse o lotun kartıyla gönderiliyordur; numarasız kartta ve başka partide null.
 export async function hammaddeLotuKarti(db: Db, v: { partiId: number | null; malzemeId: number; statuId: number | null }): Promise<number | null> {
@@ -175,7 +175,7 @@ export async function verisPartisi(db: Db, kisiId: number, h: Exclude<VerisHazir
   const gonderim = await lotGonderimiCoz(db, h.partiId, { konumId: v.konumId, statuId: v.statuId, kaliteDurumu: v.kalite, miktar: v.miktar });
   if (gonderim === 'tamami') return { partiId: h.partiId, kart: null };
   const b = await lotuBol(db, kisiId, h.lot, { malzemeId: v.malzemeId, partiId: h.partiId, konumId: v.konumId, statuId: v.statuId, kalite: v.kalite, miktar: v.miktar });
-  return { partiId: b.partiId, kart: { id: b.id, etiket: b.lotNo } };
+  return { partiId: b.partiId, kart: { id: b.id, etiket: b.lotNo, uretimLotu: true } };
 }
 // Sepetteki lotun emre ayrılması ("karta dönüştür"): lot sepetin aldığı yerde doğar, satır onun partisiyle gider. null: bugünkü numarasız kart.
 export async function sepetteDogur(
