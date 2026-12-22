@@ -320,14 +320,23 @@ export async function siparisSatirlarininEmirTakvimleri(db: Db, satirIdleri: rea
 
 // 4370: satır başına kaleme bağlı emirler (iptal, telafi ve rework hariç; üst kayıt 0 adetle), kimlik sırasıyla; emirsiz satır haritada boş
 // listedir. Proje geliri ve plan payı bu tek kümeyi okur, açılış uyarısı aynı kümenin toplamını (Risk k2).
-export interface GelirEmri { emirId: number; durum: string; adet: number; baslama: string | null; bitis: string | null }
+// saglam: biten emrin kapanış sağlamı; açık emirde ve kaydı olmayan eski emirde null.
+export interface GelirEmri { emirId: number; durum: string; adet: number; saglam: number | null; baslama: string | null; bitis: string | null }
 export async function siparisSatirlarininGelirEmirleri(db: Db, satirIdleri: readonly number[]): Promise<Map<number, GelirEmri[]>> {
   const tekil = [...new Set(satirIdleri)];
   const sonuc = new Map<number, GelirEmri[]>(tekil.map((id) => [id, []]));
   if (tekil.length === 0) return sonuc;
-  for (const r of await satirlarinGelirEmirleriOku(db, tekil)) sonuc.get(r.satirId)?.push({ emirId: r.emirId, durum: r.durum, adet: Number(r.adet), baslama: r.baslama, bitis: r.bitis });
+  for (const r of await satirlarinGelirEmirleriOku(db, tekil)) sonuc.get(r.satirId)?.push({ emirId: r.emirId, durum: r.durum, adet: Number(r.adet), saglam: r.saglam, baslama: r.baslama, bitis: r.bitis });
   return sonuc;
 }
+export interface GelirTelafisi { kaynakEmirId: number; durum: string; adet: number; saglam: number | null }
+export async function siparisSatirlarininGelirTelafileri(db: Db, satirIdleri: readonly number[]): Promise<Map<number, GelirTelafisi[]>> {
+  const sonuc = new Map<number, GelirTelafisi[]>();
+  if (satirIdleri.length === 0) return sonuc;
+  for (const { satirId, ...t } of await satirlarinGelirTelafileriOku(db, satirIdleri)) sonuc.set(satirId, [...(sonuc.get(satirId) ?? []), { ...t, adet: Number(t.adet) }]);
+  return sonuc;
+}
+import { satirlarinGelirTelafileri as satirlarinGelirTelafileriOku } from './sorgular.ts';
 import { satirlarinGelirEmirleri as satirlarinGelirEmirleriOku } from './sorgular.ts';
 import { altPartilerGetir as ustPartileriGetir } from './sorgular.ts';
 
