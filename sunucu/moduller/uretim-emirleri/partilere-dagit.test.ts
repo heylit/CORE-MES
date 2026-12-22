@@ -133,6 +133,8 @@ describe('4282 partilere bütün adedi dağıtma (gerçek PostgreSQL)', () => {
     assert.deepEqual(a.map((x) => [x.no, x.adet, x.ustKayit, x.durum]), [[`${ana.no}/1`, 50, false, 'planli'], [`${ana.no}/2`, 50, false, 'planli']]);
     assert.deepEqual(a.map((x) => x.id), c.govde.altEmirIdleri);
     assert.deepEqual([ana.adet, ana.ustKayit, ana.durum], [0, true, 'planli']);
+    const makineler = async (e: number) => o().sahip.sorgu<{ m: number | null }>('SELECT makine_id AS m FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [e]);
+    for (const p of a) assert.deepEqual(await makineler(p.id), await makineler(id), '4282: parti ana emrin makinesini alır');
     assert.equal(c.govde.emir.emirNo, ana.no);
     assert.deepEqual((await adimlar(id)).map((x) => x.durum), ['bekliyor', 'bekliyor']);
     for (const alt of a) assert.equal((await adimlar(alt.id)).length, 2);

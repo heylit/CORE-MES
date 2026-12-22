@@ -17,7 +17,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { acikEmir, adimUretimBilgileri, adimUretimBilgisi, dalBasiKalani, emirBaslat, emirBitir, emirDugumleri, emirSayim, kararliSayimiSonuclandir, planPaylariCozucusu, planlanacakIsEmirleri, sahaAtamasiCozucusu, uretimEmriAc } from './disari.ts';
+import { acikEmir, adimUretimBilgileri, adimUretimBilgisi, dalBasiKalani, emirBaslat, emirBitir, emirDugumleri, emirSayim, hataliKolTekrarlari, kararliSayimiSonuclandir, planPaylariCozucusu, planlanacakIsEmirleri, sahaAtamasiCozucusu, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import { hataliKarariVer, hataliKaydiIptal, karantinaCozucusuKaydet, karantinaKarariCozucusuKaydet } from './hatali-parca.ts';
 import { hurdaSayimDinle, lotluSayimCozucusuKaydet, saglamSayimDinle } from './sayim-olayi.ts';
@@ -191,6 +191,7 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     const [a, b, c] = [await istasyon(), await istasyon(), await istasyon()];
     const { id, adimlar: [, ie2] } = await ikinciAdimda(10, [a.makine, b.makine, c.makine]);
     await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: 3 }));
+    await o().sahip.sorgu('INSERT INTO uretim_emirleri_is_emri_adayi (is_emri_id, makine_id) VALUES ($1, $2)', [ie2, a.makine]);
 
     const cevap = await hatali(id, { hurdaNedeniKodu: 'HP-TK', adet: 2, aciklama: 'uç kırıldı' });
     assert.equal(cevap.durum, 200, JSON.stringify(cevap.govde));
@@ -204,7 +205,9 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     assert.deepEqual([await patlatmasi(h.hedefEmir.id), ...(await dugumleri(h.hedefEmir.id)).map((x) => x.dugum)], [null, null, null, null], '4304: tek katmanlı kol patlatmasız, düğümsüz');
     assert.equal((await o().sahip.tek<{ adet: number }>('SELECT adet FROM uretim_emri WHERE id = $1', [id]))?.adet, 8);
     const kolAdimlari = await adimlari(h.hedefEmir.id);
-    assert.deepEqual(kolAdimlari.map((x) => [x.op, x.tur, x.durum, x.ist]), [[15, 'ek', 'bekliyor', kaliteIst], [16, 'rework', 'bekliyor', null], [20, 'rota', 'bekliyor', null]]);
+    assert.deepEqual(kolAdimlari.map((x) => [x.op, x.tur, x.durum, x.ist]), [[15, 'ek', 'bekliyor', kaliteIst], [16, 'rework', 'bekliyor', null], [20, 'rota', 'bekliyor', b.ist]], '4722: tekrar adımı hatalı adımın istasyonunda');
+    assert.deepEqual(await o().sahip.sorgu('SELECT a.makine_id AS m FROM uretim_emirleri_is_emri_adayi a JOIN uretim_emirleri_is_emri i ON i.id = a.is_emri_id WHERE i.uretim_emri_id = $1', [h.hedefEmir.id]), [],
+      '4722: makinesi seçilmemiş işin adayı yoktur, istasyonun her makinesi yapar');
     const [kalite, rw] = kolAdimlari as unknown as [{ id: number }, { id: number }];
     assert.deepEqual((await adimlari(id)).map((x) => [x.id === ie2, x.durum]), [[false, 'tamam'], [true, 'calisiyor'], [false, 'bekliyor']], 'ana partinin adımı sürer');
     // 1188: hatalı giriş adımın sayacındadır; kola ayrılan adet adıma girenden düştüğü için eksik iki kez düşmez (10 - 2 kola - 3 sağlam).
@@ -287,6 +290,21 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
       }
     });
   }
+
+  test('4722: depodan malzeme istemeyen tekrar adımı yalnız hatalı parçanın kolundadır; geri alınan kayıt ve emrin kendisine yazılan hatalı sayılmaz', async () => {
+    const tekrarlar = async (...idler: number[]) => tx((db) => hataliKolTekrarlari(db, idler));
+    const [a, b, c] = [await istasyon(), await istasyon(), await istasyon()];
+    const { id } = await ikinciAdimda(10, [a.makine, b.makine, c.makine]);
+    const h = hataliCevabi.parse((await hatali(id, { hurdaNedeniKodu: 'HP-TK', adet: 2, aciklama: null })).govde);
+    assert.deepEqual(await tekrarlar(id, h.hedefEmir.id), [{ emirId: h.hedefEmir.id, opNo: 20 }]);
+    await tx((db) => hataliKaydiIptal(db, op().id, id, h.kayitId));
+    assert.deepEqual(await tekrarlar(id, h.hedefEmir.id), []);
+
+    const k = await ac(2, [a.makine, b.makine]);
+    await tx((db) => emirBaslat(db, op(), k.id));
+    const kok = hataliCevabi.parse((await hatali(k.id, { hurdaNedeniKodu: 'HP-TK', adet: 2, aciklama: null })).govde);
+    assert.deepEqual([kok.kolAcildi, await tekrarlar(k.id)], [false, []]);
+  });
 
   test('4694 geri alınan hatalı kaydı: hedef, giren ve elde kalan bölünmemiş emirdeki gibi 10', async () => {
     const [a, b, c] = [await istasyon(), await istasyon(), await istasyon()];
@@ -668,6 +686,7 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
       [10, 'rota', 'tamam', 0, 'bekleyen'], [15, 'ek', 'bekliyor', null, 'bagimsiz'], [16, 'rework', 'bekliyor', null, 'bekleyen'],
       [17, 'rework', 'bekliyor', null, 'bekleyen'], [20, 'rota', 'bekliyor', null, 'bekleyen'],
     ]);
+    assert.deepEqual((await adimlari(id)).slice(2, 4).map((x) => x.ist), [null, a.ist], '4722: rework adımını planlama doldurur, tekrar adımı kendi istasyonunda');
     const emir = await o().sahip.tek<{ durum: string; ist: number | null }>('SELECT durum, istasyon_id AS ist FROM uretim_emri WHERE id = $1', [id]);
     assert.deepEqual(emir, { durum: 'planli', ist: kaliteIst });
 

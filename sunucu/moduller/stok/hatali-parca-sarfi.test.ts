@@ -15,11 +15,12 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import {
-  adimUretimBilgileri, adimUretimBilgisi, emirBaslat, emirBitir, emirSayim, hataliKarariVer, isEmriKaynagiYaz, operatorTerminaliyle, uretimEmriAc,
+  acikEmirKimlikleri, adimUretimBilgileri, adimUretimBilgisi, emirBaslat, emirBitir, emirSayim, hataliKarariVer, isEmriKaynagiYaz, operatorTerminaliyle, uretimEmriAc,
 } from '../uretim-emirleri/disari.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 import { emirIptalYansit, emirlerinNetSarfi, stokMiktarlari } from './disari.ts';
 import { adimStatusuCozucusuKaydet, rezerveKaldir, statuDegistir } from './servis.ts';
+import { emirMalzemesiHazirla, ilkAdimlar } from './servis/emir-isleri.ts';
 
 // 4641 (Risk ve Test plan bakışı 20.12): hatalı parça kola ayrılıp rework'le ana emre katılınca parçanın hammaddesi bir kez düşer. Kolun
 // kalite ve rework adımları stok zincirinde yer almaz; kopya adım rotadaki yerini (ilk adım) korur. Lotsuz akış; veriler uydurmadır.
@@ -242,6 +243,30 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
     for (let i = 0; i < 3; i += 1) { await baslat(c.e); await bitir(c.e, 10); }
     assert.deepEqual(await sonuc(c, [c.e]), { sarf: ['10.000'], istasyonda: [{ statu: null, m: '2.000' }], mamul: '10.000' });
   });
+
+  // 4722: parça işlenmiş hâliyle istasyondadır; depo kola yeniden hammadde vermez, tekrar adımı plan atamadan istasyonunda başlar.
+  for (const [ad, statulu] of [['statüsüz', []], ['statülü', [10]]] as const) {
+    test(`4722 ${ad}: rework kolunun tekrar adımı ham malzeme istemez; makine atanmadan kendi istasyonunda başlar ve biter`, async () => {
+      const x = await hazirla({ adim: 2, statulu: [...statulu], stok: '20', teslim: '10' });
+      const isteyen = async () => o().vt.tx(async (db) => (await ilkAdimlar(db, await acikEmirKimlikleri(db))).filter((i) => i.girdi.malzemeler.some((m) => m.malzemeId === x.hm)).map((i) => i.girdi.emirId));
+      await baslat(x.e);
+      const h = await hatali(x.e, 2);
+      assert.deepEqual(await isteyen(), [x.e], 'ana emrin satırı kalır, kolun satırı yoktur');
+      const y = await yonetici();
+      await assert.rejects(o().vt.tx((db) => emirMalzemesiHazirla(db, y, h.kol, { kaynakKimligi: randomUUID() })), /hammadde bileşeni olan adım yok/);
+      await karar(h.kayit, 'rework');
+      const kolAdimlari = await o().vt.sorgu<{ id: number; op: number; m: number | null; ist: number | null }>(
+        'SELECT id, op_no AS op, makine_id AS m, istasyon_id AS ist FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [h.kol]);
+      assert.deepEqual(kolAdimlari.slice(1).map((i) => [i.m, i.ist]), [[null, null], [null, x.a.id]], 'rework adımını planlama doldurur; tekrar adımı istasyonunda, makinesi seçilmemiş');
+      await o().vt.tx((db) => isEmriKaynagiYaz(db, y, kolAdimlari[1]!.id, { tur: 'makine', id: x.a.makine }));
+      await bitir(x.e, 8);
+      await baslat(h.kol); await bitir(h.kol, 2);
+      await baslat(h.kol); await bitir(h.kol, 2);
+      assert.deepEqual(await o().vt.sorgu('SELECT id FROM stok_malzeme_istegi WHERE uretim_emri_id = $1', [h.kol]), [], 'başlatma da istek açmaz');
+      await baslat(x.e); await bitir(x.e, 10);
+      assert.deepEqual(await sonuc(x, [x.e, h.kol]), { sarf: ['10.000', '0'], istasyonda: [], mamul: '10.000' });
+    });
+  }
 
   // 4641 D2: ayrılan (stok_rezerve) emir ve statü başına; kayıt nedenleri emir başına sırayla.
   const ayrilan = async (x: Kurulum, emirler: number[]) => o().vt.sorgu<{ e: number; s: number | null; m: string }>(

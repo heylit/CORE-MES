@@ -48,8 +48,8 @@ export function IsEmriDuzenle({ emir, isEmri, yetki, kapat, degisti }: {
   const istasyonId = isEmri.istasyon?.id ?? null;
   const makineler = useQuery({
     queryKey: ['istasyonlar', 'makineler', istasyonId],
-    enabled: istasyonId !== null && (k.makine === null || k.adaylar === null),
-    queryFn: () => api.get<MakinelerCevabi>(`/makineler?istasyonId=${String(istasyonId)}`),
+    enabled: k.makine === null || (istasyonId !== null && k.adaylar === null),
+    queryFn: () => api.get<MakinelerCevabi>(istasyonId === null ? '/makineler' : `/makineler?istasyonId=${String(istasyonId)}`),
   });
   const tipler = useQuery({ queryKey: ['istasyonlar', 'operasyon-tipleri'], enabled: k.tur === null, queryFn: () => api.get<OperasyonTipleriCevabi>('/operasyon-tipleri') });
   const durum = useQuery({
@@ -103,12 +103,14 @@ export function IsEmriDuzenle({ emir, isEmri, yetki, kapat, degisti }: {
       degisti?.();
     },
   });
-  const liste = (makineler.data?.makineler ?? []).filter((m) => m.aktif || String(m.id) === ilkBirincil);
+  // 4722: istasyonu boş işte (bölünen partinin ilk işi, rework) bütün istasyonların makineleri gelir; seçilen makine istasyonu da yazar.
+  const liste = (makineler.data?.makineler ?? []).filter((m) => (m.aktif && (istasyonId !== null || m.istasyonId !== null)) || String(m.id) === ilkBirincil);
   const digerleri = liste.filter((m) => m.aktif && String(m.id) !== birincil);
   const tipListesi = (tipler.data?.operasyonTipleri ?? []).filter((t) => t.aktif || String(t.id) === ilk.tip);
   const kisi = isEmri.kaynak?.tur === 'kisi' ? isEmri.kaynak.ad : null;
-  const makineIpucu = birincil !== '' ? 'Plan ve süre bu makineye göredir.'
-    : kisi !== null ? `İş şu an ${kisi} adına; makine seçerseniz o makineye geçer.` : 'İş istasyonun bütün makinelerinde sıradaki iştir; hangisinde başlarsa makine o olur.';
+  const makineIpucu = birincil !== '' ? (istasyonId === null ? 'İş bu makinenin istasyonuna yazılır ve onun terminaline gider.' : 'Plan ve süre bu makineye göredir.')
+    : kisi !== null ? `İş şu an ${kisi} adına; makine seçerseniz o makineye geçer.`
+      : istasyonId === null ? 'İşin istasyonu yok, terminale gitmez. Makine seçince istasyonu da yazılır.' : 'İş istasyonun bütün makinelerinde sıradaki iştir; hangisinde başlarsa makine o olur.';
   const bugunku = isEmri.kaynak === null ? 'Seçilmedi' : [isEmri.kaynak.kod, isEmri.kaynak.ad].filter(Boolean).join(' · ');
   const suresiz = fason || isEmri.kontrolDisi === true;
   return (
@@ -154,9 +156,9 @@ export function IsEmriDuzenle({ emir, isEmri, yetki, kapat, degisti }: {
             {makineler.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(makineler.error, 'Makineler alınamadı.')} yenile={() => { void makineler.refetch(); }} />}
             <FormIzgara>
               <FormHucre genislik="yarim">
-                {k.makine !== null || istasyonId === null
-                  ? <KilitliAlan etiket="Ana makine" deger={bugunku} neden={k.makine === null ? 'İş emrinin istasyonu yok; makine seçilemez.' : neden(k.makine)} /> : (
-                    <Secim etiket="Ana makine" value={birincil} onChange={(e) => { setBirincil(e.target.value); }} bosSecenek="Seçilmedi (bütün istasyon)"
+                {k.makine !== null
+                  ? <KilitliAlan etiket="Ana makine" deger={bugunku} neden={neden(k.makine)} /> : (
+                    <Secim etiket="Ana makine" value={birincil} onChange={(e) => { setBirincil(e.target.value); }} bosSecenek={istasyonId === null ? 'Seçilmedi' : 'Seçilmedi (bütün istasyon)'}
                       secenekler={liste.map((m) => ({ deger: String(m.id), baslik: `${m.kod} · ${m.ad}` }))} ipucu={makineIpucu} />
                   )}
               </FormHucre>
