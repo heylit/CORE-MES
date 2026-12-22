@@ -1,0 +1,167 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import { ARKON_SEKME_KAPILARI } from '#paylasilan/arkon-sekmeleri.ts';
+import type { KaynakHedefi } from '#paylasilan/sozlesme/gunluk-hedef.ts';
+import type { MakineBolumu, SapmaBolumu } from '#paylasilan/sozlesme/uretim-panosu.ts';
+import { uretimPanosuCevabi } from '#paylasilan/sozlesme/uretim-panosu.ts';
+import {
+  acikCagrilar, bakimBolumuKur, bolumAcikMi, hazirlikSay, isDikkati, isSirasi, kaydinYeri, makineDikkati, makineDurumu, panoOzeti, sapmaBolumuKur, siradakiPlanliDurus,
+  type DurumGirdisi, type PanoYerleri,
+} from './uretim-panosu-kurallar.ts';
+
+const SIMDI = Date.parse('2026-03-10T08:00:00Z');
+const an = (dk: number): string => new Date(SIMDI + dk * 60_000).toISOString();
+const yerler: PanoYerleri = {
+  istasyonlar: new Map([['ORN-I1', 1], ['ORN-I2', 2]]),
+  makineler: new Map([['ORN-M1', { id: 11, istasyonId: 1 }], ['ORN-M2', { id: 21, istasyonId: 2 }], ['ORN-M3', { id: 22, istasyonId: 2 }]]),
+  istasyonMakineleri: new Map([[1, [11]], [2, [21, 22]]]),
+};
+const durumlar = (ek: Partial<MakineBolumu['durumlar'][number]>[]): MakineBolumu['durumlar'] =>
+  ek.map((x, i) => ({ makineId: i + 1, durum: 'is-yok', isEmriId: null, neden: null, beri: null, hal: 'calisir', planliDurus: null, ...x }));
+const oran = { oee: null, kullanilabilirlik: null, performans: null, kalite: null };
+const makine = (d: Partial<MakineBolumu['durumlar'][number]>[], cagrilar: MakineBolumu['cagrilar'] = []): MakineBolumu => ({ durumlar: durumlar(d), oee: { tesis: oran, makineler: [] }, cagrilar });
+const olay = (ek: Partial<SapmaBolumu['olaylar'][number]>): SapmaBolumu['olaylar'][number] => ({
+  id: 1, tur: 'gec-giris', isEmriId: 5, uretimEmriId: 1, emirNo: 'ORN-1', opNo: 10, istasyon: null, kaynak: null, planAni: null, tabanAni: null, tabanDakika: null, gercekAni: null,
+  dakika: 10, kokOlayId: null, acilis: an(-60), kapanis: null, ...ek,
+});
+const eksikIs = (ek: Partial<SapmaBolumu['eksikIsler'][number]>): SapmaBolumu['eksikIsler'][number] => ({
+  id: 1, tur: 'yarim-is', konu: 'is_emri', isEmriId: 5, uretimEmriId: 1, emirNo: 'ORN-1', opNo: 10, istasyon: null, kaynak: null, deger: 40, kalanAdet: null, planaGore: false,
+  dayanakAni: null, nedenler: [], acilis: an(-60), kapanis: null, ...ek,
+});
+const kaynak = (ek: Partial<KaynakHedefi>): KaynakHedefi => ({
+  tur: 'makine', id: 1, kod: 'ORN-M1', ad: 'ORN', istasyon: null, isMerkeziId: null, vardiya: null, vardiyaDk: null, planlanan: 10, kesin: null, yapilan: 4, planaGore: null, doluluk: null,
+  makineler: [], isler: [], neden: null, ...ek,
+});
+
+describe('üretim panosu: bölüm kapıları', () => {
+  const bolumler = (islem: string): string[] => (['pano', 'sapma', 'hazirlik', 'bakim'] as const).filter((b) => bolumAcikMi(b, [islem]));
+  test('her rol yalnız bugünkü sekmelerinin bölümünü görür', () => {
+    assert.deepEqual(bolumler('arkon.planlama'), ['pano', 'sapma', 'hazirlik']);
+    assert.deepEqual(bolumler('arkon.hazirlik'), ['pano', 'sapma', 'hazirlik']);
+    assert.deepEqual(bolumler('arkon.amir'), ['pano', 'sapma', 'bakim']);
+    assert.deepEqual(bolumler('arkon.bakim'), ['pano', 'bakim']);
+    assert.deepEqual(bolumler('arkon.kalite'), ['pano']);
+    assert.deepEqual(bolumler('arkon.yonetici'), ['pano', 'sapma', 'hazirlik', 'bakim']);
+    assert.deepEqual(bolumler('arkon.operator'), []);
+    assert.deepEqual(bolumler('sayfa.kuyruk'), []);
+  });
+  test('ucun kapısını geçen her işlem Pano bölümünü açar', () => {
+    for (const i of [ARKON_SEKME_KAPILARI.pano.islem, ...ARKON_SEKME_KAPILARI.pano.veya]) assert.equal(bolumAcikMi('pano', [i]), true, i);
+  });
+});
+
+describe('üretim panosu: makine durumu', () => {
+  const durum = (ek: Partial<DurumGirdisi>) => makineDurumu({ acikIs: null, isler: [], planliNeden: () => false, kullanim: [], planliDurus: null, simdi: SIMDI, ...ek });
+  const is = (isEmriId: number, d: DurumGirdisi['isler'][number]['durum'], bekleme: string | null = null) => ({ isEmriId, durum: d, bekleme });
+  const kullanim = [{ baslangic: an(-300), bitis: an(-200) }, { baslangic: an(-120), bitis: an(-30) }];
+
+  test('açık kullanım çalışıyor demektir ve son kullanımın başından beri sürer', () => {
+    assert.deepEqual(durum({ acikIs: 7, isler: [is(7, 'calisiyor')], kullanim }), { durum: 'calisiyor', isEmriId: 7, neden: null, beri: an(-120) });
+  });
+  test('durdurulan iş nedenini ve son kullanımın bitişini verir; planlı neden plansız duruşa sayılmaz', () => {
+    const isler = [is(8, 'durakli'), is(7, 'durdu', 'ORN takım bekliyor')];
+    assert.deepEqual(durum({ isler, kullanim }), { durum: 'durdu', isEmriId: 7, neden: 'ORN takım bekliyor', beri: an(-30) });
+    assert.equal(durum({ isler, kullanim, planliNeden: (id) => id === 7 }).durum, 'planli-durus');
+    assert.equal(durum({ isler: [is(8, 'durakli')] }).durum, 'durakli');
+  });
+  test('iş yoksa "iş yok"; hiç kullanım yoksa süre bilinmez', () => {
+    assert.deepEqual(durum({ isler: [is(9, 'bekliyor')] }), { durum: 'is-yok', isEmriId: null, neden: null, beri: null });
+  });
+  test('süren planlı duruş durur makineyi planlı yapar, çalışanı değiştirmez; başlamamış duruş durumu değiştirmez', () => {
+    const suren = { baslik: 'ORN temizlik', baslangic: an(-10), bitis: an(20) };
+    assert.deepEqual(durum({ planliDurus: suren }), { durum: 'planli-durus', isEmriId: null, neden: 'ORN temizlik', beri: an(-10) });
+    assert.equal(durum({ planliDurus: suren, acikIs: 7 }).durum, 'calisiyor');
+    assert.equal(durum({ planliDurus: { ...suren, baslangic: an(5) } }).durum, 'is-yok');
+  });
+  test('sıradaki planlı duruş: biten ve bir günden uzak olan gelmez, tesis saati ana çevrilir', () => {
+    const d = (baslik: string, bas: string, bit: string) => ({ baslik, bas, bit });
+    assert.equal(siradakiPlanliDurus([d('biten', '2026-03-10 09:00', '2026-03-10 11:00'), d('uzak', '2026-03-11 12:00', '2026-03-11 13:00')], SIMDI), null);
+    assert.deepEqual(
+      siradakiPlanliDurus([d('sonra', '2026-03-10 15:00', '2026-03-10 15:30'), d('gece', '2026-03-09 23:00', '2026-03-10 11:30')], SIMDI),
+      { baslik: 'gece', baslangic: '2026-03-09T20:00:00.000Z', bitis: '2026-03-10T08:30:00.000Z' });
+  });
+});
+
+describe('üretim panosu: çağrı, bakım, sapma, hazırlık', () => {
+  test('kaydın yeri: makine kodu, yoksa istasyonun tek makinesi; birden çoksa makine bilinmez', () => {
+    assert.deepEqual(kaydinYeri(yerler, 'ORN-I2', 'ORN-M3'), { istasyonId: 2, makineId: 22 });
+    assert.deepEqual(kaydinYeri(yerler, 'ORN-I1', null), { istasyonId: 1, makineId: 11 });
+    assert.deepEqual(kaydinYeri(yerler, 'ORN-I2', ''), { istasyonId: 2, makineId: null });
+    assert.deepEqual(kaydinYeri(yerler, 'ORN-YOK', undefined), { istasyonId: null, makineId: null });
+  });
+  test('açık çağrı: kapanan, iptal edilen, açılışı görülmeyen ve 12 saati geçen gelmez; eski önce', () => {
+    const k = (callId: string, phase: string, dk: number) => ({ callId, phase, at: SIMDI + dk * 60_000, team: 'bakim', machine: 'ORN-I1', userName: 'ORN kişi' });
+    const l = acikCagrilar([
+      k('yeni', 'open', -5), k('eski', 'open', -90), k('eski', 'ack', -80), k('eski', 'esc', -60), k('biten', 'open', -50), k('biten', 'done', -40),
+      k('iptal', 'open', -50), k('iptal', 'cancel', -40), k('acilissiz', 'ack', -10), k('bayat', 'open', -12 * 60),
+    ], yerler, SIMDI);
+    assert.deepEqual(l.map((c) => [c.id, c.makineId, c.ustlenildi, c.yukseltildi]), [['eski', 11, true, true], ['yeni', 11, false, false]]);
+  });
+  test('bakım: kapanan arıza ve kapalı plan gelmez; hiç yapılmamış plan gecikmiştir ve tarihi yazılmaz', () => {
+    const gun = 86_400_000;
+    const b = (kimlik: string, govde: object) => ({ kimlik, govde });
+    const c = bakimBolumuKur([
+      b('a1', { type: 'ariza', status: 'open', st: 'ORN-I1', title: 'ORN basınç', openedAt: SIMDI - 1000 }), b('a2', { type: 'ariza', status: 'done', st: 'ORN-I1', title: 'x' }),
+      b('p1', { type: 'plan', mc: 'ORN-M2', title: 'gecikti', everyDays: 10, lastAt: SIMDI - 12 * gun }), b('p2', { type: 'plan', mc: 'ORN-M2', title: 'yaklasti', everyDays: 10, lastAt: SIMDI - 5 * gun }),
+      b('p3', { type: 'plan', mc: 'ORN-M3', title: 'var', everyDays: 30, lastAt: SIMDI }), b('p4', { type: 'plan', mc: 'ORN-M3', title: 'yapilmamis', everyDays: 30 }),
+      b('p5', { type: 'plan', mc: 'ORN-M3', title: 'kapali', everyDays: 1, active: false }), b('k', { type: 'pm', mc: 'ORN-M3', title: 'yapilan', at: SIMDI }),
+    ], yerler, SIMDI);
+    assert.deepEqual(c.arizalar.map((a) => [a.id, a.makineId, a.baslik]), [['a1', 11, 'ORN basınç']]);
+    assert.deepEqual(c.planlar.map((p) => [p.id, p.durum, p.kalanGun]).sort(), [['p1', 'gecikti', -2], ['p2', 'yaklasti', 5], ['p3', 'var', 30], ['p4', 'gecikti', null]]);
+  });
+  test('sapma: iş başına en çok dakikalı açık olay; başka birimli olay dakika yazmaz, kapanan sayılmaz', () => {
+    const s = sapmaBolumuKur(
+      [olay({}), olay({ id: 2, tur: 'sure-asimi', dakika: 55 }), olay({ id: 3, isEmriId: 6, kapanis: an(-1) })],
+      [eksikIs({}), eksikIs({ id: 2, isEmriId: 7 }), eksikIs({ id: 3, tur: 'bayat-plan', isEmriId: null })],
+    );
+    assert.deepEqual(s.isler, [{ isEmriId: 5, tur: 'sure-asimi', dakika: 55, olay: 3 }, { isEmriId: 7, tur: 'yarim-is', dakika: null, olay: 1 }]);
+    assert.deepEqual([s.olaylar.length, s.eksikIsler.length], [2, 3]);
+  });
+  test('hazırlık: durduran maddenin eksiği eksik, öbürününki uyarı; gerekmeyen ve muaf paydaya girmez', () => {
+    const h = hazirlikSay([['cnc', 'eksik'], ['malzeme', 'eksik'], ['cizim', 'tamam'], ['aparat', 'gerekmez'], ['makine', 'bilinmiyor'], ['rota', 'muaf']]);
+    assert.deepEqual([h.eksik, h.uyari, h.tamam, h.gerekli], [1, 1, 1, 4]);
+    assert.deepEqual(h.maddeler.slice(0, 2), [{ madde: 'cnc', hal: 'eksik' }, { madde: 'malzeme', hal: 'uyari' }]);
+  });
+});
+
+describe('üretim panosu: sıra, dikkat ve özet', () => {
+  const hazirlik = (ek: object) => ({ isler: [{ isEmriId: 5, maddeler: [], eksik: 0, uyari: 0, tamam: 0, gerekli: 0, paket: null, kontrolPlani: null, ilkParca: null, ...ek }] });
+  const sapma: SapmaBolumu = sapmaBolumuKur([olay({})], []);
+
+  test('sıra: çalışan, kuyruk sırası, plan, termin; plansız iş sonda', () => {
+    const i = (isEmriId: number, durum: 'calisiyor' | 'bekliyor', baslar: string | null, termin: string | null = null) => ({ isEmriId, durum, baslar, termin, emirNo: 'ORN-1', opNo: isEmriId });
+    const l = [i(1, 'bekliyor', null), i(2, 'bekliyor', an(60)), i(3, 'bekliyor', an(10)), i(4, 'bekliyor', an(90)), i(5, 'calisiyor', null), i(6, 'bekliyor', null, '2026-03-20')];
+    assert.deepEqual(l.sort(isSirasi(new Map([[4, 1]]))).map((x) => x.isEmriId), [5, 4, 3, 2, 6, 1]);
+  });
+  test('iş dikkati en ağırdan: sapma, eksik, uyarı, ilk parça', () => {
+    assert.equal(isDikkati(5, { sapma, hazirlik: hazirlik({ eksik: 1 }) }), 'sapma');
+    assert.equal(isDikkati(5, { sapma: null, hazirlik: hazirlik({ eksik: 1, uyari: 2 }) }), 'eksik');
+    assert.equal(isDikkati(5, { sapma: null, hazirlik: hazirlik({ uyari: 2, ilkParca: 'bekliyor' }) }), 'uyari');
+    assert.equal(isDikkati(5, { sapma: null, hazirlik: hazirlik({ ilkParca: 'bekliyor' }) }), 'ilk-parca');
+    assert.equal(isDikkati(5, { sapma: null, hazirlik: null }), null);
+  });
+  test('makine dikkati en ağırdan: arıza, sapma, çağrı, bakım; kapalı bölüm iz bırakmaz', () => {
+    const cagri = { id: 'c', ekip: 'kalite', istasyonId: 1, makineId: 1, acilis: an(-5), ustlenildi: false, yukseltildi: false, acan: null, not: null };
+    const m = { id: 1, isler: [5] };
+    const bakim = { arizalar: [], planlar: [{ id: 'p', makineId: 1, baslik: 'ORN', sonraki: null, kalanGun: null, durum: 'gecikti' as const }] };
+    assert.equal(makineDikkati(m, { makine: makine([{ hal: 'ariza' }], [cagri]), sapma, bakim }), 'ariza');
+    assert.equal(makineDikkati(m, { makine: makine([{}], [cagri]), sapma, bakim }), 'sapma');
+    assert.equal(makineDikkati(m, { makine: makine([{}], [cagri]), sapma: null, bakim }), 'cagri');
+    assert.equal(makineDikkati(m, { makine: makine([{}]), sapma: null, bakim }), 'bakim');
+    assert.equal(makineDikkati(m, { makine: makine([{}]), sapma: null, bakim: null }), null);
+  });
+  test('özet: kapalı bölümün kutusu null; hedef yalnız makinelerden, hedefi olmayan makine sıfır sayılmaz', () => {
+    assert.deepEqual(panoOzeti({ makine: null, hedef: null, sapma: null, hazirlik: null, bakim: null }), { makine: null, hedef: null, sapma: null, hazirlik: null, bakim: null });
+    const o = panoOzeti({
+      makine: makine([{ durum: 'calisiyor' }, { durum: 'durdu', hal: 'ariza' }, { durum: 'planli-durus' }, {}]), sapma, bakim: null, hazirlik: hazirlik({ uyari: 1 }),
+      hedef: { kaynaklar: [kaynak({}), kaynak({ id: 2, planlanan: null, yapilan: 1 }), kaynak({ tur: 'kisi', id: 3, planlanan: 10, yapilan: 4 })] },
+    });
+    assert.deepEqual(o.makine, { toplam: 4, calisiyor: 1, plansizDurus: 1, planliDurus: 1, acikCagri: 0, yukseltilenCagri: 0, arizali: 1 });
+    assert.deepEqual([o.hedef, o.sapma, o.hazirlik, o.bakim], [{ planlanan: 10, yapilan: 5 }, { is: 1, olay: 1 }, { eksikIs: 0, uyariliIs: 1 }, null]);
+    assert.deepEqual(panoOzeti({ makine: null, sapma: null, bakim: null, hazirlik: null, hedef: { kaynaklar: [kaynak({ planlanan: null, yapilan: 0 })] } }).hedef, { planlanan: null, yapilan: 0 });
+  });
+  test('günün neti eksiye düşse de özet cevap şemasından geçer', () => {
+    const o = panoOzeti({ makine: null, sapma: null, bakim: null, hazirlik: null, hedef: { kaynaklar: [kaynak({ yapilan: 1 }), kaynak({ id: 2, yapilan: -3 })] } });
+    assert.equal(uretimPanosuCevabi.shape.ozet.parse(o).hedef?.yapilan, -2);
+  });
+});

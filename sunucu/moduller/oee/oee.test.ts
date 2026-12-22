@@ -13,7 +13,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { istasyonOeeleri, tezgahCalismaCozucusuKaydet } from './disari.ts';
+import { istasyonOeeleri, panoOeesi, tezgahCalismaCozucusuKaydet } from './disari.ts';
 import { oee } from './servis.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -236,6 +236,19 @@ describe('oee (gerçek PostgreSQL)', () => {
     const ist = g.istasyonlar.find((i) => i.id === istasyonA)!;
     assert.equal(ist.red, 3);
     assert.equal(ist.vardiyaDisi.saglam, 30);
+  });
+
+  test('Üretim panosu (4714): OEE sayfasını görmeyen Pano rolü günün dört oranını OEE ile aynı görür; Pano işlemi olmayana null', async () => {
+    const yonetici = (await vt().tx((db) => kullaniciYukle(db, yoneticiId)))!;
+    const simdi = Date.parse(`${GELECEK_PAZARTESI}T20:00:00+03:00`);
+    const panocu = { ...yonetici, islemler: ['arkon.kalite' as const] };
+    const g = await vt().tx((db) => oee(db, yonetici, { baslangic: GELECEK_PAZARTESI, bitis: GELECEK_PAZARTESI }, simdi));
+    const p = (await vt().tx((db) => panoOeesi(db, panocu, simdi)))!;
+    const dort = (o: { oee: number | null; kullanilabilirlik: number | null; performans: number | null; kalite: number | null }) =>
+      ({ oee: o.oee, kullanilabilirlik: o.kullanilabilirlik, performans: o.performans, kalite: o.kalite });
+    assert.deepEqual(p, { tesis: dort(g.tesis), makineler: g.makineler.map((m) => ({ makineId: m.id, ...dort(m) })) });
+    assert.equal(p.makineler.find((m) => m.makineId === makineler[2])!.kalite, 0.8889);
+    assert.equal(await vt().tx((db) => panoOeesi(db, { ...yonetici, islemler: ['oee.oku' as const, 'terminal.uret' as const] }, simdi)), null);
   });
 
   test('OE-17: gece yarısında biten vardiyanın son anındaki sayım o güne girer, ertesi güne vardiya dışı olarak geçmez', async () => {

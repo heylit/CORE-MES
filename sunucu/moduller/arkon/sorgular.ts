@@ -46,6 +46,15 @@ export function isEmriPaketDurumlari(db: Db, isEmriIdler: readonly number[]): Pr
   );
 }
 
+// Bölünmemiş işin kayıtlı paketi: durumu ve kontrol planı. Kaydı olmayan iş emri gelmez.
+export function isEmriPaketPlanlari(db: Db, isEmriIdler: readonly number[]): Promise<{ isEmriId: number; durum: string | null; plan: unknown }[]> {
+  return db.sorgu(
+    `SELECT substring(kimlik from '^tmi-ie-([0-9]+)$')::int AS "isEmriId", govde->>'status' AS durum, govde->'plan' AS plan
+       FROM arkon_belge WHERE depo = 'pkgs' AND kimlik = ANY($1::text[])`,
+    [isEmriIdler.map((id) => `tmi-ie-${String(id)}`)],
+  );
+}
+
 export function belge(db: Db, depo: ArkonDeposu, kimlik: string): Promise<BelgeSatiri | null> {
   return db.tek<BelgeSatiri>(`SELECT ${BELGE} FROM arkon_belge WHERE depo = $1 AND kimlik = $2`, [depo, kimlik]);
 }

@@ -1,0 +1,148 @@
+import type { Db } from '#cekirdek/db.ts';
+import { kapsamdaMi, kisininKapsami } from '#cekirdek/kapsam.ts';
+import type { Kullanici } from '#cekirdek/yetki.ts';
+import { PAKET_DURUMLARI, type HazirlikBolumu, type MakineBolumu, type PanoIsi, type UretimPanosuCevabi } from '#paylasilan/sozlesme/uretim-panosu.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { aktifMakineler, istasyonlar, kisininIzinliIsMerkezleri, makineDurumlari, makineKisiAtamalari } from '../istasyonlar/disari.ts';
+import { adimIlkParcaKararlari } from '../kalite-merkezi/disari.ts';
+import { kisiAdlari } from '../kisiler/disari.ts';
+import { panoOeesi } from '../oee/disari.ts';
+import { canliPlan } from '../plan/disari.ts';
+import { emirlerinHazirliklari, hedefAdimlari, makineKullanimAraliklari, makinelerdekiIsler, planlanacakIsEmirleri, rotasizIsEmirleri, takipAdimlari, type TakipAdimOkumasi } from '../uretim-emirleri/disari.ts';
+import { makinePlanliDuruslari } from '../vardiya/disari.ts';
+import { anomaliOlaylari } from './anomali-zaman.ts';
+import { eksikIsler } from './eksik-is/servis.ts';
+import { gunlukHedefleri } from './gunluk-hedef.ts';
+import { adimDurumu, gecikecekMi } from './is-takibi-kurallar.ts';
+import { isYerleri } from './is-takibi.ts';
+import { kmPlaniBagli } from './km-plan-ceviri.ts';
+import { okuyabilirMi, tarihEkle } from './kurallar.ts';
+import { belgeler, ilkParcaIsteyenler, kayitlar, rolGerekli } from './servis.ts';
+import * as sorgular from './sorgular.ts';
+import {
+  acikCagrilar, bakimBolumuKur, bolumAcikMi, CAGRI_OMRU_MS, hazirlikSay, isDikkati, isSirasi, makineDikkati, makineDurumu, panoOzeti, sapmaBolumuKur, siradakiPlanliDurus,
+  type PanoBolumu, type PanoYerleri,
+} from './uretim-panosu-kurallar.ts';
+
+// 4714: Üretim'in tek panosu. Yeni hesap yapmaz: günlük hedef, sapma, eksik iş, OEE, hazırlık, çağrı ve bakım var olan işlevlerinden okunur.
+// Her bölüm kendi ekranının işlemiyle açılır; kapalı bölüm okunmaz, null gelir. Okuma yazmaz.
+type AcikIs = Pick<Awaited<ReturnType<typeof planlanacakIsEmirleri>>[number], 'id' | 'uretimEmriId' | 'emirNo' | 'malzemeNo' | 'adet' | 'adimAdedi' | 'teslim' | 'oncelik' | 'opNo' | 'ad' | 'kaynak' | 'fiiliMakineId'>
+  & { istasyonId: number; kaynakRotaRevizyonId: number | null };
+const KULLANIM_GUNU = 3;
+
+export async function uretimPanosu(db: Db, kullanici: Kullanici, simdi: number = Date.now()): Promise<UretimPanosuCevabi> {
+  const rol = await rolGerekli(db, kullanici);
+  const acik = (b: PanoBolumu): boolean => bolumAcikMi(b, kullanici.islemler);
+  const tarih = tesisGunu(simdi);
+  const kapsam = await kisininKapsami(db, kullanici.id, kisininIzinliIsMerkezleri);
+  // Okumalar sırayla: tek bağlantıda (işlem içinde) eşzamanlı sorgu pg'de kullanımdan kalkıyor.
+  const istasyonById = new Map((await istasyonlar(db, { pasiflerDahil: true })).filter((i) => kapsamdaMi(kapsam, i.isMerkeziId)).map((i) => [i.id, i]));
+  const makineler = (await aktifMakineler(db)).flatMap((m) => {
+    const i = m.istasyonId === null ? undefined : istasyonById.get(m.istasyonId);
+    return i === undefined ? [] : [{ id: m.id, kod: m.kod, ad: m.ad, istasyonId: i.id, istasyon: i.kod, istasyonAd: i.ad }];
+  }).sort((a, b) => a.kod.localeCompare(b.kod, 'tr', { numeric: true }));
+  const makineIdleri = makineler.map((m) => m.id);
+  const makineVar = new Set(makineIdleri);
+  const yerler: PanoYerleri = {
+    istasyonlar: new Map([...istasyonById.values()].map((i) => [i.kod, i.id])), makineler: new Map(makineler.map((m) => [m.kod, m])),
+    istasyonMakineleri: new Map([...istasyonById.keys()].map((id) => [id, makineler.filter((m) => m.istasyonId === id).map((m) => m.id)])),
+  };
+
+  const isler: AcikIs[] = [...await planlanacakIsEmirleri(db), ...await rotasizIsEmirleri(db)]
+    .flatMap((i) => (i.istasyonId != null && istasyonById.has(i.istasyonId) ? [{ ...i, istasyonId: i.istasyonId }] : []));
+  const isIdleri = isler.map((i) => i.id);
+  const isYeri = await isYerleri(db, isler);
+  const adimById = new Map([...(await takipAdimlari(db, isler.map((i) => i.uretimEmriId))).values()].flat().map((a) => [a.isEmriId, a]));
+  const kunye = await hedefAdimlari(db, isIdleri);
+  const plan = new Map((await canliPlan(db, isIdleri)).map((p) => [p.isEmriId, p]));
+  const kuyruk = new Map((await sorgular.kuyrukSiralari(db)).filter((k) => k.parcaNo === 0).map((k) => [k.isEmriId, k.sira]));
+  const atamalar = (await makineKisiAtamalari(db, { tarih })).filter((a) => makineVar.has(a.makineId));
+  const adlar = await kisiAdlari(db, [...new Set([...atamalar.map((a) => a.kisiId), ...[...isYeri.values()].flatMap((y) => y.kisiler)])]);
+  const kisi = (id: number): { id: number; ad: string }[] => { const ad = adlar.get(id); return ad === undefined ? [] : [{ id, ad }]; };
+
+  const satirlar = isler.flatMap((i): Omit<PanoIsi, 'dikkat'>[] => {
+    const a = adimById.get(i.id);
+    if (a === undefined) return [];
+    const yer = isYeri.get(i.id)!;
+    const k = kunye.get(i.id);
+    const p = plan.get(i.id);
+    return [{
+      isEmriId: i.id, emirId: i.uretimEmriId, emirNo: i.emirNo, opNo: i.opNo, opAd: i.ad, parcaNo: k?.parcaNo ?? null, parcaAd: k?.parcaAd ?? null,
+      istasyonId: i.istasyonId, istasyon: istasyonById.get(i.istasyonId)!.kod,
+      makineler: [...new Set(yer.makineler)].filter((id) => makineVar.has(id)), kisiler: yer.kisiler.flatMap(kisi),
+      durum: adimDurumu(a.durum, a.calisma), bekleme: a.bekleme, baslatilabilir: a.baslatilabilir, acil: i.oncelik === 1,
+      termin: i.teslim, baslar: p?.baslangic ?? null, biter: p?.bitis ?? null, gecikecek: gecikecekMi(p?.bitis ?? null, i.teslim),
+      adet: i.adimAdedi ?? i.adet, biten: a.biten, hatali: a.hatali,
+    }];
+  }).sort(isSirasi(kuyruk));
+  const makineIsleri = new Map(makineIdleri.map((id) => [id, satirlar.filter((s) => s.makineler.includes(id))]));
+
+  const panoAcik = acik('pano');
+  const hedefler = panoAcik ? await gunlukHedefleri(db, { tarih }, simdi) : null;
+  const bolumler = {
+    makine: panoAcik ? await makineBolumu(db, kullanici, { simdi, tarih, makineIdleri, makineIsleri, adimById, yerler }) : null,
+    hedef: hedefler === null ? null : { kaynaklar: hedefler.kaynaklar.filter((k) => kapsamdaMi(kapsam, k.isMerkeziId)) },
+    sapma: acik('sapma') ? sapmaBolumuKur((await anomaliOlaylari(db, kullanici, simdi)).olaylar, (await eksikIsler(db, kullanici, simdi)).olaylar) : null,
+    hazirlik: acik('hazirlik') ? await hazirlikBolumu(db, isler.filter((i) => adimById.has(i.id)), istasyonById) : null,
+    bakim: acik('bakim') && okuyabilirMi('maint', rol) ? bakimBolumuKur(await belgeler(db, kullanici, 'maint'), yerler, simdi) : null,
+  };
+  return {
+    an: new Date(simdi).toISOString(), tarih,
+    makineler: makineler.map((m) => {
+      const satir = { ...m, kisiler: atamalar.filter((a) => a.makineId === m.id).flatMap((a) => kisi(a.kisiId)), isler: makineIsleri.get(m.id)!.map((i) => i.isEmriId) };
+      return { ...satir, dikkat: makineDikkati(satir, bolumler) };
+    }),
+    isler: satirlar.map((i) => ({ ...i, dikkat: isDikkati(i.isEmriId, bolumler) })),
+    ...bolumler, ozet: panoOzeti(bolumler),
+  };
+}
+
+async function makineBolumu(db: Db, kullanici: Kullanici, g: {
+  simdi: number; tarih: string; makineIdleri: readonly number[]; makineIsleri: ReadonlyMap<number, readonly Omit<PanoIsi, 'dikkat'>[]>; adimById: ReadonlyMap<number, TakipAdimOkumasi>; yerler: PanoYerleri;
+}): Promise<MakineBolumu> {
+  const acikIs = await makinelerdekiIsler(db, g.makineIdleri);
+  const kullanim = await makineKullanimAraliklari(db, g.makineIdleri, new Date(g.simdi - KULLANIM_GUNU * 86_400_000).toISOString(), new Date(g.simdi).toISOString());
+  const hal = new Map((await makineDurumlari(db)).map((d) => [d.makineId, d.durum]));
+  // Dünden başlar: gece yarısını aşan duruş bugün hâlâ sürüyor olabilir.
+  const duruslar = await makinePlanliDuruslari(db, { baslangic: tarihEkle(g.tarih, -1), bitis: tarihEkle(g.tarih, 1) });
+  const cagriKayitlari = await kayitlar(db, kullanici, 'calls', { baslangic: g.simdi - CAGRI_OMRU_MS });
+  const oee = await panoOeesi(db, kullanici, g.simdi);
+  const gorunen = new Set(g.makineIdleri);
+  const bos = { oee: null, kullanilabilirlik: null, performans: null, kalite: null };
+  return {
+    durumlar: g.makineIdleri.map((makineId) => {
+      const planliDurus = siradakiPlanliDurus(duruslar.filter((d) => d.makineId === makineId), g.simdi);
+      return {
+        makineId, planliDurus, hal: hal.get(makineId) ?? 'calisir',
+        ...makineDurumu({
+          acikIs: acikIs.get(makineId)?.isEmriId ?? null, isler: g.makineIsleri.get(makineId)!, planliNeden: (id) => g.adimById.get(id)?.durusPlanli === true,
+          kullanim: kullanim.get(makineId) ?? [], planliDurus, simdi: g.simdi,
+        }),
+      };
+    }),
+    oee: { tesis: oee?.tesis ?? bos, makineler: (oee?.makineler ?? []).filter((m) => gorunen.has(m.makineId)) },
+    cagrilar: acikCagrilar(cagriKayitlari, g.yerler, g.simdi),
+  };
+}
+
+const paketDurumu = (d: string | null | undefined): HazirlikBolumu['isler'][number]['paket'] => PAKET_DURUMLARI.find((p) => p === d) ?? null;
+
+async function hazirlikBolumu(db: Db, isler: readonly AcikIs[], istasyonById: ReadonlyMap<number, { tip: Parameters<typeof ilkParcaIsteyenler>[1][number]['istasyonTipi'] }>): Promise<HazirlikBolumu> {
+  const emirler = new Map<number, number[]>();
+  for (const i of isler) emirler.set(i.uretimEmriId, [...(emirler.get(i.uretimEmriId) ?? []), i.id]);
+  const idler = isler.map((i) => i.id);
+  const haller = isler.length === 0 ? new Map() as Awaited<ReturnType<typeof emirlerinHazirliklari>> : await emirlerinHazirliklari(db, emirler);
+  const paketler = new Map((await sorgular.isEmriPaketPlanlari(db, idler)).map((p) => [p.isEmriId, p]));
+  const isteyen = await ilkParcaIsteyenler(db, isler.map((i) => ({ id: i.id, malzemeNo: i.malzemeNo, opNo: i.opNo, kaynakRotaRevizyonId: i.kaynakRotaRevizyonId, istasyonTipi: istasyonById.get(i.istasyonId)?.tip ?? null })));
+  const kararlar = await adimIlkParcaKararlari(db, idler);
+  return {
+    isler: isler.map((i) => {
+      const paket = paketler.get(i.id);
+      return {
+        isEmriId: i.id, ...hazirlikSay([...haller.get(i.id) ?? []].map(([m, h]) => [m, h.hal] as const)), paket: paketDurumu(paket?.durum),
+        kontrolPlani: !Array.isArray(paket?.plan) || paket.plan.length === 0 ? null : kmPlaniBagli(paket.plan) ? 'bagli' : 'bagsiz',
+        ilkParca: kararlar.get(i.id)?.karar ?? (isteyen.has(i.id) ? 'bekliyor' : null),
+      };
+    }),
+  };
+}
