@@ -142,6 +142,7 @@ function HatKarti({ r, d, a, t, secili, suruk, talimat }: {
   const fason = fasonMu(a);
   const miktar = d.adimlar.find((x) => x.a.id === a.id)?.miktar ?? d.miktar;
   const dk = sureGirdisi(r, d)(a).dk;
+  const yer = fason ? `Fason: ${a.fasonId ? fasonAdi(r.duzen.durum.fasonFirms, a.fasonId) : 'firma seçilmedi'}` : ist ? `${ist.code} ${ist.name}` : 'İstasyon seçilmedi';
   return (
     <button
       type="button" data-hk={a.id}
@@ -157,9 +158,7 @@ function HatKarti({ r, d, a, t, secili, suruk, talimat }: {
         <span className="tc-rr1-oseq" title={a.opNo === null ? 'Yeni adım; numarayı sistem kayıtta verir' : undefined}>{a.opNo === null ? 'yeni' : `OP ${String(a.opNo)}`}</span>
       </span>
       <b className="tc-rr1-hk-ad">{op?.name ?? 'Operasyon seç'}</b>
-      <small className="tc-rr1-hk-ist">
-        {fason ? <>Fason: {a.fasonId ? fasonAdi(r.duzen.durum.fasonFirms, a.fasonId) : 'firma seçilmedi'}</> : ist ? `${ist.code} ${ist.name}` : 'İstasyon seçilmedi'}
-      </small>
+      <small className="tc-rr1-hk-ist" title={yer}>{yer}</small>
       <small className="tc-rr1-hk-sure">
         {fason ? `Termin ${a.terminGun !== null && a.terminGun > 0 ? `${String(a.terminGun)} gün` : 'girilmedi'}`
           : dk !== null ? `${sayi(Math.round((dk / 60) * 10) / 10)} sa` : islemSuresiBos(a) ? 'Süre yok' : 'Süre yok: istasyon yok'}
@@ -298,8 +297,8 @@ export function YatayHat({ r, kok }: { r: RotaEkrani; kok: Dugum }) {
       {liste.length > 0 && <SureSeridi r={r} d={kok} z={z} miktar={kok.miktar} ymler={ymSatirlari} />}
       {liste.length > 0 && !kok.dongu && (
         <div className="tc-rr1-hat-cubuk">
-          {/* 4631: seçili adımın hızlı satırı yerine tek şeritlik operasyon paleti; istasyon ve süre alttaki panelin temel satırındadır. */}
-          {duzen ? <OperasyonSeridi r={r} hedef={paletHedefi} ekle={paletEkle} />
+          {/* 4631: seçili adımın hızlı satırı yerine operasyon seçimi (4688: açılır liste); istasyon ve süre alttaki panelin temel satırındadır. */}
+          {duzen ? <OperasyonSeridi r={r} yer={{ urunId: kok.id, sonraId: paletYeri?.id ?? null }} hedef={paletHedefi} ekle={paletEkle} />
             : <span className="tc-rr1-ipucu tc-rr1-hat-surukipucu"><Simge ad="sort" boyut="k" /> Değiştirmek için Düzenle&apos;ye bas.</span>}
           <HatHaritasi hat={kap} hatId={hatId} kutular={haritaKutulari} kolon={Math.max(1, y.kolonSayisi)} satir={Math.max(1, ymBantlari.length + y.seritler.length)}
             imza={`${String(liste.length)}|${String(ymBantlari.length)}`} />
