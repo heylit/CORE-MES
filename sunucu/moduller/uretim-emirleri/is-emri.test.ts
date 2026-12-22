@@ -876,7 +876,7 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
   });
 
   // 4672 (karar 21.12 madde 1 a): "Hedefi aşan sağlam sayım" Durdurur iken terminal ekranı dışındaki yoldan gelen sayım da reddedilir.
-  test('4672: hedef aşımı Durdurur iken ilk adımda emir adedini, sonraki adımda adıma gireni aşan sağlam reddedilir; hedefe kadar yazılır', async () => {
+  test('4672: hedef aşımı Durdurur iken her adımda adımın adedini aşan sağlam reddedilir; önceki adımın geç sayımı durdurmaz (4695)', async () => {
     const SATIR = 'uretim-emirleri.terminal-hedef-asimi';
     const kip = (d: string) => o().sahip.sorgu(
       "INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, $2, (SELECT min(id) FROM kisi)) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger",
@@ -904,8 +904,12 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
       assert.equal((await terminal(`/${id}/sayim`, { tur: 'saglam', adet: -6 })).durum, 200, 'düşürmek serbest');
       assert.equal((await terminal(`/${id}/bitir`, {})).durum, 200);
       assert.equal((await terminal(`/${id}/baslat`)).durum, 200);
-      assert.equal((await terminal(`/${id}/sayim`, { tur: 'saglam', adet: 5 })).durum, 409, 'OP1 4 verdi; OP2 5 sayamaz');
-      assert.equal((await terminal(`/${id}/sayim`, { tur: 'saglam', adet: 4 })).durum, 200);
+      const gecSayim = await terminal(`/${id}/sayim`, { tur: 'saglam', adet: 5 });
+      assert.equal(gecSayim.durum, 200, 'OP1 4 verdi; OP2 5 sayar, hedef 10');
+      assert.match(JSON.stringify(gecSayim.govde), /önceki adımdan gelen 4; 1 fazla/, 'girenden fazlası uyarılır');
+      const asan = await terminal(`/${id}/sayim`, { tur: 'saglam', adet: 6 });
+      assert.equal(asan.durum, 409, 'hedefi aşan reddedilir');
+      assert.match((asan.govde as { mesaj?: string }).mesaj ?? '', /Hedef 10 adet \(OP 20\); bu sayımla 11 olur/);
       await kip('gec');
       assert.equal((await terminal(`/${id}/sayim`, { tur: 'saglam', adet: 1 })).durum, 200, 'Uyarır: aşım yazılır');
       // Dal çarpanı: öncülsüz dal adımının hedefi emir adedi x çarpan (4 x 2 = 8).

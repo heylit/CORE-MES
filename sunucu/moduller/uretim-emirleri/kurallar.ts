@@ -2354,8 +2354,8 @@ export function oncekiBitmediIhlali<T extends SiraAdimi>(adimlar: readonly T[], 
 export const adimEksigi = (giren: number | null, sayilan: number): number | null => (giren === null ? null : giren - sayilan);
 
 // 647 a: sayım sınırı reddetmez, uyarır ve iz bırakır (aşan satır sayım defterinden okunur).
-// 4672 (karar 21.12 madde 1 a): "hedefi aşan sağlam sayım" satırı sunucuda da geçerlidir, yalnız ekranda değil. Hedef adıma giren,
-// öncülsüz adımda emrin (dalda çarpanlı) adedidir. Durdurur reddeder; Gerekçeyle geç'in gerekçesini terminal sorar, sunucu Uyarır gibi geçer.
+// 4672 (karar 21.12 madde 1 a): "hedefi aşan sağlam sayım" satırı sunucuda da geçerlidir, yalnız ekranda değil. Hedef
+// adımın adedidir (emrin adedi, dalda çarpanlı); terminal de aynı sayıyı gösterir. Durdurur reddeder; Gerekçeyle geç'in gerekçesini terminal sorar, sunucu Uyarır gibi geçer.
 export const HEDEF_ASIMI_AYARI = 'uretim-emirleri.terminal-hedef-asimi';
 const HEDEF_ASIMI_RET = 'Hedefi aşan sağlam sayılmaz (ayar Durdurur).';
 export const hedefAsimiIhlali = (hedef: number, toplam: number, opNo: number | null): string =>

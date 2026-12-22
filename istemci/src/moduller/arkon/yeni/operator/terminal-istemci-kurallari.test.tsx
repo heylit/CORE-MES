@@ -382,6 +382,61 @@ describe('4213-3 B2 hedef üst sınırı (toplu giriş, sayı düzeltme)', () =>
     await waitFor(() => { expect(istekler.some((i) => i.yol === '/arkon/kayitlar/counts/ekle' && JSON.stringify(i.govde).includes('"delta":5'))).toBe(true); }, { timeout: 10000 });
   }, 40000);
 
+  // 4695 b: Gerekçeyle geç'te toplu giriş ve sayı düzeltme de gerekçeyle yazılır; gerekçe yazılmadan sayım gitmez.
+  it('Gerekçeyle geç: toplu girişte fazla sağlam gerekçe ister, ardından tamamı yazılır; ikincisinde yine sorar', async () => {
+    const { istekler, gecisler } = kur({ [HEDEF]: 'sor' }, 2);
+    await baslat(istekler);
+    const yazilan = (n: number) => istekler.filter((i) => i.yol === '/arkon/kayitlar/counts/ekle' && JSON.stringify(i.govde).includes(`"delta":${String(n)}`)).length;
+    const gir = async (n: string) => {
+      const g = await topluGrup();
+      fireEvent.change(g.getByLabelText('Toplu sağlam'), { target: { value: n } });
+      expect(g.getByRole('button', { name: /Kalan 2 adedi yaz/ })).toBeTruthy();
+      fireEvent.click(g.getByRole('button', { name: /Kaydet/ }));
+      return screen.findByRole('dialog', { name: 'Hedef adede ulaşıldı' }, { timeout: 10000 });
+    };
+    const p = await gir('5');
+    expect(p.textContent).toContain('Bu girişle 3 adet fazla olur');
+    await new Promise((r) => setTimeout(r, 500));
+    expect(yazilan(5)).toBe(0);
+    fireEvent.change(within(p).getByLabelText(/Gerekçe/), { target: { value: 'ORN yedek parça istendi' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Gerekçeyle say' }));
+    await waitFor(() => { expect(yazilan(5)).toBe(1); }, { timeout: 10000 });
+    expect(gecisler).toEqual([expect.objectContaining({ kural: 'hedef-asimi', eylem: 'sayim', gerekce: 'ORN yedek parça istendi', ayrinti: '0 / 2 adet sayıldı; bu girişle 3 fazla.' })]);
+    const g2 = await topluGrup();
+    fireEvent.change(g2.getByLabelText('Toplu sağlam'), { target: { value: '4' } });
+    fireEvent.click(g2.getByRole('button', { name: /Kaydet/ }));
+    expect(await screen.findByRole('dialog', { name: 'Hedef adede ulaşıldı' }, { timeout: 10000 })).toBeTruthy();
+  }, 40000);
+
+  it('Gerekçeyle geç: toplu giriş penceresinde "Kalan N adedi yaz" gerekçesiz yalnız kalanı yazar; hedef dolunca pencere "İşi bitir" der', async () => {
+    const { istekler, gecisler } = kur({ [HEDEF]: 'sor' }, 2);
+    await baslat(istekler);
+    const g = await topluGrup();
+    fireEvent.change(g.getByLabelText('Toplu sağlam'), { target: { value: '5' } });
+    fireEvent.click(g.getByRole('button', { name: /Kaydet/ }));
+    const p = await screen.findByRole('dialog', { name: 'Hedef adede ulaşıldı' }, { timeout: 10000 });
+    fireEvent.click(within(p).getByRole('button', { name: 'Kalan 2 adedi yaz' }));
+    await waitFor(() => { expect(istekler.some((i) => i.yol === '/arkon/kayitlar/counts/ekle' && JSON.stringify(i.govde).includes('"delta":2'))).toBe(true); }, { timeout: 10000 });
+    expect(gecisler).toEqual([]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Fazla +1' }, { timeout: 10000 }));
+    expect(within(await screen.findByRole('dialog', { name: 'Hedef adede ulaşıldı' })).getByRole('button', { name: 'İşi bitir' })).toBeTruthy();
+  }, 40000);
+
+  it('Gerekçeyle geç: sayı düzeltmede fazla değer gerekçeyle yazılır; hedef dolmamışken pencere bitirmeyi değil kalanı önerir', async () => {
+    const { istekler, gecisler } = kur({ [HEDEF]: 'sor' }, 2, [], true);
+    await baslat(istekler);
+    const d = await duzeltmeAc();
+    tuslaYaz(d, '9');
+    fireEvent.click(d.getByRole('button', { name: 'Onayla' }));
+    const p = await screen.findByRole('dialog', { name: 'Hedef adede ulaşıldı' }, { timeout: 10000 });
+    expect(within(p).getByRole('button', { name: 'Kalan 2 adedi yaz' })).toBeTruthy();
+    expect(within(p).queryByRole('button', { name: 'İşi bitir' })).toBeNull();
+    fireEvent.change(within(p).getByLabelText(/Gerekçe/), { target: { value: 'ORN yedek parça istendi' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Gerekçeyle say' }));
+    await waitFor(() => { expect(istekler.some((i) => i.yol === '/arkon/kayitlar/counts/ekle' && JSON.stringify(i.govde).includes('"delta":9'))).toBe(true); }, { timeout: 10000 });
+    expect(gecisler).toHaveLength(1);
+  }, 40000);
+
   it('Durdur: sayı düzeltmede hedeften büyük değer yazılamaz', async () => {
     const { istekler } = kur({ [HEDEF]: 'durdur' }, 2, [], true);
     await baslat(istekler);
