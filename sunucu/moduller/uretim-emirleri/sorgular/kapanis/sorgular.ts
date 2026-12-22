@@ -77,13 +77,13 @@ export const HATALI_LISTE_SINIRI = 500;
 
 // Açık kayıtlar (kararsız) eskiden yeniye; bütün kayıtlar yeniden eskiye, sınırlı. Emir verilirse o emrin ya da onu taşıyan kolun kaydı.
 // 1207 c: GKK adımında verilen nedenlerle (Firmada hurda, Firmadan gelmedi) yazılmış hatalı adet; kararından bağımsız.
-export async function adimHataliAdedi(db: Db, isEmriId: number, nedenIdleri: readonly number[]): Promise<number> {
-  if (nedenIdleri.length === 0) return 0;
-  const satir = await db.tek<{ adet: number }>(
-    `SELECT COALESCE(sum(adet), 0)::int AS adet FROM uretim_emirleri_hatali_kaydi WHERE is_emri_id = $1 AND hurda_nedeni_id = ANY($2::int[]) AND iptal_zamani IS NULL`,
-    [isEmriId, [...nedenIdleri]],
+export async function adimlarinHataliAdetleri(db: Db, isEmriIdleri: readonly number[], nedenIdleri: readonly number[]): Promise<{ isEmriId: number; adet: number }[]> {
+  if (isEmriIdleri.length === 0 || nedenIdleri.length === 0) return [];
+  return db.sorgu(
+    `SELECT is_emri_id AS "isEmriId", sum(adet)::int AS adet FROM uretim_emirleri_hatali_kaydi
+      WHERE is_emri_id = ANY($1::int[]) AND hurda_nedeni_id = ANY($2::int[]) AND iptal_zamani IS NULL GROUP BY is_emri_id`,
+    [[...isEmriIdleri], [...nedenIdleri]],
   );
-  return satir?.adet ?? 0;
 }
 
 export function hataliKayitlariGetir(db: Db, s: { acik: boolean; emirId: number | null }): Promise<HataliKaydiSatiri[]> {
@@ -222,6 +222,12 @@ export function kapanisMuafiyetleri(db: Db, id: number, tur: number): Promise<Ka
       WHERE uretim_emri_id = $1 AND tur = $2 ORDER BY id`, [id, tur],
   );
 }
+export function emirlerinKapanisMuafiyetleri(db: Db, emirler: readonly { id: number; tur: number }[]): Promise<{ uretimEmriId: number; madde: string }[]> {
+  return db.sorgu(
+    `SELECT m.uretim_emri_id AS "uretimEmriId", m.madde FROM uretim_emirleri_kapanis_muafiyeti m
+       JOIN unnest($1::int[], $2::int[]) AS e(id, tur) ON e.id = m.uretim_emri_id AND e.tur = m.tur`, [emirler.map((e) => e.id), emirler.map((e) => e.tur)],
+  );
+}
 export function kapanisMuafiyetiEkle(db: Db, m: { id: number; tur: number; madde: string; kisiId: number; gerekce: string }): Promise<unknown> {
   return db.sorgu(
     'INSERT INTO uretim_emirleri_kapanis_muafiyeti (uretim_emri_id, tur, madde, kisi_id, gerekce) VALUES ($1, $2, $3, $4, $5)',
@@ -269,10 +275,11 @@ export function tamamKapanislar(db: Db, ara: string | null, d: Dilim): Promise<K
 }
 
 // Parti kolları (hatalı parça, bölme) bitmeden ana emrin parçası üretimdedir.
-export async function acikKolSayisi(db: Db, id: number): Promise<number> {
-  return (await db.tek<{ n: number }>(
-    "SELECT count(*)::int AS n FROM uretim_emri WHERE ust_emir_id = $1 AND durum NOT IN ('bitti', 'iptal')", [id],
-  ))?.n ?? 0;
+export function acikKolSayilari(db: Db, emirIdleri: readonly number[]): Promise<{ emirId: number; sayi: number }[]> {
+  return db.sorgu(
+    `SELECT ust_emir_id AS "emirId", count(*)::int AS sayi FROM uretim_emri
+      WHERE ust_emir_id = ANY($1::int[]) AND durum NOT IN ('bitti', 'iptal') GROUP BY ust_emir_id`, [[...emirIdleri]],
+  );
 }
 
 // 1079 a: duran emir sağlamsız biter; başlama ilk iş emrinin başlamasıdır. Yalnız planlı (adımı çalışmayan) emir; sürümü çağıran
@@ -295,6 +302,14 @@ export function kapanisDurumlari(db: Db, idler: readonly number[]): Promise<Kapa
 
 // Emir başına hatalı kayıt sayısı (hataliKayitlariGetir'in emir süzgeciyle aynı: kendi emri ya da hedef emri) ve kendi emrinin kayıtlarının
 // adım başına adet toplamı; çok emirli listede emir başına sorgu atılmasın diye.
+export function kararsizHataliSayilari(db: Db, emirIdleri: readonly number[]): Promise<{ emirId: number; sayi: number }[]> {
+  return db.sorgu(
+    `SELECT x.emir_id AS "emirId", count(*)::int AS sayi
+       FROM ${HATALI_KAYNAK} JOIN unnest($1::int[]) AS x(emir_id) ON h.uretim_emri_id = x.emir_id OR h.hedef_emir_id = x.emir_id
+      WHERE h.iptal_zamani IS NULL AND h.karar IS NULL GROUP BY 1`,
+    [[...emirIdleri]],
+  );
+}
 export function hataliKayitSayilari(db: Db, emirIdleri: readonly number[]): Promise<{ emirId: number; sayi: number }[]> {
   return db.sorgu(
     `SELECT x.emir_id AS "emirId", count(*)::int AS sayi

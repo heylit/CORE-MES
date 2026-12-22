@@ -22,7 +22,7 @@ import { emrinSonAni as emrinSonAniOku, emreBagliTakvimSatirlari as emreBagliTak
 import { dalBasiDurumuGetir } from './sorgular/tezgah-terminali/sorgular.ts';
 import {
   adimGirdileriGetir, adimUretimSatiriGetir, emirAdimZinciriGetir, akisEmriGetir, akisFasonGetir, akisIsEmirleriGetir, akisOlaylariGetir, akisSayimlariGetir, aralikAdetleriGetir, gunlukAralikAdetleriGetir, kisininGunlukIsEmirleriGetir,
-  tasinanGirdiGetir, ustKayitAtalariGetir, ustKayitlarinPartileri, dugumleriGetir, emirBul, emirleriGetir, emirDurumlariGetir, ustEmirlerBul, isEmirleriGetir, malzemelerinAcikEmirleriGetir, malzemeninSonEmirleriGetir, siparisSatiriEmirleriGetir, satirlarinEmirTakvimleriGetir, isEmriPlanBilgileriGetir, isEmriZamanlariGetir, hedefAdimlariGetir, type HedefAdimiSatiri, katilimSureleriGetir, kisininAcikIstasyonu, kisininAcikIsleriGetir, kisininHurdalariGetir,
+  tasinanGirdiGetir, birlesmisKollar, ustKayitAtalariGetir, ustKayitlarinPartileri, dugumleriGetir, emirBul, emirleriGetir, emirDurumlariGetir, ustEmirlerBul, isEmirleriGetir, malzemelerinAcikEmirleriGetir, malzemeninSonEmirleriGetir, siparisSatiriEmirleriGetir, satirlarinEmirTakvimleriGetir, isEmriPlanBilgileriGetir, isEmriZamanlariGetir, hedefAdimlariGetir, type HedefAdimiSatiri, katilimSureleriGetir, kisininAcikIstasyonu, kisininAcikIsleriGetir, kisininHurdalariGetir,
   bitenEmirler as bitenEmirlerGetir, bitenIsEmirleriGetir, calismayaGecisAnlari as gecisAnlariGetir, istasyonDurusSureleri as istasyonDuruslariGetir, acikDuruslar as acikDuruslarGetir, kisininIsEmirleriGetir, makineIsAraliklariGetir, makineKullanimAraliklariGetir, makinelerdekiIslerGetir, makineSayimAnlariGetir, makineSureleriGetir, sonGirisleriGetir, standartSureleriGetir, isEmriMakineleriGetir,
 } from './sorgular.ts';
 import type {
@@ -735,6 +735,7 @@ export { kapanisSonuclari } from './kapanis.ts';
 export const isEmriSureOzeti = (db: Db, isEmriId: number): Promise<SureOzetiCevabi> => servis.isEmriSureOzeti(db, isEmriId);
 export const partiKomutuReddi = isEmri.partiKomutuReddi;
 export const uretimEmriOzeti = isEmri.uretimEmriOzeti;
+export const uretimEmriOzetleri = isEmri.uretimEmriOzetleri;
 export const emirHurdalari = isEmri.emirHurdalari;
 export type { EmirHurdasi } from './is-emri-servis.ts';
 export const fasonHareketiOzeti = isEmri.fasonHareketiOzeti;
@@ -903,6 +904,12 @@ export async function emirDugumleri(db: Db, uretimEmriId: number): Promise<Map<n
 // 4335: stok, emrin sarfında ve fason dönüşünü almasında üste birleşmiş kolların partisini de emrinki sayar (kolun parçası birleşmede
 // üstte sürer). Yetki denetlemez.
 export { birlesmisKolKimlikleri as emrinBirlesmisKollari } from './sorgular.ts';
+// Toplu biçimi: kolu olmayan emir haritada yoktur.
+export async function emirlerinBirlesmisKollari(db: Db, emirIdleri: readonly number[]): Promise<Map<number, number[]>> {
+  const m = new Map<number, number[]>();
+  for (const { emirId, kolId } of await birlesmisKollar(db, emirIdleri)) m.set(emirId, [...(m.get(emirId) ?? []), kolId]);
+  return m;
+}
 export { emirleriPaylas as lotBirlesmesiIcinEmirleriKilitle } from './sorgular/ust-emir/sorgular.ts';
 // 1868: adimUretimBilgisi ve emirDugumleri'nin toplu biçimi (stok Teslim al, istasyondaki her adım için tek okuma).
 export const { adimUretimBilgileri, emirlerinDugumleri, emirlerinAdimIstasyonlari } = isEmri;

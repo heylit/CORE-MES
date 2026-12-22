@@ -67,12 +67,12 @@ export function urunRevizyonlari(db: Db, malzemeId: number): Promise<RevizyonOze
 // Reçete ve Rota'nın bağlı durumu (kart #1184): iptal edilmeyen bütün revizyonlar; içerik ayrıca okunur. Çalışma alanı ve plan bugün
 // ürün başına tek rota bilir: yalnız Standart rotanın revizyonları döner (3247 a; öteki rotalar rota uçlarından okunur).
 export interface DurumRevizyonSatiri extends RevizyonOzeti { malzemeId: number; geriGondermeNedeni: string | null; rotaStandart: boolean }
-export function iptalsizRevizyonlar(db: Db, malzemeId: number | null = null, tumRotalar = false): Promise<DurumRevizyonSatiri[]> {
+export function iptalsizRevizyonlar(db: Db, malzemeIdleri: readonly number[] | null = null, tumRotalar = false): Promise<DurumRevizyonSatiri[]> {
   return db.sorgu<DurumRevizyonSatiri>(
     `SELECT ${OZET}, r.malzeme_id AS "malzemeId", r.geri_gonderme_nedeni AS "geriGondermeNedeni", t.standart AS "rotaStandart"
        FROM rota_revizyonu r JOIN rota_tanimi t ON t.id = r.rota_id
-      WHERE r.durum <> 'iptal' AND ($1::int IS NULL OR r.malzeme_id = $1) AND ($2 OR t.standart) ORDER BY r.malzeme_id, r.id`,
-    [malzemeId, tumRotalar],
+      WHERE r.durum <> 'iptal' AND ($1::int[] IS NULL OR r.malzeme_id = ANY($1::int[])) AND ($2 OR t.standart) ORDER BY r.malzeme_id, r.id`,
+    [malzemeIdleri === null ? null : [...malzemeIdleri], tumRotalar],
   );
 }
 
@@ -832,8 +832,11 @@ export function sablonsuzYururlukTipleri(db: Db): Promise<{ operasyonTipiId: num
   );
 }
 
-export function revizyonOperasyonlari(db: Db, revizyonId: number): Promise<{ opNo: number; operasyonId: OperasyonKimligi }[]> {
-  return db.sorgu('SELECT op_no AS "opNo", operasyon_id AS "operasyonId" FROM rota_adimi WHERE revizyon_id = $1 ORDER BY sira', [revizyonId]);
+export function revizyonOperasyonlari(db: Db, revizyonIdleri: readonly number[]): Promise<{ revizyonId: number; opNo: number; operasyonId: OperasyonKimligi }[]> {
+  return db.sorgu(
+    'SELECT revizyon_id AS "revizyonId", op_no AS "opNo", operasyon_id AS "operasyonId" FROM rota_adimi WHERE revizyon_id = ANY($1::int[]) ORDER BY revizyon_id, sira',
+    [[...revizyonIdleri]],
+  );
 }
 
 export interface YururlukteOperasyon { malzemeId: number; operasyonId: OperasyonKimligi; opNo: number; kayitliOpNo: number; ad: string }
@@ -1613,11 +1616,13 @@ export function patlatmaBasligiOku(db: Db, id: number): Promise<PatlatmaBasligi 
        FROM rota_patlatma WHERE id = $1`, [id]);
 }
 
-export function patlatmaSatirlariOku(db: Db, id: number): Promise<PatlatmaSatiri[]> {
-  return db.sorgu<PatlatmaSatiri>(
-    `SELECT sira, dugum, katman, malzeme_id AS "malzemeId", rota_revizyonu_id AS "revizyonId", rota_adimi_id AS "rotaAdimiId",
+export const patlatmaSatirlariOku = async (db: Db, id: number): Promise<PatlatmaSatiri[]> =>
+  (await patlatmalarinSatirlari(db, [id])).map(({ patlatmaId: _patlatmaId, ...satir }) => satir);
+export function patlatmalarinSatirlari(db: Db, idler: readonly number[]): Promise<(PatlatmaSatiri & { patlatmaId: number })[]> {
+  return db.sorgu<PatlatmaSatiri & { patlatmaId: number }>(
+    `SELECT patlatma_id AS "patlatmaId", sira, dugum, katman, malzeme_id AS "malzemeId", rota_revizyonu_id AS "revizyonId", rota_adimi_id AS "rotaAdimiId",
             kaynak_op_no AS "kaynakOpNo", birim_carpani::text AS "birimCarpani", tuketen_dugum AS "tuketenDugum", tuketen_op_no AS "tuketenOpNo"
-       FROM rota_patlamis_rota WHERE patlatma_id = $1 ORDER BY sira`, [id]);
+       FROM rota_patlamis_rota WHERE patlatma_id = ANY($1::int[]) ORDER BY patlatma_id, sira`, [[...idler]]);
 }
 
 // Arşivdeki silinmiş malzeme kartlarının bu modüldeki izi (2114c); malzemeler kablolamadan okur.

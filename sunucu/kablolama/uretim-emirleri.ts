@@ -106,7 +106,7 @@ export function uretimEmirleriBaglari(): Bag[] {
     // 4081: izleme listesinin planlanan başlangıç ve bitişi canlı plandan.
     bag('canlı plan -> üretim emirleri listesinin planlanan zamanı', uretimEmirleri.planZamaniCozucusu, canliPlan),
     // 3784 dilim 2: Hazırlık'ın parça ataması planın payını ezer (sayım ve makine ekleme atanana bakar).
-    bag('plan payları -> üretim emirleri terminali', uretimEmirleri.planPaylariCozucusu, async (db: Db, isEmriId: number) => arkon.sahaliPaylar(db, isEmriId, await canliPaylar(db, isEmriId))),
+    bag('plan payları -> üretim emirleri terminali', uretimEmirleri.planPaylariCozucusu, async (db: Db, isEmriIdleri: readonly number[]) => arkon.sahaliPaylar(db, await canliPaylar(db, isEmriIdleri))),
     bag('arkon saha ataması -> üretim emirleri başlatma', uretimEmirleri.sahaAtamasiCozucusu, arkon.sahaAtamasiHedefi),
     bag('arkon ilk parça isteği -> üretim akışı elle giriş', uretimEmirleri.elleIlkParcaCozucusu, arkon.adimIlkParcaIstegi),
     bag('rota, satın alma ve stok -> sipariş açılışı', (emirBaglari: typeof siparisEmirBaglari) => uretimEmirleri.siparisAcilisiCozuculeriKaydet({
@@ -157,11 +157,11 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('girdi stoğu -> hazırlık uyarısı', uretimEmirleri.malzemeHazirlikCozucusu, stok.isEmriMalzemeHazirliklari),
     bag('takım ömrü -> hazırlık uyarısı', uretimEmirleri.takimHazirlikCozucusu, cncKurulum.isEmriTakimHazirliklari),
     bag('plandaki takım değişimi -> hazırlık uyarısı', uretimEmirleri.takimHazirlaCozucusu, (db: Db, idler: readonly number[]) => isEmriTakimHazirlaDurumlari(db, idler)),
-    bag('ölçüm -> kapanış', uretimEmirleri.olcumKapanisCozucusu, kaliteMerkezi.kapanisOlcumDurumu),
-    bag('NCR -> kapanış', uretimEmirleri.ncrKapanisCozucusu, kaliteMerkezi.kapanisNcrDurumu),
-    bag('izlenebilirlik -> kapanış', uretimEmirleri.izlenebilirlikKapanisCozucusu, stok.kapanisIzlenebilirlikDurumu),
-    bag('stok -> kapanış', uretimEmirleri.stokKapanisCozucusu, stok.kapanisStokDurumu),
-    bag('fason -> kapanış', uretimEmirleri.fasonKapanisCozucusu, stok.kapanisFasonDurumu),
-    bag('sevkiyat -> kapanış', uretimEmirleri.sevkiyatKapanisCozucusu, sevkiyat.kapanisSevkiyatDurumu),
+    bag('ölçüm -> kapanış', uretimEmirleri.olcumKapanisCozucusu, kaliteMerkezi.kapanisOlcumDurumlari),
+    bag('NCR -> kapanış', uretimEmirleri.ncrKapanisCozucusu, kaliteMerkezi.kapanisNcrDurumlari),
+    bag('izlenebilirlik -> kapanış', uretimEmirleri.izlenebilirlikKapanisCozucusu, stok.kapanisIzlenebilirlikDurumlari),
+    bag('stok -> kapanış', uretimEmirleri.stokKapanisCozucusu, stok.kapanisStokDurumlari),
+    bag('fason -> kapanış', uretimEmirleri.fasonKapanisCozucusu, stok.kapanisFasonDurumlari),
+    bag('sevkiyat -> kapanış', uretimEmirleri.sevkiyatKapanisCozucusu, sevkiyat.kapanisSevkiyatDurumlari),
   ];
 }

@@ -456,19 +456,21 @@ export function isEmriZamanlariGetir(db: Db, isEmriIdleri: readonly number[]): P
   );
 }
 
-// 1979: adımın kişi başına net saydığı (sağlam ve ilk parça kararı bekleyen, düzeltme dahil); pay ilerlemesi bundan okunur.
-export const kisiSaglamlariGetir = (db: Db, isEmriId: number): Promise<{ kisiId: number; saglam: number }[]> =>
+// 1979: adımların kişi başına net saydığı (sağlam ve ilk parça kararı bekleyen, düzeltme dahil); pay ilerlemesi bundan okunur.
+export const kisiSaglamlariGetir = (db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; kisiId: number; saglam: number }[]> =>
   db.sorgu(
-    `SELECT kisi_id AS "kisiId", sum(adet)::int AS saglam FROM uretim_sayimi WHERE is_emri_id = $1 AND tur IN ('saglam', 'karar_bekliyor') GROUP BY kisi_id ORDER BY kisi_id`,
-    [isEmriId],
+    `SELECT is_emri_id AS "isEmriId", kisi_id AS "kisiId", sum(adet)::int AS saglam FROM uretim_sayimi
+      WHERE is_emri_id = ANY($1::int[]) AND tur IN ('saglam', 'karar_bekliyor') GROUP BY is_emri_id, kisi_id ORDER BY is_emri_id, kisi_id`,
+    [[...isEmriIdleri]],
   );
 
-// 2009 b: adımın makine başına net saydığı (sağlam ve karar bekleyen); makine payının ilerlemesi bundan okunur. Makinesiz satır sayılmaz.
-export const makineSaglamlariGetir = (db: Db, isEmriId: number): Promise<{ makineId: number; saglam: number }[]> =>
+// 2009 b: adımların makine başına net saydığı (sağlam ve karar bekleyen); makine payının ilerlemesi bundan okunur. Makinesiz satır sayılmaz.
+export const makineSaglamlariGetir = (db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; makineId: number; saglam: number }[]> =>
   db.sorgu(
-    `SELECT makine_id AS "makineId", sum(adet)::int AS saglam FROM uretim_sayimi
-      WHERE is_emri_id = $1 AND makine_id IS NOT NULL AND tur IN ('saglam', 'karar_bekliyor') GROUP BY makine_id ORDER BY makine_id`,
-    [isEmriId],
+    `SELECT is_emri_id AS "isEmriId", makine_id AS "makineId", sum(adet)::int AS saglam FROM uretim_sayimi
+      WHERE is_emri_id = ANY($1::int[]) AND makine_id IS NOT NULL AND tur IN ('saglam', 'karar_bekliyor')
+      GROUP BY is_emri_id, makine_id ORDER BY is_emri_id, makine_id`,
+    [[...isEmriIdleri]],
   );
 
 // 2009 b: adımın açık makine kullanımları ve açan kişi, açılış sırasıyla; sayımın makinesi bundan seçilir.

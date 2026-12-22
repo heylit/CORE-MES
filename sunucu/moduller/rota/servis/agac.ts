@@ -64,10 +64,9 @@ async function agacRotalari(db: Db, kok: number, kokRevizyon: number, kokIcerik:
 export interface PatlatmaDugumu { revizyonId: number; malzemeId: number }
 export async function patlatmaDugumleri(db: Db, patlatmaIdleri: readonly number[]): Promise<Map<number, Map<string, PatlatmaDugumu>>> {
   const sonuc = new Map<number, Map<string, PatlatmaDugumu>>();
-  for (const id of new Set(patlatmaIdleri)) {
-    const satirlar = await s.patlatmaSatirlariOku(db, id);
-    if (satirlar.length === 0) continue;
-    sonuc.set(id, new Map(satirlar.map((x) => [x.dugum, { revizyonId: x.revizyonId, malzemeId: x.malzemeId }])));
+  for (const x of patlatmaIdleri.length === 0 ? [] : await s.patlatmalarinSatirlari(db, [...new Set(patlatmaIdleri)])) {
+    const dugumler = sonuc.get(x.patlatmaId) ?? new Map<string, PatlatmaDugumu>();
+    sonuc.set(x.patlatmaId, dugumler.set(x.dugum, { revizyonId: x.revizyonId, malzemeId: x.malzemeId }));
   }
   return sonuc;
 }

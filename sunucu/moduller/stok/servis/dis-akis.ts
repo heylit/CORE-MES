@@ -9,7 +9,7 @@ import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { sevkEdilecekKalemler } from '../../siparisler/disari.ts';
 import { acikUrunSevkliEmirler, depoBekleyenleri, depoCikisiniGeriAl, depoCikisiYaz, depoKabuluYaz, depoKalemiAl } from '../../sevkiyat/disari.ts';
 import type { DepoKalemi, FasonSevkiOlayi, UrunSevkiOlayi, UrunSevkSatiri } from '../../sevkiyat/disari.ts';
-import { dogrudanSevkHedefi, emirDurumlari, fasonAktarimiKaydet, fasonDonusuKaydet, fasonGidisiDogrudan, fasonYoluOku, fasonHareketiOzeti, fasonIsEmirleri, isEmriOzeti, uretimEmriOzeti, emirNolari } from '../../uretim-emirleri/disari.ts';
+import { dogrudanSevkHedefi, emirDurumlari, fasonAktarimiKaydet, fasonDonusuKaydet, fasonGidisiDogrudan, fasonYoluOku, fasonHareketiOzeti, fasonIsEmirleri, isEmriOzeti, isEmriOzetleri, uretimEmriOzeti, emirNolari } from '../../uretim-emirleri/disari.ts';
 import type { FasonGidisiDuzeltildiOlayi, FasonHareketiOlayi } from '../../uretim-emirleri/disari.ts';
 import { bildirimGonder } from '../../bildirim/disari.ts';
 import { binde, bindenMetin, stoklanirMi, kaynaklardanAl, adetMiktari, sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, sevkAciklamasi, FASON_GKK_GOREVI, fasonGkkKaynagi, FASON_DONUS_PARCA_GITMEDI, FASON_DONUS_HEPSI_DONDU, tasinanAdet, DOGRUDAN_SEVK_GKK, DOGRUDAN_SEVK_HEDEF_YOK, DOGRUDAN_SEVK_EKSIK } from '../kurallar.ts';
@@ -18,9 +18,10 @@ import * as sorgular from '../sorgular.ts';
 import { anaDepo } from './depo.ts';
 import { dusumDenetle, kaliteDegistir, tersCevir } from './hareket.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
+import * as adimOkumasi from './adim-okumasi.ts';
 import { aktifKonum, belgeNo, korumali, bakiyeDegistir, siraliKilitle, kilitliEksik, kilitliOlan, hareket, teslimYaz, uretimPartisi } from './ortak.ts';
 import { istasyonKonumuBul } from './teslim.ts';
-import { teslimiKapat, yoldaGoreviniKapat, kartOnce, adimStatusu, adimCiktisi, adimBilgisi, adimTasinani, dalliTasima, adimPlaniKur, uretimAdiminiYaz, rezerveDegistir } from './uretim.ts';
+import { adimlariHazirla, teslimiKapat, yoldaGoreviniKapat, kartOnce, adimStatusu, adimCiktisi, adimBilgisi, adimTasinani, dalliTasima, adimPlaniKur, uretimAdiminiYaz, rezerveDegistir } from './uretim.ts';
 
 // ---- Numune teslimi (karar 115 a, 125 a) -----------------------------------------------------------------------------------------
 // Operatörün kaliteye gönderdiği numune, adımın bir adetlik parçasıdır: ara adımda taşınan malzeme adım statüsüyle, son adımda ya da
@@ -563,16 +564,21 @@ export async function fasonDonusMiktari(db: Db, isEmriId: number, adet: bigint):
   if (p === null) return adetMiktari(adet, plan.yari.birim);
   return p.giris !== null ? p.giris.miktar : (p.cevirme?.miktar ?? adetMiktari(adet, plan.yari.birim));
 }
-// 3980: fason adımından dönen kartın numarası (satın almanın ön talebinde uygulanan parça; mal kabul "farklı kart" onayı istemez).
-// Emir ya da iş emri yoksa null.
-export async function fasonDonenKarti(db: Db, isEmriId: number): Promise<number | null> {
-  const is = await isEmriOzeti(db, isEmriId);
-  if (!is) return null;
-  return (await fasonDonusPlani(db, is.uretimEmriId, isEmriId, 1n))?.donenKart ?? null;
+// 3980: fason adımlarından dönen kartların numarası (satın almanın ön talebinde uygulanan parça; mal kabul "farklı kart" onayı istemez).
+// Emri ya da iş emri olmayan adım haritada yoktur.
+export async function fasonDonenKartlari(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, number>> {
+  const isler = await isEmriOzetleri(db, [...new Set(isEmriIdleri)]);
+  await adimlariHazirla(db, [...isler.keys()]);
+  const sonuc = new Map<number, number>();
+  for (const is of isler.values()) {
+    const no = (await fasonDonusPlani(db, is.uretimEmriId, is.id, 1n))?.donenKart ?? null;
+    if (no !== null) sonuc.set(is.id, no);
+  }
+  return sonuc;
 }
 // Fason adımının dönüş planı: yarı parça, adımın sayım planı ve dönen kart. Emrin ürünü gidiyorsa (girdisiz rota) plan yoktur, ürün döner.
 async function fasonDonusPlani(db: Db, uretimEmriId: number, isEmriId: number, adet: bigint) {
-  const emir = await uretimEmriOzeti(db, uretimEmriId);
+  const emir = await adimOkumasi.emirOzeti(db, uretimEmriId);
   if (!emir || emir.malzemeNo === null) return null;
   const urun = emir.malzemeNo;
   const yari = await fasonYariParcasi(db, uretimEmriId, urun, isEmriId);

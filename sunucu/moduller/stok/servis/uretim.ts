@@ -38,6 +38,7 @@ import { akisAraAlanlari, akisTeslimIziYaz } from '../sorgular/uretim-akisi/sorg
 import { adimRotaYerleri } from './rota-yeri.ts';
 import type { BakiyeHam, IstekHam, TeslimHam } from '../sorgular.ts';
 import { adimParcasi } from './dis-akis.ts';
+import * as adimOkumasi from './adim-okumasi.ts';
 import { elleKanalindaMi, gorunurUyari, malzemeYokGec, operatorUyarisiAcik, terminalMalzemeYokGecer } from '../../uretim-emirleri/disari.ts';
 import { uretimGirisi } from './giris.ts';
 import { belgeNo, uretimPartisi, korumali, bakiyeDegistir, siraliKilitle, kilitliEksik, kilitliOlan, hareket, teslimYaz, sktBugun } from './ortak.ts';
@@ -243,7 +244,7 @@ export interface TasinanGirdi { malzemeId: number; statuId: number | null; birAd
 export async function tasinanGirdileri(
   db: Db, malzemeNo: number, bilgi: AdimBilgisi, uretimEmriId: number,
 ): Promise<TasinanGirdi[]> {
-  const stoklanir = async (m: number) => stoklanirMi((await malzemeOzeti(db, m))?.tur ?? '');
+  const stoklanir = async (m: number) => stoklanirMi(await adimOkumasi.kartTuru(db, m));
   const dalli = await dalliTasima(db, malzemeNo, bilgi, uretimEmriId);
   if (dalli !== null) {
     const l: TasinanGirdi[] = [];
@@ -1082,7 +1083,7 @@ export type AdimStatusuOkuyucusu = (db: Db, g: { malzemeNo: number; opNo: number
 // tek katmanlı emirde çağrı olduğu gibi geçer.
 const dugumlu = <T,>(cozucu: (db: Db, g: { malzemeNo: number; opNo: number; uretimEmriId?: number | null }) => Promise<T>, cikti: boolean) =>
   async (db: Db, g: { malzemeNo: number; opNo: number; uretimEmriId?: number | null }): Promise<T | number> => {
-  const d = g.uretimEmriId == null ? undefined : (await emirDugumleri(db, g.uretimEmriId)).get(g.opNo);
+  const d = g.uretimEmriId == null ? undefined : (await adimOkumasi.emirDugumleri(db, g.uretimEmriId)).get(g.opNo);
   if (d === undefined || d.dugum === '0') return cozucu(db, g);
   if (cikti && d.dugumSonu) return d.malzemeNo;
   return cozucu(db, { malzemeNo: d.malzemeNo, opNo: d.kaynakOpNo, uretimEmriId: g.uretimEmriId });
@@ -1095,6 +1096,14 @@ export function adimStatusuCozucusuKaydet(cozucu: AdimStatusuOkuyucusu): void {
   const okuyucu = dugumlu(cozucu, false) as AdimStatusuOkuyucusu;
   tasinanStatusu = okuyucu;
   adimStatusu = async (db, g) => { const s = await okuyucu(db, g); return s === 'acilmamis' ? null : s; };
+}
+// Çok emrin statüsünü ve çıktısını soran okuma emirleri çözücüye baştan bildirir; çözücü onları tek seferde okur. Kayıtsızken bir şey olmaz.
+export type AdimCozumuHazirlayici = (db: Db, uretimEmriIdleri: readonly number[]) => Promise<void>;
+let adimCozumunuHazirla: AdimCozumuHazirlayici | null = null;
+export function adimCozumuHazirlayiciKaydet(hazirlayici: AdimCozumuHazirlayici): void { adimCozumunuHazirla = hazirlayici; }
+export async function adimlariHazirla(db: Db, isEmriIdleri: readonly number[]): Promise<void> {
+  const emirIdleri = await adimOkumasi.adimlariOku(db, isEmriIdleri);
+  if (emirIdleri.length > 0) await adimCozumunuHazirla?.(db, emirIdleri);
 }
 // Adımın çıktı kartı da Reçete ve Rota'dadır (rotanın "çıkan" kalemi); kayıt yokken her adım çıktısız sayılır.
 export let adimCiktisi: AdimStatusuCozucusu | null = null;
@@ -1111,17 +1120,19 @@ export async function statuler(db: Db): Promise<StatulerCevabi> {
 // 1532 a (1333 a): dal adımında reçete miktarı mamul başınadır, adım mamul başına çarpan kadar parça işler; her girdi adımın kendi dal
 // çarpanını bölen olarak taşır (adetMiktari). Çok katmanlı emirde (1476) alt düğümün bileşeni zaten alt parça başınadır: bölen yalnız
 // düğümün kendi dal çarpanıdır (emirdeki çarpan / kök başına adet).
-type AdimBilgisi = Omit<NonNullable<Awaited<ReturnType<typeof adimUretimBilgisi>>>, 'girdiler' | 'emirAdimlari'> & {
+export type AdimBilgisi = Omit<NonNullable<Awaited<ReturnType<typeof adimUretimBilgisi>>>, 'girdiler' | 'emirAdimlari'> & {
   girdiler: ReceteGirdisi[];
   emirAdimlari: (Omit<NonNullable<Awaited<ReturnType<typeof adimUretimBilgisi>>>['emirAdimlari'][number], 'girdiler'> & { girdiler: ReceteGirdisi[] })[];
 };
 export async function adimBilgisi(db: Db, isEmriId: number): Promise<AdimBilgisi | null> {
+  const okunan = adimOkumasi.okunanAdim(db, isEmriId);
+  if (okunan !== undefined) return bolenliBilgi(okunan, await adimOkumasi.emirDugumleri(db, okunan.uretimEmriId));
   const b = await adimUretimBilgisi(db, isEmriId);
   if (b === null) return null;
   return bolenliBilgi(b, await emirDugumleri(db, b.uretimEmriId));
 }
 // adimBilgisi'nin toplu biçimi (1868): iş emri sayısından bağımsız dört okuma.
-async function adimBilgileri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, AdimBilgisi>> {
+export async function adimBilgileri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, AdimBilgisi>> {
   const ham = await adimUretimBilgileri(db, isEmriIdleri);
   const dugumler = await emirlerinDugumleri(db, [...new Set([...ham.values()].map((b) => b.uretimEmriId))]);
   return new Map([...ham].map(([id, b]) => [id, bolenliBilgi(b, dugumler.get(b.uretimEmriId) ?? new Map())]));
@@ -1160,7 +1171,7 @@ export async function dalliTasima(
   db: Db, malzemeNo: number, bilgi: AdimBilgisi, uretimEmriId: number,
 ): Promise<DalliTasima | null> {
   if (bilgi.onculOpNolari === null) return null;
-  const dugumler = await emirDugumleri(db, uretimEmriId);
+  const dugumler = await adimOkumasi.emirDugumleri(db, uretimEmriId);
   const zincir = bilgi.emirAdimlari.map((a) => ({ ...a, dugum: dugumler.get(a.opNo)?.dugum ?? null }));
   const cikti = async (opNo: number) => (adimCiktisi === null ? null : adimCiktisi(db, { malzemeNo, opNo, uretimEmriId }));
   // Statü satırı açılmamış öncülün parçası (yalnız okumada) zincirde malzemesiyle kalır, gelenlerde aranmaz: o statüde stok yoktur.

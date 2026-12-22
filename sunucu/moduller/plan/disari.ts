@@ -17,11 +17,12 @@ export type { CalisanAdim, PayIlerlemesi, PayIlerlemesiCozucusu } from './servis
 // 3681: bölünmüş çalışan adımın pay ilerlemesi (kişi payında kişinin, makine payında makinenin sayımı) Üretim Emirleri'nden gelir; bağı kablolama.ts kurar.
 export { payIlerlemesiCozucusuKaydet as payIlerlemesiCozucusu } from './servis.ts';
 
-// 1979 (2003 c): adımın canlı plandaki yerleşmiş payları (bölünmüş işin parçaları); üretim emirleri terminalde payı olana izin verir
-// (kablolama.ts). Bölünmemiş ya da canlıda olmayan adımda boş.
-export async function canliPaylar(db: Db, isEmriId: number): Promise<{ no: number; adet: number; makineId: number | null; kisiId: number | null }[]> {
-  const [y] = await canliYerlesimleri(db, [isEmriId]);
-  return (y?.parcalar ?? []).map((p) => ({ no: p.no, adet: p.adet, makineId: p.kaynak.tur === 'makine' ? p.kaynak.id : null, kisiId: p.kaynak.tur === 'kisi' ? p.kaynak.id : null }));
+// 1979 (2003 c): adımların canlı plandaki yerleşmiş payları (bölünmüş işin parçaları); üretim emirleri terminalde payı olana izin verir
+// (kablolama.ts). Bölünmemiş ya da canlıda olmayan adım haritada yoktur.
+export interface CanliPay { no: number; adet: number; makineId: number | null; kisiId: number | null }
+export async function canliPaylar(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, CanliPay[]>> {
+  return new Map((await canliYerlesimleri(db, isEmriIdleri)).flatMap((y): [number, CanliPay[]][] => ((y.parcalar ?? []).length === 0 ? []
+    : [[y.isEmriId, y.parcalar!.map((p) => ({ no: p.no, adet: p.adet, makineId: p.kaynak.tur === 'makine' ? p.kaynak.id : null, kisiId: p.kaynak.tur === 'kisi' ? p.kaynak.id : null }))]])));
 }
 
 // ADR 0018: ortak plan motoru (Reçete ve Rota) asıl plana yazan komutlarda saatleri verir; bağı kablolama.ts kurar, kayıtsızken Motor A.

@@ -90,7 +90,7 @@ export { tasimaDegistir } from './tum-isler.ts';
 
 // Onaylı kapanış (1075 a): 'sevkiyat' maddesinin çözücüsü (sözleşmedeki KapanisMaddeBilgisi); Üretim Emirleri'ne kaydı
 // `sunucu/kablolama.ts` yapar. Tanınmayan ya da bitmemiş emirde null.
-export { kapanisSevkiyatDurumu } from './servis.ts';
+export { kapanisSevkiyatDurumlari, kapanisSevkiyatDurumu } from './servis.ts';
 
 // Adres araması (2106 a): lot numarasından emre çözücü; stoktaki karşılığını `sunucu/kablolama.ts` bağlar.
 export { lotEmriCozucusuKaydet } from './servis.ts';

@@ -8,7 +8,7 @@ import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { DURUM_ANAHTARI, receteRotaStatuleri } from './disari.ts';
+import { DURUM_ANAHTARI, receteRotaStatuleri, sayimCozumunuHazirla } from './disari.ts';
 import { adimCiktisiBul, statuleriTuret } from './kurallar.ts';
 import { adimCiktisi, adimStatusu as adimStatusuHam, yaz } from './servis.ts';
 import { anaKayitYaz } from './test-ortak.ts';
@@ -542,6 +542,32 @@ describe('recete_rota_statu göçü ve akışı (gerçek PostgreSQL)', () => {
     assert.ok(donmus20 !== null, 'B\'de kalkmış OP 20 açık emirde A\'nın statüsünü alır');
     const satirlar = new Map((await receteRotaStatuleri(vt())).map((x) => [x.id, x]));
     assert.equal(satirlar.get(donmus20!)?.revizyon, 'A', 'statü satırı donmuş revizyona yazılır');
+    // Toplu okuma (sayimCozumunuHazirla) aynı cevabı verir: alt düğümün revizyonu yine patlatmadan gelir, sonraki sorular
+    // emir, rota ve statü için veritabanına gitmez (operasyon listesi bir kez okunur).
+    await vt().sorgu(
+      `INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, operasyon_tipi_id, ad, dugum, dugum_malzeme_id, kaynak_op_no, birim_carpani)
+       VALUES ($1, 1, 1010, $2, 'Alt 10', '0.1', $3, 10, 1), ($1, 2, 1020, $2, 'Alt 20', '0.1', $3, 20, 1), ($1, 3, 1030, $2, 'Alt 30', '0.1', $3, 30, 1),
+              ($1, 4, 10, $2, 'Kök 10', '0', $4, 10, 1)`, [emir, tip, alt, kok]);
+    const sorular = [[alt, 10], [alt, 20], [alt, 30], [kok, 10]] as const;
+    const cevaplar = async (db: Db) => {
+      const l: unknown[] = [];
+      for (const [malzemeNo, opNo] of sorular) {
+        const g = { malzemeNo, opNo, uretimEmriId: emir };
+        l.push([await adimStatusu(db, g), await adimCiktisi(db, g)]);
+      }
+      return l;
+    };
+    const tekTek = await vt().okumaTx(cevaplar);
+    assert.deepEqual([tekTek[0], (tekTek[1] as unknown[])[0]], [[null, ym1], donmus20]);
+    const toplu = await vt().okumaTx(async (db) => {
+      let sorulan: string[] = [];
+      const sayan: Db = { sorgu: (q, p) => { sorulan.push(q); return db.sorgu(q, p); }, tek: (q, p) => { sorulan.push(q); return db.tek(q, p); } };
+      await sayimCozumunuHazirla(sayan, [emir]);
+      sorulan = [];
+      const l = await cevaplar(sayan);
+      return { l, sorulan: sorulan.filter((q) => !q.includes('istasyonlar_operasyon_tipi')) };
+    });
+    assert.deepEqual(toplu, { l: tekTek, sorulan: [] });
     // Patlatmada olmayan malzeme (alt düğüm değil) yürürlükteki revizyondan çözülür; emrin kök revizyonu ona uygulanmaz.
     const yabanci = await kartAc(5, 'yarimamul');
     assert.equal(await adimCiktisi(vt(), { malzemeNo: yabanci, opNo: 10, uretimEmriId: emir }), null);

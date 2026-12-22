@@ -203,9 +203,9 @@ export interface DurumRotaRevizyonu {
 
 // malzemeId verilince yalnız o ürünün revizyonları (sayımda tek rotanın statüsü çözülür). Varsayılan yalnız Standart rotadır (plan ve sayım
 // ürün başına tek rota bilir); Reçete ve Rota çalışma alanı rota sekmeleri için bütün rotaları ister (3247 a).
-export async function durumRevizyonlari(db: Db, malzemeId: number | null = null, tumRotalar = false): Promise<DurumRotaRevizyonu[]> {
+export async function durumRevizyonlari(db: Db, malzemeId: number | readonly number[] | null = null, tumRotalar = false): Promise<DurumRotaRevizyonu[]> {
   const sonuc: DurumRotaRevizyonu[] = [];
-  const revizyonlar = await s.iptalsizRevizyonlar(db, malzemeId, tumRotalar);
+  const revizyonlar = await s.iptalsizRevizyonlar(db, typeof malzemeId === 'number' ? [malzemeId] : malzemeId, tumRotalar);
   // Planlama çalışması her açılışta bütün revizyonları okur: içerik revizyon başına değil, toplu okunur.
   const icerikler = revizyonlar.length === 0 ? new Map<number, Icerik>() : await s.iceriklerOku(db, revizyonlar.map((r) => r.id));
   for (const r of revizyonlar) {
@@ -454,7 +454,14 @@ export async function gecerliTalimatlarToplu(
 // Revizyondaki her adımın operasyon kimliği (OP numarası -> kimlik). Başka modül yürürlükteki rotayı gösterirken ürün düzeyi veriyi
 // (talimat) bu kimlikle ister; numara yeniden dizilince ürünün numara defteri başka operasyonu gösterebilir (3250-2).
 export async function revizyonOperasyonKimlikleri(db: Db, revizyonId: number): Promise<Map<number, number>> {
-  return new Map((await s.revizyonOperasyonlari(db, revizyonId)).map((a) => [a.opNo, a.operasyonId]));
+  return (await revizyonlarinOperasyonKimlikleri(db, [revizyonId])).get(revizyonId)!;
+}
+// Toplu biçimi: verilen her revizyon haritada vardır, adımı yoksa boş haritayla.
+export async function revizyonlarinOperasyonKimlikleri(db: Db, revizyonIdleri: readonly number[]): Promise<Map<number, Map<number, number>>> {
+  const sonuc = new Map(revizyonIdleri.map((id) => [id, new Map<number, number>()]));
+  if (sonuc.size === 0) return sonuc;
+  for (const a of await s.revizyonOperasyonlari(db, [...sonuc.keys()])) sonuc.get(a.revizyonId)!.set(a.opNo, a.operasyonId);
+  return sonuc;
 }
 
 // Adım ekipmanında seçilebilen ölçü aleti türleri (2893-4 a).

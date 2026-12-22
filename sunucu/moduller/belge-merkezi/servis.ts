@@ -857,6 +857,12 @@ export async function yayindakiBelgeDosyasi(db: Db, belgeId: number): Promise<Ya
   return { ad: b.ad, tur: b.tur, ozet: r.ozet, dosyaTuru: r.dosyaTuru, dosya: await revizyonDosyasi(db, belgeId, r.id) };
 }
 
+// Birçok belgenin yayındaki dosya özeti, dosya açılmadan; belge yoksa, arşivdeyse ya da yalnız taslaksa haritada yoktur.
+export async function yayindakiOzetler(db: Db, belgeIdleri: readonly number[]): Promise<Map<number, string>> {
+  const tekil = [...new Set(belgeIdleri)];
+  return new Map(tekil.length === 0 ? [] : (await sorgular.yayindakiOzetler(db, tekil)).map((x) => [x.belgeId, x.ozet]));
+}
+
 // Özet, etkin bir belgenin yayındaki dosyası mı; arşivdeki belge ve taslak ya da eski revizyon false. Yetki denetlemez: çağıran,
 // kişinin merkezden alma hakkını kendi ucunda denetler.
 export function yayindaOzetMi(db: Db, ozet: string): Promise<boolean> {

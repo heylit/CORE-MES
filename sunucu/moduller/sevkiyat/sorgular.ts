@@ -855,12 +855,13 @@ export function emirlerinIsNoktalari(db: Db, emirIdleri: readonly number[], sini
 }
 // Onaylı kapanış (1075 a): emrin depodan çıkan ürün adedi. Kalem depo çıkışıyla, eski akışta işi tamamlanınca çıkmış sayılır (Tüm işler
 // kalıbı); kaldırılan ve iptal edilen işte kalan kayıt sayılmaz (yükü yeni açık kayda geçmiştir).
-export async function emrinCikanUrunu(db: Db, uretimEmriId: number): Promise<string> {
-  return (await db.tek<{ adet: string }>(
-    `SELECT COALESCE(sum(b.adet), 0)::text AS adet FROM ${KALEM_KAYNAKLARI}
-      WHERE b.kaynak = 'urun' AND b.uretim_emri_id = $1 AND b.kaldirildi IS NULL AND (b.is_id IS NULL OR i.iptal_edildi IS NULL)
-        AND COALESCE(b.depo_zamani, CASE WHEN i.durum = 'tamamlandi' THEN i.durum_zamani END) IS NOT NULL`, [uretimEmriId],
-  ))!.adet;
+export function emirlerinCikanUrunu(db: Db, emirIdleri: readonly number[]): Promise<{ uretimEmriId: number; adet: string }[]> {
+  return db.sorgu(
+    `SELECT b.uretim_emri_id AS "uretimEmriId", sum(b.adet)::text AS adet FROM ${KALEM_KAYNAKLARI}
+      WHERE b.kaynak = 'urun' AND b.uretim_emri_id = ANY($1::int[]) AND b.kaldirildi IS NULL AND (b.is_id IS NULL OR i.iptal_edildi IS NULL)
+        AND COALESCE(b.depo_zamani, CASE WHEN i.durum = 'tamamlandi' THEN i.durum_zamani END) IS NOT NULL
+      GROUP BY b.uretim_emri_id`, [emirIdleri],
+  );
 }
 export function kalemleriKilitle(db: Db, idler: readonly number[]): Promise<KalemSatiri[]> {
   if (idler.length === 0) return Promise.resolve([]);

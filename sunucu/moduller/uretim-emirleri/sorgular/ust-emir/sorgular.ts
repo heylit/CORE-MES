@@ -118,6 +118,10 @@ export async function kontrolModeliGetir(db: Db, id: number): Promise<KontrolMod
   return (await db.tek<{ m: KontrolModeli }>('SELECT kontrol_modeli AS m FROM uretim_emri WHERE id = $1', [id]))?.m ?? null;
 }
 
+export function kontrolModelleriGetir(db: Db, idler: readonly number[]): Promise<{ id: number; model: KontrolModeli }[]> {
+  return db.sorgu('SELECT id, kontrol_modeli AS model FROM uretim_emri WHERE id = ANY($1::int[])', [[...idler]]);
+}
+
 export function ustEmirlerBul(db: Db, idler: readonly number[]): Promise<UstEmirSatiri[]> {
   return db.sorgu<UstEmirSatiri>(`SELECT ${UST} FROM uretim_emri e WHERE e.id = ANY($1::int[]) ORDER BY e.id`, [[...idler]]);
 }
@@ -397,12 +401,13 @@ export interface BirlesenKolSatiri {
 }
 
 // Bu emre katılmış kollar: elde kalan hesabı katıldıkları adıma gelen sağlamı sayar.
-export function birlesenKollarGetir(db: Db, hedefId: number): Promise<BirlesenKolSatiri[]> {
-  return db.sorgu<BirlesenKolSatiri>(
-    `SELECT e.id, e.ust_emir_id AS "ustEmirId", e.bolunme_sira AS "bolunmeSira", e.birlesme_op_no AS "birlesmeOpNo", e.adet,
+export const birlesenKollarGetir = (db: Db, hedefId: number): Promise<BirlesenKolSatiri[]> => emirlereBirlesenKollar(db, [hedefId]);
+export function emirlereBirlesenKollar(db: Db, hedefIdleri: readonly number[]): Promise<(BirlesenKolSatiri & { hedefId: number })[]> {
+  return db.sorgu(
+    `SELECT e.birlestigi_emir_id AS "hedefId", e.id, e.ust_emir_id AS "ustEmirId", e.bolunme_sira AS "bolunmeSira", e.birlesme_op_no AS "birlesmeOpNo", e.adet,
             (SELECT i.saglam_adet FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = e.id AND i.durum = 'tamam' ORDER BY i.sira DESC LIMIT 1) AS cikis
-       FROM uretim_emri e WHERE e.birlestigi_emir_id = $1 ORDER BY e.id`,
-    [hedefId],
+       FROM uretim_emri e WHERE e.birlestigi_emir_id = ANY($1::int[]) ORDER BY e.id`,
+    [[...hedefIdleri]],
   );
 }
 
@@ -414,6 +419,16 @@ export async function birlesmisKolKimlikleri(db: Db, emirId: number): Promise<nu
      SELECT id FROM k ORDER BY id`,
     [emirId],
   )).map((r) => r.id);
+}
+
+export function birlesmisKollar(db: Db, emirIdleri: readonly number[]): Promise<{ emirId: number; kolId: number }[]> {
+  if (emirIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `WITH RECURSIVE k AS (SELECT birlestigi_emir_id AS emir_id, id FROM uretim_emri WHERE birlestigi_emir_id = ANY($1::int[])
+                          UNION SELECT k.emir_id, e.id FROM uretim_emri e JOIN k ON e.birlestigi_emir_id = k.id)
+     SELECT emir_id AS "emirId", id AS "kolId" FROM k ORDER BY emir_id, id`,
+    [[...new Set(emirIdleri)]],
+  );
 }
 
 export async function ustEmirVarMi(db: Db, id: number): Promise<boolean> {

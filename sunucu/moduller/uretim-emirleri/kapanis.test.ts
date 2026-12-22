@@ -156,8 +156,8 @@ describe('uretim-emirleri onaylı kapanış (1072 a, 1074-1080, 1064; gerçek Po
     await makine('kalite');
     // Ölçüm eksik işaretli emirde eksik, öbür dış maddeler tamam; kayıtsız madde (çözücü null) bilinmiyor olur.
     for (const m of DIS_KAPANIS_MADDELERI) {
-      onceki.set(m, kapanisCozucusuKaydet(m, (_db, id) => Promise.resolve(
-        m === 'ncr' ? null : m === 'olcum' && eksikOlcum.has(id) ? { durum: 'eksik', ayrinti: 'ölçüm raporu yok' } : { durum: 'tamam', ayrinti: null })));
+      onceki.set(m, kapanisCozucusuKaydet(m, (_db, idler) => Promise.resolve(new Map(m === 'ncr' ? [] : idler.map((id) => [
+        id, m === 'olcum' && eksikOlcum.has(id) ? { durum: 'eksik', ayrinti: 'ölçüm raporu yok' } : { durum: 'tamam', ayrinti: null }])))));
     }
   });
   after(async () => {
