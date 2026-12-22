@@ -94,7 +94,7 @@
   .tc-sevkiyat-adimlar li { flex: none; }
   .tc-sevkiyat-akis > * { min-width: 0; }
   .tc-sevkiyat-adimlar li[aria-current="step"] { flex: 1 1 0; min-width: 0; }
-  .tc-sevkiyat-adimlar li[aria-current="step"] :is(b, small) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .tc-sevkiyat-adimlar li[aria-current="step"] :is(b, small) { overflow-wrap: anywhere; }
   .tc-sevkiyat-adimlar li:not([aria-current="step"]) > button > span:last-child { display: none; }
   .tc-sevkiyat-oncelik { grid-template-columns: minmax(0, 1fr); }
   .tc-sevkiyat-oncelik button { grid-template-columns: minmax(0, max-content) minmax(0, 1fr); align-items: baseline; gap: var(--b-3); border-left: 0; border-top: thin solid var(--edge2); }

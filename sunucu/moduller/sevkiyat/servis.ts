@@ -35,6 +35,7 @@ import type { Amac, AracTuru, IsDurumu, IsTuru, KuralIhlali, PlanRotasiGirdisi }
 import { fasonSevkiBildir, urunSevkiBildir } from './sevk-olaylari.ts';
 import * as sorgu from './sorgular.ts';
 import { fasonAlimininGidisi, onayKalkincaTetikGeriAl, onaydaTetikle, tasimaDegistir, teslimOncesiIhlal } from './tum-isler.ts';
+import { urunKalemiSiparisleri } from './urun-musterisi.ts';
 import type { AracSatiri, IsSatiri, NoktaSatiri, PlanSatiri } from './sorgular.ts';
 import {
   ayakCizgisi, cikisTaramasi, googleBaglantisi, tekRotaPlani, trafikSeviyeleri, yandexBaglantisi, yolAgiKur, yolOzeti,
@@ -516,13 +517,6 @@ export async function firmaSevkiOzeti(db: Db, kalemId: number): Promise<SevkIsiO
   const satir = satirId === null ? undefined : (await siparisSatiriOzetleri(db, [satirId])).get(satirId);
   return { tur: 'teslimat', firmaId: k.firmaId ?? satir?.firmaId ?? null, siparisId: satir?.siparisId ?? null, iptal: false };
 }
-// Firmanın aldığı ürünün müşterisi kalemde yazılı değildir (nokta seçilmez); emrin siparişinin müşterisidir.
-export async function emirlerinMusterileri(db: Db, emirIdleri: readonly number[]): Promise<Map<number, number>> {
-  if (emirIdleri.length === 0) return new Map();
-  const emirler = [...(await uretimEmriOzetleri(db, emirIdleri)).values()];
-  const satirlar = await siparisSatiriOzetleri(db, varolan(emirler.map((e) => e.siparisSatiriId)));
-  return new Map(emirler.flatMap((e) => { const s = e.siparisSatiriId === null ? undefined : satirlar.get(e.siparisSatiriId); return s === undefined ? [] : [[e.id, s.firmaId] as const]; }));
-}
 
 // Satış faturasına sevk seçilirken (302 a): siparişin satırlarına bağlı emirlerin ürününü taşıyan teslimat işleri, iptal edilenler işaretli.
 // Aynı iş birden çok emrin ürününü taşıyabilir; her emir ayrı satırdır. Siparişsiz ya da sevki olmayan siparişte boş liste.
@@ -701,8 +695,14 @@ export async function alimYansit(db: Db, olay: AlimOlayi): Promise<void> {
 
 const varolan = <T>(x: readonly (T | null)[]): T[] => x.filter((y): y is T => y !== null);
 
+// 4734: kaydında firması olmayan ürün kalemi emrin siparişindeki müşteriyle okunur; noktası da onunkidir.
+async function musteriliSatirlar<T extends { kaynak: string; uretimEmriId: number | null; firmaId: number | null }>(db: Db, satirlar: readonly T[]): Promise<T[]> {
+  const siparisler = await urunKalemiSiparisleri(db, satirlar.filter((b) => b.firmaId === null));
+  return satirlar.map((b) => (b.firmaId !== null || b.kaynak !== 'urun' || b.uretimEmriId === null ? b : { ...b, firmaId: siparisler.get(b.uretimEmriId)?.firmaId ?? null }));
+}
+
 export async function bekleyenleriListele(db: Db): Promise<Bekleyen[]> {
-  const satirlar = await sorgu.acikBekleyenler(db);
+  const satirlar = await musteriliSatirlar(db, await sorgu.acikBekleyenler(db));
   const emirler = await emirNolari(db, varolan(satirlar.map((b) => b.uretimEmriId)));
   const malzemeler = await malzemeAdlari(db, varolan(satirlar.map((b) => b.malzemeNo)));
   const kartlar = await malzemeOzetleri(db, varolan(satirlar.map((b) => b.malzemeNo)));
@@ -723,7 +723,7 @@ export async function bekleyenleriListele(db: Db): Promise<Bekleyen[]> {
 // Okutulan ürünün sevkleri (kart #96): panel emri (lot okutulduysa) ya da kartı verir; ikisi birden ya da hiçbiri verilmez.
 export async function urunSevkleri(db: Db, s: { uretimEmriId?: number | undefined; malzemeNo?: number | undefined }): Promise<UrunSevki[]> {
   if ((s.uretimEmriId === undefined) === (s.malzemeNo === undefined)) throw dogrulama('Emir ya da kart verilir, ikisi birden değil.', 'uretimEmriId');
-  const satirlar = await sorgu.okutulanSevkler(db, { uretimEmriId: s.uretimEmriId ?? null, malzemeNo: s.malzemeNo ?? null });
+  const satirlar = await musteriliSatirlar(db, (await sorgu.okutulanSevkler(db, { uretimEmriId: s.uretimEmriId ?? null, malzemeNo: s.malzemeNo ?? null })).map((b) => ({ ...b, kaynak: 'urun' })));
   const emirler = await emirNolari(db, varolan(satirlar.map((b) => b.uretimEmriId)));
   const malzemeler = await malzemeAdlari(db, varolan(satirlar.map((b) => b.malzemeNo)));
   const firmalar = await firmaAdlari(db, varolan(satirlar.map((b) => b.firmaId)));
