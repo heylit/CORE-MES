@@ -24,7 +24,7 @@ describe('Ayrıntı: canlı durum, adımlar, yeni defter olayları', () => {
   // 3039: emrin canlı hâli başlıktaki durum rozetinde ve dört özet kutusundadır (Biten ürün, Rota ilerlemesi, Şu an, Son hareket).
   const kutu = (baslik: string) => {
     const k = within(screen.getByRole('group', { name: 'Emrin özeti' })).getByText(baslik).closest('.tc-emir-ozet')!;
-    return { deger: k.querySelector('.tc-emir-ozet-deger')?.textContent, alt: k.querySelector('.tc-emir-ozet-alt')?.textContent ?? null };
+    return { deger: k.querySelector('.tc-emir-ozet-deger')?.textContent, alt: k.querySelector('.tc-emir-ozet-alt')?.textContent?.replaceAll('\u00a0', ' ') ?? null };
   };
   const saat = (z: string) => new Date(z).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' });
   const ilerleme = (durum: 'calisiyor' | 'bekliyor'): EmirAyrintiCevabi['ilerleme'] => ({

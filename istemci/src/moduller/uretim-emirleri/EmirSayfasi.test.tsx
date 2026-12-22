@@ -73,8 +73,21 @@ describe('Emir sayfası: biten ürün (4710)', () => {
   it('son adımın çıkışını ve hangi adım olduğunu yazar; kollardaki hurda ayrı', async () => {
     await sayfa({ ek: { kolHurdasi: 2 } });
     expect(urunKutusu().querySelector('.tc-emir-ozet-deger')?.textContent).toBe('12 / 40');
-    expect(urunKutusu().querySelector('.tc-emir-ozet-alt')?.textContent).toBe('OP 30 çıkışı · Hurda 1 · Kollardaki hurda 2');
+    // Ayraç önündeki kelimeye bağlıdır; satır başına düşmez.
+    expect(urunKutusu().querySelector('.tc-emir-ozet-alt')?.textContent).toBe('OP 30 çıkışı\u00a0· Hurda 1\u00a0· Kollardaki hurda 2');
     expect(urunKutusu().querySelector('progress')?.value).toBe(30);
+  });
+});
+
+describe('Emir sayfası: başlıkta parça revizyonu (4710)', () => {
+  it('seçilmemiş revizyon Emir bilgileri ile aynı sözle yazılır; seçilmişte kodu', async () => {
+    const rev = () => document.querySelector('.tc-emir-bas-parca .tc-emir-rev')?.textContent;
+    await sayfa({ emir: { ...EMIR, parcaRevizyonu: null } as Emir, adres: '?sekme=bilgi' });
+    expect(rev()).toBe('Rev seçilmemiş');
+    expect(screen.getByText('Parça revizyonu', { selector: 'dt' }).nextElementSibling?.textContent).toBe('Seçilmemiş');
+    cleanup();
+    await sayfa({ emir: { ...EMIR, parcaRevizyonu: '01' } as Emir });
+    expect(rev()).toBe('Rev 01');
   });
 });
 
