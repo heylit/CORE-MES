@@ -60,7 +60,7 @@ import {
   kararTeklifIdleri,
 } from './kurallar.ts';
 import type { BirimKarsiligi, FiyatIzi, KalemKabulu, KalemOzelligi } from './kurallar.ts';
-import { SIPARIS_RET_ONEKI, firmaKartiSec, talepOnayiYolu, kendiYetkisi, onTalepBagiVar, onTalepGorur, onayFormuBandi, proformaDosyaAdi, vekaletDortGozu, vekaletSec, vekaletleYazamazReddi } from './kurallar.ts';
+import { SIPARIS_RET_ONEKI, firmaKartiSec, siparisBekliyorMu, talepOnayiYolu, kendiYetkisi, onTalepBagiVar, onTalepGorur, onayFormuBandi, proformaDosyaAdi, vekaletDortGozu, vekaletSec, vekaletleYazamazReddi } from './kurallar.ts';
 import { SIPARIS_GRUBU_ILETILERI, ertelemeNotuMetni, ihtiyacKaymaBildirimleri, ihtiyacKaymaMetni, eslemeSayilirMi, grupBaslikFarki, grupBasligiDegisenler, logodakiGrupAyirmaReddi, kalemTerminEmriTuret, logoIcerigiDegisenler, satisBagReddi, siparisGrubuAyirmaReddi, siparisGrubuReddi } from './kurallar.ts';
 import { talepProjesi, alternatifIzniReddi, cizimIzni, merkezCizimiAdi, talepCizimiKaldirmaReddi, talepCizimiTaleptenMi, alternatifKararReddi, alternatifSiparisReddi, kartBekleyenAlternatifler, alternatifOlcuReddi, alternatifSonucuHesapla, dondurulmusKart, kartliAlternatifSonucu, sartliAlternatifler, kabulReddi, kabulYazimi, kabulZarfi as daraltilmisZarf, emirSatinAlmaDurumlari, fasonSiparisTarihiSec, kopyaOzelligi, tedarikAsamasi } from './kurallar.ts';
 import { gecerliBirimFiyat, type EmirSatinAlmaDurumu, type FasonSiparisTarihi, type GecerliBirimFiyat } from './kurallar.ts';
@@ -70,7 +70,7 @@ import { butceKullanimi, butceSatirlari, degerlendir, esitVadeOrtami, gerekenBas
 import { SIPARIS_DUZENLEME_ILETILERI, iptalIziUyarisi, siparisDuzenlemeReddi, siparisDuzenlemeUyarilari, type SiparisDuzenlemeOlgusu } from './kurallar.ts';
 import { belgeGonderimGecmisi } from '../bildirim/disari.ts';
 import type { DuzenlemeyeAcCevabi, DuzenlemeyeAcYazimi, SiparisDuzenlemesiCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
-import { onayEpostasi, siparisKalemleri, type OnayEpostasiGirdisi } from './onay-epostasi-kurallar.ts';
+import { onayEpostasi, siparisEpostasi, siparisKalemleri, type OnayEpostasiGirdisi } from './onay-epostasi-kurallar.ts';
 import * as s from './sorgular.ts';
 import { siparisDegerlendirmesiKur } from './siparis-degerlendirme.ts';
 import { DEGERLENDIRME_ILETILERI, anlikPuan, degerlendirmeReddi, donemBasi, siparisPuani } from './siparis-degerlendirme-kurallar.ts';
@@ -619,11 +619,39 @@ async function acilisGonderiminiYaz(db: Db, k: Kullanici, t: TalepYazimi, no: st
 type BildirilenTalep = Pick<TalepYazimi, 'id' | 'baslik' | 'oncelik' | 'ihtiyacTarihi' | 'kalemler' | 'uretimEmriId'> & { no: string };
 const talepOnayiKaynagi = (id: string) => `${id}:talep-onayi`;
 // SAT-EP-1: onay e-postasının ayrıntısı; kalem kodu karttan, işlemi yapan ve üretim emri numarası sahibinden okunur.
-async function onayEpostaEki(db: Db, k: Kullanici, g: Pick<OnayEpostasiGirdisi, 'varyant' | 'talep' | 'firmalar' | 'bagliKayit'>): Promise<EpostaEki> {
-  const baglar = await s.katalogMalzemeNolari(db, [...new Set(g.talep.kalemler.flatMap((x) => (x.katalogId === null ? [] : [x.katalogId])))]);
+async function epostaKodlari(db: Db, kalemler: readonly { katalogId: string | null }[]): Promise<Map<string, string>> {
+  const baglar = await s.katalogMalzemeNolari(db, [...new Set(kalemler.flatMap((x) => (x.katalogId === null ? [] : [x.katalogId])))]);
   const kartlar = await malzemeOzetleri(db, baglar.flatMap((x) => (x.no === null ? [] : [x.no])));
-  const kodlar = new Map(baglar.flatMap((x) => { const kart = x.no === null ? undefined : kartlar.get(x.no); return kart === undefined ? [] : [[x.id, kart.kod] as const]; }));
-  return { ayrinti: onayEpostasi({ ...g, kodlar, yapan: (await kisiAdlari(db, [k.id])).get(k.id) ?? null }) };
+  return new Map(baglar.flatMap((x) => { const kart = x.no === null ? undefined : kartlar.get(x.no); return kart === undefined ? [] : [[x.id, kart.kod] as const]; }));
+}
+const yapanAdi = async (db: Db, k: Kullanici): Promise<string | null> => (await kisiAdlari(db, [k.id])).get(k.id) ?? null;
+async function onayEpostaEki(db: Db, k: Kullanici, g: Pick<OnayEpostasiGirdisi, 'varyant' | 'talep' | 'firmalar' | 'bagliKayit'>): Promise<EpostaEki> {
+  return { ayrinti: onayEpostasi({ ...g, kodlar: await epostaKodlari(db, g.talep.kalemler), yapan: await yapanAdi(db, k) }) };
+}
+const talepSahipleri = (t: Pick<Talep, 'acanKisiId' | 'talepEdenKisiId'>): number[] => [...new Set([t.acanKisiId, ...(t.talepEdenKisiId === null ? [] : [t.talepEdenKisiId])])];
+// SAT-EP-2: satın almacının "sipariş bekliyor" görevi talebin hâlinden eşitlenir; sipariş verilince, öneri onaya düşünce, talep iptal
+// edilince ya da onaydan dönünce kapanır, öneri reddedilince yeniden açılır.
+async function siparisGoreviniEsitle(db: Db, k: Kullanici, once: Talep, sonra: Talep): Promise<void> {
+  const acik = siparisBekliyorMu(sonra);
+  if (acik === siparisBekliyorMu(once)) return;
+  const kaynakKimlik = `${sonra.id}:siparis-bekliyor`;
+  if (!acik) { await bildirimKapat(db, { tur: 'satin-alma.siparis-bekliyor', kaynakKimlik }); return; }
+  await bildirimGonder(db, {
+    tur: 'satin-alma.siparis-bekliyor', kayitNo: sonra.no, baslik: `Sipariş bekleyen talep: ${sonra.no}`, metin: sonra.baslik,
+    yol: `/satin-alma/talepler?talep=${encodeURIComponent(sonra.id)}`, kaynakKimlik, haric: k.id,
+    eposta: await onayEpostaEki(db, k, { varyant: null, talep: sonra, firmalar: await kararFirmalari(db, sonra) }),
+  });
+}
+async function siparisVerildiBildir(db: Db, k: Kullanici, t: Talep): Promise<void> {
+  const siparisler = t.karar?.siparisler ?? [];
+  await bildirimGonder(db, {
+    tur: 'satin-alma.siparis-verildi', kayitNo: t.no, baslik: `Siparişi verilen talep: ${t.no}`, metin: t.baslik, yol: '/taleplerim',
+    kaynakKimlik: `${t.id}:siparis-verildi:${String(t.onaylar.length)}`, kisiler: talepSahipleri(t), haric: k.id,
+    eposta: { ayrinti: siparisEpostasi({
+      siparisler, kalemler: t.kalemler, firmalar: await teklifFirmalari(db, t.teklifler, siparisler.map((x) => x.teklifId)),
+      kodlar: await epostaKodlari(db, t.kalemler), yapan: await yapanAdi(db, k),
+    }) },
+  });
 }
 async function talepOnayiniBildir(db: Db, k: Kullanici, t: BildirilenTalep): Promise<void> {
   await bildirimGonder(db, {
@@ -2022,7 +2050,7 @@ export async function talepKaydet(db: Db, k: Kullanici, id: string, g: TalepKayd
       baslik: `${geriGonderildi ? 'Geri gönderilen' : ret ? 'Reddedilen' : 'Onaylanan'} talep: ${eski.no}`,
       metin: geriGonderildi ? `${yazilacak.baslik}. Karar satın almaya geri gönderildi.` : ret && sonOnay.notlar ? `${yazilacak.baslik}. Gerekçe: ${sonOnay.notlar}` : yazilacak.baslik,
       yol: '/taleplerim', kaynakKimlik: `${id}:${eski.onaylar.length + yeniOnaylar.length}`,
-      kisiler: [...new Set([eski.acanKisiId, ...(eski.talepEdenKisiId === null ? [] : [eski.talepEdenKisiId])])], haric: k.id,
+      kisiler: talepSahipleri(eski), haric: k.id, eposta: await onayEpostaEki(db, k, { varyant: 'teklif', talep: yazilacak }),
     });
   }
   if (talepFisiGiderMi(eski.onaylar, yeniOnaylar, yazilacak.durum)) await s.talebiLogoyaIsaretle(db, id);
@@ -2034,6 +2062,8 @@ export async function talepKaydet(db: Db, k: Kullanici, id: string, g: TalepKayd
   const sonra = (await talepOku(db, id))!;
   // 4509: iptal ve iptalden dönüş değerlendirme görevini kapatır ya da yeniden açar.
   if (sonra.durum !== eski.durum) await degerlendirmeGorevleriniEsitle(db, sonra, bekleyenSiparisler(eski));
+  await siparisGoreviniEsitle(db, k, eski, sonra);
+  if (siparisteMi(sonra.durum) && !siparisteMi(eski.durum)) await siparisVerildiBildir(db, k, sonra);
   if (sonra.uretimEmriId !== eski.uretimEmriId) {
     await s.hareketEkle(db, id, randomUUID(), emirHareketi(eski.uretimEmriNo, sonra.uretimEmriNo), k.id);
   }
@@ -2426,7 +2456,9 @@ export async function siparisVer(db: Db, k: Kullanici, id: string, g: SiparisVer
       talep: { ...eski, kalemler: siparisKalemleri(eski.kalemler, govde.paylar) },
     }),
   });
-  return gorunen(k, (await talepOku(db, id))!);
+  const sonra = (await talepOku(db, id))!;
+  await siparisGoreviniEsitle(db, k, eski, sonra);
+  return gorunen(k, sonra);
 }
 
 // 4441 a madde 7: Teklif Talep Formu "Düzenle" panelinin kalem bilgisi (istenen teslim, forma özel açıklama). Sürümlü yazma; kilitli ya da iptal
@@ -2472,7 +2504,7 @@ export async function talepOnayiKarari(db: Db, k: Kullanici, id: string, g: Tale
     tur: ret ? 'satin-alma.talep-reddedildi' : 'satin-alma.talep-onaylandi', kayitNo: eski.no, baslik: `${ret ? 'Onayda reddedilen' : 'Onaylanan'} talep: ${eski.no}`,
     metin: ret ? `${eski.baslik}. Gerekçe: ${notlar}` : `${eski.baslik}. Talep satın almaya geçti.`, yol: '/taleplerim',
     kaynakKimlik: `${talepOnayiKaynagi(id)}:${(eski.talepOnaylari ?? []).length + 1}`,
-    kisiler: [...new Set([eski.acanKisiId, ...(eski.talepEdenKisiId === null ? [] : [eski.talepEdenKisiId])])], haric: k.id,
+    kisiler: talepSahipleri(eski), haric: k.id, eposta: await onayEpostaEki(db, k, { varyant: 'talep', talep: eski }),
   });
   await s.hareketEkle(db, id, randomUUID(), `Talep ${g.sonuc === 'onay' ? 'onaylandı' : 'reddedildi'}${vekaletenEki(vekalet)}${notlar === '' ? '' : `: ${notlar}`}`.slice(0, 1000), k.id);
   return gorunen(k, (await talepOku(db, id))!);
@@ -2522,7 +2554,9 @@ export async function siparisOnerisiKarari(db: Db, k: Kullanici, id: string, g: 
     await s.siparisOnerisiSil(db, id);
     await s.hareketEkle(db, id, randomUUID(), `${SIPARIS_RET_ONEKI} (öneren ${oneren})${vekaletenEki(v)}${g.notlar === '' ? '' : `: ${g.notlar}`}`.slice(0, 1000), k.id);
     await kapat();
-    return gorunen(k, (await talepOku(db, id))!);
+    const sonra = (await talepOku(db, id))!;
+    await siparisGoreviniEsitle(db, k, eski, sonra);
+    return gorunen(k, sonra);
   }
   const talepEdenler = [eski.acanKisiId, ...(eski.talepEdenKisiId === null ? [] : [eski.talepEdenKisiId]), ...(await s.talepEdenGecmisi(db, id))];
   const sonuc = vekaletli ? 'normal' : dortGozSonucu(k.id, o.onerenKisiId, await sistemAyariOku(db, 'satin-alma.dort-goz'), talepEdenler, 'onay');

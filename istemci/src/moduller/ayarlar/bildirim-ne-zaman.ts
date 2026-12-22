@@ -30,6 +30,8 @@ const METINLER: Readonly<Record<Exclude<BildirimTuru, KademeTuruAdi>, string>> =
   'satin-alma.hatirlatma-teklif-gecerlilik': 'Teklifin geçerlilik tarihi yaklaşınca',
   'satin-alma.hatirlatma-degerlendirme-bekliyor': 'Talep değerlendirmede beklerken',
   'satin-alma.hatirlatma-onay-bekliyor': 'Talep onayda beklerken',
+  'satin-alma.siparis-bekliyor': 'Tedarikçi seçimi onaylanınca; sipariş verilince ya da talep onaydan çıkınca kapanır',
+  'satin-alma.siparis-verildi': 'Talebin siparişi verilince; talebi açana ve talep edene',
   'satin-alma.hatirlatma-siparis-bekliyor': 'Onaylanan talebe sipariş verilmeyince',
   'satin-alma.hatirlatma-teslim-yaklasiyor': 'Siparişin teslim tarihi yaklaşınca',
   'satin-alma.hatirlatma-teslim-gecikti': 'Siparişin teslim tarihi geçince',
