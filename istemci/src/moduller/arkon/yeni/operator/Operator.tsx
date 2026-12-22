@@ -8,7 +8,7 @@ import { KabukUstYuvasi } from '../../../../ortak/arayuz/Kabuk.tsx';
 import { CAGRI_GERIYE_MS, acikCagri, cagriyiKur, type CagriSatiri } from '../../../../../../arkon/web/src/data/acik-cagri.ts';
 import { baslatmaUyarisi, uyariliBaslatmaIletisi } from '../../../../../../arkon/web/src/data/baslatma-uyarisi.ts';
 import {
-  baslatmaGeriAlma, baslatmaGeriUygula, durumEsitle, durumEsitleme, durumIletisi, geriAlinacakIs, sayimGeriAlma, sayimGeriUygula, sayimKapaliNedeni, smartesCalismaMetni, smartesCalismasi, smartesEmirsizMetni, smartesMakineleri, smartesSayimi, smartesUretimi, SMARTES_BASLATTI_ILETISI, SMARTES_SAYIM_ILETISI, SMARTES_URETIM_ILETISI,
+  baslatmaGeriAlma, baslatmaGeriUygula, durumEsitle, durumEsitleme, durumGeriAlma, durumIletisi, geriAlinacakIs, sayimGeriAlma, sayimGeriUygula, sayimKapaliNedeni, smartesCalismaMetni, smartesCalismasi, smartesEmirsizMetni, smartesMakineleri, smartesSayimi, smartesUretimi, SMARTES_BASLATTI_ILETISI, SMARTES_SAYIM_ILETISI, SMARTES_URETIM_ILETISI,
   KUYRUK_BITTI_OLAYI, SAYIM_YENIDEN_YAZILDI_OLAYI, type DurumEsitleme, type SayimGeriAlma,
 } from '../../../../../../arkon/web/src/data/biten-is.ts';
 import { CAKISMA_ILETISI, CAKISMA_OLAYI } from '../../../../../../arkon/web/src/data/cakisma.ts';
@@ -252,6 +252,10 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   }
   const aiRef = useRef(0);
   aiRef.current = ai;
+  const islerRef = useRef(isler);
+  islerRef.current = isler;
+  // İşin son bildirilen durum değişikliğinden önceki hâli: CORE değişikliği reddederse iş buna döner.
+  const halOncesi = useRef(new Map<string, string>());
   const o: Is = isler[ai] || isler[0] || bosIs(ist);
   // 790: çarkta bakılan iş (önizleme). Yalnız ekranı gösterir; sayaç, eylem ve kayıt ekrandaki işe (o) yazılır.
   const [bakilan, bakilanYaz] = useState<string | null>(null);
@@ -609,6 +613,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       void depo.DB.put('results', sonucBelgesi(x)).then(() => depo.Bus.send({ type: ping || 'progress', id: pkg.id, no: x.no }));
     }, ping ? 50 : 1500);
   };
+  const sonucYazRef = useRef(saveResult);
+  sonucYazRef.current = saveResult;
   useEffect(() => {
     if (!o.pkg) return;
     const iz = izOf(o);
@@ -627,6 +633,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       if (!pv && istasyonTableti()) {
         void depo.Log.add('events', { machine: MACHINE, wc: ist.wc || null, mc: isMakinesi(x) ?? curMc(), orderNo: x.no, pkgId: x.pkg ? x.pkg.id : null, state: 'stopped', reason: IS_DEGISIMI_KODU, planned: planliMi(IS_DEGISIMI_KODU) });
       }
+      halOncesi.current.set(siraAnahtari(x), x.state);
       saveResult(eski, 'result');
     }
     if (duraklat.length) islerYaz((l) => l.map((x, j) => (duraklat.includes(j) ? { ...x, state: 'stopped' } : x)));
@@ -1141,6 +1148,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     if (ilkGorus) { autoRef.current.state = false; lastNoteRef.current = null; return; }
     const why = o.state === 'stopped' ? lastNoteRef.current : null;
     if (!autoRef.current.state && durumKaydiGerekir(l, { no: anahtar, state: o.state })) {
+      if (l) halOncesi.current.set(anahtar, l.state);
       void depo.Log.add('events', {
         machine: MACHINE, wc: ist.wc || null, mc: curMc(), mcs: kayittakiMakineler(kilitsizSecim(mcSel, ayrimKilidi), ist.mcs, o.state),
         orderNo: o.no, pkgId: o.pkg ? o.pkg.id : null, state: o.state, reason: why, planned: why ? planliMi(why) : null,
@@ -1167,6 +1175,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   };
   // Zaten durmuş makineye (ör. makine verisiyle durdu) neden girilince.
   const noteStop = (code: string) => {
+    halOncesi.current.set(siraAnahtari(o), 'stopped');
     void depo.Log.add('events', { machine: MACHINE, wc: ist.wc || null, mc: curMc(), orderNo: o.no, pkgId: o.pkg ? o.pkg.id : null, state: 'stopped', reason: code, planned: planliMi(code) });
     segsYaz((sg) => (sg.length ? sg.map((x, i) => (i === sg.length - 1 ? { ...x, n: code } : x)) : sg));
     schedAutoCall(code);
@@ -1200,6 +1209,18 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     const f = (e: Event) => {
       const detay = (e as CustomEvent<{ msg?: string; bekledi?: boolean }>).detail;
       const bekledi = detay?.bekledi === true;
+      const olay = durumGeriAlma(detay);
+      const hedef = olay ? islerRef.current.find((x) => geriAlinacakIs(x, { ...olay, alan: 'good', fark: 0 })) : undefined;
+      // Reddedilen bitirmede iş bitmedi: "tamamlandı" ekranı kapanır. Operatör sıradaki işe geçmişse sonuç belgesi de eski hâline yazılır;
+      // yoksa öteki terminaller işi bitmiş görür.
+      const bitmedi = (state: string): string | null => {
+        if (olay?.state !== 'done' || state === 'done') return null;
+        const a = live.current.o;
+        if (hedef && (!a || siraAnahtari(a) !== siraAnahtari(hedef))) { sonucYazRef.current({ ...hedef, state: state as Is['state'] }, 'result'); return `İş bitmedi · ${hedef.no} · `; }
+        ovYaz((v) => (v === 'done' ? null : v));
+        bitenEmirYaz(null);
+        return 'İş bitmedi · ';
+      };
       // TMI işin hâlini bildirdiyse ekran ona eşitlenir (tek kaynak TMI). Yoksa başlatma geri alınır.
       const es = durumEsitleme(detay);
       if (es) {
@@ -1207,7 +1228,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         if (a && a.state !== es.state && geriAlinacakIs(a, { ...es, pkgId: es.pkgId ?? null, alan: 'good', fark: 0 })) autoRef.current.state = true;
         islerYaz((l) => durumEsitle(l, es));
         void kurallariYenile();
-        bip('nok'); retSoyleRef.current(`CORE kabul etmedi · ${detay?.msg || ''}`, detay?.msg, true, bekledi);
+        bip('nok'); retSoyleRef.current(`${bitmedi(es.state) ?? 'CORE kabul etmedi · '}${detay?.msg || ''}`, detay?.msg, true, bekledi);
         return;
       }
       const b = baslatmaGeriAlma(detay);
@@ -1219,6 +1240,15 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         // 4697 D2: ayar terminal açıkken Durdur'a çekildiyse sonraki Başlat pencereyi açsın.
         void kurallariYenile();
         bip('nok'); retSoyleRef.current(`İş başlamadı · ${detay?.msg || 'CORE kabul etmedi'}`, detay?.msg, true, bekledi);
+        return;
+      }
+      if (olay) {
+        const once = (hedef && halOncesi.current.get(siraAnahtari(hedef))) ?? 'paused';
+        if (hedef?.state === olay.state && once !== olay.state) {
+          if (live.current.o && siraAnahtari(live.current.o) === siraAnahtari(hedef)) autoRef.current.state = true;
+          islerYaz((l) => durumEsitle(l, { orderNo: olay.orderNo, pkgId: olay.pkgId, state: once }));
+        }
+        bip('nok'); retSoyleRef.current(`${bitmedi(once) ?? 'CORE kabul etmedi · '}${detay?.msg || ''}`, detay?.msg, true, bekledi);
         return;
       }
       const g = sayimGeriAlma(detay);

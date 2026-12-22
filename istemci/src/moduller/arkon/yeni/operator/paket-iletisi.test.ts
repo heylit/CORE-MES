@@ -23,6 +23,23 @@ describe('paket iletisinde liste yenileme', () => {
   });
 });
 
+// 4695: CORE bitirmeyi reddetmişken sonuç "bitti" yazılmış iş.
+describe('bitişi CORE\'a yazılmamış iş', () => {
+  const pk = (hal?: string) => ({ id: 'tmi-ie-5', no: 'ORN-1', machine: 'ORN-IST', status: 'published', target: 10, tmi: { emirId: 1, isEmriId: 5, ...(hal ? { bitisYazilmadi: hal } : {}) } }) as unknown as Parameters<typeof paketleriBirlestir>[1][number];
+  const sonuclar = (state: string) => ({ 'tmi-ie-5': { id: 'tmi-ie-5', state, good: 4 } }) as unknown as NonNullable<Parameters<typeof paketleriBirlestir>[2]>;
+  const hal = (p: ReturnType<typeof pk>, state = 'done') => paketleriBirlestir([], [p], sonuclar(state), 'ORN-IST', null).map((x) => [x.state, x.good]);
+
+  it('CORE\'daki hâliyle açılır, sayısı kalır', () => {
+    expect(hal(pk('running'))).toEqual([['running', 4]]);
+    expect(hal(pk('paused'))).toEqual([['paused', 4]]);
+  });
+
+  it('işaret yoksa bitmiş iş bitmiş, işaret varsa bitmemiş iş kendi hâlinde kalır', () => {
+    expect(hal(pk())).toEqual([['done', 4]]);
+    expect(hal(pk('running'), 'stopped')).toEqual([['stopped', 4]]);
+  });
+});
+
 // 4214 D2a: sunucunun paket kaydı iletisi ($db pkgs) istasyonlarını taşır; terminal yalnız kendine değen iletide okur.
 describe('paket kaydı iletisinde liste yenileme', () => {
   const bilinen = { 'tmi-ie-1': { machine: 'ORN-M1' } };

@@ -275,6 +275,57 @@ describe('4694 toplu girişteki hatalının lotu', () => {
   }, 60000);
 });
 
+// 4695: CORE bitirmeyi kayıttan önce 409 ile ya da kayıttan sonra "reddedilen" listesiyle reddedebilir; iki yolda da iş bitmiş kalmaz.
+const bitirmeyiReddet = (yol: '409' | 'liste', bekle?: Promise<void>) => {
+  const once = globalThis.fetch;
+  vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
+    if (!String(adres).endsWith('/arkon/kayitlar/events/ekle')) return once(adres, istek);
+    const satir = (JSON.parse(String(istek?.body)) as { satirlar: { cid: string; state: string }[] }).satirlar[0]!;
+    const cevap = await once(adres, istek);
+    if (satir.state !== 'done') return cevap;
+    await bekle;
+    return yol === '409' ? new Response(JSON.stringify({ kod: 'CAKISMA', mesaj: 'ORN parti gelmedi' }), { status: 409 })
+      : new Response(JSON.stringify({ eklenen: 1, reddedilen: [{ cid: satir.cid, ileti: 'ORN parti gelmedi', tmiDurum: 'running' }] }), { status: 200 });
+  });
+};
+const sonucDurumlari = (istekler: Istek[], paketId: string) => istekler.filter((i) => i.yontem === 'POST' && i.yol === `/arkon/belgeler/results/${paketId}/yaz`)
+  .map((i) => (i.govde as { govde: { state: string } }).govde.state);
+
+describe('4695 reddedilen bitirme', () => {
+  for (const yol of ['409', 'liste'] as const) {
+    it(`iş çalışıyor kalır, "tamamlandı" ekranı kapanır, neden yazılır, sonuç "bitti" yazılmaz (${yol})`, async () => {
+      const { istekler } = kur({ [BITIRME]: 'gec' }, 20);
+      bitirmeyiReddet(yol);
+      await baslat(istekler);
+      await bitir();
+      expect(await screen.findByText('İş bitmedi · ORN parti gelmedi', undefined, { timeout: 10000 })).toBeTruthy();
+      expect(screen.queryByText('İş emri tamamlandı')).toBeNull();
+      // Köprünün aynı reti için verdiği genel bildirim kalkar.
+      await waitFor(() => { expect(screen.getAllByText(/ORN parti gelmedi/)).toHaveLength(1); });
+      expect((await waitFor(() => grup().getByRole('button', { name: /Bitir/ })) as HTMLButtonElement).disabled).toBe(false);
+      await waitFor(() => { expect(sonucDurumlari(istekler, 'tmi-ie-79').at(-1)).toBe('running'); }, { timeout: 10000 });
+      expect(sonucDurumlari(istekler, 'tmi-ie-79')).not.toContain('done');
+      // Geri dönüş CORE'a yeni durum kaydı yazmaz.
+      expect(olaylar(istekler).map((e) => e.state)).toEqual(['running', 'done']);
+    }, 40000);
+  }
+
+  it('cevap gelmeden sıradaki işe geçildiyse ileti işin numarasını yazar, sonuç belgesi eski hâline yazılır', async () => {
+    const baska = { ...paket(20), id: 'tmi-ie-810', no: 'UE-DENEME-81', publishedAt: 1, tmi: { emirId: 81, isEmriId: 810 } };
+    const { istekler } = kur({ [BITIRME]: 'gec' }, 20, [], false, [baska]);
+    let coz = () => undefined as void;
+    bitirmeyiReddet('409', new Promise((r) => { coz = r; }));
+    await baslat(istekler);
+    await bitir();
+    fireEvent.click(await screen.findByRole('button', { name: /Sıradaki işe geç/ }, { timeout: 10000 }));
+    expect(await screen.findByRole('heading', { name: /UE-DENEME-81/ }, { timeout: 10000 })).toBeTruthy();
+    await waitFor(() => { expect(sonucDurumlari(istekler, 'tmi-ie-79').at(-1)).toBe('done'); }, { timeout: 10000 });
+    coz();
+    expect(await screen.findByText('İş bitmedi · UE-DENEME-79 · ORN parti gelmedi', undefined, { timeout: 10000 })).toBeTruthy();
+    await waitFor(() => { expect(sonucDurumlari(istekler, 'tmi-ie-79').at(-1)).toBe('running'); }, { timeout: 10000 });
+  }, 40000);
+});
+
 describe('4213-3 B2 hedef üst sınırı (toplu giriş, sayı düzeltme)', () => {
   it('Durdur: toplu girişte kalandan fazla sağlam kaydedilemez', async () => {
     const { istekler } = kur({ [HEDEF]: 'durdur' }, 2);

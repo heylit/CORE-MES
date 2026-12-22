@@ -10,7 +10,7 @@ import { api, hataIletisi } from '../../../ortak/veri/api.ts';
 import { useCikis, useOturum } from '../../../ortak/veri/oturum.ts';
 import { useTema } from '../../../ortak/veri/tema.ts';
 import { anahtarlar } from '../anahtarlar.ts';
-import { EMIR_PARAMETRESI, IS_PARAMETRESI, KART_PARAMETRESI, TMI_HEDEFLERI, emirParametresiOku, emirSeciminiGonder, tmiRetMetni, devralEngelleri, type KuralGecisiRedi, type MakineDoluRedi } from '../baglanti.ts';
+import { EMIR_PARAMETRESI, IS_PARAMETRESI, KART_PARAMETRESI, TMI_HEDEFLERI, emirParametresiOku, emirSeciminiGonder, reddiBildirimi, tmiRetMetni, devralEngelleri, type KuralGecisiRedi, type MakineDoluRedi } from '../baglanti.ts';
 import { MakineDevralPenceresi, devralMetni } from '../MakineDevralPenceresi.tsx';
 import { KuralGecisiPenceresi } from '../KuralGecisiPenceresi.tsx';
 import { CagriBandi } from './ayarlar/index.tsx';
@@ -94,11 +94,14 @@ function ArkonYeniEkrani({ sabitSayfa }: { sabitSayfa?: SabitSayfa }) {
   // Köprünün ret bildirimleri metnine göre: ekran aynı reddi kendi iletisiyle söyleyince köprününki kaldırılır.
   const retBildirimleri = useRef(new Map<string, number>());
   const tmiRetiniUstlen = useCallback((ileti: string) => {
-    const metin = tmiRetMetni(ileti);
-    const no = retBildirimleri.current.get(metin);
-    if (no === undefined) return;
-    retBildirimleri.current.delete(metin);
-    kaldir(no);
+    // Kayıttan önce gelen reddi köprü kendi önekiyle söyler ("Kayıt kaydedilmedi (events): ...").
+    const onekli = ['events', 'counts'].map((tur) => reddiBildirimi('POST', `/log/${tur}`, { durum: 409, govde: { error: ileti } }));
+    for (const metin of [tmiRetMetni(ileti), ...onekli]) {
+      const no = metin === null ? undefined : retBildirimleri.current.get(metin);
+      if (metin === null || no === undefined) continue;
+      retBildirimleri.current.delete(metin);
+      kaldir(no);
+    }
   }, [kaldir]);
 
   // Makine başka işte doluyken reddedilen başlatmalar sırayla sorulur (çerçevedeki gibi).
