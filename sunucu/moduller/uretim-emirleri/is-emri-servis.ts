@@ -49,6 +49,7 @@ import { emirAcildiBildir, emirBirlestiBildir, emirBittiBildir, emirBolunduBildi
 import type { FasonHareketiOlayi } from './emir-olaylari.ts';
 import { stokUzlastir } from './sayim-olayi.ts';
 import type { AdimOnculu, BolmeDurumu, FasonDurumu, IsEmriKaynakTuru, KolDurumu, OnculTuru, UretimYeri } from './kurallar.ts';
+import { ustDonusBaglariniDenetle } from './birlestirme-baglari.ts';
 import { ustKaydiKapat } from './ust-kayit.ts';
 import * as s from './sorgular.ts';
 import { smartesEmriEngeli } from './smartes-kaynagi.ts';
@@ -2692,19 +2693,21 @@ export async function partileriBirlestir(
   surumDenetle(kaynak, g.kaynakSurum);
   const isEmirleri = await s.isEmirleriGetir(db, [hedef.id, kaynak.id]);
   const taraf = (e: UstEmirSatiri, altPartili: boolean) => ({
-    id: e.id, durum: e.durum, arsiv: e.arsiv, ustEmirId: e.ustEmirId, bolunmeSira: e.bolunmeSira, acikAltPartiVar: altPartili,
+    id: e.id, durum: e.durum, arsiv: e.arsiv, ustEmirId: e.ustEmirId, bolunmeSira: e.bolunmeSira, birlesmeOpNo: e.birlesmeOpNo, acikAltPartiVar: altPartili,
     isEmirleri: isEmirleri.filter((i) => i.uretimEmriId === e.id),
   });
   const ihlal = birlestirmeIhlali(taraf(kaynak, await acikAltPartiVar(db, kaynak.id)), taraf(hedef, false));
   if (ihlal !== null) throw cakisma(ihlal);
   const adim = siradakiIsEmri(isEmirleri.filter((i) => i.uretimEmriId === kaynak.id));
   if (adim === null) throw cakisma(ihlal ?? 'İki parti aynı adımda beklemeli ve o adımdan sonrası başlamamış olmalı.');
+  const usteDondu = hedef.id === kaynak.ustEmirId;
+  if (usteDondu) await ustDonusBaglariniDenetle(db, kaynak.id);
   // 4282 madde 10: üst kayda geri birleşen parti onu yeniden üretken yapar (adedi artar, bayrak kalkar; terminalde görünür).
   const hedefYazisi = hedef.ustKayit
     ? s.dagitimYaz(db, hedef.id, hedef.adet + kaynak.adet, false, hedef.surum) : s.adetYaz(db, hedef.id, hedef.adet + kaynak.adet, hedef.surum);
   if ((await hedefYazisi) === null) throw eskiSurum();
   if ((await s.birlesenPartiyiKapat(db, kaynak.id, hedef.id, kaynak.surum, adim.opNo)) === null) throw eskiSurum();
-  await emirBirlestiBildir(db, { uretimEmriId: kaynak.id, hedefEmirId: hedef.id, kisiId });
+  await emirBirlestiBildir(db, { uretimEmriId: kaynak.id, hedefEmirId: hedef.id, kisiId, istekleriKapat: usteDondu });
   await ustKaydiKapat(db, kaynak.id);
 }
 

@@ -1096,6 +1096,7 @@ export { malzemeYokGec, terminalMalzemeYokGecer, type MalzemeYokIzi } from './ma
 export { operatorTerminaliyle, sayimKanaliyla } from './servis.ts';
 // 4474: adet değişimi; stok olayı dinler, üst modüller koşul ve uyarıları tek çözücüyle verir (kablolama).
 export { emirAdediDegistiDinle } from './emir-olaylari.ts';
+export { ustDonusCozuculeriKaydet, type UstDonusCozuculeri } from './birlestirme-baglari.ts';
 export { adetCozuculeriKaydet, yayinIcinUstEmriKilitle, type AdetCozuculeri } from './adet-degisimi.ts';
 // 4471: Arkon yayın kapısı gönderirken eksik bilgi satırlarının etkisini ve iş emrinin şablondaki "gerekli mi" değerini buradan okur.
 export { gondermeSablonlari } from './hazirlik-sablonu.ts';
