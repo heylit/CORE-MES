@@ -353,6 +353,9 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
       for (const hedef of [40, 50]) {
         assert.equal(hataliUyarisi((await tx((db) => emirBaslat(db, op(), id))).uyari), 'Önceki adımda 2 parça kalite kararı bekliyor; iş sağlam parçalarla başladı.');
         await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: 8 }));
+        const suren = (await tx((db) => isEmirleriGetir(db, [id]))).find((i) => i.opNo === hedef - 10)!;
+        assert.equal(await tx((db) => partiKomutuReddi(db, suren.id, 'bitir')), null, 'terminal kaydından önceki soru da geçer');
+        assert.equal(await birlesmeOpu(kol), hedef - 10, 'soru birleşmeyi kaydırmaz');
         await tx((db) => emirBitir(db, op(), id));
         assert.equal(await birlesmeOpu(kol), hedef);
       }
@@ -429,6 +432,20 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     await tx((db) => emirSayim(db, op(), karma.id, { tur: 'saglam', adet: 8 }));
     await red(tx((db) => emirBitir(db, op(), karma.id)), BIRLESME_GELMEDI);
     assert.equal(await birlesmeOpu(karma.kol), 30);
+
+    // Hatalı kol ile planlamanın kolu aynı adımda birlikte beklerken ikisinin birleşmesi de yerinde kalır.
+    const ikili = await ikinciAdimda(10, [(await istasyon()).makine, (await istasyon()).makine, (await istasyon()).makine, (await istasyon()).makine]);
+    const ayrilan = await hatali(ikili.id, { hurdaNedeniKodu: 'HP-TK', adet: 2, aciklama: null });
+    assert.equal(ayrilan.durum, 200, JSON.stringify(ayrilan.govde));
+    const planKolu = await tx(async (db) => kilitliEmriBol(db, yoneticiId, (await ustEmirBul(db, ikili.id, true))!, { adimSira: 2, adet: 3, birlesmeOpNo: 30 }));
+    await tx((db) => emirSayim(db, op(), ikili.id, { tur: 'saglam', adet: 5 }));
+    await tx((db) => emirBitir(db, op(), ikili.id));
+    await akisli(ikili.id, 30);
+    await tx((db) => emirBaslat(db, op(), ikili.id));
+    await tx((db) => emirSayim(db, op(), ikili.id, { tur: 'saglam', adet: 5 }));
+    assert.equal(await tx((db) => partiKomutuReddi(db, ikili.adimlar[2]!, 'bitir')), BIRLESME_GELMEDI);
+    await red(tx((db) => emirBitir(db, op(), ikili.id)), BIRLESME_GELMEDI);
+    assert.deepEqual([await birlesmeOpu(ayrilan.govde.hedefEmir.id), await birlesmeOpu(planKolu)], [30, 30]);
 
     const katmanli = await acKatmanli(10, [(await istasyon()).makine, (await istasyon()).makine, (await istasyon()).makine]);
     await tx((db) => emirBaslat(db, op(), katmanli.id));
