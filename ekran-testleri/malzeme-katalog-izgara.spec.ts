@@ -1,27 +1,53 @@
 import type { Page } from '@playwright/test';
 import { expect, tasmaOlc, test } from './ortak.ts';
 
-// 3881 b: Malzeme Kataloğu veri ızgarasıdır. Her genişlikte tablo kalır (telefonda kart yok), Malzeme sütunu yana kayarken
+// 3881 b: Malzeme Kataloğu tablet ve masaüstünde veri ızgarasıdır, telefonda kart listesidir (4715). Malzeme sütunu yana kayarken
 // yerinde durur; sütun genişliği, sırası ve sabitlemesi başlıktan değişir ve saklanır; süzgeç satırı ve kayıtlı görünüm vardır.
 test.use({ hesap: 'ornek.yonetici' });
 
 const kap = '.tc-mk-ana .tc-tablo-kap';
 const baslik = (ad: string) => `${kap} thead tr:first-child th[aria-label="${ad}"]`;
-// 4350: kod sütununun başlığı telefonda (767 px ve altı) kısadır.
 // 4520 a: varsayılanda yalnız Kod, Ad, Kalite, Form, Ölçü, Onay görünür; Tür ve ayrı bilgi sütunlarını sınayan testler
 // kayıtlı kişisel sütun tercihi olan kullanıcıyla açılır (tercih korunur).
 const eskiSutunlar = (page: Page) => page.addInitScript(() => {
   localStorage.setItem('tmi-malzemeler-katalog-gizli-sutunlar', JSON.stringify(['guncelleme', 'degisiklik']));
 });
-const kodAdi = (page: { viewportSize: () => { width: number } | null }) => ((page.viewportSize()?.width ?? 1280) <= 767 ? 'Kod' : 'Malzeme kodu');
+const KOD = 'Malzeme kodu';
+const TELEFONDA_KART = 'telefonda liste karttır; başlık ve sütun yoktur';
 
-test('her genişlikte tablo kalır; Malzeme kodu sütunu yana kayarken yerinde, sayfa taşmaz', async ({ page, ag, ac }) => {
+test('telefonda kart listesi: ad, kod ve stok iki satırda; satır malzeme sayfasını açar; %130 yazıda da taşmaz (4715)', async ({ page, ag, ac }, bilgi) => {
+  test.skip(bilgi.project.name !== 'g360', 'telefon görünümü');
+  await ac('/malzemeler');
+  const k = page.locator(kap);
+  const kart = k.locator('tbody tr[data-satir]').first();
+  await expect(kart).toBeVisible();
+  await expect(k).toHaveAttribute('data-kip', 'kart');
+  await expect(page.locator('.tc-mk-sutunlar')).toHaveCount(0);
+  const olc = () => k.evaluate((el) => {
+    const satirlar = [...el.querySelectorAll<HTMLElement>('tbody tr[data-satir]')].slice(0, 8);
+    const kutu = (tr: HTMLElement, s: string) => tr.querySelector<HTMLElement>(`td[data-sutun="${s}"]`)!.getBoundingClientRect();
+    return satirlar.map((tr) => {
+      const [ad, kod, stok] = [kutu(tr, 'ad'), kutu(tr, 'malzeme'), kutu(tr, 'stok')];
+      return { adUstte: ad.bottom <= kod.top + 1, yanYana: Math.abs(stok.top + stok.height / 2 - kod.top - kod.height / 2) <= 6 && kod.right <= stok.left + 1, tasma: tr.scrollWidth - tr.clientWidth };
+    });
+  });
+  for (const s of await olc()) expect(s).toEqual({ adUstte: true, yanYana: true, tasma: 0 });
+  await page.evaluate(() => { document.documentElement.style.fontSize = '130%'; });
+  for (const s of await olc()) expect(s.tasma, '%130 yazıda kart taşmaz').toBe(0);
+  expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+  await kart.locator('td[data-sutun="ad"]').click();
+  await expect(page).toHaveURL(/\/malzemeler\/kart\//);
+  expect(ag.hatalar).toEqual([]);
+});
+
+test('tablet ve masaüstünde tablo; Malzeme kodu sütunu yana kayarken yerinde, sayfa taşmaz', async ({ page, ag, ac }, bilgi) => {
+  test.skip(bilgi.project.name === 'g360', TELEFONDA_KART);
   await ac('/malzemeler');
   const k = page.locator(kap);
   await expect(k.locator('tbody tr[data-satir]').first()).toBeVisible();
   await expect(k).toHaveAttribute('data-kaydir', '');
   await expect(k).not.toHaveAttribute('data-kip', 'kart');
-  const malzeme = page.locator(baslik(kodAdi(page)));
+  const malzeme = page.locator(baslik(KOD));
   const once = (await malzeme.boundingBox())?.x ?? -1;
   const kayar = await k.evaluate((el) => { el.scrollLeft = 160; return el.scrollLeft; });
   if (kayar > 0) expect(Math.abs(((await malzeme.boundingBox())?.x ?? -999) - once), 'Malzeme başlığı yerinde').toBeLessThanOrEqual(1);
@@ -39,7 +65,8 @@ test('her genişlikte tablo kalır; Malzeme kodu sütunu yana kayarken yerinde, 
   expect(ag.hatalar).toEqual([]);
 });
 
-test('sabit sütunlar kabın %60ını geçmez; aşan sabit satırla kayar; Home sonrası ayırıcı değeri gerçek genişlik', async ({ page, ag, ac }) => {
+test('sabit sütunlar kabın %60ını geçmez; aşan sabit satırla kayar; Home sonrası ayırıcı değeri gerçek genişlik', async ({ page, ag, ac }, bilgi) => {
+  test.skip(bilgi.project.name === 'g360', TELEFONDA_KART);
   await eskiSutunlar(page);
   await ac('/malzemeler');
   // Geniş ekranda saklanmış düzen dar ekranda açılır: iki sütun daha sola sabit.
@@ -96,7 +123,8 @@ test('sütun genişliği sürüklenerek değişir, yeniden açınca kalır; çif
   expect(ag.hatalar).toEqual([]);
 });
 
-test('başlık menüsü sütunu sağa sabitler (dar ekranda öğe pasif); sütun süzgeci başlık menüsünde listeyi süzer (4133)', async ({ page, ag, ac }) => {
+test('başlık menüsü sütunu sağa sabitler (dar ekranda öğe pasif); sütun süzgeci başlık menüsünde listeyi süzer (4133)', async ({ page, ag, ac }, bilgi) => {
+  test.skip(bilgi.project.name === 'g360', TELEFONDA_KART);
   await ac('/malzemeler');
   await page.getByRole('button', { name: 'Onay sütunu' }).click();
   const sag = page.getByRole('menuitem', { name: 'Sağa sabitle' });
@@ -105,7 +133,7 @@ test('başlık menüsü sütunu sağa sabitler (dar ekranda öğe pasif); sütun
     await expect(sag).toHaveAttribute('aria-disabled', 'true');
     await page.keyboard.press('Escape');
     // İlk sütun da dar ekranda sağa alınamaz (3927).
-    await page.getByRole('button', { name: `${kodAdi(page)} sütunu` }).click();
+    await page.getByRole('button', { name: `${KOD} sütunu` }).click();
     await expect(page.getByRole('menuitem', { name: 'Sağa sabitle' })).toHaveAttribute('aria-disabled', 'true');
     await page.keyboard.press('Escape');
   } else {
@@ -115,10 +143,10 @@ test('başlık menüsü sütunu sağa sabitler (dar ekranda öğe pasif); sütun
   // Ayrı süzgeç satırı ve düğmesi yoktur; süzgeç sütunun 3 nokta menüsünün üstündedir, menü açılınca odak girdidedir.
   await expect(page.getByRole('button', { name: 'Süzgeç satırı' })).toHaveCount(0);
   await expect(page.locator(`${kap} thead tr`)).toHaveCount(1);
-  await page.getByRole('button', { name: `${kodAdi(page)} sütunu` }).click();
-  const girdi = page.getByRole('searchbox', { name: `${kodAdi(page)} süzgeci` });
+  await page.getByRole('button', { name: `${KOD} sütunu` }).click();
+  const girdi = page.getByRole('searchbox', { name: `${KOD} süzgeci` });
   await expect(girdi).toBeFocused();
-  const kutu = (await page.getByRole('dialog', { name: `${kodAdi(page)} sütunu` }).boundingBox())!;
+  const kutu = (await page.getByRole('dialog', { name: `${KOD} sütunu` }).boundingBox())!;
   const ekran = page.viewportSize()!;
   expect(kutu.x >= 0 && kutu.x + kutu.width <= ekran.width, 'menü ekrana sığar').toBe(true);
   await page.keyboard.type('ORNEK Yuvarlak');
@@ -127,23 +155,24 @@ test('başlık menüsü sütunu sağa sabitler (dar ekranda öğe pasif); sütun
   for (const metin of await satirlar.allTextContents()) expect(metin).toContain('ORNEK Yuvarlak');
   await page.keyboard.press('Enter');
   await expect(girdi).toHaveCount(0);
-  await expect(page.locator(baslik(kodAdi(page)))).toHaveAttribute('data-suzuluyor');
+  await expect(page.locator(baslik(KOD))).toHaveAttribute('data-suzuluyor');
   // Hiçbir satıra uymayan süzgeçte başlık ve açık menü yerinde kalır, yazmak kesilmez.
-  await page.getByRole('button', { name: `${kodAdi(page)} sütunu` }).click();
+  await page.getByRole('button', { name: `${KOD} sütunu` }).click();
   await page.keyboard.type('zzz-yok');
-  await expect(page.getByRole('searchbox', { name: `${kodAdi(page)} süzgeci` })).toHaveValue('ORNEK Yuvarlakzzz-yok');
+  await expect(page.getByRole('searchbox', { name: `${KOD} süzgeci` })).toHaveValue('ORNEK Yuvarlakzzz-yok');
   await expect(page.locator(`${kap} tbody tr.tc-tablo-bos-satir`)).toBeVisible();
   await page.getByRole('menuitem', { name: 'Süzgeci temizle' }).click();
-  await expect(page.locator(baslik(kodAdi(page)))).not.toHaveAttribute('data-suzuluyor');
+  await expect(page.locator(baslik(KOD))).not.toHaveAttribute('data-suzuluyor');
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   expect(ag.hatalar).toEqual([]);
 });
 
-test('kayıtlı görünüm saklanır, sayfa yeniden açılınca seçilip süzgeci geri kurar', async ({ page, ag, ac }) => {
+test('kayıtlı görünüm saklanır, sayfa yeniden açılınca seçilip süzgeci geri kurar', async ({ page, ag, ac }, bilgi) => {
+  test.skip(bilgi.project.name === 'g360', TELEFONDA_KART);
   await ac('/malzemeler');
   const gorunumler = page.getByRole('group', { name: 'Kayıtlı görünümler' });
-  await page.getByRole('button', { name: `${kodAdi(page)} sütunu` }).click();
-  await page.getByRole('searchbox', { name: `${kodAdi(page)} süzgeci` }).fill('ORNEK Yuvarlak');
+  await page.getByRole('button', { name: `${KOD} sütunu` }).click();
+  await page.getByRole('searchbox', { name: `${KOD} süzgeci` }).fill('ORNEK Yuvarlak');
   await page.keyboard.press('Enter');
   await gorunumler.getByRole('button', { name: 'Görünümü kaydet' }).click();
   await page.getByRole('textbox', { name: 'Görünüm adı' }).fill('Yuvarlaklar');
@@ -151,18 +180,19 @@ test('kayıtlı görünüm saklanır, sayfa yeniden açılınca seçilip süzgec
   await page.reload();
   const yeni = page.getByRole('group', { name: 'Kayıtlı görünümler' });
   await yeni.getByRole('button', { name: 'Yuvarlaklar', exact: true }).click();
-  await expect(page.locator(baslik(kodAdi(page)))).toHaveAttribute('data-suzuluyor');
-  await page.getByRole('button', { name: `${kodAdi(page)} sütunu` }).click();
-  await expect(page.getByRole('searchbox', { name: `${kodAdi(page)} süzgeci` })).toHaveValue('ORNEK Yuvarlak');
+  await expect(page.locator(baslik(KOD))).toHaveAttribute('data-suzuluyor');
+  await page.getByRole('button', { name: `${KOD} sütunu` }).click();
+  await expect(page.getByRole('searchbox', { name: `${KOD} süzgeci` })).toHaveValue('ORNEK Yuvarlak');
   await page.keyboard.press('Escape');
   await yeni.getByRole('button', { name: 'Tümü' }).click();
-  await page.getByRole('button', { name: `${kodAdi(page)} sütunu` }).click();
-  await expect(page.getByRole('searchbox', { name: `${kodAdi(page)} süzgeci` })).toHaveValue('');
+  await page.getByRole('button', { name: `${KOD} sütunu` }).click();
+  await expect(page.getByRole('searchbox', { name: `${KOD} süzgeci` })).toHaveValue('');
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   expect(ag.hatalar).toEqual([]);
 });
 
-test('4350: her malzeme tek satırdır, bilgiler ayrı sütunlardadır; %130 yazıda da satır tek satır kalır', async ({ page, ag, ac }) => {
+test('4350: her malzeme tek satırdır, bilgiler ayrı sütunlardadır; %130 yazıda da satır tek satır kalır', async ({ page, ag, ac }, bilgi) => {
+  test.skip(bilgi.project.name === 'g360', TELEFONDA_KART);
   await eskiSutunlar(page);
   await ac('/malzemeler');
   const k = page.locator(kap);
@@ -192,15 +222,10 @@ test('4350: her malzeme tek satırdır, bilgiler ayrı sütunlardadır; %130 yaz
   await page.locator('.tc-mk-sutunlar > summary').click();
   const ogeler = page.locator('.tc-mk-sutunlar fieldset label');
   await expect(ogeler.first()).toBeVisible();
-  const sabitBaslik = (await page.locator(`${kap} thead th.tc-tablo-sabit-sol`).boundingBox())!;
   const ortulen: string[] = [];
-  let baslikUstunde = 0;
   for (let i = 0; i < await ogeler.count(); i++) {
     const oge = ogeler.nth(i);
     await oge.scrollIntoViewIfNeeded();
-    const r = (await oge.boundingBox())!;
-    const sabit = (await page.locator(`${kap} thead th.tc-tablo-sabit-sol`).boundingBox())!;
-    if (r.y < sabit.y + sabit.height && r.y + r.height > sabit.y && r.x < sabit.x + sabit.width && r.x + r.width > sabit.x) baslikUstunde++;
     const ustte = await oge.evaluate((el) => {
       const k = el.getBoundingClientRect();
       const ust = document.elementFromPoint(k.left + Math.min(12, k.width / 2), k.top + k.height / 2);
@@ -208,9 +233,6 @@ test('4350: her malzeme tek satırdır, bilgiler ayrı sütunlardadır; %130 yaz
     });
     if (!ustte) ortulen.push((await oge.innerText()).trim());
   }
-  expect(sabitBaslik.height, 'sabit başlık var').toBeGreaterThan(0);
-  // 4520 a: Sütunlar düğmesi araç satırının sağındadır; 768 ve 1280'de liste sabit başlığa değmez, 360'ta değer, sınanan durum kurulur.
-  if ((page.viewportSize()?.width ?? 1280) < 768) expect(baslikUstunde, 'menü sabit başlığın üstüne açılır (sınanan durum kurulur)').toBeGreaterThan(0);
   expect(ortulen, 'örtülen Sütunlar öğesi yok').toEqual([]);
   const acik = (await page.locator('.tc-mk-sutunlar fieldset').boundingBox())!;
   expect(acik.x >= 0 && acik.x + acik.width <= page.viewportSize()!.width + 1, 'Sütunlar menüsü ekrana sığar (%100)').toBe(true);

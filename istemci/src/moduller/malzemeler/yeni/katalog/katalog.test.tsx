@@ -603,10 +603,11 @@ describe('4520 a: sade katalog tablosu', () => {
     satir('y1', 3, ym('y1', 'YM-SDE-00003')),
   );
   const tablo = () => screen.getByRole('table', { name: 'Malzeme kataloğu' });
-  const GORUNEN = ['Malzeme kodu', 'Malzeme adı', 'Onay', 'Kalite', 'Form', 'Ölçü'];
-  const GIZLI = ['Teknik resim', 'Revizyon', 'Müşteri kodu', 'ERP kodu', 'Tür', 'Aile', 'Sınıf', 'Birim ağırlık', 'Metre / m² ağırlığı', 'Stok birimi', 'Tedarikçi', 'Logo'];
+  const GORUNEN = ['Malzeme kodu', 'Malzeme adı', 'Onay', 'Kalite', 'Ölçü'];
+  // 4715: Form adda yazılıdır; stok sütununun yeri ondan gelir.
+  const GIZLI = ['Form', 'Teknik resim', 'Revizyon', 'Müşteri kodu', 'ERP kodu', 'Tür', 'Aile', 'Sınıf', 'Birim ağırlık', 'Metre / m² ağırlığı', 'Stok birimi', 'Tedarikçi', 'Logo'];
 
-  test('tercih yoksa düz liste: grup başlığı yok, Grupla "Yok"; görünen sütunlar sırayla kod, ad, onay, kalite, form, ölçü', async () => {
+  test('tercih yoksa düz liste: grup başlığı yok, Grupla "Yok"; görünen sütunlar sırayla kod, ad, onay, kalite, ölçü', async () => {
     kur(OKUYAN, liste());
     yeniEkranAc(KOK);
     await screen.findByText('HM-SDE-00001');
@@ -856,14 +857,14 @@ describe('3881 b: katalog veri ızgarası', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tür sütunu' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Yalnız türe göre grupla' }));
     expect(localStorage.getItem('tmi-malzemeler-katalog-gruplama')).toBe('"tur"');
-    fireEvent.click(screen.getByRole('button', { name: 'Form sütunu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ölçü sütunu' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Sütunu gizle' }));
-    expect(within(tablo()).queryByRole('columnheader', { name: 'Form' })).toBeNull();
+    expect(within(tablo()).queryByRole('columnheader', { name: 'Ölçü' })).toBeNull();
     const pencere = screen.getByText('Sütunlar').closest('details') as HTMLDetailsElement;
     pencere.open = true;
     fireEvent(pencere, new Event('toggle'));
     fireEvent.click(screen.getByRole('button', { name: 'Sütun düzenini sıfırla' }));
-    expect(within(tablo()).getByRole('columnheader', { name: 'Form' })).toBeTruthy();
+    expect(within(tablo()).getByRole('columnheader', { name: 'Ölçü' })).toBeTruthy();
     expect(within(tablo()).queryByRole('columnheader', { name: 'Güncelleme' })).toBeNull();
     expect(within(tablo()).queryByRole('columnheader', { name: 'Değişiklik sayısı' })).toBeNull();
   });

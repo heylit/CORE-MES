@@ -18,6 +18,7 @@ import { standartAdlari } from '../standart-adlari.ts';
 import { useBirimSistemi, useGizliSutunlar, useKatalogGruplama, VARSAYILAN_GIZLI } from '../tercihler.ts';
 import type { KatalogKarti, KartKaydi } from '../tipler.ts';
 import { useKartlar } from '../veri.ts';
+import { StokMiktari, StokOkumaBilgisi, useStokMiktarlari, type StokMiktarlari } from '../stok-miktari.tsx';
 import { katalogCsvMetni, katalogJsonMetni } from './disa-aktarma.ts';
 import { dosyaIndir } from './dosya.ts';
 import { ETIKET_SECIM_SINIRI } from '../../gorunumler.ts';
@@ -49,7 +50,7 @@ type AcikPencere =
 
 // 465/3: liste 50 satırlık sayfalarla kalır (eski ekranda tek liste).
 const SAYFA_BOYU = 50;
-// 3881 b: katalog veri ızgarasıdır; telefonda da tablo kalır, Malzeme sütunu solda sabit, öteki sütunlar yana kayar.
+// 3881 b: katalog veri ızgarasıdır. 4715: telefonda iki satırlı kart listesidir; ad, kod, stok ve onay görünür.
 const IZGARA = 'malzeme-katalogu';
 // Gruplama seçenekleri sütun başlığı menüsünden de seçilir.
 const SUTUN_GRUBU: Readonly<Record<string, string>> = { tur: 'Yalnız türe göre grupla', aile: 'Tür ve kategoriye göre grupla' };
@@ -77,6 +78,7 @@ const siralamaMi = (d: unknown): d is Siralama => nesneMi(d) && typeof d.alan ==
 // "…" ile kesilir, tamamı ipucunda; sütunlar Sütunlar menüsünden gizlenir, başlıktan sürüklenip sıralanır.
 export const GIZLENEBILIR_SUTUNLAR: readonly { anahtar: string; baslik: string }[] = [
   { anahtar: 'ad', baslik: 'Malzeme adı' },
+  { anahtar: 'stok', baslik: 'Stok' },
   { anahtar: 'onay', baslik: 'Onay' },
   { anahtar: 'resim', baslik: 'Teknik resim' },
   { anahtar: 'rev', baslik: 'Revizyon' },
@@ -104,7 +106,7 @@ function metinSutunu(anahtar: string, baslik: string, deger: (x: KartKaydi) => s
 
 function sutunlar(
   b: KuralBaglami, secili: ReadonlySet<string>, sec: (k: string, acik: boolean) => void, resimler: KucukResimler,
-  gizli: ReadonlySet<string>, logo: { durum: (no: number) => LogoRozetBilgisi | null; hata: boolean }, telefon = false,
+  gizli: ReadonlySet<string>, logo: { durum: (no: number) => LogoRozetBilgisi | null; hata: boolean }, telefon = false, stok: StokMiktarlari | null = null,
 ): Sutun<KatalogKarti>[] {
   const hepsi: Sutun<KatalogKarti>[] = [
     {
@@ -133,14 +135,20 @@ function sutunlar(
         );
       },
     },
-    metinSutunu('ad', 'Malzeme adı', (x) => x.com.ad),
+    { ...metinSutunu('ad', 'Malzeme adı', (x) => x.com.ad), kartta: true },
+    // Değer listeyle gelmez, görünen sayfa için ayrı okunur: sıralanmaz, süzülmez ve CSV'ye girmez.
+    ...(stok?.okur ? [{
+      anahtar: 'stok', baslik: 'Stok', hizala: 'sag' as const, suzgecsiz: true, csv: false as const, kartta: true,
+      hucre: (k: KatalogKarti) => <StokMiktari stok={stok} no={k.no} />,
+    }] : []),
     // 4520 a: Onay addan hemen sonra; son görünen sütun dar kalır, telefonda kod sütunu yapışık kalır (son sütun sığmazsa akar, 4015).
     {
-      anahtar: 'onay', baslik: 'Onay', sirala: true, kirilmaz: true,
+      anahtar: 'onay', baslik: 'Onay', sirala: true, kirilmaz: true, kartta: true,
       csv: (k) => [onayAdi(k.kayit, b), K.talepVar(k.kayit, b) ? 'Değişiklik talebi' : ''].filter(Boolean).join(', '),
       hucre: (k) => (
         <span className="tc-mk-rozetler">
-          <OnayRozeti x={k.kayit} b={b} />
+          {/* Kartların çoğu aktiftir; rozet yalnız dikkat isteyen durumda görünür, ekran okuyucu durumu her satırda duyar. */}
+          {K.onayDurum(k.kayit, b) === 'aktif' ? <span className="tc-gizli-etiket">{onayAdi(k.kayit, b)}</span> : <OnayRozeti x={k.kayit} b={b} />}
           {K.talepVar(k.kayit, b) && <Rozet ton="uyari">Değişiklik talebi</Rozet>}
         </span>
       ),
@@ -246,6 +254,7 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   const resimler = useKucukResimler('malzemeler', resimliNolar);
   const sayfaNolari = useMemo(() => sayfaSatirlari.map((k) => k.no), [sayfaSatirlari]);
   const logoRozet = useLogoRozetleri('malzeme', sayfaNolari);
+  const stok = useStokMiktarlari(sayfaNolari);
   const metinTabani = useMemo(() => metinListesi(kartlar, ara, standartAdlari(ortam.malzemeAyari), b).map((k) => k.kayit), [kartlar, ara, ortam.malzemeAyari, b]);
   // 4654: arama metni Logo'da da kendiliğinden aranır (yalnız metin; süzgeç ve gruplama Logo'ya gitmez). Liste beklemez.
   const logoyaGiden = ara.trim().length >= LOGO_ARAMA_EN_AZ;
@@ -393,11 +402,12 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
                   {GRUPLAMALAR.map((g) => <option key={g.deger} value={g.deger}>{g.ad}</option>)}
                 </select>
               </label>
-              <details className="tc-mk-sutunlar" open={sutunlarAcik} onToggle={(o) => sutunlarAcikYaz(o.currentTarget.open)}>
+              {/* Telefonda liste karttır; sütun seçimi yalnız tabloyu değiştirir. */}
+              {!telefon && <details className="tc-mk-sutunlar" open={sutunlarAcik} onToggle={(o) => sutunlarAcikYaz(o.currentTarget.open)}>
                 <summary title="Sütunlar"><Simge ad="grid" boyut="k" /><span className="tc-mk-dar-gizli">Sütunlar</span></summary>
                 {sutunlarAcik && <fieldset>
                   <legend className="tc-gizli-etiket">Görünen sütunlar</legend>
-                  {GIZLENEBILIR_SUTUNLAR.map((s) => (
+                  {GIZLENEBILIR_SUTUNLAR.filter((s) => s.anahtar !== 'stok' || stok.okur).map((s) => (
                     <label key={s.anahtar} className="tc-isaret tc-mk-sutun">
                       <input
                         type="checkbox" checked={!gizli.has(s.anahtar)}
@@ -408,7 +418,7 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
                   ))}
                   <button type="button" className="tc-mk-bag" onClick={() => { duzenYaz(null); gizliYaz([...VARSAYILAN_GIZLI]); }}>Sütun düzenini sıfırla</button>
                 </fieldset>}
-              </details>
+              </details>}
             </div>
             <AktifSuzgecler sec={sec} adet={liste.length} degistir={secYaz} b={b} />
             {yetki.yaz && logoyaGiden && (logo.neden !== null ? <p className="tc-mk-logo-not">Logo'da aranmadı: {logo.neden}</p> : logo.serit)}
@@ -429,8 +439,8 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
             )}
             <Tablo
               etiket="Malzeme kataloğu"
-              sutunlar={sutunlar(b, secili, (k, acik) => secimDegistir([k], acik), resimler, gizli, logoRozet, telefon)}
-              kip="kaydir"
+              sutunlar={sutunlar(b, secili, (k, acik) => secimDegistir([k], acik), resimler, gizli, logoRozet, telefon, stok)}
+              kip="kayit"
               izgara={{
                 anahtar: IZGARA,
                 gizle: (a) => gizliYaz([...gizliListe.filter((g) => g !== a), a]),
@@ -456,6 +466,7 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
               bosMesaj={logoyaGiden && metinTabani.length === 0 ? `"${ara.trim()}" katalogda yok.` : 'Arama ve süzgeçlerle eşleşen kart yok.'}
               sayfalama={{ sayfa, sayfaBoyu: SAYFA_BOYU, toplam: liste.length, degistir: sayfaYaz }}
             />
+            <StokOkumaBilgisi stok={stok} />
           </div>
         </div>
       )}

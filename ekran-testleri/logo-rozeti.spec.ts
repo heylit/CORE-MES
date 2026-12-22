@@ -58,7 +58,8 @@ async function siparisAc(page: Page): Promise<number> {
   return (await c.json() as { id: number }).id;
 }
 
-test('malzeme kataloğunda Logo sütunu durum ve nedeni yazar', async ({ page, ag, ac }) => {
+test('malzeme kataloğunda Logo sütunu durum ve nedeni yazar', async ({ page, ag, ac }, bilgi) => {
+  test.skip(bilgi.project.name === 'g360', 'telefonda liste karttır, Logo durumu malzeme sayfasındadır (4715)');
   const turler = await rozetleriYonlendir(page);
   // 4520 a: Logo sütunu varsayılan gizli; kayıtlı sütun tercihiyle açılır.
   await page.addInitScript(() => { localStorage.setItem('tmi-malzemeler-katalog-gizli-sutunlar', JSON.stringify(['guncelleme', 'degisiklik'])); });
