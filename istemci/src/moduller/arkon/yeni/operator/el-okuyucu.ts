@@ -24,7 +24,7 @@ export function tusEkle(d: OkuyucuDurumu, tus: string, zaman: number): { durum: 
 // Terminal refakat kartını (RP:<kimlik>) işi açmak için okur. Lot ve malzeme etiketi (1908 a) çalışan işin rota girdisiyle
 // karşılaştırılır; alma ve teslim yine üst çubuktaki Okut panelindedir.
 // Önek ve biçim paylasilan/kod-sozlugu.ts ile aynıdır (test eşliği sabitler); okutma buraya `okutmaDuzelt`ten geçmiş gelir.
-// 4404 D5: malzeme etiketi (TS) yalnız iş başlatma penceresinde karta çevrilir (sunucu çözer); başka yerde kart değildir.
+// 4404 D5, 4703: teslim etiketi (TS) başlatma penceresinde karta çevrilir, ana ekranda teslim alıp işi açar (sunucu çözer).
 // 4595 a: üretim etiketi (4570; özet kodun kimliği malzeme, UE alanı emir) işi açar: emrin bu istasyondaki refakat kaydına çevrilir.
 export type TerminalOkutmasi = { tur: 'kart'; kartId: number } | { tur: 'teslim'; kod: string } | { tur: 'uretim'; emirId: number; lotNo: string | null; kod: string }
   | { tur: 'etiket'; kod: string } | { tur: 'baska'; kod: string };
@@ -53,6 +53,8 @@ export function uretimEtiketiKarti<K extends { uretimEmriId?: number; lotNo?: st
 }
 export const URETIM_ETIKETI_KAYITSIZ = 'Bu üretim etiketinin emrinin bu istasyonda açık işi ya da refakat kaydı yok';
 export const KART_DEGIL_ILETISI = 'Malzeme etiketi ya da refakat kartı değil; malzeme ve lot üst çubuktaki Okut panelinde okutulur';
+export const TESLIM_YETKISIZ_ILETISI = 'Teslim almaya yetkiniz yok; işi açmak için refakat kartını okutun';
+export const NUMUNE_KARTI_ILETISI = 'Teslim etiketiyle numune gönderilmez; bu işin refakat kartını okutun';
 export const KART_YOK_ILETISI = 'Bu kart bu istasyondaki işlerin kartı değil';
 
 const yaziAlani = (h: EventTarget | null): boolean =>
