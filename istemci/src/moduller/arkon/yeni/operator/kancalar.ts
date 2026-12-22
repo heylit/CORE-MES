@@ -56,9 +56,10 @@ export function useMerkezUyarilari(dosyalar: readonly MerkezDosyasi[] | null | u
   return uyari;
 }
 
-// Dar ekran (eski ekranın mobil düzeni): 900 pikselden dar ya da 1200'den dar ve dik tutulan alan. Alt gezinme çubuklu görünüm açılır.
+// Dar ekran telefondur: 700 pikselden dar, ya da yan tutulan telefon (900'den dar ve iki sütuna yetmeyecek kadar alçak). Alt gezinme
+// çubuklu görünüm açılır; tablet dik tutulunca da geniş düzenin iki sütununu kullanır.
 // Kök sayfa alanını ölçer (eskide iframe kendi genişliğini görürdü); kökün dışında, ölçüm yokken pencereye bakılır.
-const darMi = (): boolean => { const W = window.innerWidth; const H = window.innerHeight; return W < 900 || (W < 1200 && H > W * 1.05); };
+const darMi = (): boolean => { const W = window.innerWidth; const H = window.innerHeight; return W < 700 || (W < 900 && H < 480); };
 export function useDarEkran(): boolean {
   const alan = useContext(ArkonDarAlanKaynagi);
   const [dar, darYaz] = useState(darMi);

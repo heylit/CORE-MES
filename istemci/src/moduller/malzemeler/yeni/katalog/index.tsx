@@ -246,7 +246,7 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   const resimler = useKucukResimler('malzemeler', resimliNolar);
   const sayfaNolari = useMemo(() => sayfaSatirlari.map((k) => k.no), [sayfaSatirlari]);
   const logoRozet = useLogoRozetleri('malzeme', sayfaNolari);
-  const metinTabani = useMemo(() => metinListesi(kartlar, ara, standartAdlari(ortam.malzemeAyari)).map((k) => k.kayit), [kartlar, ara, ortam.malzemeAyari]);
+  const metinTabani = useMemo(() => metinListesi(kartlar, ara, standartAdlari(ortam.malzemeAyari), b).map((k) => k.kayit), [kartlar, ara, ortam.malzemeAyari, b]);
   // 4654: arama metni Logo'da da kendiliğinden aranır (yalnız metin; süzgeç ve gruplama Logo'ya gitmez). Liste beklemez.
   const logoyaGiden = ara.trim().length >= LOGO_ARAMA_EN_AZ;
   const logo = useKatalogLogoAramasi({ metin: ara, yazabilir: yetki.yaz, kartlar, kartAc: (kimlik) => git.katalog(kimlik), katalogdaVar: liste.length > 0 });

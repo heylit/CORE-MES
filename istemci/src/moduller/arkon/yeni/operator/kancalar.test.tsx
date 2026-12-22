@@ -28,7 +28,14 @@ describe('useDarEkran', () => {
   it('alan ölçülmemişse pencere genişliğine düşer', () => {
     pencere(1280, 800);
     expect(renderHook(() => useDarEkran(), { wrapper: alanla(null) }).result.current).toBe(false);
-    pencere(800, 700);
+    pencere(699, 1000);
     expect(renderHook(() => useDarEkran()).result.current).toBe(true);
+  });
+
+  it('dik tablet geniş düzeni, yan tutulan telefon telefon düzenini kullanır (4696)', () => {
+    for (const [w, h, dar] of [[768, 1024, false], [820, 1180, false], [1024, 1366, false], [700, 480, false], [844, 390, true], [360, 780, true]] as const) {
+      pencere(w, h);
+      expect([w, h, renderHook(() => useDarEkran()).result.current]).toEqual([w, h, dar]);
+    }
   });
 });

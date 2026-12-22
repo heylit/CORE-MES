@@ -311,9 +311,10 @@ export const hazirlikYarimdanAz = (o: Pick<Is, 'hazirlik'>): boolean => !!o.hazi
 /* ── "Şimdi" kartı (nextTask) ── */
 type GorevIsi = Is & { _skip?: boolean };
 
+export const BOS_ISTASYON = { t: 'Bu istasyonda iş yok', d: 'Hazırlıktan bu istasyona paket gönderilince burada görünür · istasyonu değiştirmek için üst çubuktaki adına dokun' };
 export function siradakiGorev(o: GorevIsi | null | undefined, D: KontrolTakvimi, siradaki: Is | null | undefined, ilk: IlkParcaDurumu | undefined, simdi: number): Gorev | null {
   if (!o) return null;
-  if (o.empty) return { tone: 'idle', icon: 'layers', t: 'Bu istasyonda iş yok', d: 'Hazırlıktan bu istasyona paket gönderilince burada görünür · istasyonu değiştirmek için üst çubuktaki adına dokun', quiet: true };
+  if (o.empty) return { tone: 'idle', icon: 'layers', ...BOS_ISTASYON, quiet: true };
   const RL = isKurallari(o.pkg);
   const tur = isTuru(o.pkg);
   const sr = (o.sr || {}) as { rack?: { stage?: string; t0: number; n: number }; insp?: { ok: boolean }[] };

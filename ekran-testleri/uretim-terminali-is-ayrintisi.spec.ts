@@ -31,8 +31,8 @@ async function kur(page: Page): Promise<void> {
   await page.route('**/api/uretim-emirleri/9902/is-emirleri/*/sartnameler', (r) => r.fulfill({ json: { isEmriId: 0, sartnameler: [] } }));
 }
 
-// 4294 (sürüm 3 a): telefon ve dik tablette sıra şeridi yoktur; pencere iş satırından açılır, sekmesi pencerede seçilir.
-const isSatiri = (page: Page) => page.getByRole('button', { name: /^Aktif iş: .* · bilgileri aç$/ });
+// 4294, 4696: pencere iş kartının başlığından Aktif iş sekmesiyle açılır; telefonda öteki sekmeler pencerede seçilir.
+const isKarti = (page: Page) => page.getByRole('button', { name: /^Aktif iş: .* · bilgileri aç$/ });
 // 4637 F: genişte üst panelde Sıradaki işler ve Rota satırı yok; pencere alttaki rıhtımdan (İşler, Rota, Bildirim) açılır.
 const ritim = (page: Page, ad: RegExp) => page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: ad });
 const sekmeSec = (page: Page, ad: RegExp) => page.getByRole('dialog', { name: /^İş ayrıntısı · / }).getByRole('tab', { name: ad }).click();
@@ -44,8 +44,8 @@ test.describe('İş ayrıntısı penceresi (4240 D1)', () => {
   test('İşler tabloyu açar; satır yalnız seçer; Bu işe geç ekrandaki işi değiştirir', async ({ page, ag, ac }, bilgi) => {
     await kur(page);
     await ac('/uretim-terminali');
-    const dar = bilgi.project.name !== 'g1280';
-    const ac1 = dar ? isSatiri(page) : ritim(page, /^İşler/);
+    const dar = bilgi.project.name === 'g360';
+    const ac1 = dar ? isKarti(page) : ritim(page, /^İşler/);
     const tabloyuAc = async () => { await ac1.click(); if (dar) await sekmeSec(page, /İşler/); };
     await expect(ac1).toBeVisible({ timeout: 15_000 });
     const kutu = await ac1.boundingBox();
@@ -89,13 +89,10 @@ test.describe('İş ayrıntısı penceresi (4240 D1)', () => {
   test('Aktif iş: ekrandaki işin formu açılır, taşmaz; alt düğmeler dokunma ölçüsünde; Rotayı gör sekmeye geçer, Teknik resim pencereyi kapatır (4240 D2, D3)', async ({ page, ag, ac }, bilgi) => {
     await kur(page);
     await ac('/uretim-terminali');
-    const proje = page.getByRole('button', { name: 'Proje bilgileri · aktif işin ayrıntısını aç' });
-    const sira = isSatiri(page);
-    await expect(proje.or(sira).first()).toBeVisible({ timeout: 15_000 });
-    // Genişte üst panelin Proje bilgileri başlığı açar (4637 F'de de yerinde); telefonda panel yoktur, pencere içi sekmeyle gelinir.
-    if (bilgi.project.name === 'g1280') await expect(proje).toBeVisible();
-    if (await proje.isVisible()) await proje.click();
-    else { await sira.click(); await sekmeSec(page, /Aktif iş/); }
+    // 4696: her genişlikte iş kartının başlığı doğrudan Aktif iş sekmesini açar.
+    await expect(isKarti(page)).toBeVisible({ timeout: 15_000 });
+    await isKarti(page).click();
+    await expect(page.getByRole('dialog', { name: /^İş ayrıntısı · / }).getByRole('tab', { name: /Aktif iş/ })).toHaveAttribute('aria-selected', 'true');
     const pencere = page.getByRole('dialog', { name: /^İş ayrıntısı · / });
     const kimlik = pencere.getByRole('region', { name: 'Kimlik' });
     await expect(kimlik).toBeVisible();
@@ -122,7 +119,7 @@ test.describe('İş ayrıntısı penceresi (4240 D1)', () => {
     await kur(page);
     await ac('/uretim-terminali');
     const bas = ritim(page, /^Bildirim/);
-    const sira = isSatiri(page);
+    const sira = isKarti(page);
     await expect(bas.or(sira).first()).toBeVisible({ timeout: 15_000 });
     // Genişte rıhtımdaki Bildirim açar (1280'de zorunlu); telefonda sekmeyle gelinir.
     if (bilgi.project.name === 'g1280') await expect(bas).toBeVisible();
@@ -153,7 +150,7 @@ test.describe('İş ayrıntısı penceresi (4240 D1)', () => {
     await kur(page);
     await ac('/uretim-terminali');
     const rotaBas = ritim(page, /^Rota/);
-    const sira = isSatiri(page);
+    const sira = isKarti(page);
     await expect(rotaBas.or(sira).first()).toBeVisible({ timeout: 15_000 });
     // Genişte rıhtımdaki Rota açar (4637 F); telefonda sekmeyle gelinir (alt gezinmenin Adımlar görünümü değişmez).
     // Genişte (1280) rıhtım vardır; düğme yoksa yedek yola düşülmez, test kırmızı olur.

@@ -1,7 +1,5 @@
 import { Simge, type MakineDurumu } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
-import { sayacGosterimi } from '../../../../../../arkon/web/src/data/sayac-halkasi.ts';
-import { sayi } from '../cekirdek/bicim.ts';
 import { GecenSure } from './DurumSuresi.tsx';
 import type { Is } from './tipler.ts';
 
@@ -21,31 +19,6 @@ export function durumOzeti(o: Is, bekletme: string | null, durusNedeni: string |
     case 'done': return { durum: 'calisiyor', simge: 'check', kelime: 'Tamamlandı', neden: null, adim, adimKisa };
     case 'queued': return { durum: 'sirada', simge: 'clock', kelime: 'Başlamadı', neden: 'sırada', adim, adimKisa };
   }
-}
-
-function adetMetni(o: Is): { adet: string; kalan: string } {
-  const { hedef, kalan } = sayacGosterimi(o);
-  const hurda = o.scrap > 0 ? ` · ${sayi(o.scrap)} hurda` : '';
-  return { adet: `${sayi(o.good)} / ${hedef === null ? '—' : sayi(hedef)}`, kalan: `${kalan === null ? '—' : sayi(kalan)} kaldı${hurda}` };
-}
-
-// Rota okunamadığında ya da iş yokken rotanın yerinde tam genişlik renkli durum şeridi (3136 a: rota varken durum rotadaki bu adımda yazar).
-export function DurumSeridi({ oz, is, since, uyari }: { oz: DurumOzeti; is: Is; since: number | null; uyari: (() => void) | null }) {
-  const a = adetMetni(is);
-  return (
-    <div className="tc-ay1-ds" data-durum={oz.durum} role="status" aria-label={[oz.kelime, oz.neden, oz.adim, is.empty ? null : a.adet].filter(Boolean).join(' · ')}>
-      <span className="tc-ay1-ds-durum">
-        <Simge ad={oz.simge} /><b>{oz.kelime}</b>
-        <span className="tc-ay1-ds-alt">
-          {oz.neden ? <small>{oz.neden}</small> : null}
-          {is.empty ? null : <GecenSure since={since} />}
-          {oz.adim ? <span className="tc-ay1-ds-adim"><span data-uzun="">{oz.adim}</span><span data-kisa="">{oz.adimKisa}</span></span> : null}
-        </span>
-      </span>
-      {is.empty ? null : <span className="tc-ay1-ds-adet"><b>{a.adet}</b><small>{a.kalan}</small></span>}
-      {uyari ? <button type="button" className="tc-ay1-ds-unlem" onClick={uyari} aria-label="Uyarı var · bildirimleri aç" title="Uyarı var"><Simge ad="alert" boyut="k" /></button> : null}
-    </div>
-  );
 }
 
 // Durum, süre ve uyarı tek satırda; rotada bu adımın kartında ve başlığında çizilir.

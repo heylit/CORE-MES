@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { BekleyenPenceresi, SayacCipi, bekleyenBildirimi, cipGorunur, bekleyenSayilari, cozumYollari, islemAdi, kesinlesenleriKat, kesinlesmeOzeti, kuyruktakiSayim, yolIpucu, type Bekleyen, type DusenSonucu } from './BekleyenIslemler.tsx';
+import { BekleyenPenceresi, bekleyenBildirimi, bekleyenSayilari, kayitDurumu, cozumYollari, islemAdi, kesinlesenleriKat, kesinlesmeOzeti, kuyruktakiSayim, yolIpucu, type Bekleyen, type DusenSonucu } from './BekleyenIslemler.tsx';
 
 // Bağlantı yokken bekleyen işlemler (3158 a, 3167 b). Emir numaraları uydurmadır (ORN-).
 
@@ -86,27 +86,17 @@ describe('bekleyen işlem kuralları', () => {
   });
 });
 
-describe('sayaç çipi ve pencere', () => {
-  it('çip yalnız bekleyen varken görünür; karar bekleyen öne geçer', () => {
-    const { rerender, container } = render(<SayacCipi liste={[]} kopuk ac={() => undefined} />);
-    expect(container.textContent).toBe('');
-    rerender(<SayacCipi liste={[kayit(), kayit({ anahtar: 2 })]} kopuk ac={() => undefined} />);
-    expect(screen.getByRole('button', { name: '2 işlem bekliyor' })).toBeTruthy();
-    rerender(<SayacCipi liste={[kayit(), kayit({ anahtar: 2, durum: 'karar' })]} kopuk={false} ac={() => undefined} />);
-    expect(screen.getByRole('button', { name: '1 işlem karar bekliyor' })).toBeTruthy();
-  });
-
-  it('son ret gelince çip "Kesinleşiyor" değil ret sayısını gösterir (4049)', () => {
+describe('kayıt durumu ve pencere', () => {
+  it('kayıt durumu: söylenecek bir şey yoksa null; karar, ret, bekleyen, kopukluk sırasıyla', () => {
+    const yazi = (l: Bekleyen[], kopuk = false) => kayitDurumu(bekleyenSayilari(l), kopuk);
     const red = (anahtar: number) => kayit({ anahtar, durum: 'reddedildi', neden: 'Hammadde yetmiyor.' });
-    const { rerender } = render(<SayacCipi liste={[red(1), red(2), red(3), kayit({ anahtar: 4, durum: 'kesin' })]} kopuk={false} ac={() => undefined} />);
-    expect(screen.getByRole('button', { name: '3 işlem reddedildi' })).toBeTruthy();
-    expect(screen.queryByText(/Kesinleşiyor/)).toBeNull();
-    expect(cipGorunur(bekleyenSayilari([red(1)]))).toBe(true);
-    expect(cipGorunur(bekleyenSayilari([kayit({ durum: 'kesin' })]))).toBe(false);
-    rerender(<SayacCipi liste={[red(1), red(2)]} kopuk={false} kisa ac={() => undefined} />);
-    expect(screen.getByRole('button', { name: '2 işlem reddedildi' }).textContent).toContain('2 ret');
-    rerender(<SayacCipi liste={[kayit({ anahtar: 4, durum: 'kesin' })]} kopuk={false} ac={() => undefined} />);
-    expect(screen.queryByRole('button')).toBeNull();
+    expect(yazi([])).toBeNull();
+    expect(yazi([kayit({ durum: 'kesin' })])).toBeNull();
+    expect(yazi([], true)).toBe('Bağlantı yok');
+    expect(yazi([kayit(), kayit({ anahtar: 2 })], true)).toBe('2 kayıt bekliyor');
+    // Son ret gelince "bekliyor" değil ret sayısı yazar (4049).
+    expect(yazi([red(1), red(2), kayit({ anahtar: 3 })])).toBe('2 kayıt reddedildi');
+    expect(yazi([red(1), kayit({ anahtar: 2, durum: 'karar' })])).toBe('1 kayıt karar bekliyor');
   });
 
   it('pencerede reddedilen sayım "Reddedildi" ve nedeniyle görünür; özet sayar, "Kesinleşti" yazmaz', async () => {

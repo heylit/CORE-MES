@@ -1289,7 +1289,7 @@ export async function emirBitir(
   if (calisan !== null) {
     const sira = oncekiBitmediIhlali(hepsi, calisan);
     if (sira !== null) throw cakisma(sira);
-    await birlesmeAdimiBiterMi(db, id, calisan);
+    await birlesmeAdimiBiterMi(db, id, calisan, kisiId);
     await muayeneBelgeKapisi(db, calisan, { kisiId, eylem: 'bitir' });
   }
   const sayac = await sayaclar(db, id, adimId);

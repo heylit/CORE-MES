@@ -1,6 +1,6 @@
 import { expect, test, yazi130 } from './ortak.ts';
 
-// 4160: telefonda ve dik tablette Bitir alttaki sabit eylem çubuğundadır; iş sürerken kaydırmadan görünür, üstünü başka öğe örtmez.
+// 4160: telefonda Bitir alttaki sabit eylem çubuğundadır; iş sürerken kaydırmadan görünür, üstünü başka öğe örtmez.
 // Bitir basılı tutulur; dokunuş işi bitirmez. Sayfada ikinci Bitir yoktur. Paket ORN- sentetik.
 const paket = {
   id: 'ekran-4160', no: 'UE-ORN-4160', opType: 'cnc', st: {}, partNo: 'ORN-PRC-2', part: 'ORN flanş', rev: 'A', op: 'Op 30 · Freze (CNC)',
@@ -10,7 +10,7 @@ const paket = {
 
 test.describe('dar ekranda Bitir alt çubukta (4160)', () => {
   test.use({ hesap: 'ornek.operator1' });
-  for (const [en, boy, buyuk] of [[768, 1024, false], [360, 780, false], [360, 780, true]] as const) {
+  for (const [en, boy, buyuk] of [[640, 1024, false], [360, 780, false], [360, 780, true]] as const) {
     test(`${String(en)}x${String(boy)}${buyuk ? ' %130 yazı' : ''}: iş sürerken Bitir kaydırmadan görünür`, async ({ page, ac }, bilgi) => {
       test.skip(bilgi.project.name !== 'g1280', 'pencere boyu testin kendisinde');
       await page.setViewportSize({ width: en, height: boy });

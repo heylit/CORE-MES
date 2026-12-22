@@ -1,9 +1,8 @@
 import { expect, test, yazi130 } from './ortak.ts';
 import type { Locator, Page } from '@playwright/test';
 
-// Geniş düzende proje bilgileri satırında (3883 A3; önceki iş şeridi) uzun değer kesilmez: yazı kendiliğinden küçülür, iki satıra iner; yine sığmazsa şerit ikinci sıraya
-// geçer. Etiketler (Proje, Op, Rev...) ve kodlar (emir no, malzeme kodu) kesilmez, bölünmez. 4637 F: emrin altında Sıradaki işler, Op altında Rota işareti.
-// Paket ve adım durumu tarayıcıda uydurulur (ORN- sentetik); yazma gitmez.
+// 4696: iş kartında uzun değer yerini bozmaz: emir no ve operasyon tireden ya da kelime ortasından bölünmez, etiketler kesilmez, alanlar tek
+// sıradadır; uzun parça adı en çok iki satıra iner. Paket ve adım durumu tarayıcıda uydurulur (ORN- sentetik); yazma gitmez.
 type Veri = 'olagan' | 'uzun';
 const paket = (veri: Veri) => ({
   id: 'ekran-serit-99300', no: veri === 'uzun' ? 'ORN-010102_2026-26-11-031-EK-02' : 'ORN-010102_2026-26-11-031', opType: 'cnc', st: {},
@@ -27,41 +26,40 @@ async function kur(page: Page, veri: Veri): Promise<void> {
   await page.route('**/api/uretim-emirleri/*/hatali-kayitlari/iptal-adayi*', (r) => r.fulfill({ json: { kayit: null, engel: null, bitis: null } }));
 }
 
-async function seritAc(page: Page, genislik: number, veri: Veri, buyuk: boolean, ac: (yol: string) => Promise<void>): Promise<Locator> {
+async function kartAc(page: Page, genislik: number, veri: Veri, buyuk: boolean, ac: (yol: string) => Promise<void>): Promise<Locator> {
   await page.setViewportSize({ width: genislik, height: 800 });
   await kur(page, veri);
   // Yazı boyu kullanıcı ayarından sayfa açılırken gelir; ölçüm ondan sonra yapılır.
   if (buyuk) await yazi130(page);
   await ac('/uretim-terminali');
-  const serit = page.getByRole('region', { name: 'Proje bilgileri' }).locator('.tc-ay1-is-alanlari');
-  await expect(serit).toContainText('Tornalama', { timeout: 15_000 });
-  return serit;
+  const kart = page.getByRole('region', { name: 'Aktif iş emri' });
+  await expect(kart).toContainText('Tornalama', { timeout: 15_000 });
+  return kart;
 }
 
-async function kesilmez(serit: Locator): Promise<void> {
+const satirSay = (e: Element) => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].filter((k) => k.width > 1).map((k) => Math.round(k.top / 4))).size; };
+
+async function kesilmez(kart: Locator): Promise<void> {
   await expect(async () => {
-    const { olcu, tasar } = await serit.evaluate((s) => ({
-      tasar: (s as HTMLElement).dataset['tasar'] !== undefined || (s as HTMLElement).dataset['tam'] !== undefined,
-      olcu: [...s.querySelectorAll(':scope > .tc-ay1-is-alan')].map((a) => {
-        const e = a.querySelector(':scope > .tc-ay1-ust-yazi') as HTMLElement;
-        const v = a.querySelector(':scope > :is(b, .tc-ay1-is-baslik)') as HTMLElement;
-        return { ad: e.textContent, yatay: v.scrollWidth - v.clientWidth, dikey: v.scrollHeight - v.clientHeight, etiket: e.scrollWidth - e.clientWidth,
-          top: Math.round(a.getBoundingClientRect().top) };
-      }),
+    const olcu = await kart.locator('.tc-ik-alan').evaluateAll((l) => l.map((a) => {
+      const e = a.querySelector<HTMLElement>(':scope > small')!, v = a.querySelector<HTMLElement>(':scope > :is(b, h2)')!;
+      return { ad: e.textContent, yatay: v.scrollWidth - v.clientWidth, dikey: v.scrollHeight - v.clientHeight, etiket: e.scrollWidth - e.clientWidth, top: Math.round(e.getBoundingClientRect().top) };
     }));
+    expect(olcu.map((o) => o.ad)).toEqual(['Üretim emri', 'Operasyon', 'Hedef']);
     for (const o of olcu) {
       expect(o.yatay, `${o.ad ?? ''} değeri yatayda kesiliyor`).toBeLessThanOrEqual(1);
       expect(o.dikey, `${o.ad ?? ''} değeri dikeyde kesiliyor`).toBeLessThanOrEqual(2);
       expect(o.etiket, `${o.ad ?? ''} etiketi kesiliyor`).toBeLessThanOrEqual(0);
     }
-    // Tek sıra kural; ikinci sıra yalnız en küçük yazıda bile sığmayınca ya da tam değer açıkken.
-    if (!tasar) expect(new Set(olcu.map((o) => o.top)).size, 'şerit tek sıra değil').toBe(1);
+    expect(new Set(olcu.map((o) => o.top)).size, 'alanlar tek sıra değil').toBe(1);
   }).toPass({ timeout: 10_000 });
 }
 
-test.describe('iş şeridi', () => {
+test.describe('iş kartı', () => {
   test.use({ hesap: 'ornek.operator1' });
   const durumlar: { genislik: number; veri: Veri; buyuk: boolean }[] = [
+    { genislik: 768, veri: 'olagan', buyuk: false },
+    { genislik: 768, veri: 'uzun', buyuk: true },
     { genislik: 1024, veri: 'olagan', buyuk: false },
     { genislik: 1180, veri: 'olagan', buyuk: false },
     { genislik: 1280, veri: 'olagan', buyuk: false },
@@ -72,22 +70,20 @@ test.describe('iş şeridi', () => {
   for (const d of durumlar) {
     test(`${String(d.genislik)} genişlikte ${d.veri} veride${d.buyuk ? ' %130 yazıda' : ''} değer, kod ve etiket kesilmez`, async ({ page, ac }, bilgi) => {
       test.skip(bilgi.project.name !== 'g1280', 'genişliği test kurar');
-      const serit = await seritAc(page, d.genislik, d.veri, d.buyuk, ac);
-      await kesilmez(serit);
-      // Kodlar tek satırdır: emir no tireden bölünmez.
-      const emir = serit.locator(':scope > .tc-ay1-is-alan-emir > :is(b, .tc-ay1-is-baslik)');
-      const satir = await emir.evaluate((v) => { const r = document.createRange(); r.selectNodeContents(v); return new Set([...r.getClientRects()].map((k) => Math.round(k.top))).size; });
-      expect(satir, 'emir no bölünüyor').toBe(1);
-      if (d.veri === 'uzun') await expect(serit).toContainText('Rev 01');
+      const kart = await kartAc(page, d.genislik, d.veri, d.buyuk, ac);
+      await kesilmez(kart);
+      expect(await kart.locator('.tc-ik-alan h2').evaluate(satirSay), 'emir no bölünüyor').toBe(1);
+      expect(await kart.locator('.tc-ik-ad').evaluate((e) => e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)), 'parça adı').toBeLessThanOrEqual(2.1);
+      if (d.veri === 'uzun') { await expect(kart).toContainText('Rev 01'); await expect(kart).not.toContainText('Rev Rev'); }
     });
   }
 
-  // 4637 F: şeritte Sıradaki işler ve Rota işaretleri var; şerit kendisi düğme değildir (iç içe düğme olmaz), işaretler dokunulur.
-  test('işaretli şerit düğme değildir; işaretler İş ayrıntısını açar', async ({ page, ac }, bilgi) => {
+  // İşaretler kartın içindedir ama kart düğme değildir (iç içe düğme olmaz).
+  test('kart düğme değildir; Rota işareti İş ayrıntısını Rota sekmesinde açar', async ({ page, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g1280', 'genişliği test kurar');
-    const serit = await seritAc(page, 1280, 'olagan', false, ac);
-    await expect(serit).not.toHaveAttribute('role', 'button');
-    await serit.locator('.tc-ay1-isaret', { hasText: /^Rota/ }).click();
+    const kart = await kartAc(page, 1280, 'olagan', false, ac);
+    await expect(kart.locator('button button')).toHaveCount(0);
+    await kart.locator('.tc-ay1-isaret', { hasText: /^Rota/ }).click();
     await expect(page.getByRole('dialog', { name: /^İş ayrıntısı · / }).getByRole('tab', { name: /Rota/ })).toHaveAttribute('aria-selected', 'true');
   });
 });

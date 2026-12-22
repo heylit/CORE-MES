@@ -11,7 +11,7 @@ import {
   BIRLESTIRME_TASLAK, BOLME_ADET, BOLME_ADIM_YOK, BOLME_BASLAMIS, BOLME_URETILMIS, birlestirmeIhlali, bolmeIhlali, eldekiAdet,
   katilanKollar, BIRLESME_ADIMI_BASLAMIS, BIRLESME_ADIMI_YOK, BIRLESME_BEKLENIYOR, BIRLESME_GELMEDI, BIRLESME_KOL_ILERLEDI, BIRLESME_PLANI_KOLDA,
   BIRLESME_PLANI_VAR, BIRLESME_PLANI_YOK, BIRLESTIRME_EK_ADIM, BOLME_BIRLESME_ADIMI, EK_ADIM_BASLAMIS, EK_ADIM_KALDIR_BASLAMIS,
-  EK_ADIM_OP, EK_ADIM_ROTA, EK_ADIM_YERI_YOK, KOL_ALT_PARTILI, KOL_ONCEKI_BITMEDI, birlesmeBeklemeIhlali, hataliBeklerkenUyarisi, hataliKolBeklemesi, birlesmePlaniIhlali,
+  EK_ADIM_OP, EK_ADIM_ROTA, EK_ADIM_YERI_YOK, KOL_ALT_PARTILI, KOL_ONCEKI_BITMEDI, birlesmeBeklemeIhlali, birlesmeKaymasi, hataliBeklerkenUyarisi, hataliKolBeklemesi, birlesmePlaniIhlali,
   birlesmePlaniKaldirIhlali, ekAdimIhlali, ekAdimKaldirIhlali, kolBaslamaIhlali,
   DAGITIM_ADET, DAGITIM_EN_AZ, DAGITIM_EN_COK, UST_KAYIT_ISLEM, dagitimIhlali, dagitimSonrasiAna, dagitilacakAdet, ustKaydinGorunenDurumu, ustKaydinKapanisi, ustKaydinOzeti,
   IS_EMRI_YOK, ROTALI_EMIR_ADIMI, ROTASIZ_ADIM_BASLAMIS, adimAdetleri, bilesenOlabilirMi, rotasizAdimDegisimIhlali, rotasizAdimEkleIhlali,
@@ -617,4 +617,26 @@ test('4282 üst kaydın görünen durumu: planlıyken partisi başladıysa Başl
     { durum: 'planli', birlesti: false, adet: 40 }, { durum: 'bitti', birlesti: false, adet: 30 }, { durum: 'iptal', birlesti: false, adet: 20 }, { durum: 'bitti', birlesti: true, adet: 10 },
   ]), { parti: 2, adet: 70 });
   assert.deepEqual(ustKaydinOzeti([]), { parti: 0, adet: 0 });
+});
+
+test('4694-1 a birleşme kayması: sıradaki bitmemiş adıma; son adım, dallı rota ve kontrol adımı kaymaz', () => {
+  type Ek = Partial<{ durum: string; tur: string; ekAciklama: string | null; kontrolDisi: boolean; onculler: { id: number }[] | null }>;
+  const adim = (sira: number, ek: Ek = {}) => ({ id: sira * 100, opNo: sira * 10, sira, durum: 'bekliyor', tur: 'rota', ekAciklama: null, onculler: null, ...ek });
+  const kayma = (adimlar: ReturnType<typeof adim>[], sira: number, kolOplari: number[] = [15, 16]) => {
+    const k = birlesmeKaymasi(adimlar, { sira }, new Set(kolOplari));
+    return k === null ? null : [k.hedef.sira, k.kopya.map((i) => i.sira)];
+  };
+  const dort = (ek: Record<number, Ek> = {}) => [4, 2, 1, 3].map((n) => adim(n, ek[n]));
+  assert.deepEqual(kayma(dort(), 2), [3, [2]]);
+  assert.deepEqual(kayma(dort({ 3: { durum: 'tamam' } }), 2), [4, [2, 3]], 'biten adım atlanır, kol onu da yapar');
+  assert.equal(kayma(dort(), 4), null, 'son adım');
+  assert.equal(kayma(dort({ 4: { durum: 'tamam' } }), 3), null, 'sonrası bitmiş');
+  const zincir = { 1: { onculler: [] }, 2: { onculler: [{ id: 100 }] }, 3: { onculler: [{ id: 200 }] }, 4: { onculler: [{ id: 300 }] } };
+  assert.deepEqual(kayma(dort(zincir), 2), [3, [2]], 'öncül listeli doğrusal rota dallı değildir');
+  assert.equal(kayma(dort({ ...zincir, 3: { onculler: [{ id: 100 }] } }), 2), null, 'paralel dal');
+  assert.equal(kayma(dort({ ...zincir, 3: { onculler: [] } }), 2), null, 'ikinci dal başı');
+  assert.equal(kayma(dort({ ...zincir, 4: { onculler: [{ id: 200 }, { id: 300 }] } }), 2), null, 'dalların birleştiği adım');
+  assert.equal(kayma(dort({ 2: { kontrolDisi: true } }), 2), null, 'kontrol adımının kendisi');
+  assert.equal(kayma(dort({ 3: { kontrolDisi: true } }), 2), null, 'hedef kontrol adımı');
+  assert.equal(kayma(dort(), 2, [15, 16, 20]), null, 'kolda aynı OP var');
 });

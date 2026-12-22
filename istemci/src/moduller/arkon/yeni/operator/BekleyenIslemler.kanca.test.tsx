@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { ArkonBaglamiKaynagi, type ArkonBaglami } from '../veri/baglam.ts';
-import { SayacCipi, useBekleyenIslemler, type Bekleyen } from './BekleyenIslemler.tsx';
+import { bekleyenSayilari, kayitDurumu, useBekleyenIslemler, type Bekleyen } from './BekleyenIslemler.tsx';
 
 // 4049: kuyruktan düşen kayıt yalnız sunucunun sonuç olayıyla "Kesinleşti" ya da "Reddedildi" olur. Sahte depo; ORN- veri.
 afterEach(() => { cleanup(); });
@@ -23,7 +23,7 @@ function kur(ilk: Bekleyen[]) {
   let kanca: ReturnType<typeof useBekleyenIslemler> | null = null;
   function Ekran() {
     kanca = useBekleyenIslemler();
-    return <><SayacCipi liste={kanca.liste} kopuk={false} ac={() => undefined} /><ul>{kanca.liste.map((k) => <li key={String(k.anahtar)}>{`${String(k.satir['cid'])}:${k.durum}:${k.neden ?? ''}`}</li>)}</ul></>;
+    return <><p role="status">{kayitDurumu(bekleyenSayilari(kanca.liste), false)}</p><ul>{kanca.liste.map((k) => <li key={String(k.anahtar)}>{`${String(k.satir['cid'])}:${k.durum}:${k.neden ?? ''}`}</li>)}</ul></>;
   }
   const sar = ({ children }: { children: ReactNode }) => <ArkonBaglamiKaynagi.Provider value={baglam}>{children}</ArkonBaglamiKaynagi.Provider>;
   render(<Ekran />, { wrapper: sar });
@@ -32,7 +32,7 @@ function kur(ilk: Bekleyen[]) {
 const olay = (ad: string, detail: unknown) => { act(() => { window.dispatchEvent(new CustomEvent(ad, { detail })); }); };
 
 describe('useBekleyenIslemler sonuç olayları', () => {
-  it('reddedilen sayım "Reddedildi" ve nedeniyle kalır, çip ret sayısını gösterir; kabul edilen "Kesinleşti" olur', async () => {
+  it('reddedilen sayım "Reddedildi" ve nedeniyle kalır, kayıt durumu ret sayısını yazar; kabul edilen "Kesinleşti" olur', async () => {
     const d = kur([sayim(1, 'r1'), sayim(2, 'r2'), sayim(3, 'k1')]);
     await screen.findByText('r1:gonderiliyor:');
     d.bosalt();
@@ -42,7 +42,7 @@ describe('useBekleyenIslemler sonuç olayları', () => {
     await waitFor(() => { expect(screen.getByText('k1:kesin:')).toBeTruthy(); });
     expect(screen.getByText('r1:reddedildi:Hammadde ORN-HM-1 bu istasyonda yetmiyor.')).toBeTruthy();
     expect(screen.getByText('r2:reddedildi:Hammadde ORN-HM-1 bu istasyonda yetmiyor.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: '2 işlem reddedildi' })).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('2 kayıt reddedildi');
     expect(screen.queryByText(/Kesinleşiyor/)).toBeNull();
   });
 

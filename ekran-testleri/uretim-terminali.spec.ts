@@ -12,7 +12,7 @@ test.describe('operatör', () => {
     const terminal = page.getByRole('region', { name: 'Üretim Terminali' });
     // Makine ataması istasyon yetkisi sayılır (#1433): operatör 1 ORN-TORNA-1 ile açılır. Genişte terminal şeridi (istasyon,
     // Özetim) kabuğun üst çubuğundadır (2052-1 a).
-    // 4294: telefonda ve dik tablette de şerit üst çubukta; Özetim Daha penceresinde.
+    // 4294, 4696: telefonda ve dik tablette Özetim Daha penceresindedir; Daha telefonda sekmelerde, tablette alt düğmelerdedir.
     const serit = page.locator('.tc-kabuk-ust');
     await expect(serit.getByText('ORN-TORNA-1').first()).toBeVisible();
     if (bilgi.project.name === 'g1280') {
@@ -20,7 +20,7 @@ test.describe('operatör', () => {
       await expect(terminal.getByRole('button', { name: 'Hurda +1' })).toBeDisabled();
       await serit.getByRole('button', { name: 'Özetim' }).click();
     } else {
-      await terminal.getByRole('navigation', { name: 'Terminal görünümleri' }).getByRole('button', { name: 'Daha' }).click();
+      await terminal.getByRole('navigation', { name: bilgi.project.name === 'g360' ? 'Terminal görünümleri' : 'Açılır sekmeler' }).getByRole('button', { name: 'Daha' }).click();
       await page.getByRole('dialog', { name: 'Diğer görünümler' }).getByRole('button', { name: 'Özetim' }).click();
     }
     await expect(page.getByText('Kendi özetin').first()).toBeVisible();
@@ -30,7 +30,7 @@ test.describe('operatör', () => {
 
   // A0.3, T5 (uçtan uca test raporu 2026-10-25): iş yokken hedef uydurulmaz ve iş düğmeleri kapalıdır.
   test('A0.3: istasyonda iş yokken "İşi Başlat" kapalı, sayaç hedef ve kalan göstermez', async ({ page, ac }, bilgi) => {
-    test.skip(bilgi.project.name !== 'g1280', 'düğme geniş ekranda ilk görünümde');
+    test.skip(bilgi.project.name === 'g360', 'telefonda iş yokken İşi Başlat çizilmez');
     await ac('/uretim-terminali');
     const terminal = page.getByRole('region', { name: 'Üretim Terminali' });
     await expect(terminal.getByText('Bu istasyonda iş yok').first()).toBeVisible();

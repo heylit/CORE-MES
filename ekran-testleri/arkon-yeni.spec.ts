@@ -105,7 +105,7 @@ test.describe('A1 Operatör', () => {
     await ac('/uretim-terminali');
     await expect(page.getByRole('region', { name: 'Aktif iş emri' }).or(page.getByRole('navigation', { name: 'Terminal görünümleri' })).first()).toBeVisible();
     // 793 b: üst çubuk yalnız istasyon adını gösterir. 3338-6 a: çark yoktur; istasyon ve makine üst çubuktaki kutudan seçilir.
-    await expect(page.getByTitle(/^İstasyon( · dokununca değişir| ve makine · dokununca seçilir)?$/).first()).toBeVisible();
+    await expect(page.locator('.tc-ay1-istasyon').or(page.getByTitle(/^İstasyon( · dokununca değişir| ve makine · dokununca seçilir)?$/)).first()).toBeVisible();
     await expect(page.getByRole('region', { name: 'İş ve makine çarkı' })).toHaveCount(0);
     expect(await tasma(page)).toBeLessThanOrEqual(0);
     expect(yazmalar(ag.yazmalar)).toEqual([]);
@@ -168,7 +168,7 @@ test.describe('A1 Operatör', () => {
 
     // Görünen bölümler birbirinin üstüne çıkmaz: şerit, iş kimliği, Şimdi şeridi ve sayaç.
     const altAlta = async (page: Page) => {
-      const kutular = await page.evaluate(() => ['.tc-ay1-sira', ':is(.tc-ay1-aktif, .tc-ay1-is-baslik)', ':is(.tc-ay1-sahne > :first-child, .tc-ay1-simdi)', ':is(.tc-ay1-sayac, .tc-ay1-f-sol > .tc-sp-alan)', '.tc-ay1-f-sag']
+      const kutular = await page.evaluate(() => ['.tc-ay1-sira', '.tc-ik', '.tc-ay1-simdi', ':is(.tc-ay1-sayac, .tc-ay1-f-sol > .tc-sp-alan)', '.tc-ay1-f-sag']
         .map((s) => document.querySelector(s)?.getBoundingClientRect())
         .filter((b): b is DOMRect => !!b && b.height > 0)
         .map((b) => [Math.round(b.left), Math.round(b.top), Math.round(b.right), Math.round(b.bottom)] as const));
@@ -199,9 +199,9 @@ test.describe('A1 Operatör', () => {
 
     test('tek işte şerit tek kart ve ekrandaki iştir; 900 px yükseklikte bölümler üst üste binmez', async ({ page, ag, ac }) => {
       const serit = await ac900(page, ac, 1);
-      // 4294 (sürüm 3 a; 3583 yerine): telefon ve dik tablette sıra şeridi yok (işler İşler sekmesinde); kalan bölümler üst üste binmez.
+      // 4294 (sürüm 3 a; 3583 yerine): telefonda sıra şeridi yok (işler İşler sekmesinde); kalan bölümler üst üste binmez.
       if (await darMi(page)) {
-        await expect(page.locator('.tc-ay1-is-baslik').first()).toBeVisible();
+        await expect(page.locator('.tc-ik')).toBeVisible();
         await expect(serit).toHaveCount(0);
         await altAlta(page);
         expect(await tasma(page)).toBeLessThanOrEqual(0);

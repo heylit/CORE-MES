@@ -51,7 +51,7 @@ const sayimlar = (l: Istek[]) => l.filter((i) => i.yol === '/arkon/kayitlar/coun
 describe('4294 telefon uygulama düzeni', () => {
   it('açılışta iş tam ekranda; rıhtımda beş adlı sekme, hiçbiri seçili değil; şimdiki iş çubuğu yok', async () => {
     kur([paket(1)]);
-    expect(await screen.findByRole('button', { name: 'Küçült, işlere dön' }, { timeout: 10000 })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Aktif iş: Deneme parça/ }, { timeout: 10000 })).toBeTruthy();
     expect((await screen.findAllByText(/UE-TEL-1/, undefined, { timeout: 10000 })).length).toBeGreaterThan(0);
     const adlar = gezinme().getAllByRole('button').map((b) => b.textContent);
     expect(adlar).toEqual(['Resim', 'Talimat', 'İşler', 'Rota', 'Daha']);
@@ -59,26 +59,22 @@ describe('4294 telefon uygulama düzeni', () => {
     expect(mini()).toBeNull();
   }, 40000);
 
-  // 4637 F2: iş kartında rota şeridi yerine iki işaret: Sıradaki işler (açık iş sayısı, biten sayılmaz; İşler'i açar) ve Rota (Rota'yı açar).
-  it('iş kartında Sıradaki işler ve Rota işaretleri; dokununca İşler ve Rota sekmeleri seçilir', async () => {
-    kur([paket(1), paket(2)], [], { results: [sonuc(paket(2), 'done', 10)] });
-    const sira = await screen.findByRole('button', { name: /^Sıradaki işler/ }, { timeout: 10000 });
-    await waitFor(() => { expect(sira.querySelector('em')?.textContent).toBe('1'); }, { timeout: 10000 });
-    expect(document.querySelector('.tc-ay1-rota-seridi')).toBeNull();
-    fireEvent.click(sira);
-    expect(gezinme().getByRole('button', { name: 'İşler' }).getAttribute('aria-current')).toBe('page');
-    fireEvent.click(within(mini()!).getByRole('button', { name: 'Şimdiki işi aç' }));
-    fireEvent.click(await waitFor(() => document.querySelector<HTMLElement>('.tc-ay1-isaretler .tc-ay1-isaret:last-child')!, { timeout: 10000 }));
-    expect(gezinme().getByRole('button', { name: 'Rota' }).getAttribute('aria-current')).toBe('page');
+  // 4696: telefonda işler ve rota rıhtımdadır; kartta ikinci kez durmaz. Rozet biten işi saymaz.
+  it('kartta Sıradaki işler ve Rota işareti yok; açık iş sayısı rıhtımdaki İşler rozetinde', async () => {
+    kur([paket(1), paket(2), paket(3)], [], { results: [sonuc(paket(3), 'done', 10)] });
+    const kart = await screen.findByRole('region', { name: 'Aktif iş emri' }, { timeout: 10000 });
+    await waitFor(() => { expect(gezinme().getByRole('button', { name: 'İşler' }).querySelector('em')?.textContent).toBe('2'); }, { timeout: 10000 });
+    expect(within(kart).queryByRole('button', { name: /^(Sıradaki işler|Rota)/ })).toBeNull();
   }, 40000);
 
-  it('küçült İşler sekmesini seçer, şimdiki iş çubuğu çıkar; çubuğa dokununca aynı iş tam ekranda, çubuk kalkar', async () => {
+  it('İşler sekmesinde şimdiki iş çubuğu çıkar; çubuğa dokununca aynı iş tam ekranda, çubuk kalkar', async () => {
     kur([paket(1)]);
-    fireEvent.click(await screen.findByRole('button', { name: 'Küçült, işlere dön' }, { timeout: 10000 }));
+    await screen.findByRole('button', { name: /^Aktif iş: / }, { timeout: 10000 });
+    await sekme('İşler');
     expect(gezinme().getByRole('button', { name: 'İşler' }).getAttribute('aria-current')).toBe('page');
     expect(within(mini()!).getByText('Op 10 · Torna')).toBeTruthy();
     fireEvent.click(within(mini()!).getByRole('button', { name: 'Şimdiki işi aç' }));
-    expect(await screen.findByRole('button', { name: 'Küçült, işlere dön' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Aktif iş: / })).toBeTruthy();
     expect(mini()).toBeNull();
   }, 40000);
 
@@ -139,14 +135,15 @@ describe('4294 telefon uygulama düzeni', () => {
     expect(zil.getAttribute('aria-current')).toBe('page');
   }, 40000);
 
-  it('Bildirimler: bildirim varken zilde sayı rozeti ve adında sayı (Başlat iletisi işin bildirimidir)', async () => {
-    kur([paket(1)]);
+  it('Bildirimler: zilde ve adında sayı; Geri al iletisi genişteki gibi sayılmaz', async () => {
+    kur([{ ...paket(1), plan: [{ id: 1, nom: 'ORN-Ø10', freq: 'İlk parça' }], samp: [{ id: 's1', when: 'every', n: 50, who: ['op'], items: 'all' }] }]);
     const cubuk = await screen.findByRole('group', { name: 'İş eylemleri' }, { timeout: 10000 });
+    const zil = await screen.findByRole('button', { name: 'Bildirimler · 1' }, { timeout: 10000 });
+    expect(zil.closest('.tc-ay1-mobil-ust')).not.toBeNull();
     await new Promise((r) => setTimeout(r, 700));
     fireEvent.click(within(cubuk).getByRole('button', { name: /İşi Başlat/ }));
-    const zil = await screen.findByRole('button', { name: 'Bildirimler · 1' }, { timeout: 10000 });
-    expect(zil.querySelector('em')?.textContent).toBe('1');
-    expect(zil.closest('.tc-ay1-mobil-ust')).not.toBeNull();
+    expect(await screen.findByRole('button', { name: /Geri al/ }, { timeout: 10000 })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Bildirimler · 1' }).querySelector('em')?.textContent).toBe('1');
   }, 40000);
   it('Bildirimler: zildeki sayı 99\'u aşınca "99+" yazar', async () => {
     const samp = Array.from({ length: 120 }, (_, i) => ({ id: `s${String(i)}`, when: 'every', n: 50 + i, who: ['op'], items: 'all' }));
@@ -172,14 +169,14 @@ describe('4294 telefon uygulama düzeni', () => {
     expect(document.querySelector('.tc-ay1-alisma-serit')).toBeNull();
   }, 40000);
 
-  it('İşler rozeti açılmamış yeni iş sayısıdır; ekrandaki iş sayılmaz', async () => {
+  it('İşler rozeti sekme değişince aynı kalır: bitmemiş iş sayısı', async () => {
     kur([paket(1), paket(2)]);
     // Önce ekrandaki iş açılır (tam ekran); sekmeye ondan sonra geçilir, yoksa yük altında iş sekmeden sonra açılabilir (CI sıra koşusu).
-    await screen.findByRole('button', { name: 'Küçült, işlere dön' }, { timeout: 20000 });
+    await screen.findByRole('button', { name: /^Aktif iş: / }, { timeout: 20000 });
     await sekme('İşler');
     const rozet = () => gezinme().getByRole('button', { name: 'İşler' }).querySelector('em')?.textContent ?? null;
     await waitFor(() => { expect(mini()).not.toBeNull(); }, { timeout: 20000 });
-    expect(rozet()).toBe('1');
+    expect(rozet()).toBe('2');
   }, 40000);
 
   it('şerit kabuğun üst çubuğuna taşınır (kabuk kopyası), terminalin içinde ikinci üst çubuk yok', async () => {
@@ -308,18 +305,44 @@ describe('4294 telefon uygulama düzeni', () => {
     expect(l[1]!.getAttribute('aria-current')).toBe('step');
   }, 40000);
 
-  // M2: bekleyen işlem varken üst çubukta çip bağlantı rozetinin yerini alır (rozet gizli kalır); Bağlı rozeti CSS ile gizlidir (ekran testi).
-  it('reddedilen sayım üst çubukta "1 işlem reddedildi" çipi; bağlantı rozeti gizli', async () => {
+  // 4696: üst çubukta tek yer ve makine kutusu vardır; gönderilemeyen kayıt orada istasyon adının yerini alır.
+  it('reddedilen sayım üst çubuktaki makine kutusunda "1 kayıt reddedildi" yazar; kayıt sorunu yokken yazmaz', async () => {
     kur([paket(6)], [], { kayitEkle: (tur, satirlar) => (tur === 'counts' ? { eklenen: 0, reddedilen: satirlar.map((x) => ({ cid: x.cid, ileti: 'ORN hedef aşılıyor.' })) } : { eklenen: satirlar.length }) });
-    const ust = () => document.querySelector<HTMLElement>('.tc-ay1-kabukta .tc-ay1-mobil-ust')!;
-    await waitFor(() => { expect(within(ust()).getByRole('status', { name: 'Sunucuya bağlı' })).toBeTruthy(); }, { timeout: 10000 });
+    const alt = () => document.querySelector<HTMLElement>('.tc-ay1-kabukta .tc-ay1-mobil-ust .tc-ay1-istasyon small');
+    await waitFor(() => { expect(document.querySelector('.tc-ay1-mobil-ust .tc-ay1-istasyon b')?.textContent).toBe('IST-1'); }, { timeout: 10000 });
+    expect(alt()).toBeNull();
     await sekme('Rota');
     fireEvent.click(await waitFor(() => within(mini()!).getByRole('button', { name: /Başlat/ }), { timeout: 10000 }));
     const arti = await waitFor(() => within(mini()!).getByRole('button', { name: 'İyi +1' }), { timeout: 10000 });
     await waitFor(() => { expect((arti as HTMLButtonElement).disabled).toBe(false); }, { timeout: 10000 });
     fireEvent.click(arti);
-    expect(await within(ust()).findByRole('button', { name: /1 işlem reddedildi/ }, { timeout: 15000 })).toBeTruthy();
-    expect(ust().querySelector('.tc-ay-baglanti')?.closest('[hidden]')).not.toBeNull();
+    await waitFor(() => { expect(alt()?.textContent).toBe('1 kayıt reddedildi'); }, { timeout: 15000 });
+    // Yüzen tek kart sayımın kendi iletisidir; kuyruğun durumu makine kutusunda ve zilin listesinde yazar, ayrıca yüzmez.
+    fireEvent.click(within(mini()!).getByRole('button', { name: 'Şimdiki işi aç' }));
+    const kart = await waitFor(() => { const e = document.querySelector<HTMLElement>('.tc-ay1-yuzen-kart'); expect(e?.textContent).toContain('Sayım işlenmedi'); return e!; }, { timeout: 5000 });
+    fireEvent.click(within(kart).getByRole('button', { name: 'Bildirimi kapat' }));
+    expect(document.querySelector('.tc-ay1-yuzen')?.textContent ?? '').toBe('');
+  }, 40000);
+
+  it('karttaki Çağır düğmesi çağrı penceresini açar', async () => {
+    kur([paket(1)]);
+    const kart = await screen.findByRole('region', { name: 'Aktif iş emri' }, { timeout: 10000 });
+    fireEvent.click(within(kart).getByRole('button', { name: 'Çağır' }));
+    expect(await screen.findByRole('dialog', { name: 'Kimi çağıralım?' }, { timeout: 5000 })).toBeTruthy();
+  }, 40000);
+
+  // Düzelt satırı yalnız tam ekran iştedir; öteki sekmelerde Geri al'ın yeri yüzen karttır.
+  it('işlemden sonra başka sekmeye geçince Geri al yüzen kartta durur ve işi geri alır', async () => {
+    const istekler = kur([paket(1)]);
+    const cubuk = await screen.findByRole('group', { name: 'İş eylemleri' }, { timeout: 10000 });
+    await new Promise((r) => setTimeout(r, 700));
+    fireEvent.click(within(cubuk).getByRole('button', { name: /İşi Başlat/ }));
+    await waitFor(() => { expect(document.querySelector('.tc-ay1-duzelt-yuva .tc-ay1-geri-al')).not.toBeNull(); }, { timeout: 10000 });
+    expect(document.querySelector('.tc-ay1-yuzen-kart[data-ileti]')).toBeNull();
+    await sekme('Rota');
+    const kart = await waitFor(() => { const e = document.querySelector<HTMLElement>('.tc-ay1-yuzen-kart[data-ileti]'); expect(e).not.toBeNull(); return e!; }, { timeout: 5000 });
+    fireEvent.click(within(kart).getByRole('button', { name: 'Geri al' }));
+    await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'queued')).toBe(true); }, { timeout: 10000 });
   }, 40000);
 
   // V6 / W3: düzeltme (−1) ve Toplu giriş sayacın altında, tam ekranda; −1 yalnız düzeltme yetkisinde (prod.fix), hiçbiri üretim yetkisi yokken.

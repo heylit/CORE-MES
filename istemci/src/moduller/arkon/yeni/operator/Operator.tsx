@@ -46,8 +46,9 @@ import { operatoreAcik } from '../../../../../../arkon/web/src/data/tmi-plan.ts'
 import { durusNedeni, planliNedenMi } from '../cekirdek/ayarlar.ts';
 import { GUN_ADLARI, iki, sayi } from '../cekirdek/bicim.ts';
 import { CAGRI_EKIPLERI, YETKI_ADLARI } from '../cekirdek/sabitler.ts';
-import { AnlikDurum, DurumSeridi, durumOzeti } from './DurumGostergesi.tsx';
-import { BilgiPaneli, rotaKisaMetni } from './BilgiPaneli.tsx';
+import { AnlikDurum, durumOzeti } from './DurumGostergesi.tsx';
+import { IsKimligi } from './IsKimligi.tsx';
+import { rotaKisaMetni } from './emir-rotalari.ts';
 import { BildirimSekmesi } from './BildirimSekmesi.tsx';
 import { hazirlikSatirlari, useHazirlik } from './HazirlikListesi.tsx';
 import { ONIZLEME_SEKME_OLAYI } from './onizleme-olay.ts';
@@ -86,9 +87,8 @@ import {
   cubukDugmeleri, GERI_AL_TUS_MS, vardiyaHedefi, vardiyaHedefiMetni, sabitDugmeler, simdiTekrariMi, tekTusDuzeni, telefonSekmeleri,
 } from './kurallar.ts';
 import {
-  BilgiCipi, CagriCipi, etiketSayisi, DurumDugmeleri, EtkinKart, GorevKarti, IsEtiketleri, IsSatiri, Konfeti, numuneBildirimleri, PlanBandi,
+  CagriCipi, etiketSayisi, DurumDugmeleri, EtkinKart, GorevKarti, IsEtiketleri, Konfeti, numuneBildirimleri, PlanBandi,
   DevamTusu, GeriAlIletisi, SayimTuslari, TopluGiris, type CevrimOlcer, type IsYeriBilgisi, type SayimTusu, type TerminalUyarisi,
-  Isaret,
 } from './Parcalar.tsx';
 import {
   IstasyonEylemi, IstasyonKarti,
@@ -115,7 +115,7 @@ import { kabulAdimiMi, kabulHesabi } from '../hazirlik/kabul-adimi.ts';
 import { kabulNotuMetni, KabulYazma } from './KabulYazma.tsx';
 import { useTerminalBildirimYeri } from './terminal-bildirimleri.tsx';
 import { YuzenBildirimler } from './YuzenBildirimler.tsx';
-import { BekleyenPenceresi, bekleyenBildirimi, cipGorunur, SayacCipi, bekleyenSayilari, kesinlesmeOzeti, kuyruktakiSayim, useBekleyenIslemler, type Bekleyen, type CozumYolu } from './BekleyenIslemler.tsx';
+import { BekleyenPenceresi, bekleyenBildirimi, bekleyenSayilari, kayitDurumu, kesinlesmeOzeti, kuyruktakiSayim, useBekleyenIslemler, type Bekleyen, type CozumYolu } from './BekleyenIslemler.tsx';
 import { MalzemeCipi } from './MalzemeCipi.tsx';
 import {
   alismaKisiKartiYaz, EKSIK_BITIRME_AYARI, HAZIRLIK_MADDE_BILGISI, HEDEF_ASIMI_AYARI, kisiKartiUyarir, EMIR_MAKINESI_DISI_AYARI, MAKINE_AYRIMI_AYARI, maddeEtkisi, TALIMAT_EKSIGI_AYARI,
@@ -1819,7 +1819,6 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // 4240 D5: Bilgiler penceresi İş ayrıntısı'nın Bildirimler sekmesidir; bütün açılışlar (yüzen bildirim, rıhtımdaki Bildirim, bilgi çipi,
   // durum şeridi, telefondaki iş satırı) oraya gelir.
   const bilgiAc = () => { ayrintiSekmesiYaz('bildirim'); ovYaz('ayrinti'); };
-  const bilgiCipi = o.empty ? null : <BilgiCipi n={bilgiSayisi} ac={bilgiAc} />;
   // 790: iki makineden azsa seçim yok, çalışan işte değişmez, ayrılmış makine kilitli.
   const makineler = ist.mcs.length >= 2 ? ist.mcs : [];
   const seciliMak = seciliSmartesDisi;
@@ -1879,7 +1878,6 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   if (eylemVar('toplu')) tuslar.push({ etiket: 'Toplu giriş', simge: 'layers', ton: 'duz', kapali, bas: () => ovYaz('toplu') });
   const sonDurus = segs.slice().reverse().find((x) => x.s === 'stopped' && x.n);
   const oz = durumOzeti(o, bekletme, o.state === 'stopped' && sonDurus?.n ? nedenAdiOku(sonDurus.n) ?? sonDurus.n : null);
-  const uyariVar = uyarilar.length > 0;
   const bkPencere = <BekleyenPenceresi acik={bkAcik} kapat={() => bkAcikYaz(false)} liste={bekleyen.liste} kopuk={bekleyen.kopuk} coz={bekleyenCoz} />;
   const bkSayi = bekleyenSayilari(bekleyen.liste);
   // 4052 a, 4564 a: sayı paneli; altında iki tüp (Giren, Çıkan), boş işte ve önizlemede çizilmez.
@@ -1893,16 +1891,19 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const duzeltTuslari = tuslar.filter((t) => t.simge === 'minus' || t.simge === 'layers');
   // 4637 D5c (F2), 4698: telefonda Düzelt (İyi −1, Toplu giriş) sayım kartının altında, ince tüplerin ardında; alttaki eylem çubuğunun arkasında kalmaz.
   const darDuzelt = dar && uretir && duzeltTuslari.length ? <SayimTuslari tuslar={duzeltTuslari} etiket="Düzelt" /> : null;
-  const sayiAlani = (
-    <div className="tc-sp-alan">
+  const sayiPaneli = (
       <SayiPaneli is={o} ust={vHedef === null ? null : (
         <p className="tc-ay1-vardiya-hedefi" role="status" data-geride={vHedef.hedef !== null && (vHedef.planaGore ?? 0) < 0 ? '' : undefined}>
           <Simge ad="flag" boyut="k" /><span>{vardiyaHedefiMetni(vHedef)}</span>
         </p>
       )} etiket={kabulAdimi ? 'Kabul' : OT.cnt} birim={kabulAdimi ? 'adet' : OT.unit} cevrim={cevrim} {...(hataliSayisi === undefined ? {} : { hatali: hataliSayisi })} duzelt={eylemVar('sayim-duzelt') ? () => { if (iyiSayimOk('prod.fix')) ovYaz('num'); } : null} />
-      {/* 4698: darda Teslim al ve Teslim et sayacın hemen altında; Düzelt ve etiket satırı ardından gelir. */}
+  );
+  // Telefonda sayı paneli iş kartının içindedir; Geri al Düzelt satırının yerine çizilir, akışta yer tutmaz (işin üstünü örtmez).
+  const sayiAlani = (
+    <div className="tc-sp-alan">
+      {dar ? null : sayiPaneli}
+      {darDuzelt ? <div className="tc-ay1-duzelt-yuva">{tusGeriAl ? <GeriAlIletisi metin={tusGeriAl.metin} yap={tusGeriAl.yap} /> : null}{darDuzelt}</div> : null}
       {o.empty || pv ? null : <SayacTupleri istasyon={MACHINE} emirId={tmiEmirId(o.pkg)} urunKodu={o.pkg?.partNo || null} hedef={o.target} etiketli={!dar} />}
-      {darDuzelt}
       {o.empty || pv || !dar ? null : <SayacEtiketi istasyon={MACHINE} emirId={tmiEmirId(o.pkg)} urunKodu={o.pkg?.partNo || null} />}
     </div>
   );
@@ -2011,12 +2012,12 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         },
       }} />
   );
+  // Şimdi yalnız yapılacak bir şey varken çizilir; "üretim sürüyor" kartın durumunda zaten yazar.
   const simdiSeridi = (mobil: boolean) => {
     // 4152, 4485: numune planı genişte de darda da bildirimlerdedir (genisBildirimler); Şimdi yuvası yalnız görevi taşır.
     // 3760: SmartES'ten üretilen işte başlat, bitir gibi görevler terminalden yapılamaz; Şimdi yuvasında düğme olarak çıkmaz.
     const g = bildirimGorevi(task) || (!mobil && o.state === 'queued' && task?.act === 'start') || (smartesIs && typeof task?.act === 'string' && URETIM_EYLEMLERI.includes(task.act)) ? null : task;
-    // 3583: Şimdi yuvası görev olmasa da yerinde durur; yükseklik görevin gelip gitmesiyle oynamaz.
-    return <div className="tc-ay1-simdi" data-bos={g ? undefined : ''}>{g ? gorev(mobil) : null}{!g && (!task || bildirimGorevi(task)) ? <p className="tc-ay1-soluk"><Simge ad="clock" boyut="k" />Şimdi: görev yok</p> : null}</div>;
+    return g && !g.quiet ? <div className="tc-ay1-simdi">{gorev(mobil)}</div> : null;
   };
   // 4152: genişte sayacın çevresindeki bütün uyarılar (bekleyen işlemler, talimat eksiği, numune planı, SmartES, kabul notu)
   // yüzen bildirimlerde ve Bilgiler penceresindedir; sol sütun uyarı gelip gidince uzamaz, kaymaz.
@@ -2035,17 +2036,21 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     ...(kabulNotu ? [{ anahtar: 'kabul', simge: kabulNotu.uyari ? 'alert' as const : 'check' as const, metin: kabulNotu.metin, ton: kabulNotu.uyari ? 'ayar' as const : 'sirada' as const, acilir: true }] : []),
   ];
   // 4240 D5: Bildirimler sekmesinin tablosu (kural pencereBildirimleri'nde).
-  // 4485: darda bekleyen işlem üst çubuğun çipindedir; bildirimlerde tekrarlanmaz.
+  // 4696: telefonda bekleyen kayıt üst çubuktaki makine kutusunda yazar ve listededir; ayrıca yüzmez.
   const darBildirimler = genisBildirimler.filter((u) => u.anahtar !== 'bekleyen');
   // 4696: bildirim yerleşimi itmez. Genişte sol alanın altında, rıhtımdaki Bildirim düğmesinin üstünde; darda üstte, zilin altında yüzer
-  // (tuşlar altta). Geri al genişte tuş sütunundadır; kalite görünümünde tuş sütunu olmadığından pencerededir.
+  // (tuşlar altta). Geri al Düzelt'in yerindedir; Düzelt'in çizilmediği görünümlerde (kalite, telefonun öteki sekmeleri) pencerededir.
+  const geriAlTusta = !kaliteGorunumu && (!dar || (mv === 'prod' && darDuzelt !== null));
   const yuzen = !yuzenVar ? null : (
     <YuzenBildirimler liste={dar ? darBildirimler : genisBildirimler} is={o.empty ? '' : siraAnahtari(o)} ac={bilgiAc} yer={dar ? 'ust' : 'alt'}
-      geriAlTusta={!dar && !kaliteGorunumu} gizli={dar && mv === 'bild'} />
+      geriAlTusta={geriAlTusta} gizli={dar && mv === 'bild'} />
   );
-  const bildirimSatirlari = pencereBildirimleri(dar ? darBildirimler : genisBildirimler,
+  const bildirimSatirlari = pencereBildirimleri(genisBildirimler,
     bekletme ? { anahtar: 'beklet', simge: 'pause', metin: `Emir beklemede · ${bekletme}`, ton: 'durakli' } : null);
   const bildirimSayisi = bildirimAdedi(bildirimSatirlari);
+  // İşler düğmesinin sayısı telefonda, tablette ve genişte aynıdır: istasyonun bitmemiş işleri; tek iş varken yazmaz.
+  const acikIsler = isler.filter((x) => !x.empty && x.state !== 'done').length;
+  const isRozeti = acikIsler > 1 ? acikIsler : 0;
   const bildirimEki = (
     <>
       {bantlar}
@@ -2320,13 +2325,11 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
 
   if (dar) {
     // 4294 (sürüm 3 a): alt sekmeler İşler, Rota, Bildirimler, Daha; iş tam ekranda açılır, öteki sekmelerde şimdiki iş çubuğu durur.
-    // İşler rozeti açılmamış yeni iş sayısıdır; ekrandaki iş sayılmaz (sekmeden sekmeye sayı değişmesin).
-    const tumMV = mobilGorunumler(o, ozetVar, !!Panel, OT.short, panelSimgesi, D, isler.filter((x, i) => x.fresh && i !== ai).length, telefon);
+    const tumMV = mobilGorunumler(o, ozetVar, !!Panel, OT.short, panelSimgesi, D, isRozeti, telefon);
     tumMV.splice(Math.max(0, tumMV.findIndex((x) => x.id === 'steps')), 0, { id: 'tl', l: 'Talimat', simge: 'flag', n: tlSayisi || null });
     const { sekmeler: MV, daha: dahaMV } = telefonSekmeleri(tumMV);
     const gor: Gorunum = mv === 'bild' || tumMV.some((x) => x.id === mv) ? mv : 'prod';
     const dahaSecili = dahaMV.find((x) => x.id === gor) ?? null;
-    const acikIsSayisi = isler.filter((x) => !x.empty && x.state !== 'done').length;
     // 4294 (M11): şimdiki iş çubuğu her zaman ekrandaki (aktif) işi gösterir; ana düğme durumuna göre Başlat, Devam ya da (4649 a) Durdur;
     // +1 yalnız iş sürerken ve sayım yetkisinde (SmartES sayımlı işte yok). Bitir burada yoktur (yanlış dokunuşla bitmesin; tam ekranda basılı tut).
     const simdikiIs = (() => {
@@ -2358,59 +2361,34 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       <div className="tc-ay1 tc-ay1-dar" data-durum={IS_DURUM_RENGI(o.state)} data-dokunmatik="" data-cubuk={cubuk || depoIsi ? '' : undefined} data-uygulama="">
         {(() => { const ust = (<header className="tc-ay1-mobil-ust">
           {(() => {
-            const baslik = yerSecilir ? 'İstasyon ve makine · dokununca seçilir' : 'İstasyon';
+            const baslik = `${[yerdekiMakine, makineAdi, MACHINE].filter(Boolean).join(' · ') || 'İstasyon seçilmedi'}${yerSecilir ? ' · dokununca seçilir' : ''}`;
+            const kayit = kayitDurumu(bkSayi, bekleyen.kopuk);
             const icerik = (
               <>
-                <b>{MACHINE || 'İstasyon seçilmedi'}</b>
-                <DurumSuresi durum={o.state} since={since} />
+                <Simge ad={cihazdaMi ? 'lock' : yerdekiMakine ? 'cpu' : 'alert'} boyut="k" />
+                <span className="tc-ay1-istasyon-yazi">
+                  <b>{!MACHINE ? 'İstasyon seçilmedi' : [yerdekiMakine, ...calisilanlar.slice(1)].filter(Boolean).join(', ') || (makineler.length ? 'Makine seçilmedi' : MACHINE)}</b>
+                  {kayit !== null ? <small data-bekler="">{kayit}</small> : MACHINE && (yerdekiMakine || makineler.length) ? <small>{MACHINE}</small> : null}
+                </span>
               </>
             );
-            // 3338-6 a: istasyon ve makine seçimi istasyon kutusundan; seçecek bir şey yoksa kutu düz yazıdır.
+            // Telefonda makine şeridi ve kişi satırı yoktur: makine burada yazar, dokununca işin makinesi ve istasyon seçilir. Kopukluk ve
+            // kayıt riski operatörden saklanmasın diye istasyonun yerine yazılır; kayıtların listesi bildirimlerden açılır.
             return yerSecilir
-              ? <button type="button" className="tc-ay1-istasyon" title={baslik} onClick={istasyonKutusu}>{icerik}</button>
+              ? <button type="button" className="tc-ay1-istasyon" title={baslik} aria-label={[!MACHINE ? 'İstasyon seçilmedi' : yerdekiMakine ? `Makine ${yerdekiMakine}, değiştir` : 'Makine seçilmedi, değiştir', kayit].filter(Boolean).join(' · ')} data-uyari={yerdekiMakine ? undefined : ''} onClick={() => ovYaz('yer')}>{icerik}</button>
               : <span className="tc-ay1-istasyon" title={baslik}>{icerik}</span>;
           })()}
           <CagriCipi cagri={call} ac={() => ovYaz('calltrack')} />
-          {/* Darda saat yok; kopukluk ve kayıt riski operatörden saklanmasın diye durum üst çubukta kalır. */}
-          {/* Bekleyen işlem varken çip bağlantı rozetinin yerini alır; rozet kabuğa kuyruğu bildirmek için takılı kalır. */}
-          {cipGorunur(bkSayi)
-            ? <><span hidden><BaglantiDurumu /></span><SayacCipi liste={bekleyen.liste} kopuk={bekleyen.kopuk} ac={() => bkAcikYaz(true)} kisa /></>
-            : <BaglantiDurumu />}
-          {/* 4294: kabuğun Bildirimler zili yanında karışmasın diye çağrı soru simgesiyle; refakat kartı okutma Daha penceresinde. */}
-          {!call && !pv ? <button type="button" className="tc-ay1-simge-dugme" onClick={() => ovYaz('call')} aria-label="Çağrı" title="Çağrı: bakım, kalite, amir"><Simge ad="help" /></button> : null}
+          {/* Kabuğa kuyruğu bildiren rozet takılı kalır; durumu makine kutusu yazar. */}
+          <span hidden><BaglantiDurumu /></span>
           {/* 4637 telefonda tek zil (21.12 a): üst çubukta işin zili, kabuğun sistem zilinin yerinde (o gizlenir, Daha'dan açılır). */}
           <button type="button" className="tc-ay1-kisi-serit-zil" aria-current={gor === 'bild' ? 'page' : undefined} onClick={() => mvYaz('bild')}
-            aria-label={`Bildirimler${bildirimSatirlari.length ? ` · ${String(bildirimSatirlari.length)}` : ''}`} title="İşin bildirimleri">
-            <Simge ad="bell" />{bildirimSatirlari.length ? <em>{rozetYazisi(bildirimSatirlari.length)}</em> : null}
+            aria-label={`Bildirimler${bildirimSayisi ? ` · ${String(bildirimSayisi)}` : ''}`} title="İşin bildirimleri">
+            <Simge ad="bell" />{bildirimSayisi ? <em>{rozetYazisi(bildirimSayisi)}</em> : null}
           </button>
         </header>);
           // 4294 (M1): terminal şeridi kabuğun üst çubuğunda (tek çubuk; geniş ekranda 2052-1 a ile aynı); ön izlemede çerçevenin içinde kalır.
           return pv ? ust : <KabukUstYuvasi><div className="tc-ay1 tc-ay1-dar tc-ay1-kabukta" data-uygulama="" data-durum={IS_DURUM_RENGI(o.state)}>{ust}</div></KabukUstYuvasi>; })()}
-        {/* 4610: telefonda makine üst çubuktaki dar kutuda kesiliyordu; tam genişlik şeritte kod büyük, adı ve istasyonu altında. */}
-        {/* 4637: makine şeridi ve altında kişi ve büyük saat; telefonda ikisi tek satırdır (sayaç ilk ekranda kalsın, M15). */}
-        {depoIsi ? null : <div className="tc-ay1-makine-kisi">
-        {yerdekiMakine || makineler.length ? (() => {
-          const ic = (
-            <>
-              <Simge ad={cihazdaMi ? 'lock' : yerdekiMakine ? 'cpu' : 'alert'} />
-              <span className="tc-ay1-makine-serit-yazi">
-                <b>{[yerdekiMakine, ...calisilanlar.slice(1)].filter(Boolean).join(', ') || 'Makine seçilmedi'}</b>
-                <small>{makineAdi ? <span>{makineAdi}</span> : null}{MACHINE ? <span className="tc-ay1-mono tc-ay1-makine-serit-ist">{MACHINE}</span> : null}</small>
-              </span>
-              {yerSecilir ? <span className="tc-ay1-makine-serit-degis"><span>Değiştir</span><Simge ad="chev-right" boyut="k" /></span> : null}
-            </>
-          );
-          return yerSecilir
-            ? <button type="button" className="tc-ay1-makine-serit" data-uyari={yerdekiMakine ? undefined : ''} onClick={() => ovYaz('yer')} aria-label={`Makine ${yerdekiMakine || 'seçilmedi'}, değiştir`}>{ic}</button>
-            : <div className="tc-ay1-makine-serit" data-uyari={yerdekiMakine ? undefined : ''} role="status" aria-label={`Makine ${yerdekiMakine || 'seçilmedi'}`}>{ic}</div>;
-        })() : null}
-          <div className="tc-ay1-kisi-serit">
-            <span className="tc-ay1-kisi-serit-ad" title={oturum?.ad ?? ME}><Simge ad="user" /><b>{oturum?.ad ?? ME}</b></span>
-            <span className="tc-ay1-kisi-serit-saat" role="timer" aria-label={`Saat ${iki(new Date(simdi).getHours())}:${iki(new Date(simdi).getMinutes())} · ${vardiyaMetni}`}>
-              <b>{iki(new Date(simdi).getHours())}:{iki(new Date(simdi).getMinutes())}</b><small>{vardiyaKisa}{vardiyaKalan ? ` · ${vardiyaKalan}` : ''}</small>
-            </span>
-          </div>
-        </div>}
         {yuzen}
         {depoSekmeleri}
         {depoIsi ?? <div className="tc-ay1-gorunum">
@@ -2420,23 +2398,14 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
               {/* 4294 (sürüm 3 a; 3338-6 a yerine): işler İşler sekmesinde; üstte işin satırı, altında tek satır rota, durum ve işin çipleri tek satır,
                   sayaç, tüpler, düzeltme ve Toplu giriş ilk ekranda. */}
               {b ? <div className="tc-ay1-onizleme-serit"><SiraOnizleme don={() => bakilanYaz(null)} gec={() => isSec(bi)} sayac={{ acik: isler.filter((x) => !x.empty && x.state !== 'done').length, sira: `${String(bi + 1)}/${String(isler.length)}` }} /></div> : null}
-              <div className="tc-ay1-is-baslik">
-                <button type="button" className="tc-ay1-kucult" onClick={() => mvYaz('queue')} aria-label="Küçült, işlere dön" title="Küçült, işlere dön"><Simge ad="down" /></button>
-                <IsSatiri is={o} sira={null} ac={bilgiAc} />
-                {/* 4637 F2: rota şeridi yerine işaretler: Sıradaki işler (İşler sekmesi) ve Rota b/t (Rota sekmesi). */}
-                {o.empty ? null : <span className="tc-ay1-kimlik-alt tc-ay1-isaretler">
-                  <Isaret ad="Sıradaki işler" simge="list" ac={() => { suzgecYaz('istasyon'); mvYaz('queue'); }} {...(acikIsSayisi ? { sayi: acikIsSayisi } : {})} />
-                  <Isaret ad={(() => { const m = rotaKisaMetni(emrinAdimlari, tmiIsEmriId(o.pkg)); return m ? `Rota ${m}` : 'Rota'; })()} simge="route" ac={() => rotaAc()} />
-                </span>}
-              </div>
-              <div className="tc-ay1-c-durum">
-                <DurumSeridi oz={oz} is={o} since={since} uyari={uyariVar && !o.empty ? bilgiAc : null} />
-                {uyariCipi(false)}{bilgiCipi}
-              </div>
+              <IsKimligi telefon is={o} oz={oz} since={since} ac={aktifAc} adim={adimSirasi} rota={{ metin: null, ac: () => rotaAc() }}
+                sag={<>{uyariCipi(false)}{!call && !pv ? <button type="button" className="tc-ik-cagri" onClick={() => ovYaz('call')} title="Çağrı: bakım, kalite, amir"><Simge ad="help" boyut="k" />Çağır</button> : null}</>}>
+                {kaliteGorunumu ? null : sayiPaneli}
+              </IsKimligi>
               {/* 685, 702: sayaç ilk ekrandadır; üstünde yalnız tek satırlık Şimdi ve numune şeridi. Bekleyen işte Şimdi'deki "İşi başlat" tekrarı yok (çubukta var). */}
               {(o.state === 'queued' && task?.act === 'start') || (cubuk !== null && simdiTekrariMi(tekTus, task?.act)) ? null : simdiSeridi(true)}
-              {tezgahSeridi}
               {kaliteGorunumu ?? sayac}
+              {tezgahSeridi}
               {durumDugmeleri(true)}
             </div>
           ) : null}
@@ -2498,7 +2467,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
           {MACHINE ? <b><span className="tc-ay1-yer-kod">{ist.id}</span>{ist.name ? <small> · {ist.name}</small> : null}</b> : <b>İstasyon seçilmedi</b>}
         </>)}
         {makineKalemi}
-        <span className="tc-ay1-yer tc-ay1-kisi-kalem" title="Operatör"><span className="tc-ay1-ust-yazi"><Simge ad="user" boyut="k" /><span className="tc-ay1-yer-etiket">Operatör</span></span><b>{oturum?.ad ?? ME}</b></span>
+        <span className="tc-ay1-yer tc-ay1-kisi-kalem" title={`Operatör · ${oturum?.ad ?? ME}`}><span className="tc-ay1-ust-yazi"><Simge ad="user" boyut="k" /><span className="tc-ay1-yer-etiket">Operatör</span></span><b>{oturum?.ad ?? ME}</b></span>
         <DurumSuresi durum={o.state} since={since} />
         {pv ? <Rozet ton="uyari">Önizleme · kayıt yapılmaz</Rozet> : null}
         <span className="tc-ay1-bosluk" />
@@ -2512,17 +2481,15 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       )}
       {depoSekmeleri}
       {depoIsi ?? <>
-      {/* 3883 A3: üstte tek panel (Proje bilgileri; Sıradaki işler ve Rota işaretleriyle). 4152 E: büyük durum şeridi yok; durum ekrandaki işin kartında ve rotadaki adımındadır. */}
-      <BilgiPaneli isleriAc={isleriAc} isler={isler} ekranda={ai} bakilan={b ? bi : -1} sec={(i) => bakYaz(i)}
-        siradakiMi={(i) => siraAnahtari(isler[i]!) === siradakiAnahtar} onizleme={b ? { don: () => bakilanYaz(null), gec: () => isSec(bi) } : null}
-        rota={{ v: emrinAdimlari, hata: emrinAdimHatasi, ac: rotaAc }} durum={<AnlikDurum oz={oz} since={since} uyari={false} />} is={o} projeAc={aktifAc} sade />
+      <IsKimligi is={o} oz={oz} since={since} ac={aktifAc} sira={{ n: acikIsler, ac: isleriAc }}
+        rota={{ metin: rotaKisaMetni(emrinAdimlari, tmiIsEmriId(o.pkg)), ac: () => rotaAc() }} />
       {/* 4637 F (kart a 20.12): solda bilgi (Şimdi, tezgâh, sayı ve tüpler), sağda tuş sütunu; ayrıntılar alttaki rıhtımdan açılır.
           Kalite istasyonunda kalite görünümü sol alanın tamamıdır, sayım tuşu yoktur. */}
       <div className="tc-ay1-f" data-kalite={kaliteGorunumu ? '' : undefined}>
         <section className="tc-ay1-sahne tc-ay1-f-sol" aria-label="Üretim">
           {simdiSeridi(false)}
-          {tezgahSeridi}
           {kaliteGorunumu ?? sayiAlani}
+          {tezgahSeridi}
           {kaliteGorunumu || o.empty || pv ? null : <BekleyenMalzeme istasyon={MACHINE} emirId={tmiEmirId(o.pkg)} />}
         </section>
         <section className="tc-ay1-f-sag" aria-label="Tuşlar">
@@ -2544,8 +2511,9 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
             <Simge ad={s.simge} /><span>{acilirSekmeAdi(s)}</span>{s.n ? <em>{s.n}</em> : null}
           </button>
         ))}
-        <button type="button" onClick={isleriAc}><Simge ad="list" /><span>İşler</span>{isler.filter((x) => !x.empty && x.state !== 'done').length > 1 ? <em>{isler.filter((x) => !x.empty && x.state !== 'done').length}</em> : null}</button>
+        <button type="button" onClick={isleriAc}><Simge ad="list" /><span>İşler</span>{isRozeti ? <em>{isRozeti}</em> : null}</button>
         {o.empty ? null : <button type="button" onClick={() => rotaAc()}><Simge ad="route" /><span>Rota</span></button>}
+        <button type="button" className="tc-ay1-daha-dugme" onClick={() => dahaAcikYaz(true)}><Simge ad="grid" /><span>Daha</span></button>
         <button type="button" onClick={bilgiAc}><Simge ad="bell" /><span>Bildirim</span>{bildirimSayisi ? <em data-durum={genisBildirimler.some((u) => u.ton === 'durdu') ? 'durdu' : undefined}>{rozetYazisi(bildirimSayisi)}</em> : null}</button>
       </nav>
       <Pencere acik={acilirSekme !== null} kapat={() => acilirSekmeYaz(null)} tur="yan" genis baslik={o.empty ? 'İş ayrıntısı' : `${o.no} · ${o.op}`}>
@@ -2560,6 +2528,15 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
           </div>
         </div>
       </Pencere>
+      {/* Dik tablette Özetim ve Uzak mod üst çubuğa sığmaz; ikisi buradadır. */}
+      {dahaAcik ? (
+        <Pencere acik kapat={() => dahaAcikYaz(false)} baslik="Diğer görünümler">
+          <div className="tc-ay1-daha">
+            {ozetVar ? <button type="button" onClick={() => { dahaAcikYaz(false); ovYaz('ozetim'); }}><Simge ad="user" /><span>Özetim</span></button> : null}
+            <button type="button" onClick={() => { dahaAcikYaz(false); awayYaz(true); }}><Simge ad="expand" /><span>Uzak mod</span></button>
+          </div>
+        </Pencere>
+      ) : null}
       </>}
       {pencereler}
       {bkPencere}

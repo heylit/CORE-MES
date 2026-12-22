@@ -5,7 +5,7 @@ import { siraAnahtari } from '../../../../../../arkon/web/src/data/is-gecisi.ts'
 import { tmiEmirId } from '../../../../../../arkon/web/src/data/tmi-adim.ts';
 import { zamanMetni } from '../../../../ortak/veri/zaman-metni.ts';
 import { ADIM_STATUSU } from '../../../uretim-emirleri/disari.ts';
-import { isEmriKimligi } from './BilgiPaneli.tsx';
+import { isEmriKimligi } from './emir-rotalari.ts';
 import { AdimMalzemeIste, AdimTupu } from './Sepetler.tsx';
 import type { Is } from './tipler.ts';
 

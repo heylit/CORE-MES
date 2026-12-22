@@ -59,7 +59,7 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
 
   async function istek<T = unknown>(cerez: string, yontem: 'GET' | 'POST', yol: string, govde?: unknown): Promise<Cevap<T>> {
     const cevap = await app.inject({
-      method: yontem, url: `/api${yol}`, headers: { cookie: cerez, ...(yontem === 'POST' && (yol === '/uretim-emirleri' || yol === '/adimli-emirler/rotasiz' || yol.startsWith('/plan/') || /^\/adimli-emirler\/\d+\/(bol|birlestir|adim-ekle|adim-adaylari|partilere-dagit)$/.test(yol) || /^\/kalite-merkezi\/ilk-parca\/\d+\/karar$/.test(yol) || yol.startsWith('/kalite-merkezi/studyo/')) ? { [ISTEK_KIMLIGI_BASLIGI]: randomUUID() } : {}) },
+      method: yontem, url: `/api${yol}`, headers: { cookie: cerez, ...(yontem === 'POST' && (yol === '/uretim-emirleri' || yol === '/adimli-emirler/rotasiz' || yol.endsWith('/hatali') || yol.startsWith('/plan/') || /^\/adimli-emirler\/\d+\/(bol|birlestir|adim-ekle|adim-adaylari|partilere-dagit)$/.test(yol) || /^\/kalite-merkezi\/ilk-parca\/\d+\/karar$/.test(yol) || yol.startsWith('/kalite-merkezi/studyo/')) ? { [ISTEK_KIMLIGI_BASLIGI]: randomUUID() } : {}) },
       ...(govde === undefined ? {} : { payload: govde as object }),
     });
     return { durum: cevap.statusCode, govde: (cevap.body ? cevap.json() : undefined) as T };
@@ -2888,6 +2888,33 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     const sil = await istek(yonetici, 'POST', `/arkon/belgeler/pkgs/${ieKimligi(ie1!)}/sil`, { taban: silinecek.surum, kaynak: 'y1' });
     assert.equal(sil.durum, 200, JSON.stringify(sil.govde));
     assert.equal(await paketOku(ieKimligi(ie1!)), null);
+  });
+
+  test('4694-1 a: hatalı parça karar beklerken sonraki iş terminalden sağlamlarla biter; birleşme bir sonraki adıma geçer', async () => {
+    const sahip = ortam!.sahip;
+    const r = await rotaliEmirKur({ ucuncuIlkte: true });
+    const [ie1, ie2] = await isEmriIdleri(r.emirId);
+    await yayinla(ieKimligi(ie1!), ieKimligi(ie2!));
+    const kaydet = async (kimlik: string, tur: 'events' | 'counts', satir: { cid: string }) => {
+      const c = await ekle(kimlik, tur, satir);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      const y = await yansima(satir.cid);
+      assert.equal(y?.sonuc, 'yazildi', JSON.stringify([c.govde, y]));
+    };
+    await kaydet(yonetici, 'events', ieOlay(ie1!, 'running', { machine: r.ilk, [KARTSIZ_GEREKCE_ALANI]: 'ORN kart yok' }));
+    await kaydet(operator, 'counts', ieSayim(ie1!, 'good', 18, { machine: r.ilk }));
+    await ilkParcaOnay(r.emirId);
+    const h = await istek<{ hedefEmir: { id: number } }>(yonetici, 'POST', `/uretim-emirleri/${r.emirId}/hatali`, { isEmriId: ie1, hurdaNedeniKodu: hurdaKodu, adet: 2, aciklama: null });
+    assert.equal(h.durum, 200, JSON.stringify(h.govde));
+    const birlesme = async () => (await sahip.tek<{ op: number }>('SELECT birlesme_op_no AS op FROM uretim_emri WHERE id = $1', [h.govde.hedefEmir.id]))!.op;
+    await kaydet(yonetici, 'events', ieOlay(ie1!, 'done', { machine: r.ilk }));
+    assert.equal(await birlesme(), 20);
+    await sahip.sorgu("UPDATE uretim_emirleri_is_emri SET bagimlilik = 'akisli', devir_adedi = 1 WHERE id = $1", [ie2]);
+    await kaydet(yonetici, 'events', ieOlay(ie2!, 'running', { machine: r.ikinci }));
+    await kaydet(operator, 'counts', ieSayim(ie2!, 'good', 18, { machine: r.ikinci }));
+    await ilkParcaOnay(r.emirId);
+    await kaydet(yonetici, 'events', ieOlay(ie2!, 'done', { machine: r.ikinci }));
+    assert.equal(await birlesme(), 30);
   });
 
   // 4697 (Risk K4): çevrimdışı kuyruktan gelen başlatma "önceki adımın parçası teslim alınmadı" ile reddedilince ardındaki sayımlar kaybolmaz:
