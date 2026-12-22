@@ -12,7 +12,7 @@ import {
   type BildirimSinifi,
 } from '#paylasilan/sozlesme/bildirim.ts';
 import {
-  EPOSTA_KIPLERI, EPOSTA_OZET_TURLERI, EPOSTA_TABLO_ADLARI, bilinmeyenYerTutucular, onayEylemiYolu, sablonDoldur, type EpostaDegerleri, type EpostaKipi, type EpostaKonusu, type EpostaSablonIcerigi, type EpostaSeridi, type EpostaSimgesi, type EpostaTabloAlani, EPOSTA_VARSAYILAN_DUGME, EPOSTA_VARSAYILAN_DUZEN, epostaDuzeni, type EpostaDuzeni, type EpostaDugmeRengi, EPOSTA_SIMGELERI, EPOSTA_TABLO_ALANLARI, EPOSTA_SERITLERI, type EpostaZamani,
+  EPOSTA_KIPLERI, EPOSTA_OZET_TURLERI, EPOSTA_SABLON_AD_EN_UZUN, EPOSTA_TABLO_ADLARI, bilinmeyenYerTutucular, onayEylemiYolu, sablonDoldur, type EpostaDegerleri, type EpostaKipi, type EpostaKonusu, type EpostaSablonIcerigi, type EpostaSeridi, type EpostaSimgesi, type EpostaTabloAlani, EPOSTA_VARSAYILAN_DUGME, EPOSTA_VARSAYILAN_DUZEN, epostaDuzeni, type EpostaDuzeni, type EpostaDugmeRengi, EPOSTA_SIMGELERI, EPOSTA_TABLO_ALANLARI, EPOSTA_SERITLERI, type EpostaZamani,
 } from '#paylasilan/sozlesme/bildirim-eposta.ts';
 
 // BIL-6: gönderilen yol türün ekranı ya da onun altıdır; başka ekrana giden bildirim alıcıya açılmayan sayfa gösterebilirdi.
@@ -198,6 +198,16 @@ export const olayAkisi = (o: EpostaOlaySablonu | undefined): EpostaGirdisi['akis
 // şablonundan gelir. Silinmiş yönetici şablonu (undefined) bir alt katmana düşer.
 export const sablonSec = (k: { ozel: EpostaSablonIcerigi | undefined; olay: EpostaOlaySablonu | undefined; konu: EpostaSablonIcerigi }): EpostaSablonIcerigi =>
   k.ozel ?? (k.olay === undefined ? k.konu : olaySablonu(k.olay, k.konu));
+
+// BIL-68 (4686): olay şablonunun kopyasına boştaki ilk ad verilir; uzun ad ek sığacak kadar kısalır.
+export function kopyaAdi(ad: string, varOlan: readonly string[]): string {
+  const kullanilan = new Set(varOlan.map((a) => a.trim().toLocaleLowerCase('tr')));
+  for (let n = 1; ; n += 1) {
+    const ek = n === 1 ? ' (kopya)' : ` (kopya ${String(n)})`;
+    const aday = `${ad.slice(0, EPOSTA_SABLON_AD_EN_UZUN - ek.length)}${ek}`;
+    if (!kullanilan.has(aday.toLocaleLowerCase('tr'))) return aday;
+  }
+}
 
 // BIL-60 (3448, ADR 0015 md 6 eki): toplantı alanları yalnız `toplantilar.` türlerinde e-postaya girer; başka tür verse de yazılmaz.
 type ToplantiEki = { baslik: string; zamanAraligi: string; yer: string | null; duzenleyen: string };

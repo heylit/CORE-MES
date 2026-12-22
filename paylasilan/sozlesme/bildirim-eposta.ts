@@ -114,6 +114,14 @@ export const epostaOzelSablonYeniGovdesi = z.object({ ad: sablonAdi, ...sablonIc
 export const epostaOzelSablonDegistirGovdesi = z.object({ ad: sablonAdi, ...sablonIcerikGovdesi, surum: surumSemasi }).strict();
 export const epostaOzelSablonSilGovdesi = z.object({ surum: surumSemasi }).strict();
 
+// 4686: olayın kendi şablonu (tür ve varyant). Ön izleme sunucunun gönderdiği gövdenin aynısıdır, değerleri uydurmadır.
+const olaySablonuAlanlari = { tur: z.enum(BILDIRIM_TUR_ANAHTARLARI), varyant: z.string().min(1).max(40).nullable() };
+export const epostaOlayOnizlemeSorgusu = z.object({ tur: olaySablonuAlanlari.tur, varyant: z.string().min(1).max(40).optional() }).strict();
+export const epostaOlayOnizlemeCevabi = z.object({ konu: z.string(), html: z.string() });
+// Kopya özel şablon olur ve olaya aynı işlemde atanır; `surum` olayın e-posta ayarınındır (kayıt yoksa null).
+export const epostaOlayKopyalaGovdesi = z.object({ ...olaySablonuAlanlari, surum: surumSemasi.nullable() }).strict();
+export const epostaOlayKopyalaCevabi = z.object({ sablonId: z.number().int(), sablonlar: epostaSablonlariCevabi });
+
 export const epostaTetikleyiciSatiri = z.object({
   tur: z.enum(BILDIRIM_TUR_ANAHTARLARI),
   baslik: z.string(),
@@ -185,6 +193,9 @@ export type EpostaSablonDegistirGovdesi = z.input<typeof epostaSablonDegistirGov
 export type EpostaOzelSablonu = z.output<typeof epostaOzelSablonSemasi>;
 export type EpostaOzelSablonYeniGovdesi = z.input<typeof epostaOzelSablonYeniGovdesi>;
 export type EpostaOzelSablonDegistirGovdesi = z.input<typeof epostaOzelSablonDegistirGovdesi>;
+export type EpostaOlayOnizlemeCevabi = z.output<typeof epostaOlayOnizlemeCevabi>;
+export type EpostaOlayKopyalaGovdesi = z.input<typeof epostaOlayKopyalaGovdesi>;
+export type EpostaOlayKopyalaCevabi = z.output<typeof epostaOlayKopyalaCevabi>;
 export type EpostaTetikleyiciSatiri = z.output<typeof epostaTetikleyiciSatiri>;
 export type EpostaTetikleyicileriCevabi = z.output<typeof epostaTetikleyicileriCevabi>;
 export type EpostaTetikleyiciDegistirGovdesi = z.input<typeof epostaTetikleyiciDegistirGovdesi>;

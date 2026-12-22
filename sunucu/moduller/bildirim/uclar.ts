@@ -13,12 +13,13 @@ import {
 } from './servis.ts';
 import {
   epostaDefterCevabi, epostaDefterSorgusu, epostaDenemeCevabi, epostaDenemeGovdesi, epostaDurumuCevabi, epostaSablonDegistirGovdesi, epostaSablonParametresi,
+  epostaOlayKopyalaCevabi, epostaOlayKopyalaGovdesi, epostaOlayOnizlemeCevabi, epostaOlayOnizlemeSorgusu,
   epostaOzelSablonDegistirGovdesi, epostaOzelSablonParametresi, epostaOzelSablonSilGovdesi, epostaOzelSablonYeniGovdesi,
   epostaSablonlariCevabi, epostaSinamaCevabi, epostaTetikleyiciDegistirGovdesi, epostaTetikleyiciParametresi, epostaTetikleyicileriCevabi,
 } from '#paylasilan/sozlesme/bildirim-eposta.ts';
 import {
   epostaDefteri, epostaDenemesi, epostaDurumu, epostaSablonlari, epostaSablonuYaz, epostaSinamasi, epostaTetikleyicileri, epostaTetikleyicisiYaz,
-  ozelSablonDegistir, ozelSablonEkle, ozelSablonSil,
+  olaySablonuKopyala, olaySablonuOnizle, ozelSablonDegistir, ozelSablonEkle, ozelSablonSil,
 } from './eposta.ts';
 import {
   acikTakiplerCevabi, gecikenlerimCevabi, kademeAyarDegistirGovdesi, kademeAyarlariCevabi, kademeKaynagiParametresi,
@@ -206,6 +207,15 @@ export const uclar = [
     yontem: 'POST', yol: '/bildirimler/eposta/ozel-sablonlar/:id/sil', yetki: 'bildirim.eposta-yonet', parametre: epostaOzelSablonParametresi,
     govde: epostaOzelSablonSilGovdesi, cevap: epostaSablonlariCevabi,
     isle: ({ db, parametre, govde }) => ozelSablonSil(db, parametre.id, govde.surum),
+  }),
+  // 4686: olayın kendi şablonu yalnız görülür; değişecekse kopyası özel şablon olarak açılıp olaya atanır.
+  uc({
+    yontem: 'GET', yol: '/bildirimler/eposta/olay-sablonlari/onizle', yetki: 'bildirim.eposta-yonet', sorgu: epostaOlayOnizlemeSorgusu, cevap: epostaOlayOnizlemeCevabi,
+    isle: ({ db, sorgu }) => olaySablonuOnizle(db, sorgu.tur, sorgu.varyant ?? null),
+  }),
+  uc({
+    yontem: 'POST', yol: '/bildirimler/eposta/olay-sablonlari/kopyala', yetki: 'bildirim.eposta-yonet', govde: epostaOlayKopyalaGovdesi, cevap: epostaOlayKopyalaCevabi,
+    isle: ({ db, kullanici, govde }) => olaySablonuKopyala(db, kullanici, govde),
   }),
   uc({ yontem: 'GET', yol: '/bildirimler/eposta/tetikleyiciler', yetki: 'bildirim.eposta-yonet', cevap: epostaTetikleyicileriCevabi, isle: ({ db }) => epostaTetikleyicileri(db) }),
   uc({
