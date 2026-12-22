@@ -63,25 +63,26 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     await waitFor(() => expect(within(tablo()).queryByText('ORN sac kabul')).toBeNull());
     expect(within(tablo()).getByText('ORN mil isteği')).toBeTruthy();
   });
-  it('4690: iş malzeme koduyla ve Türkçe harf ayrılmadan bulunur; kod sütunu Miktar\'dan sonra, hiçbir işte kod yoksa çizilmez', async () => {
-    const DOLU = { ...KABUL, malzeme: 'ORN ALUMINYUM LEVHA', malzemeKod: 'ORN-HM-0412', miktar: '4', birim: 'kg' };
-    sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([DOLU, ISTEK])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
+  it('4690: iş malzeme koduyla ve Türkçe harf ayrılmadan bulunur; kod malzeme adının altında, ad zaten kodsa ya da işlenen malzeme yazılıysa yinelenmez', async () => {
+    const DOLU = { ...KABUL, malzeme: 'ORN ALUMINYUM LEVHA', malzemeKod: 'ORN-HM-0412' };
+    const ADSIZ = { ...KABUL, anahtar: 'siparis:8', no: 'SA-000008', ozet: 'ORN adsız', malzeme: 'ORN-HM-0500', malzemeKod: 'ORN-HM-0500' };
+    const FASON = { ...KABUL, anahtar: 'siparis:9', no: 'SA-000009', ozet: 'ORN fason', malzeme: 'ORN kaplama', malzemeKod: 'ORN-HM-1', islenen: 'ORN-HM-1 · ORN mil' };
+    sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([DOLU, ADSIZ, FASON, ISTEK])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
     ac('/stok');
     await screen.findByText('ORN sac kabul');
-    const basliklar = within(tablo()).getAllByRole('columnheader').map((h) => h.textContent?.trim());
-    expect(basliklar[basliklar.indexOf('Miktar') + 1]).toBe('Malzeme kodu');
+    const malzeme = (no: string) => within(tablo()).getByText(no).closest('tr')!.querySelector('td[data-sutun="malzeme"]')!;
+    expect(malzeme('SA-000007').textContent).toBe('ORN ALUMINYUM LEVHAORN-HM-0412');
+    expect(malzeme('SA-000007').querySelector('small')?.getAttribute('title')).toBe('Malzeme kodu: ORN-HM-0412');
+    expect(malzeme('SA-000008').textContent).toBe('ORN-HM-0500');
+    expect(malzeme('SA-000009').textContent).toBe('ORN kaplamaİşlenen: ORN-HM-1 · ORN mil');
     for (const aranan of ['hm-0412', 'aluminyum levha']) {
       fireEvent.change(screen.getByRole('searchbox'), { target: { value: aranan } });
       await waitFor(() => expect(within(tablo()).queryByText('ORN mil isteği')).toBeNull());
+      expect(within(tablo()).getAllByRole('row')).toHaveLength(2);
       expect(within(tablo()).getByText('ORN-HM-0412')).toBeTruthy();
       fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } });
       await waitFor(() => expect(within(tablo()).getByText('ORN mil isteği')).toBeTruthy());
     }
-    cleanup();
-    sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([KABUL])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
-    ac('/stok');
-    await screen.findByText('ORN sac kabul');
-    expect(within(tablo()).queryByRole('columnheader', { name: /Malzeme kodu/ })).toBeNull();
   });
   it('4643: Kalite, Ölçü ve Lot kalitesi sütunları malzemenin yanında; hiçbir işte yoksa çizilmez', async () => {
     const DOLU = { ...KABUL, malzeme: 'ORN çubuk', kalite: 'S235 deneme', olcu: 'Ø50×3000 mm', lotKalite: 'karar_bekliyor' as const };

@@ -220,6 +220,12 @@ function BilgiPanosu({ c, hata, tur, turSec }: { c: IslerCevabi | undefined; hat
   );
 }
 
+// Malzeme adının altındaki soluk satır: fason satırında işlenen malzeme (4661 D3; kodu içindedir), öbür işte malzemenin kodu (4690).
+// Aramada ve CSV'de de bu metin geçer: kodla bulunan satırda kod görünür. Kartın adı yoksa malzeme zaten koddur, yinelenmez.
+const malzemeAltYazisi = (s: IsSatiri): { metin: string; ipucu: string } | null =>
+  s.islenen ? { metin: `İşlenen: ${s.islenen}`, ipucu: `İşlenen malzeme: ${s.islenen}` }
+    : s.malzemeKod && s.malzemeKod !== s.malzeme ? { metin: s.malzemeKod, ipucu: `Malzeme kodu: ${s.malzemeKod}` } : null;
+
 const miktarMetni = (s: IsSatiri): string | null => (s.miktar === null ? null : `${s.miktar.replace('.', ',')}${s.birim ? ` ${s.birim}` : ''}`);
 // Bekleme süresi uzun olan büyük sayıdır; zamanı olmayan (özet, sipariş) sonda kalır.
 const isEmriMetni = (s: IsSatiri): string | null => (s.emir && s.emir.opNo !== null ? isEmriNumarasi(s.emir.no, s.emir.opNo) : null);
@@ -266,10 +272,12 @@ function Bekleyenler({ c, tur, git }: { c: IslerCevabi; tur: IsTuru | ''; git: (
       hucre: (s) => <span className="tc-stok-is-tur"><Simge ad={TUR[s.tur].simge} boyut="k" />{TUR[s.tur].ad}</span> },
     { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, sirala: true, kartRozet: true, csv: (s) => s.durum, hucre: (s) => <Rozet ton={s.ton}>{s.durum}</Rozet> },
     // Depocunun ilk baktığı ne ve ne kadar: 1280'de Malzeme ve Miktar ilk ekranda, uzun Konu kesilerek sonra.
-    // 4661 D3: fason satırında hizmetin altında işlenen malzeme (Mal kabul'deki alanla aynı).
     { anahtar: 'malzeme', baslik: 'Malzeme', kes: true, sirala: true, kartta: true, bossaGizle: true,
-      csv: (s) => (s.islenen ? `${s.malzeme ?? ''} · İşlenen: ${s.islenen}` : s.malzeme),
-      hucre: (s) => (s.islenen ? <span className="tc-stok-islenen-hucre">{s.malzeme}<small title={`İşlenen malzeme: ${s.islenen}`}>İşlenen: {s.islenen}</small></span> : s.malzeme) },
+      csv: (s) => [s.malzeme, malzemeAltYazisi(s)?.metin].filter(Boolean).join(' · ') || null,
+      hucre: (s) => {
+        const alt = malzemeAltYazisi(s);
+        return alt === null ? s.malzeme : <span className="tc-stok-islenen-hucre">{s.malzeme}<small title={alt.ipucu}>{alt.metin}</small></span>;
+      } },
     // 4643: malzemenin kalitesi ve ölçüsü (karttan); hiçbir işte yoksa sütun çizilmez.
     { anahtar: 'kalite', baslik: 'Kalite', kirilmaz: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => s.kalite ?? null, hucre: (s) => s.kalite ?? null },
     { anahtar: 'olcu', baslik: 'Ölçü', kirilmaz: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => s.olcu ?? null, hucre: (s) => s.olcu ?? null },
@@ -278,8 +286,6 @@ function Bekleyenler({ c, tur, git }: { c: IslerCevabi; tur: IsTuru | ''; git: (
       csv: (s) => (s.lotKalite == null ? null : LOT_KALITESI[s.lotKalite].ad),
       hucre: (s) => (s.lotKalite == null ? null : <span title={LOT_KALITESI[s.lotKalite].ipucu}><Rozet ton={LOT_KALITESI[s.lotKalite].ton} gorunum="cizgi">{LOT_KALITESI[s.lotKalite].ad}</Rozet></span>) },
     { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, sirala: true, kartta: true, bossaGizle: true, csv: miktarMetni, hucre: miktarMetni },
-    // 4690: depocu etiketteki kodla da arar; ad ve kod birlikte okunsun diye miktarın yanında, ilk ekrandaki sütunları itmez.
-    { anahtar: 'malzemeKod', baslik: 'Malzeme kodu', mono: true, kirilmaz: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => s.malzemeKod ?? null, hucre: (s) => s.malzemeKod ?? null },
     // Malzeme, kalite, ölçü ve miktardan sonra: 1280'de bunlar ilk ekranda kalsın, 768'de İş ve Durum görünsün (aramada ikisi de bulunur).
     // 4638/4643: işin üretim emri (emir satırında da) ve adımın iş emri numarası (emir no-OP); ipucunda ürün. Emirsiz işte boş,
     // listede emirli iş yoksa sütunlar çizilmez.
