@@ -117,6 +117,17 @@ export const kabulEdilenKaliteAdimlari = async (db: Db, emirIdleri: readonly num
       WHERE hedef_emir_id = ANY($1::int[]) AND uretim_emri_id = hedef_emir_id AND karar IN ('kabul', 'sartli_kabul') AND iptal_zamani IS NULL`,
     [[...emirIdleri]])).map((r) => r.id);
 
+// 4722: hatalı parça kolunda hatalı adımın tekrarı. Parça o adımın malzemesinden yapılmıştır ve elde durur: adıma depodan yeniden malzeme
+// verilmez. Kolun sonraki adımları kendi malzemesini ister.
+export function hataliKolTekrarlari(db: Db, emirIdleri: readonly number[]): Promise<{ emirId: number; opNo: number }[]> {
+  if (emirIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `SELECT h.hedef_emir_id AS "emirId", i.op_no AS "opNo" FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emirleri_is_emri i ON i.id = h.is_emri_id
+      WHERE h.hedef_emir_id = ANY($1::int[]) AND h.uretim_emri_id <> h.hedef_emir_id AND h.iptal_zamani IS NULL ORDER BY h.id`,
+    [[...emirIdleri]],
+  );
+}
+
 // 4694: inceleme yazılırken satır paylaşımlı kilitlenir: karar (FOR UPDATE) inceleme bitene kadar bekler, önce gelen karar burada görünür.
 export function hataliKaydiDurumuKilitle(db: Db, id: number): Promise<{ kararli: boolean; iptal: boolean } | null> {
   return db.tek('SELECT karar IS NOT NULL AS kararli, iptal_zamani IS NOT NULL AS iptal FROM uretim_emirleri_hatali_kaydi WHERE id = $1 FOR SHARE', [id]);

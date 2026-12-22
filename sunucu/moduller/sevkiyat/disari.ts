@@ -2,6 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import type { KayitAramaKaynagi } from '#paylasilan/kayit-aramasi.ts';
 import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
 import { sevkAramaKaynagi } from './kayit-aramasi.ts';
+import { emirlerinMusterileri } from './servis.ts';
 import * as sorgu from './sorgular.ts';
 
 export type EmirSevkDurumu = Omit<sorgu.SevkDurumuSatiri, 'uretimEmriId'>;
@@ -28,10 +29,12 @@ export const sevkiTamamlanmamisUrunEmirleri = (db: Db): Promise<number[]> => sor
 export type EmirSevki = Omit<sorgu.EmirSevkiSatiri, 'uretimEmriId'> & { firmaAdi: string | null };
 
 // İleri izlenebilirlik (E-12): lot -> emir (stok) -> sevk -> müşteri. Emrin ürününü taşıyan iptal edilmemiş işler; müşteri işin bırakış
-// noktasının firmasıdır. Sevke hiç çıkmamış emir haritada yoktur.
+// noktasının firmasıdır, firmanın depodan aldığı üründe (isId null, 4720) siparişin müşterisidir. Sevke hiç çıkmamış emir haritada yoktur.
 export async function emirlerinSevkleri(db: Db, emirIdleri: readonly number[]): Promise<Map<number, EmirSevki[]>> {
   if (emirIdleri.length === 0) return new Map();
-  const satirlar = await sorgu.emirlerinSevkleri(db, emirIdleri);
+  const okunan = await sorgu.emirlerinSevkleri(db, emirIdleri);
+  const musteriler = await emirlerinMusterileri(db, [...new Set(okunan.flatMap((s) => (s.isId === null && s.firmaId === null ? [s.uretimEmriId] : [])))]);
+  const satirlar = okunan.map((s) => (s.isId === null && s.firmaId === null ? { ...s, firmaId: musteriler.get(s.uretimEmriId) ?? null } : s));
   const adlar = await firmaAdlari(db, satirlar.flatMap((s) => (s.firmaId === null ? [] : [s.firmaId])));
   const sonuc = new Map<number, EmirSevki[]>();
   for (const { uretimEmriId, ...s } of satirlar) {
@@ -70,15 +73,18 @@ export async function koliKalemleri(db: Db, kalemIdler: readonly number[]): Prom
 // Satış faturası sevke bağlanırken (260 a, Finans): iş yoksa null; firma ve sipariş bilinmiyorsa null.
 export { sevkIsiOzeti } from './servis.ts';
 export type { SevkIsiOzeti } from './servis.ts';
+export { cikanAdetCozucusuKaydet } from './servis.ts';
+// 4720: firmanın depodan aldığı kalem için aynı özet; kalemi kilitler.
+export { firmaSevkiOzeti } from './servis.ts';
 
-// Satış faturasına sevk seçimi (302 a, Finans): siparişin emirlerini taşıyan işler; iptal edilenler `iptal: true` ile döner.
+// Satış faturasına sevk seçimi (302 a, Finans): siparişin emirlerini taşıyan işler ve firmanın aldıkları; iptal edilenler `iptal: true` ile döner.
 export { siparisinSevkleri } from './servis.ts';
 // 3429-3 F4: emirsiz satış kalemi (sipariş kaynağı): sipariş değişince işe girmemiş kalem kaldırılır; işe girmiş kalem siparişte kilitlidir.
 export { sevkeBagliSiparisSatirlari, siparisDegistiYansit } from './servis.ts';
 export type { SiparisSevki } from './servis.ts';
 
 // Depo son çıkışı ve kabulü (960, 962 a): stok listeyi okur, komutunu kendi işlemiyle aynı transaction'da yazar.
-export { depoBekleyenleri, depoCikisiniGeriAl, depoCikisiYaz, depoKabuluYaz, depoKalemiAl, hareketsizFasonAdimi } from './tum-isler.ts';
+export { depoBekleyenleri, depoCikisiniGeriAl, depoCikisiYaz, depoKabuluYaz, depoKalemiAl, hareketsizFasonAdimi, urunKalemininEmri } from './tum-isler.ts';
 // 4655 D4: emre bağlı, depo bırakabilecek hazır ürün ve fason gidişleri (anahtar Tüm işler serbest bırakma komutunundur).
 export { depoBirakilacaklari, type DepoBirakilacak } from './tum-isler.ts';
 // 4699: fasona gidecek, giden ve firmadaki adet (Depo işleri ve Üretim emri işleri).

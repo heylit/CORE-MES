@@ -30,7 +30,11 @@ function hamVeri(ek: (h: FinansHamVerisi) => void = () => {}): FinansHamVerisi {
 }
 
 const SIPARISLER = { siparisler: [{ id: 3, no: 'SS-2026-001', durum: 'onayli', siparisTarihi: '2026-09-20', musteriSiparisNo: 'PO-9' }] };
-const SEVKLER = { sevkler: [{ id: 11, tarih: '2026-10-08', belgeNo: 'IR-5', durum: 'tamamlandi' }, { id: 12, tarih: '2026-10-09', belgeNo: null, durum: 'planlandi' }] };
+const SEVKLER = { sevkler: [
+  { id: 11, kalemId: null, tarih: '2026-10-08', belgeNo: 'IR-5', durum: 'tamamlandi', adet: null },
+  { id: 12, kalemId: null, tarih: '2026-10-09', belgeNo: null, durum: 'planlandi', adet: null },
+  { id: null, kalemId: 11, tarih: '2026-10-10', belgeNo: null, durum: 'tamamlandi', adet: '4.0000' },
+] };
 
 function ac(ham: FinansHamVerisi, tur: OlayTuru, party = '') {
   const istekler = sunucuKur(YAZAN, {
@@ -90,7 +94,33 @@ describe('iade ve sipariş seçimi (260 a)', () => {
     fireEvent.click(within(p).getByRole('button', { name: /Satışı kaydet/ }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
     const govde = yazmalar(istekler)[0]!.govde as Record<string, unknown>;
-    expect([govde['siparisId'], govde['sevkiyatIsiId']]).toEqual([3, 11]);
+    expect([govde['siparisId'], govde['sevkiyatIsiId'], govde['sevkKalemiId']]).toEqual([3, 11, undefined]);
+  });
+
+  it('firmanın depodan aldığı ürün adediyle listelenir; seçilince kalemi gövdeye girer, faturalıysa seçilemez (4720)', async () => {
+    const { istekler, p } = ac(hamVeri(), 'satis', FIRMA);
+    const siparis = within(p).getByLabelText(/Sipariş/) as HTMLSelectElement;
+    await waitFor(() => expect(siparis.textContent).toContain('SS-2026-001'));
+    fireEvent.change(siparis, { target: { value: '3' } });
+    const sevk = within(p).getByLabelText(/Sevk/) as HTMLSelectElement;
+    await waitFor(() => expect(sevk.textContent).toContain('Firma aldı'));
+    const secenek = [...sevk.options].find((o) => o.textContent === '10 Eki · Firma aldı · 4 adet')!;
+    expect(secenek.disabled).toBe(false);
+    fireEvent.change(sevk, { target: { value: secenek.value } });
+    fireEvent.change(within(p).getByLabelText(/^Tutar/), { target: { value: '100' } });
+    fireEvent.click(within(p).getByRole('button', { name: /Satışı kaydet/ }));
+    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+    const govde = yazmalar(istekler)[0]!.govde as Record<string, unknown>;
+    expect([govde['siparisId'], govde['sevkiyatIsiId'], govde['sevkKalemiId']]).toEqual([3, undefined, 11]);
+    cleanup();
+    const faturali = ac(hamVeri((h) => { h.belgeler.push({ ...h.belgeler[0]!, id: 3, belgeNo: 'SF-3', sevkKalemiId: 11 }); }), 'satis', FIRMA).p;
+    const siparis2 = within(faturali).getByLabelText(/Sipariş/) as HTMLSelectElement;
+    await waitFor(() => expect(siparis2.textContent).toContain('SS-2026-001'));
+    fireEvent.change(siparis2, { target: { value: '3' } });
+    const sevk2 = within(faturali).getByLabelText(/Sevk/) as HTMLSelectElement;
+    await waitFor(() => expect(sevk2.textContent).toContain('Firma aldı'));
+    expect([...sevk2.options].map((o) => o.disabled)).toEqual([false, false, false, true]);
+    expect(sevk2.options[3]!.textContent).toBe('10 Eki · Firma aldı · 4 adet · Faturalandı (SF-3)');
   });
 
   it('iptal edilmemiş satış faturası olan sevk "Faturalandı" yazar ve seçilemez (FNS-68)', async () => {

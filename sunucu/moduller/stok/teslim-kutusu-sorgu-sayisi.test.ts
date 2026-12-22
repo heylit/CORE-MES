@@ -9,9 +9,10 @@ import { ISLEMLER } from '#paylasilan/islemler.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
-import { istasyonlarinIsMalzemeleri, istasyonlaraYoldaki, istasyonlardanEmirTeslimleri, istasyonRezervPaylari } from './disari.ts';
+import { istasyonlarinIsMalzemeleri, istasyonlaraYoldaki, istasyonlardanEmirTeslimleri } from './disari.ts';
+import { binde } from './kurallar.ts';
 import { cikisYap, isMalzemeleri, istasyonSepetleri, malKabulYap, teslimAl, teslimGonder, uretimHazirligi } from './servis.ts';
-import { emirsizSatirlariBol, konumdakiSerbest } from './servis/rezerv-emri.ts';
+import { emirsizSatirlariBol, kaynakPaylari, konumdakiSerbest, type EmirsizKaynak } from './servis/rezerv-emri.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 1868: Teslim al'daki iş malzemeleri ve iki sepet, istasyondaki her adım ve girdi için ayrı sorgu atıyordu (terminal dakikada bir
@@ -176,7 +177,7 @@ describe('teslim kutusu sorgu sayısı (gerçek PostgreSQL)', () => {
     for (const ist of [a, x]) {
       const beklenen = await tekTek(ist);
       assert.ok(beklenen.length > 0);
-      assert.deepEqual(toplu.filter((t) => t.istasyonId === ist).map(({ istasyonId: _i, tasinanStatuleri: _t, ...is }) => is), beklenen);
+      assert.deepEqual(toplu.filter((t) => t.istasyonId === ist).map(({ istasyonId: _i, ...is }) => is), beklenen);
     }
     assert.deepEqual(await tx((db) => istasyonlarinIsMalzemeleri(db, [])), []);
     // Ek istasyonların işi yok: artış istasyon başına sorgu olurdu.
@@ -189,15 +190,20 @@ describe('teslim kutusu sorgu sayısı (gerçek PostgreSQL)', () => {
     assert.equal(await say([x, ...ek]), await say([x]));
   });
 
-  test('emirsiz stoğun emir payları sepetin gösterdiğiyle aynıdır; emir eklenince sorgu sayısı değişmez', async () => {
-    const emir = (await tx((db) => istasyonRezervPaylari(db, [x])))[0]!.uretimEmriId;
-    const sepet = (await tx((db) => istasyonSepetleri(db, k, x, emir))).cikan.filter((s) => s.rezervPayi === true);
-    const olcum = () => sorguSay((db) => istasyonRezervPaylari(db, [x]));
-    const [paylar, once] = await olcum();
-    assert.deepEqual(paylar.filter((p) => p.uretimEmriId === emir).map((p) => [p.malzemeId, p.statuId, p.miktar]), sepet.map((s) => [s.malzemeId, s.statuId, s.miktar]));
+  test('kaynağın emir payları sepetin gösterdiğiyle aynıdır; emir ve konum eklenince sorgu sayısı değişmez', async () => {
+    const b = (await o().sahip.tek<{ malzemeId: number; statuId: number; konumId: number; partiId: number; emir: number }>(
+      `SELECT b.malzeme_id AS "malzemeId", b.statu_id AS "statuId", b.konum_id AS "konumId", b.parti_id AS "partiId", (SELECT min(r.uretim_emri_id) FROM stok_rezerve r WHERE r.malzeme_id = b.malzeme_id AND r.statu_id = b.statu_id) AS emir
+         FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE k.istasyon_id = $1 AND b.statu_id IS NOT NULL`, [x]))!;
+    const olcum = (kaynaklar: EmirsizKaynak[]) => sorguSay(async (db) => { const p = await kaynakPaylari(db, kaynaklar); return kaynaklar.map((y) => p(y)); });
+    const kaynak = { ...b, serbest: '50' };
+    const sepet = (await tx((db) => istasyonSepetleri(db, k, x, b.emir))).cikan.filter((s) => s.rezervPayi === true);
+    const [[paylar], once] = await olcum([kaynak]);
+    assert.deepEqual(paylar!.filter((p) => p.uretimEmriId === b.emir).map((p) => p.miktar), sepet.map((s) => binde(s.miktar)));
     assert.ok(sepet.length > 0);
-    await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) SELECT malzeme_id, statu_id, $1, 2 FROM stok_rezerve WHERE uretim_emri_id = $2 AND statu_id IS NOT NULL LIMIT 1', [await emirAc(true), emir]);
-    const [sonra, n] = await olcum();
-    assert.deepEqual([sonra.length, n], [paylar.length + 1, once]);
+    await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) VALUES ($1, $2, $3, 2)', [b.malzemeId, b.statuId, await emirAc(true)]);
+    const konumId = (await o().sahip.tek<{ id: number }>('SELECT id FROM stok_konum WHERE id <> $1 ORDER BY id LIMIT 1', [b.konumId]))!.id;
+    await o().sahip.sorgu('INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, miktar, ilk_giris) VALUES ($1, $2, $3, $4, 7, now())', [b.malzemeId, konumId, b.partiId, b.statuId]);
+    const [[sonra], n] = await olcum([kaynak, { ...kaynak, konumId, serbest: '7' }]);
+    assert.deepEqual([sonra!.length, n], [paylar!.length + 1, once]);
   });
 });

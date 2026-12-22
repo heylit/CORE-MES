@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { KAYIT_GITMEDI, KAYIT_REDDI_OLAYI } from '../../../../../../arkon/web/src/data/gonderim-hatasi.ts';
 import { aqlPlani } from '../../../../../../arkon/web/src/data/muayene-lotu.ts';
 import { numuneReddiEksigi, numuneTeslimi, yoldaMi } from '../../../../../../arkon/web/src/data/numune.ts';
@@ -8,12 +8,13 @@ import { useYetki } from '../../../../ortak/veri/yetki.ts';
 import { useKaliteKuyrugu, useTerminalFormlari } from '../../../kalite-merkezi/disari.ts';
 import { sayi, iki } from '../cekirdek/bicim.ts';
 import { useArkon } from '../veri/baglam.ts';
+import { AdetAlani, SayimBolumu, type KaliteSayimi } from './KaliteSayimi.tsx';
 import { NumuneOlcumu, kmNumunesi } from './NumuneOlcumu.tsx';
 import { FormSec } from './kalite-terminali/FormSec.tsx';
 import { KararKuyrugu } from './kalite-terminali/KararKuyrugu.tsx';
 import { kuyrukToplami } from './kalite-terminali/kurallar.ts';
 import './kalite-terminali/kalite-terminali.css';
-import { LOT_SINIFLARI, NUMUNE_KART_TESLIMI_OLAYI, kaliteIstasyonuNumuneleri, lotKarariEksigi, lotKarariOku, lotSayisi, okutulanNumuneler } from './kurallar.ts';
+import { LOT_SINIFLARI, NUMUNE_KART_TESLIMI_OLAYI, kabulAdediOku, kabulAdediOnerisi, kaliteIstasyonuNumuneleri, lotKarariEksigi, lotKarariOku, lotSayisi, okutulanNumuneler } from './kurallar.ts';
 import type { Is, KaliteNumunesi, LotKarari, LotSinifi, Result } from './tipler.ts';
 
 // 564 1 b, 6 a, 600 a: kalite istasyonu terminalinin orta sütunu. Sayaç yerine iki iş: "Teslim al" ile gelen numunelerin Kabul/Red'i ve
@@ -22,10 +23,15 @@ import type { Is, KaliteNumunesi, LotKarari, LotSinifi, Result } from './tipler.
 // İlk parça numunesinin kararı Kalite Merkezi'nin uçlarıyla verilir: Kalite Merkezi'nde ya da bu terminalin karar kuyruğunda (2196-1 a).
 // 2196, 2196-2 a: kuyruk "kalite-merkezi.onayla" işlemi olana, formlar "kalite-merkezi.yaz" işlemi olana görünür; yetki kart okutan kişinindir.
 type Sekme = 'numune' | 'karar' | 'form';
+// Kabul'le girilen adet: kararı sunucu kaydedince yazılır (AQL ile tutmayan ya da reddedilen kararın adedi yazılmaz).
+const KAYIT_YOKLAMA_MS = 5000;
+interface BekleyenAdet { pkgId: string; at: number; adet: number }
 
 export function KaliteGorunumu(p: {
   istasyon: string; is: Is; izinli: boolean; olcebilir: boolean; soyle: (metin: string, ton: 'ok' | 'stop') => void; okut?: (() => void) | null;
+  sayim?: KaliteSayimi | null;
 }) {
+  const bekleyenAdet = useRef<BekleyenAdet | null>(null);
   const kuyruk = useKaliteKuyrugu();
   const formlar = useTerminalFormlari();
   const [sekme, sekmeYaz] = useState<Sekme>('numune');
@@ -46,19 +52,20 @@ export function KaliteGorunumu(p: {
       ) : null}
       {acik === 'karar' ? <KararKuyrugu kuyruk={kuyruk} soyle={p.soyle} />
         : acik === 'form' ? <FormSec bolum={`${p.istasyon} · ${p.is.no}${p.is.op ? ` ${p.is.op}` : ''}`} soyle={p.soyle} />
-          : <NumuneVeLot {...p} kuyrugaGec={kuyruk.onaylayabilir ? () => sekmeYaz('karar') : null} />}
+          : <NumuneVeLot {...p} sayim={p.sayim ?? null} bekleyenAdet={bekleyenAdet} kuyrugaGec={kuyruk.onaylayabilir ? () => sekmeYaz('karar') : null} />}
     </div>
   );
 }
 
-function NumuneVeLot({ istasyon, is: o, izinli, olcebilir, soyle, kuyrugaGec, okut = null }: {
+function NumuneVeLot({ istasyon, is: o, izinli, olcebilir, soyle, kuyrugaGec, okut = null, sayim, bekleyenAdet }: {
   istasyon: string; is: Is; izinli: boolean; olcebilir: boolean; soyle: (metin: string, ton: 'ok' | 'stop') => void; kuyrugaGec: (() => void) | null;
-  okut?: (() => void) | null;
+  okut?: (() => void) | null; sayim: KaliteSayimi | null; bekleyenAdet: MutableRefObject<BekleyenAdet | null>;
 }) {
   const { depo, kisi } = useArkon();
   const [numuneler, numunelerYaz] = useState<KaliteNumunesi[]>([]);
   const [sonuc, sonucYaz] = useState<Result | null>(null);
   const [olculen, olculenYaz] = useState<KaliteNumunesi | null>(null);
+  const [gidiyor, gidiyorYaz] = useState(false);
   const pkgId = o.pkg?.id ?? null;
 
   const yenile = useCallback(async () => {
@@ -68,20 +75,38 @@ function NumuneVeLot({ istasyon, is: o, izinli, olcebilir, soyle, kuyrugaGec, ok
   useEffect(() => {
     void yenile();
     return depo.Bus.on((m) => {
-      if (m.type === 'sample' || m.type === 'sample-result' || (m.type === '$merged' && (m.store === 'requests' || m.store === 'results'))) void yenile();
+      if (m.type === 'sample' || m.type === 'sample-result' || (m.type === '$merged' && (m.store === 'requests' || m.store === 'results')) || (m.type === '$db' && m.store === 'results' && m.id === pkgId)) void yenile();
     });
-  }, [depo, yenile]);
+  }, [depo, pkgId, yenile]);
   // Sunucunun reddi (rol, eksik, AQL ile tutmayan karar) burada görünür; yerel kopya sunucudakiyle tazelenir.
   useEffect(() => {
     const f = (e: Event) => {
       const d = (e as CustomEvent<{ store?: string; msg?: string }>).detail;
       if (d?.store !== 'results' && d?.store !== 'requests') return;
+      if (d.store === 'results') bekleyenAdet.current = null;
       soyle(`${KAYIT_GITMEDI} · ${d.msg || ''}`, 'stop');
       void yenile();
     };
     window.addEventListener(KAYIT_REDDI_OLAYI, f);
     return () => window.removeEventListener(KAYIT_REDDI_OLAYI, f);
-  }, [soyle, yenile]);
+  }, [bekleyenAdet, soyle, yenile]);
+  // 4718: karar kaydı gelince kabul edilen adet adıma sağlam yazılır. Adet yazma anındaki kalanla sınırlanır (arada sayılan parça ikinci kez
+  // yazılmaz); kimliği karar kaydınındır, aynı kararın adedi yeniden gönderilse de bir kez sayılır.
+  const kayitli = lotKarariOku(sonuc);
+  const kayitBekler = kayitli !== null && !kayitli.kayit;
+  // Bağlantı yokken verilen karar kuyruktan sonra gider ve bunu duyuran ileti yoktur: kayıt gelene dek belge aralıkla okunur.
+  useEffect(() => {
+    if (!kayitBekler) return undefined;
+    const t = setInterval(() => { void yenile(); }, KAYIT_YOKLAMA_MS);
+    return () => clearInterval(t);
+  }, [kayitBekler, yenile]);
+  useEffect(() => {
+    const b = bekleyenAdet.current;
+    if (b === null || !kayitli?.kayit || sonuc?.id !== b.pkgId || kayitli.at !== b.at || pkgId !== b.pkgId) return;
+    bekleyenAdet.current = null;
+    const adet = Math.min(b.adet, sayim?.kalan ?? 0);
+    if (kayitli.kayit.karar === 'Kabul' && adet > 0) sayim?.yaz?.(adet, `lot:${kayitli.kayit.no}`);
+  });
 
   // 3718 a: yoldaki numuneyi kalite teslim alır (refakat kartı okutarak ya da düğmeyle); damgayı sunucu yazar, ret iletisi KAYIT_REDDI ile gelir.
   const teslimAlabilir = izinli || olcebilir;
@@ -112,12 +137,16 @@ function NumuneVeLot({ istasyon, is: o, izinli, olcebilir, soyle, kuyrugaGec, ok
     soyle(status === 'rejected' ? `Numune reddedildi · ${r.no}` : `Numune kabul edildi · ${r.no}`, status === 'rejected' ? 'stop' : 'ok');
     await yenile();
   };
-  const lotKarariVer = async (lk: LotKarari) => {
+  const lotKarariVer = async (lk: LotKarari, adet: number) => {
     if (!izinli || !pkgId) return;
-    const res = ((await depo.DB.get('results', pkgId)) as Result | undefined) ?? ({ id: pkgId, no: o.no, meas: {}, pins: [] } as unknown as Result);
-    await depo.DB.put('results', { ...res, lotKarari: lk, at: Date.now() });
-    depo.Bus.send({ type: 'result', id: pkgId, no: o.no });
-    await yenile();
+    bekleyenAdet.current = adet > 0 ? { pkgId, at: lk.at, adet } : null;
+    gidiyorYaz(true);
+    try {
+      const res = ((await depo.DB.get('results', pkgId)) as Result | undefined) ?? ({ id: pkgId, no: o.no, meas: {}, pins: [] } as unknown as Result);
+      await depo.DB.put('results', { ...res, lotKarari: lk, at: Date.now() });
+      depo.Bus.send({ type: 'result', id: pkgId, no: o.no });
+      await yenile();
+    } finally { gidiyorYaz(false); }
   };
 
   return (
@@ -143,7 +172,8 @@ function NumuneVeLot({ istasyon, is: o, izinli, olcebilir, soyle, kuyrugaGec, ok
         {gelen.map((r) => <NumuneSatiri key={r.id} r={r} izinli={izinli} kuyrugaGec={kuyrugaGec} olc={() => olculenYaz(r)} karar={(s, n) => { void numuneKarari(r, s, n); }} />)}
       </section>
       {olculen ? <NumuneOlcumu r={olculen} yazabilir={olcebilir} kapat={() => { olculenYaz(null); void yenile(); }} /> : null}
-      {o.pkg && !o.empty ? <LotKarti is={o} sonuc={sonuc} izinli={izinli} ver={(lk) => { void lotKarariVer(lk); }} /> : null}
+      {o.pkg && !o.empty ? <LotKarti key={pkgId} is={o} sonuc={sonuc} izinli={izinli} sayim={sayim} ver={(lk, adet) => { void lotKarariVer(lk, adet); }} /> : null}
+      {o.pkg && !o.empty && sayim ? <SayimBolumu key={`sayim-${o.pkg.id}`} s={sayim} bekler={gidiyor || kayitBekler} reddedildi={kayitli?.karar === 'ret'} kararOnce={izinli && kayitli === null && !lotDurduruldu(o)} /> : null}
     </div>
   );
 }
@@ -219,16 +249,26 @@ function NumuneSatiri({ r, izinli, kuyrugaGec, olc, karar }: {
   );
 }
 
-function LotKarti({ is: o, sonuc, izinli, ver }: { is: Is; sonuc: Result | null; izinli: boolean; ver: (lk: LotKarari) => void }) {
+// Lot muayenesi durdurulan parçada karar verilemez.
+const lotDurduruldu = (o: Is): boolean => { const plan = aqlPlani(o.pkg); return !!plan && 'durduruldu' in plan; };
+
+function LotKarti({ is: o, sonuc, izinli, sayim, ver }: {
+  is: Is; sonuc: Result | null; izinli: boolean; sayim: KaliteSayimi | null; ver: (lk: LotKarari, adet: number) => void;
+}) {
   const [metin, metinYaz] = useState<Record<LotSinifi, string>>({ Kritik: '', Majör: '', Minör: '' });
   const [not, notYaz] = useState('');
   const plan = aqlPlani(o.pkg);
   const kayitli = lotKarariOku(sonuc);
   const bulunan = Object.fromEntries(LOT_SINIFLARI.map((s) => [s, lotSayisi(metin[s])])) as Record<LotSinifi, number | null | 'hata'>;
   const eksik = (k: LotKarari['karar']) => lotKarariEksigi(k, bulunan, not);
+  // Adet yalnız şu an yazılabiliyorsa sorulur; yazılamıyorsa karar yine verilir, kalan Sayım bölümünde görünür.
+  const [adetMetni, adetMetniYaz] = useState('');
+  const adetSorulur = sayim !== null && sayim.yaz !== null && sayim.kapali === null && sayim.kalan > 0;
+  const oneri = adetSorulur ? kabulAdediOnerisi(sayim.kalan, bulunan, sayim.ayrilan) : 0;
+  const adet = adetSorulur ? kabulAdediOku(adetMetni, oneri, sayim.kalan) : 0;
   const gonder = (karar: LotKarari['karar']) => {
-    if (eksik(karar)) return;
-    ver({ karar, bulunan: bulunan as Record<LotSinifi, number | null>, not: not.trim() || null, at: Date.now() });
+    if (eksik(karar) || (karar === 'kabul' && adet === 'hata')) return;
+    ver({ karar, bulunan: bulunan as Record<LotSinifi, number | null>, not: not.trim() || null, at: Date.now() }, karar === 'kabul' && adet !== 'hata' ? adet : 0);
   };
   return (
     <section className="tc-ay1-toplu" aria-label="Lot kararı">
@@ -265,8 +305,15 @@ function LotKarti({ is: o, sonuc, izinli, ver }: { is: Is; sonuc: Result | null;
             ))}
           </div>
           <textarea className="tc-ay1-kalite-not" rows={2} value={not} placeholder="Gerekçe (Red için zorunlu)" aria-label="Lot kararı gerekçesi" onChange={(e) => notYaz(e.target.value)} />
+          {adetSorulur ? (
+            <>
+              <div className="tc-ay1-toplu-satir"><AdetAlani etiket="Kabul edilen adet" metin={adetMetni} oneri={oneri} degis={adetMetniYaz} /></div>
+              {adet === 'hata' ? <small className="tc-ay1-hata">En çok {sayi(sayim.kalan)} parça kabul edilir.</small>
+                : <small className="tc-ay1-soluk">Kabul edilince {sayi(adet)} parça adıma sağlam yazılır.</small>}
+            </>
+          ) : null}
           <div className="tc-ay1-kalite-dugmeler">
-            <Dugme simge="check" disabled={!!eksik('kabul')} onClick={() => gonder('kabul')}>Kabul</Dugme>
+            <Dugme tur="birincil" simge="check" disabled={!!eksik('kabul') || adet === 'hata'} onClick={() => gonder('kabul')}>Kabul</Dugme>
             <Dugme tur="tehlike" simge="x" disabled={!!eksik('ret')} onClick={() => gonder('ret')}>Red</Dugme>
           </div>
           {eksik('ret') && eksik('kabul') ? <small className="tc-ay1-soluk">{eksik('kabul')}</small> : null}

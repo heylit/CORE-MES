@@ -166,6 +166,9 @@ describe('sevkiyat sipariş kalemi (3429-3 F4, gerçek PostgreSQL)', () => {
     assert.deepEqual(kaldirildi, [{ kaldirildi: true }], 'onay geri alınınca işe girmemiş kalem kaldırılır');
     // Risk D1: onaylı olmayan siparişin işi iptal edilince yük açık kayda dönmez, aday doğmaz.
     assert.equal((await istek('POST', `/sevkiyat/isler/${isId}/durum`, { durum: 'havuzda', tarih: gun(1), not: null })).durum, 200);
+    // 4720: depodan çıkmış yükün işi, çıkış depoda geri alınmadan iptal edilmez.
+    assert.equal((await istek('POST', `/sevkiyat/isler/${isId}/iptal-et`)).durum, 409);
+    assert.equal((await istek('POST', `/stok/depo-sevk/${kalemId}/geri-al`)).durum, 200);
     assert.equal((await istek('POST', `/sevkiyat/isler/${isId}/iptal-et`)).durum, 200);
     const acik = await o().sahip.sorgu<{ n: number }>(
       'SELECT count(*)::int AS n FROM sevkiyat_bekleyen WHERE satis_siparis_satiri_id = $1 AND kaldirildi IS NULL AND is_id IS NULL', [stoktan]);

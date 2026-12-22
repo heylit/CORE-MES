@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Simge, useBildirim, type BildirimTonu } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { YETKI_ADLARI } from '../cekirdek/sabitler.ts';
@@ -146,4 +146,33 @@ export const csvIndir = (ad: string, satirlar: readonly (readonly CsvHucresi[])[
 export function useYerelSecim<T>(anahtar: string, ilk: T): [T, (v: T) => void] {
   const [v, yaz] = useState<T>(() => yerel.oku<T>(anahtar) ?? ilk);
   return [v, useCallback((y: T) => { yaz(y); yerel.yaz(anahtar, y); }, [anahtar])];
+}
+
+// TV modunda yalnız pano ekranı kaplar: kabuk (yan menü, üst bant), Arkon'un gezinmesi ve çağrı bandı panonun altında
+// kalır, yazılar büyür (eski html.tv). Tam ekran belgeye istenir ki gövdeye açılan bildirimler de görünsün; tarayıcı izin
+// vermezse katman yine ekranı kaplar. Tarayıcının kendi çıkışı (Escape, F11) TV modunu da kapatır.
+export function useTvModu(): [boolean, () => void] {
+  const [tv, tvYaz] = useState(false);
+  useEffect(() => {
+    document.documentElement.classList.toggle('tc-ay-tv', tv);
+    return () => document.documentElement.classList.remove('tc-ay-tv');
+  }, [tv]);
+  useEffect(() => {
+    if (!tv) return undefined;
+    const degisti = () => { if (!document.fullscreenElement) tvYaz(false); };
+    const tus = (o: KeyboardEvent) => { if (o.key === 'Escape' && !document.fullscreenElement) tvYaz(false); };
+    document.addEventListener('fullscreenchange', degisti);
+    window.addEventListener('keydown', tus);
+    return () => { document.removeEventListener('fullscreenchange', degisti); window.removeEventListener('keydown', tus); };
+  }, [tv]);
+  useEffect(() => () => { if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined); }, []);
+
+  const tvDegistir = () => {
+    const ac = !tv;
+    tvYaz(ac);
+    const kok = document.documentElement;
+    if (ac && typeof kok.requestFullscreen === 'function' && !document.fullscreenElement) void kok.requestFullscreen().catch(() => undefined);
+    else if (!ac && document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+  };
+  return [tv, tvDegistir];
 }

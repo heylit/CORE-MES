@@ -1053,16 +1053,9 @@ describe('stok kuralları: test bulguları 16.1, 21.4, 17.3 (saf)', () => {
     assert.equal(sevkTeslimIsi({ tur: 'cikis', cikisNedeni: 'diger', aciklama: teslim }), null);
     assert.equal(sevkTeslimIsi({ tur: 'cikis', cikisNedeni: 'sevk', aciklama: null }), null);
   });
-  test('Soru 186 a faturaliSevkEngeli: işe bağlı iptal edilmemiş fatura geri almayı durdurur; tamamı iade edilmişse ya da başka işe bağlıysa durdurmaz', () => {
-    const f = (id: number, ek: Partial<Parameters<typeof faturaliSevkEngeli>[1][number]> = {}) =>
-      ({ id, tur: 'fatura' as const, belgeNo: `FAT-${String(id)}`, sevkiyatIsiId: 7, iadeBelgeId: null, toplam: '1200.00', ...ek });
-    const iade = (id: number, asil: number, toplam: string) => ({ id, tur: 'iade' as const, belgeNo: null, sevkiyatIsiId: null, iadeBelgeId: asil, toplam });
-    assert.equal(faturaliSevkEngeli(7, []), null);
-    assert.equal(faturaliSevkEngeli(7, [f(1, { sevkiyatIsiId: 8 }), f(2, { sevkiyatIsiId: null })]), null);
-    assert.equal(faturaliSevkEngeli(7, [f(1)]), 'Sevk faturalandı (FAT-1); stok çıkışı geri alınmaz. Önce faturayı iptal edin ya da iade kesin.');
-    assert.match(faturaliSevkEngeli(7, [f(1), iade(2, 1, '1199.99')]) ?? '', /FAT-1/, 'kısmi iade yetmez');
-    assert.equal(faturaliSevkEngeli(7, [f(1), iade(2, 1, '600'), iade(3, 1, '600.00')]), null);
-    assert.match(faturaliSevkEngeli(7, [f(1), iade(2, 1, '1200'), f(4, { belgeNo: null })]) ?? '', /\(#4\)/);
+  test('Soru 186 a faturaliSevkEngeli: sevki bağlayan fatura varsa geri alma numarasıyla durur', () => {
+    assert.equal(faturaliSevkEngeli([]), null);
+    assert.equal(faturaliSevkEngeli(['FAT-1', '#4']), 'Sevk faturalandı (FAT-1, #4); stok çıkışı geri alınmaz. Önce faturayı iptal edin ya da iade kesin.');
   });
 
   test('statü arama ve tanımlı statüler (K-X8): ad, malzeme ve mamül koduyla bulunur; stoklu statü tanımlı satırına düşmez', () => {

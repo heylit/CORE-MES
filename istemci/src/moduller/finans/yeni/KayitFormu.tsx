@@ -9,6 +9,7 @@ import { useForm } from '../../../ortak/veri/form.ts';
 import { yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
 import {
   acikKalemler, akisKomutu, aktifHesaplar, bosDegerler, cekDugmeleri, cekDurumKomutu, cekEkAlanIster, duzenliOdendiKomutu, firmaCoz,
+  firmaSevkiDegeri,
   firmaEtiketleri, gecerliKdvOranlari, OLAY_KATEGORILERI, OLAYLAR, olayTarafi, paraBirimleri, planAlloc, planOzeti, takiptekiCekler, vadeVarsayilani,
   type AkisDegerleri, type CekDurumu, type KomutSonucu, type OdemeSekli, type OlayTuru,
 } from './akislar.ts';
@@ -22,7 +23,7 @@ import { satisSevkleriOku, satisSiparisleriOku, useFinansKomutu, useFinansYetkis
 // Sunucunun alan adı formdakiyle aynı değil: hata ilgili alanın altına düşsün diye çevrilir.
 const SUNUCU_ALANLARI: Record<string, keyof AkisDegerleri> = {
   firmaId: 'party', tutar: 'amount', belgeTarihi: 'date', tarih: 'date', vade: 'due', kdvOrani: 'kdv', hesapId: 'hesap', kur: 'pbKur', aciklama: 'desc', belgeNo: 'fno',
-  siparisId: 'siparis', sevkiyatIsiId: 'sevk', gercekBakiye: 'gercek', neden: 'aciklama', kaynakHesapId: 'kaynak', hedefHesapId: 'hedef', satisTutari: 'satisTutari', alisTutari: 'alisTutari',
+  siparisId: 'siparis', sevkiyatIsiId: 'sevk', sevkKalemiId: 'sevk', gercekBakiye: 'gercek', neden: 'aciklama', kaynakHesapId: 'kaynak', hedefHesapId: 'hedef', satisTutari: 'satisTutari', alisTutari: 'alisTutari',
 };
 
 // Ön denetim iletisinin form hatalarındaki yeri: hiçbir alana bağlı değildir.
@@ -271,7 +272,9 @@ function SiparisAlanlari({ d, dg, V }: GovdeOzellikleri) {
   const sevkler = useQuery({ queryKey: ['finans', 'yeni', 'satis-sevkleri', siparisId], queryFn: () => satisSevkleriOku(siparisId!), enabled: siparisId !== null });
   const DURUM: Record<string, string> = { onayli: 'Onaylı', kapandi: 'Kapandı' };
   const SEVK: Record<string, string> = { havuzda: 'Bekliyor', planlandi: 'Planlandı', yolda: 'Yolda', tamamlandi: 'Teslim edildi' };
-  const sevkFaturasi = (id: number) => V.belgeler.find((b) => b.tur === 'fatura' && b.durum !== 'iptal' && b.sevkiyatIsiId === id) ?? null;
+  // 4720: firmanın depodan aldığı ürünün işi yoktur; faturası kalemine bağlanır.
+  const sevkFaturasi = (s: { id: number | null; kalemId: number | null }) =>
+    V.belgeler.find((b) => b.tur === 'fatura' && b.durum !== 'iptal' && (s.id === null ? b.sevkKalemiId === s.kalemId : b.sevkiyatIsiId === s.id)) ?? null;
   return (
     <>
       <Secim etiket="Sipariş (isteğe bağlı)" value={d.siparis} bosSecenek="Siparişsiz" onChange={(e) => dg({ siparis: e.target.value, sevk: '' })}
@@ -282,10 +285,11 @@ function SiparisAlanlari({ d, dg, V }: GovdeOzellikleri) {
       <select id="tc-fy-sevk" className="tc-alan-kutu" value={d.sevk} disabled={siparisId === null} onChange={(e) => dg({ sevk: e.target.value })}>
         <option value="">Sevksiz</option>
         {(sevkler.data?.sevkler ?? []).map((s) => {
-          const fat = sevkFaturasi(s.id);
+          const fat = sevkFaturasi(s);
+          const deger = s.id === null ? firmaSevkiDegeri(s.kalemId!) : String(s.id);
           return (
-            <option key={s.id} value={String(s.id)} disabled={fat !== null}>
-              {`${kisaTarih(s.tarih)}${s.belgeNo ? ' · ' + s.belgeNo : ''} · ${SEVK[s.durum] ?? s.durum}${fat ? ' · Faturalandı' + (fat.belgeNo ? ` (${fat.belgeNo})` : '') : ''}`}
+            <option key={deger} value={deger} disabled={fat !== null}>
+              {`${kisaTarih(s.tarih)}${s.belgeNo ? ' · ' + s.belgeNo : ''} · ${s.id === null ? `Firma aldı · ${Number(s.adet).toLocaleString('tr-TR', { maximumFractionDigits: 4 })} adet` : SEVK[s.durum] ?? s.durum}${fat ? ' · Faturalandı' + (fat.belgeNo ? ` (${fat.belgeNo})` : '') : ''}`}
             </option>
           );
         })}

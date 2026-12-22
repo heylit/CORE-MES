@@ -11,7 +11,7 @@ import { DEFTER_DEGER_BAYT_SINIRI, DEFTER_SATIR_SINIRI, caprazKurHatasi, defterF
 import { amortismanPlani, ayEkle, ayFarki, aylikAmortisman, birikmisAmortisman } from './kurallar.ts';
 import type { AmortismanGirdisi } from './kurallar.ts';
 import { beklenenOdemeKorumasi, yaklasanSiparisTahmini } from './kurallar.ts';
-import { iadeAsimi, iadeHatasi, satisBagiHatasi, satisSevkleri, sevkBagiHatasi } from './kurallar.ts';
+import { acikFaturaNolari, iadeAsimi, iadeHatasi, satisBagiHatasi, satisSevkleri, sevkBagiHatasi } from './kurallar.ts';
 import { SIPARIS_PLANI_EN_COK, siparisOdemePlaniHatasi } from './kurallar.ts';
 
 // ---------- para kuralları ----------
@@ -280,12 +280,25 @@ test('FNS-68: faturaya iptal edilmemiş teslimat sevki bağlanır; bilinen firma
   assert.match(sevkBagiHatasi(fatura, sevk, { belgeNo: null }) ?? '', /^Bu sevk zaten faturalandı; önce/);
 });
 
+test('Soru 186 a: iptal edilmemiş fatura sevki bağlar; tamamı iade edilmişse bağlamaz, kısmi iade yetmez', () => {
+  const f = (id: number, ek: Partial<Parameters<typeof acikFaturaNolari>[0][number]> = {}) =>
+    ({ id, tur: 'fatura' as const, belgeNo: `FAT-${String(id)}`, iadeBelgeId: null, toplam: '1200.00', ...ek });
+  const iade = (id: number, asil: number, toplam: string) => ({ id, tur: 'iade' as const, belgeNo: null, iadeBelgeId: asil, toplam });
+  assert.deepEqual(acikFaturaNolari([]), []);
+  assert.deepEqual(acikFaturaNolari([f(1)]), ['FAT-1']);
+  assert.deepEqual(acikFaturaNolari([f(1), iade(2, 1, '1199.99')]), ['FAT-1']);
+  assert.deepEqual(acikFaturaNolari([f(1), iade(2, 1, '600'), iade(3, 1, '600.00')]), []);
+  assert.deepEqual(acikFaturaNolari([f(1), iade(2, 1, '1200'), f(4, { belgeNo: null })]), ['#4']);
+});
+
 test('302 a: satış formu siparişin iptal edilmemiş sevk işlerini iş başına bir kez, geldiği sırayla gösterir', () => {
-  const satir = (isId: number, ek: Partial<{ tarih: string; belgeNo: string | null; durum: string; iptal: boolean }> = {}) => ({ isId, tarih: '2026-10-10', belgeNo: null, durum: 'tamamlandi', iptal: false, ...ek });
+  const satir = (isId: number | null, ek: Partial<Parameters<typeof satisSevkleri>[0][number]> = {}) => ({ isId, kalemId: 40, tarih: '2026-10-10', belgeNo: null, durum: 'tamamlandi', adet: '2.0000', iptal: false, ...ek });
   assert.deepEqual(satisSevkleri([satir(5, { belgeNo: 'IR-1' }), satir(5, { belgeNo: 'IR-1' }), satir(6, { iptal: true }), satir(7, { tarih: '2026-10-12', durum: 'planlandi' })]), [
-    { id: 5, tarih: '2026-10-10', belgeNo: 'IR-1', durum: 'tamamlandi' },
-    { id: 7, tarih: '2026-10-12', belgeNo: null, durum: 'planlandi' },
+    { id: 5, kalemId: null, tarih: '2026-10-10', belgeNo: 'IR-1', durum: 'tamamlandi', adet: null },
+    { id: 7, kalemId: null, tarih: '2026-10-12', belgeNo: null, durum: 'planlandi', adet: null },
   ]);
+  assert.deepEqual(satisSevkleri([satir(null, { kalemId: 41 }), satir(null, { kalemId: 42, adet: '3.0000' })]).map((s) => [s.id, s.kalemId, s.adet]), [[null, 41, '2.0000'], [null, 42, '3.0000']],
+    'firmanın aldığı kalemler işsizdir ve ayrı satırdır');
   assert.deepEqual(satisSevkleri([]), []);
 });
 

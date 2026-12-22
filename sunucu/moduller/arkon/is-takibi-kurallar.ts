@@ -23,13 +23,6 @@ export interface TakipGirdisi {
   istek: { id: number; no: string; durum: string } | null;
   yerler: readonly { konum: string; miktar: string; istasyonId: number | null; buEmrin: boolean }[];
 }
-// Partisi emre bağlı olmayan yerdeki stok, emrin rezervi kadar onundur (terminal sepetiyle aynı bölme): yer, emrin payı ve kalanı diye ayrılır.
-export const rezervliYerler = (yerler: TakipGirdisi['yerler'], pay: (istasyonId: number) => number): TakipGirdisi['yerler'] => yerler.flatMap((y) => {
-  const p = y.buEmrin || y.istasyonId === null ? 0 : Math.min(pay(y.istasyonId), Number(y.miktar));
-  if (p <= 0) return [y];
-  const kalan = Number(y.miktar) - p;
-  return [{ ...y, miktar: miktarMetni(p), buEmrin: true }, ...(kalan > 0 ? [{ ...y, miktar: miktarMetni(kalan) }] : [])];
-});
 const acikIstekMi = (x: TakipGirdisi['istek']): x is NonNullable<TakipGirdisi['istek']> => x !== null && x.durum !== 'teslim' && x.durum !== 'iptal';
 const YETMEYEN: Pick<TakipMalzemesi, 'elde' | 'gelecek' | 'eksik' | 'gelenSayisi' | 'istenecek' | 'acikIstek'> = { elde: null, gelecek: null, eksik: null, gelenSayisi: 0, istenecek: null, acikIstek: null };
 

@@ -12,7 +12,7 @@ import { tesisGunu } from '#paylasilan/zaman.ts';
 import type { z } from 'zod';
 import { esikKuru, onayDurumuHatasi, onayEsigi, onayGerekliMi, kanonikKomut, tedarikciAlacagiGecisHatasi, tlKarsiligi } from './kurallar.ts';
 import { onayBekliyorBildir, onayBekliyorKapat, onaySonucuBildir } from './onay-bildirimi.ts';
-import type { OnayTuru } from './kurallar.ts';
+import type { OnayTuru, SatisSevkiSatiri } from './kurallar.ts';
 import { createHash } from 'node:crypto';
 import type { TedarikciAlacagi, TedarikciAlacaklariCevabi, TedarikciAlacagiDurumYazimi } from '#paylasilan/sozlesme/finans.ts';
 import { beyanIsaretHatasi, cekVadeHatasi, faizSec, gunlukSkorHesapla, ileriTarihHatasi, ILERI_BELGE_GUNU, kasaBakiyesiHatasi, kurEskiHatasi, ileriTarihliKurSirasi, pasifeAlmaEngeli, topluKurCiftiKarari, topluKurFaizKarari, vergiTakvimi } from './kurallar.ts';
@@ -38,7 +38,7 @@ import type {
 } from '#paylasilan/sozlesme/finans.ts';
 import { cakisma } from '#cekirdek/hata.ts';
 import {
-  belgeDuzeltmeHatasi, cekGecisiHatasi, tahsilatSevki, iadeAsimi, iadeHatasi, satisBagiHatasi, satisSevkleri, sevkBagiHatasi, siparisBagiHatasi, siparisOdemePlaniHatasi, dagitimHesapla, farkTutar, firmaEsle, firmaYonaUygunMu, geriAlinanDurum, hesapAcilisHatasi,
+  belgeDuzeltmeHatasi, cekGecisiHatasi, tahsilatSevki, iadeAsimi, iadeHatasi, satisBagiHatasi, satisSevkleri, sevkBagiHatasi, acikFaturaNolari, FIRMA_SEVKI_YOK, SEVK_TEK_BAG, siparisBagiHatasi, siparisOdemePlaniHatasi, dagitimHesapla, farkTutar, firmaEsle, firmaYonaUygunMu, geriAlinanDurum, hesapAcilisHatasi,
   caprazKurHatasi, defterFarki, gecerliKdvOranlari, genelKdvOrani, hesapPasifHatasi, kdvDahildenNet, kdvOraniGecerliMi, mahsupTutarlari,
   genelGiderSaatBasi, maliyetYazimi, amortismanPlani, ayEkle, aylikAmortisman, birikmisAmortisman, beklenenOdemeKorumasi, gunEkle, yaklasanSiparisTahmini,
 } from './kurallar.ts';
@@ -221,6 +221,10 @@ const PARA_KISITLARI: KisitEslemesi = {
   finans_kdv_orani_tekil: 'Bu oran aynı başlangıç tarihiyle zaten kayıtlı.',
   finans_kdv_orani_bitis: { ileti: 'Bitiş tarihi başlangıçtan sonra olmalı.', alan: 'gecerlilikBitis' },
   finans_belge_siparis: 'Satın alma siparişi bulunamadı.',
+  finans_belge_sevk_kalemi: { ileti: FIRMA_SEVKI_YOK, alan: 'sevkKalemiId' },
+  finans_belge_sevk_kalemi_siparisli: { ileti: 'Sevk bağı yalnız siparişle birlikte girilir.', alan: 'sevkKalemiId' },
+  finans_belge_sevk_tek_bag: { ileti: SEVK_TEK_BAG, alan: 'sevkKalemiId' },
+  finans_belge_sevk_kalemi_tek: { ileti: 'Bu sevk zaten faturalandı; önce o faturayı iptal edin.', alan: 'sevkKalemiId' },
   finans_belge_sevk: { ileti: 'Sevk işi bulunamadı.', alan: 'sevkiyatIsiId' },
   finans_belge_satis_siparisi: { ileti: 'Sipariş bulunamadı.', alan: 'siparisId' },
   finans_belge_iade: { ileti: 'İade faturası asıl faturaya bağlıdır ve satış ya da alış iadesi kategorisindedir.', alan: 'kategori' },
@@ -377,7 +381,8 @@ async function iadeDenetle(db: Db, g: G<typeof belgeEkleGovdesi>): Promise<Belge
   const hata = iadeHatasi(asil, g);
   if (hata) throw dogrulama(hata, 'iadeBelgeId');
   if (!asil) throw dogrulama('İade edilen fatura bulunamadı.', 'iadeBelgeId');
-  if ((g.siparisId !== null && g.siparisId !== asil.siparisId) || (g.sevkiyatIsiId !== null && g.sevkiyatIsiId !== asil.sevkiyatIsiId)) {
+  if ((g.siparisId !== null && g.siparisId !== asil.siparisId) || (g.sevkiyatIsiId !== null && g.sevkiyatIsiId !== asil.sevkiyatIsiId)
+    || (g.sevkKalemiId !== null && g.sevkKalemiId !== asil.sevkKalemiId)) {
     throw dogrulama('İade faturasının siparişi ve sevki asıl faturanınkidir.', 'siparisId');
   }
   return asil;
@@ -393,7 +398,10 @@ export function satisSiparisleriCozucusuKaydet(cozucu: SatisSiparisleriCozucusu 
 export type SevkIsiOzetiCozucusu = (db: Db, id: number) => Promise<{ tur: string; firmaId: number | null; siparisId: number | null; iptal: boolean } | null>;
 let sevkIsiOzetiCozucu: SevkIsiOzetiCozucusu | null = null;
 export function sevkIsiOzetiCozucusuKaydet(cozucu: SevkIsiOzetiCozucusu | null): void { sevkIsiOzetiCozucu = cozucu; }
-export type SatisSevkleriCozucusu = (db: Db, siparisId: number) => Promise<{ isId: number; tarih: string; belgeNo: string | null; durum: string; iptal: boolean }[]>;
+// 4720: firmanın depodan aldığı kalemin özeti; kalemi kilitler (çıkışın geri alınması faturayla sıralanır).
+let firmaSevkiOzetiCozucu: SevkIsiOzetiCozucusu | null = null;
+export function firmaSevkiOzetiCozucusuKaydet(cozucu: SevkIsiOzetiCozucusu | null): void { firmaSevkiOzetiCozucu = cozucu; }
+export type SatisSevkleriCozucusu = (db: Db, siparisId: number) => Promise<SatisSevkiSatiri[]>;
 let satisSevkleriCozucu: SatisSevkleriCozucusu | null = null;
 export function satisSevkleriCozucusuKaydet(cozucu: SatisSevkleriCozucusu | null): void { satisSevkleriCozucu = cozucu; }
 // Satış formundaki sevk seçimi (302 a).
@@ -415,13 +423,21 @@ async function satisBagiDenetle(db: Db, g: G<typeof belgeEkleGovdesi>): Promise<
     if (siparisOzetiCozucu === null) throw new Error('Sipariş özeti çözücüsü kayıtlı değil (kablolama).');
     siparis = (await siparisOzetiCozucu(db, g.siparisId)) ?? undefined;
   }
-  const hata = satisBagiHatasi({ yon: g.yon, tur: g.tur, firmaId: g.firmaId, sevkVar: g.sevkiyatIsiId !== null }, siparis);
-  if (hata) throw dogrulama(hata, g.siparisId === null ? 'sevkiyatIsiId' : 'siparisId');
-  if (g.sevkiyatIsiId === null) return;
-  if (sevkIsiOzetiCozucu === null) throw new Error('Sevk işi özeti çözücüsü kayıtlı değil (kablolama).');
-  const sevkHatasi = sevkBagiHatasi(g, await sevkIsiOzetiCozucu(db, g.sevkiyatIsiId), await sorgular.sevkFaturasi(db, g.sevkiyatIsiId));
-  if (sevkHatasi) throw dogrulama(sevkHatasi, 'sevkiyatIsiId');
+  const alan = g.sevkKalemiId === null ? 'sevkiyatIsiId' : 'sevkKalemiId';
+  if (g.sevkiyatIsiId !== null && g.sevkKalemiId !== null) throw dogrulama(SEVK_TEK_BAG, alan);
+  const hata = satisBagiHatasi({ yon: g.yon, tur: g.tur, firmaId: g.firmaId, sevkVar: g.sevkiyatIsiId !== null || g.sevkKalemiId !== null }, siparis);
+  if (hata) throw dogrulama(hata, g.siparisId === null ? alan : 'siparisId');
+  const sevkId = g.sevkiyatIsiId ?? g.sevkKalemiId;
+  if (sevkId === null) return;
+  const cozucu = g.sevkKalemiId === null ? sevkIsiOzetiCozucu : firmaSevkiOzetiCozucu;
+  if (cozucu === null) throw new Error('Sevk özeti çözücüsü kayıtlı değil (kablolama).');
+  const sevk = await cozucu(db, sevkId);
+  if (sevk === null && g.sevkKalemiId !== null) throw dogrulama(FIRMA_SEVKI_YOK, alan);
+  const sevkHatasi = sevkBagiHatasi(g, sevk, await sorgular.sevkFaturasi(db, { isId: g.sevkiyatIsiId, kalemId: g.sevkKalemiId }));
+  if (sevkHatasi) throw dogrulama(sevkHatasi, alan);
 }
+// Soru 186 a: sevki bağlayan faturaların numaraları (iptal ya da tamamı iade edilen bağlamaz). Boşsa çıkış geri alınabilir, iş iptal edilebilir.
+export const acikSevkFaturaNolari = async (db: Db, b: sorgular.SevkBagi): Promise<string[]> => acikFaturaNolari(await sorgular.sevkFaturalari(db, b));
 
 // Dağıtımlar: her satır belgenin para birimine göre hesaplanır (K-9); sınırları tetikleyici denetler.
 async function dagit(db: Db, odemeId: number, odemePb: string, satirlar: readonly DagitimIstegi[], tarih: string, kisi: number): Promise<void> {
@@ -453,7 +469,8 @@ export function belgeEkle(db: Db, k: Kullanici, g: G<typeof belgeEkleGovdesi>, k
     const asil = g.tur === 'iade' ? await iadeDenetle(db, g) : null;
     if (asil === null) await firmaDenetle(db, g.firmaId, g.yon);
     await kdvDenetle(db, g.kdvOrani, g.belgeTarihi);
-    const bag = asil === null ? { siparisId: g.siparisId, sevkiyatIsiId: g.sevkiyatIsiId } : { siparisId: asil.siparisId, sevkiyatIsiId: asil.sevkiyatIsiId };
+    const bag = asil === null ? { siparisId: g.siparisId, sevkiyatIsiId: g.sevkiyatIsiId, sevkKalemiId: g.sevkKalemiId }
+      : { siparisId: asil.siparisId, sevkiyatIsiId: asil.sevkiyatIsiId, sevkKalemiId: asil.sevkKalemiId };
     if (asil === null) await satisBagiDenetle(db, g);
     const kur = g.kur ?? (asil !== null ? asil.kur : await kayitKuru(db, g.paraBirimi, null, g.belgeTarihi));
     const id = await sorgular.belgeEkle(db, { ...g, kur, ...bag }, k.id);
@@ -944,7 +961,7 @@ export function duzenliOdendi(db: Db, k: Kullanici, id: number, g: G<typeof duze
     return belgeEkle(db, k, {
       yon: 'gider', tur: faturasiz ? 'faturasiz' : 'fatura', kategori: d.kategori as Belge['kategori'], firmaId: d.firmaId, belgeNo: null, aciklama: d.ad,
       belgeTarihi: g.tarih, vade: g.tarih, paraBirimi: d.paraBirimi, kur: '1.000000', tutar: net, kdvOrani: d.kdvOrani, tevkifatPay: null, tevkifatPayda: null,
-      duzenliOdemeId: id, pesin: { yontem: g.yontem, hesapId: g.hesapId, tarih: g.tarih }, cek: null, siparisId: null, sevkiyatIsiId: null, iadeBelgeId: null, onayId: null,
+      duzenliOdemeId: id, pesin: { yontem: g.yontem, hesapId: g.hesapId, tarih: g.tarih }, cek: null, siparisId: null, sevkiyatIsiId: null, sevkKalemiId: null, iadeBelgeId: null, onayId: null,
     }, true);
   });
 }

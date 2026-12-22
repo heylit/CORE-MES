@@ -225,6 +225,10 @@ test('4699: depoda son çıkış bekleyen gidiş siparişin nosunu, firmasını 
   const s = fasonSevkIsi(sevk(false), gidis4699({ firmaAd: null, siparisler: iki }));
   assert.deepEqual([s.tur, s.no, s.miktar, s.nereye, s.durum, s.aciklama], ['fason', 'ORN-SA-1 +1', '5', 'ORN A / ORN B', 'Gidecek', 'ORN-SA-1 · ORN A · 6 adet; ORN-SA-2 · ORN B · 4 adet']);
   assert.deepEqual(s.eylemler, [{ anahtar: 'sevk-et', kayitId: 55 }]);
+  // 4708: gidişi önceden yazılmış kalemin adedi pencerede değişmez; bilgi satıra taşınır, yoksa hiç yazılmaz.
+  assert.equal('adetSabit' in s, false);
+  assert.equal(fasonSevkIsi(sevkIsi({ kalemId: 55, is: 'cikis', kaynak: 'fason', uretimEmriId: 9, emirNo: 'ORN-UE-9', isEmriId: 77, opNo: 30, malzemeId: 1, malzemeAd: 'ORN Flanş', adet: '5.0000',
+    kabulAdet: null, firmaId: null, firmaAd: null, tasima: 'firma', tetiklendi: Z, erken: false, siparisSatirId: null, adetSabit: true }), gidis4699({})).adetSabit, true);
   const siparissiz = fasonSevkIsi(sevk(true), gidis4699({ siparisler: [] }));
   assert.deepEqual([siparissiz.no, siparissiz.nereye, siparissiz.durum, siparissiz.aciklama], [sevk(true).no, 'ORN Kaplama', 'Erken', 'Sipariş yok']);
 });

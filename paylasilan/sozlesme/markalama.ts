@@ -291,7 +291,8 @@ export const markalananMalzemeSemasi = z.object({
   sonZaman: zamanSemasi,
   lotlar: z.array(z.object({ lotNo: z.string().nullable(), malzemeKod: z.string().nullable(), tedarikciPartiNo: z.string().nullable(), dokumNo: z.string().nullable(), miktar: z.string() })),
   sevkler: z.array(z.object({
-    isId: z.number().int(), tarih: z.string(), durum: z.enum(SEVK_DURUMLARI), adet: z.string().nullable(),
+    // Firmanın depodan aldığı ürünün işi yoktur (null).
+    isId: z.number().int().nullable(), kalemId: z.number().int(), tarih: z.string(), durum: z.enum(SEVK_DURUMLARI), adet: z.string().nullable(),
     // Yalnız sevkiyat.oku taşıyana dolu; taşımayana null.
     firmaAdi: z.string().nullable(),
   })),

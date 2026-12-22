@@ -292,6 +292,12 @@ export const geriAlinmamisEmirsizSevkHareketleri = async (db: Db, malzemeId: num
       WHERE h.uretim_emri_id IS NULL AND h.malzeme_id = $1 AND h.aciklama IN ($2, $2 || $3) AND h.tur = 'cikis'
         AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
       ORDER BY h.id DESC`, [malzemeId, aciklama, ek])).map((r) => r.id);
+// Sevkin geri alınmamış çıkışlarının toplam adedi (4726); hareketi yoksa null.
+export const geriAlinmamisSevkAdedi = async (db: Db, uretimEmriId: number, aciklama: string, ek: string): Promise<string | null> =>
+  (await db.tek<{ adet: string | null }>(
+    `SELECT sum(h.miktar)::text AS adet FROM stok_hareketi h
+      WHERE h.uretim_emri_id = $1 AND h.aciklama IN ($2, $2 || $3) AND h.tur = 'cikis'
+        AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [uretimEmriId, aciklama, ek]))?.adet ?? null;
 // Sevkin geri alınmamış hareketleri (en yeniden): iş kimliği hareketin açıklamasındadır (red parçada ekiyle), geri alma bunlardan yazılır.
 export const geriAlinmamisSevkHareketleri = async (db: Db, uretimEmriId: number, aciklama: string, ek: string): Promise<number[]> =>
   (await db.sorgu<{ id: number }>(

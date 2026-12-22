@@ -2007,9 +2007,12 @@ async function birlesenGelen(db: Db, emirId: number, adim: { sira: number; opNo:
     - (k.ustEmirId === emirId && k.bolunmeSira === adim.sira ? k.adet : 0), 0);
 }
 
-const isEmriYazisi = (i: IsEmriSatiri, kaynaksiz: boolean, sira = i.sira): IsEmriYazisi => ({
+// Kopyanın kaynağı: 'atama' makine, kişi ve istasyonuyla kalır; 'istasyon' makinesi seçilmemiş iştir, istasyonun bütün terminallerinde
+// sıradadır (4639); 'bos' istasyonsuzdur, plan ya da planlama atayana kadar terminale gitmez.
+type KopyaKaynagi = 'atama' | 'istasyon' | 'bos';
+const isEmriYazisi = (i: IsEmriSatiri, kaynak: KopyaKaynagi, sira = i.sira): IsEmriYazisi => ({
   sira, opNo: i.opNo, operasyonTipiId: i.operasyonTipiId, ad: i.ad,
-  makineId: kaynaksiz ? null : i.makineId, kisiId: kaynaksiz ? null : i.kisiId, fasonFirmaId: i.fasonFirmaId, fasonFirmasiz: i.fasonFirmasiz, istasyonId: kaynaksiz ? null : i.istasyonId,
+  makineId: kaynak === 'atama' ? i.makineId : null, kisiId: kaynak === 'atama' ? i.kisiId : null, fasonFirmaId: i.fasonFirmaId, fasonFirmasiz: i.fasonFirmasiz, istasyonId: kaynak === 'bos' ? null : i.istasyonId,
   ayarSuresiDk: i.ayarSuresiDk, birimSureDk: i.birimSureDk, terminGun: i.terminGun, bagimlilik: i.bagimlilik, devirAdedi: i.devirAdedi,
   firePayiYuzde: i.firePayiYuzde, makineKullanimi: i.makineKullanimi, enKucukParca: i.enKucukParca, cevrimdeParca: i.cevrimdeParca, beklemeDk: i.beklemeDk, yenidenAyar: i.yenidenAyar, talimatSurumu: i.talimatSurumu,
   kontrolTuru: i.kontrolTuru, muayeneSuresiSaat: i.muayeneSuresiSaat, kontrolDisi: i.kontrolDisi, fasonTuru: i.fasonTuru,
@@ -2019,8 +2022,9 @@ const isEmriYazisi = (i: IsEmriSatiri, kaynaksiz: boolean, sira = i.sira): IsEmr
 
 // Üst emrin iş emirleri (aday, bileşen ve kontrol listesiyle) kola kopyalanır. İlk kopyalananın makinesi ya da kişisi boş başlar
 // (ilk sistemde ikinci parça atamasızdır); fason firması kalır. 4282: ana emir üst kayıt olunca bölünen adımda kimse kalmaz; partiler
-// o adımın atamasını alır (`ilkAtamaKalir`), yoksa hiçbir parti plan atamadan başlayamazdı.
-async function adimlariKopyala(db: Db, kisiId: number, kolId: number, kaynak: readonly IsEmriSatiri[], ilkSira: number, ilkAtamaKalir = false, koldakiOnculler: ReadonlyMap<number, number> = new Map()): Promise<void> {
+// o adımın atamasını alır ('atama'), yoksa hiçbir parti plan atamadan başlayamazdı. 4722: hatalı parçanın kolu aynı işi aynı istasyonda
+// yeniden yapar ('istasyon'); makinesi boş işin makine adayı anlamsızdır, kopyalanmaz (4639 ile aynı).
+async function adimlariKopyala(db: Db, kisiId: number, kolId: number, kaynak: readonly IsEmriSatiri[], ilkSira: number, ilkKaynak: KopyaKaynagi = 'bos', koldakiOnculler: ReadonlyMap<number, number> = new Map()): Promise<void> {
   const idler = kaynak.map((i) => i.id);
   const [adaylar, bilesenler, liste] = [await s.adaylariGetir(db, idler), await s.bilesenleriGetir(db, idler), await s.kontrolListesiGetir(db, idler)];
   const kopyalar: { kaynak: IsEmriSatiri; yeniId: number }[] = [];
@@ -2029,8 +2033,9 @@ async function adimlariKopyala(db: Db, kisiId: number, kolId: number, kaynak: re
   for (const [n, i] of kaynak.entries()) {
     const d = dugumler.get(i.id);
     const dugum = d === undefined ? null : { ad: d.dugum, malzemeNo: d.malzemeNo, kaynakOpNo: d.kaynakOpNo, birimCarpani: d.birimCarpani };
-    const yeni = await s.isEmriEkle(db, kolId, { ...isEmriYazisi(i, n === 0 && !fasonMu(i) && !ilkAtamaKalir, ilkSira + n), dugum });
-    for (const a of adaylar.filter((x) => x.isEmriId === i.id)) await s.adayEkle(db, yeni, a);
+    const kopyaKaynagi = n === 0 ? ilkKaynak : 'atama';
+    const yeni = await s.isEmriEkle(db, kolId, { ...isEmriYazisi(i, kopyaKaynagi, ilkSira + n), dugum });
+    for (const a of adaylar.filter((x) => x.isEmriId === i.id && (kopyaKaynagi !== 'istasyon' || x.makineId === null))) await s.adayEkle(db, yeni, a);
     for (const b of bilesenler.filter((x) => x.isEmriId === i.id)) await s.bilesenEkle(db, yeni, b);
     for (const m of liste.filter((x) => x.isEmriId === i.id)) await s.adimEkle(db, kolId, m.sira, m.ad, m.aciklama, yeni, m.asama, m.kontrol, m.zorunlu);
     kopyalar.push({ kaynak: i, yeniId: yeni });
@@ -2287,7 +2292,7 @@ async function dagit(
       continue;
     }
     const altEmirId = await altPartiyiAc(db, acanId, e, kendi, {
-      adimSira: adim.sira, adet: k.adet, emirTuru: k.emirTuru === e.emirTuru ? undefined : k.emirTuru, ilkAtamaKalir: ana.ustKayit,
+      adimSira: adim.sira, adet: k.adet, emirTuru: k.emirTuru === e.emirTuru ? undefined : k.emirTuru, ilkKaynak: ana.ustKayit ? 'atama' : 'bos',
     });
     await siradakiIstasyonuYaz(db, altEmirId);
     altEmirIdleri.push(altEmirId);
@@ -2327,7 +2332,8 @@ export async function bolmeDurumu(db: Db, e: UstEmirSatiri, kendi: readonly IsEm
 
 // Bölme (kilitli emir üzerinde, yetkisi çağıranda): planlamanın bölmesi ve terminalin hatalı parçası (1033 a) aynı kuralla böler.
 export async function kilitliEmriBol(
-  db: Db, acanId: number, e: UstEmirSatiri, g: { adimSira: number; adet: number; birlesmeOpNo?: number | null | undefined; emirTuru?: EmirTuru | undefined },
+  db: Db, acanId: number, e: UstEmirSatiri,
+  g: { adimSira: number; adet: number; birlesmeOpNo?: number | null | undefined; emirTuru?: EmirTuru | undefined; ilkKaynak?: KopyaKaynagi },
 ): Promise<number> {
   const id = e.id;
   const kendi = await s.isEmirleriGetir(db, [id]);
@@ -2345,7 +2351,7 @@ export async function kilitliEmriBol(
 // Alt partiyi (ya da kolu) açar ve adımlarını kopyalar; ana emrin adedine dokunmaz (çağıran yazar).
 async function altPartiyiAc(
   db: Db, acanId: number, e: UstEmirSatiri, kendi: readonly IsEmriSatiri[],
-  g: { adimSira: number; adet: number; birlesmeOpNo?: number | null | undefined; emirTuru?: EmirTuru | undefined; ilkAtamaKalir?: boolean },
+  g: { adimSira: number; adet: number; birlesmeOpNo?: number | null | undefined; emirTuru?: EmirTuru | undefined; ilkKaynak?: KopyaKaynagi },
 ): Promise<number> {
   const id = e.id;
   const birlesmeOpNo = g.birlesmeOpNo ?? null;
@@ -2365,7 +2371,7 @@ async function altPartiyiAc(
       : { kod: e.parcaRevizyonKodu, belgeId: e.parcaCizimBelgeId, revizyonId: e.parcaCizimRevizyonId },
   }, acanId);
   const birlesmeSira = birlesmeOpNo === null ? null : kendi.find((i) => i.opNo === birlesmeOpNo)?.sira ?? null;
-  await adimlariKopyala(db, acanId, altEmirId, kolAdimlari(kendi, g.adimSira, birlesmeSira), g.adimSira, g.ilkAtamaKalir === true);
+  await adimlariKopyala(db, acanId, altEmirId, kolAdimlari(kendi, g.adimSira, birlesmeSira), g.adimSira, g.ilkKaynak);
   return altEmirId;
 }
 
@@ -2399,7 +2405,7 @@ export async function adimlariKoy(db: Db, kisiId: number, emirId: number, onceki
     const kendi = await s.isEmirleriGetir(db, [emirId]);
     const dugum = a.dugum === undefined ? kalitim : a.dugum;
     const yeniId = await adimiYerineKoy(db, emirId, kendi, onceki, async (sira) => {
-      if (a.kopya !== undefined) return { ...isEmriYazisi(a.kopya, true, sira), opNo: a.opNo, tur: a.tur, ekAciklama: a.ekAciklama, dugum };
+      if (a.kopya !== undefined) return { ...isEmriYazisi(a.kopya, 'istasyon', sira), opNo: a.opNo, tur: a.tur, ekAciklama: a.ekAciklama, dugum };
       const girdi: IsEmriGirdisi = {
         sira, opNo: a.opNo, ad: a.ad, operasyonTipiId: a.operasyonTipiId, kaynak: null, istasyonId: a.istasyonId, ayarSuresiDk: a.ayarSuresiDk ?? null, birimSureDk: null,
         terminGun: null, bagimlilik: a.bagimlilik, devirAdedi: null, talimatSurumu: null, kontrolListesi: [], dugum,
@@ -2811,7 +2817,7 @@ export async function birlesmeAdimiBiterMi(db: Db, emirId: number, isEmri: IsEmr
     const kendi = [...await s.isEmirleriGetir(db, [kolId])].sort((a, b) => a.sira - b.sira);
     // Kopyanın üstteki öncülü kolda aynı OP'nin adımıdır (rework tekrarı); kolda yoksa kolun son adımı.
     const oncul = new Map([...opNo].flatMap(([id, op]) => { const a = kendi.find((i) => i.opNo === op) ?? kendi.at(-1); return a === undefined ? [] : [[id, a.id] as const]; }));
-    await adimlariKopyala(db, kisiId, kolId, kayma.kopya, (kendi.at(-1)?.sira ?? 0) + 1, true, oncul);
+    await adimlariKopyala(db, kisiId, kolId, kayma.kopya, (kendi.at(-1)?.sira ?? 0) + 1, 'atama', oncul);
     if ((await s.birlesmePlaniYaz(db, kolId, kayma.hedef.opNo, kol.surum)) === null) throw eskiSurum();
     await denetimYaz(db, {
       kisiId, yontem: 'POST', yol: '/uretim-emirleri/birlesme-kaydi', parametre: {}, modul: 'uretim-emirleri',
@@ -2844,6 +2850,12 @@ export async function ustuOnceKilitle(db: Db, emirId: number): Promise<void> {
   const e = await s.ustEmirBul(db, emirId);
   if (e === null || e.ustEmirId === null) return;
   if (e.birlesmeOpNo !== null || (await s.ustEmirBul(db, e.ustEmirId))?.ustKayit === true) await s.ustEmirBul(db, e.ustEmirId, true);
+}
+
+// 4726: ürünün depo çıkışı emrin bitişiyle sıralanır (stok çağırır).
+export async function sevkIcinEmriKilitle(db: Db, emirId: number): Promise<void> {
+  await ustuOnceKilitle(db, emirId);
+  await s.ustEmirBul(db, emirId, true);
 }
 
 // UE-PB6c: planlı birleşmeli kolun son iş emri bitince kol üstüne katılır; adedi (sağlam ve hurdasıyla, PB-K5) üste geçer, hurda

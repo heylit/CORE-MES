@@ -343,7 +343,11 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
   const remoteOk = (s: string, k?: Key): boolean => !!(SRV.on && session && SYNC.has(s) && !(s === 'kv' && LOCAL_KV.has(String(k))));
   // Sunucunun bu role okutmadığı depo istenmez; tabletteki eski kopya da gösterilmez (paylaşılan tablette başka rolün aynası olabilir).
   const okunmaz = (s: string): boolean => !!(SRV.on && session && !depoOkunur(s, session.user && session.user.role));
-  const memo: Record<string, Record<string, { u: number; doc: Doc }>> = {}; // store → id → { u, doc }
+  const memo: Record<string, Record<string, { u: number; doc: Doc; yazilan?: true }>> = {}; // store → id → { u, doc }
+  // 4718: sunucu bu depoların belgesine yazarken damga basar (lot kararının kaydı, numune teslimi). Yazılan kopya aynı sürümde olsa da damgasızdır;
+  // bellekten dönseydi kararı veren terminal kaydı sayfa yenilenene kadar göremezdi. Yazımdan sonraki ilk okuma sunucunun gövdesini alır.
+  const DAMGALANAN = new Set(['results', 'requests']);
+  const bellekteGuncel = (s: string, id: string, u: number): boolean => { const m = memo[s] && memo[s][id]; return !!m && m.u === u && !m.yazilan; };
   // Son bilinen sürüm ve taban cihazda da tutulur (kablo hâliyle; dosyalar özetle anılır, iki kez saklanmaz): uygulama çevrimdışı yeniden
   // açılınca bellek boştur; taban 0 ile giden yazma 409 alır ve tabansız birleştirmede tabletin değiştirdiği alanları sunucu ezer.
   const tabanAnahtari = (s: string, id: string): string => s + '\u0000' + id;
@@ -388,7 +392,7 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
       const t = await taban(s, id), base = t ? t.u : 0;
       try {
         const r = await api('PUT', '/doc/' + s + '/' + encodeURIComponent(id) + '?base=' + base, w);
-        tabanYaz(s, id, r && r.u, await yazilanTaban(s, v, w), w); return v;
+        tabanYaz(s, id, r && r.u, await yazilanTaban(s, v, w), w); if (DAMGALANAN.has(s)) memo[s][id].yazilan = true; return v;
       } catch (e: any) {
         if (e.status !== 409 || !e.body || !e.body.cur) throw e;
         const cur = e.body.cur, rd = await belgeCoz(s, cur.d), remote = s === 'kv' ? rd.v : rd;
@@ -430,7 +434,7 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
         const rows = await api('GET', '/doc/' + s + (tembel && s === 'pkgs' ? '?hazirsiz=1' : '')), m = memo[s] = memo[s] || {}, out: Doc[] = [], seen = new Set<Key>();
         for (const r of rows) {
           seen.add(r.id);
-          if (!(m[r.id] && m[r.id].u === r.u)) { const d = await belgeCoz(s, r.d); tabanYaz(s, r.id, r.u, s === 'kv' ? d.v : d, r.d); L.put(s, m[r.id].doc, s === 'kv' ? r.id : undefined).catch(() => {}); }
+          if (!bellekteGuncel(s, r.id, r.u)) { const d = await belgeCoz(s, r.d); tabanYaz(s, r.id, r.u, s === 'kv' ? d.v : d, r.d); L.put(s, m[r.id].doc, s === 'kv' ? r.id : undefined).catch(() => {}); }
           out.push(m[r.id].doc);
         }
         // başka cihazda silinenleri aynadan da sil (kuyrukta bekleyen yerel yazma yoksa)
@@ -449,7 +453,7 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
         if (r === undefined || r === null) return undefined;
         const m = memo[s] = memo[s] || {};
         // Aynı sürümün hazır verisiz liste kopyası bellekteyse tam belge yine çözülür (4214).
-        if (!(m[k] && m[k].u === r.u) || hazirVeriEksik(m[k].doc, r.d)) { const d = await belgeCoz(s, r.d); tabanYaz(s, k, r.u, s === 'kv' ? d.v : d, r.d); L.put(s, m[k].doc, s === 'kv' ? k : undefined).catch(() => {}); }
+        if (!bellekteGuncel(s, k, r.u) || hazirVeriEksik(m[k].doc, r.d)) { const d = await belgeCoz(s, r.d); tabanYaz(s, k, r.u, s === 'kv' ? d.v : d, r.d); L.put(s, m[k].doc, s === 'kv' ? k : undefined).catch(() => {}); }
         return m[k].doc;
       } catch (e: any) { if (e.offline) return aynaCoz(s, await L.get(s, k)); throw e; }
     },

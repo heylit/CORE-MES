@@ -364,6 +364,7 @@ export const fasonSevkiYansit = (db: Db, olay: Ilk<typeof servis.fasonSevkiYansi
 // 4410: gidiş düzeltmesinin stok reddi iletileri (düzelten modülün testleri ve ekranı aynı metni bekler).
 // 4708: siparişin fason sekmesi (kablolama): dönüş kaydının mal kabul numarası; yetki denetlemez.
 export { fasonDonusBelgeleri } from './servis/fason-gidis.ts';
+export { kalemdenCikanAdet } from './servis/dis-akis.ts';
 export { FASON_TERS_HEDEF_FIRMA, FASON_TERS_HEDEF_YOK, FASON_TERS_LOT_YOK } from './servis/dis-akis.ts';
 export const fasonGidisiDuzeltildiYansit = (db: Db, olay: Ilk<typeof servis.fasonGidisiDuzeltildiYansit>): Promise<void> =>
   akistan(db, 'fason', () => servis.fasonGidisiDuzeltildiYansit(db, olay));
@@ -641,10 +642,9 @@ export async function serbestRevizyonlari(db: Db, malzemeIdler: readonly number[
 // 4620 D7d3: emri açık olmayan stoklu üretim lotları ve lota ait bağlama engeli (D7d2 MRP okur; hedef emre bağlı koşullar çağıranda).
 export { emrinHazirlananLotuVar, sahipsizUretimLotlari } from './servis/uretim-lotu.ts';
 
-// 4705: operatörün iş panosu (Arkon). İstasyonların iş malzemeleri, onlara yoldaki teslimler, emirsiz stoktaki emir payları ve emirlerin
+// 4705: operatörün iş panosu (Arkon). İstasyonların iş malzemeleri, onlara yoldaki teslimler ve emirlerin
 // istasyonlardan çıkanı; sorgu sayısı emirle büyümez (taşınanın statü çözücüsü dışında). Yetki (stok.istek) ve iş merkezi kapsamı denetlenmez, çağıran korur.
 export { istasyonlarinIsMalzemeleri, type IstasyonIsMalzemesi } from './servis/uretim.ts';
-export { istasyonRezervPaylari, type IstasyonRezervPayi } from './servis/rezerv-emri.ts';
 export type { IstasyondanCikanTeslim, IstasyonEmirTeslimi } from './sorgular.ts';
 export const istasyonlaraYoldaki = (db: Db, istasyonIdleri: readonly number[]): Promise<sorgular.IstasyonEmirTeslimi[]> =>
   (istasyonIdleri.length === 0 ? Promise.resolve([]) : sorgular.istasyonlaraYoldaki(db, istasyonIdleri));

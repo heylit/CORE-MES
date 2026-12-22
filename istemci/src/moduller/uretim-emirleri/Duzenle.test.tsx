@@ -225,15 +225,31 @@ describe('4710 iş emirleri tablosunda kalem', () => {
     expect(within(p).queryByText('Ana makine')).toBeNull();
   });
 
-  it('kişiye verilmiş işte kimde olduğu yazılır; istasyonsuz işte makine nedeniyle kilitlidir', async () => {
+  it('kişiye verilmiş işte kimde olduğu yazılır', async () => {
     const veri = (ek: Partial<IsEmri>) => adimli({ isEmirleri: [isEmri(20, ek)] });
     sayfa(YAZAR, () => veri({ kaynak: { tur: 'kisi', id: 9, kod: null, ad: 'Deneme Operatör' } }));
     fireEvent.click(await kalem('OP 20 Örnek iş 20 düzenle'));
     expect(await within(await screen.findByRole('dialog')).findByText('İş şu an Deneme Operatör adına; makine seçerseniz o makineye geçer.')).toBeTruthy();
-    cleanup(); vi.unstubAllGlobals();
-    sayfa(YAZAR, () => veri({ kaynak: null, istasyon: null }));
+  });
+
+  it('istasyonu boş işte (rework kolu, bölünen parti) bütün istasyonların makinesi seçilir ve yazılır', async () => {
+    const istekler = sayfa(YAZAR, () => adimli({ isEmirleri: [isEmri(20, { kaynak: null, istasyon: null })] }), {
+      'GET /makineler': () => json(200, { makineler: [
+        { id: 4, kod: 'ORN-T1', ad: 'Örnek tezgah 1', istasyonId: 2, aktif: true }, { id: 6, kod: 'ORN-T3', ad: 'Örnek tezgah 3', istasyonId: 3, aktif: true },
+        { id: 7, kod: 'ORN-T4', ad: 'İstasyonsuz tezgah', istasyonId: null, aktif: true }, { id: 8, kod: 'ORN-T5', ad: 'Pasif tezgah', istasyonId: 3, aktif: false },
+      ] }),
+      'POST /adimli-emirler/5/adim-kaynagi': () => json(200, { emir: adimli({ surum: 5 }) }),
+    });
     fireEvent.click(await kalem('OP 20 Örnek iş 20 düzenle'));
-    expect(kilitli(await screen.findByRole('dialog'), 'Ana makine', 'İş emrinin istasyonu yok; makine seçilemez.').textContent).toBe('Seçilmedi');
+    const p = await screen.findByRole('dialog');
+    await within(p).findByRole('option', { name: 'ORN-T3 · Örnek tezgah 3' });
+    const makine = within(p).getByLabelText<HTMLSelectElement>('Ana makine');
+    expect([...makine.options].map((x) => x.text)).toEqual(['Seçilmedi', 'ORN-T1 · Örnek tezgah 1', 'ORN-T3 · Örnek tezgah 3']);
+    expect(within(p).getByText('İşin istasyonu yok, terminale gitmez. Makine seçince istasyonu da yazılır.')).toBeTruthy();
+    fireEvent.change(makine, { target: { value: '6' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    expect(yazilar(istekler).map((i) => [i.yol, i.govde])).toEqual([['/adimli-emirler/5/adim-kaynagi', { opNo: 20, kaynak: { tur: 'makine', id: 6 }, surum: 4 }]]);
   });
 
   it('yalnız adım yazma yetkisinde makineler, yalnız düzenleme yetkisinde ad kilitlidir', async () => {

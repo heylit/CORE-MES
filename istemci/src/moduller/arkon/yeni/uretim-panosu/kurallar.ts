@@ -132,8 +132,14 @@ export const makineBilgisi = (c: UretimPanosuCevabi, m: PanoMakinesi) => ({
   oee: c.makine?.oee.makineler.find((o) => o.makineId === m.id) ?? null,
 });
 
+export type Gun = 'bugun' | 'yarin';
+// Yarın için hedefi çıkmayan makineler: planında iş yok ya da hesaplanamıyor.
+const hedefsiz = (c: UretimPanosuCevabi): Set<number> => {
+  const hedefli = new Set((c.hedef?.kaynaklar ?? []).filter((k) => k.tur === 'makine' && k.planlanan !== null).map((k) => k.id));
+  return new Set(c.makineler.filter((m) => !hedefli.has(m.id)).map((m) => m.id));
+};
 // Makineye bağlı kutu, makinenin bütün işlerini bırakır; emir ve kişi bakışında işin makinelerinden biri uyuyorsa iş kalır.
-export function kutudaMi(c: UretimPanosuCevabi, kutu: Kutu): (s: Satir) => boolean {
+export function kutudaMi(c: UretimPanosuCevabi, kutu: Kutu, gun: Gun = 'bugun'): (s: Satir) => boolean {
   if (kutu === 'eksik') return (s) => (s.hazirlik?.eksik ?? 0) > 0;
   if (kutu === 'sapma') return (s) => s.sapma !== null;
   const makine = (f: (m: PanoMakinesi) => boolean) => {
@@ -143,6 +149,7 @@ export function kutudaMi(c: UretimPanosuCevabi, kutu: Kutu): (s: Satir) => boole
   const durumu = (d: MakineDurumu['durum']) => { const l = new Set((c.makine?.durumlar ?? []).filter((x) => x.durum === d).map((x) => x.makineId)); return makine((m) => l.has(m.id)); };
   if (kutu === 'calisan') return durumu('calisiyor');
   if (kutu === 'duran') return durumu('durdu');
+  if (kutu === 'geride' && gun === 'yarin') return makine((m) => hedefsiz(c).has(m.id));
   if (kutu === 'geride') return (s) => (s.ust.tur === 'makine' || s.ust.tur === 'kisi' ? (s.ust.hedef?.fark ?? 0) < 0 : (s.hedef?.fark ?? 0) < 0);
   if (kutu === 'cagri') return makine((m) => cagrisi(c, m).length > 0);
   return makine((m) => arizasi(c, m).length > 0 || (c.bakim?.planlar ?? []).some((p) => p.makineId === m.id && p.durum === 'gecikti'));
@@ -152,7 +159,7 @@ export interface KutuGorunumu { kutu: Kutu; ad: string; deger: string; alt: stri
 const sayi = (n: number): string => n.toLocaleString('tr-TR');
 export const yuzde = (o: number | null | undefined): string | null => (o == null ? null : `%${String(Math.round(o * 100))}`);
 // Kapalı bölümün kutusu çizilmez.
-export function kutuGorunumleri(c: UretimPanosuCevabi): KutuGorunumu[] {
+export function kutuGorunumleri(c: UretimPanosuCevabi, gun: Gun = 'bugun'): KutuGorunumu[] {
   const o = c.ozet;
   const uyari = (n: number, ton: 'stop' | 'hold'): KutuGorunumu['ton'] => (n > 0 ? ton : null);
   const geride = c.hedef?.kaynaklar.filter((k) => k.tur === 'makine' && (k.planaGore ?? 0) < 0).length ?? 0;
@@ -160,7 +167,7 @@ export function kutuGorunumleri(c: UretimPanosuCevabi): KutuGorunumu[] {
     ...(o.makine === null ? [] : [
       { kutu: 'calisan' as const, ad: 'Çalışan makine', deger: `${sayi(o.makine.calisiyor)} / ${sayi(o.makine.toplam)}`, alt: `OEE ${yuzde(c.makine?.oee.tesis.oee) ?? '—'}`, ton: o.makine.calisiyor > 0 ? 'run' as const : null },
     ]),
-    ...(o.hedef === null ? [] : [{ kutu: 'geride' as const, ad: 'Bugün yapılan', deger: `${sayi(o.hedef.yapilan)} / ${o.hedef.planlanan === null ? '—' : sayi(o.hedef.planlanan)}`, alt: `${sayi(geride)} makine geride`, ton: uyari(geride, 'stop') }]),
+    ...(o.hedef === null ? [] : gun === 'yarin' ? [{ kutu: 'geride' as const, ad: 'Yarının hedefi', deger: o.hedef.planlanan === null ? '—' : sayi(o.hedef.planlanan), alt: `${sayi(hedefsiz(c).size)} makine hedefsiz`, ton: null }] : [{ kutu: 'geride' as const, ad: 'Bugün yapılan', deger: `${sayi(o.hedef.yapilan)} / ${o.hedef.planlanan === null ? '—' : sayi(o.hedef.planlanan)}`, alt: `${sayi(geride)} makine geride`, ton: uyari(geride, 'stop') }]),
     ...(o.makine === null ? [] : [
       { kutu: 'duran' as const, ad: 'Plansız duruş', deger: sayi(o.makine.plansizDurus), alt: `${sayi(o.makine.planliDurus)} planlı duruş`, ton: uyari(o.makine.plansizDurus, 'stop') },
     ]),
@@ -169,6 +176,41 @@ export function kutuGorunumleri(c: UretimPanosuCevabi): KutuGorunumu[] {
     ...(o.bakim === null ? [] : [{ kutu: 'bakim' as const, ad: 'Arıza ve bakım', deger: sayi(o.bakim.ariza + o.bakim.geciken), alt: `${sayi(o.bakim.ariza)} arıza, ${sayi(o.bakim.geciken)} geciken bakım`, ton: uyari(o.bakim.ariza + o.bakim.geciken, 'stop') }]),
     ...(o.makine === null ? [] : [{ kutu: 'cagri' as const, ad: 'Açık çağrı', deger: sayi(o.makine.acikCagri), alt: `${sayi(o.makine.yukseltilenCagri)} yükseltildi`, ton: uyari(o.makine.acikCagri, 'hold') }]),
   ];
+}
+
+/* ---------------- İşlem ---------------- */
+// Satırın tek düğmesi: işi ilerletecek sıradaki adım. Kişinin yetkisi olmayan işlem yazılmaz; süren ve biten işte düğme yoktur.
+export type Eylem = 'hazirla' | 'gonder' | 'geri-cek' | 'ariza' | 'bakim';
+export interface EylemYetkisi { hazirlik: boolean; gonder: boolean; bakim: boolean }
+// Düğmede kısa ad, ekran okuyucuda ve ipucunda tam ad.
+export const EYLEM_ADI: Readonly<Record<Eylem, { kisa: string; tam: string }>> = {
+  hazirla: { kisa: 'Hazırla', tam: 'Hazırla' }, gonder: { kisa: 'Gönder', tam: 'Gönder' }, 'geri-cek': { kisa: 'Geri çek', tam: 'Geri çek' }, ariza: { kisa: 'Kapat', tam: 'Kapat, arıza' }, bakim: { kisa: 'Bakım', tam: 'Bakım yapıldı olarak işle' },
+};
+export function satirEylemi(c: UretimPanosuCevabi, s: Pick<Satir, 'is' | 'ust' | 'hazirlik'>, y: EylemYetkisi): Eylem | null {
+  if (s.is === null) {
+    if (s.ust.makine === null || !y.bakim) return null;
+    const b = makineBilgisi(c, s.ust.makine);
+    return b.arizalar.length > 0 ? 'ariza' : b.bakim?.durum === 'gecikti' ? 'bakim' : null;
+  }
+  const h = s.hazirlik;
+  if (h === null || s.is.durum !== 'bekliyor' || h.paket === 'done') return null;
+  // "Terminale gönderildi" de bir maddedir: yalnız o eksikse iş hazırdır, sıradaki adım göndermektir. Terminalde yapılmayan işte (fason) gerekmez.
+  const eksik = h.maddeler.some((m) => m.hal === 'eksik' && m.madde !== 'yayin');
+  const gonderilmez = h.maddeler.some((m) => m.madde === 'yayin' && m.hal === 'gerekmez');
+  if (eksik) return y.hazirlik ? 'hazirla' : null;
+  if (gonderilmez) return null;
+  if (h.paket === 'published') return y.gonder ? 'geri-cek' : null;
+  return !y.hazirlik ? null : y.gonder && h.paket === 'draft' ? 'gonder' : 'hazirla';
+}
+
+// İşin terminal paketleri: bütün iş ya da elle bölünmüş işin parçaları (-p1, -p2).
+export const isPaketiMi = (kimlik: string, isEmriId: number): boolean => { const k = `tmi-ie-${String(isEmriId)}`; return kimlik === k || (kimlik.startsWith(`${k}-p`) && /^\d+$/.test(kimlik.slice(k.length + 2))); };
+
+/* ---------------- Yarın ---------------- */
+// Yarında yalnız hedef değişir: durum, sıra ve hazırlık şu anındır. Kaynak listesi yarının hedef okumasıdır.
+export function yarinaCevir(c: UretimPanosuCevabi, kaynaklar: readonly Kaynak[]): UretimPanosuCevabi {
+  const bolumler = { makine: c.makine, hedef: c.hedef === null ? null : { kaynaklar: [...kaynaklar] }, sapma: c.sapma, hazirlik: c.hazirlik, bakim: c.bakim };
+  return { ...c, ...bolumler, ozet: panoOzeti(bolumler) };
 }
 
 /* ---------------- Yazılar ---------------- */
@@ -187,6 +229,7 @@ export function dikkatMetni(c: UretimPanosuCevabi, s: Satir, kisalar: Readonly<R
       case 'sapma': return s.sapma === null ? null : { metin: sapmaMetni(s.sapma), ton: 'stop' };
       case 'eksik': {
         const l = h?.maddeler.filter((m) => m.hal === 'eksik') ?? [];
+        if (l.length === 1 && l[0]!.madde === 'yayin') return { metin: 'Terminale gönderilmedi', ton: 'hold' };
         return { metin: l.length === 1 ? `${kisalar[l[0]!.madde]?.kisa ?? l[0]!.madde} yok` : `${String(l.length)} madde yok`, ton: 'stop' };
       }
       case 'uyari': return { metin: `${String(h?.uyari ?? 0)} madde uyarılı`, ton: 'hold' };

@@ -7,8 +7,7 @@ import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { KaliteDurumu, CikisKomutu, HareketCevabi, SayimCevabi, SayimFarklariCevabi, SayimKomutu, TasimaKomutu, StatuDegistirKomutu, TopluGeriAlKomutu } from '#paylasilan/sozlesme/stok.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
-import { siparisFaturalari } from '../../finans/disari.ts';
-import { sevkIsiOzeti } from '../../sevkiyat/disari.ts';
+import { acikSevkFaturaNolari } from '../../finans/disari.ts';
 import {
   binde, DOGRUDAN_SEVK_GERI_ALMA, bindenMetin, dusumKarari, geriAlmaEngeli, partiEtiketi, statuDegisimiEngeli, stoklanirMi, partiSec, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, tersYon, serbestMiktarEngeli,
   cikisKaliteKarari, kaliteDegisimiEngeli, kaliteKarariHareketiMi, karantinaEngeli, gozTamSayildiMi, eksiKaliteEngeli, statuKartEngeli, sevkTeslimIsi, faturaliSevkEngeli, sevkCikisEngeli,
@@ -459,14 +458,12 @@ export async function sayimEsigiDegistir(db: Db, depoId: number, g: { surum: num
 }
 
 // ---- Geri alma (DEP-17, DEP-18, DEP-19, DEP-53) --------------------------------------------------------------------------------
-// Soru 186 a: ürün sevkinin teslim çıkışı, iş faturalıyken ne elle ne sevkiyatın teslim geri almasıyla çevrilir. Fatura siparişe ve
-// işe bağlıdır (Finans); işin siparişi sevkiyattan okunur.
+// Soru 186 a: ürün sevkinin teslim çıkışı, iş faturalıyken ne elle ne sevkiyatın teslim geri almasıyla çevrilir. Fatura işe bağlıdır
+// (Finans).
 async function faturaliSevkDenetle(db: Db, h: { tur: string; cikisNedeni: string | null; aciklama: string | null }): Promise<void> {
   const isId = sevkTeslimIsi(h);
   if (isId === null) return;
-  const siparisId = (await sevkIsiOzeti(db, isId))?.siparisId ?? null;
-  if (siparisId === null) return;
-  const engel = faturaliSevkEngeli(isId, (await siparisFaturalari(db, [siparisId])).get(siparisId) ?? []);
+  const engel = faturaliSevkEngeli(await acikSevkFaturaNolari(db, { isId, kalemId: null }));
   if (engel) throw cakisma(engel);
 }
 // 1387 a: elle eksiye düşüm onayı ayrı işlemdir (stok.eksi-onayla, yalnız müdür). Terminalin ve akışların kendi eksisi bu onayı istemez;

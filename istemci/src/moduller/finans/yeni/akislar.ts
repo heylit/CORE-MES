@@ -203,6 +203,10 @@ const hata = (m: string): KomutSonucu => ({ hata: m });
 const fmtPb = (v: number, pb: string): string =>
   (pb === 'TRY' ? `${Math.round(v).toLocaleString('tr-TR')} ₺` : `${v.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} ${pb}`);
 
+// Sevk seçiminde değer iş numarasıdır; firmanın depodan aldığı ürünün işi yoktur, değeri önekli kalem numarasıdır.
+const FIRMA_SEVKI = 'k';
+export const firmaSevkiDegeri = (kalemId: number): string => FIRMA_SEVKI + String(kalemId);
+
 // Olayın komutu. Firma, hesap ve tutar ön denetimi prototiptekidir; asıl kural uçtadır.
 export function akisKomutu(tur: OlayTuru, d: AkisDegerleri, V: HazirVeri, motor: FinansMotoru): KomutSonucu {
   const date = d.date || motor.bugun;
@@ -223,7 +227,10 @@ export function akisKomutu(tur: OlayTuru, d: AkisDegerleri, V: HazirVeri, motor:
       vade: d.method === 'vadeli' ? (d.due || date) : date, paraBirimi: pb, kur, tutar, kdvOrani: k, ...(tp ? { tevkifatPay: tp, tevkifatPayda: tpd } : {}),
     };
     if (tur === 'satis' && d.siparis) govde['siparisId'] = Number(d.siparis);
-    if (tur === 'satis' && d.siparis && d.sevk) govde['sevkiyatIsiId'] = Number(d.sevk);
+    if (tur === 'satis' && d.siparis && d.sevk) {
+      if (d.sevk.startsWith(FIRMA_SEVKI)) govde['sevkKalemiId'] = Number(d.sevk.slice(FIRMA_SEVKI.length));
+      else govde['sevkiyatIsiId'] = Number(d.sevk);
+    }
     if (d.method === 'pesin') {
       const h = V.hesapById.get(Number(d.hesap));
       if (!h) return hata('Hesap seçin.');

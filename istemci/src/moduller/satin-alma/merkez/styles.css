@@ -1165,6 +1165,7 @@
 }
 /* Tablette bir hareket ve özet tek satıra sığar; tek hücre alt satıra düşmez. */
 @container (min-width:560px) and (max-width:760px){
-  .sa-kok table.rt.sa-fason-sefer tr{ grid-template-columns:repeat(7,minmax(0,1fr)); }
+  .sa-kok table.rt.sa-fason-sefer tr{ grid-template-columns:repeat(7,minmax(min-content,1fr)); }
+  .sa-kok table.sa-fason-sefer td.num:not(.r){ white-space:nowrap; }
   .sa-kok .sa-fason-ozet{ grid-template-columns:repeat(auto-fit,minmax(5em,1fr)); }
 }

@@ -13,7 +13,7 @@ const GUN = new Intl.DateTimeFormat('tr-TR', { day: '2-digit', month: '2-digit',
 
 const SEVK_SUTUNLARI: Sutun<Sevk>[] = [
   { anahtar: 'gun', baslik: 'Gün', sabit: 'sol', hucre: (x) => GUN.format(new Date(`${x.gun}T00:00:00Z`)) },
-  { anahtar: 'is', baslik: 'Sevk işi', mono: true, hucre: (x) => `#${x.isId}` },
+  { anahtar: 'is', baslik: 'Sevk işi', mono: true, hucre: (x) => (x.isId === null ? 'Firma aldı' : `#${x.isId}`) },
   { anahtar: 'emir', baslik: 'Emir', mono: true, hucre: (x) => <Link to={`/uretim-emirleri/${x.emirId}`}>#{x.emirId}</Link> },
   { anahtar: 'musteri', baslik: 'Müşteri', kes: true, hucre: (x) => x.firmaAdi ?? '—' },
   { anahtar: 'adet', baslik: 'Adet', hucre: (x) => miktarMetni(x.adet) },
@@ -72,7 +72,7 @@ export function PartiIziPenceresi({ partiId, lotNo, kapat }: { partiId: number; 
               : <p>{iz.data?.emirler.map((id, i) => <span key={id}>{i > 0 && ', '}<Link to={`/uretim-emirleri/${id}`}>#{id}</Link></span>)}</p>}
           </Kart>
           <Kart baslik="Sevkler">
-            <Tablo kip="kaydir" etiket="Sevkler" sutunlar={SEVK_SUTUNLARI} satirlar={iz.data?.sevkler ?? []} satirAnahtari={(x) => `${x.isId}-${x.emirId}`}
+            <Tablo kip="kaydir" etiket="Sevkler" sutunlar={SEVK_SUTUNLARI} satirlar={iz.data?.sevkler ?? []} satirAnahtari={(x) => String(x.kalemId)}
               mesgul={iz.isPending} bosMesaj="Bu partinin emirleri için sevk yok." />
           </Kart>
         </>

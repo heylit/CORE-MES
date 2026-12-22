@@ -606,9 +606,11 @@ export type PartilerSorgusu = z.input<typeof partilerSorgusu>;
 export const partilerCevabi = listeCevapSemasi(parti);
 export type PartilerCevabi = z.output<typeof partilerCevabi>;
 // İleri izlenebilirlik (E-12): partinin emirlerini taşıyan iptal edilmemiş sevk işleri; müşteri işin bırakış noktasının firmasıdır.
+// Firmanın depodan aldığı ürünün işi yoktur (isId null); müşterisi siparişin müşterisidir.
 export const partiSevki = z.object({
   emirId: z.number().int(),
-  isId: z.number().int(),
+  isId: z.number().int().nullable(),
+  kalemId: z.number().int(),
   gun: z.string(),
   durum: IS_DURUMU,
   adet: ondalikMetinSemasi.nullable(),
@@ -753,11 +755,14 @@ export const depoSevkSatiri = z.object({
   tetiklendi: zamanSemasi, erken: z.boolean(),
   // Sipariş satırı (alım) ya da fason işi: mal kabul satırını önceden doldurmak için.
   siparisSatirId: z.number().int().nullable(),
+  // 4708: gidişi zaten yazılmış fason kalemi (çıkışı geri alınmış); adedi kayıttadır, çıkışta değişmez.
+  adetSabit: z.boolean().optional(),
 });
 export type DepoSevkSatiri = z.output<typeof depoSevkSatiri>;
 export const depoSevkCevabi = z.object({ satirlar: z.array(depoSevkSatiri) });
 export type DepoSevkCevabi = z.output<typeof depoSevkCevabi>;
-// 4699: fason gidişinde ekranda görülen adet; verilmezse o an gidecek adet yazılır. Öteki kalemlerde okunmaz.
+// 4699, 4708: fason gidişinde gönderilecek adet (gidecekten az olabilir, kalan sonraki gidiştir); verilmezse o an gidecek adet yazılır.
+// Öteki kalemlerde okunmaz.
 export const depoCikisGovdesi = z.object({ adet: z.number().int().positive().optional() }).strict().optional();
 export type DepoCikisGovdesi = z.input<typeof depoCikisGovdesi>;
 // Erken çıkışta (945 a) stok yetmezse çıkış durmaz: eldeki kadar çıkar, eksik uyarıyla döner. Erken olmayanda eksik reddedilir.
@@ -2509,6 +2514,8 @@ export const islerCevabi = z.object({
     islenen: z.string().nullable().optional(),
     // 4699: 'fasona-gonder' eyleminin sevkiyata bırakma anahtarı (serbest-birak); bırakılacak parçası olmayan işte null.
     birak: z.string().nullable().optional(),
+    // 4708: 'sevk-et' eylemindeki fason gidişinin adedi değiştirilemez (depoSevkSatiri.adetSabit).
+    adetSabit: z.boolean().optional(),
   })),
   sayilar: z.record(z.enum(IS_TURLERI), z.number().int()),
   okunamayanlar: z.array(z.enum(IS_TURLERI)),

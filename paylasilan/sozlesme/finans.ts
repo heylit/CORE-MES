@@ -86,6 +86,8 @@ export const belgeEkleGovdesi = belgeAlanlari.extend({
   // 260 a: satış faturasının siparişi ve sevki; iade faturasının asıl faturası (iade siparişi ve sevki asıldan alır).
   siparisId: kimlikSayisi.nullish().transform((v) => v ?? null),
   sevkiyatIsiId: kimlikSayisi.nullish().transform((v) => v ?? null),
+  // 4720: firmanın depodan aldığı ürünün sevk kalemi (işi yoktur); sevkiyatIsiId ile birlikte verilmez.
+  sevkKalemiId: kimlikSayisi.nullish().transform((v) => v ?? null),
   iadeBelgeId: kimlikSayisi.nullish().transform((v) => v ?? null),
   pesin: pesinOdemeSemasi.nullish().transform((v) => v ?? null),
   cek: cekBilgisiSemasi.nullish().transform((v) => v ?? null),
@@ -102,7 +104,7 @@ export const belgeSemasi = z.object({
   kdvTutari: numerik, tevkifatTutari: numerik, toplam: numerik, toplamTl: numerik, kapanan: numerik, kalan: numerik,
   durum: z.enum(BELGE_DURUMLARI), kaynak: z.enum(KAYNAKLAR), logoKayitNo: z.number().int().nullable(), logoEsleme: z.enum(LOGO_ESLEME_DURUMLARI).nullable(),
   duzenliOdemeId: z.number().int().nullable(), iptalNedeni: z.string().nullable(),
-  siparisId: z.number().int().nullable(), sevkiyatIsiId: z.number().int().nullable(), iadeBelgeId: z.number().int().nullable(),
+  siparisId: z.number().int().nullable(), sevkiyatIsiId: z.number().int().nullable(), sevkKalemiId: z.number().int().nullable(), iadeBelgeId: z.number().int().nullable(),
   satinAlmaSiparisi: z.object({ talepId: z.string(), teklifId: z.string() }).nullable(), olusturma: zamanSemasi, surum: surumSemasi,
 });
 export type Belge = z.output<typeof belgeSemasi>;
@@ -608,9 +610,12 @@ export const satisSiparisiSemasi = z.object({ id: z.number().int(), no: z.string
 export const satisSiparisleriCevabi = z.object({ siparisler: z.array(satisSiparisiSemasi) });
 export type SatisSiparisi = z.output<typeof satisSiparisiSemasi>;
 export type SatisSiparisleriCevabi = z.output<typeof satisSiparisleriCevabi>;
-// 302 a: satış faturasına bağlanabilecek sevkler (siparişin iptal edilmemiş teslimat işleri; durum Sevkiyat'ın iş durumudur).
+// 302 a: satış faturasına bağlanabilecek sevkler (siparişin iptal edilmemiş teslimat işleri; durum Sevkiyat'ın iş durumudur). 4720: firmanın
+// depodan aldığı üründe id null, kalemId ve adet doludur.
 export const satisSevkleriSorgusu = z.object({ siparisId: z.coerce.number<number>().int().positive().max(2147483647) });
-export const satisSevkiSemasi = z.object({ id: z.number().int(), tarih: tarihSemasi, belgeNo: z.string().nullable(), durum: z.string() });
+export const satisSevkiSemasi = z.object({
+  id: z.number().int().nullable(), kalemId: z.number().int().nullable(), tarih: tarihSemasi, belgeNo: z.string().nullable(), durum: z.string(), adet: numerik.nullable(),
+});
 export const satisSevkleriCevabi = z.object({ sevkler: z.array(satisSevkiSemasi) });
 export type SatisSevki = z.output<typeof satisSevkiSemasi>;
 export type SatisSevkleriCevabi = z.output<typeof satisSevkleriCevabi>;

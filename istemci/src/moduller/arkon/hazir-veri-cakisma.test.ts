@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // çakışınca (409) üç yollu birleştirmede taban hazır verisizdir: sunucudaki hazır veri taban sayılır. Yayının yeni hazır verisi kaybolmaz,
 // değiştirmeyen yazım onu silmez ve hazır veri için çakışma uyarısı çıkmaz. Gerçek veri katmanı (store.ts); IndexedDB ve fetch sahte.
 const STORE_YOLU = '../../../../arkon/web/src/data/store.ts';
-interface Depo { init(): Promise<unknown>; tembelKur(): void; DB: { all(s: string): Promise<unknown[]>; put(s: string, v: unknown): Promise<void> } }
+interface Depo { init(): Promise<unknown>; tembelKur(): void; DB: { all(s: string): Promise<unknown[]>; get(s: string, k: string): Promise<unknown>; put(s: string, v: unknown): Promise<void> } }
 
 type Anahtar = number | string;
 interface SahteDepo { yol?: string; otomatik: boolean; sira: number; kayit: Map<Anahtar, unknown> }
@@ -122,5 +122,21 @@ describe('hazırsız liste kopyasıyla çakışan yazım (4214)', () => {
     expect(yazilanlar.at(-1)?.govde).toEqual({ id: 'p1', not: 'öteki cihaz', durum: 'basladi' });
     expect(belge).toEqual({ id: 'p1', not: 'öteki cihaz', durum: 'basladi', derived: ESKI });
     expect(cakismalar).toEqual([]);
+  });
+});
+
+// 4718: sunucu lot kararına ve numune teslimine yazarken damga basar; yazan terminal damgayı bellekteki kopyadan göremezdi.
+describe('sunucunun damgaladığı belge (4718)', () => {
+  it.each([['results', true], ['requests', true], ['downs', false]] as const)('%s yazıldıktan sonraki ilk okuma sunucunun gövdesini alır: %s', async (depoAdi, damgali) => {
+    let govde: Record<string, unknown> = {}, u = 1;
+    const asil = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (girdi: string, ayar?: { method?: string; body?: string }) => {
+      if (new URL(girdi).pathname !== `/api/doc/${depoAdi}/b1`) return asil(girdi, ayar);
+      if (ayar?.method === 'PUT') { govde = { ...(JSON.parse(ayar.body!) as object), damga: 'D-1' }; u++; return new Response(JSON.stringify({ u })); }
+      return new Response(JSON.stringify({ u, d: govde }));
+    }));
+    const depo = await ac();
+    await depo.DB.put(depoAdi, { id: 'b1' });
+    expect(await depo.DB.get(depoAdi, 'b1')).toEqual(damgali ? { id: 'b1', damga: 'D-1' } : { id: 'b1' });
   });
 });

@@ -103,13 +103,24 @@ export function satisBagiHatasi(belge: { yon: Yon; tur: string; firmaId: number 
   return null;
 }
 
+const SEVK_YOK = 'Sevk işi bulunamadı.';
+export const FIRMA_SEVKI_YOK = 'Bu ürün firmaya verilmek üzere depodan çıkmamış ya da sevk işiyle gidiyor; sevk seçimini yenileyin.';
+export const SEVK_TEK_BAG = 'Fatura ya sevk işine ya firmanın aldığı kaleme bağlanır; ikisi birden olmaz.';
+// Soru 186 a: sevki bağlayan faturalar; iadelerinin toplamı kendi toplamına ulaşmış fatura sevki bağlamaz. Gelenler iptal edilmemiştir.
+export function acikFaturaNolari(faturalar: readonly { id: number; tur: 'fatura' | 'iade'; belgeNo: string | null; iadeBelgeId: number | null; toplam: string }[]): string[] {
+  const kurus = (tutar: string): number => Math.round(Number(tutar) * 100);
+  return faturalar.filter((f) => f.tur === 'fatura'
+    && faturalar.filter((x) => x.tur === 'iade' && x.iadeBelgeId === f.id).reduce((t, x) => t + kurus(x.toplam), 0) < kurus(f.toplam))
+    .map((f) => f.belgeNo ?? `#${String(f.id)}`);
+}
+
 // FNS-68 (260 a): faturaya iptal edilmemiş teslimat sevki bağlanır; sevkin bilinen müşterisi ve siparişi faturanınkidir.
 // Sevkiyat bilmediğini null verir (noktası firmasız, ürünsüz ya da siparişsiz iş); bilinmeyen alan bağı engellemez.
 // Bir sevk tek satış faturasıyla faturalanır; iptal edilen fatura ve iadeler sayılmaz (iade asılın sevkini taşır).
 export function sevkBagiHatasi(fatura: { firmaId: number | null; siparisId: number | null },
   sevk: { tur: string; firmaId: number | null; siparisId: number | null; iptal: boolean } | null,
   oncekiFatura: { belgeNo: string | null } | null = null): string | null {
-  if (sevk === null) return 'Sevk işi bulunamadı.';
+  if (sevk === null) return SEVK_YOK;
   if (sevk.iptal) return 'İptal edilmiş sevk işine fatura bağlanmaz.';
   if (sevk.tur !== 'teslimat') return 'Faturaya yalnız teslimat sevki bağlanır.';
   if (sevk.firmaId !== null && sevk.firmaId !== fatura.firmaId) return 'Faturanın firması sevkin müşterisi değil.';
@@ -119,14 +130,17 @@ export function sevkBagiHatasi(fatura: { firmaId: number | null; siparisId: numb
 }
 
 // 302 a: satış formundaki sevk seçimi. Sevkiyat işi ürün satırı başına verir; iş bir kez, geldiği sırayla gösterilir, iptal edilen gösterilmez.
-export function satisSevkleri(satirlar: readonly { isId: number; tarih: string; belgeNo: string | null; durum: string; iptal: boolean }[]):
-  { id: number; tarih: string; belgeNo: string | null; durum: string }[] {
+// 4720: firmanın depodan aldığı kalem işsizdir; kendi kimliği ve adediyle ayrı satırdır.
+export interface SatisSevkiSatiri { isId: number | null; kalemId: number; tarih: string; belgeNo: string | null; durum: string; adet: string | null; iptal: boolean }
+export function satisSevkleri(satirlar: readonly SatisSevkiSatiri[]):
+  { id: number | null; kalemId: number | null; tarih: string; belgeNo: string | null; durum: string; adet: string | null }[] {
   const gorulen = new Set<number>();
   const sonuc = [];
   for (const s of satirlar) {
-    if (s.iptal || gorulen.has(s.isId)) continue;
-    gorulen.add(s.isId);
-    sonuc.push({ id: s.isId, tarih: s.tarih, belgeNo: s.belgeNo, durum: s.durum });
+    if (s.iptal || (s.isId !== null && gorulen.has(s.isId))) continue;
+    if (s.isId !== null) gorulen.add(s.isId);
+    const isli = s.isId !== null;
+    sonuc.push({ id: s.isId, kalemId: isli ? null : s.kalemId, tarih: s.tarih, belgeNo: s.belgeNo, durum: s.durum, adet: isli ? null : s.adet });
   }
   return sonuc;
 }

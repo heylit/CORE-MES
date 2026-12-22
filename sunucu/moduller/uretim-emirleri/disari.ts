@@ -877,6 +877,7 @@ export const emirMalzemeIhtiyaci = isEmri.emirMalzemeIhtiyaci;
 export const bilesenIkamesiYap = isEmri.bilesenIkamesiYap;
 export const bilesenIkamesiGeriAl = isEmri.bilesenIkamesiGeriAl;
 export const bilesenIkameleri = isEmri.bilesenIkameleri;
+export const sevkIcinEmriKilitle = isEmri.sevkIcinEmriKilitle;
 export const ikameIcinEmriKilitle = isEmri.ikameIcinEmriKilitle;
 export type { BilesenIkamesi, IkameKarti } from './sorgular.ts';
 // 4280 D4 (madde 11, Risk e3): satın alma siparişinden doğan ikame set kartında koşulu emrin bağlamıyla yeniden denetler; geçmezse
@@ -888,6 +889,8 @@ export {
   ppapDurumuCozucusuKaydet as ppapDurumuCozucusu, type EmirAlternatifSiparisleri, type IkameKullanimCozucusu, type PpapDurumuCozucusu,
 } from './alternatif-secimi/servis.ts';
 export const emirlerinMalzemeIhtiyaci = isEmri.emirlerinMalzemeIhtiyaci;
+// 4722: hatalı parça kolunda malzemesi parçanın kendisi olan adım; depo o adıma yeniden malzeme vermez.
+export { hataliKolTekrarlari } from './sorgular/kapanis/sorgular.ts';
 
 // Stok, emrin refakat kartlarına (Arkon kart listesi) sayılanı ve sınırı buradan alır; kartla verilen miktarı kendisi verir. Yetki denetlemez.
 export const refakatKartiSayimlari = isEmri.refakatKartiSayimlari;

@@ -44,8 +44,13 @@ describe('Depo sevk', () => {
     expect(cikacak.closest('.tc-tablo-kap')?.hasAttribute('data-kaydir')).toBe(true);
     expect(within(cikacak).getByRole('columnheader', { name: 'Kalem' }).classList.contains('tc-tablo-sabit-sol')).toBe(true);
     fireEvent.click(within(cikacak).getByRole('button', { name: 'Çıkışı yap' }));
-    await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST' && i.yol === '/stok/depo-sevk/31/cikis')).toBe(true));
-    expect(istekler.find((i) => i.yol === '/stok/depo-sevk/31/cikis')!.govde).toEqual({ adet: 40 });
+    // 4708: fason gidişinde adet pencerede yazılır; liste siparişi bilmez, uydurmaz.
+    const pencere = await screen.findByRole('dialog', { name: 'Fasona gönder' });
+    expect(within(pencere).queryByText('Sipariş')).toBeNull();
+    expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
+    fireEvent.change(within(pencere).getByRole('textbox', { name: /Gidecek adet/ }), { target: { value: '25' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Gönder' }));
+    await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/depo-sevk/31/cikis')?.govde).toEqual({ adet: 25 }));
     expect(await screen.findByText('Eldeki kadar çıktı; 2 adet eksik.')).toBeTruthy();
 
     const girecek = screen.getByRole('table', { name: 'Kabul bekleyen' });

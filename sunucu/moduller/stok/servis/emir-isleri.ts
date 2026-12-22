@@ -5,7 +5,7 @@ import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import type { EmirMalzemeHazirlaCevabi, EmirMalzemeHazirlaGovdesi, MalzemeIstegiDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { emirTedarikDurumlari } from '../../satin-alma/disari.ts';
-import { acikEmirKimlikleri, emirlerinAdimIstasyonlari, emirlerinMalzemeIhtiyaci, type AcikEmirKimligi } from '../../uretim-emirleri/disari.ts';
+import { acikEmirKimlikleri, emirlerinAdimIstasyonlari, emirlerinMalzemeIhtiyaci, hataliKolTekrarlari, type AcikEmirKimligi } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin, emreVerilen, ilkHmAdimi, istekAcilisDurumu, type EmirIsiGirdisi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { belgeNo } from './ortak.ts';
@@ -22,8 +22,10 @@ export async function ilkAdimlar(db: Db, emirler: readonly AcikEmirKimligi[], te
   const uygun = emirler.filter((e) => e.malzemeNo !== null);
   const ids = uygun.map((e) => e.id);
   if (ids.length === 0) return [];
-  const ihtiyaclar = await emirlerinMalzemeIhtiyaci(db, ids);
-  const kartlar = await malzemeOzetleri(db, [...new Set([...ihtiyaclar.values()].flatMap((l) => (l ?? []).map((x) => x.malzemeNo)))]);
+  // 4722: hatalı parçanın kolunda tekrarlanan adımın malzemesi parçanın kendisidir; depo yeniden vermez.
+  const tekrarlar = new Set((await hataliKolTekrarlari(db, ids)).map((t) => `${String(t.emirId)}|${String(t.opNo)}`));
+  const ihtiyaclar = new Map([...await emirlerinMalzemeIhtiyaci(db, ids)].map(([id, l]) => [id, (l ?? []).filter((x) => !tekrarlar.has(`${String(id)}|${String(x.opNo)}`))]));
+  const kartlar = await malzemeOzetleri(db, [...new Set([...ihtiyaclar.values()].flatMap((l) => l.map((x) => x.malzemeNo)))]);
   const adimlar = await emirlerinAdimIstasyonlari(db, ids);
   const teslimler = await sorgular.emirlerinTeslimAlinani(db, ids);
   const sarflar = await sorgular.emirlerinNetSarfi(db, ids);

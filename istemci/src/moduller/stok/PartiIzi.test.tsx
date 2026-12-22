@@ -17,7 +17,10 @@ const KART: RefakatPartisi = {
 };
 const IZ = {
   parti: { id: 12, malzemeId: 901, malzemeAd: 'Deneme sac', lotNo: 'LT-000012', tedarikciPartiNo: null, dokumNo: null, sertifikaNo: null, uretimEmriId: null, kayitZamani: '2026-10-20T08:00:00+03:00', eldeki: '0' },
-  hareketler: [], emirler: [120, 121], sevkler: [],
+  hareketler: [], emirler: [120, 121], sevkler: [
+    { emirId: 120, isId: 9, kalemId: 61, gun: '2026-10-22', adet: '2', durum: 'yolda', firmaId: 4, firmaAdi: 'Deneme Alıcı' },
+    { emirId: 120, isId: null, kalemId: 62, gun: '2026-10-23', adet: '3', durum: 'tamamlandi', firmaId: 4, firmaAdi: 'Deneme Alıcı' },
+  ],
   kartlar: [
     KART,
     { ...KART, id: 32, qr: 'RP:32', etiket: 'UE-000121-P1', uretimEmriId: 121, emirNo: 'UE-000121', partiId: null, lotNo: null, verilen: '0', birlestigi: { id: 33, etiket: 'UE-000121-P2' } },
@@ -56,6 +59,16 @@ describe('Lot izi (refakat kartı Dal 9)', () => {
     const sevk = within(within(pencere).getByRole('table', { name: 'Sevk çıkışları' })).getByText('UP-000040').closest('tr')!;
     expect(within(sevk).getByText('2 adet')).toBeTruthy();
     expect(within(sevk).getByText('UE-000120')).toBeTruthy();
+  });
+  it('firmanın depodan aldığı ürün iş numarası yerine "Firma aldı" yazar ve teslim edilmiştir (4720)', async () => {
+    sunucuKur(DEPOCU, { 'GET /stok/partiler/12/iz': () => json(200, IZ) });
+    goster();
+    const pencere = await screen.findByRole('dialog', { name: 'LT-000012 izi' });
+    const sevkler = within(await within(pencere).findByRole('table', { name: 'Sevkler' }));
+    expect((await sevkler.findByText('#9')).closest('tr')!.textContent).toContain('Yolda');
+    const satir = sevkler.getByText('Firma aldı').closest('tr')!.textContent;
+    expect(satir).toContain('Teslim edildi');
+    expect(satir).toContain('Deneme Alıcı');
   });
   it('kartsız lotta kart, üretim ve sevk çıkışı uydurmaz; boş olduğunu söyler', async () => {
     sunucuKur(DEPOCU, { 'GET /stok/partiler/12/iz': () => json(200, { ...IZ, emirler: [], kartlar: [], ciktilar: [], sevkCikislari: [] } satisfies PartiIziCevabi) });
