@@ -16,6 +16,7 @@ import { FORM_SOZLERI, alanBasilir, alanEtiketi, kdvOraniOku, type FormVerisi } 
 import { teklifDosyaAdi, teklifKagidi } from './teklif-pdf.ts';
 import { TeklifEpostasiPenceresi, type TeklifEpostasiIstegi } from './TeklifEpostasiPenceresi.tsx';
 import { girilenFiyat, satisIskontolu } from './satis-birimi.ts';
+import { surumKalemleri } from './surum-kosullari.ts';
 import { eskiyseYenile, useKorumaliGonderim, useYazabilir, yazmaIletisi } from './yazma.ts';
 import './teklif-formu.css';
 
@@ -112,7 +113,7 @@ export function TeklifFormuPenceresi({ acik, kapat, teklif, surum }: Ozellikler)
     return {
       no: teklif.no, surumNo: surum.surumNo, tarih: surum.olusturma, gecerlilik: surum.gecerlilik, baslik: teklif.baslik, paraBirimi: teklif.paraBirimi,
       teslimGun: surum.teslimGun, terminTarihi: surum.terminTarihi, odemeKosulu: surum.odemeKosulu, iskontoOrani: surum.iskontoOrani,
-      satirlar: teklif.satirlar.map((s) => ({
+      satirlar: surumKalemleri(teklif, surum).map((s) => ({
         // 4341: satış birimli kalem müşteriye satış biriminde yazılır (miktar, birim, fiyat); tutar aynıdır.
         id: s.id, kod: s.malzemeKodu, ad: s.tanim, miktar: s.siparisBirimi?.miktar ?? s.miktar, birim: s.siparisBirimi?.ad ?? s.birim, yerlilik: s.yerlilikOrani,
         birimFiyat: girilenFiyat(fiyat.get(s.id)), iskontoluFiyat: satisIskontolu(fiyat.get(s.id)?.iskontoluFiyat ?? null, s), tutar: fiyat.get(s.id)?.tutar ?? null,

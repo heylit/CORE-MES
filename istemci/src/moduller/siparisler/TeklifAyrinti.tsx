@@ -19,6 +19,7 @@ const logoyaGitmez = (d: string | undefined): boolean => d === 'logoda' || d ===
 import { TeklifFormuPenceresi } from './TeklifFormuPenceresi.tsx';
 import { TeklifProjesiPenceresi } from './TeklifProjesiPenceresi.tsx';
 import { TeklifSiparisUygula } from './TeklifSiparisUygula.tsx';
+import { iskontoOnayiBekler, kabulSonrasiMi, surumVerilir } from './surum-kosullari.ts';
 import { TeklifSurumFarki } from './TeklifSurumFarki.tsx';
 import { SurumKosullari, SurumToplamlari, surumFiyatSutunlari } from './TeklifSurumu.tsx';
 import { surumCakismasiMi, useFiyatGorur, useIskontoOnaylar, useOnaylayabilir, useKorumaliGonderim, useMaliyetToplamiGorur, useTerminOnaylar, useYazabilir, yazmaIletisi } from './yazma.ts';
@@ -149,8 +150,10 @@ export function TeklifAyrinti() {
   const kartsiz = t.satirlar.filter((s) => s.malzemeNo === null).length;
   const arsivde = t.arsiv !== null;
   // 3637: kabul edilmiş ve siparişe dönmüş teklife de sürüm verilir; teklif durumu değişmez, kabul edilen sürüm ve sipariş yerinde kalır.
-  const kabulSonrasi = t.durum === 'kabul' || t.durum === 'siparis';
-  const surumVerilir = !arsivde && (t.durum === 'yeni' || t.durum === 'onay-bekliyor' || t.durum === 'verildi' || t.durum === 'revizyon' || kabulSonrasi);
+  const kabulSonrasi = kabulSonrasiMi(t);
+  const surumAcik = surumVerilir(t);
+  // 4687: verilmiş teklifte yeni sürüm kalem, fiyat ve koşullarıyla "Düzenle"den verilir; ayrı "Yeni sürüm ver" yalnız kabulden sonra kalır.
+  const duzenlenir = yazabilir && fiyatGorur && surumAcik && !kabulSonrasi && t.surumler.length > 0;
   const kabulBekleyen = kabulSonrasi && t.kabulSurumu !== null && son !== null && son.surumNo > t.kabulSurumu ? son : null;
   const kabulEdilecek = kabulSonrasi ? kabulBekleyen : son;
   // Sipariş kabul edilen sürümün fiyatlarında değilse "Siparişe uygula" açılır (siparişi değiştirmek siparisler.onayla yetkisidir).
@@ -204,7 +207,7 @@ export function TeklifAyrinti() {
   // 63 b: onay bekleyen teklifte iskonto ve termin onayı ayrı bekler; hangisinin beklendiği sürümden ve plan taslağından okunur.
   const bekleyenTaslak = taslaklar.data?.taslaklar.find((x) => x.gorunum === 'onay-bekliyor') ?? null;
   const onayAsamasi = t.durum === 'onay-bekliyor' || kabulSonrasi;
-  const iskontoBekler = onayAsamasi && son !== null && son.iskontoOnaylayan === null && son.iskontoOrani !== null && Number(son.iskontoOrani) > ISKONTO_ONAY_ESIGI;
+  const iskontoBekler = iskontoOnayiBekler(t);
   const iskontoOnaylanir = iskontoOnaylar && !arsivde && onayAsamasi && son !== null && (son.iskontoOrani === null || iskontoBekler);
   const terminOnaylanir = terminOnaylar && !arsivde && t.durum === 'onay-bekliyor' && bekleyenTaslak !== null;
   const formBasilir = fiyatGorur && gosterilen !== null;
@@ -219,18 +222,18 @@ export function TeklifAyrinti() {
     ...(uygulanir ? [{ anahtar: 'uygula', baslik: 'Siparişe uygula', simge: 'next' as const, ana: true, sec: () => dialogYaz('uygula') }] : []),
     ...(yazabilir && !arsivde && t.durum === 'verildi' && son ? [{ anahtar: 'kabul', baslik: 'Müşteri kabulünü kaydet', simge: 'check' as const, ana: true, sec: () => dialogYaz('kabul') }] : []),
     ...(yazabilir && !arsivde && kabulBekleyen !== null && !iskontoBekler ? [{ anahtar: 'kabul-yeni', baslik: `Sürüm ${kabulBekleyen.surumNo} kabulünü kaydet`, simge: 'check' as const, ana: true, sec: () => dialogYaz('kabul') }] : []),
-    ...(yazabilir && fiyatGorur && surumVerilir ? [{
+    ...(yazabilir && fiyatGorur && surumAcik && !duzenlenir ? [{
       anahtar: 'surum', baslik: t.surumler.length === 0 ? 'Teklif ver' : 'Yeni sürüm ver', simge: 'next' as const, ana: t.durum === 'yeni' || t.durum === 'revizyon',
       sec: () => { void gezin(`/siparisler/teklifler/${t.id}/teklif-ver`); },
     }] : []),
-    ...(yazabilir && !arsivde && t.durum === 'yeni' ? [{ anahtar: 'duzenle', baslik: 'Düzenle', simge: 'edit' as const, sec: () => { void gezin(`/siparisler/teklifler/${t.id}/duzenle`); } }] : []),
+    ...((yazabilir && !arsivde && t.durum === 'yeni') || duzenlenir ? [{ anahtar: 'duzenle', baslik: 'Düzenle', simge: 'edit' as const, ana: t.durum === 'revizyon', sec: () => { void gezin(`/siparisler/teklifler/${t.id}/duzenle`); } }] : []),
     ...(yazabilir && !arsivde && t.durum === 'verildi' ? [{ anahtar: 'revizyon', baslik: 'Revizyon iste', simge: 'rotate' as const, sec: () => dialogYaz('revizyon') }] : []),
-    ...(kartlilar.length > 0 ? [{ anahtar: 'kart', baslik: 'Malzeme kartını değiştir', simge: 'edit' as const, sec: () => dialogYaz('kart') }] : []),
+    ...(kartlilar.length > 0 ? [{ anahtar: 'kart', baslik: 'Malzeme kartını değiştir', simge: 'search' as const, sec: () => dialogYaz('kart') }] : []),
     ...(projeDegisir ? [{ anahtar: 'proje', baslik: 'Projeyi değiştir', simge: 'target' as const, sec: () => dialogYaz('proje') }] : []),
     ...(arsivlenir ? [{ anahtar: 'arsiv', baslik: 'Arşivle', simge: 'box' as const, sec: () => dialogYaz('arsiv') }] : []),
     ...(silinir ? [{ anahtar: 'sil', baslik: 'Teklifi sil', simge: 'trash' as const, ton: 'tehlike' as const, sec: () => dialogYaz('sil') }] : []),
     ...(yazabilir && !arsivde && kabulSonrasi ? [{ anahtar: 'kabul-geri', baslik: 'Kabulü geri al', simge: 'rotate' as const, sec: () => dialogYaz('kabul-geri') }] : []),
-    ...(yazabilir && surumVerilir && !kabulSonrasi ? [{ anahtar: 'red', baslik: 'Reddet', simge: 'x' as const, ton: 'tehlike' as const, sec: () => dialogYaz('red') }] : []),
+    ...(yazabilir && surumAcik && !kabulSonrasi ? [{ anahtar: 'red', baslik: 'Reddet', simge: 'x' as const, ton: 'tehlike' as const, sec: () => dialogYaz('red') }] : []),
   ];
   const ana = isler.find((x) => x.ana === true) ?? null;
   const menu: MenuOgesi[] = isler.filter((x) => x !== ana).map(({ ana: _a, onay: _o, ...m }) => m);

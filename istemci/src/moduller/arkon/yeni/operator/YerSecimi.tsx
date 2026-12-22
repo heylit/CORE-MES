@@ -78,7 +78,7 @@ export function YerSecimi({ istasyonlar, istasyon, makine, ayrim, dar, bagla, ka
   return (
     <Pencere acik kapat={kapat} baslik="Bu cihazı yere bağla" alt={alt}>
       <div className="tc-ay1-yer-bagla">
-        <p className="tc-ay1-soluk">Bir kez yapılır; operatör seçim görmez. Kayıtlar bağlanan istasyona ve makineye yazılır.</p>
+        <p className="tc-ay1-soluk">Bir kez yapılır. Bağlanan makine her işte hazır seçili gelir; operatör yalnız o iş için başka makine seçebilir.</p>
         {dar ? (
           <ol className="tc-ay1-yer-adimlar" aria-label="Adımlar">
             <li aria-current={adim === 1 ? 'step' : undefined} data-tamam={adim === 2 ? '' : undefined}>1 İstasyon</li>

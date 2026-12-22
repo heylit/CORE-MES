@@ -29,7 +29,8 @@ function HedefNotu({ hedef }: { hedef: NonNullable<RafaYerlestirCevabi['hedef']>
 
 // 4592 (kart a, madde 5): kabul alanındaki lotun bakiye satırı rafa taşınır. Mal kabulde seçilen hedef raf (4682 b), yoksa göz önerisi (DEP-34) seçili gelir; kalite durumu
 // korunur (şartlı lot rafta da şartlı), miktar kabul alanındakini aşamaz. Depo işleri satırı ve konum ayrıntısı aynı pencereyi açar.
-export function RafaYerlestirPenceresi({ bakiyeId, kapat }: { bakiyeId: number; kapat: () => void }) {
+// uretimeVer verilirse (4682) serbest lotta rafa koymadan üretime verme yolu da durur.
+export function RafaYerlestirPenceresi({ bakiyeId, kapat, uretimeVer }: { bakiyeId: number; kapat: () => void; uretimeVer?: (() => void) | undefined }) {
   const b = useQuery({ queryKey: anahtarlar.ayrinti('rafa-yerlestir', bakiyeId), queryFn: () => api.get<RafaYerlestirCevabi>(`/stok/rafa-yerlestir/${bakiyeId}`) });
   // undefined: depocu alana dokunmadı, öneri geçerli; null: öneriyi sildi ve henüz seçmedi.
   const [secilen, setSecilen] = useState<KonumSecimi | null | undefined>(undefined);
@@ -42,8 +43,9 @@ export function RafaYerlestirPenceresi({ bakiyeId, kapat }: { bakiyeId: number; 
   const baslik = d ? `Rafa yerleştir: ${d.malzemeAd ?? `Kart ${d.malzemeId}`}` : 'Rafa yerleştir';
   return (
     <Pencere acik kapat={kapat} baslik={baslik} tur="yan"
-      alt={<Dugme tur="birincil" simge="pallet" disabled={!d || d.engel !== null || !hedef} yukleniyor={komut.isPending}
-        onClick={() => { if (hedef) komut.mutate({ bakiyeId, hedefKonumId: hedef.id, miktar: miktarGirdisi(girilen) }); }}>Yerleştir</Dugme>}>
+      alt={<>{d?.uretimeVerilir === true && uretimeVer && <Dugme simge="box" onClick={uretimeVer}>Üretime ver</Dugme>}
+        <Dugme tur="birincil" simge="pallet" disabled={!d || d.engel !== null || !hedef} yukleniyor={komut.isPending}
+        onClick={() => { if (hedef) komut.mutate({ bakiyeId, hedefKonumId: hedef.id, miktar: miktarGirdisi(girilen) }); }}>Yerleştir</Dugme></>}>
       {b.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(b.error)} yenile={() => void b.refetch()} />
         : !d ? <DurumKutusu durum="yukleniyor" />
         : (

@@ -7,7 +7,7 @@ import { acilisAcGovdesi, acilisKonumSorgusu, acilisYerSorgusu, acilisYerleriCev
 import { baslangicDenetleCevabi, baslangicDenetleGovdesi, baslangicGeriAlmaDurumu, baslangicYukleCevabi, baslangicYukleGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import {
   acikSiparisSatirlariCevabi, siparisBagiBekleyenlerCevabi, siparisBagiGovdesi, siparisBagiCevabi, fasonAktarimCevabi, fasonAktarimGovdesi, fasonIsleriCevabi, fasonIsleriSorgusu, cikisGovdesi, cikisOnerisiCevabi, emirTamamlaGovdesi, emirTamamlamaCevabi, cikisOnerisiSorgusu, depolarCevabi, geriAlGovdesi, akisBaskaYereGovdesi, topluGeriAlGovdesi, hareketCevabi, hareketlerCevabi, hareketlerSorgusu, isKutusuCevabi,
-  depoRaflariGovdesi, gozOnerisiCevabi, rafaYerlestirCevabi, rafaYerlestirGovdesi, haritaEslemeCevabi, haritaOzetiCevabi, logoAmbarCevabi, logoAmbarGovdesi, kareKonumuGovdesi, zeminCevabi, gozStoklariSorgusu, gozStoklariCevabi, gozOzetleriCevabi, kimlikParametresi, konumAcGovdesi, panelCevabi, aylikStokDegeriCevabi, aylikStokDegeriSorgusu, stokDegeriCevabi, stokDegeriSorgusu, konumAyrintiCevabi, konumCevabi, konumDuzenleCevabi, konumDuzenleGovdesi, konumlarCevabi, konumlarSorgusu, konumMalzemeleriCevabi, konumMalzemeleriSorgusu, malzemeMiktarlariCevabi, malzemeMiktarlariSorgusu, malKabulAyrintiCevabi,
+  depoRaflariGovdesi, gozOnerisiCevabi, rafaYerlestirCevabi, rafaYerlestirGovdesi, uretimeVerCevabi, haritaEslemeCevabi, haritaOzetiCevabi, logoAmbarCevabi, logoAmbarGovdesi, kareKonumuGovdesi, zeminCevabi, gozStoklariSorgusu, gozStoklariCevabi, gozOzetleriCevabi, kimlikParametresi, konumAcGovdesi, panelCevabi, aylikStokDegeriCevabi, aylikStokDegeriSorgusu, stokDegeriCevabi, stokDegeriSorgusu, konumAyrintiCevabi, konumCevabi, konumDuzenleCevabi, konumDuzenleGovdesi, konumlarCevabi, konumlarSorgusu, konumMalzemeleriCevabi, konumMalzemeleriSorgusu, malzemeMiktarlariCevabi, malzemeMiktarlariSorgusu, malKabulAyrintiCevabi,
   malKabulCevabi, malKabulDuzeltGovdesi, malKabulGovdesi, malKabullerCevabi, malKabullerSorgusu, malzemeAyarGovdesi, malzemeAyrintiCevabi, malzemeKartBilgileriCevabi, partiBelgeParametresi, siparisIrsaliyeleriCevabi, siparisIrsaliyeleriSorgusu, sonPartilerCevabi, sonPartilerSorgusu,
   malzemelerCevabi, malzemelerSorgusu, malzemeOzetiCevabi, sayfaSorgusu, partiIziCevabi, partilerCevabi, partilerSorgusu, rafAcGovdesi,
   rafCevabi, rafDuzenleCevabi, rafDuzenleGovdesi, raflarCevabi, raflarSorgusu, rafMatrisiCevabi, sayimCevabi, sayimEsigiGovdesi, sayimFarkiOnayGovdesi, sayimFarkiRedGovdesi, sayimFarklariCevabi, sayimGovdesi, surumGovdesi, konumPasifGovdesi, statuDegistirGovdesi, tasimaGovdesi, uretimGirisiGovdesi,
@@ -48,6 +48,7 @@ import * as s from './servis.ts';
 import * as mf from './malzeme-fisi.ts';
 import { emrinFisleri } from './emir-fisleri.ts';
 import { emirMalzemesiHazirla } from './servis/emir-isleri.ts';
+import { uretimeVerBilgisi } from './servis/uretime-ver.ts';
 
 // ST5 a: stoğu stok sayfası ya da bir stok işlemi olan okur (ADR 0007). Menü sayacı kabuğundur, oturumla açık kalır.
 // Yazma komutları POST'tur ve kendi işlemini ister; yinelenince iki kez yazacak olanlar tekrar korumalıdır (ağ hatasından
@@ -246,6 +247,8 @@ export const uclar = [
 
   // 4592: kabul alanındaki lotun bakiye satırı rafa; kalite durumu korunur, eksiye düşmez (eksi onayı yok).
   uc({ yontem: 'GET', yol: '/stok/rafa-yerlestir/:id', yetki: 'stok.transfer', parametre: kimlikParametresi, cevap: rafaYerlestirCevabi, isle: ({ db, parametre }) => s.rafaYerlestirBilgisi(db, parametre.id) }),
+  // 4682: aynı lotu bekleyen emirler; teslim var olan malzeme isteği ve teslim uçlarıyla yapılır.
+  uc({ yontem: 'GET', yol: '/stok/uretime-ver/:id', yetki: 'stok.transfer', parametre: kimlikParametresi, cevap: uretimeVerCevabi, isle: ({ db, parametre }) => uretimeVerBilgisi(db, parametre.id) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/rafa-yerlestir', yetki: 'stok.transfer', govde: rafaYerlestirGovdesi, cevap: hareketCevabi, isle: ({ db, kullanici, govde }) => s.rafaYerlestir(db, kullanici.id, govde) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/tasima', yetki: 'stok.transfer', govde: tasimaGovdesi, cevap: hareketCevabi, isle: ({ db, kullanici, govde }) => { s.eksiOnayiDenetle(kullanici, govde); return s.tasimaYap(db, kullanici.id, govde); } }),
   // Statülü malzemenin emre ayrılması: statü değiştirme yetkisiyle (müdür; kullanıcı kararı 15.10, yeni yetki yok).

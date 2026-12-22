@@ -91,7 +91,7 @@ export function UretimEmriIsleri() {
           </div>
         </Pencere>
       )}
-      {pencere && <IsPenceresiAc pencere={pencere} kabulSatiri={sayi('kabulSatiri')} istek={sayi('istek')} bakiye={sayi('bakiye')} kapat={pencereyiKapat} />}
+      {pencere && <IsPenceresiAc pencere={pencere} kabulSatiri={sayi('kabulSatiri')} istek={sayi('istek')} bakiye={sayi('bakiye')} verilecek={p.get('verilecek')} kapat={pencereyiKapat} ac={git} />}
     </section>
   );
 }

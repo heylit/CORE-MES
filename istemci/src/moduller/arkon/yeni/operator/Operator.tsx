@@ -27,7 +27,7 @@ import { ilkAcilis, secilebilirIstasyonlar } from '../../../../../../arkon/web/s
 import { elleNumuneOlculeri } from '../../../../../../arkon/web/src/data/kontrol-plani.ts';
 import { saatMetni } from '../../../../../../arkon/web/src/data/buyuk-ekran.ts';
 import {
-  AYRIM_YENILEME_MS, ayrimAciklamasi, kayittakiMakineler, kilitsizSecim, makineAyrimi, makineSecimiGorunur, seciliMakineler, secimOzeti, secimiDegistir,
+  AYRIM_YENILEME_MS, ayrimAciklamasi, calisilanMakineler, kayittakiMakineler, kilitsizSecim, makineAyrimi, makineSecimiGorunur, seciliMakineler, secimOzeti,
   type MakineAyrimlari,
 } from '../../../../../../arkon/web/src/data/makine-secimi.ts';
 import { gonderimMetni, kmBagsizPlan, numuneKartiKarari, retGerekcesiMetni, sonNumuneDurumu, yeniNumuneYamasi, type NumuneGonderimi } from '../../../../../../arkon/web/src/data/numune.ts';
@@ -91,7 +91,7 @@ import {
   Isaret,
 } from './Parcalar.tsx';
 import {
-  IstasyonEylemi, IstasyonKarti, MakineEylemi, MakineKarti, type CarkMakinesi,
+  IstasyonEylemi, IstasyonKarti,
 } from './Cark.tsx';
 import { SiraOnizleme } from './SiraOnizleme.tsx';
 import { durusOnerisi, durusSorulur, tezgahCagrisiAcilir, eylemGorunur, iyiDusReddi, sayimAdi, sayimArtiEtiketi, sayimArtiIletisi, sayimEksiAria, sayimEksiEtiketi, sayimEksiIletisi, type EylemKimligi } from './eylemler.ts';
@@ -109,6 +109,7 @@ import { IsListesi, type ListeSuzgeci } from './IsListesi.tsx';
 import { IsAyrintisi, type AyrintiSekmesi } from './IsAyrintisi.tsx';
 import { bagliMakine, cihaziBagla, cihazKimligi, planFarki } from './cihaz-bagi.ts';
 import { GUVENCE_EYLEMLERI, KartIstePenceresi, useKisiGuvencesi, type GuvenceEylemi } from './KisiGuvencesi.tsx';
+import { MakineSecimi, type SecilecekMakine } from './MakineSecimi.tsx';
 import { YerSecimi } from './YerSecimi.tsx';
 import { kabulAdimiMi, kabulHesabi } from '../hazirlik/kabul-adimi.ts';
 import { kabulNotuMetni, KabulYazma } from './KabulYazma.tsx';
@@ -148,7 +149,7 @@ const baytli = (l: readonly NonNullable<Is['pkg']>['files'][number][]): TeknikRe
 // Üretim Terminali (operator.ts App) ve "Operatör gözüyle" önizleme. Davranış eski ekranın aynısıdır; farklar DEVIR'dedir.
 // Açılışta kayıt yazılmaz: sonuç ve durum kaydı yalnız operatörün ya da makinenin değiştirdiği işte gider. Önizlemede yazma düğmesi yoktur.
 
-type Pencereler = 'hazirlik' | 'station' | 'numune' | 'scrap' | 'reason' | 'num' | 'call' | 'calltrack' | 'prepnext' | 'shift' | 'ozetim' | 'done' | 'gecis' | 'toplu' | 'isler' | 'bitir' | 'kartsec' | 'yer' | 'kartbaslat' | 'kartiste' | 'planfarki' | 'kabul' | 'talimattam' | 'ayrinti' | 'hedefasimi';
+type Pencereler = 'hazirlik' | 'station' | 'numune' | 'scrap' | 'reason' | 'num' | 'call' | 'calltrack' | 'prepnext' | 'shift' | 'ozetim' | 'done' | 'gecis' | 'toplu' | 'isler' | 'bitir' | 'kartsec' | 'yer' | 'yerbagla' | 'kartbaslat' | 'kartiste' | 'planfarki' | 'kabul' | 'talimattam' | 'ayrinti' | 'hedefasimi';
 // 'bild': telefonda Bildirimler sekmesi (4294); geniş ekranda iş ayrıntısının içindedir.
 type Gorunum = EkranSekmesi['id'] | 'bild';
 interface UyariGosterimi { list: Uyari[]; title?: string; then?: () => void }
@@ -195,9 +196,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // 2001 b: istasyonu belli olmayan kişide boştur; üst şerit "İstasyon seçilmedi" yazar, seçici açılır. Önizleme ilk istasyonla açılır.
   const MACHINE = pv ? (onizlemeIstasyonu || yerel.oku<string>('pvStation') || tabletIstasyonu(tesis, yerel.oku<string>('station'), kisi) || (istasyonListesi(tesis)[0]?.id ?? '')) : tabletIstasyonu(tesis, yerel.oku<string>('station'), kisi, yetkiVar('prod.station'));
   const ist = istasyonBul(tesis, MACHINE);
-  // 3392 a: cihazın bağlı makinesi; her işte seçimin kaynağıdır. Bağlı değilse (sabit değil) bugünkü gibi plan ya da seçim.
+  // 3392 a, 4693: cihazın bağlı makinesi her işte hazır seçilidir; operatör yalnız o iş için başkasını seçebilir. Bağ yoksa plan ya da seçim.
   const cihazMakinesi = pv ? null : bagliMakine(yerel.oku<string>('machine'), ist.mcs);
-  const varsayilanSecim = (): string[] => (cihazMakinesi ? [cihazMakinesi] : []);
   const uretir = !pv && yetkiVar('prod.run');
   const istasyonTableti = () => !!yerel.oku<string>('station') && yetkiVar('prod.run');
   const oturum = useOturum().data;
@@ -255,11 +255,18 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const bi = bakilan === null ? -1 : isler.findIndex((x) => siraAnahtari(x) === bakilan);
   const b: Is | null = bi >= 0 && bi !== ai ? isler[bi]! : null;
   const bakYaz = (i: number) => { const x = isler[i]; bakilanYaz(!x || i === ai ? null : siraAnahtari(x)); };
-  const curMc = () => (o.pkg && o.pkg.mc) || (ist.mcs.length === 1 ? ist.mcs[0]!.id : null);
-  const [mcSel, mcSelYaz] = useState<string[]>(varsayilanSecim);
-  // Seçim ekrandaki işindir: başka işe geçince bırakılır, yoksa öteki işin makinesi bu işin başlatmasına gider (dolu makine reddi).
+  // 4693: seçim iş başınadır ve tektir; öteki işin makinesi bu işin başlatmasına gitmez, işe dönünce seçimi durur.
   const ekrandakiAnahtar = siraAnahtari(o);
-  useEffect(() => { mcSelYaz(varsayilanSecim()); }, [ekrandakiAnahtar, MACHINE, cihazMakinesi]);
+  const [secimler, secimlerYaz] = useState<Readonly<Record<string, readonly string[]>>>({});
+  const acikSecim = secimler[ekrandakiAnahtar];
+  const mcSel: readonly string[] = acikSecim ?? (cihazMakinesi ? [cihazMakinesi] : []);
+  // Seçim bırakılınca iş cihazın makinesine, bağsız cihazda planın makinesine döner.
+  const mcSelYaz = (secim: readonly string[]) => secimlerYaz(({ [ekrandakiAnahtar]: _, ...h }) => (secim.length ? { ...h, [ekrandakiAnahtar]: secim } : h));
+  // İşin makinesi: bu cihazda seçilen, yoksa sunucunun bildirdiği çalışılan, yoksa planınki. Plan makinesi en sondadır: iş başka
+  // makinede sürerken ekran ve çağrı planın makinesini söylemesin.
+  const isMakinesi = (x: Is): string | null => seciliMakineler(secimler[siraAnahtari(x)] ?? [], ist.mcs)[0]
+    ?? calisilanMakineler(x.pkg)[0] ?? ((x.pkg && x.pkg.mc) || (ist.mcs.length === 1 ? ist.mcs[0]!.id : null));
+  const curMc = () => isMakinesi(o);
   // Bu durumda geçen sürenin başlangıcı; null: bilinmiyor ("—"). Başlangıç hangi işin hangi durumu için okunduysa onunla saklanır:
   // etkin iş ya da durumu başka yoldan (liste yenilenmesi, başka cihaz) değişince eski işin süresi yeni işte görünmez.
   // yerel: başlangıç bu cihazdaki durum değişikliğidir; sunucudan gelen daha eski saat onu ezmez (4479 D1).
@@ -383,7 +390,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     // 3568: yönetimsiz kişide geçersiz sayılan cihaz kaydı açılan istasyonla değiştirilir; kayıt, olay ve sayım cihaz istasyonuna gider.
     else if (MACHINE && yetkiVar('prod.run') && !kayitGecerli(yerel.oku<string>('station'), kisi, yetkiVar('prod.station'))) yerel.yaz('station', MACHINE);
     // Bağlama yetkisi olan kişi ilk açılışta cihazı yere bağlar (3392 a madde 1); istasyon tek başına seçilmez.
-    else if (k === 'sor') ovYaz(yetkiVar('prod.station') ? 'yer' : 'station');
+    else if (k === 'sor') ovYaz(yetkiVar('prod.station') ? 'yerbagla' : 'station');
   }, []); // eslint olmayan bağımlılık: yalnız ilk açılışta
 
   /* 393 d: seçici açıkken emrin makine ayrımları sunucudan okunur; okunamazsa null ve seçici bugünkü gibidir (son söz başlatmada) */
@@ -614,7 +621,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       const x = isler[j]!;
       const eski: Is = { ...x, state: 'stopped' };
       if (!pv && istasyonTableti()) {
-        void depo.Log.add('events', { machine: MACHINE, wc: ist.wc || null, mc: (x.pkg && x.pkg.mc) || curMc(), orderNo: x.no, pkgId: x.pkg ? x.pkg.id : null, state: 'stopped', reason: IS_DEGISIMI_KODU, planned: planliMi(IS_DEGISIMI_KODU) });
+        void depo.Log.add('events', { machine: MACHINE, wc: ist.wc || null, mc: isMakinesi(x) ?? curMc(), orderNo: x.no, pkgId: x.pkg ? x.pkg.id : null, state: 'stopped', reason: IS_DEGISIMI_KODU, planned: planliMi(IS_DEGISIMI_KODU) });
       }
       saveResult(eski, 'result');
     }
@@ -1391,7 +1398,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     }
     // 3392 a madde 8: plan makinesi cihazınkinden farklıysa başlatmada tek dokunuşluk onay; cihazın makinesi bu saatte başka işe
     // ayrılmışsa sessizce plana kaymaz, başlatılmaz.
-    if (a === 'start' && cihazMakinesi && !pv) {
+    if (a === 'start' && cihazMakinesi && !pv && (acikSecim === undefined || acikSecim.includes(cihazMakinesi))) {
       const ayr = makineAyrimi(ayrimKilidi, cihazMakinesi);
       if (ayr) { say(ayrimAciklamasi(ayr, saatMetni), 'lock', 'stop'); return; }
       if (planFarki(cihazMakinesi, (ayrim && ayrim.planMakinesi) || (o.pkg && o.pkg.mc)) && planOnayi.current !== siraAnahtari(o)) {
@@ -1785,30 +1792,32 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // durum şeridi, telefondaki iş satırı) oraya gelir.
   const bilgiAc = () => { ayrintiSekmesiYaz('bildirim'); ovYaz('ayrinti'); };
   const bilgiCipi = o.empty ? null : <BilgiCipi n={bilgiSayisi} ac={bilgiAc} />;
-  // 790: makine seçici çarkın Makineler şerididir; kural aynıdır (iki makineden azsa seçim yok, çalışan işte değişmez, ayrılmış makine kilitli).
-  // 3392 a: cihaz makineye bağlıysa operatör makine seçmez (bağı yalnız istasyon yönetimi değiştirir).
-  const makineler = ist.mcs.length >= 2 && !(cihazMakinesi && !yetkiVar('prod.station')) ? ist.mcs : [];
+  // 790: iki makineden azsa seçim yok, çalışan işte değişmez, ayrılmış makine kilitli.
+  const makineler = ist.mcs.length >= 2 ? ist.mcs : [];
   const seciliMak = seciliSmartesDisi;
   const atananMak = (ayrim && ayrim.planMakinesi) || (o.pkg && o.pkg.mc);
-  // 3126: üst şeritte çalışılan makine her zaman yazar: seçilen, yoksa plan ataması, tek makinede o makine. Makinesiz istasyonda kalem yok.
-  const yerdekiMakine = seciliMak[0] ?? atananMak ?? (ist.mcs.length === 1 ? ist.mcs[0]!.id : null);
+  // 3126: üst şeritte çalışılan makine her zaman yazar: seçilen, yoksa son çalışılan, yoksa plan ataması, tek makinede o makine.
+  // Makinesiz istasyonda kalem yok. 4693 öncesinde iki makinede açılmış işte ikisi de yazar.
+  const calisilanlar = seciliMak.length ? [] : calisilanMakineler(o.pkg);
+  const yerdekiMakine = seciliMak[0] ?? calisilanlar[0] ?? atananMak ?? (ist.mcs.length === 1 ? ist.mcs[0]!.id : null);
   const makineAdi = yerdekiMakine ? (makineBul(tesis, yerdekiMakine)?.name || '') : '';
+  const cihazdaMi = cihazMakinesi !== null && yerdekiMakine === cihazMakinesi;
   const makineIcerigi = (
     <>
-      <span className="tc-ay1-ust-yazi"><Simge ad={cihazMakinesi ? 'lock' : yerdekiMakine ? 'cpu' : 'alert'} boyut="k" /><span className="tc-ay1-yer-etiket">{cihazMakinesi ? 'Makine · bu cihaz' : 'Makine'}</span></span>
-      <b>{yerdekiMakine ? <span className="tc-ay1-yer-kod">{[yerdekiMakine, ...seciliMak.slice(1)].join(', ')}</span> : <><span data-uzun="">Makine seçilmedi</span><span data-kisa="">Makine yok</span></>}{makineAdi && seciliMak.length < 2 ? <small> · {makineAdi}</small> : null}</b>
+      <span className="tc-ay1-ust-yazi"><Simge ad={cihazdaMi ? 'lock' : yerdekiMakine ? 'cpu' : 'alert'} boyut="k" /><span className="tc-ay1-yer-etiket">{cihazdaMi ? 'Makine · bu cihaz' : 'Makine'}</span></span>
+      <b>{yerdekiMakine ? <span className="tc-ay1-yer-kod">{[yerdekiMakine, ...calisilanlar.slice(1)].join(', ')}</span> : <><span data-uzun="">Makine seçilmedi</span><span data-kisa="">Makine yok</span></>}{makineAdi && calisilanlar.length < 2 ? <small> · {makineAdi}</small> : null}</b>
     </>
   );
   // 3338-6 a: iki ya da daha çok makineli istasyonda kutu makine seçimini açar; kural makine seçicininkidir.
-  const makineKalemi = !ist.mcs.length && !yerdekiMakine ? null : makineler.length && (!cihazMakinesi || yetkiVar('prod.station'))
+  const makineKalemi = !ist.mcs.length && !yerdekiMakine ? null : makineler.length
     ? <button type="button" className="tc-ay1-yer" data-uyari={yerdekiMakine ? undefined : ''} title="Makine · dokununca seçilir" onClick={() => ovYaz('yer')}>{makineIcerigi}</button>
     : <span className="tc-ay1-yer" data-uyari={yerdekiMakine ? undefined : ''} title="Makine">{makineIcerigi}</span>;
   const makEngel = pv ? 'Önizlemede makine seçilmez' : o.empty ? 'Açık iş yok' : !yetkiVar('prod.run') ? 'Bu rol makine seçemez'
     : makineSecimiGorunur(makineler, o.state) ? null : 'Çalışan işte makine değişmez; başka makine için önce durdur';
-  const carkMakinesi = (m: (typeof makineler)[number]): CarkMakinesi => {
+  const secilecekMakine = (m: (typeof makineler)[number]): SecilecekMakine => {
     const a = makineAyrimi(ayrimKilidi, m.id);
     const kilit = a ? ayrimAciklamasi(a, saatMetni) : smartesMk.includes(m.id) ? 'Bu makinede üretim SmartES’ten gelir; terminalden seçilemez.' : null;
-    return { id: m.id, ad: m.name, secili: seciliMak.includes(m.id), plan: m.id === atananMak, kilit };
+    return { id: m.id, ad: m.name, secili: seciliMak.includes(m.id), plan: m.id === atananMak, cihaz: m.id === cihazMakinesi, kilit };
   };
   const iyiArti = () => { shiftRef.current.good++; undoable(kabulAdimi ? `Kabul +1 · ${sayi(o.good + 1)}` : sayimArtiIletisi(opT, sayi(o.good + 1)), 'plus', 'run', () => patch({ good: o.good + 1 })); };
   // 4213-3 B2: "Sorarak geç"te hedefe varınca bir kez sorulur; onaydan sonra o işte yeniden sorulmaz.
@@ -1928,7 +1937,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const sonDilim = segs.length ? segs[segs.length - 1] : undefined;
   const nedensizDurdu = o.state === 'stopped' && sonDilim?.s === 'stopped' && !sonDilim.n;
   const tezgahSeridi = pv ? null : (
-    <TezgahSeridi makineKodu={seciliMakineler(mcSel, ist.mcs)[0] ?? cihazMakinesi ?? curMc()} isEmriId={tmiIsEmriId(o.pkg)} emirsizBildir={smartesEmirsizYaz}
+    <TezgahSeridi makineKodu={seciliMakineler(mcSel, ist.mcs)[0] ?? curMc()} isEmriId={tmiIsEmriId(o.pkg)} emirsizBildir={smartesEmirsizYaz}
       bekleyenAdet={kuyruktakiSayim(bekleyen.kuyruk, o.pkg?.id ?? null)} yerelAdet={o.good + o.scrap}
       iyiYaz={(adet) => topluKaydet({ saglam: adet, hurda: 0, neden: null })}
       iyiDus={(adet) => {
@@ -2032,14 +2041,16 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // İstasyon ve makine üst çubuktaki kutulardan seçilir. İstasyon listesi seçicininkidir (yetkili istasyonlar, cihaz kaydı, ekran baştan kurulur).
   const yerIstasyonlari = secilebilirIstasyonlar(istasyonListesi(tesis).filter((m) => isMerkezinde(kisi, m.wc)), yetkiVar('prod.station'), kisi && kisi.sts);
   const istasyonaGec = (id: string) => { if (pv) yerel.yaz('pvStation', id); else yerel.yaz('station', id); yenidenKur(); };
-  // 3392 a V2: istasyonu ve makineyi yalnız istasyon yönetimi olan bağlar; operatör seçim görmez (önizleme bugünkü gibi).
+  // 3392 a V2: cihazı istasyona ve makineye yalnız istasyon yönetimi olan bağlar (önizleme bugünkü gibi).
   const istasyonBaglar = !pv && yetkiVar('prod.station');
   const istasyonSecilir = pv ? yerIstasyonlari.length >= 2 : istasyonBaglar && (yerIstasyonlari.length >= 2 || ist.mcs.length >= 2);
   const yerSecilir = istasyonSecilir || makineler.length > 0;
+  // İstasyon kutusu bağlama yetkisi olanda doğrudan bağlamaya gider; makine kutusu ve şeridi herkeste işin makinesini seçer (4693).
+  const istasyonKutusu = () => ovYaz(istasyonBaglar ? 'yerbagla' : 'yer');
   // Her iş kartında işin yeri: makine, ve istasyon yalnız bu istasyondan farklıysa. Ekrandaki işte çalışılan makine, öteki işlerde emrin makinesi.
   const isYeri = (i: number): IsYeriBilgisi => {
     const x = isler[i];
-    const mc = i === ai ? curMc() : (x?.pkg && x.pkg.mc) || (ist.mcs.length === 1 ? ist.mcs[0]!.id : null);
+    const mc = x ? isMakinesi(x) : curMc();
     return { istasyon: (x?.pkg && x.pkg.machine) || MACHINE, makine: mc || null, makineAd: mc ? makineBul(tesis, mc)?.name || null : null };
   };
   // 4240: satır başlıkları İş ayrıntısı penceresini kendi sekmesinde açar. Sıradaki işler -> İşler ("Bu istasyon" süzgeciyle, D1),
@@ -2062,23 +2073,19 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     );
     yenidenKur();
   };
-  const yerPenceresi = ov === 'yer' && istasyonBaglar ? (
+  const yerPenceresi = istasyonBaglar && (ov === 'yerbagla' || (ov === 'yer' && (!makineler.length || o.empty))) ? (
     <YerSecimi istasyonlar={yerIstasyonlari.map((m) => ({ id: m.id, ad: m.name, merkez: m.wcName, makineler: m.mcs.map((x) => ({ id: x.id, ad: x.name || '' })) }))}
       istasyon={MACHINE} makine={cihazMakinesi} dar={dar} kapat={() => ovYaz(null)} bagla={yeriBagla}
       ayrim={(mc) => { const a = makineAyrimi(ayrimKilidi, mc); return a ? ayrimAciklamasi(a, saatMetni) : null; }} />
   ) : ov === 'yer' ? (
-    <Pencere acik kapat={() => ovYaz(null)} baslik="İstasyon ve makine">
+    <Pencere acik kapat={() => ovYaz(null)} baslik={istasyonBaglar ? 'İşin makinesi' : 'İstasyon ve makine'}
+      {...(istasyonBaglar ? { alt: <Dugme simge="lock" onClick={() => ovYaz('yerbagla')}>Bu cihazı yere bağla</Dugme> } : {})}>
       <div className="tc-ay1-yer-secimi">
         {makineler.length ? (
-          <section aria-label="Makineler">
-            <h3>Makineler</h3>
-            {makineler.map((m) => {
-              const k = carkMakinesi(m);
-              return <div key={m.id} className="tc-ay1-yer-satiri"><MakineKarti makine={k} /><MakineEylemi makine={k} engel={makEngel} ozet={secimOzeti(seciliMak, atananMak)} degistir={() => mcSelYaz(secimiDegistir(seciliMak, k.id))} /></div>;
-            })}
-          </section>
+          <MakineSecimi makineler={makineler.map(secilecekMakine)} engel={makEngel} ozet={secimOzeti(seciliMak, calisilanlar.length ? null : atananMak, calisilanlar)}
+            cihazaBagli={cihazMakinesi !== null} sec={(id) => mcSelYaz([id])} birak={acikSecim === undefined ? null : () => mcSelYaz([])} />
         ) : null}
-        {istasyonSecilir ? (
+        {istasyonSecilir && !istasyonBaglar ? (
           <section aria-label="İstasyonlar">
             <h3>İstasyonlar</h3>
             {yerIstasyonlari.map((m) => (
@@ -2321,7 +2328,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
             );
             // 3338-6 a: istasyon ve makine seçimi istasyon kutusundan; seçecek bir şey yoksa kutu düz yazıdır.
             return yerSecilir
-              ? <button type="button" className="tc-ay1-istasyon" title={baslik} onClick={() => ovYaz('yer')}>{icerik}</button>
+              ? <button type="button" className="tc-ay1-istasyon" title={baslik} onClick={istasyonKutusu}>{icerik}</button>
               : <span className="tc-ay1-istasyon" title={baslik}>{icerik}</span>;
           })()}
           <CagriCipi cagri={call} ac={() => ovYaz('calltrack')} />
@@ -2346,9 +2353,9 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         {yerdekiMakine || makineler.length ? (() => {
           const ic = (
             <>
-              <Simge ad={yerdekiMakine ? 'cpu' : 'alert'} />
+              <Simge ad={cihazdaMi ? 'lock' : yerdekiMakine ? 'cpu' : 'alert'} />
               <span className="tc-ay1-makine-serit-yazi">
-                <b>{yerdekiMakine || 'Makine seçilmedi'}</b>
+                <b>{[yerdekiMakine, ...calisilanlar.slice(1)].filter(Boolean).join(', ') || 'Makine seçilmedi'}</b>
                 <small>{makineAdi ? <span>{makineAdi}</span> : null}{MACHINE ? <span className="tc-ay1-mono tc-ay1-makine-serit-ist">{MACHINE}</span> : null}</small>
               </span>
               {yerSecilir ? <span className="tc-ay1-makine-serit-degis"><span>Değiştir</span><Simge ad="chev-right" boyut="k" /></span> : null}
@@ -2359,7 +2366,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
             : <div className="tc-ay1-makine-serit" data-uyari={yerdekiMakine ? undefined : ''} role="status" aria-label={`Makine ${yerdekiMakine || 'seçilmedi'}`}>{ic}</div>;
         })() : null}
           <div className="tc-ay1-kisi-serit">
-            <span className="tc-ay1-kisi-serit-ad"><Simge ad="user" /><b>{oturum?.ad ?? ME}</b></span>
+            <span className="tc-ay1-kisi-serit-ad" title={oturum?.ad ?? ME}><Simge ad="user" /><b>{oturum?.ad ?? ME}</b></span>
             <span className="tc-ay1-kisi-serit-saat" role="timer" aria-label={`Saat ${iki(new Date(simdi).getHours())}:${iki(new Date(simdi).getMinutes())} · ${vardiyaMetni}`}>
               <b>{iki(new Date(simdi).getHours())}:{iki(new Date(simdi).getMinutes())}</b><small>{vardiyaKisa}{vardiyaKalan ? ` · ${vardiyaKalan}` : ''}</small>
             </span>
@@ -2446,7 +2453,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       {ustSerit(
       <header className="tc-ay1-ust">
         {((icerik: ReactNode) => (istasyonSecilir
-          ? <button type="button" className="tc-ay1-yer" data-uyari={MACHINE ? undefined : ''} title="İstasyon · dokununca değişir" onClick={() => ovYaz('yer')}>{icerik}</button>
+          ? <button type="button" className="tc-ay1-yer" data-uyari={MACHINE ? undefined : ''} title="İstasyon · dokununca değişir" onClick={istasyonKutusu}>{icerik}</button>
           : <span className="tc-ay1-yer" data-uyari={MACHINE ? undefined : ''} title="İstasyon">{icerik}</span>))(<>
           <span className="tc-ay1-ust-yazi"><Simge ad="pin" boyut="k" /><span className="tc-ay1-yer-etiket">İstasyon</span></span>
           {MACHINE ? <b><span className="tc-ay1-yer-kod">{ist.id}</span>{ist.name ? <small> · {ist.name}</small> : null}</b> : <b>İstasyon seçilmedi</b>}

@@ -2,7 +2,8 @@ import { useState } from 'react';
 import type { TeklifAyrintiCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import { Dugme, Pencere, Rozet } from '../../ortak/arayuz/index.ts';
 import { fiyatMetni, miktarMetni, paraMetni, tarihMetni } from './gorunum.ts';
-import { farkVarMi, surumFarki, type KosulFarki } from './teklif-fark.ts';
+import { girilenFiyat, kalemMiktarMetni } from './satis-birimi.ts';
+import { farkVarMi, surumFarki, type KalemDegisimi, type KosulFarki } from './teklif-fark.ts';
 import { useFiyatGorur } from './yazma.ts';
 
 type Surum = TeklifAyrintiCevabi['surumler'][number];
@@ -27,18 +28,50 @@ function Yuzde({ y }: { y: number | null }) {
   return <Rozet ton={y !== null && y > 0 ? 'uyari' : 'bilgi'}>{metin}</Rozet>;
 }
 
+type Satir = TeklifAyrintiCevabi['satirlar'][number];
+
+// Eklenen ve çıkan kalemin fiyatı "Kalem birim fiyatları"nda karşılıksız kalır; miktarın yanında yazılır (fiyatı görene).
+function KalemSatiri({ k, fiyat }: { k: KalemDegisimi; fiyat: (s: Satir, taraf: 'eski' | 'yeni') => string }) {
+  const { eski, yeni } = k;
+  if (eski === null || yeni === null) {
+    const s = yeni ?? eski;
+    if (s === null) return null;
+    return (
+      <span>
+        <Rozet ton={yeni === null ? 'uyari' : 'bilgi'}>{yeni === null ? 'Çıkarıldı' : 'Eklendi'}</Rozet>{' '}
+        <span className={yeni === null ? 'tc-sp-fark-eski' : undefined}>{`${kalemMiktarMetni(s)}${fiyat(s, yeni === null ? 'eski' : 'yeni')}`}</span>
+      </span>
+    );
+  }
+  const [e, y] = [kalemMiktarMetni(eski), kalemMiktarMetni(yeni)];
+  const yerlilik = (s: Satir) => (s.yerlilikOrani === null ? '—' : `%${miktarMetni(s.yerlilikOrani)}`);
+  return (
+    <>
+      {e !== y && <span><span className="tc-sp-fark-eski">{e}</span>{' → '}{y}</span>}
+      {eski.tanim !== yeni.tanim && <span>Tanım: <span className="tc-sp-fark-eski">{eski.tanim}</span>{' → '}{yeni.tanim}</span>}
+      {yerlilik(eski) !== yerlilik(yeni) && <span>Yerlilik: <span className="tc-sp-fark-eski">{yerlilik(eski)}</span>{' → '}{yerlilik(yeni)}</span>}
+    </>
+  );
+}
+
 // 3635 (A): her sürüm satırında önceki sürümden değişenlerin özeti; ayrıntı pencerede. Fiyat görmeyen yalnız koşul farkını görür.
 export function TeklifSurumFarki({ teklif, surum, onceki }: { teklif: TeklifAyrintiCevabi; surum: Surum; onceki: Surum | null }) {
   const fiyatGorur = useFiyatGorur();
   const [acik, acikYaz] = useState(false);
   if (onceki === null) return <span className="tc-sp-soluk">İlk sürüm</span>;
-  const fark = surumFarki(onceki, surum, fiyatGorur);
   const para = teklif.paraBirimi;
-  const satir = new Map(teklif.satirlar.map((s) => [s.id, s]));
+  const satir = new Map([...teklif.satirlar, ...(teklif.eskiSatirlar ?? [])].map((s) => [s.id, s]));
+  const fark = surumFarki(onceki, surum, fiyatGorur, satir);
+  const kalemFiyati = (s: Satir, taraf: 'eski' | 'yeni'): string => {
+    const f = girilenFiyat((taraf === 'eski' ? onceki : surum).fiyatlar.find((x) => x.satirId === s.id));
+    return f === null || f === undefined ? '' : ` × ${fiyatMetni(f, para)}`;
+  };
   if (!farkVarMi(fark)) return <span className="tc-sp-soluk">{fiyatGorur ? `Sürüm ${onceki.surumNo} ile aynı` : 'Koşullarda fark yok'}</span>;
   return (
     <div className="tc-sp-fark">
       <div className="tc-sp-fark-ozet" role="group" aria-label={`Sürüm ${onceki.surumNo} ile farklar`}>
+        {fark.degisen.length > 0 && <Rozet ton="uyari">{`${fark.degisen.length} kalem değişti`}</Rozet>}
+        {fark.siraDegisti && <Rozet ton="bilgi" gorunum="cizgi">Kalem sırası</Rozet>}
         {fark.kosullar.map((k) => <Rozet key={k.alan} ton="bilgi" gorunum="cizgi">{KOSUL_ADI[k.alan]}</Rozet>)}
         {fark.kalemler.length > 0 && <Rozet ton="bilgi">{`${fark.kalemler.length} kalemde fiyat`}</Rozet>}
         {fark.toplam !== null && <Yuzde y={fark.toplam.yuzde} />}
@@ -46,6 +79,20 @@ export function TeklifSurumFarki({ teklif, surum, onceki }: { teklif: TeklifAyri
       </div>
       <Pencere acik={acik} kapat={() => acikYaz(false)} baslik={`${teklif.no} · Sürüm ${onceki.surumNo} → Sürüm ${surum.surumNo}`} tur="yan" alt={<Dugme onClick={() => acikYaz(false)}>Kapat</Dugme>}>
         <div className="tc-sp-fark-govde">
+          {(fark.degisen.length > 0 || fark.siraDegisti) && (
+            <section aria-label="Kalemler">
+              <h3 className="tc-sp-fark-baslik">Kalemler</h3>
+              <ul className="tc-sp-fark-liste">
+                {fark.siraDegisti && <li key="sira"><strong>Kalem sırası değişti</strong></li>}
+                {fark.degisen.map((k) => (
+                  <li key={k.yeni?.id ?? k.eski?.id}>
+                    <strong>{(k.yeni ?? k.eski)?.tanim}</strong>
+                    <KalemSatiri k={k} fiyat={kalemFiyati} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {fark.kosullar.length > 0 && (
             <section aria-label="Koşullar">
               <h3 className="tc-sp-fark-baslik">Koşullar</h3>

@@ -2550,13 +2550,13 @@ export const isKaynagiOkunurMu = (k: IsKaynagi, islemler: readonly string[]): bo
 export function isEylemiIslemleri(tur: IsTuru, eylem: IsEylemiAnahtari): readonly string[] | null {
   if (eylem === 'kabul-et') return tur === 'fason' ? ['stok.giris', 'stok.fason-donus'] : ['stok.giris'];
   if (eylem === 'sevk-et') return ['stok.cikis'];
-  if (eylem === 'transfer-et' || eylem === 'teslim-et' || eylem === 'rafa-yerlestir') return ['stok.transfer'];
+  if (eylem === 'transfer-et' || eylem === 'teslim-et' || eylem === 'rafa-yerlestir' || eylem === 'uretime-ver') return ['stok.transfer'];
   if (eylem === 'say') return ['stok.sayim'];
   if (eylem === 'malzeme-hazirla') return ['stok.transfer'];
   return null;
 }
 // 4638 D3 (Risk 2): "Malzeme hazırla" istek açar ve hazırlar; iki yetki birlikte gerekir (uç ikisini ayrı denetler).
-const EYLEMIN_EK_ISLEMI: Partial<Record<IsEylemiAnahtari, string>> = { 'malzeme-hazirla': 'stok.istek' };
+const EYLEMIN_EK_ISLEMI: Partial<Record<IsEylemiAnahtari, string>> = { 'malzeme-hazirla': 'stok.istek', 'uretime-ver': 'stok.istek' };
 export function isEylemleriniSuz(s: IsSatiri, islemler: readonly string[]): IsSatiri {
   return { ...s, eylemler: s.eylemler.filter((e) => {
     const g = isEylemiIslemleri(s.tur, e.anahtar);
@@ -2684,6 +2684,8 @@ export interface KabuldekiLot {
   teslimNo?: string | null;
   // 4685: bakiye tipi "depo" olan istasyonun konumunda duruyor.
   depoIstasyonunda?: boolean;
+  // 4682: rafa konmadan üretime de verilebilir (uretimeVerilirMi).
+  uretimeVerilir?: boolean;
 }
 export interface RafaGkkOzeti { gkkNo: string | null; kabulMiktar: string | null; hataliMiktar: string | null; karar: 'kabul' | 'sartli_kabul' | 'red' | null }
 export const RAFA_ISI_OZETI = 'Rafa yerleştir';
@@ -2698,7 +2700,7 @@ export function rafaYerlestirIsi(l: KabuldekiLot, gkk: RafaGkkOzeti | null, oner
     malzeme: l.malzemeAd, miktar: l.miktar, birim: l.birim, nereden: l.konumKod, nereye: hedefKod ?? oneriKod,
     aciklama: `${kontrol}${sartli ? ' Şartlı lot rafta da şartlı kalır.' : ''}${hedefKod !== null ? ' Hedef raf mal kabulde seçildi.' : oneriKod === null ? ' Göz önerisi yok; gözü seçin.' : ''}`,
     durum: sartli ? 'Şartlı' : 'Rafa yerleşecek', ton: sartli ? 'uyari' : 'bilgi', zaman: l.konumaGelis,
-    eylemler: [{ anahtar: 'rafa-yerlestir', kayitId: l.bakiyeId }],
+    eylemler: [{ anahtar: 'rafa-yerlestir', kayitId: l.bakiyeId }, ...(l.uretimeVerilir === true ? [{ anahtar: 'uretime-ver' as const, kayitId: l.bakiyeId }] : [])],
     // 4600: kabuldeki lotun etiketi (kabulde basılmamışsa ya da yıprandıysa buradan yeniden basılır).
     etiket: l.partiId === null || l.lotNo === null ? null : { partiId: l.partiId, no: l.lotNo },
   };
@@ -2718,6 +2720,29 @@ export function rafaKaynakEngeli(konumTur: KonumTuru, kalite: KaliteDurumu, depo
   if (kalite === 'red') return RAFA_RED;
   if (kalite === 'karar_bekliyor') return RAFA_KALITE_BEKLIYOR;
   return null;
+}
+// 4682 (kullanıcı 22.12): GKK'dan geçen lot rafa konmadan üretime de verilebilir. Teslim penceresi yalnız serbest ve statüsüz stoğu
+// verir; bu yüzden şartlı ve statülü lotta yol kapalıdır.
+export const uretimeVerilirMi = (konumTur: KonumTuru, kalite: KaliteDurumu, statuId: number | null): boolean => konumTur === 'kabul' && kalite === 'serbest' && statuId === null;
+export const URETIME_VERILMEZ = 'Bu lot doğrudan üretime verilemez: kabul alanında, serbest ve statüsüz olmalı. Listeyi yenileyin.';
+export interface UretimeVerAdayi {
+  emirId: number; oncelik: number; teslim: string | null; istasyonAd: string | null;
+  eksik: bigint; ayrilan: bigint;
+  // Emrin serbest stoktan kullanabileceği (başka açık emirlere ayrılan düşülmüş), açık isteğinin miktarı ve isteğin yoldaki teslimi.
+  hak: bigint; istenen: bigint | null; yoldaTeslimNo: string | null;
+}
+// Bu lottan verilebilecek ve seçilemiyorsa nedeni. Sıra: verilebilenler önce; aralarında malzemesi ayrılmış emir, sonra öncelik (1 acil),
+// termin (boş en sonda), açılış; bekleyen emirlerin rezerve sırasıyla aynı.
+export function uretimeVerSirala<T extends UretimeVerAdayi>(adaylar: readonly T[], lotMiktari: bigint): (T & { verilebilecek: bigint; engel: string | null })[] {
+  return adaylar.map((a) => {
+    const ust = [lotMiktari, a.hak, a.istenen ?? a.eksik, a.eksik].reduce((x, y) => (y < x ? y : x));
+    const verilebilecek = ust > 0n ? ust : 0n;
+    const engel = a.istasyonAd === null ? 'Adımın istasyonu yok ya da adım fasonda; buradan verilmez.'
+      : a.yoldaTeslimNo !== null ? `${a.yoldaTeslimNo} yolda; istasyon alınca kalanı verilir.`
+        : verilebilecek === 0n ? 'Stok başka emirlere ayrılmış.' : null;
+    return { ...a, verilebilecek, engel };
+  }).sort((a, b) => Number(a.engel !== null) - Number(b.engel !== null) || Number(b.ayrilan > 0n) - Number(a.ayrilan > 0n) || a.oncelik - b.oncelik
+    || (a.teslim ?? '9999-12-31').localeCompare(b.teslim ?? '9999-12-31') || a.emirId - b.emirId);
 }
 // Kullanılabilir miktar bakiye eksi yoldaki teslime ayrılandır; fazlası istenirse eksiye düşmez, reddedilir (iki depocu aynı satırda).
 export function rafaMiktarEngeli(kullanilabilir: bigint, miktar: bigint): string | null {

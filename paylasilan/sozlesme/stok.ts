@@ -929,7 +929,24 @@ export const rafaYerlestirCevabi = z.object({
   hedef: z.object({ konumId: z.number().int(), kod: z.string(), uygun: z.boolean(), baskaMalzemeVar: z.boolean(), farkliHedefVar: z.boolean() }).nullable(),
   // Rafa yerleştirilemiyorsa nedeni (kabul alanında değil, kalite kararı bekliyor, red); pencere düğmeyi kapatır.
   engel: z.string().nullable(),
+  // 4682: lot rafa konmadan üretime de verilebilir (kabul alanında, serbest, statüsüz).
+  uretimeVerilir: z.boolean(),
 });
+// 4682: kabul alanındaki lotu ilk hammadde adımında bekleyen açık emirler. Okumadır; teslim "Malzeme hazırla" ve teslim penceresiyle yapılır.
+export const uretimeVerCevabi = z.object({
+  bakiyeId: z.number().int(), malzemeId: z.number().int(), malzemeAd: z.string().nullable(), birim: z.string().nullable(), lotNo: z.string().nullable(), konumKod: z.string(), miktar: ondalikMetinSemasi,
+  engel: z.string().nullable(),
+  emirler: z.array(z.object({
+    emirId: z.number().int(), emirNo: z.string(), urun: z.string().nullable(), opNo: z.number().int(), istasyonAd: z.string().nullable(), teslim: z.string().nullable(),
+    // eksik: adımın bu malzemeden bekleyeni; ayrilan: emre rezerve; verilebilecek: bu lottan verilebilen (başka emirlere ayrılan düşülür).
+    eksik: ondalikMetinSemasi, ayrilan: ondalikMetinSemasi, verilebilecek: ondalikMetinSemasi,
+    istek: z.object({ id: z.number().int(), no: z.string() }).nullable(),
+    // Açık istek yokken adımın bu malzemeden başka kaç malzemesine de istek açılacağı.
+    digerMalzeme: z.number().int(),
+    engel: z.string().nullable(),
+  })),
+});
+export type UretimeVerCevabi = z.output<typeof uretimeVerCevabi>;
 export type RafaYerlestirCevabi = z.output<typeof rafaYerlestirCevabi>;
 // Statü değişimi (#1108, STK-S1): aynı konumda kaynak statüden hedef statüye transfer hareketi; null serbesttir. Eksiye düşmez.
 export const statuDegistirGovdesi = z.object({
@@ -2430,7 +2447,7 @@ export type GozOzetleriCevabi = z.output<typeof gozOzetleriCevabi>;
 // 4638 D3: 'uretim' emrin ilk hammadde adımının malzeme işidir (emir satırı); emre bağlı istek, fason ve sipariş satırları altında durur.
 export const IS_TURLERI = ['mal_kabul', 'sevk', 'transfer', 'istek', 'teslim', 'fason', 'sayim', 'uyari', 'uretim'] as const;
 export type IsTuru = (typeof IS_TURLERI)[number];
-export const IS_EYLEMLERI = ['kabul-et', 'sevk-et', 'transfer-et', 'teslim-et', 'say', 'rafa-yerlestir', 'incele', 'malzeme-hazirla'] as const;
+export const IS_EYLEMLERI = ['kabul-et', 'sevk-et', 'transfer-et', 'teslim-et', 'say', 'rafa-yerlestir', 'incele', 'malzeme-hazirla', 'uretime-ver'] as const;
 export type IsEylemiAnahtari = (typeof IS_EYLEMLERI)[number];
 export const IS_TONLARI = ['bilgi', 'uyari', 'hata', 'tamam', 'pasif'] as const;
 export const islerCevabi = z.object({

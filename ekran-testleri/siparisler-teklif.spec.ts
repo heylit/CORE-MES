@@ -41,6 +41,66 @@ test('Teklif termin ve fiyat (4457): fiyat, termin ve koşullar elle; "Planda de
   expect(ag.yazmalar).toEqual([]);
 });
 
+// Kayıt gerçek uca gider: uç tanımadığı alanı reddettiği için formun gövdesi ancak burada denetlenir.
+test('4687: verilmiş teklif "Düzenle"den kalem ve fiyatıyla yeni sürüm olur; sürüm farkı yazar; taşma yok', async ({ page, ag, ac }) => {
+  const t = await teklifAc(page);
+  const oku = async () => await (await page.request.get(`${ADRES}/api/siparisler/teklifler/${String(t.id)}`)).json() as { surum: number; satirlar: { miktar: string }[]; eskiSatirlar?: { miktar: string }[] };
+  const c = await page.request.post(`${ADRES}/api/siparisler/teklifler/${String(t.id)}/surum-ver`, {
+    headers: { 'istek-kimligi': randomUUID() }, data: { surum: (await oku()).surum, fiyatlar: [{ satirId: t.satirId, birimFiyat: '11' }], iskontoOrani: '0', kdvOrani: '20', teslimGun: 14 },
+  });
+  expect(c.status(), await c.text()).toBe(200);
+  await ac(`/siparisler/teklifler/${String(t.id)}`);
+  await page.getByRole('button', { name: /: diğer işlemler$/ }).click();
+  await expect(page.getByRole('menuitem', { name: 'Yeni sürüm ver' })).toHaveCount(0);
+  await page.getByRole('menuitem', { name: 'Düzenle' }).click();
+  const form = page.getByRole('form', { name: 'Teklif' });
+  await expect(form.getByText('Sürüm 1 ile aynı.')).toBeVisible();
+  await form.getByLabel(/^Kalem 1 miktar/).fill('60');
+  await form.getByRole('button', { name: 'Kalem ekle' }).click();
+  await form.getByLabel(/^Kalem 2 tanım/).fill('ORN Kama');
+  await form.getByLabel(/^Kalem 2 miktar/).fill('5');
+  const ver = form.getByRole('button', { name: 'Sürüm 2 olarak ver' });
+  await expect(ver).toBeDisabled();
+  await form.getByLabel(/^Kalem 2 birim fiyat/).fill('20');
+  expect((await tasmaOlc(page)).belge, 'düzenleme formu yatay taşma').toBeLessThanOrEqual(0);
+  await ver.click();
+  await expect(page.getByRole('dialog', { name: /^Teklif formu/ })).toBeVisible();
+  const son = await oku();
+  expect([son.satirlar.map((x) => x.miktar), son.eskiSatirlar?.map((x) => x.miktar)]).toEqual([['60.000', '5.000'], ['40.000']]);
+  await ac(`/siparisler/teklifler/${String(t.id)}`);
+  await page.getByRole('tab', { name: /^Sürümler/ }).click();
+  await page.getByRole('button', { name: 'Sürüm 1 ile farkı göster' }).click();
+  const fark = page.getByRole('region', { name: 'Kalemler' });
+  await expect(fark.getByText('40 adet → 60 adet')).toBeVisible();
+  await expect(fark.getByText(/5 adet × 20,00/)).toBeVisible();
+  expect((await tasmaOlc(page)).belge, 'sürüm farkı yatay taşma').toBeLessThanOrEqual(0);
+  expect(ag.hatalar).toEqual([]);
+});
+
+test('4687: kabul edilmiş teklifte "Yeni sürüm ver" açılır ve sürüm verilir; kabul edilen sürüm yerinde kalır; taşma yok', async ({ page, ag, ac }) => {
+  const t = await teklifAc(page);
+  const yol = `${ADRES}/api/siparisler/teklifler/${String(t.id)}`;
+  const oku = async () => await (await page.request.get(yol)).json() as { surum: number; durum: string; kabulSurumu: number | null; sonSurumNo: number | null };
+  const yaz = async (komut: string, data: Record<string, unknown>) => {
+    const c = await page.request.post(`${yol}/${komut}`, { headers: { 'istek-kimligi': randomUUID() }, data: { surum: (await oku()).surum, ...data } });
+    expect(c.status(), await c.text()).toBe(200);
+  };
+  await yaz('surum-ver', { fiyatlar: [{ satirId: t.satirId, birimFiyat: '11' }], iskontoOrani: '0', kdvOrani: '20', teslimGun: 14 });
+  await yaz('kabul', { surumNo: 1 });
+  await ac(`/siparisler/teklifler/${String(t.id)}`);
+  await page.getByRole('button', { name: /: diğer işlemler$/ }).click();
+  await page.getByRole('menuitem', { name: 'Yeni sürüm ver' }).click();
+  const form = page.getByRole('form', { name: 'Fiyat ve koşullar' });
+  const fiyat = form.getByLabel(new RegExp(`^${t.tanim} birim fiyat`));
+  await expect(fiyat).toHaveValue('11');
+  await fiyat.fill('10');
+  expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+  await form.getByRole('button', { name: 'Sürüm 2 olarak ver' }).click();
+  await expect(page.getByRole('dialog', { name: /^Teklif formu/ })).toBeVisible();
+  expect(await oku()).toMatchObject({ durum: 'kabul', kabulSurumu: 1, sonSurumNo: 2 });
+  expect(ag.hatalar).toEqual([]);
+});
+
 test('4687: kartı seçilmiş kalemde satırda malzeme arama yok; sürüm verilmiş teklifte kart menüden değişir', async ({ page, ag, ac }) => {
   const t = await teklifAc(page);
   await ac(`/siparisler/teklifler/${String(t.id)}`);

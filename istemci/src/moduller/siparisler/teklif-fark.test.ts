@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { TeklifSurumuCevabi as Surum } from '#paylasilan/sozlesme/siparisler.ts';
+import type { TeklifSatiri, TeklifSurumuCevabi as Surum } from '#paylasilan/sozlesme/siparisler.ts';
 import { farkVarMi, surumFarki } from './teklif-fark.ts';
 
 // Cevaplar uydurmadır (ORN-).
@@ -68,5 +68,28 @@ describe('Teklif sürüm farkı (3635)', () => {
     expect(farkVarMi(f)).toBe(true);
     expect(surumFarki({ ...S1, terminTarihi: '2026-12-01' }, { ...S1, terminTarihi: '2026-12-15' }, true).kosullar).toEqual([{ alan: 'termin', eski: '2026-12-01', yeni: '2026-12-15' }]);
     expect(farkVarMi(surumFarki({ ...S1, terminTarihi: '2026-12-01' }, { ...S1, terminTarihi: '2026-12-01' }, true))).toBe(false);
+  });
+
+  // 4687: kalemleri farklı iki sürüm ayrı satır numaraları taşır; kalem kartıyla, kartsızda tanımıyla eşleşir.
+  it('T37: eklenen, çıkan ve bilgisi değişen kalem ayrı çıkar; eşleşen kalemin fiyatı karşılaştırılır; sıra ayrıca söylenir', () => {
+    const satir = (id: number, sira: number, malzemeNo: number | null, tanim: string, miktar: string): TeklifSatiri => ({ id, sira, malzemeNo, malzemeKodu: null, malzemeAdi: null, aciklamalar: [], tanim, birim: 'adet', miktar, yerlilikOrani: null, siparisBirimi: null });
+    const fiyat = (satirId: number, f: string) => ({ satirId, birimFiyat: f, iskontoluFiyat: f, tutar: null, birimFiyati: null });
+    const eski = [satir(1, 1, 51, 'Mil', '40.000'), satir(2, 2, null, 'Burc', '5'), satir(3, 3, 53, 'Pul', '7')];
+    const e = { ...S1, fiyatlar: [fiyat(1, '10'), fiyat(2, '20'), fiyat(3, '30')] };
+    const fark = (yeni: TeklifSatiri[], fiyatlar: string[]) =>
+      surumFarki(e, { ...S1, surumNo: 2, fiyatlar: yeni.map((s, i) => fiyat(s.id, fiyatlar[i] ?? '1')) }, true, new Map([...eski, ...yeni].map((s) => [s.id, s])));
+
+    const f = fark([satir(11, 1, 51, 'Mil', '60'), satir(12, 2, null, 'Burc', '5.000'), satir(14, 3, 54, 'Kama', '2')], ['10.00', '18', '9']);
+    expect(f.degisen.map((k) => [k.eski?.id ?? null, k.yeni?.id ?? null])).toEqual([[1, 11], [null, 14], [3, null]]);
+    expect(f.kalemler).toEqual([{ satirId: 12, eski: '20', yeni: '18', yuzde: -10 }]);
+    expect(f.siraDegisti).toBe(false);
+
+    const sirali = fark([satir(11, 1, null, 'Burc', '5'), satir(12, 2, 51, 'Mil', '40'), satir(13, 3, 53, 'Pul', '7')], ['20', '10', '30']);
+    expect([sirali.degisen, sirali.kalemler, sirali.siraDegisti, farkVarMi(sirali)]).toEqual([[], [], true, true]);
+    expect(farkVarMi(fark(eski.map((s) => ({ ...s, id: s.id + 10 })), ['10', '20', '30']))).toBe(false);
+    // Yalnız tanımı, birimi ya da yerlilik oranı değişen kalem de "aynı" sayılmaz.
+    for (const yama of [{ tanim: 'Mil h7' }, { birim: 'kg' }, { yerlilikOrani: '60.00' }]) {
+      expect(fark(eski.map((s, i) => ({ ...s, id: s.id + 10, ...(i === 0 ? yama : {}) })), ['10', '20', '30']).degisen).toHaveLength(1);
+    }
   });
 });

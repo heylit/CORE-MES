@@ -5,7 +5,7 @@ import { istasyonlar } from '../../istasyonlar/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import {
   RAFA_HEDEF_GECERSIZ, RAFA_KABULDE_DEGIL, binde, bindenMetin, emirlereBol, malKabulGozOnerisi, rafaHedefOlurMu, rafaKaynakEngeli, rafaMiktarEngeli, rafaYerlestirIsi,
-  teslimAdimiBul,
+  teslimAdimiBul, uretimeVerilirMi,
   type RafaGkkOzeti,
 } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -76,7 +76,8 @@ export async function rafaIsleri(db: Db): Promise<(IsSatiri & { kabulSatirId: nu
     const o = ozet.get(l.malzemeId);
     const hedef = hedefler.get(kabuldekiParti(l) ?? 0);
     return { ...rafaYerlestirIsi(
-      { ...l, malzemeAd: o?.ad ?? o?.kod ?? null, birim: o?.birim ?? null, miktar: bindenMetin(binde(l.miktar)), depoIstasyonunda: l.depoIstasyonId !== null },
+      { ...l, malzemeAd: o?.ad ?? o?.kod ?? null, birim: o?.birim ?? null, miktar: bindenMetin(binde(l.miktar)), depoIstasyonunda: l.depoIstasyonId !== null,
+        uretimeVerilir: uretimeVerilirMi(l.konumTur, l.kaliteDurumu, l.statuId) },
       l.malKabulSatirId === null ? null : gkk.get(l.malKabulSatirId) ?? null,
       oneriler.get(l.malzemeId)?.kod ?? null,
       hedef?.uygun === true ? hedef.kod : null,
@@ -86,7 +87,7 @@ export async function rafaIsleri(db: Db): Promise<(IsSatiri & { kabulSatirId: nu
 }
 
 // Yoldaki teslime ayrılan pay taşınmaz (Denetim #35): kullanılabilir = bakiye − yolda.
-async function kullanilabilir(db: Db, b: { malzemeId: number; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string }): Promise<bigint> {
+export async function rafKullanilabilir(db: Db, b: { malzemeId: number; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string }): Promise<bigint> {
   return binde(b.miktar) - binde(await sorgular.yoldaAyrilan(db, b.malzemeId, b.konumId, b.partiId, b.statuId, b.kaliteDurumu));
 }
 
@@ -94,12 +95,13 @@ export async function rafaYerlestirBilgisi(db: Db, bakiyeId: number): Promise<Ra
   const b = await sorgular.bakiyeKimlikle(db, bakiyeId);
   if (!b) throw cakisma(RAFA_KABULDE_DEGIL);
   const o = (await malzemeOzetleri(db, [b.malzemeId])).get(b.malzemeId);
-  const kalan = await kullanilabilir(db, b);
+  const kalan = await rafKullanilabilir(db, b);
   const engel = await kaynakEngeli(db, b) ?? (kalan <= 0n ? RAFA_KABULDE_DEGIL : null);
   return {
     bakiyeId: b.id, malzemeId: b.malzemeId, malzemeAd: o?.ad ?? o?.kod ?? null, birim: o?.birim ?? null, lotNo: b.lotNo, konumId: b.konumId, konumKod: b.konumKod,
     kaliteDurumu: b.kaliteDurumu, miktar: bindenMetin(kalan > 0n ? kalan : 0n), oneri: engel === null ? (await gozOnerileri(db, [b.malzemeId])).get(b.malzemeId) ?? null : null,
     hedef: engel === null && b.konumTur === 'kabul' && b.partiId !== null ? (await hedefRaflar(db, [b.partiId])).get(b.partiId) ?? null : null, engel,
+    uretimeVerilir: engel === null && uretimeVerilirMi(b.konumTur as KonumTuru, b.kaliteDurumu, b.statuId),
   };
 }
 
@@ -122,7 +124,7 @@ export async function rafaYerlestir(db: Db, kisiId: number, g: { bakiyeId: numbe
     await siraliKilitle(db, { ...anahtar, konumId: once.konumId }, { ...anahtar, konumId: hedef });
     const b = await sorgular.bakiyeKilitle(db, once.malzemeId, once.konumId, once.partiId, once.statuId, once.kaliteDurumu);
     if (!b || b.id !== once.id) throw cakisma(RAFA_KABULDE_DEGIL);
-    const engel = rafaMiktarEngeli(await kullanilabilir(db, b), miktar);
+    const engel = rafaMiktarEngeli(await rafKullanilabilir(db, b), miktar);
     if (engel) throw gecersiz(engel);
     const kalite = b.kaliteDurumu === 'serbest' ? {} : { kaynakKaliteDurumu: b.kaliteDurumu, hedefKaliteDurumu: b.kaliteDurumu };
     // Netler bakiye kilidinden sonra okunur (Risk K1): aynı satırı aynı anda yerleştiren ikinci depocu kalan payı görür.

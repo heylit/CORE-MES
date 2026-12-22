@@ -343,6 +343,30 @@ describe('verilmiş teklifi düzenleme (gerçek PostgreSQL, gerçek giriş)', ()
     assert.deepEqual([await kumeler(y.id), d.satirlar.map((s) => s.proje?.id), await arsivde(bagsiz)], [[1, 1], [y.proje!.id, y.proje!.id], true]);
   });
 
+  test('projesiz eski teklif düzenlenince açılan proje teklife yazılır, ikinci düzenleme yenisini açmaz; arşivdeki projedeki kalem düzenlemeyi engellemez', async () => {
+    const t = await verilmis();
+    await o().sahip.sorgu('UPDATE siparisler_teklif_satiri SET proje_id = NULL WHERE teklif_id = $1', [t.id]);
+    await o().sahip.sorgu('UPDATE siparisler_teklif SET proje_id = NULL WHERE id = $1', [t.id]);
+    const iki = await duzenle(t, miktari('60'));
+    assert.ok(iki.proje);
+    assert.deepEqual(iki.satirlar.map((s) => s.proje?.id), [iki.proje.id, iki.proje.id]);
+    const uc = await duzenle(iki, miktari('70'));
+    assert.equal(uc.proje?.id, iki.proje.id);
+
+    const [k1, k2] = kalemler() as [Kalem, Kalem];
+    const y = await verilmis([k1, { ...k2, ayriProje: true }]);
+    const ayri = y.satirlar[1]!.proje!.id;
+    await o().sahip.sorgu('UPDATE projeler_proje SET arsiv = true WHERE id = $1', [ayri]);
+    const d = await duzenle(y, [{ ...k1, miktar: '41' }, { ...k2, projeId: ayri }]);
+    assert.deepEqual([d.sonSurumNo, d.satirlar[1]?.proje?.id], [2, ayri]);
+  });
+
+  test('koşullardaki termin tarihi yalnız yeni sürüme yazılır', async () => {
+    const termin = kaydir('2026-11-20');
+    const y = await duzenle(await verilmis(), kalemler(), { terminTarihi: termin });
+    assert.deepEqual(y.surumler.map((v) => v.terminTarihi), [null, termin]);
+  });
+
   test('T31: pasife alınmış satış birimi ve eskiyen kart revizyonu olan kalem aynen kalır, başka kalemin değişmesini engellemez', async () => {
     const c = await gonder('/siparisler/siparis-birimleri/ekle', { ad: 'ORN Koli (4)', katsayi: '4', temelBirim: 'adet' });
     const birim = c.json<SiparisBirimleriCevabi>().birimler.find((x) => x.ad === 'ORN Koli (4)');

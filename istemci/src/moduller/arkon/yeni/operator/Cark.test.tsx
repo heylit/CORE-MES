@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/react';
-import { IsEylemi, IsimEylemi, IsimKarti, IsOnizKarti, MakineEylemi, MakineKarti, TerminalCarki, type CarkIsim, type CarkMakinesi, type CarkSeridi } from './Cark.tsx';
+import { IsEylemi, IsimEylemi, IsimKarti, IsOnizKarti, TerminalCarki, type CarkIsim, type CarkSeridi } from './Cark.tsx';
 import { bosIs } from './kurallar.ts';
 import type { Is } from './tipler.ts';
 
@@ -9,11 +9,7 @@ afterEach(() => { cleanup(); });
 
 const is = (no: string, state: Is['state'], ek: Partial<Is> = {}): Is => ({ ...bosIs({ l: 'Deneme' }), empty: false, no, part: `Parça ${no}`, op: 'Op 20', state, target: 10, good: 2, ...ek });
 const ISLER = [is('UE-1', 'running', { due: '27 Eki' }), is('UE-2', 'queued'), is('UE-3', 'paused', { urgent: true })];
-const MAKINELER: CarkMakinesi[] = [
-  { id: 'M-1', ad: 'Makine 1', secili: true, plan: true, kilit: null },
-  { id: 'M-2', ad: 'Makine 2', secili: false, plan: false, kilit: null },
-  { id: 'M-3', ad: 'Makine 3', secili: false, plan: false, kilit: 'Başka işe ayrılmış: UE-9 op 10' },
-];
+const MAKINELER = ['M-1', 'M-2', 'M-3'];
 
 // Terminalin kurduğu biçimde: bakılan iş dışarıda tutulur, geçiş ve makine seçimi yalnız eylem düğmesiyle olur.
 function Deneme({ gecilen, secilen, engel = null, isler = ISLER }: { gecilen: number[]; secilen: string[]; engel?: string | null; isler?: readonly Is[] }) {
@@ -27,8 +23,8 @@ function Deneme({ gecilen, secilen, engel = null, isler = ISLER }: { gecilen: nu
     },
     {
       anahtar: 'mak', ad: 'Makineler', simge: 'cpu', sayi: MAKINELER.length, etkin: -1, bak: mak, bakYaz: makYaz,
-      ciz: (i) => <MakineKarti makine={MAKINELER[i]!} />,
-      eylem: (i) => <MakineEylemi makine={MAKINELER[i]!} engel={engel} ozet="1 makine seçili" degistir={() => secilen.push(MAKINELER[i]!.id)} />,
+      ciz: (i) => <b>{MAKINELER[i]}</b>,
+      eylem: () => null,
     },
   ];
   return <TerminalCarki seritler={seritler} />;
@@ -150,27 +146,6 @@ describe('790: iş ve makine çarkı', () => {
     expect(orta.querySelector('progress')!.getAttribute('value')).toBe('0.2');
     expect([...container.querySelectorAll('.tc-ay1-tcark-oge')].map((x) => x.getAttribute('data-fark'))).toEqual(['0', '1', '2']);
     expect(getByText(/yalnız bakar/, { selector: '.tc-ay1-tcark-ipucu' })).toBeTruthy();
-  });
-
-  it('makine şeridi: seçim düğmesi, kilitli makine seçilemez', () => {
-    const secilen: string[] = [];
-    const { getByRole, queryByRole, getByText } = render(<Deneme gecilen={[]} secilen={secilen} />);
-    fireEvent.click(getByRole('button', { name: /Makineler · 3/ }));
-    expect(getByRole('button', { name: /Makineler · 3/ }).getAttribute('aria-pressed')).toBe('true');
-    expect(getByRole('button', { name: 'Seçimden çıkar' })).toBeTruthy();
-    fireEvent.click(getByRole('button', { name: 'Sonraki: makineler' }));
-    fireEvent.click(getByRole('button', { name: 'Bu makinede çalış' }));
-    expect(secilen).toEqual(['M-2']);
-    fireEvent.click(getByRole('button', { name: 'Sonraki: makineler' }));
-    expect(queryByRole('button', { name: 'Bu makinede çalış' })).toBeNull();
-    expect(getByText('Başka işe ayrılmış: UE-9 op 10', { selector: '.tc-ay1-tcark-not' })).toBeTruthy();
-  });
-
-  it('çalışan işte makine seçimi kapalıdır; neden yazılır', () => {
-    const { getByRole, queryByRole, getByText } = render(<Deneme gecilen={[]} secilen={[]} engel="Çalışan işte makine değişmez" />);
-    fireEvent.click(getByRole('button', { name: /Makineler · 3/ }));
-    expect(queryByRole('button', { name: 'Seçimden çıkar' })).toBeNull();
-    expect(getByText('Çalışan işte makine değişmez')).toBeTruthy();
   });
 
   // 2125-1 b: İşlerim şeridi makine başına; ekrandaki iş bilgi, burada ve başka istasyondaki iş geçiş düğmesi, seçilemeyen istasyon kilit notu.

@@ -17,6 +17,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import { belirsizMiktarVar, birimliMiktar, ISTEK_ACIK as ACIK, ISTEK_DURUMU, istekDurumu, miktarGirdisi, miktarMetni, zamanMetni } from './gorunum.ts';
 import { RefakatKartPenceresi } from './RefakatKarti.tsx';
 import { TeslimPenceresi } from './TeslimPenceresi.tsx';
+import type { HazirLot } from './teslim-plani.ts';
 import { KonumSecici, type KonumSecimi } from './KonumSecici.tsx';
 import { MalzemeSecici } from './MalzemeSecici.tsx';
 import { hataMetni, korumaliPost, SayfaBasi, useIslem, useStokKomutu } from './ortak.tsx';
@@ -207,10 +208,10 @@ function IstenenFazlaNotu({ istenen, girilen }: { istenen: string; girilen: stri
 // İstasyonsuz istek kişiye verilir: malzeme kişinin bulunduğu istasyona taşınır ve istek kapanır.
 // İsteğin teslimi (İstekler listesi ve İşler satırı aynı pencereyi açar). 3187 a: istasyona giden istek teslim penceresinde (öneri,
 // okutma, çok lot); statülü parça ve elle konum için bugünkü pencere kalır. Kişiye istek kişiye teslim penceresindedir.
-export function IstekTeslimi({ istek, kapat }: { istek: MalzemeIstegi; kapat: () => void }) {
+export function IstekTeslimi({ istek, kapat, lot }: { istek: MalzemeIstegi; kapat: () => void; lot?: HazirLot }) {
   const [elle, setElle] = useState(false);
   if (istek.istasyonId === null) return <KisiyeTeslim istek={istek} kapat={kapat} />;
-  return elle ? <IstasyonaTeslim istek={istek} istasyonId={istek.istasyonId} kapat={kapat} /> : <TeslimPenceresi istek={istek} kapat={kapat} elle={() => setElle(true)} />;
+  return elle ? <IstasyonaTeslim istek={istek} istasyonId={istek.istasyonId} kapat={kapat} /> : <TeslimPenceresi istek={istek} kapat={kapat} elle={() => setElle(true)} {...(lot ? { hazirLot: lot } : {})} />;
 }
 
 function KisiyeTeslim({ istek, kapat }: { istek: MalzemeIstegi; kapat: () => void }) {

@@ -6,11 +6,11 @@ import { api } from '../../ortak/veri/api.ts';
 import { useForm, useHataOdagi, type AlanHatalari } from '../../ortak/veri/form.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { girilenFiyat, kalemMiktarMetni, satisBirimiKisa } from './satis-birimi.ts';
-import { BELIRSIZ_SAYI, belirsizSayi, fiyatMetni, kdvDegeri, kdvKutuMetni, miktarMetni, paraMetni, sayiGirdisi } from './gorunum.ts';
-import { odemeSecimi, type OdemeListeleri } from './odeme-kosulu.ts';
-import { bugun, teslimGunu } from './teslim-suresi.ts';
+import { BELIRSIZ_SAYI, belirsizSayi, fiyatMetni, miktarMetni, paraMetni, sayiGirdisi } from './gorunum.ts';
+import type { OdemeListeleri } from './odeme-kosulu.ts';
 import { GonderimHatasi } from './GonderimHatasi.tsx';
 import { KosulAlanlari, kosulAlaniEsle, kosulGovdesi, kosulHatalari, type KosulDegerleri } from './TeklifKosullari.tsx';
+import { fiyatGirdisi, iskontoOnayiBekler, oncekiSurum, sonSurumKosullari } from './surum-kosullari.ts';
 import { eskiyseYenile } from './yazma.ts';
 
 interface Degerler extends KosulDegerleri {
@@ -18,25 +18,14 @@ interface Degerler extends KosulDegerleri {
   fiyatlar: string[];
 }
 
-function teslimVeTermin(gun: number | null, termin: string | null): { teslimGun: string; terminTarihi: string } {
-  const n = gun ?? teslimGunu(termin, bugun());
-  return { teslimGun: n === null ? '' : String(n), terminTarihi: termin ?? '' };
-}
-
 // Önceki sürümün değerleri doldurulur (prototip: "Önceki sürümün değerleri dolduruldu").
 function ilkDegerler(t: TeklifAyrintiCevabi, odemeListeleri: OdemeListeleri): Degerler {
-  const son = t.surumler.at(-1);
+  const son = oncekiSurum(t);
   // 4341: satış birimli kalemde fiyat satış birimindedir (girilen hal).
   const fiyat = new Map((son?.fiyatlar ?? []).map((f) => [f.satirId, girilenFiyat(f)]));
   return {
-    fiyatlar: t.satirlar.map((s) => { const f = fiyat.get(s.id); return f === undefined || f === null ? '' : miktarMetni(f).replace(/\./g, ''); }),
-    iskontoOrani: son?.iskontoOrani ? miktarMetni(son.iskontoOrani) : '0',
-    kdvOrani: (t.kdvSecenekleri.oranlar.length > 0 ? kdvDegeri : kdvKutuMetni)(son?.kdvOrani ?? t.kdvSecenekleri.genel),
-    // 3326: önceki sürüm yoksa termin talepteki istenen tarihtir; süre ondan hesaplanır.
-    ...teslimVeTermin(son?.teslimGun ?? null, son?.terminTarihi ?? t.istenenTarih),
-    odeme: odemeSecimi(son?.odemeKosulu ?? null, odemeListeleri),
-    gecerlilik: son?.gecerlilik ?? '',
-    musteriNotu: son?.aciklama ?? '',
+    fiyatlar: t.satirlar.map((s) => fiyatGirdisi(fiyat.get(s.id))),
+    ...sonSurumKosullari(t, odemeListeleri),
   };
 }
 
@@ -72,6 +61,7 @@ export function TerminFiyat({ teklif, talepKirli, verildi, odemeListeleri }: Oze
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const ilk = teklif.surumler.length === 0;
+  const onceki = oncekiSurum(teklif);
   const pb = teklif.paraBirimi;
   const form = useForm<Degerler, TeklifAyrintiCevabi>({
     ilk: ilkDegerler(teklif, odemeListeleri),
@@ -89,7 +79,7 @@ export function TerminFiyat({ teklif, talepKirli, verildi, odemeListeleri }: Oze
       void istemci.invalidateQueries({ queryKey: anahtarlar.planTaslaklari(cevap.id) });
       void istemci.invalidateQueries({ queryKey: anahtarlar.atolyeTaslaklari });
       const no = cevap.sonSurumNo === null ? 'Sürüm verildi' : `Sürüm ${cevap.sonSurumNo} verildi`;
-      bildir('tamam', cevap.durum === 'onay-bekliyor' ? `${no}; onay bekliyor.` : `${no}.`);
+      bildir('tamam', cevap.durum === 'onay-bekliyor' || iskontoOnayiBekler(cevap) ? `${no}; onay bekliyor.` : `${no}.`);
       verildi(cevap);
     },
     hatada: (hata) => eskiyseYenile(istemci, anahtarlar.teklif(teklif.id), hata),
@@ -130,7 +120,7 @@ export function TerminFiyat({ teklif, talepKirli, verildi, odemeListeleri }: Oze
                   inputMode="decimal"
                   autoComplete="off"
                   value={d.fiyatlar[i] ?? ''}
-                  ipucu={ilk ? undefined : `Önceki: ${fiyatMetni(girilenFiyat(teklif.surumler.at(-1)?.fiyatlar.find((f) => f.satirId === s.id)), pb)}`}
+                  ipucu={ilk ? undefined : `Önceki: ${fiyatMetni(girilenFiyat(onceki?.fiyatlar.find((f) => f.satirId === s.id)), pb)}`}
                   onChange={(o) => form.degistir({ fiyatlar: d.fiyatlar.map((f, j) => (j === i ? o.target.value : f)) })}
                   {...(form.hata(`fiyatlar.${i}.birimFiyat`) === undefined ? {} : { hata: form.hata(`fiyatlar.${i}.birimFiyat`) })}
                 />

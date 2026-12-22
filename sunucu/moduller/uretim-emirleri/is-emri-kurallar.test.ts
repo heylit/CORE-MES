@@ -9,7 +9,7 @@ import {
   guvenliUygula, rotayiEmreCevir, isEmriFarki, oneDusenYeniAdimlar, isEmirleriIhlali, kaynakDegisimIhlali, kisininIstasyonu, malzemeIhtiyaci, planaAlIhlali, siradakiIsEmri, teslimIhlali,
   BIRLESTIRME_ADIM, BIRLESTIRME_ADIMLAR_FARKLI, BIRLESTIRME_AKRABA_DEGIL, BIRLESTIRME_ALT_PARTILI, BIRLESTIRME_KENDISI, BIRLESTIRME_KOK,
   BIRLESTIRME_TASLAK, BOLME_ADET, BOLME_ADIM_YOK, BOLME_BASLAMIS, BOLME_URETILMIS, birlestirmeIhlali, bolmeIhlali, eldekiAdet,
-  BIRLESME_ADIMI_BASLAMIS, BIRLESME_ADIMI_YOK, BIRLESME_BEKLENIYOR, BIRLESME_GELMEDI, BIRLESME_KOL_ILERLEDI, BIRLESME_PLANI_KOLDA,
+  katilanKollar, BIRLESME_ADIMI_BASLAMIS, BIRLESME_ADIMI_YOK, BIRLESME_BEKLENIYOR, BIRLESME_GELMEDI, BIRLESME_KOL_ILERLEDI, BIRLESME_PLANI_KOLDA,
   BIRLESME_PLANI_VAR, BIRLESME_PLANI_YOK, BIRLESTIRME_EK_ADIM, BOLME_BIRLESME_ADIMI, EK_ADIM_BASLAMIS, EK_ADIM_KALDIR_BASLAMIS,
   EK_ADIM_OP, EK_ADIM_ROTA, EK_ADIM_YERI_YOK, KOL_ALT_PARTILI, KOL_ONCEKI_BITMEDI, birlesmeBeklemeIhlali, birlesmePlaniIhlali,
   birlesmePlaniKaldirIhlali, ekAdimIhlali, ekAdimKaldirIhlali, kolBaslamaIhlali,
@@ -553,6 +553,26 @@ test('adım adedi: bitmiş adımın kaybı sonraki adımlara düşer, bitmemiş 
   // Kol ikinci adımdan sonra ayrılıyor (taban 50 -> 40): birinci adımdaki 2 kayıp ikinci adımdan, kol ayrılınca kalan 40'tan düşer.
   const kollu = (sira: number) => (sira <= 2 ? 50 : 40);
   assert.deepEqual([...adimAdetleri([a(1, 'tamam', 48), a(2, 'bekliyor'), a(3, 'bekliyor')], kollu)], [[1, 50], [2, 48], [3, 38]]);
+});
+
+test('4694 katılmış kol: kolun kendi yaptığı adımların hedefinden düşer, getirmediği adet katıldığı adımda kayıptır', () => {
+  const op = (sira: number, durum: string, saglamAdet: number | null = null) => ({ sira, opNo: sira * 10, durum, saglamAdet });
+  const kol = { ustEmirId: 1, bolunmeSira: 2, birlesmeOpNo: 30, adet: 2, cikis: 2 };
+  const hesap = (adimlar: ReturnType<typeof op>[], ...kollar: Parameters<typeof katilanKollar>[2]) => [...adimAdetleri(adimlar, () => 10, katilanKollar(1, adimlar, kollar)).values()];
+  const suren = [op(1, 'tamam', 10), op(2, 'calisiyor'), op(3, 'bekliyor'), op(4, 'bekliyor')];
+  const biten = [op(1, 'tamam', 10), op(2, 'tamam', 8), op(3, 'bekliyor'), op(4, 'bekliyor')];
+  assert.deepEqual(hesap(suren, kol), [10, 8, 10, 10], 'kabul, OP20 sürüyor');
+  assert.deepEqual(hesap(biten, kol), [10, 8, 10, 10], 'kabul, OP20 bitti');
+  assert.deepEqual(hesap(suren, { ...kol, cikis: 0 }), [10, 8, 8, 8], 'hurda, OP20 sürüyor');
+  assert.deepEqual(hesap(biten, { ...kol, cikis: 0 }), [10, 8, 8, 8], 'hurda, OP20 bitti');
+  assert.deepEqual(hesap([op(1, 'tamam', 10), op(2, 'tamam', 7), op(3, 'bekliyor'), op(4, 'bekliyor')], kol), [10, 8, 9, 9], 'OP20 ayrıca 1 fire verdi');
+  // İki kayıt: 2 hurda, 1 kabul.
+  assert.deepEqual(hesap(suren, { ...kol, cikis: 0 }, { ...kol, adet: 1, cikis: 1 }), [10, 7, 8, 8]);
+  // Adım bitirmemiş kol (4673 geri alma) bölündüğü adımda döner: hiçbir adım düşmez.
+  assert.deepEqual(hesap(suren, { ...kol, birlesmeOpNo: 20, cikis: null }), [10, 10, 10, 10]);
+  // Kardeş parti: katıldığı adıma kadar her adımı kendisi yaptı.
+  assert.deepEqual(hesap([op(1, 'tamam', 6), op(2, 'bekliyor')], { ...kol, ustEmirId: 9, birlesmeOpNo: 20, adet: 4, cikis: 4 }), [6, 10]);
+  assert.deepEqual(katilanKollar(1, suren, [{ ...kol, birlesmeOpNo: 99 }]), [], 'katıldığı adım emirde yoksa sayılmaz');
 });
 
 test('4282 üst kaydın kapanışı: açık parti varken kapanmaz; biri bittiyse bitti (en erken başlama, en geç bitiş), hepsi iptalse iptal; birleşen sayılmaz', () => {

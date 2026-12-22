@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import type { IsEmriSatiri } from './sorgular.ts';
 import * as sorgular from './sorgular.ts';
 import { adimOnculleri, fasonMu, kontrolAdimiMi, stokSiniriUyarisi, stokYansimasi } from './kurallar.ts';
-import { adimaGiren, dalBasiAdedi, fasonDonenSaglami } from './is-emri-servis.ts';
+import { adimaGiren, emirdenGiren, fasonDonenSaglami } from './is-emri-servis.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 
 // 4514 b: "Stoğa girişi sınırlar" ayarında adıma girenden fazla sayılan sağlam stoğa yansımaz; sayım (sayaç, OEE, takım ömrü) tam kalır.
@@ -42,7 +42,7 @@ async function durumOku(db: Db, emirId: number): Promise<Durum | null> {
 // sınır yok (null): fazlası hammaddeden gerçekten yapılmıştır, terminalin hedef aşımı ayarı onu tutar.
 async function stokGireni(db: Db, d: Durum, adim: IsEmriSatiri): Promise<number | null> {
   const onculsuz = adim.bagimlilik === 'bagimsiz' || (adim.onculler !== null && adimOnculleri(d.hepsi, adim).length === 0);
-  if (onculsuz) return d.hepsi.some((i) => i.sira < adim.sira) || d.bolunmus ? dalBasiAdedi(d.emir.adet, adim) : null;
+  if (onculsuz) return d.hepsi.some((i) => i.sira < adim.sira) || d.bolunmus ? emirdenGiren(db, d.emir, d.hepsi, adim) : null;
   // Sayımsız öncül (fason, kontrol adımı): bitmişse kapanış sağlamı, bitmemiş fasonda dönen sağlam, bitmemiş kontrolde 0.
   const donen = new Map<number, number>();
   for (const o of d.hepsi) if (o.sira < adim.sira && fasonMu(o) && o.durum !== 'tamam') donen.set(o.id, await fasonDonenSaglami(db, o.id));
@@ -51,7 +51,7 @@ async function stokGireni(db: Db, d: Durum, adim: IsEmriSatiri): Promise<number 
     : (d.sayilan.get(o.id) ?? 0));
   const deger = (o: IsEmriSatiri): number => Math.min(temel(o), d.yansiyan.get(o.id) ?? Number.POSITIVE_INFINITY);
   const giren = await adimaGiren(db, d.emir.id, d.hepsi, adim, deger);
-  if (giren === null) return d.bolunmus ? dalBasiAdedi(d.emir.adet, adim) : null;
+  if (giren === null) return d.bolunmus ? emirdenGiren(db, d.emir, d.hepsi, adim) : null;
   return Math.max(0, giren);
 }
 

@@ -15,10 +15,10 @@ import { acikEmirKimlikleri, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import * as servis from './servis.ts';
 import { ilkAdimlar } from './servis/emir-isleri.ts';
-import { emirIsi, isEylemleriniSuz } from './kurallar.ts';
+import { URETIME_VERILMEZ, emirIsi, isEylemleriniSuz } from './kurallar.ts';
 import { emirAcildiYansit } from './servis.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
-import type { EmirMalzemeHazirlaCevabi, IslerCevabi, UretimEmriIsleriCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { uretimeVerCevabi, type EmirMalzemeHazirlaCevabi, type IslerCevabi, type TeslimCevabi, type UretimEmriIsleriCevabi, type UretimeVerCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 4638 D3 (karar 4638 a, madde 3-4): emir açılınca emrin ilk adım malzemesi izlenir; Malzeme hazırla istek açar ve hazırlar (tek işlem).
@@ -78,7 +78,7 @@ describe('4638 D3 stok: emrin ilk adım malzemesi ve Malzeme hazırla (gerçek P
   let tipId = 0;
   // Emrin kaynak rotası gerçek bir revizyondur; ürün başına bir kez, iptal durumunda açılır.
   async function emirAc(urun: number, adet: number, makine: number, bilesenler: { malzemeNo: number; miktar: string }[], ek: {
-    oncelik?: number; besledigiEmirId?: number; besledigiDugum?: string; kaynak?: IsEmriGirdisi['kaynak'];
+    oncelik?: number; teslim?: string; besledigiEmirId?: number; besledigiDugum?: string; kaynak?: IsEmriGirdisi['kaynak'];
   } = {}): Promise<{ id: number; adim: number }> {
     if (tipId === 0) tipId = (await o().sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('BSL-T', 'Deneme tipi', 'TAL') RETURNING id"))!.id;
     const rev = revizyonlar.get(urun) ?? (await o().sahip.tek<{ id: number }>(
@@ -360,5 +360,127 @@ describe('4638 D3 stok: emrin ilk adım malzemesi ve Malzeme hazırla (gerçek P
     const a = (await emirSatiri(emir.id))?.aciklama ?? '';
     assert.ok(a.includes(`Talep ${tl}: teklif isteniyor`), a);
     assert.ok(a.includes('Sipariş SP-2099-045, termin 2099-03-01'), a);
+  });
+
+  // 4682 (kullanıcı 22.12): GKK'dan geçen lot rafa konmadan üretime verilebilir. Yalnız okur; teslim "Malzeme hazırla" ve teslim penceresinin ucuyla yapılır.
+  const lotu = async (malzemeId: number) => (await o().vt.tek<{ id: number; parti: number; konum: number; miktar: string }>(
+    `SELECT b.id::int AS id, b.parti_id::int AS parti, b.konum_id::int AS konum, b.miktar::text FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
+      WHERE b.malzeme_id = $1 AND k.tur = 'kabul' ORDER BY b.id DESC LIMIT 1`, [malzemeId]))!;
+  const uretimeVer = async (bakiyeId: number): Promise<UretimeVerCevabi> => {
+    const c = await istek('depo', 'GET', `/stok/uretime-ver/${bakiyeId}`);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    return uretimeVerCevabi.parse(c.govde);
+  };
+  const lotIsi = async (bakiyeId: number, kim = 'depo') => (await isler(kim)).satirlar.find((s) => s.anahtar === `rafa:${bakiyeId}`);
+  const gonder = (istekId: number, l: { konum: number; parti: number }, miktar: string) => istek<TeslimCevabi & { mesaj: string }>('depo', 'POST', `/stok/malzeme-istekleri/${istekId}/lotlarla-gonder`,
+    { parcalar: [{ konumId: l.konum, partiId: l.parti, miktar, okutuldu: true }], kaynakKimligi: randomUUID() });
+
+  test('4682: kabuldeki lot iki düğmeli iştir; emir seçilince lottan verilir, kalan kabulde iki düğmeyle durur, istasyon alınca kalan yeniden verilir', async () => {
+    const hm = await kart('hammadde');
+    const ist = await istasyon();
+    const emir = await emirAc(await kart('yarimamul'), 8, ist.makine, [{ malzemeNo: hm, miktar: '1' }]);
+    await malKabul(hm, '5');
+    const l = await lotu(hm);
+    const iki = [{ anahtar: 'rafa-yerlestir', kayitId: l.id }, { anahtar: 'uretime-ver', kayitId: l.id }];
+    assert.deepEqual((await lotIsi(l.id))?.eylemler, iki);
+    assert.deepEqual((await lotIsi(l.id, 'sevkiyat'))?.eylemler, [iki[0]], 'istek açamayan yalnız rafa yerleştirir');
+    assert.equal((await istek('operator', 'GET', `/stok/uretime-ver/${l.id}`)).durum, 403);
+    const p = await uretimeVer(l.id);
+    assert.deepEqual([p.bakiyeId, p.malzemeId, p.birim, p.konumKod, p.miktar, p.engel], [l.id, hm, 'kg', 'KABUL', '5', null]);
+    assert.equal(p.emirler.length, 1);
+    const [e] = p.emirler;
+    assert.deepEqual([e!.emirId, e!.opNo, e!.eksik, e!.ayrilan, e!.verilebilecek, e!.istek, e!.digerMalzeme, e!.engel], [emir.id, 10, '8', '0', '5', null, 0, null]);
+    assert.match(e!.istasyonAd ?? '', /^Deneme istasyon /);
+
+    const h = await hazirla(emir.id, randomUUID());
+    const [i] = h.govde.istekler;
+    assert.deepEqual((await uretimeVer(l.id)).emirler.map((x) => [x.istek, x.verilebilecek]), [[{ id: i!.id, no: i!.no }, '5']], 'açık istek kullanılır');
+    const g = await gonder(i!.id, l, '3');
+    assert.equal(g.durum, 200, JSON.stringify(g.govde));
+    // Yolda parça varken aynı isteğe ikinci gönderimi sunucu reddeder; pencere nedenini önceden yazar. Kalan lot iki düğmeyle durur.
+    const yolda = await uretimeVer(l.id);
+    assert.equal(yolda.miktar, '2');
+    assert.equal(yolda.emirler[0]!.engel, `${g.govde.teslim.no} yolda; istasyon alınca kalanı verilir.`);
+    assert.equal((await gonder(i!.id, l, '1')).durum, 400);
+    assert.deepEqual([(await lotIsi(l.id))?.miktar, (await lotIsi(l.id))?.eylemler], ['2', iki]);
+    assert.equal((await istek('operator', 'POST', `/stok/teslimler/${g.govde.teslim.id}/teslim-al`, { surum: g.govde.teslim.surum, alinan: g.govde.teslim.miktar })).durum, 200);
+    const kalan = await uretimeVer(l.id);
+    assert.deepEqual([kalan.miktar, kalan.emirler.map((x) => [x.eksik, x.verilebilecek, x.engel])], ['2', [['5', '2', null]]]);
+  });
+
+  test('4682 (Risk): başka emre ayrılan lot verilmez; emir görünür ama seçilemez, doğrudan istek de reddedilir; ayrılan emir kendi payını alır', async () => {
+    const hm = await kart('hammadde');
+    const ist = await istasyon();
+    const once = await emirAc(await kart('yarimamul'), 4, ist.makine, [{ malzemeNo: hm, miktar: '1' }], { oncelik: 1 });
+    const sahibi = await emirAc(await kart('yarimamul'), 5, ist.makine, [{ malzemeNo: hm, miktar: '1' }]);
+    await rezerveEt(sahibi.id);
+    await malKabul(hm, '5');
+    const l = await lotu(hm);
+    const p = await uretimeVer(l.id);
+    assert.deepEqual(p.emirler.map((x) => [x.emirId, x.ayrilan, x.verilebilecek, x.engel]), [[sahibi.id, '5', '5', null], [once.id, '0', '0', 'Stok başka emirlere ayrılmış.']],
+      'kendi rezervi düşülmez, acil emir önüne geçmez');
+    const [i] = (await hazirla(once.id, randomUUID())).govde.istekler;
+    const red = await gonder(i!.id, l, '4');
+    assert.equal(red.durum, 400);
+    assert.match(red.govde.mesaj, /başka emirlere ayrılmamış 0(\.000)? var/);
+    const [s] = (await hazirla(sahibi.id, randomUUID())).govde.istekler;
+    const tamam = await gonder(s!.id, l, '5');
+    assert.equal(tamam.durum, 200, JSON.stringify(tamam.govde));
+    // Tamamı yola çıktı: iş düşer, pencere nedenini yazar.
+    assert.equal(await lotIsi(l.id), undefined);
+    assert.deepEqual([(await uretimeVer(l.id)).engel, (await uretimeVer(l.id)).emirler], [URETIME_VERILMEZ, []]);
+  });
+
+  test('4682: fason adım seçilemez, çok malzemeli adım öbür isteği söyler, malzemesi verilmiş ya da başka malzemeli emir görünmez; sıra öncelik ve termindir', async () => {
+    const [hm, oteki] = [await kart('hammadde'), await kart('hammadde')];
+    const ist = await istasyon();
+    const firma = (await o().sahip.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, fason) VALUES ('Deneme Fasoncu 2', 'tedarikci', $1, true) RETURNING id", [kisiler.get('yonetici')]))!.id;
+    const ac = async (bilesen: number[], ek: Parameters<typeof emirAc>[4] = {}) => (await emirAc(await kart('yarimamul'), 2, ist.makine, bilesen.map((malzemeNo) => ({ malzemeNo, miktar: '1' })), ek)).id;
+    const bos = await uretimeVer((await malKabul(hm, '20'), await lotu(hm)).id);
+    assert.deepEqual([bos.engel, bos.emirler], [null, []], 'bekleyen emir yok');
+    const terminsiz = await ac([hm]);
+    const gec = await ac([hm, oteki], { teslim: '2099-05-01' });
+    const erken = await ac([hm], { teslim: '2099-04-01' });
+    const acil = await ac([hm], { oncelik: 1 });
+    const fason = await ac([hm], { kaynak: { tur: 'fason', id: firma }, oncelik: 1 });
+    await ac([oteki]);
+    const l = await lotu(hm);
+    assert.deepEqual((await uretimeVer(l.id)).emirler.map((x) => [x.emirId, x.teslim, x.digerMalzeme, x.engel]), [
+      [acil, null, 0, null], [erken, '2099-04-01', 0, null], [gec, '2099-05-01', 1, null], [terminsiz, null, 0, null],
+      [fason, null, 0, 'Adımın istasyonu yok ya da adım fasonda; buradan verilmez.'],
+    ]);
+    // "Malzeme hazırla" öbür malzemeye de istek açar; sonraki okuma bunu yeniden söylemez.
+    const acilan = (await hazirla(gec, randomUUID())).govde.istekler;
+    assert.equal(acilan.length, 2);
+    assert.equal((await uretimeVer(l.id)).emirler.find((x) => x.emirId === gec)?.digerMalzeme, 0);
+    // Yalnız bu malzemenin isteği iptal edilirse öbürünün isteği açık kalır; yeniden hazırlamak ona ikinci istek açmaz.
+    const bu = acilan.find((x) => x.malzemeId === hm)!;
+    const surum = (await o().sahip.tek<{ surum: number }>('SELECT surum FROM stok_malzeme_istegi WHERE id = $1', [bu.id]))!.surum;
+    assert.equal((await istek('depo', 'POST', `/stok/malzeme-istekleri/${bu.id}/iptal-et`, { surum })).durum, 200);
+    assert.deepEqual((await uretimeVer(l.id)).emirler.filter((x) => x.emirId === gec).map((x) => [x.istek, x.digerMalzeme]), [[null, 0]]);
+    const [i] = (await hazirla(acil, randomUUID())).govde.istekler;
+    const g = await gonder(i!.id, l, '2');
+    assert.equal((await istek('operator', 'POST', `/stok/teslimler/${g.govde.teslim.id}/teslim-al`, { surum: g.govde.teslim.surum, alinan: g.govde.teslim.miktar })).durum, 200);
+    assert.ok(!(await uretimeVer(l.id)).emirler.some((x) => x.emirId === acil), 'malzemesi verilen emir düşer');
+  });
+
+  test('4682: şartlı lotta ve kabul alanı dışında Üretime ver yoktur; emir kapanınca listeden düşer ve hazırlanamaz', async () => {
+    const hm = await kart('hammadde');
+    const ist = await istasyon();
+    const emir = await emirAc(await kart('yarimamul'), 2, ist.makine, [{ malzemeNo: hm, miktar: '1' }]);
+    await malKabul(hm, '2');
+    const l = await lotu(hm);
+    const verilir = async () => (await istek<{ uretimeVerilir: boolean }>('depo', 'GET', `/stok/rafa-yerlestir/${l.id}`)).govde.uretimeVerilir;
+    assert.equal(await verilir(), true);
+    await o().sahip.sorgu("UPDATE stok_bakiye SET kalite_durumu = 'sartli' WHERE id = $1", [l.id]);
+    assert.deepEqual([(await lotIsi(l.id))?.eylemler, await verilir()], [[{ anahtar: 'rafa-yerlestir', kayitId: l.id }], false]);
+    assert.deepEqual([(await uretimeVer(l.id)).engel, (await uretimeVer(l.id)).emirler], [URETIME_VERILMEZ, []]);
+    await o().sahip.sorgu("UPDATE stok_bakiye SET kalite_durumu = 'serbest' WHERE id = $1", [l.id]);
+    assert.equal((await uretimeVer(l.id)).emirler.length, 1);
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [emir.id]);
+    assert.deepEqual((await uretimeVer(l.id)).emirler, []);
+    assert.notEqual((await hazirla(emir.id, randomUUID())).durum, 200);
+    const yok = await istek<{ mesaj: string }>('depo', 'GET', '/stok/uretime-ver/999999');
+    assert.equal(yok.durum, 409, JSON.stringify(yok.govde));
   });
 });

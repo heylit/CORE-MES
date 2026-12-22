@@ -442,7 +442,7 @@ function KalemKonumu({ s, degistir, gkk, hazir, oneri }: { s: Satir; degistir: (
       {gkk && (karantinalar?.length ?? 0) > 1 && <KarantinaKonumu s={s} degistir={degistir} />}
       <KonumSecici etiket={gkk ? 'Hedef raf' : 'Konum'} deger={id > 0 ? { id, etiket } : null} degistir={(k) => degistir({ [alan]: k === null ? '' : String(k.id) })}
         disarida={gkk ? RAFA_DISI_KONUMLAR : MAL_KABUL_DISI_KONUMLAR} yerTutucu={gkk ? 'Raf kodu' : 'Kabul alanı'} ipucu={gkk ? `${once} ${ipucu}` : ipucu} />
-      {oneri && deger !== String(oneri.konumId) && (
+      {oneri && deger === '' && (
         <span className="tc-stok-mk-oneri">Öneri: <strong className="tc-stok-mono">{oneri.kod}</strong>
           <button type="button" className="tc-stok-bag" onClick={() => degistir({ [alan]: String(oneri.konumId) })}>Uygula</button></span>
       )}

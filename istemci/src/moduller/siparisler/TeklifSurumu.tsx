@@ -4,6 +4,7 @@ import { fiyatMetni, kalanGun, miktarMetni, paraMetni, tarihMetni } from './goru
 import { girilenFiyat, kalemMiktarMetni, satisBirimiKisa, satisIskontolu } from './satis-birimi.ts';
 
 const birimli = (metin: string, s: { siparisBirimi: { ad: string } | null }): string => (s.siparisBirimi === null || metin === '—' ? metin : `${metin} / ${satisBirimiKisa(s.siparisBirimi.ad)}`);
+import { surumKalemleri } from './surum-kosullari.ts';
 import { useFiyatGorur } from './yazma.ts';
 
 type Satir = TeklifAyrintiCevabi['satirlar'][number];
@@ -77,7 +78,7 @@ export function TeklifSurumu({ teklif, surum, kabul }: { teklif: TeklifAyrintiCe
       baslikEki={kabul ? <Rozet ton="tamam">Kabul edilen</Rozet> : undefined}
       sag={<span className="tc-sp-soluk">{`Teklif ${teklif.no}`}</span>}
     >
-      <Tablo etiket={fiyatGorur ? `Sürüm ${surum.surumNo} fiyatları` : `Sürüm ${surum.surumNo} kalemleri`} sutunlar={sutunlar} satirlar={teklif.satirlar} satirAnahtari={(s) => s.id} bosMesaj="Satır yok." />
+      <Tablo etiket={fiyatGorur ? `Sürüm ${surum.surumNo} fiyatları` : `Sürüm ${surum.surumNo} kalemleri`} sutunlar={sutunlar} satirlar={surumKalemleri(teklif, surum)} satirAnahtari={(s) => s.id} bosMesaj="Satır yok." />
       {fiyatGorur && <SurumToplamlari teklif={teklif} surum={surum} />}
       <SurumKosullari surum={surum} fiyatGorur={fiyatGorur} />
     </Kart>

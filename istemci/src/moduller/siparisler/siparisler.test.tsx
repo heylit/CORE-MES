@@ -1864,7 +1864,7 @@ describe('Teklifler', () => {
     expect(await screen.findByRole('heading', { name: 'TK-2026-0021 · Deneme Musteri A' })).toBeTruthy();
     await oturumCozuldu(istekler);
     expect(screen.getByRole('button', { name: 'Müşteri kabulünü kaydet' }).className).toContain('tc-tk-ana');
-    expect(await teklifMenuOgeleri(true)).toEqual(['Yeni sürüm ver', 'Revizyon iste', 'Projeyi değiştir', 'Arşivle', 'Reddet']);
+    expect(await teklifMenuOgeleri(true)).toEqual(['Düzenle', 'Revizyon iste', 'Projeyi değiştir', 'Arşivle', 'Reddet']);
     expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['Kalemler1 (1)', 'Sürümler1 (1)']);
     // Talep kalemi ve sürüm fiyatı tek tabloda.
     const tablo = screen.getByRole('table', { name: 'Teklif kalemleri' });
@@ -1886,13 +1886,14 @@ describe('Teklifler', () => {
     expect(screen.getByText(/^Birim fiyat ve tutar sütunları yetkinizde değil/)).toBeTruthy();
   });
 
-  it('4457 D3: revizyon istenen teklifte ana iş "Yeni sürüm ver"; menüde tekrar yok', async () => {
+  it('4457 D3: revizyon istenen teklifte ana iş "Düzenle"; menüde tekrar yok', async () => {
     const istekler = teklifKur(FIYATCI, { ...TEKLIF_VERILDI, durum: 'revizyon', not: 'Deneme revizyon notu' });
     ac('/siparisler/teklifler/21');
     await screen.findByText('Deneme revizyon notu');
     await oturumCozuldu(istekler);
-    expect((await screen.findByRole('button', { name: 'Yeni sürüm ver' })).className).toContain('tc-tk-ana');
-    expect(await teklifMenuOgeleri()).not.toContain('Yeni sürüm ver');
+    expect((await screen.findByRole('button', { name: 'Düzenle' })).className).toContain('tc-tk-ana');
+    const ogeler = await teklifMenuOgeleri();
+    for (const ad of ['Düzenle', 'Yeni sürüm ver']) expect(ogeler).not.toContain(ad);
   });
 
   it('4457 D3: kabulden sonra verilen sürüm iskonto onayı beklerken kabul kaydı yok; onaylayanın ana işi "İskontoyu onayla"', async () => {
@@ -1994,7 +1995,8 @@ describe('Teklifler', () => {
     expect(await screen.findByText('KDV (%10)')).toBeTruthy();
     // 4457 D3: KDV dahil tutar başlık bilgisinde ve föyün genel toplamında.
     expect(screen.getAllByText('396,00 TRY')).toHaveLength(2);
-    await menudenSec('Yeni sürüm ver');
+    cleanup();
+    ac('/siparisler/teklifler/21/teklif-ver');
     const kdv = await screen.findByLabelText(/^KDV oranı/) as HTMLSelectElement;
     expect(kdv.value).toBe('10.00');
     expect([...kdv.options].map((x) => x.textContent)).toEqual(['Seçin', '%20', '%10', '%1', '%0']);
@@ -2037,7 +2039,8 @@ describe('Teklifler', () => {
     expect(await screen.findByText('Toplam (KDV hariç)')).toBeTruthy();
     expect(screen.getByText('KDV oranı girilmemiş (eski sürüm)')).toBeTruthy();
     expect(screen.queryByText(/^KDV \(%/)).toBeNull();
-    await menudenSec('Yeni sürüm ver');
+    cleanup();
+    ac('/siparisler/teklifler/21/teklif-ver');
     const kdv = await screen.findByLabelText(/^KDV oranı \(%\)/) as HTMLInputElement;
     expect(kdv.value).toBe('');
     fireEvent.change(kdv, { target: { value: '18' } });
@@ -2126,7 +2129,7 @@ describe('Teklifler', () => {
     const birim = await screen.findByLabelText(/^Deneme Mil 20mm birim fiyat/);
     expect((birim as HTMLInputElement).value).toBe('10');
     // Verilmiş teklifte talep kilitlidir: kademe 1-2 nedenini ve kalemleri gösterir.
-    expect(screen.getByText(/Talep ilk sürüm verildikten sonra değişmez/)).toBeTruthy();
+    expect(screen.getByText(/kalemler teklifte "Düzenle"den değişir/)).toBeTruthy();
     expect(screen.queryByLabelText(/^Kalem 1 tanım/)).toBeNull();
     // Kilitli talepte müşteri bölümü çizilmez; düğmesi de yoktur.
     expect(within(screen.getByRole('navigation', { name: 'Teklif bölümleri' })).getAllByRole('button').map((b) => b.textContent))
@@ -2774,11 +2777,6 @@ describe('Teklifler', () => {
     await waitFor(() => expect(istekler.some((i) => i.yol.startsWith('/musteri-tedarikci/firmalar/secim') && i.yol.includes('ara=Deneme') && i.yol.includes('tur=musteri'))).toBe(true));
   });
 
-  it('ilk sürümden sonra talep düzenlenmez', async () => {
-    sunucuKur(YAZAR);
-    ac('/siparisler/teklifler/21/duzenle');
-    expect(await screen.findByText('Talep yalnız ilk sürüm verilmeden düzenlenir.')).toBeTruthy();
-  });
 });
 
 describe('Teklif silme ve arşiv (3419 a)', () => {
@@ -3104,6 +3102,69 @@ describe('3438 a: kalem yürürlükteki revizyonu seçer', () => {
       fireEvent.click(within(pencere).getByRole('button', { name: 'Kabulü kaydet' }));
       await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
       expect(yazmalar(istekler)[0]).toMatchObject({ yol: '/siparisler/teklifler/21/kabul', govde: { surum: 5, surumNo: 2 } });
+    });
+
+    it('4687: kabul edilmiş teklifte "Yeni sürüm ver" sayfayı açar; kabul edilen kalemlerin son fiyatı ve koşuluyla dolar, kalemleri farklı yeni sürüm karışmaz; kabul yerinde kalır', async () => {
+      // Sürüm 2 başka kalemlerle verildi, müşteri sürüm 1'i kabul etti: geçerli kalem sürüm 1'inkidir.
+      const farkli = {
+        ...KABUL_1, sonSurumNo: 2, eskiSatirlar: [{ ...SATIR_KARTLI, id: 12, miktar: '99.000' }],
+        surumler: [{ ...SURUM_1, iskontoOrani: '3.00' }, { ...SURUM_2, fiyatlar: [{ satirId: 12, birimFiyat: '7.0000', iskontoluFiyat: '7.0000', tutar: '693.00', birimFiyati: null }] }],
+      } satisfies TeklifAyrintisi;
+      const istekler = sunucuKur(FIYATCI, (yontem, yol) => {
+        if (yontem === 'GET' && yol === '/siparisler/teklifler/21') return json(200, farkli);
+        if (yontem === 'POST' && yol === '/siparisler/teklifler/21/surum-ver') return json(200, { ...farkli, sonSurumNo: 3, surum: 6, surumler: [...farkli.surumler, { ...SURUM_1, surumNo: 3 }] } satisfies TeklifAyrintisi);
+        return undefined;
+      });
+      ac('/siparisler/teklifler/21');
+      await menudenSec('Yeni sürüm ver');
+      expect((await screen.findByLabelText<HTMLInputElement>(/^Deneme Mil 20mm birim fiyat/)).value).toBe('10');
+      expect(screen.getByLabelText<HTMLInputElement>('İskonto (%)').value).toBe('3');
+      expect(screen.getByText('Önceki: 10,00 TRY')).toBeTruthy();
+      expect(screen.getByText('Kabulden sonra kalem ve miktar değişmez; yalnız fiyat ve koşullar değişir.')).toBeTruthy();
+      fireEvent.change(screen.getByLabelText(/^Deneme Mil 20mm birim fiyat/), { target: { value: '8' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Sürüm 3 olarak ver' }));
+      await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+      expect(yazmalar(istekler)[0]).toMatchObject({ yol: '/siparisler/teklifler/21/surum-ver', govde: { surum: 5, fiyatlar: [{ satirId: 11, birimFiyat: '8' }], iskontoOrani: '3' } });
+      expect(await screen.findByText(/Kabul edilen sürüm 1 yerinde kalır; müşteri yeni sürümü kabul edince teklifte kaydedin/)).toBeTruthy();
+    });
+
+    it('4687: siparişteki teklifte sayfa son sürümden dolar; iskontosu sınırı aşan sürüm "verildi" değil "onay bekliyor" yazar, form açılmaz', async () => {
+      sunucuKur(FIYATCI, (yontem, yol) => {
+        if (yontem === 'GET' && yol === '/siparisler/teklifler/21') return json(200, { ...SIPARISTE, sonSurumNo: 2 });
+        if (yontem === 'POST' && yol === '/siparisler/teklifler/21/surum-ver') return json(200, { ...SIPARISTE, sonSurumNo: 3, surum: 7, surumler: [...SIPARISTE.surumler, { ...SURUM_2, surumNo: 3, iskontoOrani: '15.00' }] } satisfies TeklifAyrintisi);
+        return undefined;
+      });
+      ac('/siparisler/teklifler/21/teklif-ver');
+      const ver = await screen.findByRole('button', { name: 'Sürüm 3 olarak ver' });
+      // Aynı kalemlerle iki sürüm var: sayfa sonuncusunun (sürüm 2) fiyatı ve iskontosuyla dolar.
+      expect(screen.getByLabelText<HTMLInputElement>(/^Deneme Mil 20mm birim fiyat/).value).toBe('9');
+      expect(screen.getByLabelText<HTMLInputElement>('İskonto (%)').value).toBe('10');
+      fireEvent.click(ver);
+      expect(await screen.findByText('Sürüm 3 onay bekliyor')).toBeTruthy();
+      expect(screen.getByText('Sürüm 3 verildi; onay bekliyor.')).toBeTruthy();
+      expect(screen.getByText(/Kabul edilen sürüm 1 ve sipariş yerinde kalır/)).toBeTruthy();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Teklif formu' })).toBeNull();
+    });
+
+    it('iskontosu sınırı aşan yeni sürümün kabulü müdür onayından sonra kaydedilir', async () => {
+      for (const [iskontoOnaylayan, acik] of [[null, false], ['Deneme Müdür', true]] as const) {
+        const t = { ...KABUL_1, surumler: [SURUM_1, { ...SURUM_2, iskontoOrani: '15.00', iskontoOnaylayan }] } satisfies TeklifAyrintisi;
+        sunucuKur(FIYATCI, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/teklifler/21' ? json(200, t) : undefined));
+        ac('/siparisler/teklifler/21');
+        expect((await teklifMenuOgeleri(true)).includes('Sürüm 2 kabulünü kaydet')).toBe(acik);
+        cleanup();
+      }
+    });
+
+    it('4687: reddedilmiş ve arşivdeki teklifte sürüm sayfası nedenini yazar', async () => {
+      const arsiv = { an: '2026-11-18T09:00:00+03:00', kisi: 'Deneme Yazar', neden: 'deneme', not: null } satisfies TeklifAyrintisi['arsiv'];
+      for (const [t, ileti] of [[{ ...KABUL_1, durum: 'red' }, /^Bu teklife sürüm verilmez/], [{ ...KABUL_1, arsiv }, 'Arşivdeki teklife sürüm verilmez.']] as const) {
+        sunucuKur(FIYATCI, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/teklifler/21' ? json(200, t) : undefined));
+        ac('/siparisler/teklifler/21/teklif-ver');
+        expect(await screen.findByText(ileti)).toBeTruthy();
+        cleanup();
+      }
     });
 
     it('siparişe dönmüş teklifte sürüm düğmesi durur; sipariş eski sürümde uyarısı ve Siparişe uygula yalnız kabul edilen sürüm farklıysa ve onay yetkisi varsa', async () => {

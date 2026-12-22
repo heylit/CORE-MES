@@ -8,6 +8,7 @@ import { cihazTercihleriniSifirla } from '../../ortak/veri/cihaz-tercihi.ts';
 import { cihazYazicisiKaydet } from '../etiket-merkezi/disari.ts';
 import { DEPOCU, json, sunucuKur } from './test-ortak.tsx';
 import { TeslimPenceresi } from './TeslimPenceresi.tsx';
+import type { HazirLot } from './teslim-plani.ts';
 
 // Yüklü CI kabuğunda bu pencerenin ağ yığını (lot listesi, iki sıralı sepet isteği) 1 sn'lik varsayılanı aşabiliyor; beklemeler gerçek koşula bağlı, yalnız üst sınır geniş.
 const ESKI_BEKLEME = getConfig().asyncUtilTimeout;
@@ -26,7 +27,7 @@ const lot = (id: number, partiId: number, miktar: string, onerilen: string | nul
 const LOTLAR: TeslimLotlariCevabi = { veriYetersiz: false, yeterli: true, mevcut: '22.000', lotlar: [lot(1, 501, '4.000', '4.000'), lot(2, 502, '8.000', '2.000'), lot(3, 503, '10.000', null)] };
 const LIFO: TeslimLotlariCevabi = { ...LOTLAR, lotlar: [lot(3, 503, '10.000', '6.000'), lot(2, 502, '8.000', null), lot(1, 501, '4.000', null)] };
 
-function kur(yollar: Parameters<typeof sunucuKur>[1] = {}, kisi: Parameters<typeof sunucuKur>[0] = DEPOCU, istek: MalzemeIstegi = ISTEK) {
+function kur(yollar: Parameters<typeof sunucuKur>[1] = {}, kisi: Parameters<typeof sunucuKur>[0] = DEPOCU, istek: MalzemeIstegi = ISTEK, hazirLot?: HazirLot) {
   const istekler = sunucuKur(kisi, {
     'GET /stok/malzemeler/12/teslim-lotlari': () => json(200, LOTLAR),
     'GET /stok/malzemeler/12/ozet': () => json(200, { ozet: { id: 12, tur: 'hammadde', kod: 'ORN-HM-0012', ad: 'Örnek çelik çubuk', onayDurumu: 'aktif', kullanilabilir: true, birim: 'boy' } }),
@@ -34,7 +35,7 @@ function kur(yollar: Parameters<typeof sunucuKur>[1] = {}, kisi: Parameters<type
   });
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const elle = vi.fn();
-  render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter><TeslimPenceresi istek={istek} kapat={() => undefined} elle={elle} /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
+  render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter><TeslimPenceresi istek={istek} kapat={() => undefined} elle={elle} {...(hazirLot ? { hazirLot } : {})} /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
   return { istekler, elle };
 }
 // waitFor koşulu gördüğü anda döner; o çizimin efektleri (useMutation'ın güncel işlevi alması) Scheduler'ın sıradaki turunda koşar.
@@ -45,6 +46,21 @@ const okut = (kod: string) => { for (const key of [...kod, 'Enter']) fireEvent.k
 const teslimDugmesi = () => screen.getByRole('button', { name: /Teslim et/ });
 
 describe('teslim penceresi (3187 a, 3191 a)', () => {
+  it('4682: "Üretime ver"den açılınca yalnız o lot seçili gelir; lot artık yoksa öneri ve nedeni', async () => {
+    const { istekler } = kur({ 'POST /stok/malzeme-istekleri/31/lotlarla-gonder': () => json(200, { teslim: { id: 1, no: 'TS-ORN-1' } }) }, DEPOCU, ISTEK, { bakiyeId: 3, enFazla: '5' });
+    const oneri = await screen.findByRole('list', { name: 'Teslim önerisi' });
+    expect(within(oneri).getAllByRole('listitem').map((x) => /ORN-L-000\d/.exec(x.textContent ?? '')?.[0])).toEqual(['ORN-L-0003']);
+    expect(screen.queryByText(/artık verilemiyor/)).toBeNull();
+    // İstek 6, lottan verilebilecek 5: onaydan sonra eksikle gider.
+    fireEvent.click(within(oneri).getByRole('button', { name: /ORN-A03/ }));
+    await efektleriBekle();
+    fireEvent.click(screen.getByRole('button', { name: 'Eksikle teslim et · 5 / 6' }));
+    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ parcalar: [{ konumId: 103, partiId: 503, miktar: '5.000' }] }));
+    cleanup();
+    kur({}, DEPOCU, ISTEK, { bakiyeId: 9, enFazla: '5' });
+    expect(await screen.findByText('Seçtiğiniz lot artık verilemiyor; öneri gösteriliyor.')).toBeTruthy();
+    expect(within(screen.getByRole('list', { name: 'Teslim önerisi' })).getAllByRole('listitem')).toHaveLength(2);
+  });
   it('oneri hazir gelir; okutulan lot onaylanir, okutulmayan elle onaylanir; iki parca tek komutla gider', async () => {
     const { istekler } = kur({
       'GET /stok/teslim-kutusu/kod-coz': () => json(200, { tur: 'malzeme', malzeme: { id: 12, kod: 'ORN-HM-0012', ad: 'Örnek çelik çubuk', birim: 'boy' }, parti: { id: 501, etiket: 'ORN-L-0001' }, yerler: [] }),

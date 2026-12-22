@@ -34,7 +34,9 @@ export function KalemTanimi({ etiket, tanim, tanimYaz, sec, kartAdi, hata }: Oze
     const sayac = setTimeout(() => araYaz(tanim.trim()), 300);
     return () => clearTimeout(sayac);
   }, [tanim]);
-  const aranir = ara.length >= EN_AZ_HARF && ara !== kartAdi;
+  // Kartı seçili kalemin formu açtığı tanım aranmaz: kart zaten seçilidir. Kart bırakılınca ya da tanım değişince aranır.
+  const [acilisTanimi] = useState(() => (karta ? tanim.trim() : null));
+  const aranir = ara.length >= EN_AZ_HARF && ara !== kartAdi && !(karta && ara === acilisTanimi);
   const liste = useQuery({
     queryKey: anahtarlar.malzemeArama(ara),
     queryFn: () => secenekleriAl(ara),

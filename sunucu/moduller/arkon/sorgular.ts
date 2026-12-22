@@ -886,6 +886,14 @@ export async function sahaPlanaDondu(db: Db, isEmriId: number): Promise<boolean>
   return r?.olay === 'plana-don';
 }
 
+// Son saha olayı olan işler (atama ya da plana dönüş): seçimsiz devam son kapanan makinede sürmez.
+export async function sahaOlayliIsler(db: Db, isEmriIdleri: readonly number[]): Promise<Set<number>> {
+  if (isEmriIdleri.length === 0) return new Set();
+  const satirlar = await db.sorgu<{ id: number }>(
+    'SELECT DISTINCT is_emri_id AS id FROM arkon_saha_atamasi WHERE is_emri_id = ANY($1::int[]) AND parca_no = 0', [[...isEmriIdleri]]);
+  return new Set(satirlar.map((s) => s.id));
+}
+
 // Aynı işin iki ataması sırayla yürür: ikincisi birincinin yazdığını görür.
 export async function sahaAtamasiKilitle(db: Db, isEmriId: number): Promise<void> {
   await islemKilidiAl(db, 'arkon_saha_atamasi', isEmriId);

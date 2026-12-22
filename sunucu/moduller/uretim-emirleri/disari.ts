@@ -18,11 +18,11 @@ import { kapanisCozucusuKaydet } from './kapanis.ts';
 import type { KapanisCozucusu } from './kapanis.ts';
 // 3596: adım ve emir bitince Bildirim Merkezi'ne giden dinleyiciler kendini kaydeder (kapanış açılışı gibi).
 import './is-olayi-bildirimi.ts';
-import { elleSayimVar as elleSayimVarOku, emrinSonAni as emrinSonAniOku, emreBagliTakvimSatirlari as emreBagliTakvimSatirlariOku } from './sorgular.ts';
+import { elleSayimVar as elleSayimVarOku, emrinSonAni as emrinSonAniOku, emreBagliTakvimSatirlari as emreBagliTakvimSatirlariOku, type CalisilanMakine, calisilanMakineleriGetir } from './sorgular.ts';
 import { dalBasiDurumuGetir } from './sorgular/tezgah-terminali/sorgular.ts';
 import {
   adimGirdileriGetir, adimUretimSatiriGetir, emirAdimZinciriGetir, akisEmriGetir, akisFasonGetir, akisIsEmirleriGetir, akisOlaylariGetir, akisSayimlariGetir, aralikAdetleriGetir, gunlukAralikAdetleriGetir, kisininGunlukIsEmirleriGetir,
-  tasinanGirdiGetir, birlesmisKollar, ustKayitAtalariGetir, ustKayitlarinPartileri, dugumleriGetir, emirBul, emirleriGetir, emirDurumlariGetir, ustEmirlerBul, isEmirleriGetir, malzemelerinAcikEmirleriGetir, malzemeninSonEmirleriGetir, siparisSatiriEmirleriGetir, satirlarinEmirTakvimleriGetir, isEmriPlanBilgileriGetir, isEmriZamanlariGetir, hedefAdimlariGetir, type HedefAdimiSatiri, katilimSureleriGetir, kisininAcikIstasyonu, kisininAcikIsleriGetir, kisininHurdalariGetir,
+  tasinanGirdiGetir, birlesmisKollar, ustKayitAtalariGetir, ustKayitlarinPartileri, dugumleriGetir, emirBul, emirleriGetir, emirDurumlariGetir, ustEmirlerBul, isEmirleriGetir, isEmriBul, malzemelerinAcikEmirleriGetir, malzemeninSonEmirleriGetir, siparisSatiriEmirleriGetir, satirlarinEmirTakvimleriGetir, isEmriPlanBilgileriGetir, isEmriZamanlariGetir, hedefAdimlariGetir, type HedefAdimiSatiri, katilimSureleriGetir, kisininAcikIstasyonu, kisininAcikIsleriGetir, kisininHurdalariGetir,
   bitenEmirler as bitenEmirlerGetir, bitenIsEmirleriGetir, calismayaGecisAnlari as gecisAnlariGetir, istasyonDurusSureleri as istasyonDuruslariGetir, acikDuruslar as acikDuruslarGetir, kisininIsEmirleriGetir, makineIsAraliklariGetir, makineKullanimAraliklariGetir, makinelerdekiIslerGetir, makineSayimAnlariGetir, makineSureleriGetir, sonGirisleriGetir, standartSureleriGetir, isEmriMakineleriGetir,
 } from './sorgular.ts';
 import type {
@@ -653,6 +653,10 @@ export async function isEmriAdayMakineleri(db: Db, isEmriIdleri: readonly number
   for (const a of await isEmri.adaylariOku(db, isEmriIdleri)) if (a.makineId !== null) sonuc.set(a.isEmriId, [...(sonuc.get(a.isEmriId) ?? []), a.makineId]);
   return sonuc;
 }
+// 4693: terminal işin gerçekten çalıştığı makineyi yazar (açık, yoksa son kapanan çalışma). Boş dizide sorgu atılmaz.
+export const adimlarinCalisilanMakineleri = (db: Db, isEmriIdleri: readonly number[]): Promise<CalisilanMakine[]> =>
+  (isEmriIdleri.length === 0 ? Promise.resolve([]) : calisilanMakineleriGetir(db, isEmriIdleri));
+export type { CalisilanMakine };
 // Arkon Hazırlık (kart #1257): rotasız emrin açık adımları, plan satırı biçiminde; plana girmez.
 export const rotasizIsEmirleri = isEmri.rotasizIsEmirleri;
 // Arkon iş emri paketi (kart #199 adım 1, istek 11): iş emrine kopyalanmış kontrol listesi.
@@ -1112,7 +1116,9 @@ export { makineAdimKullanimiGetir as makineAdimKullanimi, makineSonKullanimiGeti
 export async function dalBasiKalani(db: Db, isEmriId: number): Promise<number | null> {
   const d = await dalBasiDurumuGetir(db, isEmriId);
   if (d === null || d.onculVar) return null;
-  return isEmri.dalBasiAdedi(d.adet, d) - d.sayilan;
+  const adim = await isEmriBul(db, isEmriId);
+  if (adim === null) return null;
+  return (await isEmri.emirdenGiren(db, { id: adim.uretimEmriId, adet: d.adet }, await isEmirleriGetir(db, [adim.uretimEmriId]), adim)) - d.sayilan;
 }
 
 // 4275 D2c (kart "a"): stok, elle girişte istasyonda yetmeyen statüsüz girdiyi eksiye düşmeden önce sorar; bağlam dışında false.

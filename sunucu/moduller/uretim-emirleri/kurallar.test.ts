@@ -7,7 +7,7 @@ import {
   BASLATMA_DURUMU, BITIRME_DURUMU, DURAKLI_DURDUR, MAKINEDE_AYNI_IS, MAKINE_DOLU, ISTASYON_PASIF_ACMA, ISTASYON_PASIF_BASLATMA, ISTASYON_YOK,
   AYAR_PLANLI_DEGIL, AYAR_YINELENDI, REFAKAT_IPTAL, adimliOzetSay, ayarIhlali, isEmriSureOzeti, refakatIhlali, refakatQrMetni,
   acmaIstasyonIhlali, adimDegisiyorMu, adimIhlali, adimNotuIhlali, baslatmaIhlali, baslatmaIstasyonIhlali, bitirmeIhlali, calismaDurumu, devamIhlali, duraklatmaIhlali,
-  durdurmaIhlali, durusNedeniIhlali, hurdaNedeniIhlali, calisilacakMakineler, makineDoluIhlali, saglamToplamIhlali, sayimIhlali, toplamAsimiIhlali,
+  durdurmaIhlali, durusNedeniIhlali, hurdaNedeniIhlali, calisilacakMakineler, devamMakinesi, makineDoluIhlali, saglamToplamIhlali, sayimIhlali, toplamAsimiIhlali,
   KAYIT_ANI_ESKI, KAYIT_ANI_GECERSIZ, KAYIT_ANI_ILERI, kayitAniIhlali, ADIM_GIRDI_ASIMI, adimGirdiAsimiIhlali, kartAdimi, kartDagilimi, kartSiniri,
   SAYIM_KATILIMSIZ, sayimYetkiIhlali, kararAnlari, fasonSirasindaMi, fasonGidisAcikMi, fasonaGidenAltinaIhlali, siradakiFasonAdimi, siradakiFasonEngeli, firmaBekleniyorMetni, ELLE_KAYNAK, TERMINAL_KAYNAK, kaynakReddi, sahipReddiMetni } from './kurallar.ts';
 import { terminKarariAnahtari, terminOnerisiVarMi } from './kurallar.ts';
@@ -529,4 +529,12 @@ test('4270 adımın Üreten listesi: iş merkezine izinli adaylar; iş merkezi b
   assert.deepEqual(adimUretenleri(adaylar, 5, izinli), [1]);
   assert.deepEqual(adimUretenleri(adaylar, 9, izinli), [1, 2]);
   assert.deepEqual(adimUretenleri(adaylar, null, () => false), [1, 2], 'istasyonsuz ya da bulunamayan istasyonda liste boş kalmaz');
+});
+
+test('4693: birden çok makinede durmuş iş tek makinede sürer: atanmış makinesi aralarındaysa o, değilse seçilmeli; tek makine olduğu gibi', () => {
+  assert.deepEqual(devamMakinesi([], 1), []);
+  assert.deepEqual(devamMakinesi([2], 1), [2]);
+  assert.deepEqual(devamMakinesi([1, 2], 2), [2]);
+  assert.equal(devamMakinesi([1, 2], 3), 'secilmeli');
+  assert.equal(devamMakinesi([1, 2], null), 'secilmeli');
 });

@@ -12,7 +12,7 @@ import {
   elleAdimIhlali, elleAsimIletisi, elleEngelOnayiMetni, elleGecilenlerMetni, elleDuzeltmeIhlali, elleDuzeltmeYetkiIhlali, elleZamanlari, sonrakiAsimIhlali,
 } from './elle-hareket-kurallar.ts';
 import { grupla, adimTuketimi, adimUretenleri, EMIR_YOK, fasonMu, hurdaNedeniIhlali, IS_EMRI_YOK, KAPANIS_KILITLI, UST_KAYIT_ISLEM, uretenAdaylariSec } from './kurallar.ts';
-import { adimaGiren, adimliListe, dalBasiAdedi, fasonaGidenleKoru, fasonSayaclari, oncekiAdim, topluGirenOkumasi } from './is-emri-servis.ts';
+import { adimaGiren, adimliListe, emirdenGiren, fasonaGidenleKoru, fasonSayaclari, oncekiAdim, topluGirenOkumasi } from './is-emri-servis.ts';
 import { siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import { firmaOzetleri } from '../musteri-tedarikci/disari.ts';
 import { fasonSiparisleri } from './fason-siparis.ts';
@@ -67,7 +67,7 @@ export async function elleHareketGir(
   // Seçenek listesindeki gibi yalnız etkin kişi üretir (pasif kişi API'den de giremez; Risk bakışı).
   const ureten = (await kisiSecenekleri(db)).find((k) => k.id === g.operatorId);
   if (ureten === undefined) throw dogrulama(ELLE_OPERATOR, 'operatorId');
-  const giren = (await adimaGiren(db, id, hepsi, adim)) ?? dalBasiAdedi(e.adet, adim);
+  const giren = (await adimaGiren(db, id, hepsi, adim)) ?? await emirdenGiren(db, e, hepsi, adim);
   const once = adimTuketimi((await s.adimSayaclariGetir(db, [adim.id]))[0]) - (dusulen?.isEmriId === adim.id ? dusulen.adet : 0);
   // Aşım, başlatmanın kendi reddinden (kaynak, kapsam, yetkinlik) sonra söylenir: asıl engel önce görünsün.
   const asim = once + g.saglam + g.hurda > giren ? elleAsimIletisi(giren, once, oncekiAdim(hepsi, adim)?.opNo ?? null) : null;
@@ -143,7 +143,7 @@ async function uretenAdaylari(db: Db): Promise<{ id: number; ad: string }[]> {
 
 // Açık (planlı ya da başlamış) emirler açık liste kuralıyla (kişiye göre süzülmez; kapsam girişte denetlenir); girilebilir adımı olmayan emir listede yoktur.
 // 4394 madde 1-2: emir adedi ve sipariş satırı (no, sıra, miktar; fiyat yok) emirle, giren/girilen adımla gelir. Sipariş yalnız siparişi
-// okuyabilene (Kokpit sipariş bağı gibi; Risk k1); giren elle girişin aşım sınırıyla aynı hesaptır (adimaGiren, dal başında dalBasiAdedi; Risk k3).
+// okuyabilene (Kokpit sipariş bağı gibi; Risk k1); giren elle girişin aşım sınırıyla aynı hesaptır (adimaGiren, dal başında emirdenGiren; Risk k3).
 export const elleSiparisOkurMu = (kullanici: Kullanici): boolean => islemVarMi(kullanici, 'siparisler.oku');
 
 export async function elleHareketSecenekleri(db: Db, siparisOkur = false): Promise<ElleHareketSecenekleri> {
@@ -188,7 +188,9 @@ export async function elleHareketSecenekleri(db: Db, siparisOkur = false): Promi
   const emrinAdimlari = grupla(adimlar, (a) => a.uretimEmriId);
   const girenOkumasi = topluGirenOkumasi(db, adimlar);
   for (const a of uygun) {
-    const giren = (await adimaGiren(db, a.uretimEmriId, emrinAdimlari.get(a.uretimEmriId)!, a, undefined, girenOkumasi)) ?? dalBasiAdedi(emirAdedi.get(a.uretimEmriId)!, a);
+    const emrin = emrinAdimlari.get(a.uretimEmriId)!;
+    const giren = (await adimaGiren(db, a.uretimEmriId, emrin, a, undefined, girenOkumasi))
+      ?? await emirdenGiren(db, { id: a.uretimEmriId, adet: emirAdedi.get(a.uretimEmriId)! }, emrin, a, girenOkumasi);
     adetler.set(a.id, { giren, girilen: adimTuketimi(sayaclar.get(a.id)) });
   }
   const siparisli = siparisOkur
