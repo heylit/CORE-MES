@@ -38,7 +38,7 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     const fason = within(tablo()).getByText('SA-000108').closest('tr')!;
     expect(within(fason).getByRole('button', { name: 'Gönder' })).toBeTruthy();
   });
-  it('4699: Fasona gönder satırı firma, sipariş ve adetle; yazılı düğme taşıma penceresini açar, bırakınca liste yenilenir', async () => {
+  it('4699: Fasona gönder satırı firma, sipariş ve adetle; yazılı düğme gönderme penceresini açar, biz götürürsek yalnız bırakılır ve liste yenilenir', async () => {
     const GIDER = isSatiri({ anahtar: 'fason:77', tur: 'fason', no: 'ORN-SA-108', ozet: 'Fasona gidecek', malzeme: 'ORN Flanş', miktar: '3', birim: 'adet', nereden: 'Depo', nereye: 'ORN Kaplama', durum: 'Gidecek',
       eylemler: [{ anahtar: 'fasona-gonder', kayitId: null }, { anahtar: 'kabul-et', kayitId: 108 }], birak: 'fason:77', emir: { id: 9, no: 'ORN-UE-9', urun: 'ORN Flanş', opNo: 30 } });
     const SIPARISSIZ = isSatiri({ anahtar: 'fasona:78', tur: 'fason', no: 'ORN-UE-10', malzeme: 'ORN Kapak', malzemeKod: 'ORN-K-2', miktar: '2', birim: 'adet', nereden: 'Depo', nereye: null, aciklama: 'Sipariş yok', durum: 'Firma seçilmedi', eylemler: [] });
@@ -416,6 +416,11 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     expect(EYLEM['kabul-et'].hedef(s('siparis:7'), 7)).toEqual({ pencere: 'mal-kabul', ek: { kabulSatiri: '7' } });
     expect(EYLEM['kabul-et'].hedef(s('sevk:41'), null)).toEqual({ pencere: 'mal-kabul', ek: { sevkKalemi: '41' } });
     expect(EYLEM['sevk-et'].hedef(s('sevk:41'), null)).toEqual({ pencere: 'sevk' });
+    // 4708: fason gidişi adet penceresini açar; kalemi bilinmeyen eski satır Depo sevk listesine düşer.
+    const gidis = { ...s('fason:77'), tur: 'fason' as const };
+    expect(EYLEM['sevk-et'].hedef(gidis, 55)).toMatchObject({ birak: { fason: { kalemId: 55, birak: null } } });
+    expect(EYLEM['sevk-et'].hedef(gidis, null)).toEqual({ pencere: 'sevk' });
+    expect(EYLEM['sevk-et'].hedef(s('sevk:41'), 41)).toEqual({ pencere: 'sevk' });
     expect(EYLEM['transfer-et'].hedef(s('toplama:3'), 3)).toEqual({ pencere: 'transfer' });
     expect(EYLEM['teslim-et'].hedef(s('istek:5'), 5)).toEqual({ pencere: 'teslim', ek: { istek: '5' } });
     expect(EYLEM['teslim-et'].hedef(s('istek:5'), null)).toBeNull();

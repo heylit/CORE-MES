@@ -200,7 +200,7 @@ describe('4453 siparişin sayfası (talep sayfası düzeni)', () => {
       ['10.10.2026', 'Dönüş', '–', '4', '1', '1', 'MK-ORN-8', 'ORN Depocu'],
       ['11.10.2026', 'Gidiş 3 adet depodan çıkmadı <b>ORN</b> not', '3', '–', '–', '1', '–', 'ORN Depocu'],
     ]);
-    expect(b.textContent).toContain('Teslim yeri: ORN Sonraki, kaynağında muayene var.');
+    expect(b.textContent).toContain('Teslim yeri: ORN Sonraki. Kaynağında muayene var.');
     expect(b.textContent).toContain('adımının 2 siparişi var');
     kapat();
   });
@@ -213,7 +213,8 @@ describe('4453 siparişin sayfası (talep sayfası düzeni)', () => {
     fireEvent.click(sekme(kok, 'Fason gidiş ve dönüş'));
     await vi.waitFor(() => expect(bolum(kok).dataset.spBolum).toBe('fason'));
     expect([...bolum(kok).querySelectorAll('.sa-si-ozet > div')].at(-1)?.textContent).toBe('Gönderilecek6');
-    for (const m of ['Teslim yeri: fabrikamız.', 'Adım kapandı; 4 adet dönmedi.', 'Henüz gidiş yok.']) expect(bolum(kok).textContent).toContain(m);
+    for (const m of ['Adım kapandı; 4 adet dönmedi.', 'Henüz gidiş yok.']) expect(bolum(kok).textContent).toContain(m);
+    expect(bolum(kok).textContent, 'fabrikaya dönen adımda siparişin teslim yeri yinelenmez').not.toContain('Teslim yeri');
     kapat();
   });
 

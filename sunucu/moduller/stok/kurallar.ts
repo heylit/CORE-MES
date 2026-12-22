@@ -2677,7 +2677,7 @@ export function sevkIsi(d: DepoSevkSatiri): IsSatiri {
     aciklama: cikis ? 'Sevkiyat tetikledi; çıkış bu satırdan yazılır.' : 'Gelen kalem mal kabul belgesiyle kapanır.',
     durum: d.erken ? 'Erken' : 'Bekliyor', ton: d.erken ? 'uyari' : 'bilgi', zaman: d.tetiklendi,
     eylemler: cikis ? [{ anahtar: 'sevk-et', kayitId: d.kalemId }] : [{ anahtar: 'kabul-et', kayitId: d.siparisSatirId }],
-    etiket: null,
+    etiket: null, ...(d.adetSabit === true ? { adetSabit: true } : {}),
   };
 }
 // 4699: fason siparişi (no, firma, adet); fiyat yoktur.

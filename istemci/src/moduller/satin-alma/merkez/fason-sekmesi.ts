@@ -15,7 +15,11 @@ const metin = (ad: string, m: string | null, sinif = ""): string => `<td${sinif 
 function notlar(f: SiparisFasonu): string[] {
   const ortak = f.adimlar.filter((a) => a.siparisSayisi > 1);
   return [
-    ...f.adimlar.map((a) => [f.adimlar.length > 1 ? `${fasonAdimMetni(a)}:` : "", `Teslim yeri: ${a.teslimYeri ?? "fabrikamız"}${a.kaynaktaMuayene ? ", kaynağında muayene var" : ""}.`].filter(Boolean).join(" ")),
+    // Fabrikaya dönen adımda teslim yeri yazılmaz: siparişin kendi teslim yeri sayfanın üstündedir, ikinci bir adla yinelenmez.
+    ...f.adimlar.flatMap((a) => {
+      const bilgi = [a.teslimYeri === null ? "" : `Teslim yeri: ${a.teslimYeri}`, a.kaynaktaMuayene ? "Kaynağında muayene var" : ""].filter(Boolean).join(". ");
+      return bilgi === "" ? [] : [`${f.adimlar.length > 1 ? `${fasonAdimMetni(a)}: ` : ""}${bilgi}.`];
+    }),
     ...ortak.map((a) => `${fasonAdimMetni(a)} adımının ${String(a.siparisSayisi)} siparişi var; sayılar adımın toplamıdır.`),
     ...(f.donmeyen > 0 ? [`Adım kapandı; ${numIn(f.donmeyen)} adet dönmedi.`] : []),
   ];

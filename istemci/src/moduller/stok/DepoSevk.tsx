@@ -8,6 +8,7 @@ import { kabulYolu, useDepoCikisi, useDepoSevk } from './depo-sevk.ts';
 import { miktarMetni, zamanMetni } from './gorunum.ts';
 import { hataMetni, SayfaBasi, useIslem } from './ortak.tsx';
 import { StokIzgarasi } from './StokIzgarasi.tsx';
+import { sevkSatirindanGonderim, useFasonGonder } from './FasonGonder.tsx';
 import './stok.css';
 
 const KAYNAK_ADI: Record<KalemKaynagi, string> = { urun: 'Ürün', fason: 'Fason gidişi', 'fason-donus': 'Fason dönüşü', alim: 'Alım', elle: 'Elle iş', siparis: 'Satış kalemi' };
@@ -29,10 +30,13 @@ export function DepoSevk({ gomulu = false }: { gomulu?: boolean } = {}) {
   const kabulYapar = useIslem('stok.giris');
   const liste = useDepoSevk();
   const cikis = useDepoCikisi();
+  const fason = useFasonGonder();
   const { bildir } = useBildirim();
   const yonlendir = useNavigate();
   const cikisYap = (s: DepoSevkSatiri) => {
-    cikis.mutate({ kalemId: s.kalemId, ...(s.kaynak === 'fason' && s.adet !== null ? { adet: Number(s.adet) } : {}) }, {
+    // 4708: fason gidişinde adet pencerede yazılır.
+    if (s.kaynak === 'fason') { fason.ac(sevkSatirindanGonderim(s)); return; }
+    cikis.mutate({ kalemId: s.kalemId }, {
       onSuccess: (c) => {
         bildir('tamam', `Son çıkış yapıldı${s.firmaAd ? ` · ${s.firmaAd}` : ''}.`);
         for (const u of c.uyarilar ?? []) bildir('bilgi', u);
@@ -79,6 +83,7 @@ export function DepoSevk({ gomulu = false }: { gomulu?: boolean } = {}) {
       <Kart baslik={`Kabul bekleyen · ${girecek.length}`}>
         <StokIzgarasi anahtar="stok:sevk-kabul" etiket="Kabul bekleyen" sutunlar={sutunlar('kabul')} satirlar={girecek} satirAnahtari={(s) => s.kalemId} mesgul={liste.isPending} bosMesaj="Kabul bekleyen kalem yok." />
       </Kart>
+      {fason.pencere}
     </section>
   );
 }

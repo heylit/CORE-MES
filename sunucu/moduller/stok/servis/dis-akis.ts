@@ -919,13 +919,15 @@ export async function depoSevkListesi(db: Db): Promise<DepoSevkCevabi> {
       isEmriId: k.isEmriId, opNo: k.isEmriId === null ? null : adimlar.get(k.isEmriId) ?? null, malzemeId: k.malzemeNo,
       malzemeAd: k.malzemeNo === null ? null : malzemeler.get(k.malzemeNo) ?? null, adet: k.adet, kabulAdet: k.kabulAdet,
       firmaId: k.firmaId, firmaAd: k.firmaId === null ? null : firmalar.get(k.firmaId) ?? null, tasima: k.tasima, tetiklendi: k.tetiklendi, erken: k.erken,
-      siparisSatirId: k.siparisSatiriId,
+      siparisSatirId: k.siparisSatiriId, ...(k.kaynak === 'fason' && k.fasonHareketId !== null ? { adetSabit: true } : {}),
     })),
   };
 }
 
-// 4699: fason gidişinde ekranda görülen adet yazılır; arada üretilen parça sonraki gidişe kalır. Kilit sırası emir, kalem, stok: gidecek
+// 4699: fason gidişinde pencerede yazılan adet çıkar; az yazılırsa kalan, arada üretilen parça gibi sonraki gidiştir. Kilit sırası emir, kalem, stok: gidecek
 // adet emrin kilidi altında yeniden okunur, eşzamanlı ikinci çıkış kalemi depoda bulamaz.
+// 4708: gidiş yazılmışsa (çıkışı geri alınmış) parça o adetle çıkar; başka adet sessizce yok sayılmaz.
+const FASON_CIKIS_SABIT = (istenen: string, yazilan: string): string => `Bu gidiş ${yazilan} adet olarak yazılmış; ${istenen} adet çıkamaz. Listeyi yenileyin.`;
 const FASON_CIKIS_AZALDI = (gorulen: string, simdi: string): string => `Gidecek adet değişti: ekranda ${gorulen}, şimdi ${simdi}. Listeyi yenileyin.`;
 export async function depoCikisiYap(db: Db, kisiId: number, kalemId: number, gorulenAdet?: number): Promise<DepoCikisCevabi> {
   const fasonAdimi = await hareketsizFasonAdimi(db, kalemId);
@@ -941,7 +943,7 @@ export async function depoCikisiYap(db: Db, kisiId: number, kalemId: number, gor
       const adet = gorulenAdet ?? Number(k.adet);
       if (adet > Number(k.adet)) throw cakisma(FASON_CIKIS_AZALDI(String(adet), String(Number(k.adet))));
       hareketId = (await fasonGidisYazici(db, kisiId, { uretimEmriId: k.uretimEmriId, isEmriId: k.isEmriId, adet, sevkKalemiId: k.kalemId })).hareketId;
-    }
+    } else if (gorulenAdet !== undefined && k.adet !== null && gorulenAdet !== Number(k.adet)) throw cakisma(FASON_CIKIS_SABIT(String(gorulenAdet), String(Number(k.adet))));
     await fasonGidisiniTasi(db, kisiId, hareketId, true, 'Depo çıkışı, fasona');
   }
   await depoCikisiYaz(db, kisiId, kalemId);

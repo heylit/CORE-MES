@@ -52,7 +52,7 @@ export function UretimEmriIsleri() {
     .then((c) => { hazirlanan.current = c.istekler[0]?.id ?? null; return c; }),
   null, () => { if (hazirlanan.current !== null) yaz({ pencere: 'teslim', istek: String(hazirlanan.current) }); });
   // D4: depo emre bağlı ürün ve fason gidişini sevkiyatı beklemeden bırakır (Depo işleriyle aynı pencere).
-  const sevkiyataBirak = useSevkiyataBirak(() => yaz({ pencere: 'sevk' }));
+  const sevkiyataBirak = useSevkiyataBirak();
   const git = (h: IsHedefi) => {
     if ('birak' in h) sevkiyataBirak.ac(h.birak);
     else if ('hazirla' in h) hazirla.komut.mutate({ emirId: h.hazirla });
@@ -100,7 +100,7 @@ export function UretimEmriIsleri() {
 // ürünü sevkiyata bırakma (D4, taşıma penceresi).
 interface Eylem { anahtar: string; etiket: string; simge: SimgeAdi; birincil: boolean; hedef: IsHedefi }
 const birakEylemi = (anahtar: string | null, baslik: string): Eylem[] => (anahtar === null ? []
-  : [{ anahtar: `birak:${anahtar}`, etiket: 'Sevkiyata bırak', simge: 'route', birincil: true, hedef: { birak: { anahtar, baslik, fason: false } } }]);
+  : [{ anahtar: `birak:${anahtar}`, etiket: 'Sevkiyata bırak', simge: 'route', birincil: true, hedef: { birak: { urun: { anahtar, baslik } } } }]);
 const emirBasligi = (s: EmirYoluSatiri) => `${s.emirNo}${s.urun ? ` · ${s.urun}` : ''}${s.firma ? ` → ${s.firma}` : ''}`;
 const EYLEM_ADI: Record<EmirYoluEylemi['anahtar'], string> = { 'malzeme-hazirla': 'Malzeme hazırla', 'teslim-et': 'Malzeme teslim et' };
 const malzemeEylemi = (e: EmirYoluEylemi): Eylem => ({

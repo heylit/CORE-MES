@@ -1,0 +1,115 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import type { IsSatiri } from '#paylasilan/sozlesme/stok.ts';
+import { isSatirindanGonderim, useFasonGonder, type FasonGonderimi } from './FasonGonder.tsx';
+import { useIslem } from './ortak.tsx';
+import { DEPOCU, acEkran, json, sunucuKur } from './test-ortak.tsx';
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+const BIRAK = '/sevkiyat/tum-isler/serbest-birak';
+const CIKIS = '/stok/depo-sevk/77/cikis';
+const G: FasonGonderimi = { birak: 'fason:9', kalemId: null, emir: 'ORN-UE-9-30', parca: 'ORN Flanş', firma: 'ORN Kaplama', siparis: 'ORN-SA-1', adet: 15, adetSabit: false, erken: false };
+const KALEM: FasonGonderimi = { ...G, birak: null, kalemId: 77 };
+const BASARILI = { [`POST ${BIRAK}`]: () => json(200, { kalemIdleri: [77] }), [`POST ${CIKIS}`]: () => json(200, { kalemId: 77, hareketIdler: [] }) };
+function Ekran({ g }: { g: FasonGonderimi }) {
+  const f = useFasonGonder();
+  // Oturum okunmadan yetki yoktur; düğme okununca çizilir.
+  return <>{useIslem('sayfa.stok') && <button onClick={() => f.ac(g)}>Aç</button>}{f.pencere}</>;
+}
+async function pencereAc(g: FasonGonderimi, cevaplar: Parameters<typeof sunucuKur>[1] = BASARILI, kisi = DEPOCU) {
+  const istekler = sunucuKur(kisi, cevaplar);
+  acEkran(<Ekran g={g} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Aç' }));
+  const p = await screen.findByRole('dialog', { name: 'Fasona gönder' });
+  return {
+    p, yazilan: () => istekler.filter((i) => i.yontem === 'POST').map((i) => [i.yol, i.govde]),
+    alan: () => within(p).getByRole('textbox', { name: /Gidecek adet/ }) as HTMLInputElement,
+    yaz: (deger: string) => fireEvent.change(within(p).getByRole('textbox', { name: /Gidecek adet/ }), { target: { value: deger } }),
+    dugme: (ad: string) => within(p).getByRole('button', { name: ad }) as HTMLButtonElement,
+  };
+}
+const kapandi = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+describe('4708 Fasona gönder penceresi', () => {
+  it('emir, parça, firma, sipariş ve adet; firma alırsa bırakma ve yazılan adedin çıkışı aynı hamlede', async () => {
+    const { p, alan, yaz, dugme, yazilan } = await pencereAc(G);
+    expect([...p.querySelectorAll('dd')].map((d) => d.textContent)).toEqual(['ORN-UE-9-30', 'ORN Flanş', 'ORN Kaplama', 'ORN-SA-1']);
+    expect(alan().value).toBe('15');
+    expect(p.textContent).toContain('Üretilip henüz gönderilmeyen 15 adet.');
+    yaz('10');
+    expect(p.textContent).toContain('Kalan 5 adet bu listede bekler.');
+    fireEvent.click(dugme('Firma alır'));
+    await kapandi();
+    expect(yazilan()).toEqual([[BIRAK, { anahtarlar: ['fason:9'], tasima: 'firma' }], [CIKIS, { adet: 10 }]]);
+    expect(await screen.findByText('10 adet fasona gönderildi · ORN Kaplama')).toBeTruthy();
+  });
+
+  it('sıfır, fazla, kesirli ya da boş adet gönderilmez; biz götürürsek adet çıkışa kalır', async () => {
+    const { p, yaz, dugme, yazilan } = await pencereAc(G);
+    for (const deger of ['0', '16', '2,5', '']) {
+      yaz(deger);
+      expect(within(p).getByRole('alert').textContent, deger).toBe('1 ile 15 arasında tam sayı yazın.');
+      expect(dugme('Firma alır').disabled, deger).toBe(true);
+    }
+    fireEvent.click(dugme('Biz götürürüz'));
+    await kapandi();
+    expect(yazilan()).toEqual([[BIRAK, { anahtarlar: ['fason:9'], tasima: 'biz' }]]);
+  });
+
+  it('çıkış yetkisi yoksa adet yazılmaz, firma alırsa yalnız bırakılır', async () => {
+    const { p, dugme, yazilan } = await pencereAc(G, BASARILI, { ...DEPOCU, islemler: DEPOCU.islemler.filter((i) => i !== 'stok.cikis') });
+    expect(within(p).queryByRole('textbox')).toBeNull();
+    expect(p.textContent).toContain('Firma alırsa satır son çıkış bekler.');
+    fireEvent.click(dugme('Firma alır'));
+    await kapandi();
+    expect(yazilan()).toEqual([[BIRAK, { anahtarlar: ['fason:9'], tasima: 'firma' }]]);
+  });
+
+  it('son çıkış bekleyen kalemde taşıma sorulmaz, yalnız adet kesinleşir; uyarı görünür', async () => {
+    const { p, yaz, dugme, yazilan } = await pencereAc(KALEM, { [`POST ${CIKIS}`]: () => json(200, { kalemId: 77, hareketIdler: [], uyarilar: ['ORN uyarı'] }) });
+    expect(within(p).queryByRole('button', { name: 'Biz götürürüz' })).toBeNull();
+    yaz('4');
+    fireEvent.click(dugme('Gönder'));
+    await kapandi();
+    expect(yazilan()).toEqual([[CIKIS, { adet: 4 }]]);
+    expect(await screen.findByText('ORN uyarı')).toBeTruthy();
+  });
+
+  it('gidişi önceden yazılmış kalemin adedi değişmez; adedi bilinmeyen kalemde adet uydurulmaz', async () => {
+    const sabit = await pencereAc({ ...KALEM, adetSabit: true, adet: 4 });
+    expect(within(sabit.p).queryByRole('textbox')).toBeNull();
+    expect(sabit.p.textContent).toContain('Bu gidiş daha önce yazılmış; aynı adetle çıkar.');
+    fireEvent.click(sabit.dugme('Gönder'));
+    await kapandi();
+    expect(sabit.yazilan()).toEqual([[CIKIS, { adet: 4 }]]);
+    cleanup();
+    const bilinmez = await pencereAc({ ...KALEM, adet: null });
+    expect(bilinmez.p.textContent).not.toContain('Gidecek adet');
+    fireEvent.click(bilinmez.dugme('Gönder'));
+    await kapandi();
+    expect(bilinmez.yazilan()).toEqual([[CIKIS, {}]]);
+  });
+
+  it('bırakıldıktan sonra çıkış yazılamazsa bunu söyler ve kapanır; bırakma yazılamazsa adet durur', async () => {
+    const red = { kod: 'CAKISMA', mesaj: 'Gidecek adet değişti: ekranda 15, şimdi 12. Listeyi yenileyin.' };
+    const yarim = await pencereAc(G, { ...BASARILI, [`POST ${CIKIS}`]: () => json(409, red) });
+    fireEvent.click(yarim.dugme('Firma alır'));
+    await kapandi();
+    expect(await screen.findByText(/^Sevkiyata bırakıldı, çıkış yazılamadı: Gidecek adet değişti: ekranda 15, şimdi 12\./)).toBeTruthy();
+    cleanup();
+    const hic = await pencereAc(G, { ...BASARILI, [`POST ${BIRAK}`]: () => json(400, { kod: 'GECERSIZ', mesaj: 'ORN bırakma hatası' }) });
+    hic.yaz('10');
+    fireEvent.click(hic.dugme('Firma alır'));
+    expect(await screen.findByText(/ORN bırakma hatası/)).toBeTruthy();
+    expect(hic.alan().value).toBe('10');
+    expect(hic.yazilan().map(([yol]) => yol)).toEqual([BIRAK]);
+  });
+
+  it('satırdan: siparişsiz satırın no\'su emrindir, Sipariş yok yazar; bırakılacak parçası olmayan satır pencere açmaz', () => {
+    const s = { no: 'ORN-UE-9', malzeme: 'ORN Flanş', nereye: 'ORN Kaplama', miktar: '15', durum: 'Gidecek', birak: 'fason:9', emir: { id: 9, no: 'ORN-UE-9', urun: null, opNo: 30 } } as IsSatiri;
+    expect(isSatirindanGonderim(s, null)).toEqual({ ...G, siparis: null });
+    expect(isSatirindanGonderim({ ...s, no: 'ORN-SA-1', durum: 'Erken', adetSabit: true }, 77)).toEqual({ ...KALEM, erken: true, adetSabit: true });
+    expect(isSatirindanGonderim({ ...s, birak: null }, null)).toBeNull();
+  });
+});
