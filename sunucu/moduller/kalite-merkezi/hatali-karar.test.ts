@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
+import { getDocument, VerbosityLevel } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
@@ -235,6 +236,20 @@ describe('Kalite Merkezi hatalı parça kararı (gerçek PostgreSQL)', () => {
     assert.equal(iptal.statusCode, 200, iptal.body);
     assert.equal((await incele(iptalId, { ...BOS, beklenenSira: 0, bulgu: 'x' })).statusCode, 404);
     assert.equal((await istek('kaliteci', 'GET', `/kalite-merkezi/hatali/${iptalId}`)).statusCode, 404);
+  });
+
+  test('4694 PDF bandı kendi beş ayarını taşır, GKK formununkini taşımaz', async () => {
+    const kayitId = await hatali(await calisanEmir(10), 1);
+    const alanlar = ['dok-no', 'rev-no', 'rev-tarihi', 'gizlilik', 'uyari'];
+    await o().sahip.sorgu(
+      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id)
+         SELECT 'kalite-merkezi.' || f || '-' || a, to_jsonb((CASE f WHEN 'gkk-formu' THEN 'GKK-' ELSE 'HTL-' END) || a), $2 FROM unnest(ARRAY['gkk-formu', 'hatali-formu']) f, unnest($1::text[]) a`, [alanlar, yoneticiId]);
+    const yukleme = getDocument({ data: new Uint8Array((await istek('kaliteci', 'GET', `/kalite-merkezi/hatali/${kayitId}/pdf`)).rawPayload), verbosity: VerbosityLevel.ERRORS });
+    const { items } = await (await (await yukleme.promise).getPage(1)).getTextContent();
+    await yukleme.destroy();
+    const yazi = items.map((x) => ('str' in x ? x.str : '')).join(' ');
+    for (const a of alanlar) assert.ok(yazi.includes(`HTL-${a}`), `${a}: ${yazi}`);
+    assert.ok(!yazi.includes('GKK-'), yazi);
   });
 
   test('4694 PDF: kararlı ve kararsız kayıt basılır, dosya adı lot ya da emir no; bağlı kanıtın adı okunur; iptal ve olmayan kayıt 404, yetkisiz 403', async () => {
