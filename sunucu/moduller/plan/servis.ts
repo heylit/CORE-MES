@@ -26,13 +26,13 @@ import { numuneAdetleri, type NumuneAdedi } from '../kalite-merkezi/disari.ts';
 import { firmaAra } from '../musteri-tedarikci/disari.ts';
 import { siparisinProjeleri, siparistenProjeAc } from '../projeler/disari.ts';
 import { DURUM_ANAHTARI } from '../recete-rota/disari.ts';
-import { acikRevizyonSayisi, durumRevizyonlari, emreKopyala, girdisiEksikRevizyonlar, revizyonGetir, yururluktekiRevizyonIdleri } from '../rota/disari.ts';
+import { acikRevizyonSayisi, durumRevizyonlari, emreKopyala, girdisiEksikRevizyonlar, revizyonGetir, revizyonlar as rotaRevizyonlari, yururluktekiRevizyonIdleri } from '../rota/disari.ts';
 import type { DurumRotaAdimi } from '../rota/disari.ts';
 import { fasonSiparisTarihleri, fasonSuresiTahminleri } from '../satin-alma/disari.ts';
 import { siparisKilitliAyrinti, siparisSatiriOzetleri, taslakSiparisAc } from '../siparisler/disari.ts';
 import { dusukStokSayisi } from '../stok/disari.ts';
 import {
-  adimOnculleri, baslatmaYetkinlikIhlali, bekleyenEmirler, dagitilmamisTakvimler, emirDugumleri, emirlerinIsEmriIdleri, emirOnceligiYaz, isEmriKaynagiYaz, smartesKaynakliEmirler, isEmriVarliklari, makineYetkinlikIhlali,
+  adimOnculleri, baslatmaYetkinlikIhlali, bekleyenEmirler, dagitilmamisTakvimler, emirlerinDugumleri, emirlerinIsEmriIdleri, emirOnceligiYaz, isEmriKaynagiYaz, smartesKaynakliEmirler, isEmriVarliklari, makineYetkinlikIhlali,
   planlanacakIsEmirleri, rotadanAdimAdetleri,
 } from '../uretim-emirleri/disari.ts';
 import { basladigiGunTakvimleri, calismaTakvimleri, gunYaz, isMerkeziKisiPaylari, kisiVardiyalari, takvimAnahtari, takvimGunleri, vardiyaTanimlari } from '../vardiya/disari.ts';
@@ -277,6 +277,12 @@ async function kaynakBilgisi(db: Db, b: Baglam, k: Kaynak): Promise<KaynakBilgis
 const adimDurumuyla = (i: PlanIsEmri): PlanIsEmri => (i.durum !== 'basladi' || i.adimDurumu === 'calisiyor' ? i : { ...i, durum: 'planli' });
 
 type RotaOnbellek = Map<number, Awaited<ReturnType<typeof revizyonGetir>>>;
+async function rotalariDoldur(db: Db, rotalar: RotaOnbellek, idler: readonly number[]): Promise<void> {
+  const eksik = [...new Set(idler)].filter((id) => !rotalar.has(id));
+  if (eksik.length === 0) return;
+  const okunan = await rotaRevizyonlari(db, eksik);
+  for (const id of eksik) rotalar.set(id, okunan.get(id) ?? null);
+}
 type RotaKaynagi = NonNullable<Awaited<ReturnType<typeof revizyonGetir>>>['adimlar'][number]['adaylar'][number]['kaynak'];
 
 // İstasyona bağlı adımda makineyi planlayıcı seçer: istasyon, aktif makinelerinin her birine açılır (#1184). 1888 b: makinesi olmayan
@@ -291,27 +297,43 @@ async function planKaynaklari(db: Db, kaynaklar: readonly RotaKaynagi[], istasyo
   return sonuc;
 }
 const isEmriKaynagi = (k: RotaKaynagi | null): PlanIsEmri['kaynak'] => (k === null || k.tur === 'istasyon' ? null : { tur: k.tur, id: k.id });
-type DugumOnbellek = Map<number, Map<number, AdimDugumu>>;
+// Emir başına düğümler ve düğüm ürünlerinin yürürlükteki revizyonu (yürürlükte rotası olmayan ürün null).
+interface DugumOnbellek { emirler: Map<number, Map<number, AdimDugumu>>; yururlukte: Map<number, number | null> }
+const dugumOnbellegi = (): DugumOnbellek => ({ emirler: new Map(), yururlukte: new Map() });
+async function dugumleriDoldur(db: Db, dugumler: DugumOnbellek, emirIdleri: readonly number[]): Promise<void> {
+  const eksik = [...new Set(emirIdleri)].filter((id) => !dugumler.emirler.has(id));
+  if (eksik.length > 0) for (const [id, d] of await emirlerinDugumleri(db, eksik)) dugumler.emirler.set(id, d);
+}
+// İşlerin rotaları ve (kök rotada adımı olmayanların) düğüm rotaları işlerden önce tek turda okunur: iş başına okuma olmasın.
+async function isRotalariniDoldur(db: Db, isler: readonly PlanIsEmri[], rotalar: RotaOnbellek, dugumler: DugumOnbellek): Promise<void> {
+  await rotalariDoldur(db, rotalar, isler.map((i) => i.kaynakRotaRevizyonId));
+  const rotasiz = isler.filter((i) => i.uretimEmriId > 0 && !(rotalar.get(i.kaynakRotaRevizyonId)?.adimlar ?? []).some((a) => rotaAdimiMi(a, i)));
+  await dugumleriDoldur(db, dugumler, rotasiz.map((i) => i.uretimEmriId));
+  const urunler = new Set(rotasiz.flatMap((i) => {
+    const no = dugumler.emirler.get(i.uretimEmriId)?.get(i.opNo)?.malzemeNo;
+    return no === undefined || no === i.malzemeNo || dugumler.yururlukte.has(no) ? [] : [no];
+  }));
+  if (urunler.size === 0) return;
+  const yururlukte = await yururluktekiRevizyonIdleri(db, [...urunler]);
+  for (const no of urunler) dugumler.yururlukte.set(no, yururlukte.get(no) ?? null);
+  await rotalariDoldur(db, rotalar, [...yururlukte.values()]);
+}
 // Çok katmanlı emrin alt düğüm adımı (RR-7) kök rotada yoktur (emirde 1010, rotada 10): adımı, düğüm ürününün yürürlükteki rotasında
 // kaynak op numarasıyla bulunur. Bulunmazsa rota adımı yok sayılır (kaynaksız kalır).
-async function dugumAdimi(db: Db, i: PlanIsEmri, rotalar: RotaOnbellek, dugumler: DugumOnbellek) {
-  if (i.uretimEmriId <= 0) return undefined;
-  if (!dugumler.has(i.uretimEmriId)) dugumler.set(i.uretimEmriId, await emirDugumleri(db, i.uretimEmriId));
-  const d = dugumler.get(i.uretimEmriId)!.get(i.opNo);
+function dugumAdimi(i: PlanIsEmri, rotalar: RotaOnbellek, dugumler: DugumOnbellek) {
+  const d = dugumler.emirler.get(i.uretimEmriId)?.get(i.opNo);
   if (d === undefined || d.malzemeNo === i.malzemeNo) return undefined;
-  const r = (await yururluktekiRevizyonIdleri(db, [d.malzemeNo])).get(d.malzemeNo);
-  if (r === undefined) return undefined;
-  if (!rotalar.has(r)) rotalar.set(r, await revizyonGetir(db, r));
-  return rotalar.get(r)?.adimlar.find((a) => (i.operasyonId == null ? a.opNo === d.kaynakOpNo : a.operasyonId === i.operasyonId));
+  const r = dugumler.yururlukte.get(d.malzemeNo) ?? null;
+  return r === null ? undefined : rotalar.get(r)?.adimlar.find((a) => (i.operasyonId == null ? a.opNo === d.kaynakOpNo : a.operasyonId === i.operasyonId));
 }
 async function isKur(
   db: Db, i: PlanIsEmri, rotalar: RotaOnbellek, urunler: Map<number, { kod: string; ad: string }>, istasyonMakineleri: IstasyonMakineleri,
-  dugumler: DugumOnbellek = new Map(), kapali: ReadonlySet<string> = new Set(), numune?: PlanNumunesi,
+  dugumler: DugumOnbellek = dugumOnbellegi(), kapali: ReadonlySet<string> = new Set(), numune?: PlanNumunesi,
 ): Promise<Is> {
-  if (!rotalar.has(i.kaynakRotaRevizyonId)) rotalar.set(i.kaynakRotaRevizyonId, await revizyonGetir(db, i.kaynakRotaRevizyonId));
+  await isRotalariniDoldur(db, [i], rotalar, dugumler);
   if (!urunler.has(i.malzemeNo)) { const o = await malzemeOzeti(db, i.malzemeNo); urunler.set(i.malzemeNo, { kod: o?.kod ?? '?', ad: o?.ad ?? o?.kod ?? '?' }); }
   // 3250 b: açık emir numarasını korur, kaynak revizyon yeniden dizilmiş olabilir; adım operasyon kimliğiyle, kimliksiz eski iş emrinde numarayla.
-  const adim = rotalar.get(i.kaynakRotaRevizyonId)?.adimlar.find((a) => rotaAdimiMi(a, i)) ?? await dugumAdimi(db, i, rotalar, dugumler);
+  const adim = rotalar.get(i.kaynakRotaRevizyonId)?.adimlar.find((a) => rotaAdimiMi(a, i)) ?? dugumAdimi(i, rotalar, dugumler);
   // 3669: 'ayar' kısıtı kapalıysa hazırlık süresi 0 sayılır (motor GEVSEK.ayar ile aynı).
   const ayar = i.ayarSuresiDk === null ? null : kapali.has('ayar') ? 0 : Number(i.ayarSuresiDk);
   const birim = i.birimSureDk === null ? null : Number(i.birimSureDk);
@@ -508,7 +530,7 @@ interface BaglamOrtak {
   istasyonMakineleri: IstasyonMakineleri;
 }
 const baglamOrtagi = (): BaglamOrtak =>
-  ({ simdi: Date.now(), okumalar: new Map(), rotalar: new Map(), urunler: new Map(), dugumler: new Map(), istasyonMakineleri: new Map() });
+  ({ simdi: Date.now(), okumalar: new Map(), rotalar: new Map(), urunler: new Map(), dugumler: dugumOnbellegi(), istasyonMakineleri: new Map() });
 function ortakOku<T>(ortak: BaglamOrtak | undefined, anahtar: string, oku: () => Promise<T>): Promise<T> {
   if (ortak === undefined) return oku();
   if (!ortak.okumalar.has(anahtar)) ortak.okumalar.set(anahtar, oku());
@@ -538,9 +560,10 @@ async function baglamKur(db: Db, kullanici: Kullanici | null, hedef: Hedef, orta
   const ozetler = await bir(`ozet:${t}`, () => malzemeOzetleri(db, acik.map((i) => i.malzemeNo)));
   for (const no of new Set(acik.map((i) => i.malzemeNo))) { const o = ozetler.get(no); urunler.set(no, { kod: o?.kod ?? '?', ad: o?.ad ?? o?.kod ?? '?' }); }
   const rotaEksik = new Map<string, string>();
-  const dugumler: DugumOnbellek = ortak?.dugumler ?? new Map();
+  const dugumler: DugumOnbellek = ortak?.dugumler ?? dugumOnbellegi();
   const kapali = await bir('kapali-kisitlar', async () => kapaliKisitlar((await s.planlamaKaydi(db, `${DURUM_ANAHTARI}:planlama`))?.deger));
   const oranlar = numuneOranlari(await bir(`aql:${t}:${String(fasonGun)}`, () => aqlNumuneleri(db, acik)));
+  await isRotalariniDoldur(db, acik.filter((i) => !eksikRevizyon.get(i.kaynakRotaRevizyonId)), rotalar, dugumler);
   for (const i of acik) {
     const neden = eksikRevizyon.get(i.kaynakRotaRevizyonId);
     if (neden) rotaEksik.set(i.emirNo, neden);
@@ -611,16 +634,16 @@ async function motorNumaralari(
   const nolar = [...new Set(rotali.map((i) => i.malzemeNo))];
   if (nolar.length === 0) return h;
   const yururlukte = await ortakOku(ortak, `yururlukte:${[...nolar].sort((a, c) => a - c).join(',')}`, () => yururluktekiRevizyonIdleri(db, nolar));
-  const dugumler: DugumOnbellek = new Map();
+  await rotalariDoldur(db, rotalar, [...yururlukte.values()]);
+  const dugumler = dugumOnbellegi();
+  await dugumleriDoldur(db, dugumler, rotali.filter((i) => i.uretimEmriId > 0 && eskiRota.has(i.uretimEmriId)).map((i) => i.uretimEmriId));
   for (const i of rotali) {
     const r = yururlukte.get(i.malzemeNo);
     if (r === undefined) continue;
-    if (!rotalar.has(r)) rotalar.set(r, await revizyonGetir(db, r));
     const a = rotalar.get(r)?.adimlar.find((x) => x.operasyonId === i.operasyonId);
     if (a !== undefined) { if (a.opNo !== i.opNo) h.set(i.id, a.opNo); continue; }
     if (!eskiRota.has(i.uretimEmriId) || i.uretimEmriId <= 0) continue;
-    if (!dugumler.has(i.uretimEmriId)) dugumler.set(i.uretimEmriId, await emirDugumleri(db, i.uretimEmriId));
-    const d = dugumler.get(i.uretimEmriId)!.get(i.opNo);
+    const d = dugumler.emirler.get(i.uretimEmriId)?.get(i.opNo);
     if (d === undefined || d.malzemeNo === i.malzemeNo) h.set(i.id, -i.id);
   }
   return h;
@@ -640,10 +663,13 @@ async function eskiRotaliEmirler(db: Db, isler: MotorNoIsleri, rotalar: RotaOnbe
   if (planMotoru === null) return h;
   const nolar = [...new Set([...isler.values()].map((i) => i.malzemeNo))];
   const yururlukte = await ortakOku(ortak, `yururlukte:${[...nolar].sort((a, c) => a - c).join(',')}`, () => yururluktekiRevizyonIdleri(db, nolar));
+  await rotalariDoldur(db, rotalar, [...isler.values()].flatMap((i) => {
+    const r = yururlukte.get(i.malzemeNo);
+    return r === undefined || r === i.kaynakRotaRevizyonId ? [] : [r];
+  }));
   for (const i of isler.values()) {
     const r = yururlukte.get(i.malzemeNo);
     if (r === undefined || r === i.kaynakRotaRevizyonId || h.has(i.uretimEmriId)) continue;
-    if (!rotalar.has(r)) rotalar.set(r, await revizyonGetir(db, r));
     h.set(i.uretimEmriId, rotadakiAnahtarlar(rotalar.get(r)?.adimlar ?? []));
   }
   return h;

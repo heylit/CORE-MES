@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { ImzaHucresi, ImzaIsi, ImzaRevizyonu } from '#paylasilan/sozlesme/imza-yetkileri.ts';
+import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { ImzaYetkileri } from './ImzaYetkileri.tsx';
 
 // İşler ve tutarlar uydurmadır.
@@ -10,7 +11,7 @@ const h = (rol: ImzaHucresi['rol'], ek: Partial<ImzaHucresi> = {}): ImzaHucresi 
   rol, eylem: 'onaylar', ustSinir: null, vekil: null, vekilSiniri: null, metin: null, altMetin: null, birlikte: false, ...ek,
 });
 const is = (id: number, ad: string, hucreler: ImzaHucresi[], ek: Partial<ImzaIsi> = {}): ImzaIsi => ({
-  id, bolum: 'ORN Bölüm A', ad, aciklama: null, gorus: null, aramaSozcukleri: null, olcu: 'tl', tur: 'standart', ciftImzaEsigi: null, hucreler, ...ek,
+  id, bolum: 'ORN Bölüm A', ad, aciklama: null, gorus: null, aramaSozcukleri: null, olcu: 'tl', tur: 'standart', ciftImzaEsigi: null, oncekiIsId: null, hucreler, ...ek,
 });
 const ISLER: ImzaIsi[] = [
   is(1, 'ORN tutarlı iş', [
@@ -31,7 +32,7 @@ async function ac(yol = '/') {
     ? { yururlukte: REVIZYON } : { revizyonlar: [REVIZYON, { ...REVIZYON, id: 9, no: 4, kurulKararNo: null, yururluk: null, degisiklikNotu: null }] }), { status: 200 })));
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={[yol]}><ImzaYetkileri /></MemoryRouter>
+      <BildirimSaglayici><MemoryRouter initialEntries={[yol]}><ImzaYetkileri /></MemoryRouter></BildirimSaglayici>
     </QueryClientProvider>,
   );
   await screen.findByRole('group', { name: 'Görünüm' });

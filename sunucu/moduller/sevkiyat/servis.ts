@@ -16,7 +16,7 @@ import { firmaAdlari, firmaAra, firmaKonumlari, firmaOzeti, firmaOzetleri, firma
 import type { FirmaDegistiOlayi, FirmaKonumu } from '../musteri-tedarikci/disari.ts';
 import type { AyarDegistiOlayi } from '../ayarlar/disari.ts';
 import { sevkEdilecekKalemler, siparisinSatirOzetleri, siparisSatiriOzetleri } from '../siparisler/disari.ts';
-import { donmusFasonGidisleri, emirNolari, fasonHareketiOzeti, siparisSatirlarininEmirleri, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
+import { donmusFasonGidisleri, emirNolari, fasonHareketiOzeti, siparisSatirlarininEmirleri, uretimEmriOzeti, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
 import type { EmirBittiOlayi, FasonHareketiOlayi, FasonTamamlandiOlayi } from '../uretim-emirleri/disari.ts';
 import { talepNolari } from '../satin-alma/disari.ts';
 import type { AlimOlayi } from '../satin-alma/disari.ts';
@@ -1102,12 +1102,15 @@ export async function takvimKayitlari(db: Db, baslangic: string, bitis: string):
 }
 
 // Onaylı kapanışın sevkiyat maddesi (1075 a): Üretim Emirleri bu çözücüyü kaydeder (bağ kablolama.ts'te). Bulunamayan, ürün kartı
-// olmayan ya da bitmemiş emirde null; madde orada 'bilinmiyor' olur. Salt okur, yetki denetlemez.
-export async function kapanisSevkiyatDurumu(db: Db, uretimEmriId: number): Promise<KapanisMaddeBilgisi | null> {
-  const emir = await uretimEmriOzeti(db, uretimEmriId);
-  if (emir === null || emir.malzemeNo === null || emir.saglamAdet === null) return null;
-  return kapanisSevki({ adet: emir.adet, saglamAdet: emir.saglamAdet, cikan: await sorgu.emrinCikanUrunu(db, uretimEmriId) });
+// olmayan ya da bitmemiş emir haritada yoktur (tek emirde null); madde orada 'bilinmiyor' olur. Salt okur, yetki denetlemez.
+export async function kapanisSevkiyatDurumlari(db: Db, uretimEmriIdleri: readonly number[]): Promise<Map<number, KapanisMaddeBilgisi>> {
+  const emirler = [...(await uretimEmriOzetleri(db, uretimEmriIdleri)).values()];
+  const cikan = new Map((await sorgu.emirlerinCikanUrunu(db, emirler.map((e) => e.id))).map((x) => [x.uretimEmriId, x.adet]));
+  return new Map(emirler.flatMap((e) => (e.malzemeNo === null || e.saglamAdet === null ? []
+    : [[e.id, kapanisSevki({ adet: e.adet, saglamAdet: e.saglamAdet, cikan: cikan.get(e.id) ?? '0' })] as const])));
 }
+export const kapanisSevkiyatDurumu = async (db: Db, uretimEmriId: number): Promise<KapanisMaddeBilgisi | null> =>
+  (await kapanisSevkiyatDurumlari(db, [uretimEmriId])).get(uretimEmriId) ?? null;
 
 /* ---------------- Şoför kimlik no'su (3694-4) ---------------- */
 

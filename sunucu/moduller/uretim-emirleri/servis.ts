@@ -27,7 +27,7 @@ import {
   MAKINE_ZATEN_ADIMDA, PAYI_YOK_MAKINE, hataliMakinesi, payIlerlemesi, payIstasyonu, payiVarMi, sayimMakinesi,
   bekletmeBaslatmaIhlali, bekletmeIhlali, bekletmeKaldirmaIhlali, listeKontrolu, atlamaIhlali,
 } from './kurallar.ts';
-import { ATAMA_DURUSTA, HEDEF_ASIMI_AYARI, hedefAsimiDurdurur, hedefAsimiIhlali, hedefAsimiUyarisi, UST_KAYIT_ISLEM, KARTSIZ_BASLATMA_ISLEMI, KONTROL_ADIMI_KALITEDEN, atamaDisiMetni, emirBeklemedeMetni, kartsizBaslatmaIhlali, kontrolAdimiMi, otomatikKontrolMu, ustKaydinGorunenDurumu, ustKaydinOzeti } from './kurallar.ts';
+import { grupla, ATAMA_DURUSTA, HEDEF_ASIMI_AYARI, hedefAsimiDurdurur, hedefAsimiIhlali, hedefAsimiUyarisi, UST_KAYIT_ISLEM, KARTSIZ_BASLATMA_ISLEMI, KONTROL_ADIMI_KALITEDEN, atamaDisiMetni, emirBeklemedeMetni, kartsizBaslatmaIhlali, kontrolAdimiMi, otomatikKontrolMu, ustKaydinGorunenDurumu, ustKaydinOzeti } from './kurallar.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { IstasyonDurumu, MakineAyrimi, OnculTuru, PlanPayi } from './kurallar.ts';
@@ -790,20 +790,27 @@ async function bekletmeyiDenetle(db: Db, id: number, gecis?: KuralGecisiDenetimi
 // 1944: rota ve adım yüzdesi. Çalışan adımın sağlamı canlı sayaçtan; çok katmanlı emirde alt düğüm adımı düğümün dal adını ve birim
 // çarpanını taşır (adımın kendi çarpanı yoksa).
 export async function emrinIlerlemesi(db: Db, emirId: number, adet: number) {
-  const isEmirleri = await sorgular.isEmirleriGetir(db, [emirId]);
-  if (isEmirleri.length === 0) return null;
+  return (await emirlerinIlerlemesi(db, [{ id: emirId, adet }])).get(emirId) ?? null;
+}
+// Adımı olmayan emir haritada yoktur. Sorgu sayısı emir sayısıyla büyümez.
+export async function emirlerinIlerlemesi(db: Db, emirler: readonly { id: number; adet: number }[]) {
+  const idler = emirler.map((e) => e.id);
+  const isEmirleri = await sorgular.isEmirleriGetir(db, idler);
+  const adimlar = grupla(isEmirleri, (i) => i.uretimEmriId);
   // 4619: bekleyen adımın da yazılmış sağlamı sayılır (SmartES tabanı ve geçmiş giriş adımı başlatmadan yazar); sayımsız adım 0 kalır.
   const sayilan = (d: string): boolean => d === 'calisiyor' || d === 'iptal' || d === 'bekliyor';
   const sayac = new Map((await sorgular.adimSayaclariGetir(db, isEmirleri.filter((i) => sayilan(i.durum)).map((i) => i.id))).map((x) => [x.isEmriId, x.saglam]));
-  const dugum = new Map((await sorgular.dugumleriGetir(db, [emirId])).filter((d) => d.dugum !== '0').map((d) => [d.isEmriId, d]));
-  return emirIlerlemesi(adet, isEmirleri.map((i) => {
+  const dugum = new Map((await sorgular.dugumleriGetir(db, idler)).filter((d) => d.dugum !== '0').map((d) => [d.isEmriId, d]));
+  const sonuc = new Map<number, ReturnType<typeof emirIlerlemesi>>();
+  for (const { id, adet } of emirler) if (adimlar.has(id)) sonuc.set(id, emirIlerlemesi(adet, adimlar.get(id)!.map((i) => {
     const d = dugum.get(i.id);
     return {
       id: i.id, sira: i.sira, opNo: i.opNo, ad: i.ad, dal: d?.dugum ?? null, durum: i.durum, saglamAdet: i.saglamAdet,
       canliSaglam: sayilan(i.durum) ? sayac.get(i.id) ?? 0 : null, ayarSuresiDk: i.ayarSuresiDk, birimSureDk: i.birimSureDk,
       onculler: i.onculler, adetCarpani: i.adetCarpani ?? (d ? Number(d.birimCarpani) : null),
     };
-  }));
+  })));
+  return sonuc;
 }
 
 // Denetimsiz yazıcı: yalnız test kurulumları çağırır (iş emirsiz emir).
@@ -829,11 +836,14 @@ async function secimiDenetle(db: Db, istasyonId: number, secilen: readonly numbe
 export type PlanAyrimiCozucusu = (db: Db, makineIdleri: readonly number[], ufukDk: number) => Promise<{ makineId: number; isEmriId: number; baslangic: string }[]>;
 let planAyrimi: PlanAyrimiCozucusu | null = null;
 export function planAyrimiCozucusuKaydet(cozucu: PlanAyrimiCozucusu | null): void { planAyrimi = cozucu; }
-// 1979 (2003 c): adımın canlı plandaki payları (bölünmüş işin parçaları; kaynak makine ya da kişi). Kayıtsızken ya da bölünmemiş adımda boş.
-export type PlanPaylariCozucusu = (db: Db, isEmriId: number) => Promise<PlanPayi[]>;
+// 1979 (2003 c): adımların canlı plandaki payları (bölünmüş işin parçaları; kaynak makine ya da kişi). Bölünmemiş adım haritada yoktur.
+export type PlanPaylariCozucusu = (db: Db, isEmriIdleri: readonly number[]) => Promise<ReadonlyMap<number, PlanPayi[]>>;
 let planPaylari: PlanPaylariCozucusu | null = null;
 export function planPaylariCozucusuKaydet(cozucu: PlanPaylariCozucusu | null): void { planPaylari = cozucu; }
-const adiminPaylari = async (db: Db, isEmriId: number | null): Promise<PlanPayi[]> => (planPaylari === null || isEmriId === null ? [] : planPaylari(db, isEmriId));
+const adimlarinPaylari = async (db: Db, isEmriIdleri: readonly number[]): Promise<ReadonlyMap<number, PlanPayi[]>> =>
+  (planPaylari === null || isEmriIdleri.length === 0 ? new Map<number, PlanPayi[]>() : planPaylari(db, isEmriIdleri));
+const adiminPaylari = async (db: Db, isEmriId: number | null): Promise<PlanPayi[]> =>
+  (isEmriId === null ? [] : (await adimlarinPaylari(db, [isEmriId])).get(isEmriId) ?? []);
 
 // 3784 (karar B): Üretim Hazırlık'ın saha ataması planı ezer ve bağlayıcıdır. Atama Arkon'undur; kablolama.ts çözücüsüyle okunur, kayıtsızken
 // (araç, test) atama yoktur. Makine ataması adımın varsayılan makinesidir ve başka makinede başlatma ile devam reddedilir; kişi ataması
@@ -1856,8 +1866,8 @@ export async function adimPaylari(db: Db, emirId: number, isEmriId: number): Pro
   if (!(await sorgular.isEmirleriGetir(db, [emirId])).some((i) => i.id === isEmriId)) throw bulunamadi(IS_EMRI_YOK);
   const paylar = await adiminPaylari(db, isEmriId);
   if (paylar.length === 0) return { paylar: [] };
-  const saglam = new Map((await sorgular.kisiSaglamlariGetir(db, isEmriId)).map((x) => [x.kisiId, x.saglam]));
-  const makineSaglami = new Map((await sorgular.makineSaglamlariGetir(db, isEmriId)).map((x) => [x.makineId, x.saglam]));
+  const saglam = new Map((await sorgular.kisiSaglamlariGetir(db, [isEmriId])).map((x) => [x.kisiId, x.saglam]));
+  const makineSaglami = new Map((await sorgular.makineSaglamlariGetir(db, [isEmriId])).map((x) => [x.makineId, x.saglam]));
   const adlar = await adlariAl(db);
   const cevap: AdimPaylariCevabi['paylar'] = [];
   for (const p of payIlerlemesi(paylar, saglam, makineSaglami)) {
@@ -1871,11 +1881,16 @@ export async function adimPaylari(db: Db, emirId: number, isEmriId: number): Pro
 // Bölünmemiş adım ve sahibi belirsiz pay (makinesi de kişisi de yok) gelmez. Yetki denetlemez; çağıran korur.
 export async function payIlerlemeleri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, { makineId: number | null; kisiId: number | null; sayilan: number }[]>> {
   const sonuc = new Map<number, { makineId: number | null; kisiId: number | null; sayilan: number }[]>();
-  for (const isEmriId of new Set(isEmriIdleri)) {
-    const paylar = await adiminPaylari(db, isEmriId);
-    if (paylar.length === 0) continue;
-    const saglam = new Map((await sorgular.kisiSaglamlariGetir(db, isEmriId)).map((x) => [x.kisiId, x.saglam]));
-    const makineSaglami = new Map((await sorgular.makineSaglamlariGetir(db, isEmriId)).map((x) => [x.makineId, x.saglam]));
+  const tekil = [...new Set(isEmriIdleri)];
+  const adimPaylar = await adimlarinPaylari(db, tekil);
+  const bolunmus = tekil.filter((id) => (adimPaylar.get(id)?.length ?? 0) > 0);
+  if (bolunmus.length === 0) return sonuc;
+  const kisiSaglamlari = grupla(await sorgular.kisiSaglamlariGetir(db, bolunmus), (x) => x.isEmriId);
+  const makineSaglamlari = grupla(await sorgular.makineSaglamlariGetir(db, bolunmus), (x) => x.isEmriId);
+  for (const isEmriId of bolunmus) {
+    const paylar = adimPaylar.get(isEmriId)!;
+    const saglam = new Map((kisiSaglamlari.get(isEmriId) ?? []).map((x) => [x.kisiId, x.saglam]));
+    const makineSaglami = new Map((makineSaglamlari.get(isEmriId) ?? []).map((x) => [x.makineId, x.saglam]));
     // 3784: atanmış pay, sayımı atanandan alır; plan kendi payını tanısın diye planın kaynağıyla döner.
     sonuc.set(isEmriId, payIlerlemesi(paylar, saglam, makineSaglami).flatMap((p) => (p.sayilan === null ? []
       : [{ makineId: p.plan ? p.plan.makineId : p.makineId, kisiId: p.plan ? p.plan.kisiId : p.kisiId, sayilan: p.sayilan }])));

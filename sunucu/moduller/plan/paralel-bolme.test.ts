@@ -283,7 +283,6 @@ describe('plan (gerçek PostgreSQL): adımın canlı payları (1979)', () => {
     await ortam!.sahip.sorgu("INSERT INTO plan_yerlesimi (is_emri_id, kisi_id, baslangic, bitis, yazan_kisi_id) VALUES ($1, $2, '2099-10-05 08:00Z', '2099-10-05 10:00Z', $2)", [ie, operatorId]);
     await ortam!.sahip.sorgu("INSERT INTO plan_yerlesim_parcasi (is_emri_id, parca_no, adet, kisi_id, baslangic, bitis) VALUES ($1, 1, 3, $2, '2099-10-05 08:00Z', '2099-10-05 09:00Z')", [ie, operatorId]);
     await ortam!.sahip.sorgu('INSERT INTO plan_yerlesim_parcasi (is_emri_id, parca_no, adet) VALUES ($1, 2, 2)', [ie]);
-    assert.deepEqual(await vt().tx((db) => canliPaylar(db, ie!)), [{ no: 1, adet: 3, makineId: null, kisiId: operatorId }]);
-    assert.deepEqual(await vt().tx((db) => canliPaylar(db, bos!)), []);
+    assert.deepEqual(await vt().tx((db) => canliPaylar(db, [ie!, bos!])), new Map([[ie!, [{ no: 1, adet: 3, makineId: null, kisiId: operatorId }]]]));
   });
 });

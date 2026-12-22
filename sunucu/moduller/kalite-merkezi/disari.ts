@@ -53,11 +53,12 @@ export { acikNumuneler, emirNumuneleri, emirOlcumleri, numuneIste, numuneKarari,
 // 2131-2 a: numune kararı; ret aynı işlemde NCR açar ve NCR'yi döner. Arkon `numuneKarari` yerine bunu çağırır.
 export { numuneKarariVer } from './servis.ts';
 export type { KmNumune, KmNumuneIstegi, KmNumuneKarari, KmOlcum, KmOlcumKaynagi, KmOlcumVerisi, KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-// Kapanış maddeleri (1074 a): Üretim Emirleri emrin kapanışında "ölçüm ve numune kararları" ile "açık NCR" maddelerini emir başına
-// buradan okur (bağı kablolama.ts kurar). Var olmayan emirde null döner. NCR emre hatalı parça kararının kaynak bağıyla ya da emir
+// Kapanış maddeleri (1074 a): Üretim Emirleri emrin kapanışında "ölçüm ve numune kararları" ile "açık NCR" maddelerini
+// buradan okur (bağı kablolama.ts kurar). Var olmayan emir haritada yoktur (tek emirde null). NCR emre hatalı parça kararının kaynak bağıyla ya da emir
 // alanındaki numarayla bağlanır; bağdan önce açılmış hatalı parça NCR'si açıkken madde bilinmiyordur (null). Yetki denetlemez.
-export const kapanisNcrDurumu: KapanisCozucusu = servis.kapanisNcrDurumu;
-export const kapanisOlcumDurumu: KapanisCozucusu = servis.kapanisOlcumDurumu;
+export const kapanisNcrDurumlari: KapanisCozucusu = servis.kapanisNcrDurumlari;
+export const kapanisOlcumDurumlari: KapanisCozucusu = servis.kapanisOlcumDurumlari;
+export const { kapanisNcrDurumu, kapanisOlcumDurumu } = servis;
 // Açık NCR'li partiler (1222 a): stok ürün sevkinde ve depo çıkışında verilen partilerden açık NCR'nin lotuna ya da emrine uyanları
 // buradan alır ve sevk etmez (bağı kablolama.ts kurar). Salt okur, yetki denetlemez.
 export { acikNcrPartileri } from './servis.ts';

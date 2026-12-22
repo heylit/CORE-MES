@@ -149,6 +149,40 @@ export async function acikSmartesEmriVarMi(db: Db): Promise<boolean> {
   return r[0]?.var === true;
 }
 
+/* ---------------- 4677: SmartES emrinin kapanışı ---------------- */
+
+export async function emrinSmartesSatirlari(db: Db, emirId: number): Promise<number[]> {
+  return (await db.sorgu<{ id: number }>(
+    'SELECT smartes_id::float8 AS id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND smartes_id IS NOT NULL ORDER BY sira', [emirId])).map((r) => r.id);
+}
+
+// Emirde üretim izi: sayım ya da hareket kaydı.
+export async function uretimIziVarMi(db: Db, emirId: number): Promise<boolean> {
+  const r = await db.tek<{ var: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM uretim_sayimi WHERE emir_id = $1) OR EXISTS (SELECT 1 FROM uretim_kaydi WHERE emir_id = $1) AS var`, [emirId]);
+  return r?.var === true;
+}
+
+// Açık SmartES emirlerinin adımları (emirId verilirse yalnız o emir): smartesId boşsa adım CORE'da sayılır (4607 a).
+export interface AcikSmartesAdimi {
+  emirId: number; emirNo: string; surum: number; isEmriId: number; smartesId: number | null; durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal'; sayimVar: boolean;
+}
+export function acikSmartesAdimlari(db: Db, emirId: number | null = null): Promise<AcikSmartesAdimi[]> {
+  return db.sorgu<AcikSmartesAdimi>(
+    `SELECT e.id AS "emirId", e.emir_no AS "emirNo", e.surum, i.id AS "isEmriId", i.smartes_id::float8 AS "smartesId", i.durum,
+            EXISTS (SELECT 1 FROM uretim_sayimi u WHERE u.is_emri_id = i.id) AS "sayimVar"
+       FROM uretim_emri e JOIN uretim_emirleri_is_emri i ON i.uretim_emri_id = e.id
+      WHERE e.acilis_kaynagi = 'smartes' AND e.durum IN ('taslak', 'planli', 'basladi') AND NOT e.arsiv AND ($1::int IS NULL OR e.id = $1)
+      ORDER BY e.id, i.sira`, [emirId]);
+}
+
+// Adımın emri SmartES'ten gelmiş ve CORE'da iptal ya da arşivle kapanmış mı: sonradan gelen SmartES kaydı yazılmaz, nedeniyle görünür kalır.
+export async function smartesEmriKapandiMi(db: Db, isEmriId: number): Promise<boolean> {
+  return (await db.tek<{ id: number }>(
+    `SELECT e.id FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id
+      WHERE i.id = $1 AND e.acilis_kaynagi = 'smartes' AND e.durum = 'iptal'`, [isEmriId])) !== null;
+}
+
 // İşaret transaction'a yereldir (set_config üçüncü argüman true).
 export async function smartesYazarIsareti(db: Db, acik: boolean): Promise<void> {
   await db.sorgu("SELECT set_config('tmiv2.smartes_yazar', $1, true)", [acik ? 'evet' : '']);

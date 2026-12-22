@@ -504,6 +504,16 @@ export function adimliIptalIhlali(durum: EmirDurumu, arsiv: boolean, baslamisIsE
   return acikKolVar ? ADIMLI_IPTAL_KOLLU : null;
 }
 
+// 4677: SmartES emrinin iş kaynağı SmartES'tir: satırları orada kapanmadan CORE'da iptal edilmez, arşive alınmaz. Yazılmamış sayım kapanan
+// emre yazılamazdı; önce yazılır ya da reddedilir.
+export const SMARTES_ACIK_ILETISI = "Önce SmartES'te iş emrini pasife alın ya da silin; sonraki okumada CORE'da kapanır.";
+export const smartesBekleyenSayim = (adet: number): string =>
+  `SmartES'ten gelen ${String(adet)} sayım CORE'a yazılmayı bekliyor; önce yazılsın ya da reddedilsin.`;
+export function smartesKapanisIhlali(d: { kapali: boolean; bekleyenSayim: number }): string | null {
+  if (!d.kapali) return SMARTES_ACIK_ILETISI;
+  return d.bekleyenSayim > 0 ? smartesBekleyenSayim(d.bekleyenSayim) : null;
+}
+
 // 3576: alt emirleriyle tek seferde iptal. Ağaçtaki her açık düğüm (kök ve bütün alt emirler) bugünkü iptal kuralından geçer, açık kol
 // engel sayılmaz (hepsi birlikte iptal olur); biri geçmezse hiçbiri iptal olmaz. Ret metni başlamış alt emirlerin tamamını adlandırır.
 export const ZINCIR_LISTE_DEGISTI = 'Alt emir listesi değişti; pencereyi yenileyip yeniden deneyin.';
@@ -524,6 +534,8 @@ export const zincirListesiAyni = (gorulen: readonly number[], sunucu: readonly n
 // Hiç başlamamış emir için iptal yeter; açık kolu olan emir iptal gibi reddedilir. Fasondaki parça engel değil, uyarıdır (2721 2/3 b).
 export const ARSIV_DURUMU = 'Yalnız açık (taslak, planlı, başlamış) emir arşive alınır.';
 export const ARSIV_BASLAMAMIS = 'Hiç adımı başlamamış emir arşive alınmaz; iptal edin.';
+// 4677: SmartES emrinde "iptal edin" yönlendirmesi çıkmaz.
+export const ARSIV_BASLAMAMIS_SMARTES = 'Hiç adımı başlamamış emir arşive alınmaz.';
 export const ARSIV_FASONDA = 'Fasondaki parçaların dış işlemi açık kalır.';
 // 2731 b: kararsız hatalı parça arşivi durdurmaz; arşivde hurda, red ve kabul kararı verilir, rework kapalıdır (iş durmuştur).
 export const ARSIV_HATALI_ACIK = (adet: number): string =>
@@ -533,11 +545,11 @@ export const ARSIV_GIRIS =
   'İptalden farkı: iş durur, sayılanlar ve tüketim kalır, kapanış açık kalır. Tezgahtaki parçaları ve refakat kartlarını amire teslim edin.';
 export const ARSIV_YARI_MAMUL = 'Tezgahtaki yarı mamulün emir rezervesi kalkar; parça Stok > Sahipsiz statülü stok listesine düşer.';
 export interface ArsivDurumu {
-  durum: EmirDurumu; arsiv: boolean; baslamisAdimVar: boolean; acikKolVar: boolean;
+  durum: EmirDurumu; arsiv: boolean; baslamisAdimVar: boolean; acikKolVar: boolean; smartesKaynakli?: boolean;
 }
 export function arsivIhlali(d: ArsivDurumu): string | null {
   if (acikEmirIhlali(d.durum, d.arsiv) !== null) return ARSIV_DURUMU;
-  if (!d.baslamisAdimVar) return ARSIV_BASLAMAMIS;
+  if (!d.baslamisAdimVar) return d.smartesKaynakli === true ? ARSIV_BASLAMAMIS_SMARTES : ARSIV_BASLAMAMIS;
   return d.acikKolVar ? ADIMLI_IPTAL_KOLLU : null;
 }
 // Arşivdeki (iptal ve kapanışı açılmış) emirde fason dönüşü yazılır; hiç başlamamış iptal emrin kapanışı yoktur.
@@ -3067,6 +3079,17 @@ export function adetDegisimIhlali(d: AdetDegisimDurumu): string | null {
   if (d.terminaldekiOp !== null) return adetTerminalde(d.terminaldekiOp);
   if (d.malzemeCikti) return ADET_MALZEME;
   return null;
+}
+
+// Toplu okumanın satırlarını sahibine dağıtır; her sahip için bütün listeyi yeniden süzmek sahip sayısının karesiyle büyür.
+export function grupla<A, T>(satirlar: Iterable<T>, anahtar: (x: T) => A): Map<A, T[]> {
+  const m = new Map<A, T[]>();
+  for (const x of satirlar) {
+    const a = anahtar(x);
+    const l = m.get(a);
+    if (l === undefined) m.set(a, [x]); else l.push(x);
+  }
+  return m;
 }
 
 // 4620 D5c2 (karar madde 3 a, KURGU T8): üretim lotunda hurda -K lotu ve kalite kararıyla ayrılır; operatörün hurda sayımı kural geçişidir.

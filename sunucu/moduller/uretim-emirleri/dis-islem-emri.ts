@@ -11,8 +11,8 @@ import {
   DIE_ADIM_FASON_DEGIL, DIE_ADIMIN_VAR, DIE_YOK, type DieHareketDurumu, dieDonusIhlali, dieDurumu, dieGidisIhlali, dieIptalIhlali,
   diePartiGirdisiIhlali, dieTamamIhlali,
 } from './dis-islem-emri-kurallar.ts';
-import { adimaGiren, dalBasiAdedi, gkkHesabi } from './is-emri-servis.ts';
-import { firmaBekleniyorMetni } from './kurallar.ts';
+import { adimaGiren, dalBasiAdedi, firmadaHatalilar, gkkFasonuBul, topluGirenOkumasi } from './is-emri-servis.ts';
+import { firmaBekleniyorMetni, grupla } from './kurallar.ts';
 import { fasonSiparisleri } from './fason-siparis.ts';
 import { isEmirleriGetir } from './sorgular.ts';
 import * as s from './sorgular/dis-islem-emri/sorgular.ts';
@@ -44,16 +44,19 @@ async function emirHesaplari(db: Db, satirlar: readonly s.DieSatiri[]): Promise<
     && d.emirDurumu !== 'iptal' && d.emirDurumu !== 'bitti' && d.adimFirmaId !== null);
   const emirler = [...new Set(acik.map((d) => d.uretimEmriId!))];
   const hepsi = await isEmirleriGetir(db, emirler);
+  const adimlar = grupla(hepsi, (i) => i.uretimEmriId);
+  const okuma = topluGirenOkumasi(db, hepsi);
+  const gkkler = new Map<number, number>();
   for (const d of acik) {
-    const emrin = hepsi.filter((i) => i.uretimEmriId === d.uretimEmriId);
+    const emrin = adimlar.get(d.uretimEmriId!) ?? [];
     const isEmri = emrin.find((i) => i.id === d.isEmriId);
     if (isEmri === undefined) continue;
     const gkk = emrin.filter((i) => i.sira > isEmri.sira).sort((a, b) => a.sira - b.sira)[0];
-    sonuc.set(d.id, {
-      hedef: (await adimaGiren(db, d.uretimEmriId!, emrin, isEmri)) ?? dalBasiAdedi(d.emirAdedi ?? 0, isEmri),
-      firmadaHatali: gkk === undefined ? 0 : (await gkkHesabi(db, emrin, gkk))?.firmadaHatali ?? 0,
-    });
+    if (gkk !== undefined && (await gkkFasonuBul(db, emrin, gkk, okuma.gkkTipi)) !== null) gkkler.set(d.id, gkk.id);
+    sonuc.set(d.id, { hedef: (await adimaGiren(db, d.uretimEmriId!, emrin, isEmri, undefined, okuma)) ?? dalBasiAdedi(d.emirAdedi ?? 0, isEmri), firmadaHatali: 0 });
   }
+  const hatalilar = await firmadaHatalilar(db, [...gkkler.values()]);
+  for (const [id, gkk] of gkkler) sonuc.get(id)!.firmadaHatali = hatalilar.get(gkk) ?? 0;
   return sonuc;
 }
 

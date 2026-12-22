@@ -156,8 +156,8 @@ describe('uretim-emirleri onaylı kapanış (1072 a, 1074-1080, 1064; gerçek Po
     await makine('kalite');
     // Ölçüm eksik işaretli emirde eksik, öbür dış maddeler tamam; kayıtsız madde (çözücü null) bilinmiyor olur.
     for (const m of DIS_KAPANIS_MADDELERI) {
-      onceki.set(m, kapanisCozucusuKaydet(m, (_db, id) => Promise.resolve(
-        m === 'ncr' ? null : m === 'olcum' && eksikOlcum.has(id) ? { durum: 'eksik', ayrinti: 'ölçüm raporu yok' } : { durum: 'tamam', ayrinti: null })));
+      onceki.set(m, kapanisCozucusuKaydet(m, (_db, idler) => Promise.resolve(new Map(m === 'ncr' ? [] : idler.map((id) => [
+        id, m === 'olcum' && eksikOlcum.has(id) ? { durum: 'eksik', ayrinti: 'ölçüm raporu yok' } : { durum: 'tamam', ayrinti: null }])))));
     }
   });
   after(async () => {
@@ -255,6 +255,40 @@ describe('uretim-emirleri onaylı kapanış (1072 a, 1074-1080, 1064; gerçek Po
     assert.equal(k.defter.at(-1)?.olay, 'geri_acildi');
     eksikOlcum.delete(id);
     assert.equal((await oku(id)).asama, 'onay');
+  });
+
+  // Açık liste maddeleri bütün emirler için birlikte okur: bir emrin kolu, hatalısı, kararı, ölçümü ya da muafiyeti ötekine geçmemeli.
+  test('açık kapanış listesinde her emir yalnız kendi eksiğini ve muafiyetini görür; satır tek emir okumasıyla aynıdır', async () => {
+    const temizIlk = await bitmisEmir();
+    const eksikli = await bitmisEmir();
+    const olcumsuz = await bitmisEmir();
+    const temizSon = await bitmisEmir();
+    eksikOlcum.add(eksikli).add(olcumsuz);
+    await basarili('mudur', eksikli, 'muaf', { surum: (await oku(eksikli)).surum, madde: 'olcum', gerekce: 'rapor kağıtta' });
+    const { id: kol } = await ac(1, [await makine()]);
+    await o().sahip.sorgu('UPDATE uretim_emri SET ust_emir_id = $1, bolunme_sira = 1 WHERE id = $2', [eksikli, kol]);
+    await o().sahip.sorgu(
+      `INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, is_emri_id, tur, adet)
+       SELECT emir_id, kisi_id, istasyon_id, is_emri_id, 'karar_bekliyor', 1 FROM uretim_sayimi WHERE emir_id = $1 ORDER BY id LIMIT 1`, [eksikli]);
+    await o().sahip.sorgu(
+      `INSERT INTO uretim_emirleri_hatali_kaydi (uretim_emri_id, is_emri_id, hedef_emir_id, kalite_is_emri_id, hurda_nedeni_id, adet, kisi_id)
+       SELECT $1::int, i.id, $1::int, i.id, n.id, 1, $2::int FROM uretim_emirleri_is_emri i, hurda_nedeni n
+        WHERE i.uretim_emri_id = $1 AND n.kod = 'KP-TK'`, [eksikli, op().id]);
+
+    const c = await istek('okuyucu', 'GET', '/kapanislar?boyut=100');
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const satirlar = kapanisListeCevabi.parse(c.govde).satirlar;
+    const satir = (id: number) => satirlar.find((x) => x.uretimEmriId === id);
+    assert.deepEqual([temizIlk, eksikli, olcumsuz, temizSon].map((id) => [satir(id)?.asama, satir(id)?.eksikMadde]),
+      [['onay', 0], ['belge', 3], ['belge', 1], ['onay', 0]]);
+    const k = await oku(eksikli);
+    assert.deepEqual(['is-emirleri', 'ilk-parca', 'hatali', 'olcum'].map((m) => hal(k, m)), ['eksik', 'eksik', 'eksik', 'muaf']);
+    for (const id of [temizIlk, eksikli, olcumsuz, temizSon]) {
+      const tek = await oku(id);
+      assert.deepEqual([satir(id)?.asama, satir(id)?.eksikMadde], [tek.asama, tek.maddeler.filter((m) => m.durum === 'eksik').length]);
+    }
+    eksikOlcum.delete(eksikli);
+    eksikOlcum.delete(olcumsuz);
   });
 
   test('1064 ve 1079 a: duran emri planlama kapatır; emir sağlamsız biter, stok ve sevk aranmaz, iki onayla "saglamsiz" olur', async () => {

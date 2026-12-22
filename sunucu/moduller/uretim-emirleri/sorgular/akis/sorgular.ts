@@ -74,6 +74,16 @@ export function akisFasonGetir(db: Db, emirId: number): Promise<AkisFasonSatiri[
   );
 }
 
+// Adım başına fasondaki adet (gidiş eksi dönüş); hareketi olmayan adım satır vermez.
+export function fasondakiAdetler(db: Db, emirIdleri: readonly number[]): Promise<{ isEmriId: number; adet: number }[]> {
+  return db.sorgu(
+    `SELECT h.is_emri_id AS "isEmriId", sum(CASE WHEN h.yon = 'gidis' THEN h.adet ELSE -h.adet END)::int AS adet
+       FROM uretim_emirleri_fason_hareketi h JOIN uretim_emirleri_is_emri i ON i.id = h.is_emri_id
+      WHERE i.uretim_emri_id = ANY($1::int[]) GROUP BY h.is_emri_id`,
+    [[...emirIdleri]],
+  );
+}
+
 // Sayımın stok yansıması (terminal üretim girişi): adımın yeri (önceki adımlar sırayla ve son adım), girdileri ve emrin taşıdığı malzeme. Taşınan malzeme
 // statü kuralıyla aynıdır: ilk adımın ilk girdisi (bileşen kayıt sırası); alt partide kök emrin ilk adımı.
 // 1348 a: dal satırı olan adımda öncüller op numarasıyla, sırayla (boş: dal başı); satırı olmayan (1248 öncesi) adımda null.
@@ -267,6 +277,12 @@ export function muafiyetler(db: Db, uretimEmriId: number): Promise<MuafiyetSatir
   return db.sorgu<MuafiyetSatiri>(
     `SELECT madde, is_emri_id AS "isEmriId", kisi_id AS "kisiId", gerekce, ${ISO('zaman')} AS zaman FROM uretim_emirleri_hazirlik_muafiyeti
       WHERE uretim_emri_id = $1 ORDER BY id`, [uretimEmriId],
+  );
+}
+export function emirlerinMuafiyetleri(db: Db, emirIdleri: readonly number[]): Promise<(MuafiyetSatiri & { uretimEmriId: number })[]> {
+  return db.sorgu(
+    `SELECT uretim_emri_id AS "uretimEmriId", madde, is_emri_id AS "isEmriId", kisi_id AS "kisiId", gerekce, ${ISO('zaman')} AS zaman
+       FROM uretim_emirleri_hazirlik_muafiyeti WHERE uretim_emri_id = ANY($1::int[]) ORDER BY id`, [[...emirIdleri]],
   );
 }
 export function muafiyetEkle(db: Db, m: { uretimEmriId: number; isEmriId: number | null; madde: string; kisiId: number; gerekce: string }): Promise<unknown> {

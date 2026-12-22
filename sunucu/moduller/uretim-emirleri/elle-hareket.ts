@@ -11,8 +11,8 @@ import {
   DUZELT_DEGISIKLIK_YOK, DUZELT_EKSI, DUZELT_KAYNAKSIZ, DUZELT_NOTR_ZATEN, DUZELT_SAYIM_YOK, YENIDEN_YAZ_SURE_ESKIDE, YENIDEN_YAZ_TUR, ELLE_BASKASI_ACIK, ELLE_BITMEDI, ELLE_HURDA_NEDENI, ELLE_OPERATOR, elleAdetIhlali,
   elleAdimIhlali, elleAsimIletisi, elleEngelOnayiMetni, elleGecilenlerMetni, elleDuzeltmeIhlali, elleDuzeltmeYetkiIhlali, elleZamanlari, sonrakiAsimIhlali,
 } from './elle-hareket-kurallar.ts';
-import { adimTuketimi, adimUretenleri, EMIR_YOK, fasonMu, hurdaNedeniIhlali, IS_EMRI_YOK, KAPANIS_KILITLI, UST_KAYIT_ISLEM, uretenAdaylariSec } from './kurallar.ts';
-import { adimaGiren, adimliListe, dalBasiAdedi, fasonaGidenleKoru, fasonSayaclari, oncekiAdim } from './is-emri-servis.ts';
+import { grupla, adimTuketimi, adimUretenleri, EMIR_YOK, fasonMu, hurdaNedeniIhlali, IS_EMRI_YOK, KAPANIS_KILITLI, UST_KAYIT_ISLEM, uretenAdaylariSec } from './kurallar.ts';
+import { adimaGiren, adimliListe, dalBasiAdedi, fasonaGidenleKoru, fasonSayaclari, oncekiAdim, topluGirenOkumasi } from './is-emri-servis.ts';
 import { siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import { firmaOzetleri } from '../musteri-tedarikci/disari.ts';
 import { fasonSiparisleri } from './fason-siparis.ts';
@@ -184,9 +184,11 @@ export async function elleHareketSecenekleri(db: Db, siparisOkur = false): Promi
   }
   const sayaclar = new Map((await s.adimSayaclariGetir(db, uygun.map((a) => a.id))).map((x) => [x.isEmriId, x]));
   const adetler = new Map<number, { giren: number; girilen: number }>();
+  const emirAdedi = new Map(acik.map((e) => [e.id, e.adet]));
+  const emrinAdimlari = grupla(adimlar, (a) => a.uretimEmriId);
+  const girenOkumasi = topluGirenOkumasi(db, adimlar);
   for (const a of uygun) {
-    const e = acik.find((x) => x.id === a.uretimEmriId)!;
-    const giren = (await adimaGiren(db, e.id, adimlar.filter((x) => x.uretimEmriId === e.id), a)) ?? dalBasiAdedi(e.adet, a);
+    const giren = (await adimaGiren(db, a.uretimEmriId, emrinAdimlari.get(a.uretimEmriId)!, a, undefined, girenOkumasi)) ?? dalBasiAdedi(emirAdedi.get(a.uretimEmriId)!, a);
     adetler.set(a.id, { giren, girilen: adimTuketimi(sayaclar.get(a.id)) });
   }
   const siparisli = siparisOkur

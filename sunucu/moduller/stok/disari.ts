@@ -5,7 +5,7 @@ import type { KapanisMaddeBilgisi } from '#paylasilan/sozlesme/uretim-emirleri.t
 import type { Hareket, KaliteDurumu, MalzemeIstegiAcGirdisi, MalzemeIstegiDurumu, RefakatPartisi } from '#paylasilan/sozlesme/stok.ts';
 import { binde, bindenMetin, planaSayilirMi, revizyonUyusmuyor, statuKirilimi, stokDurumu, stoklanirMi, type StokDurumu } from './kurallar.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
-import { emrinBirlesmisKollari, isEmriPlanBilgileri, refakatKartiSayimlari, type KartDagilimi } from '../uretim-emirleri/disari.ts';
+import { emirlerinBirlesmisKollari, isEmriPlanBilgileri, refakatKartiSayimlari, type KartDagilimi } from '../uretim-emirleri/disari.ts';
 import * as servis from './servis.ts';
 import * as sorgular from './sorgular.ts';
 import * as malzemeFisi from './malzeme-fisi.ts';
@@ -303,6 +303,8 @@ export const istasyonLotKarari = (db: Db, g: servis.IstasyonLotKarari): Promise<
 export const istasyondanTeslimEdilen = (db: Db, g: { uretimEmriId: number; istasyonId: number }): Promise<string | null> => servis.istasyondanTeslimEdilen(db, g);
 // Reçete ve Rota başlangıçta adımın statüsünü çözen işlevi kaydeder (stok onu ithal edemez). Son ve statüsüz adımda null döner.
 export const adimStatusuCozucusu = (cozucu: servis.AdimStatusuOkuyucusu): void => servis.adimStatusuCozucusuKaydet(cozucu);
+// Reçete ve Rota, çok emrin statüsü ve çıktısı sorulmadan önce o emirleri tek seferde okuyan işlevi kaydeder.
+export const adimCozumuHazirlayicisi = (hazirlayici: servis.AdimCozumuHazirlayici): void => servis.adimCozumuHazirlayiciKaydet(hazirlayici);
 // Reçete ve Rota adımın çıktı kartını (ara adımda parçanın dönüştüğü kart) çözen işlevi kaydeder; çıktısız adımda null döner.
 export const adimCiktisiCozucusu = (cozucu: servis.AdimStatusuCozucusu): void => servis.adimCiktisiCozucusuKaydet(cozucu);
 // Kartların statülü stoğu, kart ve statü başına (malzeme ayrıntısının statü kırılımıyla aynı toplam; statüsüz satır dönmez). Reçete ve
@@ -417,10 +419,12 @@ export { fasonGidisYaziciKaydet } from './servis.ts';
 export type { FasonGidisYazici } from './servis.ts';
 
 // Onaylı kapanış (1074 a, 3982): 'izlenebilirlik', 'stok' ve 'fason' maddelerinin çözücüleri (sözleşmedeki KapanisMaddeBilgisi); Üretim Emirleri'ne
-// kaydı `sunucu/kablolama.ts` yapar. Tanınmayan emirde null.
-export const kapanisIzlenebilirlikDurumu = (db: Db, uretimEmriId: number): Promise<KapanisMaddeBilgisi | null> => kapanis.izlenebilirlikDurumu(db, uretimEmriId);
-export const kapanisStokDurumu = (db: Db, uretimEmriId: number): Promise<KapanisMaddeBilgisi | null> => kapanis.stokDurumu(db, uretimEmriId);
-export const kapanisFasonDurumu = (db: Db, uretimEmriId: number): Promise<KapanisMaddeBilgisi | null> => kapanis.fasonDurumu(db, uretimEmriId);
+// kaydı `sunucu/kablolama.ts` yapar. Tanınmayan emir haritada yoktur (tek emirde null).
+export const kapanisIzlenebilirlikDurumlari = kapanis.izlenebilirlikDurumlari;
+export const kapanisIzlenebilirlikDurumu = async (db: Db, uretimEmriId: number): Promise<KapanisMaddeBilgisi | null> => (await kapanis.izlenebilirlikDurumlari(db, [uretimEmriId])).get(uretimEmriId) ?? null;
+export const kapanisStokDurumlari = kapanis.stokDurumlari;
+export const kapanisStokDurumu = async (db: Db, uretimEmriId: number): Promise<KapanisMaddeBilgisi | null> => (await kapanis.stokDurumlari(db, [uretimEmriId])).get(uretimEmriId) ?? null;
+export const kapanisFasonDurumlari = kapanis.fasonDurumlari;
 
 // Genel arama (Ctrl K, kart 1234): parti/lot ve depo konumu kaynakları; çekirdek bu adla bulur.
 export { kayitAramaKaynaklari } from './kayit-aramasi.ts';
@@ -438,22 +442,23 @@ export { malzemeKartiKullanimi } from './kart-kullanimi.ts';
 // Bağı kablolama.ts kurar; yetki denetlemez.
 export async function isEmriMalzemeHazirliklari(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, { durum: 'yok' | 'tamam'; secildi: boolean }>> {
   const planlar = await isEmriPlanBilgileri(db, isEmriIdleri);
+  const bilgiler = await servis.adimBilgileri(db, [...planlar.keys()]);
+  const kartlar = await malzemeOzetleri(db, [...new Set([...bilgiler.values()].flatMap((b) => b.girdiler.map((g) => g.malzemeNo)))]);
+  const konumlar = new Map((await sorgular.istasyonKonumlari(db, [...new Set([...planlar.values()].flatMap((p) => (p.istasyonId === null ? [] : [p.istasyonId])))])).map((k) => [k.istasyonId, k.konumId]));
+  // 4337: üste birleşmiş kolun partisi üstün girdisidir (4335 D2); hazırlık onu da sayar.
+  const kollar = await emirlerinBirlesmisKollari(db, [...planlar.values()].map((p) => p.uretimEmriId));
   const sonuc = new Map<number, { durum: 'yok' | 'tamam'; secildi: boolean }>();
+  const anahtarlar: (sorgular.GirdiKaynagiAnahtari & { isEmriId: number })[] = [];
   for (const [id, p] of planlar) {
-    const bilgi = await servis.adimBilgisi(db, id);
-    const kartlar = await malzemeOzetleri(db, [...new Set((bilgi?.girdiler ?? []).map((g) => g.malzemeNo))]);
-    const girdiler = [...new Set((bilgi?.girdiler ?? []).map((g) => g.malzemeNo))].filter((m) => stoklanirMi(kartlar.get(m)?.tur ?? ''));
+    const girdiler = [...new Set((bilgiler.get(id)?.girdiler ?? []).map((g) => g.malzemeNo))].filter((m) => stoklanirMi(kartlar.get(m)?.tur ?? ''));
     if (girdiler.length === 0) { sonuc.set(id, { durum: 'yok', secildi: false }); continue; }
-    const konumId = p.istasyonId === null ? 0 : ((await sorgular.istasyonKonumu(db, p.istasyonId)) ?? 0);
-    let yeterli = true;
-    // 4337: üste birleşmiş kolun partisi üstün girdisidir (4335 D2); hazırlık onu da sayar.
-    const kollar = await emrinBirlesmisKollari(db, p.uretimEmriId);
-    for (const m of girdiler) {
-      const istasyonda = (await sorgular.uretimGirdiKaynaklari(db, m, null, konumId, p.uretimEmriId, false, false, kollar)).filter((k) => k.konumId === konumId);
-      if (istasyonda.every((k) => binde(k.serbest) <= 0n)) { yeterli = false; break; }
-    }
-    sonuc.set(id, { durum: yeterli ? 'tamam' : 'yok', secildi: true });
+    const konumId = p.istasyonId === null ? undefined : konumlar.get(p.istasyonId);
+    sonuc.set(id, { durum: konumId === undefined ? 'yok' : 'tamam', secildi: true });
+    if (konumId === undefined) continue;
+    for (const malzemeId of girdiler) anahtarlar.push({ isEmriId: id, malzemeId, statuId: null, uretimEmriId: p.uretimEmriId, kollar: kollar.get(p.uretimEmriId) ?? [], istasyonKonumId: konumId });
   }
+  const istasyonda = await sorgular.uretimGirdiKaynaklariToplu(db, anahtarlar, 0, false, true);
+  for (const [n, a] of anahtarlar.entries()) if (istasyonda[n]!.every((k) => binde(k.serbest) <= 0n)) sonuc.set(a.isEmriId, { durum: 'yok', secildi: true });
   return sonuc;
 }
 
@@ -469,14 +474,7 @@ export async function firmaFasonKonumlari(db: Db, firmaIdler: readonly number[])
 }
 
 // 3980: fason adımından dönen kart (satın almanın fason ön talebi uygulanan parçayı buradan alır; bağ sunucu/kablolama.ts'te).
-export async function fasonDonenKartlari(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, number>> {
-  const m = new Map<number, number>();
-  for (const id of new Set(isEmriIdleri)) {
-    const no = await servis.fasonDonenKarti(db, id);
-    if (no !== null) m.set(id, no);
-  }
-  return m;
-}
+export const fasonDonenKartlari = (db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, number>> => servis.fasonDonenKartlari(db, isEmriIdleri);
 
 // 2902: Fabrika Haritası'nda yeni bölüm açıldı (bağ sunucu/kablolama.ts'te): açan kişide stok.harita-yaz varsa bölümün deposu açılır.
 export const haritaKaydiYansit = (db: Db, _olay: { salonIdler: readonly number[]; kisiId: number }) => servis.haritaKaydiYansit(db);

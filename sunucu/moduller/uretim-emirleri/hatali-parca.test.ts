@@ -666,8 +666,7 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     const [a, b, c, d] = [await istasyon(), await istasyon(), await istasyon(), await istasyon()];
     const { id, adimlar: [, ie2] } = await ikinciAdimda(10, [a.makine, b.makine]);
     await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: 6 }, { isEmriId: ie2 }));
-    planPaylariCozucusu(async (_db, isEmriId) => (isEmriId === ie2
-      ? [{ no: 1, adet: 5, makineId: c.makine, kisiId: null }, { no: 2, adet: 5, makineId: d.makine, kisiId: null }] : []));
+    planPaylariCozucusu(async () => new Map([[ie2!, [{ no: 1, adet: 5, makineId: c.makine, kisiId: null }, { no: 2, adet: 5, makineId: d.makine, kisiId: null }]]]));
     try {
       const yaz = async (govde: Record<string, unknown>): Promise<number | null> => {
         const r = await hatali(id, { isEmriId: ie2, hurdaNedeniKodu: 'HP-TK', adet: 1, ...govde });
@@ -712,8 +711,7 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     const [a, b, c, d] = [await istasyon(), await istasyon(), await istasyon(), await istasyon()];
     const { id, adimlar: [, ie2] } = await ikinciAdimda(10, [a.makine, b.makine]);
     await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: 6 }, { isEmriId: ie2 }));
-    planPaylariCozucusu(async (_db, isEmriId) => (isEmriId === ie2
-      ? [{ no: 1, adet: 5, makineId: c.makine, kisiId: null }, { no: 2, adet: 5, makineId: d.makine, kisiId: null }] : []));
+    planPaylariCozucusu(async () => new Map([[ie2!, [{ no: 1, adet: 5, makineId: c.makine, kisiId: null }, { no: 2, adet: 5, makineId: d.makine, kisiId: null }]]]));
     await o().sahip.sorgu('DELETE FROM istasyonlar_yetkinlik WHERE kisi_id = $1 AND istasyon_id = ANY($2::int[])', [op().id, [b.ist, c.ist, d.ist]]);
     try {
       await kapsamla([await isMerkezi(d.ist)]);

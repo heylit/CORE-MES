@@ -13,7 +13,7 @@ import { emirBittiBildir, emirBittiDinle } from './emir-olaylari.ts';
 import { hataliDurdu } from './hatali-parca.ts';
 import { bekleyeniSil, ustuOnceKilitle } from './is-emri-servis.ts';
 import {
-  EMIR_YOK, KAPANIS_YOK, KAPAT_DURMADI, gerekmeyenKapanisMaddeleri, kapanisAcikIhlali, kapanisAsamasi, kapanisGeriAcIhlali, kapanisMaddeHali,
+  grupla, EMIR_YOK, KAPANIS_YOK, KAPAT_DURMADI, gerekmeyenKapanisMaddeleri, kapanisAcikIhlali, kapanisAsamasi, kapanisGeriAcIhlali, kapanisMaddeHali,
   kapanisMuafIhlali, kapanisOnayIhlali, kapanisSonucu, fasonMu,
 } from './kurallar.ts';
 import { kararSayaclari } from './servis.ts';
@@ -22,8 +22,8 @@ import { ustKaydiKapat } from './ust-kayit.ts';
 import type { KapanisEmirSatiri } from './sorgular.ts';
 
 // Onaylı kapanış (1072 a, 1073 a): emir son adımda biter, kapanış onun üstünde ayrı kayıttır. Dış maddelerin sahipleri (Kalite Merkezi,
-// Stok, Sevkiyat, Satın Alma) bu modülü okuduğu için çözücüler kablolama.ts'te kaydedilir (hazırlık kalıbı); kayıtsız ya da null dönen madde 'bilinmiyor'.
-export type KapanisCozucusu = (db: Db, uretimEmriId: number) => Promise<KapanisMaddeBilgisi | null>;
+// Stok, Sevkiyat, Satın Alma) bu modülü okuduğu için çözücüler kablolama.ts'te kaydedilir (hazırlık kalıbı); kayıtsız madde ve çözücünün haritasında olmayan emir 'bilinmiyor'.
+export type KapanisCozucusu = (db: Db, uretimEmriIdleri: readonly number[]) => Promise<ReadonlyMap<number, KapanisMaddeBilgisi>>;
 const cozuculer = new Map<DisKapanisMaddesi, KapanisCozucusu>();
 // Önceki çözücüyü döner: test kendi çözücüsünü koyup sonra geri yükler.
 export function kapanisCozucusuKaydet(madde: DisKapanisMaddesi, cozucu: KapanisCozucusu | null): KapanisCozucusu | null {
@@ -41,37 +41,52 @@ emirBittiDinle(async (db, olay) => {
 type Madde = KapanisCevabi['maddeler'][number];
 
 // Kendi maddeleri: bütün iş emirleri ve parti kolları bitti, karar bekleyen parça yok, kararsız hatalı kaydı yok.
-async function kendiMaddeleri(db: Db, id: number): Promise<Map<KapanisMaddesi, KapanisMaddeBilgisi>> {
-  const adimlar = await s.isEmirleriGetir(db, [id]);
-  const bitmemis = adimlar.filter((a) => a.durum !== 'tamam').length;
-  const kol = await s.acikKolSayisi(db, id);
-  const bekleyen = (await kararSayaclari(db, [id])).get(id)?.kararBekliyor ?? 0;
-  const hatali = (await s.hataliKayitlariGetir(db, { acik: true, emirId: id })).length;
+async function kendiMaddeleri(db: Db, idler: readonly number[], adimlari: ReadonlyMap<number, readonly s.IsEmriSatiri[]>): Promise<Map<number, Map<KapanisMaddesi, KapanisMaddeBilgisi>>> {
+  const kollar = new Map((await s.acikKolSayilari(db, idler)).map((x) => [x.emirId, x.sayi]));
+  const sayaclar = await kararSayaclari(db, idler);
+  const hatalilar = new Map((await s.kararsizHataliSayilari(db, idler)).map((x) => [x.emirId, x.sayi]));
   const eksikse = (n: number, metin: string): KapanisMaddeBilgisi => (n > 0 ? { durum: 'eksik', ayrinti: metin } : { durum: 'tamam', ayrinti: null });
-  return new Map<KapanisMaddesi, KapanisMaddeBilgisi>([
-    ['is-emirleri', bitmemis + kol > 0
-      ? { durum: 'eksik', ayrinti: [bitmemis > 0 ? `${String(bitmemis)} adım bitmedi` : null, kol > 0 ? `${String(kol)} parti kolu açık` : null].filter(Boolean).join(', ') }
-      : { durum: 'tamam', ayrinti: `${String(adimlar.length)} / ${String(adimlar.length)} adım tamam` }],
-    ['ilk-parca', eksikse(bekleyen, `${String(bekleyen)} parça kalite kararı bekliyor`)],
-    ['hatali', eksikse(hatali, `${String(hatali)} hatalı parça kaydı kararsız`)],
-  ]);
+  return new Map(idler.map((id) => {
+    const adimlar = adimlari.get(id) ?? [];
+    const bitmemis = adimlar.filter((a) => a.durum !== 'tamam').length;
+    const kol = kollar.get(id) ?? 0;
+    const bekleyen = sayaclar.get(id)?.kararBekliyor ?? 0;
+    const hatali = hatalilar.get(id) ?? 0;
+    return [id, new Map<KapanisMaddesi, KapanisMaddeBilgisi>([
+      ['is-emirleri', bitmemis + kol > 0
+        ? { durum: 'eksik', ayrinti: [bitmemis > 0 ? `${String(bitmemis)} adım bitmedi` : null, kol > 0 ? `${String(kol)} parti kolu açık` : null].filter(Boolean).join(', ') }
+        : { durum: 'tamam', ayrinti: `${String(adimlar.length)} / ${String(adimlar.length)} adım tamam` }],
+      ['ilk-parca', eksikse(bekleyen, `${String(bekleyen)} parça kalite kararı bekliyor`)],
+      ['hatali', eksikse(hatali, `${String(hatali)} hatalı parça kaydı kararsız`)],
+    ])];
+  }));
 }
 
-async function maddeler(db: Db, e: KapanisEmirSatiri): Promise<Madde[]> {
-  const muaf = new Set((await s.kapanisMuafiyetleri(db, e.uretimEmriId, e.tur)).map((m) => m.madde));
-  const adimlar = await s.isEmirleriGetir(db, [e.uretimEmriId]);
-  const gerekmez = gerekmeyenKapanisMaddeleri({ saglamAdet: e.saglamAdet, emirTuru: e.emirTuru, fasonVar: adimlar.some(fasonMu) });
-  const bilgiler = await kendiMaddeleri(db, e.uretimEmriId);
+const maddeler = async (db: Db, e: KapanisEmirSatiri): Promise<Madde[]> => (await emirlerinMaddeleri(db, [e])).get(e.uretimEmriId)!;
+// Her çözücü ve kendi maddesi bütün emirler için bir kez okunur: açık kapanış listesinin sorgu sayısı emir sayısıyla büyümez.
+async function emirlerinMaddeleri(db: Db, emirler: readonly KapanisEmirSatiri[]): Promise<Map<number, Madde[]>> {
+  if (emirler.length === 0) return new Map();
+  const idler = emirler.map((e) => e.uretimEmriId);
+  const muafiyetler = grupla(await s.emirlerinKapanisMuafiyetleri(db, emirler.map((e) => ({ id: e.uretimEmriId, tur: e.tur }))), (m) => m.uretimEmriId);
+  const adimlar = grupla(await s.isEmirleriGetir(db, idler), (i) => i.uretimEmriId);
+  const gerekmezler = new Map(emirler.map((e) => [e.uretimEmriId, gerekmeyenKapanisMaddeleri({
+    saglamAdet: e.saglamAdet, emirTuru: e.emirTuru, fasonVar: (adimlar.get(e.uretimEmriId) ?? []).some(fasonMu),
+  })]));
+  const bilgiler = await kendiMaddeleri(db, idler, adimlar);
   for (const m of DIS_KAPANIS_MADDELERI) {
     const c = cozuculer.get(m);
-    const b = c && !gerekmez.has(m) ? await c(db, e.uretimEmriId) : null;
-    if (b !== null) bilgiler.set(m, b);
+    const sorulan = idler.filter((id) => !gerekmezler.get(id)!.has(m));
+    if (!c || sorulan.length === 0) continue;
+    for (const [id, b] of await c(db, sorulan)) bilgiler.get(id)?.set(m, b);
   }
-  return KAPANIS_MADDELERI.map((madde) => {
-    if (gerekmez.has(madde)) return { madde, durum: 'gerekmez', ayrinti: null };
-    const b = bilgiler.get(madde);
-    return { madde, durum: kapanisMaddeHali(b, muaf.has(madde)), ayrinti: b?.ayrinti ?? null };
-  });
+  return new Map(idler.map((id) => {
+    const muaf = new Set((muafiyetler.get(id) ?? []).map((m) => m.madde));
+    return [id, KAPANIS_MADDELERI.map((madde) => {
+      if (gerekmezler.get(id)!.has(madde)) return { madde, durum: 'gerekmez', ayrinti: null };
+      const b = bilgiler.get(id)?.get(madde);
+      return { madde, durum: kapanisMaddeHali(b, muaf.has(madde)), ayrinti: b?.ayrinti ?? null };
+    })];
+  }));
 }
 
 const eksikSayisi = (l: readonly Madde[]): number => l.filter((m) => m.durum === 'eksik').length;
@@ -114,8 +129,10 @@ export async function kapanislar(db: Db, q: KapanislarSorgusu): Promise<SayfaliL
     return sayfaliListe(q, { say: () => s.tamamKapanisSay(db, ara), satirlar: async (d) => (await s.tamamKapanislar(db, ara, d)).map((e) => listeSatiri(e, [])) });
   }
   const satirlar: KapanisListeSatiri[] = [];
-  for (const e of await s.acikKapanislar(db, ara)) {
-    const r = listeSatiri(e, await maddeler(db, e));
+  const acik = await s.acikKapanislar(db, ara);
+  const maddeleri = await emirlerinMaddeleri(db, acik);
+  for (const e of acik) {
+    const r = listeSatiri(e, maddeleri.get(e.uretimEmriId)!);
     if (q.asama === undefined || r.asama === q.asama) satirlar.push(r);
   }
   return sayfaliListe(q, { say: () => Promise.resolve(satirlar.length), satirlar: (d) => Promise.resolve(satirlar.slice(d.atla, d.atla + d.sinir)) });

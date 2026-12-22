@@ -4,7 +4,7 @@ import type { Dilim } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type {
   AlarmKaydi, AmbarKaydi, DurusKaydi, EslemeTuru, HareketIzi, YeniHareket, IlerlemeKaydi, IsEmriDurumuKaydi, KaliteKaydi, ListeKaydi, ListeTuru, MakineDurumu, MakineOkumasi,
-  OkumaKaynagi, RedKaydi, TanimIzi, TanimKaydi, TanimTuru, CevrimKaydi, HesapTuru, OeeKaydi, AynaDurumu, AynaOkumaDurumu, AynaSatiri, AlimSatiri,
+  OkumaKaynagi, RedKaydi, TanimIzi, TanimKaydi, TanimTuru, CevrimKaydi, HesapTuru, OeeKaydi, AynaDurumu, AynaOkumaDurumu, AynaSatiri, AlimSatiri, KapanisSatiri,
 } from './kurallar.ts';
 
 /* ---------------- eşleme ---------------- */
@@ -1722,10 +1722,53 @@ export async function aynaYaz(db: Db, satirlar: readonly (AynaSatiri & { durum: 
 
 // Tam okumada görülmeyen satır SmartES'te silinmiştir; yalnız taranan aralıktaki (iş emri tarihi alt sınırdan yeni) satırlar. Durum ve
 // adım bağı değişmez: yeniden görülen satır silindi işaretini kaybeder, bağıyla devam eder.
-export async function aynaSilinenleriKapat(db: Db, tamBaslangic: Date, alt: Date): Promise<number> {
+// 4677: hiç satır görmeyen tam okuma silinmişlik kanıtı değildir (servis hata vermeden boş dönmüş olabilir): işaret yazılmaz, null döner.
+export async function aynaSilinenleriKapat(db: Db, tamBaslangic: Date, alt: Date): Promise<number | null> {
+  const goruldu = await db.tek<{ var: boolean; eski: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM smartes_is_emri WHERE son_okuma >= $1) AS var,
+            EXISTS (SELECT 1 FROM smartes_is_emri WHERE NOT silindi AND son_okuma < $1 AND is_emri_tarihi >= $2) AS eski`, [tamBaslangic, alt]);
+  if (goruldu?.var !== true) return goruldu?.eski === true ? null : 0;
   const r = await db.sorgu<{ smartes_id: string }>(
     `UPDATE smartes_is_emri SET silindi = true WHERE NOT silindi AND son_okuma < $1 AND is_emri_tarihi >= $2 RETURNING smartes_id`, [tamBaslangic, alt]);
   return r.length;
+}
+
+/* ---------------- 4677: SmartES'te kapanan emrin CORE kapanışı ---------------- */
+
+// Verilen satırların iş emri numaralarındaki bütün satırlar. kilit: kapanış komutu sürerken ayna satırı değişmesin.
+export async function kapanisSatirlari(db: Db, smartesIdleri: readonly number[], kilit: boolean): Promise<(KapanisSatiri & { grup: string })[]> {
+  if (smartesIdleri.length === 0) return [];
+  const r = await db.sorgu<Omit<KapanisSatiri, 'smartesId' | 'uretilen'> & { smartesId: string; uretilen: string | null; grup: string }>(
+    `SELECT e.smartes_id::text AS "smartesId", ${alimGrubu('e.')} AS grup, e.pasif, e.bitti, e.silindi, e.uretilen::text AS uretilen,
+            e.taban_yazilan IS NOT NULL AS "tabanYazildi", e.gecmis_sayim_bitti IS NOT NULL AS "gecmisBitti"
+       FROM smartes_is_emri e
+      WHERE ${alimGrubu('e.')} IN (SELECT ${alimGrubu('x.')} FROM smartes_is_emri x WHERE x.smartes_id = ANY($1::bigint[]))
+      ORDER BY e.smartes_id${kilit ? ' FOR SHARE OF e' : ''}`, [smartesIdleri]);
+  return r.map((x) => ({ ...x, smartesId: Number(x.smartesId), uretilen: x.uretilen === null ? null : Number(x.uretilen) }));
+}
+
+// İş emri numarası başına CORE'a yazılmamış sayım ve fire (sayim) ile hareket.
+export async function yazilmamisKayitlar(db: Db, gruplar: readonly string[]): Promise<Map<string, { sayim: number; hareket: number }>> {
+  if (gruplar.length === 0) return new Map();
+  const r = await db.sorgu<{ grup: string; sayim: number; hareket: number }>(
+    `SELECT k.grup, sum(k.sayim)::int AS sayim, sum(k.hareket)::int AS hareket FROM (
+       SELECT btrim(d.is_emri_no) AS grup, 1 AS sayim, 0 AS hareket FROM smartes_adet_onayi o ${ONAY_KAYNAGI} WHERE o.durum IN ('bekliyor', 'hata')
+       UNION ALL
+       SELECT btrim(d.is_emri_no), 0, 1 FROM smartes_hareket h JOIN smartes_is_emri_durumu d USING (smartes_id)
+        WHERE h.durum IN ('bekliyor', 'kisi-bekliyor', 'hata')) k
+      WHERE k.grup = ANY($1::text[]) GROUP BY k.grup`, [[...new Set(gruplar)]]);
+  return new Map(r.map((x) => [x.grup, { sayim: x.sayim, hareket: x.hareket }]));
+}
+
+// Aynı ileti günlükte sinirdan yeni varsa yeniden yazılmaz (kapanış beş dakikada bir denenir).
+export async function gunlukteVarMi(db: Db, akis: string, ileti: string, sinir: Date): Promise<boolean> {
+  return (await db.tek<{ id: number }>(
+    'SELECT id::int AS id FROM smartes_akis_gunlugu WHERE akis = $1 AND ileti = $2 AND zaman > $3 LIMIT 1', [akis, ileti, sinir])) !== null;
+}
+
+// Kapanmış emrin satırında bekleyen hareketler bir daha denenmez.
+export async function hareketleriKapat(db: Db, smartesId: number, hata: string): Promise<void> {
+  await db.sorgu("UPDATE smartes_hareket SET durum = 'hata', hata = $2 WHERE smartes_id = $1 AND durum IN ('bekliyor', 'kisi-bekliyor', 'hata')", [smartesId, hata]);
 }
 
 /* ---------------- 4531 D3: aynadan CORE emri ---------------- */

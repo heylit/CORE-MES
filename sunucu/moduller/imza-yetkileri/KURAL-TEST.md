@@ -13,3 +13,13 @@
 | IY-4 Asıl ve vekil yoksa iş üst role gider; vekili olmayan rol beklenir | `ustRol` | T13 |
 | IY-5 Son 30 günün aynı konulu işleri tutara eklenir; yazılmadıysa eklenmez ve ekran bunu söyler | `toplamDeger`; istemci `KimImzalar.tsx` | T14; `gorunumler.test.tsx` T14 |
 | IY-6 Bir kişi iki imza atmaz | `ikinciImza` | T15 |
+| IY-7 Limitler soldan sağa artar | `paylasilan/imza-yetkisi-denetim.ts` `isHatalari`; sunucu kaydederken ve yayımlarken, ekran yazarken koşar | `paylasilan/imza-yetkisi-denetim.test.ts`; `taslak.test.ts` T22, T23 |
+| IY-8 En üstteki onaylayanın limiti yoktur | aynı | aynı |
+| IY-9 En az bir rol onaylar | aynı | aynı |
+| IY-10 (uyarı) Vekilin limiti kendi limitini geçmiyorsa vekalet işe yaramaz | `isUyarilari` | aynı test; `taslak.test.ts` T22 uyarılı iş kaydedilir |
+| IY-11 (uyarı) Limitsiz asılın alt vekili sınırsız onaylar; şablonda çift imzalı işin eşiği boş | `isUyarilari` | aynı test |
+| IYR-6 Taslağa yazan her komut taslağın sürümünü ister; eskisi 409 | `sorgular.ts` `taslakSurumunuArtir` | `taslak.test.ts` T21, T25 |
+| IYR-7 Taslak son yayının kopyasıdır; hiç yayın yoksa limitsiz şablondur | `servis.ts` `taslakOlustur`, `kurallar.ts` `sonYayin`, `sablonIsleri` | `taslak.test.ts` T20, T25 |
+| IYR-8 Değişikliksiz taslak yalnız karar no'su gelmişse yayımlanır; işsiz ya da eksik işli taslak yayımlanmaz | `kurallar.ts` `yayimHatasi` | `taslak.test.ts` T20, T23, T24 |
+| IYR-9 PDF ekrandaki cevabın aynısını basar; cevap ya da iş yoksa PDF yoktur | istemci `cikti.ts` (ekran da buradan okur) | `pdf-dugmesi.test.tsx` T18, T27; `pdf-ciz.test.ts` T27, T28 |
+| IYR-10 Yürürlükte olmayan revizyonun PDF'i her sayfada bunu yazar | istemci `pdf-ciz.ts` | `pdf-ciz.test.ts` T28 |

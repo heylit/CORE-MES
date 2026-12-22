@@ -8,6 +8,8 @@ import { acikTalepler } from './adim-durumu.ts';
 import { emirIptalBildir } from './emir-olaylari.ts';
 import { EMIR_YOK, ZINCIR_LISTE_DEGISTI, acikEmirIhlali, zincirIptalIhlali, zincirListesiAyni } from './kurallar.ts';
 import type { ZincirDugumu } from './kurallar.ts';
+import { adimliIptal } from './is-emri-servis.ts';
+import { smartesKapanisEngeli } from './smartes-kapanis.ts';
 import { ustKaydiKapat } from './ust-kayit.ts';
 import * as s from './sorgular.ts';
 import type { UstEmirSatiri } from './sorgular.ts';
@@ -50,7 +52,7 @@ export async function iptalOnizleme(db: Db, id: number): Promise<IptalOnizlemeCe
     })),
     hazirlikGorevi: await emirlerinAcikHazirlikSayisi(db, [id, ...altIdleri]),
     satinAlmaTalepleri: await acikTalepler(db, [id, ...altIdleri], isEmirleri.map((i) => i.id)),
-    engel: ihlal,
+    engel: await smartesKapanisEngeli(db, kok, false) ?? ihlal,
   };
 }
 
@@ -63,6 +65,11 @@ export async function altlariylaIptal(db: Db, kullanici: Kullanici, id: number, 
   const kok = await s.ustEmirBul(db, id, true);
   if (kok === null || kok.malzemeNo === null) throw bulunamadi(EMIR_YOK);
   if (kok.surum !== g.surum) throw eskiSurum();
+  // 4677: SmartES emri bölünmez, altı yoktur; tek emrin iptaliyle (SmartES kapısı ve işareti) kapanır.
+  if (kok.acilisKaynagi === 'smartes') {
+    if (g.altEmirIdleri.length > 0) throw cakisma(ZINCIR_LISTE_DEGISTI);
+    return adimliIptal(db, kullanici, id, g.surum);
+  }
   const kilitli = new Map<number, UstEmirSatiri>([[id, kok]]);
   for (const a of once) {
     const e = await s.ustEmirBul(db, a, true);
