@@ -357,6 +357,8 @@ export const izlemeEmirSemasi = emirSemasi.extend({
   planBitis: zaman.nullable().optional(),
   // Emrin teslim (termin) günü; girilmemişse null.
   termin: tarihSemasi.nullable().optional(),
+  // 4702: bağlı sipariş kaleminin güncel termini, siparişten okunur (emre yazılmaz); siparişsiz emirde ve iptal siparişte null.
+  musteriTermini: tarihSemasi.nullable().optional(),
   // Kapanışın iki onayla tamamlandığı an; kapanışı tamamlanmamış emirde null.
   kapanis: zaman.nullable().optional(),
   // Adımlarda girilmiş hatalı parça kayıtlarının adet toplamı (kol açılsa da, karar verilse de); kaydı yoksa 0. İş emirsiz emirde null.

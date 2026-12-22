@@ -6,7 +6,7 @@ import type { TerminOnerisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { siparisinSatirOzetleri, siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import type { SiparisSatiriOzeti } from '../siparisler/disari.ts';
 import { isEmirleriDegistiBildir } from './emir-olaylari.ts';
-import { EMIR_YOK, TERMIN_ONERISI_YOK, teslimIhlali, terminKarariAnahtari, terminOnerisiVarMi } from './kurallar.ts';
+import { EMIR_YOK, TERMIN_ONERISI_YOK, kalemTermini, musteriTermini, teslimIhlali, terminKarariAnahtari, terminOnerisiVarMi } from './kurallar.ts';
 import * as s from './sorgular.ts';
 
 // 3429-3 G: sipariş kaleminin termini emrin tesliminden farklıysa öneri. Kendiliğinden değişiklik yok: bağlı ve başlamamış emrin
@@ -20,11 +20,25 @@ async function oneriler(db: Db, satirlar: readonly SiparisSatiriOzeti[]): Promis
   }
   return emirler.flatMap((e) => {
     const k = satir.get(e.siparisSatiriId);
-    // 4323 a: takvim satırına bağlı parti satırın terminiyle karşılaştırılır (başlamış parti kaymaz, öneri kalan farkı gösterir).
-    const termin = k?.teslimTakvimi.find((t) => t.id === e.siparisTakvimId)?.termin ?? k?.termin;
-    if (k === undefined || termin === undefined || !terminOnerisiVarMi(e, termin, kararlar.get(e.id) ?? new Set())) return [];
+    if (k === undefined) return [];
+    // 4323 a: başlamış parti kaymaz, öneri kalan farkı gösterir.
+    const termin = kalemTermini(k, e.siparisTakvimId);
+    if (!terminOnerisiVarMi(e, termin, kararlar.get(e.id) ?? new Set())) return [];
     return [{ emirId: e.id, emirNo: e.emirNo, siparisSatiriId: e.siparisSatiriId, kalemSira: k.sira, teslim: e.teslim, termin, baslamis: e.baslamis, surum: e.surum }];
   });
+}
+
+// 4702: emirlerin müşteri termini, siparişin güncel hâlinden; siparişsiz emir ve iptal sipariş haritada yoktur. Yetki denetlemez: yalnız tarih
+// döner, sipariş numarası ve müşteri dönmez.
+export async function emirMusteriTerminleri(db: Db, emirIdleri: readonly number[]): Promise<Map<number, string>> {
+  const tekil = [...new Set(emirIdleri)];
+  const baglar = tekil.length === 0 ? [] : await s.emirSiparisBaglari(db, tekil);
+  if (baglar.length === 0) return new Map();
+  const satirlar = await siparisSatiriOzetleri(db, baglar.map((b) => b.siparisSatiriId));
+  return new Map(baglar.flatMap((b) => {
+    const termin = musteriTermini(satirlar.get(b.siparisSatiriId), b.siparisTakvimId);
+    return termin === null ? [] : [[b.id, termin] as const];
+  }));
 }
 
 export async function emrinTerminOnerisi(db: Db, emirId: number): Promise<TerminOnerisi | null> {

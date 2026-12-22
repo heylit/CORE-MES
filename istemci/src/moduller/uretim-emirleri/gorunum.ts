@@ -1,9 +1,10 @@
 import { URETIM_EMRI_YAZMA_ISLEMLERI } from '#paylasilan/islemler.ts';
 import type {
-  ADIMLI_OKUMA_ISLEMLERI as SUNUCUDAKI_LISTE, Emir, EmirDurumu, IlerlemeEsasi, KayitOlayi, UretimKaydi,
+  ADIMLI_OKUMA_ISLEMLERI as SUNUCUDAKI_LISTE, Emir, EmirDurumu, IlerlemeEsasi, IzlemeEmri, KayitOlayi, UretimKaydi,
 } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { EmirTamamlamaCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { EMIR_DURUMU, emirDurumuGosterimi, type DurumGosterimi, type KapanisSonucu } from '#paylasilan/sozlesme/emir-durumu.ts';
+import { tarihMetni } from '../../ortak/veri/zaman-metni.ts';
 
 // Ad ve ton tek sözlükten (1389 a); bu modül ve başka ekranlar aynı adı yazar.
 export const DURUM_ETIKETI = Object.fromEntries(Object.entries(EMIR_DURUMU).map(([d, g]) => [d, g.etiket])) as Record<EmirDurumu, string>;
@@ -98,4 +99,10 @@ export { parcaRevMetni } from '#paylasilan/sozlesme/emir-durumu.ts';
 // 4484: emrin açıldığı rota, listede tek hücre: "Standart · Rev B". Rotasız emirde null (tabloda tire).
 export function rotaMetni(r: { ad: string; harf: string } | null | undefined): string | null {
   return r == null ? null : `${r.ad} · Rev ${r.harf}`;
+}
+
+// 4702: emrin teslim gününün altındaki not. Siparişsiz emirde not yoktur (gün emrin kendi teslimidir).
+export function musteriTerminiNotu(e: Pick<IzlemeEmri, 'termin' | 'musteriTermini'>): string | null {
+  if (e.musteriTermini == null) return null;
+  return e.musteriTermini === e.termin ? 'Müşteri termini' : `Müşteri ${tarihMetni(e.musteriTermini)}`;
 }

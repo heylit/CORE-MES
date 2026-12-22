@@ -100,3 +100,15 @@ export function beklemeIpucu(i: Pick<IncelemeRozeti, 'sure' | 'baslangic'>): str
   const [y, a, g] = i.baslangic.split('-');
   return `Süre: ${String(i.sure)} iş günü. ${g ?? ''}.${a ?? ''}.${y ?? ''} tarihinden beri bekliyor.`;
 }
+
+// 4702: ihtiyaç tarihi müşteri terminiyle aynı gün ya da sonraysa üretime süre kalmaz; ikisinden biri yoksa ya da tarih erkense uyarı yok.
+export function musteriTerminiUyarisi(musteriTermini: string, ihtiyac: string | null): string | null {
+  if (ihtiyac === null || ihtiyac === '') return null;
+  const gun = Math.round((Date.parse(`${ihtiyac.slice(0, 10)}T00:00:00Z`) - Date.parse(`${musteriTermini}T00:00:00Z`)) / 86_400_000);
+  return gun < 0 ? null : gun === 0 ? 'ihtiyaç tarihi aynı gün, üretime süre kalmaz' : `ihtiyaç tarihi ${String(gun)} gün sonra`;
+}
+export const musteriTerminiMetni = (musteriTermini: string, ihtiyac: string | null): string =>
+  [`Müşteri termini ${gunYaz(musteriTermini) ?? ''}`, musteriTerminiUyarisi(musteriTermini, ihtiyac)].filter((x) => x !== null).join('; ');
+// Talebin en yakın müşteri termini; kalemler ayrı emirlere bağlı olabilir.
+export const talepMusteriTermini = (t: Pick<Talebim, 'kalemler'>): string | null =>
+  t.kalemler.flatMap((k) => (k.musteriTermini === undefined ? [] : [k.musteriTermini])).sort()[0] ?? null;

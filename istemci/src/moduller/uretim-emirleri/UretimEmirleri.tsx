@@ -9,7 +9,7 @@ import { tarihMetni, zamanMetni as kisaZaman } from '../../ortak/veri/zaman-metn
 import { KucukResimKutusu, useKucukResimler } from '../belge-merkezi/disari.ts';
 import { SmartesEksikTablosu, smartesEksikSayisi, useSmartesEksik } from '../smartes/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { ADIMLI_OKUMA_ISLEMLERI, durumGosterimi, parcaRevMetni, rotaMetni, saglamSayisi, seritTonu, zamanMetni } from './gorunum.ts';
+import { ADIMLI_OKUMA_ISLEMLERI, durumGosterimi, musteriTerminiNotu, parcaRevMetni, rotaMetni, saglamSayisi, seritTonu, zamanMetni } from './gorunum.ts';
 import { SmartesEmirHucresi, useSmartesRozetleri } from './SmartesRozeti.tsx';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { beklemeNedeniKisa, beklemeSuresi } from './Bekletme.tsx';
@@ -67,6 +67,12 @@ const zamanHucresi = (iso: string | null) => zamanMetni(iso) ?? YOK;
 const zamanSutunu = (anahtar: string, baslik: string, al: (e: IzlemeEmri) => string | null, ek?: Partial<Sutun<IzlemeEmri>>): Sutun<IzlemeEmri> => ({
   anahtar, baslik, kirilmaz: true, sirala: true, csv: (e) => zamanMetni(al(e)), hucre: (e) => zamanHucresi(al(e)), ...ek,
 });
+// 4702: Termin emrin teslim günüdür; altında bunun müşteri termini olup olmadığı, farklıysa müşteri termininin kendisi yazılır.
+function terminHucresi(e: IzlemeEmri): ReactNode {
+  const alt = musteriTerminiNotu(e);
+  const gun = e.termin == null ? YOK : tarihMetni(e.termin);
+  return alt === null ? gun : <span className="tc-emir-yigin"><span>{gun}</span><small className="tc-emir-alt-satir">{alt}</small></span>;
+}
 // Tarih sütunları ekranda yerel metindir; sıra ISO zamanla yapılır.
 const SIRA_DEGERLERI: Readonly<Record<string, (e: IzlemeEmri) => string | number | null>> = {
   acilma: (e) => e.acilma, baslama: (e) => e.baslama, bitis: (e) => e.bitis, iptal: (e) => e.iptal,
@@ -124,7 +130,7 @@ const sutunlar = (resimler: ReadonlyMap<number, KucukResim>, smartes: SmartesSut
     } },
   // Planlamada en çok bakılan tarihler ilk ekranda, Durum'un hemen ardından (4081-2); termin telefon kartında da görünür.
   { anahtar: 'termin', kartta: true, baslik: 'Termin', kirilmaz: true, sirala: true, csv: (e) => e.termin ?? null,
-    suzgecMetni: (e) => (e.termin == null ? null : tarihMetni(e.termin)), hucre: (e) => (e.termin == null ? YOK : tarihMetni(e.termin)) },
+    suzgecMetni: (e) => (e.termin == null ? null : tarihMetni(e.termin)), hucre: terminHucresi },
   zamanSutunu('planBaslangic', 'Planlanan başlangıç', (e) => e.planBaslangic ?? null),
   zamanSutunu('planBitis', 'Planlanan bitiş', (e) => e.planBitis ?? null),
   { anahtar: 'adet', kartta: true, baslik: 'Emir adedi', hizala: 'sag', mono: true, kirilmaz: true, sirala: true, hucre: (e) => e.adet },

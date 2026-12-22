@@ -13,7 +13,7 @@ import { CizimSecici, TalepCizimleri, cizimBagla, type SecilenCizim } from './Ci
 import { AlternatifKartlari, useVarsayilanIsaretler } from './AlternatifKartlari.tsx';
 import { KabulSinirlari, useKabulZarfi } from './KabulSinirlari.tsx';
 import { LogoHizmetBolumu } from './LogoHizmetBolumu.tsx';
-import { KART_SAYFASI, SURE, adettenKg, anahtarlar, cagri, kartKarsiligi, karsilikYaz, parcaKg } from './ortak.ts';
+import { KART_SAYFASI, SURE, adettenKg, anahtarlar, cagri, kartKarsiligi, karsilikYaz, musteriTerminiMetni, parcaKg } from './ortak.ts';
 import { TeslimiBol, TeslimleriTopla, type BolunenSatir } from './TeslimAraclari.tsx';
 import { bolunmusKalemler, teslimGrubu, toplamaPlani, type Birlesme, type TopluDuzen } from './teslim.ts';
 import './talep.css';
@@ -348,7 +348,8 @@ function SecilenMalzeme({ tur, k }: { tur: TalepTuru; k: KalemTaslagi }) {
 // teslimi bölme satırın altında açılan ayrıntıdadır: satır alta uzamaz.
 export interface KalemHatasi { malzeme?: string; miktar?: string }
 interface KalemOrtak {
-  tur: TalepTuru; sira: number; k: KalemTaslagi; emirSecenekleri: readonly { deger: string; baslik: string; no: string; parca: string }[];
+  tur: TalepTuru; sira: number; k: KalemTaslagi;
+  emirSecenekleri: readonly { deger: string; baslik: string; no: string; parca: string; musteriTermini: string | null }[];
   emirDegisir: boolean; degistir: (d: Partial<KalemTaslagi>) => void; hata: KalemHatasi;
 }
 const kalemBirimi = (k: KalemTaslagi): string | null => k.kart?.birim ?? (k.mevcut ? k.birim : null);
@@ -411,7 +412,7 @@ function KalemHucresi({ sutun, ...o }: KalemOrtak & { sutun: string }) {
       ? <input className="tc-alan-kutu sa-talep-birim" aria-label="Birim" value={k.birim} maxLength={20} required placeholder={tur === 'hizmet' ? 'saat' : 'adet'} onChange={(e) => degistir({ birim: e.target.value })} />
       : <span className="sa-talep-not">–</span>;
   }
-  if (sutun === 'termin') return <input className="tc-alan-kutu" type="date" aria-label="Termin" value={k.termin} onChange={(e) => degistir({ termin: e.target.value })} />;
+  if (sutun === 'termin') return <input className="tc-alan-kutu" type="date" aria-label="Kalemin ihtiyaç tarihi" value={k.termin} onChange={(e) => degistir({ termin: e.target.value })} />;
   const secilenEmir = emirSecenekleri.find((e) => e.deger === k.emirId);
   return (
     <>
@@ -441,7 +442,7 @@ function KalemAyrintisi({ tur, sira, k, emirSecenekleri, degistir, bol }: KalemO
       {/* 4546: önce seçilen kart, sonra kalemin yazılan alanları yan yana (dar ekranda alt alta). */}
       <SecilenMalzeme tur={tur} k={k} />
       {/* Kutu dar ekranda numarayı kesebilir: tam numara ve parça burada yazılır. */}
-      {secilenEmir && <p className="sa-talep-not">Üretim emri: {secilenEmir.baslik}</p>}
+      {secilenEmir && <p className="sa-talep-not">Üretim emri: {secilenEmir.baslik}{secilenEmir.musteriTermini === null ? '' : `. ${musteriTerminiMetni(secilenEmir.musteriTermini, k.termin)}`}</p>}
       {k.kaynak && (
         <p className="sa-talep-not">{k.isEmriId !== null ? 'Bağ talebe taşınır; talep açılınca ön talep listeden düşer.' : k.satisSatiriId !== null ? 'Bağ talebe taşınır; talep açılınca kalem ön talep listesinden düşer. Kart siparişteki karttır.' : 'Talep açılınca miktarı ön talepten düşer; plan değişirse kalan yeniden hesaplanır.'}</p>
       )}
@@ -578,10 +579,12 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
     ...x, termin: tarih, ...(duzenlenen === null && x.mevcut === null && x.isEmriId === null ? { emirId } : {}),
   })));
   const projeEmri = emirId !== '' ? emirId : (kalemler.find((x) => x.emirId !== '')?.emirId ?? '');
-  const emirProjesi = (emirler.data?.emirler ?? []).find((e) => String(e.id) === projeEmri)?.proje ?? null;
+  const bagliEmir = (emirler.data?.emirler ?? []).find((e) => String(e.id) === projeEmri);
+  const emirProjesi = bagliEmir?.proje ?? null;
+  const emirTermini = bagliEmir?.musteriTermini ?? null;
   // Emir seçilince elle seçilen proje bırakılır: emir kalkınca eski seçim geri gelip gönderilmesin.
   useEffect(() => { if (projeEmri !== '') projeIdYaz(''); }, [projeEmri]);
-  const emirSecenekleri = (emirler.data?.emirler ?? []).map((e) => ({ deger: String(e.id), baslik: `${e.emirNo} · ${e.parcaNo} ${e.parcaAd}`, no: e.emirNo, parca: `${e.parcaNo} ${e.parcaAd}` }));
+  const emirSecenekleri = (emirler.data?.emirler ?? []).map((e) => ({ deger: String(e.id), baslik: `${e.emirNo} · ${e.parcaNo} ${e.parcaAd}`, no: e.emirNo, parca: `${e.parcaNo} ${e.parcaAd}`, musteriTermini: e.musteriTermini ?? null }));
   const gonder = useMutation({
     mutationFn: (govde: HizliAcGovdesi) =>
       tekrarKorumaliGonder((deneme) => cagri.post('/satin-alma-talepleri/hizli-ac', { govde, ...deneme, ...SURE }), { ...SURE, istekKimligi: govde.id }),
@@ -714,7 +717,8 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
               </FormHucre>
             )}
             <FormHucre genislik={duzenlenen === null ? 'kisa' : 'yarim'}>
-              <Girdi etiket="İstenen tarih" type="date" value={tarih} onChange={(e) => varsayilanTermin(e.target.value)} title="Kalemlere dolar; kalemde değiştirilebilir." />
+              <Girdi etiket="İhtiyaç tarihi" type="date" value={tarih} onChange={(e) => varsayilanTermin(e.target.value)} title="Kalemlere dolar; kalemde değiştirilebilir."
+                {...(emirTermini === null ? {} : { ipucu: musteriTerminiMetni(emirTermini, tarih) })} />
             </FormHucre>
             <FormHucre genislik={duzenlenen === null ? 'kisa' : 'yarim'}>
               <OneriliGirdi etiket="Kategori" deger={kategori} yaz={kategoriYaz} oneriler={kategoriler.data?.kategoriler ?? []} maxLength={60}
@@ -757,7 +761,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
               { anahtar: 'miktar', baslik: 'Miktar', genislik: 'kisa', zorunlu: true },
               ...(kalemler.some(adetVar) ? [{ anahtar: 'adet', baslik: 'Adet', genislik: 'kisa' as const }] : []),
               { anahtar: 'birim', baslik: 'Birim', genislik: 'dar' },
-              { anahtar: 'termin', baslik: 'Termin', genislik: 'kisa' },
+              { anahtar: 'termin', baslik: 'İhtiyaç tarihi', genislik: 'kisa' },
               { anahtar: 'emir', baslik: 'Üretim emri', genislik: 'kisa' },
             ]}
             satirlar={kalemler}
