@@ -52,6 +52,7 @@
 .tc-emir-ozetler .tc-emir-ozet-baslik { text-transform: none; letter-spacing: normal; }
 /* Dar sütunda sayı ya da saat tek başına alt satıra düşmez. */
 .tc-emir-ozetler .tc-emir-ozet-alt { text-wrap: balance; }
+.tc-emir-ozetler .tc-emir-ozet-alt > span { display: block; }
 .tc-emir-ozetler > [data-ton='uyari'] .tc-emir-ozet-deger { color: var(--hold); }
 .tc-emir-ozetler > [data-ton='hata'] .tc-emir-ozet-deger { color: var(--stop); }
 .tc-emir-ozetler progress { accent-color: var(--hazard); }

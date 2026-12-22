@@ -154,13 +154,16 @@ function suAnkiAdim(il: EmirIlerlemesi | null) {
   return a.find((x) => x.durum === 'calisiyor') ?? a.find((x) => x.durum === 'bekliyor') ?? null;
 }
 
+// Dar sütunda ayraç satır başına düşmez: önündeki kelimeye bağlıdır.
+const ayracBagli = (m: ReactNode): ReactNode => (typeof m === 'string' ? m.replaceAll(' · ', '\u00a0· ') : m);
+
 function Ozet({ baslik, simge, deger, alt, cubuk, ton }: { baslik: string; simge: SimgeAdi; deger: ReactNode; alt?: ReactNode; cubuk?: number | null; ton?: 'uyari' | 'hata' }) {
   return (
     <div className="tc-emir-ozet" data-ton={ton}>
       <span className="tc-emir-ozet-baslik"><Simge ad={simge} boyut="k" /> {baslik}</span>
       <b className="tc-emir-ozet-deger">{deger}</b>
       {cubuk !== undefined && cubuk !== null && <progress max={100} value={cubuk} aria-label={`${baslik} yüzde ${String(cubuk)}`} />}
-      {alt && <small className="tc-emir-ozet-alt">{alt}</small>}
+      {alt && <small className="tc-emir-ozet-alt">{ayracBagli(alt)}</small>}
     </div>
   );
 }
@@ -215,8 +218,8 @@ function OzetKutulari({ emir, veri, kayitlariAc, statu, bekleme, sonDurum }: {
       <div className="tc-emir-ozet">
         <span className="tc-emir-ozet-baslik"><Simge ad="clock" boyut="k" /> Son hareket</span>
         <b className="tc-emir-ozet-deger">{gecmisSon ? 'Geçmiş giriş' : son ? OLAY_ETIKETI[son.olay] : 'Henüz kayıt yok'}</b>
-        {gecmisSon && <small className="tc-emir-ozet-alt">{gecmisSon.giren} · {zamanMetni(gecmisSon.zaman)}</small>}
-        {!gecmisSon && son && <small className="tc-emir-ozet-alt">{kayitKisisi(son)} · {zamanMetni(son.zaman)}</small>}
+        {gecmisSon && <small className="tc-emir-ozet-alt"><span>{gecmisSon.giren}</span> <span>{zamanMetni(gecmisSon.zaman)}</span></small>}
+        {!gecmisSon && son && <small className="tc-emir-ozet-alt"><span>{kayitKisisi(son)}</span> <span>{zamanMetni(son.zaman)}</span></small>}
         {son && <Dugme simge="next" onClick={kayitlariAc}>Bütün kayıtlar</Dugme>}
       </div>
       {sonDurum.gorur && <SonDurumOzeti emirId={emir.id} emirNo={emir.emirNo} yazabilir={sonDurum.yazar} />}
@@ -322,7 +325,7 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
               </div>
               <span className="tc-emir-bas-parca">
                 <b>{emir.parcaNo}</b> {emir.parcaAd}
-                {emir.parcaRevizyonu !== undefined && <> <span className="tc-emir-rev" data-bos={emir.parcaRevizyonu === null ? '' : undefined}>{parcaRevMetni(emir.parcaRevizyonu)}</span></>}
+                {emir.parcaRevizyonu !== undefined && <> <span className="tc-emir-rev" data-bos={emir.parcaRevizyonu === null ? '' : undefined}>{emir.parcaRevizyonu === null ? 'Rev seçilmemiş' : parcaRevMetni(emir.parcaRevizyonu)}</span></>}
                 {emir.ustKayit === true && <small>Üst kayıt, partilerde üretilir</small>}
               </span>
             </div>
