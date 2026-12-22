@@ -1,9 +1,10 @@
 import { ARKON_SEKME_KAPILARI } from '#paylasilan/arkon-sekmeleri.ts';
 import type {
-  BakimBolumu, HazirlikBolumu, IS_DIKKATLERI, MAKINE_DIKKATLERI, MakineBolumu, PanoIsi, PanoMakineDurumu, SapmaBolumu, UretimPanosuCevabi,
+  BakimBolumu, HazirlikBolumu, IS_DIKKATLERI, MAKINE_DIKKATLERI, MakineBolumu, PanoIsi, PanoMakineDurumu, SapmaBolumu,
 } from '#paylasilan/sozlesme/uretim-panosu.ts';
 import { hazirlikUyarirMi, type HazirlikMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { tesisGunBasi } from '#paylasilan/tesis-zamani.ts';
+import type { PanoBolumleri } from '#paylasilan/uretim-hedefi.ts';
 
 // 4714: Üretim'in tek panosunun saf kuralları. Sayılar sahibi modüllerden gelir; burada yalnız birleştirilir, sıralanır ve sayılır.
 const kapi = (k: { islem: string; veya: readonly string[] }): readonly string[] => [k.islem, ...k.veya];
@@ -149,35 +150,15 @@ export function isSirasi(kuyruk: ReadonlyMap<number, number>): (a: SiralananIs, 
     || a.emirNo.localeCompare(b.emirNo, 'tr') || a.opNo - b.opNo;
 }
 
-type Bolumler = Pick<UretimPanosuCevabi, 'makine' | 'hedef' | 'sapma' | 'hazirlik' | 'bakim'>;
-export function isDikkati(isEmriId: number, b: Pick<Bolumler, 'sapma' | 'hazirlik'>): (typeof IS_DIKKATLERI)[number] | null {
+export function isDikkati(isEmriId: number, b: Pick<PanoBolumleri, 'sapma' | 'hazirlik'>): (typeof IS_DIKKATLERI)[number] | null {
   if (b.sapma?.isler.some((x) => x.isEmriId === isEmriId)) return 'sapma';
   const h = b.hazirlik?.isler.find((x) => x.isEmriId === isEmriId);
   if (h === undefined) return null;
   return h.eksik > 0 ? 'eksik' : h.uyari > 0 ? 'uyari' : h.ilkParca === 'bekliyor' ? 'ilk-parca' : null;
 }
-export function makineDikkati(m: { id: number; isler: readonly number[] }, b: Pick<Bolumler, 'makine' | 'sapma' | 'bakim'>): (typeof MAKINE_DIKKATLERI)[number] | null {
+export function makineDikkati(m: { id: number; isler: readonly number[] }, b: Pick<PanoBolumleri, 'makine' | 'sapma' | 'bakim'>): (typeof MAKINE_DIKKATLERI)[number] | null {
   if (b.makine?.durumlar.some((d) => d.makineId === m.id && d.hal === 'ariza')) return 'ariza';
   if (b.sapma?.isler.some((x) => m.isler.includes(x.isEmriId))) return 'sapma';
   if (b.makine?.cagrilar.some((c) => c.makineId === m.id)) return 'cagri';
   return b.bakim?.planlar.some((p) => p.makineId === m.id && p.durum !== 'var') ? 'bakim' : null;
-}
-
-const topla = (l: readonly (number | null)[]): number | null => {
-  const dolu = l.filter((x): x is number => x !== null);
-  return dolu.length === 0 ? null : dolu.reduce((a, b) => a + b, 0);
-};
-export function panoOzeti(b: Bolumler): UretimPanosuCevabi['ozet'] {
-  const durumda = (d: PanoMakineDurumu): number => b.makine?.durumlar.filter((x) => x.durum === d).length ?? 0;
-  const makineHedefleri = b.hedef?.kaynaklar.filter((k) => k.tur === 'makine') ?? [];
-  return {
-    makine: b.makine === null ? null : {
-      toplam: b.makine.durumlar.length, calisiyor: durumda('calisiyor'), plansizDurus: durumda('durdu'), planliDurus: durumda('planli-durus'),
-      acikCagri: b.makine.cagrilar.length, yukseltilenCagri: b.makine.cagrilar.filter((c) => c.yukseltildi).length, arizali: b.makine.durumlar.filter((d) => d.hal === 'ariza').length,
-    },
-    hedef: b.hedef === null ? null : { planlanan: topla(makineHedefleri.map((k) => k.planlanan)), yapilan: makineHedefleri.reduce((t, k) => t + k.yapilan, 0) },
-    sapma: b.sapma === null ? null : { is: b.sapma.isler.length, olay: b.sapma.olaylar.length + b.sapma.eksikIsler.length },
-    hazirlik: b.hazirlik === null ? null : { eksikIs: b.hazirlik.isler.filter((i) => i.eksik > 0).length, uyariliIs: b.hazirlik.isler.filter((i) => i.eksik === 0 && i.uyari > 0).length },
-    bakim: b.bakim === null ? null : { ariza: b.bakim.arizalar.length, geciken: b.bakim.planlar.filter((p) => p.durum === 'gecikti').length },
-  };
 }

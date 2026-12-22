@@ -1,0 +1,127 @@
+import { describe, expect, it } from 'vitest';
+import { HAZIRLIK_MADDE_BILGISI } from '../../../uretim-emirleri/disari.ts';
+import { baslikSatiri, dallar, dikkatAcikMi, dikkatKapali, dikkatMetni, hazirlikMetni, kutudaMi, kutuGorunumleri, makineBilgisi, satirlar, tesiseGore, type Bakis, type Kutu, type Satir } from './kurallar.ts';
+import { AN, ornekCevap } from './ornek.ts';
+import { ekipAdi, kumeler, sutunlariKur } from './sutunlar.tsx';
+
+// 4714: Üretim tablosunun kuralları. Veri uydurmadır (ornek.ts).
+const c = ornekCevap();
+const kur = (b: Bakis, x = c): Satir[] => satirlar(x, dallar(x, b));
+const adlar = (l: readonly Satir[]) => l.map((s) => `${s.ust.kod}:${String(s.is?.isEmriId ?? '-')}`);
+const dal = (b: Bakis, kod: string) => baslikSatiri(dallar(c, b).find((u) => u.kod === kod)!);
+const dikkat = (s: Satir) => dikkatMetni(c, s, HAZIRLIK_MADDE_BILGISI, Date.parse(AN), ekipAdi);
+
+describe('satırlar', () => {
+  it('makine bakışı: işi olmayan makine de satırdır, bölünmüş iş iki makinede, makinesi belli olmayan iş istasyon dalında', () => {
+    expect(adlar(kur('makine'))).toEqual(['ORN-M1:11', 'ORN-M1:12', 'ORN-M1:13', 'ORN-M2:13', 'ORN-M3:-', 'ORN-S2:14']);
+  });
+  it('emir bakışı: iş bir kez, operasyon sırasıyla; emir satırında adet toplanmaz', () => {
+    expect(adlar(kur('emir'))).toEqual(['ORN-UE-1:11', 'ORN-UE-1:13', 'ORN-UE-2:12', 'ORN-UE-3:14']);
+    expect(dal('emir', 'ORN-UE-1').hedef).toBeNull();
+  });
+  it('kişi bakışı: toplam sunucunun kişi satırıdır; işi olmayan hedefli kişi ve atanmamış işler görünür', () => {
+    expect(adlar(kur('kisi'))).toEqual(['ORN Kişi A:11', 'ORN Kişi A:13', 'ORN Kişi B:-', 'Atanmadı:12', 'Atanmadı:14']);
+    expect(dal('kisi', 'ORN Kişi A').hedef).toEqual({ planlanan: 40, yapilan: 12, fark: -5 });
+  });
+  it('bölünmüş işin hedefi makinede kendi payı, emirde paylarının toplamı; farkı bilinmeyen pay sıfır sayılmaz', () => {
+    const m = kur('makine').filter((s) => s.is?.isEmriId === 13).map((s) => s.hedef);
+    expect(m).toEqual([{ planlanan: 20, yapilan: 4, fark: null }, { planlanan: 30, yapilan: 6, fark: null }]);
+    expect(kur('emir').find((s) => s.is?.isEmriId === 13)!.hedef).toEqual({ planlanan: 50, yapilan: 10, fark: null });
+  });
+});
+
+describe('kutular', () => {
+  const kalan = (b: Bakis, k: Kutu) => adlar(kur(b).filter(kutudaMi(c, k)));
+  it('kutu, sayısını yazdığı kümeyi bırakır', () => {
+    expect(kalan('makine', 'calisan')).toEqual(['ORN-M1:11', 'ORN-M1:12', 'ORN-M1:13']);
+    expect(kalan('makine', 'duran')).toEqual(['ORN-M2:13']);
+    expect(kalan('makine', 'geride')).toEqual(['ORN-M1:11', 'ORN-M1:12', 'ORN-M1:13']);
+    expect(kalan('emir', 'geride')).toEqual(['ORN-UE-1:11']);
+    expect(kalan('emir', 'eksik')).toEqual(['ORN-UE-2:12']);
+    expect(kalan('emir', 'sapma')).toEqual(['ORN-UE-1:11']);
+    expect(kalan('makine', 'bakim')).toEqual(['ORN-M2:13', 'ORN-M3:-']);
+    expect(kalan('emir', 'cagri')).toEqual(['ORN-UE-1:13']);
+  });
+  it('sayılar ve birimleri; eksik ve sapan iş sayısı süzülen iş sayısıdır', () => {
+    const g = kutuGorunumleri(c);
+    expect(g.map((x) => [x.kutu, x.deger, x.alt])).toEqual([
+      ['calisan', '1 / 3', 'OEE %50'], ['geride', '22 / 90', '1 makine geride'], ['duran', '1', '0 planlı duruş'], ['eksik', '1', '1 iş uyarılı'],
+      ['sapma', '1', '0 açık olay'], ['bakim', '2', '1 arıza, 1 geciken bakım'], ['cagri', '1', '1 yükseltildi'],
+    ]);
+    for (const k of ['eksik', 'sapma'] as const) expect(String(kalan('emir', k).length)).toBe(g.find((x) => x.kutu === k)!.deger);
+  });
+  it('planı olmayan günün hedefi çizgidir, sıfır değil', () => {
+    const p = { ...c, ozet: { ...c.ozet, hedef: { ...c.ozet.hedef!, planlanan: null } } };
+    expect(kutuGorunumleri(p).find((x) => x.kutu === 'geride')!.deger).toBe('22 / —');
+  });
+  it('makinesi yazılmamış çağrı istasyonunun makinelerine düşer', () => {
+    const p = { ...c, makine: { ...c.makine!, cagrilar: c.makine!.cagrilar.map((x) => ({ ...x, makineId: null, istasyonId: 2 })) } };
+    expect(p.makineler.filter((m) => makineBilgisi(p, m).cagrilar.length > 0).map((m) => m.kod)).toEqual(['ORN-M3']);
+  });
+  it('kapalı bölümün kutusu ve sütun kümesi yoktur', () => {
+    const k = ornekCevap(['hazirlik', 'bakim', 'makine']);
+    expect(kutuGorunumleri(k).map((x) => x.kutu)).toEqual(['geride', 'sapma']);
+    expect(kumeler(k)).toEqual(['ozet', 'plan', 'sapma', 'hepsi']);
+  });
+});
+
+describe('tesis seçimi', () => {
+  it('kalan makine ve işlerden yeniden sayar; tesis OEE\'si uydurulmaz, seçim yokken sunucununki durur', () => {
+    const t = tesiseGore(c, (kod) => kod === 'ORN-S2');
+    expect(t.makineler.map((m) => m.id)).toEqual([3]);
+    expect(t.isler.map((i) => i.isEmriId)).toEqual([14]);
+    expect(t.ozet).toEqual({
+      makine: { toplam: 1, calisiyor: 0, plansizDurus: 0, planliDurus: 0, acikCagri: 0, yukseltilenCagri: 0, arizali: 0 },
+      hedef: { planlanan: null, yapilan: 0 }, sapma: { is: 0, olay: 0 }, hazirlik: { eksikIs: 0, uyariliIs: 0 }, bakim: { ariza: 0, geciken: 1 },
+    });
+    expect(t.makine!.oee.tesis.oee).toBeNull();
+    expect(t.hedef!.kaynaklar.map((k) => k.ad)).toEqual(['ORN Kişi B']);
+    expect(tesiseGore(c, null).ozet).toEqual(c.ozet);
+    expect(tesiseGore(c, null).makine!.oee.tesis.oee).toBe(0.5);
+  });
+});
+
+describe('yazılar', () => {
+  it('iş satırının dikkati: sapma süresiyle, tek eksik adıyla, uyarı ve ilk parça', () => {
+    const m = Object.fromEntries(kur('emir').map((s) => [s.is!.isEmriId, dikkat(s)]));
+    expect(m[11]!.metin).toMatch(/^\S.* 1 sa 35 dk$/);
+    expect(m[12]).toEqual({ metin: 'Malzeme yok', ton: 'stop' });
+    expect(m[13]).toEqual({ metin: '1 madde uyarılı', ton: 'hold' });
+    expect(m[14]).toEqual({ metin: 'İlk parça bekliyor', ton: 'hold' });
+  });
+  it('uyarısı olmayan satır, göremediği bölümü adıyla yazar; hepsi kapalıysa sütun yoktur', () => {
+    const bul = (k: Parameters<typeof ornekCevap>[0], b: Bakis, is: boolean) => { const p = ornekCevap(k); return dikkatKapali(p, satirlar(p, dallar(p, b)).find((s) => (s.is !== null) === is) ?? baslikSatiri(dallar(p, b)[0]!)); };
+    expect(bul([], 'makine', true)).toBeNull();
+    expect(bul(['hazirlik', 'bakim'], 'makine', true)).toBe('Yetki dışı: hazırlık');
+    expect(bul(['hazirlik', 'bakim'], 'makine', false)).toBe('Yetki dışı: arıza ve bakım');
+    expect(bul(['bakim', 'sapma', 'makine'], 'makine', false)).toBe('Yetki dışı: arıza ve bakım, sapma, çağrı');
+    expect(bul(['bakim', 'hedef'], 'emir', false)).toBeNull();
+    expect(dikkatAcikMi(ornekCevap(['sapma', 'hazirlik']), 'emir')).toBe(false);
+    expect(dikkatAcikMi(ornekCevap(['sapma', 'hazirlik']), 'makine')).toBe(true);
+    expect(dikkatAcikMi(ornekCevap(['sapma']), 'emir')).toBe(true);
+  });
+  it('dikkat sütunu: bütün kaynakları kapalıysa kurulmaz; dışa aktarılan metin de görünmeyen bölümü yazar', () => {
+    const p = ornekCevap(['sapma', 'hazirlik']);
+    const sutun = (b: Bakis) => sutunlariKur(p, b, Date.parse(AN)).find((s) => s.anahtar === 'dikkat');
+    expect(sutun('emir')).toBeUndefined();
+    const csv = sutun('makine')?.csv;
+    expect(csv ? csv(satirlar(p, dallar(p, 'makine')).find((s) => s.is !== null)!) : null).toBe('Yetki dışı: sapma, hazırlık');
+  });
+  it('makine satırının dikkati: arıza başlığı, geciken bakım; işlerinin sapması', () => {
+    expect(dikkat(dal('makine', 'ORN-M2'))).toEqual({ metin: 'Arıza: İş mili sesi', ton: 'stop' });
+    expect(dikkat(dal('makine', 'ORN-M3'))).toEqual({ metin: 'Bakım gecikti', ton: 'hold' });
+    expect(dikkat(dal('makine', 'ORN-M1'))!.ton).toBe('stop');
+  });
+  it('hazırlık yazısı: dalda iş, işte madde sayar', () => {
+    expect(hazirlikMetni(c, dal('makine', 'ORN-M1'))).toEqual({ metin: '1 iş eksik', ton: 'stop' });
+    expect(hazirlikMetni(c, dal('makine', 'ORN-M2'))).toEqual({ metin: '1 iş uyarılı', ton: 'hold' });
+    expect(hazirlikMetni(c, dal('makine', 'ORN-M3'))).toBeNull();
+    expect(hazirlikMetni(c, kur('emir')[0]!)).toEqual({ metin: '1 / 1 madde', ton: 'run' });
+  });
+  it('en yakın bakım: hiç yapılmamış plan önce gelir', () => {
+    const y = ornekCevap();
+    y.bakim!.planlar.push({ id: 'p3', makineId: 1, baslik: 'Kayış', sonraki: null, kalanGun: null, durum: 'gecikti' });
+    expect(makineBilgisi(y, y.makineler[0]!).bakim!.id).toBe('p3');
+    expect(makineBilgisi(c, c.makineler[0]!).bakim!.id).toBe('p2');
+  });
+});

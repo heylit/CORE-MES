@@ -42,7 +42,7 @@ describe('Yeni Arkon ekranı (iskelet)', () => {
     expect(screen.queryByText(YENI_EKRAN_ILETISI, { exact: false })).toBeNull();
   }, 20000);
 
-  it('yöneticide kök adres Hazırlık\'a gider (4487); Pano Üretim\'in sekmesidir, menü şeridini çizmez (553 1 a)', async () => {
+  it('yöneticide kök adres Hazırlık\'a gider (4487); Üretim ilk sekmesi Tablo\'yla açılır (4714), menü şeridini çizmez (553 1 a)', async () => {
     sunucuKur(YONETICI);
     arkonAc('/arkon');
     expect((await bolum('Hazırlık')).getAttribute('data-sayfa')).toBe('hazirlik');
@@ -51,7 +51,7 @@ describe('Yeni Arkon ekranı (iskelet)', () => {
     sunucuKur(YONETICI);
     arkonAc('/arkon/uretim');
     const pano = await bolum('Üretim');
-    expect(await sekmesi(pano)).toBe('pano');
+    expect(await sekmesi(pano)).toBe('tablo');
     // Menü adı da "Üretim"dir: tek "Üretim" sekme şeridi sayfanın bölüm sekmeleridir, menünün kopyası çizilmez.
     const seritler = screen.getAllByRole('tablist', { name: 'Üretim' });
     expect(seritler).toHaveLength(1);

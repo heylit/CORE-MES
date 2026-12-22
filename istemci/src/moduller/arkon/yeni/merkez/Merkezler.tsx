@@ -30,6 +30,7 @@ export interface Bolum {
 
 const yukle = <M extends Record<string, unknown>>(f: () => Promise<M>, ad: keyof M & string) =>
   lazy(async () => ({ default: (await f())[ad] as ComponentType<ArkonEkranOzellikleri> }));
+const tablo = () => import('../uretim-panosu/UretimPanosu.tsx');
 const pano = () => import('../pano/PanoSayfasi.tsx');
 const kuyruk = () => import('../pano/PlanKuyrugu.tsx');
 const anomali = () => import('../pano/AnomaliSayfasi.tsx');
@@ -42,7 +43,8 @@ const PlanKuyruguEkrani = yukle(kuyruk, 'PlanKuyruguSayfasi');
 const KuyrukEkrani = yukle(kuyruk, 'KuyrukSayfasi');
 
 export const URETIM_BOLUMLERI: readonly Bolum[] = [
-  { anahtar: 'pano', baslik: 'Pano', simge: 'grid', ekran: yukle(pano, 'PanoSayfasi'), sayfa: 'pano', tesis: true },
+  { anahtar: 'tablo', baslik: 'Tablo', simge: 'grid', ekran: yukle(tablo, 'UretimPanosu'), sayfa: 'pano', tesis: true },
+  { anahtar: 'pano', baslik: 'Pano', simge: 'gauge', ekran: yukle(pano, 'PanoSayfasi'), sayfa: 'pano', tesis: true },
   { anahtar: 'hedef', baslik: 'Günlük hedef', simge: 'target', ekran: yukle(hedef, 'GunlukHedef'), sayfa: 'pano', tesis: true },
   { anahtar: 'kuyruk', baslik: 'Kuyruk', simge: 'list', ekran: PlanKuyruguEkrani, sayfa: 'planlama', tesis: true },
   { anahtar: 'sapmalar', baslik: 'Sapmalar', simge: 'alert', ekran: yukle(anomali, 'AnomaliSayfasi'), sayfa: 'anomali' },

@@ -35,10 +35,10 @@ test.describe('A0 iskelet', () => {
     await expect(serit.getByRole('link', { name: 'Operatör' })).toHaveCount(0);
     await expect(serit.getByRole('link', { name: 'Kuyruk', exact: true })).toHaveCount(0);
     // Üretim'de bağlantı, saat ve tema sekmelerin yanında bir kez (4487 D4); sekmelerin kendi bandı yok.
-    await expect(page.getByRole('region', { name: 'Üretim' }).getByRole('heading', { name: 'Fabrika panosu' })).toHaveCount(1);
+    await expect(page.getByRole('region', { name: 'Üretim tablosu' })).toBeVisible();
     await expect(page.locator('.tc-ay-bant')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Tema değiştir' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Üretim' }).getByRole('tab', { name: 'Pano' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('region', { name: 'Üretim', exact: true }).getByRole('tab', { name: 'Tablo' })).toHaveAttribute('aria-selected', 'true');
     await serit.getByRole('link', { name: /^Hazırlık/ }).click();
     const hazirlik = page.getByRole('region', { name: 'Hazırlık' });
     await expect(page).toHaveURL(/\/arkon\/hazirlik$/);
@@ -476,7 +476,7 @@ const belgeYazmalari = (l: readonly string[]) => l.filter((y) => /^POST \/api\/a
 
 // 4487: eski sayfalar sekmedir; her sekme kendi adresiyle (?bolum=) açılır.
 for (const [parca, sayfalar] of [
-  ['A3 Üretim sekmeleri', [['uretim?bolum=pano', 'Üretim', 'pano'], ['uretim?bolum=kuyruk', 'Üretim', 'kuyruk'], ['uretim?bolum=sapmalar', 'Üretim', 'sapmalar'], ['uretim?bolum=bakim', 'Üretim', 'bakim']]],
+  ['A3 Üretim sekmeleri', [['uretim?bolum=tablo', 'Üretim', 'tablo'], ['uretim?bolum=pano', 'Üretim', 'pano'], ['uretim?bolum=kuyruk', 'Üretim', 'kuyruk'], ['uretim?bolum=sapmalar', 'Üretim', 'sapmalar'], ['uretim?bolum=bakim', 'Üretim', 'bakim']]],
   ['A4 Raporlar', [['raporlar', 'Raporlar', 'raporlar'], ['raporlar?bolum=aktarim', 'Raporlar', 'aktarim']]],
 ] as const) {
   test.describe(parca, () => {
@@ -485,7 +485,7 @@ for (const [parca, sayfalar] of [
         test(`${ad} › ${sekme} ${String(genislik)} genişlikte açılır, taşmaz, açılışta yazmaz`, async ({ page, ag, ac }) => {
           await page.setViewportSize({ width: genislik, height: 900 });
           await ac(`/arkon/${anahtar}`);
-          const bolum = page.getByRole('region', { name: ad });
+          const bolum = page.getByRole('region', { name: ad, exact: true });
           await expect(bolum.locator(`[data-bolum="${sekme}"]`)).toBeVisible();
           await expect(bolum.getByRole('heading').first()).toBeAttached();
           expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
@@ -752,12 +752,12 @@ async function acikSekmeler(page: Page, sayfa: string): Promise<string[]> {
 
 // Operatör Kuyruk yetkisiyle iş panosunu açar (4082, 4705).
 const YENIDE_ACILAN: Readonly<Record<Hesap, readonly string[]>> = {
-  'ornek.yonetici': ['hazirlik', 'hazirlik:isler', 'uretim', 'uretim:pano', 'uretim:hedef', 'uretim:kuyruk', 'uretim:sapmalar', 'uretim:bakim', 'raporlar', 'raporlar:raporlar', 'raporlar:aktarim', 'cizim', 'ayarlar', 'operator'],
-  'ornek.mudur': ['uretim', 'uretim:pano', 'uretim:hedef', 'uretim:kuyruk', 'uretim:sapmalar', 'uretim:bakim', 'raporlar', 'raporlar:raporlar', 'raporlar:aktarim', 'ayarlar', 'operator'],
-  'ornek.planlama': ['hazirlik', 'hazirlik:isler', 'uretim', 'uretim:pano', 'uretim:hedef', 'uretim:kuyruk', 'uretim:sapmalar', 'raporlar', 'raporlar:raporlar', 'raporlar:aktarim', 'cizim', 'ayarlar'],
+  'ornek.yonetici': ['hazirlik', 'hazirlik:isler', 'uretim', 'uretim:tablo', 'uretim:pano', 'uretim:hedef', 'uretim:kuyruk', 'uretim:sapmalar', 'uretim:bakim', 'raporlar', 'raporlar:raporlar', 'raporlar:aktarim', 'cizim', 'ayarlar', 'operator'],
+  'ornek.mudur': ['uretim', 'uretim:tablo', 'uretim:pano', 'uretim:hedef', 'uretim:kuyruk', 'uretim:sapmalar', 'uretim:bakim', 'raporlar', 'raporlar:raporlar', 'raporlar:aktarim', 'ayarlar', 'operator'],
+  'ornek.planlama': ['hazirlik', 'hazirlik:isler', 'uretim', 'uretim:tablo', 'uretim:pano', 'uretim:hedef', 'uretim:kuyruk', 'uretim:sapmalar', 'raporlar', 'raporlar:raporlar', 'raporlar:aktarim', 'cizim', 'ayarlar'],
   'ornek.operator1': ['uretim', 'uretim:kuyruk', 'operator'],
   'ornek.operator2': ['uretim', 'uretim:kuyruk', 'operator'],
-  'ornek.kalite': ['uretim', 'uretim:pano', 'uretim:hedef', 'raporlar', 'raporlar:raporlar', 'ayarlar', 'operator'],
+  'ornek.kalite': ['uretim', 'uretim:tablo', 'uretim:pano', 'uretim:hedef', 'raporlar', 'raporlar:raporlar', 'ayarlar', 'operator'],
   'ornek.depo': ['operator'],
   'ornek.satis': [],
   'ornek.satinalma': [],

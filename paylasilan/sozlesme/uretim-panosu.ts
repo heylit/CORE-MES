@@ -52,6 +52,8 @@ export const makineBolumu = z.object({
     hal: z.enum(['calisir', 'ariza', 'bakim']),
     // Süren ya da bir gün içinde başlayacak ilk planlı duruş.
     planliDurus: z.object({ baslik: z.string(), baslangic: zamanSemasi, bitis: zamanSemasi }).nullable(),
+    // Bugün makinede girilen hurda ve ret; günün neti düzeltmeyle eksiye düşebilir.
+    bugunHatali: z.number().int(),
   })),
   // Bugünün sunucu OEE'si (OEE sayfasıyla aynı hesap); oranlar 0-1 arasındadır.
   oee: z.object({ tesis: oeeOranlari, makineler: z.array(oeeOranlari.extend({ makineId: kimlik })) }),

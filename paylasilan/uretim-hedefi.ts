@@ -1,6 +1,7 @@
 // 4640: üretim hedefi tek hesaptır. Üretim Terminali (vardiya hedefi, 4637) ve Üretim > Günlük Hedef sayfası (plan yerleşiminden
 // günlük hedef, iş başlayınca kesinleşen hedef) aynı fonksiyonu kullanır; iki ekranda aynı iş için farklı sayı çıkmasın (fark 4).
 // Saf ve deterministiktir: aynı girdiyle her açılışta aynı sayı; hedef kayda yazılmaz.
+import type { PanoMakineDurumu, UretimPanosuCevabi } from './sozlesme/uretim-panosu.ts';
 
 export type An = string | number | Date;
 export interface Aralik { baslangic: An; bitis: An }
@@ -90,4 +91,26 @@ export function uretimHedefi(g: UretimHedefiGirdisi): UretimHedefi {
     planaGore = yapilan - Math.min(hedef, adet(gecenDk - hazirlikDk, g.cevrimSn, parca));
   }
   return { hedef, netDk, hazirlikDk, yapilan, kalan: Math.max(0, hedef - yapilan), planaGore };
+}
+
+// Üretim tablosunun (4714) kutu sayıları: hedef toplamı ve onunla aynı satırdaki durum sayıları. Sunucu bütün kümeden, ekran seçili tesisin kümesinden aynı kuralla sayar. Kapalı bölüm null kalır.
+export type PanoBolumleri = Pick<UretimPanosuCevabi, 'makine' | 'hedef' | 'sapma' | 'hazirlik' | 'bakim'>;
+
+const topla = (l: readonly (number | null)[]): number | null => {
+  const dolu = l.filter((x): x is number => x !== null);
+  return dolu.length === 0 ? null : dolu.reduce((a, b) => a + b, 0);
+};
+export function panoOzeti(b: PanoBolumleri): UretimPanosuCevabi['ozet'] {
+  const durumda = (d: PanoMakineDurumu): number => b.makine?.durumlar.filter((x) => x.durum === d).length ?? 0;
+  const makineHedefleri = b.hedef?.kaynaklar.filter((k) => k.tur === 'makine') ?? [];
+  return {
+    makine: b.makine === null ? null : {
+      toplam: b.makine.durumlar.length, calisiyor: durumda('calisiyor'), plansizDurus: durumda('durdu'), planliDurus: durumda('planli-durus'),
+      acikCagri: b.makine.cagrilar.length, yukseltilenCagri: b.makine.cagrilar.filter((c) => c.yukseltildi).length, arizali: b.makine.durumlar.filter((d) => d.hal === 'ariza').length,
+    },
+    hedef: b.hedef === null ? null : { planlanan: topla(makineHedefleri.map((k) => k.planlanan)), yapilan: makineHedefleri.reduce((t, k) => t + k.yapilan, 0) },
+    sapma: b.sapma === null ? null : { is: b.sapma.isler.length, olay: b.sapma.olaylar.length + b.sapma.eksikIsler.length },
+    hazirlik: b.hazirlik === null ? null : { eksikIs: b.hazirlik.isler.filter((i) => i.eksik > 0).length, uyariliIs: b.hazirlik.isler.filter((i) => i.eksik === 0 && i.uyari > 0).length },
+    bakim: b.bakim === null ? null : { ariza: b.bakim.arizalar.length, geciken: b.bakim.planlar.filter((p) => p.durum === 'gecikti').length },
+  };
 }

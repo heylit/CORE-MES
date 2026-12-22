@@ -11,7 +11,7 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); window.l
 const is = (o: Partial<IsHedefi> = {}): IsHedefi => ({
   isEmriId: 11, emirNo: 'ORN-UE-1', parcaNo: 'ORN-P-1', parcaAd: 'ORN Parça', opNo: 10, opAd: 'Freze',
   planBaslangic: '2026-12-21T05:00:00.000Z', planBitis: '2026-12-21T14:00:00.000Z', durum: 'calisiyor', baslama: '2026-12-21T06:00:00.000Z',
-  planlanan: 96, kesin: 84, yapilan: 2, planDisi: false, neden: null, ...o,
+  planlanan: 96, kesin: 84, yapilan: 2, planaGore: -4, planDisi: false, neden: null, ...o,
 });
 const kaynak = (o: Partial<KaynakHedefi> = {}): KaynakHedefi => ({
   tur: 'makine', id: 1, kod: 'ORN-M1', ad: 'ORN Makine 1', istasyon: 'ORN İst', isMerkeziId: 1, vardiya: '08:00–17:00', vardiyaDk: 510,
