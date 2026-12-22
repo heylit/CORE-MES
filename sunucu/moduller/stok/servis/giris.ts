@@ -262,7 +262,7 @@ async function malKabulBildir(db: Db, kisiId: number, no: string, girenler: read
   const tedarikci = tekDeger(girenler.map((x) => x.tedarikci));
   const gkkVar = girenler.some((x) => x.gkk);
   await bildirimGonder(db, {
-    tur: 'stok.mal-kabul-yapildi', baslik: `Mal kabul ${no}: ${kalemMetni(girenler)}`.slice(0, 200),
+    tur: 'stok.mal-kabul-yapildi', kayitNo: no, baslik: `Mal kabul ${no}: ${kalemMetni(girenler)}`.slice(0, 200),
     metin: `${tedarikci === null ? '' : `${tedarikci}. `}${gkkVar ? 'Giriş kontrolü bekleyen kalem var.' : 'Kalemler kabul alanında.'}`,
     haric: kisiId, kaynakKimlik: no,
     alanlar: { tedarikci, malzeme_kodu: tekDeger(girenler.map((x) => x.kod)), gkk: gkkVar ? 'var' : 'yok' },
@@ -271,7 +271,7 @@ async function malKabulBildir(db: Db, kisiId: number, no: string, girenler: read
 async function gkkBekliyorBildir(db: Db, kisiId: number, no: string, girenler: readonly GirenSatir[]): Promise<void> {
   for (const x of girenler.filter((y) => y.gkk)) {
     await bildirimGonder(db, {
-      tur: 'stok.gkk-bekliyor', baslik: `GKK bekliyor: ${x.ad ?? x.kod ?? 'malzeme'}`.slice(0, 200),
+      tur: 'stok.gkk-bekliyor', kayitNo: no, baslik: `GKK bekliyor: ${x.ad ?? x.kod ?? 'malzeme'}`.slice(0, 200),
       metin: `${x.miktar}${x.birim ? ` ${x.birim}` : ''} karantinada, ${no}${x.tedarikci ? ` (${x.tedarikci})` : ''}.`,
       haric: kisiId, kaynakKimlik: gkkKaynagi(x.satirId), alanlar: { tedarikci: x.tedarikci, malzeme_kodu: x.kod },
     });

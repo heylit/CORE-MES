@@ -810,21 +810,21 @@ async function kartOnayiBildir(db: Db, g: {
   if (g.onceki === 'onayda' && g.yeni !== 'onayda') await bildirimKapat(db, { tur: 'malzemeler.kart-onay-bekliyor', kaynakKimlik: g.kimlik });
   if (g.gonderildi) {
     await bildirimGonder(db, {
-      tur: 'malzemeler.kart-onay-bekliyor', baslik: `Onay bekleyen malzeme kartı: ${g.stokKodu}`, metin, yol: `/malzemeler?kart=${encodeURIComponent(g.kimlik)}`, kaynakKimlik: g.kimlik, haric: g.kisiId,
+      tur: 'malzemeler.kart-onay-bekliyor', kayitNo: g.stokKodu, baslik: `Onay bekleyen malzeme kartı: ${g.stokKodu}`, metin, yol: `/malzemeler?kart=${encodeURIComponent(g.kimlik)}`, kaynakKimlik: g.kimlik, haric: g.kisiId,
       alanlar: olayAlanlari('malzemeler.kart-onay-bekliyor', { stok_kodu: g.stokKodu }),
     });
   }
   // Geri çekme (ret damgasında `geri`) ret değildir; gönderen kendi kartını taslağa aldıysa `haric` onu düşürür.
   if (g.onceki === 'onayda' && g.yeni === 'taslak' && !g.geriCekildi && g.gonderenKisiId !== null) {
     await bildirimGonder(db, {
-      tur: 'malzemeler.kart-reddedildi', baslik: `Malzeme kartın reddedildi: ${g.stokKodu}`, metin, yol: '/malzemeler', kaynakKimlik: g.kimlik,
+      tur: 'malzemeler.kart-reddedildi', kayitNo: g.stokKodu, baslik: `Malzeme kartın reddedildi: ${g.stokKodu}`, metin, yol: '/malzemeler', kaynakKimlik: g.kimlik,
       kisiler: [g.gonderenKisiId], haric: g.kisiId,
     });
   }
   // 3478: onaylanan kart onaya göndereni haberdar eder (olay varsayılan kapalı).
   if (g.onceki === 'onayda' && g.yeni === 'aktif' && g.gonderenKisiId !== null) {
     await bildirimGonder(db, {
-      tur: 'malzemeler.kart-onaylandi', baslik: `Malzeme kartın onaylandı: ${g.stokKodu}`, metin, yol: `/malzemeler?kart=${encodeURIComponent(g.kimlik)}`, kaynakKimlik: g.kimlik,
+      tur: 'malzemeler.kart-onaylandi', kayitNo: g.stokKodu, baslik: `Malzeme kartın onaylandı: ${g.stokKodu}`, metin, yol: `/malzemeler?kart=${encodeURIComponent(g.kimlik)}`, kaynakKimlik: g.kimlik,
       kisiler: [g.gonderenKisiId], haric: g.kisiId,
     });
   }
@@ -837,7 +837,7 @@ async function talepGoreviniYaz(db: Db, g: { kimlik: string; stokKodu: string; a
   if (g.gorev.kapat) await bildirimKapat(db, { tur: 'malzemeler.degisiklik-talebi-bekliyor', kaynakKimlik: talepKaynagi(g.kimlik) });
   if (!g.gorev.ac) return;
   await bildirimGonder(db, {
-    tur: 'malzemeler.degisiklik-talebi-bekliyor', baslik: `Değişiklik talebi onay bekliyor: ${g.stokKodu}`, metin: g.ad ? `${g.stokKodu} · ${g.ad}` : g.stokKodu,
+    tur: 'malzemeler.degisiklik-talebi-bekliyor', kayitNo: g.stokKodu, baslik: `Değişiklik talebi onay bekliyor: ${g.stokKodu}`, metin: g.ad ? `${g.stokKodu} · ${g.ad}` : g.stokKodu,
     yol: `/malzemeler?kart=${encodeURIComponent(g.kimlik)}`, kaynakKimlik: talepKaynagi(g.kimlik), haric: g.kisiId,
   });
 }

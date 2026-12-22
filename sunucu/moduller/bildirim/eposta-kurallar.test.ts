@@ -1,15 +1,17 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { EPOSTA_KONULARI, EPOSTA_VARSAYILAN_DUZEN, EPOSTA_YER_TUTUCULARI, adrestekiOnayEylemi, onayEylemiYolu, turKonusu, turOnayi } from '#paylasilan/sozlesme/bildirim-eposta.ts';
-import { basliktanKayitNo } from './eposta.ts';
+import { EPOSTA_AKISLARI, EPOSTA_OLAY_SABLONLARI, olaySablonuBul } from '#paylasilan/sozlesme/eposta-olay-sablonlari.ts';
+import { BILDIRIM_TURLERI } from '#paylasilan/sozlesme/bildirim.ts';
+import { EPOSTA_KALEM_EN_COK, ayrintiHazirla, ayrintiOku, ayrintiSuz, ozetAyrintisi, type EpostaAyrintiGirdisi } from './eposta-ayrinti.ts';
 import {
-  EPOSTA_LOGO_EN_BUYUK, VARSAYILAN_SABLONLAR, bildirimAcikMi, epostaLogosu, kademeDegeri, sablonIcerigi, sablonYerTutucuHatasi, seritRengi, disKipMi, epostaKipi, bilinmeyenYerTutucular, epostaKur, kayitBaglantisi, kisiEpostaAlir, sablonDoldur, sessizMi,
+  BOS_AYRINTI_DEGERLERI, kaynakGondermeyeUygun, olayAkisi, olaySablonu, sablonSec, EPOSTA_LOGO_EN_BUYUK, VARSAYILAN_SABLONLAR, bildirimAcikMi, epostaLogosu, kademeDegeri, sablonIcerigi, sablonYerTutucuHatasi, seritRengi, disKipMi, epostaKipi, bilinmeyenYerTutucular, epostaKur, kayitBaglantisi, kisiEpostaAlir, sablonDoldur, sessizMi,
   konuEtiketi, sonrakiDenemeDk, turKademesi, varsayilanTetikleyici, yukseltmeCumlesi, type EpostaDegerleri,
 } from './kurallar.ts';
 
 const DEGER: EpostaDegerleri = {
   alici_adi: 'Deneme Kişi', olay: 'Satın alma talebi onay bekliyor', kayit_no: 'ORN-TLP-0042', tarih: '17.11.2026 09:30', gecikme_gunu: null,
-  istasyon: null, kayit_baglantisi: 'http://10.0.0.5:4100/satin-alma/onaylar', onem: 'Uyarı', kademe: null, kayit_basligi: null, zaman_araligi: null, yer: null, duzenleyen: null,
+  istasyon: null, kayit_baglantisi: 'http://10.0.0.5:4100/satin-alma/onaylar', onem: 'Uyarı', kademe: null, kayit_basligi: null, zaman_araligi: null, yer: null, duzenleyen: null, ...BOS_AYRINTI_DEGERLERI,
 };
 
 describe('e-posta kuralları (3397)', () => {
@@ -116,11 +118,138 @@ describe('e-posta kuralları (3397)', () => {
     assert.equal(disKipMi(''), false);
   });
 
-  test('BIL-49: başlıktan kayıt no yalnız ":" sonrası belge numarasıysa alınır; serbest metin alınmaz', () => {
-    assert.equal(basliktanKayitNo('Satın alma talebi onay bekliyor: ORN-TLP-0042'), 'ORN-TLP-0042');
-    assert.equal(basliktanKayitNo('Talep onaylandı: Rulman alımı'), null);
-    assert.equal(basliktanKayitNo('ORN-TLP-0042'), null);
-    assert.equal(basliktanKayitNo('Emir: 2026/118'), '2026/118');
+  // 4686
+  const AYRINTI: EpostaAyrintiGirdisi = {
+    varyant: 'teklif', firma: 'ORN-Tedarik A', bagliKayit: '3 teklif', sonTarih: '2026-12-30', oncelik: 'Acil', islemYapan: 'Deneme Kişi', sonuc: null,
+    kalemler: { basliklar: ['Malzeme', 'Miktar'], satirlar: [{ kod: 'ORN-M-1', ad: 'ORN Mil', hucreler: ['12 adet'] }, { kod: null, ad: 'ORN Kartsız', hucreler: ['0,25 kg'] }] },
+  };
+  const eposta = (tur: string, ek: Partial<Parameters<typeof epostaKur>[0]> = {}) => {
+    const olay = olaySablonuBul(tur.split('#')[0]!, tur.split('#')[1] ?? null)!;
+    return epostaKur({
+      sablon: olaySablonu(olay, VARSAYILAN_SABLONLAR['satin-alma']), baslik: olay.ad, onem: 'uyari', simgeVar: false, akis: olayAkisi(olay),
+      degerler: { ...DEGER, olay: olay.ad, firma: 'ORN-Tedarik A', bagli_kayit: '3 teklif', son_tarih: '30.12.2026', oncelik: 'Acil', islem_yapan: 'Deneme Kişi' }, ...ek,
+    });
+  };
+
+  test('BIL-61: her olay şablonu var olan türündür, tekildir, yalnız izinli yer tutucu ve var olan akış adımı kullanır, tutar istemez', () => {
+    const anahtarlar = EPOSTA_OLAY_SABLONLARI.map((x) => `${x.tur}#${x.varyant ?? ''}`);
+    assert.equal(new Set(anahtarlar).size, anahtarlar.length);
+    for (const x of EPOSTA_OLAY_SABLONLARI) {
+      assert.ok(x.tur in BILDIRIM_TURLERI, x.tur);
+      assert.deepEqual(bilinmeyenYerTutucular(`${x.ad}\n${x.govde}`), [], x.ad);
+      assert.ok(x.ad.length <= 80 && x.govde.length <= 2000, x.ad);
+      if (x.akis) assert.ok(x.akis[1] < EPOSTA_AKISLARI[x.akis[0]].length, x.ad);
+    }
+    assert.ok(!(EPOSTA_YER_TUTUCULARI as readonly string[]).some((y) => /tutar|fiyat/.test(y)));
+  });
+
+  test('BIL-61: konu olay adıyla başlar, akış şeridi bulunulan adımı söyler, satır adları olayındır; logo ve üst bant konunun şablonundan', () => {
+    const e = eposta('satin-alma.talep-onay-bekliyor#teklif');
+    assert.equal(e.konu, '[CORE MES] Tedarikçi teklifi alındı, onay bekliyor · ORN-TLP-0042');
+    assert.match(e.html, /4\/7 Karar<\/b> · sonra Sipariş/);
+    assert.match(e.metin, /Tedarikçi: ORN-Tedarik A/);
+    assert.match(e.metin, /İhtiyaç tarihi: 30\.12\.2026/);
+    const olay = olaySablonuBul('satin-alma.talep-onay-bekliyor', 'talep')!;
+    const s = olaySablonu(olay, { ...VARSAYILAN_SABLONLAR['satin-alma'], duzen: { ...EPOSTA_VARSAYILAN_DUZEN, ustBant: 'ORN Bant', tabloAdlari: { son_tarih: 'ORN Termin' } } });
+    assert.equal(s.duzen.ustBant, 'ORN Bant');
+    assert.deepEqual(s.duzen.tabloAdlari, { bagli_kayit: 'Üretim emri', son_tarih: 'ORN Termin' });
+  });
+
+  test('BIL-61: varyantsız ya da tanınmayan varyantlı olay konu şablonuna düşer', () => {
+    assert.equal(olaySablonuBul('satin-alma.talep-onay-bekliyor', null), undefined);
+    assert.equal(olaySablonuBul('satin-alma.talep-onay-bekliyor', 'yok'), undefined);
+    assert.equal(olayAkisi(undefined), null);
+  });
+
+  test('BIL-62: şablon sırası yönetici şablonu, olay şablonu, konu şablonu', () => {
+    const konu = VARSAYILAN_SABLONLAR['satin-alma'];
+    const ozel = { ...konu, govde: 'ORN özel' };
+    const olay = olaySablonuBul('satin-alma.talep-onay-bekliyor', 'talep');
+    assert.equal(sablonSec({ ozel, olay, konu }).govde, 'ORN özel');
+    assert.equal(sablonSec({ ozel: undefined, olay, konu }).govde, olay?.govde);
+    assert.equal(sablonSec({ ozel: undefined, olay: undefined, konu }).govde, konu.govde);
+  });
+
+  test('BIL-61: kalem tablosu HTML ve düz metinde; sınırı aşan kalem sayıyla yazılır', () => {
+    const satirlar = Array.from({ length: 13 }, (_, i) => ({ kod: `ORN-M-${String(i + 1)}`, ad: 'ORN Mil', hucreler: ['1 adet'] }));
+    const a = ayrintiHazirla({ kalemler: { basliklar: ['Malzeme', 'Miktar'], satirlar } });
+    assert.equal(a?.kalemler?.satirlar.length, EPOSTA_KALEM_EN_COK);
+    assert.equal(a?.kalemler?.toplam, 13);
+    const e = eposta('satin-alma.talep-onay-bekliyor#talep', { kalemler: a?.kalemler });
+    for (const x of [e.html, e.metin]) {
+      assert.match(x, /ORN-M-10\b/);
+      assert.doesNotMatch(x, /ORN-M-11\b/);
+      assert.match(x, /ve 3 kalem daha/);
+    }
+    for (const [n, gorunur] of [[EPOSTA_KALEM_EN_COK, false], [EPOSTA_KALEM_EN_COK + 1, true]] as const) {
+      const sinirda = eposta('satin-alma.talep-onay-bekliyor#talep', { kalemler: ayrintiHazirla({ kalemler: { basliklar: ['Malzeme', 'Miktar'], satirlar: satirlar.slice(0, n) } })?.kalemler });
+      for (const x of [sinirda.html, sinirda.metin]) assert.equal(/ve 1 kalem daha/.test(x), gorunur, String(n));
+      for (const x of [sinirda.html, sinirda.metin]) assert.equal(/kalem daha/.test(x), gorunur, String(n));
+    }
+  });
+
+  test('BIL-61: değer HTML olarak yorumlanmaz ve satır sonu konu satırına başlık ekleyemez', () => {
+    const kotu = 'ORN <img src=x>\r\nBcc: baska@ornek.local';
+    const a = ayrintiHazirla({ firma: kotu, kalemler: { basliklar: ['Malzeme', 'Miktar'], satirlar: [{ kod: null, ad: kotu, hucreler: ['1 <b>'] }] } });
+    assert.equal(a?.firma, 'ORN <img src=x> Bcc: baska@ornek.local');
+    const e = eposta('satin-alma.talep-onay-bekliyor#teklif', { kalemler: a?.kalemler, degerler: { ...DEGER, firma: a!.firma!, kayit_no: 'ORN-1\r\nBcc: baska@ornek.local' } });
+    assert.doesNotMatch(e.konu, /[\r\n]/);
+    assert.doesNotMatch(e.html, /<img src=x>/);
+    assert.match(e.html, /ORN &lt;img src=x&gt;/);
+    assert.match(e.html, /1 &lt;b&gt;/);
+  });
+
+  test('BIL-64: ayrıntı şeması kapalıdır: bilinmeyen alan (tutar), bozuk tarih ve uymayan hücre sayısı bütün ayrıntıyı düşürür; boş ayrıntı yazılmaz', () => {
+    assert.deepEqual(ayrintiHazirla(AYRINTI)?.kalemler?.satirlar[1], { ad: 'ORN Kartsız', hucreler: ['0,25 kg'] });
+    assert.equal(ayrintiHazirla({ ...AYRINTI, tutar: '100' } as EpostaAyrintiGirdisi), null);
+    assert.equal(ayrintiHazirla({ ...AYRINTI, sonTarih: '30.12.2026' }), null);
+    assert.equal(ayrintiHazirla({ kalemler: { basliklar: ['Malzeme', 'Miktar'], satirlar: [{ ad: 'ORN', hucreler: [] }] } }), null);
+    assert.equal(ayrintiHazirla({ firma: null, kalemler: { basliklar: ['Malzeme'], satirlar: [] } }), null);
+    assert.equal(ayrintiHazirla(undefined), null);
+    assert.equal(ayrintiOku({ firma: 'ORN', gerekce: 'x' }), null);
+  });
+
+  test('BIL-65: firma yalnız onu görebilen alıcıda; satışta sipariş, ötekinde satın alma ya da kalite okuması', () => {
+    const a = ayrintiHazirla(AYRINTI);
+    const firma = (tur: string, islemler: string[]) => ayrintiSuz(tur, a, { islemler, ayrintiliKip: true }).ayrinti?.firma;
+    assert.equal(firma('satin-alma.talep-onay-bekliyor', ['satin-alma.oku']), 'ORN-Tedarik A');
+    assert.equal(firma('satin-alma.talep-onay-bekliyor', ['satin-alma.onayla']), 'ORN-Tedarik A');
+    assert.equal(firma('satin-alma.talep-onay-bekliyor', ['satin-alma.talep-ac']), undefined);
+    assert.equal(firma('stok.gkk-bekliyor', ['kalite-merkezi.oku']), 'ORN-Tedarik A');
+    assert.equal(firma('stok.mal-kabul-yapildi', ['stok.oku', 'siparisler.oku']), undefined);
+    assert.equal(firma('siparisler.onay-bekliyor', ['siparisler.oku']), 'ORN-Tedarik A');
+    assert.equal(firma('siparisler.onay-bekliyor', ['satin-alma.oku']), undefined);
+    assert.equal(ayrintiSuz('stok.mal-kabul-yapildi', a, { islemler: [], ayrintiliKip: true }).ayrinti?.kalemler?.toplam, 2);
+  });
+
+  test('BIL-65: ayrıntısız kipte yetkili alıcıda da firma ve kalem adı yoktur; kalem sayısı, tarih ve öncelik kalır', () => {
+    const r = ayrintiSuz('satin-alma.talep-onay-bekliyor', ayrintiHazirla(AYRINTI), { islemler: ['satin-alma.oku'], ayrintiliKip: false });
+    assert.equal(r.ayrinti?.firma, undefined);
+    assert.equal(r.ayrinti?.kalemler, undefined);
+    assert.equal(r.kalemSayisi, 2);
+    assert.equal(r.ayrinti?.sonTarih, '2026-12-30');
+    assert.equal(r.ayrinti?.oncelik, 'Acil');
+  });
+
+  test('BIL-65: günlük özette satır eki firma, ilk kalem ve kalan sayıdır; aynı süzgeçten geçer', () => {
+    const satirlar = [{ kod: 'ORN-K1', ad: 'ORN Çubuk', hucreler: ['120 kg', '30.12.2026'] }, { kod: 'ORN-K2', ad: 'ORN Plaka', hucreler: ['4 adet', ''] }];
+    const ayrinti = ayrintiHazirla({ firma: 'ORN Firma', kalemler: { basliklar: ['Malzeme', 'Miktar', 'Termin'], satirlar } });
+    const ek = (islemler: string[], ayrintiliKip = true, a = ayrinti) => ozetAyrintisi(ayrintiSuz('satin-alma.talep-onay-bekliyor', a, { islemler, ayrintiliKip }));
+    assert.equal(ek(['satin-alma.oku']), 'ORN Firma · ORN Çubuk 120 kg ve 1 kalem daha');
+    assert.equal(ek([]), 'ORN Çubuk 120 kg ve 1 kalem daha');
+    assert.equal(ek(['satin-alma.oku'], false), '2 kalem');
+    assert.equal(ek(['satin-alma.oku'], true, ayrintiHazirla({ kalemler: { basliklar: ['Malzeme', 'Miktar', 'Termin'], satirlar: satirlar.slice(0, 1) } })), 'ORN Çubuk 120 kg');
+    assert.equal(ek(['satin-alma.oku'], true, null), null);
+  });
+
+  test('BIL-63: yapılmış görevin ilk e-postası da düşer; okunmuş haberin ilk e-postası gider, tekrarı düşer', () => {
+    const acik = { sinif: 'gorev' as const, okundu: null, arsivlendi: null, yapildi: null };
+    const haber = { ...acik, sinif: 'bilgi' as const, okundu: '2026-12-22' };
+    assert.equal(kaynakGondermeyeUygun({ tekrarNo: 0, kaynak: { ...acik, yapildi: '2026-12-22' } }), false);
+    assert.equal(kaynakGondermeyeUygun({ tekrarNo: 0, kaynak: acik }), true);
+    assert.equal(kaynakGondermeyeUygun({ tekrarNo: 0, kaynak: haber }), true);
+    assert.equal(kaynakGondermeyeUygun({ tekrarNo: 1, kaynak: haber }), false);
+    assert.equal(kaynakGondermeyeUygun({ tekrarNo: 1, kaynak: null }), true);
   });
 
   test('BIL-51 (3431 a): konu etiketi yalnız acil, onay ve kademede; kademe türden okunur', () => {
@@ -240,7 +369,7 @@ describe('e-posta kuralları (3397)', () => {
     assert.match(kacisli.html, /&lt;b&gt;ORN&lt;\/b&gt; &amp; Ortak/);
     assert.doesNotMatch(kacisli.html, /<b>ORN/);
     assert.doesNotMatch(kacisli.html, /<i>x/);
-    assert.match(ozel.metin, /Bu e-posta CORE MES gönderildi/);
+    assert.match(ozel.metin, /Bu e-posta CORE MES tarafından gönderildi/);
   });
 
   test('BIL-56 (3435-2): başlık ve alt bilgide de yalnız izinli yer tutucu', () => {

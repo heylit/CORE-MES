@@ -70,18 +70,18 @@ describe('3478 olay anahtarı (gerçek PostgreSQL)', () => {
   });
 
   test('kapalı olay yazılmaz; görev sınıfı Gelenler\'e ekran ortasız yazılır; ekip çağrısı her zaman gider', async () => {
-    assert.equal(await gonder({ tur: 'istasyonlar.makine-durdu', baslik: 'Makine durdu', yol: '/istasyonlar' }), 0);
+    assert.equal(await gonder({ tur: 'istasyonlar.makine-durdu', kayitNo: null, baslik: 'Makine durdu', yol: '/istasyonlar' }), 0);
     assert.deepEqual(await satirlar('istasyonlar.makine-durdu'), []);
-    assert.ok(await gonder({ tur: 'satin-alma.talep-onay-bekliyor', baslik: 'Onay bekleyen talep', yol: '/satin-alma/onaylar', kaynakKimlik: 't1' }) >= 1);
+    assert.ok(await gonder({ tur: 'satin-alma.talep-onay-bekliyor', kayitNo: null, baslik: 'Onay bekleyen talep', yol: '/satin-alma/onaylar', kaynakKimlik: 't1' }) >= 1);
     const gorev = await satirlar('satin-alma.talep-onay-bekliyor');
     assert.ok(gorev.length >= 1 && gorev.every((s) => !s.ortada), 'görev satırı yazıldı, ekran ortasına çıkmaz');
     // Onay bekleyen sipariş, teklif ve izin de sizden iş bekler (3478-2 a): kapalıyken Gelenler'e düşer.
     for (const [tur, yol] of [['siparisler.onay-bekliyor', '/siparisler'], ['siparisler.iskonto-onay-bekliyor', '/siparisler/teklifler'],
       ['siparisler.termin-onay-bekliyor', '/siparisler/teklifler'], ['ik.izin-onay-bekliyor', '/ik-islemlerim/onaylar']] as const) {
-      assert.ok(await gonder({ tur, baslik: 'Onay bekliyor', yol, kaynakKimlik: 'o1' }) >= 1, tur);
+      assert.ok(await gonder({ tur, kayitNo: null, baslik: 'Onay bekliyor', yol, kaynakKimlik: 'o1' }) >= 1, tur);
       assert.ok((await satirlar(tur)).every((s) => !s.ortada), tur);
     }
-    assert.equal(await gonder({ tur: 'arkon.ekip-cagrisi', baslik: 'Bakım çağrısı', yol: null, kaynakKimlik: 'c1', kisiler: [yoneticiId] }), 1);
+    assert.equal(await gonder({ tur: 'arkon.ekip-cagrisi', kayitNo: null, baslik: 'Bakım çağrısı', yol: null, kaynakKimlik: 'c1', kisiler: [yoneticiId] }), 1);
   });
 
   test('anahtar açılınca olay gider; eski sürümle 409; ayar işlemi olmayan 403; toplu kapatma', async () => {
@@ -90,7 +90,7 @@ describe('3478 olay anahtarı (gerçek PostgreSQL)', () => {
     assert.equal(ac.durum, 200, ac.metin);
     const satir = bildirimOlayAciklariCevabi.parse(ac.govde).satirlar.find((s) => s.tur === 'istasyonlar.makine-durdu');
     assert.deepEqual([satir?.acik, satir?.surum], [true, 1]);
-    assert.ok(await gonder({ tur: 'istasyonlar.makine-durdu', baslik: 'Makine durdu', yol: '/istasyonlar' }) >= 1);
+    assert.ok(await gonder({ tur: 'istasyonlar.makine-durdu', kayitNo: null, baslik: 'Makine durdu', yol: '/istasyonlar' }) >= 1);
     assert.equal((await istek('yonetici', 'POST', '/bildirimler/olaylar/istasyonlar.makine-durdu/degistir', { acik: false, surum: null })).durum, 409, 'satır varken boş sürüm');
     assert.equal((await istek('yonetici', 'POST', '/bildirimler/olaylar/istasyonlar.makine-durdu/degistir', { acik: false, surum: 7 })).durum, 409, 'eski sürüm');
     const toplu = await istek('yonetici', 'POST', '/bildirimler/olaylar/toplu', { turler: ['istasyonlar.makine-durdu', 'cnc-kurulum.takim-omru'], acik: false });
@@ -99,7 +99,7 @@ describe('3478 olay anahtarı (gerçek PostgreSQL)', () => {
     assert.equal(bildirimOlayAciklariCevabi.parse(toplu.govde).satirlar.find((s) => s.tur === 'istasyonlar.makine-durdu')?.surum, 2, 'toplu yazım sürümü artırır');
     assert.equal((await istek('yonetici', 'POST', '/bildirimler/olaylar/istasyonlar.makine-durdu/degistir', { acik: true, surum: 1 })).durum, 409, 'topludan önceki sürüm');
     await o().sahip.sorgu('DELETE FROM bildirim_kaydi');
-    assert.equal(await gonder({ tur: 'istasyonlar.makine-durdu', baslik: 'Makine durdu', yol: '/istasyonlar' }), 0);
+    assert.equal(await gonder({ tur: 'istasyonlar.makine-durdu', kayitNo: null, baslik: 'Makine durdu', yol: '/istasyonlar' }), 0);
     assert.equal((await istek('yonetici', 'POST', '/bildirimler/olaylar/toplu', { turler: ['arkon.ekip-cagrisi'], acik: false })).durum, 400, 'anahtarsız tür');
   });
 

@@ -27,6 +27,14 @@ export const BILDIRIM_AYARLARI = {
     baslik: 'Posta sunucusu türü',
     aciklama: 'Kurum içi sunucu ve yerel aktarıcı TMIV2_POSTA_SUNUCUSU adresini (kurum içi IP), dış posta servisi TMIV2_POSTA_DIS_SUNUCUSU adresini kullanır. Adresler sunucunun ortam ayarındadır; seçili türün adresi yoksa e-posta gönderilmez. Dış serviste TLS ve kullanıcı/parola zorunludur.',
   },
+  // 4686 (ADR 0015 ek 5): kurum içi sunucu ve yerel aktarıcıda ayrıntı her zaman yazılır; dış serviste yönetici açar.
+  'bildirim.eposta-dis-ayrinti': {
+    modul: 'bildirim',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'Firma ve malzeme ayrıntısı dış posta servisinden de gitsin',
+    aciklama: 'Kapalıyken dış posta servisinden giden e-postada tedarikçi, müşteri ve malzeme adı yazılmaz; kayıt no, tarih ve kalem sayısı yazılır. Fiyat hiçbir e-postada yazılmaz.',
+  },
   'bildirim.eposta-gonderen-adi': {
     modul: 'bildirim',
     tur: 'metin',

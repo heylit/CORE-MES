@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ComponentProps } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type {
@@ -82,11 +83,11 @@ function sunucuKur(kurumLogosu: string | null = null) {
   return { yazilanlar, okunanlar };
 }
 
-function ac() {
+function ac({ gonderimAyarlari = () => <p>Gönderim ayarları listesi</p> }: Partial<ComponentProps<typeof EpostaAyarlari>> = {}) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={istemci}>
-      <BildirimSaglayici><EpostaAyarlari gonderimAyarlari={() => <p>Gönderim ayarları listesi</p>} /></BildirimSaglayici>
+      <BildirimSaglayici><EpostaAyarlari gonderimAyarlari={gonderimAyarlari} /></BildirimSaglayici>
     </QueryClientProvider>,
   );
   // 3456: ilk sekme Şablonlar; sunucu sınamaları Sunucu sekmesinden başlar.
@@ -116,6 +117,15 @@ describe('E-posta ayarları (3397, 3435-3)', () => {
     expect(screen.getByText('Gönderim ayarları listesi')).toBeTruthy();
     expect(screen.queryByRole('textbox', { name: /Sunucu adresi/ })).toBeNull();
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Şablonlar', 'Belge e-postası', 'Sunucu', 'Gönderim defteri']);
+  });
+
+  it('4686: ayrıntıyı dış posta servisine açmak onay ister, kapatmak istemez', async () => {
+    sunucuKur();
+    ac({ gonderimAyarlari: ({ onayMetni }) => (
+      <ul>{[true, false].map((d) => <li key={String(d)}>{`${String(d)}: ${onayMetni?.('bildirim.eposta-dis-ayrinti', d) ?? 'onaysız'}`}</li>)}</ul>
+    ) });
+    expect(await screen.findByText(/^true: .*firma dışındaki sunucudan geçecek/)).toBeTruthy();
+    expect(screen.getByText('false: onaysız')).toBeTruthy();
   });
 
   it('deneme e-postası ve sınama uçlarını çağırır, sonucu bildirir', async () => {

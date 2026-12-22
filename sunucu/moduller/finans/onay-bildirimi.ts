@@ -21,7 +21,7 @@ async function guvenli(db: Db, gunluk: Gunluk | undefined, is: () => Promise<unk
 
 export function onayBekliyorBildir(db: Db, t: OnayTalebi, gunluk?: Gunluk): Promise<void> {
   return guvenli(db, gunluk, () => bildirimGonder(db, {
-    tur: BEKLIYOR, baslik: 'Onay bekleyen finans işlemi', metin: TUR_ADI[t.tur], yol: YOL, kaynakKimlik: String(t.id), haric: t.talepEdenId,
+    tur: BEKLIYOR, kayitNo: null, baslik: 'Onay bekleyen finans işlemi', metin: TUR_ADI[t.tur], yol: YOL, kaynakKimlik: String(t.id), haric: t.talepEdenId,
   }));
 }
 
@@ -35,7 +35,7 @@ export function onaySonucuBildir(db: Db, t: OnayTalebi, karar: 'onaylandi' | 're
     if (t.talepEdenId === kararVeren) return;
     await bildirimGonder(db, {
       tur: karar === 'onaylandi' ? 'finans.onaylandi' : 'finans.reddedildi',
-      baslik: karar === 'onaylandi' ? 'Finans onay talebin onaylandı' : 'Finans onay talebin reddedildi', metin: TUR_ADI[t.tur], yol: YOL,
+      kayitNo: null, baslik: karar === 'onaylandi' ? 'Finans onay talebin onaylandı' : 'Finans onay talebin reddedildi', metin: TUR_ADI[t.tur], yol: YOL,
       kaynakKimlik: `${String(t.id)}:${karar}`, kisiler: [t.talepEdenId], haric: kararVeren,
     });
   });

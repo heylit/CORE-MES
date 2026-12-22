@@ -65,7 +65,7 @@ describe('Onaylar: kendi gönderdiğim (4663, gerçek PostgreSQL)', () => {
     return { okunmamis: s.okunmamis, gelen: l.satirlar.length };
   };
   const gonder = (tur: BildirimTuru, gonderen: string | null, kaynak: string | null, baslik = `ORN-${String(++sayac)} onay bekliyor`): Promise<number> =>
-    o().vt.tx((db) => bildirimGonder(db, { tur, baslik, yol: BILDIRIM_TURLERI[tur].yol, kaynakKimlik: kaynak, haric: gonderen === null ? null : kim(gonderen) }));
+    o().vt.tx((db) => bildirimGonder(db, { tur, kayitNo: null, baslik, yol: BILDIRIM_TURLERI[tur].yol, kaynakKimlik: kaynak, haric: gonderen === null ? null : kim(gonderen) }));
   const kuyruktakiler = async (tur: string): Promise<number[]> => (await o().sahip.sorgu<{ kisiId: number }>(
     'SELECT kisi_id AS "kisiId" FROM bildirim_eposta_kuyrugu WHERE tur = $1 AND kisi_id IS NOT NULL ORDER BY kisi_id', [tur])).map((r) => r.kisiId);
   const acikSatirlar = async (ad: string, anahtar: string): Promise<{ kendi: boolean }[]> => o().sahip.sorgu(

@@ -74,7 +74,7 @@ export async function isAcilmadanTuru(vt: Veritabani, simdi: Date, bellek: IsAci
     for (const u of uyarilar) {
       if (bellek.get(u.cihazAdi) === u.anahtar) continue;
       await bildirimGonder(db, {
-        tur: IS_ACILMADAN_TURU, baslik: `İş açılmadan çalışıyor: ${u.cihazAdi}`,
+        tur: IS_ACILMADAN_TURU, kayitNo: u.cihazAdi, baslik: `İş açılmadan çalışıyor: ${u.cihazAdi}`,
         metin: 'Tezgâh üretim sayıyor ama makinede açık iş yok. İşi Üretim Terminali\'nden açın.',
         yol: `/tezgah-baglantisi/terminal?tezgah=${encodeURIComponent(u.cihazAdi)}`, kaynakKimlik: u.anahtar,
       });

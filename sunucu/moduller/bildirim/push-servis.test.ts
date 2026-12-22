@@ -151,17 +151,17 @@ describe('Web Push (gerçek PostgreSQL, gerçek giriş)', () => {
     await sifirla();
     await abone('bakim', UC_BAKIM);
     // Makine durdu acildir: bakım ve yönetici alır, yalnız aboneliği olan bakım kuyruğa girer.
-    assert.equal(await gonder({ tur: 'istasyonlar.makine-durdu', baslik: 'Makine durdu', yol: '/istasyonlar' }), 2);
+    assert.equal(await gonder({ tur: 'istasyonlar.makine-durdu', kayitNo: null, baslik: 'Makine durdu', yol: '/istasyonlar' }), 2);
     assert.deepEqual(await kuyruk(), [{ kisiId: kim('bakim') }]);
     await sifirla();
     await abone('yonetici', UC_OPERATOR);
-    assert.ok(await gonder({ tur: 'satin-alma.talep-onaylandi', baslik: 'Talep onaylandı', kisiler: [yoneticiId] }) >= 1);
+    assert.ok(await gonder({ tur: 'satin-alma.talep-onaylandi', kayitNo: null, baslik: 'Talep onaylandı', kisiler: [yoneticiId] }) >= 1);
     assert.deepEqual(await kuyruk(), [], 'bilgi sınıfı sinyal üretmez');
     const kapat = await istek<BildirimPushTurleriCevabi>('yonetici', 'POST', '/bildirimler/push/turler/istasyonlar.makine-durdu/degistir', { acik: false });
     assert.equal(kapat.durum, 200);
     const satir = kapat.govde.satirlar.find((s) => s.tur === 'istasyonlar.makine-durdu');
     assert.deepEqual([satir?.acik, satir?.varsayilan], [false, false]);
-    await gonder({ tur: 'istasyonlar.makine-durdu', baslik: 'Makine durdu', yol: '/istasyonlar' });
+    await gonder({ tur: 'istasyonlar.makine-durdu', kayitNo: null, baslik: 'Makine durdu', yol: '/istasyonlar' });
     assert.deepEqual(await kuyruk(), [], 'kapatılan tür sinyal üretmez');
     const ac = await istek<BildirimPushTurleriCevabi>('yonetici', 'POST', '/bildirimler/push/turler/istasyonlar.makine-durdu/degistir', { acik: true });
     assert.equal(ac.govde.satirlar.find((s) => s.tur === 'istasyonlar.makine-durdu')?.varsayilan, true);
@@ -172,12 +172,12 @@ describe('Web Push (gerçek PostgreSQL, gerçek giriş)', () => {
     await sifirla();
     await abone('bakim', UC_BAKIM);
     await abone('bakim', UC_BAKIM_2);
-    await gonder({ tur: 'istasyonlar.makine-durdu', baslik: 'Makine durdu 1', kaynakKimlik: '1', yol: '/istasyonlar' });
-    await gonder({ tur: 'istasyonlar.makine-durdu', baslik: 'Makine durdu 2', kaynakKimlik: '2', yol: '/istasyonlar' });
+    await gonder({ tur: 'istasyonlar.makine-durdu', kayitNo: null, baslik: 'Makine durdu 1', kaynakKimlik: '1', yol: '/istasyonlar' });
+    await gonder({ tur: 'istasyonlar.makine-durdu', kayitNo: null, baslik: 'Makine durdu 2', kaynakKimlik: '2', yol: '/istasyonlar' });
     const ilk = kayitliGetir();
     assert.deepEqual(await tur(ilk.getir), { kisi: 1, tamam: 2, silinen: 0, hata: 0 });
     assert.deepEqual(ilk.adresler.sort(), [UC_BAKIM, UC_BAKIM_2].sort());
-    await gonder({ tur: 'istasyonlar.makine-durdu', baslik: 'Makine durdu 3', kaynakKimlik: '3', yol: '/istasyonlar' });
+    await gonder({ tur: 'istasyonlar.makine-durdu', kayitNo: null, baslik: 'Makine durdu 3', kaynakKimlik: '3', yol: '/istasyonlar' });
     const ikinci = kayitliGetir();
     assert.deepEqual(await tur(ikinci.getir), { kisi: 0, tamam: 0, silinen: 0, hata: 0 }, 'bir dakika dolmadan ikinci sinyal yok');
     assert.deepEqual(await kuyruk(), [{ kisiId: kim('bakim') }], 'bekleyen kaybolmaz');

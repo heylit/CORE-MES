@@ -23,7 +23,7 @@ export async function onayBekliyorBildir(db: Db, r: KayitSatiri, sablonAdi: stri
   const kisiler = (await onaylayanlar(db, onaylayanRoller)).filter((id) => id !== r.hazirlayan_id);
   if (kisiler.length === 0) return;
   await bildirimGonder(db, {
-    tur: BEKLIYOR, baslik: `Onay bekleyen form kaydı: ${r.no}`, metin: sablonAdi, yol: `${YOL}/${String(r.id)}`, kaynakKimlik: String(r.id), kisiler, haric: r.hazirlayan_id,
+    tur: BEKLIYOR, kayitNo: r.no, baslik: `Onay bekleyen form kaydı: ${r.no}`, metin: sablonAdi, yol: `${YOL}/${String(r.id)}`, kaynakKimlik: String(r.id), kisiler, haric: r.hazirlayan_id,
   });
 }
 
@@ -33,7 +33,7 @@ export async function onaySonucuBildir(db: Db, r: KayitSatiri, sablonAdi: string
   if (r.hazirlayan_id === kararVeren) return;
   await bildirimGonder(db, {
     tur: sonuc === 'onaylandi' ? 'formlar.kayit-onaylandi' : 'formlar.kayit-geri-gonderildi',
-    baslik: `${sonuc === 'onaylandi' ? 'Form kaydın onaylandı' : 'Form kaydın geri gönderildi'}: ${r.no}`, metin: sablonAdi, yol: `${YOL}/${String(r.id)}`,
+    kayitNo: r.no, baslik: `${sonuc === 'onaylandi' ? 'Form kaydın onaylandı' : 'Form kaydın geri gönderildi'}: ${r.no}`, metin: sablonAdi, yol: `${YOL}/${String(r.id)}`,
     kaynakKimlik: `${String(r.id)}:${sonuc}:${String(r.surum)}`, kisiler: [r.hazirlayan_id], haric: kararVeren,
   });
 }

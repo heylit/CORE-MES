@@ -537,7 +537,7 @@ export async function fasonIsindenDonus(
   // 3809: karantinaya karar bekliyor giren dönüş Kalite Merkezi'ne görevdir; aynı adımın sonraki dönüşü aynı görevi tazeler.
   if (kalite === 'karar_bekliyor') {
     await bildirimGonder(db, {
-      tur: FASON_GKK_GOREVI, baslik: `Fason dönüşü GKK bekliyor: ${is.emirNo} · OP ${String(is.opNo)}`.slice(0, 200),
+      tur: FASON_GKK_GOREVI, kayitNo: is.emirNo, baslik: `Fason dönüşü GKK bekliyor: ${is.emirNo} · OP ${String(is.opNo)}`.slice(0, 200),
       metin: `${String(adet / 1000n)} adet karantinada, kalite kararı bekliyor.`, haric: kisiId, kaynakKimlik: fasonGkkKaynagi(is.uretimEmriId, is.opNo),
     });
   }

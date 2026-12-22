@@ -56,7 +56,7 @@ describe('3639 alıcı grubu (kayda bağlı olay, gerçek PostgreSQL)', () => {
   const gonder = (olay: Partial<BildirimOlayi> = {}): Promise<number> => {
     sira += 1;
     return o().vt.tx((db) => bildirimGonder(db, {
-      tur: TUR, baslik: 'Onaylanan sipariş: ORN-1', yol: '/siparisler/1', kaynakKimlik: `s-${String(sira)}`, kisiler: [kim('mudur')], ...olay,
+      tur: TUR, kayitNo: null, baslik: 'Onaylanan sipariş: ORN-1', yol: '/siparisler/1', kaynakKimlik: `s-${String(sira)}`, kisiler: [kim('mudur')], ...olay,
     }));
   };
   const satirlar = (kisiId: number) => o().vt.sorgu<{ baslik: string; metin: string | null }>('SELECT baslik, metin FROM bildirim_kaydi WHERE kisi_id = $1 AND tur = $2', [kisiId, TUR]);
