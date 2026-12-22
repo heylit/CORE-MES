@@ -88,7 +88,7 @@ function MakineKarti({ m, simdi, aralik, ac }: { m: Makine; simdi: number; arali
         aria-label={`${m.makineKodu} ${m.makineAdi ?? ''}: ${eski ? 'veri eski' : d.metin}. Ayrıntı`}>
         <span className="tc-sm-kart-ust">
           <span className="tc-sm-kod">{m.makineKodu}</span>
-          <span className="tc-sm-ad">{m.makineAdi ?? YOK}</span>
+          <span className="tc-sm-makine-ad">{m.makineAdi ?? YOK}</span>
         </span>
         {tanimMetni(m) !== null && <span className="tc-sm-not tc-sm-tanim">{tanimMetni(m)}</span>}
         <span className="tc-sm-durum">
