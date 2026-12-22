@@ -139,6 +139,8 @@ export const malKabulAc = async (db: Db, b: { no: string; tur: string; irsaliyeN
     [b.no, b.tur, b.irsaliyeNo, b.irsaliyeTarihi ?? null, b.duzeltilenId, b.kisiId]))!.id;
 export const malKabulBul = (db: Db, id: number, kilit = false): Promise<MalKabulHam | null> =>
   db.tek(`${MAL_KABUL_SECIMI} FROM stok_mal_kabul m WHERE m.id = $1${kilit ? ' FOR UPDATE OF m' : ''}`, [id]);
+export const satirinMalKabulu = async (db: Db, satirId: number): Promise<number | null> =>
+  (await db.tek<{ id: number }>('SELECT mal_kabul_id AS id FROM stok_mal_kabul_satiri WHERE id = $1', [satirId]))?.id ?? null;
 export const malKabulSatiriYaz = async (db: Db, s: {
   malKabulId: number; sira: number; malzemeId: number; miktar: string; partiId: number | null; konumId: number | null; hareketId: number | null; siparisSatirId: number | null;
   fasonCikisHareketId: number | null; fasonIsEmriId?: number | null; hedefKonumId?: number | null;

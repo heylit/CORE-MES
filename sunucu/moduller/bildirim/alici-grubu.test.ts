@@ -175,6 +175,16 @@ describe('3639 alıcı grubu (kayda bağlı olay, gerçek PostgreSQL)', () => {
       await o().sahip.sorgu('DELETE FROM bildirim_eposta_ozel_sablon WHERE id = $1', [sablonId]);
       assert.deepEqual(await grubun('sablon_id'), [{ sablon_id: null }]);
       assert.equal((await o().sahip.tek<{ sablon_id: number | null }>('SELECT sablon_id FROM bildirim_kurali'))?.sablon_id, null);
+      // BIL-67: siparişi okuyan ama sayfasını açamayan grup alıcısının düğmesi ana sayfaya gider.
+      await o().sahip.sorgu("INSERT INTO rol (kod, ad) VALUES ('orn_okur', 'ORN okur')");
+      await o().sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) SELECT id, 'siparisler.oku' FROM rol WHERE kod = 'orn_okur'");
+      await kisiEkle('okur', 'orn_okur');
+      await bosalt();
+      await o().sahip.sorgu('DELETE FROM bildirim_kurali');
+      await grupEkle({ kisiIdleri: [yoneticiId, kim('okur')], eposta: true });
+      await gonder();
+      const yollar = await o().sahip.sorgu<{ k: number; yol: string | null }>('SELECT kisi_id AS k, yol FROM bildirim_eposta_kuyrugu WHERE kisi_id = ANY ($1) ORDER BY kisi_id', [[yoneticiId, kim('okur')]]);
+      assert.deepEqual(yollar, [{ k: yoneticiId, yol: '/siparisler/1' }, { k: kim('okur'), yol: null }]);
     } finally {
       for (const k of Object.keys(process.env)) if (!(k in eski)) delete process.env[k];
       Object.assign(process.env, eski);

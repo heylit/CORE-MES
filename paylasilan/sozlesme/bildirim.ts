@@ -67,6 +67,14 @@ const ELLE_TANIMLI_TURLER = {
     // 4665: talep onayı talebin sayfasını (/satin-alma/talepler), karar ve sipariş değişikliği onayı Onaylar'ı açar; kök ikisini kapsar.
     baslik: 'Satın alma talebi onay bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['satin-alma.onayla'], yol: '/satin-alma', varsayilan: { mesaj: false, eposta: true },
   },
+  // 4686: kararı onaylanan talebin siparişi verilecek. Görevdir: sipariş verilince, öneri onaya düşünce ya da talep onaydan çıkınca kapanır.
+  'satin-alma.siparis-bekliyor': {
+    baslik: 'Onaylanan talep sipariş bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: false },
+  },
+  // 4686: sipariş verildi; talebi açana ve talep edene gider (kayda bağlı kişi, alan işlemi yok).
+  'satin-alma.siparis-verildi': {
+    baslik: 'Satın alma talebin sipariş edildi', onem: 'bilgi', alanIslemler: [], yol: '/taleplerim', varsayilan: { mesaj: false, eposta: false },
+  },
   // TMI A2: onay ve ret, talebi açana ve talep edene gider (kayda bağlı kişi, alan işlemi yok); onaylayan kendisi almaz.
   'satin-alma.talep-onaylandi': {
     baslik: 'Satın alma talebin onaylandı', onem: 'bilgi', alanIslemler: [], yol: '/taleplerim', varsayilan: { mesaj: false, eposta: true },
@@ -111,6 +119,13 @@ const ELLE_TANIMLI_TURLER = {
   'ik.izin-reddedildi': { baslik: 'İzin talebin reddedildi', onem: 'uyari', alanIslemler: [], yol: '/ik-islemlerim', varsayilan: { mesaj: false, eposta: true } },
   'siparisler.onay-bekliyor': {
     baslik: 'Sipariş onay bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['siparisler.onayla'], yol: '/siparisler', varsayilan: { mesaj: false, eposta: true },
+  },
+  // 4686: teklif müşteriye verilebilir hâle geldi (sürüm başına bir kez) ve teklif siparişe dönüştü; satışa haberdir, yapan almaz.
+  'siparisler.teklif-verildi': {
+    baslik: 'Satış teklifi verildi', onem: 'bilgi', alanIslemler: ['siparisler.yaz'], yol: '/siparisler/teklifler', varsayilan: { mesaj: false, eposta: false },
+  },
+  'siparisler.teklif-siparise-dondu': {
+    baslik: 'Satış teklifi siparişe dönüştü', onem: 'bilgi', alanIslemler: ['siparisler.yaz'], yol: '/siparisler', varsayilan: { mesaj: false, eposta: false },
   },
   // 291 a: %10 üstü iskontolu teklif sürümü müdür onayını bekler.
   'siparisler.iskonto-onay-bekliyor': {
@@ -200,16 +215,31 @@ const ELLE_TANIMLI_TURLER = {
   },
   // 3596: gerçekleşen iş olayları (varsayılan kapalı, 3478-2 a). Mal kabul belge başına bir kez satın almaya; yapan kendisi almaz.
   'stok.mal-kabul-yapildi': {
-    baslik: 'Mal kabul yapıldı', onem: 'bilgi', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: false },
+    baslik: 'Mal kabul yapıldı', onem: 'bilgi', alanIslemler: ['satin-alma.yaz'], yol: '/stok', varsayilan: { mesaj: false, eposta: false },
   },
   // 3596: GKK isteyen lot karantinaya karar bekliyor girdi. Görevdir: giriş kontrolü verilince ya da mal kabul düzeltilince stok kapatır.
   'stok.gkk-bekliyor': {
-    baslik: 'Giriş kontrolü bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['kalite-merkezi.onayla'], yol: '/kalite-merkezi/giris-kontrolu',
+    baslik: 'Mal kabul yapıldı, GKK bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['kalite-merkezi.onayla'], yol: '/kalite-merkezi/giris-kontrolu',
     varsayilan: { mesaj: false, eposta: false },
   },
   // 3809: fason dönüşü karantinaya karar bekliyor girdi. Görevdir: Kalite Merkezi adımın bütün adedini kararlayınca stok kapatır.
   'stok.fason-gkk-bekliyor': {
     baslik: 'Fason dönüşü GKK bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['kalite-merkezi.onayla'], yol: '/kalite-merkezi/giris-kontrolu',
+    varsayilan: { mesaj: false, eposta: false },
+  },
+  // 4686: giriş kontrolünün sonucu. Hatalı lot anında, kabul belgenin son lotu bitince, kalite kararı verilince; talebi açan kişi kayıttan
+  // eklenir, kontrolü yapan almaz.
+  'kalite-merkezi.gkk-yapildi': {
+    baslik: 'GKK yapıldı', onem: 'bilgi', alanIslemler: ['satin-alma.yaz', 'stok.transfer'], yol: '/stok', varsayilan: { mesaj: false, eposta: false },
+  },
+  // 4686: giriş kontrolünde hatalı miktar çıktı. Görevdir: kalite kararı verilince kapanır.
+  'kalite-merkezi.gkk-karar-bekliyor': {
+    baslik: 'GKK hatalı, kalite kararı bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['kalite-merkezi.onayla'], yol: '/kalite-merkezi/giris-kontrolu',
+    varsayilan: { mesaj: false, eposta: false },
+  },
+  // 4686: fason adımının karar bekleyen dönüşü kalmadı.
+  'kalite-merkezi.fason-gkk-yapildi': {
+    baslik: 'Fason dönüşünün GKK\'sı yapıldı', onem: 'bilgi', alanIslemler: ['satin-alma.yaz', 'uretim-emirleri.plana-al'], yol: '/stok/uretim-emri-isleri',
     varsayilan: { mesaj: false, eposta: false },
   },
   // 3596: adım bitti; alıcı sıradaki adımın istasyonuna bugün atanmış kişilerdir (kayda bağlı, alan işlemi yok) ve Bildirim yönetimi'nde
@@ -231,6 +261,10 @@ const ELLE_TANIMLI_TURLER = {
   // 4410: fason gidişi düzeltildi ama gidişin sevkiyat kalemi çıkmıştı; belgedeki adet eski kaldı, sevkiyat bakar.
   'uretim-emirleri.fason-gidis-duzeltildi': {
     baslik: 'Fason gidişi düzeltildi', onem: 'uyari', alanIslemler: ['sevkiyat.is-yaz'], yol: '/sevkiyat', varsayilan: { mesaj: false, eposta: false },
+  },
+  // 4686: üretim emri açıldı; planlamaya, emir başına bir kez. Açan kendisi almaz.
+  'uretim-emirleri.emir-acildi': {
+    baslik: 'Üretim emri açıldı', onem: 'bilgi', alanIslemler: ['uretim-emirleri.plana-al'], yol: '/uretim-emirleri', varsayilan: { mesaj: false, eposta: false },
   },
   'uretim-emirleri.emir-tamamlandi': {
     baslik: 'Üretim emri tamamlandı', onem: 'bilgi', alanIslemler: ['uretim-emirleri.plana-al'], yol: '/uretim-emirleri', varsayilan: { mesaj: false, eposta: false },

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { islemAdi } from '#paylasilan/islem-adlari.ts';
 import { KADEME_ADLARI, KADEME_KAYNAK_ANAHTARLARI, kademeTuru, kaynakKademeleri, type KademeKaynagi } from '#paylasilan/sozlesme/kademe-sabitleri.ts';
+import { olaySablonluMu } from '#paylasilan/sozlesme/eposta-olay-sablonlari.ts';
 import { EPOSTA_KONU_ADLARI } from '#paylasilan/sozlesme/eposta-sabitleri.ts';
 import type {
   BildirimAliciSatiri, BildirimAlicilariCevabi, BildirimGosterimSatiri, BildirimGosterimleriCevabi, BildirimOlayAciklariCevabi, BildirimOlayAcikSatiri,
@@ -805,7 +806,7 @@ function OlayPaneli({ satir, roller, kisiler, epostaRolleri, epostaKisileri, sab
                     etiket="E-posta şablonu"
                     value={sablonId === null ? '' : String(sablonId)}
                     secenekler={[
-                      { deger: '', baslik: `${EPOSTA_KONU_ADLARI[e.konu]} (sistem şablonu)` },
+                      { deger: '', baslik: olaySablonluMu(satir.tur) ? 'Olayın hazır şablonu' : `${EPOSTA_KONU_ADLARI[e.konu]} (sistem şablonu)` },
                       ...(sablonlar?.ozel ?? []).map((o) => ({ deger: String(o.id), baslik: o.ad })),
                     ]}
                     onChange={(o) => { setSablonId(o.target.value === '' ? null : Number(o.target.value)); }}

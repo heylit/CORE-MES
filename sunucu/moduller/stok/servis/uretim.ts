@@ -427,11 +427,19 @@ export async function isMalzemeleri(db: Db, k: Kullanici, istasyonId: number): P
   const ist = await istasyonGetir(db, istasyonId);
   if (!ist) throw bulunamadi('İstasyon bulunamadı.');
   kapsamDisiysaReddet(await kapsamOku(db, k.id), ist.isMerkeziId);
+  return { isler: (await istasyonlarinIsMalzemeleri(db, [ist.id])).map(({ istasyonId: _i, tasinanStatuleri: _t, ...x }) => x) };
+}
+// 4705: birden çok istasyonun iş malzemeleri aynı okumayla (operatörün iş panosu); sorgu sayısı istasyon sayısıyla büyümez. Yetki ve kapsam
+// denetlemez, çağıran korur.
+export type IstasyonIsMalzemesi = IsMalzemeleriCevabi['isler'][number] & { istasyonId: number; tasinanStatuleri: { malzemeId: number; statuId: number | null }[] };
+export async function istasyonlarinIsMalzemeleri(db: Db, istasyonIdleri: readonly number[]): Promise<IstasyonIsMalzemesi[]> {
+  const istenen = new Set(istasyonIdleri);
+  if (istenen.size === 0) return [];
   const dilim = await emirDilimi(db);
   const emirler = dilim.filter((e) => e.durum !== 'bitti' && e.durum !== 'iptal' && e.durum !== 'taslak');
-  const adimlar = emirler.flatMap((e) => e.isEmirleri.filter((i) => i.istasyonId === ist.id && i.durum !== 'tamam').map((i) => ({ e, i })));
+  const adimlar = emirler.flatMap((e) => e.isEmirleri.flatMap((i) => (i.istasyonId === null || !istenen.has(i.istasyonId) || i.durum === 'tamam' ? [] : [{ e, i, istasyonId: i.istasyonId }])));
   const kartlar = await malzemeOzetleri(db, [...new Set(adimlar.flatMap(({ i }) => i.bilesenler.map((b) => b.malzemeId)))]);
-  const konumId = await sorgular.istasyonKonumu(db, ist.id);
+  const konumlar = new Map((await sorgular.istasyonKonumlari(db, [...istenen])).map((x) => [x.istasyonId, x.konumId]));
   // 1868: her adımın girdileri, taşınanı, bulunduğu yerler ve istekleri toplu okunur; adım ve girdi başına sorgu yoktur. Taşınanın statüsü ve
   // çıktısı Reçete ve Rota'nın çözücüsündendir (emir başına; yalnız önceki adımı olan adımda).
   const isEmriIdleri = await emirlerinIsEmriIdleri(db, [...new Set(adimlar.map(({ e }) => e.id))]);
@@ -440,32 +448,34 @@ export async function isMalzemeleri(db: Db, k: Kullanici, istasyonId: number): P
     const id = (isEmriIdleri.get(emirId) ?? []).find((x) => bilgiler.get(x)?.opNo === opNo);
     return id === undefined ? null : bilgiler.get(id) ?? null;
   };
-  const satirlar: { e: (typeof adimlar)[number]['e']; i: (typeof adimlar)[number]['i']; kalan: bigint; birim: Map<number, bigint>; tasinanlar: TasinanGirdi[] }[] = [];
-  for (const { e, i } of adimlar) {
+  const satirlar: { e: (typeof adimlar)[number]['e']; i: (typeof adimlar)[number]['i']; istasyonId: number; kalan: bigint; birim: Map<number, bigint>; tasinanlar: TasinanGirdi[] }[] = [];
+  for (const { e, i, istasyonId } of adimlar) {
     const kalan = kalanAdimAdedi(e.adet, i.dugum?.birimCarpani ?? null, i.canliAdet ?? 0);
     const birim = new Map<number, bigint>();
     for (const b of i.bilesenler) if (stoklanirMi(kartlar.get(b.malzemeId)?.tur ?? '')) birim.set(b.malzemeId, (birim.get(b.malzemeId) ?? 0n) + adetMiktari(1000n, b.miktar));
     const bilgi = bilgiOf(e.id, i.opNo);
     const tasinanlar = (bilgi === null ? [] : await tasinanGirdileri(db, e.malzemeNo, bilgi, e.id)).filter((t) => !birim.has(t.malzemeId));
-    satirlar.push({ e, i, kalan, birim, tasinanlar });
+    satirlar.push({ e, i, istasyonId, kalan, birim, tasinanlar });
   }
   // Başka emrin partisi bu iş için kullanılamaz (K2): istasyondaki ve yerler emir başına hesaplanır. Aynı anahtar bir kez okunur.
   // 4337: üste birleşmiş kolun partisi üstün kendi parçası sayılır (sarf 4335 D2 ile aynı). Kollar okunmuş dilimden çıkar: terminal dakikada
   // bir çağırır, emir başına sorgu eklenmez (1868).
   const kolHaritasi = birlesmisKolHaritasi(dilim);
   const anahtarlar = new Map<string, sorgular.GirdiKaynagiAnahtari>();
-  for (const { e, birim, tasinanlar } of satirlar) {
+  const anahtarOf = (istasyonId: number, emirId: number, malzemeId: number, statuId: number | null): string => `${istasyonId}:${emirId}:${malzemeId}:${statuId ?? ''}`;
+  for (const { e, istasyonId, birim, tasinanlar } of satirlar) {
     const kollar = kolHaritasi.get(e.id) ?? [];
-    for (const malzemeId of birim.keys()) anahtarlar.set(`${e.id}:${malzemeId}:`, { malzemeId, statuId: null, uretimEmriId: e.id, kollar });
-    for (const t of tasinanlar) anahtarlar.set(`${e.id}:${t.malzemeId}:${t.statuId ?? ''}`, { malzemeId: t.malzemeId, statuId: t.statuId, uretimEmriId: e.id, kollar });
+    const istasyonKonumId = konumlar.get(istasyonId) ?? 0;
+    for (const malzemeId of birim.keys()) anahtarlar.set(anahtarOf(istasyonId, e.id, malzemeId, null), { malzemeId, statuId: null, uretimEmriId: e.id, kollar, istasyonKonumId });
+    for (const t of tasinanlar) anahtarlar.set(anahtarOf(istasyonId, e.id, t.malzemeId, t.statuId), { malzemeId: t.malzemeId, statuId: t.statuId, uretimEmriId: e.id, kollar, istasyonKonumId });
   }
-  const kaynaklar = await sorgular.uretimGirdiKaynaklariToplu(db, [...anahtarlar.values()], konumId ?? 0, true);
+  const kaynaklar = await sorgular.uretimGirdiKaynaklariToplu(db, [...anahtarlar.values()], 0, true);
   const sira = [...anahtarlar.keys()];
   const yerListeleri = await yerleriAdlandir(db, sira.map((a, n) => {
     const x = anahtarlar.get(a)!;
-    return yerToplamlari(kaynaklar[n]!, konumId, [x.uretimEmriId!, ...(x.kollar ?? [])]);
+    return yerToplamlari(kaynaklar[n]!, x.istasyonKonumId || null, [x.uretimEmriId!, ...(x.kollar ?? [])]);
   }));
-  const istasyonda = new Map(sira.map((a, n) => [a, konumId === null ? 0n : kaynaklar[n]!.filter((x) => x.konumId === konumId).reduce((t, x) => t + binde(x.serbest), 0n)]));
+  const istasyonda = new Map(sira.map((a, n) => [a, kaynaklar[n]!.filter((x) => x.konumId === anahtarlar.get(a)!.istasyonKonumId).reduce((t, x) => t + binde(x.serbest), 0n)]));
   const yerler = new Map(sira.map((a, n) => [a, yerListeleri[n]!]));
   const istekler = await sorgular.istekleriKoklerden(db, satirlar.flatMap(({ e, i, birim }) => [...birim.keys()].map((m) => uretimIstekKoku(e.id, i.opNo, m))));
   const tasinanKartlar = await malzemeOzetleri(db, satirlar.flatMap((x) => x.tasinanlar.map((t) => t.malzemeId)));
@@ -475,11 +485,11 @@ export async function isMalzemeleri(db: Db, k: Kullanici, istasyonId: number): P
     const pay = gereken - istasyondanBeklenen(gereken, v);
     return pay > 0n ? { emreVerilen: bindenMetin(pay) } : {};
   };
-  const isler: IsMalzemeleriCevabi['isler'] = [];
-  for (const { e, i, kalan, birim, tasinanlar } of satirlar) {
+  const isler: IstasyonIsMalzemesi[] = [];
+  for (const { e, i, istasyonId, kalan, birim, tasinanlar } of satirlar) {
     const malzemeler: IsMalzemeleriCevabi['isler'][number]['malzemeler'] = [];
     for (const [malzemeId, birAdet] of birim) {
-      const anahtar = `${e.id}:${malzemeId}:`;
+      const anahtar = anahtarOf(istasyonId, e.id, malzemeId, null);
       const istek = istekler.get(uretimIstekKoku(e.id, i.opNo, malzemeId))?.[0] ?? null;
       const kart = kartlar.get(malzemeId);
       const mevcut = istasyonda.get(anahtar)!;
@@ -490,7 +500,7 @@ export async function isMalzemeleri(db: Db, k: Kullanici, istasyonId: number): P
       });
     }
     for (const t of tasinanlar) {
-      const anahtar = `${e.id}:${t.malzemeId}:${t.statuId ?? ''}`;
+      const anahtar = anahtarOf(istasyonId, e.id, t.malzemeId, t.statuId);
       const kart = tasinanKartlar.get(t.malzemeId);
       const mevcut = istasyonda.get(anahtar)!;
       const v = elle.tasinan(e.id, t.malzemeId, t.statuId);
@@ -499,13 +509,13 @@ export async function isMalzemeleri(db: Db, k: Kullanici, istasyonId: number): P
         istasyonda: bindenMetin(mevcut), ...emreVerilen(t.birAdet * kalan, v), eksik: mevcut < istasyondanBeklenen(t.birAdet, v), yerler: yerler.get(anahtar)!, istek: null, tasinan: true,
       });
     }
-    if (malzemeler.length > 0) isler.push({ uretimEmriId: e.id, emirNo: e.emirNo, opNo: i.opNo, adimAd: i.ad, calisiyor: i.durum === 'calisiyor', kalanAdet: Number(kalan), malzemeler });
+    if (malzemeler.length > 0) isler.push({ istasyonId, tasinanStatuleri: tasinanlar.map((t) => ({ malzemeId: t.malzemeId, statuId: t.statuId })), uretimEmriId: e.id, emirNo: e.emirNo, opNo: i.opNo, adimAd: i.ad, calisiyor: i.durum === 'calisiyor', kalanAdet: Number(kalan), malzemeler });
   }
   // Depo isteği "Yolda" gösterirken operatör de aynı isteği yolda görür (Akış A provası 2. tur Y2).
   const acikIstekler = isler.flatMap((x) => x.malzemeler.flatMap((m) => (m.istek === null ? [] : [m.istek])));
   const yolda = new Map((await sorgular.yoldaTeslimleri(db, acikIstekler.map((x) => x.id))).map((t) => [t.istekId, { id: t.id, no: t.no }]));
   for (const x of acikIstekler) x.yoldaTeslim = yolda.get(x.id) ?? null;
-  return { isler };
+  return isler;
 }
 // İşin malzemesini iste (kart #1418): depodan eksik miktarla istek; emrin rotasındaki başka istasyondan teslim kaydıyla alma.
 export async function isMalzemesiIste(db: Db, k: Kullanici, g: IsMalzemesiIsteGovdesi): Promise<IsMalzemeleriCevabi> {

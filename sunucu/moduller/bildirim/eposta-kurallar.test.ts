@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { EPOSTA_KONULARI, EPOSTA_VARSAYILAN_DUZEN, EPOSTA_YER_TUTUCULARI, adrestekiOnayEylemi, onayEylemiYolu, turKonusu, turOnayi } from '#paylasilan/sozlesme/bildirim-eposta.ts';
+import { EPOSTA_KONULARI, EPOSTA_OZET_TURLERI, EPOSTA_SABLON_AD_EN_UZUN, EPOSTA_VARSAYILAN_DUZEN, EPOSTA_YER_TUTUCULARI, adrestekiOnayEylemi, onayEylemiYolu, turKonusu, turOnayi } from '#paylasilan/sozlesme/bildirim-eposta.ts';
 import { EPOSTA_AKISLARI, EPOSTA_OLAY_SABLONLARI, olaySablonuBul } from '#paylasilan/sozlesme/eposta-olay-sablonlari.ts';
 import { BILDIRIM_TURLERI } from '#paylasilan/sozlesme/bildirim.ts';
 import { EPOSTA_KALEM_EN_COK, ayrintiHazirla, ayrintiOku, ayrintiSuz, ozetAyrintisi, type EpostaAyrintiGirdisi } from './eposta-ayrinti.ts';
 import {
-  BOS_AYRINTI_DEGERLERI, kaynakGondermeyeUygun, olayAkisi, olaySablonu, sablonSec, EPOSTA_LOGO_EN_BUYUK, VARSAYILAN_SABLONLAR, bildirimAcikMi, epostaLogosu, kademeDegeri, sablonIcerigi, sablonYerTutucuHatasi, seritRengi, disKipMi, epostaKipi, bilinmeyenYerTutucular, epostaKur, kayitBaglantisi, kisiEpostaAlir, sablonDoldur, sessizMi,
-  konuEtiketi, sonrakiDenemeDk, turKademesi, varsayilanTetikleyici, yukseltmeCumlesi, type EpostaDegerleri,
+  BOS_AYRINTI_DEGERLERI, kaynakGondermeyeUygun, olayAkisi, olaySablonu, kopyaAdi, sablonSec, EPOSTA_LOGO_EN_BUYUK, VARSAYILAN_SABLONLAR, bildirimAcikMi, epostaLogosu, kademeDegeri, sablonIcerigi, sablonYerTutucuHatasi, seritRengi, disKipMi, epostaKipi, bilinmeyenYerTutucular, epostaKur, kayitBaglantisi, kisiEpostaAlir, sablonDoldur, sessizMi,
+  konuEtiketi, sonrakiDenemeDk, turKademesi, varsayilanTetikleyici, yukseltmeCumlesi, type EpostaDegerleri, epostaYolu,
 } from './kurallar.ts';
 
 const DEGER: EpostaDegerleri = {
@@ -87,6 +87,11 @@ describe('e-posta kuralları (3397)', () => {
     // 4445: onay sonucu da e-postayla gider; hatırlatma varsayılanda göndermez.
     assert.equal(varsayilanTetikleyici('satin-alma.talep-onaylandi').eposta, true);
     assert.equal(varsayilanTetikleyici('satin-alma.hatirlatma-taslak-bekliyor').eposta, false);
+    // 4686: sık yinelenen haber ayar yazılana kadar günlük özettedir; iş bekleten olay bu listeye girmez.
+    assert.equal(varsayilanTetikleyici('uretim-emirleri.emir-acildi').zaman, 'ozet');
+    assert.equal(varsayilanTetikleyici('siparisler.onay-bekliyor').zaman, 'hemen');
+    assert.deepEqual([...EPOSTA_OZET_TURLERI].sort(), ['siparisler.teklif-siparise-dondu', 'siparisler.teklif-verildi', 'stok.mal-kabul-yapildi', 'uretim-emirleri.emir-acildi', 'uretim-emirleri.emir-tamamlandi']);
+    for (const t of EPOSTA_OZET_TURLERI) assert.equal(olaySablonuBul(t, null)?.sinif, 'bilgi', t);
   });
 
   test('BIL-46: operatör e-posta almaz; tür kapalıysa kimse almaz; kişi tercihi yoktur (3435-1)', () => {
@@ -220,6 +225,13 @@ describe('e-posta kuralları (3397)', () => {
     assert.equal(firma('siparisler.onay-bekliyor', ['siparisler.oku']), 'ORN-Tedarik A');
     assert.equal(firma('siparisler.onay-bekliyor', ['satin-alma.oku']), undefined);
     assert.equal(ayrintiSuz('stok.mal-kabul-yapildi', a, { islemler: [], ayrintiliKip: true }).ayrinti?.kalemler?.toplam, 2);
+  });
+
+  test('BIL-67: düğme kaydın yoluna, yoksa olayın ekranına gider; ekranı açamayan alıcıda yol yazılmaz (ana sayfa)', () => {
+    assert.equal(epostaYolu('stok.mal-kabul-yapildi', '/stok/mal-kabul/7', ['sayfa.stok']), '/stok/mal-kabul/7');
+    assert.equal(epostaYolu('stok.gkk-bekliyor', null, ['sayfa.kalite-merkezi']), '/kalite-merkezi/giris-kontrolu');
+    assert.equal(epostaYolu('stok.mal-kabul-yapildi', '/stok/mal-kabul/7', ['sayfa.satin-alma']), null);
+    assert.equal(epostaYolu('satin-alma.talep-onay-bekliyor', '/satin-alma/talepler?talep=1', ['sayfa.taleplerim']), '/satin-alma/talepler?talep=1');
   });
 
   test('BIL-65: ayrıntısız kipte yetkili alıcıda da firma ve kalem adı yoktur; kalem sayısı, tarih ve öncelik kalır', () => {
@@ -420,5 +432,14 @@ describe('e-posta kuralları (3397)', () => {
   test('3435-2: {kademe} yalnız kademeli uyarı türünde dolar', () => {
     assert.equal(kademeDegeri('bildirim.deneme'), null);
     assert.equal(kademeDegeri('malzemeler.kademe-kart-onay-gecikti'), '3 / 5: Gecikti');
+  });
+
+  test('BIL-68 4686: kopyanın adı boştaki ilk addır; harf ve boşluk farkı ad değildir; uzun ad sınıra sığar', () => {
+    assert.equal(kopyaAdi('İptal', []), 'İptal (kopya)');
+    assert.equal(kopyaAdi('İptal', [' iptal (KOPYA) ', 'İptal (kopya 2)']), 'İptal (kopya 3)');
+    const uzun = 'A'.repeat(EPOSTA_SABLON_AD_EN_UZUN);
+    assert.equal(kopyaAdi(uzun, []).length, EPOSTA_SABLON_AD_EN_UZUN);
+    assert.match(kopyaAdi(uzun, [kopyaAdi(uzun, [])]), /A \(kopya 2\)$/);
+    assert.equal(kopyaAdi(uzun, [kopyaAdi(uzun, [])]).length, EPOSTA_SABLON_AD_EN_UZUN);
   });
 });

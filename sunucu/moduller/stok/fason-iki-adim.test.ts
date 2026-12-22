@@ -17,7 +17,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { dieAc, emirBaslat, emirBitir, emirSayim, fasonGonderimleri, kararliSayimiSonuclandir, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { emirNolari, dieAc, emirBaslat, emirBitir, emirSayim, fasonGonderimleri, kararliSayimiSonuclandir, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet, fasonEksikGonderimSayisi, uretimGirisi } from './servis.ts';
 import { FASON_GONDERIMI } from './sorgular.ts';
@@ -1592,6 +1592,47 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
     assert.equal(yapilan.durum, 200, JSON.stringify(yapilan.govde));
     assert.deepEqual(yapilan.govde.fason.filter((x) => x.uretimEmriId === e.id).map((x) => [x.opNo, x.sonuc, x.miktar]).sort(),
       [[20, 'red', '2.000'], [20, 'serbest', '3.000'], [20, 'serbest', '4.000']]);
+  });
+
+  test('DEP-EP-1, KM-EP-1 (4686): kısmi fason dönüşü e-postası bu dönüşü, gideni ve toplam döneni ayrı yazar; son karar verilince sonuç bir kez gider', async () => {
+    const TURLER = ['stok.fason-gkk-bekliyor', 'kalite-merkezi.fason-gkk-yapildi'];
+    const POSTA = { TMIV2_POSTA_SUNUCUSU: '127.0.0.1:1', TMIV2_POSTA_ALAN_ADI: 'ornek.local', TMIV2_POSTA_GONDEREN: 'mes@ornek.local', TMIV2_POSTA_GUVENLIK: 'yok' };
+    const onceki = { ...process.env };
+    Object.assign(process.env, POSTA);
+    await o().sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('bildirim.eposta-kipi', '\"kurum-ici\"', $1)", [yoneticiId]);
+    await o().sahip.sorgu('INSERT INTO bildirim_olay_acik (tur, acik, degistiren_id) SELECT unnest($1::text[]), true, $2', [TURLER, yoneticiId]);
+    await o().sahip.sorgu("INSERT INTO bildirim_eposta_tetikleyici (tur, eposta, zaman, degistiren_kisi_id) SELECT unnest($1::text[]), true, 'hemen', $2", [TURLER, yoneticiId]);
+    const mailler = (tur: string, kim: string) => o().sahip.sorgu<{ no: string; baslik: string; ayrinti: Record<string, unknown> & { kalemler: { satirlar: { hucreler: string[] }[] } } }>(
+      'SELECT kayit_no AS no, baslik, ayrinti FROM bildirim_eposta_kuyrugu WHERE tur = $1 AND kisi_id = $2 ORDER BY id', [tur, kullanici(kim).id]);
+    try {
+      const f = await fasonFirmaKur(true);
+      const firma = `Deneme Fason ${sayac}`;
+      const e = await fasonluEmir(f.firmaId);
+      const no = (await emirNolari(o().vt, [e.id])).get(e.id);
+      assert.equal((await fason(e.id, e.fasonIsEmriId, 'fason-gidis', { adet: 9 })).durum, 200);
+      const sip = await hizmetSiparisi(f.firmaId);
+      await karantina();
+      assert.equal((await fasonKabulu(sip.siparisSatirId, urunNo, 6, e.fasonIsEmriId)).durum, 200);
+      const bekleyen = (await mailler('stok.fason-gkk-bekliyor', 'kalite'))[0]!;
+      assert.deepEqual([bekleyen.no, bekleyen.baslik, bekleyen.ayrinti.firma, bekleyen.ayrinti.bagliKayit], [no, 'Fason döndü, GKK bekliyor', firma, 'OP 20 · Adım 2']);
+      assert.deepEqual(bekleyen.ayrinti.kalemler.satirlar.map((x) => x.hucreler), [['6 adet', '9 adet', '6 adet']]);
+      assert.equal((await fasonKabulu(sip.siparisSatirId, urunNo, 3, e.fasonIsEmriId)).durum, 200);
+      const karar = async (g: object) => assert.equal((await istek('kalite', 'POST', `/kalite-merkezi/giris/fason/${String(e.fasonIsEmriId)}/karar`, g)).durum, 200);
+      await karar({ serbest: 5 });
+      assert.deepEqual(await mailler('kalite-merkezi.fason-gkk-yapildi', 'satinalma'), [], 'bekleyen parça varken sonuç gitmez');
+      await karar({ serbest: 1, sartli: 1, red: 2 });
+      for (const kim of ['satinalma', 'planlama_proje']) {
+        const l = await mailler('kalite-merkezi.fason-gkk-yapildi', kim);
+        assert.deepEqual(l.map((x) => [x.no, x.baslik, x.ayrinti.firma, x.ayrinti.sonuc]), [[no, 'Fason dönüşünün GKK\'sı yapıldı', firma, '2 adet ret']]);
+        assert.deepEqual(l[0]!.ayrinti.kalemler.satirlar.map((x) => x.hucreler), [['6 adet', '1 adet', '2 adet']]);
+      }
+      assert.deepEqual(await mailler('kalite-merkezi.fason-gkk-yapildi', 'kalite'), [], 'kararı veren almaz');
+    } finally {
+      for (const d of Object.keys(POSTA)) { if (onceki[d] === undefined) delete process.env[d]; else process.env[d] = onceki[d]; }
+      await o().sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'bildirim.eposta-kipi'");
+      await o().sahip.sorgu('DELETE FROM bildirim_olay_acik WHERE tur = ANY($1::text[])', [TURLER]);
+      await o().sahip.sorgu('DELETE FROM bildirim_eposta_tetikleyici WHERE tur = ANY($1::text[])', [TURLER]);
+    }
   });
 
   test('3982: kapanışın fason maddesi firmadaki ve GKK kararı bekleyen parçada eksik, karar verilince tamam', async () => {

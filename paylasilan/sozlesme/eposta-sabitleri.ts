@@ -1,3 +1,4 @@
+import { tesisSaati } from '../tesis-zamani.ts';
 import type { BildirimTuru } from './bildirim.ts';
 
 // E-posta kanalının (ADR 0015, 3397) zod'suz sabitleri: istemci de değer olarak ithal eder (canlı ön izleme, seçenekler).
@@ -33,6 +34,17 @@ export function bilinmeyenYerTutucular(metin: string): string[] {
 }
 export type EpostaDegerleri = Record<EpostaYerTutucusu, string | null>;
 // Boş değer boş metin olur; yer tutucunun kendisi e-postada kalmaz.
+// Ön izlemenin uydurma değerleri; gerçek kayıt okunmaz.
+export function epostaOrnekDegerleri(olay: string, simdi: number): EpostaDegerleri {
+  const t = tesisSaati(simdi);
+  return {
+    alici_adi: 'Deneme Kişi', olay, kayit_no: 'ORN-0042', tarih: `${t.slice(8, 10)}.${t.slice(5, 7)}.${t.slice(0, 4)} ${t.slice(11, 16)}`,
+    gecikme_gunu: '2', istasyon: 'ORN-TZG-01', kayit_baglantisi: 'Kayda git', onem: 'Uyarı', kademe: '3 / 5: Gecikti',
+    kayit_basligi: 'ORN-Haftalık termin toplantısı', zaman_araligi: '21.11.2026 09:30-10:15', yer: 'ORN-Toplantı odası 1', duzenleyen: 'ORN-Planlama Sorumlusu',
+    miktar: '3 kalem', son_tarih: '30.11.2026', oncelik: 'Normal', islem_yapan: 'Deneme Kişi', firma: 'ORN-Firma', bagli_kayit: 'ORN-0041', sonuc: 'Kabul',
+  };
+}
+
 export const sablonDoldur = (kalip: string, d: EpostaDegerleri): string =>
   kalip.replace(/\{([a-z_]+)\}/g, (butun, ad: string) => ((EPOSTA_YER_TUTUCULARI as readonly string[]).includes(ad) ? d[ad as EpostaYerTutucusu] ?? '' : butun));
 // Bilgi tablosunun satırları; boş değerli satır e-postaya yazılmaz.
@@ -110,6 +122,15 @@ export const EPOSTA_KIP_ADLARI: Readonly<Record<EpostaKipi, string>> = {
 
 export const EPOSTA_ZAMANLARI = ['hemen', 'ozet'] as const;
 export type EpostaZamani = (typeof EPOSTA_ZAMANLARI)[number];
+// 4686: gün içinde sık yinelenen haberler; yönetici ayarı yazana kadar günlük özette gider.
+export const EPOSTA_OZET_TURLERI: readonly BildirimTuru[] = [
+  'stok.mal-kabul-yapildi', 'siparisler.teklif-verildi', 'siparisler.teklif-siparise-dondu', 'uretim-emirleri.emir-acildi', 'uretim-emirleri.emir-tamamlandi',
+];
+
+// E-postanın kalem satırındaki yazımlar; okunamayan değer uydurulmaz, tire kalır.
+const EPOSTA_SAYISI = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 6 });
+export const epostaMiktari = (miktar: string | null, birim: string | null): string => (miktar === null ? '-' : [EPOSTA_SAYISI.format(Number(miktar)), birim].filter(Boolean).join(' '));
+export const epostaGunu = (gun: string | null): string => (gun === null ? '-' : gun.split('-').reverse().join('.'));
 export const EPOSTA_TEKRAR_EN_COK = 10;
 export const EPOSTA_GUN_EN_COK = 60;
 export const EPOSTA_YUKSELT_ROL_EN_COK = 20;

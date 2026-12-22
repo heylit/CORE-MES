@@ -17,6 +17,8 @@ export const ONAY_DISI_GOREV_TURLERI: readonly string[] = [
   'satin-alma.talep-acildi',
   // 4509: sipariş değerlendirmesi satın almanın iş görevidir, onay değil; değerlendirilince kapanır.
   'satin-alma.siparis-degerlendirme-bekliyor',
+  // 4686: onaylanan talebin siparişini vermek satın almanın iş görevidir, onay değil.
+  'satin-alma.siparis-bekliyor',
 ];
 
 // Alıcısı onay işlemi taşımayan, kayda bağlı kişiye giden onay türleri (4445 form kaydı onayı).
@@ -65,6 +67,7 @@ export const KENDI_ONAYI: Readonly<Record<string, KendiOnayi>> = {
   'ik.izin-onay-bekliyor': 'yasak',
   'stok.gkk-bekliyor': 'serbest',
   'stok.fason-gkk-bekliyor': 'serbest',
+  'kalite-merkezi.gkk-karar-bekliyor': 'serbest',
   'uretim-emirleri.kaynakta-muayene-bekliyor': 'serbest',
   // İşi bitiren kontrol edemez.
   'projeler.gorev-kontrol-bekliyor': 'yasak',

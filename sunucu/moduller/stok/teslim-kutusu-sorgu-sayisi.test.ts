@@ -9,6 +9,7 @@ import { ISLEMLER } from '#paylasilan/islemler.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
+import { istasyonlarinIsMalzemeleri, istasyonlaraYoldaki, istasyonlardanEmirTeslimleri, istasyonRezervPaylari } from './disari.ts';
 import { cikisYap, isMalzemeleri, istasyonSepetleri, malKabulYap, teslimAl, teslimGonder, uretimHazirligi } from './servis.ts';
 import { emirsizSatirlariBol, konumdakiSerbest } from './servis/rezerv-emri.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
@@ -166,5 +167,37 @@ describe('teslim kutusu sorgu sayısı (gerçek PostgreSQL)', () => {
     assert.equal(paylar, 1);
     for (let i = 0; i < 4; i += 1) await rezervliEmir();
     assert.deepEqual(await bol(), [5, once], '5 emrin payı aynı sayıda sorguyla');
+  });
+
+  // 4705: operatörün iş panosu birden çok istasyonu tek çağrıda okur.
+  test('birden çok istasyonun iş malzemeleri tek çağrıda tek tek okunanla aynıdır; istasyon eklenince sorgu sayısı değişmez', async () => {
+    const tekTek = async (ist: number) => (await tx((db) => isMalzemeleri(db, k, ist))).isler;
+    const toplu = await tx((db) => istasyonlarinIsMalzemeleri(db, [a, x]));
+    for (const ist of [a, x]) {
+      const beklenen = await tekTek(ist);
+      assert.ok(beklenen.length > 0);
+      assert.deepEqual(toplu.filter((t) => t.istasyonId === ist).map(({ istasyonId: _i, tasinanStatuleri: _t, ...is }) => is), beklenen);
+    }
+    assert.deepEqual(await tx((db) => istasyonlarinIsMalzemeleri(db, [])), []);
+    // Ek istasyonların işi yok: artış istasyon başına sorgu olurdu.
+    const ek = [await istasyon(), await istasyon(), await istasyon(), await istasyon()];
+    const say = async (ist: number[]) => {
+      const emirler = [...new Set(toplu.map((t) => t.uretimEmriId))];
+      const [, n] = await sorguSay(async (db) => { await istasyonlarinIsMalzemeleri(db, ist); await istasyonlaraYoldaki(db, ist); await istasyonlardanEmirTeslimleri(db, emirler); });
+      return n;
+    };
+    assert.equal(await say([x, ...ek]), await say([x]));
+  });
+
+  test('emirsiz stoğun emir payları sepetin gösterdiğiyle aynıdır; emir eklenince sorgu sayısı değişmez', async () => {
+    const emir = (await tx((db) => istasyonRezervPaylari(db, [x])))[0]!.uretimEmriId;
+    const sepet = (await tx((db) => istasyonSepetleri(db, k, x, emir))).cikan.filter((s) => s.rezervPayi === true);
+    const olcum = () => sorguSay((db) => istasyonRezervPaylari(db, [x]));
+    const [paylar, once] = await olcum();
+    assert.deepEqual(paylar.filter((p) => p.uretimEmriId === emir).map((p) => [p.malzemeId, p.statuId, p.miktar]), sepet.map((s) => [s.malzemeId, s.statuId, s.miktar]));
+    assert.ok(sepet.length > 0);
+    await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) SELECT malzeme_id, statu_id, $1, 2 FROM stok_rezerve WHERE uretim_emri_id = $2 AND statu_id IS NOT NULL LIMIT 1', [await emirAc(true), emir]);
+    const [sonra, n] = await olcum();
+    assert.deepEqual([sonra.length, n], [paylar.length + 1, once]);
   });
 });

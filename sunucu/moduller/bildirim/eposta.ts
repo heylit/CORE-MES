@@ -9,8 +9,9 @@ import type { SayfaliListe } from '#paylasilan/liste.ts';
 import { tesisGunBasi, tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import { BILDIRIM_TUR_ANAHTARLARI, BILDIRIM_TURLERI, anahtarliTurMu, turSinifi, type BildirimOnemi, type BildirimTuru } from '#paylasilan/sozlesme/bildirim.ts';
 import {
-  EPOSTA_KONULARI, epostaDuzeni, turKonusu, turOnayi, type EpostaDefterSatiri, type EpostaDenemeCevabi, type EpostaDurumuCevabi, type EpostaKonusu, type EpostaSablonDegistirGovdesi,
+  EPOSTA_KONULARI, epostaDuzeni, epostaOrnekDegerleri, turKonusu, turOnayi, type EpostaDefterSatiri, type EpostaDenemeCevabi, type EpostaDurumuCevabi, type EpostaKonusu, type EpostaSablonDegistirGovdesi,
   type EpostaOzelSablonDegistirGovdesi, type EpostaOzelSablonYeniGovdesi, type EpostaSablonIcerigi, type EpostaSablonlariCevabi, type EpostaSablonu,
+  type EpostaOlayKopyalaCevabi, type EpostaOlayKopyalaGovdesi, type EpostaOlayOnizlemeCevabi,
   type EpostaSinamaCevabi, type EpostaSonucu, type EpostaTetikleyiciDegistirGovdesi, type EpostaTetikleyicileriCevabi,
 } from '#paylasilan/sozlesme/bildirim-eposta.ts';
 import { varsayilanDeger, type AyarAnahtari, type AyarDegeri } from '#paylasilan/ayarlar.ts';
@@ -19,10 +20,12 @@ import {
   ONEM_ADI, VARSAYILAN_SABLONLAR, bildirimAcikMi, epostaKur, kademeDegeri, sablonIcerigi, sablonYerTutucuHatasi, kayitBaglantisi, kisiEpostaAlir, olmayanKimlikler,
   sessizMi, sonrakiDenemeDk, turKademesi, varsayilanTetikleyici, yukseltmeCumlesi, type EpostaDegerleri, type EpostaTetikleyicisi,
 } from './kurallar.ts';
-import { olaySablonuBul } from '#paylasilan/sozlesme/eposta-olay-sablonlari.ts';
+import { olaySablonluMu, olaySablonuAdi, olaySablonuBul } from '#paylasilan/sozlesme/eposta-olay-sablonlari.ts';
+import type { EpostaAyrintisi } from './eposta-ayrinti.ts';
 import { AYRINTI_SAKLAMA_GUN, ayrintiHazirla, ayrintiSuz, ozetAyrintisi, type EpostaAyrintiGirdisi } from './eposta-ayrinti.ts';
 import {
-  BOS_AYRINTI_DEGERLERI, BOS_TOPLANTI_DEGERLERI, disKipMi, epostaKipi, epostaLogosu, kaynakGondermeyeUygun, kuyrukSablonu, olayAkisi, sablonSec, toplantiAlanlari,
+  BOS_AYRINTI_DEGERLERI, BOS_TOPLANTI_DEGERLERI, epostaYolu, tekilAnahtar, disKipMi, epostaKipi, epostaLogosu, kaynakGondermeyeUygun, kopyaAdi, kuyrukSablonu, olayAkisi, olaySablonu, sablonDoldur, sablonSec,
+  toplantiAlanlari,
 } from './kurallar.ts';
 import { ortamPostaAyari, postaGonder, iletiKur, izinliAdresMi, type HatAc, type PostaAyari } from './posta.ts';
 import { simgePng } from './posta-simgeleri.ts';
@@ -89,6 +92,10 @@ export async function epostaGiderMi(db: Db, tur: BildirimTuru): Promise<boolean>
   return (await tetikleyici(db, tur)).eposta;
 }
 
+// Olayın e-postadaki adı; "{sonuc}" ayrıntıdaki sonuçtur (GKK kararı: Şartlı kabul).
+const olayAdi = (tur: BildirimTuru, a: EpostaAyrintisi | null): string =>
+  (olaySablonuBul(tur, a?.varyant ?? null)?.ad ?? BILDIRIM_TURLERI[tur].baslik).replace('{sonuc}', a?.sonuc ?? '');
+
 // bildirimGonder'in transaction'ında: yeni açılan bildirim satırlarının e-postası kuyruğa yazılır. Ortam değişkeni yoksa kuyruk
 // tutulmaz (posta sunucusu olmayan kurulumda birikmesin); ayar kapalıysa kuyruk birikir, gönderilmez (ADR 0015 md 5).
 export async function epostaKuyrugaAl(
@@ -106,20 +113,29 @@ export async function epostaKuyrugaAl(
   const ozetZamani = ozet ? new Date(sonrakiSaat(Date.now(), await sistemAyariOku(db, 'bildirim.eposta-ozet-saati') ?? 7)).toISOString() : null;
   const ayrinti = ayrintiHazirla(olay.eposta?.ayrinti);
   const ortak = {
-    tur: olay.tur, onem: BILDIRIM_TURLERI[olay.tur].onem, baslik: olaySablonuBul(olay.tur, ayrinti?.varyant ?? null)?.ad ?? BILDIRIM_TURLERI[olay.tur].baslik,
-    kayitNo: olay.kayitNo, yol: olay.yol, ayrinti,
+    tur: olay.tur, onem: BILDIRIM_TURLERI[olay.tur].onem, baslik: olayAdi(olay.tur, ayrinti),
+    kayitNo: olay.kayitNo, ayrinti,
     gecikmeGunu: olay.eposta?.gecikmeGunu ?? null, istasyon: olay.eposta?.istasyon ?? null,
     ...toplantiAlanlari(olay.tur, olay.eposta?.toplanti),
   };
-  const satirlar: s.YeniEposta[] = alanlar.map((y) => ({ ...ortak, kisiId: y.kisiId, bildirimId: y.id, kademe: 0, ozet, zamani: ozetZamani }));
+  const satirlar: s.YeniEposta[] = alanlar.map((y) => ({ ...ortak, yol: epostaYolu(olay.tur, olay.yol, islemler.get(y.kisiId) ?? []), kisiId: y.kisiId, bildirimId: y.id, kademe: 0, ozet, zamani: ozetZamani }));
   // Kademe: kaynak bildirimlerden biri yeter; zamanı gelince hâlâ açıksa kademe alıcılarına gider.
   const kaynak = yeniler[0];
   if (t.yukseltGun !== null && kaynak !== undefined) {
     satirlar.push({
-      ...ortak, kisiId: null, bildirimId: kaynak.id, kademe: 1, ozet: false, zamani: new Date(Date.now() + t.yukseltGun * GUN_MS).toISOString(),
+      ...ortak, yol: olay.yol, kisiId: null, bildirimId: kaynak.id, kademe: 1, ozet: false, zamani: new Date(Date.now() + t.yukseltGun * GUN_MS).toISOString(),
     });
   }
   await s.epostaKuyrugaYaz(db, satirlar);
+}
+
+// 4686 (BIL-66): tek e-postayla duyurulan kayıt grubunda (mal kabulün lotları) bir kaydın görevi kapanınca grubun gitmemiş e-postası (ilk
+// gönderim, tekrar, üst kademe) açık kalan kayda bağlanır, ayrıntısı kalanlardan yeniden kurulur. `bildirimKapat` ile aynı transaction'da.
+export async function epostaDevret(
+  db: Db, d: { tur: BildirimTuru; grup: readonly string[]; yerine: string; ayrinti: EpostaAyrintiGirdisi },
+): Promise<void> {
+  const yerine = tekilAnahtar(d.tur, d.yerine);
+  if (yerine !== null) await s.epostaKaynaginiDevret(db, d.grup.flatMap((k) => tekilAnahtar(d.tur, k) ?? []), yerine, ayrintiHazirla(d.ayrinti));
 }
 
 // 3478-3: kural satırlarının e-postası. Kanalı kural seçer (olayın e-posta anahtarı değil); zaman (hemen ya da özet) olayın
@@ -136,7 +152,7 @@ export async function kuralEpostasiKuyrugaAl(
   await s.epostaKuyrugaYaz(db, alanlar.map((y) => ({
     tur: olay.tur, onem: BILDIRIM_TURLERI[olay.tur].onem, baslik: olay.baslik,
     // Kuralın alıcısından iş beklenmez: 'kural' varyantının olay şablonu yoktur, e-posta kuralın başlığı ve konunun şablonuyla gider.
-    kayitNo: olay.kayitNo, yol: olay.yol, ayrinti: ayrintiHazirla({ ...olay.eposta?.ayrinti, varyant: 'kural' }),
+    kayitNo: olay.kayitNo, yol: epostaYolu(olay.tur, olay.yol, islemler.get(y.kisiId) ?? []), ayrinti: ayrintiHazirla({ ...olay.eposta?.ayrinti, varyant: 'kural' }),
     gecikmeGunu: olay.eposta?.gecikmeGunu ?? null, istasyon: olay.eposta?.istasyon ?? null,
     ...toplantiAlanlari(olay.tur, olay.eposta?.toplanti),
     kisiId: y.kisiId, bildirimId: y.id, kademe: 0, ozet, zamani, sablonId: olay.sablonId ?? null,
@@ -345,7 +361,7 @@ async function kademeleriAc(db: Db): Promise<void> {
       // Etkin girişli olmayan (pasif, çıkmış) kişi kademede de almaz.
       const kisiler = adaylar.filter((k) => islemler.has(k) && kisiEpostaAlir(true, islemler.get(k) ?? []));
       await s.epostaKuyrugaYaz(db, kisiler.map((kisiId) => ({
-        kisiId, bildirimId: null, tur: q.tur, onem: q.onem, baslik: q.baslik, kayitNo: q.kayitNo, yol: q.yol, gecikmeGunu: q.gecikmeGunu,
+        kisiId, bildirimId: null, tur: q.tur, onem: q.onem, baslik: q.baslik, kayitNo: q.kayitNo, yol: epostaYolu(q.tur as BildirimTuru, q.yol, islemler.get(kisiId) ?? []), gecikmeGunu: q.gecikmeGunu,
         ayrinti: q.ayrinti, istasyon: q.istasyon, kademe: 1 as const, ozet: false, zamani: null,
         kayitBasligi: q.kayitBasligi, zamanAraligi: q.zamanAraligi, yer: q.yer, duzenleyen: q.duzenleyen,
       })));
@@ -384,8 +400,8 @@ async function sablonKullanimi(db: Db): Promise<{ konu: Map<EpostaKonusu, number
   const ozel = new Map<number, number>();
   for (const tur of BILDIRIM_TUR_ANAHTARLARI) {
     const id = atanan.get(tur) ?? null;
-    if (id === null) konu.set(turKonusu(tur), (konu.get(turKonusu(tur)) ?? 0) + 1);
-    else ozel.set(id, (ozel.get(id) ?? 0) + 1);
+    if (id !== null) ozel.set(id, (ozel.get(id) ?? 0) + 1);
+    else if (!olaySablonluMu(tur)) konu.set(turKonusu(tur), (konu.get(turKonusu(tur)) ?? 0) + 1);
   }
   return { konu, ozel };
 }
@@ -451,6 +467,47 @@ export async function ozelSablonSil(db: Db, id: number, surum: number): Promise<
   if (await s.ozelSablon(db, id) === null) throw bulunamadi('Şablon bulunamadı.');
   if (!(await s.ozelSablonSil(db, id, surum))) throw eskiSurum();
   return epostaSablonlari(db);
+}
+
+// Ön izlemede kalem sütunları her olayda aynıdır; gerçek e-postada sütunları olay belirler.
+const ORNEK_KALEMLER = {
+  basliklar: ['Malzeme', 'Miktar'], toplam: 3,
+  satirlar: [{ kod: 'ORN-STK-001', ad: 'ORN-Malzeme 1', hucreler: ['12 adet'] }, { kod: 'ORN-STK-002', ad: 'ORN-Malzeme 2', hucreler: ['4 adet'] }],
+};
+const olayBul = (tur: BildirimTuru, varyant: string | null) => {
+  const o = olaySablonuBul(tur, varyant);
+  if (o === undefined) throw bulunamadi('Bu olayın kendi şablonu yok.');
+  return o;
+};
+
+export async function olaySablonuOnizle(db: Db, tur: BildirimTuru, varyant: string | null): Promise<EpostaOlayOnizlemeCevabi> {
+  const o = olayBul(tur, varyant);
+  const sablon = olaySablonu(o, await sablonOku(db, turKonusu(tur)));
+  const { gonderenAdi } = await gonderimAyarlari(db);
+  const logo = sablon.logo ? await logoOku(db) : null;
+  const ornek = epostaOrnekDegerleri('', Date.now());
+  const sonuc = o.olumsuz === true ? 'Hatalı miktar var' : ornek.sonuc;
+  const baslik = sablonDoldur(o.ad, { ...ornek, sonuc });
+  const { onem } = BILDIRIM_TURLERI[tur];
+  // Bağlantı '#': çerçevede tıklanan düğme hiçbir yere gitmez.
+  const g = epostaKur({
+    sablon, baslik, onem, simgeVar: true, logoVar: logo !== null, gonderenAdi, akis: olayAkisi(o), kalemler: ORNEK_KALEMLER, onay: turOnayi(tur),
+    degerler: { ...ornek, ...BOS_TOPLANTI_DEGERLERI, olay: baslik, sonuc, onem: ONEM_ADI[onem], kademe: null, gecikme_gunu: null, istasyon: null, kayit_baglantisi: '#' },
+  });
+  const gomulu = (png: Buffer) => `data:image/png;base64,${png.toString('base64')}`;
+  const simgeli = g.html.replace('src="cid:simge"', `src="${gomulu(simgePng(sablon.simge))}"`);
+  return { konu: g.konu, html: logo === null ? simgeli : simgeli.replace('src="cid:logo"', `src="${gomulu(logo)}"`) };
+}
+
+export async function olaySablonuKopyala(db: Db, kullanici: Kullanici, g: EpostaOlayKopyalaGovdesi): Promise<EpostaOlayKopyalaCevabi> {
+  const o = olayBul(g.tur, g.varyant);
+  const ad = kopyaAdi(olaySablonuAdi(o), (await s.ozelSablonlar(db)).map((x) => x.ad));
+  const sablonId = await s.ozelSablonEkle(db, ad, yazim(olaySablonu(o, await sablonOku(db, turKonusu(g.tur)))), kullanici.id);
+  if (sablonId === null) throw dogrulama(AD_VAR, 'ad');
+  // Atama yalnız şablonu değiştirir: olayın açık-kapalı, zaman, tekrar ve üst kademe ayarı aynen kalır.
+  const ayar = await s.epostaTetikleyicisi(db, g.tur) ?? varsayilanTetikleyici(g.tur);
+  if (!(await s.epostaTetikleyiciYaz(db, g.tur, { ...ayar, sablonId }, g.surum, kullanici.id))) throw eskiSurum();
+  return { sablonId, sablonlar: await epostaSablonlari(db) };
 }
 
 export async function epostaTetikleyicileri(db: Db): Promise<EpostaTetikleyicileriCevabi> {

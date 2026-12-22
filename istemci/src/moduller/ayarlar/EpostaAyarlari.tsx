@@ -1,12 +1,12 @@
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import {
   EPOSTA_ALT_BILGI_EN_UZUN, EPOSTA_ALT_SATIR_EN_UZUN, EPOSTA_BASLIK_EN_UZUN, EPOSTA_DUGME_EN_UZUN, EPOSTA_DUGME_RENKLERI, EPOSTA_DUGME_RENK_ADLARI, EPOSTA_SATIR_ADI_EN_UZUN, EPOSTA_UST_BANT_EN_UZUN, EPOSTA_VARSAYILAN_ALT_SATIR, type EpostaDugmeRengi, type EpostaDuzeni, EPOSTA_GOVDE_EN_UZUN, EPOSTA_KIP_ADLARI, EPOSTA_KONU_ADLARI,
   EPOSTA_KONU_EN_UZUN, EPOSTA_SABLON_AD_EN_UZUN, EPOSTA_SERITLERI, EPOSTA_SERIT_ADLARI, EPOSTA_SIMGELERI, EPOSTA_TABLO_ADLARI, EPOSTA_TABLO_ALANLARI,
-  EPOSTA_VARSAYILAN_DUGME, EPOSTA_YER_TUTUCULARI, bilinmeyenYerTutucular, sablonDoldur, type EpostaDegerleri, type EpostaKonusu, type EpostaSablonIcerigi,
+  EPOSTA_VARSAYILAN_DUGME, EPOSTA_YER_TUTUCULARI, turKonusu, bilinmeyenYerTutucular, epostaOrnekDegerleri, sablonDoldur, type EpostaKonusu, type EpostaSablonIcerigi,
   type EpostaSeridi, type EpostaSimgesi, type EpostaSonucu, type EpostaTabloAlani, type EpostaYerTutucusu,
 } from '#paylasilan/sozlesme/eposta-sabitleri.ts';
+import { EPOSTA_OLAY_SABLONLARI, olaySablonluMu } from '#paylasilan/sozlesme/eposta-olay-sablonlari.ts';
 import type {
   EpostaDefterCevabi, EpostaDefterSatiri, EpostaDenemeCevabi, EpostaDurumuCevabi, EpostaOzelSablonu, EpostaSablonlariCevabi, EpostaSablonu,
   EpostaSinamaCevabi, EpostaTetikleyicileriCevabi,
@@ -15,23 +15,17 @@ import {
   CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, OnayPenceresi, Rozet, SayiKarti, Secim, Sekmeler, Simge, Tablo, useBildirim,
   type RozetTonu, type Sekme, type Sutun,
 } from '../../ortak/arayuz/index.ts';
-import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useKurumLogosu } from '../../ortak/veri/kurum-logosu.ts';
 import { useKurallar } from './BildirimKurallari.tsx';
 import type { AyarListesiEki } from './SistemAyarlari.tsx';
 import { BelgeEpostasi } from './BelgeEpostasi.tsx';
+import { ANAHTAR, SIMGE } from './eposta-ortak.ts';
+import { ILK_OLAY, OlaySablonListesi, OlaySablonu } from './OlaySablonlari.tsx';
 import './eposta.css';
 
 // E-posta kanalı (ADR 0015, 3397): sunucu bağlantısı ortam değişkenindedir ve burada yalnız okunur; şablonlar, gönderim ayarları ve
 // gönderim defteri buradadır; ekran Bildirim ayarlarının E-posta sekmesidir (3456). Olay başına e-posta ayarı Olaylar sekmesindedir. Uçlar `bildirim.eposta-yonet` ister.
-const ANAHTAR = {
-  durum: ['ayarlar', 'eposta', 'durum'] as const,
-  tetikleyiciler: ['ayarlar', 'eposta', 'tetikleyiciler'] as const,
-  sablonlar: ['ayarlar', 'eposta', 'sablonlar'] as const,
-  defter: (sayfa: number, sonuc: string) => ['ayarlar', 'eposta', 'defter', sayfa, sonuc] as const,
-};
-
 type EpostaSekmesi = 'sablonlar' | 'belge' | 'sunucu' | 'defter';
 const SEKMELER: readonly Sekme<EpostaSekmesi>[] = [
   { anahtar: 'sablonlar', baslik: 'Şablonlar', simge: 'edit' },
@@ -47,10 +41,6 @@ const YER_TUTUCU_ADI: Record<EpostaYerTutucusu, string> = {
   alici_adi: 'Alıcı adı', olay: 'Olay', kayit_no: 'Kayıt no', tarih: 'Tarih', gecikme_gunu: 'Gecikme günü', istasyon: 'İstasyon', kayit_baglantisi: 'Kayıt bağlantısı',
   onem: 'Önem', kademe: 'Kademe', kayit_basligi: 'Kayıt başlığı (toplantı)', zaman_araligi: 'Zaman (toplantı)', yer: 'Yer (toplantı)', duzenleyen: 'Düzenleyen (toplantı)',
   miktar: 'Miktar', son_tarih: 'İstenen tarih', oncelik: 'Öncelik', islem_yapan: 'İşlemi yapan', firma: 'Firma', bagli_kayit: 'Bağlı kayıt', sonuc: 'Sonuç',
-};
-// E-posta simgeleri ortak simge setinin adlarıdır; ekranda aynı çizim görünür.
-const SIMGE: Record<EpostaSimgesi, SimgeAdi> = {
-  cart: 'cart', 'clipboard-check': 'clipboard-check', tag: 'tag', calendar: 'calendar', route: 'route', clock: 'clock', bell: 'bell', alert: 'alert',
 };
 const SIMGE_ADI: Record<EpostaSimgesi, string> = {
   cart: 'Sepet', 'clipboard-check': 'Onaylı liste', tag: 'Etiket', calendar: 'Takvim', route: 'Rota', clock: 'Saat', bell: 'Zil', alert: 'Uyarı',
@@ -173,19 +163,8 @@ function Sunucu({ gonderimAyarlari }: { gonderimAyarlari: (ek: AyarListesiEki) =
 
 // --- Şablonlar ----------------------------------------------------------------------------------------------------------
 
-// Ön izleme uydurma ORN- değerleriyle doldurulur; gerçek kayıt okunmaz.
-function ornekDegerler(olay: string): EpostaDegerleri {
-  const t = tesisSaati(Date.now());
-  return {
-    alici_adi: 'Deneme Kişi', olay, kayit_no: 'ORN-0042', tarih: `${t.slice(8, 10)}.${t.slice(5, 7)}.${t.slice(0, 4)} ${t.slice(11, 16)}`,
-    gecikme_gunu: '2', istasyon: 'ORN-TZG-01', kayit_baglantisi: 'Kayda git', onem: 'Uyarı', kademe: '3 / 5: Gecikti',
-    kayit_basligi: 'ORN-Haftalık termin toplantısı', zaman_araligi: '21.11.2026 09:30-10:15', yer: 'ORN-Toplantı odası 1', duzenleyen: 'ORN-Planlama Sorumlusu',
-    miktar: '3 kalem', son_tarih: '30.11.2026', oncelik: 'Normal', islem_yapan: 'Deneme Kişi', firma: 'ORN-Firma', bagli_kayit: 'ORN-0041', sonuc: 'Kabul',
-  };
-}
-
 // 3435-2 a: sistem şablonları (konu başına, silinmez, varsayılana döner) ve yöneticinin açtığı şablonlar. Olay şablonu tetikleyiciden seçer.
-type SablonSecimi = { tur: 'sistem'; konu: EpostaKonusu } | { tur: 'ozel'; id: number } | { tur: 'yeni'; ad: string; icerik: EpostaSablonIcerigi };
+export type SablonSecimi = { tur: 'olay'; anahtar: string; ilk?: true } | { tur: 'sistem'; konu: EpostaKonusu } | { tur: 'ozel'; id: number } | { tur: 'yeni'; ad: string; icerik: EpostaSablonIcerigi };
 const icerigi = (s: EpostaSablonu | EpostaOzelSablonu): EpostaSablonIcerigi => ({
   simge: s.simge, konuKalibi: s.konuKalibi, baslikKalibi: s.baslikKalibi, govde: s.govde, tabloAlanlari: s.tabloAlanlari,
   dugmeYazisi: s.dugmeYazisi, onayDugmesi: s.onayDugmesi, altBilgi: s.altBilgi, serit: s.serit, logo: s.logo, duzen: s.duzen,
@@ -195,7 +174,7 @@ export function EpostaSablonlari() {
   const liste = useQuery({ queryKey: ANAHTAR.sablonlar, queryFn: () => api.get<EpostaSablonlariCevabi>('/bildirimler/eposta/sablonlar') });
   const tetik = useQuery({ queryKey: ANAHTAR.tetikleyiciler, queryFn: () => api.get<EpostaTetikleyicileriCevabi>('/bildirimler/eposta/tetikleyiciler') });
   const kurallar = useKurallar(true);
-  const [secim, setSecim] = useState<SablonSecimi>({ tur: 'sistem', konu: 'satin-alma' });
+  const [secim, setSecim] = useState<SablonSecimi>({ tur: 'olay', anahtar: ILK_OLAY, ilk: true });
   if (liste.isPending) return <Kart baslik="Şablonlar"><DurumKutusu durum="yukleniyor" /></Kart>;
   if (liste.isError) {
     return (
@@ -209,7 +188,7 @@ export function EpostaSablonlari() {
   const ozelSablon = secim.tur === 'ozel' ? ozel.find((s) => s.id === secim.id) : undefined;
   const olaylar = tetik.data?.satirlar ?? [];
   const grupSayisi = ozelSablon ? (kurallar.data?.kurallar ?? []).filter((k) => k.epostaSablonId === ozelSablon.id).length : 0;
-  const kullananlar = sistem ? olaylar.filter((o) => o.sablonId === null && o.konu === sistem.konu)
+  const kullananlar = sistem ? olaylar.filter((o) => o.sablonId === null && o.konu === sistem.konu && !olaySablonluMu(o.tur))
     : ozelSablon ? olaylar.filter((o) => o.sablonId === ozelSablon.id) : [];
   const olay = kullananlar[0]?.baslik ?? 'Örnek olay';
   const kaynak = sistem ?? ozelSablon;
@@ -218,6 +197,7 @@ export function EpostaSablonlari() {
   };
   const genel = satirlar.find((s) => s.konu === 'genel');
   const yeni = () => { if (genel) setSecim({ tur: 'yeni', ad: '', icerik: icerigi(genel) }); };
+  const olaySecimi = secim.tur === 'olay' ? secim.anahtar : null;
   const secili = (s: SablonSecimi) => (s.tur === 'sistem' && secim.tur === 'sistem' && s.konu === secim.konu) || (s.tur === 'ozel' && secim.tur === 'ozel' && s.id === secim.id);
   return (
     <Kart
@@ -230,37 +210,44 @@ export function EpostaSablonlari() {
       )}
     >
       <p className="tc-ayar-aciklama">
-        Gövdeye yalnız listedeki alanlar girer. Fiyat hiçbir e-postaya yazılmaz; firma adı yalnız uygulamada görebilen kişiye gider. Olaya şablon
-        Olaylar sekmesinde seçilir; seçilmeyen olay kendi şablonunu, yoksa konusunun sistem şablonunu kullanır.
+        Her e-posta olayının şablonuyla gider; şablonu olmayan olay konusunun şablonunu kullanır. Fiyat hiçbir e-postaya yazılmaz; firma adı yalnız
+        uygulamada görebilen kişiye gider.
       </p>
       <div className="tc-eposta-sablonlar">
-        <ul className="tc-eposta-sablon-listesi" aria-label="Şablonlar">
-          {satirlar.map((s) => (
-            <li key={s.konu}>
-              <button type="button" className="tc-eposta-sablon-secimi" aria-current={secili({ tur: 'sistem', konu: s.konu }) || undefined} onClick={() => { setSecim({ tur: 'sistem', konu: s.konu }); }}>
-                <Simge ad={SIMGE[s.simge]} boyut="k" />
-                <span>
-                  <span className="tc-eposta-sablon-adi">{EPOSTA_KONU_ADLARI[s.konu]}</span>
-                  <span className="tc-ayar-aciklama">Sistem şablonu · {s.olaySayisi} olay{s.surum === null ? '' : ' · değiştirildi'}</span>
-                </span>
-              </button>
-            </li>
-          ))}
-          {ozel.map((s) => (
-            <li key={s.id}>
-              <button type="button" className="tc-eposta-sablon-secimi" aria-current={secili({ tur: 'ozel', id: s.id }) || undefined} onClick={() => { setSecim({ tur: 'ozel', id: s.id }); }}>
-                <Simge ad={SIMGE[s.simge]} boyut="k" />
-                <span>
-                  <span className="tc-eposta-sablon-adi">{s.ad}</span>
-                  <span className="tc-ayar-aciklama">Yeni · {s.olaySayisi} olay</span>
-                </span>
-              </button>
-            </li>
-          ))}
-          {secim.tur === 'yeni' && (
-            <li><span className="tc-eposta-sablon-secimi" aria-current><Simge ad="plus" boyut="k" /><span className="tc-eposta-sablon-adi">Yeni şablon</span></span></li>
-          )}
-        </ul>
+        <div className="tc-eposta-sablon-gruplari">
+          <OlaySablonListesi secili={olaySecimi} sec={(anahtar) => { setSecim({ tur: 'olay', anahtar }); }} olaylar={olaylar} />
+          <h3 className="tc-eposta-liste-basligi">Konu şablonları ve kendi şablonların</h3>
+          <ul className="tc-eposta-sablon-listesi" aria-label="Şablonlar">
+            {satirlar.map((s) => (
+              <li key={s.konu}>
+                <button type="button" className="tc-eposta-sablon-secimi" aria-current={secili({ tur: 'sistem', konu: s.konu }) || undefined} onClick={() => { setSecim({ tur: 'sistem', konu: s.konu }); }}>
+                  <Simge ad={SIMGE[s.simge]} boyut="k" />
+                  <span>
+                    <span className="tc-eposta-sablon-adi">{EPOSTA_KONU_ADLARI[s.konu]}</span>
+                    <span className="tc-ayar-aciklama">Sistem şablonu · {s.olaySayisi} olay{s.surum === null ? '' : ' · değiştirildi'}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+            {ozel.map((s) => (
+              <li key={s.id}>
+                <button type="button" className="tc-eposta-sablon-secimi" aria-current={secili({ tur: 'ozel', id: s.id }) || undefined} onClick={() => { setSecim({ tur: 'ozel', id: s.id }); }}>
+                  <Simge ad={SIMGE[s.simge]} boyut="k" />
+                  <span>
+                    <span className="tc-eposta-sablon-adi">{s.ad}</span>
+                    <span className="tc-ayar-aciklama">Yeni · {s.olaySayisi} olay</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+            {secim.tur === 'yeni' && (
+              <li><span className="tc-eposta-sablon-secimi" aria-current><Simge ad="plus" boyut="k" /><span className="tc-eposta-sablon-adi">Yeni şablon</span></span></li>
+            )}
+          </ul>
+        </div>
+        {olaySecimi !== null && (
+          <OlaySablonu key={olaySecimi} anahtar={olaySecimi} gosterilsin={secim.tur === 'olay' && secim.ilk !== true} olaylar={olaylar} ozel={ozel} ozeleGec={(id) => { setSecim({ tur: 'ozel', id }); }} />
+        )}
         {sistem && (
           <SablonDuzenleyici
             key={`s:${sistem.konu}:${String(sistem.surum)}`}
@@ -350,7 +337,7 @@ function SablonDuzenleyici({ hedef, icerik, olay, kullananlar, grupSayisi, sonra
   });
   const sil = useMutation({
     mutationFn: () => (hedef.tur === 'ozel' ? api.post<EpostaSablonlariCevabi>(`/bildirimler/eposta/ozel-sablonlar/${String(hedef.id)}/sil`, { surum: hedef.surum }) : Promise.reject(new Error('Silinemez'))),
-    onSuccess: (guncel) => { setSilinsin(false); basari(guncel, 'Şablon silindi; kullanan olaylar konularının şablonuna döndü.', { tur: 'sistem', konu: 'genel' }); },
+    onSuccess: (guncel) => { setSilinsin(false); basari(guncel, 'Şablon silindi; kullanan olaylar kendi şablonlarına döndü.', { tur: 'sistem', konu: 'genel' }); },
     onError: (h) => { setSilinsin(false); hataVar(h); },
   });
   const deneme = useMutation({
@@ -377,7 +364,7 @@ function SablonDuzenleyici({ hedef, icerik, olay, kullananlar, grupSayisi, sonra
     || govde !== ilk.govde || alanlar.join() !== ilk.tabloAlanlari.join() || dugmeYazisi !== ilk.dugmeYazisi || onayDugmesi !== ilk.onayDugmesi || altBilgi !== ilk.altBilgi || logo !== ilk.logo
     || ustBant !== (icerik.duzen.ustBant ?? '') || onemRozeti !== icerik.duzen.onemRozeti || altSatir !== (icerik.duzen.altSatir ?? '') || dugmeRengi !== icerik.duzen.dugmeRengi
     || alanlar.some((a) => (satirAdlari[a] ?? '') !== (icerik.duzen.tabloAdlari[a] ?? ''));
-  const d = ornekDegerler(olay);
+  const d = epostaOrnekDegerleri(olay, Date.now());
   const onizlemeKonu = sablonDoldur(konuKalibi, d).replace(/\s*·\s*$/, '').trim();
   const onizlemeBaslik = sablonDoldur(baslikKalibi, d).trim() || olay;
   const onizlemeAlt = sablonDoldur(altBilgi, d).trim() || 'Bu e-postayı kimin alacağını sistem yöneticin belirler.';
@@ -571,7 +558,8 @@ function SablonDuzenleyici({ hedef, icerik, olay, kullananlar, grupSayisi, sonra
           <p className="tc-eposta-alt">Bu e-posta CORE MES tarafından kurumunuz adına gönderildi. {onizlemeAlt}</p>
         </div>
         <p className="tc-ayar-aciklama">
-          {kullananlar.length === 0 ? 'Bu şablonu kullanan olay yok. Olaya Olaylar sekmesinden atanır.' : `Bu şablonu kullanan olaylar: ${kullananlar.slice(0, 5).join(', ')}${kullananlar.length > 5 ? ` ve ${String(kullananlar.length - 5)} olay daha` : ''}.`}{grupSayisi > 0 ? ` ${String(grupSayisi)} alıcı grubu da bu şablonu seçmiş.` : ''}
+          {hedef.tur === 'sistem' && EPOSTA_OLAY_SABLONLARI.some((o) => turKonusu(o.tur) === hedef.konu) && 'Bu konunun hazır olay şablonları logo, üst bant ve alt bilgiyi buradan alır. '}
+          {kullananlar.length === 0 ? hedef.tur === 'sistem' ? 'Metnini kullanan olay yok.' : 'Bu şablonu kullanan olay yok. Olaya Olaylar sekmesinden atanır.' : `Bu şablonu kullanan olaylar: ${kullananlar.slice(0, 5).join(', ')}${kullananlar.length > 5 ? ` ve ${String(kullananlar.length - 5)} olay daha` : ''}.`}{grupSayisi > 0 ? ` ${String(grupSayisi)} alıcı grubu da bu şablonu seçmiş.` : ''}
         </p>
       </section>
       {silinsin && hedef.tur === 'ozel' && (
@@ -584,7 +572,7 @@ function SablonDuzenleyici({ hedef, icerik, olay, kullananlar, grupSayisi, sonra
           onayla={() => { sil.mutate(); }}
           vazgec={() => { setSilinsin(false); }}
         >
-          <p>{`Bu şablonu kullanan ${String(kullananlar.length)} olay konusunun sistem şablonuna döner.${grupSayisi > 0 ? ` ${String(grupSayisi)} alıcı grubu da olayın şablonuna döner.` : ''}`}</p>
+          <p>{`Bu şablonu kullanan ${String(kullananlar.length)} olay kendi şablonuna, yoksa konusunun şablonuna döner.${grupSayisi > 0 ? ` ${String(grupSayisi)} alıcı grubu da olayın şablonuna döner.` : ''}`}</p>
         </OnayPenceresi>
       )}
     </div>

@@ -20,6 +20,7 @@ import { logoTaslakKartAra, logoTaslakKartDurumlari, malzemeAra, malzemeOzetleri
 import { beklenenTahsilatKaldir, beklenenTahsilatYaz } from '../finans/disari.ts';
 import { firmaAdlari, firmaOzeti } from '../musteri-tedarikci/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
+import { siparisEpostasi } from './satis-epostasi-kurallar.ts';
 import {
   FIRMA_YOK, MUSTERI_NO_KULLANILIYOR, siparisArsivReddi, NUMARA_UZUN, bagliTalepReddi, SATILAN_TURLER, SIPARIS_YOK, aramaKalibi, bagliEmirReddi, kapanisReddi, duzenlemeReddi, firmaReddi, fiyatEksikReddi, fiyatlariKoru, fiyatYazmaReddi, ticariSartReddi, gecisHedefi, gecisReddi,
   TAKVIM_SIPARIS_DURUMU, REVIZYON_DEGISIKLIK_YOK, eskiRevizyonReddi, degisiklikFiyatsiz, kilitliKalemReddi, bagliTakvimReddi, silinenBagliTakvimReddi, revizyonDegisiklikleri, revizyonGirdiReddi, revizyonReddi, malzemeReddi, miktarReddi, KART_ONAY_BEKLIYOR, kartReddedildi, onayKartReddi, kalemKarsilamasi, karsilamaPartiReddi, partiReddi, tarihAraligiReddi, terminDagilimi as terminAraliklari, tutarTasmaReddi,
@@ -210,6 +211,9 @@ type EklenecekSiparis = Omit<SiparisEkleVerisi, 'satirlar'> & {
 const kalemProjeAdlari = <T extends { projeId?: number | null | undefined; ayriProje?: boolean | undefined }>(satirlar: readonly T[]) =>
   satirlar.map((s, i) => ({ projeId: s.projeId, ayriProje: s.ayriProje, tanim: `Kalem ${String(i + 1)}` }));
 
+// SIP-EP-1 (4686): siparişin e-posta ayrıntısı; işlemi yapan kişinin adıyla.
+const siparisEpostaEki = async (db: Db, kullanici: Kullanici, s: SiparisAyrintisi) => ({ ayrinti: siparisEpostasi(s, (await kisiAdlari(db, [kullanici.id])).get(kullanici.id) ?? null) });
+
 export async function siparisEkle(
   db: Db, kullanici: Kullanici, g: EklenecekSiparis, fiyatYazar = true, devralinanFirmaKodu: string | null = null, bildirimsiz = false,
 ): Promise<SiparisAyrintisi> {
@@ -234,7 +238,7 @@ export async function siparisEkle(
   const sonuc = await siparisAyrintisi(db, id);
   if (!bildirimsiz) await bildirimGonder(db, {
     tur: 'siparisler.onay-bekliyor', kayitNo: no, baslik: `Onay bekleyen sipariş: ${no}`, yol: `/siparisler/${id}`, kaynakKimlik: String(id), haric: kullanici.id,
-    alanlar: kuralAlanlari(sonuc),
+    alanlar: kuralAlanlari(sonuc), eposta: await siparisEpostaEki(db, kullanici, sonuc),
   });
   return sonuc;
 }
@@ -383,10 +387,12 @@ export async function durumDegistir(
   if (acan !== null) await bildirimGonder(db, {
     tur: komut === 'onayla' ? 'siparisler.siparis-onaylandi' : 'siparisler.siparis-iptal-edildi',
     kayitNo: sonuc.no, baslik: `${komut === 'onayla' ? 'Onaylanan' : 'İptal edilen'} sipariş: ${sonuc.no}`, yol: `/siparisler/${id}`, kaynakKimlik: String(id), kisiler: [acan], haric: kullanici.id,
+    eposta: await siparisEpostaEki(db, kullanici, sonuc),
   });
   // 3478 Risk N1: onayı geri alınan sipariş yeniden onay bekler; iş onaylayanlara yeniden düşer.
   if (komut === 'geri-al') await bildirimGonder(db, {
     tur: 'siparisler.onay-bekliyor', kayitNo: sonuc.no, baslik: `Onay bekleyen sipariş: ${sonuc.no}`, yol: `/siparisler/${id}`, kaynakKimlik: String(id), haric: kullanici.id, alanlar: kuralAlanlari(sonuc),
+    eposta: await siparisEpostaEki(db, kullanici, sonuc),
   });
   return sonuc;
 }

@@ -1,0 +1,69 @@
+import type { Db } from '#cekirdek/db.ts';
+import { BEKLEME_NEDENI_ADLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { CalismaDurumu, HazirlikMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { durusNedenleriniListele } from '../durus-nedenleri/disari.ts';
+import { emirlerinHazirliklari } from './hazirlik.ts';
+import { hazirlikMaddeTanimlari } from './hazirlik-maddeleri.ts';
+import { fasonOzeti } from './is-emri-servis.ts';
+import { adimOnculleri, adimTuketimi, baslatilabilirAdimlar, calismaDurumu, fasonMu, grupla } from './kurallar.ts';
+import * as s from './sorgular.ts';
+
+// 4705: operatörün iş panosu (Arkon) emrin bütün adımlarını tek seferde okur; sorgu sayısı emir sayısıyla büyümez. İptal adım gelmez.
+// Yetki ve kapsam denetlemez; çağıran denetler.
+export interface TakipAdimOkumasi {
+  isEmriId: number; emirId: number; sira: number; opNo: number; ad: string; istasyonId: number | null; makineId: number | null; fason: boolean;
+  durum: 'bekliyor' | 'calisiyor' | 'tamam';
+  // Yalnız çalışan adımda dolu.
+  calisma: CalismaDurumu | null;
+  // İşin durduğu neden: emir bekletildiyse o, adım durdurulduysa duruşun nedeni; yoksa null.
+  bekleme: string | null;
+  // Terminal sayacıyla aynı: sağlam ve kararı bekleyen; fasonda dönen sağlam.
+  biten: number;
+  // Adımda girilen bütün hatalı parça; adetten düşen kısım tuketim'dedir (kola ayrılan adet hedeften zaten düşmüştür).
+  hatali: number;
+  tuketim: number;
+  // Fasona gönderilen; iç adımda null.
+  gonderilen: number | null;
+  baslatilabilir: boolean;
+  oncekiler: number[];
+}
+export async function takipAdimlari(db: Db, emirIdleri: readonly number[]): Promise<Map<number, TakipAdimOkumasi[]>> {
+  const idler = [...new Set(emirIdleri)];
+  if (idler.length === 0) return new Map();
+  const satirlar = (await s.adimDurumlariGetir(db, idler)).filter((a) => a.durum !== 'iptal');
+  const hareketler = grupla(await s.fasonHareketleriGetir(db, satirlar.filter(fasonMu).map((a) => a.id)), (h) => h.isEmriId);
+  const bekletmeler = new Map((await s.aktifBekletmeler(db, idler)).map((b) => [b.uretimEmriId, BEKLEME_NEDENI_ADLARI[b.neden]]));
+  const durusNedeni = new Map((await s.sonOlaylariGetir(db, idler)).flatMap((o) => (o.olay === 'durdur' && o.durusNedeniId !== null ? [[o.emirId, o.durusNedeniId] as const] : [])));
+  const nedenAdlari = new Map(durusNedeni.size === 0 ? [] : (await durusNedenleriniListele(db, { yalnizAktif: false })).map((n) => [n.id, n.ad]));
+  const simdi = Date.parse(await s.anAl(db));
+  const sonuc = new Map<number, TakipAdimOkumasi[]>();
+  for (const [emirId, hepsi] of grupla(satirlar, (a) => a.emirId)) {
+    // Üretim emri listesindeki başlatılabilir adımla aynı kural (servis.ts paralelAlanlari).
+    const baslatilabilir = new Set(baslatilabilirAdimlar(hepsi, (_a, o) => (o.durum === 'tamam' ? (o.saglamAdet ?? 0) : o.saglam), simdi));
+    sonuc.set(emirId, hepsi.map((a) => {
+      const fason = fasonMu(a);
+      const f = fason ? fasonOzeti(hareketler.get(a.id) ?? []) : null;
+      const calisma = a.durum === 'calisiyor' ? calismaDurumu(a.sonOlay) : null;
+      return {
+        isEmriId: a.id, emirId, sira: a.sira, opNo: a.opNo, ad: a.ad, istasyonId: a.istasyonId, makineId: a.makineId, fason,
+        durum: a.durum as TakipAdimOkumasi['durum'], calisma,
+        bekleme: bekletmeler.get(emirId) ?? (calisma === 'durdu' ? nedenAdlari.get(durusNedeni.get(emirId) ?? 0) ?? null : null),
+        biten: f === null ? a.saglam + a.kararBekliyor : f.donenSaglam, hatali: f === null ? a.hatali + a.hurda : f.donenHurda,
+        tuketim: f === null ? adimTuketimi(a) : f.donenSaglam + f.donenHurda, gonderilen: f?.gonderilen ?? null,
+        baslatilabilir: baslatilabilir.has(a.id), oncekiler: adimOnculleri(hepsi, a).map((o) => o.adim.id),
+      };
+    }));
+  }
+  return sonuc;
+}
+
+// İş emri başına gerekli hazırlık maddeleri (gerekmeyen ve muaf madde gelmez). Çözücüsü durumu bilmeyen madde eksik sayılmaz: tamam null.
+export interface TakipHazirligi { madde: string; tamam: boolean | null }
+export async function takipHazirliklari(db: Db, emirler: ReadonlyMap<number, readonly number[]>): Promise<Map<number, TakipHazirligi[]>> {
+  if (emirler.size === 0) return new Map();
+  const tanimlar = (await hazirlikMaddeTanimlari(db)).filter((m) => m.sistem && m.acik).sort((a, b) => a.sira - b.sira);
+  return new Map([...await emirlerinHazirliklari(db, emirler)].map(([isEmriId, haller]) => [isEmriId, tanimlar.flatMap((m): TakipHazirligi[] => {
+    const hal = haller.get(m.kod as HazirlikMaddesi)?.hal ?? 'gerekmez';
+    return hal === 'gerekmez' || hal === 'muaf' ? [] : [{ madde: m.kisa, tamam: hal === 'bilinmiyor' ? null : hal === 'tamam' }];
+  })]));
+}

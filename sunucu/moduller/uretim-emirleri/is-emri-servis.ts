@@ -52,6 +52,7 @@ import { stokUzlastir } from './sayim-olayi.ts';
 import type { AdimOnculu, BolmeDurumu, FasonDurumu, IsEmriKaynakTuru, KolDurumu, OnculTuru, UretimYeri } from './kurallar.ts';
 import { ustDonusBaglariniDenetle } from './birlestirme-baglari.ts';
 import { ustKaydiKapat } from './ust-kayit.ts';
+import { acilanEmriHaberVer } from './emir-acildi-bildirimi.ts';
 import * as s from './sorgular.ts';
 import { smartesEmriEngeli, smartesYazariyla } from './smartes-kaynagi.ts';
 import { smartesKapanisEngeli } from './smartes-kapanis.ts';
@@ -348,6 +349,7 @@ export async function uretimEmriAc(db: Db, kullanici: Kullanici, g: UretimEmriGi
   // 3396 a: projeye uygulanmış şablonun hazırlık kalemleri emirle birlikte görev olur.
   if (baslik.proje !== null) await emrinHazirlikGorevleriniAc(db, acanId, id, baslik.proje.id, null);
   await emirAcildiBildir(db, { uretimEmriId: id, kisiId: acanId, stoktanRezerve: g.stoktanRezerve === true });
+  await acilanEmriHaberVer(db, id, acanId);
   // 4298 madde 7: yeni emir 'rota'dır; eski kontrol seçimi kalan fasonlar açılışta uyarılır (emir açılır).
   const kontrolUyarilari = (await s.kontrolModeliGetir(db, id)) === 'rota' ? eskiKontrolAyariUyarilari(await s.isEmirleriGetir(db, [id])) : [];
   return {
@@ -507,6 +509,7 @@ export async function rotasizEmirAc(db: Db, kullanici: Kullanici, g: EmirBasligi
   if (!(await sistemAyariOku(db, 'uretim-emirleri.rotasiz-emir'))) throw cakisma(ROTASIZ_EMIR_KAPALI);
   const b = await basligiDenetle(db, g);
   const uretimEmriId = (await basligiYaz(db, acanId, g, b, null, null)).id;
+  await acilanEmriHaberVer(db, uretimEmriId, acanId);
   return b.uyarilar.length === 0 ? { uretimEmriId } : { uretimEmriId, uyarilar: b.uyarilar };
 }
 
@@ -515,7 +518,9 @@ export async function rotasizEmirAc(db: Db, kullanici: Kullanici, g: EmirBasligi
 export async function rotaBekleyenEmirAc(db: Db, kullanici: Kullanici, g: EmirBasligi): Promise<{ uretimEmriId: number }> {
   const acanId = islemDenetle(kullanici, ['uretim-emirleri.emir-ac', 'rota.emre-kopyala']);
   const b = await basligiDenetle(db, g);
-  return { uretimEmriId: (await basligiYaz(db, acanId, { ...g, taslak: true }, b, null, null, { acilisKaynagi: 'siparis_onayi', rotaBekliyor: true })).id };
+  const uretimEmriId = (await basligiYaz(db, acanId, { ...g, taslak: true }, b, null, null, { acilisKaynagi: 'siparis_onayi', rotaBekliyor: true })).id;
+  await acilanEmriHaberVer(db, uretimEmriId, acanId);
+  return { uretimEmriId };
 }
 
 // 4298 (Risk n2): istasyonunda parça olan bekleyen adım dış kontrole (kaynaksız) çevrilmez; parça sahipsiz kalırdı. Stok bağlar;

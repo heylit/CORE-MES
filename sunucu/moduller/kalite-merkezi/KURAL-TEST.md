@@ -98,3 +98,5 @@
 | KMK-2 (2466-2 a): askı tarihi firmayı askıya bağlayan kayıtların en sonu; en kısıtlayıcı durum Askıda değilse askı yok | "KMK-2: ..." |
 | KMK-3 (2466-2 a): firma geneli kayıt Askıda ise her kategori kararı onaysız, kaynağı firma askısı okunur; askı kalkınca karar aynen | "KMK-3: ...", "ihraç (2466-2 a): ..." |
 | 2466: kategori kararında kişi ve zaman sunucudan; şartlıda şart zorunlu; yeni karar var olanın üstüne yazmaz; değiştirme okunan sürümle; geçmiş yalnız eklenir | "gövde: ...", "yeni karar: ...", "değiştirme: ..." |
+| KM-EP-1 (4686): giriş kontrolü e-postasının ayrıntısı; hatalı lotlu belge kabul diye duyurulmaz, bilinmeyen adet sıfır yazılmaz, not ve NCR gerekçesi girmez | `gkk-epostasi.test.ts` "KM-EP-1" |
+| KM-EP-2 (4686): hatalı lot anında, kabul belgenin bekleyen lotu kalmayınca bir kez (eşzamanlı son iki lotta da), karar verilince haber; kontrolle birlikte verilen kararda yalnız karar haberi; hatalı lot kaliteye görev açar, karar kapatır; kontrolü yapan almaz | `gkk-epostasi.test.ts` "KM-EP-2" |

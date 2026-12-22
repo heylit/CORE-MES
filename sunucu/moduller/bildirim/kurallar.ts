@@ -4,6 +4,7 @@ import {
 } from '#paylasilan/sozlesme/kademe-sabitleri.ts';
 import { EPOSTA_AKISLARI, type EpostaOlaySablonu } from '#paylasilan/sozlesme/eposta-olay-sablonlari.ts';
 import { tekSatir, type EpostaKalemleri } from './eposta-ayrinti.ts';
+import { SAYFALAR, sayfaGorunurMu } from '#paylasilan/sayfalar.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { kuralAlanlari, type KuralDegerleri, type KuralKosulu } from '#paylasilan/sozlesme/bildirim-kural.ts';
 import {
@@ -11,7 +12,7 @@ import {
   type BildirimSinifi,
 } from '#paylasilan/sozlesme/bildirim.ts';
 import {
-  EPOSTA_KIPLERI, EPOSTA_TABLO_ADLARI, bilinmeyenYerTutucular, onayEylemiYolu, sablonDoldur, type EpostaDegerleri, type EpostaKipi, type EpostaKonusu, type EpostaSablonIcerigi, type EpostaSeridi, type EpostaSimgesi, type EpostaTabloAlani, EPOSTA_VARSAYILAN_DUGME, EPOSTA_VARSAYILAN_DUZEN, epostaDuzeni, type EpostaDuzeni, type EpostaDugmeRengi, EPOSTA_SIMGELERI, EPOSTA_TABLO_ALANLARI, EPOSTA_SERITLERI, type EpostaZamani,
+  EPOSTA_KIPLERI, EPOSTA_OZET_TURLERI, EPOSTA_SABLON_AD_EN_UZUN, EPOSTA_TABLO_ADLARI, bilinmeyenYerTutucular, onayEylemiYolu, sablonDoldur, type EpostaDegerleri, type EpostaKipi, type EpostaKonusu, type EpostaSablonIcerigi, type EpostaSeridi, type EpostaSimgesi, type EpostaTabloAlani, EPOSTA_VARSAYILAN_DUGME, EPOSTA_VARSAYILAN_DUZEN, epostaDuzeni, type EpostaDuzeni, type EpostaDugmeRengi, EPOSTA_SIMGELERI, EPOSTA_TABLO_ALANLARI, EPOSTA_SERITLERI, type EpostaZamani,
 } from '#paylasilan/sozlesme/bildirim-eposta.ts';
 
 // BIL-6: gönderilen yol türün ekranı ya da onun altıdır; başka ekrana giden bildirim alıcıya açılmayan sayfa gösterebilirdi.
@@ -22,6 +23,14 @@ export const yolTureUyar = (tur: BildirimTuru, yol: string | null | undefined): 
   const ekran = yol.split('?')[0] ?? '';
   return ekran === kok || ekran.startsWith(`${kok}/`);
 };
+
+// BIL-67 (4686): e-postanın düğmesi kaydın yoluna, kayıt yolu yoksa olayın ekranına gider; ekranı açamayan alıcıda ana sayfaya (null).
+export function epostaYolu(tur: BildirimTuru, yol: string | null, islemler: readonly string[]): string | null {
+  const hedef = yol ?? BILDIRIM_TURLERI[tur].yol;
+  const ekran = hedef.split('?')[0] ?? '';
+  const sayfa = SAYFALAR.filter((x) => ekran === x.yol || ekran.startsWith(`${x.yol}/`)).sort((a, b) => b.yol.length - a.yol.length)[0];
+  return sayfa === undefined || sayfaGorunurMu(sayfa, islemler) ? hedef : null;
+}
 
 export const kaynakModulu = (tur: BildirimTuru): string => tur.slice(0, tur.indexOf('.'));
 
@@ -189,6 +198,16 @@ export const olayAkisi = (o: EpostaOlaySablonu | undefined): EpostaGirdisi['akis
 // şablonundan gelir. Silinmiş yönetici şablonu (undefined) bir alt katmana düşer.
 export const sablonSec = (k: { ozel: EpostaSablonIcerigi | undefined; olay: EpostaOlaySablonu | undefined; konu: EpostaSablonIcerigi }): EpostaSablonIcerigi =>
   k.ozel ?? (k.olay === undefined ? k.konu : olaySablonu(k.olay, k.konu));
+
+// BIL-68 (4686): olay şablonunun kopyasına boştaki ilk ad verilir; uzun ad ek sığacak kadar kısalır.
+export function kopyaAdi(ad: string, varOlan: readonly string[]): string {
+  const kullanilan = new Set(varOlan.map((a) => a.trim().toLocaleLowerCase('tr')));
+  for (let n = 1; ; n += 1) {
+    const ek = n === 1 ? ' (kopya)' : ` (kopya ${String(n)})`;
+    const aday = `${ad.slice(0, EPOSTA_SABLON_AD_EN_UZUN - ek.length)}${ek}`;
+    if (!kullanilan.has(aday.toLocaleLowerCase('tr'))) return aday;
+  }
+}
 
 // BIL-60 (3448, ADR 0015 md 6 eki): toplantı alanları yalnız `toplantilar.` türlerinde e-postaya girer; başka tür verse de yazılmaz.
 type ToplantiEki = { baslik: string; zamanAraligi: string; yer: string | null; duzenleyen: string };
@@ -370,23 +389,26 @@ export function epostaKur(g: EpostaGirdisi): EpostaGovdesi {
     g.akis.adimlar.map((_, i) => `<td style="padding:0 2px"><div style="height:5px;border-radius:3px;background:${i < g.akis!.yer ? '#1f7a4a' : i > g.akis!.yer ? '#e3dfd6' : akisRengi(g.akis!)};font-size:0;line-height:0">&nbsp;</div></td>`).join('')
   }</tr></table><div style="font-size:12px;color:#6d685d;margin:4px 2px 14px"><b style="color:${akisRengi(g.akis)}">${String(g.akis.yer + 1)}/${String(g.akis.adimlar.length)} ${kacis(g.akis.adimlar[g.akis.yer] ?? '')}</b>${
     g.akis.olumsuz || g.akis.adimlar[g.akis.yer + 1] === undefined ? '' : ` · sonra ${kacis(g.akis.adimlar[g.akis.yer + 1]!)}`}</div>` : '';
-  const hucre = (etiket: 'th' | 'td', x: string, sagda: boolean) => `<${etiket} align="${sagda ? 'right' : 'left'}" style="padding:7px 10px;border-bottom:1px solid #eeeeee;font-size:13px;vertical-align:top;${
+  // Dört sütun, büyütülmüş yazıyla telefon genişliğine ancak dar boşlukla sığar.
+  const sutun = g.kalemler?.basliklar.length ?? 0;
+  const araBosluk = sutun > 3 ? 3 : 10;
+  const hucre = (etiket: 'th' | 'td', x: string, sira: number) => `<${etiket} align="${sira > 0 ? 'right' : 'left'}" style="padding:7px ${String(sira === sutun - 1 ? 10 : araBosluk)}px 7px ${String(sira === 0 ? 10 : araBosluk)}px;border-bottom:1px solid #eeeeee;font-size:13px;vertical-align:top;${
     etiket === 'th' ? 'background:#f3f1ec;color:#6d685d;font-weight:normal' : 'color:#1c1a14'}">${x}</${etiket}>`;
   const kalemTablosu = g.kalemler ? `<table cellpadding="0" cellspacing="0" style="border:1px solid #e3dfd6;border-collapse:collapse;margin:12px 0;width:100%"><tr>${
-    g.kalemler.basliklar.map((x, i) => hucre('th', kacis(x), i > 0)).join('')}</tr>${
-    g.kalemler.satirlar.map((x) => `<tr>${hucre('td', kalemAdi(x).map(kacis).join('<br>'), false)}${x.hucreler.map((y) => hucre('td', kacis(y), true)).join('')}</tr>`).join('')
+    g.kalemler.basliklar.map((x, i) => hucre('th', kacis(x), i)).join('')}</tr>${
+    g.kalemler.satirlar.map((x) => `<tr>${hucre('td', kalemAdi(x).map(kacis).join('<br>'), 0)}${x.hucreler.map((y, i) => hucre('td', kacis(y), i + 1)).join('')}</tr>`).join('')
   }${fazla > 0 ? `<tr><td colspan="${String(g.kalemler.basliklar.length)}" style="padding:7px 10px;font-size:13px;color:#6d685d">ve ${String(fazla)} kalem daha</td></tr>` : ''}</table>` : '';
   const yukseltme = g.yukseltme ? `<div style="font-size:12.5px;color:#6d685d;margin:0 0 10px">${kacis(g.yukseltme)}</div>` : '';
   const paragraflar = govde.split(/\n{2,}/).map((p) => `<p style="margin:0 0 10px">${kacis(p).replace(/\n/g, '<br>')}</p>`).join('');
-  const ust = `<tr><td style="padding:10px 22px;background:#1c1a14;border-radius:6px 6px 0 0"><table role="presentation" cellpadding="0" cellspacing="0" style="width:100%"><tr>`
+  const ust = `<tr><td style="padding:10px 16px;background:#1c1a14;border-radius:6px 6px 0 0"><table role="presentation" cellpadding="0" cellspacing="0" style="width:100%"><tr>`
     + `<td style="color:#ffffff;font-weight:bold;font-size:14px">${g.logoVar === true ? `<img src="cid:logo" height="28" alt="${kacis(ustBant)}" style="display:block;height:28px;max-width:180px;background:#ffffff;border-radius:4px;padding:2px">` : kacis(ustBant)}</td>`
     + `<td style="text-align:right">${duzen.onemRozeti ? `<span style="display:inline-block;background:${r.zemin};color:${r.serit};font-size:12px;font-weight:bold;padding:2px 8px;border-radius:999px">${ONEM_ADI[g.onem]}</span>` : ''}</td></tr></table></td></tr>`;
   const html = `<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="color-scheme" content="light"></head><body style="margin:0;padding:16px;background:#f1eee7">`
     + `<table role="presentation" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;margin:0 auto;background:#ffffff;border-radius:6px;font:14px/1.5 Arial,Helvetica,sans-serif;color:#1c1a14">`
-    + `${ust}${serit === null ? '' : `<tr><td style="height:6px;background:${serit}"></td></tr>`}<tr><td style="padding:20px 22px">`
+    + `${ust}${serit === null ? '' : `<tr><td style="height:6px;background:${serit}"></td></tr>`}<tr><td style="padding:20px 16px">`
     + `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-bottom:14px"><tr>${simge}<td style="vertical-align:middle"><div style="font-size:18px;font-weight:bold">${kacis(baslik)}</div>`
     + `<div style="font-size:12px;color:#6d685d">${kacis(altSatir)}</div></td></tr></table>`
-    + `${akis}${kademeCubugu}${yukseltme}${paragraflar}${tablo}${kalemTablosu}${dugme}</td></tr><tr><td style="padding:12px 22px;background:#f3f1ec;color:#6d685d;font-size:12.5px;border-radius:0 0 6px 6px">${altlar.map(kacis).join('<br>')}</td></tr></table></body></html>`;
+    + `${akis}${kademeCubugu}${yukseltme}${paragraflar}${tablo}${kalemTablosu}${dugme}</td></tr><tr><td style="padding:12px 16px;background:#f3f1ec;color:#6d685d;font-size:12.5px;border-radius:0 0 6px 6px">${altlar.map(kacis).join('<br>')}</td></tr></table></body></html>`;
   return { konu, metin, html };
 }
 
@@ -427,7 +449,7 @@ export interface EpostaTetikleyicisi {
   sablonId: number | null;
 }
 export const varsayilanTetikleyici = (tur: BildirimTuru): EpostaTetikleyicisi => ({
-  eposta: BILDIRIM_TURLERI[tur].varsayilan.eposta, zaman: 'hemen', tekrarGun: null, tekrarEnCok: null,
+  eposta: BILDIRIM_TURLERI[tur].varsayilan.eposta, zaman: EPOSTA_OZET_TURLERI.includes(tur) ? 'ozet' : 'hemen', tekrarGun: null, tekrarEnCok: null,
   yukseltGun: null, yukseltRolIdleri: [], yukseltKisiIdleri: [], sablonId: null,
 });
 

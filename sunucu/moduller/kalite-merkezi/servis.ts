@@ -22,11 +22,12 @@ import { kisiAdlari, kisiBayrakliMi, kisileriListele } from '../kisiler/disari.t
 import { malzemeAra, malzemeMaliyetBilgileri, malzemeNoKoddan, malzemeOlculeri, malzemeOperasyonlari, malzemeOzetleri, malzemeResimAnahtarlari, malzemeSatinAlmaAyrintilari } from '../malzemeler/disari.ts';
 import { firmaOzeti, karneOlayiYaz, tumFirmalar } from '../musteri-tedarikci/disari.ts';
 import * as tdKaliteBilgisi from './td-kalite-bilgisi/servis.ts';
+import { gkkKarariBildir, gkkYapildiBildir } from './gkk-bildirimi.ts';
 import { fasonGkkBekleyenleri, fasonGkkYapilanlar, kaynaktaMuayeneBekleyenleri } from './fason-giris.ts';
 import { gkkTalepBilgileri, siparisSatirlari, type GkkTalepBilgisi } from '../satin-alma/disari.ts';
 import { projeKodAdlari } from '../projeler/disari.ts';
 import { siparisAyrintisi, siparisinSatirOzetleri, siparisListesi, siparisSatiriOzetleri } from '../siparisler/disari.ts';
-import { girisKontroluSatirlari, girisKontroluUygula, hareketPartileri, karantinadanBirak, karantinaDisiKonumlar, partiGirisZamanlari, partiKaliteDurumuYap, partiKimlikleri, partileriBul, partilerinMalzemeleri, partilerinRedBakiyeleri, partilerinRedGirisleri } from '../stok/disari.ts';
+import { gkkBelgesi, girisKontroluSatirlari, girisKontroluUygula, hareketPartileri, karantinadanBirak, karantinaDisiKonumlar, partiGirisZamanlari, partiKaliteDurumuYap, partiKimlikleri, partileriBul, partilerinMalzemeleri, partilerinRedBakiyeleri, partilerinRedGirisleri } from '../stok/disari.ts';
 import {
   acikEmirler, kararBekleyenBitmisEmirler, adimKararSayaclari, ayniParcaRevizyonuMu, emirIdleri, emirlerinParcaRevizyonlari, emirNolari, hataliKarariVer, hataliKayitlari, isEmriOzeti, kararliSayimiSonuclandir, uretimEmriOzeti, uretimEmriOzetleri,
 } from '../uretim-emirleri/disari.ts';
@@ -685,6 +686,7 @@ const girisAciklamasi = (k: KmGirisKaydi, ek: string, not: string | null): strin
 // red kalır ve kalite kararını bekler. Kararın ikinci kez verilmesi çakışmadır. 3118: GKK numarayı (kalite-merkezi.gkk-no) ve kontrol
 // listesini aynı satırda alır; hatalının kararı verildiyse (Kısmi kabul, Şartlı kabul, Ret) aynı işlemde yazılır, biri olmazsa hiçbiri olmaz.
 export async function girisGkk(db: Db, kullanici: Kullanici, id: number, g: KmGirisGkkIstegi): Promise<KmGirisCevabi> {
+  const belge = await gkkBelgesi(db, id);
   await sorgular.girisKilidi(db, id);
   if ((await sorgular.girisKararlari(db, [id])).some((k) => k.asama === 'gkk')) throw cakisma('Bu lotun giriş kontrolü verilmiş.');
   const [s] = await girisKontroluSatirlari(db, [id]);
@@ -712,7 +714,10 @@ export async function girisGkk(db: Db, kullanici: Kullanici, id: number, g: KmGi
     malKabulSatirId: id, asama: 'gkk', kabulMiktar: g.kabul, hataliMiktar: g.hatali, karar: null, ncrKimlik: null, ncrNo: null, aciklama: g.not, kisiId: kullanici.id,
     gkkNo, kontrol: g.kontrol,
   });
-  if (g.karar !== null) return girisKarari(db, kullanici, id, g.karar);
+  // 4686: aynı işlemde kararı da verilen lotun hatalı haberi gitmez, karar haberi gider; belgenin bitişi iki yolda da burada duyurulur.
+  const cevap = g.karar !== null ? await girisKarari(db, kullanici, id, g.karar) : null;
+  if (belge !== null) await gkkYapildiBildir(db, kullanici, belge, await girisKayitlari(db, belge.satirIdler), id);
+  if (cevap !== null) return cevap;
   await girisKarnesiniYaz(db, id, s.siparisSatirId);
   return girisCevabi(db, id);
 }
@@ -720,6 +725,7 @@ export async function girisGkk(db: Db, kullanici: Kullanici, id: number, g: KmGi
 // 1252, 1253 a: hatalının kalite kararı NCR açar (üretimdeki hatalı parça gibi). Kabul serbest, şartlı kabul şartlı olarak mal kabul
 // alanına geçer; red tedarikçiye iade çıkışı yazar. NCR ve stok aynı işlemdedir.
 export async function girisKarari(db: Db, kullanici: Kullanici, id: number, g: KmGirisKararIstegi): Promise<KmGirisCevabi> {
+  const belge = await gkkBelgesi(db, id);
   await sorgular.girisKilidi(db, id);
   const kararlar = await sorgular.girisKararlari(db, [id]);
   const gkk = kararlar.find((k) => k.asama === 'gkk');
@@ -740,6 +746,7 @@ export async function girisKarari(db: Db, kullanici: Kullanici, id: number, g: K
     malKabulSatirId: id, asama: 'karar', kabulMiktar: null, hataliMiktar: null, karar: g.karar, ncrKimlik: g.ncrKimlik, ncrNo: g.ncrNo, aciklama: g.not, kisiId: kullanici.id,
   });
   await girisKarnesiniYaz(db, id, (await girisKontroluSatirlari(db, [id]))[0]?.siparisSatirId ?? null);
+  if (belge !== null) await gkkKarariBildir(db, kullanici, belge, await girisKaydi(db, id));
   return girisCevabi(db, id);
 }
 

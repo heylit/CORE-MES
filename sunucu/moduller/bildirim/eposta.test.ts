@@ -7,8 +7,9 @@ import { testVeritabaniKur, type TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import {
-  epostaDefterCevabi, epostaDurumuCevabi, epostaSablonlariCevabi, epostaTetikleyicileriCevabi, type EpostaTetikleyiciDegistirGovdesi,
+  epostaDefterCevabi, epostaDurumuCevabi, epostaOlayKopyalaCevabi, epostaOlayOnizlemeCevabi, epostaSablonlariCevabi, epostaTetikleyicileriCevabi, type EpostaTetikleyiciDegistirGovdesi,
 } from '#paylasilan/sozlesme/bildirim-eposta.ts';
+import { EPOSTA_OLAY_SABLONLARI } from '#paylasilan/sozlesme/eposta-olay-sablonlari.ts';
 import { BILDIRIM_TURLERI, type BildirimTuru } from '#paylasilan/sozlesme/bildirim.ts';
 import { KADEME_KAYNAK_ANAHTARLARI, kademeTuru } from '#paylasilan/sozlesme/kademe-sabitleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
@@ -449,6 +450,7 @@ describe('bildirim e-postası (ADR 0015, 3397; gerçek PostgreSQL, sahte posta s
   test('BIL-65: üst kademe satırı ayrıntıyı taşır ve o alıcının yetkisiyle süzülür', async () => {
     await ayar('bildirim.eposta', true);
     assert.equal((await tetikle(ONAY, { eposta: true, yukseltGun: 2, yukseltRolIdleri: [await rolNo(FIRMASIZ_ROL)] })).durum, 200);
+    await ayar('bildirim.eposta-uygulama-adresi', 'http://10.0.0.5:4100');
     await gonder(ONAY, ['mudur'], { kayitNo: 'ORN-TLP-0101', ayrinti });
     await tur();
     await zamaniGelsin();
@@ -457,6 +459,10 @@ describe('bildirim e-postası (ADR 0015, 3397; gerçek PostgreSQL, sahte posta s
     assert.match(ust?.konu ?? '', /Tedarikçi teklifi alındı, onay bekliyor · ORN-TLP-0101$/);
     assert.match(ust?.metin ?? '', /ORN Mil/);
     assert.doesNotMatch(ust?.metin ?? '', new RegExp(TEDARIKCI));
+    // BIL-67: olayın ekranını açamayan üst kademe alıcısının düğmesi ana sayfaya gider.
+    assert.match(ust?.metin ?? '', /http:\/\/10\.0\.0\.5:4100\/\s/);
+    assert.doesNotMatch(ust?.metin ?? '', /4100\/satin-alma/);
+    await ayar('bildirim.eposta-uygulama-adresi', '');
     assert.equal((await tetikle(ONAY, { yukseltGun: null, yukseltRolIdleri: [] })).durum, 200);
   });
 
@@ -818,5 +824,77 @@ describe('bildirim e-postası (ADR 0015, 3397; gerçek PostgreSQL, sahte posta s
     posta.iletiler.length = 0;
     assert.deepEqual(await tamam('POST', '/bildirimler/eposta/sina', {}), { tamam: true, neden: null });
     assert.equal(posta.iletiler.length, 0);
+  });
+
+  test('BIL-68 4686: olay şablonu ön izlemesi gerçek gövdedir (simge gömülü, bağlantı ölü, firma ve kalemli); yetkisiz ve oturumsuz reddedilir', async () => {
+    const yol = '/bildirimler/eposta/olay-sablonlari/onizle';
+    const kopya = '/bildirimler/eposta/olay-sablonlari/kopyala';
+    assert.equal((await istek(null, 'GET', `${yol}?tur=${ONAY}&varyant=talep`)).durum, 401);
+    assert.equal((await istek('mudur', 'GET', `${yol}?tur=${ONAY}&varyant=talep`)).durum, 403);
+    assert.equal((await istek(null, 'POST', kopya, { tur: ONAY, varyant: 'talep', surum: null })).durum, 401);
+    assert.equal((await istek('mudur', 'POST', kopya, { tur: ONAY, varyant: 'talep', surum: null })).durum, 403);
+    // Varyantı verilmeyen ya da olmayan, kendi şablonu bulunmayan olay: 404; bilinmeyen tür: 400.
+    for (const q of [`tur=${ONAY}`, `tur=${ONAY}&varyant=yok`, `tur=${TUR}`]) assert.equal((await istek('yonetici', 'GET', `${yol}?${q}`)).durum, 404, q);
+    assert.equal((await istek('yonetici', 'GET', `${yol}?tur=yok.boyle`)).durum, 400);
+    for (const o of EPOSTA_OLAY_SABLONLARI) {
+      const g = epostaOlayOnizlemeCevabi.parse(await tamam('GET', `${yol}?tur=${o.tur}${o.varyant === undefined ? '' : `&varyant=${o.varyant}`}`));
+      const ad = `${o.tur}#${o.varyant ?? ''}`;
+      assert.match(g.konu, /ORN-0042/, ad);
+      assert.doesNotMatch(g.konu + g.html, /\{[a-z_]+\}/, ad);
+      assert.doesNotMatch(g.html, /cid:/, ad);
+      assert.match(g.html, /src="data:image\/png;base64,/, ad);
+      assert.equal(/href="(?!#)/.test(g.html), false, ad);
+      assert.match(g.html, /ORN-STK-001/, ad);
+      if (o.tabloAlanlari.includes('firma')) assert.match(g.html, /ORN-Firma/, ad);
+    }
+  });
+
+  test('BIL-68 4686: kopya özel şablon açar ve yalnız o olaya atar; öteki ayarlar durur; eski sürümde hiçbir şey yazılmaz', async () => {
+    const T = 'satin-alma.siparis-bekliyor';
+    const yol = '/bildirimler/eposta/olay-sablonlari/kopyala';
+    const oku = async () => epostaTetikleyicileriCevabi.parse(await tamam('GET', '/bildirimler/eposta/tetikleyiciler')).satirlar;
+    assert.equal((await tetikle(T, { eposta: true, zaman: 'ozet', tekrarGun: 2, tekrarEnCok: 3 })).durum, 200);
+    const once = await oku();
+    const satir = once.find((x) => x.tur === T);
+    assert.ok(satir?.surum != null);
+    const eski = epostaSablonlariCevabi.parse(await tamam('GET', '/bildirimler/eposta/sablonlar')).ozel.length;
+    assert.equal((await istek('yonetici', 'POST', yol, { tur: T, varyant: null, surum: satir.surum + 1 })).durum, 409);
+    assert.equal((await istek('yonetici', 'POST', yol, { tur: T, varyant: null, surum: null })).durum, 409);
+    assert.equal(epostaSablonlariCevabi.parse(await tamam('GET', '/bildirimler/eposta/sablonlar')).ozel.length, eski);
+    assert.deepEqual(await oku(), once);
+
+    const k = epostaOlayKopyalaCevabi.parse(await tamam('POST', yol, { tur: T, varyant: null, surum: satir.surum }));
+    const yeni = k.sablonlar.ozel.find((x) => x.id === k.sablonId);
+    const olay = EPOSTA_OLAY_SABLONLARI.find((x) => x.tur === T);
+    assert.equal(yeni?.ad, 'Teklif onaylandı, sipariş bekliyor (kopya)');
+    assert.equal(yeni.govde, olay?.govde);
+    assert.equal(yeni.dugmeYazisi, olay?.dugmeYazisi);
+    assert.deepEqual(yeni.tabloAlanlari, olay?.tabloAlanlari);
+    assert.equal(yeni.olaySayisi, 1);
+    // Konunun sayısı yalnız metnini kullanan olaylardır: hazır şablonu olan tür sayılmaz.
+    const { satirlar } = epostaSablonlariCevabi.parse(await tamam('GET', '/bildirimler/eposta/sablonlar'));
+    const turler = (await oku()).filter((x) => x.konu === 'satis' && x.sablonId === null);
+    assert.ok(turler.some((x) => EPOSTA_OLAY_SABLONLARI.some((o) => o.tur === x.tur)));
+    assert.equal(satirlar.find((x) => x.konu === 'satis')?.olaySayisi, turler.filter((x) => !EPOSTA_OLAY_SABLONLARI.some((o) => o.tur === x.tur)).length);
+    const sonra = await oku();
+    assert.deepEqual(sonra.find((x) => x.tur === T), { ...satir, sablonId: k.sablonId, surum: satir.surum + 1 });
+    assert.deepEqual(sonra.filter((x) => x.tur !== T), once.filter((x) => x.tur !== T));
+    // Hiç ayarlanmamış olay kendi varsayılanını (kapalı, özet) korur; aynı ad ikinci kopyada sayı alır.
+    const E = 'uretim-emirleri.emir-acildi';
+    assert.equal(sonra.find((x) => x.tur === E)?.surum, null);
+    await tamam('POST', yol, { tur: E, varyant: null, surum: null });
+    const e = (await oku()).find((x) => x.tur === E);
+    assert.equal(e?.eposta, false);
+    assert.equal(e.zaman, 'ozet');
+    const k2 = epostaOlayKopyalaCevabi.parse(await tamam('POST', yol, { tur: T, varyant: null, surum: satir.surum + 1 }));
+    assert.equal(k2.sablonlar.ozel.find((x) => x.id === k2.sablonId)?.ad, 'Teklif onaylandı, sipariş bekliyor (kopya 2)');
+    // Birden çok e-postası olan olayda istenen varyantın metni kopyalanır.
+    const onaySurumu = async (): Promise<number | null> => (await oku()).find((x) => x.tur === ONAY)?.surum ?? null;
+    for (const varyant of ['talep', 'siparis'] as const) {
+      const hazir: (typeof EPOSTA_OLAY_SABLONLARI)[number] = EPOSTA_OLAY_SABLONLARI.find((x) => x.tur === ONAY && x.varyant === varyant)!;
+      const kv = epostaOlayKopyalaCevabi.parse(await tamam('POST', yol, { tur: ONAY, varyant, surum: await onaySurumu() }));
+      const s = kv.sablonlar.ozel.find((x) => x.id === kv.sablonId);
+      assert.deepEqual([s?.ad, s?.govde, s?.dugmeYazisi], [`${hazir.ad} (kopya)`, hazir.govde, hazir.dugmeYazisi]);
+    }
   });
 });

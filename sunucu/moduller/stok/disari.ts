@@ -67,6 +67,8 @@ export const karantinadanBirak = (db: Db, kisiId: number, g: Parameters<typeof s
 // yürür; yetkiyi çağıran korur.
 export const girisKontroluSatirlari = (db: Db, idler: readonly number[] | null) => servis.girisKontroluSatirlari(db, idler);
 export type { GirisKontroluSatiri } from './servis.ts';
+// 4686: kontrol satırının mal kabul belgesi ve kontrol satırları; belge kilitlenir (belge, sonra lot). Yetkiyi çağıran korur.
+export { gkkBelgesi } from './servis/gkk-bildirimi.ts';
 // 3809: fason dönüşünün GKK'sı (karantinada karar bekleyen, fason adımı başına) ve Kalite Merkezi'nin adet kararı (serbest ve şartlı
 // mal kabul alanına, red karantinada red). Çağıranın transaction'ında yürür; yetkiyi çağıran korur.
 export const fasonGkkSatirlari = (db: Db, a: Parameters<typeof servis.fasonGkkSatirlari>[1] = {}) => servis.fasonGkkSatirlari(db, a);
@@ -633,3 +635,13 @@ export async function serbestRevizyonlari(db: Db, malzemeIdler: readonly number[
 
 // 4620 D7d3: emri açık olmayan stoklu üretim lotları ve lota ait bağlama engeli (D7d2 MRP okur; hedef emre bağlı koşullar çağıranda).
 export { emrinHazirlananLotuVar, sahipsizUretimLotlari } from './servis/uretim-lotu.ts';
+
+// 4705: operatörün iş panosu (Arkon). İstasyonların iş malzemeleri, onlara yoldaki teslimler, emirsiz stoktaki emir payları ve emirlerin
+// istasyonlardan çıkanı; sorgu sayısı emirle büyümez (taşınanın statü çözücüsü dışında). Yetki (stok.istek) ve iş merkezi kapsamı denetlenmez, çağıran korur.
+export { istasyonlarinIsMalzemeleri, type IstasyonIsMalzemesi } from './servis/uretim.ts';
+export { istasyonRezervPaylari, type IstasyonRezervPayi } from './servis/rezerv-emri.ts';
+export type { IstasyondanCikanTeslim, IstasyonEmirTeslimi } from './sorgular.ts';
+export const istasyonlaraYoldaki = (db: Db, istasyonIdleri: readonly number[]): Promise<sorgular.IstasyonEmirTeslimi[]> =>
+  (istasyonIdleri.length === 0 ? Promise.resolve([]) : sorgular.istasyonlaraYoldaki(db, istasyonIdleri));
+export const istasyonlardanEmirTeslimleri = (db: Db, emirIdleri: readonly number[]): Promise<sorgular.IstasyondanCikanTeslim[]> =>
+  (emirIdleri.length === 0 ? Promise.resolve([]) : sorgular.istasyonlardanEmirTeslimleri(db, emirIdleri));

@@ -18,7 +18,7 @@ const DURUM = {
 const TETIK = {
   satirlar: [
     {
-      tur: 'satin-alma.talep-onay-bekliyor', baslik: 'Satın alma talebi onay bekliyor', onem: 'uyari', sinif: 'gorev', konu: 'satin-alma', eposta: true,
+      tur: 'satin-alma.hatirlatma-onay-bekliyor', baslik: 'Satın alma talebi onay bekliyor', onem: 'uyari', sinif: 'gorev', konu: 'satin-alma', eposta: true,
       zaman: 'hemen', tekrarGun: null, tekrarEnCok: null, yukseltGun: null, yukseltRolIdleri: [], yukseltKisiIdleri: [], sablonId: null, surum: null,
     },
     {
@@ -76,6 +76,7 @@ function sunucuKur(kurumLogosu: string | null = null) {
     if (yol === '/bildirimler/eposta/durum') return json(200, DURUM);
     if (yol === '/kurum-logosu') return json(200, { logo: kurumLogosu });
     if (yol === '/bildirimler/eposta/tetikleyiciler') return json(200, TETIK);
+    if (yol.startsWith('/bildirimler/eposta/olay-sablonlari/onizle')) return json(200, { konu: '[CORE MES] ORN', html: '<!doctype html><p>ORN</p>' });
     if (yol === '/bildirimler/eposta/sablonlar') return json(200, SABLONLAR);
     if (yol.startsWith('/bildirimler/eposta/defter')) return json(200, DEFTER);
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
@@ -93,13 +94,15 @@ function ac({ gonderimAyarlari = () => <p>Gönderim ayarları listesi</p> }: Par
   // 3456: ilk sekme Şablonlar; sunucu sınamaları Sunucu sekmesinden başlar.
   fireEvent.click(screen.getByRole('tab', { name: /Sunucu/ }));
 }
-function sablonAc() {
+// Konu şablonunun düzenleyicisi; ekran ilk olay şablonuyla açılır (4686, EpostaSablonlari.test.tsx).
+async function sablonAc() {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={istemci}>
       <BildirimSaglayici><EpostaSablonlari /></BildirimSaglayici>
     </QueryClientProvider>,
   );
+  fireEvent.click(await screen.findByRole('button', { name: /^Satın alma\s*Sistem şablonu/ }));
 }
 const sekme = (ad: string) => { fireEvent.click(screen.getByRole('tab', { name: new RegExp(ad) })); };
 
@@ -149,7 +152,7 @@ describe('E-posta ayarları (3397, 3435-3)', () => {
 
   it('şablon: ön izleme canlıdır; bilinmeyen alan kaydı kapatır; kayıt seçili alanlarla gider', async () => {
     const { yazilanlar } = sunucuKur();
-    sablonAc();
+    await sablonAc();
     const konu = await screen.findByLabelText('Konu satırı');
     const onizleme = screen.getByRole('region', { name: 'Ön izleme' });
     expect(within(onizleme).getByText(/Satın alma talebi onay bekliyor · ORN-0042/)).toBeTruthy();
@@ -174,7 +177,7 @@ describe('E-posta ayarları (3397, 3435-3)', () => {
 
   it('3639: üst bant, önem rozeti, başlık altı satırı, satır adı ve sırası, düğme rengi ön izlemeye ve kayda yansır', async () => {
     const { yazilanlar } = sunucuKur();
-    sablonAc();
+    await sablonAc();
     await screen.findByLabelText('Konu satırı');
     const onizleme = screen.getByRole('region', { name: 'Ön izleme' });
     expect(within(onizleme).getByText('CORE MES')).toBeTruthy();
@@ -206,7 +209,7 @@ describe('E-posta ayarları (3397, 3435-3)', () => {
 
   it('değiştirilmiş şablonda varsayılana dönülür', async () => {
     const { yazilanlar } = sunucuKur();
-    sablonAc();
+    await sablonAc();
     fireEvent.click(await screen.findByRole('button', { name: /^Genel/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Varsayılana dön' }));
     await waitFor(() => { expect(yazilanlar).toHaveLength(1); });
@@ -215,7 +218,7 @@ describe('E-posta ayarları (3397, 3435-3)', () => {
 
   it('3435-2: yeni şablon adıyla açılır; boş ad kaydı kapatır; başlık, düğme ve alt bilgi ön izlemede', async () => {
     const { yazilanlar } = sunucuKur();
-    sablonAc();
+    await sablonAc();
     fireEvent.click(await screen.findByRole('button', { name: 'Yeni şablon' }));
     const ac_ = screen.getByRole('button', { name: 'Şablonu aç' }) as HTMLButtonElement;
     expect(ac_.disabled).toBe(true);
@@ -246,7 +249,7 @@ describe('E-posta ayarları (3397, 3435-3)', () => {
 
   it('3435-2: yönetici şablonu kopyalanır, kaydedilir ve onayla silinir', async () => {
     const { yazilanlar } = sunucuKur();
-    sablonAc();
+    await sablonAc();
     fireEvent.click(await screen.findByRole('button', { name: /^ORN Acil durus/ }));
     expect((screen.getByLabelText('Şablon adı') as HTMLInputElement).value).toBe('ORN Acil durus');
     expect(screen.getByText(/Bu şablonu kullanan olaylar: Makine durdu/)).toBeTruthy();
@@ -268,7 +271,7 @@ describe('E-posta ayarları (3397, 3435-3)', () => {
 
   it('3435-2 logo: şablon kurum logosunu açar; logo yoksa uyarır, varsa ön izlemede görünür; kayıt logo ile gider', async () => {
     const { yazilanlar } = sunucuKur();
-    sablonAc();
+    await sablonAc();
     const kutu = await screen.findByLabelText('Kurum logosunu üst bilgiye koy');
     fireEvent.click(kutu);
     expect(await screen.findByText(/Kurum logosu yüklü değil/)).toBeTruthy();
@@ -277,7 +280,7 @@ describe('E-posta ayarları (3397, 3435-3)', () => {
     expect(yazilanlar[0]?.govde).toMatchObject({ logo: true });
     cleanup();
     sunucuKur('data:image/png;base64,iVBORw0KGgo=');
-    sablonAc();
+    await sablonAc();
     fireEvent.click(await screen.findByRole('button', { name: /^ORN Acil durus/ }));
     const onizleme = screen.getByRole('region', { name: 'Ön izleme' });
     expect((await within(onizleme).findByRole('img', { name: 'Kurum logosu' })).getAttribute('src')).toBe('data:image/png;base64,iVBORw0KGgo=');
