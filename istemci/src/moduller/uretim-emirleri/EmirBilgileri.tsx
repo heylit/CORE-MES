@@ -46,7 +46,9 @@ function bilgiSatirlari(emir: IzlemeEmri): BilgiSatiri[] {
     ['Rota revizyonu', r == null ? null : `Rev ${r.harf}${r.yururlugeAlma === null ? '' : ` · yürürlük ${zamanMetni(r.yururlugeAlma) ?? ''}`}`],
     ['Emir adedi', String(emir.adet)],
     ['İstasyon', emir.istasyon?.ad ?? null],
-    ['Termin', emir.termin == null ? null : tarihMetni(emir.termin)],
+    // 4702: biri siparişin, öbürü emrin günüdür; aynı olsalar da ayrı adla yazılır.
+    ['Müşteri termini', emir.musteriTermini == null ? null : tarihMetni(emir.musteriTermini)],
+    ['Emrin teslimi', emir.termin == null ? null : tarihMetni(emir.termin)],
     ['Açan', emir.acan.ad],
     ['Açılış', zamanMetni(emir.acilma)],
     ['Başlama', zamanMetni(emir.baslama)],

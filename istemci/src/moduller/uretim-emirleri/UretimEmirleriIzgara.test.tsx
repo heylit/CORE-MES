@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
-import type { BitenEmirlerCevabi, Emir, EmirlerCevabi, IzlemeEmri } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { BitenEmirlerCevabi, Emir, EmirlerCevabi, IzlemeEmri, IzlemeListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { tabloTercihleriniSifirla } from '../../ortak/veri/tablo-tercihi.ts';
 import { UretimEmirleri } from './UretimEmirleri.tsx';
 import { OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
@@ -48,6 +48,16 @@ describe('4070 Üretim emirleri ızgarası', () => {
     // İptal edilmiş ya da kapanışı tamamlanmış emir yoksa o sütunlar çizilmez.
     expect(basliklar).not.toContain('İptal');
     expect(basliklar).not.toContain('Kapanış');
+  });
+
+  it('4702: Termin hücresi günün müşteri termini olup olmadığını yazar; farklıysa müşteri terminini de; siparişsiz emirde yalnız gün', async () => {
+    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, { emirler: [
+      { ...KASIM, musteriTermini: '2026-11-10' }, { ...KASIM, id: 4, emirNo: 'UE-4', musteriTermini: '2026-11-25' }, { ...KASIM, id: 5, emirNo: 'UE-5', musteriTermini: null },
+    ] } satisfies IzlemeListeCevabi) });
+    ac(ekran, '/uretim-emirleri');
+    await screen.findByText('UE-2');
+    expect(['UE-2', 'UE-4', 'UE-5'].map((no) => screen.getByText(no).closest('tr')!.querySelector('td[data-baslik="Termin"]')?.textContent))
+      .toEqual(['10.11.2026Müşteri termini', '10.11.2026Müşteri 25.11.2026', '10.11.2026']);
   });
 
   it('4081: kapanışı tamamlanmış emir varsa Kapanış sütunu çizilir', async () => {

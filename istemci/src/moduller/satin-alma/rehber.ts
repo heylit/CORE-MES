@@ -7,7 +7,7 @@ export const rehber: readonly SayfaRehberi[] = [
     nasil: [
       '"Yeni talep"e basın; açılan formda türü seçin: "Malzeme" ya da "Hizmet".',
       'Kartı arayıp seçin; listede yoksa "Adıyla yazın" ile kalem adı ve birim girin.',
-      'Miktarı girin, gerekirse "Kalem ekle"; istenen tarihi yazıp "Talebi gönder"e basın.',
+      'Miktarı girin, gerekirse "Kalem ekle"; ihtiyaç tarihini yazıp "Talebi gönder"e basın.',
       'Ön talep satırında "Talebe çevir" formu doldurur; talebe basınca kalemler, teklifler, siparişler ve geçmiş açılır.',
     ],
     sinirlar: [

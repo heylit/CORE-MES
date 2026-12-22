@@ -722,7 +722,9 @@ export const talepKategorileriCevabi = z.object({ kategoriler: z.array(z.string(
 export type TalepKategorileriCevabi = z.output<typeof talepKategorileriCevabi>;
 export const acikEmirlerCevabi = z.object({
   // 4507 (madde 1): emrin projesi; talep formu emri seçince projeyi salt okunur gösterir. Projesiz emirde null.
-  emirler: z.array(z.object({ id: z.number().int(), emirNo: z.string(), parcaNo: z.string(), parcaAd: z.string(), proje: projeSecenegiSemasi.nullable().optional() })),
+  emirler: z.array(z.object({ id: z.number().int(), emirNo: z.string(), parcaNo: z.string(), parcaAd: z.string(), proje: projeSecenegiSemasi.nullable().optional(),
+    // 4702: emrin müşteri termini (yalnız tarih); siparişsiz emirde null.
+    musteriTermini: z.string().nullable().optional() })),
 });
 export type AcikEmirlerCevabi = z.output<typeof acikEmirlerCevabi>;
 
@@ -1228,6 +1230,9 @@ export const talebimSemasi = z.object({
     uygulananKod: z.string().nullable().optional(), uygulananAd: z.string().nullable().optional(),
     // 3462 a: kalemin geçerli termini ve üretim emri (kendi değeri yoksa talebinki).
     ihtiyacTarihi: z.string().nullable().optional(), uretimEmriId: z.number().int().nullable().optional(), uretimEmriNo: z.string().nullable().optional(),
+    // 4702: bağlı emrin müşteri termini (satış siparişinden, yalnız tarih); emirsiz kalemde ve siparişsiz emirde gelmez. siparisTermini ise
+    // tedarikçiye verilen siparişin günüdür.
+    musteriTermini: z.string().optional(),
     // 4680: yalnız "Emre rezerve et" kaldırılmış kalemde false gelir; gelmezse gelen malzeme emre ayrılır.
     emreRezerve: z.boolean().optional(),
     // Siparişi verilmiş kalemin geçerli teslim günü (satırın kendi tarihi, yoksa siparişin; bölünmüş kalemde en geç pay); siparişi yoksa null. Fiyat taşımaz.

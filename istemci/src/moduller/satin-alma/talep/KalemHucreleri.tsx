@@ -1,7 +1,7 @@
 // Talebin sayfasındaki kalem tablosunun "Nerede" ve "Beklenen geliş" hücreleri: kalemin adımı ve ne zaman geleceği (kalemNerede).
 import { Rozet } from '../../../ortak/arayuz/index.ts';
 import { NEREDE_ADIMLARI, type Nerede } from './nerede.ts';
-import { gunYaz } from './ortak.ts';
+import { gunYaz, musteriTerminiUyarisi } from './ortak.ts';
 
 export function Noktalar({ n }: { n: Nerede }) {
   if (n.sira === null) return <Rozet ton="pasif">İptal</Rozet>;
@@ -24,6 +24,17 @@ export function Beklenen({ n }: { n: Nerede }) {
       <span>{gunYaz(n.beklenen)}</span>
       {n.gecGun !== null && <span className="sa-talep-gecikti">+{n.gecGun} gün</span>}
       {n.pay > 1 && <span className="sa-talep-not" title="En geç payın günü">{n.pay} firmada</span>}
+    </span>
+  );
+}
+
+// 4702: bağlı emrin müşteri termini; ihtiyaç tarihi ona yetişmiyorsa altında uyarı.
+export function MusteriTermini({ termin, ihtiyac }: { termin: string; ihtiyac: string | null }) {
+  const uyari = musteriTerminiUyarisi(termin, ihtiyac);
+  return (
+    <span className="sa-talep-kalem-hucre">
+      <span>{gunYaz(termin)}</span>
+      {uyari !== null && <span className="sa-talep-gecikti">{uyari}</span>}
     </span>
   );
 }

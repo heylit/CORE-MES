@@ -10,11 +10,11 @@ import { tarihSaatMetni } from '../../../ortak/veri/zaman-metni.ts';
 import { useYetkiVarMi } from '../fiyat-yetkisi.ts';
 import { talepEylemi } from './eylem-adresi.ts';
 import { kalemNerede, miktarMetni } from './nerede.ts';
-import { ADIMLAR, ADIM_SIRASI, DURUM, SURE, anahtarlar, cagri, gunYaz } from './ortak.ts';
+import { ADIMLAR, ADIM_SIRASI, DURUM, SURE, anahtarlar, cagri, gunYaz, talepMusteriTermini } from './ortak.ts';
 import type { PurchaseRequest } from '../merkez/tipler.ts';
 import { TalepCizimleri } from './Cizimler.tsx';
 import { SartliAlternatifler } from './SartliAlternatifler.tsx';
-import { Beklenen, Noktalar } from './KalemHucreleri.tsx';
+import { Beklenen, MusteriTermini, Noktalar } from './KalemHucreleri.tsx';
 import { KALEM_BAG_SUTUNLARI, KALEM_EK_SUTUNLARI, KARSILIK_SUTUNU, KartAyrintisi, type Duzenleme } from './KalemSutunlari.tsx';
 import { SATIN_ALMA_OKUR, TalepDurumu, kalemOzeti } from './TalepListesi.tsx';
 import { Merkez } from '../ekran/Merkez.tsx';
@@ -74,7 +74,9 @@ function Kalemler({ t, r, satinAlma, cizimEkler }: { t: Talebim; r: PurchaseRequ
     KARSILIK_SUTUNU,
     { anahtar: 'gelen', baslik: 'Gelen', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, hucre: (k) => miktar(k.gelenMiktar ?? null, k.birim) },
     { anahtar: 'kalan', baslik: 'Kalan', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, hucre: (k) => (k.gelenMiktar == null ? null : kalanMetni(k.miktar, k.gelenMiktar, k.birim)) },
-    { anahtar: 'istenen', baslik: 'İstenen gün', kirilmaz: true, kartta: true, hucre: (k) => gunYaz(k.ihtiyacTarihi ?? t.ihtiyacTarihi) },
+    { anahtar: 'istenen', baslik: 'İhtiyaç tarihi', kirilmaz: true, kartta: true, hucre: (k) => gunYaz(k.ihtiyacTarihi ?? t.ihtiyacTarihi) },
+    { anahtar: 'musteri', baslik: 'Müşteri termini', kartta: true, bossaGizle: true, csv: (k) => (k.musteriTermini === undefined ? null : gunYaz(k.musteriTermini)),
+      hucre: (k) => (k.musteriTermini === undefined ? null : <MusteriTermini termin={k.musteriTermini} ihtiyac={k.ihtiyacTarihi ?? t.ihtiyacTarihi} />) },
     { anahtar: 'nerede', baslik: 'Nerede', kirilmaz: true, kartta: true, kartTamSatir: true, hucre: (k) => <Noktalar n={kalemNerede(t, k)} /> },
     { anahtar: 'beklenen', baslik: 'Beklenen geliş', kirilmaz: true, kartta: true, hucre: (k) => <Beklenen n={kalemNerede(t, k)} /> },
     ...KALEM_EK_SUTUNLARI,
@@ -155,6 +157,7 @@ export function TalepSayfasi({ t, geri, duzenle, geriEtiketi = 'Taleplere dön' 
   const surec = useQuery({ queryKey: ['satin-alma', 'talep-sureci', t.id], queryFn: () => cagri.get('/satin-alma-taleplerim/:id/surec', { parametre: { id: t.id }, ...SURE }) });
   const sira = SERIT_SIRASI[t.durum];
   const s = surec.data;
+  const musteriTermini = talepMusteriTermini(t);
   const siparisNolari = (t.siparisler ?? []).map((x) => x.no).filter((x): x is string => x !== null);
   const sekmeler: Sekme<Bolum>[] = [
     { anahtar: 'kalemler', baslik: 'Kalemler', simge: 'list', sayi: t.kalemler.length },
@@ -204,7 +207,8 @@ export function TalepSayfasi({ t, geri, duzenle, geriEtiketi = 'Taleplere dön' 
       <BilgiListesi satirlar={[
         ['Talep eden', t.talepEdenAdi ?? null],
         ['Öncelik', t.oncelik === 'acil' ? <Rozet key="o" ton="hata" gorunum="cizgi">Acil</Rozet> : t.oncelik === 'dusuk' ? 'Düşük' : t.oncelik ? 'Normal' : null],
-        ['İstenen gün', gunYaz(t.ihtiyacTarihi)],
+        ['İhtiyaç tarihi', gunYaz(t.ihtiyacTarihi)],
+        ...(musteriTermini === null ? [] : [['Müşteri termini', <MusteriTermini key="m" termin={musteriTermini} ihtiyac={t.ihtiyacTarihi} />] as const]),
         // Talebin bağlı olduğu üretim emri (eski kısa listedeki "üretim emri" notu); emirsiz talepte satır yok.
         ...(t.uretimEmriNo ? [['Üretim emri', <span key="e" className="mono">{t.uretimEmriNo}</span>] as const] : []),
         // 4507: emirli talepte proje emirden gelir; etiket kaynağını söyler (değer tek satırda kalsın).

@@ -1687,6 +1687,14 @@ export function talebim(
   };
 }
 
+// 4702: kalemin bağlı emrinin müşteri termini; başkasının talebinde herkesGorunumu bu alanı taşımaz.
+export const musteriTerminli = (b: Talebim, terminler: ReadonlyMap<number, string>): Talebim => ({
+  ...b, kalemler: b.kalemler.map((k) => {
+    const termin = k.uretimEmriId == null ? undefined : terminler.get(k.uretimEmriId);
+    return termin === undefined ? k : { ...k, musteriTermini: termin };
+  }),
+});
+
 // 4414 (C3, T28): talep sebebi. Sıra: fason adım > satış siparişi satırı bağı > üretim emri (talebin ya da kalemin) > serbest ("elle").
 // Plan ihtiyacından açılan talep kayıtta iz bırakmaz; "plan" yalnız ön talep satırındadır.
 export function talepSebebi(t: { uretimEmriId: number | null; kalemler: readonly { id: string }[] }, bag: (kalemId: string) => KalemBagi | undefined): TalepSebebi {
@@ -1753,12 +1761,15 @@ export function herkesGorunumu(b: Talebim): Talebim {
 }
 
 // 4507 (madde 2): başkasının talebi izin listesinden kurulur (herkesGorunumu); satın almayı okuyan (tamGorurMu) kalemin kart ayrıntısını
-// da görür, teklif ve sipariş için kartı bilmesi gerekir. Talep açan başkasının kartını görmez.
+// ve müşteri terminini de görür, teklif ve sipariş için bilmesi gerekir. Talep açan başkasının kartını görmez.
 export function baskasininTalebi(b: Talebim, islemler: readonly string[]): Talebim {
   const h = herkesGorunumu(b);
   if (!tamGorurMu(islemler)) return h;
   // 4540 (6): sayı kimliği Logo rozeti içindir; rozeti yalnız satın almayı gören sorar.
-  return { ...h, ...(b.sayi === undefined ? {} : { sayi: b.sayi }), kalemler: h.kalemler.map((k, i) => { const m = b.kalemler[i]?.malzeme; return m ? { ...k, malzeme: m } : k; }) };
+  return { ...h, ...(b.sayi === undefined ? {} : { sayi: b.sayi }), kalemler: h.kalemler.map((k, i) => {
+    const { malzeme, musteriTermini } = b.kalemler[i] ?? {};
+    return { ...k, ...(malzeme ? { malzeme } : {}), ...(musteriTermini === undefined ? {} : { musteriTermini }) };
+  }) };
 }
 // 4541 a: ön talebi (fason, plan, satış ihtiyacı) ayrı yetkisi olan görür, yoksayar ve talebe çevirir; rolden bağımsızdır.
 export function onTalepGorur(islemler: readonly string[]): boolean {

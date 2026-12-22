@@ -489,6 +489,13 @@ export async function emrinTakvimSatiri(db: Db, id: number): Promise<number | nu
   return (await db.tek<{ takvim: number | null }>('SELECT siparis_takvim_id AS takvim FROM uretim_emri WHERE id = $1', [id]))?.takvim ?? null;
 }
 
+// 4702: emirlerin sipariş kalemi ve teslim takvimi satırı; kalemsiz emir gelmez.
+export function emirSiparisBaglari(db: Db, emirIdleri: readonly number[]): Promise<{ id: number; siparisSatiriId: number; siparisTakvimId: number | null }[]> {
+  return db.sorgu(
+    `SELECT id, siparis_satiri_id AS "siparisSatiriId", siparis_takvim_id AS "siparisTakvimId"
+       FROM uretim_emri WHERE id = ANY($1::int[]) AND siparis_satiri_id IS NOT NULL`, [[...emirIdleri]]);
+}
+
 // 4323 a: açık (iptal ve bitmiş olmayan) emre bağlı teslim takvimi satırları; sipariş düzenlemesi bunların adedini değiştirmez.
 export async function emreBagliTakvimSatirlari(db: Db, takvimIdleri: readonly number[]): Promise<ReadonlySet<number>> {
   if (takvimIdleri.length === 0) return new Set();

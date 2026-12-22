@@ -688,6 +688,13 @@ export const TESLIM_BASLAMIS = 'Başlamış emrin teslimi termine bağlanmaz; el
 // başka tarihe gidip geri gelirse ya da teslim sonradan değişirse öneri yeniden çıkar (uygulanan kararda teslim termine eşittir).
 // Bağlı ve başlamamış emrin teslimi olayla kendiliğinden kayar (3244 b, 3254 a); bu yine de farklı kalmışsa (başlangıcı yeni terminden
 // sonra) öneri çıkar. Arşivdeki, biten ve iptal emir öneri vermez.
+// 4323 a: takvim satırına bağlı partinin termini satırınkidir, yoksa kalemin.
+export const kalemTermini = (satir: { termin: string; teslimTakvimi: readonly { id: number; termin: string }[] }, takvimId: number | null): string =>
+  satir.teslimTakvimi.find((t) => t.id === takvimId)?.termin ?? satir.termin;
+// 4702: emrin yanında gösterilen müşteri termini siparişten okunur, emre yazılmaz; iptal siparişin termini yoktur.
+export const musteriTermini = (
+  satir: { termin: string; siparisDurumu: string; teslimTakvimi: readonly { id: number; termin: string }[] } | undefined, takvimId: number | null,
+): string | null => (satir === undefined || satir.siparisDurumu === 'iptal' ? null : kalemTermini(satir, takvimId));
 export const TERMIN_ONERISI_YOK = 'Bu emir için termin önerisi yok (termin değişmiş ya da karar verilmiş); sayfayı yenileyin.';
 export const terminKarariAnahtari = (termin: string, teslim: string | null): string => `${termin}|${teslim ?? ''}`;
 export function terminOnerisiVarMi(
