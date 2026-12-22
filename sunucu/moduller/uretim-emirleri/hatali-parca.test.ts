@@ -27,7 +27,7 @@ import { adimlariKoy, birlesmePlani, bolmeDurumu, fasonGidis, isEmirleriniYenile
 import { emrinIlerlemesi } from './servis.ts';
 import { isEmirleriGetir, ustEmirBul } from './sorgular.ts';
 import {
-  ADIM_ACIK_DEGIL, BIRLESME_BEKLENIYOR, eldekiAdet, HEDEF_ASIMI_AYARI, hedefAsimiIhlali, HATALI_ADET, HATALI_EMIR_DURDU, HATALI_KALITE_ADIMI, HATALI_KARAR_VERILMIS, HATALI_NEDEN_YOK, KAPSAM_DISI, REWORK_KARARSIZ, SARTLI_KABUL_NOTSUZ,
+  ADIM_ACIK_DEGIL, BIRLESME_BEKLENIYOR, eldekiAdet, HEDEF_ASIMI_AYARI, hedefAsimiIhlali, HATALI_ADET, HATALI_EMIR_DURDU, HATALI_KALITE_ADIMI, HATALI_KARAR_VERILMIS, HATALI_NEDEN_YOK, KAPSAM_DISI, KOL_ONCEKI_BITMEDI, REWORK_KARARSIZ, SARTLI_KABUL_NOTSUZ,
 } from './kurallar.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -399,6 +399,7 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
 
         await hataliGecisi('direkt');
         const d = await hataliBeklerken(karar);
+        assert.equal(await tx((db) => partiKomutuReddi(db, d.op30, 'baslat')), null);
         assert.equal(hataliUyarisi((await tx((db) => emirBaslat(db, op(), d.id))).uyari), null, 'Direkt geç uyarı göstermez');
         assert.deepEqual(await gecisler(d.id), [{ ...iz, adim: d.op30 }], 'iz yine kalır');
       }
@@ -424,7 +425,41 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
       await tx((db) => emirSayim(db, op(), p.id, { tur: 'saglam', adet: 4 }));
       await tx((db) => emirBitir(db, op(), p.id));
       await red(tx((db) => emirBaslat(db, op(), p.id)), BIRLESME_BEKLENIYOR);
+      assert.equal(await tx((db) => partiKomutuReddi(db, p.adimlar[2]!, 'baslat')), BIRLESME_BEKLENIYOR, 'terminal kaydından önceki soru da reddeder');
       await tx((db) => hataliKarariVer(db, yonetici, h.kayitId, { karar: 'kabul', not: null, ncrKimlik: null }));
+      await red(tx((db) => emirBaslat(db, op(), p.id)), BIRLESME_BEKLENIYOR);
+      assert.deepEqual(await gecisler(p.id), []);
+    } finally {
+      await hataliGecisi(null);
+    }
+  });
+
+  test('4697: hatalı satırı Direkt geç iken kolun öteki kuralları sürer: önceki adım bitmeden başlamaz; planlama kolunun kendi hatalısı onu hatalı kolu yapmaz', async () => {
+    try {
+      await hataliGecisi('direkt');
+      const uc = async () => [(await istasyon()).makine, (await istasyon()).makine, (await istasyon()).makine];
+      const bol = async (id: number, op20: number) => {
+        const kol = await tx(async (db) => kilitliEmriBol(db, yoneticiId, (await ustEmirBul(db, id, true))!, { adimSira: 2, adet: 3, birlesmeOpNo: 30 }));
+        // Kolun kopyalanan adımının kaynağı boş başlar (plan atar).
+        await o().sahip.sorgu(
+          'UPDATE uretim_emirleri_is_emri k SET makine_id = a.makine_id, istasyon_id = a.istasyon_id FROM uretim_emirleri_is_emri a WHERE k.uretim_emri_id = $1 AND a.id = $2', [kol, op20]);
+        await o().sahip.sorgu('UPDATE uretim_emri SET istasyon_id = a.istasyon_id FROM uretim_emirleri_is_emri a WHERE uretim_emri.id = $1 AND a.id = $2', [kol, op20]);
+        return kol;
+      };
+      const e = await ac(10, await uc());
+      const erken = await bol(e.id, e.adimlar[1]!);
+      await red(tx((db) => emirBaslat(db, op(), erken)), KOL_ONCEKI_BITMEDI);
+      assert.deepEqual(await gecisler(erken), []);
+
+      const p = await ikinciAdimda(10, await uc());
+      const kol = await bol(p.id, p.adimlar[1]!);
+      await tx((db) => emirSayim(db, op(), p.id, { tur: 'saglam', adet: 1 }));
+      await tx((db) => kararliSayimiSonuclandir(db, yoneticiId, p.id, 'onay'));
+      await tx((db) => emirSayim(db, op(), p.id, { tur: 'saglam', adet: 6 }));
+      await tx((db) => emirBitir(db, op(), p.id));
+      await tx((db) => emirBaslat(db, op(), kol));
+      const h = hataliCevabi.parse((await hatali(kol, { hurdaNedeniKodu: 'HP-TK', adet: 3 })).govde);
+      assert.equal(h.hedefEmir.id, kol, 'kolun bütün parçası hatalı: kayıt kolun kendisinde kalır');
       await red(tx((db) => emirBaslat(db, op(), p.id)), BIRLESME_BEKLENIYOR);
       assert.deepEqual(await gecisler(p.id), []);
     } finally {

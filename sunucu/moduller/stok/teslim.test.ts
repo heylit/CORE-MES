@@ -1292,7 +1292,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
       await malKabul(hm, '6');
       const g = await gonder('depo', { malzemeId: hm, miktar: '6', kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId: a.id } });
       assert.equal((await istek('operator', 'POST', `/stok/teslimler/${g.govde.teslim.id}/teslim-al`, { surum: g.govde.teslim.surum, alinan: '6' })).durum, 200);
-      const baslat = (isEmriId: number) => uretim<Hata & { uyari: string | null }>('operator', (db, k) => emirBaslat(db, k, e, undefined, undefined, isEmriId, KARTSIZ) as unknown as Promise<Hata & { uyari: string | null }>);
+      const baslat = (isEmriId: number, okutma: { refakatPartisiId: number | null; gerekce: null } = KARTSIZ) => uretim<Hata & { uyari: string | null }>('operator', (db, k) => emirBaslat(db, k, e, undefined, undefined, isEmriId, okutma) as unknown as Promise<Hata & { uyari: string | null }>);
       const ilk = await baslat(op10!);
       assert.deepEqual([ilk.durum, ilk.govde.mesaj], [409, KARTSIZ_BASLATMA], 'ilk adımın hammaddesi bu ayarla geçilmez');
       await o().vt.tx((db) => uretimSayimiYansit(db, { uretimEmriId: e, isEmriId: op10!, istasyonId: a.id, kisiId: operator, fark: '10' }));
@@ -1333,6 +1333,9 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
       await teslimGecisi(null);
       await malzemeYokSatiri(null);
       const u = await kur();
+      const yanlis = await u.baslat(u.op20, { refakatPartisiId: 2147483000, gerekce: null });
+      assert.deepEqual([yanlis.durum, yanlis.govde.mesaj], [409, BASLATMA_KARTI_YOK], 'okutulan yanlış kart ayarla geçilmez');
+      assert.deepEqual(await u.izler(), []);
       const once = await u.miktarlar();
       assert.deepEqual(once, { onceki: 6, burada: 0, toplam: 6 });
       const t = await u.yola();
