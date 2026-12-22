@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
-  ANOMALI_DONEM_ETIKETI, ANOMALI_DURUM_ETIKETI, ANOMALI_DURUM_RENGI, ANOMALI_OLAY_ETIKETI, anomaliAdedi, anomaliOrani, gunCubugu, isaretliSayisi, istasyonIsareti,
+  ANOMALI_DONEM_ETIKETI, ANOMALI_DURUM_ETIKETI, ANOMALI_DURUM_RENGI, anomaliAdedi, anomaliOrani, gunCubugu, isaretliSayisi, istasyonIsareti,
   istasyonlariSirala, kapaliKurallar, kapaliZamanKurallari, kisaTarih, oranRengi, sureMetni, type AnomaliDonemi, type AnomaliDurumu, type AnomaliIstasyonu,
-  type AnomaliIstatistigi, type AnomaliOlayi, type AnomaliOlaylari, type Anomaliler,
+  type AnomaliIstatistigi, type AnomaliOlaylari, type Anomaliler,
   kapaliEksikKurallari, type EksikIsler,
 } from '../../../../../../arkon/web/src/data/anomali.ts';
 import { Dugme, Girdi, Simge } from '../../../../ortak/arayuz/index.ts';
@@ -12,6 +12,7 @@ import { useArkon } from '../veri/baglam.ts';
 import type { Renk } from './kurallar.ts';
 import { Cip, SayfaCercevesi, Secmeli } from './ortak.tsx';
 import { EksikOzeti, EksikSatiri } from './EksikIs.tsx';
+import { OlaySatiri } from './OlaySatiri.tsx';
 
 // Üretim anomalisi (anomali.ts AnomaliApp): hesap TMI sunucusundadır (GET /arkon/anomaliler, /arkon/anomali-olaylari, /arkon/anomali-istatistik), sayfa yalnız
 // gösterir. Bilinmeyen değer "–" yazılır, sıfır uydurulmaz.
@@ -49,26 +50,6 @@ const emek = (e: number | null | undefined) => (e != null ? <small title="Standa
 const hurda = (h: number | null) => (h ? <small>{anomaliAdedi(h)} hurda</small> : null);
 const planDisi = (p: number | null | undefined) => (p ? <small title="Plana girmemiş işin sağlamı; orana girmez">{anomaliAdedi(p)} plan dışı</small> : null);
 
-// Zaman olayı (kart 764): açık olay türünün rengiyle, kapanan "kapandı" ile; dakika net aktif dakikadır.
-const saatMetni = (t: string | null): string => { if (t === null) return '–'; const d = new Date(t); return `${iki(d.getHours())}:${iki(d.getMinutes())}`; };
-const OLAY_RENGI: Record<AnomaliOlayi['tur'], Renk> = {
-  'gec-giris': 'stop', 'gec-teslim': 'hazard', 'ardil-etkisi': 'hold', 'teslim-riski': 'stop', 'toplu-tutarsiz': 'hazard', 'bitis-kaymasi': 'hold', 'sure-asimi': 'hold',
-};
-function OlaySatiri({ o }: { o: AnomaliOlayi }) {
-  const yer = [o.istasyon?.ad, o.kaynak?.ad].filter((x): x is string => !!x).join(' · ');
-  return (
-    <div className="tc-ay3-anom-satir">
-      <div><b>{o.emirNo ?? `İş ${o.isEmriId}`}{o.opNo !== null ? ` · OP ${o.opNo}` : ''}</b>{yer ? <small className="tc-ay3-not"> {yer}</small> : null}</div>
-      <div className="mono" title={o.tur === 'teslim-riski' ? 'Teslim gününün sonundan sonra (takvim)' : 'Net aktif süre'}>{sureMetni(o.dakika)}</div>
-      <div className="tc-ay3-anom-sag">
-        <Cip renk={o.kapanis === null ? OLAY_RENGI[o.tur] : 'done'} simge={o.kapanis === null ? 'clock' : 'check'}>{ANOMALI_OLAY_ETIKETI[o.tur]}{o.kapanis === null ? '' : ' · kapandı'}</Cip>
-        {o.planAni !== null && <small title="Olay açıldığındaki plan">plan {saatMetni(o.planAni)}</small>}
-        {o.gercekAni !== null && <small>gerçekleşen {saatMetni(o.gercekAni)}</small>}
-        {o.tabanDakika !== null && <small title="Sabit taban plana göre; yalnız bilgi">tabana göre {sureMetni(Math.max(0, o.tabanDakika))}</small>}
-      </div>
-    </div>
-  );
-}
 function ZamanOzeti({ z }: { z: AnomaliOlaylari }) {
   const kutu = (deger: string, etiket: string, simge: SimgeAdi) => (
     <div className="tc-ay3-anom-ozet-kutu"><Simge ad={simge} /><b className="mono">{deger}</b><small>{etiket}</small></div>
