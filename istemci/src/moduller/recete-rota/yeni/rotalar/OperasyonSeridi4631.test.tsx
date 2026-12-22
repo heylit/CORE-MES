@@ -5,7 +5,7 @@ import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* test ortamında depo yoksa */ } });
 
-// 4631: yatay hattın üstünde tek şeritlik operasyon paleti; istasyon ve süreler panelin temel satırında. Delete siler, Alt+sağ ok gezer.
+// 4631, 4688: yatay hattın üstünde operasyon seçimi (açılır liste); istasyon ve süreler panelin temel satırında. Delete siler, Alt+sağ ok gezer.
 // Veriler uydurmadır.
 const BEKLE = { timeout: 4000 };
 type GovdeAdim = { opNo: number | null; dal: string | null; islemSuresiDk: number | null; hazirlikDk: number | null; ayarDk: number | null };
@@ -48,9 +48,12 @@ const surukle = async (kaynak: HTMLElement, hedef: HTMLElement) => {
 
 describe('4631 operasyon şeridi ve temel satır', () => {
   const serit = (b: HTMLElement) => within(b).getByRole('group', { name: 'Operasyonlar' });
+  const secDugmesi = (b: HTMLElement) => within(serit(b)).getByRole('button', { name: 'Operasyon ekle' });
+  const listeAc = (b: HTMLElement) => { fireEvent.click(secDugmesi(b)); return screen.getByRole('dialog', { name: 'Adım ekle' }); };
+  const listeYok = () => { expect(screen.queryByRole('dialog', { name: 'Adım ekle' })).toBeNull(); };
   const panel = (b: HTMLElement) => within(b).getByRole('complementary', { name: 'Düzenleme paneli' });
 
-  it('düzenlerken şerit durur, hızlı satır yoktur; çipe dokununca operasyon seçili adımın ardına eklenir ve seçilir', async () => {
+  it('düzenlerken şerit durur, hızlı satır yoktur; listeden seçilen operasyon seçili adımın ardına eklenir ve seçilir, liste kapanır', async () => {
     const k = kur();
     const bolge = await ac();
     expect(within(bolge).queryByRole('group', { name: /hızlı düzenleme/ })).toBeNull();
@@ -58,7 +61,14 @@ describe('4631 operasyon şeridi ve temel satır', () => {
     fireEvent.click(within(hat(bolge)).getByRole('button', { name: 'OP 10 Tornalama' }));
     expect(within(bolge).queryByRole('group', { name: /hızlı düzenleme/ })).toBeNull();
     expect(serit(bolge).textContent).toContain('OP 10 ardına');
-    fireEvent.click(within(serit(bolge)).getByRole('button', { name: /Tornalama/ }));
+    // Kaydırmalı çip şeridi yok: operasyonlar yalnız açılan listededir. Liste eklenecek yeri söyler, dal seçeneği "+"dadır.
+    expect(within(serit(bolge)).queryByRole('button', { name: /Tornalama/ })).toBeNull();
+    const l = listeAc(bolge);
+    expect(secDugmesi(bolge).getAttribute('aria-expanded')).toBe('true');
+    expect(l.textContent).toContain('Eklenecek yer: OP 10 ardına');
+    expect(within(l).queryByRole('region', { name: 'Dal' })).toBeNull();
+    fireEvent.click(within(l).getByRole('button', { name: /Tornalama/ }));
+    listeYok();
     const kartlar = () => within(hat(bolge)).getAllByRole('button', { name: /Tornalama$/ });
     await waitFor(() => { expect(kartlar()).toHaveLength(4); }, BEKLE);
     // Yeni adım OP 10'un hemen ardındadır ve seçili gelir (numarası kayıtta verilir).
@@ -139,13 +149,94 @@ describe('4631 operasyon şeridi ve temel satır', () => {
     expect(l.map((x) => x.opNo)).toEqual([20, 10, 30, 40, 50]);
     expect(within(bolge).queryByRole('dialog')).toBeNull();
   }, 30000);
-  it('paletten çip bir adım kartının üstüne sürüklenip bırakılınca o adımın ardına eklenir', async () => {
+  it('listeden satır bir adım kartının üstüne sürüklenip bırakılınca o adımın ardına eklenir', async () => {
     const k = kur();
     const bolge = await ac();
-    const cip = within(serit(bolge)).getByRole('button', { name: /Tornalama/ });
-    expect(await surukle(cip, within(hat(bolge)).getByRole('button', { name: 'OP 20 Tornalama' }))).toBe(true);
+    const l = listeAc(bolge);
+    const satir = within(l).getByRole('button', { name: /Tornalama/ });
+    expect(l.classList.contains('tc-rr1-ekle-suruk')).toBe(false);
+    let suruklerken = false;
+    const kart = within(hat(bolge)).getByRole('button', { name: 'OP 20 Tornalama' });
+    kart.addEventListener('dragover', () => { suruklerken = l.classList.contains('tc-rr1-ekle-suruk'); }, { once: true });
+    expect(await surukle(satir, kart)).toBe(true);
+    // Sürüklerken liste hattı örtmez, bırakınca kapanır.
+    expect(suruklerken).toBe(true);
+    listeYok();
     await waitFor(() => { expect(k.govde).not.toBeNull(); }, BEKLE);
     expect(k.govde?.adimlar.map((x) => x.opNo)).toEqual([10, 20, null, 30]);
+  }, 30000);
+
+  it('sürükleme iptal edilirse (hatta bırakılmazsa) liste yeniden görünür ve açık kalır, rota değişmez', async () => {
+    kur();
+    const bolge = await ac();
+    const l = listeAc(bolge);
+    const satir = within(l).getByRole('button', { name: /Tornalama/ });
+    const dataTransfer = { setData: () => undefined, getData: () => '', effectAllowed: 'copy', dropEffect: 'none' };
+    fireEvent.dragStart(satir, { dataTransfer });
+    await waitFor(() => { expect(l.classList.contains('tc-rr1-ekle-suruk')).toBe(true); }, BEKLE);
+    fireEvent.dragEnd(satir, { dataTransfer });
+    expect(screen.getByRole('dialog', { name: 'Adım ekle' })).toBe(l);
+    expect(l.classList.contains('tc-rr1-ekle-suruk')).toBe(false);
+    expect(within(hat(bolge)).getAllByRole('button', { name: /Tornalama$/ })).toHaveLength(3);
+  }, 30000);
+
+  it('liste klavyeyle gezilir: arama odaklı açılır, ok satıra iner, Enter ilk uyanı ekler, Esc kapatıp odağı düğmeye verir', async () => {
+    const k = kur();
+    const d = rotaDurumu([revizyonOrnegi('72', 'B', 'taslak', 4, UC())]);
+    sunucuKur(YONETICI, {
+      durum: { ...d, opdefs: [...(d.opdefs ?? []),
+        { id: '24', code: 'CNK', abbr: 'ZN', name: 'Çinko kaplama', group: 'kaplama', groupName: 'Kaplama', stationId: null, setup: null, cycle: null, aktif: true },
+        { id: '25', code: 'CNN', abbr: 'ZNN', name: 'Çinko nikel kaplama', group: 'kaplama', groupName: 'Kaplama', stationId: null, setup: null, cycle: null, aktif: true }] },
+      yazmalar: { 'POST /rota/revizyonlar/72/kaydet': (g) => { k.govde = g as Govde; return json(200, { id: 72, durum: 'taslak', surum: 5 }); } },
+    });
+    const bolge = await ac();
+    fireEvent.click(within(hat(bolge)).getByRole('button', { name: 'OP 10 Tornalama' }));
+    let l = listeAc(bolge);
+    let ara = within(l).getByRole('searchbox', { name: 'Operasyon ara' });
+    expect(document.activeElement).toBe(ara);
+    // Boş aramada Enter bir şey eklemez.
+    fireEvent.keyDown(ara, { key: 'Enter' });
+    expect(screen.getByRole('dialog', { name: 'Adım ekle' })).toBe(l);
+    fireEvent.change(ara, { target: { value: 'ÇİNKO' } });
+    const satirlar = () => [...l.querySelectorAll<HTMLElement>('.tc-rr1-tile')];
+    expect(satirlar().map((x) => x.querySelector('b')?.textContent)).toEqual(['Çinko kaplama', 'Çinko nikel kaplama']);
+    fireEvent.keyDown(ara, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(satirlar()[0]);
+    fireEvent.keyDown(satirlar()[0]!, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(satirlar()[1]);
+    fireEvent.keyDown(satirlar()[1]!, { key: 'ArrowUp' });
+    fireEvent.keyDown(satirlar()[0]!, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(ara);
+    // Listede gezerken Delete arkadaki seçili adımı silmez.
+    fireEvent.keyDown(satirlar()[0]!, { key: 'Delete' });
+    expect(within(hat(bolge)).getByRole('button', { name: 'OP 10 Tornalama' })).toBeTruthy();
+    fireEvent.keyDown(ara, { key: 'Escape' });
+    listeYok();
+    expect(document.activeElement).toBe(secDugmesi(bolge));
+    l = listeAc(bolge);
+    ara = within(l).getByRole('searchbox', { name: 'Operasyon ara' });
+    fireEvent.change(ara, { target: { value: 'çinko nik' } });
+    fireEvent.keyDown(ara, { key: 'Enter' });
+    listeYok();
+    expect(within(hat(bolge)).getByRole('button', { name: /Çinko nikel kaplama$/ }).getAttribute('aria-pressed')).toBe('true');
+    await waitFor(() => { expect(k.govde).not.toBeNull(); }, BEKLE);
+    expect(k.govde?.adimlar.map((x) => x.opNo)).toEqual([10, null, 20, 30]);
+  }, 30000);
+
+  it('düğmeye yeniden ya da dışarı basınca liste kapanır; "+" listesiyle aynı anda açık kalmaz', async () => {
+    kur();
+    const bolge = await ac();
+    listeAc(bolge);
+    fireEvent.pointerDown(secDugmesi(bolge));
+    fireEvent.click(secDugmesi(bolge));
+    listeYok();
+    listeAc(bolge);
+    const arti = within(hat(bolge)).getByRole('button', { name: 'OP 10 ardına adım ekle' });
+    fireEvent.pointerDown(arti);
+    listeYok();
+    fireEvent.click(arti);
+    expect(screen.getAllByRole('dialog', { name: 'Adım ekle' })).toHaveLength(1);
+    expect(within(screen.getByRole('dialog', { name: 'Adım ekle' })).getByRole('region', { name: 'Dal' })).toBeTruthy();
   }, 30000);
 
   it('düzenleme kapalıyken şerit ve Adım işlemleri menüsü yoktur', async () => {
@@ -161,6 +252,6 @@ describe('4631 operasyon şeridi ve temel satır', () => {
   it('katalogda operasyon yoksa şerit bunu söyler', async () => {
     sunucuKur(YONETICI, { durum: { ...rotaDurumu([revizyonOrnegi('72', 'B', 'taslak', 4, UC())]), opdefs: [] } });
     const bolge = await ac();
-    expect(serit(bolge).textContent).toContain('Katalogda operasyon yok.');
+    expect(listeAc(bolge).textContent).toContain('Katalogda operasyon yok.');
   }, 30000);
 });

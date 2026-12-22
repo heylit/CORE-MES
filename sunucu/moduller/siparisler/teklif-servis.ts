@@ -226,7 +226,7 @@ export async function surumVer(db: Db, kullanici: Kullanici, id: number, g: Tekl
   await surumluYaz(db, id, () => sorgular.teklifDurumYaz(db, id, {
     hedef: surumDurumu(mevcut.durum, hedef), surum: g.surum, kisiId: kullanici.id, not: null, kabulSurumu: null, siparisId: null,
   }));
-  const surum = await sorgular.surumEkle(db, id, { ...g, terminTarihi: plan === null ? g.terminTarihi : plan.termin }, fiyatlar, kullanici.id);
+  const surum = await sorgular.surumEkle(db, id, { ...g, terminTarihi: plan === null ? g.terminTarihi : plan.termin }, fiyatlar, talep[0]?.kalem_kumesi ?? 1, kullanici.id);
   if (hedef === 'verildi') await sorgular.logoTeklifSirasinaEkle(db, id, null);
   if (plan !== null && g.planTaslagi !== null && g.gecerlilik !== null) {
     await satisTaslagiYaz(db, kullanici, id, surum.id, g.gecerlilik, g.planTaslagi, plan.hazirlik);

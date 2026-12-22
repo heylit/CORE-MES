@@ -520,6 +520,21 @@ describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
     assert.deepEqual(await defterFarki(h), []);
   });
 
+  test('4685: hazırlıktan son lot "Rafa yerleştir" ile çıkınca istek kapanır; lotun kalanı hazırlıktayken açık kalır', async () => {
+    const { h, e, i } = await hazirlik('2');
+    const t = toplamaAyrintiCevabi.parse((await listeAc([i.id], { konumId: hazirlikKonumu })).govde);
+    assert.equal((await toplaVeBitir(t)).durum, 200);
+    const ul = (await lotlar()).find((x) => x.uretimEmriId === e)!;
+    const bakiyeId = (await o().sahip.tek<{ id: number }>('SELECT id FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND parti_id = $3 AND miktar > 0', [h, hazirlikKonumu, await lotParti(ul.id)]))!.id;
+    const rafa = () => istek<Hata>('depo', 'POST', '/stok/rafa-yerlestir', { bakiyeId, hedefKonumId: ikinciHazirlik, miktar: '1' });
+    const ilk = await rafa();
+    assert.equal(ilk.durum, 200, JSON.stringify(ilk.govde));
+    assert.equal((await istekOku(i.id)).durum, 'hazirlandi', 'lotun yarısı hazırlıkta');
+    const son = await rafa();
+    assert.equal(son.durum, 200, JSON.stringify(son.govde));
+    assert.equal((await istekOku(i.id)).durum, 'teslim');
+  });
+
   test('D4: hazırlıktan son lot elle taşınınca da istek kapanır', async () => {
     const { h, e, i } = await hazirlik('2');
     const t = toplamaAyrintiCevabi.parse((await listeAc([i.id], { konumId: hazirlikKonumu })).govde);

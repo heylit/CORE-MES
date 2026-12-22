@@ -184,6 +184,17 @@ describe('stok fason dönüşü yeni kontrol modelinde (4298 D4b; gerçek Postgr
     istek<{ mesaj?: string; hareketIdler?: number[] }>(kisi, 'POST', '/stok/mal-kabul', {
       tur: 'satin_alma', satirlar: [{ malzemeId: urunNo, miktar: String(adet), siparisSatirId: sip.siparisSatirId, fasonIsi: { isEmriId, ...(dogrudanSevk === undefined ? {} : { dogrudanSevk }) } }],
     }));
+  // 4685: kabuldeki satırın bir kısmı depoda kalıcı yere kaldırılır (Depo işleri "Rafa yerleştir").
+  async function rafaKaldir(malzemeId: number, miktar: number, emirId: number | null): Promise<string> {
+    const kod = `ORN-PLT-${String(sayac += 1)}`;
+    const hedef = (await o().sahip.tek<{ id: number }>("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, $1, 'palet' FROM stok_depo WHERE kod = 'ANA' RETURNING id", [kod]))!.id;
+    const satir = (await o().sahip.tek<{ id: number }>(
+      `SELECT b.id FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id LEFT JOIN stok_parti p ON p.id = b.parti_id
+        WHERE k.kod = 'KABUL' AND b.malzeme_id = $1 AND b.miktar >= $2 AND ($3::int IS NULL OR p.uretim_emri_id = $3)`, [malzemeId, miktar, emirId]))!.id;
+    const c = await istek<{ mesaj?: string }>('depo', 'POST', '/stok/rafa-yerlestir', { bakiyeId: satir, hedefKonumId: hedef, miktar: String(miktar) });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    return kod;
+  }
   const isListesi = async (isEmriId: number) => (await istek<FasonIsleriCevabi>('depo', 'GET', `/stok/fason-isleri?isEmriId=${String(isEmriId)}`)).govde.isler;
   const firmaAdi = async (id: number) => (await o().sahip.tek<{ ad: string }>('SELECT ad FROM musteri_tedarikci_firma WHERE id = $1', [id]))!.ad;
   const fasonAdedi = async (isEmriId: number, yon: string): Promise<number> => Number((await o().sahip.tek<{ n: string }>(
@@ -210,6 +221,21 @@ describe('stok fason dönüşü yeni kontrol modelinde (4298 D4b; gerçek Postgr
       "SELECT h.id FROM stok_hareketi h JOIN stok_konum k ON k.id = h.hedef_konum_id WHERE h.uretim_emri_id = $1 AND k.kod = 'KABUL' ORDER BY h.id LIMIT 1", [e1.id]))!.id;
     await o().vt.tx((db) => tersCevir(db, yoneticiId, giris, true, null, true));
     assert.equal(await bakiye('k.kod', 'KABUL', e1.id), -6);
+  });
+
+  test('4685: fasondan dönüp rafa kaldırılan parça ikinci fasona kabul ve raftan birlikte gider; başka emrin raftaki parçası kalır', async () => {
+    const [a, b] = [await firmaAc(), await firmaAc()];
+    const [e1, e2] = [await emir(['m', 'f', 'f', 'm'], [a, b]), await emir(['m', 'f', 'f', 'm'], [a, b])];
+    for (const e of [e1, e2]) {
+      assert.equal((await gidis(e.id, e.adimlar[1]!, 10)).durum, 200);
+      assert.equal((await kabul(a, e.adimlar[1]!, 6)).durum, 200);
+    }
+    const kod = await rafaKaldir(urunNo, 4, e1.id);
+    const oteki = await rafaKaldir(urunNo, 6, e2.id);
+    const g = await gidis(e1.id, e1.adimlar[2]!, 6);
+    assert.deepEqual([g.durum, g.govde.tasinamayan], [200, 0], JSON.stringify(g.govde));
+    assert.deepEqual([await bakiye('k.kod', 'KABUL', e1.id), await bakiye('k.kod', kod, e1.id), await bakiye('k.kod', `YLD-${String(b)}`, e1.id)], [0, 0, 6]);
+    assert.equal(await bakiye('k.kod', oteki, e2.id), 6);
   });
 
   test('Test 14, 16: doğrudan sevk giriş ve çıkışı tek komutta yazar, kabulde net 0; çıkışlı girişin geri alınması eksi onayıyla da 409', async () => {
@@ -343,9 +369,11 @@ describe('stok fason dönüşü yeni kontrol modelinde (4298 D4b; gerçek Postgr
       const karar = await istek('kalite', 'POST', `/kalite-merkezi/giris/fason/${String(isEmriIdleri[1])}/karar`, { serbest: 4 });
       assert.equal(karar.durum, 200, JSON.stringify(karar.govde));
       assert.equal(await hmBakiye('KABUL', 20), 10, 'karar sonrası kabulde birinci fasonun statüsünde');
+      const kod = await rafaKaldir(hm, 5, null);
+      assert.deepEqual([await hmBakiye('KABUL', 20), await hmBakiye(kod, 20)], [5, 5], '4685: yarısı rafta, statüsü aynı');
       const g = await gidis(id, isEmriIdleri[3]!, 4);
       assert.deepEqual([g.durum, g.govde.tasinamayan], [200, 0], JSON.stringify(g.govde));
-      assert.deepEqual([await hmBakiye('KABUL', 20), await hmBakiye(`YLD-${String(b)}`, 20)], [0, 10]);
+      assert.deepEqual([await hmBakiye('KABUL', 20), await hmBakiye(kod, 20), await hmBakiye(`YLD-${String(b)}`, 20)], [0, 0, 10]);
     } finally {
       adimStatusuCozucusuKaydet(async () => null);
       adimCiktisiCozucusuKaydet(async () => null);

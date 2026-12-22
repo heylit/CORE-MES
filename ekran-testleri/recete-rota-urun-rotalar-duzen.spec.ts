@@ -215,7 +215,7 @@ test('4521 degisiklikli duzenlemede ust alan tek satir', async ({ page, ac }) =>
   await expect(cubuk.getByRole('button', { name: 'Onaya gönder' })).toHaveCount(0);
 });
 
-// 4631: hattin ustunde tek seritlik operasyon paleti; hizli satir yok. Serit tasmaz, 1024 ve ustunde hat haritasini daraltmaz
+// 4631, 4688: hattin ustunde operasyon secimi (acilir liste); hizli satir yok. Serit tasmaz, 1024 ve ustunde hat haritasini daraltmaz
 // (kullanici 19.12: harita kalan yeri alir); istasyon ve sureler panelin temel satirindadir.
 test('4631 operasyon seridi tasmaz, hat haritasina yer birakir', async ({ page, ac }) => {
   const genislik = page.viewportSize()?.width ?? 0;
@@ -255,4 +255,44 @@ test('4631 operasyon seridi tasmaz, hat haritasina yer birakir', async ({ page, 
     expect(harita.width).toBeGreaterThanOrEqual(cubuk.width * 0.4);
     expect(Math.abs(harita.y + harita.height / 2 - (s.y + s.height / 2))).toBeLessThanOrEqual(4);
   }
+});
+
+// 4688: operasyon secimi kaydirmali serit degil acilir listedir: liste dugmenin altinda acilir (telefonda alttan), dugmeyi ve sayfayi
+// ortmez, panelin ustundedir; yazinca suzulur ve bulunan satirin adi kesilmeden okunur. Hicbir sey eklenmez, taslak degismez.
+test('4688 operasyon listesi dugmenin altinda acilir, aranan operasyon kaydirmadan okunur', async ({ page, ac }) => {
+  const genislik = page.viewportSize()?.width ?? 0;
+  await ac('/recete-rota/schema');
+  const sema = page.getByRole('region', { name: 'Ürün ve rotalar' });
+  await expect(sema.locator('[data-parca="R1"]')).toBeVisible({ timeout: 30_000 });
+  await sema.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Yatay hat' }).click();
+  await sema.getByRole('button', { name: 'Düzenle' }).click();
+  await sema.locator('[data-hk]').first().click();
+  const dugme = sema.getByRole('group', { name: 'Operasyonlar' }).getByRole('button', { name: 'Operasyon ekle' });
+  await dugme.click();
+  const liste = page.getByRole('dialog', { name: 'Adım ekle' });
+  await expect(liste).toBeVisible();
+  const boy = page.viewportSize()?.height ?? 0;
+  // Alcak pencerede liste sigmaz: yukari kayip dugmeyi ortmek yerine altinda kalir ve kendi icinde kayar.
+  if (genislik >= 768) await page.setViewportSize({ width: genislik, height: 640 });
+  const d = await kutu(dugme);
+  const l = await kutu(liste);
+  if (genislik >= 768) {
+    expect(l.y + l.height).toBeLessThanOrEqual(640);
+    expect(l.y).toBeGreaterThanOrEqual(d.y + d.height - 1);
+    expect(Math.abs(l.x - d.x)).toBeLessThanOrEqual(2);
+  }
+  expect(l.x + l.width).toBeLessThanOrEqual(genislik);
+  await page.setViewportSize({ width: genislik, height: boy });
+  await liste.getByRole('searchbox', { name: 'Operasyon ara' }).fill('ÇİNKO');
+  const satirlar = liste.locator('.tc-rr1-tile');
+  await expect(satirlar.first()).toContainText(/çinko/i);
+  for (const satir of await satirlar.all()) {
+    await expect(satir).toBeInViewport({ ratio: 1 });
+    // Satir gercekten ustte: ortasindaki oge kendisidir (altindaki duzenleme paneli ortmez) ve adi "..." ile kesilmez.
+    expect(await satir.evaluate((e) => { const b = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)); })).toBe(true);
+    expect(await satir.locator('b').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+  }
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  await page.keyboard.press('Escape');
+  await expect(liste).toHaveCount(0);
 });
