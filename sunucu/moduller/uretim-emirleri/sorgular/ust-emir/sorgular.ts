@@ -760,9 +760,9 @@ export function acikEmirCiktilariGetir(db: Db, malzemeNolar: readonly number[]):
 }
 
 // 4549 D4: emrin başlangıç, teslim ve açıklaması; sürüm yazımda denetlenir.
-export function emirAlanlariYaz(db: Db, id: number, surum: number, y: { baslangic: string | null; teslim: string | null; aciklama: string | null }): Promise<{ id: number } | null> {
+export function emirAlanlariYaz(db: Db, id: number, surum: number, y: { baslangic: string | null; teslim: string | null; aciklama: string | null; oncelik: number }): Promise<{ id: number } | null> {
   return db.tek(
-    'UPDATE uretim_emri SET baslangic = $3::date, teslim = $4::date, aciklama = $5, surum = surum + 1 WHERE id = $1 AND surum = $2 RETURNING id',
-    [id, surum, y.baslangic, y.teslim, y.aciklama],
+    'UPDATE uretim_emri SET baslangic = $3::date, teslim = $4::date, aciklama = $5, oncelik = $6, surum = surum + 1 WHERE id = $1 AND surum = $2 RETURNING id',
+    [id, surum, y.baslangic, y.teslim, y.aciklama, y.oncelik],
   );
 }

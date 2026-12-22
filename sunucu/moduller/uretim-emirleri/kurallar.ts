@@ -785,6 +785,42 @@ export function emirDuzenlemeIhlali(e: { teslimBagli: boolean; teslim: string | 
   return baslangic !== null && teslim !== null && baslangic > teslim ? BASLANGIC_TESLIMDEN_SONRA : null;
 }
 
+// 4710: ekran kilitli alanı nedeniyle birlikte gösterir. Kilidin kendisi yazma uçlarının kurallarından okunur; burada yalnız kısa nedeni seçilir.
+export const KILIT_SMARTES = "SmartES'ten geldi; değişiklik SmartES'te yapılır.";
+export const KILIT_KAPANDI = 'Emir kapandı; bilgileri değişmez.';
+export const KILIT_TESLIM = 'Sipariş terminine bağlı; termin önerisinden değişir.';
+export const KILIT_ONCELIK = 'Üretim başladı; sıra planlamadan yönetilir.';
+export const KILIT_IS_BITTI = 'İş emri bitti; bilgileri değişmez.';
+export const KILIT_IS_IPTAL = 'İş emri iptal edildi; bilgileri değişmez.';
+export const KILIT_IS_BASLADI = 'İş başladı.';
+export const KILIT_FASON_TUR = 'Fason adımın türü değişmez.';
+export const KILIT_FASON_KAYNAK = 'Fason adım: firma "Nerede yapılır" ile değişir.';
+export const KILIT_DIS_KONTROL = 'Dış kontrol adımının makinesi olmaz.';
+interface KilitEmri { durum: EmirDurumu; arsiv: boolean; smartesKaynakli: boolean; teslimBagli: boolean }
+export interface EmirKilitleri { hepsi: string | null; teslim: string | null; oncelik: string | null }
+export interface IsEmriKilitleri { is: string | null; tur: string | null; makine: string | null; adaylar: string | null }
+const emirKilidi = (e: Pick<KilitEmri, 'durum' | 'arsiv' | 'smartesKaynakli'>): string | null =>
+  (e.smartesKaynakli ? KILIT_SMARTES : acikEmirIhlali(e.durum, e.arsiv) !== null ? KILIT_KAPANDI : null);
+export function emirKilitleri(e: KilitEmri): EmirKilitleri {
+  const hepsi = emirKilidi(e);
+  return {
+    hepsi, teslim: hepsi ?? (e.teslimBagli ? KILIT_TESLIM : null),
+    oncelik: hepsi ?? (oncelikDegisimIhlali(e.durum, e.arsiv) !== null ? KILIT_ONCELIK : null),
+  };
+}
+export function isEmriKilitleri(e: Omit<KilitEmri, 'teslimBagli'>, i: Parameters<typeof isEmriDuzenlemeIhlali>[0]): IsEmriKilitleri {
+  const hepsi = emirKilidi(e) ?? (i.durum === 'tamam' ? KILIT_IS_BITTI : i.durum === 'iptal' ? KILIT_IS_IPTAL : null);
+  if (hepsi !== null) return { is: hepsi, tur: hepsi, makine: hepsi, adaylar: hepsi };
+  const kaynakTuru: IsEmriKaynakTuru | null = fasonMu(i) ? 'fason' : null;
+  const is = isEmriDuzenlemeIhlali(i, undefined, []) !== null ? KILIT_IS_BASLADI : null;
+  // Bugünkünden başka bir tür (0) sorulur: adımın türü hiç değişebilir mi?
+  const tur = isEmriDuzenlemeIhlali(i, 0, []) !== null ? (kaynakTuru === 'fason' ? KILIT_FASON_TUR : TUR_DEGISMEZ) : null;
+  const kaynak = kaynakTuru === 'fason' ? KILIT_FASON_KAYNAK : i.kontrolDisi ? KILIT_DIS_KONTROL : null;
+  const makine = kaynakDegisimIhlali({ durum: i.durum, kaynakTuru }) !== null ? KILIT_IS_BASLADI : null;
+  const adaylar = adayListesiIhlali({ durum: i.durum, kaynakTuru, birincil: { makineId: null, kisiId: null }, adaylar: [] });
+  return { is, tur: is ?? tur, makine: is ?? kaynak ?? makine, adaylar: kaynak ?? adaylar };
+}
+
 // UE-URY: açılmış emirde adımın üretim yeri (içeride ya da fason) yalnız adım başlamadan ve fasona parça gitmeden değişir; rota değişmez.
 export type UretimYeri = 'ic' | 'fason';
 // 4298: dış kontrol adımı kaynaksızdır (kısıt); yeri rotada seçilir, emirde değişirse kısıt satırı reddederdi.

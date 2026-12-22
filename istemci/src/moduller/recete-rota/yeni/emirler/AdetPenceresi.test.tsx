@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient } from '@tanstack/react-query';
 import type { AdetOnizlemeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { emirSayfasiAc, json, ornekDurum, sunucuKur, YONETICI } from '../test-ortak.tsx';
 import { EMIR_KOMUTLARI } from '../../emir-komutlari.ts';
+import { anahtarlar } from '../veri.ts';
 import { adetMenuNedeni } from './AdetPenceresi.tsx';
+import { emirOkumasiniYenile } from './UretimEmirleriIcin.tsx';
 
 // 4474: başlamamış emrin adedi. Malzeme ve uyarılar uydurmadır (ORN-).
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -199,5 +202,26 @@ describe('4474 adedi değiştir', () => {
     await expect(hazirla({ id: '61', adet: 2.5, neden: 'Deneme', surum: 1 })).rejects.toThrow('Yeni adedi girin.');
     await expect(hazirla({ id: '61', adet: 4, neden: '   ', surum: 1 })).rejects.toThrow('Neden yazın.');
     expect(await hazirla({ id: '61', adet: 4, neden: ' Deneme ', surum: 1 })).toMatchObject({ yol: '/adimli-emirler/61/adet', govde: { adet: 4, neden: 'Deneme', surum: 1 } });
+  });
+
+  // 4710: "Emri düzenle" penceresindeki "Değiştir" bu adrese gelir.
+  it('adres ?islem=adet pencereyi açık getirir, Vazgeç kapatır; düzenleme yetkisi yoksa açılmaz', async () => {
+    const yol = { durum: () => json(200, ornekDurum()), yazmalar: { 'GET /adimli-emirler/61/adet-onizleme': () => json(200, ONIZLEME) } };
+    sunucuKur(YONETICI, yol);
+    emirSayfasiAc(61, '?islem=adet');
+    const pencere = await screen.findByRole('dialog', { name: 'UE-0001 adedini değiştir' });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    cleanup(); vi.unstubAllGlobals();
+    sunucuKur({ ...YONETICI, islemler: YONETICI.islemler.filter((i) => i !== 'uretim-emirleri.duzenle') }, yol);
+    emirSayfasiAc(61, '?islem=adet');
+    await screen.findByRole('button', { name: 'UE-0001 işlemleri' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+  it('emir Üretim Emirleri\'nde düzenlenince köprünün emir okuması bayatlar', async () => {
+    const istemci = new QueryClient();
+    istemci.setQueryData(anahtarlar.veri, {});
+    await emirOkumasiniYenile(istemci);
+    expect(istemci.getQueryState(anahtarlar.veri)?.isInvalidated).toBe(true);
   });
 });

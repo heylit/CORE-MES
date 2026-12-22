@@ -163,7 +163,7 @@ function ueSar(adres: string, icerik: ReactNode) {
       <BildirimSaglayici>
         <MemoryRouter initialEntries={[adres]}>
           <Routes>
-            <Route path={adres} element={icerik} />
+            <Route path={adres.split('?')[0]} element={icerik} />
             <Route path="*" element={<GidilenAdres />} />
           </Routes>
         </MemoryRouter>
@@ -196,8 +196,8 @@ export function yeniEmirAc(ilkUrun: string | null = null, kapat: () => void = ()
   ));
 }
 
-export function emirSayfasiAc(kayitNo = 61) {
-  return ueSar(`/uretim-emirleri/${String(kayitNo)}`, (
+export function emirSayfasiAc(kayitNo = 61, arama = '') {
+  return ueSar(`/uretim-emirleri/${String(kayitNo)}${arama}`, (
     <EmirAlani>
       <section aria-label="Emir sayfası">
         <EmirParcasi kayitNo={kayitNo} parca="islemler" />

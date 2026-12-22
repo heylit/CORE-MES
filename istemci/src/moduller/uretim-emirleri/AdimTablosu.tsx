@@ -15,6 +15,7 @@ import { maddeGorunumu, useHazirlikMaddeleri } from './hazirlik-maddeleri.ts';
 import { HazirlikProjesiDugmesi } from './HazirlikProjesi.tsx';
 import { bekleyenHucresi, hataliHucresi, hurdaHucresi, kalitedeRozeti, kaynakMetni, planlananHucresi, saglamHucresi, secilenHucresi } from './is-emri-alt-satirlari.tsx';
 import { adimBekleyeni, adimHatalisi, adimHurdasi, adimSaglami, sureOzeti } from './is-emri-sayimi.ts';
+import { IsEmriDuzenle, isEmriKilitleri, isEmriYetkisi } from './IsEmriDuzenle.tsx';
 import { SmartesAdimRozeti, SMARTES_DURUM_ADI, SMARTES_DURUM_TONU } from './SmartesRozeti.tsx';
 import { FasonGkkOzeti, OtomatikKontrolRozeti, dalMetni, fasonMu, yerMetni } from './UretimYerleri.tsx';
 import './uretim-emirleri.css';
@@ -54,8 +55,10 @@ const statuAl = (s: AdimSatiri) => (s.a === null ? null : gecerliStatu(s.a));
 const SIRA_DEGERLERI: Readonly<Record<string, (s: AdimSatiri) => number | null>> = { op: (s) => s.opNo };
 const kisaZaman = (iso: string): string => new Date(iso).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
-export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKayit = false }: {
+export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKayit = false, duzenleme }: {
   emirId: number; malzemeNo?: number | null; satirlar?: readonly TabloSatiri[]; ekleme?: EklemeYuvasi; ustKayit?: boolean;
+  // 4710: emir sayfası verir; satırda iş emrini düzenleme kalemi çizilir. Adım Durumu sayfası vermez.
+  duzenleme?: { degisti?: () => void };
 }) {
   const eki = useAdimSatirEki(emirId, malzemeNo);
   const islemler = (useOturum().data?.islemler ?? []) as readonly string[];
@@ -201,7 +204,22 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKayit
   // Üretim yerini değiştirme emrin ana yerinde (Reçete ve Rota köprüsü) açılır (3003 a); Adım Durumu sayfasında ve köprüsüz emir sayfasında yoktur.
   // Üst kayıt üretmez: adımının yeri ya da fasonu partilerde değişir.
   const menuAl = (opNo: number) => (dis === undefined || ustKayit ? [] : eki.satir(opNo).menu);
-  const islemVar = satirlar.some((s) => s.kaldir != null || menuAl(s.opNo).length > 0);
+  const emir = eki.adimli.data?.emir;
+  const yetki = isEmriYetkisi(islemler);
+  const duzenlenir = duzenleme !== undefined && !ustKayit && emir !== undefined && (yetki.is || yetki.makine);
+  const [duzenOp, duzenOpYaz] = useState<number | null>(null);
+  const duzenIs = duzenOp === null ? undefined : emir?.isEmirleri.find((x) => x.opNo === duzenOp);
+  // Kapalı iş emrinde kilit durur: aynı pencere bilgileri ve nedeni salt okunur gösterir.
+  const kalem = (s: AdimSatiri): ReactNode => {
+    if (!duzenlenir || s.is === null) return null;
+    const k = isEmriKilitleri(emir, s.opNo);
+    const kapali = k.is !== null && k.adaylar !== null;
+    return (
+      <Dugme className="tc-at-kalem" simge={kapali ? 'lock' : 'edit'} aria-label={`OP ${String(s.opNo)} ${s.adMetni} ${kapali ? 'bilgileri' : 'düzenle'}`}
+        title={kapali ? k.is ?? undefined : 'İş emrini düzenle'} onClick={() => { duzenOpYaz(s.opNo); }} />
+    );
+  };
+  const islemVar = duzenlenir || satirlar.some((s) => s.kaldir != null || menuAl(s.opNo).length > 0);
   // İş emrinin değerleri emri okuyana görünür; üst kayıt üretmez, sayısı partilerdedir.
   const ayrintili = eki.adimliOkur && !ustKayit;
   const isSutunu = (anahtar: string, baslik: string, hucre: (i: IsEmri) => ReactNode, csv: (i: IsEmri) => string | number | null, ek: Partial<Sutun<AdimSatiri>> = {}): Sutun<AdimSatiri> => ({
@@ -239,7 +257,7 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKayit
       const menu = menuAl(s.opNo);
       const kaldir = ekler.get(s.opNo)?.kaldir;
       // Boş hücre çizgi yazmasın diye satırda işlem yoksa da kap çizilir.
-      return <span className="tc-at-yuvalar">{kaldir}{menu.length > 0 && <Menu etiket={`OP ${String(s.opNo)} ${s.adMetni} işlemleri`} ogeler={menu} />}</span>;
+      return <span className="tc-at-yuvalar">{kaldir}{kalem(s)}{menu.length > 0 && <Menu etiket={`OP ${String(s.opNo)} ${s.adMetni} işlemleri`} ogeler={menu} />}</span>;
     } }] : []),
   ];
   const izgara = useIzgaraListesi<AdimSatiri>({
@@ -323,6 +341,7 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKayit
           }} />
       )}
       {eki.pencere}
+      {duzenlenir && duzenIs !== undefined && <IsEmriDuzenle emir={emir} isEmri={duzenIs} yetki={yetki} degisti={duzenleme.degisti} kapat={() => { duzenOpYaz(null); }} />}
     </section>
   );
 }

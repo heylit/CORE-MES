@@ -15,7 +15,7 @@ import { useOturum } from '../../ortak/veri/oturum.ts';
 import { beklemeNedeniKisa, beklemeSuresi } from './Bekletme.tsx';
 import { UretimAkisi } from './UretimAkisi.tsx';
 import { isEmriSutunlari, useIsEmriAltSatirlari, type EmirSatiri } from './is-emri-alt-satirlari.tsx';
-import { IsEmriDuzenle } from './IsEmriDuzenle.tsx';
+import { IsEmriDuzenle, isEmriYetkisi } from './IsEmriDuzenle.tsx';
 import { EmirDuzenle } from './EmirDuzenle.tsx';
 import { AdimDurumuSekmesi } from './AdimDurumu.tsx';
 import { STATU } from './adim-durumu.ts';
@@ -199,7 +199,6 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
   const islemler = (useOturum().data?.islemler ?? []) as readonly string[];
   const adimliOkur = ADIMLI_OKUMA_ISLEMLERI.some((i) => islemler.includes(i));
   const duzenler = islemler.includes('uretim-emirleri.duzenle');
-  const adimYazar = islemler.includes('uretim-emirleri.adim-yaz');
   const smartesEksik = smartesEksikSayisi(useSmartesEksik(1, adimliOkur).data);
   const adimDurumuOkur = adimliOkur || islemler.includes('sayfa.adim-durumu');
   const gorunum: Gorunum = adresGorunumu === 'bitenler' || adresGorunumu === 'akis' ? adresGorunumu
@@ -272,9 +271,9 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
   const matris = adimDurumuOkur ? new Map((matrisOkuma.data?.emirler ?? []).map((m) => [m.emirId, m])) : null;
   const acikSutunlari = sutunlar(resimler, smartesGorur ? smartes : null, true, matris);
   const isEmirleri = useIsEmriAltSatirlari();
-  const [duzenlenen, setDuzenlenen] = useState<{ emirId: number; isEmriId: number; emirNo: string } | null>(null);
+  const [duzenlenen, setDuzenlenen] = useState<{ emirId: number; isEmriId: number } | null>(null);
   const [emirDuzenlenen, setEmirDuzenlenen] = useState<number | null>(null);
-  const altSutunlar = isEmriSutunlari(acikSutunlari, duzenler ? (x) => { setDuzenlenen({ emirId: x.emir.id, isEmriId: x.i.id, emirNo: x.emirNo }); } : null);
+  const altSutunlar = isEmriSutunlari(acikSutunlari, duzenler ? (x) => { setDuzenlenen({ emirId: x.emir.id, isEmriId: x.i.id }); } : null);
   const duzenEmri = duzenlenen === null ? null : isEmirleri.emir(duzenlenen.emirId);
   const duzenIsEmri = duzenEmri?.isEmirleri.find((i) => i.id === duzenlenen?.isEmriId);
   const emirDuzenEmri = emirDuzenlenen === null ? null : isEmirleri.emir(emirDuzenlenen);
@@ -357,9 +356,12 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
               gorunum: izgara.gorunum, csv: { ad: 'uretim-emirleri', satirlar: izgara.satirlar }, arama: izgara.arama,
             }} />
           {duzenlenen !== null && duzenEmri && duzenIsEmri && (
-            <IsEmriDuzenle emir={duzenEmri} isEmri={duzenIsEmri} emirNo={duzenlenen.emirNo} bolum={adimYazar ? 'hepsi' : 'makineler'} kapat={() => { setDuzenlenen(null); }} />
+            <IsEmriDuzenle emir={duzenEmri} isEmri={duzenIsEmri} yetki={isEmriYetkisi(islemler)} kapat={() => { setDuzenlenen(null); }} />
           )}
-          {emirDuzenEmri && <EmirDuzenle emir={emirDuzenEmri} kapat={() => { setEmirDuzenlenen(null); }} />}
+          {emirDuzenEmri && (
+            <EmirDuzenle emir={emirDuzenEmri} kunye={tumAcik.find((e) => e.id === emirDuzenEmri.id) ?? {}} kapat={() => { setEmirDuzenlenen(null); }}
+              adetDegistir={emirAcma ? () => { void yonlendir(`/uretim-emirleri/${String(emirDuzenEmri.id)}?islem=adet`); } : undefined} />
+          )}
           {araHam !== '' && izgara.satirlar.length === 0 && (
             <Dugme simge="search" onClick={() => gorunumSec('bitenler')}>Bitenlerde ara</Dugme>
           )}

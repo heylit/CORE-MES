@@ -850,11 +850,14 @@ export function EmirIslemDugmeleri({ durum: d, emir: o, yetki, git, komut, emirA
   const isl = useEmirIslemi();
   const [iptal, setIptal] = useState(false);
   const [arsiv, setArsiv] = useState(false);
-  const [adetAcik, setAdetAcik] = useState(false);
+  const acik = acikMi(o);
+  // 4710: adet penceresi adresten açılır (Emri düzenle penceresindeki "Değiştir" de buraya gelir).
+  const [adres, adresYaz] = useSearchParams();
+  const adetAcik = adres.get('islem') === 'adet' && acik && yetki.emirDuzenle;
+  const adetIslemi = (ac: boolean) => { adresYaz((a) => { const n = new URLSearchParams(a); if (ac) n.set('islem', 'adet'); else n.delete('islem'); return n; }, { replace: true }); };
   const arsivKapanisi = useArsivKapanisi(o).data ?? null;
   const adimlar = emirAdimlari(d, o);
   const ana = o.parentId === null ? null : d.emirler?.orders.find((x) => x.id === o.parentId) ?? null;
-  const acik = acikMi(o);
   const uretir = acik && o.ustKayit !== true;
   const kapanisAcik = (o.status === 'tamam' && !o.kapanisSonucu) || (arsivKapanisi !== null && arsivKapanisi.asama !== 'tamam');
   const ogeler: MenuOgesi[] = [
@@ -862,7 +865,7 @@ export function EmirIslemDugmeleri({ durum: d, emir: o, yetki, git, komut, emirA
     ...(uretir && yetki.emirBol && adimlar.length > 0 ? [{ anahtar: 'bol', baslik: 'Böl (parti ya da kol)', simge: 'layers' as const, sec: () => { isl.ac('bol'); } }] : []),
     ...ekOgeler,
     ...(acik && yetki.emirDuzenle ? [((neden: string | null): MenuOgesi => ({
-      anahtar: 'adet', baslik: 'Adedi değiştir', simge: 'edit', sec: () => { setAdetAcik(true); }, ...(neden === null ? {} : { pasif: true, pasifNedeni: neden }),
+      anahtar: 'adet', baslik: 'Adedi değiştir', simge: 'edit', sec: () => { adetIslemi(true); }, ...(neden === null ? {} : { pasif: true, pasifNedeni: neden }),
     }))(adetMenuNedeni(o, (d.emirler?.orders ?? []).some((x) => x.parentId === o.id && acikMi(x))))] : []),
     ...(ana && acik && yetki.emirDuzenle ? [{ anahtar: 'tur', baslik: 'Emir türünü değiştir', simge: 'tag' as const, sec: () => { isl.ac('tur'); } }] : []),
     ...(o.kol && acik && yetki.emirBol ? [{ anahtar: 'katil', baslik: 'Katılma ya da ayrı ilerleme', simge: 'route' as const, sec: () => { isl.ac('katil'); } }] : []),
@@ -892,7 +895,7 @@ export function EmirIslemDugmeleri({ durum: d, emir: o, yetki, git, komut, emirA
       <Menu etiket={`${o.no} işlemleri`} metin="İşlemler" ogeler={ogeler} />
       <IptalPenceresi emir={o} acik={iptal} kapat={() => { setIptal(false); }} komut={komut} />
       <ArsivPenceresi emir={o} acik={arsiv} kapat={() => { setArsiv(false); }} komut={komut} />
-      <AdetPenceresi emir={o} acik={adetAcik} kapat={() => { setAdetAcik(false); }} komut={komut} />
+      <AdetPenceresi emir={o} acik={adetAcik} kapat={() => { adetIslemi(false); }} komut={komut} />
     </>
   );
 }

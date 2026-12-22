@@ -52,6 +52,7 @@
 .tc-at-bekle { color: var(--muted); font-size: var(--yazi-s); }
 
 .tc-at-yuvalar { display: inline-flex; align-items: center; gap: var(--b-1); }
+.tc-at-kalem { padding-inline: var(--b-2); }
 
 .tc-at-ekle-dugme { width: 100%; justify-content: flex-start; border-style: dashed; }
 .tc-at-ekle-panel { padding: var(--b-2) 0; }

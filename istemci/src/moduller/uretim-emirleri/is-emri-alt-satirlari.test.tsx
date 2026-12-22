@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { useLocation } from 'react-router-dom';
 import type { Emir, EmirlerCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { UretimEmirleri } from './UretimEmirleri.tsx';
 import { OKUYUCU, YAZAR, ac, json, sunucuKur } from './test-ortak.tsx';
@@ -20,7 +21,10 @@ const isEmri = (id: number, opNo: number, ad: string, kaynak: string | null, dur
   istasyon: { id: 3, kod: 'IST', ad: 'Deneme Istasyon' }, durum, ayarSuresiDk: null, birimSureDk: null, terminGun: null, fason: null,
   adaylar: adaylar.map((a) => ({ kaynak: { tur: 'makine', id: a.id, kod: null, ad: a.ad }, ayarSuresiDk: null, birimSureDk: null })),
 });
-const ayrinti = { emir: { id: 1, no: 'EM-1', surum: 4, isEmirleri: [isEmri(70, 10, 'Tornalama', 'Deneme Tezgah 1', 'calisiyor', [{ id: 82, ad: 'Deneme Tezgah 3' }]), isEmri(71, 20, 'Frezeleme', null, 'bekliyor')] } };
+const ACIK = { is: null, tur: null, makine: null, adaylar: null };
+const BASLADI = 'İş başladı.';
+const kilitler = { hepsi: null, teslim: null, oncelik: null, isEmirleri: [{ opNo: 10, ...ACIK, is: BASLADI, tur: BASLADI, makine: BASLADI }, { opNo: 20, ...ACIK }, { opNo: 30, ...ACIK }] };
+const ayrinti = { emir: { id: 1, emirNo: 'EM-1', surum: 4, kilitler, isEmirleri: [isEmri(70, 10, 'Tornalama', 'Deneme Tezgah 1', 'calisiyor', [{ id: 82, ad: 'Deneme Tezgah 3' }]), isEmri(71, 20, 'Frezeleme', null, 'bekliyor')] } };
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('4549/4659 liste satırının altında iş emirleri', () => {
@@ -194,7 +198,8 @@ describe('4549 D3-D4 iş emri düzenleme penceresi', () => {
     const { pencere } = await pencereAc(YAZAR, ayrinti, {
       'POST /adimli-emirler/1/adim-adaylari': () => json(409, { kod: 'CAKISMA', mesaj: 'Emir değişti.' }),
     }, 'EM-1-10');
-    expect((within(pencere).getByLabelText('Ana makine') as HTMLSelectElement).disabled).toBe(true);
+    expect(within(pencere).getByRole('group', { name: 'Ana makine' }).textContent).toBe('Deneme Tezgah 1');
+    expect(within(pencere).queryByRole('combobox', { name: 'Ana makine' })).toBeNull();
     expect((within(pencere).getByLabelText('DNM-T3 · Deneme Tezgah 3') as HTMLInputElement).checked).toBe(true);
     fireEvent.click(within(pencere).getByLabelText('DNM-T2 · Deneme Tezgah 2'));
     fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
@@ -262,11 +267,14 @@ describe('4549 D3-D4 iş emri düzenleme penceresi', () => {
     expect(within(pencere).queryByRole('checkbox')).toBeNull();
   });
 
-  it('hiçbir şey değişmeden Kaydet yazı göndermez, pencere kapanır', async () => {
-    const { istekler, pencere } = await pencereAc(YAZAR, ayrinti, {}, 'EM-1-10');
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
-    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
-    expect(istekler.filter((i) => i.yontem === 'POST')).toEqual([]);
+  it('hiçbir şey değişmeden ya da ad boşken Kaydet kapalıdır', async () => {
+    const { pencere } = await pencereAc(YAZAR, bekleyen);
+    const kaydet = within(pencere).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement;
+    expect(kaydet.disabled).toBe(true);
+    fireEvent.change(within(pencere).getByLabelText('Ad'), { target: { value: 'Kaba' } });
+    expect(kaydet.disabled).toBe(false);
+    fireEvent.change(within(pencere).getByLabelText('Ad'), { target: { value: ' ' } });
+    expect(kaydet.disabled).toBe(true);
   });
 
   it('ad kırpılarak, ayar süresi kendi alanıyla gider', async () => {
@@ -296,19 +304,21 @@ describe('4549 D3-D4 iş emri düzenleme penceresi', () => {
 
   it('çalışan iş emrinde iş alanları kapalıdır ve is-emri-duzenle gitmez', async () => {
     const { istekler, pencere } = await pencereAc(YAZAR, ayrinti, { 'POST /adimli-emirler/1/adim-adaylari': () => json(200, ayrinti) }, 'EM-1-10');
-    for (const e of ['Ad', 'Operasyon türü', 'Ayar süresi (dk)', 'Birim süre (dk)']) expect((within(pencere).getByLabelText(e) as HTMLInputElement).disabled).toBe(true);
-    expect(within(pencere).getByText('İş başladı; yalnız makineler değişir.')).toBeTruthy();
+    for (const e of ['Ad', 'Operasyon türü', 'Ayar süresi (dk)', 'Birim süre (dk)']) expect(within(pencere).getByRole('group', { name: e })).toBeTruthy();
+    expect(within(pencere).queryByRole('textbox')).toBeNull();
+    expect(within(pencere).getByText('İş başladı. Ad, tür, süre ve ana makine değişmez; yalnız öteki makineler değişir.')).toBeTruthy();
     fireEvent.click(within(pencere).getByLabelText('DNM-T2 · Deneme Tezgah 2'));
     fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
     expect(istekler.filter((i) => i.yontem === 'POST').map((i) => i.yol)).toEqual(['/adimli-emirler/1/adim-adaylari']);
   });
 
-  it('adım yazma yetkisi olmayan düzenleyici yalnız makineleri görür', async () => {
+  it('adım yazma yetkisi olmayan düzenleyici yalnız makineleri değiştirir; ötekiler nedeniyle kilitlidir', async () => {
     const DUZENLEYICI = { ...YAZAR, islemler: YAZAR.islemler.filter((i) => i !== 'uretim-emirleri.adim-yaz') };
     const { istekler, pencere } = await pencereAc(DUZENLEYICI, bekleyen);
-    expect(within(pencere).queryByLabelText('Operasyon türü')).toBeNull();
-    expect(within(pencere).getByRole('heading', { name: 'EM-1-20 makineleri' })).toBeTruthy();
+    expect(within(pencere).queryByRole('combobox', { name: 'Operasyon türü' })).toBeNull();
+    expect(within(pencere).getByRole('group', { name: 'Ad', description: 'Bu alanı değiştirme yetkiniz yok.' }).textContent).toBe('Frezeleme');
+    expect((within(pencere).getByLabelText('Ana makine') as HTMLSelectElement).disabled).toBe(false);
     expect(istekler.some((i) => i.yol === '/operasyon-tipleri')).toBe(false);
   });
 
@@ -371,7 +381,7 @@ describe('4549 D3-D4 iş emri düzenleme penceresi', () => {
 });
 
 describe('4549 D4 emri düzenle', () => {
-  const emirVerisi = (ek: object = {}) => ({ emir: { ...bekleyen.emir, emirNo: 'EM-1', durum: 'planli', arsiv: false, baslangic: '2027-01-05', teslim: '2027-01-15', aciklama: null, teslimBagli: false, ...ek } });
+  const emirVerisi = (ek: object = {}) => ({ emir: { ...bekleyen.emir, urun: { id: 501, kod: 'DNM-001', ad: 'Deneme mil' }, adet: 10, oncelik: 3, emirTuru: 'seri', durum: 'planli', arsiv: false, baslangic: '2027-01-05', teslim: '2027-01-15', aciklama: null, teslimBagli: false, ...ek } });
   async function emirPenceresi(veri: unknown, yollar: Record<string, (g: unknown) => Response> = {}) {
     const istekler = sunucuKur(YAZAR, { 'GET /uretim-emirleri': () => json(200, { emirler: [EMIR] } satisfies EmirlerCevabi), 'GET /adimli-emirler/1': () => json(200, veri), ...yollar });
     ac([{ yol: '/uretim-emirleri', ekran: UretimEmirleri }], '/uretim-emirleri');
@@ -396,11 +406,28 @@ describe('4549 D4 emri düzenle', () => {
   });
 
   it('siparişe bağlı teslim kapalıdır; başlangıç teslimden sonra olunca kaydedilmez', async () => {
-    const { pencere } = await emirPenceresi(emirVerisi({ teslimBagli: true }));
-    expect((within(pencere).getByLabelText('Teslim') as HTMLInputElement).disabled).toBe(true);
+    const { pencere } = await emirPenceresi(emirVerisi({ kilitler: { ...kilitler, teslim: 'Sipariş terminine bağlı; termin önerisinden değişir.' } }));
+    expect(within(pencere).getByRole('group', { name: 'Teslim', description: 'Sipariş terminine bağlı; termin önerisinden değişir.' }).textContent).toBe('15 Oca 2027');
     fireEvent.change(within(pencere).getByLabelText('Başlangıç'), { target: { value: '2027-02-01' } });
     expect(within(pencere).getByText('Başlangıç teslimden sonra olamaz.')).toBeTruthy();
     expect((within(pencere).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  // 4710: adet penceresi emir sayfasındadır; listeden de aynı yere gidilir.
+  it('listede "Değiştir" emrin sayfasını adet penceresiyle açar', async () => {
+    const adres = () => { const l = useLocation(); return <p>{l.pathname + l.search}</p>; };
+    sunucuKur(YAZAR, {
+      'GET /uretim-emirleri': () => json(200, { emirler: [EMIR] } satisfies EmirlerCevabi), 'GET /adimli-emirler/1': () => json(200, emirVerisi()),
+      'GET /adimli-emirler/1/adet-onizleme': () => json(200, { surum: 4, adet: 10, engel: null, ihtiyac: [], uyarilar: [], planBayat: false, serbestKalan: [] }),
+    });
+    ac([{ yol: '/uretim-emirleri', ekran: () => <UretimEmirleri emirAcma={{ acabilir: true, ciz: () => null }} /> }, { yol: '/uretim-emirleri/:id', ekran: adres }], '/uretim-emirleri');
+    await screen.findByText('EM-1');
+    fireEvent.click(screen.getByRole('button', { name: /^Aç: / }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Emri düzenle' }));
+    const degistir = await within(await screen.findByRole('dialog')).findByRole('button', { name: 'Değiştir' });
+    await waitFor(() => { expect((degistir as HTMLButtonElement).disabled).toBe(false); });
+    fireEvent.click(degistir);
+    expect(await screen.findByText('/uretim-emirleri/1?islem=adet')).toBeTruthy();
   });
 
   it('arşivdeki ya da biten emirde Emri düzenle yoktur', async () => {
