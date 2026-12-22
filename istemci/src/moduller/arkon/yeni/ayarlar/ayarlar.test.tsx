@@ -48,12 +48,14 @@ describe('A6 Ayarlar', () => {
   }, 30000);
 
   it('çalışma kuralı kaydedilince kv/policy yazılır ve öteki ekranlara duyurulur', async () => {
-    const istekler = sunucuKur(YONETICI);
+    // 4713: eski kayıttaki onay ayarı ekranda yoktur ve kaydedilince kayıttan düşer.
+    const istekler = sunucuKur(YONETICI, { belgeler: { kv: [{ kimlik: 'policy', surum: 1, govde: { v: { approval: true, idleLock: 12 } } }] } });
     window.localStorage.setItem('arkon:setTab', JSON.stringify('uretim'));
     arkonAc('/arkon/ayarlar');
     const b = await bolum();
     await altSekmeler(b);
-    const anahtar = await within(b).findByRole('switch', { name: 'Terminale göndermede kalite onayı' });
+    const anahtar = await within(b).findByRole('switch', { name: 'Vardiya değişince oturumu kapat' });
+    expect(within(b).queryByRole('switch', { name: /kalite onayı/i })).toBeNull();
     const cubuk = within(b).getByRole('region', { name: 'Kaydedilmemiş kurallar' });
     expect(cubuk.textContent).toContain('Değişiklik yok.');
     fireEvent.click(anahtar);
@@ -65,7 +67,9 @@ describe('A6 Ayarlar', () => {
     fireEvent.click(within(cubuk).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => { expect(istekler.some((i) => i.yontem === 'POST' && i.yol === '/arkon/belgeler/kv/policy/yaz')).toBe(true); }, { timeout: 10000 });
     const yaz = istekler.find((i) => i.yol === '/arkon/belgeler/kv/policy/yaz');
-    expect((yaz?.govde as { govde: { v: { approval: boolean } } }).govde.v.approval).toBe(true);
+    const yazilan = (yaz?.govde as { govde: { v: Record<string, unknown> } }).govde.v;
+    expect(yazilan).toMatchObject({ shiftLogout: false, idleLock: 12 });
+    expect(yazilan).not.toHaveProperty('approval');
     await waitFor(() => {
       expect(istekler.some((i) => ileti(i, 'cfg'))).toBe(true);
     }, { timeout: 10000 });
@@ -77,7 +81,7 @@ describe('A6 Ayarlar', () => {
     arkonAc('/arkon/ayarlar');
     const b = await bolum();
     await altSekmeler(b);
-    await within(b).findByRole('switch', { name: 'Terminale göndermede kalite onayı' });
+    await within(b).findByRole('switch', { name: 'Vardiya değişince oturumu kapat' });
     expect(within(b).queryByRole('switch', { name: 'Gönderilemez işi gerekçeyle gönderme' })).toBeNull();
   }, 30000);
 

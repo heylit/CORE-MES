@@ -366,21 +366,18 @@ describe('3111 Hazırlık takip tablosu', () => {
     }
   }, 40000);
 
-  it('T10: kalite onayı bekleyen satırda Onayla Kalite onayı sekmesini açar; pkg.approve yoksa Onayla yok', async () => {
+  it('4713: eskiden onaya gönderilmiş ya da geri gönderilmiş iş hazırlığına göre Gönder alır; Kalite onayı çipi ve Onayla yok', async () => {
     sade = true;
-    kur(YONETICI, 'Q', undefined, hazirOzet, { status: 'draft', apReq: { at: 5, by: 'ORN' } } as Partial<Pkg>);
-    const t = await tablo();
-    await waitFor(() => { expect(t.querySelector('tr[data-satir="p:tmi-ie-Q1"] td[data-sutun="durum"]')!.textContent).toBe('Kalite onayı'); }, { timeout: 10000 });
-    expect(t.querySelector('tr[data-satir="p:tmi-ie-Q1"] td[data-sutun="aciklama"]')!.textContent).toBe('Kalite onayı bekliyor; onaylanınca gönderilir.');
-    fireEvent.click(within(islem(t, 'p:tmi-ie-Q1')).getByRole('button', { name: /kalite onayına git/ }));
-    expect(await screen.findByRole('tab', { name: /Kalite onayı/, selected: true }, { timeout: 10000 })).toBeTruthy();
-    expect(await screen.findByLabelText('ORN-UE-Q onay bekliyor', undefined, { timeout: 10000 })).toBeTruthy();
-    cleanup();
-    window.localStorage.clear();
-    const ONAYSIZ: Deneme = { rol: 'prep', kullanici: { ...YONETICI.kullanici, id: 6, ad: 'ORN Hazirlikci' } };
-    kur(ONAYSIZ, 'U', { prep: ['page.op', 'page.prep', 'pkg.edit', 'pkg.publish'] }, hazirOzet, { status: 'draft', apReq: { at: 5, by: 'ORN' } } as Partial<Pkg>);
-    const t2 = await tablo();
-    await waitFor(() => { expect(within(islem(t2, 'p:tmi-ie-U1')).getAllByRole('button').map((b) => b.textContent)).toEqual(['Aç']); }, { timeout: 10000 });
+    for (const [e, ek] of [['Q', { apReq: { at: 5, by: 'ORN' } }], ['U', { apReq: { at: 5, by: 'ORN' }, approval: { ok: false, at: 6, by: 'ORN', note: 'ORN not' } }]] as const) {
+      kur(YONETICI, e, undefined, hazirOzet, { status: 'draft', ...ek } as Partial<Pkg>);
+      const t = await tablo();
+      const satir = `p:tmi-ie-${e}1`;
+      await waitFor(() => { expect(t.querySelector(`tr[data-satir="${satir}"] td[data-sutun="durum"]`)!.textContent).toBe('Gönderilmeye hazır'); }, { timeout: 10000 });
+      expect(within(islem(t, satir)).getAllByRole('button').map((b) => b.textContent)).toEqual(['Gönder']);
+      expect(within(screen.getByRole('group', { name: 'İş durumu' })).queryByRole('button', { name: /Kalite onayı/ })).toBeNull();
+      cleanup();
+      window.localStorage.clear();
+    }
   }, 60000);
 
   it('T12: seçili çipte satır yoksa "Bu durumda iş yok." ve Tümünü göster', async () => {
@@ -388,7 +385,7 @@ describe('3111 Hazırlık takip tablosu', () => {
     kur(YONETICI, 'W');
     await tablo();
     const g = screen.getByRole('group', { name: 'İş durumu' });
-    fireEvent.click(await within(g).findByRole('button', { name: /^Kalite onayı 0$/ }, { timeout: 10000 }));
+    fireEvent.click(await within(g).findByRole('button', { name: /^Uyarılı 0$/ }, { timeout: 10000 }));
     const bos = await screen.findByText(/^Bu durumda iş yok\./);
     fireEvent.click(within(bos).getByRole('button', { name: 'Tümünü göster' }));
     expect(within(g).getByRole('button', { name: /^Tümü/ }).getAttribute('aria-pressed')).toBe('true');

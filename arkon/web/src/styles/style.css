@@ -1672,7 +1672,6 @@ html.tv .btile .bth b { font-size: 24px; } html.tv .bst { font-size: 15px; } htm
 .frh { display: flex; align-items: center; gap: 10px; } .frh > div { flex: 1; min-width: 0; } .frh b { display: block; } .frh small { color: var(--muted); font-size: 12.5px; }
 .frow.open { border-left: 5px solid var(--stop); } .frow.work { border-left: 5px solid var(--hazard); }
 .frow .btn { height: 38px; }
-.aprow { display: flex; gap: 8px; flex-wrap: wrap; } .aprow input { flex: 1; min-width: 180px; height: 40px; border-radius: 10px; border: 1px solid var(--edge2); background: var(--panel2); color: var(--ink); padding: 0 10px; font: inherit; }
 table.rtbl { min-width: 0; } .rtbl td.num, .rtbl th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .phist summary { cursor: pointer; font-weight: 700; font-size: 13px; color: var(--muted); padding: 4px 0; }
 .phrow { display: grid; grid-template-columns: 60px 70px 120px 1fr 70px; gap: 8px; font-size: 12.5px; padding: 4px 0; border-top: 1px solid var(--edge); }

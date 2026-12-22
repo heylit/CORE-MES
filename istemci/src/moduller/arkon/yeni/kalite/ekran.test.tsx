@@ -29,39 +29,6 @@ const belgeler = {
 };
 
 describe('A4 sayfaları', () => {
-  // 3815: Hazırlık menüsünde Kalite yalnız paket onayıdır; numune ve ölçüm Kalite Merkezi'ndedir. Kural kapalıyken onay listesi yoktur.
-  it('Kalite onayları: kural kapalıyken onay istenmediği yazar, açılış yazmaz; bağlantı yalnız Kalite Merkezi\'ni görene', async () => {
-    const istekler = sunucuKur(KALITE, { belgeler });
-    arkonAc('/arkon/kalite');
-    let b = await bolum('Hazırlık');
-    expect((await within(b).findByText(/Kaliteye onay kuralı kapalı/, undefined, { timeout: 10000 }))).toBeTruthy();
-    expect(within(b).queryByText(/Numune sırası/)).toBeNull();
-    expect(within(b).queryByRole('link', { name: 'Kalite Merkezi\'ni aç' })).toBeNull();
-    await bekle();
-    expect(yazmalar(istekler)).toEqual([]);
-    cleanup();
-
-    sunucuKur({ ...KALITE, kullanici: { ...KALITE.kullanici, islemler: [...KALITE.kullanici.islemler, 'sayfa.kalite-merkezi'] } }, { belgeler });
-    arkonAc('/arkon/kalite');
-    b = await bolum('Hazırlık');
-    const baglanti = await within(b).findByRole('link', { name: 'Kalite Merkezi\'ni aç' }, { timeout: 10000 });
-    expect(baglanti.getAttribute('href')).toBe('/kalite-merkezi');
-  }, 30000);
-
-  it('Kalite onayları: kural açıkken onaya gönderilen paket listelenir', async () => {
-    const onayli = {
-      ...belgeler,
-      kv: [...belgeler.kv, { kimlik: 'policy', surum: 1, govde: { v: { approval: true } } }],
-      // Önceki denemenin cihazda kalan paketiyle karışmasın diye ayrı kimlik.
-      pkgs: [{ ...belgeler.pkgs[0]!, kimlik: 'p9', govde: { ...belgeler.pkgs[0]!.govde, id: 'p9', no: 'E-9', status: 'draft', apReq: { at: Date.now() - 60_000, by: 'Deneme Hazirlik' } } }],
-    };
-    sunucuKur(KALITE, { belgeler: onayli });
-    arkonAc('/arkon/kalite');
-    const b = await bolum('Hazırlık');
-    expect(await within(b).findByLabelText('E-9 onay bekliyor', undefined, { timeout: 10000 })).toBeTruthy();
-    expect(within(b).queryByText(/Kaliteye onay kuralı kapalı/)).toBeNull();
-  }, 30000);
-
   it('Bakım: bakımcı arıza açar ve plan ekler; amir arıza açar ama plan ekleyemez; açılış yazmaz', async () => {
     let istekler = sunucuKur(BAKIM, { belgeler });
     arkonAc('/arkon/bakim');

@@ -11,4 +11,4 @@ export {
 } from './ortak.tsx';
 export { VardiyaTanimsiz } from './PanoSayfasi.tsx';
 export { PlanCipi } from './PlanKuyrugu.tsx';
-export { onayBekliyor, cagrilariTopla, oeeOrtami, csvMetni, csvDosyaAdi, yeniKimlik, GUNLER, type Cagri, type CsvHucresi, type Renk } from './kurallar.ts';
+export { cagrilariTopla, oeeOrtami, csvMetni, csvDosyaAdi, yeniKimlik, GUNLER, type Cagri, type CsvHucresi, type Renk } from './kurallar.ts';

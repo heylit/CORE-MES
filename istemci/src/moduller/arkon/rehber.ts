@@ -20,15 +20,15 @@ export const rehber: readonly SayfaRehberi[] = [
   },
   {
     yol: '/arkon',
-    ozet: 'İş paketi (resim, kontrol planı, adımlar) hazırlanıp operatöre gönderilir; pano, kalite, bakım ve raporlar buradadır.',
+    ozet: 'İş paketi (resim, kontrol planı, adımlar) hazırlanıp operatöre gönderilir; pano, bakım ve raporlar buradadır.',
     nasil: [
-      'Başlığın altındaki sekmelerden bölümü seçin: Pano, Plan Kuyruğu, Üretim Terminali Hazırlık, Kalite, Bakım, Raporlar.',
+      'Başlığın altındaki sekmelerden bölümü seçin: Pano, Plan Kuyruğu, Üretim Terminali Hazırlık, Bakım, Raporlar.',
       '"Üretim Terminali Hazırlık"ta paketi seçin; teknik resmi ya da modeli ekleyin ("Çizim Merkezi\'nden ekle").',
       '"Kontrol planı"nda ölçüleri onaylayın, "Adım ekle" ile operasyon adımı ekleyin.',
       '"Gönderim öncesi kontrol"den geçin, "Önizle", sonra "Terminale gönder". Geri almak için "Operatörden geri çek".',
     ],
     sinirlar: [
-      'Yeni paket yalnız üretim emri açılınca oluşur; kalite onayı olmadan terminale gönderilemez.',
+      'Yeni paket yalnız üretim emri açılınca oluşur.',
       'Karara bağlanmış kalite kaydını yalnız kararı veren rol ve yönetici değiştirir.',
       'Bölümler yetkiye göre görünür.',
     ],

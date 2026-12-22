@@ -26,7 +26,7 @@ import { SahaPenceresi, SahaRozeti, type SahaIstegi, type SahaSonucu } from './S
 // TMI işinin sırası Üretim Hazırlık'ındır (kart 527, 519 1 c): operatör bu sırayı izler, canlı plan kartta ve şerit başında referans olarak görünür;
 // plan yalnız "Plana öner" ile taslağa gider.
 
-const PAKET_ILETILERI = ['pkg', 'pkg-removed', 'pkg-approval', 'pkg-approved', 'progress'] as const;
+const PAKET_ILETILERI = ['pkg', 'pkg-removed', 'progress'] as const;
 const SONUC_ILETILERI = ['progress', 'result'] as const;
 
 export function PlanKuyruguSayfasi() {

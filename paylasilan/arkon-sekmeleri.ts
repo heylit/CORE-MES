@@ -8,8 +8,6 @@ export const ARKON_PANO_ROLLERI = ['arkon.hazirlik', 'arkon.kalite', 'arkon.amir
 // sekmeAcikMi). Sekmeli sayfanın menü maddesi sekmelerinin kapılarının birleşimidir; eşitliği ve rol matrisiyle uyumu sunucu arkon/kurallar.test.ts denetler.
 export const ARKON_SEKME_KAPILARI = {
   'hazirlik-isler': { islem: 'arkon.hazirlik', veya: ['arkon.planlama', 'arkon.yonetici'] },
-  // Onayı yalnız kalite ve yönetici verir (pkg.approve).
-  kalite: { islem: 'arkon.kalite', veya: ['arkon.yonetici'] },
   pano: { islem: 'arkon.planlama', veya: ARKON_PANO_ROLLERI },
   // Kuyruk yetkisiyle gören, sıra yetkisi yoksa salt okunur görür (4082; istemci arkon/yeni/sayfalar.ts planKuyruguSaltMi).
   planlama: { islem: 'arkon.planlama', veya: ['arkon.hazirlik', 'arkon.amir', 'arkon.yonetici', 'sayfa.kuyruk'] },
@@ -23,6 +21,6 @@ export const ARKON_SEKME_KAPILARI = {
 export type ArkonSekmesi = keyof typeof ARKON_SEKME_KAPILARI;
 // Sekmeli sayfa -> sekmeleri, sekme şeridindeki sırayla.
 export const ARKON_SEKMELI_SAYFALAR = {
-  hazirlik: ['hazirlik-isler', 'kalite'], uretim: ['pano', 'planlama', 'anomali', 'bakim'], raporlar: ['raporlar', 'aktarim'],
+  hazirlik: ['hazirlik-isler'], uretim: ['pano', 'planlama', 'anomali', 'bakim'], raporlar: ['raporlar', 'aktarim'],
 } as const satisfies Readonly<Record<string, readonly ArkonSekmesi[]>>;
 

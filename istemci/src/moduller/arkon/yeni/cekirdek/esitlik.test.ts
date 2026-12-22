@@ -115,7 +115,7 @@ describe('Taşınan Arkon hesapları eskisiyle aynı', () => {
     for (const role of ['admin', 'plan', 'prep', 'quality', 'lead', 'maint', 'operator'] as Role[]) {
       oturumKisisi = { id: 'k', name: 'Deneme', role, wcs: ['W1'] };
       for (const k of ['page.op', 'page.board', 'page.plan', 'prod.run', 'pkg.edit', 'adm.users', 'q.decide'] as const) expect(yetkiVar(oturumKisisi, a.yetkiler, k)).toBe(eski.can(k));
-      for (const s of ['', 'pano', 'planlama', 'hazirlik', 'anomali', 'kalite', 'bakim', 'raporlar', 'cizim', 'ayarlar', 'onizle']) {
+      for (const s of ['', 'pano', 'planlama', 'hazirlik', 'anomali', 'bakim', 'raporlar', 'cizim', 'ayarlar', 'onizle']) {
         expect(sayfaGorunur(s === '' ? 'operator' : s, oturumKisisi, a.yetkiler)).toBe(eski.canSee(s));
       }
       expect(ilkSayfa(oturumKisisi, a.yetkiler)).toBe(eski.firstPage() === '' ? 'operator' : eski.firstPage());

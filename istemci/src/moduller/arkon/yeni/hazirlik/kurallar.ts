@@ -3,7 +3,7 @@ import { ISTASYONSUZ_GONDERIM, gonderimUyarisi, istasyonsuzMu, rotaEksigi, type 
 import { kmBagsizPlan } from '../../../../../../arkon/web/src/data/numune.ts';
 import { tmiBekletme } from '../../../../../../arkon/web/src/data/bekleyen-emir.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
-import type { Plant, Policy } from '../cekirdek/tipler.ts';
+import type { Plant } from '../cekirdek/tipler.ts';
 import {
   GONDERME_KURULUM, GONDERME_MADDE_ADI, type GondermeMaddesi, gondermeDurumu, gondermeGerekliMi, gondermeIsTuru, gondermeSablonuOku,
 } from '#paylasilan/sozlesme/gonderme-kurallari.ts';
@@ -233,10 +233,10 @@ export const ondalik = (s: unknown): number => parseFloat(String(s ?? '').replac
 
 /* ── paket ── */
 export const SIKLIKLAR = ['İlk parça', 'Her 10 parça', 'Her 50 parça', 'Saatlik', 'Vardiya başı', 'Son parça'] as const;
-export type PaketDurumu = 'draft' | 'review' | 'published' | 'production' | 'done';
+export type PaketDurumu = 'draft' | 'published' | 'production' | 'done';
 // Bu iş paketinin durumudur, üretim emrinin değil: ad "Paket:" ile başlar ki emir durumuyla karışmasın (1417 a).
 export const PAKET_DURUMLARI: Readonly<Record<PaketDurumu, { l: string; ton: Ton }>> = {
-  draft: { l: 'Paket: Taslak', ton: 'idle' }, review: { l: 'Paket: Onayda', ton: 'done' }, published: { l: 'Paket: Terminalde', ton: 'run' },
+  draft: { l: 'Paket: Taslak', ton: 'idle' }, published: { l: 'Paket: Terminalde', ton: 'run' },
   production: { l: 'Paket: Üretimde', ton: 'hazard' }, done: { l: 'Paket: Tamamlandı', ton: 'done' },
 };
 // Paket kartındaki durum: üretimden sonuç geldiyse ona göre.
@@ -261,18 +261,6 @@ export const ADIM_SABLONLARI: Readonly<Record<string, readonly { t: string; d: s
 // Rotalı TMI emrinin iş emri paketi: emir, operasyon, istasyon, adet, süreler, termin ve öncelik TMI planından gelir, burada değişmez.
 export const tmiIsEmri = (p: { id?: unknown } | null | undefined): boolean => String((p && p.id) || '').startsWith('tmi-ie-');
 export const TMI_KILIT = 'CORE planından gelir';
-
-/* ── yayın onayı: kural açıksa paket son değişikliğinden sonra kalitece onaylanmadan yayınlanamaz ── */
-type OnayAlanlari = Pick<Pkg, 'approval' | 'apReq' | 'updatedAt'>;
-export const onayli = (p: OnayAlanlari | null | undefined): boolean => !!(p && p.approval && p.approval.ok && p.approval.at >= (p.updatedAt || 0));
-export const onayReddedildi = (p: OnayAlanlari | null | undefined): boolean =>
-  !!(p && p.approval && p.approval.ok === false && (!p.apReq || p.approval.at >= p.apReq.at));
-export const onayBekliyor = (p: OnayAlanlari | null | undefined): boolean => !!(p && p.apReq && !(p.approval && p.approval.at >= p.apReq.at));
-export const onayGerekir = (p: OnayAlanlari | null | undefined, kurallar: Pick<Policy, 'approval'>): boolean => kurallar.approval && !onayli(p);
-// 4214: onay sayısı süreyle değil iletiyle yenilenir: onay istendi/verildi iletisi ya da bir paketin kaydı değişti (sunucu ya da çevrim dışı
-// kuyruğun birleşmesi). Kaçırılan iletide sayfa zaten yeniden yüklenir ($reload).
-export const onaySayisiIletisi = (m: { type: string; store?: unknown }): boolean =>
-  /^pkg-approv/.test(m.type) || ((m.type === '$db' || m.type === '$merged') && m.store === 'pkgs');
 
 /* ── numune planı: ne zaman, kim ölçer (sırayla döner), hangi ölçüler ── */
 export const NUMUNE_ZAMANLARI: Readonly<Record<NumuneZamani, string>> = {
@@ -495,13 +483,13 @@ export interface TakipSatiri {
 // bekletme: emir beklemedeyse nedenin adı (3131); paketlerden okunur.
 export interface TakipEmri { anahtar: string; no: string; urun: string; rev: string; acil: boolean; termin: string; dilimler: AdimDilimi[]; biten: number; satirlar: TakipSatiri[]; bekletme: string | null }
 // 4487: işin durumu tek ve kesindir (bir satır tek çipte sayılır): Hazırlanacak (paket yok ya da hazırlığı okunamadı), Eksik (durduran
-// madde eksik; terminalde başlamamış iş dahil), Uyarılı (yalnız uyaran madde eksik), Kalite onayı, Gönderilmeye hazır, Terminalde (yayında ya da üretimde), Biten.
+// madde eksik; terminalde başlamamış iş dahil), Uyarılı (yalnız uyaran madde eksik), Gönderilmeye hazır, Terminalde (yayında ya da üretimde), Biten.
 // "Terminale gönderildi" maddesi gönderimin kendisidir: taslak işin durumunu belirlemez. Tümü bitmemiş işlerdir; Plan bağsız ve Uyarıyla gönderildi ek süzgeçtir.
-export type IsDurumu = 'hazirlanacak' | 'eksik' | 'uyarili' | 'kalite' | 'hazir' | 'terminalde' | 'biten';
+export type IsDurumu = 'hazirlanacak' | 'eksik' | 'uyarili' | 'hazir' | 'terminalde' | 'biten';
 export type TakipSuzgeci = 'tumu' | IsDurumu | 'kmBagsiz' | 'uyariyla';
-export const IS_DURUMLARI_SIRASI: readonly IsDurumu[] = ['hazirlanacak', 'eksik', 'uyarili', 'kalite', 'hazir', 'terminalde', 'biten'];
+export const IS_DURUMLARI_SIRASI: readonly IsDurumu[] = ['hazirlanacak', 'eksik', 'uyarili', 'hazir', 'terminalde', 'biten'];
 export const IS_DURUMU_ADI: Readonly<Record<IsDurumu, string>> = {
-  hazirlanacak: 'Hazırlanacak', eksik: 'Eksik', uyarili: 'Uyarılı', kalite: 'Kalite onayı', hazir: 'Gönderilmeye hazır', terminalde: 'Terminalde', biten: 'Biten',
+  hazirlanacak: 'Hazırlanacak', eksik: 'Eksik', uyarili: 'Uyarılı', hazir: 'Gönderilmeye hazır', terminalde: 'Terminalde', biten: 'Biten',
 };
 export const TAKIP_SUZGECLERI: readonly (readonly [TakipSuzgeci, string])[] = [
   ['tumu', 'Tümü'], ...IS_DURUMLARI_SIRASI.map((d) => [d, IS_DURUMU_ADI[d]] as const), ['kmBagsiz', 'Plan bağsız'], ['uyariyla', 'Uyarıyla gönderildi'],
@@ -514,7 +502,7 @@ export const takipSuzgeciOku = (d: unknown): TakipSuzgeci => (TAKIP_SUZGECLERI.s
 export const suzgeceUyar = (suz: TakipSuzgeci, d: IsDurumu): boolean => (suz === 'tumu' || suz === 'kmBagsiz' || suz === 'uyariyla' ? d !== 'biten' : d === suz);
 
 export interface IsHali { durum: IsDurumu; aciklama: string | null; hazir: number | null; toplam: number | null }
-type IsSatiri = Pick<TakipSatiri, 'sonuc' | 'durum' | 'bitti'> & { paket: (OnayAlanlari & Pick<Pkg, 'dirty'> & Partial<Pick<Pkg, 'from' | 'files' | 'malzemeCizimleri'>>) | null };
+type IsSatiri = Pick<TakipSatiri, 'sonuc' | 'durum' | 'bitti'> & { paket: (Pick<Pkg, 'dirty'> & Partial<Pick<Pkg, 'from' | 'files' | 'malzemeCizimleri'>>) | null };
 interface MaddeHali { madde: string; hal: string; uyarir: boolean }
 const DURUM_SIRASI = (a: MaddeHali, b: MaddeHali) => Number(a.uyarir) - Number(b.uyarir);
 // Açıklama neden beklediğini tek cümleyle söyler; bilinmeyen neden yazılmaz (null). Hazırlık sayısı gereken maddelerdir: gerekmez,
@@ -535,7 +523,6 @@ export function isHali(s: IsSatiri, h: readonly MaddeHali[] | null, ad: (madde: 
     const aciklama = p.dirty ? 'Değişiklik var; terminale gönderilmedi.' : cizimBekliyor(p) ? CIZIMSIZ_GITTI : calisiyorMu(s.sonuc) ? 'Operatör çalışıyor.' : 'Terminalde; operatör başlatmadı.';
     return { durum: 'terminalde', aciklama, ...sayim };
   }
-  if (onayBekliyor(p)) return { durum: 'kalite', aciklama: 'Kalite onayı bekliyor; onaylanınca gönderilir.', ...sayim };
   if (!gereken) return { durum: 'hazirlanacak', aciklama: null, ...sayim };
   if (durdurur) return { durum: 'eksik', aciklama: `Eksik: ${adlar}.`, ...sayim };
   if (eksik.length) return { durum: 'uyarili', aciklama: `Uyarı: ${adlar}; iş başlar.`, ...sayim };

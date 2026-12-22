@@ -78,16 +78,6 @@ test('Hazırlık sütun düğmesindeki gizli sayısı okunur boyutta', async ({ 
   expect(px).toBeGreaterThanOrEqual(12);
 });
 
-test('Kalite notundaki Kalite Merkezi bağlantısı dokunmatik genişlikte 44 px', async ({ page, ac }) => {
-  const en = page.viewportSize()?.width ?? 0;
-  test.skip(en >= 1024, 'yalnız dokunmatik genişlik');
-  await ac('/arkon/hazirlik?bolum=kalite');
-  const bag = page.getByRole('link', { name: "Kalite Merkezi'ni aç" });
-  await expect(bag).toBeVisible({ timeout: 20_000 });
-  const boy = (await bag.boundingBox())?.height ?? 0;
-  expect(boy).toBeGreaterThanOrEqual(44);
-});
-
 // 3962 (Arayüz 3962-1 notu): uzun sütun seçicisi açılınca görünür alana kaydırılır; alt kenarı ekranın içinde kalır.
 test('Hazırlık sütun seçicisi açılınca tamamı görünür', async ({ page, ac }) => {
   await ac('/arkon/hazirlik');

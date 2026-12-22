@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Dugme, Pencere, Simge } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
-import type { Plant, Policy } from '../cekirdek/tipler.ts';
+import type { Plant } from '../cekirdek/tipler.ts';
 import {
   KOPYA_ALANLARI, benzerAdaylar, benzerKopya, eksikAnahtari, enIyiAday, gelecekler, gerekceIster, gidecekMi, gonderDugmesi, gonderimHali, gonderimSayilari, icerikDolu,
   kopyaAcikMi, silinecekler, UYARI_ADLARI, uyariAnahtari, uyariKumeleri, varsayilanKopya, type AdayDerecesi, type GonderimHali, type KopyaAlani,
@@ -16,10 +16,9 @@ const CIZIM_EKLENECEK = ' · Çizim malzemeden eklenecek';
 const cizimNotu = (p: Pkg) => (cizimBekliyor(p) ? CIZIM_EKLENECEK : '');
 const paketAdi = (p: Pkg) => `${p.no} · ${p.op || (p.tmi?.opNo !== undefined ? `Op ${String(p.tmi.opNo)}` : 'Operasyon girilmedi')}`;
 
-interface Grup { anahtar: 'terminal' | 'kalite' | 'uyari' | 'eksik' | 'engel'; baslik: string; simge: SimgeAdi; ton: string }
+interface Grup { anahtar: 'terminal' | 'uyari' | 'eksik' | 'engel'; baslik: string; simge: SimgeAdi; ton: string }
 const GRUPLAR: readonly Grup[] = [
   { anahtar: 'terminal', baslik: 'Gönderilecek', simge: 'check', ton: 'run' },
-  { anahtar: 'kalite', baslik: 'Kaliteye onaya gidecek', simge: 'target', ton: 'done' },
   { anahtar: 'uyari', baslik: 'Onayınız gerekiyor', simge: 'alert', ton: 'hold' },
   { anahtar: 'eksik', baslik: 'Eksikle gönderilebilir', simge: 'alert', ton: 'hold' },
   { anahtar: 'engel', baslik: 'Gönderilemez', simge: 'x', ton: 'stop' },
@@ -45,7 +44,7 @@ function TopluKutu({ anahtarlar, onaylar, isaretle, sayili = false, children }: 
 }
 
 interface GonderimSatiri { p: Pkg; h: GonderimHali }
-const uyariSatiri = ({ p, h }: GonderimSatiri) => `${paketAdi(p)}${cizimNotu(p)}${h.tur === 'kalite' ? ' · onaylanırsa kaliteye gider' : ''}`;
+const uyariSatiri = ({ p }: GonderimSatiri) => `${paketAdi(p)}${cizimNotu(p)}`;
 function UyariKumeleri({ l, onaylar, isaretle }: { l: readonly GonderimSatiri[]; onaylar: ReadonlySet<string>; isaretle: (l: readonly string[], on: boolean) => void }) {
   const kumeler = uyariKumeleri(l);
   return (
@@ -78,20 +77,19 @@ function UyariKumeleri({ l, onaylar, isaretle }: { l: readonly GonderimSatiri[];
 
 // Uyarısı olan paket "Onayınız gerekiyor" grubundadır. Aynı neden bir kez, bütün işleri için tek kutuyla sorulur; açılınca iş iş çıkarılır.
 // Hiçbir kutu işaretli gelmez ve onay paket ile uyarı başına tutulur (Risk K1); işaretlenince sayılar canlı değişir.
-export function TopluGonderPenceresi({ paketler, tesis, kurallar, etkiler = {}, ilerleme, kapat, gonder, durdur }: {
-  paketler: readonly Pkg[] | null; tesis: Plant; kurallar: Pick<Policy, 'approval'>; etkiler?: GondermeEtkileri; ilerleme: GonderimIlerlemesi | null;
+export function TopluGonderPenceresi({ paketler, tesis, etkiler = {}, ilerleme, kapat, gonder, durdur }: {
+  paketler: readonly Pkg[] | null; tesis: Plant; etkiler?: GondermeEtkileri; ilerleme: GonderimIlerlemesi | null;
   kapat: () => void; gonder: (l: readonly Pkg[], onaylar: ReadonlySet<string>, gerekceler: ReadonlyMap<string, string>) => void; durdur: () => void;
 }) {
   const [onaylar, onaylarYaz] = useState<ReadonlySet<string>>(() => new Set());
   const [gerekceler, gerekcelerYaz] = useState<ReadonlyMap<string, string>>(() => new Map());
-  const satirlar = useMemo(() => (paketler ?? []).map((p) => ({ p, h: gonderimHali(cizimOnizlemesi(p), tesis, kurallar, etkiler) })), [paketler, tesis, kurallar, etkiler]);
+  const satirlar = useMemo(() => (paketler ?? []).map((p) => ({ p, h: gonderimHali(cizimOnizlemesi(p), tesis, etkiler) })), [paketler, tesis, etkiler]);
   const sayilar = gonderimSayilari(satirlar, onaylar, gerekceler);
   const grubu = (h: GonderimHali): Grup['anahtar'] => (h.tur === 'engel' || h.tur === 'bekliyor' ? 'engel' : gerekceIster(h) ? 'eksik' : h.uyarilar.length ? 'uyari' : h.tur);
   const hepsiniIsaretle = (l: readonly string[], on: boolean) => onaylarYaz((o) => { const y = new Set(o); for (const k of l) if (on) y.add(k); else y.delete(k); return y; });
   const isaretle = (k: string, on: boolean) => hepsiniIsaretle([k], on);
   const gerekceYaz = (id: string, g: string) => gerekcelerYaz((o) => new Map(o).set(id, g));
   const kapan = () => { onaylarYaz(new Set()); gerekcelerYaz(new Map()); kapat(); };
-  const toplam = sayilar.terminal + sayilar.kalite;
   if (ilerleme) {
     return (
       <Pencere acik baslik={`Gönderiliyor ${String(ilerleme.n + 1)} / ${String(ilerleme.toplam)}`} kapat={() => undefined} alt={<Dugme tur="ikincil" onClick={durdur}>Kalanları durdur</Dugme>}>
@@ -109,10 +107,10 @@ export function TopluGonderPenceresi({ paketler, tesis, kurallar, etkiler = {}, 
       alt={(
         <>
           <span className="tc-ay2-soluk tc-ay2-toplu-sayi" aria-live="polite">
-            {sayilar.terminal} iş terminale{sayilar.eksikle ? `, ${String(sayilar.eksikle)}'i eksikle` : ''}{sayilar.kalite ? `, ${String(sayilar.kalite)} iş kaliteye` : ''}
+            {sayilar.terminal} iş terminale{sayilar.eksikle ? `, ${String(sayilar.eksikle)}'i eksikle` : ''}
           </span>
           <Dugme tur="ikincil" onClick={kapan}>Vazgeç</Dugme>
-          <Dugme tur="birincil" simge="next" disabled={toplam === 0} onClick={() => { const o = onaylar, gr = gerekceler; onaylarYaz(new Set()); gerekcelerYaz(new Map()); gonder(satirlar.filter((x) => gidecekMi(x.p.id, x.h, o, gr)).map((x) => x.p), o, gr); }}>
+          <Dugme tur="birincil" simge="next" disabled={sayilar.terminal === 0} onClick={() => { const o = onaylar, gr = gerekceler; onaylarYaz(new Set()); gerekcelerYaz(new Map()); gonder(satirlar.filter((x) => gidecekMi(x.p.id, x.h, o, gr)).map((x) => x.p), o, gr); }}>
             {gonderDugmesi(sayilar)}
           </Dugme>
         </>
@@ -158,8 +156,8 @@ export function TopluGonderPenceresi({ paketler, tesis, kurallar, etkiler = {}, 
                   {l.map(({ p, h }) => (
                     <li key={p.id}>
                       {paketAdi(p)}{cizimNotu(p)}
-                      {h.tur === 'engel' || h.tur === 'bekliyor' ? ` · ${h.neden}` : h.tur === 'kalite' ? ` · onaylanınca terminale gönderilebilir${h.eksik?.length ? ` · eksik: ${h.eksik.join(', ')}` : ''}` : p.status !== 'draft' ? ' · değişiklik var, yeni sürüm gider' : ''}
-                      {(h.tur === 'terminal' || h.tur === 'kalite') && h.uyarili?.length ? ` · uyarıyla gider, eksik: ${h.uyarili.join(', ')}` : ''}
+                      {h.tur === 'engel' || h.tur === 'bekliyor' ? ` · ${h.neden}` : p.status !== 'draft' ? ' · değişiklik var, yeni sürüm gider' : ''}
+                      {h.tur === 'terminal' && h.uyarili?.length ? ` · uyarıyla gider, eksik: ${h.uyarili.join(', ')}` : ''}
                     </li>
                   ))}
                 </ul>

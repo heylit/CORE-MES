@@ -5,7 +5,6 @@ import { maddeGorunurMu } from '#paylasilan/sayfalar.ts';
 import type { ArkonBenCevabi, ArkonRolu, CalismaDevralGovdesi, KuralGecisiOnayGovdesi, MakineDevralGovdesi } from '#paylasilan/sozlesme/arkon.ts';
 import { bekleyenKayitIletisi } from '../../../../../arkon/web/src/data/bekleyen-kayit.ts';
 import { Dugme, DurumKutusu, Pencere, Simge, useBildirim } from '../../../ortak/arayuz/index.ts';
-import { useCerceveSayacYazici } from '../../../ortak/rota/cerceve-sayaclari.ts';
 import { useEkranGorunur } from '../../../ortak/rota/kalici.tsx';
 import { api, hataIletisi } from '../../../ortak/veri/api.ts';
 import { useCikis, useOturum } from '../../../ortak/veri/oturum.ts';
@@ -22,13 +21,13 @@ import { ayarlariOku, ILK_AYARLAR, type ArkonAyarlari } from './cekirdek/ayarlar
 import { mobilMi, TASARIM_GENISLIGI, TASARIM_YUKSEKLIGI } from './cekirdek/olcek.ts';
 import type { Perm } from './cekirdek/tipler.ts';
 import { yerel } from './cekirdek/yerel.ts';
-import { IS_TURLERI, onayBekliyor, onaySayisiIletisi } from './hazirlik/kurallar.ts';
+import { IS_TURLERI } from './hazirlik/kurallar.ts';
 import { ONIZLEME_SEKME_OLAYI } from './operator/onizleme-olay.ts';
 import { sayfaGorunur, yetkiVar } from './cekirdek/yetki.ts';
 import { ArkonBaglamiKaynagi, ArkonDarAlanKaynagi, useCakismaUyarisi, type ArkonBaglami, type TmiHedefi } from './veri/baglam.ts';
 import { depoyuBaslat, type ArkonDeposu, type ArkonDurumu } from './veri/depo.ts';
 import { tasiyiciYap } from './veri/tasiyici.ts';
-import { KOK, SAYFALAR, SEKMELI_SAYFALAR, arkonGirisSayfasi, arkonIslemleri, sayfaAdresi, sayfaMi, sekmeAcikMi, sekmeMaddeleri, type ArkonSayfasi, type SayfaTanimi, type SekmeMaddesi } from './sayfalar.ts';
+import { SAYFALAR, SEKMELI_SAYFALAR, arkonGirisSayfasi, arkonIslemleri, sayfaAdresi, sayfaMi, sekmeAcikMi, sekmeMaddeleri, type ArkonSayfasi, type SayfaTanimi, type SekmeMaddesi } from './sayfalar.ts';
 import './arkon-yeni.css';
 
 // TS geçişinin Arkon ekranı (Soru 271 c): Üretim Terminali ve Üretim Hazırlık kabuğun içinde, çerçevesiz. Eski adresine geçti (541, 527 1 a):
@@ -273,12 +272,6 @@ function AcikEkran({
   // Terminal dokunmatiktir: küçültülürse dokunma hedefi 44 pikselin altına iner; yalnız yüksekliği alana oturur. Dar düzeni de
   // pencere genişliğine bakar (705 b): 1024 tablette menü açıkken alan 900'ün altına düşse de geniş düzen kalır.
   const darAlan = useEkranAlani(kok, adres !== 'operator');
-  // Onayı kalite ve yönetici verir (pkg.approve); sayı onların Hazırlık maddesinde, Kalite onayı sekmesinin sayısıdır (4487).
-  const onayGorur = adres !== 'operator' && islemler.some((i) => i === 'arkon.kalite' || i === 'arkon.yonetici');
-  const onay = useOnaySayisi(depo, onayGorur);
-  // Hazırlık maddesi kalite onayı bekleyen paket sayısını taşır; sayı kabuğun şeridinde çizilir. Numune sayısı Kalite Merkezi'ndedir.
-  const sayacYaz = useCerceveSayacYazici(KOK);
-  useEffect(() => { sayacYaz({ hazirlik: onay > 0 ? onay : null }); }, [sayacYaz, onay]);
   // Ctrl K'nin ve Malzeme Teslim'in "İş emrini aç"ı Üretim Terminali'ne `?emir=&is=&kart=` ile gelir (çerçevedeki gibi): istek operatör
   // ekranının okuduğu pencereye bırakılır ve adresten silinir, yenilemede yeniden seçmez. Terminal kalıcı rotadır: başka sayfadayken
   // gizli kurulu kalır ve o sayfanın adresini görür; Adım Durumu da `?emir=` taşır. Gizliyken okursa o sayfanın seçimini silerdi.
@@ -421,28 +414,6 @@ function kutuluAta(kok: HTMLElement | null): HTMLElement | null {
   return e;
 }
 
-// Kalitede bekleyen ya da ölçülen numune sayısı (baslat.ts nWait): onay iletisinde, paket kaydı değişince ve kaçırılan ileti sonrası
-// yeniden sayılır; süreyle sayılmaz (4214: her ekran 20 sn'de bir bütün paketleri okuyordu). Yalnız onay maddesini gören, terminal dışındaki
-// ekranda sayar; terminal her paket iletisinde bütün paketleri okumasın.
-function useOnaySayisi(depo: ArkonDeposu, acik: boolean): number {
-  const [n, nYaz] = useState(0);
-  useEffect(() => {
-    if (!acik) { nYaz(0); return undefined; }
-    let iptal = false;
-    let bekleyen: ReturnType<typeof setTimeout> | null = null;
-    const say = async () => {
-      try {
-        const ps = await depo.DB.all('pkgs') as Parameters<typeof onayBekliyor>[0][];
-        if (!iptal) nYaz(ps.filter(onayBekliyor).length);
-      } catch { /* okunamazsa son sayı kalır */ }
-    };
-    void say();
-    const birak = depo.Bus.on((m) => { if (onaySayisiIletisi(m)) { if (bekleyen) clearTimeout(bekleyen); bekleyen = setTimeout(() => { void say(); }, 300); } });
-    return () => { iptal = true; birak(); if (bekleyen) clearTimeout(bekleyen); };
-  }, [depo, acik]);
-  return n;
-}
-
 // "Operatör gözüyle" önizleme (operator-parcalar.ts PreviewOv): operatör ekranı 1600x900 cihaz alanında, pencereye sığacak
 // ölçekte çizilir. Pencerenin içi salt okunurdur. 3614: aynı emrin öteki operasyonları şeritten seçilir; geniş pencerede
 // en çok iki operasyon yan yana çizilir (her çerçeve kendi istasyonuyla), dar pencerede tek çerçeve ve tür seçici kalır.
@@ -581,7 +552,7 @@ export function sayfaAcilabilir(s: string, maddeler: readonly SekmeMaddesi[], is
   const sekme = t.ust ?? s;
   const madde = maddeler.find((m) => m.anahtar === sekme);
   if (madde === undefined || !maddeGorunurMu(madde, arkonIslemleri(islemler))) return false;
-  // Sekmeye dönen eski sayfa (Pano, Plan Kuyruğu, Anomali, Bakım, Kalite onayları) kendi sekmesinin kuralıyla açılır (4487).
+  // Sekmeye dönen eski sayfa (Pano, Plan Kuyruğu, Anomali, Bakım) kendi sekmesinin kuralıyla açılır (4487).
   if (t.ust !== undefined && Object.hasOwn(SEKMELI_SAYFALAR, t.ust)) return sekmeAcikMi(s, islemler, arkonGorur);
   return arkonGorur(sekme) && arkonGorur(s);
 }

@@ -99,11 +99,11 @@ describe('Kişi sırası ve günlük süzgeci', () => {
 });
 
 describe('kuralFarki', () => {
-  const kayitli = { shiftLogout: false, idleLock: 30, callEsc: 5, approval: false, autoCall: true, scrapAsk: false };
+  const kayitli = { shiftLogout: false, idleLock: 30, callEsc: 5, autoCall: true, scrapAsk: false };
   it('farklı ayarları sayar; ara onay kaydı yoksa açık sayılır', () => {
     expect(kuralFarki(kayitli, { ...kayitli })).toBe(0);
     expect(kuralFarki(kayitli, { ...kayitli, fpRestart: true })).toBe(0);
     expect(kuralFarki(kayitli, { ...kayitli, fpRestart: false })).toBe(1);
-    expect(kuralFarki(kayitli, { ...kayitli, idleLock: 0, approval: true })).toBe(2);
+    expect(kuralFarki(kayitli, { ...kayitli, idleLock: 0, autoCall: false })).toBe(2);
   });
 });

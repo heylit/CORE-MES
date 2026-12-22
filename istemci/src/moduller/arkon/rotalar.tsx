@@ -10,15 +10,16 @@ const HazirlikDurumuAdresi = () => <Navigate replace to="/adim-durumu" />;
 export const TASINAN_ADRESLER: Readonly<Record<string, string>> = {
   '/arkon/pano': '/arkon/uretim?bolum=pano', '/arkon/planlama': '/arkon/uretim?bolum=kuyruk', '/kuyruk': '/arkon/uretim?bolum=kuyruk',
   '/arkon/anomali': '/arkon/uretim?bolum=sapmalar', '/arkon/bakim': '/arkon/uretim?bolum=bakim',
-  '/arkon/kalite': '/arkon/hazirlik?bolum=kalite', '/arkon/tmi-yansimalari': '/arkon/raporlar?bolum=aktarim',
+  '/arkon/kalite': '/arkon/hazirlik', '/arkon/tmi-yansimalari': '/arkon/raporlar?bolum=aktarim',
 };
 export function tasinanAdres(yol: string, arama: string, isaret: string): string | null {
   const hedef = TASINAN_ADRESLER[yol];
   if (hedef === undefined) return null;
-  const [y, s] = hedef.split('?') as [string, string];
+  const [y, s] = hedef.split('?') as [string, string?];
   const birlesik = new URLSearchParams(arama);
   for (const [a, d] of new URLSearchParams(s)) birlesik.set(a, d);
-  return `${y}?${birlesik.toString()}${isaret}`;
+  const sorgu = birlesik.toString();
+  return `${y}${sorgu === '' ? '' : `?${sorgu}`}${isaret}`;
 }
 function TasinanAdres() {
   const { pathname, search, hash } = useLocation();

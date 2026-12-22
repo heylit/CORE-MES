@@ -9,23 +9,23 @@ import { BlueprintM, methOf } from './teknik-resim';
 import { beep, ilkParcaKalemleri } from './operator-parcalar';
 import { KALITE_MERKEZI_KARARI_ILETISI, kaliteMerkeziKarariBekler } from '../data/ilk-parca';
 import { Sw, barEnds, inTol, limText, nearEdge, rulesOf } from './kurallar';
-import { Bus, DB, apPending, seedIfEmpty } from './hazirlik';
+import { Bus, DB, seedIfEmpty } from './hazirlik';
 import { SpcView } from './giris-ayarlar-spc';
-import { ApprovalView, GaugeView } from './bakim-raporlar';
+import { GaugeView } from './bakim-raporlar';
 import { Brand, useMob, useTheme } from './baslat';
 import { AletSecimi, olcumAletiBul, useOlcumAletleri } from './olcum-aleti-secimi';
 import { ALET_ZORUNLU_ILETISI, olcumAletDamgasi } from '../../../../istemci/src/ortak/cizim/cekirdek/olcum-aleti';
 
 /* ══════════ KALİTE · ÖLÇÜM İSTASYONU ══════════ */
 export const RQ = { waiting: { l: 'Bekliyor', c: 'var(--hold)' }, measuring: { l: 'Ölçülüyor', c: 'var(--done)' }, approved: { l: 'Onaylandı', c: 'var(--run)' }, deviation: { l: 'Sapma ile onay', c: 'var(--hazard-ink)' }, rejected: { l: 'Red', c: 'var(--stop)' } };
-export function QTop({ theme, onTheme, nWait, mode, setMode, nAp }) {
+export function QTop({ theme, onTheme, nWait, mode, setMode }) {
   const now = useNow(30000), d = new Date(now), base = location.href.split('#')[0];
   return html`<header className="top">
     <${Brand} />
     <span className="vsep"></span>
     <div className="sbig prepmode" style=${{ '--sig': 'var(--done)', color: 'var(--done)' }}><${I} n="target" s=${20} /><span className="sname" style=${{ color: 'var(--done)' }}>Kalite · ölçüm istasyonu</span></div>
     ${nWait ? html`<span className="chip" style=${{ '--c': 'var(--hold)', height: 34 }}><i></i>${nWait} numune bekliyor</span>` : null}
-    ${setMode ? html`<div className="segs qmode">${[['samples', 'Numuneler', true], ['spc', 'SPC · rapor', can('q.report')], ['onay', 'Onaylar', can('pkg.approve')], ['alet', 'Ölçü aletleri', can('gauge.edit') || can('q.meas')]].filter(x => x[2]).map(([k, l]) => html`<button key=${k} className=${'seg ' + (mode === k ? 'on' : '')} onClick=${() => setMode(k)}>${l}${k === 'onay' && nAp ? html` <b className="segn">${nAp}</b>` : null}</button>`)}</div>` : null}
+    ${setMode ? html`<div className="segs qmode">${[['samples', 'Numuneler', true], ['spc', 'SPC · rapor', can('q.report')], ['alet', 'Ölçü aletleri', can('gauge.edit') || can('q.meas')]].filter(x => x[2]).map(([k, l]) => html`<button key=${k} className=${'seg ' + (mode === k ? 'on' : '')} onClick=${() => setMode(k)}>${l}</button>`)}</div>` : null}
     <div className="sp"></div>
     <a className="callbtn tnav" ...${pl('')}><${I} n="gauge" s=${20} />Operatör</a>
     <a className="iconbtn tnav" ...${pl('hazirlik')} title="Üretim Terminali Hazırlık"><${I} n="layers" s=${22} /></a>
@@ -106,7 +106,7 @@ export function QualityApp() {
     const ps = await DB.all('pkgs'); setPkgs(Object.fromEntries(ps.map(p => [p.id, p])));
     return rs;
   };
-  useEffect(() => { (async () => { await seedIfEmpty(); const rs = await reload(); const first = rs.find(r => r.status === 'waiting' || r.status === 'measuring'); if (first) setSelId(first.id); })(); return Bus.on(m => { if (m.type === 'pkg-approval' || m.type === 'pkg-approved' || m.type === 'pkg') { reload(); if (m.type === 'pkg-approval') { beep('call'); say('Onay bekleyen paket: ' + (m.no || ''), 'target', 'var(--done)'); } } if (m.type === 'sample') { reload().then(rs => { beep('due'); say('Yeni numune: ' + m.no + ' · ' + m.machine + ' · ' + m.reason, 'target', 'var(--hold)'); setSelId(s => s || m.reqId); }); } }); }, []);
+  useEffect(() => { (async () => { await seedIfEmpty(); const rs = await reload(); const first = rs.find(r => r.status === 'waiting' || r.status === 'measuring'); if (first) setSelId(first.id); })(); return Bus.on(m => { if (m.type === 'pkg') reload(); if (m.type === 'sample') { reload().then(rs => { beep('due'); say('Yeni numune: ' + m.no + ' · ' + m.machine + ' · ' + m.reason, 'target', 'var(--hold)'); setSelId(s => s || m.reqId); }); } }); }, []);
   const r = reqs.find(x => x.id === selId);
   const p = r && pkgs[r.pkgId];
   const items = r && p ? r.items.map(id => p.plan.find(b => b.id === id)).filter(Boolean) : [];
@@ -165,8 +165,8 @@ export function QualityApp() {
   return html`<${Fragment}>
     <div className="aura"></div><div className="gridbg"></div><div className="grain"></div>
     <div className="app">
-      <${QTop} theme=${theme} onTheme=${() => setTheme(theme === 'dark' ? 'light' : 'dark')} nWait=${open.length} mode=${qmode} setMode=${setQmode} nAp=${Object.values<any>(pkgs || {}).filter(apPending).length} />
-      ${qmode === 'spc' ? html`<main className="qmain spcmain"><${SpcView} pkgs=${pkgs} reqs=${reqs} say=${say} /></main>` : qmode === 'onay' ? html`<main className="qmain spcmain"><${ApprovalView} pkgs=${pkgs} say=${say} /></main>` : qmode === 'alet' ? html`<main className="qmain spcmain"><${GaugeView} say=${say} /></main>` : html`<main className="qmain">
+      <${QTop} theme=${theme} onTheme=${() => setTheme(theme === 'dark' ? 'light' : 'dark')} nWait=${open.length} mode=${qmode} setMode=${setQmode} />
+      ${qmode === 'spc' ? html`<main className="qmain spcmain"><${SpcView} pkgs=${pkgs} reqs=${reqs} say=${say} /></main>` : qmode === 'alet' ? html`<main className="qmain spcmain"><${GaugeView} say=${say} /></main>` : html`<main className="qmain">
         ${mob ? html`<div className="segs mseg">${[['list', 'Sıra · ' + open.length], ['draw', 'Resim'], ['form', 'Ölçüm']].map(([k, l]) => html`<button key=${k} className=${'seg ' + (qv === k ? 'on' : '')} onClick=${() => setQv(k)}>${l}</button>`)}</div>` : null}
         <div className="col" style=${mob && qv !== 'list' ? { display: 'none' } : null}>
           <div className="segs" style=${{ marginTop: 0, width: '100%' }}><button className=${'seg ' + (view === 'open' ? 'on' : '')} style=${{ flex: 1 }} onClick=${() => setView('open')}>Bekleyen · ${open.length}</button><button className=${'seg ' + (view === 'done' ? 'on' : '')} style=${{ flex: 1 }} onClick=${() => setView('done')}>Tamamlanan · ${done.length}</button></div>

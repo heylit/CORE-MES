@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { LogEvent, Pkg, Plant, PlannedDown } from '../../../../../../arkon/shared/model.ts';
 import { ILK_AYARLAR } from '../cekirdek/ayarlar.ts';
 import {
-  csvDosyaAdi, csvMetni, panoOzeti, durusHatasi, enCokUretim, enDusukOee, halkaYaylari, kartDurumu, karoSinifi, karoSiniflari, onayBekliyor, seritKonumu,
+  csvDosyaAdi, csvMetni, panoOzeti, durusHatasi, enCokUretim, enDusukOee, halkaYaylari, kartDurumu, karoSinifi, karoSiniflari, seritKonumu,
   tasimaPlani, yeniDurus, type PanoKarosu,
 } from './kurallar.ts';
 
@@ -29,12 +29,10 @@ describe('A3 kuralları', () => {
     expect(tasimaPlani([a, b], a, 'S1', 'a').yazilacaklar).toEqual([]);
   });
 
-  it('onay bekleme ve kart durumu', () => {
-    const p = paket('p', { apReq: { at: 10, by: 'x' } } as Partial<Pkg>);
-    expect(onayBekliyor(p)).toBe(true);
-    expect(onayBekliyor({ ...p, approval: { ok: true, at: 11, by: 'y' } } as Pkg)).toBe(false);
-    expect(onayBekliyor(null)).toBe(false);
-    expect(kartDurumu(p, null)).toBe('review');
+  it('kart durumu', () => {
+    // 4713: eskiden onaya gönderilmiş taslak kartta yalnız taslaktır.
+    expect(kartDurumu(paket('o', { status: 'draft', apReq: { at: 10, by: 'x' } } as Partial<Pkg>), null)).toBe('draft');
+    const p = paket('p');
     expect(kartDurumu(p, { state: 'running' } as never)).toBe('production');
     expect(kartDurumu(p, { state: 'done' } as never)).toBe('done');
     expect(kartDurumu(paket('d', { status: 'draft' }), { state: 'running' } as never)).toBe('draft');

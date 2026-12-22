@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
   paketYayinGecisi, planAcik,
-  belgeBicimiHatasi, bitenIsBeklenen, onayEskidiMi, onayIcerigi, onayOzetiDamgala,
+  belgeBicimiHatasi, bitenIsBeklenen, eskiOnayiKoru,
   arkonRoluBul, arkonRoluSec, ILETILER, durusNedenleriniCevir, hurdaNedenleriniCevir, icerikSurumu, kayitSutunlari, silmeCakisiyorMu, tesisKur, yazimCakisiyorMu, yazmaReddi, yerelPaketReddi, yeniSurum,
   guvensizCizimleriAyikla, hazirVeriyiAyikla, hazirVeriyiKoru, hizSiniriAsildi, kayitZamani, yuklemeKotasiHatasi, yansimaSirasi, yansimaNedeni, SAYIM_ERTELEME, GECICI_BEKLEME,
   girenMetni, depoArdiliVar, depoOnerisi, hazirlikEksigi, isEmrindenTaslakPaket, paketTuru, TMI_PAKET_ALANLARI, paketParcasi, parcaSayimReddi, parcaOlayKarari, parcaYayini, butunPaketSablonu, PARCA_PLANDA_YOK, PARCA_OTEKI_CALISIYOR, PARCA_OTEKILER_BITMEDI, paketinEmri, paketIsEmri, PLANSIZ, planBaslatmaReddi, yayinDenetlenir, yayinKapali, yayinlanmamis, planDurumlari, plansizKaynak, planSiralayabilirMi, planSirasiReddi, planSirasiTasinacaklar, sablonPaket, siraOnaylari, siraOnayiniYaz, kisiAdlariniYaz, kisiKaynaklari, stokIstegiKarari, numuneTeslimGirdisi, numuneTesliminiKoru, tabanCoz, talimatAdimlari, tmiAlanlariniYaz, tmiBirlesikSurum, yansimaKarari,
@@ -555,9 +555,9 @@ test('ikinci menü: sekmeli maddenin işlemleri sekmelerinin kapılarının birl
 });
 
 test('sekmeler: her Arkon rolü yalnız sabit matriste açabildiği sayfanın sekmesini görür (3815, 4487)', () => {
-  // Operatör ekranı (page.op) ve çizim stüdyosu (page.draw) sekme değildir. Kalite onayı yalnız paket onayıdır, onu onay verebilen görür.
+  // Operatör ekranı (page.op) ve çizim stüdyosu (page.draw) sekme değildir.
   const SAYFA: Partial<Record<ArkonSekmesi, string>> = {
-    pano: 'page.board', planlama: 'page.plan', 'hazirlik-isler': 'page.prep', kalite: 'pkg.approve', bakim: 'page.maint', raporlar: 'page.report',
+    pano: 'page.board', planlama: 'page.plan', 'hazirlik-isler': 'page.prep', bakim: 'page.maint', raporlar: 'page.report',
   };
   const matris = yetkiMatrisi();
   for (const islem of ARKON_ISLEMLERI) {
@@ -1377,22 +1377,13 @@ test('belge alanları: CORE\'un okuduğu sonuç ve paket alanları türüyle den
   assert.equal(belgeBicimiHatasi('draws', { state: 'herhangi' }), null);
 });
 
-test('Arkon 33: onay içeriği plan, adımlar, dosyalar ve uyarılardır; özet onay anında yazılır, onay aynıysa korunur, yayında tutmazsa yayın durur', () => {
-  const p = { status: 'draft', version: 1, updatedAt: 1, plan: [{ id: 'p' }], steps: [{ id: 's' }], files: [], rules: { warns: [{ id: 'w' }], other: 1 } };
-  assert.equal(onayIcerigi(p), onayIcerigi({ ...p, status: 'published', version: 2, updatedAt: 9, publishedAt: 9, note: 'n', rules: { ...p.rules, other: 2 } }));
-  for (const d of [{ plan: [] }, { steps: [] }, { files: [{ id: 'f' }] }, { rules: { warns: [] } }]) assert.notEqual(onayIcerigi(p), onayIcerigi({ ...p, ...d }));
-  const onayli = onayOzetiDamgala('pkgs', { ...p, approval: { ok: true, at: 5, ozet: 'sahte' } }, p, 'O1') as { approval: unknown };
-  assert.deepEqual(onayli.approval, { ok: true, at: 5, ozet: 'O1' });
-  assert.deepEqual((onayOzetiDamgala('pkgs', { ...onayli, approval: { ok: true, at: 5, ozet: 'sahte' } }, onayli, 'O2') as { approval: unknown }).approval, { ok: true, at: 5, ozet: 'O1' });
-  assert.deepEqual((onayOzetiDamgala('pkgs', { ...p, approval: { ok: false, at: 6, ozet: 'O1' } }, onayli, 'O2') as { approval: unknown }).approval, { ok: false, at: 6 });
-  const yayin = { ...onayli, status: 'published' };
-  assert.equal(onayEskidiMi('pkgs', yayin, onayli, 'prep', true, 'O1'), false);
-  assert.equal(onayEskidiMi('pkgs', yayin, onayli, 'prep', true, 'O2'), true);
-  assert.equal(onayEskidiMi('pkgs', yayin, onayli, 'prep', false, 'O2'), false);
-  assert.equal(onayEskidiMi('pkgs', yayin, onayli, 'admin', true, 'O2'), false);
-  assert.equal(onayEskidiMi('pkgs', yayin, { ...p, approval: { ok: true, at: 5 } }, 'prep', true, 'O2'), false);
-  assert.equal(onayEskidiMi('pkgs', yayin, yayin, 'prep', true, 'O2'), false);
-  assert.equal(onayEskidiMi('pkgs', { ...yayin, version: 2 }, yayin, 'prep', true, 'O2'), true);
+test('4713: paketin eski onay alanları yalnız kayıttır; gelen değer düşer, kayıtlı değer aynen kalır, gerisi değişmez', () => {
+  const eski = { apReq: { at: 1, by: 'ORN' }, approval: { ok: false, at: 5 } };
+  assert.deepEqual(eskiOnayiKoru({ id: 'p', note: 'n', apReq: { at: 9 }, approval: { ok: true } }, undefined), { id: 'p', note: 'n' });
+  assert.deepEqual(eskiOnayiKoru({ id: 'p', note: 'n' }, { id: 'p', ...eski }), { id: 'p', note: 'n', ...eski });
+  assert.deepEqual(eskiOnayiKoru({ id: 'p', apReq: null, approval: { ok: true } }, { id: 'p', ...eski }), { id: 'p', ...eski });
+  assert.deepEqual(eskiOnayiKoru({ id: 'p', approval: { ok: true } }, { id: 'p', apReq: null }), { id: 'p', apReq: null });
+  assert.equal(eskiOnayiKoru('metin', eski), 'metin');
 });
 
 test('150 a: yeni ya da değişen ölçüm alet kimliği taşır; değişmeyen ölçüme ve kaliteden kopyalanan sonuca bakılmaz', () => {
