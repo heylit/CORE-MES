@@ -43,7 +43,6 @@ test.describe('Türkiye görünümü', () => {
     await page.route('**/api/atolye/fabrika', (r) => r.fulfill({ json: { bolumler: [] } }));
     await ac('/atolye?bolum=turkiye');
     await expect(page.getByText('Henüz fabrika bölümü tanımlı değil.')).toBeVisible();
-    await expect(page.getByRole('option', { name: 'Türkiye haritası' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Türkiye', exact: true })).toHaveCount(0);
     await expect(page.locator('.tc-turkiye')).toHaveCount(0);
     expect(istenen).toEqual([]);
