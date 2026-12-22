@@ -116,6 +116,25 @@ test.describe('satırın düğmesi o işi açar', () => {
     await expect(page.getByRole('dialog', { name: /^Terminale gönder/ })).toHaveCount(0);
   });
 
+  test('Kartı bas: Etiket Merkezi o malzeme kartıyla açılır; tablo ve sayfa taşmaz', async ({ page, ag, ac }) => {
+    const kartli = { ...isOrnegi(9102, 'yayin'), malzemeKartlari: [{ lotNo: 'UL-2612001', basilacak: { tur: 'malzeme-karti', id: 990001 } }] };
+    await page.route('**/api/adimli-emirler/adim-matrisi', (r) => r.fulfill({ json: { yazabilir: true, emirler: [kartli] } }));
+    await ac('/uretim-emirleri/hazirlik-listesi');
+    if (telefonMu(page)) {
+      await expect(page.getByRole('article').getByText('Kart basılmadı')).toBeVisible();
+      await page.getByRole('button', { name: /ORN-UE-9102/ }).first().click();
+      await expect(page.getByRole('dialog').getByRole('region', { name: 'Malzeme kartı' })).toBeVisible();
+    } else expect(await page.locator('.tc-ih-kap').evaluate((e) => e.scrollWidth - e.clientWidth), 'tablo sağa kaymaz').toBeLessThanOrEqual(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    const bas = page.getByRole('link', { name: 'ORN-UE-9102 OP 10: Kartı bas' });
+    expect((await bas.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    expect(ag.yazmalar, 'açılış yazmaz').toEqual([]);
+    const okuma = page.waitForRequest((r) => /tur=malzeme-karti&id=990001/.test(r.url()) && r.url().includes('/api/'));
+    await bas.click();
+    await expect(page).toHaveURL(/\/etiket-merkezi\?tur=malzeme-karti&id=990001$/);
+    await okuma;
+  });
+
   test('Terminale gönder penceresinden vazgeçince listeye dönülür; adresle açılanda sayfada kalınır', async ({ page, ac }) => {
     await ac('/uretim-emirleri/hazirlik-listesi');
     await page.getByRole('link', { name: 'ORN-UE-9102 OP 10: Terminale gönder' }).click();

@@ -72,6 +72,21 @@ export function tedarikMetni(a: MatrisAdimi): string | null {
   return siparis.termin === null ? 'Siparişte' : `Siparişte, ${tarihMetni(siparis.termin).slice(0, 5)}`;
 }
 
+// Malzemesi hazır işte üretim lotlarının kartı; lotu olmayan emirde (üretim lotu akışı kapalı) söylenecek bir şey yoktur. Kart işi durdurmaz:
+// iş kart okutulmadan da başlar, konu hazır kalır.
+export type KartHali = { basildi: boolean; lotlar: string[]; yol: string };
+export function malzemeKarti(i: Kalem & { konular: KonuDurumlari }): KartHali | null {
+  const kartlar = i.emir.malzemeKartlari ?? [];
+  if (kartlar.length === 0 || i.konular.malzeme.hal !== 'hazir') return null;
+  const basilacak = kartlar.flatMap((k) => (k.basilacak === null ? [] : [{ lotNo: k.lotNo, ...k.basilacak }]));
+  // Etiket Merkezi tek türde seçim açar; iki tür birlikte bekliyorsa Basılacaklar listesi açılır.
+  const tur = basilacak[0]?.tur;
+  const yol = tur !== undefined && basilacak.every((k) => k.tur === tur) ? `/etiket-merkezi?tur=${tur}&id=${basilacak.map((k) => String(k.id)).join(',')}` : '/etiket-merkezi';
+  return { basildi: basilacak.length === 0, lotlar: (basilacak.length === 0 ? kartlar : basilacak).map((k) => k.lotNo), yol };
+}
+export const kartMetni = (k: KartHali): string => (k.basildi ? 'Kart basıldı' : 'Kart basılmadı');
+export const kartBasabilirMi = (yetki: IsYetkisi): boolean => yetki.var('sayfa.etiket-merkezi') && yetki.var('etiket-merkezi.bas');
+
 // Hücredeki kısa söz: tek eksikte maddenin adı, birden çokta sayı.
 export function konuMetni(i: Kalem & { konular: KonuDurumlari }, konu: Konu): string {
   const { hal, eksikler } = i.konular[konu];

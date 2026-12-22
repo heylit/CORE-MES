@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AdimMatrisiCevabi, HazirlikMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import {
-  baslamayaHazirMi, gunGruplari, hazirlikIsleri, isleriSuz, konuMetni, kutudaMi, makineAdlari, onceMetni, tedarikMetni, yapilacak, yerMetni,
+  baslamayaHazirMi, gunGruplari, hazirlikIsleri, isleriSuz, kartBasabilirMi, kartMetni, konuMetni, kutudaMi, makineAdlari, malzemeKarti, onceMetni, tedarikMetni, yapilacak, yerMetni,
   type HazirlikIsi, type IsYetkisi,
 } from './is-hazirligi-gorunumu.ts';
 
@@ -71,6 +71,35 @@ describe('4711 hazırlık listesinin satırları', () => {
     expect(tedarikMetni(adim(1, 10, {}, { tedarik: [t('siparis', null)] }))).toBe('Siparişte');
     expect(tedarikMetni(adim(1, 10, {}, { tedarik: [t('siparis', '2026-12-24'), t('talep', null)] }))).toBe('Talep açık');
     expect(tedarikMetni(adim(1, 10, {}, { tedarik: [{ ...t('talep', null), fason: true }] }))).toBeNull();
+  });
+});
+
+describe('4711 malzeme kartı', () => {
+  type Kart = NonNullable<Emir['malzemeKartlari']>[number];
+  const kart = (no: number, tur: 'malzeme-karti' | 'teslim' | null): Kart => ({ lotNo: `ORN-UL-${String(no)}`, basilacak: tur === null ? null : { tur, id: no } });
+  const is = (malzemeKartlari: Kart[] | undefined, haller: Haller = { malzeme: 'tamam' }) => hazirlikIsleri([emir(1, [adim(11, 10, haller)], { malzemeKartlari })], SIMDI)[0]!;
+
+  it('hepsi basılıysa basıldı; biri bile bekliyorsa basılmadı ve yalnız bekleyenler o kartlarla açılır; iki tür birlikteyse liste açılır', () => {
+    expect(malzemeKarti(is([kart(1, null), kart(2, null)]))).toEqual({ basildi: true, lotlar: ['ORN-UL-1', 'ORN-UL-2'], yol: '/etiket-merkezi' });
+    const k = malzemeKarti(is([kart(1, null), kart(2, 'malzeme-karti'), kart(3, 'malzeme-karti')]))!;
+    expect(k).toEqual({ basildi: false, lotlar: ['ORN-UL-2', 'ORN-UL-3'], yol: '/etiket-merkezi?tur=malzeme-karti&id=2,3' });
+    expect([kartMetni(k), kartMetni({ ...k, basildi: true })]).toEqual(['Kart basılmadı', 'Kart basıldı']);
+    expect(malzemeKarti(is([kart(4, 'teslim')]))?.yol).toBe('/etiket-merkezi?tur=teslim&id=4');
+    expect(malzemeKarti(is([kart(2, 'malzeme-karti'), kart(4, 'teslim')]))?.yol).toBe('/etiket-merkezi');
+  });
+
+  it('lotu olmayan emirde ya da malzemesi hazır olmayan işte kart sözü yoktur; basılmamış kart işi durdurmaz', () => {
+    expect(malzemeKarti(is(undefined))).toBeNull();
+    expect(malzemeKarti(is([]))).toBeNull();
+    expect(malzemeKarti(is([kart(2, 'malzeme-karti')], { malzeme: 'eksik' }))).toBeNull();
+    const i = is([kart(2, 'malzeme-karti')], { malzeme: 'tamam', yayin: 'tamam' });
+    expect([i.konular.malzeme.hal, baslamayaHazirMi(i), yapilacak(i, HERSEY)]).toEqual(['hazir', true, yapilacak(is([], { malzeme: 'tamam', yayin: 'tamam' }), HERSEY)]);
+  });
+
+  it('basmak Etiket Merkezi sayfası ve basma yetkisi ister', () => {
+    expect(kartBasabilirMi(yetki(false, 'sayfa.etiket-merkezi', 'etiket-merkezi.bas'))).toBe(true);
+    expect(kartBasabilirMi(yetki(true, 'etiket-merkezi.bas'))).toBe(false);
+    expect(kartBasabilirMi(yetki(true, 'sayfa.etiket-merkezi'))).toBe(false);
   });
 });
 

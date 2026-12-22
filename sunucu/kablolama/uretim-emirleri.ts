@@ -1,5 +1,6 @@
 import * as arkon from '../moduller/arkon/disari.ts';
 import * as cncKurulum from '../moduller/cnc-kurulum/disari.ts';
+import * as etiketMerkezi from '../moduller/etiket-merkezi/disari.ts';
 import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
 import { isEmriTakimHazirlaDurumlari, bayatAdimBittiYansit, bayatEmirBittiYansit, bayatEmirIptalYansit, bayatFasonHareketiYansit, bayatFasonGidisiDuzeltildiYansit, bayatIsEmirleriDegistiYansit, canliKaynaklar, canliMakineAyrimlari, canliPaylar, canliPlan } from '../moduller/plan/disari.ts';
 import * as projeler from '../moduller/projeler/disari.ts';
@@ -159,6 +160,7 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('rota künyesi -> emir listesi ve Emir bilgileri', uretimEmirleri.rotaKunyeCozucusuKaydet, rotaEmirRotaKunyeleri),
     bag('aparat (rota adımı, stok) -> hazırlık uyarısı', uretimEmirleri.aparatHazirlikCozucusu, (db: Db, idler: readonly number[]) => isEmriAparatHazirliklari(db, idler, stok.malzemeStokDurumlari)),
     bag('açık tedarik (satın alma) -> adım durumu', uretimEmirleri.adimTedarikCozucusu, emirTedarikDurumlari),
+    bag('malzeme kartı basımı (Etiket Merkezi) -> hazırlık listesi (4711)', uretimEmirleri.emirMalzemeKartiCozucusu, etiketMerkezi.emirlerinMalzemeKartlari),
     bag('fason sipariş tedarikçisi (satın alma) -> Üretim akışı', uretimEmirleri.fasonSiparisCozucusu, fasonSiparisTedarikcileri),
     bag('istasyonda parça (stok) -> rota uygulama, dış kontrol', uretimEmirleri.istasyondaParcaOkuyucusu, stok.istasyondaParcaOlanAdimlar),
     bag('ölçü aleti (rota adımı, kalibrasyon) -> hazırlık uyarısı', uretimEmirleri.olcuAletiHazirlikCozucusu, isEmriOlcuAletiHazirliklari),

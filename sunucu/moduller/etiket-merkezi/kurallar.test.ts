@@ -9,7 +9,7 @@ import { yaziciAgiOku } from './ag.ts';
 import { seritEni } from './kod-yaz.ts';
 import { KOD_ALTI_EN_KUCUK_YAZI, KOD_MODUL_EN_AZ_MM, YAZI_EN_AZ_MM, enKucukOlcu, kopyaDegerleri, okunurluk, olcekle, kodAltiYeri, kodModulu } from './kurallar.ts';
 import { BEKLEYEN_GUN, HATALI_KARAR_SIMGESI, KALITE_KARAR_SIMGESI, REFAKAT_ADIM_SAYISI, REFAKAT_ALT_CIZGI, REFAKAT_CIKIS_SATIRI, bekleyenBaslangici, bekleyenSirasi, kaliteBekleyenleri, kaliteDurumDegerleri, hataliBekleyenleri, malKabulBekleyenleri, refakatBekleyenleri, cikmadiIsaretlenebilir, defterKayitTuru, defterTuru, teslimBekleyenleri, teslimDegerleri, uretimEtiketiDegerleri } from './kurallar.ts';
-import { malzemeKartiBekleyenleri, malzemeKartiDegerleri, alanDegeri, baskiEngeli, dogrudanBaskiDurumu, indirmeEngeli, istasyonDegerleri, kayitUyumHatasi, konumDegerleri, lotDegerleri, kayitSablonTuru, malzemeDegerleri, metinGenisligi, noktaya, rafDegerleri, refakatDegerleri, refakatPartisiDegerleri, toplamEtiketHatasi, yaziciAdresHatasi, kodDikdortgenleri, sablonHatalari, sadelestir, SATIR_BASI, satirlaraBol, sigdirilmisYazi, yerlesim } from './kurallar.ts';
+import { malzemeKartiBekleyenleri, malzemeKartiKagidi, malzemeKartiDegerleri, alanDegeri, baskiEngeli, dogrudanBaskiDurumu, indirmeEngeli, istasyonDegerleri, kayitUyumHatasi, konumDegerleri, lotDegerleri, kayitSablonTuru, malzemeDegerleri, metinGenisligi, noktaya, rafDegerleri, refakatDegerleri, refakatPartisiDegerleri, toplamEtiketHatasi, yaziciAdresHatasi, kodDikdortgenleri, sablonHatalari, sadelestir, SATIR_BASI, satirlaraBol, sigdirilmisYazi, yerlesim } from './kurallar.ts';
 import { BUYUK_KODLU_TABANLAR, DAR_BASMA_ILETISI, darBasmaEngeli, darCikmadiEngeli } from './kurallar.ts';
 import { ALANLAR, HAZIR_SABLONLAR, ORNEK_DEGERLER } from './sablonlar.ts';
 import { gkkSonucu, malzemeBandi, malzemeEtiketiDegerleri, type MalzemeEtiketiGirdisi, type MalzemeGirisOzeti } from './kurallar.ts';
@@ -701,6 +701,17 @@ describe('4706: üretim lotunun malzeme kartı', () => {
     assert.equal(say({}, [[80, sonra]]), 0);
     assert.equal(say({}, [], [124]), 0, 'teslim etiketi zaten bekliyor');
     assert.equal(malzemeKartiBekleyenleri([{ ...v, uretimLotNo: null }], bos, [], new Set()).length, 0, 'numarasız kart');
+  });
+
+  test('4711: kartın kâğıdı: basılan basıldı, "Basılmayacak" denen basıldı sayılmaz, bekleyen teslim etiketi kendi kimliğiyle basılır', () => {
+    const v = { refakatPartisiId: 80, uretimLotNo: 'UL-2600001', verilis: '2026-12-22T06:00:00.000Z', sonrakiTeslimler: [123, 124] };
+    const bos = { kart: new Map<number, string>(), refakat: new Map<number, string>(), teslim: new Map<number, string>() };
+    const [once, sonra] = [new Map([[80, '2026-12-22T05:00:00.000Z']]), new Map([[80, '2026-12-22T07:00:00.000Z']])];
+    assert.deepEqual(malzemeKartiKagidi(v, bos, [once], new Set()), { hal: 'bekliyor', tur: 'malzeme-karti', id: 80 }, 'verilişten önceki işaret saymaz');
+    assert.deepEqual(malzemeKartiKagidi(v, bos, [], new Set([124])), { hal: 'bekliyor', tur: 'teslim', id: 124 });
+    assert.deepEqual(malzemeKartiKagidi(v, bos, [sonra], new Set()), { hal: 'basilmayacak' });
+    assert.deepEqual(malzemeKartiKagidi(v, { ...bos, kart: sonra }, [sonra], new Set()), { hal: 'basildi' }, 'basılan kart sonradan atlansa da basılmıştır');
+    assert.deepEqual(malzemeKartiKagidi(v, { ...bos, kart: sonra }, [sonra], new Set([124])), { hal: 'bekliyor', tur: 'teslim', id: 124 }, 'sonraki hareketin kâğıdı ayrıdır');
   });
 });
 

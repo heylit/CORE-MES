@@ -1914,6 +1914,10 @@ export const adimMatrisiCevabi = z.object({
     sonDurum: z.lazy(() => sonDurumSemasi).nullable().optional(),
     // 4711: emir beklemede (3050). İsteğe bağlı: eski istemci verisi geçerli kalır.
     beklemede: z.boolean().optional(),
+    // 4711: emrin üretim lotlarının malzeme kartı (4706). basilacak null: basıldı; doluysa Etiket Merkezi'nde basılacak kayıt.
+    malzemeKartlari: z.array(z.object({
+      lotNo: z.string(), basilacak: z.object({ tur: z.enum(['malzeme-karti', 'teslim']), id: KIMLIK }).nullable(),
+    })).optional(),
     adimlar: z.array(z.object({
       isEmriId: KIMLIK,
       opNo: z.number().int(),

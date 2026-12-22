@@ -40,6 +40,15 @@ export function tedarikCozucusuKaydet(c: TedarikCozucusu | null): TedarikCozucus
   tedarikCozucusu = c;
   return onceki;
 }
+// 4711: emrin üretim lotlarının malzeme kartı; basımı Etiket Merkezi bilir (bu modülün üstündedir; kablolama bağlar). basilacak null: basıldı.
+export interface EmirMalzemeKartiSatiri { uretimEmriId: number; lotNo: string; basilacak: { tur: 'malzeme-karti' | 'teslim'; id: number } | null }
+export type MalzemeKartiCozucusu = (db: Db, uretimEmriIdleri: readonly number[]) => Promise<readonly EmirMalzemeKartiSatiri[]>;
+let malzemeKartiCozucusu: MalzemeKartiCozucusu | null = null;
+export function malzemeKartiCozucusuKaydet(c: MalzemeKartiCozucusu | null): MalzemeKartiCozucusu | null {
+  const onceki = malzemeKartiCozucusu;
+  malzemeKartiCozucusu = c;
+  return onceki;
+}
 // 3576: iptal penceresinin uyarısı. Emre (ya da fason iş emrine) bağlı açık, siparişe dönmemiş talepler; bağlı değilse boş.
 export async function acikTalepler(db: Db, emirIdleri: readonly number[], isEmriIdleri: readonly number[]): Promise<{ id: string | null; no: string }[]> {
   if (tedarikCozucusu === null || (emirIdleri.length === 0 && isEmriIdleri.length === 0)) return [];
@@ -489,6 +498,7 @@ export async function adimMatrisi(db: Db, kullanici: Kullanici, biten: boolean):
   const istasyonAdi = await istasyonAdlari(db, hepsi.flatMap((i) => (i.istasyonId === null ? [] : [i.istasyonId])));
   const makineAdi = new Map((hepsi.some((i) => i.makineId !== null) ? await makineler(db, { pasiflerDahil: true }) : []).map((m) => [m.id, m.ad]));
   const baslangiclar = await planBaslangiclari(db, hepsi.filter((i) => i.durum === 'bekliyor').map((i) => i.id));
+  const kartlar = grupla([...(await malzemeKartiCozucusu?.(db, emirIdler) ?? [])], (x) => x.uretimEmriId);
   const sonuc: AdimMatrisiCevabi['emirler'] = [];
   for (const e of emirler) {
     const h = hesaplar.get(e.id);
@@ -498,6 +508,7 @@ export async function adimMatrisi(db: Db, kullanici: Kullanici, biten: boolean):
       emirId: e.id, emirNo: e.emirNo, urun: { kod: e.parcaNo, ad: e.parcaAd }, durum: e.durum, teslim: e.teslim,
       adet: e.adet, revizyon: e.parcaRevizyonKodu, sonGuncelleme: sonHareketler.get(e.id) ?? null,
       sonDurum: sonDurumOku(sonDurumlar.get(e.id), notAdlari), beklemede: h.bekletme !== null,
+      malzemeKartlari: (kartlar.get(e.id) ?? []).map(({ lotNo, basilacak }) => ({ lotNo, basilacak })),
       adimlar: h.isEmirleri.map((i, sira) => {
         const sistem = h.sistem.get(i.id)?.statu ?? 'diger';
         const elle = acikElleStatu(defter.get(i.id) ?? [], sistem);
