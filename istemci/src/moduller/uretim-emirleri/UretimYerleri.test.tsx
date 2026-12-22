@@ -100,6 +100,46 @@ describe('Emirde iç ve dış üretim', () => {
     expect(istekler.find((i) => i.yontem === 'POST')).toMatchObject({ govde: { opNo: 20, yer: 'fason', firmaId: 61, fasonIsaretle: true } });
   });
 
+  it('4669: bir kısmı fasona: adet ve firma tek kismi-fason isteğiyle gider; son adımda ve yetkisizde seçenek yok', async () => {
+    const FASONCU = { ...YAZAR, islemler: [...YAZAR.islemler, 'uretim-emirleri.fason'] } as typeof YAZAR;
+    const istekler = sunucuKur(FASONCU, yollar([adim(10), adim(20)], {
+      'POST /adimli-emirler/3/is-emirleri/10/kismi-fason': () => json(200, { emir: ayrinti([adim(10), adim(20)]), altEmirId: 9 }),
+    }));
+    ac(ev, '/ev/3');
+    const tablo = await screen.findByRole('table', { name: 'Operasyon adımları' });
+    fireEvent.click(within(tablo).getAllByRole('button', { name: 'Fasona al' })[0]!);
+    const pencere = await screen.findByRole('dialog');
+    fireEvent.change(within(pencere).getByLabelText('Nerede yapılır'), { target: { value: 'fason' } });
+    fireEvent.change(within(pencere).getByLabelText('Ne kadarı'), { target: { value: 'kismi' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Fason firma' }));
+    fireEvent.click(await screen.findByRole('option', { name: /Deneme kaplama/ }));
+    const kaydet = within(pencere).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement;
+    expect(kaydet.disabled, 'adet girilmeden').toBe(true);
+    fireEvent.change(within(pencere).getByLabelText('Fasona gidecek adet'), { target: { value: '10' } });
+    expect(kaydet.disabled, 'emrin tamamı bir kısım değildir').toBe(true);
+    fireEvent.change(within(pencere).getByLabelText('Fasona gidecek adet'), { target: { value: '4' } });
+    expect(within(pencere).getByText(/OP 20 adımında ana emre katılır/)).toBeTruthy();
+    fireEvent.click(kaydet);
+    await waitFor(() => { expect(istekler.some((i) => i.yontem === 'POST')).toBe(true); });
+    const post = istekler.filter((i) => i.yontem === 'POST');
+    expect(post).toHaveLength(1);
+    expect(post[0]).toMatchObject({ yol: '/adimli-emirler/3/is-emirleri/10/kismi-fason', govde: { adet: 4, firmaId: 41, terminGun: null, surum: 4 } });
+    cleanup();
+    // Son adım (OP20) ve yetkisiz (fason yok) kişide "Ne kadarı" yok.
+    for (const [kisi, sira] of [[FASONCU, 1], [YAZAR, 0]] as const) {
+      sunucuKur(kisi, yollar([adim(10), adim(20)]));
+      ac(ev, '/ev/3');
+      const t = await screen.findByRole('table', { name: 'Operasyon adımları' });
+      fireEvent.click(within(t).getAllByRole('button', { name: 'Fasona al' })[sira]!);
+      const p = await screen.findByRole('dialog');
+      fireEvent.change(within(p).getByLabelText('Nerede yapılır'), { target: { value: 'fason' } });
+      expect(within(p).queryByLabelText('Ne kadarı'), `${kisi.ad} ${String(sira)}`).toBeNull();
+      // Yetkili kişide son adımda neden ve yol yazılır (4669-2 a).
+      expect(within(p).queryByText(/Son adımın bir kısmı fasona ayrılamaz/) !== null, `${kisi.ad} not`).toBe(sira === 1);
+      cleanup();
+    }
+  });
+
   it('3207 a: adımın yerini değiştirme düzenleme eylemine bakar; yalnız adım ya da bölme eylemi olan "Fasona al" görmez', async () => {
     for (const [islem, gorur] of [['uretim-emirleri.duzenle', true], ['uretim-emirleri.adim-yaz', false], ['uretim-emirleri.bol-birlestir', false]] as const) {
       sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, islem] } as typeof OKUYUCU, yollar([adim(10), adim(20)]));
