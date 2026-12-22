@@ -59,9 +59,46 @@ function Yukleyici({ ac }: { ac: () => void }) {
   return <DurumKutusu durum="yukleniyor" />;
 }
 
-function kaynakMetni(i: IsEmri): string | null {
+export function kaynakMetni(i: IsEmri): string | null {
   if (i.kaynak === null) return null;
   return [i.kaynak.ad, ...i.adaylar.map((a) => a.kaynak.ad)].join(', ');
+}
+
+// İş emrinin değer hücreleri: emir listesinin alt satırı ve emir sayfasının adım tablosu (4678) aynısını çizer.
+export function saglamHucresi(i: IsEmri): ReactNode {
+  const kb = i.kararBekliyor ?? 0;
+  return <span className="tc-ie-sayi">{adimSaglami(i) ?? YOK}{kb > 0 && <span title="İlk parça kararı bekleyen sağlam sayım"><Rozet ton="uyari" gorunum="cizgi">+{kb} karar</Rozet></span>}</span>;
+}
+export function hurdaHucresi(i: IsEmri): ReactNode {
+  const n = adimHurdasi(i);
+  return n === null ? YOK : n > 0 ? <span className="tc-emir-hurda-sayi">{n}</span> : n;
+}
+export function bekleyenHucresi(i: IsEmri): ReactNode {
+  const n = adimBekleyeni(i);
+  return n === null ? YOK : <span title={n < 0 ? 'Önceki adımın teslim etmediği parça sayıldı' : 'Önceki adımdan gelmiş, işlenmemiş parça'}>{n}</span>;
+}
+export function planlananHucresi(i: IsEmri): ReactNode {
+  if (i.fason !== null) return <span className="tc-ie-kaynak-bos">Fason</span>;
+  if (i.planPaylari !== undefined) return planPaylari(i.planPaylari);
+  return i.planlanan === undefined ? YOK : i.planlanan === null ? <span className="tc-ie-kaynak-bos">Planlanmadı</span> : i.planlanan.ad;
+}
+export function secilenHucresi(i: IsEmri, ek: ReactNode = null): ReactNode {
+  const yazi = kaynakMetni(i);
+  if (i.fason !== null) return <span className="tc-ie-kaynak-bos">Fason</span>;
+  // Makinesi seçilmemiş iş istasyonun bütün makinelerinde görünür; istasyonsuz işte yazacak kaynak yoktur.
+  if (yazi === null && i.istasyon === null) return null;
+  // Bölünmüş işte seçilen paylardan biriyse plana uyar.
+  const plandaki = i.planPaylari?.map((p) => p.kaynak) ?? (i.planlanan == null ? [] : [i.planlanan]);
+  const farkli = plandaki.length > 0 && !plandaki.some((k) => k.tur === i.kaynak?.tur && k.id === i.kaynak.id);
+  return (
+    <span className="tc-ie-kaynaklar">
+      <span className="tc-emir-yigin">
+        {yazi === null ? <span className="tc-ie-kaynak-bos" title="Makine seçilmedi; istasyonun bütün makinelerinde görünür">Bütün istasyon</span> : <span>{yazi}</span>}
+        {farkli && <Rozet ton="uyari" gorunum="cizgi">plandan farklı</Rozet>}
+      </span>
+      {ek}
+    </span>
+  );
 }
 
 // Emir sütunlarına iş emri hücresi yazar; sütunu olmayan değer boş kalır. Sıralama, süzgeç ve CSV emir satırınındır.
@@ -81,11 +118,8 @@ export function isEmriSutunlari(
           : <span title="Sayım CORE terminalinden girilir"><Rozet ton="tamam" gorunum="cizgi">Sayım CORE</Rozet></span>)}
       </span>
     ),
-    saglam: ({ i }) => {
-      const kb = i.kararBekliyor ?? 0;
-      return <span className="tc-ie-sayi">{adimSaglami(i) ?? YOK}{kb > 0 && <span title="İlk parça kararı bekleyen sağlam sayım"><Rozet ton="uyari" gorunum="cizgi">+{kb} karar</Rozet></span>}</span>;
-    },
-    hurda: ({ i }) => { const n = adimHurdasi(i); return n === null ? YOK : n > 0 ? <span className="tc-emir-hurda-sayi">{n}</span> : n; },
+    saglam: ({ i }) => saglamHucresi(i),
+    hurda: ({ i }) => hurdaHucresi(i),
     hatali: ({ i }) => adimHatalisi(i) ?? YOK,
     istasyon: ({ i }) => i.istasyon?.ad ?? null,
     baslama: ({ i }) => zamanMetni(i.baslama),
@@ -99,41 +133,23 @@ export function isEmriSutunlari(
   });
   const secilen = (x: { i: IsEmri; emir: AdimliEmirAyrintisi }, emirNo: string): ReactNode => {
     const { i } = x;
-    const yazi = kaynakMetni(i);
     const kalem = duzenle !== null && x.emir.smartesKaynakli !== true && (i.durum === 'bekliyor' || i.durum === 'calisiyor') && i.fason === null
       && (i.kaynak !== null || i.istasyon !== null);
-    if (i.fason !== null) return <span className="tc-ie-kaynak-bos">Fason</span>;
-    // Makinesi seçilmemiş iş istasyonun bütün makinelerinde görünür; istasyonsuz işte yazacak kaynak yoktur.
-    if (yazi === null && i.istasyon === null) return null;
-    // Bölünmüş işte seçilen paylardan biriyse plana uyar.
-    const plandaki = i.planPaylari?.map((p) => p.kaynak) ?? (i.planlanan == null ? [] : [i.planlanan]);
-    const farkli = plandaki.length > 0 && !plandaki.some((k) => k.tur === i.kaynak?.tur && k.id === i.kaynak.id);
-    return (
-      <span className="tc-ie-kaynaklar">
-        <span className="tc-emir-yigin">
-          {yazi === null ? <span className="tc-ie-kaynak-bos" title="Makine seçilmedi; istasyonun bütün makinelerinde görünür">Bütün istasyon</span> : <span>{yazi}</span>}
-          {farkli && <Rozet ton="uyari" gorunum="cizgi">plandan farklı</Rozet>}
-        </span>
-        {/* Satıra basmak emri açar; kalem yalnız pencereyi açar. */}
-        {kalem && <Dugme simge="edit" className="tc-ie-kaynak-dugme" onClick={(o) => { o.stopPropagation(); duzenle({ ...x, emirNo }); }} aria-label={`${isEmriNumarasi(emirNo, i.opNo)} düzenle`} title="İş emrini düzenle" />}
-      </span>
-    );
+    // Satıra basmak emri açar; kalem yalnız pencereyi açar.
+    return secilenHucresi(i, kalem && (
+      <Dugme simge="edit" className="tc-ie-kaynak-dugme" onClick={(o) => { o.stopPropagation(); duzenle({ ...x, emirNo }); }} aria-label={`${isEmriNumarasi(emirNo, i.opNo)} düzenle`} title="İş emrini düzenle" />
+    ));
   };
   const planlanan: Sutun<EmirSatiri> = {
     anahtar: 'planlanan', baslik: 'Planlanan makine / kişi', kartta: true, kartTamSatir: true, suzgecsiz: true, csv: false,
-    hucre: (e) => (e.ie ? (e.ie.i.fason !== null ? <span className="tc-ie-kaynak-bos">Fason</span> : e.ie.i.planPaylari !== undefined ? planPaylari(e.ie.i.planPaylari)
-      : e.ie.i.planlanan === undefined ? YOK : e.ie.i.planlanan === null ? <span className="tc-ie-kaynak-bos">Planlanmadı</span> : e.ie.i.planlanan.ad) : BOS),
+    hucre: (e) => (e.ie ? planlananHucresi(e.ie.i) : BOS),
   };
   const secilenSutun: Sutun<EmirSatiri> = {
     anahtar: 'secilen', baslik: 'Seçilen makine / kişi', kirilmaz: true, kartta: true, kartTamSatir: true, suzgecsiz: true, csv: false, hucre: (e) => (e.ie ? secilen(e.ie, e.emirNo) : BOS),
   };
   const ekler: Sutun<EmirSatiri>[] = [planlanan, secilenSutun];
   const isEk: Sutun<EmirSatiri>[] = [
-    { anahtar: 'bekleyen', baslik: 'Bekleyen', hizala: 'sag', mono: true, suzgecsiz: true, csv: false, hucre: (e) => {
-      if (!e.ie) return BOS;
-      const n = adimBekleyeni(e.ie.i);
-      return n === null ? YOK : <span title={n < 0 ? 'Önceki adımın teslim etmediği parça sayıldı' : 'Önceki adımdan gelmiş, işlenmemiş parça'}>{n}</span>;
-    } },
+    { anahtar: 'bekleyen', baslik: 'Bekleyen', hizala: 'sag', mono: true, suzgecsiz: true, csv: false, hucre: (e) => (e.ie ? bekleyenHucresi(e.ie.i) : BOS) },
     { anahtar: 'sure', baslik: 'Süre (ayar + adet)', kirilmaz: true, suzgecsiz: true, csv: false, hucre: (e) => (e.ie ? sureOzeti(e.ie.i) ?? YOK : BOS) },
   ];
   const sonra = (anahtar: string, yeni: Sutun<EmirSatiri>[], l: Sutun<EmirSatiri>[]) => {

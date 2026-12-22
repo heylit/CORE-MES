@@ -124,7 +124,7 @@ test.describe('3708 fason ekranları', () => {
     await page.getByRole('table').getByRole('button', { name: /^\S+, OP \d+/ }).first().click();
     await page.getByRole('complementary', { name: 'Adım ayrıntısı' }).getByRole('link', { name: 'Emri aç' }).click();
     await expect(page).toHaveURL(/emir=\d+/);
-    const ac1 = page.getByRole('table').getByRole('button', { name: /^OP \d+ .* ayrıntısı$/ }).first();
+    const ac1 = page.getByRole('table').getByRole('button', { name: /^(Aç|Kapat): OP \d+$/ }).first();
     await ac1.click();
     const bolum = page.getByRole('region', { name: /muayene belgeleri$/ });
     await expect(bolum).toBeVisible({ timeout: 15_000 });

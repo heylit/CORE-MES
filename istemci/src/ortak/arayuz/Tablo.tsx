@@ -173,6 +173,11 @@ interface Ozellikler<S> {
   // üst satırın hemen altında çizilir; yana kayınca üst satırla birlikte kayar. Seçime, CSV'ye ve durum şeridine girmez; sıralama
   // ve gruplama üst satıra göredir. Anahtarı `<üst anahtar>/<alt anahtar>` olur. null ya da boş dizi dönen satırda alt satır yoktur.
   altSatirlar?: (satir: S) => readonly S[] | null;
+  // 4678: açık satırları ekran tutar (adresten açık gelen satır, hücredeki düğmeyle açma); anahtar `satirAnahtari`nın metnidir. Verilmezse
+  // tablo kendisi tutar.
+  acikSatir?: { acik: ReadonlySet<string>; degistir: (anahtar: string) => void };
+  // 4678: satırın hemen üstünde, tam genişlikte içerik (araya kayıt ekleme yeri ve formu); null dönen satırda çizilmez.
+  satirOncesi?: (satir: S) => ReactNode;
   // 3881: veri ızgarası (sütun genişliği, sırası, sabitleme, başlık menüsü ve içindeki sütun süzgeci); yalnız yana kayan tabloda etkilidir.
   izgara?: TabloIzgarasi;
 }
@@ -553,7 +558,7 @@ const bosDeger = (d: ReactNode) => d === null || d === undefined || d === '';
 
 export function Tablo<S>({
   etiket, sutunlar: tumSutunlar, satirlar, satirAnahtari, satirSec, bosMesaj, bosEylem, siralama = null, siralamaDegistir, sayfalama, mesgul = false, arac,
-  yukleniyor = false, satirEylemi, toplu, kip = 'uyarlanir', serit, satirTuru, grup: verilenGrup, ayrinti, altSatirlar, izgara,
+  yukleniyor = false, satirEylemi, toplu, kip = 'uyarlanir', serit, satirTuru, grup: verilenGrup, ayrinti, altSatirlar, acikSatir, satirOncesi, izgara,
 }: Ozellikler<S>) {
   const [katli, katliYaz] = useState<ReadonlySet<string>>(() => new Set());
   const [gizliSutunlar, sutunGizle] = useGizliSutunlar(arac?.gorunum?.anahtar ?? null);
@@ -771,7 +776,10 @@ export function Tablo<S>({
 
   const acilir = ayrinti !== undefined || altSatirlar !== undefined;
   const sutunSayisi = sutunlar.length + (topluAcik ? 1 : 0) + (acilir ? 1 : 0) + (kart && satirEylemi ? 1 : 0);
-  const acKapa = (k: string) => { acikSatirlarYaz((o) => { const y = new Set(o); if (y.has(k)) y.delete(k); else y.add(k); return y; }); };
+  const acKapa = (k: string) => {
+    if (acikSatir) { acikSatir.degistir(k); return; }
+    acikSatirlarYaz((o) => { const y = new Set(o); if (y.has(k)) y.delete(k); else y.add(k); return y; });
+  };
   const ogeler: Ogesi<S>[] = grup ? grupOgeleri(satirlar, grup.yol) : satirlar.map((satir) => ({ tur: 'satir', satir }));
   // Katlanmış grubun altındaki satırlar ve alt gruplar çizilmez.
   const gizli = (yol: readonly string[], kendisi: boolean) => {
@@ -841,7 +849,8 @@ export function Tablo<S>({
     const icerik = ayrinti ? ayrinti(satir) : null;
     const altlar = altSatirlar?.(satir) ?? [];
     const acilabilir = acilir && (!bosDeger(icerik) || altlar.length > 0);
-    const acik = acilabilir && acikSatirlar.has(k);
+    const acik = acilabilir && (acikSatir?.acik ?? acikSatirlar).has(k);
+    const once = satirOncesi?.(satir);
     const ayrintiKimligi = `${kimlik}-ayrinti-${k}`;
     const acilanlar = [...altlar.map((_, i) => `${ayrintiKimligi}-${i}`), ...(bosDeger(icerik) ? [] : [ayrintiKimligi])].join(' ');
     const satirTiklama = satirSec ? () => satirSec(satir) : acilabilir ? (o: MouseEvent) => {
@@ -850,6 +859,9 @@ export function Tablo<S>({
       acKapa(k);
     } : undefined;
     return [
+            !bosDeger(once) && (
+              <tr key={`${String(satirAnahtari(satir))}:once`} className="tc-tablo-once"><td colSpan={sutunSayisi}>{once}</td></tr>
+            ),
             <tr
               key={satirAnahtari(satir)}
               data-satir={anahtar(satir)}
