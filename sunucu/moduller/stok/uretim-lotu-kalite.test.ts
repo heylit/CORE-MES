@@ -904,6 +904,34 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
     assert.deepEqual(await kokunLotlari(eksi.ul.id), [':acik', 'H:acik']);
   });
 
+  test('4694 b: lotun bir kısmı hâlâ hazırlık yerindeyse hatalı lotu doğar, numara değişmez; neden uyarıda ve izde (KURGU madde 7)', async () => {
+    const x = await istasyondaLot('6');
+    await baslat(x.e, x.ul.id);
+    await o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, $3, 'serbest', 1, now())", [x.hm, hazirlikKonumu, x.ulParti]);
+    const once = await lotSatirlari(x.ul.id);
+    const h = await hataliYaz(x.e, x.ul.id, 1);
+    const [iz] = await numaraIzi(x.ul.lotNo);
+    assert.match(iz ?? '', /hazırlık/);
+    assert.ok((h.uyari ?? '').includes(numaraDegismedi(x.ul.lotNo, iz!)), h.uyari ?? '');
+    assert.deepEqual([h.karantinaLotu?.lotNo, h.saglamLotu, await kokunLotlari(x.ul.id), await numaraIzi(x.ul.lotNo)], [`${x.ul.lotNo}-H`, null, [':acik', 'H:acik'], [iz]]);
+    assert.deepEqual(await lotSatirlari(x.ul.id), once, 'stok yerinde kalır');
+  });
+
+  test('4694 b: Üretim lotları listesinde sağlam lotun adedi hatalı düşülmüş adettir; hatalı kabul edilince ona döner (KURGU madde 4)', async () => {
+    const x = await koldaHatali();
+    await yoneticiGirisi();
+    const liste = async () => {
+      const c = await istek<{ lotlar: { id: number; adet: number | null }[] }>('yonetici', 'GET', '/stok/uretim-lotlari');
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return c.govde.lotlar.find((l) => l.id === x.ul.id)?.adet;
+    };
+    const dogum = await dogumAdedi(x.eski.id);
+    assert.ok(dogum !== null && dogum > 1);
+    assert.equal(await liste(), dogum - 1);
+    await karar(x.h.kayit, 'kabul');
+    assert.equal(await liste(), dogum);
+  });
+
   test('4694 b: eski kuralla doğmuş -K kaydı eski kuralla kapanır: hurdada ayrı -H<n> doğar', async () => {
     const x = await koldaHatali();
     await lotGuncelle(x.h.kLot.id, "lot_no = $2, ek = 'K1'", [`${x.eski.lotNo}-K1`]);
