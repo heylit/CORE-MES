@@ -24,6 +24,8 @@ const merkez = vi.hoisted(() => ({ yazar: null as string | null, bagli: null as 
 vi.mock('../merkez/bagla.ts', async (asil) => ({
   ...(await asil<typeof Bagla>()),
   merkeziBagla: (kok: HTMLElement, secenek: Bagla.BaglamaSecenegi) => {
+    // 4681: talebin sayfasındaki gömülü merkez ekran çizmez; gerçeği satin-alma-islemleri.test ölçer.
+    if (secenek.gomulu) return () => undefined;
     kok.innerHTML = '<p>Satın alma merkezi</p>';
     merkez.bagli = { kok, sayfa: secenek.sayfa, eposta: secenek.belgeEpostasi !== undefined };
     if (merkez.yazar !== null) secenek.git(`/satin-alma/talepler?talep=${merkez.yazar}`, true);
@@ -480,14 +482,13 @@ describe('4417 iş tuşları', () => {
     expect(await screen.findByText(`Merkezde açılan (rfqs): ${liste[0]!.id} · quotes`)).toBeTruthy();
   });
 
-  it('T6: bölümlü adresle açılan merkez adresini bölümsüz yazsa da açık kalır, talebin sayfasına düşmez', async () => {
+  it('T6, 4681: bölümlü adresle açılan merkez talebi bölümsüz adrese yönlendirince herkesin gördüğü talep sayfası açılır, merkez kalmaz', async () => {
     liste = dortTalep();
     merkez.yazar = liste[0]!.id;
     sunucuKur();
     sarKonumlu(YAZAN, `/satin-alma/talepler?talep=${liste[0]!.id}&bolum=rfq`);
-    await waitFor(() => expect(screen.getByRole('status', { name: 'Konum' }).textContent).toBe(`/satin-alma/talepler?talep=${liste[0]!.id}`));
-    expect(screen.getByText('Satın alma merkezi')).toBeTruthy();
-    expect(screen.queryByText('ST-2026-001 · Deneme talep 1')).toBeNull();
+    expect(await screen.findByText('ST-2026-001 · Deneme talep 1')).toBeTruthy();
+    expect(screen.queryByText('Satın alma merkezi')).toBeNull();
   });
 
   // 4557: onaysız onaydaki talepte Onayla ve Reddet; ikisi de fiyat onayı penceresini açar (sayfa değişmez); Onaylar bağlantısı talep-onayi-bandi testinde.

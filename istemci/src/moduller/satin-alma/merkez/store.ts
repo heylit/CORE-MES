@@ -103,6 +103,7 @@ export function persist(coll: Coll | "settings", id: string, data: Entity | Sett
   if (u && u.coll === coll && u.id === id) { clearTimeout(u.timer); UNDO.pending = null; undoUI.hide(); }
   applyLocal(coll, id, data);
   transport.write(coll, id, data);
+  bekleyenDegisti();
 }
 
 /* ---------------- geri al ----------------
@@ -112,6 +113,11 @@ export function persist(coll: Coll | "settings", id: string, data: Entity | Sett
 export const UNDO_MS = 8000;
 interface UndoEntry { coll: Coll; id: string; data: Entity | null; old: Entity | null; label: string; onUndo: (() => void) | null; timer: ReturnType<typeof setTimeout> }
 export const UNDO: { pending: UndoEntry | null } = { pending: null };
+const BEKLEYEN_DINLEYICILERI = new Set<() => void>();
+const bekleyenDegisti = (): void => { for (const f of BEKLEYEN_DINLEYICILERI) f(); };
+export function bekleyenAbone(f: () => void): () => void { BEKLEYEN_DINLEYICILERI.add(f); return () => { BEKLEYEN_DINLEYICILERI.delete(f); }; }
+/** Silindi görünen ama geri alınabilen talep: sunucuya henüz yazılmadı, sunucudan okuyan liste onu hâlâ taşır. */
+export const silinmeyiBekleyenTalep = (): string | null => { const u = UNDO.pending; return u?.coll === "requests" && u.data === null ? u.id : null; };
 let undoUI: { show: (label: string) => void; hide: () => void } = { show: () => undefined, hide: () => undefined };
 export function setUndoUI(ui: { show: (label: string) => void; hide: () => void }): void { undoUI = ui; }
 
@@ -122,11 +128,13 @@ export function persistUndoable(coll: Coll, id: string, data: Entity | null, lab
   applyLocal(coll, id, data);
   UNDO.pending = entry;
   undoUI.show(label);
+  bekleyenDegisti();
 }
 function commitUndo(u: UndoEntry): void {
   if (UNDO.pending !== u) return;
   UNDO.pending = null; undoUI.hide();
   transport.write(u.coll, u.id, u.data);
+  bekleyenDegisti();
 }
 /** Bekleyen yazımı hemen gönderir; sayfa kapanırken taşıyıcı tarayıcının kesmeyeceği yolla gönderir */
 export function flushUndo(unloading = false): void {
@@ -135,12 +143,14 @@ export function flushUndo(unloading = false): void {
   clearTimeout(u.timer); UNDO.pending = null; undoUI.hide();
   if (unloading) transport.writeOnUnload(u.coll, u.id, u.data);
   else transport.write(u.coll, u.id, u.data);
+  bekleyenDegisti();
 }
 export function undoLast(): void {
   const u = UNDO.pending;
   if (!u) return;
   clearTimeout(u.timer); UNDO.pending = null; undoUI.hide();
   applyLocal(u.coll, u.id, u.old); // hiç yazılmadı; yalnızca ekranı eski hâline döndür
+  bekleyenDegisti();
   if (u.onUndo) u.onUndo();
   notify("Geri alındı");
 }

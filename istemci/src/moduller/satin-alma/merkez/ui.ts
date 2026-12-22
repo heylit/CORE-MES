@@ -1062,6 +1062,13 @@ export function kararaOnayVer(r: PurchaseRequest, tur: "onay" | "ret", not: stri
   else { saveRequest(n, `Reddedildi: ${note}`); void yazimSonucu("requests", n.id).then((ok) => { if (ok) toast("Reddedildi, değerlendirmeye döndü"); }); }
   return true;
 }
+/** Satın alma yalnız öğrenilenleri yazar; teslim tarihi ve kaliteyi depo yazar (kullanıcı kararı 6). */
+export function ogrenilenleriKaydet(r: PurchaseRequest, metin: string): void {
+  if (!canWrite() || !r.award) return;
+  const n = clone(r); n.award!.lessons = metin.trim();
+  saveRequest(n, "Öğrenilenler güncellendi");
+  void yazimSonucu("requests", n.id).then((ok) => { if (ok) toast("Öğrenilenler kaydedildi"); });
+}
 export function eylemCalistir(act: string, veri: Record<string, string> = {}): void {
   const el = document.createElement("button");
   for (const [k, v] of Object.entries(veri)) el.dataset[k] = v;
@@ -1075,9 +1082,9 @@ export function go(page: Page, id?: string | null, tab?: string | null): void {
   if (page === "request" && id && talepYonlendirici?.(id, tab ?? null)) return;
   sayfayaGit(page, id, tab);
 }
-function sayfayaGit(page: Page, id?: string | null, tab?: string | null): void { partileriUnut(); takibiUnut(); V.page = page; V.id = id || null; V.tab = tab || null; V.siparis = null; V.siparisSekme = "kalemler"; UI.wDraft = null; $("#gres").hidden = true; render(); icerikBasinaKaydir(document.querySelector("[data-sa-merkez]")); }
+function sayfayaGit(page: Page, id?: string | null, tab?: string | null, siparis: string | null = null): void { partileriUnut(); takibiUnut(); V.page = page; V.id = id || null; V.tab = tab || null; V.siparis = siparis; V.siparisSekme = "kalemler"; UI.wDraft = null; $("#gres").hidden = true; render(); icerikBasinaKaydir(document.querySelector("[data-sa-merkez]")); }
 /** 4453: Siparişler listesinden tek siparişin sayfası (talebin içinde, yalnız o tedarikçinin siparişi). */
-export function siparisAc(talepId: string, teklifId: string): void { sayfayaGit("request", talepId, "order"); V.siparis = teklifId; render(); }
+export function siparisAc(talepId: string, teklifId: string): void { sayfayaGit("request", talepId, "order", teklifId); }
 document.addEventListener("click", (e) => {
   if (!kokIcinde(e)) return;
   const target = e.target as HTMLElement;
@@ -1100,7 +1107,10 @@ function reqAction(v: string, r: PurchaseRequest): void {
   if (v === "edit") requestModal(r);
   else if (v === "uncancel") openModal(`<div class="mh"><h2>İptali geri al</h2></div><div class="mb"><p class="small muted">Talep iptal edilmeden önceki durumuna döner; sipariş onaylı karar ister, Logo'da iptal edilmiş sipariş geri gelmez. Geri alma geçmişe gerekçesiyle yazılır.</p><label class="f"><span>Gerekçe</span><input type="text" id="ucx-reason" maxlength="500" aria-describedby="ucx-hata" placeholder="Örn. ihtiyaç yeniden doğdu"></label><p class="small bad" id="ucx-hata" role="alert" hidden>Gerekçe yazın.</p></div><div class="mf"><button class="btn primary" data-act="uncancel-req">İptali geri al</button><button class="btn ghost" data-act="close">Vazgeç</button></div>`, true);
   else if (v === "cancel") openModal(`<div class="mh"><h2>Talebi iptal et</h2></div><div class="mb"><label class="f"><span>İptal nedeni</span><input type="text" id="cx-reason" placeholder="Örn. ihtiyaç ortadan kalktı, stoktan karşılandı"></label></div><div class="mf"><button class="btn bad" data-act="cancel-req">İptal et</button><button class="btn ghost" data-act="close">Vazgeç</button></div>`, true);
-  else if (v === "delete") confirmModal(`${r.no} ${r.title} talebi ve tüm teklifleri silinecek; fiyat geçmişinden de çıkar. Kaydı hafızada tutmak için iptal etmeyi tercih edin.`, () => { persistUndoable("requests", r.id, null, `${r.no} silindi`, () => go("request", r.id)); go("requests"); });
+  else if (v === "delete") confirmModal(`${r.no} ${r.title} talebi ve tüm teklifleri silinecek; fiyat geçmişinden de çıkar. Kaydı hafızada tutmak için iptal etmeyi tercih edin.`, () => {
+    // Geri al, başka bir modüldeyken de basılabilir; talep yalnız satın alma açıkken yeniden açılır.
+    persistUndoable("requests", r.id, null, `${r.no} silindi`, () => { if (document.querySelector("[data-sa-merkez]")) go("request", r.id); }); go("requests");
+  });
 }
 
 function siparisAcilisi(el: HTMLElement, r: PurchaseRequest | null): { tur: "siparis-emri"; talepId: string; firmaId: number; firma: string } | null {
@@ -1177,11 +1187,6 @@ const ACTIONS: Record<string, Action> = {
   },
 
   /* teklif isteği */
-  "rfq": (_el, r) => {
-    if (!r) return; if (!(r.items || []).length) { toast("Önce kalem ekleyin."); return; }
-    // 4467 D4b: teklif isteme teklif toplama sayfasındadır (satın almacıda go oraya yönlenir).
-    go("request", r.id, "rfq");
-  },
   "copy-rfq": () => { void copyText(`Konu: ${$("#rfq-konu").textContent ?? ""}\n\n${$("#rfq-out").textContent ?? ""}`); },
   "rfq-form": (_el, r) => {
     if (!r || !S.istekFormu) return;
@@ -1369,13 +1374,6 @@ const ACTIONS: Record<string, Action> = {
     const late = a.expectedDate ? dayDiff(a.expectedDate, a.deliveredDate) : null;
     saveRequest(n, was ? "Teslim bilgileri güncellendi" : `Teslim alındı ${fmtDate(a.deliveredDate)}${late !== null && late > 0 ? `, ${late} gün gecikmeli` : late !== null ? ", zamanında" : ""}, kalite: ${QUALITY[a.quality!]}`);
     toast("Teslim kaydedildi; tedarikçi karnesi güncellendi");
-  },
-  // TMI: satın alma yalnız öğrenilenleri yazar; teslim tarihi ve kaliteyi depo yazar (kullanıcı kararı 6).
-  "save-lessons": (_el, r) => {
-    if (!canWrite() || !r || !r.award) return;
-    const n = clone(r); n.award!.lessons = $("#t-lessons").value.trim();
-    saveRequest(n, "Öğrenilenler güncellendi");
-    toast("Öğrenilenler kaydedildi");
   },
   "copy-summary": (_el, r) => { if (r) void copyText(summaryText(r)); },
   "csv": (_el, r) => { if (r) offerFile(`${r.no}-teklif-karsilastirma.csv`, csvFor(r)); },

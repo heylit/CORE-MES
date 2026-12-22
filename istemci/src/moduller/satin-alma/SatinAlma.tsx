@@ -1,72 +1,17 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
-import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { useBildirim } from '../../ortak/arayuz/Bildirim.tsx';
+import type { ReactNode } from 'react';
+import { Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { DurumKutusu, Sekmeler, type Sekme } from '../../ortak/arayuz/index.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { TaleplerimSayfasi } from './talep/TaleplerimSayfasi.tsx';
 import { SATIN_ALMA_OKUR } from './talep/TalepListesi.tsx';
 import { Vekaletler } from './onay/Vekaletler.tsx';
-import { FIYAT_GOREN_ISLEMLER, biriVarMi } from './fiyat-yetkisi.ts';
-import { MerkezEkrani } from './ekran/MerkezEkrani.tsx';
-import { BelgeEpostasiPenceresi, useBelgeEpostasiAcik, type BelgeEpostasiIstegi } from './ekran/BelgeEpostasiPenceresi.tsx';
-import { KopruBelgePenceresi } from './ekran/KopruBelgePenceresi.tsx';
-import type { BelgePenceresiAcilisi } from './merkez/belge-epostasi-kopru.ts';
-import { KayitsizFirmaPenceresi } from './ekran/KayitsizFirmaPenceresi.tsx';
-import { kayitsizFirmaKur, type KayitsizFirmaAcilisi } from './merkez/kayitsiz-firma-kopru.ts';
+import { Merkez } from './ekran/Merkez.tsx';
 import { OnayliListe } from './tedarikciler/OnayliListe.tsx';
 import { TedarikciDegerlendirme } from './tedarikciler/degerlendirme/index.tsx';
 import { DisOperasyonlar } from './dis-operasyon/DisOperasyonlar.tsx';
 import { KgFiyatlari } from './kg-fiyat/KgFiyatlari.tsx';
 import { SatinAlmaAnalizi } from './analiz/SatinAlmaAnalizi.tsx';
-import { acilisOku, merkezAdresi, merkeziBagla, type MerkezSayfasi } from './merkez/bagla.ts';
-import type { Role } from './merkez/roles.ts';
-
-// Her ikinci menü maddesi Satın Alma Merkezi'nin bir ekranını açar; arayüz prototipin kendisidir, menüyü kabuk çizer.
-function Merkez({ rol, sayfa, yol }: { rol: Role; sayfa: MerkezSayfasi; yol: string }) {
-  const kok = useRef<HTMLDivElement>(null);
-  const git = useNavigate();
-  const [adres] = useSearchParams();
-  const { data: kullanici } = useOturum();
-  const onaylayabilir = kullanici?.islemler.includes('satin-alma.onayla') ?? false;
-  const basamakYazar = kullanici?.islemler.includes('ayarlar.yaz') ?? false;
-  const yazar = kullanici?.islemler.includes('satin-alma.yaz') ?? false;
-  // 3401-1 a: yalnız satin-alma.oku (planlama) tam görür ama fiyatsız; merkez tutar yerine kilit çizer.
-  const fiyatGorur = kullanici === undefined || kullanici === null ? true : biriVarMi(kullanici.islemler, FIYAT_GOREN_ISLEMLER);
-  // Merkezin bildirimi ve geri al'ı kabuğun ortak bildirimidir.
-  const { bildir, kaldir } = useBildirim();
-  // Ortak parçalarla çizilen ekranlar (2412-2) merkezin iskeletindeki #sa-ekran'a taşınır; iskelet her bağlamada yeniden kurulur.
-  const [ekranYeri, ekranYeriYaz] = useState<HTMLElement | null>(null);
-  // 4441 madde 8 ve D9 (kullanıcı 17:31Z madde 7): merkezin ve React pencerelerinin E-posta düğmesi yazana her zaman bu pencereyi
-  // açar (doğrudan gönderim, ekli PDF); özellik ya da hesap eksikse pencere nedenini ve düzeltileceği yeri yazar, taslağa düşmez.
-  const epostaGorunur = useBelgeEpostasiAcik();
-  const [eposta, epostaYaz] = useState<BelgeEpostasiIstegi | null>(null);
-  // 4441: merkezin ekranları belge penceresini (Teklif Talep Formu, Sipariş Emri) köprüyle açar.
-  const [belge, belgeYaz] = useState<BelgePenceresiAcilisi | null>(null);
-  // 4661 a: kayıtlı olmayan firmaya sipariş verilmez; merkezin karar ve sipariş düğmeleri firmaya bağlama penceresini köprüyle açar.
-  const [kayitsiz, kayitsizYaz] = useState<KayitsizFirmaAcilisi | null>(null);
-  useEffect(() => { if (!yazar) return undefined; kayitsizFirmaKur(kayitsizYaz); return () => { kayitsizFirmaKur(null); }; }, [yazar]);
-  useEffect(() => {
-    const k = kok.current;
-    if (!k) return undefined;
-    const coz = merkeziBagla(k, {
-      rol, sayfa, yol, onaylayabilir, yazar, basamakYazar, fiyatGorur, git: (y, yerine) => { void git(y, { replace: yerine === true }); }, bildirim: { bildir, kaldir },
-      ...(epostaGorunur ? { belgeEpostasi: epostaYaz } : {}), belgePenceresi: belgeYaz,
-    });
-    ekranYeriYaz(k.querySelector<HTMLElement>('#sa-ekran'));
-    return () => { ekranYeriYaz(null); coz(); };
-  }, [rol, sayfa, yol, onaylayabilir, yazar, basamakYazar, fiyatGorur, git, bildir, kaldir, epostaGorunur]);
-  // Adresteki talep (Ctrl K 1237, geri ve ileri tuşu; 2412) ayrıntıyı açar; adreste talep kalmayınca ayrıntı kapanır.
-  useEffect(() => { merkezAdresi(acilisOku(adres)); }, [adres]);
-  return (
-    <>
-      <div ref={kok} className="sa-kok" />{ekranYeri && createPortal(<MerkezEkrani />, ekranYeri)}
-      <KopruBelgePenceresi istek={belge} kapat={() => { belgeYaz(null); }} eposta={epostaGorunur ? epostaYaz : undefined} />
-      <BelgeEpostasiPenceresi istek={eposta} kapat={() => { epostaYaz(null); }} />
-      {yazar && <KayitsizFirmaPenceresi acilis={kayitsiz} kapat={() => { kayitsizYaz(null); }} />}
-    </>
-  );
-}
+import { acilisOku } from './merkez/bagla.ts';
 
 // 4417: kök sayfanın kendi ekranı yok ("Bugün" kalktı). Satın almacı, okuyan ve talep açan Talepler'e; yazmayan onaylayan Onaylar'a gider.
 // Eski Bugün bağlantısının adresi (`?talep=&bolum=`, yer imi) korunur: talep aynı adımla açılır.
@@ -82,20 +27,16 @@ export function KokSayfasi() {
   return <Navigate to={{ pathname: yol, search }} replace />;
 }
 
-// 4414: Talepler herkesin tek sayfasıdır (TaleplerimSayfasi, tek tablo). Satın almanın teklif, karar ve sipariş işi (merkezin talep ayrıntısı)
-// bölümlü adresle açılır (`?talep=<id>&bolum=...`: RFQ ve sipariş no bağlantısı, iş tuşu, bildirim); ayrıntıdan dönünce adres temizlenir, tablo gelir.
-// 4417: bölümsüz `?talep=<id>` (arama, bağlantılar) talebin sayfasını açar. Merkez açıldıktan sonra kendi adresini bölümsüz yazar; adreste
-// talep kaldıkça merkez açık kalır (merkezde), yoksa ilk yazışta talebin sayfasına düşerdi.
+// 4414, 4681: Talepler herkesin tek sayfasıdır; liste ve talebin sayfası (TaleplerimSayfasi) satın almada da aynıdır. Bölümlü adres
+// (`?talep=<id>&bolum=...`: RFQ ve sipariş no bağlantısı, bildirim) ve sipariş adresi satın almada merkezi açar: teklif, karar ve sipariş
+// kendi sayfasına yönlenir. Bölümsüz `?talep=<id>` (arama, bağlantılar) her zaman talebin sayfasıdır.
 export function TaleplerSayfasi() {
   const { data: kullanici } = useOturum();
   const [adres] = useSearchParams();
-  const [merkezde, merkezdeYaz] = useState(false);
-  const satinAlma = kullanici?.islemler.some((i) => (SATIN_ALMA_OKUR as readonly string[]).includes(i)) === true;
-  const acilis = acilisOku(adres);
-  const merkez = satinAlma && acilis !== null && (acilis.bolum !== null || merkezde);
-  if (merkez !== merkezde) merkezdeYaz(merkez);
   if (!kullanici) return null;
-  if (merkez) return <Merkez rol="buyer" sayfa="requests" yol="/satin-alma/talepler" />;
+  const satinAlma = kullanici.islemler.some((i) => (SATIN_ALMA_OKUR as readonly string[]).includes(i));
+  const acilis = acilisOku(adres);
+  if (satinAlma && acilis !== null && (acilis.bolum !== null || acilis.siparis)) return <Merkez rol="buyer" sayfa="requests" yol="/satin-alma/talepler" />;
   return <TaleplerimSayfasi />;
 }
 export const TekliflerSayfasi = () => <Merkez rol="buyer" sayfa="rfqs" yol="/satin-alma/teklifler" />;

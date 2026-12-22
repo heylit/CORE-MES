@@ -8,7 +8,7 @@ import type { PurchaseRequest } from '../merkez/tipler.ts';
 import { DEFAULT_SETTINGS } from '../merkez/constants.ts';
 import { S, V, backend, bump } from '../merkez/store.ts';
 import { bildirimYoluKur } from '../merkez/ui.ts';
-import { TalepAyrinti } from './TalepAyrinti.tsx';
+import { SatinAlmaBantlari } from '../talep/SatinAlmaIslemleri.tsx';
 
 // 2414 a: sunucuda var olan birleştirme ve ayırma ekrandan çağrılır; koşullar ekranda aynıdır, red sunucunundur.
 function talep(id: string, no: string, ek: Partial<PurchaseRequest> = {}): PurchaseRequest {
@@ -39,7 +39,7 @@ describe('2414 a: birleşik talepte Ayır', () => {
   const birlesik = () => talep('z', 'ORN-ST-0233', { kaynaklar: [{ id: 'a', no: 'ORN-1', kalemIdleri: ['a-k'] }, { id: 'b', no: 'ORN-2', kalemIdleri: ['b-k'] }] });
   const ac = (r: PurchaseRequest, islemler: string[]) => {
     S.requests = { [r.id]: r }; V.page = 'request'; V.id = r.id; V.tab = 'items'; bump();
-    return ciz(<TalepAyrinti />, islemler);
+    return ciz(<SatinAlmaBantlari r={r} yazar={islemler.includes('satin-alma.yaz')} />, islemler);
   };
 
   it('Ayır onaydan sonra yalnız birleşik talebin kimliğiyle çağrılır; vazgeçilirse gitmez', async () => {
