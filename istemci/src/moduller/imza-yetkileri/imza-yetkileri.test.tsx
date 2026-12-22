@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { ImzaRevizyonu, ImzaYetkileriCevabi } from '#paylasilan/sozlesme/imza-yetkileri.ts';
 import { SAYFALAR, sayfaGorunurMu } from '#paylasilan/sayfalar.ts';
+import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { IKINCI_MENU_TANIMLARI, adresMaddesiKapaliMi, ikinciMenuyuSuz, menuMaddeleri } from '../../ortak/rota/ikinci-menu.ts';
 import { ImzaYetkileri } from './ImzaYetkileri.tsx';
 import { rotalar } from './rotalar.tsx';
@@ -22,9 +23,9 @@ function kur(oge: React.ReactNode, cevap: ImzaYetkileriCevabi | null, yol = '/on
   }));
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <QueryClientProvider client={istemci}><MemoryRouter initialEntries={[yol]}>
+    <QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter initialEntries={[yol]}>
       <Routes><Route path={yol} element={oge} /><Route path="/onaylar/imza-yetkileri" element={<ImzaYetkileri />} /></Routes>
-    </MemoryRouter></QueryClientProvider>,
+    </MemoryRouter></BildirimSaglayici></QueryClientProvider>,
   );
 }
 
