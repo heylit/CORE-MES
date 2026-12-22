@@ -890,6 +890,25 @@ export function konumTurDegisimEngeli(k: { kod: string; tur: KonumTuru; haritaGo
   return null;
 }
 
+// 4684: ekrandan pasife alma. Haritaya bağlı olmayan harita alanı türleri kapanır (haritadan silinen alanın konumu bağsız ve açık
+// kalır); sabit konum, raf gözü, istasyon, yolda ve kişi konumu buradan kapanmaz.
+export function konumKapatmaRetNedeni(k: { kod: string; tur: KonumTuru; haritaGozId: number | null; haritaAlanId: number | null; aktif: boolean }): string | null {
+  if (['KABUL', 'URETIM'].includes(k.kod)) return 'Sabit konum pasife alınamaz.';
+  if (k.tur === 'raf_gozu') return 'Raf gözü raftan kapatılır; rafı düzenleyin.';
+  if (k.haritaGozId !== null || k.haritaAlanId !== null) return 'Bu konum Fabrika Haritası\'na bağlı; buradan pasife alınmaz.';
+  if (!haritaAlaniMi(k.tur)) return 'Bu tür konum pasife alınmaz.';
+  return k.aktif ? null : 'Konum zaten pasif.';
+}
+// Pasif konum ekrandan açılamadığı için oraya giden teslim alınamaz, sayım farkı onaylanamaz, toplama listesi bitirilemez kalırdı.
+export interface KonumAcikIsi { yoldaTeslim: boolean; sayimFarki: boolean; toplamaHedefi: boolean }
+export function konumPasifEngeli(k: { satirSayisi: number } & KonumAcikIsi): string | null {
+  if (k.satirSayisi > 0) return 'Konumda stok var; önce taşıyın.';
+  if (k.yoldaTeslim) return 'Bu konuma yolda teslim var; önce teslim alın ya da iptal edin.';
+  if (k.sayimFarki) return 'Bu konumda onay bekleyen sayım farkı var; önce karara bağlayın.';
+  return k.toplamaHedefi ? 'Süren bir hazırlık listesi bu konuma toplanıyor; önce listeyi bitirin ya da iptal edin.' : null;
+}
+export const SON_KARANTINA_UYARISI = 'Başka açık karantina konumu yok. Kapatırsanız giriş kalite kontrolü isteyen mal kabul ve karantinaya giren fason dönüşü, Fabrika Haritası\'nda karantina alanı çizilene kadar yapılamaz.';
+
 // ---- Malzeme · Teslim (kart #1208) ------------------------------------------------------------------------------------------
 // STK-T1: istek açılışta depo konumlarındaki stok (serbest ve statülü) istenenden azsa "stok yok" durumunda açılır; depo ve satın
 // alma görür, istek yine karşılanabilir.

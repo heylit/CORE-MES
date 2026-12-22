@@ -104,6 +104,17 @@ export const konumGuncelle = (db: Db, id: number, surum: number, k: { kod: strin
   db.tek('UPDATE stok_konum SET kod = $3, ad = $4, tur = COALESCE($5, tur), surum = surum + 1 WHERE id = $1 AND surum = $2 RETURNING id', [id, surum, k.kod, k.ad, k.tur]);
 export const konumPasifYap = (db: Db, id: number, surum: number): Promise<{ id: number } | null> =>
   db.tek('UPDATE stok_konum SET aktif = false, surum = surum + 1 WHERE id = $1 AND surum = $2 RETURNING id', [id, surum]);
+// 4684: konuma bağlı açık iş; yolda teslimin kaynağında bakiye durduğu için yalnız hedefi aranır.
+export const konumAcikIsleri = async (db: Db, id: number): Promise<{ yoldaTeslim: boolean; sayimFarki: boolean; toplamaHedefi: boolean }> =>
+  (await db.tek<{ yoldaTeslim: boolean; sayimFarki: boolean; toplamaHedefi: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM stok_teslim WHERE durum = 'yolda' AND hedef_konum_id = $1) AS "yoldaTeslim",
+            EXISTS (SELECT 1 FROM stok_sayim_farki WHERE durum = 'bekliyor' AND konum_id = $1) AS "sayimFarki",
+            EXISTS (SELECT 1 FROM stok_toplama_hedefi h JOIN stok_toplama t ON t.id = h.toplama_id WHERE h.konum_id = $1 AND t.durum = 'topluyor') AS "toplamaHedefi"`, [id]))!;
+export const baskaKarantinaVarMi = async (db: Db, id: number): Promise<boolean> =>
+  (await db.tek("SELECT 1 FROM stok_konum WHERE aktif AND tur = 'karantina' AND id <> $1 LIMIT 1", [id])) !== null;
+// Konuma iş bağlayan yazım (teslim, sayım farkı, toplama hedefi) satırı kilitler: pasife alma ya onu görür ya da o pasifi görür.
+export const konumAcikKilitle = async (db: Db, id: number): Promise<boolean> =>
+  (await db.tek<{ aktif: boolean }>('SELECT aktif FROM stok_konum WHERE id = $1 FOR KEY SHARE', [id]))?.aktif === true;
 export const konumSayildi = (db: Db, id: number): Promise<unknown[]> =>
   db.sorgu('UPDATE stok_konum SET son_sayim = now(), surum = surum + 1 WHERE id = $1 RETURNING id', [id]);
 // ---- Fabrika Haritası eşlemesi (#686) ---------------------------------------------------------------------------------------------

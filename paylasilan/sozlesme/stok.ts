@@ -261,7 +261,9 @@ export type KonumlarCevabi = z.output<typeof konumlarCevabi>;
 export const gozOlcusu = z.object({ tur: z.enum(RAF_TURLERI), bolmeGenislikM: ondalikMetinSemasi, derinlikM: ondalikMetinSemasi, katAraligiM: ondalikMetinSemasi });
 export type GozOlcusu = z.output<typeof gozOlcusu>;
 // haritaYeri: bağlı gözün adresi (A12-03-2-1) ya da alanın adı; bağ yoksa null.
-export const konumAyrintiCevabi = z.object({ konum, raf: gozOlcusu.nullable(), bakiyeler: z.array(bakiyeSatiri), haritaYeri: z.string().nullable(), zemin: z.string().nullable() });
+export const konumAyrintiCevabi = z.object({ konum, raf: gozOlcusu.nullable(), bakiyeler: z.array(bakiyeSatiri), haritaYeri: z.string().nullable(), zemin: z.string().nullable(),
+  // 4684: pasife alma; null: bu konum buradan kapanmaz (düğme yok). engel kapatmayı durdurur, uyari onayla geçilir.
+  pasif: z.object({ engel: z.string().nullable(), uyari: z.string().nullable() }).nullable() });
 export type KonumAyrintiCevabi = z.output<typeof konumAyrintiCevabi>;
 // Konumdaki malzemeler (2224): bütün aktif konumlardaki artı bakiye, varsayılan sıra en uzun bekleyen önce.
 export const konumMalzemeleriSorgusu = z.object({
@@ -304,6 +306,10 @@ export const konumDuzenleGovdesi = z.object({
   tur: z.enum(ELLE_KONUM_TURLERI).optional(),
 });
 export type KonumDuzenleGovdesi = z.input<typeof konumDuzenleGovdesi>;
+// uyariOnay: ekranda gösterilen uyarı (son açık karantina) görülerek onaylandı.
+export const konumPasifGovdesi = z.object({ ...beklenenSurum, uyariOnay: z.boolean().optional() });
+export type KonumPasifGovdesi = z.input<typeof konumPasifGovdesi>;
+export type KonumPasifKomutu = z.output<typeof konumPasifGovdesi>;
 // Fabrika Haritası eşlemesi (kart #686): haritadaki göz ve stok alanları stok konumu olur; haritada silinen göz konumu kapanır.
 export const haritaEslemeCevabi = z.object({
   eklenen: z.number().int(), guncellenen: z.number().int(), kapatilan: z.number().int(),

@@ -12,7 +12,7 @@ import { binde, bindenMetin, cikisOnerisi, partiEtiketi, rotaSirala, ISTEK_GECIS
 import * as sorgular from '../sorgular.ts';
 import type { IstekHam } from '../sorgular.ts';
 import { dusumDenetle } from './hareket.ts';
-import { belgeNo, korumali, adlar, emirNoDe, emirNoHaritasi, aktifKonum, bakiyeDegistir, siraliKilitle, hareket, sktBugun } from './ortak.ts';
+import { belgeNo, korumali, adlar, emirNoDe, emirNoHaritasi, aktifKonum, konumAcikKilitle, bakiyeDegistir, siraliKilitle, hareket, sktBugun } from './ortak.ts';
 import { ISTASYON_ISTEGI, kalaniAc, istekIstasyonlari, istekKapsaminiDenetle, istasyonKonumuBul, toplamaHedefiGoster, type IstekKisisi } from './teslim.ts';
 import { rezerveyiAsmasin } from './uretim.ts';
 import { LOT_HEDEFI_ISTASYON, LOT_KARISIK_LISTE } from '../uretim-lotu-kurallar.ts';
@@ -87,7 +87,7 @@ export async function toplamaAc(db: Db, k: Kullanici, g: ToplamaAcKomutu): Promi
     const t = await sorgular.toplamaAc(db, await belgeNo(db, 'stok.toplama-no', 'stok_toplama'), g.ad, k.id);
     for (const x of kalemler) await sorgular.toplamaKalemiYaz(db, t, x.malzemeId, x.istenen, x.eksik);
     for (const [i, a] of sirali.entries()) await sorgular.toplamaAdimiYaz(db, { toplamaId: t, sira: i + 1, malzemeId: a.malzemeId, konumId: a.konumId, partiId: a.partiId, miktar: a.miktar });
-    if (hedef !== null) await sorgular.toplamaHedefiYaz(db, t, hedef);
+    if (hedef !== null) { await konumAcikKilitle(db, hedef); await sorgular.toplamaHedefiYaz(db, t, hedef); }
     for (const x of istekler) {
       if (!(await sorgular.toplamaIstegiBagla(db, t, x.id))) throw cakisma(`${x.no} başka bir listede; yenileyin.`);
       if (x.durum !== 'hazirlaniyor' && !(await sorgular.istekGecir(db, x.id, x.surum, { kaynaklar: ISTEK_GECIS_KAYNAKLARI.hazirla, durum: 'hazirlaniyor', karsilanan: null, kapatanKisiId: null }))) {

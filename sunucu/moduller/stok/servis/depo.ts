@@ -1,11 +1,11 @@
 import { type Db, kayitNoktasi } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
-import { bulunamadi, dogrulama, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
+import { bulunamadi, cakisma, dogrulama, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
 import type {
-  DepolarCevabi, LogoAmbarCevabi, Konum, KonumAyrintiCevabi, KonumListeSatiri, KonumlarListesi, Raf, RafAcKomutu, RafDuzenleKomutu, RafDuzenleCevabi, KonumDuzenleCevabi, RafMatrisiCevabi, RaflarListesi, YerlesimCevabi,
+  DepolarCevabi, LogoAmbarCevabi, Konum, KonumAyrintiCevabi, KonumListeSatiri, KonumlarListesi, Raf, RafAcKomutu, RafDuzenleKomutu, RafDuzenleCevabi, KonumDuzenleCevabi, KonumPasifKomutu, RafMatrisiCevabi, RaflarListesi, YerlesimCevabi,
   YerlesimKaydetKomutu, HaritaEslemeCevabi, HaritaOzetiCevabi, GozStoklariCevabi, GozOzetleriCevabi, KonumMalzemesi, KonumMalzemeleriListesi,
 } from '#paylasilan/sozlesme/stok.ts';
 import type { GozKalemi, GozKalemiKaydi, KayitCevabi, RafKaydi, RafKodlamaOnizlemeCevabi } from '#paylasilan/sozlesme/atolye.ts';
@@ -15,7 +15,7 @@ import {
   rafYenidenNumarala as haritaRafYenidenNumarala, type RafKodlamasi, gozKaleminBolumu, gozKalemiSil as haritaGozKalemiSil, gozKalemiYaz as haritaGozKalemiYaz, gozler as haritaGozleri, rafYerlesimiKaydet,
   zemin as haritaZemini, bolumHucreBoylari,
 } from '../../atolye/disari.ts';
-import { bolmeNo, rafGozleri, haritaPlani, haritaAlaniMi, depoKoduOner, deposuzBolumler, karePlani, kareMerkezi, kareKoduOner, kareyiKaplayan, type KareBolumu, konumTurDegisimEngeli, koduDegisenler, karantinaEksigi, type KarantinaEksigi, HARITADA_KABUL_YOK_UYARISI } from '../kurallar.ts';
+import { bolmeNo, rafGozleri, haritaPlani, haritaAlaniMi, depoKoduOner, deposuzBolumler, karePlani, kareMerkezi, kareKoduOner, kareyiKaplayan, type KareBolumu, konumTurDegisimEngeli, konumKapatmaRetNedeni, konumPasifEngeli, SON_KARANTINA_UYARISI, koduDegisenler, karantinaEksigi, type KarantinaEksigi, HARITADA_KABUL_YOK_UYARISI } from '../kurallar.ts';
 import { aktifIstasyonlar } from '../../istasyonlar/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import * as sorgular from '../sorgular.ts';
@@ -109,6 +109,7 @@ export async function konumAyrintisi(db: Db, id: number): Promise<KonumAyrintiCe
     konum, raf: konum.rafId === null ? null : await sorgular.konumunRafOlcusu(db, id), bakiyeler: b.map((x) => ({ ...bakiyeSatiri(x, ad, nolar), zemin })), zemin,
     haritaYeri: konum.haritaGozId !== null ? (await haritaGozAdresi(db, konum.haritaGozId))?.adres ?? null
       : konum.haritaAlanId !== null ? (await haritaAlanlari(db)).find((a) => a.id === konum.haritaAlanId)?.ad ?? null : null,
+    pasif: await konumPasifDurumu(db, konum),
   };
 }
 export async function konumMalzemeleri(db: Db, s: KonumMalzemeleriListesi): Promise<SayfaliListe<KonumMalzemesi>> {
@@ -138,11 +139,27 @@ export async function konumDuzenle(db: Db, id: number, g: { surum: number; kod: 
   await korumali(() => surumluGuncelle({ guncelle: () => sorgular.konumGuncelle(db, id, g.surum, { kod: g.kod, ad: g.ad ?? null, tur: g.tur ?? null }), varMi: () => sorgular.konumVarMi(db, id), bulunamadiIletisi: 'Konum bulunamadı.' }));
   return { konum: (await sorgular.konumBul(db, id))!, koduDegisenler: koduDegisenler(k ? [k] : [], await sorgular.kodDurumlari(db, { idler: [id] })) };
 }
-export async function konumPasif(db: Db, id: number, surum: number): Promise<{ konum: Konum }> {
-  const k = await sorgular.konumBul(db, id);
-  if (k && ['KABUL', 'URETIM'].includes(k.kod)) throw gecersiz('Sabit konum pasife alınamaz.');
-  if (k && k.tur === 'raf_gozu') throw gecersiz('Raf gözü raftan kapatılır; rafı düzenleyin.');
-  await korumali(() => surumluGuncelle({ guncelle: () => sorgular.konumPasifYap(db, id, surum), varMi: () => sorgular.konumVarMi(db, id), bulunamadiIletisi: 'Konum bulunamadı.' }));
+// 4684: ekranın düğmesi ve ucun reddi aynı kuraldan okur; kapatılamayan türde null döner (düğme yok).
+async function konumPasifDurumu(db: Db, k: Konum): Promise<KonumAyrintiCevabi['pasif']> {
+  if (konumKapatmaRetNedeni(k) !== null) return null;
+  const engel = konumPasifEngeli({ satirSayisi: k.satirSayisi, ...(await sorgular.konumAcikIsleri(db, k.id)) });
+  return { engel, uyari: engel === null && k.tur === 'karantina' && !(await sorgular.baskaKarantinaVarMi(db, k.id)) ? SON_KARANTINA_UYARISI : null };
+}
+export async function konumPasif(
+  db: Db, id: number, g: KonumPasifKomutu, denetimEki: (satirlar: readonly Record<string, string | number | boolean | null>[]) => void,
+): Promise<{ konum: Konum }> {
+  // Eşleme de konum açıp kapatır; aynı kilit son iki karantinanın aynı anda uyarısız kapanmasını da önler.
+  await islemKilidiAl(db, 'stok-harita-esleme');
+  if (!(await sorgular.konumBul(db, id, true))) throw bulunamadi('Konum bulunamadı.');
+  // Kilit beklenirken biten yazım ancak yeni ifadede görünür.
+  const k = (await sorgular.konumBul(db, id))!;
+  const ret = konumKapatmaRetNedeni(k);
+  if (ret !== null) throw gecersiz(ret);
+  const { engel, uyari } = (await konumPasifDurumu(db, k))!;
+  if (engel !== null) throw cakisma(engel);
+  if (uyari !== null && g.uyariOnay !== true) throw cakisma(`${uyari} Sayfayı yenileyip uyarıyla birlikte onaylayın.`);
+  await korumali(() => surumluGuncelle({ guncelle: () => sorgular.konumPasifYap(db, id, g.surum), varMi: () => sorgular.konumVarMi(db, id), bulunamadiIletisi: 'Konum bulunamadı.' }));
+  if (uyari !== null) denetimEki([{ konum: k.kod, sonKarantinaOnayi: true }]);
   return { konum: (await sorgular.konumBul(db, id))! };
 }
 
