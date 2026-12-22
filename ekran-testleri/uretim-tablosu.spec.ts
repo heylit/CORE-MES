@@ -31,7 +31,12 @@ test('yetkili kişi satırda sıradaki adımı görür; satır penceresi açıl�
   await page.keyboard.press('Escape');
   await page.getByRole('group', { name: 'Üretim özeti' }).getByRole('button', { name: /Sapan iş/ }).click();
   await page.getByRole('button', { name: /Açık sapmaları listele/ }).click();
-  await expect(page.getByRole('dialog', { name: 'Açık sapmalar' }).getByText('Canlı plan')).toBeVisible();
+  const sapmalar = page.getByRole('dialog', { name: 'Açık sapmalar' });
+  await expect(sapmalar.getByText('Canlı plan')).toBeVisible();
+  // Etiket kendi rengini taşır; varsayılan gri kural onu ezmez (4729).
+  const renkler = await sapmalar.getByText('Plan bayat').evaluate((e) => ['--c', '--uyari-ink', '--idle'].map((d) => getComputedStyle(e).getPropertyValue(d)));
+  expect(renkler[0]).toBe(renkler[1]);
+  expect(renkler[0]).not.toBe(renkler[2]);
   expect((await tasmaOlc(page)).belge, 'pencerede yatay taşma').toBeLessThanOrEqual(0);
   expect(ag.yazmalar.filter((y) => !y.startsWith('POST /api/arkon/iletiler'))).toEqual([]);
 });
