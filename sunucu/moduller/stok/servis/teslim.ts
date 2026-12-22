@@ -50,7 +50,7 @@ import { emirsizSatirlariBol, konumdakiSerbest, ucHane } from './rezerv-emri.ts'
 import { kartKalanlari, kartPayiniDenetle, kartPaylari, numarasizLotluKart, type KartPayiOku } from './kart-payi.ts';
 import {
   sarfEmriDenetle, emreKartiSagla, almadaKartiSagla, teslimGonder, kartaBagliYoldakiler, teslimAlabilir, teslimiKapat, istegiYenidenDene, adimStatusu, rezerveyiAsmasin, rezerveDegistir,
-  teslimYoldaBildir, yoldaGoreviniKapat,
+  emrinParcaBirimleri, teslimYoldaBildir, yoldaGoreviniKapat,
 } from './uretim.ts';
 
 // ---- Sepet (DEP-54: kişiye özel) ------------------------------------------------------------------------------------------
@@ -1252,8 +1252,11 @@ export async function istasyonSepetleri(db: Db, k: Kullanici, istasyonId: number
   const konumId = await sorgular.istasyonKonumu(db, ist.id);
   const teslimler = konumId === null ? [] : await sorgular.konumdanEmirTeslimleri(db, konumId, uretimEmriId);
   const kartlar = await malzemeOzetleri(db, teslimler.map((x) => x.malzemeId));
-  const edilen = teslimler.map((x) => ({ malzemeId: x.malzemeId, kod: kartlar.get(x.malzemeId)?.kod ?? null, miktar: x.miktar }));
-  return { istasyon: sepet.istasyon, gelen: { bekleyen, yolda: await teslimleriAdlandir(db, yolda) }, cikan: sepet.satirlar.filter((x) => x.uretimEmriId === uretimEmriId), edilen };
+  const edilen = teslimler.map((x) => ({ malzemeId: x.malzemeId, kod: kartlar.get(x.malzemeId)?.kod ?? null, statuId: x.statuId, miktar: x.miktar }));
+  const cikan = sepet.satirlar.filter((x) => x.uretimEmriId === uretimEmriId);
+  // Statülü satır yoksa birim sorulmaz: boş sepet dakikada bir okunur.
+  const parcaBirimleri = [...bekleyen, ...yolda, ...cikan, ...edilen].some((x) => x.statuId !== null) ? await emrinParcaBirimleri(db, uretimEmriId) : [];
+  return { istasyon: sepet.istasyon, gelen: { bekleyen, yolda: await teslimleriAdlandir(db, yolda) }, cikan, edilen, parcaBirimleri };
 }
 // 4569: terminalin Etiketler penceresi; kapsam istasyon sepetleriyle aynıdır. Üretim etiketi ile teslim etiketi tek listede, yeni önce.
 export async function istasyonEtiketleri(db: Db, k: Kullanici, istasyonId: number, uretimEmriId: number): Promise<IstasyonEtiketleriCevabi> {

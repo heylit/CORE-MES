@@ -1872,7 +1872,9 @@ export const istasyonSepetleriCevabi = z.object({
   gelen: z.object({ bekleyen: gelecekSepetCevabi.shape.satirlar, yolda: z.array(teslim) }),
   cikan: istasyonSepetiCevabi.shape.satirlar,
   // 4564: emrin bu istasyondan teslim edilen miktarı malzeme başına (yoldaki ve alınan; red ve iptal sayılmaz). Terminal adet birimlileri toplar.
-  edilen: z.array(z.object({ malzemeId: z.number().int(), kod: z.string().nullable(), miktar: ondalikMetinSemasi })),
+  edilen: z.array(z.object({ malzemeId: z.number().int(), kod: z.string().nullable(), statuId: kimlik.nullable().optional(), miktar: ondalikMetinSemasi })),
+  // 4698: emrin parçası stokta malzemesinin biriminde durur (ara adımda hammadde kg olabilir). birAdet: bir parçanın o satırdaki miktarı.
+  parcaBirimleri: z.array(z.object({ malzemeId: kimlik, statuId: kimlik.nullable(), birAdet: z.number().positive() })).optional(),
 });
 export type IstasyonSepetleriCevabi = z.output<typeof istasyonSepetleriCevabi>;
 // 4569: terminalin Etiketler penceresi. Emrin bu istasyondan basılan etiketleri: teslimsiz üretim etiketi (4570) ve teslim etiketi; yeni önce.

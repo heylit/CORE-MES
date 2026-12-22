@@ -311,6 +311,29 @@ export async function tasinanGirdileri(
   if (statuId === 'acilmamis') return [];
   return [{ malzemeId: tasinan.malzemeNo, statuId, birAdet: adetMiktari(1000n, tasinan.miktar, tasinan.bolen) }];
 }
+// 4698: emrin parçası stokta hangi birimle durur. Ara adımın statüsündeki parça taşınan malzemenin biriminde (kg, metre) durur; bir parça
+// `birAdet` kadardır. Adımın çıktı kartı ve emrin ürünü bir parça için birdir. Çok adım tek okumada çözülür, bitmiş adım da sayılır.
+export async function emrinParcaBirimleri(db: Db, uretimEmriId: number): Promise<{ malzemeId: number; statuId: number | null; birAdet: number }[]> {
+  const isEmriIdleri = (await emirlerinIsEmriIdleri(db, [uretimEmriId])).get(uretimEmriId) ?? [];
+  await adimlariHazirla(db, isEmriIdleri);
+  const malzemeNo = (await adimOkumasi.emirOzeti(db, uretimEmriId))?.malzemeNo ?? null;
+  if (malzemeNo === null) return [];
+  const l = new Map<string, { malzemeId: number; statuId: number | null; birAdet: number }>();
+  const ekle = (malzemeId: number, statuId: number | null, birAdet: number) => { if (birAdet > 0) l.set(`${malzemeId}:${statuId ?? ''}`, { malzemeId, statuId, birAdet }); };
+  ekle(malzemeNo, null, 1);
+  for (const id of isEmriIdleri) {
+    const bilgi = await adimBilgisi(db, id);
+    if (bilgi === null || bilgi.sonAdim) continue;
+    const { tasinan: duzTasinan, cikti } = await adimTasinani(db, malzemeNo, bilgi, uretimEmriId);
+    const c = await cikti(bilgi.opNo);
+    if (c !== null) { ekle(c, null, 1); continue; }
+    const dalli = await dalliTasima(db, malzemeNo, bilgi, uretimEmriId);
+    const tasinan = dalli === null ? duzTasinan : dalli.tasinan;
+    const statuId = tasinanStatusu === null ? null : await tasinanStatusu(db, { malzemeNo, opNo: bilgi.opNo, uretimEmriId });
+    if (tasinan !== null && typeof statuId === 'number') ekle(tasinan.malzemeNo, statuId, Number(tasinan.miktar) / Math.max(1, tasinan.bolen ?? 1));
+  }
+  return [...l.values()];
+}
 async function adimTasinanGirdileri(db: Db, uretimEmriId: number, malzemeNo: number, opNo: number): Promise<TasinanGirdi[]> {
   const isEmriId = (await adimliEmirAyrintisi(db, uretimEmriId)).isEmirleri.find((x) => x.opNo === opNo)?.id;
   const bilgi = isEmriId === undefined ? null : await adimBilgisi(db, isEmriId);

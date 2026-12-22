@@ -1034,7 +1034,13 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.deepEqual(await rezerve(), [[s10, 2.5], [s20, 7.5]], 'ayrılan statüyle birlikte ilerler');
     await terminal('/bitir', { saglamAdet: 3 });
 
+    // 4698: ara adım parçası hammaddenin biriminde (kg) durur; terminal bir parçalık miktarla adede çevirir. Bitmiş adımın birimi de okunur.
+    const sepetler = async (istasyonId: number) => istasyonSepetleriCevabi.parse((await istek('operator', 'GET', `/stok/teslim-kutusu/istasyon-sepetleri?istasyonId=${istasyonId}&uretimEmriId=${e}`)).govde);
+    const bSepeti = await sepetler(b.id);
+    assert.deepEqual(bSepeti.parcaBirimleri, [{ malzemeId: ym, statuId: null, birAdet: 1 }, { malzemeId: hm, statuId: s10, birAdet: 2.5 }, { malzemeId: hm, statuId: s20, birAdet: 2.5 }]);
+    assert.deepEqual(bSepeti.cikan.filter((x) => x.statuId === s20).map((x) => [x.malzemeId, x.miktar]), [[hm, '7.500']], '3 parça x 2,5 kg');
     await ilet(hm, b.id, c.id, s20, '7.5');
+    assert.deepEqual((await sepetler(b.id)).edilen.map((x) => [x.malzemeId, x.statuId, x.miktar]), [[hm, s20, '7.500']], 'teslim edilen statüsüyle gelir');
     // Kart #1418: eksik girdi bulunduğu yerden tek dokunuşla istenir; rotadaki önceki istasyondan alınır, kalanı depodan istenir.
     const iki = await gonder('depo', { malzemeId: hm2, miktar: '2', kaynak: { konumId: kabul }, hedef: { istasyonId: a.id } });
     assert.equal((await istek('operator', 'POST', `/stok/teslimler/${iki.govde.teslim.id}/teslim-al`, { surum: iki.govde.teslim.surum, alinan: '2' })).durum, 200);
@@ -1559,6 +1565,9 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     await terminal('/sayim', { tur: 'saglam', adet: 1 });
     assert.equal(await ayrilan(), 3);
     await terminal('/bitir', { saglamAdet: 3 });
+    // 4698: çıktılı adımın parçası çıktı kartıdır, bir parça bir birim; önceki adımın parçası hâlâ 2 kg'dır.
+    const sepetler = istasyonSepetleriCevabi.parse((await istek('operator', 'GET', `/stok/teslim-kutusu/istasyon-sepetleri?istasyonId=${b.id}&uretimEmriId=${e}`)).govde);
+    assert.deepEqual(sepetler.parcaBirimleri, [{ malzemeId: mm, statuId: null, birAdet: 1 }, { malzemeId: hm, statuId: s10, birAdet: 2 }, { malzemeId: ara, statuId: null, birAdet: 1 }]);
 
     await ilet(ara, b.id, c.id, null, '3');
     await terminal('/baslat');

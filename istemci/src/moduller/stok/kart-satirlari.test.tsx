@@ -6,7 +6,7 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { RefakatKartSatiri, RefakatPartisi, SepetCevabi, SepetSatiri, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { IsEmriniAc, KartSatirlari } from './KartSatirlari.tsx';
-import { DepoSepeti } from './Sepet.tsx';
+import { DepoSepeti, Sepet } from './Sepet.tsx';
 import { OkutmaSonucu } from './OkutmaSonucu.tsx';
 import { teslimGovdesi } from './okut-akisi.ts';
 import { json, ornekTeslim, sunucuKur } from './test-ortak.tsx';
@@ -98,6 +98,30 @@ describe('Sepetim (Soru 133)', () => {
     id: 3, malzemeId: 901, malzemeAd: 'Deneme sac', malzemeKod: 'HM-1', kaynakKonumId: 31, kaynakKonumKod: 'IST-T1', partiId: 40, partiEtiketi: 'LT-000040', miktar: '2', mevcut: '5',
     eklenme: '2026-10-23T09:00:00+03:00', refakat: { id: 12, etiket: 'UE-000001-P1' }, hedef: { konumId: 50, kod: 'IST-F2', ad: 'Freze 2', istasyonId: 4 },
   };
+  // 4698: aynı malzeme yeniden eklenince satır büyür. Kutu eski adette kalırsa içine girip çıkmak satırı eskiye döndürür.
+  it('Transfer sepeti: büyüyen satırda miktar kutusu izler, girip çıkmak yazmaz; yazılan adet kaydedilince kutu satıra döner', async () => {
+    let miktar = '3';
+    const istekler = sunucuKur({ ...OPERATOR, islemler: ['stok.istek', 'stok.transfer'] }, {
+      'GET /stok/sepet': () => json(200, { satirlar: [{ ...SATIR, mevcut: '50', miktar }] }),
+      'GET /stok/fisler': () => json(200, { satirlar: [], toplam: 0 }), 'GET /stok/hareketler': () => json(200, { satirlar: [], toplam: 0 }),
+      'POST /stok/sepet/satirlar/3/degistir': (g) => { miktar = (g as { miktar: string }).miktar; return json(200, { satirlar: [] }); },
+      'POST /stok/sepet/satirlar/3/sil': () => { miktar = '18.000'; return json(200, { satirlar: [] }); },
+    });
+    ciz(<Sepet gomulu />);
+    const kutu = () => screen.findByRole<HTMLInputElement>('textbox', { name: 'Miktar Deneme sac' });
+    expect((await kutu()).value).toBe('3');
+    // Herhangi bir stok komutu sepeti yeniden okutur; satır bu arada 18 olmuştur.
+    fireEvent.click(screen.getByRole('button', { name: 'Kaldır' }));
+    await waitFor(async () => expect((await kutu()).value).toBe('18'));
+    fireEvent.focus(await kutu());
+    fireEvent.blur(await kutu());
+    const yazilan = () => istekler.filter((i) => i.yol.endsWith('/degistir')).map((i) => i.govde);
+    expect(yazilan()).toEqual([]);
+    fireEvent.change(await kutu(), { target: { value: '7,50' } });
+    fireEvent.blur(await kutu());
+    await waitFor(() => expect(yazilan()).toEqual([{ miktar: '7.50' }]));
+    await waitFor(async () => expect((await kutu()).value).toBe('7,5'));
+  });
   it('operatör sepetini görür, Teslim et hedefli satırları gönderir; depo işleri (taşı, karta geç) yok', async () => {
     const istekler = sunucuKur(OPERATOR, {
       'GET /stok/sepet': () => json(200, { satirlar: [SATIR, { ...SATIR, id: 4, refakat: null, hedef: null }] }),

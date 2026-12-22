@@ -11,7 +11,7 @@ import { EmirSecici } from './EmirSecici.tsx';
 import { KonumSecici, type KonumSecimi } from './KonumSecici.tsx';
 import { MalzemeSecici } from './MalzemeSecici.tsx';
 import { AkisSeridi, type AkisAdimi } from './Hazirlik.tsx';
-import { hataMetni, korumaliPost, SayfaBasi, useIslem, useStokKomutu } from './ortak.tsx';
+import { hataMetni, korumaliPost, SayfaBasi, useIslem, useIzleyenGirdi, useStokKomutu } from './ortak.tsx';
 import { SepeteEklePenceresi } from './SepeteEkle.tsx';
 import { useAcilanKartBildirimi } from './kart-bildirimi.tsx';
 import { kartFazlalari } from './okut-akisi.ts';
@@ -20,9 +20,10 @@ import './stok.css';
 import { paneliAc } from './panel-olayi.ts';
 
 function MiktarHucresi({ s }: { s: SepetSatiri }) {
-  const [deger, setDeger] = useState(miktarMetni(s.miktar).replace(/\./g, ''));
-  const { komut } = useStokKomutu((g: { miktar: string }) => api.post<SepetCevabi>(`/stok/sepet/satirlar/${s.id}/degistir`, g), 'Miktar güncellendi.');
-  const kaydet = () => { const m = miktarGirdisi(deger); if (m !== s.miktar && (Number(m) > 0 || belirsizMiktarVar(m))) komut.mutate({ miktar: m }); };
+  // Aynı malzeme yeniden eklenince satır büyür; eski adette kalan kutu odaktan çıkarken satırı eskiye döndürürdü.
+  const [deger, setDeger, birak] = useIzleyenGirdi(miktarMetni(s.miktar).replace(/\./g, ''));
+  const { komut } = useStokKomutu((g: { miktar: string }) => api.post<SepetCevabi>(`/stok/sepet/satirlar/${s.id}/degistir`, g), 'Miktar güncellendi.', birak);
+  const kaydet = () => { const m = miktarGirdisi(deger); if (Number(m) !== Number(s.miktar) && (Number(m) > 0 || belirsizMiktarVar(m))) komut.mutate({ miktar: m }); };
   return <Girdi etiket={`Miktar ${s.malzemeAd ?? s.malzemeId}`} inputMode="decimal" value={deger} onChange={(e) => setDeger(e.target.value)} onBlur={kaydet} onKeyDown={(e) => { if (e.key === 'Enter') kaydet(); }} />;
 }
 

@@ -6,7 +6,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import type { IsMalzemeleriCevabi, TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { IsMalzemeleriCevabi, IstasyonSepetleriCevabi, TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -193,6 +193,13 @@ describe('stok: dallı rota (gerçek PostgreSQL)', () => {
     await sayim(k, 10, k.ist.a, '10');
     assert.equal((await sayim(k, 20, k.ist.b, '20')).uyari, null, '20 B parçası 10 HM2 çevirir');
     assert.equal(await bakiye(k.hm2, k.ist.b, k.s[20]!), 10);
+    // 4698: mamul başına 1 HM2'den iki B parçası çıkar; terminal bir parçayı 0,5 HM2 sayar. Birleştirmenin parçası emrin ürünüdür.
+    const sepetler = await istek<IstasyonSepetleriCevabi>('operator', 'GET', `/stok/teslim-kutusu/istasyon-sepetleri?istasyonId=${String(k.ist.b)}&uretimEmriId=${String(k.e)}`);
+    assert.equal(sepetler.durum, 200, JSON.stringify(sepetler.govde));
+    assert.deepEqual(sepetler.govde.parcaBirimleri, [
+      { malzemeId: k.urun, statuId: null, birAdet: 1 }, { malzemeId: k.hm1, statuId: k.s[10], birAdet: 0.6 },
+      { malzemeId: k.hm2, statuId: k.s[20], birAdet: 0.5 }, { malzemeId: k.urun, statuId: k.s[30], birAdet: 1 },
+    ]);
     await teslimEt({ malzemeId: k.hm1, miktar: '6', statuId: k.s[10], kaynak: { istasyonId: k.ist.a }, hedef: { istasyonId: k.ist.c } });
     await teslimEt({ malzemeId: k.hm2, miktar: '10', statuId: k.s[20], kaynak: { istasyonId: k.ist.b }, hedef: { istasyonId: k.ist.c } });
     assert.equal((await sayim(k, 30, k.ist.c, '9')).uyari, null);
