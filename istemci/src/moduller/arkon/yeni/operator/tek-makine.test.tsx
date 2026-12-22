@@ -30,7 +30,8 @@ const kur = (kim: Deneme, ...paketler: object[]): Istek[] => sunucuKur(kim, { be
 const baslatmalar = (l: Istek[]) => l.filter((i) => i.yol === '/arkon/kayitlar/events/ekle')
   .flatMap((i) => (i.govde as { satirlar?: { state?: string; mc?: unknown; mcs?: unknown }[] }).satirlar ?? []).filter((e) => e.state === 'running');
 const serit = (ad: string) => screen.findByRole('button', { name: ad }, { timeout: 10000 });
-const kutu = (baslik: string) => screen.findByTitle(baslik, undefined, { timeout: 10000 });
+// Tesis ayarı dosya içinde önbellektedir: sonraki testlerde kutu iş gelmeden çizilir ve "Makine seçilmedi" yazar. Önce iş beklenir.
+const kutu = async (baslik: string) => { await screen.findAllByText(PAKET.no, undefined, { timeout: 10000 }); return screen.findByTitle(baslik, undefined, { timeout: 10000 }); };
 const makine = (p: HTMLElement, kod: string) => within(p).getByRole('radio', { name: new RegExp(kod) });
 const secili = (p: HTMLElement) => within(p).queryAllByRole('radio', { checked: true }).map((x) => /MK-\d/.exec(x.textContent ?? '')?.[0]);
 
