@@ -67,6 +67,8 @@ async function bitir(): Promise<void> {
   fireEvent.click(b);
   fireEvent.click(b);
 }
+const HEDEF_DOLDU = /^Hedef doldu, işi bitir/;
+const fazla = () => screen.getByRole('button', { name: 'Fazla +1' });
 const arti = () => screen.getByRole('button', { name: 'İyi +1' });
 // Sayım iletisi "İyi parça +1 · <toplam>" sayının ekrana girdiğini söyler.
 const sayildi = async (n: number) => { expect(await screen.findByText(new RegExp(`\\+1 · ${String(n)}$`), undefined, { timeout: 10000 })).toBeTruthy(); };
@@ -78,6 +80,8 @@ describe('4213-3 B7 hedefe ulaşmadan bitirme', () => {
     await bitir();
     expect(await screen.findByText('İş emri tamamlandı', undefined, { timeout: 10000 })).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: 'Hedefe ulaşılmadı' })).toBeNull();
+    // 4695: sorulmadan biten eksik iş, bitiş özetinde eksiğini söyler.
+    expect(screen.getByText('Eksik').parentElement?.textContent).toContain('20');
   }, 40000);
 
   // 4273 madde 6: Gerekçeyle geç gerekçe ister; gerekçe CORE'a yazılınca iş biter.
@@ -169,11 +173,32 @@ describe('4213-3 B8 zorunlu talimat maddesi', () => {
 });
 
 describe('4213-3 B2 hedefi aşan sağlam sayım', () => {
-  it('Durdur: hedefe varınca +1 kapanır', async () => {
-    const { istekler } = kur({ [HEDEF]: 'durdur' }, 1);
+  // 4695: hedef dolunca +1'in yerine "Hedef doldu, işi bitir" gelir; Durdurur'da fazla sayım tuşu hiç çizilmez.
+  it('Durdur: hedefe varınca +1 kalkar, yerine "Hedef doldu, işi bitir" gelir ve işi bitirir', async () => {
+    const { istekler } = kur({ [HEDEF]: 'durdur', [BITIRME]: 'gec' }, 1);
+    await baslat(istekler);
+    expect(screen.queryByRole('button', { name: HEDEF_DOLDU })).toBeNull();
+    fireEvent.click(arti());
+    const b = await screen.findByRole('button', { name: HEDEF_DOLDU }, { timeout: 10000 });
+    expect(screen.queryByRole('button', { name: 'İyi +1' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Fazla +1' })).toBeNull();
+    expect(within(b.closest('[role=group]') as HTMLElement).getByRole('button', { name: /Hatalı|Hurda/ })).toBeTruthy();
+    fireEvent.click(b, { detail: 1 });
+    expect(screen.queryByText('İş emri tamamlandı')).toBeNull();
+    fireEvent.click(b);
+    fireEvent.click(b);
+    expect(await screen.findByText('İş emri tamamlandı', undefined, { timeout: 10000 })).toBeTruthy();
+    expect(screen.queryByText('Eksik')).toBeNull();
+  }, 40000);
+
+  it('sayım geri alınınca İyi +1 geri gelir', async () => {
+    const { istekler } = kur({ [HEDEF]: 'gec' }, 1);
     await baslat(istekler);
     fireEvent.click(arti());
-    await waitFor(() => { expect((arti() as HTMLButtonElement).disabled).toBe(true); }, { timeout: 10000 });
+    await screen.findByRole('button', { name: HEDEF_DOLDU }, { timeout: 10000 });
+    fireEvent.click(screen.getByRole('button', { name: 'İyi parça eksi bir' }));
+    await waitFor(() => { expect(arti()).toBeTruthy(); }, { timeout: 10000 });
+    expect(screen.queryByRole('button', { name: HEDEF_DOLDU })).toBeNull();
   }, 40000);
 
   it('Gerekçeyle geç: hedefte bir kez sorulur; gerekçeyle sayar, ikinci kez sorulmaz', async () => {
@@ -181,14 +206,14 @@ describe('4213-3 B2 hedefi aşan sağlam sayım', () => {
     await baslat(istekler);
     fireEvent.click(arti());
     await sayildi(1);
-    expect((arti() as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(arti());
+    expect((fazla() as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(fazla());
     const p = await screen.findByRole('dialog', { name: 'Hedef adede ulaşıldı' }, { timeout: 10000 });
     fireEvent.change(within(p).getByLabelText(/Gerekçe/), { target: { value: 'ORN fazla parça istendi' } });
     fireEvent.click(within(p).getByRole('button', { name: 'Gerekçeyle say' }));
     await sayildi(2);
     expect(gecisler).toEqual([expect.objectContaining({ kural: 'hedef-asimi', eylem: 'sayim', gerekce: 'ORN fazla parça istendi' })]);
-    fireEvent.click(arti());
+    fireEvent.click(fazla());
     await sayildi(3);
     expect(screen.queryByRole('dialog', { name: 'Hedef adede ulaşıldı' })).toBeNull();
   }, 40000);
@@ -197,7 +222,9 @@ describe('4213-3 B2 hedefi aşan sağlam sayım', () => {
     const { istekler } = kur({ [HEDEF]: 'gec' }, 1);
     await baslat(istekler);
     fireEvent.click(arti());
-    fireEvent.click(arti());
+    await sayildi(1);
+    expect(screen.getByRole('button', { name: HEDEF_DOLDU })).toBeTruthy();
+    fireEvent.click(fazla());
     await sayildi(2);
     expect(screen.queryByRole('dialog', { name: 'Hedef adede ulaşıldı' })).toBeNull();
   }, 40000);
@@ -336,7 +363,8 @@ describe('4213-3 B2 hedef üst sınırı (toplu giriş, sayı düzeltme)', () =>
     expect(g.getByText(/Sağlam en çok 2/)).toBeTruthy();
   }, 40000);
 
-  it('Direkt geç: toplu girişte kalandan fazla sağlam kaydedilir', async () => {
+  // 4695: aşan toplu giriş önce söyler ve kalanı önerir; ikinci Kaydet yazar.
+  it('Direkt geç: toplu girişte kalandan fazla sağlam uyarır, kalanı önerir, ikinci kayıtta yazılır', async () => {
     const { istekler } = kur({ [HEDEF]: 'gec' }, 2);
     await baslat(istekler);
     const g = await topluGrup();
@@ -345,6 +373,12 @@ describe('4213-3 B2 hedef üst sınırı (toplu giriş, sayı düzeltme)', () =>
     const k = g.getByRole('button', { name: /Kaydet/ }) as HTMLButtonElement;
     expect(k.disabled).toBe(false);
     fireEvent.click(k);
+    expect(g.getByRole('alert').textContent).toContain('Hedef 2, bu girişle 3 adet fazla olur.');
+    fireEvent.click(g.getByRole('button', { name: 'Kalan 2 adedi yaz' }));
+    expect((g.getByLabelText('Toplu sağlam') as HTMLInputElement).value).toBe('2');
+    expect(g.queryByRole('alert')).toBeNull();
+    fireEvent.change(g.getByLabelText('Toplu sağlam'), { target: { value: '5' } });
+    fireEvent.click(g.getByRole('button', { name: 'Doğru, kaydet' }));
     await waitFor(() => { expect(istekler.some((i) => i.yol === '/arkon/kayitlar/counts/ekle' && JSON.stringify(i.govde).includes('"delta":5'))).toBe(true); }, { timeout: 10000 });
   }, 40000);
 
@@ -365,6 +399,8 @@ describe('4213-3 B2 hedef üst sınırı (toplu giriş, sayı düzeltme)', () =>
     const onay = d.getByRole('button', { name: 'Onayla' }) as HTMLButtonElement;
     expect(onay.disabled).toBe(false);
     fireEvent.click(onay);
+    expect(d.getByText(/Hedef 2, bu girişle 7 adet fazla olur/)).toBeTruthy();
+    fireEvent.click(d.getByRole('button', { name: 'Onayla' }));
     await waitFor(() => { expect(istekler.some((i) => i.yol === '/arkon/kayitlar/counts/ekle' && JSON.stringify(i.govde).includes('"delta":9'))).toBe(true); }, { timeout: 10000 });
   }, 40000);
 });

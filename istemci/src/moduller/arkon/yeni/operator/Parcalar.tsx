@@ -18,7 +18,7 @@ import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import type { DurusGerceklesmesi } from '../cekirdek/vardiya.ts';
 import { yerel } from '../cekirdek/yerel.ts';
 import { useSimdi } from '../veri/baglam.ts';
-import { CAGRI_ASAMALARI, cagriTonu, hazirlikMetni, sabitDugmeler, tonDurumu, type DurumDugmesi } from './kurallar.ts';
+import { CAGRI_ASAMALARI, cagriTonu, hazirlikMetni, HEDEF_DOLDU_BITIR, sabitDugmeler, tonDurumu, type DurumDugmesi } from './kurallar.ts';
 import type { Cagri, Gorev, GorevEylemi, Is } from './tipler.ts';
 import { eksikleGonderildi } from '../hazirlik/kurallar.ts';
 
@@ -466,18 +466,21 @@ export function SayacKadrani({ is, etiket, birim, duzelt, cevrim, hatali, yanEti
 
 // alt: tuşun altındaki kısa satır (Hatalı −1'de silinecek kaydın nedeni ya da "Kaliteden düzeltilir").
 export interface SayimTusu { etiket: string; simge: 'plus' | 'minus' | 'trash' | 'layers'; ton: 'iyi' | 'hurda' | 'duz'; kapali: boolean; aria?: string; alt?: string; bas: () => void }
+function SayimTusuDugmesi({ tus: t }: { tus: SayimTusu }) {
+  return (
+    <button type="button" className="tc-ay1-tus" data-tur={t.ton} data-duzeltme={t.simge === 'minus' || undefined} disabled={t.kapali} onClick={t.bas} aria-label={t.aria}>
+      <Simge ad={t.simge} />{t.etiket}
+      {t.alt ? <span className="tc-ay1-tus-alt">{t.alt}</span> : null}
+    </button>
+  );
+}
 // 4637 F2: genişte tuşlar iki grupta; "Düzelt" grubunun başlığı görünür (−1 tuşları +1'lerden ayrı durur).
 export function SayimTuslari({ tuslar, etiket }: { tuslar: readonly SayimTusu[]; etiket?: string }) {
   if (!tuslar.length) return null;
   return (
     <div className="tc-ay1-tuslar" role="group" aria-label={etiket ?? 'Sayaç'} data-grup={etiket ? 'duzelt' : undefined}>
       {etiket ? <span className="tc-ay1-ust-yazi tc-ay1-tuslar-baslik">{etiket}</span> : null}
-      {tuslar.map((t) => (
-        <button key={t.etiket} type="button" className="tc-ay1-tus" data-tur={t.ton} data-duzeltme={t.simge === 'minus' || undefined} disabled={t.kapali} onClick={t.bas} aria-label={t.aria}>
-          <Simge ad={t.simge} />{t.etiket}
-          {t.alt ? <span className="tc-ay1-tus-alt">{t.alt}</span> : null}
-        </button>
-      ))}
+      {tuslar.map((t) => <SayimTusuDugmesi key={t.etiket} tus={t} />)}
     </div>
   );
 }
@@ -487,6 +490,15 @@ export function DevamTusu({ etiket, simge, kapali, bas }: { etiket: string; simg
   return (
     <div className="tc-ay1-tuslar" role="group" aria-label="Sayaç">
       <button type="button" className="tc-ay1-tus" data-tur="devam" disabled={kapali} onClick={bas}><Simge ad={simge} />{etiket}</button>
+    </div>
+  );
+}
+// 4695: hedef dolunca İyi +1'in yerindeki büyük tuş. Basılı tutulur: ardışık +1 dokunuşu işi yanlışlıkla bitirmesin.
+export function HedefDolduTuslari({ kapali, bitir, erken, tuslar }: { kapali: boolean; bitir: () => void; erken: () => void; tuslar: readonly SayimTusu[] }) {
+  return (
+    <div className="tc-ay1-tuslar" role="group" aria-label="Sayaç" data-hedef-doldu="">
+      <Orb simge="flag" etiket={HEDEF_DOLDU_BITIR} ton={tonDurumu('done')} disabled={kapali} basiliTutMs={1200} tetikle={bitir} erkenBirakinca={erken} />
+      {tuslar.map((t) => <SayimTusuDugmesi key={t.etiket} tus={t} />)}
     </div>
   );
 }
@@ -503,11 +515,13 @@ export function GeriAlIletisi({ metin, yap }: { metin: string; yap: () => void }
 const TOPLU_EN_COK_HANE = 6;
 /* ── toplu giriş: sağlam ve hurda adedi bir seferde; hurda varsa nedeni seçilir; ekranda hep açıktır ── */
 // 1044 a: TMI işinde ikinci alan "Hatalı"dır (parça kaliteye ayrılır, hurdayı kalite yazar); öteki işte "Hurda".
-export function TopluGiris({ kalan, kapali, kaydet, nedenler, hurdaEtiketi = 'Hurda', uyari }: {
+export function TopluGiris({ kalan, kapali, kaydet, nedenler, hurdaEtiketi = 'Hurda', uyari, oneri = null }: {
   kalan: number | null; kapali: boolean; kaydet: (g: { saglam: number; hurda: number; neden: string | null }) => boolean; nedenler: readonly ScrapReason[];
   hurdaEtiketi?: 'Hurda' | 'Hatalı';
   // Metin dönerse ilk Kaydet yalnız uyarıyı gösterir; aynı sayılarla ikinci Kaydet yazar (sayaç düzeltme penceresi gibi).
   uyari?: (g: { saglam: number; hurda: number }) => string | null;
+  // 4695: hedefe kalan adet; sağlam bunu aşınca tek dokunuşla kalan yazılır. null ya da 0: öneri yok.
+  oneri?: number | null;
 }) {
   const [sg, sgYaz] = useState('');
   const [hr, hrYaz] = useState('');
@@ -571,6 +585,9 @@ export function TopluGiris({ kalan, kapali, kaydet, nedenler, hurdaEtiketi = 'Hu
       ) : null}
       {hata && !bos ? <small className="tc-ay1-hata">{hata}</small> : null}
       {soru === null ? null : <p role="alert" className="tc-ay1-plan-farki"><Simge ad="alert" />{soru}</p>}
+      {oneri !== null && oneri > 0 && n.saglam > oneri ? (
+        <Dugme tur="ikincil" simge="check" disabled={kapali} onClick={() => sgYaz(String(oneri))}>{`Kalan ${sayi(oneri)} adedi yaz`}</Dugme>
+      ) : null}
       {/* 4637 D5 Arayüz: Kaydet tuş takımının (ve nedenin) altında tam genişlik; başparmak sırayla iner. */}
       <div className="tc-ay1-toplu-kaydet"><Dugme simge="check" disabled={kapali || bos || !!hata} onClick={kaydi}>{soru === null ? 'Kaydet' : 'Doğru, kaydet'}</Dugme></div>
     </div>

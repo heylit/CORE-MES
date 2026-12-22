@@ -514,6 +514,14 @@ export function cubukDugmeleri(durum: string, beklemede = false): SabitDugme[] {
 // SmartES sayımlı işte geniş tuş yoktur, bilgi yazar; Bitir alt sırada kalır (B2).
 export type TekTusOgesi = { tur: 'durum'; d: DurumDugmesi } | { tur: 'iyi' } | { tur: 'hurda' } | { tur: 'bilgi' };
 export interface TekTusDuzeni { genis: TekTusOgesi | null; yuvarlak: DurumDugmesi | null; alt: TekTusOgesi[] }
+// 4695: hedef dolunca terminal işi bitirmeye yönlendirir. Hedefsiz işte (0) dolu sayılmaz.
+export const hedefDoluMu = (o: Pick<Is, 'target' | 'good'>): boolean => o.target > 0 && o.good >= o.target;
+export const HEDEF_DOLDU_BITIR = 'Hedef doldu, işi bitir';
+export const FAZLA_ARTI = 'Fazla +1';
+// Hedefi aşan girişte (toplu giriş, sayı düzeltme) ikinci onaydan önce söylenen metin; aşmıyorsa null.
+export function fazlaMetni(yeniIyi: number, hedef: number): string | null {
+  return hedef > 0 && yeniIyi > hedef ? `Hedef ${sayi(hedef)}, bu girişle ${sayi(yeniIyi - hedef)} adet fazla olur.` : null;
+}
 // Hurda (hatalı) yalnız başlamış ve durmamış işte sayılır; hazırlık hurdası da sayılır (sayimKapaliNedeni).
 const HURDA_SAYILIR: ReadonlySet<string> = new Set(['running', 'paused', 'setup']);
 export function tekTusDuzeni(durum: string, s: {
@@ -529,7 +537,7 @@ export function tekTusDuzeni(durum: string, s: {
     if (s.smartesSayim) return { genis: { tur: 'bilgi' }, yuvarlak, alt: [...hurda, ...ogeler(bitir, durdur)] };
     if (s.hedefDolu && bitir) {
       const iyi: TekTusOgesi[] = s.iyiVar && s.hedefKipi !== 'durdur' ? [{ tur: 'iyi' }] : [];
-      return { genis: { tur: 'durum', d: bitir }, yuvarlak, alt: [...hurda, ...iyi, ...ogeler(durdur)] };
+      return { genis: { tur: 'durum', d: { ...bitir, etiket: HEDEF_DOLDU_BITIR } }, yuvarlak, alt: [...hurda, ...iyi, ...ogeler(durdur)] };
     }
     return { genis: s.iyiVar ? { tur: 'iyi' } : null, yuvarlak, alt: [...hurda, ...ogeler(bitir, durdur)] };
   }
@@ -679,12 +687,13 @@ export const kaliteYuzdesi = (o: Pick<Is, 'good' | 'scrap'>): string => (100 * o
 // Bitiş özetinin sayıları. TMI işinde operatör hurda yazmaz, hatalıyı kaliteye ayırır (1034): satır "Hatalı" olur, sayısı sunucunun
 // adım toplamıdır ve kalite oranına girer. Toplam bilinmiyorsa (null) sayı da oran da "—" kalır; sıfır uydurulmaz.
 export interface OzetSatiri { etiket: string; deger: string; ton?: 'durdu' }
-export function bitisOzeti(o: Pick<Is, 'good' | 'scrap'>, hatali: number | null | undefined, sayi: (n: number) => string, kararBekleyen = 0): OzetSatiri[] {
+export function bitisOzeti(o: Pick<Is, 'good' | 'scrap'>, hatali: number | null | undefined, sayi: (n: number) => string, kararBekleyen = 0, eksik = 0): OzetSatiri[] {
   // Karar bekleyen sağlam TMI'de henüz sağlam değildir (ilk parça kapısı): iyi parçanın kaçının beklediği aynı satırda söylenir.
   const iyi = { etiket: 'İyi parça', deger: kararBekleyen > 0 ? `${sayi(o.good)} (${sayi(kararBekleyen)} karar bekliyor)` : sayi(o.good) };
-  if (hatali === undefined) return [iyi, { etiket: 'Hurda', deger: String(o.scrap), ton: 'durdu' }, { etiket: 'Kalite', deger: `%${kaliteYuzdesi(o)}` }];
-  if (hatali === null) return [iyi, { etiket: 'Hatalı', deger: '—', ton: 'durdu' }, { etiket: 'Kalite', deger: '—' }];
-  return [iyi, { etiket: 'Hatalı', deger: String(hatali), ton: 'durdu' }, { etiket: 'Kalite', deger: `%${kaliteYuzdesi({ good: o.good, scrap: hatali })}` }];
+  const eksikSatiri: OzetSatiri[] = eksik > 0 ? [{ etiket: 'Eksik', deger: sayi(eksik), ton: 'durdu' }] : [];
+  if (hatali === undefined) return [iyi, ...eksikSatiri, { etiket: 'Hurda', deger: String(o.scrap), ton: 'durdu' }, { etiket: 'Kalite', deger: `%${kaliteYuzdesi(o)}` }];
+  if (hatali === null) return [iyi, ...eksikSatiri, { etiket: 'Hatalı', deger: '—', ton: 'durdu' }, { etiket: 'Kalite', deger: '—' }];
+  return [iyi, ...eksikSatiri, { etiket: 'Hatalı', deger: String(hatali), ton: 'durdu' }, { etiket: 'Kalite', deger: `%${kaliteYuzdesi({ good: o.good, scrap: hatali })}` }];
 }
 
 

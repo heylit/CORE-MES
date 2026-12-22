@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { TekTus } from './TekTus.tsx';
-import { simdiTekrariMi, tekTusDuzeni } from './kurallar.ts';
+import { fazlaMetni, hedefDoluMu, simdiTekrariMi, tekTusDuzeni } from './kurallar.ts';
 import type { SayimTusu } from './Parcalar.tsx';
 
 // 4294 (M14): telefonda tek tuş. Üst sıra geniş tuş (4649 a: yuvarlak Duraklat yok), alt sıra ikincil; çalışmayan düğme çizilmez;
@@ -64,20 +64,20 @@ describe('tek tuş: hedef dolunca (T5)', () => {
     ['durdur', ['Hurda +1', 'Durdur']],
   ] as const)('hedef kipi %s: geniş tuş Bitir, alt sıra %j', (hedefKipi, alt) => {
     const c = ciz({ durum: 'running', hedefDolu: true, hedefKipi });
-    expect(c.ust).toEqual(['Bitir, basılı tutun']);
+    expect(c.ust).toEqual(['Hedef doldu, işi bitir, basılı tutun']);
     expect(c.yuvarlak).toEqual([]);
     expect(c.alt).toEqual(alt);
   });
   it('geniş Bitir tek dokunuşla bitirmez; erken bırakınca uyarır, 1,2 sn basılı tutunca bitirir', () => {
     vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'performance'] });
     const c = ciz({ durum: 'running', hedefDolu: true });
-    const bitir = within(c.grup!.querySelector<HTMLElement>('.tc-ay1-tektus-genis')!).getByRole('button', { name: /Bitir/ });
+    const bitir = within(c.grup!.querySelector<HTMLElement>('.tc-ay1-tektus-genis')!).getByRole('button', { name: /işi bitir/ });
     fireEvent.click(bitir, { detail: 1 });
     expect(c.eylemler).toEqual([]);
     fireEvent.pointerDown(bitir, { pointerId: 1 });
     act(() => { vi.advanceTimersByTime(400); });
     fireEvent.pointerUp(bitir, { pointerId: 1 });
-    expect(c.erkenler).toEqual(['Bitir']);
+    expect(c.erkenler).toEqual(['Hedef doldu, işi bitir']);
     expect(c.eylemler).toEqual([]);
     fireEvent.pointerDown(bitir, { pointerId: 1 });
     act(() => { vi.advanceTimersByTime(1300); });
@@ -140,5 +140,16 @@ describe('tek tuş: beklemedeki emir (4471 D2)', () => {
     const grup = screen.getByRole('group', { name: 'İş eylemleri' });
     expect(within(grup).getByRole('status').textContent).toContain('Malzeme bekleniyor (ORN-LOT gelmedi)');
     expect(within(grup).getByRole('button', { name: /İşi Başlat/ })).toHaveProperty('disabled', true);
+  });
+});
+
+describe('hedef dolu ve fazla giriş (4695)', () => {
+  it('hedefsiz iş dolu sayılmaz; hedefe varınca dolar', () => {
+    expect([[0, 0], [0, 5], [10, 9], [10, 10], [10, 11]].map(([target, good]) => hedefDoluMu({ target: target!, good: good! }))).toEqual([false, false, false, true, true]);
+  });
+  it('hedefe tam eşit ve hedefsiz giriş uyarmaz, bir fazlası uyarır', () => {
+    expect(fazlaMetni(10, 10)).toBeNull();
+    expect(fazlaMetni(5, 0)).toBeNull();
+    expect(fazlaMetni(11, 10)).toBe('Hedef 10, bu girişle 1 adet fazla olur.');
   });
 });
