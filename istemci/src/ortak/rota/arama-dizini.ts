@@ -1,6 +1,9 @@
 import { menudeGorunur, type Sayfa } from '#paylasilan/sayfalar.ts';
 import type { SimgeAdi } from '../tasarim/simgeler.ts';
+import { sadelestir } from '../veri/arama-metni.ts';
 import { ikinciMenuyuSuz, type IkinciMenu } from './ikinci-menu.ts';
+
+export { sadelestir };
 
 // Genel aramanın ilk adımı: sayfa ve ikinci menü maddeleri adla aranır, sunucuya gidilmez. Dizin kişinin gördüğü
 // sayfalardan ve yetkisinin yettiği maddelerden kurulur; göremediği yer sonuçta çıkmaz.
@@ -38,11 +41,6 @@ export function aramaDizini(sayfalar: readonly Sayfa[], menuler: readonly Ikinci
   }
   return dizin;
 }
-
-// Türkçe harfler ve büyük-küçük farkı yok sayılır: "cek" "Çek ve senet"i, "IS" "İş kutusu"nu bulur.
-const HARF: Record<string, string> = { ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u', â: 'a', î: 'i', û: 'u' };
-export const sadelestir = (metin: string): string =>
-  metin.toLocaleLowerCase('tr').replace(/[çğıöşüâîû]/g, (h) => HARF[h] ?? h).replace(/\s+/g, ' ').trim();
 
 // Liste kendi içinde kayar; sınır yalnız kayıtları aşağıya itmesin diyedir.
 const EN_COK_SONUC = 15;

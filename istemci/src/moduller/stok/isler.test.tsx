@@ -63,6 +63,26 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     await waitFor(() => expect(within(tablo()).queryByText('ORN sac kabul')).toBeNull());
     expect(within(tablo()).getByText('ORN mil isteği')).toBeTruthy();
   });
+  it('4690: iş malzeme koduyla ve Türkçe harf ayrılmadan bulunur; kod sütunu Miktar\'dan sonra, hiçbir işte kod yoksa çizilmez', async () => {
+    const DOLU = { ...KABUL, malzeme: 'ORN ALUMINYUM LEVHA', malzemeKod: 'ORN-HM-0412', miktar: '4', birim: 'kg' };
+    sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([DOLU, ISTEK])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
+    ac('/stok');
+    await screen.findByText('ORN sac kabul');
+    const basliklar = within(tablo()).getAllByRole('columnheader').map((h) => h.textContent?.trim());
+    expect(basliklar[basliklar.indexOf('Miktar') + 1]).toBe('Malzeme kodu');
+    for (const aranan of ['hm-0412', 'aluminyum levha']) {
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: aranan } });
+      await waitFor(() => expect(within(tablo()).queryByText('ORN mil isteği')).toBeNull());
+      expect(within(tablo()).getByText('ORN-HM-0412')).toBeTruthy();
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } });
+      await waitFor(() => expect(within(tablo()).getByText('ORN mil isteği')).toBeTruthy());
+    }
+    cleanup();
+    sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([KABUL])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
+    ac('/stok');
+    await screen.findByText('ORN sac kabul');
+    expect(within(tablo()).queryByRole('columnheader', { name: /Malzeme kodu/ })).toBeNull();
+  });
   it('4643: Kalite, Ölçü ve Lot kalitesi sütunları malzemenin yanında; hiçbir işte yoksa çizilmez', async () => {
     const DOLU = { ...KABUL, malzeme: 'ORN çubuk', kalite: 'S235 deneme', olcu: 'Ø50×3000 mm', lotKalite: 'karar_bekliyor' as const };
     sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([DOLU, ISTEK])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
