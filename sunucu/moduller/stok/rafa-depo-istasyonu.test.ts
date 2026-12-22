@@ -7,7 +7,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { IstasyonTipi } from '#paylasilan/sozlesme/istasyonlar.ts';
-import { islerCevabi, rafaYerlestirCevabi, type HareketCevabi, type TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { isMalzemeleriCevabi, islerCevabi, rafaYerlestirCevabi, type HareketCevabi, type TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -19,6 +19,7 @@ import { malKabulAlaniCiz } from '../../test-ortak.ts';
 import { adimNeredenYerleri } from './disari.ts';
 import { DEPODAKI_ADIM_PARCASI, RAFA_KABULDE_DEGIL, RAFA_KALITE_BEKLIYOR, RAFA_RED } from './kurallar.ts';
 import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet, kaliteDegistir } from './servis.ts';
+import { bakiyeDegistir, hareket } from './servis/ortak.ts';
 import * as sorgular from './sorgular.ts';
 
 // 4685: tipi "depo" olan istasyona teslim edilen parça "Rafa yerleştir" işine düşer, statüsü ve emriyle rafa yerleşir, rafta sonraki
@@ -99,6 +100,15 @@ describe('stok: depo istasyonundan rafa yerleştirme (gerçek PostgreSQL)', { ti
   const yerlestir = (id: number, hedefKonumId: number, miktar: number) => istek<HareketCevabi>('depo', 'POST', '/stok/rafa-yerlestir', { bakiyeId: id, hedefKonumId, miktar: String(miktar) });
   const paylar = async (idler: readonly number[]) => (await o().vt.sorgu<{ e: number | null; m: string }>(
     'SELECT uretim_emri_id AS e, miktar::text AS m FROM stok_hareketi WHERE id = ANY($1::bigint[]) ORDER BY id', [idler])).map((h) => [h.e, Number(h.m)]);
+  // Emrin bir yere yazılmış girişi: defter satırı ve bakiyesi.
+  const emirGirisi = (emirId: number, g: { konumId: number; partiId: number; statuId?: number; kalite?: 'sartli'; miktar: number }) => o().vt.tx(async (db) => {
+    const statuId = g.statuId ?? statu.get(10)!;
+    await sorgular.hareketYaz(db, hareket({
+      tur: 'giris', girisKaynagi: 'uretim', malzemeId: hm, miktar: String(g.miktar), kisiId: kisiler.get('yonetici')!, partiId: g.partiId, partiSecimi: 'kisi',
+      hedefKonumId: g.konumId, hedefStatuId: statuId, ...(g.kalite === undefined ? {} : { hedefKaliteDurumu: g.kalite }), uretimEmriId: emirId,
+    }));
+    await bakiyeDegistir(db, { malzemeId: hm, konumId: g.konumId, partiId: g.partiId, statuId, kaliteDurumu: g.kalite ?? 'serbest', fark: BigInt(g.miktar) * 1000n });
+  });
   const fasonGidis = (e: Emir, adet: number) =>
     istek<{ tasinamayan?: number | null }>('depo', 'POST', `/adimli-emirler/${String(e.id)}/is-emirleri/${String(e.adimlar[1])}/fason-gidis`, { adet });
 
@@ -250,6 +260,11 @@ describe('stok: depo istasyonundan rafa yerleştirme (gerçek PostgreSQL)', { ti
     const raf = await goz();
     assert.equal((await yerlestir(id, raf, 4)).durum, 200, 'elle yerleştirme engellenmez');
     assert.equal(await bakiye(raf, statu.get(20)), 4);
+    // Terminalin iş malzemeleri (toplu okuma) parçayı raftaki yerinde gösterir.
+    const isler = await istek('yonetici', 'GET', `/stok/teslim-kutusu/is-malzemeleri?istasyonId=${String(depoIstasyonu)}`);
+    assert.equal(isler.durum, 200, JSON.stringify(isler.govde));
+    const paketleme = isMalzemeleriCevabi.parse(isler.govde).isler.find((x) => x.uretimEmriId === e.id && x.opNo === 90);
+    assert.deepEqual(paketleme?.malzemeler.filter((m) => m.tasinan).flatMap((m) => m.yerler.map((y) => [y.konumId, Number(y.miktar)])), [[raf, 4]]);
 
     await o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, miktar, ilk_giris, konuma_gelis) VALUES ($1, $2, $3, NULL, 2, now(), now())", [hm, depoYeri, e.parti]);
     const teslimsiz = await bakiyeId(depoYeri, 'serbest', null);
@@ -295,6 +310,50 @@ describe('stok: depo istasyonundan rafa yerleştirme (gerçek PostgreSQL)', { ti
     assert.equal(red.durum, 200, JSON.stringify(red.govde));
     const gb2 = await fasonGidis(b, 2);
     assert.deepEqual([gb2.durum, gb2.govde.tasinamayan, await bakiye(raf)], [200, 1, 3], JSON.stringify(gb2.govde));
+  });
+
+  test('Risk K1: emrin payı yalnız yerleşen satırın kendisinden sayılır; başka konum, lot, statü ve kalitedeki emir harekete yazılmaz', async () => {
+    hm = await kart('hammadde');
+    const a = await emir(5);
+    await teslimEt(a, 5);
+    const satir = await bakiyeId(depoYeri);
+    const raf = await goz();
+    const baskaLot = await ekle("INSERT INTO stok_parti (malzeme_id, acan_kisi_id, lot_no) VALUES ($1, $2, 'ORN-DI-LOT-2') RETURNING id", [hm, kisiler.get('yonetici')]);
+    // Dört ayrı emir, her biri yerleşecek satırdan tek alanla ayrılan bir yerde.
+    const yerler = [
+      { konumId: raf, partiId: a.parti }, { konumId: depoYeri, partiId: baskaLot },
+      { konumId: depoYeri, partiId: a.parti, statuId: statu.get(20)! }, { konumId: depoYeri, partiId: a.parti, kalite: 'sartli' as const },
+    ];
+    for (const y of yerler) await emirGirisi((await emir(1, { ist: a.ist, parti: a.parti })).id, { ...y, miktar: 3 });
+    // Satırda emri bilinmeyen 3 parça daha vardır: süzgeç kaçarsa bu 3'e başka yerdeki emir yazılır.
+    await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = 8 WHERE id = $1', [satir]);
+    const y = await yerlestir(satir, raf, 8);
+    assert.equal(y.durum, 200, JSON.stringify(y.govde));
+    assert.deepEqual(await paylar(y.govde.hareketIdler), [[a.id, 5], [null, 3]]);
+  });
+
+  test('Risk K2: fason emrin yalnız serbest ve aynı statüdeki payını alır; pay bakiyeyi aşmaz', async () => {
+    hm = await kart('hammadde');
+    const a = await emir(5);
+    const b = await emir(5, { ist: a.ist, parti: a.parti });
+    // A gözde 3 serbest, 2 şartlı ve 2 başka statüde; aynı satırda B'nin 5 serbesti durur (bakiye 8).
+    await teslimEt(a, 5);
+    await o().vt.tx((db) => kaliteDegistir(db, kisiler.get('yonetici')!, {
+      malzemeId: hm, konumId: depoYeri, partiId: a.parti, statuId: statu.get(10)!, kaynak: 'serbest', hedef: 'sartli', miktar: 2000n, uretimEmriId: a.id, aciklama: 'ORN kalite',
+    }));
+    const raf = await goz();
+    assert.equal((await yerlestir(await bakiyeId(depoYeri), raf, 3)).durum, 200);
+    assert.equal((await yerlestir(await bakiyeId(depoYeri, 'sartli'), raf, 2)).durum, 200);
+    await emirGirisi(a.id, { konumId: raf, partiId: a.parti, statuId: statu.get(20)!, miktar: 2 });
+    await teslimEt(b, 5);
+    assert.equal((await yerlestir(await bakiyeId(depoYeri), raf, 5)).durum, 200);
+    assert.equal(await bakiye(raf), 8);
+    const ga = await fasonGidis(a, 5);
+    assert.deepEqual([ga.durum, ga.govde.tasinamayan, await bakiye(raf), await bakiye(raf, statu.get(10), 'sartli')], [200, 2, 5, 2], JSON.stringify(ga.govde));
+    // B'nin 5'inden 2'si emirsiz çıkmış: net 5, bakiye 3. Olandan fazlası alınmaz, bakiye eksiye düşmez.
+    await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = 3 WHERE id = $1', [await bakiyeId(raf)]);
+    const gb = await fasonGidis(b, 5);
+    assert.deepEqual([gb.durum, gb.govde.tasinamayan, await bakiye(raf)], [200, 2, 0], JSON.stringify(gb.govde));
   });
 
   test('rafa konmadan depo istasyonundan da fasona gider; raftaki parça istasyona teslimle döner; farklı Logo ambarında tek ambar fişi', async () => {
