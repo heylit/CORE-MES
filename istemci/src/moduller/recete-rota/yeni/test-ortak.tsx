@@ -175,7 +175,7 @@ function ueSar(adres: string, icerik: ReactNode) {
 
 function GidilenAdres() {
   const yer = useLocation();
-  const durum = yer.state as { taslak?: readonly { malzeme: { kod: string }; miktar: number; gerekenTarih: string; emirler: string[] }[]; uretimEmriId?: number } | null;
+  const durum = yer.state as { taslak?: readonly { malzeme: { kod: string }; miktar: number; gerekenTarih: string | null; emirler: string[] }[]; uretimEmriId?: number } | null;
   const taslak = durum?.taslak;
   return (
     <>

@@ -38,7 +38,7 @@ const PLAN_TALEBI: OnTalep = {
 };
 const SATIS_TALEBI: OnTalep = {
   kaynak: 'siparis', siparisSatiriId: 81, siparisId: 8, siparisNo: 'ORN-SS-008', musteriAdi: 'Deneme Müşteri', malzeme: { no: 7, kod: 'HM-00007', ad: 'Deneme rulman' },
-  miktar: '4.5', birim: 'adet', gerekenTarih: '2026-11-20',
+  miktar: '4.5', birim: 'adet', gerekenTarih: null, musteriTermini: '2026-11-20',
 };
 let onListe: OnTalepleriCevabi = ON_TALEPLER;
 let kartListesi: MalzemeSecenekleriCevabi = KARTLAR;
@@ -252,7 +252,7 @@ describe('Ana sayfadan talep (#375)', () => {
     expect(hucre(kalem, 'Deneme çubuk', 'istenen')).toBe(g('2026-12-10'));
     expect(kalem.getByTitle('En geç payın günü').textContent).toBe('2 firmada');
   });
-  it('4702: talebin sayfasında müşteri termini ayrı yazılır; ihtiyaç tarihi yetişmiyorsa uyarır; emirsiz talepte hiç görünmez', async () => {
+  it('4702: talebin sayfasında sipariş termini ayrı yazılır; ihtiyaç tarihi yetişmiyorsa uyarır; emirsiz talepte hiç görünmez', async () => {
     const g = (s: string) => new Date(`${s}T00:00:00`).toLocaleDateString('tr-TR');
     const k = (ad: string, ihtiyacTarihi: string, ek: Partial<Talebim['kalemler'][number]>): Talebim['kalemler'][number] =>
       ({ ad, miktar: '4', birim: 'adet', kartBekliyor: false, uygulanan: null, fasonAdim: null, ihtiyacTarihi, ...ek });
@@ -267,12 +267,12 @@ describe('Ana sayfadan talep (#375)', () => {
     const kalem = within(screen.getByRole('table', { name: 'ST-2026-001 kalemleri' }));
     expect(['Deneme çubuk', 'Deneme levha', 'Deneme flanş', 'Deneme burç'].map((ad) => hucre(kalem, ad, 'musteri')))
       .toEqual([`${g('2026-12-20')}ihtiyaç tarihi aynı gün, üretime süre kalmaz`, `${g('2026-12-20')}ihtiyaç tarihi 3 gün sonra`, g('2026-12-20'), BOS]);
-    const satir = screen.getByText('Müşteri termini', { selector: 'dt' }).parentElement;
-    expect(satir?.textContent).toBe(`Müşteri termini${g('2026-12-20')}ihtiyaç tarihi aynı gün, üretime süre kalmaz`);
+    const satir = screen.getByText('Sipariş termini', { selector: 'dt' }).parentElement;
+    expect(satir?.textContent).toBe(`Sipariş termini${g('2026-12-20')}ihtiyaç tarihi aynı gün, üretime süre kalmaz`);
     expect(screen.getByText('İhtiyaç tarihi', { selector: 'dt' }).parentElement?.textContent).toBe(`İhtiyaç tarihi${g('2026-12-20')}`);
     fireEvent.click(screen.getByRole('button', { name: /Taleplere dön/ }));
     await talebiAc('ST-2026-002');
-    expect(screen.queryByText('Müşteri termini')).toBeNull();
+    expect(screen.queryByText('Sipariş termini')).toBeNull();
   });
   it('SAT-78 (2871): talebin sayfasında kalem kg karşılığını gösterir; karşılığı olmayan kalemde boş', async () => {
     talepSayfasiKur([talep(1, { kalemler: [
@@ -676,7 +676,7 @@ describe('4414: Talepler tek sayfa (eski Taleplerim bölümleri)', () => {
     sar(<TaleplerimSayfasi />);
     expect(await screen.findByText('Siparişsiz gönderildi')).toBeTruthy();
     expect(screen.getByText(/4 adet firmada; dönüş için talebe çevirin/)).toBeTruthy();
-    expect(screen.getAllByText(/^Gidiş: bilinmiyor/)).toHaveLength(1);
+    expect(screen.getAllByText('Gidiş: planda yok')).toHaveLength(1);
     expect(screen.queryByText(/firmaya gönderilmemiş/)).toBeNull();
     expect(screen.getAllByText('Geç kalıyor'), 'gönderilmiş adımda gidiş aciliyeti yazılmaz').toHaveLength(1);
     expect(screen.getAllByText(/Deneme Fason A · ~4 gün/)).toHaveLength(2);
@@ -768,13 +768,28 @@ describe('4414: Talepler tek sayfa (eski Taleplerim bölümleri)', () => {
     fireEvent.click(form.getByRole('button', { name: /^Kalem 1 ayrıntı/ }));
     expect(form.getByText(/Kart siparişteki karttır/)).toBeTruthy();
     expect(form.queryByRole('button', { name: /kartı değiştir/ })).toBeNull();
-    expect((form.getByLabelText('İhtiyaç tarihi') as HTMLInputElement).value).toBe('2026-11-20');
+    expect((form.getByLabelText('İhtiyaç tarihi') as HTMLInputElement).value).toBe('');
     fireEvent.click(form.getByRole('button', { name: 'Talebi gönder' }));
     await screen.findByText('ST-2026-042 açıldı; satın almaya düştü.');
     const g = cagrilar.find((c) => c.yol === '/satin-alma-talepleri/hizli-ac')!.govde as Record<string, unknown>;
     expect([g.tur, g.kalemler]).toEqual(['malzeme', [
       { malzemeNo: 7, ad: '', birim: '', miktar: '4.5', aciklama: '', uygulananMalzemeNo: null, isEmriId: null, satisSiparisSatiriId: 81 },
     ]]);
+  });
+
+  it('4702: planda olmayan ön talepte sipariş termini tarih yerine geçmez, bilgi olarak yazılır; talebe çevrilince kalemin tarihi boş gider', async () => {
+    onListe = { onTalepler: [{ ...ON_TALEP, gerekenTarih: null, gidis: null, musteriTermini: '2026-12-20' }, SATIS_TALEBI, PLAN_TALEBI], yoksayilanlar: [] };
+    sunucuKur();
+    sar(<TaleplerimSayfasi />);
+    await screen.findByText('UE-000031 Op 30 Deneme ısıl işlem');
+    const g = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('tr-TR');
+    expect(screen.getAllByRole('button', { name: 'Talebe çevir' }).map((b) => b.closest('tr')!.querySelector('td[data-baslik="İhtiyaç tarihi"]')?.textContent))
+      .toEqual([`Sipariş termini ${g('2026-12-20')}`, `Sipariş termini ${g('2026-11-20')}`, g('2026-11-10')]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Talebe çevir' })[1]!);
+    const form = within(await screen.findByRole('dialog', { name: 'Yeni talep' }));
+    expect((form.getByLabelText('İhtiyaç tarihi') as HTMLInputElement).value).toBe('');
+    expect((form.getByLabelText('Kalemin ihtiyaç tarihi') as HTMLInputElement).value).toBe('');
+    expect(form.getByText(`Sipariş termini ${g('2026-11-20')}`)).toBeTruthy();
   });
 
   it('3429-3 F3: "Ön talep" süzgecinde satış kalemi ile plan ihtiyacı tek talepte birleşir', async () => {

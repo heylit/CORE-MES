@@ -33,7 +33,7 @@ export function MusteriTermini({ termin, ihtiyac }: { termin: string; ihtiyac: s
   const uyari = musteriTerminiUyarisi(termin, ihtiyac);
   return (
     <span className="sa-talep-kalem-hucre">
-      <span>{gunYaz(termin)}</span>
+      <span title="Müşteri siparişinin termini">{gunYaz(termin)}</span>
       {uyari !== null && <span className="sa-talep-gecikti">{uyari}</span>}
     </span>
   );

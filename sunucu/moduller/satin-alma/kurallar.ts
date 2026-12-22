@@ -1603,7 +1603,7 @@ export function fasonTerminUyumu(gecmis: readonly FasonGecmisiSatiri[]): FasonTe
 
 // 898 a: kalemin bağları (uygulanan parça ve fason adım) ayrı okunur; tam talep görünümüne girmez. Bağı olmayan kalemde ikisi de null.
 // kendi: 3462 a kalemin talepten farklı termini ve emri (yalnız farklı olanda gelir). rezerveEdilmez: 4680 "Emre rezerve et" kaldırılmış.
-export interface KalemBagi { uygulanan: string | null; uygulananRevizyon?: string | null; uygulananKod?: string | null; uygulananAd?: string | null; fasonAdim: string | null; kendi?: { ihtiyacTarihi: string | null; uretimEmriId: number | null; uretimEmriNo: string | null }; satis?: boolean; rezerveEdilmez?: boolean }
+export interface KalemBagi { uygulanan: string | null; uygulananRevizyon?: string | null; uygulananKod?: string | null; uygulananAd?: string | null; fasonAdim: string | null; kendi?: { ihtiyacTarihi: string | null; uretimEmriId: number | null; uretimEmriNo: string | null }; satis?: boolean; musteriTermini?: string; rezerveEdilmez?: boolean }
 // 3121: kalemin kartından kalite, durum, işlem ve ölçü; kartsız kalemde null.
 // 3133: kalem satırında kartın dört sütunu (kalite, durum, işlem, ölçü), açıklaması ve kart föyündeki ayrıntı listesi.
 export interface KalemOzelligi {
@@ -1682,6 +1682,7 @@ export function talebim(
     kaynak: t.kalemler.some((k) => bag(k.id).fasonAdim !== null) ? 'fason' : 'elle',
     kalemler: t.kalemler.map((k) => ({ id: k.id, aciklama: k.ozellik, ad: k.ad, miktar: k.miktar, birim: k.birim, kartBekliyor: k.katalogId === null,
       uygulanan: bag(k.id).uygulanan, ...(bag(k.id).uygulananRevizyon ? { uygulananRevizyon: bag(k.id).uygulananRevizyon } : {}), ...(bag(k.id).uygulananKod ? { uygulananKod: bag(k.id).uygulananKod, uygulananAd: bag(k.id).uygulananAd ?? null } : {}), fasonAdim: bag(k.id).fasonAdim, ...kalemTerminEmriGorunumu(t, bag(k.id).kendi), siparisTermini: siparisTerminleri.get(k.id)?.gun ?? null, gelenMiktar: gelenler.get(k.id) ?? null, ...(siparisTerminleri.has(k.id) ? { siparisPayAdedi: siparisTerminleri.get(k.id)!.pay } : {}), karsilik: karsiliklar.get(k.id) ?? null, malzeme: talepEdeneOzelligi(ozellikler.get(k.id)), ...kabuller.get(k.id),
+      ...(bag(k.id).musteriTermini === undefined ? {} : { musteriTermini: bag(k.id).musteriTermini }),
       ...(bag(k.id).rezerveEdilmez === true ? { emreRezerve: false } : {}),
       ...(sartli.has(k.id) ? { sartliAlternatifler: sartli.get(k.id)! } : {}) })),
   };
@@ -1971,25 +1972,29 @@ export function parcaKarsiligi(miktar: string | null, birim: string, kart: { sto
 export const kalemKarsiligi = (miktar: string | null, birim: string, kart: { stokBirimi: string | null; birimKg: number | null } | undefined): BirimKarsiligi | null =>
   birimKarsiligi(miktar, birim, kart) ?? parcaKarsiligi(miktar, birim, kart);
 
-// 3709: fason adımın gidişi (firmaya çıkış) planın başlangıcıdır; saklanmaz. Plana girmemiş adımda en geç gidiş = gereken dönüş - termin günü
-// (kaynak "hesap"). Gereken tarih ya da termin günü yoksa gidiş null: sıfır uydurulmaz.
-export interface FasonGidisi { gidis: string | null; kaynak: 'plan' | 'hesap' | null }
-export function fasonGidisi(g: { planGidis: string | null; gerekenTarih: string | null; terminGun: number | null }): FasonGidisi {
-  if (g.planGidis !== null) return { gidis: g.planGidis, kaynak: 'plan' };
-  if (g.gerekenTarih === null || g.terminGun === null) return { gidis: null, kaynak: null };
-  const t = new Date(`${g.gerekenTarih}T00:00:00Z`);
-  t.setUTCDate(t.getUTCDate() - g.terminGun);
-  return { gidis: t.toISOString().slice(0, 10), kaynak: 'hesap' };
+// 3709, 4702: fason adımın gidişi (firmaya çıkış) ve dönüşü canlı plandaki başlangıcı ile bitişidir (tesis günü); saklanmaz. Bölünmüş adımda
+// ilk gidiş ve son dönüş alınır. Planda olmayan adım haritada yoktur: gün emrin ya da siparişin termininden türetilmez.
+export interface FasonPlanGunleri { gidis: string; donus: string }
+export function fasonPlanGunleri(yerlesimler: readonly { isEmriId: number; baslangic: string; bitis: string }[], gunu: (zaman: string) => string): Map<number, FasonPlanGunleri> {
+  const m = new Map<number, FasonPlanGunleri>();
+  for (const y of yerlesimler) {
+    const [gidis, donus] = [gunu(y.baslangic), gunu(y.bitis)];
+    const o = m.get(y.isEmriId);
+    m.set(y.isEmriId, o === undefined ? { gidis, donus } : { gidis: gidis < o.gidis ? gidis : o.gidis, donus: donus > o.donus ? donus : o.donus });
+  }
+  return m;
 }
 
 // 898 a: fason ön talep. Bitmemiş fason iş emirlerinden siparişe ya da açık talebe bağlanmamış ve yoksayılmamış olanlar. 3918 b: firmaya
-// siparişsiz gönderilen adım da siparişe bağlanana kadar kalır; yoksa sipariş adıma bağlanamaz, dönüş mal kabulde eşleşmez. En erken gereken üstte; tarihsiz sonda.
+// siparişsiz gönderilen adım da siparişe bağlanana kadar kalır; yoksa sipariş adıma bağlanamaz, dönüş mal kabulde eşleşmez. Planda en erken
+// dönmesi gereken üstte; planda olmayanlar sonda, kendi aralarında emrin teslim gününe göre.
 export function fasonOnTalepAdaylari(
-  adaylar: readonly FasonIsEmri[], bagli: ReadonlySet<number>, yoksayilan: ReadonlySet<number>,
+  adaylar: readonly FasonIsEmri[], bagli: ReadonlySet<number>, yoksayilan: ReadonlySet<number>, planGunleri: ReadonlyMap<number, FasonPlanGunleri>,
 ): FasonIsEmri[] {
+  const donus = (x: FasonIsEmri) => planGunleri.get(x.isEmriId)?.donus ?? '9999';
   return adaylar
     .filter((x) => !bagli.has(x.isEmriId) && !yoksayilan.has(x.isEmriId))
-    .sort((a, b) => (a.teslim ?? '9999').localeCompare(b.teslim ?? '9999') || a.emirNo.localeCompare(b.emirNo) || a.opNo - b.opNo);
+    .sort((a, b) => donus(a).localeCompare(donus(b)) || (a.teslim ?? '9999').localeCompare(b.teslim ?? '9999') || a.emirNo.localeCompare(b.emirNo) || a.opNo - b.opNo);
 }
 // 898 a, Dal 2: plan ön talebi. Planın stokla karşılanamayan eksiğinden açık siparişin kalanı ve sipariş verilmemiş açık talep (kartın stok
 // biriminde olanlar; başka birimdeki satır çevrilmeden düşülmez) çıkar; yoksayma o anki kalanı saklar, kalan onu aşarsa fark yeniden düşer.

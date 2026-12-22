@@ -104,5 +104,5 @@ export function rotaMetni(r: { ad: string; harf: string } | null | undefined): s
 // 4702: emrin teslim gününün altındaki not. Siparişsiz emirde not yoktur (gün emrin kendi teslimidir).
 export function musteriTerminiNotu(e: Pick<IzlemeEmri, 'termin' | 'musteriTermini'>): string | null {
   if (e.musteriTermini == null) return null;
-  return e.musteriTermini === e.termin ? 'Müşteri termini' : `Müşteri ${tarihMetni(e.musteriTermini)}`;
+  return e.musteriTermini === e.termin ? 'Sipariş termini' : `Sipariş termini ${tarihMetni(e.musteriTermini)}`;
 }

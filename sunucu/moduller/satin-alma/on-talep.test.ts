@@ -125,14 +125,14 @@ describe('satin-alma fason ön talep (898 a, gerçek PostgreSQL)', () => {
     const l = await onTalepler();
     const ilk = l.onTalepler.find((x) => x.isEmriId === acik);
     assert.deepEqual(ilk && [ilk.kaynak, ilk.uretimEmriId, ilk.opNo, ilk.adim, ilk.miktar, ilk.birim, ilk.gerekenTarih, ilk.terminGun, ilk.firmaAdi, ilk.parca?.kod],
-      ['fason', acikEmir, 30, 'Deneme fason', 12, 'adet', '2026-11-03', 4, 'Deneme Fason A', 'HM-SAT-00001']);
+      ['fason', acikEmir, 30, 'Deneme fason', 12, 'adet', null, 4, 'Deneme Fason A', 'HM-SAT-00001']);
     const gonderilen = l.onTalepler.find((x) => x.isEmriId === gonderilmis);
     assert.ok(gonderilen?.kaynak === 'fason', '3918 b: siparişsiz gönderilmiş adım siparişe bağlanana kadar ön talepte kalır');
     assert.equal(gonderilen.firmada, 2, '3979: firmadaki adet gönderilen eksi siparişsiz dönen (stok mal kabulü fason işi kolu)');
     assert.equal(ilk?.kaynak === 'fason' ? ilk.firmada : undefined, null, '3979: gönderilmemiş adımda firmada boş');
-    assert.equal(l.onTalepler.filter((x) => x.gerekenTarih === null).length, 2, 'iptal ve taslak emrin adımı gelmez; teslimsiz emirler (gönderilmiş ve öteki) sonda');
-    assert.equal(l.onTalepler.at(-1)?.gerekenTarih, null);
-    assert.equal(l.onTalepler.some((x) => x.gerekenTarih === '2026-10-01'), false);
+    // 4702 (K3): planda olmayan emrin adımı tarihsiz listelenir; emrin teslim günü (2026-11-03) gereken tarih sayılmaz.
+    assert.deepEqual(l.onTalepler.map((x) => x.gerekenTarih), [null, null, null], 'iptal ve taslak emrin adımı gelmez');
+    assert.equal(l.onTalepler[0]?.isEmriId, acik, 'planda olmayanlar emrin teslimine göre sıralanır, teslimsiz emir sonda');
     assert.deepEqual(l.yoksayilanlar, []);
     assert.equal((await istek(cerezOkur, 'GET', '/satin-alma-on-talepleri')).statusCode, 403);
     assert.equal((await app.inject({ method: 'GET', url: '/api/satin-alma-on-talepleri' })).statusCode, 401);
@@ -327,7 +327,7 @@ describe('satin-alma fason ön talep (898 a, gerçek PostgreSQL)', () => {
       "INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, operasyon_tipi_id, ad, fason_firmasiz) VALUES ($1, 1, 30, $2, 'Firmasız fason', true) RETURNING id",
       [e.id, tipId]))!;
     const ot = (await onTalepler()).onTalepler.find((x) => x.isEmriId === ie.id);
-    assert.deepEqual(ot && [ot.firmaAdi, ot.firmaBekleniyor, ot.terminGun, ot.gerekenTarih], [null, true, null, '2026-12-01']);
+    assert.deepEqual(ot && [ot.firmaAdi, ot.firmaBekleniyor, ot.terminGun, ot.gerekenTarih], [null, true, null, null]);
     assert.equal((await onTalepler()).onTalepler.find((x) => x.isEmriId === acik)?.firmaBekleniyor, undefined, 'firmalı satırda alan yok');
     const d = await istek(cerezYonetici, 'GET', '/satin-alma-dis-operasyonlar');
     assert.equal(d.statusCode, 200, d.body);
@@ -335,17 +335,20 @@ describe('satin-alma fason ön talep (898 a, gerçek PostgreSQL)', () => {
     assert.deepEqual(satir && [satir.firmaId, satir.firmaAdi, satir.firmaBekleniyor, satir.fasonKonumId], [null, null, true, null]);
     await sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [e.id]);
   });
-  test('3709: ön talep cevabında gidiş plandan gelir (kaynak plan); plan yoksa teslim - termin günü (hesap); teslim yoksa null', async () => {
-    const teslimsiz = (await fasonIsEmri({})).isEmriId;
-    const gidis = async () => new Map((await onTalepler()).onTalepler.flatMap((x) => (x.kaynak === 'fason' ? [[x.isEmriId, [x.gidis ?? null, x.gidisKaynagi ?? null]] as const] : [])));
-    const once = await gidis();
-    assert.deepEqual(once.get(acik), ['2026-10-30', 'hesap'], 'teslim 03.11 - 4 gün');
-    assert.deepEqual(once.get(teslimsiz), [null, null], 'teslim günü yoksa gidiş uydurulmaz');
-    planlananGidisCozucusu(async () => [{ isEmriId: acik, baslangic: '2026-10-28T21:30:00Z' }]);
+  test('3709, 4702: fason ön talebin gidişi ve gereken tarihi yalnız plandan; planda olmayan adım tarihsiz kalır ve sonda gelir', async () => {
+    const once = (await fasonIsEmri({ teslim: '2026-10-05' })).isEmriId;
+    const siparis = (await ortam!.sahip.tek<{ id: number }>(
+      `INSERT INTO siparisler_siparis (no, durum, firma_id, siparis_tarihi, termin, kdv_orani, olusturan_id, onaylayan_id, onay_zamani)
+       VALUES ('ORN-4702', 'onayli', $1, '2026-10-01', '2026-11-03', 20, $2, $2, now()) RETURNING id`, [firmaId, yoneticiId]))!.id;
+    await ortam!.sahip.sorgu(
+      `WITH satir AS (INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar, birim_fiyat) VALUES ($1, 1, $2, 12, 5) RETURNING id)
+       UPDATE uretim_emri SET siparis_satiri_id = (SELECT id FROM satir) WHERE id = $3`, [siparis, parcaNo, acikEmir]);
+    const satirlar = async () => (await onTalepler()).onTalepler.filter((x) => x.isEmriId === acik || x.isEmriId === once)
+      .map((x) => [x.isEmriId, x.gidis, x.gerekenTarih, x.musteriTermini]);
+    assert.deepEqual(await satirlar(), [[once, null, null, undefined], [acik, null, null, '2026-11-03']], 'plan yok: teslim ve sipariş termini olsa da tarih türetilmez');
+    planlananGidisCozucusu(async () => [{ isEmriId: acik, baslangic: '2026-10-28T21:30:00Z', bitis: '2026-11-02T14:00:00Z' }]);
     try {
-      const sonra = await gidis();
-      assert.deepEqual(sonra.get(acik), ['2026-10-29', 'plan'], 'tesis günü Europe/Istanbul: 21:30Z ertesi gündür');
-      assert.deepEqual(sonra.get(teslimsiz), [null, null]);
+      assert.deepEqual(await satirlar(), [[acik, '2026-10-29', '2026-11-02', '2026-11-03'], [once, null, null, undefined]], 'tesis günü Europe/Istanbul: 21:30Z ertesi gündür');
     } finally {
       planlananGidisCozucusuKaydet(null);
     }

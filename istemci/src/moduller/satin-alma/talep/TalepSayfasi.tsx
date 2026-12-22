@@ -75,7 +75,7 @@ function Kalemler({ t, r, satinAlma, cizimEkler }: { t: Talebim; r: PurchaseRequ
     { anahtar: 'gelen', baslik: 'Gelen', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, hucre: (k) => miktar(k.gelenMiktar ?? null, k.birim) },
     { anahtar: 'kalan', baslik: 'Kalan', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, hucre: (k) => (k.gelenMiktar == null ? null : kalanMetni(k.miktar, k.gelenMiktar, k.birim)) },
     { anahtar: 'istenen', baslik: 'İhtiyaç tarihi', kirilmaz: true, kartta: true, hucre: (k) => gunYaz(k.ihtiyacTarihi ?? t.ihtiyacTarihi) },
-    { anahtar: 'musteri', baslik: 'Müşteri termini', kartta: true, bossaGizle: true, csv: (k) => (k.musteriTermini === undefined ? null : gunYaz(k.musteriTermini)),
+    { anahtar: 'musteri', baslik: 'Sipariş termini', kartta: true, bossaGizle: true, csv: (k) => (k.musteriTermini === undefined ? null : gunYaz(k.musteriTermini)),
       hucre: (k) => (k.musteriTermini === undefined ? null : <MusteriTermini termin={k.musteriTermini} ihtiyac={k.ihtiyacTarihi ?? t.ihtiyacTarihi} />) },
     { anahtar: 'nerede', baslik: 'Nerede', kirilmaz: true, kartta: true, kartTamSatir: true, hucre: (k) => <Noktalar n={kalemNerede(t, k)} /> },
     { anahtar: 'beklenen', baslik: 'Beklenen geliş', kirilmaz: true, kartta: true, hucre: (k) => <Beklenen n={kalemNerede(t, k)} /> },
@@ -208,7 +208,7 @@ export function TalepSayfasi({ t, geri, duzenle, geriEtiketi = 'Taleplere dön' 
         ['Talep eden', t.talepEdenAdi ?? null],
         ['Öncelik', t.oncelik === 'acil' ? <Rozet key="o" ton="hata" gorunum="cizgi">Acil</Rozet> : t.oncelik === 'dusuk' ? 'Düşük' : t.oncelik ? 'Normal' : null],
         ['İhtiyaç tarihi', gunYaz(t.ihtiyacTarihi)],
-        ...(musteriTermini === null ? [] : [['Müşteri termini', <MusteriTermini key="m" termin={musteriTermini} ihtiyac={t.ihtiyacTarihi} />] as const]),
+        ...(musteriTermini === null ? [] : [['Sipariş termini', <MusteriTermini key="m" termin={musteriTermini} ihtiyac={t.ihtiyacTarihi} />] as const]),
         // Talebin bağlı olduğu üretim emri (eski kısa listedeki "üretim emri" notu); emirsiz talepte satır yok.
         ...(t.uretimEmriNo ? [['Üretim emri', <span key="e" className="mono">{t.uretimEmriNo}</span>] as const] : []),
         // 4507: emirli talepte proje emirden gelir; etiket kaynağını söyler (değer tek satırda kalsın).

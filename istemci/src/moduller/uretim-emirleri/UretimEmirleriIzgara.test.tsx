@@ -34,7 +34,7 @@ describe('4070 Üretim emirleri ızgarası', () => {
     await screen.findByText('UE-1');
     const tablo = screen.getByRole('table', { name: 'Üretim emirleri' });
     const basliklar = within(tablo).getAllByRole('columnheader').map((b) => b.getAttribute('aria-label') ?? b.textContent);
-    expect(basliklar).toEqual(['Ayrıntı', 'Emir / iş emri no', 'Malzeme / operasyon', 'Durum', 'Planlanan makine / kişi', 'Seçilen makine / kişi', 'Rota', 'Parça rev.', 'Termin', 'Planlanan başlangıç', 'Planlanan bitiş', 'Emir adedi', 'Sağlam', 'Hurda', 'Hatalı', 'Bekleyen', 'Şu an', 'Adım durumu', 'Son durum', 'İstasyon', 'SmartES', 'Açan', 'Açılma', 'Üretim başlangıcı', 'Üretim bitişi', 'Süre (ayar + adet)']);
+    expect(basliklar).toEqual(['Ayrıntı', 'Emir / iş emri no', 'Malzeme / operasyon', 'Durum', 'Planlanan makine / kişi', 'Seçilen makine / kişi', 'Rota', 'Parça rev.', 'Planlanan başlangıç', 'Planlanan bitiş', 'Termin', 'Emir adedi', 'Sağlam', 'Hurda', 'Hatalı', 'Bekleyen', 'Şu an', 'Adım durumu', 'Son durum', 'İstasyon', 'SmartES', 'Açan', 'Açılma', 'Üretim başlangıcı', 'Üretim bitişi', 'Süre (ayar + adet)']);
     const satir = screen.getByText('UE-2').closest('tr')!;
     const h = (b: string) => satir.querySelector(`td[data-baslik="${b}"]`)?.textContent;
     expect([h('Malzeme / operasyon'), h('Emir adedi'), h('Sağlam'), h('Hurda'), h('Açan')]).toEqual(['ORN-100ORN mil', '10', '4', '1', 'ORN Planlamaci']);
@@ -50,14 +50,14 @@ describe('4070 Üretim emirleri ızgarası', () => {
     expect(basliklar).not.toContain('Kapanış');
   });
 
-  it('4702: Termin hücresi günün müşteri termini olup olmadığını yazar; farklıysa müşteri terminini de; siparişsiz emirde yalnız gün', async () => {
+  it('4702: Termin hücresi günün sipariş termini olup olmadığını yazar; farklıysa sipariş terminini de; siparişsiz emirde yalnız gün', async () => {
     sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, { emirler: [
       { ...KASIM, musteriTermini: '2026-11-10' }, { ...KASIM, id: 4, emirNo: 'UE-4', musteriTermini: '2026-11-25' }, { ...KASIM, id: 5, emirNo: 'UE-5', musteriTermini: null },
     ] } satisfies IzlemeListeCevabi) });
     ac(ekran, '/uretim-emirleri');
     await screen.findByText('UE-2');
     expect(['UE-2', 'UE-4', 'UE-5'].map((no) => screen.getByText(no).closest('tr')!.querySelector('td[data-baslik="Termin"]')?.textContent))
-      .toEqual(['10.11.2026Müşteri termini', '10.11.2026Müşteri 25.11.2026', '10.11.2026']);
+      .toEqual(['10.11.2026Sipariş termini', '10.11.2026Sipariş termini 25.11.2026', '10.11.2026']);
   });
 
   it('4081: kapanışı tamamlanmış emir varsa Kapanış sütunu çizilir', async () => {

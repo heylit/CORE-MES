@@ -6,7 +6,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import type { OnTalepleriCevabi, SiparisOnTalep } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { OnTalepleriCevabi, TaleplerimCevabi, SiparisOnTalep } from '#paylasilan/sozlesme/satin-alma.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -114,6 +114,8 @@ describe('satış siparişi ön talebi (3429-3 F3, gerçek PostgreSQL)', () => {
     const [o1, ...fazla] = await satislar();
     assert.deepEqual(fazla, []);
     assert.deepEqual([o1?.siparisSatiriId, o1?.siparisNo, o1?.musteriAdi, o1?.malzeme.no, o1?.miktar, o1?.birim], [s.satirlar[0], s.no, 'Deneme Müşteri', m, '4', 'adet']);
+    const termin = (await o().sahip.tek<{ t: string }>("SELECT to_char(termin, 'YYYY-MM-DD') AS t FROM siparisler_siparis WHERE id = $1", [s.id]))!.t;
+    assert.deepEqual([o1?.gerekenTarih, o1?.musteriTermini], [null, termin], '4702: sipariş termini gereken tarih olmaz, yanında gelir');
 
     const baska = await malzeme();
     assert.deepEqual([(await talepAc([{ malzemeNo: baska, miktar: '4', satisSiparisSatiriId: s.satirlar[0]! }])).govde.mesaj], [ILETILER.satisKartFarkli]);
@@ -123,6 +125,8 @@ describe('satış siparişi ön talebi (3429-3 F3, gerçek PostgreSQL)', () => {
     assert.deepEqual([yetkisiz.durum, yetkisiz.govde.mesaj], [403, ILETILER.onTalepSatinAlmaya], '4541 a: ön talep yetkisi olmayan satış ön talebini talebe çevirmez');
     const t = await talepAc([{ malzemeNo: m, miktar: '4', satisSiparisSatiriId: s.satirlar[0]! }]);
     assert.equal(t.durum, 200, JSON.stringify(t.govde));
+    const [kalem] = (await istek<TaleplerimCevabi>('GET', '/satin-alma-taleplerim?sinir=500&kapsam=hepsi', undefined, cerezTalep)).govde.talepler.find((x) => x.id === t.govde.id)!.kalemler;
+    assert.deepEqual([kalem?.ihtiyacTarihi, kalem?.musteriTermini], [null, termin], '4702: talep açılınca da tarih boş, termin yalnız bilgi');
     const bag = await o().sahip.sorgu<{ satir: number | null }>('SELECT satis_siparis_satiri_id AS satir FROM satin_alma_talep_kalemi WHERE talep_id = $1', [t.govde.id]);
     assert.deepEqual(bag, [{ satir: s.satirlar[0] }]);
     assert.deepEqual(await satislar(), []);

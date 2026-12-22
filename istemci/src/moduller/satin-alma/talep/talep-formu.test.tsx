@@ -66,7 +66,7 @@ afterAll(() => { malzemeLogoParcalariniKur(null); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('4088 Yeni talep formu düzeni', () => {
-  it('4702: seçilen emrin müşteri termini ihtiyaç tarihinin altında yazılır; tarih yetişmiyorsa uyarır; siparişsiz emirde yazı yok', async () => {
+  it('4702: seçilen emrin sipariş termini ihtiyaç tarihinin altında yazılır; tarih yetişmiyorsa uyarır; siparişsiz emirde yazı yok', async () => {
     kur({ emirler: { emirler: [
       { id: 71, emirNo: 'ORN-UE-71', parcaNo: 'ORN-P', parcaAd: 'ORN mil', musteriTermini: '2027-02-10' },
       { id: 72, emirNo: 'ORN-UE-72', parcaNo: 'ORN-P', parcaAd: 'ORN mil', musteriTermini: null },
@@ -76,14 +76,14 @@ describe('4088 Yeni talep formu düzeni', () => {
     const tarih = ust.getByLabelText('İhtiyaç tarihi') as HTMLInputElement;
     const g = new Date('2027-02-10T00:00:00').toLocaleDateString('tr-TR');
     fireEvent.change(ust.getByLabelText('Üretim emri'), { target: { value: '71' } });
-    expect(ust.getByText(`Müşteri termini ${g}`)).toBeTruthy();
+    expect(ust.getByText(`Sipariş termini ${g}`)).toBeTruthy();
     expect(tarih.value).toBe('');
     fireEvent.change(tarih, { target: { value: '2027-02-10' } });
-    expect(ust.getByText(`Müşteri termini ${g}; ihtiyaç tarihi aynı gün, üretime süre kalmaz`)).toBeTruthy();
+    expect(ust.getByText(`Sipariş termini ${g}; ihtiyaç tarihi aynı gün, üretime süre kalmaz`)).toBeTruthy();
     fireEvent.change(tarih, { target: { value: '2027-02-12' } });
-    expect(ust.getByText(`Müşteri termini ${g}; ihtiyaç tarihi 2 gün sonra`)).toBeTruthy();
+    expect(ust.getByText(`Sipariş termini ${g}; ihtiyaç tarihi 2 gün sonra`)).toBeTruthy();
     fireEvent.change(ust.getByLabelText('Üretim emri'), { target: { value: '72' } });
-    expect(ust.queryByText(/Müşteri termini/)).toBeNull();
+    expect(ust.queryByText(/Sipariş termini/)).toBeNull();
   });
 
   it('üç bölüm sırayla gelir; talep açıklaması Talep bilgisi bölümünde, kalemlerin üstündedir', () => {

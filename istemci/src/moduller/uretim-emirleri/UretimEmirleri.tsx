@@ -67,7 +67,7 @@ const zamanHucresi = (iso: string | null) => zamanMetni(iso) ?? YOK;
 const zamanSutunu = (anahtar: string, baslik: string, al: (e: IzlemeEmri) => string | null, ek?: Partial<Sutun<IzlemeEmri>>): Sutun<IzlemeEmri> => ({
   anahtar, baslik, kirilmaz: true, sirala: true, csv: (e) => zamanMetni(al(e)), hucre: (e) => zamanHucresi(al(e)), ...ek,
 });
-// 4702: Termin emrin teslim günüdür; altında bunun müşteri termini olup olmadığı, farklıysa müşteri termininin kendisi yazılır.
+// 4702: Termin emrin teslim günüdür; altında bunun sipariş termini olup olmadığı, farklıysa sipariş termininin kendisi yazılır.
 function terminHucresi(e: IzlemeEmri): ReactNode {
   const alt = musteriTerminiNotu(e);
   const gun = e.termin == null ? YOK : tarihMetni(e.termin);
@@ -129,10 +129,11 @@ const sutunlar = (resimler: ReadonlyMap<number, KucukResim>, smartes: SmartesSut
       return <><Rozet ton={d.ton}>{d.etiket}</Rozet>{e.bekletme && <> <Rozet ton="uyari">Beklemede</Rozet></>}{e.rotaBekliyor === true && <> <Rozet ton="uyari">Rota bekliyor</Rozet></>}</>;
     } },
   // Planlamada en çok bakılan tarihler ilk ekranda, Durum'un hemen ardından (4081-2); termin telefon kartında da görünür.
+  // 4702: hesaplanan gün (plan) önde, sipariş termini yanında bilgidir.
+  zamanSutunu('planBaslangic', 'Planlanan başlangıç', (e) => e.planBaslangic ?? null),
+  zamanSutunu('planBitis', 'Planlanan bitiş', (e) => e.planBitis ?? null, { kartta: true }),
   { anahtar: 'termin', kartta: true, baslik: 'Termin', kirilmaz: true, sirala: true, csv: (e) => e.termin ?? null,
     suzgecMetni: (e) => (e.termin == null ? null : tarihMetni(e.termin)), hucre: terminHucresi },
-  zamanSutunu('planBaslangic', 'Planlanan başlangıç', (e) => e.planBaslangic ?? null),
-  zamanSutunu('planBitis', 'Planlanan bitiş', (e) => e.planBitis ?? null),
   { anahtar: 'adet', kartta: true, baslik: 'Emir adedi', hizala: 'sag', mono: true, kirilmaz: true, sirala: true, hucre: (e) => e.adet },
   { anahtar: 'saglam', kartta: true, baslik: 'Sağlam', hizala: 'sag', mono: true, kirilmaz: true, sirala: true, csv: saglamSayisi, hucre: (e) => sayiHucresi(saglamSayisi(e)) },
   { anahtar: 'hurda', baslik: 'Hurda', hizala: 'sag', mono: true, kirilmaz: true, sirala: true, csv: hurdaSayisi, hucre: (e) => {

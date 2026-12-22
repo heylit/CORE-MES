@@ -53,7 +53,7 @@ import { fasonYolu } from '#paylasilan/fason-kontrol.ts';
 import {
   ILETILER, ISLEM, type KurKilidiIsi, emirAcikMi, kilitliDurum, formKalemiKilitliMi, basamakEsigiReddi, teklifIstegiKalemReddi, basamakKilidiReddi, tedarikciyeGidenAyrinti, kalemAyrintisiniKoru, kilittenSonraOnayliMi, oneriReddi, kurKilidiIsi, kurKilidiReddi, degisiklikReddi, gecikmeGunu, fasonKalani, sonDonusGecikmesi, agirlikliGecikme, degisiklikTuru, dortGozSonucu, onayKademesiReddi, talepOnayiHali, talepOnayindaKayitReddi, talepOnayiDortGozu, talepOnayiVekaletDortGozu, talepStatusu, tamTalepStatusu, onayKisisiIzleri, onayLimitRolleri, onayLimitleriDegistiMi, onayLimitiReddi, terminsizSiparisReddi, terminTakibi, fazlaTeslim, finanstanEklenenKurlar, aylikFaiz, fiyatIzleri, kullanilanParaBirimleri, gecisVarMi, gorunenDurum, kararDegistiMi, kararGecerliOnayliMi, kayitsizFirmaReddi, kayitsizTeklifler, firmaBaglamaReddi, kararOnayliMi, talepFisiGiderMi,
   KARTSIZ_KATEGORI, TALEP_TURU_KARTLARI, logoTaslakKartReddi, satinAlinabilirKartReddi, satinAlmaAdimiDegisti, kartBirimiReddi, hizliBaslik, hizliKalemReddi, kartKopyasi, kartsizSiparisReddi, katalogKartiReddi, logoGuncellenecekSiparisler, logoIptalGeriAlmaReddi, logodanAlinanKayitReddi, logodanAlinanSiparisReddi, logoSiparisDegisikligiReddi, siparisliKalemReddi, siparisFaturaFirmasi, faturaEslesmeUyarilari, siparisKalemiDegisikligiReddi, siparisKapatmaReddi, siparisBekletmeReddi, talebinAlimlari, ondalikKiyas, siparisReddi, talebim, kalemSiparisTerminleri, kalemKarsiligi, talebimDuzenlenirMi, talebimKalemReddi, guncellemeReddi, guncellemeIptalleri, ikinciAlimRiski,
-  fasonGidisi, fasonKalemReddi, fasonOnTalepAdaylari, hizliBagReddi, planOnTalepAdaylari, uygulananKartReddi, type KalemBagi, baskasininTalebi, kalemGeleni, musteriTerminli, surecIzni, talepOlaylari, talepSebebi, teklifOzeti,
+  fasonPlanGunleri, type FasonPlanGunleri, fasonKalemReddi, fasonOnTalepAdaylari, hizliBagReddi, planOnTalepAdaylari, uygulananKartReddi, type KalemBagi, baskasininTalebi, kalemGeleni, musteriTerminli, surecIzni, talepOlaylari, talepSebebi, teklifOzeti,
   fasonKirilimlari, fasonSureOrnekleri, fasonSuresiTahmini, fasonTerminUyumu, talepEdenDurumu, talepEdenGovdeDurumu, talepEdenGorunumu, avansAsimi, gerceklesenKosul, planGerceklesenFarki, talepKartiReddi, tamGorurMu, fiyatGorurMu, fiyatsizGorunum, talasFiyatiGorurMu, teklifKuru, teslimDurumu, gkkKalitesi, gkkSonucu, odemePlaniHedefi, varsayilanOdemePlani,
   askidakiTedarikciReddi, birimFiyati, kaliteSiparisReddi, teklifSecimIzi, karneTeslimOlayi, stokTutari, uygulananKgFiyati, yeniSiparisFirmalari,
   iptalOncesiTuret, iptalGeriAlmaHareketi, bilinmeyenKgSatirlari, kgEskimeHatirlatmalari, kgFiyatiEskiMi, kgFiyatiKartta, kgFiyatiYasi, kgSapanMi, kgSapmasi, kgSonAlislari, ondalikCarp, ondalikTopla, birlestirmeReddi, birlesmeProjesiReddi, birlesikTalep, emirHareketi, projeHareketi, projeReddi, siparisDagilimi, type SiparisDagilimi, type DagilimSatiri, genelGiderOrani, satirYolu, type SatirYolu, belgeGenelGiderOrani, eslemeListesiHatasi, eslemeSurumu, type EslemeDurumu, ayirmaReddi, parcaliGonderimReddi, kaynakKalemiReddi, BIRLESIK_KALEM_SINIRI, KUR_KILIDI, HATIRLATMA_ADLARI, type HatirlatmaAyarlari, type HatirlatmaTalebi, haftaIciGunleri, incelemeDurumu, hatirlatmaAnahtari, hatirlatmaFarki, hatirlatmalar,
@@ -1371,6 +1371,14 @@ async function kalemBagGorunumu(db: Db, talepIdleri: readonly string[]): Promise
       satis: r.satisSiparisSatiriId !== null,
     }];
   }));
+  const satisBaglari = satirlar.flatMap((r) => (r.satisSiparisSatiriId == null ? [] : [[r.kalemId, r.satisSiparisSatiriId] as const]));
+  if (satisBaglari.length > 0 && satisKalemCozucu !== null) {
+    const terminler = new Map((await satisKalemCozucu(db)).map((x) => [x.siparisSatiriId, x.termin]));
+    for (const [kalemId, satirId] of satisBaglari) {
+      const musteriTermini = terminler.get(satirId);
+      if (musteriTermini !== undefined) m.set(kalemId, { ...m.get(kalemId)!, musteriTermini });
+    }
+  }
   const kendi = talepIdleri.length === 0 ? [] : await s.kalemTerminEmirleriOku(db, talepIdleri);
   const nolar = await emirNolari(db, [...new Set(kendi.flatMap((r) => (r.uretimEmriId === null ? [] : [r.uretimEmriId])))]);
   for (const r of kendi) {
@@ -1400,10 +1408,11 @@ export async function onTalepleri(db: Db, k: Kullanici): Promise<OnTalepleriCeva
   const yoksaylar = (await s.fasonYoksaylari(db)).filter((y) => acik.has(y.isEmriId));
   // 3980: ön talebin parçası fason adımından dönen karttır (girdili emirde önceki adımın parçası), emrin ürünü değil.
   const donenler = fasonDonenKartCozucu === null ? new Map<number, number>() : await fasonDonenKartCozucu(db, adaylar.map((x) => x.isEmriId));
-  const liste = fasonOnTalepAdaylari(adaylar, bagli, new Set(yoksaylar.map((y) => y.isEmriId)))
+  const planGunleri = await fasonPlanGunleriOku(db, adaylar.map((x) => x.isEmriId));
+  const liste = fasonOnTalepAdaylari(adaylar, bagli, new Set(yoksaylar.map((y) => y.isEmriId)), planGunleri)
     .map((x) => ({ ...x, malzemeNo: donenler.get(x.isEmriId) ?? x.malzemeNo }));
   const plan = await planOnTalepleri(db);
-  const planGidisleri = await planlananGidisler(db, liste.map((x) => x.isEmriId));
+  const terminler = await emirMusteriTerminleri(db, liste.map((x) => x.uretimEmriId));
   const kartlar = await malzemeOzetleri(db, [...liste.flatMap((x) => (x.malzemeNo === null ? [] : [x.malzemeNo])), ...plan.yoksaylar.map((y) => y.malzemeNo)]);
   const firmalar = await firmaOzetleri(db, [...new Set(liste.flatMap((x) => (x.firmaId === null ? [] : [x.firmaId])))]);
   const kisiler = await kisiAdlari(db, [...yoksaylar, ...plan.yoksaylar].map((y) => y.kisiId));
@@ -1413,11 +1422,12 @@ export async function onTalepleri(db: Db, k: Kullanici): Promise<OnTalepleriCeva
     onTalepler: [
       ...liste.map((x) => {
         const kart = x.malzemeNo === null ? undefined : kartlar.get(x.malzemeNo);
+        const musteriTermini = terminler.get(x.uretimEmriId);
         return {
           kaynak: 'fason' as const, isEmriId: x.isEmriId, uretimEmriId: x.uretimEmriId, emirNo: x.emirNo, opNo: x.opNo, adim: x.adim,
           parca: kart && x.malzemeNo !== null ? { no: x.malzemeNo, kod: kart.kod, ad: kart.ad ?? '' } : null, urun: x.urun,
-          miktar: x.adet, birim: 'adet', gerekenTarih: x.teslim, terminGun: x.terminGun,
-          ...(() => { const g = fasonGidisi({ planGidis: planGidisleri.get(x.isEmriId) ?? null, gerekenTarih: x.teslim, terminGun: x.terminGun }); return { gidis: g.gidis, gidisKaynagi: g.kaynak }; })(),
+          miktar: x.adet, birim: 'adet', gerekenTarih: planGunleri.get(x.isEmriId)?.donus ?? null, terminGun: x.terminGun,
+          gidis: planGunleri.get(x.isEmriId)?.gidis ?? null, ...(musteriTermini === undefined ? {} : { musteriTermini }),
           firmaAdi: x.firmaId === null ? null : (firmalar.get(x.firmaId)?.ad ?? null), ...(x.firmaId === null ? { firmaBekleniyor: true } : {}),
           firmada: x.gonderilen !== null && x.gonderilen > 0 ? Math.max(0, x.gonderilen - (x.donen ?? 0) - (x.hurda ?? 0)) : null,
         };
@@ -1461,7 +1471,7 @@ async function siparisOnTalepleri(db: Db) {
     return [{
       kaynak: 'siparis' as const, siparisSatiriId: x.siparisSatiriId, siparisId: x.siparisId, siparisNo: x.siparisNo,
       musteriAdi: musteriler.get(x.firmaId) ?? null, malzeme: { no: x.malzemeNo, kod: k.kod, ad: k.ad ?? '' }, miktar: sade(x.miktar),
-      birim: k.birim ?? '', gerekenTarih: x.termin,
+      birim: k.birim ?? '', gerekenTarih: null, musteriTermini: x.termin,
     }];
   });
 }
@@ -1690,20 +1700,14 @@ export async function hizliAc(db: Db, k: Kullanici, g: HizliAcYazimi, izYaz: Fiy
 
 // E-13: Kalite Merkezi stok üzerinden satın almayı ithal eder; tedarikçi onay durumunu sunucu açılışında kablolama kaydeder (ADR 0006).
 // Kayıtsız süreçte (çözücüyü kurmayan araç ya da test) kalite durumu bilinmez: denetlenmez ve gösterimde null'dır.
-// 2424: fason adımın planlanan gidişi canlı plandaki başlangıcıdır (tesis günü). Plan satın almayı okuduğu için bağı kablolama kurar;
+// 2424: fason adımın planlanan gidişi ve dönüşü canlı plandaki başlangıcı ile bitişidir (tesis günü). Plan satın almayı okuduğu için bağı kablolama kurar;
 // bağ yoksa ya da adım canlıda değilse boş.
-export type PlanlananGidisCozucusu = (db: Db, isEmriIdleri: readonly number[]) => Promise<readonly { isEmriId: number; baslangic: string }[]>;
+export type PlanlananGidisCozucusu = (db: Db, isEmriIdleri: readonly number[]) => Promise<readonly { isEmriId: number; baslangic: string; bitis: string }[]>;
 let planlananGidisCozucu: PlanlananGidisCozucusu | null = null;
 export function planlananGidisCozucusuKaydet(cozucu: PlanlananGidisCozucusu | null): void { planlananGidisCozucu = cozucu; }
-async function planlananGidisler(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, string>> {
+async function fasonPlanGunleriOku(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, FasonPlanGunleri>> {
   if (planlananGidisCozucu === null || isEmriIdleri.length === 0) return new Map();
-  const gunu = (z: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date(z));
-  const m = new Map<number, string>();
-  for (const y of await planlananGidisCozucu(db, isEmriIdleri)) {
-    const g = gunu(y.baslangic);
-    if (!m.has(y.isEmriId) || g < m.get(y.isEmriId)!) m.set(y.isEmriId, g);
-  }
-  return m;
+  return fasonPlanGunleri(await planlananGidisCozucu(db, isEmriIdleri), (z) => tesisGunu(new Date(z)));
 }
 // 3980: fason adımından dönen kart stoktadır (stok satın almayı ithal eder); bağ yoksa emrin ürünü kalır.
 export type FasonDonenKartCozucusu = (db: Db, isEmriIdleri: readonly number[]) => Promise<ReadonlyMap<number, number>>;
@@ -3585,7 +3589,7 @@ export async function disOperasyonlar(db: Db): Promise<DisOperasyonlarCevabi> {
   const gun = await s.bugun(db);
   // 1849 (C17): gidiş kaydıyla aynı sıra kuralı; ekran sırası gelmemiş adımda "Gönder"i kapatır, sunucu yine reddeder.
   const gonderim = await fasonGonderimleri(db, liste.map((x) => ({ isEmriId: x.isEmriId, uretimEmriId: x.uretimEmriId, adet: x.adet })));
-  const plan = await planlananGidisler(db, liste.map((x) => x.isEmriId));
+  const plan = await fasonPlanGunleriOku(db, liste.map((x) => x.isEmriId));
   const satirlar = new Map((await s.fasonSiparisSatirlari(db, liste.map((x) => x.isEmriId))).map((r) => [r.isEmriId, r.id]));
   const partiSatirlari = new Map((await s.dieSiparisSatirIdleri(db, partiler.map((d) => d.id))).map((r) => [r.dieId, r.id]));
   const firmaIdleri = [...new Set(liste.flatMap((x) => (x.firmaId === null ? [] : [x.firmaId])))];
@@ -3599,7 +3603,7 @@ export async function disOperasyonlar(db: Db): Promise<DisOperasyonlarCevabi> {
       return {
         ...x, teslimYeri: yol.dogrudanSonrakiFirmaya ? (sonrakiFirmaId === null ? 'Sonraki firma' : (sonrakiFirmalar.get(sonrakiFirmaId)?.ad ?? 'Sonraki firma')) : 'TMI', kaynaktaMuayene: kontrolTuru === 'kaynakta',
         gerceklesenGidis: ilkGidis, firmaAdi: x.firmaId === null ? null : (firmalar.get(x.firmaId)?.ad ?? null), ...(x.firmaId === null ? { firmaBekleniyor: true } : {}),
-        planlananGidis: plan.get(x.isEmriId) ?? null, siparisSatirId: satirlar.get(x.isEmriId) ?? null,
+        planlananGidis: plan.get(x.isEmriId)?.gidis ?? null, siparisSatirId: satirlar.get(x.isEmriId) ?? null,
         fasonKonumId: x.firmaId === null ? null : (kutular.get(x.firmaId) ?? null),
         gecikmeGun: gecikmeGunu(x.termin, x.ilkDonus, gun), gecikmeSonDonus: sonDonusGecikmesi(x.termin, x.sonDonus, kalan, gun),
         gecikmeAgirlikli: agirlikliGecikme(x.termin, donusler, kalan, gun), sirada: gonderim.get(x.isEmriId)?.siradaki ?? false,

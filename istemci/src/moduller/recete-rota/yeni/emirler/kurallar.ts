@@ -431,11 +431,12 @@ export function isGunuEkle(gun: string, kac: number, tatiller: readonly string[]
 export const bugun = (simdi: Date = new Date()): string => isoGun(simdi);
 
 // Emrin eksiklerinden Taleplerim'in yeni talep taslağı (Termin takibinin "Talep aç"ı gibi). Talebi ya da siparişi olan kalem yeniden
-// istenmez; ön talepte kalan ya da hiç istenmemiş kalem eksik miktarla gelir. Gereken gün planın ilk başlangıcı, yoksa teslim, yoksa bugün.
+// istenmez; ön talepte kalan ya da hiç istenmemiş kalem eksik miktarla gelir. Gereken gün planın ilk başlangıcıdır; emir planda
+// değilse boştur, teslim ya da sipariş termini gereken gün sayılmaz (4702).
 // Eksik kalemin talebi ya da siparişi açıksa kapsanmıştır; ön talep kapsamaz. Satın alma okuması yoksa sunucu durumu göndermez (null):
 // kapsandığı bilinemez, kalem kapsanmamış sayılır ve düğme eskisi gibi kalır.
 export const talepKapsadiMi = (e: Pick<MalzemeIhtiyaciSatiri, 'satinAlma'>): boolean => e.satinAlma?.asama === 'talep' || e.satinAlma?.asama === 'siparis';
-export function emirTalepTaslagi(emirNo: string, eksikler: readonly MalzemeIhtiyaciSatiri[], gerekenGun: string): PlanOnTalep[] {
+export function emirTalepTaslagi(emirNo: string, eksikler: readonly MalzemeIhtiyaciSatiri[], gerekenGun: string | null): PlanOnTalep[] {
   return eksikler.flatMap((e) => {
     const adet = Number(e.alinacak);
     if (!(adet > EPS) || talepKapsadiMi(e)) return [];
@@ -445,8 +446,7 @@ export function emirTalepTaslagi(emirNo: string, eksikler: readonly MalzemeIhtiy
     }];
   });
 }
-export const talepGunu = (planIlk: string | null, teslim: string | null, simdi: Date = new Date()): string =>
-  planIlk !== null ? isoGun(new Date(planIlk)) : teslim ?? isoGun(simdi);
+export const talepGunu = (planIlk: string | null): string | null => (planIlk === null ? null : isoGun(new Date(planIlk)));
 
 // ---------------------------------------------------------------------------------------------------------------------------------
 // Stok bölümü.

@@ -39,6 +39,8 @@ interface KalemTaslagi {
   // 3462 a: kalemin termini ve üretim emri ('' boş; yeni kalem formun varsayılanını alır). emirNo: düzenlenen kalemin emri listede yoksa.
   // foy: düzenlenen kalemin kart föyü (yeni kalemde kartın ayrıntısı okunur).
   termin: string; emirId: string; emirNo: string | null; foy: readonly { ad: string; deger: string }[];
+  // 4702: bilgi olarak gösterilir; formda seçilen emrinki emir listesinden okunur, bu yalnız kaynağın getirdiğidir.
+  musteriTermini: string | null;
   // 4680: gelen malzeme kalemin emrine ayrılsın mı; emirsiz kalemde etkisizdir ve gönderilmez.
   emreRezerve: boolean;
   // 3485 a: düzenlenen kalemin kartı (bölünen kopyası yeni kalem olarak bu kartla gider); yeni kalemde kart alanındadır.
@@ -47,7 +49,7 @@ interface KalemTaslagi {
 const TUR_ADI: Record<TalepTuru, string> = { malzeme: 'Malzeme', hizmet: 'Hizmet', fason: 'Fason' };
 const bosKalem = (v: { termin: string; emirId: string; emirNo?: string | null } = { termin: '', emirId: '' }): KalemTaslagi => ({
   anahtar: yeniIstekKimligi(), kart: null, serbest: false, ad: '', birim: '', miktar: '', aciklama: '', uygulanan: null, isEmriId: null, kaynak: null, satisSatiriId: null, mevcut: null, adet: '', parcaKg: null, kabul: null, zarfNo: null, kabulHatali: false, alternatifKartlari: null, alternatifOnceki: [], alternatifYenile: [],
-  termin: v.termin, emirId: v.emirId, emirNo: v.emirNo ?? null, foy: [], malzemeNo: null, emreRezerve: true,
+  termin: v.termin, emirId: v.emirId, emirNo: v.emirNo ?? null, foy: [], malzemeNo: null, emreRezerve: true, musteriTermini: null,
 });
 const mevcutKalem = (x: Talebim['kalemler'][number]): KalemTaslagi => ({
   ...bosKalem(), ad: x.ad, birim: x.birim, miktar: (x.miktar ?? '').replace('.', ','), aciklama: x.aciklama ?? '',
@@ -55,7 +57,7 @@ const mevcutKalem = (x: Talebim['kalemler'][number]): KalemTaslagi => ({
   termin: x.ihtiyacTarihi?.slice(0, 10) ?? '', emirId: x.uretimEmriId == null ? '' : String(x.uretimEmriId), emirNo: x.uretimEmriNo ?? null, foy: x.malzeme?.ayrinti ?? [],
   kabul: x.kabul ?? null, zarfNo: x.malzemeNo !== undefined && x.malzeme?.kalite != null ? x.malzemeNo : null,
   alternatifOnceki: x.alternatifKartlari ?? [],
-  malzemeNo: x.malzemeNo ?? null, emreRezerve: x.emreRezerve !== false,
+  malzemeNo: x.malzemeNo ?? null, emreRezerve: x.emreRezerve !== false, musteriTermini: x.musteriTermini ?? null,
   parcaKg: x.karsilik?.birim === 'adet' && x.miktar !== null && Number(x.karsilik.miktar) > 0 ? Number(x.miktar) / Number(x.karsilik.miktar) : null,
 });
 // Ön talepten kalem: fason adımın adı kalem adıdır (hizmet kartı seçilene kadar kart bekler), miktar emrin adedi. Plan ihtiyacında kalem
@@ -63,7 +65,7 @@ const mevcutKalem = (x: Talebim['kalemler'][number]): KalemTaslagi => ({
 const ontalepKalemi = (o: OnTalep): KalemTaslagi => (o.kaynak === 'siparis'
   ? {
     ...bosKalem(), kart: { no: o.malzeme.no, kod: o.malzeme.kod, ad: o.malzeme.ad, birim: o.birim, kategori: null, katalogId: null },
-    miktar: o.miktar.replace('.', ','), kaynak: `${o.siparisNo}${o.musteriAdi ? ` · ${o.musteriAdi}` : ''}`, satisSatiriId: o.siparisSatiriId, termin: o.gerekenTarih ?? '',
+    miktar: o.miktar.replace('.', ','), kaynak: `${o.siparisNo}${o.musteriAdi ? ` · ${o.musteriAdi}` : ''}`, satisSatiriId: o.siparisSatiriId, termin: o.gerekenTarih ?? '', musteriTermini: o.musteriTermini ?? null,
   }
   : o.kaynak === 'plan'
   ? {
@@ -72,7 +74,7 @@ const ontalepKalemi = (o: OnTalep): KalemTaslagi => (o.kaynak === 'siparis'
   }
   : {
     ...bosKalem(), serbest: true, ad: o.adim ?? `Op ${o.opNo}`, birim: o.birim, miktar: String(o.miktar), uygulanan: o.parca, isEmriId: o.isEmriId,
-    kaynak: `${o.emirNo} · Op ${o.opNo}`, termin: o.gerekenTarih ?? '', emirId: String(o.uretimEmriId), emirNo: o.emirNo,
+    kaynak: `${o.emirNo} · Op ${o.opNo}`, termin: o.gerekenTarih ?? '', emirId: String(o.uretimEmriId), emirNo: o.emirNo, musteriTermini: o.musteriTermini ?? null,
   });
 
 // 4216 A: plan ihtiyacı emir kırılımı taşıyorsa her emir ve parti kendi kalemidir (miktar, termin, emir bağı); kırılımın dışında kalan pay
@@ -351,7 +353,11 @@ interface KalemOrtak {
   tur: TalepTuru; sira: number; k: KalemTaslagi;
   emirSecenekleri: readonly { deger: string; baslik: string; no: string; parca: string; musteriTermini: string | null }[];
   emirDegisir: boolean; degistir: (d: Partial<KalemTaslagi>) => void; hata: KalemHatasi;
+  ustTermin: { gun: string; musteri: string | null };
 }
+// Seçilen emrin siparişi, yoksa kalemin geldiği kaynağınki (satış kalemi, listede olmayan emir).
+const kalemMusteriTermini = (k: KalemTaslagi, emirler: KalemOrtak['emirSecenekleri']): string | null =>
+  emirler.find((e) => e.deger === k.emirId)?.musteriTermini ?? k.musteriTermini;
 const kalemBirimi = (k: KalemTaslagi): string | null => k.kart?.birim ?? (k.mevcut ? k.birim : null);
 const kalemAdi = (k: KalemTaslagi): string => k.mevcut?.id ?? k.anahtar;
 const adetVar = (k: KalemTaslagi): boolean => (k.kart !== null ? parcaKg(k.kart) : k.parcaKg) !== null;
@@ -390,7 +396,7 @@ function MalzemeHucresi({ tur, sira, k, degistir, hata }: KalemOrtak) {
 }
 
 function KalemHucresi({ sutun, ...o }: KalemOrtak & { sutun: string }) {
-  const { tur, sira, k, emirSecenekleri, emirDegisir, degistir, hata } = o;
+  const { tur, sira, k, emirSecenekleri, emirDegisir, degistir, hata, ustTermin } = o;
   const birim = kalemBirimi(k);
   const ad = kalemAdi(k);
   if (sutun === 'malzeme') return <MalzemeHucresi {...o} />;
@@ -412,7 +418,16 @@ function KalemHucresi({ sutun, ...o }: KalemOrtak & { sutun: string }) {
       ? <input className="tc-alan-kutu sa-talep-birim" aria-label="Birim" value={k.birim} maxLength={20} required placeholder={tur === 'hizmet' ? 'saat' : 'adet'} onChange={(e) => degistir({ birim: e.target.value })} />
       : <span className="sa-talep-not">–</span>;
   }
-  if (sutun === 'termin') return <input className="tc-alan-kutu" type="date" aria-label="Kalemin ihtiyaç tarihi" value={k.termin} onChange={(e) => degistir({ termin: e.target.value })} />;
+  if (sutun === 'termin') {
+    const termin = kalemMusteriTermini(k, emirSecenekleri);
+    return (
+      <>
+        <input className="tc-alan-kutu" type="date" aria-label="Kalemin ihtiyaç tarihi" value={k.termin} onChange={(e) => degistir({ termin: e.target.value })} />
+        {/* Üstteki alanın altında yazanla aynıysa yinelenmez. */}
+        {termin !== null && (termin !== ustTermin.musteri || k.termin !== ustTermin.gun) && <span className="sa-talep-not sa-talep-hucre-not">{musteriTerminiMetni(termin, k.termin)}</span>}
+      </>
+    );
+  }
   const secilenEmir = emirSecenekleri.find((e) => e.deger === k.emirId);
   return (
     <>
@@ -442,7 +457,7 @@ function KalemAyrintisi({ tur, sira, k, emirSecenekleri, degistir, bol }: KalemO
       {/* 4546: önce seçilen kart, sonra kalemin yazılan alanları yan yana (dar ekranda alt alta). */}
       <SecilenMalzeme tur={tur} k={k} />
       {/* Kutu dar ekranda numarayı kesebilir: tam numara ve parça burada yazılır. */}
-      {secilenEmir && <p className="sa-talep-not">Üretim emri: {secilenEmir.baslik}{secilenEmir.musteriTermini === null ? '' : `. ${musteriTerminiMetni(secilenEmir.musteriTermini, k.termin)}`}</p>}
+      {secilenEmir && <p className="sa-talep-not">Üretim emri: {secilenEmir.baslik}</p>}
       {k.kaynak && (
         <p className="sa-talep-not">{k.isEmriId !== null ? 'Bağ talebe taşınır; talep açılınca ön talep listeden düşer.' : k.satisSatiriId !== null ? 'Bağ talebe taşınır; talep açılınca kalem ön talep listesinden düşer. Kart siparişteki karttır.' : 'Talep açılınca miktarı ön talepten düşer; plan değişirse kalan yeniden hesaplanır.'}</p>
       )}
@@ -505,7 +520,8 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
   // Komutun kimliği başarıya ya da formun değişmesine kadar korunur: ağ kopup elle yeniden gönderilen talep ikinci kez açılmaz (KD-010).
   const [kimlik, kimlikYaz] = useState(yeniIstekKimligi);
   useEffect(() => { kimlikYaz(yeniIstekKimligi()); }, [tur, kalemler, tarih, aciklama, kategori, emirId, projeId]);
-  // Ön talepten gelince form dolar: fasonda hizmet ve emir tekse o emir, planda malzeme; en erken gereken gün.
+  // Ön talepten gelince form dolar: fasonda hizmet ve emir tekse o emir, planda malzeme; en erken gereken gün
+  // plandan gelir, planda olmayanın tarihi boş kalır (4702).
   useEffect(() => {
     if (taslak === null || taslak.length === 0) return;
     const emirler = [...new Set(taslak.map((o) => (o.kaynak === 'fason' ? o.uretimEmriId : null)))];
@@ -683,6 +699,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
     const h = denendi ? (kalemHatalari.get(k.anahtar) ?? {}) : {};
     return {
       tur, sira: i + 1, k, emirSecenekleri, emirDegisir: duzenlenen === null, degistir: (d) => degistir(k.anahtar, d),
+      ustTermin: { gun: tarih, musteri: emirTermini },
       hata: { ...(h.malzeme === undefined ? {} : { malzeme: buyukHarf(h.malzeme) }), ...(h.miktar === undefined ? {} : { miktar: buyukHarf(h.miktar) }) },
     };
   };

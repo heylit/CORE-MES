@@ -531,7 +531,7 @@ describe('3247 a: emir formunda rota', () => {
   });
 });
 
-// 3329: emrin eksiklerinden Taleplerim taslağı. Talebi ya da siparişi olan kalem yeniden istenmez; gün plan > teslim > bugün.
+// 3329: emrin eksiklerinden Taleplerim taslağı. Talebi ya da siparişi olan kalem yeniden istenmez; gün yalnız plandan gelir (4702).
 describe('emirTalepTaslagi ve talepGunu', () => {
   const eksik = (malzemeNo: number, kod: string, asama: 'talep' | 'siparis' | 'on_talep' | null) => ({
     malzemeNo, kod, ad: `Örnek ${kod}`, birim: 'adet', brut: '10', verilen: '0', stoktan: '0', alinacak: '4', rezerve: null,
@@ -548,11 +548,10 @@ describe('emirTalepTaslagi ve talepGunu', () => {
     expect(emirTalepTaslagi('MM-ORN-1', [{ ...eksik(1, 'HM-A', null), alinacak: '0' }], '2030-01-05')).toEqual([]);
   });
 
-  it('gün planın ilk başlangıcının yerel günüdür; yoksa teslim, yoksa bugün', () => {
-    const simdi = new Date(2030, 0, 2, 12);
-    expect(talepGunu(new Date(2030, 0, 3, 7, 30).toISOString(), '2030-01-20', simdi)).toBe('2030-01-03');
-    expect(talepGunu(null, '2030-01-20', simdi)).toBe('2030-01-20');
-    expect(talepGunu(null, null, simdi)).toBe('2030-01-02');
+  it('4702: gün planın ilk başlangıcının yerel günüdür; emir planda değilse boştur ve kalem yine gelir', () => {
+    expect(talepGunu(new Date(2030, 0, 3, 7, 30).toISOString())).toBe('2030-01-03');
+    expect(talepGunu(null)).toBeNull();
+    expect(emirTalepTaslagi('MM-ORN-1', [eksik(1, 'HM-A', null)], talepGunu(null)).map((x) => [x.malzeme.kod, x.gerekenTarih])).toEqual([['HM-A', null]]);
   });
 });
 
