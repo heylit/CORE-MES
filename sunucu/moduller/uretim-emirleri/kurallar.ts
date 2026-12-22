@@ -1140,6 +1140,8 @@ export const BIRLESTIRME_AKRABA_DEGIL = 'Parti yalnız üst emrine ya da aynı a
 export const BIRLESTIRME_ADIM = 'İki parti aynı adımda beklemeli ve o adımdan sonrası başlamamış olmalı.';
 export const BIRLESTIRME_ADIMLAR_FARKLI = 'İki partinin kalan adımları aynı değil.';
 export const BIRLESTIRME_EK_ADIM = 'Partinin bitmemiş rework, tamir ya da ek adımı var; önce onları bitirin.';
+export const UST_DONUS_LOTLU = 'Partiye üretim lotu hazırlandı ya da hazırlık listesinde; ana emre dönerse lot sahipsiz kalır.';
+export const UST_DONUS_GIDISLI = 'Partinin sevkiyatta bekleyen fason gidiş kalemi var; ana emre dönmeden önce kalemi kaldırın.';
 export const BIRLESTIRME_TASLAK = 'Taslak ile planlı parti birleştirilemez.';
 export const KOL_ALT_PARTILI = 'Alt partisi olan kolun adımları ve birleşme planı değişmez; önce alt partileri birleştirin.';
 export const EK_ADIM_YERI_YOK = 'Ek adımın girdiği yerdeki adım bu kolda yok.';
@@ -1279,6 +1281,8 @@ export interface BirlestirmeTarafi {
   arsiv: boolean;
   ustEmirId: number | null;
   bolunmeSira: number | null;
+  // Planlı birleşmeli kolun üste katılacağı adım; kol o adımı ve sonrasını taşımaz.
+  birlesmeOpNo: number | null;
   acikAltPartiVar: boolean;
   isEmirleri: readonly PartiAdimi[];
 }
@@ -1286,25 +1290,49 @@ export interface BirlestirmeTarafi {
 // Kaynak kapanır, adedi hedefe geçer. Hedef kaynağın üst emri ya da aynı adımdan bölünmüş kardeşidir: bölünmeden önceki adımları
 // ikisi için de aynı emir yapmıştır, malzeme hesabı birleşmeden sonra da tutar. İki taraf aynı op numarasında bekler (kolda ek adım
 // sıraları kaydırır, op aynı adımı gösterir); kaynağın bitmemiş ek adımı varsa birleşme o adımı yok ederdi (UE-PB5).
+// Hiç başlamamış parti üst emrine bölmenin tersiyle döner (4673): bölme üstün o adımı bitmemiş ve sonrası başlamamışken yapılır
+// (bolmeIhlali), geri alma da aynı durumda geçer; üstün önceki adımları bitmemiş ya da o adımı çalışıyor olabilir. Üstün adımları
+// bölmenin kola verdiği adımlarla (kolAdimlari) karşılaştırılır: planlı birleşmeli kol birleşme adımını ve sonrasını taşımaz.
 export function birlestirmeIhlali(kaynak: BirlestirmeTarafi, hedef: BirlestirmeTarafi): string | null {
   if (kaynak.id === hedef.id) return BIRLESTIRME_KENDISI;
   const acik = acikEmirIhlali(kaynak.durum, kaynak.arsiv) ?? acikEmirIhlali(hedef.durum, hedef.arsiv);
   if (acik !== null) return acik;
   if (kaynak.ustEmirId === null) return BIRLESTIRME_KOK;
   if (kaynak.acikAltPartiVar) return BIRLESTIRME_ALT_PARTILI;
+  const usteDoner = hedef.id === kaynak.ustEmirId;
   const kardes = hedef.ustEmirId === kaynak.ustEmirId && hedef.bolunmeSira === kaynak.bolunmeSira;
-  if (hedef.id !== kaynak.ustEmirId && !kardes) return BIRLESTIRME_AKRABA_DEGIL;
+  if (!usteDoner && !kardes) return BIRLESTIRME_AKRABA_DEGIL;
   if ((kaynak.durum === 'taslak') !== (hedef.durum === 'taslak')) return BIRLESTIRME_TASLAK;
-  const kalan = (t: BirlestirmeTarafi) => {
-    const s = siradakiIsEmri(t.isEmirleri);
-    return s === null ? [] : [...t.isEmirleri].filter((i) => i.sira >= s.sira).sort((a, b) => a.sira - b.sira);
-  };
-  const [kk, hk] = [kalan(kaynak), kalan(hedef)];
+  const kalan = (t: BirlestirmeTarafi, bas = siradakiIsEmri(t.isEmirleri)?.sira ?? null) =>
+    bas === null ? [] : [...t.isEmirleri].filter((i) => i.sira >= bas).sort((a, b) => a.sira - b.sira);
+  const geriAlma = usteDoner && kaynak.isEmirleri.every((i) => i.durum === 'bekliyor');
+  const [kk, hk] = [kalan(kaynak), geriAlma ? kalan(hedef, kaynak.bolunmeSira) : kalan(hedef)];
   if (kk.some((i) => (i.tur ?? 'rota') !== 'rota')) return BIRLESTIRME_EK_ADIM;
   if (kk[0] === undefined || hk[0] === undefined || kk[0].opNo !== hk[0].opNo) return BIRLESTIRME_ADIM;
-  if ([...kk, ...hk].some((i) => i.durum !== 'bekliyor')) return BIRLESTIRME_ADIM;
+  if (geriAlma ? hk[0].durum === 'tamam' : hk[0].durum !== 'bekliyor') return BIRLESTIRME_ADIM;
+  if ([...kk, ...hk.slice(1)].some((i) => i.durum !== 'bekliyor')) return BIRLESTIRME_ADIM;
   const ops = (k: readonly PartiAdimi[]) => k.map((i) => i.opNo).join(',');
-  return ops(kk) === ops(hk) ? null : BIRLESTIRME_ADIMLAR_FARKLI;
+  const birlesmeSira = kaynak.birlesmeOpNo === null ? null : hedef.isEmirleri.find((i) => i.opNo === kaynak.birlesmeOpNo)?.sira ?? null;
+  const koldaki = usteDoner && kaynak.bolunmeSira !== null ? new Set(kolAdimlari(hedef.isEmirleri, kaynak.bolunmeSira, birlesmeSira)) : null;
+  return ops(kk) === ops(koldaki === null ? hk : hk.filter((i) => koldaki.has(i))) ? null : BIRLESTIRME_ADIMLAR_FARKLI;
+}
+
+// Üst emrine dönen parti kapanır; ona bağlı açık kayıt (fason talebi ya da siparişi, gidiş kalemi, üretim lotu) kapanan emirde sahipsiz
+// kalmasın diye dönüş durur (4673).
+export interface UstDonusBaglari {
+  tedarikler: readonly { asama: 'talep' | 'siparis'; talepNo: string; siparisNo: string | null }[];
+  acikGidisVar: boolean;
+  uretimLotuVar: boolean;
+}
+export function ustDonusIhlali(b: UstDonusBaglari): string | null {
+  const t = b.tedarikler.find((x) => x.asama === 'siparis') ?? b.tedarikler[0];
+  if (t !== undefined) {
+    return t.asama === 'siparis' && t.siparisNo !== null
+      ? `Partinin fason adımı ${t.siparisNo} siparişine bağlı; ana emre dönmeden önce sipariş iptal edilmeli.`
+      : `Partinin fason adımı ${t.talepNo} satın alma talebine bağlı; ana emre dönmeden önce talep iptal edilmeli.`;
+  }
+  if (b.acikGidisVar) return UST_DONUS_GIDISLI;
+  return b.uretimLotuVar ? UST_DONUS_LOTLU : null;
 }
 
 export interface KolDurumu {
@@ -2010,7 +2038,7 @@ export const onculdenGelen = (saglam: number, oncul: { adetCarpani?: number | nu
 
 // Kola kopyalanan adımlar: bölünen adımdan birleşme adımına kadar. Dallı rotada (öncül listeli) yalnız bölünen adımdan öncül zinciriyle
 // ulaşılan adımlar; sıra aralığındaki paralel dalın adımı ana partide kalır (B-3). Birleşmesiz bölme ve eski emir sıra aralığıdır.
-export function kolAdimlari<T extends { id: number; sira: number; onculler?: readonly { id: number }[] | null }>(
+export function kolAdimlari<T extends { id?: number; sira: number; onculler?: readonly { id: number }[] | null }>(
   adimlar: readonly T[], adimSira: number, birlesmeSira: number | null,
 ): T[] {
   const aralik = adimlar.filter((i) => i.sira >= adimSira && (birlesmeSira === null || i.sira < birlesmeSira)).sort((a, b) => a.sira - b.sira);

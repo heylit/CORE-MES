@@ -236,3 +236,8 @@ button.tc-pyq-psb-kart:focus-visible { outline: var(--cizgi) solid var(--ink); o
 .tc-pyq-ps[data-ps-dolu] .tc-pyq-ps-suren { min-width: 0; max-width: calc(var(--b-6) * 10); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tc-pyq-ps[data-ps-dolu] .tc-pyq-ps-kaynak:has(.tc-pyq-ps-suren) { flex-wrap: nowrap; }
 .tc-pyq-ps[data-ps-dolu] .tc-pyq-ps-kaynak > .tc-pyq-ps-suren { flex: 0 1 auto; }
+/* 4662 D2: kanbanda sürüklenen kart soluk; bırakma yeri kartın üst ya da alt kenarında çizgi (emir tablosuyla aynı ton). */
+.tc-pyq-psb-kart[draggable="true"] { cursor: grab; }
+.tc-pyq-psb-kart[data-tutulan] { opacity: var(--saydam-55); }
+.tc-pyq-psb-kart[data-birak="once"] { box-shadow: 0 calc(var(--cizgi-kalin) * -2) 0 var(--run); }
+.tc-pyq-psb-kart[data-birak="sonra"] { box-shadow: 0 calc(var(--cizgi-kalin) * 2) 0 var(--run); }

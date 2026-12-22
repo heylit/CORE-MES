@@ -2320,6 +2320,9 @@ async function emirKapandi(db: Db, uretimEmriId: number, kisiId: number, neden: 
   for (const r of await sorgular.emrinRezerveleriniSil(db, uretimEmriId)) {
     await sorgular.rezerveKaydiYaz(db, { malzemeId: r.malzemeId, statuId: r.statuId, uretimEmriId, tur: 'kaldir', miktar: r.miktar, neden, kisiId });
   }
+  await emrinIstekleriniKapat(db, uretimEmriId, kisiId);
+}
+async function emrinIstekleriniKapat(db: Db, uretimEmriId: number, kisiId: number): Promise<void> {
   for (const i of await sorgular.emrinAcikIstekleri(db, uretimEmriId)) {
     // 4620 D2: hazırlanan isteğin lotu doğmuştur; istek lotun iadesiyle kapanır (D4), burada iptal lotu sahipsiz bırakır.
     if (istekListeEngeli(i) !== null || i.durum === 'hazirlandi') continue;
@@ -2343,11 +2346,13 @@ export async function emirIptalYansit(db: Db, olay: { uretimEmriId: number; kisi
 export const kolGeriAlindiYansit = (db: Db, olay: { uretimEmriId: number; hedefEmirId: number; kisiId: number }): Promise<void> =>
   ayrilaniTasi(db, olay.uretimEmriId, olay.hedefEmirId, olay.kisiId, 'Kol iptal');
 // Birleşen partinin ayrılanı üretimin sürdüğü üst emre geçer: malzeme başka emre kaymaz. Kaynağın bekleme isteği ve refakat kartları da hedefe geçer.
-export async function emirBirlestiYansit(db: Db, olay: { uretimEmriId: number; hedefEmirId: number; kisiId: number }): Promise<void> {
+// 4673: elle üst emrine dönen partinin açık isteği iptaldeki gibi düşer (istekleriKapat).
+export async function emirBirlestiYansit(db: Db, olay: { uretimEmriId: number; hedefEmirId: number; kisiId: number; istekleriKapat?: boolean }): Promise<void> {
   await refakatKartlariniBirlestir(db, olay.uretimEmriId, olay.hedefEmirId, olay.kisiId);
   const bekliyordu = (await sorgular.rezerveIsteyenEmirler(db)).includes(olay.uretimEmriId);
   if (bekliyordu) await sorgular.emirRezerveIstegiYaz(db, olay.hedefEmirId, olay.kisiId);
   await ayrilaniTasi(db, olay.uretimEmriId, olay.hedefEmirId, olay.kisiId, 'Parti birleşti');
+  if (olay.istekleriKapat === true) await emrinIstekleriniKapat(db, olay.uretimEmriId, olay.kisiId);
 }
 // Emrin bütün ayrılanı başka emre geçer (kaldır ve ayır kaydı çifti, neden "<ön ek>: <kaynak> -> <hedef>").
 async function ayrilaniTasi(db: Db, kaynakId: number, hedefId: number, kisiId: number, onEk: string): Promise<void> {
