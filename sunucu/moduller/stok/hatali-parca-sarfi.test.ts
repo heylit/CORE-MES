@@ -696,14 +696,18 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
     assert.deepEqual(await sonuc(x, [x.e, h1.kol, h2.kol]), { sarf: ['10.000', '0', '0'], istasyonda: [{ statu: null, m: '2.000' }], mamul: '10.000' });
   });
 
-  test('geri alma ve ters sıra: kolun kopya adımı sayımı geri alınınca stok değişmez (plan simetrik); kol katılmadan ana OP20 başlamaz', async () => {
+  test('geri alma ve ters sıra: kolun kopya adımı sayımı geri alınınca stok değişmez (plan simetrik); kol katılmadan ana OP20 Durdur\'da başlamaz', async () => {
     const x = await hazirla({ adim: 2 });
     await baslat(x.e);
     assert.equal((await terminal(x.e, { tur: 'saglam', adet: 5 })).durum, 200);
     const h = await hatali(x.e, 1);
     await karar(h.kayit, 'rework');
     await bitir(x.e, 9);
+    // 4697: bu ret yalnız Durdur'dadır; kurulum Uyarıyla geç.
+    const HATALI_GECISI = 'uretim-emirleri.onceki-hatali-gecisi';
+    await o().sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT $1, '\"durdur\"'::jsonb, min(id) FROM kisi", [HATALI_GECISI]);
     await assert.rejects(baslat(x.e), (r: unknown) => r instanceof UygulamaHatasi && /birleşecek parti/.test(r.message), 'kol katılmadan OP20 başlamaz');
+    await o().sahip.sorgu('DELETE FROM ayar WHERE anahtar = $1', [HATALI_GECISI]);
     await bekleyenlereMakine(h.kol, x.a.makine);
     await baslat(h.kol); await bitir(h.kol, 1);
     await baslat(h.kol);

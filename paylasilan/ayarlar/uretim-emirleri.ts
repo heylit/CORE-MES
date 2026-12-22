@@ -50,10 +50,10 @@ export const URETIM_EMIRLERI_AYARLARI = {
     aciklama: 'Durdur: kart okutulmadan iş başlamaz; yalnız kartsız başlatma yetkisi olan kişi gerekçeyle başlatır ya da telefondan izin verir. Sorarak geç: operatör de gerekçe yazarak başlatır; gerekçe, kişi ve an kart listesinde "Gerekçeli" olarak kalır.',
     degistirenEkran: TERMINAL_KURALLARI_EKRANI,
   },
-  // 4697 (kullanıcı 22.12): bağımlı ya da örtülü sonraki adım, önceki adımın parçası eksikken başlar mı. İki neden ayrı satırdır. Kurulumda
-  // hatalı satırı bugünkü gibi durdurur; teslim satırı uyarıyla geçer (kullanıcı 22.12, a).
+  // 4697 (kullanıcı 22.12): bağımlı ya da örtülü sonraki adım, önceki adımın parçası eksikken başlar mı. İki neden ayrı satırdır; ikisi de
+  // kurulumda uyarıyla geçer (kullanıcı 22.12; hatalı satırı 4694-1 a "Başlasın").
   'uretim-emirleri.onceki-hatali-gecisi': {
-    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'durdur', secenekler: ONCEKI_ADIM_KIPLERI,
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'uyar', secenekler: ONCEKI_ADIM_KIPLERI,
     baslik: 'Önceki adımda hatalı ya da rework\'te parça var',
     aciklama: 'Durdur: bağımlı adım, ayrılan parça geri katılana kadar başlamaz. Uyarıyla geç: yalnız sağlam parçalarla başlar, operatör bekleyen adedi görür. Direkt geç: aynı şekilde, uyarısız başlar. Her geçiş "Geçilen kurallar"a yazılır; örtülü adım her seçenekte başlar.',
     degistirenEkran: TERMINAL_KURALLARI_EKRANI,

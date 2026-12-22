@@ -546,14 +546,15 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
         const beklenen = `Önceki adımda ${metin} bekliyor; iş sağlam parçalarla başladı.`;
         const e = await hataliBeklerken(karar);
         const oku = () => tx((db) => partiKomutuReddi(db, e.op30, 'baslat'));
-        await hataliGecisi(null);
+        await hataliGecisi('durdur');
         await red(tx((db) => emirBaslat(db, op(), e.id)), BIRLESME_BEKLENIYOR);
         assert.equal(await oku(), BIRLESME_BEKLENIYOR, 'terminal kaydından önceki soru da reddeder');
         await hataliGecisi('gec');
         await assert.rejects(tx((db) => emirBaslat(db, op(), e.id)), /tanımın türüne uymuyor/, 'tanınmayan değer satırı gevşetmez');
         assert.deepEqual(await gecisler(e.id), [], 'reddedilen başlatma iz bırakmaz');
 
-        await hataliGecisi('uyar');
+        // Kurulum değeri Uyarıyla geç'tir: ayar satırı yokken de aynı davranış.
+        await hataliGecisi(karar === null ? null : 'uyar');
         assert.equal(await oku(), null);
         assert.deepEqual(await gecisler(e.id), [], 'soru iz yazmaz');
         assert.equal(hataliUyarisi((await tx((db) => emirBaslat(db, op(), e.id))).uyari), beklenen);
