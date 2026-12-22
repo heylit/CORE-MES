@@ -1894,6 +1894,39 @@ export function refakatTeslimEngeli(
   if (g.uretimEmriId !== undefined && g.uretimEmriId !== null && g.uretimEmriId !== r.uretimEmriId) return 'Emir refakat kartındakiyle aynı değil.';
   return null;
 }
+// 4703: numarasız kartla lotun hangi miktarı okunur. Üretim yerindeki ya da statülü satır emirlere verilmiştir: kart yalnız kendi emrinin
+// payını görür. Depodaki statüsüz satır serbest stoktur; oradan verilecek miktarı kartın kalanı söyler.
+const KARTA_VERILMIS_YERLER: ReadonlySet<string> = new Set<KonumTuru>(['istasyon', 'uretim_cikisi', 'ara_alan', 'fason', 'yolda']);
+export const kartPayliSatir = (konumTur: string, statuId: number | null): boolean => statuId !== null || KARTA_VERILMIS_YERLER.has(konumTur);
+// Emrin neti hareketlerinden gelir (yoldaki düşülmüş). Hareketi emirsiz miktar kimsenin değildir, her karta görünür; başka emrin artı neti
+// görünmez. serbest: satırın bakiyesi eksi yoldakiler.
+export function kartPayi(serbest: bigint, netler: readonly { kendi: boolean; net: bigint }[]): bigint {
+  const topla = (l: readonly { net: bigint }[]): bigint => l.reduce((t, x) => t + x.net, 0n);
+  const kendi = topla(netler.filter((x) => x.kendi));
+  const sahipsizle = serbest - topla(netler.filter((x) => !x.kendi && x.net > 0n));
+  const pay = kendi > sahipsizle ? kendi : sahipsizle;
+  const sinirli = pay < serbest ? pay : serbest;
+  return sinirli > 0n ? sinirli : 0n;
+}
+export const kartPayiEngeli = (etiket: string, pay: bigint): string =>
+  (pay === 0n ? `Bu yerde ${etiket} kartının malzemesi yok; buradaki başka emrin. O emrin kartını okutun.`
+    : `Bu yerde ${etiket} için ${bindenMetin(pay)} var; kalanı başka emrin. O emrin kartını okutun.`);
+// 4703: depodan karta verilecek kalan. Kartın ihtiyacı emrin ihtiyacının kart adedine düşen kısmıdır (üç haneye yukarı); adetsiz (eski)
+// kartta emrinki. Emrin ve bölünme ağacının kalanı da aşılmaz: üst karta verilmiş malzeme bölünen kolda yeniden istenmez.
+export interface KartKalani { ihtiyac: bigint; kalan: bigint }
+export interface VerilenIhtiyac { ihtiyac: bigint; verilen: bigint }
+export function kartKalani(g: { adet: number | null; emirAdet: number; karta: bigint; emir: VerilenIhtiyac; agac: VerilenIhtiyac }): KartKalani {
+  const enAz = (...l: bigint[]): bigint => l.reduce((a, b) => (a < b ? a : b));
+  const n = BigInt(g.emirAdet);
+  const ihtiyac = g.adet === null || n <= 0n ? g.emir.ihtiyac : enAz(g.emir.ihtiyac, (g.emir.ihtiyac * BigInt(g.adet) + n - 1n) / n);
+  const kalan = enAz(...(g.adet === null ? [] : [ihtiyac - g.karta]), g.emir.ihtiyac - g.emir.verilen, g.agac.ihtiyac - g.agac.verilen);
+  return { ihtiyac, kalan: kalan > 0n ? kalan : 0n };
+}
+// Fazlası geçer (#1413 "Uyarıyla izin"); teslimin açıklamasına yazılır.
+export const kartFazlaNotu = (kalan: bigint, verilen: bigint): string | null =>
+  (verilen > kalan ? `kartın kalanından ${bindenMetin(verilen - kalan)} fazla (kalan ${bindenMetin(kalan)})` : null);
+// Sepette gözdeki lot tek satırdır ve satır tek kart taşır: ikinci emrin kartı ilkinin miktarını kendi üstüne almasın.
+export const SEPETTE_BASKA_KART = (etiket: string): string => `Bu gözdeki lot sepetinizde ${etiket} kartıyla duruyor; önce onu bırakın ya da sepetten çıkarın.`;
 
 // 3337 (3337-2 a): malzeme kartı (lot etiketi) depoda kalır. Lotlu hammadde emre ya da istasyona refakat kartıyla gider; kart yoksa
 // depo malzemeyi sepete alıp karta dönüştürür. Statülü parça, lotsuz (istisna) ve başka türler bu kuralın dışındadır.

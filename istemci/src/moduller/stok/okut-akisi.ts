@@ -1,4 +1,5 @@
-import type { OkutCozCevabi, OkutYeri, SepetEkleGovdesi, TasimaGovdesi, TeslimGonderGovdesi, TeslimYeri } from '#paylasilan/sozlesme/stok.ts';
+import type { KartKalani, KonumTuru, OkutCozCevabi, OkutYeri, SepetEkleGovdesi, SepetSatiri, TasimaGovdesi, TeslimGonderGovdesi, TeslimYeri } from '#paylasilan/sozlesme/stok.ts';
+import { miktarMetni } from './gorunum.ts';
 
 // QR Okut paneli (karar 91 a, 93): önce ne (malzeme, lot ya da alınacak yer), sonra nereye (istasyon, konum ya da harita kutusu).
 // Saf: okuma cevabını adıma çevirir; gönderimi panel yapar.
@@ -10,7 +11,7 @@ export interface OkutKaynagi {
   partiId: number | null;
   partiEtiketi: string | null;
   statuId: number | null;
-  // Alınabilecek serbest miktar (yoldaki düşülmüş).
+  // Alınabilecek serbest miktar (yoldaki düşülmüş); numarasız refakat kartında depodan kartın kalanı kadar (4703).
   miktar: string;
   // Refakat kartı okutulduysa (kart #123): teslim kartla, emre gider.
   refakatPartisiId?: number;
@@ -62,6 +63,29 @@ export function teslimOkutIletisi(c: TeslimOkutmasi): string {
   }
 }
 
+// 4703: numarasız kart depodaki lottan kalanı kadar alır. Kalan yoksa (malzemesi verilmiş) ihtiyacı kadar önerilir ve okutan seçer.
+// Üretim yerindeki malzeme emre verilmiştir, sunucu orada kartın payını verir; tür eklenince burası derlenmez.
+const DEPO_YERI: Record<KonumTuru, boolean> = { raf_gozu: true, kabul: true, uretim_cikisi: false, depo_zemini: true, fason: false, istasyon: false, ara_alan: false, hurda: true, yolda: false, oda: true, cam_oda: true, bolge: true, karantina: true, sevkiyat: true, palet: true, kisi: true };
+export const kartinKaynakMiktari = (tur: KonumTuru, statuId: number | null, serbest: string, k: KartKalani | undefined): string => {
+  if (!k || statuId !== null || !DEPO_YERI[tur]) return serbest;
+  const kartin = Number(k.kalan) > 0 ? k.kalan : k.ihtiyac;
+  return Number(kartin) > 0 && Number(kartin) < Number(serbest) ? kartin : serbest;
+};
+const KART_VERILMIS_ILETISI = (k: KartKalani): string => `Kartın malzemesi verilmiş (ihtiyaç ${miktarMetni(k.ihtiyac)}). Yine de vermek için gözü seçin.`;
+
+// 4703: kartla depodan alınan miktar kartın kalanını aşınca uyarı; Teslim et geçer. Aynı kartın satırları birlikte sayılır.
+export function kartFazlalari(satirlar: readonly (Pick<SepetSatiri, 'refakat' | 'kartKalani'> & { miktar: string })[]): Map<number, string> {
+  const toplam = new Map<number, { kalan: number; giden: number }>();
+  for (const s of satirlar) {
+    const miktar = Math.round(Number(s.miktar) * 1000);
+    if (!s.refakat || !s.kartKalani || !Number.isFinite(miktar)) continue;
+    const t = toplam.get(s.refakat.id) ?? { kalan: Math.round(Number(s.kartKalani.kalan) * 1000), giden: 0 };
+    toplam.set(s.refakat.id, { ...t, giden: t.giden + miktar });
+  }
+  return new Map([...toplam].filter(([, t]) => t.giden > t.kalan)
+    .map(([id, t]) => [id, `Kartta kalan ${miktarMetni(String(t.kalan / 1000))}; ${miktarMetni(String((t.giden - t.kalan) / 1000))} fazla gidiyor.`]));
+}
+
 function kaynaklar(c: OkutCozCevabi): OkutKaynagi[] | string {
   if (c.tur === 'bilinmiyor') return `Kod tanınmadı: ${c.kod}`;
   if (c.tur === 'kisi') return KISI_ILETISI;
@@ -75,7 +99,7 @@ function kaynaklar(c: OkutCozCevabi): OkutKaynagi[] | string {
       return `${ad}: alabileceğin bir yerde serbest stok yok.`;
     }
     const kart = c.refakat ? { refakatPartisiId: c.refakat.id } : {};
-    return c.yerler.map(({ partiId, partiEtiketi, statuId, miktar, ...yer }) => ({ malzemeId: c.malzeme.id, malzemeAd: ad, birim: c.malzeme.birim, yer, partiId, partiEtiketi, statuId, miktar, ...kart }));
+    return c.yerler.map(({ partiId, partiEtiketi, statuId, miktar, ...yer }) => ({ malzemeId: c.malzeme.id, malzemeAd: ad, birim: c.malzeme.birim, yer, partiId, partiEtiketi, statuId, miktar: kartinKaynakMiktari(yer.tur, statuId, miktar, c.kartKalani), ...kart }));
   }
   if (c.satirlar === null) return `${yerAdi(c.yer)} yerinden alamazsın; önce malzemeyi okut.`;
   if (c.satirlar.length === 0) return `${yerAdi(c.yer)} yerinde serbest stok yok.`;
@@ -100,6 +124,7 @@ export function okutuldu(d: OkutDurumu, c: OkutCozCevabi): OkutDurumu {
   }
   const k = kaynaklar(c);
   if (typeof k === 'string') return { adim: 'ne', ileti: k };
+  if (c.tur === 'malzeme' && c.kartKalani && Number(c.kartKalani.kalan) <= 0) return { adim: 'kaynak-sec', secenekler: k, ileti: KART_VERILMIS_ILETISI(c.kartKalani) };
   return k.length === 1 ? { adim: 'nereye', kaynak: k[0]!, ileti: null } : { adim: 'kaynak-sec', secenekler: k, ileti: null };
 }
 

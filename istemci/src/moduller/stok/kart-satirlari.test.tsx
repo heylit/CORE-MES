@@ -67,6 +67,14 @@ describe('Kart satırları (kart #155, Soru 128, 133)', () => {
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ malzemeId: 901, miktar: '5', kaynakKonumId: 31, partiId: 40, refakatPartisiId: 12 }));
   });
 
+  it('4703: depodaki satır kartın kalanıyla, istasyondaki satır kendi miktarıyla önerilir', () => {
+    sunucuKur(OPERATOR, { 'GET /stok/teslim-kutusu': () => json(200, KUTU) });
+    const raf = satir({ konumId: 40, konumKod: 'A-01-01', konumAd: null, konumTur: 'raf_gozu', istasyonId: null, miktar: '40', yolda: '0', alinabilir: '40' });
+    ciz(<KartSatirlari r={KART} satirlar={[raf, satir({})]} kalan={{ ihtiyac: '10', kalan: '4' }} />);
+    const onerilen = (sira: number) => { fireEvent.click(screen.getAllByRole('button', { name: 'Seç' })[sira]!); return (screen.getByLabelText('Miktar') as HTMLInputElement).value; };
+    expect([onerilen(0), onerilen(1)]).toEqual(['4', '5']);
+  });
+
   it('İş emrini aç Üretim Terminali\'ni emir ve kartla açar; iptal kartta yok', () => {
     sunucuKur(OPERATOR, {});
     ciz(<IsEmriniAc r={KART} />);
@@ -102,6 +110,13 @@ describe('Sepetim (Soru 133)', () => {
     expect(screen.queryByRole('button', { name: 'Refakat kartına dönüştür' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Teslim et' }));
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ satirlar: [{ satirId: 3 }] }));
+  });
+
+  it('4703: kartın kalanından fazlası satırda yazar, Teslim et açık kalır', async () => {
+    sunucuKur(OPERATOR, { 'GET /stok/sepet': () => json(200, { satirlar: [{ ...SATIR, miktar: '40', mevcut: '40', kartKalani: { ihtiyac: '10', kalan: '10' } }] }) });
+    ciz(<DepoSepeti />);
+    expect(await screen.findByText('Kartta kalan 10; 30 fazla gidiyor.')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Teslim et' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('4595 a: depocunun kartsız lotlu satırı uyarısız durur; dönüştürme ve toplu kart açma yok, Teslim et kartı sunucuda açar', async () => {

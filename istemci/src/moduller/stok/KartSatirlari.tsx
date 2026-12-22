@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import type { KartlaAlGovdesi, RefakatKartSatiri, RefakatPartisi, SepetCevabi, SepetEkleGovdesi, TeslimCevabi, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { KartKalani, KartlaAlGovdesi, RefakatKartSatiri, RefakatPartisi, SepetCevabi, SepetEkleGovdesi, TeslimCevabi, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, Girdi, Secim } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { birimliMiktar, KONUM_ETIKETI, miktarGirdisi, miktarMetni } from './gorunum.ts';
+import { kartinKaynakMiktari } from './okut-akisi.ts';
 import { hataMetni, KaliteRozeti, korumaliPost, useStokKomutu } from './ortak.tsx';
 import { StatuGosterimi } from './ara-stok.tsx';
 import { cevaptakiTeslimler, useTeslimEtiketi } from './teslim-etiketi.tsx';
@@ -27,7 +28,7 @@ export function IsEmriniAc({ r, basladi = false }: { r: RefakatPartisi; basladi?
 
 // Kartın satırları (Soru 128): malzeme rota boyunca nerede. Satır seçilince miktarla Serbest Al (kendi istasyonuna, kaynak onayı yok,
 // kaynak taraf itiraz eder) ya da Sepete ekle. Yalnız serbest ve yoldaki düşülünce kalan alınır.
-export function KartSatirlari({ r, satirlar }: { r: RefakatPartisi; satirlar: RefakatKartSatiri[] }) {
+export function KartSatirlari({ r, satirlar, kalan }: { r: RefakatPartisi; satirlar: RefakatKartSatiri[]; kalan?: KartKalani | undefined }) {
   const [secili, setSecili] = useState<string | null>(null);
   const s = satirlar.find((x) => satirAnahtari(x) === secili) ?? null;
   if (satirlar.length === 0) return <p className="tc-stok-not">Kartın malzemesi stokta görünmüyor.</p>;
@@ -48,17 +49,17 @@ export function KartSatirlari({ r, satirlar }: { r: RefakatPartisi; satirlar: Re
           </li>
         ))}
       </ul>
-      {s && <SatirIslemi key={satirAnahtari(s)} r={r} s={s} bitti={() => setSecili(null)} />}
+      {s && <SatirIslemi key={satirAnahtari(s)} r={r} s={s} kalan={kalan} bitti={() => setSecili(null)} />}
     </div>
   );
 }
 
-function SatirIslemi({ r, s, bitti }: { r: RefakatPartisi; s: RefakatKartSatiri; bitti: () => void }) {
+function SatirIslemi({ r, s, kalan, bitti }: { r: RefakatPartisi; s: RefakatKartSatiri; kalan: KartKalani | undefined; bitti: () => void }) {
   const kutu = useQuery({ queryKey: ['stok', 'teslim-kutusu'], queryFn: () => api.get<TeslimKutusuCevabi>('/stok/teslim-kutusu') });
   const istasyonlar = kutu.data?.istasyonlar ?? [];
   const [istasyon, setIstasyon] = useState('');
   const istasyonId = Number(istasyon || (kutu.data?.buradakiIstasyonId ?? istasyonlar[0]?.id ?? 0));
-  const [miktar, setMiktar] = useState(miktarMetni(s.alinabilir).replace(/\./g, ''));
+  const [miktar, setMiktar] = useState(miktarMetni(kartinKaynakMiktari(s.konumTur, s.statuId, s.alinabilir, kalan)).replace(/\./g, ''));
   // Kaynak kimliği seçim başına bir kez: yeniden gönderim ikinci teslim açmaz.
   const [kimlik] = useState(yeniIstekKimligi);
   const etiketle = useTeslimEtiketi();

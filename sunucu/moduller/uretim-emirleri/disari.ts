@@ -295,6 +295,34 @@ export async function ustKayitPartileri(db: Db, idler: readonly number[]): Promi
   return sonuc;
 }
 
+// 4703: stok, bölünmüş emirde üste ve kollara verilen malzemeyi birlikte sayar. Emrin aynı ürünü üreten bölünme ağacı (kökten bütün kollar,
+// kendisi dahil); kendisi üretmeyenler (üst kayıt, iptal, üste birleşmiş kol) `uretir: false`. Yetki denetlemez.
+export async function bolunmeAgaclari(db: Db, idler: readonly number[]): Promise<Map<number, { id: number; uretir: boolean }[]>> {
+  const bilinen = new Map<number, { malzemeNo: number | null; ustEmirId: number | null; ustKayit: boolean; iptal: boolean }>();
+  const oku = async (ids: readonly number[]): Promise<void> => {
+    const eksik = [...new Set(ids)].filter((id) => !bilinen.has(id));
+    if (eksik.length === 0) return;
+    for (const e of await ustEmirlerBul(db, eksik)) bilinen.set(e.id, { malzemeNo: e.malzemeNo, ustEmirId: e.ustEmirId, ustKayit: e.ustKayit, iptal: e.durum === 'iptal' });
+  };
+  const ustu = (id: number): number | null => {
+    const e = bilinen.get(id);
+    return e === undefined || e.ustEmirId === null || (bilinen.has(e.ustEmirId) && bilinen.get(e.ustEmirId)!.malzemeNo !== e.malzemeNo) ? null : e.ustEmirId;
+  };
+  await oku(idler);
+  for (let ustler = [...idler]; ustler.length > 0;) {
+    const okunacak = ustler.flatMap((id) => ustu(id) ?? []).filter((id) => !bilinen.has(id));
+    await oku(okunacak);
+    ustler = okunacak;
+  }
+  const kok = (id: number): number => { let k = id; for (let u = ustu(k); u !== null; u = ustu(k)) k = u; return k; };
+  const kokler = [...new Set(idler.map(kok))];
+  await oku((await ustPartileriGetir(db, kokler)).map((x) => x.id));
+  const birlesmis = new Set([...(await emirlerinBirlesmisKollari(db, [...bilinen.keys()])).values()].flat());
+  const agaclar = new Map(kokler.map((k) => [k, [] as { id: number; uretir: boolean }[]]));
+  for (const [id, e] of bilinen) agaclar.get(kok(id))?.push({ id, uretir: !e.ustKayit && !e.iptal && !birlesmis.has(id) });
+  return new Map(idler.map((id) => [id, agaclar.get(kok(id)) ?? []]));
+}
+
 // Değişiklik yönetimi konfigürasyonu (3827): parçanın son kök emirleri ve emre sabitlenen revizyonlar; yetki denetlemez, çağıran korur.
 export type { KonfigurasyonEmriSatiri } from './sorgular.ts';
 export const malzemeninSonEmirleri = (db: Db, malzemeNo: number, sinir: number): ReturnType<typeof malzemeninSonEmirleriGetir> =>

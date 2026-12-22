@@ -1126,6 +1126,9 @@ export type HareketlerListesi = z.output<typeof hareketlerSorgusu>;
 
 // ---- Sepet, teslim ve fiş (DEP-40, DEP-41, DEP-54) ------------------------------------------------------------------------
 // Sepet kişinindir. Kaynak konumu boş satır teslimde en eski girişten alınır; `mevcut` o kaynakta ya da depoda kullanılabilir miktardır.
+// 4703: numarasız refakat kartının depodan verilecek kalanı; ihtiyacı bilinmeyen (reçetesiz emir, ikame) kartta alan gelmez.
+export const kartKalani = z.object({ ihtiyac: ondalikMetinSemasi, kalan: ondalikMetinSemasi });
+export type KartKalani = z.output<typeof kartKalani>;
 export const sepetSatiri = z.object({
   id: z.number().int(),
   malzemeId: z.number().int(),
@@ -1142,6 +1145,8 @@ export const sepetSatiri = z.object({
   refakat: z.object({ id: z.number().int(), etiket: z.string() }).nullable().optional(),
   hedef: z.object({ konumId: z.number().int(), kod: z.string(), ad: z.string().nullable(), istasyonId: z.number().int().nullable() }).nullable().optional(),
   istekId: z.number().int().nullable().optional(),
+  // 4703: yalnız kartla depodan alınan satırda; sepetteki miktar kalanı aşınca ekran uyarır, Teslim et geçer.
+  kartKalani: kartKalani.optional(),
 });
 export type SepetSatiri = z.output<typeof sepetSatiri>;
 export const sepetCevabi = z.object({ satirlar: z.array(sepetSatiri) });
@@ -1746,6 +1751,8 @@ export const okutCozCevabi = z.discriminatedUnion('tur', [
     gelenler: z.array(teslim).optional(),
     // Kartın satırları (Soru 128): kart okutulunca gelir; okutma yetkisi olan herkes görür (stok okuması gerekmez).
     kartSatirlari: z.array(refakatKartSatiri).optional(),
+    // 4703: depodaki serbest satırdan kartla verilecek kalan; `yerler` satırın serbest miktarını taşımayı sürdürür.
+    kartKalani: kartKalani.optional(),
     // Tek kart (614 1a): refakat kartında okutmanın ana eylemi; gelen teslim varsa al, malzeme okutanın istasyonundaysa işi aç
     // (o istasyonda adım başlamışsa işe git, 3744), yoksa teslim et.
     anaEylem: z.enum(['teslim-al', 'isi-ac', 'ise-git', 'teslim-et']).optional(),
