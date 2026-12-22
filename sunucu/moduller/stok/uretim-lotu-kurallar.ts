@@ -178,19 +178,24 @@ export type LotAnaEylemi = 'teslim-al' | 'isi-ac' | 'ise-git' | 'teslim-et';
 export function uretimLotuSecenekleri(k: {
   kartAcik: boolean; gelen: { hedef: string | null; miktar: string } | null; yoldaki: { hedef: string | null } | null;
   yerVar: boolean; stoklu: boolean; istasyonda: boolean; baslamis: boolean; siradaki: string | null; anaEylem: LotAnaEylemi; kaliteEngeli?: string | null;
+  // Malzemesi bitmiş lotta ne olduğu (islenmisLotMetni); verilmezse lota hiç stok girmemiş sayılır.
+  islendi?: string | null;
 }): { isEmri: LotSecenegi; teslimEt: LotSecenegi; teslimAl: LotSecenegi; onerilen: 'is-emri' | 'teslim-et' | 'teslim-al' } {
   const kapali = (metin: string): LotSecenegi => ({ acik: false, metin });
+  const stoksuz = k.islendi ?? 'Lotun stoğu yok.';
   const yolda = k.yoldaki === null ? null : `Lot ${k.yoldaki.hedef ?? 'başka bir yer'} için yolda.`;
   const teslimAl = k.gelen !== null ? { acik: true, metin: `${k.gelen.hedef ?? 'Buraya'} için yolda · ${k.gelen.miktar}` } : kapali(yolda ?? 'Bu yere yolda değil.');
   const teslimEt = !k.kartAcik ? kapali('Kart kapalı.') : k.kaliteEngeli != null ? kapali(k.kaliteEngeli) : k.yoldaki !== null ? kapali('Lot yolda; önce teslim alınsın.')
-    : !k.stoklu ? kapali('Lotun stoğu yok.') : !k.yerVar ? kapali('Lot senin yerinde değil.')
+    : !k.stoklu ? kapali(stoksuz) : !k.yerVar ? kapali('Lot senin yerinde değil.')
     : { acik: true, metin: k.siradaki === null ? 'Nereye: istasyon ya da yer okut.' : `Sıradaki: ${k.siradaki}` };
   const isEmri = !k.kartAcik ? kapali('Kart kapalı.') : k.kaliteEngeli != null ? kapali(k.kaliteEngeli) : k.yoldaki !== null ? kapali('Lot yolda; önce teslim alınsın.')
     : k.istasyonda ? { acik: true, metin: k.baslamis ? 'İşe geç' : 'İşi aç' }
-    : kapali(k.stoklu ? 'Lot bir istasyonunda değil; önce istasyona teslim edilir.' : 'Lotun stoğu yok.');
+    : kapali(k.stoklu ? 'Lot bir istasyonunda değil; önce istasyona teslim edilir.' : stoksuz);
   const onerilen = k.anaEylem === 'teslim-al' ? 'teslim-al' : k.anaEylem === 'teslim-et' ? 'teslim-et' : 'is-emri';
   return { isEmri, teslimEt, teslimAl, onerilen };
 }
+export const islenmisLotMetni = (siradaki: { opNo: number; ad: string } | null): string =>
+  siradaki === null ? 'Bu malzeme işlendi; emrin adımları bitti.' : `Bu malzeme işlendi; sıradaki adım OP ${String(siradaki.opNo)} ${siradaki.ad}.`;
 
 // ---- D6: elle birleştirme (KURGU 4620 madde 2 a, 6, T9; Risk D6 plan soru 1-2) ----------------------------------------------------
 // Durdur (neden: lot tek konum, tek statü ve tek kalite taşır; aksi toplam çift sayılır ya da soy yanlış yazılır). Aynı emir ve aynı

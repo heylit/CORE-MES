@@ -19,7 +19,7 @@ export function LotSecenekleri({ s, r, gelen, teslimEt, isAdresi }: { s: Secenek
   ];
   return (
     <div className="tc-ulot-secenek-kap">
-      <div className="tc-ulot-secenekler" role="group" aria-label="Refakat kartı ile ne yapılacak">
+      <div className="tc-ulot-secenekler" role="group" aria-label="Malzeme kartı ile ne yapılacak">
         {satirlar.map((x) => (
           <button key={x.anahtar} type="button" className="tc-ulot-secenek" disabled={!x.x.acik || (x.anahtar === 'teslim-al' && al.komut.isPending)}
             {...(x.x.acik && s.onerilen === x.anahtar ? { 'data-onerilen': '' } : {})} aria-describedby={`ulot-${x.anahtar}-${String(r.id)}`} onClick={x.git}>

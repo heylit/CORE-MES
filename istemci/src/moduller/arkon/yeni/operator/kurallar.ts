@@ -69,6 +69,13 @@ export function oncekiVardiyadaBitti(x: Pick<Is, 'state'>, sonuc: Pick<Result, '
   return !(sonuc && typeof sonuc.at === 'number' && sonuc.at >= vardiyaBasi);
 }
 
+// CORE bitirmeyi reddetmişken sonuç belgesi "bitti" yazılmış iş kilitli kalıyordu; sunucu böyle işin CORE'daki hâlini `tmi.bitisYazilmadi`
+// ile söyler, iş o hâlle açılır.
+export function gercekSonuc(r: Result | undefined, p: Pick<Pkg, 'tmi'>): Result | undefined {
+  const hal = (p.tmi as { bitisYazilmadi?: unknown } | null | undefined)?.bitisYazilmadi;
+  return r?.state === 'done' && typeof hal === 'string' ? { ...r, state: hal as Result['state'] } : r;
+}
+
 export function paketleriBirlestir(
   liste: readonly Is[], paketler: readonly Pkg[], sonuclar: Readonly<Record<string, Result>> | null, istasyon: string, onizleme: string | null,
   vardiyaBasi: number | null = null, makine: string | null = null,
@@ -78,7 +85,7 @@ export function paketleriBirlestir(
   for (const p of [...benim].sort((a, b) => (a.publishedAt || 0) - (b.publishedAt || 0))) {
     const i = cikti.findIndex((x) => (x.pkg && x.pkg.id === p.id) || (!x.pkg && x.no === p.no));
     const taban = { no: p.no, part: p.part, op: p.op, due: p.due || '—', urgent: p.priority === 'urgent', target: p.target, cycle: p.cycle, pkg: p };
-    const r = !onizleme && sonuclar ? sonuclar[p.id] : undefined;
+    const r = !onizleme && sonuclar ? gercekSonuc(sonuclar[p.id], p) : undefined;
     if (i >= 0) {
       const once = cikti[i]!;
       cikti[i] = {

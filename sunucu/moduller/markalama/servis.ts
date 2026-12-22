@@ -4,6 +4,7 @@ import { kisitKorumali } from '#cekirdek/kisit.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { kodTuru } from '#paylasilan/kod-sozlugu.ts';
+import { cm1Coz } from '#paylasilan/etiket-kodu.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type {
   BirimAyrintisi, BirimDurumu, BirimlerCevabi, DogrulaGovdesi, DurumGovdesi, EmirAraCevabi, EmirOzetiCevabi, EmirSecimi, IsTanimiCevabi,
@@ -275,11 +276,13 @@ async function emirSecimleri(db: Db, emirler: readonly { id: number; emirNo: str
 }
 
 // Açık emirler emir no ya da parça no parçasıyla; malzemesi olmayan (rotasız) emir markalanmaz, listelenmez.
-// Terminalde okutulan kod da aranır: refakat kartının karekodu emir kimliğini (UE:12, basılı özet kod CM1/UE:12/...) taşır, kartın
-// etiketi emir numarası ve parti sırasını (<emir no>-P1; stok refakatEtiketi). Stok refakat partisi (RP:) stok katındadır, buradan çözülmez (ADR 0006); metin olarak aranır.
+// Terminalde okutulan kod da aranır: emir kodu (UE:12) ve emrini karekodunda taşıyan kâğıtlar (malzeme kartı, malzeme etiketi: CM1/RP:4/UE:12/...).
+// Elle yazılan kart adı emir numarası ve sırasıdır (<emir no>-P1). Emri yazmayan RP: ve TS: kodu buradan çözülmez (ADR 0006); metin olarak aranır.
 function okutulanEmir(metin: string): number | string {
   const k = kodTuru(metin);
   if (k.tur === 'uretim-emri' && k.bicim === 'kimlik') return Number(k.deger);
+  const ue = cm1Coz(metin)?.alanlar.find((a) => a.anahtar === 'UE')?.deger;
+  if (ue !== undefined && /^\d{1,9}$/.test(ue)) return Number(ue);
   if (k.tur === 'uretim-emri') return k.deger;
   const etiket = /^(.+)-P\d+$/i.exec(metin.trim());
   return etiket === null ? metin : etiket[1]!;

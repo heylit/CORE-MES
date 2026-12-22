@@ -22,5 +22,6 @@ export function stokBaglari(): Bag[] {
     bag('logo durumu -> stok malzeme fişi', stok.malzemeFisiLogoCozucusu, logo.malzemeFisiLogoDurumlari),
     bag('logo ambar stok aynası -> stok açılış sayımı farkı (4596)', stok.acilisLogoAynaCozucusu, logo.logoAmbarStokAynasi),
     bag('etiket basımı -> stok açılış sayımı basılmamış etiket (4596 M10)', stok.acilisBasimCozucusu, etiketMerkezi.acilisBasilmisSatirlar),
+    bag('etiket basımı -> stok üretim lotunun malzeme kartı basıldı mı (4706)', stok.malzemeKartiBasimCozucusu, etiketMerkezi.kartiBasilmisLotlar),
   ];
 }

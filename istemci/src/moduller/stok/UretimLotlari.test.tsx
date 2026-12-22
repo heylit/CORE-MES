@@ -66,10 +66,13 @@ describe('Üretim lotları (4620 D1)', () => {
 const BOLME: UretimLotuBolmeCevabi = { lotNo: 'UL-2600123', sonrakiNo: 'UL-2600123-B', engel: null, malzemeler: [{ malzemeId: 901, malzemeAd: 'ORN-FLANS-001 Deneme flans', miktar: '10.000', konumKod: 'ORN-HZR', engel: null }] };
 const BOLUNDU: UretimLotuBolCevabi = { yeni: { id: 9, lotNo: 'UL-2600123-B', partiId: 44, miktar: '3.000' }, ustKalan: '7.000' };
 
+// Kart düğmesi Etiket Merkezi'ni açar; sayfa izni olmayana gösterilmez.
+const MERKEZLI: typeof DEPOCU = { ...DEPOCU, islemler: [...DEPOCU.islemler, 'sayfa.etiket-merkezi'] };
+
 describe('Üretim lotları: elle bölme (4620 D5b)', () => {
   it('depocu Böl ile miktarı yazar; yeni numara ve kalan önizlenir; kayıttan sonra iki kart', async () => {
     const giden: unknown[] = [];
-    goster({ akisAcik: true, lotlar: [LOT], sinirda: false }, DEPOCU, {
+    goster({ akisAcik: true, lotlar: [LOT], sinirda: false }, MERKEZLI, {
       'GET /stok/uretim-lotlari/7/bolme': () => json(200, BOLME),
       'POST /stok/uretim-lotlari/7/bol': (g) => { giden.push(g); return json(200, BOLUNDU); },
     });
@@ -87,7 +90,7 @@ describe('Üretim lotları: elle bölme (4620 D5b)', () => {
     expect(screen.getByRole('button', { name: 'UL-2600123 kartı' })).toBeTruthy();
   });
   // 4694: bölmenin iki kartı teslim etiketiyle aynı yoldan çıkar.
-  const BAS = 'POST /etiket-merkezi/sablonlar/refakat-100x150/bas';
+  const BAS = 'POST /etiket-merkezi/sablonlar/teslim-100x100/bas';
   const BASAN: typeof DEPOCU = { ...DEPOCU, islemler: [...DEPOCU.islemler, 'etiket-merkezi.bas'] };
   const bol = async (kim: typeof DEPOCU, basim: () => Response = () => json(200, { baskiId: 1, sonuc: 'gonderildi', ileti: null })) => {
     const baskilar: unknown[] = [];
@@ -101,17 +104,17 @@ describe('Üretim lotları: elle bölme (4620 D5b)', () => {
     await screen.findByText('UL-2600123-B doğdu (3); UL-2600123 yerinde 7 kaldı.');
     return baskilar;
   };
-  const yazicisiVar = () => cihazYazicisiKaydet('refakat', { yaziciId: 3, yaziciAd: 'Depo yazıcısı', sablonAnahtar: 'refakat-100x150', sablonAd: 'Refakat 100x150' });
+  const yazicisiVar = () => cihazYazicisiKaydet('teslim', { yaziciId: 3, yaziciAd: 'Depo yazıcısı', sablonAnahtar: 'teslim-100x100', sablonAd: 'Malzeme kartı 100x100' });
   it('bölününce yeni lotun ve kalan lotun kartı bu cihazın yazıcısına bir kez gider', async () => {
     yazicisiVar();
     const baskilar = await bol(BASAN);
     expect(await screen.findByText('İki kart basıldı: Depo yazıcısı.')).toBeTruthy();
-    expect(baskilar).toEqual([{ yaziciId: 3, adet: 2, kayit: { tur: 'refakat-partisi', idler: [9, 7] } }]);
+    expect(baskilar).toEqual([{ yaziciId: 3, adet: 1, kayit: { tur: 'malzeme-karti', idler: [9, 7] } }]);
   });
   it('yazıcı hata verirse, seçili değilse ya da basma izni yoksa kartlar Basılacaklar’da; lot yine bölünür', async () => {
     yazicisiVar();
     await bol(BASAN, () => json(200, { baskiId: 1, sonuc: 'hata', ileti: 'Kâğıt yok.' }));
-    expect(await screen.findByText("Kartlar basılamadı; Basılacaklar'da bekliyor.")).toBeTruthy();
+    expect(await screen.findByText("İki kart basılamadı; Basılacaklar'da bekliyor.")).toBeTruthy();
     cleanup(); localStorage.clear();
     expect(await bol(BASAN)).toEqual([]);
     expect(await screen.findByText("İki kart Basılacaklar'da (bu cihazda yazıcı seçili değil).")).toBeTruthy();
@@ -150,9 +153,22 @@ const SOY: UretimLotuSoyuCevabi = {
 };
 
 describe('Üretim lotları: elle birleştirme ve soy (4620 D6)', () => {
+  it('birleşen lotun adedi bilinmiyorsa ileti miktarı yazar', async () => {
+    goster({ akisAcik: true, lotlar: [LOT, LOT_A], sinirda: false }, MERKEZLI, {
+      'GET /stok/uretim-lotlari/birlestirme': () => json(200, { ...BIRLESME, adet: null }),
+      'POST /stok/uretim-lotlari/birlestir': () => json(200, { ...BIRLESTI, yeni: { ...BIRLESTI.yeni, adet: null } }),
+    });
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Seç: UL-2600123' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Seç: UL-2600123-A' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Seçilenleri birleştir' }));
+    await screen.findByText(/^UL-2600123-B olur: 10 kg/);
+    fireEvent.click(screen.getByRole('button', { name: 'Birleştir' }));
+    expect(await screen.findByText(/^UL-2600123-B doğdu \(10 kg\); /)).toBeTruthy();
+  });
+
   it('depocu lotları seçip birleştirir; pencere yeni numarayı ve toplamı önizler; kayıttan sonra yeni kart', async () => {
     const giden: unknown[] = [];
-    goster({ akisAcik: true, lotlar: [LOT, LOT_A], sinirda: false }, DEPOCU, {
+    goster({ akisAcik: true, lotlar: [LOT, LOT_A], sinirda: false }, MERKEZLI, {
       'GET /stok/uretim-lotlari/birlestirme': () => json(200, BIRLESME),
       'POST /stok/uretim-lotlari/birlestir': (g) => { giden.push(g); return json(200, BIRLESTI); },
     });
@@ -163,12 +179,27 @@ describe('Üretim lotları: elle birleştirme ve soy (4620 D6)', () => {
     const lotlar = within(screen.getByRole('table', { name: 'Birleşecek lotlar' }));
     expect(lotlar.getByText('UL-2600123-A')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Birleştir' }));
-    expect(await screen.findByText('UL-2600123-B doğdu; UL-2600123, UL-2600123-A birleşti. Yeni kartı basın.')).toBeTruthy();
+    expect(await screen.findByText('UL-2600123-B doğdu (10 adet); UL-2600123, UL-2600123-A birleşti. Eski kartların yerine yeni kartı takın.')).toBeTruthy();
+    expect(screen.getByText("Kart Basılacaklar'da (basma izni yok).")).toBeTruthy();
     expect(giden).toEqual([{ lotIdler: [7, 8] }]);
     expect(screen.getByRole('button', { name: 'UL-2600123-B kartı' })).toBeTruthy();
     // 4620 D7e (Arayüz D6 notu 2): başarıda seçim temizlenir; birleşen satırlar seçili kalmaz.
     expect(screen.queryByRole('toolbar', { name: 'Üretim lotları: toplu işlem' })).toBeNull();
     expect((screen.getByRole('checkbox', { name: 'Seç: UL-2600123' }) as HTMLInputElement).checked).toBe(false);
+  });
+  it('4706: birleşen lotun kartı bu cihazın yazıcısına bir kez gider, sonuç pencerede yazar', async () => {
+    cihazYazicisiKaydet('teslim', { yaziciId: 3, yaziciAd: 'Depo yazıcısı', sablonAnahtar: 'teslim-100x100', sablonAd: 'Malzeme kartı 100x100' });
+    const baskilar: unknown[] = [];
+    goster({ akisAcik: true, lotlar: [LOT, LOT_A], sinirda: false }, { ...DEPOCU, islemler: [...DEPOCU.islemler, 'etiket-merkezi.bas'] }, {
+      'GET /stok/uretim-lotlari/birlestirme': () => json(200, BIRLESME), 'POST /stok/uretim-lotlari/birlestir': () => json(200, BIRLESTI),
+      'POST /etiket-merkezi/sablonlar/teslim-100x100/bas': (g) => { baskilar.push(g); return json(200, { baskiId: 1, sonuc: 'gonderildi', ileti: null }); },
+    });
+    for (const no of ['UL-2600123', 'UL-2600123-A']) fireEvent.click(await screen.findByRole('checkbox', { name: `Seç: ${no}` }));
+    fireEvent.click(screen.getByRole('button', { name: 'Seçilenleri birleştir' }));
+    await screen.findByText(/yeni kart\. Seçilen/);
+    fireEvent.click(screen.getByRole('button', { name: 'Birleştir' }));
+    expect(await screen.findByText('Kart basıldı: Depo yazıcısı.')).toBeTruthy();
+    expect(baskilar).toEqual([{ yaziciId: 3, adet: 1, kayit: { tur: 'malzeme-karti', idler: [9] } }]);
   });
   it('koşul tutmazsa neden yazılır, Birleştir kapalı; depo işlemi olmayana seçim yok; birleşen lot Birleşti yazar', async () => {
     goster({ akisAcik: true, lotlar: [LOT, { ...LOT_A, durum: 'birlesti' }], sinirda: false }, DEPOCU, {

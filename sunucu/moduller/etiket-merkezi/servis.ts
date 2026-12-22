@@ -14,13 +14,13 @@ import { bolumAdlari, gozler, raflar } from '../atolye/disari.ts';
 import { malzemeOzellikleri, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { siparisSatirlari } from '../satin-alma/disari.ts';
 import { istasyonAdlari } from '../istasyonlar/disari.ts';
-import { acilisEtiketleri, emirLotAkisinda, etiketKaliteDegisimleri, etiketMalKabulleri, etiketRefakatVerilisleri, etiketTeslimleri, etiketUretimEtiketleri, teslimEtiketleri, uretimEtiketleri, istasyonKonumlari, konumAdlari, lotEtiketleri, malzemeEtiketleri, refakatPartisi, type MalzemeEtiketi } from '../stok/disari.ts';
+import { acilisEtiketleri, emirLotAkisinda, etiketKaliteDegisimleri, etiketMalKabulleri, etiketRefakatVerilisleri, etiketTeslimleri, etiketUretimEtiketleri, teslimEtiketleri, uretimEtiketleri, istasyonKonumlari, konumAdlari, lotEtiketleri, malzemeKartlari, malzemeEtiketleri, refakatPartisi, type MalzemeEtiketi } from '../stok/disari.ts';
 import { koliKalemleri } from '../sevkiyat/disari.ts';
 import { emirNolari, hataliKaydi, hataliKayitlari, refakatKarti, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import { yaziciAgiOku } from './ag.ts';
 import { tcpGonder, type Gonderici } from './gonderici.ts';
 import {
-  BEKLEYEN_GUN, cikmadiIsaretlenebilir, darBasmaEngeli, darCikmadiEngeli, defterKayitTuru, defterTuru, kodHazirla, baskiEngeli, enKucukOlcu, okunurluk, olcekle, bekleyenBaslangici, bekleyenSirasi, dogrudanBaskiDurumu, hataliBekleyenleri, kaliteBekleyenleri, malKabulBekleyenleri, refakatBekleyenleri, hataliParcaDegerleri, kaliteDurumDegerleri, koliHatasi, kopyaDegerleri, olculuAd, olcusuDegisirMi, sevkKoliDegerleri, indirmeEngeli, istasyonDegerleri, kayitUyumHatasi, konumDegerleri, lotDegerleri, malzemeDegerleri, malzemeEtiketiDegerleri, acilisSatiriDegerleri, rafDegerleri, refakatPartisiDegerleri, sablonHatalari, teslimBekleyenleri, teslimDegerleri, uretimEtiketiBekleyenleri, uretimEtiketiDegerleri, toplamEtiketHatasi, yaziciAdresHatasi, yerlesim, type AlanDegerleri, type MalzemeGirisOzeti,
+  BEKLEYEN_GUN, cikmadiIsaretlenebilir, darBasmaEngeli, darCikmadiEngeli, defterKayitTuru, defterTuru, kodHazirla, baskiEngeli, enKucukOlcu, okunurluk, olcekle, bekleyenBaslangici, bekleyenSirasi, dogrudanBaskiDurumu, hataliBekleyenleri, kaliteBekleyenleri, malKabulBekleyenleri, refakatBekleyenleri, hataliParcaDegerleri, kaliteDurumDegerleri, koliHatasi, kopyaDegerleri, olculuAd, olcusuDegisirMi, sevkKoliDegerleri, indirmeEngeli, istasyonDegerleri, kayitUyumHatasi, konumDegerleri, lotDegerleri, malzemeDegerleri, malzemeEtiketiDegerleri, acilisSatiriDegerleri, rafDegerleri, refakatPartisiDegerleri, sablonHatalari, teslimBekleyenleri, teslimDegerleri, uretimEtiketiBekleyenleri, uretimEtiketiDegerleri, toplamEtiketHatasi, yaziciAdresHatasi, yerlesim, type AlanDegerleri, type MalzemeGirisOzeti, malzemeKartiBekleyenleri, malzemeKartiDegerleri,
 } from './kurallar.ts';
 import { ALANLAR, HAZIR_SABLONLAR, ORNEK_DEGERLER } from './sablonlar.ts';
 import {
@@ -226,6 +226,11 @@ async function kaynaktanOku(db: Db, k: KayitSecimi, anahtar: string): Promise<Ma
     // 4404: olmayan teslim basılmaz (eksik); deftere teslimin kimliği yazılır, başlık teslim no.
     const basim = new Date();
     return tekli(new Map((await teslimEtiketleri(db, k.idler)).map((t) => [t.id, { id: t.id, baslik: t.no, degerler: teslimDegerleri(t, basim) }])));
+  }
+  if (k.tur === 'malzeme-karti') {
+    // 4706: numarasız, iptal ve başka lota birleşmiş kart basılmaz (eksik). Deftere lotun kart kimliği yazılır, başlık lot no.
+    const basim = new Date();
+    return tekli(new Map((await malzemeKartlari(db, k.idler)).map((m) => [m.id, { id: m.id, baslik: m.no, degerler: malzemeKartiDegerleri(m, basim) }])));
   }
   if (k.tur === 'uretim-etiketi') {
     // 4570: değerler yalnız stoktaki etiket kaydından; olmayan kimlik basılmaz (eksik). Deftere etiketin kimliği yazılır, başlık etiket no.
@@ -594,25 +599,32 @@ export async function bekleyenler(db: Db, simdi: Date = new Date()): Promise<Bek
   const teslimAtlamalari = await sonAtlamalar(db, 'teslim', teslimler.map((t) => t.id));
   const teslimAdlari = await malzemeOzetleri(db, [...new Set(teslimler.map((t) => t.malzemeId))]);
   const teslimEmirNolari = await emirNolari(db, [...new Set(teslimler.flatMap((t) => (t.uretimEmriId === null ? [] : [t.uretimEmriId])))]);
+  const kartIdler = verilisler.flatMap((v) => (v.uretimLotNo === null ? [] : [v.refakatPartisiId]));
+  const kartBasimlari = await sonBasimlar(db, 'malzeme-karti', kartIdler);
+  const kartAtlamalari = await sonAtlamalar(db, 'malzeme-karti', kartIdler);
+  const kartTeslimBasimlari = await sonBasimlar(db, 'teslim', [...new Set(verilisler.flatMap((v) => v.sonrakiTeslimler))]);
   const uretimler = await etiketUretimEtiketleri(db, baslangic);
   const uretimBasimlari = await sonBasimlar(db, 'uretim-etiketi', uretimler.map((e) => e.id));
   const uretimAtlamalari = await sonAtlamalar(db, 'uretim-etiketi', uretimler.map((e) => e.id));
   const uretimAdlari = await malzemeOzetleri(db, [...new Set(uretimler.map((e) => e.malzemeId))]);
   const uretimEmirNolari = await emirNolari(db, [...new Set(uretimler.map((e) => e.uretimEmriId))]);
+  const verilisSatirlari = verilisler.map((v) => ({ ...v, malzemeAd: adlar.get(v.malzemeId)?.ad ?? null, emirNo: nolar.get(v.uretimEmriId) ?? null }));
+  const teslimBekleyen = teslimBekleyenleri(teslimler.map((t) => ({
+    ...t, malzemeAd: teslimAdlari.get(t.malzemeId)?.ad ?? null, emirNo: t.uretimEmriId === null ? null : teslimEmirNolari.get(t.uretimEmriId) ?? null,
+  })), teslimBasimlari, teslimAtlamalari);
   return {
     gun: BEKLEYEN_GUN,
     bekleyenler: [
       ...malKabulBekleyenleri(kabuller, lotBasimlari, kabulAtlamalari),
       ...kaliteBekleyenleri(degisimler.map((d) => ({ ...d, malzemeAd: adlar.get(d.malzemeId)?.ad ?? null })), kaliteBasimlari, kaliteAtlamalari),
-      // 4620 E2: üretim lotunun kartı lotun tek taşıyıcısıdır; ayar kapalıyken de basılacaklara düşer.
-      ...refakatBekleyenleri(
-        verilisler.filter((v) => refakatKagidi || v.uretimLotNo !== null)
-          .map((v) => ({ ...v, malzemeAd: adlar.get(v.malzemeId)?.ad ?? null, emirNo: nolar.get(v.uretimEmriId) ?? null })), refakatBasimlari, refakatAtlamalari, refakatPartiBasimlari,
+      ...refakatBekleyenleri(verilisSatirlari.filter((v) => refakatKagidi && v.uretimLotNo === null), refakatBasimlari, refakatAtlamalari, refakatPartiBasimlari),
+      // 4706: üretim lotunun kâğıdı malzeme kartıdır; refakat kartı ayarından bağımsız bekler.
+      ...malzemeKartiBekleyenleri(
+        verilisSatirlari, { kart: kartBasimlari, refakat: refakatPartiBasimlari, teslim: kartTeslimBasimlari }, [kartAtlamalari, refakatAtlamalari],
+        new Set(teslimBekleyen.map((t) => t.id)),
       ),
       ...hataliBekleyenleri(hatalilar, baslangic, hataliBasimlari, hataliAtlamalari),
-      ...teslimBekleyenleri(teslimler.map((t) => ({
-        ...t, malzemeAd: teslimAdlari.get(t.malzemeId)?.ad ?? null, emirNo: t.uretimEmriId === null ? null : teslimEmirNolari.get(t.uretimEmriId) ?? null,
-      })), teslimBasimlari, teslimAtlamalari),
+      ...teslimBekleyen,
       ...uretimEtiketiBekleyenleri(uretimler.map((e) => ({
         ...e, malzemeAd: uretimAdlari.get(e.malzemeId)?.ad ?? null, emirNo: uretimEmirNolari.get(e.uretimEmriId) ?? null,
       })), uretimBasimlari, uretimAtlamalari),
@@ -629,4 +641,11 @@ export async function atla(db: Db, kullanici: Kullanici, g: AtlaGovdesi): Promis
 // 4596 M10: açılış sayımı paletlerinden etiketi en az bir kez basılmış olanlar (stok kablolamayla okur; "Çıkmadı" işaretli basım sayılmaz).
 export async function acilisBasilmisSatirlar(db: Db, satirIdler: readonly number[]): Promise<ReadonlySet<number>> {
   return new Set((await sonBasimlar(db, 'acilis-satiri', satirIdler)).keys());
+}
+
+// 4706: üretim lotlarından kâğıdı en az bir kez basılmış olanlar: malzeme kartı ya da isteyenin bastığı refakat kartı (stok kablolamayla okur).
+export async function kartiBasilmisLotlar(db: Db, lotIdler: readonly number[]): Promise<ReadonlySet<number>> {
+  const kart = await sonBasimlar(db, 'malzeme-karti', lotIdler);
+  const refakat = await sonBasimlar(db, 'refakat-partisi', lotIdler);
+  return new Set([...kart.keys(), ...refakat.keys()]);
 }

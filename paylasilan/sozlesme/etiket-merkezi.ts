@@ -28,7 +28,8 @@ export const EN_COK_ADET = 500;
 // sevk-koli: Sevkiyat'ın müşteriye giden kalemi (1287 a).
 // uretim-etiketi (4570): teslimsiz üretim etiketi; teslim şablonuyla basılır.
 // acilis-satiri (4596): açılış sayımının palet satırı; malzeme etiketiyle (lot şablonu) basılır, köşede SAYIM ve palet sırası.
-export const KAYIT_TURLERI = ['konum', 'raf', 'lot', 'istasyon', 'refakat-partisi', 'malzeme', 'mal-kabul', 'kalite-durum', 'hatali-parca', 'sevk-koli', 'teslim', 'uretim-etiketi', 'acilis-satiri'] as const;
+// malzeme-karti (4706): üretim lotunun kartı; kimlik lotun kart kaydıdır, teslim şablonuyla (malzeme etiketi) basılır.
+export const KAYIT_TURLERI = ['konum', 'raf', 'lot', 'istasyon', 'refakat-partisi', 'malzeme', 'mal-kabul', 'kalite-durum', 'hatali-parca', 'sevk-koli', 'teslim', 'uretim-etiketi', 'acilis-satiri', 'malzeme-karti'] as const;
 export type KayitTuru = (typeof KAYIT_TURLERI)[number];
 export const EN_COK_KAYIT = 200;
 const kayitId = z.number().int().positive().max(2147483647);
@@ -61,6 +62,8 @@ const metinOgesi = z.object({
   yaziMm: z.number().positive(), kalin: z.boolean(), alan: z.string(), ters: z.boolean().optional(), mono: z.boolean().optional(), kosul,
   // Yazı kutunun ortasına basılır (4602: raf numarası); yoksa sola yaslıdır.
   ortala: z.boolean().optional(),
+  // Yazı kutunun sağ kenarına yaslanır (4706: malzeme kartının lot numarası).
+  saga: z.boolean().optional(),
 });
 // Kod simgesi varsayılan DataMatrix'tir; QR yalnız açıkça istenirse (yazıcı denemesi) çizilir.
 export const KOD_SIMGELERI = ['dm', 'qr'] as const;
@@ -349,7 +352,7 @@ export type EtiketlerCevabi = z.infer<typeof etiketlerCevabi>;
 // Bekleyen etiketler (2223-1 a): görevden doğan ve henüz basılmamış etiketler kaynak kayıtlardan türetilir; tablo yoktur.
 // Kayıt seçimi Etiket Merkezi adresidir: /etiket-merkezi?tur=<tur>&id=<id>. Son basımdan sonra değişen kayıt yeniden bekler.
 // 4652 D2: teslimsiz üretim etiketi (4570) de basılana kadar bekler.
-export const BEKLEYEN_TURLERI = ['mal-kabul', 'kalite-durum', 'refakat-partisi', 'hatali-parca', 'teslim', 'uretim-etiketi'] as const satisfies readonly (typeof KAYIT_TURLERI)[number][];
+export const BEKLEYEN_TURLERI = ['mal-kabul', 'kalite-durum', 'refakat-partisi', 'hatali-parca', 'teslim', 'uretim-etiketi', 'malzeme-karti'] as const satisfies readonly (typeof KAYIT_TURLERI)[number][];
 export const bekleyenSemasi = z.object({
   tur: z.enum(BEKLEYEN_TURLERI),
   id: z.number().int(),

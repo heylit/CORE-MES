@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BASLAMAMIS_IS_ILETISI, BITMIS_IS_ILETISI, SMARTES_SAYIM_ILETISI, SMARTES_URETIM_ILETISI, SMARTES_BASLATTI_ILETISI, smartesCalismaMetni, smartesCalismasi, smartesEmirsizMetni, smartesUretimi, DURUSTA_SAYIM_ILETISI, HAZIRLIKTA_SAYIM_ILETISI, baslatmaGeriAlma, baslatmaGeriUygula, bitenleriAyir, durumEsitle, durumEsitleme, durumIletisi, logRetleri, gecikmeliRet, sayimGeriAlma, sayimGeriUygula, sayimKapali, sayimKapaliNedeni, tmiBitti } from '../../../../arkon/web/src/data/biten-is.ts';
+import { BASLAMAMIS_IS_ILETISI, BITMIS_IS_ILETISI, SMARTES_SAYIM_ILETISI, SMARTES_URETIM_ILETISI, SMARTES_BASLATTI_ILETISI, smartesCalismaMetni, smartesCalismasi, smartesEmirsizMetni, smartesUretimi, DURUSTA_SAYIM_ILETISI, HAZIRLIKTA_SAYIM_ILETISI, baslatmaGeriAlma, durumGeriAlma, baslatmaGeriUygula, bitenleriAyir, durumEsitle, durumEsitleme, durumIletisi, logRetleri, gecikmeliRet, sayimGeriAlma, sayimGeriUygula, sayimKapali, sayimKapaliNedeni, tmiBitti } from '../../../../arkon/web/src/data/biten-is.ts';
 
 // Kart #1194: biten işte sağlam, hurda, toplu giriş ve sayaç düzeltmesi kapalıdır.
 describe('Arkon biten iş sayaç kilidi', () => {
@@ -88,6 +88,13 @@ describe('Arkon başlatma reddi: iş durumu geri döner', () => {
     expect(baslatmaGeriAlma({ kind: 'events', row: { state: 'paused', orderNo: 'E1', pkgId: 'tmi-ie-5' } })).toBeNull();
     expect(baslatmaGeriAlma({ kind: 'counts', row: { state: 'running', orderNo: 'E1' } })).toBeNull();
     expect(baslatmaGeriAlma({ kind: 'events', row: { state: 'running', orderNo: '' } })).toBeNull();
+  });
+
+  it('kayıttan önce reddedilen öteki durum değişikliği tanınır; başlatma, sayım ve emri belirsiz kayıt tanınmaz', () => {
+    expect(durumGeriAlma({ kind: 'events', row: { state: 'done', orderNo: 'E1', pkgId: 'tmi-ie-5' } })).toEqual({ orderNo: 'E1', pkgId: 'tmi-ie-5', state: 'done' });
+    expect(durumGeriAlma({ kind: 'events', row: { state: 'running', orderNo: 'E1', pkgId: 'tmi-ie-5' } })).toBeNull();
+    expect(durumGeriAlma({ kind: 'counts', row: { state: 'done', orderNo: 'E1' } })).toBeNull();
+    expect(durumGeriAlma({ kind: 'events', row: { state: 'done' } })).toBeNull();
   });
 
   it('üretimi olmayan iş kuyruğa, üretimi olan iş duraklamaya döner; başka paketin ve çalışmayan işin durumu değişmez', () => {

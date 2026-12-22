@@ -104,6 +104,23 @@ export const uretimLotuNoyla = async (db: Db, lotNo: string): Promise<number | n
 export const uretimLotuYoldakiTeslimi = (db: Db, refakatId: number): Promise<{ id: number; no: string; hedefKonumId: number } | null> =>
   db.tek(`SELECT t.id::int, t.no, t.hedef_konum_id::int AS "hedefKonumId" FROM stok_teslim t JOIN stok_parti p ON p.id = t.parti_id
            WHERE p.refakat_partisi_id = $1 AND t.durum = 'yolda' ORDER BY t.id LIMIT 1`, [refakatId]);
+// 4706: lotun kartındaki "gönderen": lotun alınmış son teslimi; hiç teslim edilmediyse lotu açan kişi.
+export const lotunGelisi = async (db: Db, lotId: number): Promise<{ teslimId: number | null; kisiId: number }> =>
+  (await db.tek<{ teslimId: number | null; kisiId: number }>(
+    `SELECT (SELECT max(t.id) FROM stok_teslim t JOIN stok_parti p ON p.id = t.parti_id WHERE p.refakat_partisi_id = r.id AND t.durum = 'teslim')::int AS "teslimId",
+            r.acan_kisi_id::int AS "kisiId" FROM stok_refakat_partisi r WHERE r.id = $1`, [lotId]))!;
+// 4706: lotun kartıyla giden teslim (t takma adı): işlenmemiş malzemenin, lotun geçerli ilk teslimi. Basılacaklar'ın iki satır kaynağı da
+// aynı koşulu okur; biri lotu, öteki teslimi gösterir, ikisi birden değil.
+export const KARTLA_GIDER = `(t.statu_id IS NULL AND EXISTS (
+  SELECT 1 FROM stok_parti kp JOIN stok_refakat_partisi kr ON kr.id = kp.refakat_partisi_id AND kr.lot_no IS NOT NULL
+   WHERE kp.id = t.parti_id AND NOT EXISTS (
+     SELECT 1 FROM stok_teslim ot JOIN stok_parti op ON op.id = ot.parti_id
+      WHERE op.refakat_partisi_id = kr.id AND ot.id < t.id AND ot.durum IN ('yolda', 'teslim'))))`;
+export const kartlaGidenler = (db: Db, teslimIdler: readonly number[]): Promise<{ teslimId: number; lotId: number; lotNo: string }[]> =>
+  teslimIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `SELECT t.id AS "teslimId", r.id AS "lotId", r.lot_no AS "lotNo"
+       FROM stok_teslim t JOIN stok_parti p ON p.id = t.parti_id JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id
+      WHERE t.id = ANY($1::int[]) AND t.durum IN ('yolda', 'teslim') AND ${KARTLA_GIDER}`, [[...teslimIdler]]);
 // D4: partinin üretim lotu ve doğduğu hazırlık listesi (numarasız kartın partisinde ya da lotsuz partide null). D5 (Risk koşul 1):
 // bölünerek doğan lotun hazırlık adımı yoktur; liste kökünden okunur.
 export const partininUretimLotu = (db: Db, partiId: number): Promise<{ id: number; uretimEmriId: number; malzemeId: number; toplamaId: number | null } | null> =>
@@ -279,6 +296,16 @@ export const partiLotlari = async (db: Db, partiIdler: readonly number[]): Promi
 export const tuketimSoyuYaz = (db: Db, t: { ustId: number; altId: number; miktar: string; kisiId: number; hareketId: number }): Promise<unknown> =>
   db.sorgu(`INSERT INTO stok_uretim_lotu_soyu (ust_refakat_partisi_id, alt_refakat_partisi_id, tur, miktar, kisi_id, hareket_id)
      VALUES ($1, $2, 'tuketim', $3, $4, $5)`, [t.ustId, t.altId, t.miktar, t.kisiId, t.hareketId]);
+// 4706: lotun malzemesinin en son işlendiği lot (geri alınan bağ sayılmaz).
+export const tuketenLot = async (db: Db, lotId: number): Promise<number | null> =>
+  (await db.tek<{ id: number }>(
+    `SELECT alt_refakat_partisi_id AS id FROM stok_uretim_lotu_soyu WHERE ust_refakat_partisi_id = $1 AND tur = 'tuketim'
+      GROUP BY alt_refakat_partisi_id HAVING sum(miktar) > 0 ORDER BY max(id) DESC LIMIT 1`, [lotId]))?.id ?? null;
+// Lotun malzemesini en son harcayan iş emri (elle yazılan sarfta null); hiç harcanmadıysa satır yok.
+export const lotunSonSarfi = (db: Db, lotId: number): Promise<{ isEmriId: number | null } | null> =>
+  db.tek(`SELECT h.is_emri_id::int AS "isEmriId" FROM stok_parti p JOIN stok_hareketi h ON h.parti_id = p.id
+           WHERE p.refakat_partisi_id = $1 AND h.tur = 'cikis' AND h.cikis_nedeni = 'uretime_sarf'
+             AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) ORDER BY h.id DESC LIMIT 1`, [lotId]);
 // Geri alınan sarfın olumlu tüketim satırı aynı miktarla eksiye yazılır (miktar yeniden hesaplanmaz); satır yoksa yazılmaz.
 export const tuketimSoyuGeriAl = (db: Db, g: { sarfId: number; geriAlmaId: number; kisiId: number }): Promise<{ ustId: number; altId: number } | null> =>
   db.tek(`INSERT INTO stok_uretim_lotu_soyu (ust_refakat_partisi_id, alt_refakat_partisi_id, tur, miktar, kisi_id, hareket_id)

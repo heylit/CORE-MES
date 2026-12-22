@@ -6,7 +6,7 @@ import { miktarDegistir, okutmaUygula, SAYIM_BASI, sayimGovdesi } from './okutar
 // öneri ve işin gövdeleri çıkar. Okutma sırası anlamlıdır: gözden sonra okutulanlar o gözündür (göz bloğu).
 export type SeriTuru = 'goz' | 'lot' | 'malzeme' | 'raf' | 'kart' | 'is-emri' | 'teslim' | 'bilinmiyor';
 export const SERI_TURU_ADI: Readonly<Record<SeriTuru, string>> = {
-  goz: 'Göz', lot: 'Lot', malzeme: 'Malzeme', raf: 'Raf', kart: 'Refakat kartı', 'is-emri': 'İş emri', teslim: 'Malzeme etiketi', bilinmiyor: 'Tanınmayan kod',
+  goz: 'Göz', lot: 'Lot', malzeme: 'Malzeme', raf: 'Raf', kart: 'Malzeme kartı', 'is-emri': 'İş emri', teslim: 'Malzeme etiketi', bilinmiyor: 'Tanınmayan kod',
 };
 export function seriTuru(kod: string): SeriTuru {
   const t = kodTuru(kod).tur;

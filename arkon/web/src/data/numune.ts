@@ -38,7 +38,7 @@ export const KARTSIZ_NUMUNE_GEREKCELERI = ['Kart yok', 'Kart okunmuyor'] as cons
 export type KartsizNumuneGerekcesi = (typeof KARTSIZ_NUMUNE_GEREKCELERI)[number];
 export type NumuneGonderimi = { yol: 'okutma'; kart: string } | { yol: 'kartsiz'; gerekce: KartsizNumuneGerekcesi };
 export const gonderimMetni = (g: NumuneGonderimi): string => (g.yol === 'okutma' ? `kart ${g.kart}` : `kartsız: ${g.gerekce.toLocaleLowerCase('tr-TR')}`);
-export const NUMUNE_KART_BASKA_IS = (kart: string) => `${kart} bu işin kartı değil; numune gönderilmedi. Bu işin refakat kartını okutun.`;
+export const NUMUNE_KART_BASKA_IS = (kart: string) => `${kart} bu işin kartı değil; numune gönderilmedi. Bu işin malzeme kartını okutun.`;
 export const NUMUNE_KART_BILINMIYOR = 'Bu kart bu istasyonun işlerinde yok; numune gönderilmedi.';
 // Okutulan kart bu işin emrine aitse numune gider; işin emri bilinmiyorsa (TMI dışı iş) kartla eşleşmez, kartsız gönderilir.
 export function numuneKartiKarari(kart: { etiket: string; uretimEmriId: number } | null | undefined, emirId: number | null): { tamam: true; kart: string } | { ret: string } {

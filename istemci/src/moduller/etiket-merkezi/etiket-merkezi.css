@@ -27,6 +27,7 @@
 .tc-etk-tur { display: inline-flex; align-items: center; gap: var(--b-2); }
 .tc-etk-tur-simge { flex: none; inline-size: var(--b-6); block-size: var(--b-6); }
 .tc-etk-not { margin: 0; color: var(--muted); }
+.tc-etk-not-metin { display: block; }
 .tc-etk-dugmeler { display: flex; flex-wrap: wrap; gap: var(--b-2); }
 .tc-etk-komut pre { max-block-size: 40vh; overflow: auto; margin: 0; padding: var(--b-2); font-family: var(--font-mono); white-space: pre; }
 .tc-etk-form, .tc-etk-gonder { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }

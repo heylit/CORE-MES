@@ -7,7 +7,7 @@ import { BildirimSaglayici } from '../../../../ortak/arayuz/Bildirim.tsx';
 import { cihazYazicisiKaydet } from '../../../etiket-merkezi/disari.ts';
 import { useHataliEtiketi } from './hatali-etiketi.ts';
 
-// 4694: hatalı ayrılınca -H etiketi ve numarası değişen sağlamların kartı cihazın yazıcısına gider. Veriler uydurmadır.
+// 4694: hatalı ayrılınca -H etiketi ve numarası değişen sağlamların malzeme kartı cihazın yazıcısına gider. Veriler uydurmadır.
 const CEVAP: HataliCevabi = {
   kayitId: 31, hedefEmir: { id: 8, emirNo: 'ORN-1-K1' }, kolAcildi: true, uyari: null, karantinaLotu: { id: 41, lotNo: 'UL-2600007-H' }, saglamLotu: { id: 42, lotNo: 'UL-2600007-A' },
 };
@@ -35,13 +35,13 @@ describe('hatalı ayrılınca etiketler (4694)', () => {
 
   it('iki yazıcı seçiliyse hatalı etiketi ve sağlamların kartı kendiliğinden basılır', async () => {
     cihazYazicisiKaydet('hatali-parca', yazici('hatali-parca-100x50'));
-    cihazYazicisiKaydet('refakat', yazici('refakat-100x150'));
+    cihazYazicisiKaydet('teslim', yazici('teslim-100x100'));
     const { bas, baskilar } = await kur(['etiket-merkezi.bas']);
     expect(bas(CEVAP)).toBe('Etiket yazıcıda: UL-2600007-H hatalı, UL-2600007-A sağlam');
     await waitFor(() => { expect(baskilar).toHaveLength(2); });
     expect(baskilar).toEqual([
       { yol: '/etiket-merkezi/sablonlar/hatali-parca-100x50/bas', kayit: { tur: 'hatali-parca', idler: [31] } },
-      { yol: '/etiket-merkezi/sablonlar/refakat-100x150/bas', kayit: { tur: 'refakat-partisi', idler: [42] } },
+      { yol: '/etiket-merkezi/sablonlar/teslim-100x100/bas', kayit: { tur: 'malzeme-karti', idler: [42] } },
     ]);
   });
 
@@ -54,7 +54,7 @@ describe('hatalı ayrılınca etiketler (4694)', () => {
 
   it('numara değişmediyse kart basılmaz; lotsuz işte hatalı etiketi yine çıkar; izin yoksa hiçbiri basılmaz', async () => {
     cihazYazicisiKaydet('hatali-parca', yazici('hatali-parca-100x50'));
-    cihazYazicisiKaydet('refakat', yazici('refakat-100x150'));
+    cihazYazicisiKaydet('teslim', yazici('teslim-100x100'));
     const izinli = await kur(['etiket-merkezi.bas']);
     expect(izinli.bas({ ...CEVAP, karantinaLotu: null, saglamLotu: null })).toBe('Etiket yazıcıda: hatalı parça');
     await waitFor(() => { expect(izinli.baskilar).toHaveLength(1); });

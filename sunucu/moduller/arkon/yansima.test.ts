@@ -2289,6 +2289,12 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     assert.deepEqual([(await yansima(d1.cid))?.sonuc, (await yansima(d1.cid))?.neden], ['eslenemedi', PARCA_OTEKILER_BITMEDI]);
     const isEmriDurumu = async (id: number) => (await ortam!.sahip.tek<{ d: string }>('SELECT durum AS d FROM uretim_emirleri_is_emri WHERE id = $1', [id]))?.d;
     assert.equal(await isEmriDurumu(ie1!), 'calisiyor', 'iş emri öteki parça bitmeden bitmedi');
+    // 4695: adım sürse de bitişi kabul edilmiş parça bitmiş kalır.
+    const sonuc = await istek(operator, 'POST', `/arkon/belgeler/results/${p1k}/yaz`, { taban: null, govde: { id: p1k, state: 'done', good: 1 }, kaynak: 'y1' });
+    assert.equal(sonuc.durum, 200, JSON.stringify(sonuc.govde));
+    assert.equal('bitisYazilmadi' in ((await paketler()).get(p1k)!.govde['tmi'] as object), false);
+    const acma = await istek<{ surum?: number }>(operator, 'POST', `/arkon/belgeler/results/${p1k}/yaz`, { taban: null, govde: { id: p1k, state: 'running', good: 1 }, kaynak: 'y1' });
+    assert.equal(acma.durum, 403, JSON.stringify(acma.govde));
   });
 
   // Test2 3820 B1: bölünmüş işin kişiye yerleşmiş parçasının paketinde de kişi adı (Hazırlık "Kişi" sütunu parça planından okur).
@@ -3951,6 +3957,19 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     });
     assert.deepEqual(await durum(), { kararBekliyor: 18, adimlar: [{ durum: 'calisiyor', saglam: null }, { durum: 'bekliyor', saglam: null }], sonrakiHedef: 20 },
       'reddedilen bitiş adımı açık bırakır; sonraki adımın hedefi bitişten önceki hâlinde kalır');
+    // 4695: eski terminal reddi göstermeyip sonuca "bitti" yazmıştı; paket işin CORE'daki hâlini söyler ki iş kilitli kalmasın.
+    const bitisYazilmadi = async (ie = ie1!) => [tmiAlani((await paketler()).get(ieKimligi(ie))?.govde)['bitisYazilmadi'], tmiAlani((await paketOku(ieKimligi(ie)))?.govde)['bitisYazilmadi']];
+    const sonucYaz = async (state: string) => {
+      const taban = (await istek<{ belge: { surum: number } | null }>(operator, 'GET', `/arkon/belgeler/results/${ieKimligi(ie1!)}`)).govde.belge?.surum ?? null;
+      const y = await istek<{ sonuc: string }>(operator, 'POST', `/arkon/belgeler/results/${ieKimligi(ie1!)}/yaz`, { taban, govde: { id: ieKimligi(ie1!), state, good: 18 }, kaynak: `y-${state}` });
+      assert.deepEqual([y.durum, y.govde.sonuc], [200, 'yazildi'], JSON.stringify(y.govde));
+    };
+    await sonucYaz('running');
+    assert.deepEqual(await bitisYazilmadi(), [undefined, undefined]);
+    await ortam!.sahip.sorgu("UPDATE arkon_belge SET govde = jsonb_set(govde, '{state}', '\"done\"') WHERE depo = 'results' AND kimlik = $1", [ieKimligi(ie1!)]);
+    assert.deepEqual(await bitisYazilmadi(), ['running', 'running']);
+    await sonucYaz('running');
+    assert.deepEqual(await bitisYazilmadi(), [undefined, undefined], 'süren işin sonucu yeniden yazılır');
     // Reddedilen: operatör ilk parça kararı veremez; paket yazma reddinde modül adı rol adı gibi geçmez.
     const ret = await istek(operator, 'POST', `/kalite-merkezi/ilk-parca/${r.emirId}/karar`, { karar: 'onay' });
     assert.equal(ret.durum, 403, JSON.stringify(ret.govde));
@@ -3971,6 +3990,22 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     assert.equal(onay.govde.adet, 18);
     await yaz('events', ieOlay(ie1!, 'done'));
     assert.deepEqual(await durum(), { kararBekliyor: 0, adimlar: [{ durum: 'tamam', saglam: 18 }, { durum: 'bekliyor', saglam: null }], sonrakiHedef: 18 });
+    // 4695: adımı CORE'da bitmiş işin son terminal olayı bitirme olmasa da (web'den ya da SmartES'ten bitiş) sonucu yazılamaz.
+    await sonucYaz('done');
+    const calisiyorOlayi = (ie: number) => ortam!.sahip.sorgu(
+      `INSERT INTO arkon_kayit (tur, cid, zaman, makine, is_merkezi, emir_no, paket_id, govde, kisi_id, istasyon_id, is_merkezi_id, varis)
+       SELECT tur, cid || '-son-' || $2, now(), makine, is_merkezi, emir_no, $2, jsonb_set(govde, '{state}', '"running"'), kisi_id, istasyon_id, is_merkezi_id, now()
+         FROM arkon_kayit WHERE tur = 'events' AND paket_id = $1 ORDER BY zaman DESC, id DESC LIMIT 1`, [ieKimligi(ie1!), ieKimligi(ie)]);
+    await calisiyorOlayi(ie1!);
+    assert.deepEqual(await bitisYazilmadi(), [undefined, undefined]);
+    const bitmis = await istek(operator, 'POST', `/arkon/belgeler/results/${ieKimligi(ie1!)}/yaz`, { taban: null, govde: { id: ieKimligi(ie1!), state: 'running', good: 18 }, kaynak: 'y-bitmis' });
+    assert.equal(bitmis.durum, 403, JSON.stringify(bitmis.govde));
+    // CORE'da başlamamış adım da çalışıyor gibi açılmaz.
+    const bekleyen = await istek(operator, 'POST', `/arkon/belgeler/results/${ieKimligi(ie2!)}/yaz`, { taban: null, govde: { id: ieKimligi(ie2!), state: 'done', good: 0 }, kaynak: 'y-bekleyen' });
+    assert.equal(bekleyen.durum, 200, JSON.stringify(bekleyen.govde));
+    await calisiyorOlayi(ie2!);
+    assert.ok((await paketler()).has(ieKimligi(ie2!)));
+    assert.deepEqual(await bitisYazilmadi(ie2!), [undefined, undefined]);
     // Karar açık numuneye aynalanır: terminal bekleyen numunesini kapatır, operatöre sonuç gider.
     const ayna = isler.find((i) => i.ad === 'arkon-km-karar-aynasi');
     if (ayna === undefined) throw new Error('iş yok');

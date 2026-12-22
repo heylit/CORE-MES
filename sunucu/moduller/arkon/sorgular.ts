@@ -142,6 +142,23 @@ export async function belgeSil(db: Db, depo: ArkonDeposu, kimlik: string): Promi
   await db.sorgu('DELETE FROM arkon_belge WHERE depo = $1 AND kimlik = $2', [depo, kimlik]);
 }
 
+// Sonucu "bitti" yazılmış ama son kabul edilen olayı bitirme olmayan paketler (reddedilen bitirme kayda hiç girmez ya da reddedilmiş kalır).
+// Hiç olayı olmayan paket belirsizdir, dönmez.
+export async function bitisiYazilmamisPaketler(db: Db, kimlikler: readonly string[]): Promise<Set<string>> {
+  if (kimlikler.length === 0) return new Set();
+  const satirlar = await db.sorgu<{ kimlik: string }>(
+    `SELECT b.kimlik FROM arkon_belge b
+      CROSS JOIN LATERAL (
+        SELECT k.govde->>'state' AS durum FROM arkon_kayit k
+         WHERE k.tur = 'events' AND k.paket_id = b.kimlik
+           AND NOT EXISTS (SELECT 1 FROM arkon_tmi_yansima y WHERE y.kayit_id = k.id AND y.sonuc = 'reddedildi')
+         ORDER BY k.zaman DESC, k.id DESC LIMIT 1) son
+      WHERE b.depo = 'results' AND b.kimlik = ANY($1::text[]) AND b.govde->>'state' = 'done' AND son.durum <> 'done'`,
+    [[...new Set(kimlikler)]],
+  );
+  return new Set(satirlar.map((s) => s.kimlik));
+}
+
 export async function kayitEkle(
   db: Db, tur: ArkonKayitTuru, s: KayitSutunlari, govde: unknown, kisiId: number, kimlikler: KonumKimlikleri,
 ): Promise<number | null> {

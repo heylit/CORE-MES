@@ -6,6 +6,7 @@ export const rehber: readonly SayfaRehberi[] = [
     ozet: 'Operatörün makinedeki işi başlattığı, parça saydığı, duruş ve yardım çağırdığı ekran.',
     nasil: [
       'Üst karttaki önerilen düğmeye basın: "Başlat", "Hazırlığa geç", "Üretime geç", "Bitir".',
+      'Malzeme kartını ya da etiketini okutunca yoldaki malzeme alınır ve o işin adımı açılır. Malzeme istasyondaysa iş kart okutmadan da başlar; aynı malzemeden iki lot varsa hangisi olduğu sorulur.',
       'Parça saymak için "İyi +1" ya da "Hurda +1" (hurda nedeni sorulur); çok adet için "Toplu giriş".',
       'Makine durunca "Neden durdu?" penceresinde nedene dokunun; hemen kaydedilir, yanlışsa bildirimden "Geri al".',
       'Yardım için zil düğmesiyle "Andon çağrısı" açın; çözülünce "Çözüldü · kapat".',
@@ -16,7 +17,7 @@ export const rehber: readonly SayfaRehberi[] = [
       'İlk parça kalite onayı olmadan seri üretim başlamaz; bitmiş işte sayı değişmez.',
       'Ayarlarda "Operatöre yalnız canlı plandaki iş düşer" açıksa rotalı iş, canlı planda bu istasyona yerleşmeden başlatılamaz; kapalıyken (varsayılan) terminale gönderilen iş plansız da başlatılır. Çoğu işlemde kısa süre "Geri al" çıkar.',
     ],
-    sozcukler: ['operatör', 'sayım', 'hurda', 'duruş', 'andon', 'başlat', 'bitir', 'vardiya devri'],
+    sozcukler: ['operatör', 'malzeme kartı', 'okut', 'sayım', 'hurda', 'duruş', 'andon', 'başlat', 'bitir', 'vardiya devri'],
   },
   {
     yol: '/arkon',

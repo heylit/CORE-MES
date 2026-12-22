@@ -600,6 +600,27 @@ test.describe('tezgâh şeridi (4399)', () => {
   });
 });
 
+// 4698 D3: hammaddesi kg olan işte ara adım parçası stokta kg durur (bir parça 0,5 kg). 18 parçanın 15'i yolda, 3'ü burada: tüpler ve
+// etiket satırı parça sayar; yoldaki hammaddenin kaç parçalık olduğu bilinmiyorsa Gelecek 0 değil "—" yazar.
+test.describe('4698 kg hammaddeli işin sayıları', () => {
+  test.use({ hesap: 'ornek.operator1' });
+  test('Çıkan, Gelecek ve Etiket parça adedi gösterir', async ({ page, ag, ac }) => {
+    await kur(page, true);
+    const parca = (miktar: string) => ({ ...sepetSatiri(7, 'ORN-CUBUK-40', miktar), statuId: 61, sonraki: { istasyonId: 3, kod: 'ORN-FRZ-1', ad: 'ORN Freze', opNo: 20 }, sonrakiYok: null });
+    await page.route('**/api/stok/teslim-kutusu/istasyon-sepetleri*', (r) => r.fulfill({ json: {
+      gelen: { bekleyen: [{ ...sepetSatiri(7, 'ORN-CUBUK-40', '40'), kaynak: { id: 2, kod: 'ORN-TESTERE-1', ad: 'ORN Testere' } }], yolda: [] },
+      cikan: [parca('1.500')], edilen: [{ malzemeId: 7, kod: 'ORN-CUBUK-40', statuId: 61, miktar: '7.500' }],
+      parcaBirimleri: [{ malzemeId: 7, statuId: 61, birAdet: 0.5 }, { malzemeId: 8, statuId: null, birAdet: 1 }],
+    } }));
+    await ac('/uretim-terminali');
+    const terminal = page.getByRole('region', { name: 'Üretim Terminali' });
+    await expect(terminal.getByRole('button', { name: /^Teslim et: çıkan, edildi 15, bekliyor 3/ })).toBeVisible({ timeout: 15_000 });
+    await expect(terminal.getByRole('button', { name: 'Etiketler: 15 / 18 etiketli, 3 basılacak' })).toBeVisible();
+    await expect(terminal.locator('.tc-sp-tup[data-yon="gelen"] [data-c="gelecek"] b').first()).toHaveText('—');
+    expect(ag.hatalar).toEqual([]);
+  });
+});
+
 // 4569 a (B): Çıkan tüpünün altında etiket satırı (etiketli / toplam, basılacak); dokununca Etiketler penceresi: basılacak sepet kartları ve
 // basılan etiketler. Satır tüplere binmez, kesilmez; pencere yatay taşmaz. Toplam teslim edilen 3 + çıkan 4 adet; etiketli 3 + üretim etiketli 1.
 test.describe('4569 etiket satırı ve Etiketler penceresi', () => {

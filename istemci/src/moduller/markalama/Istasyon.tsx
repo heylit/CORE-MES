@@ -227,7 +227,7 @@ export function Istasyon() {
     <div className="tc-mrk-sayfa">
       <Kart baslik="Markalama terminali" simge="scan">
         {emir === null
-          ? <EmirArama etiket="Emri ya da refakat kartını okut" sec={emirYaz} />
+          ? <EmirArama etiket="Emri ya da malzeme kartını okut" sec={emirYaz} />
           : <Dugme simge="x" boyut="ana" onClick={() => emirYaz(null)}>Başka emir</Dugme>}
         <div className="tc-mrk-satir">
           <Secim

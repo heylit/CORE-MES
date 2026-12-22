@@ -1,7 +1,7 @@
 // Başka modül ekranlarının ithal edebildiği tek dosya.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { BaslatmaKartiCevabi, IsMalzemeleriCevabi, OkutCozCevabi, Teslim, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { api } from '../../ortak/veri/api.ts';
+import { AgHatasi, api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { TESLIM_KUTUSU, isMalzemeleriAnahtari } from './is-malzeme-durumu.ts';
 import { birimliMiktar } from './gorunum.ts';
@@ -70,6 +70,8 @@ export interface KartTeslimi {
 // açılır ama kartı değişmez. Öteki etikette (eski, başka yere yolda) `ileti` Okut panelindekiyle aynıdır, hiçbir şey yazılmaz.
 export type EtiketTeslimi =
   | { tur: 'is'; kart: { id: number; etiket: string } | null; teslimNo: string; uretimEmriId: number; alinanMiktar: string | null; alinanTeslimIdler: number[]; malzemeId: number }
+  // 4706: kâğıdı eskimiş üretim lotu; lotun kartı okutulmuş gibi sürer.
+  | { tur: 'kart'; teslim: KartTeslimi }
   | { tur: 'ileti'; metin: string; alindi: boolean };
 export interface TerminalKartOkutmasi {
   yetkili: boolean;
@@ -77,6 +79,8 @@ export interface TerminalKartOkutmasi {
   // null: kod bir refakat kartı değil (eski kart, lot, bilinmeyen).
   kartiAl: (kod: string) => Promise<KartTeslimi | null>;
   etiketiAl: (kod: string) => Promise<EtiketTeslimi>;
+  // 4706: numune penceresinde etiketin emri; teslim alınmaz. Etiketin emri yoksa ya da kod tanınmazsa null.
+  etiketinEmri: (kod: string) => Promise<{ etiket: string; uretimEmriId: number } | null>;
   // 4404 D5: iş başlatmada okutulan malzeme etiketini başlatılan emrin refakat kartına çevirir; ret iletisi Error olarak döner.
   teslimdenKart: (kod: string, uretimEmriId: number, isEmriId: number) => Promise<number>;
 }
@@ -101,8 +105,8 @@ export function useTerminalKartOkutmasi(istasyonKodu: string | null): TerminalKa
     retry: false,
   });
   const isGirdileri = liste.data ? liste.data.isler.map((x) => ({ uretimEmriId: x.uretimEmriId, opNo: x.opNo, malzemeIdler: x.malzemeler.map((m) => m.malzemeId) })) : null;
-  const kartiAl = async (kod: string): Promise<KartTeslimi | null> => {
-    const c = await okutulanKoduCoz(kod);
+  const kartiAl = async (kod: string): Promise<KartTeslimi | null> => kartTeslimi(await okutulanKoduCoz(kod));
+  const kartTeslimi = async (c: OkutCozCevabi): Promise<KartTeslimi | null> => {
     if (c.tur !== 'malzeme' || !c.refakat) return null;
     const gelenler = c.gelenler ?? [];
     const buraya = istasyonId === null ? [] : gelenler.filter((t) => t.hedef.istasyonId === istasyonId);
@@ -124,11 +128,14 @@ export function useTerminalKartOkutmasi(istasyonKodu: string | null): TerminalKa
   const baslatmaKarti = (kod: string, uretimEmriId: number, isEmriId: number): Promise<BaslatmaKartiCevabi> =>
     api.get<BaslatmaKartiCevabi>(`/stok/teslimler/baslatma-karti?${new URLSearchParams({ kod, uretimEmriId: String(uretimEmriId), isEmriId: String(isEmriId) }).toString()}`);
   const teslimdenKart = async (kod: string, uretimEmriId: number, isEmriId: number): Promise<number> => {
-    try { return (await baslatmaKarti(kod, uretimEmriId, isEmriId)).refakatPartisiId; } catch (h) { throw new Error(hataMetni(h)); }
+    try { return (await baslatmaKarti(kod, uretimEmriId, isEmriId)).refakatPartisiId; } catch (h) { throw h instanceof AgHatasi ? h : new Error(hataMetni(h)); }
   };
   const etiketiAl = async (kod: string): Promise<EtiketTeslimi> => {
     const c = await okutulanKoduCoz(kod);
-    if (c.tur !== 'teslim') return { tur: 'ileti', metin: `Kod tanınmadı: ${kod}`, alindi: false };
+    if (c.tur !== 'teslim') {
+      const teslim = await kartTeslimi(c);
+      return teslim === null ? { tur: 'ileti', metin: `Kod tanınmadı: ${kod}`, alindi: false } : { tur: 'kart', teslim };
+    }
     const t = c.teslim;
     const burada = istasyonId !== null && t.hedef.istasyonId === istasyonId;
     if (!burada || (c.eylem !== 'teslim-al' && c.eylem !== 'isi-ac' && c.eylem !== 'ise-git')) {
@@ -146,7 +153,12 @@ export function useTerminalKartOkutmasi(istasyonKodu: string | null): TerminalKa
     const kart = c.adim == null ? null : await baslatmaKarti(kod, t.uretimEmriId, c.adim.isEmriId).then((k) => ({ id: k.refakatPartisiId, etiket: k.etiket }), () => null);
     return { tur: 'is', kart, teslimNo: t.no, uretimEmriId: t.uretimEmriId, alinanMiktar, alinanTeslimIdler: c.eylem === 'teslim-al' ? [t.id] : [], malzemeId: t.malzemeId };
   };
-  return { yetkili, isGirdileri, kartiAl, etiketiAl, teslimdenKart };
+  const etiketinEmri = async (kod: string): Promise<{ etiket: string; uretimEmriId: number } | null> => {
+    const c = await okutulanKoduCoz(kod);
+    if (c.tur === 'malzeme') return c.refakat ? { etiket: c.refakat.etiket, uretimEmriId: c.refakat.uretimEmriId } : null;
+    return c.tur !== 'teslim' || c.teslim.uretimEmriId === null ? null : { etiket: c.teslim.no, uretimEmriId: c.teslim.uretimEmriId };
+  };
+  return { yetkili, isGirdileri, kartiAl, etiketiAl, etiketinEmri, teslimdenKart };
 }
 export { BEKLEYEN_SAYFA_BOYU, TerminalMalKabul, useBekleyenKabulSayisi } from './TerminalMalKabul.tsx';
 export { FasonKabulOnayi, SatinAlmaKabulu, kabulKalani, useKabulIsleri, useKabulLotlari, type KabulIsi, type KabulLotu } from './TerminalKabul.tsx';

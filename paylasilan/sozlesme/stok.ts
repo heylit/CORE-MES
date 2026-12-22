@@ -1183,7 +1183,11 @@ export type SepetTeslimEtGovdesi = z.input<typeof sepetTeslimEtGovdesi>;
 export type SepetTeslimEtKomutu = z.output<typeof sepetTeslimEtGovdesi>;
 // 2931 a, 2944, 4595 a: teslimle açılan refakat kayıtları (yalnız kimlik ve etiket); kâğıt isteğe bağlıdır. Yoksa alan gelmez.
 // 4348 A1: `uyari` kart reçete dışı lotla açıldıysa (Uyarır ayarında) gönderene söylenen metindir.
-export const acilanKart = z.object({ id: z.number().int(), etiket: z.string(), uyari: z.string().optional() }).strict();
+export const acilanKart = z.object({
+  id: z.number().int(), etiket: z.string(), uyari: z.string().optional(),
+  // 4706: kart üretim lotunun malzeme kartıdır; ekran onu basar. Numarasız kartın kâğıdı kendiliğinden basılmaz.
+  uretimLotu: z.literal(true).optional(),
+}).strict();
 export type AcilanKart = z.output<typeof acilanKart>;
 export const sepetTeslimEtCevabi = z.object({
   teslimler: z.array(z.object({ satirId: z.number().int(), teslimNo: z.string() })),
@@ -1426,6 +1430,8 @@ export const toplamaAyrintiCevabi = z.object({
   // Hedef yoksa toplanan sevk çıkışıdır.
   hedef: z.object({ konumId: z.number().int(), kod: z.string(), ad: z.string().nullable(), istasyonId: z.number().int().nullable() }).nullable(),
   istekler: z.array(z.object({ id: z.number().int(), no: z.string(), malzemeId: z.number().int(), miktar: ondalikMetinSemasi, karsilanan: ondalikMetinSemasi.nullable(), durum: z.enum(MALZEME_ISTEGI_DURUMLARI) })),
+  // 4706: kapanışta doğan üretim lotlarının kartları; yalnız kapatma cevabında gelir.
+  acilanKartlar: z.array(acilanKart).optional(),
 });
 export type ToplamaAyrintiCevabi = z.output<typeof toplamaAyrintiCevabi>;
 export const toplamalarSorgusu = z.object({ ...listeSorguAlanlari(['acilis']), durum: z.enum(TOPLAMA_DURUMLARI).optional() });
@@ -1614,6 +1620,8 @@ export const teslim = z.object({
   itiraz: z.object({ neden: z.string(), kisiAd: z.string().nullable(), zaman: zamanSemasi, iadeTeslimId: z.number().int().nullable() }).nullable().optional(),
   // 4570: teslimin, teslimsiz basılmış üretim etiketli payı (etiket no ve bu teslime düşen adet). Bu pay yeniden etiketlenmez.
   uretimEtiketleri: z.array(z.object({ no: z.string(), miktar: ondalikMetinSemasi })).optional(),
+  // 4706: üretim lotunun depodan ilk çıkışı lotun kartıyla gider, ayrı teslim etiketi basılmaz. basili: kartın kâğıdı zaten var.
+  malzemeKarti: z.object({ id: z.number().int(), lotNo: z.string(), basili: z.boolean() }).optional(),
 });
 export type Teslim = z.output<typeof teslim>;
 // 1229 a: parti seçilmeden gönderilen miktar aynı statüdeki partilere en eskiden bölünürse ilk kayıt `teslim`, kalanlar `ekTeslimler`'dedir.
@@ -1864,7 +1872,9 @@ export const istasyonSepetleriCevabi = z.object({
   gelen: z.object({ bekleyen: gelecekSepetCevabi.shape.satirlar, yolda: z.array(teslim) }),
   cikan: istasyonSepetiCevabi.shape.satirlar,
   // 4564: emrin bu istasyondan teslim edilen miktarı malzeme başına (yoldaki ve alınan; red ve iptal sayılmaz). Terminal adet birimlileri toplar.
-  edilen: z.array(z.object({ malzemeId: z.number().int(), kod: z.string().nullable(), miktar: ondalikMetinSemasi })),
+  edilen: z.array(z.object({ malzemeId: z.number().int(), kod: z.string().nullable(), statuId: kimlik.nullable().optional(), miktar: ondalikMetinSemasi })),
+  // 4698: emrin parçası stokta malzemesinin biriminde durur (ara adımda hammadde kg olabilir). birAdet: bir parçanın o satırdaki miktarı.
+  parcaBirimleri: z.array(z.object({ malzemeId: kimlik, statuId: kimlik.nullable(), birAdet: z.number().positive() })).optional(),
 });
 export type IstasyonSepetleriCevabi = z.output<typeof istasyonSepetleriCevabi>;
 // 4569: terminalin Etiketler penceresi. Emrin bu istasyondan basılan etiketleri: teslimsiz üretim etiketi (4570) ve teslim etiketi; yeni önce.

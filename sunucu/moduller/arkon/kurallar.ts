@@ -3480,6 +3480,13 @@ export function calisilanMakinelerAlaniniEkle(govde: Record<string, unknown>, ko
   return { ...govde, tmi: { ...tmi, calisilanMakineler: [...kodlar] } };
 }
 
+// Terminal bitirmenin reddini göstermeyip sonuç belgesine "bitti" yazmışsa iş CORE'da sürerken terminalde kilitli kalır. Bitişi CORE'a
+// yazılmamış adımın paketi işin CORE'daki hâlini `tmi.bitisYazilmadi` ile taşır, terminal işi o hâlle açar.
+export function bitisYazilmadiAlaniniEkle(govde: Record<string, unknown>, calisma: string | null | undefined): Record<string, unknown> {
+  const tmi = kayitMi(govde['tmi']) ? govde['tmi'] : {};
+  return { ...govde, tmi: { ...tmi, bitisYazilmadi: tmidekiDurum('basladi', calisma ?? null, 'acik') ?? 'paused' } };
+}
+
 // 3173: sayımı SmartES'ten gelen istasyondaki işin paketi `tmi.sayimKaynagi: 'smartes'` taşır; terminal sayım tuşlarını kapatır ve nedenini
 // yazar. Sunucu o istasyonda terminal sayımını ayrıca reddeder. Terminalden sayılan istasyonda alan yazılmaz.
 export function sayimKaynagiAlaniniEkle(govde: Record<string, unknown>, smartes: boolean, smartesMakineleri: readonly string[] = []): Record<string, unknown> {

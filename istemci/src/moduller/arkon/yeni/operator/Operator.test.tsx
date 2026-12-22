@@ -1430,13 +1430,17 @@ describe('A1 Üretim Terminali kart okutma: teslim al ve iş aç (2928 a)', () =
   const kur = (o: {
     paketler: Record<string, unknown>[]; coz: Record<string, unknown> | (() => Record<string, unknown>); girdiler?: { uretimEmriId: number; opNo: number; malzemeler: { malzemeId: number }[] }[];
     tesAlDurumu?: number | ((id: number) => number | undefined); baslatmaKarti?: Record<string, unknown>; yetkisiz?: boolean;
+    // Terminalin elindeki kartlar ve okutmanın bağlantısı: 'yok' istek sunucuya ulaşmaz, sayı sunucunun reddidir.
+    kartlar?: Record<string, unknown>[]; cozDurumu?: 'yok' | number;
   }) => {
     const istekler = sunucuKur(o.yetkisiz ? ISTASYONLU : STOKLU, { belgeler: { pkgs: o.paketler.map((x) => ({ kimlik: x.id as string, surum: 1, govde: x })), kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
     const asil = globalThis.fetch;
     const cevap = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum, headers: { 'Content-Type': 'application/json' } });
     vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
       const yol = new URL(adres, 'http://tmi.yerel').pathname.replace(/^\/api/, '');
-      if (yol === '/arkon/refakat-kartlari') return cevap(200, { kartlar: [] });
+      if (yol === '/arkon/refakat-kartlari') return cevap(200, { kartlar: o.kartlar ?? [] });
+      if (yol === '/stok/teslim-kutusu/kod-coz' && o.cozDurumu === 'yok') throw new TypeError('Failed to fetch');
+      if (yol === '/stok/teslim-kutusu/kod-coz' && o.cozDurumu !== undefined) return cevap(o.cozDurumu as number, { kod: 'DOGRULAMA', mesaj: 'ORN kod süresi doldu.' });
       if (yol === '/stok/teslim-kutusu') return cevap(200, { gelenler: [], gonderdiklerim: [], isteklerim: [], istasyonlar: [{ id: 4, kod: 'IST-1', ad: 'Deneme tezgah' }], hedefIstasyonlar: [] });
       if (yol === '/stok/teslim-kutusu/is-malzemeleri') return cevap(200, { isler: (o.girdiler ?? []).map((x) => ({ ...x, emirNo: '', adimAd: '', calisiyor: false, kalanAdet: 1, malzemeler: x.malzemeler.map((m) => ({ ...m, kod: null, ad: null, birim: null, birAdet: '1', gereken: '1', istasyonda: '1', eksik: false, yerler: [], istek: null })) })) });
       if (yol === '/stok/teslim-kutusu/kod-coz') { await asil(adres, istek); return cevap(200, typeof o.coz === 'function' ? o.coz() : o.coz); }
@@ -1598,6 +1602,48 @@ describe('A1 Üretim Terminali kart okutma: teslim al ve iş aç (2928 a)', () =
     expect(istekler.some((i) => i.yol.endsWith('/teslim-al') || i.yol.endsWith('/kod-coz'))).toBe(false);
   }, 40000);
 
+  // 4706: kâğıdı eskimiş üretim lotunda sunucu lotun kartını döner; terminal kart okutulmuş gibi sürer.
+  it('eski etiket lotun kartına çözülünce buraya yoldaki teslim alınır ve iş açılır (4706 H9)', async () => {
+    const istekler = kur({ paketler: [paket('tmi-ie-80', 'UE-DENEME-8', 8, 20)], coz: coz(kart(4, 8, 'UL-2600004'), 500, [teslim(500, 72)]) });
+    await hazir(istekler);
+    okut('TS:70');
+    expect(await screen.findByText(/5 adet alındı · İş emri açıldı: UE-DENEME-8 · UL-2600004/, {}, { timeout: 10000 })).toBeTruthy();
+    expect(istekler.filter((i) => i.yol.endsWith('/teslim-al')).map((i) => i.yol)).toEqual(['/stok/teslimler/72/teslim-al']);
+  }, 40000);
+
+  it('eski etiketin lotuyla gelen teslim alınamazsa iş açılmaz (4706 H9, yasak)', async () => {
+    const istekler = kur({ paketler: [paket('tmi-ie-80', 'UE-DENEME-8', 8, 20)], coz: coz(kart(4, 8, 'UL-2600004'), 500, [teslim(500, 72)]), tesAlDurumu: 409 });
+    await hazir(istekler);
+    okut('TS:70');
+    expect(await screen.findByText(/^UL-2600004: hiçbir teslim alınmadı, 1 teslim alınamadı; iş açılmadı/, {}, { timeout: 10000 })).toBeTruthy();
+    expect(screen.queryByText(/İş emri açıldı/)).toBeNull();
+  }, 40000);
+
+  const elde = (id: number, etiketi: string) => ({ id, uretimEmriId: 8, etiket: etiketi, lotNo: 'ORN-LT-1', malzemeKod: null, malzemeAd: null, birim: null, verilen: '5', istasyondaSatirVar: true, sayilan: null, sinir: null });
+  it('bağlantı yokken etiketteki lot terminalin kartlarında bulunur, iş açılır ve teslim alınmadığı söylenir (4706 H12)', async () => {
+    const istekler = kur({ paketler: [paket('tmi-ie-80', 'UE-DENEME-8', 8, 20)], coz: {}, cozDurumu: 'yok', kartlar: [elde(4, 'UL-2600004'), elde(5, 'UL-2600005')] });
+    await hazir(istekler);
+    okut('CM1/TS:70/UE:8/LOT:UL-2600005');
+    expect(await screen.findByText(/^İş emri açıldı: UE-DENEME-8 · UL-2600005 · okutulduğunda bağlantı yoktu, teslim alınmadı/, {}, { timeout: 10000 })).toBeTruthy();
+    expect(istekler.some((i) => i.yol.endsWith('/teslim-al'))).toBe(false);
+  }, 40000);
+
+  it('bağlantı yokken lotu listede olmayan etiket iş açmaz (4706 H13, yasak)', async () => {
+    const istekler = kur({ paketler: [paket('tmi-ie-80', 'UE-DENEME-8', 8, 20)], coz: {}, cozDurumu: 'yok', kartlar: [elde(4, 'UL-2600004'), elde(5, 'UL-2600005')] });
+    await hazir(istekler);
+    okut('CM1/TS:70/UE:8/LOT:UL-2600009');
+    expect(await screen.findByText('Etiket çözülemedi; bağlantıyı denetle', {}, { timeout: 10000 })).toBeTruthy();
+    expect(screen.queryByText(/İş emri açıldı/)).toBeNull();
+  }, 40000);
+
+  it('sunucu reddedince terminalin listesine düşülmez, sunucunun iletisi görünür (4706 H14, yasak)', async () => {
+    const istekler = kur({ paketler: [paket('tmi-ie-80', 'UE-DENEME-8', 8, 20)], coz: {}, cozDurumu: 400, kartlar: [elde(4, 'UL-2600004')] });
+    await hazir(istekler);
+    okut('CM1/TS:70/UE:8/LOT:UL-2600004');
+    expect(await screen.findByText(/ORN kod süresi doldu/, {}, { timeout: 10000 })).toBeTruthy();
+    expect(screen.queryByText(/İş emri açıldı/)).toBeNull();
+  }, 40000);
+
   it('ondalıklı teslimlerin toplamı artıksız yazılır (0,1 + 0,2 = 0,3)', async () => {
     const istekler = kur({ paketler: [paket('tmi-ie-80', 'UE-DENEME-8', 8, 20)], coz: coz(kart(4, 8, 'UE-DENEME-8-P4'), 500, [teslim(500, 70, 4, '0.1'), teslim(500, 73, 4, '0.2')], 'kg') });
     await hazir(istekler);
@@ -1725,8 +1771,9 @@ describe('A1 Üretim Terminali numune planı seçilmemiş iş (4215)', () => {
   const kur = (id: string, ek: Record<string, unknown>) => {
     const pk = { ...PAKET, id, plan: [{ id: 1, nom: 'ORN-Ø10', freq: 'İlk parça' }, { id: 2, nom: 'ORN-L20', freq: 'İlk parça' }], ...ek };
     const sonuc = { id: pk.id, no: pk.no, state: 'running', good: 1, scrap: 0, meas: {}, pins: [], at: Date.now() };
-    sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: pk.id, surum: 1, govde: pk }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }], results: [{ kimlik: pk.id, surum: 1, govde: sonuc }] } });
+    const istekler = sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: pk.id, surum: 1, govde: pk }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }], results: [{ kimlik: pk.id, surum: 1, govde: sonuc }] } });
     arkonAc('/uretim-terminali');
+    return istekler;
   };
   it('bağsız eski pakette ölçü sıklığı ilk parça numunesi ister (karşılaştırma)', async () => {
     kur('pk-deneme-4215-eski', {});
@@ -1735,15 +1782,30 @@ describe('A1 Üretim Terminali numune planı seçilmemiş iş (4215)', () => {
     await waitFor(() => { expect(listedekiler()).toContain('İlk parça · Zamanı geldi · 2 ölçü'); }, { timeout: 10000 });
     expect(document.querySelector('.tc-ay1-simdi')?.textContent).toContain('Kaliteye gönder');
   }, 40000);
-  it('numune penceresinde teslim etiketi numuneyi göndermez, bu işin malzeme kartını ister (4703, yasak)', async () => {
-    kur('pk-deneme-4703-numune', {});
+  const numunePenceresi = async () => {
     await ekran();
     const simdi = await waitFor(() => { const x = document.querySelector<HTMLElement>('.tc-ay1-simdi'); expect(x?.textContent).toContain('Kaliteye gönder'); return x!; }, { timeout: 10000 });
     fireEvent.click(within(simdi).getByRole('button', { name: /Kaliteye gönder/ }));
     await screen.findByRole('dialog', { name: /^Kaliteye numune/ }, { timeout: 10000 });
-    for (const c of [...'TS:70', 'Enter']) fireEvent.keyDown(document.body, { key: c });
-    expect(await screen.findByText('Teslim etiketiyle numune gönderilmez; bu işin malzeme kartını okutun', {}, { timeout: 10000 })).toBeTruthy();
+  };
+  const okut = (kod: string) => { for (const c of [...kod, 'Enter']) fireEvent.keyDown(document.body, { key: c }); };
+  const numuneYazmalari = (l: Istek[]) => l.filter((i) => i.yontem !== 'GET' && i.yol.startsWith('/arkon/belgeler/requests'));
+  it('numune penceresinde bu işin malzeme etiketi numuneyi gönderir (4706 H10)', async () => {
+    const istekler = kur('pk-deneme-4706-numune', { tmi: { emirId: 8, opNo: 20 } });
+    await numunePenceresi();
+    okut('CM1/TS:70/UE:8/OP:20/LOT:UL-2600004');
+    await waitFor(() => { expect(numuneYazmalari(istekler)).toHaveLength(1); }, { timeout: 10000 });
+    expect(JSON.stringify(numuneYazmalari(istekler)[0]!.govde)).toContain('"gonderim":{"yol":"okutma","kart":"UL-2600004"}');
+  }, 40000);
+  it('numune penceresinde başka işin ya da emri okunamayan etiket numune göndermez (4706 H10, yasak)', async () => {
+    const istekler = kur('pk-deneme-4706-numune-ret', { tmi: { emirId: 8, opNo: 20 } });
+    await numunePenceresi();
+    okut('CM1/TS:70/UE:9/LOT:UL-2600009');
+    expect(await screen.findByText('UL-2600009 bu işin kartı değil; numune gönderilmedi. Bu işin malzeme kartını okutun.', {}, { timeout: 10000 })).toBeTruthy();
+    okut('TS:70');
+    expect(await screen.findByText('Bu kart bu istasyonun işlerinde yok; numune gönderilmedi.', {}, { timeout: 10000 })).toBeTruthy();
     expect(screen.getByRole('dialog', { name: /^Kaliteye numune/ })).toBeTruthy();
+    expect(numuneYazmalari(istekler)).toEqual([]);
   }, 40000);
   it('Kalite Merkezi paketinde plan seçilmemişse "Numune zamanı" ve ilk parça bildirimi yok', async () => {
     kur('pk-deneme-4215-km', { malzemeNo: 7, samp: [], rules: { q: { firstPiece: true, who: 'quality' } } });

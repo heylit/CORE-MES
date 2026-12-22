@@ -135,16 +135,16 @@ describe('teslim penceresi (3187 a, 3191 a)', () => {
 
   it('4706 D2: verişte doğan üretim lotu söylenir; aynı kaynak lottan önce verilmiş lotun kartı bu teslimle gidiyor sayılmaz', async () => {
     kur({
-      'POST /stok/malzeme-istekleri/31/lotlarla-gonder': () => json(200, { teslim: { id: 1, no: 'TS-ORN-1', partiId: 901 }, acilanKartlar: [{ id: 80, etiket: 'UL-2600002' }] }),
+      'POST /stok/malzeme-istekleri/31/lotlarla-gonder': () => json(200, { teslim: { id: 1, no: 'TS-ORN-1', partiId: 901 }, acilanKartlar: [{ id: 80, etiket: 'UL-2600002', uretimLotu: true }] }),
       'GET /stok/uretim-emirleri/7/refakat-partileri': () => json(200, { partiler: [79, 80].map((id) => ({ id, etiket: `ORN-UE-7-P${String(id)}`, partiId: 501, durum: 'acik', birlestigi: null })) }),
     }, DEPOCU, { ...ISTEK, uretimEmriId: 7 });
     const oneri = await screen.findByRole('list', { name: 'Teslim önerisi' });
     for (const b of within(oneri).getAllByRole('button', { name: /ORN-A0/ })) fireEvent.click(b);
     fireEvent.click(teslimDugmesi());
-    expect(await screen.findByText(/kartı: UL-2600002\./)).toBeTruthy();
+    expect(await screen.findByText(/Malzemeyle giden malzeme kartı: UL-2600002\.$/)).toBeTruthy();
   });
 
-  it('4404 D5: lotlarla teslimde açılan kart varsayılan yazıcı olsa da basılmaz; düğme malzemeyle giden kartları Etiket Merkezi\'nde açar', async () => {
+  it('4404 D5, 4706: numarasız refakat kaydı varsayılan yazıcı olsa da basılmaz, yalnız söylenir; basma düğmesi çıkmaz', async () => {
     cihazYazicisiKaydet('refakat', { yaziciId: 3, yaziciAd: 'Depo yazıcısı', sablonAnahtar: 'refakat-100x150', sablonAd: 'Refakat kartı 100x150' });
     const kart = (id: number, partiId: number) => ({ id, etiket: `ORN-UE-7-P${String(id)}`, partiId, durum: 'acik', birlestigi: null });
     const { istekler } = kur({
@@ -155,10 +155,10 @@ describe('teslim penceresi (3187 a, 3191 a)', () => {
     const oneri = await screen.findByRole('list', { name: 'Teslim önerisi' });
     for (const b of within(oneri).getAllByRole('button', { name: /ORN-A0/ })) fireEvent.click(b);
     fireEvent.click(teslimDugmesi());
-    expect(await screen.findByText(/Malzemeyle giden refakat kartı: ORN-UE-7-P70, ORN-UE-7-P69\./)).toBeTruthy();
+    expect(await screen.findByText(/Refakat kaydı: ORN-UE-7-P70, ORN-UE-7-P69\.$/)).toBeTruthy();
     expect(screen.queryByText(/yazıcıya gönderildi/)).toBeNull();
     expect(istekler.filter((i) => i.yol === '/etiket-merkezi/sablonlar/refakat-100x150/bas')).toHaveLength(0);
-    expect(screen.getByRole('button', { name: /Refakat kartını bas · 2 kart/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /kartını bas/ })).toBeNull();
   });
 
   it('4595 a: emre bagli istekte kart sorulmaz; lotlarla gonderim ve sepete at tek denemede, kartsiz gider', async () => {

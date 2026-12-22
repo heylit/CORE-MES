@@ -25,10 +25,13 @@ export const buradaUretilen = (x: Pick<IstasyonSepetiSatiri, 'koken'>): boolean 
 export const teslimEdilir = (x: Pick<IstasyonSepetiSatiri, 'koken' | 'sonraki' | 'sonrakiYok' | 'miktar'>): boolean =>
   x.koken === 'uretim' && Number(x.miktar) > 0 && (x.sonraki !== null || x.sonrakiYok === 'son-adim');
 
+type AdetSatiri = { malzemeId: number; statuId?: number | null | undefined; miktar: string };
 // Terminal tüpleri adet gösterir; sepette kg ya da metre satırı da olabilir, onlar adete katılmaz. Birim işin girdilerinden bilinir
 // (is-malzemeleri, kartın birimi). Girdi olmayan satır emrin ürünüyse (kodu ürün kodu) üretilen parçadır, adet sayılır. Birimi
-// adet olmayan ya da bilinmeyen satır toplama girmez; bütün satırlar sepet penceresinde birimiyle görünür.
-export function sepetAdetleri(d: IstasyonSepetleriCevabi, isler: IsMalzemeleriCevabi['isler'], uretimEmriId: number, urunKodu: string | null): { gelenAdet: number; cikanAdet: number; edilenAdet: number; etiketliAdet: number } {
+// adet olmayan ya da bilinmeyen satır toplama girmez; bütün satırlar sepet penceresinde birimiyle görünür. Emrin ara adım parçası
+// (statülü) hammaddenin biriminde durur; sunucunun verdiği bir parçalık miktarla adede çevrilir (4698). Gelende hiçbir satır adede
+// çevrilemiyorsa adet bilinmez (null): 40 kg yoldayken 0 yazılmaz.
+export function sepetAdetleri(d: IstasyonSepetleriCevabi, isler: IsMalzemeleriCevabi['isler'], uretimEmriId: number, urunKodu: string | null): { gelenAdet: number | null; cikanAdet: number; edilenAdet: number; etiketliAdet: number } {
   const birimler = new Map(isler.filter((x) => x.uretimEmriId === uretimEmriId).flatMap((x) => x.malzemeler).map((m) => [m.malzemeId, m.birim] as const));
   const kodlar = new Map([...d.gelen.bekleyen, ...d.cikan, ...d.edilen].map((x) => [x.malzemeId, x.kod] as const));
   const adetMi = (malzemeId: number): boolean => {
@@ -36,11 +39,26 @@ export function sepetAdetleri(d: IstasyonSepetleriCevabi, isler: IsMalzemeleriCe
     const kod = kodlar.get(malzemeId) ?? null;
     return urunKodu !== null && kod !== null && kod === urunKodu;
   };
-  const topla = (l: readonly { malzemeId: number; miktar: string }[]) => l.reduce((t, x) => (adetMi(x.malzemeId) ? t + Number(x.miktar) : t), 0);
+  const birAdetler = new Map((d.parcaBirimleri ?? []).map((x) => [`${x.malzemeId}:${x.statuId ?? ''}`, x.birAdet] as const));
+  const topla = (l: readonly AdetSatiri[]): { adet: number; cevrilmeyen: boolean } => {
+    const parcalar = new Map<number, number>();
+    let adet = 0;
+    let cevrilmeyen = false;
+    for (const x of l) {
+      const birAdet = birAdetler.get(`${x.malzemeId}:${x.statuId ?? ''}`);
+      if (birAdet !== undefined) parcalar.set(birAdet, (parcalar.get(birAdet) ?? 0) + Number(x.miktar));
+      else if (adetMi(x.malzemeId)) adet += Number(x.miktar);
+      else if (Number(x.miktar) > 0) cevrilmeyen = true;
+    }
+    // Pay, yuvarlanan stok ve kayan noktalı bölme tam parçayı düşürmesin diyedir.
+    for (const [birAdet, miktar] of parcalar) adet += birAdet === 1 ? miktar : Math.floor(miktar / birAdet + 0.01);
+    return { adet, cevrilmeyen };
+  };
   // 4569: çıkan sepetin etiketli payı (4570 üretim etiketi); satırın miktarını aşan pay sayılmaz.
   const cikan = d.cikan.filter(buradaUretilen);
-  const etiketli = cikan.map((x) => ({ malzemeId: x.malzemeId, miktar: String(Math.min(Number(x.miktar), Number(x.etiketlenen ?? '0'))) }));
-  return { gelenAdet: topla(d.gelen.bekleyen) + topla(d.gelen.yolda), cikanAdet: topla(cikan), edilenAdet: topla(d.edilen), etiketliAdet: topla(etiketli) };
+  const etiketli = cikan.map((x) => ({ malzemeId: x.malzemeId, statuId: x.statuId, miktar: String(Math.min(Number(x.miktar), Number(x.etiketlenen ?? '0'))) }));
+  const gelen = topla([...d.gelen.bekleyen, ...d.gelen.yolda]);
+  return { gelenAdet: gelen.adet === 0 && gelen.cevrilmeyen ? null : gelen.adet, cikanAdet: topla(cikan).adet, edilenAdet: topla(d.edilen).adet, etiketliAdet: topla(etiketli).adet };
 }
 
 // Terminal çipi için iki sepetin satır sayısı ve tüpler için adetleri (aynı okumalar, aynı önbellek); okunamadıysa null.

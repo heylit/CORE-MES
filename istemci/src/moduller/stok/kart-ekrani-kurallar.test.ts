@@ -85,11 +85,13 @@ describe('4704 kart ekranı kuralları', () => {
     expect(gelenMetni([t('2.500', 902), t('8')], birimi)).toBe('2 teslim');
   });
 
-  it('rotada duran parça: aynı birim tek sayı, başka birim ayrı; yer yoksa yazılmaz', () => {
-    const y = (miktar: string, birim: string | null = 'adet') => ({ miktar, birim });
-    expect(yerMetni([y('7'), y('4.000')])).toBe('11 adet burada');
-    expect(yerMetni([y('2.5', 'kg'), y('4')])).toBe('2,5 kg, 4 adet burada');
-    expect([yerMetni([]), yerMetni([y('0')])]).toEqual([null, null]);
+  it('rotadaki parça: aynı birim tek sayı, başka birim ayrı; gönderilen pay yoldadır, burada sayılmaz; yer yoksa yazılmaz', () => {
+    const y = (miktar: string, birim: string | null = 'adet', yolda = '0') => ({ miktar, birim, yolda });
+    expect(yerMetni([y('7'), y('4.000')])).toEqual({ burada: '11 adet', yolda: null });
+    expect(yerMetni([y('2.5', 'kg'), y('4')])).toEqual({ burada: '2,5 kg, 4 adet', yolda: null });
+    expect(yerMetni([y('20.000', 'adet', '20.000')])).toEqual({ burada: null, yolda: '20 adet' });
+    expect(yerMetni([y('12', 'adet', '5'), y('8', 'adet', '8')])).toEqual({ burada: '7 adet', yolda: '13 adet' });
+    expect([yerMetni([]), yerMetni([y('0')])]).toEqual([{ burada: null, yolda: null }, { burada: null, yolda: null }]);
   });
 
   it('çıkan adet: artan çubuk (kg) katılmaz; hiçbiri adet değilse ya da birimi bilinmeyen varsa bilinmez', () => {

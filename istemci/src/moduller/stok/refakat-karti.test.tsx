@@ -83,7 +83,7 @@ describe('Refakat kartı: istisna kartı (kart #154)', () => {
     expect(screen.queryByRole('region', { name: 'Alt parti kartı' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Etiket Merkezi/ })).toBeNull();
     const bolum = screen.getByRole('region', { name: 'Lota bağla' });
-    fireEvent.change(within(bolum).getByLabelText('Lot etiketi ya da refakat kartı'), { target: { value: ' LOT:LT-000041 ' } });
+    fireEvent.change(within(bolum).getByLabelText('Lot etiketi ya da malzeme kartı'), { target: { value: ' LOT:LT-000041 ' } });
     fireEvent.click(within(bolum).getByRole('button', { name: 'Lota bağla' }));
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toEqual({ kod: 'LOT:LT-000041', surum: 3 }));
     expect(await within(bolum).findByRole('status')).toHaveProperty('textContent', expect.stringMatching(/bağlandı; lotta yetmeyen .*4.* bekliyor/));
@@ -202,7 +202,7 @@ describe('Reçete dışı lot uyarısı (4348 A1)', () => {
     });
     goster(12);
     const bolum = await screen.findByRole('region', { name: 'Lota bağla' });
-    fireEvent.change(within(bolum).getByLabelText('Lot etiketi ya da refakat kartı'), { target: { value: 'LOT:LT-000041' } });
+    fireEvent.change(within(bolum).getByLabelText('Lot etiketi ya da malzeme kartı'), { target: { value: 'LOT:LT-000041' } });
     fireEvent.click(within(bolum).getByRole('button', { name: 'Lota bağla' }));
     // Kart sayfası bağlanınca bölümü kapatır; uyarı bildirimde kalır.
     const ileti = await screen.findByText(`${RECETE_DISI.mesaj} Lota bağlandı; iz kaydedildi.`);

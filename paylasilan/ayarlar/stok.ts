@@ -36,12 +36,12 @@ export const STOK_AYARLARI = {
   // 4620 madde 5 a: yeni (lotlu) akış ayarla açılır, varsayılan kapalı. Akış emir başına ilk verişte döner; yarım emirler eski akışla biter.
   'stok.uretim-lotu-akisi': {
     modul: 'stok', tur: 'boolean', varsayilan: false, baslik: 'Üretim lotu akışı',
-    aciklama: 'Açık: emre hammadde ya da yarı mamul hangi yoldan verilirse verilsin (hazırlık, teslim, sepet) üretim lotu doğar ve malzeme kartı lot boyunca aynı kalır. Kapalı: bugünkü akış. Değişiklik yalnız henüz malzeme verilmemiş emirleri etkiler.',
+    aciklama: 'Açık: emre malzeme verilince üretim lotu doğar, malzeme kartı basılır; iş son adıma kadar o lotla ilerler. Kapalı: bugünkü akış. Yalnız henüz malzeme verilmemiş emirleri etkiler. Denemek için açın, tek emre malzeme verin, kapatın: o emir sona kadar lotla sürer.',
   },
   // 4348 A1: emre verilen lotun malzemesi emrin reçetesinde (onaylı ikame dahil) yoksa. Varsayılan Uyarır (engel varsayılanı 08.12).
   'stok.recete-disi-lot': {
     modul: 'stok', tur: 'secim', varsayilan: 'gec', secenekler: [{ deger: 'durdur', etiket: 'Durdurur' }, { deger: 'gec', etiket: 'Uyarır' }],
-    baslik: 'Refakat kartı: reçetede olmayan malzemenin lotu',
+    baslik: 'Malzeme kartı: reçetede olmayan malzemenin lotu',
     aciklama: 'Uyarır: kart açılırken uyarı çıkar, Okut\'ta "Yine de aç" ister; teslimde kart açılır, uyarı söylenir; her geçiş denetim kaydına yazılır. Durdurur: kart açılmaz, teslim reddedilir. Sayımda açılan kart hiç durmaz, yalnız iz yazılır. Reçetesiz emirde denetim yoktur.',
   },
   // 4596 M10: açılış sayımında etiket ne zaman basılır. Varsayılan her paletin kaydında; "göz bitince" gözün paletleri tek seferde.

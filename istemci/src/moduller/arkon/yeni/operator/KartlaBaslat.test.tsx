@@ -76,9 +76,9 @@ describe('4595 a: burada teslim alınmış malzeme', () => {
   });
   it('aynı malzemeden birden çok lot varsa "Hangi lotla?" sorulur, dokunarak seçilir, okutma gerekmez', () => {
     const giden: number[] = [];
-    render(<KartlaBaslat is="ORN-UE-1" kartlar={[kart(1), kart(5)]} buradakiler={[kart(1), kart(5)]} yetkili={false} kartla={(k) => giden.push(k)} kartsiz={() => {}} kamera={() => {}} kapat={() => {}} />);
+    render(<KartlaBaslat is="ORN-UE-1" kartlar={[kart(1), kart(5)]} buradakiler={[kart(1), { ...kart(5), adet: 4 }]} yetkili={false} kartla={(k) => giden.push(k)} kartsiz={() => {}} kamera={() => {}} kapat={() => {}} />);
     expect(screen.getByRole('dialog', { name: 'Hangi lotla?' })).toBeTruthy();
-    fireEvent.click(within(screen.getByRole('group', { name: 'Bu istasyondaki lotlar' })).getByRole('button', { name: /UE-7-P5 ile başlat/ }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Bu istasyondaki lotlar' })).getByRole('button', { name: /UE-7-P5 ile başlat · 4 adet$/ }));
     expect(giden).toEqual([5]);
   });
 });

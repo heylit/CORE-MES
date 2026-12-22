@@ -1842,6 +1842,14 @@ export function teslimAdimiBul<A extends TeslimRotaAdimi>(adimlar: readonly A[],
   const cikti = parcaninCiktigiAdim(adimlar, parcaStatuId);
   return cikti === null ? null : rotadaHemenSonrakiler(adimlar, cikti).find((a) => a.istasyonId === hedefIstasyonId) ?? null;
 }
+// 4706: depoda duran, hangi istasyona gideceği bilinmeyen hammaddenin kartındaki sonraki adım: rotanın bitmemiş ilk adımı.
+export const ilkAcikAdim = <A extends TeslimRotaAdimi>(adimlar: readonly A[]): A | null =>
+  rotaSirasi(adimlar).find((a) => a.durum !== 'tamam' && a.durum !== 'iptal') ?? null;
+// Malzemesi bitmiş kartın adımı: malzemeyi harcayan adımın bitmemiş sonraki adımı; harcayan adım bilinmiyorsa rotanın ilk açık adımı.
+export function islenenLotunAdimi<A extends TeslimRotaAdimi>(adimlar: readonly A[], harcayanIsEmriId: number | null): A | null {
+  const harcayan = harcayanIsEmriId === null ? undefined : adimlar.find((a) => a.id === harcayanIsEmriId);
+  return harcayan === undefined ? ilkAcikAdim(adimlar) : ilkAcikAdim(rotadaHemenSonrakiler(adimlar, harcayan));
+}
 // Adıma bağlanmamış teslimde parçanın rotada sıradaki adımı (etiket ve okutma gösterir, iş açmaz); adım çıktısı olmayan parçada null.
 export function parcaninSiradakiAdimi<A extends TeslimRotaAdimi>(adimlar: readonly A[], parcaStatuId: number | null): A | null {
   const cikti = parcaninCiktigiAdim(adimlar, parcaStatuId);

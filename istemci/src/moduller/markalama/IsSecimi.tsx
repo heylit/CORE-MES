@@ -69,7 +69,7 @@ export function EmirArama({ sec, malzemeSec, etiket = 'Üretim emri ara' }: {
     <div className="tc-mrk-arama">
       <Girdi
         etiket={etiket}
-        ipucu={malzemeSec ? 'Emir no, stok kodu ya da refakat kartının karekodu; en az iki harf' : 'Emir no, parça kodu ya da refakat kartının karekodu'}
+        ipucu={malzemeSec ? 'Emir no, stok kodu ya da malzeme kartının karekodu; en az iki harf' : 'Emir no, parça kodu ya da malzeme kartının karekodu'}
         placeholder={malzemeSec ? 'ör. emir no ya da stok kodu' : 'ör. emir no'}
         value={metin}
         onChange={(o) => { metinYaz(o.target.value); enterYaz(null); }}

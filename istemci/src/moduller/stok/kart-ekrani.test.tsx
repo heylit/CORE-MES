@@ -207,6 +207,14 @@ describe('4704 kart okutma ekranı', () => {
     expect(rota[1]).not.toContain('20 adet');
   });
 
+  it('parça sana yoldayken rota da "yolda" der; önceki adımda "burada" yazmaz', async () => {
+    ciz(kart(emir({ adimlar: [KESIM, FREZE, SON] }), { gelenler: [gelen(700, '20')], anaEylem: 'teslim-al', kartSatirlari: [{ ...satir(3, 'Testere 1'), yolda: '20' }] }));
+    await screen.findByRole('button', { name: 'Yalnız teslim al' });
+    const rota = within(screen.getByRole('region', { name: 'Rota ve parça nerede' })).getAllByRole('listitem').map((l) => l.textContent);
+    expect(rota[0]).toContain('20 adet yolda');
+    expect(rota.join()).not.toContain('burada');
+  });
+
   it('iptal kart: iş açma düğmesi yok, kartın iptal olduğu yazar', () => {
     const { kartEmri: _, ...iptal } = kart(emir(), { refakat: { ...KART, durum: 'iptal' }, anaEylem: 'teslim-et' });
     ciz(iptal);

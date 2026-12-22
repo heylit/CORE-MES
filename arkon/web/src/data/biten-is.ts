@@ -155,6 +155,19 @@ export function baslatmaGeriAlma(detay: unknown): BaslatmaGeriAlma | null {
   return { orderNo, pkgId: typeof pkgId === 'string' ? pkgId : null };
 }
 
+// Kayıttan önce reddedilen öteki durum değişikliği (ör. birleşecek parti gelmeden bitirme): cevapta işin CORE'daki hâli yoktur, iş
+// değişiklikten önceki hâline döner. Bu arada başka hâle geçmiş işe dokunulmaz.
+export interface DurumGeriAlma { orderNo: string; pkgId: string | null; state: string }
+
+export function durumGeriAlma(detay: unknown): DurumGeriAlma | null {
+  const d = detay as { kind?: unknown; row?: Record<string, unknown> } | null | undefined;
+  const row = d?.row;
+  if (d?.kind !== 'events' || !row || typeof row.state !== 'string' || row.state === 'running') return null;
+  const { orderNo, pkgId } = row;
+  if (typeof orderNo !== 'string' || orderNo === '') return null;
+  return { orderNo, pkgId: typeof pkgId === 'string' ? pkgId : null, state: row.state };
+}
+
 interface DurumluIs { no?: unknown; pkg?: { id?: unknown } | null; state?: string; good: number; scrap: number; startedAt?: number }
 
 export function baslatmaGeriUygula<T extends DurumluIs>(isler: readonly T[], g: BaslatmaGeriAlma): T[] {

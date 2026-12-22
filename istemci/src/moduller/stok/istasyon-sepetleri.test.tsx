@@ -258,12 +258,34 @@ describe('sepet adetleri (3742-2)', () => {
     const etiketli = { ...KARISIK, cikan: KARISIK.cikan.map((x) => ({ ...x, etiketlenen: '99' })) };
     expect(sepetAdetleri(etiketli, is([girdi(901, 'adet'), girdi(902, 'm')]), 30, null).etiketliAdet).toBe(2);
     expect(sepetAdetleri(KARISIK, [], 30, 'YM-1')).toEqual({ gelenAdet: 4, cikanAdet: 2, edilenAdet: 6, etiketliAdet: 0 });
-    expect(sepetAdetleri(KARISIK, [], 30, 'BASKA')).toEqual({ gelenAdet: 0, cikanAdet: 0, edilenAdet: 0, etiketliAdet: 0 });
+    expect(sepetAdetleri(KARISIK, [], 30, 'BASKA')).toEqual({ gelenAdet: null, cikanAdet: 0, edilenAdet: 0, etiketliAdet: 0 });
     expect(sepetAdetleri(KARISIK, [], 30, 'YM-1-ESKI').edilenAdet, 'yalnız teslim edilen parçanın kodu teslim satırından').toBe(9);
   });
   it('birimi bilinmeyen girdi ve başka emrin girdisi toplamaya girmez', () => {
-    expect(sepetAdetleri(KARISIK, is([girdi(901, null)]), 30, 'YM-1')).toEqual({ gelenAdet: 0, cikanAdet: 0, edilenAdet: 0, etiketliAdet: 0 });
+    expect(sepetAdetleri(KARISIK, is([girdi(901, null)]), 30, 'YM-1')).toEqual({ gelenAdet: null, cikanAdet: 0, edilenAdet: 0, etiketliAdet: 0 });
     expect(sepetAdetleri(KARISIK, is([girdi(901, 'kg')]).map((x) => ({ ...x, uretimEmriId: 31 })), 30, 'YM-1')).toEqual({ gelenAdet: 4, cikanAdet: 2, edilenAdet: 6, etiketliAdet: 0 });
+  });
+  // 4698 D3: hammaddesi kg olan işte üretilen parça statülü hammadde satırıdır; bir parça 0,35 kg. Bitmiş adımda girdi listesi boştur.
+  it('4698: kg biriminde duran ara adım parçası adede çevrilir; işin girdileri okunmasa da, etiketli payıyla', () => {
+    const kg = (miktar: string, ek: Partial<IstasyonSepetiSatiri> = {}): IstasyonSepetiSatiri => ({ ...SATIR, malzemeId: 905, kod: 'ORN-CUBUK', miktar, ...ek });
+    const d: IstasyonSepetleriCevabi = {
+      ...CEVAP, gelen: { bekleyen: [], yolda: [{ ...YOLDA, malzemeId: 905, statuId: 6, miktar: '1.400' }] }, cikan: [kg('1.050', { etiketlenen: '0.350' })],
+      edilen: [{ malzemeId: 905, kod: 'ORN-CUBUK', statuId: 7, miktar: '5.250' }, { malzemeId: 905, kod: 'ORN-CUBUK', statuId: null, miktar: '2.000' }],
+      parcaBirimleri: [{ malzemeId: 905, statuId: 6, birAdet: 0.35 }, { malzemeId: 905, statuId: 7, birAdet: 0.35 }],
+    };
+    const beklenen = { gelenAdet: 4, cikanAdet: 3, edilenAdet: 15, etiketliAdet: 1 };
+    expect(sepetAdetleri(d, is([girdi(905, 'kg')]), 30, 'YM-1')).toEqual(beklenen);
+    expect(sepetAdetleri(d, [], 30, 'YM-1')).toEqual(beklenen);
+    // Bölme tam parçayı düşürmez (1/3 kg'dan 18 parça; 0,3 / 0,1 kayan noktada 2,99…); ayrı lotlardaki paylar toplanıp çevrilir.
+    expect(sepetAdetleri({ ...d, cikan: [kg('0.300')], parcaBirimleri: [{ malzemeId: 905, statuId: 7, birAdet: 0.1 }] }, [], 30, null).cikanAdet).toBe(3);
+    expect(sepetAdetleri({ ...d, cikan: [kg('6.000')], parcaBirimleri: [{ malzemeId: 905, statuId: 7, birAdet: 1 / 3 }] }, [], 30, null).cikanAdet).toBe(18);
+    expect(sepetAdetleri({ ...d, cikan: [kg('0.200'), kg('0.150', { partiId: 5 })] }, [], 30, null).cikanAdet).toBe(1);
+    expect(sepetAdetleri({ ...d, cikan: [kg('0.600')] }, [], 30, null).cikanAdet, 'bir parçaya yetmeyen artık parça sayılmaz').toBe(1);
+  });
+  it('4698: gelende yalnız adede çevrilemeyen hammadde varsa adet bilinmez (null), yoksa sıfırdır', () => {
+    const cubuk = (miktar: string): IstasyonSepetleriCevabi => ({ ...CEVAP, gelen: { bekleyen: [], yolda: [{ ...YOLDA, malzemeId: 905, statuId: null, miktar }] }, cikan: [] });
+    expect(sepetAdetleri(cubuk('40.000'), is([girdi(905, 'kg')]), 30, 'YM-1').gelenAdet).toBeNull();
+    expect(sepetAdetleri({ ...cubuk('40.000'), gelen: { bekleyen: [], yolda: [] } }, is([girdi(905, 'kg')]), 30, 'YM-1').gelenAdet).toBe(0);
   });
   // 4646: Rota sekmesinde adımın satırı. Elde adımın kendi girdisinden (opNo), adetler emrin girdileriyle; girdiler okunamadıysa null.
   it('4646: adımın elde, gelecek, edildi ve bekliyor adedi; elde yalnız o adımın girdisinden, eksik kalan işe göre', () => {

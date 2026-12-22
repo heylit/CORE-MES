@@ -14,7 +14,7 @@ export const KARTSIZ_BASLATMA_ISLEMI = 'uretim-emirleri.kartsiz-baslat';
 export const GEREKCE_AZAMI = 500;
 export const ETIKET_BAGLANTISIZ = 'Bağlantı yok; malzeme etiketi çözülemiyor, malzeme kartı varsa onu okutun.';
 export const ETIKET_BU_ISTE_YOK = 'Malzeme etiketi bu işte kullanılamıyor; malzeme kartı varsa onu okutun.';
-type Kart = Pick<RefakatKarti, 'id' | 'etiket'> & Partial<Pick<RefakatKarti, 'uretimEmriId' | 'lotNo' | 'istasyondaSatirVar' | 'malzemeKod' | 'malzemeAd'>>;
+type Kart = Pick<RefakatKarti, 'id' | 'etiket'> & Partial<Pick<RefakatKarti, 'uretimEmriId' | 'lotNo' | 'istasyondaSatirVar' | 'malzemeKod' | 'malzemeAd' | 'adet'>>;
 
 // 4595 a: emrin, malzemesi bu istasyonda teslim alınmış (bakiyesi burada) ve sınırı dolmamış kayıtları; okutmasız başlatma bunlarla olur.
 export const buradakiKartlar = (kartlar: readonly RefakatKarti[], emirId: number | null): RefakatKarti[] =>
@@ -103,7 +103,7 @@ export function KartlaBaslat({ is, kartlar, buradakiler = [], yetkili, kartla, k
       {buradakiler.length > 1 ? (
         <div role="group" aria-label="Bu istasyondaki lotlar" className="tc-ay1-kayit-secimi">
           <p>{is}: bu istasyonda {buradakiler[0]!.malzemeAd ?? buradakiler[0]!.malzemeKod ?? 'aynı malzemeden'} için birden çok lot var. Çalıştığınız lotu seçin ya da malzeme kartını okutun.</p>
-          {buradakiler.map((k) => <Dugme key={k.id} simge="play" onClick={() => kartla(k.id)}><span><span className="tc-ay1-kesilmez">{k.etiket}</span> ile başlat</span></Dugme>)}
+          {buradakiler.map((k) => <Dugme key={k.id} simge="play" onClick={() => kartla(k.id)}><span><span className="tc-ay1-kesilmez">{k.etiket}</span> ile başlat{k.adet == null ? null : <> · <span className="tc-ay1-kesilmez">{k.adet} adet</span></>}</span></Dugme>)}
         </div>
       ) : (
         <>

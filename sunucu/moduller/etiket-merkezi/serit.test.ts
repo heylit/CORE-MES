@@ -122,7 +122,7 @@ describe('4602: 100x100 kare düzeni', () => {
   });
 
   test('üst bantta kod, tür adı ve basım; kod küçültülmez (modül en az 0,5 mm); gövde örnek değerle kesilmez ve satır düşmez', () => {
-    assert.equal(kareler.length, 5);
+    assert.equal(kareler.length, 4);
     for (const s of kareler) {
       const o = yerlesim(s, ORNEK_DEGERLER[s.tur], false);
       const k = o.find((x) => x.tur === 'kod' && x.veri.startsWith('CM1'));

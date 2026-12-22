@@ -258,7 +258,7 @@ function SonucKarti({ okunan, sec, kapat, salt = false, ust = null, sepette = fa
     <section className="tc-stok-is tc-stok-okut-sonuc" aria-label="Okutma sonucu">
       <div className="tc-stok-form">
         <div className="tc-stok-okut-sonuc-bas">
-          <Rozet ton={malzeme ? 'tamam' : 'bilgi'}>{malzeme ? (refakat ? 'Refakat kartı' : malzeme.parti ? 'Lot' : 'Malzeme') : KONUM_ETIKETI[c.tur === 'yer' ? c.yer.tur : 'raf_gozu']}</Rozet>
+          <Rozet ton={malzeme ? 'tamam' : 'bilgi'}>{malzeme ? (refakat ? 'Malzeme kartı' : malzeme.parti ? 'Lot' : 'Malzeme') : KONUM_ETIKETI[c.tur === 'yer' ? c.yer.tur : 'raf_gozu']}</Rozet>
           {refakat ? <KartBasligi r={refakat} /> : <strong>{baslik}</strong>}
           {malzeme?.parti && !refakat && <span className="tc-stok-mono">{malzeme.parti.etiket}</span>}
           {kabulde.length > 0 && <Rozet ton="uyari">Kabulde</Rozet>}

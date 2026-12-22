@@ -26,7 +26,7 @@ import { useStatuAdi } from './statu.ts';
 import { DENETIM_BASI, lotSonucu, okutmaEngeli, toplamaOkutmasi, type Denetim, type ToplamaDenetimi } from './toplama-okutmasi.ts';
 import { StokIzgarasi } from './StokIzgarasi.tsx';
 import './stok.css';
-import { cevaptakiTeslimler, useTeslimEtiketi } from './teslim-etiketi.tsx';
+import { cevaptakiTeslimler, useMalzemeKartiBasimi, useTeslimEtiketi } from './teslim-etiketi.tsx';
 
 // Hazırlık: üretimden gelen malzeme istekleri ile toplama listeleri tek ekranda. Depocu istekleri seçip bir liste açar; liste
 // en eski girişli gözlerden raf sırasıyla toplanır ve toplanan teslim yerine taşınır. Tek istek listesiz de teslim edilebilir.
@@ -223,10 +223,15 @@ function KisiyeTeslim({ istek, kapat }: { istek: MalzemeIstegi; kapat: () => voi
   const [denendi, setDenendi] = useState(false);
   const s = useKaynakSatiri(istek.malzemeId, konum, satir);
   const kartiSoyle = useKartBildirimi();
-  // 4348 A3: bu teslimle açılan kart cevaptadır; bildirim onu basar.
+  const kartBas = useMalzemeKartiBasimi();
+  // 4348 A3: bu teslimle açılan kart cevaptadır; reçete dışı uyarısı pencere kapanırken söylenir.
   const acilan = useRef<readonly AcilanKart[] | undefined>(undefined);
-  const teslim = useStokKomutu((g: IstekTeslimGovdesi) => api.post<MalzemeIstegiCevabi>(`/stok/malzeme-istekleri/${istek.id}/teslim-et`, g).then((c) => { acilan.current = c.acilanKartlar; return c; }),
-    `${istek.no} teslim edildi; malzeme istasyona taşındı.`,
+  const teslim = useStokKomutu((g: IstekTeslimGovdesi) => api.post<MalzemeIstegiCevabi>(`/stok/malzeme-istekleri/${istek.id}/teslim-et`, g).then((c) => {
+    acilan.current = c.acilanKartlar;
+    kartBas(c.acilanKartlar, `${istek.no} teslim edildi; malzeme istasyona taşındı.`);
+    return c;
+  }),
+    null,
     () => { void kartiSoyle({ uretimEmriId: istek.uretimEmriId, partiId: s?.partiId ?? null, malzemeId: istek.malzemeId, acilanKartlar: acilan.current }).finally(kapat); });
   const gonder = (o: FormEvent) => {
     o.preventDefault();
@@ -495,8 +500,12 @@ function SiradakiAdim({ id, t, gecmis, ustKomut }: { id: number; t: ToplamaAyrin
 
 function ListeAyrintisi({ id }: { id: number }) {
   const yetkili = useIslem('stok.toplama');
+  const kartBas = useMalzemeKartiBasimi();
   const t = useQuery({ queryKey: anahtarlar.ayrinti('toplama', id), queryFn: () => api.get<ToplamaAyrintiCevabi>(`/stok/toplamalar/${id}`) });
-  const kapat = useStokKomutu((g: ToplamaKapatGovdesi) => korumaliPost<ToplamaAyrintiCevabi>(`/stok/toplamalar/${id}/kapat`, g), 'Liste kapatıldı.');
+  const kapat = useStokKomutu((g: ToplamaKapatGovdesi) => korumaliPost<ToplamaAyrintiCevabi>(`/stok/toplamalar/${id}/kapat`, g).then((c) => {
+    kartBas(c.acilanKartlar, 'Liste kapatıldı.');
+    return c;
+  }), null);
   const gecmis = useOkutmaGecmisi();
   if (t.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (t.isError) return <DurumKutusu durum="hata" mesaj={hataMetni(t.error)} yenile={() => void t.refetch()} />;

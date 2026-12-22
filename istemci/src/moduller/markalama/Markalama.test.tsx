@@ -164,7 +164,7 @@ function ac(ekran: ReactNode, adres = '/markalama') {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.localStorage.clear(); });
 
 // Markalama terminali emirden başlar: emir okutulur (Enter), tek markalama adımı kendiliğinden seçilir.
-async function emirOkut(etiket = 'Emri ya da refakat kartını okut') {
+async function emirOkut(etiket = 'Emri ya da malzeme kartını okut') {
   const girdi = await screen.findByLabelText(etiket);
   // Okuyucu gibi: yazar ve arama dönmeden Enter'a basar.
   fireEvent.change(girdi, { target: { value: 'UE-DNM-1' } });
@@ -426,7 +426,7 @@ describe('Markalama terminali, emirden iş', () => {
   it('3788: okutulan kod tek emre çözülürse Enter o emri seçer', async () => {
     sunucuKur(YONETICI);
     ac(<Istasyon />);
-    const girdi = await screen.findByLabelText('Emri ya da refakat kartını okut');
+    const girdi = await screen.findByLabelText('Emri ya da malzeme kartını okut');
     fireEvent.change(girdi, { target: { value: 'UE:5' } });
     fireEvent.keyDown(girdi, { key: 'Enter' });
     expect(await screen.findByText('ORN-A-00005', { selector: '.tc-mrk-buyuk' })).toBeTruthy();

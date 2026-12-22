@@ -86,7 +86,7 @@ function BasPenceresi({ secimler, adet, kapat }: { secimler: KayitSecimi[]; adet
       )}
       {secim && (
         <p className="tc-etk-not">
-          <TurAdi tur={secim.tur} /> {KAYIT_NOTLARI[secim.tur]}
+          <TurAdi tur={secim.tur} /><span className="tc-etk-not-metin">{KAYIT_NOTLARI[secim.tur]}</span>
         </p>
       )}
       {secim ? <div className="tc-etk-bas-pencere"><KayitBaskisi key={secim.tur} kayit={secim} kayitCikar={cikar} adet={adet} /></div> : <DurumKutusu durum="bos" mesaj="Seçim kalmadı." />}

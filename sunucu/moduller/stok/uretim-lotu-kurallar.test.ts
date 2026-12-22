@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { kalipHatasi, numaraDonemi, numaraKur } from '#paylasilan/numara.ts';
 import { STOK_AYARLARI } from '#paylasilan/ayarlar/stok.ts';
-import { BIRLESMIS_LOT, birlesmeEngeli, birlesmeSoyMiktari, birlesmeUstu, type BirlesecekLot, REWORK_ADIMI_BELIRSIZ, REWORK_ANA_LOT_YOK, reworkAyriSurer, type ReworkKatilimi, BOS_SAYACLAR, HURDA_LOTU, KARANTINA_BEKLER, KARANTINA_SECENEGI, kaliteLotu, kaliteLotuEngeli, karantinaLotuMu, kararliKarantina, LOT_HARF_SIRASI_EN_COK, harfEki, lotDagilimi, lotNoEkli, lotBolmeSatiri, lotGonderimi, sonrakiEk, uretimLotuSecenekleri, uretimLotuTeslimEngeli , devirUyarisi, type DevirAdimi, type DevredilecekLot, hedefDevirEngeli, LOT_EMRI_ACIK, lotDevirEngeli, hurdaLotuMu, numaraDegismezNedeni } from './uretim-lotu-kurallar.ts';
+import { BIRLESMIS_LOT, birlesmeEngeli, birlesmeSoyMiktari, birlesmeUstu, islenmisLotMetni, type BirlesecekLot, REWORK_ADIMI_BELIRSIZ, REWORK_ANA_LOT_YOK, reworkAyriSurer, type ReworkKatilimi, BOS_SAYACLAR, HURDA_LOTU, KARANTINA_BEKLER, KARANTINA_SECENEGI, kaliteLotu, kaliteLotuEngeli, karantinaLotuMu, kararliKarantina, LOT_HARF_SIRASI_EN_COK, harfEki, lotDagilimi, lotNoEkli, lotBolmeSatiri, lotGonderimi, sonrakiEk, uretimLotuSecenekleri, uretimLotuTeslimEngeli , devirUyarisi, type DevirAdimi, type DevredilecekLot, hedefDevirEngeli, LOT_EMRI_ACIK, lotDevirEngeli, hurdaLotuMu, numaraDegismezNedeni } from './uretim-lotu-kurallar.ts';
 
 test('4620 harf eki: I, O, K, H, W atlanir; 21 harften sonra AA, AB', () => {
   const tek = Array.from({ length: 21 }, (_, i) => harfEki(i + 1));
@@ -153,6 +153,9 @@ test('4620 D4b Okut seçenekleri: yolda, depoda, istasyonda, stoksuz ve kapalı 
   assert.equal(uretimLotuSecenekleri({ ...temel, istasyonda: true, anaEylem: 'isi-ac' }).isEmri.metin, 'İşi aç');
   const stoksuz = uretimLotuSecenekleri({ ...temel, yerVar: false, stoklu: false });
   assert.deepEqual([stoksuz.teslimEt.metin, stoksuz.isEmri.metin], ['Lotun stoğu yok.', 'Lotun stoğu yok.']);
+  const islendi = uretimLotuSecenekleri({ ...temel, yerVar: false, stoklu: false, islendi: islenmisLotMetni({ opNo: 20, ad: 'Freze' }) });
+  assert.deepEqual([islendi.teslimEt.metin, islendi.isEmri.metin], ['Bu malzeme işlendi; sıradaki adım OP 20 Freze.', 'Bu malzeme işlendi; sıradaki adım OP 20 Freze.']);
+  assert.equal(islenmisLotMetni(null), 'Bu malzeme işlendi; emrin adımları bitti.');
   assert.equal(uretimLotuSecenekleri({ ...temel, stoklu: true, yerVar: false }).teslimEt.metin, 'Lot senin yerinde değil.');
   assert.equal(uretimLotuSecenekleri({ ...temel, siradaki: null }).teslimEt.metin, 'Nereye: istasyon ya da yer okut.');
   const kapali = uretimLotuSecenekleri({ ...temel, kartAcik: false });
