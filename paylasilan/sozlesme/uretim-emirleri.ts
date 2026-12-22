@@ -2005,6 +2005,8 @@ export const TERMINAL_KURALI_AYARLARI = [
   'uretim-emirleri.terminal-kisi-karti', 'uretim-emirleri.terminal-otomatik-malzeme-istegi', 'uretim-emirleri.terminal-bekleme-bitmedi',
   'uretim-emirleri.terminal-malzeme-yok', 'uretim-emirleri.terminal-emir-beklemede', 'uretim-emirleri.terminal-ilk-parca-bitirme',
   'uretim-emirleri.terminal-smartes-calisiyor', 'uretim-emirleri.terminal-lotta-hurda', 'uretim-emirleri.terminal-emir-makinesi-disi',
+  // 4697: önceki adımın hatalı/rework'teki ya da teslim alınmamış parçası varken sonraki adımın başlaması.
+  'uretim-emirleri.onceki-hatali-gecisi', 'uretim-emirleri.onceki-teslim-gecisi',
   // 4514 b: fazla sağlam sayımın stoğa girişi (sunucu kuralı; terminal ve elle girişte aynı).
   'uretim-emirleri.fazla-sayim-stogu',
   // 4275 D2b: elle üretim girişinin engelleri aynı Arkon Ayarlar › Üretim bölümünde, aynı yazma kuralıyla (yalnız yönetici).

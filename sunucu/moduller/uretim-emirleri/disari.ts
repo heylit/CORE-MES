@@ -1125,6 +1125,7 @@ export async function dalBasiKalani(db: Db, isEmriId: number): Promise<number | 
 export { elleEngelleriyle, elleKanalindaMi } from './kural-gecisi.ts';
 // 4390: sayımda istasyonda yetmeyen girdinin geçişi (elle satırı ya da Üretim Terminali satırı); stok sorar.
 export { malzemeYokGec, terminalMalzemeYokGecer, type MalzemeYokIzi } from './malzeme-yok.ts';
+export { teslimsizBaslatmaGec } from './onceki-adim-gecisi.ts';
 export { gorunurUyari, operatorUyarisiAcik } from './operator-uyarilari.ts';
 // 4390 (Risk k2): Üretim Terminali (Arkon) komutunun operatör kaynağı; sayım kanalı terminal sayımını stok testinde de kurar.
 export { operatorTerminaliyle, sayimKanaliyla } from './servis.ts';

@@ -96,6 +96,17 @@ export function hataliKayitlariGetir(db: Db, s: { acik: boolean; emirId: number 
   );
 }
 
+// 4697: verilen kollardan hatalı parça kaydının açtıkları ve kararı. Planlamanın böldüğü kol dönmez; emrin kendisinde (kolsuz) kalan
+// hatalı kaydı kol değildir.
+export function hataliKolKararlari(db: Db, kolIdleri: readonly number[]): Promise<{ kolId: number; karar: HataliKaydiSatiri['karar'] }[]> {
+  if (kolIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `SELECT hedef_emir_id AS "kolId", karar FROM uretim_emirleri_hatali_kaydi
+      WHERE hedef_emir_id = ANY($1::int[]) AND uretim_emri_id <> hedef_emir_id AND iptal_zamani IS NULL ORDER BY id`,
+    [[...kolIdleri]],
+  );
+}
+
 export function hataliKarariYaz(
   db: Db, id: number, k: { karar: HataliKarari; kisiId: number; an: string; not: string | null; ncrKimlik: string | null },
 ): Promise<unknown> {

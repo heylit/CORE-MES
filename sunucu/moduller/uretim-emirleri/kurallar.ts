@@ -1481,6 +1481,25 @@ export function birlesmeBeklemeIhlali(
   return adim.bagimlilik === 'bekleyen' ? BIRLESME_BEKLENIYOR : null;
 }
 
+// 4697: birleşme adımını tutan açık kollar. Hatalı parçanın kolu (kararı bekleyen ya da rework'te) ayarla geçilebilir; planlamanın böldüğü
+// ve kısmi fasona ayrılan kol geçilmez.
+export interface BekleyenKol { birlesmeOpNo: number; adet: number; hatali: 'karar' | 'rework' | null }
+export function hataliKolBeklemesi(
+  adim: { opNo: number; bagimlilik: 'bekleyen' | 'akisli' | 'bagimsiz' }, kollar: readonly BekleyenKol[],
+): { ihlal: string; gecilebilir: { karar: number; rework: number } | null } | null {
+  const buAdim = kollar.filter((k) => k.birlesmeOpNo === adim.opNo);
+  const ihlal = birlesmeBeklemeIhlali(adim, buAdim.map((k) => k.birlesmeOpNo), 'baslat');
+  if (ihlal === null) return null;
+  if (buAdim.some((k) => k.hatali === null)) return { ihlal, gecilebilir: null };
+  const topla = (h: BekleyenKol['hatali']) => buAdim.reduce((t, k) => t + (k.hatali === h ? k.adet : 0), 0);
+  return { ihlal, gecilebilir: { karar: topla('karar'), rework: topla('rework') } };
+}
+export function hataliBeklerkenUyarisi(b: { karar: number; rework: number }): string {
+  const parcalar = [...(b.karar > 0 ? [`${b.karar} parça kalite kararı`] : []), ...(b.rework > 0 ? [`${b.rework} parça rework`] : [])];
+  return `Önceki adımda ${parcalar.join(', ')} bekliyor; iş sağlam parçalarla başladı.`;
+}
+export const TESLIMSIZ_BASLATMA_UYARISI = 'Önceki adımın parçası bu istasyonda teslim alınmadan iş başladı; parça gelince teslim alın.';
+
 // UE-PB2: ileri adımdan bölünen kol, üst emrin bölünme adımından önceki adımı bitmeden başlamaz.
 export function kolBaslamaIhlali(bolunmeSira: number | null, ustIsEmirleri: readonly PartiAdimi[] | null): string | null {
   if (bolunmeSira === null || ustIsEmirleri === null) return null;

@@ -7,6 +7,8 @@ const TERMINAL_KURALLARI_EKRANI = 'Arkon › Ayarlar › Üretim › Üretim Ter
 const UYARILAR_EKRANI = 'Arkon › Ayarlar › Üretim › Operatöre gösterilen uyarılar';
 // 4273 (karar 07.12 madde 1): satır etkisi Durdurur / Gerekçeyle geç / Uyarır; saklanan değerler 4213 kipleriyle aynıdır.
 const GECIS_KIPLERI = [{ deger: 'durdur', etiket: 'Durdurur' }, { deger: 'sor', etiket: 'Gerekçeyle geç' }, { deger: 'gec', etiket: 'Uyarır' }];
+// 4697 (kullanıcı 22.12): önceki adımın parçası eksikken geçiş; Direkt geç operatöre uyarı göstermez, geçiş izi ikisinde de yazılır.
+const ONCEKI_ADIM_KIPLERI = [{ deger: 'durdur', etiket: 'Durdur' }, { deger: 'uyar', etiket: 'Uyarıyla geç' }, { deger: 'direkt', etiket: 'Direkt geç' }];
 // Gerekçe penceresi olmayan komutlardaki engeller (sayım, muayene onayı, ortak cihaz kişi kartı) yalnız iki etkilidir.
 const IKI_ETKI = [{ deger: 'durdur', etiket: 'Durdurur' }, { deger: 'gec', etiket: 'Uyarır' }];
 
@@ -46,6 +48,20 @@ export const URETIM_EMIRLERI_AYARLARI = {
     secenekler: [{ deger: 'durdur', etiket: 'Durdur' }, { deger: 'sor', etiket: 'Sorarak geç' }],
     baslik: 'Üretim Terminali: refakat kartı okutmadan başlatma',
     aciklama: 'Durdur: kart okutulmadan iş başlamaz; yalnız kartsız başlatma yetkisi olan kişi gerekçeyle başlatır ya da telefondan izin verir. Sorarak geç: operatör de gerekçe yazarak başlatır; gerekçe, kişi ve an kart listesinde "Gerekçeli" olarak kalır.',
+    degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
+  // 4697 (kullanıcı 22.12): bağımlı ya da örtülü sonraki adım, önceki adımın parçası eksikken başlar mı. İki neden ayrı satırdır. Kurulumda
+  // hatalı satırı bugünkü gibi durdurur; teslim satırı uyarıyla geçer (kullanıcı 22.12, a).
+  'uretim-emirleri.onceki-hatali-gecisi': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'durdur', secenekler: ONCEKI_ADIM_KIPLERI,
+    baslik: 'Önceki adımda hatalı ya da rework\'te parça var',
+    aciklama: 'Durdur: bağımlı adım, ayrılan parça geri katılana kadar başlamaz. Uyarıyla geç: yalnız sağlam parçalarla başlar, operatör bekleyen adedi görür. Direkt geç: aynı şekilde, uyarısız başlar. Her geçiş "Geçilen kurallar"a yazılır; örtülü adım her seçenekte başlar.',
+    degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
+  'uretim-emirleri.onceki-teslim-gecisi': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'uyar', secenekler: ONCEKI_ADIM_KIPLERI,
+    baslik: 'Önceki adımın parçası teslim alınmadı',
+    aciklama: 'Durdur: parça teslim alınmadan iş başlamaz, malzeme etiketi istenir. Uyarıyla geç: etiketsiz başlar, operatör uyarıyı görür. Direkt geç: etiketsiz ve uyarısız başlar. Her geçiş "Geçilen kurallar"a yazılır; eksiye düşen stok teslim alınınca kapanır. İlk operasyonun hammaddesi bu ayara girmez.',
     degistirenEkran: TERMINAL_KURALLARI_EKRANI,
   },
   // 4213-2 (karar 4213 madde 1 ve 5, teyit kartı 06.12 a; Direkt geç kullanıcının ek isteği): sunucunun denetlediği engeller. Gerekçeyle
