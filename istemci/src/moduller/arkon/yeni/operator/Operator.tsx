@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { BILDIRIM_CEKMECESI_AC } from '../../../bildirim/disari.ts';
 import {
   Dugme, KodOkuyucu, OzetKatmani, Pencere, Rozet, Sekmeler, Simge, TusTakimi, useBildirim, useYerindeBildirimler, type BildirimKaydi, type BildirimTonu,
@@ -73,6 +74,7 @@ import { YerelAdimlar } from './Adimlar.tsx';
 import { OlcuListesi } from './OlcuListesi.tsx';
 import { Analiz } from './Analiz.tsx';
 import { useDarEkran, useMerkezUyarilari, useVardiyaKaydi } from './kancalar.ts';
+import { eylemiGeriAl, useEsCihaz, uzakHal } from './es-cihaz.ts';
 import { vardiyaOzetiAcicisiKaydet } from './vardiya-ozeti-istegi.ts';
 import { BAGLANTISIZ_TESLIM, etiketinYerelKarti, KART_DEGIL_ILETISI, KART_YOK_ILETISI, TESLIM_YETKISIZ_ILETISI, terminalOkutmasi, type TerminalOkutmasi, URETIM_ETIKETI_KAYITSIZ, uretimEtiketiKarti, useElOkuyucu } from './el-okuyucu.ts';
 import { kartNumarasiGibi } from '../../../../ortak/veri/kart-degistir.ts';
@@ -604,6 +606,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     document.addEventListener('visibilitychange', gizlenince);
     return () => { window.removeEventListener('pagehide', bosalt); document.removeEventListener('visibilitychange', gizlenince); bosalt(); };
   }, []);
+  const yazilanSonuc = useRef(new Set<string>());
   const kayitIzi = useRef(new Map<string, string>());
   const izOf = (x: Is) => JSON.stringify([x.state, x.good, x.scrap, x.acks || {}, x.toolsAt || {}, x.sr || {}, x.kart ?? null]);
   const saveResult = (x: Is | undefined, ping?: string) => {
@@ -611,7 +614,9 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     kayitIzi.current.set(x.pkg.id, izOf(x));
     const pkg = x.pkg;
     saveT.current(pkg.id, () => {
-      void depo.DB.put('results', sonucBelgesi(x)).then(() => depo.Bus.send({ type: ping || 'progress', id: pkg.id, no: x.no }));
+      yazilanSonuc.current.add(pkg.id);
+      void depo.DB.put('results', sonucBelgesi(x)).then(() => depo.Bus.send({ type: ping || 'progress', id: pkg.id, no: x.no }))
+        .finally(() => { yazilanSonuc.current.delete(pkg.id); });
     }, ping ? 50 : 1500);
   };
   const sonucYazRef = useRef(saveResult);
@@ -738,15 +743,17 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const [kartlar, kartlarYaz] = useState<RefakatKarti[]>([]);
   const kartAdi = (id: number | null | undefined, etiket?: string): { id: number; etiket: string | null } | null =>
     (id == null ? null : { id, etiket: etiket ?? kartlar.find((x) => x.id === id)?.etiket ?? null });
+  const kartlariOku = useRef<() => Promise<void>>(() => Promise.resolve());
   const kartAnahtari = pv ? '' : kartEmirleri(isler.map((x) => ({ state: x.state, emirId: tmiEmirId(x.pkg) }))).join(',');
   useEffect(() => {
     if (!kartAnahtari) { kartlarYaz([]); return; }
     if (!gorunur) return;
     let bitti = false;
     const oku = () => depo.Server.refakatKartlari(MACHINE, kartAnahtari.split(',').map(Number)).then((l) => { if (!bitti) kartlarYaz(l); }, () => undefined);
+    kartlariOku.current = oku;
     void oku();
     const t = setInterval(() => { void oku(); }, KART_YENILEME_MS);
-    return () => { bitti = true; clearInterval(t); };
+    return () => { bitti = true; kartlariOku.current = () => Promise.resolve(); clearInterval(t); };
   }, [kartAnahtari, MACHINE, depo, gorunur]);
   // "Aç": iş o kartla açılır (başlatılmaz); aynı işte başka kart seçilirse iş o kartla sürer.
   // 4703: kartı bulunamayan teslim etiketi (id null) işi açar, işin kartını değiştirmez.
@@ -779,6 +786,12 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // Stok okuması yoksa ya da çözüm alınamazsa bugünkü gibi yalnız bu istasyonun kartları tanınır.
   // Atölye N1: kapasite kaynağı terminal verisinde yok; istasyonda bitmemiş montaj işi varsa istasyon insanlı sayılır.
   const kartOkutma = useTerminalKartOkutmasi(pv ? null : MACHINE);
+  // Yoldaki teslim alınınca kart listesi dakikası beklenmeden okunur: işin kartı ekranda hemen görünür.
+  const oncekiGelenler = useRef(kartOkutma.gelenler);
+  useEffect(() => {
+    if (oncekiGelenler.current !== null && oncekiGelenler.current !== kartOkutma.gelenler) void kartlariOku.current();
+    oncekiGelenler.current = kartOkutma.gelenler;
+  }, [kartOkutma.gelenler]);
   // 4404 D5: başlatma penceresinde malzeme etiketi CORE işinde, stok yetkisiyle karta çevrilir (sunucu denetler); çevrimdışı ya da CORE dışı işte yok.
   const etiketCagri = kartCagrisi(o.pkg);
   const etiketCozucu = kartOkutma.yetkili && etiketCagri !== null && etiketCagri.isEmriId !== null
@@ -1293,6 +1306,32 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     if (a && geriAlinacakIs(a, g) && Math.max(0, a[g.alan] + g.fark) !== a[g.alan]) autoRef.current.cnt = true;
     islerYaz((l) => sayimGeriUygula(l, g));
   }
+  // Öteki cihazın saydığı adet ve değiştirdiği durum: sunucuda zaten kayıtlıdır, bu ekrandan yeni kayıt ve sonuç yazımı doğurmaz.
+  const [, esCihazCizimi] = useState(0);
+  const hamIslerRef = useRef(islerHam);
+  hamIslerRef.current = islerHam;
+  useEsCihaz({
+    depo, istasyon: MACHINE, kapali: pv,
+    etkin: () => live.current.o?.pkg?.id ?? null,
+    paketler: () => hamIslerRef.current.flatMap((x) => (x.pkg ? [x.pkg.id] : [])),
+    iz: (id) => {
+      const x = hamIslerRef.current.find((y) => y.pkg?.id === id);
+      return !x || bekleyenKayit.current.has(id) || yazilanSonuc.current.has(id) ? null : izOf(x);
+    },
+    uygula: (id, r, p, iz) => {
+      // Önce bekleyen çizim ve onun kayıt effect'leri biter: aşağıdaki bayraklar yalnız bu değişikliğin effect'ine rastlasın.
+      flushSync(() => { esCihazCizimi((n) => n + 1); });
+      const x = hamIslerRef.current.find((y) => y.pkg?.id === id);
+      if (!x) return true;
+      if (bekleyenKayit.current.has(id) || yazilanSonuc.current.has(id) || izOf(x) !== iz) return false;
+      const y = uzakHal(x, r, p);
+      kayitIzi.current.set(id, izOf(y));
+      autoRef.current = { state: y.state !== x.state, cnt: true };
+      flushSync(() => { islerYaz((l) => l.map((z) => (z.pkg?.id === id ? uzakHal(z, r, p) : z))); });
+      autoRef.current = { state: false, cnt: false };
+      return true;
+    },
+  });
   // Yeniden denenen sayım kesinleşti (3167 b): ret anında geri alınan adet ekrana döner.
   useEffect(() => {
     const f = (e: Event) => {
@@ -1359,9 +1398,11 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
 
   const patch = (p: Partial<Is>) => islerYaz((l) => l.map((x, i) => (i === ai ? { ...x, ...p } : x)));
   const undoable = (label: string, icon: SimgeAdi, ton: Ton, f: () => void) => {
-    const s = { isler, sinceKaydi, segs };
+    const s = { isler: islerHam, sinceKaydi, segs };
+    let sonra: readonly Is[] = islerHam;
     f();
-    say(label, icon, ton, { undo: () => { islerYaz(s.isler); sinceKaydiYaz(s.sinceKaydi); segsYaz(s.segs); say('Geri alındı', 'rotate', 'idle'); } });
+    islerYaz((l) => { sonra = l; return l; });
+    say(label, icon, ton, { undo: () => { islerYaz((l) => eylemiGeriAl(l, s.isler, sonra, siraAnahtari)); sinceKaydiYaz(s.sinceKaydi); segsYaz(s.segs); say('Geri alındı', 'rotate', 'idle'); } });
   };
   const go = (st: Is['state'], note?: string | null) => {
     lastNoteRef.current = note || null;
@@ -1526,8 +1567,9 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       return true;
     };
     const burada = buradakiKartlar(kartlar, tmiEmir);
-    if (kartSorulur && kartaGore(burada)) return;
-    if (a === 'start' && !hazir && !pv && tmiEmir !== null && depo.status().mode === 'server') {
+    const sunucuda = depo.status().mode === 'server';
+    if (kartSorulur && (burada.length > 0 || !sunucuda) && kartaGore(burada)) return;
+    if (a === 'start' && !hazir && !pv && tmiEmir !== null && sunucuda) {
       if (hazirlikta.current) return;
       hazirlikta.current = true;
       const anahtar = siraAnahtari(o);
@@ -1537,16 +1579,18 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         .then((c) => { const uyari = baslatmaUyarisi(c); if (uyari) bip('nok'); devam(uyari); }, () => devam(null))
         .finally(() => { hazirlikta.current = false; });
       if (!kartSorulur || burada.length > 0) { void hazirligiSor(); return; }
-      // Kart listesi dakikada bir yenilenir: malzeme az önce teslim alındıysa iş onun kaydıyla başlar. Okunamazsa lotu sunucu arar.
-      void depo.Server.refakatKartlari(MACHINE, [tmiEmir]).then((l) => {
-        const taze = buradakiKartlar(l, tmiEmir);
-        if (taze.length === 0) return hazirligiSor();
-        kartlarYaz((eski) => [...eski.filter((k) => k.uretimEmriId !== tmiEmir), ...l]);
+      // Kart listesi dakikada bir yenilenir: malzeme az önce (burada ya da başka cihazda) teslim alındıysa pencere sorulmaz, iş onun
+      // kaydıyla başlar. Liste okunamazsa malzeme görünmüyor sayılır.
+      const sor = (taze: readonly RefakatKarti[]) => {
         hazirlikta.current = false;
         if (!ayniIs() || kartaGore(taze)) return undefined;
         hazirlikta.current = true;
         return hazirligiSor();
-      }, () => hazirligiSor());
+      };
+      void depo.Server.refakatKartlari(MACHINE, [tmiEmir]).then((l) => {
+        kartlarYaz((eski) => [...eski.filter((k) => k.uretimEmriId !== tmiEmir), ...l]);
+        return sor(buradakiKartlar(l, tmiEmir));
+      }, () => sor([]));
       return;
     }
     const ileti = DURUM_ILETISI[a] ?? '';
