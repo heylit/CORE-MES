@@ -51,6 +51,7 @@
 .tc-ih-hal > .tc-simge { flex: none; color: var(--hal); }
 .tc-ih-hal:is([data-hal='gerekmez'], [data-hal='sirada']) { color: var(--muted); }
 .tc-ih-hal:is([data-hal='eksik'], [data-hal='bekliyor']) { font-weight: 700; color: var(--hal); }
+.tc-ih-kart-bas { min-block-size: var(--dokunma); text-decoration: underline; }
 .tc-ih-eylem .tc-dugme { inline-size: 100%; white-space: nowrap; padding-inline: var(--b-2); }
 .tc-ih-bitti, .tc-ih-bekle { display: inline-flex; align-items: center; gap: var(--b-1); font-weight: 700; }
 .tc-ih-bitti { color: var(--run); }
@@ -129,6 +130,7 @@
 }
 @container tc-ih-ay (max-width: 420px) {
   .tc-ih-bolum ul > li > :is(.tc-dugme, .tc-ih-elle-dugmeler, .tc-ih-bekle) { grid-column: 2 / -1; }
+  .tc-ih-bolum ul > li > .tc-dugme { min-block-size: var(--dokunma); }
 }
 @container tc-ih (max-width: 20em) {
   .tc-ih-kart-ac:has(.tc-ih-zaman) { grid-template-columns: auto minmax(0, 1fr); }

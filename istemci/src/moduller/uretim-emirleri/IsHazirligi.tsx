@@ -13,8 +13,8 @@ import { gerekceIsteyenSayisi, gerekceYeterli, maddeDugmeleri, tekHucre, type Ma
 import { anahtarlar } from './anahtarlar.ts';
 import { MADDE } from './hazirlik-bilgisi.ts';
 import {
-  GRUP_ADI, HAL_BILGISI, KONU_BILGISI, KUTULAR, baslamayaHazirMi, gunGruplari, hazirlikIsleri, isleriSuz, konuMetni, kutudaMi, maddeYapilacagi, makineAdlari,
-  onceMetni, terminalYapilacagi, yapilacak, yerMetni, type HazirlikIsi, type IsYetkisi, type Kutu, type Yapilacak,
+  GRUP_ADI, HAL_BILGISI, KONU_BILGISI, KUTULAR, baslamayaHazirMi, gunGruplari, hazirlikIsleri, isleriSuz, kartBasabilirMi, kartMetni, konuMetni, kutudaMi, maddeYapilacagi, makineAdlari,
+  malzemeKarti, onceMetni, terminalYapilacagi, yapilacak, yerMetni, type HazirlikIsi, type IsYetkisi, type KartHali, type Kutu, type Yapilacak,
 } from './is-hazirligi-gorunumu.ts';
 import { useKonuOnayi, type KonuOnayi, type KonuSonu } from './madde-yazimi.ts';
 import './is-hazirligi.css';
@@ -36,8 +36,21 @@ function Halka({ i }: { i: HazirlikIsi }) {
   );
 }
 
-function KonuIsareti({ i, konu }: { i: HazirlikIsi; konu: Konu }) {
+// Malzemesi hazır işin kartı: basılacaksa Etiket Merkezi o kartla açılır, basmak oradadır (işaret kayıt yazmaz).
+function KartIsareti({ i, k, basabilir }: { i: HazirlikIsi; k: KartHali; basabilir: boolean }) {
+  const ad = `${kartMetni(k)}: ${k.lotlar.join(', ')}`;
+  if (k.basildi || !basabilir) return <span className="tc-ih-hal" data-hal={k.basildi ? 'hazir' : 'bekliyor'} title={ad}><Simge ad={k.basildi ? 'check' : 'printer'} boyut="k" /><span>{kartMetni(k)}</span></span>;
+  return (
+    <Link className="tc-ih-hal tc-ih-kart-bas" data-hal="bekliyor" to={k.yol} title={ad} aria-label={`${isAdi(i)}: Kartı bas`} onClick={(o) => { o.stopPropagation(); }}>
+      <Simge ad="printer" boyut="k" /><span>Kartı bas</span>
+    </Link>
+  );
+}
+
+function KonuIsareti({ i, konu, basabilir }: { i: HazirlikIsi; konu: Konu; basabilir: boolean }) {
   const { hal, eksikler } = i.konular[konu];
+  const kart = konu === 'malzeme' ? malzemeKarti(i) : null;
+  if (kart !== null) return <KartIsareti i={i} k={kart} basabilir={basabilir} />;
   const metin = konuMetni(i, konu);
   const gorunur = acikKonuMu(hal) || hal === 'sirada';
   return (
@@ -134,7 +147,7 @@ export function IsHazirligi({ sablonAc }: { sablonAc: () => void }) {
               <tr key={i.anahtar} onClick={() => { ac(i); }}>
                 <th scope="row"><span className="tc-ih-is"><Halka i={i} />{kimlik(i)}</span></th>
                 <td><Baslangic i={i} simdi={simdi} /></td>
-                {KONULAR.map((k) => <td key={k} className="tc-ih-tur"><KonuIsareti i={i} konu={k} /></td>)}
+                {KONULAR.map((k) => <td key={k} className="tc-ih-tur"><KonuIsareti i={i} konu={k} basabilir={kartBasabilirMi(izin)} /></td>)}
                 <td className="tc-ih-eylem" onClick={(o) => { o.stopPropagation(); }}>{dugme(i)}</td>
               </tr>
             ))}
@@ -213,6 +226,8 @@ function IsKarti({ i, simdi, dugme, ac }: { i: HazirlikIsi; simdi: number; dugme
   const once = onceMetni(i);
   // Terminal kartta ayrı yazılmaz: sırası gelince düğmenin kendisidir.
   const acikKonular = KONULAR.filter((k) => k !== 'terminal' && acikKonuMu(i.konular[k].hal));
+  const kart = malzemeKarti(i);
+  const basilacak = kart !== null && !kart.basildi ? kart : null;
   return (
     <article className="tc-ih-kart" aria-label={isAdi(i)}>
       <button type="button" className="tc-ih-kart-ac" data-ih-emir={i.emir.emirId} onClick={ac}>
@@ -225,8 +240,9 @@ function IsKarti({ i, simdi, dugme, ac }: { i: HazirlikIsi; simdi: number; dugme
         </span>
         <Baslangic i={i} simdi={simdi} />
       </button>
-      {acikKonular.length > 0 && (
+      {(acikKonular.length > 0 || basilacak !== null) && (
         <ul className="tc-ih-eksikler">
+          {basilacak !== null && <li data-hal="bekliyor"><Simge ad="printer" boyut="k" />{kartMetni(basilacak)}</li>}
           {acikKonular.map((k) => <li key={k} data-hal={i.konular[k].hal}><Simge ad={KONU_BILGISI[k].simge} boyut="k" />{KONU_BILGISI[k].kisa}: {konuMetni(i, k)}</li>)}
         </ul>
       )}
@@ -242,6 +258,13 @@ function Ayrinti({ i, izin, simdi, mesgul, yaz }: AyrintiOzellikleri) {
   const konunun = (k: Konu) => i.adim.maddeler.filter((m) => MADDE_KONUSU[m.madde] === k && (m.hal !== 'gerekmez' || m.elle !== null));
   const acikKonular = KONULAR.filter((k) => acikKonuMu(i.konular[k].hal) || i.konular[k].hal === 'sirada');
   const digerleri = KONULAR.filter((k) => !acikKonular.includes(k) && i.konular[k].hal !== 'gerekmez');
+  const kart = malzemeKarti(i);
+  const basilacak = kart !== null && !kart.basildi ? kart : null;
+  // Tek maddeli konuda (Malzeme) maddenin adı başlığın aynısıdır; yalnız elle onayı ya da kartı yazılır.
+  const hazirSozu = (k: Konu): string => [
+    ...konunun(k).flatMap((m) => (MADDE[m.madde].kisa !== KONU_BILGISI[k].ad ? [`${MADDE[m.madde].kisa}${m.elle === null ? '' : ' (elle)'}`] : m.elle === null ? [] : ['Elle'])),
+    ...(k === 'malzeme' && kart?.basildi === true ? [`Kart basıldı (${kart.lotlar.join(', ')})`] : []),
+  ].join(' · ');
   const operator = i.adim.maddeler.filter((m) => MADDE_KONUSU[m.madde] === 'operator' && m.hal === 'eksik');
   const satir = (m: MatrisMaddesi) => <MaddeSatiri key={m.madde} m={m} i={i} izin={izin} elle={elle} mesgul={mesgul} yaz={yaz} />;
   const sonraki = i.emir.adimlar.filter((a) => a.isEmriId !== i.adim.isEmriId && a.durum !== 'tamam' && a.durum !== 'iptal');
@@ -257,7 +280,7 @@ function Ayrinti({ i, izin, simdi, mesgul, yaz }: AyrintiOzellikleri) {
           {onceMetni(i) !== null && <div><dt>Sıra</dt><dd>{onceMetni(i)}</dd></div>}
         </dl>
       </div>
-      {acikKonular.length > 0 && (
+      {(acikKonular.length > 0 || basilacak !== null) && (
         <div className="tc-ih-bolumler">
           {acikKonular.map((k) => (
             <section key={k} className="tc-ih-bolum" data-hal={i.konular[k].hal} aria-label={KONU_BILGISI[k].ad}>
@@ -265,6 +288,15 @@ function Ayrinti({ i, izin, simdi, mesgul, yaz }: AyrintiOzellikleri) {
               <ul>{konunun(k).map(satir)}</ul>
             </section>
           ))}
+          {basilacak !== null && (
+            <section className="tc-ih-bolum" data-hal="bekliyor" aria-label="Malzeme kartı">
+              <h3><Simge ad="printer" boyut="k" />Malzeme kartı<Rozet ton="uyari">Basılmadı</Rozet></h3>
+              <ul>
+                <li data-hal="bekliyor"><Simge ad="printer" boyut="k" /><span><b>{basilacak.lotlar.join(', ')}</b></span>
+                  <YapilacakDugmesi y={kartBasabilirMi(izin) ? { tur: 'git', ad: 'Kartı bas', yol: basilacak.yol, simge: 'printer' } : { tur: 'bekle', ad: 'Depo basar' }} i={i} mesgul={mesgul} onayla={() => undefined} /></li>
+              </ul>
+            </section>
+          )}
         </div>
       )}
       {digerleri.length > 0 && (
@@ -273,7 +305,7 @@ function Ayrinti({ i, izin, simdi, mesgul, yaz }: AyrintiOzellikleri) {
           <ul>
             {digerleri.flatMap((k) => (elle ? konunun(k).map(satir) : [(
               <li key={k} data-hal={i.konular[k].hal}><Simge ad={HAL_BILGISI[i.konular[k].hal].simge} boyut="k" />
-                <span><b>{KONU_BILGISI[k].ad}</b><small>{konunun(k).map((m) => `${MADDE[m.madde].kisa}${m.elle === null ? '' : ' (elle)'}`).join(' · ')}</small></span></li>
+                <span><b>{KONU_BILGISI[k].ad}</b>{hazirSozu(k) !== '' && <small>{hazirSozu(k)}</small>}</span></li>
             )]))}
           </ul>
         </section>
@@ -316,7 +348,7 @@ function MaddeSatiri({ m, i, izin, elle, mesgul, yaz }: { m: MatrisMaddesi; elle
     <li data-hal={hal}>
       <Simge ad={HAL_BILGISI[hal].simge} boyut="k" />
       <span>
-        <b>{m.madde === 'yayin' && eksik ? 'Terminale gönder' : MADDE[m.madde].ad}</b>
+        <b>{m.madde === 'yayin' && eksik ? 'Terminale gönderilmedi' : MADDE[m.madde].ad}</b>
         {sirada && <small>Önceki konular bitince gönderilir</small>}
         {tedarik.map((t) => <small key={`${t.talepNo}${t.siparisNo ?? ''}`}>{t.siparisNo === null ? `Talep ${t.talepNo}` : `Sipariş ${t.siparisNo}, teslim ${tarihMetni(t.termin)}`}</small>)}
         {g.elle && <small>Elle: {g.ad.toLocaleLowerCase('tr')}{m.elle?.kisiAdi != null && `, ${m.elle.kisiAdi}`}{m.elle?.gerekce != null && ` (${m.elle.gerekce})`}</small>}

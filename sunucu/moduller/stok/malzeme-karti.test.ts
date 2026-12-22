@@ -9,7 +9,7 @@ import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { BekleyenlerCevabi, KayitCiktiCevabi, YazdirCevabi } from '#paylasilan/sozlesme/etiket-merkezi.ts';
 import { malzemeIstegiCevabi, toplamaAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { OkutCozCevabi, Teslim, TeslimCevabi, ToplamaAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { adimMatrisiCevabi, sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -135,6 +135,12 @@ describe('stok: üretim lotunun malzeme kartı (gerçek PostgreSQL)', () => {
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     return c.govde.bekleyenler.filter((b) => b.ayrinti.includes(emirNo)).map((b) => `${b.tur}:${String(b.id)}`).sort();
   };
+  // 4711: aynı emrin hazırlık listesindeki kartları.
+  const listedeki = async (e: number) => {
+    const c = await istek('planlama_proje', 'GET', '/adimli-emirler/adim-matrisi');
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    return adimMatrisiCevabi.parse(c.govde).emirler.find((x) => x.emirId === e)!.malzemeKartlari;
+  };
   const yazdir = (kim: string, tur: string, idler: number[], sablon = 'teslim-100x100') =>
     istek<YazdirCevabi & Hata>(kim, 'POST', `/etiket-merkezi/sablonlar/${sablon}/yazdir`, { adet: 1, kayit: { tur, idler } });
   const basilir = async (tur: string, idler: number[], sablon?: string) => {
@@ -248,6 +254,57 @@ describe('stok: üretim lotunun malzeme kartı (gerçek PostgreSQL)', () => {
     const iki = (await gonder({ malzemeId: s.hm, miktar: '4', kaynak: { istasyonId: s.a.id }, hedef: { istasyonId: s.b.id }, refakatPartisiId: lot.id })).teslim;
     assert.equal(iki.malzemeKarti, undefined);
     assert.deepEqual(await bekleyen(s.e), [`teslim:${iki.id}`]);
+  });
+
+  test('4711: hazırlık listesi Basılacaklar ile aynı kartı söyler: bekleyen kaydıyla, basılan null; "Basılmayacak" ve başka emrin kartı yazılmaz', async () => {
+    const [s, oteki] = [await sahne(), await sahne()];
+    assert.deepEqual(await listedeki(s.e), [], 'lot doğmadan kart yoktur');
+    const ilk = (await gonder({ malzemeId: s.hm, miktar: '4', kaynak: { konumId: kabulYeri }, hedef: { istasyonId: s.a.id }, uretimEmriId: s.e })).teslim;
+    const lot = ilk.malzemeKarti!;
+    assert.deepEqual(await listedeki(s.e), [{ lotNo: lot.lotNo, basilacak: { tur: 'malzeme-karti', id: lot.id } }]);
+    assert.deepEqual(await listedeki(oteki.e), []);
+    await basilir('malzeme-karti', [lot.id]);
+    assert.deepEqual(await listedeki(s.e), [{ lotNo: lot.lotNo, basilacak: null }]);
+    const [atlanan] = await hazirla(oteki, '4');
+    assert.deepEqual((await listedeki(oteki.e))!.map((k) => k.basilacak?.id), [atlanan!.id]);
+    const x = await istek<Hata>('depo', 'POST', '/etiket-merkezi/bekleyenler/atla', { tur: 'malzeme-karti', idler: [atlanan!.id] });
+    assert.equal(x.durum, 200, JSON.stringify(x.govde));
+    assert.deepEqual(await listedeki(oteki.e), []);
+  });
+
+  test('4711: lotun refakat kartı basılırsa listede de basılıdır; refakat kartı "Basılmayacak" denirse listede ve Basılacaklar\'da yoktur', async () => {
+    const [s, oteki] = [await sahne(), await sahne()];
+    const [basilan] = await hazirla(s, '4');
+    await basilir('refakat-partisi', [basilan!.id], 'refakat-100x150');
+    assert.deepEqual(await listedeki(s.e), [{ lotNo: basilan!.etiket, basilacak: null }]);
+    const [atlanan] = await hazirla(oteki, '4');
+    const x = await istek<Hata>('depo', 'POST', '/etiket-merkezi/bekleyenler/atla', { tur: 'refakat-partisi', idler: [atlanan!.id] });
+    assert.equal(x.durum, 200, JSON.stringify(x.govde));
+    assert.deepEqual([await bekleyen(oteki.e), await listedeki(oteki.e)], [[], []]);
+  });
+
+  test('4711: ikinci hareketin kâğıdı listede teslim etiketidir; basılınca lot yine basılı görünür', async () => {
+    const s = await sahne();
+    const ilk = (await gonder({ malzemeId: s.hm, miktar: '4', kaynak: { konumId: kabulYeri }, hedef: { istasyonId: s.a.id }, uretimEmriId: s.e })).teslim;
+    await al(ilk, '4');
+    const iki = (await gonder({ malzemeId: s.hm, miktar: '4', kaynak: { istasyonId: s.a.id }, hedef: { istasyonId: s.b.id }, refakatPartisiId: ilk.malzemeKarti!.id })).teslim;
+    assert.deepEqual(await bekleyen(s.e), [`teslim:${iki.id}`]);
+    assert.deepEqual((await listedeki(s.e))!.map((k) => k.basilacak), [{ tur: 'teslim', id: iki.id }]);
+    await basilir('teslim', [iki.id]);
+    assert.deepEqual((await listedeki(s.e))!.map((k) => k.basilacak), [null]);
+  });
+
+  test('4711: kartı basılı lot yeniden taşınınca liste bekleyen teslim etiketini söyler; etiket "Basılmayacak" denirse kart yine basılıdır', async () => {
+    const s = await sahne();
+    const ilk = (await gonder({ malzemeId: s.hm, miktar: '4', kaynak: { konumId: kabulYeri }, hedef: { istasyonId: s.a.id }, uretimEmriId: s.e })).teslim;
+    await al(ilk, '4');
+    await basilir('malzeme-karti', [ilk.malzemeKarti!.id]);
+    const iki = (await gonder({ malzemeId: s.hm, miktar: '4', kaynak: { istasyonId: s.a.id }, hedef: { istasyonId: s.b.id }, refakatPartisiId: ilk.malzemeKarti!.id })).teslim;
+    assert.deepEqual(await bekleyen(s.e), [`teslim:${iki.id}`]);
+    assert.deepEqual((await listedeki(s.e))!.map((k) => k.basilacak), [{ tur: 'teslim', id: iki.id }]);
+    const x = await istek<Hata>('depo', 'POST', '/etiket-merkezi/bekleyenler/atla', { tur: 'teslim', idler: [iki.id] });
+    assert.equal(x.durum, 200, JSON.stringify(x.govde));
+    assert.deepEqual([await bekleyen(s.e), (await listedeki(s.e))!.map((k) => k.basilacak)], [[], [null]]);
   });
 
   test('G7: lotun bir kısmı verilince giden yeni lotun kartı ve adedi değişen kalanın kartı bekler', async () => {

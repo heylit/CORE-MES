@@ -788,6 +788,8 @@ export const aparatHazirlikCozucusu = (c: HazirlikCozucusu | null): void => { ha
 export const olcuAletiHazirlikCozucusu = (c: HazirlikCozucusu | null): void => { hazirlikCozucusuKaydet('olcu-aleti', c); };
 // 2893 D2: Adım Durumu'nun açık tedarik okuması (satın alma verir).
 export { tedarikCozucusuKaydet as adimTedarikCozucusu } from './adim-durumu.ts';
+// 4711: üretim lotlarının malzeme kartı basıldı mı (Etiket Merkezi verir); hazırlık listesi gösterir.
+export { malzemeKartiCozucusuKaydet as emirMalzemeKartiCozucusu } from './adim-durumu.ts';
 // 4668 D1: fason adımının verilmiş siparişi ve tedarikçisi (satın alma) -> Üretim akışı fason satırı önerisi.
 export { fasonSiparisCozucusuKaydet as fasonSiparisCozucusu } from './fason-siparis.ts';
 // 3249-2 a: Adım Durumu'nun "Şablona da ekle" hedefi (rota); bağı kablolama.ts kurar.
