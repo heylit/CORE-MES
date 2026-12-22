@@ -1,4 +1,4 @@
-import { Dugme, Pencere } from '../../../../ortak/arayuz/index.ts';
+import { Dugme, Pencere, Simge } from '../../../../ortak/arayuz/index.ts';
 import type { KartSecimNedeni } from '../../../../../../arkon/web/src/data/refakat-karti.ts';
 import { durumAdi, durumRengi } from './Parcalar.tsx';
 import type { Is } from './tipler.ts';
@@ -37,12 +37,12 @@ export function KartSecimi({ kart, alinan, neden, adaylar, isler, sec, kapat }: 
     <Pencere acik kapat={kapat} baslik={baslik} alt={<Dugme tur="ikincil" onClick={kapat}>Vazgeç</Dugme>}>
       <p>{kart}{alinan !== null ? ` · ${alinan} alındı` : ''}</p>
       <p className="tc-ay1-soluk">{NEDEN_METNI[neden]}</p>
-      <div role="list" aria-label="Açılabilecek işler">
+      <div role="list" className="tc-ay1-kuyruk-liste" aria-label="Açılabilecek işler">
         {dizi.map((i, sira) => {
           const o = isler[i]!;
           return (
             <div key={i} role="listitem">
-              <button type="button" className="tc-ay1-is" data-durum={durumRengi(o.state)} onClick={() => sec(i)} aria-label={`${o.no} işini aç`}>
+              <button type="button" className="tc-ay1-is" data-secim="" data-durum={durumRengi(o.state)} onClick={() => sec(i)} aria-label={`${o.no} işini aç`}>
                 <span className="tc-ay1-is-govde">
                   <span className="tc-ay1-is-no">{o.no}</span>
                   <span className="tc-ay1-is-parca">{o.part}</span>
@@ -52,6 +52,7 @@ export function KartSecimi({ kart, alinan, neden, adaylar, isler, sec, kapat }: 
                     {sira === 0 && dizi.length > 1 ? <span className="tc-ay1-cip" data-durum="bitti"><i aria-hidden="true" />Önerilen</span> : null}
                   </span>
                 </span>
+                <Simge ad="chev-right" />
               </button>
             </div>
           );

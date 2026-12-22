@@ -283,6 +283,8 @@ button.tc-ay1-kadran-cekirdek { cursor: pointer; }
   min-width: 0; padding: var(--b-3); text-align: start; border-radius: var(--yari-3); cursor: pointer; color: var(--ink); font: inherit;
   background: var(--panel); border: var(--cizgi-ince) solid var(--edge); transition: border-color var(--hareket-sure), background var(--hareket-sure);
 }
+/* Seçim penceresindeki kartta halka yok: içerik tam genişliği alır, sonda seçilebilirlik oku durur. */
+.tc-ay1-is[data-secim] { grid-template-columns: minmax(0, 1fr) auto; }
 .tc-ay1-is[aria-pressed="true"] { border-color: color-mix(in srgb, var(--hazard) 70%, transparent); background: color-mix(in srgb, var(--hazard) 12%, var(--panel)); }
 .tc-ay1-is-govde, .tc-ay1-is-no, .tc-ay1-is-parca { display: block; min-width: 0; }
 .tc-ay1-is-no { font-family: var(--font-mono); font-size: var(--yazi-xs); color: var(--muted); }
