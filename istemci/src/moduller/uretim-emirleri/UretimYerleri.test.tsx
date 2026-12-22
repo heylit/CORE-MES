@@ -141,6 +141,47 @@ describe('Emirde iç ve dış üretim', () => {
     }
   });
 
+  it('4669: kısmi seçenek plan canlıya alma ya da bölme ve fason birlikte ister; işaretsiz firma ve termin kısmi isteğe gider', async () => {
+    const kisi = (ek: string[]) => ({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'uretim-emirleri.duzenle', ...ek] }) as typeof OKUYUCU;
+    for (const [ek, gorur] of [[['plan.canliya-al'], true], [['uretim-emirleri.fason'], false], [['uretim-emirleri.bol-birlestir'], false],
+      [['uretim-emirleri.bol-birlestir', 'uretim-emirleri.fason'], true]] as const) {
+      sunucuKur(kisi([...ek]), yollar([adim(10), adim(20)]));
+      ac(ev, '/ev/3');
+      const t = await screen.findByRole('table', { name: 'Operasyon adımları' });
+      fireEvent.click(within(t).getAllByRole('button', { name: 'Fasona al' })[0]!);
+      const p = await screen.findByRole('dialog');
+      fireEvent.change(within(p).getByLabelText('Nerede yapılır'), { target: { value: 'fason' } });
+      expect(within(p).queryByLabelText('Ne kadarı') !== null, ek.join('+')).toBe(gorur);
+      cleanup();
+    }
+    let cagri = 0;
+    const istekler = sunucuKur(kisi(['plan.canliya-al']), yollar([adim(10), adim(20)], {
+      'GET /adimli-emirler/fason-firmalari': () => {
+        cagri += 1;
+        return json(200, { firmalar: [{ id: 41, kod: 'F-01', ad: 'Deneme kaplama', fason: true }, ...(cagri > 1 ? [{ id: 61, kod: null, ad: 'Deneme tedarik', fason: false }] : [])] });
+      },
+      'POST /adimli-emirler/3/is-emirleri/10/kismi-fason': () => json(200, { emir: ayrinti([adim(10), adim(20)]), altEmirId: 9 }),
+    }));
+    ac(ev, '/ev/3');
+    const tablo = await screen.findByRole('table', { name: 'Operasyon adımları' });
+    fireEvent.click(within(tablo).getAllByRole('button', { name: 'Fasona al' })[0]!);
+    const pencere = await screen.findByRole('dialog');
+    fireEvent.change(within(pencere).getByLabelText('Nerede yapılır'), { target: { value: 'fason' } });
+    fireEvent.change(within(pencere).getByLabelText('Ne kadarı'), { target: { value: 'kismi' } });
+    fireEvent.change(within(pencere).getByLabelText('Fasona gidecek adet'), { target: { value: '3' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Fason firma' }));
+    await screen.findByRole('option', { name: /Deneme kaplama/ });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Fason firma ara' }), { target: { value: 'Deneme ted' } });
+    fireEvent.click(await screen.findByRole('option', { name: /Deneme tedarik/ }));
+    fireEvent.click(within(pencere).getByLabelText('Fason olarak işaretle ve kullan'));
+    fireEvent.change(within(pencere).getByLabelText('Termin (gün)'), { target: { value: '7' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(istekler.some((i) => i.yontem === 'POST')).toBe(true); });
+    expect(istekler.find((i) => i.yontem === 'POST')).toMatchObject({
+      yol: '/adimli-emirler/3/is-emirleri/10/kismi-fason', govde: { adet: 3, firmaId: 61, fasonIsaretle: true, terminGun: 7, surum: 4 },
+    });
+  });
+
   it('3207 a: adımın yerini değiştirme düzenleme eylemine bakar; yalnız adım ya da bölme eylemi olan "Fasona al" görmez', async () => {
     for (const [islem, gorur] of [['uretim-emirleri.duzenle', true], ['uretim-emirleri.adim-yaz', false], ['uretim-emirleri.bol-birlestir', false]] as const) {
       sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, islem] } as typeof OKUYUCU, yollar([adim(10), adim(20)]));

@@ -229,7 +229,7 @@ export function YerPenceresi({ emirId, surum, adim, kapat, kismi = null }: {
             )}
             {kismiAcik && (
               <Secim etiket="Ne kadarı" value={ne} onChange={(o) => neYaz(o.target.value === 'kismi' ? 'kismi' : 'tamami')}
-                secenekler={[{ deger: 'tamami', baslik: 'Tamamı fasonda' }, { deger: 'kismi', baslik: 'Bir kısmı fasonda, kalanı içeride' }]} />
+                secenekler={[{ deger: 'tamami', baslik: 'Tamamı fasonda' }, { deger: 'kismi', baslik: 'Bir kısmı fasonda' }]} />
             )}
             {bolunur && (
               <Girdi etiket="Fasona gidecek adet" inputMode="numeric" value={kismiAdet} onChange={(o) => kismiAdetYaz(o.target.value)}
