@@ -48,7 +48,7 @@ import { refakatPartileriCevir, refakatPartisiAc } from './refakat.ts';
 import { emirsizSatirlariBol, konumdakiSerbest, ucHane } from './rezerv-emri.ts';
 import { kartKalanlari, kartPayiniDenetle, kartPaylari, numarasizLotluKart, type KartPayiOku } from './kart-payi.ts';
 import {
-  sarfEmriDenetle, emreKartiSagla, almadaKartiSagla, teslimGonder, kartaBagliLotuReddet, teslimAlabilir, teslimiKapat, istegiYenidenDene, adimStatusu, rezerveyiAsmasin, rezerveDegistir,
+  sarfEmriDenetle, emreKartiSagla, almadaKartiSagla, teslimGonder, kartaBagliYoldakiler, teslimAlabilir, teslimiKapat, istegiYenidenDene, adimStatusu, rezerveyiAsmasin, rezerveDegistir,
   teslimYoldaBildir, yoldaGoreviniKapat,
 } from './uretim.ts';
 
@@ -946,8 +946,15 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
     else if (t.tur === 'lot') {
       const p = await sorgular.lotNoylaParti(db, t.deger);
       const nolar = p === null ? new Map() : await emirNoHaritasi(db, [p.uretimEmriId]);
-      if (p) await kartaBagliLotuReddet(db, k, p.id);
       if (p) bulunan = await malzemeCevabi(p.malzemeId, { id: p.id, etiket: partiEtiketi(p, emirNoDe(nolar, p.uretimEmriId)) ?? p.lotNo, uretimEmriId: p.uretimEmriId }, await sorgular.lotBakiyeleri(db, p.id));
+      // 4703: lotun bir kısmı kartla yoldayken depoda kalanı etiketle çözülür, yoldaki kartla alınır; depoda serbest yoksa kart söylenir.
+      const kartliYolda = p ? await kartaBagliYoldakiler(db, k, p.id) : [];
+      if (kartliYolda.length > 0) {
+        if (bulunan?.tur !== 'malzeme' || !bulunan.yerler.some((y) => !kartPayliSatir(y.tur, y.statuId))) {
+          throw dogrulama(`Bu malzeme ${kartliYolda[0]!.etiket ?? 'bir'} refakat kartına bağlı; teslim almak için kartı okutun.`, 'kod');
+        }
+        bulunan = { ...bulunan, kartliYolda };
+      }
     } else if (t.tur === 'refakat-partisi') {
       // Refakat kartı (kart #123): veren için lotun alabileceği yerleri, alan için kendisine o kartla yoldaki teslimleri taşır (Soru 118 a).
       // Lot bekleyen (istisna) kartın lotu yok: okutma ekranı onu Dal 8'de gösterir; burada kod tanınmaz.

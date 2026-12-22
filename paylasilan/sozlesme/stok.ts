@@ -1753,6 +1753,8 @@ export const okutCozCevabi = z.discriminatedUnion('tur', [
     kartSatirlari: z.array(refakatKartSatiri).optional(),
     // 4703: depodaki serbest satırdan kartla verilecek kalan; `yerler` satırın serbest miktarını taşımayı sürdürür.
     kartKalani: kartKalani.optional(),
+    // 4703: lot etiketi okutuldu; lotun bu miktarı refakat kartıyla okutana yolda, kartla teslim alınır. Etiket: kart kapandıysa null.
+    kartliYolda: z.array(z.object({ etiket: z.string().nullable(), teslimNo: z.string(), miktar: ondalikMetinSemasi })).optional(),
     // Tek kart (614 1a): refakat kartında okutmanın ana eylemi; gelen teslim varsa al, malzeme okutanın istasyonundaysa işi aç
     // (o istasyonda adım başlamışsa işe git, 3744), yoksa teslim et.
     anaEylem: z.enum(['teslim-al', 'isi-ac', 'ise-git', 'teslim-et']).optional(),

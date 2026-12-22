@@ -947,13 +947,14 @@ async function teslimAlaniDenetle(db: Db, k: Kullanici, t: TeslimHam): Promise<v
   if (engel) throw yetkiYok(engel);
 }
 // Kişiye refakat kartıyla gelen lotu kişi lot etiketiyle değil kartla alır (kullanıcı akışı 14:16): lot okutulursa kart söylenir.
-export async function kartaBagliLotuReddet(db: Db, k: Kullanici, partiId: number): Promise<void> {
+export async function kartaBagliYoldakiler(db: Db, k: Kullanici, partiId: number): Promise<{ etiket: string | null; teslimNo: string; miktar: string }[]> {
+  const sonuc = [];
   for (const t of await sorgular.kartliYoldakiTeslimler(db, partiId)) {
     if (!banaGelen(t, k.id) || !(await teslimAlabilir(db, k, t))) continue;
     const r = await sorgular.acikRefakatPartisi(db, t.uretimEmriId!, partiId);
-    const etiket = r === null ? null : (await refakatPartileriCevir(db, [r]))[0]!.etiket;
-    throw dogrulama(`Bu malzeme ${etiket ?? 'bir'} refakat kartına bağlı; teslim almak için kartı okutun.`, 'kod');
+    sonuc.push({ etiket: r === null ? null : (await refakatPartileriCevir(db, [r]))[0]!.etiket, teslimNo: t.no, miktar: bindenMetin(binde(t.miktar)) });
   }
+  return sonuc;
 }
 export const teslimAlabilir = (db: Db, k: Kullanici, t: TeslimHam): Promise<boolean> =>
   teslimAlaniDenetle(db, k, t).then(() => true, (h: unknown) => { if (h instanceof UygulamaHatasi) return false; throw h; });

@@ -6,7 +6,7 @@ import { Dugme, Rozet, Tablo } from '../../ortak/arayuz/index.ts';
 import { ApiHatasi, api } from '../../ortak/veri/api.ts';
 import { VARSAYILAN_TAZELIK_MS } from '../../ortak/veri/sorgu-istemcisi.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { KONUM_ETIKETI, MALZEME_TURU, miktarMetni, zamanMetni } from './gorunum.ts';
+import { birimliMiktar, KONUM_ETIKETI, MALZEME_TURU, miktarMetni, zamanMetni } from './gorunum.ts';
 import { useIslem, useStokKomutu, useStokOkur } from './ortak.tsx';
 import { KartRotasi } from './KartRotasi.tsx';
 import { RefakatAcPenceresi, RefakatKartPenceresi, refakatLotSatiri, refakatMalzemeSatiri } from './RefakatKarti.tsx';
@@ -213,6 +213,11 @@ export function OkutmaSonucu({ okunan, sec, kapat, salt = false, ust = null, sep
           <p className="tc-stok-okut-ozet">
             <span>{stokCevabi.tur === 'lot' ? 'Lotta' : 'Depoda'} <strong>{miktarMetni(stokCevabi.toplam)}</strong></span>
             {stokCevabi.bakiyeler[0] && <span>· {stokCevabi.bakiyeler.map((b) => b.konumKod).slice(0, 2).join(', ')}{stokCevabi.bakiyeler.length > 2 ? ` +${stokCevabi.bakiyeler.length - 2}` : ''}</span>}
+          </p>
+        )}
+        {malzeme?.kartliYolda && (
+          <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="status">
+            {malzeme.kartliYolda.map((y) => `${birimliMiktar(y.miktar, malzeme.malzeme.birim)} ${y.etiket ?? y.teslimNo} kartıyla size yolda`).join('; ')}. Onu kartı okutarak teslim alın.
           </p>
         )}
         {refakat && refakat.durum !== 'iptal' && (

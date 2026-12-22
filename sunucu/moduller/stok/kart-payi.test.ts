@@ -287,6 +287,32 @@ describe('stok: refakat kartının payı ve kalanı (gerçek PostgreSQL)', { tim
     assert.deepEqual((await yerde('operator', r.id, k.a.konum)).satir, [10, 0, 10]);
   });
 
+  test('lot etiketi: bir kısmı kartla okutana yoldayken depodaki kalan çözülür; depoda alabileceği yoksa kart söylenir (yasak)', async () => {
+    const lotuOkut = (kim: string, k: Kurulum) => istek<OkutCozCevabi>(kim, 'GET', `/stok/teslim-kutusu/kod-coz?kod=${encodeURIComponent(`LOT:${k.lotNo}`)}`);
+    const k = await kurulum('40');
+    const r = await kartAc(await emir(k), k.lotNo);
+    await ver(k, r.id, '10');
+    const once = okutCozCevabi.parse(tamam(await lotuOkut('depo', k)));
+    assert.ok(once.tur === 'malzeme' && once.kartliYolda === undefined);
+    // Operatör 4'ünü kartla geri yollar: depocuda rafta 30 var, 4 yolda.
+    const t = tamam(await gonder('operator', k, r.id, '4', { istasyonId: k.a.id }, { konumId: kabul })).teslim;
+    const c = okutCozCevabi.parse(tamam(await lotuOkut('depo', k)));
+    assert.ok(c.tur === 'malzeme');
+    assert.deepEqual([c.yerler.filter((y) => y.konumId === kabul).map((y) => Number(y.miktar)), c.kartliYolda], [[30], [{ etiket: r.etiket, teslimNo: t.no, miktar: '4' }]]);
+    // Depodan alamayan operatöre istasyonuna gelen lotta kart söylenir.
+    const t2 = tamam(await gonder('depo', k, r.id, '2', { konumId: kabul }, { istasyonId: k.b.id })).teslim;
+    const op = await lotuOkut('operator2', k);
+    assert.equal(op.durum, 400);
+    assert.match(op.govde.mesaj!, new RegExp(`${r.etiket} refakat kartına bağlı`));
+    await al('operator2', t2);
+    // Depoda kalan yoksa depocuya da.
+    const az = await kurulum('10');
+    const ra = await kartAc(await emir(az), az.lotNo);
+    await ver(az, ra.id, '10');
+    tamam(await gonder('operator', az, ra.id, '4', { istasyonId: az.a.id }, { konumId: kabul }));
+    assert.equal((await lotuOkut('depo', az)).durum, 400);
+  });
+
   test('aynı satırda kartla teslim ile öteki emrin teslimi eşzamanlı: kilitlenme yok, toplam bozulmaz (Risk R3)', async () => {
     const k = await kurulum('40');
     const [r1, r2] = [await kartAc(await emir(k), k.lotNo), await kartAc(await emir(k), k.lotNo)];
