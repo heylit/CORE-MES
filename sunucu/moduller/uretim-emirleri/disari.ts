@@ -912,7 +912,7 @@ export { baslatmaDenetle } from './baslatma-denetimi.ts';
 export { ornekGirdiGetiriciKaydet } from './ornek-veri.ts';
 export type { BaslatmaDenetimi, BaslatmaKarti, BaslatmaOlayi } from './baslatma-denetimi.ts';
 export type {
-  HurdaSayimDinleyicisi, HurdaSayimOlayi, KaliteKarariDinleyicisi, KaliteKarariOlayi, SaglamSayimDinleyicisi, SaglamSayimOlayi,
+  HurdaSayimDinleyicisi, HurdaSayimOlayi, KaliteKarariDinleyicisi, KaliteKarariOlayi, ParcaninAdimi, SaglamSayimDinleyicisi, SaglamSayimOlayi,
 } from './sayim-olayi.ts';
 
 // Emir bitti ve fason hareketi olayları (kart #1310): sevkiyat bekleme listesine ve sevkiyat işine, stok fason konumlarına yazar.
@@ -1070,6 +1070,7 @@ export const makineAyrimlari = (db: Db, emirId: number, makineIdleri: readonly n
 // adımı planlamayı bekler; hurda ve red parçayı ayırır (kol katılır ya da sağlamsız biter). İşlem (kalite-merkezi.onayla) burada da
 // aranır; çağıranın transaction'ında yazar. Kayıt yoksa BULUNAMADI, karar verilmişse ya da kalite adımı kalkmışsa CAKISMA.
 export type { HataliKarari, HataliKaydiOzeti } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+export { kabulEdilenKaliteAdimlari } from './sorgular/kapanis/sorgular.ts';
 export { hataliAdimToplamlari, hataliIncelemeKaydi, hataliIncelemeyeKilitle, hataliKarariVer, hataliKaydi, hataliKayitlari } from './hatali-parca.ts';
 
 // Takvim (891): planlı başlangıcı ya da teslimi aralıktaki emirler; yetkiyi çağıran denetler (sayfa.uretim-emirleri).

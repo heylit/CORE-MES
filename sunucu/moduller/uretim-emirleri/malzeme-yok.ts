@@ -18,9 +18,10 @@ export interface MalzemeYokIzi { uretimEmriId: number; isEmriId: number | null; 
 
 // 'elle': engel elle girişin listesine girdi (iz giriş sonunda yazılır). 'terminal': iz aynı işlemde 'gec' kipiyle yazıldı (izsiz geçiş
 // yok); çağıran operatöre uyarı döner. null: geçilmez, çağıran reddeder.
-export async function malzemeYokGec(db: Db, metin: string, iz: MalzemeYokIzi): Promise<'elle' | 'terminal' | null> {
+// kaliteKarari (4694): hatalı parçanın kabul ya da hurda kararı operatörün saydığı aynı parçayı yazar; onun geçtiği yerde karar durmaz.
+export async function malzemeYokGec(db: Db, metin: string, iz: MalzemeYokIzi, kaliteKarari = false): Promise<'elle' | 'terminal' | null> {
   if (elleKanalindaMi(db)) return elleMalzemeYokGec(db, metin) ? 'elle' : null;
-  if (!operatorTerminalSayimiMi(db) || !(await terminalMalzemeYokGecer(db))) return null;
+  if (!(kaliteKarari || operatorTerminalSayimiMi(db)) || !(await terminalMalzemeYokGecer(db))) return null;
   await kuralGecisiEkle(db, { ...iz, kural: 'malzeme-yok', kip: 'gec', gerekce: null, ayrinti: metin.slice(0, 1000), makineIdleri: [] });
   return 'terminal';
 }
