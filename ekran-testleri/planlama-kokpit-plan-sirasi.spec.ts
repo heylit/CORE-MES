@@ -385,3 +385,36 @@ test('Kokpit 4662 D2: Siparişler ve Emirler kanbanında sürükleyerek sıra; s
   await tasma();
   expect(ag.hatalar).toEqual([]);
 });
+
+// Kart 4662 D3: İstasyonlar bakışında iş sürüklenince (telefonda Taşı menüsüyle) Gantt taşıması taslağa yazılır; makine değişir.
+test('Kokpit 4662 D3: İstasyonlar kanbanında ve tablosunda işi taşıma; Taşı menüsü; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
+  const proje = bilgi.project.name;
+  test.setTimeout(90_000);
+  const s = await sunucu(page);
+  await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
+  await ac('/plan/kokpit');
+  const kokpit = page.locator('.tc-pyq');
+  await expect(kokpit).toBeVisible({ timeout: 20_000 });
+  const karsilama = page.getByRole('button', { name: 'Başlayalım' });
+  if (await karsilama.isVisible()) await karsilama.click();
+  const liste = kokpit.getByRole('region', { name: 'Plan sırası' });
+  const tasma = async () => { expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0); };
+  await bakisSec(kokpit, 'İstasyonlar');
+  await kipSec(kokpit, 'Kanban');
+
+  // Kanban: S3 (M1) S2'nin (M2) üstüne bırakılır ya da telefonda Taşı menüsünden M2'ye.
+  const s3 = liste.locator('[data-kanban-kart="S3.a1"]');
+  await expect(s3).toBeVisible();
+  if (proje === 'g360') await s3.getByRole('combobox', { name: /ORN-EM-103 1\. adımı taşı/ }).selectOption({ label: 'ORN-T2 makinesine' });
+  else await s3.dragTo(liste.locator('[data-kanban-kart="S2.a1"]'), { targetPosition: { x: 20, y: 4 } });
+  await expect.poll(() => s.komutlar.map((k) => [k.tur, k['isId'], k['tezgah']])).toEqual([['tasi', 'S3.a1', 'M2']]);
+  await tasma();
+  await page.screenshot({ path: `/tmp/tmiv2-ekran/4662-d3-istasyon-kanban-${proje}.png` });
+
+  // Tablo: Taşı menüsü her genişlikte; bir iş öne alma aynı makinede.
+  await kipSec(kokpit, 'Tablo');
+  const satir = liste.locator('tr[data-satir="S1.a1"]');
+  await expect(satir.getByRole('combobox', { name: /ORN-EM-101 1\. adımı taşı/ })).toBeVisible();
+  await tasma();
+  expect(ag.hatalar).toEqual([]);
+});

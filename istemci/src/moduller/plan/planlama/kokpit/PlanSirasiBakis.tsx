@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { Rozet, Simge, Tablo, useIzgaraListesi, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { kisaGecikme } from './gecikme-kuyrugu.ts';
 import { sureYaz, type EmirDurumu, type KokpitModeli } from './kurallar.ts';
@@ -30,6 +30,8 @@ export interface BakisOzellikleri {
   planliSiparis: number;
   // 4662 D2: sürükleyerek sıralama (PlanSirasi verir); sıra değişemezken null.
   surukleme?: BakisSurukleme | null;
+  // 4662 D3: İstasyonlar bakışında işi taşıma (Gantt taşımasıyla aynı yol); yazamayan kişide ya da taslak yokken null.
+  istasyonTasima?: IstasyonTasimasi | null;
   // 4662: tablonun araç satırının solu (ipucu, Elle sırayı kaldır).
   aracSol?: ReactNode;
 }
@@ -48,6 +50,17 @@ export interface BakisSurukleme {
   birakildi: (h: SiraHedefi) => void;
   tus: (ev: KeyboardEvent, h: SiraHedefi) => void;
 }
+// İstasyonda taşıma: iş bir makineye verilen başlangıçla taşınır (taslak, Geri al; yerleşmezse yapılmaz ve nedeni yazar).
+export interface IstasyonTasimasi {
+  // Adımın yapılabileceği makineler ya da kişiler (tezgâh kimliği).
+  adaylar: (isId: string) => readonly string[];
+  tasi: (isId: string, tezgah: string, baslangic: number) => void;
+  // Başka makineye: o makinede öncülden sonraki ilk boşluk (Emirler tablosundaki makine seçimiyle aynı).
+  makineyeTasi: (isId: string, tezgah: string) => void;
+}
+// Taşınabilen iş: planda yeri var, başlamamış ve bitmemiş, fason değil (aşama sirada ya da yakın), kilitsiz, bölünmemiş.
+const tasinirMi = (x: IstasyonIsi): boolean => x.S !== null && x.C !== null && x.tezgah !== null && (x.asama === 'sirada' || x.asama === 'yakin') && !x.kilitli && x.pay === null;
+
 // Sırası elle değişen sütunlar: plansız işin sırası yok, biten iş sıradan çıkmıştır.
 const SIRALI_ASAMA: ReadonlySet<SiraAsamasi> = new Set(['sirada', 'uretimde', 'fason']);
 const siparisHedefi = (s: SiparisSatiri): SiraHedefi => ({ anahtar: s.anahtar, kart: s.kart, emir: null, sira: s.sira });
@@ -73,13 +86,14 @@ export function PlanSirasiBakis(o: BakisOzellikleri) {
 // Kanban: yana kayan sütunlar; sütun başlığında ad ve sayı, kartlar sırasıyla. Boş sütun da görünür (aşamalarda akış okunsun).
 interface Sutunu { anahtar: string; ad: string; alt?: string | null; asama?: SiraAsamasi; kartlar: ReactNode[] }
 // Kanban sürüklemesi: kart [data-kanban-kart] anahtarıyla bulunur; yalnız aynı sütundaki karta bırakılır.
-interface KanbanTasima { s: BakisSurukleme; hedef: (anahtar: string) => SiraHedefi | null }
+// capraz: başka sütundaki karta da bırakılır (istasyonda makine değişir).
+interface KanbanTasima { s: BakisSurukleme; hedef: (anahtar: string) => SiraHedefi | null; capraz?: boolean }
 function Kanban({ etiket, sutunlar, bos, tasima = null }: { etiket: string; sutunlar: readonly Sutunu[]; bos: string; tasima?: KanbanTasima | null }) {
   const kaynakSutun = useRef<string | null>(null);
   const kartOf = (ev: DragEvent): { h: SiraHedefi; el: Element } | null => {
     const el = (ev.target as Element).closest?.('[data-kanban-kart]');
     if (!el || !tasima) return null;
-    if (el.closest('[data-sutun]')?.getAttribute('data-sutun') !== kaynakSutun.current) return null;
+    if (!tasima.capraz && el.closest('[data-sutun]')?.getAttribute('data-sutun') !== kaynakSutun.current) return null;
     const h = tasima.hedef(el.getAttribute('data-kanban-kart') ?? '');
     return h ? { h, el } : null;
   };
@@ -263,30 +277,130 @@ function SiparisTablosu({ o }: { o: BakisOzellikleri }) {
   );
 }
 
-const isKarti = (x: IstasyonIsi, o: BakisOzellikleri, makineYaz: boolean) => (
-  <Kart key={x.anahtar} secili={false} sec={null} etiket={`${x.kuyruk === null ? '' : `${String(x.kuyruk)}. `}${x.emirNo} ${String(x.adimNo)}. adım ${x.adimAd}`} d={x.emirDurumu}>
-    <span className="tc-pyq-psb-kart-ust"><b className="tc-pyq-psb-no">{x.kuyruk ?? '—'}</b><b className="tc-pyq-mono" title={x.emirNo}>{x.emirNo}</b></span>
-    {DURUM_TONU[x.emirDurumu] && <span className="tc-pyq-psb-satir"><DurumRozeti d={x.emirDurumu} gecikme={null} /></span>}
-    <span className="tc-pyq-psb-satir"><small>{`${String(x.adimNo)}. ${x.adimAd}${x.pay ? ` · pay ${x.pay}` : ''}`}</small>{x.kilitli && <Simge ad="lock" boyut="k" />}</span>
-    <span className="tc-pyq-psb-satir">
-      {x.asama === 'uretimde' && <AsamaCipi a="uretimde" />}
-      <small>{[makineYaz && x.tezgahAdi ? x.tezgahAdi.split(' · ')[0] : null, x.S === null ? null : tarihSaat(o.zaman, x.S), x.S !== null && x.C !== null ? sureYaz(x.C - x.S) : null].filter(Boolean).join(' · ')}</small>
-    </span>
-  </Kart>
-);
+// 4662 D3: istasyon sürüklemesi. Aynı makinedeki işin üstüne bırakılınca o işin başlangıcına (önüne) ya da bitişine (arkasına), başka
+// makinedeki işe bırakılınca o makineye taşınır; adımın adayı olmayan makineye bırakma yeri gösterilmez. ↑ ↓ aynı makinede bir iş öne ya da
+// arkaya alır. Yol Gantt'taki taşımadır.
+interface IstasyonSuruklemesi { s: BakisSurukleme; hedef: (anahtar: string) => SiraHedefi | null; tasinir: (x: IstasyonIsi) => boolean; secenekler: (x: IstasyonIsi) => TasiSecenegi[] }
+interface TasiSecenegi { deger: string; ad: string; yap: () => void }
+const istasyonHedefi = (x: IstasyonIsi): SiraHedefi => ({ anahtar: x.anahtar, kart: x.isId, emir: null, sira: x.kuyruk === null ? null : String(x.kuyruk) });
+function useIstasyonSuruklemesi(l: readonly Istasyon[], t: IstasyonTasimasi | null | undefined, adlar: ReadonlyMap<string, string>): IstasyonSuruklemesi | null {
+  const [tutulan, setTutulan] = useState<string | null>(null);
+  const [birak, setBirak] = useState<{ anahtar: string; once: boolean } | null>(null);
+  const isler = useMemo(() => new Map(l.flatMap((s) => s.isler).map((x) => [x.anahtar, x])), [l]);
+  // Makine başına planlı işler, başlangıç sırasıyla (öne/arkaya almada komşu iş).
+  const makinede = useMemo(() => {
+    const k = new Map<string, IstasyonIsi[]>();
+    for (const x of isler.values()) {
+      if (x.tezgah === null || x.S === null) continue;
+      const y = k.get(x.tezgah); if (y) y.push(x); else k.set(x.tezgah, [x]);
+    }
+    for (const y of k.values()) y.sort((a, b) => (a.S ?? 0) - (b.S ?? 0));
+    return k;
+  }, [isler]);
+  if (!t) return null;
+  const komsu = (x: IstasyonIsi, adim: -1 | 1): IstasyonIsi | null => {
+    const y = makinede.get(x.tezgah ?? '') ?? [], i = y.findIndex((z) => z.anahtar === x.anahtar);
+    return i < 0 ? null : y[i + adim] ?? null;
+  };
+  const kaydir = (x: IstasyonIsi, adim: -1 | 1): void => {
+    const k = komsu(x, adim);
+    if (!k || k.S === null || k.C === null || x.tezgah === null) return;
+    t.tasi(x.isId, x.tezgah, adim < 0 ? k.S : k.C);
+  };
+  const kabul = (x: IstasyonIsi, y: IstasyonIsi): boolean => x.anahtar !== y.anahtar && y.tezgah !== null && y.S !== null && y.C !== null && t.adaylar(x.isId).includes(y.tezgah);
+  const s: BakisSurukleme = {
+    tutulan, birak, hedefler: () => undefined,
+    basla: (h) => { setTutulan(h.anahtar); },
+    bitir: () => { setTutulan(null); setBirak(null); },
+    ustunde: (h, once) => {
+      const x = tutulan === null ? undefined : isler.get(tutulan), y = isler.get(h.anahtar);
+      if (!x || !y || !kabul(x, y)) return false;
+      if (birak?.anahtar !== h.anahtar || birak.once !== once) setBirak({ anahtar: h.anahtar, once });
+      return true;
+    },
+    birakildi: (h) => {
+      const x = tutulan === null ? undefined : isler.get(tutulan), y = isler.get(h.anahtar), b = birak;
+      setTutulan(null); setBirak(null);
+      if (!x || !y || !b || !kabul(x, y) || y.tezgah === null || y.S === null || y.C === null) return;
+      t.tasi(x.isId, y.tezgah, b.once ? y.S : y.C);
+    },
+    tus: (ev, h) => {
+      if (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown') return;
+      const x = isler.get(h.anahtar);
+      if (!x) return;
+      ev.preventDefault(); kaydir(x, ev.key === 'ArrowUp' ? -1 : 1);
+    },
+  };
+  return {
+    s, hedef: (k) => { const x = isler.get(k); return x ? istasyonHedefi(x) : null; }, tasinir: tasinirMi,
+    secenekler: (x) => [
+      ...(komsu(x, -1) ? [{ deger: 'once', ad: 'Öne al', yap: () => { kaydir(x, -1); } }] : []),
+      ...(komsu(x, 1) ? [{ deger: 'sonra', ad: 'Arkaya al', yap: () => { kaydir(x, 1); } }] : []),
+      ...t.adaylar(x.isId).filter((m) => m !== x.tezgah).map((m) => ({ deger: `m:${m}`, ad: `${adlar.get(m) ?? m} makinesine`, yap: () => { t.makineyeTasi(x.isId, m); } })),
+    ],
+  };
+}
+
+// Taşı menüsü (telefonda sürükleme yerine; geniş ekranda da klavyeyle): öne, arkaya, başka makineye.
+function TasiMenusu({ x, ss }: { x: IstasyonIsi; ss: IstasyonSuruklemesi }) {
+  const l = ss.secenekler(x);
+  if (l.length === 0) return null;
+  return (
+    <select className="tc-pyq-psb-tasi" value="" aria-label={`${x.emirNo} ${String(x.adimNo)}. adımı taşı`}
+      onClick={(ev) => { ev.stopPropagation(); }} onKeyDown={(ev) => { ev.stopPropagation(); }}
+      onChange={(ev) => { l.find((y) => y.deger === ev.target.value)?.yap(); }}>
+      <option value="" disabled>Taşı</option>
+      {l.map((y) => <option key={y.deger} value={y.deger}>{y.ad}</option>)}
+    </select>
+  );
+}
+
+const isKarti = (x: IstasyonIsi, o: BakisOzellikleri, makineYaz: boolean, ss: IstasyonSuruklemesi | null) => {
+  const tasi = ss && ss.tasinir(x) ? { h: istasyonHedefi(x), s: ss.s } : null;
+  return (
+    <Kart key={x.anahtar} secili={false} sec={null} etiket={`${x.kuyruk === null ? '' : `${String(x.kuyruk)}. `}${x.emirNo} ${String(x.adimNo)}. adım ${x.adimAd}`} d={x.emirDurumu} tasi={tasi}>
+      <span className="tc-pyq-psb-kart-ust"><b className="tc-pyq-psb-no">{x.kuyruk ?? '—'}</b><b className="tc-pyq-mono" title={x.emirNo}>{x.emirNo}</b></span>
+      {DURUM_TONU[x.emirDurumu] && <span className="tc-pyq-psb-satir"><DurumRozeti d={x.emirDurumu} gecikme={null} /></span>}
+      <span className="tc-pyq-psb-satir"><small>{`${String(x.adimNo)}. ${x.adimAd}${x.pay ? ` · pay ${x.pay}` : ''}`}</small>{x.kilitli && <Simge ad="lock" boyut="k" />}</span>
+      <span className="tc-pyq-psb-satir">
+        {x.asama === 'uretimde' && <AsamaCipi a="uretimde" />}
+        <small>{[makineYaz && x.tezgahAdi ? x.tezgahAdi.split(' · ')[0] : null, x.S === null ? null : tarihSaat(o.zaman, x.S), x.S !== null && x.C !== null ? sureYaz(x.C - x.S) : null].filter(Boolean).join(' · ')}</small>
+      </span>
+      {tasi && ss && <span className="tc-pyq-psb-satir tc-pyq-psb-tasi-yer"><TasiMenusu x={x} ss={ss} /></span>}
+    </Kart>
+  );
+};
+
+const tezgahAdlari = (m: Pick<KokpitModeli, 'tezgahlar'>): Map<string, string> => new Map(m.tezgahlar.map((t) => [t.id, t.kod]));
 
 function IstasyonKanbani({ o }: { o: BakisOzellikleri }) {
   const l = useMemo(() => istasyonlar(o.m, o.isler), [o.m, o.isler]);
-  const sutunlar = l.map((s: Istasyon): Sutunu => ({ anahtar: s.anahtar, ad: s.ad, alt: s.alt, kartlar: s.isler.map((x) => isKarti(x, o, s.tezgahSayisi !== 1)) }));
+  const adlar = useMemo(() => tezgahAdlari(o.m), [o.m]);
+  const ss = useIstasyonSuruklemesi(l, o.istasyonTasima, adlar);
+  const sutunlar = l.map((s: Istasyon): Sutunu => ({ anahtar: s.anahtar, ad: s.ad, alt: s.alt, kartlar: s.isler.map((x) => isKarti(x, o, s.tezgahSayisi !== 1, ss)) }));
   if (sutunlar.length === 0) return <p className="tc-pyq-psb-bos" role="status">Yapılacak iş yok.</p>;
-  return <Kanban etiket="İstasyon kuyrukları" sutunlar={sutunlar} bos="İş yok" />;
+  return <Kanban etiket="İstasyon kuyrukları" sutunlar={sutunlar} bos="İş yok" tasima={ss ? { s: ss.s, hedef: ss.hedef, capraz: true } : null} />;
 }
 
 function IstasyonTablosu({ o }: { o: BakisOzellikleri }) {
   const l = useMemo(() => istasyonlar(o.m, o.isler), [o.m, o.isler]);
   const satirlar = useMemo(() => l.flatMap((s) => s.isler), [l]);
   const adlar = useMemo(() => new Map(l.map((s) => [s.anahtar, s])), [l]);
+  const makineAdlari = useMemo(() => tezgahAdlari(o.m), [o.m]);
+  const ss0 = useIstasyonSuruklemesi(l, o.istasyonTasima, makineAdlari);
+  // Tablo süzgeci ya da sıralaması açıkken taşıma kapalı (kuyruk görünümü bozuk); aşağıda ızgaradan sonra kapanır.
+  let ss = ss0;
   const sutunlar: Sutun<IstasyonIsi>[] = [
+    { anahtar: 'tut', baslik: '', csv: false, kartta: false, hucre: (x) => {
+      if (!ss?.tasinir(x)) return <span aria-hidden="true" />;
+      const t = ss.s, h = istasyonHedefi(x);
+      return (
+        <button type="button" className="tc-pyq-ps-tut" draggable aria-label={`${x.emirNo} ${String(x.adimNo)}. adımı taşı (yukarı ve aşağı ok)`} title="Sürükleyin ya da ↑ ↓"
+          onDragStart={(ev) => { ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', x.anahtar); t.basla(h); }}
+          onDragEnd={() => { t.bitir(); }} onKeyDown={(ev) => { t.tus(ev, h); }}
+        ><Simge ad="sort" boyut="k" /></button>
+      );
+    } },
     { anahtar: 'kuyruk', baslik: 'Kuyruk', sirala: true, hizala: 'sag', csv: (x) => x.kuyruk ?? '', hucre: (x) => <b className="tc-pyq-mono">{x.kuyruk ?? '—'}</b> },
     { anahtar: 'emir', baslik: 'Emir', sirala: true, csv: (x) => x.emirNo, hucre: (x) => (
       <span className="tc-pyq-ps-ad"><b className="tc-pyq-mono" title={x.emirNo}>{ortadanKisalt(x.emirNo)}</b><small>{x.urun}</small></span>
@@ -298,14 +412,36 @@ function IstasyonTablosu({ o }: { o: BakisOzellikleri }) {
     { anahtar: 'durum', baslik: 'Durum', sirala: true, kartRozet: true, csv: (x) => durumYazisi(x.emirDurumu, null), hucre: (x) => (
       <span className="tc-pyq-psb-durum">{x.asama === 'uretimde' && <AsamaCipi a="uretimde" />}<DurumRozeti d={x.emirDurumu} gecikme={null} hep /></span>
     ) },
+    { anahtar: 'tasi', baslik: '', csv: false, kartta: true, hucre: (x) => (ss?.tasinir(x) ? <TasiMenusu x={x} ss={ss} /> : <span aria-hidden="true" />) },
   ];
   const izgara = useIzgaraListesi({
     anahtar: 'kokpit-plan-sirasi-istasyon', sutunlar, satirlar, degerListesi: true,
     siraDegeri: { kuyruk: (x) => x.kuyruk, bas: (x) => x.S, bit: (x) => x.C },
   });
+  if (izgara.suzuluyor || izgara.siralama !== null) ss = null;
+  const kap = useRef<HTMLDivElement>(null);
+  const tutulan = ss0?.s.tutulan ?? null, birak = ss0?.s.birak ?? null;
+  useLayoutEffect(() => {
+    for (const tr of kap.current?.querySelectorAll<HTMLTableRowElement>('tr[data-satir]') ?? []) {
+      const a = tr.getAttribute('data-satir');
+      const ozellik: Record<string, string | undefined> = {
+        'data-tutulan': a !== null && tutulan === a ? '' : undefined,
+        'data-birak': a !== null && birak?.anahtar === a ? (birak.once ? 'once' : 'sonra') : undefined,
+      };
+      for (const [k, v] of Object.entries(ozellik)) { if (v === undefined) tr.removeAttribute(k); else tr.setAttribute(k, v); }
+    }
+  });
   if (satirlar.length === 0) return <p className="tc-pyq-psb-bos" role="status">Yapılacak iş yok.</p>;
+  const t = ss;
+  const satirOf = (ev: DragEvent): { h: SiraHedefi; tr: Element } | null => {
+    const tr = (ev.target as Element).closest?.('tr[data-satir]');
+    const h = tr && t ? t.hedef(tr.getAttribute('data-satir') ?? '') : null;
+    return tr && h ? { h, tr } : null;
+  };
   return (
-    <div className="tc-pyq-ps-liste tc-pyq-psb-tablo">
+    <div className="tc-pyq-ps-liste tc-pyq-psb-tablo" ref={kap}
+      onDragOver={t ? (ev) => { const x = satirOf(ev); if (!x) return; const r = x.tr.getBoundingClientRect(); if (t.s.ustunde(x.h, ev.clientY < r.top + r.height / 2)) ev.preventDefault(); } : undefined}
+      onDrop={t ? (ev) => { const x = satirOf(ev); if (!x) return; ev.preventDefault(); t.s.birakildi(x.h); } : undefined}>
       <Tablo etiket="Plan sırası: istasyonlar" kip="kayit" sutunlar={sutunlar} satirlar={izgara.satirlar} satirAnahtari={(x) => x.anahtar}
         siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} izgara={izgara.izgara}
         arac={{ gorunum: izgara.gorunum, csv: { ad: 'kokpit-plan-sirasi-istasyon', satirlar: izgara.satirlar }, sol: o.aracSol }}
