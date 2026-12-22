@@ -1,7 +1,7 @@
 import { Dugme, Simge } from '../../../../ortak/arayuz/index.ts';
 
 // 4693: işin makinesi tek seçimli listedir; bir iş tek makineye yazılır. Ayrılmış ya da SmartES makinesi kilitlidir ve nedenini yazar.
-export interface SecilecekMakine { id: string; ad?: string | undefined; secili: boolean; plan: boolean; cihaz: boolean; kilit: string | null }
+export interface SecilecekMakine { id: string; ad?: string | undefined; secili: boolean; plan: boolean; cihaz: boolean; emirDisi: boolean; kilit: string | null }
 
 export function MakineSecimi({ makineler, engel, ozet, cihazaBagli, sec, birak }: {
   makineler: readonly SecilecekMakine[];
@@ -27,6 +27,7 @@ export function MakineSecimi({ makineler, engel, ozet, cihazaBagli, sec, birak }
                 <b>{m.id}</b>
                 {m.cihaz ? <em className="tc-ay1-etiket">Bu cihaz</em> : null}
                 {m.plan ? <em className="tc-ay1-etiket">Plan</em> : null}
+                {m.emirDisi ? <em className="tc-ay1-etiket" data-ton="uyari">Emirde seçili değil</em> : null}
               </span>
               <small>{m.kilit ?? (m.ad || m.id)}</small>
             </span>

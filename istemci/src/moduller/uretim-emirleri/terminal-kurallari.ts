@@ -24,6 +24,8 @@ export function kartsizSorarakMi(c: TerminalKurallariCevabi | undefined): boolea
 
 // 4213-2: kipli sunucu engellerinin kipi. Okunamazsa Durdur: terminal engeli bugünkü gibi önceden gösterir, son söz sunucunun.
 export const MAKINE_AYRIMI_AYARI = 'uretim-emirleri.terminal-makine-ayrimi' satisfies TerminalKuraliAyari;
+// 4693 D2: emirde seçili olmayan makinede başlatma. Sunucu denetler; terminal yalnız aynı şeyi iki kez sormamak için okur.
+export const EMIR_MAKINESI_DISI_AYARI = 'uretim-emirleri.terminal-emir-makinesi-disi' satisfies TerminalKuraliAyari;
 // 4213-3: yalnız terminalin sorduğu engeller; sunucu denetlemez.
 export const HEDEF_ASIMI_AYARI = 'uretim-emirleri.terminal-hedef-asimi' satisfies TerminalKuraliAyari;
 export const EKSIK_BITIRME_AYARI = 'uretim-emirleri.terminal-eksik-bitirme' satisfies TerminalKuraliAyari;

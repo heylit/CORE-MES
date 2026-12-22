@@ -81,7 +81,7 @@ import {
   sonucBelgesi, takimUyarilari, tonAdi, uyariAnahtari, vardiyaHesabi, vardiyaOzeti, zamaniGelenUyarilar, hurdaUyarisi, bitisOzeti, bitirmeEksigi, tmiIlkParcaGerekli,
   type EkranSekmesi,
   hataliNedenleri, hataliUstSiniri, sekmeKarari,
-  acilisIsSirasi, isBasladiMi, basladiIletisi, BASLADI_ILETI_SURESI_MS, paketIletisiYenilemeIster, kayitIletisiYenilemeIster, KAYIT_ILETISI_BEKLEME_MS, GIZLI_SAAT_MS, sahaDevriIletisi,
+  acilisIsSirasi, emirdeSeciliMakineler, isBasladiMi, basladiIletisi, BASLADI_ILETI_SURESI_MS, paketIletisiYenilemeIster, kayitIletisiYenilemeIster, KAYIT_ILETISI_BEKLEME_MS, GIZLI_SAAT_MS, sahaDevriIletisi,
   bildirimAdedi, bildirimGorevi, gecerliIletiler, numuneBildirimi, pencereBildirimleri, rozetYazisi, yuzenBildirimVarMi,
   cubukDugmeleri, GERI_AL_TUS_MS, vardiyaHedefi, vardiyaHedefiMetni, sabitDugmeler, simdiTekrariMi, tekTusDuzeni, telefonSekmeleri,
 } from './kurallar.ts';
@@ -118,7 +118,7 @@ import { YuzenBildirimler } from './YuzenBildirimler.tsx';
 import { BekleyenPenceresi, bekleyenBildirimi, cipGorunur, SayacCipi, bekleyenSayilari, kesinlesmeOzeti, kuyruktakiSayim, useBekleyenIslemler, type Bekleyen, type CozumYolu } from './BekleyenIslemler.tsx';
 import { MalzemeCipi } from './MalzemeCipi.tsx';
 import {
-  alismaKisiKartiYaz, EKSIK_BITIRME_AYARI, HAZIRLIK_MADDE_BILGISI, HEDEF_ASIMI_AYARI, kisiKartiUyarir, MAKINE_AYRIMI_AYARI, maddeEtkisi, TALIMAT_EKSIGI_AYARI,
+  alismaKisiKartiYaz, EKSIK_BITIRME_AYARI, HAZIRLIK_MADDE_BILGISI, HEDEF_ASIMI_AYARI, kisiKartiUyarir, EMIR_MAKINESI_DISI_AYARI, MAKINE_AYRIMI_AYARI, maddeEtkisi, TALIMAT_EKSIGI_AYARI,
   EmirDersSeridi, TALIMAT_OKUNDU_MADDESI, kartsizSorarakMi, terminalKipi, useTerminalKurallari, bekletmeBaslatmayiKapatir,
 } from '../../../uretim-emirleri/disari.ts';
 import { GerekceliOnay } from './GerekceliOnay.tsx';
@@ -1401,7 +1401,9 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     if (a === 'start' && cihazMakinesi && !pv && (acikSecim === undefined || acikSecim.includes(cihazMakinesi))) {
       const ayr = makineAyrimi(ayrimKilidi, cihazMakinesi);
       if (ayr) { say(ayrimAciklamasi(ayr, saatMetni), 'lock', 'stop'); return; }
-      if (planFarki(cihazMakinesi, (ayrim && ayrim.planMakinesi) || (o.pkg && o.pkg.mc)) && planOnayi.current !== siraAnahtari(o)) {
+      // 4693 D2: cihazın makinesi emirde seçili değilse soruyu sunucunun kuralı sorar; aynı fark burada ikinci kez sorulmaz.
+      const kuralSorar = emirdeSeciliMakineler(o.pkg)?.includes(cihazMakinesi) === false && terminalKipi(terminalKurallari, EMIR_MAKINESI_DISI_AYARI, 'sor') !== 'gec';
+      if (!kuralSorar && planFarki(cihazMakinesi, (ayrim && ayrim.planMakinesi) || (o.pkg && o.pkg.mc)) && planOnayi.current !== siraAnahtari(o)) {
         planBekleyen.current = { t, warned, hazir, ekUyari };
         ovYaz('planfarki');
         return;
@@ -1811,11 +1813,14 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     : <span className="tc-ay1-yer" data-uyari={yerdekiMakine ? undefined : ''} title="Makine">{makineIcerigi}</span>;
   const makEngel = pv ? 'Önizlemede makine seçilmez' : o.empty ? 'Açık iş yok' : !yetkiVar('prod.run') ? 'Bu rol makine seçemez'
     : makineSecimiGorunur(makineler, o.state) ? null : 'Çalışan işte makine değişmez; başka makine için önce durdur';
+  const emirdekiler = emirdeSeciliMakineler(o.pkg);
   const secilecekMakine = (m: (typeof makineler)[number]): SecilecekMakine => {
     const a = makineAyrimi(ayrimKilidi, m.id);
     const kilit = a ? ayrimAciklamasi(a, saatMetni) : smartesMk.includes(m.id) ? 'Bu makinede üretim SmartES’ten gelir; terminalden seçilemez.' : null;
-    return { id: m.id, ad: m.name, secili: seciliMak.includes(m.id), plan: m.id === atananMak, cihaz: m.id === cihazMakinesi, kilit };
+    return { id: m.id, ad: m.name, secili: seciliMak.includes(m.id), plan: m.id === atananMak, cihaz: m.id === cihazMakinesi, emirDisi: emirdekiler !== null && !emirdekiler.includes(m.id), kilit };
   };
+  // Emirde seçilenler önde durur; ötekiler seçilebilir, başlatırken kurala göre gerekçe sorulur.
+  const secilecekMakineler = makineler.map(secilecekMakine).sort((a, b) => Number(a.emirDisi) - Number(b.emirDisi));
   const iyiArti = () => { shiftRef.current.good++; undoable(kabulAdimi ? `Kabul +1 · ${sayi(o.good + 1)}` : sayimArtiIletisi(opT, sayi(o.good + 1)), 'plus', 'run', () => patch({ good: o.good + 1 })); };
   // 4213-3 B2: "Sorarak geç"te hedefe varınca bir kez sorulur; onaydan sonra o işte yeniden sorulmaz.
   const hedefAsimiSor = () => {
@@ -2085,7 +2090,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       {...(istasyonBaglar ? { alt: <Dugme simge="lock" onClick={() => ovYaz('yerbagla')}>Bu cihazı yere bağla</Dugme> } : {})}>
       <div className="tc-ay1-yer-secimi">
         {makineler.length ? (
-          <MakineSecimi makineler={makineler.map(secilecekMakine)} engel={makEngel} ozet={secimOzeti(seciliMak, calisilanlar.length ? null : atananMak, calisilanlar)}
+          <MakineSecimi makineler={secilecekMakineler} engel={makEngel} ozet={secimOzeti(seciliMak, calisilanlar.length ? null : atananMak, calisilanlar)}
             cihazaBagli={cihazMakinesi !== null} sec={(id) => mcSelYaz([id])} birak={acikSecim === undefined ? null : () => mcSelYaz([])} />
         ) : null}
         {istasyonSecilir && !istasyonBaglar ? (

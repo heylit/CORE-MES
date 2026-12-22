@@ -121,6 +121,16 @@ export function makineninIsiMi(
   return Array.isArray(adaylar) && adaylar.includes(makine);
 }
 
+// 4693 D2: emirde seçili makineler (birincil ve adaylar). null: emirde makine seçili değil, işi saha ataması yönetiyor ya da iş bölünmüş;
+// bu durumlarda "emirde seçili değil" denmez.
+export function emirdeSeciliMakineler(
+  pkg: (Parameters<typeof sahaAtamasi>[0] & { mc?: string; tmi?: { isEmriId?: unknown; adayMakineleri?: unknown; parca?: unknown } }) | null | undefined,
+): string[] | null {
+  if (!pkg?.mc || typeof pkg.tmi?.isEmriId !== 'number' || pkg.tmi.parca != null || sahaAtamasi(pkg)) return null;
+  const adaylar = pkg.tmi.adayMakineleri;
+  return [...new Set([pkg.mc, ...(Array.isArray(adaylar) ? adaylar.filter((x): x is string => typeof x === 'string') : [])])];
+}
+
 // Başka istasyona yayınlanan paket bu terminalin listesini değiştirmez; atölyedeki her tablet aynı anda bütün paketleri yeniden
 // çekmesin. Paket daha önce bu istasyonunsa (Hazırlık makinesini değiştirdi) ya da iletide makine yoksa liste yenilenir.
 export function paketIletisiYenilemeIster(makine: unknown, kimlik: unknown, istasyon: string, bilinen: Readonly<Record<string, { machine?: string } | undefined>>): boolean {

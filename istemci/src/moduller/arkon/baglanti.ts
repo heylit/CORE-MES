@@ -427,6 +427,13 @@ export function kuralGecisiRetleri(cevap: Cevap): KuralGecisiRedi[] {
     (typeof r?.cid === 'string' && typeof r.ileti === 'string' && r.kuralGecisi !== undefined ? [{ cid: r.cid, ileti: r.ileti, ...r.kuralGecisi }] : []));
 }
 
+// 4693 D2: onaylanan devralma gerekçe isteyen kurala takıldıysa 409 ayrıntısındaki engeller; başka hatada null.
+export function devralEngelleri(hata: unknown): KuralGecisiRedi['engeller'] | null {
+  if (!(hata instanceof ApiHatasi) || hata.durum !== 409) return null;
+  const engeller = (hata.govde.ayrinti as { kuralGecisi?: unknown } | null | undefined)?.kuralGecisi;
+  return Array.isArray(engeller) && engeller.length > 0 ? engeller as KuralGecisiRedi['engeller'] : null;
+}
+
 export interface MakineDevralRedi extends MakineDoluRedAyrintisi { tur?: 'makine'; cid: string; ileti: string }
 export interface CalismaDevralRedi extends CalismaDevralRedAyrintisi { tur: 'calisma'; cid: string; ileti: string }
 // Devralma sorusu doğuran retler; ad, taşıyıcının ve çerçevenin kullandığı adla aynı kalır.

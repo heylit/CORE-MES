@@ -2501,9 +2501,9 @@ export async function makineDevralOnayla(db: Db, kullanici: Kullanici, g: Makine
   const izinId = g.kartsizIzinId ?? kayittaki.izinId;
   // 4213-2: devralma da "Sorarak geç" engeline takılabilir; gerekçe gövdede ya da devralmayı doğuran kayıtta gelir.
   const kuralGecisi = g.kuralGecisi ?? (kayit === null ? null : kayittakiKuralGecisi(kayit)) ?? undefined;
-  await makineDevral(db, kullanici, g.emirId, g.kullanimId, undefined, undefined, {
+  await operatorTerminaliyle(db, () => makineDevral(db, kullanici, g.emirId, g.kullanimId, undefined, undefined, {
     refakatPartisiId: g.refakatPartisiId ?? kayittaki.refakatPartisiId, gerekce: g.kartsizGerekce ?? kayittaki.gerekce, ...(izinId === undefined ? {} : { izinId }),
-  }, kuralGecisi);
+  }, kuralGecisi));
   if (g.cid !== undefined) await sorgular.yansimaDevralindi(db, g.cid, kullanici.id, g.emirId);
   await devralmaHaliniYay(db, g.emirId, g.durdurulanEmirId);
 }

@@ -11,7 +11,7 @@ import { api, hataIletisi } from '../../../ortak/veri/api.ts';
 import { useCikis, useOturum } from '../../../ortak/veri/oturum.ts';
 import { useTema } from '../../../ortak/veri/tema.ts';
 import { anahtarlar } from '../anahtarlar.ts';
-import { EMIR_PARAMETRESI, KART_PARAMETRESI, TMI_HEDEFLERI, emirParametresiOku, emirSeciminiGonder, tmiRetMetni, type KuralGecisiRedi, type MakineDoluRedi } from '../baglanti.ts';
+import { EMIR_PARAMETRESI, KART_PARAMETRESI, TMI_HEDEFLERI, emirParametresiOku, emirSeciminiGonder, tmiRetMetni, devralEngelleri, type KuralGecisiRedi, type MakineDoluRedi } from '../baglanti.ts';
 import { MakineDevralPenceresi, devralMetni } from '../MakineDevralPenceresi.tsx';
 import { KuralGecisiPenceresi } from '../KuralGecisiPenceresi.tsx';
 import { CagriBandi } from './ayarlar/index.tsx';
@@ -214,24 +214,36 @@ function AcikEkran({
     bildir('bilgi', ileti);
   }, [kisi, durum.baskasi, saltOkunur, bildir]);
 
+  // 4693 D2: devralma da gerekçe isteyen kurala takılabilir; aynı devralma pencerede yazılan gerekçeyle yeniden gönderilir.
+  const [devralGecisi, devralGecisiYaz] = useState<{ red: MakineDoluRedi; gecis: KuralGecisiRedi } | null>(null);
+  const [gecisHatasi, gecisHatasiYaz] = useState<string | null>(null);
   const devral = useMutation({
-    mutationFn: (red: MakineDoluRedi) => (red.tur === 'calisma'
+    mutationFn: ({ red, kuralGecisi }: { red: MakineDoluRedi; kuralGecisi?: MakineDevralGovdesi['kuralGecisi'] }) => (red.tur === 'calisma'
       ? api.post<{ tamam: true }>('/arkon/calisma-devral', {
         emirId: red.emirId, ...(red.isEmriId === null ? {} : { isEmriId: red.isEmriId }), cid: red.cid,
       } satisfies CalismaDevralGovdesi)
       : api.post<{ tamam: true }>('/arkon/makine-devral', {
-        emirId: red.devralEmirId, kullanimId: red.doluOlan.kullanimId, cid: red.cid, durdurulanEmirId: red.doluOlan.emir.id,
+        emirId: red.devralEmirId, kullanimId: red.doluOlan.kullanimId, cid: red.cid, durdurulanEmirId: red.doluOlan.emir.id, ...(kuralGecisi ? { kuralGecisi } : {}),
       } satisfies MakineDevralGovdesi)),
-    onSuccess: (_c, red) => {
+    onSuccess: (_c, { red }) => {
       bildir('tamam', red.tur === 'calisma' ? 'İş devralındı; çalışma sizin adınıza sürüyor.' : `${red.doluOlan.emir.emirNo} durduruldu; işiniz başlatıldı.`);
-      siradakiniKapat();
+      devralKapat();
     },
-    onError: (hata) => { bildir('hata', `CORE: ${hataIletisi(hata, 'Devralınamadı.')}`); siradakiniKapat(); },
+    onError: (hata, { red, kuralGecisi }) => {
+      if (kuralGecisi) { gecisHatasiYaz(hataIletisi(hata, 'Geçilemedi.')); return; }
+      const engeller = red.tur === 'calisma' ? null : devralEngelleri(hata);
+      if (engeller !== null && red.tur !== 'calisma') {
+        devralGecisiYaz({ red, gecis: { emirId: red.devralEmirId, eylem: 'baslat', engeller, cid: red.cid, ileti: hataIletisi(hata, 'Devralınamadı.') } });
+        return;
+      }
+      bildir('hata', `CORE: ${hataIletisi(hata, 'Devralınamadı.')}`);
+      devralKapat();
+    },
   });
   const siradaki = devralmalar[0] ?? null;
-  const siradakiGecis = gecisler[0] ?? null;
-  const [gecisHatasi, gecisHatasiYaz] = useState<string | null>(null);
-  const gecisKapat = () => { gecisHatasiYaz(null); siradakiGecisiKapat(); };
+  const siradakiGecis = devralGecisi?.gecis ?? gecisler[0] ?? null;
+  const devralKapat = () => { gecisHatasiYaz(null); devralGecisiYaz(null); siradakiniKapat(); };
+  const gecisKapat = () => { if (devralGecisi !== null) { devralKapat(); return; } gecisHatasiYaz(null); siradakiGecisiKapat(); };
   const gecisOnayi = useMutation({
     mutationFn: ({ red, gerekce }: { red: KuralGecisiRedi; gerekce: string }) => api.post<{ tamam: true }>('/arkon/kural-gecisi', {
       emirId: red.emirId, cid: red.cid, kuralGecisi: { kurallar: red.engeller.map((e) => e.kural), gerekce },
@@ -337,18 +349,21 @@ function AcikEkran({
       {onizleme !== null && <OnizlemePenceresi paketId={onizleme} baglam={baglam} kapat={() => onizlemeYaz(null)} />}
       <KuralGecisiPenceresi
         red={siradakiGecis}
-        yukleniyor={gecisOnayi.isPending}
+        yukleniyor={gecisOnayi.isPending || (devralGecisi !== null && devral.isPending)}
         hata={gecisHatasi}
-        onayla={(gerekce) => { if (siradakiGecis !== null) gecisOnayi.mutate({ red: siradakiGecis, gerekce }); }}
+        onayla={(gerekce) => {
+          if (devralGecisi !== null) devral.mutate({ red: devralGecisi.red, kuralGecisi: { kurallar: devralGecisi.gecis.engeller.map((e) => e.kural), gerekce } });
+          else if (siradakiGecis !== null) gecisOnayi.mutate({ red: siradakiGecis, gerekce });
+        }}
         vazgec={() => {
           if (siradakiGecis !== null && gecisHatasi === null) bildir('bilgi', `CORE: ${siradakiGecis.ileti} İşiniz başlatılmadı.`);
           gecisKapat();
         }}
       />
       <MakineDevralPenceresi
-        red={siradaki}
+        red={devralGecisi === null ? siradaki : null}
         yukleniyor={devral.isPending}
-        onayla={() => { if (siradaki !== null) devral.mutate(siradaki); }}
+        onayla={() => { if (siradaki !== null) devral.mutate({ red: siradaki }); }}
         vazgec={() => {
           if (siradaki !== null) bildir('bilgi', `CORE: ${devralMetni(siradaki)} İşiniz başlatılmadı.`);
           siradakiniKapat();

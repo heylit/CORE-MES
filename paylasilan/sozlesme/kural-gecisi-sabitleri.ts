@@ -13,6 +13,8 @@ export const KURAL_GECISI_KURALLARI = [
   // 4623 B (Risk k5 ve k4): SmartES işi bu makinede çalışıyor bildirirken CORE'da başlamamış adımı terminalden başlatma (kişi eşlemesi
   // bekliyor gibi). Veri bozmaz: sahip CORE'a önce kaydedendir, SmartES hareketi "iki yerde başlatıldı" kalır.
   'smartes-calisiyor',
+  // 4693 D2 (kart 22.12 madde 1 a): emirde seçili olmayan makinede başlatma ya da sürdürme; kurulum Gerekçeyle geç.
+  'emir-makinesi-disi',
 ] as const;
 export type KuralGecisiKurali = (typeof KURAL_GECISI_KURALLARI)[number];
 export const KURAL_GECISI_GEREKCE_EN_AZ = 10;
@@ -84,6 +86,7 @@ export const GECIS_KURALI_ADI: Readonly<Record<GecisDefteriKurali, string>> = {
   'emir-beklemede': 'Emir beklemede', 'ilk-parca-bitirme': 'İlk parça kararı beklerken bitirme',
   'fason-gidis-asimi': 'Önceki adımda sayılmamış parça fasona gitti', 'smartes-calisiyor': 'SmartES\'te çalışıyor',
   'lotta-hurda': 'Üretim lotunda hurda', 'fason-sira': 'Önceki adım başlamadan fasona gidiş',
+  'emir-makinesi-disi': 'Emirde seçili olmayan makine',
 };
 // 4273 (karar 07.12 madde 1, 2): etki satırları ve kurulum varsayılanı (4271 öncesi davranış, Risk z). Alışma ön ayarı yalnız 4271'in yedi
 // satırını Uyarır yapar; "Kurulum varsayılanları" her satırı buradaki değere döndürür.
@@ -101,6 +104,8 @@ export const TERMINAL_ETKI_KURULUMU = {
   'uretim-emirleri.terminal-ilk-parca-bitirme': 'durdur',
   // 4623 B (Risk k4; 08.12 engel varsayılanı): Uyarır.
   'uretim-emirleri.terminal-smartes-calisiyor': 'gec',
+  // 4693 D2 (kart 22.12 madde 1 a): operatör gerekçeyle başlatır, iz kalır.
+  'uretim-emirleri.terminal-emir-makinesi-disi': 'sor',
   // 4620 D5c2 (08.12 engel varsayılanı): Uyarır; hurda yazılır, iz kalır.
   'uretim-emirleri.terminal-lotta-hurda': 'gec',
 } as const;

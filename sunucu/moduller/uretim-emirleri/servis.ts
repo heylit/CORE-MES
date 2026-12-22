@@ -16,7 +16,7 @@ import {
 } from '../istasyonlar/disari.ts';
 import { kisiBayrakliMi, kisileriListele } from '../kisiler/disari.ts';
 import {
-  ADIM_YOK, DEVAM_MAKINESI_SECILMELI, devamMakinesi, DEVRAL_DEGISTI, DURUSTA_SAYIM, LOTTA_HURDA, LOTTA_HURDA_UYARISI, DEVRAL_DURUMU, EKIP_DISI, EMIR_YOK, IS_EMRI_YOK, ISTASYONDA_TEK, ISTASYONSUZ_ADIM, ISTASYON_DOLU, KAPSAM_DISI, KATILIM_ACIK, KATILIM_TEK_ACIK, KATILIM_YOK, MAKINEDE_AYNI_IS, MAKINEDE_TEK, MAKINE_DOLU, MAKINE_SECILEMEZ, MAKINE_SECILMELI, TERMINAL_FASON, acmaIstasyonIhlali, fasonMu,
+  ADIM_YOK, DEVAM_MAKINESI_SECILMELI, devamMakinesi, emirDisiMakineler, emirDisiMakineMetni, DEVRAL_DEGISTI, DURUSTA_SAYIM, LOTTA_HURDA, LOTTA_HURDA_UYARISI, DEVRAL_DURUMU, EKIP_DISI, EMIR_YOK, IS_EMRI_YOK, ISTASYONDA_TEK, ISTASYONSUZ_ADIM, ISTASYON_DOLU, KAPSAM_DISI, KATILIM_ACIK, KATILIM_TEK_ACIK, KATILIM_YOK, MAKINEDE_AYNI_IS, MAKINEDE_TEK, MAKINE_DOLU, MAKINE_SECILEMEZ, MAKINE_SECILMELI, TERMINAL_FASON, acmaIstasyonIhlali, fasonMu,
   adimDegisiyorMu, adimIhlali, adimNotuIhlali, NOT_ROTASIZ, ayarIhlali, baslatmaIhlali, baslatmaIstasyonIhlali, baslatmaYetkinlikIhlali, bitirmeIhlali, kendiligindenMakine, makineYetkinlikIhlali, calisilacakMakineler, calismaDurumu, devamIhlali,
   duraklatmaIhlali, durdurmaIhlali, durusNedeniIhlali, hurdaNedeniIhlali, hurdaToplamIhlali, HURDA_NEDENI_YOK, katilimUyarisi, katilmaIhlali, makineDoluIhlali, elleAralikCakismasi, saglamToplamIhlali,
   adimlardanGorunum, isEmriSureOzeti as sureOzetiHesapla, kayitAniIhlali, kaynakReddi, tezgahKaynakReddi, sayimIhlali, SMARTES_URETIMI, sayimYetkiIhlali, siradakiIsEmri, toplamAsimiIhlali,
@@ -31,7 +31,7 @@ import { grupla, ATAMA_DURUSTA, HEDEF_ASIMI_AYARI, hedefAsimiDurdurur, hedefAsim
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { IstasyonDurumu, MakineAyrimi, OnculTuru, PlanPayi } from './kurallar.ts';
-import { adayMakinedeBaslarsaBirincilYap, adimaGiren, birlesmeAdimiBiterMi, emirdenGiren, kolAdimiBaslarMi, kolSonuysaKatil, fasonaGidenleKoru, muayeneBelgeKapisi, muayeneKarariniYaz, ustuOnceKilitle } from './is-emri-servis.ts';
+import { adayMakinedeBaslarsaBirincilYap, adaylariOku, adimaGiren, birlesmeAdimiBiterMi, emirdenGiren, kolAdimiBaslarMi, kolSonuysaKatil, fasonaGidenleKoru, muayeneBelgeKapisi, muayeneKarariniYaz, ustuOnceKilitle } from './is-emri-servis.ts';
 import { hurdaSayimiBildir, kaliteKarariBildir, lotluSayimMi, saglamSayimiBildir, sayimLotuBagli, stokUzlastir } from './sayim-olayi.ts';
 import { baslatmaDenetimi } from './baslatma-denetimi.ts';
 import { talimatOkunduYaz } from './talimat-okuma.ts';
@@ -877,6 +877,26 @@ async function atamayiDenetle(db: Db, gecis: KuralGecisiDenetimi, atama: Atama, 
   }
 }
 
+// 4693 D2: yalnız Üretim Terminali. Makineye verilmiş işin yeri Hazırlık'ındır (atama-disi sorar). Sürdürmede son çalıştığı makine yeniden
+// sorulmaz: gerekçesi başlatırken yazılmıştır.
+async function emirMakinesiniDenetle(
+  db: Db, gecis: KuralGecisiDenetimi, isEmri: { id: number; makineId: number | null } | null, atama: Atama, secilen: readonly number[] | undefined, calistigi: readonly number[] = [],
+): Promise<void> {
+  if (!operatorTerminalleri.has(db) || kayitKaynaklari.has(db) || isEmri === null || isEmri.makineId === null || atama?.tur === 'makine' || !secilen?.length) return;
+  const emirdeki = [...new Set([
+    isEmri.makineId, ...(await adaylariOku(db, [isEmri.id])).flatMap((a) => (a.makineId === null ? [] : [a.makineId])),
+    ...(await adiminPaylari(db, isEmri.id)).flatMap((p) => [p.makineId, p.plan?.makineId ?? null].filter((m) => m !== null)),
+  ])];
+  const disi = emirDisiMakineler(secilen, isEmri.makineId, [...emirdeki, ...calistigi]);
+  if (disi.length === 0) return;
+  const kodlar = async (idler: readonly number[]) => {
+    const sonuc: string[] = [];
+    for (const id of idler) sonuc.push((await makineGetir(db, id))?.kod ?? `#${id}`);
+    return sonuc;
+  };
+  await gecis.engel(db, 'emir-makinesi-disi', emirDisiMakineMetni(await kodlar(disi), await kodlar(emirdeki)), disi);
+}
+
 // Saha ataması çalışan adımı duraklatır (3784, plan 3414-6 a elle taşımayla aynı): yapılan adet eski yerde kalır, kalan yeni yerde sürer.
 // Duruştaki adım verilmez (önce duruş kapanır); duraklamış ve başlamamış adım olduğu gibi kalır. Aynı işlemde atamayla birlikte yürür.
 export async function atamaIcinDuraklat(db: Db, kisiId: number, isEmriId: number): Promise<'duraklatildi' | 'bekliyor' | 'durakli'> {
@@ -1146,9 +1166,10 @@ export async function emirBaslat(
   const atanan = atananMakine(atama, isEmri);
   const secim = (makineIdleri !== undefined && makineIdleri.length > 0) || atanan !== null ? makineIdleri : await baslatmaMakinesi(db, istasyonId, alismaIzi);
   // 4549 D3: aday makinede başlatma o makineyi birincil yapar; makineye bağlı denetimler (yetkinlik, SmartES, ayrım) seçilen makineyle koşar.
-  if (isEmri !== null && atama === null && secim !== undefined) await adayMakinedeBaslarsaBirincilYap(db, kisiId, isEmri, secim);
+  const adayBasladi = isEmri !== null && atama === null && secim !== undefined && await adayMakinedeBaslarsaBirincilYap(db, kisiId, isEmri, secim);
   await atamayiDenetle(db, gecis, atama, kisiId, secim);
   await payAtamasiniDenetle(db, gecis, isEmri?.id ?? null, secim);
+  if (!adayBasladi) await emirMakinesiniDenetle(db, gecis, isEmri, atama, secim);
   await secimiDenetle(db, yetkiIstasyonId, secim);
   await ayrimiDenetle(db, gecis, id, secim, atanan);
   const yer: Yer = { istasyonId, makineler: calisilacakMakineler(secim, atanan) };
@@ -1544,6 +1565,7 @@ export async function emirDevam(
   const atanan = atananMakine(atama, isEmri);
   await atamayiDenetle(db, gecis, atama, kisiId, makineIdleri);
   await payAtamasiniDenetle(db, gecis, isEmri?.id ?? null, makineIdleri);
+  if (makineIdleri !== undefined && operatorTerminalleri.has(db)) await emirMakinesiniDenetle(db, gecis, isEmri, atama, makineIdleri, await sorgular.sonKapananMakineler(db, id, isEmri?.id ?? null));
   await secimiDenetle(db, yetkiIstasyonId, makineIdleri);
   await ayrimiDenetle(db, gecis, id, makineIdleri, atanan);
   // Atanmış ya da "Plana dön" ile plana dönmüş adımda seçimsiz devam son durduğu makinede değil atananda ya da planınkinde sürer (Risk D2).

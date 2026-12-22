@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { kayitIletisiYenilemeIster, makineninIsiMi, paketIletisiYenilemeIster, paketleriBirlestir } from './kurallar.ts';
+import { emirdeSeciliMakineler, kayitIletisiYenilemeIster, makineninIsiMi, paketIletisiYenilemeIster, paketleriBirlestir } from './kurallar.ts';
 
 // 3777: başka istasyonun paket iletisinde terminal bütün paketleri yeniden çekmez; paket önceden bu istasyonunsa çeker.
 describe('paket iletisinde liste yenileme', () => {
@@ -64,6 +64,16 @@ describe('4214 D2c makinenin işi', () => {
     const sahali = { ...aday, tmi: { ...aday.tmi, isEmriId: 1, plan: { canli: true, sira: 1, eslesiyor: true, saha: { tur: 'makine' as const, id: 1, hedef: 'ORN-M3', neden: 'ariza', aciklama: null, kisi: 'x', zaman: 'x' } } } };
     expect(makineninIsiMi(sahali, 'ORN-M2')).toBe(false);
     expect(makineninIsiMi(sahali, 'ORN-M3')).toBe(true);
+  });
+
+  it('4693 D2: emirde seçili makineler birincil ve adaylardır; makinesiz, sahada atanmış ve bölünmüş işte bilinmez', () => {
+    const tmi = { isEmriId: 1, adayMakineleri: ['ORN-M2'] };
+    expect(emirdeSeciliMakineler({ mc: 'ORN-M1', tmi })).toEqual(['ORN-M1', 'ORN-M2']);
+    expect(emirdeSeciliMakineler({ mc: 'ORN-M1', tmi: { isEmriId: 1 } })).toEqual(['ORN-M1']);
+    expect(emirdeSeciliMakineler({ mc: '', tmi })).toBeNull();
+    expect(emirdeSeciliMakineler({ mc: 'ORN-M1', tmi: { ...tmi, parca: { no: 1 } } })).toBeNull();
+    const saha = { tur: 'makine' as const, id: 1, hedef: 'ORN-M3', neden: 'ariza', aciklama: null, kisi: 'x', zaman: 'x' };
+    expect(emirdeSeciliMakineler({ mc: 'ORN-M1', tmi: { ...tmi, plan: { canli: true, sira: 1, eslesiyor: true, saha } } })).toBeNull();
   });
 });
 
