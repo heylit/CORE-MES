@@ -68,7 +68,7 @@ test('ayrıntı: başlıkta "SmartES: Durdu" ve "Yöneticiye bildirin"; adım sa
   await expect(page).toHaveURL(/\/uretim-emirleri\/\d+$/);
   await expect(page.getByText('SmartES: Durdu').first()).toBeVisible();
   await expect(page.getByText('Yöneticiye bildirin')).toBeVisible();
-  const panel = page.getByRole('tabpanel', { name: 'Adımlar' });
+  const panel = page.getByRole('tabpanel', { name: 'İş emirleri' });
   await expect(panel.getByText('Yükleniyor')).toHaveCount(0);
   await expect(panel.locator('tr[data-satir="10"]')).toBeVisible();
   // Telefon kartında SmartES satırı yoktur; yalnız sorunlu gönderim durum hücresinde söylenir (3581).
