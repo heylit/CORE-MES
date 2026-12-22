@@ -390,7 +390,7 @@ describe('uretim-emirleri kural geçişi (4213-2, gerçek PostgreSQL)', () => {
     const { uretimEmriId: emir } = await ac(await makineKur());
     const ekle = (kural: string, kipi: string) => o().sahip.sorgu(
       `INSERT INTO emir_adimi_kural_gecisi (uretim_emri_id, kisi_id, kural, kip, eylem, gerekce, ayrinti) VALUES ($1, $2, $3, $4, 'baslat', NULL, 'ORN')`, [emir, operator.id, kural, kipi]);
-    for (const k of ['emir-makinesi-disi', 'smartes-calisiyor', 'lotta-hurda']) await ekle(k, 'gec');
+    for (const k of ['kartsiz-baslatma', 'emir-makinesi-disi', 'smartes-calisiyor', 'lotta-hurda']) await ekle(k, 'gec');
     await ekle('fason-sira', 'elle');
     await assert.rejects(ekle('emir-makinesi-disi', 'elle'), /elle_kurali/);
     await assert.rejects(ekle('emir-makinesi-uydurma', 'gec'), /kural_degeri/);

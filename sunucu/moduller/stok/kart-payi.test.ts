@@ -335,7 +335,7 @@ describe('stok: refakat kartının payı ve kalanı (gerçek PostgreSQL)', { tim
     const t2 = tamam(await gonder('depo', k, r.id, '2', { konumId: kabul }, { istasyonId: k.b.id })).teslim;
     const op = await lotuOkut('operator2', k);
     assert.equal(op.durum, 400);
-    assert.match(op.govde.mesaj!, new RegExp(`${r.etiket} refakat kartına bağlı`));
+    assert.match(op.govde.mesaj!, new RegExp(`${r.etiket} malzeme kartına bağlı`));
     await al('operator2', t2);
     // Depoda kalan yoksa depocuya da.
     const az = await kurulum('10');

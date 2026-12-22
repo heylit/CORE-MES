@@ -113,11 +113,6 @@ export async function gondermeEtkileri(db: Db): Promise<Record<GondermeMaddesi, 
   return e;
 }
 
-// B1 (karar 4): "Sorarak geç" kipinde kartsız başlatma yetkisi aranmaz; gerekçe yine zorunludur ve iz bırakır.
-export async function kartsizBaslatmaSorarakMi(db: Db): Promise<boolean> {
-  return (await sistemAyariOku(db, 'uretim-emirleri.terminal-kartsiz-baslatma')) === 'sor';
-}
-
 // 4271 (karar 07.12 madde 1), 4273: ortak cihazda kişi kartı denetimi istemcidedir; satır Uyarır iken kart okutulmadan geçen işlem buraya
 // iz yazar. Satır Durdurur ise yazılmaz (409): terminal kartı ister.
 export const ALISMA_KAPALI = 'Kişi kartı kuralı Durdurur; kişi kartınızı okutun.';

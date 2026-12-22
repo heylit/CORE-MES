@@ -385,12 +385,14 @@ describe('uretim-emirleri paralel adım (kart 639, gerçek PostgreSQL)', () => {
       // Emir ucu: aynı makinedeki öteki emir duraklar, bu emrin ilk adımı devralınır.
       const ikinci = await ac([adim(1, a.makine)]);
       const kullanim2 = (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_makine_kullanimi WHERE emir_id = $1 AND bitis IS NULL', [id]))!.id;
+      await o().sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'uretim-emirleri.terminal-kartsiz-baslatma', '\"durdur\"'::jsonb, min(id) FROM kisi");
       const yetkisiz = await istek<{ mesaj: string }>('operator', 'POST', `/uretim-emirleri/${ikinci.id}/makine-devral`, { kullanimId: kullanim2, kartsizGerekce: 'Kart basılamadı' });
-      assert.equal(yetkisiz.durum, 403, 'gerekçe yetki ister');
+      assert.equal(yetkisiz.durum, 403, 'Durdurur iken gerekçe yetki ister');
       const emirUcu = await istek<Emir>('operator', 'POST', `/uretim-emirleri/${ikinci.id}/makine-devral`, { kullanimId: kullanim2 });
       assert.equal(emirUcu.durum, 200, JSON.stringify(emirUcu.govde));
       assert.deepEqual(gelen.at(-1), { refakatPartisiId: null, gerekce: null }, 'emir ucu kartı taşır');
     } finally {
+      await o().sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'uretim-emirleri.terminal-kartsiz-baslatma'");
       birak();
     }
   });

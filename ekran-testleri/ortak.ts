@@ -20,6 +20,15 @@ export async function yazi130(page: Page): Promise<void> {
   }, YAZI_130);
 }
 
+// 4706: malzemesi istasyonda görünmeyen iş kurulumda uyarıyla başlar; kart penceresini sınayan test kuralı bu sayfada Durdurur yapar.
+export async function kartsizBaslatmaDurdurur(page: Page): Promise<void> {
+  await page.route('**/api/uretim-emirleri/terminal-kurallari', async (r) => {
+    const c = await r.fetch();
+    const g = await c.json() as { ayarlar: { ayar: { anahtar: string; deger: string } }[] };
+    for (const a of g.ayarlar) if (a.ayar.anahtar === 'uretim-emirleri.terminal-kartsiz-baslatma') a.ayar.deger = 'durdur';
+    await r.fulfill({ response: c, json: g });
+  });
+}
 
 // Sayfa açılırken biriken sorunlar: konsol hatası, 4xx/5xx API cevabı ve GET dışı API isteği.
 export interface Ag {

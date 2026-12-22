@@ -187,8 +187,8 @@ export function NumunePenceresi({ st, numune, kapat }: { st: string; numune: Num
         : numune.bekliyor ? <p className="tc-ay3-not">Önceki numune kalitede · sonuç bekleniyor.</p>
         : (
           <>
-            <p className="tc-ay3-not" role="status"><Simge ad="scan" /> <b>Okuyucu hazır · refakat kartı bekleniyor</b></p>
-            <p className="tc-ay3-not">Bu işin refakat kartını okutun; kart bu işin emrine aitse numune kaliteye yola çıkar. Onay ya da red kaliteciden gelir; gönderince iş onaylanmış olmaz.</p>
+            <p className="tc-ay3-not" role="status"><Simge ad="scan" /> <b>Okuyucu hazır · malzeme kartı bekleniyor</b></p>
+            <p className="tc-ay3-not">Bu işin malzeme kartını okutun; kart bu işin emrine aitse numune kaliteye yola çıkar. Onay ya da red kaliteciden gelir; gönderince iş onaylanmış olmaz.</p>
             <p className="tc-ay3-not">Kart yanında değilse:</p>
             <div className="tc-ay3-dugmeler" role="group" aria-label="Kartsız gönderme gerekçesi">
               {KARTSIZ_NUMUNE_GEREKCELERI.map((g) => (

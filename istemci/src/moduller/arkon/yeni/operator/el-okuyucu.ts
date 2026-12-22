@@ -51,10 +51,10 @@ export function uretimEtiketiKarti<K extends { uretimEmriId?: number; lotNo?: st
   const burada = adaylar.filter((k) => k.istasyondaSatirVar === true);
   return burada.length === 1 ? burada[0]! : null;
 }
-export const URETIM_ETIKETI_KAYITSIZ = 'Bu üretim etiketinin emrinin bu istasyonda açık işi ya da refakat kaydı yok';
-export const KART_DEGIL_ILETISI = 'Malzeme etiketi ya da refakat kartı değil; malzeme ve lot üst çubuktaki Okut panelinde okutulur';
-export const TESLIM_YETKISIZ_ILETISI = 'Teslim almaya yetkiniz yok; işi açmak için refakat kartını okutun';
-export const NUMUNE_KARTI_ILETISI = 'Teslim etiketiyle numune gönderilmez; bu işin refakat kartını okutun';
+export const URETIM_ETIKETI_KAYITSIZ = 'Bu üretim etiketinin emrinin bu istasyonda açık işi ya da malzeme kartı yok';
+export const KART_DEGIL_ILETISI = 'Malzeme kartı ya da etiketi değil; malzeme ve lot üst çubuktaki Okut panelinde okutulur';
+export const TESLIM_YETKISIZ_ILETISI = 'Teslim almaya yetkiniz yok; işi açmak için malzeme kartını okutun';
+export const NUMUNE_KARTI_ILETISI = 'Teslim etiketiyle numune gönderilmez; bu işin malzeme kartını okutun';
 export const KART_YOK_ILETISI = 'Bu kart bu istasyondaki işlerin kartı değil';
 
 const yaziAlani = (h: EventTarget | null): boolean =>

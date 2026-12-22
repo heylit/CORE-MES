@@ -40,7 +40,6 @@ import { listeParcaRevizyonlari } from './parca-revizyonu.ts';
 import { emirMusteriTerminleri } from './termin-onerisi.ts';
 import type { BaslatmaKarti } from './baslatma-denetimi.ts';
 import { izinKartiDenetle, izinliKart } from './kartsiz-izin.ts';
-import { kartsizBaslatmaSorarakMi } from './terminal-kurallari.ts';
 import { gorunurUyari } from './operator-uyarilari.ts';
 import { type AlismaIzi, alismaIzindenGec, elleEngel, elleKanalindaMi, kuralEtkisi, kuralEtkisiyleGec, KuralGecisiDenetimi } from './kural-gecisi.ts';
 import type { KuralGecisiEylemi } from './sorgular.ts';
@@ -200,8 +199,6 @@ export async function smartesKaynagiyla<T>(db: Db, kaynakKimligi: number, is: ()
 async function sayiminLotu(db: Db, emirId: number, istasyonId: number, kisiId: number, refakatPartisiId: number | null) {
   const c = sayimLotuBagli();
   if (c === null) return { refakatPartisiId, uyari: null };
-  // 4694 b: verilen kartın lotu numara değiştirdiyse sayım satırı ve stok bugünkü lota yazılır.
-  if (refakatPartisiId !== null) return c.lot(db, { emir: { lotlu: false, emirler: [] }, uretimEmriId: emirId, istasyonId, kisiId, refakatPartisiId, operator: false });
   const emir = await onbellekte(db, `sayim-lotu:${emirId}`, () => c.emir(db, emirId));
   return c.lot(db, { emir, uretimEmriId: emirId, istasyonId, kisiId, refakatPartisiId, operator: operatorTerminalSayimiMi(db) });
 }
@@ -1153,12 +1150,12 @@ async function istasyonYetkinliginiDenetle(db: Db, kisiId: number, istasyonId: n
 }
 
 // 3337-2 a: kartsız gerekçe `uretim-emirleri.kartsiz-baslat` ister; kart ile gerekçe birlikte gelmez. Kartın kendisini stok denetler.
-// 4213 karar 4: Çalışma kurallarında kip "Sorarak geç" ise yetki aranmaz, gerekçe yine zorunludur.
+// 4213 karar 4: kural Durdurur değilse gerekçe için yetki aranmaz.
 export async function baslatmaKartiniDenetle(db: Db, kullanici: Kullanici, kart: BaslatmaKarti | undefined): Promise<BaslatmaKarti | undefined> {
   if (kart === undefined) return undefined;
   // 3771 a: izinle başlatmada yetki izni verende aranmıştır; izin başlatma komutunda (izinliKart) denetlenir ve kullanılır.
   if (kart.izinId != null) { izinKartiDenetle(kart); return kart; }
-  const yetkili = islemVarMi(kullanici, KARTSIZ_BASLATMA_ISLEMI) || (kart.gerekce !== null && await kartsizBaslatmaSorarakMi(db));
+  const yetkili = islemVarMi(kullanici, KARTSIZ_BASLATMA_ISLEMI) || (kart.gerekce !== null && (await kuralEtkisi(db, 'kartsiz-baslatma')) !== 'durdur');
   const ihlal = kartsizBaslatmaIhlali(kart, yetkili);
   if (ihlal === null) return kart;
   if (ihlal.tur === 'yetki') throw yetkiYok(ihlal.ileti);
@@ -1212,8 +1209,9 @@ export async function emirBaslat(
     }
   }
   const izinli = await izinliKart(db, { kisiId, uretimEmriId: id, isEmriId: isEmri?.id ?? null, an: await komutAni(db, id) }, kart);
-  const denetim = isEmri === null ? { engel: null, uyarilar: [] } : await baslatmaDenetimi(db, { uretimEmriId: id, isEmriId: isEmri.id, istasyonId, kisiId, ...(izinli === undefined ? {} : { kart: izinli, an: await komutAni(db, id) }) }, gecis);
+  const denetim = isEmri === null ? { engel: null, kartsiz: null, uyarilar: [] } : await baslatmaDenetimi(db, { uretimEmriId: id, isEmriId: isEmri.id, istasyonId, kisiId, ...(izinli === undefined ? {} : { kart: izinli, an: await komutAni(db, id) }) }, gecis);
   if (denetim.engel !== null) throw cakisma(denetim.engel);
+  if (denetim.kartsiz !== null) await kuralEtkisiyleGec(db, 'kartsiz-baslatma', denetim.kartsiz, cakisma(denetim.kartsiz), alismaIzi);
   const atama = await adiminAtamasi(db, isEmri?.id ?? null);
   const atanan = atananMakine(atama, isEmri);
   const secim = (makineIdleri !== undefined && makineIdleri.length > 0) || atanan !== null ? makineIdleri : await baslatmaMakinesi(db, istasyonId, alismaIzi);

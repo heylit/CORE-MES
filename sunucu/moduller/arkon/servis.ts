@@ -2523,12 +2523,13 @@ export async function makineDevralOnayla(db: Db, kullanici: Kullanici, g: Makine
   if (kayitRoluReddi('events', {}, await rolGerekli(db, kullanici)) !== null) throw yetkiYok(ILETILER.kayitRolYetmez);
   // 3337-2 a: devralma işi başlatırsa kart, devralmayı doğuran başlatma kaydındakidir; gövdede verilen önce gelir.
   const kayit = g.cid === undefined ? null : await sorgular.reddedilenBaslatmaGovdesi(db, g.cid, kullanici.id, g.emirId);
-  const kayittaki = kayit === null ? { refakatPartisiId: null, gerekce: null } : baslatmaKaydiKarti(kayit);
+  const kayittaki: ReturnType<typeof baslatmaKaydiKarti> = kayit === null ? { refakatPartisiId: null, gerekce: null } : baslatmaKaydiKarti(kayit);
   const izinId = g.kartsizIzinId ?? kayittaki.izinId;
   // 4213-2: devralma da "Sorarak geç" engeline takılabilir; gerekçe gövdede ya da devralmayı doğuran kayıtta gelir.
   const kuralGecisi = g.kuralGecisi ?? (kayit === null ? null : kayittakiKuralGecisi(kayit)) ?? undefined;
   await operatorTerminaliyle(db, () => makineDevral(db, kullanici, g.emirId, g.kullanimId, undefined, undefined, {
     refakatPartisiId: g.refakatPartisiId ?? kayittaki.refakatPartisiId, gerekce: g.kartsizGerekce ?? kayittaki.gerekce, ...(izinId === undefined ? {} : { izinId }),
+    ...(g.refakatPartisiId === undefined && kayittaki.sistemden === true ? { sistemden: true } : {}),
   }, kuralGecisi));
   if (g.cid !== undefined) await sorgular.yansimaDevralindi(db, g.cid, kullanici.id, g.emirId);
   await devralmaHaliniYay(db, g.emirId, g.durdurulanEmirId);

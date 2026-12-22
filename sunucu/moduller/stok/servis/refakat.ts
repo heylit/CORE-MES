@@ -46,7 +46,7 @@ export async function refakatPartileriCevir(db: Db, satirlar: RefakatPartisiHam[
 }
 export async function refakatPartisiOku(db: Db, id: number): Promise<RefakatPartisiCevabi> {
   const r = await sorgular.refakatPartisiBul(db, id);
-  if (!r) throw bulunamadi('Refakat kartı bulunamadı.');
+  if (!r) throw bulunamadi('Malzeme kartı bulunamadı.');
   return { refakat: (await refakatPartileriCevir(db, [r]))[0]! };
 }
 // Refakat kartları sayfası (kart #708, 3716): emrin özeti bir kez okunur (basım denetimi yok; iptal emrin kartı da listelenir); aynı emrin
@@ -157,11 +157,11 @@ export async function refakatPartisiAc(db: Db, kisiId: number, g: { uretimEmriId
 }
 export async function refakatPartisiIptal(db: Db, kisiId: number, id: number, g: { surum: number }): Promise<RefakatPartisiCevabi> {
   const r = await sorgular.refakatPartisiBul(db, id, true);
-  if (!r) throw bulunamadi('Refakat kartı bulunamadı.');
+  if (!r) throw bulunamadi('Malzeme kartı bulunamadı.');
   const engel = refakatIptalEngeli(r, await sorgular.refakatUretimiVar(db, r.id));
   if (engel) throw cakisma(engel);
   await surumluGuncelle({
-    guncelle: () => sorgular.refakatPartisiIptal(db, id, g.surum, kisiId), varMi: () => sorgular.refakatPartisiVarMi(db, id), bulunamadiIletisi: 'Refakat kartı bulunamadı.',
+    guncelle: () => sorgular.refakatPartisiIptal(db, id, g.surum, kisiId), varMi: () => sorgular.refakatPartisiVarMi(db, id), bulunamadiIletisi: 'Malzeme kartı bulunamadı.',
   });
   return refakatPartisiOku(db, id);
 }
@@ -169,7 +169,7 @@ export async function refakatPartisiIptal(db: Db, kisiId: number, id: number, g:
 // sayılır. Kart üst karta bağlanır (iz ve birleşmede üst karta dönüş). Kolun aynı lotla açık kartı varsa o döner.
 export async function refakatKolKartiAc(db: Db, kisiId: number, ustId: number, g: { uretimEmriId: number }): Promise<RefakatPartisiCevabi> {
   const ust = await sorgular.etkinRefakatPartisiBul(db, ustId);
-  if (!ust) throw bulunamadi('Refakat kartı bulunamadı.');
+  if (!ust) throw bulunamadi('Malzeme kartı bulunamadı.');
   const kol = await uretimEmriOzeti(db, g.uretimEmriId);
   if (kol === null) throw dogrulama('Üretim emri bulunamadı.', 'uretimEmriId');
   const engel = refakatKolEngeli(ust, kol);
@@ -204,7 +204,7 @@ export async function refakatKartlariniBirlestir(db: Db, kaynakEmirId: number, h
 }
 export async function refakatIzi(db: Db, id: number): Promise<RefakatIziCevabi> {
   const r = await sorgular.refakatPartisiBul(db, id);
-  if (!r) throw bulunamadi('Refakat kartı bulunamadı.');
+  if (!r) throw bulunamadi('Malzeme kartı bulunamadı.');
   const soy = await sorgular.refakatSoyu(db, r.id);
   const ustler: RefakatPartisiHam[] = [];
   for (let u = r.ustRefakatPartisiId; u !== null && ustler.length < 20;) {
@@ -250,7 +250,7 @@ export async function lotBekleyenKartlar(db: Db): Promise<LotBekleyenKartlarCeva
 // Kod lot etiketi ya da refakat kartıdır (eksik malzeme o kartın lotundandır). Sarfın iş emri korunur: sayım düzeltmesi onu geri alır.
 export async function refakatLotaBagla(db: Db, kisiId: number, id: number, g: { kod: string; surum: number }): Promise<RefakatLotaBaglaCevabi> {
   const r = await sorgular.refakatPartisiBul(db, id, true);
-  if (!r) throw bulunamadi('Refakat kartı bulunamadı.');
+  if (!r) throw bulunamadi('Malzeme kartı bulunamadı.');
   const t = kodTuru(g.kod);
   let partiId: number | null = null;
   if (t.tur === 'lot') partiId = (await sorgular.lotNoylaParti(db, t.deger))?.id ?? null;

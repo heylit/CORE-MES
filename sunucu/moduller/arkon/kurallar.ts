@@ -1959,9 +1959,13 @@ const kartsizGerekce = (satir: Readonly<Record<string, unknown>>): string | null
 };
 // 3771 a: yetkilinin telefondan verdiği kartsız başlatma izni; geçerliliğini ve tek kullanımını üretim emirleri denetler.
 export const KARTSIZ_IZIN_ALANI = 'kartsizIzinId';
-export const baslatmaKaydiKarti = (satir: Readonly<Record<string, unknown>>): { refakatPartisiId: number | null; gerekce: string | null; izinId?: number } => {
+// 4706: kartı kişi okutmadı, terminal istasyondaki tek malzemeden buldu.
+export const KART_SISTEMDEN_ALANI = 'kartSistemden';
+export const baslatmaKaydiKarti = (satir: Readonly<Record<string, unknown>>): { refakatPartisiId: number | null; gerekce: string | null; izinId?: number; sistemden?: true } => {
   const izinId = kimlikAlani(satir, KARTSIZ_IZIN_ALANI);
-  return { refakatPartisiId: sayimKarti(satir), gerekce: kartsizGerekce(satir), ...(izinId === null ? {} : { izinId }) };
+  return {
+    refakatPartisiId: sayimKarti(satir), gerekce: kartsizGerekce(satir), ...(izinId === null ? {} : { izinId }), ...(satir[KART_SISTEMDEN_ALANI] === true ? { sistemden: true as const } : {}),
+  };
 };
 function sayimKarti(satir: Readonly<Record<string, unknown>>): number | null {
   return kimlikAlani(satir, REFAKAT_KARTI_ALANI);

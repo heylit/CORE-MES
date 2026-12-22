@@ -139,7 +139,7 @@ describe('uretim-emirleri hazırlık, uyaran maddeler (2146-1 a, gerçek Postgre
       // UE-B13 (3870): başlatma cevabı eksik uyaran maddeleri tek uyarıda taşır (ek madde göçle kapalı, sayılmaz).
       const uyari = 'Hazırlık uyarısı: Rota yürürlükte, Malzeme, Takım ömrü, Makine durumu eksik. İş başladı; eksik maddeyi tamamla.';
       assert.equal(await o().vt.okumaTx((db) => hazirlikUyarilari(db, olay)), uyari);
-      assert.deepEqual(await o().vt.okumaTx((db) => baslatmaDenetimi(db, olay)), { engel: null, uyarilar: [uyari] });
+      assert.deepEqual(await o().vt.okumaTx((db) => baslatmaDenetimi(db, olay)), { engel: null, kartsiz: null, uyarilar: [uyari] });
       const v = hazirlikCevabi.parse(await o().vt.okumaTx((db) => hazirlik(db, id)));
       // Ek madde sütunu göçle kapalıdır (3494-3 a): çözücü eksik dese de sayılmaz.
       assert.deepEqual(v.maddeler.filter((m) => hazirlikUyarirMi(m.madde) && !ozgu.has(m.madde)).map((m) => [m.madde, m.durum, m.muafTutulur]), [
@@ -152,7 +152,7 @@ describe('uretim-emirleri hazırlık, uyaran maddeler (2146-1 a, gerçek Postgre
       assert.equal(await o().vt.okumaTx((db) => hazirlikDenetimi(db, olay)),
         'Hazırlık eksik: NC program. Tamamlanınca ya da müdür gerekçeyle muaf tutunca başlar.', 'engelde uyaran madde adı geçmez');
       assert.deepEqual(await o().vt.okumaTx((db) => baslatmaDenetimi(db, olay)),
-        { engel: 'Hazırlık eksik: NC program. Tamamlanınca ya da müdür gerekçeyle muaf tutunca başlar.', uyarilar: [] }, 'engel varken uyarı gelmez');
+        { engel: 'Hazırlık eksik: NC program. Tamamlanınca ya da müdür gerekçeyle muaf tutunca başlar.', kartsiz: null, uyarilar: [] }, 'engel varken uyarı gelmez');
 
       await assert.rejects(o().vt.tx((db) => muafiyetVer(db, mudur, id, { madde: 'ozel-proses', isEmriId: null, gerekce: 'Deneme' })),
         (h: Error) => h.message === MUAF_MADDE_YOK, 'özel proses artık muaf tutulmaz');

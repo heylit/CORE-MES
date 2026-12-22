@@ -47,9 +47,9 @@ async function baslatVeBitir(istekler: Istek[]): Promise<void> {
   expect(await screen.findByRole('heading', { name: /UE-DENEME-81/ }, { timeout: 10000 })).toBeTruthy();
   await new Promise((r) => setTimeout(r, 300));
   fireEvent.click(grup().getByRole('button', { name: /Başlat/ }));
-  const k = await screen.findByRole('dialog', { name: 'Malzeme etiketini okut' }, { timeout: 10000 });
-  fireEvent.change(within(k).getByLabelText(/^Malzeme etiketi$/), { target: { value: 'RP:5' } });
-  fireEvent.click(within(k).getByRole('button', { name: /Etiketle başlat/ }));
+  const k = await screen.findByRole('dialog', { name: 'Malzeme kartını okut' }, { timeout: 10000 });
+  fireEvent.change(within(k).getByLabelText(/^Malzeme kartı$/), { target: { value: 'RP:5' } });
+  fireEvent.click(within(k).getByRole('button', { name: /Kartla başlat/ }));
   await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
   const b = await waitFor(() => grup().getByRole('button', { name: /Bitir/ }), { timeout: 10000 });
   // Basılı tutulan Bitir: iz yazılırken gelen ikinci tetik (dördüncü dokunuş) yok sayılmalı.
@@ -107,9 +107,9 @@ describe('4271 alışma kipi: ortak cihazda kişi kartı', () => {
     expect(await screen.findByRole('heading', { name: /UE-DENEME-81/ }, { timeout: 10000 })).toBeTruthy();
     await new Promise((r) => setTimeout(r, 300));
     fireEvent.click(grup().getByRole('button', { name: /Başlat/ }));
-    const k = await screen.findByRole('dialog', { name: 'Malzeme etiketini okut' }, { timeout: 10000 });
-    fireEvent.change(within(k).getByLabelText(/^Malzeme etiketi$/), { target: { value: 'RP:5' } });
-    fireEvent.click(within(k).getByRole('button', { name: /Etiketle başlat/ }));
+    const k = await screen.findByRole('dialog', { name: 'Malzeme kartını okut' }, { timeout: 10000 });
+    fireEvent.change(within(k).getByLabelText(/^Malzeme kartı$/), { target: { value: 'RP:5' } });
+    fireEvent.click(within(k).getByRole('button', { name: /Kartla başlat/ }));
     await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
     // Hurda kartı ancak cihaz 20 dakika boş kaldıysa ister (KisiGuvencesi); saat 21 dakika ileri alınır, dokunuş boşluğu işler.
     const asil = Date.now.bind(Date);

@@ -178,12 +178,12 @@ describe('4404 malzeme etiketiyle iş başlatma (gerçek PostgreSQL)', () => {
     // Üst emre ikinci lot kartı: alt emrin üçüncü lotla gelen etiketi hiçbir kartla eşleşmez, kart uydurulmaz.
     await kartAc(ust.e, l2.lot_no);
     const ts3 = await gonder(k, await kartAc(alt.e, l3.lot_no), k.a.id, true);
-    await ileti(`TS:${String(ts3.id)}`, ust.e, ust.ie[10]!, /2 refakat kartı var/);
+    await ileti(`TS:${String(ts3.id)}`, ust.e, ust.ie[10]!, /2 malzeme kartı var/);
     // Kartı olmayan emir: alt emrin etiketiyle başlatılan kartsız üst emir.
     const bosUst = await k.emirAc();
     const bosAlt = await k.emirAc(bosUst.e);
     const ts4 = await gonder(k, await kartAc(bosAlt.e, l1.lot_no), k.a.id, true);
-    await ileti(`TS:${String(ts4.id)}`, bosUst.e, bosUst.ie[10]!, /açık refakat kartı yok/);
+    await ileti(`TS:${String(ts4.id)}`, bosUst.e, bosUst.ie[10]!, /açık malzeme kartı yok/);
   });
   test('4475: seçilen adım kayda yazılır, etiket o adımın OP\'sini yazar; başka emrin adımı, yanlış yer ve emirsiz adım reddedilir', async () => {
     const k = await kur();

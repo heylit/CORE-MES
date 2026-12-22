@@ -74,7 +74,7 @@ describe('stok: üretim lotunda sayım (gerçek PostgreSQL)', () => {
     return { id: ist, makine };
   }
   const revizyonlar = new Map<number, number>();
-  async function emirAc(mm: number, hm: number | null, makine: number): Promise<number> {
+  async function emirAc(mm: number, hm: number | null, makine: number, ek: number[] = [], ekMiktar = '1'): Promise<number> {
     const planlamaci = (await o().vt.tx((db) => kullaniciYukle(db, kisiler.get('planlama_proje')!)))!;
     const revizyon = revizyonlar.get(mm) ?? (await o().sahip.tek<{ id: number }>(
       `INSERT INTO rota_revizyonu (malzeme_id, malzeme_turu, harf, durum, acan_kisi_id, iptal_eden_kisi_id, iptal_etme)
@@ -83,7 +83,7 @@ describe('stok: üretim lotunda sayım (gerçek PostgreSQL)', () => {
     return (await o().vt.tx(async (db) => uretimEmriAc(db, planlamaci, {
       projeId, malzemeNo: mm, adet: 10, teslim: null, kaynakRotaRevizyonId: revizyon, isEmirleri: [{
         sira: 1, opNo: 10, ad: 'Adım 1', operasyonTipiId: tip, kaynak: { tur: 'makine', id: makine }, ayarSuresiDk: '10', birimSureDk: '1',
-        terminGun: null, bagimlilik: 'bekleyen', devirAdedi: null, talimatSurumu: null, kontrolListesi: [], bilesenler: hm === null ? [] : [{ malzemeNo: hm, miktar: '1' }],
+        terminGun: null, bagimlilik: 'bekleyen', devirAdedi: null, talimatSurumu: null, kontrolListesi: [], bilesenler: [...(hm === null ? [] : [{ malzemeNo: hm, miktar: '1' }]), ...ek.map((malzemeNo) => ({ malzemeNo, miktar: ekMiktar }))],
       }],
     }))).uretimEmriId;
   }
@@ -234,6 +234,43 @@ describe('stok: üretim lotunda sayım (gerçek PostgreSQL)', () => {
     const sm = await o().vt.tx((db) => smartesSayimi(db, kisiler.get('yonetici')!, x.e, { tur: 'saglam', adet: 1 }, { onayKimligi: 942601, isEmriId: x.adim }));
     assert.equal(sm.uyari?.includes(sayimLotuKendiliginden(x.ul.lotNo)), true, 'SmartES sayımı reddedilmez, en eski lota yazılır');
     assert.deepEqual((await sayimlar(x.e)).map((s) => s.refakat), [x.ul.id, x.ul.id]);
+  });
+
+  test('4706: iki malzemenin birer lotu varken kartsız sayım sorulmaz; parça taşınan malzemenin lotuyla, sarf her malzemenin kendi lotundan', async () => {
+    const [mm, hm, hm2] = [await kart('mamul'), await kart('hammadde'), await kart('hammadde')];
+    const a = await istasyon();
+    // Yan malzemenin sarfı daha çoktur: çıktı yine taşınan malzemenin lotuna girer.
+    const e = await emirAc(mm, hm, a.makine, [hm2], '2');
+    const x = await istasyondaLot('6', { mm, hm, a, e, lt: await malKabul(hm, '20') });
+    const y = await istasyondaLot('6', { mm, hm: hm2, a, e, lt: await malKabul(hm2, '20') });
+    await baslat(e, y.ul.id);
+    // Yan malzemenin kartı okutulsa da kayıt aynıdır.
+    for (const govde of [{ tur: 'saglam', adet: 1 }, { tur: 'saglam', adet: 1, refakatPartisiId: y.ul.id }] as Sayim[]) {
+      const r = await terminal(e, govde);
+      assert.deepEqual([r.durum, r.mesaj, r.uyari], [200, null, null]);
+    }
+    assert.deepEqual((await sayimlar(e)).map((s) => s.refakat), [x.ul.id, x.ul.id]);
+    assert.deepEqual([await sarflar(hm), await sarflar(hm2)], [[x, x].map((l) => ({ parti: l.ulParti, m: '1.000' })), [y, y].map((l) => ({ parti: l.ulParti, m: '2.000' }))]);
+    assert.deepEqual(await ciktilar(mm), [{ refakat: x.ul.id, m: '2.000' }]);
+  });
+
+  test('4706: yan malzemenin iki lotu varken sayım sorulmaz, başlatmada seçilen lot düşer; taşınan malzemenin iki lotu sorulur', async () => {
+    const [mm, hm, hm2] = [await kart('mamul'), await kart('hammadde'), await kart('hammadde')];
+    const a = await istasyon();
+    const e = await emirAc(mm, hm, a.makine, [hm2]);
+    const x = await istasyondaLot('6', { mm, hm, a, e, lt: await malKabul(hm, '20') });
+    const y = await istasyondaLot('3', { mm, hm: hm2, a, e, lt: await malKabul(hm2, '20') });
+    const z = await istasyondaLot('3', { mm, hm: hm2, a, e, lt: y.lt });
+    await baslat(e, z.ul.id);
+    const r = await terminal(e, { tur: 'saglam', adet: 2 });
+    assert.deepEqual([r.durum, r.mesaj], [200, null]);
+    assert.deepEqual([await sayimlar(e), await sarflar(hm2)], [[{ tur: 'saglam', adet: 2, refakat: x.ul.id }], [{ parti: z.ulParti, m: '2.000' }]]);
+    const x2 = await istasyondaLot('2', { mm, hm, a, e, lt: x.lt });
+    for (const govde of [{ tur: 'saglam', adet: 1 }, { tur: 'saglam', adet: 1, refakatPartisiId: z.ul.id }] as Sayim[]) {
+      const iki = await terminal(e, govde);
+      assert.deepEqual([iki.durum, iki.mesaj], [400, sayimLotuSec([x.ul.lotNo, x2.ul.lotNo])]);
+    }
+    assert.equal((await terminal(e, { tur: 'saglam', adet: 1, refakatPartisiId: x2.ul.id })).durum, 200);
   });
 
   test('birleşmiş lot ve başka emrin lotu aday değildir: kalan tek lot seçilir', async () => {

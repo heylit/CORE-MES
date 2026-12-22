@@ -279,12 +279,12 @@ describe('stok: üretim lotunda tüketim soyu (gerçek PostgreSQL)', () => {
     assert.deepEqual(bos.govde.satirlar.filter((s) => s.tur === 'tuketim'), []);
   });
 
-  test('kartsız sayım, operatör dışı: D7a\'nın seçtiği en eski lot tüketimin alt lotudur (Risk D7b koşul 4)', async () => {
+  test('kartsız sayım, operatör dışı: taşınan malzemenin tek lotu tüketimin alt lotudur, bileşenin lotu belirsizlik sayılmaz (Risk D7b koşul 4, 4706)', async () => {
     const { ana, bil, e } = await bilesenli();
     await baslat(e, ana.ul.id);
     const r = await terminal(e, { tur: 'saglam', adet: 2 }, false);
     assert.equal(r.durum, 200, r.mesaj ?? '');
-    assert.ok((r.uyari ?? '').includes(ana.ul.lotNo), r.uyari ?? '');
+    assert.equal((r.uyari ?? '').includes('en eski lot'), false, r.uyari ?? '');
     const sarf = await sarfHareketleri(bil.ulParti, e);
     assert.deepEqual(await soy(ana.ul.id), sarf.map((h) => ({ ust: bil.ul.id, alt: ana.ul.id, tur: 'tuketim', m: '2.000', hareket: h.id })));
   });

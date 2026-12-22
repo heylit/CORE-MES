@@ -48,12 +48,12 @@ export const makineYetkinlikIhlali = (
 // Soru 185 a: sayımı yalnız emrin çalışan adımına başlamış ya da katılmış kişi yazar; düzeltme işlemi olan (yönetici, vardiya sorumlusu) da yazar.
 export const SAYIM_DUZELTME_ISLEMI = 'uretim-emirleri.sayim-duzelt' satisfies Islem;
 
-// 3337-2 a: iş adımı refakat kartı okutularak başlar; kartsız başlatmayı yalnız bu işlemi olan kişi gerekçeyle yapar.
+// 3337-2 a, 4706: kartsız başlatma kuralı Durdurur iken gerekçeyle başlatmak bu işlemi ister.
 export const KARTSIZ_BASLATMA_ISLEMI = 'uretim-emirleri.kartsiz-baslat' satisfies Islem;
 // 4213 karar 3: Üretim Terminali başlatma ve bitirme kurallarının kipini değiştirmek (yönetici ve üretim müdürü).
 export const TERMINAL_KURALI_ISLEMI = 'uretim-emirleri.terminal-kural' satisfies Islem;
 export const KARTSIZ_GEREKCE_AZAMI = 500;
-export const KARTSIZ_YETKI_YOK = 'Refakat kartı okutulmadan iş başlatmak yetkili kişinin işidir. Kartı okutun ya da yetkiliye başlattırın.';
+export const KARTSIZ_YETKI_YOK = 'Malzeme kartı okutulmadan iş başlatmak yetkili kişinin işidir. Kartı okutun ya da yetkiliye başlattırın.';
 export const KARTLA_GEREKCE_BIRDEN = 'Kart okutulduysa gerekçe yazılmaz.';
 export const KARTSIZ_GEREKCE_UZUN = `Gerekçe en çok ${KARTSIZ_GEREKCE_AZAMI} karakter olur.`;
 export function kartsizBaslatmaIhlali(

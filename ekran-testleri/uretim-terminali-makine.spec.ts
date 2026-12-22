@@ -102,9 +102,6 @@ test('4693 D2: emirde seçili olmayan makine etiketlidir; operatör gerekçe yaz
   await secici.getByRole('radio', { name: /ORN-CNC-T9/ }).click();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /İşi Başlat/ }).first().click();
-  const kart = page.getByRole('dialog', { name: 'Malzeme etiketini okut' });
-  await kart.getByPlaceholder(/RP 120/).fill('RP:5');
-  await kart.getByRole('button', { name: /Etiketle başlat/ }).click();
   const pencere = page.getByRole('dialog', { name: 'Bu iş şu kurala takıldı' });
   await expect(pencere).toContainText('Emirde seçili olmayan makine', { timeout: 15_000 });
   await expect(pencere.getByRole('button', { name: 'Gerekçeyle başlat' })).toBeDisabled();

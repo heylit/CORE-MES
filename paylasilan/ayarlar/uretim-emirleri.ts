@@ -39,15 +39,15 @@ export const URETIM_EMIRLERI_AYARLARI = {
     aciklama: 'Açıkken sipariş onaylanınca projesi ve her kalem partisi için taslak üretim emri açılır. Yürürlükte rotası olmayan kalemin emri "Rota bekliyor" diye adımsız açılır, rota yürürlüğe girince dolar. Kapalıyken proje ve emir elle açılır.',
   },
   // 4213 (karar 1, 3, 4, 6): Üretim Terminali başlatma ve bitirme engelleri. Arkon Ayarlar › Üretim › Terminal kuralları'ndan yalnız
-  // yönetici değiştirir (4273 madde 4); Sistem Ayarları salt okunur. 4273: 4271 alışma anahtarı kalktı, yerini yedi satır aldı (aşağıda);
+  // yönetici değiştirir (4273 madde 4); Sistem Ayarları salt okunur. Kartsız başlatma 4706'dan beri Uyarır kurulumludur: kart isteğe bağlı. 4273: 4271 alışma anahtarı kalktı, yerini yedi satır aldı (aşağıda);
   // hazırlık maddelerinin etkisi (CNC dahil) madde tablosundadır.
   'uretim-emirleri.terminal-kartsiz-baslatma': {
     modul: 'uretim-emirleri',
     tur: 'secim',
-    varsayilan: 'durdur',
-    secenekler: [{ deger: 'durdur', etiket: 'Durdur' }, { deger: 'sor', etiket: 'Sorarak geç' }],
-    baslik: 'Üretim Terminali: refakat kartı okutmadan başlatma',
-    aciklama: 'Durdur: kart okutulmadan iş başlamaz; yalnız kartsız başlatma yetkisi olan kişi gerekçeyle başlatır ya da telefondan izin verir. Sorarak geç: operatör de gerekçe yazarak başlatır; gerekçe, kişi ve an kart listesinde "Gerekçeli" olarak kalır.',
+    varsayilan: 'gec',
+    secenekler: GECIS_KIPLERI,
+    baslik: 'Üretim Terminali: malzemesi istasyonda görünmeyen işi kartsız başlatma',
+    aciklama: 'Malzemesi istasyonda olan iş kart okutmadan başlar; bu satır malzemesi istasyonda görünmeyen iş içindir; önceki adımdan gelecek parça kendi satırındadır. Durdurur: malzeme kartı okutulmadan başlamaz; yalnız kartsız başlatma yetkisi olan kişi gerekçeyle başlatır ya da telefondan izin verir. Gerekçeyle geç: operatör gerekçe yazarak başlatır. Uyarır: iş başlar. Geçiş, kişi ve an iş geçmişinde kalır.',
     degistirenEkran: TERMINAL_KURALLARI_EKRANI,
   },
   // 4697 (kullanıcı 22.12): bağımlı ya da örtülü sonraki adım, önceki adımın parçası eksikken başlar mı. İki neden ayrı satırdır; ikisi de

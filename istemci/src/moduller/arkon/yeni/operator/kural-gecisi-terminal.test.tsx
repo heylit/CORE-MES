@@ -73,13 +73,13 @@ describe('4213-2 terminal kipleri (Üretim Terminali)', () => {
     const istekler = await bagliCihazdaBaslat('durdur');
     expect(await screen.findByText(/UE-DENEME-88/, undefined, { timeout: 10000 })).toBeTruthy();
     await new Promise((r) => setTimeout(r, 700));
-    expect(screen.queryByRole('dialog', { name: 'Malzeme etiketini okut' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Malzeme kartını okut' })).toBeNull();
     expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(false);
   }, 40000);
 
   it.each(['sor', 'gec'])('makine ayrımı %s: ayrılmış makine kilitlenmez, başlatma kart sorusuna geçer (son söz sunucunun)', async (kip) => {
     await bagliCihazdaBaslat(kip);
-    expect(await screen.findByRole('dialog', { name: 'Malzeme etiketini okut' }, { timeout: 10000 })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'Malzeme kartını okut' }, { timeout: 10000 })).toBeTruthy();
     expect(screen.queryByText(/UE-DENEME-88/)).toBeNull();
   }, 40000);
 
@@ -134,10 +134,10 @@ describe('4213-2 terminal kipleri (Üretim Terminali)', () => {
     const baslat = within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }) as HTMLButtonElement;
     await waitFor(() => { expect(baslat.disabled).toBe(false); }, { timeout: 10000 });
     fireEvent.click(baslat);
-    const k = await screen.findByRole('dialog', { name: 'Malzeme etiketini okut' }, { timeout: 10000 });
+    const k = await screen.findByRole('dialog', { name: 'Malzeme kartını okut' }, { timeout: 10000 });
     if (kartla) {
       fireEvent.change(within(k).getByPlaceholderText(/RP 120/), { target: { value: 'RP:5' } });
-      fireEvent.click(within(k).getByRole('button', { name: /Etiketle başlat/ }));
+      fireEvent.click(within(k).getByRole('button', { name: /Kartla başlat/ }));
     } else {
       fireEvent.change(within(k).getByLabelText(/Kartsız başlatma gerekçesi/), { target: { value: 'ORN kart basılamadı' } });
       fireEvent.click(await within(k).findByRole('button', { name: /Kartsız başlat/ }));
@@ -188,7 +188,7 @@ describe('4213-2 terminal kipleri (Üretim Terminali)', () => {
     const baslat = within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }) as HTMLButtonElement;
     await waitFor(() => { expect(baslat.disabled).toBe(false); }, { timeout: 10000 });
     fireEvent.click(baslat);
-    const k = await screen.findByRole('dialog', { name: 'Malzeme etiketini okut' }, { timeout: 10000 });
+    const k = await screen.findByRole('dialog', { name: 'Malzeme kartını okut' }, { timeout: 10000 });
     fireEvent.change(within(k).getByLabelText(/Kartsız başlatma gerekçesi/), { target: { value: 'ORN kart basılamadı' } });
     fireEvent.click(await within(k).findByRole('button', { name: /Kartsız başlat/ }));
     fireEvent.click(await screen.findByRole('button', { name: DEVRAL }, { timeout: 15000 }));

@@ -23,6 +23,8 @@ export interface Is extends Order {
   acks?: Record<string, UyariOnayi>;
   kart?: number | null;
   // 3337-2 a: kart yokken yetkilinin yazdığı kartsız başlatma gerekçesi; başlatma kaydıyla sunucuya gider.
+  // 4706: kartı kişi okutmadı ya da seçmedi, terminal istasyondaki tek malzemeden buldu.
+  kartSistemden?: boolean;
   kartsizGerekce?: string | null;
   // 3771 a: yetkilinin telefondan verdiği kartsız başlatma izni; başlatma kaydıyla sunucuya gider, sunucu bir kez kullandırır.
   kartsizIzinId?: number | null;

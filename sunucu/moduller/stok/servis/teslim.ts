@@ -120,7 +120,7 @@ export async function sepeteEkle(db: Db, kisiId: number, g: SepetEkleKomutu): Pr
   let refakatPartisiId: number | null = null, hedefKonumId: number | null = null, kartEmriId: number | null = null, kart: RefakatPartisiHam | null = null;
   if (g.refakatPartisiId != null) {
     const r = await sorgular.etkinRefakatPartisiBul(db, g.refakatPartisiId);
-    if (!r) throw dogrulama('Refakat kartı bulunamadı.', 'refakatPartisiId');
+    if (!r) throw dogrulama('Malzeme kartı bulunamadı.', 'refakatPartisiId');
     if (g.kaynakKonumId === undefined) throw dogrulama('Kartla sepete ekleme kartın bir satırından yapılır.', 'kaynakKonumId');
     // 4620 D4b: üretim lotunun kartında parti lotun kendi partisidir (kaynak LT değil); yoldaki ya da stoksuz lot sepete girmez.
     if (r.uretimLotNo !== null) await lotTeslimPartisi(db, r.id, { malzemeId: g.malzemeId, partiId, uretimEmriId: undefined });
@@ -148,7 +148,7 @@ export async function sepeteEkle(db: Db, kisiId: number, g: SepetEkleKomutu): Pr
     if (istek.istasyonId === null) throw dogrulama('İstasyonsuz istek kişiye teslim edilir; sepete bağlanmaz.', 'istekId');
     if (g.hedef && !('istasyonId' in g.hedef && g.hedef.istasyonId === istek.istasyonId)) throw dogrulama('İsteğin sepet satırı isteğin istasyonuna gider.', 'hedef');
     // Emre giden lotlu hammaddenin kartı gönderimde kendiliğinden açılır (3337, 4595 a); okutulan kart başka emrinse reddedilir.
-    if (istek.uretimEmriId !== null && refakatPartisiId !== null && kartEmriId !== istek.uretimEmriId) throw dogrulama('Malzeme isteği refakat kartının emrine ait değil.', 'refakatPartisiId');
+    if (istek.uretimEmriId !== null && refakatPartisiId !== null && kartEmriId !== istek.uretimEmriId) throw dogrulama('Malzeme isteği malzeme kartının emrine ait değil.', 'refakatPartisiId');
     istekId = istek.id;
     hedefKonumId = await istasyonKonumuBul(db, istek.istasyonId, 'hedef');
   }
@@ -705,7 +705,7 @@ export async function teslimOku(db: Db, id: number): Promise<TeslimCevabi> {
 // 4404 D6: kartın malzeme akışı (teslim zinciri); okuma /iz ile aynı yetkide.
 export async function refakatTeslimZinciri(db: Db, id: number): Promise<TeslimZinciriCevabi> {
   const r = await sorgular.refakatPartisiBul(db, id);
-  if (!r) throw bulunamadi('Refakat kartı bulunamadı.');
+  if (!r) throw bulunamadi('Malzeme kartı bulunamadı.');
   const sec = teslimZinciriSecimi(r, await sorgular.emrinRefakatPartileri(db, r.uretimEmriId));
   const satirlar = await sorgular.emrinTeslimZinciri(db, r.uretimEmriId, sec.haricPartiler, TESLIM_ZINCIRI_SINIRI);
   const gosterilen = satirlar.slice(0, TESLIM_ZINCIRI_SINIRI);
@@ -965,7 +965,7 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
       const kartliYolda = p ? await kartaBagliYoldakiler(db, k, p.id) : [];
       if (kartliYolda.length > 0) {
         if (bulunan?.tur !== 'malzeme' || !bulunan.yerler.some((y) => !kartPayliSatir(y.tur, y.statuId))) {
-          throw dogrulama(`Bu malzeme ${kartliYolda[0]!.etiket ?? 'bir'} refakat kartına bağlı; teslim almak için kartı okutun.`, 'kod');
+          throw dogrulama(`Bu malzeme ${kartliYolda[0]!.etiket ?? 'bir'} malzeme kartına bağlı; teslim almak için kartı okutun.`, 'kod');
         }
         bulunan = { ...bulunan, kartliYolda };
       }
@@ -1070,11 +1070,11 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
   if (c === null) return { tur: 'bilinmiyor', kod: ham.trim() };
   return c.tur === 'eski-kart' || c.tur === 'teslim' ? c : stokluCevap(c);
 }
-// 4404 D5 (Risk k3, k5): terminal işi malzeme etiketiyle başlatırken etiket başlatılan emrin refakat kartına çevrilir; başlatma bugünkü kart
+// 4404 D5 (Risk k3, k5): terminal işi malzeme etiketiyle başlatırken etiket başlatılan emrin malzeme kartına çevrilir; başlatma bugünkü kart
 // yoluyla gider ve kartı orada yeniden denetler (bu okuma yalnız aramadır). Kart başlatılan emrindir, yakın emrin etiketinde de.
 export async function teslimBaslatmaKarti(db: Db, k: Kullanici, g: { kod: string; uretimEmriId: number; isEmriId: number }): Promise<BaslatmaKartiCevabi> {
   const t = kodTuru(g.kod);
-  if (t.tur !== 'teslim') throw dogrulama('Malzeme etiketi değil; malzeme etiketini ya da refakat kartını okutun.', 'kod');
+  if (t.tur !== 'teslim') throw dogrulama('Malzeme etiketi değil; malzeme kartını ya da etiketini okutun.', 'kod');
   const ts = t.bicim === 'kimlik' ? await sorgular.teslimBul(db, Number(t.deger)) : await sorgular.teslimNoyla(db, t.deger);
   if (!ts) throw dogrulama('Malzeme etiketi bulunamadı.', 'kod');
   const adim = (await emirAdimlari(db, [g.uretimEmriId])).find((a) => a.isEmriId === g.isEmriId);
@@ -1089,9 +1089,10 @@ export async function teslimBaslatmaKarti(db: Db, k: Kullanici, g: { kod: string
   });
   if (engel !== null) throw dogrulama(engel, 'kod');
   const kartlar = (await sorgular.emrinRefakatPartileri(db, g.uretimEmriId)).filter((r) => r.durum === 'acik' && r.birlestigiRefakatPartisiId === null);
-  const sec = teslimdenKart(ts.partiId, kartlar);
-  if (sec === 'birden') throw dogrulama(`Bu emrin ${String(kartlar.filter((r) => r.partiId !== null).length)} refakat kartı var; hangisiyle çalışıldığını kartı okutarak seçin.`, 'kod');
-  if (sec === null) throw dogrulama('Bu emrin açık refakat kartı yok; depo kartı açsın ya da yetkili gerekçeyle başlatsın.', 'kod');
+  const partininKarti = ts.partiId === null ? null : (await sorgular.partiKaynagi(db, ts.partiId))?.refakatPartisiId ?? null;
+  const sec = teslimdenKart(ts.partiId, kartlar, partininKarti === null ? null : (await sorgular.etkinRefakatPartisiBul(db, partininKarti))?.id ?? null);
+  if (sec === 'birden') throw dogrulama(`Bu emrin ${String(kartlar.filter((r) => r.partiId !== null).length)} malzeme kartı var; hangisiyle çalışıldığını kartı okutarak seçin.`, 'kod');
+  if (sec === null) throw dogrulama('Bu emrin açık malzeme kartı yok; depo malzemeyi emre versin ya da iş kartsız başlatılsın.', 'kod');
   const r = (await refakatPartileriCevir(db, kartlar.filter((x) => x.id === sec.id)))[0]!;
   return { refakatPartisiId: r.id, etiket: r.etiket, teslimNo: ts.no };
 }
@@ -1503,8 +1504,8 @@ export async function kartlaAl(db: Db, k: Kullanici, id: number, g: KartlaAlGovd
   const onceki = await sorgular.teslimKaynaktan(db, kaynakKimligi);
   if (onceki) return teslimOku(db, onceki.id);
   const r = await sorgular.etkinRefakatPartisiBul(db, id);
-  if (!r) throw bulunamadi('Refakat kartı bulunamadı.');
-  if (r.durum !== 'acik') throw cakisma('Refakat kartı iptal edilmiş.');
+  if (!r) throw bulunamadi('Malzeme kartı bulunamadı.');
+  if (r.durum !== 'acik') throw cakisma('Malzeme kartı iptal edilmiş.');
   const statuId = g.statuId === null ? null : Number(g.statuId);
   const partiId = Number(g.partiId);
   const satir = (await refakatKartSatirlari(db, r.id)).find((x) => x.konumId === Number(g.konumId) && x.partiId === partiId && x.statuId === statuId && x.kaliteDurumu === 'serbest');

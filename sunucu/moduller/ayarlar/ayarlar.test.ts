@@ -277,7 +277,7 @@ describe('ayarlar (gerçek PostgreSQL)', () => {
     // 4213: Üretim Terminali kuralları yalnız Arkon Ayarlar › Üretim'den (uretim-emirleri.terminal-kural) yazılır.
     const terminal = await degistir('sor', yonetici, 'uretim-emirleri.terminal-kartsiz-baslatma');
     assert.equal(terminal.statusCode, 422, terminal.body);
-    assert.equal(await vt().tx((db) => sistemAyariOku(db, 'uretim-emirleri.terminal-kartsiz-baslatma')), 'durdur');
+    assert.equal(await vt().tx((db) => sistemAyariOku(db, 'uretim-emirleri.terminal-kartsiz-baslatma')), 'gec', '4706: ayar satırı yokken Uyarır');
     const red = await degistir('bolme-kat-goz', yonetici, 'atolye.raf-kodlama');
     assert.equal(red.statusCode, 422, red.body);
     assert.match((red.json() as { mesaj: string }).mesaj, /Sistem Ayarları > Modül ayarları > Stok ekranından/);
