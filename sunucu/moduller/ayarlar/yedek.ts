@@ -177,9 +177,9 @@ const EN_UZUN_MS = 2 * 60 * 60 * 1000;
 const NABIZ_MS = 1000;
 const YARIM_EKI = '.yarim';
 const YARIM_SAKLAMA_MS = 24 * 60 * 60 * 1000;
-// Geri yüklemenin (araclar/guncelleyici.ts yedegiGeriYukle) yedeğin yanına yazdığı geçici dosyalar; ikisi bütün veritabanını
-// şifresiz taşır. Süreç yarıda kesilirse (elektrik, zorla kapatma) kalırlar.
-const GERI_YUKLEME_EKLERI = ['.cozulmus', '.geri.sql', '.bosalt.sql'];
+// Geri yüklemenin (araclar/guncelleyici.ts yedegiGeriYukle) yedeğin yanına yazdığı geçici dosyalar; ikisi (.cozulmus, .geri.sql) bütün
+// veritabanını şifresiz taşır. Süreç yarıda kesilirse (elektrik, zorla kapatma) kalırlar.
+const GERI_YUKLEME_EKLERI = ['.cozulmus', '.geri.sql', '.bosalt.sql', '.liste'];
 const HATA_METNI_EN_UZUN = 300;
 
 async function acikDizin(dizin: string | null): Promise<string | null> {
