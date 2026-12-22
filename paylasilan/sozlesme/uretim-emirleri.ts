@@ -1901,6 +1901,8 @@ export const adimMatrisiCevabi = z.object({
     revizyon: z.string().nullable().optional(),
     sonGuncelleme: zamanSemasi.nullable().optional(),
     sonDurum: z.lazy(() => sonDurumSemasi).nullable().optional(),
+    // 4711: emir beklemede (3050). İsteğe bağlı: eski istemci verisi geçerli kalır.
+    beklemede: z.boolean().optional(),
     adimlar: z.array(z.object({
       isEmriId: KIMLIK,
       opNo: z.number().int(),
@@ -1915,6 +1917,14 @@ export const adimMatrisiCevabi = z.object({
       elle: z.object({ statu: adimStatusu, not: z.string().nullable(), kisiAdi: z.string().nullable(), zaman: zamanSemasi }).nullable(),
       // 3741: hücrede "şablondan N fark": bu operasyona özel şablon farkları ile elle eklenen (şablon dışı) hazırlık maddelerinin toplamı.
       sablondanFark: z.number().int().nonnegative(),
+      // 4711: Hazırlık listesi adımın yerini, canlı plandaki başlangıcını, beklediği önceki adımları (iş emri) ve açık tedariğini gösterir.
+      // Yer ya da plan yoksa null; fason adımın makinesi ve firması yazılmaz. İsteğe bağlı: eski istemci verisi geçerli kalır.
+      istasyon: z.string().nullable().optional(),
+      makine: z.string().nullable().optional(),
+      fason: z.boolean().optional(),
+      planBaslangic: zamanSemasi.nullable().optional(),
+      beklenen: z.array(KIMLIK).optional(),
+      tedarik: z.array(adimTedarikSemasi).optional(),
       // 3738: adımın hazırlık maddeleri (hâl elle değeri içerir, ham içermez); elle: açık elle onay ('hazir') ya da elle "hazır değil" ('eksik').
       maddeler: z.array(z.object({
         madde: hazirlikMaddesi, hal: hazirlikHaliSemasi, ham: hazirlikHaliSemasi,

@@ -2826,14 +2826,14 @@ export function adimSistemStatusu(g: AdimStatuGirdisi): { statu: AdimStatusu; ne
 
 // Önceki adım: dal öncülleri varsa onlar, yoksa sıraca önceki adımlar. Bekleyen bağımlılıkta öncül bitmeli, akışlıda başlamış olmalı;
 // bağımsız adım beklemez.
-export function oncekiBekleniyor(
-  adim: { sira: number; bagimlilik: 'bekleyen' | 'akisli' | 'bagimsiz'; oncul: readonly number[] | null },
-  hepsi: readonly { id: number; sira: number; durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal' }[],
-): boolean {
-  if (adim.bagimlilik === 'bagimsiz') return false;
+interface BeklenebilenAdim { id: number; sira: number; durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal' }
+interface BekleyenAdim { sira: number; bagimlilik: 'bekleyen' | 'akisli' | 'bagimsiz'; oncul: readonly number[] | null }
+export function beklenenAdimlar(adim: BekleyenAdim, hepsi: readonly BeklenebilenAdim[]): number[] {
+  if (adim.bagimlilik === 'bagimsiz') return [];
   const oncekiler = adim.oncul === null ? hepsi.filter((h) => h.sira < adim.sira) : hepsi.filter((h) => adim.oncul?.includes(h.id));
-  return adim.bagimlilik === 'bekleyen' ? oncekiler.some((o) => o.durum !== 'tamam') : oncekiler.some((o) => o.durum === 'bekliyor');
+  return oncekiler.filter((o) => (adim.bagimlilik === 'bekleyen' ? o.durum !== 'tamam' : o.durum === 'bekliyor')).map((o) => o.id);
 }
+export const oncekiBekleniyor = (adim: BekleyenAdim, hepsi: readonly BeklenebilenAdim[]): boolean => beklenenAdimlar(adim, hepsi).length > 0;
 
 // Açık elle statü: iş emrinin son satırı 'yaz' ve yazıldığı andaki sistem statüsü bugünküyle aynıysa. Sistem statüsü değişince düşer.
 export function acikElleStatu<T extends { olay: 'yaz' | 'kaldir'; sistemStatusu: string | null }>(defter: readonly T[], sistem: AdimStatusu): T | null {

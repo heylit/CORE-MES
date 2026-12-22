@@ -334,6 +334,9 @@ async function paralelAlanlari(db: Db, satirlar: readonly EmirSatiri[]): Promise
 export type PlanZamaniCozucusu = (db: Db, isEmriIdleri: readonly number[]) => Promise<{ isEmriId: number; baslangic: string; bitis: string }[]>;
 let planZamani: PlanZamaniCozucusu | null = null;
 export function planZamaniCozucusuKaydet(cozucu: PlanZamaniCozucusu | null): void { planZamani = cozucu; }
+// 4711: iş emrinin canlı plandaki başlangıcı; yerleşimi olmayan iş emri haritada yoktur.
+export const planBaslangiclari = async (db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, string>> =>
+  new Map((planZamani === null || isEmriIdleri.length === 0 ? [] : await planZamani(db, isEmriIdleri)).map((p) => [p.isEmriId, p.baslangic]));
 
 interface ListeEki { planBaslangic: string | null; planBitis: string | null; termin: string | null; musteriTermini: string | null; kapanis: string | null; hataliAdet: number | null }
 
