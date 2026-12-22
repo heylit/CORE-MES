@@ -76,3 +76,8 @@ export async function kuralBugunSayilari(db: Db, kuralId: number, gunBasi: strin
     [kuralId, gunBasi]);
   return new Map(r.map((x) => [x.kisiId, x.n]));
 }
+
+export async function roluSecenKuralSayisi(db: Db, rolId: number): Promise<number> {
+  const r = await db.tek<{ n: number }>('SELECT count(*)::int AS n FROM bildirim_kurali WHERE $1 = ANY(rol_idleri)', [rolId]);
+  return r?.n ?? 0;
+}

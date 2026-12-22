@@ -518,7 +518,7 @@ describe('uretim-emirleri adım durumu (2893, gerçek PostgreSQL)', () => {
 
   // 3249-2 a: türlü kontrol ve ofis kanıtı (Risk K3), Üretim Hazırlık ek maddeleri (K1, iki yetki), "Şablona da ekle" (K2), K5.
   const rolKur = async (kod: string, islemler: readonly string[]): Promise<void> => {
-    const rol = await o().sahip.tek<{ id: number }>("INSERT INTO rol (kod, ad) VALUES ($1, 'Deneme') RETURNING id", [kod]);
+    const rol = await o().sahip.tek<{ id: number }>("INSERT INTO rol (kod, ad) VALUES ($1, 'Deneme ' || $1) RETURNING id", [kod]);
     for (const i of islemler) await o().sahip.sorgu('INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, $2)', [rol?.id, i]);
     await kisiEkle(kod, kod);
   };

@@ -268,3 +268,10 @@ export function ayarYaz(db: Db, onek: string | null, surum: number, kisiId: numb
     [onek, kisiId, surum],
   );
 }
+
+// Rolü dolduran ya da onaylayan olarak seçen şablonlar. Arşiv sayılmaz: arşivlenen şablon düzenlenemez, rol ondan çıkarılamazdı.
+export async function roluSecenSablonSayisi(db: Db, rolId: number): Promise<number> {
+  const r = await db.tek<{ n: number }>(
+    `SELECT count(*)::int AS n FROM formlar_sablon WHERE durum <> 'arsiv' AND ($1 = ANY(dolduran_roller) OR $1 = ANY(onaylayan_roller))`, [rolId]);
+  return r?.n ?? 0;
+}

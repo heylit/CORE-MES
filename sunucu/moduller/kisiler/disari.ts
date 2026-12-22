@@ -97,6 +97,10 @@ export function rolSecenekleri(db: Db): Promise<{ id: number; kod: string; ad: s
   return rolKodSatirlari(db);
 }
 
+// Rolü yabancı anahtarsız tutan modül (dizi sütunu, ayar metni) sayacını kablolamada bağlar; ekrandan rol silme bunları sorar (4692).
+export { rolKullanimiKaydet } from './ozel-rol/servis.ts';
+export type { RolKullanimSayaci } from './ozel-rol/servis.ts';
+
 // Kişinin rolleri (kimlik, kod, yönetici bayrağı); rol başına yetki boyutu tutan modül (ortak-dosyalar klasör yetkisi, ADR 0030)
 // kişinin düzeyini bundan çözer. Kişiye verilen ek işlem rol değildir, girmez. Yetki denetlemez: çağıran uç denetler.
 export function kisininRolleri(db: Db, kisiId: number): Promise<{ id: number; kod: string; yonetici: boolean }[]> {

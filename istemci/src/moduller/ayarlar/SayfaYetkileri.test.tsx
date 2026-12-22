@@ -17,7 +17,8 @@ const LISTE = {
 } satisfies KisiEkIslemleriCevabi;
 const ROLLER = {
   islemler: ISLEMLER,
-  roller: [{ id: 7, ad: 'Depo', yonetici: false, islemler: ['sayfa.stok', 'stok.giris'] }, { id: 1, ad: 'Sistem Yöneticisi', yonetici: true, islemler: ISLEMLER }],
+  roller: [{ id: 7, ad: 'Depo', yonetici: false, islemler: ['sayfa.stok', 'stok.giris'], yerlesik: true, acilisSayfasi: null, baslangicRolId: null, surum: 1 },
+    { id: 1, ad: 'Sistem Yöneticisi', yonetici: true, islemler: ISLEMLER, yerlesik: true, acilisSayfasi: null, baslangicRolId: null, surum: 1 }],
 } satisfies RolIslemleriCevabi;
 const DUZENLER: Islem[] = ['kisiler.rol-yonet', 'ayarlar.yaz'];
 

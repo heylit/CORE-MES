@@ -251,15 +251,13 @@ describe('ekip çağrısı yönlendirmesi (298 a, gerçek PostgreSQL)', () => {
     else assert.equal(baska.durum, 400);
   });
 
-  test('silinen rol yönlendirmeden düşer', async () => {
-    const id = await o().sahip.tx(async (db) => {
-      const r = await db.tek<{ id: number }>("INSERT INTO rol (kod, ad) VALUES ('cy_gecici', 'Geçici') RETURNING id");
-      if (!r) throw new Error('rol açılamadı');
-      await db.sorgu("INSERT INTO bildirim_cagri_alicisi (ekip, rol_id) VALUES ('amir', $1)", [r.id]);
-      await db.sorgu('DELETE FROM rol WHERE id = $1', [r.id]);
-      return r.id;
-    });
-    assert.ok(!(await ekipSatiri('amir')).rolIdleri.includes(id));
+  test('yönlendirmede alıcı olan rol silinemez; yönlendirmeden çıkınca silinir', async () => {
+    const id = (await o().sahip.tek<{ id: number }>("INSERT INTO rol (kod, ad) VALUES ('cy_gecici', 'Geçici') RETURNING id"))!.id;
+    await o().sahip.sorgu("INSERT INTO bildirim_cagri_alicisi (ekip, rol_id) VALUES ('amir', $1)", [id]);
+    await assert.rejects(o().sahip.sorgu('DELETE FROM rol WHERE id = $1', [id]), (h: { constraint?: string }) => h.constraint === 'bildirim_cagri_alicisi_rol_fk');
+    assert.ok((await ekipSatiri('amir')).rolIdleri.includes(id));
+    await o().sahip.sorgu('DELETE FROM bildirim_cagri_alicisi WHERE rol_id = $1', [id]);
+    await o().sahip.sorgu('DELETE FROM rol WHERE id = $1', [id]);
   });
 
   test('ekip listesi sözleşme, yönlendirme ve duruş nedeni kısıtında aynıdır (ayarcı 298 b)', async () => {

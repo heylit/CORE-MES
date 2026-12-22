@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { GENIS_MENU, MENU_SINIRI, ROL_GORUNUMLERI, etkinGorunum, seritRolGorunurMu } from './rol-gorunumleri.ts';
+import { GENIS_MENU, MENU_SINIRI, ROL_GORUNUMLERI, TAM_GORUNUM, etkinGorunum, gorunumRolKodlari, seritRolGorunurMu } from './rol-gorunumleri.ts';
 import { SAYFALAR, menudeGorunur } from './sayfalar.ts';
 import { ROL_KODLARI, YONETICI_ROLU, rolunIslemleri, type RolKodu } from '../araclar/yetki-beklentisi.ts';
 
@@ -59,6 +59,13 @@ describe('rol görünümleri (1390 a)', () => {
     assert.ok(mudur.sayfalar !== null);
     assert.ok(mudur.kartlar?.has('finans-yonetim-nakit'));
     assert.equal(mudur.kartlar?.has('arkon-ozetim'), false);
+  });
+
+  test('görünüm kodları (4692): ayrı alan varsa o, yoksa rol kodları; rol bilgisi yoksa tanımsız kalır', () => {
+    assert.deepEqual(gorunumRolKodlari({ roller: ['ozel_a_9'], gorunumRolleri: ['depo'] }), ['depo']);
+    assert.deepEqual(gorunumRolKodlari({ roller: ['depo'] }), ['depo']);
+    assert.equal(gorunumRolKodlari({}), undefined);
+    assert.equal(etkinGorunum(gorunumRolKodlari({ roller: ['ozel_a_9'] })), TAM_GORUNUM);
   });
 
   test('rol panosu kaynakları (kart 1585, 1773): rol yalnız kendi listesiyle yeni düzene geçer; her rolün listesi var; tanımsız rol ve yönetici tam', () => {

@@ -43,7 +43,15 @@ export const eksikBilgiOzetiCevabi = z.object({ eksik: z.number().int(), sicilsi
 export const rollerCevabi = z.object({ roller: z.array(rolSemasi) });
 
 // Yetki matrisi: rolün fiilen verdiği kayıtlı işlemler (bayraklı rol bütün kayıtlı işlemleri verir).
-export const rolIslemleriSemasi = rolSemasi.extend({ islemler: z.array(z.string()) });
+export const rolIslemleriSemasi = rolSemasi.extend({
+  islemler: z.array(z.string()),
+  // Yerleşik rolün adı değişmez, rol silinmez; yalnız ekrandan açılan rol düzenlenir ve silinir (4692).
+  yerlesik: z.boolean(),
+  acilisSayfasi: z.string().nullable(),
+  // Kopyalandığı rol; boş açılmışsa ya da o rol silinmişse null. Bağ yalnız farkı göstermek içindir, yetki taşımaz.
+  baslangicRolId: KIMLIK.nullable(),
+  surum: surumSemasi,
+});
 export const rolIslemleriCevabi = z.object({ islemler: z.array(z.string()), roller: z.array(rolIslemleriSemasi) });
 
 // Kişiye ek işlem (kart #1233): rolden gelenler salt okunur, ek işlemler kişiye ayrıca verilmiştir; ikisinin birleşimi kişinin yetkisidir.
@@ -59,6 +67,15 @@ export const kisiEkIslemleriCevabi = z.object({
 
 export const kisiParametresi = z.object({ id: z.coerce.number<number>().pipe(KIMLIK) });
 export const rolParametresi = z.object({ id: z.coerce.number<number>().pipe(KIMLIK) });
+
+export const ROL_ADI_EN_FAZLA = 60;
+const rolAdi = z.string().trim().min(1).max(ROL_ADI_EN_FAZLA);
+const rolAcilisSayfasi = z.string().max(100).regex(/^\/[a-z0-9-]+(\/[a-z0-9-]+)*$/).nullable();
+// strict: yönetici bayrağı, yerleşiklik, kod ve görünüm gövdeyle verilemez; verilmeye çalışılırsa sessizce atılmaz, 400 döner.
+export const rolEkleGovdesi = z.strictObject({ ad: rolAdi, baslangicRolId: KIMLIK.nullable(), acilisSayfasi: rolAcilisSayfasi });
+export const rolDuzenleGovdesi = z.strictObject({ ...beklenenSurum, ad: rolAdi, acilisSayfasi: rolAcilisSayfasi });
+export const rolEkleCevabi = rolIslemleriCevabi.extend({ rolId: KIMLIK });
+
 // Hedef durumu söyler (ver ya da al): aynı komut ikinci kez gelirse sonuç değişmez, sürüm gerekmez.
 export const rolIslemiGovdesi = z.object({ islem: z.string().max(100), verildi: z.boolean() });
 // Hedef durumu söyler (al ya da geri ver); rolIslemiGovdesi gibi yinelenebilir.
@@ -135,6 +152,9 @@ export type EksikBilgiOzetiCevabi = z.output<typeof eksikBilgiOzetiCevabi>;
 export type KisilerCevabi = { kisiler: Omit<KisiOzeti, 'surum'>[] };
 export type RollerCevabi = z.output<typeof rollerCevabi>;
 export type RolIslemleriCevabi = z.output<typeof rolIslemleriCevabi>;
+export type RolEkleGovdesi = z.input<typeof rolEkleGovdesi>;
+export type RolEkleCevabi = z.output<typeof rolEkleCevabi>;
+export type RolDuzenleGovdesi = z.input<typeof rolDuzenleGovdesi>;
 export type RolGovdesi = z.input<typeof rolGovdesi>;
 export type RolIslemiGovdesi = z.input<typeof rolIslemiGovdesi>;
 export type KisiEkIslemleriCevabi = z.output<typeof kisiEkIslemleriCevabi>;
