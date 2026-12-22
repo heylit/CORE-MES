@@ -22,11 +22,16 @@ test('matristen emir açılır, adımlar ve sayaç görünür, adım ayrıntıs�
   await expect(tablo.getByRole('row').nth(1)).toBeVisible();
   await expect(page.getByRole('list', { name: 'Adım özeti' })).toBeVisible();
 
-  const ac1 = tablo.getByRole('button', { name: /^OP \d+ .* ayrıntısı$/ }).first();
-  // 3581 Test B1: tablo kapsayıcısından geniş olmaz (kapalı ve açık satırda), açma düğmesi kesilmez.
+  const ac1 = tablo.getByRole('button', { name: /^(Aç|Kapat): OP \d+$/ }).first();
+  // 4678: tablo kendi kabında yana kayar; açılan ayrıntı kabın görünen genişliğine sığar, sayfa taşmaz.
   const tasmaz = async (): Promise<void> => {
-    const t = await page.evaluate(() => { const k = document.querySelector('.tc-at-kap'); const tb = k?.querySelector('table'); return { kap: k?.clientWidth ?? 0, tablo: tb?.scrollWidth ?? 0 }; });
-    expect(t.tablo, 'tablo kapsayıcıdan geniş olmaz').toBeLessThanOrEqual(t.kap);
+    const t = await page.evaluate(() => {
+      const kap = document.querySelector('.tc-at .tc-tablo-kap');
+      return { kap: kap?.clientWidth ?? 0, acilim: kap?.querySelector('.tc-at-acilim')?.getBoundingClientRect().width ?? 0, sayfa: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+    });
+    expect(t.kap).toBeGreaterThan(0);
+    expect(t.acilim, 'ayrıntı tablonun görünen genişliğine sığar').toBeLessThanOrEqual(t.kap);
+    expect(t.sayfa, 'sayfa yatay taşmaz').toBeLessThanOrEqual(0);
   };
   await tasmaz();
   await ac1.click();
@@ -75,14 +80,14 @@ test.describe('müdür, açılan satır', () => {
   test('satır açılır, madde ekleme penceresi açılıp kapanır, sayfa taşmaz', async ({ page, ag, ac }) => {
     await emriAc(page, ac);
     const tablo = page.getByRole('table');
-    const ac1 = tablo.getByRole('button', { name: /^OP \d+ .* ayrıntısı$/ }).first();
+    const ac1 = tablo.getByRole('button', { name: /^(Aç|Kapat): OP \d+$/ }).first();
     await ac1.click();
     await expect(ac1).toHaveAttribute('aria-expanded', 'true');
     const madde = tablo.getByRole('button', { name: 'Madde', exact: true }).first();
     await expect(madde).toBeVisible();
     const genislik = page.viewportSize()?.width ?? 0;
     // OP kodu tek satırdır (Arayüz K1): kodun yüksekliği bir satırı geçmez.
-    const kod = tablo.locator('.tc-at-op .tc-emir-kod').first();
+    const kod = tablo.locator('td[data-sutun="op"] .tc-emir-kod').first();
     const satir = await kod.evaluate((e) => parseFloat(getComputedStyle(e).lineHeight) || e.getBoundingClientRect().height);
     expect((await kod.boundingBox())?.height ?? 0).toBeLessThanOrEqual(satir + 1);
     if (genislik < 1024) expect((await madde.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
@@ -130,7 +135,7 @@ test.describe('müdür, türlü kontrol', () => {
     });
     await emriAc(page, ac);
     const tablo = page.getByRole('table');
-    await tablo.getByRole('button', { name: /^OP \d+ .* ayrıntısı$/ }).first().click();
+    await tablo.getByRole('button', { name: /^(Aç|Kapat): OP \d+$/ }).first().click();
     await expect(tablo.getByText(/25,07 mm · sınır dışı \(\+0,02\)/).filter({ visible: true })).toBeVisible();
     await expect(tablo.getByRole('radiogroup', { name: 'ORN çapak durumu' })).toBeVisible();
     await expect(tablo.getByRole('button', { name: 'Fotoğraf ekle' })).toBeVisible();

@@ -140,7 +140,7 @@ describe('Adım Durumu (2893, 3581): tek tablo', () => {
     });
     ac(ekran, '/adim-durumu?emir=5');
     // 4285: elle hazır madde satırda çip değildir; ayrıntı satırın düğmesiyle açılır, madde orada elle değeriyle üsttedir.
-    fireEvent.click(await screen.findByRole('button', { name: 'OP 20 CNC freze ayrıntısı' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Aç: OP 20' }));
     const bolge = await screen.findByRole('region', { name: /OP 20 CNC freze ayrıntısı/ });
     fireEvent.click(within(bolge).getByRole('button', { name: 'Elle değiştir… Malzeme (girdi stoğu)' }));
     const kutu = await within(bolge).findByRole('group', { name: /elle değiştir/ });
@@ -177,7 +177,7 @@ describe('Adım Durumu (2893, 3581): tek tablo', () => {
       'POST /adimli-emirler/5/is-emirleri/52/statu-kaldir': () => json(200, CEVAP),
     });
     ac(ekran, '/adim-durumu?emir=5');
-    fireEvent.click(await screen.findByRole('button', { name: /OP 20 CNC freze ayrıntısı/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Aç: OP 20' }));
     const durum = await screen.findByRole('region', { name: 'OP 20 durum' });
     fireEvent.click(within(durum).getByRole('button', { name: 'Otomatiğe dön' }));
     await waitFor(() => expect(istekler.filter((i) => i.yontem === 'POST')).toHaveLength(1));
@@ -232,8 +232,8 @@ const SADE = {
 const sadeYollar = { ...yollar, 'GET /adimli-emirler/5/adim-durumu': () => json(200, SADE) };
 const satir = async (op: number) => {
   const tablo = await screen.findByRole('table');
-  const s = within(tablo).getAllByRole('row').find((r) => within(r).queryByRole('rowheader', { name: String(op) }) !== null);
-  if (s === undefined) throw new Error(`OP ${String(op)} satırı yok`);
+  const s = tablo.querySelector<HTMLElement>(`tr[data-satir="${String(op)}"]`);
+  if (s === null) throw new Error(`OP ${String(op)} satırı yok`);
   return s;
 };
 
@@ -265,7 +265,7 @@ describe('4285: Adımlar ve hazırlık satırı sade', () => {
     expect(within(s).getByText('İptal')).toBeTruthy();
     expect(within(s).getByText('Adım iptal edildi')).toBeTruthy();
     expect(within(s).queryByRole('group', { name: /eksik hazırlık/ })).toBeNull();
-    expect(s.getAttribute('data-obek')).toBe('iptal');
+    expect(s.getAttribute('data-tur')).toBe('iptal');
   });
 
   it('hepsi hazır adımda yalnız sayı; gereken maddesi olmayan adımda "Bu adımda madde yok"', async () => {
@@ -322,7 +322,7 @@ describe('4285: Adımlar ve hazırlık satırı sade', () => {
     expect(within(ozet).getByText('Başlayabilir').closest('li')?.textContent).toContain('0');
     expect(within(ozet).getByText('Üretimde')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Süzgeci kaldır' }));
-    expect(within(screen.getByRole('table')).getAllByRole('rowheader')).toHaveLength(6);
+    expect(screen.getByRole('table').querySelectorAll('tr[data-satir]')).toHaveLength(6);
     expect(within(ozet).queryByText('Başlayabilir')).toBeNull();
   });
 });

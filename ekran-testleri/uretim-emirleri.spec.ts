@@ -183,14 +183,14 @@ test.describe('yönetici', () => {
   test('adım tablosunda uzun durum hücresi adı sıkıştırmaz, rozet kesilmez', async ({ page, ag, ac }) => {
     await ac('/uretim-emirleri/2?sekme=adimlar');
     const panel = page.getByRole('tabpanel', { name: 'Adımlar ve hazırlık' });
-    const adlar = panel.locator('td.tc-at-adim');
+    const adlar = panel.locator('td').filter({ has: page.locator('.tc-at-adim'), visible: true });
     await expect(adlar.first()).toBeVisible();
     // Ön koşul: örnek veride uzun durum hücreli satır var; yoksa test hiçbir şeyi sınamaz.
-    await expect(panel.locator('tr.tc-at-satir').filter({ hasText: 'Dış üretim' }).first()).toBeVisible();
+    await expect(panel.locator('tr[data-satir]').filter({ hasText: 'Dış üretim' }).first()).toBeVisible();
     const genislikler = await adlar.evaluateAll((l) => l.map((e) => Math.round(e.getBoundingClientRect().width)));
     expect(genislikler.length).toBeGreaterThan(1);
     for (const g of genislikler) expect(g, 'adım adı sütunu').toBeGreaterThanOrEqual(100);
-    const tasmalar = await panel.locator('td.tc-at-durum .tc-rozet').evaluateAll((l) => l.map((e) => e.scrollWidth - e.clientWidth));
+    const tasmalar = await panel.locator('td .tc-at-durum .tc-rozet').evaluateAll((l) => l.map((e) => e.scrollWidth - e.clientWidth));
     expect(tasmalar.length).toBeGreaterThan(0);
     for (const t of tasmalar) expect(t, 'rozet içeriği kutusuna sığar').toBeLessThanOrEqual(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'sayfa yatay taşmaz').toBeLessThanOrEqual(0);
