@@ -4,6 +4,9 @@ import type { EpostaSeridi, EpostaSimgesi, EpostaTabloAlani } from './eposta-sab
 // düğme vardır. 'is' alıcıdan işlem bekler, 'bilgi' yalnız haberdir.
 export const EPOSTA_AKISLARI = {
   'satin-alma': ['Talep', 'Onay', 'Teklif', 'Karar', 'Sipariş', 'Mal kabul', 'GKK'],
+  satis: ['Teklif', 'Sipariş', 'Onay', 'Üretim', 'Sevkiyat'],
+  uretim: ['Emir', 'Üretim', 'Tamamlandı'],
+  malzeme: ['Kart', 'Onay', 'Kullanımda'],
 } as const;
 export type EpostaAkisi = keyof typeof EPOSTA_AKISLARI;
 
@@ -135,6 +138,90 @@ export const EPOSTA_OLAY_SABLONLARI: readonly EpostaOlaySablonu[] = [
     govde: 'Merhaba {alici_adi},\n\nFasondan dönen parçaların giriş kalite kontrolü (GKK) bitti. Karar bekleyen parça kalmadı.',
     tabloAlanlari: ['kayit_no', 'bagli_kayit', 'firma', 'sonuc', 'islem_yapan', 'tarih', 'miktar'],
     alanAdlari: { kayit_no: 'Üretim emri', bagli_kayit: 'Fason adımı', firma: 'Fason firma', islem_yapan: 'Kontrolü yapan' }, dugmeYazisi: 'Üretim emri işlerini aç',
+  },
+  {
+    tur: 'malzemeler.kart-onay-bekliyor', ad: 'Malzeme kartı açıldı, onay bekliyor', sinif: 'is', simge: 'clipboard-check', serit: 'turuncu', akis: ['malzeme', 1],
+    govde: 'Merhaba {alici_adi},\n\n{islem_yapan} yeni bir malzeme kartı açtı. Kart onaylanana kadar talepte, siparişte ve üretimde kullanılamaz.',
+    tabloAlanlari: ['kayit_no', 'islem_yapan', 'tarih', 'miktar'],
+    dugmeYazisi: 'Kartı aç',
+  },
+  {
+    tur: 'malzemeler.kart-onaylandi', ad: 'Malzeme kartı onaylandı', sinif: 'bilgi', simge: 'clipboard-check', serit: 'yesil', akis: ['malzeme', 2],
+    govde: 'Merhaba {alici_adi},\n\nAçtığın malzeme kartı onaylandı; artık kullanılabilir.',
+    tabloAlanlari: ['kayit_no', 'islem_yapan', 'tarih', 'miktar'],
+    dugmeYazisi: 'Malzemeleri aç',
+  },
+  {
+    tur: 'malzemeler.kart-reddedildi', ad: 'Malzeme kartı reddedildi', sinif: 'bilgi', simge: 'alert', serit: 'kirmizi', akis: ['malzeme', 1], olumsuz: true,
+    govde: 'Merhaba {alici_adi},\n\nAçtığın malzeme kartı reddedildi. Gerekçe kartın içindedir; düzeltip yeniden onaya gönderebilirsin.',
+    tabloAlanlari: ['kayit_no', 'islem_yapan', 'tarih', 'miktar'],
+    dugmeYazisi: 'Kartı düzelt',
+  },
+  {
+    tur: 'siparisler.teklif-verildi', ad: 'Satış teklifi verildi', sinif: 'bilgi', simge: 'tag', serit: 'mavi', akis: ['satis', 0],
+    govde: 'Merhaba {alici_adi},\n\nSatış teklifi hazır; müşteriye verilebilir. Fiyatlar uygulamadadır.',
+    tabloAlanlari: ['kayit_no', 'firma', 'son_tarih', 'islem_yapan', 'miktar'],
+    alanAdlari: { firma: 'Müşteri', son_tarih: 'Termin' }, dugmeYazisi: 'Teklifi aç',
+  },
+  {
+    tur: 'siparisler.iskonto-onay-bekliyor', ad: 'Satış teklifi iskonto onayı bekliyor', sinif: 'is', simge: 'tag', serit: 'turuncu', akis: ['satis', 0],
+    govde: 'Merhaba {alici_adi},\n\n{islem_yapan} onay sınırını aşan iskontolu bir satış teklifi hazırladı. Sen onaylamadan teklif müşteriye verilemez. Oran ve tutar uygulamadadır.',
+    tabloAlanlari: ['kayit_no', 'firma', 'son_tarih', 'islem_yapan', 'miktar'],
+    alanAdlari: { firma: 'Müşteri', son_tarih: 'Termin' }, dugmeYazisi: 'Teklifi aç',
+  },
+  {
+    tur: 'siparisler.termin-onay-bekliyor', ad: 'Satış teklifi termin onayı bekliyor', sinif: 'is', simge: 'calendar', serit: 'turuncu', akis: ['satis', 0],
+    govde: 'Merhaba {alici_adi},\n\nTeklifte istenen termin başka bir siparişi geciktiriyor. Teklif verilmeden önce termini onaylaman gerekiyor.',
+    tabloAlanlari: ['kayit_no', 'firma', 'son_tarih', 'islem_yapan', 'miktar'],
+    alanAdlari: { firma: 'Müşteri', son_tarih: 'Termin' }, dugmeYazisi: 'Teklifi aç',
+  },
+  {
+    tur: 'siparisler.iskonto-onaylandi', ad: 'Satış teklifinin iskontosu onaylandı', sinif: 'bilgi', simge: 'tag', serit: 'yesil', akis: ['satis', 0],
+    govde: 'Merhaba {alici_adi},\n\nVerdiğin teklifin iskontosu onaylandı. Teklifin başka onayı kalıp kalmadığı uygulamadadır.',
+    tabloAlanlari: ['kayit_no', 'firma', 'son_tarih', 'islem_yapan', 'miktar'],
+    alanAdlari: { firma: 'Müşteri', son_tarih: 'Termin' }, dugmeYazisi: 'Teklifi aç',
+  },
+  {
+    tur: 'siparisler.termin-onaylandi', ad: 'Satış teklifinin termini onaylandı', sinif: 'bilgi', simge: 'calendar', serit: 'yesil', akis: ['satis', 0],
+    govde: 'Merhaba {alici_adi},\n\nVerdiğin teklifin termini onaylandı. Teklifin başka onayı kalıp kalmadığı uygulamadadır.',
+    tabloAlanlari: ['kayit_no', 'firma', 'son_tarih', 'islem_yapan', 'miktar'],
+    alanAdlari: { firma: 'Müşteri', son_tarih: 'Termin' }, dugmeYazisi: 'Teklifi aç',
+  },
+  {
+    tur: 'siparisler.teklif-siparise-dondu', ad: 'Satış teklifi siparişe dönüştü', sinif: 'bilgi', simge: 'tag', serit: 'yesil', akis: ['satis', 1],
+    govde: 'Merhaba {alici_adi},\n\nKabul edilen tekliften sipariş açıldı. Sipariş onaylanınca üretime geçer.',
+    tabloAlanlari: ['kayit_no', 'bagli_kayit', 'firma', 'son_tarih', 'islem_yapan', 'miktar'],
+    alanAdlari: { firma: 'Müşteri', son_tarih: 'Termin', bagli_kayit: 'Teklif no' }, dugmeYazisi: 'Siparişi aç',
+  },
+  {
+    tur: 'siparisler.onay-bekliyor', ad: 'Satış siparişi onay bekliyor', sinif: 'is', simge: 'tag', serit: 'turuncu', akis: ['satis', 2],
+    govde: 'Merhaba {alici_adi},\n\n{islem_yapan} bir satış siparişi açtı. Sen onaylamadan sipariş üretime geçmez.',
+    tabloAlanlari: ['kayit_no', 'firma', 'son_tarih', 'islem_yapan', 'miktar'],
+    alanAdlari: { firma: 'Müşteri', son_tarih: 'Termin' }, dugmeYazisi: 'Siparişi aç',
+  },
+  {
+    tur: 'siparisler.siparis-onaylandi', ad: 'Satış siparişi onaylandı', sinif: 'bilgi', simge: 'tag', serit: 'yesil', akis: ['satis', 2],
+    govde: 'Merhaba {alici_adi},\n\nAçtığın satış siparişi onaylandı.',
+    tabloAlanlari: ['kayit_no', 'firma', 'son_tarih', 'islem_yapan', 'miktar'],
+    alanAdlari: { firma: 'Müşteri', son_tarih: 'Termin' }, dugmeYazisi: 'Siparişi aç',
+  },
+  {
+    tur: 'siparisler.siparis-iptal-edildi', ad: 'Satış siparişi iptal edildi', sinif: 'bilgi', simge: 'alert', serit: 'kirmizi', akis: null, olumsuz: true,
+    govde: 'Merhaba {alici_adi},\n\nAçtığın satış siparişi iptal edildi. Neden siparişin içindedir.',
+    tabloAlanlari: ['kayit_no', 'firma', 'islem_yapan', 'tarih', 'miktar'],
+    alanAdlari: { firma: 'Müşteri' }, dugmeYazisi: 'Siparişi aç',
+  },
+  {
+    tur: 'uretim-emirleri.emir-acildi', ad: 'Üretim emri açıldı', sinif: 'bilgi', simge: 'route', serit: 'mavi', akis: ['uretim', 0],
+    govde: 'Merhaba {alici_adi},\n\nYeni bir üretim emri açıldı.',
+    tabloAlanlari: ['kayit_no', 'bagli_kayit', 'son_tarih', 'islem_yapan', 'miktar'],
+    alanAdlari: { bagli_kayit: 'Sipariş no', son_tarih: 'Teslim' }, dugmeYazisi: 'Emirleri aç',
+  },
+  {
+    tur: 'uretim-emirleri.emir-tamamlandi', ad: 'Üretim emri tamamlandı', sinif: 'bilgi', simge: 'route', serit: 'yesil', akis: ['uretim', 2],
+    govde: 'Merhaba {alici_adi},\n\nÜretim emrinin bütün adımları bitti.',
+    tabloAlanlari: ['kayit_no', 'bagli_kayit', 'son_tarih', 'islem_yapan', 'tarih', 'miktar'],
+    alanAdlari: { bagli_kayit: 'Sipariş no', son_tarih: 'Teslim' }, dugmeYazisi: 'Emirleri aç',
   },
 ];
 

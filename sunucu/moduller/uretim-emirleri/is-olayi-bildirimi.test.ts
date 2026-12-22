@@ -7,6 +7,9 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { emirBaslat, emirBitir, uretimEmriAc } from './disari.ts';
+import { acilanEmirEpostasi, tamamlananEmirEpostasi } from './emir-epostasi-kurallar.ts';
+import { partiyiBol, rotaBekleyenEmirAc, rotasizEmirAc } from './is-emri-servis.ts';
+import { smartesYazariyla } from './smartes-kaynagi.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 
 // 3596: adım bitince sıradaki adımın istasyonuna atanmış kişilere, emir bitince planlamaya bildirim; ikisi de varsayılan kapalı,
@@ -115,4 +118,73 @@ describe('uretim-emirleri gerçekleşen iş olayları bildirimi (gerçek Postgre
     assert.ok(!emirler.some((x) => [operator.id, sonrakiOperator.id, baskaOperator.id].includes(x.kisiId)));
     assert.match(emirler[0]!.metin ?? '', /^5 \/ 5 sağlam, proje ORN\.IOB\.$/);
   });
+
+  test('UE-EP-1 (4686): açılan emir üç yolda da planlamaya bir kez haberdir; açan almaz; kol ve SmartES emri haber vermez; tamamlanan emrin e-postası istenen ve sağlam adedi taşır', async () => {
+    interface Mail { kisiId: number; baslik: string; kayitNo: string | null; ayrinti: Record<string, unknown> | null }
+    const POSTA = { TMIV2_POSTA_SUNUCUSU: '127.0.0.1:1', TMIV2_POSTA_ALAN_ADI: 'ornek.local', TMIV2_POSTA_GONDEREN: 'mes@ornek.local', TMIV2_POSTA_GUVENLIK: 'yok' };
+    const onceki = { ...process.env };
+    const digerPlanlama = await kisi('planlama2', 'planlama_proje');
+    const mailler = (tur: string, id: number) => o().sahip.sorgu<Mail>(
+      `SELECT b.kisi_id AS "kisiId", q.baslik, q.kayit_no AS "kayitNo", q.ayrinti FROM bildirim_kaydi b JOIN bildirim_eposta_kuyrugu q ON q.bildirim_id = b.id
+        WHERE b.tur = $1 AND b.tekil_anahtar LIKE '%emir:' || $2 AND b.kisi_id = ANY ($3)`, [tur, id, [planlama.id, digerPlanlama.id]]);
+    const no = async (id: number) => (await o().sahip.tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [id]))!.no;
+    const ayrinti = (basliklar: string[], ...hucreler: string[]) => ({ kalemler: { basliklar, toplam: 1, satirlar: [{ kod: 'IOB-DNM-00001', ad: 'ORN mamul', hucreler }] } });
+    Object.assign(process.env, POSTA);
+    await tx((db) => butunOlaylariVeEskiKademeleriAc(db, yoneticiId));
+    await o().sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('bildirim.eposta-kipi', '\"kurum-ici\"', $1), ('uretim-emirleri.rotasiz-emir', 'true', $1)", [yoneticiId]);
+    await o().sahip.sorgu("INSERT INTO bildirim_eposta_tetikleyici (tur, eposta, zaman, degistiren_kisi_id) VALUES ('uretim-emirleri.emir-acildi', true, 'hemen', $1), ('uretim-emirleri.emir-tamamlandi', true, 'hemen', $1)", [yoneticiId]);
+    try {
+      const baslik = { malzemeNo: urunNo, adet: 1200, teslim: '2027-01-20', projeId };
+      const rotali = await emir();
+      const rotasiz = (await tx((db) => rotasizEmirAc(db, planlama, baslik))).uretimEmriId;
+      const bekleyen = (await tx((db) => rotaBekleyenEmirAc(db, planlama, baslik))).uretimEmriId;
+      const beklenen = (kayitNo: string, ...x: string[]) => [{ kisiId: digerPlanlama.id, baslik: 'Üretim emri açıldı', kayitNo, ayrinti: { islemYapan: 'ORN planlama_proje', ...ayrinti(['Parça', 'Miktar', 'Teslim'], ...x) } }];
+      assert.deepEqual(await mailler('uretim-emirleri.emir-acildi', rotali.id), beklenen(await no(rotali.id), '5 adet', '-'));
+      for (const id of [rotasiz, bekleyen]) {
+        const [b] = beklenen(await no(id), '1.200 adet', '20.01.2027');
+        assert.deepEqual(await mailler('uretim-emirleri.emir-acildi', id), [{ ...b, ayrinti: { ...b!.ayrinti, sonTarih: '2027-01-20' } }]);
+      }
+      const surum = (await o().sahip.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [rotali.id]))!.surum;
+      const kol = await tx((db) => partiyiBol(db, planlama, rotali.id, { adimSira: 1, adet: 2, surum, birlesmeOpNo: 20 }));
+      assert.deepEqual(await mailler('uretim-emirleri.emir-acildi', kol.altEmirId), []);
+      const smartes = await tx(async (db) => {
+        const isEmirleri = [adim(1, await makine([]))];
+        return smartesYazariyla(db, () => uretimEmriAc(db, planlama, { ...baslik, smartesNo: 'ORN-SM1', kaynakRotaRevizyonId: rev, isEmirleri }));
+      });
+      assert.deepEqual(await mailler('uretim-emirleri.emir-acildi', smartes.uretimEmriId), []);
+
+      // Satış siparişine bağlı emir sipariş numarasını, kendi teslimi yoksa kalemin terminini taşır.
+      const firma = (await o().sahip.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('ORN Müşteri', 'musteri', $1) RETURNING id", [yoneticiId]))!.id;
+      const siparisId = (await o().sahip.tek<{ id: number }>(
+        `INSERT INTO siparisler_siparis (no, durum, firma_id, siparis_tarihi, termin, kdv_orani, olusturan_id, onaylayan_id, onay_zamani)
+         VALUES ('SS-2027-901', 'onayli', $1, '2027-01-02', '2027-03-04', 20, $2, $2, '2027-01-02T09:00:00Z') RETURNING id`, [firma, yoneticiId]))!.id;
+      const siparisSatiriId = (await o().sahip.tek<{ id: number }>(
+        'INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar, birim_fiyat) VALUES ($1, 1, $2, 5, 5) RETURNING id', [siparisId, urunNo]))!.id;
+      const siparisProjesi = (await o().sahip.tek<{ id: number }>(
+        "INSERT INTO projeler_proje (kod, ad, siparis_id, olusturan_id) VALUES ('ORN.IOB.S', 'ORN sipariş projesi', $1, $2) RETURNING id", [siparisId, yoneticiId]))!.id;
+      const siparisli = (await tx((db) => rotasizEmirAc(db, planlama, { malzemeNo: urunNo, adet: 5, teslim: null, projeId: siparisProjesi, siparisSatiriId }))).uretimEmriId;
+      assert.deepEqual((await mailler('uretim-emirleri.emir-acildi', siparisli)).map((x) => [x.ayrinti?.bagliKayit, x.ayrinti?.sonTarih]), [['SS-2027-901', '2027-03-04']]);
+
+      const biten = await emir();
+      for (const [k, ie] of [[operator, biten.ie1], [sonrakiOperator, biten.ie2]] as const) {
+        await tx((db) => emirBaslat(db, k, biten.id, undefined, undefined, ie));
+        await tx((db) => emirBitir(db, k, biten.id, 5, undefined, ie));
+      }
+      const son = await mailler('uretim-emirleri.emir-tamamlandi', biten.id);
+      assert.deepEqual(son.map((x) => x.kisiId).sort((a, b) => a - b), [planlama.id, digerPlanlama.id].sort((a, b) => a - b));
+      assert.deepEqual({ ...son[0], kisiId: 0 }, {
+        kisiId: 0, baslik: 'Üretim emri tamamlandı', kayitNo: await no(biten.id), ayrinti: { islemYapan: 'ORN operator2', ...ayrinti(['Parça', 'İstenen', 'Sağlam'], '5 adet', '5 adet') },
+      });
+    } finally {
+      for (const d of Object.keys(POSTA)) { if (onceki[d] === undefined) delete process.env[d]; else process.env[d] = onceki[d]; }
+    }
+  });
+});
+
+test('UE-EP-1 (4686): emrin kendi teslimi yoksa bağlı kalemin termini yazılır; sağlam adet istenenle birlikte görünür', () => {
+  const e = { parcaNo: 'ORN-1', parcaAd: 'ORN parça', adet: 10, teslim: null, siparisNo: 'ORN-SS1', siparisTermini: '2027-03-04', yapan: null };
+  const a = acilanEmirEpostasi(e);
+  assert.deepEqual([a.bagliKayit, a.sonTarih, a.kalemler?.satirlar[0]?.hucreler], ['ORN-SS1', '2027-03-04', ['10 adet', '04.03.2027']]);
+  assert.equal(acilanEmirEpostasi({ ...e, teslim: '2027-03-01' }).sonTarih, '2027-03-01');
+  assert.deepEqual(tamamlananEmirEpostasi(e, 8).kalemler?.satirlar[0]?.hucreler, ['10 adet', '8 adet']);
 });

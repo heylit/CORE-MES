@@ -8,7 +8,7 @@ import type { KatalogKartiKaydetCevabi } from '#paylasilan/sozlesme/malzemeler.t
 import { denetimYaz } from '../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { tamGovde } from './test-kart.ts';
+import { tamGovde, tamKart } from './test-kart.ts';
 import { surumlu } from './test-surum.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 
@@ -126,5 +126,39 @@ describe('Malzeme kartı onay bildirimleri (gerçek PostgreSQL, gerçek giriş)'
     assert.equal((await acik(mudur.id)).length, 1);
     await kaydet(mudur, k, 'aktif');
     assert.deepEqual([(await acik(kalite.id)).length, (await acik(mudur.id)).length], [0, 0]);
+  });
+
+  test('MLZ-EP-1 (4686): onay isteği, onay ve ret e-postası kartı, kalitesini ve ölçüsünü taşır; teknik not gitmez', async () => {
+    const POSTA = { TMIV2_POSTA_SUNUCUSU: '127.0.0.1:1', TMIV2_POSTA_ALAN_ADI: 'ornek.local', TMIV2_POSTA_GONDEREN: 'mes@ornek.local', TMIV2_POSTA_GUVENLIK: 'yok' };
+    const onceki = { ...process.env };
+    const satinAlma = await girisYap('b-satin-alma-ep', 'satin_alma');
+    const kalite = await girisYap('b-kalite-ep', 'kalite');
+    const mailler = (kisiId: number, k: Kart) => ortam!.sahip.sorgu<{ tur: string; baslik: string; kayitNo: string | null; ayrinti: Record<string, unknown> | null }>(
+      `SELECT b.tur, q.baslik, q.kayit_no AS "kayitNo", q.ayrinti FROM bildirim_kaydi b JOIN bildirim_eposta_kuyrugu q ON q.bildirim_id = b.id
+        WHERE b.kisi_id = $1 AND b.tekil_anahtar LIKE '%' || $2 ORDER BY b.id`, [kisiId, k.kimlik]);
+    Object.assign(process.env, POSTA);
+    await ortam!.sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('bildirim.eposta-kipi', '\"kurum-ici\"', $1)", [yoneticiId]);
+    await ortam!.sahip.sorgu("INSERT INTO bildirim_eposta_tetikleyici (tur, eposta, zaman, degistiren_kisi_id) SELECT t, true, 'hemen', $1 FROM unnest($2::text[]) t",
+      [yoneticiId, ['malzemeler.kart-onay-bekliyor', 'malzemeler.kart-onaylandi', 'malzemeler.kart-reddedildi']]);
+    try {
+      const k: Kart = { kimlik: `bil${++sayac}`, surum: null, stokKodu: null };
+      await kaydet(satinAlma, k, 'onayda');
+      const boy = (tamKart({ id: k.kimlik, tur: 'hammadde' }, `HM|metal|${k.kimlik}`) as { dims?: { l: number } }).dims?.l;
+      const olcu = `Ø20×${boy} mm`;
+      const beklenen = (tur: string, baslik: string, yapan: string) => ({
+        tur, baslik, kayitNo: k.stokKodu, ayrinti: { islemYapan: yapan, kalemler: { basliklar: ['Malzeme', 'Kalite', 'Ölçü'], toplam: 1, satirlar: [{ kod: k.stokKodu, ad: `Bildirim kart ${k.kimlik}`, hucreler: ['S235', olcu] }] } },
+      });
+      const istek = beklenen('malzemeler.kart-onay-bekliyor', 'Malzeme kartı açıldı, onay bekliyor', 'Deneme b-satin-alma-ep');
+      assert.deepEqual(await mailler(kalite.id, k), [istek]);
+      await kaydet(kalite, k, 'taslak');
+      const ret = beklenen('malzemeler.kart-reddedildi', 'Malzeme kartı reddedildi', 'Deneme b-kalite-ep');
+      assert.deepEqual(await mailler(satinAlma.id, k), [ret]);
+      await kaydet(satinAlma, k, 'onayda');
+      await kaydet(kalite, k, 'aktif');
+      assert.deepEqual(await mailler(satinAlma.id, k), [ret, beklenen('malzemeler.kart-onaylandi', 'Malzeme kartı onaylandı', 'Deneme b-kalite-ep')]);
+      assert.doesNotMatch(JSON.stringify(await mailler(kalite.id, k)), /folyo/);
+    } finally {
+      for (const d of Object.keys(POSTA)) { if (onceki[d] === undefined) delete process.env[d]; else process.env[d] = onceki[d]; }
+    }
   });
 });

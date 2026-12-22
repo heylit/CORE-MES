@@ -29,6 +29,7 @@ import type { TeklifKomutu } from './kurallar.ts';
 import { talepSatisBirimi, teklifBirimleriniUygula, teklifFiyatBirimleri } from './birim-servis.ts';
 import { teklifSurumuBelgeIzi } from './rfq-belgeleri.ts';
 import { siparisAyrintisi, siparisEkle, siparisRevizeEt } from './servis.ts';
+import { siparisEpostasi, teklifEpostasi } from './satis-epostasi-kurallar.ts';
 import * as sorgular from './sorgular.ts';
 import { satisTaslagiHazirla, satisTaslagiYaz, yerTutaniKaldir } from './teklif-deneme.ts';
 import {
@@ -211,6 +212,17 @@ export async function teklifGuncelle(db: Db, kullanici: Kullanici, id: number, g
   return teklifAyrintisi(db, id);
 }
 
+const yapanAdi = async (db: Db, kullanici: Kullanici): Promise<string | null> => (await kisiAdlari(db, [kullanici.id])).get(kullanici.id) ?? null;
+// SIP-EP-1 (4686): fiyatı müşteriye verilebilir hâle gelen sürüm satışa haber verilir (onay gerekiyorsa son onayla); kabul edilmiş ya da
+// siparişe dönmüş teklifin sonraki sürümü yeni teklif sayılmaz.
+async function teklifVerildiBildir(db: Db, kullanici: Kullanici, t: TeklifAyrintisi): Promise<void> {
+  if (t.durum !== 'verildi') return;
+  await bildirimGonder(db, {
+    tur: 'siparisler.teklif-verildi', kayitNo: t.no, baslik: `Verilen teklif: ${t.no}`, metin: t.baslik, yol: `/siparisler/teklifler/${String(t.id)}`,
+    kaynakKimlik: `${String(t.id)}:${String(t.sonSurumNo)}`, haric: kullanici.id, eposta: { ayrinti: teklifEpostasi(t, await yapanAdi(db, kullanici)) },
+  });
+}
+
 export async function surumVer(db: Db, kullanici: Kullanici, id: number, g: TeklifSurumuVerisi): Promise<TeklifAyrintisi> {
   const mevcut = await kilitle(db, id);
   gecisDenetle(mevcut.durum, 'surum');
@@ -250,6 +262,7 @@ async function surumuYaz(
     await bildirimGonder(db, {
       tur: 'siparisler.iskonto-onay-bekliyor', kayitNo: t.no, baslik: `İskonto onayı bekleyen teklif: ${t.no}`, metin: `%${g.iskontoOrani} iskonto`,
       yol: `/siparisler/teklifler/${id}`, kaynakKimlik: String(id), haric: kullanici.id, alanlar: olayAlanlari('siparisler.iskonto-onay-bekliyor', { iskonto_orani: g.iskontoOrani }),
+      eposta: { ayrinti: teklifEpostasi(t, await yapanAdi(db, kullanici)) },
     });
   }
   if (terminOnayi) {
@@ -257,8 +270,10 @@ async function surumuYaz(
       tur: 'siparisler.termin-onay-bekliyor', kayitNo: t.no, baslik: `Termin onayı bekleyen teklif: ${t.no}`, metin: `İstenen termin ${g.planTaslagi?.istenenTermin ?? ''} başka siparişi geciktiriyor`,
       yol: `/siparisler/teklifler/${id}`, kaynakKimlik: String(id), haric: kullanici.id,
       alanlar: olayAlanlari('siparisler.termin-onay-bekliyor', { termine_kalan_gun: kalanGun(g.planTaslagi?.istenenTermin, Date.now()) }),
+      eposta: { ayrinti: teklifEpostasi(t, await yapanAdi(db, kullanici)) },
     });
   }
+  await teklifVerildiBildir(db, kullanici, t);
   return t;
 }
 
@@ -350,8 +365,10 @@ async function onaySonucunuBildir(db: Db, kullanici: Kullanici, id: number, ne: 
     await bildirimGonder(db, {
       tur: ne === 'iskonto' ? 'siparisler.iskonto-onaylandi' : 'siparisler.termin-onaylandi',
       kayitNo: t.no, baslik: `${ne === 'iskonto' ? 'İskontosu' : 'Termini'} onaylanan teklif: ${t.no}`, yol: `/siparisler/teklifler/${id}`, kaynakKimlik: String(id), kisiler: [veren], haric: kullanici.id,
+      eposta: { ayrinti: teklifEpostasi(t, await yapanAdi(db, kullanici)) },
     });
   }
+  await teklifVerildiBildir(db, kullanici, t);
   return t;
 }
 
@@ -462,6 +479,10 @@ export async function siparisDonustur(
   await sorgular.logoSiparisSirasinaEkle(db, id, kabul.surumNo, siparis.id);
   // Sipariş plana kendi emriyle girer; satış taslağının yeri kalkar.
   await yerTutaniKaldir(db, id);
+  await bildirimGonder(db, {
+    tur: 'siparisler.teklif-siparise-dondu', kayitNo: siparis.no, baslik: `${teklif.no} siparişe dönüştü: ${siparis.no}`, metin: teklif.baslik, yol: `/siparisler/${String(siparis.id)}`,
+    kaynakKimlik: String(id), kisiler: [teklif.olusturanId], haric: kullanici.id, eposta: { ayrinti: siparisEpostasi(siparis, await yapanAdi(db, kullanici), teklif.no) },
+  });
   return { teklif: await teklifAyrintisi(db, id), siparisId: siparis.id };
 }
 

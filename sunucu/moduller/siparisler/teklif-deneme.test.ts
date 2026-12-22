@@ -282,6 +282,28 @@ describe('siparisler teklif termin ve fiyat denemesi (gerçek PostgreSQL, gerçe
     await komut(t, 'termin-onayla', {}, 422, planlama.cerez);
   });
 
+  test('SIP-EP-1 (4686): termin onayı e-postası onaylanacak tarihi, istenen termini yazar', async () => {
+    const eski = { ...process.env };
+    const posta = { TMIV2_POSTA_SUNUCUSU: '127.0.0.1:1', TMIV2_POSTA_ALAN_ADI: 'ornek.local', TMIV2_POSTA_GONDEREN: 'mes@ornek.local', TMIV2_POSTA_GUVENLIK: 'yok' };
+    const TUR = 'siparisler.termin-onay-bekliyor';
+    Object.assign(process.env, posta);
+    await o().sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('bildirim.eposta-kipi', '\"kurum-ici\"', $1)", [yoneticiId]);
+    await o().sahip.sorgu("INSERT INTO bildirim_eposta_tetikleyici (tur, eposta, zaman, degistiren_kisi_id) VALUES ($2, true, 'hemen', $1)", [yoneticiId, TUR]);
+    try {
+      geciktirir = true;
+      let t = await teklifAc();
+      t = await komut(t, 'surum-ver', satisSurumu(t, '2099-07-05'));
+      assert.equal(t.durum, 'onay-bekliyor');
+      const l = await o().sahip.sorgu<{ baslik: string; no: string; sonTarih: string }>(
+        `SELECT baslik, kayit_no AS no, ayrinti->>'sonTarih' AS "sonTarih" FROM bildirim_eposta_kuyrugu WHERE tur = $1 AND kisi_id = $2`, [TUR, planlama.id]);
+      assert.deepEqual(l, [{ baslik: 'Satış teklifi termin onayı bekliyor', no: t.no, sonTarih: '2099-07-05' }]);
+    } finally {
+      for (const d of Object.keys(posta)) { if (eski[d] === undefined) delete process.env[d]; else process.env[d] = eski[d]; }
+      await o().sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'bildirim.eposta-kipi'");
+      await o().sahip.sorgu('DELETE FROM bildirim_eposta_tetikleyici WHERE tur = $1', [TUR]);
+    }
+  });
+
   test('3301 yerleşim: istenen terminle arkaya ekleme onay istemez ve saklanır; yalnız yerleşim değişince yeniden denenir; geriye termin ister', async () => {
     let t = await teklifAc();
     geciktirir = true;

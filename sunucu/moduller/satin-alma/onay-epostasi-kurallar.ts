@@ -1,3 +1,4 @@
+import { epostaGunu, epostaMiktari } from '#paylasilan/sozlesme/eposta-sabitleri.ts';
 import type { EpostaEki } from '../bildirim/disari.ts';
 import type { TalepYazimi } from '#paylasilan/sozlesme/satin-alma.ts';
 
@@ -15,7 +16,6 @@ export interface OnayEpostasiGirdisi {
 }
 
 const ONCELIK_ADI: Record<TalepYazimi['oncelik'], string> = { dusuk: 'Düşük', normal: 'Normal', acil: 'Acil' };
-const SAYI = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 6 });
 
 const kalemKodu = (k: { katalogId: string | null }, kodlar: ReadonlyMap<string, string>) => (k.katalogId === null ? null : kodlar.get(k.katalogId) ?? null);
 
@@ -27,7 +27,7 @@ export function onayEpostasi(g: OnayEpostasiGirdisi): NonNullable<EpostaEki['ayr
       basliklar: ['Malzeme', 'Miktar'],
       satirlar: g.talep.kalemler.map((k) => ({
         kod: kalemKodu(k, g.kodlar), ad: k.ad,
-        hucreler: [k.miktar === null ? '-' : `${SAYI.format(Number(k.miktar))} ${k.birim}`],
+        hucreler: [epostaMiktari(k.miktar, k.birim)],
       })),
     },
   };
@@ -53,7 +53,7 @@ export function siparisEpostasi(g: {
       basliklar: ['Malzeme', 'Miktar', 'Beklenen teslim'],
       satirlar: satirlar.flatMap((r) => {
         const k = harita.get(r.kalemId);
-        return k === undefined ? [] : [{ kod: kalemKodu(k, g.kodlar), ad: k.ad, hucreler: [`${SAYI.format(Number(r.miktar))} ${r.birim}`, r.teslim === null ? '-' : r.teslim.split('-').reverse().join('.')] }];
+        return k === undefined ? [] : [{ kod: kalemKodu(k, g.kodlar), ad: k.ad, hucreler: [epostaMiktari(r.miktar, r.birim), epostaGunu(r.teslim)] }];
       }),
     },
   };

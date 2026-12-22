@@ -12,7 +12,7 @@ import {
   type BildirimSinifi,
 } from '#paylasilan/sozlesme/bildirim.ts';
 import {
-  EPOSTA_KIPLERI, EPOSTA_TABLO_ADLARI, bilinmeyenYerTutucular, onayEylemiYolu, sablonDoldur, type EpostaDegerleri, type EpostaKipi, type EpostaKonusu, type EpostaSablonIcerigi, type EpostaSeridi, type EpostaSimgesi, type EpostaTabloAlani, EPOSTA_VARSAYILAN_DUGME, EPOSTA_VARSAYILAN_DUZEN, epostaDuzeni, type EpostaDuzeni, type EpostaDugmeRengi, EPOSTA_SIMGELERI, EPOSTA_TABLO_ALANLARI, EPOSTA_SERITLERI, type EpostaZamani,
+  EPOSTA_KIPLERI, EPOSTA_OZET_TURLERI, EPOSTA_TABLO_ADLARI, bilinmeyenYerTutucular, onayEylemiYolu, sablonDoldur, type EpostaDegerleri, type EpostaKipi, type EpostaKonusu, type EpostaSablonIcerigi, type EpostaSeridi, type EpostaSimgesi, type EpostaTabloAlani, EPOSTA_VARSAYILAN_DUGME, EPOSTA_VARSAYILAN_DUZEN, epostaDuzeni, type EpostaDuzeni, type EpostaDugmeRengi, EPOSTA_SIMGELERI, EPOSTA_TABLO_ALANLARI, EPOSTA_SERITLERI, type EpostaZamani,
 } from '#paylasilan/sozlesme/bildirim-eposta.ts';
 
 // BIL-6: gönderilen yol türün ekranı ya da onun altıdır; başka ekrana giden bildirim alıcıya açılmayan sayfa gösterebilirdi.
@@ -439,7 +439,7 @@ export interface EpostaTetikleyicisi {
   sablonId: number | null;
 }
 export const varsayilanTetikleyici = (tur: BildirimTuru): EpostaTetikleyicisi => ({
-  eposta: BILDIRIM_TURLERI[tur].varsayilan.eposta, zaman: 'hemen', tekrarGun: null, tekrarEnCok: null,
+  eposta: BILDIRIM_TURLERI[tur].varsayilan.eposta, zaman: EPOSTA_OZET_TURLERI.includes(tur) ? 'ozet' : 'hemen', tekrarGun: null, tekrarEnCok: null,
   yukseltGun: null, yukseltRolIdleri: [], yukseltKisiIdleri: [], sablonId: null,
 });
 
