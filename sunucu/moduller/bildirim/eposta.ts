@@ -9,8 +9,9 @@ import type { SayfaliListe } from '#paylasilan/liste.ts';
 import { tesisGunBasi, tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import { BILDIRIM_TUR_ANAHTARLARI, BILDIRIM_TURLERI, anahtarliTurMu, turSinifi, type BildirimOnemi, type BildirimTuru } from '#paylasilan/sozlesme/bildirim.ts';
 import {
-  EPOSTA_KONULARI, epostaDuzeni, turKonusu, turOnayi, type EpostaDefterSatiri, type EpostaDenemeCevabi, type EpostaDurumuCevabi, type EpostaKonusu, type EpostaSablonDegistirGovdesi,
+  EPOSTA_KONULARI, epostaDuzeni, epostaOrnekDegerleri, turKonusu, turOnayi, type EpostaDefterSatiri, type EpostaDenemeCevabi, type EpostaDurumuCevabi, type EpostaKonusu, type EpostaSablonDegistirGovdesi,
   type EpostaOzelSablonDegistirGovdesi, type EpostaOzelSablonYeniGovdesi, type EpostaSablonIcerigi, type EpostaSablonlariCevabi, type EpostaSablonu,
+  type EpostaOlayKopyalaCevabi, type EpostaOlayKopyalaGovdesi, type EpostaOlayOnizlemeCevabi,
   type EpostaSinamaCevabi, type EpostaSonucu, type EpostaTetikleyiciDegistirGovdesi, type EpostaTetikleyicileriCevabi,
 } from '#paylasilan/sozlesme/bildirim-eposta.ts';
 import { varsayilanDeger, type AyarAnahtari, type AyarDegeri } from '#paylasilan/ayarlar.ts';
@@ -19,11 +20,12 @@ import {
   ONEM_ADI, VARSAYILAN_SABLONLAR, bildirimAcikMi, epostaKur, kademeDegeri, sablonIcerigi, sablonYerTutucuHatasi, kayitBaglantisi, kisiEpostaAlir, olmayanKimlikler,
   sessizMi, sonrakiDenemeDk, turKademesi, varsayilanTetikleyici, yukseltmeCumlesi, type EpostaDegerleri, type EpostaTetikleyicisi,
 } from './kurallar.ts';
-import { olaySablonuBul } from '#paylasilan/sozlesme/eposta-olay-sablonlari.ts';
+import { olaySablonluMu, olaySablonuAdi, olaySablonuBul } from '#paylasilan/sozlesme/eposta-olay-sablonlari.ts';
 import type { EpostaAyrintisi } from './eposta-ayrinti.ts';
 import { AYRINTI_SAKLAMA_GUN, ayrintiHazirla, ayrintiSuz, ozetAyrintisi, type EpostaAyrintiGirdisi } from './eposta-ayrinti.ts';
 import {
-  BOS_AYRINTI_DEGERLERI, BOS_TOPLANTI_DEGERLERI, epostaYolu, tekilAnahtar, disKipMi, epostaKipi, epostaLogosu, kaynakGondermeyeUygun, kuyrukSablonu, olayAkisi, sablonSec, toplantiAlanlari,
+  BOS_AYRINTI_DEGERLERI, BOS_TOPLANTI_DEGERLERI, epostaYolu, tekilAnahtar, disKipMi, epostaKipi, epostaLogosu, kaynakGondermeyeUygun, kopyaAdi, kuyrukSablonu, olayAkisi, olaySablonu, sablonDoldur, sablonSec,
+  toplantiAlanlari,
 } from './kurallar.ts';
 import { ortamPostaAyari, postaGonder, iletiKur, izinliAdresMi, type HatAc, type PostaAyari } from './posta.ts';
 import { simgePng } from './posta-simgeleri.ts';
@@ -398,8 +400,8 @@ async function sablonKullanimi(db: Db): Promise<{ konu: Map<EpostaKonusu, number
   const ozel = new Map<number, number>();
   for (const tur of BILDIRIM_TUR_ANAHTARLARI) {
     const id = atanan.get(tur) ?? null;
-    if (id === null) konu.set(turKonusu(tur), (konu.get(turKonusu(tur)) ?? 0) + 1);
-    else ozel.set(id, (ozel.get(id) ?? 0) + 1);
+    if (id !== null) ozel.set(id, (ozel.get(id) ?? 0) + 1);
+    else if (!olaySablonluMu(tur)) konu.set(turKonusu(tur), (konu.get(turKonusu(tur)) ?? 0) + 1);
   }
   return { konu, ozel };
 }
@@ -465,6 +467,47 @@ export async function ozelSablonSil(db: Db, id: number, surum: number): Promise<
   if (await s.ozelSablon(db, id) === null) throw bulunamadi('Şablon bulunamadı.');
   if (!(await s.ozelSablonSil(db, id, surum))) throw eskiSurum();
   return epostaSablonlari(db);
+}
+
+// Ön izlemede kalem sütunları her olayda aynıdır; gerçek e-postada sütunları olay belirler.
+const ORNEK_KALEMLER = {
+  basliklar: ['Malzeme', 'Miktar'], toplam: 3,
+  satirlar: [{ kod: 'ORN-STK-001', ad: 'ORN-Malzeme 1', hucreler: ['12 adet'] }, { kod: 'ORN-STK-002', ad: 'ORN-Malzeme 2', hucreler: ['4 adet'] }],
+};
+const olayBul = (tur: BildirimTuru, varyant: string | null) => {
+  const o = olaySablonuBul(tur, varyant);
+  if (o === undefined) throw bulunamadi('Bu olayın kendi şablonu yok.');
+  return o;
+};
+
+export async function olaySablonuOnizle(db: Db, tur: BildirimTuru, varyant: string | null): Promise<EpostaOlayOnizlemeCevabi> {
+  const o = olayBul(tur, varyant);
+  const sablon = olaySablonu(o, await sablonOku(db, turKonusu(tur)));
+  const { gonderenAdi } = await gonderimAyarlari(db);
+  const logo = sablon.logo ? await logoOku(db) : null;
+  const ornek = epostaOrnekDegerleri('', Date.now());
+  const sonuc = o.olumsuz === true ? 'Hatalı miktar var' : ornek.sonuc;
+  const baslik = sablonDoldur(o.ad, { ...ornek, sonuc });
+  const { onem } = BILDIRIM_TURLERI[tur];
+  // Bağlantı '#': çerçevede tıklanan düğme hiçbir yere gitmez.
+  const g = epostaKur({
+    sablon, baslik, onem, simgeVar: true, logoVar: logo !== null, gonderenAdi, akis: olayAkisi(o), kalemler: ORNEK_KALEMLER, onay: turOnayi(tur),
+    degerler: { ...ornek, ...BOS_TOPLANTI_DEGERLERI, olay: baslik, sonuc, onem: ONEM_ADI[onem], kademe: null, gecikme_gunu: null, istasyon: null, kayit_baglantisi: '#' },
+  });
+  const gomulu = (png: Buffer) => `data:image/png;base64,${png.toString('base64')}`;
+  const simgeli = g.html.replace('src="cid:simge"', `src="${gomulu(simgePng(sablon.simge))}"`);
+  return { konu: g.konu, html: logo === null ? simgeli : simgeli.replace('src="cid:logo"', `src="${gomulu(logo)}"`) };
+}
+
+export async function olaySablonuKopyala(db: Db, kullanici: Kullanici, g: EpostaOlayKopyalaGovdesi): Promise<EpostaOlayKopyalaCevabi> {
+  const o = olayBul(g.tur, g.varyant);
+  const ad = kopyaAdi(olaySablonuAdi(o), (await s.ozelSablonlar(db)).map((x) => x.ad));
+  const sablonId = await s.ozelSablonEkle(db, ad, yazim(olaySablonu(o, await sablonOku(db, turKonusu(g.tur)))), kullanici.id);
+  if (sablonId === null) throw dogrulama(AD_VAR, 'ad');
+  // Atama yalnız şablonu değiştirir: olayın açık-kapalı, zaman, tekrar ve üst kademe ayarı aynen kalır.
+  const ayar = await s.epostaTetikleyicisi(db, g.tur) ?? varsayilanTetikleyici(g.tur);
+  if (!(await s.epostaTetikleyiciYaz(db, g.tur, { ...ayar, sablonId }, g.surum, kullanici.id))) throw eskiSurum();
+  return { sablonId, sablonlar: await epostaSablonlari(db) };
 }
 
 export async function epostaTetikleyicileri(db: Db): Promise<EpostaTetikleyicileriCevabi> {

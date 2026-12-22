@@ -9,6 +9,9 @@ export const EPOSTA_AKISLARI = {
   malzeme: ['Kart', 'Onay', 'Kullanımda'],
 } as const;
 export type EpostaAkisi = keyof typeof EPOSTA_AKISLARI;
+export const EPOSTA_AKIS_ADLARI: Readonly<Record<EpostaAkisi, string>> = {
+  'satin-alma': 'Satın alma, mal kabul ve GKK', satis: 'Satış', uretim: 'Üretim emri', malzeme: 'Malzeme kartı',
+};
 
 export interface EpostaOlaySablonu {
   // Aynı türün ayrı iş adımı (`tur#varyant`): alıcı, anahtar ve Onaylar satırı türündür, yalnız metin ayrılır.
@@ -224,6 +227,14 @@ export const EPOSTA_OLAY_SABLONLARI: readonly EpostaOlaySablonu[] = [
     alanAdlari: { bagli_kayit: 'Sipariş no', son_tarih: 'Teslim' }, dugmeYazisi: 'Emirleri aç',
   },
 ];
+
+// Hazır şablonu olan tür konu şablonundan yalnız görünümü alır.
+const SABLONLU_TURLER: ReadonlySet<string> = new Set(EPOSTA_OLAY_SABLONLARI.map((o) => o.tur));
+export const olaySablonluMu = (tur: string): boolean => SABLONLU_TURLER.has(tur);
+// Şablon ekranındaki grup; akış şeridi olmayan olay, işinin geçtiği akışta durur.
+export const olayGrubu = (o: EpostaOlaySablonu): EpostaAkisi => o.akis?.[0] ?? (o.tur.startsWith('siparisler.') ? 'satis' : 'satin-alma');
+// Listede ve kopyada görünen ad: konu satırına sonucu yazan yer tutucu düşer.
+export const olaySablonuAdi = (o: EpostaOlaySablonu): string => o.ad.replace(/:?\s*\{\w+\}/g, '').trim();
 
 // Varyantı olmayan ya da tanınmayan olayda konu şablonu geçer (undefined).
 export const olaySablonuBul = (tur: string, varyant: string | null): EpostaOlaySablonu | undefined =>
