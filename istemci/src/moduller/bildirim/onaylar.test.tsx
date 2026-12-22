@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { OnaylarCevabi, OnaySatiri } from '#paylasilan/sozlesme/bildirim-onaylar.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { BekleyenOnaylar, OnayGecmisi } from './Onaylar.tsx';
+import { rotalar } from './rotalar.tsx';
 
 // 4455 D1 (B Pano): modül kutuları, bekleyen tablo, satırdan kayda gidiş, boş durum. Veriler uydurmadır (ORN-).
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
@@ -31,6 +32,7 @@ function kur(oge: React.ReactNode, cevaplar: { bekleyen?: OnaySatiri[]; gecmis?:
     <QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter initialEntries={['/onaylar']}>
       <Routes>
         <Route path="/onaylar" element={oge} />
+        <Route path="/onaylar/imza-yetkileri" element={<p>İmza yetkileri ekranı</p>} />
         <Route path="/malzemeler" element={<p>Malzeme kartı ekranı</p>} />
         <Route path="/satin-alma/onaylar" element={<p>Satın alma onay ekranı</p>} />
       </Routes>
@@ -61,6 +63,17 @@ describe('Onaylar ve Vekaletler, Bekleyen (4455 B Pano)', () => {
     kur(<BekleyenOnaylar />, { bekleyen: [satir(5, 'satin-alma', 'ORN-ST-2 talebi', 0, '/satin-alma/onaylar?talep=5')] });
     fireEvent.click((await screen.findAllByText('ORN-ST-2 talebi'))[0]!);
     expect(await screen.findByText('Satın alma onay ekranı')).toBeTruthy();
+  });
+
+  // 4674: sayfayı yalnız sayfa.imza-yetkileri ile gören rol, göremediği Bekleyen onaylar yerine kendi maddesine gider.
+  it('kök adres onay sayfası olmayanı İmza yetkileri\'ne götürür, olanı Bekleyen onaylar\'da bırakır', async () => {
+    const Kok = rotalar.find((r) => r.yol === '/onaylar')!.ekran;
+    kur(<Kok />, { islemler: ['sayfa.imza-yetkileri'] });
+    expect(await screen.findByText('İmza yetkileri ekranı')).toBeTruthy();
+    cleanup();
+    kur(<Kok />, { islemler: ['sayfa.imza-yetkileri', 'sayfa.onaylar'] });
+    expect(await screen.findByText('Bekleyen onayın yok.')).toBeTruthy();
+    expect(screen.queryByText('İmza yetkileri ekranı')).toBeNull();
   });
 
   it('boş durum: "Bekleyen onayın yok." ve kutu yok', async () => {

@@ -19,7 +19,7 @@ const kucuk = (m: string) => m.toLocaleLowerCase('tr-TR').replace(/ı/g, 'i');
 
 // Seçenekleri ekranda hazır olan, yazdıkça süzen seçici: düz açılır liste uzunken kaydırarak aranıyordu. Seçenekler sunucuda
 // aranacaksa `KayitSecici` kullanılır. Görünüm onunla aynıdır. Ok tuşları gezer, Enter seçer, Escape kapatır; seçim değişmezse `sec` çağrılmaz.
-export function AramaliSecim({ etiket, secenekler, deger, sec, bos, disabled, yerTutucu = 'Seçiniz', araDegisti, ek }: {
+export function AramaliSecim({ etiket, secenekler, deger, sec, bos, disabled, yerTutucu = 'Seçiniz', araDegisti, ek, uyar }: {
   etiket: string;
   secenekler: readonly AramaliSecenek[];
   deger: string;
@@ -32,6 +32,8 @@ export function AramaliSecim({ etiket, secenekler, deger, sec, bos, disabled, ye
   araDegisti?: (metin: string) => void;
   // Listenin altında durum satırı ("Logo'da aranıyor" gibi).
   ek?: ReactNode;
+  // Seçeneğin görünmeyen sözcükleriyle de aranması için (4674): verilirse eşleşmeye bu karar verir. `aranan` yazılan metindir, boşken çağrılmaz.
+  uyar?: (deger: string, aranan: string) => boolean;
 }) {
   const [acik, acikYaz] = useState(false);
   const [ara, araYaz] = useState('');
@@ -53,7 +55,7 @@ export function AramaliSecim({ etiket, secenekler, deger, sec, bos, disabled, ye
 
   const aranan = kucuk(ara.trim());
   const secili = secenekler.find((s) => s.deger === deger);
-  const uyanlar = secenekler.filter((s) => aranan === '' || kucuk(`${s.baslik} ${s.alt ?? ''}`).includes(aranan));
+  const uyanlar = secenekler.filter((s) => aranan === '' || (uyar ? uyar(s.deger, ara) : kucuk(`${s.baslik} ${s.alt ?? ''}`).includes(aranan)));
   const tum = [...(bos !== undefined && aranan === '' ? [{ deger: '', baslik: bos }] : []), ...uyanlar];
   const liste = tum.slice(0, EN_COK_SATIR);
 

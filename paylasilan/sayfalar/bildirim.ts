@@ -5,7 +5,8 @@ import type { IkinciMenuTanimi, SayfaTanimi } from '../sayfa-tanimi.ts';
 export const BILDIRIM_SAYFALARI = [
   { yol: '/bildirim-merkezi', islem: 'sayfa.bildirim-merkezi', baslik: 'Bildirim Merkezi', simge: 'bell', grup: 'Yönetim', sira: 2 },
   // 4455: ayrı sayfa. Sayfa işlemi göçle onay işlemi, satın alma ayarı ya da rol yönetimi taşıyan rollere verildi; veri vermez.
-  { yol: '/onaylar', islem: 'sayfa.onaylar', baslik: 'Onaylar ve Vekaletler', simge: 'edit', grup: 'Yönetim', sira: 3 },
+  // 4674: onay işi olmayan rol sayfayı yalnız "İmza yetkileri" maddesiyle görür (veya, 4082).
+  { yol: '/onaylar', islem: 'sayfa.onaylar', veya: ['sayfa.imza-yetkileri'], baslik: 'Onaylar ve Vekaletler', simge: 'edit', grup: 'Yönetim', sira: 3 },
 ] as const satisfies readonly SayfaTanimi[];
 
 export const BILDIRIM_IKINCI_MENU = {
@@ -55,6 +56,8 @@ export const ONAYLAR_IKINCI_MENU = {
         { anahtar: 'bekleyen', baslik: 'Bekleyen onaylar', yol: '/onaylar', simge: 'check', islem: 'sayfa.onaylar', okur: ['/bildirimler/onaylar'] },
         { anahtar: 'gecmis', baslik: 'Onay geçmişi', yol: '/onaylar/gecmis', simge: 'clock', islem: 'sayfa.onaylar', okur: ['/bildirimler/onaylar'] },
         { anahtar: 'vekaletler', baslik: 'Vekaletler', yol: '/onaylar/vekaletler', simge: 'users', islem: 'sayfa.onaylar' },
+        // 4674: ekranı ve verisi `imza-yetkileri` modülündedir; yalnız bilgi verir.
+        { anahtar: 'imza-yetkileri', baslik: 'İmza yetkileri', yol: '/onaylar/imza-yetkileri', simge: 'clipboard-check', islem: 'sayfa.imza-yetkileri', okur: ['/imza-yetkileri'] },
       ],
     },
   ],

@@ -190,7 +190,8 @@ describe('Kabuk', () => {
     // 4414: /taleplerim yalnız eski adresin yönlendirmesidir (talep açanın Satın Alma izni onun işlemiyle); menüde yoktur.
     // 4513: /tedarikci-degerlendirme Kalite'nin Tedarikçiler > Değerlendirme sekmesine kısa adresidir; menüde yoktur.
     // 4626: /adim-durumu Üretim Emirleri'nin Adım durumu sekmesine yönlendirir; tanım yetki işlemi (sayfa.adim-durumu) için kalır.
-    expect(bekletilen.map((s) => s.yol)).toEqual(['/emirler', '/adim-durumu', '/terminal', '/kuyruk', '/cizelge', '/matris', '/mesai', '/taleplerim', '/tedarikci-degerlendirme', '/rota']);
+    // 4674: /imza-yetkileri Onaylar ve Vekaletler'in "İmza yetkileri" maddesine kısa adresidir; menüde yoktur.
+    expect(bekletilen.map((s) => s.yol)).toEqual(['/emirler', '/adim-durumu', '/terminal', '/kuyruk', '/cizelge', '/matris', '/mesai', '/taleplerim', '/tedarikci-degerlendirme', '/rota', '/imza-yetkileri']);
     // Yalnız bekletilen ve bir görünür sayfa verilir: alt gezinmenin ilk dört yeri bekletileni dışarıda bırakamaz.
     ciz(SAYFALAR.filter((s) => s.yol === '/terminal' || s.yol === '/uretim-terminali'), undefined, '/terminal');
     const adresler = (kutu: HTMLElement) => within(kutu).getAllByRole('link').map((b) => b.getAttribute('href'));

@@ -63,6 +63,17 @@ describe('AramaliSecim', () => {
     expect(sec).not.toHaveBeenCalled();
   });
 
+  it('uyar verilirse eşleşmeye o karar verir: görünmeyen sözcük bulunur, görünen metin tek başına yetmez (4674)', () => {
+    render(<AramaliSecim etiket="Deneme" secenekler={SECENEKLER} deger="" sec={vi.fn()} uyar={(deger, aranan) => deger === '2' && aranan === 'gizli'} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Deneme' }));
+    const ara = screen.getByRole('combobox', { name: 'Deneme ara' });
+    expect(screen.getAllByRole('option')).toHaveLength(2);
+    fireEvent.change(ara, { target: { value: 'gizli' } });
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['ORN-FRZ FrezeIS-2 Deneme freze']);
+    fireEvent.change(ara, { target: { value: 'ORN-EKIP' } });
+    expect(screen.queryAllByRole('option')).toHaveLength(0);
+  });
+
   it('araDegisti arama metnini her değişimde, kapanınca boş verir; ek listenin altında çizilir (4508 D4)', () => {
     const ara = vi.fn();
     render(<AramaliSecim etiket="Deneme" secenekler={SECENEKLER} deger="" sec={vi.fn()} araDegisti={ara} ek={<p role="status">ORN durum</p>} />);

@@ -17,6 +17,7 @@ import { FORMLAR } from './yetki-beklentisi/formlar.ts';
 import { GEOMETRI } from './yetki-beklentisi/geometri.ts';
 import { IDARI_ISLER } from './yetki-beklentisi/idari-isler.ts';
 import { IK } from './yetki-beklentisi/ik.ts';
+import { IMZA_YETKILERI } from './yetki-beklentisi/imza-yetkileri.ts';
 import { ISTASYONLAR } from './yetki-beklentisi/istasyonlar.ts';
 import { KALIBRASYON } from './yetki-beklentisi/kalibrasyon.ts';
 import { KALITE_MERKEZI } from './yetki-beklentisi/kalite-merkezi.ts';
@@ -87,6 +88,7 @@ export const ROL_PARCALARI: Readonly<Record<string, RolParcasi>> = {
   geometri: GEOMETRI,
   'idari-isler': IDARI_ISLER,
   ik: IK,
+  'imza-yetkileri': IMZA_YETKILERI,
   istasyonlar: ISTASYONLAR,
   kalibrasyon: KALIBRASYON,
   'kalite-merkezi': KALITE_MERKEZI,
