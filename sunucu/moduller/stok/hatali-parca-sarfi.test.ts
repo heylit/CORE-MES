@@ -153,6 +153,14 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
       await o().vt.tx((db) => isEmriKaynagiYaz(db, y, a.id, { tur: 'makine', id: makine }));
     }
   }
+  async function istasyonaVer(x: { hm: number; a: { id: number }; e: number }, miktar: string): Promise<void> {
+    const kabul = (await o().vt.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id;
+    const t = await istek<{ teslim: { id: number; surum: number } } & Hata>('depo', 'POST', '/stok/teslimler/gonder', {
+      malzemeId: x.hm, miktar, statuId: null, kaynak: { konumId: kabul }, hedef: { istasyonId: x.a.id }, uretimEmriId: x.e, kartOnayi: true, kaynakKimligi: randomUUID(),
+    });
+    assert.equal(t.durum, 200, JSON.stringify(t.govde));
+    assert.equal((await istek('operator', 'POST', `/stok/teslimler/${t.govde.teslim.id}/teslim-al`, { surum: t.govde.teslim.surum, alinan: miktar })).durum, 200);
+  }
   // Emir 10 adet; ilk adımın girdisi 1 HM/adet; istasyona emre 12 HM teslim edilir. statulu: statüsü olan op numaraları.
   async function hazirla(g: { adim: number; statulu?: number[]; stok?: string; teslim?: string; miktar?: string }) {
     const mm = await kart('mamul');
@@ -167,12 +175,7 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
     const a = await istasyon();
     const e = await emirAc(mm, hm, a.makine, g.adim, g.miktar);
     await malKabul(hm, g.stok ?? '20');
-    const kabul = (await o().vt.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id;
-    const t = await istek<{ teslim: { id: number; surum: number } } & Hata>('depo', 'POST', '/stok/teslimler/gonder', {
-      malzemeId: hm, miktar: g.teslim ?? '12', statuId: null, kaynak: { konumId: kabul }, hedef: { istasyonId: a.id }, uretimEmriId: e, kartOnayi: true, kaynakKimligi: randomUUID(),
-    });
-    assert.equal(t.durum, 200, JSON.stringify(t.govde));
-    assert.equal((await istek('operator', 'POST', `/stok/teslimler/${t.govde.teslim.id}/teslim-al`, { surum: t.govde.teslim.surum, alinan: g.teslim ?? '12' })).durum, 200);
+    await istasyonaVer({ hm, a, e }, g.teslim ?? '12');
     return { mm, hm, a, e, statu };
   }
   type Kurulum = Awaited<ReturnType<typeof hazirla>>;
@@ -938,6 +941,23 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
       emreBagliStatu(x);
       await karar(h.kayit, 'hurda');
       assert.deepEqual(await fireler([x.hm]), [{ malzeme: x.hm, statu: x.statu.get(10), m: '1.000' }]);
+    });
+
+    // 4719: kolun kararında üst emrin payı da emrinkidir. Üstün payı eski lotta, kolunki yeni lotta kalır; karar eski lottan düşer.
+    for (const k of ['hurda', 'kabul'] as const) test(`${k}: OP10 parçası iki lottayken kolun kararı üst emrin payının durduğu eski lottan düşer`, async () => {
+      const x = await hazirla({ adim: 3, statulu: [10, 20], stok: '6', teslim: '6' });
+      await malKabul(x.hm, '4');
+      await istasyonaVer(x, '4');
+      await baslat(x.e); await bitir(x.e, 10);
+      await baslat(x.e);
+      assert.equal((await terminal(x.e, { tur: 'saglam', adet: 5 })).durum, 200);
+      const h = await hatali(x.e, 1);
+      const op10 = async () => (await o().vt.sorgu<{ m: string }>(
+        'SELECT miktar::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id = $2 ORDER BY parti_id', [x.hm, x.statu.get(10)])).map((r) => Number(r.m)).filter((m) => m !== 0);
+      assert.deepEqual(await op10(), [1, 4], 'ön koşul: eski lotta 1, yeni lotta 4');
+      assert.deepEqual((await ayrilan(x, [x.e, h.kol])).filter((r) => r.s === x.statu.get(10)).map((r) => [r.e, r.m]), [[x.e, '4.000'], [h.kol, '1.000']]);
+      await karar(h.kayit, k);
+      assert.deepEqual(await op10(), [4]);
     });
 
     test('hurda: parça elle hatalı adımın statüsüne çevrilmişse o statüden düşer', async () => {
