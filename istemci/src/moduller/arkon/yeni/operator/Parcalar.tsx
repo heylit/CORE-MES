@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { Dugme, Orb, OrbGrubu, Simge, type MakineDurumu } from '../../../../ortak/arayuz/index.ts';
 import { adimTuru } from '../../../../../../arkon/web/src/data/adim-turu.ts';
@@ -640,31 +640,4 @@ export interface TerminalUyarisi {
   eylem?: { etiket: string; yap: () => void }; kapat?: () => void;
   // 4696: tonu bilgi olsa da yüzen pencerede açılır (tuşların neden kapalı olduğunu söyleyen ileti gibi).
   acilir?: boolean;
-}
-export function BilgiCipi({ n, ac }: { n: number; ac: () => void }) {
-  return (
-    <button type="button" className="tc-ay1-bilgi-cipi" onClick={ac} aria-label={n ? `Bildirimler, ${String(n)}` : 'Bildirimler'}>
-      <Simge ad="clipboard-check" boyut="k" /><span>Bildirimler</span>{n ? <b>{n}</b> : null}
-    </button>
-  );
-}
-// Telefonda çarkın yerine tek satır: ekrandaki iş ve sırası; dokununca çark ve işin bütün alanları pencerede açılır.
-// 3742: telefonda iş satırı kimliktir; op no ve adı büyük (iki satıra kadar), altında ürün kodu, Rev ve emir no'nun son eki.
-const emirSonEki = (no: string): string => (no.length > 12 ? `…${no.slice(-8)}` : no);
-export function IsSatiri({ is, sira, ac }: { is: Is; sira: string | null; ac: () => void }) {
-  const altlar = [is.pkg?.partNo, is.pkg?.rev ? `Rev ${is.pkg.rev}` : null, is.no ? `Emir ${emirSonEki(is.no)}` : null].filter((x): x is string => !!x);
-  return (
-    <button type="button" className="tc-ay1-is-satiri" onClick={ac} aria-label={`Aktif iş: ${kimlikMetni(is) || is.no} · bilgileri aç`}>
-      <span>
-        <span className="tc-ay1-ust-yazi">Aktif iş {is.urgent ? '· ACİL' : ''}</span>
-        {is.empty ? <b className="tc-ay1-is-ozet-satir">{is.no}</b> : <>
-          <b className="tc-ay1-is-op" title={is.op}>{is.op || is.no}</b>
-          {/* Ayıraç sonraki alanla tek parça: satır kesilince "…ALT-B ·…" diye ayıraçla bitmez, sığmayan alan bütün olarak üç noktaya döner. */}
-          <small className="tc-ay1-is-kod" title={[altlar.join(' · '), is.no].filter(Boolean).join('\n')}>{altlar.map((x, i) => (i === 0 ? x : <Fragment key={x}> <span>· {x}</span></Fragment>))}</small>
-        </>}
-      </span>
-      {sira ? <b className="tc-ay1-mono">{sira}</b> : null}
-      <Simge ad="layers" boyut="k" />
-    </button>
-  );
 }

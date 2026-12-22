@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { arkonAc, OPERATOR, sunucuKur } from '../test-ortak.tsx';
 
 // 3575: uzak modun dev sayacı üretim istasyonunun işidir; depo istasyonunda (toplama, mal kabul, yükleme) operatörde 45 sn
@@ -29,5 +29,16 @@ describe('Uzak mod depo istasyonunda (3575)', () => {
     expect(screen.queryByRole('dialog', { name: 'Uzak mod' })).toBeNull();
     fireEvent.click(screen.getAllByRole('button', { name: 'Uzak mod' })[0]!);
     expect(screen.getByRole('dialog', { name: 'Uzak mod' })).toBeTruthy();
+  }, 40000);
+
+  // 4696: dik tablette düğme üst çubukta yoktur, Daha penceresindedir.
+  it('Daha > Uzak mod açar ve Daha penceresini kapatır', async () => {
+    sunucuKur({ ...OPERATOR, istasyon: 'IST-D' }, sunucu);
+    arkonAc('/uretim-terminali');
+    fireEvent.click(await screen.findByRole('button', { name: 'Daha' }, { timeout: 10000 }));
+    const daha = await screen.findByRole('dialog', { name: 'Diğer görünümler' });
+    fireEvent.click(within(daha).getByRole('button', { name: 'Uzak mod' }));
+    expect(screen.getByRole('dialog', { name: 'Uzak mod' })).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Diğer görünümler' })).toBeNull();
   }, 40000);
 });

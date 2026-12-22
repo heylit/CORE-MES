@@ -56,7 +56,7 @@ async function talimatlaraGec(page: Page, telefon: boolean): Promise<void> {
 test('terminalde Talimatlar üstünde önceki üretimden notlar; operatör okudu diye işaretler; taşmaz', async ({ page, ac }, bilgi) => {
   const onaylar: unknown[] = [];
   await terminaliAc(page, ac, onaylar);
-  await talimatlaraGec(page, bilgi.project.name !== 'g1280');
+  await talimatlaraGec(page, bilgi.project.name === 'g360');
   const serit = page.getByRole('region', { name: 'Önceki üretimden notlar' });
   await expect(serit).toBeVisible({ timeout: 15_000 });
   await expect(serit).toContainText('Önceki üretimden 3 not');
@@ -77,7 +77,7 @@ test('terminalde Talimatlar üstünde önceki üretimden notlar; operatör okudu
 // Onay hakkı olmayan (terminal.uret yok) notları görür, Okudum düğmesini görmez.
 test('onaylayamayan kişi notları görür, onay düğmesi yok', async ({ page, ac }, bilgi) => {
   await terminaliAc(page, ac, [], false);
-  await talimatlaraGec(page, bilgi.project.name !== 'g1280');
+  await talimatlaraGec(page, bilgi.project.name === 'g360');
   const serit = page.getByRole('region', { name: 'Önceki üretimden notlar' });
   await expect(serit).toContainText('Okunmadı', { timeout: 15_000 });
   await expect(serit.getByRole('button', { name: 'Okudum, uygulanacak' })).toHaveCount(0);

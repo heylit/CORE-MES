@@ -1086,33 +1086,32 @@ describe('A1 Üretim Terminali üst düzen (3338-6 a)', () => {
     expect(within(await screen.findByRole('navigation', { name: 'Açılır sekmeler' })).queryByRole('button', { name: /^Rota/ })).toBeNull();
     expect(await islerPenceresi()).toBeTruthy();
     fireEvent.click(within(screen.getByRole('dialog', { name: /^İş ayrıntısı/ })).getAllByRole('button', { name: /Kapat/ })[0]!);
-    // 4152 E: geniş düzende büyük durum şeridi yok; işsizken de çizilmez. Şimdi yuvası (boş) ve üç sabit eylem yuvası (pasif) yerinde.
-    expect(document.querySelector('.tc-ay1-ds')).toBeNull();
-    expect(document.querySelector('.tc-ay1-simdi')).toBeTruthy();
+    // 4696: görev yokken Şimdi satırı yer tutmaz; kart işsizliği yazar, üç sabit eylem yuvası (pasif) yerindedir.
+    expect(document.querySelector('.tc-ay1-simdi')).toBeNull();
+    expect(within(screen.getByRole('region', { name: 'Aktif iş emri' })).queryByRole('button', { name: /^Aktif iş/ })).toBeNull();
     const yuvalar = within(screen.getByRole('group', { name: 'İş durumu' })).getAllByRole('button') as HTMLButtonElement[];
     expect(yuvalar).toHaveLength(3);
     expect(yuvalar.every((b) => b.disabled)).toBe(true);
   }, 40000);
 
   // 4294 (sürüm 3 a, 3338-6 a yerine): telefonda sıra şeridi yok; işler İşler sekmesindedir.
-  it('telefonda sıra şeridi yok; iş satırı Bilgiler\'i açar; makine kodu ve adı üst çubuğun altındaki şeritte (4610)', async () => {
+  it('telefonda iş kartının başlığı Aktif iş\'i açar; makine kodu ve istasyon üst çubukta, sıra şeridi yok (4610, 4696)', async () => {
     telefon();
     sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: PAKET.id, surum: 1, govde: PAKET }], kv: [{ kimlik: 'plant', surum: 13, govde: { v: { ...TESIS, mcs: [{ id: 'MK-7', name: 'Deneme makine 7', st: 'IST-1' }] } } }] } });
     arkonAc('/uretim-terminali');
     const satir = await screen.findByRole('button', { name: /^Aktif iş: / }, { timeout: 10000 });
-    await waitFor(() => { expect(document.querySelector('.tc-ay1-makine-serit b')?.textContent).toBe('MK-7'); }, { timeout: 10000 });
-    expect(document.querySelector('.tc-ay1-makine-serit small')?.textContent).toBe('Deneme makine 7IST-1');
-    expect(document.querySelector('.tc-ay1-mobil-ust')?.textContent).not.toContain('MK-7');
+    await waitFor(() => { expect(document.querySelector('.tc-ay1-mobil-ust .tc-ay1-istasyon b')?.textContent).toBe('MK-7'); }, { timeout: 10000 });
+    expect(document.querySelector('.tc-ay1-mobil-ust .tc-ay1-istasyon small')?.textContent).toBe('IST-1');
     expect(screen.queryByRole('region', { name: 'Sıradaki işler' })).toBeNull();
     fireEvent.click(satir);
-    // 4240 D5: Bilgiler penceresi İş ayrıntısı'nın Bildirimler sekmesidir.
+    // Karta dokunan işin kendisini sorar: Aktif iş sekmesi açılır, bildirimler zildedir.
     const p = await screen.findByRole('dialog', { name: /^İş ayrıntısı · / });
-    expect(within(p).getByRole('tab', { name: /Bildirimler/ }).getAttribute('aria-selected')).toBe('true');
+    expect(within(p).getByRole('tab', { name: /Aktif iş/ }).getAttribute('aria-selected')).toBe('true');
   }, 40000);
 
-  // 4610: iki makineli istasyonda makine seçilmemişse (plan makinesi yok ya da boş metin) şerit "Makine seçilmedi" uyarısıdır ve dokununca seçimi açar.
+  // 4610: iki makineli istasyonda makine seçilmemişse (plan makinesi yok ya da boş metin) üst çubuktaki kutu "Makine seçilmedi" uyarısıdır ve dokununca seçimi açar.
   for (const [ad, mc] of [['plan makinesi yok', undefined], ['plan makinesi boş metin', '']] as const) {
-    it(`telefonda ${ad}: şerit uyarı verir, Değiştir ile makine seçimini açar (4610)`, async () => {
+    it(`telefonda ${ad}: üst çubuktaki kutu uyarı verir, dokununca makine seçimini açar (4610)`, async () => {
       telefon();
       const mcs = [{ id: 'MK-7', name: 'Deneme makine 7', st: 'IST-1' }, { id: 'MK-8', name: 'Deneme makine 8', st: 'IST-1' }];
       sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: PAKET.id, surum: 1, govde: { ...PAKET, mc } }], kv: [{ kimlik: 'plant', surum: 13, govde: { v: { ...TESIS, mcs } } }] } });
@@ -1121,7 +1120,6 @@ describe('A1 Üretim Terminali üst düzen (3338-6 a)', () => {
       const serit = await screen.findByRole('button', { name: 'Makine seçilmedi, değiştir' }, { timeout: 10000 });
       expect(serit.hasAttribute('data-uyari')).toBe(true);
       expect(serit.querySelector('b')?.textContent).toBe('Makine seçilmedi');
-      expect(within(serit).getByText('Değiştir')).toBeTruthy();
       fireEvent.click(serit);
       const p = await screen.findByRole('dialog', { name: /İstasyon ve makine/ });
       expect(within(p).getByText('MK-8')).toBeTruthy();
@@ -1153,7 +1151,7 @@ describe('A1 Üretim Terminali üst düzen (3338-6 a)', () => {
     ikiIs();
     arkonAc('/uretim-terminali');
     const isler = within(await screen.findByRole('navigation', { name: 'Terminal görünümleri' }, { timeout: 10000 })).getByRole('button', { name: 'İşler' });
-    await waitFor(() => { expect(isler.querySelector('em')?.textContent).toBe('1'); }, { timeout: 10000 });
+    await waitFor(() => { expect(isler.querySelector('em')?.textContent).toBe('2'); }, { timeout: 10000 });
     expect(screen.queryByRole('region', { name: 'Sıradaki işler' })).toBeNull();
     expect(screen.queryByRole('button', { name: /İşlerim/ })).toBeNull();
     expect(screen.getByRole('button', { name: /^Aktif iş: / }).textContent).not.toMatch(/\d+ \/ \d+/);
@@ -1649,7 +1647,7 @@ const yuzenBildirimler = () => Array.from(document.querySelectorAll('.tc-ay1-yuz
 
 // 4051: eylemsiz bilgi görevi ve numune şeridi (numune kalitede) yalnız bildirimlerde, tam bir kez; Şimdi yuvasında çizilmez.
 describe('A1 Üretim Terminali bilgi görevleri bildirimlerde (4051)', () => {
-  it('numune kalitedeyken "Numune kalitede" listede bir kez ve açıklamasıyla, Şimdi yuvasında yok', async () => {
+  it('numune kalitedeyken "Numune kalitede" listede bir kez ve açıklamasıyla, Şimdi satırı yer tutmaz', async () => {
     // Ayrı kimlik: cihaz aynasındaki öteki testlerin sonucu bu işe karışmasın.
     const pk = { ...PAKET, id: 'pk-deneme-4051', plan: [{ id: 1, nom: 'Ø10', freq: 'İlk parça' }, { id: 2, nom: 'L20', freq: 'İlk parça' }] };
     const sonuc = { id: pk.id, no: pk.no, state: 'running', good: 1, scrap: 0, meas: {}, pins: [], at: Date.now() };
@@ -1661,14 +1659,8 @@ describe('A1 Üretim Terminali bilgi görevleri bildirimlerde (4051)', () => {
     fireEvent.click(rihtimBildirim());
     await waitFor(() => { expect(listedekiler().filter((m) => m.startsWith('Numune kalitede · 2 ölçü'))).toHaveLength(1); }, { timeout: 10000 });
     expect(listedekiler().find((m) => m.startsWith('Numune kalitede'))).toMatch(/· Bekleme .* · üretim devam edebilir$/);
-    const simdi = document.querySelector('.tc-ay1-simdi');
-    expect(simdi).not.toBeNull();
-    expect(simdi?.textContent).not.toContain('Numune kalitede');
-    expect(simdi?.querySelector('.tc-ay1-gorev')).toBeNull();
-    // Numune şeridi ("İlk parça · Numune kalitede") da bildirimdir; Şimdi yuvasında çizilmez.
-    expect(simdi?.querySelector('.tc-ay1-numune-serit')).toBeNull();
-    // Görev bildirime taşınınca boş yuva kendi dilini yazar.
-    expect(simdi?.textContent).toContain('Şimdi: görev yok');
+    // Görev bildirime taşınınca söylenecek söz kalmaz; boş satır çizilmez (4696).
+    expect(document.querySelector('.tc-ay1-simdi')).toBeNull();
   }, 40000);
 });
 
@@ -1747,12 +1739,12 @@ describe('A1 Üretim Terminali numune planı seçilmemiş iş (4215)', () => {
   it('Kalite Merkezi paketinde plan seçilmemişse "Numune zamanı" ve ilk parça bildirimi yok', async () => {
     kur('pk-deneme-4215-km', { malzemeNo: 7, samp: [], rules: { q: { firstPiece: true, who: 'quality' } } });
     await ekran();
-    await waitFor(() => { expect(document.querySelector('.tc-ay1-simdi')).not.toBeNull(); }, { timeout: 10000 });
+    await screen.findByRole('button', { name: /^Aktif iş: / }, { timeout: 10000 });
     await new Promise((r) => setTimeout(r, 700));
     fireEvent.click(rihtimBildirim());
     await screen.findByRole('dialog', { name: /^İş ayrıntısı · / });
     expect(listedekiler().filter((m) => /^Numune zamanı|^İlk parça/.test(m))).toEqual([]);
-    expect(document.querySelector('.tc-ay1-simdi')?.textContent).not.toContain('Kaliteye gönder');
+    expect(document.querySelector('.tc-ay1-simdi')?.textContent ?? '').not.toContain('Kaliteye gönder');
   }, 40000);
 });
 
@@ -1830,7 +1822,7 @@ describe('A1 Üretim Terminali işlem iletileri (4485, 4696)', () => {
     await waitFor(() => { expect(document.querySelector('.tc-ay1-duzelt-yuva > .tc-ay1-geri-al')).toBeNull(); }, { timeout: 10000 });
   }, 40000);
 
-  it('telefonda ileti yüzen kartta Geri al ile durur; köşede bildirim çıkmaz', async () => {
+  it('telefonda ileti Düzelt satırının yerinde Geri al ile durur; üstte kart, köşede bildirim çıkmaz', async () => {
     Object.defineProperty(window, 'innerWidth', { value: 360, configurable: true });
     Object.defineProperty(window, 'innerHeight', { value: 780, configurable: true });
     try {
@@ -1841,11 +1833,13 @@ describe('A1 Üretim Terminali işlem iletileri (4485, 4696)', () => {
       await new Promise((r) => setTimeout(r, 700));
       fireEvent.click(within(cubuk()).getByRole('button', { name: /İşi Başlat/ }));
       const serit = await waitFor(() => {
-        const e = document.querySelector<HTMLElement>('.tc-ay1-yuzen-kart[data-ileti]');
+        const e = document.querySelector<HTMLElement>('.tc-ay1-duzelt-yuva .tc-ay1-geri-al');
         expect(e).not.toBeNull();
         return e!;
       }, { timeout: 10000 });
       expect(within(serit).getByRole('button', { name: 'Geri al' })).toBeTruthy();
+      // İyi +1 ve sayaç örtülmez: aynı ileti ayrıca yüzen kart olmaz.
+      expect(document.querySelector('.tc-ay1-yuzen-kart[data-ileti]')).toBeNull();
       expect(document.querySelectorAll('.tc-bildirimler .tc-bildirim')).toHaveLength(0);
       // Bildirimler sekmesinde ileti "İşlem" satırıdır, Geri al eylemiyle; sekmeye geçince köşeye düşmez.
       fireEvent.click(document.querySelector<HTMLElement>('.tc-ay1-kisi-serit-zil')!);
@@ -1935,17 +1929,18 @@ describe('A1 Üretim Terminali telefonda tek zil (4637)', () => {
 
 // 4637 D5c, 4698: telefonda sayım alanında önce tüpler (Teslim al, Teslim et), sonra Düzelt, en sonda etiket satırı.
 describe('A1 Üretim Terminali telefonda Düzelt (4637 D5c)', () => {
-  it('telefonda Teslim al ve Teslim et sayaçtan hemen sonra, Düzelt grubu onların altında; sayacın altında ayrıca çizilmez', async () => {
+  it('telefonda Düzelt grubu iş kartının hemen altında, Teslim al ve Teslim et ondan sonra; sayacın altında ayrıca çizilmez (4696 a)', async () => {
     Object.defineProperty(window, 'innerWidth', { value: 360, configurable: true });
     Object.defineProperty(window, 'innerHeight', { value: 780, configurable: true });
     try {
       const pk = { ...PAKET, id: 'tmi-ie-78', no: 'UE-DENEME-78', tmi: { emirId: 78, isEmriId: 780 } };
       sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: pk.id, surum: 1, govde: pk }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
       arkonAc('/uretim-terminali');
-      const grup = await waitFor(() => { const e = document.querySelector<HTMLElement>('.tc-sp-alan > .tc-ay1-tuslar[data-grup]'); expect(e).not.toBeNull(); return e!; }, { timeout: 10000 });
+      const grup = await waitFor(() => { const e = document.querySelector<HTMLElement>('.tc-sp-alan .tc-ay1-duzelt-yuva .tc-ay1-tuslar[data-grup]'); expect(e).not.toBeNull(); return e!; }, { timeout: 10000 });
       expect(within(grup).getByRole('button', { name: /Toplu giriş/ })).toBeTruthy();
       const tup = await waitFor(() => { const e = document.querySelector('.tc-sp-alan .tc-sp-tupler'); expect(e).not.toBeNull(); return e; }, { timeout: 10000 });
-      expect(tup!.compareDocumentPosition(grup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(grup.compareDocumentPosition(tup!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(document.querySelector('.tc-ik')!.compareDocumentPosition(grup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(document.querySelector('.tc-ay1-sayac > .tc-ay1-tuslar')).toBeNull();
     } finally {
       Reflect.deleteProperty(window, 'innerWidth'); Reflect.deleteProperty(window, 'innerHeight');

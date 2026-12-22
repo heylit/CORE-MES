@@ -58,8 +58,9 @@ export const bekleyenSayilari = (l: readonly Pick<Bekleyen, 'durum'>[]): Bekleye
   kesin: l.filter((x) => x.durum === 'kesin').length,
 });
 
-// Sayaç çipi yalnız bekleyen, karar bekleyen ya da reddedilen işlem varken görünür (dar ekranda üst çubuktaki kısa çip de).
-export const cipGorunur = (s: BekleyenSayilari): boolean => s.bekliyor > 0 || s.karar > 0 || s.reddedildi > 0;
+// Telefonda makine kutusunun ikinci satırı: kişiden iş isteyen (karar, ret) önce; söylenecek bir şey yoksa null (istasyon yazar).
+export const kayitDurumu = (s: BekleyenSayilari, kopuk: boolean): string | null => (s.karar > 0 ? `${String(s.karar)} kayıt karar bekliyor`
+  : s.reddedildi > 0 ? `${String(s.reddedildi)} kayıt reddedildi` : s.bekliyor > 0 ? `${String(s.bekliyor)} kayıt bekliyor` : kopuk ? 'Bağlantı yok' : null);
 
 // Kuyruk boşalınca tek seferlik özet ve penceredeki özet satırı; yalnız kesinleşen, reddedilen ya da karar bekleyen varsa.
 export function kesinlesmeOzeti(o: { kesin: number; karar: number; reddedildi?: number }): string | null {
@@ -235,39 +236,13 @@ export function BekleyenPenceresi({ acik, kapat, liste, kopuk, coz }: {
   );
 }
 
-// Sayacın üstünde tek çip (3158 a): yalnız bekleyen, karar bekleyen ya da bu oturumda reddedilen işlem varken görünür.
-// Ret, bekleyen gönderimden önce gelir (4049): operatör sayımın kaydedilmediğini hemen görür.
-// 4152: genişte çipin yerine bildirimlerde aynı ileti (öncelik çipinkidir: karar, ret, bekleyen).
+// Bildirimlerde tek ileti: yalnız bekleyen, karar bekleyen ya da bu oturumda reddedilen işlem varken (3158 a, 4152). Karar ve ret
+// bekleyen gönderimden önce gelir (4049): operatör sayımın kaydedilmediğini hemen görür.
 export function bekleyenBildirimi(liste: readonly Bekleyen[], kopuk: boolean, ac: () => void): TerminalUyarisi | null {
   const s = bekleyenSayilari(liste);
   if (s.karar > 0) return { anahtar: 'bekleyen', simge: 'alert', metin: `${String(s.karar)} işlem karar bekliyor`, ton: 'durdu', ac };
   if (s.reddedildi > 0) return { anahtar: 'bekleyen', simge: 'x', metin: `${String(s.reddedildi)} işlem reddedildi`, ton: 'durdu', ac };
-  if (!cipGorunur(s)) return null;
+  if (s.bekliyor === 0) return null;
   return { anahtar: 'bekleyen', simge: kopuk ? 'clock' : 'rotate', metin: kopuk ? `${String(s.bekliyor)} işlem bekliyor` : `Kesinleşiyor · ${String(s.bekliyor)}`, ton: kopuk ? 'durakli' : 'sirada', ac };
 }
 
-export function SayacCipi({ liste, kopuk, ac, kisa = false }: { liste: readonly Bekleyen[]; kopuk: boolean; ac: () => void; kisa?: boolean }) {
-  const s = bekleyenSayilari(liste);
-  if (s.karar > 0) {
-    return (
-      <button type="button" className="tc-bk-cip" data-ton="karar" onClick={ac} aria-label={`${String(s.karar)} işlem karar bekliyor`}>
-        <Simge ad="alert" boyut="k" /><b>{kisa ? `${String(s.karar)} karar` : `${String(s.karar)} işlem karar bekliyor`}</b>{kisa ? null : <span>Aç ›</span>}
-      </button>
-    );
-  }
-  if (s.reddedildi > 0) {
-    return (
-      <button type="button" className="tc-bk-cip" data-ton="reddedildi" onClick={ac} aria-label={`${String(s.reddedildi)} işlem reddedildi`}>
-        <Simge ad="x" boyut="k" /><b>{kisa ? `${String(s.reddedildi)} ret` : `${String(s.reddedildi)} işlem reddedildi`}</b>{kisa ? null : <span>Aç ›</span>}
-      </button>
-    );
-  }
-  if (!cipGorunur(s)) return null;
-  return (
-    <button type="button" className="tc-bk-cip" data-ton={kopuk ? 'bekliyor' : 'gonderiliyor'} onClick={ac} aria-label={`${String(s.bekliyor)} işlem bekliyor`}>
-      <Simge ad={kopuk ? 'clock' : 'rotate'} boyut="k" />
-      <b>{kisa ? `${String(s.bekliyor)} bekliyor` : kopuk ? `${String(s.bekliyor)} işlem bekliyor` : `Kesinleşiyor · ${String(s.bekliyor)}`}</b>
-      {kisa ? null : <span>Liste ›</span>}
-    </button>
-  );
-}

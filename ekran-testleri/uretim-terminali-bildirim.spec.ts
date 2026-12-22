@@ -40,7 +40,7 @@ async function kur(page: Page): Promise<void> {
 const kartlar = (page: Page) => page.locator('.tc-ay1-yuzen-kart').evaluateAll((l) => l.map((e) => e.getAttribute('aria-label') ?? ''));
 const rihtim = (page: Page) => page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: /^Bildirim/ });
 // Kartın üstüne gelmemesi ve yerinden oynatmaması gereken parçalar: bütün tuşlar, sayaç, rıhtım ya da telefonun alt çubuğu.
-const YERINDE = '.tc-ay1-f-sag button, .tc-ay1-sayac, .tc-sp-alan, .tc-ay1-simdi, .tc-ay1-bp, .tc-ay1-acilir-sekmeler button, .tc-ay1-alt button, .tc-ay1-c-durum, .tc-ay1-tuslar button';
+const YERINDE = '.tc-ay1-f-sag button, .tc-ay1-sayac, .tc-sp-alan, .tc-ay1-simdi, .tc-ik, .tc-ay1-acilir-sekmeler button, .tc-ay1-alt button, .tc-ay1-tuslar button';
 const yerler = (page: Page) => page.locator(YERINDE).evaluateAll((l) => l.filter((e) => !e.closest('.tc-ay1-geri-al')).map((e) => {
   const r = e.getBoundingClientRect();
   return `${(e.getAttribute('aria-label') ?? e.className).slice(0, 40)} ${[r.x, r.y, r.width, r.height].map(Math.round).join(' ')}`;
@@ -74,11 +74,8 @@ test.describe('uyarılar yüzen kartta, sol sütun kaymaz (4152, 4696)', () => {
       await expect(page.getByRole('region', { name: 'Sıradaki işler' })).toHaveCount(0);
       await expect(page.getByRole('button', { name: /^Sıradaki işler/ }).locator('em')).toHaveText('3');
       await expect(page.locator('.tc-ay1-isaret', { hasText: /^Rota 2\/4/ })).toBeVisible();
-      // E: büyük durum şeridi yok.
-      await expect(page.locator('.tc-ay1-ds')).toHaveCount(0);
-      // Satır kuralı: panelde yatay kayma yok.
-      const tasma = await page.locator('.tc-ay1-bp').evaluate((e) => [...e.querySelectorAll('.tc-ay1-bp-orta, .tc-ay1-bp-oge')].filter((o) => o.scrollWidth > o.clientWidth + 1 && getComputedStyle(o).overflowX !== 'hidden').length);
-      expect(tasma, 'üst panelde yatay kayma').toBe(0);
+      const tasma = await page.locator('.tc-ik').evaluate((e) => e.scrollWidth - e.clientWidth);
+      expect(tasma, 'iş kartında yatay kayma').toBeLessThanOrEqual(1);
       await page.mouse.move(0, 0);
       const kayma = await page.locator('.tc-ay1-f-sol').evaluate((e) => e.scrollHeight - e.clientHeight);
       expect(kayma, 'sol üretim sütunu kayıyor').toBeLessThanOrEqual(1);

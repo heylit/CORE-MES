@@ -176,7 +176,7 @@ test.describe('sayaç tüpleri ve teslim düğmeleri', () => {
       await kur(page, true);
       await ac('/uretim-terminali');
       await expect(page.getByRole('region', { name: 'Sıradaki işler' })).toHaveCount(0);
-      const isaretler = page.locator('.tc-ay1-bp-proje .tc-ay1-isaret');
+      const isaretler = page.locator('.tc-ik .tc-ay1-isaret');
       await expect(isaretler.first()).toBeVisible({ timeout: 15_000 });
       await expect(async () => {
         // Dokunma alanını büyüten ::after kutudan taşar (scrollWidth onu sayar); yazı ve sayı kutunun içinde mi diye çocuklar ölçülür.
@@ -328,7 +328,8 @@ function seritDuzeniTesti(cesit: Cesit, buyuk: boolean, amir = false): void {
     }
     await olc(page);
     const kutu = await serit.boundingBox();
-    expect(kutu?.height ?? 99, 'şerit tek satır değil').toBeLessThanOrEqual(64);
+    // 4696: telefonda şerit sayfanın sonundadır, uzun alarm alt satıra iner ve hiçbir şeyi itmez.
+    if (bilgi.project.name !== 'g360') expect(kutu?.height ?? 99, 'şerit tek satır değil').toBeLessThanOrEqual(64);
     const sonra = await yerler(page);
     const boy = page.viewportSize()!.height;
     expect(sonra.map((y) => y.ad)).toEqual(once.map((y) => y.ad));
@@ -380,7 +381,7 @@ for (const [hesap, duzeltmesiz] of [['ornek.operator1', false], ['ornek.operator
         const kutu = (q: string) => document.querySelector(q)!.getBoundingClientRect();
         const sayac = kutu(':is(.tc-ay1-sayac, .tc-ay1-f-sol > .tc-sp-alan)'), serit = kutu('section[aria-label="Tezgâh"]');
         const tasan = [...document.querySelectorAll('.tc-ay1-sayac > *, .tc-sp-alan > *')].map((e) => ({ ad: String(e.className), r: e.getBoundingClientRect() }))
-          .filter(({ r }) => r.height > 0 && (r.top < sayac.top - 1 || r.bottom > sayac.bottom + 1 || r.top < serit.bottom - 1)).map(({ ad }) => ad);
+          .filter(({ r }) => r.height > 0 && (r.top < sayac.top - 1 || r.bottom > sayac.bottom + 1 || (r.top < serit.bottom - 1 && r.bottom > serit.top + 1))).map(({ ad }) => ad);
         const sayi = kutu('.tc-sp-sayi'), yuzde = kutu('.tc-sp-alt');
         return { tasan, sayiAltta: sayi.right > yuzde.left + 1 && sayi.bottom > yuzde.top + 1 && sayi.top < yuzde.bottom - 1 };
       });

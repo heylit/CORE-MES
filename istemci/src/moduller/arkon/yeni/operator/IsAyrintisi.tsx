@@ -14,7 +14,7 @@ import { hazirlikMetni } from './kurallar.ts';
 import type { IsYeriBilgisi } from './Parcalar.tsx';
 import type { Is, IsDurumu } from './tipler.ts';
 import type { ListeSuzgeci } from './IsListesi.tsx';
-import { useEmirRotalari } from './BilgiPaneli.tsx';
+import { useEmirRotalari } from './emir-rotalari.ts';
 import './is-ayrintisi.css';
 
 // 4240 a (kullanıcı kartı 06.12): terminalin satır başlıkları tek "İş ayrıntısı" penceresini kendi sekmesinde açar. Aktif iş (D2)

@@ -1,4 +1,4 @@
-/* 4399 tezgâh şeridi: Üretim Terminali'nde Şimdi satırının altı. Her ölçüde tek satırdır; dört tüp, sayaç ve tuşlar yer değiştirmez
+/* 4399 tezgâh şeridi: Üretim Terminali'nde sayacın altı. Her ölçüde tek satırdır; dört tüp, sayaç ve tuşlar yer değiştirmez
    (kullanıcı 11.12 "tüpler kapanmasın"). Düğmeli satırda durum yalnız simgedir; dar ekranda Program ve Son çevrim düşer. */
 .tc-tezgah-seridi {
   --t-renk: var(--idle);
@@ -31,6 +31,9 @@
 .tc-tz-satir:has(> .tc-tz-eylem) > .tc-tz-durum > span { display: none; }
 @container tezgah-seridi (max-width: 420px) {
   .tc-tz-satir { gap: var(--b-2); }
+  /* Büyük yazıda açıklama kesilmez, durumun altına iner. */
+  .tc-tz-satir:not(:has(> .tc-tz-eylem)) { flex-wrap: wrap; }
+  .tc-tz-satir:not(:has(> .tc-tz-eylem)) > .tc-tz-metin { flex-basis: 9rem; }
   .tc-tz-program, .tc-tz-cevrim { display: none; }
   /* Arayüz b2: dar ekranda alarm metni kesilmez, en çok iki satıra iner; başlığı düşer. */
   .tc-tz-metin[data-ton="stop"] > small { display: none; }

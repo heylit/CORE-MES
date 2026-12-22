@@ -27,8 +27,8 @@ async function ac(page: Page, git: (yol: string) => Promise<void>, bagli: string
   }, bagli);
   await git('/uretim-terminali');
 }
-// Darda üst çubuğun altındaki şerit, genişte üst çubuktaki kutu; ikisi de aynı pencereyi açar.
-const makineYeri = (page: Page) => page.locator('button.tc-ay1-makine-serit, button.tc-ay1-yer[title^="Makine"]').first();
+// Üst çubuktaki yer kutusu; telefonda da genişte de aynı pencereyi açar.
+const makineYeri = (page: Page) => page.locator('button.tc-ay1-istasyon, button.tc-ay1-yer[title^="Makine"]').first();
 
 for (const [ad, bagli, ilk] of [['istasyona bağlı cihazda', null, 'ORN-CNC-T1'], ['makineye bağlı cihazda', 'ORN-CNC-T8', 'ORN-CNC-T8']] as const) {
   test(`${ad} operatör işin makinesini seçer; ikinci seçim birincinin yerine geçer`, async ({ page, ac: git }) => {
@@ -72,15 +72,11 @@ test('seçim işle kalır: öteki işe geçince planın makinesi, geri dönünce
   await expect(makineYeri(page)).toContainText('ORN-CNC-T9');
 });
 
-test('darda makine şeridinin dokunma alanı görünen boyundan geniştir', async ({ page, ac: git }, bilgi) => {
-  test.skip(bilgi.project.name === 'g1280', 'şerit yalnız dar düzende');
+test('telefonda makine kutusu dokunma ölçüsündedir', async ({ page, ac: git }, bilgi) => {
+  test.skip(bilgi.project.name !== 'g360', 'telefon düzeni');
   await ac(page, git, null);
   await expect(makineYeri(page)).toContainText('ORN-CNC-T1', { timeout: 20_000 });
-  const ustunde = await makineYeri(page).evaluate((e) => {
-    const k = e.getBoundingClientRect();
-    return [k.top - 6, k.bottom + 6].map((y) => e.contains(document.elementFromPoint(k.left + k.width / 2, y)));
-  });
-  expect(ustunde).toContain(true);
+  expect((await makineYeri(page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
 });
 
 test('4693 D2: emirde seçili olmayan makine etiketlidir; operatör gerekçe yazarak başlatır', async ({ page, ac: git }) => {
