@@ -28,6 +28,7 @@ describe('4669 plandan emir bölme ve kısmi fason', () => {
       [[SAYFA, 'plan.canliya-al', 'uretim-emirleri.duzenle'], false, true],
       [[SAYFA, 'uretim-emirleri.fason', 'uretim-emirleri.duzenle'], false, false],
       [[SAYFA, 'uretim-emirleri.bol-birlestir', 'uretim-emirleri.fason'], true, false],
+      [[SAYFA, 'uretim-emirleri.bol-birlestir', 'uretim-emirleri.duzenle'], true, false],
       [['uretim-emirleri.bol-birlestir', 'uretim-emirleri.fason', 'uretim-emirleri.duzenle'], false, false],
     ] as const) {
       ciz(islemler);
