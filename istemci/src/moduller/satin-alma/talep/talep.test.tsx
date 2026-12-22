@@ -191,6 +191,24 @@ describe('Ana sayfadan talep (#375)', () => {
     expect((cagrilar.find((c) => c.yol === '/satin-alma-talepleri/hizli-ac')!.govde as Record<string, unknown>).kategori).toBe('ORN Kalıphane');
   });
 
+  it.each([
+    ['okunurken', () => new Promise<Response>(() => undefined), 'Kategoriler okunuyor'],
+    ['okunamayınca', () => Promise.resolve(json(500, { hata: 'ORN' })), 'Kategoriler okunamadı; ad yazabilirsiniz.'],
+  ])('4689: kategoriler %s liste bunu yazar; ad yine yazılıp gönderilir', async (_, cevap, metin) => {
+    const cagrilar = sunucuKur();
+    const asil = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn((adres: string, istek?: RequestInit) => (adres.endsWith('/kategori-secenekleri') ? cevap() : asil(adres, istek))));
+    sar(<TalepAc />);
+    const alan = screen.getByLabelText('Kategori') as HTMLInputElement;
+    fireEvent.click(alan);
+    await waitFor(() => expect(screen.getByText(metin)).toBeTruthy(), { timeout: 5000 });
+    fireEvent.change(alan, { target: { value: 'ORN Kalıphane' } });
+    serbestKalem('2');
+    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    await screen.findByText(/ST-2026-042 açıldı/);
+    expect((cagrilar.find((c) => c.yol === '/satin-alma-talepleri/hizli-ac')!.govde as Record<string, unknown>).kategori).toBe('ORN Kalıphane');
+  });
+
   it('isteğe bağlı üretim emri: açık emirler listelenir, seçilen emir gövdeye girer; seçilmezse null gider', async () => {
     const cagrilar = sunucuKur();
     sar(<TalepAc />);
