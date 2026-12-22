@@ -513,7 +513,7 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, suzgecli, zaman, taslak, y
       {!emirTablosu && (
         <PlanSirasiBakis bakis={tercih.bakis} kip={tercih.kip} m={m} sk={sk} satirlar={satirlar} isler={isler} islerEmre={islerEmre} zaman={zaman}
           secim={secim} secKapa={yazabilir ? secKapa : null} planliSiparis={P.length}
-          siparisTasi={tasinabilir ? kartaTasi : null} surukleme={surukleme()} istasyonTasima={istasyonTasima} aracSol={aracSol} />
+          siparisTasi={tasinabilir ? kartaTasi : null} surukleme={surukleme()} istasyonTasima={istasyonTasima} bilgiler={bilgiler} aracSol={aracSol} />
       )}
       {emirTablosu && <div className="tc-pyq-ps-liste" ref={liste} onDragOver={(ev) => { const x = satirOf(ev); if (x) ustunde(ev, x); }} onDrop={(ev) => { const x = satirOf(ev); if (x) birakildi(ev, x); }}>
         <Tablo etiket="Plan sırası" kip="kayit" sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(s) => s.anahtar}

@@ -6,7 +6,7 @@ import type { IsSatiri } from './is-gorunumu.ts';
 import {
   SIRA_ASAMALARI, SIRA_ASAMA_ADI, istasyonlar, satirAsamasi, siparisSatirlari, type Istasyon, type IstasyonIsi, type SiparisSatiri, type SiraAsamasi, type SiraBakisi,
 } from './plan-sirasi-bakis.ts';
-import { ortadanKisalt, type SiraliKart, type SiraSatiri } from './plan-sirasi.ts';
+import { ortadanKisalt, type EmirBilgisi, type SiraliKart, type SiraSatiri } from './plan-sirasi.ts';
 import { tarihSaat } from './tablo.ts';
 
 // 4568: Plan sırasının Üretim emirleri · Kanban, Siparişler (Tablo, Kanban) ve İstasyonlar (Tablo, Kanban) bakışları. Üretim emirleri · Tablo
@@ -30,6 +30,8 @@ export interface BakisOzellikleri {
   planliSiparis: number;
   // 4662 D2: sürükleyerek sıralama (PlanSirasi verir); sıra değişemezken null.
   surukleme?: BakisSurukleme | null;
+  // 4662 D4: emrin sütun bilgileri (proje, malzeme); İstasyonlar tablosunun operasyon sütunları için.
+  bilgiler?: ReadonlyMap<string, EmirBilgisi>;
   // 4662 D3: İstasyonlar bakışında işi taşıma (Gantt taşımasıyla aynı yol); yazamayan kişide ya da taslak yokken null.
   istasyonTasima?: IstasyonTasimasi | null;
   // 4662: tablonun araç satırının solu (ipucu, Elle sırayı kaldır).
@@ -387,6 +389,9 @@ function IstasyonTablosu({ o }: { o: BakisOzellikleri }) {
   const satirlar = useMemo(() => l.flatMap((s) => s.isler), [l]);
   const adlar = useMemo(() => new Map(l.map((s) => [s.anahtar, s])), [l]);
   const makineAdlari = useMemo(() => tezgahAdlari(o.m), [o.m]);
+  const bilgi = (x: IstasyonIsi): EmirBilgisi | undefined => o.bilgiler?.get(x.job);
+  // Fason işte firma (tezgâh adı), öteki işte istasyonun adı.
+  const merkez = (x: IstasyonIsi): string => (x.fason ? x.tezgahAdi?.split(' · ')[0] ?? 'Fason' : adlar.get(x.istasyon)?.ad ?? '');
   const ss0 = useIstasyonSuruklemesi(l, o.istasyonTasima, makineAdlari);
   // Tablo süzgeci ya da sıralaması açıkken taşıma kapalı (kuyruk görünümü bozuk); aşağıda ızgaradan sonra kapanır.
   let ss = ss0;
@@ -401,22 +406,41 @@ function IstasyonTablosu({ o }: { o: BakisOzellikleri }) {
         ><Simge ad="sort" boyut="k" /></button>
       );
     } },
+    // Taşı tutamağın yanında: geniş tabloda da ilk ekranda görünür.
+    { anahtar: 'tasi', baslik: '', csv: false, kartta: true, hucre: (x) => (ss?.tasinir(x) ? <TasiMenusu x={x} ss={ss} /> : <span aria-hidden="true" />) },
+    // 4662 D4 (kullanıcının örnek tablosu): operasyon başına satır; Kokpit verisinde olan sütunlar. Boş sütun (sipariş, proje) gizlenir.
     { anahtar: 'kuyruk', baslik: 'Kuyruk', sirala: true, hizala: 'sag', csv: (x) => x.kuyruk ?? '', hucre: (x) => <b className="tc-pyq-mono">{x.kuyruk ?? '—'}</b> },
-    { anahtar: 'emir', baslik: 'Emir', sirala: true, csv: (x) => x.emirNo, hucre: (x) => (
-      <span className="tc-pyq-ps-ad"><b className="tc-pyq-mono" title={x.emirNo}>{ortadanKisalt(x.emirNo)}</b><small>{x.urun}</small></span>
-    ) },
-    { anahtar: 'adim', baslik: 'Adım', sirala: true, kartta: true, csv: (x) => `${String(x.adimNo)}. ${x.adimAd}`, hucre: (x) => `${String(x.adimNo)}. ${x.adimAd}${x.pay ? ` · pay ${x.pay}` : ''}` },
-    { anahtar: 'makine', baslik: 'Makine / kişi', sirala: true, kartta: true, csv: (x) => x.tezgahAdi ?? '', hucre: (x) => x.tezgahAdi?.split(' · ')[0] ?? null },
+    { anahtar: 'siparis', baslik: 'Sipariş', sirala: true, bossaGizle: true, kartta: true, csv: (x) => x.siparisNo ?? '', hucre: (x) => (x.siparisNo === null ? null : (
+      <span className="tc-pyq-ps-ad"><b className="tc-pyq-mono">{x.siparisNo}</b>{x.musteri !== null && <small>{x.musteri}</small>}</span>
+    )) },
+    { anahtar: 'proje', baslik: 'Proje', sirala: true, bossaGizle: true, kartta: true, csv: (x) => bilgi(x)?.proje?.kod ?? '', hucre: (x) => { const p = bilgi(x)?.proje; return p ? <span className="tc-pyq-mono" title={p.ad}>{p.kod}</span> : null; } },
+    { anahtar: 'stok', baslik: 'Stok kodu', sirala: true, kartta: true, csv: (x) => bilgi(x)?.kod ?? '', hucre: (x) => {
+      const b = bilgi(x);
+      return b && (b.kod !== null || b.ad !== null) ? <span className="tc-pyq-ps-ad">{b.kod !== null && <b className="tc-pyq-mono">{b.kod}</b>}{b.ad !== null && <small>{b.ad}</small>}</span> : <small>{x.urun}</small>;
+    } },
+    { anahtar: 'op', baslik: 'Op.', sirala: true, hizala: 'sag', kartta: true, csv: (x) => x.adimNo, hucre: (x) => <span className="tc-pyq-mono">{x.adimNo}</span> },
+    { anahtar: 'adim', baslik: 'Operasyon', sirala: true, kartta: true, csv: (x) => x.adimAd, hucre: (x) => `${x.adimAd}${x.pay ? ` · pay ${x.pay}` : ''}` },
+    { anahtar: 'emir', baslik: 'Üretim emri', sirala: true, csv: (x) => x.emirNo, hucre: (x) => <b className="tc-pyq-mono" title={x.emirNo}>{ortadanKisalt(x.emirNo)}</b> },
+    { anahtar: 'adet', baslik: 'Adet', sirala: true, hizala: 'sag', kartta: true, csv: (x) => x.adet, hucre: (x) => x.adet.toLocaleString('tr-TR') },
+    { anahtar: 'tip', baslik: 'İşlem tipi', sirala: true, kartta: true, csv: (x) => (x.fason ? 'Fason' : 'Dahili'), hucre: (x) => (x.fason ? 'Fason' : 'Dahili') },
+    { anahtar: 'merkez', baslik: 'İş merkezi / Firma', sirala: true, kartta: true, csv: (x) => merkez(x), hucre: (x) => merkez(x) },
+    { anahtar: 'makine', baslik: 'Makine / kişi', sirala: true, kartta: true, csv: (x) => x.tezgahAdi ?? '', hucre: (x) => (x.fason ? null : x.tezgahAdi?.split(' · ')[0] ?? null) },
+    { anahtar: 'sure', baslik: 'İşlem süresi', sirala: true, hizala: 'sag', kirilmaz: true, kartta: true, csv: (x) => (x.S === null || x.C === null ? '' : sureYaz(x.C - x.S)), hucre: (x) => (x.S === null || x.C === null ? '—' : sureYaz(x.C - x.S)) },
+    { anahtar: 'termin', baslik: 'Termin', sirala: true, kirilmaz: true, kartta: true, csv: (x) => (x.termin === null ? '' : o.zaman(x.termin)), hucre: (x) => (x.termin === null ? 'yok' : o.zaman(x.termin)) },
     { anahtar: 'bas', baslik: 'Başlangıç', sirala: true, kirilmaz: true, kartta: true, csv: (x) => (x.S === null ? '' : o.zaman(x.S)), hucre: (x) => (x.S === null ? '—' : o.zaman(x.S)) },
-    { anahtar: 'bit', baslik: 'Bitiş', sirala: true, kirilmaz: true, kartta: true, csv: (x) => (x.C === null ? '' : o.zaman(x.C)), hucre: (x) => (x.C === null ? '—' : o.zaman(x.C)) },
+    { anahtar: 'bit', baslik: 'Bitiş', sirala: true, kirilmaz: true, kartta: true, csv: (x) => (x.C === null ? '' : o.zaman(x.C)), hucre: (x) => {
+      if (x.C === null) return '—';
+      // Bitiş emrin termininden sonraysa gecikme yanında (adım termine yetişmiyor).
+      const gec = x.termin !== null && x.C > x.termin ? x.C - x.termin : null;
+      return <span className="tc-pyq-psb-bitis">{o.zaman(x.C)}{gec !== null && <span title={`Terminden ${sureYaz(gec)} sonra`}><Rozet ton="hata" gorunum="cizgi">{kisaGecikme(gec)}</Rozet></span>}</span>;
+    } },
     { anahtar: 'durum', baslik: 'Durum', sirala: true, kartRozet: true, csv: (x) => durumYazisi(x.emirDurumu, null), hucre: (x) => (
       <span className="tc-pyq-psb-durum">{x.asama === 'uretimde' && <AsamaCipi a="uretimde" />}<DurumRozeti d={x.emirDurumu} gecikme={null} hep /></span>
     ) },
-    { anahtar: 'tasi', baslik: '', csv: false, kartta: true, hucre: (x) => (ss?.tasinir(x) ? <TasiMenusu x={x} ss={ss} /> : <span aria-hidden="true" />) },
   ];
   const izgara = useIzgaraListesi({
     anahtar: 'kokpit-plan-sirasi-istasyon', sutunlar, satirlar, degerListesi: true,
-    siraDegeri: { kuyruk: (x) => x.kuyruk, bas: (x) => x.S, bit: (x) => x.C },
+    siraDegeri: { kuyruk: (x) => x.kuyruk, op: (x) => x.adimNo, adet: (x) => x.adet, sure: (x) => (x.S === null || x.C === null ? null : x.C - x.S), termin: (x) => x.termin, bas: (x) => x.S, bit: (x) => x.C },
   });
   if (izgara.suzuluyor || izgara.siralama !== null) ss = null;
   const kap = useRef<HTMLDivElement>(null);
