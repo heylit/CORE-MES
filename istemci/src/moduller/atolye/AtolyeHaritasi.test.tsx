@@ -238,9 +238,12 @@ describe('Türkiye görünümü', () => {
   });
 
   it('ne firma ne stok okuyan Türkiye seçeneğini görmez; adresle de fabrika açılır', async () => {
-    sunucuKur(OKUYAN);
+    sunucuKur(OKUYAN, { bolumler: [YERLESIM, YERLESIM_B] });
     goster(<AtolyeHaritasi />, '/atolye?bolum=turkiye');
-    await screen.findByRole('img', { name: 'Atölye planı' });
+    await screen.findByRole('img', { name: 'Fabrika planı' });
+    const bolum = screen.getByLabelText('Bölüm');
+    expect(within(bolum).getByRole('option', { name: 'Tüm fabrika' })).toBeTruthy();
+    expect(within(bolum).queryByRole('option', { name: 'Türkiye haritası' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Türkiye' })).toBeNull();
     expect(turkiyeBasligi()).toBeNull();
   });
