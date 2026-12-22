@@ -8,9 +8,9 @@ import { malzemeAdlari, malzemeOzeti } from '../../malzemeler/disari.ts';
 import { acikSevkFaturaNolari } from '../../finans/disari.ts';
 import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { sevkEdilecekKalemler } from '../../siparisler/disari.ts';
-import { acikUrunSevkliEmirler, depoBekleyenleri, depoCikisiniGeriAl, depoCikisiYaz, depoKabuluYaz, depoKalemiAl, hareketsizFasonAdimi } from '../../sevkiyat/disari.ts';
+import { acikUrunSevkliEmirler, depoBekleyenleri, depoCikisiniGeriAl, depoCikisiYaz, depoKabuluYaz, depoKalemiAl, hareketsizFasonAdimi, urunKalemininEmri } from '../../sevkiyat/disari.ts';
 import type { DepoKalemi, FasonSevkiOlayi, UrunSevkiOlayi, UrunSevkSatiri } from '../../sevkiyat/disari.ts';
-import { dogrudanSevkHedefi, emirDurumlari, fasonAktarimiKaydet, fasonDonusuKaydet, fasonGidisiDogrudan, fasonYoluOku, fasonEmriniKilitle, fasonHareketiOzeti, fasonIsEmirleri, isEmriOzeti, isEmriOzetleri, uretimEmriOzeti, emirNolari } from '../../uretim-emirleri/disari.ts';
+import { dogrudanSevkHedefi, emirDurumlari, fasonAktarimiKaydet, fasonDonusuKaydet, fasonGidisiDogrudan, fasonYoluOku, fasonEmriniKilitle, fasonHareketiOzeti, fasonIsEmirleri, isEmriOzeti, isEmriOzetleri, sevkIcinEmriKilitle, uretimEmriOzeti, emirNolari } from '../../uretim-emirleri/disari.ts';
 import type { FasonGidisiDuzeltildiOlayi, FasonHareketiOlayi } from '../../uretim-emirleri/disari.ts';
 import { bildirimGonder } from '../../bildirim/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
@@ -930,11 +930,17 @@ export async function depoSevkListesi(db: Db): Promise<DepoSevkCevabi> {
 // 4708: gidiş yazılmışsa (çıkışı geri alınmış) parça o adetle çıkar; başka adet sessizce yok sayılmaz.
 const FASON_CIKIS_SABIT = (istenen: string, yazilan: string): string => `Bu gidiş ${yazilan} adet olarak yazılmış; ${istenen} adet çıkamaz. Listeyi yenileyin.`;
 const FASON_CIKIS_AZALDI = (gorulen: string, simdi: string): string => `Gidecek adet değişti: ekranda ${gorulen}, şimdi ${simdi}. Listeyi yenileyin.`;
+// 4726: emrin bitişi önce emri, sonra ürün kalemlerini kilitler; çıkış ve geri alma da aynı sırayla (stok hareketi emre başvurur).
+async function urunEmriniKilitle(db: Db, kalemId: number): Promise<void> {
+  const emirId = await urunKalemininEmri(db, kalemId);
+  if (emirId !== null) await sevkIcinEmriKilitle(db, emirId);
+}
 export async function depoCikisiYap(db: Db, kisiId: number, kalemId: number, gorulenAdet?: number): Promise<DepoCikisCevabi> {
   const fasonAdimi = await hareketsizFasonAdimi(db, kalemId);
   if (fasonAdimi !== null) await fasonEmriniKilitle(db, fasonAdimi);
+  await urunEmriniKilitle(db, kalemId);
   const k = await depoKalemiAl(db, kalemId, 'cikis');
-  const sonuc: { hareketIdler: number[]; uyarilar: string[] } = { hareketIdler: [], uyarilar: [] };
+  const sonuc: { hareketIdler: number[]; uyarilar: string[]; cikan?: string } = { hareketIdler: [], uyarilar: [] };
   if (k.kaynak === 'urun') Object.assign(sonuc, await urunDepoCikisi(db, kisiId, k));
   else if (k.kaynak === 'siparis') Object.assign(sonuc, await siparisDepoCikisi(db, kisiId, k));
   else if (k.kaynak === 'fason') {
@@ -947,13 +953,13 @@ export async function depoCikisiYap(db: Db, kisiId: number, kalemId: number, gor
     } else if (gorulenAdet !== undefined && k.adet !== null && gorulenAdet !== Number(k.adet)) throw cakisma(FASON_CIKIS_SABIT(String(gorulenAdet), String(Number(k.adet))));
     await fasonGidisiniTasi(db, kisiId, hareketId, true, 'Depo çıkışı, fasona');
   }
-  await depoCikisiYaz(db, kisiId, kalemId);
+  await depoCikisiYaz(db, kisiId, kalemId, sonuc.cikan ?? null);
   return { kalemId, hareketIdler: sonuc.hareketIdler, ...(sonuc.uyarilar.length ? { uyarilar: sonuc.uyarilar } : {}) };
 }
 
 // Erken çıkışta (945 a) eksik çıkışı durdurmaz: eldeki kadarı çıkar, eksik uyarıdır. Yola önceden taşınmış parça (göçten önce onaylanmış iş)
 // firmanın Yolda konumundan önce alınır.
-async function urunDepoCikisi(db: Db, kisiId: number, k: DepoKalemi): Promise<{ hareketIdler: number[]; uyarilar: string[] }> {
+async function urunDepoCikisi(db: Db, kisiId: number, k: DepoKalemi): Promise<{ hareketIdler: number[]; uyarilar: string[]; cikan?: string }> {
   const emir = k.uretimEmriId === null ? null : await uretimEmriOzeti(db, k.uretimEmriId);
   if (!emir || emir.malzemeNo === null) return { hareketIdler: [], uyarilar: [] };
   const malzemeId = emir.malzemeNo;
@@ -977,7 +983,13 @@ async function urunDepoCikisi(db: Db, kisiId: number, k: DepoKalemi): Promise<{ 
   const { red, eksi, hareketIdler } = await korumali(() => sevkSeciminiYaz(db, kisiId, secim, { malzemeId, uretimEmriId: emir.id, hedef: null, aciklama: depoCikisAciklamasi(k.kalemId, emir.emirNo) }));
   if (red > 0n) uyarilar.push(`Emir ${emir.emirNo}: ${bindenMetin(red)} adet red parça sevk edildi.`);
   if (eksi > 0n) uyarilar.push(`Emir ${emir.emirNo}: ${bindenMetin(eksi)} adet stokta yoktu, eksiye düştü; sonraki giriş tamamlar.`);
-  return { hareketIdler, uyarilar };
+  const cikan = secim.reduce((t, b) => t + b.alinan, 0n);
+  return { hareketIdler, uyarilar, ...(cikan > 0n ? { cikan: bindenMetin(cikan) } : {}) };
+}
+// 4726: kalemin depo çıkışında stoktan düşen, geri alınmamış adet; hareketi yoksa null.
+export async function kalemdenCikanAdet(db: Db, uretimEmriId: number, kalemId: number): Promise<string | null> {
+  const emir = await uretimEmriOzeti(db, uretimEmriId);
+  return emir === null ? null : sorgular.geriAlinmamisSevkAdedi(db, uretimEmriId, depoCikisAciklamasi(kalemId, emir.emirNo), RED_EKI);
 }
 
 // 3429-3 F4b: satış siparişi kalemi ("Stoktan", "Satın al") son çıkışta malzemenin statüsüz stokundan sevk çıkışıyla düşer; eksik
@@ -1018,6 +1030,7 @@ async function siparisDepoCikisi(db: Db, kisiId: number, k: DepoKalemi): Promise
 // Depo çıkışının geri alınması (teslim geri almanın yerine): ürün hareketleri ters çevrilir, fason parçası Yolda'ya döner (gidiş kaydı
 // emirde kalır; yeniden çıkışta fasona geçer). Kalem yeniden depoda bekler.
 export async function depoCikisiniGeriAlYap(db: Db, kisiId: number, kalemId: number): Promise<DepoCikisCevabi> {
+  await urunEmriniKilitle(db, kalemId);
   const k = await depoCikisiniGeriAl(db, kalemId);
   // Soru 186 a, 4720: fatura kaleme (firma aldıysa) ya da işine bağlıdır. Kalem kilitliyken, stoktan önce bakılır: aynı anda kesilen fatura görülür.
   const faturali = faturaliSevkEngeli(await acikSevkFaturaNolari(db, { isId: k.isId, kalemId }));

@@ -11,13 +11,14 @@ import { siparisAkisiCevabi } from '#paylasilan/sozlesme/akis.ts';
 import { belgeCevabi, satisSevkleriCevabi } from '#paylasilan/sozlesme/finans.ts';
 import { partiIziCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { UretimEmriIsleriCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { tumIslerCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { emirlerinSevkDurumu, emirlerinSevkleri } from '../sevkiyat/disari.ts';
+import { emirBittiYansit, emirlerinSevkDurumu, emirlerinSevkleri } from '../sevkiyat/disari.ts';
 import { emirBaslat, emirBitir, emirSayim, kararliSayimiSonuclandir, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -134,7 +135,7 @@ describe('firma alır sevki: sipariş, depo satırı, fatura (gerçek PostgreSQL
   };
   const tasima = (kalemId: number, t: 'biz' | 'firma') => istek('POST', `/sevkiyat/kalemler/${String(kalemId)}/tasima`, { tasima: t });
   // Kalemi dışarıdan kilitler, verilen istekler o kilitte beklerken bırakır; istekler gerçekten yarışır.
-  async function kilitliyken(kalemId: number, istekler: readonly (() => Promise<Cevap>)[]): Promise<Cevap[]> {
+  async function kilitliyken(kalemId: number, istekler: readonly (() => Promise<Cevap>)[], beklerken?: () => Promise<void>): Promise<Cevap[]> {
     let bekleyen: Promise<Cevap[]> | undefined;
     await o().sahip.tx(async (db) => {
       const pid = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid FROM sevkiyat_bekleyen WHERE id = $1 FOR UPDATE', [kalemId]))!.pid;
@@ -144,6 +145,7 @@ describe('firma alır sevki: sipariş, depo satırı, fatura (gerçek PostgreSQL
          SELECT count(*)::int - 1 AS n FROM z`, [pid]))!.n;
       for (let i = 0; i < 400 && await say2() < istekler.length; i += 1) await new Promise((r) => { setTimeout(r, 25); });
       assert.equal(await say2(), istekler.length, 'istekler kalemin kilidinde beklemeli');
+      await beklerken?.();
     });
     return bekleyen!;
   }
@@ -363,15 +365,165 @@ describe('firma alır sevki: sipariş, depo satırı, fatura (gerçek PostgreSQL
     assert.equal(yeniden.durum, 409, 'çıkmış satır ikinci kez bırakılmaz');
   });
 
-  test('erken çıkış: adedi bilinmeyen kalem emir adediyle sevk sayılmaz, emir bitince sayılır', async () => {
+  // 4726: emir bitmeden çıkan kalem çıkan adediyle sayılır; emir bitince kalan parça kendi kalemiyle yeniden sevke çıkar.
+  const ERKEN = { erkenGerekce: 'Müşteri eldekini bugün istedi' };
+  const saglamEkle = async (emirId: number, adet: number): Promise<void> => {
+    await o().vt.tx((db) => emirSayim(db, yonetici, emirId, sayimGovdesi.parse({ tur: 'saglam', adet })));
+    await o().vt.tx((db) => kararliSayimiSonuclandir(db, yonetici.id, emirId, 'onay'));
+  };
+  const kalemler = (emirId: number) => o().sahip.sorgu<{ id: number; adet: string | null; cikti: boolean; serbest: boolean }>(
+    `SELECT id, adet::float8::text AS adet, depo_zamani IS NOT NULL AS cikti, serbest_zamani IS NOT NULL AS serbest
+       FROM sevkiyat_bekleyen WHERE uretim_emri_id = $1 AND kaynak = 'urun' ORDER BY id`, [emirId]);
+  const birakilacak = async (emirId: number): Promise<string[]> =>
+    tumIslerCevabi.parse(tamam(await istek('GET', `/sevkiyat/tum-isler?baslangic=${bugun()}&bitis=${bugun()}`))).satirlar.filter((x) => x.uretimEmriId === emirId && x.asama === 'hazir').map((x) => x.anahtar);
+  const ozet = async (emirId: number) => (await kalemler(emirId)).map((k) => [k.adet, k.cikti]);
+  // 4 adetlik emrin 2 sağlamı varken erken bırakılmış kalem.
+  async function erkenKalem(tasimasi: 'biz' | 'firma'): Promise<{ siparisId: number; emirId: number; kalemId: number }> {
+    const s = await siparisAc(urunNo, 4, 'uret');
+    const emirId = await emirAc(s.satirId, 4);
+    await say(emirId, 2);
+    return { siparisId: s.id, emirId, kalemId: await birak(`urun:${String(emirId)}`, tasimasi, ERKEN) };
+  }
+
+  for (const yol of ['firma', 'biz'] as const) {
+    test(`erken çıkış (${yol === 'firma' ? 'firma alır' : 'araçla'}): 2 çıkınca 2 sevk sayılır; emir bitince kalan 2 yeniden çıkar, iki çıkış ayrı faturalanır`, async () => {
+      const cikar = async (kalemId: number): Promise<object> => {
+        if (yol === 'firma') { tamam(await cikis(kalemId)); return { sevkKalemiId: kalemId }; }
+        const isId = tamam(await iseCevir(kalemId)).is.id;
+        tamam(await istek('POST', `/sevkiyat/isler/${String(isId)}/tetikle`));
+        tamam(await cikis(kalemId));
+        tamam(await isDurumu(isId, 'tamamlandi'));
+        return { sevkiyatIsiId: isId };
+      };
+      const { siparisId, emirId, kalemId } = await erkenKalem(yol);
+      const ilkBag = await cikar(kalemId);
+      const faturadaki = yol === 'firma' ? '2.0000' : null; // araçlı sevk faturada işiyle seçilir, adet satırı yoktur
+      const kismi = { asama: 'kismi-sevk', sevk: [2, 0], eksik: ['Kalem 1: teslim edilen 2 / 4.'] };
+      assert.deepEqual([(await akis(siparisId)).sevk, (await secim(siparisId)).map((x) => x.adet), await sevkCikisi(emirId)], [[2, 0], [faturadaki], 2]);
+      tamam(await faturala(siparisId, ilkBag));
+
+      await saglamEkle(emirId, 2);
+      await bitir(emirId);
+      assert.deepEqual(await akis(siparisId), kismi, 'emrin bitmesi çıkan adedi büyütmez');
+      assert.deepEqual((await kalemler(emirId)).map((k) => [k.adet, k.cikti, k.serbest]), [['2', true, true], ['2', false, false]], 'kalan parça sevkiyatın bırakmasını bekler');
+      assert.equal((await cikis(kalemId)).durum, 409);
+
+      const [anahtar, ...baska] = await birakilacak(emirId);
+      assert.deepEqual([anahtar, baska], [`kalem:${String((await kalemler(emirId))[1]!.id)}`, []], 'Tüm işler yalnız kalan parçayı bekletir');
+      const kalan = await birak(anahtar!, yol);
+      const ikinciBag = await cikar(kalan);
+      assert.deepEqual(await akis(siparisId), { asama: 'sevk-tamam', sevk: [4, 0], eksik: [] });
+      assert.deepEqual([(await secim(siparisId)).map((x) => x.adet), await sevkCikisi(emirId), await ozet(emirId)], [[faturadaki, faturadaki], 4, [['2', true], ['2', true]]]);
+      tamam(await faturala(siparisId, ikinciBag));
+      red(await faturala(siparisId, ilkBag), 400, /zaten faturalandı/);
+      assert.deepEqual(await birakilacak(emirId), [], 'gidecek parça kalmadı');
+    });
+  }
+
+  test('erken çıkış emir sürerken geri alınır: adet yeniden boşalır, emir bitince bütün sağlam tek kalemde bekler', async () => {
+    const { siparisId, emirId, kalemId } = await erkenKalem('firma');
+    tamam(await cikis(kalemId));
+    tamam(await geriAl(kalemId));
+    assert.deepEqual([await ozet(emirId), (await akis(siparisId)).sevk, await sevkCikisi(emirId)], [[[null, false]], [0, 0], 0]);
+    await saglamEkle(emirId, 2);
+    await bitir(emirId);
+    assert.deepEqual(await ozet(emirId), [['4', false]]);
+    tamam(await cikis(kalemId));
+    assert.deepEqual([(await akis(siparisId)).sevk, await sevkCikisi(emirId)], [[4, 0], 4]);
+  });
+
+  test('çıkış, bitiş, geri alma ve yeniden çıkıştan sonra toplam sağlam adede eşittir; bitişin ikinci kez işlenmesi kalem eklemez', async () => {
+    const { siparisId, emirId, kalemId } = await erkenKalem('firma');
+    const yenidenBitti = () => o().vt.tx((db) => emirBittiYansit(db, { uretimEmriId: emirId, saglamAdet: 4, kisiId: yonetici.id }));
+    tamam(await cikis(kalemId));
+    await saglamEkle(emirId, 2);
+    await bitir(emirId);
+    await yenidenBitti();
+    assert.deepEqual(await ozet(emirId), [['2', true], ['2', false]]);
+    tamam(await geriAl(kalemId));
+    assert.deepEqual([await ozet(emirId), await sevkCikisi(emirId)], [[['2', false], ['2', false]], 0], 'biten emrin kalemi çıkan adediyle bekler');
+    await yenidenBitti();
+    assert.deepEqual(await ozet(emirId), [['2', false], ['2', false]]);
+    tamam(await cikis(kalemId));
+    tamam(await cikis(await birak((await birakilacak(emirId))[0]!, 'firma')));
+    await yenidenBitti();
+    assert.deepEqual([await ozet(emirId), (await akis(siparisId)).sevk, await sevkCikisi(emirId)], [[['2', true], ['2', true]], [4, 0], 4]);
+  });
+
+  test('bütün sağlam erken çıkmışsa emir bitince kalan kalem açılmaz', async () => {
     const s = await siparisAc(urunNo, 4, 'uret');
     const emirId = await emirAc(s.satirId, 4);
     await say(emirId, 4);
-    const kalemId = await birak(`urun:${String(emirId)}`, 'firma', { erkenGerekce: 'Müşteri eldekini bugün istedi' });
-    tamam(await cikis(kalemId));
-    assert.deepEqual([(await akis(s.id)).sevk, await secim(s.id)], [[0, 0], []]);
+    tamam(await cikis(await birak(`urun:${String(emirId)}`, 'firma', ERKEN)));
     await bitir(emirId);
-    assert.deepEqual((await akis(s.id)).sevk, [4, 0]);
+    assert.deepEqual([await ozet(emirId), (await akis(s.id)).sevk, await emirSatiri(emirId)], [[['4', true]], [4, 0], undefined]);
+  });
+
+  test('bu kuraldan önce çıkmış, adedi boş kalem: emir bitince çıkan adet yalnız kendi geri alınmamış çıkışından okunur; çıkışı yoksa bütün sağlam onundur', async () => {
+    const eskiHal = (kalemId: number) => o().sahip.sorgu('UPDATE sevkiyat_bekleyen SET adet = NULL WHERE id = $1', [kalemId]);
+    const { emirId, kalemId } = await erkenKalem('firma');
+    tamam(await cikis(kalemId));
+    tamam(await geriAl(kalemId));
+    tamam(await cikis(kalemId));
+    await eskiHal(kalemId);
+    await saglamEkle(emirId, 2);
+    await bitir(emirId);
+    assert.deepEqual(await ozet(emirId), [['2', true], ['2', false]]);
+
+    const h = await erkenKalem('firma');
+    await o().sahip.sorgu('UPDATE sevkiyat_bekleyen SET depo_zamani = now(), depo_kisi_id = $2 WHERE id = $1', [h.kalemId, yonetici.id]);
+    await saglamEkle(h.emirId, 2);
+    await bitir(h.emirId);
+    assert.deepEqual(await ozet(h.emirId), [['4', true]]);
+  });
+
+  test('erken bırakılmış kalem emir bittikten sonra eksik çıkarsa çıkan adet yazılır, eksik kalan yeni kalemde bekler', async () => {
+    const { siparisId, emirId, kalemId } = await erkenKalem('firma');
+    await saglamEkle(emirId, 2);
+    await bitir(emirId);
+    // Bir parça kalite kararı bekler: erken çıkış eldeki üçü çıkarır.
+    const ayir = await o().sahip.tx(async (db) => {
+      const b = (await db.tek<{ id: number }>(
+        `UPDATE stok_bakiye b SET miktar = b.miktar - 1 FROM stok_parti p WHERE p.id = b.parti_id AND p.uretim_emri_id = $1 AND b.miktar >= 1 AND b.kalite_durumu = 'serbest'
+         RETURNING b.id`, [emirId]))!;
+      return db.tek<{ id: number }>(
+        `INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, kalite_durumu, miktar, ilk_giris)
+         SELECT malzeme_id, konum_id, parti_id, 'karar_bekliyor', 1, ilk_giris FROM stok_bakiye WHERE id = $1 RETURNING id`, [b.id]);
+    });
+    assert.ok(ayir);
+    const c = tamam(await cikis(kalemId)) as { uyarilar?: string[] };
+    assert.match(c.uyarilar?.join(' ') ?? '', /eldeki kadarı çıktı/);
+    assert.deepEqual([await ozet(emirId), (await akis(siparisId)).sevk, await sevkCikisi(emirId)], [[['3', true], ['1', false]], [3, 0], 3]);
+  });
+
+  test('erken bırakılmış kalemin işi iptal edilince emir biterken adet işteki eski kayda değil, bekleyen kayda yazılır', async () => {
+    const { emirId, kalemId } = await erkenKalem('biz');
+    const isId = tamam(await iseCevir(kalemId)).is.id;
+    tamam(await istek('POST', `/sevkiyat/isler/${String(isId)}/iptal-et`));
+    await saglamEkle(emirId, 2);
+    await bitir(emirId);
+    assert.deepEqual(await ozet(emirId), [[null, false], ['4', false]]);
+  });
+
+  test('emir biterken aynı anda çıkış: sıra emir, sonra kalem; hangisi önce girerse girsin toplam 4 kalır', async () => {
+    const { siparisId, emirId, kalemId } = await erkenKalem('firma');
+    await saglamEkle(emirId, 2);
+    const bitis = async (): Promise<Cevap> => { await bitir(emirId); return { durum: 200, govde: {} }; };
+    assert.deepEqual((await kilitliyken(kalemId, [() => cikis(kalemId), bitis])).map((x) => x.durum), [200, 200]);
+    const k = await kalemler(emirId);
+    assert.equal(k.reduce((t, x) => t + Number(x.adet), 0), 4);
+    assert.equal((await akis(siparisId)).sevk[0], await sevkCikisi(emirId), 'siparişteki sevk depodan çıkanla aynıdır');
+  });
+
+  test('çıkış ve geri alma kalemi beklerken emri kilitli tutar (emrin bitişiyle ters sıraya girmez)', async () => {
+    const { emirId, kalemId } = await erkenKalem('firma');
+    for (const komut of [cikis, geriAl]) {
+      let bostaki: number | undefined;
+      const [c] = await kilitliyken(kalemId, [() => komut(kalemId)], async () => {
+        bostaki = (await o().sahip.sorgu('SELECT id FROM uretim_emri WHERE id = $1 FOR UPDATE SKIP LOCKED', [emirId])).length;
+      });
+      assert.deepEqual([c!.durum, bostaki], [200, 0]);
+    }
   });
 
   test('ileri iz: firma alınca parti izinde işsiz sevk satırı ve siparişin müşterisi görünür; geri alınınca kalkar', async () => {

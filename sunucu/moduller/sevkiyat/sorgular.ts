@@ -458,6 +458,21 @@ export function bekleyenEkle(db: Db, b: BekleyenYazisi): Promise<BekleyenSatiri 
       s?.tasima ?? null, s?.kisiId ?? null, s?.yer ?? null, s?.erken?.kisiId ?? null, s?.erken?.gerekce ?? null, b.satisSiparisSatiriId ?? null, b.satisTakvimId ?? null],
   );
 }
+// 4726: emrin işi iptal edilmemiş, kaldırılmamış ürün kalemleri; kilitlenir (emir biterken yapılan depo çıkışı ya önce biter ve görülür, ya bekler).
+export interface EmirKalemi { id: number; adet: string | null; cikti: boolean }
+export const emrinUrunKalemleri = (db: Db, uretimEmriId: number): Promise<EmirKalemi[]> => db.sorgu<EmirKalemi>(
+  `SELECT b.id, b.adet::text AS adet, b.depo_zamani IS NOT NULL AS cikti
+     FROM sevkiyat_bekleyen b LEFT JOIN sevkiyat_isi i ON i.id = b.is_id
+    WHERE b.kaynak = 'urun' AND b.uretim_emri_id = $1 AND b.kaldirildi IS NULL AND i.iptal_edildi IS NULL ORDER BY b.id FOR UPDATE OF b`, [uretimEmriId]);
+export const kalemAdediYaz = (db: Db, id: number, adet: string | null): Promise<unknown> =>
+  db.sorgu('UPDATE sevkiyat_bekleyen SET adet = $2::numeric WHERE id = $1', [id, adet]);
+// Emir bitmeden bırakılmış kalem adedini ve gününü emir bitince alır.
+export const kalemHazir = (db: Db, id: number, adet: string, istenenTarih: string | null): Promise<unknown> =>
+  db.sorgu('UPDATE sevkiyat_bekleyen SET adet = $2::numeric, istenen_tarih = COALESCE(istenen_tarih, $3::date), hazir_zamani = now() WHERE id = $1', [id, adet, istenenTarih]);
+// Çıkmış kalemin emrinden kalan yük kendi kaydıyla bekler; serbest bırakılışı ve erken çıkışı taşımaz, sevkiyat yeniden bırakır.
+export const kalanKalemiAc = (db: Db, kaynakId: number, adet: string): Promise<unknown> => db.sorgu(
+  `INSERT INTO sevkiyat_bekleyen (kaynak, yon, uretim_emri_id, malzeme_no, adet, istenen_tarih, ust_bekleyen_id)
+   SELECT kaynak, yon, uretim_emri_id, malzeme_no, $2::numeric, istenen_tarih, COALESCE(ust_bekleyen_id, id) FROM sevkiyat_bekleyen WHERE id = $1`, [kaynakId, adet]);
 // Sevkiyatın bekleme listesi: araçla taşınacak, serbest, işe çevrilmemiş ve çıkabilir kalemler. Ürün emri bitince (adet dolar), dönüş
 // gidişi depodan çıkınca çıkabilir; erken çıkış ikisini de geçer.
 export function acikBekleyenler(db: Db): Promise<BekleyenSatiri[]> {
@@ -1021,6 +1036,10 @@ export async function fasonDonusBeklenen(db: Db, isEmriId: number): Promise<numb
 export async function hareketsizFasonAdimi(db: Db, id: number): Promise<number | null> {
   return (await db.tek<{ isEmriId: number | null }>(
     `SELECT is_emri_id AS "isEmriId" FROM sevkiyat_bekleyen WHERE id = $1 AND kaynak = 'fason' AND fason_hareket_id IS NULL`, [id]))?.isEmriId ?? null;
+}
+// 4726: ürün kaleminin emri (kilitsiz okuma; depo çıkışı ve geri alma, emrin bitişiyle aynı sırada önce emri kilitler). Başka kalemde null.
+export async function urunKalemininEmri(db: Db, id: number): Promise<number | null> {
+  return (await db.tek<{ emirId: number | null }>(`SELECT uretim_emri_id AS "emirId" FROM sevkiyat_bekleyen WHERE id = $1 AND kaynak = 'urun'`, [id]))?.emirId ?? null;
 }
 // 4410 (Risk k2): gidişin fason kalemleri, satır kilitli; çıkmış (depodan çıkmış ya da işi yola çıkmış) kalem işaretli döner.
 export function gidisKalemleriKilitle(db: Db, hareketId: number): Promise<{ id: number; cikmis: boolean }[]> {

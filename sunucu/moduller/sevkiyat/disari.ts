@@ -73,6 +73,7 @@ export async function koliKalemleri(db: Db, kalemIdler: readonly number[]): Prom
 // Satış faturası sevke bağlanırken (260 a, Finans): iş yoksa null; firma ve sipariş bilinmiyorsa null.
 export { sevkIsiOzeti } from './servis.ts';
 export type { SevkIsiOzeti } from './servis.ts';
+export { cikanAdetCozucusuKaydet } from './servis.ts';
 // 4720: firmanın depodan aldığı kalem için aynı özet; kalemi kilitler.
 export { firmaSevkiOzeti } from './servis.ts';
 
@@ -83,7 +84,7 @@ export { sevkeBagliSiparisSatirlari, siparisDegistiYansit } from './servis.ts';
 export type { SiparisSevki } from './servis.ts';
 
 // Depo son çıkışı ve kabulü (960, 962 a): stok listeyi okur, komutunu kendi işlemiyle aynı transaction'da yazar.
-export { depoBekleyenleri, depoCikisiniGeriAl, depoCikisiYaz, depoKabuluYaz, depoKalemiAl, hareketsizFasonAdimi } from './tum-isler.ts';
+export { depoBekleyenleri, depoCikisiniGeriAl, depoCikisiYaz, depoKabuluYaz, depoKalemiAl, hareketsizFasonAdimi, urunKalemininEmri } from './tum-isler.ts';
 // 4655 D4: emre bağlı, depo bırakabilecek hazır ürün ve fason gidişleri (anahtar Tüm işler serbest bırakma komutunundur).
 export { depoBirakilacaklari, type DepoBirakilacak } from './tum-isler.ts';
 // 4699: fasona gidecek, giden ve firmadaki adet (Depo işleri ve Üretim emri işleri).

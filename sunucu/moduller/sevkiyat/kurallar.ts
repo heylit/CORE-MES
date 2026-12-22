@@ -393,6 +393,12 @@ export function isIptalIhlali(kalemler: readonly { kaynak: string; depoZamani: s
 export const faturaliIsIhlali = (faturaNolari: readonly string[]): string | null =>
   (faturaNolari.length === 0 ? null : `Sevk işi faturalandı (${faturaNolari.join(', ')}); önce faturayı iptal edin ya da iade kesin.`);
 
+// 4726: biten emrin sağlamından, depodan çıkmış ve bekleyen ürün kalemlerinin dışında kalan yük; yoksa null.
+export function kalanSevk(saglam: string, kalemler: readonly { adet: string | null }[]): string | null {
+  const kalan = kalemler.reduce((t, k) => t - (k.adet === null ? 0n : binde(k.adet) ?? 0n), binde(saglam) ?? 0n);
+  return kalan > 0n ? bindeMetni(kalan) : null;
+}
+
 // ---------- kısmi sevk (261 a) ----------
 const ADET_ONDALIK = 4;
 // numeric(18, 4) adet sayıya çevrilmeden karşılaştırılır: ölçek 10^4 ile tam sayı.
@@ -401,6 +407,7 @@ function binde(metin: string): bigint | null {
   if (!m || (m[2] ?? '').replace(/0+$/, '').length > ADET_ONDALIK) return null;
   return BigInt(m[1]! + (m[2] ?? '').padEnd(ADET_ONDALIK, '0').slice(0, ADET_ONDALIK));
 }
+const bindeMetni = (v: bigint): string => `${String(v / 10n ** BigInt(ADET_ONDALIK))}.${String(v % 10n ** BigInt(ADET_ONDALIK)).padStart(ADET_ONDALIK, '0')}`;
 // Yalnız adedi bilinen ürün kaydı bölünür; parça sıfırdan büyük, kalan da sıfırdan büyük olmalı (bütünü göndermek bölme değildir).
 export function bolmeIhlali(kayit: { kaynak: string; adet: string | null }, parca: string): string | null {
   if (kayit.kaynak !== 'urun') return 'Yalnız ürün kaydı bölünür.';

@@ -364,6 +364,7 @@ export const fasonSevkiYansit = (db: Db, olay: Ilk<typeof servis.fasonSevkiYansi
 // 4410: gidiş düzeltmesinin stok reddi iletileri (düzelten modülün testleri ve ekranı aynı metni bekler).
 // 4708: siparişin fason sekmesi (kablolama): dönüş kaydının mal kabul numarası; yetki denetlemez.
 export { fasonDonusBelgeleri } from './servis/fason-gidis.ts';
+export { kalemdenCikanAdet } from './servis/dis-akis.ts';
 export { FASON_TERS_HEDEF_FIRMA, FASON_TERS_HEDEF_YOK, FASON_TERS_LOT_YOK } from './servis/dis-akis.ts';
 export const fasonGidisiDuzeltildiYansit = (db: Db, olay: Ilk<typeof servis.fasonGidisiDuzeltildiYansit>): Promise<void> =>
   akistan(db, 'fason', () => servis.fasonGidisiDuzeltildiYansit(db, olay));

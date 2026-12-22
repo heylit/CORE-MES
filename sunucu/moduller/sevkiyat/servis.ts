@@ -27,7 +27,7 @@ import { YOL_BAGLANTISI_NEDENLERI } from './cozucu.ts';
 import { ayriCoz } from './cozucu-isci.ts';
 import type { CozucuAraci, CozucuIsi, CozucuNoktasi, CozumKipi, FiloPlani, FiloRotasi, Matris } from './cozucu.ts';
 import {
-  AKTIF_FABRIKA_KALDIRILAMAZ, FABRIKA_KONUMU_AYARDA, AMACLAR, bolmeIhlali, kapanisSevki, DUZENLENEMEZ_IS, durumGecisiIhlali, firmaBaglanabilir, ileriSonucIhlali, isDuzenlenebilir, isIptalIhlali, yeniIsDurumu, VARSAYILAN_MALIYET, fabrikaKaldirilir, onayliPlanIletisi, aracIhlalleri, araDonusleriTemizle, cozucuOgeleri, fabrikayaCevrilemez, gunTipi, ikinciFabrikaMi, isDegistirilebilir, isIhlalleri,
+  AKTIF_FABRIKA_KALDIRILAMAZ, FABRIKA_KONUMU_AYARDA, AMACLAR, bolmeIhlali, kapanisSevki, DUZENLENEMEZ_IS, durumGecisiIhlali, firmaBaglanabilir, ileriSonucIhlali, isDuzenlenebilir, isIptalIhlali, kalanSevk, yeniIsDurumu, VARSAYILAN_MALIYET, fabrikaKaldirilir, onayliPlanIletisi, aracIhlalleri, araDonusleriTemizle, cozucuOgeleri, fabrikayaCevrilemez, gunTipi, ikinciFabrikaMi, isDegistirilebilir, isIhlalleri,
   ADRES_FIRMADA_YOK, ADRES_FIRMASIZ, fasonDonmusUyarisi, NOKTA_FIRMASI_GEREKIR, FABRIKA_NOKTASI_ADI, OTOMATIK_DURAK_SURESI, adresAramaMetinleri, firmaNoktaTuru, otomatikKonumSec, otomatikNoktaAdi, isNoktasiIhlali, noktaFirmasizMi, noktaKonumuSec, onayEngelleri, plandanCikarilmali, surumGuncel,
   planDegistirilebilir, planYapisiIhlalleri, rotalariTamamla, saattenDakika, tekRotaIhlalleri, yinelemeButcesi, korunanOranlar, COZUCU_SURE_SINIRI_MS,
 } from './kurallar.ts';
@@ -559,15 +559,35 @@ export async function siparisDegistiYansit(db: Db, olay: { siparisId: number; ku
 
 // ---------- bekleme listesi (kart #1310) ----------
 
+// 4726: ürün kaleminin depo çıkışında stoktan düşen, geri alınmamış adet (stok; kablolama.ts). Hareketi yoksa null.
+export type CikanAdetCozucusu = (db: Db, uretimEmriId: number, kalemId: number) => Promise<string | null>;
+let cikanAdetCozucu: CikanAdetCozucusu | null = null;
+export function cikanAdetCozucusuKaydet(cozucu: CikanAdetCozucusu | null): void { cikanAdetCozucu = cozucu; }
+
 // Biten emrin ürünü Tüm işlerde hazır kalem olur (960): sevkiyata serbest bırakılınca bekleme listesine düşer. Emir bitmeden önceden
 // bırakılmışsa (kalemin adedi boş) adet yazılır ve kalem kendiliğinden düşer. Sağlamı olmayan emir gönderilecek bir şey taşımaz.
+// 4726: emir bitmeden parçası depodan çıkmışsa çıkan kalem çıkan adediyle kalır, kalan yük yeni kalemde bekler. Çıkan adedi yazılmamış
+// kalemde (bu kuraldan önce çıkmış) adet stok hareketinden okunur; hareket yoksa çıkan bilinmez, bütün sağlam onundur.
 export async function emirBittiYansit(db: Db, olay: EmirBittiOlayi): Promise<void> {
   if (olay.saglamAdet <= 0) return;
   const emir = await uretimEmriOzeti(db, olay.uretimEmriId);
   if (emir === null) return;
+  const istenenTarih = emir.teslim === null ? null : emir.teslim.slice(0, 10);
+  const kalemler = await sorgu.emrinUrunKalemleri(db, emir.id);
+  const ilk = kalemler[0];
+  if (ilk !== undefined) {
+    for (const k of kalemler.filter((x) => x.cikti && x.adet === null)) {
+      k.adet = await cikanAdetCozucu?.(db, emir.id, k.id) ?? String(olay.saglamAdet);
+      await sorgu.kalemAdediYaz(db, k.id, k.adet);
+    }
+    const kalan = kalanSevk(String(olay.saglamAdet), kalemler);
+    const acik = kalemler.find((k) => !k.cikti && k.adet === null);
+    if (kalan !== null) await (acik ? sorgu.kalemHazir(db, acik.id, kalan, istenenTarih) : sorgu.kalanKalemiAc(db, ilk.id, kalan));
+    return;
+  }
   await sorgu.bekleyenEkle(db, {
     kaynak: 'urun', yon: 'gidis', uretimEmriId: emir.id, fasonHareketId: null, talepId: null, firmaId: null, malzemeNo: emir.malzemeNo,
-    adet: String(olay.saglamAdet), istenenTarih: emir.teslim === null ? null : emir.teslim.slice(0, 10), isId: null, serbest: null,
+    adet: String(olay.saglamAdet), istenenTarih, isId: null, serbest: null,
   });
 }
 

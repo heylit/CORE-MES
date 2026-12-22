@@ -2846,6 +2846,12 @@ export async function ustuOnceKilitle(db: Db, emirId: number): Promise<void> {
   if (e.birlesmeOpNo !== null || (await s.ustEmirBul(db, e.ustEmirId))?.ustKayit === true) await s.ustEmirBul(db, e.ustEmirId, true);
 }
 
+// 4726: ürünün depo çıkışı emrin bitişiyle sıralanır (stok çağırır).
+export async function sevkIcinEmriKilitle(db: Db, emirId: number): Promise<void> {
+  await ustuOnceKilitle(db, emirId);
+  await s.ustEmirBul(db, emirId, true);
+}
+
 // UE-PB6c: planlı birleşmeli kolun son iş emri bitince kol üstüne katılır; adedi (sağlam ve hurdasıyla, PB-K5) üste geçer, hurda
 // kolun iş emirlerinde kalır. Kol değilse ya da planı yoksa false: emir olağan yoldan biter.
 export async function kolSonuysaKatil(db: Db, e: Pick<UstEmirSatiri, 'id' | 'ustEmirId' | 'birlesmeOpNo' | 'adet'>, kisiId: number): Promise<boolean> {

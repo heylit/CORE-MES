@@ -16,7 +16,7 @@ import { adimliEmirListesi, emirMalzemeleri, emirNolari, fasondaAdet, fasonGonde
 import type { FasonGonderimi, FasonIsEmri } from '../uretim-emirleri/disari.ts';
 import {
   adayListede, depoGeriAlIhlali, depoIhlali, elleKalemIhlalleri, emirIlerlemesi, fasonAdayiHazir, faturaliIsIhlali, kabulTamamMi, kabulGeriAlimi, KALEM_SAHIBI, serbestBirakmaIhlali, tasimaIhlali,
-  sevkKalanlari, teslimDepoIhlali, tetikGeriAlIhlali, tetikIhlali, tumIsAsamasi, type SevkKalani,
+  kalanSevk, sevkKalanlari, teslimDepoIhlali, tetikGeriAlIhlali, tetikIhlali, tumIsAsamasi, type SevkKalani,
 } from './kurallar.ts';
 import { ANA_KALEMI_ACIK, FASON_GIDISI_ACIK, gidisYeri, UST_KAYIT_KALEMI, UST_KAYIT_PARTISIZ, ustKayitBirakildi } from './kurallar.ts';
 import * as sorgu from './sorgular.ts';
@@ -551,12 +551,21 @@ export async function depoKalemiAl(db: Db, id: number, is: 'cikis' | 'kabul'): P
   if (ihlal) throw cakisma(ihlal);
   return depoKalemi(k, h);
 }
+export const urunKalemininEmri = (db: Db, id: number): Promise<number | null> => sorgu.urunKalemininEmri(db, id);
 export const hareketsizFasonAdimi = (db: Db, id: number): Promise<number | null> => sorgu.hareketsizFasonAdimi(db, id);
-export async function depoCikisiYaz(db: Db, kisiId: number, id: number): Promise<void> {
-  await depoKalemiAl(db, id, 'cikis');
+// cikan: ürün kaleminde stoktan düşen adet (4726). Erken çıkışta kalemin adedinden az olabilir ya da kalemin adedi yoktur; kalem çıkan
+// adedi taşır, adedi bilinen kalemin kalanı yeni kalemde bekler. Verilmezse (stoğu izlenmeyen ürün) adet değişmez.
+export async function depoCikisiYaz(db: Db, kisiId: number, id: number, cikan: string | null = null): Promise<void> {
+  const k = await depoKalemiAl(db, id, 'cikis');
+  if (k.kaynak === 'urun' && cikan !== null) {
+    const kalan = k.adet === null ? null : kalanSevk(k.adet, [{ adet: cikan }]);
+    await sorgu.kalemAdediYaz(db, id, cikan);
+    if (kalan !== null) await sorgu.kalanKalemiAc(db, id, kalan);
+  }
   await sorgu.depoYaz(db, id, kisiId, null, true);
 }
-// Çıkışın geri alınması: stok hareketini geri alan çağırır, kalem yeniden depoda bekler (tetik durur).
+// Çıkışın geri alınması: stok hareketini geri alan çağırır, kalem yeniden depoda bekler (tetik durur). Emri süren ürünün adedi yeniden
+// bilinmez olur; emir bitince dolar.
 export async function depoCikisiniGeriAl(db: Db, id: number): Promise<DepoKalemi> {
   const [k] = await sorgu.kalemleriKilitle(db, [id]);
   if (k === undefined || k.kaldirildi !== null) throw bulunamadi('Kalem bulunamadı.');
@@ -564,6 +573,7 @@ export async function depoCikisiniGeriAl(db: Db, id: number): Promise<DepoKalemi
   const ihlal = depoGeriAlIhlali({ yon: k.yon, depoTamam: k.depoZamani !== null }, donus !== undefined && (donus.depoZamani !== null || donus.kabulAdet !== null));
   if (ihlal) throw cakisma(ihlal);
   await sorgu.depoGeriAl(db, id);
+  if (k.kaynak === 'urun' && k.uretimEmriId !== null && (await uretimEmriOzeti(db, k.uretimEmriId))?.durum !== 'bitti') await sorgu.kalemAdediYaz(db, id, null);
   return depoKalemi(k, { gidecek: null });
 }
 // Kabul (mal kabul satırı): gelen adet eklenir; kalemin adedine ulaşınca kalem kapanır. Döner: kalem kapandı mı. Satır verilirse
