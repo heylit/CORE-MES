@@ -66,9 +66,9 @@ describe('satin-alma sipariş satırları 3574-1 (gerçek PostgreSQL)', () => {
   });
 
   // Satın almanın karar verdiği, müdürün onayladığı talep: K1 10 adet, K2 4 adet; A 10 ve 5 TL, B 12 ve 5 TL; karar A (toplam 120 TL).
-  async function onayli(): Promise<{ t: Talep; k1: string; k2: string; a: string; b: string }> {
+  async function onayli(talepEdenKisiId: number | null = null): Promise<{ t: Talep; k1: string; k2: string; a: string; b: string }> {
     const g: TalepGovdesi = {
-      id: randomUUID(), baslik: 'ORN sipariş talebi', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
+      id: randomUUID(), baslik: 'ORN sipariş talebi', birim: null, talepEdenKisiId, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
       iptalNedeni: '', agirliklar: null, kalemler: [kalem('ORN-MIL-20', '10'), kalem('ORN-PUL-8', '4')], teklifIstekleri: [], teklifler: [], karar: null, onaylar: [],
       hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }], senaryolar: [],
     } as unknown as TalepGovdesi;
@@ -109,6 +109,7 @@ describe('satin-alma sipariş satırları 3574-1 (gerçek PostgreSQL)', () => {
     c.sa = await rolluKisi('satinalma', 'satin_alma');
     c.mudur = await rolluKisi('mudur', 'mudur');
     c.talep = await rolluKisi('talep', 'kalite');
+    await rolluKisi('talepeden', 'kalite');
     const firmaAc = async (ad: string): Promise<number> => {
       const f = tamam<{ firma: { id: number } }>(await istek(c.yonetici, 'POST', '/musteri-tedarikci/firmalar/ekle', { ad, tur: 'tedarikci' })).firma;
       tamam<Tedarikci>(await istek(c.sa, 'POST', '/satin-alma-tedarikcileri/kaydet', { firmaId: f.id, puan: 4, notlar: '', kategoriler: [], degerlendirmeler: [], surum: null }));
@@ -143,6 +144,99 @@ describe('satin-alma sipariş satırları 3574-1 (gerçek PostgreSQL)', () => {
     const gelis = (await vt().tx((db) => malzemeGelisTarihleri(db, [MALZEME]))).get(MALZEME)!;
     assert.ok(gelis.some((x) => x.tarih === '2026-12-01'));
     assert.ok(gelis.some((x) => x.tarih === '2026-12-05'));
+  });
+
+  test('SAT-EP-2 (4686): seçim onayı satın almacıya sipariş görevi açar; öneri, sipariş ve iptal kapatır, öneri reddi yeniden açar; sipariş talebi açana haber verilir', async () => {
+    interface Satir { tur: string; kisiId: number; acik: boolean; baslik: string | null; kayitNo: string | null; ayrinti: Record<string, unknown> | null }
+    const satirlar = (talepId: string) => ortam!.sahip.sorgu<Satir>(
+      `SELECT b.tur, b.kisi_id AS "kisiId", b.yapildi IS NULL AS acik, q.baslik, q.kayit_no AS "kayitNo", q.ayrinti
+         FROM bildirim_kaydi b LEFT JOIN bildirim_eposta_kuyrugu q ON q.bildirim_id = b.id WHERE b.tekil_anahtar LIKE '%' || $1 || '%' ORDER BY b.id`, [talepId]);
+    const gorevAcik = async (talepId: string) => (await satirlar(talepId)).some((x) => x.tur === 'satin-alma.siparis-bekliyor' && x.acik);
+    const kalemler = (basliklar: string[], ...m: string[][]) =>
+      ({ basliklar, toplam: m.length, satirlar: m.map((x, i) => ({ kod: 'HM-SPS-00001', ad: ['ORN-MIL-20', 'ORN-PUL-8'][i], hucreler: x })) });
+    const onceki = { ...process.env };
+    const posta = { TMIV2_POSTA_SUNUCUSU: '127.0.0.1:1', TMIV2_POSTA_ALAN_ADI: 'ornek.local', TMIV2_POSTA_GONDEREN: 'mes@ornek.local', TMIV2_POSTA_GUVENLIK: 'yok' };
+    Object.assign(process.env, posta);
+    await ortam!.sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('bildirim.eposta-kipi', '\"kurum-ici\"', $1)", [yoneticiId]);
+    await ortam!.sahip.sorgu("INSERT INTO bildirim_eposta_tetikleyici (tur, eposta, zaman, degistiren_kisi_id) VALUES ('satin-alma.siparis-bekliyor', true, 'hemen', $1), ('satin-alma.siparis-verildi', true, 'hemen', $1)", [yoneticiId]);
+    try {
+      const { t, k1, k2, a } = await onayli();
+      const ortak = { sonTarih: '2026-12-30', oncelik: 'Normal', islemYapan: 'Deneme mudur', kalemler: kalemler(['Malzeme', 'Miktar'], ['10 adet'], ['4 adet']) };
+      const ilk = await satirlar(t.id);
+      assert.deepEqual(ilk.find((x) => x.tur === 'satin-alma.siparis-bekliyor' && x.kisiId === kisi.satinalma), {
+        tur: 'satin-alma.siparis-bekliyor', kisiId: kisi.satinalma, acik: true, baslik: 'Teklif onaylandı, sipariş bekliyor', kayitNo: t.no, ayrinti: { firma: 'ORN Tedarik A', ...ortak },
+      });
+      assert.equal(ilk.some((x) => x.tur === 'satin-alma.siparis-bekliyor' && x.kisiId === yoneticiId), true);
+      assert.deepEqual(ilk.filter((x) => x.tur === 'satin-alma.talep-onaylandi').map((x) => [x.kisiId, x.baslik, x.ayrinti]),
+        [[kisi.talep, 'Tedarikçi seçimi onaylandı', { varyant: 'teklif', ...ortak }]]);
+
+      const oneri = tamam<Talep>(await siparisVer(c.sa, t, [baslik(a)], [pay(k1, a, '10', '11'), pay(k2, a, '4', '5')], 'ORN fiyat arttı'));
+      assert.equal(await gorevAcik(t.id), false, 'öneri onaydayken sıra satın almacıda değildir');
+      const ret = tamam<Talep>(await oneriKarari(c.yonetici, oneri, 'ret'));
+      const yeniden = (await satirlar(t.id)).filter((x) => x.tur === 'satin-alma.siparis-bekliyor' && x.acik).map((x) => x.kisiId);
+      assert.deepEqual([yeniden.includes(kisi.satinalma!), yeniden.includes(yoneticiId)], [true, false], 'reddeden kendi kararının görevini almaz');
+      const verilen = tamam<Talep>(await siparisVer(c.sa, ret, [baslik(a)], [pay(k1, a, '10', '10', { beklenenTeslim: '2026-12-01' }), pay(k2, a, '4', '5')]));
+      assert.equal(await gorevAcik(t.id), false);
+      const haber = (await satirlar(t.id)).filter((x) => x.tur === 'satin-alma.siparis-verildi');
+      assert.deepEqual(haber.map((x) => [x.kisiId, x.baslik, x.kayitNo, x.ayrinti]), [[kisi.talep, 'Talebin sipariş edildi', t.no, {
+        firma: 'ORN Tedarik A', bagliKayit: verilen.karar!.siparisler[0]!.no, islemYapan: 'Deneme satinalma',
+        kalemler: kalemler(['Malzeme', 'Miktar', 'Beklenen teslim'], ['10 adet', '01.12.2026'], ['4 adet', '05.12.2026']),
+      }]]);
+
+      // Onaylı öneriyle verilen sipariş de haber verir; görev öneri açılırken kapanmıştır.
+      const y = await onayli();
+      const yo = tamam<Talep>(await siparisVer(c.sa, y.t, [baslik(y.b)], [pay(y.k1, y.b, '10', '12'), pay(y.k2, y.b, '4', '5')], 'ORN gizli gerekçe'));
+      tamam(await oneriKarari(c.mudur, yo, 'onay'));
+      const son = await satirlar(y.t.id);
+      assert.equal(son.some((x) => x.tur === 'satin-alma.siparis-bekliyor' && x.acik), false);
+      assert.deepEqual(son.filter((x) => x.tur === 'satin-alma.siparis-verildi').map((x) => [x.kisiId, x.ayrinti!.firma, x.ayrinti!.sonTarih]), [[kisi.talep, 'ORN Tedarik B', '2026-12-05']]);
+      assert.equal(JSON.stringify(son).includes('gizli'), false);
+
+      // Talebi başkası adına açan da adına açılan da haber alır.
+      const iki = await onayli(kisi.talepeden!);
+      tamam(await siparisVer(c.sa, iki.t, [baslik(iki.a)], [pay(iki.k1, iki.a, '10', '10'), pay(iki.k2, iki.a, '4', '5')]));
+      assert.deepEqual((await satirlar(iki.t.id)).filter((x) => x.tur === 'satin-alma.siparis-verildi').map((x) => x.kisiId).sort((x, y2) => x - y2),
+        [kisi.talep!, kisi.talepeden!].sort((x, y2) => x - y2));
+
+      const z = await onayli();
+      assert.equal(await gorevAcik(z.t.id), true);
+      tamam(await kaydet(c.sa, { ...govde(z.t), durum: 'iptal', iptalNedeni: 'ORN vazgeçildi' }));
+      assert.equal(await gorevAcik(z.t.id), false);
+      assert.equal((await satirlar(z.t.id)).some((x) => x.tur === 'satin-alma.siparis-verildi'), false);
+    } finally {
+      for (const d of Object.keys(posta)) { if (onceki[d] === undefined) delete process.env[d]; else process.env[d] = onceki[d]; }
+      await ortam!.sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'bildirim.eposta-kipi'");
+      await ortam!.sahip.sorgu("DELETE FROM bildirim_eposta_tetikleyici WHERE tur LIKE 'satin-alma.siparis-%'");
+    }
+  });
+
+  test('SAT-EP-2 (4686): talep onayının ve reddinin e-postası talebin kendisini söyler, tedarikçi seçimini değil', async () => {
+    const onceki = { ...process.env };
+    const posta = { TMIV2_POSTA_SUNUCUSU: '127.0.0.1:1', TMIV2_POSTA_ALAN_ADI: 'ornek.local', TMIV2_POSTA_GONDEREN: 'mes@ornek.local', TMIV2_POSTA_GUVENLIK: 'yok' };
+    Object.assign(process.env, posta);
+    await ortam!.sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('bildirim.eposta-kipi', '\"kurum-ici\"', $1)", [yoneticiId]);
+    await ortam!.sahip.sorgu("INSERT INTO bildirim_eposta_tetikleyici (tur, eposta, zaman, degistiren_kisi_id) VALUES ('satin-alma.talep-reddedildi', true, 'hemen', $1), ('satin-alma.talep-onaylandi', true, 'hemen', $1) ON CONFLICT (tur) DO UPDATE SET eposta = true, zaman = 'hemen'", [yoneticiId]);
+    await ortam!.sahip.sorgu("UPDATE ayar SET deger = 'true' WHERE anahtar = 'satin-alma.talep-onayi'");
+    try {
+      for (const [sonuc, beklenen] of [['onay', 'Satın alma talebin onaylandı'], ['ret', 'Satın alma talebin reddedildi']] as const) {
+        const id = randomUUID();
+        const t = tamam<Talep>(await istek(c.talep, 'POST', '/satin-alma-talepleri/ac', {
+          id, baslik: 'ORN talep', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: null, notlar: '', durum: 'taslak', iptalNedeni: '', agirliklar: null,
+          kalemler: [kalem('ORN-MIL-20', '10')], teklifIstekleri: [], teklifler: [], karar: null, onaylar: [], hareketler: [], senaryolar: [],
+        }));
+        tamam(await istek(c.mudur, 'POST', `/satin-alma-talepleri/${id}/talep-onayi`, { sonuc, notlar: 'ORN gizli gerekçe', surum: t.surum }));
+        const l = await ortam!.sahip.sorgu<{ baslik: string; kayitNo: string; ayrinti: { varyant: string } }>(
+          `SELECT q.baslik, q.kayit_no AS "kayitNo", q.ayrinti FROM bildirim_eposta_kuyrugu q JOIN bildirim_kaydi b ON b.id = q.bildirim_id
+            WHERE b.kisi_id = $1 AND b.tur = ANY ($2) AND b.tekil_anahtar LIKE '%' || $3 || '%'`, [kisi.talep, ['satin-alma.talep-onaylandi', 'satin-alma.talep-reddedildi'], id]);
+        assert.deepEqual(l.map((x) => [x.baslik, x.kayitNo, x.ayrinti.varyant]), [[beklenen, t.no, 'talep']]);
+        assert.equal(JSON.stringify(l).includes('gizli'), false);
+      }
+    } finally {
+      for (const d of Object.keys(posta)) { if (onceki[d] === undefined) delete process.env[d]; else process.env[d] = onceki[d]; }
+      await ortam!.sahip.sorgu("UPDATE ayar SET deger = 'false' WHERE anahtar = 'satin-alma.talep-onayi'");
+      await ortam!.sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'bildirim.eposta-kipi'");
+      await ortam!.sahip.sorgu("DELETE FROM bildirim_eposta_tetikleyici WHERE tur IN ('satin-alma.talep-reddedildi', 'satin-alma.talep-onaylandi')");
+    }
   });
 
   test('SAT-3574-1 R1: kalem iki firmaya bölünür; plana giden toplam miktar değişmez; tutar artmadıkça onaysızdır', async () => {

@@ -55,6 +55,38 @@ export const EPOSTA_OLAY_SABLONLARI: readonly EpostaOlaySablonu[] = [
     alanAdlari: { bagli_kayit: 'Sipariş no', firma: 'Tedarikçi', son_tarih: 'İhtiyaç tarihi' }, dugmeYazisi: 'Farkları gör',
   },
   {
+    tur: 'satin-alma.siparis-bekliyor', ad: 'Teklif onaylandı, sipariş bekliyor', sinif: 'is', simge: 'cart', serit: 'turuncu', akis: ['satin-alma', 4],
+    govde: 'Merhaba {alici_adi},\n\nTedarikçi seçimi onaylandı. Şimdi siparişi verebilirsin.',
+    tabloAlanlari: ['kayit_no', 'firma', 'son_tarih', 'oncelik', 'islem_yapan', 'miktar'],
+    alanAdlari: { firma: 'Tedarikçi', son_tarih: 'İhtiyaç tarihi', islem_yapan: 'Onaylayan' }, dugmeYazisi: 'Siparişi ver',
+  },
+  {
+    tur: 'satin-alma.siparis-verildi', ad: 'Talebin sipariş edildi', sinif: 'bilgi', simge: 'cart', serit: 'yesil', akis: ['satin-alma', 4],
+    govde: 'Merhaba {alici_adi},\n\nSatın alma talebinin siparişi verildi. Beklenen teslim aşağıdadır.',
+    tabloAlanlari: ['kayit_no', 'bagli_kayit', 'firma', 'son_tarih', 'islem_yapan', 'miktar'],
+    alanAdlari: { kayit_no: 'Talep no', bagli_kayit: 'Sipariş no', firma: 'Tedarikçi', son_tarih: 'Beklenen teslim', islem_yapan: 'Siparişi veren' }, dugmeYazisi: 'Talebimi aç',
+  },
+  {
+    tur: 'satin-alma.talep-onaylandi', varyant: 'talep', ad: 'Satın alma talebin onaylandı', sinif: 'bilgi', simge: 'cart', serit: 'yesil', akis: ['satin-alma', 1],
+    govde: 'Merhaba {alici_adi},\n\nTalebin onaylandı ve satın almaya geçti. Sırada tedarikçi teklifleri var.',
+    tabloAlanlari: ['kayit_no', 'son_tarih', 'islem_yapan', 'tarih', 'miktar'], alanAdlari: { son_tarih: 'İhtiyaç tarihi', islem_yapan: 'Onaylayan' }, dugmeYazisi: 'Talebimi aç',
+  },
+  {
+    tur: 'satin-alma.talep-onaylandi', varyant: 'teklif', ad: 'Tedarikçi seçimi onaylandı', sinif: 'bilgi', simge: 'cart', serit: 'yesil', akis: ['satin-alma', 3],
+    govde: 'Merhaba {alici_adi},\n\nTalebin için seçilen teklif onaylandı. Satın alma siparişi verecek.',
+    tabloAlanlari: ['kayit_no', 'son_tarih', 'islem_yapan', 'tarih', 'miktar'], alanAdlari: { son_tarih: 'İhtiyaç tarihi', islem_yapan: 'Onaylayan' }, dugmeYazisi: 'Talebimi aç',
+  },
+  {
+    tur: 'satin-alma.talep-reddedildi', varyant: 'talep', ad: 'Satın alma talebin reddedildi', sinif: 'bilgi', simge: 'alert', serit: 'kirmizi', akis: ['satin-alma', 1], olumsuz: true,
+    govde: 'Merhaba {alici_adi},\n\nTalebin reddedildi. Gerekçe talebin içindedir; düzeltip yeniden onaya gönderebilirsin.',
+    tabloAlanlari: ['kayit_no', 'son_tarih', 'islem_yapan', 'tarih', 'miktar'], alanAdlari: { son_tarih: 'İhtiyaç tarihi', islem_yapan: 'Reddeden' }, dugmeYazisi: 'Talebimi aç',
+  },
+  {
+    tur: 'satin-alma.talep-reddedildi', varyant: 'teklif', ad: 'Tedarikçi seçimi onaylanmadı', sinif: 'bilgi', simge: 'alert', serit: 'kirmizi', akis: ['satin-alma', 3], olumsuz: true,
+    govde: 'Merhaba {alici_adi},\n\nTalebin için yapılan tedarikçi seçimi onaylanmadı ve satın almaya geri döndü. Senden bir işlem beklenmiyor.',
+    tabloAlanlari: ['kayit_no', 'son_tarih', 'islem_yapan', 'tarih', 'miktar'], alanAdlari: { son_tarih: 'İhtiyaç tarihi', islem_yapan: 'Karar veren' }, dugmeYazisi: 'Talebimi aç',
+  },
+  {
     tur: 'stok.mal-kabul-yapildi', ad: 'Mal kabul yapıldı', sinif: 'bilgi', simge: 'clipboard-check', serit: 'yesil', akis: ['satin-alma', 5],
     govde: 'Merhaba {alici_adi},\n\nBeklediğin malzeme geldi ve mal kabulü yapıldı.',
     tabloAlanlari: ['kayit_no', 'bagli_kayit', 'firma', 'islem_yapan', 'tarih', 'miktar'],

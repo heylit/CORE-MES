@@ -67,6 +67,14 @@ const ELLE_TANIMLI_TURLER = {
     // 4665: talep onayı talebin sayfasını (/satin-alma/talepler), karar ve sipariş değişikliği onayı Onaylar'ı açar; kök ikisini kapsar.
     baslik: 'Satın alma talebi onay bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['satin-alma.onayla'], yol: '/satin-alma', varsayilan: { mesaj: false, eposta: true },
   },
+  // 4686: kararı onaylanan talebin siparişi verilecek. Görevdir: sipariş verilince, öneri onaya düşünce ya da talep onaydan çıkınca kapanır.
+  'satin-alma.siparis-bekliyor': {
+    baslik: 'Onaylanan talep sipariş bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: false },
+  },
+  // 4686: sipariş verildi; talebi açana ve talep edene gider (kayda bağlı kişi, alan işlemi yok).
+  'satin-alma.siparis-verildi': {
+    baslik: 'Satın alma talebin sipariş edildi', onem: 'bilgi', alanIslemler: [], yol: '/taleplerim', varsayilan: { mesaj: false, eposta: false },
+  },
   // TMI A2: onay ve ret, talebi açana ve talep edene gider (kayda bağlı kişi, alan işlemi yok); onaylayan kendisi almaz.
   'satin-alma.talep-onaylandi': {
     baslik: 'Satın alma talebin onaylandı', onem: 'bilgi', alanIslemler: [], yol: '/taleplerim', varsayilan: { mesaj: false, eposta: true },

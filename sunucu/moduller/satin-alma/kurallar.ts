@@ -462,6 +462,10 @@ export const kararOnayliMi = (onaylar: readonly Pick<Onay, 'sonuc'>[]): boolean 
 // onaya gönderilince kilit yenilenir; önceki onay sayılmaz, karar yeniden onay ister.
 export const kararGecerliOnayliMi = (t: { onaylar: readonly Pick<Onay, 'sonuc' | 'zaman'>[]; karar: { kurKilidi?: string | null | undefined } | null }): boolean =>
   kararOnayliMi(t.onaylar) && kilittenSonraOnayliMi(t.karar?.kurKilidi ?? null, t.onaylar, []);
+// SAT-EP-2 (4686): satın almacının sipariş görevi. Kararı onaylı, siparişi verilmemiş talep sipariş bekler; onaya düşmüş sipariş önerisi
+// varken sıra onaylayandadır.
+export const siparisBekliyorMu = (t: Pick<Talep, 'durum' | 'onaylar' | 'karar' | 'siparisOnerisi'>): boolean =>
+  t.durum === 'onayda' && t.karar !== null && kararGecerliOnayliMi(t) && t.siparisOnerisi == null;
 // #205 S3 b: karar bu kayıtta onaylanınca talep fişi Logo'ya gider; iptal edilen talebin fişi gitmez. 4416 a: talep onayındaki talep
 // satın alma adımına geçmemiştir, fişi gitmez.
 export const talepFisiGiderMi = (eskiOnaylar: readonly Pick<Onay, 'sonuc'>[], yeniOnaylar: readonly Pick<Onay, 'sonuc'>[], durum: TalepDurumu): boolean =>
