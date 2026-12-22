@@ -309,6 +309,28 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
     assert.equal(Number(h?.m), 3, 'hareketin kaynağı depo konumu');
   });
 
+  test('4685: emrin kendi partisindeki parça depo istasyonunda dururken fasona gider; üretim istasyonundaki parça depodan sayılmaz', async () => {
+    const f = await fasonFirmaKur(true);
+    const e = await fasonluEmir(f.firmaId);
+    const parti = (await o().sahip.tek<{ id: number }>(
+      `SELECT b.parti_id AS id FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id JOIN stok_parti p ON p.id = b.parti_id
+        WHERE k.tur = 'istasyon' AND p.uretim_emri_id = $1 AND b.miktar > 0`, [e.id]))!.id;
+    await o().sahip.sorgu('DELETE FROM stok_bakiye WHERE parti_id = $1', [parti]);
+    const yer = async (tip: 'depo' | 'talasli', miktar: number): Promise<number> => {
+      const makine = await makineKur();
+      const ist = (await o().sahip.tek<{ id: number }>('UPDATE istasyon SET tip = $2 WHERE id = (SELECT istasyon_id FROM makine WHERE id = $1) RETURNING id', [makine, tip]))!.id;
+      const konum = (await o().sahip.tek<{ id: number }>(
+        "INSERT INTO stok_konum (depo_id, kod, tur, istasyon_id) SELECT id, 'IST-' || $1::int, 'istasyon', $1::int FROM stok_depo WHERE kod = 'ANA' RETURNING id", [ist]))!.id;
+      await o().sahip.sorgu('INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, miktar, ilk_giris) VALUES ($1, $2, $3, $4, now())', [urunNo, konum, parti, miktar]);
+      return konum;
+    };
+    const depo = await yer('depo', 6);
+    const baska = await yer('talasli', 3);
+    const g = await istek<{ tasinamayan?: number | null }>('depo', 'POST', `/adimli-emirler/${String(e.id)}/is-emirleri/${String(e.fasonIsEmriId)}/fason-gidis`, { adet: 8 });
+    assert.deepEqual([g.durum, g.govde.tasinamayan], [200, 2], JSON.stringify(g.govde));
+    assert.deepEqual([await bakiye('k.id', depo, e.id), await bakiye('k.id', baska, e.id), await bakiye('k.kod', `YLD-${String(f.firmaId)}`, e.id)], [0, 3, 6]);
+  });
+
   test('parça taşımadan yazılan gönderimin dönüşü nedeniyle reddedilir; hepsi dönmüş işte ayrı ileti', async () => {
     const f = await fasonFirmaKur(true);
     const e = await fasonluEmir(f.firmaId);
