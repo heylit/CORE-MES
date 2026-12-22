@@ -84,6 +84,8 @@
 @media (pointer: fine) and (min-width: 768px) { .tc-pyq-ps-oklar { display: none; } }
 /* Açılan emrin adımları: kaynak (makine ya da kişi) ve parça sayısı seçicileri. */
 .tc-pyq-ps-adimlar { padding: var(--b-1) 0 var(--b-2) var(--b-6); }
+/* 4669: emrin adımları altında Böl ve kısmi fason bağlantıları (işlem emir sayfasında). */
+.tc-pyq-ps-bolme { display: flex; flex-wrap: wrap; gap: var(--b-1) var(--b-4); padding-top: var(--b-1); }
 .tc-pyq-ps-adim { display: flex; flex-direction: column; line-height: 1.25; }
 .tc-pyq-ps-kaynak { display: flex; align-items: center; gap: var(--b-1); min-width: calc(var(--b-6) * 7); color: var(--muted); }
 .tc-pyq-ps-kaynak select { flex: 1 1 auto; min-width: 0; }

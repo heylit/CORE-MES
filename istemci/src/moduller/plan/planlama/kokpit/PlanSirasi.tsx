@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useInRouterContext } from 'react-router-dom';
-import { Dugme, Rozet, Simge, Tablo, useIzgaraListesi, useTelefon, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { Dugme, GitBaglantisi, Rozet, Simge, Tablo, useIzgaraListesi, useTelefon, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import type { EmirYonu } from '../ayarlar/alanlar.ts';
 import type { PlanlamaCalismasi } from '../tipler.ts';
 import { EtkiBolumu, useEtki } from './etki.tsx';
@@ -567,6 +567,28 @@ function AdimTablosu({ e, m, zaman, yazabilir, kilitli, tasi, bolAc, bolAcik }: 
   return (
     <div className="tc-pyq-ps-adimlar">
       <Tablo etiket={`${e.no} adımları`} kip="kayit" sutunlar={sutunlar} satirlar={l} satirAnahtari={(a) => a.id} />
+      <EmirBolmeBaglantilari e={e} />
+    </div>
+  );
+}
+
+// 4669 (karar a): emri bölmek ve bir adımın bir kısmını fasona ayırmak emrin sayfasındaki aynı işlemlerdir (tek kayıt, plan sonucu yeniden
+// okur). Plan buradan o işlemlere gider; yetkisi olmayana bağlantı çizilmez. Kısmi fason: bölme ve fason birlikte ya da plan canlıya alma.
+const PLAN_YAZMA = 'plan.canliya-al';
+const BOL_ISLEMI = 'uretim-emirleri.bol-birlestir';
+export function EmirBolmeBaglantilari({ e }: { e: Pick<KokpitEmri, 'id'> }) {
+  const { acabilir } = useHazirlik();
+  const yonlendirici = useInRouterContext();
+  const emirId = uretimEmriKimligi(e.id);
+  if (emirId === null || !yonlendirici || !acabilir(EMIR_SAYFASI.islem)) return null;
+  const bol = acabilir(BOL_ISLEMI);
+  const fason = acabilir('uretim-emirleri.duzenle') && (acabilir(PLAN_YAZMA) || (bol && acabilir('uretim-emirleri.fason')));
+  if (!bol && !fason) return null;
+  const yol = EMIR_SAYFASI.yol(emirId);
+  return (
+    <div className="tc-pyq-ps-bolme">
+      {bol && <GitBaglantisi to={`${yol}?sekme=adimlar&islem=bol`}>Emri böl (parti ya da kol)</GitBaglantisi>}
+      {fason && <GitBaglantisi to={`${yol}?sekme=adimlar`}>Bir adımın bir kısmını fasona ayır</GitBaglantisi>}
     </div>
   );
 }
@@ -597,7 +619,6 @@ function KaynakSecici({ a, cok, sec, kilitli }: { a: AdimSatiri; cok: boolean; s
 }
 
 // 4371: takvimi dağıtılmamış emrin çipi. Emir sayfasını ve bölmeyi açabilen kişide emrin Bölme panelini açar; ötekinde yalnız işaret.
-const BOL_ISLEMI = 'uretim-emirleri.bol-birlestir';
 export function TakvimCipi({ t, no, emirId }: { t: TakvimIsareti; no: string; emirId: number | null }) {
   const { acabilir } = useHazirlik();
   const yonlendirici = useInRouterContext();
