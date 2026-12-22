@@ -626,4 +626,4 @@ export async function serbestRevizyonlari(db: Db, malzemeIdler: readonly number[
 }
 
 // 4620 D7d3: emri açık olmayan stoklu üretim lotları ve lota ait bağlama engeli (D7d2 MRP okur; hedef emre bağlı koşullar çağıranda).
-export { sahipsizUretimLotlari } from './servis/uretim-lotu.ts';
+export { emrinHazirlananLotuVar, sahipsizUretimLotlari } from './servis/uretim-lotu.ts';

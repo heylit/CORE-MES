@@ -8,7 +8,7 @@ import { malzemeOzeti } from '../../malzemeler/disari.ts';
 import { revizyonKunyeleri } from '../../rota/disari.ts';
 import { emirAdimlari, emirDurumlari, emrinBirlesmisKollari, lotBirlesmesiIcinEmirleriKilitle, lotlarinSonAdimi, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
 import { EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { binde, bindenMetin } from '../kurallar.ts';
+import { binde, bindenMetin, istekListeEngeli } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { IstekHam, RefakatPartisiHam } from '../sorgular.ts';
 import {
@@ -70,15 +70,27 @@ export async function emirAkisiniBaslat(db: Db, kisiId: number, uretimEmriId: nu
 // Lotlu istek: emre bağlı ve malzemesi hammadde ya da yarı mamul (madde 10: HM, YM). baslat: hazırlık açılırken emir akışa girer;
 // kapanışta yalnız işaret okunur (ayar arada kapansa da hazırlık başladığı akışla biter).
 export async function lotluIstekMi(db: Db, kisiId: number, x: { uretimEmriId: number | null; malzemeId: number }, baslat: boolean): Promise<boolean> {
-  if (x.uretimEmriId === null) return false;
-  const tur = (await malzemeOzeti(db, x.malzemeId))?.tur;
-  if (tur !== 'hammadde' && tur !== 'yarimamul') return false;
+  if (x.uretimEmriId === null || !(await lotluMalzemeMi(db, x.malzemeId))) return false;
   return baslat ? emirAkisiniBaslat(db, kisiId, x.uretimEmriId) : sorgular.emirLotAkisinda(db, x.uretimEmriId);
+}
+async function lotluMalzemeMi(db: Db, malzemeId: number): Promise<boolean> {
+  const tur = (await malzemeOzeti(db, malzemeId))?.tur;
+  return tur === 'hammadde' || tur === 'yarimamul';
 }
 // Eski yollar (Okut emre ayır, doğrudan teslimde kart açma) lotlu emirde numarasız kart açmaz (Risk D1 notu 2). Durdur: kart açılmadan
 // emre giden hammadde lotsuz kalır, sayım lotu bulamaz (kimliksiz kayıt).
 export async function eskiYolLotluEmirdeDurur(db: Db, uretimEmriId: number | null, alan: string): Promise<void> {
   if (uretimEmriId !== null && await sorgular.emirLotAkisinda(db, uretimEmriId)) throw dogrulama(LOT_AKISI_ESKI_YOL, alan);
+}
+
+// 4673: emre hazırlanmış açık lot var mı ya da süren hazırlık listesi lot doğuracak mı (lotlu emrin listedeki isteği).
+export async function emrinHazirlananLotuVar(db: Db, uretimEmriId: number): Promise<boolean> {
+  if ((await sorgular.emirlerinAcikLotlari(db, [uretimEmriId])).length > 0) return true;
+  if (!(await sorgular.emirLotAkisinda(db, uretimEmriId))) return false;
+  for (const i of await sorgular.emrinAcikIstekleri(db, uretimEmriId, false)) {
+    if (istekListeEngeli(i) !== null && await lotluMalzemeMi(db, i.malzemeId)) return true;
+  }
+  return false;
 }
 
 // Biten hazırlıkta doğum: her (adım, emir) parçası bir üretim lotu; HM aynı konumda kaynak lottan lotun kendi partisine devredilir (T2,

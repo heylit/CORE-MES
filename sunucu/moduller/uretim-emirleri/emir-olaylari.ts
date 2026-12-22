@@ -16,10 +16,12 @@ export interface EmirIptalOlayi {
 }
 
 // Parti üst emre birleşti (elle birleştirme ya da planlı kolun katılması): kaynak iptale geçer, üretim hedefte sürer. Stok kaynağın
-// ayrılanını hedefe taşır; açık istekler kapanmaz.
+// ayrılanını hedefe taşır; açık istekler kapanmaz. istekleriKapat: parti elle üst emrine döndü (4673); parça üstün işidir, partinin
+// malzeme isteği iptaldeki gibi düşer.
 export interface EmirBirlestiOlayi {
   uretimEmriId: number;
   hedefEmirId: number;
+  istekleriKapat?: boolean;
   kisiId: number;
 }
 
