@@ -79,7 +79,7 @@ export function useKaydet(s: Sihirbaz, adimlar: readonly SihirbazAdimi[], rotaya
     const n = K.isGen(D, b) ? son : 3;
     for (let i = 0; i < n; i += 1) {
       if (!K.stepOk(i, D, b)) {
-        bildir(`Önce ${(adimlar[i]?.ad ?? '').toLocaleLowerCase('tr')} adımını tamamla.`);
+        bildir(`Önce ${(adimlar[i]?.ad ?? '').toLocaleLowerCase('tr')} bölümünü tamamla.`);
         adimaGec(i);
         return;
       }
@@ -185,7 +185,7 @@ export function useKaydet(s: Sihirbaz, adimlar: readonly SihirbazAdimi[], rotaya
   const varyantlar = async () => {
     for (let i = 0; i < 2; i += 1) {
       if (!K.stepOk(i, D, b)) {
-        bildir(`Önce ${(adimlar[i]?.ad ?? '').toLocaleLowerCase('tr')} adımını tamamla.`);
+        bildir(`Önce ${(adimlar[i]?.ad ?? '').toLocaleLowerCase('tr')} bölümünü tamamla.`);
         adimaGec(i);
         return;
       }

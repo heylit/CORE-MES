@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { ORNEK_AYAR } from '../ornek-veri.ts';
-import { OKUYAN, YAZAN, YONETICI, json, sunucuKur, yeniEkranAc, type Istek } from '../test-ortak.tsx';
+import { bolumAc, OKUYAN, YAZAN, YONETICI, json, sunucuKur, yeniEkranAc, type Istek } from '../test-ortak.tsx';
 
 beforeEach(() => { localStorage.clear(); window.scrollTo = vi.fn(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
@@ -44,7 +44,7 @@ describe('2117 EN / ASTM adları: kart açan ekran', () => {
     });
     await durumAdiminiAc();
     fireEvent.click(within(screen.getByRole('group', { name: 'Bu kartta durum ve işlem adlarının standardı' })).getByRole('button', { name: 'EN' }));
-    fireEvent.click(within(screen.getByRole('navigation', { name: 'Adımlar' })).getByRole('button', { name: /Özet/ }));
+    bolumAc(/Özet/);
     fireEvent.click(await screen.findByRole('button', { name: 'Değişiklikleri kaydet' }));
     expect(await screen.findByText(/^Değişiklik talebi onaya gönderildi/)).toBeTruthy();
     const govde = istekler.find((i) => i.yontem === 'POST')?.govde as { kayit: Record<string, unknown> & { com: Record<string, unknown>; talep: { yeni: Record<string, unknown> & { com: Record<string, unknown> } } } };
@@ -57,7 +57,7 @@ describe('2117 EN / ASTM adları: kart açan ekran', () => {
   test('standardı seçilmemiş eski kart olduğu gibi kaydedilirse değişiklik yoktur, istek gitmez, Logo kuyruğuna fark girmez (3633)', async () => {
     const istekler = sunucuKur(YAZAN, ESLI);
     await durumAdiminiAc();
-    fireEvent.click(within(screen.getByRole('navigation', { name: 'Adımlar' })).getByRole('button', { name: /Özet/ }));
+    bolumAc(/Özet/);
     fireEvent.click(await screen.findByRole('button', { name: 'Değişiklikleri kaydet' }));
     expect(await screen.findByText('Kartta değişiklik yok.')).toBeTruthy();
     expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
@@ -69,7 +69,7 @@ describe('2117 EN / ASTM adları: kart açan ekran', () => {
     });
     await durumAdiminiAc();
     fireEvent.click(within(screen.getByRole('group', { name: 'Bu kartta durum ve işlem adlarının standardı' })).getByRole('button', { name: 'ASTM' }));
-    fireEvent.click(within(screen.getByRole('navigation', { name: 'Adımlar' })).getByRole('button', { name: /Özet/ }));
+    bolumAc(/Özet/);
     fireEvent.click(await screen.findByRole('button', { name: 'Değişiklikleri kaydet' }));
     expect(await screen.findByText(/^Değişiklik talebi onaya gönderildi/)).toBeTruthy();
     const govde = istekler.find((i) => i.yontem === 'POST')?.govde as { kayit: Record<string, unknown> & { com: Record<string, unknown>; talep: { yeni: Record<string, unknown> & { com: Record<string, unknown> } } } };
@@ -89,7 +89,7 @@ describe('2117 EN / ASTM adları: kart açan ekran', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'QT-A (QT-E)' }));
     fireEvent.click(within(screen.getByRole('group', { name: 'Bu kartta durum ve işlem adlarının standardı' })).getByRole('button', { name: 'EN' }));
     expect(await screen.findByRole('radio', { name: 'QT-E' })).toBeTruthy();
-    fireEvent.click(within(screen.getByRole('navigation', { name: 'Adımlar' })).getByRole('button', { name: /Özet/ }));
+    bolumAc(/Özet/);
     await screen.findByRole('button', { name: 'Değişiklikleri kaydet' });
     expect(screen.getAllByText('QT-E').length).toBeGreaterThan(0);
     expect(screen.queryByText('QT-A')).toBeNull();

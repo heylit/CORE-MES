@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { json, sunucuKur, YAZAN, yeniEkranAc } from '../test-ortak.tsx';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { bolumAc, json, sunucuKur, YAZAN, yeniEkranAc } from '../test-ortak.tsx';
 import { kodGrubu } from '../kurallar/cekirdek/kod-yapisi.ts';
 import { donusAdresi, rotayaDonus, ymOnDolgu } from './rota-donusu.ts';
 import type { Taslak } from './durum.ts';
@@ -73,7 +73,7 @@ describe('Malzeme Ekle rotadan açılınca (4352)', () => {
   };
   const kaydet = async () => {
     fireEvent.click(await screen.findByRole('radio', { name: 'Tornalanmış parça' }));
-    fireEvent.click(within(screen.getByRole('navigation', { name: 'Adımlar' })).getByRole('button', { name: /Özet/ }));
+    bolumAc(/Özet/);
     fireEvent.click(await screen.findByRole('button', { name: 'Kataloğa kaydet' }));
   };
 
@@ -108,7 +108,7 @@ describe('Malzeme Ekle rotadan açılınca (4352)', () => {
     const istekler = kaydetKur();
     ac();
     await screen.findByLabelText(/^Parça adı/);
-    fireEvent.click(screen.getAllByRole('button', { name: /^Geri$/ }).at(-1)!);
+    bolumAc(/Malzeme türü/);
     await new Promise((r) => { setTimeout(r, 300); });
     expect(screen.getByTestId('adres').textContent).toBe('/malzemeler/yeni');
     expect(istekler.filter((i) => i.yol.endsWith('/kaydet'))).toEqual([]);

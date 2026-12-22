@@ -17,6 +17,9 @@ import { aileDegisinceTicari, kopyala, useSihirbazDurumu, type Degistirici, type
 import { CizimRafi, useCizimYukleme } from './CizimRafi.tsx';
 import type { BekleyenCizim } from './cizim-rafi.ts';
 import { AdimGovdesi } from './adimlar/AdimGovdesi.tsx';
+import { kartEksikleri } from './bolum-degeri.ts';
+import { TEK_SAYFA } from './duzen.ts';
+import { TekSayfa } from './TekSayfa.tsx';
 import { EKSEN_ADIM_ADLARI, EksenAdimi, adimDegerleri } from './eksenler.tsx';
 import { KategoriUyarisi } from './adimlar/KategoriUyarisi.tsx';
 import { hizmetKartiIstegi, kartAcildiDuyur } from '../../../satin-alma/disari.ts';
@@ -28,6 +31,7 @@ import {
 } from './alternatif.tsx';
 import { ORTAK_YARDIM, ortakListesi, OrtakAdimi, ortakTaslagi, useOrtakKaydet } from './ortak.tsx';
 import './sihirbaz.css';
+import './tek-sayfa.css';
 
 const ACILIS_SORGUSU = ['kopya', 'tur', 'metin', 'revizyon', 'ana'] as const;
 
@@ -143,10 +147,15 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
   }, [d, b, etkinAdim, eksenli, alternatif, kartlar]);
   const son = adimlar.length - 1;
 
+  const tek = TEK_SAYFA && !alternatif;
+  // Tek sayfada açık bölüm taslağın adımıdır; başlığına yeniden basılan bölüm kapanır.
+  const [kapali, kapaliYaz] = useState<number | null>(null);
+  const acikBolum = kapali === etkinAdim ? null : etkinAdim;
   const adimaGit = (i: number) => {
     if (i < 0 || i > son || !K.canGo(d, i, b)) return;
+    kapaliYaz(null);
     adimaGec(i);
-    icerikBasinaKaydir(kok.current, 'smooth');
+    if (!tek) icerikBasinaKaydir(kok.current, 'smooth');
   };
 
   const sonaKoy = (fam: string, cls: string | null, grade: string) => {
@@ -192,14 +201,19 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
   };
 
   const s: Sihirbaz = {
-    ...o, taslak: d, adim: etkinAdim, b, kartlar, degistir, yenisiniKur, adimaGec: adimaGit, secim, secimYaz, bildir,
+    ...o, tekSayfa: tek, taslak: d, adim: etkinAdim, b, kartlar, degistir, yenisiniKur, adimaGec: adimaGit, secim, secimYaz, bildir,
     kartiAc: (k) => { git.katalog(k); },
     kurVeGit: (y, i) => { yenisiniKur(y, i); },
     kaliteSec, sifirla, sonKullanilanlar: sonlar, sonaKoy, cizimler, cizimlerYaz, cizimTazele,
   };
   useCizimYukleme({ taslak: d, kartlar, cizimler, cizimlerYaz, bildir, tazeleArttir });
   const rotaDonusu = rotayaDonus(arama.get('donus'));
-  const kaydet = useKaydet(s, adimlar, rotaDonusu !== null);
+  // Kayıt her bölümden yapılabilir; sonucu (bant, çizim ekleme) özet bölümündedir, kayıttan sonra o açılır.
+  const kaydetSecimYaz = (x: Partial<EkranSecimi>) => {
+    secimYaz(x);
+    if (tek && (x.sonKayit || x.cokluKayit)) adimaGit(son);
+  };
+  const kaydet = useKaydet({ ...s, secimYaz: kaydetSecimYaz }, adimlar, rotaDonusu !== null);
   const yonlendir = useNavigate();
   const ortakKaydet = useOrtakKaydet(bildir, () => { yarimAltYaz(null); void yonlendir(ortakListesi()); }, () => {
     degistir((t) => { const a = alternatifBag(t); if (a?.ortak) t[ALTERNATIF] = { ...a, ortak: { ...a.ortak, genisSor: true } }; });
@@ -251,16 +265,18 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
 
   const ustBaslik = ortak ? 'Ortak kart' : alternatif ? 'Alternatif' : d.id ? 'Kartı düzenle' : 'Yeni malzeme';
 
+  // 4715: hammadde ve öteki türler tek sayfadır (TekSayfa). Adımlı düzen yalnız ortak kart kipinde çizilir:
   // 4520 a: üst satır başlık, ASTM / EN (tek yer), birim ve Vazgeç; genişte adımlar solda dikey liste (her adımın altında seçimi),
   // dar ekranda üstte "Adım n/N" seçici; en altta yapışık Geri | Özete geç | İleri. Seçimler satırı yoktur, seçim adım listesindedir.
   return (
     <SihirbazBaglami.Provider value={s}>
-      <div className="tc-my" ref={kok}>
+      <div className={tek ? 'tc-my tc-my-tek' : 'tc-my'} ref={kok}>
         <header className="tc-my-ust">
           <h1 className="tc-my-ust-baslik">{ustBaslik}</h1>
           <div className="tc-my-ust-sag">
             {!alternatif && (!K.isGen(d, b) || d.tur === 'hizmet') && (
               <div className="tc-myeni-araclar" role="group" aria-label="Bu kartta durum ve işlem adlarının standardı">
+                <span className="tc-my-ust-etiket" data-uzun="" aria-hidden="true">Ad ve standart gösterimi</span>
                 {(['astm', 'en'] as const).map((x) => (
                   <button
                     key={x} type="button" aria-pressed={standartTercihi(d) === x} onClick={() => { degistir((t) => { t.standart = x; }); }}
@@ -271,34 +287,45 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
               </div>
             )}
             <div className="tc-myeni-araclar" role="group" aria-label="Birim sistemi">
+              {tek && <span className="tc-my-ust-etiket" aria-hidden="true">Birim</span>}
               <button type="button" aria-pressed={birim === 'met'} onClick={() => { birimYaz('met'); }}>mm, kg</button>
               <button type="button" aria-pressed={birim === 'imp'} onClick={() => { birimYaz('imp'); }}>in, lb</button>
             </div>
             <Dugme simge="x" onClick={() => { cikisYaz(true); }}>Vazgeç</Dugme>
           </div>
         </header>
-        <AdimCubugu adimlar={adimlar} etkin={etkinAdim} git={adimaGit} />
-        <section className="tc-my-govde" aria-labelledby="tc-my-adim-baslik">
-          <header className="tc-my-adim-ust">
-            <h2 id="tc-my-adim-baslik">{SD?.ad}</h2>
-            {alternatif ? <p className="tc-my-yardim">{(ortak ? ORTAK_YARDIM : ALT_YARDIM)[etkinAdim]}</p> : SD?.help && <p className="tc-my-yardim">{SD.help}</p>}
-          </header>
-          {alternatif && <AlternatifBandi />}
-          <KategoriUyarisi />
-          {ortak ? <OrtakAdimi /> : alternatif ? <AlternatifAdimi /> : eksenli ? <EksenAdimi /> : <AdimGovdesi />}
-          {!alternatif && <CizimRafi serit />}
-        </section>
-        <nav className="tc-my-alt" aria-label="Sihirbaz">
-          <Dugme simge="back" aria-label="Geri" onClick={() => { adimaGit(etkinAdim - 1); }} disabled={etkinAdim === 0}><span className="tc-my-alt-geri">Geri</span></Dugme>
-          <span className="tc-my-alt-orta" aria-live="polite">
-            {orta && <span className="tc-my-alt-kod">{orta}</span>}{orta && eksik && <span className="tc-my-alt-ayrac"> · </span>}{eksik && <b className="tc-my-alt-eksik">{eksik}</b>}
-          </span>
-          {/* Zorunlu adımlar tamamsa isteğe bağlı adımlar atlanıp Özet'e gidilir; kayıt yine Özet'te kontrolden sonra. */}
-          {etkinAdim > 1 && etkinAdim < son && K.canGo(d, son, b) && <Dugme onClick={() => { adimaGit(son); }}>Özete geç</Dugme>}
-          {etkinAdim === son
-            ? (ortak ? yetki.tanimYaz : yetki.yaz) && <Dugme tur="birincil" simge="check" onClick={ileri} yukleniyor={kaydet.suruyor || ortakKaydet.suruyor}>{kaydet.suruyor ? kaydet.ilerleme ?? 'Kaydediliyor' : kaydetMetni}</Dugme>
-            : <Dugme tur="birincil" onClick={ileri}>İleri</Dugme>}
-        </nav>
+        {tek ? (
+          <TekSayfa
+            adimlar={adimlar} acik={acikBolum} eksikler={kartEksikleri(d, b, son, (i) => eksikMetni(i, d, b))} baslik={orta}
+            ac={adimaGit} basliga={(i) => { if (i === acikBolum) kapaliYaz(i); else adimaGit(i); }} sonraki={ileri}
+            kaydet={() => { void kaydet.calistir(); }} kaydetMetni={kaydet.suruyor ? kaydet.ilerleme ?? 'Kaydediliyor' : kaydetMetni} suruyor={kaydet.suruyor}
+          />
+        ) : (
+          <>
+            <AdimCubugu adimlar={adimlar} etkin={etkinAdim} git={adimaGit} />
+            <section className="tc-my-govde" aria-labelledby="tc-my-adim-baslik">
+              <header className="tc-my-adim-ust">
+                <h2 id="tc-my-adim-baslik">{SD?.ad}</h2>
+                {alternatif ? <p className="tc-my-yardim">{(ortak ? ORTAK_YARDIM : ALT_YARDIM)[etkinAdim]}</p> : SD?.help && <p className="tc-my-yardim">{SD.help}</p>}
+              </header>
+              {alternatif && <AlternatifBandi />}
+              <KategoriUyarisi />
+              {ortak ? <OrtakAdimi /> : alternatif ? <AlternatifAdimi /> : eksenli ? <EksenAdimi /> : <AdimGovdesi />}
+              {!alternatif && <CizimRafi serit />}
+            </section>
+            <nav className="tc-my-alt" aria-label="Sihirbaz">
+              <Dugme simge="back" aria-label="Geri" onClick={() => { adimaGit(etkinAdim - 1); }} disabled={etkinAdim === 0}><span className="tc-my-alt-geri">Geri</span></Dugme>
+              <span className="tc-my-alt-orta" aria-live="polite">
+                {orta && <span className="tc-my-alt-kod">{orta}</span>}{orta && eksik && <span className="tc-my-alt-ayrac"> · </span>}{eksik && <b className="tc-my-alt-eksik">{eksik}</b>}
+              </span>
+              {/* Zorunlu adımlar tamamsa isteğe bağlı adımlar atlanıp Özet'e gidilir; kayıt yine Özet'te kontrolden sonra. */}
+              {etkinAdim > 1 && etkinAdim < son && K.canGo(d, son, b) && <Dugme onClick={() => { adimaGit(son); }}>Özete geç</Dugme>}
+              {etkinAdim === son
+                ? (ortak ? yetki.tanimYaz : yetki.yaz) && <Dugme tur="birincil" simge="check" onClick={ileri} yukleniyor={kaydet.suruyor || ortakKaydet.suruyor}>{kaydet.suruyor ? kaydet.ilerleme ?? 'Kaydediliyor' : kaydetMetni}</Dugme>
+                : <Dugme tur="birincil" onClick={ileri}>İleri</Dugme>}
+            </nav>
+          </>
+        )}
         <OnayPenceresi
           acik={cikis} baslik={`${ustBaslik} kapatılsın mı?`} onayMetni="Kataloğa dön"
           onayla={() => { cikisYaz(false); git.katalog(); }} vazgec={() => { cikisYaz(false); }}

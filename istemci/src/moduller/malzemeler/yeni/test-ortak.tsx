@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { Islem } from '#paylasilan/islemler.ts';
@@ -70,4 +70,10 @@ export function yeniEkranAc(adres: string, istemci = yeniIstemci()) {
     </QueryClientProvider>,
   );
   return istemci;
+}
+
+// Tek sayfalık yeni malzemede bölümü açar; açık bölümün başlığına yeniden basmak onu kapatır, o yüzden açıksa dokunulmaz.
+export function bolumAc(ad: RegExp): void {
+  const d = within(screen.getByRole('group', { name: 'Kart bölümleri' })).getByRole('button', { name: ad });
+  if (d.getAttribute('aria-expanded') !== 'true') fireEvent.click(d);
 }
