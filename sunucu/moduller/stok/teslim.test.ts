@@ -2197,8 +2197,8 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     const giris = async (parti: number, miktar: string, kaynak: number | null) => {
       await o().sahip.sorgu(
         `WITH f AS (INSERT INTO stok_hareket_fisi (tur, islem_kimligi, kisi_id) VALUES ($1, pg_current_xact_id(), $2) RETURNING id),
-           h AS (INSERT INTO stok_hareketi (tur, malzeme_id, parti_id, parti_secimi, kaynak_konum_id, hedef_konum_id, hedef_statu_id, miktar, kisi_id, uretim_emri_id, giris_kaynagi)
-                 VALUES ($1, $3, $4, 'kisi', $5, $6, $7, $8, $2, $9, CASE WHEN $1 = 'giris' THEN 'uretim' END) RETURNING id)
+           h AS (INSERT INTO stok_hareketi (tur, malzeme_id, parti_id, parti_secimi, kaynak_konum_id, hedef_konum_id, kaynak_statu_id, hedef_statu_id, miktar, kisi_id, uretim_emri_id, giris_kaynagi)
+                 VALUES ($1, $3, $4, 'kisi', $5::int, $6, CASE WHEN $5::int IS NOT NULL THEN $7::int END, $7::int, $8, $2, $9, CASE WHEN $1 = 'giris' THEN 'uretim' END) RETURNING id)
          INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, f.id FROM h, f`,
         [kaynak === null ? 'giris' : 'transfer', kisiler.get('operator'), ym, parti, kaynak, konum, s10, miktar, e]);
     };

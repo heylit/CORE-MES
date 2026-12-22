@@ -128,6 +128,42 @@ export function hataliKolTekrarlari(db: Db, emirIdleri: readonly number[]): Prom
   );
 }
 
+// 4728: adım bir başka adımın işini sürdürüyorsa parçayı o adım gibi alır: kolun ilk rota adımı üst emirde bölünen adımın, emirdeki tekrar
+// adımı hatalı adımın işidir. Kökler iç içe kolda ve yinelenen hatada en yakından en üste sayılır. Derinlik sınırı bozuk veride (döngü)
+// sorguyu durdurur; gerçek zincir birkaç adımdır.
+export function adimKokleri(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; kokIsEmriId: number; kokEmirId: number }[]> {
+  if (isEmriIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `WITH RECURSIVE z(adim, id, derinlik) AS (
+       SELECT i.id, i.id, 0 FROM uretim_emirleri_is_emri i WHERE i.id = ANY($1::int[])
+       UNION ALL
+       SELECT z.adim, k.id, z.derinlik + 1 FROM z JOIN uretim_emirleri_is_emri i ON i.id = z.id JOIN uretim_emri e ON e.id = i.uretim_emri_id
+         CROSS JOIN LATERAL (
+           SELECT h.is_emri_id AS id FROM uretim_emirleri_hatali_kaydi h WHERE h.tekrar_is_emri_id = i.id
+           UNION ALL
+           SELECT u.id FROM uretim_emirleri_is_emri u WHERE u.uretim_emri_id = e.ust_emir_id AND u.sira = e.bolunme_sira AND u.op_no = i.op_no) k
+        WHERE z.derinlik < 20)
+     SELECT z.adim AS "isEmriId", z.id AS "kokIsEmriId", i.uretim_emri_id AS "kokEmirId"
+       FROM z JOIN uretim_emirleri_is_emri i ON i.id = z.id WHERE z.derinlik > 0 ORDER BY z.adim, z.derinlik`, [[...isEmriIdleri]]);
+}
+
+// 4728: bölünerek birbirinden doğan bütün emirler (üst, kollar, kolun kolları), verilen emir dahil. birimId: emre katılmış kolun parçası
+// katıldığı emrindir; katılmamış emirde kendisi.
+export const bolunmeAilesi = (db: Db, emirId: number): Promise<{ emirId: number; birimId: number }[]> =>
+  db.sorgu(
+    `WITH RECURSIVE a(id) AS (
+       SELECT $1::int
+       UNION
+       SELECT k.id FROM a CROSS JOIN LATERAL (
+         SELECT e.ust_emir_id AS id FROM uretim_emri e WHERE e.id = a.id AND e.ust_emir_id IS NOT NULL
+         UNION ALL
+         SELECT e.id FROM uretim_emri e WHERE e.ust_emir_id = a.id) k),
+     b(id, birim, derinlik) AS (
+       SELECT id, id, 0 FROM a
+       UNION ALL
+       SELECT b.id, e.birlestigi_emir_id, b.derinlik + 1 FROM b JOIN uretim_emri e ON e.id = b.birim WHERE e.birlestigi_emir_id IS NOT NULL AND b.derinlik < 20)
+     SELECT DISTINCT ON (id) id AS "emirId", birim AS "birimId" FROM b ORDER BY id, derinlik DESC`, [emirId]);
+
 // 4694: inceleme yazılırken satır paylaşımlı kilitlenir: karar (FOR UPDATE) inceleme bitene kadar bekler, önce gelen karar burada görünür.
 export function hataliKaydiDurumuKilitle(db: Db, id: number): Promise<{ kararli: boolean; iptal: boolean } | null> {
   return db.tek('SELECT karar IS NOT NULL AS kararli, iptal_zamani IS NOT NULL AS iptal FROM uretim_emirleri_hatali_kaydi WHERE id = $1 FOR SHARE', [id]);

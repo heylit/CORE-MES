@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { ADIM_YERI_TURLERI, isEmriYerleri } from '../../rota/disari.ts';
-import { emirAdimlari, type EmirAdimi, kabulEdilenKaliteAdimlari } from '../../uretim-emirleri/disari.ts';
+import { adimKokleri, emirAdimlari, type EmirAdimi, kabulEdilenKaliteAdimlari } from '../../uretim-emirleri/disari.ts';
 import * as sorgular from '../sorgular.ts';
 
 // 4248 R (D7c), 4338: adımın rota yerleri, emrin rota kopyasından (rota_is_emri_yeri). Rotada seçilen yer her zaman geçer.
@@ -11,6 +11,8 @@ import * as sorgular from '../sorgular.ts';
 // - Tüketim adayları (STK-UA6 genişlemesi): adımın giriş yeri ve öncüllerin çıkış yeri, yalnız istasyon ve ara alan türünde (depo türü
 //   rota yeri yalnız varsayılandır, tüketimde aday değil; Risk g). Çıkış yeri seçilmemiş öncülün istasyonu ayrı listededir: orada
 //   yalnız emrin partisi alınır (4338 Risk r1; aynı istasyondaki başka emrin partisiz parçası bu emre düşülmez).
+//   Kolun ilk adımı ve tekrar adımı başka adımın işini sürdürür (4728): parça o adımın öncüllerinde de aranır; ustEmirler parçayı
+//   bırakan üst emirlerdir, onların partisi ve bıraktığı miktar da bu adımın girdisidir.
 // - Rota içi hedefler: çıkış yeri seçiliyse yalnız o (4248 R); değilse Nereye ve sonraki (fason olmayan) adımın girişi ya da istasyonu.
 // Kopya okunurken konum bugün kullanımda ve türü izinli değilse yok sayılır, bugünkü kurala düşülür (Risk j).
 export interface AdimRotaYeri {
@@ -20,10 +22,11 @@ export interface AdimRotaYeri {
   tuketimKonumlari: number[];
   oncekiIstasyonKonumlari: number[];
   rotaIciHedefler: number[];
+  ustEmirler: number[];
 }
 const TUKETIM_TURLERI: readonly string[] = ['istasyon', 'ara_alan'];
 
-// Adımın öncülleri aynı emirde aranır (Risk r3: başka emirdeki adım öncül sayılmaz). Listesiz (eski) adımda öncül bir önceki sıradır.
+// Adımın öncülleri aynı emirde aranır (Risk r3: başka emirdeki adım öncül sayılmaz; kolun üst emirdeki kökü adimKokleri'nden gelir). Listesiz (eski) adımda öncül bir önceki sıradır.
 // gecilmeyen: parçanın geçmediği adımlar (kabul edilmiş hatalı kaydın kalite adımı); yerine onun öncülü alınır, parça oradadır.
 function oncullerBul(sirali: readonly EmirAdimi[], i: number, gecilmeyen: ReadonlySet<number>): EmirAdimi[] {
   return [...new Set(dogrudanOnculler(sirali, i).flatMap((p) => (gecilmeyen.has(p.isEmriId) ? oncullerBul(sirali, sirali.indexOf(p), gecilmeyen) : [p])))];
@@ -39,7 +42,8 @@ function dogrudanOnculler(sirali: readonly EmirAdimi[], i: number): EmirAdimi[] 
 
 export async function adimRotaYerleri(db: Db, adimlar: readonly { isEmriId: number; uretimEmriId: number }[]): Promise<Map<number, AdimRotaYeri>> {
   if (adimlar.length === 0) return new Map();
-  const emirler = [...new Set(adimlar.map((a) => a.uretimEmriId))];
+  const kokler = await adimKokleri(db, adimlar.map((a) => a.isEmriId));
+  const emirler = [...new Set([...adimlar.map((a) => a.uretimEmriId), ...kokler.map((k) => k.kokEmirId)])];
   const sirali = await emirAdimlari(db, emirler);
   const gecilmeyen = new Set(await kabulEdilenKaliteAdimlari(db, emirler));
   const kopya = new Map((await isEmriYerleri(db, sirali.map((a) => a.isEmriId))).map((y) => [y.isEmriId, y]));
@@ -57,6 +61,8 @@ export async function adimRotaYerleri(db: Db, adimlar: readonly { isEmriId: numb
     const b = sirali[i + 1];
     const sonraki = b?.uretimEmriId === a.uretimEmriId ? b : undefined;
     const onculler = oncullerBul(sirali, i, gecilmeyen);
+    const kendiKokleri = kokler.filter((k) => k.isEmriId === a.isEmriId);
+    const kaynaklar = [...onculler, ...kendiKokleri.flatMap((k) => oncullerBul(sirali, sirali.findIndex((x) => x.isEmriId === k.kokIsEmriId), gecilmeyen))];
     const tekOncul = onculler.length === 1 && !onculler[0]!.fason ? onculler[0]! : null;
     const giris = yer(kopya.get(a.isEmriId)?.girisKonumId);
     const cikis = yer(kopya.get(a.isEmriId)?.cikisKonumId);
@@ -69,9 +75,10 @@ export async function adimRotaYerleri(db: Db, adimlar: readonly { isEmriId: numb
       girisKonumId: giris ?? (tekOncul === null ? null : oncekiCikis(tekOncul) ?? istasyonu(tekOncul)) ?? kendi,
       nereyeKonumId: nereye,
       sonrakiFasonIsEmriId: cikis === null && sonraki?.fason === true ? sonraki.isEmriId : null,
-      tuketimKonumlari: [...new Set([giris, ...onculler.map(oncekiCikis)].filter(tuketilir))],
-      oncekiIstasyonKonumlari: giris !== null ? [] : [...new Set(onculler.flatMap((p) => (p.fason || oncekiCikis(p) !== null ? [] : istasyonu(p) ?? [])))].filter((k) => k !== kendi),
+      tuketimKonumlari: [...new Set([giris, ...kaynaklar.map(oncekiCikis)].filter(tuketilir))],
+      oncekiIstasyonKonumlari: giris !== null ? [] : [...new Set(kaynaklar.flatMap((p) => (p.fason || oncekiCikis(p) !== null ? [] : istasyonu(p) ?? [])))].filter((k) => k !== kendi),
       rotaIciHedefler: [...new Set((cikis !== null ? [cikis] : [nereye, sonrakiYeri]).filter((x): x is number => x !== null))],
+      ustEmirler: [...new Set(kendiKokleri.map((k) => k.kokEmirId))].filter((id) => id !== a.uretimEmriId),
     });
   });
   return sonuc;
