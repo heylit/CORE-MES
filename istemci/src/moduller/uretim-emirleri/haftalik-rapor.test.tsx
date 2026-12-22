@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { maddeGorunurMu, type IkinciMenuTanimi } from '#paylasilan/sayfa-tanimi.ts';
 import { TUM_IKINCI_MENULER } from '#paylasilan/sayfalar.ts';
-import type { HaftalikRaporCevabi } from '#paylasilan/sozlesme/uretim-emirleri-haftalik.ts';
+import type { HaftalikHedef, HaftalikRaporCevabi } from '#paylasilan/sozlesme/uretim-emirleri-haftalik.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { HaftalikRapor } from './HaftalikRapor.tsx';
 
@@ -14,6 +14,20 @@ const BOS: HaftalikRaporCevabi = {
   hafta: '2026-W49', baslangic: '2026-11-30', bitis: '2026-12-06', suruyor: false, hedef: null, oncekiOzet: null, onceki: '2026-W48', sonraki: null,
   ozet: { tamamlanan: 0, zamaninda: null, terminiYok: 0, saglam: null, hurda: null, bitenAdim: 0, geciken: null, nedensiz: null },
   tamamlananlar: [], gecikenGruplari: [], gecikenler: [], gelecek: [], istasyonlar: [],
+};
+type Hucre = HaftalikHedef['kaynaklar'][number]['gunler'][number];
+const h = (hedef: number | null, yapilan = 0, hedefsiz = 0, neden: string | null = null): Hucre => ({ hedef, yapilan, hedefsiz, neden });
+const GUNLER = ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06'];
+const PLANSIZ = h(null, 0, 0, 'Planda iş yok');
+const M1 = [h(40, 38), h(40, 50), h(null, 0, 12, 'Planda iş yok'), h(null, 0, 0, 'Çevrim süresi yok'), h(20, -4), PLANSIZ, PLANSIZ];
+const HEDEF: HaftalikHedef = {
+  ilkKayit: '2026-11-30', hedef: 90, yapilan: 84, hedefsiz: 12, devreden: 10,
+  gunler: M1.map((c, i) => ({ ...c, tarih: GUNLER[i] ?? '', hal: c.hedef === null ? 'plansiz' : 'kayit' })),
+  kaynaklar: [
+    { tur: 'makine', id: 1, kod: 'ORN-M1', ad: 'ORN-Torna', istasyon: 'ORN-İst', makineler: [], hedef: 90, yapilan: 84, hedefsiz: 12, devreden: 10, gunler: M1 },
+    { tur: 'kisi', id: 7, kod: 'ORN-7', ad: 'ORN Kişi', istasyon: null, makineler: ['ORN-M1'], hedef: null, yapilan: 0, hedefsiz: 5, devreden: 0, gunler: [h(null, 0, 5, 'Planda iş yok'), ...Array.from({ length: 6 }, () => PLANSIZ)] },
+  ],
+  eksikler: [{ isEmriId: 3, emirId: 9, emirNo: 'ORN-UE-9', parca: 'ORN-Parça', opNo: 20, opAd: 'Freze', kaynak: 'ORN-M1', hedef: 30, yapilan: 8 }],
 };
 function kur(cevap: (yol: string) => HaftalikRaporCevabi, adres = '/uretim-emirleri/haftalik-rapor') {
   const yollar: string[] = [];
@@ -27,9 +41,9 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe('haftalık rapor (4318)', () => {
   it('boş hafta: bölümler boş metinle, sonraki hafta kapalı; önceki hafta adresle istenir', async () => {
     const yollar = kur((yol) => (yol.includes('W48') ? { ...BOS, hafta: '2026-W48', baslangic: '2026-11-23', bitis: '2026-11-29', onceki: '2026-W47', sonraki: '2026-W49' } : BOS));
-    expect(await screen.findByText('Bu hafta tamamlanan emir yok.')).toBeTruthy();
-    expect(screen.getByText('Gecikme verisi yok.'), 'gecikme sayısı null iken "yok" denmez').toBeTruthy();
-    expect(screen.getByText('Gelecek hafta termini olan açık emir yok.')).toBeTruthy();
+    expect((await screen.findAllByText('Bu hafta tamamlanan emir yok.')).length).toBe(2);
+    expect(screen.getAllByText('Gecikme verisi yok.').length, 'gecikme sayısı null iken "yok" denmez').toBe(2);
+    expect(screen.getAllByText('Gelecek hafta termini olan açık emir yok.').length).toBe(2);
     expect((screen.getByRole('button', { name: 'Sonraki hafta' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Önceki hafta' }));
     expect(await screen.findByText('2026-W48')).toBeTruthy();
@@ -44,6 +58,7 @@ describe('haftalık rapor (4318)', () => {
       gelecek: [{ emirId: 2, emirNo: 'ORN-UE-2', parca: 'ORN-Parça 2', termin: '2026-12-10', kalanAdim: 3, planBitis: '2026-12-12', risk: true }],
     }));
     expect(await screen.findByText('%50')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'ORN-UE-1, 2 gün geç' }).textContent).toBe('+2');
     expect(screen.getAllByText('+2 gün').length).toBeGreaterThan(0);
     expect(screen.getAllByText(/termin sonrası/).length).toBeGreaterThan(0);
     expect(screen.getByText(/1 işin nedeni girilmedi/)).toBeTruthy();
@@ -63,13 +78,64 @@ describe('haftalık rapor (4318)', () => {
       }));
     expect(await screen.findByText('Kalibrasyon 2')).toBeTruthy();
     expect(screen.getByText('Gecikme (bugün)')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'ORN-K1' }).getAttribute('href')).toBe('/kalibrasyon');
-    expect(screen.getByText('4 iş günü')).toBeTruthy();
+    expect(screen.getAllByRole('link', { name: 'ORN-K1' }).map((a) => a.getAttribute('href'))).toEqual(['/kalibrasyon', '/kalibrasyon']);
+    expect(screen.getAllByText('4 iş günü').length).toBe(2);
     expect(screen.getByText('Girilmedi')).toBeTruthy();
     expect(screen.getByText(/gecikme günü bugünkü değerdir/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Önceki hafta' }));
-    expect(await screen.findByText('Gecikmede iş yok.')).toBeTruthy();
+    expect((await screen.findAllByText('Gecikmede iş yok.')).length).toBeGreaterThan(0);
     expect(screen.queryByText(/gecikme günü bugünkü değerdir/), 'gün yokken açıklama yok').toBeNull();
+  });
+
+  it('üretim hedefi: hafta oranı ve gün gün hücreler; hedefi olmayan gün çizgi ve neden, %0 ya da %100 değil; eksiye düşen gün çizimi bozmaz', async () => {
+    kur(() => ({ ...BOS, hedef: HEDEF, oncekiOzet: { hafta: '2026-W48', tamamlanan: 3, zamaninda: null, saglam: null, hurda: null, geciken: null, hedef: 100, yapilan: 75 } }));
+    const karne = await screen.findByRole('region', { name: 'Haftanın üretim hedefi' });
+    expect(within(karne).getByText('%93')).toBeTruthy();
+    expect(within(karne).getByText('Geçen hafta %75')).toBeTruthy();
+    expect(within(karne).getByText('Hedefi olmayan işlerde 12 adet, orana girmez')).toBeTruthy();
+    expect(within(karne).getByText('Ertesi güne kalan 10 adet bir kez sayıldı')).toBeTruthy();
+    expect([...karne.querySelectorAll('.tc-hr-gun-oran')].map((x) => x.textContent)).toEqual(['%95', '%125', '—', '—', '%-20', '—', '—']);
+    for (const r of document.querySelectorAll('.tc-haftalik rect')) expect(`${r.getAttribute('width') ?? ''} ${r.getAttribute('height') ?? ''}`, 'geri alınan sayım çizimi bozmaz').not.toContain('-');
+    const satir = screen.getByRole('row', { name: /ORN-M1/ });
+    expect([...satir.querySelectorAll('.tc-hr-hucre-yazi b')].map((x) => x.textContent)).toEqual(['%95', '%125', '—', '—', '%-20', '—', '—']);
+    expect(within(satir).getByText('12 ad.')).toBeTruthy();
+    expect(screen.getByText(/Çevrim süresi yok: ORN-M1/)).toBeTruthy();
+    expect(screen.getByText('22 eksik')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Kişiler/ }));
+    const kisi = screen.getByRole('row', { name: /ORN Kişi/ });
+    expect(kisi.querySelector('.tc-hr-toplam')?.textContent).toBe('—Hedef yok');
+    expect(screen.getByText(/Kişi satırına atandığı makinelerin işleri de girer/)).toBeTruthy();
+  });
+
+  it('kaydı olmayan hafta: oran yerine ne zamandan beri kaydedildiği, yapılan adet görünür', async () => {
+    const gunler = GUNLER.map((tarih, i) => ({ ...h(null, 0, i === 0 ? 30 : i === 1 ? -5 : 0, 'Kayıt yok'), tarih, hal: 'kayit-yok' as const }));
+    kur(() => ({ ...BOS, hedef: { ...HEDEF, ilkKayit: '2026-12-21', hedef: null, yapilan: 0, hedefsiz: 25, devreden: 0, gunler, kaynaklar: [], eksikler: [] } }));
+    const karne = await screen.findByRole('region', { name: 'Haftanın üretim hedefi' });
+    expect(within(karne).getByText('Bu haftanın hedefi yok')).toBeTruthy();
+    expect(within(karne).getByText(/gününden beri kaydediliyor/)).toBeTruthy();
+    expect(karne.querySelector('.tc-hr-ozet-cumle')?.textContent).toBe('25 operasyon adedi yapıldı');
+    expect(karne.textContent).not.toContain('%');
+  });
+
+  it('hedefi okuyamayana bölüm gelmez, rapor yine açılır; süren hafta işaretli', async () => {
+    kur(() => ({ ...BOS, hafta: '2026-W50', suruyor: true }));
+    expect(await screen.findByText('Sürüyor')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Haftanın üretim hedefi' })).toBeNull();
+    expect(screen.queryByText('Hedefin en çok altında kalan işler')).toBeNull();
+    expect(screen.getByText('Biten emirler termine göre')).toBeTruthy();
+  });
+
+  it('yazdırma: ayrıntı tabloları açılır ve açık renge geçilir, sonra eski hâline döner', async () => {
+    document.documentElement.dataset['theme'] = 'dark';
+    kur(() => BOS);
+    const ozet = await screen.findByText('Ayrıntı tabloları');
+    const bolum = ozet.closest('details')!;
+    expect(bolum.open).toBe(false);
+    fireEvent(window, new Event('beforeprint'));
+    expect([bolum.open, document.documentElement.dataset['theme']]).toEqual([true, 'light']);
+    fireEvent(window, new Event('afterprint'));
+    expect([bolum.open, document.documentElement.dataset['theme']]).toEqual([false, 'dark']);
+    delete document.documentElement.dataset['theme'];
   });
 
   it('ikinci menü maddesi yalnız yönetici ya da planlamaya görünür', () => {
