@@ -17,7 +17,9 @@
 .tc-at-genel-madde small { color: var(--muted); font-size: var(--yazi-xs); }
 .tc-at-genel-sag { margin-left: auto; }
 
-.tc-at-adim { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); font-weight: 600; }
+/* Tabloda işaretler adın altındadır: Hazırlık sütunu satır düğmeleriyle birlikte ilk ekrana sığar. Kartta yer vardır, yan yana durur. */
+.tc-at-adim { display: grid; justify-items: start; gap: var(--b-1) var(--b-2); font-weight: 600; }
+[data-kip="kart"] .tc-at-adim { display: flex; flex-wrap: wrap; align-items: center; }
 /* Rozetler ve yazılar alt altadır: sütun yan yana toplamları kadar açılmaz. */
 .tc-at-durum { display: grid; justify-items: start; text-align: start; gap: var(--b-1); }
 .tc-at-durum > *, .tc-at-durum-bas > * { min-width: 0; max-width: 100%; }
