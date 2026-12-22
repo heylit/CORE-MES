@@ -21,6 +21,7 @@ import { ETIKET_MERKEZI_IKINCI_MENU, ETIKET_MERKEZI_SAYFALARI } from './sayfalar
 import { FINANS_IKINCI_MENU, FINANS_SAYFALARI } from './sayfalar/finans.ts';
 import { GUVENLIK_IKINCI_MENU, GUVENLIK_SAYFALARI } from './sayfalar/guvenlik.ts';
 import { IDARI_ISLER_IKINCI_MENU, IDARI_ISLER_SAYFALARI } from './sayfalar/idari-isler.ts';
+import { IMZA_YETKILERI_SAYFALARI } from './sayfalar/imza-yetkileri.ts';
 import { IK_IKINCI_MENU, IK_ISLEMLERIM_IKINCI_MENU, IK_SAYFALARI } from './sayfalar/ik.ts';
 import { ISTASYONLAR_IKINCI_MENU, ISTASYONLAR_SAYFALARI } from './sayfalar/istasyonlar.ts';
 import { KALIBRASYON_IKINCI_MENU, KALIBRASYON_SAYFALARI } from './sayfalar/kalibrasyon.ts';
@@ -85,6 +86,7 @@ export const TUM_SAYFALAR = sayfalariSirala([
   ...PROFIL_SAYFALARI,
   ...NIZAMIYE_SAYFALARI,
   ...IK_SAYFALARI,
+  ...IMZA_YETKILERI_SAYFALARI,
   ...ISTASYONLAR_SAYFALARI,
   ...KALIBRASYON_SAYFALARI,
   ...KALITE_MERKEZI_SAYFALARI,

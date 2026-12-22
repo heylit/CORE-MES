@@ -302,6 +302,34 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | `idari_isler` | İdari İşler | `sayfa.ik-islemlerim` | `ik.izin-talep` `ik.bordro-gordum` |
 | `muhasebe_finans` | Muhasebe ve Finans | `sayfa.ik-islemlerim` | `ik.izin-talep` `ik.bordro-gordum` |
 
+### İmza yetkileri (`imza-yetkileri`)
+
+| Rol | Ad | Sayfalar | İşlemler |
+|---|---|---|---|
+| `mudur` | Müdür | `sayfa.imza-yetkileri` | - |
+| `genel_mudur` | Genel Müdür | `sayfa.imza-yetkileri` | - |
+| `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.imza-yetkileri` | - |
+| `planlama_muduru` | Planlama Müdürü | `sayfa.imza-yetkileri` | - |
+| `satin_alma_muduru` | Satın Alma Müdürü | `sayfa.imza-yetkileri` | - |
+| `takimhane_operatoru` | Takımhane Operatörü | `sayfa.imza-yetkileri` | - |
+| `uretim_muduru` | Üretim Müdürü | `sayfa.imza-yetkileri` | - |
+| `planlama_proje` | Planlama ve Proje | `sayfa.imza-yetkileri` | - |
+| `kalite` | Kalite | `sayfa.imza-yetkileri` | - |
+| `cam` | CAM | `sayfa.imza-yetkileri` | - |
+| `proses_muhendisi` | Proses Mühendisi | `sayfa.imza-yetkileri` | - |
+| `operator` | Operatör | `sayfa.imza-yetkileri` | - |
+| `markalama_gorevlisi` | Markalama Görevlisi | `sayfa.imza-yetkileri` | - |
+| `bakim` | Bakım | `sayfa.imza-yetkileri` | - |
+| `satin_alma` | Satın Alma | `sayfa.imza-yetkileri` | - |
+| `depo` | Depo | `sayfa.imza-yetkileri` | - |
+| `sevkiyat` | Sevkiyat | `sayfa.imza-yetkileri` | - |
+| `vardiya_sorumlusu` | Vardiya Sorumlusu | `sayfa.imza-yetkileri` | - |
+| `guvenlik_gorevlisi` | Güvenlik Görevlisi | `sayfa.imza-yetkileri` | - |
+| `satis` | Satış | `sayfa.imza-yetkileri` | - |
+| `insan_kaynaklari` | İnsan Kaynakları | `sayfa.imza-yetkileri` | - |
+| `idari_isler` | İdari İşler | `sayfa.imza-yetkileri` | - |
+| `muhasebe_finans` | Muhasebe ve Finans | `sayfa.imza-yetkileri` | - |
+
 ### İstasyonlar (`istasyonlar`)
 
 | Rol | Ad | Sayfalar | İşlemler |

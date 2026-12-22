@@ -1,5 +1,6 @@
 import { Navigate, useLocation } from 'react-router-dom';
 import type { ModulRotasi } from '../../ortak/rota/kesif.ts';
+import { useOturum } from '../../ortak/veri/oturum.ts';
 import { Gelenler, YayinlarSayfasi } from './Bildirimler.tsx';
 import { AcikTakipler, Gecikenlerim } from './Kademe.tsx';
 import { BekleyenOnaylar, OnayGecmisi, OnayVekaletleri } from './Onaylar.tsx';
@@ -11,11 +12,18 @@ function EskiAdres({ yeni }: { yeni: string }) {
   return <Navigate to={`${yeni}${search}`} replace />;
 }
 
+// 4674: sayfayı yalnız "İmza yetkileri" maddesiyle gören rolde kök, göremediği Bekleyen onaylar yerine o maddeyi açar.
+function OnaylarKoku() {
+  const { data: kullanici } = useOturum();
+  if (kullanici && !kullanici.islemler.includes('sayfa.onaylar')) return <Navigate replace to="/onaylar/imza-yetkileri" />;
+  return <BekleyenOnaylar />;
+}
+
 export const rotalar: ModulRotasi[] = [
   { yol: '/bildirim-merkezi', ekran: Gelenler },
   { yol: '/bildirim-merkezi/gecikenlerim', ekran: Gecikenlerim },
   // 4455: Onaylar ve Vekaletler ayrı sayfadır; ekranları bildirim modülündedir (kaynak kişinin onay görevleri).
-  { yol: '/onaylar', ekran: BekleyenOnaylar },
+  { yol: '/onaylar', ekran: OnaylarKoku },
   { yol: '/onaylar/gecmis', ekran: OnayGecmisi },
   { yol: '/onaylar/vekaletler', ekran: OnayVekaletleri },
   // 3456-2 a: Arşiv Gelenler'de cip oldu; eski adres oraya gider.

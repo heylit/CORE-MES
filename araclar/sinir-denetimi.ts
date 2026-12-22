@@ -411,7 +411,7 @@ export type Katmanlar = Readonly<Record<Taraf, ReadonlyArray<readonly string[]>>
 export const KATMANLAR: Katmanlar = {
   sunucu: [
     /* 0 */ ['dosya', 'durus-nedenleri', 'istek-kimligi', 'kisiler'],
-    /* 1 */ ['bildirim', 'denetim', 'kalibrasyon', 'mesaj', 'ortak-dosyalar'],
+    /* 1 */ ['bildirim', 'denetim', 'imza-yetkileri', 'kalibrasyon', 'mesaj', 'ortak-dosyalar'],
     /* 2 */ ['ayarlar', 'denetim-hazirlik', 'istasyonlar'],
     /* 3 */ ['musteri-tedarikci', 'nizamiye', 'saglik'],
     /* 4 */ ['finans', 'formlar', 'ik', 'malzemeler'],
@@ -429,7 +429,7 @@ export const KATMANLAR: Katmanlar = {
   istemci: [
     /* 0 */ [
       'akis', 'atolye', 'bildirim', 'degisiklik-yonetimi', 'denetim', 'denetim-hazirlik', 'durus-nedenleri', 'etiket-merkezi',
-      'finans', 'idari-isler', 'kalibrasyon', 'logo', 'malzeme-izi', 'mesaj', 'nizamiye', 'oee',
+      'finans', 'idari-isler', 'imza-yetkileri', 'kalibrasyon', 'logo', 'malzeme-izi', 'mesaj', 'nizamiye', 'oee',
       'oturum', 'plan', 'portal', 'profil', 'proje-maliyet', 'proses', 'rota', 'sevkiyat', 'sistem', 'smartes', 'takvim', 'terminal',
       'tezgah-baglantisi', 'toplantilar',
     ],

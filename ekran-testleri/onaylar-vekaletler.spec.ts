@@ -34,11 +34,17 @@ test.describe('4455 Onaylar ve Vekaletler', () => {
   });
 });
 
+// 4674 a: onay sayfası olmayan rol yalnız İmza yetkileri maddesini görür; öteki maddeler adresle de açılmaz.
 test.describe('4455 Onaylar ve Vekaletler, onay yetkisiz', () => {
   test.use({ hesap: 'ornek.depo' });
-  test('menüde sayfa yok; adresle açınca yetki yok', async ({ page, ac }) => {
+  test('kök adres İmza yetkileri\'ni açar, başka madde yok; onay geçmişi adresle açılınca yetki yok; taşma yok', async ({ page, ag, ac }) => {
     await ac('/onaylar');
-    await expect(page.getByText('Bu sayfayı görme yetkiniz yok.')).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByRole('link', { name: 'Onaylar ve Vekaletler' })).toHaveCount(0);
+    await expect(page).toHaveURL(/\/onaylar\/imza-yetkileri$/, { timeout: 15_000 });
+    await expect(page.getByRole('link', { name: 'İmza yetkileri' }).first()).toBeVisible();
+    for (const madde of [/Bekleyen onaylar/, /Onay geçmişi/, /^Vekaletler$/]) await expect(page.getByRole('link', { name: madde })).toHaveCount(0);
+    expect(await tasmaOlc(page)).toEqual({ belge: 0, cerceve: null });
+    await ac('/onaylar/gecmis');
+    await expect(page.getByText('Bu bölümü görme yetkiniz yok.')).toBeVisible({ timeout: 15_000 });
+    expect(ag.yazmalar).toEqual([]);
   });
 });
